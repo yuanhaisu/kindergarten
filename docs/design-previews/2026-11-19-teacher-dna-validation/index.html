@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>老师端验证 · 两页</title>
+  <link rel="stylesheet" href="_shared/fonts.css" />
+  <style>
+    :root {
+      --bone: #ece6d7;
+      --pine: #173220;
+      --ink-mid: #3d5141;
+      --ink-soft: #55616f;
+      --hair: rgba(23, 50, 32, 0.1);
+      --serif: "Instrument Serif", "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
+      --sans: "Geist", "Inter", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #ded6c6;
+      color: var(--pine);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .wrap {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 52px 32px 72px;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-family: var(--serif);
+      font-size: 42px;
+      font-weight: 400;
+      line-height: 1.15;
+      letter-spacing: -0.01em;
+    }
+
+    .lede {
+      max-width: 680px;
+      margin: 0;
+      font-size: 15px;
+      line-height: 1.7;
+      color: var(--ink-mid);
+    }
+
+    .lede b { font-weight: 600; color: var(--pine); }
+
+    .section { margin-top: 48px; }
+
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    .section-head h2 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 25px;
+      font-weight: 400;
+      line-height: 1.2;
+    }
+
+    .section-head p {
+      max-width: 520px;
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--ink-soft);
+      text-align: right;
+    }
+
+    .grid {
+      display: grid;
+      gap: 28px;
+    }
+
+    .grid--three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+    .grid--two {
+      grid-template-columns: minmax(0, 390px) minmax(0, 1fr);
+      align-items: start;
+      gap: 40px;
+    }
+
+    .grid--compare {
+      grid-template-columns: repeat(2, minmax(0, 390px));
+      justify-content: center;
+      gap: 40px;
+      align-items: start;
+    }
+
+    .grid--two-up {
+      grid-template-columns: repeat(2, minmax(0, 390px));
+      justify-content: center;
+      gap: 40px;
+    }
+
+    figure { margin: 0; }
+
+    figure a {
+      display: block;
+      border-radius: 44px;
+      box-shadow: 0 24px 50px -24px rgba(23, 50, 32, 0.5);
+      transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    figure a:hover { transform: translateY(-3px); }
+
+    figure img {
+      display: block;
+      width: 100%;
+      border-radius: 44px;
+    }
+
+    figcaption {
+      display: grid;
+      gap: 3px;
+      margin-top: 14px;
+    }
+
+    figcaption b {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    figcaption span {
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--ink-soft);
+    }
+
+    .notes { padding: 6px 0; }
+
+    .notes--below {
+      max-width: 760px;
+      margin-top: 36px;
+    }
+
+    .notes h3 {
+      margin: 0 0 12px;
+      font-family: var(--serif);
+      font-size: 24px;
+      font-weight: 400;
+      line-height: 1.25;
+    }
+
+    .notes ul {
+      display: grid;
+      gap: 9px;
+      margin: 0;
+      padding-left: 18px;
+      font-size: 14px;
+      line-height: 1.65;
+      color: var(--ink-mid);
+    }
+
+    .notes li::marker { color: var(--ink-soft); }
+
+    .note-small {
+      margin: 20px 0 0;
+      font-size: 12.5px;
+      line-height: 1.65;
+      color: var(--ink-soft);
+    }
+
+    .section-note {
+      max-width: 760px;
+      margin: 20px 0 0;
+      font-size: 12.5px;
+      line-height: 1.7;
+      color: var(--ink-soft);
+    }
+
+    .note {
+      max-width: 760px;
+      margin: 44px 0 0;
+      padding-top: 18px;
+      border-top: 1px solid var(--hair);
+      font-size: 13px;
+      line-height: 1.7;
+      color: var(--ink-mid);
+    }
+
+    .note a {
+      color: var(--pine);
+      text-underline-offset: 3px;
+    }
+
+    @media (max-width: 1100px) {
+      .wrap { padding: 36px 20px 56px; }
+      h1 { font-size: 34px; }
+      .section-head { display: block; }
+      .section-head p { margin-top: 6px; text-align: left; }
+      .grid--three { grid-template-columns: minmax(0, 390px); justify-content: center; }
+      .grid--two { grid-template-columns: minmax(0, 390px); justify-content: center; gap: 28px; }
+      .grid--compare { grid-template-columns: minmax(0, 390px); gap: 32px; }
+      .grid--two-up { grid-template-columns: minmax(0, 390px); gap: 32px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>老师端验证</h1>
+    <p class="lede">
+      先验最快生产动作，再验工作台结构。两页都只借 Seesaw 的<b>作品流结构</b>，色系、字体、圆角仍用现有 DNA。
+    </p>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>对比 · 旧工作台 vs 学生作品流</h2>
+        <p>旧版来自 2026-10-25 冻结批次，橙色体系；对比的是结构，不是配色。</p>
+      </div>
+      <div class="grid grid--compare">
+        <figure>
+          <a href="../2026-10-25-full-redesign/teacher/01-workbench/index.html" aria-label="打开旧工作台原型">
+            <img src="_shared/old-workbench-2026-10-25-390.png" alt="旧老师工作台" />
+          </a>
+          <figcaption>
+            <b>2026-10-25 · 旧工作台</b>
+            <span>统计卡 + 8 个等权入口 + 待办列表。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/02-home-feed/index.html" aria-label="打开学生作品流原型">
+            <img src="teacher/02-home-feed/preview.png" alt="学生作品流工作台" />
+          </a>
+          <figcaption>
+            <b>2026-11-19 · 学生作品流</b>
+            <span>今日条 + 作品卡 + 右下 FAB。</span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>01 · 写成长记录</h2>
+        <p>拍照 → 一句话 → 发布。三张图是同一页的空态、可发布、已发布。</p>
+      </div>
+      <div class="grid grid--three">
+        <figure>
+          <a href="teacher/01-growth-create/index.html" aria-label="打开空态原型">
+            <img src="teacher/01-growth-create/preview.png" alt="写成长记录空态" />
+          </a>
+          <figcaption>
+            <b>空态</b>
+            <span>相机入口是首屏焦点；补充观察默认收起。</span>
+          </figcaption>
+        </figure>
+
+        <figure>
+          <a href="teacher/01-growth-create/index.html?state=ready" aria-label="打开可发布状态原型">
+            <img src="teacher/01-growth-create/preview-ready.png" alt="写成长记录可发布状态" />
+          </a>
+          <figcaption>
+            <b>可发布</b>
+            <span>照片 + 一句话，可见范围跟着点名走。</span>
+          </figcaption>
+        </figure>
+
+        <figure>
+          <a href="teacher/01-growth-create/index.html?state=published" aria-label="打开已发布状态原型">
+            <img src="teacher/01-growth-create/preview-published.png" alt="写成长记录已发布状态" />
+          </a>
+          <figcaption>
+            <b>已发布</b>
+            <span>成功条 + 已读 0/28，不跳走。</span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>02 · 工作台 · 学生作品流</h2>
+        <p>主稿：右下 FAB + 提亮画布；居中记录保留为对比。其他结构相同，只换动作位置。</p>
+      </div>
+      <div class="grid grid--compare">
+        <figure>
+          <a href="teacher/02-home-feed/index.html" aria-label="打开右下 FAB 主稿">
+            <img src="teacher/02-home-feed/preview.png" alt="工作台右下 FAB 主稿" />
+          </a>
+          <figcaption>
+            <b>02 · 右下 FAB（主稿）</b>
+            <span>底部导航 4 个 tab；FAB 浮在右下，单手可达；会压住作品卡右侧。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/02a-home-feed-center/index.html" aria-label="打开居中记录对比稿">
+            <img src="teacher/02a-home-feed-center/preview.png" alt="工作台居中记录对比稿" />
+          </a>
+          <figcaption>
+            <b>02-对比 · 居中记录</b>
+            <span>底部导航 5 个位置，中间是动作；不遮挡作品卡右侧（同一提亮画布）。</span>
+          </figcaption>
+        </figure>
+      </div>
+
+      <div class="notes notes--below">
+        <h3>这一页验证什么</h3>
+        <ul>
+          <li>第一眼是「班级今天的样子」，不是 8 个等权入口。</li>
+          <li>今日条只留三个数字：在园、请假、待处理。</li>
+          <li>作品卡 = 孩子 + 照片/一句话 + 已读回执。</li>
+          <li>动作位置已定：右下 FAB（2026-11-19）；居中记录保留对比。</li>
+        </ul>
+        <p class="note-small">
+          色系不变：纸白 / 松墨 / 鼠尾草；赤陶和万寿菊只做信号。
+          作品卡的「已读 18/28」是可核实反馈，不是装饰。
+        </p>
+      </div>
+    </section>
+
+    <section class="section" id="canvas">
+      <div class="section-head">
+        <h2>02-画布 · 骨白 vs 提亮</h2>
+        <p>画布已定：提亮 #F4F0E7（2026-11-19）；骨白保留对比。</p>
+      </div>
+      <div class="grid grid--compare">
+        <figure>
+          <a href="teacher/02-home-feed/index.html" aria-label="打开提亮画布主稿">
+            <img src="teacher/02-home-feed/preview.png" alt="提亮画布工作台" />
+          </a>
+          <figcaption>
+            <b>提亮 · #F4F0E7（主稿）</b>
+            <span>更清爽，强光下更清楚；白卡更接近底色。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/02b-home-feed-bone/index.html" aria-label="打开骨白画布对比稿">
+            <img src="teacher/02b-home-feed-bone/preview.png" alt="骨白画布工作台" />
+          </a>
+          <figcaption>
+            <b>骨白 · #ECE6D7（对比）</b>
+            <span>暖纸感强，像一本工作手册；白卡与底色层次更明显。</span>
+          </figcaption>
+        </figure>
+      </div>
+      <p class="section-note">
+        两版都保留松墨、鼠尾草、赤陶 / 万寿菊，只有画布明度不同。
+        已选提亮为主稿：更像「干净的桌面」；骨白保留对比，更像「一本手账」。
+      </p>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>03 · 通知发布</h2>
+        <p>选一张模板卡 → 改一句 → 发布；发布后看已读。</p>
+      </div>
+      <div class="grid grid--three">
+        <figure>
+          <a href="teacher/03-notice-create/index.html" aria-label="打开通知发布空态">
+            <img src="teacher/03-notice-create/preview.png" alt="通知发布空态" />
+          </a>
+          <figcaption>
+            <b>空态</b>
+            <span>模板卡 + 空表单；标题和内容齐了才可发布。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/03-notice-create/index.html?state=ready" aria-label="打开通知发布可发布态">
+            <img src="teacher/03-notice-create/preview-ready.png" alt="通知发布可发布态" />
+          </a>
+          <figcaption>
+            <b>可发布</b>
+            <span>模板填好；范围、已读提示、分类 chip 可见。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/03-notice-create/index.html?state=published" aria-label="打开通知发布已发布态">
+            <img src="teacher/03-notice-create/preview-published.png" alt="通知发布已发布态" />
+          </a>
+          <figcaption>
+            <b>已发布</b>
+            <span>松绿成功条 + 已读 0/28；查看通知 / 再发一条。</span>
+          </figcaption>
+        </figure>
+      </div>
+      <p class="section-note">
+        模板是示例，生产走 <code>GET /teacher/notices/templates</code>；分类用契约 5 个真实码（作业 / 带物 / 活动 / 健康 / 其他）；已读 0/28 为示例。
+      </p>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>04 · 晨检点名</h2>
+        <p>全班正常 → 点异常 → 提交；一屏看完整班。</p>
+      </div>
+      <div class="grid grid--three">
+        <figure>
+          <a href="teacher/04-checkin/index.html" aria-label="打开晨检点名默认态">
+            <img src="teacher/04-checkin/preview.png" alt="晨检点名默认态" />
+          </a>
+          <figcaption>
+            <b>默认</b>
+            <span>已检 20/28，8 人未检。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/04-checkin/index.html?state=normal" aria-label="打开晨检点名全班正常态">
+            <img src="teacher/04-checkin/preview-normal.png" alt="晨检点名全班正常态" />
+          </a>
+          <figcaption>
+            <b>全班正常</b>
+            <span>全正常态：28 人全正常；默认态按钮只标未检，不动已标异常。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/04-checkin/index.html?state=exceptions" aria-label="打开晨检点名异常态">
+            <img src="teacher/04-checkin/preview-exceptions.png" alt="晨检点名异常态" />
+          </a>
+          <figcaption>
+            <b>异常</b>
+            <span>26 正常 · 2 异常；异常卡片 + 原因面板。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/04-checkin/index.html?state=exceptions" aria-label="打开晨检点名原因面板">
+            <img src="teacher/04-checkin/preview-sheet.png" alt="晨检点名异常原因面板" />
+          </a>
+          <figcaption>
+            <b>异常原因</b>
+            <span>用契约真实 finding 码；可多选、写备注、改为正常。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/04-checkin/index.html?state=submitted" aria-label="打开晨检点名已提交态">
+            <img src="teacher/04-checkin/preview-submitted.png" alt="晨检点名已提交态" />
+          </a>
+          <figcaption>
+            <b>已提交</b>
+            <span>松绿成功条 + 28 人 · 2 异常；查看异常 / 再点一次。</span>
+          </figcaption>
+        </figure>
+      </div>
+      <p class="section-note">
+        原因用 <code>api-doctor/01-health.md</code> 的真实 finding；全班正常只标未检；提交为逐幼儿 <code>PUT /doctor/health/check/:id</code>，无班级级接口。需观察 / 劝返（<code>overall_status</code>）暂未做成可选，留待产品决策。
+      </p>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>05 · 接送核验</h2>
+        <p>扫码 → 核对孩子和接送人 → 确认接走；未授权只做警告。</p>
+      </div>
+      <div class="grid grid--two-up">
+        <figure>
+          <a href="teacher/05-pickup/index.html" aria-label="打开接送核验扫码态">
+            <img src="teacher/05-pickup/preview.png" alt="接送核验扫码态" />
+          </a>
+          <figcaption>
+            <b>扫码</b>
+            <span>扫描家长接送码 + 今日待接走 12 人。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/05-pickup/index.html?state=verified" aria-label="打开接送核验通过态">
+            <img src="teacher/05-pickup/preview-verified.png" alt="接送核验通过态" />
+          </a>
+          <figcaption>
+            <b>核验通过</b>
+            <span>孩子 + 接送人（张桂芳，奶奶）+ 确认接走。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/05-pickup/index.html?state=confirmed" aria-label="打开接送核验已接走态">
+            <img src="teacher/05-pickup/preview-confirmed.png" alt="接送核验已接走态" />
+          </a>
+          <figcaption>
+            <b>已接走</b>
+            <span>松绿成功条 + 15:42；下一位回到扫码。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/05-pickup/index.html?state=unauthorized" aria-label="打开接送核验未授权态">
+            <img src="teacher/05-pickup/preview-unauthorized.png" alt="接送核验未授权态" />
+          </a>
+          <figcaption>
+            <b>未授权</b>
+            <span>只做警告，不虚构联系家长 / 临时授权。</span>
+          </figcaption>
+        </figure>
+      </div>
+      <p class="section-note">
+        手机号走 <code>GET /teacher/pickup/records/:record_id</code> 的脱敏字段；确认接走目前是前端确认（scan 已落库，产品待定）；联系家长无接口。
+      </p>
+    </section>
+
+    <p class="note">
+      规则：DNA v1 + 老师端「顺手优先」+ Seesaw 的作品流结构（只借结构，不借皮肤）。
+      五页均为原型；照片、回执、晨检数据是示例，AI 点名是模拟。详见
+      <a href="README.md">README</a> 与
+      <a href="../../design-changes/2026-11-19-teacher-dna-validation.md">变更单</a>。
+    </p>
+  </div>
+</body>
+</html>

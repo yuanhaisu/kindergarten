@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>养成星球 · 老师端 · 发通知</title>
+  <link rel="stylesheet" href="../../_shared/fonts.css" />
+  <link rel="stylesheet" href="../../_shared/teacher-dna.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="mp-app mp-app--light" data-state="empty">
+    <div class="mp-statusbar" aria-hidden="true">
+      <span>10:20</span>
+      <span class="mp-status-icons">
+        <svg width="17" height="11" viewBox="0 0 17 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="5" width="3" height="6" rx="1"/><rect x="9" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.5" y="0" width="3" height="11" rx="1"/></svg>
+        <svg width="24" height="11" viewBox="0 0 24 11" fill="none"><rect x=".5" y=".5" width="20" height="10" rx="3" stroke="currentColor" stroke-opacity=".5"/><rect x="2" y="2" width="15" height="7" rx="1.8" fill="currentColor"/><path d="M22 3.5v4c.9-.3 1.4-1 1.4-2s-.5-1.7-1.4-2Z" fill="currentColor" fill-opacity=".5"/></svg>
+      </span>
+    </div>
+
+    <main class="mp-main" id="main">
+      <header class="page-head">
+        <button class="icon-btn back" id="back" type="button" aria-label="返回">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5 8 12l7 7"/></svg>
+        </button>
+        <div class="head-copy">
+          <h1 class="page-title">发通知</h1>
+          <p class="head-sub">小一班 · 11 月 19 日 周四</p>
+        </div>
+        <button class="icon-btn" id="more" type="button" aria-label="更多">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>
+        </button>
+      </header>
+
+      <section class="success-strip" id="success-strip" aria-live="polite" hidden>
+        <span class="success-icon" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.2 4.2L19 7"/></svg>
+        </span>
+        <span class="success-copy">
+          <b class="success-title" id="success-title">已发布 · 已读 0/28</b>
+          <small class="success-sub">小一班 · 28 位家长 · 刚刚</small>
+        </span>
+      </section>
+
+      <section class="tpl-block" aria-labelledby="tpl-title">
+        <div class="block-head">
+          <h2 class="block-title" id="tpl-title">常用模板</h2>
+          <span class="block-meta">点一下套用</span>
+        </div>
+
+        <div class="tpl-row" id="tpl-row">
+          <button class="tpl-card" type="button" data-tpl="0" aria-pressed="false"
+            data-category="bring"
+            data-title="明天请带水壶"
+            data-content="明天户外活动时间较长，请给孩子带一个装满温水的水壶，贴上名字。">
+            <span class="tpl-tag">带物</span>
+            <span class="tpl-name">明天带水壶</span>
+            <span class="tpl-preview">带水壶，贴上名字</span>
+          </button>
+
+          <button class="tpl-card" type="button" data-tpl="1" aria-pressed="false"
+            data-category="activity"
+            data-title="秋季运动会通知"
+            data-content="本周五上午 9:00 在操场举行秋季运动会，请给孩子穿运动鞋，8:30 前到园。">
+            <span class="tpl-tag">活动</span>
+            <span class="tpl-name">秋季运动会</span>
+            <span class="tpl-preview">周五上午，操场集合</span>
+          </button>
+
+          <button class="tpl-card" type="button" data-tpl="2" aria-pressed="false"
+            data-category="other"
+            data-title="家长会通知"
+            data-content="本周四下午 4:30 在小一班教室开家长会，请尽量由爸爸或妈妈参加。">
+            <span class="tpl-tag">其他</span>
+            <span class="tpl-name">家长会</span>
+            <span class="tpl-preview">周四下午 4:30 教室</span>
+          </button>
+
+          <button class="tpl-card" type="button" data-tpl="3" aria-pressed="false" data-custom="true">
+            <span class="tpl-tag">空白</span>
+            <span class="tpl-name">自定义</span>
+            <span class="tpl-preview">从空白开始写</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="form-card card" aria-label="通知内容">
+        <div class="form-row type-row">
+          <span class="row-label">类型</span>
+          <div class="chips category-chips" id="category-chips" role="group" aria-label="通知类型">
+            <button class="chip is-on" type="button" data-category="homework" aria-pressed="true">作业</button>
+            <button class="chip" type="button" data-category="bring" aria-pressed="false">带物</button>
+            <button class="chip" type="button" data-category="activity" aria-pressed="false">活动</button>
+            <button class="chip" type="button" data-category="health" aria-pressed="false">健康</button>
+            <button class="chip" type="button" data-category="other" aria-pressed="false">其他</button>
+          </div>
+        </div>
+
+        <div class="form-row title-row">
+          <label class="sr-only" for="title">通知标题</label>
+          <input class="title-input" id="title" type="text" maxlength="80" placeholder="通知标题" autocomplete="off" />
+        </div>
+
+        <div class="form-row content-row">
+          <label class="sr-only" for="content">通知内容</label>
+          <div class="content-wrap">
+            <textarea class="content-input" id="content" placeholder="写清楚时间、地点、要带什么"></textarea>
+            <span class="char-count tabular"><span id="char-count">0</span> 字</span>
+          </div>
+        </div>
+
+        <div class="form-row attach-row">
+          <span class="attach-label">图片</span>
+          <span class="block-meta">最多 9 张</span>
+          <button class="chip attach-add" id="attach-add" type="button">＋ 添加</button>
+        </div>
+      </section>
+
+      <section class="scope-card card" aria-label="可见范围">
+        <button class="scope-btn" id="scope-btn" type="button">
+          <span class="scope-copy">
+            <span class="scope-line">
+              <span class="scope-label">发布给</span>
+              <span class="scope-value" id="scope-value">小一班 · 28 位家长</span>
+            </span>
+            <span class="scope-hint">发布后可查看已读</span>
+          </span>
+          <svg class="scope-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+      </section>
+    </main>
+
+    <div class="dock">
+      <div class="dock-meta">
+        <span class="dock-scope" id="dock-scope">小一班 · 28 位家长可见</span>
+        <span class="dock-hint" id="dock-hint">写标题和内容即可发布</span>
+        <button class="link-btn" id="write-another" type="button" hidden>再发一条</button>
+      </div>
+      <button class="btn btn--primary btn--block" id="publish" type="button" disabled>发布给 28 位家长</button>
+      <button class="btn btn--ghost btn--block" id="view-notice" type="button" hidden>查看通知</button>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

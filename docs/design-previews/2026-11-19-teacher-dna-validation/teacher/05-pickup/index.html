@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>养成星球 · 老师端 · 接送核验</title>
+  <link rel="stylesheet" href="../../_shared/fonts.css" />
+  <link rel="stylesheet" href="../../_shared/teacher-dna.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="mp-app mp-app--light" data-state="scan">
+    <div class="mp-statusbar" aria-hidden="true">
+      <span>15:42</span>
+      <span class="mp-status-icons">
+        <svg width="17" height="11" viewBox="0 0 17 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="5" width="3" height="6" rx="1"/><rect x="9" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.5" y="0" width="3" height="11" rx="1"/></svg>
+        <svg width="24" height="11" viewBox="0 0 24 11" fill="none"><rect x=".5" y=".5" width="20" height="10" rx="3" stroke="currentColor" stroke-opacity=".5"/><rect x="2" y="2" width="15" height="7" rx="1.8" fill="currentColor"/><path d="M22 3.5v4c.9-.3 1.4-1 1.4-2s-.5-1.7-1.4-2Z" fill="currentColor" fill-opacity=".5"/></svg>
+      </span>
+    </div>
+
+    <main class="mp-main" id="main">
+      <header class="page-head">
+        <button class="icon-btn back" id="back" type="button" aria-label="返回">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5 8 12l7 7"/></svg>
+        </button>
+        <div class="head-copy">
+          <h1 class="page-title">接送核验</h1>
+          <p class="head-sub">小一班 · 11 月 19 日 周四</p>
+        </div>
+        <button class="icon-btn" id="more" type="button" aria-label="更多">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>
+        </button>
+      </header>
+
+      <section class="success-strip" id="success-strip" aria-live="polite" hidden>
+        <span class="success-icon" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.2 4.2L19 7"/></svg>
+        </span>
+        <span class="success-copy">
+          <b class="success-title">已接走 · 15:42</b>
+          <small class="success-sub">乐乐 · 张桂芳（奶奶）· 扫码</small>
+        </span>
+        <button class="success-link" id="next-one" type="button">下一位</button>
+      </section>
+
+      <section class="scan-card card" id="scan-panel" aria-labelledby="scan-title">
+        <div class="scan-frame" aria-hidden="true">
+          <i class="scan-corner is-tl"></i>
+          <i class="scan-corner is-tr"></i>
+          <i class="scan-corner is-bl"></i>
+          <i class="scan-corner is-br"></i>
+          <svg class="scan-glyph" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.2"/><rect x="14" y="3" width="7" height="7" rx="1.2"/><rect x="3" y="14" width="7" height="7" rx="1.2"/><path d="M14 14h3v3h-3zM14 20h.01M20 14v3.5M17 20h4"/></svg>
+          <span class="scan-frame-label">家长接送码</span>
+        </div>
+        <h2 class="scan-title" id="scan-title">扫码核验接送</h2>
+        <p class="scan-copy">核对孩子、接送人与接走时间</p>
+        <button class="btn btn--primary btn--block" id="scan-btn" type="button">扫描家长接送码</button>
+        <button class="link-btn scan-manual" id="manual-name" type="button">输入孩子姓名</button>
+        <p class="scan-note">接送码当日有效 · 一次有效</p>
+      </section>
+
+      <section class="result-card card" id="result-panel" aria-labelledby="result-name" hidden>
+        <div class="result-head">
+          <span class="child-avatar" aria-hidden="true">乐</span>
+          <span class="result-who">
+            <h2 class="result-name" id="result-name">乐乐</h2>
+            <span class="result-meta">小一班 · 待接走</span>
+          </span>
+          <span class="pass-pill">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.2 4.2L19 7"/></svg>
+            核验通过
+          </span>
+        </div>
+
+        <div class="person-block">
+          <span class="person-label">授权接送人</span>
+          <div class="person-row">
+            <span class="person-avatar" aria-hidden="true">张</span>
+            <span class="person-copy">
+              <b class="person-name">张桂芳（奶奶）</b>
+              <small class="person-phone tabular">138****8888</small>
+            </span>
+          </div>
+        </div>
+
+        <div class="meta-list">
+          <div class="meta-row">
+            <span>核验方式</span>
+            <span class="meta-value">扫码</span>
+          </div>
+          <div class="meta-row">
+            <span>核验时间</span>
+            <span class="meta-value tabular">15:42</span>
+          </div>
+        </div>
+
+        <div class="result-foot">
+          <span class="result-note">接送码一次有效，已核验</span>
+          <button class="link-btn" id="rescan" type="button">重新扫码</button>
+        </div>
+      </section>
+
+      <section class="warn-card card" id="warn-panel" aria-labelledby="warn-title" hidden>
+        <div class="warn-block">
+          <span class="warn-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 2.8 20h18.4L12 4Z"/><path d="M12 10v4.6"/><path d="M12 17.6v.01"/></svg>
+          </span>
+          <div class="warn-copy">
+            <h2 class="warn-title" id="warn-title">未在授权名单</h2>
+            <p class="warn-text">接送码对应的接送人不在有效授权名单内，本次未登记接走。</p>
+          </div>
+        </div>
+
+        <div class="meta-list">
+          <div class="meta-row">
+            <span>核验方式</span>
+            <span class="meta-value">扫码</span>
+          </div>
+          <div class="meta-row">
+            <span>核验时间</span>
+            <span class="meta-value tabular">15:42</span>
+          </div>
+          <div class="meta-row">
+            <span>接送人</span>
+            <span class="meta-value is-warn">未在名单</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="today" aria-labelledby="today-title">
+        <div class="today-head">
+          <div>
+            <h2 class="today-title" id="today-title">今日待接走 <b id="today-count">12</b> 人</h2>
+            <p class="today-sub" id="today-sub">今日已接走 4 人 · 未到园 2 人</p>
+          </div>
+          <button class="link-btn" id="today-all" type="button">查看全部</button>
+        </div>
+
+        <div class="today-list card" id="today-list">
+          <button class="today-row" id="row-lele" type="button" data-name="乐乐">
+            <span class="row-avatar" aria-hidden="true">乐</span>
+            <span class="row-copy">
+              <span class="row-name">乐乐</span>
+              <span class="row-auth">张桂芳（奶奶）</span>
+            </span>
+            <span class="row-side row-side--time">
+              <b class="row-time tabular">15:30</b>
+              <small class="row-time-label">放学</small>
+            </span>
+            <span class="row-pill" hidden>已接走 · 15:42</span>
+          </button>
+
+          <button class="today-row" type="button" data-name="朵朵">
+            <span class="row-avatar" aria-hidden="true">朵</span>
+            <span class="row-copy">
+              <span class="row-name">朵朵</span>
+              <span class="row-auth">李梅（妈妈）</span>
+            </span>
+            <span class="row-side">
+              <b class="row-time tabular">15:30</b>
+              <small class="row-time-label">放学</small>
+            </span>
+          </button>
+
+          <button class="today-row" type="button" data-name="果果">
+            <span class="row-avatar" aria-hidden="true">果</span>
+            <span class="row-copy">
+              <span class="row-name">果果</span>
+              <span class="row-auth">王强（爸爸）</span>
+            </span>
+            <span class="row-side">
+              <b class="row-time tabular">15:30</b>
+              <small class="row-time-label">放学</small>
+            </span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <div class="dock">
+      <div class="dock-meta">
+        <span class="dock-scope" id="dock-scope">小一班 · 待接走 12 人</span>
+        <span class="dock-hint" id="dock-hint">家长出示接送码后核验</span>
+      </div>
+      <button class="btn btn--primary btn--block" id="dock-scan" type="button">扫码核验</button>
+      <button class="btn btn--primary btn--block" id="dock-confirm" type="button" hidden>确认接走</button>
+      <div class="dock-actions" id="dock-unauth" hidden>
+        <button class="btn btn--primary dock-action" id="dock-call" type="button">联系家长</button>
+        <button class="btn btn--ghost dock-action" id="dock-cancel" type="button">取消</button>
+      </div>
+      <button class="btn btn--ghost btn--block" id="dock-records" type="button" hidden>查看接送记录</button>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

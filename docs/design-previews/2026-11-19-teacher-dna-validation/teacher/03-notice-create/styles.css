@@ -1,0 +1,331 @@
+/* 老师端 · 发通知 — 验证「选一张模板 → 改一句 → 发布」
+   Shared tokens and components live in ../../_shared/teacher-dna.css. */
+
+[hidden] { display: none !important; }
+
+/* ---------- page head ---------- */
+
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 2px 0 12px;
+}
+
+.page-head .back { margin-left: -8px; }
+
+.head-copy {
+  flex: 1;
+  min-width: 0;
+  padding-top: 2px;
+}
+
+.head-sub {
+  margin: 4px 0 0;
+  font-size: var(--t-caption);
+  line-height: 1.4;
+  color: var(--ink-soft-text);
+}
+
+/* ---------- published strip ---------- */
+
+.success-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 11px 14px;
+  border-radius: var(--r-card);
+  background: var(--pine);
+  color: var(--bone);
+}
+
+.success-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: rgba(236, 230, 215, 0.14);
+  color: var(--marigold-soft);
+}
+
+.success-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.success-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.success-sub {
+  font-size: var(--t-caption);
+  line-height: 1.4;
+  color: rgba(236, 230, 215, 0.72);
+}
+
+/* ---------- template row ---------- */
+
+.block-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.tpl-block { margin-bottom: 14px; }
+
+.tpl-row {
+  display: flex;
+  gap: 10px;
+  margin: 0 -4px;
+  padding: 4px 4px 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tpl-row::-webkit-scrollbar { display: none; }
+
+.tpl-card {
+  flex: 0 0 152px;
+  display: grid;
+  gap: 3px;
+  padding: 11px 12px 12px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-md);
+  background: var(--card);
+  color: var(--pine);
+  font-family: var(--sans);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--motion-press) var(--ease-out),
+              border-color var(--motion-press) var(--ease-out);
+}
+
+.tpl-card:active { background: var(--card-soft); }
+
+.tpl-card.is-on {
+  background: var(--sage-soft);
+  border-color: transparent;
+}
+
+.tpl-tag {
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  color: var(--sage-deep);
+}
+
+.tpl-card.is-on .tpl-tag { color: var(--pine); }
+
+.tpl-name {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--pine);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tpl-preview {
+  overflow: hidden;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ink-soft-card);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tpl-card.is-on .tpl-preview { color: var(--ink-mid); }
+
+/* ---------- form ---------- */
+
+.form-card {
+  margin-bottom: 10px;
+  overflow: hidden;
+}
+
+.form-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+}
+
+.form-row + .form-row { border-top: 1px solid var(--hair-soft); }
+
+.type-row { min-height: 50px; }
+
+.row-label {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-soft-text);
+}
+
+.category-chips {
+  flex: 1;
+  min-width: 0;
+  gap: 6px;
+  padding: 10px 0;
+}
+
+.category-chips .chip {
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+/* 共享 chip 的 ::after 按 padding box 计算：32px 盒（30px padding box）+ 2×7 = 44px 有效命中。
+   共享的 -6px 只有 42px；分类 chip 与附件 chip 都靠这条补到 44px。 */
+.chip::after { inset: -7px -2px; }
+
+.title-row { min-height: 52px; }
+
+.title-input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 50px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--pine);
+  font-family: var(--sans);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.title-input::placeholder {
+  color: var(--ink-soft-card);
+  font-weight: 400;
+}
+
+.content-row {
+  display: block;
+  padding: 12px 14px 10px;
+}
+
+.content-wrap { position: relative; }
+
+.content-input {
+  display: block;
+  width: 100%;
+  min-height: 124px;
+  padding: 0 0 22px;
+  border: 0;
+  background: transparent;
+  color: var(--pine);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.65;
+  resize: none;
+}
+
+.content-input::placeholder { color: var(--ink-soft-card); }
+
+.char-count {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ink-soft-text);
+}
+
+.attach-row { min-height: 50px; }
+
+.attach-label {
+  flex: 0 0 auto;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--pine);
+}
+
+.attach-add { margin-left: auto; }
+
+/* ---------- scope ---------- */
+
+.scope-card {
+  margin-bottom: 10px;
+  padding: 0;
+  overflow: hidden;
+}
+
+.scope-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 58px;
+  padding: 10px 14px;
+  border: 0;
+  background: none;
+  font-family: var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.scope-btn:active { background: var(--card-soft); }
+
+.scope-copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.scope-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.scope-label {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--ink-soft-text);
+}
+
+.scope-value {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--pine);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scope-hint {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ink-soft-text);
+}
+
+.scope-chevron {
+  flex: 0 0 auto;
+  color: var(--icon-soft);
+}
+
+/* ---------- dock ---------- */
+
+#write-another { flex: 0 0 auto; }
+
+/* 共享 link-btn 的命中区向下多出 15px，会压住下面「查看通知」的顶部 7px；
+   这里改成向上扩，命中高度仍有 46px，且不抢按钮的点击。 */
+.dock .link-btn::after { inset: -22px -8px -8px; }
+
+/* ---------- reduced motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
