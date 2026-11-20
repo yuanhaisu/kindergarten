@@ -1,32 +1,6 @@
 /* 老师端 · 发通知 — 验证「选一张模板 → 改一句 → 发布」
    Shared tokens and components live in ../../_shared/teacher-dna.css. */
 
-[hidden] { display: none !important; }
-
-/* ---------- page head ---------- */
-
-.page-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 2px 0 12px;
-}
-
-.page-head .back { margin-left: -8px; }
-
-.head-copy {
-  flex: 1;
-  min-width: 0;
-  padding-top: 2px;
-}
-
-.head-sub {
-  margin: 4px 0 0;
-  font-size: var(--t-caption);
-  line-height: 1.4;
-  color: var(--ink-soft-text);
-}
-
 /* ---------- published strip ---------- */
 
 .success-strip {
@@ -323,9 +297,3 @@
 /* 共享 link-btn 的命中区向下多出 15px，会压住下面「查看通知」的顶部 7px；
    这里改成向上扩，命中高度仍有 46px，且不抢按钮的点击。 */
 .dock .link-btn::after { inset: -22px -8px -8px; }
-
-/* ---------- reduced motion ---------- */
-
-@media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; }
-}
