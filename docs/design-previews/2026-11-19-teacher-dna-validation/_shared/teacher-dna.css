@@ -60,6 +60,8 @@
 
 * { box-sizing: border-box; }
 
+[hidden] { display: none !important; }
+
 html, body { margin: 0; }
 
 body {
@@ -151,6 +153,32 @@ body {
 .muted { color: var(--ink-soft-text); }
 
 .tabular { font-variant-numeric: tabular-nums; }
+
+/* ---------- page head ---------- */
+
+/* Every page after the workbench starts with back + title + meta + optional action.
+   Pages only add their own trailing action margins. */
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 2px 0 12px;
+}
+
+.page-head .back { margin-left: -8px; }
+
+.head-copy {
+  flex: 1;
+  min-width: 0;
+  padding-top: 2px;
+}
+
+.head-sub {
+  margin: 4px 0 0;
+  font-size: var(--t-caption);
+  line-height: 1.4;
+  color: var(--ink-soft-text);
+}
 
 /* ---------- surfaces ---------- */
 
@@ -294,6 +322,28 @@ body {
     var(--card-soft);
 }
 
+/* Proven placeholder palette; pages only choose a variant, never a new hue. */
+.photo-img--sage {
+  background:
+    radial-gradient(150px 120px at 20% 25%, rgba(221, 177, 74, 0.55), transparent 70%),
+    radial-gradient(200px 160px at 82% 80%, rgba(141, 163, 134, 0.9), transparent 72%),
+    var(--card-soft);
+}
+
+.photo-img--gold {
+  background:
+    radial-gradient(160px 120px at 25% 20%, rgba(239, 212, 133, 0.95), transparent 70%),
+    radial-gradient(200px 160px at 82% 85%, rgba(195, 101, 64, 0.35), transparent 72%),
+    var(--card-soft);
+}
+
+.photo-img--clay {
+  background:
+    radial-gradient(150px 120px at 20% 20%, rgba(195, 101, 64, 0.5), transparent 70%),
+    radial-gradient(200px 160px at 82% 82%, rgba(141, 163, 134, 0.55), transparent 72%),
+    var(--card-soft);
+}
+
 /* ---------- floating nav + capture ---------- */
 
 .mp-nav {
@@ -399,6 +449,9 @@ body {
   box-shadow: var(--shadow-dock);
 }
 
+/* Light-canvas pages use this so the dock does not sit on a darker strip. */
+.dock--light { background: var(--canvas-light); }
+
 .dock-meta {
   display: flex;
   align-items: baseline;
@@ -411,6 +464,7 @@ body {
   font-size: var(--t-caption);
   color: var(--ink-mid);
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 .dock-hint {
@@ -421,6 +475,18 @@ body {
 .dock-note {
   font-size: var(--t-caption);
   color: var(--ink-soft-text);
+}
+
+/* Two actions under a dock meta row: both share the row evenly. */
+.dock-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dock-actions .btn {
+  flex: 1;
+  min-width: 0;
 }
 
 /* ---------- demo toast ---------- */
@@ -449,6 +515,100 @@ body {
   transform: translateX(-50%) translateY(0);
 }
 
+/* ---------- empty / error / skeleton ---------- */
+
+/* One card shape for every non-content state. Pages choose the modifier and copy:
+     <div class="state-block">
+       <span class="state-mark" aria-hidden="true">✓</span>
+       <p class="state-title">还没有内容</p>
+       <p class="state-copy">记录一次，家长就能看到。</p>
+       <button class="btn btn--ghost">去记录</button>
+     </div>
+   Use .state-block--error for failed reads, .state-block--skeleton while loading. */
+.state-block {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 8px;
+  padding: 22px 16px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-card);
+  background: var(--card);
+  text-align: center;
+}
+
+.state-mark {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(141, 163, 134, 0.18);
+  color: var(--sage-deep);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.state-block--error .state-mark {
+  background: rgba(195, 101, 64, 0.14);
+  color: var(--terracotta-deep);
+}
+
+.state-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--pine);
+}
+
+.state-block--error .state-title { color: var(--terracotta-deep); }
+
+.state-copy {
+  max-width: 28ch;
+  margin: 0;
+  font-size: var(--t-caption);
+  line-height: 1.5;
+  color: var(--ink-soft-text);
+}
+
+.state-block .btn {
+  height: 44px;
+  margin-top: 4px;
+}
+
+.state-block .link-btn { margin-top: 6px; }
+
+/* Skeleton: one card, three lines. Never animate under reduced motion. */
+.state-block--skeleton {
+  justify-items: stretch;
+  gap: 10px;
+  padding: 18px 16px;
+}
+
+.skeleton-line {
+  display: block;
+  width: 100%;
+  height: 12px;
+  border-radius: var(--r-pill);
+  background: linear-gradient(90deg, var(--hair-soft), var(--bone-cool), var(--hair-soft));
+  background-size: 200% 100%;
+  animation: dna-shimmer 1.4s ease-in-out infinite;
+}
+
+.skeleton-line--title {
+  width: 60%;
+  height: 14px;
+}
+
+.skeleton-line--short { width: 40%; }
+
+@keyframes dna-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
 /* ---------- focus, selection, caret ---------- */
 
 button:focus-visible,
@@ -461,4 +621,11 @@ input:focus-visible {
 
 textarea, input {
   caret-color: var(--pine);
+}
+
+/* ---------- reduced motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+  .skeleton-line { animation: none !important; }
 }

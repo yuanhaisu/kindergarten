@@ -283,27 +283,6 @@
 .post-photo .photo-img,
 .post-photos .photo-img { height: 100%; }
 
-.photo-img--sage {
-  background:
-    radial-gradient(150px 120px at 20% 25%, rgba(221, 177, 74, 0.55), transparent 70%),
-    radial-gradient(200px 160px at 82% 80%, rgba(141, 163, 134, 0.9), transparent 72%),
-    var(--card-soft);
-}
-
-.photo-img--gold {
-  background:
-    radial-gradient(160px 120px at 25% 20%, rgba(239, 212, 133, 0.95), transparent 70%),
-    radial-gradient(200px 160px at 82% 85%, rgba(195, 101, 64, 0.35), transparent 72%),
-    var(--card-soft);
-}
-
-.photo-img--clay {
-  background:
-    radial-gradient(150px 120px at 20% 20%, rgba(195, 101, 64, 0.5), transparent 70%),
-    radial-gradient(200px 160px at 82% 82%, rgba(141, 163, 134, 0.55), transparent 72%),
-    var(--card-soft);
-}
-
 .post-caption {
   margin: 0;
   padding: 11px 14px 0;
@@ -341,12 +320,6 @@
 .post-comments {
   font-size: 11px;
   color: var(--ink-soft-text);
-}
-
-/* ---------- reduced motion ---------- */
-
-@media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; }
 }
 
 /* 对比稿：只把画布提亮一档，其他颜色不变。 */

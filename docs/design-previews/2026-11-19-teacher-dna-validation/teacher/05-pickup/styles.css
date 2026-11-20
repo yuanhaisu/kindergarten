@@ -1,32 +1,6 @@
 /* 老师端 · 接送核验 — 验证「扫码 → 核对孩子和接送人 → 确认接走」
    Shared tokens and components live in ../../_shared/teacher-dna.css. */
 
-[hidden] { display: none !important; }
-
-/* ---------- page head ---------- */
-
-.page-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 2px 0 12px;
-}
-
-.page-head .back { margin-left: -8px; }
-
-.head-copy {
-  flex: 1;
-  min-width: 0;
-  padding-top: 2px;
-}
-
-.head-sub {
-  margin: 4px 0 0;
-  font-size: var(--t-caption);
-  line-height: 1.4;
-  color: var(--ink-soft-text);
-}
-
 /* ---------- confirmed strip ---------- */
 
 .success-strip {
@@ -517,23 +491,4 @@
 
 /* ---------- dock ---------- */
 
-/* 提亮画布同色，dock 不另起一层骨白。 */
-.dock { background: var(--canvas-light); }
-
-.dock-scope { font-variant-numeric: tabular-nums; }
-
-.dock-actions {
-  display: flex;
-  gap: 10px;
-}
-
-.dock-actions .btn {
-  flex: 1;
-  min-width: 0;
-}
-
-/* ---------- reduced motion ---------- */
-
-@media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; }
-}
+/* 提亮画布同色，dock 不另起一层骨白；背景由共享 .dock--light 提供。 */
