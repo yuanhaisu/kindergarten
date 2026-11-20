@@ -1,24 +1,8 @@
 /* 老师端 · 写成长记录 — 验证「拍照 → 一句话 → 发布」
-   Shared tokens live in ../../_shared/teacher-dna.css. */
+   Shared tokens and components live in ../../_shared/teacher-dna.css. */
 
-[hidden] { display: none !important; }
-
-/* ---------- page head ---------- */
-
-.page-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 2px 0 14px;
-}
-
-.page-head .back { margin-left: -8px; }
-
-.head-copy {
-  flex: 1;
-  min-width: 0;
-  padding-top: 2px;
-}
+/* 首屏比列表页松一档：底部留 14px。 */
+.page-head { padding-bottom: 14px; }
 
 .date-row {
   position: relative;
@@ -401,12 +385,4 @@
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--ink-soft-text);
-}
-
-/* ---------- reduced motion ---------- */
-
-@media (prefers-reduced-motion: reduce) {
-  * {
-    transition: none !important;
-  }
 }

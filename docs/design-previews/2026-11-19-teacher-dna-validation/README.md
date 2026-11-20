@@ -94,7 +94,9 @@
 
 ## 文件
 
-- `_shared/teacher-dna.css` — 老师端共享 token 与组件（电话壳、按钮、胶囊、dock、底部导航、记录按钮、toast、`mp-app--light`）
+- `_shared/teacher-dna.css` — 老师端共享 token 与组件（电话壳、按钮、胶囊、页头、dock、toast、照片占位、空 / 错误 / 骨架块、`mp-app--light`）
+- `_shared/teacher-dna.js` — 共享原型行为：`TeacherDNA.toast(message)`、`TeacherDNA.bindToasts(root)`
+- `_shared/shell-check.mjs` — 共享骨架自检：五页 390×844 渲染、页头 / dock / toast / 照片占位、空 / 错误 / 骨架块、减少动效（`node _shared/shell-check.mjs`，`--shots <dir>` 出图）
 - `_shared/fonts.css` + `_shared/fonts/` — 自托管 Instrument Serif + Noto Serif SC 子集（从 2026-11-13 批次复制，避免 Google Fonts 阻塞）
 - `_shared/old-workbench-2026-10-25-390.png` — 旧工作台对比截图（来自 2026-10-25 冻结批次，按 390 宽重出）
 - `teacher/01-growth-create/` — 写成长记录
@@ -106,8 +108,23 @@
 - `teacher/05-pickup/` — 接送核验
 - 批次画廊：`index.html`
 
+## 共享页面骨架（T01a）
+
+后续页面只写页面本身，下面这些不再复制：
+
+| 骨架 | 用法 |
+|---|---|
+| 页头 | `.page-head` + `.head-copy` + `.page-title` / `.head-sub`；返回键用 `.icon-btn.back` |
+| dock | `.dock`（骨白）/ `.dock--light`（提亮画布）；`.dock-meta` + 主按钮；双按钮行用 `.dock-actions` |
+| toast | 页面引入 `_shared/teacher-dna.js`，调用 `TeacherDNA.toast("…")`；`[data-toast]` 用 `TeacherDNA.bindToasts()` |
+| 照片占位 | `.photo-img` + `.photo-sample`（「示例照片」标签）；色只用 `--sage` / `--gold` / `--clay` 三个变体 |
+| 空 / 错误 / 骨架 | `.state-block`（空）、`.state-block--error`、`.state-block--skeleton` + `.skeleton-line`；块内 `.state-mark` / `.state-title` / `.state-copy` |
+
+sheet 仍页内实现；出现 2+ 页再晋升。
+
 ## 已验证
 
+- **T01a 共享骨架**：`_shared/shell-check.mjs` 451 项通过，0 console error；01、02 主稿、03、04、05 在 390×844 下无横向溢出；共享 toast、页头、dock、照片占位、空 / 错误 / 骨架块与减少动效均已覆盖。
 - **01**：31 项 DOM 级交互检查；**02 三个变体**：各 14 项；**03**：97 项；**04**：113 项；**05**：99 项；全部通过，0 console error。
 - 五页均按 390×844、`--dsf 1` 截图并逐张检查；无横向溢出；画布 `rgb(244, 240, 231)`。
 - 03/04/05 由 worker 实现、fresh reviewer 独立复核：03 PASS 90、04 PASS 92、05 PASS 90；P2 收口 PASS 94。
