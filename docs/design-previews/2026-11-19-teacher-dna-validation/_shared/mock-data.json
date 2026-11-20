@@ -1,0 +1,2142 @@
+{
+  "_note": "老师端 DNA 验证批次共用 mock 数据（2026-11-20）。students / class / teacher 是跨页共用的规范实体，不是任一接口的原样响应；页面按 backend/api 的契约投影字段。prototype_only 下的值只用于原型演示，不是接口字段，不得写进生产实现。",
+  "meta": {
+    "batch": "2026-11-19-teacher-dna-validation",
+    "date": "2026-11-20",
+    "weekday": "星期五",
+    "timezone": "Asia/Shanghai",
+    "viewport": {
+      "width": 390,
+      "height": 844,
+      "device_scale_factor": 1
+    },
+    "canvas": "#F4F0E7",
+    "api_base": "/api/v1",
+    "contract_source": "backend/api/",
+    "enums": {
+      "notice_category": ["homework", "bring", "activity", "health", "other"],
+      "notice_status": [0, 1, 2, 3],
+      "leave_status": [0, 1, 2, 3],
+      "album_category": ["activity", "daily", "work", "festival"],
+      "album_status": ["draft", "published", "unpublished"],
+      "task_frequency": ["once", "daily", "weekly"],
+      "task_ritual": ["sticker", "voice", "class_star"],
+      "task_star_scope": ["task", "class"],
+      "public_status": ["none", "pending", "approved", "revoked"],
+      "message_type": ["notice", "leave", "system"],
+      "pickup_type": { "1": "入园", "2": "接走" },
+      "pickup_method": { "1": "扫码", "2": "手动" }
+    }
+  },
+  "kindergarten": {
+    "id": 1,
+    "name": "阳光幼儿园"
+  },
+  "teacher": {
+    "id": 61,
+    "nickname": "王老师",
+    "avatar": "",
+    "gender": 2,
+    "phone": "138****0000",
+    "title": "head",
+    "title_label": "主班老师"
+  },
+  "class": {
+    "id": 1,
+    "name": "小一班",
+    "grade": "小班",
+    "academic_year": "2025-2026",
+    "capacity": 35,
+    "student_count": 28,
+    "parent_count": 28,
+    "teachers": [
+      { "id": 61, "nickname": "王老师", "avatar": "", "title": "head", "title_label": "主班老师" },
+      { "id": 62, "nickname": "李老师", "avatar": "", "title": "assistant", "title_label": "副班老师" },
+      { "id": 63, "nickname": "刘老师", "avatar": "", "title": "nursery", "title_label": "生活老师" }
+    ]
+  },
+  "students": [
+    {
+      "student_id": 1,
+      "name": "乐乐",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "张桂芳", "relation": "grandmother", "relation_label": "奶奶", "phone": "138****0001" },
+      "pickup": { "status": "picked_up", "arrive_time": "07:52", "pickup_time": "15:42", "is_overdue": false, "is_authorized_override": false }
+    },
+    {
+      "student_id": 2,
+      "name": "朵朵",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "李梅", "relation": "mother", "relation_label": "妈妈", "phone": "138****0002" },
+      "pickup": { "status": "picked_up", "arrive_time": "08:05", "pickup_time": "15:35", "is_overdue": false, "is_authorized_override": false }
+    },
+    {
+      "student_id": 3,
+      "name": "果果",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "王强", "relation": "father", "relation_label": "爸爸", "phone": "138****0003" },
+      "pickup": { "status": "picked_up", "arrive_time": "08:10", "pickup_time": "15:30", "is_overdue": false, "is_authorized_override": false }
+    },
+    {
+      "student_id": 4,
+      "name": "糖糖",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "糖糖爸爸", "relation": "father", "relation_label": "爸爸", "phone": "138****0004" },
+      "pickup": { "status": "not_arrived", "arrive_time": null, "pickup_time": null, "is_overdue": false, "is_authorized_override": false }
+    },
+    {
+      "student_id": 5,
+      "name": "淘淘",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "淘淘爷爷", "relation": "grandfather", "relation_label": "爷爷", "phone": "138****0005" },
+      "pickup": { "status": "picked_up", "arrive_time": "08:12", "pickup_time": "15:20", "is_overdue": false, "is_authorized_override": true }
+    },
+    {
+      "student_id": 6,
+      "name": "安安",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "安安妈妈", "relation": "mother", "relation_label": "妈妈", "phone": "138****0006" },
+      "pickup": { "status": "not_picked_up", "arrive_time": "07:58", "pickup_time": null, "is_overdue": false, "is_authorized_override": false }
+    },
+    {
+      "student_id": 7,
+      "name": "小宇",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "小宇妈妈", "relation": "mother", "relation_label": "妈妈", "phone": "138****0007" },
+      "pickup": { "status": "not_picked_up", "arrive_time": "08:01", "pickup_time": null, "is_overdue": true, "is_authorized_override": false }
+    },
+    {
+      "student_id": 8,
+      "name": "辰辰",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "辰辰爸爸", "relation": "father", "relation_label": "爸爸", "phone": "138****0008" },
+      "pickup": { "status": "not_picked_up", "arrive_time": "07:45", "pickup_time": null, "is_overdue": false, "is_authorized_override": false }
+    },
+    {
+      "student_id": 9,
+      "name": "悦悦",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "悦悦妈妈", "relation": "mother", "relation_label": "妈妈", "phone": "138****0009" },
+      "pickup": { "status": "not_picked_up", "arrive_time": "08:08", "pickup_time": null, "is_overdue": false, "is_authorized_override": false }
+    },
+    {
+      "student_id": 10,
+      "name": "米粒",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "米粒妈妈", "relation": "mother", "relation_label": "妈妈", "phone": "138****0010" },
+      "pickup": { "status": "not_picked_up", "arrive_time": "08:15", "pickup_time": null, "is_overdue": true, "is_authorized_override": false }
+    },
+    {
+      "student_id": 11,
+      "name": "小满",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "小满爸爸", "relation": "father", "relation_label": "爸爸", "phone": "138****0011" },
+      "pickup": { "status": "not_picked_up", "arrive_time": "07:50", "pickup_time": null, "is_overdue": false, "is_authorized_override": false }
+    },
+    {
+      "student_id": 12,
+      "name": "多多",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "多多妈妈", "relation": "mother", "relation_label": "妈妈", "phone": "138****0012" },
+      "pickup": { "status": "not_picked_up", "arrive_time": "08:03", "pickup_time": null, "is_overdue": false, "is_authorized_override": false }
+    },
+    {
+      "student_id": 13,
+      "name": "悠悠",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "悠悠奶奶", "relation": "grandmother", "relation_label": "奶奶", "phone": "138****0013" },
+      "pickup": { "status": "not_picked_up", "arrive_time": "08:06", "pickup_time": null, "is_overdue": false, "is_authorized_override": false }
+    },
+    {
+      "student_id": 14,
+      "name": "暖暖",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "暖暖妈妈", "relation": "mother", "relation_label": "妈妈", "phone": "138****0014" },
+      "pickup": { "status": "not_picked_up", "arrive_time": "07:55", "pickup_time": null, "is_overdue": false, "is_authorized_override": false }
+    },
+    {
+      "student_id": 15,
+      "name": "小北",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "小北妈妈", "relation": "mother", "relation_label": "妈妈", "phone": "138****0015" },
+      "pickup": { "status": "not_arrived", "arrive_time": null, "pickup_time": null, "is_overdue": false, "is_authorized_override": false }
+    },
+    {
+      "student_id": 16,
+      "name": "皮皮",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "皮皮爸爸", "relation": "father", "relation_label": "爸爸", "phone": "138****0016" },
+      "pickup": { "status": "not_picked_up", "arrive_time": "08:18", "pickup_time": null, "is_overdue": false, "is_authorized_override": false }
+    },
+    {
+      "student_id": 17,
+      "name": "笑笑",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "笑笑妈妈", "relation": "mother", "relation_label": "妈妈", "phone": "138****0017" },
+      "pickup": { "status": "not_picked_up", "arrive_time": "07:47", "pickup_time": null, "is_overdue": false, "is_authorized_override": false }
+    },
+    {
+      "student_id": 18,
+      "name": "一诺",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "一诺爸爸", "relation": "father", "relation_label": "爸爸", "phone": "138****0018" },
+      "pickup": { "status": "not_picked_up", "arrive_time": "08:02", "pickup_time": null, "is_overdue": false, "is_authorized_override": false }
+    },
+    {
+      "student_id": 19,
+      "name": "子墨",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "子墨妈妈", "relation": "mother", "relation_label": "妈妈", "phone": "138****0019" },
+      "pickup": { "status": "not_picked_up", "arrive_time": "08:09", "pickup_time": null, "is_overdue": false, "is_authorized_override": false }
+    },
+    {
+      "student_id": 20,
+      "name": "依米",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "依米妈妈", "relation": "mother", "relation_label": "妈妈", "phone": "138****0020" },
+      "pickup": { "status": "not_picked_up", "arrive_time": "08:11", "pickup_time": null, "is_overdue": false, "is_authorized_override": false }
+    },
+    {
+      "student_id": 21,
+      "name": "可乐",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "可乐爸爸", "relation": "father", "relation_label": "爸爸", "phone": "138****0021" },
+      "pickup": { "status": "not_picked_up", "arrive_time": "08:13", "pickup_time": null, "is_overdue": true, "is_authorized_override": false }
+    },
+    {
+      "student_id": 22,
+      "name": "小禾",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "小禾奶奶", "relation": "grandmother", "relation_label": "奶奶", "phone": "138****0022" },
+      "pickup": { "status": "not_picked_up", "arrive_time": "07:49", "pickup_time": null, "is_overdue": false, "is_authorized_override": false }
+    },
+    {
+      "student_id": 23,
+      "name": "阿宝",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "阿宝妈妈", "relation": "mother", "relation_label": "妈妈", "phone": "138****0023" },
+      "pickup": { "status": "not_picked_up", "arrive_time": "08:04", "pickup_time": null, "is_overdue": false, "is_authorized_override": false }
+    },
+    {
+      "student_id": 24,
+      "name": "圆圆",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "圆圆爸爸", "relation": "father", "relation_label": "爸爸", "phone": "138****0024" },
+      "pickup": { "status": "not_picked_up", "arrive_time": "08:07", "pickup_time": null, "is_overdue": false, "is_authorized_override": false }
+    },
+    {
+      "student_id": 25,
+      "name": "可心",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "可心妈妈", "relation": "mother", "relation_label": "妈妈", "phone": "138****0025" },
+      "pickup": { "status": "not_picked_up", "arrive_time": "07:56", "pickup_time": null, "is_overdue": false, "is_authorized_override": false }
+    },
+    {
+      "student_id": 26,
+      "name": "小鹿",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "小鹿妈妈", "relation": "mother", "relation_label": "妈妈", "phone": "138****0026" },
+      "pickup": { "status": "not_picked_up", "arrive_time": "07:53", "pickup_time": null, "is_overdue": false, "is_authorized_override": false }
+    },
+    {
+      "student_id": 27,
+      "name": "凡凡",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "凡凡爸爸", "relation": "father", "relation_label": "爸爸", "phone": "138****0027" },
+      "pickup": { "status": "not_picked_up", "arrive_time": "08:14", "pickup_time": null, "is_overdue": false, "is_authorized_override": false }
+    },
+    {
+      "student_id": 28,
+      "name": "小雅",
+      "avatar": "",
+      "status": 1,
+      "guardian": { "name": "小雅妈妈", "relation": "mother", "relation_label": "妈妈", "phone": "138****0028" },
+      "pickup": { "status": "not_picked_up", "arrive_time": "08:00", "pickup_time": null, "is_overdue": false, "is_authorized_override": false }
+    }
+  ],
+  "attendance": {
+    "date": "2026-11-20",
+    "present": 26,
+    "leave": 2,
+    "leave_students": ["糖糖", "小北"]
+  },
+  "home": {
+    "overview": {
+      "date": "2026-11-20",
+      "weekday": "星期五",
+      "class_info": { "id": 1, "name": "小一班", "title": "head", "title_label": "主班老师" },
+      "attendance": { "present": 26, "leave": 2 },
+      "pending_approvals": 3,
+      "unread_notices": 5
+    },
+    "todos": [
+      {
+        "id": 1,
+        "type": "leave_approval",
+        "title": "乐乐奶奶提交的请假申请",
+        "description": "感冒发烧，身体不适（11月20日）",
+        "reference_id": 701,
+        "actions": ["approve", "reject"],
+        "priority": "high",
+        "created_at": "2026-11-20T07:30:00+08:00"
+      },
+      {
+        "id": 2,
+        "type": "notice_unread_remind",
+        "title": "「明天请带水壶」通知未读提醒",
+        "description": "还有 28 位家长未读，可一键提醒",
+        "reference_id": 201,
+        "actions": ["remind"],
+        "priority": "normal",
+        "created_at": "2026-11-20T08:00:00+08:00"
+      },
+      {
+        "id": 3,
+        "type": "growth_pending",
+        "title": "今日成长记录待提交",
+        "description": "还未上传今日班级活动照片和记录",
+        "reference_id": null,
+        "actions": ["go_record"],
+        "priority": "normal",
+        "created_at": "2026-11-20T09:10:00+08:00"
+      }
+    ],
+    "todos_total": 3
+  },
+  "checkin": {
+    "date": "2026-11-20",
+    "total": 28,
+    "normal": 18,
+    "abnormal": 2,
+    "unchecked": 8,
+    "abnormal_details": [
+      { "name": "果果", "reasons": [["throat", 1]], "note": "喉咙发红" },
+      { "name": "淘淘", "reasons": [["hand", 1], ["skin", 1]], "note": "手部红疹、皮肤红疹" }
+    ],
+    "unchecked_names": ["糖糖", "小宇", "米粒", "小满", "小北", "可乐", "可心", "小鹿"],
+    "submitted_summary": "18 正常 · 2 异常 · 8 未检"
+  },
+  "growth": {
+    "total": 8,
+    "logs": [
+      {
+        "id": 101,
+        "date": "2026-11-20",
+        "content": "今天第一次自己系好了鞋带。",
+        "performance_tags": ["自理", "专注"],
+        "media_preview": [{ "thumb_url": "https://cdn.example.com/growth/101-1_thumb.jpg", "type": "image" }],
+        "likes_count": 9,
+        "comments_count": 2,
+        "related_students_count": 1,
+        "pending_suggestions_count": 0,
+        "sync_to_feed": true,
+        "target_type": 2,
+        "creator": { "id": 61, "nickname": "王老师", "avatar": "" },
+        "created_at": "2026-11-20T10:20:00+08:00"
+      },
+      {
+        "id": 102,
+        "date": "2026-11-20",
+        "content": "户外活动时，她主动拉着新同学一起玩。",
+        "performance_tags": ["交往", "户外"],
+        "media_preview": [{ "thumb_url": "https://cdn.example.com/growth/102-1_thumb.jpg", "type": "image" }],
+        "likes_count": 12,
+        "comments_count": 1,
+        "related_students_count": 1,
+        "pending_suggestions_count": 0,
+        "sync_to_feed": true,
+        "target_type": 2,
+        "creator": { "id": 61, "nickname": "王老师", "avatar": "" },
+        "created_at": "2026-11-20T10:05:00+08:00"
+      },
+      {
+        "id": 103,
+        "date": "2026-11-20",
+        "content": "晨间活动，孩子们在自然角发现了第一片变红的叶子。",
+        "performance_tags": ["观察", "自然"],
+        "media_preview": [
+          { "thumb_url": "https://cdn.example.com/growth/103-1_thumb.jpg", "type": "image" },
+          { "thumb_url": "https://cdn.example.com/growth/103-2_thumb.jpg", "type": "image" },
+          { "thumb_url": "https://cdn.example.com/growth/103-3_thumb.jpg", "type": "image" }
+        ],
+        "likes_count": 15,
+        "comments_count": 5,
+        "related_students_count": 0,
+        "pending_suggestions_count": 0,
+        "sync_to_feed": true,
+        "target_type": 1,
+        "creator": { "id": 61, "nickname": "王老师", "avatar": "" },
+        "created_at": "2026-11-20T09:30:00+08:00"
+      },
+      {
+        "id": 104,
+        "date": "2026-11-19",
+        "content": "午睡起来自己叠好了小被子。",
+        "performance_tags": ["自理"],
+        "media_preview": [{ "thumb_url": "https://cdn.example.com/growth/104-1_thumb.jpg", "type": "image" }],
+        "likes_count": 7,
+        "comments_count": 0,
+        "related_students_count": 1,
+        "pending_suggestions_count": 2,
+        "sync_to_feed": true,
+        "target_type": 2,
+        "creator": { "id": 61, "nickname": "王老师", "avatar": "" },
+        "created_at": "2026-11-19T15:40:00+08:00"
+      },
+      {
+        "id": 105,
+        "date": "2026-11-18",
+        "content": "今天的音乐课，孩子们跟着节奏拍手。",
+        "performance_tags": ["音乐", "节奏"],
+        "media_preview": [],
+        "likes_count": 5,
+        "comments_count": 3,
+        "related_students_count": 0,
+        "pending_suggestions_count": 0,
+        "sync_to_feed": true,
+        "target_type": 1,
+        "creator": { "id": 61, "nickname": "王老师", "avatar": "" },
+        "created_at": "2026-11-18T11:00:00+08:00"
+      },
+      {
+        "id": 106,
+        "date": "2026-11-17",
+        "content": "安安今天主动帮老师分发餐具。",
+        "performance_tags": ["助人"],
+        "media_preview": [
+          { "thumb_url": "https://cdn.example.com/growth/106-1_thumb.jpg", "type": "image" },
+          { "thumb_url": "https://cdn.example.com/growth/106-2_thumb.jpg", "type": "image" }
+        ],
+        "likes_count": 6,
+        "comments_count": 1,
+        "related_students_count": 1,
+        "pending_suggestions_count": 0,
+        "sync_to_feed": true,
+        "target_type": 2,
+        "creator": { "id": 61, "nickname": "王老师", "avatar": "" },
+        "created_at": "2026-11-17T12:10:00+08:00"
+      },
+      {
+        "id": 107,
+        "date": "2026-11-14",
+        "content": "第一次尝试用树叶做拼贴画。",
+        "performance_tags": ["艺术", "动手"],
+        "media_preview": [
+          { "thumb_url": "https://cdn.example.com/growth/107-1_thumb.jpg", "type": "image" },
+          { "thumb_url": "https://cdn.example.com/growth/107-2_thumb.jpg", "type": "image" },
+          { "thumb_url": "https://cdn.example.com/growth/107-3_thumb.jpg", "type": "image" },
+          { "thumb_url": "https://cdn.example.com/growth/107-4_thumb.jpg", "type": "image" }
+        ],
+        "likes_count": 18,
+        "comments_count": 4,
+        "related_students_count": 0,
+        "pending_suggestions_count": 0,
+        "sync_to_feed": true,
+        "target_type": 1,
+        "creator": { "id": 61, "nickname": "王老师", "avatar": "" },
+        "created_at": "2026-11-14T10:30:00+08:00"
+      },
+      {
+        "id": 108,
+        "date": "2026-11-13",
+        "content": "悦悦在阅读角给小朋友讲了一页绘本。",
+        "performance_tags": ["语言", "表达"],
+        "media_preview": [{ "thumb_url": "https://cdn.example.com/growth/108-1_thumb.jpg", "type": "image" }],
+        "likes_count": 4,
+        "comments_count": 0,
+        "related_students_count": 1,
+        "pending_suggestions_count": 0,
+        "sync_to_feed": true,
+        "target_type": 2,
+        "creator": { "id": 61, "nickname": "王老师", "avatar": "" },
+        "created_at": "2026-11-13T16:20:00+08:00"
+      }
+    ],
+    "details": {
+      "101": {
+        "id": 101,
+        "date": "2026-11-20",
+        "breakfast_rating": 3,
+        "lunch_rating": 3,
+        "dinner_rating": 2,
+        "nap_duration": 110,
+        "sleep_quality": 3,
+        "morning_mood": 3,
+        "afternoon_mood": 3,
+        "performance_tags": ["自理", "专注"],
+        "content": "今天第一次自己系好了鞋带。",
+        "media": [
+          {
+            "id": 1101,
+            "file_url": "https://cdn.example.com/growth/101-1.jpg",
+            "thumb_url": "https://cdn.example.com/growth/101-1_thumb.jpg",
+            "file_type": "image",
+            "file_name": "IMG_1011.jpg",
+            "file_size": 1024000,
+            "duration": 0,
+            "ref_desc": "乐乐在鞋架前",
+            "student_ids": [1],
+            "student_suggestions": []
+          }
+        ],
+        "sync_to_feed": true,
+        "target_type": 2,
+        "related_students": [{ "id": 1, "name": "乐乐", "avatar": "" }],
+        "related_students_count": 1,
+        "likes_count": 9,
+        "comments_count": 2,
+        "creator": { "id": 61, "nickname": "王老师", "avatar": "" },
+        "created_at": "2026-11-20T10:20:00+08:00"
+      },
+      "103": {
+        "id": 103,
+        "date": "2026-11-20",
+        "breakfast_rating": 3,
+        "lunch_rating": 3,
+        "dinner_rating": 3,
+        "nap_duration": 120,
+        "sleep_quality": 3,
+        "morning_mood": 3,
+        "afternoon_mood": 3,
+        "performance_tags": ["观察", "自然"],
+        "content": "晨间活动，孩子们在自然角发现了第一片变红的叶子。",
+        "media": [
+          {
+            "id": 1301,
+            "file_url": "https://cdn.example.com/growth/103-1.jpg",
+            "thumb_url": "https://cdn.example.com/growth/103-1_thumb.jpg",
+            "file_type": "image",
+            "file_name": "IMG_1031.jpg",
+            "file_size": 1024000,
+            "duration": 0,
+            "ref_desc": "自然角里的红叶",
+            "student_ids": [],
+            "student_suggestions": []
+          },
+          {
+            "id": 1302,
+            "file_url": "https://cdn.example.com/growth/103-2.jpg",
+            "thumb_url": "https://cdn.example.com/growth/103-2_thumb.jpg",
+            "file_type": "image",
+            "file_name": "IMG_1032.jpg",
+            "file_size": 980000,
+            "duration": 0,
+            "ref_desc": "孩子们围在自然角",
+            "student_ids": [],
+            "student_suggestions": []
+          },
+          {
+            "id": 1303,
+            "file_url": "https://cdn.example.com/growth/103-3.jpg",
+            "thumb_url": "https://cdn.example.com/growth/103-3_thumb.jpg",
+            "file_type": "image",
+            "file_name": "IMG_1033.jpg",
+            "file_size": 960000,
+            "duration": 0,
+            "ref_desc": "把叶子放进观察盒",
+            "student_ids": [],
+            "student_suggestions": []
+          }
+        ],
+        "sync_to_feed": true,
+        "target_type": 1,
+        "related_students": [],
+        "related_students_count": 0,
+        "likes_count": 15,
+        "comments_count": 5,
+        "creator": { "id": 61, "nickname": "王老师", "avatar": "" },
+        "created_at": "2026-11-20T09:30:00+08:00"
+      },
+      "104": {
+        "id": 104,
+        "date": "2026-11-19",
+        "breakfast_rating": 2,
+        "lunch_rating": 3,
+        "dinner_rating": 3,
+        "nap_duration": 100,
+        "sleep_quality": 2,
+        "morning_mood": 2,
+        "afternoon_mood": 3,
+        "performance_tags": ["自理"],
+        "content": "午睡起来自己叠好了小被子。",
+        "media": [
+          {
+            "id": 1401,
+            "file_url": "https://cdn.example.com/growth/104-1.jpg",
+            "thumb_url": "https://cdn.example.com/growth/104-1_thumb.jpg",
+            "file_type": "image",
+            "file_name": "IMG_1041.jpg",
+            "file_size": 1024000,
+            "duration": 0,
+            "ref_desc": "果果在叠被子",
+            "student_ids": [3],
+            "student_suggestions": [
+              { "student_id": 5, "name": "淘淘", "avatar": "", "confidence": 72.4, "tier": "low" },
+              { "student_id": 12, "name": "多多", "avatar": "", "confidence": 68.1, "tier": "low" }
+            ]
+          }
+        ],
+        "sync_to_feed": true,
+        "target_type": 2,
+        "related_students": [{ "id": 3, "name": "果果", "avatar": "" }],
+        "related_students_count": 1,
+        "likes_count": 7,
+        "comments_count": 0,
+        "creator": { "id": 61, "nickname": "王老师", "avatar": "" },
+        "created_at": "2026-11-19T15:40:00+08:00"
+      }
+    },
+    "comments": {
+      "101": [
+        {
+          "id": 2001,
+          "user": { "id": 1001, "nickname": "乐乐妈妈", "avatar": "", "relation": "mother", "student_name": "乐乐" },
+          "content": "谢谢王老师记录，他回家特别开心，说还要自己系鞋带。",
+          "parent_id": null,
+          "likes_count": 3,
+          "liked": false,
+          "replies": [
+            {
+              "id": 2002,
+              "user": { "id": 61, "nickname": "王老师", "avatar": "" },
+              "content": "他今天很专注，试了三次就成功了。",
+              "parent_id": 2001,
+              "likes_count": 0,
+              "liked": true,
+              "created_at": "2026-11-20T12:10:00+08:00"
+            }
+          ],
+          "created_at": "2026-11-20T12:05:00+08:00"
+        },
+        {
+          "id": 2003,
+          "user": { "id": 1002, "nickname": "朵朵妈妈", "avatar": "", "relation": "mother", "student_name": "朵朵" },
+          "content": "乐乐真棒！",
+          "parent_id": null,
+          "likes_count": 1,
+          "liked": false,
+          "replies": [],
+          "created_at": "2026-11-20T12:20:00+08:00"
+        }
+      ],
+      "102": [
+        {
+          "id": 2010,
+          "user": { "id": 1002, "nickname": "朵朵妈妈", "avatar": "", "relation": "mother", "student_name": "朵朵" },
+          "content": "她回家也说起新同学了，谢谢老师鼓励。",
+          "parent_id": null,
+          "likes_count": 2,
+          "liked": false,
+          "replies": [],
+          "created_at": "2026-11-20T11:40:00+08:00"
+        }
+      ],
+      "103": [
+        {
+          "id": 2020,
+          "user": { "id": 1001, "nickname": "乐乐妈妈", "avatar": "", "relation": "mother", "student_name": "乐乐" },
+          "content": "红叶好漂亮，孩子们观察得真仔细。",
+          "parent_id": null,
+          "likes_count": 4,
+          "liked": false,
+          "replies": [],
+          "created_at": "2026-11-20T10:10:00+08:00"
+        },
+        {
+          "id": 2021,
+          "user": { "id": 1003, "nickname": "果果爸爸", "avatar": "", "relation": "father", "student_name": "果果" },
+          "content": "果果回家也说了这件事。",
+          "parent_id": null,
+          "likes_count": 1,
+          "liked": false,
+          "replies": [],
+          "created_at": "2026-11-20T10:15:00+08:00"
+        },
+        {
+          "id": 2022,
+          "user": { "id": 1005, "nickname": "淘淘妈妈", "avatar": "", "relation": "mother", "student_name": "淘淘" },
+          "content": "这样的观察活动真好。",
+          "parent_id": null,
+          "likes_count": 0,
+          "liked": false,
+          "replies": [],
+          "created_at": "2026-11-20T10:22:00+08:00"
+        },
+        {
+          "id": 2023,
+          "user": { "id": 1011, "nickname": "小满妈妈", "avatar": "", "relation": "mother", "student_name": "小满" },
+          "content": "小满说想把叶子带回家。",
+          "parent_id": null,
+          "likes_count": 2,
+          "liked": false,
+          "replies": [],
+          "created_at": "2026-11-20T10:31:00+08:00"
+        },
+        {
+          "id": 2024,
+          "user": { "id": 61, "nickname": "王老师", "avatar": "" },
+          "content": "我们把它做成了自然角的小展板。",
+          "parent_id": null,
+          "likes_count": 3,
+          "liked": true,
+          "replies": [],
+          "created_at": "2026-11-20T10:40:00+08:00"
+        }
+      ]
+    },
+    "comments_meta": {
+      "101": { "total": 3, "root_total": 2, "has_more": false },
+      "102": { "total": 1, "root_total": 1, "has_more": false },
+      "103": { "total": 5, "root_total": 5, "has_more": false }
+    }
+  },
+  "notices": {
+    "total": 6,
+    "page": 1,
+    "page_size": 20,
+    "list": [
+      {
+        "id": 201,
+        "category": "bring",
+        "category_label": "带物",
+        "title": "明天请带水壶",
+        "content": "明天户外活动时间较长，请给孩子带一个装满水的水壶，并写上名字。",
+        "class_names": ["小一班"],
+        "need_confirm": false,
+        "status": 2,
+        "status_label": "已发布",
+        "read_count": 0,
+        "total_count": 28,
+        "read_rate": "0%",
+        "attachments_count": 0,
+        "published_at": "2026-11-20T08:00:00+08:00",
+        "created_at": "2026-11-20T07:55:00+08:00"
+      },
+      {
+        "id": 202,
+        "category": "activity",
+        "category_label": "活动",
+        "title": "秋季运动会通知",
+        "content": "本周五上午举行秋季运动会，请给孩子穿运动鞋和班级统一服装。",
+        "class_names": ["小一班"],
+        "need_confirm": true,
+        "status": 2,
+        "status_label": "已发布",
+        "read_count": 21,
+        "total_count": 28,
+        "read_rate": "75%",
+        "attachments_count": 1,
+        "published_at": "2026-11-18T09:00:00+08:00",
+        "created_at": "2026-11-18T08:50:00+08:00"
+      },
+      {
+        "id": 203,
+        "category": "other",
+        "category_label": "其他",
+        "title": "家长会通知",
+        "content": "本周四下午 15:00 在小一班教室召开家长会，请家长安排好时间。",
+        "class_names": ["小一班"],
+        "need_confirm": true,
+        "status": 2,
+        "status_label": "已发布",
+        "read_count": 26,
+        "total_count": 28,
+        "read_rate": "93%",
+        "attachments_count": 0,
+        "published_at": "2026-11-16T16:00:00+08:00",
+        "created_at": "2026-11-16T15:50:00+08:00"
+      },
+      {
+        "id": 204,
+        "category": "health",
+        "category_label": "健康",
+        "title": "下周食谱",
+        "content": "下周食谱草稿，待保健医确认后发布。",
+        "class_names": ["小一班"],
+        "need_confirm": false,
+        "status": 0,
+        "status_label": "草稿",
+        "read_count": 0,
+        "total_count": 0,
+        "read_rate": "0%",
+        "attachments_count": 0,
+        "published_at": null,
+        "created_at": "2026-11-20T09:00:00+08:00"
+      },
+      {
+        "id": 205,
+        "category": "activity",
+        "category_label": "活动",
+        "title": "亲子运动会招募",
+        "content": "亲子运动会招募 8 组家庭，请愿意参加的家长在群里接龙。",
+        "class_names": ["小一班"],
+        "need_confirm": false,
+        "status": 1,
+        "status_label": "定时待发",
+        "read_count": 0,
+        "total_count": 28,
+        "read_rate": "0%",
+        "attachments_count": 0,
+        "published_at": null,
+        "created_at": "2026-11-20T09:30:00+08:00"
+      },
+      {
+        "id": 206,
+        "category": "activity",
+        "category_label": "活动",
+        "title": "秋游通知（旧版）",
+        "content": "原定 11 月 15 日的秋游因天气取消。",
+        "class_names": ["小一班"],
+        "need_confirm": false,
+        "status": 3,
+        "status_label": "已撤回",
+        "read_count": 12,
+        "total_count": 28,
+        "read_rate": "43%",
+        "attachments_count": 0,
+        "published_at": "2026-11-12T10:00:00+08:00",
+        "created_at": "2026-11-12T09:50:00+08:00"
+      }
+    ],
+    "details": {
+      "201": {
+        "id": 201,
+        "category": "bring",
+        "category_label": "带物",
+        "title": "明天请带水壶",
+        "content": "明天户外活动时间较长，请给孩子带一个装满水的水壶，并写上名字。",
+        "class_names": ["小一班"],
+        "need_confirm": false,
+        "status": 2,
+        "scheduled_at": null,
+        "published_at": "2026-11-20T08:00:00+08:00",
+        "attachments": [],
+        "read_stats": {
+          "read_count": 0,
+          "unread_count": 28,
+          "confirmed_count": 0,
+          "total_count": 28,
+          "read_rate": "0%"
+        },
+        "creator": { "id": 61, "nickname": "王老师", "avatar": "" },
+        "created_at": "2026-11-20T07:55:00+08:00"
+      },
+      "202": {
+        "id": 202,
+        "category": "activity",
+        "category_label": "活动",
+        "title": "秋季运动会通知",
+        "content": "本周五上午举行秋季运动会，请给孩子穿运动鞋和班级统一服装。",
+        "class_names": ["小一班"],
+        "need_confirm": true,
+        "status": 2,
+        "scheduled_at": null,
+        "published_at": "2026-11-18T09:00:00+08:00",
+        "attachments": [
+          {
+            "id": 3001,
+            "file_url": "https://cdn.example.com/uploads/notice/sports-day.jpg",
+            "file_type": "image",
+            "file_name": "运动会流程.jpg",
+            "file_size": 512000
+          }
+        ],
+        "read_stats": {
+          "read_count": 21,
+          "unread_count": 7,
+          "confirmed_count": 18,
+          "total_count": 28,
+          "read_rate": "75%"
+        },
+        "creator": { "id": 61, "nickname": "王老师", "avatar": "" },
+        "created_at": "2026-11-18T08:50:00+08:00"
+      },
+      "203": {
+        "id": 203,
+        "category": "other",
+        "category_label": "其他",
+        "title": "家长会通知",
+        "content": "本周四下午 15:00 在小一班教室召开家长会，请家长安排好时间。",
+        "class_names": ["小一班"],
+        "need_confirm": true,
+        "status": 2,
+        "scheduled_at": null,
+        "published_at": "2026-11-16T16:00:00+08:00",
+        "attachments": [],
+        "read_stats": {
+          "read_count": 26,
+          "unread_count": 2,
+          "confirmed_count": 24,
+          "total_count": 28,
+          "read_rate": "93%"
+        },
+        "creator": { "id": 61, "nickname": "王老师", "avatar": "" },
+        "created_at": "2026-11-16T15:50:00+08:00"
+      }
+    },
+    "read_status": {
+      "201": {
+        "total": 28,
+        "read_count": 0,
+        "unread_count": 28,
+        "confirmed_count": 0,
+        "sample": []
+      },
+      "202": {
+        "total": 28,
+        "read_count": 21,
+        "unread_count": 7,
+        "confirmed_count": 18,
+        "sample": [
+          {
+            "user_id": 1001,
+            "parent_name": "乐乐妈妈",
+            "avatar": "",
+            "student_name": "乐乐",
+            "relation": "mother",
+            "is_read": true,
+            "read_at": "2026-11-18T09:15:00+08:00",
+            "is_confirmed": true,
+            "confirmed_at": "2026-11-18T09:16:00+08:00"
+          },
+          {
+            "user_id": 1002,
+            "parent_name": "朵朵妈妈",
+            "avatar": "",
+            "student_name": "朵朵",
+            "relation": "mother",
+            "is_read": true,
+            "read_at": "2026-11-18T09:20:00+08:00",
+            "is_confirmed": false,
+            "confirmed_at": null
+          },
+          {
+            "user_id": 1004,
+            "parent_name": "糖糖爸爸",
+            "avatar": "",
+            "student_name": "糖糖",
+            "relation": "father",
+            "is_read": false,
+            "read_at": null,
+            "is_confirmed": false,
+            "confirmed_at": null
+          }
+        ]
+      }
+    },
+    "templates": [
+      {
+        "id": 4001,
+        "category": "bring",
+        "category_label": "带物",
+        "title": "明天请带水壶",
+        "content": "明天户外活动时间较长，请给孩子带一个装满水的水壶，并写上名字。",
+        "usage_count": 12,
+        "created_at": "2026-09-01T10:00:00+08:00"
+      },
+      {
+        "id": 4002,
+        "category": "activity",
+        "category_label": "活动",
+        "title": "秋季运动会通知",
+        "content": "本周五上午举行秋季运动会，请给孩子穿运动鞋和班级统一服装。",
+        "usage_count": 3,
+        "created_at": "2026-09-10T10:00:00+08:00"
+      },
+      {
+        "id": 4003,
+        "category": "other",
+        "category_label": "其他",
+        "title": "家长会通知",
+        "content": "本周四下午 15:00 在小一班教室召开家长会，请家长安排好时间。",
+        "usage_count": 5,
+        "created_at": "2026-09-12T10:00:00+08:00"
+      },
+      {
+        "id": 4004,
+        "category": "health",
+        "category_label": "健康",
+        "title": "换季提醒",
+        "content": "近期温差较大，请给孩子准备一件薄外套，注意增减衣物。",
+        "usage_count": 2,
+        "created_at": "2026-10-08T10:00:00+08:00"
+      }
+    ]
+  },
+  "leaves": {
+    "list": [
+      {
+        "id": 701,
+        "student": { "id": 1, "name": "乐乐", "avatar": "" },
+        "applicant": { "id": 1001, "nickname": "乐乐奶奶", "relation": "grandmother" },
+        "reason": "感冒发烧，身体不适",
+        "start_date": "2026-11-20",
+        "end_date": "2026-11-20",
+        "days": 1,
+        "status": 0,
+        "status_label": "待审批",
+        "created_at": "2026-11-20T07:30:00+08:00"
+      },
+      {
+        "id": 702,
+        "student": { "id": 2, "name": "朵朵", "avatar": "" },
+        "applicant": { "id": 1002, "nickname": "朵朵妈妈", "relation": "mother" },
+        "reason": "家中有事，需带孩子外出",
+        "start_date": "2026-11-21",
+        "end_date": "2026-11-22",
+        "days": 2,
+        "status": 0,
+        "status_label": "待审批",
+        "created_at": "2026-11-19T20:15:00+08:00"
+      },
+      {
+        "id": 703,
+        "student": { "id": 3, "name": "果果", "avatar": "" },
+        "applicant": { "id": 1003, "nickname": "果果爸爸", "relation": "father" },
+        "reason": "手足口复查",
+        "start_date": "2026-11-18",
+        "end_date": "2026-11-19",
+        "days": 2,
+        "status": 1,
+        "status_label": "已同意",
+        "created_at": "2026-11-17T19:00:00+08:00"
+      },
+      {
+        "id": 704,
+        "student": { "id": 5, "name": "淘淘", "avatar": "" },
+        "applicant": { "id": 1005, "nickname": "淘淘妈妈", "relation": "mother" },
+        "reason": "外出旅行",
+        "start_date": "2026-11-16",
+        "end_date": "2026-11-17",
+        "days": 2,
+        "status": 2,
+        "status_label": "已拒绝",
+        "created_at": "2026-11-15T18:00:00+08:00"
+      },
+      {
+        "id": 705,
+        "student": { "id": 4, "name": "糖糖", "avatar": "" },
+        "applicant": { "id": 1004, "nickname": "糖糖爸爸", "relation": "father" },
+        "reason": "发烧，需要在家休息",
+        "start_date": "2026-11-20",
+        "end_date": "2026-11-20",
+        "days": 1,
+        "status": 1,
+        "status_label": "已同意",
+        "created_at": "2026-11-19T21:30:00+08:00"
+      },
+      {
+        "id": 706,
+        "student": { "id": 15, "name": "小北", "avatar": "" },
+        "applicant": { "id": 1015, "nickname": "小北妈妈", "relation": "mother" },
+        "reason": "家中有事",
+        "start_date": "2026-11-20",
+        "end_date": "2026-11-20",
+        "days": 1,
+        "status": 1,
+        "status_label": "已同意",
+        "created_at": "2026-11-19T22:00:00+08:00"
+      },
+      {
+        "id": 707,
+        "student": { "id": 6, "name": "安安", "avatar": "" },
+        "applicant": { "id": 1006, "nickname": "安安妈妈", "relation": "mother" },
+        "reason": "接种疫苗，需请假一天",
+        "start_date": "2026-11-21",
+        "end_date": "2026-11-21",
+        "days": 1,
+        "status": 0,
+        "status_label": "待审批",
+        "created_at": "2026-11-20T08:10:00+08:00"
+      }
+    ],
+    "stats": {
+      "pending": 3,
+      "approved": 3,
+      "rejected": 1,
+      "monthly_total": 7
+    },
+    "total": 7,
+    "page": 1,
+    "page_size": 20,
+    "details": {
+      "701": {
+        "id": 701,
+        "student": { "id": 1, "name": "乐乐", "avatar": "", "class_name": "小一班" },
+        "applicant": {
+          "id": 1001,
+          "nickname": "乐乐奶奶",
+          "avatar": "",
+          "relation": "grandmother",
+          "phone": "138****0001"
+        },
+        "reason": "感冒发烧，身体不适",
+        "start_date": "2026-11-20",
+        "end_date": "2026-11-20",
+        "days": 1,
+        "attachments": [],
+        "emergency_contact": { "name": "张桂芳（奶奶）", "phone": "138****0001" },
+        "status": 0,
+        "status_label": "待审批",
+        "reviewer": null,
+        "reviewed_at": null,
+        "review_remark": "",
+        "created_at": "2026-11-20T07:30:00+08:00"
+      },
+      "703": {
+        "id": 703,
+        "student": { "id": 3, "name": "果果", "avatar": "", "class_name": "小一班" },
+        "applicant": {
+          "id": 1003,
+          "nickname": "果果爸爸",
+          "avatar": "",
+          "relation": "father",
+          "phone": "138****0003"
+        },
+        "reason": "手足口复查",
+        "start_date": "2026-11-18",
+        "end_date": "2026-11-19",
+        "days": 2,
+        "attachments": ["https://cdn.example.com/uploads/leave/703-diagnosis.jpg"],
+        "emergency_contact": { "name": "王强（爸爸）", "phone": "138****0003" },
+        "status": 1,
+        "status_label": "已同意",
+        "reviewer": { "id": 61, "nickname": "王老师" },
+        "reviewed_at": "2026-11-17T19:30:00+08:00",
+        "review_remark": "注意休息，祝早日康复",
+        "created_at": "2026-11-17T19:00:00+08:00"
+      }
+    }
+  },
+  "tasks": {
+    "page": 1,
+    "page_size": 20,
+    "list": [
+      {
+        "id": 301,
+        "title": "每日阅读10分钟",
+        "description": "每天陪孩子阅读10分钟绘本",
+        "intro": "把阅读变成每天的小习惯，家长记录书名或一句感受即可。",
+        "learning_link": "延续本周班级的「秋天的叶子」主题",
+        "target_student_id": 0,
+        "frequency": "daily",
+        "start_date": "2026-11-17",
+        "end_date": "2026-11-23",
+        "status": 1,
+        "allow_public": true,
+        "recognition_ritual": "sticker",
+        "star_scope": "task",
+        "star_goal": 20,
+        "star_count": 12,
+        "participant_count": 18,
+        "pending_responses": 10,
+        "pending_period": 3,
+        "period_start": "2026-11-20",
+        "period_end": "2026-11-20",
+        "created_at": "2026-11-16T10:00:00+08:00"
+      },
+      {
+        "id": 302,
+        "title": "周末亲子手工：秋天的叶子",
+        "description": "和孩子一起用落叶做一幅拼贴画",
+        "intro": "捡两片不同的叶子，贴一贴、画一画，拍照记录即可。",
+        "learning_link": "和自然角观察活动相连",
+        "target_student_id": 0,
+        "frequency": "once",
+        "start_date": "2026-11-18",
+        "end_date": "2026-11-22",
+        "status": 1,
+        "allow_public": true,
+        "recognition_ritual": "voice",
+        "star_scope": "class",
+        "star_goal": 0,
+        "star_count": 6,
+        "participant_count": 11,
+        "pending_responses": 11,
+        "pending_period": 11,
+        "period_start": "2026-11-18",
+        "period_end": "2026-11-22",
+        "created_at": "2026-11-17T15:00:00+08:00"
+      },
+      {
+        "id": 303,
+        "title": "自己穿衣服",
+        "description": "每天自己穿外套和鞋子",
+        "intro": "记录孩子独立完成的情况。",
+        "learning_link": "生活自理能力",
+        "target_student_id": 0,
+        "frequency": "daily",
+        "start_date": "2026-11-03",
+        "end_date": "2026-11-10",
+        "status": 0,
+        "allow_public": false,
+        "recognition_ritual": "sticker",
+        "star_scope": "task",
+        "star_goal": 28,
+        "star_count": 26,
+        "participant_count": 26,
+        "pending_responses": 0,
+        "pending_period": 0,
+        "period_start": "2026-11-10",
+        "period_end": "2026-11-10",
+        "created_at": "2026-11-02T09:00:00+08:00"
+      }
+    ],
+    "stats": { "all": 3, "active": 2, "ended": 1 },
+    "total": 3,
+    "details": {
+      "301": {
+        "id": 301,
+        "title": "每日阅读10分钟",
+        "description": "每天陪孩子阅读10分钟绘本",
+        "intro": "把阅读变成每天的小习惯，家长记录书名或一句感受即可。",
+        "learning_link": "延续本周班级的「秋天的叶子」主题",
+        "target_student_id": 0,
+        "frequency": "daily",
+        "start_date": "2026-11-17",
+        "end_date": "2026-11-23",
+        "allow_public": true,
+        "recognition_ritual": "sticker",
+        "star_scope": "task",
+        "star_goal": 20,
+        "star_count": 12,
+        "status": 1,
+        "period_start": "2026-11-20",
+        "period_end": "2026-11-20",
+        "created_at": "2026-11-16T10:00:00+08:00"
+      },
+      "302": {
+        "id": 302,
+        "title": "周末亲子手工：秋天的叶子",
+        "description": "和孩子一起用落叶做一幅拼贴画",
+        "intro": "捡两片不同的叶子，贴一贴、画一画，拍照记录即可。",
+        "learning_link": "和自然角观察活动相连",
+        "target_student_id": 0,
+        "frequency": "once",
+        "start_date": "2026-11-18",
+        "end_date": "2026-11-22",
+        "allow_public": true,
+        "recognition_ritual": "voice",
+        "star_scope": "class",
+        "star_goal": 0,
+        "star_count": 6,
+        "status": 1,
+        "period_start": "2026-11-18",
+        "period_end": "2026-11-22",
+        "created_at": "2026-11-17T15:00:00+08:00"
+      }
+    },
+    "task_stats": {
+      "301": { "task_id": 301, "total_students": 28, "submission_count": 25, "participant_count": 18, "responded_count": 15, "pending_count": 10 },
+      "302": { "task_id": 302, "total_students": 28, "submission_count": 11, "participant_count": 11, "responded_count": 0, "pending_count": 11 },
+      "303": { "task_id": 303, "total_students": 28, "submission_count": 26, "participant_count": 26, "responded_count": 26, "pending_count": 0 }
+    },
+    "checkins": {
+      "301": {
+        "sample_only": true,
+        "list": [
+          {
+            "id": 401,
+            "student_id": 1,
+            "student": { "id": 1, "name": "乐乐", "avatar": "" },
+            "date": "2026-11-20",
+            "content": "今天和爸爸一起读了《小王子》。",
+            "media_file_id": 5001,
+            "media_url": "https://cdn.example.com/task/checkin/401.jpg",
+            "is_public_requested": false,
+            "public_scope_confirmed": false,
+            "public_approved_at": null,
+            "public_revoked_at": null,
+            "public_status": "none",
+            "public_visible": false,
+            "response_id": 0,
+            "created_at": "2026-11-20T20:30:00+08:00",
+            "supplements": []
+          },
+          {
+            "id": 402,
+            "student_id": 2,
+            "student": { "id": 2, "name": "朵朵", "avatar": "" },
+            "date": "2026-11-20",
+            "content": "读了《好饿的毛毛虫》，她最喜欢毛毛虫吃水果那一页。",
+            "media_file_id": 5002,
+            "media_url": "https://cdn.example.com/task/checkin/402.jpg",
+            "is_public_requested": true,
+            "public_scope_confirmed": false,
+            "public_approved_at": null,
+            "public_revoked_at": null,
+            "public_status": "pending",
+            "public_visible": false,
+            "response_id": 501,
+            "response": { "id": 501, "ritual": "sticker", "sticker_key": "star", "content": "", "media_url": "", "response_type": "single", "created_at": "2026-11-20T20:45:00+08:00" },
+            "created_at": "2026-11-20T20:35:00+08:00",
+            "supplements": [
+              { "id": 601, "checkin_id": 402, "ritual": "sticker", "sticker_key": "rainbow", "content": "补一朵彩虹贴纸", "media_url": "", "created_at": "2026-11-20T20:50:00+08:00" }
+            ]
+          },
+          {
+            "id": 403,
+            "student_id": 3,
+            "student": { "id": 3, "name": "果果", "avatar": "" },
+            "date": "2026-11-19",
+            "content": "和妈妈读了绘本，认识了三只小猪。",
+            "media_file_id": 5003,
+            "media_url": "https://cdn.example.com/task/checkin/403.jpg",
+            "is_public_requested": false,
+            "public_scope_confirmed": false,
+            "public_approved_at": null,
+            "public_revoked_at": null,
+            "public_status": "none",
+            "public_visible": false,
+            "response_id": 0,
+            "created_at": "2026-11-19T20:10:00+08:00",
+            "supplements": []
+          },
+          {
+            "id": 404,
+            "student_id": 5,
+            "student": { "id": 5, "name": "淘淘", "avatar": "" },
+            "date": "2026-11-19",
+            "content": "读了儿歌，自己背了两句。",
+            "media_file_id": 0,
+            "media_url": "",
+            "is_public_requested": true,
+            "public_scope_confirmed": true,
+            "public_approved_at": "2026-11-19T21:00:00+08:00",
+            "public_revoked_at": null,
+            "public_status": "approved",
+            "public_visible": true,
+            "response_id": 502,
+            "response": { "id": 502, "ritual": "class_star", "sticker_key": "", "content": "今天大家读得都很认真", "media_url": "", "response_type": "period", "created_at": "2026-11-19T21:00:00+08:00" },
+            "created_at": "2026-11-19T20:20:00+08:00",
+            "supplements": []
+          },
+          {
+            "id": 405,
+            "student_id": 11,
+            "student": { "id": 11, "name": "小满", "avatar": "" },
+            "date": "2026-11-18",
+            "content": "今天读了《月亮的味道》。",
+            "media_file_id": 5005,
+            "media_url": "https://cdn.example.com/task/checkin/405.jpg",
+            "is_public_requested": false,
+            "public_scope_confirmed": false,
+            "public_approved_at": null,
+            "public_revoked_at": null,
+            "public_status": "none",
+            "public_visible": false,
+            "response_id": 0,
+            "created_at": "2026-11-18T20:05:00+08:00",
+            "supplements": []
+          }
+        ],
+        "total": 25
+      }
+    },
+    "feedback_summary": {
+      "301": {
+        "task_id": 301,
+        "feedback_coverage": "50%",
+        "child_happy_rate": "50%",
+        "ack_rate": "0%",
+        "feedback_counts": { "pairs": 9, "child_happy": 9, "received": 0, "thanks": 0 },
+        "notify_baseline_missing": 0,
+        "unattributed_feedback": 0,
+        "children": [
+          { "student_id": 1, "student_name": "乐乐", "child_happy": 1, "received": 0, "thanks": 0 },
+          { "student_id": 2, "student_name": "朵朵", "child_happy": 1, "received": 0, "thanks": 0 },
+          { "student_id": 3, "student_name": "果果", "child_happy": 0, "received": 0, "thanks": 0 },
+          { "student_id": 5, "student_name": "淘淘", "child_happy": 1, "received": 0, "thanks": 0 },
+          { "student_id": 11, "student_name": "小满", "child_happy": 0, "received": 0, "thanks": 0 }
+        ]
+      }
+    },
+    "star_jar": {
+      "class_id": 1,
+      "term": "2025-2026-autumn",
+      "term_start": "2026-09-01",
+      "term_end": "2027-01-20",
+      "goal": 100,
+      "configured": true,
+      "updated_at": "2026-11-20T08:00:00+08:00",
+      "stars": 64,
+      "progress": 64,
+      "over_goal": false
+    }
+  },
+  "calendar": {
+    "events": [
+      {
+        "id": 601,
+        "title": "半日开放活动",
+        "description": "家长进班观摩晨间活动和集体教学。",
+        "event_type": "activity",
+        "event_type_label": "活动",
+        "scope": "class",
+        "status": "published",
+        "event_date": "2026-11-20",
+        "start_time": "09:00",
+        "end_time": "11:30",
+        "location": "小一班教室",
+        "is_all_day": false,
+        "color": "#8DA386"
+      },
+      {
+        "id": 602,
+        "title": "家长会",
+        "description": "本学期第一次家长会，请家长提前 10 分钟到。",
+        "event_type": "notice",
+        "event_type_label": "通知",
+        "scope": "class",
+        "status": "published",
+        "event_date": "2026-11-20",
+        "start_time": "15:00",
+        "end_time": "16:00",
+        "location": "音体室",
+        "is_all_day": false,
+        "color": "#DDB14A"
+      },
+      {
+        "id": 603,
+        "title": "全园体检",
+        "description": "保健医到班为幼儿做常规体检。",
+        "event_type": "checkup",
+        "event_type_label": "体检",
+        "scope": "kindergarten",
+        "status": "published",
+        "event_date": "2026-11-24",
+        "start_time": null,
+        "end_time": null,
+        "location": "保健室",
+        "is_all_day": true,
+        "color": "#173220"
+      },
+      {
+        "id": 604,
+        "title": "秋游",
+        "description": "城市公园找秋天，家长志愿者同行。",
+        "event_type": "activity",
+        "event_type_label": "活动",
+        "scope": "class",
+        "status": "draft",
+        "event_date": "2026-11-27",
+        "start_time": null,
+        "end_time": null,
+        "location": "城市公园",
+        "is_all_day": true,
+        "color": "#8DA386"
+      },
+      {
+        "id": 605,
+        "title": "家长开放日",
+        "description": "家长可进班参与区域活动。",
+        "event_type": "activity",
+        "event_type_label": "活动",
+        "scope": "class",
+        "status": "published",
+        "event_date": "2026-12-02",
+        "start_time": "09:00",
+        "end_time": "11:00",
+        "location": "小一班教室",
+        "is_all_day": false,
+        "color": "#8DA386"
+      },
+      {
+        "id": 606,
+        "title": "消防演练",
+        "description": "全园消防疏散演练。",
+        "event_type": "activity",
+        "event_type_label": "活动",
+        "scope": "kindergarten",
+        "status": "published",
+        "event_date": "2026-11-18",
+        "start_time": "10:00",
+        "end_time": "10:30",
+        "location": "操场",
+        "is_all_day": false,
+        "color": "#8DA386"
+      }
+    ],
+    "dots": {
+      "2026-11-18": ["activity"],
+      "2026-11-20": ["activity", "notice"],
+      "2026-11-24": ["checkup"],
+      "2026-11-27": ["activity"],
+      "2026-12-02": ["activity"]
+    },
+    "dict_calendar_event_type": [
+      { "item_key": "activity", "item_label": "活动", "extra": { "color": "#8DA386" } },
+      { "item_key": "notice", "item_label": "通知", "extra": { "color": "#DDB14A" } },
+      { "item_key": "holiday", "item_label": "假期", "extra": { "color": "#C36540" } },
+      { "item_key": "meeting", "item_label": "会议", "extra": { "color": "#5C7359" } },
+      { "item_key": "checkup", "item_label": "体检", "extra": { "color": "#173220" } }
+    ]
+  },
+  "pickup": {
+    "overview": {
+      "date": "2026-11-20",
+      "total": 28,
+      "arrived": 26,
+      "picked_up": 4,
+      "not_picked_up": 22,
+      "not_arrived": 2,
+      "overdue_not_picked": 3,
+      "abnormal": 1
+    },
+    "students_sample": [
+      {
+        "student_id": 1,
+        "name": "乐乐",
+        "avatar": "",
+        "authorized_persons": "张桂芳（奶奶）",
+        "authorized_person_list": [{ "name": "张桂芳", "relation": "grandmother" }],
+        "arrive_time": "07:52",
+        "pickup_status": "picked_up",
+        "is_overdue": false,
+        "pickup_deadline": "16:00",
+        "last_remark": "",
+        "is_authorized_override": false
+      },
+      {
+        "student_id": 2,
+        "name": "朵朵",
+        "avatar": "",
+        "authorized_persons": "李梅（妈妈）",
+        "authorized_person_list": [{ "name": "李梅", "relation": "mother" }],
+        "arrive_time": "08:05",
+        "pickup_status": "picked_up",
+        "is_overdue": false,
+        "pickup_deadline": "16:00",
+        "last_remark": "",
+        "is_authorized_override": false
+      },
+      {
+        "student_id": 3,
+        "name": "果果",
+        "avatar": "",
+        "authorized_persons": "王强（爸爸）",
+        "authorized_person_list": [{ "name": "王强", "relation": "father" }],
+        "arrive_time": "08:10",
+        "pickup_status": "picked_up",
+        "is_overdue": false,
+        "pickup_deadline": "16:00",
+        "last_remark": "",
+        "is_authorized_override": false
+      },
+      {
+        "student_id": 4,
+        "name": "糖糖",
+        "avatar": "",
+        "authorized_persons": "糖糖爸爸（爸爸）",
+        "authorized_person_list": [{ "name": "糖糖爸爸", "relation": "father" }],
+        "arrive_time": null,
+        "pickup_status": "not_arrived",
+        "is_overdue": false,
+        "pickup_deadline": "16:00",
+        "last_remark": "",
+        "is_authorized_override": false
+      },
+      {
+        "student_id": 7,
+        "name": "小宇",
+        "avatar": "",
+        "authorized_persons": "小宇妈妈（妈妈）",
+        "authorized_person_list": [{ "name": "小宇妈妈", "relation": "mother" }],
+        "arrive_time": "08:01",
+        "pickup_status": "not_picked_up",
+        "is_overdue": true,
+        "pickup_deadline": "16:00",
+        "last_remark": "",
+        "is_authorized_override": false
+      },
+      {
+        "student_id": 10,
+        "name": "米粒",
+        "avatar": "",
+        "authorized_persons": "米粒妈妈（妈妈）",
+        "authorized_person_list": [{ "name": "米粒妈妈", "relation": "mother" }],
+        "arrive_time": "08:15",
+        "pickup_status": "not_picked_up",
+        "is_overdue": true,
+        "pickup_deadline": "16:00",
+        "last_remark": "",
+        "is_authorized_override": false
+      },
+      {
+        "student_id": 21,
+        "name": "可乐",
+        "avatar": "",
+        "authorized_persons": "可乐爸爸（爸爸）",
+        "authorized_person_list": [{ "name": "可乐爸爸", "relation": "father" }],
+        "arrive_time": "08:13",
+        "pickup_status": "not_picked_up",
+        "is_overdue": true,
+        "pickup_deadline": "16:00",
+        "last_remark": "",
+        "is_authorized_override": false
+      }
+    ],
+    "records": [
+      {
+        "id": 801,
+        "student": { "id": 1, "name": "乐乐", "avatar": "" },
+        "type": 2,
+        "type_label": "接走",
+        "method": 1,
+        "method_label": "扫码",
+        "pickup_name": "张桂芳（奶奶）",
+        "pickup_relation": "grandmother",
+        "operator": { "id": 61, "nickname": "王老师" },
+        "is_abnormal": false,
+        "recorded_at": "2026-11-20T15:42:00+08:00"
+      },
+      {
+        "id": 802,
+        "student": { "id": 2, "name": "朵朵", "avatar": "" },
+        "type": 2,
+        "type_label": "接走",
+        "method": 1,
+        "method_label": "扫码",
+        "pickup_name": "李梅（妈妈）",
+        "pickup_relation": "mother",
+        "operator": { "id": 61, "nickname": "王老师" },
+        "is_abnormal": false,
+        "recorded_at": "2026-11-20T15:35:00+08:00"
+      },
+      {
+        "id": 803,
+        "student": { "id": 3, "name": "果果", "avatar": "" },
+        "type": 2,
+        "type_label": "接走",
+        "method": 2,
+        "method_label": "手动",
+        "pickup_name": "王强（爸爸）",
+        "pickup_relation": "father",
+        "operator": { "id": 61, "nickname": "王老师" },
+        "is_abnormal": false,
+        "recorded_at": "2026-11-20T15:30:00+08:00"
+      },
+      {
+        "id": 804,
+        "student": { "id": 5, "name": "淘淘", "avatar": "" },
+        "type": 2,
+        "type_label": "接走",
+        "method": 2,
+        "method_label": "手动",
+        "pickup_name": "淘淘爷爷（爷爷）",
+        "pickup_relation": "grandfather",
+        "operator": { "id": 61, "nickname": "王老师" },
+        "is_abnormal": true,
+        "recorded_at": "2026-11-20T15:20:00+08:00"
+      },
+      {
+        "id": 805,
+        "student": { "id": 1, "name": "乐乐", "avatar": "" },
+        "type": 1,
+        "type_label": "入园",
+        "method": 1,
+        "method_label": "扫码",
+        "pickup_name": "张桂芳（奶奶）",
+        "pickup_relation": "grandmother",
+        "operator": { "id": 61, "nickname": "王老师" },
+        "is_abnormal": false,
+        "recorded_at": "2026-11-20T07:52:00+08:00"
+      },
+      {
+        "id": 806,
+        "student": { "id": 2, "name": "朵朵", "avatar": "" },
+        "type": 1,
+        "type_label": "入园",
+        "method": 1,
+        "method_label": "扫码",
+        "pickup_name": "李梅（妈妈）",
+        "pickup_relation": "mother",
+        "operator": { "id": 61, "nickname": "王老师" },
+        "is_abnormal": false,
+        "recorded_at": "2026-11-20T08:05:00+08:00"
+      },
+      {
+        "id": 807,
+        "student": { "id": 3, "name": "果果", "avatar": "" },
+        "type": 1,
+        "type_label": "入园",
+        "method": 1,
+        "method_label": "扫码",
+        "pickup_name": "王强（爸爸）",
+        "pickup_relation": "father",
+        "operator": { "id": 61, "nickname": "王老师" },
+        "is_abnormal": false,
+        "recorded_at": "2026-11-20T08:10:00+08:00"
+      },
+      {
+        "id": 808,
+        "student": { "id": 5, "name": "淘淘", "avatar": "" },
+        "type": 1,
+        "type_label": "入园",
+        "method": 1,
+        "method_label": "扫码",
+        "pickup_name": "淘淘爷爷（爷爷）",
+        "pickup_relation": "grandfather",
+        "operator": { "id": 61, "nickname": "王老师" },
+        "is_abnormal": false,
+        "recorded_at": "2026-11-20T08:12:00+08:00"
+      }
+    ],
+    "records_total": 30,
+    "records_sample": true,
+    "record_details": {
+      "801": {
+        "record": {
+          "id": 801,
+          "student": { "id": 1, "name": "乐乐", "avatar": "", "class_name": "小一班" },
+          "date": "2026-11-20",
+          "type": 2,
+          "type_label": "接走",
+          "method": 1,
+          "method_label": "扫码",
+          "pickup_name": "张桂芳（奶奶）",
+          "pickup_relation": "grandmother",
+          "pickup_phone": "138****0001",
+          "operator": { "id": 61, "nickname": "王老师", "title": "主班老师" },
+          "is_abnormal": false,
+          "abnormal_reason": "",
+          "is_authorized_override": false,
+          "remark": "",
+          "recorded_at": "2026-11-20T15:42:00+08:00"
+        }
+      },
+      "804": {
+        "record": {
+          "id": 804,
+          "student": { "id": 5, "name": "淘淘", "avatar": "", "class_name": "小一班" },
+          "date": "2026-11-20",
+          "type": 2,
+          "type_label": "接走",
+          "method": 2,
+          "method_label": "手动",
+          "pickup_name": "淘淘爷爷（爷爷）",
+          "pickup_relation": "grandfather",
+          "pickup_phone": "138****0005",
+          "operator": { "id": 61, "nickname": "王老师", "title": "主班老师" },
+          "is_abnormal": true,
+          "abnormal_reason": "授权例外接走",
+          "is_authorized_override": true,
+          "remark": "已与妈妈电话确认",
+          "recorded_at": "2026-11-20T15:20:00+08:00"
+        }
+      }
+    }
+  },
+  "albums": {
+    "total": 12,
+    "page": 1,
+    "page_size": 20,
+    "list_sample": true,
+    "stats": { "total_photos": 386, "monthly_new": 42, "album_count": 12 },
+    "list": [
+      {
+        "id": 901,
+        "title": "秋日郊游",
+        "category": "activity",
+        "category_label": "活动",
+        "album_date": "2026-10-24",
+        "photo_count": 12,
+        "cover_url": "https://cdn.example.com/album/901-cover.jpg",
+        "cover_urls": [
+          "https://cdn.example.com/album/901-1.jpg",
+          "https://cdn.example.com/album/901-2.jpg",
+          "https://cdn.example.com/album/901-3.jpg"
+        ],
+        "status": "published",
+        "published_at": "2026-10-25T10:30:00+08:00",
+        "published_by": 61
+      },
+      {
+        "id": 902,
+        "title": "第一次自己吃饭",
+        "category": "daily",
+        "category_label": "日常",
+        "album_date": "2026-11-18",
+        "photo_count": 9,
+        "cover_url": "https://cdn.example.com/album/902-cover.jpg",
+        "cover_urls": ["https://cdn.example.com/album/902-1.jpg", "https://cdn.example.com/album/902-2.jpg"],
+        "status": "published",
+        "published_at": "2026-11-18T16:00:00+08:00",
+        "published_by": 61
+      },
+      {
+        "id": 903,
+        "title": "树叶贴画",
+        "category": "work",
+        "category_label": "作品",
+        "album_date": "2026-11-20",
+        "photo_count": 4,
+        "cover_url": "https://cdn.example.com/album/903-cover.jpg",
+        "cover_urls": ["https://cdn.example.com/album/903-1.jpg", "https://cdn.example.com/album/903-2.jpg"],
+        "status": "draft",
+        "published_at": null,
+        "published_by": 0
+      },
+      {
+        "id": 904,
+        "title": "中秋节活动",
+        "category": "festival",
+        "category_label": "节日",
+        "album_date": "2026-09-25",
+        "photo_count": 16,
+        "cover_url": "https://cdn.example.com/album/904-cover.jpg",
+        "cover_urls": ["https://cdn.example.com/album/904-1.jpg"],
+        "status": "unpublished",
+        "published_at": null,
+        "published_by": 0
+      },
+      {
+        "id": 905,
+        "title": "自然角观察",
+        "category": "daily",
+        "category_label": "日常",
+        "album_date": "2026-11-19",
+        "photo_count": 6,
+        "cover_url": "https://cdn.example.com/album/905-cover.jpg",
+        "cover_urls": ["https://cdn.example.com/album/905-1.jpg", "https://cdn.example.com/album/905-2.jpg"],
+        "status": "published",
+        "published_at": "2026-11-19T17:20:00+08:00",
+        "published_by": 61
+      }
+    ],
+    "details": {
+      "901": {
+        "id": 901,
+        "title": "秋日郊游",
+        "category": "activity",
+        "category_label": "活动",
+        "album_date": "2026-10-24",
+        "photo_count": 12,
+        "cover_url": "https://cdn.example.com/album/901-1.jpg",
+        "status": "published",
+        "published_at": "2026-10-25T10:30:00+08:00",
+        "published_by": 61,
+        "album_students": [
+          { "id": 1, "name": "乐乐", "avatar": "" },
+          { "id": 2, "name": "朵朵", "avatar": "" },
+          { "id": 3, "name": "果果", "avatar": "" }
+        ],
+        "photos": [
+          {
+            "id": 9101,
+            "file_id": 7101,
+            "file_url": "https://cdn.example.com/album/901-1.jpg",
+            "thumb_url": "https://cdn.example.com/album/901-1_thumb.jpg",
+            "width": 1200,
+            "height": 900,
+            "students": [{ "id": 1, "name": "乐乐", "avatar": "" }]
+          },
+          {
+            "id": 9102,
+            "file_id": 7102,
+            "file_url": "https://cdn.example.com/album/901-2.jpg",
+            "thumb_url": "https://cdn.example.com/album/901-2_thumb.jpg",
+            "width": 1200,
+            "height": 900,
+            "students": [{ "id": 2, "name": "朵朵", "avatar": "" }]
+          },
+          {
+            "id": 9103,
+            "file_id": 7103,
+            "file_url": "https://cdn.example.com/album/901-3.jpg",
+            "thumb_url": "https://cdn.example.com/album/901-3_thumb.jpg",
+            "width": 1200,
+            "height": 900,
+            "students": []
+          }
+        ],
+        "unauthorized_photo_count": 1
+      },
+      "903": {
+        "id": 903,
+        "title": "树叶贴画",
+        "category": "work",
+        "category_label": "作品",
+        "album_date": "2026-11-20",
+        "photo_count": 4,
+        "cover_url": "https://cdn.example.com/album/903-1.jpg",
+        "status": "draft",
+        "published_at": null,
+        "published_by": 0,
+        "album_students": [
+          { "id": 1, "name": "乐乐", "avatar": "" },
+          { "id": 2, "name": "朵朵", "avatar": "" }
+        ],
+        "photos": [
+          {
+            "id": 9301,
+            "file_id": 7301,
+            "file_url": "https://cdn.example.com/album/903-1.jpg",
+            "thumb_url": "https://cdn.example.com/album/903-1_thumb.jpg",
+            "width": 1200,
+            "height": 900,
+            "students": [{ "id": 1, "name": "乐乐", "avatar": "" }]
+          },
+          {
+            "id": 9302,
+            "file_id": 7302,
+            "file_url": "https://cdn.example.com/album/903-2.jpg",
+            "thumb_url": "https://cdn.example.com/album/903-2_thumb.jpg",
+            "width": 1200,
+            "height": 900,
+            "students": [{ "id": 2, "name": "朵朵", "avatar": "" }]
+          }
+        ],
+        "unauthorized_photo_count": 1
+      }
+    }
+  },
+  "messages": {
+    "list": [
+      {
+        "type": "notice",
+        "title": "明天请带水壶",
+        "content": "明天户外活动时间较长，请给孩子带一个装满水的水壶，并写上名字。",
+        "reference_id": 201,
+        "extra": {
+          "category": "bring",
+          "category_label": "带物",
+          "status": 2,
+          "status_label": "已发布",
+          "read_count": 0,
+          "total_count": 28,
+          "read_rate": "0%"
+        },
+        "is_read": false,
+        "created_at": "2026-11-20T08:00:00+08:00"
+      },
+      {
+        "type": "leave",
+        "title": "乐乐奶奶提交的请假申请",
+        "content": "乐乐：感冒发烧，身体不适（2026-11-20 至 2026-11-20）",
+        "reference_id": 701,
+        "extra": {
+          "student_name": "乐乐",
+          "applicant_name": "乐乐奶奶",
+          "leave_dates": "2026-11-20 至 2026-11-20",
+          "status": 0,
+          "status_label": "待审批"
+        },
+        "is_read": false,
+        "created_at": "2026-11-20T07:30:00+08:00"
+      },
+      {
+        "type": "leave",
+        "title": "朵朵妈妈提交的请假申请",
+        "content": "朵朵：家中有事，需带孩子外出（2026-11-21 至 2026-11-22）",
+        "reference_id": 702,
+        "extra": {
+          "student_name": "朵朵",
+          "applicant_name": "朵朵妈妈",
+          "leave_dates": "2026-11-21 至 2026-11-22",
+          "status": 0,
+          "status_label": "待审批"
+        },
+        "is_read": true,
+        "created_at": "2026-11-19T20:15:00+08:00"
+      },
+      {
+        "type": "notice",
+        "title": "秋季运动会通知",
+        "content": "本周五上午举行秋季运动会，请给孩子穿运动鞋和班级统一服装。",
+        "reference_id": 202,
+        "extra": {
+          "category": "activity",
+          "category_label": "活动",
+          "status": 2,
+          "status_label": "已发布",
+          "read_count": 21,
+          "total_count": 28,
+          "read_rate": "75%"
+        },
+        "is_read": true,
+        "created_at": "2026-11-18T09:00:00+08:00"
+      },
+      {
+        "type": "system",
+        "title": "系统维护通知",
+        "content": "系统将于今晚 22:00 进行维护升级，预计持续 2 小时。",
+        "reference_id": 88,
+        "extra": {},
+        "is_read": false,
+        "created_at": "2026-11-17T20:00:00+08:00"
+      }
+    ],
+    "unread_count": 3,
+    "total": 5,
+    "page": 1,
+    "page_size": 20
+  },
+  "auth": {
+    "login_response": {
+      "token": "mock.access.token",
+      "refresh_token": "mock.refresh.token",
+      "expires_at": "2026-11-21T09:00:00+08:00",
+      "consent_required": false,
+      "current_policy_version": "v1",
+      "user": {
+        "id": 61,
+        "phone": "138****0000",
+        "nickname": "王老师",
+        "avatar": "",
+        "gender": 2,
+        "roles": [
+          {
+            "role": "teacher",
+            "kindergarten_id": 1,
+            "kindergarten_name": "阳光幼儿园",
+            "class_id": 1,
+            "class_name": "小一班",
+            "title": "head"
+          }
+        ]
+      }
+    },
+    "login_consent_required": {
+      "consent_required": true,
+      "current_policy_version": "v1"
+    },
+    "profile_response": {
+      "id": 61,
+      "phone": "138****0000",
+      "nickname": "王老师",
+      "avatar": "",
+      "gender": 2,
+      "roles": [
+        {
+          "role": "teacher",
+          "kindergarten_id": 1,
+          "kindergarten_name": "阳光幼儿园",
+          "class_id": 1,
+          "class_name": "小一班",
+          "title": "head",
+          "title_label": "主班老师"
+        }
+      ],
+      "created_at": "2025-09-01T08:00:00+08:00"
+    },
+    "error_scenarios": [
+      { "code": 40002, "message": "微信登录失败，请稍后重试", "source": "wx.login / code2session" },
+      { "code": 40020, "message": "邀请码无效或已过期", "source": "invite_code 登录" },
+      { "code": 40021, "message": "邀请码关联的教师账号不存在", "source": "invite_code 登录" }
+    ]
+  },
+  "consent": {
+    "terminal_from": "teacher",
+    "pending": { "policy_version": "v1", "consented": false, "consented_at": null },
+    "consented": { "policy_version": "v1", "consented": true, "consented_at": "2026-11-20T09:00:00+08:00" }
+  },
+  "entitlements": {
+    "modules": ["attendance", "notice", "pickup", "calendar", "growth", "album"],
+    "expires_at": "2027-05-05"
+  },
+  "doctor_calendar": {
+    "events": [
+      {
+        "id": 603,
+        "title": "全园体检",
+        "description": "保健医到班为幼儿做常规体检。",
+        "event_type": "checkup",
+        "event_type_label": "体检",
+        "scope": "kindergarten",
+        "status": "published",
+        "event_date": "2026-11-24",
+        "start_time": null,
+        "end_time": null,
+        "location": "保健室",
+        "is_all_day": true,
+        "color": "#173220"
+      },
+      {
+        "id": 606,
+        "title": "消防演练",
+        "description": "全园消防疏散演练。",
+        "event_type": "activity",
+        "event_type_label": "活动",
+        "scope": "kindergarten",
+        "status": "published",
+        "event_date": "2026-11-18",
+        "start_time": "10:00",
+        "end_time": "10:30",
+        "location": "操场",
+        "is_all_day": false,
+        "color": "#8DA386"
+      },
+      {
+        "id": 607,
+        "title": "视力筛查",
+        "description": "大班和小班分批进行视力筛查。",
+        "event_type": "checkup",
+        "event_type_label": "体检",
+        "scope": "kindergarten",
+        "status": "published",
+        "event_date": "2026-11-26",
+        "start_time": "09:00",
+        "end_time": "11:30",
+        "location": "保健室",
+        "is_all_day": false,
+        "color": "#173220"
+      }
+    ]
+  },
+  "prototype_only": {
+    "note": "以下值只在原型中用于演示，不是 backend/api 的字段；生产实现不得据此新增接口字段。",
+    "growth_read_receipts": {
+      "101": { "read_count": 18, "total_count": 28 },
+      "102": { "read_count": 24, "total_count": 28 },
+      "103": { "read_count": 12, "total_count": 28 },
+      "104": { "read_count": 20, "total_count": 28 },
+      "105": { "read_count": 28, "total_count": 28 },
+      "note": "成长记录契约没有家长已读回执字段；01 的「已读 0/28」与列表的已读数字均为原型演示。"
+    },
+    "notice_publish_result": { "notice_id": 201, "read_count": 0, "total_count": 28 },
+    "home_pending_breakdown": { "leave_approval": 3 },
+    "pickup_baseline_05": {
+      "note": "2026-11-19 批次 05 接送核验的既有口径，与 28 人名单不一致；05 不改，15 接送记录以 28 人为准。",
+      "total": 18,
+      "arrived": 16,
+      "picked_up": 4,
+      "not_picked_up": 12,
+      "not_arrived": 2,
+      "after_one_pickup": { "pending": 11, "picked": 5 }
+    },
+    "expired_read_only": {
+      "modules": ["growth", "album"],
+      "note": "GET /common/entitlements 只返回可用模块，无法表达「到期只读」；此状态仅用于原型演示停写保读，生产需要后端补状态字段。"
+    },
+    "album_list_note": "GET /teacher/albums 列表不含 unauthorized_photo_count 与参与者，发布预览必须打开详情。",
+    "checkin_note": "04 晨检的既有口径：18 正常 · 2 异常 · 8 未检；28 人全量名单用于点名，与当日 2 人请假不冲突（晨检可先于考勤记录）。"
+  }
+}
