@@ -1,0 +1,238 @@
+/* 老师端 · 亲子任务列表
+   Shared tokens and components live in ../../_shared/teacher-dna.css. */
+
+.mp-main { padding-bottom: 28px; }
+
+/* ---------- summary ---------- */
+
+.list-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 2px 10px;
+  font-size: var(--t-caption);
+  color: var(--ink-soft-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.list-summary b {
+  font-weight: 600;
+  color: var(--pine);
+}
+
+.summary-pending {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.summary-pending i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--marigold);
+}
+
+.task-filters { margin: 0 0 12px; }
+
+/* 共享 .chip::after 以 padding box 定位，1px 边框吃掉 2px 后只剩 42px；
+   这里补到 44px 触控高度（视觉不变）。 */
+.task-filters .chip::after { inset: -7px -2px; }
+
+.chip-count {
+  margin-left: 5px;
+  color: var(--ink-soft-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.chip.is-on .chip-count { color: var(--ink-mid); }
+
+/* ---------- task list ---------- */
+
+.task-list {
+  display: grid;
+  gap: 12px;
+}
+
+.task-card {
+  display: block;
+  width: 100%;
+  padding: 13px 14px 12px;
+  border-radius: var(--r-card);
+  font-family: var(--sans);
+  text-align: left;
+  cursor: pointer;
+  transition: opacity var(--motion-press) var(--ease-out);
+}
+
+.task-card:active { opacity: 0.94; }
+
+.task-card:focus-visible {
+  outline: 2px solid var(--pine);
+  outline-offset: 2px;
+}
+
+.task-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.task-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--pine);
+}
+
+.status-pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 1px;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  font-size: var(--t-caption);
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.status-pill.is-live {
+  background: var(--sage-soft);
+  color: var(--pine);
+}
+
+.status-pill.is-ended {
+  background: var(--bone-cool);
+  color: var(--ink-soft-text);
+}
+
+.status-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--sage-deep);
+}
+
+.task-meta {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--t-caption);
+  line-height: 1.45;
+  color: var(--ink-soft-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.task-desc {
+  display: block;
+  margin-top: 5px;
+  overflow: hidden;
+  font-size: var(--t-small);
+  line-height: 1.45;
+  color: var(--ink-soft-card);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-progress {
+  display: block;
+  margin-top: 10px;
+}
+
+.progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--t-caption);
+  color: var(--ink-soft-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-label b {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pine);
+}
+
+.progress-pending {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  color: var(--ink-mid);
+}
+
+.progress-pending svg { color: var(--sage-deep); }
+
+.progress-track {
+  display: block;
+  height: 6px;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  background: var(--hair-soft);
+}
+
+.progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--sage);
+}
+
+.task-card.is-ended .progress-fill { background: var(--icon-soft); }
+
+.task-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--hair-soft);
+}
+
+.task-star {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--t-caption);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ink-mid);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-star svg { flex: 0 0 auto; color: var(--marigold); }
+
+.task-link {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  font-size: var(--t-caption);
+  font-weight: 500;
+  color: var(--sage-deep);
+}
+
+.task-link svg { color: var(--icon-soft); }
+
+/* ---------- empty ---------- */
+
+.state-block { margin-top: 8px; }
+
+.state-block .state-mark {
+  font-family: var(--serif);
+  font-size: 15px;
+  font-weight: 400;
+}

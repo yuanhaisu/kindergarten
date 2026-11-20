@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>养成星球 · 老师端 · 成长记录详情</title>
+  <link rel="stylesheet" href="../../_shared/fonts.css" />
+  <link rel="stylesheet" href="../../_shared/teacher-dna.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="mp-app mp-app--light" data-state="default">
+    <div class="mp-statusbar" aria-hidden="true">
+      <span>10:20</span>
+      <span class="mp-status-icons">
+        <svg width="17" height="11" viewBox="0 0 17 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="5" width="3" height="6" rx="1"/><rect x="9" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.5" y="0" width="3" height="11" rx="1"/></svg>
+        <svg width="24" height="11" viewBox="0 0 24 11" fill="none"><rect x=".5" y=".5" width="20" height="10" rx="3" stroke="currentColor" stroke-opacity=".5"/><rect x="2" y="2" width="15" height="7" rx="1.8" fill="currentColor"/><path d="M22 3.5v4c.9-.3 1.4-1 1.4-2s-.5-1.7-1.4-2Z" fill="currentColor" fill-opacity=".5"/></svg>
+      </span>
+    </div>
+
+    <main class="mp-main" id="main">
+      <header class="page-head">
+        <button class="icon-btn back" id="back" type="button" aria-label="返回">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5 8 12l7 7"/></svg>
+        </button>
+        <div class="head-copy">
+          <h1 class="page-title">成长记录</h1>
+          <p class="head-sub" id="head-sub">小一班 · 11 月 20 日 星期五 · 10:20</p>
+        </div>
+        <button class="icon-btn" id="more" type="button" aria-label="更多">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>
+        </button>
+      </header>
+
+      <section class="expired-banner card" id="expired-banner" aria-labelledby="expired-title" hidden>
+        <div class="banner-head">
+          <p class="banner-title" id="expired-title">成长记录授权已到期</p>
+          <button class="link-btn" id="contact-admin" type="button">联系园长</button>
+        </div>
+        <p class="banner-copy-text">停写保读：可继续查看，编辑、追加和评论已暂停。</p>
+      </section>
+
+      <section class="card record-card" id="record-card" aria-labelledby="record-text">
+        <div class="author-row">
+          <span class="avatar avatar--sans" id="author-avatar" aria-hidden="true">王</span>
+          <div class="author-copy">
+            <p class="author-name" id="author-name">王老师</p>
+            <p class="record-meta" id="record-meta">11 月 20 日 星期五 · 10:20</p>
+          </div>
+          <span class="scope-pill" id="scope-pill">个体记录</span>
+        </div>
+
+        <p class="record-text" id="record-text">今天第一次自己系好了鞋带。</p>
+
+        <div class="tag-row" id="tag-row">
+          <span class="tag">自理</span>
+          <span class="tag">专注</span>
+        </div>
+
+        <button class="photo-btn" id="record-photo" type="button" aria-label="查看照片">
+          <span class="photo-img photo-img--sage">
+            <span class="photo-sample">示例照片</span>
+          </span>
+        </button>
+        <p class="photo-caption" id="photo-caption">乐乐在鞋架前</p>
+
+        <div class="obs-block">
+          <button class="obs-toggle" id="obs-toggle" type="button" aria-expanded="false" aria-controls="obs-body">
+            <span class="obs-title">在园观察</span>
+            <span class="obs-summary" id="obs-summary">午睡 110 分钟 · 情绪 好</span>
+            <svg class="obs-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="obs-body" id="obs-body" hidden></div>
+        </div>
+
+        <p class="related-row" id="related-row">
+          <span class="related-label">相关孩子</span>
+          <span class="related-name">乐乐</span>
+        </p>
+
+        <div class="record-stats">
+          <span class="stat" id="likes-stat">9 个点赞</span>
+          <span class="stat" id="comments-stat">2 条评论</span>
+        </div>
+      </section>
+
+      <section class="card comments-card" id="comments-card" aria-labelledby="comments-title">
+        <header class="comments-head">
+          <h2 class="block-title" id="comments-title">家长评论</h2>
+          <span class="block-meta" id="comments-total">3 条（含 1 条回复）</span>
+        </header>
+
+        <div id="comment-list"></div>
+
+        <div class="state-block state-block--bare" id="comments-empty">
+          <span class="state-mark" aria-hidden="true">评</span>
+          <p class="state-title">还没有家长评论</p>
+          <p class="state-copy">家长会在成长时光里看到这条记录，评论会出现在这里。</p>
+          <button class="btn btn--ghost" id="empty-cta" type="button">写第一条评论</button>
+        </div>
+
+        <div class="state-block state-block--bare" id="comments-blocked" hidden>
+          <span class="state-mark" aria-hidden="true">!</span>
+          <p class="state-title">评论暂不可见</p>
+          <p class="state-copy">当前账号无权限查看这条记录的评论，记录正文仍可查看。</p>
+          <button class="link-btn" id="comments-retry" type="button">重新加载</button>
+        </div>
+      </section>
+
+      <section class="card readonly-note" id="composer-note" hidden>
+        <p class="readonly-title">评论已暂停</p>
+        <p class="readonly-copy">授权到期后仍可查看历史评论；如需继续记录，请联系园长续期。</p>
+      </section>
+
+      <section class="card composer" id="composer" aria-label="写评论">
+        <div class="reply-strip" id="reply-strip" hidden>
+          <span class="reply-context">回复 <b id="reply-name"></b></span>
+          <button class="link-btn" id="cancel-reply" type="button">取消</button>
+        </div>
+        <label class="sr-only" for="comment-input">写评论</label>
+        <textarea class="comment-input" id="comment-input" rows="2" placeholder="请输入评论..."></textarea>
+        <div class="composer-foot">
+          <span class="composer-hint" id="composer-hint">家长会在成长时光里看到</span>
+          <button class="btn btn--primary send-btn" id="send-comment" type="button" disabled>发送</button>
+        </div>
+      </section>
+
+      <section class="state-block state-block--error" id="error-block" hidden>
+        <span class="state-mark" aria-hidden="true">!</span>
+        <p class="state-title">记录没有加载出来</p>
+        <p class="state-copy">网络不稳定，或这条记录已经不可见。稍后再试一次。</p>
+        <button class="btn btn--ghost" id="retry" type="button">重试</button>
+      </section>
+
+      <section class="state-block" id="deleted-block" hidden>
+        <span class="state-mark" aria-hidden="true">×</span>
+        <p class="state-title">这条记录已被删除</p>
+        <p class="state-copy">删除后家长端也不再显示，历史评论一并归档。</p>
+        <button class="btn btn--ghost" id="back-list" type="button">返回成长记录</button>
+      </section>
+    </main>
+
+    <div class="dock dock--light" id="dock">
+      <div class="dock-meta">
+        <span class="dock-scope" id="dock-scope">个体记录 · 乐乐</span>
+        <span class="dock-hint" id="dock-hint">编辑会进入创建页编辑模式</span>
+      </div>
+      <div class="dock-actions">
+        <button class="btn btn--primary" id="edit-action" type="button">编辑</button>
+        <button class="btn btn--ghost" id="append-action" type="button">追加</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../../_shared/teacher-dna.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
