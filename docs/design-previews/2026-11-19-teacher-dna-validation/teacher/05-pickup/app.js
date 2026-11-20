@@ -49,22 +49,7 @@
     }
   };
 
-  let toastTimer = null;
-
-  function toast(message) {
-    let el = document.getElementById("demo-toast");
-    if (!el) {
-      el = document.createElement("div");
-      el.id = "demo-toast";
-      el.className = "demo-toast";
-      el.setAttribute("role", "status");
-      app.appendChild(el);
-    }
-    el.textContent = message;
-    el.classList.add("is-on");
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove("is-on"), 1800);
-  }
+  const toast = window.TeacherDNA.toast;
 
   function setState(name, manageFocus) {
     const copy = COPY[name] || COPY.scan;

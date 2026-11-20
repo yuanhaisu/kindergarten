@@ -1,32 +1,7 @@
 /* 老师端 · 晨检点名 — 验证「全班正常 → 点异常 → 提交」
    Shared tokens and components live in ../../_shared/teacher-dna.css. */
 
-[hidden] { display: none !important; }
-
-/* ---------- page head ---------- */
-
-.page-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 2px 0 12px;
-}
-
-.page-head .back { margin-left: -8px; }
 .page-head .more { margin-right: -6px; }
-
-.head-copy {
-  flex: 1;
-  min-width: 0;
-  padding-top: 2px;
-}
-
-.head-sub {
-  margin: 4px 0 0;
-  font-size: var(--t-caption);
-  line-height: 1.35;
-  color: var(--ink-soft-text);
-}
 
 /* ---------- submitted strip ---------- */
 
@@ -315,18 +290,6 @@
 
 /* ---------- dock ---------- */
 
-.dock { background: var(--canvas-light); }
-
-.dock-scope { font-variant-numeric: tabular-nums; }
-
-.dock-actions {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.dock-actions .btn { flex: 1; }
-
 .dock-again { flex: 0 0 auto; }
 
 /* ---------- reason sheet ---------- */
@@ -466,9 +429,3 @@
 
 /* Sheet slides over the toast layer; keep confirm feedback visible. */
 .demo-toast { z-index: 20; }
-
-/* ---------- reduced motion ---------- */
-
-@media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; }
-}

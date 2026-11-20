@@ -62,7 +62,6 @@
   let submitted = false;
   let activeIndex = -1;
   let selectedKeys = new Set();
-  let messageTimer = null;
   let closeTimer = null;
   let lastTrigger = null;
 
@@ -70,20 +69,7 @@
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" ' +
     'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.2 4.2L19 7"/></svg>';
 
-  function toast(message) {
-    let el = document.getElementById("demo-toast");
-    if (!el) {
-      el = document.createElement("div");
-      el.id = "demo-toast";
-      el.className = "demo-toast";
-      el.setAttribute("role", "status");
-      app.appendChild(el);
-    }
-    el.textContent = message;
-    el.classList.add("is-on");
-    clearTimeout(messageTimer);
-    messageTimer = setTimeout(() => el.classList.remove("is-on"), 1800);
-  }
+  const toast = window.TeacherDNA.toast;
 
   function counts() {
     const normal = roster.filter((child) => child.status === "normal").length;

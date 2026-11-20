@@ -1,28 +1,10 @@
 (function () {
   "use strict";
 
-  const app = document.querySelector(".mp-app");
   const main = document.getElementById("main");
-  let toastTimer = null;
+  const toast = window.TeacherDNA.toast;
 
-  function toast(message) {
-    let el = document.getElementById("demo-toast");
-    if (!el) {
-      el = document.createElement("div");
-      el.id = "demo-toast";
-      el.className = "demo-toast";
-      el.setAttribute("role", "status");
-      app.appendChild(el);
-    }
-    el.textContent = message;
-    el.classList.add("is-on");
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove("is-on"), 1800);
-  }
-
-  document.querySelectorAll("[data-toast]").forEach((el) => {
-    el.addEventListener("click", () => toast(el.dataset.toast));
-  });
+  window.TeacherDNA.bindToasts();
 
   document.querySelectorAll(".post").forEach((post) => {
     post.addEventListener("keydown", (event) => {
