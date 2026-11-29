@@ -3,7 +3,7 @@
  *
  * 口径（#88 / #98）：
  * - 06 流感通知是「今天上午已接种」的同日时间线，不能出现「周四接种、周一带来」。
- * - 07 默认仍是报名提案；普通通知用 ?state= 补 无需确认 / 需确认 / 已确认 三态。
+ * - 07 默认是只读的运动会安排；普通通知用 ?state= 补 无需确认 / 需确认 / 已确认 三态。
  * - 10 撤回后可以带原表单值重新提交（落到 09 并预填事由）。
  * - 16 只保留照片：32 张全部可浏览，没有保存全部 / 视频 / 作者。
  * - 25 在园时间 07:30–17:00，01 的 07:52 到园必须落在开门之后。
@@ -17,21 +17,21 @@ export default {
     {
       slug: "06-notice-index",
       within: '[data-od-id="notice-card-flu-vaccine"]',
-      must: ["流感疫苗接种安排", "今天上午", "已交回执", "明天带来", "今天 09:40"],
-      mustNot: ["周一", "本周四", "昨天 16:20"],
+      must: ["流感疫苗接种安排", "本周四上午", "知情同意书", "昨天 16:20"],
+      mustNot: ["置顶", "报名", "任务"],
     },
 
-    // ---- 07 普通通知三态；报名入口保留，评审用提案注解不进入用户界面 ----
+    // ---- 07 默认只读；运动会无需确认，报名入口只在 B/C 深链（?variant=signup）出现 ----
     {
       slug: "07-notice-detail",
-      must: ["我要报名"],
-      mustNot: ["无需确认", "报名提案"],
+      must: ["秋季亲子运动会安排", "11 月 14 日（周六）上午 9:00", "活动海报.jpg", "已读 · 今天 10:20", "无需确认"],
+      mustNot: ["报名提案", "我要报名", "报名截止", "确认截止"],
     },
     {
       slug: "07-notice-detail",
       state: "normal",
-      must: ["流感疫苗接种安排", "无需确认", "今天上午", "32 位家长已读"],
-      mustNot: ["报名提案", "我要报名", "秋季亲子运动会报名"],
+      must: ["流感疫苗接种安排", "无需确认", "今天 10:20", "已读"],
+      mustNot: ["报名提案", "我要报名", "秋季亲子运动会安排"],
     },
     {
       slug: "07-notice-detail",
@@ -184,7 +184,7 @@ export default {
     },
     {
       label: "01 的 07:52 到园不早于 25 的 07:30 开门",
-      a: { slug: "01-home", selector: '[data-od-id="stat-arrived"] .stat-value', measure: "clock" },
+      a: { slug: "01-home", selector: ".child-note", measure: "clock" },
       b: { slug: "25-class", selector: '[data-od-id="class-info-card"] .info-value--nums', measure: "clock" },
       relation: "gte",
     },

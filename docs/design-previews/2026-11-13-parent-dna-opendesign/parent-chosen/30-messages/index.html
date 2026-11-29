@@ -6,6 +6,9 @@
   <title>消息 · 养成星球</title>
   <link rel="stylesheet" href="../../_shared/fonts.css" />
   <link rel="stylesheet" href="styles.css" />
+  <script src="../../_shared/demo-fixtures.js" defer></script>
+  <script src="../../_shared/demo-state.js" defer></script>
+  <script src="task-messages.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -43,8 +46,11 @@
 
     <main class="mp-main" data-od-id="messages-main">
       <div class="page-head" data-od-id="messages-header">
-        <h1 class="page-title" data-od-id="messages-title">消息</h1>
-        <p class="unread-count" aria-live="polite" data-od-id="messages-unread-count"><span data-unread-count>2</span> 条未读</p>
+        <div class="page-title-group">
+          <h1 class="page-title" data-od-id="messages-title">消息</h1>
+          <span class="page-child" id="messages-child" data-od-id="messages-child">乐乐 · 小一班</span>
+        </div>
+        <p class="unread-count" aria-live="polite" data-od-id="messages-unread-count"><span data-unread-count>3</span> 条未读</p>
       </div>
 
       <div class="seg" role="group" aria-label="筛选消息" data-od-id="message-filter">
@@ -54,12 +60,26 @@
       </div>
 
       <div class="filter-meta" data-od-id="message-filter-meta">
-        <p class="filter-unread">本组 <span data-group-unread>2</span> 条未读</p>
+        <p class="filter-unread">本组 <span data-group-unread>3</span> 条未读</p>
         <button class="mark-all" type="button" data-mark-all data-od-id="messages-mark-all">全部已读</button>
       </div>
 
       <section class="inbox" aria-label="消息列表" data-od-id="message-list">
-        <button class="msg-row" type="button" data-message-id="lilaoshi-sleep" data-category="teacher" data-unread="true" data-full-time="今天 09:24" data-od-id="message-row-lilaoshi-sleep">
+        <button class="msg-row" type="button" data-message-id="wanglaoshi-confirm-flu" data-category="teacher" data-unread="true" data-full-time="刚刚" data-href="../07a-notice-confirm/index.html" data-od-id="message-row-confirm-flu">
+          <span class="avatar avatar--terracotta" aria-hidden="true">王</span>
+          <span class="msg-body">
+            <span class="msg-head">
+              <span class="msg-sender">王老师</span>
+              <span class="msg-badge msg-badge--pending">待我确认</span>
+              <span class="unread-dot" aria-hidden="true"></span>
+              <span class="sr-only unread-label">未读</span>
+              <span class="msg-time">刚刚</span>
+            </span>
+            <span class="msg-summary">提醒你确认：流感疫苗接种安排</span>
+          </span>
+        </button>
+
+        <button class="msg-row has-separator" type="button" data-message-id="lilaoshi-sleep" data-category="teacher" data-unread="true" data-full-time="今天 09:24" data-od-id="message-row-lilaoshi-sleep">
           <span class="avatar avatar--sage" aria-hidden="true">李</span>
           <span class="msg-body">
             <span class="msg-head">
@@ -101,7 +121,7 @@
           </span>
         </button>
 
-        <button class="msg-row has-separator" type="button" data-message-id="system-growth-report" data-category="system" data-unread="false" data-full-time="11 月 10 日" data-od-id="message-row-system-growth-report">
+        <button class="msg-row has-separator" type="button" data-message-id="system-growth-report" data-category="system" data-unread="false" data-full-time="11 月 10 日" data-href="../11-growth/index.html" data-od-id="message-row-system-growth-report">
           <span class="avatar avatar--system" aria-hidden="true">
             <svg class="avatar__icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
               <path d="M6.8 9.6a5.2 5.2 0 0 1 10.4 0c0 3.2 1.2 4.5 1.8 5.1.3.3.1.9-.4.9H5.4c-.5 0-.7-.6-.4-.9.6-.6 1.8-1.9 1.8-5.1Z"></path>
@@ -113,7 +133,7 @@
               <span class="msg-sender">系统</span>
               <span class="msg-time">11-10</span>
             </span>
-            <span class="msg-summary">成长报告已生成，看看乐乐这学期的四个发展维度</span>
+            <span class="msg-summary">这学期的成长记录已更新，可在成长时光查看</span>
           </span>
         </button>
 
@@ -183,8 +203,8 @@
         "家里没有水彩笔的话，带蜡笔也可以，画纸和调色盘我们会提前准备好。"
       ],
       "system-growth-report": [
-        "乐乐这学期的成长报告已经生成，四个发展维度都有记录，也收了这学期的作品照片。",
-        "在「成长时光」里点开「成长报告」就能看到完整内容，看完欢迎给老师留一句反馈。"
+        "乐乐这学期的成长记录已经更新，老师记录了他这学期在生活、游戏里的新变化。",
+        "点开「成长时光」就能按时间翻看这些记录和照片。"
       ],
       "principal-parent-meeting": [
         "11 月 21 日上午 10:00，我们将在小一班教室举办秋季家长会，预计一小时左右。",

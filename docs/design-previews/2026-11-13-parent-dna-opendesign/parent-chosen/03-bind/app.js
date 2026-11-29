@@ -1,5 +1,5 @@
 /* pages/auth/bind · 绑定孩子 — 预览交互
- * 无框架、无网络请求。预览态：?state=empty | invalid | error | success
+ * 无框架、无网络请求。预览态：?state=empty | invalid | error | bound | success
  */
 (() => {
   'use strict';
@@ -10,18 +10,46 @@
   const codeError = document.getElementById('bind-code-error');
   const codeHint = document.getElementById('bind-code-hint');
   const alertBox = document.getElementById('bind-alert');
+  const alertTitle = document.getElementById('bind-alert-title');
+  const alertBody = document.getElementById('bind-alert-body');
   const retryButton = document.getElementById('bind-retry');
+  const switchChildLink = document.getElementById('bind-switch-child');
   const successPanel = document.getElementById('bind-success');
   const enterButton = document.getElementById('success-enter');
-  const toast = document.getElementById('toast');
-  const contactButton = document.querySelector('[data-od-id="contact-teacher"]');
   const main = document.querySelector('.mp-main');
 
-  // 契约：invite_code 为 6–20 位字母数字；提交前 trim 首尾空格。
-  const CODE_PATTERN = /^[A-Za-z0-9]{6,20}$/;
+  // 绑定端点当前仍用 invite_code 承载学号；学号为 1–32 位字母/数字/下划线/短横线，提交前 trim 首尾空格。
+  const CODE_PATTERN = /^[A-Za-z0-9_-]{1,32}$/;
 
-  let toastTimer = null;
-  let toastHideTimer = null;
+  // 重复绑定不是「学号无效」：用户需要看到可区分的原因和下一步。
+  const ALERT_COPY = {
+    invalid: {
+      title: '学号无效',
+      body: '请向班级老师确认孩子的学号，或重新输入。',
+      retry: '重新输入',
+      switchChild: false,
+    },
+    bound: {
+      title: '你已经绑定过这个孩子',
+      body: '这个孩子已经在你的账号下。可以在「我的」里切换孩子，或向老师索取另一个孩子的学号。',
+      retry: '换个学号',
+      switchChild: true,
+    },
+    // T07：学号不存在用通用口径，不暴露「系统里查不到」这类实现语言。
+    notfound: {
+      title: '没有找到这个学号',
+      body: '学号无效，请向老师确认孩子的学号后重新输入。',
+      retry: '重新输入',
+      switchChild: false,
+    },
+    // T07：网络失败可重试；不把网络问题说成学号错误。
+    network: {
+      title: '网络不稳定',
+      body: '网络不稳定，请重试。',
+      retry: '重试',
+      switchChild: false,
+    },
+  };
 
   /* ---------- 错误态 ---------- */
 
@@ -39,7 +67,12 @@
     if (hintEl) hintEl.hidden = false;
   }
 
-  function showAlert() {
+  function showAlert(mode = 'invalid') {
+    const copy = ALERT_COPY[mode] || ALERT_COPY.invalid;
+    alertTitle.textContent = copy.title;
+    alertBody.textContent = copy.body;
+    retryButton.textContent = copy.retry;
+    switchChildLink.hidden = !copy.switchChild;
     alertBox.hidden = false;
   }
 
@@ -47,29 +80,19 @@
     alertBox.hidden = true;
   }
 
+  function resetAlertCopy() {
+    const copy = ALERT_COPY.invalid;
+    alertTitle.textContent = copy.title;
+    alertBody.textContent = copy.body;
+    retryButton.textContent = copy.retry;
+    switchChildLink.hidden = true;
+  }
+
   function showSuccess() {
     form.hidden = true;
     intro.hidden = true;
     successPanel.hidden = false;
     if (main) main.scrollTop = 0;
-  }
-
-  /* ---------- Toast ---------- */
-
-  function showToast(message) {
-    window.clearTimeout(toastTimer);
-    window.clearTimeout(toastHideTimer);
-    toast.textContent = message;
-    toast.hidden = false;
-    window.requestAnimationFrame(() => {
-      toast.classList.add('is-visible');
-    });
-    toastTimer = window.setTimeout(() => {
-      toast.classList.remove('is-visible');
-      toastHideTimer = window.setTimeout(() => {
-        toast.hidden = true;
-      }, 150);
-    }, 2000);
   }
 
   /* ---------- 表单 ---------- */
@@ -92,18 +115,16 @@
 
     clearInvalid(codeInput, codeError, codeHint);
     hideAlert();
+    resetAlertCopy();
     showSuccess();
   });
 
   retryButton.addEventListener('click', () => {
     hideAlert();
+    resetAlertCopy();
     clearInvalid(codeInput, codeError, codeHint);
     codeInput.value = '';
     codeInput.focus({ preventScroll: true });
-  });
-
-  contactButton.addEventListener('click', () => {
-    showToast('请向班级老师索取绑定码');
   });
 
   enterButton.addEventListener('click', () => {
@@ -119,12 +140,24 @@
   }
 
   if (state === 'invalid') {
-    codeInput.value = 'AB12';
+    codeInput.value = '2025/01';
     setInvalid(codeInput, codeError, codeHint);
   }
 
   if (state === 'error') {
-    showAlert();
+    showAlert('invalid');
+  }
+
+  if (state === 'bound') {
+    showAlert('bound');
+  }
+
+  if (state === 'notfound') {
+    showAlert('notfound');
+  }
+
+  if (state === 'network') {
+    showAlert('network');
   }
 
   if (state === 'success') {

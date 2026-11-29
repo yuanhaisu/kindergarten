@@ -2,19 +2,29 @@
 
 - 日期：2026-11-13（2026-11-15 收口）
 - 规则：DNA v1（`docs/design-dna/2026-11-11-kinderly/DESIGN.md`，2026-11-12 冻结）
-- 交付主稿：`parent-chosen/` 的 31 页（画廊 `chosen.html`，31 页 / 13 契约状态 + 3 评审补充态）
-- 对照基线：`docs/design-previews/2026-11-12-parent-dna-full/`（手工 31 页，**仅作参照，不是移植起点**）
+- 交付主稿：`parent-chosen/` 的 29 个 v1 页面（含 07a）+ 4 个 hidden 页面（14 成长报告 / 23 任务墙 / 24 积分 / 28 反馈，保留文件但不进 v1 画廊、不计入通过数）
+- 画廊：`chosen.html`（29 个 v1 页面 / 13 契约状态）；hidden 页单独列在 `_shared/checks-chosen/inventory.mjs`
+- 对照基线：`docs/design-previews/2026-11-12-parent-dna-full/`（手工全量稿，**仅作参照，不是移植起点**）
 - 设计系统：`user:nurture-planet-dna`（OpenDesign 本地设计系统，见 `open-design/.od/design-systems/nurture-planet-dna/`）
 
 ## 结论
 
-**`parent-chosen/` 是本批唯一交付主稿**：31 页，V2 / V3 / V4 三组提案已选入，22 的任务详情 V2 已补齐，13 个状态截图齐全。
+**`parent-chosen/` 是本批唯一交付主稿**：29 个 v1 页面（含 07a），13 个契约状态截图齐全。
+14/23/24/28 是 4 个 hidden 页面：文件保留，但不进 v1 画廊、不被 v1 入口引用、不计入 v1 通过数。
 `parent/` 的 baseline 与 `parent-variants/` 的 V1 / V5 / V6 / V7 / V8 只作参照，不再作为移植起点。
+07 报名 signup 只保留 chosen 07 的 `?variant=signup` B/C 深链，不在 v1 通过数内（B/C 断言由 T02 处理）。
+
+## v1.0 设计定稿（2026-11-29）
+
+- 页集：**29 个 v1 页面（含 07a）+ 4 个 hidden 页面**；hidden 不进 v1 画廊、不计入通过数。
+- 验收：`check-variants --chosen` 29/29、**370** 条断言；`gallery-verify` 67/67；`font-check` 29/29；`audit` 0 error / 25 warning；manifest 29 页 / 72 张；a6 131、a8 83。最终报告：`.claude/runs/task-a/A8/impl/V1.0-final-acceptance.md`。
+- P2 backlog（v1.1）：群发提醒二次确认；16 相册查看器上一张/下一张；未知 id 终态（10/10a）；08 本页 detail sheet 死代码清理；08 创建后列表回写（依赖 03 baseline）；08→08b 来源返回；10 回应后样例名单；07 报名入口 / 32 错误页 / 23 命名 / baseline 旧图 / audit warning 记录。
+- 定稿后页面只按新 ticket 修改。
 
 后端依赖（移植前先改契约，不要把提案当现状）：
 
-- 07 通知详情（V3 报名提案）：报名 / 取消需新的报名 API
-- 21 / 22 / 24（V2 任务积分提案）：`06-task` 恢复 `points` / `streak`
+- 07 通知详情：v1 只读；报名 B/C 需要新的报名 API，仅保留 `?variant=signup` 参考深链，不在 v1
+- 21 / 22（v1 轻任务）：不产生积分，`06-task` 不恢复 `points` / `streak`；24 积分页已转为 hidden，不接入 v1
 - 29 设置（V4 简化提案）：6 个通知细分项按来源合并为 2 个总开关；免打扰时段需 `settings` 补字段。这是刻意的简化取舍，不恢复 9 个开关
 - 11 / 13 / 14 成长口径：`04-growth` 需新增 `teacher_note`（可空，非空=有老师寄语）、`stats { records, photos, teacher_notes }`（学期累计，与分页无关）、`album_summary { photos, videos }`（成长记录媒体 + 含孩子的班级相册照片）；当前契约未实现
 
@@ -29,21 +39,21 @@
 
 ## 怎么审阅
 
-1. 先看 `chosen.html`：交付主稿（07 / 21 / 24 / 29 用提案，其余 baseline），说明见 `CHOSEN.md`
-2. 全量对照看 `compare.html`：31 页逐页并排
-3. baseline 画廊看 `index.html`：31 页 / 10 状态，仅作对照
+1. 先看 `chosen.html`：交付主稿（29 个 v1 页面，含 07a），说明见 `CHOSEN.md`
+2. 全量对照看 `compare.html`：逐页并排
+3. baseline 画廊看 `index.html`：仅作对照；hidden 页只在该画廊末尾单列，不进 v1
 4. 逐页结论写在 `COMPARE.md`；机械检查用 `_shared/check-variants.mjs --chosen`、`_shared/audit.mjs --chosen`、`_shared/font-check.mjs --chosen`
-5. 8 组变体看 `variants.html`：baseline vs 变体 / 提案并排；清单 `VARIANTS.md`，brief 在 `briefs-variants/`
+5. 变体看 `variants.html`：baseline vs 变体 / 提案并排；清单 `VARIANTS.md`，brief 在 `briefs-variants/`
 
 ## 状态
 
-- 全量：**31 / 31 页完成**，chosen 页集 13 个契约状态截图（另有 3 个评审补充态：01 早餐回退 / 11 照片查看 / 31 切换孩子）
-- 机械检查：chosen checker 0 失败；`audit --chosen` 0 error；`font-check --chosen` 31 / 31 通过（H1 衬线 30px / 400、390×844 无溢出）
+- 页集：**29 个 v1 页面（含 07a）+ 4 个 hidden 页面**；13 个契约状态截图（另有评审补充态，不进契约清单）
+- 机械检查：`check-variants --chosen` 29/29 通过、4 个 hidden 页存在且无 v1 引用；`audit --chosen` 0 error；`font-check --chosen` 29/29 通过（H1 衬线 30px / 400、390×844 无溢出）
 - 产物：`parent-chosen/NN-slug/`，每页 `index.html` / `styles.css` / `app.js` / `preview.png`
-- 画廊：`chosen.html`（31 页 / 16 个状态变体）；重建：`node _shared/build-gallery.mjs --chosen`
-- 截图：`node _shared/shots-chosen.mjs`（31 张默认 + 16 张状态）
+- 画廊：`chosen.html`（29 个 v1 页面）；重建：`node _shared/build-gallery.mjs --chosen`
+- 截图：`node _shared/shots-chosen.mjs`（v1 页面默认 / 变体 / 13 个契约状态；hidden 页不重出）
 - 手工批次与 `parent/` baseline 保持原样，仅供并排比较
-- 8 组变体（请假 / 积分 / 报名 / 设置 / 月度 / 女 / 中班 / 单孩）单独生成，不替换主稿；V2 / V3 / V4 已选入 chosen
+- 7 组变体单独生成，不替换主稿；07 报名 B/C 只在 chosen 07 的 `?variant=signup`，不在 v1
 
 ## 约定
 

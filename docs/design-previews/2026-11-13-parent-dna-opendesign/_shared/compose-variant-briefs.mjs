@@ -20,7 +20,6 @@ const pages = [
   ["v1-leave-day", "17-pickup"],
   ["v2-task-points", "21-tasks"],
   ["v2-task-points", "24-points"],
-  ["v3-notice-signup", "07-notice-detail"],
   ["v4-settings-simple", "29-settings"],
   ["v5-report-month", "14-growth-report"],
   ["v6-female-child", "27-student"],

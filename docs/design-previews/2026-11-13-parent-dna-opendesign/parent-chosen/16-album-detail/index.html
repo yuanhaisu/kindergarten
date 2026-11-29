@@ -83,19 +83,27 @@
         <li class="photo photo--blue" data-od-id="photo-32" aria-label="照片 32"></li>
       </ul>
 
-      <div class="album-actions" data-od-id="album-actions">
-        <button type="button" class="btn btn--secondary" data-od-id="btn-share">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 15.4V4.2"/>
-            <path d="M8.2 8 12 4.2 15.8 8"/>
-            <path d="M5.2 12.4v5.6a2.6 2.6 0 0 0 2.6 2.6h8.4a2.6 2.6 0 0 0 2.6-2.6v-5.6"/>
-          </svg>
-          <span>分享</span>
-        </button>
-      </div>
     </main>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <div class="photo-viewer" id="photo-viewer" role="dialog" aria-modal="true" aria-labelledby="photo-viewer-title" hidden>
+      <button class="photo-viewer__scrim" type="button" data-viewer-close aria-label="关闭大图"></button>
+      <div class="photo-viewer__panel">
+        <div class="photo-viewer__frame photo--sage" id="photo-viewer-frame" role="img" aria-label="照片大图"></div>
+        <div class="photo-viewer__bar">
+          <div>
+            <p class="photo-viewer__count" id="photo-viewer-count">照片 1 / 32</p>
+            <h2 class="photo-viewer__title" id="photo-viewer-title">秋日远足</h2>
+          </div>
+          <button class="photo-viewer__close" type="button" id="photo-viewer-close" data-viewer-close aria-label="关闭大图">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </body>
 </html>

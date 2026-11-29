@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>暂未开放 · 养成星球</title>
+  <link rel="stylesheet" href="../../_shared/fonts.css" />
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="mp-app" data-od-id="unavailable-app">
+
+    <div class="statusbar" aria-hidden="true" data-od-id="status-bar">
+      <span class="statusbar__time">10:20</span>
+      <span class="statusbar__icons">
+        <svg class="status-icon" viewBox="0 0 18 12" width="18" height="12" fill="currentColor" aria-hidden="true">
+          <rect x="0" y="8" width="3" height="4" rx="1"></rect>
+          <rect x="5" y="6" width="3" height="6" rx="1"></rect>
+          <rect x="10" y="3.5" width="3" height="8.5" rx="1"></rect>
+          <rect x="15" y="1" width="3" height="11" rx="1"></rect>
+        </svg>
+        <svg class="status-icon" viewBox="0 0 16 12" width="16" height="12" aria-hidden="true">
+          <path d="M1 4.2a10.5 10.5 0 0 1 14 0M3.4 6.7a7 7 0 0 1 9.2 0M5.9 9.2a3.4 3.4 0 0 1 4.2 0" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
+          <circle cx="8" cy="10.7" r="1" fill="currentColor"></circle>
+        </svg>
+        <svg class="status-icon" viewBox="0 0 26 12" width="26" height="12" aria-hidden="true">
+          <rect x="1" y="1" width="21" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.38"></rect>
+          <rect x="3" y="3" width="16" height="6" rx="1.6" fill="currentColor"></rect>
+          <path d="M23.6 4.4v3.2c1-.3 1.5-.9 1.5-1.6s-.5-1.3-1.5-1.6Z" fill="currentColor" opacity="0.38"></path>
+        </svg>
+      </span>
+    </div>
+
+    <header class="page-bar" data-od-id="page-bar">
+      <button class="page-bar__back" type="button" aria-label="返回" data-od-id="back-button">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true">
+          <path d="M14.5 5.5 8 12l6.5 6.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path>
+        </svg>
+      </button>
+      <span class="page-bar__title"></span>
+      <span class="page-bar__slot" aria-hidden="true"></span>
+    </header>
+
+    <main class="mp-main" data-od-id="unavailable-main">
+      <section class="unavailable" aria-labelledby="unavailable-title" data-od-id="unavailable-state">
+        <svg class="unavailable__art" width="112" height="112" viewBox="0 0 112 112" fill="none" aria-hidden="true" focusable="false">
+          <circle cx="56" cy="56" r="52" fill="var(--sage-pale)"></circle>
+          <path d="M56 78V51" stroke="var(--sage-deep)" stroke-width="2.4" stroke-linecap="round"></path>
+          <path d="M56 58c-9 0-16-6.5-16-15.5 9 0 16 6.5 16 15.5Z" fill="var(--sage-soft)"></path>
+          <path d="M56 51c0-9 7-15.5 16-15.5 0 9-7 15.5-16 15.5Z" fill="var(--marigold-soft)"></path>
+          <circle cx="80" cy="34" r="3.5" fill="var(--terracotta)"></circle>
+        </svg>
+        <h1 class="unavailable__title" id="unavailable-title" data-od-id="unavailable-title">该功能暂未开放</h1>
+        <p class="unavailable__desc" data-od-id="unavailable-desc">这个功能还在准备中，先回首页看看孩子的今天。</p>
+        <a class="btn-primary unavailable__cta" href="../01-home/index.html" data-od-id="unavailable-home">返回首页</a>
+      </section>
+    </main>
+
+  </div>
+  <script src="app.js" defer></script>
+</body>
+</html>

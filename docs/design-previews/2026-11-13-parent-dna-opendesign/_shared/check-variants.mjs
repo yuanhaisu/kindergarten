@@ -4,16 +4,19 @@
  *
  * 这是 ticket #41 要求扩展的「既有检查器」，不是第二套验收缝：
  *
- *   node _shared/check-variants.mjs                          # 8 组变体断言（parent-variants/）
+ *   node _shared/check-variants.mjs                          # 7 组变体断言（parent-variants/，v3 不进 v1 检查）
  *   node _shared/check-variants.mjs --group v1-leave-day     # 只跑一组变体
- *   node _shared/check-variants.mjs --chosen                 # 31 页 chosen 页集（parent-chosen/）
+ *   node _shared/check-variants.mjs --chosen                 # 29 个 v1 页面（含 07a）+ 4 个 hidden 页
  *
  * 两种模式共用一个入口、一个退出码：
- * - 变体模式：`checks` 里写死的 8 组 must / mustNot，读静态 HTML；
+ * - 变体模式：`checks` 里写死的 7 组 must / mustNot，读静态 HTML；
  * - chosen 模式：页面清单与断言来自 `_shared/checks-chosen/`，用无头 Chrome
  *   渲染后断言可见文本、DOM 属性（默认勾选 / 底部抽屉）、一次真实点击交互、
  *   跨页数值一致性与 PNG 资产 —— 静态 HTML 读到的是所有 `?state=` 分支，
  *   因此必须渲染后再判定。
+ *
+ * hidden 页（14/23/24/28）只核对「文件存在 + 不被 v1 入口引用」，内容断言不跑；
+ * B/C 报名深链不在 v1 pass，由 `_shared/check-bc-notice-signup.mjs` 单独跑。
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -33,7 +36,7 @@ const checks = [
   { group: "v1-leave-day", slug: "17-pickup", must: ["请假中", "等待李老师", "查看请假详情"], mustNot: ["在园中", ">出示接送码<"] },
   { group: "v2-task-points", slug: "21-tasks", must: ["+10 积分", "本周 2 / 3 天"], mustNot: [] },
   { group: "v2-task-points", slug: "24-points", must: ["任务打卡", "+45"], mustNot: [] },
-  { group: "v3-notice-signup", slug: "07-notice-detail", must: ["我要报名", "确认报名"], mustNot: ["小一班全体家庭参加", "报名表.xlsx"] },
+  // V3 通知报名提案已退役；07 报名 B/C 只由 check-bc-notice-signup.mjs 断言。
   { group: "v4-settings-simple", slug: "29-settings", must: ["免打扰时段", "接收园所通知"], mustNot: ["通知推送", "请假通知", "接送通知"] },
   { group: "v5-report-month", slug: "14-growth-report", must: ["11 月成长报告", "+180"], mustNot: ["本学期成长报告", "+128"] },
   { group: "v6-female-child", slug: "27-student", must: ["性别", "女", "5 岁 2 个月"], mustNot: [] },
@@ -82,7 +85,7 @@ const CHOSEN_ROOT = path.join(root, "parent-chosen");
 const CHECKS_DIR = path.join(root, "_shared", "checks-chosen");
 const SHARED_DIR = path.join(root, "_shared");
 const REQUIRED_FILES = ["index.html", "styles.css", "app.js", "preview.png"];
-const PAGE_DIR_RE = /^\d{2}-/;
+const PAGE_DIR_RE = /^\d{2}[a-z]?-/;
 const PROP_KINDS = ["checked", "bottomSheet", "tagName"];
 const MEASURES = ["count", "number", "text", "clock"];
 const RELATIONS = ["eq", "gte", "lte", "gt", "lt"];
@@ -137,6 +140,15 @@ function validateInteraction(interaction, file, slug) {
   if (interaction.expectVisibleText && !interaction.expectVisible) {
     throw new Error(`${file}: ${slug} 的 expectVisibleText 需要同时声明 expectVisible`);
   }
+  if (
+    interaction.expectVisibleNotText !== undefined &&
+    (typeof interaction.expectVisibleNotText !== "string" || !interaction.expectVisibleNotText)
+  ) {
+    throw new Error(`${file}: ${slug} 的 expectVisibleNotText 必须是非空文本`);
+  }
+  if (interaction.expectVisibleNotText && !interaction.expectVisible) {
+    throw new Error(`${file}: ${slug} 的 expectVisibleNotText 需要同时声明 expectVisible`);
+  }
   if (interaction.expectHidden !== undefined && (typeof interaction.expectHidden !== "string" || !interaction.expectHidden)) {
     throw new Error(`${file}: ${slug} 的 interaction.expectHidden 必须是非空选择器`);
   }
@@ -190,6 +202,7 @@ async function loadChosenEntries() {
   if (!files.length) throw new Error("checks-chosen/ 下没有检查入口文件");
 
   const pages = [];
+  const hidden = [];
   const states = [];
   const entries = [];
   const crossPage = [];
@@ -205,6 +218,12 @@ async function loadChosenEntries() {
         throw new Error(`${file}: pages 必须是字符串数组`);
       }
       pages.push(...entry.pages);
+    }
+    if (entry.hidden !== undefined) {
+      if (!Array.isArray(entry.hidden) || entry.hidden.some((slug) => typeof slug !== "string")) {
+        throw new Error(`${file}: hidden 必须是字符串数组`);
+      }
+      hidden.push(...entry.hidden);
     }
     if (entry.states !== undefined) {
       if (
@@ -236,6 +255,14 @@ async function loadChosenEntries() {
         if (check.state !== undefined && (typeof check.state !== "string" || !check.state)) {
           throw new Error(`${file}: ${check.slug} 的 state 必须是非空字符串`);
         }
+        if (check.query !== undefined) {
+          if (typeof check.query !== "string" || !check.query) {
+            throw new Error(`${file}: ${check.slug} 的 query 必须是非空字符串`);
+          }
+          if (check.state !== undefined) {
+            throw new Error(`${file}: ${check.slug} 不能同时声明 state 与 query`);
+          }
+        }
         if (check.props !== undefined) validateProps(check.props, file);
         if (check.interaction !== undefined) {
           if (check.must !== undefined || check.mustNot !== undefined || check.within !== undefined || check.props !== undefined) {
@@ -266,11 +293,12 @@ async function loadChosenEntries() {
       assets.push(...entry.assets);
     }
   }
-  return { pages, states, entries, crossPage, assets, expected };
+  return { pages, hidden, states, entries, crossPage, assets, expected };
 }
 
-function collectInventory(pages, states, expected) {
+function collectInventory(pages, states, expected, hidden) {
   const failures = new Map();
+  const hiddenFailures = [];
   const add = (slug, reason) => {
     if (!failures.has(slug)) failures.set(slug, []);
     failures.get(slug).push(reason);
@@ -284,6 +312,10 @@ function collectInventory(pages, states, expected) {
         .sort()
     : [];
   const expectedPages = new Set(pages);
+  const hiddenPages = new Set(hidden);
+  for (const slug of hidden) {
+    if (expectedPages.has(slug)) add(slug, "hidden 页不能同时出现在 v1 清单");
+  }
   for (const slug of pages) {
     if (!onDisk.includes(slug)) {
       add(slug, "缺少页面目录");
@@ -293,8 +325,17 @@ function collectInventory(pages, states, expected) {
       if (!fs.existsSync(path.join(CHOSEN_ROOT, slug, file))) add(slug, `缺少 ${file}`);
     }
   }
+  for (const slug of hidden) {
+    if (!onDisk.includes(slug)) {
+      hiddenFailures.push(`${slug}: 缺少页面目录`);
+      continue;
+    }
+    for (const file of REQUIRED_FILES) {
+      if (!fs.existsSync(path.join(CHOSEN_ROOT, slug, file))) hiddenFailures.push(`${slug}: 缺少 ${file}`);
+    }
+  }
   for (const slug of onDisk) {
-    if (!expectedPages.has(slug)) add(slug, "清单外的页面目录");
+    if (!expectedPages.has(slug) && !hiddenPages.has(slug)) add(slug, "清单外的页面目录");
   }
   for (const item of states) {
     if (!fs.existsSync(path.join(CHOSEN_ROOT, item.slug, item.file))) {
@@ -304,17 +345,24 @@ function collectInventory(pages, states, expected) {
 
   const config = [];
   if (expected.pages !== undefined && pages.length !== expected.pages) {
-    config.push(`页面清单为 ${pages.length} 页（应为 ${expected.pages}）`);
+    config.push(`v1 页面清单为 ${pages.length} 页（应为 ${expected.pages}）`);
+  }
+  if (expected.hidden !== undefined && hidden.length !== expected.hidden) {
+    config.push(`hidden 页面清单为 ${hidden.length} 页（应为 ${expected.hidden}）`);
   }
   if (expected.states !== undefined && states.length !== expected.states) {
     config.push(`状态截图清单为 ${states.length} 个（应为 ${expected.states}）`);
   }
   if (!pages.length) config.push("没有声明任何页面");
-  return { failures, config };
+  return { failures, hiddenFailures, config };
 }
 
 const pageFile = (slug) => path.join(CHOSEN_ROOT, slug, "index.html");
 const stateQuery = (state) => (state ? `state=${encodeURIComponent(state)}` : "");
+const queryOf = (check) => check.query || stateQuery(check.state || "");
+// 同一个 slug 的多个 query 变体必须分别渲染，不能共用默认态缓存。
+const jobKeyOf = (slug, state, query) =>
+  `${slug}\u0000${query && query !== stateQuery(state) ? `query:${query}` : state}`;
 const dedupeProps = (props) => {
   const seen = new Set();
   return props.filter((prop) => {
@@ -326,19 +374,29 @@ const dedupeProps = (props) => {
 };
 
 function labelOf(check) {
-  return [check.state ? `state=${check.state}` : "", check.within ? `within ${check.within}` : ""]
+  return [
+    check.state ? `state=${check.state}` : "",
+    check.query ? `?${check.query}` : "",
+    check.within ? `within ${check.within}` : "",
+  ]
     .filter(Boolean)
     .join(" ");
 }
 
 async function runChosen() {
-  const { pages, states, entries, crossPage, assets, expected } = await loadChosenEntries();
-  const { failures: inventoryFailures, config } = collectInventory(pages, states, expected);
+  const { pages, hidden, states, entries, crossPage, assets, expected } = await loadChosenEntries();
+  const { failures: inventoryFailures, hiddenFailures, config } = collectInventory(pages, states, expected, hidden);
   const pageSet = new Set(pages);
+  const hiddenSet = new Set(hidden);
 
   const textChecks = [];
   const interactionChecks = [];
+  let hiddenSkipped = 0;
   for (const check of entries) {
+    if (hiddenSet.has(check.slug)) {
+      hiddenSkipped += 1;
+      continue;
+    }
     if (!pageSet.has(check.slug)) {
       config.push(`检查引用了清单外的页面 ${check.slug}`);
       continue;
@@ -347,24 +405,100 @@ async function runChosen() {
   }
   for (const item of crossPage) {
     for (const endpoint of [item.a, item.b]) {
-      if (!pageSet.has(endpoint.slug)) config.push(`crossPage「${item.label}」引用了清单外的页面 ${endpoint.slug}`);
+      if (hiddenSet.has(endpoint.slug)) {
+        config.push(`crossPage「${item.label}」引用了 hidden 页 ${endpoint.slug}`);
+      } else if (!pageSet.has(endpoint.slug)) {
+        config.push(`crossPage「${item.label}」引用了清单外的页面 ${endpoint.slug}`);
+      }
     }
+  }
+
+  // 每个 v1 页至少一条检查；hidden 页只做存在/引用检查，不计入 v1 通过数。
+  const checkedPages = new Set([...textChecks, ...interactionChecks].map((check) => check.slug));
+  for (const slug of pages) {
+    if (!checkedPages.has(slug)) config.push(`v1 页面 ${slug} 没有任何检查`);
+  }
+
+  // hidden 页不能被 v1 入口引用：v1 页面 index.html/app.js、共享 nav 与画廊。
+  const entryFiles = [];
+  for (const slug of pages) {
+    for (const name of ["index.html", "app.js"]) {
+      const file = path.join(CHOSEN_ROOT, slug, name);
+      if (fs.existsSync(file)) entryFiles.push(file);
+    }
+  }
+  for (const file of [path.join(SHARED_DIR, "nav.js"), path.join(root, "chosen.html")]) {
+    if (fs.existsSync(file)) entryFiles.push(file);
+  }
+  const hiddenRefFailures = [];
+  for (const file of entryFiles) {
+    const text = fs.readFileSync(file, "utf8");
+    for (const slug of hidden) {
+      if (text.includes(slug)) hiddenRefFailures.push(`${path.relative(root, file)} 引用了 hidden 页 ${slug}`);
+    }
+  }
+
+  // T16：hidden 页虽不进 v1，但仍是可点开的评审深链，客户可见文案不得出现内部口径。
+  const hiddenCopyFailures = [];
+  const hiddenBannedCopy = ["提案", "接口", "原型", "Phase 2", "API"];
+  const visibleTextOf = (html) =>
+    html
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<!--[\s\S]*?-->/g, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&[a-z]+;/gi, " ")
+      .replace(/\s+/g, " ");
+  for (const slug of hidden) {
+    const file = path.join(CHOSEN_ROOT, slug, "index.html");
+    if (!fs.existsSync(file)) continue;
+    const text = visibleTextOf(fs.readFileSync(file, "utf8"));
+    for (const word of hiddenBannedCopy) {
+      if (text.includes(word)) hiddenCopyFailures.push(`${slug}: 可见文案出现「${word}」`);
+    }
+  }
+
+  // 文档与画廊必须与 inventory 同口径（spec #229：29 / 31 / 32 不同时存在）。
+  const docFailures = [];
+  const v1Phrase = `${pages.length} 个 v1 页面`;
+  const hiddenPhrase = `${hidden.length} 个 hidden 页面`;
+  for (const rel of ["README.md", "CHOSEN.md", path.join("_shared", "checks-chosen", "README.md")]) {
+    const file = path.join(root, rel);
+    if (!fs.existsSync(file)) {
+      docFailures.push(`${rel}: 文件缺失`);
+      continue;
+    }
+    const text = fs.readFileSync(file, "utf8");
+    if (!text.includes(v1Phrase)) docFailures.push(`${rel}: 未写「${v1Phrase}」`);
+    if (!text.includes(hiddenPhrase)) docFailures.push(`${rel}: 未写「${hiddenPhrase}」`);
+    if (/32\s*\/\s*32/.test(text)) docFailures.push(`${rel}: 仍有「32/32」口径`);
+    const stale = text.match(/(?:^|[^\d])(3[12])\s*页(?!面)/);
+    if (stale) docFailures.push(`${rel}: 仍有「${stale[1]} 页」旧页数`);
+  }
+  const gallery = path.join(root, "chosen.html");
+  if (fs.existsSync(gallery)) {
+    const html = fs.readFileSync(gallery, "utf8");
+    const count = html.match(/<b>(\d+)<\/b><span>页面<\/span>/);
+    if (!count) docFailures.push("chosen.html: 缺少页数统计");
+    else if (Number(count[1]) !== pages.length) docFailures.push(`chosen.html: 声称 ${count[1]} 页（应为 ${pages.length}）`);
+  } else {
+    docFailures.push("chosen.html: 文件缺失（先跑 build-gallery --chosen）");
   }
 
   // 同一页同一状态只渲染一次；within / props / 跨页取样合并到同一次导航。
   const textJobs = new Map();
-  const ensureTextJob = (slug, state) => {
-    const key = `${slug}\u0000${state}`;
+  const ensureTextJob = (slug, state, query) => {
+    const key = jobKeyOf(slug, state, query);
     if (!textJobs.has(key)) {
       textJobs.set(key, {
         key,
         slug,
         state,
         file: pageFile(slug),
-        query: stateQuery(state),
+        query,
         selectors: [],
         props: [],
-        label: `${slug}${state ? ` state=${state}` : ""}`,
+        label: `${slug}${state ? ` state=${state}` : ""}${query && query !== stateQuery(state) ? ` ?${query}` : ""}`,
       });
     }
     return textJobs.get(key);
@@ -373,7 +507,7 @@ async function runChosen() {
   const checksByPage = new Map(pages.map((slug) => [slug, []]));
   for (const check of textChecks) {
     checksByPage.get(check.slug).push(check);
-    const job = ensureTextJob(check.slug, check.state || "");
+    const job = ensureTextJob(check.slug, check.state || "", queryOf(check));
     if (check.within && !job.selectors.includes(check.within)) job.selectors.push(check.within);
     for (const prop of check.props || []) {
       job.props.push({ selector: prop.selector, check: propKindOf(prop) });
@@ -381,7 +515,7 @@ async function runChosen() {
   }
   for (const item of crossPage) {
     for (const endpoint of [item.a, item.b]) {
-      const job = ensureTextJob(endpoint.slug, "");
+      const job = ensureTextJob(endpoint.slug, "", stateQuery(""));
       if (!job.selectors.includes(endpoint.selector)) job.selectors.push(endpoint.selector);
     }
   }
@@ -389,14 +523,15 @@ async function runChosen() {
 
   const interactionJobs = interactionChecks.map((check, index) => {
     const state = check.state || "";
+    const query = queryOf(check);
     return {
       key: `interaction:${index}`,
       slug: check.slug,
       state,
       file: pageFile(check.slug),
-      query: stateQuery(state),
+      query,
       interaction: check.interaction,
-      label: `${check.slug}${state ? ` state=${state}` : ""} 交互`,
+      label: `${check.slug}${state ? ` state=${state}` : ""}${query && query !== stateQuery(state) ? ` ?${query}` : ""} 交互`,
     };
   });
 
@@ -477,7 +612,7 @@ async function runChosen() {
     const reasons = [...(inventoryFailures.get(slug) || [])];
     for (const check of checksByPage.get(slug) || []) {
       const state = check.state || "";
-      const page = byKey.get(`${slug}\u0000${state}`);
+      const page = byKey.get(jobKeyOf(slug, state, queryOf(check)));
       const label = labelOf(check);
       if (!page) {
         reasons.push(`${state ? `state=${state} ` : ""}缺少 index.html，无法渲染`);
@@ -550,6 +685,14 @@ async function runChosen() {
               `缺「${interaction.expectVisibleText}」`,
           );
         }
+        if (
+          interaction.expectVisibleNotText &&
+          result.visibleText[interaction.expectVisible].includes(interaction.expectVisibleNotText)
+        ) {
+          reasons.push(
+            `${job.label}：${interaction.expectVisible} 不应出现「${interaction.expectVisibleNotText}」`,
+          );
+        }
       }
       if (interaction.expectHidden && result.visible[interaction.expectHidden]) {
         reasons.push(`${job.label}：${interaction.expectHidden} 应关闭但仍显示`);
@@ -569,20 +712,42 @@ async function runChosen() {
     }
   }
 
+  // ---- hidden 页：存在 + 必需文件 + 不被 v1 入口引用 ----
+  const hiddenFailedSlugs = new Set(hiddenFailures.map((failure) => failure.split(":")[0]));
+  for (const slug of hidden) {
+    if (hiddenFailedSlugs.has(slug)) {
+      console.log(`FAIL hidden ${slug}`);
+      for (const failure of hiddenFailures) {
+        if (failure.startsWith(`${slug}:`)) console.log(`  ${failure.slice(slug.length + 1).trim()}`);
+      }
+    } else {
+      console.log(`HIDDEN OK ${slug}`);
+    }
+  }
+
   for (const failure of assetFailures) {
     console.log(`FAIL 资产 ${failure.spec}: ${failure.label}${failure.detail ? ` — ${failure.detail}` : ""}`);
   }
+  for (const failure of hiddenRefFailures) console.log(`FAIL 引用: ${failure}`);
+  for (const failure of hiddenCopyFailures) console.log(`FAIL hidden 文案: ${failure}`);
+  for (const failure of docFailures) console.log(`FAIL 文档: ${failure}`);
   for (const message of config) console.log(`FAIL 配置: ${message}`);
   console.log(
-    `chosen 页集：${pages.length} 页 / ${states.length} 个状态截图 / ` +
-      `${entries.length} 条断言（文本 ${textChecks.length} / 交互 ${interactionChecks.length} / 跨页 ${crossPage.length} / 资产 ${assets.length} 项 ${assetChecks} 条）。`,
+    `${pages.length} 个 v1 页面 / ${hidden.length} 个 hidden 页面 / ${states.length} 个状态截图 / ` +
+      `${entries.length} 条断言（hidden 跳过 ${hiddenSkipped} / 文本 ${textChecks.length} / 交互 ${interactionChecks.length} / 跨页 ${crossPage.length} / 资产 ${assets.length} 项 ${assetChecks} 条）。`,
   );
   console.log(
     `共检查 ${rows.length} 页：${rows.length - failed} 通过，${failed} 失败。` +
+      (hiddenFailedSlugs.size ? ` hidden 失败 ${hiddenFailedSlugs.size} 页。` : "") +
       (assetFailures.length ? ` 资产失败 ${assetFailures.length} 条。` : "") +
+      (hiddenRefFailures.length ? ` hidden 引用 ${hiddenRefFailures.length} 处。` : "") +
+      (hiddenCopyFailures.length ? ` hidden 文案 ${hiddenCopyFailures.length} 处。` : "") +
+      (docFailures.length ? ` 文档不一致 ${docFailures.length} 处。` : "") +
       (config.length ? ` 另有 ${config.length} 个配置错误。` : ""),
   );
-  if (failed || config.length || assetFailures.length) process.exitCode = 1;
+  if (failed || config.length || assetFailures.length || hiddenFailedSlugs.size || hiddenRefFailures.length || hiddenCopyFailures.length || docFailures.length) {
+    process.exitCode = 1;
+  }
 }
 
 if (chosenMode) {

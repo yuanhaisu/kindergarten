@@ -1,4 +1,4 @@
-/* 积分与成就 · 任务积分提案
+/* 积分与成就 · 任务积分
  * 预览态：?dataset=task-points  ·  ?sheet=rules|ledger|achievements
  * 只做页面内交互，不发网络请求，不引入框架。
  */

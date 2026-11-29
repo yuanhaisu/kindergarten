@@ -1,6 +1,13 @@
 (() => {
   'use strict';
 
+  const backButton = document.querySelector('[data-od-id="btn-back"]');
+  if (backButton) {
+    backButton.addEventListener('click', () => {
+      window.location.href = '../19-pickup-authorized/index.html';
+    });
+  }
+
   const main = document.querySelector('.mp-main');
   const form = document.getElementById('auth-form');
   const nameInput = document.getElementById('name-input');

@@ -535,6 +535,12 @@ button {
   background: var(--terracotta-soft);
 }
 
+/* 撤回后的记录：中性色，避免和待审批的橙色争注意力。 */
+.tag--cancelled {
+  background: var(--surface-muted);
+  color: var(--muted);
+}
+
 /* — filtered empty / footer — */
 .filter-empty {
   padding: 56px 16px 48px;

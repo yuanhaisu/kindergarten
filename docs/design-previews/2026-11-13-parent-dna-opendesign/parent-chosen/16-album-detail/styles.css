@@ -306,6 +306,12 @@ button {
   aspect-ratio: 1 / 1;
   border-radius: var(--radius-sm);
   overflow: hidden;
+  cursor: pointer;
+}
+
+.photo:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
 }
 
 .photo--sage {
@@ -355,6 +361,98 @@ button {
   line-height: 1.4;
   letter-spacing: 0.02em;
   font-variant-numeric: tabular-nums;
+}
+
+/* ---------- full-screen photo viewer ---------- */
+
+.photo-viewer {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.photo-viewer[hidden] {
+  display: none;
+}
+
+.photo-viewer__scrim {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: rgba(13, 32, 20, 0.82);
+  cursor: pointer;
+}
+
+.photo-viewer__scrim:focus-visible {
+  outline: 2px solid var(--bg);
+  outline-offset: -6px;
+}
+
+.photo-viewer__panel {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 310px;
+}
+
+.photo-viewer__frame {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--radius-lg);
+}
+
+.photo-viewer__bar {
+  margin-top: 14px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.photo-viewer__count {
+  margin: 0 0 4px;
+  color: rgba(236, 230, 215, 0.72);
+  font-size: var(--text-caption);
+  line-height: 1.4;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+}
+
+.photo-viewer__title {
+  margin: 0;
+  color: var(--bg);
+  font-family: var(--font-display);
+  font-size: var(--text-h2);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-h2);
+}
+
+.photo-viewer__close {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(236, 230, 215, 0.14);
+  color: var(--bg);
+  cursor: pointer;
+}
+
+.photo-viewer__close:active {
+  background: rgba(236, 230, 215, 0.24);
+}
+
+.photo-viewer__close:focus-visible {
+  outline: 2px solid var(--bg);
+  outline-offset: 2px;
 }
 
 /* ---------- actions ---------- */

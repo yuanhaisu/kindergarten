@@ -2,6 +2,12 @@
  * 页面专属布局；下方 :root 为 tokens.css 绑定契约，原样保留。
  */
 
+/* .gallery 自带 display:grid，会盖掉浏览器默认的 [hidden] 规则。 */
+.hero[hidden],
+.gallery[hidden] {
+  display: none;
+}
+
 :root {
   /* ---------- surfaces ---------- */
   --bg: #ECE6D7;               /* bone canvas — every page background */

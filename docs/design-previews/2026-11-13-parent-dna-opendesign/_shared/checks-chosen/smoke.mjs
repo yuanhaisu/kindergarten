@@ -23,7 +23,7 @@ export default {
       // 正文的置顶通知标题不能算进筛选组，验证 within 隔离。
       mustNot: ["秋季亲子运动会报名"],
     },
-    { slug: "07-notice-detail", must: ["秋季亲子运动会报名 · 通知", "秋季亲子运动会报名"] },
+    { slug: "07-notice-detail", must: ["秋季亲子运动会安排 · 通知", "秋季亲子运动会安排"] },
     { slug: "08-leave-index", must: ["请假记录 · 养成星球", "请假"] },
     { slug: "09-leave-create", must: ["新建请假 · 养成星球", "新建请假"] },
     { slug: "10-leave-detail", must: ["请假详情 · 养成星球", "请假详情"], mustNot: ["已取消"] },

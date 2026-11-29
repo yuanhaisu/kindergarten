@@ -165,7 +165,7 @@
     var type = document.getElementById('task-type');
     if (title) title.innerHTML = '一起看秋天落叶';
     if (lead) lead.textContent = '和乐乐一起看 2 分钟短片，看看秋天树叶为什么会落下来。';
-    if (deadline) deadline.textContent = '截止 11 月 24 日';
+    if (deadline) deadline.textContent = '截止 11 月 23 日';
     if (teacher) teacher.textContent = '李老师';
     if (type) type.textContent = '观看型';
     stateCard.hidden = true;
@@ -199,7 +199,12 @@
 
   if (backButton) {
     backButton.addEventListener('click', function () {
-      window.location.href = '../21-tasks/index.html';
+      var query = '';
+      if (params.get('fixture') === 'record') {
+        query = params.get('child') === 'duoduo' ? '?fixture=record&state=duoduo' : '?fixture=record';
+      }
+      var target = '../21-tasks/index.html' + query;
+      window.location.href = window.DemoState ? window.DemoState.href(target) : target;
     });
   }
 
@@ -234,7 +239,10 @@
     });
   }
 
-  var state = new URLSearchParams(window.location.search).get('state');
+  var params = new URLSearchParams(window.location.search);
+  var state = params.get('state');
+  // A5 (#192) owns the record fixture in record.js; the light page keeps its
+  // ?state= branches and never builds a record surface on its own.
   if (state === 'pending') {
     showOnly(pendingState);
     if (footnote) footnote.textContent = '记录后老师会在群里看到。';

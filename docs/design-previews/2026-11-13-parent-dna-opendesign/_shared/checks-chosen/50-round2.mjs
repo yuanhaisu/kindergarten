@@ -1,15 +1,15 @@
 /**
- * Round 2 设计评审：02 / 31 / 01 / 11 四页收口。
+ * Round 2 设计评审：02 / 31 / 01 / 11 四页收口 + 32 暂未开放。
  *
  * 口径（2026-11-15 评审更新，覆盖首版）：
  * - 02 登录移除中间轨道插图（SVG <title> 不进 innerText，插图有无以截图为准）；
  * - 31 我的页头只留「我的」，孩子切换走 01 同款底部抽屉；
- * - 01 首页早餐优先展示今日食谱条目（来源「今日食谱」），食谱缺失时回退
- *   「早餐吃得很好」（?state=meal-fallback）；
+ * - 01 首页只保留已入园时间，不再展示无数据来源的今日在园四格与食谱 / 情绪；
  * - 01 快捷入口换成 请假 / 亲子任务 / 班级日历 / 通知；
  * - 11 成长顶部保留 5 成长记录 / 12 照片 / 3 老师寄语，数字随筛选联动；
  *   筛选保留五项 全部 / 本月 / 有照片 / 老师寄语 / 只看孩子；
- *   记录不显示「专属记录 / 班级记录」标签。
+ *   记录不显示「专属记录 / 班级记录」标签；
+ * - 32 暂未开放只保留标题、说明与返回首页，不另造入口。
  *
  * 注意：`mustNot: ["全部"]` 不能用来排除旧筛选——它是本轮合法的第一项筛选。
  * 统计数字用「数字 + 标签」的相邻文本锁定，避免命中日期里的同名单字。
@@ -51,14 +51,14 @@ export default {
     {
       slug: "31-profile",
       within: ".services-section",
-      must: ["幼儿信息", "班级信息", "积分与成就", "意见反馈"],
-      mustNot: ["班级日历"],
+      must: ["幼儿信息", "班级信息"],
+      mustNot: ["班级日历", "积分与成就", "意见反馈", "成长报告"],
     },
     // 孩子切换：?state=switch 打开底部抽屉，两个孩子在列。
     {
       slug: "31-profile",
       state: "switch",
-      must: ["选择孩子", "乐乐", "小一班 · 5 岁 2 个月", "朵朵", "中二班 · 4 岁 6 个月"],
+      must: ["选择孩子", "乐乐", "小一班 · 5 岁 2 个月", "朵朵", "小二班 · 4 岁 6 个月"],
       props: [{ selector: "#child-sheet", bottomSheet: true }],
     },
     {
@@ -70,7 +70,7 @@ export default {
         expectVisibleText: "朵朵",
       },
     },
-    // 选中朵朵后抽屉关闭，孩子行同步为 朵朵 / 中二班 · 阳光幼儿园。
+    // 选中朵朵后抽屉关闭，孩子行同步为 朵朵 / 小二班 · 阳光幼儿园。
     {
       slug: "31-profile",
       interaction: {
@@ -79,7 +79,7 @@ export default {
         expectStayOn: "31-profile",
         expectHidden: "#child-sheet",
         expectVisible: ".child-id",
-        expectVisibleText: "朵朵 中二班 · 阳光幼儿园",
+        expectVisibleText: "朵朵 小二班 · 阳光幼儿园",
       },
     },
 
@@ -108,18 +108,11 @@ export default {
       must: ["早上好，妈妈"],
       mustNot: ["乐"],
     },
-    // 早餐优先展示今日食谱条目，来源标注「今日食谱」。
+    // 未接入日汇总：只留已入园时间，四格与食谱 / 情绪全部撤掉。
     {
       slug: "01-home",
-      must: ["早餐：小米粥、水煮蛋", "今日食谱", "07:52 到园"],
-      mustNot: ["一碗粥", "早餐吃得很好", "老师记录"],
-    },
-    // 食谱缺失时回退到 meal_label 文案（?state=meal-fallback）。
-    {
-      slug: "01-home",
-      state: "meal-fallback",
-      must: ["早餐吃得很好", "老师记录"],
-      mustNot: ["小米粥", "今日食谱"],
+      must: ["07:52 到园"],
+      mustNot: ["今日在园", "早餐：小米粥、水煮蛋", "今日食谱", "情绪很好", "早餐吃得很好", "老师记录"],
     },
     // 快捷入口正好四项。
     {
@@ -172,6 +165,20 @@ export default {
       interaction: {
         click: '[data-od-id="album-shortcut"]',
         expectNavigateTo: "15-album-index",
+      },
+    },
+
+    // ---- 32 暂未开放：只保留一个明确出口 ----
+    {
+      slug: "32-unavailable",
+      must: ["该功能暂未开放", "这个功能还在准备中，先回首页看看孩子的今天。", "返回首页"],
+      mustNot: ["敬请期待", "即将上线", "扫码"],
+    },
+    {
+      slug: "32-unavailable",
+      interaction: {
+        click: '[data-od-id="unavailable-home"]',
+        expectNavigateTo: "01-home",
       },
     },
   ],

@@ -403,6 +403,11 @@ button:focus-visible {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+/* v1 去掉积分后只保留接送/成长两项。 */
+.stats-grid--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .stat {
   min-width: 0;
   padding-left: 14px;
@@ -799,7 +804,7 @@ button:focus-visible {
   opacity: 0;
 }
 
-/* 添加孩子：本版本没有真实流程，以禁用行明确「即将支持」。 */
+/* 添加孩子：进入 03 绑定页，绑定后回到切换面板。 */
 .child-add {
   display: flex;
   align-items: center;
@@ -812,21 +817,32 @@ button:focus-visible {
   border-radius: var(--radius-md);
   background: transparent;
   text-align: left;
-  opacity: 0.55;
+  transition: opacity var(--motion-press) ease-out;
 }
 
-.child-add:disabled {
-  cursor: default;
+.child-add:active {
+  opacity: 0.7;
 }
 
 .child-add .row-title {
   font-weight: var(--weight-medium);
-  color: var(--muted-on-surface);
+  color: var(--fg);
+}
+
+.child-add .chevron {
+  margin-left: auto;
+}
+
+.child-wrong-note {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  line-height: 1.5;
 }
 
 .icon-circle--add {
-  background: var(--surface-muted);
-  color: var(--muted-on-surface);
+  background: var(--sage-pale);
+  color: var(--sage-deep);
 }
 
 /* About sheet */

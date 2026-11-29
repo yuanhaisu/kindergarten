@@ -578,6 +578,25 @@ svg { display: block; }
 
 .task-meta > span:first-child { min-width: 0; }
 
+/* #224：轻量「已修改」——只在提交时间后加一个文本标记，不占标题行。 */
+.edited-mark {
+  margin-left: 6px;
+  color: var(--orange-text);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.edited-mark::before {
+  content: "";
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--orange);
+  vertical-align: 1px;
+}
+
 .task-points {
   flex: none;
   font-size: var(--text-caption);

@@ -3,21 +3,17 @@
  * OpenDesign DNA 批次渲染检查：衬线真的落地、H1 规格、画布颜色、横向溢出。
  *
  *   node _shared/font-check.mjs parent/01-home/index.html [...]
- *   node _shared/font-check.mjs --chosen     # chosen 31 页
+ *   node _shared/font-check.mjs --chosen     # 29 个 v1 页面（含 07a）
  */
-import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { launchChrome, sleep } from "./lib/cdp.mjs";
+import inventory from "./checks-chosen/inventory.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const chosenMode = process.argv.includes("--chosen");
 const files = chosenMode
-  ? fs
-      .readdirSync(path.join(root, "parent-chosen"), { withFileTypes: true })
-      .filter((dir) => dir.isDirectory() && /^\d{2}-/.test(dir.name))
-      .map((dir) => `parent-chosen/${dir.name}/index.html`)
-      .sort()
+  ? inventory.pages.map((slug) => `parent-chosen/${slug}/index.html`).sort()
   : process.argv.slice(2);
 if (!files.length) {
   console.error("usage: node _shared/font-check.mjs <page.html> [...] | --chosen");

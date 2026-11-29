@@ -358,14 +358,6 @@ svg {
   line-height: var(--leading-body);
 }
 
-.child-note-source {
-  margin-top: 6px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.5;
-  letter-spacing: 0.01em;
-}
-
 .hl {
   padding: 0 3px;
   -webkit-box-decoration-break: clone;
@@ -378,114 +370,6 @@ svg {
 
 .hl--gold {
   background: rgba(221, 177, 74, 0.32);
-}
-
-/* ---------- today card ---------- */
-
-.today-card {
-  margin-top: var(--card-gap);
-  padding: 18px;
-  background: var(--surface);
-  border: 1px solid var(--hair);
-  border-radius: var(--radius-card);
-}
-
-.card-heading {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.card-title {
-  color: var(--fg);
-  font-family: var(--font-display);
-  font-size: var(--text-h3);
-  font-weight: var(--weight-regular);
-  line-height: var(--leading-h3);
-}
-
-.card-updated {
-  flex: none;
-  color: var(--muted-on-surface);
-  font-size: var(--text-caption);
-  line-height: 1.4;
-  font-variant-numeric: tabular-nums;
-}
-
-.stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin-top: 12px;
-}
-
-.stat {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  min-width: 0;
-  padding: 0 2px;
-  text-align: center;
-}
-
-.stat + .stat::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 1px;
-  height: 34px;
-  background: var(--hair-soft);
-  transform: translateY(-50%);
-}
-
-.stat-icon {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  margin-bottom: 4px;
-  border-radius: var(--radius-pill);
-  color: var(--fg);
-}
-
-.stat-icon .icon {
-  width: 16px;
-  height: 16px;
-}
-
-.stat-icon--sage {
-  background: var(--sage-pale);
-}
-
-.stat-icon--sand {
-  background: var(--surface-muted);
-}
-
-.stat-icon--mist {
-  background: var(--info-wash);
-}
-
-.stat-label,
-.stat-value {
-  max-width: 100%;
-  white-space: nowrap;
-}
-
-.stat-label {
-  color: var(--muted-on-surface);
-  font-size: var(--text-caption);
-  line-height: 1.4;
-}
-
-.stat-value {
-  margin-top: 1px;
-  color: var(--fg);
-  font-size: 13px;
-  font-weight: var(--weight-semibold);
-  line-height: 1.45;
-  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- quick actions ---------- */
@@ -535,7 +419,7 @@ svg {
   white-space: nowrap;
 }
 
-.unread-badge {
+.pending-badge {
   position: absolute;
   top: -3px;
   right: -3px;
@@ -551,6 +435,18 @@ svg {
   font-weight: var(--weight-semibold);
   line-height: 1;
   font-variant-numeric: tabular-nums;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* ---------- tonight's one thing ---------- */
@@ -708,14 +604,6 @@ svg {
   font-weight: var(--weight-semibold);
   line-height: 1.5;
   letter-spacing: 0.08em;
-}
-
-.unread-dot {
-  width: 6px;
-  height: 6px;
-  flex: none;
-  border-radius: var(--radius-pill);
-  background: var(--orange);
 }
 
 .update-title {

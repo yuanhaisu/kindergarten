@@ -13,15 +13,37 @@
  */
 export default {
   checks: [
-    // ---- 01 首页：任务卡与 CTA ----
+    // ---- 01 首页：今晚一件事按任务状态切换（T06b） ----
     {
       slug: "01-home",
       within: '[data-od-id="tonight-task"]',
-      must: ["给家人讲一件今天开心的事", "今天已记录", "老师会在群里回应", "看看详情"],
-      mustNot: ["今天还没提交", "去完成"],
+      must: ["收集十片叶子", "待提交", "截止 11 月 23 日", "去提交"],
+      mustNot: ["等老师看到", "已提交", "今天还没提交", "去完成"],
     },
     {
       slug: "01-home",
+      query: "tonight=submitted",
+      within: '[data-od-id="tonight-task"]',
+      must: ["收集十片叶子", "已提交", "今天 08:20", "看看详情"],
+      mustNot: ["待提交", "等老师看到"],
+    },
+    {
+      slug: "01-home",
+      query: "tonight=waiting",
+      within: '[data-od-id="tonight-task"]',
+      must: ["收集十片叶子", "等老师看到", "仅本班老师可见", "看看详情"],
+      mustNot: ["待提交", "已提交"],
+    },
+    {
+      slug: "01-home",
+      interaction: {
+        click: '[data-od-id="task-cta"]',
+        expectNavigateTo: "22-tasks-detail",
+      },
+    },
+    {
+      slug: "01-home",
+      query: "tonight=waiting",
       interaction: {
         click: '[data-od-id="task-cta"]',
         expectNavigateTo: "22-tasks-detail",

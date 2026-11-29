@@ -16,15 +16,15 @@ export default {
     {
       slug: "06-notice-index",
       within: ".filter-row",
-      must: ["全部", "未读", "任务", "活动", "通知"],
-      mustNot: ["园所", "班级"],
+      must: ["全部", "未读", "待我确认"],
+      mustNot: ["园所", "班级", "任务", "活动", "通知"],
     },
-    // 06：卡片 eyebrow 同步换分类，不能只改筛选按钮；模板覆盖任务/活动/通知。
+    // 06：v1 只保留通知卡片；置顶/报名/任务分类已移出。
     {
       slug: "06-notice-index",
       within: ".notice-stack",
-      must: ["置顶 · 活动", "任务", "通知"],
-      mustNot: ["园所通知", "班级通知"],
+      must: ["通知"],
+      mustNot: ["置顶", "报名", "任务", "活动", "园所通知", "班级通知"],
     },
     // 27：性别为「男」，性别字段内不再出现「女」。
     {
@@ -48,12 +48,13 @@ export default {
     },
     ...noFemalePronoun,
   ],
-  // 06 的未读卡片数必须与 01 首页徽标一致：两处各写死一个数字就会漂。
+  // 01 的通知角标表示「待我确认」，必须与 06 需要确认且未确认的卡片数一致。
+  // 未读不是口径：未读但不需要确认的通知不计入。
   crossPage: [
     {
-      label: "通知未读数",
-      a: { slug: "06-notice-index", selector: '.notice-card[data-unread="true"]', measure: "count" },
-      b: { slug: "01-home", selector: ".unread-badge", measure: "number" },
+      label: "通知待我确认数",
+      a: { slug: "06-notice-index", selector: '.notice-card[data-need-confirm="true"]', measure: "count" },
+      b: { slug: "01-home", selector: ".pending-badge", measure: "number" },
     },
   ],
 };

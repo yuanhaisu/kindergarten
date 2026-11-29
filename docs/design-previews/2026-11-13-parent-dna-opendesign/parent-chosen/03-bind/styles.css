@@ -424,9 +424,17 @@ button {
   color: var(--muted);
 }
 
-.bind-alert__retry {
-  min-height: 32px;
+.bind-alert__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
   margin-top: 4px;
+}
+
+.bind-alert__action {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
   padding: 0;
   font-size: var(--text-small);
   font-weight: var(--weight-medium);
@@ -437,7 +445,7 @@ button {
   text-underline-offset: 3px;
 }
 
-.bind-alert__retry:focus-visible {
+.bind-alert__action:focus-visible {
   outline: 2px solid var(--fg);
   outline-offset: 2px;
 }
@@ -542,41 +550,14 @@ button {
   outline-offset: 3px;
 }
 
-.btn-text {
-  width: 100%;
-  min-height: 44px;
+.bind-help {
+  margin: 2px 0 0;
   padding: 0 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  border-radius: 10px;
-  background: transparent;
-  font-family: var(--font-sans);
-  font-size: 15px;
-  line-height: 1.5;
-  transition: background-color var(--motion-press) var(--ease-out);
-}
-
-.btn-text:active {
-  background: var(--surface-muted);
-}
-
-.btn-text:focus-visible {
-  outline: 2px solid var(--fg);
-  outline-offset: -3px;
-}
-
-.btn-text__muted {
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
   color: var(--muted);
-}
-
-.btn-text__action {
-  color: var(--fg);
-  font-weight: var(--weight-medium);
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
+  text-align: center;
+  text-wrap: pretty;
 }
 
 /* ---------- 底部隐私提示条 ---------- */
@@ -607,34 +588,6 @@ button {
   line-height: var(--leading-small);
   color: var(--muted);
   text-wrap: pretty;
-}
-
-/* ---------- Toast ---------- */
-
-.toast {
-  position: absolute;
-  left: 50%;
-  bottom: 44px;
-  z-index: 30;
-  max-width: calc(100% - 40px);
-  padding: 12px 18px;
-  border-radius: var(--radius-pill);
-  background: var(--fg);
-  color: var(--accent-contrast);
-  font-size: 14px;
-  font-weight: var(--weight-medium);
-  line-height: 1.4;
-  text-align: center;
-  pointer-events: none;
-  opacity: 0;
-  transform: translate(-50%, 8px);
-  transition: opacity 150ms ease-in, transform 150ms ease-in;
-}
-
-.toast.is-visible {
-  opacity: 1;
-  transform: translate(-50%, 0);
-  transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out);
 }
 
 /* ---------- 窄屏兜底 + 动效偏好 ---------- */

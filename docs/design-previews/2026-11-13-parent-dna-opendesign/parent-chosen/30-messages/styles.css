@@ -285,6 +285,27 @@ svg {
   letter-spacing: var(--tracking-h1);
 }
 
+/* 多孩家长需要知道当前收件箱属于哪个孩子；切换仍只在 31 提供。 */
+.page-title-group {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.page-child {
+  flex: 0 0 auto;
+  padding: 3px 10px 4px;
+  border-radius: var(--radius-pill);
+  background: var(--sage-pale);
+  color: var(--fg-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
 .unread-count {
   flex: 0 0 auto;
   margin: 2px 0 0;
@@ -563,6 +584,45 @@ svg {
   align-self: center;
   border-radius: 50%;
   background: var(--orange);
+}
+
+.msg-badge {
+  flex: 0 0 auto;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.msg-badge--pending {
+  background: var(--orange-wash);
+  color: var(--orange-text);
+}
+
+/* T03：确认回写后「待我确认」改挂已确认，与 06 通知卡保持同一状态。 */
+.msg-badge--confirmed {
+  background: var(--sage-pale);
+  color: var(--sage-deep);
+}
+
+/* A6 (#194)：老师主回应是「看一眼」的状态，用 sage 浅底；手动提醒仍属待办，沿用橙色注意层。
+ * 任务发布卡片不加徽标，保持现有消息行原样。 */
+.msg-badge--response {
+  background: var(--sage-pale);
+  color: var(--fg);
+}
+
+.msg-badge--reminder {
+  background: var(--orange-wash);
+  color: var(--orange-text);
 }
 
 .msg-row[data-unread="false"] .unread-dot,

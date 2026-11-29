@@ -1,14 +1,16 @@
 # 已选方案（2026-11-14，2026-11-15 收口）
 
 用户选择：**V2 / V3 / V4 三组提案进入默认方向**；V1 / V5 / V6 / V7 / V8 保留为备选。
-**交付主稿是 `parent-chosen/` 的 31 页 / 13 状态**；`parent/` 的 baseline 与 `parent-variants/` 只作参照，不是移植起点。
+**交付主稿是 `parent-chosen/` 的 29 个 v1 页面（含 07a）/ 13 状态**；14/23/24/28 是 4 个 hidden 页面，保留文件但不进 v1 画廊、不计入 v1 通过数；`parent/` 的 baseline 与 `parent-variants/` 只作参照，不是移植起点。
+
+**2026-11-29 v1.0 设计定稿**：29 个 v1（含 07a）+ 4 hidden；验收与 P2 backlog 见 `README.md` 的「v1.0 设计定稿」。
 
 | 页面 | 选中版本 | 路径（已并入主稿） | 后端依赖 |
 |---|---|---|---|
-| 07 通知详情 | V3 报名提案 | `parent-chosen/07-notice-detail/`（源自 `parent-variants/v3-notice-signup/`） | 需新增报名 API（报名 / 取消 / 已报名状态） |
-| 21 亲子任务 | V2 任务积分提案 | `parent-chosen/21-tasks/`（源自 `parent-variants/v2-task-points/`） | `06-task` 恢复 `points` / `streak` |
+| 07 通知详情 | v1 只读；报名 B/C | `parent-chosen/07-notice-detail/`（`?variant=signup` 仅作 B/C 参考，不在 v1） | 报名 / 取消 / 已报名状态需新增报名 API，v1 不做 |
+| 21 亲子任务 | v1 轻任务 | `parent-chosen/21-tasks/` | 无；不恢复 `points` / `streak` |
 | 22 任务详情 | 当前任务详情（去积分 / 连续打卡） | `parent-chosen/22-tasks-detail/` | 无；打卡不写积分 |
-| 24 积分与成就 | V2 任务积分提案 | `parent-chosen/24-points/`（源自 `parent-variants/v2-task-points/`） | 同上 |
+| 24 积分与成就 | hidden（不进 v1） | `parent-chosen/24-points/` | 不接入 v1 |
 | 29 设置 | V4 简化版 | `parent-chosen/29-settings/`（源自 `parent-variants/v4-settings-simple/`） | `settings` 增加免打扰字段；6 个通知细分项合并为 2 个总开关 |
 
 ## 第二轮评审收口（2026-11-18，#88）
@@ -98,7 +100,7 @@
 
 ## 合并落点（parent-chosen/）
 
-- `parent-chosen/`：31 页交付主稿；07 / 21 / 24 / 29 用提案，其余用 baseline，22 补 V2 详情。
+- `parent-chosen/`：29 个 v1 页面交付主稿（含 07a）；07 / 21 / 29 用提案，其余用 baseline，22 补 V2 详情。14 成长报告 / 23 任务墙 / 24 积分 / 28 反馈是 4 个 hidden 页面，保留文件但不进 v1 画廊。
 - 01 首页：10:20、通知角标 2、任务卡改“给家人讲一件今天开心的事 / 今天还没提交”、午睡改“12:30 开始”。
 - 01 首页补充：早餐优先展示今日食谱条目（小米粥、水煮蛋，来源「今日食谱」），食谱缺失时回退「早餐吃得很好」（`?state=meal-fallback`）；页头去头像；快捷入口为 请假 / 亲子任务 / 班级日历 / 通知。
 - 17 接送：10:20；当天接走人收成一行「王磊 · 爸爸 · 已通过」+「更换」；接送码直接显示，说明为“当日有效，核验后失效 · 请勿转发给他人”；接送管理入口副标题为“可接送人 · 历史记录”。
@@ -108,23 +110,23 @@
 - 31 我的：统计卡改“累计数据 / 32 成长记录”，补“消息”菜单；“切换”打开孩子切换底部抽屉（乐乐 / 朵朵），选中后同步孩子行（头像首字、名字、班级园所）。
 - 所有 chosen 页面状态栏统一 10:20。
 - V1 / V5 / V6 / V7 / V8 作为状态/数据集并存，不替换主稿。
-- 画廊：`chosen.html`（31 页 / 13 契约状态 + 3 评审补充态 = 16 个状态变体）；重建：`node _shared/build-gallery.mjs --chosen`。
-- 截图：`node _shared/shots-chosen.mjs`（31 默认 + 16 状态）。13 个契约状态之外，「早餐回退」（01-home `?state=meal-fallback`）、「照片查看」（11-growth `?state=photo`）与「切换孩子」（31-profile `?state=switch`）是为本轮评审补的预览，不进契约清单。
+- 画廊：`chosen.html`（29 个 v1 页面 / 13 契约状态 + 评审补充态）；重建：`node _shared/build-gallery.mjs --chosen`。
+- 截图：`node _shared/shots-chosen.mjs`（v1 页面默认 / 变体 / 13 个契约状态）。13 个契约状态之外，「照片查看」（11-growth `?state=photo`）与「切换孩子」（31-profile `?state=switch`）是为本轮评审补的预览，不进契约清单；hidden 页不重出截图。（01-home 的「早餐回退」态已随页面改版移除，不再出图。）
 
 ## 验收命令
 
 ```bash
 cd docs/design-previews/2026-11-13-parent-dna-opendesign
-node _shared/check-variants.mjs --chosen   # 31 页，0 失败
+node _shared/check-variants.mjs --chosen   # 29 个 v1 页面 + 4 个 hidden 页，0 失败
 node _shared/audit.mjs --chosen            # 0 error
-node _shared/font-check.mjs --chosen       # 31 / 31 通过
-node _shared/build-gallery.mjs --chosen    # chosen.html，31 页 / 16 个状态变体
-node _shared/shots-chosen.mjs              # 31 张默认 + 16 张状态截图
+node _shared/font-check.mjs --chosen       # 29 / 29 通过
+node _shared/build-gallery.mjs --chosen    # chosen.html，29 个 v1 页面
+node _shared/shots-chosen.mjs              # v1 页面与状态截图
 ```
 
 ## 边界
 
-- 交付主稿是 `parent-chosen/` 的 31 页 / 13 状态；`parent/` 的 baseline 与 `parent-variants/` 的备选变体只作参照，**不是移植起点**。
+- 交付主稿是 `parent-chosen/` 的 29 个 v1 页面（含 07a）/ 13 状态；14/23/24/28 是 4 个 hidden 页面，保留文件但不进 v1 画廊、不计入 v1 通过数。`parent/` 的 baseline 与 `parent-variants/` 的备选变体只作参照，**不是移植起点**。
 - `BRIEF-REWRITE-PLAN.md` 仍描述 baseline 写法；chosen 的差异以本文件与 `parent-chosen/` 页面为准。
 - 选提案意味着后端契约要改（见「后端依赖」）：`06-task` 的 points/streak、通知报名 API、settings 的免打扰字段，以及成长的 `teacher_note` / `stats` / `album_summary`。移植前先改契约，不要把提案当现状。
 - 不恢复 29 的 9 开关方案；那是另一次契约 / 设计决策。

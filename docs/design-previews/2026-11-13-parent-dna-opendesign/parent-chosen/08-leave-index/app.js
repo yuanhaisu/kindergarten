@@ -20,6 +20,37 @@
   var filterReset = document.getElementById('filter-reset');
   var footer = document.getElementById('list-footer');
 
+  // 10 撤回后把 leave.<record>.status 带回列表；只回写被撤回的那张卡。
+  var STATUS_LABELS = {
+    pending: '待审批',
+    approved: '已同意',
+    rejected: '已拒绝',
+    cancelled: '已取消'
+  };
+
+  cards.forEach(function (card) {
+    var demo = window.DemoState;
+    if (!demo) return;
+    var recordId = (card.getAttribute('data-od-id') || '').replace('leave-record-', '');
+    if (!recordId || recordId === card.getAttribute('data-od-id')) return;
+    var status = demo.get('leave.' + recordId + '.status');
+    if (!status || status === card.dataset.status || !STATUS_LABELS[status]) return;
+
+    card.dataset.status = status;
+    card.setAttribute('data-status-label', STATUS_LABELS[status]);
+    // 键盘 Enter 走的是 data-href 本身，不带 demo_state；同步 status 参数，
+    // 让这条路径也和点击一样落到撤回后的状态。
+    var href = card.getAttribute('data-href');
+    if (href) {
+      card.setAttribute('data-href', href.replace(/([?&]status=)[^&]*/, '$1' + status));
+    }
+    var tag = card.querySelector('.tag');
+    if (tag) {
+      tag.textContent = STATUS_LABELS[status];
+      tag.className = 'tag tag--' + status;
+    }
+  });
+
   function applyFilter(value) {
     var visibleCount = 0;
     var activeLabel = '全部';
@@ -67,102 +98,15 @@
     }
   });
 
-  var layer = document.getElementById('detail-layer');
-  var scrim = document.getElementById('detail-scrim');
-  var closeButton = document.getElementById('detail-close');
-  var detailType = document.getElementById('detail-type');
-  var detailTitle = document.getElementById('detail-title');
-  var detailDate = document.getElementById('detail-date');
-  var detailReason = document.getElementById('detail-reason');
-  var detailSubmitted = document.getElementById('detail-submitted');
-  var detailStatus = document.getElementById('detail-status');
-  var lastFocused = null;
-  var isSheetOpen = false;
-  var closeTimer = null;
-
-  function statusClass(status) {
-    if (status === 'pending') {
-      return 'tag tag--pending';
-    }
-    if (status === 'approved') {
-      return 'tag tag--approved';
-    }
-    return 'tag';
-  }
-
-  function openDetail(card) {
-    if (closeTimer) {
-      window.clearTimeout(closeTimer);
-      closeTimer = null;
-    }
-
-    lastFocused = card;
-    detailType.textContent = card.dataset.type || '';
-    detailTitle.textContent = card.dataset.title || '';
-    detailDate.textContent = card.dataset.date || '';
-    detailReason.textContent = card.dataset.reason || '';
-    detailSubmitted.textContent = card.dataset.submitted || '';
-    detailStatus.textContent = card.dataset.statusLabel || '';
-    detailStatus.className = statusClass(card.dataset.status || '');
-
-    layer.classList.remove('is-closing');
-    layer.hidden = false;
-    isSheetOpen = true;
-
-    window.requestAnimationFrame(function () {
-      layer.classList.add('is-open');
-      closeButton.focus({ preventScroll: true });
-    });
-  }
-
-  function closeDetail() {
-    if (!isSheetOpen) {
-      return;
-    }
-
-    isSheetOpen = false;
-    layer.classList.add('is-closing');
-    layer.classList.remove('is-open');
-
-    closeTimer = window.setTimeout(function () {
-      layer.hidden = true;
-      layer.classList.remove('is-closing');
-      closeTimer = null;
-      if (lastFocused && document.contains(lastFocused)) {
-        lastFocused.focus({ preventScroll: true });
-      }
-    }, 200);
-  }
-
   cards.forEach(function (card) {
-    card.addEventListener('click', function () {
-      openDetail(card);
-    });
-
     card.addEventListener('keydown', function (event) {
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
-        openDetail(card);
+        var href = card.getAttribute('data-href');
+        if (href) {
+          window.location.href = href;
+        }
       }
     });
-  });
-
-  scrim.addEventListener('click', closeDetail);
-  closeButton.addEventListener('click', closeDetail);
-
-  document.addEventListener('keydown', function (event) {
-    if (!isSheetOpen) {
-      return;
-    }
-
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      closeDetail();
-    }
-
-    if (event.key === 'Tab') {
-      event.preventDefault();
-      closeButton.focus({ preventScroll: true });
-    }
   });
 })();

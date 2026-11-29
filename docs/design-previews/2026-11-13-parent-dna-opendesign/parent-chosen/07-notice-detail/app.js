@@ -1,47 +1,39 @@
 (function () {
   'use strict';
 
-  /* ?variant=signup（默认）| signup-closed（可选截止后态）
-     ?state=normal | confirm | confirmed 为普通通知三态 */
-  var variant = 'signup';
-  var normalState = null;
-  try {
-    var search = new URLSearchParams(window.location.search);
-    if (search.get('variant') === 'signup-closed') variant = 'signup-closed';
-    var requestedState = search.get('state');
-    if (requestedState === 'normal' || requestedState === 'confirm' || requestedState === 'confirmed') {
-      normalState = requestedState;
-    }
-  } catch (err) {
-    variant = 'signup';
-    normalState = null;
-  }
-  document.documentElement.setAttribute('data-variant', normalState ? 'normal' : variant);
+  /* v1 默认只读：无报名、无截止。
+     ?variant=signup 仅为 B/C 参考深链，带页级横幅；
+     ?state=normal | confirm | confirmed 为普通通知三态。 */
+  var search = new URLSearchParams(window.location.search);
+  var isSignup = search.get('variant') === 'signup';
+  var requestedState = search.get('state');
+  var noticeKey = search.get('notice');
+  var normalState =
+    requestedState === 'normal' || requestedState === 'confirm' || requestedState === 'confirmed'
+      ? requestedState
+      : null;
 
   var app = document.getElementById('app');
   var pageBar = document.querySelector('.page-bar');
   var main = document.getElementById('main');
   var actionBar = document.getElementById('action-bar');
+  var bcBanner = document.getElementById('bc-banner');
 
   var cta = document.getElementById('signup-cta');
   var ctaLabel = document.getElementById('signup-cta-label');
   var cancelBtn = document.getElementById('cancel-signup');
   var signedNote = document.getElementById('signed-note');
-  var deadlineText = document.getElementById('deadline-text');
 
   var overline = document.getElementById('notice-overline');
   var titleEl = document.getElementById('notice-title');
   var authorAvatar = document.getElementById('author-avatar');
   var authorName = document.getElementById('author-name');
   var authorRole = document.getElementById('author-role');
-  var signupBody = document.getElementById('signup-body');
+  var noticeBody = document.getElementById('notice-body');
   var normalBody = document.getElementById('normal-body');
   var noticeHelp = document.getElementById('notice-help');
   var noticeStatus = document.getElementById('notice-status');
   var confirmNoticeBtn = document.getElementById('confirm-notice');
-  var proposalTag = document.querySelector('.proposal-tag');
-  var proposalNote = document.querySelector('.notice-foot__proposal');
-  var deadlineCard = document.querySelector('.deadline');
   var attachmentCard = document.querySelector('.attachment');
 
   var layer = document.getElementById('signup-sheet-layer');
@@ -53,7 +45,6 @@
 
   var toastEl = document.getElementById('toast');
 
-  var isClosed = variant === 'signup-closed';
   var signedUp = false;
   var isOpen = false;
   var isClosing = false;
@@ -117,8 +108,44 @@
         '会议预计一小时，<span class="hl">请提前 10 分钟签到</span>。每家一位家长参加即可。',
         '如果当天不能来，请提前告诉李老师。'
       ]
+    },
+    'parent-meeting': {
+      title: '本月家长会安排',
+      overline: '园所通知 · 11 月 10 日',
+      avatar: '李',
+      name: '李老师',
+      role: '小一班 · 班主任',
+      status: '已确认',
+      help: '如有疑问，可以在班级群里直接问李老师。',
+      paragraphs: [
+        '各位家长：',
+        '11 月 21 日（周六）上午 10:00，在小一班教室召开本学期家长会，介绍课程安排和冬季保健。',
+        '会议预计一小时，<span class="hl">请提前 10 分钟签到</span>。每家一位家长参加即可。',
+        '如果当天不能来，请提前告诉李老师。'
+      ]
+    },
+    'weekly-menu': {
+      title: '本周食谱已更新',
+      overline: '园所通知 · 11 月 9 日',
+      avatar: '园',
+      name: '园务办公室',
+      role: '阳光幼儿园 · 园务办公室',
+      status: '无需确认',
+      help: '如有饮食上的疑问，可以在班级群里问园务办公室。',
+      paragraphs: [
+        '各位家长：',
+        '本周食谱已更新，新增了南瓜小米粥和清蒸鲈鱼，午点增加了蒸苹果。',
+        '如果孩子对某样食材过敏，请<span class="hl">在「幼儿信息」中确认过敏信息</span>，也可以直接告诉班级老师。',
+        '食谱会张贴在教室门口，也会每天发在班级群里。'
+      ]
     }
   };
+
+  if (noticeKey && NORMAL_NOTICES[noticeKey]) {
+    normalState = noticeKey;
+  }
+
+  document.documentElement.setAttribute('data-variant', normalState ? 'normal' : isSignup ? 'signup' : 'readonly');
 
   function applyNormalState(state) {
     var data = NORMAL_NOTICES[state];
@@ -133,15 +160,13 @@
     normalBody.innerHTML = data.paragraphs.map(function (text) {
       return '<p>' + text + '</p>';
     }).join('');
-    signupBody.hidden = true;
+    noticeBody.hidden = true;
     normalBody.hidden = false;
     noticeHelp.textContent = data.help;
     noticeStatus.textContent = data.status;
     noticeStatus.hidden = false;
 
-    proposalTag.hidden = true;
-    proposalNote.hidden = true;
-    deadlineCard.hidden = true;
+    bcBanner.hidden = true;
     attachmentCard.hidden = true;
     cta.hidden = true;
     cancelBtn.hidden = true;
@@ -149,6 +174,30 @@
     layer.hidden = true;
 
     confirmNoticeBtn.hidden = state !== 'confirm';
+  }
+
+  function applySignup() {
+    bcBanner.hidden = false;
+    cta.hidden = false;
+    noticeBody.hidden = false;
+    normalBody.hidden = true;
+    noticeStatus.hidden = true;
+    confirmNoticeBtn.hidden = true;
+    setSignedUp(false);
+  }
+
+  function applyReadonly() {
+    bcBanner.hidden = true;
+    cta.hidden = true;
+    cancelBtn.hidden = true;
+    signedNote.hidden = true;
+    noticeBody.hidden = false;
+    normalBody.hidden = true;
+    // T08：运动会通知只读，状态明确写「无需确认」，不留空操作栏。
+    noticeStatus.textContent = '无需确认';
+    noticeStatus.hidden = false;
+    confirmNoticeBtn.hidden = true;
+    layer.hidden = true;
   }
 
   function confirmNotice() {
@@ -180,20 +229,20 @@
     signedUp = next;
     signedNote.hidden = !next;
     cancelBtn.hidden = !next;
-    cta.disabled = next || isClosed;
+    cta.disabled = next;
     cta.classList.toggle('is-signed', next);
 
     if (next) {
       ctaLabel.textContent = '已报名';
       cta.removeAttribute('aria-haspopup');
     } else {
-      ctaLabel.textContent = isClosed ? '报名已截止' : '我要报名';
-      if (!isClosed) cta.setAttribute('aria-haspopup', 'dialog');
+      ctaLabel.textContent = '我要报名';
+      cta.setAttribute('aria-haspopup', 'dialog');
     }
   }
 
   function openSheet() {
-    if (signedUp || isClosed || isOpen) return;
+    if (!isSignup || signedUp || isOpen) return;
 
     window.clearTimeout(toastTimer);
     toastEl.classList.remove('is-visible');
@@ -231,17 +280,8 @@
     });
   }
 
-  function applyClosedState() {
-    isClosed = true;
-    deadlineText.innerHTML = '报名已于<strong>本周四 18:00</strong>截止，不再补报。';
-    cta.disabled = true;
-    cta.classList.add('is-closed');
-    cta.removeAttribute('aria-haspopup');
-    ctaLabel.textContent = '报名已截止';
-  }
-
   cta.addEventListener('click', function () {
-    if (signedUp || isClosed) return;
+    if (signedUp) return;
     openSheet();
   });
 
@@ -307,8 +347,27 @@
     }
   });
 
-  setSignedUp(false);
-  if (isClosed) applyClosedState();
-  if (normalState) applyNormalState(normalState);
+  if (normalState) {
+    applyNormalState(normalState);
+  } else if (isSignup) {
+    applySignup();
+  } else {
+    applyReadonly();
+  }
   confirmNoticeBtn.addEventListener('click', confirmNotice);
+
+  var backButton = document.querySelector('[data-od-id="back-button"]');
+  if (backButton) {
+    backButton.addEventListener('click', function () {
+      // 从 01 动态或 26 日历议程进来时回到来源，直接打开仍回 06 列表。
+      var from = search.get('from');
+      var backHref =
+        from === '01'
+          ? '../01-home/index.html'
+          : from === '26'
+            ? '../26-calendar/index.html'
+            : '../06-notice-index/index.html';
+      window.location.href = window.DemoState ? window.DemoState.href(backHref) : backHref;
+    });
+  }
 })();

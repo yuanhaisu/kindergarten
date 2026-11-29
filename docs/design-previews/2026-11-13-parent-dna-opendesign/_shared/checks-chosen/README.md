@@ -8,33 +8,40 @@
 ## 运行
 
 ```bash
-node _shared/check-variants.mjs             # 8 组变体断言（parent-variants/）
-node _shared/check-variants.mjs --chosen    # 31 页 chosen 页集（parent-chosen/）
+node _shared/check-variants.mjs             # 7 组 active 变体断言（parent-variants/）
+node _shared/check-variants.mjs --chosen    # 29 个 v1 页面（含 07a）+ 4 个 hidden 页面（parent-chosen/）
 ```
 
 同一个脚本、同一个退出码服务两种模式：不带 `--chosen` 时读
-`parent-variants/` 的静态 HTML，跑脚本里写死的 8 组断言；带 `--chosen` 时
-读本目录的入口文件并渲染 `parent-chosen/`。**chosen 模式没有第二条验收脚本**，
-logo PNG、交互、跨页一致性与文案断言都在这一个入口里。
+`parent-variants/` 的静态 HTML，跑脚本里写死的 7 组 active 变体断言（V3 报名提案已退役，
+B/C 报名改由 `_shared/check-bc-notice-signup.mjs` 单独断言 chosen 07 的 `?variant=signup`）；
+带 `--chosen` 时读本目录的入口文件并渲染 `parent-chosen/`。
+**chosen 模式没有第二条验收脚本**，logo PNG、交互、跨页一致性与文案断言都在这一个入口里。
 
 脚本会：
 
-1. 读取本目录全部入口，合并 `pages` / `states` / `checks` / `crossPage` / `assets`；
-2. 按清单核对 31 页的 `index.html` / `styles.css` / `app.js` / `preview.png`
-   与 13 个状态截图；
+1. 读取本目录全部入口，合并 `pages` / `hidden` / `states` / `checks` / `crossPage` / `assets`；
+2. 按清单核对 29 个 v1 页面的 `index.html` / `styles.css` / `app.js` / `preview.png`
+   与 13 个状态截图；4 个 hidden 页面只核对存在 / 必需文件 / 不被 v1 入口引用，
+   内容断言不跑、不计入 v1 通过数；
 3. 用无头 Chrome 渲染每页（带 `state` 时加 `?state=`），断言 `must` / `mustNot`、
    DOM 属性（`props`）、一次真实点击（`interaction`）与跨页数值（`crossPage`）；
 4. 解码 `assets` 指定的 PNG，核对尺寸 / 透明 / 取样色 / 不裁切；
-5. 逐页输出 `OK` / `FAIL`，任一失败退出码 1。
+5. 核对 `README.md` / `CHOSEN.md` / 本文件的页数口径与 `chosen.html` 的页面计数
+   跟 inventory 一致（29 个 v1 页面 / 4 个 hidden 页面，不再出现「31 / 32」旧页数口径）；
+6. 逐页输出 `OK` / `FAIL`，任一失败退出码 1。
 
 ## 入口形状
 
-默认导出一个对象，五个字段都可省略：
+默认导出一个对象，以下字段都可省略：
 
 ```js
 export default {
   // 可选：声明 chosen 页集的页面目录（清单的真相源，全目录合并）
   pages: ["01-home", "02-login"],
+
+  // 可选：hidden 页面（保留文件，但要求不被 v1 入口引用，内容断言不跑）
+  hidden: ["14-growth-report", "23-tasks-wall"],
 
   // 可选：预期状态截图（只核对文件存在，不渲染）
   states: [{ slug: "10-leave-detail", state: "cancelled", file: "preview-cancelled.png" }],
@@ -54,9 +61,9 @@ export default {
   // 可选：不同页面上同一事实必须一致
   crossPage: [
     {
-      label: "通知未读数",
-      a: { slug: "06-notice-index", selector: '.notice-card[data-unread="true"]', measure: "count" },
-      b: { slug: "01-home", selector: ".unread-badge", measure: "number" },
+      label: "通知待我确认数",
+      a: { slug: "06-notice-index", selector: '.notice-card[data-need-confirm="true"]', measure: "count" },
+      b: { slug: "01-home", selector: ".pending-badge", measure: "number" },
     },
   ],
 
@@ -64,7 +71,7 @@ export default {
   assets: [{ file: "logo-dna-168.png", width: 168, height: 168, transparentCorners: true, samples: [] }],
 
   // 可选：页数/状态数契约（一般只在 inventory.mjs 里写）
-  expected: { pages: 31, states: 13 },
+  expected: { pages: 29, hidden: 4, states: 13 },
 };
 ```
 
@@ -77,6 +84,7 @@ export default {
 | `mustNot` | 否 | 不得出现的文本（字符串数组） |
 | `within` | 否 | CSS 选择器；断言只作用于该容器的可见文本 |
 | `state` | 否 | 状态值；渲染时打开 `index.html?state=<值>` |
+| `query` | 否 | 完整查询串（如 `state=empty`）；与 `state` 互斥。报名 B/C 不在本目录，见 `_shared/check-bc-notice-signup.mjs` |
 | `props` | 否 | DOM 属性断言数组，见下 |
 | `interaction` | 否 | 点击交互断言，见下 |
 
@@ -94,6 +102,7 @@ export default {
 | `expectStayOn` | 点击后 `location.href` 应仍包含的路径（不能有延迟跳转） |
 | `expectVisible` | 点击后应可见的元素选择器 |
 | `expectVisibleText` | 与 `expectVisible` 配套的文案包含断言 |
+| `expectVisibleNotText` | 与 `expectVisible` 配套的文案排除断言 |
 | `expectHidden` | 点击后应不可见的元素选择器（如关闭后的 sheet） |
 | `settleMs` | 不应跳转时等待多久再判定，默认 1500ms |
 
@@ -114,7 +123,7 @@ export default {
 `within` 用来避免正文里的同名词造成误报。例：06 的通知筛选组：
 
 ```js
-{ slug: "06-notice-index", within: ".filter-row", must: ["全部", "未读"], mustNot: ["园所"] }
+{ slug: "06-notice-index", within: ".filter-row", must: ["全部", "未读", "待我确认"], mustNot: ["园所"] }
 ```
 
 ### 写一条新断言的规矩

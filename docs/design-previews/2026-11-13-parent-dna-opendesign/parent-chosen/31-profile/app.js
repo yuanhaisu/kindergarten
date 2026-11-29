@@ -24,13 +24,33 @@
     });
   }
 
-  if (!app || !main || !sheetLayer || !sheet || !switchButton || !childAvatar || !childName || !childMeta || !statPickup || !statGrowth || !statPoints) {
+  if (!app || !main || !sheetLayer || !sheet || !switchButton || !childAvatar || !childName || !childMeta || !statPickup || !statGrowth) {
     return;
   }
 
   const closeButton = sheet.querySelector(".sheet-close");
   const options = Array.from(sheet.querySelectorAll(".child-option"));
-  const lastOption = options[options.length - 1];
+  const lastFocusable = sheet.querySelector(".child-add") || options[options.length - 1];
+
+  // T03：孩子姓名与班级由 demo-fixtures 提供，31 / 22 / 30 不各写一份。
+  const Demo = window.DemoFixtures;
+  if (Demo) {
+    const lele = Demo.child("lele");
+    childName.textContent = lele.name;
+    childMeta.textContent = `${lele.className} · ${lele.kindergarten}`;
+    options.forEach((option) => {
+      const child = Demo.CHILDREN[option.id.replace("child-option-", "")];
+      if (!child) return;
+      option.dataset.childName = child.name;
+      option.dataset.childRowMeta = `${child.className} · ${child.kindergarten}`;
+      option.dataset.childInitial = child.name.charAt(0);
+      const nameEl = option.querySelector(".child-option-name");
+      const metaEl = option.querySelector(".child-option-meta");
+      if (nameEl) nameEl.textContent = child.name;
+      if (metaEl) metaEl.textContent = `${child.className} · ${child.ageLabel}`;
+    });
+  }
+
   let lastFocused = null;
   let sheetOpen = false;
 
@@ -84,7 +104,7 @@
     if (pickup && growth && points) {
       statPickup.textContent = pickup;
       statGrowth.textContent = growth;
-      statPoints.textContent = points;
+      if (statPoints) statPoints.textContent = points;
     }
     closeSheet();
   }
@@ -115,14 +135,14 @@
       return;
     }
 
-    if (event.key !== "Tab" || !closeButton || !lastOption) {
+    if (event.key !== "Tab" || !closeButton || !lastFocusable) {
       return;
     }
 
     if (event.shiftKey && document.activeElement === closeButton) {
       event.preventDefault();
-      lastOption.focus();
-    } else if (!event.shiftKey && document.activeElement === lastOption) {
+      lastFocusable.focus();
+    } else if (!event.shiftKey && document.activeElement === lastFocusable) {
       event.preventDefault();
       closeButton.focus();
     }

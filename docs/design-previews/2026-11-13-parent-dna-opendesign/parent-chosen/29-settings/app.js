@@ -1,4 +1,4 @@
-/* 设置 · 简化提案 — 交互与文档正文 */
+/* 设置 — 消息开关、隐私入口与关于 */
 (() => {
   'use strict';
 
@@ -7,15 +7,12 @@
   const KEY = 'nurture-parent-settings-v4';
 
   /* ---------- 设置状态 ---------- */
-  const state = { school: true, teacher: true, quiet: true, phone: true, quietStart: '20:00', quietEnd: '07:30' };
+  const state = { school: true, teacher: true, phone: true };
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (saved && typeof saved === 'object') {
-      ['school', 'teacher', 'quiet', 'phone'].forEach((k) => {
+      ['school', 'teacher', 'phone'].forEach((k) => {
         if (typeof saved[k] === 'boolean') state[k] = saved[k];
-      });
-      ['quietStart', 'quietEnd'].forEach((k) => {
-        if (/^\d{2}:\d{2}$/.test(saved[k])) state[k] = saved[k];
       });
     }
   } catch (_) { /* 隐私模式下不持久化 */ }
@@ -29,7 +26,6 @@
   const toastEl = $('#toast');
   const schoolTag = $('#row-school-tag');
   const teacherTag = $('#row-teacher-tag');
-  const quietValue = $('#row-quiet-value');
   const phoneSwitch = $('#phone-visibility');
   const updateStatus = $('#update-status');
 
@@ -38,7 +34,6 @@
       el.textContent = on ? '已开启' : '已关闭';
       el.classList.toggle('state-tag--off', !on);
     });
-    quietValue.textContent = state.quiet ? `${state.quietStart}–${state.quietEnd}` : '未开启';
     phoneSwitch.checked = state.phone;
   };
   paintSettings();
@@ -174,103 +169,6 @@
     closeSheet(true, () => toast(notifyDraft ? '通知已开启' : '通知已关闭'));
   });
 
-  /* ---------- 免打扰时段 ---------- */
-  const quietSheet = $('#sheet-quiet');
-  const quietSwitch = $('#quiet-switch');
-  const startInput = $('#quiet-start');
-  const endInput = $('#quiet-end');
-  const quietError = $('#quiet-error');
-  const presets = $$('.preset', $('#quiet-presets'));
-  let quietDraft = true;
-
-  const paintQuiet = () => {
-    quietSwitch.setAttribute('aria-checked', String(quietDraft));
-    startInput.disabled = !quietDraft;
-    endInput.disabled = !quietDraft;
-    presets.forEach((p) => {
-      p.disabled = !quietDraft;
-      p.setAttribute('aria-pressed', String(
-        p.dataset.start === startInput.value && p.dataset.end === endInput.value
-      ));
-    });
-  };
-  const openQuiet = (trigger) => {
-    quietDraft = state.quiet;
-    startInput.value = state.quietStart;
-    endInput.value = state.quietEnd;
-    quietError.hidden = true;
-    startInput.removeAttribute('aria-invalid');
-    endInput.removeAttribute('aria-invalid');
-    paintQuiet();
-    openSheet(quietSheet, trigger);
-  };
-  const quietErrorShow = (message, input) => {
-    quietError.textContent = message;
-    quietError.hidden = false;
-    input.setAttribute('aria-invalid', 'true');
-    input.focus({ preventScroll: true });
-  };
-  quietSwitch.addEventListener('click', () => {
-    quietDraft = !quietDraft;
-    quietError.hidden = true;
-    paintQuiet();
-  });
-  [startInput, endInput].forEach((input) => {
-    input.addEventListener('input', () => {
-      quietError.hidden = true;
-      input.removeAttribute('aria-invalid');
-      paintQuiet();
-    });
-  });
-  presets.forEach((p) => {
-    p.addEventListener('click', () => {
-      if (p.disabled) return;
-      startInput.value = p.dataset.start;
-      endInput.value = p.dataset.end;
-      quietError.hidden = true;
-      paintQuiet();
-    });
-  });
-  $('#quiet-save').addEventListener('click', () => {
-    const start = startInput.value;
-    const end = endInput.value;
-    if (quietDraft && (!start || !end)) {
-      quietErrorShow('请选择开始和结束时间', !start ? startInput : endInput);
-      return;
-    }
-    if (quietDraft && start === end) {
-      quietErrorShow('开始和结束时间不能相同', startInput);
-      return;
-    }
-    state.quiet = quietDraft;
-    if (start && end) {
-      state.quietStart = start;
-      state.quietEnd = end;
-    }
-    persist();
-    paintSettings();
-    closeSheet(true, () => toast(quietDraft ? `免打扰已设为 ${state.quietStart}–${state.quietEnd}` : '免打扰已关闭'));
-  });
-
-  /* ---------- 注销账号 ---------- */
-  const ack = $('#delete-ack');
-  const deleteSubmit = $('#delete-submit');
-  const deleteStatus = $('#delete-status');
-  const resetDelete = () => {
-    ack.checked = false;
-    deleteSubmit.disabled = true;
-    deleteStatus.hidden = true;
-  };
-  ack.addEventListener('change', () => {
-    deleteSubmit.disabled = !ack.checked;
-  });
-  deleteSubmit.addEventListener('click', () => {
-    if (!ack.checked) return;
-    deleteStatus.textContent = 'Phase 2 接口未接入 · 本次未提交';
-    deleteStatus.hidden = false;
-    deleteSubmit.disabled = true;
-  });
-
   /* ---------- 检查更新 ---------- */
   let updateTimer = 0;
   const checkUpdate = (row) => {
@@ -303,15 +201,8 @@
       case 'notify-teacher':
         openNotify('teacher', target);
         break;
-      case 'quiet':
-        openQuiet(target);
-        break;
       case 'child':
         openSheet($('#sheet-child'), target);
-        break;
-      case 'delete':
-        resetDelete();
-        openSheet($('#sheet-delete'), target);
         break;
       case 'logout':
         openSheet($('#sheet-logout'), target);

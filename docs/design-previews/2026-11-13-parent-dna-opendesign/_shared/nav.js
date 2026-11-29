@@ -21,15 +21,22 @@
     },
     '06-notice-index': {
       '.notice-card': '../07-notice-detail/index.html',
-      '[data-od-id="notice-back"]': '../01-home/index.html'
+      '[data-od-id="notice-back"]': '../01-home/index.html',
+      '[data-od-id="empty-home-cta"]': '../01-home/index.html'
     },
     '08-leave-index': {
       '.record-card': '../10-leave-detail/index.html',
       '[data-od-id="leave-new"]': '../09-leave-create/index.html',
+      '[data-od-id="leave-empty-cta"]': '../09-leave-create/index.html',
       '[data-od-id="leave-back"]': '../01-home/index.html'
     },
+    '11-growth': {
+      '[data-od-id="empty-album-cta"]': '../15-album-index/index.html'
+    },
     '15-album-index': {
-      '.album-card': '../16-album-detail/index.html',
+      '[data-od-id="featured-album"]': '../16-album-detail/index.html?album=autumn-hike',
+      '.album-card': '../16-album-detail/index.html?album=autumn-hike',
+      '[data-od-id="empty-cta"]': '../01-home/index.html',
       '[data-od-id="back-button"]': '../11-growth/index.html'
     },
     '17-pickup': {
@@ -42,25 +49,30 @@
       '[data-od-id="add-authorizer-empty"]': '../20-pickup-authorized-create/index.html',
       '[data-od-id="back-to-pickup"]': '../17-pickup/index.html'
     },
+    '03-bind': {
+      '[data-od-id="back-button"]': '../31-profile/index.html'
+    },
     '21-tasks': {
       '.task-row': '../22-tasks-detail/index.html',
       '[data-od-id="today-card"]': '../22-tasks-detail/index.html',
-      '[data-od-id="class-wall-row"]': '../23-tasks-wall/index.html',
       '[data-od-id="back-button"]': '../01-home/index.html'
     },
     '31-profile': {
       '[data-od-id="service-child-file"]': '../27-student/index.html',
       '[data-od-id="service-class-info"]': '../25-class/index.html',
-      '[data-od-id="service-achievements"]': '../24-points/index.html',
-      '[data-od-id="service-feedback"]': '../28-feedback/index.html',
       '[data-od-id="setting-messages"]': '../30-messages/index.html',
       '[data-od-id="setting-notifications"]': '../29-settings/index.html',
       '[data-od-id="setting-privacy"]': '../29-settings/index.html'
     }
   };
 
+  function withState(href) {
+    // T03：带上当前页的 demo_state，06/01/31 返回或跳转时不丢确认 / 已读状态。
+    return href && window.DemoState ? window.DemoState.href(href) : href;
+  }
+
   function go(href) {
-    if (href) window.location.href = href;
+    if (href) window.location.href = withState(href);
   }
 
   function tabFor(target) {
@@ -92,7 +104,8 @@
       if (node) {
         event.preventDefault();
         event.stopPropagation();
-        go(routes[selector]);
+        // Per-card identity wins over the page-level default (notices, leaves, albums).
+        go(node.getAttribute('data-href') || routes[selector]);
         return;
       }
     }
@@ -103,7 +116,7 @@
     var label = (tab.textContent || '').trim();
     if (!TAB[label]) return;
     if (tab.tagName === 'A' && (!tab.getAttribute('href') || tab.getAttribute('href') === '#')) {
-      tab.setAttribute('href', TAB[label]);
+      tab.setAttribute('href', withState(TAB[label]));
     }
   });
 })();

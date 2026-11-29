@@ -226,29 +226,26 @@ body {
   white-space: nowrap;
 }
 
-.proposal-tag {
-  display: inline-flex;
+.bc-banner {
+  display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 7px;
-  border: 1px solid var(--hair);
-  border-radius: 6px;
-  background: var(--surface-muted);
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin-bottom: 18px;
+  padding: 10px 12px;
+  border: 1px dashed var(--terracotta);
+  border-radius: var(--radius-sm);
+  background: rgba(195, 101, 64, 0.08);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
   color: var(--fg);
-  font-size: 11px;
-  line-height: 1.2;
-  font-weight: var(--weight-semibold);
-  letter-spacing: 0.06em;
-  white-space: nowrap;
 }
 
-.proposal-tag::before {
-  content: "";
-  width: 4px;
-  height: 4px;
-  flex: 0 0 4px;
-  border-radius: 50%;
-  background: var(--terracotta);
+.bc-banner strong {
+  font-size: 11px;
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.06em;
+  color: var(--terracotta-text);
 }
 
 /* ---------- 滚动区 ---------- */
@@ -348,32 +345,6 @@ body {
   box-decoration-break: clone;
 }
 
-/* ---------- 截止提醒 ---------- */
-
-.deadline {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin-top: 24px;
-  padding: 12px 14px;
-  border-radius: var(--radius-sm);
-  background: var(--orange-wash);
-}
-
-.deadline__icon {
-  flex: 0 0 18px;
-  margin-top: 1px;
-  color: var(--orange);
-}
-
-.deadline__text {
-  font-size: var(--text-small);
-  line-height: 1.55;
-  color: var(--fg);
-}
-
-.deadline__text strong { font-weight: var(--weight-semibold); }
-
 /* ---------- 附件 ---------- */
 
 .attachment {
@@ -465,14 +436,6 @@ body {
   font-size: 12.5px;
   line-height: 1.65;
   letter-spacing: 0.01em;
-  color: var(--muted);
-}
-
-.notice-foot__proposal {
-  margin-top: 8px;
-  font-size: var(--text-caption);
-  line-height: 1.5;
-  letter-spacing: 0.02em;
   color: var(--muted);
 }
 
@@ -573,12 +536,6 @@ body {
 }
 
 .action-bar__cta.is-signed .action-bar__check { display: block; }
-
-.action-bar__cta.is-closed {
-  padding: 0 18px;
-  background: var(--surface-muted);
-  color: var(--muted-on-surface);
-}
 
 .text-btn {
   min-height: 44px;
@@ -792,5 +749,3 @@ button:focus-visible {
   }
 }
 
-/* #88: proposal annotations are review-only; keep them out of the user-facing prototype. */
-.proposal-tag,.proposal-note,.proposal-flag,.proposal-mark,.tag--proposal,.phase-tag,.phase-note,.phase-inline,.spec-note,.notice-foot__proposal{display:none!important}

@@ -54,34 +54,34 @@
         </svg>
       </section>
 
-      <p class="bind-intro" id="bind-intro" data-od-id="bind-intro">绑定码由班级老师在入园时提供，共 6–20 位字母数字。绑定后，孩子的通知、成长与接送都会出现在这里。</p>
+      <p class="bind-intro" id="bind-intro" data-od-id="bind-intro">孩子的学号由班级老师提供。绑定后，孩子的通知、成长与接送都会出现在这里。同一位孩子可以由多位家长分别绑定。</p>
 
       <form class="bind-form" id="bind-form" novalidate data-od-id="bind-form">
 
         <div class="bind-alert" id="bind-alert" role="alert" hidden data-od-id="bind-alert">
-          <p class="bind-alert__title">绑定码无效或已过期</p>
-          <p class="bind-alert__body">请向班级老师确认绑定码，或换一个绑定码重试。</p>
-          <button class="bind-alert__retry" id="bind-retry" type="button" data-od-id="bind-retry">重新输入</button>
+          <p class="bind-alert__title" id="bind-alert-title">学号无效</p>
+          <p class="bind-alert__body" id="bind-alert-body">请向班级老师确认孩子的学号，或重新输入。</p>
+          <div class="bind-alert__actions">
+            <button class="bind-alert__action" id="bind-retry" type="button" data-od-id="bind-retry">重新输入</button>
+            <a class="bind-alert__action" id="bind-switch-child" href="../31-profile/index.html?state=switch" hidden data-od-id="bind-switch-child">去切换孩子</a>
+          </div>
         </div>
 
         <div class="field" data-od-id="field-bind-code">
-          <label class="field__label" for="bind-code">绑定码</label>
-          <input class="field__input field__input--code" id="bind-code" name="bindCode" type="text" value="ABC12345" autocomplete="off" spellcheck="false" enterkeyhint="done" aria-describedby="bind-code-hint bind-code-error" data-od-id="input-bind-code">
-          <p class="field__hint" id="bind-code-hint">6–20 位字母数字</p>
-          <p class="field__error" id="bind-code-error" role="alert" hidden>请输入 6–20 位字母数字绑定码</p>
+          <label class="field__label" for="bind-code">孩子学号</label>
+          <input class="field__input field__input--code" id="bind-code" name="bindCode" type="text" value="2025001" autocomplete="off" spellcheck="false" enterkeyhint="done" aria-describedby="bind-code-hint bind-code-error" data-od-id="input-bind-code">
+          <p class="field__hint" id="bind-code-hint">请输入老师提供的学号</p>
+          <p class="field__error" id="bind-code-error" role="alert" hidden>请输入孩子学号</p>
         </div>
 
         <div class="form-actions">
           <button class="btn-primary" type="submit" data-od-id="bind-submit">绑定孩子</button>
-          <button class="btn-text" type="button" data-od-id="contact-teacher">
-            <span class="btn-text__muted">没有绑定码？</span>
-            <span class="btn-text__action">联系园所老师</span>
-          </button>
+          <p class="bind-help" data-od-id="contact-teacher">没有学号？请联系园所老师，老师核对后会把孩子的学号发给你。</p>
         </div>
       </form>
 
-      <!-- ?state=success：模拟 POST /parent/students/bind 的成功响应，
-           姓名/班级/关系由服务端返回；relation=other 展示为「其他」。 -->
+      <!-- ?state=success：模拟 POST /parent/students/bind 的成功响应。
+           v1 不采集「与孩子关系」，成功态只展示服务端返回的姓名与班级。 -->
       <section class="bind-success" id="bind-success" hidden data-od-id="bind-success">
         <p class="bind-success__eyebrow" data-od-id="bind-success-title">绑定成功</p>
         <h2 class="bind-success__name" id="success-name">乐乐</h2>
@@ -89,10 +89,6 @@
           <div class="bind-success__row">
             <dt>班级</dt>
             <dd id="success-class">小一班</dd>
-          </div>
-          <div class="bind-success__row">
-            <dt>关系</dt>
-            <dd id="success-relation">其他</dd>
           </div>
         </dl>
         <p class="bind-success__note">孩子的通知、成长记录与接送信息已经出现在首页。</p>
@@ -110,8 +106,6 @@
         </aside>
       </footer>
     </main>
-
-    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
   </div>
   <script src="app.js" defer></script>

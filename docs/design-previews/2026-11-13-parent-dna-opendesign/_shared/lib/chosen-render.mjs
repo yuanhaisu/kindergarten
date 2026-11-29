@@ -91,7 +91,48 @@ const INTERACTION_EXPRESSION = (probes) => `(() => {
   return { href: location.href, visible, visibleText };
 })()`;
 
-async function clickSelector(session, selector, label) {
+/** 导航瞬间旧执行上下文会被销毁：用短超时读，失败即视为正在跳转。 */
+async function hrefOrNull(session) {
+  try {
+    const { result } = await session.send(
+      "Runtime.evaluate",
+      { expression: "location.href", returnByValue: true },
+      800,
+    );
+    return result.value;
+  } catch (error) {
+    return null;
+  }
+}
+
+async function waitForDocument(session, label) {
+  const deadline = Date.now() + 4000;
+  let lastError = null;
+  while (Date.now() < deadline) {
+    try {
+      const { result } = await session.send(
+        "Runtime.evaluate",
+        { expression: "document.readyState", returnByValue: true },
+        800,
+      );
+      if (result.value === "complete") {
+        await sleep(150);
+        return;
+      }
+    } catch (error) {
+      lastError = error;
+    }
+    await sleep(100);
+  }
+  throw new Error(`${label}：步骤跳转后页面未能加载（${lastError ? lastError.message : "readyState 超时"}）`);
+}
+
+async function clickSelector(session, selector, label, { waitForNavigation = true } = {}) {
+  // 步骤点击本身也可能跳转（撤回 → 返回列表 → 再进详情）；
+  // 不等待的话下一步会继续在即将销毁的旧文档里找不到目标。
+  // 最后一步点击不在这里等：renderInteraction 已有 expectNavigateTo 轮询，
+  // 且语音计时之类的状态断言依赖点击后立刻取样。
+  const startHref = waitForNavigation ? await hrefOrNull(session) : null;
   const clicked = await session.evaluate(`(() => {
     const element = document.querySelector(${JSON.stringify(selector)});
     if (!element) return false;
@@ -99,7 +140,25 @@ async function clickSelector(session, selector, label) {
     return true;
   })()`);
   if (!clicked) throw new Error(`${label}：交互目标未找到 ${selector}`);
-  await sleep(80);
+  if (!startHref) {
+    await sleep(80);
+    return;
+  }
+  const deadline = Date.now() + 700;
+  let moved = false;
+  while (Date.now() < deadline) {
+    await sleep(60);
+    const href = await hrefOrNull(session);
+    if (href === null || href !== startHref) {
+      moved = true;
+      break;
+    }
+  }
+  if (!moved) {
+    await sleep(80);
+    return;
+  }
+  await waitForDocument(session, label);
 }
 
 /** 导航期间执行上下文会短暂失效；重试到文档可读，失败时带出最后原因。 */
@@ -132,7 +191,7 @@ async function renderInteraction(session, request) {
 
   const probes = [interaction.expectVisible, interaction.expectHidden].filter(Boolean);
   const startHref = await session.evaluate("location.href");
-  await clickSelector(session, interaction.click, label);
+  await clickSelector(session, interaction.click, label, { waitForNavigation: false });
 
   let navigateError = null;
   if (interaction.expectNavigateTo) {
