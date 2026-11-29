@@ -69,7 +69,7 @@ function writeLock(pages, reason, existing = null) {
   const output = existing || {
     schemaVersion: 1,
     generatedAt: new Date().toISOString().slice(0, 10),
-    baseline: { tag: "design-v1.0.1", commit: "520152e" },
+    baseline: { tag: "design-v1.0.2", commit: "eadbf0bd" },
     pages: {},
   };
   output.generatedAt = new Date().toISOString().slice(0, 10);
@@ -167,7 +167,7 @@ function main() {
     const lock = fs.existsSync(LOCK) ? readJson(LOCK) : {
       schemaVersion: 1,
       generatedAt: new Date().toISOString().slice(0, 10),
-      baseline: { tag: "design-v1.0.1", commit: "520152e" },
+      baseline: { tag: "design-v1.0.2", commit: "eadbf0bd" },
       pages: {},
     };
     const snap = snapshot(page);

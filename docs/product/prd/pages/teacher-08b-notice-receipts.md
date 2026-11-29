@@ -2,7 +2,7 @@
 
 > 设计：`docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08b-notice-receipts`
 > 契约：`backend/api/api-teacher/04-notices.md`
-> 状态：P2 通知模块；设计基线 `design-v1.0.1` / `520152e`
+> 状态：P2 通知模块；设计基线 `design-v1.0.2` / `eadbf0bd`（含 08b 207 文案修复）
 
 ## 1. 页面定位
 
@@ -63,7 +63,7 @@
 | 提醒成功 | `?id=202&tab=unread&state=remind-success` | 按钮「已提醒」+ `已提醒 7 位未读家长` | `remind-success.json` |
 | 无需确认 | `?id=201` | 只有未读/已读；28 位未读；可提醒 | `no-confirm.json` |
 | 无回执（草稿/定时） | `?id=204` | `还没有回执` + 返回详情 | `no-stats.json` |
-| 发送失败 | `?id=207` | 设计意图「通知尚未发出，暂无回执」 | `send-failed.json`（**当前文案 bug**） |
+| 发送失败 | `?id=207` | 「通知尚未发出，暂无回执」+「定时发送失败，重试发送后才会开始统计已读。」 | `send-failed.json`（2026-11-29 已修复） |
 | 错误 | `?state=error` | 错误块 + 重试 | `error.json` |
 
 > 未知 `id` 回落 202；未知 `tab` 回落 unread；`tab=unconfirmed|confirmed` 只在 `need_confirm=true` 时存在。`from=02` 时返回 02，否则回 08a。
@@ -102,7 +102,7 @@
 
 - `[GAP]` **待确认 tab 没有契约 filter**：契约 `status` 只有 read/unread/confirmed；待确认 = `read && !confirmed` 无法用单一 query 表达。分页下客户端过滤会漏数据；需 `status=unconfirmed` 或 `confirmed=false`。
 - `[GAP]` **搜索没有契约参数**：契约无 `q`；设计 `?q=` 只用于原型直链。生产若搜索全量名单，需要 `q` 或客户端仅筛当前页。
-- `[BUG]` **207 发送失败文案错误**：`id=207` 的 `summary` 不在 `NOTICES`，`failed = summary && summary.status === 4` 为 false，页面显示通用「还没有回执 / 通知发布后才开始统计已读…」；设计意图是「通知尚未发出，暂无回执 / 定时发送失败，重试发送后才会开始统计已读。」。修复：`failed` 同时判断 `detail.status === 4`。
+- **已修复（2026-11-29，design-v1.0.2）**：207 的 `summary` 不在 `NOTICES`，原 `failed = summary && summary.status === 4` 为 false，页面显示通用「还没有回执 / 通知发布后才开始统计已读…」；修复为 `(summary && summary.status === 4) || (detail && detail.status === 4)`。`send-failed` 证据已重出，显示「通知尚未发出，暂无回执」+「定时发送失败，重试发送后才会开始统计已读。」。
 - `[TBC]` **无回执状态**：草稿/定时/已撤回的 `read-status` 返回什么未定义；设计只覆盖草稿/定时，已撤回未覆盖。
 - `[TBC]` **分页**：设计 28 位家长一屏展示，无分页器；契约 page_size=50。生产是否需要分页/加载更多未定义。
 - `[TBC]` **已读 tab 语义**：契约 `status=read` 是否包含已确认需核对；设计明确「已读 = 待确认 + 已确认」。
@@ -117,7 +117,7 @@
 - [ ] AC5：搜索 `zzz` 显示「没有找到匹配的家长」+ 清除搜索；清除后恢复名单。
 - [ ] AC6：站内提醒成功 → 按钮「已提醒」+「已提醒 7 位未读家长」；不改变已读/已确认统计。
 - [ ] AC7：`?id=201` 只保留未读/已读；28 位未读；可提醒。
-- [ ] AC8：`?id=204` 显示「还没有回执」+ 返回详情；`?id=207` 显示「通知尚未发出，暂无回执」（修复后）。
+- [ ] AC8：`?id=204` 显示「还没有回执」+ 返回详情；`?id=207` 显示「通知尚未发出，暂无回执」+「定时发送失败，重试发送后才会开始统计已读。」。
 - [ ] AC9：`from=02` 返回 02；否则返回 08a?id；保留 `teacher_state`。
 - [ ] AC10：名单不显示手机号；无截止/逾期；无星星/公开/积分/老师已阅。
 
@@ -127,7 +127,7 @@
 |---|---|---|---|
 | Q1 | 待确认 filter | 分页正确性 | 契约加 `status=unconfirmed` 或 `confirmed=false` |
 | Q2 | 搜索参数 | 全量搜索 | 契约加 `q`，或明确只筛当前页 |
-| Q3 | 207 文案 bug | 失败态 | 修复 `failed` 判断为 `detail.status === 4` |
+| Q3 | 207 文案 bug | 失败态 | **已修复（2026-11-29）**：`failed` 同时判断 `detail.status === 4` |
 | Q4 | 无回执状态 | 草稿/定时/已撤回 | 明确各状态返回与文案 |
 | Q5 | 分页 | 28+ 家长 | 明确分页/加载更多 |
 | Q6 | 已读 tab 语义 | 契约 filter | 核对 `status=read` 是否含 confirmed |

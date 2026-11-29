@@ -1,7 +1,7 @@
 # 产品文档 v1 · P0 范围对账
 
 - 日期：2026-11-29
-- 设计基线：`design-v1.0.1` / `520152e`
+- 设计基线：`design-v1.0.2` / `eadbf0bd`（含 08b 通知 207 发送失败文案修复）
 - 状态：**P0 范围对账 + P1 两页试点完成；其余 v1 页待 P2**
 - 唯一范围清单：`prd.manifest.json`
 - 试点页：家长 `01-home`、老师 `09-tasks-index`
@@ -77,7 +77,7 @@
 
 **P2 关键发现**：
 
-1. **08b `id=207` 文案 bug**：`summary` 不在 `NOTICES`，`failed = summary && summary.status === 4` 为 false，显示通用「还没有回执」，不是设计意图的「通知尚未发出，暂无回执」。修复应同时判断 `detail.status === 4`。
+1. **08b `id=207` 文案 bug（已修复，design-v1.0.2）**：原 `summary` 不在 `NOTICES`，`failed` 为 false，显示通用「还没有回执」；已改为同时判断 `detail.status === 4`，`send-failed` 证据重出后显示「通知尚未发出，暂无回执」+ 重试说明。
 2. **契约缺 status=4 发送失败 / send_error**：老师通知状态机只到 0/1/2/3；设计用 4 + 失败原因。
 3. **待确认筛选依赖逐条回执**：08 用 `read_count - confirmed_count`，列表无 `confirmed_count`；需列表补字段或 `pending=true`。
 4. **概览聚合缺失**：08 的 `3 已发布 / 56% 平均已读` 无班级级 stats 字段。

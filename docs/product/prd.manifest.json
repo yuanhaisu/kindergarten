@@ -3,9 +3,9 @@
   "generatedAt": "2026-11-29",
   "status": "P0-scope-reconciled",
   "designBaseline": {
-    "tag": "design-v1.0.1",
-    "commit": "520152e",
-    "note": "以 origin/main 520152e 的定稿设计为唯一设计真相源；本 manifest 由该提交的 inventory 与验收报告对账生成。"
+    "tag": "design-v1.0.2",
+    "commit": "eadbf0bd",
+    "note": "以 design-v1.0.2（520152e + 08b 通知 207 发送失败文案修复）为唯一设计真相源；本 manifest 由该提交的 inventory 与验收报告对账生成。"
   },
   "sources": {
     "parentInventory": "docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/checks-chosen/inventory.mjs",
