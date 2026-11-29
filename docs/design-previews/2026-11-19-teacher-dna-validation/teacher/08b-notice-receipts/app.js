@@ -464,7 +464,11 @@
   }
 
   if (!receipt) {
-    const failed = Boolean(summary && summary.status === 4);
+    // 207 只有 DETAILS、没有 NOTICES 行；失败态必须同时看 detail.status，
+    // 否则会落到通用的「还没有回执」文案。
+    const failed = Boolean(
+      (summary && summary.status === 4) || (detail && detail.status === 4)
+    );
     els.headSub.textContent = `${detail.title} · ${summary ? summary.class_names.join("、") : "小一班"}`;
     document.title = `养成星球 · 老师端 · ${detail.title} 回执`;
     els.noStatsTitle.textContent = failed ? "通知尚未发出，暂无回执" : "还没有回执";
