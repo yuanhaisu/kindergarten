@@ -400,6 +400,61 @@
       ],
       "reviewedAt": "2026-11-29",
       "reason": "P2 task module: design-v1.0.2 / eadbf0bd"
+    },
+    "teacher/01-growth-create": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/01-growth-create",
+        "hash": "58b3d8e415d455ad24219abe93fcca4b317bb10d64f8aee38383e06bb51ae13d",
+        "files": {
+          "index.html": "17a274b18812b796f2f2a23b78fdd626bd138166ee112fe0669159bba31522c7",
+          "styles.css": "4090ba44d95427d1ffcfacc42fe2f3bc996aca82ca9213842d15a14f130aa9a0",
+          "app.js": "741a9d02ab18e10c64123a533787381f952a7b05933be15ad166b04b8e4a3742",
+          "notes.md": "f801c65385bebf34c72bb170eedba6b97c1334d470246a956c89e896bac16996"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/teacher-01-growth-create.md",
+        "hash": "8465f4bd22ec3d95ee3f201e40c23348eed01881968c310d7e2683cfeba37e35"
+      },
+      "contracts": {
+        "backend/api/api-teacher/06-growth.md": "c07882559e3177e2b654ae5864287905ea8206be5584f18591f5e217f05f18d5"
+      },
+      "states": [
+        "empty",
+        "ready",
+        "published",
+        "edit"
+      ],
+      "reviewedAt": "2026-11-29",
+      "reason": "P2 teacher closeout: design-v1.0.2 / eadbf0bd"
+    },
+    "teacher/02-home-feed": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/02-home-feed",
+        "hash": "c39a1df44619690ae8616a5137a44d6c653f319a313313c4dbe963ddf69e9a66",
+        "files": {
+          "index.html": "d8dea3c9179a4c72d8e628dba0add93a4774bb033b9618bfcb6a1d2ef2b4ad69",
+          "styles.css": "1c9c96374ca90ad176a108c2b9a31d762cd2c92c2c455939d5e028f1bbf8a787",
+          "app.js": "ce292f42d87ffa28aa7b91384d759549061625664ee2b4a723ff7bca1ee46304",
+          "notes.md": "881d12faaf00d466c12f10b80cf08657e06c9bef73cee9be2f3c6fc20547e496"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/teacher-02-home-feed.md",
+        "hash": "333f11fa99ddfd4806e4375a04b4710971fb2a3ba68daf44241dcb7c702b3ea6"
+      },
+      "contracts": {
+        "backend/api/api-teacher/03-home.md": "bdb984fc4c7e841ba1cc12e733598578ce0e0a85de15f2155b188ef6e018765d"
+      },
+      "states": [
+        "default",
+        "todos",
+        "roster"
+      ],
+      "reviewedAt": "2026-11-29",
+      "reason": "P2 teacher closeout: design-v1.0.2 / eadbf0bd"
     }
   }
 }

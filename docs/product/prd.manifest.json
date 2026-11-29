@@ -75,7 +75,13 @@
       "teacher.task.checkin_updated_at",
       "teacher.task.parent_withdrawn_trace",
       "teacher.task.edit_locked_freeze",
-      "teacher.task.batch_partial"
+      "teacher.task.batch_partial",
+      "teacher.home.pending_confirm_aggregate",
+      "teacher.home.roster_binding_summary",
+      "teacher.feed.growth_comments",
+      "teacher.growth.photo_limit",
+      "teacher.growth.meal_mood_mapping",
+      "teacher.growth.ai_tagging"
     ],
     "weather": "设计稿保留「晴」，生产不新增天气接口、不展示天气。",
     "note": "这些是 P1 试点后确认的 PRD 口径；P2 页面按此写入，契约实现另行排期。"
