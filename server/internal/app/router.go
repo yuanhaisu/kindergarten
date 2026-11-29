@@ -3,21 +3,28 @@ package app
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/casbin/casbin/v2"
 	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
 
 	"kindergarten-server/internal/auth"
+	"kindergarten-server/internal/config"
 	handler "kindergarten-server/internal/handler/http"
 	"kindergarten-server/internal/middleware"
 	"kindergarten-server/internal/service"
 )
 
-func NewRouter(h *AppHandler, e *casbin.Enforcer, secret JWTSecret, resolver middleware.PermissionResolver, moduleAuthz service.ModuleAuthorizer, kgStatus service.KindergartenStatusChecker) (*gin.Engine, error) {
+func NewRouter(h *AppHandler, e *casbin.Enforcer, secret JWTSecret, platformSecret PlatformJWTSecret, resolver middleware.PermissionResolver, moduleAuthz service.ModuleAuthorizer, kgStatus service.KindergartenStatusChecker, trustedProxies TrustedProxies) (*gin.Engine, error) {
 	r := gin.New()
-	// 只在宿主机 Nginx 反代（127.0.0.1 / ::1）时信任 X-Forwarded-For；
-	// 直连公网时客户端伪造的转发头会被忽略，ClientIP 仍是真实对端地址。
-	if err := r.SetTrustedProxies([]string{"127.0.0.1", "::1"}); err != nil {
+	// 只采信配置里的反向代理来源的 X-Forwarded-For（[server] trusted_proxies，
+	// 默认本机回环）；直连公网时客户端伪造的转发头会被忽略，ClientIP 仍是真实对端地址。
+	proxies := []string(trustedProxies)
+	if len(proxies) == 0 {
+		proxies = append([]string(nil), config.DefaultTrustedProxies...)
+	}
+	if err := r.SetTrustedProxies(proxies); err != nil {
 		return nil, fmt.Errorf("configure trusted proxies: %w", err)
 	}
 	r.Use(gin.Recovery())
@@ -33,19 +40,44 @@ func NewRouter(h *AppHandler, e *casbin.Enforcer, secret JWTSecret, resolver mid
 		v1.GET("/system/status", h.inner.SystemStatus)
 		v1.POST("/system/init", h.inner.SystemInit)
 
-		v1.POST("/auth/sms/send", h.inner.SendSMS)
-		v1.POST("/auth/login/sms", h.inner.SMSLogin)
-		v1.POST("/auth/login/wechat", h.inner.WeChatLogin)
-		v1.POST("/auth/login/password", h.inner.PasswordLogin)
+		// SMS 登录/验证码发送在 v1 关闭（#162）：保留路由是为了让旧客户端收到
+		// 明确的 403，而不是误以为路径写错；两个端点都不签发 token。
+		v1.POST("/auth/sms/send", h.inner.SMSDisabled)
+		v1.POST("/auth/login/sms", h.inner.SMSDisabled)
+		// 小程序登录（#175）：app_id → 客户端注册表 → 该角色凭据换 openid；
+		// 没有身份时创建待绑定账号，不自动成为任何园所成员。
+		// 限流按 app_id + IP、高阈值且失败开放：code 一次性，不能因 Redis
+		// 抖动把整所幼儿园挡在登录外（#174）。
+		wechatLoginLimit := middleware.WeChatLoginRateLimit(h.rdb, middleware.WeChatLoginMaxPerMinute, time.Minute)
+		v1.POST("/auth/login/wechat", wechatLoginLimit, h.inner.WeChatLogin)
+		// 密码登录只服务管理后台，按 IP + 手机号严格限流且失败关闭（#174）。
+		passwordLoginLimit := middleware.PasswordLoginRateLimit(h.rdb, middleware.PasswordLoginMaxPerMinute, time.Minute)
+		v1.POST("/auth/login/password", passwordLoginLimit, h.inner.PasswordLogin)
 		v1.POST("/auth/refresh", h.inner.Refresh)
 
+		// 园所公开品牌（#170）：未登录可访问，按 public_code（不可枚举）定位。
+		// 限流失败开放——公开品牌是家长端启动页的数据源，Redis 抖动不能把
+		// 启动打成 503；公开只读数据没有暴力破解面（见 RateLimitFailOpen）。
+		publicBrandLimit := middleware.RateLimitFailOpen(h.rdb, "public_brand", 300, time.Minute)
+		v1.GET("/public/kindergartens/:public_code", publicBrandLimit, h.inner.GetPublicKindergartenBrand)
+
 		// 平台方：独立信任域，凭证 scope=platform（ADR-0014）。
-		v1.POST("/platform/auth/login", h.inner.PlatformLogin)
+		// 登录与续期是唯一不需要平台凭证的两个端点；登录额外挂
+		// 10 次/分钟/IP 的严格限流，Redis 故障时失败关闭（design D5）。
+		platformLoginLimit := middleware.RateLimit(h.rdb, "platform_login", 10, time.Minute)
+		v1.POST("/platform/auth/login", platformLoginLimit, h.inner.PlatformLogin)
+		v1.POST("/platform/auth/refresh", h.inner.PlatformRefresh)
 		platformG := v1.Group("/platform")
-		platformG.Use(middleware.PlatformAuth([]byte(secret), h.tokenRevoker))
+		platformG.Use(middleware.PlatformAuth([]byte(platformSecret), h.tokenRevoker, h.platformEpochs))
 		platformG.Use(middleware.CasbinRBAC(e))
 		{
 			platformG.POST("/auth/logout", h.inner.PlatformLogout)
+			platformG.GET("/dashboard", h.inner.PlatformDashboard)
+			platformG.GET("/admins", h.inner.PlatformListAccounts)
+			platformG.POST("/admins", h.inner.PlatformCreateAccount)
+			platformG.PUT("/admins/me/password", h.inner.PlatformChangeOwnPassword)
+			platformG.PATCH("/admins/:id/status", h.inner.PlatformSetAccountStatus)
+			platformG.POST("/admins/:id/reset-password", h.inner.PlatformResetAccountPassword)
 			platformG.GET("/kindergartens", h.inner.PlatformListKindergartens)
 			platformG.POST("/kindergartens", h.inner.PlatformOnboardKindergarten)
 			platformG.GET("/kindergartens/:id", h.inner.PlatformGetKindergarten)
@@ -69,19 +101,31 @@ func NewRouter(h *AppHandler, e *casbin.Enforcer, secret JWTSecret, resolver mid
 			platformG.PATCH("/distributors/:id", h.inner.PlatformUpdateDistributor)
 			platformG.GET("/commissions", h.inner.PlatformListCommissions)
 			platformG.GET("/commissions/:id", h.inner.PlatformGetCommission)
+			// 身份支持（#172）：平台支持查看目标用户的园所成员关系，解绑客户端身份
+			// 与更正手机号。与园所管理端同一套 service、不同的信任域与审计表。
+			platformG.GET("/users/:id/support", h.inner.PlatformGetUserSupport)
+			platformG.DELETE("/users/:id/identities/:identity_id", h.inner.PlatformUnbindUserIdentity)
+			platformG.PUT("/users/:id/phone", h.inner.PlatformCorrectUserPhone)
 		}
 
 		// 需要认证的接口
 		authed := v1.Group("")
-		authed.Use(middleware.AuthJWT([]byte(secret), h.tokenRevoker))
+		authed.Use(middleware.AuthJWT([]byte(secret), h.tokenRevoker, h.tenantEpochs))
+		// 首登强制改密（#198）：必须在 Casbin/ModuleGate 之前，未改密的管理端
+		// 会话连权限判定都不该走到。只作用于 admin_web 凭证。
+		authed.Use(middleware.RequirePasswordChange(h.passwordChange))
 		// 停用园所：凭证有效也一律拒绝（PLT-0005/0006）。
 		authed.Use(middleware.RequireActiveKindergarten(kgStatus))
+		// 未绑定账号白名单（#175）：必须在 Casbin 之前，空角色无法匹配任何策略。
+		authed.Use(middleware.RequireBoundAccount())
 		authed.Use(middleware.CasbinRBAC(e))
 		// 功能授权裁剪：只对 premium 模块生效，base 路由直接放行（ADR-0012）。
 		authed.Use(middleware.ModuleGate(moduleAuthz))
 		{
 			// 退出登录
 			authed.POST("/auth/logout", h.inner.Logout)
+			// 切换园所（#169）：仅 parent/teacher 客户端，admin_web 在 handler 拒绝。
+			authed.POST("/auth/switch-kindergarten", h.inner.SwitchKindergarten)
 
 			// 文件上传
 			authed.POST("/common/upload", h.inner.Upload)
@@ -92,8 +136,20 @@ func NewRouter(h *AppHandler, e *casbin.Enforcer, secret JWTSecret, resolver mid
 			authed.PUT("/common/user/profile", h.inner.UpdateProfile)
 			authed.PUT("/common/user/avatar", h.inner.UpdateAvatar)
 			authed.PUT("/common/user/password", h.inner.ChangePassword)
-			authed.POST("/common/user/bind-invite", h.inner.BindInvite)
-			authed.POST("/common/user/bind-parent-phone", h.inner.BindParentPhone)
+			// 我的园所（#169）：按当前客户端角色族与园所通道过滤。
+			authed.GET("/common/user/kindergartens", h.inner.GetMyKindergartens)
+
+			// 家长绑定手机号（#167）：待绑定账号把客户端身份并入园所预创建账号。
+			// 中间件按 app_id + IP 预限流；请求体只有一次性 wx_phone_code，
+			// 手机号维度由 service 换出手机号后再判定（同样的 20 次/分钟）。
+			authed.POST("/common/user/bind-parent-phone",
+				middleware.BindPhoneRateLimit(h.rdb, middleware.BindPhoneMaxPerMinute, time.Minute),
+				h.inner.BindParentPhone)
+
+			// 老师邀请绑定（#168）：待绑定 token 可访问，限流 app_id+IP+邀请码。
+			authed.POST("/common/user/bind-invite",
+				middleware.BindInviteRateLimit(h.rdb, middleware.BindPhoneMaxPerMinute, time.Minute),
+				h.inner.BindInvite)
 
 			// 隐私政策同意：不受 consent 门禁拦截，否则用户无法完成同意或退出。
 			authed.GET("/common/consent", h.inner.GetConsent)
@@ -353,6 +409,12 @@ func registerAdminRoutes(adminG *gin.RouterGroup, h *handler.Handler) {
 		pg.GET("/:id", h.GetParent)
 		pg.PUT("/:id", h.UpdateParent)
 		pg.PUT("/:id/status", h.UpdateParentStatus)
+		// 身份支持（#172）：解绑客户端身份（换微信）。账号、角色与孩子关系不动。
+		pg.DELETE("/:id/identities/:identity_id", h.AdminUnbindParentIdentity)
+		// 身份支持（#172）：支持视图（身份 + 园所成员关系）与手机号更正。
+		// 更正前必须先解绑错误身份，见 service.CorrectPhone。
+		pg.GET("/:id/support", h.AdminGetParentSupport)
+		pg.PUT("/:id/phone", h.AdminCorrectParentPhone)
 	}
 
 	set := adminG.Group("/settings")
@@ -367,6 +429,9 @@ func registerAdminRoutes(adminG *gin.RouterGroup, h *handler.Handler) {
 	{
 		kg.GET("/info", h.GetKindergartenInfo)
 		kg.PUT("/info", h.UpdateKindergartenInfo)
+		// 家长端园所入口二维码（#176）：码属于园所对外物料，
+		// 生成范围由当前登录园所决定，不接受任意 kindergarten_id 参数。
+		kg.GET("/parent-qrcode", h.GetParentEntryQRCode)
 	}
 
 	ag := adminG.Group("/admins")
@@ -727,16 +792,35 @@ type AppHandler struct {
 	inner *handler.Handler
 	// tokenRevoker 由认证服务提供，AuthJWT 用它校验登出黑名单；两处必须是同一份存储。
 	tokenRevoker auth.TokenRevoker
+	// tenantEpochs 由认证服务提供，AuthJWT 用它拒绝改密/重置/删除前的旧凭证（#182）。
+	tenantEpochs auth.TenantEpochStore
+	// platformEpochs 由平台服务提供，PlatformAuth 用它拒绝改密/停用前的旧凭证。
+	platformEpochs auth.PlatformEpochStore
+	// rdb 用于平台登录限流；nil 时限流失败关闭（design D5）。
+	rdb *redis.Client
 	// corsOrigins 为空表示不向任何跨域来源下发 CORS 头。
 	corsOrigins []string
 	// ready 为 nil 时 /ready 视为就绪（仅用于不装配基础设施的单元测试）。
 	ready *readiness
 	// consent 由认证服务实现；nil 时门禁直接放行（测试用空 Handler）。
 	consent service.ConsentChecker
+	// passwordChange 由认证服务实现，供首登强制改密门禁每请求读取标记（#198）。
+	// 未装配时门禁失败关闭（503），不会放行未改密的管理端会话。
+	passwordChange middleware.PasswordChangeChecker
 }
 
 func NewAppHandler(h *handler.Handler) *AppHandler {
-	return &AppHandler{inner: h, tokenRevoker: h.TokenRevoker(), consent: h.AuthService()}
+	authSvc := h.AuthService()
+	a := &AppHandler{
+		inner: h, tokenRevoker: h.TokenRevoker(), tenantEpochs: h.TenantEpochStore(),
+		platformEpochs: h.PlatformEpochStore(), consent: authSvc,
+	}
+	// 显式判空：把 typed-nil 存进接口会让门禁的 nil 检查失效，
+	// 请求期才在空指针上 panic。空 Handler（路由结构测试）保持 nil。
+	if authSvc != nil {
+		a.passwordChange = authSvc
+	}
+	return a
 }
 
 // WithCORS 设置允许跨域的来源；由装配层从配置传入。

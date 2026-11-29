@@ -2,7 +2,7 @@
 ; 真正的 app.ini 已被 .gitignore 忽略，不会入库
 ;
 ; 所有敏感项都支持环境变量覆盖（优先级高于本文件）：
-;   MYSQL_DSN  REDIS_ADDR  REDIS_PASSWORD  JWT_SECRET
+;   MYSQL_DSN  REDIS_ADDR  REDIS_PASSWORD  JWT_SECRET  JWT_PLATFORM_SECRET
 ;   WECHAT_TEACHER_APP_ID  WECHAT_TEACHER_SECRET
 ;   WECHAT_PARENT_APP_ID   WECHAT_PARENT_SECRET
 ;   OSS_ENDPOINT  OSS_ACCESS_KEY_ID  OSS_ACCESS_KEY_SECRET  OSS_BUCKET
@@ -14,6 +14,11 @@ gin_mode  = debug
 ; 允许跨域的来源，逗号分隔；留空则不下发 CORS 头。
 ; 管理端生产通过 Nginx 同源访问，不需要 CORS；本地 admin dev 走 Vite 代理。
 cors_origins = http://localhost:3000
+
+[server]
+; 可信反向代理来源，逗号分隔。只有来自这些地址的 X-Forwarded-For 才会被
+; 采信为 ClientIP（平台审计 IP 依赖它）。默认本机回环，对应 Nginx 与后端同机。
+trusted_proxies = 127.0.0.1,::1
 
 [log]
 level  = debug
@@ -29,7 +34,12 @@ password = CHANGE_ME
 db       = 0
 
 [jwt]
+; 两个信任域各用一把签名密钥（ADR-0014 / #183），都必填且必须不同：
+;   secret          → 园所域（老师端 / 家长端 / 管理端）
+;   platform_secret → 平台域（scope=platform）
+; 任一为空或两者相同，进程拒绝启动。
 secret           = CHANGE_ME
+platform_secret  = CHANGE_ME_PLATFORM
 access_ttl_min   = 15
 refresh_ttl_day  = 7
 
@@ -43,6 +53,13 @@ parent_secret   = CHANGE_ME
 ; 以下为旧的单对键，仅作回滚兼容（两端都空时回填到两端）。新配置不要写这里。
 ;app_id  =
 ;secret  =
+
+[clients]
+; 小程序客户端注册表（#163）启动同步用：首次插入时写入 release_version。
+; AppID 不在本节配置——它来自上面 [wechat] 的 teacher/parent_app_id，
+; 保证登录凭据与注册表同源。同步不会覆盖数据库里已有的 status / release_version。
+teacher_release_version = 0.1.0
+parent_release_version  = 0.1.0
 
 [casbin]
 enable      = true

@@ -12,13 +12,15 @@
 
 ```json
 // GET /platform/orders?page=1&page_size=20&kindergarten_id=7&status=partial
+// 可选筛选：order_no（分号匹配）、start_date / end_date（按订单创建时间，含当日）、
+// outstanding_only（只看未收清）、distributor_id
 
 // Response
 {
   "list": [
     {
       "id": 12,
-      "order_no": "ORD20261106001",
+      "order_no": "ORD202611061000001234567891234",
       "kindergarten_id": 7,
       "kindergarten_name": "阳光幼儿园",
       "plan_name": "旗舰版",
@@ -28,6 +30,8 @@
       "status": "partial",
       "starts_at": "2026-11-06",
       "expires_at": "2027-05-05",
+      "pay_due_at": "2026-11-06",
+      "credit_granted": true,
       "distributor_name": "华东渠道",
       "created_at": "2026-11-06T10:00:00+08:00"
     }
@@ -38,8 +42,20 @@
 }
 ```
 
-> `amount_paid_cents` 由收款登记推导，不允许人工设置。
-> `status` 由应收与已收推导；到期且未收清时变为 `expired`。
+> `amount_paid_cents` 由收款登记推导（单次聚合，排除已软删收款），不允许人工设置。
+> `status` 读时推导：取消 → 已收清 → 已过付款到期日（`expired`）→ 部分收款 → 待收款。
+> `pay_due_at` 是付款到期日，独立于服务期 `starts_at` / `expires_at`；缺省等于服务起始日。
+> `credit_granted` 标记该订单是零收款确认的信用开通；信用开通理由**只在详情返回**，列表不返回。
+>
+> **筛选参数**
+>
+> | 参数 | 说明 |
+> | --- | --- |
+> | `status` | `unpaid` / `partial` / `paid` / `expired` / `cancelled`。`expired` 匹配「已过付款到期日且未收清」的订单（含存储状态为 `expired` 的记录）；`unpaid` / `partial` 只匹配尚未过付款到期日的订单 |
+> | `order_no` | 订单号模糊匹配 |
+> | `start_date` / `end_date` | 订单创建时间的日期范围，`YYYY-MM-DD`，`end_date` 含当日；非法格式或结束早于开始返回 422 |
+> | `outstanding_only` | `true` 时仅返回未收清且未取消的订单 |
+> | `kindergarten_id` / `distributor_id` | 精确匹配 |
 
 ---
 
@@ -53,6 +69,7 @@
   "kindergarten_id": 7,
   "plan_id": 2,
   "distributor_id": 3,
+  "pay_due_at": "2026-11-20",
   "invoice_info": {
     "title": "阳光幼儿园",
     "tax_no": "91330100XXXXXXXX"
@@ -62,19 +79,35 @@
 // Response
 {
   "id": 12,
-  "order_no": "ORD20261106001",
+  "order_no": "ORD202611061000001234567891234",
   "status": "unpaid",
   "amount_due_cents": 195000,
   "student_tier": 2,
   "starts_at": "2026-11-06",
   "expires_at": "2027-05-05",
+  "pay_due_at": "2026-11-20",
   "plan_snapshot": { "module_codes": ["attendance", "notice", "pickup", "growth", "diet"] }
 }
 ```
 
 > 创建时读取该园当前在园幼儿数确定档位；档位在确认时冻结，之后人数变动不改档位。
 > `plan_snapshot` 在创建时冻结，套餐目录的后续修改不影响该订单。
+> `pay_due_at` 可选，`YYYY-MM-DD`；缺省等于服务起始日（兼容既有 API 调用），服务端保证非空。
+> 管理端「新建订单」必须显式填写，默认今天 **+15 天**。
 > `invoice_info` 可缺省，缺失不阻断确认。
+> `order_no` 由服务端生成、全局唯一，客户端不可传入：格式为
+> `ORD` + `yyyyMMddHHmmss`（建单时刻）+ 9 位纳秒 + 4 位随机数，定长 30 字符（列宽 32）。
+> 并发建单若撞上唯一索引，服务端自动换号重试，调用方无需处理。
+>
+> **到期日与金额校验（422）**
+>
+> | 条件 | 错误码（`message` 语义） |
+> | --- | --- |
+> | `pay_due_at` 格式不是 `YYYY-MM-DD` | `INVALID_PAY_DUE_AT`（付款到期日格式不合法） |
+> | 显式 `pay_due_at` 早于**本地日历今天**（当天允许） | `PAY_DUE_AT_IN_PAST`（付款到期日不能早于今天） |
+> | 套餐价为 0，或按档位折算后的应收金额不大于 0 | `ORDER_AMOUNT_NOT_POSITIVE`（订单应收金额必须大于 0） |
+>
+> 零应收订单永远无法收清，因此直接拒绝，不生成订单；存量 0 元订单按数据盘点处理，不自动改写。
 >
 > **档位无法匹配（422）**：套餐配置了档位，但按当前在园幼儿数落不到任何一档（通常是历史遗留的
 > 不完整配置，例如区间有缺口或最高档有界）。此时不生成订单，返回：
@@ -99,7 +132,7 @@
 // Response
 {
   "id": 12,
-  "order_no": "ORD20261106001",
+  "order_no": "ORD202611061000001234567891234",
   "kindergarten_id": 7,
   "kindergarten_name": "阳光幼儿园",
   "status": "partial",
@@ -107,6 +140,10 @@
   "amount_paid_cents": 100000,
   "starts_at": "2026-11-06",
   "expires_at": "2027-05-05",
+  "pay_due_at": "2026-11-06",
+  "confirmed_at": "2026-11-06T10:00:00+08:00",
+  "credit_granted": true,
+  "credit_reason": "合同已签署，对公转账到账后补录",
   "plan_snapshot": { "module_codes": ["attendance", "notice", "pickup", "growth", "diet"] },
   "distributor": { "id": 3, "name": "华东渠道", "commission_rate": 10 },
   "invoice_info": { "title": "阳光幼儿园", "tax_no": "91330100XXXXXXXX" },
@@ -135,13 +172,22 @@
 }
 ```
 
+> `credit_reason` 只在详情返回：非信用开通订单为 `false` / 空串。
+> 列表只暴露 `credit_granted` 标记，不返回理由。
+> `confirmed_at` 为 null 表示尚未确认；`status` 只由收付款金额与付款到期日派生，不包含确认状态。
+> 管理端据 `confirmed_at` 与金额决定是否显示「确认订单」。
+
 ---
 
 ## POST `/platform/orders/:id/confirm`
 
-> 确认订单：冻结快照、发放模块授权
+> 确认订单：冻结快照、发放模块授权。净收款为零时确认即「信用开通」，必须填写理由；
+> 服务期已结束或已过付款到期日且未收清的订单不可确认；部分收款一律不可确认。
 
 ```json
+// Request（净收款为零时 reason 必填；已收清时可省略；部分收款不可确认）
+{ "reason": "合同已签署，对公转账到账后补录" }
+
 // Response
 {
   "id": 12,
@@ -152,8 +198,71 @@
 }
 ```
 
+> 确认前按事务内重算的净收款（`已收净额 = 正数收款 − 负数退款`）判定，校验顺序即优先级：
+>
+> 1. **服务期已结束**（`expires_at <= 当前时间`，零值不判）→ 即使已全额收款也拒绝，
+>    返回 409 `ORDER_SERVICE_ENDED`。不隐式顺延服务期，避免发放「确认即过期」的授权。
+> 2. **派生状态为 `expired` 且未收清**（净收款 < 应收）→ 一律拒绝，返回 422 `ORDER_EXPIRED`；
+>    `reason` 不能绕过（零收款、部分收款同样拒绝）。`expired` 是**本地日历日**口径：
+>    付款到期日当天仍可付款，次日零时起才算过期。全额晚付的派生状态是 `paid`，不进入此分支，
+>    按第 3 条正常确认。
+> 3. **`0 < 净收款 < 应收`** → 一律拒绝，返回 422 `ORDER_UNDERPAID` 与 `data.remaining_cents`。
+>    理由不能替代收清：带理由也同样拒绝。
+> 4. **净收款为零** → 信用开通，`reason` 必填；缺失或纯空白返回 422 `CREDIT_REASON_REQUIRED`。
+>    确认成功后订单被标记 `credit_granted=true` 并保存 `credit_reason`（理由只在详情返回），
+>    同时写入审计（操作账号、时间与理由）。
+>
+> 被拒绝的确认不写 `confirmed_at`、不发放授权、不写确认审计。授权凭据取订单的
+> `starts_at` / `expires_at`，不取 `pay_due_at`。
+>
+> 信用开通不改金额口径：应收全额仍计入未收余额。
+> `reason` 超过 255 个字符返回 422 `CREDIT_REASON_TOO_LONG`。
 > 确认后不得再修改分销商归因。
 > 取消订单会收回其产生且尚未到期的授权。
+
+**服务期已结束（409）**
+
+```json
+{
+  "code": 40900,
+  "message": "订单服务期已结束，不可确认；请取消后重新创建订单",
+  "data": null
+}
+```
+
+**订单已过付款到期日且未收清（422）**
+
+```json
+{
+  "code": 42200,
+  "message": "订单已过付款到期日且未收清，不可确认；请取消后重新创建订单",
+  "data": null
+}
+```
+
+> 过期订单的运营路径：取消旧单 → 新建未来到期日的订单 → 再确认；不支持人工 override。
+
+**零收款确认缺理由（422）**
+
+```json
+{
+  "code": 42200,
+  "message": "零收款确认必须填写信用开通理由",
+  "data": null
+}
+```
+
+**部分收款不可确认（422）**
+
+```json
+{
+  "code": 42200,
+  "message": "订单未收清，尚欠 999.99 元；部分收款不可确认，请先收清或退款后取消订单",
+  "data": { "remaining_cents": 99999 }
+}
+```
+
+- `data.remaining_cents` 为尚欠金额（分，= 应收 − 已收净额），管理端据此展示。
 
 ---
 

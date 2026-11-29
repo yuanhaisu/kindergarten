@@ -41,30 +41,28 @@ API contracts live in `backend/api/` (spec-first). Data models live in `server/i
 
 ## Spec Workflow (功能规格化)
 
-**规格化工具：OpenSpec**（`openspec/` + `/opsx:*` 命令）。曾评估过 GitHub Spec Kit，结论是不引入——理由与翻盘条件见下方「为什么不是 Spec Kit」。
+**规格化工具：mattpocock-skills**（`/to-spec` + GitHub issues）。实现用 `mattpocock-skills:tdd`，评审用 `mattpocock-skills:code-review`，提 PR 用 `mattpocock-skills:pr`。**2026-11-21 起新开发不再使用 OpenSpec**；`openspec/` 与 `docs/specs/` 仅作历史参考，不再新增 change/spec。
 
 ### 先判断要不要走规格
 
 | 变更类型 | 用什么 |
 | --- | --- |
 | 触点 < 3 层（单点 bug、typo、样式微调、配置） | **不写规格**，直接改，commit message 说清 |
-| 诊断困难的 bug | `superpowers:systematic-debugging`，不写规格 |
-| 触点 ≥ 3 层的功能切片（跨 Go/契约/端页面/token） | **走 OpenSpec** |
-| 做不做的概念决策 | `/opsx:explore`，想清楚再决定要不要 propose |
+| 诊断困难的 bug | `mattpocock-skills:diagnosing-bugs`，不写规格 |
+| 触点 ≥ 3 层的功能切片（跨 Go/契约/端页面/token） | **`/to-spec` 产出 GitHub issue** |
+| 做不做的概念决策 | `mattpocock-skills:grilling` / `prototype`，想清楚再决定要不要开规格 |
 
-### 走 OpenSpec 的流程
+### 走 /to-spec 的流程
 
 ```
-/opsx:explore（可选，想清楚）→ /opsx:propose → 用户批准 → /opsx:apply → 验证 → /opsx:archive
+/to-spec → GitHub issue（ready-for-agent）→ 用户确认取舍 → mattpocock-skills:tdd → code-review → pr
 ```
 
-1. **propose 只产规划工件**（proposal / specs / design / tasks），不动代码。等用户明确批准后再 apply
-2. **design 必须给出「跨端触点清单」**：Go domain/repo/service/handler + Casbin + router + `backend/api/` + 各端页面 + token。每一项写「会改」或「不改」
-3. **specs 只写行为与验收**（`SHALL` + Scenario），每条场景引用 `docs/tests/TEST_CATALOG.md` 的 TC ID
-4. **archive 前必须逐条对照 specs 验证**，并把 delta 合并进 `openspec/specs/` 活基线
-
-详细约束已注入 `openspec/config.yaml` 的 `context` / `rules`，生成工件时自动生效。
-**日常使用手册（含大改/小改示例、命令速查、踩坑清单）见 `docs/openspec-usage.md`。**
+1. **规格即 issue**：`/to-spec` 把当前上下文合成规格，发布到 GitHub issue（约定见 `docs/agents/issue-tracker.md`），打 `ready-for-agent`。不再在 `openspec/` 下新建 change
+2. **规格必须给出「跨端触点清单」**：Go domain/repo/service/handler + Casbin + router + `backend/api/` + 各端页面 + token；每项写「会改」或「不改」
+3. **规格只写行为与验收**，不写接口形状/数据结构/样式；每条场景尽量引用 `docs/tests/TEST_CATALOG.md` 的 TC ID
+4. **实现用 `mattpocock-skills:tdd`**（red-green-refactor）；完成一个切片就跑对应 build/lint/test，别攒到最后
+5. **收尾用 `mattpocock-skills:code-review`，再 `mattpocock-skills:pr`**；验证结果回写 issue
 
 ### 语义所有权（谁是真相源）
 
@@ -77,17 +75,13 @@ API contracts live in `backend/api/` (spec-first). Data models live in `server/i
 | 架构铁律 / 硬规则 / 已知坑 | 本文件（CLAUDE.md） |
 | 样式 / 间距 / 色值 | `shared-design-tokens/tokens.json` |
 | 测试用例编号 | `docs/tests/TEST_CATALOG.md` |
-| **行为需求 + 验收标准** | **`openspec/specs/`** |
+| **行为需求 + 验收标准** | **GitHub issue（`/to-spec` 产出）** |
 
 ### 历史规格
 
-`docs/specs/` 是 **2026-06 之前的旧工作流产物，已冻结**，仅作回溯参考，不要再新增文件。新变更一律走 OpenSpec。
-
-### 为什么不是 Spec Kit
-
-OpenSpec 的 delta→archive 机械同步机制对上本项目「写了就烂」的失败模式（`docs/specs/`、`backend/model/`、`backend/model/README.md` 三处腐烂是实证）；Spec Kit 默认产出 `contracts/` / `data-model.md` 会制造新的真相源。其强项（跨端触点结构、验证收敛门）已写进 `openspec/config.yaml` 的 `rules.design` / `rules.tasks`，不必为此换工具链。
-
-**翻盘条件**（任一命中就重新评估 Spec Kit）：功能切片远多于小修；决定让规划步骤直接产出 `backend/api/` 契约；出现第二位协作者需要宪法+评审流程；OpenSpec 用 2–3 个 change 后规格照样腐烂。
+- `docs/specs/` 是 **2026-06 之前的旧工作流产物，已冻结**，仅作回溯参考。
+- `openspec/`（含 `openspec/specs/`、`openspec/changes/`、`docs/openspec-usage.md`）自 **2026-11-21 起停用**，仅作历史参考；新变更不再写入。
+- 已存在但未落地的 OpenSpec change（如 `platform-console-foundation`）按历史提案对待；要执行时先迁成 GitHub issue，不要直接 apply。
 
 Project-specific knowledge skills live in `.claude/skills/`:
 - `growth-records` — Growth records module business context
@@ -109,7 +103,7 @@ make tidy              # go mod tidy
 make check             # vet + lint + test
 ```
 
-Config file path: `CONFIG=configs/app.local.ini make run`（Makefile 的 `CONFIG` 变量会转成 `CONFIG_PATH` 传给进程；直接 `go run` 时用 `CONFIG_PATH`）。 Sensitive values can be overridden via env vars: `MYSQL_DSN`, `REDIS_ADDR`, `JWT_SECRET`, `WECHAT_TEACHER_APP_ID`, `WECHAT_TEACHER_SECRET`, `WECHAT_PARENT_APP_ID`, `WECHAT_PARENT_SECRET`, `OSS_*`, etc.（旧的 `WECHAT_APP_ID`/`WECHAT_SECRET` 仍被识别，仅用于回滚到共用 AppID）
+Config file path: `CONFIG=configs/app.local.ini make run`（Makefile 的 `CONFIG` 变量会转成 `CONFIG_PATH` 传给进程；直接 `go run` 时用 `CONFIG_PATH`）。 Sensitive values can be overridden via env vars: `MYSQL_DSN`, `REDIS_ADDR`, `JWT_SECRET`, `JWT_PLATFORM_SECRET`, `WECHAT_TEACHER_APP_ID`, `WECHAT_TEACHER_SECRET`, `WECHAT_PARENT_APP_ID`, `WECHAT_PARENT_SECRET`, `OSS_*`, etc.（旧的 `WECHAT_APP_ID`/`WECHAT_SECRET` 仍被识别，仅用于回滚到共用 AppID）
 
 ### 数据库迁移（`server/`）
 
@@ -336,7 +330,7 @@ internal/
   app/                   # Wire injector, providers, router registration, wire_gen.go
   config/                # INI loader with env var override
   auth/                  # JWT issue/parse, WeChat code2session, refresh token
-  middleware/             # Recovery/CORS/RequestID/Logger → AuthJWT → 园所状态 → CasbinRBAC → ModuleGate → consent（按端）→ RequirePermission（admin）
+  middleware/             # Recovery/CORS/RequestID/Logger → AuthJWT → 园所状态 → RequireBoundAccount → CasbinRBAC → ModuleGate → consent（按端）→ RequirePermission（admin）
   rbac/                  # Casbin enforcer init
   domain/                # GORM entity models (108 structs / 42 files)
   repository/            # Data access layer (one repo file per domain)
@@ -355,21 +349,20 @@ pkg/
 | 命令 | 作用 | 性质 |
 | ------------ | ---------------------------------------------- | ---- |
 | `chkgrowth`  | 打印 kindergarten 4 的成长记录总数与最近 3 条 | 只读 |
+| `clientdiag` | 打印小程序客户端注册表（app_id/角色/作用域/状态/发版版本），`-json` 供脚本消费 | 只读 |
 | `dbcheck`    | 打印指定表的索引定义与行数，用于核对迁移是否生效 | 只读 |
-| `fixpwd`     | 把两个硬编码演示手机号（13900010001/10002）的密码重置为 `Parent@123` | 写入 |
-| `linkwx`     | 打印上述两个硬编码手机号的 openid 绑定情况 | 只读 |
-| `openid`     | 打印最近 5 个用户 openid，并把最新 openid 绑给上述两个演示家长账号 | 写入 |
 | `seedgrowth` | 灌入成长记录种子数据 | 写入 |
 | `seedattendance` | 灌入出勤演示数据（3 个工作日 × 全体在读学生） | 写入 |
 | `seedleaves` | 灌入 6 条请假演示数据 | 写入 |
 | `seedpickup` | 灌入当日接送记录 + 待审核授权人 | 写入 |
 | `refreshtasks` | **删除** kindergarten 4 的全部 `ParentTask` / `TaskCheckIn` 后重建种子任务 | ⚠️ **破坏性** |
-| `initcheck`  | 创建测试园所+管理员并打印计数，随后 **`Unscoped().Where("1=1")` 清空 `users` / `user_roles` / `kindergartens`** | ⚠️ **破坏性** |
+| `initcheck`  | 创建测试园所+管理员并打印计数，随后 **`Unscoped().Where("1=1")` 清空 `user_identities` / `users` / `user_roles` / `kindergartens`** | ⚠️ **破坏性** |
 | `mktoken`    | 为指定手机号+角色签发本地 JWT（验证辅助） | 只读/测试 |
-| `setadmin` / `setpwd` | `setadmin` 创建/更新后台账号（默认 admin/123456）；`setpwd` 重置硬编码用户 id 61/65 | 写入 |
+| `setadmin` | 按 `-phone/-kg` 供给租户管理员（园所须已存在），口令从 `-password` 或 `SETADMIN_PASSWORD` 读取，**无默认口令**；同一手机号只保留目标园所的管理员绑定（移园不复制） | 写入 |
 | `platformadmin` | 创建或重置首个平台方账号 | 写入 |
 | `redactlogs` | 回填脱敏 `operation_logs.detail` 中的手机号/身份证 | 写入 |
 | `albumretention` | **硬删**软删已满 180 天的相册及关联（支持 `-dry-run`） | ⚠️ **破坏性** |
+| `extendtrials` | 存量 trial 授权批量延长（默认 dry-run；`-apply` / `-revert` 需 `EXTENDTRIALS_ALLOW=1` 与 `-operator`） | 写入（显式 opt-in） |
 | `dietfood`   | 导入食物成分 CSV 到平台预置食物库（kg=0） | 写入 |
 | `facecheck`  | 腾讯云人脸识别接入验证与质量实测 | 读取/诊断 |
 | `seedgrowthfeed` | 灌入家长端成长 feed 验证所需最小数据 | 写入 |
@@ -377,21 +370,31 @@ pkg/
 
 > `migrate` / `seedbase` / `schemadump` 见上方「数据库迁移」一节，此处不重复。
 
+> 🗑️ `openid` / `linkwx` / `fixpwd` / `setpwd` 已随 #173（旧跨端身份模型退役）删除：它们全部围绕
+> 「两条 User + openid 绑定」的旧模型写死，新模型下已无意义。`mktoken` / `initcheck` / `setadmin`
+> 已适配新模型并保留。不要把上述已删命令按旧文档补回来。
+
 > ✅ **三个 `seed*` 命令的由来**：出勤 / 请假 / 接送的演示数据原先由 service 层的
 > `ensureBootstrap*` 函数在**读取路径**上按需生成。那意味着打开一次后台看板或列表页
 > 就会往生产表写入编造数据。现已全部移出，只能由这些命令显式触发。
 > **新增种子数据时请循此例，不要再往读取路径挂写操作。**
 >
 > 三者共用 `cmd/internal/seedutil`（配置、连库、园所、时区），
-> 园所默认 4，可用 `SEED_KG_ID=7 go run ./cmd/seedleaves` 覆盖；均幂等。
+> 园所默认 4，可用 `SEED_ALLOW_DEMO=1 SEED_KG_ID=7 go run ./cmd/seedleaves` 覆盖；均幂等。
 
-> ⚠️ 表中 `chkgrowth` / `fixpwd` / `linkwx` / `openid` / `refreshtasks` 及多数 `seed*` 是**针对特定 kindergarten（id=4）或硬编码手机号的一次性调试脚本**，不是通用工具：幼儿园 ID、班级 ID、手机号、任务文案全部写死。**不要在生产库上执行。**
+> 🔒 **演示/破坏性命令必须显式 opt-in**（`server/cmd/internal/seedutil`）：
+> `seedgrowth` / `seedgrowthfeed` / `seedattendance` / `seedleaves` / `seedpickup` / `seedqrcode` 需要 `SEED_ALLOW_DEMO=1`；
+> `refreshtasks` / `initcheck` 还需 `SEED_ALLOW_DESTRUCTIVE=1`（`seedgrowthfeed -reset` 同）。
+> `extendtrials` 的 `-apply` / `-revert` 需要 `EXTENDTRIALS_ALLOW=1` 且必须带 `-operator`；不传 `-apply` / `-revert` 时默认 dry-run。
+> 拒绝时打印脱敏后的目标库 `host:port/db`。所有 `cmd` 命令统一按 `CONFIG_PATH`（未设置回落 `configs/app.ini`）解析配置。
+
+> ⚠️ 表中 `chkgrowth` / `refreshtasks` 及多数 `seed*` 是**针对特定 kindergarten（id=4）或硬编码数据的一次性调试脚本**，不是通用工具：幼儿园 ID、班级 ID、任务文案全部写死。**不要在生产库上执行。**
 >
-> `migrate` / `seedbase` / `schemadump` / `setadmin` / `platformadmin` / `albumretention` / `mktoken` 是环境级工具，可按需复用；仍需遵守各自的权限与备份要求。
+> `migrate` / `seedbase` / `schemadump` / `setadmin` / `platformadmin` / `albumretention` / `extendtrials` / `mktoken` 是环境级工具，可按需复用；仍需遵守各自的权限与备份要求。
 >
-> ⚠️ 破坏性命令：`refreshtasks` 清空该园全部任务；`initcheck` 更彻底——`Unscoped().Where("1=1")` 会**无视软删除、跨租户清空全部用户、角色与园所**；`albumretention` 会**硬删**到期相册及关联。前两者只适用于一次性测试库自检。
+> ⚠️ 破坏性命令：`refreshtasks` 清空该园全部任务；`initcheck` 更彻底——`Unscoped().Where("1=1")` 会**无视软删除、跨租户清空全部客户端身份、用户、角色与园所**；`albumretention` 会**硬删**到期相册及关联。前两者只适用于一次性测试库自检。
 >
-> `initcheck` 的连接串已改为读 `configs/app.ini`（可用 `MYSQL_DSN` 覆盖），管理员口令改为读环境变量 `INIT_ADMIN_PASSWORD`（未设置则直接退出）。**不要再把凭据写回源码**——即使后续删除，git 历史仍可追溯。
+> `initcheck` 的连接串已改为读 `CONFIG_PATH`（默认 `configs/app.ini`，可用 `MYSQL_DSN` 覆盖），管理员口令改为读环境变量 `INIT_ADMIN_PASSWORD`（未设置则直接退出）。**不要再把凭据写回源码**——即使后续删除，git 历史仍可追溯。
 
 > 🔧 **`dbcheck` 的用途**：schema 由 **goose** 版本化迁移管理（`server/migrations/`），应用启动不再执行 `AutoMigrate`。手工核对某张表的索引与行数：
 >
@@ -401,7 +404,7 @@ pkg/
 >
 > 会打印该表的全部索引（标注唯一/普通、列出列序）与行数。跑完 `make migrate` 或手工 SQL 后，用它确认线上库真的变了，而不是假设迁移会按预期执行。
 
-**Middleware chain**: `gin.Recovery → CORS → RequestID → RequestContextLogger`；authed 组：`AuthJWT → RequireActiveKindergarten → CasbinRBAC → ModuleGate`，再按端叠加 `RequireConsent`（admin/teacher/parent）与 `RequirePermission`（仅 admin）；`/platform` 走 `PlatformAuth → CasbinRBAC`
+**Middleware chain**: `gin.Recovery → CORS → RequestID → RequestContextLogger`；authed 组：`AuthJWT → RequireActiveKindergarten → RequireBoundAccount → CasbinRBAC → ModuleGate`，再按端叠加 `RequireConsent`（admin/teacher/parent）与 `RequirePermission`（仅 admin）；`/platform` 走 `PlatformAuth → CasbinRBAC`
 
 **Auth flow (mini-program)**: Client calls `wx.login()` → gets code → `POST /api/v1/auth/login/wechat` with code + role → backend calls WeChat code2session → issues JWT access + refresh tokens.
 
@@ -412,11 +415,11 @@ pkg/
 > | 家长端 `parent/` | `wxdf989efff8796c53` | 非个人（`getPhoneNumber` 只在家长端用，个人号不支持） |
 > | 老师端 `teacher/` | `wxbfb5f81a87f73a61` | **个人号** |
 >
-> **为什么必须拆开**：openid 是「用户×小程序」二元的。共用 AppID 会让同一人在两端拿到同一个 openid，`FindByOpenID` 只命中一条 User → 另一端角色丢失 → 接口全 403。
+> **为什么必须拆开**：openid 是「用户×小程序」二元的。共用 AppID 会让同一人在两端拿到同一个 openid，`user_identities` 的 `(app_id, open_id)` 唯一键就分不出来源端，同一账号无法同时持有两条客户端身份。
 >
 > **老师端是个人号的两个后果**：个人号不支持 `<web-view>`（原 `webview/index` 占位页已删除，老师端不再保留内嵌网页入口）；`code2session` 不返回 `unionid`，跨端同人只能靠手机号关联。
 >
-> **跨端同人是两条 User + 关联**（不是一条 User 多角色）：unionid 优先、手机号兜底，见 `server/internal/service/cross_end_identity.go`。
+> **一人一账号 + 多条客户端身份**（#160/#164/#173）：`users` 一行代表一个人（活跃手机号 `phone_active` 唯一），微信身份按 `(app_id, open_id)` 存在 `user_identities`，同一个人可以在家长端/老师端各有一条身份。账号解析唯一入口是 `FindOrCreateByPhone`；旧的 `SamePerson` / `FindLinkedUser` / `FindByOpenID` 与 `users.open_id` / `users.union_id` 已在 #173 删除（迁移 `server/migrations/00015_drop_user_legacy_identity_columns.sql`）。
 >
 > 微信侧调用各自选端：`GetPhoneNumber`（家长绑定手机号）走家长端、`GetWXACodeUnlimit`（教师邀请码二维码）走老师端、`GetAccessToken` 的 Redis 缓存键带 appid。改 AppID 后**必须 `npm run dev:mp-weixin` 重建**（IDE 读 `dist/dev/mp-weixin/project.config.json`，不是 `src/manifest.json`）。
 
@@ -719,6 +722,42 @@ npm run design:test                                  # 门禁自身的结构断�
 - 新增 premium 模块必须在 `server/internal/middleware/module_gate.go` 的 `premiumRouteRules` 命中至少一条已注册路由，否则启动失败
 - `teacher/src/components/`、`parent/src/components/` **禁止手改**：唯一真相源是 `shared-ui/`，由 `scripts/sync-ui.js` 在 `predev` / `prebuild` 同步
 
+## 🚦 发布 TODO（仅非开发事项）
+
+> 维护规则：开发项走 GitHub issue（`/to-spec`）+ `mattpocock-skills`，不在本清单；本节只放发布前必须有人完成的**非开发动作**（品牌、合规、微信、试点、运维、商业）。完成一项勾一项；新增项必须写清触发条件，不允许只有“待办”没有“何时必须做”。最后更新：2026-11-21。
+>
+> 开发项唯一一条（已完成）：共用 v1 身份与会话底座（一人一账号、`clients/app_id`、`user_identities`、token 角色裁剪、租户通道、单园会话 + 切换、园所入口/品牌）已由 PR #180 于 2026-11-21 合入 main（#160 completed）；规格见 #160。实现按 `mattpocock-skills`（tdd → code-review → pr），不在本节；本节其余均为非开发事项。
+
+### A. 品牌与合规（发布前硬门禁）
+- [ ] **App 名称/图标/简介定稿**：微信注册前一次性决策；发布后改名受限。共用 App 的名称就是平台名，UI 只能降噪、不能隐藏。
+- [ ] **品牌降噪规范**：启动页中性；登录后园所名/logo/主题优先；首页/“我的”只留“技术支持：养成星球”小字；入园物料以园所品牌为主；家长端不出现其他园所列表。
+- [ ] **隐私政策/用户协议定稿**：写清运营者与数据控制者（共用 App 为平台方）；UI 降噪不得模糊法律责任。
+- [ ] ICP 备案（域名）；公安联网备案；等保定级备案/测评；教育移动应用备案（提供者；小程序在范围内）。
+- [ ] `PRIVACY.md` / `NOTICE` / 合同模板（含 DPA）落地。
+
+### B. 微信与环境
+- [ ] 共用小程序：注册、微信认证（300 元/年）、小程序备案、类目（教育类目资质）、用户隐私保护指引。
+- [ ] 生产 API 域名 + 有效 CA 证书（非自签）；微信后台配置 `request` / `uploadFile` / `downloadFile` 合法域名。
+- [ ] `teacher/.env.production`、`parent/.env.production` 替换占位 `api.xxx.com`；`build:mp-weixin:prod` 真机验收登录/上传/看图/绑定。
+- [ ] 生产配置：`BILLING_ENFORCE_MODULES=1`、`[consent] enforce=true`、`[server] trusted_proxies`、双端 AppID/Secret、OSS、JWT。
+- [ ] 首次审核与发布；版本更新/回退流程；订阅消息模板/客服（若本期启用）。
+
+### C. 试点与验证
+- [ ] 选 1 所民办园、1–2 个班试点；先导名册，再按真实人数建订单（避免按 0 人锁最低档）。
+- [ ] 验证品牌降噪：家长是否仍认为“这是园所的服务”；物料是否清楚；记录异议。
+- [ ] 验证关键路径：园长登录/改密 → 班级/老师/学生导入 → 老师扫码绑定 → 家长绑定 → 通知/成长/接送。
+- [ ] 验证多园边界：同一家长两园、老师带两园、园长本人是别园家长。
+- [ ] 记录每园人力耗时（假设 20–60 人时）与家长求助率，作为第二个园的排期依据。
+
+### D. 运维与商业
+- [ ] RDS 备份策略 + 恢复演练；ECS/RDS/Redis/OSS 监控告警；停机通知渠道。
+- [ ] 弱网上传实测（20MB 视频）：决定限流/OSS 直传/升带宽。
+- [ ] 客服渠道与 FAQ（绑定失败、看不到孩子、收不到通知）。
+- [ ] 合同三形态：SaaS 租户 / 白标 / 私有化（私有化另起项目，不并入主线）。
+- [ ] **集团线索分类**：同一法人直营 → 私有化项目；多法人加盟 → SaaS 集团版（默认 aggregate-only，先访谈不写码）；要自己的 App → G2（签约后加 `clients` 的 group 行）。
+- [ ] 定价：共用版 / 白标（开户+年费+发版维护）/ 私有化（license+实施+年保）；白标/专属首年限 3 个，销售承诺需运维签核。
+- [ ] 白标/专属准入清单：主体能认证/备案/类目；愿意付开户+年费；接受发版窗口；接受“专属是客户端壳、不是基础设施隔离”；签 DPA/授权书。
+
 ## Agent skills
 
 ### Issue tracker
@@ -732,6 +771,8 @@ single-context: `GLOSSARY.md` at the repo root plus `docs/adr/`. See `docs/agent
 ### Parallel development
 
 多个会话并行时，一个会话 = 一个分支 = 一个独立 worktree；主工作树始终留在 `main` 且保持干净。纪律与脚本见 `docs/agents/parallel-development.md`。
+
+并行 worker **只推分支、开 PR**，不执行 `gh pr merge`、不执行 `worktree-clean.ps1`。合并由 **Grok bot** 执行；合并成功后 bot 立即运行 `scripts/worktree-clean.ps1 -Pr <PR号> -DeleteRemote` 回收 worktree。bot 每天早晨运行 `scripts/worktree-audit.ps1` 生成残余报告，**非合并项的清理必须经属主确认**。bot 的例行任务、合并门禁、PR 评论反馈与确认协议见 `docs/agents/worktree-bot-routine.md`。
 
 ### CI / 合并等待
 

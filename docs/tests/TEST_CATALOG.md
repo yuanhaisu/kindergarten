@@ -1,7 +1,7 @@
 # 测试用例目录
 
 > 测试用例 ID 体系: `TC-{MODULE}-{NNNN}`
-> 状态: 🔲 未实现 | 🚧 进行中 | ✅ 已通过 | ❌ 失败
+> 状态: 🔲 未实现 | 🚧 进行中 | ✅ 已通过 | ❌ 失败 | ⛔ 已退役（用例随功能删除）
 > 优先级: P0 (必须) | P1 (应该) | P2 (可以)
 
 ## 模块缩写
@@ -45,12 +45,12 @@
 | TC-NEW-ATH-0006 | 微信登录-换取会话被拒透传 errcode | P0 | Unit | ✅ |
 | TC-NEW-ATH-0007 | 微信登录-邀请码绑定预创建教师 | P0 | Unit / E2E | 🚧 |
 | TC-NEW-ATH-0008 | 微信登录-邀请码无效或已使用 | P0 | Unit / E2E | 🚧 |
-| TC-NEW-ATH-0009 | 跨端关联-两端均有 unionid | P1 | Unit | ✅ |
-| TC-NEW-ATH-0010 | 跨端关联-两端 unionid 不同判非同人 | P1 | Unit | ✅ |
-| TC-NEW-ATH-0011 | 跨端关联-无 unionid 按手机号兜底 | P1 | Unit | ✅ |
-| TC-NEW-ATH-0012 | 跨端关联-无 unionid 且手机号不符不关联 | P1 | Unit | ✅ |
+| TC-NEW-ATH-0009 | 跨端关联-两端均有 unionid | P1 | Unit | ⛔ 已退役（#173） |
+| TC-NEW-ATH-0010 | 跨端关联-两端 unionid 不同判非同人 | P1 | Unit | ⛔ 已退役（#173） |
+| TC-NEW-ATH-0011 | 跨端关联-无 unionid 按手机号兜底 | P1 | Unit | ⛔ 已退役（#173） |
+| TC-NEW-ATH-0012 | 跨端关联-无 unionid 且手机号不符不关联 | P1 | Unit | ⛔ 已退役（#173） |
 | TC-NEW-ATH-0013 | 登录契约-响应结构保持稳定 | P0 | Contract | ✅ |
-| TC-NEW-ATH-0014 | 跨端关联-关联不修改账号归属 | P0 | Unit | ✅ |
+| TC-NEW-ATH-0014 | 跨端关联-关联不修改账号归属 | P0 | Unit | ⛔ 已退役（#173） |
 
 ## 班级 (CLS)
 
@@ -1102,7 +1102,7 @@
  - **这道闸偏软**：`slog.Warn` 受日志级别约束，`[log] level = error` 时检查静默消失；也从不阻断启动。当前 `app.ini` 是 `debug`，无影响，但别把它当成硬保证。
  - **`ListTasks` 的三条错误路径没有测试覆盖**：全量 `go test ./internal/service/` 通过只说明没碰坏别的，不说明这三条分支被测过（`grep ListTasks *_test.go` 为空）。改动前的 500 只有响应体、没有服务端日志，现在三条 COUNT 失败都会先 `log.L(ctx).Error(...)` 再返回，排障时能从日志看出是超时、连接池还是哪个任务。
  - 若某次部署曾以 `TZ=UTC` + `loc=Local` 运行，`created_at` 等 **DATETIME** 列存的是 UTC 墙钟；对齐到 +08 后这些历史行会被按 +08 解析，显示偏移 8 小时。**DATE 列只取日期部分，不受影响**。当前部署本来就是 +08，无影响。
- - `cmd/*` 下的独立二进制多数不导入 `service`，不会继承这次对齐（`fixpwd` / `initcheck` / `setpwd` 导入，会继承）。非 +08 机器上 seed/refreshtasks 与 API 的日期口径会分叉。
+ - `cmd/*` 下的独立二进制多数不导入 `service`，不会继承这次对齐（`initcheck` 导入，会继承）。非 +08 机器上 seed/refreshtasks 与 API 的日期口径会分叉。
 - 实测：并发批量 → 赢家 `responded_count=2`、输家 `0`，DB 仅一条 `period` 回应；并发单条 → 一次 **201**、一次 **409**「该提交已被其他回应关闭，请刷新后重试」，无重复回应。
 - 周期边界实测用的是**直插库的探针行**（task 36，date=2026-10-11，非真实家长提交）：批量后该行保持 `response_id=0`；随后单条并发用例把它作为目标关闭为 `response_id=12`，所以现在查库看到的是 12，不是回归。
 
@@ -1319,14 +1319,40 @@
 
 | TC ID | 名称 | 优先级 | 类型 | 状态 |
 |---|---|---|---|---|
-| TC-NEW-PLT-0001 | 园所凭证调用平台接口被拒 | P0 | Unit / Contract | 🔲 |
-| TC-NEW-PLT-0002 | 平台凭证调用园所接口被拒 | P0 | Unit / Contract | 🔲 |
-| TC-NEW-PLT-0003 | 开通后园长可登录 | P0 | Unit / Contract | 🔲 |
-| TC-NEW-PLT-0004 | 重复手机号被拒 | P0 | Unit / Contract | 🔲 |
-| TC-NEW-PLT-0005 | 停用后园所管理员无法登录 | P0 | Unit / Contract | 🔲 |
-| TC-NEW-PLT-0006 | 重新启用后恢复 | P0 | Unit / Contract | 🔲 |
-| TC-NEW-PLT-0007 | 两所园所都出现在平台列表 | P0 | Unit / Contract | 🔲 |
-| TC-NEW-PLT-0008 | 停用操作可追溯 | P0 | Unit / Contract | 🔲 |
+| TC-NEW-PLT-0001 | 园所凭证调用平台接口被拒 | P0 | Unit / Contract | ✅ (`TestPlatformAuthRejectsTenantToken`) |
+| TC-NEW-PLT-0002 | 平台凭证调用园所接口被拒 | P0 | Unit / Contract | ✅ (`TestAuthJWTRejectsPlatformToken`) |
+| TC-NEW-PLT-0003 | 开通后园长可登录 | P0 | Unit / Contract | ✅ (`TestPlatformService_LoginAndOnboard`) |
+| TC-NEW-PLT-0004 | 重复手机号被拒 | P0 | Unit / Contract | ✅ (`TestPlatformService_LoginAndOnboard`) |
+| TC-NEW-PLT-0005 | 停用后园所管理员无法登录 | P0 | Unit / Contract | 🔲 未验证：由后续 change 按 ADR-0018 停用只读语义重写 |
+| TC-NEW-PLT-0006 | 重新启用后恢复 | P0 | Unit / Contract | 🔲 未验证：由后续 change 按 ADR-0018 停用只读语义重写 |
+| TC-NEW-PLT-0007 | 两所园所都出现在平台列表 | P0 | Unit / Contract | ✅ (`TestPlatformService_LoginAndOnboard`) |
+| TC-NEW-PLT-0008 | 停用操作可追溯 | P0 | Unit / Contract | ✅ (`TestPlatformAudit_StrongRowsCarryKindergartenAndRequestID`) |
+| TC-NEW-PLT-0009 | 新建平台账号可登录 | P0 | Unit / Contract | ✅ (`TestPlatformAccount_CreateThenLoginAndList`) |
+| TC-NEW-PLT-0010 | 停用自己被拒 | P0 | Unit / Contract | ✅ (`TestPlatformAccount_DisableSelfRejected`) |
+| TC-NEW-PLT-0011 | 访问凭证失效前可续期 | P0 | Unit / Contract | ✅ (`TestPlatformRefreshRotatesAndConsumesOldToken`) |
+| TC-NEW-PLT-0012 | 登录尝试超限被拒 | P0 | Unit / Contract | ✅ (`TestPlatformAuthLoginRateLimitRejectsBurst`；真实 API 冒烟 429) |
+| TC-NEW-PLT-0013 | 概览覆盖全部园所 | P0 | Unit / Contract | ✅ (`TestPlatformService_Dashboard_CoversAllKindergartens`) |
+| TC-NEW-PLT-0014 | 审计写入失败阻断财务操作 | P0 | Unit / Contract | ✅ (`TestPlatformAudit_StrongWritesRollBackOnAuditFailure`) |
+| TC-NEW-PLT-0015 | 按园所与时间检索审计 | P0 | Unit / Contract | ✅ (`TestPlatformAudit_QueryFiltersAndRequestID`) |
+| TC-NEW-PLT-0016 | 按未清余额检索订单 | P0 | Unit / Contract | ✅ (`TestOrderRepo_ListAggregatesPaidAndFilters`) |
+| TC-NEW-PLT-0017 | 按分销商与月份检索佣金 | P0 | Unit / Contract | 🔲 未验证：暂无自动化用例；UI CDP 仅 mock，真实后端佣金筛选未跑 |
+| TC-NEW-PLT-0018 | 改密后旧凭证失效 | P0 | Unit / Contract | ✅ (`TestPlatformAccount_ChangeOwnPassword` + middleware epoch 拒绝) |
+| TC-NEW-PLT-0019 | 停用平台账号后请求被拒 | P0 | Unit / Contract | ✅ (`TestPlatformAccount_InvalidStatusAndNotFound` + middleware epoch 拒绝) |
+| TC-NEW-PLT-0020 | 停用最后一个可用账号被拒 | P0 | Unit / Contract | ✅ (`TestPlatformAccount_LastAvailableGuard`) |
+| TC-NEW-PLT-0021 | 概览金额与明细一致 | P0 | Unit / Contract | ✅ (`TestPlatformService_Dashboard_AmountsMatchDetails`) |
+| TC-NEW-PLT-0022 | 重置平台账号密码可追溯 | P0 | Unit / Contract | ✅ (`TestPlatformAccount_ResetPassword`) |
+| TC-NEW-PLT-0023 | 停用后旧续期凭证被拒 | P0 | Unit / Contract | ✅ (`TestPlatformRefreshRejectsDisabledAccount`) |
+| TC-NEW-PLT-0024 | 退出登录后续期凭证失效 | P0 | Unit / Contract | ✅ (`TestPlatformLogoutRevokesPlatformRefresh`；真实 API 冒烟登出后 refresh 401) |
+| TC-NEW-PLT-0025 | 未打开台账页也计入待结算佣金 | P0 | Unit / Contract | ✅ (`TestPlatformService_Dashboard_DerivesSettleableCommissions`) |
+
+> **本轮阻塞（2026-11-19）**：隔离 worktree 内没有 `server/configs/app.ini`，本地 MySQL（3316）无监听，所有数据库用例统一 SKIP（输出「跳过：本地无可用 DB 配置」）。上表只把**实际运行并通过**的用例标为 ✅；SKIP 的用例保持未验证，不按「测试存在」冒充通过。数据库恢复后重跑：
+>
+> ```bash
+> cd server
+> go test ./internal/service ./internal/repository -run "Platform|Order|Billing" -timeout 600s -v
+> ```
+>
+> 按结果把对应行改为 ✅ 并附测试名。PLT-0017 尚无自动化用例，需先补佣金月份筛选测试。
 
 ### 套餐目录 (CAT)
 
@@ -1361,6 +1387,11 @@
 | TC-NEW-ORD-0011 | 重复幂等键只落一条收款 | P0 | Unit / Contract | ✅ (`TestCommercialCloseout_PaymentIdempotencyAndCaps`) |
 | TC-NEW-ORD-0012 | 超额收款与超额退款被拒 | P0 | Unit / Contract | ✅ (`TestCommercialCloseout_PaymentIdempotencyAndCaps`) |
 | TC-NEW-ORD-0013 | 未来收款时间被拒 | P0 | Unit / Contract | ✅ (`TestCommercialCloseout_PaymentIdempotencyAndCaps`) |
+| TC-NEW-ORD-0014 | 付款到期日判逾期 | P0 | Unit / Contract | ✅ (`TestDeriveOrderStatus_PayDueAt`；`TestOrderListAndDetail_ExpiredByPayDueAt` 已通过) |
+| TC-NEW-ORD-0015 | 零收款确认缺理由被拒 | P0 | Unit / Contract | ✅ (`TestBillingCreditGrant_ZeroPaidConfirmRequiresReason`) |
+| TC-NEW-ORD-0016 | 服务期变更不改付款到期日 | P0 | Unit / Contract | ✅ (`TestOrder_PayDueAtIndependentOfServicePeriod`) |
+| TC-NEW-ORD-0017 | 信用开通计入未收余额并留痕 | P0 | Unit / Contract | ✅ (`TestBillingCreditGrant_ConfirmRecordsCreditAndAudit`) |
+| TC-NEW-ORD-0018 | 未指定到期日取服务起始日 | P0 | Unit / Contract | ✅ (`TestOrderCreate_DefaultsPayDueAtToStartsAt`) |
 
 ### 功能授权 (ENT)
 
@@ -1379,6 +1410,56 @@
 | TC-NEW-ENT-0011 | 新开通园所获得试用 | P0 | Unit / Contract | ✅ (`TestPlatformService_LoginAndOnboard`) |
 | TC-NEW-ENT-0012 | 试用结束后数据保留 | P0 | Unit / Contract | ✅ (`TestEntitlement_TrialExpiryKeepsData`) |
 | TC-NEW-ENT-0013 | 超限后既有业务不受影响 | P0 | Unit / Contract | ✅ (`TestCommercialCloseout_OverLimitDoesNotBlockExistingBusiness`) |
+| TC-NEW-ENT-0014 | 到期提示：空值与非法日期不提示 | P1 | Unit / Frontend | ✅ (`teacher/tests/expiry-hint.test.mjs`「空值与非法日期不显示」; `parent/tests/expiry-hint.test.mjs` 同名) |
+| TC-NEW-ENT-0015 | 到期提示：超 30 天不提示 | P1 | Unit / Frontend | ✅ (`teacher/tests/expiry-hint.test.mjs`「超过 30 天不显示」; `parent/tests/expiry-hint.test.mjs` 同名) |
+| TC-NEW-ENT-0016 | 到期提示：恰好 30 天提示 | P1 | Unit / Frontend | ✅ (`teacher/tests/expiry-hint.test.mjs`「恰好 30 天显示提示」; `parent/tests/expiry-hint.test.mjs` 同名) |
+| TC-NEW-ENT-0017 | 到期提示：剩余不足一天仍显示在期 | P1 | Unit / Frontend | ✅ (`teacher/tests/expiry-hint.test.mjs`「剩余不足一天仍显示在期提示」; `parent/tests/expiry-hint.test.mjs` 同名) |
+| TC-NEW-ENT-0018 | 到期提示：过期 1 分钟显示已到期 | P1 | Unit / Frontend | ✅ (`teacher/tests/expiry-hint.test.mjs`「已过期 1 分钟必须显示已到期」; `parent/tests/expiry-hint.test.mjs` 同名) |
+| TC-NEW-ENT-0019 | 到期提示：过期 1 天显示已到期 | P1 | Unit / Frontend | ✅ (`teacher/tests/expiry-hint.test.mjs`「已过期 1 天显示已到期」; `parent/tests/expiry-hint.test.mjs` 同名) |
+| TC-NEW-ENT-0020 | 登出清空登录态并清理授权缓存 | P1 | Unit / Frontend | ✅ (`teacher/tests/auth-cache-wiring.test.mjs`「clearAuth 清理登录态与授权缓存」; `parent/tests/auth-cache-wiring.test.mjs` 同名) |
+| TC-NEW-ENT-0021 | 清理递增缓存代数，旧在途响应不得写回 | P1 | Unit / Frontend | ✅ (`teacher/tests/entitlement-cache.test.mjs`「清理一次递增缓存代数」「连续清理按次数递增缓存代数」; `parent/tests/entitlement-cache.test.mjs` 同名。在途响应写回抑制在 `utils/entitlements.js` 的 epoch 校验，为代码审查结论) |
+| TC-NEW-ENT-0022 | 存储异常不阻断清理 | P1 | Unit / Frontend | ✅ (`teacher/tests/entitlement-cache.test.mjs`「存储异常不阻断清理流程且留下告警」; `parent/tests/entitlement-cache.test.mjs` 同名) |
+| TC-NEW-ENT-0023 | 到期提示：全部授权越过宽限期仍返回到期日 | P1 | Unit / Contract | ✅ (`TestEntitlementModules_ExpiredFallback`) |
+
+### 存量 trial 延长 (TNT)
+
+> 前置：独立 scratch 库 `kindergarten_extendtrials_test_<PID>`（`go test ./cmd/extendtrials` 自动建库并跑 goose 迁移，按进程 PID 隔离并发），不碰共享开发库；`CONFIG_PATH` 需传绝对路径，否则数据库用例会静默 skip。
+> 步骤：按名称执行对应命令或调用命令级入口；预期：名称后半句。
+
+| TC ID | 名称 | 优先级 | 类型 | 状态 |
+|---|---|---|---|---|
+| TC-NEW-TNT-0001 | dry-run 输出清单且数据库不变 | P0 | Command | ✅ (`TestRunDryRunWritesManifestAndLeavesDBUnchanged`) |
+| TC-NEW-TNT-0002 | apply 后清单内 trial 行延至 2027-01-31 23:59:59 | P0 | Command | ✅ (`TestRunApplyExtendsOnlyManifestRows`, `TestRunApplyCountsDistinctKindergartens`) |
+| TC-NEW-TNT-0003 | 重复 apply 影响行数为 0 | P0 | Command | ✅ (`TestRunApplyIsIdempotent`) |
+| TC-NEW-TNT-0004 | revert 按清单恢复原始到期日 | P0 | Command | ✅ (`TestRunRevertRestoresManifestOriginalExpiries`) |
+| TC-NEW-TNT-0005 | 政策日后开通的园所被排除 | P0 | Command | ✅ (`TestBuildPlanExcludesPaidAndReportsLegacyRows`) |
+| TC-NEW-TNT-0006 | 存在在期订单/在期订阅的园所被排除（订单 `status<>'cancelled' AND expires_at>now`，含未来起算；订阅 `starts_at<=now AND expires_at>now`） | P0 | Command | ✅ (`TestBuildPlanExcludesPaidAndReportsLegacyRows`, `TestBuildPlanExcludesFutureOrdersAndInactiveKindergartens`) |
+| TC-NEW-TNT-0007 | 失败时事务回滚不留部分更新 | P0 | Command | ✅ (`TestRunApplyRollsBackWhenLogWriteFails`) |
+| TC-NEW-TNT-0008 | manifest 逐条授权固定 schema、UTF-8、SHA256 | P0 | Command | ✅ (`TestWriteManifestHasFixedSchemaAndSHA`) |
+| TC-NEW-TNT-0009 | created_at 为空的遗留行单独报告 | P0 | Command | ✅ (`TestBuildPlanExcludesPaidAndReportsLegacyRows`) |
+| TC-NEW-TNT-0010 | 空结果不生成 manifest | P1 | Command | ✅ (`TestRunEmptyPlanWritesNoManifest`) |
+| TC-NEW-TNT-0011 | 未指定 -apply/-revert 时保持只读 | P0 | Command | ✅ (`TestRunDryRunWritesManifestAndLeavesDBUnchanged`) |
+| TC-NEW-TNT-0012 | 同园到期日不同仍逐条记录可精确回滚 | P0 | Command | ✅ (`TestBuildPlanRecordsPerEntitlementRowsForExactRollback`) |
+| TC-NEW-TNT-0013 | 园所汇总另存（name/trial_count） | P1 | Command | ✅ (`TestWriteSummaryListsKindergartenTotals`) |
+| TC-NEW-TNT-0014 | apply 只处理 manifest 内授权，清单外数据不变 | P0 | Command | ✅ (`TestRunApplyExtendsOnlyManifestRows`) |
+| TC-NEW-TNT-0015 | apply 只延长不回退（已更晚的行跳过） | P0 | Command | ✅ (`TestRunApplyNeverShortensRowsBeyondTarget`) |
+| TC-NEW-TNT-0016 | revert 拒绝覆盖 apply 后的合法变更，且整体拒绝 | P0 | Command | ✅ (`TestRunRevertRefusesWhenRowChangedAfterApply`) |
+| TC-NEW-TNT-0017 | manifest 版本行/SHA256 不匹配时拒绝写库 | P0 | Command | ✅ (`TestRunApplyRejectsTamperedManifest`, `TestRunApplyRejectsUnknownManifestVersion`) |
+| TC-NEW-TNT-0018 | apply/revert 需 EXTENDTRIALS_ALLOW=1 | P0 | Command | ✅ (`TestRunWriteRequiresExplicitOptIn`) |
+| TC-NEW-TNT-0019 | 写操作需 -operator；-apply/-revert 互斥 | P1 | Command | ✅ (`TestRunWriteRequiresOperator`, `TestRunRejectsApplyAndRevertTogether`) |
+| TC-NEW-TNT-0020 | manifest 缺失/空/仅表头时拒绝 | P0 | Command | ✅ (`TestRunWriteRejectsMissingOrEmptyManifest`) |
+| TC-NEW-TNT-0021 | apply 写 platform_operation_logs（操作人/园所数/行数） | P0 | Command | ✅ (`TestRunApplyWritesPlatformOperationLog`) |
+| TC-NEW-TNT-0022 | 重复 revert 为 no-op（0 行） | P1 | Command | ✅ (`TestRunRevertIsIdempotent`) |
+| TC-NEW-TNT-0023 | BuildPlan 选中存量 trial 并在只读路径上不写库 | P0 | Command | ✅ (`TestBuildPlanSelectsLegacyTrialsAndDoesNotWrite`) |
+| TC-NEW-TNT-0024 | 空计划不落 manifest（避免伪造可执行清单） | P0 | Command | ✅ (`TestWriteManifestRefusesEmptyPlan`) |
+| TC-NEW-TNT-0025 | 缺少 -manifest 时拒绝执行 | P0 | Command | ✅ (`TestRunRequiresManifestPath`) |
+| TC-NEW-TNT-0026 | 未来起算订单同样排除；订单/订阅到期边界为严格大于 | P0 | Command | ✅ (`TestBuildPlanExcludesFutureOrdersAndInactiveKindergartens`) |
+| TC-NEW-TNT-0027 | 非 active 状态的园所被排除 | P0 | Command | ✅ (`TestBuildPlanExcludesFutureOrdersAndInactiveKindergartens`) |
+| TC-NEW-TNT-0028 | 孤儿 trial 授权（园所不存在/已删除）单独报告 | P1 | Command | ✅ (`TestBuildPlanReportsOrphanTrials`) |
+| TC-NEW-TNT-0029 | apply 写事务内复核口径：新增在期订单（含未来起算）/在期订阅/停用/删除均整体拒绝并点名园所 | P0 | Command | ✅ (`TestRunApplyRevalidatesEligibility`) |
+| TC-NEW-TNT-0030 | revert 不受 apply 后新增订单影响（回滚不参与口径复核） | P0 | Command | ✅ (`TestRunRevertIgnoresNewOrdersAfterApply`) |
+| TC-NEW-TNT-0031 | dry-run 默认拒绝覆盖已存在 manifest，-force 才允许 | P1 | Command | ✅ (`TestRunDryRunRefusesToOverwriteExistingManifest`) |
+| TC-NEW-TNT-0032 | 空计划不落盘时不触发防覆盖（apply 后重跑 dry-run 可用） | P1 | Command | ✅ (`TestRunEmptyPlanIgnoresExistingManifest`) |
 
 ### 分销佣金 (DST)
 

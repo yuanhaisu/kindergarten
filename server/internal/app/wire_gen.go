@@ -24,18 +24,24 @@ func InjectEngine(cfg *config.Config) (*gin.Engine, error) {
 	}
 	userRepo := repository.NewUserRepo(db)
 	userRoleRepo := repository.NewUserRoleRepo(db)
-	teacherInvitationRepo := repository.NewTeacherInvitationRepo(db)
+	client := ProvideRedis(cfg)
+	weChatClient := ProvideWeChatClient(cfg, client)
+	clientRepo := repository.NewClientRepo(db)
+	clientService := service.NewClientService(clientRepo)
+	userIdentityRepo := repository.NewUserIdentityRepo(db)
 	adminRepo := repository.NewAdminRepo(db)
 	adminAuthzService := service.NewAdminAuthzService(adminRepo, userRoleRepo)
 	kindergartenRepo := repository.NewKindergartenRepo(db)
-	client := ProvideRedis(cfg)
 	kindergartenStatusService := service.NewKindergartenStatusService(kindergartenRepo, client)
-	weChatClient := ProvideWeChatClient(cfg, client)
-	jwtSecret := ProvideJWTSecret(cfg)
+	jwtSecret, err := ProvideJWTSecret(cfg)
+	if err != nil {
+		return nil, err
+	}
 	accessTTL := ProvideAccessTTL(cfg)
 	refreshTTL := ProvideRefreshTTL(cfg)
 	consentRepo := repository.NewConsentRepo(db)
-	authService := ProvideAuthService(db, userRepo, userRoleRepo, teacherInvitationRepo, adminAuthzService, kindergartenStatusService, client, weChatClient, jwtSecret, accessTTL, refreshTTL, consentRepo, cfg)
+	identityMergeService := service.NewIdentityMergeService(db)
+	authService := ProvideAuthService(userRepo, userRoleRepo, weChatClient, clientService, userIdentityRepo, adminAuthzService, kindergartenStatusService, kindergartenRepo, client, jwtSecret, accessTTL, refreshTTL, consentRepo, cfg, identityMergeService)
 	fileRepo := repository.NewFileRepo(db)
 	storage, err := ProvideOSSStorage(cfg)
 	if err != nil {
@@ -57,13 +63,15 @@ func InjectEngine(cfg *config.Config) (*gin.Engine, error) {
 	studentRepo := repository.NewStudentRepo(db)
 	studentService := service.NewStudentService(db, studentRepo, classRepo, userRepo, userRoleRepo, kindergartenRepo, operationLogRepo)
 	teacherRepo := repository.NewTeacherRepo(db)
+	teacherInvitationRepo := repository.NewTeacherInvitationRepo(db)
 	teacherService := service.NewTeacherService(db, teacherRepo, classRepo, userRepo, userRoleRepo, kindergartenRepo, operationLogRepo, teacherInvitationRepo, weChatClient)
 	parentRepo := repository.NewParentRepo(db)
 	parentService := service.NewParentService(db, parentRepo, studentRepo, userRepo, userRoleRepo, kindergartenRepo, operationLogRepo)
 	academicYearRepo := repository.NewAcademicYearRepo(db)
 	kindergartenAppSettingRepo := repository.NewKindergartenAppSettingRepo(db)
 	settingsService := service.NewSettingsService(db, kindergartenRepo, academicYearRepo, kindergartenAppSettingRepo, classRepo, studentRepo, userRoleRepo, operationLogRepo)
-	adminService := service.NewAdminService(db, userRepo, userRoleRepo, adminRepo, kindergartenRepo, operationLogRepo)
+	tenantEpochStore := ProvideTenantEpochStore(authService)
+	adminService := service.NewAdminService(db, userRepo, userRoleRepo, adminRepo, kindergartenRepo, operationLogRepo, tenantEpochStore)
 	roleService := service.NewRoleService(db, adminRepo, operationLogRepo)
 	attendanceRepo := repository.NewAttendanceRepo(db)
 	attendanceService := service.NewAttendanceService(attendanceRepo, classRepo, dashboardRepo)
@@ -116,27 +124,41 @@ func InjectEngine(cfg *config.Config) (*gin.Engine, error) {
 	platformAdminRepo := repository.NewPlatformAdminRepo(db)
 	entitlementRepo := repository.NewEntitlementRepo(db)
 	orderRepo := repository.NewOrderRepo(db)
+	paymentRepo := repository.NewPaymentRepo(db)
+	commissionRepo := repository.NewCommissionRepo(db)
+	distributorRepo := repository.NewDistributorRepo(db)
 	platformLogRepo := repository.NewPlatformLogRepo(db)
-	platformService := ProvidePlatformService(db, platformAdminRepo, kindergartenRepo, entitlementRepo, orderRepo, userRepo, userRoleRepo, adminRepo, platformLogRepo, dietSeedService, kindergartenStatusService, jwtSecret, accessTTL)
+	kindergartenEntryService := service.NewKindergartenEntryService(kindergartenRepo)
+	platformJWTSecret, err := ProvidePlatformJWTSecret(cfg)
+	if err != nil {
+		return nil, err
+	}
+	platformService := ProvidePlatformService(db, platformAdminRepo, kindergartenRepo, entitlementRepo, orderRepo, userRepo, userRoleRepo, adminRepo, paymentRepo, commissionRepo, distributorRepo, platformLogRepo, dietSeedService, kindergartenStatusService, kindergartenEntryService, client, authService, platformJWTSecret, accessTTL, refreshTTL)
 	planRepo := repository.NewPlanRepo(db)
 	planService := service.NewPlanService(planRepo, platformLogRepo)
-	paymentRepo := repository.NewPaymentRepo(db)
-	distributorRepo := repository.NewDistributorRepo(db)
-	commissionRepo := repository.NewCommissionRepo(db)
 	entitlementCache := service.NewEntitlementCache(client)
 	orderService := service.NewOrderService(db, orderRepo, paymentRepo, planRepo, kindergartenRepo, entitlementRepo, distributorRepo, commissionRepo, platformLogRepo, entitlementCache)
 	distributorService := service.NewDistributorService(distributorRepo, commissionRepo, orderRepo, kindergartenRepo, platformLogRepo)
 	billingEnforceModules := ProvideBillingEnforceModules(cfg)
 	entitlementService := ProvideEntitlementService(entitlementRepo, orderRepo, kindergartenRepo, entitlementCache, billingEnforceModules)
-	handlerHandler := handler.NewHandler(authService, fileService, messageService, systemService, dashboardService, classService, studentService, teacherService, parentService, settingsService, adminService, roleService, attendanceService, leaveService, pickupService, growthService, taskService, pointService, achievementService, noticeService, announcementService, auditService, operationLogService, exportService, teacherPortalService, parentPortalService, dictService, healthCheckService, faceRegistryService, gardenCalendarService, timetableService, dietGroupObjectService, dietFoodService, dietRecipeService, dietPlanService, dietAnalysisService, platformService, planService, orderService, distributorService, entitlementService)
+	logoSigner := ProvideLogoSigner(storage)
+	publicBrandService := service.NewPublicBrandService(kindergartenRepo, logoSigner)
+	bindInviteService := service.NewBindInviteService(teacherInvitationRepo, kindergartenRepo, userIdentityRepo, userRepo, clientService, identityMergeService, authService)
+	parentEntryQRService := service.NewParentEntryQRService(kindergartenEntryService, clientService, weChatClient)
+	identitySupportService := service.NewIdentitySupportService(db, userRepo, userIdentityRepo, userRoleRepo, kindergartenRepo, operationLogRepo, platformLogRepo)
+	handlerHandler := handler.NewHandler(authService, fileService, messageService, systemService, dashboardService, classService, studentService, teacherService, parentService, settingsService, adminService, roleService, attendanceService, leaveService, pickupService, growthService, taskService, pointService, achievementService, noticeService, announcementService, auditService, operationLogService, exportService, teacherPortalService, parentPortalService, dictService, healthCheckService, faceRegistryService, gardenCalendarService, timetableService, dietGroupObjectService, dietFoodService, dietRecipeService, dietPlanService, dietAnalysisService, platformService, planService, orderService, distributorService, entitlementService, publicBrandService, bindInviteService, parentEntryQRService, identitySupportService)
 	noticeScheduler := ProvideNoticeScheduler(db)
-	appHandler := NewAppHandlerWithBackgroundWorkers(handlerHandler, noticeScheduler, cfg, db, client)
+	appHandler, err := NewAppHandlerWithBackgroundWorkers(handlerHandler, noticeScheduler, clientService, cfg, db, client)
+	if err != nil {
+		return nil, err
+	}
 	casbinConfig := ProvideCasbinConfig(cfg)
 	enforcer, err := rbac.NewEnforcer(casbinConfig)
 	if err != nil {
 		return nil, err
 	}
-	engine, err := NewRouter(appHandler, enforcer, jwtSecret, adminAuthzService, entitlementService, kindergartenStatusService)
+	trustedProxies := ProvideTrustedProxies(cfg)
+	engine, err := NewRouter(appHandler, enforcer, jwtSecret, platformJWTSecret, adminAuthzService, entitlementService, kindergartenStatusService, trustedProxies)
 	if err != nil {
 		return nil, err
 	}

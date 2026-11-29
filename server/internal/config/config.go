@@ -4,21 +4,51 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 
 	"gopkg.in/ini.v1"
 )
 
 type Config struct {
 	App     AppConfig     `ini:"app"`
+	Server  ServerConfig  `ini:"server"`
 	Log     LogConfig     `ini:"log"`
 	MySQL   MySQLConfig   `ini:"mysql"`
 	Redis   RedisConfig   `ini:"redis"`
 	JWT     JWTConfig     `ini:"jwt"`
 	WeChat  WeChatConfig  `ini:"wechat"`
+	Clients ClientConfig  `ini:"clients"`
 	Casbin  CasbinConfig  `ini:"casbin"`
 	OSS     OSSConfig     `ini:"oss"`
 	Face    FaceConfig    `ini:"face"`
 	Consent ConsentConfig `ini:"consent"`
+}
+
+// ServerConfig 进程级网络配置。
+type ServerConfig struct {
+	// TrustedProxies 是可信反向代理来源，逗号分隔。只有来自这些地址的
+	// X-Forwarded-For 才会被采信为 ClientIP（审计 IP 依赖它）。
+	// 未配置时回落到本机回环：生产 Nginx 与后端同机。
+	TrustedProxies string `ini:"trusted_proxies"`
+}
+
+// DefaultTrustedProxies 是未配置 [server] trusted_proxies 时的回环回退。
+var DefaultTrustedProxies = []string{"127.0.0.1", "::1"}
+
+// TrustedProxyList 把逗号分隔的 trusted_proxies 拆成去空格的来源列表；
+// 空配置返回本机回环默认值。
+func (s ServerConfig) TrustedProxyList() []string {
+	parts := strings.Split(s.TrustedProxies, ",")
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if proxy := strings.TrimSpace(part); proxy != "" {
+			out = append(out, proxy)
+		}
+	}
+	if len(out) == 0 {
+		return append([]string(nil), DefaultTrustedProxies...)
+	}
+	return out
 }
 
 type AppConfig struct {
@@ -28,6 +58,40 @@ type AppConfig struct {
 	// 下发 CORS 头（管理端经 Nginx 同源访问，不依赖 CORS）。
 	// 生产由部署模板渲染为 https://admin.<domain>；本地开发可加 http://localhost:3000。
 	CORSOrigins string `ini:"cors_origins"`
+}
+
+// AllowedCORSOrigins 把逗号分隔的 cors_origins 拆成去空格的来源列表。
+// 空白项被丢弃；空配置返回空切片，中间件据此默认拒绝所有跨域来源。
+func (a AppConfig) AllowedCORSOrigins() []string {
+	parts := strings.Split(a.CORSOrigins, ",")
+	origins := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if origin := strings.TrimSpace(part); origin != "" {
+			origins = append(origins, origin)
+		}
+	}
+	return origins
+}
+
+// ginReleaseMode 与 gin.ReleaseMode 同值。config 层不引入 gin 依赖，故在此声明。
+const ginReleaseMode = "release"
+
+// corsWildcardOrigin 是 CORS 中间件唯一识别的通配来源。
+const corsWildcardOrigin = "*"
+
+// CORSConfigWarning 返回 release 模式下 cors_origins 含通配符时的告警文本。
+// 返回空串表示无需告警：非 release 模式允许本地调试放开，空配置本身就是默认拒绝。
+// 只告警不阻断启动，避免误伤未知部署。
+func (a AppConfig) CORSConfigWarning() string {
+	if a.GinMode != ginReleaseMode {
+		return ""
+	}
+	for _, origin := range a.AllowedCORSOrigins() {
+		if origin == corsWildcardOrigin {
+			return `cors_origins contains "*" in release mode: every origin can read cross-origin API responses; configure explicit admin origins (see deploy/config/app.ini.tmpl)`
+		}
+	}
+	return ""
 }
 
 type LogConfig struct {
@@ -46,15 +110,36 @@ type RedisConfig struct {
 }
 
 type JWTConfig struct {
-	Secret        string `ini:"secret"`
-	AccessTTLMin  int    `ini:"access_ttl_min"`
-	RefreshTTLDay int    `ini:"refresh_ttl_day"`
+	// Secret 签发/校验园所信任域（老师端、家长端、管理端）的访问凭证。
+	Secret string `ini:"secret"`
+	// PlatformSecret 签发/校验平台信任域（scope=platform）的访问凭证。
+	// 两个信任域必须使用不同密钥：共用一把密钥时，任一域的密钥泄漏都会
+	// 让另一域的凭证可被伪造（ADR-0014）。
+	PlatformSecret string `ini:"platform_secret"`
+	AccessTTLMin   int    `ini:"access_ttl_min"`
+	RefreshTTLDay  int    `ini:"refresh_ttl_day"`
+}
+
+// ValidateAuthSecrets 校验两个信任域的签名密钥都已配置且互不相同。
+// 启动装配阶段调用；空密钥或同一密钥直接拒绝启动，避免静默退化成单密钥。
+func (c JWTConfig) ValidateAuthSecrets() error {
+	if c.Secret == "" {
+		return fmt.Errorf("jwt.secret is required: tenant access tokens need a dedicated signing secret")
+	}
+	if c.PlatformSecret == "" {
+		return fmt.Errorf("jwt.platform_secret is required: platform access tokens need a dedicated signing secret (set JWT_PLATFORM_SECRET)")
+	}
+	if c.Secret == c.PlatformSecret {
+		return fmt.Errorf("jwt.secret and jwt.platform_secret must not be the same: sharing one signing key collapses the tenant and platform trust domains")
+	}
+	return nil
 }
 
 // WeChatConfig 微信小程序凭据，按端各一对。
 //
-// 两端 AppID 必须分开：openid 是「用户×小程序」二元的，共用 AppID 会让同一个人
-// 在两端拿到同一个 openid，FindByOpenID 只命中一条 User，另一端角色丢失、接口全 403。
+// 两端 AppID 必须分开：openid 是「用户×小程序」二元的，身份表以 (app_id, open_id)
+// 唯一定位客户端身份；共用 AppID 会让同一自然人在两端的身份无法区分。
+// 另外家长端需要非个人主体才能使用 getPhoneNumber。
 type WeChatConfig struct {
 	TeacherAppID  string `ini:"teacher_app_id"`
 	TeacherSecret string `ini:"teacher_secret"`
@@ -101,6 +186,15 @@ func (c *WeChatConfig) normalize() {
 	if c.CodeEnvVersion == "" {
 		c.CodeEnvVersion = "release"
 	}
+}
+
+// ClientConfig 小程序客户端注册表（#163）的配置项。
+//
+// AppID 仍来自 [wechat]（登录凭据与注册表必须同源）；这里只放启动同步
+// 首次插入时使用的发版版本，之后 release_version 由数据库维护。
+type ClientConfig struct {
+	TeacherReleaseVersion string `ini:"teacher_release_version"`
+	ParentReleaseVersion  string `ini:"parent_release_version"`
 }
 
 type CasbinConfig struct {
@@ -169,6 +263,9 @@ func overrideFromEnv(c *Config) {
 	}
 	if v := os.Getenv("JWT_SECRET"); v != "" {
 		c.JWT.Secret = v
+	}
+	if v := os.Getenv("JWT_PLATFORM_SECRET"); v != "" {
+		c.JWT.PlatformSecret = v
 	}
 	if v := os.Getenv("WECHAT_TEACHER_APP_ID"); v != "" {
 		c.WeChat.TeacherAppID = v
