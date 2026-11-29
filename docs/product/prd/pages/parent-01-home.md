@@ -1,0 +1,173 @@
+# 家长端 · 01 首页
+
+> 设计：`docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/01-home`
+> 契约：`backend/api/api-parent/01-home.md`（另有任务/通知跨契约）
+> 状态：P1 试点页；设计基线 `design-v1.0.1` / `520152e`
+
+## 1. 页面定位
+
+家长打开小程序的第一屏，也是底部 tab 第 1 个。用户目标是在 3 秒内回答三件事：孩子在园是否正常、今晚有没有要做的任务、有没有待我确认的通知。页面不是信息流首页，不承担搜索、轮播、排行或运营位。
+
+演示时钟固定为 **2026-11-12（周四）**；页面上的「今天 / 昨天 / 截止」都相对这一时钟，不是真实系统日期。
+
+## 2. 入口与出口
+
+| 类型 | 来源 / 目标 | 参数 | 说明 |
+|---|---|---|---|
+| 入口 | 小程序启动 / 底部 tab「首页」 | — | tab 1 |
+| 入口 | `07-notice-detail` 返回 | `from=01` | 返回首页 |
+| 入口 | `10-leave-detail` 返回 | `from=01` | 返回首页 |
+| 入口 | `12-growth-detail` 返回 | `from=01` | 返回首页 |
+| 入口 | `26-calendar` 返回 | `from=26` → 26，非 01 | 日历回日历 |
+| 入口 | `32-unavailable`「返回首页」 | — | hidden 兜底回首页 |
+| 出口 | 快捷「请假」 | — | → `08-leave-index` |
+| 出口 | 快捷「亲子任务」 | `fixture=record` | → `21-tasks` |
+| 出口 | 快捷「班级日历」 | — | → `26-calendar` |
+| 出口 | 快捷「通知」 | — | → `06-notice-index` |
+| 出口 | 今晚任务 CTA | `fixture=record&task=collect-leaves&state=pending|waiting` | → `22-tasks-detail` |
+| 出口 | 最新动态「通知」卡 | `from=01` | → `07-notice-detail` |
+| 出口 | 最新动态「成长记录」卡 | `record=tableware&from=01` | → `12-growth-detail` |
+| 出口 | 「全部」 | — | → `06-notice-index` |
+| 出口 | 底部 tab | — | → `11-growth` / `17-pickup` / `31-profile` |
+
+> 快捷入口在 HTML 中是 `href="#"`，由 `_shared/nav.js` 的 `pageRoutes['01-home']` 接管点击；证据 JSON 记录的是 JS 执行前的 `href`，不能按 `#` 判定为死控件。
+
+## 3. 布局
+
+单列纵向，390×844，无横向滚动：
+
+1. 状态栏：`10:20` + 信号/Wi-Fi/电池。
+2. 页头：眉题日期（`11 月 12 日 · 周四 · 晴`）、H1「早上好，妈妈」、右侧圆形头像「乐」。
+3. 孩子卡：头像/姓名/班级/年龄 + 今日在园一句话。
+4. 快捷入口：4 个等分圆形图标 + 文字；「通知」右上角橙色数字角标。
+5. 今晚一件事：松绿实底卡，眉题 + 任务标题 + 说明 + 状态/截止 + CTA。
+6. 最新动态：标题 + 「全部」；通知、成长记录两条，发丝线分隔，无卡片外框。
+7. 底部悬浮胶囊导航：首页/成长/接送/我的，首页激活。
+
+不出现：搜索框、Banner 轮播、营销文案、排行榜、积分入口。
+
+## 4. 字段
+
+### 4.1 展示字段
+
+| 区域 | 字段 | 设计示例 | 契约来源 | 状态 |
+|---|---|---|---|---|
+| 页头 | 日期 | `11 月 12 日 · 周四` | `GET /parent/home/overview` → `date` / `weekday` | 已有 |
+| 页头 | 天气 | `晴` | 无契约字段 | `[GAP]` 需产品确认是否接天气；不接则删「晴」 |
+| 页头 | 问候语 | `早上好，妈妈` | 无直接字段；`students[].relation_label` 可取「妈妈」 | `[TBC]` 问候时段规则 + 关系称谓来源 |
+| 孩子卡 | 姓名 | `乐乐` | `current_student.name` | 已有 |
+| 孩子卡 | 班级 | `小一班` | `current_student.class_name` | 已有 |
+| 孩子卡 | 年龄 | `5 岁 2 个月` | 无契约字段 | `[GAP]` 契约无生日/年龄 |
+| 孩子卡 | 今日在园 | `已入园，07:52 到园。` | `today_summary.attendance_label` / `arrive_time` | 已有 |
+| 快捷入口 | 4 个标签 | `请假 / 亲子任务 / 班级日历 / 通知` | 静态导航，无接口 | 已有（设计固定） |
+| 快捷入口 | 通知角标 | `1` + 读屏「1 条待我确认」 | 无直接字段；`new_notice_count` 是未读通知数，不是待确认数 | `[GAP]` 需要「待我确认」计数 |
+| 今晚任务 | 标题 | `收集十片叶子` | `GET /parent/tasks`（`06-task.md`），非首页契约 | `[GAP]` 首页契约只有 `pending_tasks` 计数 |
+| 今晚任务 | 说明 | `和乐乐一起收集十片不同的叶子…` | 任务 `description` / `requirements` | 跨契约 |
+| 今晚任务 | 状态/截止 | `待提交 · 截止 11 月 23 日` | 任务 `status` / `end_date` | 跨契约 |
+| 今晚任务 | CTA | `去提交` / `看看详情` | 任务 `status` 派生 | 跨契约 |
+| 动态 | 通知标题/摘要 | `秋季亲子运动会安排` / 本周六… | `GET /parent/home/feeds` → `notice.title` / `content_preview` | 已有 |
+| 动态 | 通知作者 | `李老师` | 通知条目无 creator 字段 | `[GAP]` |
+| 动态 | 通知时间 | `今天 08:30` | `feeds[].created_at` | 已有 |
+| 动态 | 成长标题/摘要 | `乐乐主动帮小朋友分餐具` / 午餐时… | `feeds[].growth.content` | 已有 |
+| 动态 | 成长作者 | `王老师` | `feeds[].growth.creator.nickname` | 已有 |
+| 动态 | 成长时间 | `昨天 12:10` | `feeds[].growth.created_at` | 已有 |
+| tab | 4 个标签 | `首页 / 成长 / 接送 / 我的` | 静态 | 已有 |
+
+### 4.2 控件
+
+| 控件 | 类型 | 可操作 | 说明 |
+|---|---|---|---|
+| 快捷入口 4 项 | `<a>` | 是 | `nav.js` 接管；保留 `demo_state` |
+| 今晚任务 CTA | `<a>` | 是 | `DemoState.href` 合并跨页状态 |
+| 通知卡 / 成长卡 | `<a>` | 是 | 带 `from` / `record` |
+| 「全部」 | `<a>` | 是 | `nav.js` → 06 |
+| 底部 tab 4 项 | `<a>` | 是 | `nav.js` → 11/17/31；首页当前项 |
+| 头像/孩子卡 | 非交互 | 否 | 无切换孩子入口；切换在 31 |
+
+## 5. 状态
+
+| 状态 | 深链 | 表现 | 证据 |
+|---|---|---|---|
+| 默认（今晚任务待提交） | `index.html` | 任务卡状态 `待提交 · 截止 11 月 23 日`，CTA「去提交」 | `evidence/parent-01-home/default.json` |
+| 已提交 | `?tonight=submitted` | 状态 `已提交` + 提交时间，CTA「看看详情」；目标 22 `state=waiting` | 代码 `app.js:58-83` |
+| 等老师看到 | `?tonight=waiting` | 状态 `等老师看到 · 仅本班老师可见`，CTA「看看详情」；目标 22 `state=waiting` | 代码 `app.js:58-83` |
+| 通知已确认 | `demo_state=notice.flu-vaccine=confirmed` | 角标数字减 1；0 时隐藏，读屏文案变「没有待我确认的通知」 | `app.js:31-48` |
+
+> `tonight` 是展示变体，不是契约状态；默认等价于 `pending`。01 没有空态/错误态设计，加载失败行为 `[TBC]`。
+
+## 6. 交互
+
+| 动作 | 结果 | 目标 / 参数 | 状态保持 |
+|---|---|---|---|
+| 点「请假」 | 打开请假记录 | `08-leave-index` | `DemoState.href` |
+| 点「亲子任务」 | 打开记录型任务列表 | `21-tasks?fixture=record` | `DemoState.href` |
+| 点「班级日历」 | 打开班级日历 | `26-calendar` | `DemoState.href` |
+| 点「通知」 | 打开通知列表 | `06-notice-index` | `DemoState.href` |
+| 点「去提交 / 看看详情」 | 打开任务详情对应状态 | `22-tasks-detail?fixture=record&task=collect-leaves&state=pending|waiting` | `DemoState.href` |
+| 点通知动态卡 | 打开通知详情 | `07-notice-detail?from=01` | `DemoState.href` |
+| 点成长动态卡 | 打开成长详情 | `12-growth-detail?record=tableware&from=01` | `DemoState.href` |
+| 点「全部」 | 打开通知列表 | `06-notice-index` | `DemoState.href` |
+| 点 tab | 切 tab | `11` / `17` / `31` | `DemoState.href` |
+
+> 所有跨页链接由 `_shared/nav.js` 的 `go()` 调用 `DemoState.href()`；`demo_state` 只走 query string，不落 localStorage。
+
+## 7. 业务规则
+
+1. **通知角标口径是「待我确认」，不是「未读」。** `DemoFixtures.pendingNoticeCount(DemoState.state())` 计算；07a 确认后写 `notice.flu-vaccine=confirmed`，01 重进时角标减少；0 时隐藏角标并把读屏文案改为「没有待我确认的通知」。
+2. **今晚任务与 21/22 共用 `collect-leaves` 夹具。** 标题、说明、截止、提交时间同源；`?tonight` 只切换展示状态，不改任务数据。
+3. **不出现「老师已阅 / 已读」。** 等待态文案是「等老师看到」/「仅本班老师可见」。
+4. **A 页面不出现公开、星星、积分、草稿。** 01 不展示积分，不展示排行榜。
+5. **无报名。** 通知卡是普通只读通知；报名 B/C 深链不进 v1。
+6. **日期是演示时钟。** 眉题、截止、动态时间都以 `2026-11-12` 为基准；生产必须用服务端时间。
+
+## 8. 接口映射与缺口
+
+| 能力 | 契约 | 关键字段 | 状态 |
+|---|---|---|---|
+| 首页概览 | `GET /parent/home/overview` | `date`, `weekday`, `current_student.{name,class_name}`, `students[].relation_label`, `today_summary.{attendance_label,arrive_time,new_notice_count,pending_tasks}` | 部分 |
+| 动态流 | `GET /parent/home/feeds` | `type`, `notice.{title,content_preview,need_confirm,is_read,is_confirmed}`, `growth.{content,creator.nickname,created_at}`, `created_at` | 部分 |
+| 公告轮播 | `GET /parent/home/announcements` | `list[]` | **v1 不使用**（设计明确无 Banner） |
+| 切换孩子 | `PUT /parent/home/switch-student` | `student_id` | 01 不使用；31 使用 |
+| 今晚任务 | `GET /parent/tasks`（`06-task.md`） | `id,title,description,status,end_date` | 跨契约；首页契约无任务详情 |
+| 通知确认 | `POST /parent/notices/:id/confirm`（`02-notice.md`） | `need_confirm,is_confirmed,confirmed_at` | 07a 使用；01 只读角标 |
+
+**缺口清单**：
+
+- `[GAP]` 天气「晴」无字段。
+- `[GAP]` 幼儿年龄无字段。
+- `[GAP]` 「待我确认」计数无字段；`new_notice_count` 是未读通知数，不能替代。
+- `[GAP]` 通知动态缺作者（老师姓名）；契约 `notice` 无 `creator`。
+- `[GAP]` 首页契约只有 `pending_tasks` 计数，无「今晚一件事」的任务详情；需跨 `06-task.md`。
+- `[GAP]` 问候语时段规则与关系称谓映射未定义；`current_student` 无 `relation_label`，需从 `students[]` 匹配。
+- `[TBC]` 契约仍有 `confirm_deadline`，v1 设计明确不做确认截止；接入时不得渲染截止/逾期。
+- `[TBC]` 01 无空态/错误态；首页概览失败时的兜底未设计。
+
+## 9. 验收标准
+
+- [ ] AC1：390×844 渲染，无横向溢出，0 console error / pageerror。
+- [ ] AC2：孩子卡展示姓名、班级、年龄、今日在园一句话；年龄与天气字段未接入时按产品决定隐藏，不编造。
+- [ ] AC3：4 个快捷入口分别落到 08 / 21?fixture=record / 26 / 06，跳转保留 `demo_state`。
+- [ ] AC4：通知角标 = 待我确认数；0 时隐藏；07a 确认后重进 01 角标减少。
+- [ ] AC5：今晚任务三态（pending/submitted/waiting）文案与 CTA 正确；CTA 落到 22 对应状态；不出现「老师已阅」。
+- [ ] AC6：最新动态一条通知 + 一条成长；通知 → 07?from=01，成长 → 12?record=tableware&from=01。
+- [ ] AC7：底部 tab 落到 11 / 17 / 31，首页为当前项。
+- [ ] AC8：无 Banner、搜索、积分、排行；无 public/star/points/draft；无「原型/提案/接口」。
+- [ ] AC9：`demo_state` 只走 query string；刷新后不依赖 localStorage。
+
+## 10. 待决 / TBC
+
+| 编号 | 问题 | 影响 | 建议 |
+|---|---|---|---|
+| Q1 | 天气是否接入 | 页头文案 | 不接则删「晴」，或改为纯日期 |
+| Q2 | 年龄字段来源 | 孩子卡副行 | 契约加 `birthday`/`age_label`，或前端不展示 |
+| Q3 | 待确认计数 | 通知角标 | 新增 `pending_confirm_count`，或复用通知聚合 |
+| Q4 | 通知作者 | 动态卡 | 通知列表/详情补 `creator` |
+| Q5 | 今晚任务来源 | 今晚卡 | 明确用 `GET /parent/tasks` 的哪条任务；契约补首页任务摘要 |
+| Q6 | 空/错态 | 首页 | 补设计或明确降级 |
+
+## 11. 证据
+
+- DOM/状态：`docs/product/evidence/parent-01-home/default.json`
+- 截图：`docs/product/evidence/parent-01-home/default.png`
+- 行为源码：`parent-chosen/01-home/app.js`、`_shared/nav.js`、`_shared/demo-state.js`、`_shared/demo-fixtures.js`
+- 契约：`backend/api/api-parent/01-home.md`、`backend/api/api-parent/02-notice.md`、`backend/api/api-parent/06-task.md`

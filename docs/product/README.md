@@ -2,8 +2,9 @@
 
 - 日期：2026-11-29
 - 设计基线：`design-v1.0.1` / `520152e`
-- 状态：**P0 完成；尚未生成 PRD 正文**
+- 状态：**P0 范围对账 + P1 两页试点完成；其余 v1 页待 P2**
 - 唯一范围清单：`prd.manifest.json`
+- 试点页：家长 `01-home`、老师 `09-tasks-index`
 
 ## 这一步解决了什么
 
@@ -57,12 +58,20 @@
 - 48 个 `design` 目录均存在 `index.html`。
 - 页面 ID 无重复；状态 query 无空值/非法值。
 
+## P1 试点结果（2026-11-29）
+
+- `webapp-testing` 官方 skill 已装到 `.claude/skills/webapp-testing`（pin `anthropics/skills@e4bb5d960d87126ff3b3a8af1a104b7db67560ba`）。
+- Python Playwright 1.65.2 装在仓库外 venv `kg-product-doc-venv`，用系统 Chrome（`channel=chrome`），未下载浏览器。
+- 抓取 10 个状态：家长 01（default / tonight-submitted / tonight-waiting）+ 老师 09（default / active / pending / todo / ended / empty / light）；0 console error、0 pageerror、无横向溢出；证据在 `evidence/`。
+- PRD 两页：`prd/pages/parent-01-home.md`、`prd/pages/teacher-09-tasks-index.md`。
+- `prd.lock.json` 已生成；`node docs/product/tools/prd-lock.mjs --check` PASS。
+- **DocGuard 试点结论**：`npx docguard-cli` v0.46.0 可运行，但对没有 `docguard:section` / canonical 结构的 PRD 返回 `sections: []`，`trace --matrix` 0 行；要生效需另建 `docs-canonical/` 与 `.docguard.json`。P1 不接 DocGuard 作门禁，先用 `prd-lock.mjs` 复刻其 lock/accept 语义；若 P2 后仍需要它的 anchors/trace，再评估 canonical 迁移。
+
 ## 还没做（后续阶段）
 
-1. **P1 单页试点**：家长 `01-home` + 老师 `09-tasks-index`；用 Anthropic `webapp-testing` 抓 DOM/状态，按 `code-to-prd` 模板写页面卡，登记 `prd.lock`，试 DocGuard 的 `review`/`trace`。
-2. **P2 全量**：按模块分批写 29 + 8 页 PRD；`[TBC]` 集中列 appendix，不猜业务含义。
-3. **P3 门禁**：`scripts/prd-check.mjs` 校验页数/状态/关键文案/导航参数/API 路径；设计变更需 `prd:accept --reason`。
-4. **P4 追溯**：`P-xx → I-xx → backend/api/ → AC/TC`，接 DocGuard anchors 或自管矩阵。
+1. **P2 全量**：按模块分批写剩余 27 页家长 v1 + 7 页老师 v1；`[TBC]` 集中列 appendix，不猜业务含义。
+2. **P3 门禁**：把 `prd-lock --check` 挂 CI（与 `design:check` 并列）；设计/PRD/契约变更需 `--accept --reason`。
+3. **P4 追溯**：`P-xx → I-xx → backend/api/ → AC/TC`，可映射到 DocGuard anchors，或先用 YAML/JSON 自管。
 
 ## 来源
 

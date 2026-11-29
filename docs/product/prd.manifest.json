@@ -81,10 +81,12 @@
       "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/01-home",
       "scope": "v1",
       "states": [
-        { "id": "default", "query": "", "kind": "default" }
+        { "id": "default", "query": "", "kind": "default" },
+        { "id": "tonight-submitted", "query": "tonight=submitted", "kind": "v1" },
+        { "id": "tonight-waiting", "query": "tonight=waiting", "kind": "v1" }
       ],
-      "stateStatus": "inventory",
-      "params": ["from=01", "record=tableware", "demo_state"],
+      "stateStatus": "notes",
+      "params": ["from=01", "record=tableware", "tonight=pending|submitted|waiting", "demo_state"],
       "contract": { "files": ["backend/api/api-parent/01-home.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
       "notes": "tab 1；通知与成长入口带 from/record；通知角标读 demo_state。"

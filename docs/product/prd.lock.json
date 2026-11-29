@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-29",
+  "baseline": {
+    "tag": "design-v1.0.1",
+    "commit": "520152e"
+  },
+  "pages": {
+    "parent/01-home": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/01-home",
+        "hash": "b7262b83e84297d21eb28b1504c733471130dd8f3b7bbe1d1a2b38d1a05930ee",
+        "files": {
+          "index.html": "b0dd0d28a26ab1b10dbd668c3b4fdd0f63d8283a45fc78c8ac2338963c8e1b85",
+          "styles.css": "1e9ca5ed0ef2bf4344fa35e6bc790d0e4fb9cdce355bd5a101b78d3780e46e49",
+          "app.js": "1cc01e0a3bb10eac8a26fc0271d927b162dd7f49ac80fe982f467c6815730821",
+          "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-01-home.md",
+        "hash": "8e358345d277cb7535ff72ccdfa38d5f109b62670ff0b807374f1c7b68593359"
+      },
+      "contracts": {
+        "backend/api/api-parent/01-home.md": "8f0c8f5b043878d53df4dc8e91e322caf6dd441ba02c4b10400eb682fa662396"
+      },
+      "states": [
+        "default",
+        "tonight-submitted",
+        "tonight-waiting"
+      ],
+      "reviewedAt": "2026-11-29",
+      "reason": "P1 pilot: parent 01 + teacher 09"
+    },
+    "teacher/09-tasks-index": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/09-tasks-index",
+        "hash": "40689966bfabb6dfded1ec967d6aa1856938a4fb1ce3c324aeb009ddbdb8eedc",
+        "files": {
+          "index.html": "f8390e6f07fad8c36b29fee76880feac38dea81fb189c46d1485415173b2c1f0",
+          "styles.css": "cb3ad1c5396114fedf6a1c028ad00d1361fcd6fee79bdeceda036bc5795796aa",
+          "app.js": "18a442fcd39cd349d299005a9c013c5a3c3a603043c524e30bcf5ce9257790b7",
+          "notes.md": "4cf028649475e91478a80411b0e7c7c1207b4f14f9998d2535b54775f4f3a43c"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/teacher-09-tasks-index.md",
+        "hash": "3b204c27a3604c75086deb984ef235e8fce3a2a0e384fdc85435946be3ff910a"
+      },
+      "contracts": {
+        "backend/api/api-teacher/09-class-and-tasks.md": "f7963ff2e43342281c522b6b734f92a5d6e233670170367a7dd92557c103769a"
+      },
+      "states": [
+        "default",
+        "active",
+        "pending",
+        "todo",
+        "ended",
+        "empty",
+        "light"
+      ],
+      "reviewedAt": "2026-11-29",
+      "reason": "P1 pilot: parent 01 + teacher 09"
+    }
+  }
+}

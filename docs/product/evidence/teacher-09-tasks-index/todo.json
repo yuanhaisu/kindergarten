@@ -1,0 +1,118 @@
+{
+  "title": "养成星球 · 老师端 · 亲子任务",
+  "h1": [
+    "亲子任务"
+  ],
+  "h2": [],
+  "h3": [],
+  "bodyText": "10:20 亲子任务 小一班 · 28 位家长 共 4 个任务 15 条待回应 全部 4 进行中 2 待回应 2 待提交 2 已结束 2 每日阅读10分钟 进行中 每日 · 11-17 至 11-23 · 全班 每天陪孩子阅读10分钟绘本 已参与 17/28另 1 位已转班 待回应 10 · 本周期 3 未提交 8 · 未绑定 3 查看回应 周末亲子手工：秋天的叶子 进行中 一次性 · 11-14 至 11-18 · 个别幼儿 和孩子一起用落叶做一幅拼贴画 已参与 0/1 未提交 1 查看回应",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "新建任务"
+    },
+    {
+      "tag": "button",
+      "text": "全部 4",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "进行中 2",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "待回应 2",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "待提交 2",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "已结束 2",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "每日阅读10分钟 进行中 每日 · 11-17 至 11-23 · 全班 每天陪孩子阅读10分钟绘本 已参与 17/28另 1 位已转班 待回应 10 · 本周期 3 未提交 8 · 未绑定 3 查看回应",
+      "disabled": false,
+      "ariaLabel": "每日阅读10分钟，进行中，已参与 17/28，待回应 10 · 本周期 3",
+      "data-task-id": "301"
+    },
+    {
+      "tag": "button",
+      "text": "周末亲子手工：秋天的叶子 进行中 一次性 · 11-14 至 11-18 · 个别幼儿 和孩子一起用落叶做一幅拼贴画 已参与 0/1 未提交 1 查看回应",
+      "disabled": false,
+      "ariaLabel": "周末亲子手工：秋天的叶子，进行中，已参与 0/1，未提交 1",
+      "data-task-id": "302"
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 亲子任务 小一班 · 28 位家长 共 4 个任务 15 条待回应 全部 4 进行中 2 待回应 2 待提交 2 已结束 2 每日阅读10分钟 进行中 每日 · 11-17 至 11-23 · 全班 每天陪孩子阅读10分钟绘本 已参与 17/28另 1 位已转班 待回应 10 · 本周期 3 未提交 8 · 未绑定 3 查看回应 周末亲子手工：秋",
+      "data-state": "todo"
+    },
+    {
+      "tag": "button",
+      "text": "全部 4"
+    },
+    {
+      "tag": "button",
+      "text": "进行中 2"
+    },
+    {
+      "tag": "button",
+      "text": "待回应 2"
+    },
+    {
+      "tag": "button",
+      "text": "待提交 2"
+    },
+    {
+      "tag": "button",
+      "text": "已结束 2"
+    },
+    {
+      "tag": "button",
+      "text": "每日阅读10分钟 进行中 每日 · 11-17 至 11-23 · 全班 每天陪孩子阅读10分钟绘本 已参与 17/28另 1 位已转班 待回应 10 · 本周期 3 未提交 8 · 未绑定 3 查看回应",
+      "data-task-id": "301"
+    },
+    {
+      "tag": "button",
+      "text": "周末亲子手工：秋天的叶子 进行中 一次性 · 11-14 至 11-18 · 个别幼儿 和孩子一起用落叶做一幅拼贴画 已参与 0/1 未提交 1 查看回应",
+      "data-task-id": "302"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-19-teacher-dna-validation/teacher/09-tasks-index/index.html?state=todo",
+  "state": {
+    "id": "todo",
+    "query": "state=todo",
+    "kind": "v1"
+  },
+  "screenshot": "docs\\product\\evidence\\teacher-09-tasks-index\\todo.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

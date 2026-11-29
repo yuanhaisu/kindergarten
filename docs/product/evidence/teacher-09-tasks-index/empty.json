@@ -1,0 +1,50 @@
+{
+  "title": "养成星球 · 老师端 · 亲子任务",
+  "h1": [
+    "亲子任务"
+  ],
+  "h2": [],
+  "h3": [],
+  "bodyText": "10:20 亲子任务 小一班 · 28 位家长 ＋ 还没有亲子任务 创建一个任务，家长就能和孩子一起完成。 新建任务",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "新建任务"
+    },
+    {
+      "tag": "button",
+      "text": "新建任务",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 亲子任务 小一班 · 28 位家长 ＋ 还没有亲子任务 创建一个任务，家长就能和孩子一起完成。 新建任务",
+      "data-state": "empty"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-19-teacher-dna-validation/teacher/09-tasks-index/index.html?state=empty",
+  "state": {
+    "id": "empty",
+    "query": "state=empty",
+    "kind": "v1"
+  },
+  "screenshot": "docs\\product\\evidence\\teacher-09-tasks-index\\empty.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

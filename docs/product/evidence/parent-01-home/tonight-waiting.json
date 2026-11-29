@@ -1,0 +1,186 @@
+{
+  "title": "首页 · 养成星球",
+  "h1": [
+    "早上好，妈妈"
+  ],
+  "h2": [
+    "乐乐",
+    "收集十片叶子",
+    "最新动态"
+  ],
+  "h3": [
+    "秋季亲子运动会安排",
+    "乐乐主动帮小朋友分餐具"
+  ],
+  "bodyText": "10:20 11 月 12 日 · 周四 · 晴 早上好，妈妈 乐 乐乐 小一班 · 5 岁 2 个月 今天 已入园，07:52 到园。 请假 亲子任务 班级日历 1 通知 1 条待我确认 今晚一件事 收集十片叶子 和乐乐一起收集十片不同的叶子，摆一摆、数一数，再写一句或拍一张。 等老师看到 · 仅本班老师可见 看看详情 最新动态 全部 通知 秋季亲子运动会安排 本周六上午 9:00 在园内操场举行， 请一位家长陪同，提前 10 分钟到班集合。 李老师 · 今天 08:30 成长记录 乐乐主动帮小朋友分餐具 午餐时他注意到同伴需要帮助， 自己走过去递了勺子。 王老师 · 昨天 12:10 首页 成长 接送 我的",
+  "links": [
+    {
+      "text": "请假",
+      "href": "#",
+      "ariaLabel": null
+    },
+    {
+      "text": "亲子任务",
+      "href": "../21-tasks/index.html?fixture=record",
+      "ariaLabel": null
+    },
+    {
+      "text": "班级日历",
+      "href": "../26-calendar/index.html",
+      "ariaLabel": null
+    },
+    {
+      "text": "1 通知 1 条待我确认",
+      "href": "#",
+      "ariaLabel": null
+    },
+    {
+      "text": "看看详情",
+      "href": "../22-tasks-detail/index.html?fixture=record&task=collect-leaves&state=waiting",
+      "ariaLabel": null
+    },
+    {
+      "text": "全部",
+      "href": "#",
+      "ariaLabel": "查看全部最新动态"
+    },
+    {
+      "text": "通知 秋季亲子运动会安排 本周六上午 9:00 在园内操场举行， 请一位家长陪同，提前 10 分钟到班集合。 李老师 · 今天 08:30",
+      "href": "../07-notice-detail/index.html?from=01",
+      "ariaLabel": null
+    },
+    {
+      "text": "成长记录 乐乐主动帮小朋友分餐具 午餐时他注意到同伴需要帮助， 自己走过去递了勺子。 王老师 · 昨天 12:10",
+      "href": "../12-growth-detail/index.html?record=tableware&from=01",
+      "ariaLabel": null
+    },
+    {
+      "text": "首页",
+      "href": "../01-home/index.html",
+      "ariaLabel": null
+    },
+    {
+      "text": "成长",
+      "href": "../11-growth/index.html",
+      "ariaLabel": null
+    },
+    {
+      "text": "接送",
+      "href": "../17-pickup/index.html",
+      "ariaLabel": null
+    },
+    {
+      "text": "我的",
+      "href": "../31-profile/index.html",
+      "ariaLabel": null
+    }
+  ],
+  "buttons": [],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 11 月 12 日 · 周四 · 晴 早上好，妈妈 乐 乐乐 小一班 · 5 岁 2 个月 今天 已入园，07:52 到园。 请假 亲子任务 班级日历 1 通知 1 条待我确认 今晚一件事 收集十片叶子 和乐乐一起收集十片不同的叶子，摆一摆、数一数，再写一句或拍一张。 等老师看到 · 仅本班老师可见 看看详情 最新动态 全部 通知 秋季亲子运动会"
+    },
+    {
+      "tag": "div",
+      "text": "10:20"
+    },
+    {
+      "tag": "main",
+      "text": "11 月 12 日 · 周四 · 晴 早上好，妈妈 乐 乐乐 小一班 · 5 岁 2 个月 今天 已入园，07:52 到园。 请假 亲子任务 班级日历 1 通知 1 条待我确认 今晚一件事 收集十片叶子 和乐乐一起收集十片不同的叶子，摆一摆、数一数，再写一句或拍一张。 等老师看到 · 仅本班老师可见 看看详情 最新动态 全部 通知 秋季亲子运动会安排 本周六"
+    },
+    {
+      "tag": "header",
+      "text": "11 月 12 日 · 周四 · 晴 早上好，妈妈"
+    },
+    {
+      "tag": "h1",
+      "text": "早上好，妈妈"
+    },
+    {
+      "tag": "section",
+      "text": "乐 乐乐 小一班 · 5 岁 2 个月 今天 已入园，07:52 到园。"
+    },
+    {
+      "tag": "nav",
+      "text": "请假 亲子任务 班级日历 1 通知 1 条待我确认"
+    },
+    {
+      "tag": "a",
+      "text": "请假"
+    },
+    {
+      "tag": "a",
+      "text": "亲子任务"
+    },
+    {
+      "tag": "a",
+      "text": "班级日历"
+    },
+    {
+      "tag": "a",
+      "text": "1 通知 1 条待我确认"
+    },
+    {
+      "tag": "section",
+      "text": "今晚一件事 收集十片叶子 和乐乐一起收集十片不同的叶子，摆一摆、数一数，再写一句或拍一张。 等老师看到 · 仅本班老师可见 看看详情"
+    },
+    {
+      "tag": "p",
+      "text": "等老师看到 · 仅本班老师可见"
+    },
+    {
+      "tag": "a",
+      "text": "看看详情"
+    },
+    {
+      "tag": "section",
+      "text": "最新动态 全部 通知 秋季亲子运动会安排 本周六上午 9:00 在园内操场举行， 请一位家长陪同，提前 10 分钟到班集合。 李老师 · 今天 08:30 成长记录 乐乐主动帮小朋友分餐具 午餐时他注意到同伴需要帮助， 自己走过去递了勺子。 王老师 · 昨天 12:10"
+    },
+    {
+      "tag": "a",
+      "text": "全部"
+    },
+    {
+      "tag": "a",
+      "text": "通知 秋季亲子运动会安排 本周六上午 9:00 在园内操场举行， 请一位家长陪同，提前 10 分钟到班集合。 李老师 · 今天 08:30"
+    },
+    {
+      "tag": "a",
+      "text": "成长记录 乐乐主动帮小朋友分餐具 午餐时他注意到同伴需要帮助， 自己走过去递了勺子。 王老师 · 昨天 12:10"
+    },
+    {
+      "tag": "nav",
+      "text": "首页 成长 接送 我的"
+    },
+    {
+      "tag": "a",
+      "text": "首页"
+    },
+    {
+      "tag": "a",
+      "text": "成长"
+    },
+    {
+      "tag": "a",
+      "text": "接送"
+    },
+    {
+      "tag": "a",
+      "text": "我的"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/01-home/index.html?tonight=waiting",
+  "state": {
+    "id": "tonight-waiting",
+    "query": "tonight=waiting",
+    "kind": "v1"
+  },
+  "screenshot": "docs\\product\\evidence\\parent-01-home\\tonight-waiting.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}
