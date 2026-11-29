@@ -58,6 +58,12 @@
       "parent.notice.pending_filter",
       "parent.notice.pending_count",
       "parent.notice.read_write",
+      "parent.tasks.list.checkin_time_unread",
+      "parent.task.submit_edit",
+      "parent.task.submit_withdraw",
+      "parent.task.allow_late_submission",
+      "parent.task.creator_nickname",
+      "parent.task.checkin_updated_at",
       "teacher.tasks.list.transferred_count",
       "teacher.tasks.list.unsubmitted_only",
       "teacher.tasks.list.unbound_count",
@@ -65,7 +71,11 @@
       "teacher.notice.list.confirmed_count",
       "teacher.notice.read_status.unconfirmed_filter",
       "teacher.notice.retry_failed",
-      "teacher.notice.stats"
+      "teacher.notice.stats",
+      "teacher.task.checkin_updated_at",
+      "teacher.task.parent_withdrawn_trace",
+      "teacher.task.edit_locked_freeze",
+      "teacher.task.batch_partial"
     ],
     "weather": "设计稿保留「晴」，生产不新增天气接口、不展示天气。",
     "note": "这些是 P1 试点后确认的 PRD 口径；P2 页面按此写入，契约实现另行排期。"

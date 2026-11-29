@@ -1,0 +1,199 @@
+{
+  "title": "养成星球 · 老师端 · 亲子任务创建",
+  "h1": [
+    "新建任务"
+  ],
+  "h2": [
+    "任务内容",
+    "安排与回应",
+    "已创建的任务",
+    "分享给家长",
+    "选择幼儿"
+  ],
+  "h3": [
+    "每日阅读10分钟",
+    "每日阅读10分钟"
+  ],
+  "bodyText": "15:42 新建任务 小一班 · 发布后转发给家长 任务内容 任务标题 必填 8/40 任务说明 13/200 提交要求 14/60 海报会把这句写在任务标题下面 和幼儿园学习的关系 必填 16/80 让家长知道这件事为什么值得做 安排与回应 范围 全班 个别幼儿 全班 28 位家长可见 频率 一次性 每日 每周 起止日期 开始 11月20日 周五 结束 11月27日 周五 回应方式 贴纸 + 文字（记录型任务固定） 家长提交文字或照片后，老师查看并回应 截止后 截止后不可补交 任务到期自动结束，家长不能再提交；未提交名单保留「未提交」 全班 28 人 · 每日 发布后分享给家长 创建任务",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "全班",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "个别幼儿",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "一次性",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "每日",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "每周",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "创建任务",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [
+    {
+      "tag": "input",
+      "type": "text",
+      "name": null,
+      "placeholder": "如：每日阅读 10 分钟",
+      "value": "每日阅读10分钟",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": null,
+      "placeholder": "写清楚家长要做什么（选填）",
+      "value": "每天陪孩子阅读10分钟绘本",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "name": null,
+      "placeholder": "如：记录一句话，或传一张阅读照片",
+      "value": "记录一句话，或传一张阅读照片",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "name": null,
+      "placeholder": "如：延续本周的春天主题",
+      "value": "延续本周班级的「秋天的叶子」主题",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "input",
+      "type": "date",
+      "name": null,
+      "placeholder": null,
+      "value": "2026-11-20",
+      "disabled": false,
+      "ariaLabel": "开始日期"
+    },
+    {
+      "tag": "input",
+      "type": "date",
+      "name": null,
+      "placeholder": null,
+      "value": "2026-11-27",
+      "disabled": false,
+      "ariaLabel": "结束日期"
+    },
+    {
+      "tag": "input",
+      "type": "search",
+      "name": null,
+      "placeholder": "搜索幼儿姓名",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "15:42 新建任务 小一班 · 发布后转发给家长 任务内容 任务标题 必填 8/40 任务说明 13/200 提交要求 14/60 海报会把这句写在任务标题下面 和幼儿园学习的关系 必填 16/80 让家长知道这件事为什么值得做 安排与回应 范围 全班 个别幼儿 全班 28 位家长可见 频率 一次性 每日 每周 起止日期 开始 11月20日 周五 结束 1",
+      "data-state": "filled"
+    },
+    {
+      "tag": "form",
+      "text": "任务内容 任务标题 必填 8/40 任务说明 13/200 提交要求 14/60 海报会把这句写在任务标题下面 和幼儿园学习的关系 必填 16/80 让家长知道这件事为什么值得做 安排与回应 范围 全班 个别幼儿 全班 28 位家长可见 频率 一次性 每日 每周 起止日期 开始 11月20日 周五 结束 11月27日 周五 回应方式 贴纸 + 文字（记录型任"
+    },
+    {
+      "tag": "div",
+      "text": "任务标题 必填 8/40"
+    },
+    {
+      "tag": "div",
+      "text": "任务说明 13/200"
+    },
+    {
+      "tag": "div",
+      "text": "提交要求 14/60 海报会把这句写在任务标题下面"
+    },
+    {
+      "tag": "div",
+      "text": "和幼儿园学习的关系 必填 16/80 让家长知道这件事为什么值得做"
+    },
+    {
+      "tag": "div",
+      "text": "范围 全班 个别幼儿 全班 28 位家长可见"
+    },
+    {
+      "tag": "button",
+      "text": "全班"
+    },
+    {
+      "tag": "button",
+      "text": "个别幼儿"
+    },
+    {
+      "tag": "div",
+      "text": "频率 一次性 每日 每周"
+    },
+    {
+      "tag": "button",
+      "text": "一次性"
+    },
+    {
+      "tag": "button",
+      "text": "每日"
+    },
+    {
+      "tag": "button",
+      "text": "每周"
+    },
+    {
+      "tag": "div",
+      "text": "起止日期 开始 11月20日 周五 结束 11月27日 周五"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10a-tasks-create/index.html?state=filled",
+  "state": {
+    "id": "filled",
+    "query": "state=filled",
+    "kind": "v1"
+  },
+  "screenshot": "docs\\product\\evidence\\teacher-10a-tasks-create\\filled.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

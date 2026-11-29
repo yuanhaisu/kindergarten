@@ -1,0 +1,133 @@
+{
+  "title": "养成星球 · 老师端 · 亲子任务创建",
+  "h1": [
+    "编辑任务"
+  ],
+  "h2": [
+    "任务内容",
+    "安排与回应",
+    "已创建的任务",
+    "分享给家长",
+    "选择幼儿"
+  ],
+  "h3": [
+    "每日阅读10分钟",
+    "每日阅读10分钟"
+  ],
+  "bodyText": "15:42 编辑任务 小一班 · 已更新到家长端 任务已更新 已更新到家长端，转发后家长会看到 已创建的任务 进行中 记录型 每日阅读10分钟 每天陪孩子阅读10分钟绘本 11月17日–11月23日 · 每日 · 全班 28 人 · 截止后不可补交 延续本周班级的「秋天的叶子」主题 已更新到家长端，转发后家长会看到 分享卡片 查看任务 小一班 · 已更新 修改已保存 继续编辑",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "分享卡片",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "查看任务",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "继续编辑",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [
+    {
+      "tag": "input",
+      "type": "text",
+      "name": null,
+      "placeholder": "如：每日阅读 10 分钟",
+      "value": "每日阅读10分钟",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": null,
+      "placeholder": "写清楚家长要做什么（选填）",
+      "value": "每天陪孩子阅读10分钟绘本",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "name": null,
+      "placeholder": "如：记录一句话，或传一张阅读照片",
+      "value": "记录一句话，或传一张阅读照片",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "name": null,
+      "placeholder": "如：延续本周的春天主题",
+      "value": "延续本周班级的「秋天的叶子」主题",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "input",
+      "type": "date",
+      "name": null,
+      "placeholder": null,
+      "value": "2026-11-17",
+      "disabled": false,
+      "ariaLabel": "开始日期"
+    },
+    {
+      "tag": "input",
+      "type": "date",
+      "name": null,
+      "placeholder": null,
+      "value": "2026-11-23",
+      "disabled": false,
+      "ariaLabel": "结束日期"
+    },
+    {
+      "tag": "input",
+      "type": "search",
+      "name": null,
+      "placeholder": "搜索幼儿姓名",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "15:42 编辑任务 小一班 · 已更新到家长端 任务已更新 已更新到家长端，转发后家长会看到 已创建的任务 进行中 记录型 每日阅读10分钟 每天陪孩子阅读10分钟绘本 11月17日–11月23日 · 每日 · 全班 28 人 · 截止后不可补交 延续本周班级的「秋天的叶子」主题 已更新到家长端，转发后家长会看到 分享卡片 查看任务 小一班 · 已更新 修",
+      "data-state": "updated"
+    },
+    {
+      "tag": "article",
+      "text": "进行中 记录型 每日阅读10分钟 每天陪孩子阅读10分钟绘本 11月17日–11月23日 · 每日 · 全班 28 人 · 截止后不可补交 延续本周班级的「秋天的叶子」主题"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10a-tasks-create/index.html?id=301&state=updated",
+  "state": {
+    "id": "updated",
+    "query": "id=301&state=updated",
+    "kind": "v1"
+  },
+  "screenshot": "docs\\product\\evidence\\teacher-10a-tasks-create\\updated.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

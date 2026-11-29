@@ -1,0 +1,104 @@
+{
+  "title": "亲子任务 — 养成星球",
+  "h1": [
+    "亲子任务"
+  ],
+  "h2": [
+    "给家人讲一件今天开心的事",
+    "进行中",
+    "已结束",
+    "任务清单",
+    "还没有亲子任务"
+  ],
+  "h3": [],
+  "bodyText": "10:20 朵朵 · 小二班 亲子任务 记录型任务 · 提交后等老师看到 进行中 2 项 我会自己穿鞋 待提交 今天 · 每天 · 截止今天 20:00 李老师 和爸爸妈妈读绘本 等老师看到 今天 · 每天 · 08:40 已提交 李老师 已结束 1 项 周末找一找秋天 已结束·已回应 11 月 2–8 日 · 每周 补充 1 条未读",
+  "links": [
+    {
+      "text": "我会自己穿鞋 待提交 今天 · 每天 · 截止今天 20:00 李老师",
+      "href": "../22-tasks-detail/index.html?fixture=record&task=shoes&state=pending&child=duoduo",
+      "ariaLabel": null
+    },
+    {
+      "text": "和爸爸妈妈读绘本 等老师看到 今天 · 每天 · 08:40 已提交 李老师",
+      "href": "../22-tasks-detail/index.html?fixture=record&task=reading&state=waiting&child=duoduo",
+      "ariaLabel": null
+    },
+    {
+      "text": "周末找一找秋天 已结束·已回应 11 月 2–8 日 · 每周 补充 1 条未读",
+      "href": "../22-tasks-detail/index.html?fixture=record&state=ended-answered&child=duoduo",
+      "ariaLabel": null
+    }
+  ],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 朵朵 · 小二班 亲子任务 记录型任务 · 提交后等老师看到 进行中 2 项 我会自己穿鞋 待提交 今天 · 每天 · 截止今天 20:00 李老师 和爸爸妈妈读绘本 等老师看到 今天 · 每天 · 08:40 已提交 李老师 已结束 1 项 周末找一找秋天 已结束·已回应 11 月 2–8 日 · 每周 补充 1 条未读",
+      "data-variant": "points"
+    },
+    {
+      "tag": "div",
+      "text": "10:20"
+    },
+    {
+      "tag": "header",
+      "text": "朵朵 · 小二班"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "main",
+      "text": "亲子任务 记录型任务 · 提交后等老师看到 进行中 2 项 我会自己穿鞋 待提交 今天 · 每天 · 截止今天 20:00 李老师 和爸爸妈妈读绘本 等老师看到 今天 · 每天 · 08:40 已提交 李老师 已结束 1 项 周末找一找秋天 已结束·已回应 11 月 2–8 日 · 每周 补充 1 条未读"
+    },
+    {
+      "tag": "h1",
+      "text": "亲子任务"
+    },
+    {
+      "tag": "section",
+      "text": "进行中 2 项 我会自己穿鞋 待提交 今天 · 每天 · 截止今天 20:00 李老师 和爸爸妈妈读绘本 等老师看到 今天 · 每天 · 08:40 已提交 李老师 已结束 1 项 周末找一找秋天 已结束·已回应 11 月 2–8 日 · 每周 补充 1 条未读"
+    },
+    {
+      "tag": "section",
+      "text": "进行中 2 项 我会自己穿鞋 待提交 今天 · 每天 · 截止今天 20:00 李老师 和爸爸妈妈读绘本 等老师看到 今天 · 每天 · 08:40 已提交 李老师"
+    },
+    {
+      "tag": "a",
+      "text": "我会自己穿鞋 待提交 今天 · 每天 · 截止今天 20:00 李老师"
+    },
+    {
+      "tag": "a",
+      "text": "和爸爸妈妈读绘本 等老师看到 今天 · 每天 · 08:40 已提交 李老师"
+    },
+    {
+      "tag": "section",
+      "text": "已结束 1 项 周末找一找秋天 已结束·已回应 11 月 2–8 日 · 每周 补充 1 条未读"
+    },
+    {
+      "tag": "a",
+      "text": "周末找一找秋天 已结束·已回应 11 月 2–8 日 · 每周 补充 1 条未读"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/21-tasks/index.html?fixture=record&state=duoduo",
+  "state": {
+    "id": "duoduo",
+    "query": "fixture=record&state=duoduo",
+    "kind": "review"
+  },
+  "screenshot": "docs\\product\\evidence\\parent-21-tasks\\duoduo.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

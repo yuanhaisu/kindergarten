@@ -246,6 +246,160 @@
       ],
       "reviewedAt": "2026-11-29",
       "reason": "P2 notification module: parent 06/07/07a + teacher 08/08a/08b"
+    },
+    "parent/21-tasks": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/21-tasks",
+        "hash": "4f4e46a6f31e66457d58272ea99c243f03ade54651848ad1cd8f6f5bb46a26e3",
+        "files": {
+          "index.html": "132cdde7f4d5b409d1b03dfe7863b3d8e190b53ae338d283315a5382544bd30b",
+          "styles.css": "883c501213e089dbcff50d2d70eea9008b9dad30bc35381abb8475188348ebbc",
+          "app.js": "e480e4701a2b34ba56f0f1909f76667b6d10fca9d44944a07826e91e79082854",
+          "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-21-tasks.md",
+        "hash": "062194612c551daf3b1c76636b4d7b8f2a2bfb4d95ee7ffbd19386e7733f1cca"
+      },
+      "contracts": {
+        "backend/api/api-parent/06-task.md": "2ec036c93a5e3031013ba3df7824be7c985f47019393332a53b0616c1b006b4f"
+      },
+      "states": [
+        "default",
+        "empty",
+        "unbound",
+        "duoduo"
+      ],
+      "reviewedAt": "2026-11-29",
+      "reason": "P2 task module: fix CTA typo; design-v1.0.2"
+    },
+    "parent/22-tasks-detail": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/22-tasks-detail",
+        "hash": "f465bd7b4b2f6be91c47698f5bb0dce4d08bd7900a0bdcf15a9666aafed7d162",
+        "files": {
+          "index.html": "39c2980ab40b72e5f1b5e5d12b432306cd19803eb4317a6da639174e2c3b5717",
+          "styles.css": "cf7accc3bdb3e96c2fe235e7fb072c3c397e84eb71f129cb9603b91af84c2a4e",
+          "app.js": "4f8a0738c6a45755378af1fac954a82b4b80233ceddba01a89ed1714e15d0d7f",
+          "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-22-tasks-detail.md",
+        "hash": "9041a4e631a0444956ea058b1287ef535adc22a4125527aff55fedeef1cf601c"
+      },
+      "contracts": {
+        "backend/api/api-parent/06-task.md": "2ec036c93a5e3031013ba3df7824be7c985f47019393332a53b0616c1b006b4f"
+      },
+      "states": [
+        "default",
+        "ready",
+        "waiting",
+        "responded",
+        "edit",
+        "ended-missing",
+        "ended-unanswered",
+        "ended-answered",
+        "unbound",
+        "missing",
+        "duoduo",
+        "waiting-edited",
+        "withdrawn",
+        "late",
+        "late-waiting"
+      ],
+      "reviewedAt": "2026-11-29",
+      "reason": "P2 task module: design-v1.0.2 / eadbf0bd"
+    },
+    "teacher/10-tasks-detail": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail",
+        "hash": "7e72a596ef3f3cf6fdae645ca2312624c1e009e79e54ce9acd74f3a09abf79e3",
+        "files": {
+          "index.html": "8599905354048f4ddf9e0492317a319de0f77954e85a9dd5f1758a31668ce5d9",
+          "styles.css": "b8cbb3a9ca2c4647f8817f016786b429c0cb0e141daaba31d339e125c6d9842a",
+          "app.js": "e6b427b1d908d7fdba9d963b970f348a4373b89732942dd56886972cb7321cb6",
+          "notes.md": "0e224f57b50d5072e33ced3e8438d283011358373d84de7b9ededf261cfd987b"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/teacher-10-tasks-detail.md",
+        "hash": "9c293b8d91e11c39e56f07bee1461a8f219040e2319f5e5e4d8afa4e4d743631"
+      },
+      "contracts": {
+        "backend/api/api-teacher/09-class-and-tasks.md": "f7963ff2e43342281c522b6b734f92a5d6e233670170367a7dd92557c103769a"
+      },
+      "states": [
+        "pending",
+        "parent-withdrawn",
+        "select",
+        "batch-sticker",
+        "batch-result",
+        "batch-partial",
+        "submitted",
+        "modified",
+        "sheet",
+        "voice-text",
+        "closed",
+        "closed-next",
+        "supplement",
+        "supplement-sent",
+        "missing",
+        "invite-roster",
+        "no-submissions",
+        "share-card",
+        "remind-confirm",
+        "remind-sending",
+        "remind-success",
+        "remind-partial",
+        "remind-unbound",
+        "end-confirm",
+        "ended",
+        "withdraw-confirm",
+        "withdrawn"
+      ],
+      "reviewedAt": "2026-11-29",
+      "reason": "P2 task module: design-v1.0.2 / eadbf0bd"
+    },
+    "teacher/10a-tasks-create": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10a-tasks-create",
+        "hash": "4d7e255b037fdeac0ed7d4dcccddeae8ad50e0cd11ce807d473ac9f22afa851c",
+        "files": {
+          "index.html": "140eaaa7e2ea937f34ecb2ba0a9af5ac73e7b98d382433243f866e01631a8029",
+          "styles.css": "beabd44c708d5080c1d05912f5c90d35446b12528aba1812e999aa2103fb1846",
+          "app.js": "68700d549e599e3e387fc6154be64ff6109861f4ec2cf6eee1736c2a5f2cf2fb",
+          "notes.md": "6718ad52440e0d314635c521671917de5c78e48731bb777011e73bc099cff6f6"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/teacher-10a-tasks-create.md",
+        "hash": "aa5de708a7ee0fefb90173efd3a83539f44661188d4a69c1967b840b704fc901"
+      },
+      "contracts": {
+        "backend/api/api-teacher/09-class-and-tasks.md": "f7963ff2e43342281c522b6b734f92a5d6e233670170367a7dd92557c103769a"
+      },
+      "states": [
+        "default",
+        "filled",
+        "picker",
+        "edit",
+        "edit-locked",
+        "updated",
+        "created",
+        "created-individual",
+        "share-card",
+        "share-card-individual",
+        "error",
+        "late"
+      ],
+      "reviewedAt": "2026-11-29",
+      "reason": "P2 task module: design-v1.0.2 / eadbf0bd"
     }
   }
 }

@@ -83,9 +83,26 @@
 4. **概览聚合缺失**：08 的 `3 已发布 / 56% 平均已读` 无班级级 stats 字段。
 5. **家长侧缺口**：06 的待我确认筛选、待确认计数无 query；07 打开详情写已读无明确端点。已写入 `decisions.contractDeltas`。
 
+## P2 任务模块（2026-11-29）
+
+- 页面：家长 `21-tasks` / `22-tasks-detail` + 老师 `10-tasks-detail` / `10a-tasks-create`，共 4 页。
+- 抓取 58 个任务状态；累计 **107 个状态**（P1 10 + P2 通知 39 + P2 任务 58）；0 console/page error，无横向溢出。
+- PRD：`prd/pages/parent-21-tasks.md`、`parent-22-tasks-detail.md`、`teacher-10-tasks-detail.md`、`teacher-10a-tasks-create.md`。
+- `prd.lock.json` 现覆盖 **12 页**；`--check` PASS。
+
+**P2 任务关键发现**：
+
+1. **家长契约缺提交修改/撤回**：设计 22 有 `edit` / `waiting-edited` / `withdrawn`，契约只有 `POST /checkin`，没有 update/withdraw。
+2. **家长契约缺补交字段**：设计 `late` / `late-waiting`；家长任务契约没有 `allow_late_submission`（老师契约有）。
+3. **家长任务缺老师/更新时间**：21 列表缺提交时间与任务老师；22 缺 `checkin.updated_at` / 历史版本。
+4. **老师 10 的已阅口径已按设计落地**：内部已阅仍计入待回应；契约需改为只按 `response_id=0`。
+5. **老师 10 的家长修改/撤回痕迹**：契约 checkins 缺 `updated_at` 与撤回 trace；设计需要旧回应历史与统计排除。
+6. **10a 编辑冻结**：有提交后冻结标题/学习关系/周期/目标/频率；当前 PUT 更宽松，需契约 delta。
+7. **10a 提交数**：`edit-locked` 的「已有 25 份提交」需明确 `submission_count` 来源。
+
 ## 还没做（后续阶段）
 
-1. **P2 剩余**：家长 v1 还剩 25 页（已做 01/06/07/07a），老师 v1 还剩 4 页（已做 08/08a/08b/09）；按模块继续。
+1. **P2 剩余**：家长 v1 还剩 23 页（已做 01/06/07/07a/21/22），老师 v1 还剩 2 页（01-growth-create、02-home-feed；已做 08/08a/08b/09/10/10a）；按模块继续。
 2. **P3 门禁**：把 `prd-lock --check` 挂 CI（与 `design:check` 并列）；设计/PRD/契约变更需 `--accept --reason`。
 3. **P4 追溯**：`P-xx → I-xx → backend/api/ → AC/TC`，可映射到 DocGuard anchors，或先用 YAML/JSON 自管。
 
