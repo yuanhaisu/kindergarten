@@ -130,7 +130,22 @@ async function main() {
       returnByValue: true,
     });
     const { h, w, vw, href } = metrics.result.value;
-    if (href !== fileUrl) return { code: 2, message: `navigated elsewhere: ${href}` };
+    // 页面可能把跨页演示态写回 URL（追加 demo_state=…），这不是重定向。
+    // 只要 pathname 一致且请求里的每个参数都原样保留，就仍视为同一页。
+    const samePage = (() => {
+      try {
+        const want = new URL(fileUrl);
+        const got = new URL(href);
+        if (got.pathname !== want.pathname) return false;
+        for (const [key, value] of want.searchParams) {
+          if (got.searchParams.get(key) !== value) return false;
+        }
+        return true;
+      } catch {
+        return href === fileUrl;
+      }
+    })();
+    if (!samePage) return { code: 2, message: `navigated elsewhere: ${href}` };
     const height = Math.min(Math.max(h, 400), 5000);
 
     // Grow the viewport to the document height before capturing so that
