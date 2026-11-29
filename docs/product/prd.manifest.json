@@ -1,0 +1,1058 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-29",
+  "status": "P0-scope-reconciled",
+  "designBaseline": {
+    "tag": "design-v1.0.1",
+    "commit": "520152e",
+    "note": "以 origin/main 520152e 的定稿设计为唯一设计真相源；本 manifest 由该提交的 inventory 与验收报告对账生成。"
+  },
+  "sources": {
+    "parentInventory": "docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/checks-chosen/inventory.mjs",
+    "parentContractStates": "docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/checks-chosen/inventory.mjs#states",
+    "parentAcceptance": ".claude/runs/task-a/A8/impl/V1.0-final-acceptance.md",
+    "teacherInventory": "docs/design-previews/2026-11-19-teacher-dna-validation/_shared/inventory.mjs",
+    "teacherBaselineLock": "docs/design-previews/2026-11-19-teacher-dna-validation/_shared/baseline-lock.json",
+    "teacherAcceptance": ".claude/runs/task-a/A8/impl/V1.0-final-acceptance.md",
+    "spec": "https://github.com/yuanhaisu/kindergarten/issues/229",
+    "apiContracts": "backend/api/",
+    "testCatalog": "docs/tests/TEST_CATALOG.md"
+  },
+  "counts": {
+    "parent": {
+      "v1": 29,
+      "hidden": 4,
+      "contractStates": 13
+    },
+    "teacher": {
+      "v1": 8,
+      "baseline": 7
+    }
+  },
+  "scopePolicy": {
+    "parent": {
+      "v1": "inventory.mjs 的 29 个页面（含 07a）；画廊、检查、截图、验收均只数这些。",
+      "hidden": "14-growth-report / 23-tasks-wall / 24-points / 28-feedback；保留目录与文件，不进 v1 画廊、不计入 v1 通过数、不被 v1 入口引用；直达由应用级路由守卫落到 32-unavailable。",
+      "signup": "07-notice-detail 的 ?variant=signup 是 B/C 参考深链，不进入 v1 构建与画廊，不做 v1 验收。"
+    },
+    "teacher": {
+      "v1": "01-growth-create / 02-home-feed / 08-notice-index / 08a-notice-detail / 08b-notice-receipts / 09-tasks-index / 10-tasks-detail / 10a-tasks-create，共 8 页。",
+      "baseline": "03-notice-create / 03a-notice-preview / 03b-notice-templates / 04-checkin / 05-pickup / 06-growth-index / 07-growth-detail，共 7 页；源码 hash 由 baseline-lock.json 锁定，不计入 v1 通过数。",
+      "bc": "10 与 10a 的 B/C 深链状态只作参考，不进入 v1 验收；状态条目 kind=bc。"
+    }
+  },
+  "copyRules": {
+    "issue": 229,
+    "forbiddenCustomerVisible": ["原型", "提案", "接口", "老师已阅"],
+    "forbiddenAPage": ["public", "star", "points", "draft"],
+    "note": "客户可见文案禁用词以 #229 与各页 notes 为准；A 页具体清单见 spec #229。本文件只引用规则，不复制规则全文。"
+  },
+  "globalParams": {
+    "parent": {
+      "demo_state": "家长端跨页演示状态；07a 确认、10 撤回、22 提交/撤回等写入此参数。"
+    },
+    "teacher": {
+      "teacher_state": "老师端跨页演示状态；08a 撤回/删除、10 回应、10a 编辑等写入此参数。"
+    }
+  },
+  "contractStates": [
+    { "page": "parent/06-notice-index", "id": "empty", "query": "state=empty", "screenshot": "preview-empty.png" },
+    { "page": "parent/08-leave-index", "id": "empty", "query": "state=empty", "screenshot": "preview-empty.png" },
+    { "page": "parent/09-leave-create", "id": "error", "query": "state=error", "screenshot": "preview-error.png" },
+    { "page": "parent/10-leave-detail", "id": "cancelled", "query": "state=cancelled", "screenshot": "preview-cancelled.png" },
+    { "page": "parent/11-growth", "id": "empty", "query": "state=empty", "screenshot": "preview-empty.png" },
+    { "page": "parent/15-album-index", "id": "empty", "query": "state=empty", "screenshot": "preview-empty.png" },
+    { "page": "parent/17-pickup", "id": "away", "query": "state=away", "screenshot": "preview-away.png" },
+    { "page": "parent/17-pickup", "id": "done", "query": "state=done", "screenshot": "preview-done.png" },
+    { "page": "parent/19-pickup-authorized", "id": "empty", "query": "state=empty", "screenshot": "preview-empty.png" },
+    { "page": "parent/19-pickup-authorized", "id": "detail", "query": "state=detail", "screenshot": "preview-detail.png" },
+    { "page": "parent/21-tasks", "id": "empty", "query": "state=empty", "screenshot": "preview-empty.png" },
+    { "page": "parent/30-messages", "id": "empty", "query": "state=empty", "screenshot": "preview-empty.png" },
+    { "page": "parent/30-messages", "id": "detail", "query": "state=detail", "screenshot": "preview-detail.png" }
+  ],
+  "pages": [
+    {
+      "id": "parent/01-home",
+      "app": "parent",
+      "no": "01",
+      "slug": "01-home",
+      "title": "首页",
+      "group": "核心页面",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/01-home",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" }
+      ],
+      "stateStatus": "inventory",
+      "params": ["from=01", "record=tableware", "demo_state"],
+      "contract": { "files": ["backend/api/api-parent/01-home.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "tab 1；通知与成长入口带 from/record；通知角标读 demo_state。"
+    },
+    {
+      "id": "parent/11-growth",
+      "app": "parent",
+      "no": "11",
+      "slug": "11-growth",
+      "title": "成长时光",
+      "group": "核心页面",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/11-growth",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" },
+        { "id": "empty", "query": "state=empty", "kind": "contract" },
+        { "id": "photo", "query": "state=photo", "kind": "review" }
+      ],
+      "stateStatus": "inventory",
+      "params": ["demo_state"],
+      "contract": { "files": ["backend/api/api-parent/04-growth.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "tab 2；空态为契约态；照片查看为评审补充态，不计入 13 个契约状态。"
+    },
+    {
+      "id": "parent/17-pickup",
+      "app": "parent",
+      "no": "17",
+      "slug": "17-pickup",
+      "title": "接送",
+      "group": "核心页面",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/17-pickup",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" },
+        { "id": "away", "query": "state=away", "kind": "contract" },
+        { "id": "done", "query": "state=done", "kind": "contract" }
+      ],
+      "stateStatus": "inventory",
+      "params": ["demo_state"],
+      "contract": { "files": ["backend/api/api-parent/05-pickup.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "tab 3；未入园/已接走两态为契约态。"
+    },
+    {
+      "id": "parent/31-profile",
+      "app": "parent",
+      "no": "31",
+      "slug": "31-profile",
+      "title": "我的",
+      "group": "核心页面",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/31-profile",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" },
+        { "id": "switch", "query": "state=switch", "kind": "review" }
+      ],
+      "stateStatus": "inventory",
+      "params": ["state=switch", "demo_state"],
+      "contract": { "files": ["backend/api/api-common.md", "backend/api/api-parent/09-student.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "tab 4；切换孩子为评审补充态；v1 不展示积分/成长报告/反馈入口。"
+    },
+    {
+      "id": "parent/02-login",
+      "app": "parent",
+      "no": "02",
+      "slug": "02-login",
+      "title": "登录",
+      "group": "登录与协议",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/02-login",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" }
+      ],
+      "stateStatus": "inventory",
+      "params": [],
+      "contract": { "files": ["backend/api/api-common.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "静默登录入口；品牌 mark 只在登录/账号页出现。"
+    },
+    {
+      "id": "parent/03-bind",
+      "app": "parent",
+      "no": "03",
+      "slug": "03-bind",
+      "title": "绑定孩子",
+      "group": "登录与协议",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/03-bind",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" },
+        { "id": "bound", "query": "state=bound", "kind": "review" },
+        { "id": "success", "query": "state=success", "kind": "review" }
+      ],
+      "stateStatus": "inventory",
+      "params": [],
+      "contract": { "files": ["backend/api/api-common.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "重复绑定是独立错误态（#217）；成功态不显示关系。"
+    },
+    {
+      "id": "parent/04-consent",
+      "app": "parent",
+      "no": "04",
+      "slug": "04-consent",
+      "title": "同意与协议",
+      "group": "登录与协议",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/04-consent",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" }
+      ],
+      "stateStatus": "inventory",
+      "params": [],
+      "contract": { "files": ["backend/api/api-common.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "首次进入的同意链路。"
+    },
+    {
+      "id": "parent/05-policy",
+      "app": "parent",
+      "no": "05",
+      "slug": "05-policy",
+      "title": "政策全文",
+      "group": "登录与协议",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/05-policy",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" }
+      ],
+      "stateStatus": "inventory",
+      "params": [],
+      "contract": { "files": ["backend/api/api-common.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "长文页，无业务动作。"
+    },
+    {
+      "id": "parent/06-notice-index",
+      "app": "parent",
+      "no": "06",
+      "slug": "06-notice-index",
+      "title": "通知列表",
+      "group": "通知与请假",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/06-notice-index",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" },
+        { "id": "empty", "query": "state=empty", "kind": "contract" },
+        { "id": "filter-pending", "query": "filter=pending", "kind": "v1" },
+        { "id": "confirmed", "query": "state=confirmed", "kind": "v1" }
+      ],
+      "stateStatus": "inventory",
+      "params": ["notice=<id>", "filter=pending", "state=confirmed", "demo_state"],
+      "contract": { "files": ["backend/api/api-parent/02-notice.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "v1 只做已读+确认；无报名入口；待我确认筛选含未读未确认；07 确认后卡片转已确认。"
+    },
+    {
+      "id": "parent/07-notice-detail",
+      "app": "parent",
+      "no": "07",
+      "slug": "07-notice-detail",
+      "title": "通知详情（只读）",
+      "group": "通知与请假",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/07-notice-detail",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" }
+      ],
+      "stateStatus": "inventory",
+      "params": ["notice=<id>", "from=01|26|06", "variant=signup（B/C，不进 v1）", "demo_state"],
+      "contract": { "files": ["backend/api/api-parent/02-notice.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "默认只读；?variant=signup 是 B/C 参考深链，不进 v1 构建/画廊/通过数。"
+    },
+    {
+      "id": "parent/07a-notice-confirm",
+      "app": "parent",
+      "no": "07a",
+      "slug": "07a-notice-confirm",
+      "title": "确认收到",
+      "group": "通知与请假",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/07a-notice-confirm",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" },
+        { "id": "confirmed", "query": "state=confirmed", "kind": "v1" },
+        { "id": "submitting", "query": "state=submitting", "kind": "v1" },
+        { "id": "error", "query": "state=error", "kind": "v1" },
+        { "id": "revoked", "query": "state=revoked", "kind": "v1" }
+      ],
+      "stateStatus": "notes",
+      "params": ["notice=<id>", "state=confirmed|submitting|error|revoked", "demo_state"],
+      "contract": { "files": ["backend/api/api-parent/02-notice.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "need_confirm 通知的确认页；确认写 demo_state，回写 06/01/30；读态与确认态分离。"
+    },
+    {
+      "id": "parent/08-leave-index",
+      "app": "parent",
+      "no": "08",
+      "slug": "08-leave-index",
+      "title": "请假记录",
+      "group": "通知与请假",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/08-leave-index",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" },
+        { "id": "empty", "query": "state=empty", "kind": "contract" }
+      ],
+      "stateStatus": "inventory",
+      "params": ["record=<id>", "status=<status>", "demo_state"],
+      "contract": { "files": ["backend/api/api-parent/03-leave.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "卡片带 record/status；读 leave.<record>.status 显示已取消等状态。"
+    },
+    {
+      "id": "parent/09-leave-create",
+      "app": "parent",
+      "no": "09",
+      "slug": "09-leave-create",
+      "title": "新建请假",
+      "group": "通知与请假",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/09-leave-create",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" },
+        { "id": "error", "query": "state=error", "kind": "contract" }
+      ],
+      "stateStatus": "inventory",
+      "params": ["demo_state"],
+      "contract": { "files": ["backend/api/api-parent/03-leave.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "校验错误态为契约态；提交后回 08/10 链路。"
+    },
+    {
+      "id": "parent/10-leave-detail",
+      "app": "parent",
+      "no": "10",
+      "slug": "10-leave-detail",
+      "title": "请假详情",
+      "group": "通知与请假",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/10-leave-detail",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" },
+        { "id": "cancelled", "query": "state=cancelled", "kind": "contract" }
+      ],
+      "stateStatus": "inventory",
+      "params": ["record=<id>", "status=<status>", "state=cancelled", "demo_state"],
+      "contract": { "files": ["backend/api/api-parent/03-leave.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "状态优先级：显式 state=cancelled > DemoState leave.<record>.status > URL status；撤回写 leave.<record>.status=cancelled。"
+    },
+    {
+      "id": "parent/12-growth-detail",
+      "app": "parent",
+      "no": "12",
+      "slug": "12-growth-detail",
+      "title": "成长详情",
+      "group": "成长与相册",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/12-growth-detail",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" }
+      ],
+      "stateStatus": "inventory",
+      "params": ["record=tableware", "from=01", "demo_state"],
+      "contract": { "files": ["backend/api/api-parent/04-growth.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "从 01/11 进入；record=tableware 内容；返回按 from=01 回 01，否则回 11。"
+    },
+    {
+      "id": "parent/13-growth-album",
+      "app": "parent",
+      "no": "13",
+      "slug": "13-growth-album",
+      "title": "成长相册",
+      "group": "成长与相册",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/13-growth-album",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" }
+      ],
+      "stateStatus": "inventory",
+      "params": ["demo_state"],
+      "contract": { "files": ["backend/api/api-parent/04-growth.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "入口在 11 生长时光；不是班级相册（15）。"
+    },
+    {
+      "id": "parent/15-album-index",
+      "app": "parent",
+      "no": "15",
+      "slug": "15-album-index",
+      "title": "班级相册",
+      "group": "成长与相册",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/15-album-index",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" },
+        { "id": "empty", "query": "state=empty", "kind": "contract" }
+      ],
+      "stateStatus": "inventory",
+      "params": ["album=<id>", "demo_state"],
+      "contract": { "files": ["backend/api/api-parent/13-class-albums.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "所有相册卡带 album=<id>；空态 CTA 回 01。"
+    },
+    {
+      "id": "parent/16-album-detail",
+      "app": "parent",
+      "no": "16",
+      "slug": "16-album-detail",
+      "title": "相册详情",
+      "group": "成长与相册",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/16-album-detail",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" }
+      ],
+      "stateStatus": "inventory",
+      "params": ["album=<id>", "demo_state"],
+      "contract": { "files": ["backend/api/api-parent/13-class-albums.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "按 album=<id> 显示对应相册；返回 15；照片查看器。"
+    },
+    {
+      "id": "parent/18-pickup-qrcode",
+      "app": "parent",
+      "no": "18",
+      "slug": "18-pickup-qrcode",
+      "title": "接送二维码",
+      "group": "接送与授权人",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/18-pickup-qrcode",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" }
+      ],
+      "stateStatus": "inventory",
+      "params": ["demo_state"],
+      "contract": { "files": ["backend/api/api-parent/05-pickup.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "当日有效，核验后失效；无截图不可用文案。"
+    },
+    {
+      "id": "parent/19-pickup-authorized",
+      "app": "parent",
+      "no": "19",
+      "slug": "19-pickup-authorized",
+      "title": "接送管理",
+      "group": "接送与授权人",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/19-pickup-authorized",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" },
+        { "id": "empty", "query": "state=empty", "kind": "contract" },
+        { "id": "detail", "query": "state=detail", "kind": "contract" }
+      ],
+      "stateStatus": "inventory",
+      "params": ["demo_state"],
+      "contract": { "files": ["backend/api/api-parent/05-pickup.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "授权详情 sheet 为契约态；删除提示今日已指定接走人会失效。"
+    },
+    {
+      "id": "parent/20-pickup-authorized-create",
+      "app": "parent",
+      "no": "20",
+      "slug": "20-pickup-authorized-create",
+      "title": "新增授权人",
+      "group": "接送与授权人",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/20-pickup-authorized-create",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" },
+        { "id": "edit", "query": "mode=edit", "kind": "review" }
+      ],
+      "stateStatus": "inventory",
+      "params": ["mode=edit", "demo_state"],
+      "contract": { "files": ["backend/api/api-parent/05-pickup.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "身份证选填；5 个授权范围开关；mode=edit 为编辑示意，实际需按授权人 id 预填。"
+    },
+    {
+      "id": "parent/21-tasks",
+      "app": "parent",
+      "no": "21",
+      "slug": "21-tasks",
+      "title": "亲子任务（记录型）",
+      "group": "任务与班级",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/21-tasks",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "fixture=record", "kind": "default" },
+        { "id": "empty", "query": "state=empty", "kind": "contract" },
+        { "id": "unbound", "query": "fixture=record&state=unbound", "kind": "review" },
+        { "id": "duoduo", "query": "fixture=record&state=duoduo", "kind": "review" }
+      ],
+      "stateStatus": "inventory",
+      "params": ["task=<id>", "fixture=record", "demo_state"],
+      "contract": { "files": ["backend/api/api-parent/06-task.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "v1 只展示记录型任务；任务墙 23 为 hidden；卡片带 task=<id>，返回链路按 from。"
+    },
+    {
+      "id": "parent/22-tasks-detail",
+      "app": "parent",
+      "no": "22",
+      "slug": "22-tasks-detail",
+      "title": "任务详情（记录型）",
+      "group": "任务与班级",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/22-tasks-detail",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "fixture=record", "kind": "default" },
+        { "id": "ready", "query": "fixture=record&state=ready", "kind": "v1" },
+        { "id": "waiting", "query": "fixture=record&state=waiting", "kind": "v1" },
+        { "id": "responded", "query": "fixture=record&state=responded", "kind": "v1" },
+        { "id": "edit", "query": "fixture=record&state=edit", "kind": "v1" },
+        { "id": "ended-missing", "query": "fixture=record&state=ended-missing", "kind": "v1" },
+        { "id": "ended-unanswered", "query": "fixture=record&state=ended-unanswered", "kind": "v1" },
+        { "id": "ended-answered", "query": "fixture=record&state=ended-answered", "kind": "v1" },
+        { "id": "unbound", "query": "fixture=record&state=unbound", "kind": "v1" },
+        { "id": "missing", "query": "fixture=record&state=missing", "kind": "v1" },
+        { "id": "duoduo", "query": "fixture=record&state=pending&child=duoduo", "kind": "v1" },
+        { "id": "waiting-edited", "query": "fixture=record&state=waiting-edited", "kind": "v1" },
+        { "id": "withdrawn", "query": "fixture=record&state=withdrawn", "kind": "v1" },
+        { "id": "late", "query": "fixture=record&state=late", "kind": "review" },
+        { "id": "late-waiting", "query": "fixture=record&state=late-waiting", "kind": "review" }
+      ],
+      "stateStatus": "inventory",
+      "params": ["task=<id>", "state=...", "demo_state"],
+      "contract": { "files": ["backend/api/api-parent/06-task.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "终态优先：responded 等终态覆盖 task.<id>.status=waiting；提交写 task.<id>.status=waiting；撤回保留历史。"
+    },
+    {
+      "id": "parent/25-class",
+      "app": "parent",
+      "no": "25",
+      "slug": "25-class",
+      "title": "班级信息",
+      "group": "任务与班级",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/25-class",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" }
+      ],
+      "stateStatus": "inventory",
+      "params": ["demo_state"],
+      "contract": { "files": ["backend/api/api-parent/08-class.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "班级信息与教师展示。"
+    },
+    {
+      "id": "parent/26-calendar",
+      "app": "parent",
+      "no": "26",
+      "slug": "26-calendar",
+      "title": "班级日历",
+      "group": "任务与班级",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/26-calendar",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" }
+      ],
+      "stateStatus": "inventory",
+      "params": ["from=26", "demo_state"],
+      "contract": { "files": ["backend/api/api-parent/08-class.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "11/14 运动会议程卡 → 07 时带 from=26，返回 26。"
+    },
+    {
+      "id": "parent/27-student",
+      "app": "parent",
+      "no": "27",
+      "slug": "27-student",
+      "title": "幼儿信息",
+      "group": "档案与设置",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/27-student",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" }
+      ],
+      "stateStatus": "inventory",
+      "params": ["demo_state"],
+      "contract": { "files": ["backend/api/api-parent/09-student.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "幼儿档案；性别/年龄/班级为真实字段。"
+    },
+    {
+      "id": "parent/29-settings",
+      "app": "parent",
+      "no": "29",
+      "slug": "29-settings",
+      "title": "设置",
+      "group": "档案与设置",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/29-settings",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" }
+      ],
+      "stateStatus": "inventory",
+      "params": ["demo_state"],
+      "contract": { "files": ["backend/api/api-parent/11-settings.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "设置项与免打扰；不含隐藏页入口。"
+    },
+    {
+      "id": "parent/30-messages",
+      "app": "parent",
+      "no": "30",
+      "slug": "30-messages",
+      "title": "消息",
+      "group": "档案与设置",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/30-messages",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" },
+        { "id": "empty", "query": "state=empty", "kind": "contract" },
+        { "id": "detail", "query": "state=detail", "kind": "contract" },
+        { "id": "duoduo", "query": "child=duoduo", "kind": "review" }
+      ],
+      "stateStatus": "inventory",
+      "params": ["task=<id>", "notice=<id>", "demo_state"],
+      "contract": { "files": ["backend/api/api-common.md", "backend/api/api-parent/01-home.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "消息详情 sheet；点击先标已读；任务回应卡按 taskId 进 22 对应状态，通知卡进 07/07a。"
+    },
+    {
+      "id": "parent/32-unavailable",
+      "app": "parent",
+      "no": "32",
+      "slug": "32-unavailable",
+      "title": "暂未开放",
+      "group": "档案与设置",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/32-unavailable",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" }
+      ],
+      "stateStatus": "inventory",
+      "params": [],
+      "contract": { "files": [], "status": "none" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "hidden 4 页直达兜底；唯一动作返回首页；不出现敬请期待/即将上线。"
+    },
+    {
+      "id": "parent/14-growth-report",
+      "app": "parent",
+      "no": "14",
+      "slug": "14-growth-report",
+      "title": "成长报告",
+      "group": "hidden",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/14-growth-report",
+      "scope": "hidden",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" }
+      ],
+      "stateStatus": "frozen",
+      "params": [],
+      "contract": { "files": ["backend/api/api-parent/04-growth.md"], "status": "hidden-frozen" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "not-in-v1", "ids": [] },
+      "excluded": {
+        "fromV1": true,
+        "guardTarget": "parent/32-unavailable",
+        "reason": "v1 不做成长报告；保留文件，入口下线，直达落 32。"
+      },
+      "notes": "hidden 4 页之一。"
+    },
+    {
+      "id": "parent/23-tasks-wall",
+      "app": "parent",
+      "no": "23",
+      "slug": "23-tasks-wall",
+      "title": "班级墙",
+      "group": "hidden",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/23-tasks-wall",
+      "scope": "hidden",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" }
+      ],
+      "stateStatus": "frozen",
+      "params": [],
+      "contract": { "files": ["backend/api/api-parent/06-task.md"], "status": "hidden-frozen" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "not-in-v1", "ids": [] },
+      "excluded": {
+        "fromV1": true,
+        "guardTarget": "parent/32-unavailable",
+        "reason": "任务墙不在 v1；保留文件，入口下线，直达落 32。"
+      },
+      "notes": "hidden 4 页之一。"
+    },
+    {
+      "id": "parent/24-points",
+      "app": "parent",
+      "no": "24",
+      "slug": "24-points",
+      "title": "积分与成就",
+      "group": "hidden",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/24-points",
+      "scope": "hidden",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" }
+      ],
+      "stateStatus": "frozen",
+      "params": [],
+      "contract": { "files": ["backend/api/api-parent/07-points.md"], "status": "hidden-frozen" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "not-in-v1", "ids": [] },
+      "excluded": {
+        "fromV1": true,
+        "guardTarget": "parent/32-unavailable",
+        "reason": "积分不在 v1；保留文件，入口下线，直达落 32。"
+      },
+      "notes": "hidden 4 页之一。"
+    },
+    {
+      "id": "parent/28-feedback",
+      "app": "parent",
+      "no": "28",
+      "slug": "28-feedback",
+      "title": "意见反馈",
+      "group": "hidden",
+      "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/28-feedback",
+      "scope": "hidden",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" }
+      ],
+      "stateStatus": "frozen",
+      "params": [],
+      "contract": { "files": ["backend/api/api-parent/10-feedback.md"], "status": "hidden-frozen" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "not-in-v1", "ids": [] },
+      "excluded": {
+        "fromV1": true,
+        "guardTarget": "parent/32-unavailable",
+        "reason": "反馈不在 v1；保留文件，入口下线，直达落 32。"
+      },
+      "notes": "hidden 4 页之一。"
+    },
+    {
+      "id": "teacher/01-growth-create",
+      "app": "teacher",
+      "no": "01",
+      "slug": "01-growth-create",
+      "title": "写成长记录",
+      "group": "v1",
+      "design": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/01-growth-create",
+      "scope": "v1",
+      "states": [
+        { "id": "empty", "query": "", "kind": "default" },
+        { "id": "ready", "query": "state=ready", "kind": "v1" },
+        { "id": "published", "query": "state=published", "kind": "v1" },
+        { "id": "edit", "query": "id=101&state=edit", "kind": "v1" }
+      ],
+      "stateStatus": "notes",
+      "params": ["from=02", "id=<record>", "state=edit", "teacher_state"],
+      "contract": { "files": ["backend/api/api-teacher/06-growth.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "发布后只显示已发布/给谁，不显示已读；编辑只纠错；append 回落默认。"
+    },
+    {
+      "id": "teacher/02-home-feed",
+      "app": "teacher",
+      "no": "02",
+      "slug": "02-home-feed",
+      "title": "工作台 · 学生作品流",
+      "group": "v1",
+      "design": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/02-home-feed",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" },
+        { "id": "todos", "query": "sheet=todos", "kind": "v1" },
+        { "id": "roster", "query": "sheet=roster", "kind": "v1" }
+      ],
+      "stateStatus": "notes",
+      "params": ["sheet=todos|roster", "teacher_state"],
+      "contract": { "files": ["backend/api/api-teacher/03-home.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "3 件待处理；两种通知口径；下钻 08 filter=pending / 08b tab=unconfirmed / 01 from=02。"
+    },
+    {
+      "id": "teacher/08-notice-index",
+      "app": "teacher",
+      "no": "08",
+      "slug": "08-notice-index",
+      "title": "通知列表",
+      "group": "v1",
+      "design": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08-notice-index",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" },
+        { "id": "empty", "query": "state=empty", "kind": "v1" },
+        { "id": "filter-empty", "query": "state=filter-empty", "kind": "v1" },
+        { "id": "detail-sheet", "query": "state=detail-sheet", "kind": "v1" },
+        { "id": "read-status-sheet", "query": "state=read-status-sheet", "kind": "v1" },
+        { "id": "remind-success", "query": "state=remind-success", "kind": "v1" },
+        { "id": "error", "query": "state=error", "kind": "v1" }
+      ],
+      "stateStatus": "notes",
+      "params": ["from=02", "filter=pending", "id=<notice>", "teacher_state"],
+      "contract": { "files": ["backend/api/api-teacher/04-notices.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "发送失败 207 → 08a?id=207；撤回/删除回写 notice.<id>.status；卡片进 08a 带 id。"
+    },
+    {
+      "id": "teacher/08a-notice-detail",
+      "app": "teacher",
+      "no": "08a",
+      "slug": "08a-notice-detail",
+      "title": "通知详情",
+      "group": "v1",
+      "design": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08a-notice-detail",
+      "scope": "v1",
+      "states": [
+        { "id": "published", "query": "id=202", "kind": "default" },
+        { "id": "draft", "query": "id=204", "kind": "v1" },
+        { "id": "scheduled", "query": "id=205", "kind": "v1" },
+        { "id": "revoked", "query": "id=206", "kind": "v1" },
+        { "id": "share", "query": "id=202&state=share", "kind": "v1" },
+        { "id": "revoke-confirm", "query": "id=202&state=revoke-confirm", "kind": "v1" },
+        { "id": "delete-confirm", "query": "id=204&state=delete-confirm", "kind": "v1" },
+        { "id": "cancel-confirm", "query": "id=205&state=cancel-confirm", "kind": "v1" },
+        { "id": "attachment", "query": "id=202&state=attachment", "kind": "v1" },
+        { "id": "error", "query": "state=error", "kind": "v1" }
+      ],
+      "stateStatus": "notes",
+      "params": ["id=202|204|205|206|207", "state=share|revoke-confirm|delete-confirm|cancel-confirm|attachment|error", "teacher_state"],
+      "contract": { "files": ["backend/api/api-teacher/04-notices.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "撤回/删除 commit notice.<id>.status；返回 08；未知 id 回落 202，未知 state 留默认详情。"
+    },
+    {
+      "id": "teacher/08b-notice-receipts",
+      "app": "teacher",
+      "no": "08b",
+      "slug": "08b-notice-receipts",
+      "title": "查看回执",
+      "group": "v1",
+      "design": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08b-notice-receipts",
+      "scope": "v1",
+      "states": [
+        { "id": "unread", "query": "id=202", "kind": "default" },
+        { "id": "unconfirmed", "query": "id=202&tab=unconfirmed", "kind": "v1" },
+        { "id": "confirmed", "query": "id=202&tab=confirmed", "kind": "v1" },
+        { "id": "read", "query": "id=202&tab=read", "kind": "v1" },
+        { "id": "search-empty", "query": "id=202&q=zzz", "kind": "v1" },
+        { "id": "remind-success", "query": "id=202&tab=unconfirmed&state=remind-success", "kind": "v1" },
+        { "id": "no-confirm", "query": "id=201", "kind": "v1" },
+        { "id": "no-stats", "query": "id=204", "kind": "v1" },
+        { "id": "send-failed", "query": "id=207", "kind": "v1" },
+        { "id": "error", "query": "state=error", "kind": "v1" }
+      ],
+      "stateStatus": "notes",
+      "params": ["id=202|201|204|205|207", "tab=unread|unconfirmed|confirmed|read", "q=<name>", "state=remind-success|error", "teacher_state"],
+      "contract": { "files": ["backend/api/api-teacher/04-notices.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "待确认 tab 只分享，不做站内提醒；已读未确认没有站内提醒；未知 tab 回 unread。"
+    },
+    {
+      "id": "teacher/09-tasks-index",
+      "app": "teacher",
+      "no": "09",
+      "slug": "09-tasks-index",
+      "title": "亲子任务",
+      "group": "v1",
+      "design": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/09-tasks-index",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" },
+        { "id": "active", "query": "state=active", "kind": "v1" },
+        { "id": "pending", "query": "state=pending", "kind": "v1" },
+        { "id": "todo", "query": "state=todo", "kind": "v1" },
+        { "id": "ended", "query": "state=ended", "kind": "v1" },
+        { "id": "empty", "query": "state=empty", "kind": "v1" },
+        { "id": "light", "query": "fixture=light", "kind": "fixture" }
+      ],
+      "stateStatus": "notes",
+      "params": ["from=09", "id=301|302|303|304", "teacher_state"],
+      "contract": { "files": ["backend/api/api-teacher/09-class-and-tasks.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "4 条任务 301-304；点卡进 10?id&from=09；回应状态写 task.<id>.responded，列表待回应随之减少。"
+    },
+    {
+      "id": "teacher/10-tasks-detail",
+      "app": "teacher",
+      "no": "10",
+      "slug": "10-tasks-detail",
+      "title": "亲子任务详情",
+      "group": "v1",
+      "design": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail",
+      "scope": "v1",
+      "states": [
+        { "id": "pending", "query": "", "kind": "default" },
+        { "id": "parent-withdrawn", "query": "state=parent-withdrawn", "kind": "v1" },
+        { "id": "select", "query": "state=select", "kind": "v1" },
+        { "id": "batch-sticker", "query": "state=batch-sticker", "kind": "v1" },
+        { "id": "batch-result", "query": "state=batch-result", "kind": "v1" },
+        { "id": "batch-partial", "query": "state=batch-partial", "kind": "v1" },
+        { "id": "submitted", "query": "state=submitted", "kind": "v1" },
+        { "id": "modified", "query": "state=submitted&checkin=407", "kind": "v1" },
+        { "id": "sheet", "query": "state=sheet", "kind": "v1" },
+        { "id": "voice-text", "query": "state=voice-text", "kind": "v1" },
+        { "id": "closed", "query": "state=closed", "kind": "v1" },
+        { "id": "closed-next", "query": "state=closed-next", "kind": "v1" },
+        { "id": "supplement", "query": "state=supplement", "kind": "v1" },
+        { "id": "supplement-sent", "query": "state=supplement-sent", "kind": "v1" },
+        { "id": "missing", "query": "state=missing", "kind": "v1" },
+        { "id": "invite-roster", "query": "state=invite-roster", "kind": "v1" },
+        { "id": "no-submissions", "query": "state=no-submissions", "kind": "v1" },
+        { "id": "share-card", "query": "state=share-card", "kind": "v1" },
+        { "id": "remind-confirm", "query": "state=remind-confirm", "kind": "bc" },
+        { "id": "remind-sending", "query": "state=remind-sending", "kind": "bc" },
+        { "id": "remind-success", "query": "state=remind-success", "kind": "bc" },
+        { "id": "remind-partial", "query": "state=remind-partial", "kind": "bc" },
+        { "id": "remind-unbound", "query": "state=remind-unbound", "kind": "bc" },
+        { "id": "end-confirm", "query": "state=end-confirm", "kind": "bc" },
+        { "id": "ended", "query": "state=ended", "kind": "bc" },
+        { "id": "withdraw-confirm", "query": "state=withdraw-confirm", "kind": "bc" },
+        { "id": "withdrawn", "query": "state=withdrawn", "kind": "bc" }
+      ],
+      "stateStatus": "notes",
+      "params": ["from=09", "id=301|302|303|304", "checkin=407", "state=...", "teacher_state"],
+      "contract": { "files": ["backend/api/api-teacher/09-class-and-tasks.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "302/303/304 身份由 id 决定，未知 id 回落 301；回应 commit task.<id>.responded；B/C 状态只作参考。"
+    },
+    {
+      "id": "teacher/10a-tasks-create",
+      "app": "teacher",
+      "no": "10a",
+      "slug": "10a-tasks-create",
+      "title": "亲子任务创建 / 编辑",
+      "group": "v1",
+      "design": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10a-tasks-create",
+      "scope": "v1",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" },
+        { "id": "filled", "query": "state=filled", "kind": "v1" },
+        { "id": "picker", "query": "state=picker", "kind": "v1" },
+        { "id": "edit", "query": "id=301&state=edit", "kind": "v1" },
+        { "id": "edit-locked", "query": "id=301&state=edit-locked", "kind": "v1" },
+        { "id": "updated", "query": "id=301&state=updated", "kind": "v1" },
+        { "id": "created", "query": "state=created", "kind": "v1" },
+        { "id": "created-individual", "query": "state=created-individual", "kind": "v1" },
+        { "id": "share-card", "query": "state=share-card", "kind": "v1" },
+        { "id": "share-card-individual", "query": "state=share-card-individual", "kind": "v1" },
+        { "id": "error", "query": "state=error", "kind": "v1" },
+        { "id": "late", "query": "state=late", "kind": "bc" }
+      ],
+      "stateStatus": "notes",
+      "params": ["id=301|302|303", "state=edit|edit-locked|...", "from=09", "teacher_state"],
+      "contract": { "files": ["backend/api/api-teacher/09-class-and-tasks.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "notes": "新建/分享态无查看任务，显示去任务列表；编辑态按 id 打开对应任务（301/302/303）；B/C 仅参考。"
+    },
+    {
+      "id": "teacher/03-notice-create",
+      "app": "teacher",
+      "no": "03",
+      "slug": "03-notice-create",
+      "title": "通知发布",
+      "group": "baseline",
+      "design": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/03-notice-create",
+      "scope": "baseline",
+      "states": [],
+      "stateStatus": "frozen",
+      "params": ["id=206&state=resend"],
+      "contract": { "files": ["backend/api/api-teacher/04-notices.md"], "status": "baseline-frozen" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "frozen", "ids": [] },
+      "notes": "baseline 7 页之一；源码 hash 由 baseline-lock.json 锁定，不计入 8 v1。"
+    },
+    {
+      "id": "teacher/03a-notice-preview",
+      "app": "teacher",
+      "no": "03a",
+      "slug": "03a-notice-preview",
+      "title": "通知预览",
+      "group": "baseline",
+      "design": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/03a-notice-preview",
+      "scope": "baseline",
+      "states": [],
+      "stateStatus": "frozen",
+      "params": [],
+      "contract": { "files": ["backend/api/api-teacher/04-notices.md"], "status": "baseline-frozen" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "frozen", "ids": [] },
+      "notes": "baseline 7 页之一。"
+    },
+    {
+      "id": "teacher/03b-notice-templates",
+      "app": "teacher",
+      "no": "03b",
+      "slug": "03b-notice-templates",
+      "title": "通知模板",
+      "group": "baseline",
+      "design": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/03b-notice-templates",
+      "scope": "baseline",
+      "states": [],
+      "stateStatus": "frozen",
+      "params": [],
+      "contract": { "files": ["backend/api/api-teacher/04-notices.md"], "status": "baseline-frozen" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "frozen", "ids": [] },
+      "notes": "baseline 7 页之一。"
+    },
+    {
+      "id": "teacher/04-checkin",
+      "app": "teacher",
+      "no": "04",
+      "slug": "04-checkin",
+      "title": "晨检点名",
+      "group": "baseline",
+      "design": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/04-checkin",
+      "scope": "baseline",
+      "states": [],
+      "stateStatus": "frozen",
+      "params": [],
+      "contract": { "files": ["backend/api/api-doctor/01-health.md"], "status": "baseline-frozen" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "frozen", "ids": [] },
+      "notes": "baseline 7 页之一；旧 PNG 与源码不同步为历史遗留，本轮冻结。"
+    },
+    {
+      "id": "teacher/05-pickup",
+      "app": "teacher",
+      "no": "05",
+      "slug": "05-pickup",
+      "title": "接送核验",
+      "group": "baseline",
+      "design": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/05-pickup",
+      "scope": "baseline",
+      "states": [],
+      "stateStatus": "frozen",
+      "params": [],
+      "contract": { "files": ["backend/api/api-teacher/07-pickup.md"], "status": "baseline-frozen" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "frozen", "ids": [] },
+      "notes": "baseline 7 页之一；旧 PNG 与源码不同步为历史遗留，本轮冻结。"
+    },
+    {
+      "id": "teacher/06-growth-index",
+      "app": "teacher",
+      "no": "06",
+      "slug": "06-growth-index",
+      "title": "成长记录列表",
+      "group": "baseline",
+      "design": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/06-growth-index",
+      "scope": "baseline",
+      "states": [],
+      "stateStatus": "frozen",
+      "params": [],
+      "contract": { "files": ["backend/api/api-teacher/06-growth.md"], "status": "baseline-frozen" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "frozen", "ids": [] },
+      "notes": "baseline 7 页之一。"
+    },
+    {
+      "id": "teacher/07-growth-detail",
+      "app": "teacher",
+      "no": "07",
+      "slug": "07-growth-detail",
+      "title": "成长记录详情",
+      "group": "baseline",
+      "design": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/07-growth-detail",
+      "scope": "baseline",
+      "states": [],
+      "stateStatus": "frozen",
+      "params": [],
+      "contract": { "files": ["backend/api/api-teacher/06-growth.md"], "status": "baseline-frozen" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "frozen", "ids": [] },
+      "notes": "baseline 7 页之一；旧 PNG 与源码不同步为历史遗留，本轮冻结。"
+    }
+  ]
+}
