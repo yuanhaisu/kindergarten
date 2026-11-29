@@ -1,0 +1,84 @@
+{
+  "title": "流感疫苗接种安排 · 通知",
+  "h1": [
+    "流感疫苗接种安排"
+  ],
+  "h2": [],
+  "h3": [],
+  "bodyText": "10:20 通知 园所通知 · 昨天 16:20 流感疫苗接种安排 王 王老师 小一班 · 配班 本周四上午社区卫生服务中心到园接种，请填写知情同意书，由孩子周一带来。 接种当天请让孩子吃早餐，穿宽松袖口的上衣；如有发热或不适，请提前告知老师。 已读 · 今天 10:20 该通知已撤回，无需确认。 知情同意书.jpg 图片 · 340 KB 如有疑问，可以在班级群里直接问王老师。",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回通知列表"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "保存知情同意书"
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 通知 园所通知 · 昨天 16:20 流感疫苗接种安排 王 王老师 小一班 · 配班 本周四上午社区卫生服务中心到园接种，请填写知情同意书，由孩子周一带来。 接种当天请让孩子吃早餐，穿宽松袖口的上衣；如有发热或不适，请提前告知老师。 已读 · 今天 10:20 该通知已撤回，无需确认。 知情同意书.jpg 图片 · 340 KB 如有疑问，可以在",
+      "data-state": "revoked"
+    },
+    {
+      "tag": "header",
+      "text": "通知"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "header",
+      "text": "园所通知 · 昨天 16:20 流感疫苗接种安排 王 王老师 小一班 · 配班"
+    },
+    {
+      "tag": "h1",
+      "text": "流感疫苗接种安排"
+    },
+    {
+      "tag": "div",
+      "text": "王 王老师 小一班 · 配班"
+    },
+    {
+      "tag": "article",
+      "text": "本周四上午社区卫生服务中心到园接种，请填写知情同意书，由孩子周一带来。 接种当天请让孩子吃早餐，穿宽松袖口的上衣；如有发热或不适，请提前告知老师。"
+    },
+    {
+      "tag": "p",
+      "text": "已读 · 今天 10:20"
+    },
+    {
+      "tag": "p",
+      "text": "该通知已撤回，无需确认。"
+    },
+    {
+      "tag": "section",
+      "text": "知情同意书.jpg 图片 · 340 KB"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/07a-notice-confirm/index.html?state=revoked",
+  "state": {
+    "id": "revoked",
+    "query": "state=revoked",
+    "kind": "v1"
+  },
+  "screenshot": "docs\\product\\evidence\\parent-07a-notice-confirm\\revoked.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

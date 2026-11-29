@@ -1,0 +1,65 @@
+{
+  "title": "养成星球 · 老师端 · 秋游集合时间调整",
+  "h1": [
+    "通知详情"
+  ],
+  "h2": [
+    "秋游集合时间调整",
+    "撤回这条通知？",
+    "分享到班级群",
+    "附件"
+  ],
+  "h3": [
+    "附件（1）",
+    "读回执",
+    "通知标题"
+  ],
+  "bodyText": "10:20 通知详情 发送失败 · 小一班 活动 发送失败 秋游集合时间调整 小一班 · 王老师 · 原定 11月22日 09:00 发送 原定 11 月 22 日 09:00 发送，因天气原因调整集合时间。 定时发送失败：原定 11月22日 09:00 未送出。发送服务暂时不可用，通知未送出。家长端没有收到这条通知。 发送失败 · 未送达家长 删除 编辑 重试发送",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回通知列表"
+    },
+    {
+      "tag": "button",
+      "text": "删除",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "编辑",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "重试发送",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 通知详情 发送失败 · 小一班 活动 发送失败 秋游集合时间调整 小一班 · 王老师 · 原定 11月22日 09:00 发送 原定 11 月 22 日 09:00 发送，因天气原因调整集合时间。 定时发送失败：原定 11月22日 09:00 未送出。发送服务暂时不可用，通知未送出。家长端没有收到这条通知。 发送失败 · 未送达家长 删除 编辑 ",
+      "data-state": "default"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08a-notice-detail/index.html?id=207",
+  "state": {
+    "id": "failed",
+    "query": "id=207",
+    "kind": "variant"
+  },
+  "screenshot": "docs\\product\\evidence\\teacher-08a-notice-detail\\failed.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

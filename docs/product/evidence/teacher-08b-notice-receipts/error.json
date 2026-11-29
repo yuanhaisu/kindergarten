@@ -1,0 +1,59 @@
+{
+  "title": "养成星球 · 老师端 · 查看回执",
+  "h1": [
+    "查看回执"
+  ],
+  "h2": [
+    "未读家长",
+    "分享到班级群"
+  ],
+  "h3": [
+    "通知标题"
+  ],
+  "bodyText": "10:20 查看回执 秋季运动会通知 · 小一班 ! 回执没有加载出来 检查网络后再试一次，已经产生的回执不会丢失。 重试",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回通知详情"
+    },
+    {
+      "tag": "button",
+      "text": "重试",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [
+    {
+      "tag": "input",
+      "type": "search",
+      "name": null,
+      "placeholder": "搜索家长或幼儿姓名",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 查看回执 秋季运动会通知 · 小一班 ! 回执没有加载出来 检查网络后再试一次，已经产生的回执不会丢失。 重试",
+      "data-state": "default"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08b-notice-receipts/index.html?state=error",
+  "state": {
+    "id": "error",
+    "query": "state=error",
+    "kind": "v1"
+  },
+  "screenshot": "docs\\product\\evidence\\teacher-08b-notice-receipts\\error.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

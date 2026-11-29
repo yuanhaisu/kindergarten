@@ -1,0 +1,93 @@
+{
+  "title": "养成星球 · 老师端 · 秋季运动会通知 回执",
+  "h1": [
+    "查看回执"
+  ],
+  "h2": [
+    "已读家长",
+    "分享到班级群"
+  ],
+  "h3": [
+    "通知标题"
+  ],
+  "bodyText": "10:20 查看回执 秋季运动会通知 · 小一班 21 已读 7 未读 18 已确认 28 位家长账号 · 仅统计小程序内已读/已确认；班级群转发不计数。 未读 7 待确认家长 3 已确认 18 已读家长 21 已读家长 21 = 待确认家长 3 + 已确认 18；这里看全部读过的人。 已读家长 共 21 位 乐 乐乐妈妈 妈妈 幼儿 乐乐 · 小一班 已确认 11月18日 09:23 悦 悦悦妈妈 妈妈 幼儿 悦悦 · 小一班 已确认 11月18日 09:26 晨 晨晨爸爸 爸爸 幼儿 晨晨 · 小一班 已确认 11月18日 09:29 沐 沐沐妈妈 妈妈 幼儿 沐沐 · 小一班 已确认 11月18日 09:32 一 一诺妈妈 妈妈 幼儿 一诺 · 小一班 已确认 11月18日 09:35 小 小满爸爸 爸爸 幼儿 小满 · 小一班 已确认 11月18日 09:38 可 可可妈妈 妈妈 幼儿 可可 · 小一班 已确认 11月18日 09:41 木 木木爸爸 爸爸 幼儿 木木 · 小一班 已确认 11月18日 09:44 团 团团妈妈 妈妈 幼儿 团团 · 小一班 已确认 11月18日 09:47 圆 圆圆爸爸 爸爸 幼儿 圆圆 · 小一班 已确认 11月18日 09:50 小 小艺妈妈 妈妈 幼儿 小艺 · 小一班 已确认 11月18日 09:53 阳 阳阳爸爸 爸爸 幼儿 阳阳 · 小一班 已确认 11月18日 09:56 辰 辰辰妈妈 妈妈 幼儿 辰辰 · 小一班 已确认 11月18日 09:59 恬 恬恬妈妈 妈妈 幼儿 恬恬 · 小一班 已确认 11月18日 10:02 小 小舟爸爸 爸爸 幼儿 小舟 · 小一班 已确认 11月18日 10:05 宁 宁宁妈妈 妈妈 幼儿 宁宁 · 小一班 已确认 11月18日 10:08 笑 笑笑爸爸 爸爸 幼儿 笑笑 · 小一班 已确认 11月18日 10:11 星 星星妈妈 妈妈 幼儿 星星 · 小一班 已确认 11月18日 10:14 朵 朵朵妈妈 妈妈 幼儿 朵朵 · 小一班 待确认 11月18日 09:59 禾 禾禾爸爸 爸爸 幼儿 禾禾 · 小一班 待确认 11月18日 10:02 点 点点妈妈 妈妈 幼儿 点点 · 小一班 待确认 11月18日 10:05",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回通知详情"
+    },
+    {
+      "tag": "button",
+      "text": "未读 7",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "待确认家长 3",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "已确认 18",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "已读家长 21",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [
+    {
+      "tag": "input",
+      "type": "search",
+      "name": null,
+      "placeholder": "搜索家长或幼儿姓名",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 查看回执 秋季运动会通知 · 小一班 21 已读 7 未读 18 已确认 28 位家长账号 · 仅统计小程序内已读/已确认；班级群转发不计数。 未读 7 待确认家长 3 已确认 18 已读家长 21 已读家长 21 = 待确认家长 3 + 已确认 18；这里看全部读过的人。 已读家长 共 21 位 乐 乐乐妈妈 妈妈 幼儿 乐乐 · 小一班 已确",
+      "data-state": "default"
+    },
+    {
+      "tag": "button",
+      "text": "未读 7"
+    },
+    {
+      "tag": "button",
+      "text": "待确认家长 3"
+    },
+    {
+      "tag": "button",
+      "text": "已确认 18"
+    },
+    {
+      "tag": "button",
+      "text": "已读家长 21"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08b-notice-receipts/index.html?id=202&tab=read",
+  "state": {
+    "id": "read",
+    "query": "id=202&tab=read",
+    "kind": "v1"
+  },
+  "screenshot": "docs\\product\\evidence\\teacher-08b-notice-receipts\\read.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

@@ -67,9 +67,25 @@
 - `prd.lock.json` 已生成；`node docs/product/tools/prd-lock.mjs --check` PASS。
 - **DocGuard 试点结论**：`npx docguard-cli` v0.46.0 可运行，但对没有 `docguard:section` / canonical 结构的 PRD 返回 `sections: []`，`trace --matrix` 0 行；要生效需另建 `docs-canonical/` 与 `.docguard.json`。P1 不接 DocGuard 作门禁，先用 `prd-lock.mjs` 复刻其 lock/accept 语义；若 P2 后仍需要它的 anchors/trace，再评估 canonical 迁移。
 
+## P2 通知模块（2026-11-29）
+
+- 页面：家长 `06-notice-index` / `07-notice-detail` / `07a-notice-confirm` + 老师 `08-notice-index` / `08a-notice-detail` / `08b-notice-receipts`，共 6 页。
+- 抓取 39 个通知状态；0 console/page error；无横向溢出。
+- PRD：`prd/pages/parent-06-notice-index.md`、`parent-07-notice-detail.md`、`parent-07a-notice-confirm.md`、`teacher-08-notice-index.md`、`teacher-08a-notice-detail.md`、`teacher-08b-notice-receipts.md`。
+- `prd.lock.json` 现覆盖 8 页（P1 2 + P2 6）；`--check` PASS。
+- manifest 补充：08 默认 6 条通知；207 发送失败只在 `?variant=failed`，已新增 `failed-variant`（08）与 `failed`（08a）状态。
+
+**P2 关键发现**：
+
+1. **08b `id=207` 文案 bug**：`summary` 不在 `NOTICES`，`failed = summary && summary.status === 4` 为 false，显示通用「还没有回执」，不是设计意图的「通知尚未发出，暂无回执」。修复应同时判断 `detail.status === 4`。
+2. **契约缺 status=4 发送失败 / send_error**：老师通知状态机只到 0/1/2/3；设计用 4 + 失败原因。
+3. **待确认筛选依赖逐条回执**：08 用 `read_count - confirmed_count`，列表无 `confirmed_count`；需列表补字段或 `pending=true`。
+4. **概览聚合缺失**：08 的 `3 已发布 / 56% 平均已读` 无班级级 stats 字段。
+5. **家长侧缺口**：06 的待我确认筛选、待确认计数无 query；07 打开详情写已读无明确端点。已写入 `decisions.contractDeltas`。
+
 ## 还没做（后续阶段）
 
-1. **P2 全量**：按模块分批写剩余 27 页家长 v1 + 7 页老师 v1；`[TBC]` 集中列 appendix，不猜业务含义。
+1. **P2 剩余**：家长 v1 还剩 25 页（已做 01/06/07/07a），老师 v1 还剩 4 页（已做 08/08a/08b/09）；按模块继续。
 2. **P3 门禁**：把 `prd-lock --check` 挂 CI（与 `design:check` 并列）；设计/PRD/契约变更需 `--accept --reason`。
 3. **P4 追溯**：`P-xx → I-xx → backend/api/ → AC/TC`，可映射到 DocGuard anchors，或先用 YAML/JSON 自管。
 

@@ -20,7 +20,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-01-home.md",
-        "hash": "8e358345d277cb7535ff72ccdfa38d5f109b62670ff0b807374f1c7b68593359"
+        "hash": "aeb733e08e946faba18102d2d682f9583ed9546b5b374c38bc215e7431545d2a"
       },
       "contracts": {
         "backend/api/api-parent/01-home.md": "8f0c8f5b043878d53df4dc8e91e322caf6dd441ba02c4b10400eb682fa662396"
@@ -31,7 +31,190 @@
         "tonight-waiting"
       ],
       "reviewedAt": "2026-11-29",
-      "reason": "P1 pilot: parent 01 + teacher 09"
+      "reason": "P2 notification module: parent 06/07/07a + teacher 08/08a/08b"
+    },
+    "parent/06-notice-index": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/06-notice-index",
+        "hash": "e63510e6bc092e90a124264f90252275135cb6e373a3ca345a70fb0fe640bfba",
+        "files": {
+          "index.html": "4366265cecbf129abb679fae5875f22c6cf36973cc82c2c9f4a359dea11a4ad8",
+          "styles.css": "f65aac0109e3955599b512160828325c8608d59d4e66807c07126c802716c9a2",
+          "app.js": "249efc217d44c9cd098bb4620b5133bb79004908affae552863839e374bfea3c",
+          "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-06-notice-index.md",
+        "hash": "0d041b6dd242448c1a7f096f387cb3a06c0e471a6d5421c10c81f3a9f130b137"
+      },
+      "contracts": {
+        "backend/api/api-parent/02-notice.md": "6539ff26b3c50eed4cffabbc3179b8a0faeee92a6706731d8907a2cd80778f13"
+      },
+      "states": [
+        "default",
+        "empty",
+        "filter-pending",
+        "confirmed"
+      ],
+      "reviewedAt": "2026-11-29",
+      "reason": "P2 notification module: parent 06/07/07a + teacher 08/08a/08b"
+    },
+    "parent/07-notice-detail": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/07-notice-detail",
+        "hash": "1a87d424eb7aa318aeff090b79842af6480566311b41891adc104a28a2f9ea3d",
+        "files": {
+          "index.html": "2ba0482ebd7382d839c13eb09f9f92fd6472b8e0add0f1ec3f3c2ca7a938d2de",
+          "styles.css": "f0c3f0f0e4f970787d519ef419280ce2ea769f6c01c5b7cf5ed786d486efaac6",
+          "app.js": "e15bc3c88086f916ff655a89b411407c9f7c97fbf81bbb240aed7c4d60d515d9",
+          "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-07-notice-detail.md",
+        "hash": "72df0d09e626793672007b1ece87f5d3d36094ceeb35102083c2c006de0ee6c3"
+      },
+      "contracts": {
+        "backend/api/api-parent/02-notice.md": "6539ff26b3c50eed4cffabbc3179b8a0faeee92a6706731d8907a2cd80778f13"
+      },
+      "states": [
+        "default"
+      ],
+      "reviewedAt": "2026-11-29",
+      "reason": "P2 notification module: parent 06/07/07a + teacher 08/08a/08b"
+    },
+    "parent/07a-notice-confirm": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/07a-notice-confirm",
+        "hash": "acff75ee1d3e6519e8ca594aa57ebe11bd7267a77e959ff39ee7b4f4439ee53e",
+        "files": {
+          "index.html": "c99e31f5ace2279752779794aef3a9509b4dcf73901b1c13991ed5c8a98fe69f",
+          "styles.css": "d3fefe9edf1868cc8a73ac492a43bd6006646b6299d17cd8dd3e06d1dfe45181",
+          "app.js": "cce131032e7afaf66f3c240e368ffed0cafa3a2a1353b44114dfffc6ecb992f5",
+          "notes.md": "4224176dc2df1da32dc5d00bc3bf2b60e571a82519cabea13ec6d076fd5f740f"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-07a-notice-confirm.md",
+        "hash": "ce0357b6a5f66294f04ad7dcdb9568a283846be57e479109baa0a3a97fcb2a86"
+      },
+      "contracts": {
+        "backend/api/api-parent/02-notice.md": "6539ff26b3c50eed4cffabbc3179b8a0faeee92a6706731d8907a2cd80778f13"
+      },
+      "states": [
+        "default",
+        "confirmed",
+        "submitting",
+        "error",
+        "revoked"
+      ],
+      "reviewedAt": "2026-11-29",
+      "reason": "P2 notification module: parent 06/07/07a + teacher 08/08a/08b"
+    },
+    "teacher/08-notice-index": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08-notice-index",
+        "hash": "4999a56ece9b85e93cd42e21496ea0d38fc20a303b9ea148fae8357282d65425",
+        "files": {
+          "index.html": "fc2bdac858495b7b712b1318fa62cce27cbcf4717c5a1cb080a8d67eec1ca047",
+          "styles.css": "b46b9a077d9348a52c3deff891444beb72102c81a64c4abbdb76dbc999650b43",
+          "app.js": "be864eac50bbf4e2fef5d3b75ca84d3830c2eb9b920dced647dd6fd0d96c5483",
+          "notes.md": "89cd68e65dd04f6115e8bc4cce8eeda2339e518bdfbc88feae3817b0dae13de4"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/teacher-08-notice-index.md",
+        "hash": "c13ade36095b0b0dd14647fdda81b71cff57ed17ca53d7026d01c5f04f887cfb"
+      },
+      "contracts": {
+        "backend/api/api-teacher/04-notices.md": "8bda72bbce93ad27618191b0ee7a91bec0001f811e5d7f852d0b2cd236995c68"
+      },
+      "states": [
+        "default",
+        "empty",
+        "filter-empty",
+        "detail-sheet",
+        "read-status-sheet",
+        "remind-success",
+        "error",
+        "failed-variant"
+      ],
+      "reviewedAt": "2026-11-29",
+      "reason": "P2 notification module: parent 06/07/07a + teacher 08/08a/08b"
+    },
+    "teacher/08a-notice-detail": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08a-notice-detail",
+        "hash": "91cb553199cf4ec0496188f98a1608e0d547bcc0574838019917501ed4278081",
+        "files": {
+          "index.html": "3e5e527b648c1e13964656e9d670771ea79255438ea177e7e6e6524e5b0fea29",
+          "styles.css": "b1ed47ab8dc619445fbd6bb895ca64d1b8a87a967299fda7c29711308e614956",
+          "app.js": "f30baa13fb2d2b1b16f614c85c2a592fe58a76a8efbbfabc54249440cd71e4f9",
+          "notes.md": "a3f729b779e379c36fd9608eb878d8b781645d1855ee67f257fc58638dd1e4c7"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/teacher-08a-notice-detail.md",
+        "hash": "d842ec80a0628ef55e444684fa07ec97e2ac6fe0a5fee73ec60ee6d7ca403536"
+      },
+      "contracts": {
+        "backend/api/api-teacher/04-notices.md": "8bda72bbce93ad27618191b0ee7a91bec0001f811e5d7f852d0b2cd236995c68"
+      },
+      "states": [
+        "published",
+        "draft",
+        "scheduled",
+        "revoked",
+        "share",
+        "revoke-confirm",
+        "delete-confirm",
+        "cancel-confirm",
+        "attachment",
+        "error",
+        "failed"
+      ],
+      "reviewedAt": "2026-11-29",
+      "reason": "P2 notification module: parent 06/07/07a + teacher 08/08a/08b"
+    },
+    "teacher/08b-notice-receipts": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08b-notice-receipts",
+        "hash": "f49a5cd775a292781461bd619c4d284bcb8940dfbb5e339e26b5644fae7e4e6c",
+        "files": {
+          "index.html": "a34151501bae77ce17890efc1a439b4544d63f3e0fff12db5c34a13f8f9400d9",
+          "styles.css": "dae0cd0aaa5e6669e2695903d811cbb34d2e68b334fd96a6aba9c5374ca6afa3",
+          "app.js": "0dcf7f9a596eb45bff2d56c21c55e37a95a63ed20a300491007f4bf56b8aa6d1",
+          "notes.md": "74b2899288fa761ffe0f6912bbfa3f7acdc792c1eb0b915be7cb696d772689e0"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/teacher-08b-notice-receipts.md",
+        "hash": "09a597cdece4b645c7b070a624271022f7b9f253ff5b3d2afbff41e40ee65a2f"
+      },
+      "contracts": {
+        "backend/api/api-teacher/04-notices.md": "8bda72bbce93ad27618191b0ee7a91bec0001f811e5d7f852d0b2cd236995c68"
+      },
+      "states": [
+        "unread",
+        "unconfirmed",
+        "confirmed",
+        "read",
+        "search-empty",
+        "remind-success",
+        "no-confirm",
+        "no-stats",
+        "send-failed",
+        "error"
+      ],
+      "reviewedAt": "2026-11-29",
+      "reason": "P2 notification module: parent 06/07/07a + teacher 08/08a/08b"
     },
     "teacher/09-tasks-index": {
       "scope": "v1",
@@ -47,7 +230,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-09-tasks-index.md",
-        "hash": "3b204c27a3604c75086deb984ef235e8fce3a2a0e384fdc85435946be3ff910a"
+        "hash": "94c55b9dc749930558653f3a9b0e6d540caf493ca683099d86b71f599b26255e"
       },
       "contracts": {
         "backend/api/api-teacher/09-class-and-tasks.md": "f7963ff2e43342281c522b6b734f92a5d6e233670170367a7dd92557c103769a"
@@ -62,7 +245,7 @@
         "light"
       ],
       "reviewedAt": "2026-11-29",
-      "reason": "P1 pilot: parent 01 + teacher 09"
+      "reason": "P2 notification module: parent 06/07/07a + teacher 08/08a/08b"
     }
   }
 }

@@ -128,9 +128,9 @@
 
 **缺口与冲突**：
 
-- `[GAP]` **内部已阅口径冲突**：契约 `pending_responses` = `response_id=0` 且 `teacher_read_at IS NULL`；设计要求内部已阅仍计入待回应。按设计，契约需改成「仅 `response_id=0`」或增加 `pending_unresponded` 字段；按契约，列表会因老师点开而减少待回应。**v1 必须二选一，不能两端各自解释。**
-- `[GAP]` **转班拆分**：契约只有 `participant_count`（含转班）与 `student_count`；设计要显示当前在读 17 与「另 1 位已转班」。需 `transferred_count` 或返回当前在读 participant。
-- `[GAP]` **未绑定拆分**：契约只有 `unsubmitted_count`；设计要拆成「未提交 8 · 未绑定 3」。需 `unsubmitted_only` / `unbound_count`，或允许客户端按名单派生。
+- **已决定（2026-11-29）：内部已阅按设计处理。** 契约 delta：`pending_responses` 只按 `response_id=0` 统计，`teacher_read_at` 不参与；标记已阅不减少列表待回应。契约当前写法（`response_id=0` 且 `teacher_read_at IS NULL`）需改。
+- **已决定（2026-11-29）：转班拆分补契约字段。** 需 `transferred_count`（或 `current_participant_count`），让列表显示当前在读 17 与「另 1 位已转班」；不能只用含转班的 `participant_count`。
+- **已决定（2026-11-29）：未绑定拆分补契约字段。** 需 `unsubmitted_only` / `unbound_count`，让卡脚显示「未提交 8 · 未绑定 3」；不能把未绑定混进未提交。
 - `[TBC]` **客户端筛选 vs 服务端筛选**：设计按 4 条 mock 客户端筛选；契约要求 `filter` 在 SQL 中过滤并返回 `stats`。生产必须用服务端筛选，原型行为不能直接移植。
 - `[TBC]` **frequency 枚举映射**：设计显示「每日/一次性/每周」；契约 `frequency` 码需与 `system-enums` 对齐。
 - `[TBC]` **筛选 0 条空态**：当前无文案，需产品确认。
@@ -156,9 +156,9 @@
 
 | 编号 | 问题 | 影响 | 建议 |
 |---|---|---|---|
-| Q1 | 内部已阅是否计入待回应 | 列表与详情统计 | 按设计改契约：`pending_responses` 只按 `response_id=0`；或新增字段 |
-| Q2 | 转班人数 | 参与分子/脚注 | 契约补 `transferred_count` 或 `current_participant_count` |
-| Q3 | 未绑定拆分 | 卡脚文案 | 契约补 `unbound_count`，或明确客户端用名单派生 |
+| Q1 | 内部已阅是否计入待回应 | 列表与详情统计 | **已决定（2026-11-29）**：按设计，计入；契约 delta `pending_responses` 只按 `response_id=0` |
+| Q2 | 转班人数 | 参与分子/脚注 | **已决定（2026-11-29）**：补 `transferred_count` / `current_participant_count` |
+| Q3 | 未绑定拆分 | 卡脚文案 | **已决定（2026-11-29）**：补 `unsubmitted_only` / `unbound_count` |
 | Q4 | 筛选 0 条 | 空态 | 补「没有符合条件的任务」+ 清除筛选 |
 | Q5 | 生产筛选 | 正确性/分页 | 服务端 `filter` + `stats`，禁止客户端二次统计 |
 | Q6 | 返回无历史 | 导航 | 固定回 02 工作台，或保留 toast |

@@ -47,6 +47,29 @@
     "forbiddenAPage": ["public", "star", "points", "draft"],
     "note": "客户可见文案禁用词以 #229 与各页 notes 为准；A 页具体清单见 spec #229。本文件只引用规则，不复制规则全文。"
   },
+  "decisions": {
+    "decidedAt": "2026-11-29",
+    "teacherInternalRead": "按设计：内部已阅仍计入待回应；契约 delta：pending_responses 只按 response_id=0，teacher_read_at 不参与扣减。",
+    "contractDeltas": [
+      "parent.home.current_student.age_label",
+      "parent.home.today_summary.pending_confirm_count",
+      "parent.feeds[].notice.creator",
+      "parent.home.today_summary.today_task",
+      "parent.notice.pending_filter",
+      "parent.notice.pending_count",
+      "parent.notice.read_write",
+      "teacher.tasks.list.transferred_count",
+      "teacher.tasks.list.unsubmitted_only",
+      "teacher.tasks.list.unbound_count",
+      "teacher.notice.status4_send_error",
+      "teacher.notice.list.confirmed_count",
+      "teacher.notice.read_status.unconfirmed_filter",
+      "teacher.notice.retry_failed",
+      "teacher.notice.stats"
+    ],
+    "weather": "设计稿保留「晴」，生产不新增天气接口、不展示天气。",
+    "note": "这些是 P1 试点后确认的 PRD 口径；P2 页面按此写入，契约实现另行排期。"
+  },
   "globalParams": {
     "parent": {
       "demo_state": "家长端跨页演示状态；07a 确认、10 撤回、22 提交/撤回等写入此参数。"
@@ -785,10 +808,11 @@
         { "id": "detail-sheet", "query": "state=detail-sheet", "kind": "v1" },
         { "id": "read-status-sheet", "query": "state=read-status-sheet", "kind": "v1" },
         { "id": "remind-success", "query": "state=remind-success", "kind": "v1" },
-        { "id": "error", "query": "state=error", "kind": "v1" }
+        { "id": "error", "query": "state=error", "kind": "v1" },
+        { "id": "failed-variant", "query": "variant=failed", "kind": "variant" }
       ],
       "stateStatus": "notes",
-      "params": ["from=02", "filter=pending", "id=<notice>", "teacher_state"],
+      "params": ["from=02", "filter=pending", "id=<notice>", "variant=failed", "teacher_state"],
       "contract": { "files": ["backend/api/api-teacher/04-notices.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
       "notes": "发送失败 207 → 08a?id=207；撤回/删除回写 notice.<id>.status；卡片进 08a 带 id。"
@@ -812,7 +836,8 @@
         { "id": "delete-confirm", "query": "id=204&state=delete-confirm", "kind": "v1" },
         { "id": "cancel-confirm", "query": "id=205&state=cancel-confirm", "kind": "v1" },
         { "id": "attachment", "query": "id=202&state=attachment", "kind": "v1" },
-        { "id": "error", "query": "state=error", "kind": "v1" }
+        { "id": "error", "query": "state=error", "kind": "v1" },
+        { "id": "failed", "query": "id=207", "kind": "variant" }
       ],
       "stateStatus": "notes",
       "params": ["id=202|204|205|206|207", "state=share|revoke-confirm|delete-confirm|cancel-confirm|attachment|error", "teacher_state"],

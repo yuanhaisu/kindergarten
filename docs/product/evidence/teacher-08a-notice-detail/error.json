@@ -1,0 +1,53 @@
+{
+  "title": "养成星球 · 老师端 · 通知详情",
+  "h1": [
+    "通知详情"
+  ],
+  "h2": [
+    "通知标题",
+    "撤回这条通知？",
+    "分享到班级群",
+    "附件"
+  ],
+  "h3": [
+    "附件（1）",
+    "读回执",
+    "通知标题"
+  ],
+  "bodyText": "10:20 通知详情 已发布 · 小一班 ! 通知没有加载出来 检查网络后再试一次，已发布的通知不会丢失。 重试",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回通知列表"
+    },
+    {
+      "tag": "button",
+      "text": "重试",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 通知详情 已发布 · 小一班 ! 通知没有加载出来 检查网络后再试一次，已发布的通知不会丢失。 重试",
+      "data-state": "error"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08a-notice-detail/index.html?state=error",
+  "state": {
+    "id": "error",
+    "query": "state=error",
+    "kind": "v1"
+  },
+  "screenshot": "docs\\product\\evidence\\teacher-08a-notice-detail\\error.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

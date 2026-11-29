@@ -1,0 +1,59 @@
+{
+  "title": "养成星球 · 老师端 · 下周食谱",
+  "h1": [
+    "通知详情"
+  ],
+  "h2": [
+    "下周食谱",
+    "撤回这条通知？",
+    "分享到班级群",
+    "附件"
+  ],
+  "h3": [
+    "附件（1）",
+    "读回执",
+    "通知标题"
+  ],
+  "bodyText": "10:20 通知详情 草稿 · 小一班 健康 草稿 下周食谱 小一班 · 王老师 · 11月20日 09:00 创建 下周食谱草稿，待保健医确认后发布。 草稿仅自己可见。发布后开始统计已读，家长打开小程序可见。 草稿 · 仅自己可见 删除 编辑",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回通知列表"
+    },
+    {
+      "tag": "button",
+      "text": "删除",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "编辑",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 通知详情 草稿 · 小一班 健康 草稿 下周食谱 小一班 · 王老师 · 11月20日 09:00 创建 下周食谱草稿，待保健医确认后发布。 草稿仅自己可见。发布后开始统计已读，家长打开小程序可见。 草稿 · 仅自己可见 删除 编辑",
+      "data-state": "default"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08a-notice-detail/index.html?id=204",
+  "state": {
+    "id": "draft",
+    "query": "id=204",
+    "kind": "v1"
+  },
+  "screenshot": "docs\\product\\evidence\\teacher-08a-notice-detail\\draft.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

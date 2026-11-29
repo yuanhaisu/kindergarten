@@ -1,0 +1,165 @@
+{
+  "title": "通知 · 养成星球",
+  "h1": [
+    "通知"
+  ],
+  "h2": [
+    "流感疫苗接种安排",
+    "本月家长会安排",
+    "秋季亲子运动会安排",
+    "本周食谱已更新",
+    "没有待我确认的通知",
+    "还没有通知"
+  ],
+  "h3": [],
+  "bodyText": "10:20 乐乐 · 小一班 通知 全部 未读 待我确认 通知 待我确认 流感疫苗接种安排 本周四上午社区卫生服务中心到园接种，请填写知情同意书，由孩子周一带来。 王老师 · 昨天 16:20 通知 已确认 本月家长会安排 11 月 21 日（周六）上午 10:00 在小一班教室召开，请尽量一位家长参加。 李老师 · 11 月 10 日 通知 秋季亲子运动会安排 本周六上午 9:00 在园内操场举行，无需确认，按安排到场即可。 李老师 · 今天 10:20 通知 本周食谱已更新 本周新增南瓜小米粥与清蒸鲈鱼，孩子的过敏信息请在「幼儿信息」中确认。 园务办公室 · 11 月 9 日",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回上一页"
+    },
+    {
+      "tag": "button",
+      "text": "全部",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "未读",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "待我确认",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "article",
+      "text": "通知 待我确认 流感疫苗接种安排 本周四上午社区卫生服务中心到园接种，请填写知情同意书，由孩子周一带来。 王老师 · 昨天 16:20",
+      "disabled": false,
+      "ariaLabel": "园所通知：流感疫苗接种安排，待我确认，王老师，昨天 16:20",
+      "data-href": "../07a-notice-confirm/index.html",
+      "data-need-confirm": "true"
+    },
+    {
+      "tag": "article",
+      "text": "通知 已确认 本月家长会安排 11 月 21 日（周六）上午 10:00 在小一班教室召开，请尽量一位家长参加。 李老师 · 11 月 10 日",
+      "disabled": false,
+      "ariaLabel": "通知：本月家长会安排，已确认，李老师，11 月 10 日",
+      "data-href": "../07-notice-detail/index.html?notice=parent-meeting",
+      "data-need-confirm": "false"
+    },
+    {
+      "tag": "article",
+      "text": "通知 秋季亲子运动会安排 本周六上午 9:00 在园内操场举行，无需确认，按安排到场即可。 李老师 · 今天 10:20",
+      "disabled": false,
+      "ariaLabel": "通知：秋季亲子运动会安排，无需确认，李老师，今天 10:20",
+      "data-href": "../07-notice-detail/index.html",
+      "data-need-confirm": "false"
+    },
+    {
+      "tag": "article",
+      "text": "通知 本周食谱已更新 本周新增南瓜小米粥与清蒸鲈鱼，孩子的过敏信息请在「幼儿信息」中确认。 园务办公室 · 11 月 9 日",
+      "disabled": false,
+      "ariaLabel": "通知：本周食谱已更新，园务办公室，11 月 9 日",
+      "data-href": "../07-notice-detail/index.html?notice=weekly-menu"
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 乐乐 · 小一班 通知 全部 未读 待我确认 通知 待我确认 流感疫苗接种安排 本周四上午社区卫生服务中心到园接种，请填写知情同意书，由孩子周一带来。 王老师 · 昨天 16:20 通知 已确认 本月家长会安排 11 月 21 日（周六）上午 10:00 在小一班教室召开，请尽量一位家长参加。 李老师 · 11 月 10 日 通知 秋季亲子运动会",
+      "data-state": "list"
+    },
+    {
+      "tag": "header",
+      "text": "10:20"
+    },
+    {
+      "tag": "div",
+      "text": "乐乐 · 小一班"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "h1",
+      "text": "通知"
+    },
+    {
+      "tag": "div",
+      "text": "全部 未读 待我确认 通知 待我确认 流感疫苗接种安排 本周四上午社区卫生服务中心到园接种，请填写知情同意书，由孩子周一带来。 王老师 · 昨天 16:20 通知 已确认 本月家长会安排 11 月 21 日（周六）上午 10:00 在小一班教室召开，请尽量一位家长参加。 李老师 · 11 月 10 日 通知 秋季亲子运动会安排 本周六上午 9:00 在园内操"
+    },
+    {
+      "tag": "div",
+      "text": "全部 未读 待我确认"
+    },
+    {
+      "tag": "button",
+      "text": "全部"
+    },
+    {
+      "tag": "button",
+      "text": "未读"
+    },
+    {
+      "tag": "button",
+      "text": "待我确认"
+    },
+    {
+      "tag": "article",
+      "text": "通知 待我确认 流感疫苗接种安排 本周四上午社区卫生服务中心到园接种，请填写知情同意书，由孩子周一带来。 王老师 · 昨天 16:20",
+      "data-href": "../07a-notice-confirm/index.html",
+      "data-need-confirm": "true"
+    },
+    {
+      "tag": "span",
+      "text": "待我确认"
+    },
+    {
+      "tag": "span",
+      "text": ""
+    },
+    {
+      "tag": "article",
+      "text": "通知 已确认 本月家长会安排 11 月 21 日（周六）上午 10:00 在小一班教室召开，请尽量一位家长参加。 李老师 · 11 月 10 日",
+      "data-href": "../07-notice-detail/index.html?notice=parent-meeting",
+      "data-need-confirm": "false"
+    },
+    {
+      "tag": "span",
+      "text": "已确认"
+    },
+    {
+      "tag": "article",
+      "text": "通知 秋季亲子运动会安排 本周六上午 9:00 在园内操场举行，无需确认，按安排到场即可。 李老师 · 今天 10:20",
+      "data-href": "../07-notice-detail/index.html",
+      "data-need-confirm": "false"
+    },
+    {
+      "tag": "article",
+      "text": "通知 本周食谱已更新 本周新增南瓜小米粥与清蒸鲈鱼，孩子的过敏信息请在「幼儿信息」中确认。 园务办公室 · 11 月 9 日",
+      "data-href": "../07-notice-detail/index.html?notice=weekly-menu"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/06-notice-index/index.html",
+  "state": {
+    "id": "default",
+    "query": "",
+    "kind": "default"
+  },
+  "screenshot": "docs\\product\\evidence\\parent-06-notice-index\\default.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

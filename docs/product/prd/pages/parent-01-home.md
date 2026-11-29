@@ -133,12 +133,12 @@
 
 **缺口清单**：
 
-- `[GAP]` 天气「晴」无字段。
-- `[GAP]` 幼儿年龄无字段。
-- `[GAP]` 「待我确认」计数无字段；`new_notice_count` 是未读通知数，不能替代。
-- `[GAP]` 通知动态缺作者（老师姓名）；契约 `notice` 无 `creator`。
-- `[GAP]` 首页契约只有 `pending_tasks` 计数，无「今晚一件事」的任务详情；需跨 `06-task.md`。
-- `[GAP]` 问候语时段规则与关系称谓映射未定义；`current_student` 无 `relation_label`，需从 `students[]` 匹配。
+- **天气「晴」：设计稿保留，生产不新增天气接口、不显示「晴」**（2026-11-29 决定；避免为装饰性文案引入外部依赖）。
+- **契约 delta（已决定补字段）**：`current_student.age_label`（孩子卡年龄）。
+- **契约 delta（已决定补字段）**：`today_summary.pending_confirm_count`（通知角标「待我确认」；`new_notice_count` 是未读通知数，不能替代）。
+- **契约 delta（已决定补字段）**：`feeds[].notice.creator`（动态卡「李老师」）。
+- **契约 delta（已决定补字段）**：`today_summary.today_task`（今晚一件事的标题/说明/截止/状态/任务 id；或明确复用 `GET /parent/tasks`）。
+- `[TBC]` 问候语时段规则与关系称谓映射未定义；`current_student` 无 `relation_label`，需从 `students[]` 匹配。
 - `[TBC]` 契约仍有 `confirm_deadline`，v1 设计明确不做确认截止；接入时不得渲染截止/逾期。
 - `[TBC]` 01 无空态/错误态；首页概览失败时的兜底未设计。
 
@@ -158,12 +158,13 @@
 
 | 编号 | 问题 | 影响 | 建议 |
 |---|---|---|---|
-| Q1 | 天气是否接入 | 页头文案 | 不接则删「晴」，或改为纯日期 |
-| Q2 | 年龄字段来源 | 孩子卡副行 | 契约加 `birthday`/`age_label`，或前端不展示 |
-| Q3 | 待确认计数 | 通知角标 | 新增 `pending_confirm_count`，或复用通知聚合 |
-| Q4 | 通知作者 | 动态卡 | 通知列表/详情补 `creator` |
-| Q5 | 今晚任务来源 | 今晚卡 | 明确用 `GET /parent/tasks` 的哪条任务；契约补首页任务摘要 |
-| Q6 | 空/错态 | 首页 | 补设计或明确降级 |
+| Q1 | 天气是否接入 | 页头文案 | **已决定（2026-11-29）**：不新增天气接口；生产隐藏「晴」 |
+| Q2 | 年龄字段来源 | 孩子卡副行 | **已决定（2026-11-29）**：契约补 `current_student.age_label` |
+| Q3 | 待确认计数 | 通知角标 | **已决定（2026-11-29）**：契约补 `today_summary.pending_confirm_count` |
+| Q4 | 通知作者 | 动态卡 | **已决定（2026-11-29）**：契约补 `feeds[].notice.creator` |
+| Q5 | 今晚任务来源 | 今晚卡 | **已决定（2026-11-29）**：契约补 `today_summary.today_task`，或明确复用 `GET /parent/tasks` |
+| Q6 | 空/错态 | 首页 | `[TBC]` 补设计或明确降级 |
+| Q7 | 问候语关系称谓 | 页头 H1 | `[TBC]` 从 `students[]` 匹配 `relation_label`，或在 `current_student` 补字段 |
 
 ## 11. 证据
 
