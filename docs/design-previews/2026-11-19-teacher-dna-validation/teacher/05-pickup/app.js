@@ -95,11 +95,11 @@
   nextOne.addEventListener("click", () => setState("scan", true));
 
   document.getElementById("manual-name").addEventListener("click", () => {
-    toast("输入孩子姓名（原型未展开）");
+    toast("输入孩子姓名");
   });
 
   document.getElementById("today-all").addEventListener("click", () => {
-    toast("查看全部待接走（原型未展开）");
+    toast("查看全部待接走");
   });
 
   document.querySelectorAll(".today-row").forEach((row) => {
@@ -109,28 +109,28 @@
         toast(`${name} 已由张桂芳（奶奶）接走 · 15:42`);
         return;
       }
-      toast(`查看 ${name} 的接送信息（原型不展开）`);
+      toast(`查看 ${name} 的接送信息`);
     });
   });
 
   document.getElementById("dock-call").addEventListener("click", () => {
-    toast("联系家长（原型不发起通话）");
+    toast("联系家长");
   });
 
   document.getElementById("dock-cancel").addEventListener("click", () => {
-    toast("已取消核验（原型不返回扫码）");
+    toast("已取消核验");
   });
 
   dockRecords.addEventListener("click", () => {
-    toast("查看接送记录（原型不跳转）");
+    toast("查看接送记录");
   });
 
   document.getElementById("back").addEventListener("click", () => {
-    toast("返回上一页（原型不跳转）");
+    toast("返回上一页");
   });
 
   document.getElementById("more").addEventListener("click", () => {
-    toast("更多操作（原型未展开）");
+    toast("更多操作");
   });
 
   const params = new URLSearchParams(window.location.search);

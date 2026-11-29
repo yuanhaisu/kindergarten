@@ -44,7 +44,7 @@
 - Endpoint: `GET /teacher/class/list`
 - Endpoint: `GET /teacher/class/info`
 - Field: `logs[].id,date,content,performance_tags,media_preview[].thumb_url,media_preview[].type,likes_count,comments_count,related_students_count,pending_suggestions_count,sync_to_feed,target_type,creator.id,creator.nickname,creator.avatar,created_at`；顶层 `total`；`class/list[].class_id,class_name,title,title_label,parent_count`；`class/info.name,title,title_label`
-- Gap: `GET /teacher/growth/logs` 无 `read_count` / `read_total`，02 主稿与 01 发布回执的「已读 18/28」只能作为 `prototype_only`；列表无幼儿筛选参数（生产页做本地筛选），也无 `related_students[]` 姓名，只有 `related_students_count`；`class/info` 无 `parent_count`，需用 `class/list` 的 `parent_count`；`GET /teacher/growth/logs` 顶层只有 `total`，无 `page` / `page_size`。
+- Gap: 列表无幼儿筛选参数（生产页做本地筛选），也无 `related_students[]` 姓名，只有 `related_students_count`；`class/info` 无 `parent_count`，需用 `class/list` 的 `parent_count`；`GET /teacher/growth/logs` 顶层只有 `total`，无 `page` / `page_size`。成长记录不做已读，契约不需要 `read_count` / `read_total`。
 
 ## 07 growth-detail
 
@@ -64,7 +64,7 @@
 - Endpoint: `GET /teacher/achievements`
 - Endpoint: `POST /teacher/achievements/:id/grant`
 - Field: 详情 `id,date,breakfast_rating,lunch_rating,dinner_rating,nap_duration,sleep_quality,morning_mood,afternoon_mood,performance_tags,content,media[].id,file_url,thumb_url,file_type,file_name,file_size,duration,ref_desc,student_ids,student_suggestions[].student_id,name,avatar,confidence,tier,related_students[].id,name,avatar,related_students_count,likes_count,comments_count,creator,created_at`；评论 `id,user.id,user.nickname,user.avatar,user.relation,user.student_name,content,parent_id,likes_count,liked,replies[],created_at`，顶层 `total,root_total,has_more`
-- Gap: 详情无家长已读回执；`GET /teacher/growth/logs/:id/likes` 只给点赞列表，不区分家长/教师；`present-students` 只返回 ids 与 total，不含姓名；成长记录的「已读」与「家长未读提醒」没有契约支撑；评论无删除/举报接口。
+- Gap: `GET /teacher/growth/logs/:id/likes` 只给点赞列表，不区分家长/教师；`present-students` 只返回 ids 与 total，不含姓名；评论无删除/举报接口。成长记录不做已读，无需已读回执或家长未读提醒。
 
 ## 08 notice-index
 
@@ -263,7 +263,7 @@
 
 ## 汇总缺口
 
-1. **已读回执**：成长记录无 `read_count` / `read_total`，01 发布回执与 02 feed 的「已读 x/28」均无契约支撑（06 / 07）。通知有已读统计，但列表缺 `confirmed_count`、`scheduled_at`、`creator`（08）。
+1. **已读回执（仅通知）**：通知有已读统计，但列表缺 `confirmed_count`、`scheduled_at`、`creator`（08）。成长记录不做已读（2026-11-23 产品决策），契约不需要 `read_count`。
 2. **班级信息形状漂移**：`GET /teacher/class/info` 返回 `teachers[]` 且无 `kindergarten_name`，生产页读 `info.teacher.teacher_name/title_label/kindergarten_name`；`GET /teacher/home/overview` 无 `student_count`，生产页直接读取（18 / 22）。
 3. **列表字段不足**：接送记录列表缺 `is_authorized_override` / `abnormal_reason` / `remark` / `pickup_phone`，生产页却直接用列表行渲染且不调详情（15）；请假列表缺 `reviewer` / `reviewed_at` / `review_remark`（14）；相册列表缺 `unauthorized_photo_count` / 参与者（19）。
 4. **接送口径冲突**：05 既有 overview 为 total 18，28 人名单为 28；15 以 28 为准，05 不改，见 `prototype_only.pickup_baseline_05`。

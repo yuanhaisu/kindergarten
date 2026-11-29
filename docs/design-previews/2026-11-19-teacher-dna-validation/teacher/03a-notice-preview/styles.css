@@ -1,0 +1,417 @@
+/* 老师端 · 通知预览 — 家长端看到的样子 + 发布前确认。
+   Shared tokens and components live in ../../_shared/teacher-dna.css. */
+
+.preview-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  margin-right: 6px;
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  background: var(--sage-soft);
+  color: var(--pine);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+/* ---------- parent notice view ---------- */
+
+.parent-card {
+  margin-bottom: 10px;
+  padding: 16px 16px 18px;
+}
+
+.parent-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.notice-cat {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: var(--sage-soft);
+  color: var(--pine);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.parent-scope {
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ink-soft-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.parent-title {
+  margin: 0 0 10px;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: var(--pine);
+}
+
+.parent-byline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--hair-soft);
+}
+
+.parent-avatar {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--marigold-soft);
+  color: var(--pine);
+  font-family: var(--serif);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.parent-bytext {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ink-soft-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.parent-body {
+  padding-top: 12px;
+}
+
+.parent-body p {
+  margin: 0 0 10px;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--ink-mid);
+}
+
+.parent-body p:last-child { margin-bottom: 0; }
+
+.parent-photos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.parent-photos.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.parent-photos.is-single .parent-photo { aspect-ratio: 16 / 9; }
+
+.parent-photo {
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--r-sm);
+}
+
+.parent-photo .photo-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.parent-photo .photo-sample { font-size: 9.5px; }
+
+.parent-confirm {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-md);
+  background: var(--card-soft);
+}
+
+.parent-confirm-copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.parent-confirm-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--pine);
+}
+
+.parent-confirm-sub {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ink-soft-text);
+}
+
+.parent-confirm-btn {
+  flex: 0 0 auto;
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--sage-soft);
+  color: var(--pine);
+  font-family: var(--sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: default;
+}
+
+.parent-confirm-btn:disabled { opacity: 0.78; }
+
+.preview-note {
+  margin: 0 0 6px;
+  padding: 0 4px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-soft-text);
+}
+
+.preview-note--truth {
+  margin-top: 2px;
+  color: var(--pine);
+}
+
+/* ---------- confirm sheet ---------- */
+
+.is-sheet-open .mp-main { overflow: hidden; }
+
+/* Bottom-align the share sheet, which is a static child of the layer.
+   .sheet-panel positions itself and ignores these flex rules. */
+.sheet-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: flex-end;
+}
+
+.sheet-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(13, 32, 20, 0.36);
+}
+
+.sheet-panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 82%;
+  padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  background: var(--card);
+  box-shadow: var(--shadow-float);
+}
+
+.sheet-grip {
+  width: 36px;
+  height: 4px;
+  flex: 0 0 auto;
+  align-self: center;
+  margin-bottom: 12px;
+  border-radius: var(--r-pill);
+  background: var(--hair-strong);
+}
+
+.sheet-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 2px;
+}
+
+.sheet-title {
+  flex: 1;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--pine);
+}
+
+.sheet-close {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  margin: -8px -10px 0 0;
+}
+
+.sheet-sub {
+  margin: 0 0 10px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-soft-text);
+}
+
+.confirm-rows {
+  margin-bottom: 14px;
+  border-top: 1px solid var(--hair-soft);
+}
+
+.confirm-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 42px;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--hair-soft);
+}
+
+.confirm-key {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--ink-soft-text);
+}
+
+.confirm-value {
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--pine);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.publish-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--terracotta) 30%, transparent);
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--terracotta) 8%, var(--card));
+}
+
+.publish-error[hidden] { display: none; }
+
+.publish-error-copy {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--terracotta-deep);
+}
+
+.publish-retry {
+  flex: 0 0 auto;
+  color: var(--terracotta-deep);
+  font-weight: 600;
+}
+
+.sheet-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.sheet-actions .btn { flex: 1; }
+
+/* ---------- success ---------- */
+
+.success-card {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin-top: 28px;
+  padding: 32px 20px 24px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-card);
+  background: var(--card);
+  text-align: center;
+}
+
+.success-mark {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--sage-soft);
+  color: var(--pine);
+}
+
+.success-title {
+  margin: 4px 0 0;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--pine);
+}
+
+.success-copy {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--ink-mid);
+  font-variant-numeric: tabular-nums;
+}
+
+.success-meta {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-soft-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.success-actions {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  margin-top: 10px;
+}
+
+.success-actions .btn { flex: 1; }
+
+.success-another {
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.success-share-hint {
+  margin: 2px 0 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ink-soft-text);
+}
+
+.success-note {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-soft-text);
+}
+
+.success-truth {
+  margin: 2px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--hair-soft);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-soft-text);
+}

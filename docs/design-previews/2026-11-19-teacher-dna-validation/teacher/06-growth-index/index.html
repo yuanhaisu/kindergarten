@@ -27,10 +27,6 @@
           <h1 class="page-title">成长记录</h1>
           <p class="head-sub" id="head-sub">小一班 · 共 8 条</p>
         </div>
-        <button class="write-btn" id="write-record" type="button" data-goto="../01-growth-create/index.html" aria-disabled="false" aria-label="写成长记录">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z"/><path d="m13.5 7.5 3 3"/></svg>
-          <span>写记录</span>
-        </button>
       </header>
 
       <section class="expiry-note card" id="expired-note" aria-label="成长记录到期提示" hidden>
@@ -65,8 +61,7 @@
       <div class="state-block" id="empty-state" hidden>
         <span class="state-mark" aria-hidden="true">✎</span>
         <p class="state-title">还没有成长记录</p>
-        <p class="state-copy">记录一次，家长就能看到。</p>
-        <button class="btn btn--primary" id="empty-create" type="button" data-goto="../01-growth-create/index.html">写第一条</button>
+        <p class="state-copy">点右下角，写下第一条。</p>
       </div>
 
       <div class="state-block" id="noresult-state" hidden>
@@ -76,6 +71,10 @@
         <button class="btn btn--ghost" id="noresult-clear" type="button">清除筛选</button>
       </div>
     </main>
+
+    <button class="fab" id="write-fab" type="button" data-goto="../01-growth-create/index.html" aria-label="写成长记录" aria-disabled="false">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5h3.2L8.6 6h6.8l1.4 2.5H20v9.2H4Z"/><circle cx="12" cy="13" r="3.1"/></svg>
+    </button>
 
     <div class="sheet-scrim" id="sheet-scrim" hidden></div>
 

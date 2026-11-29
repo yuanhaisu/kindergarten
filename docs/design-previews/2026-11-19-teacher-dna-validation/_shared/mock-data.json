@@ -302,7 +302,7 @@
         "type": "leave_approval",
         "title": "乐乐奶奶提交的请假申请",
         "description": "感冒发烧，身体不适（11月20日）",
-        "reference_id": 701,
+        "reference_id": 101,
         "actions": ["approve", "reject"],
         "priority": "high",
         "created_at": "2026-11-20T07:30:00+08:00"
@@ -949,6 +949,20 @@
             "confirmed_at": null
           }
         ]
+      },
+      "203": {
+        "total": 28,
+        "read_count": 26,
+        "unread_count": 2,
+        "confirmed_count": 24,
+        "sample": []
+      },
+      "206": {
+        "total": 28,
+        "read_count": 12,
+        "unread_count": 16,
+        "confirmed_count": 0,
+        "sample": []
       }
     },
     "templates": [
@@ -993,7 +1007,7 @@
   "leaves": {
     "list": [
       {
-        "id": 701,
+        "id": 101,
         "student": { "id": 1, "name": "乐乐", "avatar": "" },
         "applicant": { "id": 1001, "nickname": "乐乐奶奶", "relation": "grandmother" },
         "reason": "感冒发烧，身体不适",
@@ -1005,7 +1019,7 @@
         "created_at": "2026-11-20T07:30:00+08:00"
       },
       {
-        "id": 702,
+        "id": 102,
         "student": { "id": 2, "name": "朵朵", "avatar": "" },
         "applicant": { "id": 1002, "nickname": "朵朵妈妈", "relation": "mother" },
         "reason": "家中有事，需带孩子外出",
@@ -1017,7 +1031,7 @@
         "created_at": "2026-11-19T20:15:00+08:00"
       },
       {
-        "id": 703,
+        "id": 103,
         "student": { "id": 3, "name": "果果", "avatar": "" },
         "applicant": { "id": 1003, "nickname": "果果爸爸", "relation": "father" },
         "reason": "手足口复查",
@@ -1029,7 +1043,7 @@
         "created_at": "2026-11-17T19:00:00+08:00"
       },
       {
-        "id": 704,
+        "id": 104,
         "student": { "id": 5, "name": "淘淘", "avatar": "" },
         "applicant": { "id": 1005, "nickname": "淘淘妈妈", "relation": "mother" },
         "reason": "外出旅行",
@@ -1041,7 +1055,7 @@
         "created_at": "2026-11-15T18:00:00+08:00"
       },
       {
-        "id": 705,
+        "id": 105,
         "student": { "id": 4, "name": "糖糖", "avatar": "" },
         "applicant": { "id": 1004, "nickname": "糖糖爸爸", "relation": "father" },
         "reason": "发烧，需要在家休息",
@@ -1053,7 +1067,7 @@
         "created_at": "2026-11-19T21:30:00+08:00"
       },
       {
-        "id": 706,
+        "id": 106,
         "student": { "id": 15, "name": "小北", "avatar": "" },
         "applicant": { "id": 1015, "nickname": "小北妈妈", "relation": "mother" },
         "reason": "家中有事",
@@ -1065,7 +1079,7 @@
         "created_at": "2026-11-19T22:00:00+08:00"
       },
       {
-        "id": 707,
+        "id": 107,
         "student": { "id": 6, "name": "安安", "avatar": "" },
         "applicant": { "id": 1006, "nickname": "安安妈妈", "relation": "mother" },
         "reason": "接种疫苗，需请假一天",
@@ -1087,8 +1101,8 @@
     "page": 1,
     "page_size": 20,
     "details": {
-      "701": {
-        "id": 701,
+      "101": {
+        "id": 101,
         "student": { "id": 1, "name": "乐乐", "avatar": "", "class_name": "小一班" },
         "applicant": {
           "id": 1001,
@@ -1110,8 +1124,8 @@
         "review_remark": "",
         "created_at": "2026-11-20T07:30:00+08:00"
       },
-      "703": {
-        "id": 703,
+      "103": {
+        "id": 103,
         "student": { "id": 3, "name": "果果", "avatar": "", "class_name": "小一班" },
         "applicant": {
           "id": 1003,
@@ -1124,7 +1138,7 @@
         "start_date": "2026-11-18",
         "end_date": "2026-11-19",
         "days": 2,
-        "attachments": ["https://cdn.example.com/uploads/leave/703-diagnosis.jpg"],
+        "attachments": ["https://cdn.example.com/uploads/leave/103-diagnosis.jpg"],
         "emergency_contact": { "name": "王强（爸爸）", "phone": "138****0003" },
         "status": 1,
         "status_label": "已同意",
@@ -1941,7 +1955,7 @@
         "type": "leave",
         "title": "乐乐奶奶提交的请假申请",
         "content": "乐乐：感冒发烧，身体不适（2026-11-20 至 2026-11-20）",
-        "reference_id": 701,
+        "reference_id": 101,
         "extra": {
           "student_name": "乐乐",
           "applicant_name": "乐乐奶奶",
@@ -1956,7 +1970,7 @@
         "type": "leave",
         "title": "朵朵妈妈提交的请假申请",
         "content": "朵朵：家中有事，需带孩子外出（2026-11-21 至 2026-11-22）",
-        "reference_id": 702,
+        "reference_id": 102,
         "extra": {
           "student_name": "朵朵",
           "applicant_name": "朵朵妈妈",
@@ -2113,16 +2127,15 @@
   },
   "prototype_only": {
     "note": "以下值只在原型中用于演示，不是 backend/api 的字段；生产实现不得据此新增接口字段。",
-    "growth_read_receipts": {
-      "101": { "read_count": 18, "total_count": 28 },
-      "102": { "read_count": 24, "total_count": 28 },
-      "103": { "read_count": 12, "total_count": 28 },
-      "104": { "read_count": 20, "total_count": 28 },
-      "105": { "read_count": 28, "total_count": 28 },
-      "note": "成长记录契约没有家长已读回执字段；01 的「已读 0/28」与列表的已读数字均为原型演示。"
-    },
     "notice_publish_result": { "notice_id": 201, "read_count": 0, "total_count": 28 },
     "home_pending_breakdown": { "leave_approval": 3 },
+    "notice_receipt_accounts": {
+      "total": 28,
+      "unit": "家长账号",
+      "primary_per_family": true,
+      "dedupe": "202 的 3 位 + 203 的 2 位无重叠 → 2 条通知 / 5 位待确认家长；202/203 跨通知未读 7 位 / 9 人次（1027、1028 两条都未读）",
+      "note": "28 位家长账号（每家庭主家长；多家长家庭的第二位暂不计入 v1）。任务统计按孩子计，通知回执按家长账号去重。"
+    },
     "pickup_baseline_05": {
       "note": "2026-11-19 批次 05 接送核验的既有口径，与 28 人名单不一致；05 不改，15 接送记录以 28 人为准。",
       "total": 18,

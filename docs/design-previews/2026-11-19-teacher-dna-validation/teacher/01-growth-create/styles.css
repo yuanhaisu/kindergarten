@@ -235,39 +235,123 @@
 
 .note-block { margin-bottom: 12px; }
 
-.prompt-chips {
+.note-block .block-head { align-items: center; }
+
+.note-tools {
   display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding: 2px 0 10px;
-  scrollbar-width: none;
-}
-
-.prompt-chips::-webkit-scrollbar { display: none; }
-
-.prompt-chip {
-  position: relative;
+  align-items: center;
+  gap: 10px;
   flex: 0 0 auto;
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--hair);
-  border-radius: var(--r-pill);
-  background: var(--card);
-  color: var(--ink-mid);
-  font-family: var(--sans);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color var(--motion-press) var(--ease-out);
 }
 
-.prompt-chip::after {
+/* 与 10-tasks-detail 的 .mic-btn 同款；两种页面各用一次，暂留页面本地。
+   44px 本体保证命中区；视觉胶囊由 ::before 收成 30px，避免撑高标题栏。 */
+.mic-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 44px;
+  margin: -7px 0;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--pine);
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.mic-btn::before {
   content: "";
   position: absolute;
-  inset: -7px -2px;
+  inset: 7px 0;
+  border: 1px solid var(--hair-strong);
+  border-radius: var(--r-pill);
+  background: var(--card);
+  pointer-events: none;
 }
 
-.prompt-chip:active { background: var(--bone-cool); }
+.mic-btn > * {
+  position: relative;
+}
+
+.mic-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.mic-btn[aria-pressed="true"]::before {
+  border-color: rgba(195, 101, 64, 0.42);
+  background: rgba(195, 101, 64, 0.12);
+  color: var(--terracotta-deep);
+}
+
+.mic-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.note-record {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 8px;
+  padding: 7px 10px;
+  border-radius: var(--r-sm);
+  background: rgba(195, 101, 64, 0.1);
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+
+.note-record-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--terracotta);
+  animation: note-pulse 1s ease-in-out infinite;
+}
+
+.note-record[data-phase="transcribing"] .note-record-dot {
+  animation: none;
+  background: var(--sage-deep);
+}
+
+.note-record-time {
+  flex: 0 0 auto;
+  font-weight: 600;
+  color: var(--terracotta-deep);
+  font-variant-numeric: tabular-nums;
+}
+
+.note-record-hint {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-mid);
+}
+
+.note-record-cancel {
+  flex: 0 0 auto;
+  color: var(--terracotta-deep);
+  font-size: 11.5px;
+}
+
+@keyframes note-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.note-hint {
+  margin: 6px 2px 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ink-mid);
+}
+
+.note-hint.is-ok { color: var(--sage-deep); }
 
 .note-input {
   display: block;
@@ -385,4 +469,160 @@
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--ink-soft-text);
+}
+
+/* ---------- parent picker sheet (page-local) ---------- */
+
+.mp-app.is-sheet-open .mp-main { overflow: hidden; }
+
+.sheet-scrim {
+  z-index: 20;
+  /* One-off modal mask; no shared scrim token exists yet. */
+  background: rgba(23, 50, 32, 0.32);
+}
+
+.parent-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 21;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 96px);
+  border-radius: 24px 24px 0 0;
+  background: var(--card);
+  /* One-off sheet lift; the shared shadow tokens are tuned for cards. */
+  box-shadow: 0 -18px 40px -24px rgba(0, 0, 0, 0.45);
+}
+
+.parent-sheet .sheet-grip { margin: 8px auto 0; }
+
+.parent-sheet .sheet-head {
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 16px 6px;
+  flex: 0 0 auto;
+}
+
+.parent-sheet .sheet-title {
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.sheet-sub {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ink-mid);
+}
+
+.parent-list {
+  flex: 1;
+  min-height: 96px;
+  overflow-y: auto;
+  padding: 4px 12px 8px;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  scrollbar-width: none;
+}
+
+.parent-list::-webkit-scrollbar { display: none; }
+
+.parent-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 10px;
+  border: 1px solid var(--hair-soft);
+  border-radius: var(--r-sm);
+  background: var(--card);
+  color: var(--pine);
+  font-family: var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.parent-item:active { background: var(--card-soft); }
+
+.parent-item[aria-checked="true"] {
+  border-color: rgba(92, 115, 89, 0.42);
+  background: var(--sage-soft);
+}
+
+.parent-box {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  border: 1.5px solid var(--hair-strong);
+  border-radius: 5px;
+  background: var(--card);
+  color: var(--sage-deep);
+}
+
+.parent-box.is-checked {
+  border-color: var(--sage-deep);
+}
+
+.parent-avatar {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--card-soft);
+  color: var(--pine);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.parent-item[aria-checked="true"] .parent-avatar { background: var(--card); }
+
+.parent-name {
+  flex: 0 0 auto;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.parent-rel {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--ink-mid);
+}
+
+.parent-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--hair-soft);
+  flex: 0 0 auto;
+}
+
+.parent-count {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--ink-mid);
+  font-variant-numeric: tabular-nums;
+}
+
+.parent-confirm {
+  flex: 0 0 auto;
+  width: 108px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .note-record-dot { animation: none !important; }
 }

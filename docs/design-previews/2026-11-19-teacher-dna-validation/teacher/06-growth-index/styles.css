@@ -1,41 +1,15 @@
 /* 老师端 · 成长记录列表
    Shared tokens and components live in ../../_shared/teacher-dna.css. */
 
-.mp-main { padding-bottom: 32px; }
+/* 无底部导航：FAB 距底 24px；内容底部留出 FAB 高度，末条不被常驻遮挡。 */
+.mp-main { padding-bottom: 92px; }
 
-/* ---------- header action ---------- */
-
-.write-btn {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 38px;
-  margin-top: 1px;
-  padding: 0 13px;
-  border: 0;
-  border-radius: var(--r-pill);
-  background: var(--pine);
-  color: var(--bone);
-  font-family: var(--sans);
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: opacity var(--motion-press) var(--ease-out);
+.fab {
+  bottom: calc(24px + env(safe-area-inset-bottom));
 }
 
-.write-btn::after {
-  content: "";
-  position: absolute;
-  inset: -5px -2px;
-}
-
-.write-btn:active { opacity: 0.86; }
-
-/* The read-only state must still explain itself when tapped, so it keeps
-   pointer events and only dims; aria-disabled carries the semantics. */
-.write-btn.is-disabled { opacity: 0.45; }
+/* 到期态仍要能点出解释，所以只变暗、保留 pointer events。 */
+.fab.is-disabled { opacity: 0.45; }
 
 /* ---------- expiry notice (ADR-0015: 停写保读) ---------- */
 
@@ -273,17 +247,10 @@
 }
 
 .pending-pill {
-  display: inline-flex;
-  align-items: center;
   gap: 4px;
   margin: 6px 0 0;
-  padding: 2px 7px;
-  border-radius: var(--r-pill);
   background: var(--marigold-soft);
   color: var(--pine);
-  font-size: 10.5px;
-  font-weight: 600;
-  line-height: 1.4;
 }
 
 .pending-pill i {
@@ -359,6 +326,7 @@
   font-weight: 500;
   line-height: 1.4;
   color: var(--ink-mid);
+  text-decoration: none;
 }
 
 .detail-link svg { color: var(--icon-soft); }
@@ -373,8 +341,6 @@
 .mp-app.is-sheet-open .mp-main { overflow: hidden; }
 
 .sheet-scrim {
-  position: absolute;
-  inset: 0;
   z-index: 20;
   /* One-off modal mask; no shared scrim token exists yet. */
   background: rgba(23, 50, 32, 0.32);
@@ -396,16 +362,10 @@
 }
 
 .sheet-grip {
-  width: 36px;
-  height: 4px;
   margin: 8px auto 0;
-  flex: 0 0 auto;
-  border-radius: var(--r-pill);
-  background: var(--hair-strong);
 }
 
 .sheet-head {
-  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -414,11 +374,8 @@
 }
 
 .sheet-title {
-  margin: 0;
   font-size: 14px;
-  font-weight: 600;
   line-height: 1.4;
-  color: var(--pine);
 }
 
 .sheet-body {

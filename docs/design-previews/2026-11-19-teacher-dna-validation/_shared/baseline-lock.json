@@ -1,0 +1,46 @@
+{
+  "note": "老师端 baseline 页面源码 hash。有意改动 baseline 后运行 node _shared/inventory-check.mjs --update-baseline 重锁。",
+  "generatedAt": "2026-11-26T11:29:44.707Z",
+  "files": [
+    "index.html",
+    "styles.css",
+    "app.js"
+  ],
+  "pages": {
+    "03-notice-create": {
+      "index.html": "8a14146e2240d716ffb99ae4e6ba0da1f86f7cc271549fe5913b6bacbe2e83ac",
+      "styles.css": "10cc7bf7d9809fbb82f488bb3d7683084a0f456d43329196a709607179d330ef",
+      "app.js": "77aa3f49400ba5cc90d977f3c7c05e1413d82c001c6cf2ade5ed33f3784e742c"
+    },
+    "03a-notice-preview": {
+      "index.html": "fa67ead16313785693cb1506ffa0100ca0cae7f04b9907e6d107803adb49330d",
+      "styles.css": "42fbce83b7fc7a358332b8f31a5f94b630df0c06f40c40adb12c0b8c2354eedc",
+      "app.js": "61bb7fdb5fc1c11ee9fa9f0849bd63af2117362986c673e3b6237e37dbbf9473"
+    },
+    "03b-notice-templates": {
+      "index.html": "392c2b698d8b125dc1d2c0a6d7289d453cba1c02695e5f44c6ec84637a7cb4ff",
+      "styles.css": "d446fb041fb0733f5cda007456242ef7729d0b73f8f3b6c0a8abb0134ae891e6",
+      "app.js": "eb21c2cd9122527aaf5ccb7d384fe1f42aec990f93c5993e316fddc00147cbdd"
+    },
+    "04-checkin": {
+      "index.html": "b075c0e6614f4f742f55829a06444891f5faf8da0cd0c5edeb3567ef7d5b2d23",
+      "styles.css": "215745ff520a337bd123ff1da0f96f6289dd95317acec218e4860ee3cf205824",
+      "app.js": "c437385076bd9b5107295ffddc72d896032f28ea260e849cfbf11c334d64337d"
+    },
+    "05-pickup": {
+      "index.html": "30878e446271fa217826fa42977e419b6112c6b36d21ed89ae16920be318c31a",
+      "styles.css": "eaffcae5e6c2d75221a652e994b51072d0b455038996300cf65f40a8c2b0561e",
+      "app.js": "fad2683aefbc606b3b1b44dc89277aff6c6279ebff45d9a252f61da5d072a8b1"
+    },
+    "06-growth-index": {
+      "index.html": "42897c4c978949310bdc15aab0a51cac01e3a2bbe4d91dff1c1d45bffda1d58c",
+      "styles.css": "5607b728c9a36f08bf36a214600c005979a6073216b781917735c06f8ac7badf",
+      "app.js": "8e4e581e71a2e18f9ebbc1dfe5dbcf0d8d640421689ad1bc388f4008e9173882"
+    },
+    "07-growth-detail": {
+      "index.html": "48eb7faa149eddeb6c2bf1a25e8b9481555da0d85ac6d0af5d09cfd50975d12e",
+      "styles.css": "6a273d0f722514a459c876addbb3a0b741b72b946cb5dfbf765d7d7dc1650b89",
+      "app.js": "36bd6f56f927907a06bad287811a1eee3ada4ea1c7bec4e1f2968e9354711407"
+    }
+  }
+}

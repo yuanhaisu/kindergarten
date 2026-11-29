@@ -178,6 +178,22 @@ assertEqual(mock.home.overview.pending_approvals, 3, "home overview pending_appr
 assertEqual(mock.home.overview.pending_approvals, mock.leaves.stats.pending, "home pending_approvals matches pending leaves");
 assertEqual(mock.home.todos.length, 3, "home todos length");
 assertEqual(mock.home.todos_total, 3, "home todos_total");
+assertDeepEqual(
+  mock.home.todos.map((todo) => [todo.type, todo.reference_id]),
+  [
+    ["leave_approval", 101],
+    ["notice_unread_remind", 201],
+    ["growth_pending", null]
+  ],
+  "home todo type and reference_id"
+);
+assertDeepEqual(mock.home.todos[0].actions, ["approve", "reject"], "home leave todo actions");
+assertDeepEqual(mock.home.todos[1].actions, ["remind"], "home notice todo actions");
+assertDeepEqual(mock.home.todos[2].actions, ["go_record"], "home growth todo actions");
+assert(
+  mock.home.todos[1].description.includes("28 位家长未读"),
+  "home notice todo unread count"
+);
 assertEqual(mock.home.todos[2].type, "growth_pending", "home third todo type");
 assertEqual(mock.home.todos[2].reference_id, null, "home growth todo reference_id");
 
@@ -215,31 +231,6 @@ for (const id of [101, 102, 103]) {
   assertEqual(mock.growth.comments_meta[String(id)].root_total, roots, `growth ${id} comments meta root_total`);
 }
 
-assertDeepEqual(
-  {
-    read: mock.prototype_only.growth_read_receipts["101"].read_count,
-    total: mock.prototype_only.growth_read_receipts["101"].total_count
-  },
-  { read: 18, total: 28 },
-  "growth 101 read receipt"
-);
-assertDeepEqual(
-  {
-    read: mock.prototype_only.growth_read_receipts["102"].read_count,
-    total: mock.prototype_only.growth_read_receipts["102"].total_count
-  },
-  { read: 24, total: 28 },
-  "growth 102 read receipt"
-);
-assertDeepEqual(
-  {
-    read: mock.prototype_only.growth_read_receipts["103"].read_count,
-    total: mock.prototype_only.growth_read_receipts["103"].total_count
-  },
-  { read: 12, total: 28 },
-  "growth 103 read receipt"
-);
-
 /* ---------- notices ---------- */
 
 assertEqual(mock.notices.total, 6, "notices.total");
@@ -256,6 +247,31 @@ for (const notice of mock.notices.list.filter((item) => item.status === 2)) {
 }
 assertEqual(mock.notices.read_status["202"].total, 28, "notice 202 read-status total");
 assertEqual(mock.notices.read_status["202"].read_count, 21, "notice 202 read-status read_count");
+assertEqual(mock.notices.read_status["201"].unread_count, 28, "notice 201 read-status unread_count");
+assertEqual(mock.notices.read_status["202"].unread_count, 7, "notice 202 read-status unread_count");
+assertEqual(mock.notices.read_status["202"].confirmed_count, 18, "notice 202 read-status confirmed_count");
+assertEqual(
+  mock.notices.read_status["202"].read_count - mock.notices.read_status["202"].confirmed_count,
+  3,
+  "notice 202 pending confirmations"
+);
+assertEqual(mock.notices.read_status["203"].unread_count, 2, "notice 203 read-status unread_count");
+assertEqual(
+  mock.notices.read_status["203"].read_count - mock.notices.read_status["203"].confirmed_count,
+  2,
+  "notice 203 pending confirmations"
+);
+for (const id of ["201", "202", "203", "206"]) {
+  const status = mock.notices.read_status[id];
+  assertEqual(status.read_count + status.unread_count, status.total, `notice ${id} read-status components`);
+}
+for (const notice of mock.notices.list.filter((item) => item.status === 2 || item.status === 3)) {
+  assertEqual(
+    mock.notices.read_status[String(notice.id)].read_count,
+    notice.read_count,
+    `notice ${notice.id} read-status matches list read_count`
+  );
+}
 assertEqual(mock.notices.templates.length, 4, "notice templates length");
 
 /* ---------- leaves ---------- */
@@ -276,8 +292,15 @@ assertDeepEqual(leaveCounts, {
 }, "leave stats match list");
 assertEqual(mock.leaves.stats.monthly_total, mock.leaves.list.length, "leave monthly_total");
 assertEqual(mock.leaves.total, mock.leaves.list.length, "leaves.total");
-assertEqual(mock.leaves.details["701"].status, 0, "leave 701 status");
-assertEqual(mock.leaves.details["703"].reviewer.nickname, "王老师", "leave 703 reviewer");
+assertEqual(mock.leaves.details["101"].status, 0, "leave 101 status");
+assertEqual(mock.leaves.details["101"].student.name, "乐乐", "leave 101 student");
+assertEqual(mock.leaves.details["103"].reviewer.nickname, "王老师", "leave 103 reviewer");
+assert(mock.leaves.list.every((leave) => leave.id < 200), "leave ids stay in the 1xx block");
+assertEqual(
+  mock.leaves.list.find((leave) => leave.id === mock.home.todos[0].reference_id)?.student.name,
+  "乐乐",
+  "home leave todo points at 乐乐's leave"
+);
 
 /* ---------- pickup ---------- */
 
@@ -431,14 +454,11 @@ assert(/^\d{4}-\d{2}-\d{2}$/.test(mock.entitlements.expires_at), "entitlements e
 
 assertEqual(mock.prototype_only.notice_publish_result.read_count, 0, "notice publish read_count");
 assertEqual(mock.prototype_only.notice_publish_result.total_count, 28, "notice publish total_count");
+assertEqual(mock.prototype_only.notice_receipt_accounts.total, 28, "notice receipt accounts total");
+assertEqual(mock.prototype_only.notice_receipt_accounts.primary_per_family, true, "notice receipt one account per family");
 assertEqual(mock.prototype_only.pickup_baseline_05.total, 18, "pickup baseline05 total");
 assertEqual(mock.prototype_only.pickup_baseline_05.after_one_pickup.pending, 11, "pickup baseline05 pending");
 assertEqual(mock.prototype_only.expired_read_only.modules.includes("growth"), true, "expired read-only growth");
-assert(
-  typeof mock.prototype_only.growth_read_receipts.note === "string" &&
-    mock.prototype_only.growth_read_receipts.note.includes("没有"),
-  "growth read receipt note explains contract gap"
-);
 
 /* ---------- report ---------- */
 

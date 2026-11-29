@@ -406,11 +406,11 @@
   /* ---------- header ---------- */
 
   document.getElementById("back").addEventListener("click", () => {
-    toast("返回上一页（原型不跳转）");
+    toast("返回上一页");
   });
 
   document.getElementById("more").addEventListener("click", () => {
-    toast("更多操作（原型未展开）");
+    toast("更多操作");
   });
 
   /* ---------- states ---------- */

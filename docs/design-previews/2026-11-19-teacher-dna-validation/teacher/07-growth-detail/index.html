@@ -37,7 +37,7 @@
           <p class="banner-title" id="expired-title">成长记录授权已到期</p>
           <button class="link-btn" id="contact-admin" type="button">联系园长</button>
         </div>
-        <p class="banner-copy-text">停写保读：可继续查看，编辑、追加和评论已暂停。</p>
+        <p class="banner-copy-text">停写保读：可继续查看，编辑和评论已暂停。</p>
       </section>
 
       <section class="card record-card" id="record-card" aria-labelledby="record-text">
@@ -58,25 +58,12 @@
         </div>
 
         <button class="photo-btn" id="record-photo" type="button" aria-label="查看照片">
-          <span class="photo-img photo-img--sage">
+          <span class="photo-img photo-img--sage" id="photo-thumb">
             <span class="photo-sample">示例照片</span>
           </span>
+          <span class="photo-thumb-count" id="photo-thumb-count" hidden></span>
         </button>
         <p class="photo-caption" id="photo-caption">乐乐在鞋架前</p>
-
-        <div class="obs-block">
-          <button class="obs-toggle" id="obs-toggle" type="button" aria-expanded="false" aria-controls="obs-body">
-            <span class="obs-title">在园观察</span>
-            <span class="obs-summary" id="obs-summary">午睡 110 分钟 · 情绪 好</span>
-            <svg class="obs-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-          </button>
-          <div class="obs-body" id="obs-body" hidden></div>
-        </div>
-
-        <p class="related-row" id="related-row">
-          <span class="related-label">相关孩子</span>
-          <span class="related-name">乐乐</span>
-        </p>
 
         <div class="record-stats">
           <span class="stat" id="likes-stat">9 个点赞</span>
@@ -107,22 +94,25 @@
         </div>
       </section>
 
+      <section class="card detail-card" id="detail-card" aria-label="在园观察与相关孩子">
+        <div class="obs-block">
+          <button class="obs-toggle" id="obs-toggle" type="button" aria-expanded="false" aria-controls="obs-body">
+            <span class="obs-title">在园观察</span>
+            <span class="obs-summary" id="obs-summary">午睡 110 分钟 · 情绪 好</span>
+            <svg class="obs-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="obs-body" id="obs-body" hidden></div>
+        </div>
+
+        <p class="related-row" id="related-row">
+          <span class="related-label">相关孩子</span>
+          <span class="related-name" id="related-name">乐乐</span>
+        </p>
+      </section>
+
       <section class="card readonly-note" id="composer-note" hidden>
         <p class="readonly-title">评论已暂停</p>
         <p class="readonly-copy">授权到期后仍可查看历史评论；如需继续记录，请联系园长续期。</p>
-      </section>
-
-      <section class="card composer" id="composer" aria-label="写评论">
-        <div class="reply-strip" id="reply-strip" hidden>
-          <span class="reply-context">回复 <b id="reply-name"></b></span>
-          <button class="link-btn" id="cancel-reply" type="button">取消</button>
-        </div>
-        <label class="sr-only" for="comment-input">写评论</label>
-        <textarea class="comment-input" id="comment-input" rows="2" placeholder="请输入评论..."></textarea>
-        <div class="composer-foot">
-          <span class="composer-hint" id="composer-hint">家长会在成长时光里看到</span>
-          <button class="btn btn--primary send-btn" id="send-comment" type="button" disabled>发送</button>
-        </div>
       </section>
 
       <section class="state-block state-block--error" id="error-block" hidden>
@@ -141,14 +131,112 @@
     </main>
 
     <div class="dock dock--light" id="dock">
-      <div class="dock-meta">
-        <span class="dock-scope" id="dock-scope">个体记录 · 乐乐</span>
-        <span class="dock-hint" id="dock-hint">编辑会进入创建页编辑模式</span>
+      <div class="dock-actions dock-actions--detail">
+        <button class="btn btn--primary write-btn" id="write-action" type="button" aria-label="写一句回应，共 3 条评论">写一句 · 3</button>
+        <button class="btn btn--ghost" id="edit-action" type="button">编辑</button>
+        <button class="btn btn--ghost dock-delete" id="delete-action" type="button">删除</button>
       </div>
-      <div class="dock-actions">
-        <button class="btn btn--primary" id="edit-action" type="button">编辑</button>
-        <button class="btn btn--ghost" id="append-action" type="button">追加</button>
-      </div>
+    </div>
+
+    <div class="photo-layer" id="photo-layer" hidden>
+      <div class="photo-scrim" id="photo-scrim" aria-hidden="true"></div>
+      <section class="photo-sheet" role="dialog" aria-modal="true" aria-labelledby="photo-sheet-title">
+        <header class="photo-head">
+          <div class="photo-heading">
+            <h2 class="photo-title" id="photo-sheet-title">照片预览</h2>
+            <p class="photo-count" id="photo-count">第 1 张 / 共 1 张</p>
+          </div>
+          <button class="icon-btn photo-close" id="photo-close" type="button" aria-label="关闭照片预览">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </header>
+
+        <div class="photo-stage">
+          <span class="photo-img photo-img--sage" id="photo-large">
+            <span class="photo-sample">示例照片</span>
+          </span>
+        </div>
+
+        <div class="photo-nav" id="photo-nav" hidden>
+          <button class="photo-step" id="photo-prev" type="button">‹ 上一张</button>
+          <button class="photo-step" id="photo-next" type="button">下一张 ›</button>
+        </div>
+
+        <p class="photo-desc" id="photo-desc">乐乐在鞋架前</p>
+
+        <section class="photo-faces" aria-labelledby="photo-faces-title">
+          <div class="faces-head">
+            <h3 class="photo-faces-title" id="photo-faces-title">照片上的孩子</h3>
+            <span class="faces-source" id="faces-source">AI 识别结果</span>
+          </div>
+          <ul class="face-list" id="face-list"></ul>
+          <div class="faces-empty" id="faces-empty" hidden>
+            <p class="faces-empty-title" id="faces-empty-title">这张照片还没标记孩子</p>
+            <p class="faces-empty-copy" id="faces-empty-copy">可在编辑页点名。</p>
+            <button class="btn btn--primary faces-class-btn" id="class-roster" type="button" hidden>一键全班（28 人）</button>
+          </div>
+          <div class="faces-roster" id="faces-roster" hidden>
+            <p class="faces-roster-title" id="faces-roster-title" aria-live="polite">已点名 28 人</p>
+            <ul class="roster-chips" id="roster-chips"></ul>
+          </div>
+          <div class="faces-actions">
+            <button class="btn btn--ghost faces-confirm-all" id="confirm-high" type="button" hidden>全部确认高置信</button>
+            <p class="faces-done" id="faces-done" aria-live="polite" hidden>建议已处理</p>
+          </div>
+        </section>
+      </section>
+    </div>
+
+    <div class="delete-layer" id="delete-layer" hidden>
+      <div class="delete-scrim" id="delete-scrim" aria-hidden="true"></div>
+      <section class="delete-sheet" role="dialog" aria-modal="true" aria-labelledby="delete-title">
+        <span class="sheet-grip" aria-hidden="true"></span>
+        <h2 class="delete-title" id="delete-title">删除这条成长记录？</h2>
+        <p class="delete-copy" id="delete-copy">家长端不再显示，评论会归档。</p>
+        <div class="delete-actions">
+          <button class="btn btn--ghost" id="delete-cancel" type="button">取消</button>
+          <button class="btn btn--danger" id="delete-confirm" type="button">删除</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="comment-layer" id="comment-layer" hidden>
+      <div class="comment-scrim" id="comment-scrim" aria-hidden="true"></div>
+      <section class="comment-sheet" role="dialog" aria-modal="true" aria-labelledby="comment-sheet-title">
+        <span class="sheet-grip" aria-hidden="true"></span>
+        <header class="comment-sheet-head">
+          <h2 class="comment-sheet-title" id="comment-sheet-title">写一句回应</h2>
+          <div class="comment-sheet-tools">
+            <button class="mic-btn" id="comment-mic" type="button" aria-pressed="false">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>
+              <span id="comment-mic-label">语音转文字</span>
+            </button>
+            <button class="icon-btn comment-sheet-close" id="comment-close" type="button" aria-label="关闭回应">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="reply-strip" id="reply-strip" hidden>
+          <span class="reply-context">回复 <b id="reply-name"></b></span>
+          <button class="link-btn" id="cancel-reply" type="button">取消</button>
+        </div>
+
+        <div class="comment-record" id="comment-record" data-phase="recording" hidden>
+          <span class="comment-record-dot" aria-hidden="true"></span>
+          <span class="comment-record-time" id="comment-record-time">0:00</span>
+          <span class="comment-record-hint" id="comment-record-hint">正在听…</span>
+          <button class="link-btn comment-record-cancel" id="comment-record-cancel" type="button">取消</button>
+        </div>
+
+        <label class="sr-only" for="comment-input">写一句回应</label>
+        <textarea class="comment-input" id="comment-input" rows="3" maxlength="120" placeholder="写一句回应…"></textarea>
+        <p class="comment-voice-note" id="comment-voice-note" aria-live="polite" hidden>语音已转成文字，可修改</p>
+        <div class="comment-sheet-foot">
+          <span class="comment-sheet-count" id="comment-count">0/120</span>
+          <button class="btn btn--primary send-btn" id="send-comment" type="button" disabled>发送</button>
+        </div>
+      </section>
     </div>
   </div>
 

@@ -495,7 +495,10 @@ body {
   position: absolute;
   left: 50%;
   bottom: 124px;
-  z-index: 5;
+  /* Above every sheet layer: feedback for an action taken inside a sheet must
+     not be covered by that same sheet. Pages with higher sheet stacks can still
+     override locally. */
+  z-index: 30;
   padding: 8px 14px;
   border-radius: var(--r-pill);
   background: rgba(23, 50, 32, 0.92);
@@ -608,6 +611,502 @@ body {
   from { background-position: 100% 0; }
   to { background-position: -100% 0; }
 }
+
+/* ---------- sheet shell (06 / 08 / 10) ---------- */
+/* Pages keep their own panel surface, backdrop treatment and vertical rhythm. */
+
+.sheet-layer,
+.sheet-scrim,
+.sheet-backdrop {
+  position: absolute;
+  inset: 0;
+}
+
+.sheet-grip {
+  width: 36px;
+  height: 4px;
+  flex: 0 0 auto;
+  border-radius: var(--r-pill);
+  background: var(--hair-strong);
+}
+
+.sheet-head {
+  display: flex;
+  align-items: flex-start;
+}
+
+.sheet-title {
+  margin: 0;
+  font-weight: 600;
+  color: var(--pine);
+}
+
+.sheet-close { flex: 0 0 auto; }
+
+/* ---------- summary stat row (08 / 10) ---------- */
+
+.stat-row {
+  display: flex;
+  align-items: stretch;
+}
+
+.stat-row .stat {
+  flex: 1;
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+}
+
+/* ---------- compact pill (06 pending / 10 row) ---------- */
+
+.pill-sm {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* ---------- class roster rows (02 / 10) ---------- */
+/* One row contract for both entry points: 学号 + 已绑定 N 位家长 + 主家长,
+   with the copy action staying the only per-row control. */
+
+.roster-list {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--hair-soft);
+  list-style: none;
+}
+
+.roster-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--hair-soft);
+}
+
+.roster-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--bone-cool);
+  color: var(--pine);
+  font-family: var(--serif);
+  font-size: 15px;
+}
+
+.roster-copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.roster-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.roster-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--pine);
+}
+
+.roster-no {
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+  color: var(--ink-mid);
+}
+
+.roster-parent {
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ink-soft-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.roster-parent--unbound { color: var(--ink-soft-card); }
+
+.roster-tag--bound {
+  background: var(--sage-soft);
+  color: var(--sage-deep);
+}
+
+.roster-tag--unbound {
+  background: var(--bone-cool);
+  color: var(--terracotta-deep);
+}
+
+/* 44px 触控区包住 30px 视觉胶囊；用内层 span 而不是负 inset 伪元素，
+   避免撑出横向滚动。 */
+.roster-copy-btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  height: 44px;
+  margin: -7px 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--pine);
+  font-family: var(--sans);
+  font-size: var(--t-caption);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.roster-copy-pill {
+  display: grid;
+  place-items: center;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-pill);
+  background: var(--card);
+}
+
+.roster-copy-btn:active .roster-copy-pill { background: var(--bone-cool); }
+
+/* ---------- task share card (10 / 10a) ---------- */
+/* Both task pages preview the same poster. Pages only position the sheet; the
+   card itself stays here so 10 and 10a cannot drift. Native share is the main
+   path (onShareAppMessage); the poster is the fallback. The cover is the hero,
+   the QR is a 104px verification block with a real white quiet zone. */
+
+.share-card {
+  width: 300px;
+  max-width: 100%;
+  margin: 0 auto;
+  overflow: hidden;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-md);
+  background: var(--card);
+  box-shadow: var(--shadow-float);
+}
+
+.share-card-cover {
+  position: relative;
+  height: 160px;
+  overflow: hidden;
+  background: var(--canvas-light);
+}
+
+.share-card-cover-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.share-card-cover-scrim {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 84px;
+  background: linear-gradient(
+    180deg,
+    rgba(23, 50, 32, 0.9) 0,
+    rgba(23, 50, 32, 0.62) 44px,
+    rgba(23, 50, 32, 0) 84px
+  );
+  pointer-events: none;
+}
+
+.share-card-cover-top {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+}
+
+.share-card-brand {
+  padding: 3px 9px;
+  border-radius: var(--r-pill);
+  background: rgba(23, 50, 32, 0.9);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--bone);
+}
+
+.share-card-tag {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  background: rgba(221, 177, 74, 0.18);
+  color: var(--pine);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.share-card-body { padding: 13px 16px 14px; }
+
+.share-card-kicker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.share-card-title {
+  margin: 6px 0 0;
+  font-family: var(--serif);
+  font-size: 22px;
+  font-weight: 400;
+  line-height: 1.25;
+  color: var(--pine);
+}
+
+.share-card-class {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink-mid);
+}
+
+.share-card-requirement {
+  margin: 6px 0 0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.share-card-meta {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--pine);
+  font-variant-numeric: tabular-nums;
+}
+
+.share-card-deadline {
+  margin: 5px 0 0;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--pine);
+  font-variant-numeric: tabular-nums;
+}
+
+.share-card-star {
+  margin: 5px 0 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink-mid);
+}
+
+.share-card-scope {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--clay-deep);
+}
+
+.share-card-bottom {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 11px;
+  border-top: 1px solid var(--hair-soft);
+}
+
+.share-card-qr-block {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+/* 104px outer block; 9px padding gives the code a >=8px white quiet zone. */
+.share-card-qr {
+  display: grid;
+  place-items: center;
+  width: 104px;
+  height: 104px;
+  padding: 9px;
+  border: 1px solid var(--hair);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.share-card-qr-grid {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 2px;
+  background:
+    linear-gradient(rgba(23, 50, 32, 0.82) 2px, transparent 2px) 0 0 / 8px 8px,
+    linear-gradient(90deg, rgba(23, 50, 32, 0.82) 2px, transparent 2px) 0 0 / 8px 8px,
+    linear-gradient(rgba(23, 50, 32, 0.28) 1px, transparent 1px) 4px 4px / 8px 8px,
+    linear-gradient(90deg, rgba(23, 50, 32, 0.28) 1px, transparent 1px) 4px 4px / 8px 8px,
+    var(--card);
+}
+
+.share-card-qr-mark {
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  background: rgba(23, 50, 32, 0.08);
+  color: var(--ink-mid);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.share-card-scan {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.share-card-scan-title {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--pine);
+}
+
+.share-card-scan-note {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ink-mid);
+}
+
+.share-card-footer {
+  margin: 11px 0 0;
+  padding-top: 9px;
+  border-top: 1px solid var(--hair-soft);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink-mid);
+}
+
+/* Share sheet panel: same bottom-sheet geometry as 10's respond sheet, kept
+   shared so 10a's created state can open the identical card surface. */
+.share-sheet {
+  position: relative;
+  width: 100%;
+  max-height: calc(100% - 120px);
+  overflow-y: auto;
+  padding: 8px 16px calc(16px + env(safe-area-inset-bottom));
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  background: var(--card);
+  animation: dna-sheet-rise 220ms var(--ease-out);
+  scrollbar-width: none;
+}
+
+.share-sheet::-webkit-scrollbar { display: none; }
+
+.share-sheet .sheet-head { gap: 10px; margin-bottom: 12px; }
+
+.share-sheet .sheet-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.share-sheet .sheet-title {
+  font-size: 16px;
+  line-height: 1.3;
+}
+
+.share-sheet .sheet-sub {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ink-mid);
+}
+
+.share-sheet .sheet-close { margin: -4px -6px 0 0; }
+
+.share-sheet .btn--block { margin-top: 10px; }
+
+.share-sheet .sheet-foot {
+  margin: 9px 0 0;
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--pine);
+}
+
+/* Shared by 03a / 08a / 08b: a forwarded card cannot be recalled. */
+.share-sheet .sheet-foot--caution {
+  margin-top: 4px;
+  font-weight: 500;
+  color: var(--terracotta-deep);
+}
+
+/* Notice share sheet (03a / 08a / 08b): the disclosure lines and both actions
+   must survive a 390×844 first screen. The card area is the only scrollable
+   part; the dock stays pinned so a forwarded-card warning is never clipped.
+   Buttons sit side by side here instead of stacking, which is what buys the
+   vertical room. 10 / 10a keep the stacked task sheet unchanged. */
+.share-sheet--notice {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 120px);
+  overflow: hidden;
+  padding-bottom: calc(14px + env(safe-area-inset-bottom));
+}
+
+.share-sheet--notice .share-sheet-viewport {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.share-sheet--notice .share-sheet-viewport::-webkit-scrollbar { display: none; }
+
+.share-sheet--notice .share-sheet-dock {
+  flex: 0 0 auto;
+  padding-top: 8px;
+  background: var(--card);
+}
+
+.share-sheet--notice .sheet-foot {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+}
+
+.share-sheet--notice .sheet-foot--caution { margin-top: 3px; }
+
+.share-sheet--notice .share-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.share-sheet--notice .share-actions .btn {
+  width: 100%;
+  margin-top: 0;
+}
+
+.share-sheet--notice .sheet-foot--generated { margin-top: 7px; }
 
 /* ---------- focus, selection, caret ---------- */
 

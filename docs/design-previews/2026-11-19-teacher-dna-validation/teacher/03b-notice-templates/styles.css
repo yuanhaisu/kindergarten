@@ -1,0 +1,323 @@
+/* 老师端 · 通知模板 — 园所模板只读可套用，我的模板可改可删。
+   Shared tokens and components live in ../../_shared/teacher-dna.css. */
+
+/* ---------- tabs ---------- */
+
+.tpl-tabs {
+  display: inline-flex;
+  gap: 2px;
+  margin: 2px 0 14px;
+  padding: 2px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-pill);
+  background: var(--card-soft);
+}
+
+.segment {
+  position: relative;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink-soft-text);
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color var(--motion-press) var(--ease-out),
+              color var(--motion-press) var(--ease-out);
+}
+
+/* 绝对定位以 padding box 为基准：(32 - 2) + 上下各 7px = 44px 命中区。 */
+.segment::after {
+  content: "";
+  position: absolute;
+  inset: -7px -2px;
+}
+
+.segment.is-on {
+  background: var(--card);
+  border-color: var(--hair);
+  color: var(--pine);
+  font-weight: 600;
+}
+
+/* ---------- sections ---------- */
+
+.tpl-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.tpl-section-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  color: var(--ink-mid);
+}
+
+.tpl-section-count {
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--ink-soft-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.tpl-governance {
+  margin: -2px 0 10px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-soft-text);
+}
+
+.tpl-list {
+  display: grid;
+  gap: 10px;
+}
+
+.tpl-item {
+  display: grid;
+  gap: 5px;
+  padding: 13px 14px 11px;
+}
+
+.tpl-item-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tpl-cat {
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: var(--sage-soft);
+  color: var(--pine);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.tpl-badge {
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+}
+
+.tpl-badge--school {
+  background: rgba(23, 50, 32, 0.08);
+  color: var(--pine);
+}
+
+.tpl-badge--mine {
+  background: var(--card-soft);
+  border: 1px solid var(--hair);
+  color: var(--ink-soft-text);
+}
+
+.tpl-item-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--pine);
+}
+
+.tpl-item-body {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--ink-soft-card);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.tpl-item-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 3px;
+}
+
+.tpl-uses {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--ink-soft-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.tpl-actions {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.tpl-act {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--pine);
+}
+
+.tpl-act--danger { color: var(--terracotta-deep); }
+
+.tpl-empty { margin-top: 2px; }
+
+/* ---------- page notes ---------- */
+
+.page-note {
+  margin: 12px 0 0;
+  padding: 0 4px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-soft-text);
+}
+
+.page-note--gap { margin-top: 6px; }
+
+.page-note code {
+  font-family: var(--sans);
+  font-size: 10.5px;
+  color: var(--ink-mid);
+}
+
+/* ---------- sheets ---------- */
+
+.is-sheet-open .mp-main { overflow: hidden; }
+
+.sheet-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+}
+
+.sheet-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(13, 32, 20, 0.36);
+}
+
+.sheet-panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 84%;
+  padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  background: var(--card);
+  box-shadow: var(--shadow-float);
+}
+
+.sheet-grip {
+  width: 36px;
+  height: 4px;
+  flex: 0 0 auto;
+  align-self: center;
+  margin-bottom: 12px;
+  border-radius: var(--r-pill);
+  background: var(--hair-strong);
+}
+
+.sheet-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 2px;
+}
+
+.sheet-title {
+  flex: 1;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--pine);
+}
+
+.sheet-close {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  margin: -8px -10px 0 0;
+}
+
+.sheet-sub {
+  margin: 0 0 12px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-soft-text);
+}
+
+.tpl-field {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 12px;
+}
+
+.tpl-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink-mid);
+}
+
+.tpl-input,
+.tpl-body {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-sm);
+  background: var(--card-soft);
+  color: var(--pine);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.tpl-input { height: 44px; padding: 0 12px; }
+
+.tpl-body {
+  min-height: 96px;
+  resize: none;
+}
+
+.tpl-input::placeholder,
+.tpl-body::placeholder { color: var(--ink-soft-card); }
+
+.tpl-input:focus,
+.tpl-body:focus {
+  border-color: var(--sage-deep);
+  outline: none;
+  background: var(--card);
+}
+
+.tpl-form-error {
+  margin: -2px 0 10px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--terracotta-deep);
+}
+
+.sheet-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.sheet-actions .btn { flex: 1; }

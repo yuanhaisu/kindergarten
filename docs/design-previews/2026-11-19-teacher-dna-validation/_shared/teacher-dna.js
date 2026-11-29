@@ -36,5 +36,28 @@
     });
   }
 
-  window.TeacherDNA = { toast, bindToasts };
+  /* Wave 1 pages are entered from the gallery or from the workbench. Every page
+     sits at teacher/<page>/index.html, so the origin alone determines the path. */
+  const BACK_TARGETS = {
+    gallery: "../../index.html",
+    "02": "../02-home-feed/index.html",
+    "06": "../06-growth-index/index.html",
+    "09": "../09-tasks-index/index.html",
+  };
+
+  /**
+   * Return to the surface named by ?from=, or keep the prototype toast when the
+   * page was opened directly (no origin).
+   */
+  function backOrToast(directMessage) {
+    const from = new URLSearchParams(window.location.search).get("from");
+    const target = BACK_TARGETS[from];
+    if (target) {
+      window.location.href = target;
+      return;
+    }
+    toast(directMessage);
+  }
+
+  window.TeacherDNA = { toast, bindToasts, backOrToast };
 })();

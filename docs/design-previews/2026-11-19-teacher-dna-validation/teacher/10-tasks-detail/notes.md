@@ -1,76 +1,110 @@
 # 10 亲子任务详情 · 原型说明
 
+> 记录型任务的产品决策见 [../../TASK-RECORD-PRODUCT.md](../../TASK-RECORD-PRODUCT.md)。
+>
+> **A2a（#188）收口上半段**：参与/待回应/已回应三统计、当前在读未提交名单（未提交/家长未绑定/已转班）、邀请未绑定家长。
+>
+> **A2b（#189）收口下半段**：待回应队列按本周期/旧周期分组、单条回应（贴纸 + 可选文字 + 语音转文字）、多选批量回应（仅本周期）+ 部分失败、回应下一条、内部已阅自动/内部、编辑、补充回应。A 页面不出现 public / star / manual read。
+>
+> **v1 收口（2026-11-25）**：任务只做到期结束。结束任务、撤回任务、提醒未提交三组入口默认隐藏，仅在 `?state=` 深链打开时显示 `B/C 参考` 横幅；页面保留这些 sheet 作为设计参考，不进 v1 画廊。
+
 ## 这一页验证什么
 
-在 390×844 内验证单条亲子任务的「看任务 → 看待回应 → 看一条提交 → 回应 → 关闭」闭环。老师端最常做的动作（回应一条家长提交）收在同一条详情 + 底部面板里：列表点人 → 底部回应 → 选贴纸 → 提交，不跳页。
+在 390×844 内验证一条记录型亲子任务的「看任务 → 看待回应 → 看一条提交 → 回应/补充 → 关闭」闭环，以及 28 个家庭下必须成立的提效路径：**本周期/旧周期分开的待回应队列**、**多选批量回应**、**回应下一条**。
 
-「关闭」在本页指**提交级关闭**：老师回应后，这条提交就不再待回应。任务本身的结束（`status=0`）不在本页。
-
-不验证批量回应、语音回应、补充回应的新增、公开审核通过、分享卡片、反馈汇总。
+「关闭」在本页指**提交级关闭**：老师回应（贴纸 + 可选文字）后，这条提交不再待回应。任务本身不提供手动结束 / 撤回入口——v1 任务到期自动结束。对应 sheet 仅作为 B/C 参考保留在深链里。
 
 ## 状态（`?state=`）
 
 | 状态 | 文件 | 说明 |
 | --- | --- | --- |
-| `pending`（默认） | `preview.png` | 任务卡 + 统计 + 待回应列表；3 条示例（1 条本周期 + 2 条旧周期） |
-| `submitted` | `preview-submitted.png` | 乐乐 401 的提交详情；等待回应，底部主按钮 `回应乐乐` |
-| `closed` | `preview-closed.png` | 朵朵 402 回应后关闭；显示「你的回应」、1 条补充回应、`申请公开` 标记 |
-
-另有 `preview-sheet.png`（非 `?state=` 直链）：`submitted` 下打开回应面板的初始态（未选贴纸，提交禁用）；`preview-sample-empty.png`（非直链）：3 条样本全部回应后的样本耗尽态。
-
-`?state=submitted&checkin=403` 可直达任意待回应提交；`?state=closed&checkin=404` 可看班级星星回应。未知 `state` 回落 `pending`。
+| `pending`（默认） | `preview.png` | 任务卡 + 三统计 + 未提交入口 + 待回应队列；本周期 3 条 + 旧周期 2 条样本 |
+| `parent-withdrawn` | `preview-parent-withdrawn.png` | 家长撤回痕迹：提交离开待回应、不进队列/统计；旧回应以历史样式保留，标注「家长撤回后已转为历史」 |
+| `select` | `preview-select.png` | 多选：只有本周期行出现勾选点；旧周期行提示「逐条回应」 |
+| `batch-sticker` | `preview-batch-sticker.png` | 批量回应面板：同一贴纸 + 统一文字；只处理本周期 |
+| `batch-result` | `preview-batch-result.png` | 批量成功结果：已回应 N 条 + 完成 |
+| `batch-partial` | `preview-batch-partial.png` | 批量部分失败：已回应 1 条 · 1 条失败；失败提交仍待回应，可重试 |
+| `submitted` | `preview-submitted.png` | 待回应提交详情；等待回应，底部主按钮 `回应{孩子}`。`?checkin=407` 是家长修改后的历史回应样本（`preview-modified.png`） |
+| `sheet` | `preview-sheet.png` | 回应面板初始态：贴纸 + 文字（选填），未选贴纸时提交禁用 |
+| `voice-text` | `preview-voice-text.png` | 语音转文字：转写结果填入可编辑文本框；不产生独立语音回应 |
+| `closed` | `preview-closed.png` | 回应后关闭：显示主回应与补充回应；可继续补充 |
+| `closed-next` | `preview-closed-next.png` | 刚回应完、队列里还有下一条：底部主按钮 `回应下一条` + ghost `返回待回应` |
+| `supplement` | `preview-supplement.png` | 补充回应面板：补充会出现在家长端同一条回应下，不单独推送消息 |
+| `supplement-sent` | `preview-supplement-sent.png` | 补充已发送：补充条数 +1，成功条 `补充回应已发送` |
+| `missing` | `preview-missing.png` | 未提交名单：当前在读 11 人 = 8 未提交 + 3 家长未绑定；另 1 位已转班不提醒 |
+| `invite-roster` | `preview-invite-roster.png` | 未提交 sheet 内点 `邀请 3 位未绑定家长`：同一 sheet 换成 02 共用名单（11 位当前在读、学号、绑定摘要、复制）；关闭回到未提交名单 |
+| `remind-confirm` / `remind-sending` / `remind-success` / `remind-partial` / `remind-unbound` | `preview-remind-*.png` | **B/C 参考**：提醒确认 / 发送 / 成功 / 部分失败 / 全部未绑定；深链打开时显示 B/C 横幅 |
+| `end-confirm` | `preview-end-confirm.png` | **B/C 参考**：结束任务二次确认；深链打开时显示 B/C 横幅 |
+| `ended` | `preview-ended.png` | **B/C 参考**：任务已结束状态样本；v1 任务由到期自动进入该态 |
+| `no-submissions` | `preview-no-submissions.png` | 刚发布、还没有家长提交：统计 0，编辑可用 |
+| `withdraw-confirm` | `preview-withdraw-confirm.png` | **B/C 参考**：撤回任务二次确认；深链打开时显示 B/C 横幅 |
+| `withdrawn` | `preview-withdrawn.png` | **B/C 参考**：任务已撤回状态样本；v1 无撤回入口 |
+| `share-card` | `preview-share-card.png` | 分享给家长：原生转发为主、保存海报为兜底；不承诺回应/送达 |
 
 ## 交互
 
-1. **列表行**：整行是按钮，点击进入该提交的 `submitted` 详情；不在行内放第二个按钮，避免 button 嵌套和误触回应。
-2. **底部 `回应最新一条`**：进入第一条待回应提交；3 条样本都回应后禁用并显示 `示例已回应完`，副文案说明 `其余 7 条未在原型中展示`，不把样本耗尽说成任务全部回应。
-3. **回应面板**：4 个贴纸（小星星 / 小红心 / 小红花 / 大拇指，与生产补充贴纸同集合）；未选贴纸时 `提交回应` 禁用；内容选填（maxlength 100）；X / 遮罩 / Esc 关闭并把焦点还给打开按钮；关闭时保留未提交的贴纸/文字草稿，重开同一条恢复，切换提交或提交成功后清空。Tab / Shift+Tab 在面板内循环，不会跑到遮罩后的页面。
-4. **提交回应**：写入本地数据 → 该行从待回应列表移除 → 已回应 +1、待回应 -1、本周期 -1（仅本周期提交）→ 顶部松绿成功条 `回应已提交` → 进入 `closed` 详情；焦点落到底部 `返回待回应`；草稿清空。
-5. **返回待回应列表**：列表与统计保持回应后的值（3 条示例变 2 条，待回应 10→9，已回应 15→16）。
-6. **样本耗尽**：3 条示例都回应后，列表换成 `示例已回应完` 空态，底部保留 `其余 7 条未在原型中展示`；统计仍是全任务的 7 条待回应。
-7. **`申请公开`**：只 toast `公开审核（原型未展开）`；不代替「通过 + 确认范围」两步。
-8. **`查看已回应` / 返回 / 更多**：只 toast，不跳转。
-9. 刷新即重置；本页不发请求。
+1. **三统计**：`参与 17/28 人`（当前在读孩子口径）+ 脚注 `另 1 位已转班`；`待回应 10 条`、`已回应 15 条`（提交级口径）。每个数字下方标注基数（孩子 / 提交），未提交入口标注「当前在读」，避免四个数被读成同一组算术。`17 + 11 = 28`，已转班历史提交者不混进分子，也不会出现 `18 + 11 = 29`。`submission_count` 不展示，三者不相加成「已提交」。内部已阅不改变任何统计。
+2. **未提交名单**：`未提交 11 人 →` 来自当前在读且无有效提交的集合（8 未提交 + 3 未绑定 + 1 已转班单列），不是 `28 − 17 = 11` 的简单减法（名单含转班单列，共 12 行）。未绑定不计入提醒成功；已转班不提醒。点 `邀请 3 位未绑定家长` 时，**同一个 missing sheet** 换成 `_shared/teacher-roster.js` 的名单视图（不叠第二层）：11 位当前在读未提交幼儿、学号、`已绑定 N 位家长 · 主家长`、未绑定标签与复制按钮；转班的牛牛不出现。关闭 / 点遮罩 / Esc 都回到未提交名单，焦点交还 `邀请 3 位未绑定家长`。
+3. **待回应队列分组**：本周期（11月20日）与旧周期（11月19日及以前）各自带组标题和条数。默认样本 5 条 = 本周期 3 条（乐乐、悦悦、糖糖）+ 旧周期 2 条（果果、小满），全任务待回应 10 条；页脚写明 `本页 5 条 · 余 5 条`。家长撤回的提交不属于待回应队列：`?state=parent-withdrawn` 在队列下方保留一条「家长已撤回」痕迹，旧回应以历史样式保留，待回应 10 / 已回应 15 都不含这条；真实统计排除由后端阶段实现。
+4. **单条回应**：点行进入提交详情；底部主按钮 `回应{孩子}` 打开面板。回应 = 4 选 1 贴纸 + 选填文字（maxlength 100）。未选贴纸不能提交；文字标签行带「语音转文字」，转写结果填入可编辑文本框，**没有独立语音回应入口**。
+5. **内部已阅（自动/内部）**：老师打开一条提交时自动写内部标记，只在 DOM 里保留 `data-internal-read` 与计数，没有任何「已阅 / 已读 / 轻确认」可见文案或手动按钮。内部已阅不改变待回应/已回应、不改变家长端、不影响完成判定（`data-completion` 保持 `pending`）。A 不出现单条/批量/全部已阅 UI。
+6. **多选**：列表标题右侧 `选择` 进入多选，只有**本周期**行出现勾选点并可切换选中；旧周期行保持逐条回应，点击时 toast `旧周期提交需逐条回应`。`全选 / 全不选`只作用于当前可见的本周期行；底部 dock 换成 `已选 N 条 · 仅本周期` + `批量回应` + `取消`。
+7. **批量回应（只关闭本周期）**：面板固定说明 `仅本周期参与批量；旧周期提交需逐条回应`，统一贴纸 + 统一文字（选填）。确认后每选中的本周期提交各写一条回应；旧周期提交不会因批量被关闭。对应 §9.2 `POST /teacher/tasks/:id/checkins/batch-response`，生产按 `checkin_ids` 提交。
+8. **批量结果与部分失败**：确认后面板切换为结果视图，逐条列出「已回应 / 失败 · 仍待回应」。失败条目没有被写入、没有关闭，仍留在待回应；可 `重试失败 N 条`，也可 `完成` 后带着成功条 `已回应 X 条 · Y 条失败` 返回列表。失败行在列表里标 `上次回应失败 · 仍待回应`。`?state=batch-partial` 是确定性的部分失败深链。
+9. **回应下一条**：单条回应成功后，如果队列里还有待回应提交，主按钮变为 `回应下一条`（进入下一条提交，不直接提交），ghost 为 `返回待回应`；没有下一条时只保留 `返回待回应`。
+10. **回应后的列表**：该条从待回应移除 → 已回应 +1、待回应 −1、本周期 −1（仅本周期）；顶部松绿成功条 `回应已提交`；详情显示贴纸、文字与时间。
+11. **补充回应**：已关闭详情的主回应卡片内提供 `补充回应`。补充 = 贴纸 + 选填文字；提交后追加到同一提交的补充列表，成功条 `补充回应已发送`，说明 `家长会在任务详情看到，不会单独收到消息`。补充未读在家长 21/22 呈现，不新增 30 消息（TC-NEW-TSK-0125）。
+12. **编辑**：任务卡工具行只有 `编辑`。无提交时链到 `../10a-tasks-create/index.html?state=edit&from=10`（全部字段可改）；有提交时链到 `?state=edit-locked&from=10`（只改说明/要求，标题、learning link、周期、目标幼儿、频率、补交设置冻结）。10a 的返回按钮带 `from=10` 时回到本页。
+13. **撤回 / 结束（B/C 参考）**：v1 默认不出现 `更多` 与 `撤回`。仅当 `?state=end-confirm|ended|withdraw-confirm|withdrawn` 时显示页级 `B/C 参考` 横幅，并恢复 `更多` 入口以打开对应确认 sheet；确认后状态 pill 变 `已撤回`/`已结束`。这些状态不进 v1 画廊。
+14. **提醒家长（B/C 参考）**：未提交 sheet 内的 `提醒家长` 默认隐藏，仅 `?state=remind-*` 深链时显示并带 B/C 横幅。只对已绑定家长发送；成功 `已发到家长端 8 位家长`，未绑定 3 位不计成功，已转班 1 位不提醒；部分失败 `已发到家长端 7 位家长` + 1 位可重试；全部未绑定 `没有可提醒的家长`。不写「已送达」。
+15. **分享卡片**：任务卡 `分享卡片` 打开原生转发为主的分享面板；海报截止行与 10a 共用 `TaskFixtures.shareDeadlineText()`，固定 `截止 11月23日 · 老师会看到`，不含星星/公开，不承诺回应或送达。
+16. **公开/星星不在 A**：任务卡、统计、队列、回应面板与分享卡都不展示公开申请、星星目标、班级星星回应或积分。
+17. **无提交态**：`?state=no-submissions` 把统计归零、未提交 28 人、队列换成「还没有家长提交」，用于验证编辑入口；此时 dock 为禁用的 `还没有待回应`。
+18. **家长已修改**：悦悦（407）的待回应行带 `家长已修改` 小标签，表示家长提交后又改过内容；该条仍计入 `待回应 10 条`。样例包含「老师已回应 + 家长随后修改」：详情把上一次回应（小红花 + 文字 + 时间）放在 `history-block`，等待文案改为 `家长修改了内容 · 请重新回应，上一次回应已转为历史`；当前 `response` 仍为空。老师重新回应后历史收起，只显示本次有效回应，提交照常关闭。
+19. 刷新即重置；本页不发请求。
+
+## A2b 口径说明
+
+- **批量只关闭本周期**：按 #185「batch response only closes the current period and never silently closes old-period submissions」。本周期 3 条全部纳入样本，旧周期只展示 2 条；批量面板明示范围，旧周期行不提供勾选点。
+- **内部已阅**：`teacher_read_at` 若保留，只在打开提交时自动写入，是私有分诊标记，不是用户可见的 task state；A 页面无任何已阅按钮、确认面板或批量入口。
+- **回应类型**：只写 `ritual=sticker` + `sticker_key` + 选填 `content`。契约仍支持 `ritual=voice`，但本设计不产生也不展示独立语音回应；语音只作为文字输入方式（WechatSI，失败回退键盘）。
+- **部分失败**：批量写失败的那条不建回应、不关闭，保留在待回应；重试只针对失败条目。
+- **撤回 vs 结束（B/C 参考）**：v1 两者都不进主流程，任务到期自动结束。sheet 仅保留设计参考：无提交 → 撤回（不留记录）；有提交 → 只允许结束（保留记录、已有提交仍可回应）。当前 PUT 在有提交后仍允许改标题/learning link，是 deferred contract delta。
 
 ## API 对齐
 
-口径来自 `_shared/mock-data.json`（task 301 / stats 301 / checkins 301 的 `sample_only` 样本）与 `backend/api/api-teacher/09-class-and-tasks.md`：
+口径来自 `_shared/mock-data.json`（task 301 / stats 301 / checkins 301）与 `backend/api/api-teacher/09-class-and-tasks.md`（§9.1–§9.9 记录型任务 P0 增量）：
 
-- `GET /teacher/tasks/:id`：task 301（每日、11/17–11/23、进行中、贴纸回应、任务星 12/20、已开启公开）。
-- `GET /teacher/tasks/:id/stats`：`total_students 28`、`submission_count 25`、`participant_count 18`、`responded_count 15`、`pending_count 10`；`pending_period 3`、`period_start 2026-11-20`。
-- `GET /teacher/tasks/:id/checkins?status=pending`：样本 401 / 403 / 405；`status=responded` 的 402 / 404 用于 `closed` 详情与「查看已回应」计数。
-- `POST /teacher/tasks/:id/checkins/:id/response`：`ritual: "sticker"` + `sticker_key` + 选填 `content`。契约中第二条回应返回 `409 该提交已被其他回应关闭`，所以回应即关闭，本页用「已关闭」表达，没有独立的「关闭提交」接口。
-- 补充回应来自 `GET` 详情的 `supplements`（本页只读展示）；`POST .../response/supplement` 未接入。
-- 公开审核：契约要求 `approve` + `scope_confirmed` 同时成立，原型不代替这一步。
-- `share-card`（base64）与 `feedback-summary` 不在 #142 范围，未展示。
+- `GET /teacher/tasks/:id/stats`：`total_students 28`、`participant_count 18`（含 1 位已转班历史提交者）、`responded_count 15`、`pending_count 10`、`pending_period 3`。前端把 `participant_count` 拆成当前在读 17 + 已转班脚注 1；后端暂未返回拆分字段，是 #228 的后续契约增量。内部已阅必须包含在 `pending_responses` 内（当前契约用 `teacher_read_at IS NULL` 排除，是 deferred delta）。
+- `GET /teacher/tasks/:id/participants?status=unsubmitted`（§9.7）：未提交名单来源；当前在读 11 人 + 1 位已转班单列。
+- `GET /teacher/tasks/:id/checkins?status=pending`：样本 401 / 407 / 406 / 403 / 405；`status=responded` 的 402 用于已关闭详情与补充回应。
+- `POST /teacher/tasks/:id/checkins/:id/response`：本设计只提交贴纸 + 选填文字；第二条回应返回 409，因此回应即关闭。
+- `POST /teacher/tasks/:id/checkins/batch-response`（§9.2）：按 `checkin_ids` 逐条写回应；原型只在内存写入，不调接口。
+- `POST /teacher/tasks/:id/checkins/:checkin_id/read`（§9.3）：A 不提供手动入口；若接生产，只在打开提交时自动写，不建 `TaskResponse`、不通知家长。批量标记已阅无端点，A 也不使用。
+- `POST .../response/supplement`：补充回应入口；契约的 supplement 支持贴纸 + 文字。
+- `POST /teacher/tasks/:id/end`（§9.4）：结束任务，写 `status=0`，不通知家长、不关闭已有提交。**v1 不调用**，仅 B/C 参考。
+- 撤回任务无独立端点（A 假设删除/撤回走任务删除或状态撤销，需字段核对）；原型只演示入口与结果。**v1 不调用**。
+- `GET /teacher/tasks/:id/share-card`：分享海报仍以原生转发为主、示例码为占位，不生成真实小程序码。
 
 ## 刻意不做 / 已知差异
 
-- **没有任务级「结束任务」入口**：`UpdateTaskReq.Status` 虽在服务端可用，但 T01c 的 page 10 索引没有 `PUT /teacher/tasks/:id`，不猜行为。
-- **`rainbow` 不在客户端贴纸映射里**：生产 `teacher/src/utils/tasks.js` 只映射 `star/heart/thumb/flower/smile/clap`，`rainbow` 会回退成星星。mock 402 的补充回应用了 `rainbow`，本页因此用中性贴纸字形 + 原文「补一朵彩虹贴纸」，避免假装有彩虹字形；需要 mock 或贴纸映射二选一对齐。
-- **两个「3/10」口径并列**：`pending_count 10` 是全任务待回应，`pending_period 3` 是本周期；列表是 `sample_only` 的 3 条（其中 2 条旧周期），页脚写明「原型示例 3 条 · 含旧周期 2 条」，不把样本当全量。样本耗尽后页脚改为 `示例 3 条已回应 · 余 7 条未展示`。
-- **统计三个口径不同**：`submission_count 25` 是提交行数，`participant_count 18` 是去重参与学生，`total_students 28` 是全班；所以同时出现 `25 / 18/28 / 15 / 10`。评审认为四个数字并列时单位不够好读，这是待产品确认的指标模型，不在本页擅自合并。
-- **批量回应未做**：每日任务可走班级级 `batch-response`，但样本数据不构成完整周期，页面不放批量按钮。
-- **无 loading / error / 真实空白**：T01c 的 `error` 状态不在 #142 的三态范围内；网络失败、重复回应 409、提交失败重试均未做。样本耗尽态只表示「原型 3 条样本用完了」，不是任务没有待回应。
-- 不做公开审核、分享卡片、语音回应、补充回应新增；没有真实通知；刷新重置。
-- 列表缩略图的 `示例照片` 标签按 64px 缩略图缩到 9.5px（页面局部），文案不变。共享 `.photo-sample` 在 sage 渐变上约 2.6:1；本页把底色从 55% pine 加深到 78%（局部覆盖），共享样式在 01–05 仍需统一修，不能只当作本页已解决。
-- **回应后面板不会自动进入下一条**：`closed` 只有 `返回待回应`，没有 `回应下一条`。评审把它列为最影响效率的问题；当前先保持与 05 的「单主按钮」一致，等 #136 正式评审/产品确认后再决定是否加第二动作。
-
-## 设计取舍
-
-- 页标题用模块名「亲子任务」，任务名放在副标题；`pending` 用完整任务卡承载任务详情，`submitted/closed` 用一行 context 保留任务上下文，避免详情态首屏被统计挤占。
-- 4 列统计：已提交 / 已参与 / 已回应 / 待回应。陶土色只给「待回应」的数字与 pill（需要老师动作），松绿给已提交/已回应，已关闭转中性色。
-- 详情态不做双主按钮：底部只有 `回应{孩子}` 或 `返回待回应`，与 05 的 dock 模式一致。
-- 回应面板是白卡 bottom sheet（画布压暗），贴纸 4 列、72px 高；提交按钮 48px；`prefers-reduced-motion` 下取消面板动画。
-- 列表行是单按钮；行内 pill 使用 14% terracotta 底 + terracotta-deep 字，白卡上约 4.95:1。评审指出两点：DNA 的软陶土标签规范是「底色可以陶土、文字用 pine」，以及列表本身全是待回应、行内 pill 与标题计数重复；这两点留作批次级调整，不在本页单改。
-- 实时字号下限是 9.5/10/10.5px（`示例照片`、统计 `/28`、日期与脚注），低于 DNA 的 caption 11.5px；09 等页面也有同样密度，属批次级排版问题，单页拉大会破坏跨页节奏。
-- 照片占位统一走共享 `.photo-img` 变体 + `示例照片` 标签；`<span>` 需要页面局部 `display:block` 才能撑满缩略图/详情媒体区。
-- `申请公开` 在 `closed` 仍用陶土色，评审认为它像完成后又冒出的待办；当前保留是因为它确实是待老师处理的公开申请，不是装饰。是否降级为中性/松绿，留待公开审核流程确定。
+- **手动已阅全部移除**：单条 `仅标记已阅`、`全部标为已阅`、批量已阅与确认面板都已删除；A2b check 断言这些节点与文案不存在。
+- **批量不跨周期**：旧周期只能逐条回应；这是对 #185 的直接实现，代价是旧积压不能一键清空。
+- **部分失败是确定性深链**：`?state=batch-partial` 固定让悦悦那条失败；真实生产按接口返回逐条标记。
+- **无真实接口 / 无 loading**：本页不发请求；网络失败、409 并发冲突、批量重试的真实错误码未做，错误态用确定性样本表达。
+- **无语音回应**：生产 `detail.vue` 的录音/上传能力保留，但本设计不暴露入口；语音转文字只模拟结果，不伪造 WechatSI 调用。
+- **列表是样本**：本页展示 5/10 条待回应，页脚说明剩余条数，不把样本当全量；样本耗尽态写 `本页已回应完` 并给出剩余待回应。
+- **字号下限**：正文/说明性小字统一到 11.5px caption floor，行内日期与备注用 12px；示例照片标签不低于 11.5px。
+- **无提交态的未提交名单**：`?state=no-submissions` 用当前在读 28 人全部「未提交」的名单；只用于验证编辑/撤回，不额外设计空任务引导。
 
 ## 验证
 
-- `.claude/runs/teacher-dna/10-tasks-detail/check.mjs`：**244 项通过，0 失败**，0 console error / 0 exception。覆盖三态直链与未知 state 回落、任务卡/统计/列表数字、照片渐变实际渲染、行点击、回应面板（禁用/选贴纸/内容）、提交后列表与统计更新、Esc/遮罩/焦点归还、旧周期提交、公开标记 toast、减少动效、390×844 无横向溢出、画布色 `rgb(244, 240, 231)`、dock 同色。新增断言：最后一行底部 4px 的点击归属、面板 Tab/Shift+Tab 循环、误关后草稿保留、3 条样本全部回应后的耗尽态。
-- 5 张截图均为 390×844、`--dsf 1`：`preview.png` / `preview-submitted.png` / `preview-closed.png` / `preview-sheet.png` / `preview-sample-empty.png`。已逐张看过：衬线页标题、无衬线内容、无卡片阴影、照片占位与示例标签、无溢出；首轮发现 `.photo-img` 作为 `<span>` 未撑开，已修并补了渐变/尺寸断言；本轮把 `示例照片` 底色调深后重新出图，标签可读。
-- 机械证据（`.claude/runs/teacher-dna/10-tasks-detail/evidence.mjs` 复跑）：四态 0 console / 0 exception；无低于 44×44 的命中区；`#row-405` 与 `查看已回应` 的命中区重叠已消失；全页文本扫描只剩禁用的 `提交回应` 1.43:1（WCAG 对 inactive 控件豁免）。首轮 detector 的 61 条里，37 条是仓库根 `DESIGN.md` 与本页 DNA 共享 token 的基准不一致；17 条 10.5px + 1 条 11px 是真实的字号偏小，属批次级。
-- **impeccable 双评估已完成**（A 设计评审 + B 机械证据，互不共享上下文）：A 给 **27/40（Fair）**。已修：样本耗尽矛盾、面板误关丢草稿、Tab 逃出面板、最后一行底部 4px 误触、`示例照片` 对比度。仍待跟进：回应后没有「下一条」；四个统计数字的单位不够好读；行内 `待回应` pill 与标题计数重复且陶土文字不符合 DNA 软标签规范；10.5px 字号下限；初始程序化聚焦没有可见焦点环；背景未 `inert` / `aria-hidden`；`申请公开` 的陶土色。A 认为面板盖住孩子原文/照片，实测面板顶边在照片下方，原文与照片仍在首屏、只是被压暗，因此没有按 P1 遮挡修复。
-- **AI 视觉评审：正式 T01b #136 harness 仍未合入；本轮 impeccable critique 不等于 #136 通过。本会话无 `mcp-vision`，不伪造通过。**
+- `.claude/runs/teacher-dna/10-tasks-detail/check.mjs`：**A0 43 通过 / 0 失败；A2a 231 通过 / 0 失败；A2b 526 通过 / 0 失败；Stats split + parent-edit history 84 通过 / 0 失败；Parent withdraw trace 64 通过 / 0 失败；Invite roster 137 通过 / 0 失败**。A2a / A2b 的 v1 陈旧断言已随本轮更新（参与分子 18 → 17）；新检查覆盖 17/28 + 已转班脚注、17 + 11 = 28、未提交入口、407 行 `家长已修改`、407 详情历史回应、401 无历史、重新回应后历史收起、无提交态隐藏脚注；#225 检查覆盖 `?state=parent-withdrawn` 痕迹块、`家长已撤回` 标签、旧回应历史（`家长撤回后已转为历史`）、404 不在队列、待回应 10 / 已回应 15 不含该条及统计排除文案，并覆盖默认态无痕迹、任务撤回态（B/C）不受影响；#218 名单检查覆盖同 sheet 替换、11 行 / 无牛牛 / 3 位未绑定、复制反馈、三种关闭路径的焦点归还与 `?state=invite-roster` 深链。
+- `.claude/runs/teacher-dna/v1-refine/smoke.mjs`：**40 项通过，0 失败**（四页合计；10 占 15 项）。10 覆盖：默认隐藏 `更多` / `撤回` / `missing-remind` / B/C 横幅、悦悦 407 行 `家长已修改` 标签、待回应统计仍含该条、未提交 sheet 可开且邀请按钮可见、默认文案 `未绑定家长可先邀请绑定；已转班幼儿不计入本班。`、`?state=end-confirm` / `?state=remind-confirm` / `?state=withdraw-confirm` / `?state=withdrawn` 均显示 B/C 横幅并恢复对应入口、0 console error。
+- `.claude/runs/teacher-dna/10a-tasks-create/check.mjs`：**535 项通过，0 失败**（编辑入口联动未受本轮影响）。
+- `_shared/record-fixture-check.mjs`：**43 项通过，0 失败**（record/light 标记门禁）。
+- 旧 `.claude/runs/task-a/A7c/check-cross-page.mjs` 未重跑；其覆盖的 09 卡片 / 分享截止行本轮未改。
+- 截图：页面 `preview-*.png` 已用 A2a / A2b 本轮新出的 shots 同步（pending、missing、remind-*、end-*、ended、withdraw-*、select、batch-*、closed、voice-text、supplement、submitted、sheet、no-submissions、sample-empty、share-card）；B/C 状态截图现在都带页级 `B/C 参考` 横幅。`preview-missing-ended.png` 保留；本轮新增 `preview-invite-roster.png`。
+- #228 / #224 截图：`preview.png` 为 17/28 + 已转班脚注的默认列表；`preview-submitted.png` 为乐乐 401（无历史）；`preview-modified.png` 为悦悦 407 详情（上一次回应作为历史）。三张由 `check-stats-modified.mjs` 与 `v1-refine/gallery-shots.mjs` 双路径生成并断言。
+- #225 截图：`preview-parent-withdrawn.png` 为 `?state=parent-withdrawn`（痕迹块 + 旧回应历史 + 统计排除文案），由 `check-parent-withdrawn.mjs` 与 `v1-refine/gallery-shots.mjs` 双路径生成并断言。
+- 统计卡可见的其余截图已重出（`recapture-previews.mjs`，逐张断言 17/28 + 脚注 + 无横向溢出）：`preview-select.png`、`preview-select-all.png`、`preview-batch-sticker.png`、`preview-batch-result.png`、`preview-batch-partial.png`、`preview-sample-empty.png`、`preview-ended.png`、`preview-end-confirm.png`。被 sheet 完全遮住统计卡的截图（missing / share-card / remind-*）保持原样，不含旧分子。

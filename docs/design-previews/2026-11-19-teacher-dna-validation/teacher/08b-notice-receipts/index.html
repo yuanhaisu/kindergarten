@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>养成星球 · 老师端 · 查看回执</title>
+  <link rel="stylesheet" href="../../_shared/fonts.css" />
+  <link rel="stylesheet" href="../../_shared/teacher-dna.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="mp-app mp-app--light" data-state="default">
+    <div class="mp-statusbar" aria-hidden="true">
+      <span>10:20</span>
+      <span class="mp-status-icons">
+        <svg width="17" height="11" viewBox="0 0 17 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="5" width="3" height="6" rx="1"/><rect x="9" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.5" y="0" width="3" height="11" rx="1"/></svg>
+        <svg width="24" height="11" viewBox="0 0 24 11" fill="none"><rect x=".5" y=".5" width="20" height="10" rx="3" stroke="currentColor" stroke-opacity=".5"/><rect x="2" y="2" width="15" height="7" rx="1.8" fill="currentColor"/><path d="M22 3.5v4c.9-.3 1.4-1 1.4-2s-.5-1.7-1.4-2Z" fill="currentColor" fill-opacity=".5"/></svg>
+      </span>
+    </div>
+
+    <main class="mp-main" id="main">
+      <header class="page-head">
+        <button class="icon-btn back" id="back" type="button" aria-label="返回通知详情">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5 8 12l7 7"/></svg>
+        </button>
+        <div class="head-copy">
+          <h1 class="page-title">查看回执</h1>
+          <p class="head-sub" id="head-sub">秋季运动会通知 · 小一班</p>
+        </div>
+      </header>
+
+      <div class="state-block state-block--error" id="error-block" hidden>
+        <span class="state-mark" aria-hidden="true">!</span>
+        <p class="state-title">回执没有加载出来</p>
+        <p class="state-copy">检查网络后再试一次，已经产生的回执不会丢失。</p>
+        <button class="link-btn" id="retry" type="button">重试</button>
+      </div>
+
+      <div class="state-block" id="no-stats-block" hidden>
+        <span class="state-mark" aria-hidden="true">未</span>
+        <p class="state-title" id="no-stats-title">还没有回执</p>
+        <p class="state-copy" id="no-stats-copy">通知发布后才开始统计已读，草稿和定时通知没有回执。</p>
+        <button class="link-btn" id="no-stats-back" type="button">返回通知详情</button>
+      </div>
+
+      <div id="receipt-body">
+        <p class="revoked-banner" id="revoked-banner" hidden>已撤回 · 以下为撤回前数据</p>
+        <section class="summary card stat-row" id="summary" aria-label="回执概览">
+          <div class="stat">
+            <b class="stat-num tabular" id="stat-read">21</b>
+            <span class="stat-label">已读</span>
+          </div>
+          <div class="stat">
+            <b class="stat-num tabular" id="stat-unread">7</b>
+            <span class="stat-label">未读</span>
+          </div>
+          <div class="stat" id="stat-confirmed-wrap">
+            <b class="stat-num tabular" id="stat-confirmed">18</b>
+            <span class="stat-label">已确认</span>
+          </div>
+        </section>
+
+        <p class="stats-truth" id="stats-truth">28 位家长账号 · 仅统计小程序内已读/已确认；班级群转发不计数。</p>
+
+        <section class="receipt-tabs" id="tabs" role="tablist" aria-label="按回执状态筛选">
+          <button class="receipt-tab is-on" type="button" data-tab="unread" role="tab" aria-selected="true">未读 <span class="tab-count" id="count-unread">7</span></button>
+          <button class="receipt-tab" type="button" data-tab="unconfirmed" role="tab" aria-selected="false" id="tab-unconfirmed">待确认家长 <span class="tab-count" id="count-unconfirmed">3</span></button>
+          <button class="receipt-tab" type="button" data-tab="confirmed" role="tab" aria-selected="false" id="tab-confirmed">已确认 <span class="tab-count" id="count-confirmed">18</span></button>
+          <button class="receipt-tab" type="button" data-tab="read" role="tab" aria-selected="false" id="tab-read">已读家长 <span class="tab-count" id="count-read">21</span></button>
+        </section>
+
+        <p class="tab-hint" id="tab-hint" hidden>已读但还没有点确认的家长，暂时不能站内提醒；先分享到班级群。</p>
+
+        <div class="search-wrap">
+          <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg>
+          <input class="search-input" id="search" type="search" placeholder="搜索家长或幼儿姓名" autocomplete="off" />
+          <button class="search-clear" id="search-clear" type="button" aria-label="清除搜索" hidden>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+
+        <section class="remind-bar is-single" id="remind-bar" aria-label="分享与站内提醒">
+          <div class="remind-copy">
+            <b class="remind-title" id="remind-title">7 位家长未读</b>
+          </div>
+          <div class="remind-actions">
+            <button class="btn btn--primary remind-btn" id="share-open" type="button">分享到班级群</button>
+            <button class="btn btn--ghost remind-btn" id="remind" type="button" hidden>站内提醒未读</button>
+          </div>
+          <p class="remind-why" id="remind-why">站内提醒会通知还没打开通知的家长；转发班级群可以再提醒一次。</p>
+          <p class="remind-error" id="remind-error" hidden>
+            <span id="remind-error-text">提醒没有发出去，家长还没收到。检查网络后再试一次。</span>
+            <button class="link-btn" id="remind-retry" type="button">重试</button>
+          </p>
+        </section>
+        <p class="remind-note" id="remind-note" hidden>已提醒 7 位未读家长</p>
+
+        <div class="block-head" id="list-head">
+          <h2 class="block-title" id="list-title">未读家长</h2>
+          <span class="block-meta" id="list-meta">共 7 位</span>
+        </div>
+
+        <div class="receipt-list" id="receipt-list" role="list"></div>
+
+        <div class="state-block" id="empty-block" hidden>
+          <span class="state-mark" aria-hidden="true">空</span>
+          <p class="state-title">没有找到匹配的家长</p>
+          <p class="state-copy">换个名字试试，或者清除搜索看全部。</p>
+          <button class="link-btn" id="clear-search" type="button">清除搜索</button>
+        </div>
+      </div>
+    </main>
+
+    <div class="sheet-layer" id="share-layer" hidden>
+      <div class="sheet-scrim" id="share-backdrop" aria-hidden="true"></div>
+      <section class="share-sheet share-sheet--notice" role="dialog" aria-modal="true" aria-labelledby="share-sheet-title">
+        <div class="share-sheet-viewport">
+          <div class="sheet-grip" aria-hidden="true"></div>
+          <header class="sheet-head">
+            <div class="sheet-copy">
+              <h2 class="sheet-title" id="share-sheet-title">分享到班级群</h2>
+              <p class="sheet-sub">分享到群最快；海报可保存后转发</p>
+            </div>
+            <button class="icon-btn sheet-close" id="share-close" type="button" aria-label="关闭分享">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </header>
+
+          <div class="share-card" id="share-card" role="img" aria-label="分享卡片预览">
+            <div class="share-card-cover">
+              <img class="share-card-cover-img" src="../../_shared/notice-cover.svg" alt="" aria-hidden="true" />
+            </div>
+            <div class="share-card-body">
+              <p class="share-card-kicker">
+                <span class="share-card-tag" id="share-tag">活动</span>
+                <span class="share-card-class" id="share-class">小一班</span>
+              </p>
+              <h3 class="share-card-title" id="share-title">通知标题</h3>
+              <p class="share-card-requirement" id="share-excerpt"></p>
+              <p class="share-card-meta" id="share-time"></p>
+              <p class="share-card-deadline" id="share-requirement" hidden>需家长确认</p>
+              <div class="share-card-bottom">
+                <div class="share-card-qr-block" aria-hidden="true">
+                  <div class="share-card-qr"><span class="share-card-qr-grid"></span></div>
+                  <span class="share-card-qr-mark">示例码</span>
+                </div>
+                <span class="share-card-scan">
+                  <span class="share-card-scan-title">长按识别</span>
+                  <span class="share-card-scan-note">家长端小程序 · 查看通知</span>
+                </span>
+              </div>
+              <p class="share-card-footer" id="share-footer">养成星球 · 小一班</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="share-sheet-dock">
+          <p class="sheet-foot share-multi" id="share-multi" hidden></p>
+          <p class="sheet-foot sheet-foot--caution">卡片转发到群后无法撤回；撤回通知不会收回群里的卡片。</p>
+          <div class="share-actions">
+            <button class="btn btn--primary" id="share-native" type="button">分享到群</button>
+            <button class="btn btn--ghost" id="share-save" type="button">保存海报</button>
+          </div>
+          <p class="sheet-foot sheet-foot--generated">已生成分享卡片，转发到班级群后家长可见</p>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="../../_shared/teacher-dna.js"></script>
+  <script src="../../_shared/notice-mock.js"></script>
+  <script src="../../_shared/teacher-fixtures.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 /**
  * 共享页面骨架自检（T01a）。
  *
- * 检查缝在「每页 HTML 原型 + 共享设计样式」这一层，只看外部可见结果：
+ * 检查缝在「每页 HTML 演示页 + 共享设计样式」这一层，只看外部可见结果：
  *   - 01 / 02 主稿 / 03 / 04 / 05 在 390×844 下无横向溢出、无 console error；
  *   - 共享页头、dock、toast、照片占位符在真实页面里可用；
  *   - 空 / 错误 / 骨架块按共享类名注入后能渲染，且颜色、圆角、命中区来自共享样式；
@@ -33,7 +33,7 @@ const SERIF = "Instrument Serif";
 const PAGES = [
   {
     slug: "01-growth-create",
-    canvas: BONE,
+    canvas: CANVAS_LIGHT,
     hasPageHead: true,
     states: ["", "?state=ready", "?state=published"],
   },
@@ -47,7 +47,31 @@ const PAGES = [
     slug: "03-notice-create",
     canvas: CANVAS_LIGHT,
     hasPageHead: true,
-    states: ["", "?state=ready", "?state=published"],
+    states: ["", "?state=ready", "?state=scheduled", "?state=edit&id=207"],
+  },
+  {
+    slug: "03a-notice-preview",
+    canvas: CANVAS_LIGHT,
+    hasPageHead: true,
+    states: ["", "?state=preview-scheduled"],
+  },
+  {
+    slug: "03b-notice-templates",
+    canvas: CANVAS_LIGHT,
+    hasPageHead: true,
+    states: ["", "?state=mine", "?state=create", "?state=edit&id=m1"],
+  },
+  {
+    slug: "08a-notice-detail",
+    canvas: CANVAS_LIGHT,
+    hasPageHead: true,
+    states: ["?id=202", "?id=204", "?id=205", "?id=206", "?id=207"],
+  },
+  {
+    slug: "08b-notice-receipts",
+    canvas: CANVAS_LIGHT,
+    hasPageHead: true,
+    states: ["?id=202", "?id=202&tab=unconfirmed", "?id=201", "?id=207", "?state=error"],
   },
   {
     slug: "04-checkin",
@@ -66,8 +90,11 @@ const PAGES = [
 const DOCK_BG = {
   "01-growth-create": BONE,
   "03-notice-create": BONE,
+  "03a-notice-preview": CANVAS_LIGHT,
+  "03b-notice-templates": CANVAS_LIGHT,
   "04-checkin": CANVAS_LIGHT,
   "05-pickup": CANVAS_LIGHT,
+  "08a-notice-detail": CANVAS_LIGHT,
 };
 
 const chromeCandidates = [
@@ -270,6 +297,7 @@ async function main() {
             photoBg: document.querySelector('.photo-img') ? px(document.querySelector('.photo-img'), 'backgroundImage') : null,
             hiddenTile: (() => { const el = document.getElementById('photo-tile'); return el ? px(el, 'display') : null; })(),
             hiddenSuccess: (() => { const el = document.getElementById('success-strip'); return el ? px(el, 'display') : null; })(),
+            previewDisabled: (() => { const el = document.getElementById('preview'); return el ? el.disabled : null; })(),
             hiddenResult: (() => { const el = document.getElementById('result-panel'); return el ? px(el, 'display') : null; })(),
             teacherDNA: typeof window.TeacherDNA?.toast,
           };
@@ -347,7 +375,8 @@ async function main() {
           eq(`${label} hidden photo tile`, info.hiddenTile, visible ? "block" : "none");
         }
         if (page.slug === "03-notice-create") {
-          eq(`${label} hidden success strip`, info.hiddenSuccess, stateName === "published" ? "flex" : "none");
+          const previewEnabled = stateName === "ready" || stateName === "scheduled" || stateName.startsWith("edit");
+          eq(`${label} preview enabled`, info.previewDisabled, !previewEnabled);
         }
         if (page.slug === "05-pickup") {
           const visiblePanels = {
@@ -511,7 +540,7 @@ async function main() {
         };
       })()`);
       check("02 quick action toast", interaction.on);
-      eq("02 quick action text", interaction.text, "发通知（原型未展开）");
+      eq("02 quick action text", interaction.text, "发通知");
       eq("02 record fab", interaction.fabLabel, "写成长记录");
     }
 

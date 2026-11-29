@@ -4,210 +4,15 @@
 (function () {
   "use strict";
 
-  const NOTICES = [
-    {
-      id: 201,
-      category: "bring",
-      category_label: "带物",
-      title: "明天请带水壶",
-      content: "明天户外活动时间较长，请给孩子带一个装满水的水壶，并写上名字。",
-      class_names: ["小一班"],
-      need_confirm: false,
-      status: 2,
-      status_label: "已发布",
-      read_count: 0,
-      total_count: 28,
-      read_rate: "0%",
-      attachments_count: 0,
-      published_at: "2026-11-20T08:00:00+08:00",
-      created_at: "2026-11-20T07:55:00+08:00",
-    },
-    {
-      id: 202,
-      category: "activity",
-      category_label: "活动",
-      title: "秋季运动会通知",
-      content: "本周五上午举行秋季运动会，请给孩子穿运动鞋和班级统一服装。",
-      class_names: ["小一班"],
-      need_confirm: true,
-      status: 2,
-      status_label: "已发布",
-      read_count: 21,
-      total_count: 28,
-      read_rate: "75%",
-      attachments_count: 1,
-      published_at: "2026-11-18T09:00:00+08:00",
-      created_at: "2026-11-18T08:50:00+08:00",
-    },
-    {
-      id: 203,
-      category: "other",
-      category_label: "其他",
-      title: "家长会通知",
-      content: "本周四下午 15:00 在小一班教室召开家长会，请家长安排好时间。",
-      class_names: ["小一班"],
-      need_confirm: true,
-      status: 2,
-      status_label: "已发布",
-      read_count: 26,
-      total_count: 28,
-      read_rate: "93%",
-      attachments_count: 0,
-      published_at: "2026-11-16T16:00:00+08:00",
-      created_at: "2026-11-16T15:50:00+08:00",
-    },
-    {
-      id: 204,
-      category: "health",
-      category_label: "健康",
-      title: "下周食谱",
-      content: "下周食谱草稿，待保健医确认后发布。",
-      class_names: ["小一班"],
-      need_confirm: false,
-      status: 0,
-      status_label: "草稿",
-      read_count: 0,
-      total_count: 0,
-      read_rate: "0%",
-      attachments_count: 0,
-      published_at: null,
-      created_at: "2026-11-20T09:00:00+08:00",
-    },
-    {
-      id: 205,
-      category: "activity",
-      category_label: "活动",
-      title: "亲子运动会招募",
-      content: "亲子运动会招募 8 组家庭，请愿意参加的家长在群里接龙。",
-      class_names: ["小一班"],
-      need_confirm: false,
-      status: 1,
-      status_label: "定时待发",
-      read_count: 0,
-      total_count: 28,
-      read_rate: "0%",
-      attachments_count: 0,
-      published_at: null,
-      created_at: "2026-11-20T09:30:00+08:00",
-    },
-    {
-      id: 206,
-      category: "activity",
-      category_label: "活动",
-      title: "秋游通知（旧版）",
-      content: "原定 11 月 15 日的秋游因天气取消。",
-      class_names: ["小一班"],
-      need_confirm: false,
-      status: 3,
-      status_label: "已撤回",
-      read_count: 12,
-      total_count: 28,
-      read_rate: "43%",
-      attachments_count: 0,
-      published_at: "2026-11-12T10:00:00+08:00",
-      created_at: "2026-11-12T09:50:00+08:00",
-    },
-  ];
+  /* 通知 / 详情 / 回执名单来自 _shared/notice-mock.js，与 03 / 08a / 08b 共用。 */
+  const { NOTICES, DETAILS, READ_STATUS } = window.NoticeMock;
 
-  /* Detail responses (GET /teacher/notices/:id). Only published notices have
-     read_stats in the mock; drafts and scheduled notices have no stats. */
-  const DETAILS = {
-    201: {
-      id: 201,
-      title: "明天请带水壶",
-      content: "明天户外活动时间较长，请给孩子带一个装满水的水壶，并写上名字。",
-      published_at: "2026-11-20T08:00:00+08:00",
-      created_at: "2026-11-20T07:55:00+08:00",
-      attachments: [],
-      read_stats: {
-        read_count: 0,
-        unread_count: 28,
-        confirmed_count: 0,
-        total_count: 28,
-        read_rate: "0%",
-      },
-      creator: { id: 61, nickname: "王老师", avatar: "" },
-    },
-    202: {
-      id: 202,
-      title: "秋季运动会通知",
-      content: "本周五上午举行秋季运动会，请给孩子穿运动鞋和班级统一服装。",
-      published_at: "2026-11-18T09:00:00+08:00",
-      created_at: "2026-11-18T08:50:00+08:00",
-      attachments: [
-        {
-          id: 3001,
-          file_url: "https://cdn.example.com/uploads/notice/sports-day.jpg",
-          file_type: "image",
-          file_name: "运动会流程.jpg",
-          file_size: 512000,
-        },
-      ],
-      read_stats: {
-        read_count: 21,
-        unread_count: 7,
-        confirmed_count: 18,
-        total_count: 28,
-        read_rate: "75%",
-      },
-      creator: { id: 61, nickname: "王老师", avatar: "" },
-    },
-    203: {
-      id: 203,
-      title: "家长会通知",
-      content: "本周四下午 15:00 在小一班教室召开家长会，请家长安排好时间。",
-      published_at: "2026-11-16T16:00:00+08:00",
-      created_at: "2026-11-16T15:50:00+08:00",
-      attachments: [],
-      read_stats: {
-        read_count: 26,
-        unread_count: 2,
-        confirmed_count: 24,
-        total_count: 28,
-        read_rate: "93%",
-      },
-      creator: { id: 61, nickname: "王老师", avatar: "" },
-    },
-  };
+  /* 演示时钟与 02/09/10/10a 共用 _shared/teacher-fixtures.js。 */
+  const fixtures = window.TeacherFixtures;
+  if (fixtures) fixtures.applyClock(document.querySelector(".mp-app"));
+  else console.error("08-notice-index: 缺少 _shared/teacher-fixtures.js");
 
-  /* GET /teacher/notices/:id/read-status — sample list, not the whole roster. */
-  const READ_STATUS = {
-    201: { total: 28, read_count: 0, unread_count: 28, confirmed_count: 0, sample: [] },
-    202: {
-      total: 28,
-      read_count: 21,
-      unread_count: 7,
-      confirmed_count: 18,
-      sample: [
-        {
-          user_id: 1001,
-          parent_name: "乐乐妈妈",
-          student_name: "乐乐",
-          relation: "mother",
-          is_read: true,
-          is_confirmed: true,
-        },
-        {
-          user_id: 1002,
-          parent_name: "朵朵妈妈",
-          student_name: "朵朵",
-          relation: "mother",
-          is_read: true,
-          is_confirmed: false,
-        },
-        {
-          user_id: 1004,
-          parent_name: "糖糖爸爸",
-          student_name: "糖糖",
-          relation: "father",
-          is_read: false,
-          is_confirmed: false,
-        },
-      ],
-    },
-  };
-
-  const TONE = { 0: "draft", 1: "scheduled", 2: "published", 3: "revoked" };
+  const TONE = { 0: "draft", 1: "scheduled", 2: "published", 3: "revoked", 4: "failed" };
 
   const CARD_NOTE = {
     0: "仅自己可见 · 发布后开始统计已读",
@@ -239,10 +44,57 @@
     "error",
   ]);
 
-  const rawState = new URLSearchParams(location.search).get("state") || "default";
+  const params = new URLSearchParams(location.search);
+  const rawState = params.get("state") || "default";
   let mode = MODES.has(rawState) ? rawState : "default";
-  let items = mode === "empty" ? [] : NOTICES.slice();
-  let filterStatus = mode === "filter-empty" ? "2" : "all";
+
+  /* 207 发送失败只作为 variants 深链存在，不进 v1 默认态；v1 固定 6 条通知。 */
+  const FAILED_NOTICE = {
+    id: 207,
+    category: "activity",
+    category_label: "活动",
+    title: "秋游集合时间调整",
+    content: "原定 11 月 22 日 09:00 发送，因天气原因调整集合时间。",
+    class_names: ["小一班"],
+    need_confirm: false,
+    status: 4,
+    status_label: "发送失败",
+    read_count: 0,
+    total_count: 28,
+    read_rate: "0%",
+    attachments_count: 0,
+    published_at: null,
+    created_at: "2026-11-21T18:00:00+08:00",
+    scheduled_at: "2026-11-22T09:00:00+08:00",
+    send_error: "发送服务暂时不可用，通知未送出。",
+  };
+  const failedVariant = params.get("variant") === "failed";
+
+  // 08a 的撤回 / 删除经 teacher_state 回写：只改被操作的那一条，
+  // 其余卡片保持原样。NOTICES 是共享 mock，必须先浅拷贝再改，避免污染 08b。
+  function applyTeacherState(list) {
+    const teacherState = window.TeacherState;
+    if (!teacherState) return list;
+    return list.flatMap((item) => {
+      const next = teacherState.get(`notice.${item.id}.status`);
+      if (next === "deleted") return [];
+      if (next === "revoked") return [{ ...item, status: 3, status_label: "已撤回" }];
+      return [item];
+    });
+  }
+
+  const baseItems = mode === "empty" ? [] : NOTICES.map((item) => ({ ...item }));
+  if (mode !== "empty" && failedVariant) baseItems.push({ ...FAILED_NOTICE });
+  let items = applyTeacherState(baseItems);
+
+  const STATUS_FILTERS = new Set(["all", "pending", "0", "1", "2", "3"]);
+  const requestedFilter = params.get("filter");
+  let filterStatus =
+    requestedFilter && STATUS_FILTERS.has(requestedFilter)
+      ? requestedFilter
+      : mode === "filter-empty"
+      ? "2"
+      : "all";
   let filterCategory = mode === "filter-empty" ? "homework" : "all";
 
   let openId = null;
@@ -257,6 +109,8 @@
   const listMeta = $("list-meta");
   const listHead = $("list-head");
   const summary = $("summary");
+  const failedAlert = $("failed-alert");
+  const failedAlertCopy = $("failed-alert-copy");
   const filters = $("filters");
   const statusChips = $("status-chips");
   const categoryChips = $("category-chips");
@@ -286,6 +140,8 @@
   const sheetRate = $("sheet-rate");
   const sheetNote = $("sheet-note");
   const sheetActions = $("sheet-actions");
+  const fullDetail = $("full-detail");
+  const viewReceipts = $("view-receipts");
   const toggleUnread = $("toggle-unread");
   const editDraft = $("edit-draft");
   const remind = $("remind");
@@ -325,8 +181,19 @@
     return Number.isFinite(n) ? n : 0;
   }
 
+  /* 待确认 = 已读但未点确认。只在已发布且开了家长确认的通知上有意义；
+     201 / 206 的 need_confirm=false；撤回后也不再催确认。 */
+  function pendingOf(item) {
+    const status = READ_STATUS[item.id];
+    if (item.status !== 2 || !item.need_confirm || !status) return 0;
+    return Math.max(0, status.read_count - status.confirmed_count);
+  }
+
   function matches(item) {
-    const statusOk = filterStatus === "all" || String(item.status) === filterStatus;
+    const statusOk =
+      filterStatus === "pending"
+        ? item.need_confirm && pendingOf(item) > 0
+        : filterStatus === "all" || String(item.status) === filterStatus;
     const categoryOk = filterCategory === "all" || item.category === filterCategory;
     return statusOk && categoryOk;
   }
@@ -342,7 +209,11 @@
     }
 
     let readBlock;
-    if (item.status === 0 || item.status === 1) {
+    if (item.status === 4) {
+      readBlock = `<span class="card-note card-note--failed">原定 ${esc(
+        formatTime(item.scheduled_at)
+      )} · 未送出</span>`;
+    } else if (item.status === 0 || item.status === 1) {
       readBlock = `<span class="card-note">${esc(CARD_NOTE[item.status])}</span>`;
     } else {
       readBlock =
@@ -366,6 +237,9 @@
       readBlock +
       `<span class="card-foot">` +
       `<span class="confirm-chip${item.need_confirm ? " is-needed" : ""}">${item.need_confirm ? "需家长确认" : "无需确认"}</span>` +
+      (pendingOf(item) > 0
+        ? `<span class="pending-chip tabular">${pendingOf(item)} 位待确认</span>`
+        : "") +
       `<span class="open-link">查看详情</span>` +
       `</span>` +
       `</button>`
@@ -390,6 +264,16 @@
     const total = items.length;
     const shown = items.filter(matches);
     const published = items.filter((item) => item.status === 2);
+    const failed = items.filter((item) => item.status === 4);
+
+    // 概览下方的失败提示跟全量走，不跟筛选走：筛到别的状态时它仍然要提醒。
+    failedAlert.hidden = isError || failed.length === 0;
+    if (failed.length) {
+      failedAlertCopy.textContent = `${failed.length} 条通知发送失败 · 未送达家长 · 去处理`;
+      failedAlert.dataset.id = String(failed[0].id);
+    } else {
+      delete failedAlert.dataset.id;
+    }
 
     $("stat-total").textContent = String(total);
     $("stat-published").textContent = String(published.length);
@@ -422,7 +306,7 @@
   }
 
   function sheetData() {
-    const item = NOTICES.find((notice) => notice.id === openId);
+    const item = items.find((notice) => notice.id === openId);
     if (!item) return null;
     const detail = DETAILS[item.id] || null;
     const stats = detail ? detail.read_stats : null;
@@ -494,14 +378,23 @@
       sheetRate.textContent = `已读率 ${rate} · ${total} 位家长`;
     }
 
-    const note = SHEET_NOTE[item.status];
+    const note =
+      item.status === 4
+        ? `定时发送失败：原定 ${formatTime(item.scheduled_at)} 未送出。${
+            item.send_error || "发送服务暂时不可用。"
+          }重试发送后才会产生回执。`
+        : SHEET_NOTE[item.status];
     sheetNote.hidden = !note;
     sheetNote.textContent = note || "";
 
-    sheetActions.hidden = item.status === 3;
+    // 完整详情对所有状态开放；回执只在已发布 / 已撤回时出现。
+    // 撤回后仍可看撤回前数据，但不再有编辑或提醒。
+    sheetActions.hidden = false;
+    viewReceipts.hidden = item.status !== 2 && item.status !== 3;
     toggleUnread.hidden = !canRemind;
-    editDraft.hidden = item.status !== 0 && item.status !== 1;
-    editDraft.textContent = item.status === 1 ? "编辑定时" : "继续编辑";
+    editDraft.hidden = item.status !== 0 && item.status !== 1 && item.status !== 4;
+    editDraft.textContent =
+      item.status === 1 ? "编辑定时" : item.status === 4 ? "编辑" : "继续编辑";
     remind.hidden = !canRemind || unread === 0;
     toggleUnread.textContent = unreadOpen ? "收起未读家长" : "查看未读家长";
     toggleUnread.setAttribute("aria-expanded", String(unreadOpen));
@@ -530,14 +423,14 @@
         .join("");
       unreadNote.hidden = false;
       unreadNote.textContent = rows.length
-        ? `原型示例：名单只展示 ${rows.length} 位，接口未读 ${unread} 位。`
-        : `原型示例未提供家长名单，接口未读 ${unread} 位。`;
+        ? `仅展示最近 ${rows.length} 位未读家长，共 ${unread} 位未读。`
+        : `未读家长名单暂未加载，共 ${unread} 位未读。`;
     }
   }
 
   function openSheet(id, trigger, options) {
     const opts = options || {};
-    const item = NOTICES.find((notice) => notice.id === id);
+    const item = items.find((notice) => notice.id === id);
     if (!item) return;
     lastTrigger = trigger || null;
     openId = id;
@@ -581,6 +474,11 @@
   listEl.addEventListener("click", (event) => {
     const card = event.target.closest(".notice-card");
     if (!card) return;
+    /* 待确认筛选是「去处理家长」的入口：点卡直达 08b 的待确认名单。 */
+    if (filterStatus === "pending") {
+      window.location.href = `../08b-notice-receipts/index.html?id=${card.dataset.id}&tab=unconfirmed`;
+      return;
+    }
     openSheet(Number(card.dataset.id), card);
   });
 
@@ -596,21 +494,32 @@
 
   $("retry").addEventListener("click", () => {
     mode = "default";
-    items = NOTICES.slice();
+    items = applyTeacherState(NOTICES.map((item) => ({ ...item })));
     render();
-    TeacherDNA.toast("已重新加载（原型）");
+    TeacherDNA.toast("已重新加载");
   });
 
-  $("empty-create").addEventListener("click", () => {
-    TeacherDNA.toast("去发通知（原型不跳转）");
-  });
+  // 发通知入口落在 03 新建页（基线页只链接、不编辑）；03 的返回键按
+  // document.referrer 识别来源，history.back() 回到本列表。
+  function openCreate() {
+    window.location.href = "../03-notice-create/index.html";
+  }
 
-  $("create").addEventListener("click", () => {
-    TeacherDNA.toast("去发通知（原型不跳转）");
+  $("empty-create").addEventListener("click", openCreate);
+
+  $("create").addEventListener("click", openCreate);
+
+  failedAlert.addEventListener("click", () => {
+    if (!failedAlert.dataset.id) return;
+    window.location.href = `../08a-notice-detail/index.html?id=${failedAlert.dataset.id}`;
   });
 
   $("back").addEventListener("click", () => {
-    TeacherDNA.toast("返回工作台（原型不跳转）");
+    if (params.get("from") === "02") {
+      window.location.href = "../02-home-feed/index.html";
+      return;
+    }
+    TeacherDNA.backOrToast("返回工作台");
   });
 
   sheetClose.addEventListener("click", closeSheet);
@@ -628,8 +537,27 @@
     renderSheet();
   });
 
+  // 撤回 / 删除写在地址栏的 teacher_state 要跟着进详情，否则 08a 会按
+  // mock 的「已发布」重新渲染，老师以为撤回没生效。
+  fullDetail.addEventListener("click", () => {
+    if (!openId) return;
+    const url = `../08a-notice-detail/index.html?id=${openId}`;
+    window.location.href = window.TeacherState
+      ? window.TeacherState.href(url)
+      : url;
+  });
+
+  viewReceipts.addEventListener("click", () => {
+    if (!openId) return;
+    window.location.href = `../08b-notice-receipts/index.html?id=${openId}&tab=unread`;
+  });
+
   editDraft.addEventListener("click", () => {
-    TeacherDNA.toast("编辑通知（原型不跳转）");
+    if (!openId) return;
+    const item = items.find((notice) => notice.id === openId);
+    if (!item || (item.status !== 0 && item.status !== 1 && item.status !== 4)) return;
+    // 已发布 / 已撤回没有编辑入口；草稿、定时待发和发送失败能回到 03。
+    window.location.href = `../03-notice-create/index.html?id=${openId}&state=edit`;
   });
 
   document.addEventListener("keydown", (event) => {

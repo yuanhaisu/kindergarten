@@ -13,9 +13,8 @@
   const childChipLabel = document.getElementById("filter-child-label");
   const clearFilters = document.getElementById("clear-filters");
   const expiredNote = document.getElementById("expired-note");
-  const writeBtn = document.getElementById("write-record");
+  const writeFab = document.getElementById("write-fab");
   const emptyState = document.getElementById("empty-state");
-  const emptyCreate = document.getElementById("empty-create");
   const noresultState = document.getElementById("noresult-state");
   const noresultClear = document.getElementById("noresult-clear");
   const contactDirector = document.getElementById("contact-director");
@@ -58,7 +57,7 @@
     { id: 101, date: "2026-11-20", time: "10:20", content: "今天第一次自己系好了鞋带。", tags: ["自理", "专注"], media: 1, photo: "photo-img--sage", likes: 9, comments: 2, related: 1, pending: 0, sync: true, target: 2, child: "乐乐" },
     { id: 102, date: "2026-11-20", time: "10:05", content: "户外活动时，她主动拉着新同学一起玩。", tags: ["交往", "户外"], media: 1, photo: "photo-img--gold", likes: 12, comments: 1, related: 1, pending: 0, sync: true, target: 2, child: "朵朵" },
     { id: 103, date: "2026-11-20", time: "09:30", content: "晨间活动，孩子们在自然角发现了第一片变红的叶子。", tags: ["观察", "自然"], media: 3, photo: "photo-img--clay", likes: 15, comments: 5, related: 0, pending: 0, sync: true, target: 1, child: null },
-    { id: 104, date: "2026-11-19", time: "15:40", content: "午睡起来自己叠好了小被子。", tags: ["自理"], media: 1, photo: "photo-img--sage", likes: 7, comments: 0, related: 1, pending: 2, sync: true, target: 2, child: "果果" },
+    { id: 104, date: "2026-11-19", time: "15:40", content: "午睡起来自己叠好了小被子。", tags: ["自理"], media: 1, photo: "photo-img--sage", likes: 7, comments: 0, related: 1, pending: 3, sync: true, target: 2, child: "果果" },
     { id: 105, date: "2026-11-18", time: "11:00", content: "今天的音乐课，孩子们跟着节奏拍手。", tags: ["音乐", "节奏"], media: 0, photo: "", likes: 5, comments: 3, related: 0, pending: 0, sync: true, target: 1, child: null },
     { id: 106, date: "2026-11-17", time: "12:10", content: "安安今天主动帮老师分发餐具。", tags: ["助人"], media: 2, photo: "photo-img--gold", likes: 6, comments: 1, related: 1, pending: 0, sync: true, target: 2, child: "安安" },
     { id: 107, date: "2026-11-14", time: "10:30", content: "第一次尝试用树叶做拼贴画。", tags: ["艺术", "动手"], media: 4, photo: "photo-img--clay", likes: 18, comments: 4, related: 0, pending: 0, sync: true, target: 1, child: null },
@@ -84,6 +83,12 @@
     });
   }
 
+  // 有待确认建议的整卡直接落到照片面板；其余仍进详情首屏。
+  function detailHref(record) {
+    const state = record.pending > 0 ? "&state=photo-suggestions" : "";
+    return `../07-growth-detail/index.html?id=${record.id}&from=06${state}`;
+  }
+
   function cardHtml(record) {
     const scope = record.target === 1 ? "全班" : record.child ? `给${record.child}` : `相关 ${record.related} 位`;
     const media = record.media > 0 ? `${record.media} 张照片` : "纯文字";
@@ -95,7 +100,7 @@
       ? `<p class="record-tags">${record.tags.map(escapeHtml).join(" · ")}</p>`
       : "";
     const pending = record.pending > 0
-      ? `<p class="pending-pill"><i aria-hidden="true"></i>${record.pending} 条待确认建议</p>`
+      ? `<p class="pill-sm pending-pill"><i aria-hidden="true"></i>${record.pending} 条待确认建议</p>`
       : "";
     const thumb = record.media > 0
       ? `<div class="record-thumb" aria-hidden="true">
@@ -103,13 +108,13 @@
            ${record.media > 1 ? `<span class="thumb-more">+${record.media - 1}</span>` : ""}
          </div>`
       : "";
-    const toastMessage = record.pending > 0
-      ? `打开成长记录详情，处理 ${record.pending} 条待确认建议（原型不跳转）`
-      : "打开成长记录详情（原型不跳转）";
-
+    const href = detailHref(record);
+    const ariaLabel = record.pending > 0
+      ? `查看成长记录并处理 ${record.pending} 条待确认建议：${record.content}`
+      : `查看成长记录：${record.content}`;
     return `<article class="record card" role="button" tabindex="0"
-      data-id="${record.id}" data-toast="${escapeHtml(toastMessage)}"
-      aria-label="查看成长记录：${escapeHtml(record.content)}">
+      data-id="${record.id}" data-href="${href}"
+      aria-label="${escapeHtml(ariaLabel)}">
       <div class="record-top">
         <span class="record-avatar" aria-hidden="true">王</span>
         <span class="record-who">
@@ -128,9 +133,9 @@
       </div>
       <div class="record-foot">
         <span class="record-meta">${meta}</span>
-        <span class="detail-link">详情
+        <a class="detail-link" href="${href}">详情
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-        </span>
+        </a>
       </div>
     </article>`;
   }
@@ -319,42 +324,40 @@
   noresultClear.addEventListener("click", () => resetFilters(dateChip));
 
   list.addEventListener("click", (event) => {
+    if (event.target.closest(".detail-link")) return;
     const card = event.target.closest(".record");
-    if (card) toast(card.dataset.toast);
+    if (card) window.location.href = card.dataset.href;
   });
 
   list.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" && event.key !== " ") return;
+    if (event.target.closest(".detail-link")) return;
     const card = event.target.closest(".record");
     if (!card) return;
     event.preventDefault();
-    toast(card.dataset.toast);
+    window.location.href = card.dataset.href;
   });
 
-  writeBtn.addEventListener("click", () => {
+  writeFab.addEventListener("click", () => {
     if (app.dataset.state === "expired") {
       toast("成长记录已到期，联系园长后可继续记录");
       return;
     }
-    window.location.href = writeBtn.dataset.goto;
-  });
-
-  emptyCreate.addEventListener("click", () => {
-    window.location.href = emptyCreate.dataset.goto;
+    window.location.href = writeFab.dataset.goto;
   });
 
   contactDirector.addEventListener("click", () => {
-    toast("联系园长（原型不发消息）");
+    toast("联系园长");
   });
 
   back.addEventListener("click", () => {
-    toast("返回工作台（原型不跳转）");
+    TeacherDNA.backOrToast("返回工作台");
   });
 
   function init() {
     const params = new URLSearchParams(window.location.search);
     const requested = params.get("state") || "default";
-    const known = ["default", "empty", "filter-date", "filter-child", "noresult", "expired"];
+    const known = ["default", "empty", "filter-date", "filter-child", "noresult", "expired", "date-sheet", "child-sheet"];
     const state = known.includes(requested) ? requested : "default";
     app.dataset.state = state;
 
@@ -367,11 +370,13 @@
     }
     if (state === "expired") {
       expiredNote.hidden = false;
-      writeBtn.setAttribute("aria-disabled", "true");
-      writeBtn.classList.add("is-disabled");
+      writeFab.setAttribute("aria-disabled", "true");
+      writeFab.classList.add("is-disabled");
     }
 
     render();
+    if (state === "date-sheet") openSheet("date");
+    if (state === "child-sheet") openSheet("child");
   }
 
   init();

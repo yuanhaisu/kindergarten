@@ -19,6 +19,7 @@
     </div>
 
     <main class="mp-main" id="main">
+      <p class="bc-banner" id="bc-banner" hidden><b>B/C 参考</b> · 结束 / 撤回 / 提醒未提交不在 v1 主流程，仅作设计参考</p>
       <header class="page-head">
         <button class="icon-btn back" id="back" type="button" aria-label="返回">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5 8 12l7 7"/></svg>
@@ -27,7 +28,7 @@
           <h1 class="page-title">亲子任务</h1>
           <p class="head-sub">小一班 · 每日阅读10分钟</p>
         </div>
-        <button class="icon-btn" id="more" type="button" aria-label="更多">
+        <button class="icon-btn" id="more" type="button" aria-label="更多" hidden>
           <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>
         </button>
       </header>
@@ -51,88 +52,69 @@
           </div>
           <h2 class="task-title" id="task-title">每日阅读10分钟</h2>
           <p class="task-desc" id="task-desc">每天陪孩子阅读10分钟绘本</p>
-          <p class="task-meta" id="task-meta">11月17日–11月23日 · 每日 · 已开启公开</p>
+          <p class="task-meta" id="task-meta">11月17日–11月23日 · 每日</p>
           <p class="task-link">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4C12 4 5 8.5 4 20c11.5-1 16-6.3 16-16Z"/><path d="M4 20c3.5-5.5 7-8.5 11-10.5"/></svg>
             <span id="task-link">延续本周班级的「秋天的叶子」主题</span>
           </p>
-          <div class="star-row">
-            <span class="star-text" id="star-text">已集 12 / 20 星</span>
-            <span class="star-bar" id="star-bar" aria-hidden="true"><i id="star-bar-fill"></i></span>
+          <div class="task-tools" id="task-tools">
+            <a class="tool-chip" id="edit-entry" href="../10a-tasks-create/index.html?state=edit-locked&amp;from=10">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5 18 9 9 18H5.5v-3.5l9-9Z"/><path d="M12.5 7.5 16 11"/></svg>
+              编辑
+            </a>
+            <button class="tool-chip" id="share-entry" type="button">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="2.4"/><circle cx="6" cy="12" r="2.4"/><circle cx="18" cy="19" r="2.4"/><path d="m8.2 10.8 7.6-4.5M8.2 13.2l7.6 4.5"/></svg>
+              分享卡片
+            </button>
           </div>
         </article>
 
-        <section class="stats-card card" aria-label="任务统计">
-          <div class="stat"><b id="stat-submitted">25</b><span>已提交</span></div>
-          <div class="stat"><b><span id="stat-participants">18</span><small id="stat-total">/28</small></b><span>已参与</span></div>
-          <div class="stat"><b id="stat-responded">15</b><span>已回应</span></div>
-          <div class="stat is-attn"><b id="stat-pending">10</b><span>待回应</span></div>
+        <div class="state-block" id="withdrawn-block" hidden>
+          <span class="state-mark" aria-hidden="true">✓</span>
+          <p class="state-title">任务已撤回</p>
+          <p class="state-copy">家长端不会再显示这个任务。</p>
+        </div>
+
+        <section class="stats-card card" id="stats-card" aria-label="任务统计">
+          <div class="stat-row">
+            <div class="stat" data-stat="participants" data-stat-basis="child" data-stat-scope="current-enrolled" data-stat-transferred="1"><b><span id="stat-participants">17</span><small id="stat-total">/28</small><small class="stat-unit">人</small></b><span>参与</span><small class="stat-base">孩子</small><small class="stat-aside" id="stat-transferred">另 1 位已转班</small></div>
+            <div class="stat is-attn" data-stat="pending" data-stat-basis="submission"><b><span id="stat-pending">10</span><small class="stat-unit">条</small></b><span>待回应</span><small class="stat-base">提交</small></div>
+            <div class="stat" data-stat="responded" data-stat-basis="submission"><b><span id="stat-responded">15</span><small class="stat-unit">条</small></b><span>已回应</span><small class="stat-base">提交</small></div>
+          </div>
+          <p class="stat-note" id="stat-note">待回应 / 已回应按提交条数；同一孩子可多次提交。</p>
+          <!-- #225：已撤回的提交不计入待回应 / 已回应；只在 parent-withdrawn 状态显示。 -->
+          <p class="stat-exclusion" id="stat-exclusion" hidden><b>已撤回 1 条</b> · 不计入待回应 / 已回应</p>
+          <button class="missing-entry" id="missing-entry" type="button" data-missing-count="11" data-missing-source="current-enrolled">
+            <span>未提交 <b id="stat-missing">11</b> 人<small class="missing-base"> · 当前在读</small></span>
+            <span class="missing-arrow" aria-hidden="true">→</span>
+          </button>
         </section>
 
         <section class="checkins" aria-labelledby="list-title">
           <div class="checkins-head">
             <h2 class="block-title" id="list-title">待回应 <b class="count is-attn" id="pending-count">10</b></h2>
-            <span class="block-meta" id="period-meta">本周期 3 条 · 11月20日</span>
+            <div class="checkins-tools">
+              <span class="block-meta" id="period-meta">本周期 3 条 · 11月20日</span>
+              <button class="link-btn select-all" id="select-all" type="button" hidden>全选</button>
+              <button class="link-btn select-toggle" id="select-toggle" type="button" aria-pressed="false">选择</button>
+            </div>
           </div>
 
-          <div class="checkin-list card" id="pending-list">
-            <button class="checkin-row" id="row-401" type="button" data-checkin="401">
-              <span class="row-avatar" aria-hidden="true">乐</span>
-              <span class="row-main">
-                <span class="row-top">
-                  <b class="row-name">乐乐</b>
-                  <span class="row-date">11月20日 20:30</span>
-                </span>
-                <span class="row-content">今天和爸爸一起读了《小王子》。</span>
-                <span class="row-tags"><span class="row-pill">待回应</span><span class="row-note">本周期</span></span>
-              </span>
-              <span class="row-thumb" aria-hidden="true">
-                <span class="photo-img photo-img--gold"></span>
-                <span class="photo-sample">示例照片</span>
-              </span>
-            </button>
-
-            <button class="checkin-row" id="row-403" type="button" data-checkin="403">
-              <span class="row-avatar" aria-hidden="true">果</span>
-              <span class="row-main">
-                <span class="row-top">
-                  <b class="row-name">果果</b>
-                  <span class="row-date">11月19日 20:10</span>
-                </span>
-                <span class="row-content">和妈妈读了绘本，认识了三只小猪。</span>
-                <span class="row-tags"><span class="row-pill">待回应</span><span class="row-note">旧周期</span></span>
-              </span>
-              <span class="row-thumb" aria-hidden="true">
-                <span class="photo-img photo-img--sage"></span>
-                <span class="photo-sample">示例照片</span>
-              </span>
-            </button>
-
-            <button class="checkin-row" id="row-405" type="button" data-checkin="405">
-              <span class="row-avatar" aria-hidden="true">满</span>
-              <span class="row-main">
-                <span class="row-top">
-                  <b class="row-name">小满</b>
-                  <span class="row-date">11月18日 20:05</span>
-                </span>
-                <span class="row-content">今天读了《月亮的味道》。</span>
-                <span class="row-tags"><span class="row-pill">待回应</span><span class="row-note">旧周期</span></span>
-              </span>
-              <span class="row-thumb" aria-hidden="true">
-                <span class="photo-img photo-img--clay"></span>
-                <span class="photo-sample">示例照片</span>
-              </span>
-            </button>
-          </div>
+          <div class="checkin-list card" id="pending-list" data-internal-read-count="4"></div>
 
           <div class="state-block" id="sample-empty" hidden>
-            <p class="state-title" id="sample-empty-title">示例已回应完</p>
-            <p class="state-copy" id="sample-empty-copy">原型只含 3 条样本，其余 7 条待回应未展示。</p>
+            <p class="state-title" id="sample-empty-title">本页已回应完</p>
+            <p class="state-copy" id="sample-empty-copy">本页样本已回应完，其余 5 条待回应可以展开查看。</p>
+            <button class="link-btn" id="expand-remaining" type="button" hidden>查看其余 5 条</button>
           </div>
+
+          <!-- #225：家长撤回的提交离开待回应，旧回应只作为历史留在这里。
+               T12：撤回单独成区，放在待回应列表之后、「查看已回应」脚部之前。 -->
+          <section class="withdrawn-trace card" id="parent-withdrawn" data-withdrawn="0" hidden aria-label="已撤回的家长提交"></section>
 
           <div class="list-foot">
             <button class="link-btn" id="view-responded" type="button">查看已回应 <span id="responded-count">15</span> 条</button>
-            <span class="list-note" id="list-note">原型示例 3 条 · 含旧周期 2 条</span>
+            <span class="list-note" id="list-note">本页 5 条 · 余 5 条</span>
           </div>
         </section>
       </section>
@@ -147,7 +129,7 @@
         </div>
         <p class="context-line" id="detail-context">每日阅读10分钟 · 11月17日–11月23日 · 每日</p>
 
-        <article class="detail-card card">
+        <article class="detail-card card" id="detail-card" data-internal-read="0">
           <header class="detail-head">
             <span class="row-avatar row-avatar--lg" id="detail-avatar" aria-hidden="true">乐</span>
             <span class="detail-who">
@@ -166,8 +148,23 @@
 
           <p class="wait-note" id="wait-note">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.8"/></svg>
-            <span>等待你的回应 · 回应后这条提交会关闭</span>
+            <span id="wait-copy">等待你的回应 · 回应后这条提交会关闭</span>
           </p>
+
+          <section class="response-block response-block--history" id="history-block" hidden>
+            <div class="response-head">
+              <span class="response-label">上一次回应</span>
+              <span class="response-time" id="history-time">11月20日 20:40</span>
+            </div>
+            <div class="response-main">
+              <span class="sticker-badge" id="history-sticker" aria-hidden="true"></span>
+              <span class="response-copy">
+                <b id="history-sticker-label">小红花</b>
+                <span class="response-kind" id="history-kind">家长修改后已转为历史</span>
+              </span>
+            </div>
+            <p class="response-comment" id="history-comment">说到妈妈笑了，这一刻真好。</p>
+          </section>
 
           <section class="response-block" id="response-block" hidden>
             <div class="response-head">
@@ -177,11 +174,12 @@
             <div class="response-main">
               <span class="sticker-badge" id="response-sticker" aria-hidden="true"></span>
               <span class="response-copy">
-                <b id="response-sticker-label">小星星</b>
+                <b id="response-sticker-label">鼓励</b>
                 <span class="response-kind" id="response-kind">贴纸回应</span>
               </span>
             </div>
             <p class="response-comment" id="response-comment" hidden></p>
+            <button class="link-btn supplement-entry" id="supplement-entry" type="button" hidden>补充回应</button>
           </section>
 
           <section class="supplements" id="supplements" hidden>
@@ -189,20 +187,31 @@
             <ul class="supplement-list" id="supplement-list"></ul>
           </section>
 
-          <button class="public-flag" id="public-flag" type="button" hidden>申请公开</button>
           <p class="closed-note" id="closed-note" hidden>已关闭 · 这条提交不会再出现在待回应列表</p>
         </article>
       </section>
     </main>
 
     <div class="dock dock--light">
-      <div class="dock-meta">
-        <span class="dock-scope" id="dock-scope">本周期待回应 3 条 · 共 10 条</span>
-        <span class="dock-hint" id="dock-hint">回应后提交会关闭</span>
+      <div class="dock-default" id="dock-default">
+        <div class="dock-meta">
+          <span class="dock-scope" id="dock-scope">本周期待回应 3 条 · 共 10 条</span>
+          <span class="dock-hint" id="dock-hint">回应后提交会关闭</span>
+        </div>
+        <button class="btn btn--primary btn--block" id="dock-review" type="button">回应最新一条</button>
+        <button class="btn btn--primary btn--block" id="dock-respond" type="button" hidden>回应乐乐</button>
+        <button class="btn btn--primary btn--block" id="dock-next" type="button" hidden>回应下一条</button>
+        <button class="btn btn--ghost btn--block" id="dock-back" type="button" hidden>返回待回应</button>
       </div>
-      <button class="btn btn--primary btn--block" id="dock-review" type="button">回应最新一条</button>
-      <button class="btn btn--primary btn--block" id="dock-respond" type="button" hidden>回应乐乐</button>
-      <button class="btn btn--ghost btn--block" id="dock-back" type="button" hidden>返回待回应</button>
+      <div class="dock-select" id="dock-select" hidden>
+        <div class="dock-meta">
+          <span class="dock-scope" id="select-scope">已选 0 条</span>
+          <button class="link-btn select-cancel" id="select-cancel" type="button">取消</button>
+        </div>
+        <div class="dock-actions">
+          <button class="btn btn--primary" id="batch-respond" type="button" disabled>批量回应</button>
+        </div>
+      </div>
     </div>
 
     <div class="sheet-layer" id="sheet-layer" hidden>
@@ -212,41 +221,301 @@
         <header class="sheet-head">
           <div class="sheet-copy">
             <h2 class="sheet-title" id="sheet-title">回应乐乐</h2>
-            <p class="sheet-sub">贴纸回应 · 回应后本条提交关闭</p>
+            <p class="sheet-sub" id="sheet-sub">贴纸 + 文字（选填） · 回应后本条提交关闭</p>
           </div>
           <button class="icon-btn sheet-close" id="sheet-close" type="button" aria-label="关闭回应面板">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
           </button>
         </header>
 
-        <div class="sticker-grid" role="group" aria-label="选择贴纸">
-          <button class="sticker-opt" type="button" data-sticker="star" aria-pressed="false">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="m12 3.6 2.5 5.1 5.6.8-4 4 1 5.6-5-2.7-5 2.7 1-5.6-4-4 5.6-.8L12 3.6Z"/></svg>
-            <span>小星星</span>
+        <div class="sticker-panel" id="sticker-panel">
+          <div class="sticker-grid" role="group" aria-label="选择贴纸">
+            <button class="sticker-opt" type="button" data-sticker="star" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="m12 3.6 2.5 5.1 5.6.8-4 4 1 5.6-5-2.7-5 2.7 1-5.6-4-4 5.6-.8L12 3.6Z"/></svg>
+              <span>鼓励</span>
+            </button>
+            <button class="sticker-opt" type="button" data-sticker="heart" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.2A4.1 4.1 0 0 1 12 8a4.1 4.1 0 0 1 7 2.8C19 15.6 12 20 12 20Z"/></svg>
+              <span>小红心</span>
+            </button>
+            <button class="sticker-opt" type="button" data-sticker="flower" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="6.4" r="2.4"/><circle cx="6.6" cy="10.2" r="2.4"/><circle cx="8.6" cy="16.6" r="2.4"/><circle cx="15.4" cy="16.6" r="2.4"/><circle cx="17.4" cy="10.2" r="2.4"/><circle cx="12" cy="12.4" r="2" fill="currentColor" stroke="none"/></svg>
+              <span>小红花</span>
+            </button>
+            <button class="sticker-opt" type="button" data-sticker="thumb" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10.5V20H4.8A1.8 1.8 0 0 1 3 18.2v-5.9a1.8 1.8 0 0 1 1.8-1.8H7Z"/><path d="m7 10.5 4.4-6.1a1.6 1.6 0 0 1 2.9.9v3.2h4.2a1.9 1.9 0 0 1 1.9 2.2l-1.1 6.4a2.4 2.4 0 0 1-2.4 2H7"/></svg>
+              <span>大拇指</span>
+            </button>
+          </div>
+
+          <div class="sheet-label-row">
+            <label class="sheet-label" for="response-note">回应内容（选填）</label>
+            <button class="mic-btn" id="note-mic" type="button" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>
+              <span id="note-mic-label">语音转文字</span>
+            </button>
+          </div>
+
+          <div class="note-record" id="note-record" data-phase="recording" hidden>
+            <span class="note-record-dot" aria-hidden="true"></span>
+            <span class="note-record-time" id="note-record-time">0:00</span>
+            <span class="note-record-hint" id="note-record-hint">正在听…</span>
+            <button class="link-btn note-record-cancel" id="note-record-cancel" type="button">取消</button>
+          </div>
+
+          <textarea class="sheet-note" id="response-note" maxlength="100" placeholder="写一句回应…"></textarea>
+          <p class="sheet-hint" id="sticker-hint" hidden>选一个贴纸后可提交</p>
+          <p class="sheet-hint is-ok" id="transcribe-note" hidden>语音已转成文字，可修改后提交</p>
+        </div>
+
+        <button class="btn btn--primary btn--block" id="sheet-confirm" type="button" disabled>提交回应</button>
+        <p class="sheet-foot" id="sheet-foot">提交后本条提交会关闭，家长会收到通知</p>
+      </section>
+    </div>
+
+    <div class="sheet-layer" id="share-layer" hidden>
+      <div class="sheet-backdrop" id="share-backdrop" aria-hidden="true"></div>
+      <section class="share-sheet" role="dialog" aria-modal="true" aria-labelledby="share-title">
+        <div class="sheet-grip" aria-hidden="true"></div>
+        <header class="sheet-head">
+          <div class="sheet-copy">
+            <h2 class="sheet-title" id="share-title">分享给家长</h2>
+            <p class="sheet-sub">分享到群最快；海报可保存后转发</p>
+          </div>
+          <button class="icon-btn sheet-close" id="share-close" type="button" aria-label="关闭分享">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
           </button>
-          <button class="sticker-opt" type="button" data-sticker="heart" aria-pressed="false">
+        </header>
+
+        <div class="share-card" id="share-card" role="img" aria-label="分享卡片预览：每日阅读10分钟">
+          <div class="share-card-cover">
+            <img class="share-card-cover-img" src="../../_shared/task-cover-autumn.svg" alt="" aria-hidden="true" />
+          </div>
+          <div class="share-card-body">
+            <p class="share-card-kicker">
+              <span class="share-card-tag">亲子任务</span>
+              <span class="share-card-class">小一班</span>
+            </p>
+            <h3 class="share-card-title">每日阅读10分钟</h3>
+            <p class="share-card-requirement">记录一句话，或传一张阅读照片</p>
+            <p class="share-card-deadline" id="share-task-deadline">截止 11月23日 · 老师会看到</p>
+            <div class="share-card-bottom">
+              <div class="share-card-qr-block" aria-hidden="true">
+                <div class="share-card-qr"><span class="share-card-qr-grid"></span></div>
+                <span class="share-card-qr-mark">示例码</span>
+              </div>
+              <span class="share-card-scan">
+                <span class="share-card-scan-title">长按识别</span>
+                <span class="share-card-scan-note">家长端小程序 · 查看任务</span>
+              </span>
+            </div>
+            <p class="share-card-footer">养成星球 · 小一班</p>
+          </div>
+        </div>
+
+        <button class="btn btn--primary btn--block" id="share-native" type="button"
+          data-share-title="每日阅读10分钟｜记录一句话，或传一张阅读照片"
+          data-share-image="../../_shared/task-cover-autumn.svg"
+          data-share-path="pages/tasks/detail?task_id=301&amp;from=share">分享到群</button>
+        <button class="btn btn--ghost btn--block" id="share-save" type="button">保存海报</button>
+      </section>
+    </div>
+
+    <div class="sheet-layer" id="missing-layer" hidden>
+      <div class="sheet-backdrop" id="missing-backdrop" aria-hidden="true"></div>
+      <section class="respond-sheet missing-sheet" role="dialog" aria-modal="true" aria-labelledby="missing-title">
+        <div class="sheet-grip" aria-hidden="true"></div>
+        <header class="sheet-head">
+          <div class="sheet-copy">
+            <h2 class="sheet-title" id="missing-title">未提交名单</h2>
+            <p class="sheet-sub" id="missing-sub">11 位幼儿尚未提交 · 当前在读 28 人 · 已转班 1 位</p>
+          </div>
+          <button class="icon-btn sheet-close" id="missing-close" type="button" aria-label="关闭未提交名单">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </header>
+
+        <div class="missing-view" id="missing-view">
+          <div class="missing-summary" id="missing-summary" aria-label="未提交名单分类">
+            <span class="missing-sum-item is-attn"><b id="missing-count-unsubmitted">8</b><span>未提交</span></span>
+            <span class="missing-sum-item"><b id="missing-count-unbound">3</b><span>家长未绑定</span></span>
+            <span class="missing-sum-item"><b id="missing-count-transferred">1</b><span>已转班</span></span>
+          </div>
+          <ul class="missing-list" id="missing-list" aria-label="未提交幼儿"></ul>
+          <p class="missing-scroll-hint" id="missing-scroll-hint">上滑查看全部 12 条记录（含 1 位已转班）</p>
+          <p class="missing-note" id="missing-note">未绑定家长与已转班幼儿不会被计入提醒。</p>
+          <button class="btn btn--ghost btn--block missing-invite-btn" id="missing-invite" type="button">邀请 3 位未绑定家长</button>
+          <button class="btn btn--primary btn--block" id="missing-remind" type="button" hidden>提醒 8 位家长</button>
+        </div>
+
+        <div class="missing-roster-view" id="missing-roster-view" hidden>
+          <ul class="roster-list" id="missing-roster-list" aria-label="本班幼儿学号"></ul>
+          <p class="missing-scroll-hint" id="missing-roster-hint" hidden>上滑查看全部幼儿</p>
+          <p class="sheet-foot">家长绑定后，就能看到这个孩子的成长记录。</p>
+        </div>
+
+        <div class="remind-view" id="remind-view" hidden aria-live="polite">
+          <p class="remind-lead" id="remind-lead">将提醒 8 位已绑定家长</p>
+          <p class="remind-copy" id="remind-copy">3 位家长未绑定、1 位已转班不会被提醒。</p>
+          <button class="btn btn--primary btn--block" id="remind-primary" type="button">确认发送</button>
+          <button class="btn btn--ghost btn--block" id="remind-secondary" type="button">返回名单</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="sheet-layer" id="batch-layer" hidden>
+      <div class="sheet-backdrop" id="batch-backdrop" aria-hidden="true"></div>
+      <section class="respond-sheet batch-sheet" role="dialog" aria-modal="true" aria-labelledby="batch-title">
+        <div class="sheet-grip" aria-hidden="true"></div>
+        <header class="sheet-head">
+          <div class="sheet-copy">
+            <h2 class="sheet-title" id="batch-title">批量回应</h2>
+            <p class="sheet-sub" id="batch-sub">仅本周期，旧周期需逐条回应</p>
+          </div>
+          <button class="icon-btn sheet-close" id="batch-close" type="button" aria-label="关闭批量回应面板">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </header>
+
+        <div id="batch-view">
+          <p class="batch-period-hint" id="batch-period-hint">仅本周期参与批量；旧周期提交需逐条回应</p>
+          <div class="sticker-grid" role="group" aria-label="选择统一贴纸">
+            <button class="sticker-opt" type="button" data-batch-sticker="star" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="m12 3.6 2.5 5.1 5.6.8-4 4 1 5.6-5-2.7-5 2.7 1-5.6-4-4 5.6-.8L12 3.6Z"/></svg>
+              <span>鼓励</span>
+            </button>
+            <button class="sticker-opt" type="button" data-batch-sticker="heart" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.2A4.1 4.1 0 0 1 12 8a4.1 4.1 0 0 1 7 2.8C19 15.6 12 20 12 20Z"/></svg>
+              <span>小红心</span>
+            </button>
+            <button class="sticker-opt" type="button" data-batch-sticker="flower" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="6.4" r="2.4"/><circle cx="6.6" cy="10.2" r="2.4"/><circle cx="8.6" cy="16.6" r="2.4"/><circle cx="15.4" cy="16.6" r="2.4"/><circle cx="17.4" cy="10.2" r="2.4"/><circle cx="12" cy="12.4" r="2" fill="currentColor" stroke="none"/></svg>
+              <span>小红花</span>
+            </button>
+            <button class="sticker-opt" type="button" data-batch-sticker="thumb" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10.5V20H4.8A1.8 1.8 0 0 1 3 18.2v-5.9a1.8 1.8 0 0 1 1.8-1.8H7Z"/><path d="m7 10.5 4.4-6.1a1.6 1.6 0 0 1 2.9.9v3.2h4.2a1.9 1.9 0 0 1 1.9 2.2l-1.1 6.4a2.4 2.4 0 0 1-2.4 2H7"/></svg>
+              <span>大拇指</span>
+            </button>
+          </div>
+
+          <label class="sheet-label" for="batch-note">统一回应文字（选填）</label>
+          <textarea class="sheet-note" id="batch-note" maxlength="100" placeholder="同一句话发给选中的家长…"></textarea>
+          <button class="btn btn--primary btn--block" id="batch-confirm" type="button" disabled>批量回应 0 条</button>
+          <p class="sheet-foot">提交后这些提交会关闭，家长会收到同一条贴纸回应</p>
+        </div>
+
+        <div id="batch-result" hidden aria-live="polite">
+          <p class="remind-lead" id="batch-result-lead">已回应 0 条</p>
+          <p class="remind-copy" id="batch-result-copy">这些提交已关闭，家长会收到同一张回应。</p>
+          <ul class="outcome-list" id="batch-outcome-list"></ul>
+          <button class="btn btn--primary btn--block" id="batch-result-primary" type="button">完成</button>
+          <button class="btn btn--ghost btn--block" id="batch-result-secondary" type="button" hidden>完成</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="sheet-layer" id="end-layer" hidden>
+      <div class="sheet-backdrop" id="end-backdrop" aria-hidden="true"></div>
+      <section class="respond-sheet end-sheet" role="dialog" aria-modal="true" aria-labelledby="end-title">
+        <div class="sheet-grip" aria-hidden="true"></div>
+        <header class="sheet-head">
+          <div class="sheet-copy">
+            <h2 class="sheet-title" id="end-title">结束任务</h2>
+            <p class="sheet-sub">结束后任务不再接受家长提交</p>
+          </div>
+          <button class="icon-btn sheet-close" id="end-close" type="button" aria-label="关闭结束任务确认">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </header>
+        <p class="read-copy" id="end-copy">结束后不再接受家长提交；已有提交仍可回应/查看</p>
+        <button class="btn btn--primary btn--block" id="end-confirm" type="button">结束任务</button>
+        <button class="btn btn--ghost btn--block" id="end-cancel" type="button">取消</button>
+      </section>
+    </div>
+
+    <div class="sheet-layer" id="supplement-layer" hidden>
+      <div class="sheet-backdrop" id="supplement-backdrop" aria-hidden="true"></div>
+      <section class="respond-sheet supplement-sheet" role="dialog" aria-modal="true" aria-labelledby="supplement-title">
+        <div class="sheet-grip" aria-hidden="true"></div>
+        <header class="sheet-head">
+          <div class="sheet-copy">
+            <h2 class="sheet-title" id="supplement-title">补充回应</h2>
+            <p class="sheet-sub" id="supplement-sub">补充会出现在家长端同一条回应下，不会单独推送消息</p>
+          </div>
+          <button class="icon-btn sheet-close" id="supplement-close" type="button" aria-label="关闭补充回应面板">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </header>
+
+        <div class="sticker-grid" role="group" aria-label="选择补充贴纸">
+          <button class="sticker-opt" type="button" data-supplement-sticker="star" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="m12 3.6 2.5 5.1 5.6.8-4 4 1 5.6-5-2.7-5 2.7 1-5.6-4-4 5.6-.8L12 3.6Z"/></svg>
+            <span>鼓励</span>
+          </button>
+          <button class="sticker-opt" type="button" data-supplement-sticker="heart" aria-pressed="false">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.2A4.1 4.1 0 0 1 12 8a4.1 4.1 0 0 1 7 2.8C19 15.6 12 20 12 20Z"/></svg>
             <span>小红心</span>
           </button>
-          <button class="sticker-opt" type="button" data-sticker="flower" aria-pressed="false">
+          <button class="sticker-opt" type="button" data-supplement-sticker="flower" aria-pressed="false">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="6.4" r="2.4"/><circle cx="6.6" cy="10.2" r="2.4"/><circle cx="8.6" cy="16.6" r="2.4"/><circle cx="15.4" cy="16.6" r="2.4"/><circle cx="17.4" cy="10.2" r="2.4"/><circle cx="12" cy="12.4" r="2" fill="currentColor" stroke="none"/></svg>
             <span>小红花</span>
           </button>
-          <button class="sticker-opt" type="button" data-sticker="thumb" aria-pressed="false">
+          <button class="sticker-opt" type="button" data-supplement-sticker="thumb" aria-pressed="false">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10.5V20H4.8A1.8 1.8 0 0 1 3 18.2v-5.9a1.8 1.8 0 0 1 1.8-1.8H7Z"/><path d="m7 10.5 4.4-6.1a1.6 1.6 0 0 1 2.9.9v3.2h4.2a1.9 1.9 0 0 1 1.9 2.2l-1.1 6.4a2.4 2.4 0 0 1-2.4 2H7"/></svg>
             <span>大拇指</span>
           </button>
         </div>
 
-        <label class="sheet-label" for="response-note">回应内容（选填）</label>
-        <textarea class="sheet-note" id="response-note" maxlength="100" placeholder="写一句回应…"></textarea>
-        <button class="btn btn--primary btn--block" id="sheet-confirm" type="button" disabled>提交回应</button>
-        <p class="sheet-foot">提交后本条提交会关闭，家长会收到通知</p>
+        <label class="sheet-label" for="supplement-note">补充内容（选填）</label>
+        <textarea class="sheet-note" id="supplement-note" maxlength="100" placeholder="再补一句话…"></textarea>
+        <button class="btn btn--primary btn--block" id="supplement-confirm" type="button" disabled>发送补充</button>
+        <p class="sheet-foot">提交后家长会看到这条补充，不会单独收到消息</p>
+      </section>
+    </div>
+
+    <div class="sheet-layer" id="responded-layer" hidden>
+      <div class="sheet-backdrop" id="responded-backdrop" aria-hidden="true"></div>
+      <section class="respond-sheet responded-sheet" role="dialog" aria-modal="true" aria-labelledby="responded-title">
+        <div class="sheet-grip" aria-hidden="true"></div>
+        <header class="sheet-head">
+          <div class="sheet-copy">
+            <h2 class="sheet-title" id="responded-title">已回应</h2>
+            <p class="sheet-sub" id="responded-sub">15 条 · 只列当前有效回应；已撤回与历史版本不计入</p>
+          </div>
+          <button class="icon-btn sheet-close" id="responded-close" type="button" aria-label="关闭已回应列表">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </header>
+        <ul class="responded-list" id="responded-list" aria-label="已回应提交"></ul>
+        <p class="sheet-foot">点开任一条可查看已关闭的提交详情，并补充回应。</p>
+      </section>
+    </div>
+
+    <div class="sheet-layer" id="withdraw-layer" hidden>
+      <div class="sheet-backdrop" id="withdraw-backdrop" aria-hidden="true"></div>
+      <section class="respond-sheet withdraw-sheet" role="dialog" aria-modal="true" aria-labelledby="withdraw-title">
+        <div class="sheet-grip" aria-hidden="true"></div>
+        <header class="sheet-head">
+          <div class="sheet-copy">
+            <h2 class="sheet-title" id="withdraw-title">撤回任务</h2>
+            <p class="sheet-sub">撤回后家长端不再显示这个任务</p>
+          </div>
+          <button class="icon-btn sheet-close" id="withdraw-close" type="button" aria-label="关闭撤回确认">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </header>
+        <p class="withdraw-copy" id="withdraw-copy">这个任务还没有家长提交，撤回后不会留下记录。有提交后不能撤回，只能结束任务。</p>
+        <button class="btn btn--primary btn--block" id="withdraw-confirm" type="button">确认撤回</button>
+        <button class="btn btn--ghost btn--block" id="withdraw-cancel" type="button">取消</button>
       </section>
     </div>
   </div>
 
   <script src="../../_shared/teacher-dna.js"></script>
+  <script src="../../_shared/teacher-demo-state.js"></script>
+  <script src="../../_shared/task-fixtures.js"></script>
+  <script src="../../_shared/teacher-fixtures.js"></script>
+  <script src="../../_shared/teacher-roster.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -24,67 +24,92 @@
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5 8 12l7 7"/></svg>
         </button>
         <div class="head-copy">
-          <h1 class="page-title">发通知</h1>
-          <p class="head-sub">小一班 · 11 月 19 日 周四</p>
+          <h1 class="page-title" id="page-title">发通知</h1>
+          <p class="head-sub" id="head-sub">11 月 21 日 周六</p>
         </div>
         <button class="icon-btn" id="more" type="button" aria-label="更多">
           <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>
         </button>
       </header>
 
-      <section class="success-strip" id="success-strip" aria-live="polite" hidden>
-        <span class="success-icon" aria-hidden="true">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.2 4.2L19 7"/></svg>
-        </span>
-        <span class="success-copy">
-          <b class="success-title" id="success-title">已发布 · 已读 0/28</b>
-          <small class="success-sub">小一班 · 28 位家长 · 刚刚</small>
-        </span>
+      <section class="state-block state-block--error" id="load-error-card" hidden>
+        <span class="state-mark" aria-hidden="true">!</span>
+        <p class="state-title">模板和班级没有加载出来</p>
+        <p class="state-copy">网络不稳定，请稍后再试。重新加载后可继续填写。</p>
+        <button class="btn btn--ghost" id="reload" type="button">重新加载</button>
       </section>
 
-      <section class="tpl-block" aria-labelledby="tpl-title">
+      <section class="state-block" id="edit-blocked-card" hidden>
+        <span class="state-mark" aria-hidden="true">✓</span>
+        <p class="state-title">已发布通知不能编辑</p>
+        <p class="state-copy">已发布内容只能撤回后重发。请到通知详情撤回，再重新发一条。</p>
+        <button class="btn btn--ghost" id="back-notices" type="button">返回通知列表</button>
+      </section>
+
+      <section class="tpl-block" id="tpl-block" aria-labelledby="tpl-title">
         <div class="block-head">
-          <h2 class="block-title" id="tpl-title">常用模板</h2>
-          <span class="block-meta">点一下套用</span>
+          <h2 class="block-title" id="tpl-title">模板</h2>
+          <div class="tpl-head-actions">
+            <button class="link-btn" id="save-as-template" type="button">存为模板</button>
+            <button class="link-btn" id="all-templates" type="button">全部模板 ›</button>
+          </div>
         </div>
 
-        <div class="tpl-row" id="tpl-row">
-          <button class="tpl-card" type="button" data-tpl="0" aria-pressed="false"
-            data-category="bring"
-            data-title="明天请带水壶"
-            data-content="明天户外活动时间较长，请给孩子带一个装满温水的水壶，贴上名字。">
-            <span class="tpl-tag">带物</span>
-            <span class="tpl-name">明天带水壶</span>
-            <span class="tpl-preview">带水壶，贴上名字</span>
-          </button>
+        <div class="tpl-group">
+          <div class="group-head">
+            <h3 class="group-title">园所模板</h3>
+            <span class="group-meta">只读 · 可套用</span>
+          </div>
+          <div class="tpl-row" id="shared-tpl-row">
+            <button class="tpl-card" type="button" data-tpl="0" data-scope="shared" aria-pressed="false"
+              data-category="bring"
+              data-title="明天请带水壶"
+              data-content="明天户外活动时间较长，请给孩子带一个装满温水的水壶，贴上名字。">
+              <span class="tpl-badge tpl-badge--shared">园所</span>
+              <span class="tpl-tag">带物</span>
+              <span class="tpl-name">明天带水壶</span>
+              <span class="tpl-preview">带水壶，贴上名字</span>
+            </button>
 
-          <button class="tpl-card" type="button" data-tpl="1" aria-pressed="false"
-            data-category="activity"
-            data-title="秋季运动会通知"
-            data-content="本周五上午 9:00 在操场举行秋季运动会，请给孩子穿运动鞋，8:30 前到园。">
-            <span class="tpl-tag">活动</span>
-            <span class="tpl-name">秋季运动会</span>
-            <span class="tpl-preview">周五上午，操场集合</span>
-          </button>
+            <button class="tpl-card" type="button" data-tpl="1" data-scope="shared" aria-pressed="false"
+              data-category="activity"
+              data-title="秋季运动会通知"
+              data-content="本周五上午 9:00 在操场举行秋季运动会，请给孩子穿运动鞋，8:30 前到园。">
+              <span class="tpl-badge tpl-badge--shared">园所</span>
+              <span class="tpl-tag">活动</span>
+              <span class="tpl-name">秋季运动会</span>
+              <span class="tpl-preview">周五上午，操场集合</span>
+            </button>
+          </div>
+        </div>
 
-          <button class="tpl-card" type="button" data-tpl="2" aria-pressed="false"
-            data-category="other"
-            data-title="家长会通知"
-            data-content="本周四下午 4:30 在小一班教室开家长会，请尽量由爸爸或妈妈参加。">
-            <span class="tpl-tag">其他</span>
-            <span class="tpl-name">家长会</span>
-            <span class="tpl-preview">周四下午 4:30 教室</span>
-          </button>
+        <div class="tpl-group">
+          <div class="group-head">
+            <h3 class="group-title">我的模板</h3>
+            <span class="group-meta">可后续管理</span>
+          </div>
+          <div class="tpl-row" id="personal-tpl-row">
+            <button class="tpl-card" type="button" data-tpl="2" data-scope="personal" aria-pressed="false"
+              data-category="other"
+              data-title="家长会通知"
+              data-content="本周四下午 4:30 在小一班教室开家长会，请尽量由爸爸或妈妈参加。">
+              <span class="tpl-badge tpl-badge--personal">我的</span>
+              <span class="tpl-tag">其他</span>
+              <span class="tpl-name">家长会</span>
+              <span class="tpl-preview">周四下午 4:30 教室</span>
+            </button>
 
-          <button class="tpl-card" type="button" data-tpl="3" aria-pressed="false" data-custom="true">
-            <span class="tpl-tag">空白</span>
-            <span class="tpl-name">自定义</span>
-            <span class="tpl-preview">从空白开始写</span>
-          </button>
+            <button class="tpl-card" type="button" data-tpl="3" data-scope="personal" data-custom="true" aria-pressed="false">
+              <span class="tpl-badge tpl-badge--personal">我的</span>
+              <span class="tpl-tag">空白</span>
+              <span class="tpl-name">自定义</span>
+              <span class="tpl-preview">从空白开始写</span>
+            </button>
+          </div>
         </div>
       </section>
 
-      <section class="form-card card" aria-label="通知内容">
+      <section class="form-card card" id="form-card" aria-label="通知内容">
         <div class="form-row type-row">
           <span class="row-label">类型</span>
           <div class="chips category-chips" id="category-chips" role="group" aria-label="通知类型">
@@ -114,34 +139,181 @@
           <span class="block-meta">最多 9 张</span>
           <button class="chip attach-add" id="attach-add" type="button">＋ 添加</button>
         </div>
+
+        <div class="attach-grid" id="attach-grid">
+          <div class="attach-item attach-item--selected" id="attach-selected">
+            <span class="photo-img photo-img--sage attach-photo"><span class="photo-sample">示例照片</span></span>
+            <button class="attach-remove" id="attach-remove" type="button" aria-label="删除这张图片">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+          <button class="attach-item attach-item--uploading" id="attach-uploading" type="button" aria-label="图片上传中">
+            <span class="attach-spinner" aria-hidden="true"></span>
+            <span class="attach-state-label">上传中</span>
+          </button>
+          <button class="attach-item attach-item--failed" id="attach-failed" type="button">
+            <span class="attach-state-label">上传失败</span>
+            <span class="attach-retry">重试</span>
+          </button>
+        </div>
+        <p class="attach-status" id="attach-status">1 张已选 · 1 张上传中 · 1 张失败</p>
       </section>
 
-      <section class="scope-card card" aria-label="可见范围">
-        <button class="scope-btn" id="scope-btn" type="button">
-          <span class="scope-copy">
-            <span class="scope-line">
-              <span class="scope-label">发布给</span>
-              <span class="scope-value" id="scope-value">小一班 · 28 位家长</span>
+      <section class="settings-card card" id="settings-card" aria-label="发送设置">
+        <button class="setting-row scope-btn" id="scope-btn" type="button">
+          <span class="setting-copy">
+            <span class="setting-line">
+              <span class="setting-label">接收范围</span>
+              <span class="setting-value" id="scope-value">小一班 · 28 位家长</span>
             </span>
-            <span class="scope-hint">发布后可查看已读</span>
+            <span class="setting-note">多个班级按家长去重</span>
           </span>
           <svg class="scope-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
         </button>
+
+        <div class="setting-block">
+          <div class="setting-row setting-row--static">
+            <span class="setting-label">需家长确认</span>
+            <div class="segmented" id="confirm-segments" role="group" aria-label="需家长确认">
+              <button class="segment is-on" type="button" data-confirm="off" aria-pressed="true">不需要确认</button>
+              <button class="segment" type="button" data-confirm="on" aria-pressed="false">需要确认</button>
+            </div>
+          </div>
+          <p class="setting-note" id="confirm-note">开启后家长端会出现「已确认收到」，已确认人数计入回执。</p>
+        </div>
+
+        <div class="setting-block">
+          <div class="setting-row setting-row--static">
+            <span class="setting-label">发送时间</span>
+            <div class="segmented" id="send-segments" role="group" aria-label="发送时间">
+              <button class="segment is-on" type="button" data-send="now" aria-pressed="true">立即发送</button>
+              <button class="segment" type="button" data-send="schedule" aria-pressed="false">定时发送</button>
+            </div>
+          </div>
+
+          <div class="schedule-rows" id="schedule-rows" hidden>
+            <button class="schedule-row" id="date-row" type="button">
+              <span class="schedule-key">日期</span>
+              <span class="schedule-value" id="date-value">11 月 22 日 周日</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
+            <button class="schedule-row" id="time-row" type="button">
+              <span class="schedule-key">时间</span>
+              <span class="schedule-value" id="time-value">09:00</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
+          </div>
+
+          <p class="setting-note" id="send-note">发送后开始统计已读</p>
+          <p class="setting-error" id="schedule-error" hidden>时间必须晚于现在</p>
+        </div>
       </section>
     </main>
 
-    <div class="dock">
+    <div class="dock" id="dock">
       <div class="dock-meta">
-        <span class="dock-scope" id="dock-scope">小一班 · 28 位家长可见</span>
-        <span class="dock-hint" id="dock-hint">写标题和内容即可发布</span>
-        <button class="link-btn" id="write-another" type="button" hidden>再发一条</button>
+        <span class="dock-scope" id="dock-scope">小一班 · 28 位家长</span>
+        <span class="dock-hint" id="dock-hint">写标题和内容即可预览</span>
       </div>
-      <button class="btn btn--primary btn--block" id="publish" type="button" disabled>发布给 28 位家长</button>
-      <button class="btn btn--ghost btn--block" id="view-notice" type="button" hidden>查看通知</button>
+      <div class="dock-actions">
+        <button class="btn btn--ghost" id="save-draft" type="button">存草稿</button>
+        <button class="btn btn--primary" id="preview" type="button" disabled>预览</button>
+      </div>
     </div>
-  </div>
+
+    <div class="sheet-layer" id="scope-layer" hidden>
+      <div class="sheet-scrim" id="scope-scrim" aria-hidden="true"></div>
+      <section class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="scope-sheet-title">
+        <span class="sheet-grip" aria-hidden="true"></span>
+        <header class="sheet-head">
+          <div class="sheet-heading">
+            <h2 class="sheet-title" id="scope-sheet-title">选择班级</h2>
+            <p class="sheet-sub">家长数按人去重</p>
+          </div>
+          <button class="icon-btn sheet-close" id="scope-close" type="button" aria-label="关闭班级选择">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </header>
+
+        <div class="class-list" id="class-list">
+          <label class="class-row">
+            <input class="class-check" type="checkbox" value="1" />
+            <span class="class-box" aria-hidden="true"></span>
+            <span class="class-name">小一班</span>
+            <span class="class-count">28 位家长</span>
+          </label>
+          <label class="class-row">
+            <input class="class-check" type="checkbox" value="2" />
+            <span class="class-box" aria-hidden="true"></span>
+            <span class="class-name">小二班</span>
+            <span class="class-count">24 位家长</span>
+          </label>
+        </div>
+
+        <p class="sheet-summary" id="scope-summary">已选 1 个班 · 28 位家长</p>
+        <div class="sheet-actions">
+          <button class="btn btn--ghost" id="scope-cancel" type="button">取消</button>
+          <button class="btn btn--primary" id="scope-confirm" type="button">确定</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="sheet-layer" id="date-layer" hidden>
+      <div class="sheet-scrim" id="date-scrim" aria-hidden="true"></div>
+      <section class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="date-sheet-title">
+        <span class="sheet-grip" aria-hidden="true"></span>
+        <header class="sheet-head">
+          <h2 class="sheet-title" id="date-sheet-title">选择日期</h2>
+          <button class="icon-btn sheet-close" id="date-close" type="button" aria-label="关闭日期选择">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </header>
+        <div class="option-list" id="date-options">
+          <button class="option-row" type="button" data-offset="0" aria-pressed="false">
+            <span class="option-main"><b>今天</b><span>11 月 21 日 周六</span></span>
+            <span class="option-check" aria-hidden="true"></span>
+          </button>
+          <button class="option-row is-on" type="button" data-offset="1" aria-pressed="true">
+            <span class="option-main"><b>明天</b><span>11 月 22 日 周日</span></span>
+            <span class="option-check" aria-hidden="true"></span>
+          </button>
+          <button class="option-row" type="button" data-offset="2" aria-pressed="false">
+            <span class="option-main"><b>后天</b><span>11 月 23 日 周一</span></span>
+            <span class="option-check" aria-hidden="true"></span>
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <div class="sheet-layer" id="time-layer" hidden>
+      <div class="sheet-scrim" id="time-scrim" aria-hidden="true"></div>
+      <section class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="time-sheet-title">
+        <span class="sheet-grip" aria-hidden="true"></span>
+        <header class="sheet-head">
+          <h2 class="sheet-title" id="time-sheet-title">选择时间</h2>
+          <button class="icon-btn sheet-close" id="time-close" type="button" aria-label="关闭时间选择">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </header>
+        <div class="option-list" id="time-options">
+          <button class="option-row is-on" type="button" data-time="09:00" aria-pressed="true">
+            <span class="option-main"><b>09:00</b><span>早上</span></span>
+            <span class="option-check" aria-hidden="true"></span>
+          </button>
+          <button class="option-row" type="button" data-time="14:00" aria-pressed="false">
+            <span class="option-main"><b>14:00</b><span>下午</span></span>
+            <span class="option-check" aria-hidden="true"></span>
+          </button>
+          <button class="option-row" type="button" data-time="16:30" aria-pressed="false">
+            <span class="option-main"><b>16:30</b><span>傍晚</span></span>
+            <span class="option-check" aria-hidden="true"></span>
+          </button>
+        </div>
+      </section>
+    </div>
 
   <script src="../../_shared/teacher-dna.js"></script>
+  <script src="../../_shared/notice-mock.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

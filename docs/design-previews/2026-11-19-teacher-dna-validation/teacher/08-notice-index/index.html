@@ -30,7 +30,7 @@
         <button class="chip head-action" id="create" type="button">＋ 发通知</button>
       </header>
 
-      <section class="summary card" id="summary" aria-label="通知概览">
+      <section class="summary card stat-row" id="summary" aria-label="通知概览">
         <div class="stat">
           <b class="stat-num tabular" id="stat-total">6</b>
           <span class="stat-label">通知</span>
@@ -45,11 +45,18 @@
         </div>
       </section>
 
+      <button class="failed-alert" id="failed-alert" type="button" hidden>
+        <span class="failed-alert-mark" aria-hidden="true">!</span>
+        <span class="failed-alert-copy" id="failed-alert-copy">1 条通知发送失败 · 未送达家长 · 去处理</span>
+        <svg class="failed-alert-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+      </button>
+
       <section class="filters" id="filters" aria-label="筛选通知">
         <div class="chips" id="status-chips" role="group" aria-label="按状态筛选">
           <button class="chip is-on" type="button" data-status="all" aria-pressed="true">全部</button>
           <button class="chip" type="button" data-status="2" aria-pressed="false">已发布</button>
           <button class="chip" type="button" data-status="1" aria-pressed="false">定时</button>
+          <button class="chip" type="button" data-status="pending" aria-pressed="false">待确认</button>
           <button class="chip" type="button" data-status="0" aria-pressed="false">草稿</button>
           <button class="chip" type="button" data-status="3" aria-pressed="false">已撤回</button>
         </div>
@@ -140,12 +147,14 @@
           <p class="sheet-note" id="sheet-note" hidden></p>
 
           <div class="sheet-actions" id="sheet-actions" hidden>
+            <button class="btn btn--ghost" id="full-detail" type="button">完整详情</button>
+            <button class="btn btn--ghost" id="view-receipts" type="button" hidden>查看全部回执</button>
             <button class="btn btn--ghost" id="toggle-unread" type="button">查看未读家长</button>
             <button class="btn btn--ghost" id="edit-draft" type="button" hidden>继续编辑</button>
             <button class="btn btn--primary" id="remind" type="button">再次提醒</button>
           </div>
 
-          <p class="remind-note" id="remind-note" hidden>已提醒未读家长（原型示例）</p>
+          <p class="remind-note" id="remind-note" hidden>已提醒未读家长</p>
 
           <section class="unread-panel" id="unread-panel" aria-labelledby="unread-title" hidden>
             <h3 class="block-title unread-title" id="unread-title">未读家长</h3>
@@ -158,6 +167,9 @@
   </div>
 
   <script src="../../_shared/teacher-dna.js"></script>
+  <script src="../../_shared/teacher-demo-state.js"></script>
+  <script src="../../_shared/notice-mock.js"></script>
+  <script src="../../_shared/teacher-fixtures.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
