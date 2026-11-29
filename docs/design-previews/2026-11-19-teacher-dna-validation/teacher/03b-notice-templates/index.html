@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>养成星球 · 老师端 · 通知模板</title>
+  <link rel="stylesheet" href="../../_shared/fonts.css" />
+  <link rel="stylesheet" href="../../_shared/teacher-dna.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="mp-app mp-app--light" data-state="school">
+    <div class="mp-statusbar" aria-hidden="true">
+      <span>10:20</span>
+      <span class="mp-status-icons">
+        <svg width="17" height="11" viewBox="0 0 17 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="5" width="3" height="6" rx="1"/><rect x="9" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.5" y="0" width="3" height="11" rx="1"/></svg>
+        <svg width="24" height="11" viewBox="0 0 24 11" fill="none"><rect x=".5" y=".5" width="20" height="10" rx="3" stroke="currentColor" stroke-opacity=".5"/><rect x="2" y="2" width="15" height="7" rx="1.8" fill="currentColor"/><path d="M22 3.5v4c.9-.3 1.4-1 1.4-2s-.5-1.7-1.4-2Z" fill="currentColor" fill-opacity=".5"/></svg>
+      </span>
+    </div>
+
+    <main class="mp-main" id="main">
+      <header class="page-head">
+        <button class="icon-btn back" id="back" type="button" aria-label="返回">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5 8 12l7 7"/></svg>
+        </button>
+        <div class="head-copy">
+          <h1 class="page-title" id="page-title">通知模板</h1>
+          <p class="head-sub" id="head-note">园所模板只读 · 我的模板可改</p>
+        </div>
+      </header>
+
+      <div class="segmented tpl-tabs" role="tablist" aria-label="模板分组">
+        <button class="segment is-on" id="tab-school" type="button" role="tab" aria-selected="true" aria-controls="school-section" data-tab="school">园所模板</button>
+        <button class="segment" id="tab-mine" type="button" role="tab" aria-selected="false" aria-controls="mine-section" data-tab="mine">我的模板</button>
+      </div>
+
+      <section class="tpl-section" id="school-section" aria-labelledby="school-heading">
+        <div class="tpl-section-head">
+          <h2 class="tpl-section-title" id="school-heading">园所模板</h2>
+          <span class="tpl-section-count" id="school-count">5 个</span>
+        </div>
+        <p class="tpl-governance" id="school-governance">由园所统一维护，老师只读；可另存为我的模板。</p>
+        <div class="tpl-list" id="school-list"></div>
+      </section>
+
+      <section class="tpl-section" id="mine-section" aria-labelledby="mine-heading" hidden>
+        <div class="tpl-section-head">
+          <h2 class="tpl-section-title" id="mine-heading">我的模板</h2>
+          <span class="tpl-section-count" id="mine-count">2 个</span>
+        </div>
+        <div class="tpl-list" id="mine-list"></div>
+        <section class="state-block tpl-empty" id="mine-empty" hidden>
+          <span class="state-mark" aria-hidden="true">＋</span>
+          <p class="state-title">还没有我的模板</p>
+          <p class="state-copy">在 03 发通知时点「存为模板」，或在这里新建。</p>
+        </section>
+      </section>
+
+      <p class="page-note">
+        使用模板只带回分类、标题和正文；接收范围、家长确认和发送时间仍在 03 里设置。
+      </p>
+    </main>
+
+    <div class="dock dock--light" id="dock">
+      <div class="dock-meta">
+        <span class="dock-scope">模板只影响标题和正文</span>
+      </div>
+      <div class="dock-actions">
+        <button class="btn btn--primary" id="new-template" type="button">新建模板</button>
+      </div>
+    </div>
+
+    <div class="sheet-layer" id="tpl-layer" hidden>
+      <div class="sheet-scrim" id="tpl-scrim" aria-hidden="true"></div>
+      <section class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="tpl-sheet-title">
+        <span class="sheet-grip" aria-hidden="true"></span>
+        <header class="sheet-head">
+          <h2 class="sheet-title" id="tpl-sheet-title">新建模板</h2>
+          <button class="icon-btn sheet-close" id="tpl-close" type="button" aria-label="关闭模板编辑">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </header>
+        <p class="sheet-sub">只保存分类、标题和正文；发送范围仍在 03 里选。</p>
+
+        <div class="tpl-field">
+          <span class="tpl-label">分类</span>
+          <div class="chips" id="tpl-categories">
+            <button class="chip is-on" type="button" data-category="homework" aria-pressed="true">作业</button>
+            <button class="chip" type="button" data-category="bring" aria-pressed="false">带物</button>
+            <button class="chip" type="button" data-category="activity" aria-pressed="false">活动</button>
+            <button class="chip" type="button" data-category="health" aria-pressed="false">健康</button>
+            <button class="chip" type="button" data-category="other" aria-pressed="false">其他</button>
+          </div>
+        </div>
+
+        <label class="tpl-field">
+          <span class="tpl-label">标题</span>
+          <input class="tpl-input" id="tpl-title-input" type="text" maxlength="30" placeholder="例如：明天请带水壶" autocomplete="off" />
+        </label>
+
+        <label class="tpl-field tpl-field--body">
+          <span class="tpl-label">正文</span>
+          <textarea class="tpl-body" id="tpl-body-input" maxlength="200" placeholder="写清家长要做什么、什么时候做。"></textarea>
+        </label>
+
+        <p class="tpl-form-error" id="tpl-error" role="alert" hidden>标题和正文都要填写</p>
+
+        <div class="sheet-actions">
+          <button class="btn btn--ghost" id="tpl-cancel" type="button">取消</button>
+          <button class="btn btn--primary" id="tpl-save" type="button">保存</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="sheet-layer" id="delete-layer" hidden>
+      <div class="sheet-scrim" id="delete-scrim" aria-hidden="true"></div>
+      <section class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="delete-title">
+        <span class="sheet-grip" aria-hidden="true"></span>
+        <h2 class="sheet-title" id="delete-title">删除模板</h2>
+        <p class="sheet-sub" id="delete-copy">删除后不能恢复；已经发布的通知不受影响。</p>
+        <div class="sheet-actions">
+          <button class="btn btn--ghost" id="delete-cancel" type="button">取消</button>
+          <button class="btn btn--primary" id="delete-confirm" type="button">删除</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="../../_shared/teacher-dna.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

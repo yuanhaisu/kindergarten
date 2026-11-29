@@ -1,0 +1,366 @@
+/* 老师端 · 08b 查看回执 — 已读 / 未读 / 待确认 / 已确认
+   Shared tokens and controls live in ../../_shared/teacher-dna.css.
+   The list is deliberately an internal scroll region so 6–8 rows stay reachable
+   without pushing the manual-remind action off screen. */
+
+/* ---------- summary ---------- */
+
+.summary {
+  margin: 0 0 12px;
+  padding: 12px 6px;
+}
+
+.stat {
+  gap: 2px;
+  padding: 2px 6px;
+}
+
+.stat + .stat { border-left: 1px solid var(--hair-soft); }
+
+.stat-num {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--pine);
+}
+
+.stat-label {
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--ink-soft-text);
+}
+
+.stats-truth {
+  margin: -4px 2px 10px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-soft-text);
+}
+
+/* ---------- tabs ---------- */
+
+.receipt-tabs {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-pill);
+  background: var(--card);
+}
+
+.receipt-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 34px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink-mid);
+  font-family: var(--sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--motion-press) var(--ease-out);
+}
+
+.receipt-tab.is-on {
+  background: var(--pine);
+  color: var(--bone);
+  font-weight: 600;
+}
+
+.tab-count {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+.tab-hint {
+  margin: 8px 2px 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-soft-card);
+}
+
+/* ---------- search ---------- */
+
+.search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.search-icon {
+  position: absolute;
+  left: 12px;
+  color: var(--ink-soft-text);
+  pointer-events: none;
+}
+
+.search-input {
+  width: 100%;
+  height: 42px;
+  padding: 0 38px 0 34px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-pill);
+  background: var(--card);
+  color: var(--pine);
+  font-family: var(--sans);
+  font-size: var(--t-small);
+  line-height: 1.4;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.search-input::placeholder { color: var(--ink-soft-text); }
+
+.search-input:focus { border-color: var(--hair-strong); }
+
+.search-input::-webkit-search-cancel-button { display: none; }
+
+.search-clear {
+  position: absolute;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-soft-text);
+  cursor: pointer;
+}
+
+/* ---------- share + manual remind ---------- */
+
+.remind-bar {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-md);
+  background: var(--card);
+}
+
+.remind-copy {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.remind-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--pine);
+}
+
+.remind-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.remind-btn {
+  height: 44px;
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.remind-btn:disabled {
+  opacity: 1;
+  background: var(--sage-soft);
+  border-color: transparent;
+  color: var(--pine);
+  pointer-events: none;
+}
+
+/* 未读 tab 只有分享，已读未确认 tab 才有站内提醒；单一动作占满整行。 */
+.remind-bar.is-single .remind-actions { grid-template-columns: 1fr; }
+
+.remind-why {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-soft-card);
+}
+
+.remind-note {
+  margin: 8px 2px 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-mid);
+}
+
+/* 站内提醒失败：留在动作条里的内联错误，不弹 toast，不挡住回执名单。 */
+.remind-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: var(--terracotta-soft);
+  color: var(--terracotta-deep);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.revoked-banner {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: var(--sage-soft);
+  color: var(--ink-mid);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+/* ---------- list head ---------- */
+
+.block-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 14px 2px 8px;
+}
+
+/* ---------- rows ---------- */
+
+.receipt-list {
+  display: grid;
+  gap: 8px;
+  max-height: 332px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.receipt-list::-webkit-scrollbar { display: none; }
+
+.receipt-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-md);
+  background: var(--card);
+}
+
+.parent-avatar {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--sage-soft);
+  color: var(--pine);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.row-copy {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.row-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--pine);
+}
+
+.relation {
+  padding: 0 5px;
+  border-radius: 3px;
+  background: var(--card-soft);
+  color: var(--ink-soft-card);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 500;
+  line-height: 1.6;
+}
+
+.row-child {
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ink-soft-card);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-time {
+  margin-left: auto;
+  flex: 0 0 auto;
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  text-align: right;
+}
+
+.row-state {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.row-state--unread { color: var(--terracotta); }
+.row-state--pending { color: var(--pine); }
+.row-state--done { color: var(--sage-deep); }
+
+.row-date {
+  font-size: 10px;
+  line-height: 1.3;
+  color: var(--ink-soft-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- share sheet ---------- */
+
+.sheet-layer {
+  z-index: 20;
+  display: flex;
+  align-items: flex-end;
+}
+
+.sheet-scrim {
+  background: color-mix(in srgb, var(--pine) 32%, transparent);
+  opacity: 0;
+  transition: opacity 220ms var(--ease-out);
+}
+
+.sheet-layer.is-open .sheet-scrim { opacity: 1; }
+
+.sheet-grip { margin: 0 auto 8px; }
+
+/* ---------- page states ---------- */
+
+#error-block,
+#no-stats-block,
+#empty-block { margin-top: 2px; }

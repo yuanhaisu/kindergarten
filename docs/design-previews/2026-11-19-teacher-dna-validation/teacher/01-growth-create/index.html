@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>养成星球 · 老师端 · 写成长记录</title>
+  <link rel="stylesheet" href="../../_shared/fonts.css" />
+  <link rel="stylesheet" href="../../_shared/teacher-dna.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="mp-app mp-app--light" data-state="empty">
+    <div class="mp-statusbar" aria-hidden="true">
+      <span>10:20</span>
+      <span class="mp-status-icons">
+        <svg width="17" height="11" viewBox="0 0 17 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="5" width="3" height="6" rx="1"/><rect x="9" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.5" y="0" width="3" height="11" rx="1"/></svg>
+        <svg width="24" height="11" viewBox="0 0 24 11" fill="none"><rect x=".5" y=".5" width="20" height="10" rx="3" stroke="currentColor" stroke-opacity=".5"/><rect x="2" y="2" width="15" height="7" rx="1.8" fill="currentColor"/><path d="M22 3.5v4c.9-.3 1.4-1 1.4-2s-.5-1.7-1.4-2Z" fill="currentColor" fill-opacity=".5"/></svg>
+      </span>
+    </div>
+
+    <main class="mp-main" id="main">
+      <header class="page-head">
+        <button class="icon-btn back" type="button" aria-label="返回">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5 8 12l7 7"/></svg>
+        </button>
+        <div class="head-copy">
+          <h1 class="page-title" id="page-title">写成长记录</h1>
+          <button class="date-row" id="date-row" type="button">
+            <span id="date-label">今天 · 11 月 20 日 周五</span>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+        </div>
+        <button class="icon-btn" type="button" aria-label="更多">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>
+        </button>
+      </header>
+
+      <section class="success-strip" id="success-strip" aria-live="polite" hidden>
+        <span class="success-icon" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.2 4.2L19 7"/></svg>
+        </span>
+        <span class="success-copy">
+          <b class="success-title">已发布</b>
+          <small class="success-sub"><span id="success-scope">小一班 · 28 位家长</span></small>
+        </span>
+        <button class="success-link" id="write-another" type="button">再写一条</button>
+      </section>
+
+      <section class="photo-block" aria-labelledby="photo-title">
+        <div class="block-head">
+          <h2 class="block-title" id="photo-title">照片</h2>
+          <span class="block-meta" id="photo-count">0 / 9</span>
+        </div>
+
+        <div class="photo-grid" id="photo-grid">
+          <button class="photo-add" id="add-photo" type="button">
+            <span class="photo-add-icon" aria-hidden="true">
+              <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5h3.2L8.6 6h6.8l1.4 2.5H20v9.2H4Z"/><circle cx="12" cy="13" r="3.1"/></svg>
+            </span>
+            <span class="photo-add-label">拍照</span>
+            <span class="photo-add-sub">自动识别孩子</span>
+          </button>
+
+          <div class="photo-tile" id="photo-tile" hidden>
+            <div class="photo-img">
+              <span class="photo-sample">示例照片</span>
+              <span class="photo-name" id="photo-name">乐乐</span>
+            </div>
+            <button class="photo-remove" id="remove-photo" type="button" aria-label="移除照片">×</button>
+          </div>
+        </div>
+
+        <div class="ai-row" id="ai-row" hidden>
+          <span class="ai-dot" aria-hidden="true"></span>
+          <span class="ai-text">已识别 <b>1</b> 位：<span id="ai-name">乐乐</span></span>
+          <button class="link-btn" id="ai-edit" type="button">修改</button>
+        </div>
+      </section>
+
+      <section class="note-block" aria-labelledby="note-title">
+        <div class="block-head">
+          <h2 class="block-title" id="note-title">写一句</h2>
+          <div class="note-tools">
+            <button class="mic-btn" id="note-mic" type="button" aria-pressed="false">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>
+              <span id="note-mic-label">语音转文字</span>
+            </button>
+            <span class="block-meta"><span id="char-count">0</span> / 200</span>
+          </div>
+        </div>
+
+        <div class="note-record" id="note-record" data-phase="recording" hidden>
+          <span class="note-record-dot" aria-hidden="true"></span>
+          <span class="note-record-time" id="note-record-time">0:00</span>
+          <span class="note-record-hint" id="note-record-hint">正在听…</span>
+          <button class="link-btn note-record-cancel" id="note-record-cancel" type="button">取消</button>
+        </div>
+
+        <label class="sr-only" for="note">记录内容</label>
+        <textarea class="note-input" id="note" maxlength="200" placeholder="今天有什么值得记住的？"></textarea>
+        <p class="note-hint is-ok" id="transcribe-note" aria-live="polite" hidden>语音已转成文字，可修改</p>
+      </section>
+
+      <section class="scope-row card" id="scope-row" aria-label="可见范围">
+        <span class="scope-label">发布给</span>
+        <span class="scope-value" id="scope-value">小一班 · 28 位家长</span>
+        <button class="link-btn scope-link" id="scope-link" type="button">改为个人</button>
+        <button class="link-btn scope-link scope-link--class" id="scope-class" type="button" hidden>改为全班</button>
+      </section>
+
+      <section class="extra card" id="extra">
+        <button class="extra-head" id="extra-toggle" type="button" aria-expanded="false" aria-controls="extra-body">
+          <span class="extra-title">补充观察</span>
+          <span class="extra-meta" id="extra-meta">餐点 · 午睡 · 情绪 · 标签</span>
+          <svg class="extra-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+
+        <div class="extra-body" id="extra-body" hidden>
+          <div class="extra-group">
+            <span class="extra-label">午餐</span>
+            <div class="chips" data-group="meal" data-single="true">
+              <button class="chip" type="button">少</button>
+              <button class="chip" type="button">正常</button>
+              <button class="chip" type="button">多</button>
+            </div>
+          </div>
+
+          <div class="extra-group">
+            <span class="extra-label">午睡</span>
+            <div class="chips" data-group="nap" data-single="true">
+              <button class="chip" type="button">未睡</button>
+              <button class="chip" type="button">不到 1 小时</button>
+              <button class="chip" type="button">1–2 小时</button>
+              <button class="chip" type="button">2 小时以上</button>
+            </div>
+          </div>
+
+          <div class="extra-group">
+            <span class="extra-label">情绪</span>
+            <div class="chips" data-group="mood" data-single="true">
+              <button class="chip" type="button">很好</button>
+              <button class="chip" type="button">一般</button>
+              <button class="chip" type="button">低落</button>
+            </div>
+          </div>
+
+          <div class="extra-group">
+            <span class="extra-label">表现标签</span>
+            <div class="chips" data-group="tags">
+              <button class="chip" type="button">专注</button>
+              <button class="chip" type="button">主动</button>
+              <button class="chip" type="button">分享</button>
+              <button class="chip" type="button">勇敢</button>
+              <button class="chip" type="button">有爱</button>
+              <button class="chip" type="button">自理</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div class="dock">
+      <div class="dock-meta">
+        <span class="dock-scope" id="dock-scope">小一班 · 28 位家长可见</span>
+        <span class="dock-hint" id="dock-hint">写一句即可发布</span>
+      </div>
+      <button class="btn btn--primary btn--block" id="publish" type="button" disabled>发布</button>
+      <button class="btn btn--ghost btn--block" id="view-record" type="button" hidden>查看记录</button>
+    </div>
+
+    <div class="sheet-scrim" id="parent-scrim" hidden></div>
+
+    <section class="sheet parent-sheet" id="parent-sheet" role="dialog" aria-modal="true" aria-labelledby="parent-sheet-title" hidden>
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <header class="sheet-head">
+        <div class="parent-sheet-copy">
+          <h2 class="sheet-title" id="parent-sheet-title">选择家长</h2>
+          <p class="sheet-sub">只让选中的幼儿家长看到这条记录</p>
+        </div>
+        <button class="icon-btn sheet-close" id="parent-close" type="button" aria-label="关闭选择家长">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <div class="parent-list" id="parent-list"></div>
+      <footer class="parent-foot">
+        <span class="parent-count" id="parent-count">已选 0 位家长</span>
+        <button class="btn btn--primary parent-confirm" id="parent-confirm" type="button" disabled>确定</button>
+      </footer>
+    </section>
+  </div>
+
+  <script src="../../_shared/teacher-dna.js"></script>
+  <script src="../../_shared/teacher-fixtures.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

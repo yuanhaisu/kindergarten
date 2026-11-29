@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>养成星球 · 老师端 · 成长记录</title>
+  <link rel="stylesheet" href="../../_shared/fonts.css" />
+  <link rel="stylesheet" href="../../_shared/teacher-dna.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="mp-app mp-app--light" data-state="default">
+    <div class="mp-statusbar" aria-hidden="true">
+      <span>10:20</span>
+      <span class="mp-status-icons">
+        <svg width="17" height="11" viewBox="0 0 17 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="5" width="3" height="6" rx="1"/><rect x="9" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.5" y="0" width="3" height="11" rx="1"/></svg>
+        <svg width="24" height="11" viewBox="0 0 24 11" fill="none"><rect x=".5" y=".5" width="20" height="10" rx="3" stroke="currentColor" stroke-opacity=".5"/><rect x="2" y="2" width="15" height="7" rx="1.8" fill="currentColor"/><path d="M22 3.5v4c.9-.3 1.4-1 1.4-2s-.5-1.7-1.4-2Z" fill="currentColor" fill-opacity=".5"/></svg>
+      </span>
+    </div>
+
+    <main class="mp-main" id="main">
+      <header class="page-head">
+        <button class="icon-btn back" id="back" type="button" aria-label="返回工作台">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>
+        </button>
+        <div class="head-copy">
+          <h1 class="page-title">成长记录</h1>
+          <p class="head-sub" id="head-sub">小一班 · 共 8 条</p>
+        </div>
+      </header>
+
+      <section class="expiry-note card" id="expired-note" aria-label="成长记录到期提示" hidden>
+        <span class="expiry-icon" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+        </span>
+        <div class="expiry-copy">
+          <p class="expiry-title">成长记录已到期</p>
+          <p class="expiry-text">仍可查看过去记录；新增和编辑已停用。</p>
+        </div>
+        <button class="link-btn" id="contact-director" type="button">联系园长</button>
+      </section>
+
+      <div class="filter-bar" id="filter-bar">
+        <button class="chip filter-chip" id="filter-date" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="date-sheet">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg>
+          <span id="filter-date-label">全部日期</span>
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+        </button>
+        <button class="chip filter-chip" id="filter-child" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="child-sheet">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.1"/><path d="M5 20c.7-3.8 3.4-5.7 7-5.7s6.3 1.9 7 5.7"/></svg>
+          <span id="filter-child-label">全部幼儿</span>
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+        </button>
+        <button class="link-btn clear-filters" id="clear-filters" type="button" hidden>清除</button>
+      </div>
+
+      <p class="list-summary" id="list-summary">共 8 条</p>
+
+      <div class="list" id="list"></div>
+
+      <div class="state-block" id="empty-state" hidden>
+        <span class="state-mark" aria-hidden="true">✎</span>
+        <p class="state-title">还没有成长记录</p>
+        <p class="state-copy">点右下角，写下第一条。</p>
+      </div>
+
+      <div class="state-block" id="noresult-state" hidden>
+        <span class="state-mark" aria-hidden="true">∅</span>
+        <p class="state-title">没有符合条件的记录</p>
+        <p class="state-copy">换一个日期或幼儿试试。</p>
+        <button class="btn btn--ghost" id="noresult-clear" type="button">清除筛选</button>
+      </div>
+    </main>
+
+    <button class="fab" id="write-fab" type="button" data-goto="../01-growth-create/index.html" aria-label="写成长记录" aria-disabled="false">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5h3.2L8.6 6h6.8l1.4 2.5H20v9.2H4Z"/><circle cx="12" cy="13" r="3.1"/></svg>
+    </button>
+
+    <div class="sheet-scrim" id="sheet-scrim" hidden></div>
+
+    <section class="sheet" id="date-sheet" role="dialog" aria-modal="true" aria-labelledby="date-sheet-title" hidden>
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <header class="sheet-head">
+        <h2 class="sheet-title" id="date-sheet-title">按日期筛选</h2>
+        <button class="icon-btn sheet-close" type="button" data-close="date" aria-label="关闭日期筛选">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <div class="sheet-body" id="date-options"></div>
+    </section>
+
+    <section class="sheet" id="child-sheet" role="dialog" aria-modal="true" aria-labelledby="child-sheet-title" hidden>
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <header class="sheet-head">
+        <h2 class="sheet-title" id="child-sheet-title">按幼儿筛选</h2>
+        <button class="icon-btn sheet-close" type="button" data-close="child" aria-label="关闭幼儿筛选">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <div class="sheet-body sheet-chips" id="child-options"></div>
+    </section>
+  </div>
+
+  <script src="../../_shared/teacher-dna.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

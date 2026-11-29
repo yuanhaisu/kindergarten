@@ -1,0 +1,435 @@
+/* 老师端 · 08a 通知详情 — 单条通知 + 按状态动作
+   Shared tokens / buttons / state blocks live in ../../_shared/teacher-dna.css.
+   Confirmation and attachment sheets stay page-local (batch rule: promote at 2+ pages). */
+
+/* ---------- detail card ---------- */
+
+.detail-card {
+  margin: 0 0 12px;
+  padding: 16px 16px 15px;
+}
+
+.detail-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sheet-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cat-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-pill);
+  background: var(--card-soft);
+  color: var(--ink-mid);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.status-pill--published { background: var(--sage-soft); color: var(--pine); }
+.status-pill--scheduled { background: var(--marigold-soft); color: var(--pine); }
+
+.status-pill--draft {
+  border: 1px solid var(--hair);
+  background: var(--card-soft);
+  color: var(--ink-soft-card);
+}
+
+.status-pill--revoked {
+  border: 1px solid var(--hair-strong);
+  background: transparent;
+  color: var(--ink-soft-card);
+}
+
+.status-pill--failed {
+  background: color-mix(in srgb, var(--terracotta) 12%, var(--card));
+  color: var(--terracotta-deep);
+}
+
+.detail-title {
+  margin: 12px 0 0;
+  font-family: var(--serif);
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1.35;
+  letter-spacing: 0;
+  color: var(--pine);
+}
+
+.detail-meta {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-soft-card);
+  font-variant-numeric: tabular-nums;
+}
+
+.detail-content {
+  margin: 14px 0 0;
+  font-size: var(--t-body);
+  line-height: 1.7;
+  color: var(--pine);
+  white-space: pre-wrap;
+}
+
+/* ---------- attachments ---------- */
+
+.attach-block {
+  margin-top: 15px;
+  padding-top: 13px;
+  border-top: 1px solid var(--hair-soft);
+}
+
+.attach-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-sm);
+  background: var(--card-soft);
+  color: inherit;
+  font-family: var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.attach-row:active { background: var(--bone-cool); }
+
+.attach-thumb {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border-radius: var(--r-xs);
+}
+
+.attach-sample {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--pine) 55%, transparent);
+  color: var(--bone);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.attach-copy {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.attach-name {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--pine);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attach-size {
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--ink-soft-card);
+  font-variant-numeric: tabular-nums;
+}
+
+.open-link {
+  margin-left: auto;
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--ink-mid);
+}
+
+/* ---------- read stats ---------- */
+
+.stats-card {
+  margin: 0 0 12px;
+  padding: 14px 14px 13px;
+}
+
+.stats-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.stats-flag {
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  background: var(--card-soft);
+  color: var(--ink-soft-card);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.stats-row {
+  display: flex;
+  align-items: baseline;
+  margin-top: 10px;
+}
+
+.sheet-stat {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+}
+
+.sheet-stat + .sheet-stat { border-left: 1px solid var(--hair-soft); }
+
+.sheet-stat-num {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--pine);
+}
+
+.sheet-stat-label {
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--ink-soft-text);
+}
+
+.sheet-progress {
+  height: 6px;
+  margin-top: 11px;
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--sage) 18%, transparent);
+}
+
+.sheet-progress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--sage-deep);
+}
+
+.sheet-rate {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ink-soft-card);
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-truth {
+  margin: 6px 0 0;
+  padding-top: 7px;
+  border-top: 1px solid var(--hair-soft);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ink-soft-text);
+}
+
+/* ---------- status note ---------- */
+
+.detail-note {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: var(--card-soft);
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--ink-mid);
+}
+
+/* ---------- dock ---------- */
+
+.dock-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.dock-revoke {
+  color: var(--ink-mid);
+  font-weight: 600;
+}
+
+.dock-delete {
+  color: var(--terracotta);
+  font-weight: 600;
+}
+
+.btn--danger {
+  background: var(--terracotta);
+  color: var(--bone);
+}
+
+/* ---------- sheets ---------- */
+
+/* The share sheet is a static child, so the layer must bottom-align it;
+   .sheet-panel positions itself and is unaffected by the flex rules. */
+.sheet-layer {
+  z-index: 20;
+  display: flex;
+  align-items: flex-end;
+}
+
+.sheet-scrim {
+  background: color-mix(in srgb, var(--pine) 32%, transparent);
+  opacity: 0;
+  transition: opacity 220ms var(--ease-out);
+}
+
+.sheet-layer.is-open .sheet-scrim { opacity: 1; }
+
+.sheet-panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 8px 16px calc(14px + env(safe-area-inset-bottom));
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  background: var(--card);
+  transform: translateY(100%);
+  transition: transform 240ms var(--ease-out);
+}
+
+.sheet-layer.is-open .sheet-panel { transform: translateY(0); }
+
+.sheet-grip { margin: 0 auto 8px; }
+
+.sheet-heading {
+  flex: 1;
+  min-width: 0;
+  padding-top: 4px;
+}
+
+.sheet-title {
+  font-size: 16px;
+  line-height: 1.35;
+}
+
+.sheet-sub {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ink-soft-card);
+}
+
+.sheet-close {
+  width: 44px;
+  height: 44px;
+  /* The 56px hit area already reaches the panel edge; a larger negative
+     margin would push it past the 390px shell and widen app.scrollWidth. */
+  margin: 0 -6px 0 0;
+}
+
+.confirm-copy {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-mid);
+}
+
+.confirm-list {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  list-style: none;
+  border-radius: var(--r-sm);
+  background: var(--card-soft);
+}
+
+.confirm-list li {
+  position: relative;
+  padding-left: 13px;
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--ink-mid);
+}
+
+.confirm-list li::before {
+  content: "·";
+  position: absolute;
+  left: 2px;
+  color: var(--ink-soft-text);
+}
+
+.sheet-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.sheet-actions .btn { flex: 1; min-width: 0; }
+
+/* ---------- attachment preview ---------- */
+
+.attach-sheet { padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+
+.attach-sheet .sheet-head { justify-content: space-between; }
+
+.attach-preview {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 220px;
+  margin-top: 12px;
+  overflow: hidden;
+  border-radius: var(--r-md);
+}
+
+.attach-preview span {
+  padding: 3px 8px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--pine) 42%, transparent);
+  color: var(--bone);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.attach-sheet .attach-name {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.attach-sheet .attach-size {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ink-soft-card);
+}
+
+/* ---------- page states ---------- */
+
+#error-block,
+#deleted-block { margin-top: 2px; }

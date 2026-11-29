@@ -1,0 +1,720 @@
+/* 老师端 · 工作台 — 学生作品流
+   Shared tokens and components live in ../../_shared/teacher-dna.css. */
+
+.mp-main { padding-bottom: 176px; }
+
+/* ---------- header ---------- */
+
+.home-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 0 12px;
+}
+
+.teacher {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.teacher-copy { min-width: 0; }
+
+.class-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-soft-text);
+  font-family: var(--sans);
+  font-size: var(--t-caption);
+  cursor: pointer;
+}
+
+.class-line:active { opacity: 0.65; }
+
+.bell { margin: -2px -6px 0 0; }
+
+.bell-dot {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--bone);
+  border-radius: 50%;
+  background: var(--orange);
+}
+
+/* ---------- today strip ---------- */
+
+.today-card {
+  display: block;
+  width: 100%;
+  margin: 2px 0 12px;
+  padding: 13px 16px 14px;
+  border: 0;
+  border-radius: var(--r-card);
+  background: var(--pine);
+  color: var(--bone);
+  font-family: var(--sans);
+  text-align: left;
+  cursor: pointer;
+  transition: opacity var(--motion-press) var(--ease-out);
+}
+
+.today-card:active { opacity: 0.9; }
+
+.today-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--t-caption);
+  color: rgba(236, 230, 215, 0.66);
+}
+
+.today-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  color: rgba(236, 230, 215, 0.72);
+}
+
+.today-main {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.today-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.today-stat b {
+  font-family: var(--serif);
+  font-size: 26px;
+  font-weight: 400;
+  line-height: 1;
+  color: var(--bone);
+}
+
+.today-stat small {
+  font-size: 12px;
+  color: rgba(236, 230, 215, 0.72);
+}
+
+.today-todo {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  padding: 4px 9px 4px 7px;
+  border-radius: var(--r-pill);
+  background: var(--marigold-soft);
+  color: var(--pine);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.today-todo i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--terracotta);
+}
+
+/* ---------- pending notices (global pending -> notice subset) ---------- */
+
+.notice-entry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-card);
+  background: var(--card);
+  color: var(--pine);
+  font-family: var(--sans);
+  text-decoration: none;
+  transition: background-color var(--motion-press) var(--ease-out);
+}
+
+.notice-entry:active { background: var(--bone-cool); }
+
+.notice-entry__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--bone-cool);
+  color: var(--pine);
+}
+
+.notice-entry__copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.notice-entry__title {
+  font-size: var(--t-body);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.notice-entry__badge {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: var(--marigold-soft);
+  color: var(--pine);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.notice-entry__badge b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.notice-entry__cta {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  font-size: var(--t-caption);
+  font-weight: 600;
+  color: var(--pine);
+}
+
+/* ---------- quick row ---------- */
+
+.quick-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.quick {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 6px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-pill);
+  background: var(--card);
+  color: var(--ink-mid);
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--motion-press) var(--ease-out);
+}
+
+.quick svg { color: var(--icon-soft); }
+
+.quick:active { background: var(--bone-cool); }
+
+/* ---------- more modules (Wave 1 entries) ---------- */
+
+.more-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: -4px 0 14px;
+  padding: 0 2px;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.more-label { color: var(--ink-soft-text); }
+
+.more-link {
+  color: var(--ink-mid);
+  text-decoration: none;
+  border-bottom: 1px solid var(--hair);
+}
+
+.more-link:active { color: var(--pine); }
+
+/* v1 绑定入口：绑定复用学号，老师在这里查本班名单。 */
+.invite-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 0 0 16px;
+  padding: 13px 14px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-card);
+  background: var(--card);
+  color: var(--pine);
+  font-family: var(--sans);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.invite-card:active { opacity: 0.86; }
+
+.invite-card__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--bone-cool);
+  color: var(--pine);
+}
+
+.invite-card__copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.invite-card__copy b {
+  font-size: var(--t-body);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.invite-card__copy small {
+  font-size: var(--t-small);
+  color: var(--ink-soft-text);
+  line-height: 1.45;
+}
+
+.invite-card__cta {
+  flex: none;
+  font-size: var(--t-small);
+  font-weight: 600;
+  color: var(--pine);
+}
+
+/* ---------- feed ---------- */
+
+.feed { margin-top: 2px; }
+
+.feed-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.feed-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--pine);
+}
+
+.feed-sub {
+  margin: 3px 0 0;
+  font-size: var(--t-caption);
+  color: var(--ink-soft-text);
+}
+
+.feed-filter {
+  margin: 10px 0 12px;
+}
+
+.feed-list { display: grid; gap: 12px; }
+
+/* ---------- post card ---------- */
+
+.post {
+  overflow: hidden;
+  cursor: pointer;
+  transition: opacity var(--motion-press) var(--ease-out);
+}
+
+.post:active { opacity: 0.94; }
+
+.post:focus-visible {
+  outline: 2px solid var(--pine);
+  outline-offset: 2px;
+}
+
+.post-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 14px 10px;
+}
+
+.child-avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  border: 2px solid var(--sage-deep);
+  border-radius: 50%;
+  background: var(--marigold-soft);
+  color: var(--pine);
+  font-family: var(--serif);
+  font-size: 15px;
+}
+
+.child-avatar--sage { background: var(--sage-soft); }
+
+.child-avatar--pine {
+  border-color: var(--pine);
+  background: var(--pine);
+  color: var(--bone);
+}
+
+.post-who {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.child-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--pine);
+}
+
+.post-meta {
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--ink-soft-text);
+}
+
+.post-photo {
+  height: 176px;
+  overflow: hidden;
+}
+
+.post-photos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  height: 150px;
+  overflow: hidden;
+}
+
+.post-photo .photo-img,
+.post-photos .photo-img { height: 100%; }
+
+.post-caption {
+  margin: 0;
+  padding: 11px 14px 0;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--pine);
+}
+
+.post--note .post-caption { padding-top: 2px; }
+
+.post-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px 12px;
+}
+
+.post-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--sage-deep);
+}
+
+.post-tag i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--sage-deep);
+}
+
+.post-comments {
+  font-size: 11px;
+  color: var(--ink-soft-text);
+}
+
+/* ---------- roster sheet (邀请家长绑定) ---------- */
+
+.sheet-layer {
+  z-index: 20;
+  display: flex;
+  align-items: flex-end;
+}
+
+.sheet-scrim {
+  background: color-mix(in srgb, var(--pine) 32%, transparent);
+  opacity: 0;
+  transition: opacity 220ms var(--ease-out);
+}
+
+.sheet-layer.is-open .sheet-scrim { opacity: 1; }
+
+.roster-sheet {
+  position: relative;
+  width: 100%;
+  max-height: calc(100% - 120px);
+  overflow-y: auto;
+  padding: 8px 16px calc(18px + env(safe-area-inset-bottom));
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  background: var(--card);
+  animation: dna-sheet-rise 220ms var(--ease-out);
+  scrollbar-width: none;
+}
+
+.roster-sheet::-webkit-scrollbar { display: none; }
+
+.roster-sheet .sheet-grip { margin: 0 auto 12px; }
+
+.roster-sheet .sheet-head {
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.roster-sheet .sheet-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.roster-sheet .sheet-sub {
+  margin: 3px 0 0;
+  font-size: var(--t-small);
+  line-height: 1.5;
+  color: var(--ink-soft-text);
+}
+
+.roster-sheet .sheet-foot {
+  margin: 10px 0 0;
+  text-align: center;
+  font-size: var(--t-caption);
+  color: var(--ink-soft-text);
+}
+
+/* ---------- todo sheet（今日 3 件待处理明细） ---------- */
+
+.todo-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.todo-item {
+  display: grid;
+  gap: 5px;
+  padding: 12px 14px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-card);
+  background: var(--bone-cool);
+}
+
+.todo-item__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.todo-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: var(--marigold-soft);
+  color: var(--pine);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.todo-time {
+  font-size: 11px;
+  color: var(--ink-soft-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.todo-item__title {
+  font-size: var(--t-body);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--pine);
+}
+
+.todo-item__desc {
+  margin: 0;
+  font-size: var(--t-small);
+  line-height: 1.5;
+  color: var(--ink-soft-text);
+}
+
+.todo-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 3px;
+}
+
+.todo-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-pill);
+  background: var(--card);
+  color: var(--ink-mid);
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.todo-btn--primary {
+  border-color: var(--pine);
+  background: var(--pine);
+  color: var(--bone);
+}
+
+.todo-btn--link {
+  justify-self: start;
+  color: var(--pine);
+}
+
+.todo-btn--danger {
+  border-color: var(--terracotta);
+  background: var(--terracotta);
+  color: var(--bone);
+}
+
+.todo-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* 驳回理由：契约要求 remark 必填，表单内联在请假条目里，不叠第二层弹层。 */
+.todo-reason {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--hair);
+}
+
+.todo-reason__label {
+  font-size: var(--t-small);
+  font-weight: 600;
+  color: var(--pine);
+}
+
+.todo-reason__input {
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 10px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-card);
+  background: var(--card);
+  color: var(--ink-mid);
+  font-family: var(--sans);
+  font-size: var(--t-small);
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.todo-reason__input:focus {
+  outline: 2px solid var(--pine);
+  outline-offset: 1px;
+}
+
+.todo-reason__hint {
+  font-size: 11px;
+  color: var(--ink-soft-text);
+}
+
+.todo-reason__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.todo-reason-record {
+  margin: 2px 0 0;
+  font-size: var(--t-small);
+  line-height: 1.5;
+  color: var(--ink-soft-text);
+}
+
+.todo-result {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  justify-self: start;
+  margin-top: 3px;
+  padding: 4px 9px;
+  border-radius: var(--r-pill);
+  background: var(--sage-soft);
+  color: var(--sage-deep);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.todo-result.is-reject {
+  background: color-mix(in srgb, var(--terracotta) 12%, transparent);
+  color: var(--terracotta);
+}
+
+.todo-glossary {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--hair);
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--ink-soft-text);
+}
+
+@keyframes dna-sheet-rise {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-scrim,
+  .roster-sheet { animation: none !important; transition: none !important; }
+}
+
+/* 提亮画布由共享 .mp-app--light 提供；铃铛缺口跟同一 token。 */
+.bell-dot { border-color: var(--canvas-light); }

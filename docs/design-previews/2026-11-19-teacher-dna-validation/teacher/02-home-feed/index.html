@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>养成星球 · 老师端 · 工作台</title>
+  <link rel="stylesheet" href="../../_shared/fonts.css" />
+  <link rel="stylesheet" href="../../_shared/teacher-dna.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="mp-app mp-app--light">
+    <div class="mp-statusbar" aria-hidden="true">
+      <span>10:20</span>
+      <span class="mp-status-icons">
+        <svg width="17" height="11" viewBox="0 0 17 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="5" width="3" height="6" rx="1"/><rect x="9" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.5" y="0" width="3" height="11" rx="1"/></svg>
+        <svg width="24" height="11" viewBox="0 0 24 11" fill="none"><rect x=".5" y=".5" width="20" height="10" rx="3" stroke="currentColor" stroke-opacity=".5"/><rect x="2" y="2" width="15" height="7" rx="1.8" fill="currentColor"/><path d="M22 3.5v4c.9-.3 1.4-1 1.4-2s-.5-1.7-1.4-2Z" fill="currentColor" fill-opacity=".5"/></svg>
+      </span>
+    </div>
+
+    <main class="mp-main" id="main">
+      <header class="home-head">
+        <div class="teacher">
+          <span class="avatar" aria-hidden="true">王</span>
+          <div class="teacher-copy">
+            <h1 class="page-title">早上好，王老师</h1>
+            <button class="class-line" id="class-line" type="button">
+              小一班 · 主班老师
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
+          </div>
+        </div>
+        <button class="icon-btn bell" id="bell" type="button" aria-label="消息">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.5a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6Z"/><path d="M10 19a2.2 2.2 0 0 0 4 0"/></svg>
+          <span class="bell-dot" aria-hidden="true"></span>
+        </button>
+      </header>
+
+      <button class="today-card" id="today-card" type="button" aria-haspopup="dialog" aria-controls="todo-layer">
+        <span class="today-top">
+          <span id="today-label">今天 · 11 月 20 日 周五</span>
+          <span class="today-link">查看
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+          </span>
+        </span>
+        <span class="today-main">
+          <span class="today-stat"><b>26</b><small>人在园</small></span>
+          <span class="today-stat"><b>2</b><small>人请假</small></span>
+          <span class="today-todo"><i aria-hidden="true"></i><span id="today-todo-text">3 件待处理</span></span>
+        </span>
+      </button>
+
+      <!-- #223 / #246 待确认通知：3 件之外的快捷入口，条/位分开标。
+           数字取自 _shared/teacher-fixtures.js → notice-mock.js：202 有 3 位待确认家长，203 有 2 位，去重后共 2 条通知 / 5 位。
+           点入口先到 08 的待确认筛选，点卡再进 08b 的待确认家长 tab。 -->
+      <a class="notice-entry" id="notice-pending" href="../08-notice-index/index.html?from=02&filter=pending" aria-label="待确认通知：2 条通知，5 位待确认家长">
+        <span class="notice-entry__icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h3l7 4V6l-7 4H4Z"/><path d="M17 9a4 4 0 0 1 0 6"/></svg>
+        </span>
+        <span class="notice-entry__copy">
+          <b class="notice-entry__title">待确认通知</b>
+          <span class="notice-entry__badge"><b id="notice-pending-count">2</b> 条通知 · <b id="notice-pending-accounts">5</b> 位待确认家长</span>
+        </span>
+        <span class="notice-entry__cta">查看
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+        </span>
+      </a>
+
+      <div class="quick-row" aria-label="常用功能">
+        <button class="quick" type="button" data-toast="发通知">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h3l7 4V6l-7 4H4Z"/><path d="M17 9a4 4 0 0 1 0 6"/></svg>
+          发通知
+        </button>
+        <button class="quick" type="button" data-toast="接送核验">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.2h13.2"/><path d="m14.2 5.2 3 3-3 3"/><path d="M20 15.8H6.8"/><path d="m9.8 12.8-3 3 3 3"/></svg>
+          接送
+        </button>
+        <button class="quick" type="button" data-toast="请假审批">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h8a2 2 0 0 1 2 2v14H6V6a2 2 0 0 1 2-2Z"/><path d="m9 12 2 2 4-4"/></svg>
+          审批
+        </button>
+        <button class="quick" type="button" data-toast="班级相册">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="6" width="12" height="9" rx="1.5"/><rect x="8.5" y="9" width="12" height="9" rx="1.5"/></svg>
+          相册
+        </button>
+      </div>
+
+      <nav class="more-row" aria-label="更多模块">
+        <span class="more-label">更多</span>
+        <a class="more-link" href="../06-growth-index/index.html?from=02">成长记录</a>
+        <a class="more-link" href="../08-notice-index/index.html?from=02">全部通知</a>
+        <a class="more-link" href="../09-tasks-index/index.html?from=02">亲子任务</a>
+      </nav>
+
+      <button class="invite-card" id="invite-open" type="button" aria-haspopup="dialog" aria-controls="roster-layer" data-od-id="invite-parents">
+        <span class="invite-card__icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
+            <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
+            <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
+            <path d="M13.5 13.5h3v3M20.5 17v3.5h-3" />
+          </svg>
+        </span>
+        <span class="invite-card__copy">
+          <b>邀请家长绑定</b>
+          <small>查看本班孩子的学号，邀请家长绑定</small>
+        </span>
+        <span class="invite-card__cta">查看名单</span>
+      </button>
+
+      <section class="feed" aria-labelledby="feed-title">
+        <div class="feed-head">
+          <div>
+            <h2 class="feed-title" id="feed-title">班级作品</h2>
+            <p class="feed-sub">孩子们今天的样子</p>
+          </div>
+          <button class="link-btn" id="feed-all" type="button">全部 ›</button>
+        </div>
+
+        <div class="chips feed-filter" role="tablist" aria-label="时间范围">
+          <button class="chip is-on" type="button" role="tab" aria-selected="true">今天</button>
+          <button class="chip" type="button" role="tab" aria-selected="false">本周</button>
+        </div>
+
+        <div class="feed-list">
+          <article class="post card" role="button" tabindex="0" data-toast="打开这条记录" data-date="2026-11-20">
+            <header class="post-head">
+              <span class="child-avatar" aria-hidden="true">乐</span>
+              <span class="post-who">
+                <span class="child-name">乐乐</span>
+                <span class="post-meta">小一班 · 今天 10:20</span>
+              </span>
+            </header>
+            <div class="post-photo">
+              <div class="photo-img photo-img--sage">
+                <span class="photo-sample">示例照片</span>
+              </div>
+            </div>
+            <p class="post-caption">今天第一次自己系好了鞋带，特别自豪地举给老师看。</p>
+            <footer class="post-foot">
+              <span class="post-tag"><i aria-hidden="true"></i>成长记录</span>
+              <span class="post-comments">2 条评论</span>
+            </footer>
+          </article>
+
+          <article class="post post--note card" role="button" tabindex="0" data-toast="打开这条记录" data-date="2026-11-20">
+            <header class="post-head">
+              <span class="child-avatar child-avatar--sage" aria-hidden="true">朵</span>
+              <span class="post-who">
+                <span class="child-name">朵朵</span>
+                <span class="post-meta">小一班 · 今天 09:40</span>
+              </span>
+            </header>
+            <p class="post-caption">户外活动时，她主动拉着新同学一起玩。新同学第一次笑了。</p>
+            <footer class="post-foot">
+              <span class="post-tag"><i aria-hidden="true"></i>班级动态</span>
+              <span class="post-comments">1 条评论</span>
+            </footer>
+          </article>
+
+          <article class="post card" role="button" tabindex="0" data-toast="打开这条记录" data-date="2026-11-20">
+            <header class="post-head">
+              <span class="child-avatar child-avatar--pine" aria-hidden="true">班</span>
+              <span class="post-who">
+                <span class="child-name">全班</span>
+                <span class="post-meta">小一班 · 今天 08:30</span>
+              </span>
+            </header>
+            <div class="post-photos">
+              <div class="photo-img photo-img--gold"><span class="photo-sample">示例照片</span></div>
+              <div class="photo-img photo-img--clay"></div>
+            </div>
+            <p class="post-caption">晨间活动，孩子们在自然角发现了第一片变红的叶子。</p>
+            <footer class="post-foot">
+              <span class="post-tag"><i aria-hidden="true"></i>班级相册</span>
+              <span class="post-comments">5 条评论</span>
+            </footer>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <nav class="mp-nav" aria-label="主导航">
+      <a class="is-on" href="#" aria-current="page" data-nav="工作台">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1Z"/></svg>
+        工作台
+      </a>
+      <a href="#" data-nav="班级">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3.5 20c.6-3.5 2.8-5.5 5.5-5.5s4.9 2 5.5 5.5"/><circle cx="17" cy="9" r="2.3"/><path d="M15.5 14.8c2.3.2 4 1.9 4.5 4.7"/></svg>
+        班级
+      </a>
+      <a href="#" data-nav="消息">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v10H9l-5 4v-14Z"/></svg>
+        消息
+      </a>
+      <a href="#" data-nav="我的">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.4" r="3.4"/><path d="M4.8 20c.7-3.9 3.6-6 7.2-6s6.5 2.1 7.2 6"/></svg>
+        我的
+      </a>
+    </nav>
+
+    <button class="fab" id="record-fab" type="button" aria-label="写成长记录">
+      <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5h3.2L8.6 6h6.8l1.4 2.5H20v9.2H4Z"/><circle cx="12" cy="13" r="3.1"/></svg>
+    </button>
+
+    <div class="sheet-layer" id="roster-layer" hidden>
+      <div class="sheet-scrim" id="roster-scrim" aria-hidden="true"></div>
+      <section class="roster-sheet" role="dialog" aria-modal="true" aria-labelledby="roster-title">
+        <div class="sheet-grip" aria-hidden="true"></div>
+        <header class="sheet-head">
+          <div class="sheet-copy">
+            <h2 class="sheet-title" id="roster-title">邀请家长绑定</h2>
+            <p class="sheet-sub">复制孩子的学号发给家长，家长在绑定页输入学号即可。</p>
+          </div>
+          <button class="icon-btn sheet-close" id="roster-close" type="button" aria-label="关闭邀请家长绑定">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </header>
+
+        <ul class="roster-list" id="roster-list" aria-label="本班幼儿学号"></ul>
+        <p class="sheet-foot">家长绑定后，就能看到这个孩子的成长记录。</p>
+      </section>
+    </div>
+
+    <!-- #246 今日 3 件待处理：数据来自 GET /teacher/home/todos 的 3 个 type，
+         不新增页面，明细复用底部 sheet。通知 todo 只对应 201 的 28 位未读，
+         与下方「待确认通知」入口的 202/203 · 5 位是两条不同口径。 -->
+    <div class="sheet-layer" id="todo-layer" hidden>
+      <div class="sheet-scrim" id="todo-scrim" aria-hidden="true"></div>
+      <section class="roster-sheet todo-sheet" role="dialog" aria-modal="true" aria-labelledby="todo-title">
+        <div class="sheet-grip" aria-hidden="true"></div>
+        <header class="sheet-head">
+          <div class="sheet-copy">
+            <h2 class="sheet-title" id="todo-title">今日待处理</h2>
+            <p class="sheet-sub" id="todo-sub">3 件 · 请假审批 / 通知未读提醒 / 成长记录待提交</p>
+          </div>
+          <button class="icon-btn sheet-close" id="todo-close" type="button" aria-label="关闭今日待处理">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </header>
+        <ul class="todo-list" id="todo-list" aria-label="今日待处理明细"></ul>
+        <p class="todo-glossary" id="todo-glossary">待处理 = 今天要处理的 3 件；未读 = 家长还没打开通知；待确认 = 家长已读但没点确认。</p>
+      </section>
+    </div>
+  </div>
+
+  <script src="../../_shared/teacher-dna.js"></script>
+  <script src="../../_shared/teacher-roster.js"></script>
+  <script src="../../_shared/notice-mock.js"></script>
+  <script src="../../_shared/teacher-fixtures.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

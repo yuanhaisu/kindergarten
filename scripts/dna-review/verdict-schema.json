@@ -1,0 +1,109 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://kindergarten.local/schemas/dna-review-verdict.json",
+  "title": "Teacher DNA review verdict",
+  "description": "Verdict contract for one design-prototype slice (spec #133). PASS requires every hard gate green; tool failure is BLOCKED, never PASS.",
+  "type": "object",
+  "required": ["slice_id", "verdict", "score", "scope_check", "evidence", "findings", "review_path", "next_action"],
+  "additionalProperties": true,
+  "properties": {
+    "slice_id": { "type": "string", "minLength": 1 },
+    "verdict": { "enum": ["PASS", "FAIL", "BLOCKED"] },
+    "score": { "type": "integer", "minimum": 0, "maximum": 100 },
+    "scope_check": {
+      "type": "object",
+      "properties": {
+        "manifest_mismatch": { "type": "boolean" },
+        "unrelated_changes": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "required": ["screenshots", "dom", "mcp_vision", "impeccable", "interactions"],
+      "properties": {
+        "screenshots": {
+          "type": "object",
+          "required": ["files", "recaptured"],
+          "properties": {
+            "files": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+            "recaptured": { "type": "boolean" }
+          }
+        },
+        "dom": {
+          "type": "object",
+          "required": ["checks", "console_errors", "overflow"],
+          "properties": {
+            "checks": { "type": "integer", "minimum": 0 },
+            "console_errors": { "type": "integer", "minimum": 0 },
+            "overflow": { "type": "boolean" }
+          }
+        },
+        "mcp_vision": {
+          "type": "object",
+          "required": ["model", "verdict", "blocking"],
+          "properties": {
+            "model": { "type": "string", "minLength": 1 },
+            "verdict": { "enum": ["pass", "fail", "blocked"] },
+            "blocking": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "impeccable": {
+          "type": "object",
+          "required": ["detect", "blocking"],
+          "properties": {
+            "detect": { "enum": ["pass", "findings"] },
+            "blocking": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "interactions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["action", "ok"],
+            "properties": {
+              "action": { "type": "string" },
+              "ok": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["severity", "issue", "evidence"],
+        "properties": {
+          "severity": { "enum": ["P1", "P2"] },
+          "issue": { "type": "string" },
+          "evidence": { "type": "string" },
+          "file": { "type": "string" },
+          "suggestion": { "type": "string" }
+        }
+      }
+    },
+    "review_path": { "type": "string", "minLength": 1 },
+    "next_action": { "enum": ["done", "fix"] },
+    "blocked_reason": { "type": "string" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "verdict": { "const": "PASS" } } },
+      "then": {
+        "properties": {
+          "evidence": {
+            "properties": {
+              "mcp_vision": { "properties": { "verdict": { "const": "pass" } } },
+              "dom": {
+                "properties": {
+                  "console_errors": { "const": 0 },
+                  "overflow": { "const": false }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

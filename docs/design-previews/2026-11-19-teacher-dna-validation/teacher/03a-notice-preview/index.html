@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>养成星球 · 老师端 · 通知预览</title>
+  <link rel="stylesheet" href="../../_shared/fonts.css" />
+  <link rel="stylesheet" href="../../_shared/teacher-dna.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="mp-app mp-app--light" data-state="preview">
+    <div class="mp-statusbar" aria-hidden="true">
+      <span>10:20</span>
+      <span class="mp-status-icons">
+        <svg width="17" height="11" viewBox="0 0 17 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="5" width="3" height="6" rx="1"/><rect x="9" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.5" y="0" width="3" height="11" rx="1"/></svg>
+        <svg width="24" height="11" viewBox="0 0 24 11" fill="none"><rect x=".5" y=".5" width="20" height="10" rx="3" stroke="currentColor" stroke-opacity=".5"/><rect x="2" y="2" width="15" height="7" rx="1.8" fill="currentColor"/><path d="M22 3.5v4c.9-.3 1.4-1 1.4-2s-.5-1.7-1.4-2Z" fill="currentColor" fill-opacity=".5"/></svg>
+      </span>
+    </div>
+
+    <main class="mp-main" id="main">
+      <header class="page-head" id="page-head">
+        <button class="icon-btn back" id="back" type="button" aria-label="返回修改">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5 8 12l7 7"/></svg>
+        </button>
+        <div class="head-copy">
+          <h1 class="page-title" id="page-title">预览</h1>
+          <p class="head-sub"><span class="preview-badge">家长端预览</span><span id="head-note">核对后再发布</span></p>
+        </div>
+      </header>
+
+      <div id="preview-body">
+        <article class="parent-card card" aria-label="家长端通知预览">
+          <div class="parent-top">
+            <span class="notice-cat" id="parent-cat">带物</span>
+            <span class="parent-scope" id="parent-scope">小一班、小二班 · 41 位家长</span>
+          </div>
+
+          <h2 class="parent-title" id="parent-title">明天请带水壶</h2>
+
+          <div class="parent-byline">
+            <span class="parent-avatar" aria-hidden="true">王</span>
+            <span class="parent-bytext" id="parent-byline">王老师 · 11 月 21 日 10:20</span>
+          </div>
+
+          <div class="parent-body" id="parent-body">
+            <p>明天户外活动时间较长，请给孩子带一个装满温水的水壶，贴上名字。</p>
+          </div>
+
+          <div class="parent-photos" id="parent-photos">
+            <span class="parent-photo"><span class="photo-img photo-img--sage"><span class="photo-sample">示例照片 1</span></span></span>
+            <span class="parent-photo"><span class="photo-img photo-img--gold"><span class="photo-sample">示例照片 2</span></span></span>
+          </div>
+
+          <div class="parent-confirm" id="parent-confirm" hidden>
+            <div class="parent-confirm-copy">
+              <span class="parent-confirm-title">这条通知需要家长确认</span>
+              <span class="parent-confirm-sub" id="parent-confirm-sub">家长端会看到「已确认收到」</span>
+            </div>
+            <button class="parent-confirm-btn" type="button" disabled>已确认收到</button>
+          </div>
+        </article>
+
+        <p class="preview-note preview-note--truth">内容与家长端一致；实际视觉以家长端小程序为准。</p>
+        <p class="preview-note">家长端显示的标题、正文和图片都来自上一步填写的内容。</p>
+        <p class="preview-note" id="preview-status-note">发布后开始统计已读。</p>
+      </div>
+
+      <section class="success-card" id="success-card" hidden>
+        <span class="success-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.2 4.2L19 7"/></svg>
+        </span>
+        <p class="success-title" id="success-title">已发布</p>
+        <p class="success-copy" id="success-copy">已发布到家长端</p>
+        <p class="success-meta" id="success-meta">2 个班 · 41 位家长 · 不需要确认</p>
+        <div class="success-actions">
+          <button class="btn btn--primary" id="share-success" type="button">分享到班级群</button>
+          <button class="btn btn--ghost" id="view-notice" type="button">查看通知</button>
+        </div>
+        <button class="link-btn success-another" id="write-another" type="button">再发一条</button>
+        <p class="success-share-hint" id="share-hint" hidden>发送后可分享到班级群</p>
+        <p class="success-note" id="success-note">已发布通知只能撤回后重发，不能编辑。</p>
+        <p class="success-truth">仅统计小程序内已读/已确认；班级群转发不计数。</p>
+      </section>
+    </main>
+
+    <div class="dock dock--light" id="dock">
+      <div class="dock-meta">
+        <span class="dock-scope" id="dock-scope">发给 2 个班 · 41 位家长</span>
+        <span class="dock-hint" id="dock-hint">立即发送</span>
+      </div>
+      <div class="dock-actions">
+        <button class="btn btn--ghost" id="back-edit" type="button">返回修改</button>
+        <button class="btn btn--primary" id="publish" type="button">确认发布</button>
+      </div>
+    </div>
+
+    <div class="sheet-layer" id="confirm-layer" hidden>
+      <div class="sheet-scrim" id="confirm-scrim" aria-hidden="true"></div>
+      <section class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="confirm-sheet-title">
+        <span class="sheet-grip" aria-hidden="true"></span>
+        <header class="sheet-head">
+          <h2 class="sheet-title" id="confirm-sheet-title">确认发布</h2>
+          <button class="icon-btn sheet-close" id="confirm-close" type="button" aria-label="关闭确认">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </header>
+        <p class="sheet-sub" id="confirm-sub">发布后家长端立即可见</p>
+
+        <div class="confirm-rows">
+          <div class="confirm-row">
+            <span class="confirm-key">接收范围</span>
+            <span class="confirm-value" id="confirm-scope">小一班、小二班 · 41 位家长</span>
+          </div>
+          <div class="confirm-row">
+            <span class="confirm-key">发送时间</span>
+            <span class="confirm-value" id="confirm-time">立即发送</span>
+          </div>
+          <div class="confirm-row">
+            <span class="confirm-key">家长确认</span>
+            <span class="confirm-value" id="confirm-need">不需要确认</span>
+          </div>
+          <div class="confirm-row">
+            <span class="confirm-key">附件</span>
+            <span class="confirm-value" id="confirm-attach">2 张图片</span>
+          </div>
+        </div>
+
+        <div class="publish-error" id="publish-error" role="alert" hidden>
+          <p class="publish-error-copy">发布失败，请检查网络后重试</p>
+          <button class="link-btn publish-retry" id="publish-retry" type="button">重试</button>
+        </div>
+
+        <div class="sheet-actions">
+          <button class="btn btn--ghost" id="confirm-cancel" type="button">取消</button>
+          <button class="btn btn--primary" id="confirm-submit" type="button">确认发布</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="sheet-layer" id="share-layer" hidden>
+      <div class="sheet-scrim" id="share-backdrop" aria-hidden="true"></div>
+      <section class="share-sheet share-sheet--notice" role="dialog" aria-modal="true" aria-labelledby="share-sheet-title">
+        <div class="share-sheet-viewport">
+          <div class="sheet-grip" aria-hidden="true"></div>
+          <header class="sheet-head">
+            <div class="sheet-copy">
+              <h2 class="sheet-title" id="share-sheet-title">分享到班级群</h2>
+              <p class="sheet-sub">分享到群最快；海报可保存后转发</p>
+            </div>
+            <button class="icon-btn sheet-close" id="share-close" type="button" aria-label="关闭分享">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </header>
+
+          <div class="share-card" id="share-card" role="img" aria-label="分享卡片预览">
+            <div class="share-card-cover">
+              <img class="share-card-cover-img" src="../../_shared/notice-cover.svg" alt="" aria-hidden="true" />
+            </div>
+            <div class="share-card-body">
+              <p class="share-card-kicker">
+                <span class="share-card-tag" id="share-tag">带物</span>
+                <span class="share-card-class" id="share-class">小一班、小二班</span>
+              </p>
+              <h3 class="share-card-title" id="share-title">明天请带水壶</h3>
+              <p class="share-card-requirement" id="share-excerpt"></p>
+              <p class="share-card-meta" id="share-time"></p>
+              <p class="share-card-deadline" id="share-requirement" hidden>需家长确认</p>
+              <div class="share-card-bottom">
+                <div class="share-card-qr-block" aria-hidden="true">
+                  <div class="share-card-qr"><span class="share-card-qr-grid"></span></div>
+                  <span class="share-card-qr-mark">示例码</span>
+                </div>
+                <span class="share-card-scan">
+                  <span class="share-card-scan-title">长按识别</span>
+                  <span class="share-card-scan-note">家长端小程序 · 查看通知</span>
+                </span>
+              </div>
+              <p class="share-card-footer" id="share-footer">养成星球 · 小一班、小二班</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="share-sheet-dock">
+          <p class="sheet-foot share-multi" id="share-multi" hidden></p>
+          <p class="sheet-foot sheet-foot--caution">卡片转发到群后无法撤回；撤回通知不会收回群里的卡片。</p>
+          <div class="share-actions">
+            <button class="btn btn--primary" id="share-native" type="button">分享到群</button>
+            <button class="btn btn--ghost" id="share-save" type="button">保存海报</button>
+          </div>
+          <p class="sheet-foot sheet-foot--generated">已生成分享卡片，转发到班级群后家长可见</p>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="../../_shared/teacher-dna.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

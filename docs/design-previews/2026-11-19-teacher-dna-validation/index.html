@@ -1,0 +1,1546 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>老师端 DNA 验证 · 8 个 v1 页面 + 7 个 baseline 页面</title>
+  <link rel="stylesheet" href="_shared/fonts.css" />
+  <style>
+    :root {
+      --bone: #ece6d7;
+      --pine: #173220;
+      --ink-mid: #3d5141;
+      --ink-soft: #55616f;
+      --hair: rgba(23, 50, 32, 0.1);
+      --serif: "Instrument Serif", "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
+      --sans: "Geist", "Inter", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #ded6c6;
+      color: var(--pine);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .wrap {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 52px 32px 72px;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-family: var(--serif);
+      font-size: 42px;
+      font-weight: 400;
+      line-height: 1.15;
+      letter-spacing: -0.01em;
+    }
+
+    .lede {
+      max-width: 680px;
+      margin: 0;
+      font-size: 15px;
+      line-height: 1.7;
+      color: var(--ink-mid);
+    }
+
+    .lede b { font-weight: 600; color: var(--pine); }
+
+    .section { margin-top: 48px; }
+
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    .section-head h2 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 25px;
+      font-weight: 400;
+      line-height: 1.2;
+    }
+
+    .tier-badge {
+      display: inline-block;
+      margin-left: 8px;
+      padding: 2px 8px;
+      border: 1px solid var(--hair);
+      border-radius: 999px;
+      background: #fff;
+      font-family: var(--sans);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: var(--ink-soft);
+      vertical-align: middle;
+    }
+
+    .tier-badge--v1 {
+      color: var(--pine);
+      border-color: rgba(23, 50, 32, 0.28);
+    }
+
+    .tier-badge--baseline {
+      background: transparent;
+    }
+
+    .section-head p {
+      max-width: 520px;
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--ink-soft);
+      text-align: right;
+    }
+
+    .grid {
+      display: grid;
+      gap: 28px;
+    }
+
+    .grid--three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+    .grid--two {
+      grid-template-columns: minmax(0, 390px) minmax(0, 1fr);
+      align-items: start;
+      gap: 40px;
+    }
+
+    .grid--compare {
+      grid-template-columns: repeat(2, minmax(0, 390px));
+      justify-content: center;
+      gap: 40px;
+      align-items: start;
+    }
+
+    .grid--two-up {
+      grid-template-columns: repeat(2, minmax(0, 390px));
+      justify-content: center;
+      gap: 40px;
+    }
+
+    figure { margin: 0; }
+
+    figure a {
+      display: block;
+      border-radius: 44px;
+      box-shadow: 0 24px 50px -24px rgba(23, 50, 32, 0.5);
+      transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    figure a:hover { transform: translateY(-3px); }
+
+    figure img {
+      display: block;
+      width: 100%;
+      border-radius: 44px;
+    }
+
+    figcaption {
+      display: grid;
+      gap: 3px;
+      margin-top: 14px;
+    }
+
+    figcaption b {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    figcaption span {
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--ink-soft);
+    }
+
+    .notes { padding: 6px 0; }
+
+    .notes--below {
+      max-width: 760px;
+      margin-top: 36px;
+    }
+
+    .notes h3 {
+      margin: 0 0 12px;
+      font-family: var(--serif);
+      font-size: 24px;
+      font-weight: 400;
+      line-height: 1.25;
+    }
+
+    .notes ul {
+      display: grid;
+      gap: 9px;
+      margin: 0;
+      padding-left: 18px;
+      font-size: 14px;
+      line-height: 1.65;
+      color: var(--ink-mid);
+    }
+
+    .notes li::marker { color: var(--ink-soft); }
+
+    .note-small {
+      margin: 20px 0 0;
+      font-size: 12.5px;
+      line-height: 1.65;
+      color: var(--ink-soft);
+    }
+
+    .section-note {
+      max-width: 760px;
+      margin: 20px 0 0;
+      font-size: 12.5px;
+      line-height: 1.7;
+      color: var(--ink-soft);
+    }
+
+    .note {
+      max-width: 760px;
+      margin: 44px 0 0;
+      padding-top: 18px;
+      border-top: 1px solid var(--hair);
+      font-size: 13px;
+      line-height: 1.7;
+      color: var(--ink-mid);
+    }
+
+    .note a {
+      color: var(--pine);
+      text-underline-offset: 3px;
+    }
+
+    @media (max-width: 1100px) {
+      .wrap { padding: 36px 20px 56px; }
+      h1 { font-size: 34px; }
+      .section-head { display: block; }
+      .section-head p { margin-top: 6px; text-align: left; }
+      .grid--three { grid-template-columns: minmax(0, 390px); justify-content: center; }
+      .grid--two { grid-template-columns: minmax(0, 390px); justify-content: center; gap: 28px; }
+      .grid--compare { grid-template-columns: minmax(0, 390px); gap: 32px; }
+      .grid--two-up { grid-template-columns: minmax(0, 390px); gap: 32px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>老师端 DNA 验证</h1>
+    <p class="lede">
+      先验最快生产动作，再验工作台结构。01–10a（含 03a / 03b / 08a / 08b）都只借 Seesaw 的<b>作品流结构</b>，色系、字体、圆角仍用现有 DNA。
+      本轮验收页集：<b>8 个 v1 页面</b>（01-growth-create / 02 / 08 / 08a / 08b / 09 / 10 / 10a）+ <b>7 个 baseline 页面</b>（03 / 03a / 03b / 04 / 05 / 06 / 07）；baseline 保留并标注，不计入本轮 8/8。
+    </p>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>对比 · 旧工作台 vs 学生作品流</h2>
+        <p>旧版来自 2026-10-25 冻结批次，橙色体系；对比的是结构，不是配色。</p>
+      </div>
+      <div class="grid grid--compare">
+        <figure>
+          <a href="../2026-10-25-full-redesign/teacher/01-workbench/index.html" aria-label="打开旧工作台演示页">
+            <img src="_shared/old-workbench-2026-10-25-390.png" alt="旧老师工作台" />
+          </a>
+          <figcaption>
+            <b>2026-10-25 · 旧工作台</b>
+            <span>统计卡 + 8 个等权入口 + 待办列表。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/02-home-feed/index.html" aria-label="打开学生作品流演示页">
+            <img src="teacher/02-home-feed/preview.png" alt="学生作品流工作台" />
+          </a>
+          <figcaption>
+            <b>2026-11-19 · 学生作品流</b>
+            <span>今日条 + 待确认通知 + 作品卡 + 右下 FAB。</span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" id="page-01-growth-create" data-page="01-growth-create" data-tier="v1">
+      <div class="section-head">
+        <h2>01 · 写成长记录 <span class="tier-badge tier-badge--v1">v1</span></h2>
+        <p>拍照 → 一句话 → 发布；语音转文字与选择家长各有交互态。</p>
+      </div>
+      <div class="grid grid--three">
+        <figure>
+          <a href="teacher/01-growth-create/index.html" aria-label="打开空态演示页">
+            <img src="teacher/01-growth-create/preview.png" alt="写成长记录空态" />
+          </a>
+          <figcaption>
+            <b>空态</b>
+            <span>相机入口是首屏焦点；补充观察默认收起。</span>
+          </figcaption>
+        </figure>
+
+        <figure>
+          <a href="teacher/01-growth-create/index.html?state=ready" aria-label="打开可发布状态演示页">
+            <img src="teacher/01-growth-create/preview-ready.png" alt="写成长记录可发布状态" />
+          </a>
+          <figcaption>
+            <b>可发布</b>
+            <span>照片 + 一句话，可见范围跟着点名走。</span>
+          </figcaption>
+        </figure>
+
+        <figure>
+          <a href="teacher/01-growth-create/index.html?state=published" aria-label="打开已发布状态演示页">
+            <img src="teacher/01-growth-create/preview-published.png" alt="写成长记录已发布状态" />
+          </a>
+          <figcaption>
+            <b>已发布</b>
+            <span>成功条只写「已发布 / 给谁」，不出现已读，不跳走。</span>
+          </figcaption>
+        </figure>
+
+        <figure>
+          <a href="teacher/01-growth-create/index.html?id=101&amp;state=edit&amp;from=gallery" aria-label="打开编辑成长记录演示页">
+            <img src="teacher/01-growth-create/preview-edit.png" alt="编辑成长记录" />
+          </a>
+          <figcaption>
+            <b>编辑</b>
+            <span>编辑只用于纠错；预填原记录，想记录新瞬间请新增一条。</span>
+          </figcaption>
+        </figure>
+
+        <figure>
+          <a href="teacher/01-growth-create/index.html" aria-label="打开写成长记录语音转文字演示页">
+            <img src="teacher/01-growth-create/preview-voice.png" alt="语音转写后的写成长记录" />
+          </a>
+          <figcaption>
+            <b>语音转文字</b>
+            <span>点 mic 开始；2.2s 自动结束、0.9s 转写，文字落进输入框。</span>
+          </figcaption>
+        </figure>
+
+        <figure>
+          <a href="teacher/01-growth-create/index.html?state=ready" aria-label="打开选择家长面板演示页">
+            <img src="teacher/01-growth-create/preview-scope-sheet.png" alt="选择家长底部面板" />
+          </a>
+          <figcaption>
+            <b>选择家长</b>
+            <span>多选；确定后可见范围收窄到所选家庭，至少 1 位。</span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" id="page-02-home-feed" data-page="02-home-feed" data-tier="v1">
+      <div class="section-head">
+        <h2>02 · 工作台 · 学生作品流 <span class="tier-badge tier-badge--v1">v1</span></h2>
+        <p>右下 FAB + 提亮画布；其他入口方式已删除。</p>
+      </div>
+      <div class="grid grid--compare">
+        <figure>
+          <a href="teacher/02-home-feed/index.html" aria-label="打开右下 FAB 主稿">
+            <img src="teacher/02-home-feed/preview.png" alt="工作台右下 FAB 主稿" />
+          </a>
+          <figcaption>
+            <b>02 · 右下 FAB</b>
+            <span>4 个 tab；FAB 浮在导航上方，单手可达；写记录只保留这一个入口。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/02-home-feed/index.html?sheet=roster&amp;from=gallery" aria-label="打开邀请家长绑定名单">
+            <img src="teacher/02-home-feed/preview-roster-sheet.png" alt="邀请家长绑定名单弹层" />
+          </a>
+          <figcaption>
+            <b>邀请名单</b>
+            <span>本班 4 位学生：学号 + 已绑定 N 位家长 / 主家长；未绑定单独标出，复制学号即可转发。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/02-home-feed/index.html?sheet=todos" aria-label="打开今日待处理明细">
+            <img src="teacher/02-home-feed/preview-todo-sheet.png" alt="今日待处理明细弹层" />
+          </a>
+          <figcaption>
+            <b>3 件待处理</b>
+            <span>请假审批 inline 通过 / 驳回；通知 201 去 08b 未读名单；成长记录去 01。3 件之外另有待确认通知快捷入口。</span>
+          </figcaption>
+        </figure>
+      </div>
+
+      <div class="notes notes--below">
+        <h3>这一页验证什么</h3>
+        <ul>
+          <li>第一眼是「班级今天的样子」，不是 8 个等权入口。</li>
+          <li>今日条只留三个数字：在园、请假、待处理。</li>
+          <li>待确认通知单独一条：2 条通知 · 5 位待确认家长，条/位分标，不替换全局待处理。</li>
+          <li>作品卡 = 孩子 + 照片/一句话；成长记录不做已读，不显示已读回执。</li>
+          <li>动作位置已定：右下 FAB（2026-11-19），其他入口已删除。</li>
+        </ul>
+        <p class="note-small">
+          色系不变：纸白 / 松墨 / 鼠尾草；赤陶和万寿菊只做信号。
+          成长记录不做已读、不做追加：作品卡不出现已读数字，01 / 07 也没有追加入口。
+        </p>
+      </div>
+    </section>
+
+    <section class="section" id="page-03-notice-create" data-page="03-notice-create" data-tier="baseline">
+      <div class="section-head">
+        <h2>03 · 通知发布 <span class="tier-badge tier-badge--baseline">baseline</span></h2>
+        <p>选模板 → 设范围 / 确认 / 时间 → 预览；发布在 03a 确认。</p>
+      </div>
+      <div class="grid grid--three">
+        <figure>
+          <a href="teacher/03-notice-create/index.html?from=gallery" aria-label="打开通知发布默认态">
+            <img src="teacher/03-notice-create/preview.png" alt="通知发布默认态" />
+          </a>
+          <figcaption>
+            <b>默认</b>
+            <span>园所模板 + 我的模板；空表单，预览禁用。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/03-notice-create/index.html?state=ready&amp;from=gallery" aria-label="打开通知发布可预览态">
+            <img src="teacher/03-notice-create/preview-ready.png" alt="通知发布可预览态" />
+          </a>
+          <figcaption>
+            <b>可预览</b>
+            <span>模板填好标题 / 正文；范围 28 位家长。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/03-notice-create/index.html?state=scope-sheet&amp;from=gallery" aria-label="打开接收范围多选态">
+            <img src="teacher/03-notice-create/preview-scope-sheet.png" alt="接收范围多选态" />
+          </a>
+          <figcaption>
+            <b>范围多选</b>
+            <span>小一班 28 + 小二班 24 = 41 位家长（已去重）。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/03-notice-create/index.html?state=scheduled&amp;from=gallery" aria-label="打开通知定时态">
+            <img src="teacher/03-notice-create/preview-scheduled.png" alt="通知定时态" />
+          </a>
+          <figcaption>
+            <b>定时</b>
+            <span>明天 09:00；需确认默认关。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/03-notice-create/index.html?state=need-confirm&amp;from=gallery" aria-label="打开需家长确认态">
+            <img src="teacher/03-notice-create/preview-need-confirm.png" alt="需家长确认态" />
+          </a>
+          <figcaption>
+            <b>需确认</b>
+            <span>开启后家长端出现「已确认收到」；v1 不设确认截止。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/03-notice-create/index.html?id=204&amp;state=edit&amp;from=gallery" aria-label="打开编辑草稿态">
+            <img src="teacher/03-notice-create/preview-edit.png" alt="编辑草稿态" />
+          </a>
+          <figcaption>
+            <b>编辑草稿</b>
+            <span>标题「编辑通知」，主按钮「保存并预览」。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/03-notice-create/index.html?id=206&amp;state=resend&amp;from=gallery" aria-label="打开重发已撤回通知态">
+            <img src="teacher/03-notice-create/preview-resend.png" alt="重发已撤回通知态" />
+          </a>
+          <figcaption>
+            <b>重发</b>
+            <span>预填原通知内容；重发创建新通知，原回执保留。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/03-notice-create/index.html?state=load-error&amp;from=gallery" aria-label="打开模板加载失败态">
+            <img src="teacher/03-notice-create/preview-load-error.png" alt="模板加载失败态" />
+          </a>
+          <figcaption>
+            <b>加载失败</b>
+            <span>模板 / 班级加载失败；只留重新加载。</span>
+          </figcaption>
+        </figure>
+      </div>
+      <p class="section-note">
+        已发布只能撤回后重发；共享模板只读；需确认默认关，确认只做一次，不设截止；家长数按人去重；提醒只做手动。v1 不做发送失败态。模板契约暂无 <code>scope / owner_type</code>，见 notes 的契约缺口。
+      </p>
+    </section>
+
+    <section class="section" id="page-03a-notice-preview" data-page="03a-notice-preview" data-tier="baseline">
+      <div class="section-head">
+        <h2>03a · 通知预览 <span class="tier-badge tier-badge--baseline">baseline</span></h2>
+        <p>家长端预览 → 确认 → 已发布 / 已定时；发布后没有编辑入口。</p>
+      </div>
+      <div class="grid grid--three">
+        <figure>
+          <a href="teacher/03a-notice-preview/index.html?from=gallery" aria-label="打开通知预览默认态">
+            <img src="teacher/03a-notice-preview/preview.png" alt="通知预览默认态" />
+          </a>
+          <figcaption>
+            <b>预览</b>
+            <span>家长端视角；分类 / 标题 / 发布人 / 附件都来自 03。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/03a-notice-preview/index.html?state=preview-scheduled&amp;from=gallery" aria-label="打开定时通知预览态">
+            <img src="teacher/03a-notice-preview/preview-scheduled.png" alt="定时通知预览态" />
+          </a>
+          <figcaption>
+            <b>定时预览</b>
+            <span>dock 显示将于 11月22日 09:00 发送给 2 个班 · 41 位家长。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/03a-notice-preview/index.html?state=confirm&amp;from=gallery" aria-label="打开发布确认面板">
+            <img src="teacher/03a-notice-preview/preview-confirm.png" alt="发布确认面板" />
+          </a>
+          <figcaption>
+            <b>确认</b>
+            <span>汇总范围 / 时间 / 家长确认 / 附件。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/03a-notice-preview/index.html?state=publish-error&amp;send=schedule&amp;from=gallery" aria-label="打开发布失败确认面板">
+            <img src="teacher/03a-notice-preview/preview-publish-error.png" alt="发布失败确认面板" />
+          </a>
+          <figcaption>
+            <b>发布失败</b>
+            <span>确认面板内联失败原因 + 重试；重试后进入提交中。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/03a-notice-preview/index.html?state=published&amp;from=gallery" aria-label="打开通知已发布成功态">
+            <img src="teacher/03a-notice-preview/preview-published.png" alt="通知已发布成功态" />
+          </a>
+          <figcaption>
+            <b>已发布</b>
+            <span>已发布到家长端；查看通知进入 08a，不承诺推送。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/03a-notice-preview/index.html?state=published-scheduled&amp;from=gallery" aria-label="打开通知已定时成功态">
+            <img src="teacher/03a-notice-preview/preview-published-scheduled.png" alt="通知已定时成功态" />
+          </a>
+          <figcaption>
+            <b>已定时</b>
+            <span>已定时 · 11月22日 09:00；发送前仍可编辑。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/03a-notice-preview/index.html?need_confirm=1&amp;classes=1&amp;attachments=1&amp;from=gallery" aria-label="打开需家长确认预览态">
+            <img src="teacher/03a-notice-preview/preview-need-confirm.png" alt="需家长确认预览态" />
+          </a>
+          <figcaption>
+            <b>需确认</b>
+            <span>家长端确认条显示「已确认收到」；按钮在预览里禁用。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/03a-notice-preview/index.html?state=share-card&amp;from=gallery" aria-label="打开发布成功后的分享卡片">
+            <img src="teacher/03a-notice-preview/preview-share.png" alt="发布成功后的分享卡片" />
+          </a>
+          <figcaption>
+            <b>分享卡片</b>
+            <span>已发布后可分享到班级群；多班提示分别转发，底注写明群卡片无法撤回。</span>
+          </figcaption>
+        </figure>
+      </div>
+      <p class="section-note">
+        预览卡写明「内容与家长端一致；实际视觉以家长端小程序为准」。确认条为模拟，成功态不承诺推送；<code>查看通知</code> 跳 08a 通知详情，<code>再发一条</code> 回 03 空表单；分享只生成卡片，不写「已通知」。
+      </p>
+    </section>
+
+    <section class="section" id="page-03b-notice-templates" data-page="03b-notice-templates" data-tier="baseline">
+      <div class="section-head">
+        <h2>03b · 通知模板 <span class="tier-badge tier-badge--baseline">baseline</span></h2>
+        <p>园所模板只读，我的模板可改；使用只回填分类 / 标题 / 正文。</p>
+      </div>
+      <div class="grid grid--three">
+        <figure>
+          <a href="teacher/03b-notice-templates/index.html?from=gallery" aria-label="打开通知模板园所模板">
+            <img src="teacher/03b-notice-templates/preview.png" alt="通知模板园所模板" />
+          </a>
+          <figcaption>
+            <b>园所模板</b>
+            <span>5 个只读模板，带「园所」徽标与使用次数；可「使用」或「另存为我的模板」。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/03b-notice-templates/index.html?state=mine&amp;from=gallery" aria-label="打开通知模板我的模板">
+            <img src="teacher/03b-notice-templates/preview-mine.png" alt="通知模板我的模板" />
+          </a>
+          <figcaption>
+            <b>我的模板</b>
+            <span>2 个个人模板，带「我的」徽标；可编辑或删除。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/03b-notice-templates/index.html?state=create&amp;from=gallery" aria-label="打开新建模板面板">
+            <img src="teacher/03b-notice-templates/preview-create.png" alt="新建模板面板" />
+          </a>
+          <figcaption>
+            <b>新建模板</b>
+            <span>分类 + 标题 + 正文；标题和正文都要填写。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/03b-notice-templates/index.html?state=edit&amp;id=m1&amp;from=gallery" aria-label="打开编辑模板面板">
+            <img src="teacher/03b-notice-templates/preview-edit.png" alt="编辑模板面板" />
+          </a>
+          <figcaption>
+            <b>编辑模板</b>
+            <span>预填原内容；保存修改不新增副本。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/03b-notice-templates/index.html?state=delete&amp;id=m1&amp;from=gallery" aria-label="打开删除模板确认">
+            <img src="teacher/03b-notice-templates/preview-delete.png" alt="删除模板确认" />
+          </a>
+          <figcaption>
+            <b>删除模板</b>
+            <span>二次确认写明不可恢复；已发布通知不受影响。</span>
+          </figcaption>
+        </figure>
+      </div>
+      <p class="section-note">
+        使用模板只带回分类、标题和正文，接收范围 / 家长确认 / 发送时间仍在 03 设置。模板契约暂未返回 <code>scope / owner_type</code>，这里用 <code>template_scope</code> 模拟。
+      </p>
+    </section>
+
+    <section class="section" id="page-04-checkin" data-page="04-checkin" data-tier="baseline">
+      <div class="section-head">
+        <h2>04 · 晨检点名 <span class="tier-badge tier-badge--baseline">baseline</span></h2>
+        <p>全班正常 → 点异常 → 提交；一屏看完整班。</p>
+      </div>
+      <div class="grid grid--three">
+        <figure>
+          <a href="teacher/04-checkin/index.html" aria-label="打开晨检点名默认态">
+            <img src="teacher/04-checkin/preview.png" alt="晨检点名默认态" />
+          </a>
+          <figcaption>
+            <b>默认</b>
+            <span>已检 20/28，8 人未检。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/04-checkin/index.html?state=normal" aria-label="打开晨检点名全班正常态">
+            <img src="teacher/04-checkin/preview-normal.png" alt="晨检点名全班正常态" />
+          </a>
+          <figcaption>
+            <b>全班正常</b>
+            <span>全正常态：28 人全正常；默认态按钮只标未检，不动已标异常。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/04-checkin/index.html?state=exceptions" aria-label="打开晨检点名异常态">
+            <img src="teacher/04-checkin/preview-exceptions.png" alt="晨检点名异常态" />
+          </a>
+          <figcaption>
+            <b>异常</b>
+            <span>26 正常 · 2 异常；异常卡片 + 原因面板。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/04-checkin/index.html?state=exceptions" aria-label="打开晨检点名原因面板">
+            <img src="teacher/04-checkin/preview-sheet.png" alt="晨检点名异常原因面板" />
+          </a>
+          <figcaption>
+            <b>异常原因</b>
+            <span>用契约真实 finding 码；可多选、写备注、改为正常。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/04-checkin/index.html?state=submitted" aria-label="打开晨检点名已提交态">
+            <img src="teacher/04-checkin/preview-submitted.png" alt="晨检点名已提交态" />
+          </a>
+          <figcaption>
+            <b>已提交</b>
+            <span>松绿成功条 + 28 人 · 2 异常；查看异常 / 再点一次。</span>
+          </figcaption>
+        </figure>
+      </div>
+      <p class="section-note">
+        原因用 <code>api-doctor/01-health.md</code> 的真实 finding；全班正常只标未检；提交为逐幼儿 <code>PUT /doctor/health/check/:id</code>，无班级级批量提交。需观察 / 劝返（<code>overall_status</code>）暂未做成可选，留待产品决策。
+      </p>
+    </section>
+
+    <section class="section" id="page-05-pickup" data-page="05-pickup" data-tier="baseline">
+      <div class="section-head">
+        <h2>05 · 接送核验 <span class="tier-badge tier-badge--baseline">baseline</span></h2>
+        <p>扫码 → 核对孩子和接送人 → 确认接走；未授权只做警告。</p>
+      </div>
+      <div class="grid grid--two-up">
+        <figure>
+          <a href="teacher/05-pickup/index.html" aria-label="打开接送核验扫码态">
+            <img src="teacher/05-pickup/preview.png" alt="接送核验扫码态" />
+          </a>
+          <figcaption>
+            <b>扫码</b>
+            <span>扫描家长接送码 + 今日待接走 12 人。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/05-pickup/index.html?state=verified" aria-label="打开接送核验通过态">
+            <img src="teacher/05-pickup/preview-verified.png" alt="接送核验通过态" />
+          </a>
+          <figcaption>
+            <b>核验通过</b>
+            <span>孩子 + 接送人（张桂芳，奶奶）+ 确认接走。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/05-pickup/index.html?state=confirmed" aria-label="打开接送核验已接走态">
+            <img src="teacher/05-pickup/preview-confirmed.png" alt="接送核验已接走态" />
+          </a>
+          <figcaption>
+            <b>已接走</b>
+            <span>松绿成功条 + 15:42；下一位回到扫码。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/05-pickup/index.html?state=unauthorized" aria-label="打开接送核验未授权态">
+            <img src="teacher/05-pickup/preview-unauthorized.png" alt="接送核验未授权态" />
+          </a>
+          <figcaption>
+            <b>未授权</b>
+            <span>只做警告，不虚构联系家长 / 临时授权。</span>
+          </figcaption>
+        </figure>
+      </div>
+      <p class="section-note">
+        手机号走 <code>GET /teacher/pickup/records/:record_id</code> 的脱敏字段；确认接走目前是前端确认（scan 已落库，产品待定）；联系家长暂无对应契约。
+      </p>
+    </section>
+
+    <section class="section" id="page-06-growth-index" data-page="06-growth-index" data-tier="baseline">
+      <div class="section-head">
+        <h2>06 · 成长记录列表 <span class="tier-badge tier-badge--baseline">baseline</span></h2>
+        <p>按日期分组的记录流；日期 / 幼儿筛选走底部面板，到期后停写保读。</p>
+      </div>
+      <div class="grid grid--three">
+        <figure>
+          <a href="teacher/06-growth-index/index.html?from=gallery" aria-label="打开成长记录列表默认态">
+            <img src="teacher/06-growth-index/preview.png" alt="成长记录列表默认态" />
+          </a>
+          <figcaption>
+            <b>默认</b>
+            <span>8 条记录 / 6 个日期组；整卡或「详情 ›」都进入 07 对应记录。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/06-growth-index/index.html?state=empty&amp;from=gallery" aria-label="打开成长记录列表空态">
+            <img src="teacher/06-growth-index/preview-empty.png" alt="成长记录列表空态" />
+          </a>
+          <figcaption>
+            <b>空态</b>
+            <span>还没有记录；文案指向右下 FAB，唯一写入口。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/06-growth-index/index.html?state=filter-date&amp;from=gallery" aria-label="打开成长记录列表按日期筛选态">
+            <img src="teacher/06-growth-index/preview-filter-date.png" alt="成长记录列表按日期筛选态" />
+          </a>
+          <figcaption>
+            <b>按日期筛选</b>
+            <span>筛选 chip 点亮，摘要改口为「筛选出 N 条」。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/06-growth-index/index.html?state=filter-child&amp;from=gallery" aria-label="打开成长记录列表按幼儿筛选态">
+            <img src="teacher/06-growth-index/preview-filter-child.png" alt="成长记录列表按幼儿筛选态" />
+          </a>
+          <figcaption>
+            <b>按幼儿筛选</b>
+            <span>幼儿 chip 切换；清除筛选只在不筛选时隐藏。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/06-growth-index/index.html?state=noresult&amp;from=gallery" aria-label="打开成长记录列表无结果态">
+            <img src="teacher/06-growth-index/preview-noresult.png" alt="成长记录列表无结果态" />
+          </a>
+          <figcaption>
+            <b>筛选无结果</b>
+            <span>空结果不伪装成「没有记录」，给清除筛选。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/06-growth-index/index.html?state=expired&amp;from=gallery" aria-label="打开成长记录列表授权到期态">
+            <img src="teacher/06-growth-index/preview-expired.png" alt="成长记录列表授权到期态" />
+          </a>
+          <figcaption>
+            <b>授权到期</b>
+            <span>停写保读；FAB 变暗，点击只解释「联系园长」，不跳转。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/06-growth-index/index.html?state=date-sheet&amp;from=gallery" aria-label="打开成长记录日期筛选面板">
+            <img src="teacher/06-growth-index/preview-date-sheet.png" alt="成长记录日期筛选面板" />
+          </a>
+          <figcaption>
+            <b>日期面板</b>
+            <span>底部面板：全部日期 + 各日期条数；选中即应用。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/06-growth-index/index.html?state=child-sheet&amp;from=gallery" aria-label="打开成长记录幼儿筛选面板">
+            <img src="teacher/06-growth-index/preview-child-sheet.png" alt="成长记录幼儿筛选面板" />
+          </a>
+          <figcaption>
+            <b>幼儿面板</b>
+            <span>底部面板：全部幼儿 + 姓名 chip；与日期筛选叠加。</span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" id="page-07-growth-detail" data-page="07-growth-detail" data-tier="baseline">
+      <div class="section-head">
+        <h2>07 · 成长记录详情 <span class="tier-badge tier-badge--baseline">baseline</span></h2>
+        <p>正文 + 照片预览 + 在园观察 + 家长评论；照片里点名结果分「已确认 / 待确认 / 未标记」。</p>
+      </div>
+      <div class="grid grid--three">
+        <figure>
+          <a href="teacher/07-growth-detail/index.html?state=photo&amp;from=gallery" aria-label="打开成长记录照片预览">
+            <img src="teacher/07-growth-detail/preview-photo.png" alt="成长记录照片预览" />
+          </a>
+          <figcaption>
+            <b>照片预览</b>
+            <span>大图 + 第 1 张 / 共 1 张；下方是已确认的乐乐。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/07-growth-detail/index.html?state=photo-suggestions&amp;from=gallery" aria-label="打开成长记录照片待确认建议">
+            <img src="teacher/07-growth-detail/preview-photo-suggestions.png" alt="照片上的 AI 待确认建议" />
+          </a>
+          <figcaption>
+            <b>待确认建议</b>
+            <span>果果已确认；淘淘 72% / 多多 68% 标「待确认」。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/07-growth-detail/index.html?state=photo-class&amp;from=gallery" aria-label="打开成长记录班级照片未标记态">
+            <img src="teacher/07-growth-detail/preview-photo-class.png" alt="班级照片未标记孩子" />
+          </a>
+          <figcaption>
+            <b>未标记孩子</b>
+            <span>班级照片 3 张可翻页；说明可去编辑页点名。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/07-growth-detail/index.html?from=gallery" aria-label="打开成长记录详情默认态">
+            <img src="teacher/07-growth-detail/preview.png" alt="成长记录详情默认态" />
+          </a>
+          <figcaption>
+            <b>默认</b>
+            <span>个体记录；2 条顶层评论（含 1 条回复），可点赞 / 回复。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/07-growth-detail/index.html?from=gallery" aria-label="打开成长记录详情评论列表">
+            <img src="teacher/07-growth-detail/preview-comments.png" alt="成长记录详情评论列表" />
+          </a>
+          <figcaption>
+            <b>评论区</b>
+            <span>同一状态的滚动位置；评论在正文之后，不抢首屏。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/07-growth-detail/index.html?state=comments-empty&amp;from=gallery" aria-label="打开成长记录详情无评论态">
+            <img src="teacher/07-growth-detail/preview-comments-empty.png" alt="成长记录详情无评论态" />
+          </a>
+          <figcaption>
+            <b>评论空态</b>
+            <span>7 个点赞、0 条评论；「写第一条评论」聚焦输入框。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/07-growth-detail/index.html?state=comments-blocked&amp;from=gallery" aria-label="打开成长记录详情评论无权限态">
+            <img src="teacher/07-growth-detail/preview-comments-blocked.png" alt="成长记录详情评论无权限态" />
+          </a>
+          <figcaption>
+            <b>评论不可见</b>
+            <span>正文仍可读；评论列表不渲染，写评论栏隐藏。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/07-growth-detail/index.html?state=expired&amp;from=gallery" aria-label="打开成长记录详情授权到期态">
+            <img src="teacher/07-growth-detail/preview-expired.png" alt="成长记录详情授权到期态" />
+          </a>
+          <figcaption>
+            <b>授权到期</b>
+            <span>dock 变只读；编辑 / 评论停用，历史评论仍可读。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/07-growth-detail/index.html?state=error&amp;from=gallery" aria-label="打开成长记录详情出错态">
+            <img src="teacher/07-growth-detail/preview-error.png" alt="成长记录详情出错态" />
+          </a>
+          <figcaption>
+            <b>加载失败</b>
+            <span>正文、评论与 dock 全部隐藏，只留错误卡 + 重试。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/07-growth-detail/index.html?id=101&amp;state=delete-confirm&amp;from=gallery" aria-label="打开成长记录删除确认">
+            <img src="teacher/07-growth-detail/preview-delete-confirm.png" alt="成长记录删除确认弹层" />
+          </a>
+          <figcaption>
+            <b>删除确认</b>
+            <span>写清家长端不再显示、历史评论归档；v1 不提供恢复。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/07-growth-detail/index.html?id=101&amp;state=deleted&amp;from=gallery" aria-label="打开成长记录删除终态">
+            <img src="teacher/07-growth-detail/preview-delete-done.png" alt="成长记录删除终态" />
+          </a>
+          <figcaption>
+            <b>删除终态</b>
+            <span>记录已删除；家长端不再显示，返回列表后不再出现。</span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" id="page-08-notice-index" data-page="08-notice-index" data-tier="v1">
+      <div class="section-head">
+        <h2>08 · 通知列表 <span class="tier-badge tier-badge--v1">v1</span></h2>
+        <p>概览条 + 状态 / 类型筛选；通知详情与已读家长都在底部面板。</p>
+      </div>
+      <div class="grid grid--three">
+        <figure>
+          <a href="teacher/08-notice-index/index.html?from=gallery" aria-label="打开通知列表默认态">
+            <img src="teacher/08-notice-index/preview.png" alt="通知列表默认态" />
+          </a>
+          <figcaption>
+            <b>默认</b>
+            <span>6 条通知；3 个概览数字 + 状态 / 类型双行筛选。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/08-notice-index/index.html?state=empty&amp;from=gallery" aria-label="打开通知列表空态">
+            <img src="teacher/08-notice-index/preview-empty.png" alt="通知列表空态" />
+          </a>
+          <figcaption>
+            <b>空态</b>
+            <span>还没有通知；「发通知」进入 03 发布页。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/08-notice-index/index.html?state=filter-empty&amp;from=gallery" aria-label="打开通知列表筛选无结果态">
+            <img src="teacher/08-notice-index/preview-filter-empty.png" alt="通知列表筛选无结果态" />
+          </a>
+          <figcaption>
+            <b>筛选无结果</b>
+            <span>已发布 + 作业；给清除筛选，不动原始列表。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/08-notice-index/index.html?state=detail-sheet&amp;from=gallery" aria-label="打开通知详情面板">
+            <img src="teacher/08-notice-index/preview-sheet.png" alt="通知详情面板" />
+          </a>
+          <figcaption>
+            <b>详情面板</b>
+            <span>正文 + 附件 + 已读 / 未读 / 已确认，可再次提醒。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/08-notice-index/index.html?state=read-status-sheet&amp;from=gallery" aria-label="打开通知未读家长面板">
+            <img src="teacher/08-notice-index/preview-read-status.png" alt="通知未读家长面板" />
+          </a>
+          <figcaption>
+            <b>未读家长</b>
+            <span>已读率 + 未读名单；不虚构「已提醒」以外的动作。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/08-notice-index/index.html?state=remind-success&amp;from=gallery" aria-label="打开通知提醒成功态">
+            <img src="teacher/08-notice-index/preview-remind.png" alt="通知提醒成功态" />
+          </a>
+          <figcaption>
+            <b>提醒成功</b>
+            <span>提醒条落在面板内，按钮随后禁用防连点。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/08-notice-index/index.html?state=error&amp;from=gallery" aria-label="打开通知列表出错态">
+            <img src="teacher/08-notice-index/preview-error.png" alt="通知列表出错态" />
+          </a>
+          <figcaption>
+            <b>加载失败</b>
+            <span>概览与筛选全部隐藏，只留错误卡 + 重试。</span>
+          </figcaption>
+        </figure>
+      </div>
+      <p class="section-note">
+        已读 / 已确认只统计小程序内，班级群转发不计数。v1 不展示发送失败卡片。
+      </p>
+    </section>
+
+    <section class="section" id="page-08a-notice-detail" data-page="08a-notice-detail" data-tier="v1">
+      <div class="section-head">
+        <h2>08a · 通知详情 <span class="tier-badge tier-badge--v1">v1</span></h2>
+        <p>单条通知的全量正文、附件与回执；动作随已发布 / 草稿 / 定时 / 已撤回切换。</p>
+      </div>
+      <div class="grid grid--three">
+        <figure>
+          <a href="teacher/08a-notice-detail/index.html?id=202&amp;from=gallery" aria-label="打开通知详情已发布态">
+            <img src="teacher/08a-notice-detail/preview.png" alt="通知详情已发布态" />
+          </a>
+          <figcaption>
+            <b>已发布</b>
+            <span>主按钮「分享到班级群」、次按钮「查看回执」；撤回移到 dock 上方，没有删除。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/08a-notice-detail/index.html?id=204&amp;from=gallery" aria-label="打开通知详情草稿态">
+            <img src="teacher/08a-notice-detail/preview-draft.png" alt="通知详情草稿态" />
+          </a>
+          <figcaption>
+            <b>草稿</b>
+            <span>没有回执统计；主按钮编辑，删除只在草稿 / 已撤回开放。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/08a-notice-detail/index.html?id=205&amp;from=gallery" aria-label="打开通知详情定时态">
+            <img src="teacher/08a-notice-detail/preview-scheduled.png" alt="通知详情定时态" />
+          </a>
+          <figcaption>
+            <b>定时待发</b>
+            <span>写明 11 月 22 日 09:00 自动发送；可编辑定时或取消回草稿。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/08a-notice-detail/index.html?id=206&amp;from=gallery" aria-label="打开通知详情已撤回态">
+            <img src="teacher/08a-notice-detail/preview-revoked.png" alt="通知详情已撤回态" />
+          </a>
+          <figcaption>
+            <b>已撤回</b>
+            <span>保留 12/28 · 43% 并标「撤回前数据」；可重发、查看回执或删除。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/08a-notice-detail/index.html?id=202&amp;state=revoke-confirm&amp;from=gallery" aria-label="打开撤回通知确认弹层">
+            <img src="teacher/08a-notice-detail/preview-revoke-confirm.png" alt="撤回通知确认弹层" />
+          </a>
+          <figcaption>
+            <b>撤回确认</b>
+            <span>先讲清后果：家长端不可见、回执保留、需要时重发，群卡片无法收回。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/08a-notice-detail/index.html?id=204&amp;state=delete-confirm&amp;from=gallery" aria-label="打开删除草稿通告确认弹层">
+            <img src="teacher/08a-notice-detail/preview-delete-confirm.png" alt="删除草稿通知确认弹层" />
+          </a>
+          <figcaption>
+            <b>删除确认</b>
+            <span>204 草稿：删除后无法恢复；家长端从未看到过这条通知。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/08a-notice-detail/index.html?id=205&amp;state=cancel-confirm&amp;from=gallery" aria-label="打开取消定时通告确认弹层">
+            <img src="teacher/08a-notice-detail/preview-cancel-confirm.png" alt="取消定时通知确认弹层" />
+          </a>
+          <figcaption>
+            <b>取消定时</b>
+            <span>205 定时：到点不再发送，通知回到草稿，仍可继续编辑。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/08a-notice-detail/index.html?id=202&amp;state=attachment&amp;from=gallery" aria-label="打开通知附件预览">
+            <img src="teacher/08a-notice-detail/preview-attachment.png" alt="通知附件预览" />
+          </a>
+          <figcaption>
+            <b>附件</b>
+            <span>页内 sheet 展示大图占位、文件名与大小；本页不请求网络图片。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/08a-notice-detail/index.html?id=202&amp;state=share&amp;from=gallery" aria-label="打开通知详情分享卡片">
+            <img src="teacher/08a-notice-detail/preview-share.png" alt="通知详情分享卡片" />
+          </a>
+          <figcaption>
+            <b>分享到群</b>
+            <span>封面 + 分类 / 标题 / 班级 / 时间 / 摘要 + 二维码；底注不写「已通知 N 位家长」，并写明群卡片无法撤回。</span>
+          </figcaption>
+        </figure>
+        </div>
+      <p class="section-note">
+        回执区固定写明「仅统计小程序内已读/已确认；班级群转发不计数」。确认只做一次，不做确认截止。
+      </p>
+    </section>
+
+    <section class="section" id="page-08b-notice-receipts" data-page="08b-notice-receipts" data-tier="v1">
+      <div class="section-head">
+        <h2>08b · 查看回执 <span class="tier-badge tier-badge--v1">v1</span></h2>
+        <p>未读 / 待确认家长 / 已确认 / 全部已读四类名单；站内提醒只发已读未确认，手动触发。</p>
+      </div>
+      <div class="grid grid--three">
+        <figure>
+          <a href="teacher/08b-notice-receipts/index.html?id=202&amp;from=gallery" aria-label="打开通知回执未读名单">
+            <img src="teacher/08b-notice-receipts/preview.png" alt="通知回执未读名单" />
+          </a>
+          <figcaption>
+            <b>未读</b>
+            <span>21 已读 / 7 未读 / 18 已确认；未读 tab 只列 7 位，只能分享到班级群。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/08b-notice-receipts/index.html?id=202&amp;tab=unconfirmed&amp;from=gallery" aria-label="打开通知回执待确认名单">
+            <img src="teacher/08b-notice-receipts/preview-unconfirmed.png" alt="通知回执待确认名单" />
+          </a>
+          <figcaption>
+            <b>待确认</b>
+            <span>已读但还没点确认的 3 位；可单独提醒，不自动重复。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/08b-notice-receipts/index.html?id=202&amp;tab=read&amp;from=gallery" aria-label="打开通知回执已读名单">
+            <img src="teacher/08b-notice-receipts/preview-read.png" alt="通知回执已读名单" />
+          </a>
+          <figcaption>
+            <b>全部已读</b>
+            <span>全部已读 21 = 待确认家长 3 + 已确认 18；看全部读过的人，不显示动作条。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/08b-notice-receipts/index.html?id=202&amp;tab=confirmed&amp;from=gallery" aria-label="打开通知回执已确认名单">
+            <img src="teacher/08b-notice-receipts/preview-confirmed.png" alt="通知回执已确认名单" />
+          </a>
+          <figcaption>
+            <b>已确认</b>
+            <span>18 位已确认；只读名单，不显示动作条。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/08b-notice-receipts/index.html?id=202&amp;q=zzz&amp;from=gallery" aria-label="打开通知回执搜索空态">
+            <img src="teacher/08b-notice-receipts/preview-empty.png" alt="通知回执搜索空态" />
+          </a>
+          <figcaption>
+            <b>搜索无结果</b>
+            <span>按家长 / 幼儿名过滤；0 条时给清除搜索，不动底层名单。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/08b-notice-receipts/index.html?id=202&amp;state=remind-success&amp;tab=unconfirmed&amp;from=gallery" aria-label="打开通知回执提醒成功态">
+            <img src="teacher/08b-notice-receipts/preview-remind.png" alt="通知回执提醒成功态" />
+          </a>
+          <figcaption>
+            <b>提醒成功</b>
+            <span>站内提醒后按钮变「已发站内提醒」并禁用；内联写明人数。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/08b-notice-receipts/index.html?id=202&amp;state=share&amp;from=gallery" aria-label="打开通知回执分享卡片">
+            <img src="teacher/08b-notice-receipts/preview-share.png" alt="通知回执分享卡片" />
+          </a>
+          <figcaption>
+            <b>分享到群</b>
+            <span>卡片预览 + 分享到群 / 保存海报；撤回通知不会收回群里的卡片。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/08b-notice-receipts/index.html?id=201&amp;from=gallery" aria-label="打开无需确认的通知回执">
+            <img src="teacher/08b-notice-receipts/preview-no-confirm.png" alt="无需确认的通知回执" />
+          </a>
+          <figcaption>
+            <b>无需确认</b>
+            <span>201 只有未读 / 已读两个 tab，已确认统计整项隐藏。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/08b-notice-receipts/index.html?id=204&amp;from=gallery" aria-label="打开草稿通知的暂无回执态">
+            <img src="teacher/08b-notice-receipts/preview-no-stats.png" alt="草稿通知的暂无回执态" />
+          </a>
+          <figcaption>
+            <b>暂无回执</b>
+            <span>204 草稿 / 205 定时：还没有回执，发布后才开始统计。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/08b-notice-receipts/index.html?id=202&amp;state=error&amp;from=gallery" aria-label="打开通知回执加载失败态">
+            <img src="teacher/08b-notice-receipts/preview-error.png" alt="通知回执加载失败态" />
+          </a>
+          <figcaption>
+            <b>加载失败</b>
+            <span>概览、tab 与名单全部隐藏，只留错误卡 + 重试。</span>
+          </figcaption>
+        </figure>
+      </div>
+      <p class="section-note">
+        全部已读 = 待确认家长 + 已确认，全部已读 tab 看全部读过的人。需确认的通知确认一次即可，v1 不设确认截止。仅统计小程序内已读/已确认；班级群转发不计数。
+      </p>
+    </section>
+
+    <section class="section" id="page-09-tasks-index" data-page="09-tasks-index" data-tier="v1">
+      <div class="section-head">
+        <h2>09 · 亲子任务 <span class="tier-badge tier-badge--v1">v1</span></h2>
+        <p>4 个任务 / 15 条待回应；按全部 / 进行中 / 待回应 / 待提交 / 已结束筛选。</p>
+      </div>
+      <div class="grid grid--two-up">
+        <figure>
+          <a href="teacher/09-tasks-index/index.html?from=gallery" aria-label="打开亲子任务列表默认态">
+            <img src="teacher/09-tasks-index/preview.png" alt="亲子任务列表默认态" />
+          </a>
+          <figcaption>
+            <b>默认</b>
+            <span>全部任务；卡片带状态、周期、参与与待回应进度。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/09-tasks-index/index.html?state=active&amp;from=gallery" aria-label="打开亲子任务进行中态">
+            <img src="teacher/09-tasks-index/preview-active.png" alt="亲子任务进行中态" />
+          </a>
+          <figcaption>
+            <b>进行中</b>
+            <span>仍在周期内的任务；301 / 302 命中。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/09-tasks-index/index.html?state=pending&amp;from=gallery" aria-label="打开亲子任务待回应态">
+            <img src="teacher/09-tasks-index/preview-pending.png" alt="亲子任务待回应态" />
+          </a>
+          <figcaption>
+            <b>待回应</b>
+            <span>仍有家长未回应；已结束的 304 也命中，内部已阅不推进完成。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/09-tasks-index/index.html?state=todo&amp;from=gallery" aria-label="打开亲子任务待提交态">
+            <img src="teacher/09-tasks-index/preview-todo.png" alt="亲子任务待提交态" />
+          </a>
+          <figcaption>
+            <b>待提交</b>
+            <span>进行中且参与人数 &lt; 28；301 / 302 命中，已结束的 303 不命中。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/09-tasks-index/index.html?state=ended&amp;from=gallery" aria-label="打开亲子任务已结束态">
+            <img src="teacher/09-tasks-index/preview-ended.png" alt="亲子任务已结束态" />
+          </a>
+          <figcaption>
+            <b>已结束</b>
+            <span>status=0 或已过结束日期；303 显示已完成 / 未提交 2，304 显示 5 人参与 / 待回应 5。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/09-tasks-index/index.html?state=empty&amp;from=gallery" aria-label="打开亲子任务空态">
+            <img src="teacher/09-tasks-index/preview-empty.png" alt="亲子任务空态" />
+          </a>
+          <figcaption>
+            <b>空态</b>
+            <span>还没有任务；说明创建后家长会在微信收到。</span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" id="page-10-tasks-detail" data-page="10-tasks-detail" data-tier="v1">
+      <div class="section-head">
+        <h2>10 · 亲子任务详情 <span class="tier-badge tier-badge--v1">v1</span></h2>
+        <p>任务卡 + 3 个统计 + 未提交入口 + 待回应队列；支持全选批量回应、回应下一条与补充回应。任务到期自动结束，不做手动结束 / 撤回。</p>
+      </div>
+      <div class="grid grid--two-up">
+        <figure>
+          <a href="teacher/10-tasks-detail/index.html?from=gallery" aria-label="打开亲子任务详情待回应态">
+            <img src="teacher/10-tasks-detail/preview.png" alt="亲子任务详情待回应态" />
+          </a>
+          <figcaption>
+            <b>待回应</b>
+            <span>参与 17/28 人（另 1 位已转班）、待回应 10 条、已回应 15 条；未提交 11 人来自当前在读名单，17 + 11 = 28。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10-tasks-detail/index.html?state=submitted&amp;checkin=407&amp;from=gallery" aria-label="打开家长修改后详情">
+            <img src="teacher/10-tasks-detail/preview-modified.png" alt="家长修改后详情，保留上一次回应" />
+          </a>
+          <figcaption>
+            <b>家长已修改</b>
+            <span>悦悦 407：老师已回应，家长随后修改，旧回应转为历史；该条重新计入待回应，需再回应一次。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10-tasks-detail/index.html?state=parent-withdrawn&amp;from=gallery" aria-label="打开家长撤回痕迹">
+            <img src="teacher/10-tasks-detail/preview-parent-withdrawn.png" alt="家长撤回后提交离开待回应，旧回应保留为历史" />
+          </a>
+          <figcaption>
+            <b>家长已撤回</b>
+            <span>米粒：撤回后提交离开待回应，旧回应转为历史；待回应 10、已回应 15 都不含这条。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10-tasks-detail/index.html?state=missing&amp;from=gallery" aria-label="打开未提交名单">
+            <img src="teacher/10-tasks-detail/preview-missing.png" alt="未提交名单" />
+          </a>
+          <figcaption>
+            <b>未提交名单</b>
+            <span>12 行 = 11 位当前在读未提交（含 3 位未绑定）+ 1 位已转班单列；v1 不做任务提醒，未绑定只展示不催。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10-tasks-detail/index.html?state=select&amp;from=gallery" aria-label="打开待回应多选态">
+            <img src="teacher/10-tasks-detail/preview-select.png" alt="待回应多选态" />
+          </a>
+          <figcaption>
+            <b>多选</b>
+            <span>只有本周期行有勾选点；底部换成已选计数 + 批量回应 / 取消，旧周期逐条回应。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10-tasks-detail/index.html?state=select&amp;from=gallery" aria-label="打开待回应全选态">
+            <img src="teacher/10-tasks-detail/preview-select-all.png" alt="待回应全选态" />
+          </a>
+          <figcaption>
+            <b>全选 / 全不选</b>
+            <span>只作用于当前可见的 3 条样本；按钮切换全选/全不选，dock 的已选计数同步。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10-tasks-detail/index.html?from=09&amp;id=301" aria-label="打开已回应列表">
+            <img src="teacher/10-tasks-detail/preview-responded-sheet.png" alt="已回应列表 sheet" />
+          </a>
+          <figcaption>
+            <b>已回应 15 条</b>
+            <span>按回应时间倒序，只含当前有效回应（排除已撤回与历史版本）；点条目复用已关闭提交详情，可补充回应。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10-tasks-detail/index.html?state=sample-empty&amp;from=gallery" aria-label="打开剩余待回应 inline 展开">
+            <img src="teacher/10-tasks-detail/preview-expanded.png" alt="剩余待回应 inline 展开" />
+          </a>
+          <figcaption>
+            <b>展开其余 5 条</b>
+            <span>本页样本回应完后 inline 展开旧周期队列；旧周期行没有勾选点、不进全选 / 批量，只能逐条回应。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10-tasks-detail/index.html?state=batch-sticker&amp;from=gallery" aria-label="打开批量回应面板">
+            <img src="teacher/10-tasks-detail/preview-batch-sticker.png" alt="批量回应面板" />
+          </a>
+          <figcaption>
+            <b>批量回应</b>
+            <span>同一贴纸 + 可选统一文字；确认后选中的 N 条一起关闭，家长收到同一张贴纸。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10-tasks-detail/index.html?state=batch-partial&amp;from=gallery" aria-label="打开批量回应部分失败">
+            <img src="teacher/10-tasks-detail/preview-batch-partial.png" alt="批量回应部分失败" />
+          </a>
+          <figcaption>
+            <b>批量结果 / 部分失败</b>
+            <span>已回应 1 条 · 1 条失败；失败提交仍待回应，可只重试失败条目。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10-tasks-detail/index.html?state=submitted&amp;checkin=401&amp;from=gallery" aria-label="打开亲子任务提交详情态">
+            <img src="teacher/10-tasks-detail/preview-submitted.png" alt="亲子任务提交详情态" />
+          </a>
+          <figcaption>
+            <b>已提交</b>
+            <span>乐乐 401 的提交；没有历史回应，等待回应，底部主按钮「回应乐乐」。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10-tasks-detail/index.html?state=submitted&amp;sheet=1&amp;from=gallery" aria-label="打开亲子任务回应面板">
+            <img src="teacher/10-tasks-detail/preview-sheet.png" alt="亲子任务回应面板" />
+          </a>
+          <figcaption>
+            <b>回应面板</b>
+            <span>贴纸 + 文字；麦克风只做「语音转文字」，未选贴纸时提交禁用。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10-tasks-detail/index.html?state=voice-text&amp;from=gallery" aria-label="打开语音转文字回应态">
+            <img src="teacher/10-tasks-detail/preview-voice-text.png" alt="语音转文字回应态" />
+          </a>
+          <figcaption>
+            <b>语音转文字</b>
+            <span>点麦克风说话，转写填入回应框，仍可编辑；不发送独立语音消息。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10-tasks-detail/index.html?state=closed&amp;from=gallery" aria-label="打开亲子任务已关闭态">
+            <img src="teacher/10-tasks-detail/preview-closed.png" alt="亲子任务已关闭态" />
+          </a>
+          <figcaption>
+            <b>已关闭</b>
+            <span>朵朵 402 回应后关闭；显示主回应 + 1 条补充，可继续补充回应。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10-tasks-detail/index.html?state=closed-next&amp;from=gallery" aria-label="打开回应下一条态">
+            <img src="teacher/10-tasks-detail/preview-closed-next.png" alt="回应下一条态" />
+          </a>
+          <figcaption>
+            <b>回应下一条</b>
+            <span>提交回应后底部主按钮变「回应下一条」；没有下一条时回落到「返回待回应」。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10-tasks-detail/index.html?state=supplement&amp;from=gallery" aria-label="打开补充回应面板">
+            <img src="teacher/10-tasks-detail/preview-supplement.png" alt="补充回应面板" />
+          </a>
+          <figcaption>
+            <b>补充回应</b>
+            <span>补充追加到同一条主回应下，不单独推送消息；家长在任务详情看到。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10-tasks-detail/index.html?state=supplement-sent&amp;from=gallery" aria-label="打开补充回应已发送">
+            <img src="teacher/10-tasks-detail/preview-supplement-sent.png" alt="补充回应已发送" />
+          </a>
+          <figcaption>
+            <b>补充已发送</b>
+            <span>补充条数 +1，成功条「补充回应已发送」；不新增 30 消息。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10-tasks-detail/index.html?state=sample-empty&amp;from=gallery" aria-label="打开本页样本耗尽态">
+            <img src="teacher/10-tasks-detail/preview-sample-empty.png" alt="本页样本耗尽态" />
+          </a>
+          <figcaption>
+            <b>本页样本耗尽</b>
+            <span>5 条样本都回应后写「本页已回应完」，并给出剩余待回应条数。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10-tasks-detail/index.html?state=no-submissions&amp;from=gallery" aria-label="打开无提交任务态">
+            <img src="teacher/10-tasks-detail/preview-no-submissions.png" alt="无提交任务态" />
+          </a>
+          <figcaption>
+            <b>还没有提交</b>
+            <span>统计归零、未提交 28 人；无提交时工具行只有「编辑」。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10-tasks-detail/index.html?state=share-card&amp;from=gallery" aria-label="打开亲子任务分享面板">
+            <img src="teacher/10-tasks-detail/preview-share-card.png" alt="亲子任务分享面板" />
+          </a>
+          <figcaption>
+            <b>分享给家长</b>
+            <span>「分享到群」原生转发为主、「保存海报」兜底；海报带提交要求、截止与 104px 示例码。</span>
+          </figcaption>
+        </figure>
+        </div>
+    </section>
+
+    <section class="section" id="page-10a-tasks-create" data-page="10a-tasks-create" data-tier="v1">
+      <div class="section-head">
+        <h2>10a · 亲子任务创建 / 编辑 <span class="tier-badge tier-badge--v1">v1</span></h2>
+        <p>标题、学习关系、范围、幼儿、频率、起止日期与提交要求一次填完；截止后固定不可补交。记录型任务固定「贴纸 + 文字」，没有公开 / 星星。</p>
+      </div>
+      <div class="grid grid--two-up">
+        <figure>
+          <a href="teacher/10a-tasks-create/index.html?from=gallery" aria-label="打开亲子任务创建默认态">
+            <img src="teacher/10a-tasks-create/preview.png" alt="亲子任务创建默认态" />
+          </a>
+          <figcaption>
+            <b>默认</b>
+            <span>表单初始态（提交要求预填示例）；标题与学习关系未填时底部创建按钮禁用。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10a-tasks-create/index.html?state=filled&amp;from=gallery" aria-label="打开亲子任务创建已填写态">
+            <img src="teacher/10a-tasks-create/preview-filled.png" alt="亲子任务创建已填写态" />
+          </a>
+          <figcaption>
+            <b>已填写</b>
+            <span>每日任务；标题与学习关系齐后创建可用，dock 汇总范围。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10a-tasks-create/index.html?state=picker&amp;from=gallery" aria-label="打开选择幼儿面板">
+            <img src="teacher/10a-tasks-create/preview-picker.png" alt="选择幼儿面板" />
+          </a>
+          <figcaption>
+            <b>选择幼儿</b>
+            <span>个别幼儿必须先选人；搜索 + 班级列表，选中后分享只发给该家长（依赖 GET /teacher/class/students）。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10a-tasks-create/index.html?state=edit&amp;from=gallery" aria-label="打开任务编辑态">
+            <img src="teacher/10a-tasks-create/preview-edit.png" alt="任务编辑态" />
+          </a>
+          <figcaption>
+            <b>编辑 · 无提交</b>
+            <span>预填任务 301；全部字段可改，dock 为「保存修改」。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10a-tasks-create/index.html?state=edit-locked&amp;from=gallery" aria-label="打开已有提交的任务编辑态">
+            <img src="teacher/10a-tasks-create/preview-edit-locked.png" alt="已有提交的任务编辑态" />
+          </a>
+          <figcaption>
+            <b>编辑 · 已有提交</b>
+            <span>标题 / 学习关系 / 周期 / 目标 / 频率冻结，只可改说明与提交要求。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10a-tasks-create/index.html?state=updated&amp;from=gallery" aria-label="打开任务保存成功态">
+            <img src="teacher/10a-tasks-create/preview-updated.png" alt="任务保存成功态" />
+          </a>
+          <figcaption>
+            <b>保存成功</b>
+            <span>「任务已更新」+ 摘要；dock 主按钮变「继续编辑」。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10a-tasks-create/index.html?state=created&amp;from=gallery" aria-label="打开亲子任务创建成功态">
+            <img src="teacher/10a-tasks-create/preview-created.png" alt="亲子任务创建成功态" />
+          </a>
+          <figcaption>
+            <b>已创建</b>
+            <span>成功条 + 任务摘要 +「已生成分享卡片，转发到班级群后家长可见」；可分享或查看。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10a-tasks-create/index.html?state=created-individual&amp;from=gallery" aria-label="打开个别幼儿创建成功态">
+            <img src="teacher/10a-tasks-create/preview-created-individual.png" alt="个别幼儿创建成功态" />
+          </a>
+          <figcaption>
+            <b>个别幼儿已创建</b>
+            <span>成功条与通知行都是「已生成分享卡片，转发给乐乐家长后可见」；摘要写「乐乐 · 1 位家长」，主按钮「分享给乐乐家长」。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10a-tasks-create/index.html?state=share-card&amp;from=gallery" aria-label="打开亲子任务创建后的分享面板">
+            <img src="teacher/10a-tasks-create/preview-share-card.png" alt="亲子任务创建后的分享面板" />
+          </a>
+          <figcaption>
+            <b>分享给家长</b>
+            <span>「分享到群」原生转发为主、「保存海报」兜底；标题自带提交要求。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10a-tasks-create/index.html?state=share-card-individual&amp;from=gallery" aria-label="打开个别幼儿分享面板">
+            <img src="teacher/10a-tasks-create/preview-share-card-individual.png" alt="个别幼儿分享面板" />
+          </a>
+          <figcaption>
+            <b>个别幼儿分享</b>
+            <span>班级行改为「乐乐家长 · 1 位」，并明确「仅发送给乐乐家长」；副标题也改为该家长。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10a-tasks-create/index.html?state=error&amp;from=gallery" aria-label="打开亲子任务创建失败态">
+            <img src="teacher/10a-tasks-create/preview-error.png" alt="亲子任务创建失败态" />
+          </a>
+          <figcaption>
+            <b>创建失败</b>
+            <span>红色失败条留在表单上方；重试进入成功态，输入不丢。</span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <p class="note">
+      规则：DNA v1 + 老师端「顺手优先」+ Seesaw 的作品流结构（只借结构，不借皮肤）。
+      本批页面均为可交互演示；照片、回执、晨检数据与通知数均为示例，AI 点名是模拟。详见
+      <a href="README.md">README</a> 与
+      <a href="../../design-changes/2026-11-19-teacher-dna-validation.md">变更单</a>。
+    </p>
+  </div>
+</body>
+</html>
