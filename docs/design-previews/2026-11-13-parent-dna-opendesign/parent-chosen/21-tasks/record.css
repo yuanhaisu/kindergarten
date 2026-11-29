@@ -1,0 +1,96 @@
+/* A4 (#191) · 21 记录型任务列表：状态 / 周期 / 未读 / 多孩 / 未绑定。
+ * 单独成文件（同 22 的 record.css），避免 styles.css 越过 20KB 门禁。
+ * 只消费 styles.css 里的 DNA token，不新增颜色、圆角或阴影。
+ */
+
+.record-view { margin-top: 4px; }
+
+.record-section { margin-top: 22px; }
+
+.record-section:first-child { margin-top: 0; }
+
+/* 不用 .task-row：nav.js 会把 21 的 .task-row 统一改写成不带 query 的 22 链接，
+ * 记录型行必须保留 ?fixture=record&state= 才能进入对应记录态。 */
+.record-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.record-link + .record-link { border-top: 1px solid var(--hair-soft); }
+
+.record-link:active { opacity: 0.8; }
+
+.record-link .task-body { display: block; }
+
+.record-link--ended .task-title { color: var(--fg-soft); }
+
+.record-link--ended .task-aside { color: var(--muted); }
+
+.task-aside {
+  flex: none;
+  font-size: var(--text-caption);
+  line-height: 1.5;
+  color: var(--muted-on-surface);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.tag--waiting {
+  background: var(--surface-muted);
+  color: var(--muted-on-surface);
+}
+
+.tag--answered {
+  background: var(--sage-pale);
+  color: var(--fg);
+}
+
+.tag--late {
+  background: var(--orange-wash);
+  color: var(--fg);
+}
+
+/* 未读回应 / 补充：橙色只做注意层，不是按钮。 */
+.unread-marker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  font-size: var(--text-caption);
+  line-height: 1.5;
+  font-weight: var(--weight-medium);
+  color: var(--orange-text);
+  white-space: nowrap;
+}
+
+.unread-marker::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--orange);
+}
+
+/* ---------- 未绑定 ---------- */
+
+.record-unbound { margin-top: 8px; }
+
+.record-unbound .section-head { margin-bottom: 10px; }
+
+.record-link--plain { align-items: center; }
+
+.unbound-note {
+  margin: 14px 2px 0;
+  font-size: var(--text-caption);
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.unbound-cta {
+  margin-top: 18px;
+  text-decoration: none;
+}

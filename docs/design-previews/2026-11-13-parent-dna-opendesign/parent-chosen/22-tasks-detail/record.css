@@ -1,0 +1,400 @@
+/* A5a (#192) · 22 记录型任务：要求 / 提交 / 等待 / 回应 / 补充未读。
+ * 单独成文件，避免 styles.css 越过 20KB 门禁（同 states.css）。
+ * 只消费 styles.css 里的 DNA token，不新增颜色、圆角或阴影。
+ */
+
+.record-deadline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hair-soft);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted-on-surface);
+}
+
+.record-deadline svg {
+  flex: none;
+  color: var(--icon-soft);
+}
+
+.record-helper {
+  margin-top: 8px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--muted-on-surface);
+  text-wrap: pretty;
+}
+
+.record-meta-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.record-rule,
+.record-count {
+  font-size: var(--text-caption);
+  line-height: 1.5;
+  color: var(--muted-on-surface);
+}
+
+.record-count {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.record-compose .compose,
+.record-compose .checkin-media {
+  margin-top: 12px;
+}
+
+.record-error {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-wash);
+  color: var(--danger);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+/* 隐私范围：家长上传孩子照片前必须看到谁可见。 */
+.record-scope {
+  margin-top: 8px;
+  font-size: 12.5px;
+  font-weight: var(--weight-medium);
+  line-height: 1.55;
+  color: var(--fg-soft);
+}
+
+/* 提交条常驻底部：写完内容不用再下滚找提交。 */
+.record-dock {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px var(--page-x) calc(10px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--hair);
+  background: var(--surface);
+}
+
+/* 双类选择器压过后面的 .record-cancel { width:100%; margin-top:4px }。 */
+.record-dock .record-cancel {
+  flex: none;
+  width: auto;
+  min-height: 52px;
+  margin: 0;
+  padding: 0 14px;
+}
+
+.record-dock__submit {
+  flex: 1;
+  margin: 0;
+}
+
+.record-note {
+  margin-top: 10px;
+  font-size: var(--text-caption);
+  line-height: 1.6;
+  color: var(--muted);
+  text-align: center;
+}
+
+.record-cancel {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 4px;
+  color: var(--muted-on-surface);
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+}
+
+.record-cancel:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 3px;
+}
+
+.record-photo-thumb {
+  position: relative;
+  display: block;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+}
+
+.record-photo-thumb .photo {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+}
+
+.record-photo-thumb__hint {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--fg);
+  color: var(--accent-contrast);
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.record-submission__meta {
+  margin-top: 10px;
+  font-size: var(--text-overline);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-overline);
+  color: var(--muted-on-surface);
+}
+
+.record-submission__text {
+  margin-top: 10px;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--fg);
+  text-wrap: pretty;
+}
+
+.record-waiting .photo-grid {
+  margin-top: 12px;
+}
+
+.record-waiting .record-helper {
+  margin-top: 14px;
+}
+
+.record-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.record-action {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--hair-strong);
+  border-radius: var(--radius-pill);
+  color: var(--fg);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+}
+
+.record-action--quiet {
+  border-color: transparent;
+  color: var(--muted-on-surface);
+}
+
+.record-action:active {
+  background: var(--surface-soft);
+}
+
+.record-action:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 3px;
+}
+
+.record-sticker {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--marigold-soft);
+  color: var(--fg);
+}
+
+.record-response__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.record-response__who {
+  flex: 1;
+  min-width: 0;
+}
+
+.record-response__name {
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: 1.4;
+  color: var(--fg);
+}
+
+.record-response__time {
+  margin-top: 2px;
+  font-size: var(--text-caption);
+  line-height: 1.5;
+  color: var(--muted-on-surface);
+}
+
+.record-response__text {
+  margin-top: 14px;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--fg);
+  text-wrap: pretty;
+}
+
+.record-supplement {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--hair-soft);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+}
+
+.record-supplement__label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-semibold);
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.record-supplement__label > .record-supplement__title {
+  flex: 1;
+}
+
+.record-supplement__text {
+  margin-top: 6px;
+  font-size: var(--text-small);
+  line-height: 1.65;
+  color: var(--fg-soft);
+  text-wrap: pretty;
+}
+
+.unread-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--orange);
+}
+
+/* ---------- 预览 / 撤回确认底部抽屉 ---------- */
+
+.record-sheet {
+  position: relative;
+  width: 100%;
+  padding: 20px 20px 28px;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--surface);
+}
+
+.record-sheet__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 18px;
+}
+
+.sheet-safe {
+  width: 100%;
+  min-height: 52px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+}
+
+.sheet-danger {
+  width: 100%;
+  min-height: 48px;
+  border-radius: var(--radius-sm);
+  color: var(--danger);
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+}
+
+.sheet-safe:active,
+.sheet-danger:active {
+  opacity: 0.86;
+}
+
+.sheet-safe:focus-visible,
+.sheet-danger:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 3px;
+}
+
+.record-photo-preview {
+  margin-top: 14px;
+}
+
+.record-photo-preview .photo {
+  width: 100%;
+  height: 220px;
+  aspect-ratio: auto;
+  border-radius: var(--radius-md);
+}
+
+/* ---------- A5b：已结束 / 未绑定 / 任务不存在 ---------- */
+
+.tag--ended {
+  background: var(--surface-muted);
+  color: var(--muted-on-surface);
+}
+
+/* 可补交沿用 21 的橙色注意层，但只做标签，不做按钮。 */
+.tag--late {
+  background: var(--orange-wash);
+  color: var(--orange-text);
+}
+
+.record-terminal-cta {
+  margin-top: 16px;
+  text-decoration: none;
+}
+
+.record-closed .record-note,
+.record-unbound .record-note {
+  margin-top: 12px;
+  text-align: left;
+}
+
+/* 任务不存在/已撤回：明确错误态，不展示要求与截止。 */
+.record-missing {
+  padding: 26px 20px 22px;
+  text-align: center;
+}
+
+.record-missing .tag {
+  margin-bottom: 12px;
+}
+
+.record-missing__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: var(--weight-regular);
+  line-height: 1.35;
+  color: var(--fg);
+}
+
+.record-missing__copy {
+  max-width: 280px;
+  margin: 9px auto 0;
+  font-size: var(--text-body);
+  line-height: 1.65;
+  color: var(--fg-soft);
+  text-wrap: pretty;
+}
+
+.record-missing .record-terminal-cta {
+  max-width: 280px;
+  margin: 18px auto 0;
+}

@@ -18,11 +18,53 @@
   var charCountEl = document.getElementById('char-count');
   var toast = document.getElementById('toast');
 
-  var liked = false;
+  var liked = true;
   var likes = 8;
   var commentTotal = 2;
   var lastFocused = null;
   var toastTimer = 0;
+
+  /* ---------- 记录身份（01 首页直达） ---------- */
+
+  var params = new URLSearchParams(window.location.search);
+  var backButton = document.querySelector('[data-od-id="growth-detail-back"]');
+  if (backButton) {
+    backButton.addEventListener('click', function () {
+      // 01 首页动态直达时回首页；其余（含 11 列表）回成长列表。
+      window.location.href =
+        params.get('from') === '01' ? '../01-home/index.html' : '../11-growth/index.html';
+    });
+  }
+
+  if (params.get('record') === 'tableware') {
+    var recordOverline = document.querySelector('.record__overline');
+    var recordTitle = document.querySelector('.record__title');
+    var recordBody = document.querySelector('.record__body');
+    var noteText = document.querySelector('.teacher-note__text');
+    var noteSign = document.querySelector('.teacher-note__sign');
+    var hero = document.querySelector('.hero');
+    var gallery = document.querySelector('.gallery');
+
+    document.title = '成长时光 · 乐乐主动帮小朋友分餐具';
+    if (recordOverline) recordOverline.textContent = '昨天 · 11 月 11 日 · 王老师';
+    if (recordTitle) recordTitle.textContent = '乐乐主动帮小朋友分餐具';
+    if (recordBody) {
+      recordBody.innerHTML =
+        '<p>午餐时，他注意到旁边的小朋友还没有餐具，自己起身去拿了一套，轻轻放在同伴面前。</p>' +
+        '<p>回到座位后，他继续吃饭，没有特意告诉老师。是同桌的小朋友先说的「谢谢乐乐」。</p>' +
+        '<p>王老师看见了，把这件事记了下来：<span class="hl">主动看见别人的需要</span>，比被提醒后再做更难得。</p>';
+    }
+    if (noteText) noteText.textContent = '他注意到同伴的需要，主动去帮忙，没有等老师提醒。';
+    if (noteSign) noteSign.textContent = '王老师 · 12:10';
+    // 评论也必须跟着记录走，不能留下另一条记录下面的回应。
+    var momComment = document.querySelector('[data-od-id="growth-detail-comment-mom"] .comment__text');
+    var teacherComment = document.querySelector('[data-od-id="growth-detail-comment-teacher"] .comment__text');
+    if (momComment) momComment.textContent = '回家路上一直说，今天帮小朋友发了勺子，还说自己没等老师提醒。';
+    if (teacherComment) teacherComment.textContent = '他动作很轻，没有打断大家。明天可以请他继续当小值日生。';
+    // 11 的这条记录没有照片，不留下与内容无关的占位图。
+    if (hero) hero.hidden = true;
+    if (gallery) gallery.hidden = true;
+  }
 
   /* ---------- 点赞 ---------- */
 

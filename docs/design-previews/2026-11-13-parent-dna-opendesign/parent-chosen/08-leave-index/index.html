@@ -6,6 +6,7 @@
   <title>请假记录 · 养成星球</title>
   <link rel="stylesheet" href="../../_shared/fonts.css" />
   <link rel="stylesheet" href="styles.css" />
+  <script src="../../_shared/demo-state.js"></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -71,11 +72,11 @@
             class="record-card"
             tabindex="0"
             role="button"
-            aria-haspopup="dialog"
             aria-label="查看请假详情：因发烧请假一天"
+            data-href="../10-leave-detail/index.html?record=fever&amp;status=pending"
             data-od-id="leave-record-fever"
             data-type="病假"
-            data-date="11 月 12 日 · 1 天"
+            data-date="11 月 13 日 · 1 天"
             data-title="因发烧请假一天"
             data-reason="凌晨烧到 38.4℃，吃过药还没完全退，需要在家观察一天。"
             data-submitted="提交于 11 月 12 日 08:20"
@@ -84,7 +85,7 @@
           >
             <div class="record-meta">
               <span class="record-type">病假</span>
-              <span class="record-date">11 月 12 日 · 1 天</span>
+              <span class="record-date">11 月 13 日 · 1 天</span>
             </div>
             <h2 class="record-title">因发烧请假一天</h2>
             <p class="record-reason">凌晨烧到 38.4℃，吃过药还没完全退，需要在家观察一天。</p>
@@ -98,8 +99,8 @@
             class="record-card"
             tabindex="0"
             role="button"
-            aria-haspopup="dialog"
             aria-label="查看请假详情：咳嗽加重，在家休养两天"
+            data-href="../10-leave-detail/index.html?record=cough&amp;status=approved"
             data-od-id="leave-record-cough"
             data-type="病假"
             data-date="10 月 20 日 – 10 月 21 日 · 2 天"
@@ -125,8 +126,8 @@
             class="record-card"
             tabindex="0"
             role="button"
-            aria-haspopup="dialog"
             aria-label="查看请假详情：回老家给外婆过生日"
+            data-href="../10-leave-detail/index.html?record=birthday&amp;status=approved"
             data-od-id="leave-record-birthday"
             data-type="事假"
             data-date="10 月 9 日 · 1 天"
@@ -177,26 +178,5 @@
     </main>
   </div>
 
-  <div class="sheet-layer" id="detail-layer" hidden>
-    <button class="sheet-scrim" id="detail-scrim" type="button" tabindex="-1" aria-label="关闭请假详情"></button>
-    <section class="detail-sheet" role="dialog" aria-modal="true" aria-labelledby="detail-title" data-od-id="leave-record-detail">
-      <div class="sheet-grab" aria-hidden="true"></div>
-      <div class="sheet-head">
-        <span class="detail-type" id="detail-type">病假</span>
-        <button class="sheet-close" id="detail-close" type="button" aria-label="关闭详情" data-od-id="leave-record-detail-close">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
-            <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
-          </svg>
-        </button>
-      </div>
-      <h2 class="detail-title" id="detail-title">因发烧请假一天</h2>
-      <p class="detail-date" id="detail-date">11 月 12 日 · 1 天</p>
-      <p class="detail-reason" id="detail-reason">凌晨烧到 38.4℃，吃过药还没完全退，需要在家观察一天。</p>
-      <div class="detail-foot">
-        <span class="detail-submitted" id="detail-submitted">提交于 11 月 12 日 08:20</span>
-        <span class="tag tag--pending" id="detail-status">待审批</span>
-      </div>
-    </section>
-  </div>
-</body>
+<script src="../../_shared/nav.js"></script></body>
 </html>

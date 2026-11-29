@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * 8 组变体的 OpenDesign 执行器。
+ * 7 组变体的 OpenDesign 执行器。V3 通知报名提案已退役，
+ * B/C 参考深链在 chosen 07 的 `?variant=signup`，不再重复生成。
  *
  *   node _shared/run-variants.mjs --pilot
  *   node _shared/run-variants.mjs --group v1-leave-day
@@ -25,7 +26,6 @@ const pages = [
   { group: "v1-leave-day", slug: "17-pickup", title: "接送 · 请假变体" },
   { group: "v2-task-points", slug: "21-tasks", title: "亲子任务 · 积分提案" },
   { group: "v2-task-points", slug: "24-points", title: "积分与成就 · 积分提案" },
-  { group: "v3-notice-signup", slug: "07-notice-detail", title: "通知详情 · 报名提案" },
   { group: "v4-settings-simple", slug: "29-settings", title: "设置 · 简化提案" },
   { group: "v5-report-month", slug: "14-growth-report", title: "成长报告 · 本月版" },
   { group: "v6-female-child", slug: "27-student", title: "幼儿信息 · 女性数据集" },
@@ -42,7 +42,7 @@ const groupName = groupFlag > -1 ? args[groupFlag + 1] : null;
 const pageName = pageFlag > -1 ? args[pageFlag + 1] : null;
 
 let selected = pages;
-if (pilot) selected = pages.filter((p) => (p.group === "v1-leave-day" && p.slug === "01-home") || (p.group === "v3-notice-signup" && p.slug === "07-notice-detail"));
+if (pilot) selected = pages.filter((p) => p.group === "v1-leave-day" && p.slug === "01-home");
 else if (groupName) selected = pages.filter((p) => p.group === groupName);
 else if (pageName) selected = pages.filter((p) => `${p.group}/${p.slug}` === pageName);
 else if (!all) {

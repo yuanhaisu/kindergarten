@@ -10,116 +10,69 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import inventory from "./checks-chosen/inventory.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CHOSEN = process.argv.includes("--chosen");
 const pagesRoot = path.join(root, CHOSEN ? "parent-chosen" : "parent");
 const PREFIX = CHOSEN ? "parent-chosen" : "parent";
 
-const groups = [
-  {
-    title: "核心页面",
-    note: "四个 tab，先看这四页的基调",
-    pages: [
-      { dir: "01-home", title: "首页", tab: true },
-      { dir: "11-growth", title: "成长时光", tab: true, variants: [{ file: "index.html?state=empty", img: "preview-empty.png", label: "空态" }] },
-      { dir: "17-pickup", title: "接送", tab: true, variants: [
-        { file: "index.html?state=away", img: "preview-away.png", label: "未入园" },
-        { file: "index.html?state=done", img: "preview-done.png", label: "已接走" },
-      ] },
-      { dir: "31-profile", title: "我的", tab: true },
-    ],
-  },
-  {
-    title: "登录与协议",
-    note: "首次进入的完整路径",
-    pages: [
-      { dir: "02-login", title: "登录" },
-      { dir: "03-bind", title: "绑定孩子" },
-      { dir: "04-consent", title: "同意与协议" },
-      { dir: "05-policy", title: "政策全文" },
-    ],
-  },
-  {
-    title: "通知与请假",
-    note: "列表页含空态；表单含校验错误态",
-    pages: [
-      { dir: "06-notice-index", title: "通知列表", variants: [{ file: "index.html?state=empty", img: "preview-empty.png", label: "空态" }] },
-      { dir: "07-notice-detail", title: "通知详情" },
-      { dir: "08-leave-index", title: "请假记录", variants: [{ file: "index.html?state=empty", img: "preview-empty.png", label: "空态" }] },
-      { dir: "09-leave-create", title: "新建请假", variants: [{ file: "index.html?state=error", img: "preview-error.png", label: "校验错误" }] },
-      { dir: "10-leave-detail", title: "请假详情" },
-    ],
-  },
-  {
-    title: "成长与相册",
-    note: "记录、报告与影像",
-    pages: [
-      { dir: "12-growth-detail", title: "成长详情" },
-      { dir: "13-growth-album", title: "成长相册" },
-      { dir: "14-growth-report", title: "成长报告" },
-      { dir: "15-album-index", title: "班级相册", variants: [{ file: "index.html?state=empty", img: "preview-empty.png", label: "空态" }] },
-      { dir: "16-album-detail", title: "相册详情" },
-    ],
-  },
-  {
-    title: "接送与积分",
-    note: "门口场景与激励",
-    pages: [
-      { dir: "18-pickup-qrcode", title: "接送二维码" },
-      { dir: "19-pickup-authorized", title: "可接送人", variants: [{ file: "index.html?state=empty", img: "preview-empty.png", label: "空态" }] },
-      { dir: "20-pickup-authorized-create", title: "新增授权人" },
-      { dir: "24-points", title: "积分与成就" },
-    ],
-  },
-  {
-    title: "任务与班级",
-    note: "亲子任务、班级墙、班级信息与日历",
-    pages: [
-      { dir: "21-tasks", title: "亲子任务", variants: [{ file: "index.html?state=empty", img: "preview-empty.png", label: "空态" }] },
-      { dir: "22-tasks-detail", title: "任务详情" },
-      { dir: "23-tasks-wall", title: "班级墙" },
-      { dir: "25-class", title: "班级信息" },
-      { dir: "26-calendar", title: "班级日历" },
-    ],
-  },
-  {
-    title: "档案与设置",
-    note: "资料、反馈与消息",
-    pages: [
-      { dir: "27-student", title: "幼儿信息" },
-      { dir: "28-feedback", title: "意见反馈" },
-      { dir: "29-settings", title: "设置" },
-      { dir: "30-messages", title: "消息", variants: [{ file: "index.html?state=empty", img: "preview-empty.png", label: "空态" }] },
-    ],
-  },
-];
+// 页面清单唯一来源：_shared/checks-chosen/inventory.mjs。
+// chosen 画廊 = inventory.groups（29 个 v1 页）；
+// baseline 画廊只渲染 parent/ 里真实存在的页面，hidden 页单独成组参照。
+const existsUnder = (base, ...parts) => fs.existsSync(path.join(base, ...parts));
 
-if (CHOSEN) {
-  const addVariant = (dir, variant) => {
-    for (const group of groups) {
-      const page = group.pages.find((p) => p.dir === dir);
-      if (page) {
-        page.variants = [...(page.variants ?? []), variant];
-        return;
-      }
-    }
-  };
-  addVariant("10-leave-detail", { file: "index.html?state=cancelled", img: "preview-cancelled.png", label: "已取消" });
-  addVariant("19-pickup-authorized", { file: "index.html?state=detail", img: "preview-detail.png", label: "授权详情" });
-  addVariant("30-messages", { file: "index.html?state=detail", img: "preview-detail.png", label: "消息详情" });
+function baselineGroups() {
+  const list = inventory.groups
+    .map((group) => ({
+      ...group,
+      pages: group.pages
+        .filter((page) => existsUnder(pagesRoot, page.dir))
+        .map((page) => {
+          // inventory 的 mainFile/mainImg 指向 chosen 的记录型夹具；baseline parent/
+          // 没有这些截图时回落到该目录自己的 index.html + preview.png。
+          const chosenMain = page.mainFile ?? "index.html";
+          const chosenImg = page.mainImg ?? "preview.png";
+          const hasChosenMain =
+            existsUnder(pagesRoot, page.dir, chosenMain.split("?")[0]) &&
+            existsUnder(pagesRoot, page.dir, chosenImg);
+          return {
+            ...page,
+            mainFile: hasChosenMain ? chosenMain : "index.html",
+            mainImg: hasChosenMain ? chosenImg : "preview.png",
+            variants: (page.variants ?? []).filter((variant) => existsUnder(pagesRoot, page.dir, variant.img)),
+          };
+        }),
+    }))
+    .filter((group) => group.pages.length);
+  const hidden = inventory.hiddenMeta.filter((page) => existsUnder(pagesRoot, page.dir));
+  if (hidden.length) {
+    list.push({
+      title: "隐藏页（不在 v1）",
+      note: "保留文件与并排参照；不进 v1 画廊、不计入验收通过数",
+      pages: hidden.map((page) => ({ dir: page.dir, title: page.title })),
+    });
+  }
+  return list;
 }
 
+const groups = CHOSEN ? inventory.groups : baselineGroups();
+
 const missing = [];
+const rootFor = (page) => (page.prefix ? path.join(root, page.prefix) : pagesRoot);
+const prefixFor = (page) => page.prefix ?? PREFIX;
 for (const group of groups) {
   for (const page of group.pages) {
-    if (!fs.existsSync(path.join(pagesRoot, page.dir, "index.html"))) missing.push(`${page.dir}/index.html`);
-    if (!fs.existsSync(path.join(pagesRoot, page.dir, "preview.png"))) missing.push(`${page.dir}/preview.png`);
+    const pageRoot = rootFor(page);
+    const mainFile = (page.mainFile ?? "index.html").split("?")[0];
+    const mainImg = page.mainImg ?? "preview.png";
+    if (!fs.existsSync(path.join(pageRoot, page.dir, mainFile))) missing.push(`${page.dir}/${mainFile}`);
+    if (!fs.existsSync(path.join(pageRoot, page.dir, mainImg))) missing.push(`${page.dir}/${mainImg}`);
     for (const v of page.variants ?? []) {
       if (!v.file.startsWith("index.html?")) {
-        if (!fs.existsSync(path.join(pagesRoot, page.dir, v.file))) missing.push(`${page.dir}/${v.file}`);
+        if (!fs.existsSync(path.join(pageRoot, page.dir, v.file))) missing.push(`${page.dir}/${v.file}`);
       }
-      if (!fs.existsSync(path.join(pagesRoot, page.dir, v.img))) missing.push(`${page.dir}/${v.img}`);
+      if (!fs.existsSync(path.join(pageRoot, page.dir, v.img))) missing.push(`${page.dir}/${v.img}`);
     }
   }
 }
@@ -155,18 +108,21 @@ const groupHtml = groups
       <div class="cards">
         ${group.pages
           .map((page) => {
-            const n = String(
+            const pagePrefix = prefixFor(page);
+            const mainFile = page.mainFile ?? "index.html";
+            const mainImg = page.mainImg ?? "preview.png";
+            const n = page.idx ?? String(
               Number(page.dir.slice(0, 2)),
             ).padStart(2, "0");
             const variantHtml = (page.variants ?? [])
               .map(
-                (v) => `<a class="variant" href="${PREFIX}/${page.dir}/${v.file}"><img src="${PREFIX}/${page.dir}/${v.img}" alt="${esc(page.title)} · ${esc(v.label)}" loading="lazy" /><span>${esc(v.label)}</span></a>`,
+                (v) => `<a class="variant" href="${pagePrefix}/${page.dir}/${v.file}"><img src="${pagePrefix}/${page.dir}/${v.img}" alt="${esc(page.title)} · ${esc(v.label)}" loading="lazy" /><span>${esc(v.label)}</span></a>`,
               )
               .join("");
             return `
           <article class="card">
-            <a class="shot" href="${PREFIX}/${page.dir}/index.html" aria-label="${esc(page.title)}">
-              <img src="${PREFIX}/${page.dir}/preview.png" alt="${esc(page.title)}" loading="lazy" />
+            <a class="shot" href="${pagePrefix}/${page.dir}/${mainFile}" aria-label="${esc(page.title)}">
+              <img src="${pagePrefix}/${page.dir}/${mainImg}" alt="${esc(page.title)}" loading="lazy" />
             </a>
             <div class="meta">
               <span class="idx">${n}</span>
@@ -186,8 +142,8 @@ const pageTitle = CHOSEN ? "养成星球 · 家长端已选方案" : "养成星�
 const eyebrowText = CHOSEN ? "养成星球 · 家长端 · CHOSEN" : "养成星球 · 家长端 · OPENDESIGN DNA PREVIEW";
 const h1Text = CHOSEN ? "家长端 · 已选方案" : "家长端设计稿 · OpenDesign 版";
 const ledeText = CHOSEN
-  ? `07/21/24/29 用提案，其余用 baseline；V1/V5/V6/V7/V8 作为状态/数据集并存。<a href="variants.html">8 组变体 →</a> · <a href="index.html">31 页 baseline →</a>`
-  : `同一份 DNA v1 交给 OpenDesign 重新生成，用于与手工全量稿并排比较。本批只是探索稿，不替换手工稿，也不改产品代码。<a href="chosen.html">已选方案 →</a> · <a href="compare.html">逐页并排对照 →</a> · <a href="variants.html">8 组变体 →</a> · <a href="../2026-11-12-parent-dna-full/index.html">手工稿画廊 →</a>`;
+  ? `v1 收口：${total} 个 v1 页面（含 07a）+ ${inventory.hiddenMeta.length} 个 hidden 页面（${inventory.hiddenMeta.map((page) => `${page.dir.slice(0, 2)} ${page.title}`).join(" / ")}，不在本画廊）。只展示记录型亲子任务和只读通知；通知报名 B/C 参考、置顶、确认截止不在本画廊。<a href="variants.html">7 组变体 →</a> · <a href="index.html">baseline 画廊 →</a>`
+  : `同一份 DNA v1 交给 OpenDesign 重新生成，用于与手工全量稿并排比较。本批只是探索稿，不替换手工稿，也不改产品代码。本画廊只收录 parent/ 中真实存在的 ${total} 个页面；v1 交付页集（${inventory.expected.pages} 个 v1 页面 + ${inventory.expected.hidden} 个 hidden 页面）见 chosen.html。<a href="chosen.html">已选方案 →</a> · <a href="compare.html">逐页并排对照 →</a> · <a href="variants.html">7 组变体 →</a> · <a href="../2026-11-12-parent-dna-full/index.html">手工稿画廊 →</a>`;
 const outName = CHOSEN ? "chosen.html" : "index.html";
 
 const html = `<!doctype html>

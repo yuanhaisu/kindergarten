@@ -472,6 +472,19 @@ button:focus-visible {
   line-height: 1.5;
 }
 
+.agenda-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0 0 4px;
+  padding: 0 2px;
+  color: var(--sage-deep);
+  font-size: 12.5px;
+  font-weight: var(--weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .hl {
   padding: 0 3px;
   color: inherit;
@@ -583,3 +596,11 @@ button:focus-visible {
     transition: none;
   }
 }
+
+.month-switch{display:flex;align-items:center;gap:12px;margin:18px 0 0}
+.month-title{margin:0;flex:1 1 auto;text-align:center}
+.month-nav{flex:none;display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--hair);border-radius:var(--radius-pill);background:var(--surface);color:var(--fg);font-size:22px;line-height:1}
+.month-nav:disabled{opacity:.35}
+.month-empty{padding:36px 0;text-align:center}
+.month-empty__title{font-family:var(--font-display);font-size:21px;font-weight:400;line-height:1.4;color:var(--fg)}
+.month-empty__copy{margin-top:8px;color:var(--muted);font-size:14px;line-height:1.7}

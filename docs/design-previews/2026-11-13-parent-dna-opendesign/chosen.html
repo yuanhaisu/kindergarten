@@ -58,10 +58,10 @@
   <header class="top">
     <p class="eyebrow">养成星球 · 家长端 · CHOSEN</p>
     <h1>家长端 · 已选方案</h1>
-    <p class="lede">07/21/24/29 用提案，其余用 baseline；V1/V5/V6/V7/V8 作为状态/数据集并存。<a href="variants.html">8 组变体 →</a> · <a href="index.html">31 页 baseline →</a></p>
+    <p class="lede">v1 收口：29 个 v1 页面（含 07a）+ 4 个 hidden 页面（14 成长报告 / 23 班级墙 / 24 积分与成就 / 28 意见反馈，不在本画廊）。只展示记录型亲子任务和只读通知；通知报名 B/C 参考、置顶、确认截止不在本画廊。<a href="variants.html">7 组变体 →</a> · <a href="index.html">baseline 画廊 →</a></p>
     <div class="facts">
-      <div class="fact"><b>31</b><span>页面</span></div>
-      <div class="fact"><b>13</b><span>状态变体</span></div>
+      <div class="fact"><b>29</b><span>页面</span></div>
+      <div class="fact"><b>36</b><span>状态变体</span></div>
       <div class="fact"><b>390</b><span>设计宽度</span></div>
       <div class="fact"><b>v1.0</b><span>DNA 版本</span></div>
     </div>
@@ -77,7 +77,7 @@
   </header>
 
   <nav class="toc" aria-label="分组">
-    <a href="#g1">核心页面</a><a href="#g2">登录与协议</a><a href="#g3">通知与请假</a><a href="#g4">成长与相册</a><a href="#g5">接送与积分</a><a href="#g6">任务与班级</a><a href="#g7">档案与设置</a>
+    <a href="#g1">核心页面</a><a href="#g2">登录与协议</a><a href="#g3">通知与请假</a><a href="#g4">成长与相册</a><a href="#g5">接送与授权人</a><a href="#g6">任务与班级</a><a href="#g7">档案与设置</a>
   </nav>
 
   <main>
@@ -112,7 +112,7 @@
               <h3>成长时光</h3>
               <p>tab 页</p>
             </div>
-            <div class="variants"><a class="variant" href="parent-chosen/11-growth/index.html?state=empty"><img src="parent-chosen/11-growth/preview-empty.png" alt="成长时光 · 空态" loading="lazy" /><span>空态</span></a></div>
+            <div class="variants"><a class="variant" href="parent-chosen/11-growth/index.html?state=empty"><img src="parent-chosen/11-growth/preview-empty.png" alt="成长时光 · 空态" loading="lazy" /><span>空态</span></a><a class="variant" href="parent-chosen/11-growth/index.html?state=photo"><img src="parent-chosen/11-growth/preview-photo.png" alt="成长时光 · 照片查看" loading="lazy" /><span>照片查看</span></a></div>
           </article>
           <article class="card">
             <a class="shot" href="parent-chosen/17-pickup/index.html" aria-label="接送">
@@ -134,7 +134,7 @@
               <h3>我的</h3>
               <p>tab 页</p>
             </div>
-            
+            <div class="variants"><a class="variant" href="parent-chosen/31-profile/index.html?state=switch"><img src="parent-chosen/31-profile/preview-switch.png" alt="我的 · 切换孩子" loading="lazy" /><span>切换孩子</span></a></div>
           </article>
       </div>
     </section>
@@ -169,7 +169,7 @@
               <h3>绑定孩子</h3>
               <p>二级页</p>
             </div>
-            
+            <div class="variants"><a class="variant" href="parent-chosen/03-bind/index.html?state=bound"><img src="parent-chosen/03-bind/preview-bound.png" alt="绑定孩子 · 已绑定" loading="lazy" /><span>已绑定</span></a><a class="variant" href="parent-chosen/03-bind/index.html?state=success"><img src="parent-chosen/03-bind/preview-success.png" alt="绑定孩子 · 绑定成功" loading="lazy" /><span>绑定成功</span></a></div>
           </article>
           <article class="card">
             <a class="shot" href="parent-chosen/04-consent/index.html" aria-label="同意与协议">
@@ -200,9 +200,9 @@
         <span class="group-num">03</span>
         <div class="group-title">
           <h2>通知与请假</h2>
-          <p>列表页含空态；表单含校验错误态</p>
+          <p>通知只保留已读与确认；请假列表含空态、表单含校验错误态</p>
         </div>
-        <span class="group-count">5 页</span>
+        <span class="group-count">6 页</span>
       </div>
       <div class="cards">
         
@@ -215,18 +215,29 @@
               <h3>通知列表</h3>
               <p>二级页</p>
             </div>
-            <div class="variants"><a class="variant" href="parent-chosen/06-notice-index/index.html?state=empty"><img src="parent-chosen/06-notice-index/preview-empty.png" alt="通知列表 · 空态" loading="lazy" /><span>空态</span></a></div>
+            <div class="variants"><a class="variant" href="parent-chosen/06-notice-index/index.html?state=empty"><img src="parent-chosen/06-notice-index/preview-empty.png" alt="通知列表 · 空态" loading="lazy" /><span>空态</span></a><a class="variant" href="parent-chosen/06-notice-index/index.html?filter=pending"><img src="parent-chosen/06-notice-index/preview-filter-pending.png" alt="通知列表 · 待我确认筛选" loading="lazy" /><span>待我确认筛选</span></a><a class="variant" href="parent-chosen/06-notice-index/index.html?state=confirmed"><img src="parent-chosen/06-notice-index/preview-confirmed.png" alt="通知列表 · 已确认" loading="lazy" /><span>已确认</span></a></div>
           </article>
           <article class="card">
-            <a class="shot" href="parent-chosen/07-notice-detail/index.html" aria-label="通知详情">
-              <img src="parent-chosen/07-notice-detail/preview.png" alt="通知详情" loading="lazy" />
+            <a class="shot" href="parent-chosen/07-notice-detail/index.html" aria-label="通知详情（只读）">
+              <img src="parent-chosen/07-notice-detail/preview.png" alt="通知详情（只读）" loading="lazy" />
             </a>
             <div class="meta">
               <span class="idx">07</span>
-              <h3>通知详情</h3>
+              <h3>通知详情（只读）</h3>
               <p>二级页</p>
             </div>
             
+          </article>
+          <article class="card">
+            <a class="shot" href="parent-chosen/07a-notice-confirm/index.html" aria-label="确认收到（need_confirm）">
+              <img src="parent-chosen/07a-notice-confirm/preview.png" alt="确认收到（need_confirm）" loading="lazy" />
+            </a>
+            <div class="meta">
+              <span class="idx">07a</span>
+              <h3>确认收到（need_confirm）</h3>
+              <p>二级页</p>
+            </div>
+            <div class="variants"><a class="variant" href="parent-chosen/07a-notice-confirm/index.html?state=confirmed"><img src="parent-chosen/07a-notice-confirm/preview-confirmed.png" alt="确认收到（need_confirm） · 已确认" loading="lazy" /><span>已确认</span></a><a class="variant" href="parent-chosen/07a-notice-confirm/index.html?state=submitting"><img src="parent-chosen/07a-notice-confirm/preview-submitting.png" alt="确认收到（need_confirm） · 提交中" loading="lazy" /><span>提交中</span></a><a class="variant" href="parent-chosen/07a-notice-confirm/index.html?state=error"><img src="parent-chosen/07a-notice-confirm/preview-error.png" alt="确认收到（need_confirm） · 确认失败" loading="lazy" /><span>确认失败</span></a><a class="variant" href="parent-chosen/07a-notice-confirm/index.html?state=revoked"><img src="parent-chosen/07a-notice-confirm/preview-revoked.png" alt="确认收到（need_confirm） · 通知已撤回" loading="lazy" /><span>通知已撤回</span></a></div>
           </article>
           <article class="card">
             <a class="shot" href="parent-chosen/08-leave-index/index.html" aria-label="请假记录">
@@ -268,9 +279,9 @@
         <span class="group-num">04</span>
         <div class="group-title">
           <h2>成长与相册</h2>
-          <p>记录、报告与影像</p>
+          <p>记录与影像；成长报告暂不展示</p>
         </div>
-        <span class="group-count">5 页</span>
+        <span class="group-count">4 页</span>
       </div>
       <div class="cards">
         
@@ -292,17 +303,6 @@
             <div class="meta">
               <span class="idx">13</span>
               <h3>成长相册</h3>
-              <p>二级页</p>
-            </div>
-            
-          </article>
-          <article class="card">
-            <a class="shot" href="parent-chosen/14-growth-report/index.html" aria-label="成长报告">
-              <img src="parent-chosen/14-growth-report/preview.png" alt="成长报告" loading="lazy" />
-            </a>
-            <div class="meta">
-              <span class="idx">14</span>
-              <h3>成长报告</h3>
               <p>二级页</p>
             </div>
             
@@ -335,10 +335,10 @@
       <div class="group-head">
         <span class="group-num">05</span>
         <div class="group-title">
-          <h2>接送与积分</h2>
-          <p>门口场景与激励</p>
+          <h2>接送与授权人</h2>
+          <p>门口场景与授权人管理</p>
         </div>
-        <span class="group-count">4 页</span>
+        <span class="group-count">3 页</span>
       </div>
       <div class="cards">
         
@@ -354,15 +354,15 @@
             
           </article>
           <article class="card">
-            <a class="shot" href="parent-chosen/19-pickup-authorized/index.html" aria-label="可接送人">
-              <img src="parent-chosen/19-pickup-authorized/preview.png" alt="可接送人" loading="lazy" />
+            <a class="shot" href="parent-chosen/19-pickup-authorized/index.html" aria-label="接送管理">
+              <img src="parent-chosen/19-pickup-authorized/preview.png" alt="接送管理" loading="lazy" />
             </a>
             <div class="meta">
               <span class="idx">19</span>
-              <h3>可接送人</h3>
+              <h3>接送管理</h3>
               <p>二级页</p>
             </div>
-            <div class="variants"><a class="variant" href="parent-chosen/19-pickup-authorized/index.html?state=empty"><img src="parent-chosen/19-pickup-authorized/preview-empty.png" alt="可接送人 · 空态" loading="lazy" /><span>空态</span></a><a class="variant" href="parent-chosen/19-pickup-authorized/index.html?state=detail"><img src="parent-chosen/19-pickup-authorized/preview-detail.png" alt="可接送人 · 授权详情" loading="lazy" /><span>授权详情</span></a></div>
+            <div class="variants"><a class="variant" href="parent-chosen/19-pickup-authorized/index.html?state=empty"><img src="parent-chosen/19-pickup-authorized/preview-empty.png" alt="接送管理 · 空态" loading="lazy" /><span>空态</span></a><a class="variant" href="parent-chosen/19-pickup-authorized/index.html?state=detail"><img src="parent-chosen/19-pickup-authorized/preview-detail.png" alt="接送管理 · 授权详情" loading="lazy" /><span>授权详情</span></a></div>
           </article>
           <article class="card">
             <a class="shot" href="parent-chosen/20-pickup-authorized-create/index.html" aria-label="新增授权人">
@@ -375,17 +375,6 @@
             </div>
             
           </article>
-          <article class="card">
-            <a class="shot" href="parent-chosen/24-points/index.html" aria-label="积分与成就">
-              <img src="parent-chosen/24-points/preview.png" alt="积分与成就" loading="lazy" />
-            </a>
-            <div class="meta">
-              <span class="idx">24</span>
-              <h3>积分与成就</h3>
-              <p>二级页</p>
-            </div>
-            
-          </article>
       </div>
     </section>
     <section class="group" id="g6">
@@ -393,44 +382,33 @@
         <span class="group-num">06</span>
         <div class="group-title">
           <h2>任务与班级</h2>
-          <p>亲子任务、班级墙、班级信息与日历</p>
+          <p>v1 只展示记录型任务；任务墙暂不展示</p>
         </div>
-        <span class="group-count">5 页</span>
+        <span class="group-count">4 页</span>
       </div>
       <div class="cards">
         
           <article class="card">
-            <a class="shot" href="parent-chosen/21-tasks/index.html" aria-label="亲子任务">
-              <img src="parent-chosen/21-tasks/preview.png" alt="亲子任务" loading="lazy" />
+            <a class="shot" href="parent-chosen/21-tasks/index.html?fixture=record" aria-label="亲子任务（记录型）">
+              <img src="parent-chosen/21-tasks/preview-record.png" alt="亲子任务（记录型）" loading="lazy" />
             </a>
             <div class="meta">
               <span class="idx">21</span>
-              <h3>亲子任务</h3>
+              <h3>亲子任务（记录型）</h3>
               <p>二级页</p>
             </div>
-            <div class="variants"><a class="variant" href="parent-chosen/21-tasks/index.html?state=empty"><img src="parent-chosen/21-tasks/preview-empty.png" alt="亲子任务 · 空态" loading="lazy" /><span>空态</span></a></div>
+            <div class="variants"><a class="variant" href="parent-chosen/21-tasks/index.html?fixture=record&state=unbound"><img src="parent-chosen/21-tasks/preview-record-unbound.png" alt="亲子任务（记录型） · 未绑定" loading="lazy" /><span>未绑定</span></a><a class="variant" href="parent-chosen/21-tasks/index.html?fixture=record&state=duoduo"><img src="parent-chosen/21-tasks/preview-record-duoduo.png" alt="亲子任务（记录型） · 切换孩子" loading="lazy" /><span>切换孩子</span></a></div>
           </article>
           <article class="card">
-            <a class="shot" href="parent-chosen/22-tasks-detail/index.html" aria-label="任务详情">
-              <img src="parent-chosen/22-tasks-detail/preview.png" alt="任务详情" loading="lazy" />
+            <a class="shot" href="parent-chosen/22-tasks-detail/index.html?fixture=record" aria-label="任务详情（记录型）">
+              <img src="parent-chosen/22-tasks-detail/preview-record-pending.png" alt="任务详情（记录型）" loading="lazy" />
             </a>
             <div class="meta">
               <span class="idx">22</span>
-              <h3>任务详情</h3>
+              <h3>任务详情（记录型）</h3>
               <p>二级页</p>
             </div>
-            
-          </article>
-          <article class="card">
-            <a class="shot" href="parent-chosen/23-tasks-wall/index.html" aria-label="班级墙">
-              <img src="parent-chosen/23-tasks-wall/preview.png" alt="班级墙" loading="lazy" />
-            </a>
-            <div class="meta">
-              <span class="idx">23</span>
-              <h3>班级墙</h3>
-              <p>二级页</p>
-            </div>
-            
+            <div class="variants"><a class="variant" href="parent-chosen/22-tasks-detail/index.html?fixture=record&state=ready"><img src="parent-chosen/22-tasks-detail/preview-record-ready.png" alt="任务详情（记录型） · 记录 · 已填" loading="lazy" /><span>记录 · 已填</span></a><a class="variant" href="parent-chosen/22-tasks-detail/index.html?fixture=record&state=waiting"><img src="parent-chosen/22-tasks-detail/preview-record-waiting.png" alt="任务详情（记录型） · 记录 · 等老师看到" loading="lazy" /><span>记录 · 等老师看到</span></a><a class="variant" href="parent-chosen/22-tasks-detail/index.html?fixture=record&state=responded"><img src="parent-chosen/22-tasks-detail/preview-record-responded.png" alt="任务详情（记录型） · 记录 · 老师回应" loading="lazy" /><span>记录 · 老师回应</span></a><a class="variant" href="parent-chosen/22-tasks-detail/index.html?fixture=record&state=edit"><img src="parent-chosen/22-tasks-detail/preview-record-edit.png" alt="任务详情（记录型） · 记录 · 修改提交" loading="lazy" /><span>记录 · 修改提交</span></a><a class="variant" href="parent-chosen/22-tasks-detail/index.html?fixture=record&state=ended-missing"><img src="parent-chosen/22-tasks-detail/preview-record-ended-missing.png" alt="任务详情（记录型） · 记录 · 已结束未提交" loading="lazy" /><span>记录 · 已结束未提交</span></a><a class="variant" href="parent-chosen/22-tasks-detail/index.html?fixture=record&state=ended-unanswered"><img src="parent-chosen/22-tasks-detail/preview-record-ended-unanswered.png" alt="任务详情（记录型） · 记录 · 已结束未回应" loading="lazy" /><span>记录 · 已结束未回应</span></a><a class="variant" href="parent-chosen/22-tasks-detail/index.html?fixture=record&state=ended-answered"><img src="parent-chosen/22-tasks-detail/preview-record-ended-answered.png" alt="任务详情（记录型） · 记录 · 已结束已回应" loading="lazy" /><span>记录 · 已结束已回应</span></a><a class="variant" href="parent-chosen/22-tasks-detail/index.html?fixture=record&state=unbound"><img src="parent-chosen/22-tasks-detail/preview-record-unbound.png" alt="任务详情（记录型） · 记录 · 未绑定" loading="lazy" /><span>记录 · 未绑定</span></a><a class="variant" href="parent-chosen/22-tasks-detail/index.html?fixture=record&state=missing"><img src="parent-chosen/22-tasks-detail/preview-record-missing.png" alt="任务详情（记录型） · 记录 · 多孩缺交" loading="lazy" /><span>记录 · 多孩缺交</span></a><a class="variant" href="parent-chosen/22-tasks-detail/index.html?fixture=record&state=pending&child=duoduo"><img src="parent-chosen/22-tasks-detail/preview-record-duoduo.png" alt="任务详情（记录型） · 记录 · 朵朵" loading="lazy" /><span>记录 · 朵朵</span></a><a class="variant" href="parent-chosen/22-tasks-detail/index.html?fixture=record&state=waiting-edited"><img src="parent-chosen/22-tasks-detail/preview-record-waiting-edited.png" alt="任务详情（记录型） · 记录 · 已修改" loading="lazy" /><span>记录 · 已修改</span></a><a class="variant" href="parent-chosen/22-tasks-detail/index.html?fixture=record&state=withdrawn"><img src="parent-chosen/22-tasks-detail/preview-record-withdrawn.png" alt="任务详情（记录型） · 记录 · 已撤回" loading="lazy" /><span>记录 · 已撤回</span></a></div>
           </article>
           <article class="card">
             <a class="shot" href="parent-chosen/25-class/index.html" aria-label="班级信息">
@@ -461,7 +439,7 @@
         <span class="group-num">07</span>
         <div class="group-title">
           <h2>档案与设置</h2>
-          <p>资料、反馈与消息</p>
+          <p>资料、设置与消息；反馈暂不展示</p>
         </div>
         <span class="group-count">4 页</span>
       </div>
@@ -474,17 +452,6 @@
             <div class="meta">
               <span class="idx">27</span>
               <h3>幼儿信息</h3>
-              <p>二级页</p>
-            </div>
-            
-          </article>
-          <article class="card">
-            <a class="shot" href="parent-chosen/28-feedback/index.html" aria-label="意见反馈">
-              <img src="parent-chosen/28-feedback/preview.png" alt="意见反馈" loading="lazy" />
-            </a>
-            <div class="meta">
-              <span class="idx">28</span>
-              <h3>意见反馈</h3>
               <p>二级页</p>
             </div>
             
@@ -509,7 +476,18 @@
               <h3>消息</h3>
               <p>二级页</p>
             </div>
-            <div class="variants"><a class="variant" href="parent-chosen/30-messages/index.html?state=empty"><img src="parent-chosen/30-messages/preview-empty.png" alt="消息 · 空态" loading="lazy" /><span>空态</span></a><a class="variant" href="parent-chosen/30-messages/index.html?state=detail"><img src="parent-chosen/30-messages/preview-detail.png" alt="消息 · 消息详情" loading="lazy" /><span>消息详情</span></a></div>
+            <div class="variants"><a class="variant" href="parent-chosen/30-messages/index.html?state=empty"><img src="parent-chosen/30-messages/preview-empty.png" alt="消息 · 空态" loading="lazy" /><span>空态</span></a><a class="variant" href="parent-chosen/30-messages/index.html?child=duoduo"><img src="parent-chosen/30-messages/preview-task-duoduo.png" alt="消息 · 朵朵的任务回应" loading="lazy" /><span>朵朵的任务回应</span></a></div>
+          </article>
+          <article class="card">
+            <a class="shot" href="parent-chosen/32-unavailable/index.html" aria-label="暂未开放">
+              <img src="parent-chosen/32-unavailable/preview.png" alt="暂未开放" loading="lazy" />
+            </a>
+            <div class="meta">
+              <span class="idx">32</span>
+              <h3>暂未开放</h3>
+              <p>二级页</p>
+            </div>
+            
           </article>
       </div>
     </section></main>

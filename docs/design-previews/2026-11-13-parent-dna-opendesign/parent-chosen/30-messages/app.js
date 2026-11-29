@@ -37,6 +37,20 @@
 
   const filterNames = new Set(filters.map((button) => button.dataset.filter));
   const isUnread = (row) => row.dataset.unread === "true";
+  const Demo = window.DemoState;
+  const demoKey = (row) => `message.${row.dataset.messageId}`;
+
+  // 已读同时落到 DOM 和 demo_state：返回列表或重新打开时红点不会复活。
+  const markRead = (row) => {
+    if (!isUnread(row)) return false;
+
+    row.dataset.unread = "false";
+    const dot = row.querySelector(".unread-dot");
+    if (dot) dot.hidden = true;
+    const label = row.querySelector(".unread-label");
+    if (label) label.remove();
+    return true;
+  };
 
   let sheetOpen = false;
   let lastFocused = null;
@@ -81,6 +95,19 @@
   const openSheet = (row) => {
     if (!sheetLayer) return;
 
+    // 「待确认」提醒直接回到通知详情，不在消息抽屉里重复确认动作。
+    if (row.dataset.href) {
+      markRead(row);
+      if (Demo) {
+        const pairs = {};
+        pairs[demoKey(row)] = "read";
+        Demo.commit(pairs);
+      }
+      updateCounts();
+      window.location.href = Demo ? Demo.href(row.dataset.href) : row.dataset.href;
+      return;
+    }
+
     const paragraphs = bodies[row.dataset.messageId] || [];
     const sender = row.querySelector(".msg-sender");
     const avatar = row.querySelector(".avatar");
@@ -100,8 +127,12 @@
       });
     }
 
-    if (isUnread(row)) {
-      row.dataset.unread = "false";
+    if (markRead(row)) {
+      if (Demo) {
+        const pairs = {};
+        pairs[demoKey(row)] = "read";
+        Demo.commit(pairs);
+      }
       updateCounts();
     }
 
@@ -142,14 +173,18 @@
 
   markAllButton?.addEventListener("click", () => {
     let changed = false;
+    const pairs = {};
 
     rows.forEach((row) => {
-      if (!isUnread(row)) return;
-      row.dataset.unread = "false";
+      if (!markRead(row)) return;
+      pairs[demoKey(row)] = "read";
       changed = true;
     });
 
-    if (changed) updateCounts();
+    if (changed) {
+      if (Demo) Demo.commit(pairs);
+      updateCounts();
+    }
   });
 
   sheetLayer?.addEventListener("click", (event) => {
@@ -180,7 +215,28 @@
   backButton?.addEventListener("click", goBack);
   homeButton?.addEventListener("click", goBack);
 
+  // T03：先应用 demo_state 的已读，再进入筛选和计数。
+  if (Demo) {
+    rows.forEach((row) => {
+      if (Demo.get(demoKey(row)) === "read") markRead(row);
+    });
+
+    // 07a 确认后回到消息列表，确认提醒不再显示「待我确认」。
+    if (Demo.get("notice.flu-vaccine") === "confirmed") {
+      const confirmRow = rows.find((row) => row.dataset.messageId === "wanglaoshi-confirm-flu");
+      const badge = confirmRow && confirmRow.querySelector(".msg-badge");
+      if (badge) {
+        badge.textContent = "已确认";
+        badge.classList.remove("msg-badge--pending");
+        badge.classList.add("msg-badge--confirmed");
+      }
+    }
+  }
+
   setFilter("all");
 
-  if (state === "detail" && rows[0]) openSheet(rows[0]);
+  if (state === "detail") {
+    const target = rows.find((row) => !row.dataset.href) || rows[0];
+    if (target) openSheet(target);
+  }
 })();

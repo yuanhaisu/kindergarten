@@ -578,6 +578,25 @@ svg { display: block; }
 
 .task-meta > span:first-child { min-width: 0; }
 
+/* #224：轻量「已修改」——只在提交时间后加一个文本标记，不占标题行。 */
+.edited-mark {
+  margin-left: 6px;
+  color: var(--orange-text);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.edited-mark::before {
+  content: "";
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--orange);
+  vertical-align: 1px;
+}
+
 .task-points {
   flex: none;
   font-size: var(--text-caption);
@@ -776,4 +795,61 @@ svg { display: block; }
     transition-duration: 1ms !important;
     animation-duration: 1ms !important;
   }
+}
+
+/* #88: proposal annotations are review-only; keep them out of the user-facing prototype. */
+.proposal-tag,.proposal-note,.proposal-flag,.proposal-mark,.tag--proposal,.phase-tag,.phase-note,.phase-inline,.spec-note,.notice-foot__proposal{display:none!important}
+
+/* ---------- 轻任务列表 ---------- */
+.page-head { display: block; }
+
+.head-sub {
+  margin: 4px 0 0;
+  font-size: var(--text-caption);
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.tag--done {
+  background: var(--sage-pale);
+  color: var(--fg);
+}
+
+.tag--ended {
+  background: var(--surface-muted);
+  color: var(--muted-on-surface);
+}
+
+.task-row--ended .task-title {
+  color: var(--fg-soft);
+}
+
+.light-link {
+  color: var(--accent-contrast);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.task-row {
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.task-row .task-body {
+  display: block;
+}
+
+.task-chevron {
+  flex: none;
+  color: var(--icon-soft);
+}
+
+.light-note {
+  margin: 20px 2px 0;
+  font-size: var(--text-caption);
+  line-height: 1.6;
+  color: var(--muted);
 }

@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN" data-variant="signup">
+<html lang="zh-CN" data-variant="readonly">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>秋季亲子运动会报名 · 通知</title>
+  <title>秋季亲子运动会安排 · 通知</title>
   <link rel="stylesheet" href="../../_shared/fonts.css" />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -40,37 +40,33 @@
         </svg>
       </button>
       <span class="page-bar__title">通知</span>
-      <span class="proposal-tag" data-od-id="proposal-tag">报名提案</span>
     </header>
 
     <main class="mp-main" id="main">
+      <div class="bc-banner" id="bc-banner" hidden data-od-id="bc-banner">
+        <strong>B/C 参考</strong>
+        <span>报名流程仅作后续能力参考，不在 v1 内。</span>
+      </div>
       <header class="notice-head" data-od-id="notice-head">
-        <p class="overline">园所通知 · 今天 08:30</p>
-        <h1 class="notice-title" data-od-id="notice-title">秋季亲子运动会报名</h1>
+        <p class="overline" id="notice-overline">园所通知 · 今天 08:30</p>
+        <h1 class="notice-title" id="notice-title" data-od-id="notice-title">秋季亲子运动会安排</h1>
         <div class="author" data-od-id="notice-author">
-          <span class="author__avatar" aria-hidden="true">李</span>
+          <span class="author__avatar" id="author-avatar" aria-hidden="true">李</span>
           <div class="author__meta">
-            <p class="author__name">李老师</p>
-            <p class="author__role">小一班 · 班主任</p>
+            <p class="author__name" id="author-name">李老师</p>
+            <p class="author__role" id="author-role">小一班 · 班主任</p>
           </div>
         </div>
       </header>
 
-      <article class="notice-body" data-od-id="notice-body">
+      <article class="notice-body" id="notice-body" data-od-id="notice-body">
         <p>各位家长：</p>
         <p>11 月 14 日（周六）上午 9:00，我们将在幼儿园操场举行秋季亲子运动会，<span class="hl">请一位家长陪同</span>，并提前 10 分钟带孩子到班级集合。</p>
         <p>当天有亲子接力、袋鼠跳和拔河三个项目。孩子穿园服和运动鞋，家长穿方便活动的衣服。</p>
         <p>活动预计 11:30 结束，当天不设午餐，请安排好接回时间。如遇雨天，顺延至下周三同一时间。</p>
       </article>
 
-      <aside class="deadline" data-od-id="deadline-warning">
-        <svg class="deadline__icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-          <path d="M12 4.2 21.2 20H2.8Z"/>
-          <path d="M12 9.5v4.6"/>
-          <path d="M12 17.1h.01"/>
-        </svg>
-        <p class="deadline__text" id="deadline-text">报名截止<strong>本周四 18:00</strong>，逾期不再补报。</p>
-      </aside>
+      <article class="notice-body" id="normal-body" hidden></article>
 
       <section class="attachment" aria-label="通知附件" data-od-id="attachment-card">
         <div class="attachment__thumb" aria-hidden="true">
@@ -97,24 +93,25 @@
       </section>
 
       <div class="notice-foot">
-        <p class="notice-foot__help">如有疑问，可以在班级群里直接问李老师。</p>
-        <p class="notice-foot__proposal" data-od-id="proposal-note">报名提案 · 报名和取消需接入新的报名接口</p>
+        <p class="notice-foot__help" id="notice-help">如有疑问，可以在班级群里直接问李老师。</p>
       </div>
     </main>
 
     <footer class="action-bar" id="action-bar" data-od-id="action-bar">
       <div class="action-bar__meta">
+        <p class="action-bar__status" id="notice-status" hidden data-od-id="notice-status"></p>
         <p class="action-bar__signed" id="signed-note" hidden>已报名 · <time datetime="2026-11-12T10:20">11 月 12 日 10:20</time></p>
-        <p class="action-bar__read" id="read-receipt" data-od-id="read-receipt">32 位家长已读</p>
+        <p class="action-bar__read" id="read-receipt" data-od-id="read-receipt">已读 · <time datetime="2026-11-22T10:20">今天 10:20</time></p>
       </div>
       <div class="action-bar__actions">
         <button class="text-btn action-bar__cancel" id="cancel-signup" type="button" hidden data-od-id="cancel-signup">取消报名</button>
-        <button class="btn btn--primary action-bar__cta" id="signup-cta" type="button" aria-haspopup="dialog" data-od-id="signup-cta">
+        <button class="btn btn--primary action-bar__cta" id="signup-cta" type="button" aria-haspopup="dialog" hidden data-od-id="signup-cta">
           <svg class="action-bar__check" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
             <path d="m5 12.5 4.2 4.2L19 7"/>
           </svg>
           <span class="action-bar__label" id="signup-cta-label">我要报名</span>
         </button>
+        <button class="btn btn--primary action-bar__cta" id="confirm-notice" type="button" hidden data-od-id="confirm-notice">确认参加</button>
       </div>
     </footer>
 
@@ -122,8 +119,8 @@
       <div class="sheet-scrim" id="sheet-scrim"></div>
       <section class="sheet-panel" id="signup-sheet" role="dialog" aria-modal="true" aria-labelledby="signup-sheet-title" aria-describedby="signup-sheet-desc" tabindex="-1" data-od-id="signup-sheet">
         <div class="sheet-handle" aria-hidden="true"></div>
-        <h2 class="sheet-title" id="signup-sheet-title">确认报名</h2>
-        <p class="sheet-desc" id="signup-sheet-desc">报名后可在截止前取消</p>
+        <h2 class="sheet-title" id="signup-sheet-title">报名流程参考</h2>
+        <p class="sheet-desc" id="signup-sheet-desc">用于查看后续报名流程，不影响 v1 使用。</p>
 
         <dl class="signup-facts">
           <div class="signup-facts__row">
@@ -138,10 +135,6 @@
             <dt>陪同</dt>
             <dd>一位家长，提前 10 分钟到班</dd>
           </div>
-          <div class="signup-facts__row">
-            <dt>截止</dt>
-            <dd>本周四 18:00</dd>
-          </div>
         </dl>
 
         <div class="sheet-actions">
@@ -154,6 +147,7 @@
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </div>
 
+  <script src="../../_shared/demo-state.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

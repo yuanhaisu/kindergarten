@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 /**
- * 8 组变体对照页：baseline vs variant。
+ * 7 组变体对照页：baseline vs variant。
+ *
+ * V3 通知报名提案已退役：报名 B/C 只保留在 chosen 07 的 `?variant=signup`，
+ * 由 `_shared/check-bc-notice-signup.mjs` 单独断言，不再重复生成一份变体页。
  *
  *   node _shared/build-variants-gallery.mjs
  *   node _shared/build-variants-gallery.mjs --check
@@ -29,12 +32,6 @@ const groups = [
       { slug: "21-tasks", title: "亲子任务", baseline: "parent/21-tasks", label: "积分提案" },
       { slug: "24-points", title: "积分与成就", baseline: "parent/24-points", label: "任务打卡 +10" },
     ],
-  },
-  {
-    id: "v3-notice-signup",
-    title: "V3 · 通知报名提案",
-    note: "“我要报名/已报名”；需新增报名 API，标“未来提案”。",
-    pages: [{ slug: "07-notice-detail", title: "通知详情", baseline: "parent/07-notice-detail", label: "报名提案" }],
   },
   {
     id: "v4-settings-simple",
@@ -129,7 +126,7 @@ const html = `<!doctype html>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="light" />
-  <title>家长端 · 8 组变体对照</title>
+  <title>家长端 · ${groups.length} 组变体对照</title>
   <link rel="stylesheet" href="_shared/fonts.css" />
   <style>
     :root { --bg:#ECE6D7; --surface:#fff; --fg:#173220; --muted:#55616F; --muted-card:#5E6B7A; --hair:rgba(23,50,32,.1); --serif:"Instrument Serif","Noto Serif SC","Songti SC","STSong","SimSun",Georgia,serif; --sans:"Geist","Inter",-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif; }
@@ -160,8 +157,8 @@ const html = `<!doctype html>
 <body>
   <header class="top">
     <p class="eyebrow">养成星球 · 家长端 · VARIANTS</p>
-    <h1>8 组变体对照</h1>
-    <p class="lede">左边是 31 页 baseline，右边是同一页的变体/提案。变体不替换 baseline；带“提案”的页面需要先改后端契约。共 ${groups.length} 组 / ${totalPages} 页。<a href="index.html">31 页 baseline 画廊 →</a></p>
+    <h1>${groups.length} 组变体对照</h1>
+    <p class="lede">左边是 31 页 baseline，右边是同一页的变体/提案。变体不替换 baseline；带“提案”的页面需要先改后端契约。共 ${groups.length} 组 / ${totalPages} 页。07 报名 B/C 已收口到 chosen 07 的 <code>?variant=signup</code>，不在这里重复出图。<a href="index.html">31 页 baseline 画廊 →</a></p>
   </header>
   ${groupHtml}
   <footer>来源：docs/design-previews/2026-11-13-parent-dna-opendesign · 变体 brief：briefs-variants/ · 生成器：_shared/run-variants.mjs</footer>

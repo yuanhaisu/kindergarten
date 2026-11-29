@@ -39,13 +39,11 @@
         <button class="back-button" type="button" aria-label="返回" data-action="back-settings" data-od-id="settings-back">
           <svg class="icon icon--back" aria-hidden="true"><use href="#i-back" /></svg>
         </button>
-        <span class="page-bar__title">设置</span>
         <span class="page-bar__spacer" aria-hidden="true"></span>
       </header>
 
       <main class="mp-main" id="settings-main" data-od-id="settings-content">
         <header class="settings-head">
-          <p class="proposal-mark" data-od-id="proposal-mark">V4 · 简化提案</p>
           <h1 class="page-title" data-od-id="settings-title">设置</h1>
         </header>
 
@@ -66,49 +64,57 @@
                 <svg class="icon icon--chev" aria-hidden="true"><use href="#i-chev" /></svg>
               </span>
             </button>
-            <button class="setting-row" type="button" data-action="quiet" data-od-id="quiet-hours-row">
+            <div class="setting-row setting-row--static" data-od-id="quiet-hours-row">
               <span class="setting-row__label">免打扰时段</span>
               <span class="setting-row__trailing">
-                <span class="row-value" id="row-quiet-value">20:00–07:30</span>
-                <svg class="icon icon--chev" aria-hidden="true"><use href="#i-chev" /></svg>
+                <span class="row-value">暂未开放</span>
               </span>
-            </button>
+            </div>
           </div>
-          <p class="card-note" data-od-id="quiet-proposal-note">
-            <span class="card-note__dot" aria-hidden="true"></span>
-            提案：需后端补字段
-          </p>
         </section>
 
         <section class="settings-group" aria-labelledby="privacy-heading" data-od-id="privacy-account-group">
           <h2 class="group-title" id="privacy-heading" data-od-id="privacy-settings-heading">隐私与账号</h2>
           <div class="settings-card" data-od-id="privacy-account-card">
-            <button class="setting-row" type="button" data-action="policy" data-od-id="privacy-policy-row">
+            <label class="setting-row setting-row--toggle" for="phone-visibility" data-od-id="phone-visibility-row">
+              <span class="setting-row__label">向老师展示手机号</span>
+              <input class="switch-input" id="phone-visibility" type="checkbox" role="switch" checked />
+            </label>
+            <a class="setting-row" href="../05-policy/index.html?doc=privacy&amp;from=settings" data-od-id="privacy-policy-row">
               <span class="setting-row__label">隐私政策</span>
               <span class="setting-row__trailing">
                 <svg class="icon icon--chev" aria-hidden="true"><use href="#i-chev" /></svg>
               </span>
-            </button>
-            <button class="setting-row" type="button" data-action="terms" data-od-id="user-agreement-row">
+            </a>
+            <a class="setting-row" href="../05-policy/index.html?doc=minor&amp;from=settings" data-od-id="minor-rules-row">
+              <span class="setting-row__label">未成年人个人信息保护规则</span>
+              <span class="setting-row__trailing">
+                <svg class="icon icon--chev" aria-hidden="true"><use href="#i-chev" /></svg>
+              </span>
+            </a>
+            <a class="setting-row" href="../05-policy/index.html?doc=terms&amp;from=settings" data-od-id="user-agreement-row">
               <span class="setting-row__label">用户协议</span>
               <span class="setting-row__trailing">
                 <svg class="icon icon--chev" aria-hidden="true"><use href="#i-chev" /></svg>
               </span>
-            </button>
+            </a>
             <button class="setting-row" type="button" data-action="child" data-od-id="child-info-auth-row">
               <span class="setting-row__label">儿童信息授权管理</span>
               <span class="setting-row__trailing">
                 <svg class="icon icon--chev" aria-hidden="true"><use href="#i-chev" /></svg>
               </span>
             </button>
-            <button class="setting-row setting-row--danger" type="button" data-action="delete" data-od-id="delete-account-row">
+            <div class="setting-row setting-row--danger setting-row--static" data-od-id="delete-account-row">
               <span class="setting-row__label">注销账号</span>
               <span class="setting-row__trailing">
-                <span class="phase-tag">Phase 2</span>
-                <svg class="icon icon--chev" aria-hidden="true"><use href="#i-chev" /></svg>
+                <span class="state-tag state-tag--off">暂未开放</span>
               </span>
-            </button>
+            </div>
           </div>
+          <p class="card-note" data-od-id="class-album-note">
+            <span class="card-note__dot" aria-hidden="true"></span>
+            班级相册默认对同班家长可见；本版本暂不提供家长端关闭入口。
+          </p>
         </section>
 
         <section class="settings-group" aria-labelledby="about-heading" data-od-id="about-group">
@@ -129,23 +135,6 @@
         </section>
 
         <button class="logout-button" type="button" data-action="logout" data-od-id="logout-button">退出登录</button>
-
-        <footer class="spec-note" data-od-id="proposal-note">
-          <p><span class="spec-note__label">简化提案</span> · 当前 API 共 9 项（6 通知 + 2 隐私 + 1 未展示）。<br />免打扰时段为提案：需后端补字段。</p>
-        </footer>
-      </main>
-    </div>
-
-    <div class="mp-view" id="view-doc" hidden>
-      <header class="page-bar" data-od-id="doc-page-bar">
-        <button class="back-button" type="button" aria-label="返回设置" data-action="back-doc" data-od-id="doc-back">
-          <svg class="icon icon--back" aria-hidden="true"><use href="#i-back" /></svg>
-        </button>
-        <span class="page-bar__title">隐私与协议</span>
-        <span class="page-bar__spacer" aria-hidden="true"></span>
-      </header>
-
-      <main class="mp-main doc-main" id="doc-main" data-od-id="doc-content">
       </main>
     </div>
 
@@ -161,52 +150,11 @@
             <span class="toggle-row__label" id="notify-switch-label">接收园所通知</span>
             <button class="switch" id="notify-switch" type="button" role="switch" aria-checked="true" aria-labelledby="notify-switch-label"></button>
           </div>
-          <p class="sheet-note">简化提案 · 原 6 个通知细分项按来源合并为两个总开关。</p>
+          <p class="sheet-note">园所通知和老师消息可以分别开关，关闭后仍可在消息页查看。</p>
         </div>
         <div class="sheet-actions">
           <button class="btn btn--secondary" type="button" data-action="close-sheet">取消</button>
           <button class="btn btn--primary" type="button" id="notify-save">保存</button>
-        </div>
-      </section>
-
-      <section class="sheet" id="sheet-quiet" role="dialog" aria-modal="true" aria-labelledby="quiet-sheet-title" tabindex="-1" data-od-id="quiet-sheet" hidden>
-        <div class="sheet-handle" aria-hidden="true"></div>
-        <h2 class="sheet-title" id="quiet-sheet-title">免打扰时段</h2>
-        <p class="sheet-desc">开启后，这段时间内不推送新的消息通知；消息仍会保留，打开小程序就能看到。</p>
-        <div class="toggle-row">
-          <span class="toggle-row__label" id="quiet-switch-label">开启免打扰</span>
-          <button class="switch" id="quiet-switch" type="button" role="switch" aria-checked="true" aria-labelledby="quiet-switch-label"></button>
-        </div>
-        <div class="time-range" id="quiet-range">
-          <label class="time-field">
-            <span class="field-label">开始</span>
-            <span class="time-input">
-              <svg class="time-input__icon" aria-hidden="true"><use href="#i-clock" /></svg>
-              <input id="quiet-start" type="time" value="20:00" step="300" />
-            </span>
-          </label>
-          <span class="time-sep" aria-hidden="true">—</span>
-          <label class="time-field">
-            <span class="field-label">结束</span>
-            <span class="time-input">
-              <svg class="time-input__icon" aria-hidden="true"><use href="#i-clock" /></svg>
-              <input id="quiet-end" type="time" value="07:30" step="300" />
-            </span>
-          </label>
-        </div>
-        <div class="preset-group">
-          <span class="field-label">常用时段</span>
-          <div class="presets" id="quiet-presets">
-            <button class="preset" type="button" data-start="20:00" data-end="07:30" aria-pressed="true">20:00–07:30</button>
-            <button class="preset" type="button" data-start="21:00" data-end="07:00" aria-pressed="false">21:00–07:00</button>
-            <button class="preset" type="button" data-start="22:00" data-end="08:00" aria-pressed="false">22:00–08:00</button>
-          </div>
-        </div>
-        <p class="field-error" id="quiet-error" role="alert" hidden>开始和结束时间不能相同</p>
-        <p class="phase-note" data-od-id="quiet-phase-note"><span class="phase-note__dot" aria-hidden="true"></span>提案：免打扰时段需后端补字段，当前 API 尚未提供。</p>
-        <div class="sheet-actions">
-          <button class="btn btn--secondary" type="button" data-action="close-sheet">取消</button>
-          <button class="btn btn--primary" type="button" id="quiet-save">保存</button>
         </div>
       </section>
 
@@ -224,32 +172,8 @@
           <div><dt>接送授权人</dt><dd>姓名、关系与联系方式</dd></div>
         </dl>
         <p class="sheet-note">授权范围由园所维护；如需变更或撤回，请联系班主任。</p>
-        <button class="btn btn--secondary btn--block" type="button" data-action="open-policy">查看隐私政策</button>
+        <a class="btn btn--secondary btn--block" href="../05-policy/index.html?doc=privacy&amp;from=settings">查看隐私政策</a>
         <button class="text-btn" type="button" data-action="close-sheet">关闭</button>
-      </section>
-
-      <section class="sheet" id="sheet-delete" role="dialog" aria-modal="true" aria-labelledby="delete-sheet-title" tabindex="-1" data-od-id="delete-account-sheet" hidden>
-        <div class="sheet-handle" aria-hidden="true"></div>
-        <h2 class="sheet-title" id="delete-sheet-title">注销账号</h2>
-        <div class="danger-banner">
-          <svg class="icon icon--alert" aria-hidden="true"><use href="#i-alert" /></svg>
-          <span>注销后无法恢复</span>
-        </div>
-        <p class="sheet-desc">账号注销后，账号数据与孩子的在园记录会一并删除。</p>
-        <ul class="consequences">
-          <li>账号将无法登录，成长记录、通知与消息会一并删除</li>
-          <li>接送授权人与亲属绑定关系将失效</li>
-          <li>如孩子仍在园，需要重新注册并绑定才能接收通知</li>
-        </ul>
-        <label class="ack" for="delete-ack">
-          <input class="ack__input" id="delete-ack" type="checkbox" />
-          <span class="ack__box" aria-hidden="true"><svg class="icon icon--check"><use href="#i-check" /></svg></span>
-          <span class="ack__text">我已了解以上后果</span>
-        </label>
-        <p class="phase-inline"><span class="phase-tag">Phase 2</span><span>账号注销接口尚未接入，本页只展示确认流程。</span></p>
-        <button class="btn btn--danger btn--block" id="delete-submit" type="button" disabled>申请注销</button>
-        <p class="sheet-status" id="delete-status" role="status" aria-live="polite" hidden>Phase 2 接口未接入 · 本次未提交</p>
-        <button class="text-btn" type="button" data-action="close-sheet">再想想</button>
       </section>
 
       <section class="sheet" id="sheet-logout" role="dialog" aria-modal="true" aria-labelledby="logout-sheet-title" tabindex="-1" data-od-id="logout-sheet" hidden>

@@ -1,4 +1,11 @@
 (() => {
+  const backButton = document.querySelector('[data-od-id="album-back"]');
+  if (backButton) {
+    backButton.addEventListener('click', () => {
+      window.location.href = '../11-growth/index.html';
+    });
+  }
+
   const filters = Array.from(document.querySelectorAll(".filter-chip"));
   const months = Array.from(document.querySelectorAll(".album-month"));
   const main = document.querySelector(".mp-main");
