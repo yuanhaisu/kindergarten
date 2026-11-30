@@ -1,0 +1,186 @@
+{
+  "title": "接送管理 · 接送",
+  "h1": [
+    "接送管理"
+  ],
+  "h2": [
+    "还没有添加其他接送人",
+    "历史记录",
+    "赵国强",
+    "删除李静？"
+  ],
+  "h3": [],
+  "bodyText": "10:20 接送 接送管理 可接送人与历史记录，都在这里 可接送人 历史记录 李 李静 已通过 妈妈 · 长期授权 · 138****6721 王 王磊 已通过 爸爸 · 长期授权 · 139****2035 陈 陈秀兰 待审核 外婆 · 137****4418 赵 赵国强 已拒绝 叔叔 · 135****8890 添加授权人 名单有变更时会通知班级老师；新添加的家人需审核通过后才能接走孩子。 赵 赵国强 叔叔 手机号 135****8890 授权类型 长期授权 状态 已拒绝 重新提交 删除",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回接送页"
+    },
+    {
+      "tag": "button",
+      "text": "可接送人",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "历史记录",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "李 李静 已通过 妈妈 · 长期授权 · 138****6721",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-status": "approved"
+    },
+    {
+      "tag": "button",
+      "text": "王 王磊 已通过 爸爸 · 长期授权 · 139****2035",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-status": "approved"
+    },
+    {
+      "tag": "button",
+      "text": "陈 陈秀兰 待审核 外婆 · 137****4418",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-status": "pending"
+    },
+    {
+      "tag": "button",
+      "text": "赵 赵国强 已拒绝 叔叔 · 135****8890",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-status": "rejected"
+    },
+    {
+      "tag": "button",
+      "text": "添加授权人",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "关闭详情"
+    },
+    {
+      "tag": "button",
+      "text": "重新提交",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "删除",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "html",
+      "text": "10:20 接送 接送管理 可接送人与历史记录，都在这里 可接送人 历史记录 李 李静 已通过 妈妈 · 长期授权 · 138****6721 王 王磊 已通过 爸爸 · 长期授权 · 139****2035 陈 陈秀兰 待审核 外婆 · 137****4418 赵 赵国强 已拒绝 叔叔 · 135****8890 添加授权人 名单有变更时会通知班级老师；新"
+    },
+    {
+      "tag": "div",
+      "text": "10:20 接送 接送管理 可接送人与历史记录，都在这里 可接送人 历史记录 李 李静 已通过 妈妈 · 长期授权 · 138****6721 王 王磊 已通过 爸爸 · 长期授权 · 139****2035 陈 陈秀兰 待审核 外婆 · 137****4418 赵 赵国强 已拒绝 叔叔 · 135****8890 添加授权人 名单有变更时会通知班级老师；新"
+    },
+    {
+      "tag": "div",
+      "text": "接送"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "header",
+      "text": "接送管理 可接送人与历史记录，都在这里"
+    },
+    {
+      "tag": "button",
+      "text": "可接送人"
+    },
+    {
+      "tag": "button",
+      "text": "历史记录"
+    },
+    {
+      "tag": "div",
+      "text": "李 李静 已通过 妈妈 · 长期授权 · 138****6721 王 王磊 已通过 爸爸 · 长期授权 · 139****2035 陈 陈秀兰 待审核 外婆 · 137****4418 赵 赵国强 已拒绝 叔叔 · 135****8890 添加授权人 名单有变更时会通知班级老师；新添加的家人需审核通过后才能接走孩子。"
+    },
+    {
+      "tag": "section",
+      "text": "李 李静 已通过 妈妈 · 长期授权 · 138****6721 王 王磊 已通过 爸爸 · 长期授权 · 139****2035 陈 陈秀兰 待审核 外婆 · 137****4418 赵 赵国强 已拒绝 叔叔 · 135****8890"
+    },
+    {
+      "tag": "button",
+      "text": "李 李静 已通过 妈妈 · 长期授权 · 138****6721",
+      "data-status": "approved"
+    },
+    {
+      "tag": "button",
+      "text": "王 王磊 已通过 爸爸 · 长期授权 · 139****2035",
+      "data-status": "approved"
+    },
+    {
+      "tag": "button",
+      "text": "陈 陈秀兰 待审核 外婆 · 137****4418",
+      "data-status": "pending"
+    },
+    {
+      "tag": "button",
+      "text": "赵 赵国强 已拒绝 叔叔 · 135****8890",
+      "data-status": "rejected"
+    },
+    {
+      "tag": "button",
+      "text": "添加授权人"
+    },
+    {
+      "tag": "aside",
+      "text": "名单有变更时会通知班级老师；新添加的家人需审核通过后才能接走孩子。"
+    },
+    {
+      "tag": "div",
+      "text": ""
+    },
+    {
+      "tag": "section",
+      "text": "赵 赵国强 叔叔 手机号 135****8890 授权类型 长期授权 状态 已拒绝 重新提交 删除"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": "重新提交"
+    },
+    {
+      "tag": "button",
+      "text": "删除"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/19-pickup-authorized/index.html?state=detail-rejected",
+  "state": {
+    "id": "detail-rejected",
+    "query": "state=detail-rejected",
+    "kind": "review"
+  },
+  "screenshot": "docs/product/evidence/parent-19-pickup-authorized/detail-rejected.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

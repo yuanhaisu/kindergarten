@@ -1,0 +1,94 @@
+{
+  "title": "接送管理 · 接送",
+  "h1": [
+    "接送管理"
+  ],
+  "h2": [
+    "还没有添加其他接送人",
+    "历史记录",
+    "李静",
+    "删除李静？"
+  ],
+  "h3": [],
+  "bodyText": "10:20 接送 接送管理 可接送人与历史记录，都在这里 可接送人 历史记录 历史记录 近 30 天 11 月 11 日 周三 送入 妈妈 （母亲） 07:55 接走 爸爸 （父亲） 17:32 11 月 10 日 周二 送入 妈妈 （母亲） 08:01 接走 妈妈 （母亲） 16:48 11 月 7 日 周六 送入 爸爸 （父亲） 07:47 接走 妈妈 （母亲） 17:10",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回接送页"
+    },
+    {
+      "tag": "button",
+      "text": "可接送人",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "历史记录",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "html",
+      "text": "10:20 接送 接送管理 可接送人与历史记录，都在这里 可接送人 历史记录 历史记录 近 30 天 11 月 11 日 周三 送入 妈妈 （母亲） 07:55 接走 爸爸 （父亲） 17:32 11 月 10 日 周二 送入 妈妈 （母亲） 08:01 接走 妈妈 （母亲） 16:48 11 月 7 日 周六 送入 爸爸 （父亲） 07:47 接走 妈妈 "
+    },
+    {
+      "tag": "div",
+      "text": "10:20 接送 接送管理 可接送人与历史记录，都在这里 可接送人 历史记录 历史记录 近 30 天 11 月 11 日 周三 送入 妈妈 （母亲） 07:55 接走 爸爸 （父亲） 17:32 11 月 10 日 周二 送入 妈妈 （母亲） 08:01 接走 妈妈 （母亲） 16:48 11 月 7 日 周六 送入 爸爸 （父亲） 07:47 接走 妈妈 "
+    },
+    {
+      "tag": "div",
+      "text": "接送"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "header",
+      "text": "接送管理 可接送人与历史记录，都在这里"
+    },
+    {
+      "tag": "button",
+      "text": "可接送人"
+    },
+    {
+      "tag": "button",
+      "text": "历史记录"
+    },
+    {
+      "tag": "section",
+      "text": "历史记录 近 30 天 11 月 11 日 周三 送入 妈妈 （母亲） 07:55 接走 爸爸 （父亲） 17:32 11 月 10 日 周二 送入 妈妈 （母亲） 08:01 接走 妈妈 （母亲） 16:48 11 月 7 日 周六 送入 爸爸 （父亲） 07:47 接走 妈妈 （母亲） 17:10"
+    },
+    {
+      "tag": "article",
+      "text": "11 月 11 日 周三 送入 妈妈 （母亲） 07:55 接走 爸爸 （父亲） 17:32"
+    },
+    {
+      "tag": "article",
+      "text": "11 月 10 日 周二 送入 妈妈 （母亲） 08:01 接走 妈妈 （母亲） 16:48"
+    },
+    {
+      "tag": "article",
+      "text": "11 月 7 日 周六 送入 爸爸 （父亲） 07:47 接走 妈妈 （母亲） 17:10"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/19-pickup-authorized/index.html?state=history",
+  "state": {
+    "id": "history",
+    "query": "state=history",
+    "kind": "review"
+  },
+  "screenshot": "docs/product/evidence/parent-19-pickup-authorized/history.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}
