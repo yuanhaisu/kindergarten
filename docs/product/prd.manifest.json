@@ -330,10 +330,10 @@
         { "id": "network", "query": "state=network", "kind": "review" }
       ],
       "stateStatus": "notes",
-      "params": ["invite_code（承载学号）", "student_no"],
+      "params": ["student_no"],
       "contract": { "files": ["backend/api/api-common.md", "backend/api/api-parent/09-student.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "仅家长角色加绑孩子；待绑定账号调用返回 403/40302；重复绑定是独立错误态（#217）；成功态不显示关系。"
+      "notes": "仅家长角色加绑孩子；待绑定账号调用返回 403/40302；零孩子家长可直接加绑；重复绑定是独立错误态（#217）；成功态不显示关系。"
     },
     {
       "id": "parent/04-consent",

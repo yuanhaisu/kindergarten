@@ -2,7 +2,7 @@
 /**
  * 绑定孩子 · 把「填一个码」做成一次有把握的仪式
  *
- * 只有邀请码一个字段；手机号授权在家长首页，与本页无关。
+ * 只有学号一个字段；手机号授权在家长首页，与本页无关。
  * 缺项 / 校验 / 提交 / 服务端失败四种句子都固定在同一块输入区播报，
  * 不用转瞬即逝的 toast 承载失败原因。
  */
@@ -21,15 +21,15 @@ const ICON = {
   check: "\u{eb7b}" // check-line
 }
 
-const MIN_LENGTH = 6
-const MAX_LENGTH = 20
+const MIN_LENGTH = 1
+const MAX_LENGTH = 32
 
 const GUIDE = [
   {
     index: "01",
-    title: "学号就是邀请码",
+    title: "用学号绑定",
     // helper 已经交代来源，这里只补「学号」这层新信息，避免同一句说两遍
-    text: "孩子在园里的学号就是邀请码。"
+    text: "学号由班级老师提供，输入后即可绑定孩子。"
   },
   {
     index: "02",
@@ -39,7 +39,7 @@ const GUIDE = [
   {
     index: "03",
     title: "提示无效怎么办",
-    text: "先确认是否已绑过这个孩子，再联系班级老师核对邀请码。"
+    text: "先确认是否已绑过这个孩子，再联系班级老师核对学号。"
   }
 ]
 
@@ -67,12 +67,13 @@ const showRefill = computed(() => errorKind.value === "server" && refillable.val
 const reportText = computed(() => {
   if (errorMessage.value) return errorMessage.value
   if (hintMessage.value) return hintMessage.value
-  return "邀请码由班级老师提供，每位孩子一个"
+  return "学号由班级老师提供，每位孩子一个"
 })
 
 function normalizeCode(value) {
+  // 学号允许大小写（契约 ^[A-Za-z0-9_-]{1,32}$），不能像旧邀请码那样统一转大写，
+  // 否则后端按 student_no 精确匹配会查不到。
   return String(value || "")
-    .toUpperCase()
     .replace(/\s+/g, "")
     .slice(0, MAX_LENGTH)
 }
@@ -85,7 +86,7 @@ function clearError() {
 
 function showClientError() {
   errorKind.value = "client"
-  errorMessage.value = `邀请码至少 ${MIN_LENGTH} 位`
+  errorMessage.value = "请输入学号"
   hintMessage.value = ""
   refillable.value = false
 }
@@ -122,7 +123,7 @@ async function submitCode(raw, { fromScan = false } = {}) {
   if (!code) {
     clearError()
     hintMessage.value = ""
-    uni.showToast({ title: "请输入邀请码", icon: "none" })
+    uni.showToast({ title: "请输入学号", icon: "none" })
     return
   }
 
@@ -214,7 +215,7 @@ onUnload(() => {
       <view class="bind-hero">
         <view class="hero-copy">
           <text class="hero-title">认领孩子</text>
-          <text class="hero-desc">输入老师提供的邀请码，或扫描二维码绑定</text>
+          <text class="hero-desc">输入老师提供的学号，或扫描二维码绑定</text>
         </view>
         <!-- 设计稿的亲子连接图是内联 SVG；WXML 不允许，用同心轨道 + 星核转写 -->
         <view class="hero-art" aria-hidden="true">
@@ -225,11 +226,11 @@ onUnload(() => {
         </view>
       </view>
 
-      <!-- ===== 表单卡：邀请码是唯一动作 ===== -->
+      <!-- ===== 表单卡：学号是唯一动作 ===== -->
       <view class="bind-card">
         <view class="field-block" :class="{ 'is-busy': loading }">
           <view class="field-heading">
-            <text class="field-label">邀请码</text>
+            <text class="field-label">学号</text>
             <text class="field-count">{{ codeLength }}/{{ MAX_LENGTH }}</text>
           </view>
 
@@ -237,7 +238,7 @@ onUnload(() => {
             class="invite-input"
             :class="{ 'is-error': errorKind !== '', 'is-focused': focused }"
             :value="inviteCode"
-            placeholder="请输入邀请码"
+            placeholder="请输入学号"
             placeholder-class="invite-placeholder"
             :maxlength="MAX_LENGTH"
             :disabled="locked"
@@ -268,7 +269,7 @@ onUnload(() => {
           <view v-if="!loading" class="submit-meta">
             <view v-if="showCtaHint" class="cta-hint">
               <view class="cta-dot" />
-              <text>还差邀请码</text>
+              <text>还差学号</text>
             </view>
             <view v-if="showRefill" class="refill-btn" @click="refill">
               <text class="refill-icon">{{ ICON.refresh }}</text>
@@ -293,7 +294,7 @@ onUnload(() => {
 
       <!-- ===== 说明卡：解释关系，而不是重复 helper ===== -->
       <view class="guide-card">
-        <text class="guide-title">关于邀请码</text>
+        <text class="guide-title">关于学号</text>
         <view class="guide-list">
           <view v-for="item in GUIDE" :key="item.index" class="guide-item">
             <text class="guide-index">{{ item.index }}</text>
