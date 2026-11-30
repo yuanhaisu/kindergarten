@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generatedAt": "2026-11-29",
   "updatedAt": "2026-11-30",
-  "status": "P2-login-consent",
+  "status": "P2-class-module",
   "designBaseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd",
@@ -134,7 +134,23 @@
       "parent.policy.settings_entry",
       "parent.policy.doc_anchor_nav",
       "parent.policy.website_version_field",
-      "parent.policy.class_album_share_wording"
+      "parent.policy.class_album_share_wording",
+      "parent.class.kindergarten_name",
+      "parent.class.classroom",
+      "parent.class.hours",
+      "parent.class.teacher_subject",
+      "parent.class.teacher_phone_unmasked",
+      "parent.class.empty_error_states",
+      "parent.calendar.notice_link",
+      "parent.calendar.change_summary_ui",
+      "parent.calendar.event_type_mapping",
+      "parent.calendar.multi_event_day",
+      "parent.calendar.all_day_display",
+      "parent.calendar.month_range",
+      "parent.calendar.remaining_count",
+      "parent.calendar.return_state",
+      "parent.calendar.loading_error_states",
+      "parent.calendar.multi_child"
     ],
     "weather": "设计稿保留「晴」，生产不新增天气接口、不展示天气。",
     "note": "这些是 P1 试点后确认的 PRD 口径；P2 页面按此写入，契约实现另行排期。"
@@ -645,13 +661,19 @@
       "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/25-class",
       "scope": "v1",
       "states": [
-        { "id": "default", "query": "", "kind": "default" }
+        { "id": "default", "query": "", "kind": "default" },
+        {
+          "id": "calling",
+          "query": "",
+          "kind": "review",
+          "actions": [{ "click": "[data-call=\"李老师\"]" }]
+        }
       ],
-      "stateStatus": "inventory",
+      "stateStatus": "notes",
       "params": ["demo_state"],
       "contract": { "files": ["backend/api/api-parent/08-class.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "班级信息与教师展示。"
+      "notes": "班级信息与教师展示；呼叫按钮设计只弹 toast，生产需 wx.makePhoneCall，契约手机号为脱敏值。"
     },
     {
       "id": "parent/26-calendar",
@@ -663,13 +685,31 @@
       "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/26-calendar",
       "scope": "v1",
       "states": [
-        { "id": "default", "query": "", "kind": "default" }
+        { "id": "default", "query": "", "kind": "default" },
+        {
+          "id": "sports-day",
+          "query": "",
+          "kind": "review",
+          "actions": [{ "click": "[data-date=\"2026-11-14\"]" }]
+        },
+        {
+          "id": "empty-month",
+          "query": "",
+          "kind": "review",
+          "actions": [{ "click": "#month-prev" }]
+        },
+        {
+          "id": "no-plan-day",
+          "query": "",
+          "kind": "review",
+          "actions": [{ "click": "[data-date=\"2026-11-15\"]" }]
+        }
       ],
-      "stateStatus": "inventory",
+      "stateStatus": "notes",
       "params": ["from=26", "demo_state"],
       "contract": { "files": ["backend/api/api-parent/08-class.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "11/14 运动会议程卡 → 07 时带 from=26，返回 26。"
+      "notes": "11/14 运动会议程卡 → 07 时带 from=26，返回 26；月切换与选日为交互态（actions），无独立 URL。"
     },
     {
       "id": "parent/27-student",

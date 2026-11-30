@@ -1,0 +1,106 @@
+{
+  "title": "班级信息 · 小一班",
+  "h1": [
+    "小一班"
+  ],
+  "h2": [
+    "班级老师"
+  ],
+  "h3": [],
+  "bodyText": "10:20 班级信息 小一班 阳光幼儿园 · 28 名幼儿 班级 小一班 教室 教学楼 2 层 203 在园时间 07:30–17:00 班级老师 2 位 李 李老师 主班 · 语言 王 王老师 配班 · 艺术 有疑问请先联系班级老师 正在呼叫李老师",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回上一页",
+      "data-action": "back"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "拨打李老师电话"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "拨打王老师电话"
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 班级信息 小一班 阳光幼儿园 · 28 名幼儿 班级 小一班 教室 教学楼 2 层 203 在园时间 07:30–17:00 班级老师 2 位 李 李老师 主班 · 语言 王 王老师 配班 · 艺术 有疑问请先联系班级老师 正在呼叫李老师"
+    },
+    {
+      "tag": "header",
+      "text": "班级信息"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "data-action": "back"
+    },
+    {
+      "tag": "header",
+      "text": "小一班 阳光幼儿园 · 28 名幼儿"
+    },
+    {
+      "tag": "h1",
+      "text": "小一班"
+    },
+    {
+      "tag": "section",
+      "text": "班级 小一班 教室 教学楼 2 层 203 在园时间 07:30–17:00"
+    },
+    {
+      "tag": "section",
+      "text": "班级老师 2 位 李 李老师 主班 · 语言 王 王老师 配班 · 艺术"
+    },
+    {
+      "tag": "h2",
+      "text": "班级老师"
+    },
+    {
+      "tag": "li",
+      "text": "李 李老师 主班 · 语言"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "li",
+      "text": "王 王老师 配班 · 艺术"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "footer",
+      "text": "有疑问请先联系班级老师"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/25-class/index.html",
+  "state": {
+    "id": "calling",
+    "query": "",
+    "kind": "review",
+    "actions": [
+      {
+        "click": "[data-call=\"李老师\"]"
+      }
+    ]
+  },
+  "screenshot": "docs/product/evidence/parent-25-class/calling.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

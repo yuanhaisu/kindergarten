@@ -887,6 +887,60 @@
       ],
       "reviewedAt": "2026-11-30",
       "reason": "评审修订：正文源/policyVersion 现状、撤回缺口、相册口径（05）"
+    },
+    "parent/25-class": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/25-class",
+        "hash": "7e4ef670e91e193fdbf4f6723c4b222637a31264179cf880a23ea46776204b07",
+        "files": {
+          "index.html": "25ec2a178af4af3330b3950bda21f1bf6b53bce3275eae75806d10e061d74756",
+          "styles.css": "2c5af7e768f9bf5854a318a674914ea975c482ec12f38211c510c4d657fe258d",
+          "app.js": "7bf360cd96f59d3af00dd2d7df282b88b7738c70562980b81bac9ed449ade8e0",
+          "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-25-class.md",
+        "hash": "01a7796932c800402911f6bf77236fc9a022f7c5fed4c161ffe80d65bd8c3608"
+      },
+      "contracts": {
+        "backend/api/api-parent/08-class.md": "7a9728d13a6d647a818728858e92895adfb67cd31877debf39d4e47984a9987a"
+      },
+      "states": [
+        "default",
+        "calling"
+      ],
+      "reviewedAt": "2026-11-30",
+      "reason": "P2 班级模块：按 design-v1.0.2 完成班级信息 PRD（25）"
+    },
+    "parent/26-calendar": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/26-calendar",
+        "hash": "85f4515a428cc1790e1678d7f4e488723553422b9361c05a96263e7b9825b5b3",
+        "files": {
+          "index.html": "810f5f5b78f1847b0d6af34948bc1135e52ab703dcc7219e7dff398d31a42bb2",
+          "styles.css": "b184c6fa08b53c705fe7fbf1c990d073dca0f8beb7e0bba575335e981a60ce3d",
+          "app.js": "3fbfa308c2b1d19ef0c7e1a6de04e4c856b61d22c3233feb704c6cce55a3e092",
+          "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-26-calendar.md",
+        "hash": "b4a83bf3790f3a051abd125ce4c58d507b1287a620a7db94ddba7b6c22a549d8"
+      },
+      "contracts": {
+        "backend/api/api-parent/08-class.md": "7a9728d13a6d647a818728858e92895adfb67cd31877debf39d4e47984a9987a"
+      },
+      "states": [
+        "default",
+        "sports-day",
+        "empty-month",
+        "no-plan-day"
+      ],
+      "reviewedAt": "2026-11-30",
+      "reason": "P2 班级模块：按 design-v1.0.2 完成班级日历 PRD（26）"
     }
   }
 }

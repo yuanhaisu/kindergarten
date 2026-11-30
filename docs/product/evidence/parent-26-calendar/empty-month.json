@@ -1,0 +1,90 @@
+{
+  "title": "班级日历 · 养成星球",
+  "h1": [
+    "2026 年 10 月"
+  ],
+  "h2": [
+    "今天"
+  ],
+  "h3": [],
+  "bodyText": "10:20 班级日历 今天 ‹ 2026 年 10 月 › 本月暂无安排 切回 2026 年 11 月查看班级日历。 活动 家长会 假期 本月还有 3 场活动",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "今天",
+      "disabled": true,
+      "ariaLabel": "回到今天，11 月 12 日"
+    },
+    {
+      "tag": "button",
+      "text": "‹",
+      "disabled": true,
+      "ariaLabel": "上一个月"
+    },
+    {
+      "tag": "button",
+      "text": "›",
+      "disabled": false,
+      "ariaLabel": "下一个月"
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20"
+    },
+    {
+      "tag": "header",
+      "text": "班级日历 今天"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": "今天"
+    },
+    {
+      "tag": "main",
+      "text": "‹ 2026 年 10 月 › 本月暂无安排 切回 2026 年 11 月查看班级日历。 活动 家长会 假期 本月还有 3 场活动"
+    },
+    {
+      "tag": "h1",
+      "text": "2026 年 10 月"
+    },
+    {
+      "tag": "ul",
+      "text": "活动 家长会 假期"
+    },
+    {
+      "tag": "footer",
+      "text": "本月还有 3 场活动"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/26-calendar/index.html",
+  "state": {
+    "id": "empty-month",
+    "query": "",
+    "kind": "review",
+    "actions": [
+      {
+        "click": "#month-prev"
+      }
+    ]
+  },
+  "screenshot": "docs/product/evidence/parent-26-calendar/empty-month.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

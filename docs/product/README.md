@@ -2,9 +2,9 @@
 
 - 日期：2026-11-29（2026-11-30 按评审修正）
 - 设计基线：`design-v1.0.2` / `eadbf0bd`（含 08b 通知 207 发送失败文案修复）
-- 状态：**P0-P2 完成：家长 22/29 页、老师 8/8 页；161 个设计状态；lock 覆盖 30 页**
+- 状态：**P0-P2 完成：家长 24/29 页、老师 8/8 页；167 个设计状态；lock 覆盖 32 页**
 - 唯一范围清单：`prd.manifest.json`
-- 已完成：家长 `01/02/03/04/05/06/07/07a/08/09/10/11/12/13/15/16/17/18/19/20/21/22`；老师 `01/02/08/08a/08b/09/10/10a`
+- 已完成：家长 `01/02/03/04/05/06/07/07a/08/09/10/11/12/13/15/16/17/18/19/20/21/22/25/26`；老师 `01/02/08/08a/08b/09/10/10a`
 
 ## 这一步解决了什么
 
@@ -34,7 +34,8 @@
   "group": "核心页面",
   "design": "docs/design-previews/.../parent-chosen/01-home",
   "scope": "v1 | hidden | baseline",
-  "states": [{ "id": "default", "query": "", "kind": "default|contract|v1|review|bc|fixture" }],
+  "states": [{ "id": "default", "query": "", "kind": "default|contract|v1|review|bc|fixture",
+               "actions": [{ "click": "<selector>", "wait_ms": 300 }] }],
   "stateStatus": "inventory | notes | frozen",
   "params": ["from=01", "record=tableware", "demo_state"],
   "contract": { "files": ["backend/api/..."], "status": "todo|baseline-frozen|hidden-frozen|none" },
@@ -46,6 +47,7 @@
 约定：
 
 - `scope=v1` 才进 PRD 正文与 v1 覆盖率；`hidden` / `baseline` 只做存在性与冻结校验。
+- 无独立 URL 的交互态用 `states[].actions` 记录点击路径；evidence 的 `url` 仍是页面默认地址，PRD 写交互路径而非深链。
 - `states[].kind=contract` 与顶层 `contractStates` 对齐，共 13 条；`review` / `bc` / `fixture` 不计入 13。
 - `07-notice-detail?variant=signup` 是 B/C 参考深链，**不是 v1 页面**；`07a` 是独立 v1 页面。
 - 老师端 10 / 10a 的 B/C 状态标 `kind=bc`，不进入 v1 验收。
@@ -179,9 +181,28 @@
 6. **撤回授权无接口**：04/05 文案承诺「随时可以收回/撤回授权」，契约只有 `GET|POST /common/consent`，没有撤回端点。
 7. **班级相册口径冲突**：05 写「本版本无家长端关闭入口」，官网 `privacy` 写「班内共享默认开启，家长可随时撤回」；法务定稿前需统一设计/PRD/官网。
 
+## P2 班级模块（2026-11-30）
+
+- 页面：家长 `25-class` / `26-calendar`，共 2 页。
+- 抓取 6 个状态；累计 **167 个状态**；0 console/page error，无横向溢出。
+- 新增 `states[].actions`：无独立 URL 的交互态（呼叫 toast、选日、切月）按点击路径截图。
+- PRD：`prd/pages/parent-25-class.md`、`parent-26-calendar.md`。
+- `prd.lock.json` 现覆盖 **32 页**；`--check` PASS。
+
+**关键发现**：
+
+1. **25 缺信息字段**：契约无教室、在园时间、园所名、老师学科；设计有，需补或改口径。
+2. **25 电话脱敏不可拨**：`teachers[].phone` 是 `138****1234`，`wx.makePhoneCall` 需完整号码；需补字段或呼叫接口。
+3. **25 入口未接**：31「班级信息」行是 `href="#"`；空/错态也未设计。
+4. **26 通知跳转无来源 id**：11/14 议程卡链到 07，契约明确不返回 `notice_id`；需补 `notice_id` 或路由字段。
+5. **26 `change_summary` 无设计**：契约支持变更提示窗口，设计没有 banner。
+6. **26 事件类型/多事件/全天**：设计图例为活动/家长会/假期，契约样例 `activity`/`checkup`；同日多事件、`is_all_day` 均未设计。
+7. **26 空月页脚缺陷**：切到 10 月后仍显示「本月还有 3 场活动」，生产必须按当前月与今天重算。
+8. **26 返回丢状态**：07 返回 26 会重置到今天；选中日未保留。
+
 ## 还没做（后续阶段）
 
-1. **家长端剩余**：家长 v1 还剩 **7 页**（25/26/27/29/30/31/32）；老师端 8/8 已完成。
+1. **家长端剩余**：家长 v1 还剩 **5 页**（27/29/30/31/32）；老师端 8/8 已完成。
 2. **P3 门禁**：把 `prd-lock --check` 挂 CI（与 `design:check` 并列）；设计/PRD/契约变更需 `--accept --reason`。
 3. **P4 追溯**：`P-xx → I-xx → backend/api/ → AC/TC`，可映射到 DocGuard anchors，或先用 YAML/JSON 自管。
 
