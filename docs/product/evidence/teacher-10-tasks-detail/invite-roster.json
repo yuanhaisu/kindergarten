@@ -345,13 +345,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail/index.html?state=invite-roster",
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail/index.html?state=invite-roster",
   "state": {
     "id": "invite-roster",
     "query": "state=invite-roster",
     "kind": "v1"
   },
-  "screenshot": "docs\\product\\evidence\\teacher-10-tasks-detail\\invite-roster.png",
+  "screenshot": "docs/product/evidence/teacher-10-tasks-detail/invite-roster.png",
   "consoleErrors": [],
   "pageErrors": []
 }

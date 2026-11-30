@@ -121,13 +121,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10a-tasks-create/index.html?id=301&state=updated",
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10a-tasks-create/index.html?id=301&state=updated",
   "state": {
     "id": "updated",
     "query": "id=301&state=updated",
     "kind": "v1"
   },
-  "screenshot": "docs\\product\\evidence\\teacher-10a-tasks-create\\updated.png",
+  "screenshot": "docs/product/evidence/teacher-10a-tasks-create/updated.png",
   "consoleErrors": [],
   "pageErrors": []
 }

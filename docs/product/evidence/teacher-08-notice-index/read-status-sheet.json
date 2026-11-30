@@ -272,13 +272,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08-notice-index/index.html?state=read-status-sheet",
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08-notice-index/index.html?state=read-status-sheet",
   "state": {
     "id": "read-status-sheet",
     "query": "state=read-status-sheet",
     "kind": "v1"
   },
-  "screenshot": "docs\\product\\evidence\\teacher-08-notice-index\\read-status-sheet.png",
+  "screenshot": "docs/product/evidence/teacher-08-notice-index/read-status-sheet.png",
   "consoleErrors": [],
   "pageErrors": []
 }

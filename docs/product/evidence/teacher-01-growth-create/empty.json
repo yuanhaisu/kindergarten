@@ -82,13 +82,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-19-teacher-dna-validation/teacher/01-growth-create/index.html",
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/01-growth-create/index.html",
   "state": {
     "id": "empty",
     "query": "",
     "kind": "default"
   },
-  "screenshot": "docs\\product\\evidence\\teacher-01-growth-create\\empty.png",
+  "screenshot": "docs/product/evidence/teacher-01-growth-create/empty.png",
   "consoleErrors": [],
   "pageErrors": []
 }

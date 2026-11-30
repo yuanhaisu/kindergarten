@@ -1,10 +1,10 @@
-# 产品文档 v1 · P0 范围对账
+# 产品文档 v1 · 内部 PRD 基线
 
-- 日期：2026-11-29
+- 日期：2026-11-29（2026-11-30 按评审修正）
 - 设计基线：`design-v1.0.2` / `eadbf0bd`（含 08b 通知 207 发送失败文案修复）
-- 状态：**P0 范围对账 + P1 两页试点完成；其余 v1 页待 P2**
+- 状态：**P0-P2 完成：家长 6/29 页、老师 8/8 页；114 个设计状态；lock 覆盖 14 页**
 - 唯一范围清单：`prd.manifest.json`
-- 试点页：家长 `01-home`、老师 `09-tasks-index`
+- 已完成：家长 `01/06/07/07a/21/22`；老师 `01/02/08/08a/08b/09/10/10a`
 
 ## 这一步解决了什么
 
@@ -72,7 +72,7 @@
 - 页面：家长 `06-notice-index` / `07-notice-detail` / `07a-notice-confirm` + 老师 `08-notice-index` / `08a-notice-detail` / `08b-notice-receipts`，共 6 页。
 - 抓取 39 个通知状态；0 console/page error；无横向溢出。
 - PRD：`prd/pages/parent-06-notice-index.md`、`parent-07-notice-detail.md`、`parent-07a-notice-confirm.md`、`teacher-08-notice-index.md`、`teacher-08a-notice-detail.md`、`teacher-08b-notice-receipts.md`。
-- `prd.lock.json` 现覆盖 8 页（P1 2 + P2 6）；`--check` PASS。
+- `prd.lock.json` 当时覆盖 8 页（P1 2 + P2 6）；`--check` PASS。当前 14 页见 P2 任务/老师端收尾。
 - manifest 补充：08 默认 6 条通知；207 发送失败只在 `?variant=failed`，已新增 `failed-variant`（08）与 `failed`（08a）状态。
 
 **P2 关键发现**：

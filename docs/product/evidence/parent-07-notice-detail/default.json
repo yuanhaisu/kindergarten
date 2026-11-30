@@ -82,13 +82,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/07-notice-detail/index.html",
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/07-notice-detail/index.html",
   "state": {
     "id": "default",
     "query": "",
     "kind": "default"
   },
-  "screenshot": "docs\\product\\evidence\\parent-07-notice-detail\\default.png",
+  "screenshot": "docs/product/evidence/parent-07-notice-detail/default.png",
   "consoleErrors": [],
   "pageErrors": []
 }

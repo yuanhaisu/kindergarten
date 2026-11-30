@@ -203,13 +203,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail/index.html?state=remind-partial",
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail/index.html?state=remind-partial",
   "state": {
     "id": "remind-partial",
     "query": "state=remind-partial",
     "kind": "bc"
   },
-  "screenshot": "docs\\product\\evidence\\teacher-10-tasks-detail\\remind-partial.png",
+  "screenshot": "docs/product/evidence/teacher-10-tasks-detail/remind-partial.png",
   "consoleErrors": [],
   "pageErrors": []
 }

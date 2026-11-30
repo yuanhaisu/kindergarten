@@ -174,13 +174,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/01-home/index.html?tonight=waiting",
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/01-home/index.html?tonight=waiting",
   "state": {
     "id": "tonight-waiting",
     "query": "tonight=waiting",
     "kind": "v1"
   },
-  "screenshot": "docs\\product\\evidence\\parent-01-home\\tonight-waiting.png",
+  "screenshot": "docs/product/evidence/parent-01-home/tonight-waiting.png",
   "consoleErrors": [],
   "pageErrors": []
 }

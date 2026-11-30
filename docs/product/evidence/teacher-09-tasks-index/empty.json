@@ -38,13 +38,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-19-teacher-dna-validation/teacher/09-tasks-index/index.html?state=empty",
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/09-tasks-index/index.html?state=empty",
   "state": {
     "id": "empty",
     "query": "state=empty",
     "kind": "v1"
   },
-  "screenshot": "docs\\product\\evidence\\teacher-09-tasks-index\\empty.png",
+  "screenshot": "docs/product/evidence/teacher-09-tasks-index/empty.png",
   "consoleErrors": [],
   "pageErrors": []
 }

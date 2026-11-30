@@ -197,13 +197,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail/index.html?state=remind-sending",
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail/index.html?state=remind-sending",
   "state": {
     "id": "remind-sending",
     "query": "state=remind-sending",
     "kind": "bc"
   },
-  "screenshot": "docs\\product\\evidence\\teacher-10-tasks-detail\\remind-sending.png",
+  "screenshot": "docs/product/evidence/teacher-10-tasks-detail/remind-sending.png",
   "consoleErrors": [],
   "pageErrors": []
 }

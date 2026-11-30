@@ -92,13 +92,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/21-tasks/index.html?fixture=record&state=duoduo",
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/21-tasks/index.html?fixture=record&state=duoduo",
   "state": {
     "id": "duoduo",
     "query": "fixture=record&state=duoduo",
     "kind": "review"
   },
-  "screenshot": "docs\\product\\evidence\\parent-21-tasks\\duoduo.png",
+  "screenshot": "docs/product/evidence/parent-21-tasks/duoduo.png",
   "consoleErrors": [],
   "pageErrors": []
 }

@@ -143,13 +143,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10a-tasks-create/index.html?state=share-card-individual",
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10a-tasks-create/index.html?state=share-card-individual",
   "state": {
     "id": "share-card-individual",
     "query": "state=share-card-individual",
     "kind": "v1"
   },
-  "screenshot": "docs\\product\\evidence\\teacher-10a-tasks-create\\share-card-individual.png",
+  "screenshot": "docs/product/evidence/teacher-10a-tasks-create/share-card-individual.png",
   "consoleErrors": [],
   "pageErrors": []
 }

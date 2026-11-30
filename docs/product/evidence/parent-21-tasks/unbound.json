@@ -69,13 +69,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/21-tasks/index.html?fixture=record&state=unbound",
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/21-tasks/index.html?fixture=record&state=unbound",
   "state": {
     "id": "unbound",
     "query": "fixture=record&state=unbound",
     "kind": "review"
   },
-  "screenshot": "docs\\product\\evidence\\parent-21-tasks\\unbound.png",
+  "screenshot": "docs/product/evidence/parent-21-tasks/unbound.png",
   "consoleErrors": [],
   "pageErrors": []
 }

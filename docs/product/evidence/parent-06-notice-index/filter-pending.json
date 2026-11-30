@@ -109,13 +109,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/06-notice-index/index.html?filter=pending",
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/06-notice-index/index.html?filter=pending",
   "state": {
     "id": "filter-pending",
     "query": "filter=pending",
     "kind": "v1"
   },
-  "screenshot": "docs\\product\\evidence\\parent-06-notice-index\\filter-pending.png",
+  "screenshot": "docs/product/evidence/parent-06-notice-index/filter-pending.png",
   "consoleErrors": [],
   "pageErrors": []
 }

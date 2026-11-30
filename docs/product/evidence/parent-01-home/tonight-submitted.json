@@ -174,13 +174,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/01-home/index.html?tonight=submitted",
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/01-home/index.html?tonight=submitted",
   "state": {
     "id": "tonight-submitted",
     "query": "tonight=submitted",
     "kind": "v1"
   },
-  "screenshot": "docs\\product\\evidence\\parent-01-home\\tonight-submitted.png",
+  "screenshot": "docs/product/evidence/parent-01-home/tonight-submitted.png",
   "consoleErrors": [],
   "pageErrors": []
 }

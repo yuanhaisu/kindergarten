@@ -63,13 +63,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/06-notice-index/index.html?state=empty",
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/06-notice-index/index.html?state=empty",
   "state": {
     "id": "empty",
     "query": "state=empty",
     "kind": "contract"
   },
-  "screenshot": "docs\\product\\evidence\\parent-06-notice-index\\empty.png",
+  "screenshot": "docs/product/evidence/parent-06-notice-index/empty.png",
   "consoleErrors": [],
   "pageErrors": []
 }

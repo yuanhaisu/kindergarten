@@ -106,13 +106,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/22-tasks-detail/index.html?fixture=record&state=edit",
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/22-tasks-detail/index.html?fixture=record&state=edit",
   "state": {
     "id": "edit",
     "query": "fixture=record&state=edit",
     "kind": "v1"
   },
-  "screenshot": "docs\\product\\evidence\\parent-22-tasks-detail\\edit.png",
+  "screenshot": "docs/product/evidence/parent-22-tasks-detail/edit.png",
   "consoleErrors": [],
   "pageErrors": []
 }

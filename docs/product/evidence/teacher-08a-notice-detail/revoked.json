@@ -53,13 +53,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08a-notice-detail/index.html?id=206",
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08a-notice-detail/index.html?id=206",
   "state": {
     "id": "revoked",
     "query": "id=206",
     "kind": "v1"
   },
-  "screenshot": "docs\\product\\evidence\\teacher-08a-notice-detail\\revoked.png",
+  "screenshot": "docs/product/evidence/teacher-08a-notice-detail/revoked.png",
   "consoleErrors": [],
   "pageErrors": []
 }

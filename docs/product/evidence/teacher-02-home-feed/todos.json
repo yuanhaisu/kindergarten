@@ -264,13 +264,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-19-teacher-dna-validation/teacher/02-home-feed/index.html?sheet=todos",
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/02-home-feed/index.html?sheet=todos",
   "state": {
     "id": "todos",
     "query": "sheet=todos",
     "kind": "v1"
   },
-  "screenshot": "docs\\product\\evidence\\teacher-02-home-feed\\todos.png",
+  "screenshot": "docs/product/evidence/teacher-02-home-feed/todos.png",
   "consoleErrors": [],
   "pageErrors": []
 }

@@ -80,13 +80,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/22-tasks-detail/index.html?fixture=record&state=late-waiting",
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/22-tasks-detail/index.html?fixture=record&state=late-waiting",
   "state": {
     "id": "late-waiting",
     "query": "fixture=record&state=late-waiting",
     "kind": "review"
   },
-  "screenshot": "docs\\product\\evidence\\parent-22-tasks-detail\\late-waiting.png",
+  "screenshot": "docs/product/evidence/parent-22-tasks-detail/late-waiting.png",
   "consoleErrors": [],
   "pageErrors": []
 }

@@ -272,13 +272,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08-notice-index/index.html?state=detail-sheet",
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08-notice-index/index.html?state=detail-sheet",
   "state": {
     "id": "detail-sheet",
     "query": "state=detail-sheet",
     "kind": "v1"
   },
-  "screenshot": "docs\\product\\evidence\\teacher-08-notice-index\\detail-sheet.png",
+  "screenshot": "docs/product/evidence/teacher-08-notice-index/detail-sheet.png",
   "consoleErrors": [],
   "pageErrors": []
 }

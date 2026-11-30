@@ -72,13 +72,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/07a-notice-confirm/index.html?state=confirmed",
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/07a-notice-confirm/index.html?state=confirmed",
   "state": {
     "id": "confirmed",
     "query": "state=confirmed",
     "kind": "v1"
   },
-  "screenshot": "docs\\product\\evidence\\parent-07a-notice-confirm\\confirmed.png",
+  "screenshot": "docs/product/evidence/parent-07a-notice-confirm/confirmed.png",
   "consoleErrors": [],
   "pageErrors": []
 }

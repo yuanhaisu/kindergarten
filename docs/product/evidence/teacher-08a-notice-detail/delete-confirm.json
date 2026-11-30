@@ -65,13 +65,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08a-notice-detail/index.html?id=204&state=delete-confirm",
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08a-notice-detail/index.html?id=204&state=delete-confirm",
   "state": {
     "id": "delete-confirm",
     "query": "id=204&state=delete-confirm",
     "kind": "v1"
   },
-  "screenshot": "docs\\product\\evidence\\teacher-08a-notice-detail\\delete-confirm.png",
+  "screenshot": "docs/product/evidence/teacher-08a-notice-detail/delete-confirm.png",
   "consoleErrors": [],
   "pageErrors": []
 }

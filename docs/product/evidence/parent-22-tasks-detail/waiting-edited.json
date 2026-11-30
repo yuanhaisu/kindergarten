@@ -104,13 +104,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/22-tasks-detail/index.html?fixture=record&state=waiting-edited",
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/22-tasks-detail/index.html?fixture=record&state=waiting-edited",
   "state": {
     "id": "waiting-edited",
     "query": "fixture=record&state=waiting-edited",
     "kind": "v1"
   },
-  "screenshot": "docs\\product\\evidence\\parent-22-tasks-detail\\waiting-edited.png",
+  "screenshot": "docs/product/evidence/parent-22-tasks-detail/waiting-edited.png",
   "consoleErrors": [],
   "pageErrors": []
 }

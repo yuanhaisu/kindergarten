@@ -55,7 +55,9 @@ def file_url(design: str, query: str) -> str:
 
 
 def capture_state(page, design: str, state: dict, out_dir: Path) -> dict:
-    url = file_url(design, state.get("query", ""))
+    query = state.get("query", "")
+    url = file_url(design, query)
+    design_url = f"{design}/index.html" + (f"?{query}" if query else "")
     errors: list[str] = []
     page_errors: list[str] = []
 
@@ -139,9 +141,9 @@ def capture_state(page, design: str, state: dict, out_dir: Path) -> dict:
     page.screenshot(path=str(shot), full_page=False)
     data.update(
         {
-            "url": url,
+            "url": design_url,
             "state": state,
-            "screenshot": str(shot.relative_to(ROOT)),
+            "screenshot": shot.relative_to(ROOT).as_posix(),
             "consoleErrors": errors,
             "pageErrors": page_errors,
         }

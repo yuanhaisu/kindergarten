@@ -81,13 +81,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08b-notice-receipts/index.html?id=202&tab=read",
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08b-notice-receipts/index.html?id=202&tab=read",
   "state": {
     "id": "read",
     "query": "id=202&tab=read",
     "kind": "v1"
   },
-  "screenshot": "docs\\product\\evidence\\teacher-08b-notice-receipts\\read.png",
+  "screenshot": "docs/product/evidence/teacher-08b-notice-receipts/read.png",
   "consoleErrors": [],
   "pageErrors": []
 }

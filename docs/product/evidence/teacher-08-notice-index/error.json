@@ -44,13 +44,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08-notice-index/index.html?state=error",
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08-notice-index/index.html?state=error",
   "state": {
     "id": "error",
     "query": "state=error",
     "kind": "v1"
   },
-  "screenshot": "docs\\product\\evidence\\teacher-08-notice-index\\error.png",
+  "screenshot": "docs/product/evidence/teacher-08-notice-index/error.png",
   "consoleErrors": [],
   "pageErrors": []
 }

@@ -111,13 +111,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail/index.html?state=no-submissions",
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail/index.html?state=no-submissions",
   "state": {
     "id": "no-submissions",
     "query": "state=no-submissions",
     "kind": "v1"
   },
-  "screenshot": "docs\\product\\evidence\\teacher-10-tasks-detail\\no-submissions.png",
+  "screenshot": "docs/product/evidence/teacher-10-tasks-detail/no-submissions.png",
   "consoleErrors": [],
   "pageErrors": []
 }

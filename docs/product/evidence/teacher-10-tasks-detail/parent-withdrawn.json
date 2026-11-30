@@ -190,13 +190,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail/index.html?state=parent-withdrawn",
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail/index.html?state=parent-withdrawn",
   "state": {
     "id": "parent-withdrawn",
     "query": "state=parent-withdrawn",
     "kind": "v1"
   },
-  "screenshot": "docs\\product\\evidence\\teacher-10-tasks-detail\\parent-withdrawn.png",
+  "screenshot": "docs/product/evidence/teacher-10-tasks-detail/parent-withdrawn.png",
   "consoleErrors": [],
   "pageErrors": []
 }

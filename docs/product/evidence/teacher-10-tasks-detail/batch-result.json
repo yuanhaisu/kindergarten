@@ -185,13 +185,13 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "file:///D:/yuanhaisu/personal_projects/kg-product-doc/docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail/index.html?state=batch-result",
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail/index.html?state=batch-result",
   "state": {
     "id": "batch-result",
     "query": "state=batch-result",
     "kind": "v1"
   },
-  "screenshot": "docs\\product\\evidence\\teacher-10-tasks-detail\\batch-result.png",
+  "screenshot": "docs/product/evidence/teacher-10-tasks-detail/batch-result.png",
   "consoleErrors": [],
   "pageErrors": []
 }
