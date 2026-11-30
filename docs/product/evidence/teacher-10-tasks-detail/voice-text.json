@@ -1,0 +1,153 @@
+{
+  "title": "养成星球 · 老师端 · 亲子任务详情",
+  "h1": [
+    "亲子任务"
+  ],
+  "h2": [
+    "每日阅读10分钟",
+    "待回应 10",
+    "回应乐乐",
+    "分享给家长",
+    "未提交名单",
+    "批量回应",
+    "结束任务",
+    "补充回应",
+    "已回应",
+    "撤回任务"
+  ],
+  "h3": [
+    "每日阅读10分钟"
+  ],
+  "bodyText": "15:42 亲子任务 小一班 · 每日阅读10分钟 返回待回应列表 每日阅读10分钟 · 11月17日–11月23日 · 每日 乐 乐乐 11月20日 20:30 · 本周期 已提交 今天和爸爸一起读了《小王子》。 示例照片 等待你的回应 · 回应后这条提交会关闭 乐乐 · 已提交 回应后本条提交会关闭 回应乐乐 回应乐乐 贴纸 + 文字（选填） · 回应后本条提交关闭 鼓励 小红心 小红花 大拇指 回应内容（选填） 语音转文字 语音已转成文字，可修改后提交 提交回应 提交后本条提交会关闭，家长会收到通知",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "返回待回应列表",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "回应乐乐",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "关闭回应面板"
+    },
+    {
+      "tag": "button",
+      "text": "鼓励",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "小红心",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "小红花",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "大拇指",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "语音转文字",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "提交回应",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": null,
+      "placeholder": "写一句回应…",
+      "value": "今天读得真认真，明天也一起读《月亮的味道》吧。",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": null,
+      "placeholder": "同一句话发给选中的家长…",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": null,
+      "placeholder": "再补一句话…",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "15:42 亲子任务 小一班 · 每日阅读10分钟 返回待回应列表 每日阅读10分钟 · 11月17日–11月23日 · 每日 乐 乐乐 11月20日 20:30 · 本周期 已提交 今天和爸爸一起读了《小王子》。 示例照片 等待你的回应 · 回应后这条提交会关闭 乐乐 · 已提交 回应后本条提交会关闭 回应乐乐 回应乐乐 贴纸 + 文字（选填） · 回应后",
+      "data-state": "voice-text"
+    },
+    {
+      "tag": "article",
+      "text": "乐 乐乐 11月20日 20:30 · 本周期 已提交 今天和爸爸一起读了《小王子》。 示例照片 等待你的回应 · 回应后这条提交会关闭"
+    },
+    {
+      "tag": "button",
+      "text": "鼓励"
+    },
+    {
+      "tag": "button",
+      "text": "小红心"
+    },
+    {
+      "tag": "button",
+      "text": "小红花"
+    },
+    {
+      "tag": "button",
+      "text": "大拇指"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail/index.html?state=voice-text",
+  "state": {
+    "id": "voice-text",
+    "query": "state=voice-text",
+    "kind": "v1"
+  },
+  "screenshot": "docs/product/evidence/teacher-10-tasks-detail/voice-text.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

@@ -1,0 +1,95 @@
+{
+  "title": "养成星球 · 老师端 · 亲子任务详情",
+  "h1": [
+    "亲子任务"
+  ],
+  "h2": [
+    "每日阅读10分钟",
+    "待回应 10",
+    "回应乐乐",
+    "分享给家长",
+    "未提交名单",
+    "批量回应",
+    "结束任务",
+    "补充回应",
+    "已回应",
+    "撤回任务"
+  ],
+  "h3": [
+    "每日阅读10分钟"
+  ],
+  "bodyText": "15:42 亲子任务 小一班 · 每日阅读10分钟 返回待回应列表 每日阅读10分钟 · 11月17日–11月23日 · 每日 悦 悦悦 11月20日 20:15 · 本周期 已提交 今天读了《猜猜我有多爱你》，说到妈妈的时候笑了。 示例照片 家长修改了内容 · 请重新回应，上一次回应已转为历史 上一次回应 11月20日 20:40 小红花 家长修改后已转为历史 说到妈妈笑了，这一刻真好。 悦悦 · 已提交 回应后本条提交会关闭 回应悦悦",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "返回待回应列表",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "回应悦悦",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": null,
+      "placeholder": "写一句回应…",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": null,
+      "placeholder": "同一句话发给选中的家长…",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": null,
+      "placeholder": "再补一句话…",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "15:42 亲子任务 小一班 · 每日阅读10分钟 返回待回应列表 每日阅读10分钟 · 11月17日–11月23日 · 每日 悦 悦悦 11月20日 20:15 · 本周期 已提交 今天读了《猜猜我有多爱你》，说到妈妈的时候笑了。 示例照片 家长修改了内容 · 请重新回应，上一次回应已转为历史 上一次回应 11月20日 20:40 小红花 家长修改后已转为",
+      "data-state": "submitted"
+    },
+    {
+      "tag": "article",
+      "text": "悦 悦悦 11月20日 20:15 · 本周期 已提交 今天读了《猜猜我有多爱你》，说到妈妈的时候笑了。 示例照片 家长修改了内容 · 请重新回应，上一次回应已转为历史 上一次回应 11月20日 20:40 小红花 家长修改后已转为历史 说到妈妈笑了，这一刻真好。"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail/index.html?state=submitted&checkin=407",
+  "state": {
+    "id": "modified",
+    "query": "state=submitted&checkin=407",
+    "kind": "v1"
+  },
+  "screenshot": "docs/product/evidence/teacher-10-tasks-detail/modified.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

@@ -1,0 +1,86 @@
+{
+  "title": "养成星球 · 老师端 · 亲子任务",
+  "h1": [
+    "亲子任务"
+  ],
+  "h2": [],
+  "h3": [],
+  "bodyText": "10:20 亲子任务 小一班 · 28 位家长 共 1 个任务 全部 1 进行中 1 已结束 0 一起看秋天落叶 进行中 一次性 · 11-20 至 11-24 · 全班 和乐乐一起看 2 分钟短片，看看秋天树叶为什么会落下来。",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "新建任务"
+    },
+    {
+      "tag": "button",
+      "text": "全部 1",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "进行中 1",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "已结束 0",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "一起看秋天落叶 进行中 一次性 · 11-20 至 11-24 · 全班 和乐乐一起看 2 分钟短片，看看秋天树叶为什么会落下来。",
+      "disabled": false,
+      "ariaLabel": "一起看秋天落叶，进行中",
+      "data-task-id": "901"
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 亲子任务 小一班 · 28 位家长 共 1 个任务 全部 1 进行中 1 已结束 0 一起看秋天落叶 进行中 一次性 · 11-20 至 11-24 · 全班 和乐乐一起看 2 分钟短片，看看秋天树叶为什么会落下来。",
+      "data-state": "default"
+    },
+    {
+      "tag": "button",
+      "text": "全部 1"
+    },
+    {
+      "tag": "button",
+      "text": "进行中 1"
+    },
+    {
+      "tag": "button",
+      "text": "已结束 0"
+    },
+    {
+      "tag": "button",
+      "text": "一起看秋天落叶 进行中 一次性 · 11-20 至 11-24 · 全班 和乐乐一起看 2 分钟短片，看看秋天树叶为什么会落下来。",
+      "data-task-id": "901"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/09-tasks-index/index.html?fixture=light",
+  "state": {
+    "id": "light",
+    "query": "fixture=light",
+    "kind": "fixture"
+  },
+  "screenshot": "docs/product/evidence/teacher-09-tasks-index/light.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

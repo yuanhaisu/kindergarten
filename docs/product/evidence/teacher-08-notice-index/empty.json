@@ -1,0 +1,56 @@
+{
+  "title": "养成星球 · 老师端 · 通知",
+  "h1": [
+    "通知"
+  ],
+  "h2": [
+    "通知列表",
+    "通知详情"
+  ],
+  "h3": [
+    "附件（1）",
+    "未读家长"
+  ],
+  "bodyText": "10:20 通知 小一班 · 11 月 20 日 周五 ＋ 发通知 0 通知 0 已发布 — 平均已读 通知列表 共 0 条 空 还没有通知 发一条通知，家长在微信里就能收到。 发通知",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "＋ 发通知",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "发通知",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 通知 小一班 · 11 月 20 日 周五 ＋ 发通知 0 通知 0 已发布 — 平均已读 通知列表 共 0 条 空 还没有通知 发一条通知，家长在微信里就能收到。 发通知",
+      "data-state": "empty"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08-notice-index/index.html?state=empty",
+  "state": {
+    "id": "empty",
+    "query": "state=empty",
+    "kind": "v1"
+  },
+  "screenshot": "docs/product/evidence/teacher-08-notice-index/empty.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

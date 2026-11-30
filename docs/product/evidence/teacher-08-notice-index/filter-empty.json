@@ -1,0 +1,188 @@
+{
+  "title": "养成星球 · 老师端 · 通知",
+  "h1": [
+    "通知"
+  ],
+  "h2": [
+    "通知列表",
+    "通知详情"
+  ],
+  "h3": [
+    "附件（1）",
+    "未读家长"
+  ],
+  "bodyText": "10:20 通知 小一班 · 11 月 20 日 周五 ＋ 发通知 6 通知 3 已发布 56% 平均已读 全部 已发布 定时 待确认 草稿 已撤回 全部 作业 带物 活动 健康 其他 通知列表 0 条 / 共 6 条 筛 没有符合条件的通知 换个状态或类型，或者清除筛选看全部。 清除筛选",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "＋ 发通知",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "全部",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-status": "all"
+    },
+    {
+      "tag": "button",
+      "text": "已发布",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-status": "2"
+    },
+    {
+      "tag": "button",
+      "text": "定时",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-status": "1"
+    },
+    {
+      "tag": "button",
+      "text": "待确认",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-status": "pending"
+    },
+    {
+      "tag": "button",
+      "text": "草稿",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-status": "0"
+    },
+    {
+      "tag": "button",
+      "text": "已撤回",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-status": "3"
+    },
+    {
+      "tag": "button",
+      "text": "全部",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "作业",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "带物",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "活动",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "健康",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "其他",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "清除筛选",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 通知 小一班 · 11 月 20 日 周五 ＋ 发通知 6 通知 3 已发布 56% 平均已读 全部 已发布 定时 待确认 草稿 已撤回 全部 作业 带物 活动 健康 其他 通知列表 0 条 / 共 6 条 筛 没有符合条件的通知 换个状态或类型，或者清除筛选看全部。 清除筛选",
+      "data-state": "filter-empty"
+    },
+    {
+      "tag": "button",
+      "text": "全部",
+      "data-status": "all"
+    },
+    {
+      "tag": "button",
+      "text": "已发布",
+      "data-status": "2"
+    },
+    {
+      "tag": "button",
+      "text": "定时",
+      "data-status": "1"
+    },
+    {
+      "tag": "button",
+      "text": "待确认",
+      "data-status": "pending"
+    },
+    {
+      "tag": "button",
+      "text": "草稿",
+      "data-status": "0"
+    },
+    {
+      "tag": "button",
+      "text": "已撤回",
+      "data-status": "3"
+    },
+    {
+      "tag": "button",
+      "text": "全部"
+    },
+    {
+      "tag": "button",
+      "text": "作业"
+    },
+    {
+      "tag": "button",
+      "text": "带物"
+    },
+    {
+      "tag": "button",
+      "text": "活动"
+    },
+    {
+      "tag": "button",
+      "text": "健康"
+    },
+    {
+      "tag": "button",
+      "text": "其他"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08-notice-index/index.html?state=filter-empty",
+  "state": {
+    "id": "filter-empty",
+    "query": "state=filter-empty",
+    "kind": "v1"
+  },
+  "screenshot": "docs/product/evidence/teacher-08-notice-index/filter-empty.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

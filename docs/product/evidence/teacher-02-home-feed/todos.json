@@ -1,0 +1,276 @@
+{
+  "title": "养成星球 · 老师端 · 工作台",
+  "h1": [
+    "早上好，王老师"
+  ],
+  "h2": [
+    "班级作品",
+    "邀请家长绑定",
+    "今日待处理"
+  ],
+  "h3": [],
+  "bodyText": "10:20 王 早上好，王老师 小一班 · 主班老师 今天 · 11 月 20 日 周五 查看 26 人在园 2 人请假 3 件待处理 待确认通知 2 条通知 · 5 位待确认家长 查看 发通知 接送 审批 相册 更多 成长记录 全部通知 亲子任务 邀请家长绑定 查看本班孩子的学号，邀请家长绑定 查看名单 班级作品 今天 3 条作品 全部 › 今天 本周 乐 乐乐 小一班 · 今天 10:20 示例照片 今天第一次自己系好了鞋带，特别自豪地举给老师看。 成长记录 2 条评论 朵 朵朵 小一班 · 今天 09:40 户外活动时，她主动拉着新同学一起玩。新同学第一次笑了。 班级动态 1 条评论 班 全班 小一班 · 今天 08:30 示例照片 晨间活动，孩子们在自然角发现了第一片变红的叶子。 班级相册 5 条评论 工作台 班级 消息 我的 今日待处理 3 件 · 请假审批 / 通知未读提醒 / 成长记录待提交 请假审批 07:30 乐乐奶奶提交的请假申请 感冒发烧，身体不适（11月20日） 通过 驳回 通知未读提醒 08:00 「明天请带水壶」通知未读提醒 还有 28 位家长未读，可一键提醒 去提醒 成长记录待提交 09:10 今日成长记录待提交 还未上传今日班级活动照片和记录 去记录 待处理 = 今天要处理的 3 件；未读 = 家长还没打开通知；待确认 = 家长已读但没点确认。",
+  "links": [
+    {
+      "text": "待确认通知 2 条通知 · 5 位待确认家长 查看",
+      "href": "../08-notice-index/index.html?from=02&filter=pending",
+      "ariaLabel": "待确认通知：2 条通知，5 位待确认家长"
+    },
+    {
+      "text": "成长记录",
+      "href": "../06-growth-index/index.html?from=02",
+      "ariaLabel": null
+    },
+    {
+      "text": "全部通知",
+      "href": "../08-notice-index/index.html?from=02",
+      "ariaLabel": null
+    },
+    {
+      "text": "亲子任务",
+      "href": "../09-tasks-index/index.html?from=02",
+      "ariaLabel": null
+    },
+    {
+      "text": "工作台",
+      "href": "#",
+      "ariaLabel": null
+    },
+    {
+      "text": "班级",
+      "href": "#",
+      "ariaLabel": null
+    },
+    {
+      "text": "消息",
+      "href": "#",
+      "ariaLabel": null
+    },
+    {
+      "text": "我的",
+      "href": "#",
+      "ariaLabel": null
+    },
+    {
+      "text": "去提醒",
+      "href": "../08b-notice-receipts/index.html?id=201&tab=unread&from=02",
+      "ariaLabel": null
+    },
+    {
+      "text": "去记录",
+      "href": "../01-growth-create/index.html?from=02",
+      "ariaLabel": null
+    }
+  ],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "小一班 · 主班老师",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "消息"
+    },
+    {
+      "tag": "button",
+      "text": "今天 · 11 月 20 日 周五 查看 26 人在园 2 人请假 3 件待处理",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "发通知",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-toast": "发通知"
+    },
+    {
+      "tag": "button",
+      "text": "接送",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-toast": "接送核验"
+    },
+    {
+      "tag": "button",
+      "text": "审批",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-toast": "请假审批"
+    },
+    {
+      "tag": "button",
+      "text": "相册",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-toast": "班级相册"
+    },
+    {
+      "tag": "button",
+      "text": "邀请家长绑定 查看本班孩子的学号，邀请家长绑定 查看名单",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "全部 ›",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "今天",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "本周",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "article",
+      "text": "乐 乐乐 小一班 · 今天 10:20 示例照片 今天第一次自己系好了鞋带，特别自豪地举给老师看。 成长记录 2 条评论",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-toast": "打开这条记录"
+    },
+    {
+      "tag": "article",
+      "text": "朵 朵朵 小一班 · 今天 09:40 户外活动时，她主动拉着新同学一起玩。新同学第一次笑了。 班级动态 1 条评论",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-toast": "打开这条记录"
+    },
+    {
+      "tag": "article",
+      "text": "班 全班 小一班 · 今天 08:30 示例照片 晨间活动，孩子们在自然角发现了第一片变红的叶子。 班级相册 5 条评论",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-toast": "打开这条记录"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "写成长记录"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "关闭今日待处理"
+    },
+    {
+      "tag": "button",
+      "text": "通过",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "驳回",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 王 早上好，王老师 小一班 · 主班老师 今天 · 11 月 20 日 周五 查看 26 人在园 2 人请假 3 件待处理 待确认通知 2 条通知 · 5 位待确认家长 查看 发通知 接送 审批 相册 更多 成长记录 全部通知 亲子任务 邀请家长绑定 查看本班孩子的学号，邀请家长绑定 查看名单 班级作品 今天 3 条作品 全部 › 今天 本周 乐"
+    },
+    {
+      "tag": "button",
+      "text": "发通知",
+      "data-toast": "发通知"
+    },
+    {
+      "tag": "button",
+      "text": "接送",
+      "data-toast": "接送核验"
+    },
+    {
+      "tag": "button",
+      "text": "审批",
+      "data-toast": "请假审批"
+    },
+    {
+      "tag": "button",
+      "text": "相册",
+      "data-toast": "班级相册"
+    },
+    {
+      "tag": "button",
+      "text": "邀请家长绑定 查看本班孩子的学号，邀请家长绑定 查看名单"
+    },
+    {
+      "tag": "article",
+      "text": "乐 乐乐 小一班 · 今天 10:20 示例照片 今天第一次自己系好了鞋带，特别自豪地举给老师看。 成长记录 2 条评论",
+      "data-toast": "打开这条记录"
+    },
+    {
+      "tag": "article",
+      "text": "朵 朵朵 小一班 · 今天 09:40 户外活动时，她主动拉着新同学一起玩。新同学第一次笑了。 班级动态 1 条评论",
+      "data-toast": "打开这条记录"
+    },
+    {
+      "tag": "article",
+      "text": "班 全班 小一班 · 今天 08:30 示例照片 晨间活动，孩子们在自然角发现了第一片变红的叶子。 班级相册 5 条评论",
+      "data-toast": "打开这条记录"
+    },
+    {
+      "tag": "a",
+      "text": "工作台"
+    },
+    {
+      "tag": "a",
+      "text": "班级"
+    },
+    {
+      "tag": "a",
+      "text": "消息"
+    },
+    {
+      "tag": "a",
+      "text": "我的"
+    },
+    {
+      "tag": "li",
+      "text": "请假审批 07:30 乐乐奶奶提交的请假申请 感冒发烧，身体不适（11月20日） 通过 驳回"
+    },
+    {
+      "tag": "button",
+      "text": "通过"
+    },
+    {
+      "tag": "button",
+      "text": "驳回"
+    },
+    {
+      "tag": "li",
+      "text": "通知未读提醒 08:00 「明天请带水壶」通知未读提醒 还有 28 位家长未读，可一键提醒 去提醒"
+    },
+    {
+      "tag": "li",
+      "text": "成长记录待提交 09:10 今日成长记录待提交 还未上传今日班级活动照片和记录 去记录"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/02-home-feed/index.html?sheet=todos",
+  "state": {
+    "id": "todos",
+    "query": "sheet=todos",
+    "kind": "v1"
+  },
+  "screenshot": "docs/product/evidence/teacher-02-home-feed/todos.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

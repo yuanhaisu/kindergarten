@@ -1,0 +1,81 @@
+{
+  "title": "养成星球 · 老师端 · 秋季运动会通知",
+  "h1": [
+    "通知详情"
+  ],
+  "h2": [
+    "秋季运动会通知",
+    "撤回这条通知？",
+    "分享到班级群",
+    "附件"
+  ],
+  "h3": [
+    "附件（1）",
+    "读回执",
+    "通知标题"
+  ],
+  "bodyText": "10:20 通知详情 已发布 · 小一班 活动 已发布 秋季运动会通知 小一班 · 王老师 · 11月18日 09:00 发布 本周五上午举行秋季运动会，请给孩子穿运动鞋和班级统一服装。 附件（1） 图 运动会流程.jpg 500 KB 查看 读回执 21 已读 7 未读 18 已确认 已读 21/28 · 75% 仅统计小程序内已读/已确认；班级群转发不计数。 已发布 · 家长端可见 撤回 查看回执 分享到班级群 附件 大图占位 运动会流程.jpg 500 KB",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回通知列表"
+    },
+    {
+      "tag": "button",
+      "text": "图 运动会流程.jpg 500 KB 查看",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "撤回",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "查看回执",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "分享到班级群",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "关闭附件"
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 通知详情 已发布 · 小一班 活动 已发布 秋季运动会通知 小一班 · 王老师 · 11月18日 09:00 发布 本周五上午举行秋季运动会，请给孩子穿运动鞋和班级统一服装。 附件（1） 图 运动会流程.jpg 500 KB 查看 读回执 21 已读 7 未读 18 已确认 已读 21/28 · 75% 仅统计小程序内已读/已确认；班级群转发不计",
+      "data-state": "attachment"
+    },
+    {
+      "tag": "button",
+      "text": "图 运动会流程.jpg 500 KB 查看"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08a-notice-detail/index.html?id=202&state=attachment",
+  "state": {
+    "id": "attachment",
+    "query": "id=202&state=attachment",
+    "kind": "v1"
+  },
+  "screenshot": "docs/product/evidence/teacher-08a-notice-detail/attachment.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

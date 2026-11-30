@@ -1,0 +1,224 @@
+{
+  "title": "养成星球 · 老师端 · 写成长记录",
+  "h1": [
+    "编辑成长记录"
+  ],
+  "h2": [
+    "照片",
+    "写一句",
+    "选择家长"
+  ],
+  "h3": [],
+  "bodyText": "10:20 编辑成长记录 今天 · 11 月 20 日 周五 照片 1 / 9 拍照 自动识别孩子 示例照片 乐乐 × 已识别 1 位：乐乐 修改 写一句 语音转文字 13 / 200 记录内容 发布给 乐乐的家长 · 1 位 修改 改为全班 补充观察 自理 · 专注 午餐 少 正常 多 午睡 未睡 不到 1 小时 1–2 小时 2 小时以上 情绪 很好 一般 低落 表现标签 专注 主动 分享 勇敢 有爱 自理 乐乐的家长可见 保存后家长端同步更新 保存修改",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "今天 · 11 月 20 日 周五",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "更多"
+    },
+    {
+      "tag": "button",
+      "text": "拍照 自动识别孩子",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "×",
+      "disabled": false,
+      "ariaLabel": "移除照片"
+    },
+    {
+      "tag": "button",
+      "text": "修改",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "语音转文字",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "修改",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "改为全班",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "补充观察 自理 · 专注",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "少",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "正常",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "多",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "未睡",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "不到 1 小时",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "1–2 小时",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "2 小时以上",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "很好",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "一般",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "低落",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "专注",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "主动",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "分享",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "勇敢",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "有爱",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "自理",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "保存修改",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": null,
+      "placeholder": "修改这条记录…",
+      "value": "今天第一次自己系好了鞋带。",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 编辑成长记录 今天 · 11 月 20 日 周五 照片 1 / 9 拍照 自动识别孩子 示例照片 乐乐 × 已识别 1 位：乐乐 修改 写一句 语音转文字 13 / 200 记录内容 发布给 乐乐的家长 · 1 位 修改 改为全班 补充观察 自理 · 专注 午餐 少 正常 多 午睡 未睡 不到 1 小时 1–2 小时 2 小时以上 情绪 很好 一",
+      "data-state": "edit"
+    },
+    {
+      "tag": "div",
+      "text": "少 正常 多"
+    },
+    {
+      "tag": "div",
+      "text": "未睡 不到 1 小时 1–2 小时 2 小时以上"
+    },
+    {
+      "tag": "div",
+      "text": "很好 一般 低落"
+    },
+    {
+      "tag": "div",
+      "text": "专注 主动 分享 勇敢 有爱 自理"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/01-growth-create/index.html?id=101&state=edit",
+  "state": {
+    "id": "edit",
+    "query": "id=101&state=edit",
+    "kind": "v1"
+  },
+  "screenshot": "docs/product/evidence/teacher-01-growth-create/edit.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

@@ -1,0 +1,66 @@
+{
+  "title": "亲子任务 — 养成星球",
+  "h1": [
+    "亲子任务"
+  ],
+  "h2": [
+    "给家人讲一件今天开心的事",
+    "任务清单",
+    "还没有亲子任务"
+  ],
+  "h3": [],
+  "bodyText": "10:20 乐乐 · 小一班 亲子任务 老师发布后，会出现在这里 还没有亲子任务 老师发布后，会出现在这里。",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 乐乐 · 小一班 亲子任务 老师发布后，会出现在这里 还没有亲子任务 老师发布后，会出现在这里。",
+      "data-variant": "points"
+    },
+    {
+      "tag": "div",
+      "text": "10:20"
+    },
+    {
+      "tag": "header",
+      "text": "乐乐 · 小一班"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "main",
+      "text": "亲子任务 老师发布后，会出现在这里 还没有亲子任务 老师发布后，会出现在这里。"
+    },
+    {
+      "tag": "h1",
+      "text": "亲子任务"
+    },
+    {
+      "tag": "section",
+      "text": "还没有亲子任务 老师发布后，会出现在这里。"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/21-tasks/index.html?state=empty",
+  "state": {
+    "id": "empty",
+    "query": "state=empty",
+    "kind": "contract"
+  },
+  "screenshot": "docs/product/evidence/parent-21-tasks/empty.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

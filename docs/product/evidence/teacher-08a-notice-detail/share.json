@@ -1,0 +1,93 @@
+{
+  "title": "养成星球 · 老师端 · 秋季运动会通知",
+  "h1": [
+    "通知详情"
+  ],
+  "h2": [
+    "秋季运动会通知",
+    "撤回这条通知？",
+    "分享到班级群",
+    "附件"
+  ],
+  "h3": [
+    "附件（1）",
+    "读回执",
+    "秋季运动会通知"
+  ],
+  "bodyText": "10:20 通知详情 已发布 · 小一班 活动 已发布 秋季运动会通知 小一班 · 王老师 · 11月18日 09:00 发布 本周五上午举行秋季运动会，请给孩子穿运动鞋和班级统一服装。 附件（1） 图 运动会流程.jpg 500 KB 查看 读回执 21 已读 7 未读 18 已确认 已读 21/28 · 75% 仅统计小程序内已读/已确认；班级群转发不计数。 已发布 · 家长端可见 撤回 查看回执 分享到班级群 分享到班级群 分享到群最快；海报可保存后转发 活动 小一班 秋季运动会通知 本周五上午举行秋季运动会，请给孩子穿运动鞋和班级统一服装。 11月18日 09:00 发布 需家长确认 示例码 长按识别 家长端小程序 · 查看通知 养成星球 · 小一班 卡片转发到群后无法撤回；撤回通知不会收回群里的卡片。 分享到群 保存海报 已生成分享卡片，转发到班级群后家长可见",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回通知列表"
+    },
+    {
+      "tag": "button",
+      "text": "图 运动会流程.jpg 500 KB 查看",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "撤回",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "查看回执",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "分享到班级群",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "关闭分享"
+    },
+    {
+      "tag": "button",
+      "text": "分享到群",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "保存海报",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 通知详情 已发布 · 小一班 活动 已发布 秋季运动会通知 小一班 · 王老师 · 11月18日 09:00 发布 本周五上午举行秋季运动会，请给孩子穿运动鞋和班级统一服装。 附件（1） 图 运动会流程.jpg 500 KB 查看 读回执 21 已读 7 未读 18 已确认 已读 21/28 · 75% 仅统计小程序内已读/已确认；班级群转发不计",
+      "data-state": "share"
+    },
+    {
+      "tag": "button",
+      "text": "图 运动会流程.jpg 500 KB 查看"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08a-notice-detail/index.html?id=202&state=share",
+  "state": {
+    "id": "share",
+    "query": "id=202&state=share",
+    "kind": "v1"
+  },
+  "screenshot": "docs/product/evidence/teacher-08a-notice-detail/share.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

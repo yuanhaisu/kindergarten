@@ -1,0 +1,81 @@
+{
+  "title": "亲子任务 — 养成星球",
+  "h1": [
+    "亲子任务"
+  ],
+  "h2": [
+    "给家人讲一件今天开心的事",
+    "任务",
+    "任务清单",
+    "还没有亲子任务"
+  ],
+  "h3": [],
+  "bodyText": "10:20 未绑定孩子 亲子任务 记录型任务 · 绑定孩子后可提交 任务 1 项 秋天的叶子拼贴 未绑定 王老师 · 截止 11 月 23 日 待绑定 绑定后才能提交内容，并看到老师的回应。 绑定孩子",
+  "links": [
+    {
+      "text": "绑定孩子",
+      "href": "../03-bind/index.html",
+      "ariaLabel": null
+    }
+  ],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 未绑定孩子 亲子任务 记录型任务 · 绑定孩子后可提交 任务 1 项 秋天的叶子拼贴 未绑定 王老师 · 截止 11 月 23 日 待绑定 绑定后才能提交内容，并看到老师的回应。 绑定孩子",
+      "data-variant": "points"
+    },
+    {
+      "tag": "div",
+      "text": "10:20"
+    },
+    {
+      "tag": "header",
+      "text": "未绑定孩子"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "main",
+      "text": "亲子任务 记录型任务 · 绑定孩子后可提交 任务 1 项 秋天的叶子拼贴 未绑定 王老师 · 截止 11 月 23 日 待绑定 绑定后才能提交内容，并看到老师的回应。 绑定孩子"
+    },
+    {
+      "tag": "h1",
+      "text": "亲子任务"
+    },
+    {
+      "tag": "section",
+      "text": "任务 1 项 秋天的叶子拼贴 未绑定 王老师 · 截止 11 月 23 日 待绑定 绑定后才能提交内容，并看到老师的回应。 绑定孩子"
+    },
+    {
+      "tag": "section",
+      "text": "任务 1 项 秋天的叶子拼贴 未绑定 王老师 · 截止 11 月 23 日 待绑定 绑定后才能提交内容，并看到老师的回应。 绑定孩子"
+    },
+    {
+      "tag": "div",
+      "text": "秋天的叶子拼贴 未绑定 王老师 · 截止 11 月 23 日 待绑定"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/21-tasks/index.html?fixture=record&state=unbound",
+  "state": {
+    "id": "unbound",
+    "query": "fixture=record&state=unbound",
+    "kind": "review"
+  },
+  "screenshot": "docs/product/evidence/parent-21-tasks/unbound.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

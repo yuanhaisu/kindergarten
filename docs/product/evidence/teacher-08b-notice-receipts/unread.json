@@ -1,0 +1,105 @@
+{
+  "title": "养成星球 · 老师端 · 秋季运动会通知 回执",
+  "h1": [
+    "查看回执"
+  ],
+  "h2": [
+    "未读家长",
+    "分享到班级群"
+  ],
+  "h3": [
+    "通知标题"
+  ],
+  "bodyText": "10:20 查看回执 秋季运动会通知 · 小一班 21 已读 7 未读 18 已确认 28 位家长账号 · 仅统计小程序内已读/已确认；班级群转发不计数。 未读 7 待确认家长 3 已确认 18 已读家长 21 7 位家长未读 分享到班级群 站内提醒未读 站内提醒会通知还没打开通知的家长；转发班级群可以再提醒一次。 未读家长 共 7 位 糖 糖糖爸爸 爸爸 幼儿 糖糖 · 小一班 未读 尚未打开 果 果果妈妈 妈妈 幼儿 果果 · 小一班 未读 尚未打开 淘 淘淘爸爸 爸爸 幼儿 淘淘 · 小一班 未读 尚未打开 多 多多妈妈 妈妈 幼儿 多多 · 小一班 未读 尚未打开 安 安安妈妈 妈妈 幼儿 安安 · 小一班 未读 尚未打开 米 米米爸爸 爸爸 幼儿 米米 · 小一班 未读 尚未打开 小 小北妈妈 妈妈 幼儿 小北 · 小一班 未读 尚未打开",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回通知详情"
+    },
+    {
+      "tag": "button",
+      "text": "未读 7",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "待确认家长 3",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "已确认 18",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "已读家长 21",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "分享到班级群",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "站内提醒未读",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [
+    {
+      "tag": "input",
+      "type": "search",
+      "name": null,
+      "placeholder": "搜索家长或幼儿姓名",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 查看回执 秋季运动会通知 · 小一班 21 已读 7 未读 18 已确认 28 位家长账号 · 仅统计小程序内已读/已确认；班级群转发不计数。 未读 7 待确认家长 3 已确认 18 已读家长 21 7 位家长未读 分享到班级群 站内提醒未读 站内提醒会通知还没打开通知的家长；转发班级群可以再提醒一次。 未读家长 共 7 位 糖 糖糖爸爸 爸爸 ",
+      "data-state": "default"
+    },
+    {
+      "tag": "button",
+      "text": "未读 7"
+    },
+    {
+      "tag": "button",
+      "text": "待确认家长 3"
+    },
+    {
+      "tag": "button",
+      "text": "已确认 18"
+    },
+    {
+      "tag": "button",
+      "text": "已读家长 21"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08b-notice-receipts/index.html?id=202",
+  "state": {
+    "id": "unread",
+    "query": "id=202",
+    "kind": "default"
+  },
+  "screenshot": "docs/product/evidence/teacher-08b-notice-receipts/unread.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

@@ -1,0 +1,75 @@
+{
+  "title": "通知 · 养成星球",
+  "h1": [
+    "通知"
+  ],
+  "h2": [
+    "流感疫苗接种安排",
+    "本月家长会安排",
+    "秋季亲子运动会安排",
+    "本周食谱已更新",
+    "没有待我确认的通知",
+    "还没有通知"
+  ],
+  "h3": [],
+  "bodyText": "10:20 乐乐 · 小一班 通知 还没有通知 园所有新通知时会出现在这里 回到首页",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回上一页"
+    },
+    {
+      "tag": "button",
+      "text": "回到首页",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 乐乐 · 小一班 通知 还没有通知 园所有新通知时会出现在这里 回到首页",
+      "data-state": "empty"
+    },
+    {
+      "tag": "header",
+      "text": "10:20"
+    },
+    {
+      "tag": "div",
+      "text": "乐乐 · 小一班"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "h1",
+      "text": "通知"
+    },
+    {
+      "tag": "section",
+      "text": "还没有通知 园所有新通知时会出现在这里 回到首页"
+    },
+    {
+      "tag": "button",
+      "text": "回到首页"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/06-notice-index/index.html?state=empty",
+  "state": {
+    "id": "empty",
+    "query": "state=empty",
+    "kind": "contract"
+  },
+  "screenshot": "docs/product/evidence/parent-06-notice-index/empty.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

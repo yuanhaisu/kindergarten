@@ -1,0 +1,121 @@
+{
+  "title": "通知 · 养成星球",
+  "h1": [
+    "通知"
+  ],
+  "h2": [
+    "流感疫苗接种安排",
+    "本月家长会安排",
+    "秋季亲子运动会安排",
+    "本周食谱已更新",
+    "没有待我确认的通知",
+    "还没有通知"
+  ],
+  "h3": [],
+  "bodyText": "10:20 乐乐 · 小一班 通知 全部 未读 待我确认 通知 待我确认 流感疫苗接种安排 本周四上午社区卫生服务中心到园接种，请填写知情同意书，由孩子周一带来。 王老师 · 昨天 16:20",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回上一页"
+    },
+    {
+      "tag": "button",
+      "text": "全部",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "未读",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "待我确认",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "article",
+      "text": "通知 待我确认 流感疫苗接种安排 本周四上午社区卫生服务中心到园接种，请填写知情同意书，由孩子周一带来。 王老师 · 昨天 16:20",
+      "disabled": false,
+      "ariaLabel": "园所通知：流感疫苗接种安排，待我确认，王老师，昨天 16:20",
+      "data-href": "../07a-notice-confirm/index.html",
+      "data-need-confirm": "true"
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 乐乐 · 小一班 通知 全部 未读 待我确认 通知 待我确认 流感疫苗接种安排 本周四上午社区卫生服务中心到园接种，请填写知情同意书，由孩子周一带来。 王老师 · 昨天 16:20",
+      "data-state": "list"
+    },
+    {
+      "tag": "header",
+      "text": "10:20"
+    },
+    {
+      "tag": "div",
+      "text": "乐乐 · 小一班"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "h1",
+      "text": "通知"
+    },
+    {
+      "tag": "div",
+      "text": "全部 未读 待我确认 通知 待我确认 流感疫苗接种安排 本周四上午社区卫生服务中心到园接种，请填写知情同意书，由孩子周一带来。 王老师 · 昨天 16:20"
+    },
+    {
+      "tag": "div",
+      "text": "全部 未读 待我确认"
+    },
+    {
+      "tag": "button",
+      "text": "全部"
+    },
+    {
+      "tag": "button",
+      "text": "未读"
+    },
+    {
+      "tag": "button",
+      "text": "待我确认"
+    },
+    {
+      "tag": "article",
+      "text": "通知 待我确认 流感疫苗接种安排 本周四上午社区卫生服务中心到园接种，请填写知情同意书，由孩子周一带来。 王老师 · 昨天 16:20",
+      "data-href": "../07a-notice-confirm/index.html",
+      "data-need-confirm": "true"
+    },
+    {
+      "tag": "span",
+      "text": "待我确认"
+    },
+    {
+      "tag": "span",
+      "text": ""
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/06-notice-index/index.html?filter=pending",
+  "state": {
+    "id": "filter-pending",
+    "query": "filter=pending",
+    "kind": "v1"
+  },
+  "screenshot": "docs/product/evidence/parent-06-notice-index/filter-pending.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

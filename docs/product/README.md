@@ -1,0 +1,130 @@
+# 产品文档 v1 · 内部 PRD 基线
+
+- 日期：2026-11-29（2026-11-30 按评审修正）
+- 设计基线：`design-v1.0.2` / `eadbf0bd`（含 08b 通知 207 发送失败文案修复）
+- 状态：**P0-P2 完成：家长 6/29 页、老师 8/8 页；114 个设计状态；lock 覆盖 14 页**
+- 唯一范围清单：`prd.manifest.json`
+- 已完成：家长 `01/06/07/07a/21/22`；老师 `01/02/08/08a/08b/09/10/10a`
+
+## 这一步解决了什么
+
+此前三处口径不一致，直接生成 PRD 会导致页数、状态矩阵、覆盖率全错：
+
+| 来源 | 家长端口径 | 老师端口径 |
+|---|---|---|
+| 旧记录 / 任务书 | 29 v1 + 4 hidden，13 契约态 | 8 v1 + 7 baseline |
+| `CHOSEN.md` | 31 页 / 13 状态 | — |
+| `README.md` | 31 页 / 10 状态 | — |
+| 当前旧分支目录数 | 31 个目录 + 07a + 32 未合并 | 12 个目录（08a/08b/10a、03a/03b 缺失） |
+
+以 `520152e`（main）的 `_shared/checks-chosen/inventory.mjs` 与老师端 `_shared/inventory.mjs` 为准，对账结果：
+
+- 家长端：31 个目录 + `07a-notice-confirm` + `32-unavailable` = 33 个页面单元；减去 hidden 4 页（`14-growth-report` / `23-tasks-wall` / `24-points` / `28-feedback`）= **29 v1**；13 个契约状态。
+- 老师端：**8 v1 + 7 baseline**（共 15 个目录）；baseline 由 `baseline-lock.json` 锁定源码 hash。
+- 旧分支只有 12 个老师端目录，是**分支落后**，不是设计缺失；本工作树从 `520152e` 创建。
+
+## Manifest 字段
+
+```json
+{
+  "id": "parent/01-home",
+  "app": "parent",
+  "no": "01",
+  "title": "首页",
+  "group": "核心页面",
+  "design": "docs/design-previews/.../parent-chosen/01-home",
+  "scope": "v1 | hidden | baseline",
+  "states": [{ "id": "default", "query": "", "kind": "default|contract|v1|review|bc|fixture" }],
+  "stateStatus": "inventory | notes | frozen",
+  "params": ["from=01", "record=tableware", "demo_state"],
+  "contract": { "files": ["backend/api/..."], "status": "todo|baseline-frozen|hidden-frozen|none" },
+  "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo|frozen|not-in-v1", "ids": [] },
+  "notes": "页面边界与跨页语义"
+}
+```
+
+约定：
+
+- `scope=v1` 才进 PRD 正文与 v1 覆盖率；`hidden` / `baseline` 只做存在性与冻结校验。
+- `states[].kind=contract` 与顶层 `contractStates` 对齐，共 13 条；`review` / `bc` / `fixture` 不计入 13。
+- `07-notice-detail?variant=signup` 是 B/C 参考深链，**不是 v1 页面**；`07a` 是独立 v1 页面。
+- 老师端 10 / 10a 的 B/C 状态标 `kind=bc`，不进入 v1 验收。
+- `32-unavailable` 是 v1 兜底页；hidden 4 页直达落到它。
+
+## 已完成校验
+
+- 页数：家长 29 v1 / 4 hidden；老师 8 v1 / 7 baseline；总计 48。
+- 13 个契约状态全部指向 v1 页面。
+- 48 个 `design` 目录均存在 `index.html`。
+- 页面 ID 无重复；状态 query 无空值/非法值。
+
+## P1 试点结果（2026-11-29）
+
+- `webapp-testing` 官方 skill 已装到 `.claude/skills/webapp-testing`（pin `anthropics/skills@e4bb5d960d87126ff3b3a8af1a104b7db67560ba`）。
+- Python Playwright 1.65.2 装在仓库外 venv `kg-product-doc-venv`，用系统 Chrome（`channel=chrome`），未下载浏览器。
+- 抓取 10 个状态：家长 01（default / tonight-submitted / tonight-waiting）+ 老师 09（default / active / pending / todo / ended / empty / light）；0 console error、0 pageerror、无横向溢出；证据在 `evidence/`。
+- PRD 两页：`prd/pages/parent-01-home.md`、`prd/pages/teacher-09-tasks-index.md`。
+- `prd.lock.json` 已生成；`node docs/product/tools/prd-lock.mjs --check` PASS。
+- **DocGuard 试点结论**：`npx docguard-cli` v0.46.0 可运行，但对没有 `docguard:section` / canonical 结构的 PRD 返回 `sections: []`，`trace --matrix` 0 行；要生效需另建 `docs-canonical/` 与 `.docguard.json`。P1 不接 DocGuard 作门禁，先用 `prd-lock.mjs` 复刻其 lock/accept 语义；若 P2 后仍需要它的 anchors/trace，再评估 canonical 迁移。
+
+## P2 通知模块（2026-11-29）
+
+- 页面：家长 `06-notice-index` / `07-notice-detail` / `07a-notice-confirm` + 老师 `08-notice-index` / `08a-notice-detail` / `08b-notice-receipts`，共 6 页。
+- 抓取 39 个通知状态；0 console/page error；无横向溢出。
+- PRD：`prd/pages/parent-06-notice-index.md`、`parent-07-notice-detail.md`、`parent-07a-notice-confirm.md`、`teacher-08-notice-index.md`、`teacher-08a-notice-detail.md`、`teacher-08b-notice-receipts.md`。
+- `prd.lock.json` 当时覆盖 8 页（P1 2 + P2 6）；`--check` PASS。当前 14 页见 P2 任务/老师端收尾。
+- manifest 补充：08 默认 6 条通知；207 发送失败只在 `?variant=failed`，已新增 `failed-variant`（08）与 `failed`（08a）状态。
+
+**P2 关键发现**：
+
+1. **08b `id=207` 文案 bug（已修复，design-v1.0.2）**：原 `summary` 不在 `NOTICES`，`failed` 为 false，显示通用「还没有回执」；已改为同时判断 `detail.status === 4`，`send-failed` 证据重出后显示「通知尚未发出，暂无回执」+ 重试说明。
+2. **契约缺 status=4 发送失败 / send_error**：老师通知状态机只到 0/1/2/3；设计用 4 + 失败原因。
+3. **待确认筛选依赖逐条回执**：08 用 `read_count - confirmed_count`，列表无 `confirmed_count`；需列表补字段或 `pending=true`。
+4. **概览聚合缺失**：08 的 `3 已发布 / 56% 平均已读` 无班级级 stats 字段。
+5. **家长侧缺口**：06 的待我确认筛选、待确认计数无 query；07 打开详情写已读无明确端点。已写入 `decisions.contractDeltas`。
+
+## P2 任务模块（2026-11-29）
+
+- 页面：家长 `21-tasks` / `22-tasks-detail` + 老师 `10-tasks-detail` / `10a-tasks-create`，共 4 页。
+- 抓取 58 个任务状态；累计 **107 个状态**（P1 10 + P2 通知 39 + P2 任务 58）；0 console/page error，无横向溢出。
+- PRD：`prd/pages/parent-21-tasks.md`、`parent-22-tasks-detail.md`、`teacher-10-tasks-detail.md`、`teacher-10a-tasks-create.md`。
+- `prd.lock.json` 当时覆盖 **12 页**（P2 任务完成时快照）；当前 14 页见老师端收尾。
+
+**P2 任务关键发现**：
+
+1. **家长契约缺提交修改/撤回**：设计 22 有 `edit` / `waiting-edited` / `withdrawn`，契约只有 `POST /checkin`，没有 update/withdraw。
+2. **家长契约缺补交字段**：设计 `late` / `late-waiting`；家长任务契约没有 `allow_late_submission`（老师契约有）。
+3. **家长任务缺老师/更新时间**：21 列表缺提交时间与任务老师；22 缺 `checkin.updated_at` / 历史版本。
+4. **老师 10 的已阅口径已按设计落地**：内部已阅仍计入待回应；契约需改为只按 `response_id=0`。
+5. **老师 10 的家长修改/撤回痕迹**：契约 checkins 缺 `updated_at` 与撤回 trace；设计需要旧回应历史与统计排除。
+6. **10a 编辑冻结**：有提交后冻结标题/学习关系/周期/目标/频率；当前 PUT 更宽松，需契约 delta。
+7. **10a 提交数**：`edit-locked` 的「已有 25 份提交」需明确 `submission_count` 来源。
+
+## P2 老师端收尾（2026-11-29）
+
+- 页面：老师 `01-growth-create` / `02-home-feed`；老师端 v1 **8/8 完成**。
+- 抓取 7 个状态；累计 **114 个状态**；0 console/page error，无横向溢出。
+- PRD：`prd/pages/teacher-01-growth-create.md`、`teacher-02-home-feed.md`。
+- `prd.lock.json` 现覆盖 **14 页**；`--check` PASS。
+
+**关键发现**：
+
+1. **02 待确认入口无聚合字段**：`2 条通知 / 5 位待确认家长` 需 overview 补字段，或逐条查 `read-status`。
+2. **02 邀请名单缺绑定摘要**：设计显示「已绑定 2 位家长 · 妈妈 李娟」，`class/students` 是否返回需核对。
+3. **02 快捷动作与底部导航是占位**：发通知/接送/审批/相册为 toast，底栏 `href="#"`；生产目标未定义。
+4. **01 照片上限冲突**：设计 `9`，契约 `media` 上限 `20`；需统一。
+5. **01 识别与评分映射**：AI 识别孩子、餐点/午睡/情绪与契约三餐/双情绪需明确映射；语音失败态未设计。
+
+## 还没做（后续阶段）
+
+1. **家长端剩余**：家长 v1 还剩 **23 页**（已做 01/06/07/07a/21/22）；老师端 8/8 已完成。
+2. **P3 门禁**：把 `prd-lock --check` 挂 CI（与 `design:check` 并列）；设计/PRD/契约变更需 `--accept --reason`。
+3. **P4 追溯**：`P-xx → I-xx → backend/api/ → AC/TC`，可映射到 DocGuard anchors，或先用 YAML/JSON 自管。
+
+## 来源
+
+- `docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/checks-chosen/inventory.mjs`
+- `docs/design-previews/2026-11-19-teacher-dna-validation/_shared/inventory.mjs`
+- `docs/design-previews/2026-11-19-teacher-dna-validation/_shared/baseline-lock.json`
+- 本机验收记录 `.claude/runs/task-a/A8/impl/V1.0-final-acceptance.md`（gitignored，不随 PR 提交；审阅以 `prd.lock.json` 与 `evidence/` 为准）
+- `backend/api/`、`docs/tests/TEST_CATALOG.md`、issue #229

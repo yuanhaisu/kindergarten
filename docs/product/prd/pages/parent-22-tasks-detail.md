@@ -1,0 +1,157 @@
+# 家长端 · 22 亲子任务详情
+
+> 设计：`docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/22-tasks-detail`
+> 契约：`backend/api/api-parent/06-task.md`
+> 状态：P2 任务模块；设计基线 `design-v1.0.2` / `eadbf0bd`
+
+## 1. 页面定位
+
+家长查看一条记录型任务的详情，并完成提交、修改、撤回、看待老师回应与补充回应的闭环。页面覆盖「待提交 → 等老师看到 → 老师已回应」以及已结束、未绑定、已撤回、任务不存在等边界。
+
+## 2. 入口与出口
+
+| 类型 | 来源 / 目标 | 参数 | 说明 |
+|---|---|---|---|
+| 入口 | 21 任务行 | `fixture=record&task=<id>&state=<state>` | 任务身份 |
+| 入口 | 01 今晚一件事 CTA | `fixture=record&task=collect-leaves&state=pending|waiting` | 直接提交/查看 |
+| 入口 | 30 消息任务卡 | `task=<id>&state=pending|responded` | 从消息进 |
+| 出口 | 返回 | — | → `21-tasks?fixture=record` |
+| 出口 | 未绑定「绑定孩子」 | — | → `03-bind` |
+| 出口 | 已结束未提交「返回任务列表」 | — | → `21-tasks?fixture=record` |
+| 出口 | 任务不存在「返回任务列表」 | — | → `21-tasks?fixture=record` |
+
+## 3. 布局
+
+- 状态栏 `10:20`；页头返回键 + 标题「亲子任务」+ 孩子标识。
+- 任务卡：状态 tag（`待提交 / 等老师看到 / 老师已回应 / 已结束·未提交 / 已结束·未回应 / 已结束·已回应 / 可补交 / 已补交·等老师看到`）、标题、说明、截止、老师、任务要求列表。
+- 提交区（按状态）：
+  - 待提交/修改/补交：文本框（0/200）、添加照片（最多 1 张）、提交按钮。
+  - 等老师看到：我的提交（文字/照片/时间）+ 修改/撤回。
+  - 老师已回应：老师的回应 + 补充；我的提交；修改/撤回。
+  - 已结束：我的提交 + 结束说明；未提交则显示「已结束 · 未提交」。
+- 历史区：修改/撤回后旧回应以「历史」样式保留。
+- 未绑定：绑定提示 + CTA。
+- 任务不存在：`任务不存在或已撤回` + 返回任务列表。
+
+## 4. 字段
+
+| 区域 | 字段 | 设计示例 | 契约来源 | 状态 |
+|---|---|---|---|---|
+| 任务卡 | 标题 | `收集十片叶子` | `title` | 已有 |
+| 任务卡 | 说明 | `和乐乐一起收集十片不同的叶子…` | `description` | 已有 |
+| 任务卡 | 周期/截止 | `一次性` / `截止 11 月 23 日` | `frequency` / `end_date` | 已有 |
+| 任务卡 | 老师 | `王老师` | 无任务级 teacher 字段 | `[GAP]` |
+| 任务卡 | 要求 | 3 条要求 | `requirements[]` | 已有 |
+| 状态 | tag | `待提交` / `等老师看到` / `老师已回应` / `已结束·未提交` / … | `status` + `current_checkin` + `responses` 派生 | 部分 |
+| 提交 | 文字 | `周末和乐乐在小区捡了…` | `current_checkin.content` | 已有 |
+| 提交 | 照片 | 1 张 | `current_checkin.media_url` | 已有 |
+| 提交 | 时间 | `今天 08:10 · 乐乐` | `current_checkin.created_at` | 已有 |
+| 回应 | 主回应 | 王老师 · 今天 08:50 + 文字 | `responses[].content/teacher/created_at` | 已有 |
+| 回应 | 补充 | `补充 1 条未读` + 文字 | `responses[].supplements[]` / `has_unread_supplement` | 已有 |
+| 历史 | 旧回应 | `之前的回应 · 历史` | 设计派生（修改/撤回后） | `[GAP]` 契约需版本/历史 |
+| 已结束 | 未提交说明 | `截止 11 月 11 日 20:00，未提交。` | `status=0` + `current_checkin=null` | 已有 |
+| 未绑定 | 绑定提示 | `绑定后才能提交内容，并看到老师的回应。` | `student_id` / 绑定状态 | 已有 |
+
+## 5. 状态
+
+| 分组 | 状态 | 深链 | 表现 | 证据 |
+|---|---|---|---|---|
+| 提交 | 默认待提交 | `fixture=record` | 今天最开心的事；0/200；提交 | `evidence/parent-22-tasks-detail/default.json` |
+| 提交 | 已填 | `...&state=ready` | 26/200 + 1 张照片；提交可用 | `ready.json` |
+| 提交 | 修改 | `...&state=edit` | 修改提交；18/200 + 照片；保存修改/取消 | `edit.json` |
+| 提交 | 补交 | `...&state=late` | 补交记录；提交补交 | `late.json` |
+| 等待 | 等老师看到 | `...&state=waiting` | 我的提交 + 修改/撤回 | `waiting.json` |
+| 等待 | 已修改 | `...&state=waiting-edited` | 已修改·等老师看到；旧回应历史 | `waiting-edited.json` |
+| 等待 | 补交后 | `...&state=late-waiting` | 已补交·等老师看到；老师仍可回应 | `late-waiting.json` |
+| 回应 | 老师已回应 | `...&state=responded` | 主回应 + 补充；修改/撤回 | `responded.json` |
+| 结束 | 已结束·已回应 | `...&state=ended-answered` | 回应 + 补充未读；不可修改/撤回 | `ended-answered.json` |
+| 结束 | 已结束·未提交 | `...&state=ended-missing` | 未提交说明 + 返回任务列表 | `ended-missing.json` |
+| 结束 | 已结束·未回应 | `...&state=ended-unanswered` | 提交保留；老师未回应 | `ended-unanswered.json` |
+| 边界 | 已撤回 | `...&state=withdrawn` | 可在截止前重新提交；旧回应历史 | `withdrawn.json` |
+| 边界 | 未绑定 | `...&state=unbound` | 绑定提示 + 绑定孩子 | `unbound.json` |
+| 边界 | 任务不存在 | `...&state=missing` | 任务不存在或已撤回 | `missing.json` |
+| 多孩 | 朵朵 | `...&child=duoduo` | 我会自己穿鞋；待提交 | `duoduo.json` |
+
+> 终态优先：显式 `state=responded|ended-*|late-waiting|withdrawn` 不被 `DemoState task.<id>.status=waiting` 覆盖；只有 `state=pending` 或无 state 时，waiting 才覆盖。未知 state 回落 pending。
+
+## 6. 交互
+
+| 动作 | 结果 | 状态/目标 |
+|---|---|---|
+| 输入文字 | 0/200 计数；与照片至少一项才可提交 | 本页 |
+| 添加照片 | 1 张；可查看/删除 | 本页 |
+| 提交 | 按钮「提交中…」→ 等老师看到；写 `task.<id>.status=waiting` | waiting |
+| 修改 | 待提交/等待/已回应可进入编辑；预填上次提交 | edit |
+| 保存修改 | 等老师看到；旧回应转历史 | waiting-edited |
+| 取消修改 | 回原状态 | 原状态 |
+| 撤回 | 待提交/等待/已回应可撤回；二次确认；截止前可重新提交 | withdrawn |
+| 补交 | 已结束且允许补交；提交补交 → late-waiting | late / late-waiting |
+| 打开详情 | 清补充未读 | `POST /parent/tasks/:id/read` |
+| 未绑定 CTA | 绑定孩子 | `03-bind` |
+| 返回 | 回 21 | `21-tasks?fixture=record` |
+
+## 7. 业务规则
+
+1. **提交内容**：文字与照片至少一项；文字最多 200 字；照片最多 1 张。
+2. **状态机**：待提交 → 等老师看到 → 老师已回应；已结束叠加「未提交 / 未回应 / 已回应」；已撤回可在截止前重新提交。
+3. **终态优先**：`responded`、`ended-*`、`late-waiting`、`withdrawn` 以 URL 显式状态为准；`task.<id>.status=waiting` 只覆盖 pending/无状态。
+4. **修改**：已回应仍可在截止前修改；旧回应保留为历史，修改后回到等待；老师重新回应后历史收起。
+5. **撤回**：截止前可撤回；撤回后旧回应保留为历史；重新提交后老师看到新内容。
+6. **已结束**：不能提交/修改/撤回；未回应/未提交保留说明。
+7. **补交**：只有任务允许补交时出现；补交后等老师看到，任务已结束仍可回应。
+8. **未读**：打开详情清补充未读；主回应未读需契约字段（见缺口）。
+9. **A 页面不出现积分/星星/公开/草稿**；不出现「老师已阅」。
+
+## 8. 接口映射与缺口
+
+| 能力 | 契约 | 关键字段 | 状态 |
+|---|---|---|---|
+| 任务详情 | `GET /parent/tasks/:id?student_id` | `title,description,requirements,frequency,start_date,end_date,status,current_checkin,responses,supplements,has_unread_supplement` | 部分 |
+| 提交 | `POST /parent/tasks/:id/checkin?student_id` | `content,media_file_id` → `id,message,created_at` | 已有 |
+| 提交历史 | `GET /parent/tasks/:id/checkin-history` | 历史提交 | 部分；设计只显示最近一条 + 历史回应 |
+| 清补充未读 | `POST /parent/tasks/:id/read` | `last_read_at` | 已有 |
+| 回应反馈 | `POST /parent/tasks/responses/:response_id/reaction` | `my_reaction` | 设计未展示；A 不使用 |
+| 公开申请 | `POST /parent/tasks/checkins/:checkin_id/public-request` | `public_status` | A 不使用 |
+
+**缺口**：
+
+- `[GAP]` **修改提交无端点**：设计 `edit` / `waiting-edited`；契约只有 `POST /checkin`，没有 `PUT /checkins/:id` 或 update 语义。需契约 delta。
+- `[GAP]` **撤回提交无端点**：设计 `withdrawn`；契约没有 delete/withdraw。需契约 delta。
+- `[GAP]` **补交字段**：设计 `late` / `late-waiting`；家长契约没有 `allow_late_submission`（老师契约有）。需家长详情/列表补字段。
+- `[GAP]` **任务老师**：设计任务卡显示「王老师」；详情无任务级 teacher/creator。
+- `[GAP]` **主回应未读**：设计「1 条新回应」；契约只有 `has_unread_supplement`。
+- `[GAP]` **已修改/历史回应**：设计旧回应历史、修改标记；契约 `current_checkin` 只有最近一条，`responses` 不区分历史版本。需 `updated_at` / 版本或客户端按修改动作保留。
+- `[TBC]` **已结束任务详情**：契约 200 可读；设计 `ended-*` 依赖 `status=0` + 当前时间，生产需统一时区。
+- `[TBC]` **404 任务不存在**：设计 `missing`；生产 404 需映射到「任务不存在或已撤回」。
+
+## 9. 验收标准
+
+- [ ] AC1：390×844 渲染，无横向溢出，0 console error / pageerror。
+- [ ] AC2：默认待提交：任务要求、0/200、添加照片、提交；文字/照片至少一项才可提交。
+- [ ] AC3：提交后进入等待；21 对应行变「等老师看到」；`task.<id>.status=waiting` 回写。
+- [ ] AC4：等待态显示我的提交 + 修改/撤回；修改后 `waiting-edited`，旧回应历史保留。
+- [ ] AC5：已回应显示主回应 + 补充；补充未读标记；打开详情清未读。
+- [ ] AC6：撤回后 `withdrawn`，旧回应历史；截止前可重新提交。
+- [ ] AC7：已结束三态（未提交/未回应/已回应）正确；不可修改/撤回；未提交可返回列表。
+- [ ] AC8：未绑定 CTA → 03；任务不存在 → 返回列表。
+- [ ] AC9：朵朵入口显示朵朵任务，数据与乐乐隔离。
+- [ ] AC10：无积分/星星/公开/草稿；无「老师已阅」。
+
+## 10. 待决 / TBC
+
+| 编号 | 问题 | 影响 | 建议 |
+|---|---|---|---|
+| Q1 | 修改提交 | 核心闭环 | 契约补 update checkin（截止前） |
+| Q2 | 撤回提交 | 核心闭环 | 契约补 withdraw/delete checkin |
+| Q3 | 补交 | 已结束任务 | 家长契约补 `allow_late_submission` |
+| Q4 | 任务老师 | 任务卡 | 契约补 `creator.nickname` |
+| Q5 | 主回应未读 | 红点 | 补 `has_unread_response` / last_read_at |
+| Q6 | 历史版本 | 修改后旧回应 | 补 `updated_at` / version 或历史表 |
+| Q7 | 404 映射 | 错误态 | 明确 404 → missing 文案 |
+
+## 11. 证据
+
+- DOM/状态：`docs/product/evidence/parent-22-tasks-detail/*.json`（15 态）
+- 截图：同目录 `*.png`
+- 源码：`parent-chosen/22-tasks-detail/record.js`、`_shared/demo-fixtures.js`、`_shared/demo-state.js`
+- 契约：`backend/api/api-parent/06-task.md`

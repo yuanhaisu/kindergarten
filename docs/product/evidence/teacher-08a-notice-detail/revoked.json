@@ -1,0 +1,65 @@
+{
+  "title": "养成星球 · 老师端 · 秋游通知（旧版）",
+  "h1": [
+    "通知详情"
+  ],
+  "h2": [
+    "秋游通知（旧版）",
+    "撤回这条通知？",
+    "分享到班级群",
+    "附件"
+  ],
+  "h3": [
+    "附件（1）",
+    "读回执",
+    "通知标题"
+  ],
+  "bodyText": "10:20 通知详情 已撤回 · 小一班 活动 已撤回 秋游通知（旧版） 小一班 · 王老师 · 11月12日 10:00 发布 · 11月13日 09:00 撤回 原定 11 月 15 日的秋游因天气取消。 读回执 撤回前数据 12 已读 16 未读 已读 12/28 · 43% 仅统计小程序内已读/已确认；班级群转发不计数。 已撤回：家长端已不可见，以上为撤回前数据。需要重新发布时用「重发这条」。 已撤回 · 家长端不可见 删除 查看回执 重发这条",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回通知列表"
+    },
+    {
+      "tag": "button",
+      "text": "删除",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "查看回执",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "重发这条",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 通知详情 已撤回 · 小一班 活动 已撤回 秋游通知（旧版） 小一班 · 王老师 · 11月12日 10:00 发布 · 11月13日 09:00 撤回 原定 11 月 15 日的秋游因天气取消。 读回执 撤回前数据 12 已读 16 未读 已读 12/28 · 43% 仅统计小程序内已读/已确认；班级群转发不计数。 已撤回：家长端已不可见，以上",
+      "data-state": "default"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08a-notice-detail/index.html?id=206",
+  "state": {
+    "id": "revoked",
+    "query": "id=206",
+    "kind": "v1"
+  },
+  "screenshot": "docs/product/evidence/teacher-08a-notice-detail/revoked.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

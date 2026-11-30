@@ -1,0 +1,77 @@
+{
+  "title": "养成星球 · 老师端 · 亲子运动会招募",
+  "h1": [
+    "通知详情"
+  ],
+  "h2": [
+    "亲子运动会招募",
+    "取消定时发送？",
+    "分享到班级群",
+    "附件"
+  ],
+  "h3": [
+    "附件（1）",
+    "读回执",
+    "通知标题"
+  ],
+  "bodyText": "10:20 通知详情 定时待发 · 小一班 活动 定时待发 亲子运动会招募 小一班 · 王老师 · 11月22日 09:00 定时发送 亲子运动会招募 8 组家庭，请愿意参加的家长在群里接龙。 定时通知：11月22日 09:00 自动发送。发送前仍可编辑，发送后开始统计已读。 定时待发 · 11月22日 09:00 取消定时 编辑定时 取消定时发送？ 取消后回到草稿 到点不会再自动发送，通知回到草稿，仍可继续编辑。 通知回到草稿，仅自己可见 到点不会通知家长 可重新编辑并选择发送时间 再想想 取消定时",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回通知列表"
+    },
+    {
+      "tag": "button",
+      "text": "取消定时",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "编辑定时",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "关闭确认"
+    },
+    {
+      "tag": "button",
+      "text": "再想想",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "取消定时",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 通知详情 定时待发 · 小一班 活动 定时待发 亲子运动会招募 小一班 · 王老师 · 11月22日 09:00 定时发送 亲子运动会招募 8 组家庭，请愿意参加的家长在群里接龙。 定时通知：11月22日 09:00 自动发送。发送前仍可编辑，发送后开始统计已读。 定时待发 · 11月22日 09:00 取消定时 编辑定时 取消定时发送？ 取消后",
+      "data-state": "cancel-confirm"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08a-notice-detail/index.html?id=205&state=cancel-confirm",
+  "state": {
+    "id": "cancel-confirm",
+    "query": "id=205&state=cancel-confirm",
+    "kind": "v1"
+  },
+  "screenshot": "docs/product/evidence/teacher-08a-notice-detail/cancel-confirm.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

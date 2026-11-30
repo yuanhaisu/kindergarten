@@ -1,0 +1,89 @@
+{
+  "title": "养成星球 · 老师端 · 亲子任务详情",
+  "h1": [
+    "亲子任务"
+  ],
+  "h2": [
+    "每日阅读10分钟",
+    "待回应 0",
+    "回应乐乐",
+    "分享给家长",
+    "未提交名单",
+    "批量回应",
+    "结束任务",
+    "补充回应",
+    "已回应",
+    "撤回任务"
+  ],
+  "h3": [
+    "每日阅读10分钟"
+  ],
+  "bodyText": "15:42 B/C 参考 · 结束 / 撤回 / 提醒未提交不在 v1 主流程，仅作设计参考 亲子任务 小一班 · 每日阅读10分钟 任务已撤回 家长端不再显示这个任务。 已撤回 贴纸回应 每日阅读10分钟 每天陪孩子阅读10分钟绘本 11月17日–11月23日 · 每日 延续本周班级的「秋天的叶子」主题 ✓ 任务已撤回 家长端不会再显示这个任务。",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "更多"
+    }
+  ],
+  "inputs": [
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": null,
+      "placeholder": "写一句回应…",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": null,
+      "placeholder": "同一句话发给选中的家长…",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": null,
+      "placeholder": "再补一句话…",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "15:42 B/C 参考 · 结束 / 撤回 / 提醒未提交不在 v1 主流程，仅作设计参考 亲子任务 小一班 · 每日阅读10分钟 任务已撤回 家长端不再显示这个任务。 已撤回 贴纸回应 每日阅读10分钟 每天陪孩子阅读10分钟绘本 11月17日–11月23日 · 每日 延续本周班级的「秋天的叶子」主题 ✓ 任务已撤回 家长端不会再显示这个任务。",
+      "data-state": "withdrawn"
+    },
+    {
+      "tag": "article",
+      "text": "已撤回 贴纸回应 每日阅读10分钟 每天陪孩子阅读10分钟绘本 11月17日–11月23日 · 每日 延续本周班级的「秋天的叶子」主题"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail/index.html?state=withdrawn",
+  "state": {
+    "id": "withdrawn",
+    "query": "state=withdrawn",
+    "kind": "bc"
+  },
+  "screenshot": "docs/product/evidence/teacher-10-tasks-detail/withdrawn.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

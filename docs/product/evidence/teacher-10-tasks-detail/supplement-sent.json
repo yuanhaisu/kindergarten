@@ -1,0 +1,107 @@
+{
+  "title": "养成星球 · 老师端 · 亲子任务详情",
+  "h1": [
+    "亲子任务"
+  ],
+  "h2": [
+    "每日阅读10分钟",
+    "待回应 10",
+    "回应乐乐",
+    "分享给家长",
+    "未提交名单",
+    "批量回应",
+    "结束任务",
+    "补充回应",
+    "已回应",
+    "撤回任务"
+  ],
+  "h3": [
+    "每日阅读10分钟"
+  ],
+  "bodyText": "15:42 亲子任务 小一班 · 每日阅读10分钟 补充回应已发送 家长会在任务详情看到，不会单独收到消息 返回待回应列表 每日阅读10分钟 · 11月17日–11月23日 · 每日 朵 朵朵 11月20日 20:35 · 本周期 已关闭 读了《好饿的毛毛虫》，她最喜欢毛毛虫吃水果那一页。 示例照片 你的回应 11月20日 20:45 鼓励 贴纸回应 补充回应 补充回应 2 条 补一朵彩虹贴纸 11月20日 20:50 周日也一起读，读完了再讲给我听。 11月20日 21:12 已关闭 · 这条提交不会再出现在待回应列表 朵朵 · 回应已完成 还有待回应提交 回应下一条 返回待回应",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "返回待回应列表",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "补充回应",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "回应下一条",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "返回待回应",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": null,
+      "placeholder": "写一句回应…",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": null,
+      "placeholder": "同一句话发给选中的家长…",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": null,
+      "placeholder": "再补一句话…",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "15:42 亲子任务 小一班 · 每日阅读10分钟 补充回应已发送 家长会在任务详情看到，不会单独收到消息 返回待回应列表 每日阅读10分钟 · 11月17日–11月23日 · 每日 朵 朵朵 11月20日 20:35 · 本周期 已关闭 读了《好饿的毛毛虫》，她最喜欢毛毛虫吃水果那一页。 示例照片 你的回应 11月20日 20:45 鼓励 贴纸回应 补充回",
+      "data-state": "supplement-sent"
+    },
+    {
+      "tag": "article",
+      "text": "朵 朵朵 11月20日 20:35 · 本周期 已关闭 读了《好饿的毛毛虫》，她最喜欢毛毛虫吃水果那一页。 示例照片 你的回应 11月20日 20:45 鼓励 贴纸回应 补充回应 补充回应 2 条 补一朵彩虹贴纸 11月20日 20:50 周日也一起读，读完了再讲给我听。 11月20日 21:12 已关闭 · 这条提交不会再出现在待回应列表"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail/index.html?state=supplement-sent",
+  "state": {
+    "id": "supplement-sent",
+    "query": "state=supplement-sent",
+    "kind": "v1"
+  },
+  "screenshot": "docs/product/evidence/teacher-10-tasks-detail/supplement-sent.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

@@ -1,0 +1,284 @@
+{
+  "title": "养成星球 · 老师端 · 通知",
+  "h1": [
+    "通知"
+  ],
+  "h2": [
+    "通知列表",
+    "秋季运动会通知"
+  ],
+  "h3": [
+    "附件（1）",
+    "未读家长（7）"
+  ],
+  "bodyText": "10:20 通知 小一班 · 11 月 20 日 周五 ＋ 发通知 6 通知 3 已发布 56% 平均已读 全部 已发布 定时 待确认 草稿 已撤回 全部 作业 带物 活动 健康 其他 通知列表 共 6 条 带物 已发布 11月20日 08:00 明天请带水壶 明天户外活动时间较长，请给孩子带一个装满水的水壶，并写上名字。 小一班 已读 0/28 · 0% 无需确认 查看详情 活动 已发布 11月18日 09:00 秋季运动会通知 本周五上午举行秋季运动会，请给孩子穿运动鞋和班级统一服装。 小一班 1 个附件 已读 21/28 · 75% 需家长确认 3 位待确认 查看详情 其他 已发布 11月16日 16:00 家长会通知 本周四下午 15:00 在小一班教室召开家长会，请家长安排好时间。 小一班 已读 26/28 · 93% 需家长确认 2 位待确认 查看详情 健康 草稿 11月20日 09:00 下周食谱 下周食谱草稿，待保健医确认后发布。 小一班 仅自己可见 · 发布后开始统计已读 无需确认 查看详情 活动 定时待发 11月20日 09:30 亲子运动会招募 亲子运动会招募 8 组家庭，请愿意参加的家长在群里接龙。 小一班 定时发送 · 到点后开始统计已读 无需确认 查看详情 活动 已撤回 11月12日 10:00 秋游通知（旧版） 原定 11 月 15 日的秋游因天气取消。 小一班 已读 12/28 · 43% 已撤回 · 家长已不可见 无需确认 查看详情 活动 已发布 秋季运动会通知 小一班 · 11月18日 09:00 · 王老师 本周五上午举行秋季运动会，请给孩子穿运动鞋和班级统一服装。 附件（1） 示例 运动会流程.jpg 500 KB 21 已读 7 未读 18 已确认 已读率 75% · 28 位家长 完整详情 查看全部回执 收起未读家长 再次提醒 未读家长（7） 糖 糖糖爸爸 糖糖 · 爸爸 仅展示最近 1 位未读家长，共 7 位未读。",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "＋ 发通知",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "全部",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-status": "all"
+    },
+    {
+      "tag": "button",
+      "text": "已发布",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-status": "2"
+    },
+    {
+      "tag": "button",
+      "text": "定时",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-status": "1"
+    },
+    {
+      "tag": "button",
+      "text": "待确认",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-status": "pending"
+    },
+    {
+      "tag": "button",
+      "text": "草稿",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-status": "0"
+    },
+    {
+      "tag": "button",
+      "text": "已撤回",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-status": "3"
+    },
+    {
+      "tag": "button",
+      "text": "全部",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "作业",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "带物",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "活动",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "健康",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "其他",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "带物 已发布 11月20日 08:00 明天请带水壶 明天户外活动时间较长，请给孩子带一个装满水的水壶，并写上名字。 小一班 已读 0/28 · 0% 无需确认 查看详情",
+      "disabled": false,
+      "ariaLabel": "查看通知：明天请带水壶",
+      "data-id": "201"
+    },
+    {
+      "tag": "button",
+      "text": "活动 已发布 11月18日 09:00 秋季运动会通知 本周五上午举行秋季运动会，请给孩子穿运动鞋和班级统一服装。 小一班 1 个附件 已读 21/28 · 75% 需家长确认 3 位待确认 查看详情",
+      "disabled": false,
+      "ariaLabel": "查看通知：秋季运动会通知",
+      "data-id": "202"
+    },
+    {
+      "tag": "button",
+      "text": "其他 已发布 11月16日 16:00 家长会通知 本周四下午 15:00 在小一班教室召开家长会，请家长安排好时间。 小一班 已读 26/28 · 93% 需家长确认 2 位待确认 查看详情",
+      "disabled": false,
+      "ariaLabel": "查看通知：家长会通知",
+      "data-id": "203"
+    },
+    {
+      "tag": "button",
+      "text": "健康 草稿 11月20日 09:00 下周食谱 下周食谱草稿，待保健医确认后发布。 小一班 仅自己可见 · 发布后开始统计已读 无需确认 查看详情",
+      "disabled": false,
+      "ariaLabel": "查看通知：下周食谱",
+      "data-id": "204"
+    },
+    {
+      "tag": "button",
+      "text": "活动 定时待发 11月20日 09:30 亲子运动会招募 亲子运动会招募 8 组家庭，请愿意参加的家长在群里接龙。 小一班 定时发送 · 到点后开始统计已读 无需确认 查看详情",
+      "disabled": false,
+      "ariaLabel": "查看通知：亲子运动会招募",
+      "data-id": "205"
+    },
+    {
+      "tag": "button",
+      "text": "活动 已撤回 11月12日 10:00 秋游通知（旧版） 原定 11 月 15 日的秋游因天气取消。 小一班 已读 12/28 · 43% 已撤回 · 家长已不可见 无需确认 查看详情",
+      "disabled": false,
+      "ariaLabel": "查看通知：秋游通知（旧版）",
+      "data-id": "206"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "关闭详情"
+    },
+    {
+      "tag": "button",
+      "text": "完整详情",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "查看全部回执",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "收起未读家长",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "再次提醒",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 通知 小一班 · 11 月 20 日 周五 ＋ 发通知 6 通知 3 已发布 56% 平均已读 全部 已发布 定时 待确认 草稿 已撤回 全部 作业 带物 活动 健康 其他 通知列表 共 6 条 带物 已发布 11月20日 08:00 明天请带水壶 明天户外活动时间较长，请给孩子带一个装满水的水壶，并写上名字。 小一班 已读 0/28 · 0% ",
+      "data-state": "read-status-sheet"
+    },
+    {
+      "tag": "button",
+      "text": "全部",
+      "data-status": "all"
+    },
+    {
+      "tag": "button",
+      "text": "已发布",
+      "data-status": "2"
+    },
+    {
+      "tag": "button",
+      "text": "定时",
+      "data-status": "1"
+    },
+    {
+      "tag": "button",
+      "text": "待确认",
+      "data-status": "pending"
+    },
+    {
+      "tag": "button",
+      "text": "草稿",
+      "data-status": "0"
+    },
+    {
+      "tag": "button",
+      "text": "已撤回",
+      "data-status": "3"
+    },
+    {
+      "tag": "button",
+      "text": "全部"
+    },
+    {
+      "tag": "button",
+      "text": "作业"
+    },
+    {
+      "tag": "button",
+      "text": "带物"
+    },
+    {
+      "tag": "button",
+      "text": "活动"
+    },
+    {
+      "tag": "button",
+      "text": "健康"
+    },
+    {
+      "tag": "button",
+      "text": "其他"
+    },
+    {
+      "tag": "button",
+      "text": "带物 已发布 11月20日 08:00 明天请带水壶 明天户外活动时间较长，请给孩子带一个装满水的水壶，并写上名字。 小一班 已读 0/28 · 0% 无需确认 查看详情",
+      "data-id": "201"
+    },
+    {
+      "tag": "button",
+      "text": "活动 已发布 11月18日 09:00 秋季运动会通知 本周五上午举行秋季运动会，请给孩子穿运动鞋和班级统一服装。 小一班 1 个附件 已读 21/28 · 75% 需家长确认 3 位待确认 查看详情",
+      "data-id": "202"
+    },
+    {
+      "tag": "button",
+      "text": "其他 已发布 11月16日 16:00 家长会通知 本周四下午 15:00 在小一班教室召开家长会，请家长安排好时间。 小一班 已读 26/28 · 93% 需家长确认 2 位待确认 查看详情",
+      "data-id": "203"
+    },
+    {
+      "tag": "button",
+      "text": "健康 草稿 11月20日 09:00 下周食谱 下周食谱草稿，待保健医确认后发布。 小一班 仅自己可见 · 发布后开始统计已读 无需确认 查看详情",
+      "data-id": "204"
+    },
+    {
+      "tag": "button",
+      "text": "活动 定时待发 11月20日 09:30 亲子运动会招募 亲子运动会招募 8 组家庭，请愿意参加的家长在群里接龙。 小一班 定时发送 · 到点后开始统计已读 无需确认 查看详情",
+      "data-id": "205"
+    },
+    {
+      "tag": "button",
+      "text": "活动 已撤回 11月12日 10:00 秋游通知（旧版） 原定 11 月 15 日的秋游因天气取消。 小一班 已读 12/28 · 43% 已撤回 · 家长已不可见 无需确认 查看详情",
+      "data-id": "206"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08-notice-index/index.html?state=read-status-sheet",
+  "state": {
+    "id": "read-status-sheet",
+    "query": "state=read-status-sheet",
+    "kind": "v1"
+  },
+  "screenshot": "docs/product/evidence/teacher-08-notice-index/read-status-sheet.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

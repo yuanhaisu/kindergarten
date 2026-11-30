@@ -1,0 +1,94 @@
+{
+  "title": "养成星球 · 老师端 · 写成长记录",
+  "h1": [
+    "写成长记录"
+  ],
+  "h2": [
+    "照片",
+    "写一句",
+    "选择家长"
+  ],
+  "h3": [],
+  "bodyText": "10:20 写成长记录 今天 · 11 月 20 日 周五 照片 0 / 9 拍照 自动识别孩子 写一句 语音转文字 0 / 200 记录内容 发布给 小一班 · 28 位家长 改为个人 补充观察 餐点 · 午睡 · 情绪 · 标签 小一班 · 28 位家长可见 写一句即可发布 发布",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "今天 · 11 月 20 日 周五",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "更多"
+    },
+    {
+      "tag": "button",
+      "text": "拍照 自动识别孩子",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "语音转文字",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "改为个人",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "补充观察 餐点 · 午睡 · 情绪 · 标签",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "发布",
+      "disabled": true,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": null,
+      "placeholder": "今天有什么值得记住的？",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 写成长记录 今天 · 11 月 20 日 周五 照片 0 / 9 拍照 自动识别孩子 写一句 语音转文字 0 / 200 记录内容 发布给 小一班 · 28 位家长 改为个人 补充观察 餐点 · 午睡 · 情绪 · 标签 小一班 · 28 位家长可见 写一句即可发布 发布",
+      "data-state": "empty"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/01-growth-create/index.html",
+  "state": {
+    "id": "empty",
+    "query": "",
+    "kind": "default"
+  },
+  "screenshot": "docs/product/evidence/teacher-01-growth-create/empty.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

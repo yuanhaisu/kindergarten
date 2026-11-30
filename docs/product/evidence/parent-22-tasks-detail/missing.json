@@ -1,0 +1,90 @@
+{
+  "title": "任务详情 · 养成星球",
+  "h1": [
+    "任务不存在或已撤回"
+  ],
+  "h2": [
+    "老师的回应",
+    "任务要求",
+    "提交记录",
+    "我的提交",
+    "之前的回应",
+    "这次任务已结束",
+    "先绑定孩子",
+    "任务不存在或已撤回",
+    "已记录",
+    "今天完成了吗？",
+    "先绑定孩子",
+    "任务已结束",
+    "秋天为什么落叶",
+    "这次任务记录给谁？",
+    "查看照片",
+    "撤回这次提交？"
+  ],
+  "h3": [],
+  "bodyText": "10:20 乐乐 · 小一班 任务不存在 任务不存在或已撤回 这个任务可能已被老师撤回，或链接已失效。可以回到任务列表看看其他任务。 返回任务列表",
+  "links": [
+    {
+      "text": "返回任务列表",
+      "href": "../21-tasks/index.html?fixture=record",
+      "ariaLabel": null
+    }
+  ],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回亲子任务"
+    }
+  ],
+  "inputs": [
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": null,
+      "placeholder": "写一句这次的过程，老师会看到",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": "这次任务的记录"
+    }
+  ],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 乐乐 · 小一班 任务不存在 任务不存在或已撤回 这个任务可能已被老师撤回，或链接已失效。可以回到任务列表看看其他任务。 返回任务列表"
+    },
+    {
+      "tag": "header",
+      "text": "乐乐 · 小一班"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "main",
+      "text": "任务不存在 任务不存在或已撤回 这个任务可能已被老师撤回，或链接已失效。可以回到任务列表看看其他任务。 返回任务列表"
+    },
+    {
+      "tag": "div",
+      "text": "任务不存在 任务不存在或已撤回 这个任务可能已被老师撤回，或链接已失效。可以回到任务列表看看其他任务。 返回任务列表"
+    },
+    {
+      "tag": "section",
+      "text": "任务不存在 任务不存在或已撤回 这个任务可能已被老师撤回，或链接已失效。可以回到任务列表看看其他任务。 返回任务列表"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/22-tasks-detail/index.html?fixture=record&state=missing",
+  "state": {
+    "id": "missing",
+    "query": "fixture=record&state=missing",
+    "kind": "v1"
+  },
+  "screenshot": "docs/product/evidence/parent-22-tasks-detail/missing.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

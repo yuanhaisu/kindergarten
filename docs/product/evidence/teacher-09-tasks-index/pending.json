@@ -1,0 +1,118 @@
+{
+  "title": "养成星球 · 老师端 · 亲子任务",
+  "h1": [
+    "亲子任务"
+  ],
+  "h2": [],
+  "h3": [],
+  "bodyText": "10:20 亲子任务 小一班 · 28 位家长 共 4 个任务 15 条待回应 全部 4 进行中 2 待回应 2 待提交 2 已结束 2 每日阅读10分钟 进行中 每日 · 11-17 至 11-23 · 全班 每天陪孩子阅读10分钟绘本 已参与 17/28另 1 位已转班 待回应 10 · 本周期 3 未提交 8 · 未绑定 3 查看回应 自己收玩具 已结束 每日 · 11-03 至 11-09 · 全班 玩完把玩具放回自己的小筐 已参与 5/28 待回应 5 未提交 23 查看回应",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "新建任务"
+    },
+    {
+      "tag": "button",
+      "text": "全部 4",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "进行中 2",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "待回应 2",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "待提交 2",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "已结束 2",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "每日阅读10分钟 进行中 每日 · 11-17 至 11-23 · 全班 每天陪孩子阅读10分钟绘本 已参与 17/28另 1 位已转班 待回应 10 · 本周期 3 未提交 8 · 未绑定 3 查看回应",
+      "disabled": false,
+      "ariaLabel": "每日阅读10分钟，进行中，已参与 17/28，待回应 10 · 本周期 3",
+      "data-task-id": "301"
+    },
+    {
+      "tag": "button",
+      "text": "自己收玩具 已结束 每日 · 11-03 至 11-09 · 全班 玩完把玩具放回自己的小筐 已参与 5/28 待回应 5 未提交 23 查看回应",
+      "disabled": false,
+      "ariaLabel": "自己收玩具，已结束，已参与 5/28，待回应 5",
+      "data-task-id": "304"
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 亲子任务 小一班 · 28 位家长 共 4 个任务 15 条待回应 全部 4 进行中 2 待回应 2 待提交 2 已结束 2 每日阅读10分钟 进行中 每日 · 11-17 至 11-23 · 全班 每天陪孩子阅读10分钟绘本 已参与 17/28另 1 位已转班 待回应 10 · 本周期 3 未提交 8 · 未绑定 3 查看回应 自己收玩具 已结",
+      "data-state": "pending"
+    },
+    {
+      "tag": "button",
+      "text": "全部 4"
+    },
+    {
+      "tag": "button",
+      "text": "进行中 2"
+    },
+    {
+      "tag": "button",
+      "text": "待回应 2"
+    },
+    {
+      "tag": "button",
+      "text": "待提交 2"
+    },
+    {
+      "tag": "button",
+      "text": "已结束 2"
+    },
+    {
+      "tag": "button",
+      "text": "每日阅读10分钟 进行中 每日 · 11-17 至 11-23 · 全班 每天陪孩子阅读10分钟绘本 已参与 17/28另 1 位已转班 待回应 10 · 本周期 3 未提交 8 · 未绑定 3 查看回应",
+      "data-task-id": "301"
+    },
+    {
+      "tag": "button",
+      "text": "自己收玩具 已结束 每日 · 11-03 至 11-09 · 全班 玩完把玩具放回自己的小筐 已参与 5/28 待回应 5 未提交 23 查看回应",
+      "data-task-id": "304"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/09-tasks-index/index.html?state=pending",
+  "state": {
+    "id": "pending",
+    "query": "state=pending",
+    "kind": "v1"
+  },
+  "screenshot": "docs/product/evidence/teacher-09-tasks-index/pending.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

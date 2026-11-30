@@ -1,0 +1,112 @@
+{
+  "title": "养成星球 · 老师端 · 写成长记录",
+  "h1": [
+    "写成长记录"
+  ],
+  "h2": [
+    "照片",
+    "写一句",
+    "选择家长"
+  ],
+  "h3": [],
+  "bodyText": "10:20 写成长记录 今天 · 11 月 20 日 周五 照片 1 / 9 拍照 自动识别孩子 示例照片 乐乐 × 已识别 1 位：乐乐 修改 写一句 语音转文字 13 / 200 记录内容 发布给 乐乐的家长 · 1 位 修改 改为全班 补充观察 餐点 · 午睡 · 情绪 · 标签 乐乐的家长可见 发布后家长会收到通知 发布",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "今天 · 11 月 20 日 周五",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "更多"
+    },
+    {
+      "tag": "button",
+      "text": "拍照 自动识别孩子",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "×",
+      "disabled": false,
+      "ariaLabel": "移除照片"
+    },
+    {
+      "tag": "button",
+      "text": "修改",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "语音转文字",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "修改",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "改为全班",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "补充观察 餐点 · 午睡 · 情绪 · 标签",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "发布",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": null,
+      "placeholder": "今天有什么值得记住的？",
+      "value": "今天第一次自己系好了鞋带。",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 写成长记录 今天 · 11 月 20 日 周五 照片 1 / 9 拍照 自动识别孩子 示例照片 乐乐 × 已识别 1 位：乐乐 修改 写一句 语音转文字 13 / 200 记录内容 发布给 乐乐的家长 · 1 位 修改 改为全班 补充观察 餐点 · 午睡 · 情绪 · 标签 乐乐的家长可见 发布后家长会收到通知 发布",
+      "data-state": "ready"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/01-growth-create/index.html?state=ready",
+  "state": {
+    "id": "ready",
+    "query": "state=ready",
+    "kind": "v1"
+  },
+  "screenshot": "docs/product/evidence/teacher-01-growth-create/ready.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

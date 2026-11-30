@@ -1,0 +1,261 @@
+{
+  "title": "养成星球 · 老师端 · 亲子任务详情",
+  "h1": [
+    "亲子任务"
+  ],
+  "h2": [
+    "每日阅读10分钟",
+    "待回应 10",
+    "回应乐乐",
+    "分享给家长",
+    "未提交名单",
+    "批量回应",
+    "结束任务",
+    "补充回应",
+    "已回应",
+    "撤回任务"
+  ],
+  "h3": [
+    "每日阅读10分钟"
+  ],
+  "bodyText": "15:42 亲子任务 小一班 · 每日阅读10分钟 进行中 贴纸回应 每日阅读10分钟 每天陪孩子阅读10分钟绘本 11月17日–11月23日 · 每日 延续本周班级的「秋天的叶子」主题 编辑 分享卡片 17/28人 参与 孩子 另 1 位已转班 10条 待回应 提交 15条 已回应 提交 待回应 / 已回应按提交条数；同一孩子可多次提交。 未提交 11 人 · 当前在读 → 待回应 10 本周期 3 条 · 11月20日 全选 完成 本周期 · 11月20日 3 条 乐 乐乐 11月20日 20:30 今天和爸爸一起读了《小王子》。 待回应 本周期 示例照片 悦 悦悦 11月20日 20:15 今天读了《猜猜我有多爱你》，说到妈妈的时候笑了。 待回应 家长已修改 本周期 示例照片 糖 糖糖 11月20日 19:40 读了《好饿的小蛇》，自己翻完了整本。 待回应 本周期 示例照片 旧周期 · 11月19日及以前 2 条 果 果果 11月19日 20:10 和妈妈读了绘本，认识了三只小猪。 待回应 旧周期 · 逐条回应 示例照片 小 小满 11月18日 20:05 今天读了《月亮的味道》。 待回应 旧周期 · 逐条回应 示例照片 查看已回应 15 条 本页 5 条 · 余 5 条 已选 2 条 · 仅本周期 取消 批量回应 批量回应 已选 2 条 · 同一张贴纸发给 2 位家长 仅本周期参与批量；旧周期提交需逐条回应 鼓励 小红心 小红花 大拇指 统一回应文字（选填） 批量回应 2 条 提交后这些提交会关闭，家长会收到同一条贴纸回应",
+  "links": [
+    {
+      "text": "编辑",
+      "href": "../10a-tasks-create/index.html?state=edit-locked&from=10&id=301",
+      "ariaLabel": null
+    }
+  ],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "分享卡片",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "未提交 11 人 · 当前在读 →",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "全选",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "完成",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "乐 乐乐 11月20日 20:30 今天和爸爸一起读了《小王子》。 待回应 本周期 示例照片",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "悦 悦悦 11月20日 20:15 今天读了《猜猜我有多爱你》，说到妈妈的时候笑了。 待回应 家长已修改 本周期 示例照片",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "糖 糖糖 11月20日 19:40 读了《好饿的小蛇》，自己翻完了整本。 待回应 本周期 示例照片",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "果 果果 11月19日 20:10 和妈妈读了绘本，认识了三只小猪。 待回应 旧周期 · 逐条回应 示例照片",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "小 小满 11月18日 20:05 今天读了《月亮的味道》。 待回应 旧周期 · 逐条回应 示例照片",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "查看已回应 15 条",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "取消",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "批量回应",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "关闭批量回应面板"
+    },
+    {
+      "tag": "button",
+      "text": "鼓励",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "小红心",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "小红花",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "大拇指",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "批量回应 2 条",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": null,
+      "placeholder": "写一句回应…",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": null,
+      "placeholder": "同一句话发给选中的家长…",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": null,
+      "placeholder": "再补一句话…",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "15:42 亲子任务 小一班 · 每日阅读10分钟 进行中 贴纸回应 每日阅读10分钟 每天陪孩子阅读10分钟绘本 11月17日–11月23日 · 每日 延续本周班级的「秋天的叶子」主题 编辑 分享卡片 17/28人 参与 孩子 另 1 位已转班 10条 待回应 提交 15条 已回应 提交 待回应 / 已回应按提交条数；同一孩子可多次提交。 未提交 11 人",
+      "data-state": "batch-sticker"
+    },
+    {
+      "tag": "article",
+      "text": "进行中 贴纸回应 每日阅读10分钟 每天陪孩子阅读10分钟绘本 11月17日–11月23日 · 每日 延续本周班级的「秋天的叶子」主题 编辑 分享卡片"
+    },
+    {
+      "tag": "div",
+      "text": "17/28人 参与 孩子 另 1 位已转班"
+    },
+    {
+      "tag": "div",
+      "text": "10条 待回应 提交"
+    },
+    {
+      "tag": "div",
+      "text": "15条 已回应 提交"
+    },
+    {
+      "tag": "button",
+      "text": "未提交 11 人 · 当前在读 →"
+    },
+    {
+      "tag": "div",
+      "text": "本周期 · 11月20日 3 条 乐 乐乐 11月20日 20:30 今天和爸爸一起读了《小王子》。 待回应 本周期 示例照片 悦 悦悦 11月20日 20:15 今天读了《猜猜我有多爱你》，说到妈妈的时候笑了。 待回应 家长已修改 本周期 示例照片 糖 糖糖 11月20日 19:40 读了《好饿的小蛇》，自己翻完了整本。 待回应 本周期 示例照片 旧周期 "
+    },
+    {
+      "tag": "div",
+      "text": "本周期 · 11月20日 3 条"
+    },
+    {
+      "tag": "button",
+      "text": "乐 乐乐 11月20日 20:30 今天和爸爸一起读了《小王子》。 待回应 本周期 示例照片"
+    },
+    {
+      "tag": "button",
+      "text": "悦 悦悦 11月20日 20:15 今天读了《猜猜我有多爱你》，说到妈妈的时候笑了。 待回应 家长已修改 本周期 示例照片"
+    },
+    {
+      "tag": "button",
+      "text": "糖 糖糖 11月20日 19:40 读了《好饿的小蛇》，自己翻完了整本。 待回应 本周期 示例照片"
+    },
+    {
+      "tag": "div",
+      "text": "旧周期 · 11月19日及以前 2 条"
+    },
+    {
+      "tag": "button",
+      "text": "果 果果 11月19日 20:10 和妈妈读了绘本，认识了三只小猪。 待回应 旧周期 · 逐条回应 示例照片"
+    },
+    {
+      "tag": "button",
+      "text": "小 小满 11月18日 20:05 今天读了《月亮的味道》。 待回应 旧周期 · 逐条回应 示例照片"
+    },
+    {
+      "tag": "button",
+      "text": "鼓励"
+    },
+    {
+      "tag": "button",
+      "text": "小红心"
+    },
+    {
+      "tag": "button",
+      "text": "小红花"
+    },
+    {
+      "tag": "button",
+      "text": "大拇指"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail/index.html?state=batch-sticker",
+  "state": {
+    "id": "batch-sticker",
+    "query": "state=batch-sticker",
+    "kind": "v1"
+  },
+  "screenshot": "docs/product/evidence/teacher-10-tasks-detail/batch-sticker.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

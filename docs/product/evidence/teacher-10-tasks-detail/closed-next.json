@@ -1,0 +1,107 @@
+{
+  "title": "养成星球 · 老师端 · 亲子任务详情",
+  "h1": [
+    "亲子任务"
+  ],
+  "h2": [
+    "每日阅读10分钟",
+    "待回应 9",
+    "回应乐乐",
+    "分享给家长",
+    "未提交名单",
+    "批量回应",
+    "结束任务",
+    "补充回应",
+    "已回应",
+    "撤回任务"
+  ],
+  "h3": [
+    "每日阅读10分钟"
+  ],
+  "bodyText": "15:42 亲子任务 小一班 · 每日阅读10分钟 回应已提交 本条提交已关闭，家长会收到通知 返回待回应列表 每日阅读10分钟 · 11月17日–11月23日 · 每日 乐 乐乐 11月20日 20:30 · 本周期 已关闭 今天和爸爸一起读了《小王子》。 示例照片 你的回应 11月20日 21:02 鼓励 贴纸回应 补充回应 已关闭 · 这条提交不会再出现在待回应列表 乐乐 · 回应已完成 还有待回应提交 回应下一条 返回待回应",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "返回待回应列表",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "补充回应",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "回应下一条",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "返回待回应",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": null,
+      "placeholder": "写一句回应…",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": null,
+      "placeholder": "同一句话发给选中的家长…",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": null,
+      "placeholder": "再补一句话…",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "15:42 亲子任务 小一班 · 每日阅读10分钟 回应已提交 本条提交已关闭，家长会收到通知 返回待回应列表 每日阅读10分钟 · 11月17日–11月23日 · 每日 乐 乐乐 11月20日 20:30 · 本周期 已关闭 今天和爸爸一起读了《小王子》。 示例照片 你的回应 11月20日 21:02 鼓励 贴纸回应 补充回应 已关闭 · 这条提交不会再出",
+      "data-state": "closed"
+    },
+    {
+      "tag": "article",
+      "text": "乐 乐乐 11月20日 20:30 · 本周期 已关闭 今天和爸爸一起读了《小王子》。 示例照片 你的回应 11月20日 21:02 鼓励 贴纸回应 补充回应 已关闭 · 这条提交不会再出现在待回应列表"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail/index.html?state=closed-next",
+  "state": {
+    "id": "closed-next",
+    "query": "state=closed-next",
+    "kind": "v1"
+  },
+  "screenshot": "docs/product/evidence/teacher-10-tasks-detail/closed-next.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}
