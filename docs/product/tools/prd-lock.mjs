@@ -4,6 +4,7 @@
  *
  *   node docs/product/tools/prd-lock.mjs --write --reason "P1 pilot"
  *   node docs/product/tools/prd-lock.mjs --check
+ *   node docs/product/tools/prd-lock.mjs --check --strict   # CI gate: full coverage + reason
  *   node docs/product/tools/prd-lock.mjs --accept parent/01-home --reason "..."
  *
  * The design page is the source of truth. A design source file, PRD file, or
@@ -90,7 +91,7 @@ function pageById(manifest, id) {
   return manifest.pages.find((page) => page.id === id);
 }
 
-function check(manifest, lock) {
+function check(manifest, lock, { strict = false } = {}) {
   let failures = 0;
   for (const [id, locked] of Object.entries(lock.pages)) {
     const page = pageById(manifest, id);
@@ -116,6 +117,10 @@ function check(manifest, lock) {
     if (JSON.stringify(current.states) !== JSON.stringify(locked.states)) {
       issues.push("state list changed");
     }
+    if (strict) {
+      if (!locked.reason || !String(locked.reason).trim()) issues.push("missing accept reason");
+      if (!locked.reviewedAt) issues.push("missing reviewedAt");
+    }
     if (issues.length) {
       failures += 1;
       console.log(`DRIFT ${id}: ${issues.join("; ")}`);
@@ -125,8 +130,21 @@ function check(manifest, lock) {
   }
   const lockedIds = new Set(Object.keys(lock.pages));
   for (const page of manifest.pages) {
-    if (page.scope === "v1" && fs.existsSync(prdPathFor(page)) && !lockedIds.has(page.id)) {
-      console.log(`WARN  ${page.id}: PRD exists but is not locked`);
+    if (page.scope !== "v1") continue;
+    if (!fs.existsSync(prdPathFor(page))) {
+      if (strict) {
+        console.log(`DRIFT ${page.id}: v1 PRD missing`);
+        failures += 1;
+      }
+      continue;
+    }
+    if (!lockedIds.has(page.id)) {
+      if (strict) {
+        console.log(`DRIFT ${page.id}: v1 PRD exists but is not locked`);
+        failures += 1;
+      } else {
+        console.log(`WARN  ${page.id}: PRD exists but is not locked`);
+      }
     }
   }
   return failures;
@@ -140,7 +158,8 @@ function main() {
     const i = args.indexOf(flag);
     return i >= 0 ? args[i + 1] : null;
   };
-  const reason = value("--reason");
+  const reason = (value("--reason") || "").trim();
+  const strict = has("--strict");
 
   if (has("--write")) {
     if (!reason) {
@@ -186,7 +205,7 @@ function main() {
     console.error(`missing lock: ${rel(LOCK)}; run --write first`);
     return 2;
   }
-  const failures = check(manifest, readJson(LOCK));
+  const failures = check(manifest, readJson(LOCK), { strict });
   console.log(failures ? `FAIL ${failures} page(s)` : "PASS");
   return failures ? 1 : 0;
 }

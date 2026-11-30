@@ -382,3 +382,16 @@ jobs:
         run: node scripts/design-sync.mjs check
       - name: Self-test design-sync
         run: node --test scripts/design-sync.test.mjs
+
+  product-prd:
+    name: 产品 PRD 一致性检查
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      # 设计 / PRD / 契约任一变化都必须通过 --accept --reason 更新 lock；
+      # --strict 还要求 37 个 v1 页全部有 PRD + lock，且每条 lock 带 reason/reviewedAt。
+      - name: Check PRD lock (design/PRD/contract drift)
+        run: npm run prd:check

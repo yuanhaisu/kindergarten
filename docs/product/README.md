@@ -3,6 +3,7 @@
 - 日期：2026-11-29（2026-11-30 按评审修正）
 - 设计基线：`design-v1.0.2` / `eadbf0bd`（含 08b 通知 207 发送失败文案修复）
 - 状态：**P0-P2 完成：家长 29/29 页、老师 8/8 页；183 个设计状态；lock 覆盖 37 页**
+- P3：CI 已挂「产品 PRD 一致性检查」（`npm run prd:check`，strict）
 - 唯一范围清单：`prd.manifest.json`
 - 已完成：家长 `01/02/03/04/05/06/07/07a/08/09/10/11/12/13/15/16/17/18/19/20/21/22/25/26/27/29/30/31/32`；老师 `01/02/08/08a/08b/09/10/10a`
 
@@ -219,11 +220,21 @@
 8. **31 死控件**：账号「编辑」与「退出登录」都没有 handler；生产需接 `PUT /common/user/profile` 与 `POST /auth/logout`。
 9. **32 纯兜底**：无契约；hidden 4 页直达的路由守卫需在应用层维护。
 
+## P3 门禁（2026-11-30）
+
+- CI 新增 job「产品 PRD 一致性检查」（`.github/workflows/ci.yml` → `product-prd`），执行 `npm run prd:check`。
+- `prd:check` = `prd-lock --check --strict`，门禁内容：
+  - 37 个 v1 页的 design 源文件、PRD、contract 哈希与 states 列表必须与 `prd.lock.json` 一致；
+  - 每个 v1 页必须有 PRD 且已 lock；
+  - 每条 lock 必须有非空 `reason` 与 `reviewedAt`。
+- 任一设计/PRD/契约变化未重新 accept，CI 失败并输出 `DRIFT <page>: <原因>`。
+- 变更流程：`npm run prd:accept -- parent/xx --reason "..."`（reason 指向变更单或实现 commit），然后提交 `prd.lock.json`。
+- 本地等价命令：`npm run prd:check`。
+
 ## 还没做（后续阶段）
 
-1. **家长端 v1 已完成 29/29；老师端 8/8 已完成。** 后续是契约实现与设计稿落地，不再新增 PRD 页面。
-2. **P3 门禁**：把 `prd-lock --check` 挂 CI（与 `design:check` 并列）；设计/PRD/契约变更需 `--accept --reason`。
-3. **P4 追溯**：`P-xx → I-xx → backend/api/ → AC/TC`，可映射到 DocGuard anchors，或先用 YAML/JSON 自管。
+1. **契约实现**：各页 `[GAP]` 按优先级排期；PRD 页面不再新增。
+2. **P4 追溯**：`P-xx → I-xx → backend/api/ → AC/TC`，可映射到 DocGuard anchors，或先用 YAML/JSON 自管。
 
 ## 来源
 
