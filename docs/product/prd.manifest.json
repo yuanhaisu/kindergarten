@@ -101,7 +101,18 @@
       "parent.pickup.sms_send",
       "parent.pickup.avatar_upload",
       "parent.pickup.history_shape",
-      "parent.pickup.auth_type_enum"
+      "parent.pickup.auth_type_enum",
+      "parent.leave.title",
+      "parent.leave.stats_mapping",
+      "parent.leave.cancelled_filter",
+      "parent.leave.record_key",
+      "parent.leave.submit_success_route",
+      "parent.leave.upload_biz_type",
+      "parent.leave.emergency_contact",
+      "parent.leave.max_days",
+      "parent.leave.submitter",
+      "parent.leave.review_remark",
+      "parent.leave.status_param"
     ],
     "weather": "设计稿保留「晴」，生产不新增天气接口、不展示天气。",
     "note": "这些是 P1 试点后确认的 PRD 口径；P2 页面按此写入，契约实现另行排期。"
@@ -396,9 +407,11 @@
       "scope": "v1",
       "states": [
         { "id": "default", "query": "", "kind": "default" },
-        { "id": "cancelled", "query": "state=cancelled", "kind": "contract" }
+        { "id": "cancelled", "query": "state=cancelled", "kind": "contract" },
+        { "id": "approved", "query": "record=fever&status=approved", "kind": "v1" },
+        { "id": "rejected", "query": "record=fever&status=rejected", "kind": "v1" }
       ],
-      "stateStatus": "inventory",
+      "stateStatus": "notes",
       "params": ["record=<id>", "status=<status>", "state=cancelled", "demo_state"],
       "contract": { "files": ["backend/api/api-parent/03-leave.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },

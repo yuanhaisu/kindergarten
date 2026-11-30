@@ -147,9 +147,24 @@
 5. **19 删除与今日指定联动**：设计文案称删除会使接送码失效；DELETE 是否自动清指定需确认。
 6. **20 短信/照片**：契约只有 `sms_code`，发码端点与 upload `biz_type` 未定义；提交成功/失败态未设计。
 
+## P2 请假模块（2026-11-30）
+
+- 页面：家长 `08-leave-index` / `09-leave-create` / `10-leave-detail`，共 3 页。
+- 抓取 8 个状态；累计 **145 个状态**；0 console/page error，无横向溢出。
+- PRD：`prd/pages/parent-08-leave-index.md`、`parent-09-leave-create.md`、`parent-10-leave-detail.md`。
+- `prd.lock.json` 现覆盖 **26 页**；`--check` PASS。
+
+**关键发现**：
+
+1. **08 卡片标题/统计**：设计标题「因发烧请假一天」不是 `reason`；顶部三段与 `stats.all/pending/approved` 的映射未定义；列表无「已取消」筛选。
+2. **09 提交成功只 toast**：设计不跳转；生产应回 08/10。上传凭证的 `biz_type` 与 `emergency_contact` 是否采集未定义；30 天上限契约未写。
+3. **10 缺标题/提交人**：契约无 `title` / 提交人关系；审批备注 `review_remark` 设计未展示。
+4. **10 重新提交**：`from=10&reason=` 预填是设计参数；生产应按原请假 id 取详情。
+5. **10 状态参数**：设计用字符串 `pending/approved/rejected/cancelled`；契约详情 `status` 是 0–3，需统一。
+
 ## 还没做（后续阶段）
 
-1. **家长端剩余**：家长 v1 还剩 **14 页**（已做 01/06/07/07a/11/12/13/15/16/17/18/19/20/21/22）；老师端 8/8 已完成。
+1. **家长端剩余**：家长 v1 还剩 **11 页**（02/03/04/05、25/26/27/29/30/31/32）；老师端 8/8 已完成。
 2. **P3 门禁**：把 `prd-lock --check` 挂 CI（与 `design:check` 并列）；设计/PRD/契约变更需 `--accept --reason`。
 3. **P4 追溯**：`P-xx → I-xx → backend/api/ → AC/TC`，可映射到 DocGuard anchors，或先用 YAML/JSON 自管。
 

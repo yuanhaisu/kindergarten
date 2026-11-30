@@ -1,0 +1,165 @@
+{
+  "title": "新建请假 · 养成星球",
+  "h1": [
+    "新建请假"
+  ],
+  "h2": [],
+  "h3": [],
+  "bodyText": "10:20 乐乐 · 小一班 新建请假 请假类型 病假 事假 其他 请假日期 开始 11 月 13 日 结束 请选择 请选择结束日期 请假事由 0 / 120 请填写请假事由 上传就医凭证（选填） 最多 3 张，仅支持图片 提交后由班级老师审批，通常 4 小时内回复 提交申请",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "上传就医凭证（选填） 最多 3 张，仅支持图片",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "提交申请",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "leaveType",
+      "placeholder": null,
+      "value": "sick",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "leaveType",
+      "placeholder": null,
+      "value": "personal",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "leaveType",
+      "placeholder": null,
+      "value": "other",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "input",
+      "type": "date",
+      "name": "startDate",
+      "placeholder": null,
+      "value": "2026-11-13",
+      "disabled": false,
+      "ariaLabel": "开始日期"
+    },
+    {
+      "tag": "input",
+      "type": "date",
+      "name": "endDate",
+      "placeholder": null,
+      "value": "",
+      "disabled": false,
+      "ariaLabel": "结束日期"
+    },
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": "reason",
+      "placeholder": "请简单说明原因，老师会据此照顾孩子",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "input",
+      "type": "file",
+      "name": null,
+      "placeholder": null,
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 乐乐 · 小一班 新建请假 请假类型 病假 事假 其他 请假日期 开始 11 月 13 日 结束 请选择 请选择结束日期 请假事由 0 / 120 请填写请假事由 上传就医凭证（选填） 最多 3 张，仅支持图片 提交后由班级老师审批，通常 4 小时内回复 提交申请"
+    },
+    {
+      "tag": "div",
+      "text": "乐乐 · 小一班"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "h1",
+      "text": "新建请假"
+    },
+    {
+      "tag": "form",
+      "text": "请假类型 病假 事假 其他 请假日期 开始 11 月 13 日 结束 请选择 请选择结束日期 请假事由 0 / 120 请填写请假事由 上传就医凭证（选填） 最多 3 张，仅支持图片 提交后由班级老师审批，通常 4 小时内回复 提交申请"
+    },
+    {
+      "tag": "div",
+      "text": "请假类型 病假 事假 其他"
+    },
+    {
+      "tag": "div",
+      "text": "请假日期 开始 11 月 13 日 结束 请选择 请选择结束日期"
+    },
+    {
+      "tag": "span",
+      "text": "11 月 13 日"
+    },
+    {
+      "tag": "span",
+      "text": "请选择"
+    },
+    {
+      "tag": "div",
+      "text": "请假事由 0 / 120 请填写请假事由"
+    },
+    {
+      "tag": "div",
+      "text": "上传就医凭证（选填） 最多 3 张，仅支持图片"
+    },
+    {
+      "tag": "button",
+      "text": "上传就医凭证（选填） 最多 3 张，仅支持图片"
+    },
+    {
+      "tag": "div",
+      "text": "提交后由班级老师审批，通常 4 小时内回复"
+    },
+    {
+      "tag": "button",
+      "text": "提交申请"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/09-leave-create/index.html?state=error",
+  "state": {
+    "id": "error",
+    "query": "state=error",
+    "kind": "contract"
+  },
+  "screenshot": "docs/product/evidence/parent-09-leave-create/error.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}
