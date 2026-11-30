@@ -395,3 +395,6 @@ jobs:
       # --strict 还要求 37 个 v1 页全部有 PRD + lock，且每条 lock 带 reason/reviewedAt。
       - name: Check PRD lock (design/PRD/contract drift)
         run: npm run prd:check
+      # P4：P→I→API 与 P→AC→TC 的追溯矩阵；PRD §8/§9 漂移、API 不在契约、TC 不存在都会失败。
+      - name: Check PRD traceability
+        run: npm run prd:trace:check

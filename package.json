@@ -18,7 +18,9 @@
     "design:change": "node scripts/design-change.mjs",
     "design:svg": "node scripts/design-svg-audit.mjs",
     "prd:check": "node docs/product/tools/prd-lock.mjs --check --strict",
-    "prd:accept": "node docs/product/tools/prd-lock.mjs --accept"
+    "prd:accept": "node docs/product/tools/prd-lock.mjs --accept",
+    "prd:trace": "node docs/product/tools/prd-trace.mjs --write",
+    "prd:trace:check": "node docs/product/tools/prd-trace.mjs --check"
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",

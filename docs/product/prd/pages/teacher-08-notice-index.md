@@ -103,7 +103,7 @@
 | 通知详情 | `GET /teacher/notices/:id` | 同上 + `read_stats` + `creator` + `scheduled_at` | 08a 使用 |
 | 回执名单 | `GET /teacher/notices/:id/read-status` | `read_count,unread_count,confirmed_count,list[]` | 08b 使用 |
 | 提醒 | `POST /teacher/notices/:id/remind` | `reminded_count` | 详情 sheet 使用 |
-| 新建/编辑 | `POST/PUT /teacher/notices` | 通知字段 | 03 使用 |
+| 新建/编辑 | `POST /teacher/notices` / `PUT /teacher/notices/:id` | 通知字段 | 03 使用 |
 
 **缺口**：
 
