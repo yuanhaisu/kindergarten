@@ -88,7 +88,7 @@
 - 页面：家长 `21-tasks` / `22-tasks-detail` + 老师 `10-tasks-detail` / `10a-tasks-create`，共 4 页。
 - 抓取 58 个任务状态；累计 **107 个状态**（P1 10 + P2 通知 39 + P2 任务 58）；0 console/page error，无横向溢出。
 - PRD：`prd/pages/parent-21-tasks.md`、`parent-22-tasks-detail.md`、`teacher-10-tasks-detail.md`、`teacher-10a-tasks-create.md`。
-- `prd.lock.json` 现覆盖 **12 页**；`--check` PASS。
+- `prd.lock.json` 当时覆盖 **12 页**（P2 任务完成时快照）；当前 14 页见老师端收尾。
 
 **P2 任务关键发现**：
 
@@ -126,5 +126,5 @@
 - `docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/checks-chosen/inventory.mjs`
 - `docs/design-previews/2026-11-19-teacher-dna-validation/_shared/inventory.mjs`
 - `docs/design-previews/2026-11-19-teacher-dna-validation/_shared/baseline-lock.json`
-- `.claude/runs/task-a/A8/impl/V1.0-final-acceptance.md`
+- 本机验收记录 `.claude/runs/task-a/A8/impl/V1.0-final-acceptance.md`（gitignored，不随 PR 提交；审阅以 `prd.lock.json` 与 `evidence/` 为准）
 - `backend/api/`、`docs/tests/TEST_CATALOG.md`、issue #229
