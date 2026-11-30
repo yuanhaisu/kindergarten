@@ -1,0 +1,157 @@
+{
+  "title": "班级相册 · 小一班",
+  "h1": [
+    "班级相册"
+  ],
+  "h2": [
+    "全部相册",
+    "还没有相册"
+  ],
+  "h3": [],
+  "bodyText": "10:20 小一班 班级相册 小一班 · 共 7 个相册 本月精选 秋日远足 32 张照片 · 10 月 24 日 全部相册 手工课 18 张照片 · 11 月 6 日 音乐课 12 张照片 · 11 月 1 日 生日会 24 张照片 · 10 月 30 日 运动会 26 张照片 · 10 月 18 日 种植角 15 张照片 · 9 月 26 日 午餐时光 20 张照片 · 9 月 18 日",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "本月精选 秋日远足 32 张照片 · 10 月 24 日",
+      "disabled": false,
+      "ariaLabel": "本月精选：秋日远足，32 张照片，10 月 24 日",
+      "data-href": "../16-album-detail/index.html?album=autumn-hike"
+    },
+    {
+      "tag": "button",
+      "text": "手工课 18 张照片 · 11 月 6 日",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-href": "../16-album-detail/index.html?album=craft"
+    },
+    {
+      "tag": "button",
+      "text": "音乐课 12 张照片 · 11 月 1 日",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-href": "../16-album-detail/index.html?album=music"
+    },
+    {
+      "tag": "button",
+      "text": "生日会 24 张照片 · 10 月 30 日",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-href": "../16-album-detail/index.html?album=birthday"
+    },
+    {
+      "tag": "button",
+      "text": "运动会 26 张照片 · 10 月 18 日",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-href": "../16-album-detail/index.html?album=sports"
+    },
+    {
+      "tag": "button",
+      "text": "种植角 15 张照片 · 9 月 26 日",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-href": "../16-album-detail/index.html?album=garden"
+    },
+    {
+      "tag": "button",
+      "text": "午餐时光 20 张照片 · 9 月 18 日",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-href": "../16-album-detail/index.html?album=lunch"
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 小一班 班级相册 小一班 · 共 7 个相册 本月精选 秋日远足 32 张照片 · 10 月 24 日 全部相册 手工课 18 张照片 · 11 月 6 日 音乐课 12 张照片 · 11 月 1 日 生日会 24 张照片 · 10 月 30 日 运动会 26 张照片 · 10 月 18 日 种植角 15 张照片 · 9 月 26 日 午餐时光 ",
+      "data-state": "default"
+    },
+    {
+      "tag": "div",
+      "text": "10:20"
+    },
+    {
+      "tag": "div",
+      "text": "小一班"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "header",
+      "text": "班级相册 小一班 · 共 7 个相册"
+    },
+    {
+      "tag": "h1",
+      "text": "班级相册"
+    },
+    {
+      "tag": "p",
+      "text": "小一班 · 共 7 个相册"
+    },
+    {
+      "tag": "button",
+      "text": "本月精选 秋日远足 32 张照片 · 10 月 24 日",
+      "data-href": "../16-album-detail/index.html?album=autumn-hike"
+    },
+    {
+      "tag": "h2",
+      "text": "全部相册"
+    },
+    {
+      "tag": "div",
+      "text": "手工课 18 张照片 · 11 月 6 日 音乐课 12 张照片 · 11 月 1 日 生日会 24 张照片 · 10 月 30 日 运动会 26 张照片 · 10 月 18 日 种植角 15 张照片 · 9 月 26 日 午餐时光 20 张照片 · 9 月 18 日"
+    },
+    {
+      "tag": "button",
+      "text": "手工课 18 张照片 · 11 月 6 日",
+      "data-href": "../16-album-detail/index.html?album=craft"
+    },
+    {
+      "tag": "button",
+      "text": "音乐课 12 张照片 · 11 月 1 日",
+      "data-href": "../16-album-detail/index.html?album=music"
+    },
+    {
+      "tag": "button",
+      "text": "生日会 24 张照片 · 10 月 30 日",
+      "data-href": "../16-album-detail/index.html?album=birthday"
+    },
+    {
+      "tag": "button",
+      "text": "运动会 26 张照片 · 10 月 18 日",
+      "data-href": "../16-album-detail/index.html?album=sports"
+    },
+    {
+      "tag": "button",
+      "text": "种植角 15 张照片 · 9 月 26 日",
+      "data-href": "../16-album-detail/index.html?album=garden"
+    },
+    {
+      "tag": "button",
+      "text": "午餐时光 20 张照片 · 9 月 18 日",
+      "data-href": "../16-album-detail/index.html?album=lunch"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/15-album-index/index.html",
+  "state": {
+    "id": "default",
+    "query": "",
+    "kind": "default"
+  },
+  "screenshot": "docs/product/evidence/parent-15-album-index/default.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

@@ -1,0 +1,75 @@
+{
+  "title": "班级相册 · 小一班",
+  "h1": [
+    "班级相册"
+  ],
+  "h2": [
+    "全部相册",
+    "还没有相册"
+  ],
+  "h3": [],
+  "bodyText": "10:20 小一班 班级相册 还没有相册 老师上传照片后会显示在这里 回到首页",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "回到首页",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 小一班 班级相册 还没有相册 老师上传照片后会显示在这里 回到首页",
+      "data-state": "empty"
+    },
+    {
+      "tag": "div",
+      "text": "10:20"
+    },
+    {
+      "tag": "div",
+      "text": "小一班"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "header",
+      "text": "班级相册"
+    },
+    {
+      "tag": "h1",
+      "text": "班级相册"
+    },
+    {
+      "tag": "section",
+      "text": "还没有相册 老师上传照片后会显示在这里 回到首页"
+    },
+    {
+      "tag": "button",
+      "text": "回到首页"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/15-album-index/index.html?state=empty",
+  "state": {
+    "id": "empty",
+    "query": "state=empty",
+    "kind": "contract"
+  },
+  "screenshot": "docs/product/evidence/parent-15-album-index/empty.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

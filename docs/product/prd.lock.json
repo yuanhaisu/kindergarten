@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-29",
+  "generatedAt": "2026-11-30",
   "baseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd"
@@ -455,6 +455,134 @@
       ],
       "reviewedAt": "2026-11-29",
       "reason": "P2 teacher closeout: design-v1.0.2 / eadbf0bd"
+    },
+    "parent/11-growth": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/11-growth",
+        "hash": "205c91b19b8b24a7ea1692fefc66abe41b9c937ed41bd0ddd8ab342d6eec8a2e",
+        "files": {
+          "index.html": "08a2a02bf878dc6e67be57f20d2e7be6131bef67c6219afa695ddb88f524600d",
+          "styles.css": "0796ec9c61b11e4473bf550c779219dace3b2040814218a3b95a9e4ec0d30953",
+          "app.js": "d093eb67c356d398bc6660a8cb4ca5023d77c9bffc8256ef7860414959b27819",
+          "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-11-growth.md",
+        "hash": "531189b559ca860d1caadb96dc46c032a24f1fb3ff6d54971e6a480729a3298d"
+      },
+      "contracts": {
+        "backend/api/api-parent/04-growth.md": "80e0e8989c1470894e14bd082cdd22e0906ebc5b47d5497db52dfe754d10e129"
+      },
+      "states": [
+        "default",
+        "empty",
+        "photo"
+      ],
+      "reviewedAt": "2026-11-30",
+      "reason": "P2 growth/album: align top status and refresh generatedAt"
+    },
+    "parent/12-growth-detail": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/12-growth-detail",
+        "hash": "a0b084428eeb0a6f8f3ff56da13184ba9c7ed9e92df4958898b5ab726ffe8998",
+        "files": {
+          "index.html": "fb81783ccacbae8fd4d8bcb65381c53656d1d4a905c07f60a80688f59b8b9b3a",
+          "styles.css": "88c19a8bfc8849f7009ef5767f71414f3ab3bcd0ef3e5a58f33ad678861b81f4",
+          "app.js": "653e91fc06419bb05e3cc1cf6ee9b42b89c1496540402614fab608f0398b7414",
+          "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-12-growth-detail.md",
+        "hash": "5fde63ba609020ca8dce39164e04ba9787e189dbf93d0e68f43d9e3be41c0456"
+      },
+      "contracts": {
+        "backend/api/api-parent/04-growth.md": "80e0e8989c1470894e14bd082cdd22e0906ebc5b47d5497db52dfe754d10e129"
+      },
+      "states": [
+        "default"
+      ],
+      "reviewedAt": "2026-11-30",
+      "reason": "P2 growth/album module: design-v1.0.2 / eadbf0bd"
+    },
+    "parent/13-growth-album": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/13-growth-album",
+        "hash": "f9b3cbb57e1372636f3f66a8e6191d378d382e67f0c2cf46aeeba4c2c0633eaa",
+        "files": {
+          "index.html": "aa0d88b11989764559d27b1b7c490ddcdc29488b964fb49881bca098de323f33",
+          "styles.css": "67ab8fe1c19159ba2a4797803b35cc1d7051d09c4d958482abd24d2eff51b66a",
+          "app.js": "fba704f8323a8871796841c6dbf1d55bb56c9362fe46531114dff731d37e6546",
+          "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-13-growth-album.md",
+        "hash": "6fd2a039685c0d3946652445d1e1e8f79ed57e364ec026ec0215803885956ac8"
+      },
+      "contracts": {
+        "backend/api/api-parent/04-growth.md": "80e0e8989c1470894e14bd082cdd22e0906ebc5b47d5497db52dfe754d10e129"
+      },
+      "states": [
+        "default"
+      ],
+      "reviewedAt": "2026-11-30",
+      "reason": "P2 growth/album module: design-v1.0.2 / eadbf0bd"
+    },
+    "parent/15-album-index": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/15-album-index",
+        "hash": "172d2d34678450f1046b55515ad206350f2a44631c847c95b49d06cf6d07f470",
+        "files": {
+          "index.html": "9936b18f3a20d51eecd117b17176d03e69eea3fc1eaa02ee9fde430986b03a1e",
+          "styles.css": "7b3e0f5ebce5f326b1d0d3bc26518a0b554aa65401bf4da66a204e976400b8e2",
+          "app.js": "dd0981d73b1af5f22c841adaa6d3bdb9c019ba5470a0617c01e36c06239df702",
+          "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-15-album-index.md",
+        "hash": "57992b5dfeca3735be8a9819b828a80a9c3cae88735a2f07ce120d68a54bc508"
+      },
+      "contracts": {
+        "backend/api/api-parent/13-class-albums.md": "a85c1c9cf0590424f5da91516190f3386c7a1b55216b04c3252ff2cb2d9d333b"
+      },
+      "states": [
+        "default",
+        "empty"
+      ],
+      "reviewedAt": "2026-11-30",
+      "reason": "P2 growth/album module: design-v1.0.2 / eadbf0bd"
+    },
+    "parent/16-album-detail": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/16-album-detail",
+        "hash": "98eff0023a38b3711835825a39ba1e592a6a478b0e76f2dd31a4ca9b493d77d0",
+        "files": {
+          "index.html": "9f8eadd59424270cd99480e68c8704fee4ea83271b3008e6ace9ff15b07164b9",
+          "styles.css": "ae056ea0aa07e585511b256d14fb29fc2ee62f7fe0fb05ad5f9835d8164ea8d1",
+          "app.js": "8df8d989fbdb72659504b88285363848c1271518d7b7f03daefc009647d760f6",
+          "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-16-album-detail.md",
+        "hash": "669fa95bee5973464b2c832e9eddb77d337b4bf692bb33f647552ba637ffb47d"
+      },
+      "contracts": {
+        "backend/api/api-parent/13-class-albums.md": "a85c1c9cf0590424f5da91516190f3386c7a1b55216b04c3252ff2cb2d9d333b"
+      },
+      "states": [
+        "default"
+      ],
+      "reviewedAt": "2026-11-30",
+      "reason": "P2 growth/album module: design-v1.0.2 / eadbf0bd"
     }
   }
 }
