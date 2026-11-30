@@ -619,7 +619,7 @@
           "status": "mapped",
           "note": "07a 使用",
           "ac": [
-            "AC4"
+            "AC5"
           ]
         },
         {
@@ -2515,9 +2515,7 @@
           ],
           "status": "mapped",
           "note": "部分",
-          "ac": [
-            "AC6"
-          ]
+          "ac": []
         }
       ],
       "acceptance": {
