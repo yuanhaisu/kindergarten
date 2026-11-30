@@ -48,7 +48,7 @@
 | 名单 | 状态 | `未读` / `待确认` / `已确认` | `is_read` / `is_confirmed` | 已有 |
 | 名单 | 时间 | `11月18日 09:23` / `尚未打开` | `read_at` / `confirmed_at` | 已有 |
 | 动作 | 站内提醒 | `站内提醒未读` → `已提醒` | `POST remind` | 已有 |
-| 动作 | 分享 | `分享到班级群` | 分享卡 | 已有 |
+| 动作 | 分享 | `分享到班级群` | 分享卡 | `[GAP]` 通知无分享卡端点 |
 | 无回执 | 标题/说明 | `还没有回执` / `通知尚未发出，暂无回执` | 详情 `status` | 部分；207 bug |
 
 ## 5. 状态
@@ -96,7 +96,7 @@
 | 回执名单 | `GET /teacher/notices/:id/read-status?status=read|unread|confirmed&page&page_size` | `user_id,parent_name,student_name,relation,is_read,read_at,is_confirmed,confirmed_at,read_count,unread_count,confirmed_count,total` | 部分 |
 | 站内提醒 | `POST /teacher/notices/:id/remind` | `reminded_count` | 已有 |
 | 通知详情 | `GET /teacher/notices/:id` | `title,class_names,need_confirm,status,read_stats` | 已有 |
-| 分享卡 | `GET /teacher/notices/:id/share-card` | 分享卡字段 | 本页 sheet |
+| 分享卡 | 无（任务分享卡不适用通知） | — | `[GAP]` 通知无分享卡端点 |
 
 **缺口**：
 

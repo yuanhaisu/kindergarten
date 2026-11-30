@@ -129,7 +129,7 @@
 | 公告轮播 | `GET /parent/home/announcements` | `list[]` | **v1 不使用**（设计明确无 Banner） |
 | 切换孩子 | `PUT /parent/home/switch-student` | `student_id` | 01 不使用；31 使用 |
 | 今晚任务 | `GET /parent/tasks`（`06-task.md`） | `id,title,description,status,end_date` | 跨契约；首页契约无任务详情 |
-| 通知确认 | `POST /parent/notices/:id/confirm`（`02-notice.md`） | `need_confirm,is_confirmed,confirmed_at` | 07a 使用；01 只读角标 |
+| 通知确认 | `PUT /parent/notices/:id/confirm`（`02-notice.md`） | `need_confirm,is_confirmed,confirmed_at` | 07a 使用；01 只读角标 |
 
 **缺口清单**：
 

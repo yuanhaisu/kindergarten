@@ -1,0 +1,2436 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-30",
+  "idScheme": {
+    "page": "manifest page.id (P-xx)",
+    "interaction": "I-<page-slug>-<NN>",
+    "api": "METHOD /path (backend/api)",
+    "ac": "ACn from PRD §9",
+    "tc": "TC-* from docs/tests"
+  },
+  "pages": {
+    "parent/01-home": {
+      "prd": "docs/product/prd/pages/parent-01-home.md",
+      "interactions": [
+        {
+          "id": "I-01-home-01",
+          "action": "首页概览",
+          "api": [
+            "GET /parent/home/overview"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-01-home-02",
+          "action": "动态流",
+          "api": [
+            "GET /parent/home/feeds"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-01-home-03",
+          "action": "公告轮播",
+          "api": [
+            "GET /parent/home/announcements"
+          ],
+          "status": "mapped",
+          "note": "**v1 不使用**（设计明确无 Banner）",
+          "ac": []
+        },
+        {
+          "id": "I-01-home-04",
+          "action": "切换孩子",
+          "api": [
+            "PUT /parent/home/switch-student"
+          ],
+          "status": "mapped",
+          "note": "01 不使用；31 使用",
+          "ac": []
+        },
+        {
+          "id": "I-01-home-05",
+          "action": "今晚任务",
+          "api": [
+            "GET /parent/tasks"
+          ],
+          "status": "mapped",
+          "note": "跨契约；首页契约无任务详情",
+          "ac": []
+        },
+        {
+          "id": "I-01-home-06",
+          "action": "通知确认",
+          "api": [
+            "PUT /parent/notices/:id/confirm"
+          ],
+          "status": "mapped",
+          "note": "07a 使用；01 只读角标",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6",
+          "AC7",
+          "AC8",
+          "AC9"
+        ],
+        "tc": [
+          "TC-PRN-HOME-001",
+          "TC-PRN-HOME-002",
+          "TC-PRN-HOME-003",
+          "TC-PRN-HOME-004",
+          "TC-PRN-HOME-005",
+          "TC-PRN-HOME-006"
+        ]
+      }
+    },
+    "parent/11-growth": {
+      "prd": "docs/product/prd/pages/parent-11-growth.md",
+      "interactions": [
+        {
+          "id": "I-11-growth-01",
+          "action": "成长流",
+          "api": [
+            "GET /parent/growth/feed"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-11-growth-02",
+          "action": "记录详情",
+          "api": [
+            "GET /parent/growth/feed/:id"
+          ],
+          "status": "mapped",
+          "note": "12 使用",
+          "ac": []
+        },
+        {
+          "id": "I-11-growth-03",
+          "action": "点赞/评论",
+          "api": [],
+          "status": "gap",
+          "note": "12 使用",
+          "ac": []
+        },
+        {
+          "id": "I-11-growth-04",
+          "action": "成长相册",
+          "api": [
+            "GET /parent/growth/album"
+          ],
+          "status": "mapped",
+          "note": "13 使用",
+          "ac": []
+        },
+        {
+          "id": "I-11-growth-05",
+          "action": "班级相册",
+          "api": [
+            "GET /parent/class-albums"
+          ],
+          "status": "mapped",
+          "note": "15 使用",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6",
+          "AC7"
+        ],
+        "tc": [
+          "TC-PRN-GRW-001",
+          "TC-PRN-GRW-002",
+          "TC-PRN-GRW-003",
+          "TC-PRN-GRW-004",
+          "TC-PRN-GRW-005",
+          "TC-PRN-GRW-006",
+          "TC-PRN-GRW-007",
+          "TC-PRN-GRW-008",
+          "TC-PRN-GRW-009",
+          "TC-PRN-GRW-010"
+        ]
+      }
+    },
+    "parent/17-pickup": {
+      "prd": "docs/product/prd/pages/parent-17-pickup.md",
+      "interactions": [
+        {
+          "id": "I-17-pickup-01",
+          "action": "今日指定",
+          "api": [
+            "GET /parent/pickup/designation"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-17-pickup-02",
+          "action": "指定接走人",
+          "api": [
+            "POST /parent/pickup/designate"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-17-pickup-03",
+          "action": "接送码",
+          "api": [
+            "GET /parent/pickup/qrcode"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-17-pickup-04",
+          "action": "接送记录",
+          "api": [
+            "GET /parent/pickup/records"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-17-pickup-05",
+          "action": "授权人",
+          "api": [
+            "GET /parent/pickup/authorized-persons"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6",
+          "AC7"
+        ],
+        "tc": [
+          "TC-PRN-PKU-001",
+          "TC-PRN-PKU-002",
+          "TC-PRN-PKU-003",
+          "TC-PRN-PKU-004",
+          "TC-PRN-PKU-005",
+          "TC-PRN-PKU-006",
+          "TC-PRN-PKU-007",
+          "TC-PRN-PKU-008"
+        ]
+      }
+    },
+    "parent/31-profile": {
+      "prd": "docs/product/prd/pages/parent-31-profile.md",
+      "interactions": [
+        {
+          "id": "I-31-profile-01",
+          "action": "当前用户",
+          "api": [
+            "GET /common/user/profile"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-31-profile-02",
+          "action": "孩子列表",
+          "api": [
+            "GET /parent/students"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-31-profile-03",
+          "action": "切换当前孩子",
+          "api": [
+            "PUT /parent/home/switch-student"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-31-profile-04",
+          "action": "累计数据",
+          "api": [],
+          "status": "gap",
+          "note": "`[GAP]`",
+          "ac": []
+        },
+        {
+          "id": "I-31-profile-05",
+          "action": "设置摘要",
+          "api": [
+            "GET /parent/settings"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-31-profile-06",
+          "action": "退出登录",
+          "api": [
+            "POST /auth/logout"
+          ],
+          "status": "mapped",
+          "note": "已有（UI 未接）",
+          "ac": []
+        },
+        {
+          "id": "I-31-profile-07",
+          "action": "编辑资料",
+          "api": [
+            "PUT /common/user/profile"
+          ],
+          "status": "mapped",
+          "note": "已有（UI 未接）",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6",
+          "AC7"
+        ],
+        "tc": [
+          "TC-PRN-PROF-001",
+          "TC-PRN-PROF-002"
+        ]
+      }
+    },
+    "parent/02-login": {
+      "prd": "docs/product/prd/pages/parent-02-login.md",
+      "interactions": [
+        {
+          "id": "I-02-login-01",
+          "action": "微信登录",
+          "api": [
+            "POST /auth/login/wechat"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-02-login-02",
+          "action": "刷新",
+          "api": [
+            "POST /auth/refresh"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-02-login-03",
+          "action": "同意查询",
+          "api": [
+            "GET /common/consent"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-02-login-04",
+          "action": "提交同意",
+          "api": [
+            "POST /common/consent"
+          ],
+          "status": "mapped",
+          "note": "04 使用",
+          "ac": []
+        },
+        {
+          "id": "I-02-login-05",
+          "action": "绑定手机",
+          "api": [
+            "POST /common/user/bind-parent-phone"
+          ],
+          "status": "mapped",
+          "note": "首登唯一路径；设计缺步骤",
+          "ac": []
+        },
+        {
+          "id": "I-02-login-06",
+          "action": "绑定孩子",
+          "api": [
+            "POST /parent/students/bind"
+          ],
+          "status": "mapped",
+          "note": "仅家长角色就绪后",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6"
+        ],
+        "tc": [
+          "TC-PRN-AUTH-001",
+          "TC-PRN-AUTH-006",
+          "TC-PRN-AUTH-007"
+        ]
+      }
+    },
+    "parent/03-bind": {
+      "prd": "docs/product/prd/pages/parent-03-bind.md",
+      "interactions": [
+        {
+          "id": "I-03-bind-01",
+          "action": "绑定孩子",
+          "api": [
+            "POST /parent/students/bind"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-03-bind-02",
+          "action": "已绑定孩子",
+          "api": [
+            "GET /parent/students"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-03-bind-03",
+          "action": "手机号绑定",
+          "api": [
+            "POST /common/user/bind-parent-phone"
+          ],
+          "status": "mapped",
+          "note": "首登前置（02）",
+          "ac": []
+        },
+        {
+          "id": "I-03-bind-04",
+          "action": "登录",
+          "api": [
+            "POST /auth/login/wechat"
+          ],
+          "status": "mapped",
+          "note": "02 使用",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6",
+          "AC7",
+          "AC8"
+        ],
+        "tc": [
+          "TC-PRN-AUTH-002",
+          "TC-PRN-AUTH-003",
+          "TC-PRN-AUTH-004",
+          "TC-PRN-AUTH-005"
+        ]
+      }
+    },
+    "parent/04-consent": {
+      "prd": "docs/product/prd/pages/parent-04-consent.md",
+      "interactions": [
+        {
+          "id": "I-04-consent-01",
+          "action": "查询同意",
+          "api": [
+            "GET /common/consent"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-04-consent-02",
+          "action": "提交同意",
+          "api": [
+            "POST /common/consent"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-04-consent-03",
+          "action": "登录响应",
+          "api": [
+            "POST /auth/login/wechat"
+          ],
+          "status": "mapped",
+          "note": "02 使用",
+          "ac": []
+        },
+        {
+          "id": "I-04-consent-04",
+          "action": "政策正文",
+          "api": [],
+          "status": "gap",
+          "note": "05 使用",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6",
+          "AC7"
+        ],
+        "tc": []
+      }
+    },
+    "parent/05-policy": {
+      "prd": "docs/product/prd/pages/parent-05-policy.md",
+      "interactions": [
+        {
+          "id": "I-05-policy-01",
+          "action": "政策版本",
+          "api": [
+            "GET /common/consent",
+            "POST /common/consent"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-05-policy-02",
+          "action": "政策正文",
+          "api": [],
+          "status": "gap",
+          "note": "`[GAP]` 内容源",
+          "ac": []
+        },
+        {
+          "id": "I-05-policy-03",
+          "action": "官网版本字段",
+          "api": [],
+          "status": "gap",
+          "note": "`[GAP]` 待补",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5"
+        ],
+        "tc": []
+      }
+    },
+    "parent/06-notice-index": {
+      "prd": "docs/product/prd/pages/parent-06-notice-index.md",
+      "interactions": [
+        {
+          "id": "I-06-notice-index-01",
+          "action": "通知列表",
+          "api": [
+            "GET /parent/notices"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-06-notice-index-02",
+          "action": "通知详情",
+          "api": [
+            "GET /parent/notices/:id"
+          ],
+          "status": "mapped",
+          "note": "07 使用",
+          "ac": []
+        },
+        {
+          "id": "I-06-notice-index-03",
+          "action": "确认",
+          "api": [
+            "PUT /parent/notices/:id/confirm"
+          ],
+          "status": "mapped",
+          "note": "07a 使用",
+          "ac": []
+        },
+        {
+          "id": "I-06-notice-index-04",
+          "action": "首页概览",
+          "api": [
+            "GET /parent/home/overview"
+          ],
+          "status": "mapped",
+          "note": "页头使用",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6",
+          "AC7",
+          "AC8"
+        ],
+        "tc": [
+          "TC-PRN-NOTI-001",
+          "TC-PRN-NOTI-002",
+          "TC-PRN-NOTI-003",
+          "TC-PRN-NOTI-004"
+        ]
+      }
+    },
+    "parent/07-notice-detail": {
+      "prd": "docs/product/prd/pages/parent-07-notice-detail.md",
+      "interactions": [
+        {
+          "id": "I-07-notice-detail-01",
+          "action": "通知详情",
+          "api": [
+            "GET /parent/notices/:id"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-07-notice-detail-02",
+          "action": "标记已读",
+          "api": [],
+          "status": "gap",
+          "note": "`[GAP]` 读态写入方式未定义",
+          "ac": []
+        },
+        {
+          "id": "I-07-notice-detail-03",
+          "action": "附件",
+          "api": [],
+          "status": "gap",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-07-notice-detail-04",
+          "action": "确认",
+          "api": [
+            "PUT /parent/notices/:id/confirm"
+          ],
+          "status": "mapped",
+          "note": "07a 使用",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6",
+          "AC7"
+        ],
+        "tc": [
+          "TC-PRN-NOTI-001",
+          "TC-PRN-NOTI-002",
+          "TC-PRN-NOTI-003",
+          "TC-PRN-NOTI-004"
+        ]
+      }
+    },
+    "parent/07a-notice-confirm": {
+      "prd": "docs/product/prd/pages/parent-07a-notice-confirm.md",
+      "interactions": [
+        {
+          "id": "I-07a-notice-confirm-01",
+          "action": "通知详情",
+          "api": [
+            "GET /parent/notices/:id"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-07a-notice-confirm-02",
+          "action": "确认",
+          "api": [
+            "PUT /parent/notices/:id/confirm"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-07a-notice-confirm-03",
+          "action": "截止校验",
+          "api": [],
+          "status": "gap",
+          "note": "v1 不使用",
+          "ac": []
+        },
+        {
+          "id": "I-07a-notice-confirm-04",
+          "action": "消息回写",
+          "api": [],
+          "status": "gap",
+          "note": "设计用 `demo_state`",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6",
+          "AC7",
+          "AC8"
+        ],
+        "tc": [
+          "TC-PRN-NOTI-001",
+          "TC-PRN-NOTI-002",
+          "TC-PRN-NOTI-003",
+          "TC-PRN-NOTI-004"
+        ]
+      }
+    },
+    "parent/08-leave-index": {
+      "prd": "docs/product/prd/pages/parent-08-leave-index.md",
+      "interactions": [
+        {
+          "id": "I-08-leave-index-01",
+          "action": "请假列表",
+          "api": [
+            "GET /parent/leaves"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-08-leave-index-02",
+          "action": "统计",
+          "api": [],
+          "status": "gap",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-08-leave-index-03",
+          "action": "详情",
+          "api": [
+            "GET /parent/leaves/:id"
+          ],
+          "status": "mapped",
+          "note": "10 使用",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6"
+        ],
+        "tc": [
+          "TC-PRN-LEAV-001",
+          "TC-PRN-LEAV-002",
+          "TC-PRN-LEAV-003",
+          "TC-PRN-LEAV-004",
+          "TC-PRN-LEAV-005",
+          "TC-PRN-LEAV-006",
+          "TC-PRN-LEAV-007"
+        ]
+      }
+    },
+    "parent/09-leave-create": {
+      "prd": "docs/product/prd/pages/parent-09-leave-create.md",
+      "interactions": [
+        {
+          "id": "I-09-leave-create-01",
+          "action": "提交请假",
+          "api": [
+            "POST /parent/leaves"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-09-leave-create-02",
+          "action": "上传",
+          "api": [
+            "POST /common/upload"
+          ],
+          "status": "mapped",
+          "note": "`[TBC]`",
+          "ac": []
+        },
+        {
+          "id": "I-09-leave-create-03",
+          "action": "重新提交",
+          "api": [],
+          "status": "gap",
+          "note": "设计 prefill",
+          "ac": []
+        },
+        {
+          "id": "I-09-leave-create-04",
+          "action": "修改请假",
+          "api": [
+            "PUT /parent/leaves/:id"
+          ],
+          "status": "mapped",
+          "note": "设计未接",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6",
+          "AC7"
+        ],
+        "tc": [
+          "TC-PRN-LEAV-001",
+          "TC-PRN-LEAV-002",
+          "TC-PRN-LEAV-003",
+          "TC-PRN-LEAV-004",
+          "TC-PRN-LEAV-005",
+          "TC-PRN-LEAV-006",
+          "TC-PRN-LEAV-007"
+        ]
+      }
+    },
+    "parent/10-leave-detail": {
+      "prd": "docs/product/prd/pages/parent-10-leave-detail.md",
+      "interactions": [
+        {
+          "id": "I-10-leave-detail-01",
+          "action": "请假详情",
+          "api": [
+            "GET /parent/leaves/:id"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-10-leave-detail-02",
+          "action": "撤回",
+          "api": [
+            "PUT /parent/leaves/:id/cancel"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-10-leave-detail-03",
+          "action": "修改",
+          "api": [
+            "PUT /parent/leaves/:id"
+          ],
+          "status": "mapped",
+          "note": "设计未接",
+          "ac": []
+        },
+        {
+          "id": "I-10-leave-detail-04",
+          "action": "新建",
+          "api": [
+            "POST /parent/leaves"
+          ],
+          "status": "mapped",
+          "note": "09 使用",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6",
+          "AC7"
+        ],
+        "tc": [
+          "TC-PRN-LEAV-001",
+          "TC-PRN-LEAV-002",
+          "TC-PRN-LEAV-003",
+          "TC-PRN-LEAV-004",
+          "TC-PRN-LEAV-005",
+          "TC-PRN-LEAV-006",
+          "TC-PRN-LEAV-007"
+        ]
+      }
+    },
+    "parent/12-growth-detail": {
+      "prd": "docs/product/prd/pages/parent-12-growth-detail.md",
+      "interactions": [
+        {
+          "id": "I-12-growth-detail-01",
+          "action": "记录详情",
+          "api": [
+            "GET /parent/growth/feed/:id"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-12-growth-detail-02",
+          "action": "点赞",
+          "api": [
+            "POST /parent/growth/feed/:id/like",
+            "DELETE /parent/growth/feed/:id/like"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-12-growth-detail-03",
+          "action": "评论列表",
+          "api": [
+            "GET /parent/growth/feed/:id/comments"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-12-growth-detail-04",
+          "action": "发评论",
+          "api": [
+            "POST /parent/growth/feed/:id/comments"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6"
+        ],
+        "tc": [
+          "TC-PRN-GRW-001",
+          "TC-PRN-GRW-002",
+          "TC-PRN-GRW-003",
+          "TC-PRN-GRW-004",
+          "TC-PRN-GRW-005",
+          "TC-PRN-GRW-006",
+          "TC-PRN-GRW-007",
+          "TC-PRN-GRW-008",
+          "TC-PRN-GRW-009",
+          "TC-PRN-GRW-010"
+        ]
+      }
+    },
+    "parent/13-growth-album": {
+      "prd": "docs/product/prd/pages/parent-13-growth-album.md",
+      "interactions": [
+        {
+          "id": "I-13-growth-album-01",
+          "action": "成长相册（月度）",
+          "api": [
+            "GET /parent/growth/album"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-13-growth-album-02",
+          "action": "全量照片汇总",
+          "api": [],
+          "status": "gap",
+          "note": "`[GAP]`",
+          "ac": []
+        },
+        {
+          "id": "I-13-growth-album-03",
+          "action": "班级相册照片",
+          "api": [
+            "GET /parent/class-albums/:id"
+          ],
+          "status": "mapped",
+          "note": "15/16 使用",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6"
+        ],
+        "tc": [
+          "TC-PRN-GRW-007"
+        ]
+      }
+    },
+    "parent/15-album-index": {
+      "prd": "docs/product/prd/pages/parent-15-album-index.md",
+      "interactions": [
+        {
+          "id": "I-15-album-index-01",
+          "action": "相册列表",
+          "api": [
+            "GET /parent/class-albums"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-15-album-index-02",
+          "action": "相册详情",
+          "api": [
+            "GET /parent/class-albums/:id"
+          ],
+          "status": "mapped",
+          "note": "16 使用",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5"
+        ],
+        "tc": []
+      }
+    },
+    "parent/16-album-detail": {
+      "prd": "docs/product/prd/pages/parent-16-album-detail.md",
+      "interactions": [
+        {
+          "id": "I-16-album-detail-01",
+          "action": "相册详情",
+          "api": [
+            "GET /parent/class-albums/:id"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-16-album-detail-02",
+          "action": "照片 URL",
+          "api": [],
+          "status": "gap",
+          "note": "已有",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6"
+        ],
+        "tc": []
+      }
+    },
+    "parent/18-pickup-qrcode": {
+      "prd": "docs/product/prd/pages/parent-18-pickup-qrcode.md",
+      "interactions": [
+        {
+          "id": "I-18-pickup-qrcode-01",
+          "action": "获取接送码",
+          "api": [
+            "GET /parent/pickup/qrcode"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-18-pickup-qrcode-02",
+          "action": "指定接走人",
+          "api": [
+            "POST /parent/pickup/designate"
+          ],
+          "status": "mapped",
+          "note": "17 使用",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6"
+        ],
+        "tc": [
+          "TC-PRN-PKU-001",
+          "TC-PRN-PKU-002",
+          "TC-PRN-PKU-003",
+          "TC-PRN-PKU-004",
+          "TC-PRN-PKU-005",
+          "TC-PRN-PKU-006",
+          "TC-PRN-PKU-007",
+          "TC-PRN-PKU-008"
+        ]
+      }
+    },
+    "parent/19-pickup-authorized": {
+      "prd": "docs/product/prd/pages/parent-19-pickup-authorized.md",
+      "interactions": [
+        {
+          "id": "I-19-pickup-authorized-01",
+          "action": "授权人列表",
+          "api": [
+            "GET /parent/pickup/authorized-persons"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-19-pickup-authorized-02",
+          "action": "新增",
+          "api": [
+            "POST /parent/pickup/authorized-persons"
+          ],
+          "status": "mapped",
+          "note": "20 使用",
+          "ac": []
+        },
+        {
+          "id": "I-19-pickup-authorized-03",
+          "action": "编辑",
+          "api": [
+            "PUT /parent/pickup/authorized-persons/:id"
+          ],
+          "status": "mapped",
+          "note": "20 使用",
+          "ac": []
+        },
+        {
+          "id": "I-19-pickup-authorized-04",
+          "action": "删除",
+          "api": [
+            "DELETE /parent/pickup/authorized-persons/:id"
+          ],
+          "status": "mapped",
+          "note": "本页",
+          "ac": []
+        },
+        {
+          "id": "I-19-pickup-authorized-05",
+          "action": "历史",
+          "api": [
+            "GET /parent/pickup/records"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6",
+          "AC7"
+        ],
+        "tc": [
+          "TC-PRN-PKU-001",
+          "TC-PRN-PKU-002",
+          "TC-PRN-PKU-003",
+          "TC-PRN-PKU-004",
+          "TC-PRN-PKU-005",
+          "TC-PRN-PKU-006",
+          "TC-PRN-PKU-007",
+          "TC-PRN-PKU-008"
+        ]
+      }
+    },
+    "parent/20-pickup-authorized-create": {
+      "prd": "docs/product/prd/pages/parent-20-pickup-authorized-create.md",
+      "interactions": [
+        {
+          "id": "I-20-pickup-authorized-create-01",
+          "action": "新增",
+          "api": [
+            "POST /parent/pickup/authorized-persons"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-20-pickup-authorized-create-02",
+          "action": "编辑",
+          "api": [
+            "PUT /parent/pickup/authorized-persons/:id"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-20-pickup-authorized-create-03",
+          "action": "短信",
+          "api": [
+            "POST /auth/sms/send"
+          ],
+          "status": "mapped",
+          "note": "`[TBC]`",
+          "ac": []
+        },
+        {
+          "id": "I-20-pickup-authorized-create-04",
+          "action": "上传",
+          "api": [
+            "POST /common/upload"
+          ],
+          "status": "mapped",
+          "note": "`[TBC]`",
+          "ac": []
+        },
+        {
+          "id": "I-20-pickup-authorized-create-05",
+          "action": "学生列表",
+          "api": [
+            "GET /teacher/class/students"
+          ],
+          "status": "mapped",
+          "note": "家长端不需要",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6",
+          "AC7"
+        ],
+        "tc": [
+          "TC-PRN-PKU-001",
+          "TC-PRN-PKU-002",
+          "TC-PRN-PKU-003",
+          "TC-PRN-PKU-004",
+          "TC-PRN-PKU-005",
+          "TC-PRN-PKU-006",
+          "TC-PRN-PKU-007",
+          "TC-PRN-PKU-008"
+        ]
+      }
+    },
+    "parent/21-tasks": {
+      "prd": "docs/product/prd/pages/parent-21-tasks.md",
+      "interactions": [
+        {
+          "id": "I-21-tasks-01",
+          "action": "任务列表",
+          "api": [
+            "GET /parent/tasks"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-21-tasks-02",
+          "action": "任务详情",
+          "api": [
+            "GET /parent/tasks/:id"
+          ],
+          "status": "mapped",
+          "note": "22 使用",
+          "ac": []
+        },
+        {
+          "id": "I-21-tasks-03",
+          "action": "清补充未读",
+          "api": [
+            "POST /parent/tasks/:id/read"
+          ],
+          "status": "mapped",
+          "note": "22 打开时调用",
+          "ac": []
+        },
+        {
+          "id": "I-21-tasks-04",
+          "action": "绑定",
+          "api": [],
+          "status": "gap",
+          "note": "03 使用",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6",
+          "AC7",
+          "AC8"
+        ],
+        "tc": [
+          "TC-PRN-TSK-001",
+          "TC-PRN-TSK-002",
+          "TC-PRN-TSK-003",
+          "TC-PRN-TSK-004",
+          "TC-PRN-TSK-005",
+          "TC-PRN-TSK-006"
+        ]
+      }
+    },
+    "parent/22-tasks-detail": {
+      "prd": "docs/product/prd/pages/parent-22-tasks-detail.md",
+      "interactions": [
+        {
+          "id": "I-22-tasks-detail-01",
+          "action": "任务详情",
+          "api": [
+            "GET /parent/tasks/:id"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-22-tasks-detail-02",
+          "action": "提交",
+          "api": [
+            "POST /parent/tasks/:id/checkin"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-22-tasks-detail-03",
+          "action": "提交历史",
+          "api": [
+            "GET /parent/tasks/:id/checkin-history"
+          ],
+          "status": "mapped",
+          "note": "部分；设计只显示最近一条 + 历史回应",
+          "ac": []
+        },
+        {
+          "id": "I-22-tasks-detail-04",
+          "action": "清补充未读",
+          "api": [
+            "POST /parent/tasks/:id/read"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-22-tasks-detail-05",
+          "action": "回应反馈",
+          "api": [
+            "POST /parent/tasks/responses/:response_id/reaction"
+          ],
+          "status": "mapped",
+          "note": "设计未展示；A 不使用",
+          "ac": []
+        },
+        {
+          "id": "I-22-tasks-detail-06",
+          "action": "公开申请",
+          "api": [
+            "POST /parent/tasks/checkins/:checkin_id/public-request"
+          ],
+          "status": "mapped",
+          "note": "A 不使用",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6",
+          "AC7",
+          "AC8",
+          "AC9",
+          "AC10"
+        ],
+        "tc": [
+          "TC-PRN-TSK-001",
+          "TC-PRN-TSK-002",
+          "TC-PRN-TSK-003",
+          "TC-PRN-TSK-004",
+          "TC-PRN-TSK-005",
+          "TC-PRN-TSK-006"
+        ]
+      }
+    },
+    "parent/25-class": {
+      "prd": "docs/product/prd/pages/parent-25-class.md",
+      "interactions": [
+        {
+          "id": "I-25-class-01",
+          "action": "班级信息",
+          "api": [
+            "GET /parent/class/info"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-25-class-02",
+          "action": "老师呼叫",
+          "api": [],
+          "status": "gap",
+          "note": "`[GAP]` 脱敏",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5"
+        ],
+        "tc": [
+          "TC-PRN-CLS-001"
+        ]
+      }
+    },
+    "parent/26-calendar": {
+      "prd": "docs/product/prd/pages/parent-26-calendar.md",
+      "interactions": [
+        {
+          "id": "I-26-calendar-01",
+          "action": "月事件",
+          "api": [
+            "GET /parent/class/calendar"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-26-calendar-02",
+          "action": "事件字段",
+          "api": [],
+          "status": "gap",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-26-calendar-03",
+          "action": "关联通知",
+          "api": [],
+          "status": "gap",
+          "note": "`[GAP]`",
+          "ac": []
+        },
+        {
+          "id": "I-26-calendar-04",
+          "action": "剩余场次",
+          "api": [],
+          "status": "gap",
+          "note": "`[GAP]`",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6",
+          "AC7",
+          "AC8"
+        ],
+        "tc": [
+          "TC-PRN-CLS-002"
+        ]
+      }
+    },
+    "parent/27-student": {
+      "prd": "docs/product/prd/pages/parent-27-student.md",
+      "interactions": [
+        {
+          "id": "I-27-student-01",
+          "action": "孩子档案",
+          "api": [
+            "GET /parent/student/profile"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-27-student-02",
+          "action": "修改档案",
+          "api": [
+            "PUT /parent/student/profile"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-27-student-03",
+          "action": "紧急联系人电话",
+          "api": [],
+          "status": "gap",
+          "note": "`[GAP]`",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6"
+        ],
+        "tc": [
+          "TC-PRN-STD-001",
+          "TC-PRN-STD-002"
+        ]
+      }
+    },
+    "parent/29-settings": {
+      "prd": "docs/product/prd/pages/parent-29-settings.md",
+      "interactions": [
+        {
+          "id": "I-29-settings-01",
+          "action": "读取设置",
+          "api": [
+            "GET /parent/settings"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-29-settings-02",
+          "action": "更新设置",
+          "api": [
+            "PUT /parent/settings"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-29-settings-03",
+          "action": "免打扰",
+          "api": [],
+          "status": "gap",
+          "note": "`[GAP]`",
+          "ac": []
+        },
+        {
+          "id": "I-29-settings-04",
+          "action": "儿童授权",
+          "api": [],
+          "status": "gap",
+          "note": "`[GAP]`",
+          "ac": []
+        },
+        {
+          "id": "I-29-settings-05",
+          "action": "注销账号",
+          "api": [],
+          "status": "gap",
+          "note": "`[GAP]`",
+          "ac": []
+        },
+        {
+          "id": "I-29-settings-06",
+          "action": "版本/更新",
+          "api": [],
+          "status": "gap",
+          "note": "`[GAP]`",
+          "ac": []
+        },
+        {
+          "id": "I-29-settings-07",
+          "action": "退出登录",
+          "api": [
+            "POST /auth/logout"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6"
+        ],
+        "tc": [
+          "TC-PRN-SET-001"
+        ]
+      }
+    },
+    "parent/30-messages": {
+      "prd": "docs/product/prd/pages/parent-30-messages.md",
+      "interactions": [
+        {
+          "id": "I-30-messages-01",
+          "action": "消息列表",
+          "api": [
+            "GET /common/messages"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-30-messages-02",
+          "action": "未读数",
+          "api": [
+            "GET /common/messages/unread-count"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-30-messages-03",
+          "action": "单条已读",
+          "api": [
+            "PUT /common/messages/:id/read"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-30-messages-04",
+          "action": "全部已读",
+          "api": [
+            "PUT /common/messages/read-all"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-30-messages-05",
+          "action": "发送人/头像/徽标",
+          "api": [],
+          "status": "gap",
+          "note": "`[GAP]`",
+          "ac": []
+        },
+        {
+          "id": "I-30-messages-06",
+          "action": "详情正文",
+          "api": [],
+          "status": "gap",
+          "note": "部分",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6",
+          "AC7",
+          "AC8",
+          "AC9"
+        ],
+        "tc": [
+          "TC-PRN-MSG-001"
+        ]
+      }
+    },
+    "parent/32-unavailable": {
+      "prd": "docs/product/prd/pages/parent-32-unavailable.md",
+      "interactions": [
+        {
+          "id": "I-32-unavailable-01",
+          "action": "兜底路由",
+          "api": [],
+          "status": "gap",
+          "note": "`[TBC]`",
+          "ac": []
+        },
+        {
+          "id": "I-32-unavailable-02",
+          "action": "业务接口",
+          "api": [],
+          "status": "gap",
+          "note": "不适用",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5"
+        ],
+        "tc": []
+      }
+    },
+    "teacher/01-growth-create": {
+      "prd": "docs/product/prd/pages/teacher-01-growth-create.md",
+      "interactions": [
+        {
+          "id": "I-01-growth-create-01",
+          "action": "发布",
+          "api": [
+            "POST /teacher/growth/logs"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-01-growth-create-02",
+          "action": "编辑",
+          "api": [
+            "PUT /teacher/growth/logs/:id"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-01-growth-create-03",
+          "action": "上传",
+          "api": [
+            "POST /common/upload"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-01-growth-create-04",
+          "action": "详情",
+          "api": [
+            "GET /teacher/growth/logs/:id"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-01-growth-create-05",
+          "action": "照片点名",
+          "api": [
+            "PUT /teacher/growth/media/:id/students/:sid"
+          ],
+          "status": "mapped",
+          "note": "设计未接",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6",
+          "AC7",
+          "AC8"
+        ],
+        "tc": []
+      }
+    },
+    "teacher/02-home-feed": {
+      "prd": "docs/product/prd/pages/teacher-02-home-feed.md",
+      "interactions": [
+        {
+          "id": "I-02-home-feed-01",
+          "action": "概览",
+          "api": [
+            "GET /teacher/home/overview"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-02-home-feed-02",
+          "action": "待办",
+          "api": [
+            "GET /teacher/home/todos"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-02-home-feed-03",
+          "action": "处理待办",
+          "api": [
+            "PUT /teacher/home/todos/:id/action"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-02-home-feed-04",
+          "action": "待确认聚合",
+          "api": [],
+          "status": "gap",
+          "note": "`[GAP]`",
+          "ac": []
+        },
+        {
+          "id": "I-02-home-feed-05",
+          "action": "回执",
+          "api": [
+            "GET /teacher/notices/:id/read-status"
+          ],
+          "status": "mapped",
+          "note": "08b 使用",
+          "ac": []
+        },
+        {
+          "id": "I-02-home-feed-06",
+          "action": "提醒",
+          "api": [
+            "POST /teacher/notices/:id/remind"
+          ],
+          "status": "mapped",
+          "note": "08b 使用",
+          "ac": []
+        },
+        {
+          "id": "I-02-home-feed-07",
+          "action": "成长流",
+          "api": [
+            "GET /teacher/growth/logs"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-02-home-feed-08",
+          "action": "班级学生",
+          "api": [
+            "GET /teacher/class/students"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6",
+          "AC7",
+          "AC8",
+          "AC9"
+        ],
+        "tc": []
+      }
+    },
+    "teacher/08-notice-index": {
+      "prd": "docs/product/prd/pages/teacher-08-notice-index.md",
+      "interactions": [
+        {
+          "id": "I-08-notice-index-01",
+          "action": "通知列表",
+          "api": [
+            "GET /teacher/notices"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-08-notice-index-02",
+          "action": "通知详情",
+          "api": [
+            "GET /teacher/notices/:id"
+          ],
+          "status": "mapped",
+          "note": "08a 使用",
+          "ac": []
+        },
+        {
+          "id": "I-08-notice-index-03",
+          "action": "回执名单",
+          "api": [
+            "GET /teacher/notices/:id/read-status"
+          ],
+          "status": "mapped",
+          "note": "08b 使用",
+          "ac": []
+        },
+        {
+          "id": "I-08-notice-index-04",
+          "action": "提醒",
+          "api": [
+            "POST /teacher/notices/:id/remind"
+          ],
+          "status": "mapped",
+          "note": "详情 sheet 使用",
+          "ac": []
+        },
+        {
+          "id": "I-08-notice-index-05",
+          "action": "新建/编辑",
+          "api": [
+            "POST /teacher/notices",
+            "PUT /teacher/notices/:id"
+          ],
+          "status": "mapped",
+          "note": "03 使用",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6",
+          "AC7",
+          "AC8",
+          "AC9",
+          "AC10"
+        ],
+        "tc": []
+      }
+    },
+    "teacher/08a-notice-detail": {
+      "prd": "docs/product/prd/pages/teacher-08a-notice-detail.md",
+      "interactions": [
+        {
+          "id": "I-08a-notice-detail-01",
+          "action": "通知详情",
+          "api": [
+            "GET /teacher/notices/:id"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-08a-notice-detail-02",
+          "action": "撤回",
+          "api": [
+            "PUT /teacher/notices/:id/revoke"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-08a-notice-detail-03",
+          "action": "删除",
+          "api": [
+            "DELETE /teacher/notices/:id"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-08a-notice-detail-04",
+          "action": "新建/编辑/发布",
+          "api": [
+            "POST /teacher/notices",
+            "PUT /teacher/notices/:id"
+          ],
+          "status": "mapped",
+          "note": "03 使用",
+          "ac": []
+        },
+        {
+          "id": "I-08a-notice-detail-05",
+          "action": "回执",
+          "api": [
+            "GET /teacher/notices/:id/read-status"
+          ],
+          "status": "mapped",
+          "note": "08b 使用",
+          "ac": []
+        },
+        {
+          "id": "I-08a-notice-detail-06",
+          "action": "分享卡",
+          "api": [],
+          "status": "gap",
+          "note": "`[GAP]` 通知无分享卡端点",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6",
+          "AC7",
+          "AC8",
+          "AC9",
+          "AC10"
+        ],
+        "tc": []
+      }
+    },
+    "teacher/08b-notice-receipts": {
+      "prd": "docs/product/prd/pages/teacher-08b-notice-receipts.md",
+      "interactions": [
+        {
+          "id": "I-08b-notice-receipts-01",
+          "action": "回执名单",
+          "api": [
+            "GET /teacher/notices/:id/read-status"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-08b-notice-receipts-02",
+          "action": "站内提醒",
+          "api": [
+            "POST /teacher/notices/:id/remind"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-08b-notice-receipts-03",
+          "action": "通知详情",
+          "api": [
+            "GET /teacher/notices/:id"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-08b-notice-receipts-04",
+          "action": "分享卡",
+          "api": [],
+          "status": "gap",
+          "note": "`[GAP]` 通知无分享卡端点",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6",
+          "AC7",
+          "AC8",
+          "AC9",
+          "AC10"
+        ],
+        "tc": []
+      }
+    },
+    "teacher/09-tasks-index": {
+      "prd": "docs/product/prd/pages/teacher-09-tasks-index.md",
+      "interactions": [
+        {
+          "id": "I-09-tasks-index-01",
+          "action": "任务列表",
+          "api": [
+            "GET /teacher/tasks"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-09-tasks-index-02",
+          "action": "列表汇总",
+          "api": [],
+          "status": "gap",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-09-tasks-index-03",
+          "action": "任务详情",
+          "api": [
+            "GET /teacher/tasks/:id"
+          ],
+          "status": "mapped",
+          "note": "10 使用",
+          "ac": []
+        },
+        {
+          "id": "I-09-tasks-index-04",
+          "action": "回应提交",
+          "api": [
+            "POST /teacher/tasks/:id/checkins/:checkin_id/response"
+          ],
+          "status": "mapped",
+          "note": "10 使用",
+          "ac": []
+        },
+        {
+          "id": "I-09-tasks-index-05",
+          "action": "标记已阅",
+          "api": [
+            "POST /teacher/tasks/:id/checkins/:checkin_id/read"
+          ],
+          "status": "mapped",
+          "note": "与设计口径冲突",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6",
+          "AC7",
+          "AC8",
+          "AC9",
+          "AC10",
+          "AC11",
+          "AC12",
+          "AC13"
+        ],
+        "tc": []
+      }
+    },
+    "teacher/10-tasks-detail": {
+      "prd": "docs/product/prd/pages/teacher-10-tasks-detail.md",
+      "interactions": [
+        {
+          "id": "I-10-tasks-detail-01",
+          "action": "任务详情",
+          "api": [
+            "GET /teacher/tasks/:id"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-10-tasks-detail-02",
+          "action": "统计",
+          "api": [
+            "GET /teacher/tasks/:id/stats"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-10-tasks-detail-03",
+          "action": "未提交名单",
+          "api": [
+            "GET /teacher/tasks/:id/participants"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-10-tasks-detail-04",
+          "action": "待回应/已回应",
+          "api": [
+            "GET /teacher/tasks/:id/checkins"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-10-tasks-detail-05",
+          "action": "单条回应",
+          "api": [
+            "POST /teacher/tasks/:id/checkins/:checkin_id/response"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-10-tasks-detail-06",
+          "action": "批量回应",
+          "api": [
+            "POST /teacher/tasks/:id/checkins/batch-response"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-10-tasks-detail-07",
+          "action": "标记已阅",
+          "api": [
+            "POST /teacher/tasks/:id/checkins/:checkin_id/read"
+          ],
+          "status": "mapped",
+          "note": "与设计口径冲突（已决定按设计）",
+          "ac": []
+        },
+        {
+          "id": "I-10-tasks-detail-08",
+          "action": "补充回应",
+          "api": [],
+          "status": "gap",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-10-tasks-detail-09",
+          "action": "结束任务",
+          "api": [
+            "POST /teacher/tasks/:id/end"
+          ],
+          "status": "mapped",
+          "note": "B/C 不使用",
+          "ac": []
+        },
+        {
+          "id": "I-10-tasks-detail-10",
+          "action": "分享卡",
+          "api": [
+            "GET /teacher/tasks/:id/share-card"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6",
+          "AC7",
+          "AC8",
+          "AC9",
+          "AC10",
+          "AC11",
+          "AC12"
+        ],
+        "tc": []
+      }
+    },
+    "teacher/10a-tasks-create": {
+      "prd": "docs/product/prd/pages/teacher-10a-tasks-create.md",
+      "interactions": [
+        {
+          "id": "I-10a-tasks-create-01",
+          "action": "创建",
+          "api": [
+            "POST /teacher/tasks"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-10a-tasks-create-02",
+          "action": "编辑",
+          "api": [
+            "PUT /teacher/tasks/:id"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        },
+        {
+          "id": "I-10a-tasks-create-03",
+          "action": "班级学生",
+          "api": [
+            "GET /teacher/class/students"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-10a-tasks-create-04",
+          "action": "分享卡",
+          "api": [
+            "GET /teacher/tasks/:id/share-card"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-10a-tasks-create-05",
+          "action": "任务详情",
+          "api": [
+            "GET /teacher/tasks/:id"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-10a-tasks-create-06",
+          "action": "提交数",
+          "api": [
+            "GET /teacher/tasks/:id/stats"
+          ],
+          "status": "mapped",
+          "note": "部分",
+          "ac": []
+        }
+      ],
+      "acceptance": {
+        "ac": [
+          "AC1",
+          "AC2",
+          "AC3",
+          "AC4",
+          "AC5",
+          "AC6",
+          "AC7",
+          "AC8",
+          "AC9"
+        ],
+        "tc": []
+      }
+    }
+  }
+}

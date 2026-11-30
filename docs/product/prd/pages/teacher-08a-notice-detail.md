@@ -99,17 +99,17 @@
 | 通知详情 | `GET /teacher/notices/:id` | `status,status_label,read_stats,attachments,creator,class_names,scheduled_at,published_at,created_at` | 部分 |
 | 撤回 | `PUT /teacher/notices/:id/revoke` | 响应 `status=3,status_label` | 已有 |
 | 删除 | `DELETE /teacher/notices/:id` | 无 | 已有 |
-| 新建/编辑/发布 | `POST/PUT /teacher/notices` | 通知字段 + `status` | 03 使用 |
+| 新建/编辑/发布 | `POST /teacher/notices` / `PUT /teacher/notices/:id` | 通知字段 + `status` | 03 使用 |
 | 回执 | `GET /teacher/notices/:id/read-status` | 名单 + 统计 | 08b 使用 |
-| 分享卡 | `GET /teacher/notices/:id/share-card` | `task_id/page/scene` | 分享 sheet 使用 |
+| 分享卡 | 无（任务分享卡不适用通知） | — | `[GAP]` 通知无分享卡端点 |
 
 **缺口**：
 
 - `[GAP]` **status=4 发送失败**：契约状态枚举只到 3；设计用 4 + `send_error`。需要契约 delta 或 `send_status`。`send_error` 文案也缺字段。
 - `[GAP]` **失败重试接口**：契约没有「重试发送」端点；设计打开 03 编辑态，但保存后是重新发布还是重试原通知未定义。
+- `[GAP]` **分享卡无接口**：设计分享 sheet 需要封面/标题/摘要/二维码；契约只有任务分享卡 `GET /teacher/tasks/:id/share-card`，没有通知分享卡端点。
 - `[TBC]` **撤回后回执**：契约 `GET read-status` 对 status=3 是否仍可读未明确；设计要求「撤回前数据」保留。
 - `[TBC]` **删除后详情**：`DELETE` 后本页显示已删除块；生产是否 404 需定义。
-- `[TBC]` **分享卡字段**：契约 `share-card` 返回 `page/scene`；设计展示封面/标题/摘要/二维码/需确认标记，字段映射需核对。
 - `[TBC]` **`confirm_deadline`**：契约存在但 v1 不展示；接入时不得渲染截止。
 - `[TBC]` **多班通知**：设计分享 sheet 有「本通知覆盖 N 个班级群」；08a mock 单班，默认隐藏；生产需按 `class_names.length` 展示。
 
@@ -134,7 +134,7 @@
 | Q2 | 失败重试接口 | 重试语义 | 明确重试是重新发布还是重发原通知 |
 | Q3 | 撤回后回执可读 | 数据保留 | 契约明确 status=3 仍返回 read-status |
 | Q4 | 删除后详情 | 404/已删除块 | 明确生产行为 |
-| Q5 | 分享卡字段 | 分享体验 | 对齐 share-card 响应与设计字段 |
+| Q5 | 分享卡接口 | 分享体验 | 定义通知分享卡端点或改用任务卡片 |
 | Q6 | 多班分享 | 文案 | 按 class_names 数量展示 |
 
 ## 11. 证据

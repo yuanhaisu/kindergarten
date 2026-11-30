@@ -20,7 +20,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-01-home.md",
-        "hash": "aeb733e08e946faba18102d2d682f9583ed9546b5b374c38bc215e7431545d2a"
+        "hash": "b975d258e9d964af6c6a93fd5fb09c59d303e7e06b7de02640bf8a89e878d64d"
       },
       "contracts": {
         "backend/api/api-parent/01-home.md": "8f0c8f5b043878d53df4dc8e91e322caf6dd441ba02c4b10400eb682fa662396"
@@ -30,8 +30,8 @@
         "tonight-submitted",
         "tonight-waiting"
       ],
-      "reviewedAt": "2026-11-29",
-      "reason": "P2 notification module: parent 06/07/07a + teacher 08/08a/08b"
+      "reviewedAt": "2026-11-30",
+      "reason": "P4 追溯：修正通知确认方法 POST→PUT（契约 02-notice.md）"
     },
     "parent/06-notice-index": {
       "scope": "v1",
@@ -129,7 +129,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08-notice-index.md",
-        "hash": "c13ade36095b0b0dd14647fdda81b71cff57ed17ca53d7026d01c5f04f887cfb"
+        "hash": "5e265ed0b9f0b31cf4d0cb01bc82aaaaa85ea64523a22b9cc7b7aaed9078a838"
       },
       "contracts": {
         "backend/api/api-teacher/04-notices.md": "8bda72bbce93ad27618191b0ee7a91bec0001f811e5d7f852d0b2cd236995c68"
@@ -144,8 +144,8 @@
         "error",
         "failed-variant"
       ],
-      "reviewedAt": "2026-11-29",
-      "reason": "P2 notification module: parent 06/07/07a + teacher 08/08a/08b"
+      "reviewedAt": "2026-11-30",
+      "reason": "P4 追溯：拆分新建/编辑端点 POST /teacher/notices、PUT /teacher/notices/:id"
     },
     "teacher/08a-notice-detail": {
       "scope": "v1",
@@ -161,7 +161,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08a-notice-detail.md",
-        "hash": "d842ec80a0628ef55e444684fa07ec97e2ac6fe0a5fee73ec60ee6d7ca403536"
+        "hash": "b9a2c7cf06a01230732bd8a9df028201a0d56e2dd6ec709a559084fe20f9f490"
       },
       "contracts": {
         "backend/api/api-teacher/04-notices.md": "8bda72bbce93ad27618191b0ee7a91bec0001f811e5d7f852d0b2cd236995c68"
@@ -179,8 +179,8 @@
         "error",
         "failed"
       ],
-      "reviewedAt": "2026-11-29",
-      "reason": "P2 notification module: parent 06/07/07a + teacher 08/08a/08b"
+      "reviewedAt": "2026-11-30",
+      "reason": "P4 追溯：拆分新建/编辑端点；通知分享卡列为 GAP"
     },
     "teacher/08b-notice-receipts": {
       "scope": "v1",
@@ -196,7 +196,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08b-notice-receipts.md",
-        "hash": "0d0d4709949eaf9df98938464350a840198034d123c8af1adeaf76ee588d1e7b"
+        "hash": "6f3d5550b6f233d0ad423cba23b820172d2825a059a9f7d070a8e5c9f0224291"
       },
       "contracts": {
         "backend/api/api-teacher/04-notices.md": "8bda72bbce93ad27618191b0ee7a91bec0001f811e5d7f852d0b2cd236995c68"
@@ -213,8 +213,8 @@
         "send-failed",
         "error"
       ],
-      "reviewedAt": "2026-11-29",
-      "reason": "design-v1.0.2: fix 207 send-failed copy; re-captured evidence"
+      "reviewedAt": "2026-11-30",
+      "reason": "P4 追溯：通知分享卡列为 GAP"
     },
     "teacher/09-tasks-index": {
       "scope": "v1",
