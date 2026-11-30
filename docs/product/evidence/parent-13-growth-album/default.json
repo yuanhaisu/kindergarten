@@ -1,0 +1,295 @@
+{
+  "title": "成长相册 · 成长时光",
+  "h1": [
+    "成长相册 · 全部照片"
+  ],
+  "h2": [],
+  "h3": [],
+  "bodyText": "10:20 成长时光 成长相册 · 全部照片 乐乐 · 共 48 张照片 · 6 段视频 含成长记录照片，以及班级相册中包含乐乐的照片 全部 照片 视频 11 月 18 张照片 · 2 段视频 00:18 10 月 20 张照片 · 3 段视频 00:32 9 月 10 张照片 · 1 段视频",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回成长时光"
+    },
+    {
+      "tag": "button",
+      "text": "全部",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "照片",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "视频",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "查看 11 月第 1 张照片"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "查看 11 月第 2 张照片"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "查看 11 月第 3 张照片"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "查看 11 月第 4 张照片"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "查看 11 月第 5 张照片"
+    },
+    {
+      "tag": "button",
+      "text": "00:18",
+      "disabled": false,
+      "ariaLabel": "打开 11 月视频，时长 18 秒"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "查看 10 月第 1 张照片"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "查看 10 月第 2 张照片"
+    },
+    {
+      "tag": "button",
+      "text": "00:32",
+      "disabled": false,
+      "ariaLabel": "打开 10 月视频，时长 32 秒"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "查看 10 月第 3 张照片"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "查看 10 月第 4 张照片"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "查看 10 月第 5 张照片"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "查看 9 月第 1 张照片"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "查看 9 月第 2 张照片"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "查看 9 月第 3 张照片"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "查看 9 月第 4 张照片"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "查看 9 月第 5 张照片"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "查看 9 月第 6 张照片"
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "成长时光"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "main",
+      "text": "成长相册 · 全部照片 乐乐 · 共 48 张照片 · 6 段视频 含成长记录照片，以及班级相册中包含乐乐的照片 全部 照片 视频 11 月 18 张照片 · 2 段视频 00:18 10 月 20 张照片 · 3 段视频 00:32 9 月 10 张照片 · 1 段视频"
+    },
+    {
+      "tag": "h1",
+      "text": "成长相册 · 全部照片"
+    },
+    {
+      "tag": "p",
+      "text": "乐乐 · 共 48 张照片 · 6 段视频"
+    },
+    {
+      "tag": "p",
+      "text": "含成长记录照片，以及班级相册中包含乐乐的照片"
+    },
+    {
+      "tag": "div",
+      "text": "全部 照片 视频"
+    },
+    {
+      "tag": "button",
+      "text": "全部"
+    },
+    {
+      "tag": "button",
+      "text": "照片"
+    },
+    {
+      "tag": "button",
+      "text": "视频"
+    },
+    {
+      "tag": "section",
+      "text": "11 月 18 张照片 · 2 段视频 00:18"
+    },
+    {
+      "tag": "p",
+      "text": "11 月"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": "00:18"
+    },
+    {
+      "tag": "section",
+      "text": "10 月 20 张照片 · 3 段视频 00:32"
+    },
+    {
+      "tag": "p",
+      "text": "10 月"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": "00:32"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "section",
+      "text": "9 月 10 张照片 · 1 段视频"
+    },
+    {
+      "tag": "p",
+      "text": "9 月"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": ""
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/13-growth-album/index.html",
+  "state": {
+    "id": "default",
+    "query": "",
+    "kind": "default"
+  },
+  "screenshot": "docs/product/evidence/parent-13-growth-album/default.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

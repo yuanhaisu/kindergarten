@@ -1,0 +1,135 @@
+{
+  "title": "成长时光 · 养成星球",
+  "h1": [
+    "成长时光"
+  ],
+  "h2": [
+    "第一次自己系好了鞋带",
+    "午餐时的一次主动",
+    "户外活动：第一次爬过攀爬架",
+    "全班一起去秋游",
+    "自己把外套挂回了钩子上",
+    "午睡时第一次自己叠好被子",
+    "班级种植角：一起给番茄浇水",
+    "学期末，学会自己整理小书包",
+    "夏日手工：一起做水果拼盘",
+    "还没有成长记录",
+    "照片",
+    "全部照片 · 7 张",
+    "写一句"
+  ],
+  "h3": [],
+  "bodyText": "10:20 乐乐 · 小一班 成长时光 还没有成长记录 老师记录下孩子在园的瞬间后， 会出现在这里。 看看班级相册 首页 成长 接送 我的",
+  "links": [
+    {
+      "text": "",
+      "href": "../15-album-index/index.html",
+      "ariaLabel": "打开班级相册"
+    }
+  ],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "看看班级相册",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "首页",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "成长",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "接送",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "我的",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": null,
+      "placeholder": "写一句鼓励的话…",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": "写下你的评论"
+    }
+  ],
+  "dataElements": [
+    {
+      "tag": "html",
+      "text": "10:20 乐乐 · 小一班 成长时光 还没有成长记录 老师记录下孩子在园的瞬间后， 会出现在这里。 看看班级相册 首页 成长 接送 我的"
+    },
+    {
+      "tag": "div",
+      "text": "10:20 乐乐 · 小一班 成长时光 还没有成长记录 老师记录下孩子在园的瞬间后， 会出现在这里。 看看班级相册 首页 成长 接送 我的"
+    },
+    {
+      "tag": "main",
+      "text": "乐乐 · 小一班 成长时光 还没有成长记录 老师记录下孩子在园的瞬间后， 会出现在这里。 看看班级相册"
+    },
+    {
+      "tag": "header",
+      "text": "乐乐 · 小一班 成长时光"
+    },
+    {
+      "tag": "a",
+      "text": ""
+    },
+    {
+      "tag": "section",
+      "text": "还没有成长记录 老师记录下孩子在园的瞬间后， 会出现在这里。 看看班级相册"
+    },
+    {
+      "tag": "button",
+      "text": "看看班级相册"
+    },
+    {
+      "tag": "nav",
+      "text": "首页 成长 接送 我的"
+    },
+    {
+      "tag": "button",
+      "text": "首页"
+    },
+    {
+      "tag": "button",
+      "text": "成长"
+    },
+    {
+      "tag": "button",
+      "text": "接送"
+    },
+    {
+      "tag": "button",
+      "text": "我的"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/11-growth/index.html?state=empty",
+  "state": {
+    "id": "empty",
+    "query": "state=empty",
+    "kind": "contract"
+  },
+  "screenshot": "docs/product/evidence/parent-11-growth/empty.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

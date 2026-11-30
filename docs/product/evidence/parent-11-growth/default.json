@@ -1,0 +1,418 @@
+{
+  "title": "成长时光 · 养成星球",
+  "h1": [
+    "成长时光"
+  ],
+  "h2": [
+    "第一次自己系好了鞋带",
+    "午餐时的一次主动",
+    "户外活动：第一次爬过攀爬架",
+    "全班一起去秋游",
+    "自己把外套挂回了钩子上",
+    "午睡时第一次自己叠好被子",
+    "班级种植角：一起给番茄浇水",
+    "学期末，学会自己整理小书包",
+    "夏日手工：一起做水果拼盘",
+    "还没有成长记录",
+    "照片",
+    "全部照片 · 7 张",
+    "写一句"
+  ],
+  "h3": [],
+  "bodyText": "10:20 乐乐 · 小一班 成长时光 本学期 成长相册 5 成长记录 12 照片 3 老师寄语 全部 本月 有照片 老师寄语 只看孩子 今天 · 11 月 12 日 第一次自己系好了鞋带 午睡起床后，乐乐坐在床边试了很久，最后自己系好了鞋带，还转头给老师看。他今天的专注力比往常更久。 +4 王 王老师 · 12:10 2 8 昨天 · 11 月 11 日 午餐时的一次主动 他注意到旁边的小朋友没有勺子，自己起身去拿了一把递过去。 “老师，他需要这个。” —— 乐乐 李 李老师 · 12:40 写一句 6 11 月 8 日 · 周日 户外活动：第一次爬过攀爬架 在老师的保护下，他爬到最高一格，停下来看了看下面，然后自己下来了。 张 张老师 · 16:20 写一句 3 11 月 7 日 · 周六 全班一起去秋游 老师带着全班去公园捡落叶，乐乐捡到一片比自己手掌还大的梧桐叶。 李 李老师 · 15:40 写一句 5 10 月 29 日 · 周四 自己把外套挂回了钩子上 离园前他脱下外套，踮脚挂回自己的钩子，还把袖子理了理。 王 王老师 · 16:35 写一句 4 上拉加载更多 首页 成长 接送 我的",
+  "links": [
+    {
+      "text": "",
+      "href": "../15-album-index/index.html",
+      "ariaLabel": "打开班级相册"
+    },
+    {
+      "text": "成长相册",
+      "href": "../13-growth-album/index.html",
+      "ariaLabel": null
+    }
+  ],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "全部",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "本月",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "有照片",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "老师寄语",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "只看孩子",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "查看第 1 张照片，共 7 张"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "查看第 2 张照片，共 7 张"
+    },
+    {
+      "tag": "button",
+      "text": "+4",
+      "disabled": false,
+      "ariaLabel": "查看第 7 张照片，共 7 张"
+    },
+    {
+      "tag": "button",
+      "text": "2",
+      "disabled": false,
+      "ariaLabel": "2 条评论"
+    },
+    {
+      "tag": "button",
+      "text": "8",
+      "disabled": false,
+      "ariaLabel": "取消点赞，当前 8 人喜欢"
+    },
+    {
+      "tag": "button",
+      "text": "写一句",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "6",
+      "disabled": false,
+      "ariaLabel": "点赞，当前 6 人喜欢"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "查看第 1 张照片，共 3 张"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "查看第 2 张照片，共 3 张"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "查看第 3 张照片，共 3 张"
+    },
+    {
+      "tag": "button",
+      "text": "写一句",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "3",
+      "disabled": false,
+      "ariaLabel": "点赞，当前 3 人喜欢"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "查看第 1 张照片，共 2 张"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "查看第 2 张照片，共 2 张"
+    },
+    {
+      "tag": "button",
+      "text": "写一句",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "5",
+      "disabled": false,
+      "ariaLabel": "点赞，当前 5 人喜欢"
+    },
+    {
+      "tag": "button",
+      "text": "写一句",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "4",
+      "disabled": false,
+      "ariaLabel": "点赞，当前 4 人喜欢"
+    },
+    {
+      "tag": "button",
+      "text": "上拉加载更多",
+      "disabled": false,
+      "ariaLabel": "加载更多"
+    },
+    {
+      "tag": "button",
+      "text": "首页",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "成长",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "接送",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "我的",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": null,
+      "placeholder": "写一句鼓励的话…",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": "写下你的评论"
+    }
+  ],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 乐乐 · 小一班 成长时光 本学期 成长相册 5 成长记录 12 照片 3 老师寄语 全部 本月 有照片 老师寄语 只看孩子 今天 · 11 月 12 日 第一次自己系好了鞋带 午睡起床后，乐乐坐在床边试了很久，最后自己系好了鞋带，还转头给老师看。他今天的专注力比往常更久。 +4 王 王老师 · 12:10 2 8 昨天 · 11 月 11 日 "
+    },
+    {
+      "tag": "main",
+      "text": "乐乐 · 小一班 成长时光 本学期 成长相册 5 成长记录 12 照片 3 老师寄语 全部 本月 有照片 老师寄语 只看孩子 今天 · 11 月 12 日 第一次自己系好了鞋带 午睡起床后，乐乐坐在床边试了很久，最后自己系好了鞋带，还转头给老师看。他今天的专注力比往常更久。 +4 王 王老师 · 12:10 2 8 昨天 · 11 月 11 日 午餐时的一次"
+    },
+    {
+      "tag": "header",
+      "text": "乐乐 · 小一班 成长时光"
+    },
+    {
+      "tag": "a",
+      "text": ""
+    },
+    {
+      "tag": "section",
+      "text": "本学期 成长相册 5 成长记录 12 照片 3 老师寄语"
+    },
+    {
+      "tag": "a",
+      "text": "成长相册"
+    },
+    {
+      "tag": "p",
+      "text": "5"
+    },
+    {
+      "tag": "p",
+      "text": "12"
+    },
+    {
+      "tag": "p",
+      "text": "3"
+    },
+    {
+      "tag": "div",
+      "text": "全部 本月 有照片 老师寄语 只看孩子"
+    },
+    {
+      "tag": "button",
+      "text": "全部"
+    },
+    {
+      "tag": "button",
+      "text": "本月"
+    },
+    {
+      "tag": "button",
+      "text": "有照片"
+    },
+    {
+      "tag": "button",
+      "text": "老师寄语"
+    },
+    {
+      "tag": "button",
+      "text": "只看孩子"
+    },
+    {
+      "tag": "section",
+      "text": "今天 · 11 月 12 日 第一次自己系好了鞋带 午睡起床后，乐乐坐在床边试了很久，最后自己系好了鞋带，还转头给老师看。他今天的专注力比往常更久。 +4 王 王老师 · 12:10 2 8 昨天 · 11 月 11 日 午餐时的一次主动 他注意到旁边的小朋友没有勺子，自己起身去拿了一把递过去。 “老师，他需要这个。” —— 乐乐 李 李老师 · 12:40"
+    },
+    {
+      "tag": "article",
+      "text": "今天 · 11 月 12 日 第一次自己系好了鞋带 午睡起床后，乐乐坐在床边试了很久，最后自己系好了鞋带，还转头给老师看。他今天的专注力比往常更久。 +4 王 王老师 · 12:10 2 8"
+    },
+    {
+      "tag": "div",
+      "text": "+4"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": "+4"
+    },
+    {
+      "tag": "button",
+      "text": "2"
+    },
+    {
+      "tag": "button",
+      "text": "8"
+    },
+    {
+      "tag": "article",
+      "text": "昨天 · 11 月 11 日 午餐时的一次主动 他注意到旁边的小朋友没有勺子，自己起身去拿了一把递过去。 “老师，他需要这个。” —— 乐乐 李 李老师 · 12:40 写一句 6"
+    },
+    {
+      "tag": "button",
+      "text": "写一句"
+    },
+    {
+      "tag": "button",
+      "text": "6"
+    },
+    {
+      "tag": "article",
+      "text": "11 月 8 日 · 周日 户外活动：第一次爬过攀爬架 在老师的保护下，他爬到最高一格，停下来看了看下面，然后自己下来了。 张 张老师 · 16:20 写一句 3"
+    },
+    {
+      "tag": "div",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": "写一句"
+    },
+    {
+      "tag": "button",
+      "text": "3"
+    },
+    {
+      "tag": "article",
+      "text": "11 月 7 日 · 周六 全班一起去秋游 老师带着全班去公园捡落叶，乐乐捡到一片比自己手掌还大的梧桐叶。 李 李老师 · 15:40 写一句 5"
+    },
+    {
+      "tag": "div",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": "写一句"
+    },
+    {
+      "tag": "button",
+      "text": "5"
+    },
+    {
+      "tag": "article",
+      "text": "10 月 29 日 · 周四 自己把外套挂回了钩子上 离园前他脱下外套，踮脚挂回自己的钩子，还把袖子理了理。 王 王老师 · 16:35 写一句 4"
+    },
+    {
+      "tag": "button",
+      "text": "写一句"
+    },
+    {
+      "tag": "button",
+      "text": "4"
+    },
+    {
+      "tag": "nav",
+      "text": "首页 成长 接送 我的"
+    },
+    {
+      "tag": "button",
+      "text": "首页"
+    },
+    {
+      "tag": "button",
+      "text": "成长"
+    },
+    {
+      "tag": "button",
+      "text": "接送"
+    },
+    {
+      "tag": "button",
+      "text": "我的"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/11-growth/index.html",
+  "state": {
+    "id": "default",
+    "query": "",
+    "kind": "default"
+  },
+  "screenshot": "docs/product/evidence/parent-11-growth/default.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}
