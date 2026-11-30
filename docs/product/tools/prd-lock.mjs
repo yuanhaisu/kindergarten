@@ -175,6 +175,7 @@ function main() {
       console.error(`PRD file missing: ${rel(prdPathFor(page))}`);
       return 2;
     }
+    lock.generatedAt = new Date().toISOString().slice(0, 10);
     lock.pages[id] = { ...snap, reviewedAt: new Date().toISOString().slice(0, 10), reason };
     fs.writeFileSync(LOCK, JSON.stringify(lock, null, 2) + "\n", "utf8");
     console.log(`accepted ${id}: ${reason}`);
