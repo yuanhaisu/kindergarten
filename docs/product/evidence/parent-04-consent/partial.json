@@ -1,0 +1,140 @@
+{
+  "title": "隐私与协议 · 养成星球",
+  "h1": [
+    "开始之前"
+  ],
+  "h2": [
+    "需要确认的三份约定",
+    "不同意将无法使用家长端"
+  ],
+  "h3": [],
+  "bodyText": "10:20 隐私与协议 开始之前 在开始之前，有三份约定需要你确认。它们说明我们会怎样使用你和孩子的信息，以及你随时可以收回哪些授权。 需要确认的三份约定 隐私政策 我们如何收集、使用与保护你的信息 查看 未成年人个人信息保护规则 孩子的信息如何被专门保护 查看 用户协议 使用养成星球服务的约定 查看 同意并继续 还需勾选 1 份约定 暂不同意 随时可以在「我的 · 隐私与协议」中查看全文或撤回授权。",
+  "links": [
+    {
+      "text": "查看",
+      "href": "../05-policy/index.html?doc=privacy&from=consent",
+      "ariaLabel": "查看隐私政策全文"
+    },
+    {
+      "text": "查看",
+      "href": "../05-policy/index.html?doc=minor&from=consent",
+      "ariaLabel": "查看未成年人个人信息保护规则全文"
+    },
+    {
+      "text": "查看",
+      "href": "../05-policy/index.html?doc=terms&from=consent",
+      "ariaLabel": "查看用户协议全文"
+    }
+  ],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "同意并继续",
+      "disabled": true,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "暂不同意",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "name": null,
+      "placeholder": null,
+      "value": "on",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "name": null,
+      "placeholder": null,
+      "value": "on",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "name": null,
+      "placeholder": null,
+      "value": "on",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 隐私与协议 开始之前 在开始之前，有三份约定需要你确认。它们说明我们会怎样使用你和孩子的信息，以及你随时可以收回哪些授权。 需要确认的三份约定 隐私政策 我们如何收集、使用与保护你的信息 查看 未成年人个人信息保护规则 孩子的信息如何被专门保护 查看 用户协议 使用养成星球服务的约定 查看 同意并继续 还需勾选 1 份约定 暂不同意 随时可以在「"
+    },
+    {
+      "tag": "main",
+      "text": "隐私与协议 开始之前 在开始之前，有三份约定需要你确认。它们说明我们会怎样使用你和孩子的信息，以及你随时可以收回哪些授权。 需要确认的三份约定 隐私政策 我们如何收集、使用与保护你的信息 查看 未成年人个人信息保护规则 孩子的信息如何被专门保护 查看 用户协议 使用养成星球服务的约定 查看 同意并继续 还需勾选 1 份约定 暂不同意 随时可以在「我的 · 隐"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "h1",
+      "text": "开始之前"
+    },
+    {
+      "tag": "p",
+      "text": "在开始之前，有三份约定需要你确认。它们说明我们会怎样使用你和孩子的信息，以及你随时可以收回哪些授权。"
+    },
+    {
+      "tag": "section",
+      "text": "需要确认的三份约定 隐私政策 我们如何收集、使用与保护你的信息 查看 未成年人个人信息保护规则 孩子的信息如何被专门保护 查看 用户协议 使用养成星球服务的约定 查看"
+    },
+    {
+      "tag": "div",
+      "text": "隐私政策 我们如何收集、使用与保护你的信息 查看"
+    },
+    {
+      "tag": "div",
+      "text": "未成年人个人信息保护规则 孩子的信息如何被专门保护 查看"
+    },
+    {
+      "tag": "div",
+      "text": "用户协议 使用养成星球服务的约定 查看"
+    },
+    {
+      "tag": "button",
+      "text": "同意并继续"
+    },
+    {
+      "tag": "button",
+      "text": "暂不同意"
+    },
+    {
+      "tag": "p",
+      "text": "随时可以在「我的 · 隐私与协议」中查看全文或撤回授权。"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/04-consent/index.html?state=partial",
+  "state": {
+    "id": "partial",
+    "query": "state=partial",
+    "kind": "review"
+  },
+  "screenshot": "docs/product/evidence/parent-04-consent/partial.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

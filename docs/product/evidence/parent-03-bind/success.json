@@ -1,0 +1,91 @@
+{
+  "title": "绑定孩子 · 养成星球",
+  "h1": [
+    "找到你的孩子"
+  ],
+  "h2": [
+    "乐乐"
+  ],
+  "h3": [],
+  "bodyText": "10:20 绑定孩子 找到你的孩子 绑定成功 乐乐 班级 小一班 孩子的通知、成长记录与接送信息已经出现在首页。 进入首页 孩子信息只用于家园沟通，不会对外公开。",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "进入首页",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [
+    {
+      "tag": "input",
+      "type": "text",
+      "name": "bindCode",
+      "placeholder": null,
+      "value": "2025001",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 绑定孩子 找到你的孩子 绑定成功 乐乐 班级 小一班 孩子的通知、成长记录与接送信息已经出现在首页。 进入首页 孩子信息只用于家园沟通，不会对外公开。"
+    },
+    {
+      "tag": "div",
+      "text": "10:20"
+    },
+    {
+      "tag": "header",
+      "text": "绑定孩子"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "span",
+      "text": "绑定孩子"
+    },
+    {
+      "tag": "h1",
+      "text": "找到你的孩子"
+    },
+    {
+      "tag": "section",
+      "text": "绑定成功 乐乐 班级 小一班 孩子的通知、成长记录与接送信息已经出现在首页。 进入首页"
+    },
+    {
+      "tag": "p",
+      "text": "绑定成功"
+    },
+    {
+      "tag": "button",
+      "text": "进入首页"
+    },
+    {
+      "tag": "aside",
+      "text": "孩子信息只用于家园沟通，不会对外公开。"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/03-bind/index.html?state=success",
+  "state": {
+    "id": "success",
+    "query": "state=success",
+    "kind": "review"
+  },
+  "screenshot": "docs/product/evidence/parent-03-bind/success.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}
