@@ -426,7 +426,10 @@
           ],
           "status": "mapped",
           "note": "部分",
-          "ac": []
+          "ac": [
+            "AC5",
+            "AC6"
+          ]
         },
         {
           "id": "I-03-bind-02",
@@ -436,7 +439,9 @@
           ],
           "status": "mapped",
           "note": "已有",
-          "ac": []
+          "ac": [
+            "AC4"
+          ]
         },
         {
           "id": "I-03-bind-03",
@@ -446,7 +451,9 @@
           ],
           "status": "mapped",
           "note": "首登前置（02）",
-          "ac": []
+          "ac": [
+            "AC8"
+          ]
         },
         {
           "id": "I-03-bind-04",
@@ -499,7 +506,9 @@
           ],
           "status": "mapped",
           "note": "已有",
-          "ac": []
+          "ac": [
+            "AC5"
+          ]
         },
         {
           "id": "I-04-consent-03",
@@ -586,7 +595,10 @@
           ],
           "status": "mapped",
           "note": "部分",
-          "ac": []
+          "ac": [
+            "AC2",
+            "AC3"
+          ]
         },
         {
           "id": "I-06-notice-index-02",
@@ -606,7 +618,9 @@
           ],
           "status": "mapped",
           "note": "07a 使用",
-          "ac": []
+          "ac": [
+            "AC4"
+          ]
         },
         {
           "id": "I-06-notice-index-04",
@@ -1597,7 +1611,8 @@
         ],
         "tc": [
           "TC-PRN-STD-001",
-          "TC-PRN-STD-002"
+          "TC-PRN-STD-002",
+          "TC-PRN-STD-003"
         ]
       }
     },
@@ -1854,7 +1869,24 @@
           "AC7",
           "AC8"
         ],
-        "tc": []
+        "tc": [
+          "TC-TCH-GRWT-001",
+          "TC-TCH-GRWT-002",
+          "TC-TCH-GRWT-003",
+          "TC-TCH-GRWT-004",
+          "TC-TCH-GRWT-005",
+          "TC-TCH-GRWT-006",
+          "TC-TCH-GRWT-007",
+          "TC-TCH-GRWT-008",
+          "TC-TCH-GRWT-009",
+          "TC-TCH-GRWT-010",
+          "TC-TCH-GRWT-011",
+          "TC-TCH-GRWT-012",
+          "TC-TCH-GRWT-013",
+          "TC-TCH-GRWT-014",
+          "TC-TCH-GRWT-035",
+          "TC-TCH-GRWT-036"
+        ]
       }
     },
     "teacher/02-home-feed": {
@@ -1951,7 +1983,25 @@
           "AC8",
           "AC9"
         ],
-        "tc": []
+        "tc": [
+          "TC-TCH-HOME-001",
+          "TC-TCH-HOME-002",
+          "TC-TCH-HOME-003",
+          "TC-TCH-HOME-004",
+          "TC-TCH-HOME-005",
+          "TC-TCH-HOME-006",
+          "TC-TCH-HOME-007",
+          "TC-TCH-HOME-008",
+          "TC-TCH-HOME-009",
+          "TC-TCH-HOME-010",
+          "TC-TCH-HOME-011",
+          "TC-TCH-HOME-012",
+          "TC-TCH-HOME-013",
+          "TC-TCH-HOME-014",
+          "TC-TCH-HOME-015",
+          "TC-TCH-HOME-016",
+          "TC-TCH-HOME-017"
+        ]
       }
     },
     "teacher/08-notice-index": {
@@ -2022,7 +2072,16 @@
           "AC9",
           "AC10"
         ],
-        "tc": []
+        "tc": [
+          "TC-TCH-NOTI-020",
+          "TC-TCH-NOTI-021",
+          "TC-TCH-NOTI-022",
+          "TC-TCH-NOTI-023",
+          "TC-TCH-NOTI-024",
+          "TC-TCH-NOTI-025",
+          "TC-TCH-NOTI-035",
+          "TC-TCH-NOTI-036"
+        ]
       }
     },
     "teacher/08a-notice-detail": {
@@ -2036,7 +2095,9 @@
           ],
           "status": "mapped",
           "note": "部分",
-          "ac": []
+          "ac": [
+            "AC2"
+          ]
         },
         {
           "id": "I-08a-notice-detail-02",
@@ -2046,7 +2107,9 @@
           ],
           "status": "mapped",
           "note": "已有",
-          "ac": []
+          "ac": [
+            "AC7"
+          ]
         },
         {
           "id": "I-08a-notice-detail-03",
@@ -2056,7 +2119,9 @@
           ],
           "status": "mapped",
           "note": "已有",
-          "ac": []
+          "ac": [
+            "AC3"
+          ]
         },
         {
           "id": "I-08a-notice-detail-04",
@@ -2101,7 +2166,19 @@
           "AC9",
           "AC10"
         ],
-        "tc": []
+        "tc": [
+          "TC-TCH-NOTI-011",
+          "TC-TCH-NOTI-012",
+          "TC-TCH-NOTI-013",
+          "TC-TCH-NOTI-014",
+          "TC-TCH-NOTI-015",
+          "TC-TCH-NOTI-016",
+          "TC-TCH-NOTI-017",
+          "TC-TCH-NOTI-018",
+          "TC-TCH-NOTI-019",
+          "TC-TCH-NOTI-026",
+          "TC-TCH-NOTI-027"
+        ]
       }
     },
     "teacher/08b-notice-receipts": {
@@ -2159,7 +2236,12 @@
           "AC9",
           "AC10"
         ],
-        "tc": []
+        "tc": [
+          "TC-TCH-NOTI-024",
+          "TC-TCH-NOTI-025",
+          "TC-TCH-NOTI-026",
+          "TC-TCH-NOTI-027"
+        ]
       }
     },
     "teacher/09-tasks-index": {
@@ -2230,7 +2312,14 @@
           "AC12",
           "AC13"
         ],
-        "tc": []
+        "tc": [
+          "TC-TCH-TASK-008",
+          "TC-TCH-TASK-009",
+          "TC-TCH-TASK-010",
+          "TC-TCH-TASK-011",
+          "TC-TCH-TASK-012",
+          "TC-TCH-TASK-013"
+        ]
       }
     },
     "teacher/10-tasks-detail": {
@@ -2350,7 +2439,15 @@
           "AC11",
           "AC12"
         ],
-        "tc": []
+        "tc": [
+          "TC-TCH-TASK-011",
+          "TC-TCH-TASK-012",
+          "TC-TCH-TASK-013",
+          "TC-TCH-TASK-014",
+          "TC-TCH-TASK-015",
+          "TC-TCH-TASK-016",
+          "TC-TCH-TASK-017"
+        ]
       }
     },
     "teacher/10a-tasks-create": {
@@ -2364,7 +2461,9 @@
           ],
           "status": "mapped",
           "note": "部分",
-          "ac": []
+          "ac": [
+            "AC5"
+          ]
         },
         {
           "id": "I-10a-tasks-create-02",
@@ -2374,7 +2473,9 @@
           ],
           "status": "mapped",
           "note": "部分",
-          "ac": []
+          "ac": [
+            "AC6"
+          ]
         },
         {
           "id": "I-10a-tasks-create-03",
@@ -2414,7 +2515,9 @@
           ],
           "status": "mapped",
           "note": "部分",
-          "ac": []
+          "ac": [
+            "AC6"
+          ]
         }
       ],
       "acceptance": {
@@ -2429,7 +2532,17 @@
           "AC8",
           "AC9"
         ],
-        "tc": []
+        "tc": [
+          "TC-TCH-TASK-001",
+          "TC-TCH-TASK-002",
+          "TC-TCH-TASK-003",
+          "TC-TCH-TASK-004",
+          "TC-TCH-TASK-005",
+          "TC-TCH-TASK-006",
+          "TC-TCH-TASK-007",
+          "TC-TCH-TASK-014",
+          "TC-TCH-TASK-015"
+        ]
       }
     }
   }

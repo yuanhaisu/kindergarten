@@ -20,11 +20,13 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const MANIFEST = path.join(ROOT, "docs/product/prd.manifest.json");
 const TRACE = path.join(ROOT, "docs/product/prd.trace.json");
+const TRACE_MAP = path.join(ROOT, "docs/product/prd.trace-map.json");
 const PRD_DIR = path.join(ROOT, "docs/product/prd/pages");
 const CONTRACT_DIR = path.join(ROOT, "backend/api");
 const TEST_FILES = [
   path.join(ROOT, "docs/tests/TEST_CATALOG.md"),
   path.join(ROOT, "docs/tests/PARENT_TEST_CASES.md"),
+  path.join(ROOT, "docs/tests/TEACHER_TEST_CASES.md"),
 ];
 
 const rel = (abs) => path.relative(ROOT, abs).split(path.sep).join("/");
@@ -146,56 +148,22 @@ function parseTCs() {
   return ids;
 }
 
-function range(prefix, count, width = 3) {
-  return Array.from({ length: count }, (_, index) =>
-    `${prefix}-${String(index + 1).padStart(width, "0")}`,
-  );
-}
-
-// Page-level TC references: only IDs that exist in docs/tests today.
-// Teacher pages intentionally stay empty until teacher-side cases land.
-const TC_BY_SLUG = {
-  "01-home": range("TC-PRN-HOME", 6),
-  "02-login": ["TC-PRN-AUTH-001", "TC-PRN-AUTH-006", "TC-PRN-AUTH-007"],
-  "03-bind": ["TC-PRN-AUTH-002", "TC-PRN-AUTH-003", "TC-PRN-AUTH-004", "TC-PRN-AUTH-005"],
-  "06-notice-index": range("TC-PRN-NOTI", 4),
-  "07-notice-detail": range("TC-PRN-NOTI", 4),
-  "07a-notice-confirm": range("TC-PRN-NOTI", 4),
-  "08-leave-index": range("TC-PRN-LEAV", 7),
-  "09-leave-create": range("TC-PRN-LEAV", 7),
-  "10-leave-detail": range("TC-PRN-LEAV", 7),
-  "11-growth": range("TC-PRN-GRW", 10),
-  "12-growth-detail": range("TC-PRN-GRW", 10),
-  "13-growth-album": ["TC-PRN-GRW-007"],
-  "17-pickup": range("TC-PRN-PKU", 8),
-  "18-pickup-qrcode": range("TC-PRN-PKU", 8),
-  "19-pickup-authorized": range("TC-PRN-PKU", 8),
-  "20-pickup-authorized-create": range("TC-PRN-PKU", 8),
-  "21-tasks": range("TC-PRN-TSK", 6),
-  "22-tasks-detail": range("TC-PRN-TSK", 6),
-  "25-class": ["TC-PRN-CLS-001"],
-  "26-calendar": ["TC-PRN-CLS-002"],
-  "27-student": ["TC-PRN-STD-001", "TC-PRN-STD-002"],
-  "29-settings": ["TC-PRN-SET-001"],
-  "30-messages": ["TC-PRN-MSG-001"],
-  "31-profile": ["TC-PRN-PROF-001", "TC-PRN-PROF-002"],
-};
-
-function pageEntry(page) {
+function pageEntry(page, map) {
   const prdAbs = prdPathFor(page);
   const prdText = read(prdAbs);
   const rows = tableRows(section(prdText, 8));
   const interactions = rows.map((cells, index) => {
+    const id = `I-${page.slug}-${String(index + 1).padStart(2, "0")}`;
     const api = endpointsIn(cells[1] || "");
     let status = api.length ? "mapped" : "gap";
     if (!api.length && /wx\.|本地|设计参数/.test(cells[1] || "")) status = "ui";
     return {
-      id: `I-${page.slug}-${String(index + 1).padStart(2, "0")}`,
+      id,
       action: cells[0] || "",
       api,
       status,
       note: cells[3] || "",
-      ac: [],
+      ac: map.interactions?.[id]?.ac || [],
     };
   });
   return {
@@ -203,16 +171,16 @@ function pageEntry(page) {
     interactions,
     acceptance: {
       ac: parseACs(prdText),
-      tc: TC_BY_SLUG[page.slug] || [],
+      tc: map.pages?.[page.id]?.tc || [],
     },
   };
 }
 
-function buildTrace(manifest) {
+function buildTrace(manifest, map) {
   const pages = {};
   for (const page of manifest.pages) {
     if (page.scope !== "v1") continue;
-    pages[page.id] = pageEntry(page);
+    pages[page.id] = pageEntry(page, map);
   }
   return {
     schemaVersion: 1,
@@ -228,7 +196,7 @@ function buildTrace(manifest) {
   };
 }
 
-function check(manifest, trace) {
+function check(manifest, trace, map) {
   let failures = 0;
   const fail = (message) => {
     failures += 1;
@@ -245,6 +213,30 @@ function check(manifest, trace) {
     if (!v1Ids.has(id)) fail(`${id}: trace page not in manifest v1`);
   }
 
+  // The map is the only editable source for page TC / interaction AC links.
+  for (const id of Object.keys(map.pages || {})) {
+    if (!v1Ids.has(id)) fail(`${id}: map page not in manifest v1`);
+    const tc = map.pages[id]?.tc;
+    if (!Array.isArray(tc)) fail(`${id}: map tc must be an array`);
+  }
+  const interactionToPage = new Map();
+  for (const [pageId, entry] of Object.entries(trace.pages)) {
+    for (const interaction of entry.interactions || []) {
+      interactionToPage.set(interaction.id, pageId);
+    }
+  }
+  for (const [id, config] of Object.entries(map.interactions || {})) {
+    const pageId = interactionToPage.get(id);
+    if (!pageId) {
+      fail(`${id}: interaction mapping not found in trace`);
+      continue;
+    }
+    const pageAcs = trace.pages[pageId]?.acceptance?.ac || [];
+    for (const ac of config.ac || []) {
+      if (!pageAcs.includes(ac)) fail(`${id}: ${ac} not in ${pageId} AC list`);
+    }
+  }
+
   const contracts = parseContracts();
   const tcs = parseTCs();
   const seenInteractions = new Set();
@@ -253,13 +245,14 @@ function check(manifest, trace) {
   let gaps = 0;
   let ui = 0;
   let acCount = 0;
+  let interactionAcCount = 0;
   let tcRefs = 0;
   let tcPages = 0;
 
   for (const page of v1) {
     const entry = trace.pages[page.id];
     if (!entry) continue;
-    const expected = pageEntry(page);
+    const expected = pageEntry(page, map);
     if (entry.prd !== expected.prd) fail(`${page.id}: PRD path mismatch`);
     if (JSON.stringify(entry.interactions) !== JSON.stringify(expected.interactions)) {
       fail(`${page.id}: interactions drifted from PRD §8; run npm run prd:trace`);
@@ -298,6 +291,14 @@ function check(manifest, trace) {
       } else {
         ui += 1;
       }
+      if (interaction.ac?.length) {
+        interactionAcCount += 1;
+        for (const ac of interaction.ac) {
+          if (!entry.acceptance?.ac?.includes(ac)) {
+            fail(`${interaction.id}: ${ac} not in ${page.id} AC list`);
+          }
+        }
+      }
     }
 
     acCount += entry.acceptance?.ac?.length || 0;
@@ -311,8 +312,8 @@ function check(manifest, trace) {
 
   console.log(
     `coverage: pages ${v1.length}/${v1.length}, interactions ${interactionCount} ` +
-      `(mapped ${mapped}, gap ${gaps}, ui ${ui}), AC ${acCount}, ` +
-      `TC refs ${tcRefs} across ${tcPages} page(s)`,
+      `(mapped ${mapped}, gap ${gaps}, ui ${ui}; interaction AC ${interactionAcCount}/${interactionCount}), ` +
+      `AC ${acCount}, TC refs ${tcRefs} across ${tcPages} page(s)`,
   );
   console.log(failures ? `FAIL ${failures} issue(s)` : "PASS");
   return failures;
@@ -321,8 +322,13 @@ function check(manifest, trace) {
 function main() {
   const args = process.argv.slice(2);
   const manifest = readJson(MANIFEST);
+  if (!fs.existsSync(TRACE_MAP)) {
+    console.error(`missing trace map: ${rel(TRACE_MAP)}`);
+    return 2;
+  }
+  const map = readJson(TRACE_MAP);
   if (args.includes("--write")) {
-    const trace = buildTrace(manifest);
+    const trace = buildTrace(manifest, map);
     fs.writeFileSync(TRACE, JSON.stringify(trace, null, 2) + "\n", "utf8");
     const pages = Object.keys(trace.pages).length;
     const interactions = Object.values(trace.pages).reduce(
@@ -336,7 +342,7 @@ function main() {
     console.error(`missing trace: ${rel(TRACE)}; run --write first`);
     return 2;
   }
-  const failures = check(manifest, readJson(TRACE));
+  const failures = check(manifest, readJson(TRACE), map);
   return failures ? 1 : 0;
 }
 

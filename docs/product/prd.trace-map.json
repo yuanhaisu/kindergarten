@@ -1,0 +1,396 @@
+{
+  "schemaVersion": 1,
+  "note": "页面级 AC/TC 映射。interactions 预留给交互级 AC；改这里后运行 npm run prd:trace 重新生成矩阵。",
+  "pages": {
+    "parent/01-home": {
+      "tc": [
+        "TC-PRN-HOME-001",
+        "TC-PRN-HOME-002",
+        "TC-PRN-HOME-003",
+        "TC-PRN-HOME-004",
+        "TC-PRN-HOME-005",
+        "TC-PRN-HOME-006"
+      ]
+    },
+    "parent/02-login": {
+      "tc": [
+        "TC-PRN-AUTH-001",
+        "TC-PRN-AUTH-006",
+        "TC-PRN-AUTH-007"
+      ]
+    },
+    "parent/03-bind": {
+      "tc": [
+        "TC-PRN-AUTH-002",
+        "TC-PRN-AUTH-003",
+        "TC-PRN-AUTH-004",
+        "TC-PRN-AUTH-005"
+      ]
+    },
+    "parent/06-notice-index": {
+      "tc": [
+        "TC-PRN-NOTI-001",
+        "TC-PRN-NOTI-002",
+        "TC-PRN-NOTI-003",
+        "TC-PRN-NOTI-004"
+      ]
+    },
+    "parent/07-notice-detail": {
+      "tc": [
+        "TC-PRN-NOTI-001",
+        "TC-PRN-NOTI-002",
+        "TC-PRN-NOTI-003",
+        "TC-PRN-NOTI-004"
+      ]
+    },
+    "parent/07a-notice-confirm": {
+      "tc": [
+        "TC-PRN-NOTI-001",
+        "TC-PRN-NOTI-002",
+        "TC-PRN-NOTI-003",
+        "TC-PRN-NOTI-004"
+      ]
+    },
+    "parent/08-leave-index": {
+      "tc": [
+        "TC-PRN-LEAV-001",
+        "TC-PRN-LEAV-002",
+        "TC-PRN-LEAV-003",
+        "TC-PRN-LEAV-004",
+        "TC-PRN-LEAV-005",
+        "TC-PRN-LEAV-006",
+        "TC-PRN-LEAV-007"
+      ]
+    },
+    "parent/09-leave-create": {
+      "tc": [
+        "TC-PRN-LEAV-001",
+        "TC-PRN-LEAV-002",
+        "TC-PRN-LEAV-003",
+        "TC-PRN-LEAV-004",
+        "TC-PRN-LEAV-005",
+        "TC-PRN-LEAV-006",
+        "TC-PRN-LEAV-007"
+      ]
+    },
+    "parent/10-leave-detail": {
+      "tc": [
+        "TC-PRN-LEAV-001",
+        "TC-PRN-LEAV-002",
+        "TC-PRN-LEAV-003",
+        "TC-PRN-LEAV-004",
+        "TC-PRN-LEAV-005",
+        "TC-PRN-LEAV-006",
+        "TC-PRN-LEAV-007"
+      ]
+    },
+    "parent/11-growth": {
+      "tc": [
+        "TC-PRN-GRW-001",
+        "TC-PRN-GRW-002",
+        "TC-PRN-GRW-003",
+        "TC-PRN-GRW-004",
+        "TC-PRN-GRW-005",
+        "TC-PRN-GRW-006",
+        "TC-PRN-GRW-007",
+        "TC-PRN-GRW-008",
+        "TC-PRN-GRW-009",
+        "TC-PRN-GRW-010"
+      ]
+    },
+    "parent/12-growth-detail": {
+      "tc": [
+        "TC-PRN-GRW-001",
+        "TC-PRN-GRW-002",
+        "TC-PRN-GRW-003",
+        "TC-PRN-GRW-004",
+        "TC-PRN-GRW-005",
+        "TC-PRN-GRW-006",
+        "TC-PRN-GRW-007",
+        "TC-PRN-GRW-008",
+        "TC-PRN-GRW-009",
+        "TC-PRN-GRW-010"
+      ]
+    },
+    "parent/13-growth-album": {
+      "tc": [
+        "TC-PRN-GRW-007"
+      ]
+    },
+    "parent/17-pickup": {
+      "tc": [
+        "TC-PRN-PKU-001",
+        "TC-PRN-PKU-002",
+        "TC-PRN-PKU-003",
+        "TC-PRN-PKU-004",
+        "TC-PRN-PKU-005",
+        "TC-PRN-PKU-006",
+        "TC-PRN-PKU-007",
+        "TC-PRN-PKU-008"
+      ]
+    },
+    "parent/18-pickup-qrcode": {
+      "tc": [
+        "TC-PRN-PKU-001",
+        "TC-PRN-PKU-002",
+        "TC-PRN-PKU-003",
+        "TC-PRN-PKU-004",
+        "TC-PRN-PKU-005",
+        "TC-PRN-PKU-006",
+        "TC-PRN-PKU-007",
+        "TC-PRN-PKU-008"
+      ]
+    },
+    "parent/19-pickup-authorized": {
+      "tc": [
+        "TC-PRN-PKU-001",
+        "TC-PRN-PKU-002",
+        "TC-PRN-PKU-003",
+        "TC-PRN-PKU-004",
+        "TC-PRN-PKU-005",
+        "TC-PRN-PKU-006",
+        "TC-PRN-PKU-007",
+        "TC-PRN-PKU-008"
+      ]
+    },
+    "parent/20-pickup-authorized-create": {
+      "tc": [
+        "TC-PRN-PKU-001",
+        "TC-PRN-PKU-002",
+        "TC-PRN-PKU-003",
+        "TC-PRN-PKU-004",
+        "TC-PRN-PKU-005",
+        "TC-PRN-PKU-006",
+        "TC-PRN-PKU-007",
+        "TC-PRN-PKU-008"
+      ]
+    },
+    "parent/21-tasks": {
+      "tc": [
+        "TC-PRN-TSK-001",
+        "TC-PRN-TSK-002",
+        "TC-PRN-TSK-003",
+        "TC-PRN-TSK-004",
+        "TC-PRN-TSK-005",
+        "TC-PRN-TSK-006"
+      ]
+    },
+    "parent/22-tasks-detail": {
+      "tc": [
+        "TC-PRN-TSK-001",
+        "TC-PRN-TSK-002",
+        "TC-PRN-TSK-003",
+        "TC-PRN-TSK-004",
+        "TC-PRN-TSK-005",
+        "TC-PRN-TSK-006"
+      ]
+    },
+    "parent/25-class": {
+      "tc": [
+        "TC-PRN-CLS-001"
+      ]
+    },
+    "parent/26-calendar": {
+      "tc": [
+        "TC-PRN-CLS-002"
+      ]
+    },
+    "parent/27-student": {
+      "tc": [
+        "TC-PRN-STD-001",
+        "TC-PRN-STD-002",
+        "TC-PRN-STD-003"
+      ]
+    },
+    "parent/29-settings": {
+      "tc": [
+        "TC-PRN-SET-001"
+      ]
+    },
+    "parent/30-messages": {
+      "tc": [
+        "TC-PRN-MSG-001"
+      ]
+    },
+    "parent/31-profile": {
+      "tc": [
+        "TC-PRN-PROF-001",
+        "TC-PRN-PROF-002"
+      ]
+    },
+    "teacher/01-growth-create": {
+      "tc": [
+        "TC-TCH-GRWT-001",
+        "TC-TCH-GRWT-002",
+        "TC-TCH-GRWT-003",
+        "TC-TCH-GRWT-004",
+        "TC-TCH-GRWT-005",
+        "TC-TCH-GRWT-006",
+        "TC-TCH-GRWT-007",
+        "TC-TCH-GRWT-008",
+        "TC-TCH-GRWT-009",
+        "TC-TCH-GRWT-010",
+        "TC-TCH-GRWT-011",
+        "TC-TCH-GRWT-012",
+        "TC-TCH-GRWT-013",
+        "TC-TCH-GRWT-014",
+        "TC-TCH-GRWT-035",
+        "TC-TCH-GRWT-036"
+      ]
+    },
+    "teacher/02-home-feed": {
+      "tc": [
+        "TC-TCH-HOME-001",
+        "TC-TCH-HOME-002",
+        "TC-TCH-HOME-003",
+        "TC-TCH-HOME-004",
+        "TC-TCH-HOME-005",
+        "TC-TCH-HOME-006",
+        "TC-TCH-HOME-007",
+        "TC-TCH-HOME-008",
+        "TC-TCH-HOME-009",
+        "TC-TCH-HOME-010",
+        "TC-TCH-HOME-011",
+        "TC-TCH-HOME-012",
+        "TC-TCH-HOME-013",
+        "TC-TCH-HOME-014",
+        "TC-TCH-HOME-015",
+        "TC-TCH-HOME-016",
+        "TC-TCH-HOME-017"
+      ]
+    },
+    "teacher/08-notice-index": {
+      "tc": [
+        "TC-TCH-NOTI-020",
+        "TC-TCH-NOTI-021",
+        "TC-TCH-NOTI-022",
+        "TC-TCH-NOTI-023",
+        "TC-TCH-NOTI-024",
+        "TC-TCH-NOTI-025",
+        "TC-TCH-NOTI-035",
+        "TC-TCH-NOTI-036"
+      ]
+    },
+    "teacher/08a-notice-detail": {
+      "tc": [
+        "TC-TCH-NOTI-011",
+        "TC-TCH-NOTI-012",
+        "TC-TCH-NOTI-013",
+        "TC-TCH-NOTI-014",
+        "TC-TCH-NOTI-015",
+        "TC-TCH-NOTI-016",
+        "TC-TCH-NOTI-017",
+        "TC-TCH-NOTI-018",
+        "TC-TCH-NOTI-019",
+        "TC-TCH-NOTI-026",
+        "TC-TCH-NOTI-027"
+      ]
+    },
+    "teacher/08b-notice-receipts": {
+      "tc": [
+        "TC-TCH-NOTI-024",
+        "TC-TCH-NOTI-025",
+        "TC-TCH-NOTI-026",
+        "TC-TCH-NOTI-027"
+      ]
+    },
+    "teacher/09-tasks-index": {
+      "tc": [
+        "TC-TCH-TASK-008",
+        "TC-TCH-TASK-009",
+        "TC-TCH-TASK-010",
+        "TC-TCH-TASK-011",
+        "TC-TCH-TASK-012",
+        "TC-TCH-TASK-013"
+      ]
+    },
+    "teacher/10-tasks-detail": {
+      "tc": [
+        "TC-TCH-TASK-011",
+        "TC-TCH-TASK-012",
+        "TC-TCH-TASK-013",
+        "TC-TCH-TASK-014",
+        "TC-TCH-TASK-015",
+        "TC-TCH-TASK-016",
+        "TC-TCH-TASK-017"
+      ]
+    },
+    "teacher/10a-tasks-create": {
+      "tc": [
+        "TC-TCH-TASK-001",
+        "TC-TCH-TASK-002",
+        "TC-TCH-TASK-003",
+        "TC-TCH-TASK-004",
+        "TC-TCH-TASK-005",
+        "TC-TCH-TASK-006",
+        "TC-TCH-TASK-007",
+        "TC-TCH-TASK-014",
+        "TC-TCH-TASK-015"
+      ]
+    }
+  },
+  "interactions": {
+    "I-03-bind-01": {
+      "ac": [
+        "AC5",
+        "AC6"
+      ]
+    },
+    "I-03-bind-02": {
+      "ac": [
+        "AC4"
+      ]
+    },
+    "I-03-bind-03": {
+      "ac": [
+        "AC8"
+      ]
+    },
+    "I-04-consent-02": {
+      "ac": [
+        "AC5"
+      ]
+    },
+    "I-06-notice-index-01": {
+      "ac": [
+        "AC2",
+        "AC3"
+      ]
+    },
+    "I-06-notice-index-03": {
+      "ac": [
+        "AC4"
+      ]
+    },
+    "I-08a-notice-detail-01": {
+      "ac": [
+        "AC2"
+      ]
+    },
+    "I-08a-notice-detail-02": {
+      "ac": [
+        "AC7"
+      ]
+    },
+    "I-08a-notice-detail-03": {
+      "ac": [
+        "AC3"
+      ]
+    },
+    "I-10a-tasks-create-01": {
+      "ac": [
+        "AC5"
+      ]
+    },
+    "I-10a-tasks-create-02": {
+      "ac": [
+        "AC6"
+      ]
+    },
+    "I-10a-tasks-create-06": {
+      "ac": [
+        "AC6"
+      ]
+    }
+  }
+}
