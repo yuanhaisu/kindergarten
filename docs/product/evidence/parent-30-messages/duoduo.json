@@ -1,0 +1,220 @@
+{
+  "title": "消息 · 养成星球",
+  "h1": [
+    "消息"
+  ],
+  "h2": [
+    "暂时没有新消息",
+    "消息详情"
+  ],
+  "h3": [],
+  "bodyText": "10:20 消息 朵朵 · 小二班 5 条未读 全部 系统 老师 本组 5 条未读 全部已读 王 王老师 待我确认 未读 刚刚 提醒你确认：流感疫苗接种安排 李 李老师 未读 09:24 乐乐今天午睡很好，起来自己叠了小被子 李 李老师 老师回应 未读 09:10 你提交的「和爸爸妈妈读绘本」老师已回应，点开看看 李 李老师 任务 未读 08:15 亲子任务：我会自己穿鞋，今天 20:00 截止 系统 未读 昨天 16:40 接送码已更新，可在接送页查看今日接送码（23:59 前有效） 王 王老师 昨天 08:10 明天请带水彩笔，美术课要画秋天的树 系统 11-10 这学期的成长记录已更新，可在成长时光查看 园 园长 11-09 11 月 21 日上午 10:00，小一班教室秋季家长会 已显示全部消息",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "全部",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "系统",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "老师",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "全部已读",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "王 王老师 待我确认 未读 刚刚 提醒你确认：流感疫苗接种安排",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-href": "../07a-notice-confirm/index.html"
+    },
+    {
+      "tag": "button",
+      "text": "李 李老师 未读 09:24 乐乐今天午睡很好，起来自己叠了小被子",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "李 李老师 老师回应 未读 09:10 你提交的「和爸爸妈妈读绘本」老师已回应，点开看看",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-href": "../22-tasks-detail/index.html?fixture=record&task=reading&state=responded&child=duoduo",
+      "data-task-id": "reading"
+    },
+    {
+      "tag": "button",
+      "text": "李 李老师 任务 未读 08:15 亲子任务：我会自己穿鞋，今天 20:00 截止",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-href": "../22-tasks-detail/index.html?fixture=record&task=shoes&state=pending&child=duoduo",
+      "data-task-id": "shoes"
+    },
+    {
+      "tag": "button",
+      "text": "系统 未读 昨天 16:40 接送码已更新，可在接送页查看今日接送码（23:59 前有效）",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "王 王老师 昨天 08:10 明天请带水彩笔，美术课要画秋天的树",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "系统 11-10 这学期的成长记录已更新，可在成长时光查看",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-href": "../11-growth/index.html"
+    },
+    {
+      "tag": "button",
+      "text": "园 园长 11-09 11 月 21 日上午 10:00，小一班教室秋季家长会",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 消息 朵朵 · 小二班 5 条未读 全部 系统 老师 本组 5 条未读 全部已读 王 王老师 待我确认 未读 刚刚 提醒你确认：流感疫苗接种安排 李 李老师 未读 09:24 乐乐今天午睡很好，起来自己叠了小被子 李 李老师 老师回应 未读 09:10 你提交的「和爸爸妈妈读绘本」老师已回应，点开看看 李 李老师 任务 未读 08:15 亲子任务"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "main",
+      "text": "消息 朵朵 · 小二班 5 条未读 全部 系统 老师 本组 5 条未读 全部已读 王 王老师 待我确认 未读 刚刚 提醒你确认：流感疫苗接种安排 李 李老师 未读 09:24 乐乐今天午睡很好，起来自己叠了小被子 李 李老师 老师回应 未读 09:10 你提交的「和爸爸妈妈读绘本」老师已回应，点开看看 李 李老师 任务 未读 08:15 亲子任务：我会自己穿"
+    },
+    {
+      "tag": "div",
+      "text": "消息 朵朵 · 小二班 5 条未读"
+    },
+    {
+      "tag": "h1",
+      "text": "消息"
+    },
+    {
+      "tag": "span",
+      "text": "朵朵 · 小二班"
+    },
+    {
+      "tag": "p",
+      "text": "5 条未读"
+    },
+    {
+      "tag": "span",
+      "text": "5"
+    },
+    {
+      "tag": "div",
+      "text": "全部 系统 老师"
+    },
+    {
+      "tag": "button",
+      "text": "全部"
+    },
+    {
+      "tag": "button",
+      "text": "系统"
+    },
+    {
+      "tag": "button",
+      "text": "老师"
+    },
+    {
+      "tag": "div",
+      "text": "本组 5 条未读 全部已读"
+    },
+    {
+      "tag": "span",
+      "text": "5"
+    },
+    {
+      "tag": "button",
+      "text": "全部已读"
+    },
+    {
+      "tag": "section",
+      "text": "王 王老师 待我确认 未读 刚刚 提醒你确认：流感疫苗接种安排 李 李老师 未读 09:24 乐乐今天午睡很好，起来自己叠了小被子 李 李老师 老师回应 未读 09:10 你提交的「和爸爸妈妈读绘本」老师已回应，点开看看 李 李老师 任务 未读 08:15 亲子任务：我会自己穿鞋，今天 20:00 截止 系统 未读 昨天 16:40 接送码已更新，可在接送页"
+    },
+    {
+      "tag": "button",
+      "text": "王 王老师 待我确认 未读 刚刚 提醒你确认：流感疫苗接种安排",
+      "data-href": "../07a-notice-confirm/index.html"
+    },
+    {
+      "tag": "button",
+      "text": "李 李老师 未读 09:24 乐乐今天午睡很好，起来自己叠了小被子"
+    },
+    {
+      "tag": "button",
+      "text": "李 李老师 老师回应 未读 09:10 你提交的「和爸爸妈妈读绘本」老师已回应，点开看看",
+      "data-href": "../22-tasks-detail/index.html?fixture=record&task=reading&state=responded&child=duoduo",
+      "data-task-id": "reading"
+    },
+    {
+      "tag": "button",
+      "text": "李 李老师 任务 未读 08:15 亲子任务：我会自己穿鞋，今天 20:00 截止",
+      "data-href": "../22-tasks-detail/index.html?fixture=record&task=shoes&state=pending&child=duoduo",
+      "data-task-id": "shoes"
+    },
+    {
+      "tag": "button",
+      "text": "系统 未读 昨天 16:40 接送码已更新，可在接送页查看今日接送码（23:59 前有效）"
+    },
+    {
+      "tag": "button",
+      "text": "王 王老师 昨天 08:10 明天请带水彩笔，美术课要画秋天的树"
+    },
+    {
+      "tag": "button",
+      "text": "系统 11-10 这学期的成长记录已更新，可在成长时光查看",
+      "data-href": "../11-growth/index.html"
+    },
+    {
+      "tag": "button",
+      "text": "园 园长 11-09 11 月 21 日上午 10:00，小一班教室秋季家长会"
+    },
+    {
+      "tag": "p",
+      "text": "已显示全部消息"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/30-messages/index.html?child=duoduo",
+  "state": {
+    "id": "duoduo",
+    "query": "child=duoduo",
+    "kind": "review"
+  },
+  "screenshot": "docs/product/evidence/parent-30-messages/duoduo.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

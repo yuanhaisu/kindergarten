@@ -941,6 +941,142 @@
       ],
       "reviewedAt": "2026-11-30",
       "reason": "P2 班级模块：按 design-v1.0.2 完成班级日历 PRD（26）"
+    },
+    "parent/27-student": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/27-student",
+        "hash": "0735730e5898e46e1b47b4803189a14aedeeefd32a4d9d735db4dba28ada5c7f",
+        "files": {
+          "index.html": "b266ab6c71c5d31fa8e77db5c38358a00dc7312b7b9c6c248893d5f2ad46e079",
+          "styles.css": "961cf78013f490cc217a3fe9694b115e5ccf3a43bb764dfda2dbb30de4bf3005",
+          "app.js": "8abc3ed05a862c6e834ac86e7714df22eca402b5edaaca5ce9768a8e9707424e",
+          "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-27-student.md",
+        "hash": "b15190be15d4d984ad04ad0acf73c855286e653f2ad1133ca4bca138c2217594"
+      },
+      "contracts": {
+        "backend/api/api-parent/09-student.md": "7f5dd651d535785b14b768cb74ff1f82a9f4f428fd217116e1139a608e6b5afd"
+      },
+      "states": [
+        "default",
+        "edit-sheet",
+        "saved"
+      ],
+      "reviewedAt": "2026-11-30",
+      "reason": "P2 档案与设置：按 design-v1.0.2 完成幼儿信息 PRD（27）"
+    },
+    "parent/29-settings": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/29-settings",
+        "hash": "db2ae21bab96da56ad8033825941e77acc43461f35d9d5e27b63a0a4f97b72b6",
+        "files": {
+          "index.html": "47be09d654993585999fb6dc96c9c4a2a8f3db7c4fc92bf600974f13c64199fc",
+          "styles.css": "8368b5902de2a6360fce15bff735eabc378fecd16a4768c79898898a6f0a1a1d",
+          "app.js": "e12f13f100b5434f0d51e3c14f1311232393842b2ff8f98b1cc481620a2d2c71",
+          "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-29-settings.md",
+        "hash": "c86915d14461cb207de73e502fb616a3ec3f4f7e5e953d74b31da4b1f8f42598"
+      },
+      "contracts": {
+        "backend/api/api-parent/11-settings.md": "e3c38ca81d7b0320b5a8f8e205e26d3353a9df07717af948e1a329cc391129e9"
+      },
+      "states": [
+        "default",
+        "notify-sheet",
+        "child-sheet",
+        "logout-sheet",
+        "phone-hidden"
+      ],
+      "reviewedAt": "2026-11-30",
+      "reason": "P2 档案与设置：按 design-v1.0.2 完成设置 PRD（29）"
+    },
+    "parent/30-messages": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/30-messages",
+        "hash": "187ce743a2d5fc0c505e8e92a8b0e423d9606879a746345fd3d4f88a6db21870",
+        "files": {
+          "index.html": "0fcaef1098050decc86d63675e36deadae7db80cbc403d3d7bb96af51b2afe43",
+          "styles.css": "17d1d48adb8d362b6a21e6bc40e80ad0db1167a2117e0089af6b9ac8cd11cce2",
+          "app.js": "1474379a1d1dc2ab75274ccc5136aa5efb4c7b9a5a08f05f3e3300ddcb67b112",
+          "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-30-messages.md",
+        "hash": "cde97ccadf6ec460c9076392040da18a4a44a5686d6c33bb5905f72674b1c173"
+      },
+      "contracts": {
+        "backend/api/api-common.md": "5b18401390f7165af319ca2985f4e58a08471381a66f04fd834e0f03243a31df",
+        "backend/api/api-parent/01-home.md": "8f0c8f5b043878d53df4dc8e91e322caf6dd441ba02c4b10400eb682fa662396"
+      },
+      "states": [
+        "default",
+        "empty",
+        "detail",
+        "duoduo"
+      ],
+      "reviewedAt": "2026-11-30",
+      "reason": "P2 档案与设置：按 design-v1.0.2 完成消息 PRD（30）"
+    },
+    "parent/31-profile": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/31-profile",
+        "hash": "a8a5d35d9b0068f54090fdd6808ae2fd8ec78598b272e003c4bfffc79386d6ce",
+        "files": {
+          "index.html": "54d8213a76e73bfb1b2659cbd6caccbe0adcfa0484fc65b2743f5c58d3ee94d5",
+          "styles.css": "98094d94ac919ea1d9c7f3d10dc3990920b0acef3052894e051ecb8e6b4046b1",
+          "app.js": "d29873ffc9e5456a335a76ba961db2539e8a5cd7bd6a98cfd8684614e325bcf4",
+          "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-31-profile.md",
+        "hash": "499ad6a1ad557cbacbec3f5f10d1b557e7307788d1a45a6d5d1819b01307653c"
+      },
+      "contracts": {
+        "backend/api/api-common.md": "5b18401390f7165af319ca2985f4e58a08471381a66f04fd834e0f03243a31df",
+        "backend/api/api-parent/09-student.md": "7f5dd651d535785b14b768cb74ff1f82a9f4f428fd217116e1139a608e6b5afd"
+      },
+      "states": [
+        "default",
+        "switch",
+        "about"
+      ],
+      "reviewedAt": "2026-11-30",
+      "reason": "P2 档案与设置：按 design-v1.0.2 完成我的 PRD（31）"
+    },
+    "parent/32-unavailable": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/32-unavailable",
+        "hash": "ab13c16e02a8660486c9c196e801378ca6b7d39b874fe0ac7b67205870557d5f",
+        "files": {
+          "index.html": "ccc966704a4ed1f87ecf3d40b1fbc3e5b06eeb885d02f34846416b140128561e",
+          "styles.css": "517b2886d32e3211157a45c6977c014c28b64edf93af5ec208ee6c10a0141492",
+          "app.js": "0f8c01777fe95e37ed84d074c5db2e3d5641c96d29eebf8acb9e8b974b086afa",
+          "notes.md": "6d81b2c2bc3485b2128b98cab7a7a14e9ce4ee6b7bbddee7957a10b832ca5d83"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-32-unavailable.md",
+        "hash": "9bf174a597f3b8fb701413ed05abb778db7f2df62bf2f8d03dce5e289c737f62"
+      },
+      "contracts": {},
+      "states": [
+        "default"
+      ],
+      "reviewedAt": "2026-11-30",
+      "reason": "P2 档案与设置：按 design-v1.0.2 完成兜底页 PRD（32）"
     }
   }
 }

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generatedAt": "2026-11-29",
   "updatedAt": "2026-11-30",
-  "status": "P2-class-module",
+  "status": "P2-parent-complete",
   "designBaseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd",
@@ -150,7 +150,38 @@
       "parent.calendar.remaining_count",
       "parent.calendar.return_state",
       "parent.calendar.loading_error_states",
-      "parent.calendar.multi_child"
+      "parent.calendar.multi_child",
+      "parent.student.emergency_phone",
+      "parent.student.emergency_scope",
+      "parent.student.age_format",
+      "parent.student.health_note_length",
+      "parent.student.save_error_states",
+      "parent.settings.notification_master_mapping",
+      "parent.settings.quiet_hours",
+      "parent.settings.child_authorization",
+      "parent.settings.account_deletion",
+      "parent.settings.version_check",
+      "parent.settings.album_share_wording",
+      "parent.settings.back_target",
+      "parent.messages.sender_avatar_badge",
+      "parent.messages.filter_mapping",
+      "parent.messages.detail_body",
+      "parent.messages.pending_confirm_state",
+      "parent.messages.multi_child_scope",
+      "parent.messages.pagination",
+      "parent.messages.empty_cta",
+      "parent.messages.unread_scope",
+      "parent.profile.relation_label",
+      "parent.profile.child_switch",
+      "parent.profile.semester_stats",
+      "parent.profile.settings_summary",
+      "parent.profile.version_source",
+      "parent.profile.account_edit",
+      "parent.profile.logout_wiring",
+      "parent.profile.kindergarten_source",
+      "parent.unavailable.guard_rules",
+      "parent.unavailable.return_source",
+      "parent.unavailable.tracking"
     ],
     "weather": "设计稿保留「晴」，生产不新增天气接口、不展示天气。",
     "note": "这些是 P1 试点后确认的 PRD 口径；P2 页面按此写入，契约实现另行排期。"
@@ -253,13 +284,14 @@
       "scope": "v1",
       "states": [
         { "id": "default", "query": "", "kind": "default" },
-        { "id": "switch", "query": "state=switch", "kind": "review" }
+        { "id": "switch", "query": "state=switch", "kind": "review" },
+        { "id": "about", "query": "state=about", "kind": "review" }
       ],
-      "stateStatus": "inventory",
-      "params": ["state=switch", "demo_state"],
+      "stateStatus": "notes",
+      "params": ["state=switch|about", "demo_state"],
       "contract": { "files": ["backend/api/api-common.md", "backend/api/api-parent/09-student.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "tab 4；切换孩子为评审补充态；v1 不展示积分/成长报告/反馈入口。"
+      "notes": "tab 4；切换孩子与关于为评审补充态；v1 不展示积分/成长报告/反馈入口；编辑账号/退出登录是死控件。"
     },
     {
       "id": "parent/02-login",
@@ -721,13 +753,28 @@
       "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/27-student",
       "scope": "v1",
       "states": [
-        { "id": "default", "query": "", "kind": "default" }
+        { "id": "default", "query": "", "kind": "default" },
+        {
+          "id": "edit-sheet",
+          "query": "",
+          "kind": "review",
+          "actions": [{ "click": "#edit-health-note" }]
+        },
+        {
+          "id": "saved",
+          "query": "",
+          "kind": "review",
+          "actions": [
+            { "click": "#edit-health-note" },
+            { "click": "#health-note-save" }
+          ]
+        }
       ],
-      "stateStatus": "inventory",
-      "params": ["demo_state"],
+      "stateStatus": "notes",
+      "params": ["student_id"],
       "contract": { "files": ["backend/api/api-parent/09-student.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "幼儿档案；性别/年龄/班级为真实字段。"
+      "notes": "幼儿档案；健康备注可改；紧急联系人契约无电话字段；返回 31 未接。"
     },
     {
       "id": "parent/29-settings",
@@ -739,13 +786,37 @@
       "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/29-settings",
       "scope": "v1",
       "states": [
-        { "id": "default", "query": "", "kind": "default" }
+        { "id": "default", "query": "", "kind": "default" },
+        {
+          "id": "notify-sheet",
+          "query": "",
+          "kind": "review",
+          "actions": [{ "click": "[data-action=\"notify-school\"]" }]
+        },
+        {
+          "id": "child-sheet",
+          "query": "",
+          "kind": "review",
+          "actions": [{ "click": "[data-action=\"child\"]" }]
+        },
+        {
+          "id": "logout-sheet",
+          "query": "",
+          "kind": "review",
+          "actions": [{ "click": "[data-action=\"logout\"]" }]
+        },
+        {
+          "id": "phone-hidden",
+          "query": "",
+          "kind": "review",
+          "actions": [{ "click": "#phone-visibility" }]
+        }
       ],
-      "stateStatus": "inventory",
-      "params": ["demo_state"],
+      "stateStatus": "notes",
+      "params": [],
       "contract": { "files": ["backend/api/api-parent/11-settings.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "设置项与免打扰；不含隐藏页入口。"
+      "notes": "设置项与免打扰（暂未开放）；2 个总开关 vs 6 个推送键；儿童授权/注销/检查更新无契约。"
     },
     {
       "id": "parent/30-messages",
@@ -762,11 +833,11 @@
         { "id": "detail", "query": "state=detail", "kind": "contract" },
         { "id": "duoduo", "query": "child=duoduo", "kind": "review" }
       ],
-      "stateStatus": "inventory",
+      "stateStatus": "notes",
       "params": ["task=<id>", "notice=<id>", "demo_state"],
       "contract": { "files": ["backend/api/api-common.md", "backend/api/api-parent/01-home.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "消息详情 sheet；点击先标已读；任务回应卡按 taskId 进 22 对应状态，通知卡进 07/07a。"
+      "notes": "消息详情 sheet；点击先标已读；任务回应卡按 taskId 进 22 对应状态，通知卡进 07/07a；child=duoduo 由 task-messages.js 注入任务卡。"
     },
     {
       "id": "parent/32-unavailable",
@@ -780,11 +851,11 @@
       "states": [
         { "id": "default", "query": "", "kind": "default" }
       ],
-      "stateStatus": "inventory",
+      "stateStatus": "notes",
       "params": [],
       "contract": { "files": [], "status": "none" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "hidden 4 页直达兜底；唯一动作返回首页；不出现敬请期待/即将上线。"
+      "notes": "hidden 4 页直达兜底；唯一动作返回首页；不出现敬请期待/即将上线；无契约。"
     },
     {
       "id": "parent/14-growth-report",
