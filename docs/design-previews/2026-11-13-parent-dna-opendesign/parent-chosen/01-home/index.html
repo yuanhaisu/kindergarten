@@ -40,6 +40,26 @@
         </div>
       </header>
 
+      <section class="phone-gate" hidden aria-labelledby="phone-gate-title" data-od-id="phone-gate">
+        <span class="phone-gate-icon" aria-hidden="true">
+          <svg class="icon" viewBox="0 0 24 24">
+            <rect x="6.5" y="3" width="11" height="18" rx="3"></rect>
+            <path d="M10.5 18h3"></path>
+            <path d="M9 8.5h6M9 12h4"></path>
+          </svg>
+        </span>
+        <h2 class="phone-gate-title" id="phone-gate-title">绑定手机号以查看孩子信息</h2>
+        <p class="phone-gate-desc">
+          园所已为你创建家长账号。授权微信手机号后，系统会自动匹配孩子的在园信息。
+        </p>
+        <p class="phone-gate-note">手机号仅用于匹配园所账号，不会对外公开。</p>
+        <button class="phone-gate-cta" type="button" data-action="bind-phone" data-od-id="phone-gate-cta">
+          微信手机号一键授权
+        </button>
+        <p class="phone-gate-error" hidden data-od-id="phone-gate-error"></p>
+        <p class="phone-gate-help">遇到问题？请联系班级老师核对手机号</p>
+      </section>
+
       <section class="child-card" aria-labelledby="child-name" data-od-id="child-card">
         <div class="child-top">
           <div class="child-person">

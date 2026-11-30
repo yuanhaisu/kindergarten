@@ -300,6 +300,114 @@ svg {
 }
 
 
+/* ---------- phone gate (G-01) ---------- */
+
+.phone-gate {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-top: 20px;
+  padding: 24px var(--card-pad-x);
+  background: var(--surface-soft);
+  border: 1px solid var(--hair);
+  border-radius: var(--radius-card);
+}
+
+.phone-gate[hidden] {
+  display: none;
+}
+
+/* [hidden] 的 UA display:none 会被 .quick-actions{display:flex} 等类覆盖；
+ * 用状态类显式收掉正常首页内容。 */
+.mp-app.is-phone-required .child-card,
+.mp-app.is-phone-required .quick-actions,
+.mp-app.is-phone-required .task-card,
+.mp-app.is-phone-required .updates {
+  display: none;
+}
+
+.phone-gate-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-pill);
+  background: var(--sage-pale);
+  color: var(--sage-deep);
+}
+
+.phone-gate-icon .icon {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.phone-gate-title {
+  margin-top: 18px;
+  color: var(--fg);
+  font-family: var(--font-display);
+  font-size: var(--text-h2);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-h2);
+}
+
+.phone-gate-desc {
+  margin-top: 8px;
+  color: var(--muted-on-surface);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.phone-gate-note {
+  margin-top: 8px;
+  color: var(--muted-on-surface);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+}
+
+.phone-gate-cta {
+  width: 100%;
+  margin-top: 20px;
+  padding: 14px 16px;
+  border-radius: var(--radius-pill);
+  background: var(--fg);
+  color: var(--accent-contrast);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: 1.4;
+  transition: opacity var(--motion-press) ease-out;
+}
+
+.phone-gate-cta:active {
+  opacity: 0.75;
+}
+
+.phone-gate-error {
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-wash);
+  color: var(--danger);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+}
+
+.phone-gate-error[hidden] {
+  display: none;
+}
+
+.phone-gate-help {
+  margin-top: 14px;
+  color: var(--muted-on-surface);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+}
+
 /* ---------- child card ---------- */
 
 .child-card {

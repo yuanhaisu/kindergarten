@@ -6,7 +6,7 @@
   "designBaseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd",
-    "note": "以 design-v1.0.2（520152e + 08b 通知 207 发送失败文案修复）为唯一设计真相源；本 manifest 由该提交的 inventory 与验收报告对账生成。"
+    "note": "以 design-v1.0.2（520152e + 08b 通知 207 发送失败文案修复）为唯一设计真相源；01 首页 G-01 手机号状态为 2026-12-01 局部补充，不全局升 tag。"
   },
   "sources": {
     "parentInventory": "docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/checks-chosen/inventory.mjs",
@@ -221,13 +221,15 @@
       "states": [
         { "id": "default", "query": "", "kind": "default" },
         { "id": "tonight-submitted", "query": "tonight=submitted", "kind": "v1" },
-        { "id": "tonight-waiting", "query": "tonight=waiting", "kind": "v1" }
+        { "id": "tonight-waiting", "query": "tonight=waiting", "kind": "v1" },
+        { "id": "phone-required", "query": "state=phone-required", "kind": "review" },
+        { "id": "phone-error", "query": "state=phone-error", "kind": "review" }
       ],
       "stateStatus": "notes",
-      "params": ["from=01", "record=tableware", "tonight=pending|submitted|waiting", "demo_state"],
-      "contract": { "files": ["backend/api/api-parent/01-home.md"], "status": "todo" },
-      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "tab 1；通知与成长入口带 from/record；通知角标读 demo_state。"
+      "params": ["from=01", "record=tableware", "tonight=pending|submitted|waiting", "state=phone-required|phone-error", "demo_state"],
+      "contract": { "files": ["backend/api/api-common.md", "backend/api/api-parent/01-home.md"], "status": "todo" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "in-progress", "ids": ["TC-PRN-AUTH-002"] },
+      "notes": "tab 1；通知与成长入口带 from/record；通知角标读 demo_state；手机号未绑定时展示 phone-required，失败态展示 phone-error。"
     },
     {
       "id": "parent/11-growth",

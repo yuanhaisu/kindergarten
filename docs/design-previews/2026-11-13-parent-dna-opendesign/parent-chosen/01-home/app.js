@@ -3,6 +3,31 @@
 
   const main = document.querySelector(".mp-main");
 
+  // G-01：手机号未绑定时首页只展示绑定卡；?state=phone-error 展示后端 40031 的失败态。
+  const pageParams = new URLSearchParams(window.location.search);
+  const phoneState = pageParams.get("state");
+  const phoneGate = document.querySelector('[data-od-id="phone-gate"]');
+  if (phoneGate && (phoneState === "phone-required" || phoneState === "phone-error")) {
+    document.querySelector(".mp-app").classList.add("is-phone-required");
+    phoneGate.hidden = false;
+    const title = document.getElementById("greeting-title");
+    if (title) title.textContent = "你好，家长";
+    if (phoneState === "phone-error") {
+      const error = phoneGate.querySelector('[data-od-id="phone-gate-error"]');
+      if (error) {
+        error.hidden = false;
+        error.textContent = "未找到匹配的家长信息，请联系管理员先创建家长账号";
+      }
+    }
+    const cta = phoneGate.querySelector('[data-action="bind-phone"]');
+    if (cta) {
+      cta.addEventListener("click", () => {
+        cta.disabled = true;
+        cta.textContent = "正在打开微信授权…";
+      });
+    }
+  }
+
   /* Placeholder links stay put; without this they would jump the scroll
    * container or change the URL hash. */
   document.addEventListener("click", (event) => {

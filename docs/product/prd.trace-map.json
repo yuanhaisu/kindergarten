@@ -4,6 +4,7 @@
   "pages": {
     "parent/01-home": {
       "tc": [
+        "TC-PRN-AUTH-002",
         "TC-PRN-HOME-001",
         "TC-PRN-HOME-002",
         "TC-PRN-HOME-003",

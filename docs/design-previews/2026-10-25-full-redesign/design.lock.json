@@ -6,13 +6,13 @@
   "pages": {
     "parent/01-home": {
       "source": "parent/src/pages/index/index.vue",
-      "sha256": "e9edd1e00514d190bc5372bee651ab99b5638aec9ad00cfe86c09d452a9388b0",
-      "depsSha": "229e0206587f00246eef0bb1b9a805e9324ede9459f4038ab16d1fc65fd84cc5",
+      "sha256": "ae02cd926e78948638ffd184798bc72e095dee0263ac7b76189046273e573cc9",
+      "depsSha": "c000305aeb98c2d412e0a5f47738f11c26d464623a5419471347b63cf22d2224",
       "title": "养成星球",
       "tabbar": true,
-      "reviewedAt": "2026-11-21",
-      "codeCommit": "e760325-dirty",
-      "reason": "#176 扫码入口：首页消费 kg_<public_code> 暂存，成员园自动切换/非成员展示绑定引导"
+      "reviewedAt": "2026-12-01",
+      "codeCommit": "bedd12aa-dirty",
+      "reason": "G-01：01 首页手机号绑定卡与零孩子路由"
     },
     "parent/02-login": {
       "source": "parent/src/pages/auth/login.vue",

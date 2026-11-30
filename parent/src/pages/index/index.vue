@@ -6,6 +6,7 @@ import { fetchTasks } from "@/api/parent-task"
 import { ensureLogin } from "@/utils/login"
 import { getCurrentStudentId, setCurrentStudentId, syncCurrentStudentFromOverview } from "@/utils/currentStudent"
 import { bindParentPhone, fetchMyKindergartens, switchKindergarten } from "@/api/auth"
+import { fetchStudents } from "@/api/parent-student"
 import { fetchPublicKindergarten } from "@/api/public"
 import {
   getCurrentKindergartenID,
@@ -71,12 +72,12 @@ const showBindGuide = computed(() => needBindPhone.value || Boolean(entryBindCod
 const bindTitle = computed(() =>
   entryBindName.value
     ? `绑定手机号加入「${entryBindName.value}」`
-    : "绑定手机号以关联孩子信息"
+    : "绑定手机号以查看孩子信息"
 )
 const bindDesc = computed(() =>
   entryBindName.value
     ? `你扫码进入的是「${entryBindName.value}」，授权微信绑定的手机号后将按该园录入的家长账号为你开通`
-    : "请输入或授权微信绑定的手机号，系统将自动匹配管理员为您创建的家长账号"
+    : "园所已为你创建家长账号。授权微信手机号后，系统会自动匹配孩子的在园信息。"
 )
 
 // relation_label 由服务端映射（含 other 关系），页面不再维护本地 relation map。
@@ -347,6 +348,19 @@ async function handleGetPhoneNumber(e) {
     entryBindCode.value = ""
     entryBindName.value = ""
     needBindPhone.value = false
+    // 手机号绑定后，账号可能还没有任何孩子（园所只预建了家长账号）。
+    // 此时首页概览会一直失败，必须先引导去绑孩子；已有孩子才回首页。
+    try {
+      const studentsRes = await fetchStudents()
+      const list = Array.isArray(studentsRes?.data?.list) ? studentsRes.data.list : []
+      if (list.length === 0) {
+        uni.navigateTo({ url: "/pages/auth/bind" })
+        return
+      }
+    } catch (err) {
+      // 列表失败不阻塞首页，交给 loadHome 的错误态处理。
+      console.warn("[parent-home] fetch students after phone bind failed:", err?.message || err)
+    }
     await loadHome()
   } catch (err) {
     bindPhoneErr.value = err?.message || "手机号绑定失败，请确认管理员已为您创建家长账号"
@@ -444,7 +458,10 @@ onPullDownRefresh(() => loadHome())
 <template>
   <PageShell bottom-space="180rpx" max-width="430px" flush-top>
     <!-- ===== 孩子 hero：整页唯一的暖色块 ===== -->
-    <view class="hero">
+    <view v-if="showBindGuide" class="bind-head">
+      <text class="bind-head-title">你好，家长</text>
+    </view>
+    <view v-else class="hero">
       <view class="hero-avatar">
         <image @error="onMediaError" v-if="currentStudent.avatar" class="hero-avatar-img" :src="currentStudent.avatar" mode="aspectFill" />
         <text v-else-if="currentStudent.name" class="hero-avatar-initial">{{ heroInitial }}</text>
@@ -462,10 +479,12 @@ onPullDownRefresh(() => loadHome())
     <!-- ===== 未绑定手机号 / 扫码进入非成员园：内联绑定引导 ===== -->
     <view v-if="showBindGuide" class="bind-guide">
       <view class="bind-card">
-        <text class="bind-icon">{{ ICON.user }}</text>
+        <view class="bind-icon-orb">
+          <text class="bind-icon">{{ ICON.user }}</text>
+        </view>
         <text class="bind-title">{{ bindTitle }}</text>
         <text class="bind-desc">{{ bindDesc }}</text>
-        <text class="bind-consent">授权手机号仅用于匹配园所为您创建的家长账号，不会对外公开</text>
+        <text class="bind-consent">手机号仅用于匹配园所账号，不会对外公开。</text>
         <button
           class="bind-phone-btn"
           open-type="getPhoneNumber"
@@ -474,9 +493,10 @@ onPullDownRefresh(() => loadHome())
           @getphonenumber="handleGetPhoneNumber"
         >
           <text v-if="!bindingPhone">微信手机号一键授权</text>
-          <text v-else>绑定中...</text>
+          <text v-else>正在打开微信授权…</text>
         </button>
         <text v-if="bindPhoneErr" class="bind-err">{{ bindPhoneErr }}</text>
+        <text class="bind-help">遇到问题？请联系班级老师核对手机号</text>
       </view>
     </view>
 
@@ -1403,6 +1423,17 @@ onPullDownRefresh(() => loadHome())
 }
 
 // ---- 未绑定手机号（保留原流程，仅视觉适配） --------------------
+.bind-head {
+  padding-top: $spacing-lg;
+}
+
+.bind-head-title {
+  color: $color-text-primary;
+  font-size: $typography-font-size-3xl;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
 .bind-guide {
   margin-top: $spacing-xl;
 }
@@ -1410,24 +1441,34 @@ onPullDownRefresh(() => loadHome())
 .bind-card {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  padding: 48rpx;
+  align-items: flex-start;
+  padding: $spacing-2xl;
+  border: 1rpx solid $color-border-subtle;
   border-radius: $border-radius-2xl;
   background: $color-bg-card;
-  box-shadow: $shadow-sm;
+}
+
+.bind-icon-orb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: $border-radius-full;
+  background: $color-semantic-success-bg-subtle;
 }
 
 .bind-icon {
-  color: $color-text-hint;
+  color: $color-semantic-success;
   font-family: remixicon;
-  font-size: 88rpx;
+  font-size: 48rpx;
   line-height: 1;
 }
 
 .bind-title {
-  margin-top: $spacing-xl;
+  margin-top: $spacing-lg;
   color: $color-text-primary;
-  font-size: $typography-font-size-xl;
+  font-size: $typography-font-size-2xl;
   font-weight: 600;
   line-height: 1.4;
 }
@@ -1437,7 +1478,6 @@ onPullDownRefresh(() => loadHome())
   color: $color-text-muted;
   font-size: $typography-font-size-base;
   line-height: 1.6;
-  text-align: center;
 }
 
 .bind-consent {
@@ -1445,20 +1485,18 @@ onPullDownRefresh(() => loadHome())
   color: $color-text-hint;
   font-size: $typography-font-size-xs;
   line-height: 1.6;
-  text-align: center;
 }
 
 .bind-phone-btn {
   width: 100%;
-  // 设计稿沿用原按钮高度 48px
   height: 96rpx;
-  margin-top: 48rpx;
+  margin-top: $spacing-lg;
   padding: 0;
   border: none;
-  border-radius: $border-radius-2xl;
-  background: $gradient-brand;
+  border-radius: $border-radius-full;
+  background: $color-text-primary;
   color: $color-text-on-accent;
-  font-size: $typography-font-size-xl;
+  font-size: $typography-font-size-lg;
   font-weight: 600;
   line-height: 96rpx;
   text-align: center;
@@ -1469,10 +1507,20 @@ onPullDownRefresh(() => loadHome())
 }
 
 .bind-err {
-  margin-top: $spacing-lg;
+  width: 100%;
+  margin-top: $spacing-md;
+  padding: $spacing-sm $spacing-md;
+  border-radius: $border-radius-md;
+  background: $color-semantic-danger-bg;
   color: $color-semantic-danger;
   font-size: $typography-font-size-sm;
   line-height: 1.5;
-  text-align: center;
+}
+
+.bind-help {
+  margin-top: $spacing-md;
+  color: $color-text-hint;
+  font-size: $typography-font-size-xs;
+  line-height: 1.5;
 }
 </style>
