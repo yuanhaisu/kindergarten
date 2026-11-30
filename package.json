@@ -16,7 +16,9 @@
     "design:shots": "node scripts/design-shots.mjs",
     "design:test": "node --test scripts/design-sync.test.mjs",
     "design:change": "node scripts/design-change.mjs",
-    "design:svg": "node scripts/design-svg-audit.mjs"
+    "design:svg": "node scripts/design-svg-audit.mjs",
+    "prd:check": "node docs/product/tools/prd-lock.mjs --check --strict",
+    "prd:accept": "node docs/product/tools/prd-lock.mjs --accept"
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",
