@@ -1,0 +1,76 @@
+{
+  "title": "消息 · 养成星球",
+  "h1": [
+    "消息"
+  ],
+  "h2": [
+    "暂时没有新消息",
+    "消息详情"
+  ],
+  "h3": [],
+  "bodyText": "10:20 消息 乐乐 · 小一班 暂时没有新消息 老师和园所的消息会出现在这里 回到首页",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "回到首页",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-action": "home"
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 消息 乐乐 · 小一班 暂时没有新消息 老师和园所的消息会出现在这里 回到首页"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "main",
+      "text": "消息 乐乐 · 小一班 暂时没有新消息 老师和园所的消息会出现在这里 回到首页"
+    },
+    {
+      "tag": "div",
+      "text": "消息 乐乐 · 小一班"
+    },
+    {
+      "tag": "h1",
+      "text": "消息"
+    },
+    {
+      "tag": "span",
+      "text": "乐乐 · 小一班"
+    },
+    {
+      "tag": "section",
+      "text": "暂时没有新消息 老师和园所的消息会出现在这里 回到首页"
+    },
+    {
+      "tag": "button",
+      "text": "回到首页",
+      "data-action": "home"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/30-messages/index.html?state=empty",
+  "state": {
+    "id": "empty",
+    "query": "state=empty",
+    "kind": "contract"
+  },
+  "screenshot": "docs/product/evidence/parent-30-messages/empty.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

@@ -1,0 +1,144 @@
+{
+  "title": "幼儿信息 · 养成星球",
+  "h1": [
+    "乐乐"
+  ],
+  "h2": [
+    "基本信息",
+    "健康信息",
+    "紧急联系人",
+    "健康备注"
+  ],
+  "h3": [],
+  "bodyText": "10:20 幼儿信息 乐 乐乐 小一班 · 4 岁 2 个月 2026 年 9 月入园 基本信息 姓名 乐乐 性别 男 生日 2022 年 9 月 8 日 健康信息 健康备注 对花生过敏 修改 紧急联系人 妈 妈妈 · 李静 138****6721 爸 爸爸 138****9034 信息有误请联系班级老师修改 健康备注已保存",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回",
+      "data-action": "back"
+    },
+    {
+      "tag": "button",
+      "text": "修改",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "div",
+      "text": "健康备注已保存",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-toast": ""
+    }
+  ],
+  "inputs": [
+    {
+      "tag": "textarea",
+      "type": null,
+      "name": null,
+      "placeholder": null,
+      "value": "对花生过敏",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 幼儿信息 乐 乐乐 小一班 · 4 岁 2 个月 2026 年 9 月入园 基本信息 姓名 乐乐 性别 男 生日 2022 年 9 月 8 日 健康信息 健康备注 对花生过敏 修改 紧急联系人 妈 妈妈 · 李静 138****6721 爸 爸爸 138****9034 信息有误请联系班级老师修改 健康备注已保存"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "data-action": "back"
+    },
+    {
+      "tag": "section",
+      "text": "乐 乐乐 小一班 · 4 岁 2 个月 2026 年 9 月入园"
+    },
+    {
+      "tag": "h1",
+      "text": "乐乐"
+    },
+    {
+      "tag": "section",
+      "text": "基本信息 姓名 乐乐 性别 男 生日 2022 年 9 月 8 日"
+    },
+    {
+      "tag": "div",
+      "text": "姓名 乐乐 性别 男 生日 2022 年 9 月 8 日"
+    },
+    {
+      "tag": "div",
+      "text": "姓名 乐乐"
+    },
+    {
+      "tag": "div",
+      "text": "性别 男"
+    },
+    {
+      "tag": "div",
+      "text": "生日 2022 年 9 月 8 日"
+    },
+    {
+      "tag": "section",
+      "text": "健康信息 健康备注 对花生过敏 修改"
+    },
+    {
+      "tag": "div",
+      "text": "健康备注 对花生过敏 修改"
+    },
+    {
+      "tag": "button",
+      "text": "修改"
+    },
+    {
+      "tag": "section",
+      "text": "紧急联系人 妈 妈妈 · 李静 138****6721 爸 爸爸 138****9034"
+    },
+    {
+      "tag": "div",
+      "text": "妈 妈妈 · 李静 138****6721 爸 爸爸 138****9034"
+    },
+    {
+      "tag": "li",
+      "text": "妈 妈妈 · 李静 138****6721"
+    },
+    {
+      "tag": "li",
+      "text": "爸 爸爸 138****9034"
+    },
+    {
+      "tag": "p",
+      "text": "信息有误请联系班级老师修改"
+    },
+    {
+      "tag": "div",
+      "text": "健康备注已保存",
+      "data-toast": ""
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/27-student/index.html",
+  "state": {
+    "id": "saved",
+    "query": "",
+    "kind": "review",
+    "actions": [
+      {
+        "click": "#edit-health-note"
+      },
+      {
+        "click": "#health-note-save"
+      }
+    ]
+  },
+  "screenshot": "docs/product/evidence/parent-27-student/saved.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

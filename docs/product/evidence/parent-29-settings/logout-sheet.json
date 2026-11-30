@@ -1,0 +1,260 @@
+{
+  "title": "设置 · 养成星球",
+  "h1": [
+    "设置"
+  ],
+  "h2": [
+    "消息设置",
+    "隐私与账号",
+    "关于",
+    "园所通知",
+    "儿童信息授权管理",
+    "退出登录"
+  ],
+  "h3": [],
+  "bodyText": "10:20 设置 消息设置 接收园所通知 已开启 接收老师消息 已开启 免打扰时段 暂未开放 隐私与账号 向老师展示手机号 隐私政策 未成年人个人信息保护规则 用户协议 儿童信息授权管理 注销账号 暂未开放 班级相册默认对同班家长可见；本版本暂不提供家长端关闭入口。 关于 当前版本 v1.0.0 检查更新 已是最新 退出登录 退出登录 退出后，需要重新登录才能查看孩子的在园信息。 取消 退出登录",
+  "links": [
+    {
+      "text": "隐私政策",
+      "href": "../05-policy/index.html?doc=privacy&from=settings",
+      "ariaLabel": null
+    },
+    {
+      "text": "未成年人个人信息保护规则",
+      "href": "../05-policy/index.html?doc=minor&from=settings",
+      "ariaLabel": null
+    },
+    {
+      "text": "用户协议",
+      "href": "../05-policy/index.html?doc=terms&from=settings",
+      "ariaLabel": null
+    }
+  ],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回",
+      "data-action": "back-settings"
+    },
+    {
+      "tag": "button",
+      "text": "接收园所通知 已开启",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-action": "notify-school"
+    },
+    {
+      "tag": "button",
+      "text": "接收老师消息 已开启",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-action": "notify-teacher"
+    },
+    {
+      "tag": "button",
+      "text": "儿童信息授权管理",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-action": "child"
+    },
+    {
+      "tag": "button",
+      "text": "检查更新 已是最新",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-action": "check-update"
+    },
+    {
+      "tag": "button",
+      "text": "退出登录",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-action": "logout"
+    },
+    {
+      "tag": "div",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-action": "close-sheet"
+    },
+    {
+      "tag": "button",
+      "text": "取消",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-action": "close-sheet"
+    },
+    {
+      "tag": "button",
+      "text": "退出登录",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "name": null,
+      "placeholder": null,
+      "value": "on",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "dataElements": [
+    {
+      "tag": "html",
+      "text": "10:20 设置 消息设置 接收园所通知 已开启 接收老师消息 已开启 免打扰时段 暂未开放 隐私与账号 向老师展示手机号 隐私政策 未成年人个人信息保护规则 用户协议 儿童信息授权管理 注销账号 暂未开放 班级相册默认对同班家长可见；本版本暂不提供家长端关闭入口。 关于 当前版本 v1.0.0 检查更新 已是最新 退出登录 退出登录 退出后，需要重新登录才",
+      "data-variant": "simple"
+    },
+    {
+      "tag": "div",
+      "text": "10:20 设置 消息设置 接收园所通知 已开启 接收老师消息 已开启 免打扰时段 暂未开放 隐私与账号 向老师展示手机号 隐私政策 未成年人个人信息保护规则 用户协议 儿童信息授权管理 注销账号 暂未开放 班级相册默认对同班家长可见；本版本暂不提供家长端关闭入口。 关于 当前版本 v1.0.0 检查更新 已是最新 退出登录 退出登录 退出后，需要重新登录才"
+    },
+    {
+      "tag": "header",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "data-action": "back-settings"
+    },
+    {
+      "tag": "main",
+      "text": "设置 消息设置 接收园所通知 已开启 接收老师消息 已开启 免打扰时段 暂未开放 隐私与账号 向老师展示手机号 隐私政策 未成年人个人信息保护规则 用户协议 儿童信息授权管理 注销账号 暂未开放 班级相册默认对同班家长可见；本版本暂不提供家长端关闭入口。 关于 当前版本 v1.0.0 检查更新 已是最新 退出登录"
+    },
+    {
+      "tag": "h1",
+      "text": "设置"
+    },
+    {
+      "tag": "section",
+      "text": "消息设置 接收园所通知 已开启 接收老师消息 已开启 免打扰时段 暂未开放"
+    },
+    {
+      "tag": "h2",
+      "text": "消息设置"
+    },
+    {
+      "tag": "div",
+      "text": "接收园所通知 已开启 接收老师消息 已开启 免打扰时段 暂未开放"
+    },
+    {
+      "tag": "button",
+      "text": "接收园所通知 已开启",
+      "data-action": "notify-school"
+    },
+    {
+      "tag": "button",
+      "text": "接收老师消息 已开启",
+      "data-action": "notify-teacher"
+    },
+    {
+      "tag": "div",
+      "text": "免打扰时段 暂未开放"
+    },
+    {
+      "tag": "section",
+      "text": "隐私与账号 向老师展示手机号 隐私政策 未成年人个人信息保护规则 用户协议 儿童信息授权管理 注销账号 暂未开放 班级相册默认对同班家长可见；本版本暂不提供家长端关闭入口。"
+    },
+    {
+      "tag": "h2",
+      "text": "隐私与账号"
+    },
+    {
+      "tag": "div",
+      "text": "向老师展示手机号 隐私政策 未成年人个人信息保护规则 用户协议 儿童信息授权管理 注销账号 暂未开放"
+    },
+    {
+      "tag": "label",
+      "text": "向老师展示手机号"
+    },
+    {
+      "tag": "a",
+      "text": "隐私政策"
+    },
+    {
+      "tag": "a",
+      "text": "未成年人个人信息保护规则"
+    },
+    {
+      "tag": "a",
+      "text": "用户协议"
+    },
+    {
+      "tag": "button",
+      "text": "儿童信息授权管理",
+      "data-action": "child"
+    },
+    {
+      "tag": "div",
+      "text": "注销账号 暂未开放"
+    },
+    {
+      "tag": "p",
+      "text": "班级相册默认对同班家长可见；本版本暂不提供家长端关闭入口。"
+    },
+    {
+      "tag": "section",
+      "text": "关于 当前版本 v1.0.0 检查更新 已是最新"
+    },
+    {
+      "tag": "h2",
+      "text": "关于"
+    },
+    {
+      "tag": "div",
+      "text": "当前版本 v1.0.0 检查更新 已是最新"
+    },
+    {
+      "tag": "div",
+      "text": "当前版本 v1.0.0"
+    },
+    {
+      "tag": "button",
+      "text": "检查更新 已是最新",
+      "data-action": "check-update"
+    },
+    {
+      "tag": "button",
+      "text": "退出登录",
+      "data-action": "logout"
+    },
+    {
+      "tag": "div",
+      "text": "",
+      "data-action": "close-sheet"
+    },
+    {
+      "tag": "section",
+      "text": "退出登录 退出后，需要重新登录才能查看孩子的在园信息。 取消 退出登录"
+    },
+    {
+      "tag": "button",
+      "text": "取消",
+      "data-action": "close-sheet"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/29-settings/index.html",
+  "state": {
+    "id": "logout-sheet",
+    "query": "",
+    "kind": "review",
+    "actions": [
+      {
+        "click": "[data-action=\"logout\"]"
+      }
+    ]
+  },
+  "screenshot": "docs/product/evidence/parent-29-settings/logout-sheet.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

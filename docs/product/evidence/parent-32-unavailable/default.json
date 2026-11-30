@@ -1,0 +1,75 @@
+{
+  "title": "暂未开放 · 养成星球",
+  "h1": [
+    "该功能暂未开放"
+  ],
+  "h2": [],
+  "h3": [],
+  "bodyText": "10:20 该功能暂未开放 这个功能还在准备中，先回首页看看孩子的今天。 返回首页",
+  "links": [
+    {
+      "text": "返回首页",
+      "href": "../01-home/index.html",
+      "ariaLabel": null
+    }
+  ],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 该功能暂未开放 这个功能还在准备中，先回首页看看孩子的今天。 返回首页"
+    },
+    {
+      "tag": "div",
+      "text": "10:20"
+    },
+    {
+      "tag": "header",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "main",
+      "text": "该功能暂未开放 这个功能还在准备中，先回首页看看孩子的今天。 返回首页"
+    },
+    {
+      "tag": "section",
+      "text": "该功能暂未开放 这个功能还在准备中，先回首页看看孩子的今天。 返回首页"
+    },
+    {
+      "tag": "h1",
+      "text": "该功能暂未开放"
+    },
+    {
+      "tag": "p",
+      "text": "这个功能还在准备中，先回首页看看孩子的今天。"
+    },
+    {
+      "tag": "a",
+      "text": "返回首页"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/32-unavailable/index.html",
+  "state": {
+    "id": "default",
+    "query": "",
+    "kind": "default"
+  },
+  "screenshot": "docs/product/evidence/parent-32-unavailable/default.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}
