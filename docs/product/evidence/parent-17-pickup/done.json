@@ -1,0 +1,130 @@
+{
+  "title": "接送 · 养成星球",
+  "h1": [
+    "接送"
+  ],
+  "h2": [
+    "今日接送码 · 到门口出示",
+    "选择今天接走的人"
+  ],
+  "h3": [],
+  "bodyText": "10:20 乐乐 · 小一班 接送 今天 · 11 月 12 日 已接走 17:12 由妈妈接走，今天在园 9 小时 20 分。 送入 07:52 · 妈妈 · 已核验 接走 17:12 · 妈妈 · 已核验 今日接送码已失效 孩子今天已被接走，明天会重新生成。 看看今天的成长记录 接送管理 可接送人 · 历史记录 首页 成长 接送 我的",
+  "links": [
+    {
+      "text": "看看今天的成长记录",
+      "href": "../12-growth-detail/index.html",
+      "ariaLabel": null
+    },
+    {
+      "text": "接送管理 可接送人 · 历史记录",
+      "href": "../19-pickup-authorized/index.html",
+      "ariaLabel": null
+    }
+  ],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "首页",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "成长",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "接送",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "我的",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "body",
+      "text": "10:20 乐乐 · 小一班 接送 今天 · 11 月 12 日 已接走 17:12 由妈妈接走，今天在园 9 小时 20 分。 送入 07:52 · 妈妈 · 已核验 接走 17:12 · 妈妈 · 已核验 今日接送码已失效 孩子今天已被接走，明天会重新生成。 看看今天的成长记录 接送管理 可接送人 · 历史记录 首页 成长 接送 我的",
+      "data-state": "done"
+    },
+    {
+      "tag": "div",
+      "text": "10:20 乐乐 · 小一班 接送 今天 · 11 月 12 日 已接走 17:12 由妈妈接走，今天在园 9 小时 20 分。 送入 07:52 · 妈妈 · 已核验 接走 17:12 · 妈妈 · 已核验 今日接送码已失效 孩子今天已被接走，明天会重新生成。 看看今天的成长记录 接送管理 可接送人 · 历史记录 首页 成长 接送 我的"
+    },
+    {
+      "tag": "header",
+      "text": "乐乐 · 小一班 接送"
+    },
+    {
+      "tag": "section",
+      "text": "今天 · 11 月 12 日 已接走 17:12 由妈妈接走，今天在园 9 小时 20 分。 送入 07:52 · 妈妈 · 已核验 接走 17:12 · 妈妈 · 已核验"
+    },
+    {
+      "tag": "span",
+      "text": "已接走"
+    },
+    {
+      "tag": "span",
+      "text": "17:12 由妈妈接走，今天在园 9 小时 20 分。"
+    },
+    {
+      "tag": "div",
+      "text": "送入 07:52 · 妈妈 · 已核验 接走 17:12 · 妈妈 · 已核验"
+    },
+    {
+      "tag": "span",
+      "text": "07:52 · 妈妈 · 已核验"
+    },
+    {
+      "tag": "span",
+      "text": "17:12 · 妈妈 · 已核验"
+    },
+    {
+      "tag": "section",
+      "text": "今日接送码已失效 孩子今天已被接走，明天会重新生成。 看看今天的成长记录"
+    },
+    {
+      "tag": "a",
+      "text": "接送管理 可接送人 · 历史记录"
+    },
+    {
+      "tag": "nav",
+      "text": "首页 成长 接送 我的"
+    },
+    {
+      "tag": "button",
+      "text": "首页"
+    },
+    {
+      "tag": "button",
+      "text": "成长"
+    },
+    {
+      "tag": "button",
+      "text": "接送"
+    },
+    {
+      "tag": "button",
+      "text": "我的"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/17-pickup/index.html?state=done",
+  "state": {
+    "id": "done",
+    "query": "state=done",
+    "kind": "contract"
+  },
+  "screenshot": "docs/product/evidence/parent-17-pickup/done.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

@@ -92,7 +92,16 @@
       "parent.growth.album_summary",
       "parent.album.description",
       "parent.album.featured",
-      "parent.album.viewer_swipe"
+      "parent.album.viewer_swipe",
+      "parent.pickup.today_status",
+      "parent.pickup.qrcode_rendering",
+      "parent.pickup.qrcode_invalid_state",
+      "parent.pickup.authorization_resubmit",
+      "parent.pickup.delete_designation_coupling",
+      "parent.pickup.sms_send",
+      "parent.pickup.avatar_upload",
+      "parent.pickup.history_shape",
+      "parent.pickup.auth_type_enum"
     ],
     "weather": "设计稿保留「晴」，生产不新增天气接口、不展示天气。",
     "note": "这些是 P1 试点后确认的 PRD 口径；P2 页面按此写入，契约实现另行排期。"
@@ -173,9 +182,12 @@
       "states": [
         { "id": "default", "query": "", "kind": "default" },
         { "id": "away", "query": "state=away", "kind": "contract" },
-        { "id": "done", "query": "state=done", "kind": "contract" }
+        { "id": "done", "query": "state=done", "kind": "contract" },
+        { "id": "picker", "query": "state=picker", "kind": "review" },
+        { "id": "undesignated", "query": "state=undesignated", "kind": "review" },
+        { "id": "no-auth", "query": "state=no-auth", "kind": "review" }
       ],
-      "stateStatus": "inventory",
+      "stateStatus": "notes",
       "params": ["demo_state"],
       "contract": { "files": ["backend/api/api-parent/05-pickup.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
@@ -495,9 +507,12 @@
       "states": [
         { "id": "default", "query": "", "kind": "default" },
         { "id": "empty", "query": "state=empty", "kind": "contract" },
-        { "id": "detail", "query": "state=detail", "kind": "contract" }
+        { "id": "detail", "query": "state=detail", "kind": "contract" },
+        { "id": "detail-pending", "query": "state=detail-pending", "kind": "review" },
+        { "id": "detail-rejected", "query": "state=detail-rejected", "kind": "review" },
+        { "id": "history", "query": "state=history", "kind": "review" }
       ],
-      "stateStatus": "inventory",
+      "stateStatus": "notes",
       "params": ["demo_state"],
       "contract": { "files": ["backend/api/api-parent/05-pickup.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },

@@ -1,0 +1,83 @@
+{
+  "title": "接送码 · 养成星球",
+  "h1": [
+    "接送码"
+  ],
+  "h2": [
+    "今天还没指定接走人",
+    "接送码已过期",
+    "二维码没有加载出来"
+  ],
+  "h3": [],
+  "bodyText": "10:20 接送 接送码 在园门口出示给老师核验 乐乐 · 小一班 当日有效，核验后失效 立即刷新 请勿转发给他人；核验后自动失效 使用步骤 1 到园门口打开本页，把屏幕调亮一点。 2 把二维码出示给老师。 3 老师核验通过后，接送记录会自动生成。 一次有效 · 核验后自动失效",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回接送页"
+    },
+    {
+      "tag": "button",
+      "text": "立即刷新",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 接送 接送码 在园门口出示给老师核验 乐乐 · 小一班 当日有效，核验后失效 立即刷新 请勿转发给他人；核验后自动失效 使用步骤 1 到园门口打开本页，把屏幕调亮一点。 2 把二维码出示给老师。 3 老师核验通过后，接送记录会自动生成。 一次有效 · 核验后自动失效"
+    },
+    {
+      "tag": "header",
+      "text": "接送"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "main",
+      "text": "接送码 在园门口出示给老师核验 乐乐 · 小一班 当日有效，核验后失效 立即刷新 请勿转发给他人；核验后自动失效 使用步骤 1 到园门口打开本页，把屏幕调亮一点。 2 把二维码出示给老师。 3 老师核验通过后，接送记录会自动生成。 一次有效 · 核验后自动失效"
+    },
+    {
+      "tag": "h1",
+      "text": "接送码"
+    },
+    {
+      "tag": "section",
+      "text": "乐乐 · 小一班 当日有效，核验后失效 立即刷新"
+    },
+    {
+      "tag": "button",
+      "text": "立即刷新"
+    },
+    {
+      "tag": "div",
+      "text": "请勿转发给他人；核验后自动失效"
+    },
+    {
+      "tag": "section",
+      "text": "使用步骤 1 到园门口打开本页，把屏幕调亮一点。 2 把二维码出示给老师。 3 老师核验通过后，接送记录会自动生成。"
+    },
+    {
+      "tag": "p",
+      "text": "一次有效 · 核验后自动失效"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/18-pickup-qrcode/index.html",
+  "state": {
+    "id": "default",
+    "query": "",
+    "kind": "default"
+  },
+  "screenshot": "docs/product/evidence/parent-18-pickup-qrcode/default.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

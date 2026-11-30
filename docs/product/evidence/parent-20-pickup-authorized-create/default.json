@@ -1,0 +1,278 @@
+{
+  "title": "添加授权人 · 接送",
+  "h1": [
+    "添加授权人"
+  ],
+  "h2": [
+    "授权范围",
+    "与孩子的关系",
+    "有效期"
+  ],
+  "h3": [],
+  "bodyText": "10:20 接送 添加授权人 为乐乐（小一班）添加一位可接送人 姓名 与孩子的关系 外婆 可选：爸爸、妈妈、爷爷、奶奶、外公、外婆、叔叔、阿姨、其他 手机号 短信验证码 获取验证码 发送到上面的手机号，5 分钟内有效 身份证号 选填 用于园所审核身份，不会对外提供 有效期 长期授权 可指定日期，到期自动失效 已上传 1 张 用于老师与门卫在门口核对身份 更换 授权范围 可随时调整 允许接走 查看接送记录 查看在园状态 查看成长记录 接走时通知我 关闭“允许接走”后，该授权人暂时不能接走孩子。 到园接孩子时由家长出示接送码，老师扫码核验 提交后需园所审核，审核通过后才能接走孩子。 提交审核 授权信息仅用于接送核验，园所不会对外提供。",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "外婆",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "获取验证码",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "长期授权",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "更换",
+      "disabled": false,
+      "ariaLabel": "更换人像照片"
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "提交审核",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [
+    {
+      "tag": "input",
+      "type": "text",
+      "name": "name",
+      "placeholder": "请填写身份证上的姓名",
+      "value": "陈秀兰",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "name": "relation",
+      "placeholder": null,
+      "value": "外婆",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "input",
+      "type": "tel",
+      "name": "phone",
+      "placeholder": "用于接收审核结果",
+      "value": "13700004418",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "name": "sms_code",
+      "placeholder": "6 位验证码",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "name": "id_card_number",
+      "placeholder": "18 位身份证号",
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "name": "validity",
+      "placeholder": null,
+      "value": "长期授权",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "input",
+      "type": "file",
+      "name": "photo",
+      "placeholder": null,
+      "value": "",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "input",
+      "type": "date",
+      "name": null,
+      "placeholder": null,
+      "value": "2027-11-30",
+      "disabled": false,
+      "ariaLabel": "到期日期"
+    }
+  ],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 接送 添加授权人 为乐乐（小一班）添加一位可接送人 姓名 与孩子的关系 外婆 可选：爸爸、妈妈、爷爷、奶奶、外公、外婆、叔叔、阿姨、其他 手机号 短信验证码 获取验证码 发送到上面的手机号，5 分钟内有效 身份证号 选填 用于园所审核身份，不会对外提供 有效期 长期授权 可指定日期，到期自动失效 已上传 1 张 用于老师与门卫在门口核对身份 更换"
+    },
+    {
+      "tag": "main",
+      "text": "接送 添加授权人 为乐乐（小一班）添加一位可接送人 姓名 与孩子的关系 外婆 可选：爸爸、妈妈、爷爷、奶奶、外公、外婆、叔叔、阿姨、其他 手机号 短信验证码 获取验证码 发送到上面的手机号，5 分钟内有效 身份证号 选填 用于园所审核身份，不会对外提供 有效期 长期授权 可指定日期，到期自动失效 已上传 1 张 用于老师与门卫在门口核对身份 更换 授权范围 "
+    },
+    {
+      "tag": "header",
+      "text": "接送"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "div",
+      "text": "添加授权人 为乐乐（小一班）添加一位可接送人"
+    },
+    {
+      "tag": "h1",
+      "text": "添加授权人"
+    },
+    {
+      "tag": "section",
+      "text": "姓名 与孩子的关系 外婆 可选：爸爸、妈妈、爷爷、奶奶、外公、外婆、叔叔、阿姨、其他 手机号 短信验证码 获取验证码 发送到上面的手机号，5 分钟内有效 身份证号 选填 用于园所审核身份，不会对外提供 有效期 长期授权 可指定日期，到期自动失效 已上传 1 张 用于老师与门卫在门口核对身份 更换"
+    },
+    {
+      "tag": "div",
+      "text": "姓名"
+    },
+    {
+      "tag": "div",
+      "text": "与孩子的关系 外婆 可选：爸爸、妈妈、爷爷、奶奶、外公、外婆、叔叔、阿姨、其他"
+    },
+    {
+      "tag": "button",
+      "text": "外婆"
+    },
+    {
+      "tag": "div",
+      "text": "手机号"
+    },
+    {
+      "tag": "div",
+      "text": "短信验证码 获取验证码 发送到上面的手机号，5 分钟内有效"
+    },
+    {
+      "tag": "div",
+      "text": "身份证号 选填 用于园所审核身份，不会对外提供"
+    },
+    {
+      "tag": "div",
+      "text": "有效期 长期授权 可指定日期，到期自动失效"
+    },
+    {
+      "tag": "button",
+      "text": "长期授权"
+    },
+    {
+      "tag": "div",
+      "text": "已上传 1 张 用于老师与门卫在门口核对身份 更换"
+    },
+    {
+      "tag": "button",
+      "text": "更换"
+    },
+    {
+      "tag": "section",
+      "text": "授权范围 可随时调整 允许接走 查看接送记录 查看在园状态 查看成长记录 接走时通知我 关闭“允许接走”后，该授权人暂时不能接走孩子。"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "div",
+      "text": "到园接孩子时由家长出示接送码，老师扫码核验"
+    },
+    {
+      "tag": "p",
+      "text": "提交后需园所审核，审核通过后才能接走孩子。"
+    },
+    {
+      "tag": "button",
+      "text": "提交审核"
+    },
+    {
+      "tag": "p",
+      "text": "授权信息仅用于接送核验，园所不会对外提供。"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/20-pickup-authorized-create/index.html",
+  "state": {
+    "id": "default",
+    "query": "",
+    "kind": "default"
+  },
+  "screenshot": "docs/product/evidence/parent-20-pickup-authorized-create/default.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

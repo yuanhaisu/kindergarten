@@ -1,0 +1,162 @@
+{
+  "title": "接送 · 养成星球",
+  "h1": [
+    "接送"
+  ],
+  "h2": [
+    "今日接送码 · 到门口出示",
+    "选择今天接走的人"
+  ],
+  "h3": [],
+  "bodyText": "10:20 乐乐 · 小一班 接送 今天 · 11 月 12 日 在园中 07:52 由妈妈送入，下午 17:00 后可接。 送入 07:52 · 妈妈 · 已核验 接走 等待接走 · 预计 17:00 今天谁来接 还没指定今天接走人 去指定 今天的接送码还没生成 指定接走人后，码会立即显示在这里。 接送管理 可接送人 · 历史记录 首页 成长 接送 我的 选择今天接走的人 还没有可接送的授权人 添加并通过审核后，就能在这里指定今天谁来接。 添加授权人",
+  "links": [
+    {
+      "text": "接送管理 可接送人 · 历史记录",
+      "href": "../19-pickup-authorized/index.html",
+      "ariaLabel": null
+    },
+    {
+      "text": "添加授权人",
+      "href": "../20-pickup-authorized-create/index.html",
+      "ariaLabel": null
+    }
+  ],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "去指定",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "首页",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "成长",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "接送",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "我的",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "关闭"
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "body",
+      "text": "10:20 乐乐 · 小一班 接送 今天 · 11 月 12 日 在园中 07:52 由妈妈送入，下午 17:00 后可接。 送入 07:52 · 妈妈 · 已核验 接走 等待接走 · 预计 17:00 今天谁来接 还没指定今天接走人 去指定 今天的接送码还没生成 指定接走人后，码会立即显示在这里。 接送管理 可接送人 · 历史记录 首页 成长 接送 我的 ",
+      "data-state": "in"
+    },
+    {
+      "tag": "div",
+      "text": "10:20 乐乐 · 小一班 接送 今天 · 11 月 12 日 在园中 07:52 由妈妈送入，下午 17:00 后可接。 送入 07:52 · 妈妈 · 已核验 接走 等待接走 · 预计 17:00 今天谁来接 还没指定今天接走人 去指定 今天的接送码还没生成 指定接走人后，码会立即显示在这里。 接送管理 可接送人 · 历史记录 首页 成长 接送 我的 "
+    },
+    {
+      "tag": "header",
+      "text": "乐乐 · 小一班 接送"
+    },
+    {
+      "tag": "section",
+      "text": "今天 · 11 月 12 日 在园中 07:52 由妈妈送入，下午 17:00 后可接。 送入 07:52 · 妈妈 · 已核验 接走 等待接走 · 预计 17:00"
+    },
+    {
+      "tag": "span",
+      "text": "在园中"
+    },
+    {
+      "tag": "span",
+      "text": "07:52 由妈妈送入，下午 17:00 后可接。"
+    },
+    {
+      "tag": "div",
+      "text": "送入 07:52 · 妈妈 · 已核验 接走 等待接走 · 预计 17:00"
+    },
+    {
+      "tag": "span",
+      "text": "07:52 · 妈妈 · 已核验"
+    },
+    {
+      "tag": "span",
+      "text": "等待接走 · 预计 17:00"
+    },
+    {
+      "tag": "section",
+      "text": "今天谁来接 还没指定今天接走人 去指定"
+    },
+    {
+      "tag": "button",
+      "text": "去指定"
+    },
+    {
+      "tag": "section",
+      "text": "今天的接送码还没生成 指定接走人后，码会立即显示在这里。"
+    },
+    {
+      "tag": "a",
+      "text": "接送管理 可接送人 · 历史记录"
+    },
+    {
+      "tag": "nav",
+      "text": "首页 成长 接送 我的"
+    },
+    {
+      "tag": "button",
+      "text": "首页"
+    },
+    {
+      "tag": "button",
+      "text": "成长"
+    },
+    {
+      "tag": "button",
+      "text": "接送"
+    },
+    {
+      "tag": "button",
+      "text": "我的"
+    },
+    {
+      "tag": "div",
+      "text": ""
+    },
+    {
+      "tag": "section",
+      "text": "选择今天接走的人 还没有可接送的授权人 添加并通过审核后，就能在这里指定今天谁来接。 添加授权人"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/17-pickup/index.html?state=no-auth",
+  "state": {
+    "id": "no-auth",
+    "query": "state=no-auth",
+    "kind": "review"
+  },
+  "screenshot": "docs/product/evidence/parent-17-pickup/no-auth.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

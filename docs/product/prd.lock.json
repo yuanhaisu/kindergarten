@@ -583,6 +583,117 @@
       ],
       "reviewedAt": "2026-11-30",
       "reason": "P2 growth/album module: design-v1.0.2 / eadbf0bd"
+    },
+    "parent/17-pickup": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/17-pickup",
+        "hash": "69aa2b2f3ca9a10ef88db0bff524022390972ee811da7e8a878be0481d9b9180",
+        "files": {
+          "index.html": "86fc11bcfa3cd7f8e9db70ddde8544b63bd7b8e33ca79173d21dce0a28146332",
+          "styles.css": "e3d06042beefced67f9ec138594c72136b74c5e20f584103a7b4e8ca83d0a913",
+          "app.js": "f678370b5b827f68ea7c9e9fa2a794e74f63f0449985bcba1bd964671d1bfcef",
+          "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-17-pickup.md",
+        "hash": "5abc3b9e9ef816b1ac7b25ca7c6828447140a3c3c057ea4bc3abfbefdbee57e1"
+      },
+      "contracts": {
+        "backend/api/api-parent/05-pickup.md": "fe79a9e4353187dedd31f18e864d4685972218e213541549c63199e9880c2bed"
+      },
+      "states": [
+        "default",
+        "away",
+        "done",
+        "picker",
+        "undesignated",
+        "no-auth"
+      ],
+      "reviewedAt": "2026-11-30",
+      "reason": "P2 pickup module: design-v1.0.2 / eadbf0bd"
+    },
+    "parent/18-pickup-qrcode": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/18-pickup-qrcode",
+        "hash": "4e12938a68d619179001523b910dda1354c6b037651066316545dd2be32f1080",
+        "files": {
+          "index.html": "861886007f74330030d5735556dff9fb53c139a0c226cc64b17f8b603c1a855a",
+          "styles.css": "67c6605bed9c6c9888f95ba7ddc0694a44515f45356a3d2e9bf2494785579e66",
+          "app.js": "3939db0428f6a8c56f5d108f32f26dc326c0137bf9c9a8ce92ce20e1cf36905f",
+          "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-18-pickup-qrcode.md",
+        "hash": "3a1b43ff34e67045458817a3c3ad5d63ee73874753a5a6528b7fb3180c8ede3c"
+      },
+      "contracts": {
+        "backend/api/api-parent/05-pickup.md": "fe79a9e4353187dedd31f18e864d4685972218e213541549c63199e9880c2bed"
+      },
+      "states": [
+        "default"
+      ],
+      "reviewedAt": "2026-11-30",
+      "reason": "P2 pickup module: design-v1.0.2 / eadbf0bd"
+    },
+    "parent/19-pickup-authorized": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/19-pickup-authorized",
+        "hash": "127cccfba684c70e6688805e6b339deabd3ac6b10c2780d1c4b3d607a41a534e",
+        "files": {
+          "index.html": "4d7c2f1a3d63bb59058d3795543398bc2ac7d765f00e99fb8400793a75226a2d",
+          "styles.css": "afdd4da68426093e4565ab2e27f399fa4479083b172c389c977e941b8deb1a68",
+          "app.js": "7c51b7f15608cb14a7888eb6e993bb65facb78f127e2225c66f67bcf58181c41",
+          "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-19-pickup-authorized.md",
+        "hash": "142719861eca03ae9c3f2d1273ca99b775602e4ba50856971d16e31f413b9de6"
+      },
+      "contracts": {
+        "backend/api/api-parent/05-pickup.md": "fe79a9e4353187dedd31f18e864d4685972218e213541549c63199e9880c2bed"
+      },
+      "states": [
+        "default",
+        "empty",
+        "detail",
+        "detail-pending",
+        "detail-rejected",
+        "history"
+      ],
+      "reviewedAt": "2026-11-30",
+      "reason": "P2 pickup module: design-v1.0.2 / eadbf0bd"
+    },
+    "parent/20-pickup-authorized-create": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/20-pickup-authorized-create",
+        "hash": "630ace7f15a079f47aa03221920cc3e3da5212c7eed9b1cfd065790fca831538",
+        "files": {
+          "index.html": "64e0f006dae4725d2b0c67370fd73836ffddfebf6590eafc5c9832e576aa11ee",
+          "styles.css": "c8c3f6498dc99c06500587ea2c3a1d0893f4a60aaadc5c885f3c2ec3792c6d63",
+          "app.js": "553c64f71901c636e7f85e38dd9aa4eac07a45b8471dfd9452c2aa4ce819554c",
+          "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-20-pickup-authorized-create.md",
+        "hash": "c76a22c3e297fdc010682b8031a633f9c29395354c0c9aec3c9150a001c17b59"
+      },
+      "contracts": {
+        "backend/api/api-parent/05-pickup.md": "fe79a9e4353187dedd31f18e864d4685972218e213541549c63199e9880c2bed"
+      },
+      "states": [
+        "default",
+        "edit"
+      ],
+      "reviewedAt": "2026-11-30",
+      "reason": "P2 pickup module: design-v1.0.2 / eadbf0bd"
     }
   }
 }
