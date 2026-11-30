@@ -789,7 +789,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-02-login.md",
-        "hash": "07ca86f3feca1b2f08492f405acb35dd969fddb7af7a602c7808b1276e306521"
+        "hash": "732b1f11299012addff8bc993ac58aa0d8183913c87c317ab62e9032ddb8515c"
       },
       "contracts": {
         "backend/api/api-common.md": "5b18401390f7165af319ca2985f4e58a08471381a66f04fd834e0f03243a31df"
@@ -799,7 +799,7 @@
         "need-consent"
       ],
       "reviewedAt": "2026-11-30",
-      "reason": "P2 登录/协议模块：按 design-v1.0.2 完成登录页 PRD（02）"
+      "reason": "评审修订：首登手机号路径与白名单、40030/40031 区分（02）"
     },
     "parent/03-bind": {
       "scope": "v1",
@@ -815,7 +815,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-03-bind.md",
-        "hash": "c14bca049d30d86e7b4f454023045cfe8d515aca4da57c7e84c0dcd2b1520141"
+        "hash": "27f0afa2dd415a05c9196a6bb52c68bf663d6bf75ff6f5827da87c2afa30a2ba"
       },
       "contracts": {
         "backend/api/api-common.md": "5b18401390f7165af319ca2985f4e58a08471381a66f04fd834e0f03243a31df",
@@ -831,7 +831,7 @@
         "network"
       ],
       "reviewedAt": "2026-11-30",
-      "reason": "P2 登录/协议模块：按 design-v1.0.2 完成绑定孩子 PRD（03）"
+      "reason": "评审修订：03 非首跳、invite_code 语义、notfound 口径一致（03）"
     },
     "parent/04-consent": {
       "scope": "v1",
@@ -847,7 +847,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-04-consent.md",
-        "hash": "e7da54ad193f21f6adc41aeb52f6bb5a7b83041f59926e2c2be2f5abf3da4156"
+        "hash": "af1a2ff6bd9ff70589ac78bd8e020b5e9af280890c0f733c8b733d4ee1fcdaea"
       },
       "contracts": {
         "backend/api/api-common.md": "5b18401390f7165af319ca2985f4e58a08471381a66f04fd834e0f03243a31df"
@@ -859,7 +859,7 @@
         "decline"
       ],
       "reviewedAt": "2026-11-30",
-      "reason": "P2 登录/协议模块：按 design-v1.0.2 完成同意页 PRD（04）"
+      "reason": "评审修订：补撤回授权缺口与错误码区分（04）"
     },
     "parent/05-policy": {
       "scope": "v1",
@@ -875,7 +875,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-05-policy.md",
-        "hash": "cf6268e2baa773ad7749b236047aeb9e1419cc7e8d3391c77373aa71b741b2b7"
+        "hash": "5ea90b9a1013ee4474cf3629853f6df2053579d89f3482964869c984b5bb7abe"
       },
       "contracts": {
         "backend/api/api-common.md": "5b18401390f7165af319ca2985f4e58a08471381a66f04fd834e0f03243a31df"
@@ -886,7 +886,7 @@
         "doc-terms"
       ],
       "reviewedAt": "2026-11-30",
-      "reason": "P2 登录/协议模块：按 design-v1.0.2 完成政策全文 PRD（05）"
+      "reason": "评审修订：正文源/policyVersion 现状、撤回缺口、相册口径（05）"
     }
   }
 }

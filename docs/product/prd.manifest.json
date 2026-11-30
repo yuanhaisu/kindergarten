@@ -115,12 +115,15 @@
       "parent.leave.status_param",
       "parent.auth.login_routing",
       "parent.auth.login_failure_states",
-      "parent.auth.phone_binding_prerequisite",
+      "parent.auth.phone_binding_first_hop",
+      "parent.auth.pending_bind_whitelist",
+      "parent.auth.error_code_collision",
       "parent.consent.three_documents_version",
       "parent.consent.decline_logout",
       "parent.consent.terminal_from_header",
       "parent.consent.gate_error_handling",
       "parent.consent.post_consent_routing",
+      "parent.consent.withdraw_authorization",
       "parent.bind.invite_code_student_no",
       "parent.bind.error_code_mapping",
       "parent.bind.student_no_format",
@@ -129,7 +132,9 @@
       "parent.policy.content_source",
       "parent.policy.update_flow",
       "parent.policy.settings_entry",
-      "parent.policy.doc_anchor_nav"
+      "parent.policy.doc_anchor_nav",
+      "parent.policy.website_version_field",
+      "parent.policy.class_album_share_wording"
     ],
     "weather": "设计稿保留「晴」，生产不新增天气接口、不展示天气。",
     "note": "这些是 P1 试点后确认的 PRD 口径；P2 页面按此写入，契约实现另行排期。"
@@ -257,7 +262,7 @@
       "params": ["consent_required", "current_policy_version"],
       "contract": { "files": ["backend/api/api-common.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "微信静默登录；未勾选协议时显示错误；登录后按 consent_required / 绑定状态分流。品牌 mark 只在登录/账号页出现。"
+      "notes": "微信静默登录；未勾选协议时显示错误；登录后按 consent_required / 绑定状态分流。roles=[] 必须走 bind-parent-phone（#167），03 不能作首跳；设计缺手机号步骤。品牌 mark 只在登录/账号页出现。"
     },
     {
       "id": "parent/03-bind",
@@ -281,7 +286,7 @@
       "params": ["invite_code（承载学号）", "student_no"],
       "contract": { "files": ["backend/api/api-common.md", "backend/api/api-parent/09-student.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "重复绑定是独立错误态（#217）；成功态不显示关系。"
+      "notes": "仅家长角色加绑孩子；待绑定账号调用返回 403/40302；重复绑定是独立错误态（#217）；成功态不显示关系。"
     },
     {
       "id": "parent/04-consent",
@@ -302,7 +307,7 @@
       "params": ["policy_version=v1", "doc=privacy|minor|terms", "from=login|consent"],
       "contract": { "files": ["backend/api/api-common.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "首次进入的同意链路；三份约定分别勾选，全部勾选才可继续。"
+      "notes": "首次进入的同意链路；三份约定分别勾选，全部勾选才可继续；撤回授权无契约端点。"
     },
     {
       "id": "parent/05-policy",
@@ -322,7 +327,7 @@
       "params": ["doc=privacy|minor|terms", "from=login|consent|settings"],
       "contract": { "files": ["backend/api/api-common.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "隐私政策 / 未成年人规则 / 用户协议三份长文；版本 v1，与官网 policyVersion 同步。"
+      "notes": "隐私政策 / 未成年人规则 / 用户协议三份长文；版本 v1；正文在 site.ts（legalDraft），policyVersion 字段缺失；班级相册口径与官网冲突。"
     },
     {
       "id": "parent/06-notice-index",
