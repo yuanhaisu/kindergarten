@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-29",
+  "generatedAt": "2026-11-30",
   "baseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd"
@@ -481,7 +481,7 @@
         "photo"
       ],
       "reviewedAt": "2026-11-30",
-      "reason": "P2 growth/album module: design-v1.0.2 / eadbf0bd"
+      "reason": "P2 growth/album: align top status and refresh generatedAt"
     },
     "parent/12-growth-detail": {
       "scope": "v1",
