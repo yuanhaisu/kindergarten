@@ -30,7 +30,7 @@ const (
 	testBindParent   uint64 = 991304
 	testBindOtherKG  uint64 = 991305
 	testBindOtherCls uint64 = 991306
-	testBindOtherStu uint64 = 991307
+	testBindOtherStu uint64 = 991300
 )
 
 func openBindTestDB(t *testing.T) *gorm.DB {

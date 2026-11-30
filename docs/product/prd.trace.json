@@ -480,10 +480,8 @@
           "AC10"
         ],
         "tc": [
-          "TC-PRN-AUTH-002",
           "TC-PRN-AUTH-003",
-          "TC-PRN-AUTH-004",
-          "TC-PRN-AUTH-005"
+          "TC-PRN-AUTH-004"
         ]
       }
     },
