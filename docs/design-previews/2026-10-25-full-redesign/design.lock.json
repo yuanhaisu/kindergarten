@@ -11,7 +11,7 @@
       "title": "养成星球",
       "tabbar": true,
       "reviewedAt": "2026-12-01",
-      "codeCommit": "0092f8ca-dirty",
+      "codeCommit": "443f1120",
       "reason": "G-01：待绑孩子状态与分流"
     },
     "parent/02-login": {
