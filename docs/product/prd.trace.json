@@ -425,7 +425,7 @@
             "POST /parent/students/bind"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已有",
           "ac": [
             "AC5",
             "AC6"
@@ -475,7 +475,9 @@
           "AC5",
           "AC6",
           "AC7",
-          "AC8"
+          "AC8",
+          "AC9",
+          "AC10"
         ],
         "tc": [
           "TC-PRN-AUTH-002",

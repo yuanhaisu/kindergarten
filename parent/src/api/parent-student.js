@@ -27,11 +27,11 @@ export function fetchStudents() {
   })
 }
 
-export function bindStudent(inviteCode) {
+export function bindStudent(studentNo) {
   return requestWithAuth({
     url: "/parent/students/bind",
     method: "POST",
-    data: { invite_code: inviteCode },
+    data: { student_no: studentNo },
     // 绑定页在输入区原位播报三种失败文案；让 http 层再弹一次全局 toast
     // 会盖掉更准确的分档提示（与 fetchStudents 同一约定）。
     silent: true

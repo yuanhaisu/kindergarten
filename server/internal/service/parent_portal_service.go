@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -25,6 +26,9 @@ var (
 	ErrParentNotFound      = errors.New("PARENT_NOT_FOUND")
 	ErrParentInvalidParams = errors.New("PARENT_INVALID_PARAMS")
 	ErrParentForbidden     = errors.New("PARENT_FORBIDDEN")
+	// BindStudent 需要区分「学号不存在」与「已绑定」：前者让家长换码，后者换码也没用。
+	ErrParentStudentNotFound     = errors.New("PARENT_STUDENT_NOT_FOUND")
+	ErrParentStudentAlreadyBound = errors.New("PARENT_STUDENT_ALREADY_BOUND")
 	// ErrParentReportPeriod 专指成长报告的周期参数不可用（非法 type/date，或 term 没有
 	// 覆盖该日期的学年配置）。与 ErrParentInvalidParams 分开，是为了避免 handler 把
 	// 「报告周期不正确」误报成「请指定学生」。
@@ -32,6 +36,9 @@ var (
 	// ErrParentLeaveNotCancelable 只有待审批请假可撤销；其余状态一律返回该业务错误。
 	ErrParentLeaveNotCancelable = errors.New("PARENT_LEAVE_NOT_CANCELABLE")
 )
+
+// 学号格式与家长端 03 的设计校验一致；后端也要挡，避免空串/超长串进入查询。
+var parentStudentNoPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
 
 type ParentPortalContext struct {
 	UserID         uint64
@@ -122,6 +129,73 @@ func (s *ParentPortalService) ResolveContext(ctx context.Context, userID, kinder
 		}
 	}
 	return pc, nil
+}
+
+// ResolveContextAllowEmpty 与 ResolveContext 同义，但允许家长暂无孩子。
+// 用于首登后的「我绑了哪些孩子」与加绑入口：零孩子时必须返回空列表，而不是 403。
+func (s *ParentPortalService) ResolveContextAllowEmpty(
+	ctx context.Context, userID, kindergartenID uint64, studentID *uint64,
+) (*ParentPortalContext, error) {
+	ur, err := s.roles.FindParentInKindergarten(ctx, userID, kindergartenID)
+	if err != nil || ur == nil {
+		return nil, ErrParentContext
+	}
+	spRows, err := s.parents.ListStudentParentsForUsersInKindergarten(ctx, kindergartenID, []uint64{userID})
+	if err != nil {
+		return nil, err
+	}
+
+	students := make([]domain.Student, 0, len(spRows))
+	relations := make(map[uint64]string, len(spRows))
+	for _, sp := range spRows {
+		if sp.Student != nil {
+			students = append(students, *sp.Student)
+		}
+		relations[sp.StudentID] = string(sp.Relation)
+	}
+
+	var current *domain.Student
+	relation := ""
+	if len(spRows) > 0 && spRows[0].Student != nil {
+		current = spRows[0].Student
+		relation = string(spRows[0].Relation)
+	}
+	if studentID != nil && *studentID != 0 {
+		for i := range spRows {
+			if spRows[i].StudentID == *studentID && spRows[i].Student != nil {
+				current = spRows[i].Student
+				relation = string(spRows[i].Relation)
+				break
+			}
+		}
+	}
+
+	pc := &ParentPortalContext{
+		UserID:         userID,
+		KindergartenID: kindergartenID,
+		CurrentStudent: current,
+		Students:       students,
+		Relation:       relation,
+		Relations:      relations,
+	}
+	if current != nil {
+		if class, err := s.classes.FindByID(ctx, kindergartenID, current.ClassID); err == nil && class != nil {
+			pc.Class = class
+		}
+	}
+	return pc, nil
+}
+
+// ResolveBindContext 是「加绑孩子」的家长上下文：只要求家长角色，不要求已有孩子。
+//
+// ResolveContext 在没有任何 StudentParent 时返回 ErrParentContext；但刚用手机号
+// 绑定的家长账号可能还没有孩子，此时必须允许调用 /parent/students/bind 加绑。
+func (s *ParentPortalService) ResolveBindContext(ctx context.Context, userID, kindergartenID uint64) (*ParentPortalContext, error) {
+	ur, err := s.roles.FindParentInKindergarten(ctx, userID, kindergartenID)
+	if err != nil || ur == nil {
+		return nil, ErrParentContext
+	}
+	return &ParentPortalContext{UserID: userID, KindergartenID: kindergartenID}, nil
 }
 
 // ResolveTaskContext 是任务链路的家长上下文解析：student_id 必填且必须属于该家长。
@@ -3625,29 +3699,50 @@ func (s *ParentPortalService) CreateFeedback(ctx context.Context, pc *ParentPort
 
 // ==================== Student Bind/Unbind ====================
 
-func (s *ParentPortalService) BindStudent(ctx context.Context, pc *ParentPortalContext, inviteCode string) (map[string]any, error) {
-	if strings.TrimSpace(inviteCode) == "" {
+func (s *ParentPortalService) BindStudent(ctx context.Context, pc *ParentPortalContext, studentNo string) (map[string]any, error) {
+	studentNo = strings.TrimSpace(studentNo)
+	if !parentStudentNoPattern.MatchString(studentNo) {
 		return nil, ErrParentInvalidParams
 	}
-	// Find student by invite code (stored as student_no or dedicated field)
 	var student domain.Student
-	if err := s.db.WithContext(ctx).Where("student_no = ? AND kindergarten_id = ?", inviteCode, pc.KindergartenID).First(&student).Error; err != nil {
+	if err := s.db.WithContext(ctx).
+		Where("student_no = ? AND kindergarten_id = ?", studentNo, pc.KindergartenID).
+		First(&student).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, ErrParentNotFound
+			return nil, ErrParentStudentNotFound
 		}
 		return nil, err
 	}
-	// Check not already bound
+
 	var existing int64
-	s.db.WithContext(ctx).Model(&domain.StudentParent{}).Where("student_id = ? AND user_id = ?", student.ID, pc.UserID).Count(&existing)
-	if existing > 0 {
-		return nil, ErrParentInvalidParams
+	if err := s.db.WithContext(ctx).Model(&domain.StudentParent{}).
+		Where("student_id = ? AND user_id = ?", student.ID, pc.UserID).
+		Count(&existing).Error; err != nil {
+		return nil, err
 	}
-	sp := &domain.StudentParent{StudentID: student.ID, UserID: pc.UserID, Relation: "other", IsPrimary: false}
+	if existing > 0 {
+		return nil, ErrParentStudentAlreadyBound
+	}
+
+	sp := &domain.StudentParent{
+		StudentID: student.ID, UserID: pc.UserID,
+		Relation: domain.RelationOther, IsPrimary: false,
+	}
 	if err := s.db.WithContext(ctx).Create(sp).Error; err != nil {
 		return nil, err
 	}
-	return map[string]any{"id": sp.ID, "student_id": student.ID, "student_name": student.Name, "created_at": sp.CreatedAt.UTC().Format(time.RFC3339)}, nil
+
+	className := ""
+	if class, err := s.classes.FindByID(ctx, pc.KindergartenID, student.ClassID); err == nil && class != nil {
+		className = class.Name
+	}
+	return map[string]any{
+		"student": map[string]any{
+			"id": student.ID, "name": student.Name, "avatar": student.Avatar,
+			"class_name": className, "relation": string(domain.RelationOther),
+		},
+		"created_at": sp.CreatedAt.UTC().Format(time.RFC3339),
+	}, nil
 }
 
 func (s *ParentPortalService) UnbindStudent(ctx context.Context, pc *ParentPortalContext, id uint64) error {

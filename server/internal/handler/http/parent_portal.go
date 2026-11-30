@@ -1120,8 +1120,11 @@ func (h *Handler) ParentUpdateStudentProfile(c *gin.Context) {
 	response.OK(c, gin.H{"id": pc.CurrentStudent.ID})
 }
 func (h *Handler) ParentListStudents(c *gin.Context) {
-	pc, ok := h.parentCtx(c)
-	if !ok {
+	pc, err := h.parentPortalSvc.ResolveContextAllowEmpty(
+		c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c), nil,
+	)
+	if err != nil {
+		response.ErrForbidden(c, "未绑定家长身份,请联系管理员")
 		return
 	}
 	out := make([]gin.H, 0, len(pc.Students))
@@ -1130,33 +1133,41 @@ func (h *Handler) ParentListStudents(c *gin.Context) {
 		if s.Class != nil {
 			cn = s.Class.Name
 		}
-		out = append(out, gin.H{"id": s.ID, "name": s.Name, "avatar": s.Avatar, "gender": s.Gender, "class_name": cn, "relation": pc.Relation, "is_current": s.ID == pc.CurrentStudent.ID})
+		out = append(out, gin.H{
+			"id": s.ID, "name": s.Name, "avatar": s.Avatar, "gender": s.Gender,
+			"class_name": cn, "relation": pc.Relations[s.ID],
+			"is_current": pc.CurrentStudent != nil && s.ID == pc.CurrentStudent.ID,
+		})
 	}
 	response.OK(c, gin.H{"list": out})
 }
 func (h *Handler) ParentBindStudent(c *gin.Context) {
-	pc, ok := h.parentCtx(c)
-	if !ok {
+	pc, err := h.parentPortalSvc.ResolveBindContext(
+		c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c),
+	)
+	if err != nil {
+		response.ErrForbidden(c, "未绑定家长身份,请联系管理员")
 		return
 	}
 	var req struct {
-		InviteCode string `json:"invite_code" binding:"required"`
+		StudentNo string `json:"student_no" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.ErrValidation(c, "请输入邀请码")
+		response.ErrValidation(c, "请输入学号")
 		return
 	}
-	data, err := h.parentPortalSvc.BindStudent(c.Request.Context(), pc, req.InviteCode)
+	data, err := h.parentPortalSvc.BindStudent(c.Request.Context(), pc, req.StudentNo)
 	if err != nil {
-		if errors.Is(err, service.ErrParentNotFound) {
-			response.ErrNotFound(c, "未找到该学生，请检查邀请码")
-			return
+		switch {
+		case errors.Is(err, service.ErrParentStudentNotFound):
+			response.ErrNotFound(c, "未找到该学号，请向老师确认")
+		case errors.Is(err, service.ErrParentStudentAlreadyBound):
+			response.ErrConflict(c, "已绑定过该孩子")
+		case errors.Is(err, service.ErrParentInvalidParams):
+			response.ErrValidation(c, "学号格式不正确")
+		default:
+			response.ErrInternal(c, "绑定学生失败")
 		}
-		if errors.Is(err, service.ErrParentInvalidParams) {
-			response.ErrValidation(c, "已绑定或邀请码无效")
-			return
-		}
-		response.ErrInternal(c, "绑定学生失败")
 		return
 	}
 	response.Created(c, data)
