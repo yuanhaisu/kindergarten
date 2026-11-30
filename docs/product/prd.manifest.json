@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generatedAt": "2026-11-29",
   "updatedAt": "2026-11-30",
-  "status": "P2-pickup-module",
+  "status": "P2-leave-module",
   "designBaseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd",
@@ -371,7 +371,7 @@
         { "id": "default", "query": "", "kind": "default" },
         { "id": "empty", "query": "state=empty", "kind": "contract" }
       ],
-      "stateStatus": "inventory",
+      "stateStatus": "notes",
       "params": ["record=<id>", "status=<status>", "demo_state"],
       "contract": { "files": ["backend/api/api-parent/03-leave.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
@@ -390,11 +390,11 @@
         { "id": "default", "query": "", "kind": "default" },
         { "id": "error", "query": "state=error", "kind": "contract" }
       ],
-      "stateStatus": "inventory",
-      "params": ["demo_state"],
+      "stateStatus": "notes",
+      "params": ["from=10", "reason=<prefill>", "demo_state"],
       "contract": { "files": ["backend/api/api-parent/03-leave.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "校验错误态为契约态；提交后回 08/10 链路。"
+      "notes": "校验错误态为契约态；设计提交只 toast，生产应回 08/10 链路。"
     },
     {
       "id": "parent/10-leave-detail",
