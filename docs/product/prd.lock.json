@@ -694,6 +694,86 @@
       ],
       "reviewedAt": "2026-11-30",
       "reason": "P2 pickup: align edit deep link and refresh generatedAt"
+    },
+    "parent/08-leave-index": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/08-leave-index",
+        "hash": "7709760dc3aec6aa71f2ecceb9df35445fa86e91aeb530ed905d735d5adf06ff",
+        "files": {
+          "index.html": "67b91c2c6decbd1ff779b1a71f3344d15484cb7dd4934ccd79a1ff16c49da15a",
+          "styles.css": "eee0502631318624aae927f0fd5f39d6799078ad23ef9e4de31f526dee50c53f",
+          "app.js": "45695c01b29ac96fb1a7bd971e08a4026863061a4dade89b2dc14937c5be398e",
+          "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-08-leave-index.md",
+        "hash": "8c41eb7da347cff2c335f80638b96ec3c4749778537dfdf010547ecc6070f095"
+      },
+      "contracts": {
+        "backend/api/api-parent/03-leave.md": "dbefce3920891c22850ad44604587b3226573cd36378a48e6820dec992a5f8f7"
+      },
+      "states": [
+        "default",
+        "empty"
+      ],
+      "reviewedAt": "2026-11-30",
+      "reason": "P2 leave module: design-v1.0.2 / eadbf0bd"
+    },
+    "parent/09-leave-create": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/09-leave-create",
+        "hash": "fe3171a077b6cba8ac9330e2fffdb7a3bb26cfcf5c19a88dd32ddabeeeb2571e",
+        "files": {
+          "index.html": "07ef68efc588506325ffb7f6efa5c4f2e7a567977ff4be6bc6855617b8eb7025",
+          "styles.css": "9d9ec4b4591172288aef8cf997194308d406a851889bfe53e2855d2693037e0e",
+          "app.js": "2dc79d920c2728b8aab4d09157750a628fcedc3c9af02c7009beed35f5a03f18",
+          "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-09-leave-create.md",
+        "hash": "d7ea6f54a854661460817d43500d0f3d64a4b429125e79a251f21b5c0f589aa9"
+      },
+      "contracts": {
+        "backend/api/api-parent/03-leave.md": "dbefce3920891c22850ad44604587b3226573cd36378a48e6820dec992a5f8f7"
+      },
+      "states": [
+        "default",
+        "error"
+      ],
+      "reviewedAt": "2026-11-30",
+      "reason": "P2 leave module: design-v1.0.2 / eadbf0bd"
+    },
+    "parent/10-leave-detail": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/10-leave-detail",
+        "hash": "605fa70644155b092eab8cbacd67ac6c14d96450f9f858a798c76d2a655ac952",
+        "files": {
+          "index.html": "0ee1e34905a40a43e1b3395f775e889f2f406bea553be6799cd306e31dd9a443",
+          "styles.css": "80c084bff467d5b341f3f982b9191fc74281ceec7a46a264b240bbcc9c684c00",
+          "app.js": "087b93280b81ad9b0b48be96ae9b8426325ee6aed0745e69fce6aa6d650d79af",
+          "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-10-leave-detail.md",
+        "hash": "f7e9f7c963d8e3ec8837dd31e66c3345616ecdea85ffeca75b30ccac92672c4f"
+      },
+      "contracts": {
+        "backend/api/api-parent/03-leave.md": "dbefce3920891c22850ad44604587b3226573cd36378a48e6820dec992a5f8f7"
+      },
+      "states": [
+        "default",
+        "cancelled",
+        "approved",
+        "rejected"
+      ],
+      "reviewedAt": "2026-11-30",
+      "reason": "P2 leave module: design-v1.0.2 / eadbf0bd"
     }
   }
 }

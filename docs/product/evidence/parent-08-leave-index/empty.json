@@ -1,0 +1,78 @@
+{
+  "title": "请假记录 · 养成星球",
+  "h1": [
+    "请假"
+  ],
+  "h2": [
+    "因发烧请假一天",
+    "咳嗽加重，在家休养两天",
+    "回老家给外婆过生日",
+    "还没有请假记录"
+  ],
+  "h3": [],
+  "bodyText": "10:20 乐乐 · 小一班 请假 新建 还没有请假记录 需要请假时，提前在这里提交申请 新建请假",
+  "links": [],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "",
+      "disabled": false,
+      "ariaLabel": "返回"
+    },
+    {
+      "tag": "button",
+      "text": "新建",
+      "disabled": false,
+      "ariaLabel": null
+    },
+    {
+      "tag": "button",
+      "text": "新建请假",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 乐乐 · 小一班 请假 新建 还没有请假记录 需要请假时，提前在这里提交申请 新建请假"
+    },
+    {
+      "tag": "header",
+      "text": "乐乐 · 小一班"
+    },
+    {
+      "tag": "button",
+      "text": ""
+    },
+    {
+      "tag": "h1",
+      "text": "请假"
+    },
+    {
+      "tag": "button",
+      "text": "新建"
+    },
+    {
+      "tag": "section",
+      "text": "还没有请假记录 需要请假时，提前在这里提交申请 新建请假"
+    },
+    {
+      "tag": "button",
+      "text": "新建请假"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/08-leave-index/index.html?state=empty",
+  "state": {
+    "id": "empty",
+    "query": "state=empty",
+    "kind": "contract"
+  },
+  "screenshot": "docs/product/evidence/parent-08-leave-index/empty.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}
