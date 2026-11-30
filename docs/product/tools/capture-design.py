@@ -73,6 +73,14 @@ def capture_state(page, design: str, state: dict, out_dir: Path) -> dict:
     page.goto(url, wait_until="load")
     page.wait_for_timeout(800)
 
+    # Dynamic states (no URL query) record the interaction that reaches them.
+    for action in state.get("actions") or []:
+        selector = action.get("click")
+        if not selector:
+            raise ValueError(f"unsupported action in {state['id']}: {action}")
+        page.click(selector)
+        page.wait_for_timeout(int(action.get("wait_ms", 300)))
+
     data = page.evaluate(
         """(keyAttrs) => {
           const clean = (s) => (s || '').replace(/\\s+/g, ' ').trim();
