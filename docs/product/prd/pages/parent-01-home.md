@@ -8,7 +8,7 @@
 
 家长打开小程序的第一屏，也是底部 tab 第 1 个。用户目标是在 3 秒内回答三件事：孩子在园是否正常、今晚有没有要做的任务、有没有待我确认的通知。页面不是信息流首页，不承担搜索、轮播、排行或运营位。
 
-手机号未绑定（家长角色但账号尚未并入预创建账号）时，首屏替换为手机号绑定卡；授权成功后已有孩子回首页，零孩子进 03 绑孩子。
+手机号未绑定（家长角色但账号尚未并入预创建账号）时，首屏替换为手机号绑定卡；授权成功后已有孩子回首页，零孩子展示「去绑孩子」卡并进 03 绑孩子。从 03 返回时若仍零孩子，继续展示去绑孩子卡，不得重新要求手机号授权。
 
 演示时钟固定为 **2026-11-12（周四）**；页面上的「今天 / 昨天 / 截止」都相对这一时钟，不是真实系统日期。
 
@@ -51,6 +51,8 @@
 **手机号未绑定态**（`?state=phone-required`）：页头 H1 改为「你好，家长」；孩子卡/快捷入口/今晚任务/最新动态整体替换为一张绑定卡：
 图标 + 标题「绑定手机号以查看孩子信息」+ 说明「园所已为你创建家长账号。授权微信手机号后，系统会自动匹配孩子的在园信息。」+ 隐私说明 + 主按钮「微信手机号一键授权」+ 帮助文案。失败时（`?state=phone-error`）在按钮下方显示错误行。底部 tab 保留，首页仍激活。
 
+**待绑孩子态**（`?state=child-required`）：同一张卡，标题改为「绑定孩子以查看在园信息」，说明「手机号已验证。请用班级老师提供的学号绑定孩子…」，主按钮「去绑定孩子」，隐藏手机号隐私说明，帮助改为学号说明。
+
 不出现：搜索框、Banner 轮播、营销文案、排行榜、积分入口。
 
 ## 4. 字段
@@ -81,6 +83,7 @@
 | 手机号卡 | 标题/说明/隐私 | 绑定手机号以查看孩子信息… | 静态 | 设计 |
 | 手机号卡 | 授权按钮 | `微信手机号一键授权` | `wx.getPhoneNumber` → `wx_phone_code` | 已有 |
 | 手机号卡 | 错误行 | `未找到匹配的家长信息…` | `bind-parent-phone` 40030/40031 message | 已有 |
+| 待绑孩子卡 | 标题/说明/按钮 | `绑定孩子以查看在园信息` / `去绑定孩子` | 客户端状态 | 设计 |
 | tab | 4 个标签 | `首页 / 成长 / 接送 / 我的` | 静态 | 已有 |
 
 ### 4.2 控件
@@ -93,6 +96,7 @@
 | 「全部」 | `<a>` | 是 | `nav.js` → 06 |
 | 底部 tab 4 项 | `<a>` | 是 | `nav.js` → 11/17/31；首页当前项 |
 | 手机号授权按钮 | `<button open-type="getPhoneNumber">` | 是 | `wx.getPhoneNumber` 返回 `wx_phone_code`；绑定中禁用并显示「正在打开微信授权…」 |
+| 「去绑定孩子」 | `<button>` | 是 | 零孩子态 → `03-bind` |
 | 头像/孩子卡 | 非交互 | 否 | 无切换孩子入口；切换在 31 |
 
 > `tonight` 是展示变体，不是契约状态；默认等价于 `pending`。手机号未绑定态是契约状态；其余加载失败行为 `[TBC]`。
@@ -107,6 +111,7 @@
 | 通知已确认 | `demo_state=notice.flu-vaccine=confirmed` | 角标数字减 1；0 时隐藏，读屏文案变「没有待我确认的通知」 | `app.js:31-48` |
 | 手机号未绑定 | `?state=phone-required` | H1「你好，家长」；仅绑定卡；正常首页内容隐藏 | `evidence/parent-01-home/phone-required.json` |
 | 手机号绑定失败 | `?state=phone-error` | 绑定卡 + 错误行「未找到匹配的家长信息…」+ 联系老师 | `phone-error.json` |
+| 待绑孩子 | `?state=child-required` | 同卡：标题「绑定孩子以查看在园信息」+ 去绑定孩子 | `evidence/parent-01-home/child-required.json` |
 
 > `tonight` 是展示变体，不是契约状态；默认等价于 `pending`。手机号未绑定/失败是契约状态；首页概览其它加载失败仍未设计态，行为 `[TBC]`。
 
@@ -138,6 +143,7 @@
 6. **日期是演示时钟。** 眉题、截止、动态时间都以 `2026-11-12` 为基准；生产必须用服务端时间。
 7. **手机号门禁**：首页概览返回未绑定（403/`roles=[]`）时进入 `phone-required`，只展示绑定卡；不得同时渲染孩子卡/快捷/任务/动态，也不得把 403 当网络错误重试。
 8. **绑定成功分流**：`bind-parent-phone` 返回新 token 后先落盘；`GET /parent/students` 为空进 03，有孩子回 01。40030（code 无效）给重试，40031（手机号未录入）提示联系管理员/老师，不循环授权。
+9. **零孩子回退**：手机号已绑定但孩子列表仍为空时，首页展示「去绑孩子」卡；从 03 返回若仍未绑定孩子，不得重新出现手机号授权卡。
 
 ## 8. 接口映射与缺口
 
@@ -177,6 +183,7 @@
 - [ ] AC10：`?state=phone-required` 只展示绑定卡（图标/标题/说明/隐私/授权按钮/帮助），H1「你好，家长」，孩子卡/快捷/任务/动态隐藏。
 - [ ] AC11：`?state=phone-error` 在绑定卡内显示 40031 错误行与联系老师提示；按钮仍可重试。
 - [ ] AC12：授权成功后 token 落盘；有孩子回 01，零孩子进 03（生产路由，G-01）。
+- [ ] AC13：零孩子时首页展示「去绑孩子」；从 03 返回仍零孩子时继续展示该卡，不再出现手机号授权卡。
 
 ## 10. 待决 / TBC
 
@@ -192,7 +199,7 @@
 
 ## 11. 证据
 
-- DOM/状态：`docs/product/evidence/parent-01-home/{default,tonight-submitted,tonight-waiting,phone-required,phone-error}.json`
+- DOM/状态：`docs/product/evidence/parent-01-home/{default,tonight-submitted,tonight-waiting,phone-required,phone-error,child-required}.json`
 - 截图：同目录 `*.png`
 - 行为源码：`parent-chosen/01-home/app.js`、`_shared/nav.js`、`_shared/demo-state.js`、`_shared/demo-fixtures.js`
-- 契约：`backend/api/api-parent/01-home.md`、`backend/api/api-parent/02-notice.md`、`backend/api/api-parent/06-task.md`
+- 契约：`backend/api/api-common.md`（手机号绑定）、`backend/api/api-parent/01-home.md`、`backend/api/api-parent/02-notice.md`、`backend/api/api-parent/06-task.md`

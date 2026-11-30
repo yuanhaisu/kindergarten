@@ -223,10 +223,11 @@
         { "id": "tonight-submitted", "query": "tonight=submitted", "kind": "v1" },
         { "id": "tonight-waiting", "query": "tonight=waiting", "kind": "v1" },
         { "id": "phone-required", "query": "state=phone-required", "kind": "review" },
-        { "id": "phone-error", "query": "state=phone-error", "kind": "review" }
+        { "id": "phone-error", "query": "state=phone-error", "kind": "review" },
+        { "id": "child-required", "query": "state=child-required", "kind": "review" }
       ],
       "stateStatus": "notes",
-      "params": ["from=01", "record=tableware", "tonight=pending|submitted|waiting", "state=phone-required|phone-error", "demo_state"],
+      "params": ["from=01", "record=tableware", "tonight=pending|submitted|waiting", "state=phone-required|phone-error|child-required", "demo_state"],
       "contract": { "files": ["backend/api/api-common.md", "backend/api/api-parent/01-home.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "in-progress", "ids": ["TC-PRN-AUTH-002"] },
       "notes": "tab 1；通知与成长入口带 from/record；通知角标读 demo_state；手机号未绑定时展示 phone-required，失败态展示 phone-error。"

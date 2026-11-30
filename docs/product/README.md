@@ -2,7 +2,7 @@
 
 - 日期：2026-11-29（2026-12-01 补 G-01 手机号状态）
 - 设计基线：`design-v1.0.2` / `eadbf0bd`（含 08b 通知 207 发送失败文案修复；01 首页 G-01 手机号状态为局部补充）
-- 状态：**P0-P2 完成：家长 29/29 页、老师 8/8 页；185 个设计状态；lock 覆盖 37 页**
+- 状态：**P0-P2 完成：家长 29/29 页、老师 8/8 页；186 个设计状态；lock 覆盖 37 页**
 - P3：CI 已挂「产品 PRD 一致性检查」（`npm run prd:check`，strict）
 - P4：追溯矩阵 `prd.trace.json` 已挂 CI（`npm run prd:trace:check`）
 - v1 试点范围与 GAP 处置：`pilot-scope.md`（草案，待产品确认）
@@ -240,7 +240,7 @@
 - 两条链：
   - **P → I → backend/api**：P 是 manifest 页面；I 是 PRD §8 接口映射表的每一行；API 必须在 `backend/api/` 中找到同方法同路径。
   - **P → AC → TC**：AC 来自 PRD §9；TC 引用 `docs/tests/` 现有编号（含 `PARENT_TEST_CASES.md` 与 `TEACHER_TEST_CASES.md`）。
-- 当前覆盖：**37 页 / 170 个交互（138 mapped / 32 gap）/ 285 条 AC / 197 个 TC 引用（32 页）**；交互级 AC 首批 **11/170**（绑孩子、同意、通知确认、老师通知详情、任务创建）。04/05/15/16/32 暂无 TC，如实留空。
+- 当前覆盖：**37 页 / 170 个交互（138 mapped / 32 gap）/ 286 条 AC / 197 个 TC 引用（32 页）**；交互级 AC 首批 **11/170**（绑孩子、同意、通知确认、老师通知详情、任务创建）。04/05/15/16/32 暂无 TC，如实留空。
 - CI 在「产品 PRD 一致性检查」job 中追加 `npm run prd:trace:check`：PRD §8/§9 与矩阵不一致、API 不在契约、TC 编号不存在都会失败。
 - 生成后需与 `prd.lock.json` 一起提交；PRD 改动流程：`prd:accept` → 编辑 `prd.trace-map.json`（如需）→ `prd:trace` → 提交。
 

@@ -10,17 +10,17 @@
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/01-home",
-        "hash": "ca7b9009fb94374512820374d2ae8b77eda80b9ff5c4a8541c4fd32323229b4e",
+        "hash": "34660f746d0882cc62e26bbc9919c5a3b88f126461008212de420ce97bce06ac",
         "files": {
           "index.html": "f88aead601e7309229dd6ec272fccb02eb1a98bf50807c000d82b5ff7a519592",
           "styles.css": "3494872dd8437c5858a03050c38f3b2d5842d916e891b5eff5cb974a07275957",
-          "app.js": "cd3766218653d4e12949c5a5d4fa01d283b1d57c7ae508633259cdac46cb30f3",
+          "app.js": "01538705d213724d786b0c4bca599a188b6baaf86a76008288521612e5fda267",
           "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
         }
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-01-home.md",
-        "hash": "af3ced44f71e85b85f6e79e08c152ac56cbbb50262d74ce646df3c22993447db"
+        "hash": "54c2824cbbe756e8fb0aeaab1443db83dad338ec30af49e526edef1db45b61bf"
       },
       "contracts": {
         "backend/api/api-common.md": "5b18401390f7165af319ca2985f4e58a08471381a66f04fd834e0f03243a31df",
@@ -31,10 +31,11 @@
         "tonight-submitted",
         "tonight-waiting",
         "phone-required",
-        "phone-error"
+        "phone-error",
+        "child-required"
       ],
       "reviewedAt": "2026-11-30",
-      "reason": "G-01：01 首页手机号绑定状态、字段与路由"
+      "reason": "G-01：待绑孩子状态、AC13、PRD 契约列表"
     },
     "parent/06-notice-index": {
       "scope": "v1",
