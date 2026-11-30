@@ -235,18 +235,18 @@
 ## P4 追溯（2026-11-30）
 
 - 矩阵：`prd.trace.json`，由 `npm run prd:trace` 从 PRD 生成，**禁止手改**。
+- 可编辑映射：`prd.trace-map.json`（页面级 TC、交互级 AC）；改这里后重新生成矩阵。
 - 两条链：
   - **P → I → backend/api**：P 是 manifest 页面；I 是 PRD §8 接口映射表的每一行；API 必须在 `backend/api/` 中找到同方法同路径。
-  - **P → AC → TC**：AC 来自 PRD §9；TC 引用 `docs/tests/` 现有编号。
-- 当前覆盖：**37 页 / 169 个交互（137 mapped / 32 gap）/ 280 条 AC / 119 个 TC 引用（24 页）**。老师端与 04/05/15/16/32 暂无 TC，如实留空。
+  - **P → AC → TC**：AC 来自 PRD §9；TC 引用 `docs/tests/` 现有编号（含 `PARENT_TEST_CASES.md` 与 `TEACHER_TEST_CASES.md`）。
+- 当前覆盖：**37 页 / 169 个交互（137 mapped / 32 gap）/ 280 条 AC / 198 个 TC 引用（32 页）**；交互级 AC 首批 **12/169**（绑孩子、同意、通知确认、老师通知详情、任务创建）。04/05/15/16/32 暂无 TC，如实留空。
 - CI 在「产品 PRD 一致性检查」job 中追加 `npm run prd:trace:check`：PRD §8/§9 与矩阵不一致、API 不在契约、TC 编号不存在都会失败。
-- 交互级 `ac` 数组预留；当前验收追溯粒度是页面级 AC/TC。
-- 生成后需与 `prd.lock.json` 一起提交；PRD 改动流程：`prd:accept` → `prd:trace` → 提交两者。
+- 生成后需与 `prd.lock.json` 一起提交；PRD 改动流程：`prd:accept` → 编辑 `prd.trace-map.json`（如需）→ `prd:trace` → 提交。
 
 ## 还没做（后续阶段）
 
 1. **契约实现**：各页 `[GAP]` 按优先级排期；PRD 页面不再新增。
-2. **交互级 AC/TC 细化**：如需把每条 I 精确映射到单条 AC/TC，再扩展 `interactions[].ac` 与 `[].tc`。
+2. **交互级 AC/TC 细化**：首批 12 条交互已映射 AC，其余交互的精确 AC/TC 映射继续在 `prd.trace-map.json` 补充。
 
 ## 来源
 
