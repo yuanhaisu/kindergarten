@@ -172,7 +172,6 @@
       "parent.messages.empty_cta",
       "parent.messages.unread_scope",
       "parent.profile.relation_label",
-      "parent.profile.child_switch",
       "parent.profile.semester_stats",
       "parent.profile.settings_summary",
       "parent.profile.version_source",
@@ -289,7 +288,7 @@
       ],
       "stateStatus": "notes",
       "params": ["state=switch|about", "demo_state"],
-      "contract": { "files": ["backend/api/api-common.md", "backend/api/api-parent/09-student.md"], "status": "todo" },
+      "contract": { "files": ["backend/api/api-common.md", "backend/api/api-parent/01-home.md", "backend/api/api-parent/09-student.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
       "notes": "tab 4；切换孩子与关于为评审补充态；v1 不展示积分/成长报告/反馈入口；编辑账号/退出登录是死控件。"
     },

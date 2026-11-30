@@ -1041,10 +1041,11 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-31-profile.md",
-        "hash": "499ad6a1ad557cbacbec3f5f10d1b557e7307788d1a45a6d5d1819b01307653c"
+        "hash": "58dcdbee685b2b6abf511c0b729031854aa96d54c1c93d147fe6bbf61359cf5b"
       },
       "contracts": {
         "backend/api/api-common.md": "5b18401390f7165af319ca2985f4e58a08471381a66f04fd834e0f03243a31df",
+        "backend/api/api-parent/01-home.md": "8f0c8f5b043878d53df4dc8e91e322caf6dd441ba02c4b10400eb682fa662396",
         "backend/api/api-parent/09-student.md": "7f5dd651d535785b14b768cb74ff1f82a9f4f428fd217116e1139a608e6b5afd"
       },
       "states": [
@@ -1053,7 +1054,7 @@
         "about"
       ],
       "reviewedAt": "2026-11-30",
-      "reason": "P2 档案与设置：按 design-v1.0.2 完成我的 PRD（31）"
+      "reason": "评审修订：切换孩子映射 PUT /parent/home/switch-student（31）"
     },
     "parent/32-unavailable": {
       "scope": "v1",
