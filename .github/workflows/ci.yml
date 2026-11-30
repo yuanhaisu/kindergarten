@@ -169,17 +169,17 @@ jobs:
           go run ./cmd/dbcheck user_consents
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM payments LIKE 'idempotency_key'" | grep -q idempotency_key
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM commission_ledger LIKE 'reversed_amount_cents'" | grep -q reversed_amount_cents
-      # DB-backed 商业/开通测试（订单确认、收款、授权、平台开通）只在有真实库时才有意义。
-      # 复用上面已迁移到最新的干净库，不引入第二套流水线。
-      # 这里按测试名选取商业域用例：仓库里另有一批历史用例假设开发库存在 kg 4 / class 6
-      # 等固定数据，在干净库上会因外键失败；新增商业用例请沿用这些前缀，才能进这道门禁。
-      - name: DB-backed commercial tests (race)
+      # DB-backed 商业/开通测试 + 家长绑定回归（订单确认、收款、授权、平台开通、加绑孩子）
+      # 只在有真实库时才有意义。复用上面已迁移到最新的干净库，不引入第二套流水线。
+      # 这里按测试名选取用例：仓库里另有一批历史用例假设开发库存在 kg 4 / class 6
+      # 等固定数据，在干净库上会因外键失败；新增 DB 用例请沿用这些前缀，才能进这道门禁。
+      - name: DB-backed commercial + parent bind tests (race)
         working-directory: server
         timeout-minutes: 30
         run: |
           set -o pipefail
           go test ./internal/repository ./internal/service -race -p 1 -count=1 -timeout 15m -v \
-            -run '^(TestBilling|TestPayment|TestOrder|TestEntitlement|TestCommission|TestPlan_|TestPlanTier|TestPlatform|TestSubscription|TestCommercial|TestActiveStudentCount|TestDeriveOrderStatus|TestCancelGuard)' \
+            -run '^(TestBilling|TestPayment|TestOrder|TestEntitlement|TestCommission|TestPlan_|TestPlanTier|TestPlatform|TestSubscription|TestCommercial|TestActiveStudentCount|TestDeriveOrderStatus|TestCancelGuard|TestParentBindStudent)' \
             2>&1 | tee "$RUNNER_TEMP/db-tests.log"
       # 这些测试在缺少 configs/app.ini、DSN 或独立测试库时会 t.Skip。跳过等于没有门禁。
       # 只匹配「缺库/缺配置」的具体原因（数据依赖的合法跳过不在此列），
@@ -201,7 +201,9 @@ jobs:
             TestOrderCreate_SameDayPayDueAtAllowed \
             TestOrderCreate_RejectsZeroAmount \
             TestPlan_ZeroPriceCreateRejected \
-            TestPlatformOnboard_ReusesExistingParentAccount; do
+            TestPlatformOnboard_ReusesExistingParentAccount \
+            TestParentBindStudent_NoExistingChildren \
+            TestParentBindStudent_ErrorsAreDistinct; do
             if ! grep -q "^--- PASS: $name " "$RUNNER_TEMP/db-tests.log"; then
               echo "::error::关键 DB 用例 $name 未执行或未通过"
               exit 1

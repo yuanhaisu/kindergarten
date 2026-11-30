@@ -29,7 +29,7 @@
 |-------|------|---|------|------|
 | TC-PRN-AUTH-001 | 静默登录-App启动自动登录 | P0 | MP | 🔲 |
 | TC-PRN-AUTH-002 | 手机号绑定 | P0 | FUNC | 🔲 |
-| TC-PRN-AUTH-003 | 邀请码绑定学生 | P0 | FUNC | 🔲 |
+| TC-PRN-AUTH-003 | 学号绑定学生 | P0 | FUNC | 🔲 |
 | TC-PRN-AUTH-004 | 绑定多个学生 | P1 | FUNC | 🔲 |
 | TC-PRN-AUTH-005 | 解绑学生 | P1 | FUNC | 🔲 |
 | TC-PRN-AUTH-006 | Token 自动刷新 | P0 | MP | 🔲 |

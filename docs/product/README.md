@@ -41,8 +41,8 @@
                "actions": [{ "click": "<selector>", "wait_ms": 300 }] }],
   "stateStatus": "inventory | notes | frozen",
   "params": ["from=01", "record=tableware", "demo_state"],
-  "contract": { "files": ["backend/api/..."], "status": "todo|baseline-frozen|hidden-frozen|none" },
-  "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo|frozen|not-in-v1", "ids": [] },
+  "contract": { "files": ["backend/api/..."], "status": "todo|done|baseline-frozen|hidden-frozen|none" },
+  "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo|in-progress|frozen|not-in-v1", "ids": [] },
   "notes": "页面边界与跨页语义"
 }
 ```
@@ -240,7 +240,7 @@
 - 两条链：
   - **P → I → backend/api**：P 是 manifest 页面；I 是 PRD §8 接口映射表的每一行；API 必须在 `backend/api/` 中找到同方法同路径。
   - **P → AC → TC**：AC 来自 PRD §9；TC 引用 `docs/tests/` 现有编号（含 `PARENT_TEST_CASES.md` 与 `TEACHER_TEST_CASES.md`）。
-- 当前覆盖：**37 页 / 169 个交互（137 mapped / 32 gap）/ 282 条 AC / 198 个 TC 引用（32 页）**；交互级 AC 首批 **11/169**（绑孩子、同意、通知确认、老师通知详情、任务创建）。04/05/15/16/32 暂无 TC，如实留空。
+- 当前覆盖：**37 页 / 169 个交互（137 mapped / 32 gap）/ 282 条 AC / 196 个 TC 引用（32 页）**；交互级 AC 首批 **11/169**（绑孩子、同意、通知确认、老师通知详情、任务创建）。04/05/15/16/32 暂无 TC，如实留空。
 - CI 在「产品 PRD 一致性检查」job 中追加 `npm run prd:trace:check`：PRD §8/§9 与矩阵不一致、API 不在契约、TC 编号不存在都会失败。
 - 生成后需与 `prd.lock.json` 一起提交；PRD 改动流程：`prd:accept` → 编辑 `prd.trace-map.json`（如需）→ `prd:trace` → 提交。
 

@@ -1,12 +1,12 @@
 // 绑定孩子的失败分档。
 //
 // 后端三条失败语义（server/internal/handler/http/parent_portal.go#ParentBindStudent）：
-//   404 / 40400 未找到该学号   → 让用户改码重填才有意义
+//   404 / 40400 学号无效       → 让用户改码重填才有意义
 //   409 / 40900 已绑定过该孩子 → 清空输入并不能解决问题，不给「重新填写」
 //   422 / 42200 学号格式错误   → 输入本身不合法，不给「重新填写」
 //   其他         绑定学生失败   → 保留输入，可直接重试
 
-const NOT_FOUND = "未找到该学号，请向老师确认"
+const NOT_FOUND = "学号无效，请向老师确认孩子的学号后重新输入。"
 const ALREADY_BOUND = "已绑定过该孩子"
 const INVALID = "学号格式不正确"
 const INTERNAL = "绑定学生失败"

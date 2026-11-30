@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "ac2bf88b39c290e5a214ed716499aa27a961829fdd834686ca000dd6c5f343eb",
+  "supportHash": "94384c1bcedb22d6f84efa34475fb3ef32189f042d4ea440293d435dbdf86013",
   "supportReviewedAt": "2026-11-30",
-  "supportReason": "Wave 1 G-03：parent bind API/error utils 更新",
+  "supportReason": "Wave 1 跟进：绑定错误注释对齐",
   "pages": {
     "parent/01-home": {
       "source": "parent/src/pages/index/index.vue",
@@ -27,12 +27,12 @@
     "parent/03-bind": {
       "source": "parent/src/pages/auth/bind.vue",
       "sha256": "0c951077f85f8a1e88e4460d4d7f186973e5147003bf83f0ff50f5b06960a6ec",
-      "depsSha": "95a8568a84231c81940851e9048e81a8ce7a0e54fe00de22d31a6e391c3eb335",
+      "depsSha": "c2a9e649037a8043cdf40f2f9da17747ce63b35f823b403f0e5b2458d5507022",
       "title": "绑定孩子",
       "tabbar": false,
       "reviewedAt": "2026-11-30",
-      "codeCommit": "1e2a338c",
-      "reason": "Wave 1 G-03：学号绑定契约与错误分档"
+      "codeCommit": "4128a869",
+      "reason": "Wave 1 跟进：绑定错误注释对齐"
     },
     "parent/04-notice-index": {
       "source": "parent/src/pages/notice/index.vue",
