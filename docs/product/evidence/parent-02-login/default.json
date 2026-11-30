@@ -1,0 +1,91 @@
+{
+  "title": "养成星球 · 登录",
+  "h1": [
+    "孩子的每一天 都值得被看见"
+  ],
+  "h2": [],
+  "h3": [],
+  "bodyText": "10:20 养成星球 · NURTURE PLANET 孩子的每一天 都值得被看见 家园沟通、成长记录与接送，都在这一个地方。 微信一键登录 我已阅读并同意《隐私政策》《未成年人个人信息保护规则》与《用户协议》 遇到问题？请联系园所老师协助绑定",
+  "links": [
+    {
+      "text": "隐私政策",
+      "href": "../05-policy/index.html?doc=privacy&from=login",
+      "ariaLabel": null
+    },
+    {
+      "text": "未成年人个人信息保护规则",
+      "href": "../05-policy/index.html?doc=minor&from=login",
+      "ariaLabel": null
+    },
+    {
+      "text": "用户协议",
+      "href": "../05-policy/index.html?doc=terms&from=login",
+      "ariaLabel": null
+    }
+  ],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "微信一键登录",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "inputs": [
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "name": null,
+      "placeholder": null,
+      "value": "on",
+      "disabled": false,
+      "ariaLabel": null
+    }
+  ],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 养成星球 · NURTURE PLANET 孩子的每一天 都值得被看见 家园沟通、成长记录与接送，都在这一个地方。 微信一键登录 我已阅读并同意《隐私政策》《未成年人个人信息保护规则》与《用户协议》 遇到问题？请联系园所老师协助绑定"
+    },
+    {
+      "tag": "section",
+      "text": "养成星球 · NURTURE PLANET 孩子的每一天 都值得被看见 家园沟通、成长记录与接送，都在这一个地方。"
+    },
+    {
+      "tag": "h1",
+      "text": "孩子的每一天 都值得被看见"
+    },
+    {
+      "tag": "p",
+      "text": "家园沟通、成长记录与接送，都在这一个地方。"
+    },
+    {
+      "tag": "section",
+      "text": "微信一键登录 我已阅读并同意《隐私政策》《未成年人个人信息保护规则》与《用户协议》"
+    },
+    {
+      "tag": "button",
+      "text": "微信一键登录"
+    },
+    {
+      "tag": "div",
+      "text": "我已阅读并同意《隐私政策》《未成年人个人信息保护规则》与《用户协议》"
+    },
+    {
+      "tag": "p",
+      "text": "遇到问题？请联系园所老师协助绑定"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/02-login/index.html",
+  "state": {
+    "id": "default",
+    "query": "",
+    "kind": "default"
+  },
+  "screenshot": "docs/product/evidence/parent-02-login/default.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

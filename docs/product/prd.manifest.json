@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generatedAt": "2026-11-29",
   "updatedAt": "2026-11-30",
-  "status": "P2-leave-module",
+  "status": "P2-login-consent",
   "designBaseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd",
@@ -112,7 +112,24 @@
       "parent.leave.max_days",
       "parent.leave.submitter",
       "parent.leave.review_remark",
-      "parent.leave.status_param"
+      "parent.leave.status_param",
+      "parent.auth.login_routing",
+      "parent.auth.login_failure_states",
+      "parent.auth.phone_binding_prerequisite",
+      "parent.consent.three_documents_version",
+      "parent.consent.decline_logout",
+      "parent.consent.terminal_from_header",
+      "parent.consent.gate_error_handling",
+      "parent.consent.post_consent_routing",
+      "parent.bind.invite_code_student_no",
+      "parent.bind.error_code_mapping",
+      "parent.bind.student_no_format",
+      "parent.bind.scan_binding",
+      "parent.bind.multi_child_switch",
+      "parent.policy.content_source",
+      "parent.policy.update_flow",
+      "parent.policy.settings_entry",
+      "parent.policy.doc_anchor_nav"
     ],
     "weather": "设计稿保留「晴」，生产不新增天气接口、不展示天气。",
     "note": "这些是 P1 试点后确认的 PRD 口径；P2 页面按此写入，契约实现另行排期。"
@@ -233,13 +250,14 @@
       "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/02-login",
       "scope": "v1",
       "states": [
-        { "id": "default", "query": "", "kind": "default" }
+        { "id": "default", "query": "", "kind": "default" },
+        { "id": "need-consent", "query": "state=need-consent", "kind": "review" }
       ],
-      "stateStatus": "inventory",
-      "params": [],
+      "stateStatus": "notes",
+      "params": ["consent_required", "current_policy_version"],
       "contract": { "files": ["backend/api/api-common.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "静默登录入口；品牌 mark 只在登录/账号页出现。"
+      "notes": "微信静默登录；未勾选协议时显示错误；登录后按 consent_required / 绑定状态分流。品牌 mark 只在登录/账号页出现。"
     },
     {
       "id": "parent/03-bind",
@@ -253,11 +271,15 @@
       "states": [
         { "id": "default", "query": "", "kind": "default" },
         { "id": "bound", "query": "state=bound", "kind": "review" },
-        { "id": "success", "query": "state=success", "kind": "review" }
+        { "id": "success", "query": "state=success", "kind": "review" },
+        { "id": "invalid", "query": "state=invalid", "kind": "review" },
+        { "id": "error", "query": "state=error", "kind": "review" },
+        { "id": "notfound", "query": "state=notfound", "kind": "review" },
+        { "id": "network", "query": "state=network", "kind": "review" }
       ],
-      "stateStatus": "inventory",
-      "params": [],
-      "contract": { "files": ["backend/api/api-common.md"], "status": "todo" },
+      "stateStatus": "notes",
+      "params": ["invite_code（承载学号）", "student_no"],
+      "contract": { "files": ["backend/api/api-common.md", "backend/api/api-parent/09-student.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
       "notes": "重复绑定是独立错误态（#217）；成功态不显示关系。"
     },
@@ -271,13 +293,16 @@
       "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/04-consent",
       "scope": "v1",
       "states": [
-        { "id": "default", "query": "", "kind": "default" }
+        { "id": "default", "query": "", "kind": "default" },
+        { "id": "partial", "query": "state=partial", "kind": "review" },
+        { "id": "all", "query": "state=all", "kind": "review" },
+        { "id": "decline", "query": "state=decline", "kind": "review" }
       ],
-      "stateStatus": "inventory",
-      "params": [],
+      "stateStatus": "notes",
+      "params": ["policy_version=v1", "doc=privacy|minor|terms", "from=login|consent"],
       "contract": { "files": ["backend/api/api-common.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "首次进入的同意链路。"
+      "notes": "首次进入的同意链路；三份约定分别勾选，全部勾选才可继续。"
     },
     {
       "id": "parent/05-policy",
@@ -289,13 +314,15 @@
       "design": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/05-policy",
       "scope": "v1",
       "states": [
-        { "id": "default", "query": "", "kind": "default" }
+        { "id": "default", "query": "", "kind": "default" },
+        { "id": "doc-minor", "query": "doc=minor", "kind": "review" },
+        { "id": "doc-terms", "query": "doc=terms", "kind": "review" }
       ],
-      "stateStatus": "inventory",
-      "params": [],
+      "stateStatus": "notes",
+      "params": ["doc=privacy|minor|terms", "from=login|consent|settings"],
       "contract": { "files": ["backend/api/api-common.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "长文页，无业务动作。"
+      "notes": "隐私政策 / 未成年人规则 / 用户协议三份长文；版本 v1，与官网 policyVersion 同步。"
     },
     {
       "id": "parent/06-notice-index",

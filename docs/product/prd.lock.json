@@ -774,6 +774,119 @@
       ],
       "reviewedAt": "2026-11-30",
       "reason": "P2 leave module: design-v1.0.2 / eadbf0bd"
+    },
+    "parent/02-login": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/02-login",
+        "hash": "ecf30247014f7fca31cb61a27be12605691ad62efb595dc3e9ce5ec807148517",
+        "files": {
+          "index.html": "0fbe8d864a7ad868679e4cb7ac39f9a3849066780c0ce6b3f865d8daac0e8df7",
+          "styles.css": "38024655a5ef42fdebfaecad47fe4cca711f7065f46cd46dcebf8d3ad64c3aa2",
+          "app.js": "5301a60f2f146b5d7db8d92b9bb0fb96b96639c64b0716a6092b418dd9af43c0",
+          "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-02-login.md",
+        "hash": "07ca86f3feca1b2f08492f405acb35dd969fddb7af7a602c7808b1276e306521"
+      },
+      "contracts": {
+        "backend/api/api-common.md": "5b18401390f7165af319ca2985f4e58a08471381a66f04fd834e0f03243a31df"
+      },
+      "states": [
+        "default",
+        "need-consent"
+      ],
+      "reviewedAt": "2026-11-30",
+      "reason": "P2 登录/协议模块：按 design-v1.0.2 完成登录页 PRD（02）"
+    },
+    "parent/03-bind": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/03-bind",
+        "hash": "8d13411b686f8de0aeb866bfe0f05672f16f338820467f19638a2569eaf062ba",
+        "files": {
+          "index.html": "ac3d8951821f47ceca07ca18795ccdef32f66d75308ea850ca9e4b40395420d0",
+          "styles.css": "e20bbb6ba362079cdfb0ff13deba0586a9c11d4644a73ecfecccb4a66e7d1d1f",
+          "app.js": "87cff811a14c2dc92b1111b2eed6b1979f0088c60990f417b23ce1c5c73497f6",
+          "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-03-bind.md",
+        "hash": "c14bca049d30d86e7b4f454023045cfe8d515aca4da57c7e84c0dcd2b1520141"
+      },
+      "contracts": {
+        "backend/api/api-common.md": "5b18401390f7165af319ca2985f4e58a08471381a66f04fd834e0f03243a31df",
+        "backend/api/api-parent/09-student.md": "7f5dd651d535785b14b768cb74ff1f82a9f4f428fd217116e1139a608e6b5afd"
+      },
+      "states": [
+        "default",
+        "bound",
+        "success",
+        "invalid",
+        "error",
+        "notfound",
+        "network"
+      ],
+      "reviewedAt": "2026-11-30",
+      "reason": "P2 登录/协议模块：按 design-v1.0.2 完成绑定孩子 PRD（03）"
+    },
+    "parent/04-consent": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/04-consent",
+        "hash": "c8bd8b0875ca787d91b39ab452ef587712edea69d1db35960add1c436c963fc0",
+        "files": {
+          "index.html": "9feb99311a58dd4b43b475f1987a46ce32b9549af8528db3eba4ff5742bd3fd3",
+          "styles.css": "055e0233c783712268ea78681d911740c27d96d925342ce594d526aab4ab2aa0",
+          "app.js": "949bb65ed78eb144c701914c0b9087ef5ce7bd4e201d5b215136d301bc681e0b",
+          "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-04-consent.md",
+        "hash": "e7da54ad193f21f6adc41aeb52f6bb5a7b83041f59926e2c2be2f5abf3da4156"
+      },
+      "contracts": {
+        "backend/api/api-common.md": "5b18401390f7165af319ca2985f4e58a08471381a66f04fd834e0f03243a31df"
+      },
+      "states": [
+        "default",
+        "partial",
+        "all",
+        "decline"
+      ],
+      "reviewedAt": "2026-11-30",
+      "reason": "P2 登录/协议模块：按 design-v1.0.2 完成同意页 PRD（04）"
+    },
+    "parent/05-policy": {
+      "scope": "v1",
+      "design": {
+        "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/05-policy",
+        "hash": "880d7e7a28afefa5245e8632f6881392e72cb19219b13af925590bcec1dc7f80",
+        "files": {
+          "index.html": "07bbc30598dda12e86ab48497483fdd9816eff12ec22444f88352e280e2efb69",
+          "styles.css": "d4c3cbb9d9e4207e4bbf8fdce970ddd99560be13f422833e3772ab8d3fcaf8c2",
+          "app.js": "f5453345021494392b7630c633b64ddea96d36594436ed7fe45804cad7e64023",
+          "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
+        }
+      },
+      "prd": {
+        "path": "docs/product/prd/pages/parent-05-policy.md",
+        "hash": "cf6268e2baa773ad7749b236047aeb9e1419cc7e8d3391c77373aa71b741b2b7"
+      },
+      "contracts": {
+        "backend/api/api-common.md": "5b18401390f7165af319ca2985f4e58a08471381a66f04fd834e0f03243a31df"
+      },
+      "states": [
+        "default",
+        "doc-minor",
+        "doc-terms"
+      ],
+      "reviewedAt": "2026-11-30",
+      "reason": "P2 登录/协议模块：按 design-v1.0.2 完成政策全文 PRD（05）"
     }
   }
 }
