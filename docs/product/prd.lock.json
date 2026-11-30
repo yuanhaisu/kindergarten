@@ -683,7 +683,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-20-pickup-authorized-create.md",
-        "hash": "c76a22c3e297fdc010682b8031a633f9c29395354c0c9aec3c9150a001c17b59"
+        "hash": "c5011f4a84b82d520996eef38c6dd3b47d16daa1136fb5845ac77d638987413e"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "fe79a9e4353187dedd31f18e864d4685972218e213541549c63199e9880c2bed"
@@ -693,7 +693,7 @@
         "edit"
       ],
       "reviewedAt": "2026-11-30",
-      "reason": "P2 pickup module: design-v1.0.2 / eadbf0bd"
+      "reason": "P2 pickup: align edit deep link and refresh generatedAt"
     }
   }
 }
