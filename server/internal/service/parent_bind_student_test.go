@@ -24,10 +24,13 @@ import (
 )
 
 const (
-	testBindKG      uint64 = 991301
-	testBindClass   uint64 = 991302
-	testBindStudent uint64 = 991303
-	testBindParent  uint64 = 991304
+	testBindKG       uint64 = 991301
+	testBindClass    uint64 = 991302
+	testBindStudent  uint64 = 991303
+	testBindParent   uint64 = 991304
+	testBindOtherKG  uint64 = 991305
+	testBindOtherCls uint64 = 991306
+	testBindOtherStu uint64 = 991307
 )
 
 func openBindTestDB(t *testing.T) *gorm.DB {
@@ -49,12 +52,12 @@ func openBindTestDB(t *testing.T) *gorm.DB {
 }
 
 func cleanBindFixture(db *gorm.DB) {
-	db.Unscoped().Where("student_id = ?", testBindStudent).Delete(&domain.StudentParent{})
+	db.Unscoped().Where("student_id IN ?", []uint64{testBindStudent, testBindOtherStu}).Delete(&domain.StudentParent{})
 	db.Unscoped().Where("user_id = ? AND kindergarten_id = ?", testBindParent, testBindKG).Delete(&domain.UserRole{})
-	db.Unscoped().Where("id = ?", testBindStudent).Delete(&domain.Student{})
-	db.Unscoped().Where("id = ?", testBindClass).Delete(&domain.Class{})
+	db.Unscoped().Where("id IN ?", []uint64{testBindStudent, testBindOtherStu}).Delete(&domain.Student{})
+	db.Unscoped().Where("id IN ?", []uint64{testBindClass, testBindOtherCls}).Delete(&domain.Class{})
 	db.Unscoped().Where("id = ?", testBindParent).Delete(&domain.User{})
-	db.Unscoped().Where("id = ?", testBindKG).Delete(&domain.Kindergarten{})
+	db.Unscoped().Where("id IN ?", []uint64{testBindKG, testBindOtherKG}).Delete(&domain.Kindergarten{})
 }
 
 func setupBindFixture(t *testing.T) (*gorm.DB, *ParentPortalService) {
@@ -78,6 +81,20 @@ func setupBindFixture(t *testing.T) (*gorm.DB, *ParentPortalService) {
 	require.NoError(t, db.Create(&domain.Student{
 		SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: testBindStudent}},
 		KindergartenID:  testBindKG, ClassID: testBindClass, Name: "乐乐", StudentNo: "2025001",
+		Status: 1, Birthday: birthday, EnrollDate: birthday,
+	}).Error)
+
+	// 另一个园所的同一学号：绑定必须按本园过滤，不能串到 B 园的学生。
+	require.NoError(t, db.Create(&domain.Kindergarten{
+		BaseModel: domain.BaseModel{ID: testBindOtherKG}, Name: "测试园所-加绑回归B",
+	}).Error)
+	require.NoError(t, db.Create(&domain.Class{
+		BaseModel: domain.BaseModel{ID: testBindOtherCls}, KindergartenID: testBindOtherKG,
+		Name: "加绑回归B班", Grade: "小班", Status: 1,
+	}).Error)
+	require.NoError(t, db.Create(&domain.Student{
+		SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: testBindOtherStu}},
+		KindergartenID:  testBindOtherKG, ClassID: testBindOtherCls, Name: "B园乐乐", StudentNo: "2025001",
 		Status: 1, Birthday: birthday, EnrollDate: birthday,
 	}).Error)
 
@@ -122,6 +139,13 @@ func TestParentBindStudent_NoExistingChildren(t *testing.T) {
 	var sp domain.StudentParent
 	require.NoError(t, db.Where("student_id = ? AND user_id = ?", testBindStudent, testBindParent).First(&sp).Error)
 	assert.Equal(t, domain.RelationOther, sp.Relation)
+
+	// 跨园隔离：同号学生在 B 园，本园家长不能绑定 B 园学生。
+	var otherCount int64
+	require.NoError(t, db.Model(&domain.StudentParent{}).
+		Where("student_id = ? AND user_id = ?", testBindOtherStu, testBindParent).
+		Count(&otherCount).Error)
+	assert.Zero(t, otherCount)
 }
 
 func TestParentBindStudent_ErrorsAreDistinct(t *testing.T) {

@@ -1160,7 +1160,7 @@ func (h *Handler) ParentBindStudent(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrParentStudentNotFound):
-			response.ErrNotFound(c, "未找到该学号，请向老师确认")
+			response.ErrNotFound(c, "学号无效，请向老师确认孩子的学号后重新输入。")
 		case errors.Is(err, service.ErrParentStudentAlreadyBound):
 			response.ErrConflict(c, "已绑定过该孩子")
 		case errors.Is(err, service.ErrParentInvalidParams):

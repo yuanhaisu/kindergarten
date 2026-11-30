@@ -41,8 +41,8 @@
                "actions": [{ "click": "<selector>", "wait_ms": 300 }] }],
   "stateStatus": "inventory | notes | frozen",
   "params": ["from=01", "record=tableware", "demo_state"],
-  "contract": { "files": ["backend/api/..."], "status": "todo|baseline-frozen|hidden-frozen|none" },
-  "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo|frozen|not-in-v1", "ids": [] },
+  "contract": { "files": ["backend/api/..."], "status": "todo|done|baseline-frozen|hidden-frozen|none" },
+  "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo|in-progress|frozen|not-in-v1", "ids": [] },
   "notes": "页面边界与跨页语义"
 }
 ```

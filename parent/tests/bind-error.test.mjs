@@ -7,13 +7,13 @@ import { toBindError } from "../src/utils/bindError.js"
 test("404 学号不存在：可重填", () => {
   const mapped = toBindError({ code: 40400, message: "" })
   assert.equal(mapped.kind, "server")
-  assert.equal(mapped.message, "未找到该学号，请向老师确认")
+  assert.equal(mapped.message, "学号无效，请向老师确认孩子的学号后重新输入。")
   assert.equal(mapped.refill, true)
 })
 
 test("404 保留服务端文案", () => {
-  const mapped = toBindError({ code: 404, message: "未找到该学号，请向老师确认" })
-  assert.equal(mapped.message, "未找到该学号，请向老师确认")
+  const mapped = toBindError({ code: 404, message: "学号无效，请向老师确认孩子的学号后重新输入。" })
+  assert.equal(mapped.message, "学号无效，请向老师确认孩子的学号后重新输入。")
   assert.equal(mapped.refill, true)
 })
 
