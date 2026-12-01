@@ -130,23 +130,27 @@ git push -u origin feat/pickup-polish
 | 本机端口 | admin dev `5173`、website dev `3000`、server `8080`。并行起多个前端时改端口，不要抢占。 |
 | 构建产物 | 两个 uni-app 项目的 `npm run dev:mp-weixin` 是 watch 进程，会把**自己的** `dist/` 写热。不同 worktree 的 dist 互不影响，但同一个 worktree 里不要起两份。 |
 
-## CI 与合并等待
+## CI 与合并等待（PR 双角色）
 
-PR 推送后，主会话必须为**每个 PR** 各起一个只读 subagent 监听结果，不能空转或提前开始下一项。**一个 subagent 只监听一个 PR**：提示里必须有且只有一个 PR 号，不允许一个 subagent 同时轮询多个 PR；多个 PR 就起多个 subagent。
+推送 PR 后按两个只读角色推进，主会话不空转：
 
-1. CI：`gh pr checks <n> --watch`，等所有 job 终态。
-2. 合并：`gh pr view <n> --json state,mergeStateStatus,mergedAt,statusCheckRollup`。
-3. 若 CI 绿但 PR 仍 OPEN，按阶梯轮询，**直到 MERGED / CLOSED**：
-   - 0–5 分钟：15 秒
-   - 5–15 分钟：30 秒
-   - 15–60 分钟：60 秒
-   - 1–4 小时：5 分钟
-   - 4–12 小时：15 分钟
-   - 12 小时后：只报告“仍未合并”并立即重新起监听，不设短超时
-   - **正常走满 12 小时而重起**：新一轮从 15 秒重新走阶梯
-   - **单轮因工具/会话硬限制被打断**（subagent 运行上限、单次命令超时等）：续用本轮已持久化的开始时间继续当前档位，不回到 15 秒；只有开始时间丢失才从 15 秒开始
-4. subagent 只读：不 merge、不 push、不改文件。
-5. 主会话收到终态反馈后，才提出下一项工作。
+1. **`pr-verifier`（推送后立即起）**：按阶梯等 CI 终态（`gh pr checks <n> --watch` 或轮询 JSON），把失败分为 `code / infra / flake / unknown`；默认在 CI 终态退出，给出 `GREEN` / `RED`；写 `.claude/runs/pr-<n>/verify.json`。
+2. **`pr-reviewer`（CI 全绿后起）**：全新实例，固定 head SHA，按 spec/PRD + CLAUDE.md 对抗性 review；只报 findings，写 `review.json`。
+3. **合并**：由用户决定并执行。需要合并通知时，给 verifier 传 `watch_merge: true`，或另起只读 watcher；**正在监听合并的那个实例**必须等到 `MERGED` / `CLOSED`。verifier/reviewer 不负责等待合并。
+4. **清理**：合并后由合并执行者按 `docs/agents/worktree-lifecycle.md` 清理。
+
+CI 失败时由主会话另起 fixer 修复；push 后旧 verdict 作废，必须重新起 verifier + reviewer。
+
+阶梯（监听合并时从本轮开始时间算）：
+
+- 0–5 分钟：15 秒
+- 5–15 分钟：30 秒
+- 15–60 分钟：60 秒
+- 1–4 小时：5 分钟
+- 4–12 小时：15 分钟
+- 12 小时后：只报告“仍未合并”并立即重新起监听，不设短超时
+- **正常走满 12 小时而重起**：新一轮从 15 秒重新走阶梯
+- **单轮因工具/会话硬限制被打断**（subagent 运行上限、单次命令超时等）：续用本轮已持久化的开始时间继续当前档位，不回到 15 秒；只有开始时间丢失才从 15 秒开始
 
 > 单轮监听不设短超时，但**单轮结束不等于等待结束**：到运行上限就续起下一轮，整体仍等到 `MERGED` / `CLOSED`。起监听时把 PR 号与本轮开始时间（UTC）写进 subagent 提示，避免重起后算错档位。
 

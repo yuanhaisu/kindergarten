@@ -47,10 +47,22 @@ powershell -ExecutionPolicy Bypass -File scripts\worktree-clean.ps1 -Pr <PR号> 
 判定：
 
 - **退出码 0**：成功，或本来就没有 worktree/本地分支（`already-clean`）。
-- **退出码 1**：拒绝或失败。**不要重试、不要 `--force`、不要手工删目录。** 读取 JSON 的 `stage` 与 `error`，记录并报告给属主。
+- **退出码 1**：拒绝或失败。**不要重试、不要 `--force`、不要手工删目录**（唯一例外见下方「junction / ignored 产物例外」）。读取 JSON 的 `stage` 与 `error`，记录并报告给属主。
 - 只有属主明确说「这个 PR 放弃合并」时，才允许追加 `-AllowClosed`。
 
 清理是合并动作的一部分，已经由「合并」本身授权，不需要再向属主确认。合并后由**执行合并的人**运行清理；并行 worker 会话不执行。
+
+### junction / ignored 产物例外
+
+`worktree-clean.ps1` 因 ignored 产物或 junction 拒绝/失败时，不要反复重试。确认以下步骤：
+
+1. `git -C <worktree> status --porcelain` 必须为空（含未跟踪文件）。
+2. 扫描 ReparsePoint（不跟随链接）：`Get-ChildItem -Path <worktree> -Recurse -Force -Directory | Where-Object { $_.LinkType }`。
+3. 对每个 junction 只拆链接：`cmd /c rmdir "<junction path>"`。
+4. 二次扫描为 0 后，才 `Remove-Item -Path <worktree> -Recurse -Force`。
+5. 任何一步不确认就保留目录并报告。
+
+这是「不要手工删目录」的唯一例外；正常清理仍走脚本。
 
 ## 任务 B：worktree 脚本自身改动的审计（按需）
 
