@@ -8,8 +8,10 @@
 import { computed, ref } from "vue"
 import { onLoad } from "@dcloudio/uni-app"
 import { ensureLogin, toLoginError } from "@/utils/login"
-import { getToken } from "@/utils/auth"
-import { resumePendingRoute } from "@/utils/pendingRoute"
+import { getToken, getUser } from "@/utils/auth"
+import { takePendingRoute, resumePendingRoute } from "@/utils/pendingRoute"
+import { hasParentRole } from "@/utils/onboarding.mjs"
+import { nextAfterLogin } from "@/utils/authErrors.mjs"
 import BrandBlock from "@/components/BrandBlock.vue"
 
 // remixicon 字形（App.vue 已加载字体）。设计稿的微信气泡/对勾/感叹号是内联 SVG，
@@ -69,9 +71,17 @@ async function handleLogin() {
   loading.value = true
   try {
     const data = await ensureLogin()
+    const next = nextAfterLogin(data)
     // 已登录但未同意当前政策：先完成同意，不进入业务页。
-    if (data && data.consent_required) {
+    if (next === "consent") {
       uni.reLaunch({ url: "/pages/auth/consent" })
+      return
+    }
+    // 待绑定账号不能回跳深链：先走首页手机号门禁，避免直接撞 40302。
+    if (next === "bind-phone") {
+      takePendingRoute()
+      uni.showToast({ title: "登录成功", icon: "success" })
+      setTimeout(() => uni.reLaunch({ url: "/pages/index/index" }), 800)
       return
     }
     uni.showToast({ title: "登录成功", icon: "success" })
@@ -93,8 +103,13 @@ function openPolicy(type) {
 }
 
 onLoad(() => {
-  // 已登录则直接离开登录页，不在登录页停留；有保留路径先回跳。
+  // 已登录则直接离开登录页，不在登录页停留；待绑定账号先丢弃深链回首页门禁。
   if (getToken()) {
+    if (!hasParentRole(getUser())) {
+      takePendingRoute()
+      uni.reLaunch({ url: "/pages/index/index" })
+      return
+    }
     if (!resumePendingRoute()) uni.reLaunch({ url: "/pages/index/index" })
   }
 })

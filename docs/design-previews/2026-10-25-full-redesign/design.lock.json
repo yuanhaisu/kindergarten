@@ -1,28 +1,28 @@
 {
   "version": 1,
-  "supportHash": "b953db37933fc3662bcdc6ee3e0b354e37773604a44dca0654c4a418b86c7593",
+  "supportHash": "c76951cdf7ce6c736c9274c681d16981721587152469de2742d8db96ba9d18c3",
   "supportReviewedAt": "2026-12-01",
-  "supportReason": "G-01：onboarding 分流工具",
+  "supportReason": "G-02/G-08：authErrors/onboarding 工具",
   "pages": {
     "parent/01-home": {
       "source": "parent/src/pages/index/index.vue",
-      "sha256": "3430a320391787047b997c4fe6007b06118e5359bff32d600f0c08ae168d83f4",
-      "depsSha": "d28c6acd3e83f0598f1d08230c2ad0ac3113ea1853a3b245492f671947d6bcba",
+      "sha256": "215e05c3edbf0a7a8d2c7563da990333a410dfd044e1bd815e971886d869416d",
+      "depsSha": "faf0a98944f4c7116a4b35bc5b4e62d5aeb04e2fcec760896c97c89294d7c3e5",
       "title": "养成星球",
       "tabbar": true,
       "reviewedAt": "2026-12-01",
-      "codeCommit": "443f1120",
-      "reason": "G-01：待绑孩子状态与分流"
+      "codeCommit": "80c6691f-dirty",
+      "reason": "G-08：手机号绑定错误分档"
     },
     "parent/02-login": {
       "source": "parent/src/pages/auth/login.vue",
-      "sha256": "b7a1e4eec2b7c5ee16a32a4114a6fd2812a314a3273f89662fc33746a3d32009",
-      "depsSha": "bf522af504bc3a79deb5d63e6d2bab42e8157973b24acd00555084a8ad9213b6",
+      "sha256": "2b407c6fec78a1bf93cd757091dfd0f18915a79d8ee7f4ff3df4140b15bbdfa6",
+      "depsSha": "bd7da45c0a428272eaf591e86efdb6a314e4a6a5191195eae016edbaa06c9c38",
       "title": "家长登录",
       "tabbar": false,
-      "reviewedAt": "2026-11-09",
-      "codeCommit": "d6733c7",
-      "reason": "2026-11-09-entitlement-ui：7d71f06 与 consent 改动的锁定态/到期横幅/入口过滤/协议链接已同步到原型"
+      "reviewedAt": "2026-12-01",
+      "codeCommit": "d6733c7c-dirty",
+      "reason": "G-02/G-08：登录分流与错误分档"
     },
     "parent/03-bind": {
       "source": "parent/src/pages/auth/bind.vue",

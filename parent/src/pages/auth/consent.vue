@@ -6,7 +6,10 @@
 import { computed, ref } from "vue"
 import { onLoad } from "@dcloudio/uni-app"
 import { getConsentStatus, recordConsent } from "@/api/consent"
-import { clearAuth } from "@/utils/auth"
+import { clearAuth, getUser } from "@/utils/auth"
+import { hasParentRole } from "@/utils/onboarding.mjs"
+import { takePendingRoute, resumePendingRoute } from "@/utils/pendingRoute"
+import { toConsentError } from "@/utils/authErrors.mjs"
 
 const ICON = {
   check: "\u{eb7b}" // remixicon check-line，与登录页同一套字形
@@ -53,11 +56,15 @@ async function submit() {
     uni.showToast({ title: "已同意", icon: "success" })
     setTimeout(goHome, 600)
   } catch (e) {
-    if (e?.code === 40030) {
+    const mapped = toConsentError(e)
+    if (mapped.kind === "policy-updated") {
       await loadStatus()
-      uni.showToast({ title: "政策已更新，请重新阅读", icon: "none" })
+      uni.showToast({ title: mapped.message, icon: "none" })
+    } else if (mapped.kind === "consent-required") {
+      await loadStatus()
+      error.value = mapped.message
     } else {
-      error.value = e?.message || "提交失败，请重试"
+      error.value = mapped.message
     }
   } finally {
     submitting.value = false
@@ -65,7 +72,13 @@ async function submit() {
 }
 
 function goHome() {
-  uni.switchTab({ url: "/pages/index/index" })
+  // 待绑定账号先丢弃深链：首页手机号门禁优先，绑定后再去业务页。
+  if (!hasParentRole(getUser())) {
+    takePendingRoute()
+    uni.switchTab({ url: "/pages/index/index" })
+    return
+  }
+  if (!resumePendingRoute()) uni.switchTab({ url: "/pages/index/index" })
 }
 
 function decline() {

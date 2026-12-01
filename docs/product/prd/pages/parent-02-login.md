@@ -68,7 +68,7 @@
 1. **先勾选后登录**：三份协议未勾选时不得发起登录；错误要明确指向协议行。
 2. **微信登录**：`wx.login()` 取 code → `POST /auth/login/wechat`；家长端 AppID 固定；`role=parent` 只做一致性校验。
 3. **同意优先**：`consent_required=true` 时必须先完成 `POST /common/consent`，否则业务接口 403（40301）。
-4. **待绑定账号先绑手机号**：登录返回 `roles=[]` 时，待绑定 token 只能访问 `GET|POST /common/consent`、`/common/user/profile`、`/auth/logout`、`/common/user/kindergartens`、`/common/user/bind-parent-phone` 与（老师端）`/common/user/bind-invite`；**不能**调用 `/parent/students/bind`（403/40302）。家长端唯一首跳是 `bind-parent-phone`：用 `wx.getPhoneNumber` 的 `wx_phone_code` 并入园所预创建账号，**绝不新建账号**。
+4. **待绑定账号先绑手机号**：登录返回 `roles=[]` 时，待绑定 token 只能访问 `GET|POST /common/consent`、`/common/user/profile`、`/auth/logout`、`/common/user/kindergartens`、`/common/user/bind-parent-phone` 与（老师端）`/common/user/bind-invite`；**不能**调用 `/parent/students/bind`（403/40302）。家长端唯一首跳是 `bind-parent-phone`：用 `wx.getPhoneNumber` 的 `wx_phone_code` 并入园所预创建账号，**绝不新建账号**；待绑定账号登录后不保留深链回跳，先回首页手机号门禁。
 5. **v1 不支持短信登录**：`POST /auth/sms/send` 与 `/auth/login/sms` 固定返回不可用；设计不展示。
 6. **品牌 mark** 只在登录/账号页出现；不重复贴标。
 7. **A 页面不出现公开/积分/星星/排行**；不出现「老师已阅」。
@@ -81,18 +81,16 @@
 | 刷新 | `POST /auth/refresh` | 新 token / `consent_required` | 已有 |
 | 同意查询 | `GET /common/consent` | `policy_version,consented,consented_at` | 已有 |
 | 提交同意 | `POST /common/consent` | `policy_version` | 04 使用 |
-| 绑定手机 | `POST /common/user/bind-parent-phone` | `wx_phone_code,public_code,kindergarten_id` → `token,user.roles,kindergartens` | 首登唯一路径；设计缺步骤 |
-| 绑定孩子 | `POST /parent/students/bind` | `invite_code`（承载学号） | 仅家长角色就绪后 |
+| 绑定手机 | `POST /common/user/bind-parent-phone` | `wx_phone_code,public_code,kindergarten_id` → `token,user.roles,kindergartens` | 已有（01 首页手机号卡） |
+| 绑定孩子 | `POST /parent/students/bind` | `student_no` | 仅家长角色就绪后 |
 
 **缺口**：
 
 - `[GAP]` **三份协议 vs 单 policy_version**：设计三份独立文档与勾选，契约只有一个 `policy_version=v1`；需明确三份是否同一版本、是否分别记录同意。
-- `[GAP]` **登录后分流**：设计固定进 04；生产需按 `consent_required`、`roles`、绑定状态分流到 04 / 手机号绑定 / 01 / 03。`roles=[]` 的待绑定账号**不能**进 03（会 403/40302）。
-- `[GAP]` **首登手机号步骤缺设计**：待绑定账号的唯一首跳是 `POST /common/user/bind-parent-phone`（#167），需要 `wx.getPhoneNumber` 授权；02/03 设计均未包含该步骤，需补设计页或在 02 内加入手机号授权。
-- `[GAP]` **40030/40031 按接口区分**：同意接口的 `40030`＝政策版本已更新、`40031`＝无法识别来源端；`bind-parent-phone` 的 `40030`＝`wx_phone_code` 无效/已使用、`40031`＝园所未录入手机号。实现时按接口路由，不能共用文案。
 - `[GAP]` **协议内容来源**：登录页只引用三份文档；契约不提供正文，正文来源/版本需定义。
 - `[TBC]` **微信登录失败态**：code 无效/未注册/网络失败未设计。
-- `[TBC]` **隐私政策更新**：`40030 政策版本已更新` 的刷新/重新同意流程未设计。
+
+> 2026-12-01 已收口：登录后分流（`consent_required` / `roles` / 待绑定账号丢弃深链）、首登手机号卡（01 首页 `phone-required`）、同意与绑手机号 `40030/40031` 按接口映射；`roles=[]` 不进 03。
 
 ## 9. 验收标准
 

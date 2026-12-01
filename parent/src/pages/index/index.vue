@@ -19,6 +19,7 @@ import { clearEntitlementCache } from "@/utils/entitlement-cache.mjs"
 import { clearPendingEntry, readPendingEntry, resolveEntryAction } from "@/utils/entryScene.mjs"
 import { parseSceneTaskId } from "@/utils/taskScene"
 import { hasParentRole, routeAfterPhoneBind } from "@/utils/onboarding.mjs"
+import { toPhoneBindError } from "@/utils/authErrors.mjs"
 import { formatDateLabel, formatYmd } from "@/utils/time"
 import PageShell from "@/components/PageShell.vue"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
@@ -384,7 +385,7 @@ async function handleGetPhoneNumber(e) {
       bindPhoneErr.value = "手机号已绑定，但读取孩子信息失败，请重试"
     }
   } catch (err) {
-    bindPhoneErr.value = err?.message || "手机号绑定失败，请确认管理员已为您创建家长账号"
+    bindPhoneErr.value = toPhoneBindError(err).message
   } finally {
     bindingPhone.value = false
   }

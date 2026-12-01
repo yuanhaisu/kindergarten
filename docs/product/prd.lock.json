@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-30",
+  "generatedAt": "2026-12-01",
   "baseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd"
@@ -793,7 +793,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-02-login.md",
-        "hash": "732b1f11299012addff8bc993ac58aa0d8183913c87c317ab62e9032ddb8515c"
+        "hash": "ae819f889760d154f2ae8c5ba34023e5cf2c52dc9a14cef85e81295c5233e8d0"
       },
       "contracts": {
         "backend/api/api-common.md": "5b18401390f7165af319ca2985f4e58a08471381a66f04fd834e0f03243a31df"
@@ -802,8 +802,8 @@
         "default",
         "need-consent"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "评审修订：首登手机号路径与白名单、40030/40031 区分（02）"
+      "reviewedAt": "2026-12-01",
+      "reason": "G-02/G-08：登录分流、待绑定深链丢弃、40030/40031 映射"
     },
     "parent/03-bind": {
       "scope": "v1",
@@ -851,7 +851,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-04-consent.md",
-        "hash": "af1a2ff6bd9ff70589ac78bd8e020b5e9af280890c0f733c8b733d4ee1fcdaea"
+        "hash": "004446a0c5badb4d8012c941d7b0fdb837f910484968f7df6d363a39a042580e"
       },
       "contracts": {
         "backend/api/api-common.md": "5b18401390f7165af319ca2985f4e58a08471381a66f04fd834e0f03243a31df"
@@ -862,8 +862,8 @@
         "all",
         "decline"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "评审修订：补撤回授权缺口与错误码区分（04）"
+      "reviewedAt": "2026-12-01",
+      "reason": "G-08：同意接口 40030/40031/40301 分档与跳转"
     },
     "parent/05-policy": {
       "scope": "v1",
