@@ -35,9 +35,9 @@
 |---|---|---|---|---|
 | 眉题 | 分类/时间 | `园所通知 · 昨天 16:20` | `category_label` + `published_at` | 已有 |
 | 标题 | `title` | `流感疫苗接种安排` | `title` | 已有 |
-| 作者 | 姓名/角色 | `王老师` / `小一班 · 配班` | `creator.nickname` + 角色 | 部分；角色 `[GAP]` |
+| 作者 | 姓名/角色 | `王老师` / `小一班 · 配班` | `creator.nickname` + `creator.role/role_label/class_name` | 已有 |
 | 正文 | `content` | 接种安排两段 | `content` | 已有 |
-| 读态 | 已读时间 | `已读 · 今天 10:20` | `read_at` | 部分；写读入口见 07 |
+| 读态 | 已读时间 | `已读 · 今天 10:20` | `read_at`；打开详情 `PUT /read` | 已有 |
 | 附件 | 文件名/类型/大小 | `知情同意书.jpg` / 图片 / 340 KB | `attachments[]` | 已有 |
 | 确认 | 是否需确认 | `need_confirm=true` | `need_confirm` | 已有 |
 | 确认 | 已确认时间 | banner `11月12日 10:20` | `confirmed_at` | 已有 |
@@ -82,18 +82,19 @@
 
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
-| 通知详情 | `GET /parent/notices/:id` | `need_confirm,is_confirmed,confirmed_at,read_at,content,attachments,creator` | 已有 |
+| 通知详情 | `GET /parent/notices/:id` | `need_confirm,is_confirmed,confirmed_at,read_at,content,attachments,creator.{nickname,role,role_label,class_name}` | 已有 |
 | 确认 | `PUT /parent/notices/:id/confirm` | 请求 `{}`；响应 `is_confirmed,confirmed_at` | 已有 |
 | 截止校验 | 同上 | `confirm_deadline`；过期 409/40900 | v1 不使用 |
+| 错误映射 | 确认接口错误包络 | `40013` → 「该通知当前不可确认」禁重试；`40400` → 已撤回；网络/5xx → 「确认失败，请重试」可重试 | 已有 |
 | 消息回写 | 消息接口 | 30 未读状态 | 设计用 `demo_state` |
 
 **缺口**：
 
-- `[GAP]` **作者角色**：契约 `creator` 无角色/班级，设计显示「小一班 · 配班」。
-- `[GAP]` **通知 id 与消息关联**：设计用固定 `flu-vaccine` / `wanglaoshi-confirm-flu` key；生产需真实 `notice_id` 与消息 `reference_id`，并定义确认后消息已读的回写方式。
+- ✅ **作者角色（2026-12-02 已解决）**：`creator.role/role_label/class_name`；家长详情本地映射为班主任/配班/生活老师。
+- `[GAP]` **通知 id 与消息关联**：设计用固定 `flu-vaccine` / `wanglaoshi-confirm-flu` key；生产需真实 `notice_id` 与消息 `reference_id`，并定义确认后消息已读的回写方式（W2-5）。
 - `[TBC]` **返回来源**：设计固定回 06；从 30 消息进入时是否应回 30 未定义。
 - `[TBC]` **409 截止**：契约有截止 409，但 v1 明确不做截止；接入时需忽略/不展示截止。
-- `[TBC]` **失败重试**：设计 900ms 后成功，没有真实失败分支；生产需错误码与重试策略。
+- ✅ **失败重试（2026-12-02 已解决）**：确认错误按 40013 / 404 / 网络 / 5xx 映射；40013 禁用重试，网络/5xx 保留按钮可重试；成功仅显示 banner，不再叠 toast。
 
 ## 9. 验收标准
 
@@ -106,15 +107,20 @@
 - [ ] AC7：无截止/逾期、无报名/取消报名、无「N 位家长已读」、无「老师已阅」。
 - [ ] AC8：返回 06 保留 `demo_state`。
 
+**生产补充（W2-3，2026-12-02）**
+
+- [ ] AC9（TC-PRN-NOTI-010）：确认中按钮显示「确认中…」并禁用；成功显示 banner 且底栏消失，无重复 toast。
+- [ ] AC10（TC-PRN-NOTI-010）：网络/5xx 在底栏内联「确认失败，请重试」且按钮可重试；40013 内联「该通知当前不可确认」并禁用按钮；404 进入「该通知已撤回，无需确认。」，无底栏；确认时 404 保留已加载正文。
+
 ## 10. 待决 / TBC
 
 | 编号 | 问题 | 影响 | 建议 |
 |---|---|---|---|
-| Q1 | 作者角色/班级 | 作者区 | 契约补 `role_label` / `class_name`，或设计降级 |
-| Q2 | 确认后消息已读 | 30 未读准确性 | 明确由确认接口隐式写消息读态，或客户端补 `PUT message/read` |
+| Q1 | 作者角色/班级 | 作者区 | **已实现（2026-12-02）**：`creator.role/role_label/class_name` |
+| Q2 | 确认后消息已读 | 30 未读准确性 | 明确由确认接口隐式写消息读态，或客户端补 `PUT message/read`（W2-5） |
 | Q3 | 从 30 进入的返回 | 导航 | 支持 `from=30` 回 30 |
 | Q4 | 截止 409 | v1 边界 | v1 不展示截止；确认接口忽略截止或后端保证不触发 |
-| Q5 | 真实失败/重试 | 体验 | 定义错误码、重试次数、离线提示 |
+| Q5 | 真实失败/重试 | 体验 | **已实现（2026-12-02）**：40013 禁重试；404 撤回；网络/5xx 可重试 |
 
 ## 11. 证据
 

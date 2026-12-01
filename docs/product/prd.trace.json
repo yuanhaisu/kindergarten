@@ -19,7 +19,7 @@
             "GET /parent/home/overview"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "部分（`today_task` 已有）",
           "ac": []
         },
         {
@@ -64,16 +64,6 @@
         },
         {
           "id": "I-01-home-06",
-          "action": "今晚任务",
-          "api": [
-            "GET /parent/tasks"
-          ],
-          "status": "mapped",
-          "note": "跨契约；首页契约无任务详情",
-          "ac": []
-        },
-        {
-          "id": "I-01-home-07",
           "action": "通知确认",
           "api": [
             "PUT /parent/notices/:id/confirm"
@@ -106,7 +96,10 @@
           "TC-PRN-HOME-003",
           "TC-PRN-HOME-004",
           "TC-PRN-HOME-005",
-          "TC-PRN-HOME-006"
+          "TC-PRN-HOME-006",
+          "TC-PRN-HOME-007",
+          "TC-PRN-HOME-008",
+          "TC-PRN-HOME-009"
         ]
       }
     },
@@ -609,7 +602,7 @@
             "GET /parent/notices"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已有",
           "ac": [
             "AC2",
             "AC3"
@@ -657,13 +650,17 @@
           "AC5",
           "AC6",
           "AC7",
-          "AC8"
+          "AC8",
+          "AC12"
         ],
         "tc": [
           "TC-PRN-NOTI-001",
           "TC-PRN-NOTI-002",
           "TC-PRN-NOTI-003",
-          "TC-PRN-NOTI-004"
+          "TC-PRN-NOTI-004",
+          "TC-PRN-NOTI-005",
+          "TC-PRN-NOTI-006",
+          "TC-PRN-NOTI-007"
         ]
       }
     },
@@ -677,15 +674,17 @@
             "GET /parent/notices/:id"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已有",
           "ac": []
         },
         {
           "id": "I-07-notice-detail-02",
           "action": "标记已读",
-          "api": [],
-          "status": "gap",
-          "note": "`[GAP]` 读态写入方式未定义",
+          "api": [
+            "PUT /parent/notices/:id/read"
+          ],
+          "status": "mapped",
+          "note": "已有",
           "ac": []
         },
         {
@@ -721,7 +720,9 @@
           "TC-PRN-NOTI-001",
           "TC-PRN-NOTI-002",
           "TC-PRN-NOTI-003",
-          "TC-PRN-NOTI-004"
+          "TC-PRN-NOTI-004",
+          "TC-PRN-NOTI-008",
+          "TC-PRN-NOTI-009"
         ]
       }
     },
@@ -758,6 +759,14 @@
         },
         {
           "id": "I-07a-notice-confirm-04",
+          "action": "错误映射",
+          "api": [],
+          "status": "gap",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-07a-notice-confirm-05",
           "action": "消息回写",
           "api": [],
           "status": "gap",
@@ -780,7 +789,8 @@
           "TC-PRN-NOTI-001",
           "TC-PRN-NOTI-002",
           "TC-PRN-NOTI-003",
-          "TC-PRN-NOTI-004"
+          "TC-PRN-NOTI-004",
+          "TC-PRN-NOTI-010"
         ]
       }
     },

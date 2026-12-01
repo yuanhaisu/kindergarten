@@ -1,6 +1,6 @@
 # 家长端（Parent Mini-Program）产品测试用例
 
-> 版本: 1.0 | 最后更新: 2026-06-15
+> 版本: 1.0 | 最后更新: 2026-12-02
 > ID 体系: `TC-PRN-{MODULE}-{NNNN}`
 > 状态: 🔲 未执行 | ✅ 已通过 | ❌ 失败
 > 优先级: P0（核心流程）| P1（重要功能）| P2（边缘场景）
@@ -47,6 +47,9 @@
 | TC-PRN-HOME-004 | 首页-成长时光流 | P0 | FUNC | 🔲 |
 | TC-PRN-HOME-005 | 首页-下拉刷新 | P1 | MP | 🔲 |
 | TC-PRN-HOME-006 | 首页-8个功能入口（对齐设计稿） | P1 | UX | 🔲 |
+| TC-PRN-HOME-007 | 首页-通知角标=待确认数（0 隐藏、与列表 pending 一致） | P0 | FUNC | 🔲 |
+| TC-PRN-HOME-008 | 首页-今晚任务三态与无任务隐藏（只读 today_task） | P0 | FUNC | 🔲 |
+| TC-PRN-HOME-009 | 首页-动态作者 byline（creator.nickname，空回退「园所通知」） | P1 | UX | 🔲 |
 
 ---
 
@@ -58,6 +61,12 @@
 | TC-PRN-NOTI-002 | 通知详情-查看完整内容 | P0 | FUNC | 🔲 |
 | TC-PRN-NOTI-003 | 确认收到（need_confirm=true） | P0 | FUNC | 🔲 |
 | TC-PRN-NOTI-004 | 通知列表-空数据 | P1 | UX | 🔲 |
+| TC-PRN-NOTI-005 | 通知列表-全部/未读/待我确认服务端筛选与 chip 计数 | P0 | FUNC | 🔲 |
+| TC-PRN-NOTI-006 | 通知列表-确认徽标/已确认态/未读点/作者时间 | P0 | UX | 🔲 |
+| TC-PRN-NOTI-007 | 通知列表-onShow 返回刷新与确认回写 | P0 | FUNC | 🔲 |
+| TC-PRN-NOTI-008 | 通知详情-作者角色/附件类型大小/无需确认 | P0 | FUNC | 🔲 |
+| TC-PRN-NOTI-009 | 通知详情-读态写入时机与失败处理 | P0 | FUNC | 🔲 |
+| TC-PRN-NOTI-010 | 通知详情-确认失败映射（40013/404/网络/5xx）与成功 banner | P0 | FUNC | 🔲 |
 
 ---
 

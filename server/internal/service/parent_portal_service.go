@@ -4060,32 +4060,79 @@ func (s *ParentPortalService) UpdateSettings(ctx context.Context, pc *ParentPort
 
 // ==================== Home Overview ====================
 
-// pendingTaskCount 只统计当前孩子当前周期内尚未提交的有效任务（tasks 2.7）。
-// 已结束/未开始的任务由 taskIsActive 排除；周期口径复用 taskSubmittedInPeriod，
-// 不在这里再写一份 daily/weekly/once 判断。
-func pendingTaskCount(ctx context.Context, db *gorm.DB, pc *ParentPortalContext, now time.Time) (int64, error) {
+// todayTaskState 统计当前孩子当前周期内尚未提交的有效任务数（tasks 2.7），
+// 并选出「今晚一件事」的候选任务（G-38）。已结束/未开始由 taskIsActive 排除；
+// 周期口径复用 taskPeriodCheckin，不在这里再写一份 daily/weekly/once 判断。
+//
+// 候选规则：未提交优先，按 created_at DESC, id DESC 取最新；全部已提交时取最新已提交；
+// 无 active 任务返回 nil。返回 map 直接写进 overview 的 today_task，字段与契约一一对应。
+func todayTaskState(ctx context.Context, db *gorm.DB, pc *ParentPortalContext, now time.Time) (int64, map[string]any, error) {
 	if pc.CurrentStudent == nil {
-		return 0, nil
+		return 0, nil, nil
 	}
 	var tasks []domain.ParentTask
 	if err := taskScopeQuery(db.WithContext(ctx).Model(&domain.ParentTask{}), pc).
-		Where("status = 1").Find(&tasks).Error; err != nil {
-		return 0, err
+		Where("status = 1").Order("created_at DESC, id DESC").Find(&tasks).Error; err != nil {
+		return 0, nil, err
 	}
 	var pending int64
-	for _, t := range tasks {
-		if !taskIsActive(&t, now) {
+	var pendingTask *domain.ParentTask
+	var submittedTask *domain.ParentTask
+	var submittedCheckIn domain.TaskCheckIn
+	for i := range tasks {
+		t := &tasks[i]
+		if !taskIsActive(t, now) {
 			continue
 		}
-		submitted, err := taskSubmittedInPeriod(ctx, db, &t, pc.CurrentStudent.ID, now)
+		checkin, submitted, err := taskPeriodCheckin(ctx, db, t, pc.CurrentStudent.ID, now)
 		if err != nil {
-			return 0, err
+			return 0, nil, err
 		}
 		if !submitted {
 			pending++
+			if pendingTask == nil {
+				pendingTask = t
+			}
+			continue
+		}
+		if submittedTask == nil {
+			submittedTask = t
+			submittedCheckIn = checkin
 		}
 	}
-	return pending, nil
+
+	chosen := pendingTask
+	chosenSubmitted := false
+	var chosenCheckIn domain.TaskCheckIn
+	if chosen == nil {
+		chosen = submittedTask
+		chosenCheckIn = submittedCheckIn
+		chosenSubmitted = chosen != nil
+	}
+	if chosen == nil {
+		return pending, nil, nil
+	}
+
+	todayTask := map[string]any{
+		"id": chosen.ID, "title": chosen.Title, "description": chosen.Description,
+		"learning_link": chosen.LearningLink, "status": taskDisplayStatus(chosen, now),
+		"end_date":                 chosen.EndDate.Format("2006-01-02"),
+		"submitted_current_period": chosenSubmitted,
+		// 与任务列表同口径：responded 只看当前周期 check-in 的 response_id，
+		// 补充回应不改变这一态。
+		"responded":    chosenSubmitted && chosenCheckIn.ResponseID > 0,
+		"submitted_at": nil,
+	}
+	if chosenSubmitted {
+		todayTask["submitted_at"] = chosenCheckIn.CreatedAt.UTC().Format(time.RFC3339)
+	}
+	return pending, todayTask, nil
+}
+
+// pendingTaskCount 只保留计数语义，供既有调用与测试使用。
+func pendingTaskCount(ctx context.Context, db *gorm.DB, pc *ParentPortalContext, now time.Time) (int64, error) {
+	pending, _, err := todayTaskState(ctx, db, pc, now)
+	return pending, err
 }
 
 func (s *ParentPortalService) HomeOverview(ctx context.Context, pc *ParentPortalContext) (map[string]any, error) {
@@ -4159,12 +4206,13 @@ func (s *ParentPortalService) HomeOverview(ctx context.Context, pc *ParentPortal
 	} else {
 		pendingConfirmCount = counts.Pending
 	}
-	pendingTasks, err := pendingTaskCount(ctx, s.db, pc, now)
+	pendingTasks, todayTask, err := todayTaskState(ctx, s.db, pc, now)
 	if err != nil {
-		// 不把整个首页打成 500：待办角标降级为 0，但必须留下日志，
+		// 不把整个首页打成 500：待办角标与今晚卡一起降级，但必须留下日志，
 		// 否则「今天没有待办」和「查询失败」在页面上长得一模一样。
 		log.L(ctx).Error("home pending tasks failed", "student", pc.CurrentStudent.ID, "err", err)
 		pendingTasks = 0
+		todayTask = nil
 	}
 
 	var leave domain.LeaveRequest
@@ -4186,7 +4234,8 @@ func (s *ParentPortalService) HomeOverview(ctx context.Context, pc *ParentPortal
 			"mood_rating": summary.MoodRating, "mood_label": moodRatingLabel(int(summary.MoodRating)),
 			"performance_tag":  summary.PerformanceTag,
 			"new_growth_count": newGrowthCount, "new_notice_count": newNoticeCount,
-			"pending_tasks": pendingTasks, "pending_confirm_count": pendingConfirmCount, "leave_status": leaveStatus,
+			"pending_tasks": pendingTasks, "today_task": todayTask,
+			"pending_confirm_count": pendingConfirmCount, "leave_status": leaveStatus,
 		},
 	}, nil
 }

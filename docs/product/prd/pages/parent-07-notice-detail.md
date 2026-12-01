@@ -31,11 +31,11 @@
 |---|---|---|---|---|
 | 眉题 | 分类 + 时间 | `园所通知 · 今天 08:30` | `category_label` + `published_at` | 已有 |
 | 标题 | `title` | `秋季亲子运动会安排` | `title` | 已有 |
-| 作者 | 姓名/角色 | `李老师` / `小一班 · 班主任` | `creator.nickname` + 角色（契约无角色字段） | 部分；`[GAP]` 角色 |
+| 作者 | 姓名/角色 | `李老师` / `小一班 · 班主任` | `creator.nickname` + `creator.role/role_label/class_name` | 已有 |
 | 正文 | `content` | 运动会安排多段 | `content` | 已有 |
 | 附件 | 文件名/类型/大小 | `活动海报.jpg` / 图片 / 240 KB | `attachments[].file_name,file_type,file_size` | 已有 |
 | 状态 | 确认要求 | `无需确认` | `need_confirm=false` | 已有 |
-| 状态 | 已读时间 | `已读 · 今天 10:20` | `read_at` / `is_read` | 部分；见缺口 |
+| 状态 | 已读时间 | `已读 · 今天 10:20` | `read_at` / `is_read`；打开详情 `PUT /read` | 已有 |
 | 内容 key | `notice=` | `parent-meeting` / `weekly-menu` | 设计内容映射，生产用真实 id | `[TBC]` |
 
 ## 5. 状态
@@ -73,18 +73,18 @@
 
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
-| 通知详情 | `GET /parent/notices/:id` | `id,category,category_label,title,content,need_confirm,confirm_deadline,is_read,read_at,is_confirmed,confirmed_at,attachments[],creator,published_at` | 部分 |
-| 标记已读 | 契约未列独立端点 | `is_read` / `read_at` | `[GAP]` 读态写入方式未定义 |
+| 通知详情 | `GET /parent/notices/:id` | `id,category,category_label,title,content,need_confirm,confirm_deadline,is_read,read_at,is_confirmed,confirmed_at,attachments[],creator.{nickname,role,role_label,class_name},published_at` | 已有 |
+| 标记已读 | `PUT /parent/notices/:id/read` | 请求 `{}`；详情 `GET` 不写读；成功后前端回填 `is_read/read_at` | 已有 |
 | 附件 | 详情 `attachments[]` | `file_url,file_type,file_name,file_size` | 已有 |
 | 确认 | `PUT /parent/notices/:id/confirm` | `is_confirmed,confirmed_at` | 07a 使用 |
 
 **缺口**：
 
-- `[GAP]` **作者角色**：设计显示「小一班 · 班主任」，契约 `creator` 只有 `nickname/avatar`，无角色/班级字段。
-- `[GAP]` **已读写入口径**：契约详情返回 `is_read/read_at`，但没有定义「打开详情即已读」的写入端点；生产需明确 `GET` 是否隐式写读态，或新增 `PUT /read`。
+- ✅ **作者角色（2026-12-02 已解决）**：详情 `creator` 返回 `role/role_label/class_name`；家长详情本地映射 `head→班主任 / assistant→配班 / nursery→生活老师`，未知回退 `role_label`。
+- ✅ **已读写入口径（2026-12-02 已解决）**：详情 `GET` 不写读；加载成功后恰好调用一次 `PUT /parent/notices/:id/read`。失败不阻塞正文、内联提示且不回填 `is_read`。
 - `[TBC]` `confirm_deadline` 契约存在但 v1 不显示；接入时不得渲染「已截止」。
 - `[TBC]` `notice=parent-meeting|weekly-menu` 是设计内容 key，生产用真实 id；`state=normal|confirm|confirmed` / `variant=signup` 不属 v1。
-- `[TBC]` 附件查看器未在设计中展开；是否需要大图/下载需确认。
+- `[TBC]` 附件查看器未在设计中展开；v1 仅展示文件名/类型/大小，预览仍不开放。
 
 ## 9. 验收标准
 
@@ -96,13 +96,18 @@
 - [ ] AC6：`state=normal|confirm|confirmed` 与 `variant=signup` 不出现在 v1 构建/画廊。
 - [ ] AC7：附件卡展示文件名/类型/大小；图片 URL 为签名 URL。
 
+**生产补充（W2-3，2026-12-02）**
+
+- [ ] AC8（TC-PRN-NOTI-008）：作者区显示「`class_name · 角色`」，角色按 `head→班主任 / assistant→配班 / nursery→生活老师` 映射，未知回退 `role_label`；附件显示类型 + 大小（如「图片 · 340 KB」）；`need_confirm=false` 显示「无需确认」与已读条，无确认底栏。
+- [ ] AC9（TC-PRN-NOTI-009）：详情 `GET` 不写读；加载成功后恰好调用一次 `PUT /read`；失败不阻塞正文、给出明确提示且不伪造已读。
+
 ## 10. 待决 / TBC
 
 | 编号 | 问题 | 影响 | 建议 |
 |---|---|---|---|
-| Q1 | 打开详情如何写已读 | 老师回执准确性 | 明确 GET 隐式写读态，或新增 `PUT /parent/notices/:id/read` |
-| Q2 | 作者角色/班级 | 作者区文案 | 契约补 `creator.role_label` / `class_name`，或设计降级 |
-| Q3 | 附件查看器 | 体验 | 明确大图/下载/不可用态 |
+| Q1 | 打开详情如何写已读 | 老师回执准确性 | **已实现（2026-12-02）**：`PUT /parent/notices/:id/read`，`GET` 不写读 |
+| Q2 | 作者角色/班级 | 作者区文案 | **已实现（2026-12-02）**：`creator.role/role_label/class_name` + 本地角色映射 |
+| Q3 | 附件查看器 | 体验 | v1 不开放预览，仅展示类型/大小 |
 | Q4 | 旧三态与 signup | 实现边界 | 明确不进入 v1 构建；仅保留设计参考 |
 
 ## 11. 证据

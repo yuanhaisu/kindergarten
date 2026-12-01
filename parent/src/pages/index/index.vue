@@ -2,7 +2,6 @@
 import { computed, ref } from "vue"
 import { onLoad, onShow, onPullDownRefresh } from "@dcloudio/uni-app"
 import { fetchParentHomeOverview, fetchHomeFeeds, switchStudent } from "@/api/parent-home"
-import { fetchTasks } from "@/api/parent-task"
 import { ensureLogin } from "@/utils/login"
 import { getCurrentStudentId, setCurrentStudentId, syncCurrentStudentFromOverview } from "@/utils/currentStudent"
 import { bindParentPhone, fetchMyKindergartens, switchKindergarten } from "@/api/auth"
@@ -20,7 +19,7 @@ import { clearPendingEntry, readPendingEntry, resolveEntryAction } from "@/utils
 import { parseSceneTaskId } from "@/utils/taskScene"
 import { hasParentRole, routeAfterPhoneBind } from "@/utils/onboarding.mjs"
 import { toPhoneBindError } from "@/utils/authErrors.mjs"
-import { formatDateLabel, formatYmd } from "@/utils/time"
+import { formatDateLabel, formatClock, formatYmd, localDateKey, todayKey } from "@/utils/time"
 import PageShell from "@/components/PageShell.vue"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
 const onMediaError = createMediaErrorHandler(() => (loadHome()))
@@ -144,7 +143,7 @@ const quickActions = computed(() => [
     glyph: "\u{ef94}", // notification-3-line
     path: "/pages/notice/index",
     tab: false,
-    badge: Number(summary.value.new_notice_count) || 0
+    badge: Number(summary.value.pending_confirm_count) || 0
   },
   {
     key: "pickup",
@@ -186,10 +185,49 @@ const isEmptyFeed = computed(
     !loadError.value &&
     feeds.value.length === 0
 )
-// 空态按 brief 决策隐藏「今晚一件事」；正常态只由今日任务是否存在决定。
+// 今晚一件事只由 today_task 决定，与动态流是否为空相互独立（G-38）。
 const showTonight = computed(
-  () => !showGuide.value && !loading.value && !loadError.value && !isEmptyFeed.value && Boolean(todayTask.value)
+  () => !showGuide.value && !loading.value && !loadError.value && Boolean(todayTask.value)
 )
+
+// pending：本周期未提交；waiting：已提交等老师看到；submitted：老师已回应。
+const tonightState = computed(() => {
+  const task = todayTask.value
+  if (!task) return ""
+  if (!task.submitted_current_period) return "pending"
+  return task.responded ? "submitted" : "waiting"
+})
+
+const tonightStatusText = computed(() => {
+  const task = todayTask.value
+  if (!task) return ""
+  if (tonightState.value === "pending") {
+    const deadline = formatDateLabel(task.end_date)
+    return deadline ? `待提交 · 截止 ${deadline}` : "待提交"
+  }
+  if (tonightState.value === "waiting") return "等老师看到 · 仅本班老师可见"
+  const clock = formatClock(task.submitted_at)
+  if (!clock) return "已提交"
+  const day =
+    localDateKey(task.submitted_at) === todayKey()
+      ? "今天"
+      : formatDateLabel(localDateKey(task.submitted_at))
+  return ["已提交", [day, clock].filter(Boolean).join(" "), currentStudent.value.name]
+    .filter(Boolean)
+    .join(" · ")
+})
+
+const tonightCtaText = computed(() => (tonightState.value === "pending" ? "去提交" : "看看详情"))
+
+function feedCreator(feed) {
+  if (feed.type === "notice") return feed.notice?.creator?.nickname || "园所通知"
+  return feed.growth?.creator?.nickname || "园所通知"
+}
+
+function feedByline(feed) {
+  const time = formatTime(feed.created_at)
+  return time ? `${feedCreator(feed)} · ${time}` : feedCreator(feed)
+}
 
 async function loadHome(options) {
   const preserveError = Boolean(options && options.preserveError)
@@ -199,37 +237,30 @@ async function loadHome(options) {
 
   try {
     await ensureLogin()
-    // 任务接口要求 student_id 必填且必须属于当前家长，不再回退到第一个孩子。
-    // 有缓存孩子时 overview / feeds / 任务三路并发；overview 解析出的孩子变了、
+    // 有缓存孩子时 overview / feeds 两路并发；overview 解析出的孩子变了、
     // 或早期请求失败，再用新 sid 重取，避免 overview 串行挡住首屏。
+    // 「今晚一件事」已随 overview 下发（G-38），首页不再单独请求任务列表。
     const cachedSid = getCurrentStudentId()
     const overviewP = fetchParentHomeOverview(cachedSid)
     const earlyFeedsP = cachedSid
       ? fetchHomeFeeds({ page: 1, page_size: 5, student_id: cachedSid }).catch(() => null)
       : null
-    const earlyTasksP = cachedSid
-      ? fetchTasks({ student_id: cachedSid, page: 1, page_size: 20 }).catch(() => null)
-      : null
 
     const overviewRes = await overviewP
     if (seq !== loadSeq) return
     overview.value = overviewRes.data || {}
+    todayTask.value = overviewRes.data?.today_summary?.today_task || null
     syncCurrentStudentFromOverview(overviewRes.data)
     const sid = getCurrentStudentId()
 
     let feedsRes = null
-    let tasksRes = null
     if (cachedSid && sid === cachedSid) {
-      [feedsRes, tasksRes] = await Promise.all([earlyFeedsP, earlyTasksP])
+      feedsRes = await earlyFeedsP
     }
-    if (!feedsRes || !tasksRes) {
-      [feedsRes, tasksRes] = await Promise.all([
-        fetchHomeFeeds({ page: 1, page_size: 5, student_id: sid || undefined }),
-        fetchTasks({ student_id: sid || undefined, page: 1, page_size: 20 })
-      ])
+    if (!feedsRes) {
+      feedsRes = await fetchHomeFeeds({ page: 1, page_size: 5, student_id: sid || undefined })
     }
     if (seq !== loadSeq) return
-    todayTask.value = (tasksRes.data?.list || []).find(t => !t.submitted_current_period) || null
     feeds.value = feedsRes.data?.list || []
     loadError.value = ""
     needBindPhone.value = false
@@ -633,8 +664,9 @@ onPullDownRefresh(() => loadHome())
             {{ todayTask.description || todayTask.learning_link }}
           </text>
           <view class="tonight-foot">
+            <text class="tonight-status">{{ tonightStatusText }}</text>
             <view class="cta">
-              <text class="cta-text">去完成</text>
+              <text class="cta-text">{{ tonightCtaText }}</text>
               <text class="cta-chevron">{{ ICON.chevron }}</text>
             </view>
           </view>
@@ -692,7 +724,7 @@ onPullDownRefresh(() => loadHome())
               class="feed-text"
             >{{ feed.growth?.content || "" }}</text>
 
-            <text class="feed-time">{{ formatTime(feed.created_at) }}</text>
+            <text class="feed-byline">{{ feedByline(feed) }}</text>
           </view>
         </view>
       </view>
@@ -1233,9 +1265,20 @@ onPullDownRefresh(() => loadHome())
 
 .tonight-foot {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-md;
   padding-left: 80rpx;
   margin-top: $spacing-sm;
+}
+
+.tonight-status {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: $color-text-muted;
+  font-size: $typography-font-size-xs;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .cta {
@@ -1364,13 +1407,11 @@ onPullDownRefresh(() => loadHome())
   color: $color-text-muted;
 }
 
-.feed-time {
-  align-self: flex-end;
+.feed-byline {
   margin-top: $spacing-sm;
   color: $color-text-muted;
   font-size: $typography-font-size-xs;
   line-height: 1.4;
-  text-align: right;
 }
 
 // ---- 空态 ------------------------------------------------------
