@@ -62,6 +62,16 @@ function baselineFiles() {
         footer(),
       ].join('\n'),
     }),
+    'minor/index.html': html({
+      title: `未成年人个人信息保护规则 · ${PRODUCT}`,
+      canonical: `${HOST}/minor`,
+      body: [
+        '<main><h1>未成年人个人信息保护规则</h1>',
+        '<p class="legal__meta">适用主体：' + ENTITY + '　·　生效日期：待定　·　版本：草案</p>',
+        '<p>邮箱：' + EMAIL + '</p></main>',
+        footer(),
+      ].join('\n'),
+    }),
     'terms/index.html': html({
       title: `服务条款 · ${PRODUCT}`,
       canonical: `${HOST}/terms`,
@@ -82,6 +92,7 @@ function baselineFiles() {
       '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
       `<url><loc>${HOST}/</loc></url>`,
       `<url><loc>${HOST}/privacy</loc></url>`,
+      `<url><loc>${HOST}/minor</loc></url>`,
       `<url><loc>${HOST}/terms</loc></url>`,
       '</urlset>',
     ].join('\n'),
@@ -484,9 +495,24 @@ test('--production fails while the terms page still has a pending effective date
   assert.match(result.stderr, /生效日期：待定/)
 })
 
+test('--production fails while a legal page still says 初稿', (t) => {
+  const dir = fixture(t, (files) => {
+    files['privacy/index.html'] = files['privacy/index.html'].replace(
+      '版本：草案',
+      '版本：v1（初稿）',
+    )
+  })
+
+  const result = run(dir, ['--production'])
+
+  assert.notEqual(result.status, 0)
+  assert.match(result.stderr, /隐私政策/)
+  assert.match(result.stderr, /（初稿）/)
+})
+
 test('--production passes once the legal pages carry an effective date', (t) => {
   const dir = fixture(t, (files) => {
-    for (const page of ['privacy/index.html', 'terms/index.html']) {
+    for (const page of ['privacy/index.html', 'minor/index.html', 'terms/index.html']) {
       files[page] = files[page].replace(
         '生效日期：待定　·　版本：草案',
         '生效日期：2026-12-01　·　版本：1.0',

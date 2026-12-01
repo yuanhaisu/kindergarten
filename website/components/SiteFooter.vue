@@ -15,6 +15,7 @@ const year = new Date().getFullYear()
 
         <nav class="footer__links" aria-label="页脚导航">
           <NuxtLink to="/privacy">隐私政策</NuxtLink>
+          <NuxtLink to="/minor">未成年人规则</NuxtLink>
           <NuxtLink to="/terms">服务条款</NuxtLink>
           <NuxtLink to="/#contact">联系我们</NuxtLink>
         </nav>

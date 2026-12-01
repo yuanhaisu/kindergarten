@@ -126,6 +126,7 @@ function openPolicy(type) {
 
       <view class="links">
         <text class="link" @click="openPolicy('privacy')">查看完整《隐私政策》</text>
+        <text class="link" @click="openPolicy('minor')">查看《未成年人个人信息保护规则》</text>
         <text class="link" @click="openPolicy('terms')">查看《用户协议》</text>
       </view>
 
@@ -135,13 +136,15 @@ function openPolicy(type) {
         <view class="agree-box" :class="{ 'is-checked': agreed }">
           <text class="agree-check">{{ ICON.check }}</text>
         </view>
-        <text class="agree-text">我已阅读并同意《用户协议》和《隐私政策》</text>
+        <text class="agree-text">我已阅读并同意《隐私政策》《未成年人个人信息保护规则》与《用户协议》</text>
       </view>
 
       <button class="btn" :disabled="submitting || loading" @click="submit">
         {{ submitting ? "提交中..." : "同意并继续" }}
       </button>
       <text class="decline" @click="decline">暂不同意</text>
+      <!-- 契约没有自助撤回端点，撤回口径固定为联系班主任（G-06）。 -->
+      <text class="footnote">如需撤回授权，请联系班主任。</text>
     </view>
   </view>
 </template>
@@ -315,6 +318,13 @@ function openPolicy(type) {
   color: $color-text-muted;
   font-size: $typography-font-size-sm;
   line-height: 88rpx;
+  text-align: center;
+}
+
+.footnote {
+  color: $color-text-hint;
+  font-size: $typography-font-size-sm;
+  line-height: 1.6;
   text-align: center;
 }
 </style>

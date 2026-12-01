@@ -14,7 +14,7 @@
  *   node scripts/check-content.mjs [产物目录] [--production]
  *
  * 产物目录默认是 website/.output/public（相对本脚本所在项目解析，不随调用目录漂移）。
- * --production 追加法务 preflight：隐私政策 / 服务条款仍标「版本：草案」或
+ * --production 追加法务 preflight：隐私政策 / 未成年人规则 / 服务条款仍标「版本：草案」或
  * 「生效日期：待定」时拒绝发布；暂存模式允许草案。
  *
  * 退出码：0 = 通过；1 = 命中规则或产物不可读。
@@ -32,6 +32,7 @@ const target = resolve(positional[0] || join(projectRoot, '.output/public'))
 const PAGES = [
   { key: 'home', label: '首页', file: 'index.html' },
   { key: 'privacy', label: '隐私政策', file: 'privacy/index.html' },
+  { key: 'minor', label: '未成年人规则', file: 'minor/index.html' },
   { key: 'terms', label: '服务条款', file: 'terms/index.html' },
   { key: 'notFound', label: '404 页面', file: '404.html' },
 ]
@@ -148,12 +149,12 @@ function checkSitemap(xml) {
   }
 }
 
-// 法务草案标记：隐私政策 / 服务条款顶部的 meta 行是硬编码的，
+// 法务草案标记：隐私政策 / 未成年人规则 / 服务条款顶部的 meta 行是硬编码的，
 // 只把 legalDraft 改成 false 不会清掉它。生产发布前必须两条都消失。
-const DRAFT_MARKERS = ['版本：草案', '生效日期：待定']
+const DRAFT_MARKERS = ['版本：草案', '生效日期：待定', '（初稿）']
 
 function checkLegalDraftMarkers(visible) {
-  for (const key of ['privacy', 'terms']) {
+  for (const key of ['privacy', 'minor', 'terms']) {
     const text = visible[key]
     if (text === undefined) continue
     for (const marker of DRAFT_MARKERS) {
@@ -332,10 +333,10 @@ function main() {
   const visible = {}
   for (const [key, html] of Object.entries(sources)) visible[key] = toVisibleText(html)
 
-  // 上线事实：首页、隐私政策、服务条款都必须能读到同一组备案与联系信息。
+  // 上线事实：首页、隐私政策、未成年人规则、服务条款都必须能读到同一组备案与联系信息。
   requireFact(visible, 'home', PRODUCT_NAME, `产品名「${PRODUCT_NAME}」`)
   requireFact(visible, 'notFound', PRODUCT_NAME, `产品名「${PRODUCT_NAME}」（品牌 404）`)
-  for (const key of ['home', 'privacy', 'terms']) {
+  for (const key of ['home', 'privacy', 'minor', 'terms']) {
     requireFact(visible, key, ICP_NUMBER, ` ICP 备案号「${ICP_NUMBER}」`)
     requireFact(visible, key, LEGAL_ENTITY, `主体名称「${LEGAL_ENTITY}」`)
     requireFact(visible, key, CONTACT_EMAIL, `联系邮箱「${CONTACT_EMAIL}」`)
