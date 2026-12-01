@@ -54,6 +54,16 @@
         },
         {
           "id": "I-01-home-05",
+          "action": "手机号绑定",
+          "api": [
+            "POST /common/user/bind-parent-phone"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-01-home-06",
           "action": "今晚任务",
           "api": [
             "GET /parent/tasks"
@@ -63,7 +73,7 @@
           "ac": []
         },
         {
-          "id": "I-01-home-06",
+          "id": "I-01-home-07",
           "action": "通知确认",
           "api": [
             "PUT /parent/notices/:id/confirm"
@@ -83,9 +93,14 @@
           "AC6",
           "AC7",
           "AC8",
-          "AC9"
+          "AC9",
+          "AC10",
+          "AC11",
+          "AC12",
+          "AC13"
         ],
         "tc": [
+          "TC-PRN-AUTH-002",
           "TC-PRN-HOME-001",
           "TC-PRN-HOME-002",
           "TC-PRN-HOME-003",

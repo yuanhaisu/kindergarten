@@ -6,9 +6,11 @@ import { fetchTasks } from "@/api/parent-task"
 import { ensureLogin } from "@/utils/login"
 import { getCurrentStudentId, setCurrentStudentId, syncCurrentStudentFromOverview } from "@/utils/currentStudent"
 import { bindParentPhone, fetchMyKindergartens, switchKindergarten } from "@/api/auth"
+import { fetchStudents } from "@/api/parent-student"
 import { fetchPublicKindergarten } from "@/api/public"
 import {
   getCurrentKindergartenID,
+  getUser,
   setRefreshToken,
   setToken,
   setUser
@@ -16,6 +18,7 @@ import {
 import { clearEntitlementCache } from "@/utils/entitlement-cache.mjs"
 import { clearPendingEntry, readPendingEntry, resolveEntryAction } from "@/utils/entryScene.mjs"
 import { parseSceneTaskId } from "@/utils/taskScene"
+import { hasParentRole, routeAfterPhoneBind } from "@/utils/onboarding.mjs"
 import { formatDateLabel, formatYmd } from "@/utils/time"
 import PageShell from "@/components/PageShell.vue"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
@@ -38,6 +41,9 @@ const ICON = {
 }
 
 const needBindPhone = ref(false)
+// 手机号已绑定但账号还没有孩子：与 needBindPhone 分开，避免从 03 返回时
+// 被 loadHome 的「未绑定孩子」错误重新打成手机号卡。
+const needBindChild = ref(false)
 const bindingPhone = ref(false)
 const bindPhoneErr = ref("")
 // 园所入口码（#167/#176）：扫码 scene 为 kg_<public_code>，暂存由 App.vue 在
@@ -66,17 +72,19 @@ const students = computed(() => overview.value.students || [])
 const summary = computed(() => overview.value.today_summary || {})
 const heroInitial = computed(() => (currentStudent.value.name || "?").slice(0, 1))
 
-// 绑定卡出现条件：服务端判定未绑定，或扫码进入的园所还不是本人成员。
-const showBindGuide = computed(() => needBindPhone.value || Boolean(entryBindCode.value))
+// 绑定卡出现条件：手机号未绑定，或扫码进入的园所还不是本人成员。
+const showPhoneGuide = computed(() => needBindPhone.value || Boolean(entryBindCode.value))
+const showChildGuide = computed(() => needBindChild.value && !showPhoneGuide.value)
+const showGuide = computed(() => showPhoneGuide.value || showChildGuide.value)
 const bindTitle = computed(() =>
   entryBindName.value
     ? `绑定手机号加入「${entryBindName.value}」`
-    : "绑定手机号以关联孩子信息"
+    : "绑定手机号以查看孩子信息"
 )
 const bindDesc = computed(() =>
   entryBindName.value
     ? `你扫码进入的是「${entryBindName.value}」，授权微信绑定的手机号后将按该园录入的家长账号为你开通`
-    : "请输入或授权微信绑定的手机号，系统将自动匹配管理员为您创建的家长账号"
+    : "园所已为你创建家长账号。授权微信手机号后，系统会自动匹配孩子的在园信息。"
 )
 
 // relation_label 由服务端映射（含 other 关系），页面不再维护本地 relation map。
@@ -172,14 +180,14 @@ const showFeedSkeleton = computed(
 const isEmptyFeed = computed(
   () =>
     hasLoaded.value &&
-    !showBindGuide.value &&
+    !showGuide.value &&
     !loading.value &&
     !loadError.value &&
     feeds.value.length === 0
 )
 // 空态按 brief 决策隐藏「今晚一件事」；正常态只由今日任务是否存在决定。
 const showTonight = computed(
-  () => !showBindGuide.value && !loading.value && !loadError.value && !isEmptyFeed.value && Boolean(todayTask.value)
+  () => !showGuide.value && !loading.value && !loadError.value && !isEmptyFeed.value && Boolean(todayTask.value)
 )
 
 async function loadHome(options) {
@@ -224,6 +232,7 @@ async function loadHome(options) {
     feeds.value = feedsRes.data?.list || []
     loadError.value = ""
     needBindPhone.value = false
+    needBindChild.value = false
     hasLoaded.value = true
   } catch (err) {
     if (seq !== loadSeq) return
@@ -231,7 +240,15 @@ async function loadHome(options) {
     // 不把原始错误直接丢给家长；同时保留 console 线索，失败不是静默的。
     console.warn("[parent-home] load failed:", msg || err)
     if (msg.includes("未绑定") || msg.includes("孩子信息") || msg.includes("联系管理员")) {
-      needBindPhone.value = true
+      // 手机号已绑定（已有 parent 角色）但还没有孩子：展示「去绑孩子」，
+      // 不能复用手机号卡，否则从 03 返回会再次要求授权手机号。
+      if (hasParentRole(getUser())) {
+        needBindPhone.value = false
+        needBindChild.value = true
+      } else {
+        needBindPhone.value = true
+        needBindChild.value = false
+      }
       loadError.value = ""
     } else {
       loadError.value = "首页数据加载失败"
@@ -341,18 +358,40 @@ async function handleGetPhoneNumber(e) {
     if (data.token) setToken(data.token)
     if (data.refresh_token) setRefreshToken(data.refresh_token)
     if (data.user) setUser(data.user)
-    // 绑定成功即落到目标园，入口与绑定引导一起消费掉。
+    // 绑定成功即落到目标园，入口消费掉；但手机号卡先保留到孩子列表返回，
+    // 避免列表请求期间 showPhoneGuide 变 false 闪出空的「孩子」hero。
     clearPendingEntry(uni)
     entryPublicCode.value = ""
-    entryBindCode.value = ""
-    entryBindName.value = ""
-    needBindPhone.value = false
-    await loadHome()
+    try {
+      const studentsRes = await fetchStudents()
+      const list = Array.isArray(studentsRes?.data?.list) ? studentsRes.data.list : []
+      if (routeAfterPhoneBind(list) === "bind-child") {
+        needBindPhone.value = false
+        needBindChild.value = true
+        entryBindCode.value = ""
+        entryBindName.value = ""
+        uni.navigateTo({ url: "/pages/auth/bind" })
+        return
+      }
+      needBindPhone.value = false
+      needBindChild.value = false
+      entryBindCode.value = ""
+      entryBindName.value = ""
+      await loadHome()
+    } catch (err) {
+      // 手机号已绑定，但列表没读到：保留手机号卡并提示重试；bind-parent-phone 幂等。
+      console.warn("[parent-home] fetch students after phone bind failed:", err?.message || err)
+      bindPhoneErr.value = "手机号已绑定，但读取孩子信息失败，请重试"
+    }
   } catch (err) {
     bindPhoneErr.value = err?.message || "手机号绑定失败，请确认管理员已为您创建家长账号"
   } finally {
     bindingPhone.value = false
   }
+}
+
+function goBindChild() {
+  uni.navigateTo({ url: "/pages/auth/bind" })
 }
 
 async function handleSwitchStudent(student) {
@@ -444,7 +483,10 @@ onPullDownRefresh(() => loadHome())
 <template>
   <PageShell bottom-space="180rpx" max-width="430px" flush-top>
     <!-- ===== 孩子 hero：整页唯一的暖色块 ===== -->
-    <view class="hero">
+    <view v-if="showGuide" class="bind-head">
+      <text class="bind-head-title">你好，家长</text>
+    </view>
+    <view v-else class="hero">
       <view class="hero-avatar">
         <image @error="onMediaError" v-if="currentStudent.avatar" class="hero-avatar-img" :src="currentStudent.avatar" mode="aspectFill" />
         <text v-else-if="currentStudent.name" class="hero-avatar-initial">{{ heroInitial }}</text>
@@ -460,12 +502,14 @@ onPullDownRefresh(() => loadHome())
     </view>
 
     <!-- ===== 未绑定手机号 / 扫码进入非成员园：内联绑定引导 ===== -->
-    <view v-if="showBindGuide" class="bind-guide">
+    <view v-if="showPhoneGuide" class="bind-guide">
       <view class="bind-card">
-        <text class="bind-icon">{{ ICON.user }}</text>
+        <view class="bind-icon-orb">
+          <text class="bind-icon">{{ ICON.user }}</text>
+        </view>
         <text class="bind-title">{{ bindTitle }}</text>
         <text class="bind-desc">{{ bindDesc }}</text>
-        <text class="bind-consent">授权手机号仅用于匹配园所为您创建的家长账号，不会对外公开</text>
+        <text class="bind-consent">手机号仅用于匹配园所账号，不会对外公开。</text>
         <button
           class="bind-phone-btn"
           open-type="getPhoneNumber"
@@ -474,13 +518,29 @@ onPullDownRefresh(() => loadHome())
           @getphonenumber="handleGetPhoneNumber"
         >
           <text v-if="!bindingPhone">微信手机号一键授权</text>
-          <text v-else>绑定中...</text>
+          <text v-else>正在打开微信授权…</text>
         </button>
         <text v-if="bindPhoneErr" class="bind-err">{{ bindPhoneErr }}</text>
+        <text class="bind-help">遇到问题？请联系班级老师核对手机号</text>
       </view>
     </view>
 
-    <template v-if="!showBindGuide">
+    <!-- ===== 手机号已绑定但还没有孩子：去 03 绑孩子 ===== -->
+    <view v-if="showChildGuide" class="bind-guide">
+      <view class="bind-card">
+        <view class="bind-icon-orb">
+          <text class="bind-icon">{{ ICON.user }}</text>
+        </view>
+        <text class="bind-title">绑定孩子以查看在园信息</text>
+        <text class="bind-desc">手机号已验证。请用班级老师提供的学号绑定孩子，绑定后即可查看通知、成长与接送。</text>
+        <button class="bind-phone-btn" @click="goBindChild">
+          <text>去绑定孩子</text>
+        </button>
+        <text class="bind-help">学号由班级老师提供；遇到问题请联系老师</text>
+      </view>
+    </view>
+
+    <template v-if="!showGuide">
       <!-- ===== 错误态：替换今日区域，重试真实重新请求 ===== -->
       <view v-if="loadError" class="error-card">
         <view class="error-orb">
@@ -1403,6 +1463,17 @@ onPullDownRefresh(() => loadHome())
 }
 
 // ---- 未绑定手机号（保留原流程，仅视觉适配） --------------------
+.bind-head {
+  padding-top: $spacing-lg;
+}
+
+.bind-head-title {
+  color: $color-text-primary;
+  font-size: $typography-font-size-3xl;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
 .bind-guide {
   margin-top: $spacing-xl;
 }
@@ -1410,24 +1481,34 @@ onPullDownRefresh(() => loadHome())
 .bind-card {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  padding: 48rpx;
+  align-items: flex-start;
+  padding: $spacing-2xl;
+  border: 1rpx solid $color-border-subtle;
   border-radius: $border-radius-2xl;
   background: $color-bg-card;
-  box-shadow: $shadow-sm;
+}
+
+.bind-icon-orb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: $border-radius-full;
+  background: $color-semantic-success-bg-subtle;
 }
 
 .bind-icon {
-  color: $color-text-hint;
+  color: $color-semantic-success;
   font-family: remixicon;
-  font-size: 88rpx;
+  font-size: 48rpx;
   line-height: 1;
 }
 
 .bind-title {
-  margin-top: $spacing-xl;
+  margin-top: $spacing-lg;
   color: $color-text-primary;
-  font-size: $typography-font-size-xl;
+  font-size: $typography-font-size-2xl;
   font-weight: 600;
   line-height: 1.4;
 }
@@ -1437,7 +1518,6 @@ onPullDownRefresh(() => loadHome())
   color: $color-text-muted;
   font-size: $typography-font-size-base;
   line-height: 1.6;
-  text-align: center;
 }
 
 .bind-consent {
@@ -1445,20 +1525,18 @@ onPullDownRefresh(() => loadHome())
   color: $color-text-hint;
   font-size: $typography-font-size-xs;
   line-height: 1.6;
-  text-align: center;
 }
 
 .bind-phone-btn {
   width: 100%;
-  // 设计稿沿用原按钮高度 48px
   height: 96rpx;
-  margin-top: 48rpx;
+  margin-top: $spacing-lg;
   padding: 0;
   border: none;
-  border-radius: $border-radius-2xl;
-  background: $gradient-brand;
+  border-radius: $border-radius-full;
+  background: $color-text-primary;
   color: $color-text-on-accent;
-  font-size: $typography-font-size-xl;
+  font-size: $typography-font-size-lg;
   font-weight: 600;
   line-height: 96rpx;
   text-align: center;
@@ -1469,10 +1547,20 @@ onPullDownRefresh(() => loadHome())
 }
 
 .bind-err {
-  margin-top: $spacing-lg;
+  width: 100%;
+  margin-top: $spacing-md;
+  padding: $spacing-sm $spacing-md;
+  border-radius: $border-radius-md;
+  background: $color-semantic-danger-bg;
   color: $color-semantic-danger;
   font-size: $typography-font-size-sm;
   line-height: 1.5;
-  text-align: center;
+}
+
+.bind-help {
+  margin-top: $spacing-md;
+  color: $color-text-hint;
+  font-size: $typography-font-size-xs;
+  line-height: 1.5;
 }
 </style>

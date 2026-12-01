@@ -3,6 +3,42 @@
 
   const main = document.querySelector(".mp-main");
 
+  // G-01：手机号未绑定 / 已绑定但还没有孩子时，首页只展示对应引导卡。
+  const pageParams = new URLSearchParams(window.location.search);
+  const phoneState = pageParams.get("state");
+  const phoneGate = document.querySelector('[data-od-id="phone-gate"]');
+  const guideStates = ["phone-required", "phone-error", "child-required"];
+  if (phoneGate && guideStates.includes(phoneState)) {
+    document.querySelector(".mp-app").classList.add("is-phone-required");
+    phoneGate.hidden = false;
+    const title = document.getElementById("greeting-title");
+    if (title) title.textContent = "你好，家长";
+    const gateTitle = phoneGate.querySelector(".phone-gate-title");
+    const gateDesc = phoneGate.querySelector(".phone-gate-desc");
+    const gateNote = phoneGate.querySelector(".phone-gate-note");
+    const gateCta = phoneGate.querySelector('[data-action="bind-phone"]');
+    const gateHelp = phoneGate.querySelector(".phone-gate-help");
+    if (phoneState === "child-required") {
+      if (gateTitle) gateTitle.textContent = "绑定孩子以查看在园信息";
+      if (gateDesc) gateDesc.textContent = "手机号已验证。请用班级老师提供的学号绑定孩子，绑定后即可查看通知、成长与接送。";
+      if (gateNote) gateNote.hidden = true;
+      if (gateCta) gateCta.textContent = "去绑定孩子";
+      if (gateHelp) gateHelp.textContent = "学号由班级老师提供；遇到问题请联系老师";
+    } else if (phoneState === "phone-error") {
+      const error = phoneGate.querySelector('[data-od-id="phone-gate-error"]');
+      if (error) {
+        error.hidden = false;
+        error.textContent = "未找到匹配的家长信息，请联系管理员先创建家长账号";
+      }
+    }
+    if (gateCta && phoneState !== "child-required") {
+      gateCta.addEventListener("click", () => {
+        gateCta.disabled = true;
+        gateCta.textContent = "正在打开微信授权…";
+      });
+    }
+  }
+
   /* Placeholder links stay put; without this they would jump the scroll
    * container or change the URL hash. */
   document.addEventListener("click", (event) => {

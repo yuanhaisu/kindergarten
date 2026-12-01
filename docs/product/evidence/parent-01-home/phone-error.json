@@ -1,0 +1,116 @@
+{
+  "title": "首页 · 养成星球",
+  "h1": [
+    "你好，家长"
+  ],
+  "h2": [
+    "绑定手机号以查看孩子信息",
+    "乐乐",
+    "收集十片叶子",
+    "最新动态"
+  ],
+  "h3": [
+    "秋季亲子运动会安排",
+    "乐乐主动帮小朋友分餐具"
+  ],
+  "bodyText": "10:20 11 月 12 日 · 周四 · 晴 你好，家长 绑定手机号以查看孩子信息 园所已为你创建家长账号。授权微信手机号后，系统会自动匹配孩子的在园信息。 手机号仅用于匹配园所账号，不会对外公开。 微信手机号一键授权 未找到匹配的家长信息，请联系管理员先创建家长账号 遇到问题？请联系班级老师核对手机号 首页 成长 接送 我的",
+  "links": [
+    {
+      "text": "首页",
+      "href": "../01-home/index.html",
+      "ariaLabel": null
+    },
+    {
+      "text": "成长",
+      "href": "../11-growth/index.html",
+      "ariaLabel": null
+    },
+    {
+      "text": "接送",
+      "href": "../17-pickup/index.html",
+      "ariaLabel": null
+    },
+    {
+      "text": "我的",
+      "href": "../31-profile/index.html",
+      "ariaLabel": null
+    }
+  ],
+  "buttons": [
+    {
+      "tag": "button",
+      "text": "微信手机号一键授权",
+      "disabled": false,
+      "ariaLabel": null,
+      "data-action": "bind-phone"
+    }
+  ],
+  "inputs": [],
+  "dataElements": [
+    {
+      "tag": "div",
+      "text": "10:20 11 月 12 日 · 周四 · 晴 你好，家长 绑定手机号以查看孩子信息 园所已为你创建家长账号。授权微信手机号后，系统会自动匹配孩子的在园信息。 手机号仅用于匹配园所账号，不会对外公开。 微信手机号一键授权 未找到匹配的家长信息，请联系管理员先创建家长账号 遇到问题？请联系班级老师核对手机号 首页 成长 接送 我的"
+    },
+    {
+      "tag": "div",
+      "text": "10:20"
+    },
+    {
+      "tag": "main",
+      "text": "11 月 12 日 · 周四 · 晴 你好，家长 绑定手机号以查看孩子信息 园所已为你创建家长账号。授权微信手机号后，系统会自动匹配孩子的在园信息。 手机号仅用于匹配园所账号，不会对外公开。 微信手机号一键授权 未找到匹配的家长信息，请联系管理员先创建家长账号 遇到问题？请联系班级老师核对手机号"
+    },
+    {
+      "tag": "header",
+      "text": "11 月 12 日 · 周四 · 晴 你好，家长"
+    },
+    {
+      "tag": "h1",
+      "text": "你好，家长"
+    },
+    {
+      "tag": "section",
+      "text": "绑定手机号以查看孩子信息 园所已为你创建家长账号。授权微信手机号后，系统会自动匹配孩子的在园信息。 手机号仅用于匹配园所账号，不会对外公开。 微信手机号一键授权 未找到匹配的家长信息，请联系管理员先创建家长账号 遇到问题？请联系班级老师核对手机号"
+    },
+    {
+      "tag": "button",
+      "text": "微信手机号一键授权",
+      "data-action": "bind-phone"
+    },
+    {
+      "tag": "p",
+      "text": "未找到匹配的家长信息，请联系管理员先创建家长账号"
+    },
+    {
+      "tag": "nav",
+      "text": "首页 成长 接送 我的"
+    },
+    {
+      "tag": "a",
+      "text": "首页"
+    },
+    {
+      "tag": "a",
+      "text": "成长"
+    },
+    {
+      "tag": "a",
+      "text": "接送"
+    },
+    {
+      "tag": "a",
+      "text": "我的"
+    }
+  ],
+  "overflowX": false,
+  "scrollWidth": 390,
+  "scrollHeight": 844,
+  "url": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/01-home/index.html?state=phone-error",
+  "state": {
+    "id": "phone-error",
+    "query": "state=phone-error",
+    "kind": "review"
+  },
+  "screenshot": "docs/product/evidence/parent-01-home/phone-error.png",
+  "consoleErrors": [],
+  "pageErrors": []
+}

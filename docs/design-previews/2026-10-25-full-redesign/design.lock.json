@@ -1,18 +1,18 @@
 {
   "version": 1,
-  "supportHash": "94384c1bcedb22d6f84efa34475fb3ef32189f042d4ea440293d435dbdf86013",
-  "supportReviewedAt": "2026-11-30",
-  "supportReason": "Wave 1 跟进：绑定错误注释对齐",
+  "supportHash": "b953db37933fc3662bcdc6ee3e0b354e37773604a44dca0654c4a418b86c7593",
+  "supportReviewedAt": "2026-12-01",
+  "supportReason": "G-01：onboarding 分流工具",
   "pages": {
     "parent/01-home": {
       "source": "parent/src/pages/index/index.vue",
-      "sha256": "e9edd1e00514d190bc5372bee651ab99b5638aec9ad00cfe86c09d452a9388b0",
-      "depsSha": "229e0206587f00246eef0bb1b9a805e9324ede9459f4038ab16d1fc65fd84cc5",
+      "sha256": "3430a320391787047b997c4fe6007b06118e5359bff32d600f0c08ae168d83f4",
+      "depsSha": "d28c6acd3e83f0598f1d08230c2ad0ac3113ea1853a3b245492f671947d6bcba",
       "title": "养成星球",
       "tabbar": true,
-      "reviewedAt": "2026-11-21",
-      "codeCommit": "e760325-dirty",
-      "reason": "#176 扫码入口：首页消费 kg_<public_code> 暂存，成员园自动切换/非成员展示绑定引导"
+      "reviewedAt": "2026-12-01",
+      "codeCommit": "443f1120",
+      "reason": "G-01：待绑孩子状态与分流"
     },
     "parent/02-login": {
       "source": "parent/src/pages/auth/login.vue",
