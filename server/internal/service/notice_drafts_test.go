@@ -137,15 +137,15 @@ func TestNoticeDraft_HiddenFromOtherTeacherList(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	all, err := f.svcT.ListNotices(ctx, f.peerTC, nil, "", 1, 20)
+	all, err := f.svcT.ListNotices(ctx, f.peerTC, TeacherNoticeListFilter{}, 1, 20)
 	require.NoError(t, err)
 	assert.Equal(t, int64(0), all["total"], "同班其他老师不应看到他人草稿")
 
-	drafts, err := f.svcT.ListNotices(ctx, f.peerTC, noticeStatusPtr(0), "", 1, 20)
+	drafts, err := f.svcT.ListNotices(ctx, f.peerTC, TeacherNoticeListFilter{Status: noticeStatusPtr(0)}, 1, 20)
 	require.NoError(t, err)
 	assert.Equal(t, int64(0), drafts["total"], "草稿 tab 只返回自己的草稿")
 
-	own, err := f.svcT.ListNotices(ctx, f.tc, nil, "", 1, 20)
+	own, err := f.svcT.ListNotices(ctx, f.tc, TeacherNoticeListFilter{}, 1, 20)
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), own["total"], "作者本人应在全部列表看到自己的草稿")
 }
@@ -285,7 +285,7 @@ func TestNoticeDraft_AttachmentsPersistedAndReplaced(t *testing.T) {
 	require.Len(t, atts, 3, "详情应返回 3 条附件")
 	assert.Equal(t, "https://cdn.example.com/uploads/notice/draft-0.jpg", atts[0]["file_url"])
 
-	list, err := f.svcT.ListNotices(ctx, f.tc, noticeStatusPtr(0), "", 1, 20)
+	list, err := f.svcT.ListNotices(ctx, f.tc, TeacherNoticeListFilter{Status: noticeStatusPtr(0)}, 1, 20)
 	require.NoError(t, err)
 	rows := list["list"].([]map[string]any)
 	require.Len(t, rows, 1)
@@ -452,7 +452,7 @@ func TestNoticeDraft_ParentConfirmOnlyPublished(t *testing.T) {
 	assert.Equal(t, int64(0), confirmed, "被拒的确认不得写入确认记录")
 
 	publishedOut2, err := f.svcT.CreateNotice(ctx, f.tc, TeacherNoticeInput{
-		Title: "已发布2", Content: "正文", ClassIDs: []uint64{f.classA},
+		Title: "已发布2", Content: "正文", ClassIDs: []uint64{f.classA}, NeedConfirm: true,
 	})
 	require.NoError(t, err)
 	res, err := f.svcP.ConfirmNotice(ctx, f.pcMulti, publishedOut2["id"].(uint64))

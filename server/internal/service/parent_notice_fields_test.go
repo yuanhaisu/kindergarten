@@ -329,7 +329,7 @@ func TestParentNoticeFields_CleanupLeavesNoResidue(t *testing.T) {
 	ctx := context.Background()
 
 	id := createParentNotice(t, f, TeacherNoticeInput{
-		Category: "other", Title: "待清理", Content: "正文",
+		Category: "other", Title: "待清理", Content: "正文", NeedConfirm: true,
 		Attachments: parentNoticeAttachmentInputs("附件一.jpg"),
 	})
 	require.NoError(t, f.svcP.MarkNoticeRead(ctx, f.pcMulti, id))

@@ -57,6 +57,7 @@
 > `creator` 的 `role` 是教师职务枚举（`head` / `assistant` / `nursery`），`role_label` 是服务端映射好的文案；
 > `class_name` 取该通知目标班级与作者任教班级的交集，多班时按 `class_id` 升序取第一条。
 > 作者不是目标班的任课教师（如管理员发布）时，`role` / `role_label` / `class_name` 均为空串。
+> 库里存了枚举外的历史职务码时，`role` / `role_label` 返回空串（不原样透传），`class_name` 仍按交集返回。
 
 ---
 
@@ -140,3 +141,10 @@
 ```
 
 > 当前时间 `>=` `confirm_deadline` 时返回 `409`（业务码 `40900`，`确认已截止`），不得写入 `is_confirmed` / `confirmed_at`；家长端应隐藏确认栏并显示「已截止」。`need_confirm=false` 的通知不展示确认入口。
+>
+> 服务端行为补充：
+> - `need_confirm=false` 的通知不可确认，返回 `400`（业务码 `40013`，`该通知当前不可确认`），且不写入任何读/确认记录。
+> - 通知不存在、不在目标范围、非本园或非 `status=2` 时返回 `404` / `400`，同样不写入任何记录。
+> - 确认隐含已读：没有读记录时同时写入 `read_at` 与 `confirmed_at`；已有读记录时保留首次 `read_at`。
+> - 重复确认幂等：返回首次写入的 `confirmed_at`，不刷新 `read_at` / `confirmed_at`；并发重复确认同样只保留一行与同一首次时间。
+> - 写库失败如实返回 `500`，不得伪装成确认成功。

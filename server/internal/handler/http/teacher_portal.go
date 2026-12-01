@@ -239,18 +239,24 @@ func (h *Handler) TeacherListNotices(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var status *int8
+	var filter service.TeacherNoticeListFilter
 	if raw := c.Query("status"); raw != "" {
-		v, err := strconv.ParseInt(raw, 10, 8)
-		if err != nil {
-			response.ErrValidation(c, "通知状态无效")
-			return
+		if raw == "unconfirmed" {
+			// 「已读未确认」不是 notices.status 的取值，是跨 status/need_confirm/读日志的聚合筛选
+			filter.Unconfirmed = true
+		} else {
+			v, err := strconv.ParseInt(raw, 10, 8)
+			if err != nil {
+				response.ErrBadRequest(c, 40014, "通知状态无效")
+				return
+			}
+			sv := int8(v)
+			filter.Status = &sv
 		}
-		sv := int8(v)
-		status = &sv
 	}
+	filter.Category = c.Query("category")
 	page, pageSize := teacherPortalPage(c)
-	data, err := h.teacherPortalSvc.ListNotices(c.Request.Context(), tc, status, c.Query("category"), page, pageSize)
+	data, err := h.teacherPortalSvc.ListNotices(c.Request.Context(), tc, filter, page, pageSize)
 	if err != nil {
 		teacherNoticeErr(c, err, "获取通知列表失败")
 		return
@@ -356,7 +362,8 @@ func (h *Handler) TeacherNoticeReadStatus(c *gin.Context) {
 	if !ok {
 		return
 	}
-	data, err := h.teacherPortalSvc.NoticeReadStatus(c.Request.Context(), tc, id)
+	page, pageSize := teacherPortalPage(c)
+	data, err := h.teacherPortalSvc.NoticeReadStatus(c.Request.Context(), tc, id, c.Query("status"), page, pageSize)
 	if err != nil {
 		teacherNoticeErr(c, err, "获取通知已读状态失败")
 		return

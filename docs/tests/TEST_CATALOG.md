@@ -250,6 +250,35 @@
 | TC-NEW-SCH-0005 | 失败隔离-单条失败其余仍发布，失败条目下一轮重试 | P0 | Unit | ✅ |
 | TC-NEW-SCH-0006 | 状态跳过-草稿/已发布/已撤回/软删均不发布 | P0 | Unit | ✅ |
 
+### 家长确认增强 + 老师回执（W2-2，2026-12-01）
+
+> 契约：`backend/api/api-parent/02-notice.md`、`backend/api/api-teacher/04-notices.md`。
+> 实现：`server/internal/service/parent_confirm_enhanced_test.go`、`server/internal/service/teacher_notice_receipt_test.go`
+>（真实 MySQL，夹具 990201，硬删清理；并发用例使用独立连接）。
+
+| TC ID | 名称 | 优先级 | 类型 | 状态 |
+|-------|------|--------|------|------|
+| TC-NEW-NTC-0014 | 家长确认-`need_confirm=false` 拒绝且不落任何行 | P0 | Unit | ✅ |
+| TC-NEW-NTC-0015 | 家长确认-无读日志时同时写 read_at / confirmed_at | P0 | Unit | ✅ |
+| TC-NEW-NTC-0016 | 家长确认-已有读日志时保留首次 read_at | P0 | Unit | ✅ |
+| TC-NEW-NTC-0017 | 家长确认-重复确认幂等（同一 confirmed_at、仅一行） | P0 | Unit | ✅ |
+| TC-NEW-NTC-0018 | 家长确认-软删读日志复活为一行 | P0 | Unit | ✅ |
+| TC-NEW-NTC-0019 | 家长确认-并发双击只保留一行与同一首次时间 | P0 | Unit | ✅ |
+| TC-NEW-NTC-0020 | 家长确认-无关班/草稿/跨园拒绝且不落行 | P0 | Unit | ✅ |
+| TC-NEW-NTC-0021 | 老师回执-列表/详情 confirmed/unconfirmed 一致；need_confirm=false 归 0 | P0 | Unit | ✅ |
+| TC-NEW-NTC-0022 | 老师列表-`status=unconfirmed` 仅已读未确认；category/分页 total 正确 | P0 | Unit | ✅ |
+| TC-NEW-NTC-0023 | 老师列表-批量统计无 N+1（1 条 vs 20 条查询数相同） | P0 | Unit | ✅ |
+| TC-NEW-NTC-0024 | 读统计-目标范围过滤（无关班/无幼儿用户脏日志不计入） | P0 | Unit | ✅ |
+| TC-NEW-NTC-0025 | read-status 四态过滤（默认 unread，read 含 confirmed） | P0 | Unit | ✅ |
+| TC-NEW-NTC-0026 | read-status 分页与全量计数、不可见 404、need_confirm=false 空名单 | P0 | Unit | ✅ |
+| TC-NEW-NTC-0027 | read-status 多孩按家长去重（最小 student_id 代表） | P0 | Unit | ✅ |
+| TC-NEW-NTC-0028 | 家长端 creator 非枚举职务码归一为空、class_name 保留 | P0 | Unit | ✅ |
+
+**W2-1 用例映射（关闭 W2-1 P2-3）**：W2-1 引入的 TC-W2-01..08 未单列编号，实现分布在
+`parent_notice_pending_test.go`（01 pending 分页、02 家庭级 counts、03 byline 交集、04 `PUT /read` 越权、
+05 详情只读、08 读日志软删复活）与 `parent_home_feed_test.go`（06 首页角标=列表 total、
+07 feed 作者真实且查询数恒定）。本切片新增的 TC-NEW-NTC-0014..0028 与它们共同构成通知读/确认链路的回归集。
+
 ## 家长请假（对应 OpenSpec 变更 `parent-leave-details`）
 
 > 覆盖 `openspec/changes/parent-leave-details/specs/parent-leave/spec.md` 的 9 个 Scenario，

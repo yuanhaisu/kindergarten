@@ -288,7 +288,7 @@ func TestParentVisibility_HitMissAndMerge(t *testing.T) {
 	ctx := context.Background()
 
 	_, err := f.svcT.CreateNotice(ctx, f.tc, TeacherNoticeInput{
-		Title: "目标小一+小二", Content: "正文", ClassIDs: []uint64{f.classA, f.classB},
+		Title: "目标小一+小二", Content: "正文", ClassIDs: []uint64{f.classA, f.classB}, NeedConfirm: true,
 	})
 	require.NoError(t, err)
 
