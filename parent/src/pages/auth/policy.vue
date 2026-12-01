@@ -10,7 +10,9 @@ import config from "@/config/env"
 const src = ref("")
 
 onLoad((query) => {
-  const type = query?.type === "terms" ? "terms" : "privacy"
+  // 三份文档同版：privacy / minor / terms。兼容旧入口的 type 参数。
+  const doc = query?.doc || query?.type
+  const type = doc === "terms" || doc === "minor" ? doc : "privacy"
   src.value = `${config.siteURL}/${type}`
 })
 </script>

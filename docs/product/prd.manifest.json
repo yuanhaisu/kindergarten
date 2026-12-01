@@ -312,7 +312,7 @@
       "params": ["consent_required", "current_policy_version"],
       "contract": { "files": ["backend/api/api-common.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "微信静默登录；未勾选协议时显示错误；登录后按 consent_required / 绑定状态分流。roles=[] 必须走 bind-parent-phone（#167），03 不能作首跳；设计缺手机号步骤。品牌 mark 只在登录/账号页出现。"
+      "notes": "微信静默登录；未勾选协议时显示错误；登录后按 consent_required / 绑定状态分流。roles=[] 必须走 bind-parent-phone（#167），03 不能作首跳；设计缺手机号步骤。品牌 mark 只在登录/账号页出现。三份协议同版 v1、只记一个版本；三个链接打开官网 /privacy、/minor、/terms。"
     },
     {
       "id": "parent/03-bind",
@@ -357,7 +357,7 @@
       "params": ["policy_version=v1", "doc=privacy|minor|terms", "from=login|consent"],
       "contract": { "files": ["backend/api/api-common.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "首次进入的同意链路；三份约定分别勾选，全部勾选才可继续；撤回授权无契约端点。"
+      "notes": "首次进入的同意链路；三份约定分别勾选、同版 v1、只记一个 policy_version；撤回授权口径为联系班主任（无自助端点）；提供三份全文入口。"
     },
     {
       "id": "parent/05-policy",
@@ -377,7 +377,7 @@
       "params": ["doc=privacy|minor|terms", "from=login|consent|settings"],
       "contract": { "files": ["backend/api/api-common.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "隐私政策 / 未成年人规则 / 用户协议三份长文；版本 v1；正文在 site.ts（legalDraft），policyVersion 字段缺失；班级相册口径与官网冲突。"
+      "notes": "隐私政策 / 未成年人规则 / 用户协议三份长文；同版 v1；正文在 website/content/site.ts 的 policyDocuments，policyVersion=v1，legalDraft 未摘前显示初稿；撤回授权口径为联系班主任；班级相册口径（G-07）仍待统一。"
     },
     {
       "id": "parent/06-notice-index",

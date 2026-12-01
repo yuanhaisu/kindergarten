@@ -576,7 +576,7 @@
           "action": "政策正文",
           "api": [],
           "status": "gap",
-          "note": "`[GAP]` 内容源",
+          "note": "已有",
           "ac": []
         },
         {
@@ -584,7 +584,7 @@
           "action": "官网版本字段",
           "api": [],
           "status": "gap",
-          "note": "`[GAP]` 待补",
+          "note": "已有",
           "ac": []
         }
       ],

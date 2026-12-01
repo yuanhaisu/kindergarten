@@ -16,13 +16,13 @@
     },
     "parent/02-login": {
       "source": "parent/src/pages/auth/login.vue",
-      "sha256": "6ec80dbee63e7d159375b89beb76d80d0b2c73797fe63479a10af2f549678d4e",
-      "depsSha": "e263b9a0d31adb2f99250ad13342ba3d6c34071d0331939fdb2d0c545e0677aa",
+      "sha256": "183c7cce19e5e0244abe973159bbf1f95b4503395081163a4eb4a81597b329aa",
+      "depsSha": "2b3f2b4086a435957dd7e9fc1ce7134ede9d7773e6223f58ce5169f7da4d0acb",
       "title": "家长登录",
       "tabbar": false,
       "reviewedAt": "2026-12-01",
-      "codeCommit": "93eb5f75",
-      "reason": "G-02 评审修订：登录按钮用真实响应；onLoad 同意优先"
+      "codeCommit": "c51dae9e-dirty",
+      "reason": "G-04：协议行三份文档同版，登录页链接加到未成年人规则"
     },
     "parent/03-bind": {
       "source": "parent/src/pages/auth/bind.vue",

@@ -154,9 +154,10 @@ onLoad(async () => {
         </view>
         <view class="agree-text">
           我已阅读并同意
-          <text class="agree-link" @click.stop="openPolicy('terms')">《用户协议》</text>
-          和
           <text class="agree-link" @click.stop="openPolicy('privacy')">《隐私政策》</text>
+          <text class="agree-link" @click.stop="openPolicy('minor')">《未成年人个人信息保护规则》</text>
+          与
+          <text class="agree-link" @click.stop="openPolicy('terms')">《用户协议》</text>
         </view>
       </view>
     </view>
