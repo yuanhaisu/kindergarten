@@ -9,7 +9,11 @@ import {
 } from "@/api/teacher-notices"
 import { relationLabel as baseRelationLabel } from "@/utils/relation"
 import { NOTICE_CATEGORIES, noticeCategoryLabel } from "@/utils/notice"
-import { RECEIPT_PAGE_SIZE, lastLoadedReceiptPage } from "@/utils/notice-receipts.mjs"
+import {
+  RECEIPT_PAGE_SIZE,
+  lastLoadedReceiptPage,
+  receiptRowState as receiptRowStateOf
+} from "@/utils/notice-receipts.mjs"
 
 const statusTabs = [
   { key: "all", label: "全部" },
@@ -233,6 +237,8 @@ const receiptCounts = ref({ read: 0, unread: 0, confirmed: 0, unconfirmed: 0 })
 let receiptSeq = 0
 
 const receiptHasMore = computed(() => receiptList.value.length < receiptTotal.value)
+// 已撤回通知的回执是冻结数据，overlay 覆盖详情 sheet 后仍需保留该提示（PR 272 P2）。
+const receiptRevoked = computed(() => Number(detail.value?.status) === 3)
 
 const receiptTabs = computed(() => {
   const counts = receiptCounts.value
@@ -400,17 +406,14 @@ function loadMoreReceipts() {
 }
 
 function receiptRowState(row) {
-  const tab = receiptActiveTab.value
-  if (tab === "unread") return { label: "未读", time: "尚未打开", tone: "unread" }
-  if (tab === "unconfirmed") {
-    return { label: "待确认", time: formatTime(row?.read_at), tone: "pending" }
-  }
-  if (tab === "confirmed") {
-    return { label: "已确认", time: formatTime(row?.confirmed_at), tone: "confirmed" }
-  }
-  return row?.is_confirmed
-    ? { label: "已确认", time: formatTime(row?.confirmed_at), tone: "confirmed" }
-    : { label: "待确认", time: formatTime(row?.read_at), tone: "pending" }
+  // 行状态跟随「名单所属 tab」：切 tab 请求返回前 receiptLoadedTab 仍是旧 tab，
+  // 旧名单不会被贴上新 tab 的状态（PR 272 P2）。
+  return receiptRowStateOf(
+    receiptLoadedTab.value || receiptActiveTab.value,
+    Boolean(detail.value?.need_confirm),
+    row,
+    formatTime
+  )
 }
 
 async function openDetail(item) {
@@ -725,6 +728,10 @@ onReachBottom(loadMore)
           <text class="receipt-sub">{{ detail?.title || "通知" }} · {{ detailClasses }}</text>
         </view>
       </view>
+
+      <text v-if="receiptRevoked && !receiptError" class="receipt-revoked">
+        已撤回 · 以下为撤回前数据
+      </text>
 
       <view v-if="!receiptError" class="receipt-overview">
         <view class="receipt-stat">
@@ -1468,6 +1475,18 @@ onReachBottom(loadMore)
   white-space: nowrap;
 }
 
+/* 对齐 08b 设计稿的 sage-soft 撤回横幅；无专用 token，取语义成功浅底作中性档。 */
+.receipt-revoked {
+  display: block;
+  margin-top: $spacing-md;
+  padding: $spacing-md $spacing-lg;
+  border-radius: $border-radius-sm;
+  background: $color-semantic-success-bg-subtle;
+  font-size: $typography-font-size-xs;
+  line-height: 1.5;
+  color: $color-text-body;
+}
+
 .receipt-overview {
   display: flex;
   align-items: center;
@@ -1625,6 +1644,7 @@ onReachBottom(loadMore)
   &.tone-unread { color: $color-text-hint; }
   &.tone-pending { color: $color-semantic-warning-strong; }
   &.tone-confirmed { color: $color-semantic-success; }
+  &.tone-read { color: $color-text-muted; }
 }
 
 .receipt-row-time {
