@@ -42,6 +42,17 @@
     "new_notice_count": 1,
     "pending_tasks": 3,
     "pending_confirm_count": 2,
+    "today_task": {
+      "id": 12,
+      "title": "收集十片叶子",
+      "description": "和乐乐一起收集十片不同形状的叶子，说说它们像什么。",
+      "learning_link": "https://example.com/learning/leaf",
+      "status": 1,
+      "end_date": "2026-11-23",
+      "submitted_current_period": false,
+      "responded": false,
+      "submitted_at": null
+    },
     "points_today": 10,
     "leave_status": null
   }
@@ -50,6 +61,17 @@
 
 > `pending_confirm_count` 与通知列表 `pending=true` 的 `total` 同口径：家庭级全量、
 > 按通知去重（多孩只计 1）、不限「今日」。查询失败时降级为 `0`，不影响整个 overview。
+
+> `today_task` 是「今晚一件事」卡片的数据源，对象或 `null`：
+> - 只考虑当前孩子可见的进行中任务（班级任务或 `target_student_id=当前孩子`，
+>   且在 `start_date`~`end_date` 内、未被老师结束）。
+> - 选择规则：**未提交优先**，按 `created_at DESC, id DESC` 取最新；全部已提交时取最新已提交；
+>   无进行中任务时为 `null`。
+> - `submitted_current_period` / `submitted_at` / `responded` 与任务列表同口径：
+>   `submitted_at` 为当前周期打卡记录的创建时间（RFC3339），未提交时为 `null`；
+>   `responded` 表示当前周期打卡已被老师主回应关闭（补充回应不改变该值）。
+> - `status` 与任务列表一致（进行中为 `1`）；`end_date` 为 `YYYY-MM-DD`。
+> - 查询失败时降级为 `null`，且 `pending_tasks` 一并降级为 `0`，不影响整个 overview。
 
 > `students[].relation` 是家长与该孩子的关系码（`father` / `mother` / `grandfather` /
 > `grandmother` / `other`），前端按码映射称呼；`relation_label` 是服务端映射好的文案，
@@ -163,3 +185,11 @@
 ```
 
 > `confirm_deadline` 仅 `need_confirm=true` 时有值；截止后确认返回 409，详见 `02-notice.md`。
+
+---
+
+## 变更记录
+
+| 日期 | 变更 |
+|------|------|
+| 2026-12-02 | `today_summary.today_task` 新增（W2-3 家长通知 UI）：今晚一件事卡片数据源，对象或 `null`，含提交/回应态与截止日期。 |

@@ -10,7 +10,10 @@
         "TC-PRN-HOME-003",
         "TC-PRN-HOME-004",
         "TC-PRN-HOME-005",
-        "TC-PRN-HOME-006"
+        "TC-PRN-HOME-006",
+        "TC-PRN-HOME-007",
+        "TC-PRN-HOME-008",
+        "TC-PRN-HOME-009"
       ]
     },
     "parent/02-login": {
@@ -31,7 +34,10 @@
         "TC-PRN-NOTI-001",
         "TC-PRN-NOTI-002",
         "TC-PRN-NOTI-003",
-        "TC-PRN-NOTI-004"
+        "TC-PRN-NOTI-004",
+        "TC-PRN-NOTI-005",
+        "TC-PRN-NOTI-006",
+        "TC-PRN-NOTI-007"
       ]
     },
     "parent/07-notice-detail": {
@@ -39,7 +45,9 @@
         "TC-PRN-NOTI-001",
         "TC-PRN-NOTI-002",
         "TC-PRN-NOTI-003",
-        "TC-PRN-NOTI-004"
+        "TC-PRN-NOTI-004",
+        "TC-PRN-NOTI-008",
+        "TC-PRN-NOTI-009"
       ]
     },
     "parent/07a-notice-confirm": {
@@ -47,7 +55,8 @@
         "TC-PRN-NOTI-001",
         "TC-PRN-NOTI-002",
         "TC-PRN-NOTI-003",
-        "TC-PRN-NOTI-004"
+        "TC-PRN-NOTI-004",
+        "TC-PRN-NOTI-010"
       ]
     },
     "parent/08-leave-index": {

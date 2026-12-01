@@ -2,16 +2,15 @@
 /**
  * 通知公告 · 安静的收件箱
  *
- * 三个数字先回答「有多少、几条没看、今天几条」；类型只负责筛选，
- * 颜色只负责标记未读 —— 不做整行染色，也不加左边框。
- * 统计口径是「当前可见列表」，不是接口 total：切到「通知」时前端会把
- * 作业/带物/健康/其他四条合并过滤，用 total 会与屏幕上条数对不上。
+ * 三个筛选回答「全部 / 几条没看 / 几条需要我确认」，过滤全部走服务端
+ * （pending=true / is_read=false）；分类只在卡片眉题展示，不再作为筛选入口。
+ * chip 数字取服务端家庭级 counts，不随当前筛选变化。
  */
 import { computed, ref } from "vue"
-import { onLoad, onPullDownRefresh } from "@dcloudio/uni-app"
+import { onPullDownRefresh, onShow } from "@dcloudio/uni-app"
 import { ensureLogin } from "@/utils/login"
 import { fetchNotices, markNoticeRead } from "@/api/parent-notice"
-import { formatClock, formatDateLabel, localDateKey, todayKey } from "@/utils/time"
+import { formatClock, formatDateLabel, localDateKey } from "@/utils/time"
 import PageShell from "@/components/PageShell.vue"
 
 // remixicon 字形（App.vue 已全局注册字体）；小程序 WXML 不允许内联 SVG。
@@ -39,12 +38,9 @@ const CATEGORY_ICON = {
 const TAB_ALL = "all"
 const TABS = [
   { key: TAB_ALL, label: "全部" },
-  { key: "task", label: "任务" },
-  { key: "activity", label: "活动" },
-  { key: "notice", label: "通知" }
+  { key: "unread", label: "未读", countKey: "unread" },
+  { key: "pending", label: "待我确认", countKey: "pending" }
 ]
-// 契约里没有「通知」这个聚合分类：它是作业/带物/健康/其他四类的前端合并视图。
-const NOTICE_CATEGORIES = ["homework", "bring", "health", "other"]
 
 const notices = ref([])
 const activeTab = ref(TAB_ALL)
@@ -52,6 +48,8 @@ const loading = ref(false)
 const retrying = ref(false)
 const hasLoaded = ref(false)
 const loadError = ref("")
+// 服务端家庭级计数（不随筛选变化）；旧后端缺字段时按 0 处理。
+const counts = ref({ unread: 0, pending: 0 })
 
 // 只允许最后一次请求写数据：切分类与下拉刷新可能并发。
 let loadSeq = 0
@@ -79,21 +77,6 @@ function noticeTime(ts) {
   return formatDateLabel(key) || formatClock(ts)
 }
 
-const statValues = computed(() => {
-  const today = todayKey()
-  const list = notices.value
-  return {
-    total: String(list.length),
-    unread: String(list.filter(item => !item.is_read).length),
-    today: String(list.filter(item => localDateKey(item.published_at) === today).length)
-  }
-})
-
-// 失败态没有可信数字，用「—」而不是 0，避免把「没拿到」读成「真的是 0」。
-const statDisplay = computed(() =>
-  loadError.value ? { total: "—", unread: "—", today: "—" } : statValues.value
-)
-
 const filtersLocked = computed(() => pageLocked.value)
 
 function categoryIcon(category) {
@@ -102,9 +85,7 @@ function categoryIcon(category) {
 
 function categoryLabel(item) {
   // B13 起后端返回中文 category_label；缺失时（旧后端/回滚）退回中性文案。
-  if (item.category_label) return item.category_label
-  const hit = TABS.find(tab => tab.key === item.category)
-  return hit ? hit.label : "通知"
+  return item.category_label || "通知"
 }
 
 function creatorName(item) {
@@ -133,9 +114,11 @@ function metaLine(item) {
 
 function requestParams() {
   const params = { page: 1, page_size: 50 }
-  // 「通知」聚合视图没有后端分类可传，拉全量后在前端合并过滤。
-  if (activeTab.value !== TAB_ALL && activeTab.value !== "notice") {
-    params.category = activeTab.value
+  // 读态筛选由服务端完成：pending=true 含「已读未确认」，与首页角标同口径。
+  if (activeTab.value === "pending") {
+    params.pending = true
+  } else if (activeTab.value === "unread") {
+    params.is_read = false
   }
   return params
 }
@@ -158,11 +141,11 @@ async function loadData(options = {}) {
     await ensureLogin()
     const res = await fetchNotices(requestParams())
     if (seq !== loadSeq) return
-    const list = Array.isArray(res?.data?.list) ? res.data.list : []
-    notices.value =
-      activeTab.value === "notice"
-        ? list.filter(item => NOTICE_CATEGORIES.includes(item.category))
-        : list
+    notices.value = Array.isArray(res?.data?.list) ? res.data.list : []
+    counts.value = {
+      unread: Number(res?.data?.unread_count) || 0,
+      pending: Number(res?.data?.pending_count) || 0
+    }
     hasLoaded.value = true
     // 下拉刷新也能从失败态恢复：成功就清掉错误，不只靠重试按钮。
     loadError.value = ""
@@ -193,6 +176,11 @@ function selectTab(key) {
 
 function viewAll() {
   selectTab(TAB_ALL)
+}
+
+function goHome() {
+  // 首页是 tabBar 页，必须 switchTab；navigateTo 在真机会失败。
+  uni.switchTab({ url: "/pages/index/index" })
 }
 
 async function handleRetry() {
@@ -233,8 +221,12 @@ function openNotice(item) {
   uni.navigateTo({ url: `/pages/notice/detail?id=${item.id}` })
 }
 
-onLoad(() => {
-  loadData()
+// 首次进入非 silent（展示骨架）；从详情/确认返回时 silent，保留列表再刷新，
+// 确认过的通知会从「待我确认」消失且 chip 计数减 1。
+let firstShow = true
+onShow(() => {
+  loadData({ silent: !firstShow })
+  firstShow = false
 })
 onPullDownRefresh(() => {
   loadData({ silent: true })
@@ -243,26 +235,7 @@ onPullDownRefresh(() => {
 
 <template>
   <PageShell bottom-space="48rpx" max-width="430px">
-    <!-- ===== 统计条：当前可见列表的三个数字 ===== -->
-    <view class="stats-card" :class="{ 'is-error': Boolean(loadError) }">
-      <view class="stat">
-        <view v-if="showSkeleton" class="stat-skeleton" />
-        <text v-else class="stat-number">{{ statDisplay.total }}</text>
-        <text class="stat-label">全部通知</text>
-      </view>
-      <view class="stat stat--unread">
-        <view v-if="showSkeleton" class="stat-skeleton" />
-        <text v-else class="stat-number">{{ statDisplay.unread }}</text>
-        <text class="stat-label">未读</text>
-      </view>
-      <view class="stat">
-        <view v-if="showSkeleton" class="stat-skeleton" />
-        <text v-else class="stat-number">{{ statDisplay.today }}</text>
-        <text class="stat-label">今日新增</text>
-      </view>
-    </view>
-
-    <!-- ===== 分类胶囊 ===== -->
+    <!-- ===== 读态筛选：全部 / 未读 / 待我确认 ===== -->
     <view class="filter-row">
       <view
         v-for="tab in TABS"
@@ -272,6 +245,9 @@ onPullDownRefresh(() => {
         @click="selectTab(tab.key)"
       >
         <text class="filter-text">{{ tab.label }}</text>
+        <text v-if="tab.countKey && counts[tab.countKey] > 0" class="filter-count">
+          {{ counts[tab.countKey] > 99 ? "99+" : counts[tab.countKey] }}
+        </text>
       </view>
     </view>
 
@@ -284,6 +260,11 @@ onPullDownRefresh(() => {
         <view class="notice-body">
           <view class="notice-heading">
             <text class="notice-title" :class="{ 'is-unread': !item.is_read }">{{ item.title }}</text>
+            <text
+              v-if="item.need_confirm"
+              class="confirm-badge"
+              :class="item.is_confirmed ? 'is-confirmed' : 'is-pending'"
+            >{{ item.is_confirmed ? "已确认" : "待我确认" }}</text>
             <view v-if="!item.is_read" class="unread-dot" />
           </view>
           <text class="notice-preview" :class="{ 'is-placeholder': !previewOf(item) }">
@@ -295,26 +276,34 @@ onPullDownRefresh(() => {
       </view>
     </view>
 
-    <!-- ===== 筛选空态 ===== -->
+    <!-- ===== 筛选空态：按当前筛选分流 ===== -->
     <view v-if="showFilterEmpty" class="state-card">
       <view class="state-orb">
         <text class="state-icon">{{ ICON.inbox }}</text>
       </view>
-      <text class="state-title">该分类暂无通知</text>
+      <text class="state-title">{{ activeTab === "pending" ? "没有待我确认的通知" : "没有未读通知" }}</text>
+      <text class="state-desc">
+        {{ activeTab === "pending" ? "老师要求确认的通知会出现在这里" : "看过的通知会从未读里移除" }}
+      </text>
       <view class="state-action state-action--ghost" @click="viewAll">
         <text>查看全部</text>
       </view>
     </view>
 
-    <!-- ===== 全局空态 ===== -->
+    <!-- ===== 全局空态：列表空时可回首页 ===== -->
     <view v-if="showEmpty" class="state-card state-card--tall">
       <view class="state-orb">
         <text class="state-icon">{{ ICON.inbox }}</text>
       </view>
       <text class="state-title">暂无通知</text>
       <text class="state-desc">老师发布通知后会出现在这里</text>
-      <view class="state-action" :class="{ 'is-busy': retrying }" @click="handleRefresh">
-        <text>{{ retrying ? "刷新中…" : "刷新" }}</text>
+      <view class="state-actions">
+        <view class="state-action state-action--ghost" @click="goHome">
+          <text>回首页</text>
+        </view>
+        <view class="state-action" :class="{ 'is-busy': retrying }" @click="handleRefresh">
+          <text>{{ retrying ? "刷新中…" : "刷新" }}</text>
+        </view>
       </view>
     </view>
 
@@ -349,69 +338,11 @@ onPullDownRefresh(() => {
 // 安静收件箱：白卡 + 冷灰底，暖橙只落在未读圆点、选中胶囊与主按钮。
 // ============================================================
 
-// ---- 统计条 ------------------------------------------------
-.stats-card {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  padding: 26rpx 0;
-  background: $color-bg-card;
-  border-radius: $component-card-radius;
-  box-shadow: $shadow-sm;
-}
-
-.stat {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6rpx;
-  min-width: 0;
-  padding: 0 $spacing-xs;
-  text-align: center;
-
-  & + & {
-    border-left: 1rpx solid $color-border-hairline;
-  }
-}
-
-.stat-number {
-  color: $color-text-primary;
-  font-size: $typography-font-size-3xl;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-}
-
-// 未读数字用深一档的品牌色：白底上 --accent 的对比度只有 2.8:1（审查 P2-2）。
-.stat--unread .stat-number {
-  color: $color-brand-primary-dark;
-}
-
-.stats-card.is-error .stat-number {
-  color: $color-text-hint;
-}
-
-.stat-label {
-  color: $color-text-muted;
-  font-size: $typography-font-size-xs;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.4;
-}
-
-.stat-skeleton {
-  width: 72rpx;
-  height: 40rpx;
-  border-radius: $border-radius-sm;
-  background: $color-bg-page;
-  animation: sk-breathe 1.3s $animation-easing-default infinite alternate;
-}
-
-// ---- 分类胶囊 ----------------------------------------------
+// ---- 读态筛选 ----------------------------------------------
 .filter-row {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: $spacing-md;
-  margin-top: 28rpx;
 }
 
 .filter-pill {
@@ -456,6 +387,19 @@ onPullDownRefresh(() => {
 .filter-pill.is-active .filter-text {
   color: $color-brand-primary-dark;
   font-weight: $typography-font-weight-semibold;
+}
+
+.filter-count {
+  margin-left: 4rpx;
+  color: inherit;
+  font-size: $typography-font-size-xs;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.filter-pill.is-active .filter-count {
+  color: $color-brand-primary-dark;
 }
 
 // ---- 通知卡片 ----------------------------------------------
@@ -540,6 +484,26 @@ onPullDownRefresh(() => {
 
 .notice-title.is-unread {
   font-weight: $typography-font-weight-semibold;
+}
+
+// 仅 need_confirm=true 的通知渲染确认徽标；普通通知不出现「已确认」噪音。
+.confirm-badge {
+  flex: none;
+  padding: 2rpx $spacing-md;
+  border-radius: $border-radius-full;
+  font-size: $typography-font-size-xs;
+  font-weight: $typography-font-weight-medium;
+  line-height: 1.45;
+}
+
+.confirm-badge.is-pending {
+  background: $color-semantic-warning-bg;
+  color: $color-semantic-warning;
+}
+
+.confirm-badge.is-confirmed {
+  background: $color-semantic-success-bg;
+  color: $color-semantic-success;
 }
 
 .unread-dot {
@@ -677,6 +641,18 @@ onPullDownRefresh(() => {
   opacity: 0.82;
 }
 
+.state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: $spacing-md;
+  margin-top: $spacing-xl;
+
+  .state-action {
+    margin-top: 0;
+  }
+}
+
 .state-action--ghost {
   background: $color-brand-primary-bg;
   color: $color-brand-primary-dark;
@@ -751,7 +727,6 @@ onPullDownRefresh(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .stat-skeleton,
   .sk {
     animation: none;
     background: $color-border-subtle;

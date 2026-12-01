@@ -44,7 +44,7 @@
 | 卡片 | 确认徽标 | `待我确认` / `已确认` | `need_confirm` + `is_confirmed` | 已有 |
 | 卡片 | 未读圆点 | 有 / 无 | `is_read` | 已有 |
 | 卡片 | 附件数 | 设计未展示 | `attachments_count` | 契约有余，v1 不展示 |
-| 筛选 | 全部/未读/待我确认 | 3 个 chip | `is_read` / `need_confirm` / `is_confirmed` | 部分；待我确认无直接 query |
+| 筛选 | 全部/未读/待我确认 | 3 个 chip | 服务端 `is_read=false` / `pending=true`；计数取响应 `unread_count` / `pending_count` | 已有 |
 
 ## 5. 状态
 
@@ -62,7 +62,7 @@
 
 | 动作 | 结果 | 目标 / 参数 | 状态保持 |
 |---|---|---|---|
-| 点「全部 / 未读 / 待我确认」 | 客户端筛选；chip 高亮；0 条显示筛选空态 | — | 否 |
+| 点「全部 / 未读 / 待我确认」 | 重新按服务端筛选取数；chip 高亮并显示服务端计数；0 条显示筛选空态 | `pending=true` / `is_read=false` | 否 |
 | 点流感「待我确认」卡 | 打开确认页 | `07a-notice-confirm` | `DemoState.href` |
 | 点流感「已确认」卡 | 打开确认页已确认态 | `07a-notice-confirm?state=confirmed` | `DemoState.href` |
 | 点家长会卡 | 打开通知详情 | `07-notice-detail?notice=parent-meeting` | `DemoState.href` |
@@ -86,19 +86,19 @@
 
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
-| 通知列表 | `GET /parent/notices?category&is_read&page&page_size` | `id,category,category_label,title,content_preview,need_confirm,confirm_deadline,is_read,is_confirmed,attachments_count,creator.nickname,published_at` | 部分 |
+| 通知列表 | `GET /parent/notices?pending&is_read&page&page_size` | `id,category,category_label,title,content_preview,need_confirm,confirm_deadline,is_read,is_confirmed,attachments_count,creator.{nickname,role,role_label,class_name},published_at`；响应含家庭级 `pending_count` / `unread_count` | 已有 |
 | 通知详情 | `GET /parent/notices/:id` | 同上 + `content,read_at,attachments` | 07 使用 |
 | 确认 | `PUT /parent/notices/:id/confirm` | `is_confirmed,confirmed_at` | 07a 使用 |
 | 首页概览 | `GET /parent/home/overview` | 当前孩子 | 页头使用 |
 
 **缺口**：
 
-- `[GAP]` **待我确认筛选没有 query 参数**：契约只支持 `is_read=false`，不能表达 `need_confirm=true && is_confirmed=false`。生产要么加 `pending=true`/`is_confirmed=false` 参数，要么客户端过滤；分页下客户端过滤会漏数据。
-- `[GAP]` **待确认 / 未读计数**：列表响应没有 `pending_count` / `unread_count`；如产品要在 chip 上显示数字，需要聚合字段。
+- ✅ **待我确认筛选（2026-12-02 已解决）**：契约支持 `pending=true`（`need_confirm=true && is_confirmed=false`）；列表改为服务端过滤，分页 `total` 为筛选后总数。
+- ✅ **待确认 / 未读计数（2026-12-02 已解决）**：列表响应返回家庭级、按通知去重的 `pending_count` / `unread_count`，chip 直接消费；计数不随筛选变化。
 - `[TBC]` `confirm_deadline` 契约存在但 v1 不渲染；接入时不得显示截止/逾期。
 - `[TBC]` 通知卡 `notice=parent-meeting` / `weekly-menu` 是设计内容 key，生产应使用真实 `id`。
 - `[TBC]` 分页：设计只展示 4 条，无分页器；生产 `page_size=20` 时是否加载更多需定义。
-- `[TBC]` 家长会卡在设计中显示「已确认」但 `need_confirm=false`；需确认这是数据集特例还是渲染规则错误。
+- ✅ **徽标规则（2026-12-02 已解决）**：仅 `need_confirm=true` 渲染「待我确认/已确认」徽标；`need_confirm=false` 不渲染，设计稿「已确认」按数据集特例处理。
 
 ## 9. 验收标准
 
@@ -111,14 +111,21 @@
 - [ ] AC7：无报名、置顶、确认截止、回执统计；无「原型/提案/接口/老师已阅」。
 - [ ] AC8：卡片键盘可操作（Enter/Space）。
 
+**生产补充（W2-3，2026-12-02）**
+
+- [ ] AC9（TC-PRN-NOTI-005）：三个筛选均走服务端（`pending=true` / `is_read=false`）；分页 `total` 为筛选后总数；chip 计数取服务端 `pending_count` / `unread_count`，不随筛选变化；无客户端分类过滤。
+- [ ] AC10（TC-PRN-NOTI-006）：仅 `need_confirm=true` 的卡片显示「待我确认/已确认」徽标；未读圆点、作者、时间正确；待我确认筛选包含已读未确认。
+- [ ] AC11（TC-PRN-NOTI-007）：`onShow` 返回列表时静默刷新；确认后待确认项从筛选结果消失、计数减 1；不引入轮询或事件总线。
+- [ ] AC12：空态按筛选分流（待我确认/未读/全部）；列表空态提供「回到首页」。
+
 ## 10. 待决 / TBC
 
 | 编号 | 问题 | 影响 | 建议 |
 |---|---|---|---|
-| Q1 | 待我确认筛选参数 | 分页正确性 | 契约加 `pending=true` 或 `is_confirmed=false` |
-| Q2 | chip 计数 | 体验 | 契约加 `pending_count` / `unread_count` |
+| Q1 | 待我确认筛选参数 | 分页正确性 | **已实现（2026-12-02）**：服务端 `pending=true` |
+| Q2 | chip 计数 | 体验 | **已实现（2026-12-02）**：响应 `pending_count` / `unread_count` |
 | Q3 | 分页/加载更多 | 列表完整性 | 明确 page_size 与加载方式 |
-| Q4 | 家长会「已确认」与 `need_confirm=false` | 数据一致性 | 核对夹具/渲染规则 |
+| Q4 | 家长会「已确认」与 `need_confirm=false` | 数据一致性 | **已收口（2026-12-02）**：仅 `need_confirm=true` 渲染徽标 |
 
 ## 11. 证据
 

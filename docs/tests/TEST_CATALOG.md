@@ -498,8 +498,8 @@
 | TC ID 前缀 | 模块 | 用例数 |
 |-----------|------|:------:|
 | TC-PRN-AUTH | 登录绑定 | 7 |
-| TC-PRN-HOME | 首页 | 6 |
-| TC-PRN-NOTI | 通知 | 4 |
+| TC-PRN-HOME | 首页 | 9 |
+| TC-PRN-NOTI | 通知 | 10 |
 | TC-PRN-LEAV | 请假 | 7 |
 | TC-PRN-GRW | 成长记录 | 10 |
 | TC-PRN-PKU | 接送 | 8 |
@@ -513,7 +513,7 @@
 | TC-PRN-SET | 设置 | 1 |
 | TC-PRN-PROF | 个人中心 | 2 |
 | TC-PRN-GLB | 全局通用 | 8 |
-| **合计** | **16 模块** | **71** |
+| **合计** | **16 模块** | **80** |
 
 > 详见 [PARENT_TEST_CASES.md](./PARENT_TEST_CASES.md)
 

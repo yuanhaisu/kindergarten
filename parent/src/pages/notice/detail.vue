@@ -25,22 +25,34 @@ const loading = ref(true)
 const hasLoaded = ref(false)
 const loadError = ref("")
 const confirming = ref(false)
+const confirmError = ref("")
+// 40013（不可确认）后禁用按钮，避免家长反复点同一个必然失败的请求。
+const confirmLocked = ref(false)
+// 后端没有撤回状态：404 在列表入口语义上就是「已撤回」。
+const revoked = ref(false)
+const readError = ref("")
 const flashingAttId = ref(null)
 
 // 只允许最后一次请求写数据：重试与首次加载可能并发。
 let loadSeq = 0
 let flashTimer = null
 
-const showSkeleton = computed(() => loading.value || (!hasLoaded.value && !loadError.value))
+const showSkeleton = computed(
+  () => loading.value || (!hasLoaded.value && !loadError.value && !revoked.value)
+)
 const showError = computed(() => Boolean(loadError.value) && !loading.value)
+const showRevoked = computed(() => revoked.value && !loading.value && !detail.value)
 const showSheet = computed(
   () => !loading.value && hasLoaded.value && !loadError.value && Boolean(detail.value)
 )
 const needConfirmBar = computed(
-  () => Boolean(detail.value?.need_confirm) && !detail.value?.is_confirmed
+  () =>
+    Boolean(detail.value?.need_confirm) &&
+    !detail.value?.is_confirmed &&
+    !revoked.value
 )
-// 设计稿：有底栏时正文底部留 96px，无底栏收到 48px。
-const bottomSpace = computed(() => (showSheet.value && needConfirmBar.value ? "192rpx" : "96rpx"))
+// 设计稿：有底栏时正文底部留足空间（提示 + 可能的错误行 + 按钮），无底栏收到 48px。
+const bottomSpace = computed(() => (showSheet.value && needConfirmBar.value ? "320rpx" : "96rpx"))
 
 const paragraphs = computed(() => {
   const content = String(detail.value?.content || "")
@@ -55,12 +67,62 @@ const attachments = computed(() =>
   Array.isArray(detail.value?.attachments) ? detail.value.attachments : []
 )
 
+const ATTACHMENT_TYPE_LABELS = {
+  image: "图片",
+  audio: "语音",
+  video: "视频",
+  pdf: "PDF",
+  doc: "文档",
+  docx: "文档",
+  xls: "表格",
+  xlsx: "表格",
+  ppt: "演示文稿",
+  pptx: "演示文稿"
+}
+
+function attachmentTypeLabel(att) {
+  const type = String(att?.file_type || "").toLowerCase()
+  if (ATTACHMENT_TYPE_LABELS[type]) return ATTACHMENT_TYPE_LABELS[type]
+  // file_type 缺失或未知时按扩展名兜底，避免只剩文件名可读。
+  const name = String(att?.file_name || "")
+  const ext = name.includes(".") ? name.split(".").pop().toLowerCase() : ""
+  return ATTACHMENT_TYPE_LABELS[ext] || "文件"
+}
+
+function formatFileSize(size) {
+  const bytes = Number(size)
+  if (!Number.isFinite(bytes) || bytes <= 0) return ""
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function attachmentMeta(att) {
+  return [attachmentTypeLabel(att), formatFileSize(att?.file_size)].filter(Boolean).join(" · ")
+}
+
 const categoryText = computed(
   () => detail.value?.category_label || (detail.value?.category === "task" ? "任务" : "通知")
 )
 
+// 角色码在老师端落库，文案只在本地维护；未知角色退回服务端给的 role_label。
+const ROLE_LABELS = {
+  head: "班主任",
+  assistant: "配班",
+  nursery: "生活老师"
+}
+
 const authorName = computed(
   () => detail.value?.creator?.nickname || "园所通知"
+)
+
+const authorRole = computed(() => {
+  const creator = detail.value?.creator || {}
+  return ROLE_LABELS[creator.role] || creator.role_label || ""
+})
+
+const authorMeta = computed(() =>
+  [detail.value?.creator?.class_name, authorRole.value].filter(Boolean).join(" · ")
 )
 
 const authorInitial = computed(() => {
@@ -84,8 +146,10 @@ const readLine = computed(() => {
 
 async function markRead(id, seq) {
   try {
-    await markNoticeRead(id)
+    // silent：失败由页面内联提示，不能再叠一层全局 toast。
+    await markNoticeRead(id, { silent: true })
     if (seq !== loadSeq || !detail.value) return
+    readError.value = ""
     // 打开即已读：读记录时间由服务端落库，这里补到页面上，已读条立刻出现。
     if (!detail.value.is_read) {
       detail.value = {
@@ -95,8 +159,10 @@ async function markRead(id, seq) {
       }
     }
   } catch (err) {
-    // 已读记录失败不影响正文展示；http 层已 toast，这里留排查线索，不静默丢。
+    if (seq !== loadSeq) return
+    // 已读记录失败不影响正文展示，但必须明确告知且不回填 is_read。
     console.warn("[notice-detail] mark read failed:", err?.message || err)
+    readError.value = "已读状态未同步，可稍后重试"
   }
 }
 
@@ -104,6 +170,10 @@ async function loadData(id) {
   const seq = ++loadSeq
   loading.value = true
   loadError.value = ""
+  revoked.value = false
+  readError.value = ""
+  confirmError.value = ""
+  confirmLocked.value = false
   try {
     const res = await fetchNoticeDetail(id)
     if (seq !== loadSeq) return
@@ -120,7 +190,12 @@ async function loadData(id) {
     if (seq !== loadSeq) return
     console.warn("[notice-detail] load failed:", err?.message || err)
     detail.value = null
-    loadError.value = "通知加载失败"
+    if (Number(err?.code) === 40400) {
+      // 详情 404 = 通知已撤回/不可见：单独成态，不再提示「网络异常」。
+      revoked.value = true
+    } else {
+      loadError.value = "通知加载失败"
+    }
   } finally {
     if (seq === loadSeq) loading.value = false
   }
@@ -129,14 +204,16 @@ async function loadData(id) {
 async function handleRetry() {
   if (loading.value || !noticeId.value) return
   await loadData(noticeId.value)
-  if (!loadError.value) uni.showToast({ title: "已重新加载", icon: "none" })
+  if (hasLoaded.value && !loadError.value) uni.showToast({ title: "已重新加载", icon: "none" })
 }
 
 async function handleConfirm() {
-  if (confirming.value || !needConfirmBar.value) return
+  if (confirming.value || confirmLocked.value || !needConfirmBar.value) return
   confirming.value = true
+  confirmError.value = ""
   try {
-    const res = await confirmNotice(detail.value.id)
+    // silent：结果由横幅/内联错误表达，成功不再叠 toast。
+    const res = await confirmNotice(detail.value.id, { silent: true })
     const confirmedAt = res?.data?.confirmed_at || new Date().toISOString()
     detail.value = {
       ...detail.value,
@@ -146,21 +223,37 @@ async function handleConfirm() {
       is_read: true,
       read_at: detail.value.read_at || confirmedAt
     }
-    uni.showToast({ title: "已确认收到", icon: "none" })
   } catch (err) {
-    // 失败保持按钮可点，允许家长重试。
     console.warn("[notice-detail] confirm failed:", err?.message || err)
-    uni.showToast({ title: err?.message || "操作失败", icon: "none" })
+    const code = Number(err?.code)
+    if (code === 40400) {
+      // 撤回/不可见：保留已展示的正文，只收起确认入口。
+      revoked.value = true
+      confirmError.value = ""
+      return
+    }
+    if (code === 40013) {
+      // 草稿/定时/已撤回/过期都是「不可确认」，重试必然再失败，禁用按钮。
+      confirmError.value = "该通知当前不可确认"
+      confirmLocked.value = true
+      return
+    }
+    if (code > 0 && code < 50000) {
+      confirmError.value = String(err?.message || "").trim() || "确认失败，请重试"
+      return
+    }
+    // 网络异常与 5xx：保留按钮，允许重试。
+    confirmError.value = "确认失败，请重试"
   } finally {
     confirming.value = false
   }
 }
 
 // 按设计不做原图预览（个人主体/未配置业务域名时 previewImage 会白屏），
-// 只给描边反馈 + 轻提示，明确「这里是图片」。
+// 只给描边反馈 + 轻提示，明确「这里是附件」。
 function tapAttachment(att) {
   flashingAttId.value = att.id
-  uni.showToast({ title: "图片预览暂未开放", icon: "none" })
+  uni.showToast({ title: "附件预览暂未开放", icon: "none" })
   if (flashTimer) clearTimeout(flashTimer)
   flashTimer = setTimeout(() => {
     if (flashingAttId.value === att.id) flashingAttId.value = null
@@ -201,7 +294,10 @@ onLoad((options) => {
         <view class="author-avatar">
           <text class="author-initial">{{ authorInitial }}</text>
         </view>
-        <text class="author-name">{{ authorName }}</text>
+        <view class="author-text">
+          <text class="author-name">{{ authorName }}</text>
+          <text v-if="authorMeta" class="author-meta">{{ authorMeta }}</text>
+        </view>
       </view>
 
       <view class="sheet-rule" />
@@ -210,11 +306,11 @@ onLoad((options) => {
         <text v-for="(para, index) in paragraphs" :key="index" class="notice-para">{{ para }}</text>
       </view>
 
-      <!-- 附件：有图才出现 -->
+      <!-- 附件：有附件才出现 -->
       <view v-if="attachments.length" class="attachments">
         <view class="attachments-head">
           <text class="attachments-label">附件</text>
-          <text class="attachments-count">{{ attachments.length }} 张</text>
+          <text class="attachments-count">{{ attachments.length }} 个</text>
         </view>
         <view class="attachments-row">
           <view v-for="(att, index) in attachments" :key="att.id" class="attachment">
@@ -225,9 +321,16 @@ onLoad((options) => {
             >
               <text class="att-icon">{{ ICON.image }}</text>
             </view>
-            <text class="att-caption">{{ att.file_name || `图片 ${index + 1}` }}</text>
+            <text class="att-caption">{{ att.file_name || `附件 ${index + 1}` }}</text>
+            <text class="att-meta">{{ attachmentMeta(att) }}</text>
           </view>
         </view>
+      </view>
+
+      <!-- 无需确认：仅告知类通知，无底栏 -->
+      <view v-if="!detail.need_confirm" class="no-confirm-row">
+        <text class="read-icon">{{ ICON.check }}</text>
+        <text class="no-confirm-text">无需确认</text>
       </view>
 
       <!-- 已读条：未读整块隐藏；已确认转成功色 -->
@@ -238,6 +341,15 @@ onLoad((options) => {
       >
         <text class="read-icon">{{ ICON.check }}</text>
         <text class="read-line">{{ readLine }}</text>
+      </view>
+
+      <!-- 已读回执失败：明确提示，不伪造已读 -->
+      <text v-if="readError" class="read-error">{{ readError }}</text>
+
+      <!-- 确认时发现已撤回：保留正文，只收起确认入口 -->
+      <view v-if="revoked && detail" class="revoked-note">
+        <text class="revoked-note-icon">{{ ICON.alert }}</text>
+        <text class="revoked-note-text">该通知已撤回，无需确认。</text>
       </view>
     </view>
 
@@ -273,19 +385,30 @@ onLoad((options) => {
         <text class="error-icon">{{ ICON.alert }}</text>
       </view>
       <text class="error-title">通知加载失败</text>
-      <text class="error-desc">网络异常或这条通知已被撤回</text>
+      <text class="error-desc">网络异常，请稍后重试</text>
       <view v-if="noticeId" class="retry-btn" @click="handleRetry">
         <text>重试</text>
       </view>
     </view>
 
+    <!-- ===== 已撤回（详情 404） ===== -->
+    <view v-if="showRevoked" class="error-card">
+      <view class="error-orb revoked-orb">
+        <text class="error-icon revoked-icon">{{ ICON.alert }}</text>
+      </view>
+      <text class="error-title">通知已撤回</text>
+      <text class="error-desc">该通知已撤回，无需确认。</text>
+    </view>
+
     <!-- ===== 固定确认栏：仅需确认且未回执 ===== -->
     <template #bottom>
       <view v-if="showSheet && needConfirmBar" class="confirm-bar">
+        <text class="confirm-hint">请确认收到，老师会看到</text>
+        <text v-if="confirmError" class="confirm-error">{{ confirmError }}</text>
         <button
           class="confirm-btn"
           :class="{ 'is-busy': confirming }"
-          :disabled="confirming"
+          :disabled="confirming || confirmLocked"
           @click="handleConfirm"
         >
           <text class="confirm-icon">{{ ICON.check }}</text>
@@ -418,6 +541,19 @@ onLoad((options) => {
   line-height: 1.4;
 }
 
+.author-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  min-width: 0;
+}
+
+.author-meta {
+  color: $color-text-muted;
+  font-size: $typography-font-size-xs;
+  line-height: 1.4;
+}
+
 // ---- 分隔线 ------------------------------------------------
 .sheet-rule {
   height: 1rpx;
@@ -526,6 +662,37 @@ onLoad((options) => {
   white-space: nowrap;
 }
 
+.att-meta {
+  display: block;
+  width: 192rpx;
+  margin-top: 6rpx;
+  overflow: hidden;
+  color: $color-text-hint;
+  font-size: $typography-font-size-xs;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+// ---- 无需确认 ----------------------------------------------
+.no-confirm-row {
+  display: flex;
+  align-items: center;
+  gap: $spacing-md;
+  margin-top: 40rpx;
+  color: $color-text-muted;
+}
+
+.no-confirm-row + .read-block {
+  margin-top: $spacing-md;
+}
+
+.no-confirm-text {
+  font-size: $typography-font-size-sm;
+  line-height: 1.4;
+}
+
 // ---- 已读条 ------------------------------------------------
 .read-block {
   display: flex;
@@ -557,13 +724,62 @@ onLoad((options) => {
   overflow-wrap: break-word;
 }
 
+.read-error {
+  display: block;
+  margin-top: $spacing-md;
+  color: $color-semantic-warning;
+  font-size: $typography-font-size-xs;
+  line-height: 1.4;
+}
+
+// ---- 已撤回提示 --------------------------------------------
+.revoked-note {
+  display: flex;
+  align-items: center;
+  gap: $spacing-md;
+  margin-top: $spacing-lg;
+  padding: $spacing-lg 28rpx;
+  border-radius: $border-radius-xl;
+  background: $color-semantic-warning-bg;
+  color: $color-semantic-warning-strong;
+}
+
+.revoked-note-icon {
+  flex: none;
+  font-family: remixicon;
+  font-size: $typography-font-size-md;
+  line-height: 1;
+}
+
+.revoked-note-text {
+  font-size: $typography-font-size-sm;
+  line-height: 1.4;
+}
+
 // ---- 固定确认栏 --------------------------------------------
 .confirm-bar {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-md;
   padding: $spacing-lg 28rpx calc(24rpx + env(safe-area-inset-bottom));
   border-top: 1rpx solid $color-border-hairline;
   border-radius: $border-radius-xl $border-radius-xl 0 0;
   background: $color-bg-card;
   box-shadow: $shadow-lg;
+}
+
+.confirm-hint {
+  color: $color-text-muted;
+  font-size: $typography-font-size-xs;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.confirm-error {
+  color: $color-semantic-warning;
+  font-size: $typography-font-size-xs;
+  line-height: 1.4;
+  text-align: center;
 }
 
 .confirm-btn {
@@ -754,6 +970,14 @@ onLoad((options) => {
   font-family: remixicon;
   font-size: 52rpx;
   line-height: 1;
+}
+
+.revoked-orb {
+  background: $color-semantic-warning-bg;
+}
+
+.revoked-icon {
+  color: $color-semantic-warning;
 }
 
 .error-title {

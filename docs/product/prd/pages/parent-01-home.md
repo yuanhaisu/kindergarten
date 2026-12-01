@@ -69,13 +69,13 @@
 | 孩子卡 | 年龄 | `5 岁 2 个月` | 无契约字段 | `[GAP]` 契约无生日/年龄 |
 | 孩子卡 | 今日在园 | `已入园，07:52 到园。` | `today_summary.attendance_label` / `arrive_time` | 已有 |
 | 快捷入口 | 4 个标签 | `请假 / 亲子任务 / 班级日历 / 通知` | 静态导航，无接口 | 已有（设计固定） |
-| 快捷入口 | 通知角标 | `1` + 读屏「1 条待我确认」 | 无直接字段；`new_notice_count` 是未读通知数，不是待确认数 | `[GAP]` 需要「待我确认」计数 |
-| 今晚任务 | 标题 | `收集十片叶子` | `GET /parent/tasks`（`06-task.md`），非首页契约 | `[GAP]` 首页契约只有 `pending_tasks` 计数 |
-| 今晚任务 | 说明 | `和乐乐一起收集十片不同的叶子…` | 任务 `description` / `requirements` | 跨契约 |
-| 今晚任务 | 状态/截止 | `待提交 · 截止 11 月 23 日` | 任务 `status` / `end_date` | 跨契约 |
-| 今晚任务 | CTA | `去提交` / `看看详情` | 任务 `status` 派生 | 跨契约 |
+| 快捷入口 | 通知角标 | `1` + 读屏「1 条待我确认」 | `today_summary.pending_confirm_count` | 已有 |
+| 今晚任务 | 标题 | `收集十片叶子` | `today_summary.today_task.title`（`GET /parent/home/overview`） | 已有 |
+| 今晚任务 | 说明 | `和乐乐一起收集十片不同的叶子…` | `today_task.description` | 已有 |
+| 今晚任务 | 状态/截止 | `待提交 · 截止 11 月 23 日` | `today_task.{submitted_current_period,responded,end_date}` | 已有 |
+| 今晚任务 | CTA | `去提交` / `看看详情` | `today_task.submitted_current_period` 派生 | 已有 |
 | 动态 | 通知标题/摘要 | `秋季亲子运动会安排` / 本周六… | `GET /parent/home/feeds` → `notice.title` / `content_preview` | 已有 |
-| 动态 | 通知作者 | `李老师` | 通知条目无 creator 字段 | `[GAP]` |
+| 动态 | 通知作者 | `李老师` | `feeds[].notice.creator.nickname` | 已有 |
 | 动态 | 通知时间 | `今天 08:30` | `feeds[].created_at` | 已有 |
 | 动态 | 成长标题/摘要 | `乐乐主动帮小朋友分餐具` / 午餐时… | `feeds[].growth.content` | 已有 |
 | 动态 | 成长作者 | `王老师` | `feeds[].growth.creator.nickname` | 已有 |
@@ -149,24 +149,23 @@
 
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
-| 首页概览 | `GET /parent/home/overview` | `date`, `weekday`, `current_student.{name,class_name}`, `students[].relation_label`, `today_summary.{attendance_label,arrive_time,new_notice_count,pending_tasks}` | 部分 |
-| 动态流 | `GET /parent/home/feeds` | `type`, `notice.{title,content_preview,need_confirm,is_read,is_confirmed}`, `growth.{content,creator.nickname,created_at}`, `created_at` | 部分 |
+| 首页概览 | `GET /parent/home/overview` | `date`, `weekday`, `current_student.{name,class_name}`, `students[].relation_label`, `today_summary.{attendance_label,arrive_time,new_notice_count,pending_tasks,pending_confirm_count,today_task}` | 部分（`today_task` 已有） |
+| 动态流 | `GET /parent/home/feeds` | `type`, `notice.{title,content_preview,need_confirm,is_read,is_confirmed,creator.nickname}`, `growth.{content,creator.nickname,created_at}`, `created_at` | 部分 |
 | 公告轮播 | `GET /parent/home/announcements` | `list[]` | **v1 不使用**（设计明确无 Banner） |
 | 切换孩子 | `PUT /parent/home/switch-student` | `student_id` | 01 不使用；31 使用 |
 | 手机号绑定 | `POST /common/user/bind-parent-phone` | `wx_phone_code,public_code,kindergarten_id` → `token,user.roles,kindergartens` | 已有 |
-| 今晚任务 | `GET /parent/tasks`（`06-task.md`） | `id,title,description,status,end_date` | 跨契约；首页契约无任务详情 |
 | 通知确认 | `PUT /parent/notices/:id/confirm`（`02-notice.md`） | `need_confirm,is_confirmed,confirmed_at` | 07a 使用；01 只读角标 |
 
 **缺口清单**：
 
 - **天气「晴」：设计稿保留，生产不新增天气接口、不显示「晴」**（2026-11-29 决定；避免为装饰性文案引入外部依赖）。
-- **契约 delta（已决定补字段）**：`current_student.age_label`（孩子卡年龄）。
-- **契约 delta（已决定补字段）**：`today_summary.pending_confirm_count`（通知角标「待我确认」；`new_notice_count` 是未读通知数，不能替代）。
-- **契约 delta（已决定补字段）**：`feeds[].notice.creator`（动态卡「李老师」）。
-- **契约 delta（已决定补字段）**：`today_summary.today_task`（今晚一件事的标题/说明/截止/状态/任务 id；或明确复用 `GET /parent/tasks`）。
+- **契约 delta（待办）**：`current_student.age_label`（孩子卡年龄）。
+- ✅ **`today_summary.pending_confirm_count` 已解决（2026-12-02）**：首页角标取该字段，与列表 `pending=true` 的 `total` 同口径；0 时隐藏。
+- ✅ **`feeds[].notice.creator` 已解决（2026-12-02）**：动态卡通知作者取 `creator.nickname`，空回退「园所通知」。
+- ✅ **`today_summary.today_task` 已解决（2026-12-02）**：首页今晚卡只读该字段，不再调 `GET /parent/tasks`；对象或 `null`，未提交优先、否则最新已提交。见 `backend/api/api-parent/01-home.md`。
 - `[TBC]` 问候语时段规则与关系称谓映射未定义；`current_student` 无 `relation_label`，需从 `students[]` 匹配。
 - `[TBC]` 契约仍有 `confirm_deadline`，v1 设计明确不做确认截止；接入时不得渲染截止/逾期。
-- `[TBC]` 首页概览其它加载失败（非手机号未绑定）的错误态未设计。
+- `[TBC]` 首页概览其它加载失败（非手机号未绑定）的错误态未设计；`today_task` 查询失败时后端降级为 `null`、`pending_tasks=0`，不阻塞首页。
 - `[TBC]` 手机号绑定的 `public_code` 入口码来自 31/园所入口；01 未设计入口码展示/切换。
 
 ## 9. 验收标准
@@ -185,15 +184,21 @@
 - [ ] AC12：授权成功后 token 落盘；有孩子回 01，零孩子进 03（生产路由，G-01）。
 - [ ] AC13：零孩子时首页展示「去绑孩子」；从 03 返回仍零孩子时继续展示该卡，不再出现手机号授权卡。
 
+**生产补充（W2-3，2026-12-02）**
+
+- [ ] AC14（TC-PRN-HOME-007）：快捷入口通知角标 = `today_summary.pending_confirm_count`；0 时隐藏；数值与列表 `pending=true` 的 `total` 一致；确认后经 `onShow` 刷新。
+- [ ] AC15（TC-PRN-HOME-008）：今晚卡只读 `today_summary.today_task`；`null` 时整卡隐藏；pending/submitted/waiting 三态文案、截止/提交时间与 CTA 正确；首页不再请求 `GET /parent/tasks`；不出现「老师已阅」。
+- [ ] AC16（TC-PRN-HOME-009）：最新动态的通知与成长条目均显示 `creator.nickname`，缺失时回退「园所通知」。
+
 ## 10. 待决 / TBC
 
 | 编号 | 问题 | 影响 | 建议 |
 |---|---|---|---|
 | Q1 | 天气是否接入 | 页头文案 | **已决定（2026-11-29）**：不新增天气接口；生产隐藏「晴」 |
 | Q2 | 年龄字段来源 | 孩子卡副行 | **已决定（2026-11-29）**：契约补 `current_student.age_label` |
-| Q3 | 待确认计数 | 通知角标 | **已决定（2026-11-29）**：契约补 `today_summary.pending_confirm_count` |
-| Q4 | 通知作者 | 动态卡 | **已决定（2026-11-29）**：契约补 `feeds[].notice.creator` |
-| Q5 | 今晚任务来源 | 今晚卡 | **已决定（2026-11-29）**：契约补 `today_summary.today_task`，或明确复用 `GET /parent/tasks` |
+| Q3 | 待确认计数 | 通知角标 | **已实现（2026-12-02）**：`today_summary.pending_confirm_count` |
+| Q4 | 通知作者 | 动态卡 | **已实现（2026-12-02）**：`feeds[].notice.creator.nickname`，空回退「园所通知」 |
+| Q5 | 今晚任务来源 | 今晚卡 | **已实现（2026-12-02）**：`today_summary.today_task`；未提交优先，否则最新已提交 |
 | Q6 | 空/错态 | 首页 | `[TBC]` 补设计或明确降级 |
 | Q7 | 问候语关系称谓 | 页头 H1 | `[TBC]` 从 `students[]` 匹配 `relation_label`，或在 `current_student` 补字段 |
 

@@ -15,16 +15,18 @@ export function fetchNoticeDetail(id) {
   })
 }
 
-export function markNoticeRead(id) {
+export function markNoticeRead(id, options = {}) {
   return requestWithAuth({
+    ...options,
     url: `/parent/notices/${id}/read`,
     method: "PUT",
     data: {}
   })
 }
 
-export function confirmNotice(id) {
+export function confirmNotice(id, options = {}) {
   return requestWithAuth({
+    ...options,
     url: `/parent/notices/${id}/confirm`,
     method: "PUT",
     data: {}

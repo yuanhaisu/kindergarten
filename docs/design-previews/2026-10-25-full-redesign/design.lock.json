@@ -1,18 +1,18 @@
 {
   "version": 1,
-  "supportHash": "1595a84e843fe231fb7633e06fe66906da886187868d9670c1a465e3b7300633",
-  "supportReviewedAt": "2026-12-01",
-  "supportReason": "G-02 评审修订：authErrors 非对象/40032/40033",
+  "supportHash": "5589070b5e78f1abd9a3b6a5564b230f169cfd1799ddcf12da1ddc9e8cb59b8d",
+  "supportReviewedAt": "2026-12-02",
+  "supportReason": "W2-3：parent-notice.js 的 markNoticeRead/confirmNotice 增加 silent 透传，已复核仅详情页消费",
   "pages": {
     "parent/01-home": {
       "source": "parent/src/pages/index/index.vue",
-      "sha256": "215e05c3edbf0a7a8d2c7563da990333a410dfd044e1bd815e971886d869416d",
-      "depsSha": "faf0a98944f4c7116a4b35bc5b4e62d5aeb04e2fcec760896c97c89294d7c3e5",
+      "sha256": "5ed72cc18c55a7b62fc73a0281c499f041816e4cfc1abc9264be004cd2e69543",
+      "depsSha": "f3350cbe6111235286ea83562eea2b6997cb3abd29406dc6e5956e18907d0a8a",
       "title": "养成星球",
       "tabbar": true,
-      "reviewedAt": "2026-12-01",
-      "codeCommit": "1a38dab6",
-      "reason": "G-08：手机号绑定错误分档"
+      "reviewedAt": "2026-12-02",
+      "codeCommit": "03899d19",
+      "reason": "W2-3 家长通知 UI：03899d19（首页角标/今晚三态/feed byline）"
     },
     "parent/02-login": {
       "source": "parent/src/pages/auth/login.vue",
@@ -36,21 +36,23 @@
     },
     "parent/04-notice-index": {
       "source": "parent/src/pages/notice/index.vue",
-      "sha256": "0276db2fe943ee4aec6246c162b67d9b7c5b4245db81a9d4c98a2169efcfd40e",
-      "depsSha": "9830520c3229006d539d1c2186de0eea3f38b4c7259bcbf14c947c7462be4a88",
+      "sha256": "fb51e5ee793eec5c07d559a04ecad3712b983cf01e1397fb40221f6332cbc90f",
+      "depsSha": "d887523ca16b958efcdc020bd0d9d64594b0b57be2097ebd2cde638acb42dcb2",
       "title": "通知公告",
       "tabbar": false,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "dfcb18b"
+      "reviewedAt": "2026-12-02",
+      "codeCommit": "03899d19",
+      "reason": "W2-3 家长通知 UI：03899d19（服务端筛选/chip 计数/确认徽标/空态）"
     },
     "parent/05-notice-detail": {
       "source": "parent/src/pages/notice/detail.vue",
-      "sha256": "e268dd4c7d6d3ca12f7f1244ff92aed0ad68e864055d448bf770a5723ea42f1d",
-      "depsSha": "4c986660544bc0d0ba3dc58cc751289f59489af44f83f243683e3edd6c5e80bd",
+      "sha256": "70f1340e78bd4cd74bbb06b1404af1d254006fcde837e4feabf0e0605c5f5628",
+      "depsSha": "20e4ce8704652e78b3de2e005c1b24af50c3bc5579041d95a7ac66d36bcde45f",
       "title": "通知详情",
       "tabbar": false,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "a7bd080"
+      "reviewedAt": "2026-12-02",
+      "codeCommit": "03899d19",
+      "reason": "W2-3 家长通知 UI：03899d19（作者角色/附件类型大小/无需确认/revoked/确认错误映射）"
     },
     "parent/06-leave-index": {
       "source": "parent/src/pages/leave/index.vue",
