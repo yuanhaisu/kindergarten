@@ -2,7 +2,7 @@
 
 先读：
 - docs/agents/parallel-development.md
-- docs/agents/worktree-bot-routine.md
+- docs/agents/worktree-lifecycle.md
 - CLAUDE.md 的「Parallel development」一节
 
 不要在主工作树写代码。开工前执行：
@@ -21,8 +21,8 @@
 - 提交前：build/test/lint；改页面跑 design:sync + design:accept --reason；
   node scripts/check-secrets.mjs --files ...
 - push 到 feat/<topic>，PR 到 main。**不要 merge，不要清理 worktree**
-- 合并与清理由 Grok bot 负责：合并成功后 bot 执行
+- 合并由用户决定并执行；合并成功后由合并执行者运行
   worktree-clean.ps1 -Pr <PR号> -DeleteRemote
-- 收工前确保 git status --porcelain 为空；worktree 交给 bot 回收，不要自己删
-- bot 每天早晨出 worktree 审计报告；任何非 merge 触发的清理都会先向属主确认
+- 收工前确保 git status --porcelain 为空；worktree 交给合并执行者回收，不要自己删
+- 需要残余报告时手动运行 worktree-audit.ps1；任何非 merge 触发的清理都会先向属主确认
 - 不要直接 push main，不要删别人的 worktree，不要用指向主目录的 node_modules 符号链接
