@@ -491,12 +491,13 @@
     },
     "teacher/23-notice-index": {
       "source": "teacher/src/pages/notice/index.vue",
-      "sha256": "7de050505bb5dd2fa54c8a72ba8fab933943ee335f0698d0e2e9073302725dbf",
-      "depsSha": "ba7ea99ddd86535c5ac6bc6ccf5b2caa42f4fc22a54fb4a60d61c3006ac10818",
+      "sha256": "411024ff19772f23b9d5a6e2a5124194d2dfcd00d111bc0de45fb40e305b8cb3",
+      "depsSha": "61a7d90f934e6d840107ef4489bf9af031eeb6f50fb1f2af6646d49b037a33db",
       "title": "通知",
       "tabbar": false,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "8087ae3"
+      "reviewedAt": "2026-12-02",
+      "codeCommit": "e2852073",
+      "reason": "W2-4 通知回执 UI（08 待确认筛选/08a 待确认入口/08b 页内回执 overlay）"
     }
   }
 }
