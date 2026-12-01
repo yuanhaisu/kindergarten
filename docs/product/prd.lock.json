@@ -200,7 +200,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08b-notice-receipts.md",
-        "hash": "b3b92fc6ef3950be792d8c14955332642dddb7f772f96b2a53d257fc0dc1b474"
+        "hash": "381dd09218b980a80d3bf75f2be922167e5c0d9ed23e52516ec9203a1b740022"
       },
       "contracts": {
         "backend/api/api-teacher/04-notices.md": "554f2258373c911231ed72ee77001ed8b87b729ce25fa6db4358b121774c7116"
@@ -218,7 +218,7 @@
         "error"
       ],
       "reviewedAt": "2026-12-01",
-      "reason": "PR 272 review P2：Tab 提示/站内提醒状态对齐实现与已勾选 AC4"
+      "reason": "PR 272 review：need_confirm=false 已读行与已撤回回执提示对齐实现（ada59ea1）"
     },
     "teacher/09-tasks-index": {
       "scope": "v1",

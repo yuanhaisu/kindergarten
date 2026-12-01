@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "fe0e5a05300240d36d9d6a580eb886a39eecb7f64ab8e90a05d70a8f49aaf765",
+  "supportHash": "fddfd822f2f3a0d62744ddf71964c312925e283c42a2f61c6b834d4e3eb50247",
   "supportReviewedAt": "2026-12-02",
-  "supportReason": "PR 272 P1：新增 utils/notice-receipts.mjs 分页还原助手，仅回执页引用",
+  "supportReason": "PR 272 review P1：notice-receipts.mjs 新增 receiptRowState；仅通知回执页引用（ada59ea1）",
   "pages": {
     "parent/01-home": {
       "source": "parent/src/pages/index/index.vue",
@@ -491,13 +491,13 @@
     },
     "teacher/23-notice-index": {
       "source": "teacher/src/pages/notice/index.vue",
-      "sha256": "c8aa8413cf5b23f0ec1668d7c4f38bf0656e2bd48126de162df6d912895b5f10",
-      "depsSha": "5a3fe75c848d39f8a2943ff9bda30c6cd666aafb2a9ae56132e8f3853602a4b0",
+      "sha256": "0df91617dd5c6974bfd9de2dbdcbb285421e248078089a26d7bb491a39193602",
+      "depsSha": "97534ccab62787c0dfe96ce934b0850d63c50c0bdf5050aeac573891b77985cd",
       "title": "通知",
       "tabbar": false,
       "reviewedAt": "2026-12-02",
-      "codeCommit": "ed1f6b6f",
-      "reason": "PR 272 P1 修复：回执切 tab 失败回退恢复分页（ed1f6b6f）"
+      "codeCommit": "ada59ea1",
+      "reason": "PR 272 review P1/P2：need_confirm=false 已读行状态、切 tab 行状态跟随名单、撤回回执提示（ada59ea1）"
     }
   }
 }
