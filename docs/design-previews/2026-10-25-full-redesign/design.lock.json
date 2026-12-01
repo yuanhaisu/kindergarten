@@ -21,7 +21,7 @@
       "title": "家长登录",
       "tabbar": false,
       "reviewedAt": "2026-12-01",
-      "codeCommit": "c51dae9e-dirty",
+      "codeCommit": "02d6f2d9",
       "reason": "G-04：协议行三份文档同版，登录页链接加到未成年人规则"
     },
     "parent/03-bind": {
