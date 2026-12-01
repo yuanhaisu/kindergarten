@@ -41,11 +41,15 @@
     "new_growth_count": 2,
     "new_notice_count": 1,
     "pending_tasks": 3,
+    "pending_confirm_count": 2,
     "points_today": 10,
     "leave_status": null
   }
 }
 ```
+
+> `pending_confirm_count` 与通知列表 `pending=true` 的 `total` 同口径：家庭级全量、
+> 按通知去重（多孩只计 1）、不限「今日」。查询失败时降级为 `0`，不影响整个 overview。
 
 > `students[].relation` 是家长与该孩子的关系码（`father` / `mother` / `grandfather` /
 > `grandmother` / `other`），前端按码映射称呼；`relation_label` 是服务端映射好的文案，
@@ -146,7 +150,8 @@
         "need_confirm": true,
         "confirm_deadline": "2026-03-20T18:00:00Z",
         "is_read": false,
-        "is_confirmed": false
+        "is_confirmed": false,
+        "creator": { "id": 1, "nickname": "李老师", "avatar": "..." }
       },
       "created_at": "2026-03-19T09:00:00Z"
     }

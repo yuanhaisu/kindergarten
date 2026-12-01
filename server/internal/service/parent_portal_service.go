@@ -1520,44 +1520,104 @@ func parentNoticeContentPreview(s string, maxRunes int) string {
 	return string(r[:maxRunes]) + "…"
 }
 
-// parentNoticeCreators 批量取通知创建者展示字段（昵称/头像），已删用户不出现。
-// 列表与详情共用，避免逐条查作者。
-func (s *ParentPortalService) parentNoticeCreators(ctx context.Context, ids []uint64) (map[uint64]map[string]any, error) {
-	out := make(map[uint64]map[string]any, len(ids))
-	uniq := make([]uint64, 0, len(ids))
-	seen := make(map[uint64]struct{}, len(ids))
-	for _, id := range ids {
-		if id == 0 {
-			continue
-		}
-		if _, ok := seen[id]; ok {
-			continue
-		}
-		seen[id] = struct{}{}
-		uniq = append(uniq, id)
-	}
-	if len(uniq) == 0 {
+// parentNoticeCreators 批量取通知作者展示字段：昵称/头像 + 在「该通知目标班」内的班级与职务。
+// class_name/role 依赖「通知目标班 ∩ 作者任教班」，因此按通知索引；作者不在目标班任课时三者为空串。
+// 列表、详情、首页动态流共用：一次查询取作者资料，一次查询取任教班交集，不随条目数增长。
+func (s *ParentPortalService) parentNoticeCreators(
+	ctx context.Context,
+	kindergartenID uint64,
+	notices []domain.Notice,
+) (map[uint64]map[string]any, error) {
+	out := make(map[uint64]map[string]any, len(notices))
+	if len(notices) == 0 {
 		return out, nil
 	}
-	var users []domain.User
-	if err := s.db.WithContext(ctx).Select("id", "nickname", "avatar").Where("id IN ?", uniq).Find(&users).Error; err != nil {
+	noticeIDs := make([]uint64, 0, len(notices))
+	creatorIDs := make([]uint64, 0, len(notices))
+	seenCreator := make(map[uint64]struct{}, len(notices))
+	for _, n := range notices {
+		noticeIDs = append(noticeIDs, n.ID)
+		if n.CreatorID == 0 {
+			continue
+		}
+		if _, ok := seenCreator[n.CreatorID]; ok {
+			continue
+		}
+		seenCreator[n.CreatorID] = struct{}{}
+		creatorIDs = append(creatorIDs, n.CreatorID)
+	}
+
+	users := make(map[uint64]domain.User, len(creatorIDs))
+	if len(creatorIDs) > 0 {
+		var rows []domain.User
+		if err := s.db.WithContext(ctx).Select("id", "nickname", "avatar").
+			Where("id IN ?", creatorIDs).Find(&rows).Error; err != nil {
+			return nil, err
+		}
+		for _, u := range rows {
+			users[u.ID] = u
+		}
+	}
+
+	classRows, err := s.notice.ListNoticeCreatorClasses(ctx, kindergartenID, noticeIDs, creatorIDs)
+	if err != nil {
 		return nil, err
 	}
-	for _, u := range users {
-		out[u.ID] = map[string]any{"nickname": u.Nickname, "avatar": u.Avatar}
+	type noticeCreatorKey struct{ noticeID, userID uint64 }
+	// 查询已按 notice_id, class_id 升序：每个 (通知, 作者) 的第一条即稳定归属班。
+	firstClass := make(map[noticeCreatorKey]repository.NoticeCreatorClass, len(classRows))
+	for _, row := range classRows {
+		k := noticeCreatorKey{row.NoticeID, row.UserID}
+		if _, ok := firstClass[k]; ok {
+			continue
+		}
+		firstClass[k] = row
+	}
+
+	for _, n := range notices {
+		creator := map[string]any{
+			"nickname": "", "avatar": "",
+			"role": "", "role_label": "", "class_name": "",
+		}
+		if u, ok := users[n.CreatorID]; ok {
+			creator["nickname"] = u.Nickname
+			creator["avatar"] = u.Avatar
+		}
+		if cc, ok := firstClass[noticeCreatorKey{n.ID, n.CreatorID}]; ok {
+			creator["role"] = string(cc.Title)
+			creator["role_label"] = titleLabel(cc.Title)
+			creator["class_name"] = cc.ClassName
+		}
+		out[n.ID] = creator
 	}
 	return out, nil
 }
 
 // ParentNoticeListFilter 家长端通知列表过滤条件。
-// IsRead 三态：nil 不过滤；true 只看有读记录的；false 只看无读记录的。
+// IsRead / Pending 三态：nil 不过滤；true 只看命中的；false 只看不命中的。
 type ParentNoticeListFilter struct {
 	Category string
 	IsRead   *bool
+	Pending  *bool
 }
 
 // MarkNoticeRead 标记通知已读。
+// 先按详情同一口径（本园 + 已发布 + 目标班命中）校验可见性：不存在/不可见返回
+// ErrParentNotFound 且不写读记录，避免任意 notice_id 污染已读率分母。
 func (s *ParentPortalService) MarkNoticeRead(ctx context.Context, pc *ParentPortalContext, noticeID uint64) error {
+	classIDs := make([]uint64, len(pc.Students))
+	for i, st := range pc.Students {
+		classIDs[i] = st.ClassID
+	}
+	var n domain.Notice
+	q := s.notice.FilterByTargetHit(s.db.WithContext(ctx).
+		Where("id = ? AND kindergarten_id = ? AND status = ?", noticeID, pc.KindergartenID, domain.NoticeStatusPublished), classIDs)
+	if err := q.First(&n).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrParentNotFound
+		}
+		return err
+	}
 	return s.notice.RecordReadLog(ctx, noticeID, pc.UserID)
 }
 
@@ -1571,8 +1631,16 @@ func (s *ParentPortalService) ListNoticesFiltered(ctx context.Context, pc *Paren
 	for i, st := range pc.Students {
 		classIDs[i] = st.ClassID
 	}
+	// 计数是全量口径：不叠加下面的 category / is_read / pending，也不受分页影响。
+	counts, err := s.notice.NoticeFamilyCounts(ctx, pc.KindergartenID, classIDs, pc.UserID)
+	if err != nil {
+		return nil, err
+	}
 	if len(classIDs) == 0 {
-		return map[string]any{"list": []any{}, "total": int64(0), "page": page, "page_size": pageSize}, nil
+		return map[string]any{
+			"list": []any{}, "total": int64(0), "page": page, "page_size": pageSize,
+			"pending_count": counts.Pending, "unread_count": counts.Unread,
+		}, nil
 	}
 
 	// EXISTS 命中判定：任一孩子班级命中目标集即可见，一条通知只出一行（多孩合并）
@@ -1589,6 +1657,15 @@ func (s *ParentPortalService) ListNoticesFiltered(ctx context.Context, pc *Paren
 			db = db.Where("NOT EXISTS (SELECT 1 FROM notice_read_logs rl WHERE rl.notice_id = notices.id AND rl.user_id = ? AND rl.deleted_at IS NULL)", pc.UserID)
 		}
 	}
+	// pending：need_confirm=true 且当前家长未确认；false 取补集（无需确认或已确认）。
+	if filter.Pending != nil {
+		confirmedExists := "EXISTS (SELECT 1 FROM notice_read_logs rl WHERE rl.notice_id = notices.id AND rl.user_id = ? AND rl.confirmed_at IS NOT NULL AND rl.deleted_at IS NULL)"
+		if *filter.Pending {
+			db = db.Where("need_confirm = ? AND NOT "+confirmedExists, true, pc.UserID)
+		} else {
+			db = db.Where("(need_confirm = ? OR "+confirmedExists+")", false, pc.UserID)
+		}
+	}
 
 	var total int64
 	if err := db.Count(&total).Error; err != nil {
@@ -1602,13 +1679,12 @@ func (s *ParentPortalService) ListNoticesFiltered(ctx context.Context, pc *Paren
 	}
 
 	noticeIDs := make([]uint64, 0, len(rows))
-	creatorIDs := make([]uint64, 0, len(rows))
 	for _, n := range rows {
 		noticeIDs = append(noticeIDs, n.ID)
-		creatorIDs = append(creatorIDs, n.CreatorID)
 	}
-	// 作者、附件数、当前家长的读记录各一次批量查询：一页 20 条不能退化成 60 次查询。
-	creators, err := s.parentNoticeCreators(ctx, creatorIDs)
+	// 作者、附件数、当前家长的读记录、作者任教班各一次批量查询：
+	// 一页 20 条不能退化成 60 次查询。
+	creators, err := s.parentNoticeCreators(ctx, pc.KindergartenID, rows)
 	if err != nil {
 		return nil, err
 	}
@@ -1624,8 +1700,11 @@ func (s *ParentPortalService) ListNoticesFiltered(ctx context.Context, pc *Paren
 	list := make([]map[string]any, len(rows))
 	for i, n := range rows {
 		readLog := readLogs[n.ID]
-		creator := map[string]any{"nickname": "", "avatar": ""}
-		if c, ok := creators[n.CreatorID]; ok {
+		creator := map[string]any{
+			"nickname": "", "avatar": "",
+			"role": "", "role_label": "", "class_name": "",
+		}
+		if c, ok := creators[n.ID]; ok {
 			creator = c
 		}
 		list[i] = map[string]any{
@@ -1642,7 +1721,10 @@ func (s *ParentPortalService) ListNoticesFiltered(ctx context.Context, pc *Paren
 			"creator":           creator,
 		}
 	}
-	return map[string]any{"list": list, "total": total, "page": page, "page_size": pageSize}, nil
+	return map[string]any{
+		"list": list, "total": total, "page": page, "page_size": pageSize,
+		"pending_count": counts.Pending, "unread_count": counts.Unread,
+	}, nil
 }
 
 func (s *ParentPortalService) GetNotice(ctx context.Context, pc *ParentPortalContext, id uint64) (map[string]any, error) {
@@ -1689,14 +1771,18 @@ func (s *ParentPortalService) GetNotice(ctx context.Context, pc *ParentPortalCon
 		confirmedAt = readLog.ConfirmedAt.UTC().Format(time.RFC3339)
 	}
 
-	creators, err := s.parentNoticeCreators(ctx, []uint64{n.CreatorID})
+	creators, err := s.parentNoticeCreators(ctx, pc.KindergartenID, []domain.Notice{n})
 	if err != nil {
 		return nil, err
 	}
-	creator := map[string]any{"id": n.CreatorID, "nickname": "", "avatar": ""}
-	if c, ok := creators[n.CreatorID]; ok {
-		creator["nickname"] = c["nickname"]
-		creator["avatar"] = c["avatar"]
+	creator := map[string]any{
+		"id": n.CreatorID, "nickname": "", "avatar": "",
+		"role": "", "role_label": "", "class_name": "",
+	}
+	if c, ok := creators[n.ID]; ok {
+		for k, v := range c {
+			creator[k] = v
+		}
 	}
 
 	return map[string]any{
@@ -4045,14 +4131,22 @@ func (s *ParentPortalService) HomeOverview(ctx context.Context, pc *ParentPortal
 			Where("growth_daily_logs.date = ?", today).Count(&newGrowthCount)
 	}
 	var newNoticeCount int64
+	homeClassIDs := make([]uint64, 0, len(pc.Students))
+	for _, st := range pc.Students {
+		homeClassIDs = append(homeClassIDs, st.ClassID)
+	}
 	if pc.Class != nil {
-		homeClassIDs := make([]uint64, 0, len(pc.Students))
-		for _, st := range pc.Students {
-			homeClassIDs = append(homeClassIDs, st.ClassID)
-		}
 		s.notice.FilterByTargetHit(s.db.WithContext(ctx).Model(&domain.Notice{}).
 			Where("kindergarten_id = ? AND status = ? AND published_at >= ?", pc.KindergartenID, domain.NoticeStatusPublished, today),
 			homeClassIDs).Count(&newNoticeCount)
+	}
+	// 待确认通知：与列表 pending=true 同口径（家庭级全量、按通知去重、不限今日），
+	// 失败只降级角标为 0，不把首页打成 500。
+	var pendingConfirmCount int64
+	if counts, err := s.notice.NoticeFamilyCounts(ctx, pc.KindergartenID, homeClassIDs, pc.UserID); err != nil {
+		log.L(ctx).Error("home pending confirm count failed", "user", pc.UserID, "err", err)
+	} else {
+		pendingConfirmCount = counts.Pending
 	}
 	pendingTasks, err := pendingTaskCount(ctx, s.db, pc, now)
 	if err != nil {
@@ -4081,7 +4175,7 @@ func (s *ParentPortalService) HomeOverview(ctx context.Context, pc *ParentPortal
 			"mood_rating": summary.MoodRating, "mood_label": moodRatingLabel(int(summary.MoodRating)),
 			"performance_tag":  summary.PerformanceTag,
 			"new_growth_count": newGrowthCount, "new_notice_count": newNoticeCount,
-			"pending_tasks": pendingTasks, "leave_status": leaveStatus,
+			"pending_tasks": pendingTasks, "pending_confirm_count": pendingConfirmCount, "leave_status": leaveStatus,
 		},
 	}, nil
 }
@@ -4298,12 +4392,27 @@ func (s *ParentPortalService) ListHomeFeeds(ctx context.Context, pc *ParentPorta
 	for i, n := range notices {
 		noticeIDs[i] = n.ID
 	}
-	readStatus, _ := s.notice.CheckReadStatus(ctx, pc.UserID, noticeIDs)
+	readStatus, err := s.notice.CheckReadStatus(ctx, pc.UserID, noticeIDs)
+	if err != nil {
+		// 读状态只影响未读点：降级为全部未读，但必须留日志。
+		log.L(ctx).Error("home feeds notice read status failed", "user", pc.UserID, "err", err)
+		readStatus = map[uint64]bool{}
+	}
+	// 作者与列表同源：批量取昵称/头像（feed 契约只消费 id/nickname/avatar）。
+	creators, err := s.parentNoticeCreators(ctx, pc.KindergartenID, notices)
+	if err != nil {
+		return nil, err
+	}
 
 	for _, n := range notices {
 		ts := n.CreatedAt
 		if n.PublishedAt != nil {
 			ts = *n.PublishedAt
+		}
+		creator := map[string]any{"id": n.CreatorID, "nickname": "", "avatar": ""}
+		if c, ok := creators[n.ID]; ok {
+			creator["nickname"] = c["nickname"]
+			creator["avatar"] = c["avatar"]
 		}
 		items = append(items, feedItem{
 			Type: "notice", CreatedAt: ts,
@@ -4313,7 +4422,7 @@ func (s *ParentPortalService) ListHomeFeeds(ctx context.Context, pc *ParentPorta
 				"notice": map[string]any{
 					"id": n.ID, "title": n.Title,
 					"content_preview": growthContentPreview(n.Content, 80),
-					"creator":         map[string]any{"nickname": ""},
+					"creator":         creator,
 					"is_read":         readStatus[n.ID],
 				},
 			},

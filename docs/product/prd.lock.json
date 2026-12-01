@@ -24,7 +24,7 @@
       },
       "contracts": {
         "backend/api/api-common.md": "5b18401390f7165af319ca2985f4e58a08471381a66f04fd834e0f03243a31df",
-        "backend/api/api-parent/01-home.md": "8f0c8f5b043878d53df4dc8e91e322caf6dd441ba02c4b10400eb682fa662396"
+        "backend/api/api-parent/01-home.md": "66b22a93bdd4a17a9dd7601b5b95f2f6cbef632892c60fb407e4924d62ac1ab1"
       },
       "states": [
         "default",
@@ -34,8 +34,8 @@
         "phone-error",
         "child-required"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "G-01：待绑孩子状态、AC13、PRD 契约列表"
+      "reviewedAt": "2026-12-01",
+      "reason": "W2-1 家长通知读侧：01-home.md 新增 pending_confirm_count 与 feed notice creator，页面本身无变更"
     },
     "parent/06-notice-index": {
       "scope": "v1",
@@ -54,7 +54,7 @@
         "hash": "0d041b6dd242448c1a7f096f387cb3a06c0e471a6d5421c10c81f3a9f130b137"
       },
       "contracts": {
-        "backend/api/api-parent/02-notice.md": "6539ff26b3c50eed4cffabbc3179b8a0faeee92a6706731d8907a2cd80778f13"
+        "backend/api/api-parent/02-notice.md": "fab52864b9cb0a8065f1d614baa5a4790ad9b06f03492db79c53155141d9ba7e"
       },
       "states": [
         "default",
@@ -62,8 +62,8 @@
         "filter-pending",
         "confirmed"
       ],
-      "reviewedAt": "2026-11-29",
-      "reason": "P2 notification module: parent 06/07/07a + teacher 08/08a/08b"
+      "reviewedAt": "2026-12-01",
+      "reason": "W2-1 家长通知读侧：02-notice.md 新增 pending 筛选/counts/creator byline/read 语义，页面本身无变更"
     },
     "parent/07-notice-detail": {
       "scope": "v1",
@@ -82,13 +82,13 @@
         "hash": "72df0d09e626793672007b1ece87f5d3d36094ceeb35102083c2c006de0ee6c3"
       },
       "contracts": {
-        "backend/api/api-parent/02-notice.md": "6539ff26b3c50eed4cffabbc3179b8a0faeee92a6706731d8907a2cd80778f13"
+        "backend/api/api-parent/02-notice.md": "fab52864b9cb0a8065f1d614baa5a4790ad9b06f03492db79c53155141d9ba7e"
       },
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-11-29",
-      "reason": "P2 notification module: parent 06/07/07a + teacher 08/08a/08b"
+      "reviewedAt": "2026-12-01",
+      "reason": "W2-1 家长通知读侧：02-notice.md 新增 pending 筛选/counts/creator byline/read 语义，页面本身无变更"
     },
     "parent/07a-notice-confirm": {
       "scope": "v1",
@@ -107,7 +107,7 @@
         "hash": "ce0357b6a5f66294f04ad7dcdb9568a283846be57e479109baa0a3a97fcb2a86"
       },
       "contracts": {
-        "backend/api/api-parent/02-notice.md": "6539ff26b3c50eed4cffabbc3179b8a0faeee92a6706731d8907a2cd80778f13"
+        "backend/api/api-parent/02-notice.md": "fab52864b9cb0a8065f1d614baa5a4790ad9b06f03492db79c53155141d9ba7e"
       },
       "states": [
         "default",
@@ -116,8 +116,8 @@
         "error",
         "revoked"
       ],
-      "reviewedAt": "2026-11-29",
-      "reason": "P2 notification module: parent 06/07/07a + teacher 08/08a/08b"
+      "reviewedAt": "2026-12-01",
+      "reason": "W2-1 家长通知读侧：02-notice.md 新增 pending 筛选/counts/creator byline/read 语义，页面本身无变更"
     },
     "teacher/08-notice-index": {
       "scope": "v1",
@@ -1020,7 +1020,7 @@
       },
       "contracts": {
         "backend/api/api-common.md": "5b18401390f7165af319ca2985f4e58a08471381a66f04fd834e0f03243a31df",
-        "backend/api/api-parent/01-home.md": "8f0c8f5b043878d53df4dc8e91e322caf6dd441ba02c4b10400eb682fa662396"
+        "backend/api/api-parent/01-home.md": "66b22a93bdd4a17a9dd7601b5b95f2f6cbef632892c60fb407e4924d62ac1ab1"
       },
       "states": [
         "default",
@@ -1028,8 +1028,8 @@
         "detail",
         "duoduo"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "P2 档案与设置：按 design-v1.0.2 完成消息 PRD（30）"
+      "reviewedAt": "2026-12-01",
+      "reason": "01-home.md 契约文件哈希变更的连带复核：消息页内容与消费字段未变"
     },
     "parent/31-profile": {
       "scope": "v1",
@@ -1049,7 +1049,7 @@
       },
       "contracts": {
         "backend/api/api-common.md": "5b18401390f7165af319ca2985f4e58a08471381a66f04fd834e0f03243a31df",
-        "backend/api/api-parent/01-home.md": "8f0c8f5b043878d53df4dc8e91e322caf6dd441ba02c4b10400eb682fa662396",
+        "backend/api/api-parent/01-home.md": "66b22a93bdd4a17a9dd7601b5b95f2f6cbef632892c60fb407e4924d62ac1ab1",
         "backend/api/api-parent/09-student.md": "b875f38c84f4059c8aeda605ef6d269950de3edbd8ad7413c6d00acdb9f0391f"
       },
       "states": [
@@ -1057,8 +1057,8 @@
         "switch",
         "about"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "契约 09-student.md 绑定接口与空列表语义更新"
+      "reviewedAt": "2026-12-01",
+      "reason": "01-home.md 契约文件哈希变更的连带复核：我的页内容与消费字段未变"
     },
     "parent/32-unavailable": {
       "scope": "v1",

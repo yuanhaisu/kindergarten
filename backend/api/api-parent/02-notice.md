@@ -11,8 +11,11 @@
 > 通知列表
 
 ```json
-// Query: ?category=homework&is_read=false&page=1&page_size=20
+// Query: ?category=homework&is_read=false&pending=true&page=1&page_size=20
 // category: homework / bring / activity / health / task / other
+// is_read: true=只看已读，false=只看未读，缺省/非法值=不过滤
+// pending: true=只看待确认，false=只看无需确认或已确认，缺省/非法值=不过滤
+// pending=true 口径：need_confirm=true 且当前家长未确认且通知已发布（status=2）且目标班命中
 
 // Response
 {
@@ -28,15 +31,32 @@
       "is_read": false,
       "is_confirmed": false,
       "attachments_count": 2,
-      "creator": { "nickname": "李老师", "avatar": "..." },
+      "creator": {
+        "nickname": "李老师",
+        "avatar": "...",
+        "role": "head",
+        "role_label": "主班老师",
+        "class_name": "小一班"
+      },
       "published_at": "2026-03-19T09:00:00Z"
     }
   ],
   "total": 24,
+  "pending_count": 3,
+  "unread_count": 8,
   "page": 1,
   "page_size": 20
 }
 ```
+
+> `pending_count` / `unread_count` 是**家庭级全量**计数：按通知去重（多孩同一通知只计 1），
+> 不受 `category` / `is_read` / `pending` / `page` / `page_size` 影响，便于客户端直接渲染角标。
+> `unread_count` 与 `is_read=false` 的 `total` 同口径；`pending_count` 与 `pending=true` 的 `total` 同口径。
+> 列表的 `total` 是**筛选后**的总数。
+>
+> `creator` 的 `role` 是教师职务枚举（`head` / `assistant` / `nursery`），`role_label` 是服务端映射好的文案；
+> `class_name` 取该通知目标班级与作者任教班级的交集，多班时按 `class_id` 升序取第一条。
+> 作者不是目标班的任课教师（如管理员发布）时，`role` / `role_label` / `class_name` 均为空串。
 
 ---
 
@@ -70,15 +90,38 @@
   "creator": {
     "id": 1,
     "nickname": "李老师",
-    "avatar": "https://cdn.example.com/avatar/1.jpg"
+    "avatar": "https://cdn.example.com/avatar/1.jpg",
+    "role": "head",
+    "role_label": "主班老师",
+    "class_name": "小一班"
   },
   "published_at": "2026-03-19T09:00:00Z"
 }
 ```
 
+> 详情是**只读**接口：不会写入已读状态。`is_read` / `read_at` 仅反映此前的
+> `PUT /parent/notices/:id/read` 结果；未调用过该接口时保持 `false` / `null`。
+
 ---
 
 > `confirm_deadline` 仅 `need_confirm=true` 时有值（带时区 RFC3339）。客户端用它与当前时间判断「待确认 / 已截止」；服务端在确认接口做最终校验。
+
+### PUT `/parent/notices/:id/read`
+
+> 标记通知已读（显式接口，唯一会写已读的入口）
+
+```json
+// Request
+{}
+
+// Response
+{
+  "id": 201
+}
+```
+
+> 通知不存在、非本园或不在当前家长孩子的目标班级内时返回 `404`（不写读记录）。
+> 重复调用幂等：已读记录保留首次 `read_at`，不会被刷新。
 
 ### PUT `/parent/notices/:id/confirm`
 

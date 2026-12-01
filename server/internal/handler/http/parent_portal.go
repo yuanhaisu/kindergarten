@@ -157,10 +157,20 @@ func (h *Handler) ParentMarkNoticeRead(c *gin.Context) {
 		return
 	}
 	if err := h.parentPortalSvc.MarkNoticeRead(c.Request.Context(), pc, id); err != nil {
-		response.ErrInternal(c, "标记已读失败")
+		writeParentMarkNoticeReadError(c, err)
 		return
 	}
 	response.OK(c, gin.H{"id": id})
+}
+
+// writeParentMarkNoticeReadError 已读接口的唯一错误出口：
+// 不存在/不可见（含草稿、定时、跨园、非目标班）→ 404，其余保持 500。
+func writeParentMarkNoticeReadError(c *gin.Context, err error) {
+	if errors.Is(err, service.ErrParentNotFound) {
+		response.ErrNotFound(c, "通知不存在")
+		return
+	}
+	response.ErrInternal(c, "标记已读失败")
 }
 
 func (h *Handler) ParentListNotices(c *gin.Context) {
@@ -171,7 +181,8 @@ func (h *Handler) ParentListNotices(c *gin.Context) {
 	page, ps := ppPage(c)
 	result, err := h.parentPortalSvc.ListNoticesFiltered(c.Request.Context(), pc, service.ParentNoticeListFilter{
 		Category: c.Query("category"),
-		IsRead:   parseNoticeIsReadQuery(c.Query("is_read")),
+		IsRead:   parseNoticeBoolQuery(c.Query("is_read")),
+		Pending:  parseNoticeBoolQuery(c.Query("pending")),
 	}, page, ps)
 	if err != nil {
 		response.ErrInternal(c, "获取通知列表失败")
@@ -180,9 +191,10 @@ func (h *Handler) ParentListNotices(c *gin.Context) {
 	response.OK(c, result)
 }
 
-// parseNoticeIsReadQuery 解析 is_read 三态：true=只看已读、false=只看未读、缺省/其它=不过滤。
-// 契约只定义 true/false；拼错的值按「不过滤」处理，避免前端参数失误让整页 400。
-func parseNoticeIsReadQuery(raw string) *bool {
+// parseNoticeBoolQuery 解析 is_read / pending 三态：true=只看命中的、false=只看不命中的、
+// 缺省/其它=不过滤。契约只定义 true/false；拼错的值按「不过滤」处理，
+// 避免前端参数失误让整页 400。
+func parseNoticeBoolQuery(raw string) *bool {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "true":
 		v := true
