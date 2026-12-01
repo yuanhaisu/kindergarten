@@ -100,8 +100,8 @@
 }
 ```
 
-> 详情是**只读**接口：不会写入已读状态。`is_read` / `read_at` 仅反映此前的
-> `PUT /parent/notices/:id/read` 结果；未调用过该接口时保持 `false` / `null`。
+> 详情是**只读**接口：不会写入已读状态。`is_read` / `read_at` 反映此前的
+> `PUT /parent/notices/:id/read` 或确认接口隐含写入的结果；两者都没发生过时保持 `false` / `null`。
 
 ---
 
@@ -109,7 +109,7 @@
 
 ### PUT `/parent/notices/:id/read`
 
-> 标记通知已读（显式接口，唯一会写已读的入口）
+> 标记通知已读（`PUT /:id/read` 是独立的已读入口；确认接口也会在确认时隐含写读）
 
 ```json
 // Request

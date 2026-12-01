@@ -113,9 +113,9 @@
 
 **生产补充（W2-3，2026-12-02）**
 
-- [ ] AC9（TC-PRN-NOTI-005）：三个筛选均走服务端（`pending=true` / `is_read=false`）；分页 `total` 为筛选后总数；chip 计数取服务端 `pending_count` / `unread_count`，不随筛选变化；无客户端分类过滤。
-- [ ] AC10（TC-PRN-NOTI-006）：仅 `need_confirm=true` 的卡片显示「待我确认/已确认」徽标；未读圆点、作者、时间正确；待我确认筛选包含已读未确认。
-- [ ] AC11（TC-PRN-NOTI-007）：`onShow` 返回列表时静默刷新；确认后待确认项从筛选结果消失、计数减 1；不引入轮询或事件总线。
+- [ ] AC9：三个筛选均走服务端（`pending=true` / `is_read=false`）；分页 `total` 为筛选后总数；chip 计数取服务端 `pending_count` / `unread_count`，不随筛选变化；无客户端分类过滤。（TC-PRN-NOTI-005）
+- [ ] AC10：仅 `need_confirm=true` 的卡片显示「待我确认/已确认」徽标；未读圆点、作者、时间正确；待我确认筛选包含已读未确认。（TC-PRN-NOTI-006）
+- [ ] AC11：`onShow` 返回列表时静默刷新；确认后待确认项从筛选结果消失、计数减 1；不引入轮询或事件总线。（TC-PRN-NOTI-007）
 - [ ] AC12：空态按筛选分流（待我确认/未读/全部）；列表空态提供「回到首页」。
 
 ## 10. 待决 / TBC

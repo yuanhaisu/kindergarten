@@ -20,7 +20,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-01-home.md",
-        "hash": "4ac0bb6e2f9a15c3e3030710b2e4d127db0dc632b93c76ef35cb4e38a2ed7a9e"
+        "hash": "549f7e812fcd889cf1312e55ffc7590b6c5cf3b2b472d499e638b13986e88f64"
       },
       "contracts": {
         "backend/api/api-common.md": "5b18401390f7165af319ca2985f4e58a08471381a66f04fd834e0f03243a31df",
@@ -35,7 +35,7 @@
         "child-required"
       ],
       "reviewedAt": "2026-12-01",
-      "reason": "W2-3：01-home 契约新增 today_task，PRD 01/06/07/07a 收口缺口与 AC"
+      "reason": "W2-2b P2 收口：AC 分隔符格式统一（#270 P2）"
     },
     "parent/06-notice-index": {
       "scope": "v1",
@@ -51,10 +51,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-06-notice-index.md",
-        "hash": "28473ffd6ca91f24eccfb011858e2bc96dc3b98b21104ab7d635ecc7d13caeac"
+        "hash": "c9f953b320607d98df2488d72ddf217327900113c858ed805128f9f189548b7e"
       },
       "contracts": {
-        "backend/api/api-parent/02-notice.md": "d99fa8133c09e53d67ef192a67db56decf5700181ae4698b878bbffe85507a88"
+        "backend/api/api-parent/02-notice.md": "a580f96b608cf4b02f4de4c7c605ed35061aa313eac8c5b29746e2c278265b0b"
       },
       "states": [
         "default",
@@ -63,7 +63,7 @@
         "confirmed"
       ],
       "reviewedAt": "2026-12-01",
-      "reason": "W2-3：pending/is_read 服务端筛选、chip 计数、徽标与 onShow 刷新收口"
+      "reason": "W2-2b P2 收口：AC 格式统一 + 读/确认写读措辞（#269/#270 P2）"
     },
     "parent/07-notice-detail": {
       "scope": "v1",
@@ -79,16 +79,16 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-07-notice-detail.md",
-        "hash": "09db618c9b289f5e94f35d2b137bb585dd46e80b35ce52b4ae3a45cc49d8a1ef"
+        "hash": "58060a4fd1305740538e652986846037c1b3e361c136af3c32bf096ce0010612"
       },
       "contracts": {
-        "backend/api/api-parent/02-notice.md": "d99fa8133c09e53d67ef192a67db56decf5700181ae4698b878bbffe85507a88"
+        "backend/api/api-parent/02-notice.md": "a580f96b608cf4b02f4de4c7c605ed35061aa313eac8c5b29746e2c278265b0b"
       },
       "states": [
         "default"
       ],
       "reviewedAt": "2026-12-01",
-      "reason": "W2-3：作者角色、附件类型大小、无需确认、PUT /read 与 404 revoked 收口"
+      "reason": "W2-2b P2 收口：AC 格式统一 + 读/确认写读措辞（#269/#270 P2）"
     },
     "parent/07a-notice-confirm": {
       "scope": "v1",
@@ -104,10 +104,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-07a-notice-confirm.md",
-        "hash": "85754d9fb511df7b5b8390c598c3216bf68258d4081147de057c63abb8986aa4"
+        "hash": "33782ce0bbeb283b504f24b3d2cde25b340349a69ff9a2d9468494a84b553e2d"
       },
       "contracts": {
-        "backend/api/api-parent/02-notice.md": "d99fa8133c09e53d67ef192a67db56decf5700181ae4698b878bbffe85507a88"
+        "backend/api/api-parent/02-notice.md": "a580f96b608cf4b02f4de4c7c605ed35061aa313eac8c5b29746e2c278265b0b"
       },
       "states": [
         "default",
@@ -117,7 +117,7 @@
         "revoked"
       ],
       "reviewedAt": "2026-12-01",
-      "reason": "W2-3：确认错误映射 40013/404/网络/5xx 与成功 banner 收口"
+      "reason": "W2-2b P2 收口：AC 格式统一 + 读/确认写读措辞（#269/#270 P2）"
     },
     "teacher/08-notice-index": {
       "scope": "v1",

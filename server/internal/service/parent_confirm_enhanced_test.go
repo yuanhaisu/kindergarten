@@ -1,14 +1,17 @@
 package service
 
 // W2-2 家长确认增强（G-12）：confirm 端点的 5 个缺陷回归。
-// TC-NEW-NTC-0014..0020。夹具复用 notice_multitarget_test.go / parent_notice_fields_test.go
+// TC-NEW-NTC-0014..0020、0029。夹具复用 notice_multitarget_test.go / parent_notice_fields_test.go
 // （园所 990201，双孩家长 990210，无关班家长 990211），所有行由 newNMTCleanup 硬删。
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -288,4 +291,46 @@ func TestParentConfirm_VisibilityRegressionsWriteNothing(t *testing.T) {
 	require.NoError(t, f.db.Unscoped().Model(&domain.NoticeReadLog{}).
 		Where("user_id = ? AND notice_id IN ?", f.pcMulti.UserID, []uint64{published, draft}).Count(&logs).Error)
 	assert.Zero(t, logs, "被拒绝的确认不得写入任何行")
+}
+
+// failingNoticeReadLogPool 只让 notice_read_logs 的 INSERT 失败，读查询透传：
+// 用来证明确认写库失败时 ConfirmNotice 上抛真实错误，而不是返回假的 is_confirmed=true。
+type failingNoticeReadLogPool struct {
+	gorm.ConnPool
+	err error
+}
+
+func (p failingNoticeReadLogPool) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	if strings.Contains(strings.ToUpper(query), "INSERT INTO NOTICE_READ_LOGS") {
+		return nil, p.err
+	}
+	return p.ConnPool.ExecContext(ctx, query, args...)
+}
+
+// TC-NEW-NTC-0029：确认写库失败必须上抛错误，不得返回假成功，也不得落行。
+func TestParentConfirm_WriteFailureReturnsError(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	id := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "写库失败", Content: "正文", NeedConfirm: true,
+	})
+
+	injected := errors.New("injected notice_read_logs write failure")
+	// Session 持有自己的 Statement：只替换连接池，f.db 不受影响，
+	// 后置断言仍走真实连接核对「确实没落行」。
+	session := f.db.Session(&gorm.Session{Context: ctx})
+	pool := failingNoticeReadLogPool{ConnPool: session.Statement.ConnPool, err: injected}
+	session.ConnPool = pool
+	session.Statement.ConnPool = pool
+	svc := newParentPortalServiceWithDB(session)
+
+	res, err := svc.ConfirmNotice(ctx, f.pcMulti, id)
+	require.Error(t, err)
+	assert.ErrorIs(t, err, injected, "确认失败应原样上抛 DB 错误")
+	assert.Nil(t, res, "写失败不得返回假成功")
+
+	var logs int64
+	require.NoError(t, f.db.Unscoped().Model(&domain.NoticeReadLog{}).
+		Where("notice_id = ? AND user_id = ?", id, f.pcMulti.UserID).Count(&logs).Error)
+	assert.Zero(t, logs, "写失败不得留下确认行")
 }

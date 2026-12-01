@@ -111,8 +111,10 @@ function endpointsIn(cell) {
   return [...out];
 }
 
+// AC 行分隔符历史上出现过全角冒号、半角冒号与紧跟括号三种写法
+// （如 `AC14（TC-…）`），格式差异不能静默漏检：四种都识别。
 function parseACs(prdText) {
-  return [...prdText.matchAll(/^- \[ \] (AC\d+)[：:]/gm)].map((match) => match[1]);
+  return [...prdText.matchAll(/^- \[ \] (AC\d+)\s*(?:[：:（(])/gm)].map((match) => match[1]);
 }
 
 function parseContracts() {

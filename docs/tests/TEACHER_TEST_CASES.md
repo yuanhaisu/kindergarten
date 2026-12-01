@@ -506,8 +506,9 @@
 **场景**: 老师查看某条通知的已读/未读详情。
 
 **预期结果**:
-- 返回 `read_count` + `unread_count` + `total_count`
-- `unread_students` 字段存在（当前版本可能返回空数组）
+- 返回 `list`（每家长一行，多孩去重）+ `total` + `page` / `page_size`
+- `status` 支持 `unread` / `unconfirmed` / `confirmed` / `read` 四态筛选（默认 `unread`），非法值 400/40014
+- 返回全量计数 `read_count` / `unread_count` / `confirmed_count` / `unconfirmed_count` / `total_count`，不受 `status` / 分页影响
 
 ### 2.4 通知模板
 

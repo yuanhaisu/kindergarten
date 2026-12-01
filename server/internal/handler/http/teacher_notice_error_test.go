@@ -57,3 +57,68 @@ func TestTeacherPortalErrKeeps422ForOtherModules(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
 	assert.Equal(t, 42200, body.Code)
 }
+
+// 通知列表 status 契约（api-teacher/04-notices.md）：只接受 0..3 与 unconfirmed，
+// 4/-1 等非法值必须 400/40014，不能落成 200 空列表。
+func TestTeacherNoticeListQueryStatus(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	cases := []struct {
+		name    string
+		query   string
+		wantOK  bool
+		wantVal int8
+	}{
+		{"draft", "?status=0", true, 0},
+		{"scheduled", "?status=1", true, 1},
+		{"published", "?status=2", true, 2},
+		{"revoked", "?status=3", true, 3},
+		{"send_error", "?status=4", false, 0},
+		{"negative", "?status=-1", false, 0},
+		{"non_numeric", "?status=abc", false, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest("GET", "/teacher/notices"+tc.query, nil)
+
+			filter, ok := parseTeacherNoticeListQuery(c)
+			require.Equal(t, tc.wantOK, ok)
+			if !tc.wantOK {
+				require.Equal(t, 400, w.Code)
+				var body struct {
+					Code int `json:"code"`
+				}
+				require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+				assert.Equal(t, 40014, body.Code)
+				return
+			}
+			require.NotNil(t, filter.Status)
+			assert.Equal(t, tc.wantVal, *filter.Status)
+			assert.False(t, filter.Unconfirmed)
+		})
+	}
+}
+
+// unconfirmed 不是 notices.status 取值，仍走聚合筛选；category 原样透传。
+func TestTeacherNoticeListQueryUnconfirmedAndCategory(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest("GET", "/teacher/notices?status=unconfirmed&category=homework", nil)
+
+	filter, ok := parseTeacherNoticeListQuery(c)
+	require.True(t, ok)
+	assert.Nil(t, filter.Status)
+	assert.True(t, filter.Unconfirmed)
+	assert.Equal(t, "homework", filter.Category)
+
+	// 不带 status：两个条件都不生效，仍返回全部。
+	w = httptest.NewRecorder()
+	c, _ = gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest("GET", "/teacher/notices", nil)
+	filter, ok = parseTeacherNoticeListQuery(c)
+	require.True(t, ok)
+	assert.Nil(t, filter.Status)
+	assert.False(t, filter.Unconfirmed)
+}
