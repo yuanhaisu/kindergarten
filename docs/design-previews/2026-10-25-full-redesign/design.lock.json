@@ -11,7 +11,7 @@
       "title": "养成星球",
       "tabbar": true,
       "reviewedAt": "2026-12-01",
-      "codeCommit": "80c6691f-dirty",
+      "codeCommit": "1a38dab6",
       "reason": "G-08：手机号绑定错误分档"
     },
     "parent/02-login": {
@@ -21,7 +21,7 @@
       "title": "家长登录",
       "tabbar": false,
       "reviewedAt": "2026-12-01",
-      "codeCommit": "d6733c7c-dirty",
+      "codeCommit": "1a38dab6",
       "reason": "G-02/G-08：登录分流与错误分档"
     },
     "parent/03-bind": {
