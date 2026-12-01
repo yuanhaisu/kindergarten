@@ -1584,8 +1584,13 @@ func (s *ParentPortalService) parentNoticeCreators(
 			creator["avatar"] = u.Avatar
 		}
 		if cc, ok := firstClass[noticeCreatorKey{n.ID, n.CreatorID}]; ok {
-			creator["role"] = string(cc.Title)
-			creator["role_label"] = titleLabel(cc.Title)
+			// 职务码是契约枚举（head/assistant/nursery）：库里的历史非法值（如 teacher/volunteer）
+			// 不原样透传给家长端，否则客户端按枚举映射会显示成英文码；班级归属仍然真实，保留。
+			switch cc.Title {
+			case domain.TeacherTitleHead, domain.TeacherTitleAssistant, domain.TeacherTitleNursery:
+				creator["role"] = string(cc.Title)
+				creator["role_label"] = titleLabel(cc.Title)
+			}
 			creator["class_name"] = cc.ClassName
 		}
 		out[n.ID] = creator
@@ -1797,6 +1802,11 @@ func (s *ParentPortalService) GetNotice(ctx context.Context, pc *ParentPortalCon
 	}, nil
 }
 
+// ConfirmNotice 家长确认通知。
+// 可见性（本园 + 目标班命中 + 已发布）之后还要校验 need_confirm：
+// 无需确认的通知即使被直接调用也不能写确认记录，否则回执计数会被无入口的通知污染。
+// 写入走 NoticeRepo.RecordConfirmLog 的幂等 upsert（确认隐含已读、重复确认保留首次时间），
+// DB 错误原样上抛——写失败必须让客户端看到失败，不能返回假的 is_confirmed=true。
 func (s *ParentPortalService) ConfirmNotice(ctx context.Context, pc *ParentPortalContext, id uint64) (map[string]any, error) {
 	classIDs := make([]uint64, len(pc.Students))
 	for i, st := range pc.Students {
@@ -1816,15 +1826,16 @@ func (s *ParentPortalService) ConfirmNotice(ctx context.Context, pc *ParentPorta
 	if n.Status != domain.NoticeStatusPublished {
 		return nil, ErrParentInvalidParams
 	}
-	now := time.Now()
-	var log domain.NoticeReadLog
-	result := s.db.WithContext(ctx).Where("notice_id = ? AND user_id = ?", id, pc.UserID).First(&log)
-	if errors.Is(result.Error, gorm.ErrRecordNotFound) {
-		s.db.WithContext(ctx).Create(&domain.NoticeReadLog{NoticeID: id, UserID: pc.UserID, ReadAt: now, ConfirmedAt: &now})
-	} else {
-		s.db.WithContext(ctx).Model(&log).Updates(map[string]any{"read_at": now, "confirmed_at": now})
+	if !n.NeedConfirm {
+		return nil, ErrParentInvalidParams
 	}
-	return map[string]any{"id": id, "is_confirmed": true, "confirmed_at": now.UTC().Format(time.RFC3339)}, nil
+	confirmedAt, err := s.notice.RecordConfirmLog(ctx, id, pc.UserID)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{
+		"id": id, "is_confirmed": true, "confirmed_at": confirmedAt.UTC().Format(time.RFC3339),
+	}, nil
 }
 
 // ==================== Growth Detail / Comments / Likes ====================

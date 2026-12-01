@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -355,43 +356,74 @@ func (r *NoticeRepo) FindUserDisplay(ctx context.Context, userID uint64) (nickna
 	return u.Nickname, u.Avatar, true
 }
 
-// NoticeReadStats 某通知的已读人数、确认人数、目标范围去重家长数（分母，多孩只计一人）。
-// 老师端/管理端共用这一处，保证两端 read_rate 一致。已读、已确认同为按 user_id 去重。
-func (r *NoticeRepo) NoticeReadStats(ctx context.Context, kindergartenID, noticeID uint64) (readUsers, confirmed, parentTotal int64, err error) {
-	err = r.db.WithContext(ctx).Raw(`
-SELECT COALESCE(COUNT(DISTINCT sp.user_id), 0) AS parent_total
+// NoticeReadStatsRow 某一批通知的已读 / 已确认 / 目标范围去重家长数。
+type NoticeReadStatsRow struct {
+	NoticeID    uint64 `gorm:"column:notice_id"`
+	ReadUsers   int64  `gorm:"column:read_users"`
+	Confirmed   int64  `gorm:"column:confirmed"`
+	ParentTotal int64  `gorm:"column:parent_total"`
+}
+
+// NoticeReadStatsBatch 一次聚合一批通知的已读 / 已确认 / 分母，供列表避免逐条 3 查询的 N+1。
+// 三条计数都限制在目标范围（本园、命中目标班的学生家长）内并 COUNT(DISTINCT sp.user_id)，
+// 与单条 NoticeReadStats 完全同口径：
+//   - LEFT JOIN 右侧是读日志，删除条件写在 ON 上——挪到 WHERE 会把没有读记录的家长整行过滤掉；
+//   - 目标范围外的脏日志（无关班 / 非本园用户）因 join 不命中而不计入。
+//
+// 没有家长/读记录的通知不会出现在返回 map 中，调用方按零值处理。
+func (r *NoticeRepo) NoticeReadStatsBatch(ctx context.Context, kindergartenID uint64, noticeIDs []uint64) (map[uint64]NoticeReadStatsRow, error) {
+	out := make(map[uint64]NoticeReadStatsRow, len(noticeIDs))
+	if len(noticeIDs) == 0 {
+		return out, nil
+	}
+	var rows []NoticeReadStatsRow
+	err := r.db.WithContext(ctx).Raw(`
+SELECT t.notice_id,
+       COUNT(DISTINCT sp.user_id) AS parent_total,
+       COUNT(DISTINCT CASE WHEN rl.id IS NOT NULL THEN sp.user_id END) AS read_users,
+       COUNT(DISTINCT CASE WHEN rl.confirmed_at IS NOT NULL THEN sp.user_id END) AS confirmed
 FROM notice_targets t
 INNER JOIN students s ON s.class_id = t.class_id AND s.kindergarten_id = t.kindergarten_id AND s.deleted_at IS NULL
 INNER JOIN student_parents sp ON sp.student_id = s.id AND sp.deleted_at IS NULL
-WHERE t.notice_id = ? AND t.kindergarten_id = ? AND t.deleted_at IS NULL
-`, noticeID, kindergartenID).Scan(&parentTotal).Error
+LEFT JOIN notice_read_logs rl ON rl.notice_id = t.notice_id AND rl.user_id = sp.user_id AND rl.deleted_at IS NULL
+WHERE t.notice_id IN ? AND t.kindergarten_id = ? AND t.deleted_at IS NULL
+GROUP BY t.notice_id
+`, noticeIDs, kindergartenID).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.NoticeID] = row
+	}
+	return out, nil
+}
+
+// NoticeReadStats 某通知的已读人数、确认人数、目标范围去重家长数（分母，多孩只计一人）。
+// 老师端/管理端共用这一处，保证两端 read_rate 一致；单条查询委托批量聚合，避免两套口径漂移。
+func (r *NoticeRepo) NoticeReadStats(ctx context.Context, kindergartenID, noticeID uint64) (readUsers, confirmed, parentTotal int64, err error) {
+	rows, err := r.NoticeReadStatsBatch(ctx, kindergartenID, []uint64{noticeID})
 	if err != nil {
 		return 0, 0, 0, err
 	}
-	err = r.db.WithContext(ctx).Raw(
-		// 分子必须限制在该通知目标范围（本园、命中目标班学生家长）内：
-		// 无可见性校验的脏读记录不能把已读率推高（G-11 数据完整性）。
-		`SELECT COALESCE(COUNT(DISTINCT rl.user_id), 0)
-FROM notice_read_logs rl
-WHERE rl.notice_id = ? AND rl.deleted_at IS NULL
-  AND EXISTS (
-    SELECT 1 FROM notice_targets t
-    INNER JOIN students s ON s.class_id = t.class_id AND s.kindergarten_id = t.kindergarten_id AND s.deleted_at IS NULL
-    INNER JOIN student_parents sp ON sp.student_id = s.id AND sp.user_id = rl.user_id AND sp.deleted_at IS NULL
-    WHERE t.notice_id = rl.notice_id AND t.kindergarten_id = ? AND t.deleted_at IS NULL
-  )`,
-		noticeID, kindergartenID,
-	).Scan(&readUsers).Error
-	if err != nil {
-		return 0, 0, 0, err
-	}
-	err = r.db.WithContext(ctx).Model(&domain.NoticeReadLog{}).
-		Where("notice_id = ? AND confirmed_at IS NOT NULL", noticeID).
-		Count(&confirmed).Error
-	if err != nil {
-		return 0, 0, 0, err
-	}
-	return readUsers, confirmed, parentTotal, nil
+	row := rows[noticeID]
+	return row.ReadUsers, row.Confirmed, row.ParentTotal, nil
+}
+
+// FilterHasUnconfirmedReaders 只保留「待确认」通知：
+// 已发布 + need_confirm=true + 目标范围内存在读了但还没确认的家长。
+// 条件全部下推到 SQL，在分页前生效——先分页再内存筛会让 total 与翻页错位。
+func (r *NoticeRepo) FilterHasUnconfirmedReaders(q *gorm.DB, kindergartenID uint64) *gorm.DB {
+	return q.Where(`notices.status = ? AND notices.need_confirm = ?
+		AND EXISTS (
+			SELECT 1 FROM notice_read_logs rl
+			WHERE rl.notice_id = notices.id AND rl.deleted_at IS NULL AND rl.confirmed_at IS NULL
+			  AND EXISTS (
+				SELECT 1 FROM notice_targets t
+				INNER JOIN students s ON s.class_id = t.class_id AND s.kindergarten_id = t.kindergarten_id AND s.deleted_at IS NULL
+				INNER JOIN student_parents sp ON sp.student_id = s.id AND sp.user_id = rl.user_id AND sp.deleted_at IS NULL
+				WHERE t.notice_id = rl.notice_id AND t.kindergarten_id = ? AND t.deleted_at IS NULL
+			  )
+		)`, domain.NoticeStatusPublished, true, kindergartenID)
 }
 
 // NoticeFamilyCounts 家庭级通知计数（家长端列表/首页角标共用）：
@@ -541,12 +573,129 @@ func (r *NoticeRepo) RecordReadLog(ctx context.Context, noticeID, userID uint64)
 		Updates(map[string]any{"deleted_at": nil, "read_at": time.Now()}).Error
 }
 
-// RecordConfirmLog 写入通知确认记录。
-func (r *NoticeRepo) RecordConfirmLog(ctx context.Context, noticeID, userID uint64) error {
+// RecordConfirmLog 幂等写入通知确认记录，返回库中真实存储的首次 confirmed_at。
+// 语义（契约 api-parent/02-notice.md）：
+//   - 没有读记录：建行，read_at / confirmed_at 都写本次时间（确认隐含已读）；
+//   - 已读未确认：只补 confirmed_at，保留首次 read_at；
+//   - 已确认：不刷新 confirmed_at，返回首次时间；
+//   - 软删记录：复活并重写两个时间（软删行仍占用 (notice_id, user_id) 唯一索引，直接插入会撞键）。
+//
+// 一条 INSERT ... ON DUPLICATE KEY UPDATE 完成全部判定，并发双击天然安全（唯一键串行化）；
+// 更新子句按 MySQL 从左到右求值，用 deleted_at 旧值区分「复活」与「幂等」，
+// 因此 deleted_at = NULL 必须放在最后。写失败原样上抛，由调用方返回 500。
+func (r *NoticeRepo) RecordConfirmLog(ctx context.Context, noticeID, userID uint64) (time.Time, error) {
 	now := time.Now()
-	return r.db.WithContext(ctx).Model(&domain.NoticeReadLog{}).
+	err := r.db.WithContext(ctx).Exec(`
+INSERT INTO notice_read_logs (notice_id, user_id, read_at, confirmed_at, deleted_at, created_at, updated_at)
+VALUES (?, ?, ?, ?, NULL, ?, ?)
+ON DUPLICATE KEY UPDATE
+  read_at = IF(deleted_at IS NULL, read_at, VALUES(read_at)),
+  confirmed_at = IF(deleted_at IS NULL, COALESCE(confirmed_at, VALUES(confirmed_at)), VALUES(confirmed_at)),
+  deleted_at = NULL,
+  updated_at = VALUES(updated_at)`,
+		noticeID, userID, now, now, now, now).Error
+	if err != nil {
+		return time.Time{}, err
+	}
+	var log domain.NoticeReadLog
+	if err := r.db.WithContext(ctx).
 		Where("notice_id = ? AND user_id = ?", noticeID, userID).
-		Updates(map[string]any{"confirmed_at": now}).Error
+		First(&log).Error; err != nil {
+		return time.Time{}, err
+	}
+	if log.ConfirmedAt == nil {
+		return time.Time{}, errors.New("NOTICE_CONFIRM_LOG_NOT_PERSISTED")
+	}
+	return *log.ConfirmedAt, nil
+}
+
+// NoticeReadRosterRow 回执名单一行：按家长去重，代表幼儿取目标范围内最小的 student_id。
+type NoticeReadRosterRow struct {
+	UserID      uint64     `gorm:"column:user_id"`
+	ParentName  string     `gorm:"column:parent_name"`
+	Avatar      string     `gorm:"column:avatar"`
+	StudentName string     `gorm:"column:student_name"`
+	Relation    string     `gorm:"column:relation"`
+	ReadAt      *time.Time `gorm:"column:read_at"`
+	ConfirmedAt *time.Time `gorm:"column:confirmed_at"`
+}
+
+// noticeReadRosterFromSQL 回执名单的公共 FROM：先按家长取目标范围内最小 student_id，
+// 再回连该幼儿与关联关系，最后左连读日志（软删不算）。
+// 家长范围来自 notice_targets × students × student_parents，与 NoticeReadStatsBatch 同源，
+// 因此名单 total 不会超过 total_count。
+const noticeReadRosterFromSQL = `FROM (
+		SELECT sp.user_id, MIN(s.id) AS student_id
+		FROM notice_targets t
+		INNER JOIN students s ON s.class_id = t.class_id AND s.kindergarten_id = t.kindergarten_id AND s.deleted_at IS NULL
+		INNER JOIN student_parents sp ON sp.student_id = s.id AND sp.deleted_at IS NULL
+		WHERE t.notice_id = ? AND t.kindergarten_id = ? AND t.deleted_at IS NULL
+		GROUP BY sp.user_id
+	) pick
+	INNER JOIN students st ON st.id = pick.student_id
+	INNER JOIN student_parents sp2 ON sp2.student_id = pick.student_id AND sp2.user_id = pick.user_id AND sp2.deleted_at IS NULL
+	LEFT JOIN users u ON u.id = pick.user_id AND u.deleted_at IS NULL
+	LEFT JOIN notice_read_logs rl ON rl.notice_id = ? AND rl.user_id = pick.user_id AND rl.deleted_at IS NULL`
+
+// noticeReadRosterWhere 回执状态过滤：unread 无读日志；unconfirmed 已读未确认；
+// confirmed 已确认；read 有读日志（含已确认）。空串不过滤；其它值报错。
+func noticeReadRosterWhere(status string) (string, bool) {
+	switch status {
+	case "":
+		return "", true
+	case "unread":
+		return " WHERE rl.id IS NULL", true
+	case "unconfirmed":
+		return " WHERE rl.id IS NOT NULL AND rl.confirmed_at IS NULL", true
+	case "confirmed":
+		return " WHERE rl.confirmed_at IS NOT NULL", true
+	case "read":
+		return " WHERE rl.id IS NOT NULL", true
+	}
+	return "", false
+}
+
+// ListNoticeReadRoster 分页取回执名单（每家长一行）与筛选后的行数。
+// offset/limit 由服务层按统一分页规则算好；排序按 user_id 升序，保证翻页稳定。
+func (r *NoticeRepo) ListNoticeReadRoster(
+	ctx context.Context,
+	kindergartenID, noticeID uint64,
+	status string,
+	offset, limit int,
+) ([]NoticeReadRosterRow, int64, error) {
+	where, ok := noticeReadRosterWhere(status)
+	if !ok {
+		return nil, 0, fmt.Errorf("INVALID_NOTICE_READ_STATUS: %s", status)
+	}
+	var total int64
+	if err := r.db.WithContext(ctx).Raw(
+		"SELECT COUNT(*) "+noticeReadRosterFromSQL+where,
+		noticeID, kindergartenID, noticeID,
+	).Scan(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	if limit <= 0 {
+		limit = 20
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	var rows []NoticeReadRosterRow
+	err := r.db.WithContext(ctx).Raw(`SELECT pick.user_id,
+		COALESCE(u.nickname, '') AS parent_name,
+		COALESCE(u.avatar, '') AS avatar,
+		st.name AS student_name,
+		sp2.relation AS relation,
+		rl.read_at AS read_at,
+		rl.confirmed_at AS confirmed_at `+noticeReadRosterFromSQL+where+`
+		ORDER BY pick.user_id ASC
+		LIMIT ? OFFSET ?`,
+		noticeID, kindergartenID, noticeID, limit, offset,
+	).Scan(&rows).Error
+	if err != nil {
+		return nil, 0, err
+	}
+	return rows, total, nil
 }
 
 // CheckReadStatus 批量查询某用户对一批通知的已读状态。

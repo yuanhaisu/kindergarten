@@ -8,6 +8,14 @@
 >
 > 以下 Response 均为 `data` 部分，省略外层 `{ "code": 0, "message": "success" }` 包装。
 
+> ⚠️ **契约变更（notice-receipt，2026-12-01 / W2-2）**：
+> - 列表 `status` 新增 `unconfirmed`（`status=2 AND need_confirm=true AND 目标范围内存在已读未确认家长`）；非法值返回 `400`（业务码 `40014`）。
+> - 列表项新增 `confirmed_count` / `unconfirmed_count`；`need_confirm=false` 时两者恒为 0（`read_count` / `read_rate` 不变）。
+> - 详情 `read_stats` 新增 `unconfirmed_count`；`confirmed_count` / `unconfirmed_count` 与 `read_count` 同口径：**目标范围内按家长去重**，目标范围外的脏日志不计入。
+> - 老师端「待确认」= 已读未确认（`read_count - confirmed_count`）；家长端 `pending` = 全部未确认（含未读）。两端口径天然不同，不是 bug。
+> - `GET /teacher/notices/:id/read-status` 补 `list` + `page` / `page_size`，`status` 支持 `unread | unconfirmed | confirmed | read`（默认 `unread`，`read` 含 `confirmed`）；四个计数为全量口径，不受 `status` / `page` / `page_size` 影响。
+> - 多孩口径：同一家长多个孩子在目标范围内只计一人；回执名单每家长一行，取目标范围内最小 `student_id` 作代表。
+
 > ⚠️ **契约变更（notice-multitarget，2026-10-09）**：
 > - 发布/编辑入参新增 `class_ids`（班级目标集合，必填非空，均须为任教班）；单值 `class_id` **删除**——多目标下保留会歧义
 > - 列表项/详情新增 `class_names`（目标班级名列表）作为「接收范围」展示字段
@@ -52,10 +60,13 @@
 
 ```json
 // Query: ?status=2&category=homework&page=1&page_size=20
-// status: 0=草稿 1=定时待发 2=已发布 3=已撤回，不传查全部
+// status: 0=草稿 1=定时待发 2=已发布 3=已撤回 unconfirmed=已读未确认，不传查全部
+//   unconfirmed 口径：status=2 且 need_confirm=true 且目标范围内存在「已读未确认」家长
 // category: homework / bring / activity / health / other，不传查全部
 // 可见性：草稿仅创建者可见——不传 status 时排除他人草稿；传 status=0 时只返回自己的草稿
 // attachments_count: 该通知实际附件条数
+// confirmed_count / unconfirmed_count: 目标范围去重家长数；need_confirm=false 时恒为 0；
+//   unconfirmed_count = read_count - confirmed_count（已读未确认，不含未读家长）
 
 // Response
 {
@@ -74,6 +85,8 @@
       "read_count": 25,
       "total_count": 30,
       "read_rate": "83%",
+      "confirmed_count": 20,
+      "unconfirmed_count": 5,
       "attachments_count": 2,
       "published_at": "2026-03-19T09:00:00Z",
       "created_at": "2026-03-19T08:50:00Z"
@@ -118,6 +131,7 @@
     "read_count": 25,
     "unread_count": 5,
     "confirmed_count": 20,
+    "unconfirmed_count": 5,       // 已读未确认（need_confirm=false 时为 0）
     "total_count": 30,            // 分母=目标范围去重家长数（多孩只计一人）；形状不变，口径已变
     "read_rate": "83%"
   },
@@ -129,6 +143,9 @@
   "created_at": "2026-03-19T08:50:00Z"
 }
 ```
+
+> `read_stats` 的 `read_count` / `confirmed_count` / `unconfirmed_count` / `total_count` 均为**目标范围去重家长数**；
+> 目标范围外的脏日志（无关班、非本园）不计入。`need_confirm=false` 时 `confirmed_count` / `unconfirmed_count` 恒为 0。
 
 ---
 
@@ -266,14 +283,17 @@
 
 ### GET `/teacher/notices/:id/read-status`
 
-> 已读 / 未读家长名单
+> 已读 / 未读 / 已确认 / 待确认家长名单（每家长一行，多孩去重）
 
 ```json
-// Query: ?status=read&page=1&page_size=50
-// status: read=已读 / unread=未读 / confirmed=已确认，不传查全部
+// Query: ?status=unread&page=1&page_size=50
+// status: unread=未读（无读记录，默认） / unconfirmed=已读未确认 / confirmed=已确认 / read=已读（含已确认）
+//         非法值返回 400（业务码 40014）
+// page / page_size: 名单分页，默认 1 / 20，page_size 上限 100
 
 // Response
 {
+  "notice_id": 1,
   "list": [
     {
       "user_id": 10,
@@ -298,12 +318,28 @@
       "confirmed_at": null
     }
   ],
-  "total": 30,
-  "read_count": 25,
+  "total": 30,                 // 筛选后的名单行数（每家长一行）
+  "page": 1,
+  "page_size": 50,
+  "read_count": 25,            // 以下计数为全量口径，不受 status / page / page_size 影响
   "unread_count": 5,
-  "confirmed_count": 20
+  "confirmed_count": 20,
+  "unconfirmed_count": 5,      // 已读未确认 = read_count - confirmed_count
+  "total_count": 30            // 目标范围去重家长数（分母）
 }
 ```
+
+> **计数口径**：`read_count` / `unread_count` / `confirmed_count` / `unconfirmed_count` / `total_count`
+> 都是目标范围内按家长去重（`COUNT(DISTINCT user_id)`）的全量统计，切换 `status` 或翻页不改变它们。
+> `need_confirm=false` 的通知 `confirmed_count` / `unconfirmed_count` 恒为 0，此时 `status=confirmed|unconfirmed` 返回空名单。
+>
+> **多孩口径**：同一家长多个孩子在目标范围内时名单只出一行，`student_name` / `relation` 取目标范围内**最小 `student_id`** 的幼儿作代表；
+> `total` 因此等于去重家长数，不会超过 `total_count`。
+>
+> **状态口径**：`unconfirmed` 只包含「已读但未确认」的家长，不含未读家长；`read` 包含已确认的家长。
+> 老师端「待确认」与家长端 `pending`（全部未确认，含未读）不是同一个数，属预期差异。
+>
+> 通知不存在或不在任教范围内返回 `404`。
 
 ---
 

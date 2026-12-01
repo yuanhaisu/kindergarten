@@ -54,7 +54,7 @@
         "hash": "0d041b6dd242448c1a7f096f387cb3a06c0e471a6d5421c10c81f3a9f130b137"
       },
       "contracts": {
-        "backend/api/api-parent/02-notice.md": "fab52864b9cb0a8065f1d614baa5a4790ad9b06f03492db79c53155141d9ba7e"
+        "backend/api/api-parent/02-notice.md": "d99fa8133c09e53d67ef192a67db56decf5700181ae4698b878bbffe85507a88"
       },
       "states": [
         "default",
@@ -63,7 +63,7 @@
         "confirmed"
       ],
       "reviewedAt": "2026-12-01",
-      "reason": "W2-1 家长通知读侧：02-notice.md 新增 pending 筛选/counts/creator byline/read 语义，页面本身无变更"
+      "reason": "W2-2 notice-receipt 契约变更（confirm 语义 + 回执 list/counts），消费页前端改动不在本切片"
     },
     "parent/07-notice-detail": {
       "scope": "v1",
@@ -82,13 +82,13 @@
         "hash": "72df0d09e626793672007b1ece87f5d3d36094ceeb35102083c2c006de0ee6c3"
       },
       "contracts": {
-        "backend/api/api-parent/02-notice.md": "fab52864b9cb0a8065f1d614baa5a4790ad9b06f03492db79c53155141d9ba7e"
+        "backend/api/api-parent/02-notice.md": "d99fa8133c09e53d67ef192a67db56decf5700181ae4698b878bbffe85507a88"
       },
       "states": [
         "default"
       ],
       "reviewedAt": "2026-12-01",
-      "reason": "W2-1 家长通知读侧：02-notice.md 新增 pending 筛选/counts/creator byline/read 语义，页面本身无变更"
+      "reason": "W2-2 notice-receipt 契约变更（confirm 语义 + 回执 list/counts），消费页前端改动不在本切片"
     },
     "parent/07a-notice-confirm": {
       "scope": "v1",
@@ -107,7 +107,7 @@
         "hash": "ce0357b6a5f66294f04ad7dcdb9568a283846be57e479109baa0a3a97fcb2a86"
       },
       "contracts": {
-        "backend/api/api-parent/02-notice.md": "fab52864b9cb0a8065f1d614baa5a4790ad9b06f03492db79c53155141d9ba7e"
+        "backend/api/api-parent/02-notice.md": "d99fa8133c09e53d67ef192a67db56decf5700181ae4698b878bbffe85507a88"
       },
       "states": [
         "default",
@@ -117,7 +117,7 @@
         "revoked"
       ],
       "reviewedAt": "2026-12-01",
-      "reason": "W2-1 家长通知读侧：02-notice.md 新增 pending 筛选/counts/creator byline/read 语义，页面本身无变更"
+      "reason": "W2-2 notice-receipt 契约变更（confirm 语义 + 回执 list/counts），消费页前端改动不在本切片"
     },
     "teacher/08-notice-index": {
       "scope": "v1",
@@ -136,7 +136,7 @@
         "hash": "5e265ed0b9f0b31cf4d0cb01bc82aaaaa85ea64523a22b9cc7b7aaed9078a838"
       },
       "contracts": {
-        "backend/api/api-teacher/04-notices.md": "8bda72bbce93ad27618191b0ee7a91bec0001f811e5d7f852d0b2cd236995c68"
+        "backend/api/api-teacher/04-notices.md": "554f2258373c911231ed72ee77001ed8b87b729ce25fa6db4358b121774c7116"
       },
       "states": [
         "default",
@@ -148,8 +148,8 @@
         "error",
         "failed-variant"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "P4 追溯：拆分新建/编辑端点 POST /teacher/notices、PUT /teacher/notices/:id"
+      "reviewedAt": "2026-12-01",
+      "reason": "W2-2 notice-receipt 契约变更（confirm 语义 + 回执 list/counts），消费页前端改动不在本切片"
     },
     "teacher/08a-notice-detail": {
       "scope": "v1",
@@ -168,7 +168,7 @@
         "hash": "b9a2c7cf06a01230732bd8a9df028201a0d56e2dd6ec709a559084fe20f9f490"
       },
       "contracts": {
-        "backend/api/api-teacher/04-notices.md": "8bda72bbce93ad27618191b0ee7a91bec0001f811e5d7f852d0b2cd236995c68"
+        "backend/api/api-teacher/04-notices.md": "554f2258373c911231ed72ee77001ed8b87b729ce25fa6db4358b121774c7116"
       },
       "states": [
         "published",
@@ -183,8 +183,8 @@
         "error",
         "failed"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "P4 追溯：拆分新建/编辑端点；通知分享卡列为 GAP"
+      "reviewedAt": "2026-12-01",
+      "reason": "W2-2 notice-receipt 契约变更（confirm 语义 + 回执 list/counts），消费页前端改动不在本切片"
     },
     "teacher/08b-notice-receipts": {
       "scope": "v1",
@@ -203,7 +203,7 @@
         "hash": "6f3d5550b6f233d0ad423cba23b820172d2825a059a9f7d070a8e5c9f0224291"
       },
       "contracts": {
-        "backend/api/api-teacher/04-notices.md": "8bda72bbce93ad27618191b0ee7a91bec0001f811e5d7f852d0b2cd236995c68"
+        "backend/api/api-teacher/04-notices.md": "554f2258373c911231ed72ee77001ed8b87b729ce25fa6db4358b121774c7116"
       },
       "states": [
         "unread",
@@ -217,8 +217,8 @@
         "send-failed",
         "error"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "P4 追溯：通知分享卡列为 GAP"
+      "reviewedAt": "2026-12-01",
+      "reason": "W2-2 notice-receipt 契约变更（confirm 语义 + 回执 list/counts），消费页前端改动不在本切片"
     },
     "teacher/09-tasks-index": {
       "scope": "v1",

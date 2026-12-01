@@ -490,7 +490,16 @@ func (s *TeacherPortalService) validateNoticeTargets(ctx context.Context, tc *Te
 	return nil
 }
 
-func (s *TeacherPortalService) ListNotices(ctx context.Context, tc *TeacherPortalContext, status *int8, category string, page, pageSize int) (map[string]any, error) {
+// TeacherNoticeListFilter 老师端通知列表过滤条件。
+// Unconfirmed 与 Status 互斥：前者是「已读未确认」的聚合筛选（status=2 + need_confirm
+// + 目标范围内存在已读未确认家长），必须整体下推到 SQL，分页前生效。
+type TeacherNoticeListFilter struct {
+	Status      *int8
+	Unconfirmed bool
+	Category    string
+}
+
+func (s *TeacherPortalService) ListNotices(ctx context.Context, tc *TeacherPortalContext, filter TeacherNoticeListFilter, page, pageSize int) (map[string]any, error) {
 	q := parseTeacherPortalPage(page, pageSize)
 	taught, err := s.taughtClassIDs(ctx, tc)
 	if err != nil {
@@ -500,20 +509,26 @@ func (s *TeacherPortalService) ListNotices(ctx context.Context, tc *TeacherPorta
 	// 草稿允许没有目标班，所以草稿相关查询用「目标命中 OR 本人草稿」，不能只靠 EXISTS。
 	db := s.db.WithContext(ctx).Model(&domain.Notice{}).
 		Where("kindergarten_id = ?", tc.KindergartenID)
-	if status != nil {
-		db = db.Where("status = ?", *status)
-	}
-	switch {
-	case status != nil && domain.NoticeStatus(*status) == domain.NoticeStatusDraft:
-		// 传 0 只返回自己的草稿（D3），不做目标过滤
-		db = db.Where("creator_id = ?", tc.UserID)
-	case status == nil:
-		db = s.notices.FilterByTargetHitOrOwnDraft(db, taught, tc.UserID)
-	default:
+	if filter.Unconfirmed {
+		db = s.notices.FilterHasUnconfirmedReaders(db, tc.KindergartenID)
 		db = s.notices.FilterByTargetHit(db, taught)
+	} else {
+		status := filter.Status
+		if status != nil {
+			db = db.Where("status = ?", *status)
+		}
+		switch {
+		case status != nil && domain.NoticeStatus(*status) == domain.NoticeStatusDraft:
+			// 传 0 只返回自己的草稿（D3），不做目标过滤
+			db = db.Where("creator_id = ?", tc.UserID)
+		case status == nil:
+			db = s.notices.FilterByTargetHitOrOwnDraft(db, taught, tc.UserID)
+		default:
+			db = s.notices.FilterByTargetHit(db, taught)
+		}
 	}
-	if strings.TrimSpace(category) != "" {
-		db = db.Where("category = ?", category)
+	if strings.TrimSpace(filter.Category) != "" {
+		db = db.Where("category = ?", filter.Category)
 	}
 	var total int64
 	if err := db.Count(&total).Error; err != nil {
@@ -535,25 +550,40 @@ func (s *TeacherPortalService) ListNotices(ctx context.Context, tc *TeacherPorta
 	if err != nil {
 		return nil, err
 	}
+	// 整页一次聚合：逐条 NoticeReadStats 是 3N+1，且新增确认计数后会更糟。
+	statsByNotice, err := s.notices.NoticeReadStatsBatch(ctx, tc.KindergartenID, ids)
+	if err != nil {
+		return nil, err
+	}
 	list := make([]map[string]any, 0, len(rows))
 	for _, n := range rows {
-		readUsers, _, parentTotal, err := s.notices.NoticeReadStats(ctx, tc.KindergartenID, n.ID)
-		if err != nil {
-			return nil, err
-		}
-		readRate := "0%"
-		if parentTotal > 0 {
-			readRate = fmt.Sprintf("%d%%", readUsers*100/parentTotal)
-		}
+		readUsers, confirmed, unconfirmed, parentTotal := teacherNoticeReadCounts(n.NeedConfirm, statsByNotice[n.ID])
 		list = append(list, map[string]any{
 			"id": n.ID, "category": n.Category, "category_label": teacherPortalNoticeCategoryLabel(n.Category),
 			"title": n.Title, "content": n.Content, "class_names": namesByNotice[n.ID], "need_confirm": n.NeedConfirm,
 			"status": n.Status, "status_label": teacherPortalNoticeStatusLabel(n.Status),
-			"read_count": readUsers, "total_count": parentTotal, "read_rate": readRate,
+			"read_count": readUsers, "total_count": parentTotal, "read_rate": noticePercent(readUsers, parentTotal),
+			"confirmed_count": confirmed, "unconfirmed_count": unconfirmed,
 			"attachments_count": attachmentCounts[n.ID], "published_at": formatOptionalTime(n.PublishedAt), "created_at": n.CreatedAt.UTC().Format(time.RFC3339),
 		})
 	}
 	return map[string]any{"list": list, "total": total, "page": q.Page, "page_size": q.PageSize}, nil
+}
+
+// teacherNoticeReadCounts 列表 / 详情 / 回执共用的一套计数口径：
+// 读、确认、待确认都是目标范围去重家长数，确认相关计数对 need_confirm=false 归 0，
+// 避免历史脏确认记录把「无需确认」的通知显示成有待确认。
+func teacherNoticeReadCounts(needConfirm bool, stats repository.NoticeReadStatsRow) (read, confirmed, unconfirmed, total int64) {
+	read, total = stats.ReadUsers, stats.ParentTotal
+	if !needConfirm {
+		return read, 0, 0, total
+	}
+	confirmed = stats.Confirmed
+	unconfirmed = read - confirmed
+	if unconfirmed < 0 {
+		unconfirmed = 0
+	}
+	return read, confirmed, unconfirmed, total
 }
 
 // classStudentCount 当前班在读学生数。⚠️ 仅用于出勤/任务等按班统计；
@@ -704,10 +734,11 @@ func (s *TeacherPortalService) GetNotice(ctx context.Context, tc *TeacherPortalC
 	if err != nil {
 		return nil, err
 	}
-	readUsers, confirmed, parentTotal, err := s.notices.NoticeReadStats(ctx, tc.KindergartenID, n.ID)
+	statsByNotice, err := s.notices.NoticeReadStatsBatch(ctx, tc.KindergartenID, []uint64{n.ID})
 	if err != nil {
 		return nil, err
 	}
+	readUsers, confirmed, unconfirmed, parentTotal := teacherNoticeReadCounts(n.NeedConfirm, statsByNotice[n.ID])
 	unread := parentTotal - readUsers
 	if unread < 0 {
 		unread = 0
@@ -726,7 +757,8 @@ func (s *TeacherPortalService) GetNotice(ctx context.Context, tc *TeacherPortalC
 		"status": n.Status, "status_label": teacherPortalNoticeStatusLabel(n.Status),
 		"read_stats": map[string]any{
 			"read_count": readUsers, "unread_count": unread, "confirmed_count": confirmed,
-			"total_count": parentTotal, "read_rate": noticePercent(readUsers, parentTotal),
+			"unconfirmed_count": unconfirmed,
+			"total_count":       parentTotal, "read_rate": noticePercent(readUsers, parentTotal),
 		},
 		"read_count": readUsers, "total_count": parentTotal, "unread_count": unread,
 		"attachments":  noticeAttachmentViews(attachments),
@@ -882,22 +914,54 @@ func (s *TeacherPortalService) RevokeNotice(ctx context.Context, tc *TeacherPort
 	return nil
 }
 
-func (s *TeacherPortalService) NoticeReadStatus(ctx context.Context, tc *TeacherPortalContext, id uint64) (map[string]any, error) {
-	if _, err := s.getVisibleNotice(ctx, tc, id); err != nil {
-		return nil, err
-	}
-	readUsers, confirmed, parentTotal, err := s.notices.NoticeReadStats(ctx, tc.KindergartenID, id)
+// NoticeReadStatus 老师端回执名单：每家长一行（多孩去重，取目标范围内最小 student_id）。
+// 四个计数是全量口径，不随 status / page / page_size 变化；need_confirm=false 的确认类状态
+// 直接返回空名单，避免历史脏确认日志把「无需确认」的通知显示成有待确认。
+func (s *TeacherPortalService) NoticeReadStatus(ctx context.Context, tc *TeacherPortalContext, id uint64, status string, page, pageSize int) (map[string]any, error) {
+	n, err := s.getVisibleNotice(ctx, tc, id)
 	if err != nil {
 		return nil, err
 	}
+	status = strings.TrimSpace(status)
+	if status == "" {
+		status = "unread"
+	}
+	switch status {
+	case "unread", "unconfirmed", "confirmed", "read":
+	default:
+		return nil, ErrTeacherInvalidParams
+	}
+	statsByNotice, err := s.notices.NoticeReadStatsBatch(ctx, tc.KindergartenID, []uint64{id})
+	if err != nil {
+		return nil, err
+	}
+	readUsers, confirmed, unconfirmed, parentTotal := teacherNoticeReadCounts(n.NeedConfirm, statsByNotice[id])
 	unread := parentTotal - readUsers
 	if unread < 0 {
 		unread = 0
 	}
+	q := parseTeacherPortalPage(page, pageSize)
+	list := make([]map[string]any, 0)
+	var total int64
+	if n.NeedConfirm || (status != "confirmed" && status != "unconfirmed") {
+		rows, filtered, err := s.notices.ListNoticeReadRoster(ctx, tc.KindergartenID, id, status, q.Offset(), q.PageSize)
+		if err != nil {
+			return nil, err
+		}
+		total = filtered
+		for _, row := range rows {
+			list = append(list, map[string]any{
+				"user_id": row.UserID, "parent_name": row.ParentName, "avatar": row.Avatar,
+				"student_name": row.StudentName, "relation": row.Relation,
+				"is_read": row.ReadAt != nil, "read_at": formatOptionalTime(row.ReadAt),
+				"is_confirmed": row.ConfirmedAt != nil, "confirmed_at": formatOptionalTime(row.ConfirmedAt),
+			})
+		}
+	}
 	return map[string]any{
-		"notice_id": id, "read_count": readUsers, "unread_count": unread,
-		"total_count": parentTotal, "confirmed_count": confirmed,
-		"unread_students": []any{},
+		"notice_id": id, "list": list, "total": total, "page": q.Page, "page_size": q.PageSize,
+		"read_count": readUsers, "unread_count": unread,
+		"confirmed_count": confirmed, "unconfirmed_count": unconfirmed, "total_count": parentTotal,
 	}, nil
 }
 

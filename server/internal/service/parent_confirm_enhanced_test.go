@@ -1,0 +1,291 @@
+package service
+
+// W2-2 家长确认增强（G-12）：confirm 端点的 5 个缺陷回归。
+// TC-NEW-NTC-0014..0020。夹具复用 notice_multitarget_test.go / parent_notice_fields_test.go
+// （园所 990201，双孩家长 990210，无关班家长 990211），所有行由 newNMTCleanup 硬删。
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/driver/mysql"
+	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
+
+	"kindergarten-server/internal/config"
+	"kindergarten-server/internal/domain"
+)
+
+// 回执 / 确认用例共用的额外家长与幼儿 ID（9902xx 区间）。
+// newNMTCleanup 会按 user_id 区间删读日志与 student_parents、按园所删 students。
+const (
+	nmtParentReadOnly   uint64 = 990212 // 小一班，已读未确认
+	nmtParentConfirmed  uint64 = 990213 // 小一班，已确认
+	nmtParentUnread2    uint64 = 990214 // 小一班，未读
+	nmtTeacherVolunteer uint64 = 990216 // 职务码 volunteer（枚举外）
+	nmtUserNoChildren   uint64 = 990217 // 无任何幼儿关系的用户（脏日志来源）
+
+	nmtStudentReadOnly  uint64 = 990224
+	nmtStudentConfirmed uint64 = 990225
+	nmtStudentUnread2   uint64 = 990226
+	nmtStudentDualA     uint64 = 990228 // 双孩家长 990210 在小一班的第二个孩子
+)
+
+// addNMTExtraParent 追加一个「用户 + 幼儿 + 家长关系」三元组。
+// 用户行不在 newNMTCleanup 的删除范围（用户表跨域共享），因此按 id 幂等创建。
+func addNMTExtraParent(t *testing.T, f *nmtFixture, userID, studentID, classID uint64, nickname string, relation domain.ParentRelation) {
+	t.Helper()
+	ctx := context.Background()
+	var users int64
+	require.NoError(t, f.db.WithContext(ctx).Model(&domain.User{}).Where("id = ?", userID).Count(&users).Error)
+	if users == 0 {
+		require.NoError(t, f.db.WithContext(ctx).Create(&domain.User{
+			BaseModel: domain.BaseModel{ID: userID}, Phone: fmt.Sprintf("139%08d", userID), Nickname: nickname,
+		}).Error)
+	}
+	validDate := time.Date(2021, 6, 1, 0, 0, 0, 0, time.UTC)
+	require.NoError(t, f.db.WithContext(ctx).Create(&domain.Student{
+		SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: studentID}},
+		KindergartenID:  testNMTKG, ClassID: classID,
+		Name: fmt.Sprintf("测试学生%d", studentID), Birthday: validDate, EnrollDate: validDate, Status: 1,
+	}).Error)
+	require.NoError(t, f.db.WithContext(ctx).Create(&domain.StudentParent{
+		StudentID: studentID, UserID: userID, Relation: relation,
+	}).Error)
+}
+
+// insertNoticeReadLog 直接种一条读日志，用于构造「已读未确认 / 已确认」等精确状态。
+func insertNoticeReadLog(t *testing.T, f *nmtFixture, noticeID, userID uint64, readAt time.Time, confirmedAt *time.Time) {
+	t.Helper()
+	var confirmed any
+	if confirmedAt != nil {
+		confirmed = *confirmedAt
+	}
+	require.NoError(t, f.db.Exec(
+		`INSERT INTO notice_read_logs (notice_id, user_id, read_at, confirmed_at, deleted_at, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, NULL, ?, ?)`,
+		noticeID, userID, readAt, confirmed, readAt, readAt).Error)
+}
+
+// openIndependentConfirmDB 开一条独立连接：并发用例必须绕开连接池可能复用同一连接
+// 造成的「串行假通过」。
+func openIndependentConfirmDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	cfgPath := filepath.Join("..", "..", "configs", "app.ini")
+	if _, err := os.Stat(cfgPath); err != nil {
+		t.Skipf("跳过：找不到 %s（本地无 DB 配置）", cfgPath)
+	}
+	cfg, err := config.Load(cfgPath)
+	require.NoError(t, err)
+	db, err := gorm.Open(mysql.Open(cfg.MySQL.DSN), &gorm.Config{
+		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
+	})
+	require.NoError(t, err)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	return db
+}
+
+// TC-NEW-NTC-0014：need_confirm=false 的通知不可确认，且不写任何读/确认行。
+func TestParentConfirm_RejectsNoticeWithoutNeedConfirm(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	id := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "无需确认", Content: "正文",
+	})
+
+	_, err := f.svcP.ConfirmNotice(ctx, f.pcMulti, id)
+	assert.ErrorIs(t, err, ErrParentInvalidParams)
+
+	var logs int64
+	require.NoError(t, f.db.Unscoped().Model(&domain.NoticeReadLog{}).
+		Where("notice_id = ? AND user_id = ?", id, f.pcMulti.UserID).Count(&logs).Error)
+	assert.Zero(t, logs, "被拒绝的确认不得写入任何行")
+}
+
+// TC-NEW-NTC-0015：确认隐含已读——没有读日志时同时写 read_at 与 confirmed_at。
+func TestParentConfirm_CreatesReadLogImplicitly(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	id := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "确认即已读", Content: "正文", NeedConfirm: true,
+	})
+
+	res, err := f.svcP.ConfirmNotice(ctx, f.pcMulti, id)
+	require.NoError(t, err)
+	assert.Equal(t, true, res["is_confirmed"])
+	raw, ok := res["confirmed_at"].(string)
+	require.True(t, ok, "确认响应应带 confirmed_at")
+	parsed, err := time.Parse(time.RFC3339, raw)
+	require.NoError(t, err)
+
+	var log domain.NoticeReadLog
+	require.NoError(t, f.db.WithContext(ctx).
+		Where("notice_id = ? AND user_id = ?", id, f.pcMulti.UserID).First(&log).Error)
+	assert.False(t, log.ReadAt.IsZero(), "确认应补写 read_at")
+	require.NotNil(t, log.ConfirmedAt)
+	assert.True(t, log.ReadAt.Equal(*log.ConfirmedAt), "同一语句写入，两个时间应一致")
+	assert.WithinDuration(t, parsed, *log.ConfirmedAt, 2*time.Second)
+}
+
+// TC-NEW-NTC-0016：已有读日志时确认只补 confirmed_at，保留首次 read_at。
+func TestParentConfirm_PreservesExistingReadAt(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	id := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "保留已读时间", Content: "正文", NeedConfirm: true,
+	})
+	require.NoError(t, f.svcP.MarkNoticeRead(ctx, f.pcMulti, id))
+
+	past := time.Now().Add(-2 * time.Hour).Truncate(time.Millisecond)
+	require.NoError(t, f.db.Exec(
+		"UPDATE notice_read_logs SET read_at = ? WHERE notice_id = ? AND user_id = ?",
+		past, id, f.pcMulti.UserID).Error)
+
+	_, err := f.svcP.ConfirmNotice(ctx, f.pcMulti, id)
+	require.NoError(t, err)
+
+	var log domain.NoticeReadLog
+	require.NoError(t, f.db.WithContext(ctx).
+		Where("notice_id = ? AND user_id = ?", id, f.pcMulti.UserID).First(&log).Error)
+	assert.True(t, log.ReadAt.Equal(past), "确认不得刷新已有 read_at")
+	require.NotNil(t, log.ConfirmedAt)
+}
+
+// TC-NEW-NTC-0017：重复确认幂等——返回同一首次 confirmed_at，read_at 不刷新，库中仅一行。
+func TestParentConfirm_RepeatIsIdempotent(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	id := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "重复确认", Content: "正文", NeedConfirm: true,
+	})
+
+	first, err := f.svcP.ConfirmNotice(ctx, f.pcMulti, id)
+	require.NoError(t, err)
+	var afterFirst domain.NoticeReadLog
+	require.NoError(t, f.db.WithContext(ctx).
+		Where("notice_id = ? AND user_id = ?", id, f.pcMulti.UserID).First(&afterFirst).Error)
+
+	// 睡过 datetime(3) 精度，若第二次刷新时间必能观察到差异。
+	time.Sleep(5 * time.Millisecond)
+	second, err := f.svcP.ConfirmNotice(ctx, f.pcMulti, id)
+	require.NoError(t, err)
+	assert.Equal(t, first["confirmed_at"], second["confirmed_at"], "重复确认应返回首次 confirmed_at")
+
+	var afterSecond domain.NoticeReadLog
+	require.NoError(t, f.db.WithContext(ctx).
+		Where("notice_id = ? AND user_id = ?", id, f.pcMulti.UserID).First(&afterSecond).Error)
+	assert.True(t, afterFirst.ReadAt.Equal(afterSecond.ReadAt), "重复确认不得刷新 read_at")
+	require.NotNil(t, afterSecond.ConfirmedAt)
+	assert.True(t, afterFirst.ConfirmedAt.Equal(*afterSecond.ConfirmedAt), "重复确认不得刷新 confirmed_at")
+
+	var logs int64
+	require.NoError(t, f.db.Unscoped().Model(&domain.NoticeReadLog{}).
+		Where("notice_id = ? AND user_id = ?", id, f.pcMulti.UserID).Count(&logs).Error)
+	assert.Equal(t, int64(1), logs, "库中恰一行")
+}
+
+// TC-NEW-NTC-0018：软删读日志后确认——复活为一行，deleted_at IS NULL，两个时间均为本次。
+func TestParentConfirm_RevivesSoftDeletedLog(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	id := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "软删复活", Content: "正文", NeedConfirm: true,
+	})
+	old := time.Now().Add(-24 * time.Hour).Truncate(time.Millisecond)
+	// 软删行仍占用 (notice_id, user_id) 唯一键，只能靠 upsert 复活。
+	require.NoError(t, f.db.Exec(
+		`INSERT INTO notice_read_logs (notice_id, user_id, read_at, confirmed_at, deleted_at, created_at, updated_at)
+		 VALUES (?, ?, ?, NULL, ?, ?, ?)`,
+		id, f.pcMulti.UserID, old, old, old, old).Error)
+
+	_, err := f.svcP.ConfirmNotice(ctx, f.pcMulti, id)
+	require.NoError(t, err)
+
+	var rows []domain.NoticeReadLog
+	require.NoError(t, f.db.Unscoped().WithContext(ctx).
+		Where("notice_id = ? AND user_id = ?", id, f.pcMulti.UserID).Find(&rows).Error)
+	require.Len(t, rows, 1, "复活后恰一行")
+	assert.False(t, rows[0].DeletedAt.Valid, "deleted_at 应被清空")
+	assert.True(t, rows[0].ReadAt.After(old), "复活应写入本次 read_at")
+	require.NotNil(t, rows[0].ConfirmedAt)
+}
+
+// TC-NEW-NTC-0019：并发双击——独立连接下库中恰一行，两次返回同一 confirmed_at。
+func TestParentConfirm_ConcurrentDoubleClickIdempotent(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	id := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "并发确认", Content: "正文", NeedConfirm: true,
+	})
+	svc1 := newParentPortalServiceWithDB(openIndependentConfirmDB(t))
+	svc2 := newParentPortalServiceWithDB(openIndependentConfirmDB(t))
+
+	type confirmResult struct {
+		res map[string]any
+		err error
+	}
+	results := make(chan confirmResult, 2)
+	start := make(chan struct{})
+	go func() {
+		<-start
+		res, err := svc1.ConfirmNotice(ctx, f.pcMulti, id)
+		results <- confirmResult{res: res, err: err}
+	}()
+	go func() {
+		<-start
+		res, err := svc2.ConfirmNotice(ctx, f.pcMulti, id)
+		results <- confirmResult{res: res, err: err}
+	}()
+	close(start)
+
+	first, second := <-results, <-results
+	require.NoError(t, first.err)
+	require.NoError(t, second.err)
+	assert.Equal(t, first.res["confirmed_at"], second.res["confirmed_at"], "并发的两次确认应返回同一首次时间")
+
+	var logs int64
+	require.NoError(t, f.db.Unscoped().Model(&domain.NoticeReadLog{}).
+		Where("notice_id = ? AND user_id = ?", id, f.pcMulti.UserID).Count(&logs).Error)
+	assert.Equal(t, int64(1), logs, "并发确认库中恰一行")
+}
+
+// TC-NEW-NTC-0020：可见性回归——无关班 / 草稿 / 跨园均拒绝且不落任何行。
+func TestParentConfirm_VisibilityRegressionsWriteNothing(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	published := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "正常通知", Content: "正文", NeedConfirm: true,
+	})
+	draft := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "草稿", Content: "正文", NeedConfirm: true, Status: noticeStatusPtr(0),
+	})
+
+	// 无关班家长：目标集未命中 → 404
+	_, err := f.svcP.ConfirmNotice(ctx, f.pcMiss, published)
+	assert.ErrorIs(t, err, ErrParentNotFound)
+
+	// 草稿：可见但非 status=2 → 参数错
+	_, err = f.svcP.ConfirmNotice(ctx, f.pcMulti, draft)
+	assert.ErrorIs(t, err, ErrParentInvalidParams)
+
+	// 跨园：同一用户、不同 kindergarten_id → 404
+	otherKG := &ParentPortalContext{
+		UserID: f.pcMulti.UserID, KindergartenID: testNMTKG + 1, Students: f.pcMulti.Students,
+	}
+	otherKG.CurrentStudent = &otherKG.Students[0]
+	_, err = f.svcP.ConfirmNotice(ctx, otherKG, published)
+	assert.ErrorIs(t, err, ErrParentNotFound)
+
+	var logs int64
+	require.NoError(t, f.db.Unscoped().Model(&domain.NoticeReadLog{}).
+		Where("user_id = ? AND notice_id IN ?", f.pcMulti.UserID, []uint64{published, draft}).Count(&logs).Error)
+	assert.Zero(t, logs, "被拒绝的确认不得写入任何行")
+}
