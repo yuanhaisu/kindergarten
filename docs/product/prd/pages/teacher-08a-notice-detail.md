@@ -44,7 +44,7 @@
 | 附件 | 文件名/大小 | `运动会流程.jpg` / 500 KB | `attachments[]` | 已有 |
 | 回执 | 已读/未读/已确认 | `21 / 7 / 18` | `read_stats.read_count/unread_count/confirmed_count` | 已有 |
 | 回执 | 分母/比例 | `28` / `75%` | `read_stats.total_count/read_rate` | 已有 |
-| 回执 | 撤回前数据 | `12 已读 / 16 未读 / 43%` | 撤回后仍可读 `read_stats` | 部分；需后端保留 |
+| 回执 | 撤回前数据 | `12 已读 / 16 未读 / 43%` | 撤回后仍可读 `read_stats` | 已有（W2-2） |
 | 失败 | 失败原因 | `发送服务暂时不可用，通知未送出。` | `send_error` | `[GAP]` 契约无 |
 | 失败 | 原定发送时间 | `原定 11月22日 09:00 发送` | `scheduled_at` | 已有 |
 

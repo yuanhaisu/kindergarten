@@ -9,6 +9,7 @@ import {
 } from "@/api/teacher-notices"
 import { relationLabel as baseRelationLabel } from "@/utils/relation"
 import { NOTICE_CATEGORIES, noticeCategoryLabel } from "@/utils/notice"
+import { RECEIPT_PAGE_SIZE, lastLoadedReceiptPage } from "@/utils/notice-receipts.mjs"
 
 const statusTabs = [
   { key: "all", label: "全部" },
@@ -219,8 +220,6 @@ const isScheduled = computed(() => Number(detail.value?.status) === 1)
 
 // ---- 08b 回执 overlay ----
 
-const RECEIPT_PAGE_SIZE = 20
-
 const receiptVisible = ref(false)
 const receiptActiveTab = ref("unread")
 const receiptLoadedTab = ref("")
@@ -374,6 +373,9 @@ async function loadReceipts(reset = true) {
     if (reset && receiptLoaded.value && receiptLoadedTab.value) {
       // 切 tab 失败：回到上一份可用名单，避免 tab 与列表错位。
       receiptActiveTab.value = receiptLoadedTab.value
+      // reset 在发请求前已把 page 置 1，这里按保留下来的名单还原页码；
+      // 否则「加载更多」会重拉已加载页并 append 出重复行。
+      receiptPage.value = lastLoadedReceiptPage(receiptList.value.length)
       uni.showToast({ title: err?.message || "回执加载失败", icon: "none" })
     } else if (!receiptLoaded.value) {
       console.warn("[notice] 回执首次加载失败", err)
