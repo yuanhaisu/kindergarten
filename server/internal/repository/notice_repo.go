@@ -113,6 +113,38 @@ func (r *NoticeRepo) ClassNamesByNoticeIDs(ctx context.Context, kindergartenID u
 	return out, nil
 }
 
+// NoticeCreatorClass 通知作者在其任教班上的职务，供家长端 byline（班级 · 职务）。
+// 只出现在「通知目标班 ∩ 作者任教班」的交集里。
+type NoticeCreatorClass struct {
+	NoticeID  uint64              `gorm:"column:notice_id"`
+	UserID    uint64              `gorm:"column:user_id"`
+	ClassName string              `gorm:"column:class_name"`
+	Title     domain.TeacherTitle `gorm:"column:title"`
+}
+
+// ListNoticeCreatorClasses 批量取「通知目标班 ∩ 作者任教班」的班级与职务，按 notice_id、class_id 升序。
+// 调用方取每个 (notice, user) 的第一条即为稳定排序下的归属班；一次查询覆盖整页，避免逐条回查。
+func (r *NoticeRepo) ListNoticeCreatorClasses(
+	ctx context.Context,
+	kindergartenID uint64,
+	noticeIDs, userIDs []uint64,
+) ([]NoticeCreatorClass, error) {
+	if len(noticeIDs) == 0 || len(userIDs) == 0 {
+		return nil, nil
+	}
+	var rows []NoticeCreatorClass
+	err := r.db.WithContext(ctx).Table("notice_targets AS t").
+		Select("t.notice_id, ct.user_id, c.name AS class_name, ct.title").
+		Joins("INNER JOIN class_teachers AS ct ON ct.class_id = t.class_id").
+		Joins("INNER JOIN classes AS c ON c.id = t.class_id AND c.kindergarten_id = t.kindergarten_id").
+		Where(`t.kindergarten_id = ? AND t.notice_id IN ? AND t.deleted_at IS NULL
+			AND ct.deleted_at IS NULL AND c.deleted_at IS NULL AND ct.user_id IN ?`,
+			kindergartenID, noticeIDs, userIDs).
+		Order("t.notice_id ASC, t.class_id ASC").
+		Scan(&rows).Error
+	return rows, err
+}
+
 // ReplaceNoticeTargets 整体替换通知目标集（编辑时显式重选，不做增量）。
 // 目标行硬删重建：联合唯一键 (notice_id, class_id) 与软删共存会挡住重建。
 func (r *NoticeRepo) ReplaceNoticeTargets(ctx context.Context, kindergartenID, noticeID uint64, classIDs []uint64) error {
@@ -337,8 +369,18 @@ WHERE t.notice_id = ? AND t.kindergarten_id = ? AND t.deleted_at IS NULL
 		return 0, 0, 0, err
 	}
 	err = r.db.WithContext(ctx).Raw(
-		`SELECT COUNT(DISTINCT user_id) FROM notice_read_logs WHERE notice_id = ?`,
-		noticeID,
+		// 分子必须限制在该通知目标范围（本园、命中目标班学生家长）内：
+		// 无可见性校验的脏读记录不能把已读率推高（G-11 数据完整性）。
+		`SELECT COALESCE(COUNT(DISTINCT rl.user_id), 0)
+FROM notice_read_logs rl
+WHERE rl.notice_id = ? AND rl.deleted_at IS NULL
+  AND EXISTS (
+    SELECT 1 FROM notice_targets t
+    INNER JOIN students s ON s.class_id = t.class_id AND s.kindergarten_id = t.kindergarten_id AND s.deleted_at IS NULL
+    INNER JOIN student_parents sp ON sp.student_id = s.id AND sp.user_id = rl.user_id AND sp.deleted_at IS NULL
+    WHERE t.notice_id = rl.notice_id AND t.kindergarten_id = ? AND t.deleted_at IS NULL
+  )`,
+		noticeID, kindergartenID,
 	).Scan(&readUsers).Error
 	if err != nil {
 		return 0, 0, 0, err
@@ -350,6 +392,44 @@ WHERE t.notice_id = ? AND t.kindergarten_id = ? AND t.deleted_at IS NULL
 		return 0, 0, 0, err
 	}
 	return readUsers, confirmed, parentTotal, nil
+}
+
+// NoticeFamilyCounts 家庭级通知计数（家长端列表/首页角标共用）：
+// unread 与 is_read=false 同口径，pending 与 pending=true 同口径。
+// 三者都由同一份「本园 + 已发布 + 目标命中」查询派生，因此 total 与列表 total 一致。
+type NoticeFamilyCounts struct {
+	Total   int64 `gorm:"column:total"`
+	Unread  int64 `gorm:"column:unread"`
+	Pending int64 `gorm:"column:pending"`
+}
+
+// NoticeFamilyCounts 一次聚合算出总数 / 未读数 / 待确认数。
+// 家庭级全量：不叠加 category / is_read / pending / 分页过滤；同一通知多孩命中只计一行。
+func (r *NoticeRepo) NoticeFamilyCounts(
+	ctx context.Context,
+	kindergartenID uint64,
+	classIDs []uint64,
+	userID uint64,
+) (NoticeFamilyCounts, error) {
+	var out NoticeFamilyCounts
+	if len(classIDs) == 0 {
+		return out, nil
+	}
+	q := r.FilterByTargetHit(r.db.WithContext(ctx).Model(&domain.Notice{}).
+		Where("kindergarten_id = ? AND status = ?", kindergartenID, domain.NoticeStatusPublished), classIDs)
+	err := q.Select(`COUNT(*) AS total,
+		COALESCE(SUM(CASE WHEN NOT EXISTS (
+			SELECT 1 FROM notice_read_logs rl
+			WHERE rl.notice_id = notices.id AND rl.user_id = ? AND rl.deleted_at IS NULL
+		) THEN 1 ELSE 0 END), 0) AS unread,
+		COALESCE(SUM(CASE WHEN notices.need_confirm = ? AND NOT EXISTS (
+			SELECT 1 FROM notice_read_logs rl
+			WHERE rl.notice_id = notices.id AND rl.user_id = ?
+				AND rl.confirmed_at IS NOT NULL AND rl.deleted_at IS NULL
+		) THEN 1 ELSE 0 END), 0) AS pending`,
+		userID, true, userID).
+		Scan(&out).Error
+	return out, err
 }
 
 func (r *NoticeRepo) IsClassInKindergarten(ctx context.Context, kindergartenID, classID uint64) (bool, error) {
@@ -437,14 +517,28 @@ func (r *NoticeRepo) DeleteAttachmentsByNoticeID(ctx context.Context, noticeID u
 		Delete(&domain.NoticeAttachment{}).Error
 }
 
-// RecordReadLog 写入通知已读记录（幂等：同一用户+通知仅一条记录，重复调用更新 read_at）。
+// RecordReadLog 写入通知已读记录。
+// 幂等：已存在的未删记录不刷新 read_at（首次阅读时间才是展示口径）；
+// 软删记录会被复活（软删行仍占用 (notice_id, user_id) 唯一索引，直接插入会撞键）。
 func (r *NoticeRepo) RecordReadLog(ctx context.Context, noticeID, userID uint64) error {
-	now := time.Now()
-	log := domain.NoticeReadLog{NoticeID: noticeID, UserID: userID, ReadAt: now}
-	return r.db.WithContext(ctx).
+	var log domain.NoticeReadLog
+	err := r.db.WithContext(ctx).Unscoped().
 		Where("notice_id = ? AND user_id = ?", noticeID, userID).
-		Assign(map[string]any{"read_at": now}).
-		FirstOrCreate(&log).Error
+		First(&log).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return r.db.WithContext(ctx).Create(&domain.NoticeReadLog{
+			NoticeID: noticeID, UserID: userID, ReadAt: time.Now(),
+		}).Error
+	}
+	if err != nil {
+		return err
+	}
+	if !log.DeletedAt.Valid {
+		return nil
+	}
+	return r.db.WithContext(ctx).Unscoped().Model(&domain.NoticeReadLog{}).
+		Where("id = ?", log.ID).
+		Updates(map[string]any{"deleted_at": nil, "read_at": time.Now()}).Error
 }
 
 // RecordConfirmLog 写入通知确认记录。

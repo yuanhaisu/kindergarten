@@ -124,7 +124,10 @@ func TestParentNoticeList_ContractFields(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "作业", att["category_label"])
 	assert.Equal(t, 2, att["attachments_count"])
-	assert.Equal(t, map[string]any{"nickname": "测试多班老师", "avatar": ""}, att["creator"])
+	assert.Equal(t, map[string]any{
+		"nickname": "测试多班老师", "avatar": "",
+		"role": "head", "role_label": "主班老师", "class_name": "测试小一班",
+	}, att["creator"])
 	assert.False(t, att["is_read"].(bool))
 	assert.False(t, att["is_confirmed"].(bool))
 	assert.Equal(t, "各位家长您好， 本周作业如下： 1. 复习儿歌； 2. 完成手工。", att["content_preview"])
@@ -229,6 +232,9 @@ func TestParentNoticeDetail_ContractFieldsAndReadStates(t *testing.T) {
 	assert.Equal(t, testNMTTeacher, creator["id"])
 	assert.Equal(t, "测试多班老师", creator["nickname"])
 	assert.Equal(t, "", creator["avatar"])
+	assert.Equal(t, "head", creator["role"])
+	assert.Equal(t, "主班老师", creator["role_label"])
+	assert.Equal(t, "测试小一班", creator["class_name"])
 	assert.False(t, detail["is_read"].(bool))
 	assert.False(t, detail["is_confirmed"].(bool))
 	assert.Nil(t, detail["read_at"])
@@ -402,9 +408,10 @@ func TestParentNoticeList_NoNPlusOne(t *testing.T) {
 	_, err := svc.ListNotices(ctx, f.pcMulti, "", 1, 20)
 	require.NoError(t, err)
 	fullPage := counter.value()
-	// 5 = Count + Find + 作者批量 + 附件数批量 + 读记录批量
+	// 7 = Count + 家庭级计数聚合 + Find + 作者批量 + 作者任教班批量 + 附件数批量 + 读记录批量
+	// （W2-1 新增了 counts 聚合与 byline 任教班查询，各 1 次，均为常数。）
 	t.Logf("整页 20 条的查询数：%d", fullPage)
-	assert.LessOrEqual(t, fullPage, int64(6), "一页 20 条应为常数次查询（Count/Find/作者/附件数/读记录）")
+	assert.LessOrEqual(t, fullPage, int64(7), "一页 20 条应为常数次查询（Count/计数/Find/作者/任教班/附件数/读记录）")
 
 	counter.reset()
 	_, err = svc.ListNotices(ctx, f.pcMulti, "", 1, 1)

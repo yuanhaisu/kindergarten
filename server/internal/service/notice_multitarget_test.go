@@ -150,10 +150,13 @@ func newNMTFixture(t *testing.T) *nmtFixture {
 		}).Error)
 	}
 
-	// 老师任教小一/小二（不教无关班）
-	for _, classID := range []uint64{f.classA, f.classB} {
+	// 老师任教小一/小二（不教无关班）。职务用合法枚举：家长端 byline 的 role/class_name 依赖它。
+	for classID, title := range map[uint64]domain.TeacherTitle{
+		f.classA: domain.TeacherTitleHead,
+		f.classB: domain.TeacherTitleAssistant,
+	} {
 		require.NoError(t, db.WithContext(ctx).Create(&domain.ClassTeacher{
-			ClassID: classID, UserID: testNMTTeacher, Title: "teacher", Status: 1,
+			ClassID: classID, UserID: testNMTTeacher, Title: title, Status: 1,
 		}).Error)
 	}
 
@@ -342,7 +345,7 @@ func TestTeacherVisibility_HitAndMiss(t *testing.T) {
 		}).Error)
 	}
 	require.NoError(t, f.db.WithContext(ctx).Create(&domain.ClassTeacher{
-		ClassID: f.classC, UserID: 990203, Title: "teacher", Status: 1,
+		ClassID: f.classC, UserID: 990203, Title: domain.TeacherTitleAssistant, Status: 1,
 	}).Error)
 	_, err = f.svcT.GetNotice(ctx, otherTc, noticeID)
 	assert.ErrorIs(t, err, ErrTeacherNotFound, "非目标班老师不可见")

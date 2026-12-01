@@ -149,7 +149,7 @@ func setupHomeFeedFixture(t *testing.T) (*gorm.DB, *ParentPortalService) {
 		SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: testHomeNotice}},
 		KindergartenID:  testHomeKG, ClassID: testHomeClassA, CreatorID: testHomeTeacher,
 		Category: domain.NoticeCategoryActivity, Title: "首页回归通知", Content: "通知正文",
-		Status: domain.NoticeStatusPublished, PublishedAt: &published,
+		Status: domain.NoticeStatusPublished, PublishedAt: &published, NeedConfirm: true,
 	}).Error)
 	require.NoError(t, db.Create(&domain.NoticeTarget{
 		NoticeID: testHomeNotice, ClassID: testHomeClassA, KindergartenID: testHomeKG,
@@ -178,6 +178,23 @@ func feedIDsByType(t *testing.T, feed map[string]any, typ string) []uint64 {
 		ids = append(ids, id)
 	}
 	return ids
+}
+
+// feedNoticeItem 从首页动态流里取指定通知的 notice 对象。
+func feedNoticeItem(t *testing.T, feed map[string]any, noticeID uint64) map[string]any {
+	t.Helper()
+	list, ok := feed["list"].([]map[string]any)
+	require.True(t, ok, "feed.list 类型应为 []map[string]any")
+	for _, item := range list {
+		if item["type"] != "notice" || item["id"] != noticeID {
+			continue
+		}
+		notice, ok := item["notice"].(map[string]any)
+		require.True(t, ok, "notice 条目数据键应为 notice")
+		return notice
+	}
+	t.Fatalf("动态流缺少通知 %d", noticeID)
+	return nil
 }
 
 // 核心回归：A/B 两个孩子的成长记录互不串数据。
@@ -258,4 +275,79 @@ func TestParentHomeOverview_StudentsCarryRelation(t *testing.T) {
 		}
 	}
 	t.Fatal("students[] 缺少学生 C")
+}
+
+// TC-W2-06：首页 pending_confirm_count 与列表 pending=true 的 total 同口径。
+// 家庭级（不随当前孩子切换）、按通知去重（多孩同一通知只计 1）、不限「今日」。
+func TestParentHomeOverview_PendingConfirmCountMatchesList(t *testing.T) {
+	_, svc := setupHomeFeedFixture(t)
+	ctx := context.Background()
+
+	for _, studentID := range []uint64{testHomeStudentA, testHomeStudentB} {
+		pc, err := svc.ResolveContext(ctx, testHomeParent, testHomeKG, ptrU64(studentID))
+		require.NoError(t, err)
+		overview, err := svc.HomeOverview(ctx, pc)
+		require.NoError(t, err)
+		summary, ok := overview["today_summary"].(map[string]any)
+		require.True(t, ok)
+
+		list, err := svc.ListNoticesFiltered(ctx, pc,
+			ParentNoticeListFilter{Pending: parentNoticeBoolPtr(true)}, 1, 20)
+		require.NoError(t, err)
+		assert.EqualValues(t, 1, summary["pending_confirm_count"], "切换孩子后仍按家庭计算（student_id=%d）", studentID)
+		assert.EqualValues(t, list["total"], summary["pending_confirm_count"], "首页角标必须等于列表 pending total")
+		assert.EqualValues(t, 1, list["pending_count"], "多孩同一通知只计 1")
+	}
+}
+
+// TC-W2-07：feed 的 notice.creator 为真实数据且与列表一致；查询数不随通知条数增长。
+func TestParentHomeFeeds_NoticeCreatorRealAndConstantQueries(t *testing.T) {
+	db, svc := setupHomeFeedFixture(t)
+	ctx := context.Background()
+
+	pcA, err := svc.ResolveContext(ctx, testHomeParent, testHomeKG, ptrU64(testHomeStudentA))
+	require.NoError(t, err)
+	feed, err := svc.ListHomeFeeds(ctx, pcA, 1, 20)
+	require.NoError(t, err)
+	noticeItem := feedNoticeItem(t, feed, testHomeNotice)
+	assert.Equal(t, map[string]any{
+		"id": testHomeTeacher, "nickname": "首页feed回归老师", "avatar": "",
+	}, noticeItem["creator"], "feed creator 必须是真实作者，不能是空昵称占位")
+
+	list, err := svc.ListNotices(ctx, pcA, "", 1, 20)
+	require.NoError(t, err)
+	listCreator, ok := parentNoticeListItems(t, list)[testHomeNotice]["creator"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, listCreator["nickname"], noticeItem["creator"].(map[string]any)["nickname"], "feed 与列表作者同源")
+	assert.Equal(t, listCreator["avatar"], noticeItem["creator"].(map[string]any)["avatar"])
+
+	// 查询数与条数无关：1 条通知与 3 条通知的整次 feed 查询数相同。
+	counter := &noticeQueryCounter{}
+	svcC := newParentPortalServiceWithDB(db.Session(&gorm.Session{Logger: counter}))
+	_, err = svcC.ListHomeFeeds(ctx, pcA, 1, 20)
+	require.NoError(t, err)
+	oneNotice := counter.value()
+
+	extraIDs := []uint64{testHomeNotice + 1, testHomeNotice + 2}
+	for _, id := range extraIDs {
+		published := time.Now()
+		require.NoError(t, db.Create(&domain.Notice{
+			SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: id}},
+			KindergartenID:  testHomeKG, ClassID: testHomeClassA, CreatorID: testHomeTeacher,
+			Category: domain.NoticeCategoryActivity, Title: "追加通知", Content: "正文",
+			Status: domain.NoticeStatusPublished, PublishedAt: &published,
+		}).Error)
+		require.NoError(t, db.Create(&domain.NoticeTarget{
+			NoticeID: id, ClassID: testHomeClassA, KindergartenID: testHomeKG,
+		}).Error)
+	}
+	t.Cleanup(func() {
+		db.Unscoped().Where("notice_id IN ?", extraIDs).Delete(&domain.NoticeTarget{})
+		db.Unscoped().Where("id IN ?", extraIDs).Delete(&domain.Notice{})
+	})
+
+	counter.reset()
+	_, err = svcC.ListHomeFeeds(ctx, pcA, 1, 20)
+	require.NoError(t, err)
+	assert.Equal(t, oneNotice, counter.value(), "feed 查询数不随通知条数增长（批量作者/任教班）")
 }
