@@ -21,7 +21,7 @@
       "title": "家长登录",
       "tabbar": false,
       "reviewedAt": "2026-12-01",
-      "codeCommit": "1a38dab6-dirty",
+      "codeCommit": "93eb5f75",
       "reason": "G-02 评审修订：登录按钮用真实响应；onLoad 同意优先"
     },
     "parent/03-bind": {
