@@ -793,7 +793,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-02-login.md",
-        "hash": "ae819f889760d154f2ae8c5ba34023e5cf2c52dc9a14cef85e81295c5233e8d0"
+        "hash": "382eed26586da17177a9233b3d4c95390fb91c5c3b7db94a81c515757e5f71ea"
       },
       "contracts": {
         "backend/api/api-common.md": "5b18401390f7165af319ca2985f4e58a08471381a66f04fd834e0f03243a31df"
@@ -803,7 +803,7 @@
         "need-consent"
       ],
       "reviewedAt": "2026-12-01",
-      "reason": "G-02/G-08：登录分流、待绑定深链丢弃、40030/40031 映射"
+      "reason": "G-08 评审修订：补 40032/40033 映射"
     },
     "parent/03-bind": {
       "scope": "v1",

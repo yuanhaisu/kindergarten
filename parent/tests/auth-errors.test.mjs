@@ -11,13 +11,28 @@ test("登录后分流：未同意去同意页，待绑定账号去首页手机�
     nextAfterLogin({ consent_required: false, user: { roles: [{ role: "parent" }] } }),
     "home"
   )
+  assert.equal(
+    nextAfterLogin({ consent_required: true, user: { roles: [] } }),
+    "consent",
+    "同意优先于待绑定判断"
+  )
 })
 
-test("bind-parent-phone 的 40030/40031 文案", () => {
+test("非登录响应不能误判为待绑定", () => {
+  assert.equal(nextAfterLogin(true), "home", "ensureLogin 已有 token 时返回 true")
+  assert.equal(nextAfterLogin(null), "home")
+  assert.equal(nextAfterLogin(undefined), "home")
+})
+
+test("bind-parent-phone 的 40030/40031/40032/40033 文案", () => {
   assert.equal(toPhoneBindError({ code: 40030 }).kind, "reauth")
   assert.match(toPhoneBindError({ code: 40030 }).message, /重新授权/)
   assert.equal(toPhoneBindError({ code: 40031 }).kind, "not-registered")
   assert.match(toPhoneBindError({ code: 40031 }).message, /班级老师核对/)
+  assert.equal(toPhoneBindError({ code: 40032 }).kind, "phone-taken")
+  assert.match(toPhoneBindError({ code: 40032 }).message, /其他微信/)
+  assert.equal(toPhoneBindError({ code: 40033 }).kind, "wrong-channel")
+  assert.match(toPhoneBindError({ code: 40033 }).message, /园所入口/)
 })
 
 test("同意接口的 40030/40031 与绑定手机号不共用文案", () => {

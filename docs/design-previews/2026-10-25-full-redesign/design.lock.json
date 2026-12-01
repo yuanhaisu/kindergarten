@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "c76951cdf7ce6c736c9274c681d16981721587152469de2742d8db96ba9d18c3",
+  "supportHash": "1595a84e843fe231fb7633e06fe66906da886187868d9670c1a465e3b7300633",
   "supportReviewedAt": "2026-12-01",
-  "supportReason": "G-02/G-08：authErrors/onboarding 工具",
+  "supportReason": "G-02 评审修订：authErrors 非对象/40032/40033",
   "pages": {
     "parent/01-home": {
       "source": "parent/src/pages/index/index.vue",
@@ -16,13 +16,13 @@
     },
     "parent/02-login": {
       "source": "parent/src/pages/auth/login.vue",
-      "sha256": "2b407c6fec78a1bf93cd757091dfd0f18915a79d8ee7f4ff3df4140b15bbdfa6",
-      "depsSha": "bd7da45c0a428272eaf591e86efdb6a314e4a6a5191195eae016edbaa06c9c38",
+      "sha256": "6ec80dbee63e7d159375b89beb76d80d0b2c73797fe63479a10af2f549678d4e",
+      "depsSha": "e263b9a0d31adb2f99250ad13342ba3d6c34071d0331939fdb2d0c545e0677aa",
       "title": "家长登录",
       "tabbar": false,
       "reviewedAt": "2026-12-01",
-      "codeCommit": "1a38dab6",
-      "reason": "G-02/G-08：登录分流与错误分档"
+      "codeCommit": "1a38dab6-dirty",
+      "reason": "G-02 评审修订：登录按钮用真实响应；onLoad 同意优先"
     },
     "parent/03-bind": {
       "source": "parent/src/pages/auth/bind.vue",

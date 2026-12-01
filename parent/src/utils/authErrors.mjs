@@ -8,8 +8,11 @@
 import { hasParentRole } from "./onboarding.mjs"
 
 export function nextAfterLogin(data) {
-  if (data?.consent_required) return "consent"
-  if (!hasParentRole(data?.user)) return "bind-phone"
+  // 只接受真正的登录响应；非对象（例如 ensureLogin 在已有 token 时返回 true）
+  // 不能猜成待绑定，否则会误丢深链并跳过同意检查。
+  if (!data || typeof data !== "object") return "home"
+  if (data.consent_required) return "consent"
+  if (!hasParentRole(data.user)) return "bind-phone"
   return "home"
 }
 
@@ -20,6 +23,12 @@ export function toPhoneBindError(err) {
   }
   if (code === 40031) {
     return { kind: "not-registered", message: "园所还没有录入你的手机号，请联系班级老师核对" }
+  }
+  if (code === 40032) {
+    return { kind: "phone-taken", message: "该手机号已绑定其他微信，请联系班级老师" }
+  }
+  if (code === 40033) {
+    return { kind: "wrong-channel", message: "当前入口不适用于该园所，请从园所入口重新进入" }
   }
   return { kind: "error", message: String(err?.message || "").trim() || "手机号绑定失败，请重试" }
 }

@@ -7,7 +7,7 @@
  */
 import { computed, ref } from "vue"
 import { onLoad } from "@dcloudio/uni-app"
-import { ensureLogin, toLoginError } from "@/utils/login"
+import { ensureConsent, silentLogin, toLoginError } from "@/utils/login"
 import { getToken, getUser } from "@/utils/auth"
 import { takePendingRoute, resumePendingRoute } from "@/utils/pendingRoute"
 import { hasParentRole } from "@/utils/onboarding.mjs"
@@ -70,7 +70,7 @@ async function handleLogin() {
   loginError.value = null
   loading.value = true
   try {
-    const data = await ensureLogin()
+    const data = await silentLogin()
     const next = nextAfterLogin(data)
     // 已登录但未同意当前政策：先完成同意，不进入业务页。
     if (next === "consent") {
@@ -102,16 +102,17 @@ function openPolicy(type) {
   uni.navigateTo({ url: `/pages/auth/policy?type=${type}` })
 }
 
-onLoad(() => {
-  // 已登录则直接离开登录页，不在登录页停留；待绑定账号先丢弃深链回首页门禁。
-  if (getToken()) {
-    if (!hasParentRole(getUser())) {
-      takePendingRoute()
-      uni.reLaunch({ url: "/pages/index/index" })
-      return
-    }
-    if (!resumePendingRoute()) uni.reLaunch({ url: "/pages/index/index" })
+onLoad(async () => {
+  // 已登录则直接离开登录页，不在登录页停留；先与 handleLogin 共用「同意优先」，
+  // 待绑定账号再丢弃深链回首页门禁。
+  if (!getToken()) return
+  if (!(await ensureConsent())) return
+  if (!hasParentRole(getUser())) {
+    takePendingRoute()
+    uni.reLaunch({ url: "/pages/index/index" })
+    return
   }
+  if (!resumePendingRoute()) uni.reLaunch({ url: "/pages/index/index" })
 })
 </script>
 
