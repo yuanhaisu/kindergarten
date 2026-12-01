@@ -280,6 +280,23 @@
 05 详情只读、08 读日志软删复活）与 `parent_home_feed_test.go`（06 首页角标=列表 total、
 07 feed 作者真实且查询数恒定）。本切片新增的 TC-NEW-NTC-0014..0028 与它们共同构成通知读/确认链路的回归集。
 
+### 老师通知回执 UI（W2-4，2026-12-02）
+
+> 页面：`teacher/src/pages/notice/index.vue`（08 列表 / 08a 详情 sheet / 08b 同页回执 overlay）。
+> 依赖 W2-2 契约：`GET /teacher/notices`（`status=unconfirmed`、`confirmed_count`/`unconfirmed_count`）、
+> `GET /teacher/notices/:id`（`read_stats.unconfirmed_count`）、`GET /teacher/notices/:id/read-status`。
+> 交互验证不在本切片：状态 🚧 表示代码已落地、待 W2-5/supervisor 在 DevTools 验证。
+
+| TC ID | 名称 | 优先级 | 类型 | 状态 |
+|-------|------|--------|------|------|
+| TC-NEW-NTC-0030 | 08 待确认筛选：请求 `status=unconfirmed` 为字符串（不转数字），与其他状态筛选互斥 | P0 | UI | 🚧 |
+| TC-NEW-NTC-0031 | 08 卡片计数：仅 `need_confirm=true`、`status=2`、`unconfirmed_count>0` 显示「N 位待确认」 | P0 | UI | 🚧 |
+| TC-NEW-NTC-0032 | 08a 详情：`read_stats.unconfirmed_count` 上屏；`need_confirm=false` 隐藏已确认列；待确认入口仅在 >0 出现 | P0 | UI | 🚧 |
+| TC-NEW-NTC-0033 | 08a 回执入口：`status=2/3` 且 `total_count>0` 可打开 overlay；不再渲染「再次提醒」 | P0 | UI | 🚧 |
+| TC-NEW-NTC-0034 | 08b overlay：默认未读；`need_confirm=true` 四 tab、false 两 tab；tab 计数取服务端全量且切 tab/翻页不变 | P0 | UI | 🚧 |
+| TC-NEW-NTC-0035 | 08b 分页：`page_size=20`，切 tab 重置第 1 页，触底/「加载更多」追加；overlay 打开时不触发列表 loadMore | P0 | UI | 🚧 |
+| TC-NEW-NTC-0036 | 08b 错误与竞态：首屏失败显示「回执没有加载出来」+ 重试；切 tab 失败保留上一份名单 + toast；快速切 tab 只应用最后一次响应 | P1 | UI | 🚧 |
+
 ## 家长请假（对应 OpenSpec 变更 `parent-leave-details`）
 
 > 覆盖 `openspec/changes/parent-leave-details/specs/parent-leave/spec.md` 的 9 个 Scenario，

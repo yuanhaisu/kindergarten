@@ -15,8 +15,8 @@
 | 入口 | 02 工作台通知入口 | `from=02` | 返回 02 |
 | 入口 | 08a / 08b 返回 | — | 回 08 |
 | 出口 | 通知卡「查看详情」 | `id=<notice>` | → `08a-notice-detail` |
-| 出口 | 待确认筛选下的卡 | `id=<notice>&tab=unconfirmed` | → `08b-notice-receipts` |
-| 出口 | 卡片内「查看回执」/详情 sheet | `id=<notice>&tab=unread` | → `08b-notice-receipts` |
+| 出口 | 待确认筛选下的卡 | `id=<notice>` | 打开详情 sheet，可进 08b 待确认 tab |
+| 出口 | 详情 sheet「查看全部回执」 | `id=<notice>&tab=unread` | → 08b 回执 overlay（同页，默认未读） |
 | 出口 | ＋发通知 / 空态「发通知」 | — | → `03-notice-create` |
 | 出口 | 草稿/定时/失败卡「编辑」 | `id=<notice>&state=edit` | → `03-notice-create` |
 | 出口 | 失败提示行「去处理」 | `id=207` | → `08a-notice-detail` failed 态 |
@@ -49,7 +49,7 @@
 | 卡片 | 附件 | `1 个附件` | `attachments_count` | 已有 |
 | 卡片 | 已读 | `已读 21/28 · 75%` | `read_count` / `total_count` / `read_rate` | 已有 |
 | 卡片 | 确认要求 | `需家长确认` / `无需确认` | `need_confirm` | 已有 |
-| 卡片 | 待确认人数 | `3 位待确认` | `read_count - confirmed_count` | `[GAP]` 列表无 `confirmed_count` |
+| 卡片 | 待确认人数 | `3 位待确认` | `unconfirmed_count` | 已有（W2-2） |
 | 卡片 | 草稿/定时说明 | `仅自己可见 · 发布后开始统计已读` | `status` | 已有（客户端文案） |
 | 卡片 | 已撤回说明 | `已撤回 · 家长已不可见` | `status=3` | 已有 |
 | 卡片 | 发送失败说明 | `原定 11月22日 09:00 · 未送出` | `scheduled_at` + `status=4` / `send_error` | `[GAP]` |
@@ -74,14 +74,16 @@
 | 动作 | 结果 | 目标 / 参数 |
 |---|---|---|
 | 点状态/类型 chip | 客户端筛选；列表头变 `N / 共 M`；0 条显示筛选空态 | — |
-| 点待确认筛选下的卡 | 打开待确认家长名单 | `08b?id=<notice>&tab=unconfirmed` |
+| 点待确认筛选下的卡 | 打开通知详情 | `08a?id=<notice>` |
 | 点普通卡 /「查看详情」 | 打开通知详情 | `08a?id=<notice>` |
-| 详情 sheet 内「查看回执」 | 打开未读名单 | `08b?id=<notice>&tab=unread` |
-| 详情 sheet 内「站内提醒」 | 提醒未读家长；按钮变「已提醒 · 刚刚」 | `POST /teacher/notices/:id/remind` |
+| 详情 sheet 内「查看全部回执」 | 打开回执 overlay（未读 tab） | 同页 08b；`tab=unread` |
+| 详情 sheet 内「N 位待确认」 | 打开回执 overlay（待确认 tab） | 同页 08b；`tab=unconfirmed` |
 | 点＋发通知 / 空态发通知 | 新建通知 | `03-notice-create` |
 | 点草稿/定时/失败「编辑」 | 编辑通知 | `03?id=<notice>&state=edit` |
 | 点失败提示行 | 打开失败详情 | `08a?id=207` |
 | 点返回 | 回工作台 | `02-home-feed` |
+
+> 本版不提供「再次提醒」：`POST /teacher/notices/:id/remind` 路由未注册，详情 sheet 的提醒按钮与 API 调用已移除。
 
 ## 7. 业务规则
 
@@ -99,17 +101,17 @@
 
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
-| 通知列表 | `GET /teacher/notices?status&category&page&page_size` | `id,category,category_label,title,content,class_names,need_confirm,confirm_deadline,status,status_label,read_count,total_count,read_rate,attachments_count,published_at,created_at` | 部分 |
-| 通知详情 | `GET /teacher/notices/:id` | 同上 + `read_stats` + `creator` + `scheduled_at` | 08a 使用 |
-| 回执名单 | `GET /teacher/notices/:id/read-status` | `read_count,unread_count,confirmed_count,list[]` | 08b 使用 |
-| 提醒 | `POST /teacher/notices/:id/remind` | `reminded_count` | 详情 sheet 使用 |
+| 通知列表 | `GET /teacher/notices?status&category&page&page_size` | `id,category,category_label,title,content,class_names,need_confirm,confirm_deadline,status,status_label,read_count,total_count,read_rate,attachments_count,published_at,created_at,confirmed_count,unconfirmed_count` | 部分 |
+| 通知详情 | `GET /teacher/notices/:id` | 同上 + `read_stats`（含 `unconfirmed_count`）+ `creator` + `scheduled_at` | 08a 使用 |
+| 回执名单 | `GET /teacher/notices/:id/read-status?status=read\|unread\|unconfirmed\|confirmed&page&page_size` | `read_count,unread_count,confirmed_count,unconfirmed_count,list[]` | 08b 使用 |
+| 提醒 | `POST /teacher/notices/:id/remind` | `reminded_count` | 路由未注册；本版 UI 不提供 |
 | 新建/编辑 | `POST /teacher/notices` / `PUT /teacher/notices/:id` | 通知字段 | 03 使用 |
 
 **缺口**：
 
 - `[GAP]` **status=4 发送失败不在契约枚举**：契约只定义 0 草稿 / 1 定时 / 2 已发布 / 3 已撤回；设计用 4 + `send_error`。需要契约 delta 或独立 `send_status`。
-- `[GAP]` **待确认人数**：列表无 `confirmed_count` / `unconfirmed_count`；设计用 `READ_STATUS[id].read_count - confirmed_count` 逐条查，生产列表无法在分页下正确计算。需列表补字段或聚合接口。
-- `[GAP]` **待确认筛选**：契约 `status` 只接受 0/1/2/3；设计 `filterStatus=pending` 是派生视图。需 `pending=true` 或列表补 `unconfirmed_count` 后客户端筛（分页下仍需服务端）。
+- **已关闭（W2-2 / W2-4）**：待确认人数 — 列表已补 `confirmed_count` / `unconfirmed_count`；卡片仅在 `need_confirm=true`、已发布、`unconfirmed_count > 0` 时显示「N 位待确认」。
+- **已关闭（W2-2 / W2-4）**：待确认筛选 — 列表接口支持 `status=unconfirmed` 服务端派生筛选；前端以字符串传参（不转数字，避免 `NaN`），分页在服务端完成。
 - `[GAP]` **概览 3 已发布 / 56% 平均已读**：契约无班级级聚合；需 `stats` 或专门 overview 接口。
 - `[TBC]` **分页**：设计 6 条无分页器；契约 page_size=20。生产是否加载更多/无限滚动未定义。
 - `[TBC]` **筛选计数**：chip 不带数字；若后续要显示计数，需服务端 stats。
@@ -121,8 +123,8 @@
 - [ ] AC1：390×844 渲染，无横向溢出，0 console error / pageerror。
 - [ ] AC2：默认 6 条；概览 `6 / 3 / 56%`；列表头 `共 6 条`。
 - [ ] AC3：状态/类型筛选正确；筛选空态显示 `0 条 / 共 6 条` + 清除筛选。
-- [ ] AC4：待确认筛选只显示 202/203；点卡进 `08b?id&tab=unconfirmed`。
-- [ ] AC5：普通卡 → `08a?id`；详情 sheet 可打开；查看回执 → `08b?id&tab=unread`；提醒后按钮变「已提醒 · 刚刚」。
+- [ ] AC4：待确认筛选只显示 202/203；点卡打开详情，详情内待确认入口进 `08b tab=unconfirmed`。
+- [ ] AC5：普通卡 → `08a?id`；详情 sheet 可打开；查看全部回执 → `08b tab=unread`；本版不提供再次提醒。
 - [ ] AC6：草稿/定时/已撤回状态文案与设计一致；已撤回保留撤回前已读数据。
 - [ ] AC7：`variant=failed` 追加 207 卡 + 顶部失败提示；点提示进 `08a?id=207`；默认态不出现 207。
 - [ ] AC8：08a 撤回/删除后返回，列表卡片状态更新/移除。
@@ -134,8 +136,8 @@
 | 编号 | 问题 | 影响 | 建议 |
 |---|---|---|---|
 | Q1 | status=4 发送失败 | 列表/详情状态机 | 契约补 status 4 或 send_status；明确重试接口 |
-| Q2 | 待确认计数 | 卡片/筛选正确性 | 列表补 `confirmed_count`/`unconfirmed_count` |
-| Q3 | 待确认筛选 | 分页正确性 | 服务端 `pending=true` |
+| Q2 | 待确认计数 | 卡片/筛选正确性 | **已关闭（W2-2 / W2-4）**：列表已补 `confirmed_count`/`unconfirmed_count` |
+| Q3 | 待确认筛选 | 分页正确性 | **已关闭（W2-2 / W2-4）**：服务端支持 `status=unconfirmed` |
 | Q4 | 概览聚合 | 头部数字 | 契约补 stats/overview |
 | Q5 | 分页 | 列表完整性 | 明确加载更多/无限滚动 |
 | Q6 | 详情 sheet 请求策略 | 性能/一致性 | 点开请求详情或列表带详情 |

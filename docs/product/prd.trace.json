@@ -2079,7 +2079,7 @@
             "POST /teacher/notices/:id/remind"
           ],
           "status": "mapped",
-          "note": "详情 sheet 使用",
+          "note": "路由未注册；本版 UI 不提供",
           "ac": []
         },
         {
@@ -2115,7 +2115,12 @@
           "TC-TCH-NOTI-024",
           "TC-TCH-NOTI-025",
           "TC-TCH-NOTI-035",
-          "TC-TCH-NOTI-036"
+          "TC-TCH-NOTI-036",
+          "TC-NEW-NTC-0021",
+          "TC-NEW-NTC-0022",
+          "TC-NEW-NTC-0030",
+          "TC-NEW-NTC-0031",
+          "TC-NEW-NTC-0035"
         ]
       }
     },
@@ -2199,7 +2204,8 @@
           "AC7",
           "AC8",
           "AC9",
-          "AC10"
+          "AC10",
+          "AC11"
         ],
         "tc": [
           "TC-TCH-NOTI-011",
@@ -2212,7 +2218,13 @@
           "TC-TCH-NOTI-018",
           "TC-TCH-NOTI-019",
           "TC-TCH-NOTI-026",
-          "TC-TCH-NOTI-027"
+          "TC-TCH-NOTI-027",
+          "TC-NEW-NTC-0021",
+          "TC-NEW-NTC-0025",
+          "TC-NEW-NTC-0026",
+          "TC-NEW-NTC-0027",
+          "TC-NEW-NTC-0032",
+          "TC-NEW-NTC-0033"
         ]
       }
     },
@@ -2226,7 +2238,7 @@
             "GET /teacher/notices/:id/read-status"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已有（W2-2）",
           "ac": []
         },
         {
@@ -2236,7 +2248,7 @@
             "POST /teacher/notices/:id/remind"
           ],
           "status": "mapped",
-          "note": "已有",
+          "note": "`[GAP]` 路由未注册；本版不提供",
           "ac": []
         },
         {
@@ -2261,21 +2273,24 @@
       "acceptance": {
         "ac": [
           "AC1",
-          "AC2",
           "AC3",
-          "AC4",
           "AC5",
           "AC6",
-          "AC7",
           "AC8",
-          "AC9",
-          "AC10"
+          "AC9"
         ],
         "tc": [
           "TC-TCH-NOTI-024",
           "TC-TCH-NOTI-025",
           "TC-TCH-NOTI-026",
-          "TC-TCH-NOTI-027"
+          "TC-TCH-NOTI-027",
+          "TC-NEW-NTC-0021",
+          "TC-NEW-NTC-0025",
+          "TC-NEW-NTC-0026",
+          "TC-NEW-NTC-0027",
+          "TC-NEW-NTC-0034",
+          "TC-NEW-NTC-0035",
+          "TC-NEW-NTC-0036"
         ]
       }
     },

@@ -133,7 +133,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08-notice-index.md",
-        "hash": "5e265ed0b9f0b31cf4d0cb01bc82aaaaa85ea64523a22b9cc7b7aaed9078a838"
+        "hash": "666c5c8a34dcc134aa77d4a14ab54c96c7954717ab38a4f4f841a8c54dd1e95d"
       },
       "contracts": {
         "backend/api/api-teacher/04-notices.md": "554f2258373c911231ed72ee77001ed8b87b729ce25fa6db4358b121774c7116"
@@ -149,7 +149,7 @@
         "failed-variant"
       ],
       "reviewedAt": "2026-12-01",
-      "reason": "W2-2 notice-receipt 契约变更（confirm 语义 + 回执 list/counts），消费页前端改动不在本切片"
+      "reason": "W2-4 前端接入待确认计数/筛选与回执入口"
     },
     "teacher/08a-notice-detail": {
       "scope": "v1",
@@ -165,7 +165,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08a-notice-detail.md",
-        "hash": "b9a2c7cf06a01230732bd8a9df028201a0d56e2dd6ec709a559084fe20f9f490"
+        "hash": "48848e2b4dd1b87a107ebc1fa4bb5082bc557f16c641775554f82b9480fa1a67"
       },
       "contracts": {
         "backend/api/api-teacher/04-notices.md": "554f2258373c911231ed72ee77001ed8b87b729ce25fa6db4358b121774c7116"
@@ -184,7 +184,7 @@
         "failed"
       ],
       "reviewedAt": "2026-12-01",
-      "reason": "W2-2 notice-receipt 契约变更（confirm 语义 + 回执 list/counts），消费页前端改动不在本切片"
+      "reason": "W2-4 详情待确认统计与回执入口；隐藏未注册提醒"
     },
     "teacher/08b-notice-receipts": {
       "scope": "v1",
@@ -200,7 +200,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08b-notice-receipts.md",
-        "hash": "6f3d5550b6f233d0ad423cba23b820172d2825a059a9f7d070a8e5c9f0224291"
+        "hash": "722858a8b318c61bc0a53d041d661ee1867337697823b9fa7867ad808ec2f428"
       },
       "contracts": {
         "backend/api/api-teacher/04-notices.md": "554f2258373c911231ed72ee77001ed8b87b729ce25fa6db4358b121774c7116"
@@ -218,7 +218,7 @@
         "error"
       ],
       "reviewedAt": "2026-12-01",
-      "reason": "W2-2 notice-receipt 契约变更（confirm 语义 + 回执 list/counts），消费页前端改动不在本切片"
+      "reason": "W2-4 同页回执 overlay：四 tab/分页/空错态"
     },
     "teacher/09-tasks-index": {
       "scope": "v1",
