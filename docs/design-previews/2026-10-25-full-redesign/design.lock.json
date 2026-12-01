@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "5589070b5e78f1abd9a3b6a5564b230f169cfd1799ddcf12da1ddc9e8cb59b8d",
+  "supportHash": "fe0e5a05300240d36d9d6a580eb886a39eecb7f64ab8e90a05d70a8f49aaf765",
   "supportReviewedAt": "2026-12-02",
-  "supportReason": "W2-3：parent-notice.js 的 markNoticeRead/confirmNotice 增加 silent 透传，已复核仅详情页消费",
+  "supportReason": "PR 272 P1：新增 utils/notice-receipts.mjs 分页还原助手，仅回执页引用",
   "pages": {
     "parent/01-home": {
       "source": "parent/src/pages/index/index.vue",
@@ -491,13 +491,13 @@
     },
     "teacher/23-notice-index": {
       "source": "teacher/src/pages/notice/index.vue",
-      "sha256": "411024ff19772f23b9d5a6e2a5124194d2dfcd00d111bc0de45fb40e305b8cb3",
-      "depsSha": "61a7d90f934e6d840107ef4489bf9af031eeb6f50fb1f2af6646d49b037a33db",
+      "sha256": "c8aa8413cf5b23f0ec1668d7c4f38bf0656e2bd48126de162df6d912895b5f10",
+      "depsSha": "5a3fe75c848d39f8a2943ff9bda30c6cd666aafb2a9ae56132e8f3853602a4b0",
       "title": "通知",
       "tabbar": false,
       "reviewedAt": "2026-12-02",
-      "codeCommit": "e2852073",
-      "reason": "W2-4 通知回执 UI（08 待确认筛选/08a 待确认入口/08b 页内回执 overlay）"
+      "codeCommit": "ed1f6b6f",
+      "reason": "PR 272 P1 修复：回执切 tab 失败回退恢复分页（ed1f6b6f）"
     }
   }
 }
