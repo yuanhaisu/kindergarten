@@ -5,16 +5,21 @@ import StateBlock from "@/components/StateBlock.vue"
 import {
   fetchTeacherNotices,
   fetchTeacherNotice,
-  fetchTeacherNoticeReadStatus,
-  remindTeacherNotice
+  fetchTeacherNoticeReadStatus
 } from "@/api/teacher-notices"
 import { relationLabel as baseRelationLabel } from "@/utils/relation"
 import { NOTICE_CATEGORIES, noticeCategoryLabel } from "@/utils/notice"
+import {
+  RECEIPT_PAGE_SIZE,
+  lastLoadedReceiptPage,
+  receiptRowState as receiptRowStateOf
+} from "@/utils/notice-receipts.mjs"
 
 const statusTabs = [
   { key: "all", label: "全部" },
   { key: "2", label: "已发布" },
   { key: "1", label: "定时" },
+  { key: "unconfirmed", label: "待确认" },
   { key: "0", label: "草稿" },
   { key: "3", label: "已撤回" }
 ]
@@ -88,6 +93,13 @@ function showRead(item) {
   return (status === 2 || status === 3) && Number(item?.total_count) > 0
 }
 
+// 待确认 = 已读未确认；服务端在 need_confirm=false 时已归零，这里仍显式判断，
+// 避免把「不需要确认」误读成「0 位待确认」。
+function pendingCount(item) {
+  if (!item?.need_confirm || Number(item?.status) !== 2) return 0
+  return Number(item?.unconfirmed_count) || 0
+}
+
 function statusNote(item) {
   const status = Number(item?.status)
   if (status === 0) return "仅自己可见 · 发布后开始统计已读"
@@ -106,7 +118,13 @@ async function loadNotices(reset = true) {
 
   try {
     const params = { page: page.value, page_size: pageSize }
-    if (activeStatus.value !== "all") params.status = Number(activeStatus.value)
+    if (activeStatus.value !== "all") {
+      // "unconfirmed" 是服务端派生筛选，不能转数字（会变 NaN）。
+      params.status =
+        activeStatus.value === "unconfirmed"
+          ? "unconfirmed"
+          : Number(activeStatus.value)
+    }
     if (activeCategory.value !== "all") params.category = activeCategory.value
 
     const res = await fetchTeacherNotices(params)
@@ -143,7 +161,8 @@ function changeCategory(key) {
 }
 
 function loadMore() {
-  if (loading.value || !hasMore.value) return
+  // 回执 overlay 打开时页面级触底不应再给列表翻页。
+  if (receiptVisible.value || loading.value || !hasMore.value) return
   page.value += 1
   loadNotices(false)
 }
@@ -166,6 +185,7 @@ const detailStats = computed(() => {
     read: Number(stats.read_count ?? source.read_count ?? 0),
     unread: Number(stats.unread_count ?? source.unread_count ?? 0),
     confirmed: Number(stats.confirmed_count ?? source.confirmed_count ?? 0),
+    unconfirmed: Number(stats.unconfirmed_count ?? source.unconfirmed_count ?? 0),
     total: Number(stats.total_count ?? source.total_count ?? 0),
     rate: stats.read_rate || source.read_rate || ""
   }
@@ -195,27 +215,214 @@ const showDetailStats = computed(() => {
   const status = Number(detail.value?.status)
   return (status === 2 || status === 3) && detailStats.value.total > 0
 })
-const canReadStatus = computed(() => Number(detail.value?.status) === 2)
-const canRemind = computed(() => Number(detail.value?.status) === 2)
+const canReadStatus = computed(() => {
+  const status = Number(detail.value?.status)
+  return (status === 2 || status === 3) && detailStats.value.total > 0
+})
 const isDraft = computed(() => Number(detail.value?.status) === 0)
 const isScheduled = computed(() => Number(detail.value?.status) === 1)
 
-const unreadVisible = ref(false)
-const unreadLoading = ref(false)
-const unreadError = ref("")
-const unreadList = ref([])
-const unreadTotal = ref(0)
-const reminding = ref(false)
+// ---- 08b 回执 overlay ----
+
+const receiptVisible = ref(false)
+const receiptActiveTab = ref("unread")
+const receiptLoadedTab = ref("")
+const receiptList = ref([])
+const receiptTotal = ref(0)
+const receiptPage = ref(1)
+const receiptLoading = ref(false)
+const receiptLoaded = ref(false)
+const receiptError = ref("")
+const receiptCounts = ref({ read: 0, unread: 0, confirmed: 0, unconfirmed: 0 })
+let receiptSeq = 0
+
+const receiptHasMore = computed(() => receiptList.value.length < receiptTotal.value)
+// 已撤回通知的回执是冻结数据，overlay 覆盖详情 sheet 后仍需保留该提示（PR 272 P2）。
+const receiptRevoked = computed(() => Number(detail.value?.status) === 3)
+
+const receiptTabs = computed(() => {
+  const counts = receiptCounts.value
+  const tabs = [{ key: "unread", label: "未读", count: counts.unread }]
+  // need_confirm=false 时不显示已确认/待确认两个 tab（服务端两计数恒为 0）。
+  if (detail.value?.need_confirm) {
+    tabs.push({ key: "unconfirmed", label: "待确认", count: counts.unconfirmed })
+    tabs.push({ key: "confirmed", label: "已确认", count: counts.confirmed })
+  }
+  tabs.push({ key: "read", label: "已读", count: counts.read })
+  return tabs
+})
+
+const receiptHint = computed(() => {
+  if (!detail.value?.need_confirm) return ""
+  if (receiptActiveTab.value === "unconfirmed") {
+    return "已读但还没有点确认的家长。"
+  }
+  if (receiptActiveTab.value === "read") {
+    return `已读 ${receiptCounts.value.read} = 待确认 ${receiptCounts.value.unconfirmed} + 已确认 ${receiptCounts.value.confirmed}`
+  }
+  return ""
+})
+
+const receiptEmpty = computed(() => {
+  if (receiptLoading.value || receiptList.value.length) return null
+  if (receiptActiveTab.value === "unread") {
+    return {
+      title: "全部已读",
+      copy: "家长打开小程序后会出现在这里，不需要手动刷新。"
+    }
+  }
+  if (receiptActiveTab.value === "unconfirmed") {
+    if (receiptCounts.value.unread === 0) {
+      return { title: "全部已确认", copy: "家长都点了确认，不需要再提醒。" }
+    }
+    return {
+      title: "没有待确认家长",
+      copy: "已读的家长都点了确认，未读家长还在前面的名单里。"
+    }
+  }
+  if (receiptActiveTab.value === "confirmed") {
+    return {
+      title: "还没有家长确认",
+      copy: "已读的家长点了确认后会出现在这里。"
+    }
+  }
+  return {
+    title: "还没有家长已读",
+    copy: "通知发出后，家长打开就会出现在这里。"
+  }
+})
+
+function resetReceiptState() {
+  receiptSeq += 1
+  receiptVisible.value = false
+  receiptActiveTab.value = "unread"
+  receiptLoadedTab.value = ""
+  receiptList.value = []
+  receiptTotal.value = 0
+  receiptPage.value = 1
+  receiptLoading.value = false
+  receiptLoaded.value = false
+  receiptError.value = ""
+}
+
+function openReceipts(tab = "unread") {
+  if (!detail.value?.id) return
+  receiptVisible.value = true
+  receiptActiveTab.value = detail.value.need_confirm ? tab : "unread"
+  receiptLoadedTab.value = ""
+  receiptList.value = []
+  receiptTotal.value = 0
+  receiptPage.value = 1
+  receiptLoaded.value = false
+  receiptError.value = ""
+  receiptCounts.value = {
+    read: detailStats.value.read,
+    unread: detailStats.value.unread,
+    confirmed: detailStats.value.confirmed,
+    unconfirmed: detailStats.value.unconfirmed
+  }
+  loadReceipts(true)
+}
+
+function closeReceipts() {
+  receiptSeq += 1
+  receiptVisible.value = false
+  receiptList.value = []
+  receiptTotal.value = 0
+  receiptError.value = ""
+  receiptLoading.value = false
+}
+
+function changeReceiptTab(key) {
+  if (receiptActiveTab.value === key) return
+  if (!detail.value?.need_confirm && (key === "unconfirmed" || key === "confirmed")) return
+  receiptActiveTab.value = key
+  loadReceipts(true)
+}
+
+async function loadReceipts(reset = true) {
+  const id = detail.value?.id
+  if (!id) return
+  if (receiptLoading.value && !reset) return
+  if (reset) {
+    receiptPage.value = 1
+    receiptError.value = ""
+  }
+  const tab = receiptActiveTab.value
+  const seq = ++receiptSeq
+  receiptLoading.value = true
+
+  try {
+    const res = await fetchTeacherNoticeReadStatus(id, {
+      status: tab,
+      page: receiptPage.value,
+      page_size: RECEIPT_PAGE_SIZE
+    })
+    // 快速切 tab 时只应用最后一次响应。
+    if (seq !== receiptSeq || !receiptVisible.value) return
+    const data = res.data || res || {}
+    const list = Array.isArray(data.list) ? data.list : []
+
+    receiptList.value = reset ? list : receiptList.value.concat(list)
+    receiptTotal.value = Number(data.total ?? receiptList.value.length)
+    // 四个计数是全量口径，切 tab / 翻页都取服务端同一组值。
+    receiptCounts.value = {
+      read: Number(data.read_count ?? receiptCounts.value.read),
+      unread: Number(data.unread_count ?? receiptCounts.value.unread),
+      confirmed: Number(data.confirmed_count ?? receiptCounts.value.confirmed),
+      unconfirmed: Number(data.unconfirmed_count ?? receiptCounts.value.unconfirmed)
+    }
+    receiptLoaded.value = true
+    receiptLoadedTab.value = tab
+  } catch (err) {
+    if (seq !== receiptSeq || !receiptVisible.value) return
+    if (reset && receiptLoaded.value && receiptLoadedTab.value) {
+      // 切 tab 失败：回到上一份可用名单，避免 tab 与列表错位。
+      receiptActiveTab.value = receiptLoadedTab.value
+      // reset 在发请求前已把 page 置 1，这里按保留下来的名单还原页码；
+      // 否则「加载更多」会重拉已加载页并 append 出重复行。
+      receiptPage.value = lastLoadedReceiptPage(receiptList.value.length)
+      uni.showToast({ title: err?.message || "回执加载失败", icon: "none" })
+    } else if (!receiptLoaded.value) {
+      console.warn("[notice] 回执首次加载失败", err)
+      receiptError.value = err?.message || "请检查网络后重试"
+    } else {
+      receiptPage.value = Math.max(1, receiptPage.value - 1)
+      uni.showToast({ title: err?.message || "加载更多失败", icon: "none" })
+    }
+  } finally {
+    if (seq === receiptSeq) receiptLoading.value = false
+  }
+}
+
+function reloadReceipts() {
+  loadReceipts(true)
+}
+
+function loadMoreReceipts() {
+  if (receiptLoading.value || !receiptHasMore.value) return
+  receiptPage.value += 1
+  loadReceipts(false)
+}
+
+function receiptRowState(row) {
+  // 行状态跟随「名单所属 tab」：切 tab 请求返回前 receiptLoadedTab 仍是旧 tab，
+  // 旧名单不会被贴上新 tab 的状态（PR 272 P2）。
+  return receiptRowStateOf(
+    receiptLoadedTab.value || receiptActiveTab.value,
+    Boolean(detail.value?.need_confirm),
+    row,
+    formatTime
+  )
+}
 
 async function openDetail(item) {
   if (!item?.id) return
+  resetReceiptState()
   detailVisible.value = true
   detailLoading.value = true
   detailError.value = ""
   detail.value = item
-  unreadVisible.value = false
-  unreadList.value = []
-  unreadError.value = ""
 
   try {
     const res = await fetchTeacherNotice(item.id)
@@ -228,13 +435,11 @@ async function openDetail(item) {
 }
 
 function closeDetail() {
+  resetReceiptState()
   detailVisible.value = false
   detailLoading.value = false
   detailError.value = ""
   detail.value = null
-  unreadVisible.value = false
-  unreadList.value = []
-  unreadError.value = ""
 }
 
 function editNotice() {
@@ -259,48 +464,7 @@ async function reloadDetail() {
   }
 }
 
-async function toggleUnread() {
-  if (!detail.value?.id) return
-  if (unreadVisible.value) {
-    unreadVisible.value = false
-    return
-  }
-  unreadVisible.value = true
-  if (unreadList.value.length || unreadLoading.value) return
-
-  unreadLoading.value = true
-  unreadError.value = ""
-  try {
-    const res = await fetchTeacherNoticeReadStatus(detail.value.id, {
-      status: "unread",
-      page: 1,
-      page_size: 50
-    })
-    const data = res.data || res || {}
-    unreadList.value = Array.isArray(data.list) ? data.list : []
-    unreadTotal.value = Number(data.unread_count ?? data.total ?? unreadList.value.length)
-  } catch (err) {
-    unreadError.value = err?.message || "未读名单加载失败"
-  } finally {
-    unreadLoading.value = false
-  }
-}
-
-async function remind() {
-  if (!detail.value?.id || reminding.value) return
-  reminding.value = true
-  try {
-    const res = await remindTeacherNotice(detail.value.id)
-    const data = res.data || res || {}
-    uni.showToast({ title: data.message || "已提醒未读家长", icon: "none" })
-  } catch (err) {
-    uni.showToast({ title: err?.message || "提醒失败", icon: "none" })
-  } finally {
-    reminding.value = false
-  }
-}
-
-// 未读名单的家长关系：guardian 是旧版遗留码（共享枚举没有它），映射为「监护人」；
+// 回执名单的家长关系：guardian 是旧版遗留码（共享枚举没有它），映射为「监护人」；
 // 其余未知码若仍是英文 code 就不上屏，避免把内部值直接展示给老师。
 function relationLabel(value) {
   const raw = String(value ?? "").trim()
@@ -449,6 +613,9 @@ onReachBottom(loadMore)
         <view class="card-foot">
           <text v-if="item.need_confirm" class="confirm-chip">需家长确认</text>
           <text v-else class="confirm-chip is-muted">无需确认</text>
+          <text v-if="pendingCount(item)" class="pending-chip">
+            {{ pendingCount(item) }} 位待确认
+          </text>
           <text class="open-link">查看详情 ›</text>
         </view>
       </view>
@@ -500,13 +667,21 @@ onReachBottom(loadMore)
                 <text class="sheet-stat-num">{{ detailStats.unread }}</text>
                 <text class="sheet-stat-label">未读</text>
               </view>
-              <view class="sheet-stat">
+              <view v-if="detail?.need_confirm" class="sheet-stat">
                 <text class="sheet-stat-num">{{ detailStats.confirmed }}</text>
                 <text class="sheet-stat-label">已确认</text>
               </view>
             </view>
             <view v-if="showDetailStats" class="sheet-progress">
               <view class="sheet-progress-fill" :style="{ width: detailRate + '%' }" />
+            </view>
+            <view
+              v-if="detail?.need_confirm && detailStats.unconfirmed > 0"
+              class="sheet-pending"
+              @click="openReceipts('unconfirmed')"
+            >
+              <text class="sheet-pending-text">{{ detailStats.unconfirmed }} 位待确认</text>
+              <text class="sheet-pending-arrow">›</text>
             </view>
 
             <view v-if="detailAttachments.length" class="attachment-list">
@@ -521,56 +696,15 @@ onReachBottom(loadMore)
               </view>
             </view>
 
-            <view v-if="isDraft || isScheduled || canReadStatus || canRemind" class="sheet-actions">
+            <view v-if="isDraft || isScheduled || canReadStatus" class="sheet-actions">
               <view v-if="isDraft" class="sheet-btn is-primary" @click="editNotice">
                 <text>继续编辑</text>
               </view>
               <view v-if="isScheduled" class="sheet-btn is-primary" @click="editNotice">
                 <text>编辑定时</text>
               </view>
-              <view v-if="canReadStatus" class="sheet-btn is-soft" @click="toggleUnread">
-                <text>{{ unreadVisible ? "收起未读家长" : "查看未读家长" }}</text>
-              </view>
-              <view
-                v-if="canRemind"
-                class="sheet-btn is-primary"
-                :class="{ 'is-disabled': reminding }"
-                @click="remind"
-              >
-                <text>{{ reminding ? "提醒中..." : "再次提醒" }}</text>
-              </view>
-            </view>
-
-            <view v-if="unreadVisible" class="unread-panel">
-              <text class="unread-title">未读家长（{{ unreadTotal }}）</text>
-              <view v-if="unreadLoading" class="unread-state">
-                <text>加载中...</text>
-              </view>
-              <view v-else-if="unreadError" class="unread-state">
-                <text class="sheet-error">{{ unreadError }}</text>
-                <view class="sheet-retry" @click="toggleUnread">
-                  <text>重试</text>
-                </view>
-              </view>
-              <view v-else-if="unreadList.length === 0" class="unread-state">
-                <text>家长都读完啦</text>
-              </view>
-              <view v-else>
-                <view
-                  v-for="row in unreadList"
-                  :key="row.user_id || row.parent_name"
-                  class="unread-row"
-                >
-                  <view class="unread-avatar">
-                    <text>{{ (row.parent_name || "家")[0] }}</text>
-                  </view>
-                  <view class="unread-body">
-                    <text class="unread-name">{{ row.parent_name || "家长" }}</text>
-                    <text class="unread-sub">
-                      {{ (row.student_name || "") + (relationLabel(row.relation) ? " · " + relationLabel(row.relation) : "") }}
-                    </text>
-                  </view>
-                </view>
+              <view v-if="canReadStatus" class="sheet-btn is-soft" @click="openReceipts('unread')">
+                <text>查看全部回执</text>
               </view>
             </view>
 
@@ -581,6 +715,111 @@ onReachBottom(loadMore)
           <text>关闭</text>
         </view>
       </view>
+    </view>
+
+    <!-- 回执（08b）：同页全屏 overlay，不新增路由 -->
+    <view v-if="receiptVisible" class="receipt-page">
+      <view class="receipt-head">
+        <view class="receipt-back" @click="closeReceipts">
+          <text>‹</text>
+        </view>
+        <view class="receipt-head-body">
+          <text class="receipt-title">查看回执</text>
+          <text class="receipt-sub">{{ detail?.title || "通知" }} · {{ detailClasses }}</text>
+        </view>
+      </view>
+
+      <text v-if="receiptRevoked && !receiptError" class="receipt-revoked">
+        已撤回 · 以下为撤回前数据
+      </text>
+
+      <view v-if="!receiptError" class="receipt-overview">
+        <view class="receipt-stat">
+          <text class="receipt-stat-num">{{ receiptCounts.read }}</text>
+          <text class="receipt-stat-label">已读</text>
+        </view>
+        <view class="receipt-stat">
+          <text class="receipt-stat-num">{{ receiptCounts.unread }}</text>
+          <text class="receipt-stat-label">未读</text>
+        </view>
+        <view v-if="detail?.need_confirm" class="receipt-stat">
+          <text class="receipt-stat-num">{{ receiptCounts.confirmed }}</text>
+          <text class="receipt-stat-label">已确认</text>
+        </view>
+        <text class="receipt-denom">{{ receiptCounts.read + receiptCounts.unread }} 位家长账号</text>
+      </view>
+      <text v-if="!receiptError" class="receipt-truth">
+        仅统计小程序内已读/已确认；班级群转发不计数。
+      </text>
+
+      <view v-if="!receiptError" class="receipt-tabs">
+        <view
+          v-for="tab in receiptTabs"
+          :key="tab.key"
+          class="receipt-tab"
+          :class="{ 'is-active': receiptActiveTab === tab.key }"
+          @click="changeReceiptTab(tab.key)"
+        >
+          <text>{{ tab.label }} {{ tab.count }}</text>
+        </view>
+      </view>
+      <text v-if="receiptHint && !receiptError" class="receipt-hint">{{ receiptHint }}</text>
+
+      <view v-if="receiptError" class="receipt-state">
+        <text class="receipt-state-title">回执没有加载出来</text>
+        <text class="receipt-state-copy">{{ receiptError }}</text>
+        <view class="receipt-retry" @click="reloadReceipts">
+          <text>重试</text>
+        </view>
+      </view>
+      <view v-else-if="receiptLoading && !receiptList.length" class="receipt-state">
+        <text class="receipt-state-copy">加载中...</text>
+      </view>
+      <view v-else-if="receiptEmpty" class="receipt-state">
+        <text class="receipt-state-title">{{ receiptEmpty.title }}</text>
+        <text class="receipt-state-copy">{{ receiptEmpty.copy }}</text>
+      </view>
+      <scroll-view
+        v-else
+        scroll-y
+        class="receipt-scroll"
+        @scrolltolower="loadMoreReceipts"
+      >
+        <view
+          v-for="row in receiptList"
+          :key="row.user_id || row.parent_name"
+          class="receipt-row"
+        >
+          <view class="receipt-avatar">
+            <text>{{ (row.parent_name || "家")[0] }}</text>
+          </view>
+          <view class="receipt-row-body">
+            <view class="receipt-row-top">
+              <text class="receipt-name">{{ row.parent_name || "家长" }}</text>
+              <text v-if="relationLabel(row.relation)" class="receipt-relation">
+                {{ relationLabel(row.relation) }}
+              </text>
+            </view>
+            <text class="receipt-student">{{ row.student_name || "幼儿" }}</text>
+          </view>
+          <view class="receipt-row-state">
+            <text class="receipt-row-status" :class="'tone-' + receiptRowState(row).tone">
+              {{ receiptRowState(row).label }}
+            </text>
+            <text class="receipt-row-time">{{ receiptRowState(row).time }}</text>
+          </view>
+        </view>
+
+        <view v-if="receiptLoading" class="receipt-more">
+          <text>加载中...</text>
+        </view>
+        <view v-else-if="receiptHasMore" class="receipt-more" @click="loadMoreReceipts">
+          <text>加载更多</text>
+        </view>
+        <view v-else class="receipt-more">
+          <text>没有更多了</text>
+        </view>
+      </scroll-view>
     </view>
   </view>
 </template>
@@ -941,6 +1180,18 @@ onReachBottom(loadMore)
   }
 }
 
+.pending-chip {
+  display: flex;
+  align-items: center;
+  min-height: 38rpx;
+  padding: 0 14rpx;
+  border-radius: $border-radius-full;
+  background: $color-semantic-warning-bg;
+  font-size: $typography-font-size-xs;
+  font-weight: 600;
+  color: $color-semantic-warning-strong;
+}
+
 .open-link {
   font-size: $typography-font-size-xs;
   color: $color-text-muted;
@@ -1064,6 +1315,28 @@ onReachBottom(loadMore)
   background: $color-semantic-success;
 }
 
+.sheet-pending {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 64rpx;
+  padding: 0 $spacing-md;
+  margin-top: 12rpx;
+  border-radius: $border-radius-lg;
+  background: $color-semantic-warning-bg;
+}
+
+.sheet-pending-text {
+  font-size: $typography-font-size-sm;
+  font-weight: 600;
+  color: $color-semantic-warning-strong;
+}
+
+.sheet-pending-arrow {
+  font-size: $typography-font-size-lg;
+  color: $color-semantic-warning-strong;
+}
+
 .attachment-list {
   margin-top: 18rpx;
 }
@@ -1140,71 +1413,286 @@ onReachBottom(loadMore)
     background: $color-brand-primary-dark;
     text { color: $color-text-on-brand; }
   }
-
-  &.is-disabled {
-    opacity: 0.6;
-  }
 }
 
-.unread-panel {
-  margin-top: 18rpx;
-  padding-top: 16rpx;
-  border-top: 1rpx solid $color-border-hairline;
-}
-
-.unread-title {
-  display: block;
-  margin-bottom: $spacing-sm;
-  font-size: $typography-font-size-sm;
-  font-weight: 600;
-  color: $color-text-primary;
-}
-
-.unread-state {
+/* ===== 回执 overlay ===== */
+.receipt-page {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 200;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: $spacing-sm;
-  padding: $spacing-lg 0;
-  font-size: $typography-font-size-sm;
-  color: $color-text-muted;
+  padding: $spacing-lg $component-page-padding-x calc(16rpx + env(safe-area-inset-bottom));
+  background: $color-bg-page;
+  box-sizing: border-box;
 }
 
-.unread-row {
+.receipt-head {
   display: flex;
   align-items: center;
-  gap: $spacing-sm;
-  min-height: 76rpx;
+  gap: $spacing-md;
 }
 
-.unread-avatar {
+.receipt-back {
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
-  width: 52rpx;
-  height: 52rpx;
+  width: 64rpx;
+  height: 64rpx;
   border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  font-size: $typography-font-size-xs;
-  color: $color-brand-primary-dark;
+  background: $color-bg-card;
+  box-shadow: $shadow-sm;
+
+  text {
+    margin-top: -6rpx;
+    font-size: 48rpx;
+    line-height: 1;
+    color: $color-text-primary;
+  }
 }
 
-.unread-body {
+.receipt-head-body {
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
 
-.unread-name {
-  font-size: $typography-font-size-md;
+.receipt-title {
+  font-size: $typography-font-size-xl;
+  font-weight: 700;
   color: $color-text-primary;
 }
 
-.unread-sub {
+.receipt-sub {
   margin-top: 2rpx;
   font-size: $typography-font-size-xs;
   color: $color-text-muted;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 对齐 08b 设计稿的 sage-soft 撤回横幅；无专用 token，取语义成功浅底作中性档。 */
+.receipt-revoked {
+  display: block;
+  margin-top: $spacing-md;
+  padding: $spacing-md $spacing-lg;
+  border-radius: $border-radius-sm;
+  background: $color-semantic-success-bg-subtle;
+  font-size: $typography-font-size-xs;
+  line-height: 1.5;
+  color: $color-text-body;
+}
+
+.receipt-overview {
+  display: flex;
+  align-items: center;
+  gap: $spacing-md;
+  margin-top: $spacing-lg;
+  padding: 22rpx 8rpx;
+  border-radius: $border-radius-xl;
+  background: $color-bg-card;
+  box-shadow: $shadow-sm;
+}
+
+.receipt-stat {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.receipt-stat-num {
+  font-size: $typography-font-size-2xl;
+  font-weight: 700;
+  color: $color-text-primary;
+}
+
+.receipt-stat-label {
+  margin-top: 2rpx;
+  font-size: $typography-font-size-xs;
+  color: $color-text-muted;
+}
+
+.receipt-denom {
+  padding-right: $spacing-md;
+  font-size: $typography-font-size-xs;
+  color: $color-text-hint;
+  text-align: right;
+}
+
+.receipt-truth {
+  margin-top: 10rpx;
+  font-size: $typography-font-size-xs;
+  line-height: 1.5;
+  color: $color-text-hint;
+}
+
+.receipt-tabs {
+  display: flex;
+  gap: $spacing-xs;
+  margin-top: $spacing-lg;
+  padding: 6rpx;
+  border-radius: $border-radius-full;
+  background: $color-bg-card;
+}
+
+.receipt-tab {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 64rpx;
+  border-radius: $border-radius-full;
+
+  text {
+    font-size: $typography-font-size-sm;
+    color: $color-text-muted;
+  }
+
+  &.is-active {
+    background: $color-brand-primary-dark;
+    text { color: $color-text-on-brand; font-weight: 600; }
+  }
+}
+
+.receipt-hint {
+  margin-top: $spacing-sm;
+  font-size: $typography-font-size-xs;
+  line-height: 1.5;
+  color: $color-semantic-warning-strong;
+}
+
+.receipt-scroll {
+  flex: 1;
+  height: 0;
+  margin-top: $spacing-sm;
+}
+
+.receipt-row {
+  display: flex;
+  align-items: center;
+  gap: $spacing-md;
+  min-height: 120rpx;
+  padding: 14rpx $spacing-md;
+  margin-bottom: $spacing-sm;
+  border-radius: $border-radius-lg;
+  background: $color-bg-card;
+  box-shadow: $shadow-sm;
+}
+
+.receipt-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: $border-radius-full;
+  background: $color-brand-primary-bg;
+  font-size: $typography-font-size-sm;
+  color: $color-brand-primary-dark;
+}
+
+.receipt-row-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.receipt-row-top {
+  display: flex;
+  align-items: center;
+  gap: $spacing-xs;
+}
+
+.receipt-name {
+  font-size: $typography-font-size-md;
+  font-weight: 600;
+  color: $color-text-primary;
+}
+
+.receipt-relation {
+  padding: 0 10rpx;
+  border-radius: $border-radius-full;
+  background: $color-bg-page;
+  font-size: $typography-font-size-xs;
+  color: $color-text-muted;
+}
+
+.receipt-student {
+  margin-top: 4rpx;
+  font-size: $typography-font-size-xs;
+  color: $color-text-muted;
+}
+
+.receipt-row-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+
+.receipt-row-status {
+  font-size: $typography-font-size-xs;
+  font-weight: 600;
+
+  &.tone-unread { color: $color-text-hint; }
+  &.tone-pending { color: $color-semantic-warning-strong; }
+  &.tone-confirmed { color: $color-semantic-success; }
+  &.tone-read { color: $color-text-muted; }
+}
+
+.receipt-row-time {
+  margin-top: 4rpx;
+  font-size: $typography-font-size-xs;
+  color: $color-text-hint;
+}
+
+.receipt-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 80rpx;
+  font-size: $typography-font-size-xs;
+  color: $color-text-hint;
+}
+
+.receipt-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: $spacing-sm;
+  padding: 120rpx 0;
+  text-align: center;
+}
+
+.receipt-state-title {
+  font-size: $typography-font-size-lg;
+  font-weight: 600;
+  color: $color-text-primary;
+}
+
+.receipt-state-copy {
+  font-size: $typography-font-size-sm;
+  line-height: 1.5;
+  color: $color-text-muted;
+}
+
+.receipt-retry {
+  margin-top: $spacing-sm;
+  padding: $spacing-sm 28rpx;
+  border-radius: $border-radius-full;
+  background: $color-brand-primary-bg;
+
+  text {
+    font-size: $typography-font-size-sm;
+    color: $color-brand-primary-dark;
+  }
 }
 
 .sheet-note {

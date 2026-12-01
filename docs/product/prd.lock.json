@@ -133,7 +133,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08-notice-index.md",
-        "hash": "5e265ed0b9f0b31cf4d0cb01bc82aaaaa85ea64523a22b9cc7b7aaed9078a838"
+        "hash": "822a663eead4a6d36d3a756c6108cb64695675cf654d820160e7671ff363d50a"
       },
       "contracts": {
         "backend/api/api-teacher/04-notices.md": "554f2258373c911231ed72ee77001ed8b87b729ce25fa6db4358b121774c7116"
@@ -149,7 +149,7 @@
         "failed-variant"
       ],
       "reviewedAt": "2026-12-01",
-      "reason": "W2-2 notice-receipt 契约变更（confirm 语义 + 回执 list/counts），消费页前端改动不在本切片"
+      "reason": "PR 272 review P2：待确认筛选下的卡对齐实现（先开详情）"
     },
     "teacher/08a-notice-detail": {
       "scope": "v1",
@@ -165,7 +165,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08a-notice-detail.md",
-        "hash": "b9a2c7cf06a01230732bd8a9df028201a0d56e2dd6ec709a559084fe20f9f490"
+        "hash": "718556ed31fef471fcbe2ebf8a2f707b734c6d8e8e9b3591bcc1207c8bb5dda7"
       },
       "contracts": {
         "backend/api/api-teacher/04-notices.md": "554f2258373c911231ed72ee77001ed8b87b729ce25fa6db4358b121774c7116"
@@ -184,7 +184,7 @@
         "failed"
       ],
       "reviewedAt": "2026-12-01",
-      "reason": "W2-2 notice-receipt 契约变更（confirm 语义 + 回执 list/counts），消费页前端改动不在本切片"
+      "reason": "PR 272 review P2：撤回前数据对齐 W2-2 已关闭"
     },
     "teacher/08b-notice-receipts": {
       "scope": "v1",
@@ -200,7 +200,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08b-notice-receipts.md",
-        "hash": "6f3d5550b6f233d0ad423cba23b820172d2825a059a9f7d070a8e5c9f0224291"
+        "hash": "381dd09218b980a80d3bf75f2be922167e5c0d9ed23e52516ec9203a1b740022"
       },
       "contracts": {
         "backend/api/api-teacher/04-notices.md": "554f2258373c911231ed72ee77001ed8b87b729ce25fa6db4358b121774c7116"
@@ -218,7 +218,7 @@
         "error"
       ],
       "reviewedAt": "2026-12-01",
-      "reason": "W2-2 notice-receipt 契约变更（confirm 语义 + 回执 list/counts），消费页前端改动不在本切片"
+      "reason": "PR 272 review：need_confirm=false 已读行与已撤回回执提示对齐实现（ada59ea1）"
     },
     "teacher/09-tasks-index": {
       "scope": "v1",

@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "5589070b5e78f1abd9a3b6a5564b230f169cfd1799ddcf12da1ddc9e8cb59b8d",
+  "supportHash": "fddfd822f2f3a0d62744ddf71964c312925e283c42a2f61c6b834d4e3eb50247",
   "supportReviewedAt": "2026-12-02",
-  "supportReason": "W2-3：parent-notice.js 的 markNoticeRead/confirmNotice 增加 silent 透传，已复核仅详情页消费",
+  "supportReason": "PR 272 review P1：notice-receipts.mjs 新增 receiptRowState；仅通知回执页引用（ada59ea1）",
   "pages": {
     "parent/01-home": {
       "source": "parent/src/pages/index/index.vue",
@@ -491,12 +491,13 @@
     },
     "teacher/23-notice-index": {
       "source": "teacher/src/pages/notice/index.vue",
-      "sha256": "7de050505bb5dd2fa54c8a72ba8fab933943ee335f0698d0e2e9073302725dbf",
-      "depsSha": "ba7ea99ddd86535c5ac6bc6ccf5b2caa42f4fc22a54fb4a60d61c3006ac10818",
+      "sha256": "0df91617dd5c6974bfd9de2dbdcbb285421e248078089a26d7bb491a39193602",
+      "depsSha": "97534ccab62787c0dfe96ce934b0850d63c50c0bdf5050aeac573891b77985cd",
       "title": "通知",
       "tabbar": false,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "8087ae3"
+      "reviewedAt": "2026-12-02",
+      "codeCommit": "ada59ea1",
+      "reason": "PR 272 review P1/P2：need_confirm=false 已读行状态、切 tab 行状态跟随名单、撤回回执提示（ada59ea1）"
     }
   }
 }

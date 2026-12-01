@@ -276,7 +276,12 @@
         "TC-TCH-NOTI-024",
         "TC-TCH-NOTI-025",
         "TC-TCH-NOTI-035",
-        "TC-TCH-NOTI-036"
+        "TC-TCH-NOTI-036",
+        "TC-NEW-NTC-0021",
+        "TC-NEW-NTC-0022",
+        "TC-NEW-NTC-0030",
+        "TC-NEW-NTC-0031",
+        "TC-NEW-NTC-0035"
       ]
     },
     "teacher/08a-notice-detail": {
@@ -291,7 +296,13 @@
         "TC-TCH-NOTI-018",
         "TC-TCH-NOTI-019",
         "TC-TCH-NOTI-026",
-        "TC-TCH-NOTI-027"
+        "TC-TCH-NOTI-027",
+        "TC-NEW-NTC-0021",
+        "TC-NEW-NTC-0025",
+        "TC-NEW-NTC-0026",
+        "TC-NEW-NTC-0027",
+        "TC-NEW-NTC-0032",
+        "TC-NEW-NTC-0033"
       ]
     },
     "teacher/08b-notice-receipts": {
@@ -299,7 +310,14 @@
         "TC-TCH-NOTI-024",
         "TC-TCH-NOTI-025",
         "TC-TCH-NOTI-026",
-        "TC-TCH-NOTI-027"
+        "TC-TCH-NOTI-027",
+        "TC-NEW-NTC-0021",
+        "TC-NEW-NTC-0025",
+        "TC-NEW-NTC-0026",
+        "TC-NEW-NTC-0027",
+        "TC-NEW-NTC-0034",
+        "TC-NEW-NTC-0035",
+        "TC-NEW-NTC-0036"
       ]
     },
     "teacher/09-tasks-index": {

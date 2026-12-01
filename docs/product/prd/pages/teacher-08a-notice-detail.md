@@ -44,7 +44,7 @@
 | 附件 | 文件名/大小 | `运动会流程.jpg` / 500 KB | `attachments[]` | 已有 |
 | 回执 | 已读/未读/已确认 | `21 / 7 / 18` | `read_stats.read_count/unread_count/confirmed_count` | 已有 |
 | 回执 | 分母/比例 | `28` / `75%` | `read_stats.total_count/read_rate` | 已有 |
-| 回执 | 撤回前数据 | `12 已读 / 16 未读 / 43%` | 撤回后仍可读 `read_stats` | 部分；需后端保留 |
+| 回执 | 撤回前数据 | `12 已读 / 16 未读 / 43%` | 撤回后仍可读 `read_stats` | 已有（W2-2） |
 | 失败 | 失败原因 | `发送服务暂时不可用，通知未送出。` | `send_error` | `[GAP]` 契约无 |
 | 失败 | 原定发送时间 | `原定 11月22日 09:00 发送` | `scheduled_at` | 已有 |
 
@@ -96,7 +96,7 @@
 
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
-| 通知详情 | `GET /teacher/notices/:id` | `status,status_label,read_stats,attachments,creator,class_names,scheduled_at,published_at,created_at` | 部分 |
+| 通知详情 | `GET /teacher/notices/:id` | `status,status_label,read_stats`（含 `unconfirmed_count`）`,attachments,creator,class_names,scheduled_at,published_at,created_at` | 部分 |
 | 撤回 | `PUT /teacher/notices/:id/revoke` | 响应 `status=3,status_label` | 已有 |
 | 删除 | `DELETE /teacher/notices/:id` | 无 | 已有 |
 | 新建/编辑/发布 | `POST /teacher/notices` / `PUT /teacher/notices/:id` | 通知字段 + `status` | 03 使用 |
@@ -108,7 +108,7 @@
 - `[GAP]` **status=4 发送失败**：契约状态枚举只到 3；设计用 4 + `send_error`。需要契约 delta 或 `send_status`。`send_error` 文案也缺字段。
 - `[GAP]` **失败重试接口**：契约没有「重试发送」端点；设计打开 03 编辑态，但保存后是重新发布还是重试原通知未定义。
 - `[GAP]` **分享卡无接口**：设计分享 sheet 需要封面/标题/摘要/二维码；契约只有任务分享卡 `GET /teacher/tasks/:id/share-card`，没有通知分享卡端点。
-- `[TBC]` **撤回后回执**：契约 `GET read-status` 对 status=3 是否仍可读未明确；设计要求「撤回前数据」保留。
+- **已关闭（W2-2）**：撤回后回执 — 撤回仍保留回执数据；前端对 `status=3` 且 `total_count>0` 的通知继续提供回执入口，标记为撤回前数据。
 - `[TBC]` **删除后详情**：`DELETE` 后本页显示已删除块；生产是否 404 需定义。
 - `[TBC]` **`confirm_deadline`**：契约存在但 v1 不展示；接入时不得渲染截止。
 - `[TBC]` **多班通知**：设计分享 sheet 有「本通知覆盖 N 个班级群」；08a mock 单班，默认隐藏；生产需按 `class_names.length` 展示。
@@ -125,6 +125,7 @@
 - [ ] AC8：分享 sheet 含封面/标题/摘要/二维码/需确认标记；固定「群卡片不可撤回」说明；不写「已通知 N 位家长」。
 - [ ] AC9：查看回执 → 08b?id&tab=unread；编辑/重发 → 03 对应状态；返回 08 保留 `teacher_state`。
 - [ ] AC10：无截止/逾期；无星星/公开/积分/老师已阅。
+- [ ] AC11：`need_confirm=false` 时回执区不显示「已确认」列与「N 位待确认」入口；回执 overlay 只保留未读/已读两个 tab。
 
 ## 10. 待决 / TBC
 
@@ -132,7 +133,7 @@
 |---|---|---|---|
 | Q1 | status=4 / send_error | 状态机 | 契约补 status 4 或 send_status + 错误文案 |
 | Q2 | 失败重试接口 | 重试语义 | 明确重试是重新发布还是重发原通知 |
-| Q3 | 撤回后回执可读 | 数据保留 | 契约明确 status=3 仍返回 read-status |
+| Q3 | 撤回后回执可读 | 数据保留 | **已关闭（W2-2）**：撤回后仍保留回执数据 |
 | Q4 | 删除后详情 | 404/已删除块 | 明确生产行为 |
 | Q5 | 分享卡接口 | 分享体验 | 定义通知分享卡端点或改用任务卡片 |
 | Q6 | 多班分享 | 文案 | 按 class_names 数量展示 |
