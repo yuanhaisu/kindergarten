@@ -186,9 +186,9 @@
 
 **生产补充（W2-3，2026-12-02）**
 
-- [ ] AC14（TC-PRN-HOME-007）：快捷入口通知角标 = `today_summary.pending_confirm_count`；0 时隐藏；数值与列表 `pending=true` 的 `total` 一致；确认后经 `onShow` 刷新。
-- [ ] AC15（TC-PRN-HOME-008）：今晚卡只读 `today_summary.today_task`；`null` 时整卡隐藏；pending/submitted/waiting 三态文案、截止/提交时间与 CTA 正确；首页不再请求 `GET /parent/tasks`；不出现「老师已阅」。
-- [ ] AC16（TC-PRN-HOME-009）：最新动态的通知与成长条目均显示 `creator.nickname`，缺失时回退「园所通知」。
+- [ ] AC14：快捷入口通知角标 = `today_summary.pending_confirm_count`；0 时隐藏；数值与列表 `pending=true` 的 `total` 一致；确认后经 `onShow` 刷新。（TC-PRN-HOME-007）
+- [ ] AC15：今晚卡只读 `today_summary.today_task`；`null` 时整卡隐藏；pending/submitted/waiting 三态文案、截止/提交时间与 CTA 正确；首页不再请求 `GET /parent/tasks`；不出现「老师已阅」。（TC-PRN-HOME-008）
+- [ ] AC16：最新动态的通知与成长条目均显示 `creator.nickname`，缺失时回退「园所通知」。（TC-PRN-HOME-009）
 
 ## 10. 待决 / TBC
 

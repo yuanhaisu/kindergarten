@@ -234,11 +234,10 @@ func (h *Handler) TeacherTodoAction(c *gin.Context) {
 	response.OK(c, data)
 }
 
-func (h *Handler) TeacherListNotices(c *gin.Context) {
-	tc, ok := h.teacherPortalContext(c)
-	if !ok {
-		return
-	}
+// parseTeacherNoticeListQuery 解析通知列表的 status / category。
+// status 只接受 0..3 与 unconfirmed；4/-1 等非法值返回 400/40014，
+// 不能落成 200 空列表（契约 api-teacher/04-notices.md）。
+func parseTeacherNoticeListQuery(c *gin.Context) (service.TeacherNoticeListFilter, bool) {
 	var filter service.TeacherNoticeListFilter
 	if raw := c.Query("status"); raw != "" {
 		if raw == "unconfirmed" {
@@ -246,15 +245,27 @@ func (h *Handler) TeacherListNotices(c *gin.Context) {
 			filter.Unconfirmed = true
 		} else {
 			v, err := strconv.ParseInt(raw, 10, 8)
-			if err != nil {
+			if err != nil || v < 0 || v > 3 {
 				response.ErrBadRequest(c, 40014, "通知状态无效")
-				return
+				return filter, false
 			}
 			sv := int8(v)
 			filter.Status = &sv
 		}
 	}
 	filter.Category = c.Query("category")
+	return filter, true
+}
+
+func (h *Handler) TeacherListNotices(c *gin.Context) {
+	tc, ok := h.teacherPortalContext(c)
+	if !ok {
+		return
+	}
+	filter, ok := parseTeacherNoticeListQuery(c)
+	if !ok {
+		return
+	}
 	page, pageSize := teacherPortalPage(c)
 	data, err := h.teacherPortalSvc.ListNotices(c.Request.Context(), tc, filter, page, pageSize)
 	if err != nil {

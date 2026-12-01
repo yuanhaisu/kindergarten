@@ -273,6 +273,7 @@
 | TC-NEW-NTC-0026 | read-status 分页与全量计数、不可见 404、need_confirm=false 空名单 | P0 | Unit | ✅ |
 | TC-NEW-NTC-0027 | read-status 多孩按家长去重（最小 student_id 代表） | P0 | Unit | ✅ |
 | TC-NEW-NTC-0028 | 家长端 creator 非枚举职务码归一为空、class_name 保留 | P0 | Unit | ✅ |
+| TC-NEW-NTC-0029 | 家长确认-写库失败上抛真实错误、不返回假成功且不落行 | P0 | Unit | ✅ |
 
 **W2-1 用例映射（关闭 W2-1 P2-3）**：W2-1 引入的 TC-W2-01..08 未单列编号，实现分布在
 `parent_notice_pending_test.go`（01 pending 分页、02 家庭级 counts、03 byline 交集、04 `PUT /read` 越权、

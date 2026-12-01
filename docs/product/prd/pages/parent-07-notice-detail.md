@@ -98,8 +98,8 @@
 
 **生产补充（W2-3，2026-12-02）**
 
-- [ ] AC8（TC-PRN-NOTI-008）：作者区显示「`class_name · 角色`」，角色按 `head→班主任 / assistant→配班 / nursery→生活老师` 映射，未知回退 `role_label`；附件显示类型 + 大小（如「图片 · 340 KB」）；`need_confirm=false` 显示「无需确认」与已读条，无确认底栏。
-- [ ] AC9（TC-PRN-NOTI-009）：详情 `GET` 不写读；加载成功后恰好调用一次 `PUT /read`；失败不阻塞正文、给出明确提示且不伪造已读。
+- [ ] AC8：作者区显示「`class_name · 角色`」，角色按 `head→班主任 / assistant→配班 / nursery→生活老师` 映射，未知回退 `role_label`；附件显示类型 + 大小（如「图片 · 340 KB」）；`need_confirm=false` 显示「无需确认」与已读条，无确认底栏。（TC-PRN-NOTI-008）
+- [ ] AC9：详情 `GET` 不写读；加载成功后恰好调用一次 `PUT /read`；失败不阻塞正文、给出明确提示且不伪造已读。（TC-PRN-NOTI-009）
 
 ## 10. 待决 / TBC
 
