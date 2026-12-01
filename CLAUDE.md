@@ -772,7 +772,7 @@ single-context: `GLOSSARY.md` at the repo root plus `docs/adr/`. See `docs/agent
 
 多个会话并行时，一个会话 = 一个分支 = 一个独立 worktree；主工作树始终留在 `main` 且保持干净。纪律与脚本见 `docs/agents/parallel-development.md`。
 
-并行 worker **只推分支、开 PR**，不执行 `gh pr merge`、不执行 `worktree-clean.ps1`。合并由 **Grok bot** 执行；合并成功后 bot 立即运行 `scripts/worktree-clean.ps1 -Pr <PR号> -DeleteRemote` 回收 worktree。bot 每天早晨运行 `scripts/worktree-audit.ps1` 生成残余报告，**非合并项的清理必须经属主确认**。bot 的例行任务、合并门禁、PR 评论反馈与确认协议见 `docs/agents/worktree-bot-routine.md`。
+并行 worker **只推分支、开 PR**，不执行 `gh pr merge`、不执行 `worktree-clean.ps1`。合并由**用户**决定并执行，或由用户明确授权主会话执行；**不再使用 Grok bot 处理 PR**。合并成功后由合并执行者运行 `scripts/worktree-clean.ps1 -Pr <PR号> -DeleteRemote` 回收 worktree。需要残余报告时手动运行 `scripts/worktree-audit.ps1`，**非合并项的清理必须经属主确认**。清理、审计与确认协议见 `docs/agents/worktree-lifecycle.md`。
 
 ### CI / 合并等待（PR 双角色）
 

@@ -1,11 +1,13 @@
-# Worktree 生命周期：Grok bot 例行任务
+# Worktree 生命周期：合并、清理与审计
 
-这份文档是给 Grok bot 的执行说明，不是给并行 worker 的。bot 有本机读写权限和自带定时任务，承担两件事：
+Grok bot 已于 2026-12-01 退役。PR 流程改为两个只读角色（`pr-verifier` / `pr-reviewer`），它们都**不合并、不清理**。以下步骤由**用户**或**用户明确授权的主会话**执行。
+
+执行者承担两件事：
 
 1. **主路径**：PR 合并成功后立即回收该切片的 worktree。
-2. **兜底**：每天早晨运行只读审计，生成残余报告和清理方案，经属主确认后执行。
+2. **兜底**：需要时手动运行只读审计，生成残余报告和清理方案，经属主确认后执行。
 
-bot 不修改代码。审计本身失败时，在 PR 上留结构化改进意见，由当前开发会话修复。
+执行者不修改代码。审计本身失败时，如实报告给属主。
 
 ## 环境
 
@@ -13,7 +15,7 @@ bot 不修改代码。审计本身失败时，在 PR 上留结构化改进意见
 | --- | --- |
 | 仓库（主工作树） | `D:\yuanhaisu\personal_projects\kindergarten` |
 | Shell | Windows PowerShell 5.1（`powershell -ExecutionPolicy Bypass`） |
-| gh | `C:\Program Files\GitHub CLI\gh.exe`（脚本会自动探测） |
+| gh | `C:\Program Files\GitHub CLI\gh.exe`（脚本会自动探测；Bash 用 `~/bin/gh`） |
 | 代理 | `http://127.0.0.1:7890`，通过 `-Proxy` 传入；也可预先设置 `HTTPS_PROXY` |
 | 脚本 | `scripts\worktree-audit.ps1`、`scripts\worktree-clean.ps1` |
 
@@ -48,11 +50,11 @@ powershell -ExecutionPolicy Bypass -File scripts\worktree-clean.ps1 -Pr <PR号> 
 - **退出码 1**：拒绝或失败。**不要重试、不要 `--force`、不要手工删目录。** 读取 JSON 的 `stage` 与 `error`，记录并报告给属主。
 - 只有属主明确说「这个 PR 放弃合并」时，才允许追加 `-AllowClosed`。
 
-清理是合并动作的一部分，已经由「合并」本身授权，不需要再向属主确认。
+清理是合并动作的一部分，已经由「合并」本身授权，不需要再向属主确认。合并后由**执行合并的人**运行清理；并行 worker 会话不执行。
 
-## 任务 B：合并门禁（PR 验收回路）
+## 任务 B：worktree 脚本自身改动的审计（按需）
 
-在合并任何 PR 之前，**用 PR head 上的脚本**运行审计。在主工作树直接跑只会验证 main 上的旧版本；这个 PR 本身就是要新增脚本，所以必须从 PR head 取代码。
+只有当 PR 改动 `scripts/worktree-audit.ps1` / `worktree-clean.ps1` / `worktree-new.ps1` 时，合并前**用 PR head 上的脚本**跑一次审计，验证脚本可执行、输出可解析。主工作树直接跑只会验证 main 上的旧版本，所以必须从 PR head 取代码。普通 PR 不需要这一步。
 
 执行位置：
 
@@ -73,8 +75,8 @@ powershell -ExecutionPolicy Bypass -File scripts\worktree-clean.ps1 -Pr <PR号> 
 | 退出码 | 含义 | 动作 |
 | --- | --- | --- |
 | 0 | 审计执行成功，JSON 合法 | 允许合并；残余数量与合并无关 |
-| 1 | 环境/执行失败（git、gh、认证、代理） | 不合并，发 PR 评论反馈 |
-| 2 | 输出不合法（JSON 解析失败、字段缺失、分类计数不自洽） | 不合并，发 PR 评论反馈 |
+| 1 | 环境/执行失败（git、gh、认证、代理） | 不合并，把失败信息贴到 PR |
+| 2 | 输出不合法（JSON 解析失败、字段缺失、分类计数不自洽） | 不合并，把失败信息贴到 PR |
 
 **不要把「有残余」当成失败。** 退出码 0 就是通过；`autoClean > 0` 只是报告内容。
 
@@ -90,24 +92,24 @@ expected=exit 0 + valid JSON
 suggestion=<可执行的修改建议；不猜测，只写能验证的>
 ```
 
-然后等待开发会话推新提交。**同一个失败签名连续 3 轮没有变化**时，停止自动重试，升级给属主。
+然后等待开发会话推新提交。**同一个失败签名连续 3 轮没有变化**时，停止重试，升级给属主。
 
 审计通过后：合并 PR → 执行任务 A。
 
-## 任务 C：每天早晨的残余报告（兜底）
+## 任务 C：按需的残余审计（兜底）
 
-bot 自带定时任务，每天固定时间（建议 08:30 本地时间）执行。日报保留大小统计（只对候选清理项递归计算，通常十几秒）：
+不再有每日定时任务。用户要求、或需要批量清理时，运行：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\worktree-audit.ps1 -Json -Fetch -Proxy http://127.0.0.1:7890
 ```
 
-合并门禁只验脚本可执行性，不需要大小，使用 `-SkipSize` 更快。
+脚本审计只验可执行性，不需要大小，使用 `-SkipSize` 更快。
 
 ### 失败时
 
 - 退出码 1 或 2：**不要**把空结果或上一次的结果当作「无残余」。
-- 给属主发失败摘要：`stage`、`error`、完整命令。可以顺手开一条 issue 记录，但不要自己改代码。
+- 给属主发失败摘要：`stage`、`error`、完整命令。
 
 ### 成功时
 
@@ -126,7 +128,7 @@ powershell -ExecutionPolicy Bypass -File scripts\worktree-audit.ps1 -Json -Fetch
 - **用户没有明确说「清理」时，一律不动。** 沉默 = 不清理。
 - 「全部清理」的范围**只包括可立即清理且有 PR 的项**（`cleanupMode=pr`）；需确认项、无 PR 项、孤儿目录必须逐项点名。
 - 收到确认后：
-  1. **重新运行一次审计**（早上的报告是快照，状态可能已变）。
+  1. **重新运行一次审计**（报告是快照，状态可能已变）。
   2. 只对仍然处于 `auto-clean` 且 `cleanupMode=pr` 的项执行 `worktree-clean.ps1 -Pr <n> -DeleteRemote -Json`。
   3. `CLOSED` 未合并项：只有用户明确说「放弃」时才加 `-AllowClosed`。
   4. 无 PR 的 `auto-clean` 项、需确认项和孤儿目录：按用户确认的显式命令逐项执行；执行前再核对一次路径。
@@ -136,11 +138,11 @@ powershell -ExecutionPolicy Bypass -File scripts\worktree-audit.ps1 -Json -Fetch
 ## 报告模板
 
 ```text
-worktree 残余报告 — 2026-11-16 08:30
+worktree 残余报告 — 2026-12-01 08:30
 
 概览：总 17 | 可立即清理 13（有 PR 13 / 无 PR 0） | 需确认 1 | 活跃 3 | 孤儿 1 | 残留分支 19
 
-【可立即清理（有 PR，bot 可直接执行）】
+【可立即清理（有 PR，可直接执行）】
 1. kg-commercial-closeout（feat/commercial-closeout，PR #33 MERGED，释放 1.2 GB）
    建议：worktree-clean.ps1 -Pr 33 -DeleteRemote
 ...
@@ -166,13 +168,13 @@ worktree 残余报告 — 2026-11-16 08:30
 
 ## 硬规则
 
-1. **每日兜底未确认不得删除**；合并后的即时清理是预授权的例外。
+1. **批量/兜底清理未确认不得删除**；合并后的即时清理是预授权的例外。
 2. **执行前必须重校验**：PR 终态、工作区干净、本地 HEAD == `headRefOid`。
 3. **绝不使用 `git worktree remove --force`**；删除失败就保留并报告。`worktree-clean.ps1` 内部的 `git branch -D` 是 PR 终态 + `headRefOid` 校验通过后的受控强删，不是绕过检查。
 4. **不碰主工作树**（`D:\yuanhaisu\personal_projects\kindergarten`）。
 5. **不删别人正在用的 worktree**；脏检查和 HEAD 比对就是为此设置的。
 6. **审计失败如实报告**，不得把空 JSON、旧报告或部分结果当作成功。
-7. **不修改代码**；发现问题通过 PR 评论反馈。
+7. **不修改代码**；发现问题如实报告给属主。
 
 ## 退出码速查
 
