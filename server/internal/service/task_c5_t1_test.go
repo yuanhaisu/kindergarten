@@ -247,6 +247,17 @@ func (f *c5T1Fixture) teacherInput(task domain.ParentTask) TeacherTaskInput {
 	}
 }
 
+// legacyTeacherUpdateInput 让既有全字段测试继续表达「显式回传」；生产 HTTP 走指针 DTO。
+func legacyTeacherUpdateInput(in TeacherTaskInput) UpdateTeacherTaskInput {
+	return UpdateTeacherTaskInput{
+		Title: ptrTo(in.Title), Description: in.Description, Intro: in.Intro, Requirements: in.Requirements,
+		TargetStudentID: ptrTo(in.TargetStudentID), LearningLink: ptrTo(in.LearningLink), Frequency: in.Frequency,
+		StartDate: in.StartDate, EndDate: in.EndDate, AllowPublic: in.AllowPublic,
+		AllowLateSubmission: in.AllowLateSubmission, RecognitionRitual: in.RecognitionRitual,
+		StarScope: in.StarScope, StarGoal: in.StarGoal, Status: in.Status,
+	}
+}
+
 func TestTaskC5T1TeacherEditFreeze(t *testing.T) {
 	f := setupC5T1(t)
 	ctx := context.Background()
@@ -260,9 +271,9 @@ func TestTaskC5T1TeacherEditFreeze(t *testing.T) {
 	req.Frequency = string(domain.TaskFrequencyWeekly)
 	req.StartDate = task.StartDate.AddDate(0, 0, -1).Format("2006-01-02")
 	req.TargetStudentID = testC5T1ChildA
-	require.NoError(t, f.svcT.UpdateTask(ctx, f.tc, task.ID, req))
+	require.NoError(t, f.svcT.UpdateTask(ctx, f.tc, task.ID, legacyTeacherUpdateInput(req)))
 	req.TargetStudentID = 0
-	require.NoError(t, f.svcT.UpdateTask(ctx, f.tc, task.ID, req))
+	require.NoError(t, f.svcT.UpdateTask(ctx, f.tc, task.ID, legacyTeacherUpdateInput(req)))
 	var current domain.ParentTask
 	require.NoError(t, f.db.First(&current, task.ID).Error)
 	assert.Equal(t, "C5-T1 改标题", current.Title)
@@ -285,7 +296,7 @@ func TestTaskC5T1TeacherEditFreeze(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			req := f.teacherInput(before)
 			mutate(&req)
-			assert.ErrorIs(t, f.svcT.UpdateTask(ctx, f.tc, task.ID, req), ErrTaskStructuralLocked)
+			assert.ErrorIs(t, f.svcT.UpdateTask(ctx, f.tc, task.ID, legacyTeacherUpdateInput(req)), ErrTaskStructuralLocked)
 			var after domain.ParentTask
 			require.NoError(t, f.db.First(&after, task.ID).Error)
 			assert.Equal(t, before, after, "被拒绝的结构修改不得部分落库")
@@ -302,7 +313,7 @@ func TestTaskC5T1TeacherEditFreeze(t *testing.T) {
 	req.AllowPublic = &public
 	allowLate = false
 	req.AllowLateSubmission = &allowLate
-	require.NoError(t, f.svcT.UpdateTask(ctx, f.tc, task.ID, req))
+	require.NoError(t, f.svcT.UpdateTask(ctx, f.tc, task.ID, legacyTeacherUpdateInput(req)))
 	require.NoError(t, f.db.First(&current, task.ID).Error)
 	assert.Equal(t, description, current.Description)
 	assert.JSONEq(t, `["记录一句话","上传一张照片"]`, current.Requirements)
@@ -320,17 +331,17 @@ func TestTaskC5T1TeacherEditFreeze(t *testing.T) {
 	require.NoError(t, f.db.Delete(&checkin).Error)
 	req = f.teacherInput(other)
 	req.Title = "软删后可改标题"
-	require.NoError(t, f.svcT.UpdateTask(ctx, f.tc, other.ID, req))
+	require.NoError(t, f.svcT.UpdateTask(ctx, f.tc, other.ID, legacyTeacherUpdateInput(req)))
 
 	activity := f.createTeacherTask(t, 0, nil, 0, 3)
 	require.NoError(t, f.db.Model(&domain.ParentTask{}).Where("id = ?", activity.ID).Update("activity_id", "act_c5_t1").Error)
 	req = f.teacherInput(activity)
 	requirements = []string{"活动提交要求"}
 	req.Requirements = &requirements
-	require.NoError(t, f.svcT.UpdateTask(ctx, f.tc, activity.ID, req), "活动任务的内容字段仍可修改")
+	require.NoError(t, f.svcT.UpdateTask(ctx, f.tc, activity.ID, legacyTeacherUpdateInput(req)), "活动任务的内容字段仍可修改")
 	allowLate = true
 	req.AllowLateSubmission = &allowLate
-	assert.ErrorIs(t, f.svcT.UpdateTask(ctx, f.tc, activity.ID, req), ErrTaskActivityEditForbidden)
+	assert.ErrorIs(t, f.svcT.UpdateTask(ctx, f.tc, activity.ID, legacyTeacherUpdateInput(req)), ErrTaskActivityEditForbidden)
 }
 
 func TestTaskC5T1TeacherStructuralEditRacesFirstSubmission(t *testing.T) {
@@ -375,7 +386,7 @@ func TestTaskC5T1TeacherStructuralEditRacesFirstSubmission(t *testing.T) {
 	req := f.teacherInput(task)
 	req.Title = "竞态改标题"
 	go func() {
-		done <- svcT.UpdateTask(ctx, f.tc, task.ID, req)
+		done <- svcT.UpdateTask(ctx, f.tc, task.ID, legacyTeacherUpdateInput(req))
 		close(done)
 	}()
 
@@ -408,6 +419,111 @@ func TestTaskC5T1TeacherStructuralEditRacesFirstSubmission(t *testing.T) {
 	assert.Equal(t, task.Title, current.Title, "被拒绝的结构修改不得落库")
 }
 
+func TestTaskC5T1TeacherUpdateMinimalSafeFields(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+	task := f.createTeacherTask(t, testC5T1ChildA, nil, -1, 3)
+	description := "按契约最小字段更新"
+	requirements := []string{"只更新安全字段"}
+	allowLate := true
+
+	err := f.svcT.UpdateTask(ctx, f.tc, task.ID, UpdateTeacherTaskInput{
+		Description: &description, Requirements: &requirements, AllowLateSubmission: &allowLate,
+	})
+	require.NoError(t, err, "契约最小安全字段示例不应被 title/learning_link 必填挡住")
+	var current domain.ParentTask
+	require.NoError(t, f.db.First(&current, task.ID).Error)
+	assert.Equal(t, task.Title, current.Title)
+	assert.Equal(t, task.LearningLink, current.LearningLink)
+	assert.Equal(t, testC5T1ChildA, current.TargetStudentID, "省略 target_student_id 必须保留个体任务")
+	assert.Equal(t, description, current.Description)
+	assert.JSONEq(t, `["只更新安全字段"]`, current.Requirements)
+	assert.True(t, current.AllowLateSubmission)
+
+	zero := uint64(0)
+	require.NoError(t, f.svcT.UpdateTask(ctx, f.tc, task.ID, UpdateTeacherTaskInput{TargetStudentID: &zero}))
+	require.NoError(t, f.db.First(&current, task.ID).Error)
+	assert.Zero(t, current.TargetStudentID, "显式 target_student_id=0 才改为班级任务")
+}
+
+func TestTaskC5T1BatchRespondRecomputesPeriodAfterTaskLock(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+	allowLate := true
+	task := f.createTeacherTask(t, 0, &allowLate, -10, -1)
+	_, err := f.svcP.CheckinTask(ctx, f.pc, task.ID, "今天的补交", 0)
+	require.NoError(t, err)
+
+	sqlDB, err := f.db.DB()
+	require.NoError(t, err)
+	conn, err := sqlDB.Conn(ctx)
+	require.NoError(t, err)
+	defer func() { _ = conn.Close() }()
+	teacherDB, err := gorm.Open(mysql.New(mysql.Config{Conn: conn}), &gorm.Config{})
+	require.NoError(t, err)
+	svcT := *f.svcT
+	svcT.db = teacherDB
+	var teacherConnID uint64
+	require.NoError(t, teacherDB.Raw("SELECT CONNECTION_ID()").Scan(&teacherConnID).Error)
+
+	// 管理端已锁任务并准备置为结束，但尚未提交；批量回应会先读到旧的 late=1/status=1。
+	adminTx := f.db.WithContext(ctx).Begin()
+	require.NoError(t, adminTx.Error)
+	type batchResult struct {
+		out map[string]any
+		err error
+	}
+	done := make(chan batchResult, 1)
+	defer func() {
+		_ = adminTx.Rollback()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Error("批量回应 goroutine 未在清理阶段结束")
+		}
+	}()
+	var locked domain.ParentTask
+	require.NoError(t, adminTx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", task.ID).First(&locked).Error)
+	require.NoError(t, adminTx.Model(&domain.ParentTask{}).Where("id = ?", task.ID).Update("status", 0).Error)
+	go func() {
+		out, err := svcT.BatchRespondTask(ctx, f.tc, task.ID, domain.TaskRitualSticker, "star", "并发汇总", 0)
+		done <- batchResult{out: out, err: err}
+		close(done)
+	}()
+
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var waiting int64
+		require.NoError(t, f.db.Raw(
+			"SELECT COUNT(*) FROM information_schema.processlist WHERE ID = ? AND (INFO LIKE 'UPDATE %' OR INFO LIKE '%FOR UPDATE%')",
+			teacherConnID,
+		).Scan(&waiting).Error)
+		if waiting > 0 {
+			break
+		}
+		select {
+		case result := <-done:
+			t.Fatalf("批量回应在管理端提交前返回: %+v", result)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("批量回应未进入任务行锁等待")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	require.NoError(t, adminTx.Commit().Error)
+	result := <-done
+	require.NoError(t, result.err)
+	assert.EqualValues(t, 0, result.out["responded_count"], "管理端结束后必须按 end_date 重算周期，不能沿用锁前的今天")
+	var checkin domain.TaskCheckIn
+	require.NoError(t, f.db.Where("task_id = ? AND student_id = ?", task.ID, testC5T1ChildA).First(&checkin).Error)
+	assert.Zero(t, checkin.ResponseID)
+	var responses int64
+	require.NoError(t, f.db.Model(&domain.TaskResponse{}).Where("task_id = ?", task.ID).Count(&responses).Error)
+	assert.Zero(t, responses)
+}
+
 func TestTaskC5T1ActivityAllowLateSubmission(t *testing.T) {
 	f := setupC5T1(t)
 	ctx := context.Background()
@@ -435,7 +551,7 @@ func TestTaskC5T1ActivityAllowLateSubmission(t *testing.T) {
 	req := f.teacherInput(task)
 	allowLate = true
 	req.AllowLateSubmission = &allowLate
-	assert.ErrorIs(t, f.svcT.UpdateTask(ctx, f.tc, task.ID, req), ErrTaskActivityEditForbidden)
+	assert.ErrorIs(t, f.svcT.UpdateTask(ctx, f.tc, task.ID, legacyTeacherUpdateInput(req)), ErrTaskActivityEditForbidden)
 }
 
 func TestTaskC5T1AdminRequirementsPointerSemantics(t *testing.T) {
@@ -728,7 +844,7 @@ func TestTaskC5T1AllowLateSubmissionRoundTrip(t *testing.T) {
 		StartDate: task.StartDate.Format("2006-01-02"), EndDate: task.EndDate.Format("2006-01-02"),
 		AllowLateSubmission: &allowLate,
 	}
-	require.NoError(t, f.svcT.UpdateTask(ctx, f.tc, task.ID, teacherReq))
+	require.NoError(t, f.svcT.UpdateTask(ctx, f.tc, task.ID, legacyTeacherUpdateInput(teacherReq)))
 	var ended domain.ParentTask
 	require.NoError(t, f.db.First(&ended, task.ID).Error)
 	assert.Zero(t, ended.Status)

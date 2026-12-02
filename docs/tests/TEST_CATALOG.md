@@ -887,6 +887,9 @@
 | TC-NEW-TSK-0153 | 管理端 requirements 省略保留/空数组清空 | P0 | FUNC | ✅ `TestTaskC5T1AdminRequirementsPointerSemantics`：提交前后均可改，空白项 422，结构字段仍冻结 |
 | TC-NEW-TSK-0154 | 老师结构编辑与家长首次提交竞态 | P0 | FUNC | ✅ `TestTaskC5T1TeacherStructuralEditRacesFirstSubmission`：真实 MySQL 行锁下首条提交落地后结构编辑必须拒绝 |
 | TC-NEW-TSK-0155 | 活动仅结束不误触结构冻结 | P0 | FUNC | ✅ `TestTaskC5T1ActivityEndIgnoresUnchangedStructure`：有提交 + 未变标题/学习关联 + status=0 可整组结束 |
+| TC-NEW-TSK-0156 | 老师更新契约最小安全字段 | P0 | FUNC | ✅ `TestTaskC5T1TeacherUpdateMinimalSafeFields` + HTTP binding：省略标题/学习关联/目标幼儿保留原值，显式 0 才改班级任务 |
+| TC-NEW-TSK-0157 | 管理端标题/学习关联锁定态 | P0 | FUNC | ✅ `lockedFieldsForTask`：独立任务有提交、活动有/无提交分别锁定并给出准确文案；模板输入框同步禁用 |
+| TC-NEW-TSK-0158 | 汇总回应锁内重算周期 | P0 | FUNC | ✅ `TestTaskC5T1BatchRespondRecomputesPeriodAfterTaskLock`：管理端结束与汇总回应并发时按锁后 end_date 周期处理 |
 
 ## 班级相册（ALB）— 老师端班级相册
 

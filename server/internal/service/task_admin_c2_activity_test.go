@@ -282,7 +282,7 @@ func TestActivityTaskRejectsTeacherStructuralUpdate(t *testing.T) {
 	// 改成个体任务：没有提交，结构锁不生效——活动任务的禁令必须独立存在。
 	in := f.teacherInput(task)
 	in.TargetStudentID = testC2Student
-	err = f.svcT.UpdateTask(f.ctx, f.teacherCtx(), task.ID, in)
+	err = f.svcT.UpdateTask(f.ctx, f.teacherCtx(), task.ID, legacyTeacherUpdateInput(in))
 	require.ErrorIs(t, err, ErrTaskActivityEditForbidden)
 	fresh := f.loadTaskC2(t, task.ID)
 	assert.Equal(t, uint64(0), fresh.TargetStudentID, "被拒的更新不得落库")
@@ -291,12 +291,12 @@ func TestActivityTaskRejectsTeacherStructuralUpdate(t *testing.T) {
 	// 改频率同样拒绝。
 	in = f.teacherInput(task)
 	in.Frequency = string(domain.TaskFrequencyWeekly)
-	require.ErrorIs(t, f.svcT.UpdateTask(f.ctx, f.teacherCtx(), task.ID, in), ErrTaskActivityEditForbidden)
+	require.ErrorIs(t, f.svcT.UpdateTask(f.ctx, f.teacherCtx(), task.ID, legacyTeacherUpdateInput(in)), ErrTaskActivityEditForbidden)
 
 	// 安全字段仍然允许。
 	in = f.teacherInput(task)
 	in.Title = "老师改活动任务标题"
-	require.NoError(t, f.svcT.UpdateTask(f.ctx, f.teacherCtx(), task.ID, in))
+	require.NoError(t, f.svcT.UpdateTask(f.ctx, f.teacherCtx(), task.ID, legacyTeacherUpdateInput(in)))
 	assert.Equal(t, "老师改活动任务标题", f.loadTaskC2(t, task.ID).Title)
 }
 
@@ -341,7 +341,7 @@ func TestTeacherTaskTitleLengthBoundary(t *testing.T) {
 
 	upd := f.teacherInput(f.loadTaskC2(t, taskID))
 	upd.Title = strings.Repeat("读", taskTitleMaxLen+1)
-	require.ErrorIs(t, f.svcT.UpdateTask(f.ctx, f.teacherCtx(), taskID, upd), ErrTaskTitleTooLong)
+	require.ErrorIs(t, f.svcT.UpdateTask(f.ctx, f.teacherCtx(), taskID, legacyTeacherUpdateInput(upd)), ErrTaskTitleTooLong)
 	assert.Equal(t, strings.Repeat("读", taskTitleMaxLen), f.loadTaskC2(t, taskID).Title)
 }
 

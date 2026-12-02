@@ -858,9 +858,9 @@ func TestEditingNonPublicTaskDoesNotStampRevokedAt(t *testing.T) {
 	require.Nil(t, f.reload(t, c.ID).PublicRevokedAt)
 
 	description := "编辑不公开任务"
-	require.NoError(t, f.svcT.UpdateTask(context.Background(), f.tc, f.taskNoPub.ID, TeacherTaskInput{
+	require.NoError(t, f.svcT.UpdateTask(context.Background(), f.tc, f.taskNoPub.ID, legacyTeacherUpdateInput(TeacherTaskInput{
 		Title: f.taskNoPub.Title, LearningLink: f.taskNoPub.LearningLink, Description: &description,
-	}))
+	})))
 
 	var updated domain.ParentTask
 	require.NoError(t, f.db.First(&updated, f.taskNoPub.ID).Error)
@@ -882,9 +882,9 @@ func TestEditingTaskDoesNotRefreshRevokedAt(t *testing.T) {
 	c := f.checkin(t, &f.taskPub, testB2Student, testB2Parent)
 	f.requestAndApprove(t, &f.taskPub, c.ID)
 
-	require.NoError(t, f.svcT.UpdateTask(context.Background(), f.tc, f.taskPub.ID, TeacherTaskInput{
+	require.NoError(t, f.svcT.UpdateTask(context.Background(), f.tc, f.taskPub.ID, legacyTeacherUpdateInput(TeacherTaskInput{
 		Title: f.taskPub.Title, LearningLink: f.taskPub.LearningLink, AllowPublic: ptrTo(false),
-	}))
+	})))
 	require.NotNil(t, f.reload(t, c.ID).PublicRevokedAt)
 
 	pinned := time.Date(2026, 1, 2, 3, 4, 5, 0, shanghaiLoc())
@@ -893,9 +893,9 @@ func TestEditingTaskDoesNotRefreshRevokedAt(t *testing.T) {
 
 	// 任务此时已经不公开，再改说明不该再走一遍撤销。
 	description := "与公开无关的说明修改"
-	require.NoError(t, f.svcT.UpdateTask(context.Background(), f.tc, f.taskPub.ID, TeacherTaskInput{
+	require.NoError(t, f.svcT.UpdateTask(context.Background(), f.tc, f.taskPub.ID, legacyTeacherUpdateInput(TeacherTaskInput{
 		Title: f.taskPub.Title, LearningLink: f.taskPub.LearningLink, Description: &description,
-	}))
+	})))
 
 	got := f.reload(t, c.ID).PublicRevokedAt
 	require.NotNil(t, got)
@@ -1037,9 +1037,9 @@ func TestTeacherUpdateTaskClosingPublicRevokes(t *testing.T) {
 	f.requestAndApprove(t, &f.taskPub, c.ID)
 	require.Contains(t, f.wallIDs(t, f.pcPeer), c.ID)
 
-	require.NoError(t, f.svcT.UpdateTask(context.Background(), f.tc, f.taskPub.ID, TeacherTaskInput{
+	require.NoError(t, f.svcT.UpdateTask(context.Background(), f.tc, f.taskPub.ID, legacyTeacherUpdateInput(TeacherTaskInput{
 		Title: f.taskPub.Title, LearningLink: f.taskPub.LearningLink, AllowPublic: ptrTo(false),
-	}))
+	})))
 
 	var updated domain.ParentTask
 	require.NoError(t, f.db.First(&updated, f.taskPub.ID).Error)

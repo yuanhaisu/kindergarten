@@ -202,13 +202,13 @@
       />
       <el-form :model="form" label-width="104px">
         <el-form-item label="标题" required>
-          <el-input v-model="form.title" maxlength="200" show-word-limit placeholder="例如：每日阅读 10 分钟" />
+          <el-input v-model="form.title" maxlength="200" show-word-limit :disabled="contentLocked" placeholder="例如：每日阅读 10 分钟" />
         </el-form-item>
         <el-form-item label="说明">
           <el-input v-model="form.description" type="textarea" :rows="3" placeholder="给家长的任务说明" />
         </el-form-item>
         <el-form-item label="学习关联" required>
-          <el-input v-model="form.learning_link" maxlength="200" show-word-limit placeholder="例如：延续本周班级的春天主题" />
+          <el-input v-model="form.learning_link" maxlength="200" show-word-limit :disabled="contentLocked" placeholder="例如：延续本周班级的春天主题" />
         </el-form-item>
         <el-form-item label="班级" required>
           <div v-if="mode === 'edit-activity'" class="w-full text-sm text-text-body">
@@ -576,6 +576,7 @@ const formBaseline = ref<FormBaseline | null>(null)
 /** 独立任务的状态（活动任务的状态走活动端点整组改） */
 const taskStatus = ref(1)
 const structureLocked = ref(false)
+const contentLocked = ref(false)
 const lockReason = ref('')
 /**
  * 编辑前的公开状态。关闭公开会让后端在同一事务里撤下该任务（活动为全部任务）的
@@ -706,6 +707,7 @@ function resetForm() {
   })
   starJars.value = {}
   structureLocked.value = false
+  contentLocked.value = false
   lockReason.value = ''
   activityStatus.value = 1
   originalActivityStatus.value = 1
@@ -798,6 +800,7 @@ async function openEditTask(row: TaskListRow) {
       submissionCount: detailData.submission_count,
     })
     structureLocked.value = lock.structureLocked
+    contentLocked.value = lock.contentLocked
     lockReason.value = lock.lockReason
     dialogVisible.value = true
     void refreshStarJars()
@@ -807,25 +810,46 @@ async function openEditTask(row: TaskListRow) {
   }
 }
 
+async function loadActivityDetails(row: TaskListRow): Promise<TaskDetail[]> {
+  const ids = new Set<number>((row.children ?? []).map((child) => child.taskId))
+  // 列表按任务分页，当前行的 children 只包含本页可见班级；锁定态必须检查整组。
+  for (let page = 1; ; page++) {
+    const res = await getTasks({ page, page_size: 100 })
+    for (const task of res.list) {
+      if (task.activity_id === row.activityId) ids.add(task.id)
+    }
+    if (ids.size >= 50 || page * 100 >= res.total || res.list.length === 0) break
+  }
+  return Promise.all([...ids].map((id) => getTask(id)))
+}
+
 async function openEditActivity(row: TaskListRow) {
-  const first = row.children?.[0]
+  const children = row.children ?? []
+  const first = children[0]
   if (!first) {
     ElMessage.error('活动下没有可编辑的任务')
     return
   }
   try {
     const seq = ++editSeq
-    const detailData = await getTask(first.taskId)
+    const details = await loadActivityDetails(row)
     if (seq !== editSeq) return
+    const detailData = details[0]
+    const hasSubmissions = details.some((detail) => detail.submission_count > 0)
     mode.value = 'edit-activity'
     editingActivityId.value = row.activityId
     editingTaskId.value = 0
     resetForm()
     editingActivityClasses.value = row.classNames
     fillFromDetail(detailData)
-    // 活动只能整组编辑安全字段：结构位一律锁定（后端对任何非空结构字段都 422）。
-    structureLocked.value = true
-    lockReason.value = '活动只能整组修改标题、说明、学习关联、公开开关与结束状态'
+    // 活动结构位始终整组维护；组内任一任务有提交时，标题/学习关联也随结构冻结。
+    const lock = lockedFieldsForTask({
+      activityId: row.activityId,
+      submissionCount: hasSubmissions ? 1 : 0,
+    })
+    structureLocked.value = lock.structureLocked
+    contentLocked.value = lock.contentLocked
+    lockReason.value = lock.lockReason
     // 取本班任务自身状态，而不是组行的聚合状态：混合状态时组行会显示「进行中」，
     // 拿它当初始值再回传就会把已结束的班重新打开。
     activityStatus.value = detailData.status

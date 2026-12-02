@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildActivityUpdateBody,
   buildTaskUpdateBody,
+  lockedFieldsForTask,
   taskFormSnapshotFromDetail,
   type TaskFormSnapshot,
 } from '../../utils/tasks'
@@ -74,6 +75,32 @@ describe('taskFormSnapshotFromDetail', () => {
 
     expect(snap.recognition_ritual).toBe('sticker')
     expect(snap.star_scope).toBe('task')
+  })
+})
+
+describe('lockedFieldsForTask', () => {
+  it('独立任务有提交：标题/学习关联与结构字段都锁定', () => {
+    const lock = lockedFieldsForTask({ activityId: '', submissionCount: 1 })
+    expect(lock.structureLocked).toBe(true)
+    expect(lock.contentLocked).toBe(true)
+    expect(lock.lockReason).toContain('标题')
+    expect(lock.lockReason).toContain('学习关联')
+  })
+
+  it('活动无提交：只锁结构字段，标题/学习关联仍可编辑', () => {
+    const lock = lockedFieldsForTask({ activityId: 'act_1', submissionCount: 0 })
+    expect(lock.structureLocked).toBe(true)
+    expect(lock.contentLocked).toBe(false)
+    expect(lock.lockReason).toContain('标题')
+    expect(lock.lockReason).toContain('学习关联')
+  })
+
+  it('活动有提交：标题/学习关联也冻结，文案不能再说可改', () => {
+    const lock = lockedFieldsForTask({ activityId: 'act_1', submissionCount: 2 })
+    expect(lock.structureLocked).toBe(true)
+    expect(lock.contentLocked).toBe(true)
+    expect(lock.lockReason).toContain('冻结')
+    expect(lock.lockReason).not.toContain('只能修改标题')
   })
 })
 
