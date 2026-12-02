@@ -85,14 +85,25 @@ test("授权类型优先使用服务端标签", () => {
 })
 
 test("到期日展示按本地年月日", () => {
-  assert.equal(expiryDateLabel("2026-12-31T15:59:59Z"), "2026年12月31日")
+  // 用本地时间构造，展示结果不依赖 runner 时区
+  assert.equal(expiryDateLabel(new Date(2026, 11, 31, 23, 59).toISOString()), "2026年12月31日")
   assert.equal(expiryDateLabel("not-a-date"), "")
   assert.equal(expiryDateLabel(null), "")
 })
 
 test("到期日按本地日期换算，不用 UTC 切片", () => {
-  // 东八区 2027-01-01 04:00 的 UTC 时刻，本地日期仍是 1 月 1 日
-  assert.equal(expiryDateKey("2026-12-31T20:00:00Z"), "2027-01-01")
+  // 取本地 12-31 的边界时刻，使同一时刻的 UTC 日期落在相邻一天：
+  // 东时区取 00:00（UTC 仍在 12-30），西时区取 23:59（UTC 已到次年 01-01）。
+  // UTC runner 上两者必然相同，无法区分本地日期与 UTC 切片；其余时区必须能区分。
+  const offsetMinutes = -new Date(2026, 11, 31, 12).getTimezoneOffset() // 东半球为正
+  const expireAt = (
+    offsetMinutes > 0 ? new Date(2026, 11, 31, 0, 0) : new Date(2026, 11, 31, 23, 59)
+  ).toISOString()
+
+  if (offsetMinutes !== 0) {
+    assert.notEqual(expireAt.slice(0, 10), "2026-12-31")
+  }
+  assert.equal(expiryDateKey(expireAt), "2026-12-31")
   assert.equal(expiryDateKey("not-a-date"), "")
   assert.equal(expiryDateKey(null), "")
 })
