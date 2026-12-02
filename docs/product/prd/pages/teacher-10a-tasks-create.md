@@ -137,7 +137,7 @@
 
 ## 11. 证据
 
-- C5-T1 后端：`TestTaskC5T1AllowLateSubmissionRoundTrip`、`TestTaskC5T1TeacherEditFreeze`、`TestTaskC5T1TeacherUpdateMinimalSafeFields`、`TestTaskC5T1TeacherMinimalUpdateAllowsInactiveHistoricalTarget`、`TestTaskC5T1TeacherOmittedTitleAndLinkPreserveHistoricalWhitespace`、`TestTaskC5T1TeacherUpdateMapsLockConflict`、`TestTaskC5T1TeacherStructuralEditRacesFirstSubmission`、`TestTaskC5T1AdminEditFreeze`、`TestTaskC5T1AdminRequirementsPointerSemantics`、`TestTaskC5T1ActivityEndIgnoresUnchangedStructure`、`TestTaskC5T1AdminHistoricalWhitespaceDoesNotLockSafeUpdates`；管理端锁定态、整组状态与请求体契约 `lockedFieldsForTask` / `activityFormStateFromDetails` / `taskUpdateBody.test.ts`（TC-NEW-TSK-0147/0149/0150/0151/0153/0154/0155/0156/0157/0160/0161/0162/0163/0164/0165）。
+- C5-T1 后端：`TestTaskC5T1AllowLateSubmissionRoundTrip`、`TestTaskC5T1TeacherEditFreeze`、`TestTaskC5T1TeacherUpdateMinimalSafeFields`、`TestTaskC5T1TeacherMinimalUpdateAllowsInactiveHistoricalTarget`、`TestTaskC5T1TeacherOmittedTitleAndLinkPreserveHistoricalWhitespace`、`TestTaskC5T1TeacherUpdateMapsLockConflict`、`TestTaskC5T1TeacherStructuralEditRacesFirstSubmission`、`TestTaskC5T1AdminEditFreeze`、`TestTaskC5T1AdminRequirementsPointerSemantics`、`TestTaskC5T1ActivityEndIgnoresUnchangedStructure`、`TestTaskC5T1AdminHistoricalWhitespaceDoesNotLockSafeUpdates`、`TestTaskC5T1AdminEndIndividualLateTaskWithInactiveTarget`；管理端锁定态、整组状态与请求体契约 `lockedFieldsForTask` / `activityFormStateFromDetails` / `ACTIVITY_STATUS_MIXED_MESSAGE` / `taskUpdateBody.test.ts`（TC-NEW-TSK-0147/0149/0150/0151/0153/0154/0155/0156/0157/0160/0161/0162/0163/0164/0165/0166/0167）。
 
 - DOM/状态：`docs/product/evidence/teacher-10a-tasks-create/*.json`（12 态）
 - 截图：同目录 `*.png`

@@ -362,6 +362,7 @@ jobs:
             TestTaskC5T1ActivityEndIgnoresUnchangedStructure \
             TestTaskC5T1OnceLateSubmissionVisibleAcrossParentSurfaces \
             TestTaskC5T1AdminHistoricalWhitespaceDoesNotLockSafeUpdates \
+            TestTaskC5T1AdminEndIndividualLateTaskWithInactiveTarget \
             TestTaskC5T1ActivityAllowLateSubmission \
             TestTaskC5T1PublicWallBehaviorUnchanged; do
             if ! grep -q '"Action":"pass".*"Test":"'"$name"'"' /tmp/c5-t1-tests.json; then

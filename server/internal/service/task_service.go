@@ -690,8 +690,10 @@ func (s *TaskService) UpdateTask(
 		}
 		starScope := resolveTaskStarScope(req.StarScope, cur.StarScope)
 
-		if err := validateTargetStudent(ctx, tx, kindergartenID, req.ClassID, targetStudentID); err != nil {
-			return err
+		if req.TargetStudentID != nil && *req.TargetStudentID != cur.TargetStudentID {
+			if err := validateTargetStudent(ctx, tx, kindergartenID, req.ClassID, *req.TargetStudentID); err != nil {
+				return err
+			}
 		}
 		// 只在**星星范围或班级真的变了**时校验：任务本来就是 class、而当前学期的罐后来被删时，
 		// 不该连改标题都 422（契约只承诺「更新为 class 时」校验）。

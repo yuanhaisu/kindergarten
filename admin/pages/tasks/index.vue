@@ -319,7 +319,7 @@
             <el-radio :value="0">已结束</el-radio>
           </el-radio-group>
           <p v-if="activityStatusMixed" class="mt-1 text-xs text-semantic-warning">
-            本页可见的班级之间状态不一致（列表按「任一进行中即进行中」显示）；不改这里就保持原样，改了对所有班级生效。
+            {{ ACTIVITY_STATUS_MIXED_MESSAGE }}
           </p>
           <p v-else class="mt-1 text-xs text-text-hint">活动只有整组结束这一条路径，单条任务不接受 status 修改。</p>
         </el-form-item>
@@ -363,6 +363,7 @@ import {
 } from '~/api/tasks'
 import { getClasses } from '~/api/classes'
 import {
+  ACTIVITY_STATUS_MIXED_MESSAGE,
   activityFormStateFromDetails,
   buildActivityUpdateBody,
   buildTaskListRows,

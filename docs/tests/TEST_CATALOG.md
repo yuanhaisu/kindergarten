@@ -897,6 +897,8 @@
 | TC-NEW-TSK-0163 | 省略标题/学习关联不误触结构锁 | P0 | FUNC | ✅ `TestTaskC5T1TeacherOmittedTitleAndLinkPreserveHistoricalWhitespace` / admin 空 learning_link：已有提交时仅更新显式变化字段 |
 | TC-NEW-TSK-0164 | 老师更新锁冲突映射 503 | P0 | FUNC | ✅ `TestTaskC5T1TeacherUpdateMapsLockConflict`：真实 MySQL 1205 映射为 ErrTaskBusy |
 | TC-NEW-TSK-0165 | 活动整组状态跨页派生 | P0 | FUNC | ✅ `activityFormStateFromDetails`：整组班级、混合状态、初始状态与公开基线均来自 details |
+| TC-NEW-TSK-0166 | 管理端结束历史目标失效的个体补交任务 | P0 | FUNC | ✅ `TestTaskC5T1AdminEndIndividualLateTaskWithInactiveTarget`：已有提交 + 目标离园 + 省略 target_student_id + status=0 更新成功 |
+| TC-NEW-TSK-0167 | 活动混合状态文案覆盖整组 | P0 | FUNC | ✅ `ACTIVITY_STATUS_MIXED_MESSAGE`：明确本活动各班级状态不一致，修改对整组所有班级生效 |
 
 ## 班级相册（ALB）— 老师端班级相册
 

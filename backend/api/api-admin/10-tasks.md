@@ -91,7 +91,7 @@
 `status`：`0` 已结束，`1` 进行中；**缺省表示不改**。
 
 - `star_goal` 必须 ≥0，负数 → **422**「星星目标不能为负数」（只校验本次请求给的值，历史负值不会挡住改标题）。
-- `target_student_id` / `allow_public` / `allow_late_submission` / `star_goal` / `description` / `requirements` 用**指针**语义：缺省 = 保留原值；`requirements: []` = 清空提交要求。老客户端不传 `allow_public` 不会把公开悄悄关掉并批量撤回，不传 `description` / `requirements` 也不会清空已有说明/要求，不传 `allow_late_submission` 不会重置补交开关。
+- `target_student_id` / `allow_public` / `allow_late_submission` / `star_goal` / `description` / `requirements` 用**指针**语义：缺省 = 保留原值；`requirements: []` = 清空提交要求。`target_student_id` 省略或与当前值相同时不重新校验历史目标，因此目标幼儿转班/离园后仍可通过 `status: 0` 结束补交任务。老客户端不传 `allow_public` 不会把公开悄悄关掉并批量撤回，不传 `description` / `requirements` 也不会清空已有说明/要求，不传 `allow_late_submission` 不会重置补交开关。
 - `requirements` 为字符串数组，空白/纯空白条目 → **422**；详情始终返回数组（`[]` 表示无要求）。
 - `learning_link` 缺省或空 = 保留原值；原值也为空 → 422「学习关联必填」。
 - `title` / `learning_link` 的结构变化判定对请求值与当前值使用相同的 `TrimSpace` 语义；历史值带首尾空白时，表单回传归一化后的相同内容不算结构修改，不会挡住说明/状态更新。
