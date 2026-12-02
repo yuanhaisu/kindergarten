@@ -550,7 +550,7 @@ func taskPeriodRange(t *domain.ParentTask, now time.Time) (time.Time, time.Time)
 		return start, end
 	}
 	anchor := today
-	if !(t.AllowLateSubmission && t.Status == 1) && anchor.After(end) {
+	if (!t.AllowLateSubmission || t.Status != 1) && anchor.After(end) {
 		anchor = end
 	}
 	if anchor.Before(start) {

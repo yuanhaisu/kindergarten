@@ -356,7 +356,14 @@ func TestTaskC5T1TeacherStructuralEditRacesFirstSubmission(t *testing.T) {
 	done := make(chan error, 1)
 	defer func() {
 		_ = parentTx.Rollback()
-		<-done
+		select {
+		case err, ok := <-done:
+			if ok {
+				assert.ErrorIs(t, err, ErrTaskStructuralLocked, "清理阶段观察到老师更新时也必须拒绝结构修改")
+			}
+		case <-time.After(5 * time.Second):
+			t.Error("老师更新 goroutine 未在清理阶段结束")
+		}
 	}()
 	var locked domain.ParentTask
 	require.NoError(t, parentTx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", task.ID).First(&locked).Error)
