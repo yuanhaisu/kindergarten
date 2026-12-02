@@ -15,7 +15,7 @@
 | 入口 | 底部 tab「接送」 | — | 01/11/31 均可进入 |
 | 出口 | 今日接送码卡 / 全屏出示 | — | → `18-pickup-qrcode` |
 | 出口 | 接送管理 | — | → `19-pickup-authorized` |
-| 出口 | 已接走「看看今天的成长记录」 | — | → `12-growth-detail` |
+| 出口 | 已接走「看看今天的成长记录」 | — | → `12-growth-detail?id=<record>` |
 | 出口 | 更换 / 去指定 | — | 本页 designate sheet |
 | 出口 | 底部 tab | — | → 01/11/31 |
 
@@ -66,7 +66,7 @@
 | 选授权人 | 指定今日接走人；覆盖旧指定；旧接送码失效 | `POST /parent/pickup/designate` |
 | 点接送码卡 / 全屏出示 | 打开接送码 | `18-pickup-qrcode` |
 | 点接送管理 | 打开可接送人/历史 | `19-pickup-authorized` |
-| 点已接走成长记录 | 打开成长详情 | `12-growth-detail` |
+| 点已接走成长记录 | 打开成长详情 | `12-growth-detail?id=<record>`（当天无记录时提示并停留本页） |
 | 切 tab | 01/11/31 | 底部导航 |
 
 ## 7. 业务规则
@@ -98,7 +98,8 @@
 - ✅ **刷新/重新指定**：同一接走人刷新复用同一张码（不轮换）；重新指定其他授权人会作废旧码。
 - ✅ **未指定/无授权**：契约返回 `state=not_designated`（200，非 4xx）；页面空态与 CTA 待 W3-2 落地。
 - ✅ **记录字段**：今日时间线以 `today.timeline[]` 为准（`id,type,type_label,method,method_label,pickup_name,pickup_relation,is_abnormal,recorded_at`）。
-- `[TBC]` **多孩子**：页面切换孩子后所有接送请求必须显式带 `student_id`；缺失且多孩返回 422，不静默回退默认孩子。
+- ✅ **多孩子**：首屏先拉 `GET /parent/home/overview` 落盘 `current_student`，其余请求显式带 `student_id`；拿不到当前孩子时展示错误态，不静默回退默认孩子（W3-2 落地）。
+- ✅ **成长记录入口**：overview 不提供成长记录 id，已接走后按当日 `GET /parent/growth/feed?student_id&year&month` 查当天第一条记录，进 `12-growth-detail?id=<record>`；当天没有记录时提示「今天还没有成长记录」并停留本页，不退化成成长 tab（W3-2 落地，降级口径）。
 
 ## 9. 验收标准
 
@@ -107,7 +108,7 @@
 - [ ] AC3：away/done 两态文案与时间正确；done 码失效并显示成长记录入口。
 - [ ] AC4：更换/去指定打开 sheet；已通过授权人可选；选定后姓名/关系更新；旧码失效。
 - [ ] AC5：未指定/无授权不显示码；给出对应 CTA。
-- [ ] AC6：接送码 → 18；接送管理 → 19；成长记录 → 12。
+- [ ] AC6：接送码 → 18；接送管理 → 19；成长记录 → `12-growth-detail?id=<record>`（当天无记录时提示并停留 17）。
 - [ ] AC7：无公开/积分/星星/排行；无「老师已阅」。
 - [ ] AC8：今日状态与 `GET /parent/pickup/today` 对齐：`not_arrived/in_park/picked_up` 分别渲染「未入园/在园中/已接走」；在园时长取 `in_park_minutes`；放学时刻取 `pickup_deadline`。
 - [ ] AC9：多孩子页面切换孩子后请求显式带 `student_id`；缺失时不得静默展示默认孩子数据。
@@ -121,6 +122,7 @@
 | Q3 | 刷新语义 | 一次有效 | ✅ 已收口：同人刷新复用同码；重新指定作废旧码 |
 | Q4 | 授权人筛选 | 指定抽屉 | ✅ 已收口：`valid=1` |
 | Q5 | 记录字段 | 时间线 | ✅ 已收口：`today.timeline[]` |
+| Q6 | 多孩子首屏 | 数据归属 | ✅ 已收口：overview 先行落盘，再带 `student_id` 拉 today/designation/valid/records |
 
 ## 11. 证据
 

@@ -1,24 +1,39 @@
 <script setup>
+/**
+ * 接送二维码
+ *
+ * 只消费 GET /parent/pickup/qrcode 的 state：
+ *   not_designated / auth_invalid / active / verified
+ * 不再轮询接送记录反推「是否已核验」——核验结果由服务端 state 直接给出。
+ */
 import { ref, computed, nextTick, getCurrentInstance } from "vue"
 import { onLoad, onShow, onHide, onUnload } from "@dcloudio/uni-app"
 import qrcode from "qrcode-generator"
 import { ensureLogin } from "@/utils/login"
-import { getCurrentStudentId } from "@/utils/currentStudent"
+import { resolvePickupStudentId } from "@/utils/pickupStudent"
 import { relationLabel } from "@/utils/relation"
-import { fetchDesignatedPerson, fetchPickupQRCode, fetchPickupRecords } from "@/api/parent-pickup"
-import { formatClock } from "@/utils/time"
+import { isDisplayableMediaUrl } from "@/utils/pickup.mjs"
+import { fetchPickupQRCode } from "@/api/parent-pickup"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
-const onMediaError = createMediaErrorHandler(() => (loadData()))
+const onMediaError = createMediaErrorHandler(() => loadData())
 
 const instance = getCurrentInstance()
 const qrData = ref({})
+const state = ref("")
 const loading = ref(false)
 const refreshing = ref(false)
 const error = ref("")
 const nowTick = ref(Date.now())
 const expireAtMs = ref(0)
-// 老师核验后本码会失效，但接口没有「核验状态」字段；用当天接送记录里的接走节点反推。
-const verified = ref(null)
+
+const QR_STATES = ["not_designated", "auth_invalid", "active", "verified"]
+const STATE_LABELS = {
+  not_designated: "未指定接走人",
+  auth_invalid: "授权已失效",
+  active: "有效",
+  verified: "已核验"
+}
+
 // 画布逻辑尺寸（px）；显示尺寸由 CSS 的 rpx 控制
 const QR_SIZE = 200
 // canvas 绘制 API 不接受 CSS 变量；这两个值与 token 的白色卡片 / text-primary 对齐。
@@ -26,16 +41,12 @@ const QR_BG = "#FFFFFF"
 const QR_INK = "#1E293B"
 let firstShow = true
 let expiryTimer = 0
-let verifyTimer = 0
 
 const isExpired = computed(() => expireAtMs.value > 0 && nowTick.value >= expireAtMs.value)
-const noCredential = computed(() => error.value.includes("请先指定") || error.value === "未获取到接送凭证")
-const statusLabel = computed(() =>
-  verified.value ? "已核验" : refreshing.value ? "刷新中" : isExpired.value ? "已过期" : "有效"
-)
-const statusClass = computed(() =>
-  verified.value ? "is-success" : refreshing.value ? "is-info" : isExpired.value ? "is-danger" : "is-success"
-)
+const isVerified = computed(() => state.value === "verified")
+const isActive = computed(() => state.value === "active")
+const statusLabel = computed(() => (refreshing.value ? "刷新中" : isExpired.value ? "已过期" : "有效"))
+const statusClass = computed(() => (refreshing.value ? "is-info" : isExpired.value ? "is-danger" : "is-success"))
 const studentName = computed(() => qrData.value.student?.name || "孩子")
 const personName = computed(() => qrData.value.person?.name || "待指定")
 // 关系统一走 utils/relation.js：兼容 9 个 code 与存量中文，未知值兜底「接走人」
@@ -47,6 +58,15 @@ const expireLabel = computed(() => {
   const text = formatDateTime(new Date(expireAtMs.value))
   return isExpired.value ? `已于 ${text} 过期` : `有效期至 ${text}`
 })
+const stateTitle = computed(() => qrData.value.state_label || STATE_LABELS[state.value] || "")
+// 契约的 photo 可能是未签名裸 key（响应签名白名单不含 photo），只有绝对 URL 才可渲染；
+// 其余退回首字占位，避免破图 + @error 触发整页重拉。
+const studentPhoto = computed(() =>
+  isDisplayableMediaUrl(qrData.value.student?.photo) ? qrData.value.student.photo : ""
+)
+const personPhoto = computed(() =>
+  isDisplayableMediaUrl(qrData.value.person?.photo) ? qrData.value.person.photo : ""
+)
 
 function formatDateTime(date) {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return ""
@@ -67,96 +87,38 @@ async function loadData(isRefresh = false) {
   error.value = ""
   try {
     await ensureLogin()
-    const studentId = getCurrentStudentId()
-    // 先查「今日接走人」：未指定时后端 qrcode 直接返回 422，会在 console 留下红色请求错误。
-    // 指定查询自身失败（网络/401/业务错）时不新增拦截，回退到原二维码流程，
-    // 否则一次临时故障就会被放大成「无法查看」。
-    const designation = await fetchDesignatedPerson(studentId).catch((err) => {
-      console.warn("[pickup-qrcode] designation query failed, falling back:", err?.message || err)
-      return null
-    })
-    if (designation && designation.data?.designated !== true) {
-      qrData.value = {}
-      expireAtMs.value = 0
-      error.value = "请先指定「今日接走人」"
-      return
-    }
-    const res = await fetchPickupQRCode(studentId)
-    const data = res.data || {}
-    if (!data.qr_code) {
-      qrData.value = {}
-      error.value = "未获取到接送凭证"
-      return
-    }
+    const sid = await resolvePickupStudentId()
+    if (!sid) throw new Error("请先选择孩子")
+    const res = await fetchPickupQRCode(sid, { silent: true })
+    const data = res?.data || {}
+    if (!QR_STATES.includes(data.state)) throw new Error("接送码状态异常，请稍后重试")
+    if (data.state === "active" && !data.qr_code) throw new Error("未获取到接送码")
     qrData.value = data
+    state.value = data.state
     const parsed = data.expire_at ? new Date(data.expire_at).getTime() : 0
     expireAtMs.value = Number.isNaN(parsed) ? 0 : parsed
     nowTick.value = Date.now()
-    await nextTick()
-    renderQR(data.qr_code)
-    if (isRefresh) {
-      verified.value = null
-      stopVerifyPolling()
-      uni.showToast({ title: "二维码已刷新", icon: "none" })
+    if (data.state === "active") {
+      await nextTick()
+      renderQR(data.qr_code)
     }
-    startVerifyPolling()
+    if (isRefresh && data.state === "active") {
+      uni.showToast({ title: "已重新获取接送码", icon: "none" })
+    }
   } catch (err) {
-    const msg = err?.message || "加载失败"
-    const friendly = msg.includes("参数") && msg.includes("指定")
-      ? "请先指定「今日接走人」"
-      : msg.includes("授权已失效") || msg.includes("Forbidden")
-        ? "所选接走人授权已失效，请重新指定"
-        : msg
+    const message = err?.message || "加载失败"
     if (isRefresh && qrData.value?.qr_code) {
-      uni.showToast({ title: friendly, icon: "none" })
+      // 刷新失败不把已有凭证抹掉，用户仍可继续出示当前这一张。
+      uni.showToast({ title: message, icon: "none" })
     } else {
       qrData.value = {}
+      state.value = ""
       expireAtMs.value = 0
-      error.value = friendly
+      error.value = message
     }
   } finally {
     loading.value = false
     refreshing.value = false
-  }
-}
-
-function localDateKey(date) {
-  const pad = (n) => String(n).padStart(2, "0")
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-}
-
-async function checkVerified() {
-  if (verified.value || !qrData.value?.qr_code || isExpired.value) return
-  try {
-    const sid = getCurrentStudentId()
-    const res = await fetchPickupRecords({ student_id: sid || undefined })
-    const today = localDateKey(new Date())
-    const outs = (res.data?.list || [])
-      .filter((r) => r.date === today && Number(r.type) === 2)
-      .sort((a, b) => new Date(b.recorded_at) - new Date(a.recorded_at))
-    if (!outs.length) return
-    const latest = outs[0]
-    verified.value = {
-      time: formatClock(latest.recorded_at),
-      name: latest.pickup_name || "接送人未记录"
-    }
-    stopVerifyPolling()
-    uni.showToast({ title: "老师已核验", icon: "none" })
-  } catch (err) {
-    // 轮询失败保持“有效”，不打断家长当前的使用；下一轮继续。
-  }
-}
-
-function startVerifyPolling() {
-  if (verifyTimer || verified.value || !qrData.value?.qr_code) return
-  checkVerified()
-  verifyTimer = setInterval(checkVerified, 5000)
-}
-
-function stopVerifyPolling() {
-  if (verifyTimer) {
-    clearInterval(verifyTimer)
-    verifyTimer = 0
   }
 }
 
@@ -191,8 +153,17 @@ function refresh() {
   loadData(true)
 }
 
-function goDesignate() {
+function goAuthorized() {
   uni.navigateTo({ url: "/pages/pickup/authorized" })
+}
+
+function goHome() {
+  const pages = getCurrentPages()
+  if (pages.length > 1) {
+    uni.navigateBack()
+    return
+  }
+  uni.switchTab({ url: "/pages/pickup/index" })
 }
 
 onLoad(() => {
@@ -207,7 +178,7 @@ onShow(() => {
     }, 30000)
   }
   // 首次 onShow 紧跟在 onLoad 后面，不重复请求；从授权人页返回时重新拉取，
-  // 否则换了接走人，页面仍显示旧凭证。
+  // 否则换了接走人/老师已核验，页面仍显示旧状态。
   if (firstShow) {
     firstShow = false
     return
@@ -220,7 +191,6 @@ onHide(() => {
     clearInterval(expiryTimer)
     expiryTimer = 0
   }
-  stopVerifyPolling()
 })
 
 onUnload(() => {
@@ -228,7 +198,6 @@ onUnload(() => {
     clearInterval(expiryTimer)
     expiryTimer = 0
   }
-  stopVerifyPolling()
 })
 </script>
 
@@ -251,54 +220,69 @@ onUnload(() => {
       <view class="sk sk-line sk-line--short" />
     </view>
 
+    <!-- 网络/业务失败：独立错误态，不伪装成「未指定」 -->
+    <template v-else-if="error">
+      <view class="state-panel">
+        <view class="state-orb state-orb--danger"><text>!</text></view>
+        <text class="state-title">接送码加载失败</text>
+        <text class="state-copy">{{ error }}</text>
+        <button class="primary-btn" @click="loadData(false)">重试</button>
+        <text class="text-btn" @click="goHome">返回接送首页</text>
+      </view>
+      <view class="usage-card">
+        <text class="usage-title">使用说明</text>
+        <view class="usage-row">
+          <text class="usage-num">1</text>
+          <text class="usage-text">接孩子时向老师出示此二维码</text>
+        </view>
+        <view class="usage-row">
+          <text class="usage-num">2</text>
+          <text class="usage-text">老师核验后立即失效，不能重复使用</text>
+        </view>
+        <view class="usage-row">
+          <text class="usage-num">3</text>
+          <text class="usage-text">凭证当日有效，换人后旧码会自动失效</text>
+        </view>
+      </view>
+    </template>
+
     <!-- 未指定今日接走人 -->
-    <view v-else-if="noCredential" class="state-panel">
+    <view v-else-if="state === 'not_designated'" class="state-panel">
       <view class="state-orb"><text>码</text></view>
-      <text class="state-title">还没有接送凭证</text>
-      <text class="state-copy">请先指定今日接走人，指定后即可获取二维码</text>
-      <button class="primary-btn" @click="goDesignate">去指定今日接走人</button>
+      <text class="state-title">{{ stateTitle }}</text>
+      <text class="state-copy">请先指定今日接走人，指定后即可获取接送码</text>
+      <button class="primary-btn" @click="goAuthorized">去指定今日接走人</button>
     </view>
 
-    <!-- 失败 -->
-    <view v-else-if="error" class="state-panel">
+    <!-- 今日接走人授权失效 -->
+    <view v-else-if="state === 'auth_invalid'" class="state-panel">
       <view class="state-orb state-orb--danger"><text>!</text></view>
-      <text class="state-title">凭证加载失败</text>
-      <text class="state-copy">{{ error }}</text>
-      <button class="primary-btn" @click="loadData(false)">重试</button>
-      <button class="outline-btn" @click="goDesignate">更换今日接走人</button>
-      <text class="text-btn" @click="goDesignate">去指定今日接走人</text>
+      <text class="state-title">{{ stateTitle }}</text>
+      <text class="state-copy">今天的接走人授权已失效，请重新指定一位有效授权人</text>
+      <button class="primary-btn" @click="goAuthorized">去重新指定</button>
     </view>
 
-    <!-- 加载/网络失败时仍保留使用说明；未指定接走人不显示 -->
-    <view v-if="loading || (error && !noCredential)" class="usage-card">
-      <text class="usage-title">使用说明</text>
-      <view class="usage-row">
-        <text class="usage-num">1</text>
-        <text class="usage-text">接孩子时向老师出示此二维码</text>
-      </view>
-      <view class="usage-row">
-        <text class="usage-num">2</text>
-        <text class="usage-text">老师核验后立即失效，不能重复使用</text>
-      </view>
-      <view class="usage-row">
-        <text class="usage-num">3</text>
-        <text class="usage-text">凭证当日 23:59 过期，换人或过期后请刷新</text>
-      </view>
+    <!-- 已核验：不展示二维码 -->
+    <view v-else-if="isVerified" class="state-panel">
+      <view class="state-orb state-orb--success"><text>✓</text></view>
+      <text class="state-title">{{ stateTitle }}</text>
+      <text class="state-copy">{{ studentName }} 已被接走，本码已失效</text>
+      <button class="primary-btn" @click="goHome">返回接送首页</button>
     </view>
 
-    <!-- 凭证卡 -->
-    <template v-else-if="qrData.qr_code">
+    <!-- 有效凭证 -->
+    <template v-else-if="isActive">
       <view class="pass-card" :class="{ 'is-expired': isExpired }">
         <view class="pass-head">
-          <text class="pass-kicker">接送凭证</text>
+          <text class="pass-kicker">接送码</text>
           <text class="status-pill" :class="statusClass">{{ statusLabel }}</text>
         </view>
-        <text class="pass-title">{{ studentName }}的接送二维码</text>
+        <text class="pass-title">{{ studentName }}的接送码</text>
 
         <view class="person-row">
           <view class="person-item">
             <view class="avatar">
-              <image @error="onMediaError" v-if="qrData.student?.photo" :src="qrData.student.photo" class="avatar-img" mode="aspectFill" />
+              <image @error="onMediaError" v-if="studentPhoto" :src="studentPhoto" class="avatar-img" mode="aspectFill" />
               <text v-else>{{ studentInitial }}</text>
             </view>
             <text class="person-name">{{ studentName }}</text>
@@ -307,7 +291,7 @@ onUnload(() => {
           <text class="person-arrow">→</text>
           <view class="person-item">
             <view class="avatar avatar--person">
-              <image @error="onMediaError" v-if="qrData.person?.photo" :src="qrData.person.photo" class="avatar-img" mode="aspectFill" />
+              <image @error="onMediaError" v-if="personPhoto" :src="personPhoto" class="avatar-img" mode="aspectFill" />
               <text v-else>{{ personInitial }}</text>
             </view>
             <text class="person-name">{{ personName }}</text>
@@ -323,33 +307,24 @@ onUnload(() => {
 
         <view class="qr-panel">
           <canvas canvas-id="pickupQr" id="pickupQr" class="qr-canvas" />
-          <view v-if="isExpired && !verified" class="qr-mask">
+          <view v-if="isExpired" class="qr-mask">
             <text class="qr-mask-text">已过期 · 刷新后可用</text>
           </view>
-          <view v-if="refreshing && !verified" class="qr-mask qr-mask--refresh">
+          <view v-if="refreshing" class="qr-mask qr-mask--refresh">
             <view class="spinner" />
-          </view>
-          <view v-if="verified" class="qr-mask qr-mask--verified">
-            <text class="qr-mask-check">✓</text>
-            <text class="qr-mask-text">已核验</text>
           </view>
         </view>
 
-        <text class="expiry" :class="{ danger: isExpired && !verified }">{{ verified ? `已核验 · ${verified.time} 由${verified.name}接走` : expireLabel }}</text>
-        <text class="pass-tip">{{ verified ? "老师已核验，本码已失效" : "请向老师出示此码，核验后一次有效" }}</text>
+        <text class="expiry" :class="{ danger: isExpired }">{{ expireLabel }}</text>
+        <text class="pass-tip">请向老师出示此码，核验后一次有效</text>
       </view>
 
-      <view v-if="verified" class="verified-note">
-        <text class="verified-check">✓</text>
-        <text>今日接送已完成，可安心接孩子</text>
-      </view>
-
-      <view v-else class="actions">
+      <view class="actions">
         <text v-if="isExpired" class="refresh-hint">刷新后即可继续使用</text>
         <button class="primary-btn" :disabled="refreshing" @click="refresh">
-          {{ refreshing ? "刷新中…" : "刷新二维码" }}
+          {{ refreshing ? "刷新中…" : "刷新接送码" }}
         </button>
-        <button class="outline-btn" @click="goDesignate">更换今日接走人</button>
+        <button class="outline-btn" @click="goAuthorized">更换今日接走人</button>
       </view>
 
       <view class="usage-card">
@@ -364,7 +339,7 @@ onUnload(() => {
         </view>
         <view class="usage-row">
           <text class="usage-num">3</text>
-          <text class="usage-text">凭证当日 23:59 过期，换人或过期后请刷新</text>
+          <text class="usage-text">凭证当日有效，换人后旧码会自动失效</text>
         </view>
       </view>
     </template>
@@ -579,50 +554,6 @@ onUnload(() => {
   background: $color-bg-card;
 }
 
-.qr-mask--verified {
-  flex-direction: column;
-  gap: $spacing-sm;
-  background: rgba(255, 250, 240, 0.94);
-}
-
-.qr-mask-check {
-  width: 88rpx;
-  height: 88rpx;
-  border-radius: $border-radius-full;
-  background: $color-semantic-success;
-  color: $color-text-on-brand;
-  font-size: 52rpx;
-  line-height: 88rpx;
-  text-align: center;
-}
-
-.qr-mask--verified .qr-mask-text {
-  padding: 0;
-  background: transparent;
-  box-shadow: none;
-  color: $color-semantic-success-strong;
-  font-size: $typography-font-size-lg;
-}
-
-.verified-note {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10rpx;
-  margin-top: 28rpx;
-  padding: $spacing-lg;
-  border-radius: $component-card-radius;
-  background: $color-semantic-success-bg;
-  color: $color-semantic-success-strong;
-  font-size: $typography-font-size-sm;
-  font-weight: $typography-font-weight-semibold;
-}
-
-.verified-check {
-  font-size: $typography-font-size-lg;
-  font-weight: $typography-font-weight-bold;
-}
-
 .spinner {
   width: 40rpx;
   height: 40rpx;
@@ -778,6 +709,11 @@ onUnload(() => {
 .state-orb--danger {
   background: $color-semantic-danger-bg;
   color: $color-semantic-danger;
+}
+
+.state-orb--success {
+  background: $color-semantic-success-bg;
+  color: $color-semantic-success-strong;
 }
 
 .state-title {

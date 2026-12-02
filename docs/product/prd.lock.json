@@ -602,7 +602,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-17-pickup.md",
-        "hash": "2beee2ac6578dbb4b729e8a75bbe0996b15480d43fb4f9e8b762d863a0da2d82"
+        "hash": "06434c7ed971cb7ae8161d5d1dc24a98f1358b5fd5181df6879777dc7f3aed78"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "ed11df43849cd3da9d93a49a656d6dfcee3054ab577d6f86bdc20a68aae36b71"
@@ -616,7 +616,7 @@
         "no-auth"
       ],
       "reviewedAt": "2026-12-02",
-      "reason": "W3-1 接送契约+后端：today 聚合、QR 四态、valid=1、expire_at、编辑重审、删除级联、多孩子严格 student_id；短信按 #162 标 GAP"
+      "reason": "PR #274 review：成长入口改 12-growth-detail?id，记录当天无记录降级"
     },
     "parent/18-pickup-qrcode": {
       "scope": "v1",
@@ -632,7 +632,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-18-pickup-qrcode.md",
-        "hash": "158e177d31552b89c297f75108cf63f3732b8313e2fff63c3afd1fd28e011915"
+        "hash": "fe9044e673f5a9c0cb22e1692d94833df221ad471183f4c9f7c001022a7cd0ae"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "ed11df43849cd3da9d93a49a656d6dfcee3054ab577d6f86bdc20a68aae36b71"
@@ -641,7 +641,7 @@
         "default"
       ],
       "reviewedAt": "2026-12-02",
-      "reason": "W3-1 接送契约+后端：today 聚合、QR 四态、valid=1、expire_at、编辑重审、删除级联、多孩子严格 student_id；短信按 #162 标 GAP"
+      "reason": "PR #274 review：补 photo 裸 key 回退说明"
     },
     "parent/19-pickup-authorized": {
       "scope": "v1",
@@ -657,7 +657,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-19-pickup-authorized.md",
-        "hash": "51d79be707bc9d1985e54b35011751b71aebd955e492cc8105b53bcdc63fcda9"
+        "hash": "e54149186ee6da690e7832a19485fe11d6b864f8abc90d4e8c775cb084249cd3"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "ed11df43849cd3da9d93a49a656d6dfcee3054ab577d6f86bdc20a68aae36b71"
@@ -671,7 +671,7 @@
         "history"
       ],
       "reviewedAt": "2026-12-02",
-      "reason": "W3-1 接送契约+后端：today 聚合、QR 四态、valid=1、expire_at、编辑重审、删除级联、多孩子严格 student_id；短信按 #162 标 GAP"
+      "reason": "w3-2 落地：全量列表、详情、编辑/删除/重新提交；历史 tab 标记后续切片"
     },
     "parent/20-pickup-authorized-create": {
       "scope": "v1",
@@ -687,7 +687,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-20-pickup-authorized-create.md",
-        "hash": "c35b389723d38c2eeb0b43a8cb76663c5fda01f43f59000183d63da5deea3228"
+        "hash": "55e18d6452dc74a45a0c75dc76a85a3cecd748a2c7f9c34a1478464a7e2ba897"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "ed11df43849cd3da9d93a49a656d6dfcee3054ab577d6f86bdc20a68aae36b71"
@@ -697,7 +697,7 @@
         "edit"
       ],
       "reviewedAt": "2026-12-02",
-      "reason": "W3-1 接送契约+后端：today 聚合、QR 四态、valid=1、expire_at、编辑重审、删除级联、多孩子严格 student_id；短信按 #162 标 GAP"
+      "reason": "PR #274 review：授权范围默认值改为 2 开 3 关，与后端/DNA 对齐"
     },
     "parent/08-leave-index": {
       "scope": "v1",
