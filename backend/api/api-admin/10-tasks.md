@@ -94,6 +94,7 @@
 - `target_student_id` / `allow_public` / `allow_late_submission` / `star_goal` / `description` / `requirements` 用**指针**语义：缺省 = 保留原值；`requirements: []` = 清空提交要求。老客户端不传 `allow_public` 不会把公开悄悄关掉并批量撤回，不传 `description` / `requirements` 也不会清空已有说明/要求，不传 `allow_late_submission` 不会重置补交开关。
 - `requirements` 为字符串数组，空白/纯空白条目 → **422**；详情始终返回数组（`[]` 表示无要求）。
 - `learning_link` 缺省或空 = 保留原值；原值也为空 → 422「学习关联必填」。
+- `title` / `learning_link` 的结构变化判定对请求值与当前值使用相同的 `TrimSpace` 语义；历史值带首尾空白时，表单回传归一化后的相同内容不算结构修改，不会挡住说明/状态更新。
 - `recognition_ritual` / `star_scope` 空串 = 保留原值。
 - **有提交后**只允许 `description` / `requirements` / `allow_public` / `allow_late_submission`（`status` 不受限）：
   `title`、`learning_link`、`frequency`、起止日期、`class_id`、`target_student_id`、`star_scope`、`star_goal` 任一变化 → **422**
@@ -123,6 +124,7 @@
     {
       "id": 1,
       "title": "每日阅读10分钟",
+      "requirements": ["每天阅读10分钟", "上传一张阅读照片"],
       "class_name": "小一班",
       "class_id": 1,
       "learning_link": "延续本周班级的春天主题",

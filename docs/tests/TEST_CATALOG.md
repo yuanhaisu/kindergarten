@@ -890,6 +890,9 @@
 | TC-NEW-TSK-0156 | 老师更新契约最小安全字段 | P0 | FUNC | ✅ `TestTaskC5T1TeacherUpdateMinimalSafeFields` + HTTP binding：省略标题/学习关联/目标幼儿保留原值，显式 0 才改班级任务 |
 | TC-NEW-TSK-0157 | 管理端标题/学习关联锁定态 | P0 | FUNC | ✅ `lockedFieldsForTask`：独立任务有提交、活动有/无提交分别锁定并给出准确文案；模板输入框同步禁用 |
 | TC-NEW-TSK-0158 | 汇总回应锁内重算周期 | P0 | FUNC | ✅ `TestTaskC5T1BatchRespondRecomputesPeriodAfterTaskLock`：管理端结束与汇总回应并发时按锁后 end_date 周期处理 |
+| TC-NEW-TSK-0159 | once 截止后补交读侧一致 | P0 | FUNC | ✅ `TestTaskC5T1OnceLateSubmissionVisibleAcrossParentSurfaces`：家长列表/详情/首页不再误报待提交，老师 pending 可见 |
+| TC-NEW-TSK-0160 | 历史空白不误触结构冻结 | P0 | FUNC | ✅ `TestTaskC5T1AdminHistoricalWhitespaceDoesNotLockSafeUpdates`：已有提交时仅改说明/结束成功，标题/学习关联历史原值保留 |
+| TC-NEW-TSK-0161 | admin 任务类型与请求体字段同步 | P0 | Contract | ✅ `taskUpdateBody.test.ts`：创建/更新/活动体支持 allow_late_submission，更新体支持 requirements，TaskItem/TaskDetail 返回双字段 |
 
 ## 班级相册（ALB）— 老师端班级相册
 

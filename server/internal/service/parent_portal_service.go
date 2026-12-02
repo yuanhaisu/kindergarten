@@ -2771,15 +2771,18 @@ func taskIsActive(t *domain.ParentTask, now time.Time) bool {
 
 // taskPeriodCheckin 返回该孩子在当前周期内的提交（不存在时 found=false）。
 //
-// 周期口径与提交校验一致：daily 当天、weekly 滚动 7 天、once 整条任务。
+// daily/weekly 按统一周期区间过滤；once 不按日期过滤，每任务每孩子最多一条，
+// 由 TaskCheckInState 保证。这样截止后补交的 once 不会因 date=today 落在原 start..end 之外而误报未提交。
 // 列表用同一次查询同时得出「已提交」与「已回应」，避免两次读之间的状态漂移。
 func taskPeriodCheckin(
 	ctx context.Context, db *gorm.DB, t *domain.ParentTask, studentID uint64, now time.Time,
 ) (domain.TaskCheckIn, bool, error) {
 	q := db.WithContext(ctx).Model(&domain.TaskCheckIn{}).Where("task_id = ? AND student_id = ?", t.ID, studentID)
-	periodStart, periodEnd := taskPeriodRange(t, now)
-	q = q.Where("date >= ? AND date <= ?",
-		periodStart.In(shanghaiLoc()).Format("2006-01-02"), periodEnd.In(shanghaiLoc()).Format("2006-01-02"))
+	if t.Frequency == domain.TaskFrequencyDaily || t.Frequency == domain.TaskFrequencyWeekly {
+		periodStart, periodEnd := taskPeriodRange(t, now)
+		q = q.Where("date >= ? AND date <= ?",
+			periodStart.In(shanghaiLoc()).Format("2006-01-02"), periodEnd.In(shanghaiLoc()).Format("2006-01-02"))
+	}
 	var c domain.TaskCheckIn
 	// 查询失败必须上报：静默当成「本周期未提交」会让家长看到可点的提交入口，
 	// 点下去拿到 422，而实际只是查询失败——把故障伪装成了业务规则。

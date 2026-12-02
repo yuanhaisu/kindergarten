@@ -1444,7 +1444,8 @@
           "TC-PRN-TSK-006",
           "TC-NEW-TSK-0147",
           "TC-NEW-TSK-0148",
-          "TC-NEW-TSK-0152"
+          "TC-NEW-TSK-0152",
+          "TC-NEW-TSK-0159"
         ]
       }
     },
@@ -1535,7 +1536,8 @@
           "TC-NEW-TSK-0147",
           "TC-NEW-TSK-0148",
           "TC-NEW-TSK-0149",
-          "TC-NEW-TSK-0152"
+          "TC-NEW-TSK-0152",
+          "TC-NEW-TSK-0159"
         ]
       }
     },
@@ -2630,7 +2632,9 @@
           "TC-NEW-TSK-0154",
           "TC-NEW-TSK-0155",
           "TC-NEW-TSK-0156",
-          "TC-NEW-TSK-0157"
+          "TC-NEW-TSK-0157",
+          "TC-NEW-TSK-0160",
+          "TC-NEW-TSK-0161"
         ]
       }
     }

@@ -294,7 +294,7 @@ func activityTaskUpdates(task domain.ParentTask, updates map[string]any) map[str
 		switch key {
 		case "title":
 			if v, ok := value.(string); ok {
-				changed = v != task.Title
+				changed = v != strings.TrimSpace(task.Title)
 			}
 		case "description":
 			if v, ok := value.(string); ok {
@@ -302,7 +302,7 @@ func activityTaskUpdates(task domain.ParentTask, updates map[string]any) map[str
 			}
 		case "learning_link":
 			if v, ok := value.(string); ok {
-				changed = v != task.LearningLink
+				changed = v != strings.TrimSpace(task.LearningLink)
 			}
 		case "allow_public":
 			if v, ok := value.(bool); ok {

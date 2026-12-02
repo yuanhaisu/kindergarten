@@ -265,10 +265,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-21-tasks.md",
-        "hash": "7402581e1419b18eb4127d0ac38fdd8e965fcbe393ccbabbd5c422b33d6e2781"
+        "hash": "d1a51c170f47e9ee92853fc484e06c21faa19aaa437e4ccea4c75e122cd8a2ad"
       },
       "contracts": {
-        "backend/api/api-parent/06-task.md": "8599665bc3978e7e11b6ffb4b35642f08226d20845b53445e7be84139f6c4e1d"
+        "backend/api/api-parent/06-task.md": "fde1de323156ace46703f37cb6133055946f6731b09436be331812b1be023625"
       },
       "states": [
         "default",
@@ -277,7 +277,7 @@
         "duoduo"
       ],
       "reviewedAt": "2026-12-02",
-      "reason": "C5-T1 late 周期锚点与跨端口径修复"
+      "reason": "C5-T1 once 补交读侧口径修复"
     },
     "parent/22-tasks-detail": {
       "scope": "v1",
@@ -293,10 +293,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-22-tasks-detail.md",
-        "hash": "ccf947361d6509122248ecd4b84bbf34cb0e19cb75c676be01870ceefb984f84"
+        "hash": "f5283cc32b4b3f0c038abfa1d1019b176c33a46a939ab11d48f9c73200abe34c"
       },
       "contracts": {
-        "backend/api/api-parent/06-task.md": "8599665bc3978e7e11b6ffb4b35642f08226d20845b53445e7be84139f6c4e1d"
+        "backend/api/api-parent/06-task.md": "fde1de323156ace46703f37cb6133055946f6731b09436be331812b1be023625"
       },
       "states": [
         "default",
@@ -316,7 +316,7 @@
         "late-waiting"
       ],
       "reviewedAt": "2026-12-02",
-      "reason": "C5-T1 late 周期锚点与跨端口径修复"
+      "reason": "C5-T1 once 补交读侧口径修复"
     },
     "teacher/10-tasks-detail": {
       "scope": "v1",
@@ -383,7 +383,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-10a-tasks-create.md",
-        "hash": "1e1a1f9fc058c2fd9617d885121d366a91ee89e4c5fd8715b5d4f60321ff5074"
+        "hash": "57c018678e2940cc80f81ecd4c954100ae8075188458d002b4825d686835a053"
       },
       "contracts": {
         "backend/api/api-teacher/09-class-and-tasks.md": "6d65592d868bd84648d1d2f0a15cd6caaf64b7eb3c715cf87d442faec23469bd"
@@ -403,7 +403,7 @@
         "late"
       ],
       "reviewedAt": "2026-12-02",
-      "reason": "C5-T1 更新 DTO 与管理端锁定态"
+      "reason": "C5-T1 历史空白归一化与 admin 类型契约"
     },
     "teacher/01-growth-create": {
       "scope": "v1",
