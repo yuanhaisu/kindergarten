@@ -363,6 +363,7 @@ import {
 } from '~/api/tasks'
 import { getClasses } from '~/api/classes'
 import {
+  activityFormStateFromDetails,
   buildActivityUpdateBody,
   buildTaskListRows,
   buildTaskUpdateBody,
@@ -836,11 +837,12 @@ async function openEditActivity(row: TaskListRow) {
     if (seq !== editSeq) return
     const detailData = details[0]
     const hasSubmissions = details.some((detail) => detail.submission_count > 0)
+    const activityState = activityFormStateFromDetails(details)
     mode.value = 'edit-activity'
     editingActivityId.value = row.activityId
     editingTaskId.value = 0
     resetForm()
-    editingActivityClasses.value = row.classNames
+    editingActivityClasses.value = activityState.classNames
     fillFromDetail(detailData)
     // 活动结构位始终整组维护；组内任一任务有提交时，标题/学习关联也随结构冻结。
     const lock = lockedFieldsForTask({
@@ -850,16 +852,13 @@ async function openEditActivity(row: TaskListRow) {
     structureLocked.value = lock.structureLocked
     contentLocked.value = lock.contentLocked
     lockReason.value = lock.lockReason
-    // 取本班任务自身状态，而不是组行的聚合状态：混合状态时组行会显示「进行中」，
-    // 拿它当初始值再回传就会把已结束的班重新打开。
-    activityStatus.value = detailData.status
-    originalActivityStatus.value = detailData.status
-    activityStatusMixed.value = new Set((row.children ?? []).map((t) => t.status)).size > 1
-    // 公开开关是组级效果：关闭会撤回**全部**班级任务的公开内容。
-    // 单个任务允许单独改 allow_public（契约允许），所以组内可能不一致——
-    // 以「整组是否全公开」为基线，混合组不会因为编辑标题就被整组撤回。
-    form.allow_public = row.allowPublic
-    activityAllowPublicBaseline.value = row.allowPublic
+    // 初始状态按整组派生：任一进行中即进行中；混合组不改状态时不会回传 status。
+    activityStatus.value = activityState.status
+    originalActivityStatus.value = activityState.status
+    activityStatusMixed.value = activityState.statusMixed
+    // 公开开关同样以整组为基线，避免只根据当前页把混合组归一。
+    form.allow_public = activityState.allowPublic
+    activityAllowPublicBaseline.value = activityState.allowPublic
     dialogVisible.value = true
   } catch (e: unknown) {
     // 同 openEditTask：陈旧的失败提示不应覆盖用户当前操作

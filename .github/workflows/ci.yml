@@ -352,6 +352,9 @@ jobs:
             TestTaskC5T1EffectiveEndTimezoneBoundary \
             TestTaskC5T1TeacherEditFreeze \
             TestTaskC5T1TeacherUpdateMinimalSafeFields \
+            TestTaskC5T1TeacherMinimalUpdateAllowsInactiveHistoricalTarget \
+            TestTaskC5T1TeacherOmittedTitleAndLinkPreserveHistoricalWhitespace \
+            TestTaskC5T1TeacherUpdateMapsLockConflict \
             TestTaskC5T1TeacherStructuralEditRacesFirstSubmission \
             TestTaskC5T1BatchRespondRecomputesPeriodAfterTaskLock \
             TestTaskC5T1AdminEditFreeze \

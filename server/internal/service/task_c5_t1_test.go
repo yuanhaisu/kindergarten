@@ -592,12 +592,81 @@ func TestTaskC5T1AdminHistoricalWhitespaceDoesNotLockSafeUpdates(t *testing.T) {
 
 	status := int8(0)
 	update = f.adminUpdateReq(task)
+	update.LearningLink = ""
 	update.Status = &status
 	require.NoError(t, f.svcA.UpdateTask(ctx, testC5T1KG, testC5T1Admin, taskID, update, "", ""))
 	require.NoError(t, f.db.First(&task, taskID).Error)
 	assert.Zero(t, task.Status)
 	assert.Equal(t, "  历史标题  ", task.Title)
 	assert.Equal(t, "  历史关联  ", task.LearningLink)
+}
+
+func TestTaskC5T1TeacherMinimalUpdateAllowsInactiveHistoricalTarget(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+	task := f.createTeacherTask(t, testC5T1ChildA, nil, -1, 3)
+	require.NoError(t, f.db.Create(&domain.TaskCheckIn{
+		TaskID: task.ID, StudentID: testC5T1ChildA, UserID: testC5T1Parent,
+		Date: time.Now().In(shanghaiLoc()), Content: "已有提交",
+	}).Error)
+	require.NoError(t, f.db.Model(&domain.Student{}).Where("id = ?", testC5T1ChildA).Update("status", 0).Error)
+
+	description := "目标离园后仍可改说明"
+	err := f.svcT.UpdateTask(ctx, f.tc, task.ID, UpdateTeacherTaskInput{Description: &description})
+	require.NoError(t, err, "省略 target_student_id 时不得重新校验历史目标")
+	var current domain.ParentTask
+	require.NoError(t, f.db.First(&current, task.ID).Error)
+	assert.Equal(t, testC5T1ChildA, current.TargetStudentID)
+	assert.Equal(t, description, current.Description)
+}
+
+func TestTaskC5T1TeacherOmittedTitleAndLinkPreserveHistoricalWhitespace(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+	task := f.createTeacherTask(t, 0, nil, -1, 3)
+	require.NoError(t, f.db.Model(&domain.ParentTask{}).Where("id = ?", task.ID).Updates(map[string]any{
+		"title": "  历史标题  ", "learning_link": "  历史关联  ",
+	}).Error)
+	require.NoError(t, f.db.Create(&domain.TaskCheckIn{
+		TaskID: task.ID, StudentID: testC5T1ChildA, UserID: testC5T1Parent,
+		Date: time.Now().In(shanghaiLoc()), Content: "已有提交",
+	}).Error)
+
+	description := "省略标题与学习关联，只改说明"
+	err := f.svcT.UpdateTask(ctx, f.tc, task.ID, UpdateTeacherTaskInput{Description: &description})
+	require.NoError(t, err)
+	var current domain.ParentTask
+	require.NoError(t, f.db.First(&current, task.ID).Error)
+	assert.Equal(t, "  历史标题  ", current.Title)
+	assert.Equal(t, "  历史关联  ", current.LearningLink)
+	assert.Equal(t, description, current.Description)
+}
+
+func TestTaskC5T1TeacherUpdateMapsLockConflict(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+	task := f.createTeacherTask(t, 0, nil, -1, 3)
+
+	sqlDB, err := f.db.DB()
+	require.NoError(t, err)
+	conn, err := sqlDB.Conn(ctx)
+	require.NoError(t, err)
+	defer func() { _ = conn.Close() }()
+	teacherDB, err := gorm.Open(mysql.New(mysql.Config{Conn: conn}), &gorm.Config{})
+	require.NoError(t, err)
+	svcT := *f.svcT
+	svcT.db = teacherDB
+	require.NoError(t, teacherDB.Exec("SET SESSION innodb_lock_wait_timeout = 1").Error)
+
+	parentTx := f.db.WithContext(ctx).Begin()
+	require.NoError(t, parentTx.Error)
+	defer func() { _ = parentTx.Rollback() }()
+	var locked domain.ParentTask
+	require.NoError(t, parentTx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", task.ID).First(&locked).Error)
+
+	description := "锁冲突时应映射为可重试错误"
+	err = svcT.UpdateTask(ctx, f.tc, task.ID, UpdateTeacherTaskInput{Description: &description})
+	assert.ErrorIs(t, err, ErrTaskBusy)
 }
 
 func TestTaskC5T1ActivityAllowLateSubmission(t *testing.T) {

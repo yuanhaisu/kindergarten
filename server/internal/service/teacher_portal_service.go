@@ -3965,8 +3965,10 @@ func (s *TeacherPortalService) UpdateTask(ctx context.Context, tc *TeacherPortal
 		if !validTaskStarGoal(starGoal) {
 			return ErrTeacherInvalidParams
 		}
-		if err := validateTargetStudent(ctx, tx, tc.KindergartenID, tc.ClassID, targetStudentID); err != nil {
-			return ErrTeacherInvalidParams
+		if req.TargetStudentID != nil && *req.TargetStudentID != cur.TargetStudentID {
+			if err := validateTargetStudent(ctx, tx, tc.KindergartenID, tc.ClassID, *req.TargetStudentID); err != nil {
+				return ErrTeacherInvalidParams
+			}
 		}
 		starScope := strings.TrimSpace(req.StarScope)
 		if starScope == "" {
@@ -3993,7 +3995,7 @@ func (s *TeacherPortalService) UpdateTask(ctx context.Context, tc *TeacherPortal
 			return ErrTeacherInvalidParams
 		}
 		updates := map[string]any{}
-		if title != strings.TrimSpace(cur.Title) {
+		if req.Title != nil && title != strings.TrimSpace(cur.Title) {
 			updates["title"] = title
 		}
 		if description != cur.Description {
@@ -4002,7 +4004,7 @@ func (s *TeacherPortalService) UpdateTask(ctx context.Context, tc *TeacherPortal
 		if requirements != cur.Requirements {
 			updates["requirements"] = requirements
 		}
-		if learningLink != strings.TrimSpace(cur.LearningLink) {
+		if req.LearningLink != nil && learningLink != strings.TrimSpace(cur.LearningLink) {
 			updates["learning_link"] = learningLink
 		}
 		if targetStudentID != cur.TargetStudentID {
@@ -4090,6 +4092,9 @@ func (s *TeacherPortalService) UpdateTask(ctx context.Context, tc *TeacherPortal
 		}
 		return nil
 	})
+	if isTaskLockConflict(err) {
+		return ErrTaskBusy
+	}
 	return err
 }
 

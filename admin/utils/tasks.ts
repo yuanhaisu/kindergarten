@@ -190,6 +190,26 @@ export function buildTaskListRows(items: TaskItem[]): TaskListRow[] {
   })
 }
 
+export function activityFormStateFromDetails(
+  details: Pick<TaskDetail, 'class_name' | 'status' | 'allow_public'>[],
+): {
+  classNames: string[]
+  statusMixed: boolean
+  /** 任一进行中即进行中；整组已结束才为 0 */
+  status: number
+  /** 整组全部公开才为 true */
+  allowPublic: boolean
+} {
+  const classNames = [...new Set(details.map((detail) => detail.class_name).filter(Boolean))]
+  const statusMixed = new Set(details.map((detail) => detail.status)).size > 1
+  return {
+    classNames,
+    statusMixed,
+    status: details.some((detail) => detail.status === 1) ? 1 : 0,
+    allowPublic: details.length > 0 && details.every((detail) => detail.allow_public),
+  }
+}
+
 /**
  * 独立任务（`activity_id` 为空）才有单条删除/单条编辑语义：
  * 活动任务的 DELETE 与 unsafe 单条编辑都会被后端 422，整组操作走 /admin/task-activities。

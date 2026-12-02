@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  activityFormStateFromDetails,
   buildActivityUpdateBody,
   buildTaskUpdateBody,
   lockedFieldsForTask,
@@ -81,6 +82,28 @@ describe('taskFormSnapshotFromDetail', () => {
 
     expect(snap.recognition_ritual).toBe('sticker')
     expect(snap.star_scope).toBe('task')
+  })
+})
+
+describe('activityFormStateFromDetails', () => {
+  it('跨页整组混合状态：任一进行中即进行中，同时标记混合', () => {
+    const state = activityFormStateFromDetails([
+      detail({ class_name: '小一班', status: 0, allow_public: false }),
+      detail({ class_name: '小二班', status: 1, allow_public: true }),
+    ])
+    expect(state.classNames).toEqual(['小一班', '小二班'])
+    expect(state.statusMixed).toBe(true)
+    expect(state.status).toBe(1)
+    expect(state.allowPublic).toBe(false)
+  })
+
+  it('整组已结束：初始状态为已结束且不标记混合', () => {
+    const state = activityFormStateFromDetails([
+      detail({ class_name: '小一班', status: 0 }),
+      detail({ class_name: '小二班', status: 0 }),
+    ])
+    expect(state.statusMixed).toBe(false)
+    expect(state.status).toBe(0)
   })
 })
 

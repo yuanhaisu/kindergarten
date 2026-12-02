@@ -735,7 +735,7 @@ func (s *TaskService) UpdateTask(
 		if requirements != cur.Requirements {
 			updates["requirements"] = requirements
 		}
-		if learningLink != strings.TrimSpace(cur.LearningLink) {
+		if strings.TrimSpace(req.LearningLink) != "" && learningLink != strings.TrimSpace(cur.LearningLink) {
 			updates["learning_link"] = learningLink
 		}
 		if req.ClassID != cur.ClassID {
