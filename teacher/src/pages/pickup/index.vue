@@ -121,8 +121,9 @@ const emptyKind = computed(() =>
     : "all_picked"
 )
 
-const showOverview = computed(() => !loadError.value && !isPageEmpty.value)
-const showListHead = computed(() => showOverview.value && !loading.value)
+// 空态也必须保留概览与筛选：否则「全部」不可达，当天首位入园无法登记。
+const showOverview = computed(() => !loadError.value)
+const showListHead = computed(() => showOverview.value && !loading.value && !isPageEmpty.value)
 
 const manualSub = computed(() => {
   const student = manualStudent.value
@@ -596,7 +597,7 @@ onPullDownRefresh(loadPickup)
         <view class="state-icon"><text class="icon">&#xeb81;</text></view>
         <text v-if="emptyKind === 'no_arrival'" class="state-title">今天还没有孩子入园</text>
         <text v-else class="state-title">今天没有待接的孩子</text>
-        <text v-if="emptyKind === 'no_arrival'" class="state-desc">登记入园后，待接走的孩子会显示在这里</text>
+        <text v-if="emptyKind === 'no_arrival'" class="state-desc">切换「全部」筛选，找到孩子点「入园」即可登记</text>
         <text v-else class="state-desc">全部孩子已完成接送，下拉可刷新</text>
         <view class="state-btn" @click="goRecords">查看今日记录</view>
       </view>

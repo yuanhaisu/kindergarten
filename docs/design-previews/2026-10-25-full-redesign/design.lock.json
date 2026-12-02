@@ -348,12 +348,13 @@
     },
     "teacher/07-pickup-index": {
       "source": "teacher/src/pages/pickup/index.vue",
-      "sha256": "a3723b5e453839b32d471d5795a58f227ced8c3bd26a0a8cbb48229b7a7f2639",
-      "depsSha": "aecbab35f350e15811bbc7b987d01ba8b7abd182ea6bf2ef1109e867f8ab9935",
+      "sha256": "176858b24b3f84cf2c57e34170dc1244730d5ed6b35e0cfaa42924f22b1e5212",
+      "depsSha": "c0c66bf0b5651f47d415e86842e4659a50d99e42109dc4c5e26ed67ac8015ce0",
       "title": "接送管理",
       "tabbar": false,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "8087ae3"
+      "reviewedAt": "2026-12-02",
+      "codeCommit": "8087ae33-dirty",
+      "reason": "W3-4 P1：无人入园空态保留概览与筛选，修复「全部」→「入园」登记路径不可达；有意偏离原型空态隐藏筛选"
     },
     "teacher/08-pickup-records": {
       "source": "teacher/src/pages/pickup/records.vue",
