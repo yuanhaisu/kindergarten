@@ -363,6 +363,7 @@ import {
 } from '~/api/tasks'
 import { getClasses } from '~/api/classes'
 import {
+  buildActivityUpdateBody,
   buildTaskListRows,
   buildTaskUpdateBody,
   isStandaloneTask,
@@ -979,18 +980,23 @@ async function submitActivityEdit() {
   saving.value = true
   try {
     // 活动端点只接受安全字段 + status；结构位一律不发（后端对非空结构字段 422）。
-    // status 只在真的改过时发：活动组若存在「部分已结束」的混合状态，
-    // 无脑回传单选值会把已结束的班重新打开。
-    const body: ActivityUpdateBody = {
-      title: form.title.trim(),
-      description: form.description,
-      learning_link: form.learning_link.trim(),
-    }
-    // 与 status 同理：只有真的改过才回传，避免把混合组的公开状态整组归一
-    if (publicChanged) body.allow_public = nextAllowPublic
-    if (activityStatus.value !== originalActivityStatus.value) {
-      body.status = activityStatus.value
-    }
+    // 标题/学习关联也必须按差异发送：有提交后，回传未变化的结构字段会被冻结规则拒绝。
+    const origin = formBaseline.value
+    if (!origin) throw new Error('内部状态异常：缺少编辑基线，请重新打开活动')
+    const body: ActivityUpdateBody = buildActivityUpdateBody(
+      {
+        title: form.title,
+        description: form.description,
+        learning_link: form.learning_link,
+        allow_public: nextAllowPublic,
+        status: activityStatus.value,
+      },
+      {
+        ...origin,
+        allow_public: activityAllowPublicBaseline.value,
+        status: originalActivityStatus.value,
+      },
+    )
     const res = await updateActivity(editingActivityId.value, body)
     ElMessage.success(`已更新 ${res.updated_tasks} 条任务`)
     dialogVisible.value = false

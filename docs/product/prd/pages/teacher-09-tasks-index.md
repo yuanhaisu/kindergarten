@@ -115,6 +115,7 @@
 9. **汇总不受筛选影响**：`共 4 个任务 · 15 条待回应` 是班级总量；chip 计数是各视图任务数。
 10. **A 页面不出现星星/公开/积分/草稿**；也不出现「老师已阅」。
 11. **v1 无分页/搜索/下拉刷新**；列表一次取当前班级任务（契约支持分页，但设计不展示分页器）。
+12. **当前周期跨端一致**：允许补交且进行中时 daily/weekly 锚点为当前业务日期，否则为 `min(当前业务日期, end_date)`；once 使用完整任务周期。家长提交日期、家长当前周期、老师 `pending_period` 与周期汇总回应共用该口径。
 
 ## 8. 接口映射与缺口
 
@@ -131,7 +132,7 @@
 - **已决定（2026-11-29）：内部已阅按设计处理。** 契约 delta：`pending_responses` 只按 `response_id=0` 统计，`teacher_read_at` 不参与；标记已阅不减少列表待回应。契约当前写法（`response_id=0` 且 `teacher_read_at IS NULL`）需改。
 - **已决定（2026-11-29）：转班拆分补契约字段。** 需 `transferred_count`（或 `current_participant_count`），让列表显示当前在读 17 与「另 1 位已转班」；不能只用含转班的 `participant_count`。
 - **已决定（2026-11-29）：未绑定拆分补契约字段。** 需 `unsubmitted_only` / `unbound_count`，让卡脚显示「未提交 8 · 未绑定 3」；不能把未绑定混进未提交。
-- **C5-T1 已落地（#278）**：`allow_late_submission` 全链返回，`active/ended` 与 stats 使用统一有效结束公式；真实 MySQL 覆盖班级/个体与上海午夜边界（TC-NEW-TSK-0147/0148）。
+- **C5-T1 已落地（#278）**：`allow_late_submission` 全链返回，`active/ended` 与 stats 使用统一有效结束公式；真实 MySQL 覆盖班级/个体、上海午夜边界与 late daily/weekly 跨端周期锚点（TC-NEW-TSK-0147/0148/0152）。
 - `[TBC]` **frequency 枚举映射**：设计显示「每日/一次性/每周」；契约 `frequency` 码需与 `system-enums` 对齐。
 - `[TBC]` **筛选 0 条空态**：当前无文案，需产品确认。
 - `[TBC]` **返回无历史**：`backOrToast` 只 toast；生产是否固定回 02 工作台需确认。

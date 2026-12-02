@@ -3871,10 +3871,6 @@ func (s *TeacherPortalService) CreateTask(ctx context.Context, tc *TeacherPortal
 }
 
 func (s *TeacherPortalService) UpdateTask(ctx context.Context, tc *TeacherPortalContext, id uint64, req TeacherTaskInput) error {
-	var cur domain.ParentTask
-	if err := s.db.WithContext(ctx).Where("id = ? AND kindergarten_id = ? AND class_id = ?", id, tc.KindergartenID, tc.ClassID).First(&cur).Error; err != nil {
-		return ErrTeacherNotFound
-	}
 	if strings.TrimSpace(req.Title) == "" || strings.TrimSpace(req.LearningLink) == "" {
 		return ErrTeacherInvalidParams
 	}
@@ -3884,143 +3880,161 @@ func (s *TeacherPortalService) UpdateTask(ctx context.Context, tc *TeacherPortal
 	if req.Frequency != "" && !validTaskFrequency(domain.TaskFrequency(req.Frequency)) {
 		return ErrTeacherInvalidParams
 	}
-	// 未提供的可选字段一律沿用原值：用零值会让「只改标题」静默清零星星目标、
-	// 关掉公开并批量撤回已公开内容（与管理端同一口径，D12）。
-	starGoal := cur.StarGoal
-	if req.StarGoal != nil {
-		starGoal = *req.StarGoal
-	}
-	description := cur.Description
-	if req.Description != nil {
-		description = strings.TrimSpace(*req.Description)
-	}
-	requirements := cur.Requirements
-	if req.Requirements != nil {
-		if err := validateTaskRequirements(*req.Requirements); err != nil {
-			return ErrTeacherInvalidParams
-		}
-		reqsJSON, _ := json.Marshal(*req.Requirements)
-		requirements = string(reqsJSON)
-	}
-	allowPublic := cur.AllowPublic
-	if req.AllowPublic != nil {
-		allowPublic = *req.AllowPublic
-	}
-	allowLateSubmission := cur.AllowLateSubmission
-	if req.AllowLateSubmission != nil {
-		allowLateSubmission = *req.AllowLateSubmission
-	}
-	if !validTaskStarGoal(starGoal) {
-		return ErrTeacherInvalidParams
-	}
-	if err := validateTargetStudent(ctx, s.db, tc.KindergartenID, tc.ClassID, req.TargetStudentID); err != nil {
-		return ErrTeacherInvalidParams
-	}
-	starScope := strings.TrimSpace(req.StarScope)
-	if starScope == "" {
-		starScope = cur.StarScope
-	}
-	if starScope != domain.TaskStarScopeTask && starScope != domain.TaskStarScopeClass {
-		return ErrTeacherInvalidParams
-	}
-	ritual := strings.TrimSpace(req.RecognitionRitual)
-	if ritual == "" {
-		ritual = cur.RecognitionRitual
-	}
-	if !validTaskRitual(ritual) {
-		return ErrTeacherInvalidParams
-	}
-	// 只在范围**真的变化**时校验班级罐：罐被删后，改标题不该连带 422（与管理端同口径）。
-	// 校验本身放到结构锁之后（见下方）：已有提交的任务连结构都改不了，
-	// 先报「请先配置班级星星罐」会让老师配完再撞 422，属于误导。
-	scopeChanged := starScope != cur.StarScope
-	// 目标规则只在本次动到目标/仪式/范围时生效：历史脏数据（goal=0 的 class_star 任务）
-	// 不该把无关编辑一起挡住。判定用**有效值**，否则省略 star_goal 的请求永远看到 0。
-	goalTouched := req.StarGoal != nil || ritual != cur.RecognitionRitual || scopeChanged
-	if ritual == domain.TaskRitualClassStar && starScope == domain.TaskStarScopeTask && starGoal <= 0 && goalTouched {
-		return ErrTeacherInvalidParams
-	}
 	loc := shanghaiLoc()
 	start, _ := time.ParseInLocation("2006-01-02", req.StartDate, loc)
 	end, _ := time.ParseInLocation("2006-01-02", req.EndDate, loc)
-	updates := map[string]any{}
-	if req.Title != cur.Title {
-		updates["title"] = req.Title
-	}
-	if description != cur.Description {
-		updates["description"] = description
-	}
-	if requirements != cur.Requirements {
-		updates["requirements"] = requirements
-	}
-	if req.LearningLink != cur.LearningLink {
-		updates["learning_link"] = req.LearningLink
-	}
-	if req.TargetStudentID != cur.TargetStudentID {
-		updates["target_student_id"] = req.TargetStudentID
-	}
-	if req.Frequency != "" && req.Frequency != string(cur.Frequency) {
-		updates["frequency"] = req.Frequency
-	}
-	if !start.IsZero() && !sameTaskDay(start, cur.StartDate) {
-		updates["start_date"] = start
-	}
-	if !end.IsZero() && !sameTaskDay(end, cur.EndDate) {
-		updates["end_date"] = end
-	}
-	if allowPublic != cur.AllowPublic {
-		updates["allow_public"] = allowPublic
-	}
-	if allowLateSubmission != cur.AllowLateSubmission {
-		updates["allow_late_submission"] = allowLateSubmission
-	}
-	if ritual != cur.RecognitionRitual {
-		updates["recognition_ritual"] = ritual
-	}
-	if starScope != cur.StarScope {
-		updates["star_scope"] = starScope
-	}
-	if starGoal != cur.StarGoal {
-		updates["star_goal"] = starGoal
-	}
-	if req.Status != 0 && req.Status != cur.Status {
-		updates["status"] = req.Status
-	}
-	if req.TargetStudentID > 0 && allowPublic {
-		updates["allow_public"] = false
-	}
-	if len(updates) == 0 {
-		return nil
-	}
-	// 活动任务只能改安全字段：老师端同样不能单条改频率/日期/个体/星星/状态，
-	// 否则一个 2 班活动会被改成「1 班 + 1 个个体任务」，activity_id 还留着。
-	if cur.ActivityID != "" {
-		for k := range updates {
-			if !taskActivityEditableField(k) {
-				return ErrTaskActivityEditForbidden
+
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 与家长首次提交共用 parent_tasks 行锁：锁内重新数未删除提交，
+		// 否则「锁外数到 0 → 家长提交 → 结构更新」会绕过编辑冻结。
+		var cur domain.ParentTask
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND kindergarten_id = ? AND class_id = ? AND deleted_at IS NULL", id, tc.KindergartenID, tc.ClassID).
+			First(&cur).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrTeacherNotFound
+			}
+			return err
+		}
+
+		// 未提供的可选字段一律沿用原值：用零值会让「只改标题」静默清零星星目标、
+		// 关掉公开并批量撤回已公开内容（与管理端同一口径，D12）。
+		starGoal := cur.StarGoal
+		if req.StarGoal != nil {
+			starGoal = *req.StarGoal
+		}
+		description := cur.Description
+		if req.Description != nil {
+			description = strings.TrimSpace(*req.Description)
+		}
+		requirements := cur.Requirements
+		if req.Requirements != nil {
+			if err := validateTaskRequirements(*req.Requirements); err != nil {
+				return ErrTeacherInvalidParams
+			}
+			reqsJSON, err := json.Marshal(*req.Requirements)
+			if err != nil {
+				return err
+			}
+			requirements = string(reqsJSON)
+		}
+		allowPublic := cur.AllowPublic
+		if req.AllowPublic != nil {
+			allowPublic = *req.AllowPublic
+		}
+		allowLateSubmission := cur.AllowLateSubmission
+		if req.AllowLateSubmission != nil {
+			allowLateSubmission = *req.AllowLateSubmission
+		}
+		if !validTaskStarGoal(starGoal) {
+			return ErrTeacherInvalidParams
+		}
+		if err := validateTargetStudent(ctx, tx, tc.KindergartenID, tc.ClassID, req.TargetStudentID); err != nil {
+			return ErrTeacherInvalidParams
+		}
+		starScope := strings.TrimSpace(req.StarScope)
+		if starScope == "" {
+			starScope = cur.StarScope
+		}
+		if starScope != domain.TaskStarScopeTask && starScope != domain.TaskStarScopeClass {
+			return ErrTeacherInvalidParams
+		}
+		ritual := strings.TrimSpace(req.RecognitionRitual)
+		if ritual == "" {
+			ritual = cur.RecognitionRitual
+		}
+		if !validTaskRitual(ritual) {
+			return ErrTeacherInvalidParams
+		}
+		// 只在范围**真的变化**时校验班级罐：罐被删后，改标题不该连带 422（与管理端同口径）。
+		// 校验本身放到结构锁之后（见下方）：已有提交的任务连结构都改不了，
+		// 先报「请先配置班级星星罐」会让老师配完再撞 422，属于误导。
+		scopeChanged := starScope != cur.StarScope
+		// 目标规则只在本次动到目标/仪式/范围时生效：历史脏数据（goal=0 的 class_star 任务）
+		// 不该把无关编辑一起挡住。判定用**有效值**，否则省略 star_goal 的请求永远看到 0。
+		goalTouched := req.StarGoal != nil || ritual != cur.RecognitionRitual || scopeChanged
+		if ritual == domain.TaskRitualClassStar && starScope == domain.TaskStarScopeTask && starGoal <= 0 && goalTouched {
+			return ErrTeacherInvalidParams
+		}
+		updates := map[string]any{}
+		if req.Title != cur.Title {
+			updates["title"] = req.Title
+		}
+		if description != cur.Description {
+			updates["description"] = description
+		}
+		if requirements != cur.Requirements {
+			updates["requirements"] = requirements
+		}
+		if req.LearningLink != cur.LearningLink {
+			updates["learning_link"] = req.LearningLink
+		}
+		if req.TargetStudentID != cur.TargetStudentID {
+			updates["target_student_id"] = req.TargetStudentID
+		}
+		if req.Frequency != "" && req.Frequency != string(cur.Frequency) {
+			updates["frequency"] = req.Frequency
+		}
+		if !start.IsZero() && !sameTaskDay(start, cur.StartDate) {
+			updates["start_date"] = start
+		}
+		if !end.IsZero() && !sameTaskDay(end, cur.EndDate) {
+			updates["end_date"] = end
+		}
+		if allowPublic != cur.AllowPublic {
+			updates["allow_public"] = allowPublic
+		}
+		if allowLateSubmission != cur.AllowLateSubmission {
+			updates["allow_late_submission"] = allowLateSubmission
+		}
+		if ritual != cur.RecognitionRitual {
+			updates["recognition_ritual"] = ritual
+		}
+		if starScope != cur.StarScope {
+			updates["star_scope"] = starScope
+		}
+		if starGoal != cur.StarGoal {
+			updates["star_goal"] = starGoal
+		}
+		if req.Status != 0 && req.Status != cur.Status {
+			updates["status"] = req.Status
+		}
+		if req.TargetStudentID > 0 && allowPublic {
+			updates["allow_public"] = false
+		}
+		if len(updates) == 0 {
+			return nil
+		}
+		// 活动任务只能改安全字段：老师端同样不能单条改频率/日期/个体/星星/状态，
+		// 否则一个 2 班活动会被改成「1 班 + 1 个个体任务」，activity_id 还留着。
+		if cur.ActivityID != "" {
+			for k := range updates {
+				if !taskActivityEditableField(k) {
+					return ErrTaskActivityEditForbidden
+				}
 			}
 		}
-	}
-	if err := assertTaskEditable(ctx, s.db, id, updates); err != nil {
-		// 结构锁要单独上报，handler 才能给出「有提交后只能改…」的明确文案。
-		if errors.Is(err, ErrTaskStructuralLocked) {
-			return ErrTaskStructuralLocked
-		}
-		return ErrTeacherInvalidParams
-	}
-	// 班级罐校验放在结构锁之后：已有提交的任务改了 scope 也落不了库，
-	// 先报「请先配置」会把老师引到一条配完仍然失败的路径。
-	if starScope == domain.TaskStarScopeClass && scopeChanged {
-		if err := validateClassStarJar(ctx, s.db, tc.KindergartenID, tc.ClassID); err != nil {
-			// 与创建路径同口径：班级罐缺失要给引导文案，不折叠成「参数无效」。
-			if errors.Is(err, ErrTaskStarJarMissing) {
-				return err
+		if err := assertTaskEditable(ctx, tx, id, updates); err != nil {
+			// 结构锁要单独上报，handler 才能给出「有提交后只能改…」的明确文案。
+			if errors.Is(err, ErrTaskStructuralLocked) {
+				return ErrTaskStructuralLocked
 			}
 			return ErrTeacherInvalidParams
 		}
-	}
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&domain.ParentTask{}).Where("id = ? AND kindergarten_id = ? AND class_id = ?", id, tc.KindergartenID, tc.ClassID).Updates(updates).Error; err != nil {
+		// 班级罐校验放在结构锁之后：已有提交的任务改了 scope 也落不了库，
+		// 先报「请先配置」会把老师引到一条配完仍然失败的路径。
+		if starScope == domain.TaskStarScopeClass && scopeChanged {
+			if err := validateClassStarJar(ctx, tx, tc.KindergartenID, tc.ClassID); err != nil {
+				// 与创建路径同口径：班级罐缺失要给引导文案，不折叠成「参数无效」。
+				if errors.Is(err, ErrTaskStarJarMissing) {
+					return err
+				}
+				return ErrTeacherInvalidParams
+			}
+		}
+		if err := tx.Model(&domain.ParentTask{}).
+			Where("id = ? AND kindergarten_id = ? AND class_id = ?", id, tc.KindergartenID, tc.ClassID).
+			Updates(updates).Error; err != nil {
 			return err
 		}
 		// 只在公开状态真的发生收缩时撤销：任务本来就不公开时也调一次，
@@ -4040,6 +4054,7 @@ func (s *TeacherPortalService) UpdateTask(ctx context.Context, tc *TeacherPortal
 		}
 		return nil
 	})
+	return err
 }
 
 func (s *TeacherPortalService) DeleteTask(ctx context.Context, tc *TeacherPortalContext, id uint64) error {

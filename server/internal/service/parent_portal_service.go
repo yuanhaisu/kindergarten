@@ -2777,13 +2777,9 @@ func taskPeriodCheckin(
 	ctx context.Context, db *gorm.DB, t *domain.ParentTask, studentID uint64, now time.Time,
 ) (domain.TaskCheckIn, bool, error) {
 	q := db.WithContext(ctx).Model(&domain.TaskCheckIn{}).Where("task_id = ? AND student_id = ?", t.ID, studentID)
-	today := now.Format("2006-01-02")
-	switch t.Frequency {
-	case domain.TaskFrequencyDaily:
-		q = q.Where("date = ?", today)
-	case domain.TaskFrequencyWeekly:
-		q = q.Where("date >= ?", now.AddDate(0, 0, -6).Format("2006-01-02"))
-	}
+	periodStart, periodEnd := taskPeriodRange(t, now)
+	q = q.Where("date >= ? AND date <= ?",
+		periodStart.In(shanghaiLoc()).Format("2006-01-02"), periodEnd.In(shanghaiLoc()).Format("2006-01-02"))
 	var c domain.TaskCheckIn
 	// 查询失败必须上报：静默当成「本周期未提交」会让家长看到可点的提交入口，
 	// 点下去拿到 422，而实际只是查询失败——把故障伪装成了业务规则。
@@ -3240,13 +3236,10 @@ func (s *ParentPortalService) CheckinTask(ctx context.Context, pc *ParentPortalC
 		}
 		if state.LastCheckInDate != nil {
 			last := time.Date(state.LastCheckInDate.Year(), state.LastCheckInDate.Month(), state.LastCheckInDate.Day(), 0, 0, 0, 0, shanghaiLoc())
+			periodStart, _ := taskPeriodRange(&t, now)
 			switch t.Frequency {
-			case domain.TaskFrequencyDaily:
-				if !last.Before(today) {
-					return ErrParentInvalidParams
-				}
-			case domain.TaskFrequencyWeekly:
-				if !last.Before(today.AddDate(0, 0, -6)) {
+			case domain.TaskFrequencyDaily, domain.TaskFrequencyWeekly:
+				if !last.Before(periodStart) {
 					return ErrParentInvalidParams
 				}
 			case domain.TaskFrequencyOnce:
@@ -3264,14 +3257,18 @@ func (s *ParentPortalService) CheckinTask(ctx context.Context, pc *ParentPortalC
 			}
 			mediaURL = f.FileURL
 		}
+		checkinDate := today
+		if t.Frequency == domain.TaskFrequencyDaily || t.Frequency == domain.TaskFrequencyWeekly {
+			_, checkinDate = taskPeriodRange(&t, now)
+		}
 		checkin := &domain.TaskCheckIn{
 			TaskID: taskID, StudentID: pc.CurrentStudent.ID, UserID: pc.UserID,
-			Date: today, Content: content, MediaFileID: mediaFileID, MediaURL: mediaURL,
+			Date: checkinDate, Content: content, MediaFileID: mediaFileID, MediaURL: mediaURL,
 		}
 		if err := tx.Create(checkin).Error; err != nil {
 			return ErrParentInvalidParams
 		}
-		if err := tx.Model(&state).Update("last_check_in_date", today).Error; err != nil {
+		if err := tx.Model(&state).Update("last_check_in_date", checkinDate).Error; err != nil {
 			return err
 		}
 

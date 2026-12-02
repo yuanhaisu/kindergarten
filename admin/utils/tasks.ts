@@ -1,5 +1,5 @@
 import type { ActivityTask, TaskDetail, TaskFrequency, TaskItem, TaskRitual, TaskStarScope } from '~/types/api'
-import type { TaskUpdateBody } from '~/api/tasks'
+import type { ActivityUpdateBody, TaskUpdateBody } from '~/api/tasks'
 
 /**
  * 任务模块的前端枚举与视图辅助。
@@ -301,6 +301,22 @@ export function buildTaskUpdateBody(
     body.star_goal = current.star_goal
   }
   // status 不受结构锁限制（后端把「结束任务」排除在结构字段之外），但活动任务必须整组改
+  if (current.status !== baseline.status) body.status = current.status
+  return body
+}
+
+/** 活动批量编辑只发送实际变化的安全字段，结构字段永远不出现在请求体里。 */
+export function buildActivityUpdateBody(
+  current: Pick<TaskFormSnapshot, 'title' | 'description' | 'learning_link' | 'allow_public' | 'status'>,
+  baseline: Pick<TaskFormSnapshot, 'title' | 'description' | 'learning_link' | 'allow_public' | 'status'>,
+): ActivityUpdateBody {
+  const body: ActivityUpdateBody = {}
+  const title = current.title.trim()
+  const learningLink = current.learning_link.trim()
+  if (title !== baseline.title.trim()) body.title = title
+  if (current.description !== baseline.description) body.description = current.description
+  if (learningLink !== baseline.learning_link.trim()) body.learning_link = learningLink
+  if (current.allow_public !== baseline.allow_public) body.allow_public = current.allow_public
   if (current.status !== baseline.status) body.status = current.status
   return body
 }

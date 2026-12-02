@@ -883,6 +883,10 @@
 | TC-NEW-TSK-0149 | 管理端结束优先于补交开关 | P0 | FUNC | ✅ `TestTaskC5T1AllowLateSubmissionRoundTrip`：复用既有状态更新结束，切换补交开关不重开 |
 | TC-NEW-TSK-0150 | 有提交后结构冻结与安全字段可改 | P0 | FUNC | ✅ `TestTaskC5T1TeacherEditFreeze` / `TestTaskC5T1AdminEditFreeze`：标题/学习关联/频率/日期/目标拒绝，说明/要求/公开/补交可改，软删提交不冻结 |
 | TC-NEW-TSK-0151 | 补交字段迁移与 CI 真库门禁 | P0 | FUNC | ✅ `00016` 本地真实 MySQL Up/Down/Up；CI 新增 `^TestTaskC5T1` selector，skip/零测试失败 |
+| TC-NEW-TSK-0152 | late daily/weekly 周期锚点跨端一致 | P0 | FUNC | ✅ `TestTaskC5T1LatePeriodAnchorAcrossEndpoints`：家长提交 date、家长当前周期、老师 period/pending 与周期汇总回应一致 |
+| TC-NEW-TSK-0153 | 管理端 requirements 省略保留/空数组清空 | P0 | FUNC | ✅ `TestTaskC5T1AdminRequirementsPointerSemantics`：提交前后均可改，空白项 422，结构字段仍冻结 |
+| TC-NEW-TSK-0154 | 老师结构编辑与家长首次提交竞态 | P0 | FUNC | ✅ `TestTaskC5T1TeacherStructuralEditRacesFirstSubmission`：真实 MySQL 行锁下首条提交落地后结构编辑必须拒绝 |
+| TC-NEW-TSK-0155 | 活动仅结束不误触结构冻结 | P0 | FUNC | ✅ `TestTaskC5T1ActivityEndIgnoresUnchangedStructure`：有提交 + 未变标题/学习关联 + status=0 可整组结束 |
 
 ## 班级相册（ALB）— 老师端班级相册
 
