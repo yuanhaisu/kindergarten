@@ -151,19 +151,25 @@ func TestQR_CarriesPersonInfo(t *testing.T) {
 	assert.NotEmpty(t, student["photo"], "student.photo 必须有值")
 }
 
-// TC-NEW-PKU-011 生成时校验接走人资格
+// TC-NEW-PKU-011 生成时校验接走人资格：已失效返回 auth_invalid 态（200），不发码
 func TestQR_GenerationValidatesAuthorization(t *testing.T) {
 	f := newParentPickupFixture(t, "00:00", testPickupClass)
 	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
 	_, err := f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authID})
 	require.NoError(t, err)
 
-	// 指定后撤销授权 → 取码必须失败
+	// 指定后撤销授权 → 取码返回 auth_invalid，而不是 4xx
 	require.NoError(t, f.pf.svc.db.Model(&domain.PickupAuthorization{}).
 		Where("id = ?", authID).Update("status", 0).Error)
 
-	_, err = f.svc.GetQRCode(ctx(), f.pc)
-	assert.ErrorIs(t, err, ErrParentForbidden, "接走人已失效时取码必须被拒")
+	qr, err := f.svc.GetQRCode(ctx(), f.pc)
+	require.NoError(t, err, "授权失效属业务状态，不应报错")
+	assert.Equal(t, "auth_invalid", qr["state"])
+	assert.Equal(t, "接走人授权已失效", qr["state_label"])
+	assert.Nil(t, qr["qr_code"], "失效态不得发码")
+	assert.Nil(t, qr["person"])
+	assert.Nil(t, qr["expire_at"])
+	require.NotNil(t, qr["student"], "四态都必须回显学生")
 }
 
 // TC-NEW-PKU-012 凭证不泄露可枚举学生标识
@@ -231,6 +237,68 @@ func TestQR_OneTimeUse(t *testing.T) {
 
 	_, err = f.pf.svc.CreatePickupRecord(ctx(), f.pf.tc, TeacherPickupInput{QRCode: code}, domain.PickupMethodScan)
 	assert.ErrorIs(t, err, ErrTeacherInvalidQRCode, "凭证一次有效，二次使用必须被拒")
+}
+
+// TC-NEW-PKU-135 未指定今日接走人 → not_designated，不发码
+func TestParentPickupQR_StateNotDesignated(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+
+	qr, err := f.svc.GetQRCode(ctx(), f.pc)
+	require.NoError(t, err)
+	assert.Equal(t, "not_designated", qr["state"])
+	assert.Equal(t, "未指定接走人", qr["state_label"])
+	assert.Nil(t, qr["qr_code"])
+	assert.Nil(t, qr["person"])
+	student, ok := qr["student"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, f.studentID, student["id"])
+}
+
+// TC-NEW-PKU-136 当日已完成接走 → verified，不再发新码
+func TestParentPickupQR_StateVerifiedAfterPickup(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	_, err := f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authID})
+	require.NoError(t, err)
+
+	_, err = f.pf.svc.CreatePickupRecord(ctx(), f.pf.tc, TeacherPickupInput{
+		StudentID: f.studentID, Type: 1,
+	}, domain.PickupMethodManual)
+	require.NoError(t, err)
+
+	qr, err := f.svc.GetQRCode(ctx(), f.pc)
+	require.NoError(t, err)
+	require.Equal(t, "active", qr["state"])
+	code, _ := qr["qr_code"].(string)
+	require.NotEmpty(t, code)
+
+	_, err = f.pf.svc.CreatePickupRecord(ctx(), f.pf.tc, TeacherPickupInput{QRCode: code}, domain.PickupMethodScan)
+	require.NoError(t, err)
+
+	verified, err := f.svc.GetQRCode(ctx(), f.pc)
+	require.NoError(t, err)
+	assert.Equal(t, "verified", verified["state"])
+	assert.Equal(t, "已核验", verified["state_label"])
+	assert.Nil(t, verified["qr_code"], "已核验后不得再发码")
+	assert.Nil(t, verified["person"])
+	assert.Nil(t, verified["expire_at"])
+}
+
+// TC-NEW-PKU-137 同一接走人刷新复用同一张码（不轮换）
+func TestParentPickupQR_RefreshReusesCode(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	_, err := f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authID})
+	require.NoError(t, err)
+
+	first, err := f.svc.GetQRCode(ctx(), f.pc)
+	require.NoError(t, err)
+	require.Equal(t, "active", first["state"])
+	second, err := f.svc.GetQRCode(ctx(), f.pc)
+	require.NoError(t, err)
+	require.Equal(t, "active", second["state"])
+	assert.Equal(t, first["qr_code"], second["qr_code"], "同一接走人刷新必须复用同一张码")
+	assert.Equal(t, first["person"], second["person"])
 }
 
 // ==================== is_abnormal 修漂移 ====================

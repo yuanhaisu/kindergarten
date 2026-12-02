@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-01",
+  "generatedAt": "2026-12-02",
   "baseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd"
@@ -23,7 +23,7 @@
         "hash": "549f7e812fcd889cf1312e55ffc7590b6c5cf3b2b472d499e638b13986e88f64"
       },
       "contracts": {
-        "backend/api/api-common.md": "5b18401390f7165af319ca2985f4e58a08471381a66f04fd834e0f03243a31df",
+        "backend/api/api-common.md": "b22830997b7a2d3ee647bde1ccafce12c21dbd73951a2fa5c4ea7e7261caeecf",
         "backend/api/api-parent/01-home.md": "6bff6ba86d64077db30620c9afe8628ddc2bcf5e5f95ac71a8a7a6d362ff99f0"
       },
       "states": [
@@ -34,8 +34,8 @@
         "phone-error",
         "child-required"
       ],
-      "reviewedAt": "2026-12-01",
-      "reason": "W2-2b P2 收口：AC 分隔符格式统一（#270 P2）"
+      "reviewedAt": "2026-12-02",
+      "reason": "api-common 增补 [GAP] 授权接送人短信校验说明（#162 v1 不校验 sms_code）"
     },
     "parent/06-notice-index": {
       "scope": "v1",
@@ -602,10 +602,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-17-pickup.md",
-        "hash": "5abc3b9e9ef816b1ac7b25ca7c6828447140a3c3c057ea4bc3abfbefdbee57e1"
+        "hash": "2beee2ac6578dbb4b729e8a75bbe0996b15480d43fb4f9e8b762d863a0da2d82"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "fe79a9e4353187dedd31f18e864d4685972218e213541549c63199e9880c2bed"
+        "backend/api/api-parent/05-pickup.md": "ed11df43849cd3da9d93a49a656d6dfcee3054ab577d6f86bdc20a68aae36b71"
       },
       "states": [
         "default",
@@ -615,8 +615,8 @@
         "undesignated",
         "no-auth"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "P2 pickup module: design-v1.0.2 / eadbf0bd"
+      "reviewedAt": "2026-12-02",
+      "reason": "W3-1 接送契约+后端：today 聚合、QR 四态、valid=1、expire_at、编辑重审、删除级联、多孩子严格 student_id；短信按 #162 标 GAP"
     },
     "parent/18-pickup-qrcode": {
       "scope": "v1",
@@ -632,16 +632,16 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-18-pickup-qrcode.md",
-        "hash": "3a1b43ff34e67045458817a3c3ad5d63ee73874753a5a6528b7fb3180c8ede3c"
+        "hash": "158e177d31552b89c297f75108cf63f3732b8313e2fff63c3afd1fd28e011915"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "fe79a9e4353187dedd31f18e864d4685972218e213541549c63199e9880c2bed"
+        "backend/api/api-parent/05-pickup.md": "ed11df43849cd3da9d93a49a656d6dfcee3054ab577d6f86bdc20a68aae36b71"
       },
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "P2 pickup module: design-v1.0.2 / eadbf0bd"
+      "reviewedAt": "2026-12-02",
+      "reason": "W3-1 接送契约+后端：today 聚合、QR 四态、valid=1、expire_at、编辑重审、删除级联、多孩子严格 student_id；短信按 #162 标 GAP"
     },
     "parent/19-pickup-authorized": {
       "scope": "v1",
@@ -657,10 +657,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-19-pickup-authorized.md",
-        "hash": "142719861eca03ae9c3f2d1273ca99b775602e4ba50856971d16e31f413b9de6"
+        "hash": "51d79be707bc9d1985e54b35011751b71aebd955e492cc8105b53bcdc63fcda9"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "fe79a9e4353187dedd31f18e864d4685972218e213541549c63199e9880c2bed"
+        "backend/api/api-parent/05-pickup.md": "ed11df43849cd3da9d93a49a656d6dfcee3054ab577d6f86bdc20a68aae36b71"
       },
       "states": [
         "default",
@@ -670,8 +670,8 @@
         "detail-rejected",
         "history"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "P2 pickup module: design-v1.0.2 / eadbf0bd"
+      "reviewedAt": "2026-12-02",
+      "reason": "W3-1 接送契约+后端：today 聚合、QR 四态、valid=1、expire_at、编辑重审、删除级联、多孩子严格 student_id；短信按 #162 标 GAP"
     },
     "parent/20-pickup-authorized-create": {
       "scope": "v1",
@@ -687,17 +687,17 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-20-pickup-authorized-create.md",
-        "hash": "c5011f4a84b82d520996eef38c6dd3b47d16daa1136fb5845ac77d638987413e"
+        "hash": "c35b389723d38c2eeb0b43a8cb76663c5fda01f43f59000183d63da5deea3228"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "fe79a9e4353187dedd31f18e864d4685972218e213541549c63199e9880c2bed"
+        "backend/api/api-parent/05-pickup.md": "ed11df43849cd3da9d93a49a656d6dfcee3054ab577d6f86bdc20a68aae36b71"
       },
       "states": [
         "default",
         "edit"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "P2 pickup: align edit deep link and refresh generatedAt"
+      "reviewedAt": "2026-12-02",
+      "reason": "W3-1 接送契约+后端：today 聚合、QR 四态、valid=1、expire_at、编辑重审、删除级联、多孩子严格 student_id；短信按 #162 标 GAP"
     },
     "parent/08-leave-index": {
       "scope": "v1",
@@ -796,14 +796,14 @@
         "hash": "36c1804375665b25903f07fe2e1baea4b431a8bc79659ce32342e447a48531b8"
       },
       "contracts": {
-        "backend/api/api-common.md": "5b18401390f7165af319ca2985f4e58a08471381a66f04fd834e0f03243a31df"
+        "backend/api/api-common.md": "b22830997b7a2d3ee647bde1ccafce12c21dbd73951a2fa5c4ea7e7261caeecf"
       },
       "states": [
         "default",
         "need-consent"
       ],
-      "reviewedAt": "2026-12-01",
-      "reason": "G-04：三份协议同版 v1、三个全文链接"
+      "reviewedAt": "2026-12-02",
+      "reason": "api-common 增补 [GAP] 授权接送人短信校验说明（#162 v1 不校验 sms_code）"
     },
     "parent/03-bind": {
       "scope": "v1",
@@ -822,7 +822,7 @@
         "hash": "8d650e6496a79e24cf181db5db83b8a35d06dcb7fdf0bdf99b4fb726127fc7ef"
       },
       "contracts": {
-        "backend/api/api-common.md": "5b18401390f7165af319ca2985f4e58a08471381a66f04fd834e0f03243a31df",
+        "backend/api/api-common.md": "b22830997b7a2d3ee647bde1ccafce12c21dbd73951a2fa5c4ea7e7261caeecf",
         "backend/api/api-parent/09-student.md": "b875f38c84f4059c8aeda605ef6d269950de3edbd8ad7413c6d00acdb9f0391f"
       },
       "states": [
@@ -834,8 +834,8 @@
         "notfound",
         "network"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "Wave 1 G-03：零孩子列表 200 空列表；绑定 AC9/AC10"
+      "reviewedAt": "2026-12-02",
+      "reason": "api-common 增补 [GAP] 授权接送人短信校验说明（#162 v1 不校验 sms_code）"
     },
     "parent/04-consent": {
       "scope": "v1",
@@ -854,7 +854,7 @@
         "hash": "a56fa4693291f08c821b159e3903ce46ee2f8319370fc9f4bfbec5f568d74baa"
       },
       "contracts": {
-        "backend/api/api-common.md": "5b18401390f7165af319ca2985f4e58a08471381a66f04fd834e0f03243a31df"
+        "backend/api/api-common.md": "b22830997b7a2d3ee647bde1ccafce12c21dbd73951a2fa5c4ea7e7261caeecf"
       },
       "states": [
         "default",
@@ -862,8 +862,8 @@
         "all",
         "decline"
       ],
-      "reviewedAt": "2026-12-01",
-      "reason": "G-04/G-06：三份同版、撤回授权改联系班主任"
+      "reviewedAt": "2026-12-02",
+      "reason": "api-common 增补 [GAP] 授权接送人短信校验说明（#162 v1 不校验 sms_code）"
     },
     "parent/05-policy": {
       "scope": "v1",
@@ -882,15 +882,15 @@
         "hash": "5dd0e915cfa2b6e275abcb0a236e27fd864727d61eb556726fc5545db8067092"
       },
       "contracts": {
-        "backend/api/api-common.md": "5b18401390f7165af319ca2985f4e58a08471381a66f04fd834e0f03243a31df"
+        "backend/api/api-common.md": "b22830997b7a2d3ee647bde1ccafce12c21dbd73951a2fa5c4ea7e7261caeecf"
       },
       "states": [
         "default",
         "doc-minor",
         "doc-terms"
       ],
-      "reviewedAt": "2026-12-01",
-      "reason": "G-04/G-05/G-06：site.ts 正文源 + policyVersion + 撤回口径"
+      "reviewedAt": "2026-12-02",
+      "reason": "api-common 增补 [GAP] 授权接送人短信校验说明（#162 v1 不校验 sms_code）"
     },
     "parent/25-class": {
       "scope": "v1",
@@ -1019,7 +1019,7 @@
         "hash": "cde97ccadf6ec460c9076392040da18a4a44a5686d6c33bb5905f72674b1c173"
       },
       "contracts": {
-        "backend/api/api-common.md": "5b18401390f7165af319ca2985f4e58a08471381a66f04fd834e0f03243a31df",
+        "backend/api/api-common.md": "b22830997b7a2d3ee647bde1ccafce12c21dbd73951a2fa5c4ea7e7261caeecf",
         "backend/api/api-parent/01-home.md": "6bff6ba86d64077db30620c9afe8628ddc2bcf5e5f95ac71a8a7a6d362ff99f0"
       },
       "states": [
@@ -1028,8 +1028,8 @@
         "detail",
         "duoduo"
       ],
-      "reviewedAt": "2026-12-01",
-      "reason": "仅 01-home 契约新增 today_task，不改 30 行为"
+      "reviewedAt": "2026-12-02",
+      "reason": "api-common 增补 [GAP] 授权接送人短信校验说明（#162 v1 不校验 sms_code）"
     },
     "parent/31-profile": {
       "scope": "v1",
@@ -1048,7 +1048,7 @@
         "hash": "58dcdbee685b2b6abf511c0b729031854aa96d54c1c93d147fe6bbf61359cf5b"
       },
       "contracts": {
-        "backend/api/api-common.md": "5b18401390f7165af319ca2985f4e58a08471381a66f04fd834e0f03243a31df",
+        "backend/api/api-common.md": "b22830997b7a2d3ee647bde1ccafce12c21dbd73951a2fa5c4ea7e7261caeecf",
         "backend/api/api-parent/01-home.md": "6bff6ba86d64077db30620c9afe8628ddc2bcf5e5f95ac71a8a7a6d362ff99f0",
         "backend/api/api-parent/09-student.md": "b875f38c84f4059c8aeda605ef6d269950de3edbd8ad7413c6d00acdb9f0391f"
       },
@@ -1057,8 +1057,8 @@
         "switch",
         "about"
       ],
-      "reviewedAt": "2026-12-01",
-      "reason": "仅 01-home 契约新增 today_task，不改 31 行为"
+      "reviewedAt": "2026-12-02",
+      "reason": "api-common 增补 [GAP] 授权接送人短信校验说明（#162 v1 不校验 sms_code）"
     },
     "parent/32-unavailable": {
       "scope": "v1",

@@ -114,7 +114,8 @@
 - `last_remark`：当日最后一次登记的理由（重复接走 / 提前接走时必填）
 - `is_authorized_override`：当日最后一次接走是否走了授权例外通道
 - `authorized_person_list`：有效授权接送人的结构化列表，元素 `{name: string, relation: string}`。
-  过滤口径与 `authorized_persons` 完全一致（`status=1` 且 `review_status=1` 且未软删），
+  过滤口径与 `authorized_persons` 完全一致（`status=1` 且 `review_status=1` 且记录未软删，
+  **且未过期**：`expire_at` 为空或 `>= 当前时间`），
   顺序也与之一致（同一 `ORDER BY id`）；无有效授权人时为 `[]`
 - `relation`：关系 9 码闭集 —— `father` / `mother` / `grandfather` / `grandmother` /
   `maternal_grandfather` / `maternal_grandmother` / `uncle` / `aunt` / `other`。
@@ -414,7 +415,9 @@
 
 - `id`：授权记录 ID，提交 `POST /pickup/manual` 时作为 `authorization_id`
 - `phone`：脱敏值（同家长端 `GET /parent/pickup/authorized-persons`）
-- `relation`：关系标识（`father`/`mother`/`grandfather`/`grandmother`/`other`）
+- `relation`：关系 9 码闭集 —— `father` / `mother` / `grandfather` / `grandmother` /
+  `maternal_grandfather` / `maternal_grandmother` / `uncle` / `aunt` / `other`；
+  与家长端「关系枚举」同一闭集，**只返回码值**，中文标签由端上映射
 - `auth_type`：`permanent`（长期）/ `temporary`（临时）
 - **不返回**证件号相关字段
 

@@ -34,14 +34,14 @@
 
 | 区域 | 字段 | 设计示例 | 契约来源 | 状态 |
 |---|---|---|---|---|
-| 今日状态 | 在园状态 | `在园中` / `未入园` / `已接走` | `GET /parent/pickup/records` 聚合 | 部分 |
-| 今日状态 | 送入 | `07:52 · 妈妈 · 已核验` | records `type=in` | 部分 |
-| 今日状态 | 接走 | `17:12 · 妈妈 · 已核验` | records `type=out` | 部分 |
-| 今日状态 | 在园时长 | `9 小时 20 分` | 由送入/接走时间计算 | 设计派生 |
+| 今日状态 | 在园状态 | `在园中` / `未入园` / `已接走` | `GET /parent/pickup/today` → `state` / `state_label` | 已有 |
+| 今日状态 | 送入 | `07:52 · 妈妈 · 已核验` | `today.timeline[]`（`type_label` / `pickup_name` / `method_label`） | 已有 |
+| 今日状态 | 接走 | `17:12 · 妈妈 · 已核验` | `today.timeline[]` | 已有 |
+| 今日状态 | 在园时长 | `9 小时 20 分` | `today.in_park_minutes`（首次送入→最后接走，分钟） | 已有 |
 | 指定 | 姓名 | `王磊` | `designation.person.name` | 已有 |
 | 指定 | 关系/状态 | `爸爸 · 已通过` | `relation` + `review_status_label` | 已有 |
 | 指定 | 未指定 | `还没指定今天接走人` | `designated=false` | 已有 |
-| 接送码 | 状态 | `有效` / `已失效` | `qrcode.expire_at` + 记录 | 部分 |
+| 接送码 | 状态 | `有效` / `已失效` | `qrcode.state`（`active`/`verified`/`auth_invalid`/`not_designated`） | 已有 |
 | 接送码 | 有效期 | `当日有效，核验后失效` | `expire_at` | 已有 |
 | 管理 | 入口 | `可接送人 · 历史记录` | 19 | 已有 |
 
@@ -72,8 +72,8 @@
 ## 7. 业务规则
 
 1. **指定优先**：只有已审核通过且有效的授权人才能被指定；指定覆盖当日旧指定，并使旧接送码全部失效。
-2. **接送码前提**：必须先指定今日接走人；码当日有效、一次有效；刷新/重新指定会失效。
-3. **到园状态**：`在园中` / `未入园` / `已接走` 由当日送入/接出记录派生；已接走后码失效。
+2. **接送码前提**：必须先指定今日接走人；码当日有效、一次有效；同一接走人刷新复用同一张码，重新指定会作废旧码。
+3. **到园状态**：`在园中` / `未入园` / `已接走` 由当日**最后一条**接送记录的方向派生（`today.state`）；已接走后码失效（`qrcode.state=verified`）。
 4. **未指定/无授权**：不展示接送码，给出「去指定」或引导添加授权人。
 5. **接送管理**：授权人按孩子隔离，不是家庭级；新增/修改需园所审核。
 6. **A 页面不出现公开/积分/星星/排行**；不出现「老师已阅」。
@@ -82,21 +82,23 @@
 
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
-| 今日指定 | `GET /parent/pickup/designation` | `designated,authorization_id,person{name,relation}` | 已有 |
+| 今日指定 | `GET /parent/pickup/designation` | `designated,authorization_id,person{name,relation},state` | 已有 |
 | 指定接走人 | `POST /parent/pickup/designate` | `authorization_id` → `person,designated_at` | 已有 |
-| 接送码 | `GET /parent/pickup/qrcode` | `qr_code,student,person,expire_at` | 已有 |
+| 今日接送状态 | `GET /parent/pickup/today?student_id` | `state,state_label,first_drop_at,last_pickup_at,in_park_minutes,pickup_deadline,timeline[]` | 已有（本切片新增） |
+| 接送码 | `GET /parent/pickup/qrcode?student_id` | `state,state_label,qr_code,student,person,expire_at` | 已有 |
 | 接送记录 | `GET /parent/pickup/records` | `type,date,time,person,status` | 部分 |
-| 授权人 | `GET /parent/pickup/authorized-persons` | `name,relation,phone,review_status_label` | 已有 |
+| 授权人（指定抽屉） | `GET /parent/pickup/authorized-persons?student_id&valid=1` | `name,relation,phone,review_status_label` | 已有 |
 
 **缺口**：
 
-- `[GAP]` **今日状态聚合**：设计「在园中/未入园/已接走」+ 送入/接走时间需要当日记录聚合；契约 records 可按日期查，但无专门的 today status 字段。
-- `[GAP]` **在园时长**：由送入/接走时间计算；契约无 `duration` 字段（可前端算）。
-- `[GAP]` **授权人可指定筛选**：抽屉只展示「已通过且有效」的授权人；列表需 `review_status=1 && status=1`。
-- `[TBC]` **接送码失效判定**：已接走后码失效是业务规则；契约 `qrcode` 是否返回失效原因/状态需确认。
-- `[TBC]` **刷新/重新指定**：刷新是否重新生成码、旧码是否立即失效；契约「一次有效」需明确。
-- `[TBC]` **未指定/无授权**：设计有抽屉空态；生产需引导添加授权人（20）。
-- `[TBC]` **记录字段**：`records` 的 `type/date/time/person/status` 形状需与设计「送入/接走」对齐。
+- ✅ **今日状态聚合**：已由 `GET /parent/pickup/today` 补齐；`state` 只由当日最后一条记录方向决定（无记录 `not_arrived`、最后送入 `in_park`、最后接走 `picked_up`）。
+- ✅ **在园时长**：`today.in_park_minutes` 仅在「首次送入 + 最后接走」都存在时返回，否则为 `null`；只有接走的脏数据不臆造时长。
+- ✅ **授权人可指定筛选**：`valid=1` 仅返回 `status=1 && review_status=1 && 未过期` 的授权人，与老师端选人列表同一口径。
+- ✅ **接送码失效判定**：`qrcode.state` 四态（`not_designated`/`auth_invalid`/`active`/`verified`）替代「失效原因」推断；`verified` 表示当日已核验，不再发新码。
+- ✅ **刷新/重新指定**：同一接走人刷新复用同一张码（不轮换）；重新指定其他授权人会作废旧码。
+- ✅ **未指定/无授权**：契约返回 `state=not_designated`（200，非 4xx）；页面空态与 CTA 待 W3-2 落地。
+- ✅ **记录字段**：今日时间线以 `today.timeline[]` 为准（`id,type,type_label,method,method_label,pickup_name,pickup_relation,is_abnormal,recorded_at`）。
+- `[TBC]` **多孩子**：页面切换孩子后所有接送请求必须显式带 `student_id`；缺失且多孩返回 422，不静默回退默认孩子。
 
 ## 9. 验收标准
 
@@ -107,16 +109,18 @@
 - [ ] AC5：未指定/无授权不显示码；给出对应 CTA。
 - [ ] AC6：接送码 → 18；接送管理 → 19；成长记录 → 12。
 - [ ] AC7：无公开/积分/星星/排行；无「老师已阅」。
+- [ ] AC8：今日状态与 `GET /parent/pickup/today` 对齐：`not_arrived/in_park/picked_up` 分别渲染「未入园/在园中/已接走」；在园时长取 `in_park_minutes`；放学时刻取 `pickup_deadline`。
+- [ ] AC9：多孩子页面切换孩子后请求显式带 `student_id`；缺失时不得静默展示默认孩子数据。
 
 ## 10. 待决 / TBC
 
-| 编号 | 问题 | 影响 | 建议 |
+| 编号 | 问题 | 影响 | 结论 |
 |---|---|---|---|
-| Q1 | 今日状态聚合 | 首屏 | 补 today 聚合或明确 records 用法 |
-| Q2 | 码失效状态 | 接送码卡 | 契约补 `status`/失效原因 |
-| Q3 | 刷新语义 | 一次有效 | 明确旧码失效与重生成 |
-| Q4 | 授权人筛选 | 指定抽屉 | 只取 approved+valid |
-| Q5 | 记录字段 | 时间线 | 对齐 records 形状 |
+| Q1 | 今日状态聚合 | 首屏 | ✅ 已收口：`GET /parent/pickup/today` |
+| Q2 | 码失效状态 | 接送码卡 | ✅ 已收口：`qrcode.state` 四态 |
+| Q3 | 刷新语义 | 一次有效 | ✅ 已收口：同人刷新复用同码；重新指定作废旧码 |
+| Q4 | 授权人筛选 | 指定抽屉 | ✅ 已收口：`valid=1` |
+| Q5 | 记录字段 | 时间线 | ✅ 已收口：`today.timeline[]` |
 
 ## 11. 证据
 

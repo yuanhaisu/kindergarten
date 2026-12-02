@@ -95,21 +95,22 @@
 
 1. 家长 17 查看今日接送状态与接送码入口；
 2. 18 展示二维码（本地渲染）；
-3. 19 授权人列表 → 20 新增授权人（短信验证）；
+3. 19 授权人列表 → 20 新增授权人（短信验证 `[GAP]`：#162 后 v1 不校验 `sms_code`，另立切片）；
 4. 老师接送核验（现有老师端接送流程，PRD 外）。
 
 **涉及契约**：
 
-- `GET /parent/pickup/records`、`GET /parent/pickup/qrcode`；
-- `GET|POST|PUT|DELETE /parent/pickup/authorized-persons`；
-- `POST /auth/sms/send`（待确认场景码）。
+- `GET /parent/pickup/today`、`GET /parent/pickup/records`、`GET /parent/pickup/qrcode`（四态）；
+- `GET|POST|PUT|DELETE /parent/pickup/authorized-persons`（`valid=1` 筛选、`expire_at`、编辑重审、删除级联）；
+- `POST /auth/sms/send`（`[GAP]` #162 v1 固定 403，短信场景码另立切片）。
 
 **退出标准**：
 
-- 二维码可渲染、可刷新；过期/已核验/未指定有无歧义状态；
-- 授权人新增 → 审核通过 → 可被指定为今日接送人；
-- 删除授权人与今日指定/二维码失效的联动有明确行为；
-- 家长端不展示他人孩子或未授权数据。
+- 今日状态取 `today.state`（未入园/在园中/已接走），在园时长仅首末时间齐全时计算；
+- 二维码四态无歧义（`not_designated` / `auth_invalid` / `active` / `verified`），同人刷新不换码；
+- 授权人新增 → 审核通过 → 可被指定为今日接送人；`valid=1` 与后端校验同口径；
+- 删除授权人与今日指定/二维码失效的联动有明确行为（硬删当日指定 + 作废码）；
+- 家长端不展示他人孩子或未授权数据（多孩子严格 `student_id`）。
 
 **阻塞主题**：G-21 ~ G-24。
 
@@ -159,10 +160,10 @@
 | G-18 | 成长卡进详情 + title/note/location | 11/12 | 契约+行为 | 实现 | C4 | 记录卡接 `12?id=<record>`；title/teacher_note/location 补字段或降级 |
 | G-19 | `album_summary` 聚合 | 13 | 契约+后端 | 后置 | — | 学期全量聚合成本高；试点先不显示 48/6 |
 | G-20 | 相册精选/说明/查看器 | 15/16 | 契约+行为 | 后置 | — | 非试点链路 |
-| G-21 | 接送今日状态/时长/授权人筛选 | 17 | 契约+后端 | 实现 | C3 | 当日 records 聚合；授权人 `review_status=1 && status=1` |
-| G-22 | 二维码渲染/失效态 | 18 | 设计+行为 | 改设计 | C3 | 本地渲染 `qr_code`；过期/已核验/未指定/无授权四态需补设计 |
-| G-23 | 重新提交/删除联动/历史形状 | 19 | 行为+契约 | 实现 | C3 | 重新提交接 `20?mode=edit&id=`；删除是否清今日指定需契约明确 |
-| G-24 | 短信发码/照片上传/成功失败态 | 20 | 契约+设计 | 实现 | C3 | 短信走 `/auth/sms/send` 场景码；照片上传 v1 可先不做；成功/失败态补设计 |
+| G-21 | 接送今日状态/时长/授权人筛选 | 17 | 契约+后端 | 实现 | C3 | ✅ 后端已交付：`GET /parent/pickup/today` + `valid=1`（`status=1 && review_status=1 && 未过期`）；UI 在 W3-2 |
+| G-22 | 二维码渲染/失效态 | 18 | 设计+行为 | 改设计 | C3 | ✅ 契约已给四态（`not_designated`/`auth_invalid`/`active`/`verified`）；本地渲染 `qr_code`，UI 态在 W3-2 |
+| G-23 | 重新提交/删除联动/历史形状 | 19 | 行为+契约 | 实现 | C3 | ✅ 后端已交付：编辑实质字段重置待审核；删除级联硬删当日指定 + 作废码；`student_id` 必带；UI 接 `20?mode=edit&id=` 在 W3-2 |
+| G-24 | 短信发码/照片上传/成功失败态 | 20 | 契约+设计 | 实现 | C3 | `[GAP]` 短信按 #162 后置（v1 `sms_code` 仅接收不校验）；照片上传 `avatar` 契约已有；成功/失败态补设计 |
 | G-25 | 任务列表字段 | 21 | 契约 | 实现 | C5 | 提交时间、任务老师、主回应未读、已修改、`scope=all` |
 | G-26 | 修改/撤回/补交/历史回应 | 22 | 契约+后端 | 实现 | C5 | 补 `PUT /checkins/:id`、撤回、`allow_late_submission`、`updated_at`/版本 |
 | G-27 | 任务老师/主回应未读 | 22 | 契约 | 实现 | C5 | 任务级 creator/teacher；主回应未读字段 |
@@ -198,10 +199,11 @@
 
 ### Wave 3：C3 接送（P0）
 
-1. 契约批：`api-parent/05-pickup.md`；
-2. 后端：今日状态聚合、授权人筛选、短信场景码；
-3. 家长 17/18/19/20；老师核验现有流程回归；
-4. 验收：C3 退出标准。
+1. 契约批：`api-parent/05-pickup.md`、`api-teacher/07-pickup.md`、`api-common.md`；
+2. 后端：今日状态聚合、授权人 `valid` 筛选、QR 四态、编辑重审、删除级联、多孩子严格 `student_id`、老师端脱敏/过期过滤；
+3. 短信场景码/强制校验：`[GAP]` 按 #162 后置，另立切片；
+4. 家长 17/18/19/20；老师核验现有流程回归；
+5. 验收：C3 退出标准。
 
 ### Wave 4：C4/C5（P1）
 

@@ -74,6 +74,10 @@
 > ⛔ **v1 关闭的端点**：`POST /auth/sms/send` 与 `POST /auth/login/sms` 在 v1 固定返回
 > `403`（`code=40300`），不发送验证码、不签发任何 token。真实短信 + 频控 + 角色校验
 > 落地前不要接入。
+>
+> 🔶 **[GAP] 授权接送人短信校验**：`POST /parent/pickup/authorized-persons` 仍接收
+> `sms_code` 字段，但 v1 **不校验**（短信通道关闭期间无法下发也无法验证）；
+> `scene=authorization` 仅作为将来恢复短信切片时的场景码保留。恢复前提见 #162。
 
 > 登录与刷新响应包含 `consent_required` 与 `current_policy_version`（增量字段，旧客户端忽略）。
 > `consent_required=true` 时，客户端 MUST 先调用 `POST /common/consent` 完成同意，再访问业务接口；
