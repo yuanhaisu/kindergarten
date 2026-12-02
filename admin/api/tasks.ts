@@ -30,6 +30,7 @@ export interface TaskCreateBody {
   start_date: string
   end_date: string
   allow_public?: boolean
+  allow_late_submission?: boolean
   recognition_ritual?: TaskRitual
   star_scope?: TaskStarScope
   star_goal?: number
@@ -44,6 +45,7 @@ export interface TaskCreateBody {
 export interface TaskUpdateBody {
   title: string
   description?: string
+  requirements?: string[]
   learning_link?: string
   class_id: number
   target_student_id?: number
@@ -52,6 +54,7 @@ export interface TaskUpdateBody {
   end_date: string
   status?: number
   allow_public?: boolean
+  allow_late_submission?: boolean
   recognition_ritual?: TaskRitual
   star_scope?: TaskStarScope
   star_goal?: number
@@ -83,6 +86,7 @@ export interface ActivityCreateBody {
   start_date: string
   end_date: string
   allow_public?: boolean
+  allow_late_submission?: boolean
   recognition_ritual?: TaskRitual
   star_scope?: TaskStarScope
   star_goal?: number
@@ -91,7 +95,7 @@ export interface ActivityCreateBody {
 }
 
 /**
- * 活动批量编辑。后端只接受 title/description/learning_link/allow_public/status，
+ * 活动批量编辑。后端只接受 title/description/learning_link/allow_public/allow_late_submission/status，
  * 显式传任何非空结构字段（frequency/class_ids/star_goal/...）都会 422，
  * 所以整表单回传时必须把结构位剔掉。
  */
@@ -100,6 +104,7 @@ export interface ActivityUpdateBody {
   description?: string
   learning_link?: string
   allow_public?: boolean
+  allow_late_submission?: boolean
   /** 0 已结束 / 1 进行中；这是活动唯一的结束路径 */
   status?: number
 }

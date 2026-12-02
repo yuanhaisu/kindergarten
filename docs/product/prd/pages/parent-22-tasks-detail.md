@@ -117,7 +117,7 @@
 
 - `[GAP]` **修改提交无端点**：设计 `edit` / `waiting-edited`；契约只有 `POST /checkin`，没有 `PUT /checkins/:id` 或 update 语义。需契约 delta。
 - `[GAP]` **撤回提交无端点**：设计 `withdrawn`；契约没有 delete/withdraw。需契约 delta。
-- **C5-T1 已落地（#278）**：家长详情返回 `allow_late_submission`，提交判定复用有效结束公式；补交提交日期、当前周期与老师 period/pending/汇总回应一致（TC-NEW-TSK-0147/0148/0149/0152）。
+- **C5-T1 已落地（#278）**：家长详情返回 `allow_late_submission`，提交判定复用有效结束公式；补交提交日期、当前周期与老师 period/pending/汇总回应一致，once 补交在读侧不按日期区间过滤（TC-NEW-TSK-0147/0148/0149/0152/0159）。
 - `[GAP]` **任务老师**：设计任务卡显示「王老师」；详情无任务级 teacher/creator。
 - `[GAP]` **主回应未读**：设计「1 条新回应」；契约只有 `has_unread_supplement`。
 - `[GAP]` **已修改/历史回应**：设计旧回应历史、修改标记；契约 `current_checkin` 只有最近一条，`responses` 不区分历史版本。需 `updated_at` / 版本或客户端按修改动作保留。

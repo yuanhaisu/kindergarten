@@ -524,6 +524,82 @@ func TestTaskC5T1BatchRespondRecomputesPeriodAfterTaskLock(t *testing.T) {
 	assert.Zero(t, responses)
 }
 
+func TestTaskC5T1OnceLateSubmissionVisibleAcrossParentSurfaces(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+	allowLate := true
+	today := teacherPortalDay(time.Now())
+	out, err := f.svcT.CreateTask(ctx, f.tc, TeacherTaskInput{
+		Title: "C5-T1 一次性补交", LearningLink: "延续班级主题", TargetStudentID: 0,
+		Frequency: string(domain.TaskFrequencyOnce), StartDate: today.AddDate(0, 0, -10).Format("2006-01-02"),
+		EndDate:             today.AddDate(0, 0, -1).Format("2006-01-02"),
+		AllowLateSubmission: &allowLate, RecognitionRitual: domain.TaskRitualSticker,
+	})
+	require.NoError(t, err)
+	taskID := out["id"].(uint64)
+	_, err = f.svcP.CheckinTask(ctx, f.pc, taskID, "截止后一次性补交", 0)
+	require.NoError(t, err)
+
+	parentItem := c5T1ParentList(t, f, "active")[taskID]
+	require.Contains(t, c5T1ParentList(t, f, "active"), taskID)
+	assert.Equal(t, true, parentItem["submitted_current_period"])
+	assert.Equal(t, true, parentItem["checked_in_today"])
+	parentDetail, err := f.svcP.GetTask(ctx, f.pc, taskID)
+	require.NoError(t, err)
+	assert.Equal(t, true, parentDetail["submitted_current_period"])
+
+	overview, err := f.svcP.HomeOverview(ctx, f.pc)
+	require.NoError(t, err)
+	summary := overview["today_summary"].(map[string]any)
+	assert.EqualValues(t, 0, summary["pending_tasks"])
+	todayTask := summary["today_task"].(map[string]any)
+	assert.EqualValues(t, taskID, todayTask["id"])
+	assert.Equal(t, true, todayTask["submitted_current_period"])
+
+	teacherItem := c5T1TeacherList(t, f, teacherTaskScopeActive)[taskID]
+	require.Contains(t, c5T1TeacherList(t, f, teacherTaskScopeActive), taskID)
+	assert.EqualValues(t, 1, teacherItem["pending_responses"])
+}
+
+func TestTaskC5T1AdminHistoricalWhitespaceDoesNotLockSafeUpdates(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+	now := time.Now().In(shanghaiLoc())
+	out, err := f.svcA.CreateTask(ctx, testC5T1KG, testC5T1Admin, CreateTaskReq{
+		Title: "C5-T1 历史空白", LearningLink: "班级主题", ClassID: testC5T1Class,
+		Frequency: string(domain.TaskFrequencyDaily), StartDate: now.Format("2006-01-02"),
+		EndDate: now.AddDate(0, 0, 3).Format("2006-01-02"),
+	}, "", "")
+	require.NoError(t, err)
+	taskID := out["id"].(uint64)
+	require.NoError(t, f.db.Model(&domain.ParentTask{}).Where("id = ?", taskID).Updates(map[string]any{
+		"title": "  历史标题  ", "learning_link": "  历史关联  ",
+	}).Error)
+	var task domain.ParentTask
+	require.NoError(t, f.db.First(&task, taskID).Error)
+	require.NoError(t, f.db.Create(&domain.TaskCheckIn{
+		TaskID: taskID, StudentID: testC5T1ChildA, UserID: testC5T1Parent, Date: now, Content: "已有提交",
+	}).Error)
+
+	description := "只改说明"
+	update := f.adminUpdateReq(task)
+	update.Description = &description
+	require.NoError(t, f.svcA.UpdateTask(ctx, testC5T1KG, testC5T1Admin, taskID, update, "", ""))
+	require.NoError(t, f.db.First(&task, taskID).Error)
+	assert.Equal(t, "  历史标题  ", task.Title, "未实际修改标题时保留历史原值")
+	assert.Equal(t, "  历史关联  ", task.LearningLink, "未实际修改学习关联时保留历史原值")
+	assert.Equal(t, description, task.Description)
+
+	status := int8(0)
+	update = f.adminUpdateReq(task)
+	update.Status = &status
+	require.NoError(t, f.svcA.UpdateTask(ctx, testC5T1KG, testC5T1Admin, taskID, update, "", ""))
+	require.NoError(t, f.db.First(&task, taskID).Error)
+	assert.Zero(t, task.Status)
+	assert.Equal(t, "  历史标题  ", task.Title)
+	assert.Equal(t, "  历史关联  ", task.LearningLink)
+}
+
 func TestTaskC5T1ActivityAllowLateSubmission(t *testing.T) {
 	f := setupC5T1(t)
 	ctx := context.Background()
@@ -660,6 +736,7 @@ func TestTaskC5T1AdminEditFreeze(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, adminList, 1)
 	assert.Equal(t, true, adminList[0]["allow_late_submission"])
+	assert.Equal(t, []string{}, adminList[0]["requirements"], "管理端列表也必须返回 requirements 数组")
 
 	// 无提交时管理端仍可修改结构字段。
 	update := f.adminUpdateReq(task)

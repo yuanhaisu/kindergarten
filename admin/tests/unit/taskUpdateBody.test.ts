@@ -6,7 +6,13 @@ import {
   taskFormSnapshotFromDetail,
   type TaskFormSnapshot,
 } from '../../utils/tasks'
-import type { TaskDetail } from '../../types/api'
+import type { TaskDetail, TaskItem } from '../../types/api'
+import type {
+  ActivityCreateBody,
+  ActivityUpdateBody,
+  TaskCreateBody,
+  TaskUpdateBody,
+} from '../../api/tasks'
 
 /**
  * `PUT /admin/tasks/:id` 的请求体是按差异构造的，因为：
@@ -75,6 +81,40 @@ describe('taskFormSnapshotFromDetail', () => {
 
     expect(snap.recognition_ritual).toBe('sticker')
     expect(snap.star_scope).toBe('task')
+  })
+})
+
+describe('task API body and response contracts', () => {
+  it('创建/更新/活动请求体携带补交开关，更新体可携带 requirements', () => {
+    const taskCreate: TaskCreateBody = {
+      title: '任务', learning_link: '学习关联', class_id: 1, frequency: 'daily',
+      start_date: '2026-12-01', end_date: '2026-12-03', allow_late_submission: true,
+    }
+    const taskUpdate: TaskUpdateBody = {
+      title: '任务', class_id: 1, frequency: 'daily', start_date: '2026-12-01', end_date: '2026-12-03',
+      requirements: [], allow_late_submission: false,
+    }
+    const activityCreate: ActivityCreateBody = {
+      title: '活动', learning_link: '学习关联', frequency: 'daily',
+      start_date: '2026-12-01', end_date: '2026-12-03', class_ids: [1], allow_late_submission: true,
+    }
+    const activityUpdate: ActivityUpdateBody = { allow_late_submission: false }
+
+    expect(taskCreate.allow_late_submission).toBe(true)
+    expect(taskUpdate.requirements).toEqual([])
+    expect(taskUpdate.allow_late_submission).toBe(false)
+    expect(activityCreate.allow_late_submission).toBe(true)
+    expect(activityUpdate.allow_late_submission).toBe(false)
+  })
+
+  it('TaskItem/TaskDetail 暴露 requirements 与 allow_late_submission', () => {
+    const item: TaskItem = detail({ requirements: ['记录一句话'], allow_late_submission: true })
+    const full: TaskDetail = detail({ requirements: [], allow_late_submission: false })
+
+    expect(item.requirements).toEqual(['记录一句话'])
+    expect(item.allow_late_submission).toBe(true)
+    expect(full.requirements).toEqual([])
+    expect(full.allow_late_submission).toBe(false)
   })
 })
 

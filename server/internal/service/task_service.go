@@ -83,6 +83,7 @@ func (s *TaskService) ListTasks(
 		out = append(out, map[string]interface{}{
 			"id":                    row.ID,
 			"title":                 row.Title,
+			"requirements":          taskRequirementsView(row.Requirements),
 			"class_name":            row.ClassName,
 			"class_id":              row.ClassID,
 			"learning_link":         row.LearningLink,
@@ -710,7 +711,7 @@ func (s *TaskService) UpdateTask(
 		}
 
 		updates := map[string]any{}
-		if title != cur.Title {
+		if title != strings.TrimSpace(cur.Title) {
 			updates["title"] = title
 		}
 		desc := cur.Description
@@ -734,7 +735,7 @@ func (s *TaskService) UpdateTask(
 		if requirements != cur.Requirements {
 			updates["requirements"] = requirements
 		}
-		if learningLink != cur.LearningLink {
+		if learningLink != strings.TrimSpace(cur.LearningLink) {
 			updates["learning_link"] = learningLink
 		}
 		if req.ClassID != cur.ClassID {

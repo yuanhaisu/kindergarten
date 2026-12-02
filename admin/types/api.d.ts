@@ -531,6 +531,10 @@ export interface TaskItem {
   end_date: string
   status: number
   allow_public: boolean
+  /** 截止后是否允许补交；status=0 始终优先 */
+  allow_late_submission: boolean
+  /** 提交要求，始终数组；[] 表示无要求 */
+  requirements: string[]
   /** 历史行可能为空串（早于仪式/范围字段的版本），保留 '' 以免调用方误以为一定有值 */
   recognition_ritual: TaskRitual | ''
   star_scope: TaskStarScope | ''

@@ -24,6 +24,7 @@ type TaskListRow struct {
 	ClassID             uint64    `gorm:"column:class_id"`
 	ClassName           string    `gorm:"column:class_name"`
 	Title               string    `gorm:"column:title"`
+	Requirements        string    `gorm:"column:requirements"`
 	LearningLink        string    `gorm:"column:learning_link"`
 	TargetStudentID     uint64    `gorm:"column:target_student_id"`
 	Frequency           string    `gorm:"column:frequency"`
@@ -68,7 +69,7 @@ func (r *TaskRepo) ListTasks(
 		return nil, 0, err
 	}
 	sel := base.Session(&gorm.Session{}).
-		Select(`pt.id, pt.class_id, c.name AS class_name, pt.title, pt.learning_link,
+		Select(`pt.id, pt.class_id, c.name AS class_name, pt.title, pt.requirements, pt.learning_link,
 			pt.target_student_id, pt.frequency,
 			pt.start_date, pt.end_date, pt.status, pt.allow_public, pt.allow_late_submission,
 			pt.recognition_ritual, pt.star_scope, pt.star_goal, pt.activity_id,

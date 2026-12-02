@@ -56,7 +56,7 @@
 - `status`：有效结束 = `status=0`，或 `allow_late_submission=false` 且业务日期（Asia/Shanghai）晚于 `end_date`；其余为 `1`。未开始的任务仍为 `1`，前端用 `start_date` 自行判断。
 - `allow_late_submission`：截止后是否允许补交，**始终布尔**，默认 `false`。`status=0` 始终优先，不能因补交开关重新开放。
 - `checkin_count` 是**当前孩子**的提交次数，不是全班累计。
-- `submitted_current_period`：按服务端统一周期口径判定：`allow_late_submission=true && status=1` 时 daily/weekly 锚点为当前业务日期；否则锚点为 `min(当前业务日期, end_date)`；once 使用完整任务周期。与老师 `period_start/period_end`、`pending_period` 和周期汇总回应一致。
+- `submitted_current_period`：daily/weekly 按服务端统一周期口径判定；once 不按日期区间过滤，只要该任务存在一条当前孩子未删除提交即为 `true`（每任务每孩子最多一条，由提交状态行保证）。`allow_late_submission=true && status=1` 时 daily/weekly 锚点为当前业务日期；否则锚点为 `min(当前业务日期, end_date)`。与老师 `period_start/period_end`、`pending_period` 和周期汇总回应一致。
 - `responded`：本周期那条提交已被主回应关闭（`response_id > 0`）。补充回应不改变 `response_id`，不影响该值；
   列表状态因此是「待完成 / 已提交 / 已回应」三态。
 - `has_unread_supplement`：当前孩子在该任务下存在**补充回应**，且该家长还没有读过（无读标记，或补充回应的 `created_at >= last_read_at`）。用它显示任务列表红点；打开详情后调 `POST /parent/tasks/:id/read` 清除。

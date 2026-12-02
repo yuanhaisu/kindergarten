@@ -3993,7 +3993,7 @@ func (s *TeacherPortalService) UpdateTask(ctx context.Context, tc *TeacherPortal
 			return ErrTeacherInvalidParams
 		}
 		updates := map[string]any{}
-		if title != cur.Title {
+		if title != strings.TrimSpace(cur.Title) {
 			updates["title"] = title
 		}
 		if description != cur.Description {
@@ -4002,7 +4002,7 @@ func (s *TeacherPortalService) UpdateTask(ctx context.Context, tc *TeacherPortal
 		if requirements != cur.Requirements {
 			updates["requirements"] = requirements
 		}
-		if learningLink != cur.LearningLink {
+		if learningLink != strings.TrimSpace(cur.LearningLink) {
 			updates["learning_link"] = learningLink
 		}
 		if targetStudentID != cur.TargetStudentID {
