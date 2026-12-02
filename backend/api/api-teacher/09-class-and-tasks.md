@@ -394,12 +394,14 @@
 }
 ```
 
-- 更新时 `title` / `learning_link` / `target_student_id` 使用指针语义：省略 = 保留原值；`target_student_id: 0` = 显式改为班级任务。创建接口仍要求标题与学习关联必填。
+- 更新时 `title` / `learning_link` / `target_student_id` 使用指针语义：省略 = 保留原值且不重新校验历史目标；`target_student_id: 0` = 显式改为班级任务。创建接口仍要求标题与学习关联必填。
+- `title` / `learning_link` 只有在显式提供且归一化后与当前值不同才视为结构修改；历史值带首尾空白时，省略字段不会因回退原值再比较而误触冻结。
 - 有提交后修改 `title`、`learning_link`、`frequency`、起止日期、`target_student_id`、`star_scope`、`star_goal` 返回参数错误。
 - `requirements` / `allow_late_submission` 有提交后仍可修改（与 `description` 同组）：只影响后续提交提示与到期判定，不改变已提交内容，也不追溯已手动结束的任务。
 - `star_goal` 在创建与编辑两条路径都必须 ≥0（负数返回参数错误）；`recognition_ritual=class_star` 且 `star_scope=task` 时还必须 >0。
 - **编辑时可选字段缺省 = 保留原值**：`star_goal` / `allow_public` / `description` / `requirements` / `allow_late_submission` 不传不会清零目标、不会关闭公开、不会清空说明/要求、不会重置补交开关（与 `api-admin/10-tasks.md` 同口径）。因此上面的最小编辑示例可以直接用。
 - `star_scope` 只接受 `task` / `class`，`recognition_ritual` 只接受 `sticker` / `voice` / `class_star`（首尾空白会被 trim）；非法值返回参数错误，不会落库成非规范值。
+- 行锁等待超时 / 死锁 → **503**「操作冲突，请稍后重试」（`TASK_BUSY`），与其它任务写路径一致。
 - `allow_public=false` 时批量撤销公开（B 切片字段，A 先保留）。
 - **活动任务（`activity_id` 非空）只允许 `title` / `description` / `requirements` / `learning_link` / `allow_public`**：
   频率、起止日期、`target_student_id`、`recognition_ritual`、`star_scope`、`star_goal`、`allow_late_submission`、`status`
