@@ -43,7 +43,8 @@ const ICON = {
 }
 
 // 字段严格对齐后端的 Create/UpdateAuthorizedPersonInput；开关在视图层用短 key，
-// 提交时映射回 allow_* 字段。默认值与 PRD 设计稿一致：5 个开关全开。
+// 提交时映射回 allow_* 字段。默认值与后端 CreateAuthorizedPerson 及 DNA 设计稿一致：
+// 允许接走 + 接走通知开，其余三项关（默认不授予查看权限）。
 const PERM_ROWS = [
   { key: "allowPickup", label: "可接送孩子", sub: "允许门卫核验身份后接走孩子" },
   { key: "allowViewRecord", label: "可查看接送记录", sub: "查看孩子每次被接走的时间" },
@@ -61,9 +62,9 @@ function emptyForm() {
     relation: DEFAULT_RELATION,
     idCard: "",
     allowPickup: true,
-    allowViewRecord: true,
-    allowViewStatus: true,
-    allowGrowthView: true,
+    allowViewRecord: false,
+    allowViewStatus: false,
+    allowGrowthView: false,
     notifyOnPickup: true,
     authType: "permanent",
     expireDate: "",
@@ -92,6 +93,9 @@ const loadError = ref("")
 const submitting = ref(false)
 // 成功后到 navigateBack 之间仍有 900ms，锁住表单避免重复提交出两条授权
 const submitted = ref(false)
+// 提交结果提示：创建读 review_status，编辑区分「重新审核 / 仅改开关不重审」，
+// 与 toast 同源，避免底栏固定文案和同屏 toast 互相矛盾。
+const submitResultNote = ref("")
 const submitError = ref("")
 const submitAttempted = ref(false)
 const touched = ref({ name: false, phone: false, expire: false })
@@ -146,7 +150,7 @@ const submitLabel = computed(() => (isEdit.value ? "保存修改" : "提交审�
 const submitNote = computed(() => {
   if (contextLoading.value) return "正在加载…"
   if (submitting.value) return "正在提交，请稍候"
-  if (submitted.value) return isEdit.value ? "已保存，修改需重新审核" : "已提交，待园所审核"
+  if (submitted.value) return submitResultNote.value || (isEdit.value ? "已保存" : "已提交")
   if (missingLabels.value.length > 0) return `还需填写：${missingLabels.value.join("、")}`
   if (avatarBlocked.value) return "照片上传失败，请重试或移除"
   return isEdit.value ? "修改姓名/手机号等实质信息需园所重新审核" : "提交后需园所审核，通过后才可接送"
@@ -270,7 +274,8 @@ function removeAvatar() {
   avatarDirty.value = false
 }
 
-function boolValue(value, fallback = true) {
+// 缺省回落到与后端新建默认值相同的口径：允许接走/接走通知为开，查看类为关。
+function boolValue(value, fallback) {
   if (value === undefined || value === null) return fallback
   return Boolean(Number(value))
 }
@@ -294,11 +299,11 @@ async function prefillEdit() {
     phone: isPhoneNumber(phone) ? phone : "",
     relation: relationCode(person.relation) || DEFAULT_RELATION,
     idCard: "",
-    allowPickup: boolValue(person.allow_pickup),
-    allowViewRecord: boolValue(person.allow_view_record),
-    allowViewStatus: boolValue(person.allow_view_status),
-    allowGrowthView: boolValue(person.allow_growth_view),
-    notifyOnPickup: boolValue(person.notify_on_pickup),
+    allowPickup: boolValue(person.allow_pickup, true),
+    allowViewRecord: boolValue(person.allow_view_record, false),
+    allowViewStatus: boolValue(person.allow_view_status, false),
+    allowGrowthView: boolValue(person.allow_growth_view, false),
+    notifyOnPickup: boolValue(person.notify_on_pickup, true),
     authType: hasExpiry ? "temporary" : person.auth_type === "temporary" ? "temporary" : "permanent",
     expireDate: expiryDateKey(person.expire_at),
     avatar: originalAvatar.value
@@ -311,11 +316,18 @@ async function loadContext() {
   try {
     await ensureLogin()
     const res = await fetchParentHomeOverview(getCurrentStudentId() || undefined)
-    syncCurrentStudentFromOverview(res?.data)
-    const stu = res?.data?.current_student
-    if (stu && stu.name) studentName.value = stu.name
-    const sid = getCurrentStudentId() || (await resolvePickupStudentId())
+    const overview = res?.data || {}
+    const students = Array.isArray(overview.students) ? overview.students : []
+    // 多孩且本地没有当前孩子时，overview 会按非严格口径返回默认孩子；
+    // 此时落盘等于静默回退默认孩子，与 19 页口径冲突，也让孩子标识与授权名单错位。
+    let sid = getCurrentStudentId()
+    if (!sid && students.length <= 1) {
+      syncCurrentStudentFromOverview(overview)
+      sid = getCurrentStudentId()
+    }
     if (!sid) throw new Error("请先在首页选择孩子")
+    const stu = overview.current_student
+    if (stu && stu.name) studentName.value = stu.name
     studentId.value = sid
     if (isEdit.value) await prefillEdit()
   } catch (err) {
@@ -391,13 +403,24 @@ async function handleSubmit() {
       : await createAuthorizedPerson(payload, sid)
     const data = res?.data || {}
     const reviewStatus = Number(data.review_status)
-    const reviewLabel = String(data.review_status_label || "")
-    // 创建固定待审核；编辑仅实质字段变更才会重置审核状态
-    const toastTitle = isEdit.value
-      ? reviewStatus === 0
-        ? "已保存，修改需重新审核"
-        : `已保存${reviewLabel ? `（${reviewLabel}）` : ""}`
-      : "已提交，待园所审核"
+    const reviewLabel = String(
+      data.review_status_label || (reviewStatus === 1 ? "已通过" : reviewStatus === 2 ? "已拒绝" : "")
+    )
+    // 创建固定待审核（review_status=0）；编辑仅实质字段变更才会重置审核状态，
+    // 只改开关时后端保持已通过，提示不能说「需重新审核」。
+    let toastTitle
+    if (isEdit.value) {
+      toastTitle =
+        reviewStatus === 0
+          ? "已保存，修改需重新审核"
+          : `已保存${reviewLabel ? `（${reviewLabel}）` : ""}`
+    } else {
+      toastTitle =
+        !Number.isFinite(reviewStatus) || reviewStatus === 0
+          ? "已提交，待园所审核"
+          : `已提交${reviewLabel ? `（${reviewLabel}）` : ""}`
+    }
+    submitResultNote.value = toastTitle
     uni.showToast({ title: toastTitle, icon: "none", duration: 1200 })
     submitted.value = true
     if (isEdit.value) clearAuthorizedPersonSnapshot(sid, editId.value)
@@ -649,6 +672,8 @@ onLoad(options => {
             : "提交后需园所审核通过，授权才会生效。审核通过前，该接送人不能接走孩子。" }}
         </text>
       </view>
+
+      <text class="privacy-note">隐私说明：授权信息仅用于接送核验，园所不会对外提供。</text>
     </view>
 
     <!-- ===== 固定提交栏 ===== -->
@@ -1221,6 +1246,16 @@ onLoad(options => {
   color: $color-text-body;
   font-size: $typography-font-size-base;
   line-height: 1.55;
+}
+
+// ---- 隐私说明 ------------------------------------------------
+.privacy-note {
+  display: block;
+  margin-top: $spacing-md;
+  padding: 0 8rpx;
+  color: $color-text-muted;
+  font-size: $typography-font-size-sm;
+  line-height: 1.6;
 }
 
 // ---- 加载失败 ------------------------------------------------

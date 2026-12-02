@@ -76,16 +76,32 @@ export function isAuthorizedPersonEffective(person, nowMs = Date.now()) {
 }
 
 /**
- * 列表徽标优先级：撤销 > 审核未通过 > 待审核 > 已过期 > 已通过。
+ * 列表徽标优先级：撤销 > 已拒绝 > 待审核 > 已过期 > 已通过。
  * 已过期排在最后，因为「待审核 + 过期」应先告诉用户去催审核。
+ * 审核态文案优先消费服务端 review_status_label（契约要求的展示来源），
+ * 缺失时才回落到本地标签。
  */
 export function authorizedPersonBadge(person, nowMs = Date.now()) {
   if (!person) return null
+  const reviewLabel = String(person.review_status_label || "").trim()
   if (Number(person.status) === 0) return { key: "revoked", label: "已撤销", tone: "muted" }
-  if (Number(person.review_status) === 2) return { key: "rejected", label: "未通过", tone: "danger" }
-  if (Number(person.review_status) !== 1) return { key: "pending", label: "待审核", tone: "warning" }
+  if (Number(person.review_status) === 2) {
+    return { key: "rejected", label: reviewLabel || "已拒绝", tone: "danger" }
+  }
+  if (Number(person.review_status) !== 1) {
+    return { key: "pending", label: reviewLabel || "待审核", tone: "warning" }
+  }
   if (isAuthorizedPersonExpired(person, nowMs)) return { key: "expired", label: "已过期", tone: "muted" }
-  return { key: "active", label: "已通过", tone: "success" }
+  return { key: "active", label: reviewLabel || "已通过", tone: "success" }
+}
+
+/**
+ * 只渲染可直接加载的 HTTPS URL（小程序 <image> 只认已配置的 https 域）。
+ * 响应层媒体签名白名单不含 photo：qrcode 的 student.photo / person.photo 可能是
+ * 未签名的裸 OSS key，塞给 <image> 只会破图并触发 @error 反复重拉，应先退回首字占位。
+ */
+export function isDisplayableMediaUrl(value) {
+  return /^https:\/\//i.test(String(value || ""))
 }
 
 /** 授权类型展示：优先用服务端 auth_type_label，临时授权补上到期日 */

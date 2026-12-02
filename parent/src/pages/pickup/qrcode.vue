@@ -12,6 +12,7 @@ import qrcode from "qrcode-generator"
 import { ensureLogin } from "@/utils/login"
 import { resolvePickupStudentId } from "@/utils/pickupStudent"
 import { relationLabel } from "@/utils/relation"
+import { isDisplayableMediaUrl } from "@/utils/pickup.mjs"
 import { fetchPickupQRCode } from "@/api/parent-pickup"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
 const onMediaError = createMediaErrorHandler(() => loadData())
@@ -58,6 +59,14 @@ const expireLabel = computed(() => {
   return isExpired.value ? `已于 ${text} 过期` : `有效期至 ${text}`
 })
 const stateTitle = computed(() => qrData.value.state_label || STATE_LABELS[state.value] || "")
+// 契约的 photo 可能是未签名裸 key（响应签名白名单不含 photo），只有绝对 URL 才可渲染；
+// 其余退回首字占位，避免破图 + @error 触发整页重拉。
+const studentPhoto = computed(() =>
+  isDisplayableMediaUrl(qrData.value.student?.photo) ? qrData.value.student.photo : ""
+)
+const personPhoto = computed(() =>
+  isDisplayableMediaUrl(qrData.value.person?.photo) ? qrData.value.person.photo : ""
+)
 
 function formatDateTime(date) {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return ""
@@ -256,7 +265,7 @@ onUnload(() => {
     <!-- 已核验：不展示二维码 -->
     <view v-else-if="isVerified" class="state-panel">
       <view class="state-orb state-orb--success"><text>✓</text></view>
-      <text class="state-title">今日接送已完成</text>
+      <text class="state-title">{{ stateTitle }}</text>
       <text class="state-copy">{{ studentName }} 已被接走，本码已失效</text>
       <button class="primary-btn" @click="goHome">返回接送首页</button>
     </view>
@@ -273,7 +282,7 @@ onUnload(() => {
         <view class="person-row">
           <view class="person-item">
             <view class="avatar">
-              <image @error="onMediaError" v-if="qrData.student?.photo" :src="qrData.student.photo" class="avatar-img" mode="aspectFill" />
+              <image @error="onMediaError" v-if="studentPhoto" :src="studentPhoto" class="avatar-img" mode="aspectFill" />
               <text v-else>{{ studentInitial }}</text>
             </view>
             <text class="person-name">{{ studentName }}</text>
@@ -282,7 +291,7 @@ onUnload(() => {
           <text class="person-arrow">→</text>
           <view class="person-item">
             <view class="avatar avatar--person">
-              <image @error="onMediaError" v-if="qrData.person?.photo" :src="qrData.person.photo" class="avatar-img" mode="aspectFill" />
+              <image @error="onMediaError" v-if="personPhoto" :src="personPhoto" class="avatar-img" mode="aspectFill" />
               <text v-else>{{ personInitial }}</text>
             </view>
             <text class="person-name">{{ personName }}</text>

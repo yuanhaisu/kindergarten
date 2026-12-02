@@ -602,7 +602,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-17-pickup.md",
-        "hash": "c8aa172af76c2197dd88f5bcb8cde0f676c0f12e1afe36f4b56267f18b3898ce"
+        "hash": "06434c7ed971cb7ae8161d5d1dc24a98f1358b5fd5181df6879777dc7f3aed78"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "ed11df43849cd3da9d93a49a656d6dfcee3054ab577d6f86bdc20a68aae36b71"
@@ -616,7 +616,7 @@
         "no-auth"
       ],
       "reviewedAt": "2026-12-02",
-      "reason": "w3-2 落地：overview 先行落盘当前孩子，today/designation/valid 分区加载，多孩显式 student_id"
+      "reason": "PR #274 review：成长入口改 12-growth-detail?id，记录当天无记录降级"
     },
     "parent/18-pickup-qrcode": {
       "scope": "v1",
@@ -632,7 +632,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-18-pickup-qrcode.md",
-        "hash": "d096f80eb285222722825eef72b1b48c5bfcab83b3f74eefebc269a47bc38f40"
+        "hash": "fe9044e673f5a9c0cb22e1692d94833df221ad471183f4c9f7c001022a7cd0ae"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "ed11df43849cd3da9d93a49a656d6dfcee3054ab577d6f86bdc20a68aae36b71"
@@ -641,7 +641,7 @@
         "default"
       ],
       "reviewedAt": "2026-12-02",
-      "reason": "w3-2 落地：只消费 qrcode.state 四态，本地渲染二维码，独立错误态与刷新"
+      "reason": "PR #274 review：补 photo 裸 key 回退说明"
     },
     "parent/19-pickup-authorized": {
       "scope": "v1",
@@ -687,7 +687,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-20-pickup-authorized-create.md",
-        "hash": "400d82f7abcc6b0ef84653a6f04f9566842bfe55ca40e889809497fa3268a19d"
+        "hash": "55e18d6452dc74a45a0c75dc76a85a3cecd748a2c7f9c34a1478464a7e2ba897"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "ed11df43849cd3da9d93a49a656d6dfcee3054ab577d6f86bdc20a68aae36b71"
@@ -697,7 +697,7 @@
         "edit"
       ],
       "reviewedAt": "2026-12-02",
-      "reason": "w3-2 落地：创建/编辑表单、有效期、头像上传；短信 #162 与到期日不可清空记为 GAP"
+      "reason": "PR #274 review：授权范围默认值改为 2 开 3 关，与后端/DNA 对齐"
     },
     "parent/08-leave-index": {
       "scope": "v1",

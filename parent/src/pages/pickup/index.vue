@@ -25,6 +25,7 @@ import {
   fetchPickupToday
 } from "@/api/parent-pickup"
 import { fetchParentHomeOverview } from "@/api/parent-home"
+import { fetchGrowthFeed } from "@/api/parent-growth"
 import { relationLabel } from "@/utils/relation"
 import { formatClock, formatDateLabel } from "@/utils/time"
 import { formatDurationMinutes, pickupCodePhase, pickupStateLabel, pickupStateTone } from "@/utils/pickup.mjs"
@@ -46,6 +47,11 @@ const validTotal = ref(0)
 const loading = ref(false)
 const retrying = ref(false)
 const hasLoaded = ref(false)
+// 分区数据是否已返回。返回前不能渲染确定性的空态（未入园/还没指定），
+// 否则慢网下会把「未知」读成「未指定」，家长据此覆盖真实指定并作废旧接送码。
+const todayResolved = ref(false)
+const designationResolved = ref(false)
+const validResolved = ref(false)
 const loadError = ref("")
 const todayError = ref("")
 const designationError = ref("")
@@ -103,7 +109,8 @@ const todayState = computed(() => {
 const dayState = computed(() => ({ not_arrived: "pre", in_park: "in", picked_up: "picked" }[todayState.value] || "pre"))
 const statusMain = computed(() => {
   if (todayError.value && !todayInfo.value) return "状态暂不可用"
-  return (todayInfo.value && todayInfo.value.state_label) || pickupStateLabel(todayState.value)
+  if (!todayInfo.value) return todayResolved.value ? "状态暂不可用" : "加载中…"
+  return (todayInfo.value.state_label) || pickupStateLabel(todayState.value)
 })
 const sealIcon = computed(() => (dayState.value === "picked" ? "check" : dayState.value === "in" ? "sprout" : "clock"))
 const sealTone = computed(() => (pickupStateTone(todayState.value) === "muted" ? "muted" : "pine"))
@@ -177,10 +184,15 @@ const codePhase = computed(() =>
 // ---- 可接送人摘要 ---------------------------------------------
 const validPreview = computed(() => validPersons.value.slice(0, 3))
 const validSummary = computed(() => {
+  if (!validResolved.value) return "正在加载…"
   if (validError.value && validPersons.value.length === 0) return "可接送人加载失败"
   if (validTotal.value <= 0) return "还没有可接送人"
   return `共 ${validTotal.value} 位可接送人`
 })
+// 指定状态未知时，指定入口必须禁用：点选后无法判断是否在覆盖旧指定，
+// 也就不会提示「旧码失效」，确认即作废已出示的接送码。
+const designationPending = computed(() => !designationResolved.value)
+const todayPending = computed(() => !todayResolved.value)
 
 function initialOf(name) {
   return String(name || "").trim().slice(0, 1) || "亲"
@@ -243,6 +255,8 @@ async function loadToday(sid, seq) {
     if (seq && seq !== loadSeq) return
     console.warn("[pickup-index] today failed:", err?.message || err)
     todayError.value = "今日状态加载失败"
+  } finally {
+    if (!seq || seq === loadSeq) todayResolved.value = true
   }
 }
 
@@ -256,6 +270,8 @@ async function loadDesignation(sid, seq) {
     if (seq && seq !== loadSeq) return
     console.warn("[pickup-index] designation failed:", err?.message || err)
     designationError.value = "今日接走人加载失败"
+  } finally {
+    if (!seq || seq === loadSeq) designationResolved.value = true
   }
 }
 
@@ -271,6 +287,8 @@ async function loadValidPersons(sid, seq) {
     if (seq && seq !== loadSeq) return
     console.warn("[pickup-index] authorized persons failed:", err?.message || err)
     validError.value = "可接送人加载失败"
+  } finally {
+    if (!seq || seq === loadSeq) validResolved.value = true
   }
 }
 
@@ -368,9 +386,41 @@ function goAuthorized() {
   uni.navigateTo({ url: "/pages/pickup/authorized" })
 }
 
-// 首页 overview 不提供成长记录 id，不能编造一个去详情；切到成长 tab。
-function goGrowth() {
-  uni.switchTab({ url: "/pages/growth/index" })
+// 首页 overview 不提供成长记录 id。按 PRD 17 §2/§6 必须进 12-growth-detail，
+// 因此先查当月 feed 找今天的记录；当天没有则停留本页并说明，不退化成成长 tab。
+const growthNavigating = ref(false)
+async function goGrowth() {
+  if (growthNavigating.value) return
+  const sid = getCurrentStudentId()
+  if (!sid) {
+    uni.showToast({ title: "请先选择孩子", icon: "none" })
+    return
+  }
+  const dateKey = todayKey.value
+  const parts = parseDateParts(dateKey)
+  growthNavigating.value = true
+  try {
+    const res = await fetchGrowthFeed({
+      student_id: sid,
+      year: parts ? parts.y : undefined,
+      month: parts ? parts.m : undefined,
+      page: 1,
+      page_size: 20
+    })
+    const list = Array.isArray(res?.data?.list) ? res.data.list : []
+    const record = list.find(item => String(item.date || "").slice(0, 10) === dateKey)
+    if (!record) {
+      // feed 按日期倒序，今天没记录说明今天确实没有；不编造 id 也不猜别天的记录。
+      uni.showToast({ title: "今天还没有成长记录", icon: "none" })
+      return
+    }
+    uni.navigateTo({ url: `/pages/growth/detail?id=${record.id}` })
+  } catch (err) {
+    // http.js 已弹出具体错误，这里只留日志避免双重 toast。
+    console.warn("[pickup-index] growth feed failed:", err?.message || err)
+  } finally {
+    growthNavigating.value = false
+  }
 }
 
 // ---- 指定面板 -------------------------------------------------
@@ -402,6 +452,14 @@ function openDesignateSheet() {
     uni.showToast({ title: "请先选择孩子", icon: "none" })
     return
   }
+  if (designationPending.value) {
+    uni.showToast({ title: "正在加载今日接走人，请稍候", icon: "none" })
+    return
+  }
+  if (designationError.value) {
+    uni.showToast({ title: "今日接走人加载失败，请先重试", icon: "none" })
+    return
+  }
   sheetOpen.value = true
   sheetError.value = ""
   sheetPersons.value = validPersons.value.slice()
@@ -422,6 +480,16 @@ function handleDesignate(person) {
   if (!person || actingId.value) return
   const sid = getCurrentStudentId()
   if (!sid) return
+  // 指定状态未知时确认框无法判断是否会覆盖旧指定，也就给不出「旧码失效」警告；
+  // 此时提交会静默作废家长已出示的接送码，必须拦住。
+  if (designationPending.value) {
+    uni.showToast({ title: "正在加载今日接走人，请稍候", icon: "none" })
+    return
+  }
+  if (designationError.value) {
+    uni.showToast({ title: "今日接走人加载失败，请先重试", icon: "none" })
+    return
+  }
   if (person.id === designatedId.value) {
     sheetOpen.value = false
     return
@@ -622,6 +690,15 @@ onPullDownRefresh(loadData)
             <button class="qr-cta" @click="refreshDesignation">重新加载</button>
           </template>
 
+          <!-- 分区数据未返回：渲染加载态，不能提前给出「去指定」 -->
+          <template v-else-if="designationPending || todayPending">
+            <view class="code-empty">
+              <text class="code-empty-title">正在加载今日接送信息…</text>
+              <text class="code-empty-desc">加载完成后再指定接走人</text>
+            </view>
+            <button class="qr-cta" disabled>正在加载…</button>
+          </template>
+
           <!-- 未指定 / 授权失效：不展示二维码，先解决指定 -->
           <template v-else>
             <view class="code-empty">
@@ -646,6 +723,7 @@ onPullDownRefresh(loadData)
               {{ designatedPerson.name }}
               <text v-if="designatedRelation" class="designate-rel">{{ designatedRelation }}</text>
             </text>
+            <text v-else-if="designationPending" class="designate-name designate-name--muted">加载中…</text>
             <text v-else-if="designationError" class="designate-name designate-name--error">加载失败</text>
             <text v-else-if="designatedState === 'auth_invalid'" class="designate-name designate-name--error">
               指定已失效
@@ -667,7 +745,8 @@ onPullDownRefresh(loadData)
               />
               <text v-else class="designate-avatar-text">{{ initialOf(designatedPerson.name) }}</text>
             </view>
-            <button v-if="designationError" class="designate-btn" @click="refreshDesignation">重试</button>
+            <button v-if="designationPending" class="designate-btn" disabled>加载中</button>
+            <button v-else-if="designationError" class="designate-btn" @click="refreshDesignation">重试</button>
             <button v-else-if="designatedState === 'active'" class="designate-btn" @click="openDesignateSheet">更换</button>
             <button v-else class="designate-btn" @click="openDesignateSheet">
               {{ designatedState === "auth_invalid" ? "重新指定" : "去指定" }}
@@ -1248,6 +1327,10 @@ $dna-sans: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
 
 .designate-btn::after {
   border: none;
+}
+
+.designate-btn[disabled] {
+  opacity: 0.45;
 }
 
 // ---- 接送管理 ------------------------------------------------

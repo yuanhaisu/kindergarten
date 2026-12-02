@@ -47,8 +47,14 @@ const loading = ref(false)
 const retrying = ref(false)
 const hasLoaded = ref(false)
 const loadError = ref("")
-// 当前指定的授权人 ID（null = 今日尚未指定）
+// 当前指定的授权人 ID（null = 今日尚未指定/未知）
 const designatedId = ref(null)
+// 今日指定的服务端状态：none / active / auth_invalid；
+// 与 designatedId 分开存，auth_invalid 时不能当成「已指定某人」展示姓名。
+const designationState = ref("none")
+const designatedName = ref("")
+// 指定查询失败：不能折叠成「尚未指定」，否则换人会静默作废旧接送码
+const designationError = ref("")
 // 指定/删除在途时忽略重复点击，避免并发请求互相覆盖
 const actingId = ref(null)
 // 详情面板：只存 id，列表刷新后自动跟随最新数据；人被删掉时面板自动关闭
@@ -65,17 +71,16 @@ function permissionTags(person) {
 }
 
 function reviewText(person) {
+  const label = String(person.review_status_label || "").trim()
   if (Number(person.status) === 0) return "已撤销"
-  if (Number(person.review_status) === 2) return "审核未通过"
-  if (Number(person.review_status) === 1) return "园所已通过"
-  return "待园所审核"
+  if (Number(person.review_status) === 2) return label || "已拒绝"
+  if (Number(person.review_status) === 1) return label || "已通过"
+  return label || "待审核"
 }
 
 const cards = computed(() =>
   persons.value.map(p => {
     const badge = authorizedPersonBadge(p, nowMs.value)
-    // 「已通过」是常态，不再加一枚重复徽标；只暴露需要用户注意的异常态
-    const visibleBadge = badge && badge.key !== "active" ? badge : null
     const canEdit = Number(p.status) === 1 && Number(p.review_status) !== 0
     return {
       raw: p,
@@ -87,7 +92,7 @@ const cards = computed(() =>
       relation: relationLabel(p.relation),
       phone: p.phone || "—",
       effective: isAuthorizedPersonEffective(p, nowMs.value),
-      badge: visibleBadge,
+      badge,
       designated: p.id === designatedId.value,
       perms: permissionTags(p),
       expiryText: p.expire_at ? `有效期至 ${expiryDateLabel(p.expire_at)}` : "长期有效",
@@ -99,6 +104,9 @@ const cards = computed(() =>
 )
 
 const designatedCard = computed(() => cards.value.find(c => c.designated) || null)
+const designatedDisplayName = computed(
+  () => designatedCard.value?.name || designatedName.value || "已指定"
+)
 const detailCard = computed(() => cards.value.find(c => c.id === detailId.value) || null)
 const isFirstLoading = computed(() => loading.value && !hasLoaded.value)
 const showError = computed(() => Boolean(loadError.value) && persons.value.length === 0)
@@ -128,16 +136,37 @@ async function loadData() {
     const sid = await resolvePickupStudentId()
     if (!sid) throw new Error("请先选择孩子")
     studentId.value = sid
-    // 并行拉列表与当前指定；指定查询失败不阻断名单展示
+    // 并行拉列表与当前指定；指定查询失败不阻断名单展示，但必须单独暴露失败态
     const [all, desigRes] = await Promise.all([
       fetchAllAuthorizedPersons(sid, {}, { silent: true }),
-      fetchDesignatedPerson(sid, { silent: true }).catch(err => {
-        console.warn("[pickup-authorized] designation failed:", err?.message || err)
-        return { data: null }
-      })
+      fetchDesignatedPerson(sid, { silent: true }).then(
+        res => ({ ok: true, data: res?.data || null }),
+        err => {
+          console.warn("[pickup-authorized] designation failed:", err?.message || err)
+          return { ok: false, data: null }
+        }
+      )
     ])
     persons.value = all.list
-    designatedId.value = desigRes.data?.designated ? desigRes.data.authorization_id : null
+    if (desigRes.ok) {
+      const data = desigRes.data || {}
+      const state = ["none", "active", "auth_invalid"].includes(data.state)
+        ? data.state
+        : data.designated
+          ? "active"
+          : "none"
+      designationError.value = ""
+      designationState.value = state
+      // auth_invalid 说明原指定已失效：不保留姓名/ID，否则横幅会把失效的授权当成有效接走人
+      designatedId.value =
+        state === "active" ? data.authorization_id || data.person?.id || null : null
+      designatedName.value = state === "active" ? String(data.person?.name || "") : ""
+    } else {
+      designationError.value = "今日接走人加载失败"
+      designationState.value = "none"
+      designatedId.value = null
+      designatedName.value = ""
+    }
     hasLoaded.value = true
   } catch (err) {
     console.warn("[pickup-authorized] load failed:", err?.message || err)
@@ -167,6 +196,10 @@ function closeDetail() {
 
 async function handleDesignate(card) {
   if (actingId.value) return
+  if (designationError.value) {
+    uni.showToast({ title: "今日接走人加载失败，请先重试", icon: "none" })
+    return
+  }
   const person = card.raw
   // 点按仍给出原因，不让用户靠试探猜「为什么按钮是灰的」
   if (Number(person.status) === 0) {
@@ -188,7 +221,7 @@ async function handleDesignate(card) {
   if (card.designated) return
 
   // 换人会作废今日已生成的凭证 —— 必须讲清楚
-  const tip = designatedId.value
+  const tip = designationState.value === "active"
     ? `换为 ${person.name} 后，今日已生成的接送二维码将全部失效，需要重新获取。确定继续？`
     : `确定指定 ${person.name} 为今日接走人吗？`
   const ok = await confirmModal("设为今日接走人", tip)
@@ -197,7 +230,10 @@ async function handleDesignate(card) {
   actingId.value = person.id
   try {
     await designatePickupPerson(person.id, studentId.value)
+    designationError.value = ""
+    designationState.value = "active"
     designatedId.value = person.id
+    designatedName.value = person.name || ""
     uni.showToast({ title: `今日接走人：${person.name}`, icon: "success" })
   } catch (err) {
     console.warn("[pickup-authorized] designate failed:", err?.message || err)
@@ -220,7 +256,11 @@ async function handleDelete(card) {
   try {
     const sid = studentId.value || (await resolvePickupStudentId())
     await deleteAuthorizedPerson(person.id, sid)
-    if (isDesignated) designatedId.value = null
+    if (isDesignated) {
+      designatedId.value = null
+      designationState.value = "none"
+      designatedName.value = ""
+    }
     if (detailId.value === person.id) closeDetail()
     uni.showToast({ title: "已删除", icon: "success" })
     // 重新拉名单与今日指定；返回接送首页/二维码页时 onShow 会再次刷新
@@ -283,14 +323,29 @@ onShow(() => {
       </view>
     </view>
 
-    <!-- 今日接走人：已指定 / 未指定两态 -->
+    <!-- 今日接走人：查询失败 / 授权失效 / 已指定 / 未指定四态 -->
     <view v-if="isFirstLoading" class="banner-skeleton" />
     <template v-else-if="showContent">
-      <view v-if="designatedCard" class="banner banner--assigned">
+      <view v-if="designationError" class="banner banner--unassigned">
+        <text class="banner-icon">{{ ICON.alert }}</text>
+        <view class="banner-copy">
+          <text class="banner-main">今日接走人加载失败</text>
+          <text class="banner-sub">当前指定状态未知，重试成功后再指定</text>
+        </view>
+        <text class="banner-action" @click="loadData">重试</text>
+      </view>
+      <view v-else-if="designationState === 'auth_invalid'" class="banner banner--unassigned">
+        <text class="banner-icon">{{ ICON.alert }}</text>
+        <view class="banner-copy">
+          <text class="banner-main">今日接走人授权已失效</text>
+          <text class="banner-sub">请重新指定一位有效授权人，接送码暂不可用</text>
+        </view>
+      </view>
+      <view v-else-if="designationState === 'active'" class="banner banner--assigned">
         <text class="banner-icon">{{ ICON.check }}</text>
         <view class="banner-copy">
           <text class="banner-kicker">今日接走人</text>
-          <text class="banner-name">{{ designatedCard.name }}</text>
+          <text class="banner-name">{{ designatedDisplayName }}</text>
         </view>
       </view>
       <view v-else class="banner banner--unassigned">
@@ -634,6 +689,16 @@ onShow(() => {
   overflow-wrap: anywhere;
 }
 
+.banner-action {
+  flex: none;
+  margin-left: auto;
+  color: $color-brand-primary-dark;
+  font-size: $typography-font-size-sm;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1.4;
+  text-decoration: underline;
+}
+
 // ---- 人员卡 --------------------------------------------------
 .roster {
   display: flex;
@@ -741,6 +806,11 @@ onShow(() => {
 .badge--today {
   background: $color-brand-primary-dark;
   color: $color-text-on-brand;
+}
+
+.badge--success {
+  background: $color-semantic-success-bg;
+  color: $color-semantic-success;
 }
 
 // 关系/脱敏手机号是需要被门卫核对的正文，用 13px 而非 12px（设计审查 P2-5）
