@@ -62,7 +62,10 @@ const (
 
 func openTaskB1DB(t *testing.T) *gorm.DB {
 	t.Helper()
-	cfgPath := filepath.Join("..", "..", "configs", "app.ini")
+	cfgPath := os.Getenv("CONFIG_PATH")
+	if cfgPath == "" {
+		cfgPath = filepath.Join("..", "..", "configs", "app.ini")
+	}
 	if _, err := os.Stat(cfgPath); err != nil {
 		t.Skipf("跳过：找不到 %s（本地无 DB 配置）", cfgPath)
 	}

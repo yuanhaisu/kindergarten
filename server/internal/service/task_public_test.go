@@ -852,16 +852,19 @@ func TestPublicWallHidesWhenTaskReassignedToOtherClass(t *testing.T) {
 // 否则「从未申请」会被洗成「已撤回」，且撤回时间随每次无关编辑漂移。
 func TestEditingNonPublicTaskDoesNotStampRevokedAt(t *testing.T) {
 	f := setupB2(t)
+	f.taskNoPub.LearningLink = "B2学习关联"
+	require.NoError(t, f.db.Save(&f.taskNoPub).Error)
 	c := f.checkin(t, &f.taskNoPub, testB2Student, testB2Parent)
 	require.Nil(t, f.reload(t, c.ID).PublicRevokedAt)
 
+	description := "编辑不公开任务"
 	require.NoError(t, f.svcT.UpdateTask(context.Background(), f.tc, f.taskNoPub.ID, TeacherTaskInput{
-		Title: "B2改名任务", LearningLink: "B2学习关联",
+		Title: f.taskNoPub.Title, LearningLink: f.taskNoPub.LearningLink, Description: &description,
 	}))
 
 	var updated domain.ParentTask
 	require.NoError(t, f.db.First(&updated, f.taskNoPub.ID).Error)
-	assert.Equal(t, "B2改名任务", updated.Title, "编辑必须真的落库，否则本测试证明不了什么")
+	assert.Equal(t, description, updated.Description, "编辑必须真的落库，否则本测试证明不了什么")
 
 	row := f.reload(t, c.ID)
 	assert.Nil(t, row.PublicRevokedAt, "从未申请的提交不该被盖上撤回时间")
@@ -874,11 +877,13 @@ func TestEditingNonPublicTaskDoesNotStampRevokedAt(t *testing.T) {
 //	这里守的是「已经撤回过的行」不被反复覆盖。）
 func TestEditingTaskDoesNotRefreshRevokedAt(t *testing.T) {
 	f := setupB2(t)
+	f.taskPub.LearningLink = "B2学习关联"
+	require.NoError(t, f.db.Save(&f.taskPub).Error)
 	c := f.checkin(t, &f.taskPub, testB2Student, testB2Parent)
 	f.requestAndApprove(t, &f.taskPub, c.ID)
 
 	require.NoError(t, f.svcT.UpdateTask(context.Background(), f.tc, f.taskPub.ID, TeacherTaskInput{
-		Title: f.taskPub.Title, LearningLink: "B2学习关联", AllowPublic: ptrTo(false),
+		Title: f.taskPub.Title, LearningLink: f.taskPub.LearningLink, AllowPublic: ptrTo(false),
 	}))
 	require.NotNil(t, f.reload(t, c.ID).PublicRevokedAt)
 
@@ -886,9 +891,10 @@ func TestEditingTaskDoesNotRefreshRevokedAt(t *testing.T) {
 	require.NoError(t, f.db.Model(&domain.TaskCheckIn{}).Where("id = ?", c.ID).
 		Update("public_revoked_at", pinned).Error)
 
-	// 任务此时已经不公开，再改标题不该再走一遍撤销。
+	// 任务此时已经不公开，再改说明不该再走一遍撤销。
+	description := "与公开无关的说明修改"
 	require.NoError(t, f.svcT.UpdateTask(context.Background(), f.tc, f.taskPub.ID, TeacherTaskInput{
-		Title: "B2再次改名", LearningLink: "B2学习关联",
+		Title: f.taskPub.Title, LearningLink: f.taskPub.LearningLink, Description: &description,
 	}))
 
 	got := f.reload(t, c.ID).PublicRevokedAt
@@ -1023,6 +1029,8 @@ func TestTeacherApproveAfterParentCancelConflicts(t *testing.T) {
 // 关闭公开开关必须走真实编辑路径把内容撤下（spec 0143）。
 func TestTeacherUpdateTaskClosingPublicRevokes(t *testing.T) {
 	f := setupB2(t)
+	f.taskPub.LearningLink = "B2学习关联"
+	require.NoError(t, f.db.Save(&f.taskPub).Error)
 	c := f.checkin(t, &f.taskPub, testB2Student, testB2Parent)
 	// 同任务、另一家的提交：从未申请过公开，关闭开关时不该被盖上撤回时间。
 	peer := f.checkin(t, &f.taskPub, testB2StudentPeer, testB2ParentPeer)
@@ -1030,7 +1038,7 @@ func TestTeacherUpdateTaskClosingPublicRevokes(t *testing.T) {
 	require.Contains(t, f.wallIDs(t, f.pcPeer), c.ID)
 
 	require.NoError(t, f.svcT.UpdateTask(context.Background(), f.tc, f.taskPub.ID, TeacherTaskInput{
-		Title: f.taskPub.Title, LearningLink: "B2学习关联", AllowPublic: ptrTo(false),
+		Title: f.taskPub.Title, LearningLink: f.taskPub.LearningLink, AllowPublic: ptrTo(false),
 	}))
 
 	var updated domain.ParentTask

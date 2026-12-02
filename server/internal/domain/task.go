@@ -40,24 +40,25 @@ const (
 // ParentTask 亲子任务（老师/园所布置）
 type ParentTask struct {
 	BaseModel
-	KindergartenID    uint64        `json:"kindergarten_id" gorm:"not null;index"`
-	ClassID           uint64        `json:"class_id" gorm:"not null;index"`
-	ActivityID        string        `json:"activity_id" gorm:"size:64;index"`
-	CreatorID         uint64        `json:"creator_id" gorm:"not null"`
-	TargetStudentID   uint64        `json:"target_student_id" gorm:"not null;default:0;index"`
-	Title             string        `json:"title" gorm:"size:200;not null"`
-	Description       string        `json:"description" gorm:"type:text"`
-	Intro             string        `json:"intro" gorm:"type:text;comment:任务详细介绍"`
-	Requirements      string        `json:"requirements" gorm:"type:text;comment:JSON数组-任务要求"`
-	LearningLink      string        `json:"learning_link" gorm:"type:text;comment:和幼儿园学习的关系"`
-	Frequency         TaskFrequency `json:"frequency" gorm:"size:20;not null"`
-	StartDate         time.Time     `json:"start_date" gorm:"type:date;not null"`
-	EndDate           time.Time     `json:"end_date" gorm:"type:date;not null"`
-	AllowPublic       bool          `json:"allow_public" gorm:"not null;default:false"`
-	RecognitionRitual string        `json:"recognition_ritual" gorm:"size:20"`
-	StarScope         string        `json:"star_scope" gorm:"size:20;not null;default:'task'"`
-	StarGoal          int           `json:"star_goal" gorm:"not null;default:0"`
-	Status            int8          `json:"status" gorm:"default:1;comment:1进行中 0已结束"`
+	KindergartenID      uint64        `json:"kindergarten_id" gorm:"not null;index"`
+	ClassID             uint64        `json:"class_id" gorm:"not null;index"`
+	ActivityID          string        `json:"activity_id" gorm:"size:64;index"`
+	CreatorID           uint64        `json:"creator_id" gorm:"not null"`
+	TargetStudentID     uint64        `json:"target_student_id" gorm:"not null;default:0;index"`
+	Title               string        `json:"title" gorm:"size:200;not null"`
+	Description         string        `json:"description" gorm:"type:text"`
+	Intro               string        `json:"intro" gorm:"type:text;comment:任务详细介绍"`
+	Requirements        string        `json:"requirements" gorm:"type:text;comment:JSON数组-任务要求"`
+	LearningLink        string        `json:"learning_link" gorm:"type:text;comment:和幼儿园学习的关系"`
+	Frequency           TaskFrequency `json:"frequency" gorm:"size:20;not null"`
+	StartDate           time.Time     `json:"start_date" gorm:"type:date;not null"`
+	EndDate             time.Time     `json:"end_date" gorm:"type:date;not null"`
+	AllowPublic         bool          `json:"allow_public" gorm:"not null;default:false"`
+	AllowLateSubmission bool          `json:"allow_late_submission" gorm:"not null;default:false"`
+	RecognitionRitual   string        `json:"recognition_ritual" gorm:"size:20"`
+	StarScope           string        `json:"star_scope" gorm:"size:20;not null;default:'task'"`
+	StarGoal            int           `json:"star_goal" gorm:"not null;default:0"`
+	Status              int8          `json:"status" gorm:"default:1;comment:1进行中 0已结束"`
 
 	// NotifyTargetCount 发布通知的「义务集」大小（按家长去重）。
 	// NULL = 未能确定（收件人查询失败，或历史任务未写）；统计把它排除而不是当 0——

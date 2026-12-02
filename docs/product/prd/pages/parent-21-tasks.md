@@ -39,6 +39,7 @@
 | 行 | 标题 | `收集十片叶子` | `title` | 已有 |
 | 行 | 状态 tag | `待提交` / `等老师看到` / `老师已回应` / `已结束·未提交` / `已结束·未回应` / `已结束·已回应` | `submitted_current_period` / `responded` / `status` / `checkin_count` | 部分；需组合派生 |
 | 行 | 频率/截止 | `一次性 · 截止 11 月 23 日` / `今天 · 每天` | `frequency` / `start_date` / `end_date` | 已有 |
+| 行 | 补交规则 | `可补交` / `已结束` | `allow_late_submission` + `status` + `end_date` | 后端已有；UI 后续 |
 | 行 | 已提交时间 | `今天 · 每天 · 08:40 已提交` | `current_checkin.created_at`（详情）/ 列表无时间 | `[GAP]` 列表无提交时间 |
 | 行 | 老师 | `王老师` | 列表无 creator/teacher 字段 | `[GAP]` |
 | 行 | 未读回应 | `1 条新回应` | `has_unread_supplement` / `responded` | 部分；主回应未读无字段 |
@@ -73,7 +74,7 @@
 
 1. **只做记录型任务**：`?fixture=record` 才渲染记录面；没有记录标记时是旧的 light 页面，不属于 v1。
 2. **两段分组**：进行中/已结束；已结束保留「未提交 / 未回应 / 已回应」三种历史结果。
-3. **状态派生**：`待提交` = 本周期未提交；`等老师看到` = 已提交且未回应；`老师已回应` = 主回应已关闭；已结束再叠加提交/回应结果。
+3. **状态派生**：`待提交` = 本周期未提交；`等老师看到` = 已提交且未回应；`老师已回应` = 主回应已关闭；已结束再叠加提交/回应结果。有效结束 = `status=0`，或 `allow_late_submission=false` 且上海业务日期晚于 `end_date`。
 4. **未读**：主回应「1 条新回应」与补充「补充 1 条未读」分别表达；打开详情后清补充未读（`POST /parent/tasks/:id/read`）。
 5. **多孩隔离**：切孩子传 `student_id` / `child`，任务、提交、回应都按当前孩子隔离。
 6. **未绑定**：只展示任务信息，不能提交；CTA 绑定孩子。
@@ -95,7 +96,7 @@
 - `[GAP]` **列表无任务老师**：设计行右侧显示「王老师」；契约无 `creator/teacher`。
 - `[GAP]` **主回应未读**：`has_unread_supplement` 只覆盖补充；「1 条新回应」需主回应未读字段或 `last_read_at` 与回应时间比较。
 - `[GAP]` **已修改标记**：设计「已修改」需要 `checkin.updated_at` 或 version 字段；契约无。
-- `[GAP]` **列表分段**：设计默认同时展示进行中 + 已结束；契约 `scope=active` 只返回进行中，需 `scope=all` 或两次请求。
+- **C5-T1 已落地（#278）**：家长列表/详情返回 `allow_late_submission`，`scope=active` 与 `status` 使用有效结束公式（TC-NEW-TSK-0147/0148）。
 - `[TBC]` **未开始任务**：契约 `status=1` 且 `start_date` 判断；设计未展示未开始分段。
 - `[TBC]` **分页**：设计 3+3 行无分页；生产 page_size=20。
 

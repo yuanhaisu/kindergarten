@@ -26,6 +26,7 @@
   "start_date": "2026-03-19",
   "end_date": "2026-03-25",
   "allow_public": false,
+  "allow_late_submission": false,
   "recognition_ritual": "sticker",
   "star_scope": "task",
   "star_goal": 20
@@ -50,6 +51,7 @@
 | `frequency` | 是 | — | `daily` / `weekly` / `once` |
 | `start_date` / `end_date` | 是 | — | `YYYY-MM-DD`，`end ≥ start` |
 | `allow_public` | 否 | `false` | `target_student_id>0` 时强制为 `false` |
+| `allow_late_submission` | 否 | `false` | 截止后是否允许补交；`status=0` 始终优先结束 |
 | `recognition_ritual` | 否 | `sticker` | `sticker` / `voice` / `class_star` |
 | `star_scope` | 否 | `task` | `task` / `class` |
 | `star_goal` | 否 | `0` | 必须 ≥0（负数 → 422「星星目标不能为负数」）；`class_star` + `task` 范围时必须 >0（编辑时仅在本次动到目标/仪式/范围时校验，历史任务改标题不会被挡住） |
@@ -78,6 +80,7 @@
   "end_date": "2026-03-25",
   "status": 1,
   "allow_public": false,
+  "allow_late_submission": false,
   "recognition_ritual": "sticker",
   "star_scope": "task",
   "star_goal": 20
@@ -87,12 +90,13 @@
 `status`：`0` 已结束，`1` 进行中；**缺省表示不改**。
 
 - `star_goal` 必须 ≥0，负数 → **422**「星星目标不能为负数」（只校验本次请求给的值，历史负值不会挡住改标题）。
-- `target_student_id` / `allow_public` / `star_goal` / `description` 用**指针**语义：缺省 = 保留原值。老客户端不传 `allow_public` 不会把公开悄悄关掉并批量撤回，不传 `description` 也不会清空已有说明。
+- `target_student_id` / `allow_public` / `allow_late_submission` / `star_goal` / `description` 用**指针**语义：缺省 = 保留原值。老客户端不传 `allow_public` 不会把公开悄悄关掉并批量撤回，不传 `description` 也不会清空已有说明，不传 `allow_late_submission` 不会重置补交开关。
 - `learning_link` 缺省或空 = 保留原值；原值也为空 → 422「学习关联必填」。
 - `recognition_ritual` / `star_scope` 空串 = 保留原值。
-- **有提交后**只允许 `title` / `description` / `learning_link` / `allow_public`（`status` 不受限）：
-  `frequency`、起止日期、`class_id`、`target_student_id`、`star_scope`、`star_goal` 任一变化 → **422**
-  「任务已有提交，只能修改标题、说明、学习关联与公开开关」（`TASK_STRUCTURAL_LOCKED`）。
+- **有提交后**只允许 `description` / `allow_public` / `allow_late_submission`（`status` 不受限）：
+  `title`、`learning_link`、`frequency`、起止日期、`class_id`、`target_student_id`、`star_scope`、`star_goal` 任一变化 → **422**
+  「任务已有提交，只能修改说明、公开开关与补交开关」（`TASK_STRUCTURAL_LOCKED`）。
+- 补交开关只改变到期判定，不修改 `status`；已手动结束（`status=0`）的任务不会因重新开启补交而开放。
 - `target_student_id` 从 0 变为个体，或 `allow_public` 由 true 变 false → 同一事务内撤销该任务全部公开状态
   （清确认/审核人、写 `public_revoked_at`），与老师端 `UpdateTask` 同一 `revokePublicForTask`。
 - `star_scope` 更新为 `class` 时同样要求当前学期班级罐目标，未配置 → 422。
@@ -127,6 +131,7 @@
       "end_date": "2026-03-25",
       "status": 1,
       "allow_public": false,
+      "allow_late_submission": false,
       "recognition_ritual": "sticker",
       "star_scope": "task",
       "star_goal": 20,
@@ -167,6 +172,7 @@
   "end_date": "2026-03-25",
   "status": 1,
   "allow_public": false,
+  "allow_late_submission": false,
   "recognition_ritual": "sticker",
   "star_scope": "task",
   "star_goal": 20,
@@ -396,6 +402,7 @@
   "start_date": "2026-03-19",
   "end_date": "2026-03-25",
   "allow_public": true,
+  "allow_late_submission": false,
   "recognition_ritual": "sticker",
   "star_scope": "class",
   "star_goal": 0,
@@ -419,6 +426,7 @@
 | `class_ids` | **是** | — | 非空、**不得重复**、**≤50**、全部属于当前园所；任一不满足 → 422 |
 | `frequency` / `start_date` / `end_date` | 是 | — | 同 `POST /admin/tasks` |
 | `allow_public` | 否 | `false` | 活动没有个体目标，可自由开启 |
+| `allow_late_submission` | 否 | `false` | 截止后是否允许补交；整组结束仍由 `status=0` 决定 |
 | `recognition_ritual` | 否 | `sticker` | `sticker` / `voice` / `class_star` |
 | `star_scope` | 否 | `task` | `task` / `class`；`class` 时**每个班级**都要有当前学期班级罐目标 |
 | `star_goal` | 否 | `0` | ≥0；`class_star` + `task` 范围时 >0 |
@@ -438,20 +446,21 @@
 
 ## PUT `/admin/task-activities/:activity_id`
 
-> 批量编辑活动的**安全字段**（标题/说明/学习关联/公开开关）与整组结束状态（`status`）
+> 批量编辑活动的**安全字段**（标题/说明/学习关联/公开开关/补交开关）与整组结束状态（`status`）
 
 ```json
 // Request（只发要改的字段）
 {
   "title": "春天阅读周（第 2 版）",
-  "allow_public": false
+  "allow_public": false,
+  "allow_late_submission": true
 }
 
 // Response（HTTP 200）
 { "activity_id": "act_...", "updated_tasks": 2 }
 ```
 
-- 只允许 `title` / `description` / `learning_link` / `allow_public` / `status`；缺省 = 不改。
+- 只允许 `title` / `description` / `learning_link` / `allow_public` / `allow_late_submission` / `status`；缺省 = 不改。
 - `status`：`0` 已结束 / `1` 进行中。这是活动**唯一的结束路径**——`status` 不是结构字段
   （C-1 口径），所以有提交后仍可整组结束；单条 `PUT /admin/tasks/:id` 对活动任务仍拒绝
   `status`，避免一个活动里部分班级已结束、部分还在进行。
@@ -459,7 +468,7 @@
   重复提交同一份修改也返回同样的数字。
 - **显式传入任何非空结构字段**（`frequency` / `start_date` / `end_date` / `class_ids` /
   `target_student_id` / `recognition_ritual` / `star_scope` / `star_goal` /
-  `activity_id`）→ **422**「活动只能批量修改标题、说明、学习关联、公开开关与结束状态」，
+  `activity_id`）→ **422**「活动只能批量修改标题、说明、学习关联、公开开关、补交开关与结束状态」，
   即使取值与当前相同也拒绝（避免调用方误以为改生效了）。
 - 空值口径按字段类型区分：
   - **字符串 / 数组**：空串、`class_ids: []` 视为「未提供」，不报错也不会删班

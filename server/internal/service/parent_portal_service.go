@@ -2761,10 +2761,12 @@ func taskScopeQuery(db *gorm.DB, pc *ParentPortalContext) *gorm.DB {
 }
 
 func taskIsActive(t *domain.ParentTask, now time.Time) bool {
-	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, shanghaiLoc())
-	start := time.Date(t.StartDate.Year(), t.StartDate.Month(), t.StartDate.Day(), 0, 0, 0, 0, shanghaiLoc())
-	end := time.Date(t.EndDate.Year(), t.EndDate.Month(), t.EndDate.Day(), 0, 0, 0, 0, shanghaiLoc())
-	return t.Status == 1 && !day.Before(start) && !day.After(end)
+	if t == nil || t.Status != 1 {
+		return false
+	}
+	loc := shanghaiLoc()
+	today := taskDayOf(now.In(loc))
+	return !today.Before(taskDayOf(t.StartDate.In(loc))) && !taskEffectiveEnded(t, now)
 }
 
 // taskPeriodCheckin 返回该孩子在当前周期内的提交（不存在时 found=false）。
@@ -2822,10 +2824,10 @@ func normalizeParentTaskScope(raw string) string {
 // taskDisplayStatus 列表/详情展示用状态：老师手动结束（status=0）或已过 end_date
 // 都是 0。未开始的任务仍是 1，前端用 start_date 自己区分「未开始」。
 func taskDisplayStatus(t *domain.ParentTask, now time.Time) int8 {
-	if t.Status == 1 && !taskDayOf(t.EndDate).Before(taskDayOf(now)) {
-		return 1
+	if taskEffectiveEnded(t, now) {
+		return 0
 	}
-	return 0
+	return 1
 }
 
 // taskResponseTeacherNicknames 批量取回应老师昵称，一次 IN 查询。
@@ -2887,7 +2889,7 @@ func (s *ParentPortalService) ListTasksFiltered(
 			pc.CurrentStudent.ID,
 		)
 	default:
-		q = q.Where("status = 1 AND start_date <= ? AND end_date >= ?", today, today)
+		q = q.Where("status = 1 AND start_date <= ? AND (allow_late_submission = ? OR end_date >= ?)", today, true, today)
 	}
 	var total int64
 	if err := q.Session(&gorm.Session{}).Count(&total).Error; err != nil {
@@ -2938,8 +2940,9 @@ func (s *ParentPortalService) ListTasksFiltered(
 		list = append(list, map[string]any{
 			"id": r.ID, "title": r.Title, "description": r.Description, "intro": r.Intro,
 			"learning_link": r.LearningLink, "frequency": r.Frequency, "target_student_id": r.TargetStudentID,
-			"allow_public": r.AllowPublic, "recognition_ritual": r.RecognitionRitual,
-			"star_scope": r.StarScope, "star_goal": r.StarGoal,
+			"allow_public": r.AllowPublic, "allow_late_submission": r.AllowLateSubmission,
+			"recognition_ritual": r.RecognitionRitual,
+			"star_scope":         r.StarScope, "star_goal": r.StarGoal,
 			"start_date": r.StartDate.Format("2006-01-02"), "end_date": r.EndDate.Format("2006-01-02"),
 			"status": taskDisplayStatus(&r, now), "checked_in_today": submitted, "submitted_current_period": submitted,
 			"responded":     responded,
@@ -3085,7 +3088,8 @@ func (s *ParentPortalService) GetTask(ctx context.Context, pc *ParentPortalConte
 		"id": t.ID, "title": t.Title, "description": t.Description, "intro": t.Intro,
 		"requirements": reqs, "learning_link": t.LearningLink, "frequency": t.Frequency,
 		"target_student_id": t.TargetStudentID, "allow_public": t.AllowPublic,
-		"recognition_ritual": t.RecognitionRitual, "star_scope": t.StarScope, "star_goal": t.StarGoal,
+		"allow_late_submission": t.AllowLateSubmission,
+		"recognition_ritual":    t.RecognitionRitual, "star_scope": t.StarScope, "star_goal": t.StarGoal,
 		"start_date": t.StartDate.Format("2006-01-02"), "end_date": t.EndDate.Format("2006-01-02"),
 		"status": taskDisplayStatus(&t, now), "checked_in_today": submitted, "submitted_current_period": submitted,
 		"has_unread_supplement": unread[t.ID], "current_checkin": currentCheckin,
@@ -3416,7 +3420,7 @@ func (s *ParentPortalService) RequestPublicCheckin(ctx context.Context, pc *Pare
 		if !t.AllowPublic || t.TargetStudentID > 0 {
 			return ErrTaskPublicNotAllowed
 		}
-		if !taskIsActive(t, now) {
+		if !taskWithinOriginalWindow(t, now) {
 			return ErrTaskPublicNotAllowed
 		}
 		// 一键完成（无文字、无媒体）没有可公开的内容：直接拒绝，不要让它进审核队列。

@@ -27,6 +27,7 @@
       "frequency": "daily",
       "target_student_id": 0,
       "allow_public": false,
+      "allow_late_submission": false,
       "recognition_ritual": "sticker",
       "star_scope": "task",
       "star_goal": 20,
@@ -49,10 +50,11 @@
 
 - `target_student_id=0` 表示班级任务；`>0` 表示个体任务。
 - `scope`：分段筛选，缺省 `active`；未知取值按 `active` 处理（参数拼错不报 400）。
-  - `active`：进行中（`status=1` 且 `start_date <= 今天 <= end_date`），按创建时间倒序（默认行为，与旧版一致）。
+  - `active`：有效进行中 = `status=1`、`start_date <= 今天`，且未有效结束；`allow_late_submission=false` 时要求 `end_date >= 今天`，为 `true` 时截止后仍有效，直到管理端将 `status` 置为 0。按创建时间倒序（默认行为）。
   - `checked`：当前孩子**已打卡过**的任务（不限日期/状态），按最近一次打卡时间倒序。
   - `all`：该班全部任务（含已结束与未开始），按 `end_date DESC, id DESC`。
-- `status`：`1` 进行中（未结束）；`0` 已结束（`end_date` 早于今天，或老师已手动结束 `status=0`）。未开始的任务仍为 `1`，前端用 `start_date` 自行判断。
+- `status`：有效结束 = `status=0`，或 `allow_late_submission=false` 且业务日期（Asia/Shanghai）晚于 `end_date`；其余为 `1`。未开始的任务仍为 `1`，前端用 `start_date` 自行判断。
+- `allow_late_submission`：截止后是否允许补交，**始终布尔**，默认 `false`。`status=0` 始终优先，不能因补交开关重新开放。
 - `checkin_count` 是**当前孩子**的提交次数，不是全班累计。
 - `submitted_current_period`：每日=今天、每周=滚动 7 天、一次性=周期内是否已提交；前端用它显示「已提交/待完成」。
 - `responded`：本周期那条提交已被主回应关闭（`response_id > 0`）。补充回应不改变 `response_id`，不影响该值；
@@ -80,6 +82,7 @@
   "frequency": "daily",
   "target_student_id": 0,
   "allow_public": false,
+  "allow_late_submission": false,
   "recognition_ritual": "sticker",
   "star_scope": "task",
   "star_goal": 20,
@@ -128,7 +131,7 @@
 ```
 
 - `requirements` 是数组，不再返回 JSON 字符串。
-- `status`：与列表同口径，`0` 表示已结束（`end_date` 早于今天或老师已手动结束），`1` 表示未结束。
+- `status`：与列表同口径，`0` 表示有效结束，`1` 表示未有效结束。
 - **已结束/未开始的任务详情同样返回 200**：家长要在「全部」里回看老师和自己的记录。可见范围仍按班级/个体孩子归属、园所与软删收敛；跨班、别人的个体任务、已删除任务仍是 **404**。
 - `current_checkin`：当前孩子在该任务下**最近一次**提交（按提交时间倒序，最近一条）；没有提交时为 `null`。
   - `public_status` / `public_visible` 与 `checkin-history` 同口径，由服务端计算，客户端不要自己拼条件。
@@ -185,7 +188,7 @@
 
 - `media_file_id` 可选；通过 `/common/upload`（`biz_type=task`）上传后获得。
 - 频率：每日任务当天一次；每周任务滚动 7 天内一次；一次性任务周期内一次。
-- 未开始、已结束、跨班/非目标孩子、重复提交都会被拒绝。
+- 未开始、已有效结束、跨班/非目标孩子、重复提交都会被拒绝；`allow_late_submission=true` 且 `status=1` 时，`end_date` 后仍可提交。管理端将 `status` 置为 0 后一律拒绝。
 - 不写积分流水、不返回 `points_earned`。
 
 ---

@@ -3547,20 +3547,21 @@ func (s *TeacherPortalService) classParentCounts(ctx context.Context, kindergart
 // 编辑必须保留原值。用零值会让一次「只改标题」的请求静默把星星目标清零、
 // 关掉公开并批量撤回已公开内容（管理端 C-1 已改，这里必须同口径）。
 type TeacherTaskInput struct {
-	Title             string   `json:"title"`
-	Description       *string  `json:"description"`
-	Intro             string   `json:"intro"`
-	Requirements      []string `json:"requirements"`
-	TargetStudentID   uint64   `json:"target_student_id"`
-	LearningLink      string   `json:"learning_link"`
-	Frequency         string   `json:"frequency"`
-	StartDate         string   `json:"start_date"`
-	EndDate           string   `json:"end_date"`
-	AllowPublic       *bool    `json:"allow_public"`
-	RecognitionRitual string   `json:"recognition_ritual"`
-	StarScope         string   `json:"star_scope"`
-	StarGoal          *int     `json:"star_goal"`
-	Status            int8     `json:"status"`
+	Title               string    `json:"title"`
+	Description         *string   `json:"description"`
+	Intro               string    `json:"intro"`
+	Requirements        *[]string `json:"requirements"`
+	TargetStudentID     uint64    `json:"target_student_id"`
+	LearningLink        string    `json:"learning_link"`
+	Frequency           string    `json:"frequency"`
+	StartDate           string    `json:"start_date"`
+	EndDate             string    `json:"end_date"`
+	AllowPublic         *bool     `json:"allow_public"`
+	AllowLateSubmission *bool     `json:"allow_late_submission"`
+	RecognitionRitual   string    `json:"recognition_ritual"`
+	StarScope           string    `json:"star_scope"`
+	StarGoal            *int      `json:"star_goal"`
+	Status              int8      `json:"status"`
 }
 
 // 任务列表的状态视图。active = status=1 且未过 end_date；ended 是其余全部。
@@ -3585,10 +3586,10 @@ func normalizeTeacherTaskScope(raw string) string {
 	}
 }
 
-// teacherTaskActiveSQL 是「进行中」的唯一谓词，列表筛选与 stats 分类共用，
-// 避免两处口径漂移。参数顺序：status, 今天（YYYY-MM-DD）。
+// teacherTaskActiveSQL 是「进行中」的唯一谓词，列表筛选与 stats 分类共用。
+// 参数顺序：status, allow_late_submission, 今天（YYYY-MM-DD）。
 func teacherTaskActiveSQL() string {
-	return "(status = ? AND end_date >= ?)"
+	return "(status = ? AND (allow_late_submission = ? OR end_date >= ?))"
 }
 
 // ListTasks 保持「全部状态」的既有入口；需要筛选时用 ListTasksFiltered。
@@ -3606,9 +3607,9 @@ func (s *TeacherPortalService) ListTasksFiltered(ctx context.Context, tc *Teache
 	db := s.db.WithContext(ctx).Model(&domain.ParentTask{}).Where("kindergarten_id = ? AND class_id = ?", tc.KindergartenID, tc.ClassID)
 	switch normalizeTeacherTaskScope(status) {
 	case teacherTaskScopeActive:
-		db = db.Where(teacherTaskActiveSQL(), int8(1), today)
+		db = db.Where(teacherTaskActiveSQL(), int8(1), true, today)
 	case teacherTaskScopeEnded:
-		db = db.Where("NOT "+teacherTaskActiveSQL(), int8(1), today)
+		db = db.Where("NOT "+teacherTaskActiveSQL(), int8(1), true, today)
 	}
 	var total int64
 	// 计数失败必须上报：静默返回 0 会让老师看到「没有待回应」，而实际上只是查询失败。
@@ -3680,8 +3681,10 @@ func (s *TeacherPortalService) ListTasksFiltered(ctx context.Context, tc *Teache
 			"learning_link": r.LearningLink, "target_student_id": r.TargetStudentID,
 			"frequency": r.Frequency, "start_date": r.StartDate.Format("2006-01-02"),
 			"end_date": r.EndDate.Format("2006-01-02"), "status": r.Status,
-			"allow_public": r.AllowPublic, "recognition_ritual": r.RecognitionRitual,
-			"star_scope": r.StarScope, "star_goal": r.StarGoal, "star_count": starCount,
+			"allow_public": r.AllowPublic, "allow_late_submission": r.AllowLateSubmission,
+			"requirements":       taskRequirementsView(r.Requirements),
+			"recognition_ritual": r.RecognitionRitual,
+			"star_scope":         r.StarScope, "star_goal": r.StarGoal, "star_count": starCount,
 			"participant_count": participantCounts[r.ID],
 			"pending_responses": pending, "pending_period": periodPending,
 			"period_start": periodStart.Format("2006-01-02"),
@@ -3703,7 +3706,7 @@ func (s *TeacherPortalService) taskListStats(ctx context.Context, tc *TeacherPor
 	}
 	var rows []bucketRow
 	if err := s.db.WithContext(ctx).Model(&domain.ParentTask{}).
-		Select("CASE WHEN "+teacherTaskActiveSQL()+" THEN 'active' ELSE 'ended' END AS bucket, COUNT(*) AS cnt", int8(1), today).
+		Select("CASE WHEN "+teacherTaskActiveSQL()+" THEN 'active' ELSE 'ended' END AS bucket, COUNT(*) AS cnt", int8(1), true, today).
 		Where("kindergarten_id = ? AND class_id = ?", tc.KindergartenID, tc.ClassID).
 		Group("bucket").Scan(&rows).Error; err != nil {
 		return nil, err
@@ -3762,7 +3765,9 @@ func (s *TeacherPortalService) GetTask(ctx context.Context, tc *TeacherPortalCon
 		"learning_link": t.LearningLink, "target_student_id": t.TargetStudentID,
 		"frequency": t.Frequency, "start_date": t.StartDate.Format("2006-01-02"),
 		"end_date": t.EndDate.Format("2006-01-02"), "allow_public": t.AllowPublic,
-		"recognition_ritual": t.RecognitionRitual, "star_scope": t.StarScope,
+		"allow_late_submission": t.AllowLateSubmission,
+		"requirements":          taskRequirementsView(t.Requirements),
+		"recognition_ritual":    t.RecognitionRitual, "star_scope": t.StarScope,
 		"star_goal": t.StarGoal, "star_count": starCount, "status": t.Status,
 		"period_start": periodStart.Format("2006-01-02"),
 		"period_end":   periodEnd.Format("2006-01-02"),
@@ -3799,7 +3804,14 @@ func (s *TeacherPortalService) CreateTask(ctx context.Context, tc *TeacherPortal
 	if !validTaskFrequency(freq) {
 		return nil, ErrTeacherInvalidParams
 	}
-	reqsJSON, _ := json.Marshal(req.Requirements)
+	reqs := []string{}
+	if req.Requirements != nil {
+		reqs = *req.Requirements
+	}
+	if err := validateTaskRequirements(reqs); err != nil {
+		return nil, ErrTeacherInvalidParams
+	}
+	reqsJSON, _ := json.Marshal(reqs)
 	// 未提供的字段按创建默认值展开；枚举与下界走 task_rules.go 的共享判定，
 	// 与管理端同一套，避免老师端能落库「CLASS」「class 」这类非规范值。
 	starGoal := 0
@@ -3823,6 +3835,10 @@ func (s *TeacherPortalService) CreateTask(ctx context.Context, tc *TeacherPortal
 		ritual = domain.TaskRitualSticker
 	}
 	allowPublic := allowPublicReq && req.TargetStudentID == 0
+	allowLateSubmission := false
+	if req.AllowLateSubmission != nil {
+		allowLateSubmission = *req.AllowLateSubmission
+	}
 	// 结构规则（目标孩子归属 / 仪式 / 星星范围 / 目标 / 班级罐）与管理端独立任务、
 	// 多班活动共用同一个 helper（D12 / tasks 3.8）。
 	if err := validateTaskStructureForCreate(ctx, s.db, tc.KindergartenID, tc.ClassID,
@@ -3841,7 +3857,8 @@ func (s *TeacherPortalService) CreateTask(ctx context.Context, tc *TeacherPortal
 		TargetStudentID: req.TargetStudentID, Title: req.Title, Description: description,
 		Intro: req.Intro, Requirements: string(reqsJSON),
 		LearningLink: req.LearningLink, Frequency: freq, StartDate: start, EndDate: end,
-		AllowPublic: allowPublic, RecognitionRitual: ritual, StarScope: starScope,
+		AllowPublic: allowPublic, AllowLateSubmission: allowLateSubmission,
+		RecognitionRitual: ritual, StarScope: starScope,
 		StarGoal: starGoal, Status: 1,
 	}
 	if err := s.db.WithContext(ctx).Create(row).Error; err != nil {
@@ -3877,9 +3894,21 @@ func (s *TeacherPortalService) UpdateTask(ctx context.Context, tc *TeacherPortal
 	if req.Description != nil {
 		description = strings.TrimSpace(*req.Description)
 	}
+	requirements := cur.Requirements
+	if req.Requirements != nil {
+		if err := validateTaskRequirements(*req.Requirements); err != nil {
+			return ErrTeacherInvalidParams
+		}
+		reqsJSON, _ := json.Marshal(*req.Requirements)
+		requirements = string(reqsJSON)
+	}
 	allowPublic := cur.AllowPublic
 	if req.AllowPublic != nil {
 		allowPublic = *req.AllowPublic
+	}
+	allowLateSubmission := cur.AllowLateSubmission
+	if req.AllowLateSubmission != nil {
+		allowLateSubmission = *req.AllowLateSubmission
 	}
 	if !validTaskStarGoal(starGoal) {
 		return ErrTeacherInvalidParams
@@ -3921,6 +3950,9 @@ func (s *TeacherPortalService) UpdateTask(ctx context.Context, tc *TeacherPortal
 	if description != cur.Description {
 		updates["description"] = description
 	}
+	if requirements != cur.Requirements {
+		updates["requirements"] = requirements
+	}
 	if req.LearningLink != cur.LearningLink {
 		updates["learning_link"] = req.LearningLink
 	}
@@ -3938,6 +3970,9 @@ func (s *TeacherPortalService) UpdateTask(ctx context.Context, tc *TeacherPortal
 	}
 	if allowPublic != cur.AllowPublic {
 		updates["allow_public"] = allowPublic
+	}
+	if allowLateSubmission != cur.AllowLateSubmission {
+		updates["allow_late_submission"] = allowLateSubmission
 	}
 	if ritual != cur.RecognitionRitual {
 		updates["recognition_ritual"] = ritual
@@ -3961,7 +3996,7 @@ func (s *TeacherPortalService) UpdateTask(ctx context.Context, tc *TeacherPortal
 	// 否则一个 2 班活动会被改成「1 班 + 1 个个体任务」，activity_id 还留着。
 	if cur.ActivityID != "" {
 		for k := range updates {
-			if !taskSafeEditableField(k) {
+			if !taskActivityEditableField(k) {
 				return ErrTaskActivityEditForbidden
 			}
 		}

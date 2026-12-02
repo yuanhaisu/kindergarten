@@ -97,7 +97,7 @@
 3. **终态优先**：`responded`、`ended-*`、`late-waiting`、`withdrawn` 以 URL 显式状态为准；`task.<id>.status=waiting` 只覆盖 pending/无状态。
 4. **修改**：已回应仍可在截止前修改；旧回应保留为历史，修改后回到等待；老师重新回应后历史收起。
 5. **撤回**：截止前可撤回；撤回后旧回应保留为历史；重新提交后老师看到新内容。
-6. **已结束**：不能提交/修改/撤回；未回应/未提交保留说明。
+6. **已结束**：不能提交/修改/撤回；未回应/未提交保留说明。`allow_late_submission=true` 且 `status=1` 时不属于已结束；管理端 `status=0` 始终优先。
 7. **补交**：只有任务允许补交时出现；补交后等老师看到，任务已结束仍可回应。
 8. **未读**：打开详情清补充未读；主回应未读需契约字段（见缺口）。
 9. **A 页面不出现积分/星星/公开/草稿**；不出现「老师已阅」。
@@ -117,7 +117,7 @@
 
 - `[GAP]` **修改提交无端点**：设计 `edit` / `waiting-edited`；契约只有 `POST /checkin`，没有 `PUT /checkins/:id` 或 update 语义。需契约 delta。
 - `[GAP]` **撤回提交无端点**：设计 `withdrawn`；契约没有 delete/withdraw。需契约 delta。
-- `[GAP]` **补交字段**：设计 `late` / `late-waiting`；家长契约没有 `allow_late_submission`（老师契约有）。需家长详情/列表补字段。
+- **C5-T1 已落地（#278）**：家长详情返回 `allow_late_submission`，提交判定复用有效结束公式；补交 UI 与修改/撤回仍属后续切片（TC-NEW-TSK-0147/0148/0149）。
 - `[GAP]` **任务老师**：设计任务卡显示「王老师」；详情无任务级 teacher/creator。
 - `[GAP]` **主回应未读**：设计「1 条新回应」；契约只有 `has_unread_supplement`。
 - `[GAP]` **已修改/历史回应**：设计旧回应历史、修改标记；契约 `current_checkin` 只有最近一条，`responses` 不区分历史版本。需 `updated_at` / 版本或客户端按修改动作保留。
