@@ -180,7 +180,9 @@
         "TC-PRN-TSK-003",
         "TC-PRN-TSK-004",
         "TC-PRN-TSK-005",
-        "TC-PRN-TSK-006"
+        "TC-PRN-TSK-006",
+        "TC-NEW-TSK-0147",
+        "TC-NEW-TSK-0148"
       ]
     },
     "parent/22-tasks-detail": {
@@ -190,7 +192,10 @@
         "TC-PRN-TSK-003",
         "TC-PRN-TSK-004",
         "TC-PRN-TSK-005",
-        "TC-PRN-TSK-006"
+        "TC-PRN-TSK-006",
+        "TC-NEW-TSK-0147",
+        "TC-NEW-TSK-0148",
+        "TC-NEW-TSK-0149"
       ]
     },
     "parent/25-class": {
@@ -327,7 +332,9 @@
         "TC-TCH-TASK-010",
         "TC-TCH-TASK-011",
         "TC-TCH-TASK-012",
-        "TC-TCH-TASK-013"
+        "TC-TCH-TASK-013",
+        "TC-NEW-TSK-0147",
+        "TC-NEW-TSK-0148"
       ]
     },
     "teacher/10-tasks-detail": {
@@ -338,7 +345,10 @@
         "TC-TCH-TASK-014",
         "TC-TCH-TASK-015",
         "TC-TCH-TASK-016",
-        "TC-TCH-TASK-017"
+        "TC-TCH-TASK-017",
+        "TC-NEW-TSK-0148",
+        "TC-NEW-TSK-0149",
+        "TC-NEW-TSK-0150"
       ]
     },
     "teacher/10a-tasks-create": {
@@ -351,7 +361,10 @@
         "TC-TCH-TASK-006",
         "TC-TCH-TASK-007",
         "TC-TCH-TASK-014",
-        "TC-TCH-TASK-015"
+        "TC-TCH-TASK-015",
+        "TC-NEW-TSK-0147",
+        "TC-NEW-TSK-0150",
+        "TC-NEW-TSK-0151"
       ]
     }
   },

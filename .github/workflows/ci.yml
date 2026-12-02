@@ -169,6 +169,17 @@ jobs:
           go run ./cmd/dbcheck user_consents
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM payments LIKE 'idempotency_key'" | grep -q idempotency_key
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM commission_ledger LIKE 'reversed_amount_cents'" | grep -q reversed_amount_cents
+          go run ./cmd/dbcheck --query "SHOW COLUMNS FROM parent_tasks LIKE 'allow_late_submission'" | grep -q allow_late_submission
+      - name: C5-T1 migration rollback and reapply
+        working-directory: server
+        run: |
+          go run ./cmd/migrate down
+          if go run ./cmd/dbcheck --query "SHOW COLUMNS FROM parent_tasks LIKE 'allow_late_submission'" | grep -q allow_late_submission; then
+            echo "::error::00016 Down 后 allow_late_submission 仍存在"
+            exit 1
+          fi
+          go run ./cmd/migrate up
+          go run ./cmd/dbcheck --query "SHOW COLUMNS FROM parent_tasks LIKE 'allow_late_submission'" | grep -q allow_late_submission
       # DB-backed 商业/开通测试 + 家长绑定回归（订单确认、收款、授权、平台开通、加绑孩子）
       # 只在有真实库时才有意义。复用上面已迁移到最新的干净库，不引入第二套流水线。
       # 这里按测试名选取用例：仓库里另有一批历史用例假设开发库存在 kg 4 / class 6
@@ -320,6 +331,33 @@ jobs:
             echo "::error::service 首批没有执行任何测试（-run 选择器与测试名漂移？）"
             exit 1
           fi
+
+      - name: Run C5-T1 task field and effective-end tests (fail closed, no skips)
+        working-directory: server
+        env:
+          KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
+        run: |
+          set -o pipefail
+          go test -json ./internal/service -count=1 -timeout 600s -p 1 \
+            -run '^TestTaskC5T1' | tee /tmp/c5-t1-tests.json
+          if grep -q '"Action":"skip"' /tmp/c5-t1-tests.json; then
+            echo "::error::C5-T1 出现 skip：CI 不允许静默跳过"
+            grep -E '"Action":"skip"' /tmp/c5-t1-tests.json | tail -20
+            exit 1
+          fi
+          for name in \
+            TestTaskC5T1AllowLateSubmissionRoundTrip \
+            TestTaskC5T1DefaultFalseAndIndividualLateSubmission \
+            TestTaskC5T1EffectiveEndTimezoneBoundary \
+            TestTaskC5T1TeacherEditFreeze \
+            TestTaskC5T1AdminEditFreeze \
+            TestTaskC5T1ActivityAllowLateSubmission \
+            TestTaskC5T1PublicWallBehaviorUnchanged; do
+            if ! grep -q '"Action":"pass".*"Test":"'"$name"'"' /tmp/c5-t1-tests.json; then
+              echo "::error::C5-T1 关键用例 $name 未执行或未通过"
+              exit 1
+            fi
+          done
 
   admin:
     name: 管理端静态构建

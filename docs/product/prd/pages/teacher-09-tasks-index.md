@@ -131,7 +131,7 @@
 - **已决定（2026-11-29）：内部已阅按设计处理。** 契约 delta：`pending_responses` 只按 `response_id=0` 统计，`teacher_read_at` 不参与；标记已阅不减少列表待回应。契约当前写法（`response_id=0` 且 `teacher_read_at IS NULL`）需改。
 - **已决定（2026-11-29）：转班拆分补契约字段。** 需 `transferred_count`（或 `current_participant_count`），让列表显示当前在读 17 与「另 1 位已转班」；不能只用含转班的 `participant_count`。
 - **已决定（2026-11-29）：未绑定拆分补契约字段。** 需 `unsubmitted_only` / `unbound_count`，让卡脚显示「未提交 8 · 未绑定 3」；不能把未绑定混进未提交。
-- `[TBC]` **客户端筛选 vs 服务端筛选**：设计按 4 条 mock 客户端筛选；契约要求 `filter` 在 SQL 中过滤并返回 `stats`。生产必须用服务端筛选，原型行为不能直接移植。
+- **C5-T1 已落地（#278）**：`allow_late_submission` 全链返回，`active/ended` 与 stats 使用统一有效结束公式；真实 MySQL 覆盖班级/个体与上海午夜边界（TC-NEW-TSK-0147/0148）。
 - `[TBC]` **frequency 枚举映射**：设计显示「每日/一次性/每周」；契约 `frequency` 码需与 `system-enums` 对齐。
 - `[TBC]` **筛选 0 条空态**：当前无文案，需产品确认。
 - `[TBC]` **返回无历史**：`backOrToast` 只 toast；生产是否固定回 02 工作台需确认。

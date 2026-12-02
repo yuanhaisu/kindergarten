@@ -111,17 +111,18 @@ func normalizeActivityClassIDs(classIDs []uint64) ([]uint64, error) {
 //
 // 活动没有个体目标（请求形状见 design D12 第 171 行），因此没有 target_student_id。
 type CreateActivityReq struct {
-	Title             string   `json:"title" binding:"required,max=200"`
-	Description       string   `json:"description"`
-	LearningLink      string   `json:"learning_link"`
-	Frequency         string   `json:"frequency" binding:"required"`
-	StartDate         string   `json:"start_date" binding:"required"`
-	EndDate           string   `json:"end_date" binding:"required"`
-	AllowPublic       bool     `json:"allow_public"`
-	RecognitionRitual string   `json:"recognition_ritual"`
-	StarScope         string   `json:"star_scope"`
-	StarGoal          int      `json:"star_goal"`
-	ClassIDs          []uint64 `json:"class_ids"`
+	Title               string   `json:"title" binding:"required,max=200"`
+	Description         string   `json:"description"`
+	LearningLink        string   `json:"learning_link"`
+	Frequency           string   `json:"frequency" binding:"required"`
+	StartDate           string   `json:"start_date" binding:"required"`
+	EndDate             string   `json:"end_date" binding:"required"`
+	AllowPublic         bool     `json:"allow_public"`
+	AllowLateSubmission bool     `json:"allow_late_submission"`
+	RecognitionRitual   string   `json:"recognition_ritual"`
+	StarScope           string   `json:"star_scope"`
+	StarGoal            int      `json:"star_goal"`
+	ClassIDs            []uint64 `json:"class_ids"`
 	// ActivityID 只为「显式传入就拒绝」而存在：分组由服务端生成。
 	ActivityID string `json:"activity_id"`
 }
@@ -187,21 +188,22 @@ func (s *TaskService) CreateActivity(
 				return err
 			}
 			t := &domain.ParentTask{
-				KindergartenID:    kindergartenID,
-				ClassID:           classID,
-				ActivityID:        activityID,
-				CreatorID:         adminUserID,
-				Title:             title,
-				Description:       strings.TrimSpace(req.Description),
-				LearningLink:      learningLink,
-				Frequency:         freq,
-				StartDate:         sd,
-				EndDate:           ed,
-				Status:            1,
-				AllowPublic:       req.AllowPublic,
-				RecognitionRitual: structure.Ritual,
-				StarScope:         structure.StarScope,
-				StarGoal:          structure.StarGoal,
+				KindergartenID:      kindergartenID,
+				ClassID:             classID,
+				ActivityID:          activityID,
+				CreatorID:           adminUserID,
+				Title:               title,
+				Description:         strings.TrimSpace(req.Description),
+				LearningLink:        learningLink,
+				Frequency:           freq,
+				StartDate:           sd,
+				EndDate:             ed,
+				Status:              1,
+				AllowPublic:         req.AllowPublic,
+				AllowLateSubmission: req.AllowLateSubmission,
+				RecognitionRitual:   structure.Ritual,
+				StarScope:           structure.StarScope,
+				StarGoal:            structure.StarGoal,
 			}
 			if err := tx.Create(t).Error; err != nil {
 				return err
@@ -250,10 +252,11 @@ func (s *TaskService) CreateActivity(
 // 结构字段只为「显式传入即拒绝」而存在：静默忽略会让调用方以为批量改了频率/日期，
 // 而这正是 D12 要消灭的失败模式。
 type UpdateActivityReq struct {
-	Title        *string `json:"title"`
-	Description  *string `json:"description"`
-	LearningLink *string `json:"learning_link"`
-	AllowPublic  *bool   `json:"allow_public"`
+	Title               *string `json:"title"`
+	Description         *string `json:"description"`
+	LearningLink        *string `json:"learning_link"`
+	AllowPublic         *bool   `json:"allow_public"`
+	AllowLateSubmission *bool   `json:"allow_late_submission"`
 
 	Frequency         string   `json:"frequency"`
 	StartDate         string   `json:"start_date"`
@@ -323,6 +326,9 @@ func (s *TaskService) UpdateActivity(
 	}
 	if req.AllowPublic != nil {
 		updates["allow_public"] = *req.AllowPublic
+	}
+	if req.AllowLateSubmission != nil {
+		updates["allow_late_submission"] = *req.AllowLateSubmission
 	}
 	if req.Status != nil {
 		// status 不是结构字段（C-1 裁定），而且它是活动**唯一**的结束路径：

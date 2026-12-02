@@ -468,19 +468,30 @@ func TestAdminUpdateTaskStructuralLock(t *testing.T) {
 	err = f.svc.UpdateTask(f.ctx, testC1KG, testC1Admin, taskID, updateFromCreate(req), "", "")
 	require.ErrorIs(t, err, ErrTaskStructuralLocked)
 
+	// C5-T1：标题与学习关联也属于冻结结构，不能在有提交后修改。
 	req = f.createReq(testC1Class)
 	req.Title = "只改标题"
+	require.ErrorIs(t, f.svc.UpdateTask(f.ctx, testC1KG, testC1Admin, taskID, updateFromCreate(req), "", ""),
+		ErrTaskStructuralLocked)
+	req = f.createReq(testC1Class)
 	req.LearningLink = "新的学习关联"
-	require.NoError(t, f.svc.UpdateTask(f.ctx, testC1KG, testC1Admin, taskID, updateFromCreate(req), "", ""))
+	require.ErrorIs(t, f.svc.UpdateTask(f.ctx, testC1KG, testC1Admin, taskID, updateFromCreate(req), "", ""),
+		ErrTaskStructuralLocked)
+
+	// 说明与补交开关是安全字段，有提交后仍可修改。
+	safe := updateFromCreate(f.createReq(testC1Class))
+	description := "提交后更新说明"
+	safe.Description = &description
+	allowLate := true
+	safe.AllowLateSubmission = &allowLate
+	require.NoError(t, f.svc.UpdateTask(f.ctx, testC1KG, testC1Admin, taskID, safe, "", ""))
 	tk := f.loadTask(t, taskID)
-	assert.Equal(t, "只改标题", tk.Title)
-	assert.Equal(t, "新的学习关联", tk.LearningLink)
+	assert.Equal(t, description, tk.Description)
+	assert.True(t, tk.AllowLateSubmission)
 
 	// status 不是结构字段：有提交后仍必须能结束任务。
 	end := int8(0)
 	u := updateFromCreate(f.createReq(testC1Class))
-	u.Title = "只改标题"
-	u.LearningLink = "新的学习关联"
 	u.Status = &end
 	require.NoError(t, f.svc.UpdateTask(f.ctx, testC1KG, testC1Admin, taskID, u, "", ""))
 	assert.Equal(t, int8(0), f.loadTask(t, taskID).Status)
@@ -731,9 +742,11 @@ func TestTeacherUpdateTaskOmittedAllowPublicKeepsValue(t *testing.T) {
 	yes := true
 	taskID := f.teacherCreate(t, func(in *TeacherTaskInput) { in.AllowPublic = &yes })
 	c := f.addCheckin(t, taskID, testC1Parent, true)
-
+	description := "只改说明，不改标题"
+	current := f.loadTask(t, taskID)
 	require.NoError(t, f.svcT.UpdateTask(f.ctx, f.teacherCtx(), taskID, TeacherTaskInput{
-		Title: "老师改名", LearningLink: "学习关联",
+		Title: current.Title, LearningLink: current.LearningLink,
+		Description: &description,
 	}))
 	assert.True(t, f.loadTask(t, taskID).AllowPublic, "省略 allow_public 不得把公开悄悄关掉")
 

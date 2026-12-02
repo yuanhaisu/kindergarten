@@ -878,6 +878,11 @@
 | TC-NEW-TSK-0144 | 跨班公开墙不可见 | P0 | FUNC | ⚠️ 后端已验证（`task_public_test.go`：两个班互相看不到对方公开内容；任务结束/关闭/软删后不展示）；家长端 UI 待 10.x |
 | TC-NEW-TSK-0145 | 更新为个体任务强制关闭公开 | P0 | FUNC | ⚠️ 部分验证：有提交后 `assertTaskEditable` 会直接拒绝改 `target_student_id`，所以「班级任务→个体任务」的转换路径当前**不可达**；已验证的是公开墙侧排除个体任务（即使残留 `allow_public=true` 也不展示，`TestPublicWallNeverShowsIndividualTask`） |
 | TC-NEW-TSK-0146 | 更新个体任务目标跨班被拒 | P0 | FUNC | ✅ |
+| TC-NEW-TSK-0147 | 补交开关全链字段与默认值 | P0 | FUNC | ✅ `task_c5_t1_test.go`：老师/管理端创建编辑、老师/家长/管理端列表详情、默认 false |
+| TC-NEW-TSK-0148 | 有效结束与补交规则一致 | P0 | FUNC | ✅ `task_c5_t1_test.go`：截止前/后、允许补交、个体/班级、上海午夜边界、管理端结束后拒绝；公开墙原行为不变 |
+| TC-NEW-TSK-0149 | 管理端结束优先于补交开关 | P0 | FUNC | ✅ `TestTaskC5T1AllowLateSubmissionRoundTrip`：复用既有状态更新结束，切换补交开关不重开 |
+| TC-NEW-TSK-0150 | 有提交后结构冻结与安全字段可改 | P0 | FUNC | ✅ `TestTaskC5T1TeacherEditFreeze` / `TestTaskC5T1AdminEditFreeze`：标题/学习关联/频率/日期/目标拒绝，说明/要求/公开/补交可改，软删提交不冻结 |
+| TC-NEW-TSK-0151 | 补交字段迁移与 CI 真库门禁 | P0 | FUNC | ✅ `00016` 本地真实 MySQL Up/Down/Up；CI 新增 `^TestTaskC5T1` selector，skip/零测试失败 |
 
 ## 班级相册（ALB）— 老师端班级相册
 

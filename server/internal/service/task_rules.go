@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -469,16 +470,43 @@ func validateTaskTitleLength(title string) error {
 	return nil
 }
 
-// taskSafeEditableFields 有提交后 / 活动任务单条编辑都只允许这些字段（design D12）。
-// 一张表两处引用，避免「结构锁放行了、活动单条编辑没放行」这种漂移。
+// taskSafeEditableFields 有提交后只允许内容与规则字段；任务结构保持稳定。
 var taskSafeEditableFields = map[string]bool{
+	"description":           true,
+	"requirements":          true,
+	"allow_public":          true,
+	"allow_late_submission": true,
+}
+
+// taskActivityEditableFields 活动任务单条编辑沿用原有更严格限制，避免随结构锁一起放宽。
+var taskActivityEditableFields = map[string]bool{
 	"title":         true,
 	"description":   true,
+	"requirements":  true,
 	"learning_link": true,
 	"allow_public":  true,
 }
 
 func taskSafeEditableField(key string) bool { return taskSafeEditableFields[key] }
+
+func taskActivityEditableField(key string) bool { return taskActivityEditableFields[key] }
+
+func validateTaskRequirements(reqs []string) error {
+	for _, req := range reqs {
+		if strings.TrimSpace(req) == "" {
+			return errors.New("BAD_REQUIREMENTS")
+		}
+	}
+	return nil
+}
+
+func taskRequirementsView(raw string) []string {
+	var reqs []string
+	if err := json.Unmarshal([]byte(raw), &reqs); err != nil || reqs == nil {
+		return []string{}
+	}
+	return reqs
+}
 
 // checkinHasPublicContent 判断一条提交是否有可公开的内容。
 //
@@ -680,6 +708,29 @@ const (
 	TaskPublicApproved = "approved" // 已批准且未撤回（老师确认过内容边界）
 	TaskPublicRevoked  = "revoked"  // 已取消或已撤回
 )
+
+// taskEffectiveEnded 是 C5 任务有效结束的唯一口径：手动结束优先，其次才看业务日期。
+// 日期统一按园所业务时区（Asia/Shanghai）比较，班级与个体任务共用。
+func taskEffectiveEnded(t *domain.ParentTask, now time.Time) bool {
+	if t == nil || t.Status == 0 {
+		return true
+	}
+	if t.AllowLateSubmission {
+		return false
+	}
+	loc := shanghaiLoc()
+	return taskDayOf(now.In(loc)).After(taskDayOf(t.EndDate.In(loc)))
+}
+
+// taskWithinOriginalWindow 保留公开申请等既有公开链路的日期边界；C5 不改变公开墙行为。
+func taskWithinOriginalWindow(t *domain.ParentTask, now time.Time) bool {
+	if t == nil || t.Status != 1 {
+		return false
+	}
+	loc := shanghaiLoc()
+	today := taskDayOf(now.In(loc))
+	return !today.Before(taskDayOf(t.StartDate.In(loc))) && !today.After(taskDayOf(t.EndDate.In(loc)))
+}
 
 // taskDayOf 把时间归一到上海墙钟的当天零点。
 // 与 taskIsActive 同口径：直接用值自身的年月日，不做时区换算——

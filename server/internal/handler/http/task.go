@@ -210,7 +210,7 @@ func writeTaskError(c *gin.Context, err error, fallback string) {
 	case service.IsTaskNotFound(err):
 		response.ErrNotFound(c, "任务不存在")
 	case errors.Is(err, service.ErrTaskStructuralLocked):
-		response.ErrValidation(c, "任务已有提交，只能修改标题、说明、学习关联与公开开关")
+		response.ErrValidation(c, "任务已有提交，只能修改说明、公开开关与补交开关")
 	case errors.Is(err, service.ErrTaskTargetInvalid):
 		response.ErrValidation(c, "目标孩子不属于该班级")
 	case errors.Is(err, service.ErrTaskStarJarMissing):
@@ -236,7 +236,7 @@ func writeTaskError(c *gin.Context, err error, fallback string) {
 	case errors.Is(err, service.ErrTaskActivityTooManyClasses):
 		response.ErrValidation(c, "一个活动最多包含 50 个班级")
 	case errors.Is(err, service.ErrTaskActivityFieldForbidden):
-		response.ErrValidation(c, "活动只能批量修改标题、说明、学习关联、公开开关与结束状态")
+		response.ErrValidation(c, "活动只能批量修改标题、说明、学习关联、公开开关、补交开关与结束状态")
 	case errors.Is(err, service.ErrTaskActivityDeleteForbidden):
 		response.ErrValidation(c, "活动任务不能单独删除，请删除整个活动")
 	case err.Error() == "BAD_PUBLIC_STATUS":

@@ -385,22 +385,16 @@
 ### PUT `/teacher/tasks/:id`
 
 ```json
-// Request：字段同创建；有提交后只允许 title/description/requirements/learning_link/allow_public/allow_late_submission
+// Request：字段同创建；有提交后只允许 description/requirements/allow_public/allow_late_submission
 {
-  "title": "每日阅读15分钟",
   "description": "时间延长",
-  "learning_link": "延续本周班级的春天主题",
-  "allow_public": false
-}
-
-// 需要同时调整提交要求 / 补交开关时追加：
-{
   "requirements": ["每天阅读15分钟", "上传一张阅读照片"],
+  "allow_public": false,
   "allow_late_submission": true
 }
 ```
 
-- 有提交后修改 `frequency`、起止日期、`target_student_id`、`star_scope`、`star_goal` 返回参数错误。
+- 有提交后修改 `title`、`learning_link`、`frequency`、起止日期、`target_student_id`、`star_scope`、`star_goal` 返回参数错误。
 - `requirements` / `allow_late_submission` 有提交后仍可修改（与 `description` 同组）：只影响后续提交提示与到期判定，不改变已提交内容，也不追溯已手动结束的任务。
 - `star_goal` 在创建与编辑两条路径都必须 ≥0（负数返回参数错误）；`recognition_ritual=class_star` 且 `star_scope=task` 时还必须 >0。
 - **编辑时可选字段缺省 = 保留原值**：`star_goal` / `allow_public` / `description` / `requirements` / `allow_late_submission` 不传不会清零目标、不会关闭公开、不会清空说明/要求、不会重置补交开关（与 `api-admin/10-tasks.md` 同口径）。因此上面的最小编辑示例可以直接用。
@@ -866,11 +860,11 @@
   - 家长不能再提交；
   - `/teacher/tasks?status=ended` 命中、`status=active` 不再命中（按实时日期判定，不只看 `status` 列）；
   - `ended_at` 仍为 `null`（没有手动结束动作）。
-- `true`：`end_date` 之后仍可补交，任务保持进行中，直到老师调用 `POST /teacher/tasks/:id/end` 手动结束。
-- **有效结束的统一判定**：`status=0` **或**（`allow_late_submission=false` 且 `今天 > end_date`）。老师端筛选、家长端状态、公开墙条件都复用该口径，不各自实现。
+- `true`：`end_date` 之后仍可补交，任务保持进行中，直到管理端通过既有任务状态更新将 `status` 置为 0；本规格不新增老师手动结束入口。
+- **有效结束的统一判定**：`status=0` **或**（`allow_late_submission=false` 且 `今天 > end_date`）。老师端筛选、家长端状态与提交判定复用该口径，不各自实现。公开墙仍按原有 `status=1 AND end_date >= 今天` 条件，本规格不改变公开墙行为。
 - 切换到 `false` 且 `end_date` 已过 → 任务立即有效结束，没有宽限期；切换到 `true` 只对**未手动结束**的任务生效，不会重新开放已手动结束的任务。
 - 个体任务与班级任务同口径。
-- 家长端契约需要同步修改（§9.10）：`POST /parent/tasks/:id/checkin` 在有效结束后返回 **409**「任务已结束，不能再提交」；`allow_late_submission=true` 且 `status=1` 时，`end_date` 之后仍允许提交。
+- 家长端契约已同步：`POST /parent/tasks/:id/checkin` 在有效结束后拒绝；`allow_late_submission=true` 且 `status=1` 时，`end_date` 之后仍允许提交。
 
 ### 9.6 提交要求 `requirements`
 
@@ -970,12 +964,12 @@
 
 ### 9.10 跨端影响（家长端契约后续修改）
 
-> 本节只记录影响；`backend/api/api-parent/06-task.md` 的同步修改是后续工作。未改前家长端实现不得假设 `allow_late_submission` 存在。
+> 本节只记录跨端影响；家长端契约已同步 `allow_late_submission` 与有效结束口径。公开墙不在本规格变更范围内。
 
-- `allow_late_submission` 需要家长端契约同步：
-  - `POST /parent/tasks/:id/checkin`：有效结束后 → **409**「任务已结束，不能再提交」；`allow_late_submission=true` 且 `status=1` 时，`end_date` 之后仍允许提交（直到老师手动结束）。
+- `allow_late_submission` 已同步到家长端契约：
+  - `POST /parent/tasks/:id/checkin`：有效结束后拒绝；`allow_late_submission=true` 且 `status=1` 时，`end_date` 之后仍允许提交（直到管理端结束）。
   - `GET /parent/tasks` 的 `status` / `scope=active`、`GET /parent/tasks/:id` 的 `status`：由「`end_date` 已过即结束」改为「有效结束」判定（§9.5）。
-  - `GET /parent/tasks/public-wall` 等所有以 `end_date >= 今天` 判定任务未结束的条件，同样改用有效结束；否则允许补交的任务在到期后会从公开墙消失。
+  - `GET /parent/tasks/public-wall` 等公开墙条件保持原有 `status=1 AND end_date >= 今天` 口径；本规格不改变公开墙行为。
 - 老师端 `/teacher/tasks?filter=active|ended`（旧 `status` 参数兼容）也使用同一有效结束口径；`allow_late_submission=true` 且已过 `end_date` 的任务仍算 `active`。
 - 标记已阅（§9.3）不改变家长端：`responded` 仍按 `response_id > 0`；若产品要求家长看到「老师已阅」，需在家长端新增展示状态。
 - 新增字段对家长端是**可选**的：家长端未升级时忽略 `requirements` / `allow_late_submission` 不应报错（服务端响应加字段不构成破坏性变更）。
@@ -999,5 +993,5 @@
 - 分享码见上方 `GET /teacher/tasks/:id/share-card`；补充回应未读由家长端 `POST /parent/tasks/:id/read` 清除（家长端契约）。
 - 班级罐配置见上方 `GET|PUT /teacher/class/star-jar`；管理端同能力见 `api-admin/10-tasks.md`。任务 `star_scope=class` 时忽略任务 `star_goal`。
 - 任务不发放积分。
-- 记录型任务 P0 增量（选中批量回应、标记已阅、任务级结束、未提交名单、手动提醒、`allow_late_submission`、`requirements`）见 §9；**契约先行，服务端待实现**。
+- 记录型任务 P0 增量（选中批量回应、标记已阅、任务级结束、未提交名单、手动提醒）见 §9，**契约先行，服务端待实现**；`allow_late_submission` / `requirements` 已由 #278 落地。
 

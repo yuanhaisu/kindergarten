@@ -1,0 +1,514 @@
+package service
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+
+	"kindergarten-server/internal/config"
+	"kindergarten-server/internal/domain"
+	"kindergarten-server/internal/repository"
+	"kindergarten-server/internal/testutil/testdb"
+	"kindergarten-server/pkg/pagination"
+)
+
+// C5-T1（#278）：任务字段、有效结束、补交与编辑冻结。
+// 所有用例走 testdb.Open：CI 显式测试 DSN 下使用派生库并执行 goose，缺库失败关闭。
+const (
+	testC5T1KG      uint64 = 995301
+	testC5T1Class   uint64 = 995302
+	testC5T1Teacher uint64 = 995303
+	testC5T1Admin   uint64 = 995304
+	testC5T1Parent  uint64 = 995305
+	testC5T1ChildA  uint64 = 995306
+	testC5T1ChildB  uint64 = 995307
+)
+
+type c5T1Fixture struct {
+	db   *gorm.DB
+	svcT *TeacherPortalService
+	svcP *ParentPortalService
+	svcA *TaskService
+	tc   *TeacherPortalContext
+	pc   *ParentPortalContext
+}
+
+func setupC5T1(t *testing.T) *c5T1Fixture {
+	t.Helper()
+	db := testdb.Open(t)
+	clean := func() {
+		var taskIDs []uint64
+		if err := db.Unscoped().Model(&domain.ParentTask{}).
+			Where("kindergarten_id = ?", testC5T1KG).Pluck("id", &taskIDs).Error; err != nil {
+			t.Logf("C5-T1 清理任务查询失败: %v", err)
+		}
+		if len(taskIDs) > 0 {
+			var responseIDs []uint64
+			if err := db.Unscoped().Model(&domain.TaskResponse{}).
+				Where("task_id IN ?", taskIDs).Pluck("id", &responseIDs).Error; err != nil {
+				t.Logf("C5-T1 清理回应查询失败: %v", err)
+			}
+			if len(responseIDs) > 0 {
+				if err := db.Unscoped().Where("response_id IN ?", responseIDs).
+					Delete(&domain.TaskResponseReaction{}).Error; err != nil {
+					t.Logf("C5-T1 清理反馈失败: %v", err)
+				}
+			}
+			for _, step := range []struct {
+				name string
+				err  error
+			}{
+				{"supplements", db.Unscoped().Where("check_in_id IN (SELECT id FROM task_check_ins WHERE task_id IN ?)", taskIDs).Delete(&domain.TaskResponseSupplement{}).Error},
+				{"checkins", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskCheckIn{}).Error},
+				{"responses", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskResponse{}).Error},
+				{"states", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskCheckInState{}).Error},
+				{"read_marks", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskReadMark{}).Error},
+				{"tasks", db.Unscoped().Where("id IN ?", taskIDs).Delete(&domain.ParentTask{}).Error},
+			} {
+				if step.err != nil {
+					t.Logf("C5-T1 清理 %s 失败: %v", step.name, step.err)
+				}
+			}
+		}
+		userIDs := []uint64{testC5T1Teacher, testC5T1Admin, testC5T1Parent}
+		for _, step := range []struct {
+			name string
+			err  error
+		}{
+			{"messages", db.Unscoped().Where("user_id IN ?", userIDs).Delete(&domain.Message{}).Error},
+			{"operation_logs", db.Unscoped().Where("user_id IN ?", userIDs).Delete(&domain.OperationLog{}).Error},
+			{"student_parents", db.Unscoped().Where("student_id IN ?", []uint64{testC5T1ChildA, testC5T1ChildB}).Delete(&domain.StudentParent{}).Error},
+			{"students", db.Unscoped().Where("id IN ?", []uint64{testC5T1ChildA, testC5T1ChildB}).Delete(&domain.Student{}).Error},
+			{"classes", db.Unscoped().Where("id = ?", testC5T1Class).Delete(&domain.Class{}).Error},
+			{"users", db.Unscoped().Where("id IN ?", userIDs).Delete(&domain.User{}).Error},
+			{"kindergarten", db.Unscoped().Where("id = ?", testC5T1KG).Delete(&domain.Kindergarten{}).Error},
+		} {
+			if step.err != nil {
+				t.Logf("C5-T1 清理 %s 失败: %v", step.name, step.err)
+			}
+		}
+	}
+	clean()
+	t.Cleanup(clean)
+
+	require.NoError(t, db.Unscoped().Create(&domain.Kindergarten{
+		BaseModel: domain.BaseModel{ID: testC5T1KG}, Name: "C5-T1 测试园所",
+	}).Error)
+	for _, u := range []struct {
+		id   uint64
+		name string
+		ph   string
+	}{
+		{testC5T1Teacher, "C5-T1老师", "13900009501"},
+		{testC5T1Admin, "C5-T1管理员", "13900009502"},
+		{testC5T1Parent, "C5-T1家长", "13900009503"},
+	} {
+		require.NoError(t, db.Unscoped().Create(&domain.User{
+			BaseModel: domain.BaseModel{ID: u.id}, Nickname: u.name, Phone: u.ph, PasswordHash: "x",
+		}).Error)
+	}
+	require.NoError(t, db.Unscoped().Create(&domain.Class{
+		BaseModel: domain.BaseModel{ID: testC5T1Class}, KindergartenID: testC5T1KG,
+		Name: "C5-T1班级", Grade: "小班", Status: 1,
+	}).Error)
+	for _, id := range []uint64{testC5T1ChildA, testC5T1ChildB} {
+		require.NoError(t, db.Unscoped().Create(&domain.Student{
+			SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: id}},
+			KindergartenID:  testC5T1KG, ClassID: testC5T1Class, Name: "C5-T1孩子", Status: 1,
+			Birthday: time.Date(2021, 5, 1, 0, 0, 0, 0, shanghaiLoc()), EnrollDate: time.Date(2024, 9, 1, 0, 0, 0, 0, shanghaiLoc()),
+		}).Error)
+		require.NoError(t, db.Unscoped().Create(&domain.StudentParent{
+			StudentID: id, UserID: testC5T1Parent, Relation: domain.RelationMother,
+		}).Error)
+	}
+
+	return &c5T1Fixture{
+		db:   db,
+		svcT: NewTeacherPortalService(db, nil, nil, repository.NewMessageRepo(db), nil, nil, config.FaceConfig{}),
+		svcP: NewParentPortalService(db, repository.NewParentRepo(db), repository.NewUserRoleRepo(db),
+			repository.NewStudentRepo(db), repository.NewClassRepo(db), nil, nil, repository.NewNoticeRepo(db)),
+		svcA: NewTaskService(repository.NewTaskRepo(db), repository.NewOperationLogRepo(db), repository.NewMessageRepo(db), db),
+		tc:   &TeacherPortalContext{UserID: testC5T1Teacher, KindergartenID: testC5T1KG, ClassID: testC5T1Class},
+		pc: &ParentPortalContext{UserID: testC5T1Parent, KindergartenID: testC5T1KG,
+			CurrentStudent: &domain.Student{SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: testC5T1ChildA}}, ClassID: testC5T1Class}},
+	}
+}
+
+func (f *c5T1Fixture) createTeacherTask(t *testing.T, target uint64, allowLate *bool, startOff, endOff int) domain.ParentTask {
+	t.Helper()
+	loc := shanghaiLoc()
+	now := time.Now().In(loc)
+	day := func(off int) string { return now.AddDate(0, 0, off).Format("2006-01-02") }
+	out, err := f.svcT.CreateTask(context.Background(), f.tc, TeacherTaskInput{
+		Title: "C5-T1 任务", LearningLink: "延续班级主题", TargetStudentID: target,
+		Frequency: string(domain.TaskFrequencyDaily), StartDate: day(startOff), EndDate: day(endOff),
+		AllowLateSubmission: allowLate, RecognitionRitual: domain.TaskRitualSticker,
+	})
+	require.NoError(t, err)
+	var task domain.ParentTask
+	require.NoError(t, f.db.First(&task, out["id"]).Error)
+	return task
+}
+
+func (f *c5T1Fixture) adminUpdateReq(task domain.ParentTask) UpdateTaskReq {
+	return UpdateTaskReq{
+		Title: task.Title, LearningLink: task.LearningLink, ClassID: task.ClassID,
+		TargetStudentID: &task.TargetStudentID, Frequency: string(task.Frequency),
+		StartDate: task.StartDate.Format("2006-01-02"), EndDate: task.EndDate.Format("2006-01-02"),
+	}
+}
+
+func c5T1TeacherList(t *testing.T, f *c5T1Fixture, scope string) map[uint64]map[string]any {
+	t.Helper()
+	out, err := f.svcT.ListTasksFiltered(context.Background(), f.tc, 1, 50, scope)
+	require.NoError(t, err)
+	return tksIndex(out["list"].([]map[string]any))
+}
+
+func c5T1ParentList(t *testing.T, f *c5T1Fixture, scope string) map[uint64]map[string]any {
+	t.Helper()
+	out, err := f.svcP.ListTasksFiltered(context.Background(), f.pc, ParentTaskListFilter{Scope: scope}, 1, 50)
+	require.NoError(t, err)
+	items := out["list"].([]map[string]any)
+	byID := make(map[uint64]map[string]any, len(items))
+	for _, item := range items {
+		byID[item["id"].(uint64)] = item
+	}
+	return byID
+}
+
+func TestTaskC5T1DefaultFalseAndIndividualLateSubmission(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+
+	closed := f.createTeacherTask(t, 0, nil, -2, -1)
+	assert.False(t, closed.AllowLateSubmission, "未传补交开关时默认 false")
+	assert.Contains(t, c5T1TeacherList(t, f, teacherTaskScopeEnded), closed.ID)
+	assert.NotContains(t, c5T1TeacherList(t, f, teacherTaskScopeActive), closed.ID)
+	assert.NotContains(t, c5T1ParentList(t, f, "active"), closed.ID)
+	detail, err := f.svcP.GetTask(ctx, f.pc, closed.ID)
+	require.NoError(t, err)
+	assert.Equal(t, false, detail["allow_late_submission"])
+	assert.EqualValues(t, 0, detail["status"])
+	_, err = f.svcP.CheckinTask(ctx, f.pc, closed.ID, "默认不允许补交", 0)
+	assert.Error(t, err)
+
+	allowLate := true
+	individual := f.createTeacherTask(t, testC5T1ChildA, &allowLate, -2, -1)
+	assert.Contains(t, c5T1ParentList(t, f, "active"), individual.ID, "个体任务同样允许截止后补交")
+	_, err = f.svcP.CheckinTask(ctx, f.pc, individual.ID, "个体任务补交", 0)
+	require.NoError(t, err)
+}
+
+func TestTaskC5T1EffectiveEndTimezoneBoundary(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+	loc := shanghaiLoc()
+	endDay := time.Date(2026, 12, 2, 0, 0, 0, 0, loc)
+	task := domain.ParentTask{
+		KindergartenID: testC5T1KG, ClassID: testC5T1Class, CreatorID: testC5T1Teacher,
+		Title: "C5-T1 时区边界", Frequency: domain.TaskFrequencyDaily,
+		StartDate: endDay, EndDate: endDay, Status: 1,
+		RecognitionRitual: domain.TaskRitualSticker, StarScope: domain.TaskStarScopeTask,
+	}
+	require.NoError(t, f.db.Create(&task).Error)
+
+	// UTC 15:59:59 = 上海 23:59:59，仍处于结束日；UTC 16:00:00 已是次日。
+	before := time.Date(2026, 12, 2, 15, 59, 59, 0, time.UTC)
+	after := time.Date(2026, 12, 2, 16, 0, 0, 0, time.UTC)
+	assert.False(t, taskEffectiveEnded(&task, before))
+	assert.True(t, taskEffectiveEnded(&task, after))
+
+	stats, err := f.svcT.taskListStats(ctx, f.tc, teacherPortalDateString(before))
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, stats["active"])
+	assert.EqualValues(t, 0, stats["ended"])
+	stats, err = f.svcT.taskListStats(ctx, f.tc, teacherPortalDateString(after))
+	require.NoError(t, err)
+	assert.EqualValues(t, 0, stats["active"])
+	assert.EqualValues(t, 1, stats["ended"], "真实 MySQL 查询必须按上海日期跨零点切换")
+
+	task.AllowLateSubmission = true
+	assert.False(t, taskEffectiveEnded(&task, after), "允许补交时跨午夜仍有效")
+}
+
+func (f *c5T1Fixture) teacherInput(task domain.ParentTask) TeacherTaskInput {
+	return TeacherTaskInput{
+		Title: task.Title, LearningLink: task.LearningLink, TargetStudentID: task.TargetStudentID,
+		Frequency: string(task.Frequency), StartDate: task.StartDate.Format("2006-01-02"),
+		EndDate: task.EndDate.Format("2006-01-02"), RecognitionRitual: task.RecognitionRitual,
+		StarScope: task.StarScope,
+	}
+}
+
+func TestTaskC5T1TeacherEditFreeze(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+	allowLate := true
+	task := f.createTeacherTask(t, 0, &allowLate, -1, 3)
+
+	// 无提交时结构字段仍可纠正，包括目标幼儿来回调整。
+	req := f.teacherInput(task)
+	req.Title = "C5-T1 改标题"
+	req.LearningLink = "新的学习关联"
+	req.Frequency = string(domain.TaskFrequencyWeekly)
+	req.StartDate = task.StartDate.AddDate(0, 0, -1).Format("2006-01-02")
+	req.TargetStudentID = testC5T1ChildA
+	require.NoError(t, f.svcT.UpdateTask(ctx, f.tc, task.ID, req))
+	req.TargetStudentID = 0
+	require.NoError(t, f.svcT.UpdateTask(ctx, f.tc, task.ID, req))
+	var current domain.ParentTask
+	require.NoError(t, f.db.First(&current, task.ID).Error)
+	assert.Equal(t, "C5-T1 改标题", current.Title)
+	assert.Equal(t, domain.TaskFrequencyWeekly, current.Frequency)
+
+	_, err := f.svcP.CheckinTask(ctx, f.pc, task.ID, "提交后冻结结构", 0)
+	require.NoError(t, err)
+	require.NoError(t, f.db.First(&current, task.ID).Error)
+	before := current
+
+	mutations := map[string]func(*TeacherTaskInput){
+		"title":             func(in *TeacherTaskInput) { in.Title = "提交后改标题" },
+		"learning_link":     func(in *TeacherTaskInput) { in.LearningLink = "提交后改学习关联" },
+		"frequency":         func(in *TeacherTaskInput) { in.Frequency = string(domain.TaskFrequencyDaily) },
+		"start_date":        func(in *TeacherTaskInput) { in.StartDate = current.StartDate.AddDate(0, 0, -1).Format("2006-01-02") },
+		"end_date":          func(in *TeacherTaskInput) { in.EndDate = current.EndDate.AddDate(0, 0, 1).Format("2006-01-02") },
+		"target_student_id": func(in *TeacherTaskInput) { in.TargetStudentID = testC5T1ChildB },
+	}
+	for name, mutate := range mutations {
+		t.Run(name, func(t *testing.T) {
+			req := f.teacherInput(before)
+			mutate(&req)
+			assert.ErrorIs(t, f.svcT.UpdateTask(ctx, f.tc, task.ID, req), ErrTaskStructuralLocked)
+			var after domain.ParentTask
+			require.NoError(t, f.db.First(&after, task.ID).Error)
+			assert.Equal(t, before, after, "被拒绝的结构修改不得部分落库")
+		})
+	}
+
+	// 有提交后内容与规则字段可改；requirements 必须真正落库而不是被忽略。
+	req = f.teacherInput(before)
+	description := "提交后更新说明"
+	req.Description = &description
+	requirements := []string{"记录一句话", "上传一张照片"}
+	req.Requirements = &requirements
+	public := true
+	req.AllowPublic = &public
+	allowLate = false
+	req.AllowLateSubmission = &allowLate
+	require.NoError(t, f.svcT.UpdateTask(ctx, f.tc, task.ID, req))
+	require.NoError(t, f.db.First(&current, task.ID).Error)
+	assert.Equal(t, description, current.Description)
+	assert.JSONEq(t, `["记录一句话","上传一张照片"]`, current.Requirements)
+	assert.True(t, current.AllowPublic)
+	assert.False(t, current.AllowLateSubmission)
+	teacherDetail, err := f.svcT.GetTask(ctx, f.tc, task.ID)
+	require.NoError(t, err)
+	assert.Equal(t, requirements, teacherDetail["requirements"])
+
+	// 软删提交不构成“已有提交”；活动任务仍沿用更严格的单条编辑限制。
+	other := f.createTeacherTask(t, 0, nil, 0, 3)
+	checkin := domain.TaskCheckIn{TaskID: other.ID, StudentID: testC5T1ChildA, UserID: testC5T1Parent,
+		Date: time.Now().In(shanghaiLoc()), Content: "随后软删"}
+	require.NoError(t, f.db.Create(&checkin).Error)
+	require.NoError(t, f.db.Delete(&checkin).Error)
+	req = f.teacherInput(other)
+	req.Title = "软删后可改标题"
+	require.NoError(t, f.svcT.UpdateTask(ctx, f.tc, other.ID, req))
+
+	activity := f.createTeacherTask(t, 0, nil, 0, 3)
+	require.NoError(t, f.db.Model(&domain.ParentTask{}).Where("id = ?", activity.ID).Update("activity_id", "act_c5_t1").Error)
+	req = f.teacherInput(activity)
+	requirements = []string{"活动提交要求"}
+	req.Requirements = &requirements
+	require.NoError(t, f.svcT.UpdateTask(ctx, f.tc, activity.ID, req), "活动任务的内容字段仍可修改")
+	allowLate = true
+	req.AllowLateSubmission = &allowLate
+	assert.ErrorIs(t, f.svcT.UpdateTask(ctx, f.tc, activity.ID, req), ErrTaskActivityEditForbidden)
+}
+
+func TestTaskC5T1ActivityAllowLateSubmission(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+	loc := shanghaiLoc()
+	now := time.Now().In(loc)
+	out, err := f.svcA.CreateActivity(ctx, testC5T1KG, testC5T1Admin, CreateActivityReq{
+		Title: "C5-T1 活动", LearningLink: "班级主题", ClassIDs: []uint64{testC5T1Class},
+		Frequency: string(domain.TaskFrequencyDaily), StartDate: now.Format("2006-01-02"),
+		EndDate: now.AddDate(0, 0, 3).Format("2006-01-02"), AllowLateSubmission: true,
+	}, "", "")
+	require.NoError(t, err)
+	var task domain.ParentTask
+	require.NoError(t, f.db.First(&task, out["task_ids"].([]uint64)[0]).Error)
+	assert.True(t, task.AllowLateSubmission)
+
+	allowLate := false
+	_, err = f.svcA.UpdateActivity(ctx, testC5T1KG, testC5T1Admin, out["activity_id"].(string), UpdateActivityReq{
+		AllowLateSubmission: &allowLate,
+	}, "", "")
+	require.NoError(t, err)
+	require.NoError(t, f.db.First(&task, task.ID).Error)
+	assert.False(t, task.AllowLateSubmission)
+
+	// 管理端可整组维护补交开关；老师端单条编辑仍不能改活动规则字段。
+	req := f.teacherInput(task)
+	allowLate = true
+	req.AllowLateSubmission = &allowLate
+	assert.ErrorIs(t, f.svcT.UpdateTask(ctx, f.tc, task.ID, req), ErrTaskActivityEditForbidden)
+}
+
+func TestTaskC5T1AdminEditFreeze(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+	loc := shanghaiLoc()
+	now := time.Now().In(loc)
+	day := func(off int) string { return now.AddDate(0, 0, off).Format("2006-01-02") }
+	create := CreateTaskReq{
+		Title: "C5-T1 管理端任务", LearningLink: "班级主题", ClassID: testC5T1Class,
+		Frequency: string(domain.TaskFrequencyDaily), StartDate: day(0), EndDate: day(3),
+		AllowLateSubmission: true,
+	}
+	out, err := f.svcA.CreateTask(ctx, testC5T1KG, testC5T1Admin, create, "", "")
+	require.NoError(t, err)
+	taskID := out["id"].(uint64)
+	var task domain.ParentTask
+	require.NoError(t, f.db.First(&task, taskID).Error)
+	assert.True(t, task.AllowLateSubmission)
+	adminDetail, err := f.svcA.GetTaskDetail(ctx, testC5T1KG, taskID)
+	require.NoError(t, err)
+	assert.Equal(t, true, adminDetail["allow_late_submission"])
+	adminList, _, _, _, err := f.svcA.ListTasks(ctx, testC5T1KG, pagination.Query{Page: 1, PageSize: 20}, nil, nil)
+	require.NoError(t, err)
+	require.Len(t, adminList, 1)
+	assert.Equal(t, true, adminList[0]["allow_late_submission"])
+
+	// 无提交时管理端仍可修改结构字段。
+	update := f.adminUpdateReq(task)
+	update.Title = "C5-T1 管理端改标题"
+	update.LearningLink = "新的学习关联"
+	update.Frequency = string(domain.TaskFrequencyWeekly)
+	update.StartDate = day(-1)
+	target := testC5T1ChildA
+	update.TargetStudentID = &target
+	require.NoError(t, f.svcA.UpdateTask(ctx, testC5T1KG, testC5T1Admin, taskID, update, "", ""))
+	target = 0
+	require.NoError(t, f.svcA.UpdateTask(ctx, testC5T1KG, testC5T1Admin, taskID, update, "", ""))
+	require.NoError(t, f.db.First(&task, taskID).Error)
+
+	checkin := domain.TaskCheckIn{TaskID: taskID, StudentID: testC5T1ChildA, UserID: testC5T1Parent,
+		Date: now, Content: "管理端冻结测试"}
+	require.NoError(t, f.db.Create(&checkin).Error)
+	before := task
+	mutations := map[string]func(*UpdateTaskReq){
+		"title":             func(in *UpdateTaskReq) { in.Title = "提交后改标题" },
+		"learning_link":     func(in *UpdateTaskReq) { in.LearningLink = "提交后改学习关联" },
+		"frequency":         func(in *UpdateTaskReq) { in.Frequency = string(domain.TaskFrequencyDaily) },
+		"start_date":        func(in *UpdateTaskReq) { in.StartDate = day(-2) },
+		"end_date":          func(in *UpdateTaskReq) { in.EndDate = day(4) },
+		"target_student_id": func(in *UpdateTaskReq) { other := testC5T1ChildB; in.TargetStudentID = &other },
+	}
+	for name, mutate := range mutations {
+		t.Run(name, func(t *testing.T) {
+			req := f.adminUpdateReq(before)
+			mutate(&req)
+			assert.ErrorIs(t, f.svcA.UpdateTask(ctx, testC5T1KG, testC5T1Admin, taskID, req, "", ""), ErrTaskStructuralLocked)
+			var after domain.ParentTask
+			require.NoError(t, f.db.First(&after, taskID).Error)
+			assert.Equal(t, before, after)
+		})
+	}
+
+	description := "提交后更新说明"
+	update = f.adminUpdateReq(before)
+	update.Description = &description
+	allowLate := false
+	update.AllowLateSubmission = &allowLate
+	status := int8(0)
+	update.Status = &status
+	require.NoError(t, f.svcA.UpdateTask(ctx, testC5T1KG, testC5T1Admin, taskID, update, "", ""))
+	require.NoError(t, f.db.First(&task, taskID).Error)
+	assert.Equal(t, description, task.Description)
+	assert.False(t, task.AllowLateSubmission)
+	assert.Zero(t, task.Status, "有提交后仍可复用管理端状态更新结束任务")
+}
+
+func TestTaskC5T1PublicWallBehaviorUnchanged(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+	allowLate := true
+	task := f.createTeacherTask(t, 0, &allowLate, -3, -1)
+	require.NoError(t, f.db.Model(&domain.ParentTask{}).Where("id = ?", task.ID).Update("allow_public", true).Error)
+	_, err := f.svcP.CheckinTask(ctx, f.pc, task.ID, "补交内容不自动公开", 0)
+	require.NoError(t, err)
+	var checkin domain.TaskCheckIn
+	require.NoError(t, f.db.Where("task_id = ? AND student_id = ?", task.ID, testC5T1ChildA).First(&checkin).Error)
+
+	_, err = f.svcP.RequestPublicCheckin(ctx, f.pc, checkin.ID)
+	assert.ErrorIs(t, err, ErrTaskPublicNotAllowed, "补交放宽提交边界，不放宽公开申请的原日期窗口")
+
+	// 即使残留一条已批准状态，公开墙仍按原有 end_date 条件隐藏。
+	now := time.Now().In(shanghaiLoc())
+	require.NoError(t, f.db.Model(&domain.TaskCheckIn{}).Where("id = ?", checkin.ID).Updates(map[string]any{
+		"is_public_requested": true, "public_scope_confirmed": true,
+		"public_approved_at": now, "public_approved_by": testC5T1Teacher,
+	}).Error)
+	wall, err := f.svcP.PublicWall(ctx, f.pc, 1, 20)
+	require.NoError(t, err)
+	assert.Empty(t, wall["list"], "允许补交不改变公开墙行为")
+}
+
+func TestTaskC5T1AllowLateSubmissionRoundTrip(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+	allowLate := true
+	task := f.createTeacherTask(t, 0, &allowLate, -3, -1)
+	assert.True(t, task.AllowLateSubmission, "创建必须落库补交开关")
+
+	assert.Contains(t, c5T1TeacherList(t, f, teacherTaskScopeActive), task.ID)
+	assert.NotContains(t, c5T1TeacherList(t, f, teacherTaskScopeEnded), task.ID)
+	teacherDetail, err := f.svcT.GetTask(ctx, f.tc, task.ID)
+	require.NoError(t, err)
+	assert.Equal(t, true, teacherDetail["allow_late_submission"])
+
+	parentActive := c5T1ParentList(t, f, "active")
+	require.Contains(t, parentActive, task.ID)
+	assert.Equal(t, true, parentActive[task.ID]["allow_late_submission"])
+	assert.EqualValues(t, 1, parentActive[task.ID]["status"])
+	parentDetail, err := f.svcP.GetTask(ctx, f.pc, task.ID)
+	require.NoError(t, err)
+	assert.Equal(t, true, parentDetail["allow_late_submission"])
+	assert.EqualValues(t, 1, parentDetail["status"])
+
+	_, err = f.svcP.CheckinTask(ctx, f.pc, task.ID, "截止后补交", 0)
+	require.NoError(t, err, "允许补交且未手动结束时，截止后仍可提交")
+
+	// 复用管理端既有编辑/状态更新终止补交，不新增老师结束入口。
+	req := f.adminUpdateReq(task)
+	status := int8(0)
+	req.Status = &status
+	require.NoError(t, f.svcA.UpdateTask(ctx, testC5T1KG, testC5T1Admin, task.ID, req, "", ""))
+	assert.NotContains(t, c5T1TeacherList(t, f, teacherTaskScopeActive), task.ID)
+	assert.Contains(t, c5T1TeacherList(t, f, teacherTaskScopeEnded), task.ID)
+	assert.NotContains(t, c5T1ParentList(t, f, "active"), task.ID)
+	parentDetail, err = f.svcP.GetTask(ctx, f.pc, task.ID)
+	require.NoError(t, err)
+	assert.EqualValues(t, 0, parentDetail["status"])
+
+	// 补交开关不能把 status=0 的任务重新开放。
+	allowLate = false
+	teacherReq := TeacherTaskInput{
+		Title: task.Title, LearningLink: task.LearningLink, Frequency: string(task.Frequency),
+		StartDate: task.StartDate.Format("2006-01-02"), EndDate: task.EndDate.Format("2006-01-02"),
+		AllowLateSubmission: &allowLate,
+	}
+	require.NoError(t, f.svcT.UpdateTask(ctx, f.tc, task.ID, teacherReq))
+	var ended domain.ParentTask
+	require.NoError(t, f.db.First(&ended, task.ID).Error)
+	assert.Zero(t, ended.Status)
+	_, err = f.svcP.CheckinTask(ctx, f.pc, task.ID, "结束后不得补交", 0)
+	assert.Error(t, err, "管理端结束后不得再提交")
+}

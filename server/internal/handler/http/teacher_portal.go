@@ -92,13 +92,13 @@ func teacherPortalErr(c *gin.Context, err error, fallback string) {
 	case errors.Is(err, service.ErrTaskActivityDeleteForbidden):
 		response.ErrValidation(c, "活动任务不能单独删除，请让管理员删除整个活动")
 	case errors.Is(err, service.ErrTaskActivityEditForbidden):
-		response.ErrValidation(c, "活动任务只能修改标题、说明、学习关联与公开开关，请让管理员整组编辑")
+		response.ErrValidation(c, "活动任务只能修改标题、说明、提交要求、学习关联与公开开关，请让管理员整组编辑")
 	case errors.Is(err, service.ErrTaskPublicStateConflict):
 		response.ErrConflict(c, "该提交当前不在待审核状态，请让家长重新申请")
 	case errors.Is(err, service.ErrTeacherRitualMediaType):
 		response.ErrValidation(c, "语音回应必须使用音频文件")
 	case errors.Is(err, service.ErrTaskStructuralLocked):
-		response.ErrValidation(c, "任务已有提交，只能修改标题、说明、学习关联与公开开关")
+		response.ErrValidation(c, "任务已有提交，只能修改说明、提交要求、公开开关与补交开关")
 	case errors.Is(err, service.ErrTaskBusy):
 		response.ErrUnavailable(c, "操作冲突，请稍后重试")
 	default:
