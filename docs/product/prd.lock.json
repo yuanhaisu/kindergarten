@@ -383,7 +383,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-10a-tasks-create.md",
-        "hash": "0efbf566f987ea4de7fd8b3fa0aaea0f647699c860b84a9460f95205ded93686"
+        "hash": "94cbf0a271de5962bbdb6a36bce4d4ffef22fb28aeb25fb4f3938aee499e3e29"
       },
       "contracts": {
         "backend/api/api-teacher/09-class-and-tasks.md": "ee92fed4950237bbd5ef5ed74a81f3fd1a79d33cdf52ca72ffc88c4ed0e4493e"
@@ -403,7 +403,7 @@
         "late"
       ],
       "reviewedAt": "2026-12-02",
-      "reason": "C5-T1 历史目标、省略字段与整组状态"
+      "reason": "C5-T1 管理端历史目标结束与活动整组文案"
     },
     "teacher/01-growth-create": {
       "scope": "v1",

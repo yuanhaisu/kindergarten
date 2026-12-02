@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ACTIVITY_STATUS_MIXED_MESSAGE,
   activityFormStateFromDetails,
   buildActivityUpdateBody,
   buildTaskUpdateBody,
@@ -86,6 +87,12 @@ describe('taskFormSnapshotFromDetail', () => {
 })
 
 describe('activityFormStateFromDetails', () => {
+  it('混合状态文案面向整组所有班级，不限定当前页', () => {
+    expect(ACTIVITY_STATUS_MIXED_MESSAGE).toContain('本活动各班级之间状态不一致')
+    expect(ACTIVITY_STATUS_MIXED_MESSAGE).toContain('整组所有班级生效')
+    expect(ACTIVITY_STATUS_MIXED_MESSAGE).not.toContain('本页可见')
+  })
+
   it('跨页整组混合状态：任一进行中即进行中，同时标记混合', () => {
     const state = activityFormStateFromDetails([
       detail({ class_name: '小一班', status: 0, allow_public: false }),

@@ -190,6 +190,9 @@ export function buildTaskListRows(items: TaskItem[]): TaskListRow[] {
   })
 }
 
+export const ACTIVITY_STATUS_MIXED_MESSAGE =
+  '本活动各班级之间状态不一致（列表按「任一进行中即进行中」显示）；不改这里就保持原样，修改后对整组所有班级生效。'
+
 export function activityFormStateFromDetails(
   details: Pick<TaskDetail, 'class_name' | 'status' | 'allow_public'>[],
 ): {

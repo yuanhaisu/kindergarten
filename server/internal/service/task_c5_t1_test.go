@@ -669,6 +669,28 @@ func TestTaskC5T1TeacherUpdateMapsLockConflict(t *testing.T) {
 	assert.ErrorIs(t, err, ErrTaskBusy)
 }
 
+func TestTaskC5T1AdminEndIndividualLateTaskWithInactiveTarget(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+	allowLate := true
+	task := f.createTeacherTask(t, testC5T1ChildA, &allowLate, -10, -1)
+	require.NoError(t, f.db.Create(&domain.TaskCheckIn{
+		TaskID: task.ID, StudentID: testC5T1ChildA, UserID: testC5T1Parent,
+		Date: time.Now().In(shanghaiLoc()), Content: "个体补交已有提交",
+	}).Error)
+	require.NoError(t, f.db.Model(&domain.Student{}).Where("id = ?", testC5T1ChildA).Update("status", 0).Error)
+
+	update := f.adminUpdateReq(task)
+	update.TargetStudentID = nil
+	status := int8(0)
+	update.Status = &status
+	require.NoError(t, f.svcA.UpdateTask(ctx, testC5T1KG, testC5T1Admin, task.ID, update, "", ""))
+	var current domain.ParentTask
+	require.NoError(t, f.db.First(&current, task.ID).Error)
+	assert.Zero(t, current.Status)
+	assert.Equal(t, testC5T1ChildA, current.TargetStudentID, "省略目标幼儿时保留历史目标")
+}
+
 func TestTaskC5T1ActivityAllowLateSubmission(t *testing.T) {
 	f := setupC5T1(t)
 	ctx := context.Background()
