@@ -231,7 +231,7 @@ func TestParentAuthorizedPersons_ScopedToCurrentStudent(t *testing.T) {
 	studentA, studentB := testB07StudentA, testB07StudentB
 
 	pcA := b07ResolveContext(t, svc, &studentA)
-	respA, err := svc.ListAuthorizedPersons(context.Background(), pcA, 1, 20)
+	respA, err := svc.ListAuthorizedPersons(context.Background(), pcA, false, 1, 20)
 	require.NoError(t, err)
 	listA, ok := respA["list"].([]map[string]any)
 	require.True(t, ok)
@@ -240,7 +240,7 @@ func TestParentAuthorizedPersons_ScopedToCurrentStudent(t *testing.T) {
 	assert.Equal(t, testB07StudentA, listA[0]["student_id"])
 
 	pcB := b07ResolveContext(t, svc, &studentB)
-	respB, err := svc.ListAuthorizedPersons(context.Background(), pcB, 1, 20)
+	respB, err := svc.ListAuthorizedPersons(context.Background(), pcB, false, 1, 20)
 	require.NoError(t, err)
 	listB, ok := respB["list"].([]map[string]any)
 	require.True(t, ok)
@@ -249,7 +249,7 @@ func TestParentAuthorizedPersons_ScopedToCurrentStudent(t *testing.T) {
 	assert.Equal(t, testB07StudentB, listB[0]["student_id"])
 
 	pcDefault := b07ResolveContext(t, svc, nil)
-	respDefault, err := svc.ListAuthorizedPersons(context.Background(), pcDefault, 1, 20)
+	respDefault, err := svc.ListAuthorizedPersons(context.Background(), pcDefault, false, 1, 20)
 	require.NoError(t, err)
 	listDefault, ok := respDefault["list"].([]map[string]any)
 	require.True(t, ok)
@@ -370,4 +370,226 @@ func TestCreateAuthorizedPerson_LegacyChineseRelationNormalized(t *testing.T) {
 		require.NoError(t, db.First(&saved, id).Error)
 		assert.Equal(t, code, saved.Relation, "中文标签 %q 必须归一化为代码落库", label)
 	}
+}
+
+// TC-NEW-PKU-150 接送链路严格孩子上下文：多孩省略 student_id 必须报参数错误，
+// 显式指定非本人孩子必须 403，不允许回退到第一个孩子。
+func TestParentPickupResolveContext_StrictStudentResolution(t *testing.T) {
+	db, svc := setupB07Fixture(t)
+	studentA, studentB := testB07StudentA, testB07StudentB
+
+	// 多孩 + 省略 student_id → 参数错误（不能回退第一个孩子）
+	_, err := svc.ResolvePickupContext(context.Background(), testB07Parent, testB07KG, nil)
+	assert.ErrorIs(t, err, ErrParentInvalidParams, "多孩家长省略 student_id 必须被拒")
+
+	for _, tc := range []struct {
+		id      uint64
+		wantID  uint64
+		wantErr error
+	}{
+		{studentA, studentA, nil},
+		{studentB, studentB, nil},
+		{999999999, 0, ErrParentForbidden},
+	} {
+		id := tc.id
+		pc, err := svc.ResolvePickupContext(context.Background(), testB07Parent, testB07KG, &id)
+		if tc.wantErr != nil {
+			assert.ErrorIs(t, err, tc.wantErr, "student_id=%d 应被拒", tc.id)
+			continue
+		}
+		require.NoError(t, err, "student_id=%d 应解析成功", tc.id)
+		require.NotNil(t, pc.CurrentStudent)
+		assert.Equal(t, tc.wantID, pc.CurrentStudent.ID)
+	}
+
+	// 单孩 + 省略 student_id → 自动取唯一孩子
+	require.NoError(t, db.Unscoped().
+		Where("student_id = ? AND user_id = ?", studentB, testB07Parent).
+		Delete(&domain.StudentParent{}).Error)
+	pc, err := svc.ResolvePickupContext(context.Background(), testB07Parent, testB07KG, nil)
+	require.NoError(t, err, "单孩家长省略 student_id 必须可用")
+	require.NotNil(t, pc.CurrentStudent)
+	assert.Equal(t, studentA, pc.CurrentStudent.ID)
+}
+
+// TC-NEW-PKU-130 valid=1 只返回有效授权人；不带 valid 返回全部未删除记录。
+func TestParentPickupListAuthorizedPersons_ValidOnly(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	validID := f.pf.makeAuthorization(t, "有效奶奶", 1, 1, nil)
+	f.pf.makeAuthorization(t, "待审核阿姨", 0, 1, nil)
+	f.pf.makeAuthorization(t, "已撤销爷爷", 1, 0, nil)
+	expired := time.Now().Add(-time.Hour)
+	f.pf.makeAuthorization(t, "已过期叔叔", 1, 1, &expired)
+
+	all, err := f.svc.ListAuthorizedPersons(ctx(), f.pc, false, 1, 20)
+	require.NoError(t, err)
+	assert.Equal(t, int64(4), all["total"], "valid=0 应返回全部未删除授权人")
+
+	only, err := f.svc.ListAuthorizedPersons(ctx(), f.pc, true, 1, 20)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), only["total"], "valid=1 只应返回有效授权人")
+	list := only["list"].([]map[string]any)
+	require.Len(t, list, 1)
+	assert.Equal(t, validID, list[0]["id"])
+	assert.Equal(t, "138****0000", list[0]["phone"], "家长端手机号必须脱敏")
+	assert.Equal(t, int8(1), list[0]["review_status"])
+	assert.Equal(t, "已通过", list[0]["review_status_label"])
+}
+
+// TC-NEW-PKU-131 创建授权人：expire_at 可选且非法值拒绝；新记录固定待审核；
+// sms_code 仅接收不校验（#162 后短信验证另立切片，见契约 [GAP]）。
+func TestParentPickupCreateAuthorizedPerson_ExpireAtAndReviewStatus(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+
+	expire := time.Now().Add(24 * time.Hour).Truncate(time.Second)
+	resp, err := f.svc.CreateAuthorizedPerson(ctx(), f.pc, CreateAuthorizedPersonInput{
+		Name: "外婆", Phone: "13800000001", Relation: "外婆", AuthType: "temporary",
+		ExpireAt: expire.Format(time.RFC3339), Avatar: "https://cdn.example.com/a.jpg",
+		SmsCode: "123456",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, int8(0), resp["status"], "创建响应 status 为审核状态兼容字段")
+	assert.Equal(t, int8(0), resp["review_status"])
+	assert.Equal(t, "待审核", resp["review_status_label"])
+
+	var saved domain.PickupAuthorization
+	require.NoError(t, f.pf.svc.db.Where("id = ?", resp["id"]).First(&saved).Error)
+	require.NotNil(t, saved.ExpireAt)
+	assert.True(t, expire.Equal(*saved.ExpireAt), "expire_at 必须落库")
+	assert.Equal(t, "maternal_grandmother", saved.Relation, "中文标签归一化为代码")
+	assert.Equal(t, int8(domain.PickupReviewPending), saved.ReviewStatus)
+	assert.NotEmpty(t, saved.Avatar)
+
+	// 省略 expire_at → 长期有效
+	respNoExpire, err := f.svc.CreateAuthorizedPerson(ctx(), f.pc, CreateAuthorizedPersonInput{
+		Name: "爷爷", Phone: "13800000002", Relation: "grandfather",
+	})
+	require.NoError(t, err)
+	var savedNoExpire domain.PickupAuthorization
+	require.NoError(t, f.pf.svc.db.Where("id = ?", respNoExpire["id"]).First(&savedNoExpire).Error)
+	assert.Nil(t, savedNoExpire.ExpireAt)
+
+	// 非法 expire_at → 参数错误，不落库
+	_, err = f.svc.CreateAuthorizedPerson(ctx(), f.pc, CreateAuthorizedPersonInput{
+		Name: "叔叔", Phone: "13800000003", Relation: "uncle", ExpireAt: "2026-13-99T99:00:00Z",
+	})
+	assert.ErrorIs(t, err, ErrParentInvalidParams)
+}
+
+// TC-NEW-PKU-132 编辑实质字段触发重审并清空审核痕迹；只改开关不重审。
+func TestParentPickupUpdateAuthorizedPerson_SubstantiveResetsReview(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+
+	audited := time.Now().Add(-time.Hour)
+	require.NoError(t, f.pf.svc.db.Model(&domain.PickupAuthorization{}).Where("id = ?", authID).
+		Updates(map[string]any{"audited_at": audited, "audit_remark": "资料齐全"}).Error)
+
+	// 仅改开关：不重审，审核痕迹保留
+	allow := false
+	resp, err := f.svc.UpdateAuthorizedPerson(ctx(), f.pc, authID, UpdateAuthorizedPersonInput{
+		AllowViewRecord: &allow, NotifyOnPickup: &allow,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, int8(1), resp["review_status"])
+	var saved domain.PickupAuthorization
+	require.NoError(t, f.pf.svc.db.Where("id = ?", authID).First(&saved).Error)
+	assert.Equal(t, int8(1), saved.ReviewStatus, "仅改开关不得重审")
+	require.NotNil(t, saved.AuditedAt)
+	assert.Equal(t, "资料齐全", saved.AuditRemark)
+	assert.False(t, saved.AllowViewRecord)
+
+	// 改手机号：实质字段 → 待审核 + 清空审核痕迹
+	resp, err = f.svc.UpdateAuthorizedPerson(ctx(), f.pc, authID, UpdateAuthorizedPersonInput{
+		Phone: "13900000009",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, int8(0), resp["review_status"])
+	assert.Equal(t, "待审核", resp["review_status_label"])
+	// 必须加载进全新结构体：GORM 复用非零结构体时不会把非空 *time.Time 刷成 NULL，
+	// 会掩盖"已清空 audited_at"的事实（生产写入本身是正确的）。
+	var cleared domain.PickupAuthorization
+	require.NoError(t, f.pf.svc.db.Where("id = ?", authID).First(&cleared).Error)
+	assert.Equal(t, "13900000009", cleared.Phone)
+	assert.Equal(t, int8(domain.PickupReviewPending), cleared.ReviewStatus)
+	assert.Nil(t, cleared.AuditedAt, "重审必须清空 audited_at")
+	assert.Empty(t, cleared.AuditRemark, "重审必须清空 audit_remark")
+}
+
+// TC-NEW-PKU-133 编辑 expire_at 使其失效：今日指定同事务清空、凭证失效。
+func TestParentPickupUpdateAuthorizedPerson_ExpireToPastClearsDesignation(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	_, err := f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authID})
+	require.NoError(t, err)
+	qr, err := f.svc.GetQRCode(ctx(), f.pc)
+	require.NoError(t, err)
+	require.Equal(t, "active", qr["state"])
+	code := qr["qr_code"].(string)
+
+	past := time.Now().Add(-time.Minute).Format(time.RFC3339)
+	resp, err := f.svc.UpdateAuthorizedPerson(ctx(), f.pc, authID, UpdateAuthorizedPersonInput{ExpireAt: past})
+	require.NoError(t, err)
+	assert.Equal(t, int8(0), resp["review_status"], "修改 expire_at 属实质变更")
+
+	var desigCount int64
+	require.NoError(t, f.pf.svc.db.Unscoped().Model(&domain.PickupDailyDesignation{}).
+		Where("student_id = ?", f.studentID).Count(&desigCount).Error)
+	assert.Zero(t, desigCount, "授权失效后今日指定必须清空（含软删行）")
+
+	var savedQR domain.PickupQRCode
+	require.NoError(t, f.pf.svc.db.Where("code = ?", code).First(&savedQR).Error)
+	assert.False(t, savedQR.IsActive, "授权失效后当日凭证必须作废")
+
+	state, err := f.svc.GetQRCode(ctx(), f.pc)
+	require.NoError(t, err)
+	assert.Equal(t, "not_designated", state["state"])
+}
+
+// TC-NEW-PKU-134 删除授权人级联：仅当被删者是今日指定人时硬删当日指定
+// 并失效凭证；非指定人删除不影响；删除后同日可重新指定；重复删除 404。
+func TestParentPickupDeleteAuthorizedPerson_CascadeDesignationAndQR(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authA := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	authB := f.pf.makeAuthorization(t, "爷爷（李四）", 1, 1, nil)
+	authC := f.pf.makeAuthorization(t, "外婆（王五）", 1, 1, nil)
+
+	_, err := f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authA})
+	require.NoError(t, err)
+	qr, err := f.svc.GetQRCode(ctx(), f.pc)
+	require.NoError(t, err)
+	require.Equal(t, "active", qr["state"])
+	code := qr["qr_code"].(string)
+
+	// 删非指定人：指定与凭证原样保留
+	require.NoError(t, f.svc.DeleteAuthorizedPerson(ctx(), f.pc, authC))
+	desig, err := f.pf.svc.pickup.FindDailyDesignation(ctx(), f.studentID, time.Now())
+	require.NoError(t, err)
+	require.NotNil(t, desig)
+	assert.Equal(t, authA, desig.AuthorizationID)
+	var savedQR domain.PickupQRCode
+	require.NoError(t, f.pf.svc.db.Where("code = ?", code).First(&savedQR).Error)
+	assert.True(t, savedQR.IsActive, "删除非指定人不得影响凭证")
+
+	// 删今日指定人：当日指定硬删（Unscoped 计数为 0）+ 凭证失效
+	require.NoError(t, f.svc.DeleteAuthorizedPerson(ctx(), f.pc, authA))
+	var desigCount int64
+	require.NoError(t, f.pf.svc.db.Unscoped().Model(&domain.PickupDailyDesignation{}).
+		Where("student_id = ?", f.studentID).Count(&desigCount).Error)
+	assert.Zero(t, desigCount, "当日指定必须硬删，否则同日重指定会撞唯一键")
+	require.NoError(t, f.pf.svc.db.Where("code = ?", code).First(&savedQR).Error)
+	assert.False(t, savedQR.IsActive, "删除指定人后凭证必须作废")
+
+	state, err := f.svc.GetQRCode(ctx(), f.pc)
+	require.NoError(t, err)
+	assert.Equal(t, "not_designated", state["state"])
+
+	// 被删授权人不可再指定；同日可重新指定另一人（唯一键无残留）
+	_, err = f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authA})
+	assert.ErrorIs(t, err, ErrParentForbidden)
+	_, err = f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authB})
+	require.NoError(t, err, "删除当日指定人后必须可在同一天重新指定")
+
+	// 重复删除 → ErrParentNotFound（handler 映射 404）
+	assert.ErrorIs(t, f.svc.DeleteAuthorizedPerson(ctx(), f.pc, authA), ErrParentNotFound)
 }

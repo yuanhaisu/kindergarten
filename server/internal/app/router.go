@@ -704,6 +704,7 @@ func registerParentRoutes(pg *gin.RouterGroup, h *handler.Handler) {
 		pickup.GET("/qrcode", h.ParentPickupQRCode)
 		pickup.POST("/designate", h.ParentPickupDesignate)    // 本次新增：指定今日接走人
 		pickup.GET("/designation", h.ParentPickupDesignation) // 本次新增：只读查当前指定
+		pickup.GET("/today", h.ParentPickupToday)             // 本次新增：今日接送状态聚合
 		pickup.GET("/records", h.ParentPickupRecords)
 		pickup.GET("/authorized-persons", h.ParentAuthorizedPersons)
 		pickup.POST("/authorized-persons", h.ParentCreateAuthorizedPerson)

@@ -2621,7 +2621,8 @@ func (s *TeacherPortalService) PickupStudents(ctx context.Context, tc *TeacherPo
 			        GROUP_CONCAT(CONCAT_WS('|', name, relation) ORDER BY id ASC SEPARATOR '\n') AS person_pairs
 			 FROM pickup_authorizations
 			 WHERE student_id IN ? AND deleted_at IS NULL AND status = 1 AND review_status = 1
-			 GROUP BY student_id`, filtered).Scan(&authRows).Error
+			   AND (expire_at IS NULL OR expire_at >= ?)
+			 GROUP BY student_id`, filtered, now).Scan(&authRows).Error
 	}
 	for _, a := range authRows {
 		authMap[a.StudentID] = pickupAuthInfo{
@@ -2950,12 +2951,13 @@ func (s *TeacherPortalService) StudentAuthorizedPersons(
 		return nil, errors.New("学生不属于本班")
 	}
 
-	rows, _, err := s.pickup.ListAuthorizationsByStudentIDs(ctx, tc.KindergartenID, []uint64{studentID}, 0, 50)
+	now := time.Now()
+	rows, _, err := s.pickup.ListAuthorizationsByStudentIDs(
+		ctx, tc.KindergartenID, []uint64{studentID}, true, now, 0, 50)
 	if err != nil {
 		return nil, err
 	}
 
-	now := time.Now()
 	list := make([]map[string]any, 0, len(rows))
 	for _, r := range rows {
 		a := &domain.PickupAuthorization{
@@ -2970,7 +2972,7 @@ func (s *TeacherPortalService) StudentAuthorizedPersons(
 			"id":        r.ID,
 			"name":      r.Name,
 			"relation":  r.Relation,
-			"phone":     r.Phone,
+			"phone":     maskPhone(r.Phone),
 			"avatar":    r.Avatar,
 			"auth_type": r.AuthType,
 		})

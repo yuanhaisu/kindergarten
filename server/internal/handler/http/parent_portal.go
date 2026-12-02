@@ -30,6 +30,36 @@ func (h *Handler) parentCtx(c *gin.Context) (*service.ParentPortalContext, bool)
 	return pc, true
 }
 
+// parentPickupCtx 接送接口专用：student_id 缺省仅在「家长只有 1 个孩子」时生效；
+// 有多个孩子时必须显式指定，显式指定但非本人孩子 → 403，不回退第一个孩子。
+func (h *Handler) parentPickupCtx(c *gin.Context) (*service.ParentPortalContext, bool) {
+	raw := c.Query("student_id")
+	var sidPtr *uint64
+	if raw != "" {
+		sid, err := strconv.ParseUint(raw, 10, 64)
+		if err != nil || sid == 0 {
+			response.ErrValidation(c, "无效的 student_id")
+			return nil, false
+		}
+		sidPtr = &sid
+	}
+	pc, err := h.parentPortalSvc.ResolvePickupContext(
+		c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c), sidPtr)
+	if err != nil {
+		if errors.Is(err, service.ErrParentInvalidParams) {
+			response.ErrValidation(c, "请指定孩子（student_id）")
+			return nil, false
+		}
+		if errors.Is(err, service.ErrParentForbidden) {
+			response.ErrForbidden(c, "无权查看该孩子的接送信息")
+			return nil, false
+		}
+		response.ErrForbidden(c, "未绑定孩子信息,请联系管理员")
+		return nil, false
+	}
+	return pc, true
+}
+
 // parentTaskCtx 任务接口专用：student_id 必填且必须属于当前家长。
 // ResolveContext 在 student_id 不属于该家长时会回退到第一个孩子，
 // 任务链路不能接受这种回退（会把 A 孩子的任务显示成 B 孩子的）。
@@ -557,27 +587,34 @@ func (h *Handler) ParentGrowthReport(c *gin.Context) {
 // ========== Pickup ==========
 
 func (h *Handler) ParentPickupQRCode(c *gin.Context) {
-	pc, ok := h.parentCtx(c)
+	pc, ok := h.parentPickupCtx(c)
 	if !ok {
 		return
 	}
 	data, err := h.parentPortalSvc.GetQRCode(c.Request.Context(), pc)
 	if err != nil {
-		if errors.Is(err, service.ErrParentInvalidParams) {
-			response.ErrValidation(c, "请先指定「今日接走人」")
-			return
-		}
-		if errors.Is(err, service.ErrParentForbidden) {
-			response.ErrForbidden(c, "所选接走人授权已失效，请重新指定")
-			return
-		}
+		// 四态（未指定/授权失效/已核验）都是 200，4xx 只留给越权与参数错误（已在上方 ctx 处理）。
 		response.ErrInternal(c, "获取接送二维码失败")
 		return
 	}
 	response.OK(c, data)
 }
+
+func (h *Handler) ParentPickupToday(c *gin.Context) {
+	pc, ok := h.parentPickupCtx(c)
+	if !ok {
+		return
+	}
+	data, err := h.parentPortalSvc.TodayPickupStatus(c.Request.Context(), pc)
+	if err != nil {
+		response.ErrInternal(c, "获取今日接送状态失败")
+		return
+	}
+	response.OK(c, data)
+}
+
 func (h *Handler) ParentPickupRecords(c *gin.Context) {
-	pc, ok := h.parentCtx(c)
+	pc, ok := h.parentPickupCtx(c)
 	if !ok {
 		return
 	}
@@ -590,12 +627,14 @@ func (h *Handler) ParentPickupRecords(c *gin.Context) {
 	response.OK(c, data)
 }
 func (h *Handler) ParentAuthorizedPersons(c *gin.Context) {
-	pc, ok := h.parentCtx(c)
+	pc, ok := h.parentPickupCtx(c)
 	if !ok {
 		return
 	}
 	page, ps := ppPage(c)
-	data, err := h.parentPortalSvc.ListAuthorizedPersons(c.Request.Context(), pc, page, ps)
+	// valid=1：只返回有效授权人（status=1 && review_status=1 && 未过期）
+	validOnly := c.Query("valid") == "1"
+	data, err := h.parentPortalSvc.ListAuthorizedPersons(c.Request.Context(), pc, validOnly, page, ps)
 	if err != nil {
 		response.ErrInternal(c, "获取授权接送人失败")
 		return
@@ -603,7 +642,7 @@ func (h *Handler) ParentAuthorizedPersons(c *gin.Context) {
 	response.OK(c, data)
 }
 func (h *Handler) ParentCreateAuthorizedPerson(c *gin.Context) {
-	pc, ok := h.parentCtx(c)
+	pc, ok := h.parentPickupCtx(c)
 	if !ok {
 		return
 	}
@@ -628,7 +667,7 @@ func (h *Handler) ParentCreateAuthorizedPerson(c *gin.Context) {
 	response.Created(c, data)
 }
 func (h *Handler) ParentUpdateAuthorizedPerson(c *gin.Context) {
-	pc, ok := h.parentCtx(c)
+	pc, ok := h.parentPickupCtx(c)
 	if !ok {
 		return
 	}
@@ -658,7 +697,12 @@ func (h *Handler) ParentUpdateAuthorizedPerson(c *gin.Context) {
 	response.OK(c, data)
 }
 func (h *Handler) ParentDeleteAuthorizedPerson(c *gin.Context) {
-	pc, ok := h.parentCtx(c)
+	// 删除授权人强制显式 student_id，避免多孩家长误删其他孩子的授权人。
+	if c.Query("student_id") == "" {
+		response.ErrValidation(c, "缺少 student_id")
+		return
+	}
+	pc, ok := h.parentPickupCtx(c)
 	if !ok {
 		return
 	}
@@ -1285,7 +1329,7 @@ type parentDesignateReq struct {
 }
 
 func (h *Handler) ParentPickupDesignate(c *gin.Context) {
-	pc, ok := h.parentCtx(c)
+	pc, ok := h.parentPickupCtx(c)
 	if !ok {
 		return
 	}
@@ -1309,7 +1353,7 @@ func (h *Handler) ParentPickupDesignate(c *gin.Context) {
 
 // ParentPickupDesignation 只读查「今日接走人」指定（本次新增，供授权人列表展示）。
 func (h *Handler) ParentPickupDesignation(c *gin.Context) {
-	pc, ok := h.parentCtx(c)
+	pc, ok := h.parentPickupCtx(c)
 	if !ok {
 		return
 	}

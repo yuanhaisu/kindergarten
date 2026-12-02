@@ -16,6 +16,19 @@ const (
 	PickupMethodManual PickupMethod = 2
 )
 
+// PickupReviewStatus 授权接送人的园所审核状态。
+//
+// 与 PickupAuthorization.Status（1 有效 / 0 已撤销）是两套独立状态：
+// 审核通过不代表未过期。统一的「有效授权人」口径由 service.authorizationValid 定义 ——
+// status=1 && review_status=1 && (expire_at 为空或未过期)。
+type PickupReviewStatus int8
+
+const (
+	PickupReviewPending  PickupReviewStatus = 0
+	PickupReviewApproved PickupReviewStatus = 1
+	PickupReviewRejected PickupReviewStatus = 2
+)
+
 // PickupRecord 接送记录
 //
 // 托管转移的方向由 Type 表达：1=送入（家庭→幼儿园）2=接走（幼儿园→家庭）。

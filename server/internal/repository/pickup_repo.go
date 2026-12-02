@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"kindergarten-server/internal/domain"
 )
@@ -384,6 +385,21 @@ func (r *PickupRepo) ListRecordsByStudentIDs(
 	return rows, total, err
 }
 
+// ListRecordsByStudentOnDate 查某生某日的全部接送记录，按登记时刻升序（家长端「今日」用）。
+func (r *PickupRepo) ListRecordsByStudentOnDate(
+	ctx context.Context,
+	studentID uint64,
+	day time.Time,
+) ([]domain.PickupRecord, error) {
+	var rows []domain.PickupRecord
+	err := r.db.WithContext(ctx).Model(&domain.PickupRecord{}).
+		Where("student_id = ? AND date = ? AND deleted_at IS NULL",
+			studentID, day.Format("2006-01-02")).
+		Order("recorded_at ASC, id ASC").
+		Find(&rows).Error
+	return rows, err
+}
+
 // ==================== PickupAuthorizations ====================
 
 // AuthorizationListRow 授权接送人列表行。
@@ -414,11 +430,16 @@ type AuthorizationListRow struct {
 	UpdatedAt       time.Time  `gorm:"column:updated_at"`
 }
 
-// ListAuthorizationsByStudentIDs 根据学生 ID 列表分页查询授权接送人（家长端用）。
+// ListAuthorizationsByStudentIDs 根据学生 ID 列表分页查询授权接送人（家长端 / 老师端用）。
+//
+// validOnly=true 时按统一「有效授权人」口径过滤：
+// status=1 && review_status=1 && (expire_at IS NULL OR expire_at >= now)，且未软删。
 func (r *PickupRepo) ListAuthorizationsByStudentIDs(
 	ctx context.Context,
 	kindergartenID uint64,
 	studentIDs []uint64,
+	validOnly bool,
+	now time.Time,
 	offset, limit int,
 ) ([]AuthorizationListRow, int64, error) {
 	if len(studentIDs) == 0 {
@@ -429,6 +450,10 @@ func (r *PickupRepo) ListAuthorizationsByStudentIDs(
 		Joins("INNER JOIN classes AS c ON c.id = s.class_id AND c.deleted_at IS NULL").
 		Where("s.kindergarten_id = ? AND pa.deleted_at IS NULL", kindergartenID).
 		Where("pa.student_id IN ?", studentIDs)
+	if validOnly {
+		base = base.Where("pa.status = ? AND pa.review_status = ?", 1, 1).
+			Where("(pa.expire_at IS NULL OR pa.expire_at >= ?)", now)
+	}
 
 	var total int64
 	if err := base.Session(&gorm.Session{}).Count(&total).Error; err != nil {
@@ -500,6 +525,87 @@ func (r *PickupRepo) SoftDeleteAuthorization(ctx context.Context, studentID, aut
 	return r.db.WithContext(ctx).Model(&domain.PickupAuthorization{}).
 		Where("id = ? AND student_id = ? AND deleted_at IS NULL", authID, studentID).
 		Update("deleted_at", time.Now()).Error
+}
+
+// DeleteAuthorizationCascade 软删授权人，并在同一事务内清理「今日指定」联动。
+//
+// 若被删者正是该生今日指定人：硬删当日指定行并失效该生全部有效接送凭证。
+// 硬删而非软删的原因：pickup_daily_designations 的唯一键 (student_id, date) 不含
+// deleted_at，软删行会占住唯一键，导致同日无法重新指定。
+//
+// 返回 deleted=false 表示记录不存在或已删（调用方按 404 处理）。
+func (r *PickupRepo) DeleteAuthorizationCascade(
+	ctx context.Context,
+	studentID, authID uint64,
+	day time.Time,
+) (bool, error) {
+	deleted := false
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		res := tx.Model(&domain.PickupAuthorization{}).
+			Where("id = ? AND student_id = ? AND deleted_at IS NULL", authID, studentID).
+			Update("deleted_at", time.Now())
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return nil
+		}
+		deleted = true
+		return clearTodayDesignationTx(tx, studentID, authID, day)
+	})
+	return deleted, err
+}
+
+// UpdateAuthorizationFieldsCascade 部分更新授权人；cascade=true 时在同一事务内
+// 清掉该授权人的今日指定并失效该生全部有效接送凭证（仅当今日指定确实指向该人）。
+func (r *PickupRepo) UpdateAuthorizationFieldsCascade(
+	ctx context.Context,
+	studentID, authID uint64,
+	updates map[string]interface{},
+	day time.Time,
+	cascade bool,
+) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		res := tx.Model(&domain.PickupAuthorization{}).
+			Where("id = ? AND student_id = ? AND deleted_at IS NULL", authID, studentID).
+			Updates(updates)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return gorm.ErrRecordNotFound
+		}
+		if !cascade {
+			return nil
+		}
+		return clearTodayDesignationTx(tx, studentID, authID, day)
+	})
+}
+
+// clearTodayDesignationTx 若当日指定指向 authID，则硬删指定行并失效该生全部有效凭证。
+// 调用方必须已在事务内。
+func clearTodayDesignationTx(tx *gorm.DB, studentID, authID uint64, day time.Time) error {
+	var desig domain.PickupDailyDesignation
+	err := tx.Unscoped().
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("student_id = ? AND date = ?", studentID, day.Format("2006-01-02")).
+		First(&desig).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if desig.AuthorizationID != authID {
+		// 今日指定的是别人：不动指定，也不失效别人名下的码。
+		return nil
+	}
+	if err := tx.Unscoped().Delete(&domain.PickupDailyDesignation{}, desig.ID).Error; err != nil {
+		return err
+	}
+	return tx.Model(&domain.PickupQRCode{}).
+		Where("student_id = ? AND is_active = ?", studentID, true).
+		Update("is_active", false).Error
 }
 
 // ==================== Admin Authorization List ====================

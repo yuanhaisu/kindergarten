@@ -2,6 +2,7 @@ package service
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -9,7 +10,7 @@ import (
 
 // ==================== StudentAuthorizedPersons ====================
 
-// 场景：返回有效授权人（TC-NEW-PKU-AUTH-001）
+// 场景：返回有效授权人（TC-NEW-PKU-AUTH-001）；TC-NEW-PKU-160 手机号必须脱敏。
 func TestStudentAuthorizedPersons_ReturnsValid(t *testing.T) {
 	f := newPickupFixture(t, "00:00", testPickupClass)
 	f.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)           // 有效
@@ -23,13 +24,38 @@ func TestStudentAuthorizedPersons_ReturnsValid(t *testing.T) {
 	assert.Equal(t, 2, result["total"])
 	_ = authID
 
-	// 验证字段存在
+	// 验证字段存在；手机号必须脱敏（老师端无需看到完整号码）
 	for _, item := range list {
 		assert.NotEmpty(t, item["id"])
 		assert.NotEmpty(t, item["name"])
 		assert.NotEmpty(t, item["relation"])
 		assert.NotEmpty(t, item["auth_type"])
+		assert.Equal(t, "138****0000", item["phone"], "老师端授权人手机号必须脱敏")
 	}
+}
+
+// TC-NEW-PKU-161 过期过滤必须落在 SQL 层（老师选人列表 limit 内不得被过期行挤占）。
+// 服务层另有内存兜底过滤，这里直接验证仓库口径。
+func TestTeacherAuthPersons_ValidOnlyFiltersExpiredInSQL(t *testing.T) {
+	f := newPickupFixture(t, "00:00", testPickupClass)
+	validID := f.makeAuthorization(t, "有效奶奶", 1, 1, nil)
+	past := time.Now().Add(-time.Hour)
+	f.makeAuthorization(t, "过期一号", 1, 1, &past)
+	f.makeAuthorization(t, "过期二号", 1, 1, &past)
+	f.makeAuthorization(t, "待审核", 0, 1, nil)
+
+	rows, total, err := f.svc.pickup.ListAuthorizationsByStudentIDs(
+		ctx(), testPickupKG, []uint64{f.studentID}, true, time.Now(), 0, 50)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), total)
+	require.Len(t, rows, 1)
+	assert.Equal(t, validID, rows[0].ID)
+
+	all, totalAll, err := f.svc.pickup.ListAuthorizationsByStudentIDs(
+		ctx(), testPickupKG, []uint64{f.studentID}, false, time.Now(), 0, 50)
+	require.NoError(t, err)
+	assert.Equal(t, int64(4), totalAll)
+	assert.Len(t, all, 4)
 }
 
 // 场景：过滤未审核/已撤销/已过期（TC-NEW-PKU-AUTH-002）

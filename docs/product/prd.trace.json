@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-01",
+  "generatedAt": "2026-12-02",
   "idScheme": {
     "page": "manifest page.id (P-xx)",
     "interaction": "I-<page-slug>-<NN>",
@@ -207,6 +207,16 @@
         },
         {
           "id": "I-17-pickup-03",
+          "action": "今日接送状态",
+          "api": [
+            "GET /parent/pickup/today"
+          ],
+          "status": "mapped",
+          "note": "已有（本切片新增）",
+          "ac": []
+        },
+        {
+          "id": "I-17-pickup-04",
           "action": "接送码",
           "api": [
             "GET /parent/pickup/qrcode"
@@ -216,7 +226,7 @@
           "ac": []
         },
         {
-          "id": "I-17-pickup-04",
+          "id": "I-17-pickup-05",
           "action": "接送记录",
           "api": [
             "GET /parent/pickup/records"
@@ -226,8 +236,8 @@
           "ac": []
         },
         {
-          "id": "I-17-pickup-05",
-          "action": "授权人",
+          "id": "I-17-pickup-06",
+          "action": "授权人（指定抽屉）",
           "api": [
             "GET /parent/pickup/authorized-persons"
           ],
@@ -244,7 +254,9 @@
           "AC4",
           "AC5",
           "AC6",
-          "AC7"
+          "AC7",
+          "AC8",
+          "AC9"
         ],
         "tc": [
           "TC-PRN-PKU-001",
@@ -1198,7 +1210,9 @@
           "AC3",
           "AC4",
           "AC5",
-          "AC6"
+          "AC6",
+          "AC7",
+          "AC8"
         ],
         "tc": [
           "TC-PRN-PKU-001",
@@ -1274,7 +1288,9 @@
           "AC4",
           "AC5",
           "AC6",
-          "AC7"
+          "AC7",
+          "AC8",
+          "AC9"
         ],
         "tc": [
           "TC-PRN-PKU-001",
@@ -1298,7 +1314,7 @@
             "POST /parent/pickup/authorized-persons"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已有",
           "ac": []
         },
         {
@@ -1308,7 +1324,7 @@
             "PUT /parent/pickup/authorized-persons/:id"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已有",
           "ac": []
         },
         {
@@ -1318,7 +1334,7 @@
             "POST /auth/sms/send"
           ],
           "status": "mapped",
-          "note": "`[TBC]`",
+          "note": "`[GAP]` #162 v1 关闭",
           "ac": []
         },
         {
@@ -1350,7 +1366,9 @@
           "AC4",
           "AC5",
           "AC6",
-          "AC7"
+          "AC7",
+          "AC8",
+          "AC9"
         ],
         "tc": [
           "TC-PRN-PKU-001",

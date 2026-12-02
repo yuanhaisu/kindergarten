@@ -72,11 +72,11 @@
 ## 7. 业务规则
 
 1. **孩子级授权**：授权记录挂具体孩子；列表只返回该孩子授权人。
-2. **有效接送人**：`status=1` 且 `review_status=1`；待审核/已拒绝/已撤销不能接走。
+2. **有效接送人**：`status=1` 且 `review_status=1` 且未过期（`expire_at` 为空或 `>= 当前时间`）；待审核/已拒绝/已撤销/已过期不能接走。
 3. **审核状态**：`0 待审核 / 1 已通过 / 2 已拒绝`；展示用 `review_status_label`。
 4. **手机号脱敏**：只返回 `138****6721`；不返回证件号。
-5. **删除影响**：删除授权人后，若今日已指定该人，接送码失效（设计文案）。
-6. **重新提交**：已拒绝可重新提交审核；当前设计只有按钮，无跳转/接口。
+5. **删除影响**：删除授权人后，若该人是今日指定人，服务端在同一事务内硬删当日指定并作废该生全部 `active` 接送码；非今日指定人删除不影响指定/码；重复删除返回 404。
+6. **重新提交**：编辑实质字段（姓名/手机号/关系/头像/有效期）会把授权人重置为待审核；已拒绝的人通过编辑页修改即相当于重新提交。
 7. **历史范围**：近 30 天；送入/接走按日期分组。
 8. **A 页面不出现公开/积分/星星/排行**；不出现「老师已阅」。
 
@@ -84,21 +84,22 @@
 
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
-| 授权人列表 | `GET /parent/pickup/authorized-persons?student_id&page&page_size` | `name,relation,phone,auth_type_label,allow_*,status,review_status,review_status_label` | 已有 |
+| 授权人列表 | `GET /parent/pickup/authorized-persons?student_id&valid&page&page_size` | `name,relation,phone,auth_type_label,allow_*,status,review_status,review_status_label,expire_at` | 已有 |
 | 新增 | `POST /parent/pickup/authorized-persons?student_id` | 表单字段 | 20 使用 |
-| 编辑 | `PUT /parent/pickup/authorized-persons/:id` | 部分字段 | 20 使用 |
-| 删除 | `DELETE /parent/pickup/authorized-persons/:id` | — | 本页 |
+| 编辑 | `PUT /parent/pickup/authorized-persons/:id?student_id` | 部分字段 | 20 使用 |
+| 删除 | `DELETE /parent/pickup/authorized-persons/:id?student_id` | 必须带 `student_id` | 本页 |
 | 历史 | `GET /parent/pickup/records` | `type,date,time,person,status` | 部分 |
 
 **缺口**：
 
-- `[GAP]` **重新提交无实现**：已拒绝详情的「重新提交」按钮没有 handler/跳转；生产应进 `20?mode=edit&id=<id>` 或调用重提接口。
-- `[GAP]` **历史记录字段**：`records` 是否含 `type/person/time/relation` 需核对；设计按日分组的「送入/接走」需要稳定形状。
-- `[GAP]` **删除与今日指定联动**：设计文案称删除会使接送码失效；契约 DELETE 是否自动清指定/失效码需确认。
+- ✅ **重新提交**：编辑实质字段即重置 `review_status=0`（待审核）并清空审核痕迹；「重新提交」按钮接 `20?mode=edit&id=<id>` 即可（UI 待 W3-2）。
+- `[GAP]` **历史记录字段**：`records` 按日分组所需的稳定形状仍需与 `today.timeline[]` 对齐核对。
+- ✅ **删除与今日指定联动**：`DELETE` 支持 `student_id`，级联硬删当日指定 + 作废 `active` 码；重复删除 404。
 - `[TBC]` **授权类型**：设计「长期授权」与 20 的「指定日期」；契约 `auth_type` 枚举需核对（permanent/temporary）。
 - `[TBC]` **头像**：列表有头像；契约 `avatar` 可能为空，需 fallback。
 - `[TBC]` **分页**：设计 4 行无分页；契约 page_size 20，生产需加载更多/分页。
 - `[TBC]` **已撤销**：契约 `status=0` 已撤销；设计未展示该状态，需补文案或过滤。
+- `[TBC]` **多孩子**：列表/编辑/删除都必须显式带 `student_id`；多孩家庭缺失时返回 422，不回退默认孩子。
 
 ## 9. 验收标准
 
@@ -109,14 +110,16 @@
 - [ ] AC5：删除二次确认文案含「今日已指定则接送码失效」；确认后移除。
 - [ ] AC6：历史 tab 显示近 30 天送入/接走。
 - [ ] AC7：空态显示添加 CTA；无公开/积分/星星/排行；无「老师已阅」。
+- [ ] AC8：删除请求携带当前孩子 `student_id`；确认后若该人是今日指定人，17/18 的指定与接送码同步失效。
+- [ ] AC9：编辑实质字段后列表状态变为「待审核」；仅切换 `allow_*`/`notify_on_pickup` 不改变审核状态。
 
 ## 10. 待决 / TBC
 
-| 编号 | 问题 | 影响 | 建议 |
+| 编号 | 问题 | 影响 | 结论 |
 |---|---|---|---|
-| Q1 | 重新提交 | 已拒绝闭环 | 接 20 编辑/重提或新增接口 |
-| Q2 | 删除联动 | 接送码 | 明确 DELETE 是否自动失效 |
-| Q3 | 历史字段 | 时间线 | 对齐 records 形状 |
+| Q1 | 重新提交 | 已拒绝闭环 | ✅ 编辑实质字段即重置待审核 |
+| Q2 | 删除联动 | 接送码 | ✅ 级联硬删当日指定 + 作废码 |
+| Q3 | 历史字段 | 时间线 | 对齐 records / today.timeline 形状 |
 | Q4 | 授权类型枚举 | 展示 | 核对 permanent/temporary |
 | Q5 | 已撤销状态 | 边界 | 明确展示/过滤 |
 | Q6 | 分页 | 完整性 | 明确加载方式 |

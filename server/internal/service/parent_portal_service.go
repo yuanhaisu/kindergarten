@@ -219,6 +219,36 @@ func (s *ParentPortalService) ResolveTaskContext(
 	return pc, nil
 }
 
+// ResolvePickupContext 接送链路的家长上下文解析：与 ResolveTaskContext 同一严格口径，
+// 但允许「家长只有 1 个孩子」时省略 student_id。
+//
+//	student_id 传了：必须属于该家长，否则 ErrParentForbidden（不回退第一个孩子）；
+//	student_id 未传：仅 1 个孩子时自动取该孩子；绑定多个孩子时 ErrParentInvalidParams。
+//
+// 删除授权人等写操作要求调用方额外强制 student_id 必填（见 handler）。
+func (s *ParentPortalService) ResolvePickupContext(
+	ctx context.Context, userID, kindergartenID uint64, studentID *uint64,
+) (*ParentPortalContext, error) {
+	if studentID == nil || *studentID == 0 {
+		pc, err := s.ResolveContext(ctx, userID, kindergartenID, nil)
+		if err != nil {
+			return nil, err
+		}
+		if len(pc.Students) != 1 {
+			return nil, ErrParentInvalidParams
+		}
+		return pc, nil
+	}
+	pc, err := s.ResolveContext(ctx, userID, kindergartenID, studentID)
+	if err != nil {
+		return nil, err
+	}
+	if pc.CurrentStudent == nil || pc.CurrentStudent.ID != *studentID {
+		return nil, ErrParentForbidden
+	}
+	return pc, nil
+}
+
 // ListGrowthFeed 家长端统一成长记录流:
 // - target_type=1 (全班记录): 孩子所在班级的所有班级记录都可见
 // - target_type=2 (指定学生): 仅目标学生家长可见
@@ -596,6 +626,100 @@ func (s *ParentPortalService) ListPickupRecords(ctx context.Context, pc *ParentP
 	}, nil
 }
 
+// TodayPickupStatus 家长端「今日接送状态」聚合。
+//
+// state 只由当日最后一条记录的方向决定（不掺其他数据）：
+//   - not_arrived：当日无记录
+//   - in_park：最后一条为送入
+//   - picked_up：最后一条为接走
+//
+// in_park_minutes 只在「当日既有送入又有接走」时计算（首次送入 → 最后接走）；
+// 只有接走（脏数据）时为 null。
+func (s *ParentPortalService) TodayPickupStatus(ctx context.Context, pc *ParentPortalContext) (map[string]any, error) {
+	if pc.CurrentStudent == nil {
+		return nil, ErrParentInvalidParams
+	}
+	now := time.Now()
+	rows, err := s.pickup.ListRecordsByStudentOnDate(ctx, pc.CurrentStudent.ID, now)
+	if err != nil {
+		return nil, err
+	}
+
+	state := "not_arrived"
+	if n := len(rows); n > 0 {
+		if rows[n-1].Type == domain.PickupTypePickUp {
+			state = "picked_up"
+		} else {
+			state = "in_park"
+		}
+	}
+	stateLabels := map[string]string{
+		"not_arrived": "未入园",
+		"in_park":     "在园中",
+		"picked_up":   "已接走",
+	}
+
+	var firstDrop, lastPickup *time.Time
+	timeline := make([]map[string]any, 0, len(rows))
+	for i := range rows {
+		r := &rows[i]
+		switch r.Type {
+		case domain.PickupTypeDropOff:
+			if firstDrop == nil {
+				t := r.RecordedAt
+				firstDrop = &t
+			}
+		case domain.PickupTypePickUp:
+			t := r.RecordedAt
+			lastPickup = &t
+		}
+		timeline = append(timeline, map[string]any{
+			"id":              r.ID,
+			"type":            int8(r.Type),
+			"type_label":      pickupTypeLabel(r.Type),
+			"method":          int8(r.Method),
+			"method_label":    pickupMethodLabel(r.Method),
+			"pickup_name":     r.PickupName,
+			"pickup_relation": r.PickupRelation,
+			"is_abnormal":     r.IsAbnormal,
+			"recorded_at":     r.RecordedAt.UTC().Format(time.RFC3339),
+		})
+	}
+
+	var inParkMinutes any
+	if firstDrop != nil && lastPickup != nil {
+		v := int(lastPickup.Sub(*firstDrop).Minutes())
+		if v < 0 {
+			v = 0
+		}
+		inParkMinutes = v
+	}
+
+	deadline := ResolvePickupDeadline("")
+	if pc.Class != nil {
+		deadline = ResolvePickupDeadline(pc.Class.PickupDeadline)
+	}
+
+	resp := map[string]any{
+		"date":            now.Format("2006-01-02"),
+		"student_id":      pc.CurrentStudent.ID,
+		"state":           state,
+		"state_label":     stateLabels[state],
+		"timeline":        timeline,
+		"first_drop_at":   nil,
+		"last_pickup_at":  nil,
+		"in_park_minutes": inParkMinutes,
+		"pickup_deadline": deadline,
+	}
+	if firstDrop != nil {
+		resp["first_drop_at"] = firstDrop.UTC().Format(time.RFC3339)
+	}
+	if lastPickup != nil {
+		resp["last_pickup_at"] = lastPickup.UTC().Format(time.RFC3339)
+	}
+	return resp, nil
+}
+
 // parentRelationLabels 9 个关系码的中文标签。
 // 契约约定「前端按 code 映射标签」，这里保留服务端映射供既有响应字段
 // （首页称呼、家长详情等）继续使用，也是旧版中文入参归一化的对照表。
@@ -661,6 +785,7 @@ type CreateAuthorizedPersonInput struct {
 	Avatar          string `json:"avatar"`
 	Relation        string `json:"relation"`
 	AuthType        string `json:"auth_type"` // permanent / temporary
+	ExpireAt        string `json:"expire_at"`
 	AllowPickup     *bool  `json:"allow_pickup"`
 	AllowViewRecord *bool  `json:"allow_view_record"`
 	AllowViewStatus *bool  `json:"allow_view_status"`
@@ -683,12 +808,29 @@ type UpdateAuthorizedPersonInput struct {
 	ExpireAt        string `json:"expire_at"`
 }
 
+// pickupReviewStatusLabel 授权人审核状态的中文标签（列表 / 创建 / 编辑同源）。
+func pickupReviewStatusLabel(status int8) string {
+	switch domain.PickupReviewStatus(status) {
+	case domain.PickupReviewPending:
+		return "待审核"
+	case domain.PickupReviewApproved:
+		return "已通过"
+	case domain.PickupReviewRejected:
+		return "已拒绝"
+	default:
+		return "未知"
+	}
+}
+
 // ListAuthorizedPersons 家长查看授权接送人列表。
 //
 // 授权记录挂在具体学生下（PickupAuthorization.StudentID），列表按当前孩子隔离；
 // 显式 student_id 由 ResolveContext 解析进 CurrentStudent。用全部 pc.Students
 // 取数会把 A 的名单混进 B（多孩串数据）。
-func (s *ParentPortalService) ListAuthorizedPersons(ctx context.Context, pc *ParentPortalContext, page, pageSize int) (map[string]any, error) {
+//
+// validOnly=true 时只返回有效授权人（status=1 && review_status=1 && 未过期），
+// 与老师端选人列表、后端二次校验同一口径。
+func (s *ParentPortalService) ListAuthorizedPersons(ctx context.Context, pc *ParentPortalContext, validOnly bool, page, pageSize int) (map[string]any, error) {
 	if pc.CurrentStudent == nil {
 		return map[string]any{"list": []any{}, "total": int64(0), "page": page, "page_size": pageSize}, nil
 	}
@@ -701,7 +843,8 @@ func (s *ParentPortalService) ListAuthorizedPersons(ctx context.Context, pc *Par
 	}
 	offset := (page - 1) * pageSize
 
-	rows, total, err := s.pickup.ListAuthorizationsByStudentIDs(ctx, pc.KindergartenID, []uint64{pc.CurrentStudent.ID}, offset, pageSize)
+	rows, total, err := s.pickup.ListAuthorizationsByStudentIDs(
+		ctx, pc.KindergartenID, []uint64{pc.CurrentStudent.ID}, validOnly, time.Now(), offset, pageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -711,18 +854,6 @@ func (s *ParentPortalService) ListAuthorizedPersons(ctx context.Context, pc *Par
 			return "临时授权"
 		}
 		return "长期授权"
-	}
-	reviewStatusLabel := func(s int8) string {
-		switch s {
-		case 0:
-			return "待审核"
-		case 1:
-			return "已通过"
-		case 2:
-			return "已拒绝"
-		default:
-			return "未知"
-		}
 	}
 
 	list := make([]map[string]any, 0, len(rows))
@@ -745,7 +876,7 @@ func (s *ParentPortalService) ListAuthorizedPersons(ctx context.Context, pc *Par
 			"notify_on_pickup":    r.NotifyOnPickup,
 			"status":              r.Status,
 			"review_status":       r.ReviewStatus,
-			"review_status_label": reviewStatusLabel(r.ReviewStatus),
+			"review_status_label": pickupReviewStatusLabel(r.ReviewStatus),
 		}
 		if r.ExpireAt != nil {
 			item["expire_at"] = r.ExpireAt.UTC().Format(time.RFC3339)
@@ -768,6 +899,15 @@ func (s *ParentPortalService) CreateAuthorizedPerson(ctx context.Context, pc *Pa
 	relation, ok := normalizePickupRelation(req.Relation)
 	if !ok {
 		return nil, ErrParentInvalidParams
+	}
+	// expire_at 可选：省略 = 长期有效；非法值直接拒绝（不静默忽略）。
+	var expireAt *time.Time
+	if req.ExpireAt != "" {
+		t, err := time.Parse(time.RFC3339, req.ExpireAt)
+		if err != nil {
+			return nil, ErrParentInvalidParams
+		}
+		expireAt = &t
 	}
 	// 校验学生归属
 	found := false
@@ -816,6 +956,7 @@ func (s *ParentPortalService) CreateAuthorizedPerson(ctx context.Context, pc *Pa
 		Relation:        relation,
 		IDCard:          req.IDCardNumber,
 		Avatar:          oss.NormalizeRef(req.Avatar),
+		ExpireAt:        expireAt,
 		Status:          1, // 1=有效
 		CreatorID:       pc.UserID,
 		AuthType:        authType,
@@ -824,27 +965,30 @@ func (s *ParentPortalService) CreateAuthorizedPerson(ctx context.Context, pc *Pa
 		AllowViewStatus: allowViewStatus,
 		AllowGrowthView: allowGrowthView,
 		NotifyOnPickup:  notifyOnPickup,
-		ReviewStatus:    0, // 0=待审核
+		ReviewStatus:    int8(domain.PickupReviewPending),
 	}
 
 	if err := s.pickup.CreateAuthorization(ctx, auth); err != nil {
 		return nil, err
 	}
 
-	statusLabel := "待审核"
-	if auth.ReviewStatus == 1 {
-		statusLabel = "已通过"
-	}
+	statusLabel := pickupReviewStatusLabel(auth.ReviewStatus)
 
 	return map[string]any{
-		"id":           auth.ID,
-		"status":       auth.ReviewStatus,
-		"status_label": statusLabel,
-		"created_at":   now.UTC().Format(time.RFC3339),
+		"id":                  auth.ID,
+		"status":              auth.ReviewStatus,
+		"status_label":        statusLabel,
+		"review_status":       auth.ReviewStatus,
+		"review_status_label": statusLabel,
+		"created_at":          now.UTC().Format(time.RFC3339),
 	}, nil
 }
 
 // UpdateAuthorizedPerson 家长编辑授权接送人。
+//
+// 实质字段（name/phone/relation/avatar/expire_at）有变更时重置审核状态为待审核，
+// 并清空 audited_at / audit_remark；仅改开关（allow_* / notify_on_pickup / auth_type）
+// 不触发重审。若该授权人是今日指定人且编辑后不再有效，同一事务内清指定并失效凭证。
 func (s *ParentPortalService) UpdateAuthorizedPerson(ctx context.Context, pc *ParentPortalContext, authID uint64, req UpdateAuthorizedPersonInput) (map[string]any, error) {
 	if pc.CurrentStudent == nil {
 		return nil, ErrParentInvalidParams
@@ -858,15 +1002,21 @@ func (s *ParentPortalService) UpdateAuthorizedPerson(ctx context.Context, pc *Pa
 		return nil, ErrParentNotFound
 	}
 
+	now := time.Now()
 	updates := make(map[string]interface{})
+	substantive := false
 	if req.Name != "" {
 		updates["name"] = req.Name
+		substantive = substantive || req.Name != existing.Name
 	}
 	if req.Phone != "" {
 		updates["phone"] = req.Phone
+		substantive = substantive || req.Phone != existing.Phone
 	}
 	if req.Avatar != "" {
-		updates["avatar"] = oss.NormalizeRef(req.Avatar)
+		avatar := oss.NormalizeRef(req.Avatar)
+		updates["avatar"] = avatar
+		substantive = substantive || avatar != existing.Avatar
 	}
 	if req.Relation != "" {
 		relation, ok := normalizePickupRelation(req.Relation)
@@ -874,6 +1024,15 @@ func (s *ParentPortalService) UpdateAuthorizedPerson(ctx context.Context, pc *Pa
 			return nil, ErrParentInvalidParams
 		}
 		updates["relation"] = relation
+		substantive = substantive || relation != existing.Relation
+	}
+	if req.ExpireAt != "" {
+		t, err := time.Parse(time.RFC3339, req.ExpireAt)
+		if err != nil {
+			return nil, ErrParentInvalidParams
+		}
+		updates["expire_at"] = t
+		substantive = substantive || existing.ExpireAt == nil || !t.Equal(*existing.ExpireAt)
 	}
 	if req.AuthType != "" {
 		updates["auth_type"] = req.AuthType
@@ -893,38 +1052,62 @@ func (s *ParentPortalService) UpdateAuthorizedPerson(ctx context.Context, pc *Pa
 	if req.NotifyOnPickup != nil {
 		updates["notify_on_pickup"] = *req.NotifyOnPickup
 	}
-	if req.ExpireAt != "" {
-		t, err := time.Parse(time.RFC3339, req.ExpireAt)
-		if err == nil {
-			updates["expire_at"] = t
-		}
+
+	if substantive {
+		updates["review_status"] = int8(domain.PickupReviewPending)
+		updates["audited_at"] = nil
+		updates["audit_remark"] = ""
 	}
 
 	if len(updates) == 0 {
-		return map[string]any{"id": authID, "updated_at": time.Now().UTC().Format(time.RFC3339)}, nil
+		return map[string]any{
+			"id":                  authID,
+			"updated_at":          now.UTC().Format(time.RFC3339),
+			"review_status":       existing.ReviewStatus,
+			"review_status_label": pickupReviewStatusLabel(existing.ReviewStatus),
+		}, nil
 	}
-	updates["updated_at"] = time.Now()
+	updates["updated_at"] = now
 
-	if err := s.pickup.UpdateAuthorizationFields(ctx, pc.CurrentStudent.ID, authID, updates); err != nil {
+	// 编辑后若不再有效，且其恰是今日指定人 → 同事务清指定 + 失效码。
+	next := *existing
+	if v, ok := updates["review_status"].(int8); ok {
+		next.ReviewStatus = v
+	}
+	if v, ok := updates["expire_at"].(time.Time); ok {
+		next.ExpireAt = &v
+	}
+	cascade := !authorizationValid(&next, now)
+
+	if err := s.pickup.UpdateAuthorizationFieldsCascade(
+		ctx, pc.CurrentStudent.ID, authID, updates, now, cascade); err != nil {
 		return nil, err
 	}
 
-	return map[string]any{"id": authID, "updated_at": time.Now().UTC().Format(time.RFC3339)}, nil
+	return map[string]any{
+		"id":                  authID,
+		"updated_at":          now.UTC().Format(time.RFC3339),
+		"review_status":       next.ReviewStatus,
+		"review_status_label": pickupReviewStatusLabel(next.ReviewStatus),
+	}, nil
 }
 
 // DeleteAuthorizedPerson 家长删除授权接送人（软删除）。
+//
+// 若被删者是今日指定人，仓库层在同一事务内硬删当日指定并失效该生全部有效凭证；
+// 重复删除返回 ErrParentNotFound（handler 映射 404）。
 func (s *ParentPortalService) DeleteAuthorizedPerson(ctx context.Context, pc *ParentPortalContext, authID uint64) error {
 	if pc.CurrentStudent == nil {
 		return ErrParentInvalidParams
 	}
-	existing, err := s.pickup.FindAuthorizationByStudent(ctx, pc.CurrentStudent.ID, authID)
+	deleted, err := s.pickup.DeleteAuthorizationCascade(ctx, pc.CurrentStudent.ID, authID, time.Now())
 	if err != nil {
 		return err
 	}
-	if existing == nil {
+	if !deleted {
 		return ErrParentNotFound
 	}
-	return s.pickup.SoftDeleteAuthorization(ctx, pc.CurrentStudent.ID, authID)
+	return nil
 }
 
 // ==================== 今日接走人指定 ====================
@@ -990,33 +1173,67 @@ func (s *ParentPortalService) DesignatePickupPerson(ctx context.Context, pc *Par
 
 // ==================== Pickup QR Code ====================
 
+// pickupQRStateResponse 构造 QR 四态响应骨架：qr_code / person / expire_at 默认 null，
+// 仅 active 态由调用方填充。
+func pickupQRStateResponse(state string, student map[string]any) map[string]any {
+	labels := map[string]string{
+		"not_designated": "未指定接走人",
+		"auth_invalid":   "接走人授权已失效",
+		"active":         "可出示",
+		"verified":       "已核验",
+	}
+	return map[string]any{
+		"state":       state,
+		"state_label": labels[state],
+		"qr_code":     nil,
+		"student":     student,
+		"person":      nil,
+		"expire_at":   nil,
+	}
+}
+
 // GetQRCode 家长获取接送二维码（绑「学生 + 今日接走人」）。
 //
-// 前提：已通过 DesignatePickupPerson 指定今日接走人。
-// 凭证当日过期、一次有效；生成时会再次校验被指定人仍在有效授权集合内。
+// 统一返回 200 + state（not_designated / auth_invalid / active / verified），
+// 4xx 只留给越权与参数错误。判定顺序：已接走（verified）→ 未指定 → 授权失效 → active。
+// 凭证当日过期、一次有效；同一接走人刷新复用同一张码，换指定人旧码立即失效。
 func (s *ParentPortalService) GetQRCode(ctx context.Context, pc *ParentPortalContext) (map[string]any, error) {
 	if pc.CurrentStudent == nil {
 		return nil, ErrParentInvalidParams
 	}
 
 	now := time.Now()
+	student := map[string]any{
+		"id":    pc.CurrentStudent.ID,
+		"name":  pc.CurrentStudent.Name,
+		"photo": pc.CurrentStudent.Avatar, // Student 域无独立 photo 字段，复用 avatar
+	}
 
-	// 必须先指定今日接走人
+	// 已核验：当日最后一条记录为接走 → 不再发新码
+	last, err := s.pickup.FindLastRecordOfDay(ctx, pc.CurrentStudent.ID, now)
+	if err != nil {
+		return nil, err
+	}
+	if last != nil && last.Type == domain.PickupTypePickUp {
+		return pickupQRStateResponse("verified", student), nil
+	}
+
+	// 未指定今日接走人
 	desig, err := s.pickup.FindDailyDesignation(ctx, pc.CurrentStudent.ID, now)
 	if err != nil {
 		return nil, err
 	}
 	if desig == nil {
-		return nil, ErrParentInvalidParams
+		return pickupQRStateResponse("not_designated", student), nil
 	}
 
-	// 再校验被指定人仍在有效授权集合内（I1 二次校验）
+	// 指定人已不在有效授权集合内（I1 二次校验）
 	auth, err := s.pickup.FindAuthorizationByStudent(ctx, pc.CurrentStudent.ID, desig.AuthorizationID)
 	if err != nil {
 		return nil, err
 	}
 	if auth == nil || !authorizationValid(auth, now) {
-		return nil, ErrParentForbidden
+		return pickupQRStateResponse("auth_invalid", student), nil
 	}
 
 	person := map[string]any{
@@ -1024,22 +1241,16 @@ func (s *ParentPortalService) GetQRCode(ctx context.Context, pc *ParentPortalCon
 		"relation": auth.Relation,
 		"photo":    auth.Avatar,
 	}
-	student := map[string]any{
-		"id":    pc.CurrentStudent.ID,
-		"name":  pc.CurrentStudent.Name,
-		"photo": pc.CurrentStudent.Avatar, // Student 域无独立 photo 字段，复用 avatar
-	}
 
 	// 已有有效凭证且仍绑定同一接走人 → 直接复用
 	if qr, err := s.pickup.FindActiveQRCodeByStudent(ctx, pc.CurrentStudent.ID); err != nil {
 		return nil, err
 	} else if qr != nil && qr.ExpireAt.After(now) && qr.AuthorizationID == desig.AuthorizationID {
-		return map[string]any{
-			"qr_code":   qr.Code,
-			"student":   student,
-			"person":    person,
-			"expire_at": qr.ExpireAt.UTC().Format(time.RFC3339),
-		}, nil
+		resp := pickupQRStateResponse("active", student)
+		resp["qr_code"] = qr.Code
+		resp["person"] = person
+		resp["expire_at"] = qr.ExpireAt.UTC().Format(time.RFC3339)
+		return resp, nil
 	}
 
 	// 失效旧码后生成新码（绑指定的接走人）
@@ -1059,12 +1270,11 @@ func (s *ParentPortalService) GetQRCode(ctx context.Context, pc *ParentPortalCon
 		return nil, err
 	}
 
-	return map[string]any{
-		"qr_code":   newQR.Code,
-		"student":   student,
-		"person":    person,
-		"expire_at": newQR.ExpireAt.UTC().Format(time.RFC3339),
-	}, nil
+	resp := pickupQRStateResponse("active", student)
+	resp["qr_code"] = newQR.Code
+	resp["person"] = person
+	resp["expire_at"] = newQR.ExpireAt.UTC().Format(time.RFC3339)
+	return resp, nil
 }
 
 // generateQRCodeToken 生成接送二维码 token。
@@ -4651,12 +4861,14 @@ func (s *ParentPortalService) ListClassCalendar(ctx context.Context, pc *ParentP
 //
 // 与 GetQRCode 的区别：GetQRCode 会按需建凭证（有副作用），
 // 授权人列表页只需展示当前指定，不应因此生成凭证。
-// 未指定时返回 designated=false（不是错误）。
+// 未指定时返回 designated=false、state=none（不是错误）；
+// 已指定但授权已撤销/过期/删除时 designated 仍为 true、state=auth_invalid、valid=false。
 func (s *ParentPortalService) GetDailyDesignation(ctx context.Context, pc *ParentPortalContext) (map[string]any, error) {
 	if pc.CurrentStudent == nil {
 		return nil, ErrParentInvalidParams
 	}
-	desig, err := s.pickup.FindDailyDesignation(ctx, pc.CurrentStudent.ID, time.Now())
+	now := time.Now()
+	desig, err := s.pickup.FindDailyDesignation(ctx, pc.CurrentStudent.ID, now)
 	if err != nil {
 		return nil, err
 	}
@@ -4664,6 +4876,8 @@ func (s *ParentPortalService) GetDailyDesignation(ctx context.Context, pc *Paren
 		return map[string]any{
 			"student_id": pc.CurrentStudent.ID,
 			"designated": false,
+			"state":      "none",
+			"valid":      false,
 			"person":     nil,
 		}, nil
 	}
@@ -4673,14 +4887,22 @@ func (s *ParentPortalService) GetDailyDesignation(ctx context.Context, pc *Paren
 		"relation": "",
 		"avatar":   "",
 	}
+	valid := false
 	if desig.Authorization != nil {
 		person["name"] = desig.Authorization.Name
 		person["relation"] = desig.Authorization.Relation
 		person["avatar"] = desig.Authorization.Avatar
+		valid = authorizationValid(desig.Authorization, now)
+	}
+	state := "auth_invalid"
+	if valid {
+		state = "active"
 	}
 	return map[string]any{
 		"student_id":       pc.CurrentStudent.ID,
 		"designated":       true,
+		"state":            state,
+		"valid":            valid,
 		"authorization_id": desig.AuthorizationID,
 		"person":           person,
 	}, nil

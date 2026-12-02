@@ -138,6 +138,23 @@
 | TC-NEW-PKU-120 | 开启通知时推送家长 | P0 | Unit | ✅ |
 | TC-NEW-PKU-121 | 关闭通知时不推送 | P0 | Unit | ✅ |
 | TC-NEW-PKU-122 | 授权例外的接走也按配置通知 | P0 | Unit | ✅ |
+| TC-NEW-PKU-130 | 授权人 valid=1 仅返回有效未过期 | P0 | Unit | ✅ |
+| TC-NEW-PKU-131 | 创建授权人支持 expire_at/avatar 且固定待审核 | P0 | Unit | ✅ |
+| TC-NEW-PKU-132 | 编辑实质字段重置审核，仅开关不重置 | P0 | Unit | ✅ |
+| TC-NEW-PKU-133 | 编辑 expire_at 失效清今日指定并作废凭证 | P0 | Unit | ✅ |
+| TC-NEW-PKU-134 | 删除授权人级联硬删当日指定并作废凭证 | P0 | Unit | ✅ |
+| TC-NEW-PKU-135 | 未指定接走人返回 not_designated 不发码 | P0 | Unit | ✅ |
+| TC-NEW-PKU-136 | 当日已核验返回 verified 不再发码 | P0 | Unit | ✅ |
+| TC-NEW-PKU-137 | 同一接走人刷新复用同一张码 | P1 | Unit | ✅ |
+| TC-NEW-PKU-140 | 今日接送-未入园 | P0 | Unit | ✅ |
+| TC-NEW-PKU-141 | 今日接送-在园中 | P0 | Unit | ✅ |
+| TC-NEW-PKU-142 | 今日接送-已接走与在园时长 | P0 | Unit | ✅ |
+| TC-NEW-PKU-143 | 今日接送-多次进出锚定首末 | P1 | Unit | ✅ |
+| TC-NEW-PKU-144 | 今日接送-脏数据不算在园时长 | P1 | Unit | ✅ |
+| TC-NEW-PKU-145 | 放学时刻为空/非法回退 16:00 | P0 | Unit | ✅ |
+| TC-NEW-PKU-150 | 多孩子接送严格 student_id 不回退 | P0 | Unit | ✅ |
+| TC-NEW-PKU-160 | 老师端授权人手机号脱敏 | P0 | Unit | ✅ |
+| TC-NEW-PKU-161 | 老师端选人列表 SQL 过滤过期授权人 | P0 | Unit | ✅ |
 
 ## 日历 (CAL)
 
