@@ -24,10 +24,23 @@ func TestGrowthVisibilityWhere_SingleStudentScopedToClassAndSelf(t *testing.T) {
 	st.ID = 11
 	where, args := growthLogVisibilityWhere(4, nil, &st)
 	assert.True(t, strings.Contains(where, "growth_daily_logs.class_id = ?"), "必须限制在孩子所在班级")
-	assert.True(t, strings.Contains(where, "target_type = 1 OR"), "全班记录必须可见")
+	assert.True(t, strings.Contains(where, "target_type = 1 AND growth_daily_logs.sync_to_feed = 1"),
+		"全班记录必须已同步到班级动态")
+	assert.True(t, strings.Contains(where, "target_type = 2"), "个体记录必须可见")
 	assert.True(t, strings.Contains(where, "student_id = ?"), "个体记录必须按学生命中")
 	assert.Equal(t, []any{uint64(4), uint64(7), uint64(11)}, args,
 		"参数顺序必须是 kg / class / student")
+}
+
+// 个体记录不受 sync_to_feed 约束：过滤条件只能挂在 target_type=1 分支上，
+// 不能出现无差别的 `sync_to_feed = 1`（否则「个体记录始终对目标孩子可见」被破坏）。
+func TestGrowthVisibilityWhere_IndividualRecordIgnoresSyncToFeed(t *testing.T) {
+	st := domain.Student{ClassID: 7}
+	st.ID = 11
+	where, _ := growthLogVisibilityWhere(4, nil, &st)
+	assert.Equal(t, 1, strings.Count(where, "sync_to_feed = 1"), "sync_to_feed 只应出现在全班记录分支")
+	assert.Contains(t, where, "(growth_daily_logs.target_type = 1 AND growth_daily_logs.sync_to_feed = 1)")
+	assert.Contains(t, where, "(growth_daily_logs.target_type = 2 AND")
 }
 
 func TestGrowthVisibilityWhere_FamilyIncludesAllChildrenClasses(t *testing.T) {

@@ -29,6 +29,20 @@
 - **THEN** 成长记录入口按成长记录可见性判定，班级相册入口按班级相册可见性判定，两者互不覆盖
 - **AND** 覆盖用例 `TC-NEW-VIS-0013`
 
+### Requirement: 全班记录的同步开关决定其是否对家长可见
+对 `target_type=1` 的全班记录，`sync_to_feed` MUST 作为家长端可见性的一部分：仅当其为 true 时，记录与记录内媒体才出现在家长端任何入口（feed / 详情 / 相册）。老师创建或编辑时提交 false MUST 持久化为 false；编辑为 false 后该记录 MUST 立即对家长不可见。`target_type=2` 的个体记录 MUST NOT 受 `sync_to_feed` 影响——它始终对其目标孩子的家长可见。
+
+#### Scenario: 未同步的全班记录在所有家长端入口不可见
+- **WHEN** 老师创建或编辑一条全班记录并提交 `sync_to_feed=false`
+- **THEN** 该记录与记录内媒体不出现在家长端 feed 与相册
+- **AND** 直接按其 ID 访问详情被拒绝
+- **AND** 覆盖用例 `TC-GRW-072` / `TC-PRN-GRW-010`
+
+#### Scenario: 个体记录不受同步开关影响
+- **WHEN** 一条 `target_type=2` 的记录以 `sync_to_feed=false` 创建或编辑
+- **THEN** 该记录对其目标孩子的家长仍在 feed / 详情 / 相册可见
+- **AND** 覆盖用例 `TC-NEW-VIS-0005`
+
 ### Requirement: 首页动态遵守同一可见性规则
 家长端首页返回的成长动态 MUST 遵守与成长时光详情完全一致的可见性规则——只包含家长孩子所在班级的全班记录、以及指向家长孩子的个体记录。未指定当前孩子时，MUST 按家长全部孩子的关联链聚合。
 

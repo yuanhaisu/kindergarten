@@ -410,7 +410,7 @@
 
 | TC-GRW-070 | 未绑定园所拒绝操作 | P0 | Unit | ✅ |
 | TC-GRW-071 | 不同园所数据隔离 | P0 | Unit | 🔲 |
-| TC-GRW-072 | sync_to_feed=false 不在时光流出现 | P1 | Unit | 🔲 |
+| TC-GRW-072 | sync_to_feed=false 不在时光流出现 | P1 | Unit | ✅ |
 | TC-GRW-073 | Bean数据回填(ensureBootstrap)幂等 | P2 | Integration | 🔲 |
 | TC-GRW-074 | 并行点赞/评论不产生竞态 | P2 | Integration | 🔲 |
 
@@ -598,11 +598,11 @@
 |-------|------|--------|------|------|
 | TC-NEW-VIS-0001 | 可见性由记录与孩子的关联链决定（条件构造） | P0 | Unit | ✅ |
 | TC-NEW-VIS-0002 | 发给其他孩子的个体记录对家长不可见（条件构造） | P0 | Unit | ✅ |
-| TC-NEW-VIS-0003 | 非本班记录与媒体不可见 | P0 | Integration | 🔲 |
+| TC-NEW-VIS-0003 | 非本班记录与媒体不可见 | P0 | Integration | ✅ |
 | TC-NEW-VIS-0004 | 首页动态不出现其他孩子被记录的个体记录（条件构造） | P0 | Unit | ✅ |
 | TC-NEW-VIS-0005 | 首页收到发给当前孩子的个体记录 | P0 | Integration | 🔲 |
-| TC-NEW-VIS-0006 | 相册按月份过滤时仍遵守可见性 | P0 | Integration | 🔲 |
-| TC-NEW-VIS-0007 | 相册不包含其他孩子的个体记录媒体 | P0 | Integration | 🔲 |
+| TC-NEW-VIS-0006 | 相册按月份过滤时仍遵守可见性 | P0 | Integration | ✅ |
+| TC-NEW-VIS-0007 | 相册不包含其他孩子的个体记录媒体 | P0 | Integration | ✅ |
 | TC-NEW-VIS-0008 | 报告：指定他人孩子 ID 被拒绝 | P0 | Integration | 🔲 |
 | TC-NEW-VIS-0009 | 报告：跨园所孩子 ID 被拒绝 | P0 | Integration | 🔲 |
 | TC-NEW-VIS-0010 | 报告：未指定孩子时回退当前选中孩子 | P1 | Integration | 🔲 |
