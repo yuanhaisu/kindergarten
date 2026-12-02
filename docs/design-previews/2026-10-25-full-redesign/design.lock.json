@@ -353,7 +353,7 @@
       "title": "接送管理",
       "tabbar": false,
       "reviewedAt": "2026-12-02",
-      "codeCommit": "8087ae33-dirty",
+      "codeCommit": "523113c5",
       "reason": "W3-4 P1：无人入园空态保留概览与筛选，修复「全部」→「入园」登记路径不可达；有意偏离原型空态隐藏筛选"
     },
     "teacher/08-pickup-records": {
