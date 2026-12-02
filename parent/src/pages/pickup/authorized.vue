@@ -4,20 +4,30 @@
  *
  * 导航栏已承担标题，页内不再重复大标题；内容区是「可信名单」：
  * 安全提示 → 工具行 → 今日接走人横幅 → 人员卡 → 页脚说明。
- * 权限标签只在有效授权（review_status=1 且 status=1）上显示，
- * 待审核 / 已撤销只在状态徽标与降级按钮上表达，避免同卡自相矛盾。
+ *
+ * 有效性 = 未撤销 + 园所已通过 + 未过期（与后端 designate 的校验保持一致），
+ * 三者缺一时按钮置灰并给出具体原因，避免用户点出一个 403。
+ * 「编辑」复用 20 页：列表快照经 storage 传给 20，不新增详情接口。
  */
 import { computed, ref } from "vue"
 import { onShow } from "@dcloudio/uni-app"
 import { ensureLogin } from "@/utils/login"
-import { getCurrentStudentId } from "@/utils/currentStudent"
+import { resolvePickupStudentId } from "@/utils/pickupStudent"
 import {
-  fetchAuthorizedPersons,
+  fetchAllAuthorizedPersons,
   deleteAuthorizedPerson,
   designatePickupPerson,
   fetchDesignatedPerson
 } from "@/api/parent-pickup"
+import {
+  authorizedPersonBadge,
+  authorizedTypeLabel,
+  expiryDateLabel,
+  isAuthorizedPersonEffective,
+  isAuthorizedPersonExpired
+} from "@/utils/pickup.mjs"
 import { relationLabel } from "@/utils/relation"
+import { cacheAuthorizedPersonSnapshot } from "@/utils/pickup-cache"
 import PageShell from "@/components/PageShell.vue"
 
 // remixicon 字形（App.vue 已全局注册字体）；小程序 WXML 不允许内联 SVG。
@@ -26,13 +36,13 @@ const ICON = {
   add: "", // add-line
   check: "", // check-line
   alert: "", // error-warning-line（复用为提醒三角）
-  trash: "", // delete-bin-line
   info: "", // information-line
   userAdd: "", // user-add-line
   error: "" // error-warning-line
 }
 
 const persons = ref([])
+const studentId = ref(null)
 const loading = ref(false)
 const retrying = ref(false)
 const hasLoaded = ref(false)
@@ -41,18 +51,12 @@ const loadError = ref("")
 const designatedId = ref(null)
 // 指定/删除在途时忽略重复点击，避免并发请求互相覆盖
 const actingId = ref(null)
+// 详情面板：只存 id，列表刷新后自动跟随最新数据；人被删掉时面板自动关闭
+const detailId = ref(null)
+const nowMs = ref(Date.now())
 
-function statusBadge(person) {
-  if (Number(person.status) === 0) return { label: "已撤销", tone: "revoked" }
-  if (Number(person.review_status) === 2) return { label: "已拒绝", tone: "rejected" }
-  if (Number(person.review_status) === 0) return { label: "待审核", tone: "pending" }
-  return null
-}
-
-// 权限标签只表达「已生效」的能力：待审核/已撤销不显示，避免绿色「可接送」
-// 与「待审核」同卡出现。
 function permissionTags(person) {
-  if (Number(person.review_status) !== 1 || Number(person.status) !== 1) return []
+  if (!isAuthorizedPersonEffective(person, nowMs.value)) return []
   const tags = []
   if (person.allow_pickup) tags.push({ key: "pickup", label: "可接送" })
   if (person.allow_view_record) tags.push({ key: "record", label: "看记录" })
@@ -60,46 +64,85 @@ function permissionTags(person) {
   return tags
 }
 
+function reviewText(person) {
+  if (Number(person.status) === 0) return "已撤销"
+  if (Number(person.review_status) === 2) return "审核未通过"
+  if (Number(person.review_status) === 1) return "园所已通过"
+  return "待园所审核"
+}
+
 const cards = computed(() =>
-  persons.value.map(p => ({
-    raw: p,
-    id: p.id,
-    name: p.name || "未命名",
-    initial: String(p.name || "?").trim().slice(0, 1) || "?",
-    authTypeLabel: p.auth_type_label || (p.auth_type === "temporary" ? "临时授权" : "长期授权"),
-    relation: relationLabel(p.relation),
-    phone: p.phone || "—",
-    effective: Number(p.review_status) === 1 && Number(p.status) === 1,
-    badge: statusBadge(p),
-    designated: p.id === designatedId.value,
-    perms: permissionTags(p)
-  }))
+  persons.value.map(p => {
+    const badge = authorizedPersonBadge(p, nowMs.value)
+    // 「已通过」是常态，不再加一枚重复徽标；只暴露需要用户注意的异常态
+    const visibleBadge = badge && badge.key !== "active" ? badge : null
+    const canEdit = Number(p.status) === 1 && Number(p.review_status) !== 0
+    return {
+      raw: p,
+      id: p.id,
+      name: p.name || "未命名",
+      initial: String(p.name || "?").trim().slice(0, 1) || "?",
+      avatar: p.avatar || "",
+      authTypeLabel: authorizedTypeLabel(p),
+      relation: relationLabel(p.relation),
+      phone: p.phone || "—",
+      effective: isAuthorizedPersonEffective(p, nowMs.value),
+      badge: visibleBadge,
+      designated: p.id === designatedId.value,
+      perms: permissionTags(p),
+      expiryText: p.expire_at ? `有效期至 ${expiryDateLabel(p.expire_at)}` : "长期有效",
+      reviewText: reviewText(p),
+      canEdit,
+      editLabel: Number(p.review_status) === 2 ? "重新提交" : "编辑信息"
+    }
+  })
 )
 
 const designatedCard = computed(() => cards.value.find(c => c.designated) || null)
+const detailCard = computed(() => cards.value.find(c => c.id === detailId.value) || null)
 const isFirstLoading = computed(() => loading.value && !hasLoaded.value)
 const showError = computed(() => Boolean(loadError.value) && persons.value.length === 0)
 const showEmpty = computed(() => hasLoaded.value && !showError.value && persons.value.length === 0)
 const showContent = computed(() => !isFirstLoading.value && !showError.value && !showEmpty.value)
+const detailHint = computed(() => {
+  const person = detailCard.value?.raw
+  if (!person) return ""
+  if (Number(person.status) === 0) return "该授权已撤销，如需恢复请删除后重新添加。"
+  if (Number(person.review_status) === 0) return "园所审核通过后，才能指定为今日接走人。"
+  if (Number(person.review_status) === 2) return "修改信息后重新提交，园所审核通过即可使用。"
+  if (isAuthorizedPersonExpired(person, nowMs.value)) return "授权已过期，可编辑有效期后继续使用。"
+  return ""
+})
+
+function markAvatarError(card) {
+  // 加载失败退回头像首字，不触发整页重拉
+  card.raw.avatar = ""
+}
 
 async function loadData() {
   loading.value = true
   loadError.value = ""
+  nowMs.value = Date.now()
   try {
     await ensureLogin()
-    const sid = getCurrentStudentId()
-    // 并行拉列表与当前指定；指定查询无副作用，失败不阻断列表
-    const [listRes, desigRes] = await Promise.all([
-      fetchAuthorizedPersons(sid),
-      fetchDesignatedPerson(sid).catch(() => ({ data: null }))
+    const sid = await resolvePickupStudentId()
+    if (!sid) throw new Error("请先选择孩子")
+    studentId.value = sid
+    // 并行拉列表与当前指定；指定查询失败不阻断名单展示
+    const [all, desigRes] = await Promise.all([
+      fetchAllAuthorizedPersons(sid, {}, { silent: true }),
+      fetchDesignatedPerson(sid, { silent: true }).catch(err => {
+        console.warn("[pickup-authorized] designation failed:", err?.message || err)
+        return { data: null }
+      })
     ])
-    persons.value = listRes.data?.list || []
+    persons.value = all.list
     designatedId.value = desigRes.data?.designated ? desigRes.data.authorization_id : null
     hasLoaded.value = true
   } catch (err) {
     console.warn("[pickup-authorized] load failed:", err?.message || err)
     if (persons.value.length === 0) {
-      loadError.value = "授权接送人加载失败"
+      loadError.value = err?.message || "授权接送人加载失败"
     } else {
       uni.showToast({ title: "刷新失败，请稍后再试", icon: "none" })
     }
@@ -114,16 +157,32 @@ function confirmModal(title, content) {
   })
 }
 
+function openDetail(card) {
+  detailId.value = card.id
+}
+
+function closeDetail() {
+  detailId.value = null
+}
+
 async function handleDesignate(card) {
   if (actingId.value) return
   const person = card.raw
   // 点按仍给出原因，不让用户靠试探猜「为什么按钮是灰的」
+  if (Number(person.status) === 0) {
+    uni.showToast({ title: "该接送人授权已撤销", icon: "none" })
+    return
+  }
+  if (Number(person.review_status) === 2) {
+    uni.showToast({ title: "园所审核未通过，请修改后重新提交", icon: "none" })
+    return
+  }
   if (Number(person.review_status) !== 1) {
     uni.showToast({ title: "该接送人尚未通过园所审核", icon: "none" })
     return
   }
-  if (Number(person.status) !== 1) {
-    uni.showToast({ title: "该接送人授权已撤销", icon: "none" })
+  if (isAuthorizedPersonExpired(person, nowMs.value)) {
+    uni.showToast({ title: "该接送人授权已过期，请先编辑有效期", icon: "none" })
     return
   }
   if (card.designated) return
@@ -137,7 +196,7 @@ async function handleDesignate(card) {
 
   actingId.value = person.id
   try {
-    await designatePickupPerson(person.id, getCurrentStudentId())
+    await designatePickupPerson(person.id, studentId.value)
     designatedId.value = person.id
     uni.showToast({ title: `今日接走人：${person.name}`, icon: "success" })
   } catch (err) {
@@ -153,18 +212,19 @@ async function handleDelete(card) {
   const person = card.raw
   const isDesignated = card.designated
   // 删除今日指定的接走人会让已发给门卫的二维码失效，必须提前说明
-  const content = isDesignated
-    ? `删除 ${person.name} 后，今日已生成的接送二维码将失效，需要重新指定。确定删除吗？`
-    : `确定删除 ${person.name} 吗？`
+  const content = `删除 ${person.name} 后，该授权人将从名单移除；若今日已指定该接走人，接送码会失效。确定删除吗？`
   const ok = await confirmModal("确认删除", content)
   if (!ok) return
 
   actingId.value = person.id
   try {
-    await deleteAuthorizedPerson(person.id)
+    const sid = studentId.value || (await resolvePickupStudentId())
+    await deleteAuthorizedPerson(person.id, sid)
     if (isDesignated) designatedId.value = null
+    if (detailId.value === person.id) closeDetail()
     uni.showToast({ title: "已删除", icon: "success" })
-    loadData()
+    // 重新拉名单与今日指定；返回接送首页/二维码页时 onShow 会再次刷新
+    await loadData()
   } catch (err) {
     console.warn("[pickup-authorized] delete failed:", err?.message || err)
     uni.showToast({ title: err?.message || "删除失败", icon: "none" })
@@ -189,8 +249,17 @@ function goAdd() {
   uni.navigateTo({ url: "/pages/pickup/authorized-create" })
 }
 
-// 用 onShow 而非 onLoad：从新增页返回时要重新拉列表，否则刚添加的人看不见。
-onShow(loadData)
+function goEdit(card) {
+  // 快照只用于预填；20 页拿不到时会回退到列表按 id 查找
+  cacheAuthorizedPersonSnapshot(studentId.value, card.raw)
+  uni.navigateTo({ url: `/pages/pickup/authorized-create?mode=edit&id=${card.id}` })
+}
+
+// 用 onShow 而非 onLoad：从新增/编辑页返回时要重新拉列表，否则改动看不见。
+onShow(() => {
+  nowMs.value = Date.now()
+  loadData()
+})
 </script>
 
 <template>
@@ -255,7 +324,7 @@ onShow(loadData)
     <view v-else-if="showError" class="state-panel">
       <view class="state-icon state-icon--error"><text class="state-glyph">{{ ICON.error }}</text></view>
       <text class="state-title">授权接送人加载失败</text>
-      <text class="state-copy">网络不太稳定，请稍后再试</text>
+      <text class="state-copy">{{ loadError || "网络不太稳定，请稍后再试" }}</text>
       <button class="state-button" :disabled="retrying" @click="handleRetry">
         {{ retrying ? "重试中…" : "重试" }}
       </button>
@@ -276,9 +345,17 @@ onShow(loadData)
         :key="card.id"
         class="person-card"
         :class="{ 'is-designated': card.designated }"
+        @click="openDetail(card)"
       >
         <view class="person-avatar" :class="{ 'is-designated': card.designated }">
-          <text>{{ card.initial }}</text>
+          <image
+            v-if="card.avatar"
+            class="person-avatar-img"
+            :src="card.avatar"
+            mode="aspectFill"
+            @error="markAvatarError(card)"
+          />
+          <text v-else>{{ card.initial }}</text>
         </view>
         <view class="person-body">
           <view class="person-name-row">
@@ -288,6 +365,9 @@ onShow(loadData)
             <text v-if="card.designated" class="badge badge--today">今日接走人</text>
           </view>
           <text class="person-meta">{{ card.relation }} · {{ card.phone }}</text>
+          <text class="person-meta person-meta--expiry" :class="{ 'is-expired': card.badge?.key === 'expired' }">
+            {{ card.expiryText }}
+          </text>
           <view v-if="card.perms.length" class="permission-tags">
             <text
               v-for="perm in card.perms"
@@ -301,12 +381,9 @@ onShow(loadData)
               v-if="!card.designated"
               class="designate-button"
               :class="{ 'is-unavailable': !card.effective }"
-              @click="handleDesignate(card)"
+              @click.stop="handleDesignate(card)"
             >设为今日接走人</view>
-            <view class="delete-button" @click="handleDelete(card)">
-              <text class="delete-icon">{{ ICON.trash }}</text>
-              <text>删除</text>
-            </view>
+            <view class="detail-button" @click.stop="openDetail(card)">详情</view>
           </view>
         </view>
       </view>
@@ -315,7 +392,69 @@ onShow(loadData)
     <!-- 页脚说明：加载/正常保留，空态与错误态隐藏 -->
     <view v-if="!showEmpty && !showError" class="footer-note">
       <text class="footer-icon">{{ ICON.info }}</text>
-      <text class="footer-text">新添加的接送人需园所审核通过，才能指定为今日接走人。</text>
+      <text class="footer-text">新添加的接送人需园所审核通过，才能指定为今日接走人；临时授权到期后自动失效。</text>
+    </view>
+
+    <!-- 详情 / 操作面板 -->
+    <view v-if="detailCard" class="sheet-mask" @click="closeDetail">
+      <view class="sheet" @click.stop>
+        <view class="sheet-head">
+          <view class="sheet-avatar">
+            <image
+              v-if="detailCard.avatar"
+              class="person-avatar-img"
+              :src="detailCard.avatar"
+              mode="aspectFill"
+              @error="markAvatarError(detailCard)"
+            />
+            <text v-else>{{ detailCard.initial }}</text>
+          </view>
+          <view class="sheet-head-copy">
+            <text class="sheet-name">{{ detailCard.name }}</text>
+            <text class="sheet-meta">{{ detailCard.relation }} · {{ detailCard.phone }}</text>
+          </view>
+          <text class="sheet-close" @click="closeDetail">×</text>
+        </view>
+
+        <view class="sheet-rows">
+          <view class="sheet-row">
+            <text class="sheet-label">授权类型</text>
+            <text class="sheet-value">{{ detailCard.authTypeLabel }}</text>
+          </view>
+          <view class="sheet-row">
+            <text class="sheet-label">有效期</text>
+            <text class="sheet-value" :class="{ 'is-expired': detailCard.badge?.key === 'expired' }">
+              {{ detailCard.expiryText }}
+            </text>
+          </view>
+          <view class="sheet-row">
+            <text class="sheet-label">审核状态</text>
+            <text class="sheet-value">{{ detailCard.reviewText }}</text>
+          </view>
+          <view v-if="detailCard.perms.length" class="sheet-row">
+            <text class="sheet-label">已开放权限</text>
+            <view class="sheet-tags">
+              <text
+                v-for="perm in detailCard.perms"
+                :key="perm.key"
+                class="permission-tag"
+                :class="'permission-tag--' + perm.key"
+              >{{ perm.label }}</text>
+            </view>
+          </view>
+        </view>
+
+        <text v-if="detailHint" class="sheet-hint">{{ detailHint }}</text>
+
+        <view class="sheet-actions">
+          <button v-if="detailCard.canEdit" class="sheet-btn sheet-btn--primary" @click="goEdit(detailCard)">
+            {{ detailCard.editLabel }}
+          </button>
+          <button class="sheet-btn sheet-btn--danger" :disabled="actingId === detailCard.id" @click="handleDelete(detailCard)">
+            {{ actingId === detailCard.id ? "处理中…" : "删除" }}
+          </button>
+        </view>
+      </view>
     </view>
   </PageShell>
 </template>
@@ -529,11 +668,17 @@ onShow(loadData)
   font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-semibold;
   line-height: 1;
+  overflow: hidden;
 }
 
 .person-avatar.is-designated {
   background: $color-brand-primary-bg;
   color: $color-brand-primary-dark;
+}
+
+.person-avatar-img {
+  width: 100%;
+  height: 100%;
 }
 
 .person-body {
@@ -574,17 +719,21 @@ onShow(loadData)
   color: $color-text-body;
 }
 
-.badge--pending {
+.badge--pending,
+.badge--warning {
   background: $color-semantic-warning-bg;
   color: $color-semantic-warning;
 }
 
-.badge--rejected {
+.badge--rejected,
+.badge--danger {
   background: $color-semantic-danger-bg;
   color: $color-semantic-danger;
 }
 
-.badge--revoked {
+.badge--revoked,
+.badge--expired,
+.badge--muted {
   background: $color-bg-page;
   color: $color-text-muted;
 }
@@ -602,6 +751,15 @@ onShow(loadData)
   font-size: $typography-font-size-base;
   line-height: 1.5;
   overflow-wrap: anywhere;
+}
+
+.person-meta--expiry {
+  margin-top: 4rpx;
+  font-size: $typography-font-size-sm;
+}
+
+.person-meta--expiry.is-expired {
+  color: $color-semantic-danger;
 }
 
 .permission-tags {
@@ -671,25 +829,18 @@ onShow(loadData)
   color: $color-text-hint;
 }
 
-.delete-button {
+.detail-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10rpx;
   min-height: 88rpx;
-  padding: 0 16rpx;
+  padding: 0 24rpx;
   border-radius: $border-radius-full;
-  background: transparent;
-  color: $color-text-muted;
+  background: $color-bg-page;
+  color: $color-text-body;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-medium;
   line-height: 1.35;
-}
-
-.delete-icon {
-  font-family: remixicon;
-  font-size: $typography-font-size-lg;
-  line-height: 1;
 }
 
 // ---- 页脚说明 ------------------------------------------------
@@ -794,6 +945,185 @@ onShow(loadData)
   background: $color-bg-page;
   color: $color-text-muted;
   box-shadow: none;
+}
+
+// ---- 详情面板 ------------------------------------------------
+// 遮罩色在 tokens.json 的 platform 分组里有 overlay，但未生成到 parent SCSS；
+// 仅此一处使用，按 token 同值硬编码。
+.sheet-mask {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(16, 24, 40, 0.5);
+}
+
+.sheet {
+  width: 100%;
+  max-width: 430px;
+  max-height: 82vh;
+  padding: $spacing-xl $component-page-padding-x calc($spacing-xl + env(safe-area-inset-bottom));
+  border-radius: $border-radius-xl $border-radius-xl 0 0;
+  background: $color-bg-card;
+  box-shadow: $shadow-lg;
+}
+
+.sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+}
+
+.sheet-avatar {
+  flex: none;
+  width: 96rpx;
+  height: 96rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: $border-radius-full;
+  background: $color-brand-primary-bg;
+  color: $color-brand-primary-dark;
+  font-size: $typography-font-size-2xl;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1;
+  overflow: hidden;
+}
+
+.sheet-head-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.sheet-name {
+  display: block;
+  color: $color-text-primary;
+  font-size: $typography-font-size-xl;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.sheet-meta {
+  display: block;
+  margin-top: 4rpx;
+  color: $color-text-muted;
+  font-size: $typography-font-size-base;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.sheet-close {
+  flex: none;
+  width: 64rpx;
+  height: 64rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: $color-text-hint;
+  font-size: 44rpx;
+  line-height: 1;
+}
+
+.sheet-rows {
+  margin-top: $spacing-lg;
+  border-top: 1rpx solid $color-border-subtle;
+}
+
+.sheet-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: $spacing-lg;
+  padding: 20rpx 0;
+  border-bottom: 1rpx solid $color-border-subtle;
+}
+
+.sheet-label {
+  flex: none;
+  color: $color-text-muted;
+  font-size: $typography-font-size-base;
+  line-height: 1.5;
+}
+
+.sheet-value {
+  flex: 1;
+  min-width: 0;
+  color: $color-text-primary;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-medium;
+  line-height: 1.5;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.sheet-value.is-expired {
+  color: $color-semantic-danger;
+}
+
+.sheet-tags {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: $spacing-sm;
+  min-width: 0;
+}
+
+.sheet-hint {
+  display: block;
+  margin-top: $spacing-lg;
+  padding: 20rpx 24rpx;
+  border-radius: $border-radius-lg;
+  background: $color-bg-page;
+  color: $color-text-body;
+  font-size: $typography-font-size-sm;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.sheet-actions {
+  display: flex;
+  gap: $spacing-md;
+  margin-top: $spacing-xl;
+}
+
+.sheet-btn {
+  flex: 1;
+  min-height: 88rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: $border-radius-full;
+  font-size: $typography-font-size-md;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1.35;
+}
+
+.sheet-btn::after {
+  border: none;
+}
+
+.sheet-btn--primary {
+  border: none;
+  background: $gradient-brand;
+  color: $color-text-on-brand;
+  box-shadow: $shadow-sm;
+}
+
+.sheet-btn--danger {
+  border: 1rpx solid $color-semantic-danger;
+  background: transparent;
+  color: $color-semantic-danger;
+}
+
+.sheet-btn[disabled] {
+  opacity: 0.55;
 }
 
 // ---- 骨架 ----------------------------------------------------

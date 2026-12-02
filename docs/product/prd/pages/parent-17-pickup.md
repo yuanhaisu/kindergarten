@@ -98,7 +98,7 @@
 - ✅ **刷新/重新指定**：同一接走人刷新复用同一张码（不轮换）；重新指定其他授权人会作废旧码。
 - ✅ **未指定/无授权**：契约返回 `state=not_designated`（200，非 4xx）；页面空态与 CTA 待 W3-2 落地。
 - ✅ **记录字段**：今日时间线以 `today.timeline[]` 为准（`id,type,type_label,method,method_label,pickup_name,pickup_relation,is_abnormal,recorded_at`）。
-- `[TBC]` **多孩子**：页面切换孩子后所有接送请求必须显式带 `student_id`；缺失且多孩返回 422，不静默回退默认孩子。
+- ✅ **多孩子**：首屏先拉 `GET /parent/home/overview` 落盘 `current_student`，其余请求显式带 `student_id`；拿不到当前孩子时展示错误态，不静默回退默认孩子（W3-2 落地）。
 
 ## 9. 验收标准
 
@@ -121,6 +121,7 @@
 | Q3 | 刷新语义 | 一次有效 | ✅ 已收口：同人刷新复用同码；重新指定作废旧码 |
 | Q4 | 授权人筛选 | 指定抽屉 | ✅ 已收口：`valid=1` |
 | Q5 | 记录字段 | 时间线 | ✅ 已收口：`today.timeline[]` |
+| Q6 | 多孩子首屏 | 数据归属 | ✅ 已收口：overview 先行落盘，再带 `student_id` 拉 today/designation/valid/records |
 
 ## 11. 证据
 

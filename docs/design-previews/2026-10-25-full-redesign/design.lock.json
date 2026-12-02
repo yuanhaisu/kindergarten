@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "fddfd822f2f3a0d62744ddf71964c312925e283c42a2f61c6b834d4e3eb50247",
+  "supportHash": "cc586dbd648706a85882d60b44c25310e5d1cc328995e45dcb6fd4b4cac3548c",
   "supportReviewedAt": "2026-12-02",
-  "supportReason": "PR 272 review P1：notice-receipts.mjs 新增 receiptRowState；仅通知回执页引用（ada59ea1）",
+  "supportReason": "w3-2 新增 pickup utils/api 与三个纯逻辑工具，影响仅接送四页",
   "pages": {
     "parent/01-home": {
       "source": "parent/src/pages/index/index.vue",
@@ -121,40 +121,43 @@
     },
     "parent/13-pickup-index": {
       "source": "parent/src/pages/pickup/index.vue",
-      "sha256": "8f9e349cc007614f0f9b21eee570d2fd27ee0e643a47debe691a7e07ddcb9c5b",
-      "depsSha": "a9c66996390330ec18e159fdacaf9c3618c94de005f2e80c5602291be3a2e749",
+      "sha256": "f446fb5a28a33cb39330030981cff90b05a593201353ca15d5518f4a8aeb85d5",
+      "depsSha": "07dc2f79909f5015d6f3c62da1f9ed34007f9c0a1b1ee16ae06fe155999a475f",
       "title": "接送记录",
       "tabbar": true,
-      "reviewedAt": "2026-11-15",
-      "codeCommit": "93ddb0a-dirty",
-      "reason": "2026-11-15-token-baseline 接送页硬编码清零"
+      "reviewedAt": "2026-12-02",
+      "codeCommit": "a04ac64e-dirty",
+      "reason": "w3-2 接送首页按 PRD 17 收口：today/designation/valid 分区加载"
     },
     "parent/14-pickup-qrcode": {
       "source": "parent/src/pages/pickup/qrcode.vue",
-      "sha256": "ac2616f1c5bf3810f0d9a31a374d15b987685529c9cf6a7e731330a7894ecfec",
-      "depsSha": "608bce02a0ed1bc6ff39cb212a5edb45779e811c55ba54548320330cc19afd0d",
+      "sha256": "d5642f47160d57b9450aaeac8642ec999991376302dc5451437bf54d92af112c",
+      "depsSha": "3a0e144584b76a405e8f1a7541c798e4abaa8d604537dd1f8f2719872bbde649",
       "title": "接送二维码",
       "tabbar": false,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "dfcb18b"
+      "reviewedAt": "2026-12-02",
+      "codeCommit": "dfcb18bc-dirty",
+      "reason": "w3-2 接送码按 PRD 18 收口：只消费 qrcode.state 四态"
     },
     "parent/15-pickup-authorized": {
       "source": "parent/src/pages/pickup/authorized.vue",
-      "sha256": "8e1183a1703eb18ce15a23b996f94c5fd54253a61464278d51b813ed3bfec914",
-      "depsSha": "852a0f8a7693ad6a1d3e5380aab1d7bdd688718d02fa879766a4d48ade11fc62",
+      "sha256": "a693c0ecc3eb465e9e48d3dae94f7da4096a1a8db3bf0818d498804335a6d321",
+      "depsSha": "e78380f8e913954c2d8e270712808cb0c676aa5b76c25ae20677cd1adc520d27",
       "title": "授权接送人",
       "tabbar": false,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "f8a1eda"
+      "reviewedAt": "2026-12-02",
+      "codeCommit": "f8a1eda4-dirty",
+      "reason": "w3-2 授权人列表按 PRD 19 收口：全量列表/详情/编辑删除"
     },
     "parent/16-pickup-authorized-create": {
       "source": "parent/src/pages/pickup/authorized-create.vue",
-      "sha256": "1bac2b60f59c593856d4b7fe8b068c3e0be95e0ce32d853eed54d39d2d68e67d",
-      "depsSha": "2096d7c91abcc169c999a6055893945b539f495c5d6e3cf6c8c15b10cad1cdf1",
+      "sha256": "94ff847a133d6fd072b9e5a7e2f1bf51b745609b256cbcfb360e0ddcd0befb7c",
+      "depsSha": "cf2920bafcedb5f8cff822f3ff00c840adb1c96f5e362012b817515aab9d0ae4",
       "title": "添加授权接送人",
       "tabbar": false,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "f8a1eda"
+      "reviewedAt": "2026-12-02",
+      "codeCommit": "f8a1eda4-dirty",
+      "reason": "w3-2 授权人表单按 PRD 20 收口：创建/编辑/有效期/头像"
     },
     "parent/17-tasks-index": {
       "source": "parent/src/pages/tasks/index.vue",
