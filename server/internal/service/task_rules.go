@@ -532,11 +532,9 @@ func batchRespondAllowed(t *domain.ParentTask) bool {
 
 // taskPeriodRange 返回周期汇总回应覆盖的日期区间（含首尾）：
 // 每日=锚点当天；每周=锚点往前滚动 7 天（不早于任务开始日）。
-// 锚点取 min(今天, 任务结束日)：任务结束后仍能用「本周期」关闭最后一个周期，
-// 否则已结束任务的待回应提交会永久无法批量关闭。
-//
-// default 分支只作防御：生产入口由 batchRespondAllowed 拦截，
-// 未知频率不会走到这里。
+// 允许补交且仍进行中时，锚点为当前业务日期；否则取 min(今天, 任务结束日)，
+// 让已结束任务的最后一个周期仍可关闭。未开始任务收敛到开始日，避免反向区间。
+// once 与未知频率始终返回完整任务周期；生产批量入口由 batchRespondAllowed 拦截未知频率。
 func taskPeriodRange(t *domain.ParentTask, now time.Time) (time.Time, time.Time) {
 	loc := shanghaiLoc()
 	day := func(v time.Time) time.Time {
@@ -548,25 +546,24 @@ func taskPeriodRange(t *domain.ParentTask, now time.Time) (time.Time, time.Time)
 	if end.Before(start) {
 		end = start
 	}
+	if t.Frequency != domain.TaskFrequencyDaily && t.Frequency != domain.TaskFrequencyWeekly {
+		return start, end
+	}
 	anchor := today
-	if anchor.After(end) {
+	if !(t.AllowLateSubmission && t.Status == 1) && anchor.After(end) {
 		anchor = end
 	}
 	if anchor.Before(start) {
 		anchor = start
 	}
-	switch t.Frequency {
-	case domain.TaskFrequencyDaily:
+	if t.Frequency == domain.TaskFrequencyDaily {
 		return anchor, anchor
-	case domain.TaskFrequencyWeekly:
-		from := anchor.AddDate(0, 0, -6)
-		if from.Before(start) {
-			from = start
-		}
-		return from, anchor
-	default:
-		return start, end
 	}
+	from := anchor.AddDate(0, 0, -6)
+	if from.Before(start) {
+		from = start
+	}
+	return from, anchor
 }
 
 func validTaskFrequency(f domain.TaskFrequency) bool {

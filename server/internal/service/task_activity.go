@@ -285,6 +285,45 @@ func (r UpdateActivityReq) hasStructuralField() bool {
 		strings.TrimSpace(r.ActivityID) != ""
 }
 
+// activityTaskUpdates 去掉每条任务上值未变化的字段。活动端点可能收到旧客户端
+// 整表单回传；未变化的标题/学习关联不是结构修改，不能挡住 status=0 的整组结束。
+func activityTaskUpdates(task domain.ParentTask, updates map[string]any) map[string]any {
+	effective := make(map[string]any, len(updates))
+	for key, value := range updates {
+		changed := true
+		switch key {
+		case "title":
+			if v, ok := value.(string); ok {
+				changed = v != task.Title
+			}
+		case "description":
+			if v, ok := value.(string); ok {
+				changed = v != task.Description
+			}
+		case "learning_link":
+			if v, ok := value.(string); ok {
+				changed = v != task.LearningLink
+			}
+		case "allow_public":
+			if v, ok := value.(bool); ok {
+				changed = v != task.AllowPublic
+			}
+		case "allow_late_submission":
+			if v, ok := value.(bool); ok {
+				changed = v != task.AllowLateSubmission
+			}
+		case "status":
+			if v, ok := value.(int8); ok {
+				changed = v != task.Status
+			}
+		}
+		if changed {
+			effective[key] = value
+		}
+	}
+	return effective
+}
+
 // UpdateActivity 批量修改活动任务的安全字段；关闭公开时整组撤销。
 func (s *TaskService) UpdateActivity(
 	ctx context.Context,
@@ -351,12 +390,13 @@ func (s *TaskService) UpdateActivity(
 			return ErrTaskActivityNotFound
 		}
 		for _, t := range tasks {
-			if len(updates) > 0 {
+			taskUpdates := activityTaskUpdates(t, updates)
+			if len(taskUpdates) > 0 {
 				// assertTaskEditable 在这里是一条不变量声明：活动批量编辑只带安全字段，
 				// 将来若有人往 updates 里加结构字段，有提交的任务会先被挡下。
 				// status 单独摘出：批量结束不能被「有提交后的结构锁」挡住（与管理端单任务同口径）。
-				structural := make(map[string]any, len(updates))
-				for k, v := range updates {
+				structural := make(map[string]any, len(taskUpdates))
+				for k, v := range taskUpdates {
 					if k != "status" {
 						structural[k] = v
 					}
@@ -365,7 +405,7 @@ func (s *TaskService) UpdateActivity(
 					return err
 				}
 				if err := tx.Model(&domain.ParentTask{}).Where("id = ?", t.ID).
-					Updates(updates).Error; err != nil {
+					Updates(taskUpdates).Error; err != nil {
 					return err
 				}
 			}

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http/httptest"
 	"testing"
 
@@ -36,6 +37,7 @@ func TestWriteTaskErrorMapsTaskSentinels(t *testing.T) {
 		{"activity id forbidden", service.ErrTaskActivityIDForbidden, 422, 42200},
 		{"activity not found", service.ErrTaskActivityNotFound, 404, 40400},
 		{"structural lock", service.ErrTaskStructuralLocked, 422, 42200},
+		{"bad requirements", errors.New("BAD_REQUIREMENTS"), 422, 42200},
 		{"task busy", service.ErrTaskBusy, 503, 50300},
 	}
 	for _, tc := range cases {

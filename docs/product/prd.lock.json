@@ -234,10 +234,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-09-tasks-index.md",
-        "hash": "8cc7cac2221b8ed20a0339d956d11f77cf510032c0d71bb79ee7d6f74d048b5d"
+        "hash": "2a6b8edaa40d6b1c7cfce87d2e8168f0158d707512b720af0b62bfae9abd2ecb"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "825a17fabbf14cfd7efd94a1b2e014de8c43d772cd29aac361a688e3638168eb"
+        "backend/api/api-teacher/09-class-and-tasks.md": "d05a5a13d320b219e05f571df566c5df85f11b83d6a7b8f81e0582482ad2a581"
       },
       "states": [
         "default",
@@ -249,7 +249,7 @@
         "light"
       ],
       "reviewedAt": "2026-12-02",
-      "reason": "#278 C5-T1 补交字段与有效结束后端落地"
+      "reason": "C5-T1 late 周期锚点与跨端口径修复"
     },
     "parent/21-tasks": {
       "scope": "v1",
@@ -265,10 +265,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-21-tasks.md",
-        "hash": "4e6b0d6ad132db490cbfdf90ae4b0391cc7c1090636ffd52992ec7f933aa3f08"
+        "hash": "7402581e1419b18eb4127d0ac38fdd8e965fcbe393ccbabbd5c422b33d6e2781"
       },
       "contracts": {
-        "backend/api/api-parent/06-task.md": "4b2bc9c8da5a673a8247f42c2665e8fa6ac4c77b9a30af4d74f26d95ec675efb"
+        "backend/api/api-parent/06-task.md": "8599665bc3978e7e11b6ffb4b35642f08226d20845b53445e7be84139f6c4e1d"
       },
       "states": [
         "default",
@@ -277,7 +277,7 @@
         "duoduo"
       ],
       "reviewedAt": "2026-12-02",
-      "reason": "#278 C5-T1 家长补交字段与有效结束后端落地"
+      "reason": "C5-T1 late 周期锚点与跨端口径修复"
     },
     "parent/22-tasks-detail": {
       "scope": "v1",
@@ -293,10 +293,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-22-tasks-detail.md",
-        "hash": "18fa7f04542d427371e97384587ce354c95821233c66342c6d9c23930ec418e4"
+        "hash": "ccf947361d6509122248ecd4b84bbf34cb0e19cb75c676be01870ceefb984f84"
       },
       "contracts": {
-        "backend/api/api-parent/06-task.md": "4b2bc9c8da5a673a8247f42c2665e8fa6ac4c77b9a30af4d74f26d95ec675efb"
+        "backend/api/api-parent/06-task.md": "8599665bc3978e7e11b6ffb4b35642f08226d20845b53445e7be84139f6c4e1d"
       },
       "states": [
         "default",
@@ -316,7 +316,7 @@
         "late-waiting"
       ],
       "reviewedAt": "2026-12-02",
-      "reason": "#278 C5-T1 家长补交字段与有效结束后端落地"
+      "reason": "C5-T1 late 周期锚点与跨端口径修复"
     },
     "teacher/10-tasks-detail": {
       "scope": "v1",
@@ -332,10 +332,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-10-tasks-detail.md",
-        "hash": "4790cbc31d08edff2ebbb09d367355a6f18e3280cccccf0469da7777a0076115"
+        "hash": "724f8bf6b8a3356125f7a89215e7e3e6af2b4055dfd83e607ef8724aec4791e1"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "825a17fabbf14cfd7efd94a1b2e014de8c43d772cd29aac361a688e3638168eb"
+        "backend/api/api-teacher/09-class-and-tasks.md": "d05a5a13d320b219e05f571df566c5df85f11b83d6a7b8f81e0582482ad2a581"
       },
       "states": [
         "pending",
@@ -367,7 +367,7 @@
         "withdrawn"
       ],
       "reviewedAt": "2026-12-02",
-      "reason": "#278 C5-T1 编辑冻结与补交字段后端落地"
+      "reason": "C5-T1 编辑冻结并发修复"
     },
     "teacher/10a-tasks-create": {
       "scope": "v1",
@@ -383,10 +383,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-10a-tasks-create.md",
-        "hash": "7f43d47b43c39f94c7bb434c98d19a73387c624d23fe5b4362a00a8661f5fade"
+        "hash": "17c22be7f1b35a3c2db56e635295a5edcd57102506baabfde7242a76735bb64a"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "825a17fabbf14cfd7efd94a1b2e014de8c43d772cd29aac361a688e3638168eb"
+        "backend/api/api-teacher/09-class-and-tasks.md": "d05a5a13d320b219e05f571df566c5df85f11b83d6a7b8f81e0582482ad2a581"
       },
       "states": [
         "default",
@@ -403,7 +403,7 @@
         "late"
       ],
       "reviewedAt": "2026-12-02",
-      "reason": "#278 C5-T1 编辑冻结与补交字段后端落地"
+      "reason": "C5-T1 admin requirements 与活动结束修复"
     },
     "teacher/01-growth-create": {
       "scope": "v1",

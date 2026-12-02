@@ -341,7 +341,7 @@
 - `target_student`：`target_student_id > 0` 时返回 `{ "id", "name", "avatar" }`，班级任务为 `null`。详情头部与个体任务分享卡直接用它，不需要客户端再拉全班名单。
 - `requirements` / `allow_late_submission`：口径同列表（§9.1 / §9.5 / §9.6）。
 - `ended_at` / `ended_by`：仅**手动结束**时非空（§9.4）；到期自动结束保持 `null`，客户端用 `end_date` + `allow_late_submission` 判断。
-- `period_start` / `period_end`：当前汇总回应周期（每日=当天；每周=滚动 7 天；任务结束后取最后一天/最后一周）。前端用它区分「本周期待回应」与旧周期遗留。
+- `period_start` / `period_end`：当前汇总回应周期。`allow_late_submission=true && status=1` 时 daily/weekly 锚点为当前业务日期；否则锚点为 `min(当前业务日期, end_date)`；once 使用完整任务周期。每日=锚点当天，每周=锚点往前滚动 7 天（不早于任务开始日）。前端用它区分「本周期待回应」与旧周期遗留。
 - `star_count`：口径同列表；星数查询失败时返回 `null`（不阻塞详情），客户端应隐藏「已集 N 星」。
 
 ### POST `/teacher/tasks`
@@ -404,7 +404,7 @@
   频率、起止日期、`target_student_id`、`recognition_ritual`、`star_scope`、`star_goal`、`allow_late_submission`、`status`
   任一变化 → **422**「活动任务只能修改标题、说明、提交要求、学习关联与公开开关，请让管理员整组编辑」。
   活动任务的「一个班级一条、共享 `activity_id`」只能由管理端整组维护（design D12）。
-  任务级结束不使用本接口的 `status` 表达，请用 `POST /teacher/tasks/:id/end`（§9.4）。
+  任务级结束当前未提供老师入口；补交任务由管理端通过既有任务状态更新置为 `status=0`。
 
 ### DELETE `/teacher/tasks/:id`
 
@@ -566,7 +566,7 @@
 }
 ```
 
-- 只对**当前周期**内（每日=当天；每周=滚动 7 天；任务已结束时取最后一天/最后一周）仍为 `response_id=0` **且未标记已阅**的提交创建一条 `period` 回应，并写入 `period_start` / `period_end`；旧周期的待回应提交需逐条回应，已标记已阅的提交不会被周期汇总重新回应（§9.3）。
+- 只对**当前周期**内仍为 `response_id=0` **且未标记已阅**的提交创建一条 `period` 回应，并写入 `period_start` / `period_end`。周期锚点与列表/详情一致：允许补交且进行中时取当前业务日期，否则取 `min(当前业务日期, end_date)`；once 不支持汇总。旧周期的待回应提交需逐条回应，已标记已阅的提交不会被周期汇总重新回应（§9.3）。
 - `notified_count` / `notify_failed_count` 按家长用户去重：一次汇总回应覆盖同一家长多条提交只计一次；失败的提交（`failed_ids`）不通知。空操作（`id=0`）时两个计数都是 0。
 - 只有**每日/每周的班级任务**（`target_student_id=0` 且 `frequency` 为 `daily|weekly`）支持汇总回应；个体任务、一次性任务及其它频率返回 422 `一次性任务与个体任务需逐条回应`。
 - 当前周期没有待回应提交时返回 **200** 与 `{"id": 0, "responded_count": 0, "failed_ids": []}`（空操作，不创建回应）；创建成功返回 201。
@@ -848,7 +848,7 @@
 - 幂等：已手动结束（`status=0` 且 `ended_at` 非空）→ **200** 原值返回，`already_ended=true`，不刷新 `ended_at`。
 - 与回应级关闭的区别：回应关闭的是**一条提交**（`checkin.response_id`）；本接口结束的是**整个任务**，只阻止新的家长提交，不关闭已有提交。结束后老师仍可查看并回应已有提交（逐条或选中批量均可）。
 - **手动结束优先于补交**：不论 `allow_late_submission` 为何值，手动结束后家长都不能再提交。
-- 到期自动结束：`allow_late_submission=false` 时，`end_date` 次日 00:00（Asia/Shanghai）起视为**有效结束**，不写库、`ended_at` 保持 `null`；`allow_late_submission=true` 时不自动结束，直到老师手动结束（§9.5）。
+- 到期自动结束：`allow_late_submission=false` 时，`end_date` 次日 00:00（Asia/Shanghai）起视为**有效结束**，不写库、`ended_at` 保持 `null`；`allow_late_submission=true` 时不自动结束，直到管理端通过既有任务状态更新将 `status` 置为 0。老师结束端点属于后续切片，当前未实现。
 - 活动任务（`activity_id` 非空）不能由老师单条结束 → **422**「活动任务不能单独结束，请让管理员结束整个活动」（与 DELETE 同口径）。
 - 任务不属于当前老师班级/园所 → **404**；行锁等待超时/死锁 → **503**。
 - 任务级结束不使用 `PUT /teacher/tasks/:id` 的 `status` 字段表达；`PUT` 不新增结束语义。

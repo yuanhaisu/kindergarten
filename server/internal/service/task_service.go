@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -137,6 +138,7 @@ func (s *TaskService) GetTaskDetail(ctx context.Context, kindergartenID, taskID 
 		"id":                    t.ID,
 		"title":                 t.Title,
 		"description":           t.Description,
+		"requirements":          taskRequirementsView(t.Requirements),
 		"class_id":              t.ClassID,
 		"class_name":            className,
 		"learning_link":         t.LearningLink,
@@ -576,22 +578,23 @@ func (s *TaskService) CreateTask(
 //
 // 新增字段一律用指针表示「未提供」，否则老客户端不发某个字段会被读成零值：
 // `allow_public` 缺省=false 会把公开悄悄关掉并批量撤回，`star_goal` 缺省=0 会把目标清零，
-// `description` 缺省="" 会静默清空已有说明。
+// `description` 缺省="" 会静默清空已有说明，`requirements` 缺省会丢掉「省略保留」语义。
 type UpdateTaskReq struct {
-	Title               string  `json:"title" binding:"required,max=200"`
-	Description         *string `json:"description"`
-	LearningLink        string  `json:"learning_link"`
-	ClassID             uint64  `json:"class_id" binding:"required"`
-	TargetStudentID     *uint64 `json:"target_student_id"`
-	Frequency           string  `json:"frequency" binding:"required"`
-	StartDate           string  `json:"start_date" binding:"required"`
-	EndDate             string  `json:"end_date" binding:"required"`
-	Status              *int8   `json:"status"` // 0 已结束 1 进行中；缺省表示不改
-	AllowPublic         *bool   `json:"allow_public"`
-	AllowLateSubmission *bool   `json:"allow_late_submission"`
-	RecognitionRitual   string  `json:"recognition_ritual"`
-	StarScope           string  `json:"star_scope"`
-	StarGoal            *int    `json:"star_goal"`
+	Title               string    `json:"title" binding:"required,max=200"`
+	Description         *string   `json:"description"`
+	Requirements        *[]string `json:"requirements"`
+	LearningLink        string    `json:"learning_link"`
+	ClassID             uint64    `json:"class_id" binding:"required"`
+	TargetStudentID     *uint64   `json:"target_student_id"`
+	Frequency           string    `json:"frequency" binding:"required"`
+	StartDate           string    `json:"start_date" binding:"required"`
+	EndDate             string    `json:"end_date" binding:"required"`
+	Status              *int8     `json:"status"` // 0 已结束 1 进行中；缺省表示不改
+	AllowPublic         *bool     `json:"allow_public"`
+	AllowLateSubmission *bool     `json:"allow_late_submission"`
+	RecognitionRitual   string    `json:"recognition_ritual"`
+	StarScope           string    `json:"star_scope"`
+	StarGoal            *int      `json:"star_goal"`
 }
 
 // UpdateTask 管理端编辑任务。
@@ -716,6 +719,20 @@ func (s *TaskService) UpdateTask(
 		}
 		if desc != cur.Description {
 			updates["description"] = desc
+		}
+		requirements := cur.Requirements
+		if req.Requirements != nil {
+			if err := validateTaskRequirements(*req.Requirements); err != nil {
+				return err
+			}
+			reqsJSON, err := json.Marshal(*req.Requirements)
+			if err != nil {
+				return err
+			}
+			requirements = string(reqsJSON)
+		}
+		if requirements != cur.Requirements {
+			updates["requirements"] = requirements
 		}
 		if learningLink != cur.LearningLink {
 			updates["learning_link"] = learningLink

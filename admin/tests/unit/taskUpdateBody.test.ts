@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildActivityUpdateBody,
   buildTaskUpdateBody,
   taskFormSnapshotFromDetail,
   type TaskFormSnapshot,
@@ -73,6 +74,27 @@ describe('taskFormSnapshotFromDetail', () => {
 
     expect(snap.recognition_ritual).toBe('sticker')
     expect(snap.star_scope).toBe('task')
+  })
+})
+
+describe('buildActivityUpdateBody', () => {
+  it('只结束活动：不回传未变化的标题/学习关联，避免有提交任务被结构锁挡住', () => {
+    const body = buildActivityUpdateBody(snapshot({ status: 0 }), snapshot({ status: 1 }))
+    expect(body).toEqual({ status: 0 })
+  })
+
+  it('标题真的改了才发标题', () => {
+    const body = buildActivityUpdateBody(snapshot({ title: '新活动标题' }), snapshot())
+    expect(body).toEqual({ title: '新活动标题' })
+  })
+
+  it('学习关联真的改了才发学习关联', () => {
+    const body = buildActivityUpdateBody(snapshot({ learning_link: '新学习关联' }), snapshot())
+    expect(body).toEqual({ learning_link: '新学习关联' })
+  })
+
+  it('没有变化时发送空对象', () => {
+    expect(buildActivityUpdateBody(snapshot(), snapshot())).toEqual({})
   })
 })
 

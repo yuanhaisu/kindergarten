@@ -347,10 +347,14 @@ jobs:
           fi
           for name in \
             TestTaskC5T1AllowLateSubmissionRoundTrip \
+            TestTaskC5T1LatePeriodAnchorAcrossEndpoints \
             TestTaskC5T1DefaultFalseAndIndividualLateSubmission \
             TestTaskC5T1EffectiveEndTimezoneBoundary \
             TestTaskC5T1TeacherEditFreeze \
+            TestTaskC5T1TeacherStructuralEditRacesFirstSubmission \
             TestTaskC5T1AdminEditFreeze \
+            TestTaskC5T1AdminRequirementsPointerSemantics \
+            TestTaskC5T1ActivityEndIgnoresUnchangedStructure \
             TestTaskC5T1ActivityAllowLateSubmission \
             TestTaskC5T1PublicWallBehaviorUnchanged; do
             if ! grep -q '"Action":"pass".*"Test":"'"$name"'"' /tmp/c5-t1-tests.json; then

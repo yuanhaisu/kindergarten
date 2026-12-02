@@ -82,6 +82,49 @@ func TestTaskPeriodRange(t *testing.T) {
 	assert.Equal(t, "2026-10-20", ymd(end))
 }
 
+func TestTaskPeriodRangeLateSubmissionAnchor(t *testing.T) {
+	loc := shanghaiLoc()
+	at := func(y, m, d int) time.Time { return time.Date(y, time.Month(m), d, 0, 0, 0, 0, loc) }
+	ymd := func(v time.Time) string { return v.In(loc).Format("2006-01-02") }
+	now := at(2026, 10, 21)
+
+	lateDaily := &domain.ParentTask{
+		Frequency: domain.TaskFrequencyDaily, StartDate: at(2026, 10, 1), EndDate: at(2026, 10, 18),
+		AllowLateSubmission: true, Status: 1,
+	}
+	start, end := taskPeriodRange(lateDaily, now)
+	assert.Equal(t, "2026-10-21", ymd(start), "允许补交且进行中时，每日任务锚点必须是今天")
+	assert.Equal(t, "2026-10-21", ymd(end))
+
+	lateWeekly := &domain.ParentTask{
+		Frequency: domain.TaskFrequencyWeekly, StartDate: at(2026, 10, 1), EndDate: at(2026, 10, 18),
+		AllowLateSubmission: true, Status: 1,
+	}
+	start, end = taskPeriodRange(lateWeekly, now)
+	assert.Equal(t, "2026-10-15", ymd(start))
+	assert.Equal(t, "2026-10-21", ymd(end), "允许补交且进行中时，每周任务锚点必须是今天")
+
+	endedLate := *lateDaily
+	endedLate.Status = 0
+	start, end = taskPeriodRange(&endedLate, now)
+	assert.Equal(t, "2026-10-18", ymd(start), "管理端结束后仍关闭最后一个周期")
+	assert.Equal(t, "2026-10-18", ymd(end))
+
+	notLate := *lateDaily
+	notLate.AllowLateSubmission = false
+	start, end = taskPeriodRange(&notLate, now)
+	assert.Equal(t, "2026-10-18", ymd(start))
+	assert.Equal(t, "2026-10-18", ymd(end))
+
+	once := &domain.ParentTask{
+		Frequency: domain.TaskFrequencyOnce, StartDate: at(2026, 10, 1), EndDate: at(2026, 10, 18),
+		AllowLateSubmission: true, Status: 1,
+	}
+	start, end = taskPeriodRange(once, now)
+	assert.Equal(t, "2026-10-01", ymd(start), "一次性任务始终使用完整周期")
+	assert.Equal(t, "2026-10-18", ymd(end))
+}
+
 // 汇总回应只允许每日/每周的班级任务；个体任务与一次性任务必须逐条回应。
 func TestBatchRespondAllowed(t *testing.T) {
 	assert.True(t, batchRespondAllowed(&domain.ParentTask{Frequency: domain.TaskFrequencyDaily}))
