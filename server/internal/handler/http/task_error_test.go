@@ -3,7 +3,9 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -12,6 +14,37 @@ import (
 
 	"kindergarten-server/internal/service"
 )
+
+func TestTeacherUpdateTaskInputBindsMinimalSafeFields(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPut, "/teacher/tasks/1", strings.NewReader(`{
+		"description":"只改说明",
+		"requirements":["记录一句话"],
+		"allow_public":false,
+		"allow_late_submission":true
+	}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+
+	var req service.UpdateTeacherTaskInput
+	require.NoError(t, c.ShouldBindJSON(&req))
+	assert.Nil(t, req.Title)
+	assert.Nil(t, req.LearningLink)
+	assert.Nil(t, req.TargetStudentID)
+	require.NotNil(t, req.Description)
+	assert.Equal(t, "只改说明", *req.Description)
+	require.NotNil(t, req.Requirements)
+	assert.Equal(t, []string{"记录一句话"}, *req.Requirements)
+	require.NotNil(t, req.AllowPublic)
+	assert.False(t, *req.AllowPublic)
+	require.NotNil(t, req.AllowLateSubmission)
+	assert.True(t, *req.AllowLateSubmission)
+
+	var explicit service.UpdateTeacherTaskInput
+	require.NoError(t, json.Unmarshal([]byte(`{"target_student_id":0}`), &explicit))
+	require.NotNil(t, explicit.TargetStudentID)
+	assert.Zero(t, *explicit.TargetStudentID)
+}
 
 // writeTaskError 是管理端任务错误的**唯一**映射出口（CreateTask / UpdateTask /
 // DeleteTask / 活动三个端点 / 公开列表都走它）。

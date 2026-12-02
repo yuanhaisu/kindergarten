@@ -352,7 +352,8 @@
         "TC-NEW-TSK-0148",
         "TC-NEW-TSK-0149",
         "TC-NEW-TSK-0150",
-        "TC-NEW-TSK-0154"
+        "TC-NEW-TSK-0154",
+        "TC-NEW-TSK-0158"
       ]
     },
     "teacher/10a-tasks-create": {
@@ -371,7 +372,9 @@
         "TC-NEW-TSK-0151",
         "TC-NEW-TSK-0153",
         "TC-NEW-TSK-0154",
-        "TC-NEW-TSK-0155"
+        "TC-NEW-TSK-0155",
+        "TC-NEW-TSK-0156",
+        "TC-NEW-TSK-0157"
       ]
     }
   },

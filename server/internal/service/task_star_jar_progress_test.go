@@ -254,11 +254,11 @@ func TestTeacherTaskClassScopeMissingJarIsActionable(t *testing.T) {
 	task := newB1Task(t, f.db, testB1Class, testB1KG,
 		domain.TaskStarScopeTask, domain.TaskRitualSticker, time.Now().In(loc), time.Now().In(loc).AddDate(0, 0, 6))
 	goal := 0
-	err = f.svcT.UpdateTask(ctx, f.tc, task.ID, TeacherTaskInput{
+	err = f.svcT.UpdateTask(ctx, f.tc, task.ID, legacyTeacherUpdateInput(TeacherTaskInput{
 		Title: task.Title, LearningLink: "学习关联",
 		Frequency: string(domain.TaskFrequencyDaily), StartDate: today, EndDate: end,
 		StarScope: domain.TaskStarScopeClass, StarGoal: &goal,
-	})
+	}))
 	require.ErrorIs(t, err, ErrTaskStarJarMissing, "更新为 class 也必须给引导")
 }
 

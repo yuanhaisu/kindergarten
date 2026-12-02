@@ -226,13 +226,13 @@ func TestTeacherUpdateTask_StructuralLockReturnsSpecificError(t *testing.T) {
 	// 夹具里已经有两条提交；改频率就是结构变更。
 	locked := base
 	locked.Frequency = string(domain.TaskFrequencyWeekly)
-	err := f.svcT.UpdateTask(ctx, f.tc, f.task.ID, locked)
+	err := f.svcT.UpdateTask(ctx, f.tc, f.task.ID, legacyTeacherUpdateInput(locked))
 	assert.ErrorIs(t, err, ErrTaskStructuralLocked)
 
 	// 只改安全字段应成功；标题与学习关联保持不变。
 	description := "有提交后更新说明"
 	base.Description = &description
-	require.NoError(t, f.svcT.UpdateTask(ctx, f.tc, f.task.ID, base))
+	require.NoError(t, f.svcT.UpdateTask(ctx, f.tc, f.task.ID, legacyTeacherUpdateInput(base)))
 	var updated domain.ParentTask
 	require.NoError(t, f.db.First(&updated, f.task.ID).Error)
 	assert.Equal(t, description, updated.Description)

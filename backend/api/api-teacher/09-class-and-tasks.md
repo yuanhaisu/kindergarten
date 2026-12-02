@@ -394,6 +394,7 @@
 }
 ```
 
+- 更新时 `title` / `learning_link` / `target_student_id` 使用指针语义：省略 = 保留原值；`target_student_id: 0` = 显式改为班级任务。创建接口仍要求标题与学习关联必填。
 - 有提交后修改 `title`、`learning_link`、`frequency`、起止日期、`target_student_id`、`star_scope`、`star_goal` 返回参数错误。
 - `requirements` / `allow_late_submission` 有提交后仍可修改（与 `description` 同组）：只影响后续提交提示与到期判定，不改变已提交内容，也不追溯已手动结束的任务。
 - `star_goal` 在创建与编辑两条路径都必须 ≥0（负数返回参数错误）；`recognition_ritual=class_star` 且 `star_scope=task` 时还必须 >0。
@@ -566,7 +567,7 @@
 }
 ```
 
-- 只对**当前周期**内仍为 `response_id=0` **且未标记已阅**的提交创建一条 `period` 回应，并写入 `period_start` / `period_end`。周期锚点与列表/详情一致：允许补交且进行中时取当前业务日期，否则取 `min(当前业务日期, end_date)`；once 不支持汇总。旧周期的待回应提交需逐条回应，已标记已阅的提交不会被周期汇总重新回应（§9.3）。
+- 只对**当前周期**内仍为 `response_id=0` **且未标记已阅**的提交创建一条 `period` 回应，并写入 `period_start` / `period_end`。周期在任务行 `FOR UPDATE` 锁内基于锁后快照计算：允许补交且进行中时取当前业务日期，否则取 `min(当前业务日期, end_date)`；once 不支持汇总。管理端结束或切换补交开关与汇总回应并发时，不得沿用锁前周期。旧周期的待回应提交需逐条回应，已标记已阅的提交不会被周期汇总重新回应（§9.3）。
 - `notified_count` / `notify_failed_count` 按家长用户去重：一次汇总回应覆盖同一家长多条提交只计一次；失败的提交（`failed_ids`）不通知。空操作（`id=0`）时两个计数都是 0。
 - 只有**每日/每周的班级任务**（`target_student_id=0` 且 `frequency` 为 `daily|weekly`）支持汇总回应；个体任务、一次性任务及其它频率返回 422 `一次性任务与个体任务需逐条回应`。
 - 当前周期没有待回应提交时返回 **200** 与 `{"id": 0, "responded_count": 0, "failed_ids": []}`（空操作，不创建回应）；创建成功返回 201。

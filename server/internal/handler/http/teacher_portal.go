@@ -1180,7 +1180,7 @@ func (h *Handler) TeacherUpdateTask(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var req service.TeacherTaskInput
+	var req service.UpdateTeacherTaskInput
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.ErrValidation(c, err.Error())
 		return

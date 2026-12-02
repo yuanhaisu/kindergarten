@@ -207,22 +207,33 @@ export function lockedFieldsForTask(opts: {
   submissionCount: number
 }): {
   structureLocked: boolean
+  /** 标题与学习关联：有提交后冻结；活动无提交时仍可编辑。 */
+  contentLocked: boolean
   /** 频率、日期、班级、个体目标、仪式、星星范围/目标 */
   lockReason: string
 } {
   if (opts.activityId) {
+    if (opts.submissionCount > 0) {
+      return {
+        structureLocked: true,
+        contentLocked: true,
+        lockReason: '活动已有提交，标题与学习关联已冻结；结构字段仍需整组维护，可改说明、公开开关与结束状态',
+      }
+    }
     return {
       structureLocked: true,
-      lockReason: '活动任务只能修改标题、说明、学习关联与公开开关，请使用活动编辑整组修改',
+      contentLocked: false,
+      lockReason: '活动结构字段需整组维护；标题、说明、学习关联与公开开关仍可修改',
     }
   }
   if (opts.submissionCount > 0) {
     return {
       structureLocked: true,
-      lockReason: '任务已有提交，只能修改标题、说明、学习关联与公开开关',
+      contentLocked: true,
+      lockReason: '任务已有提交，标题、学习关联与结构字段已冻结；可改说明、提交要求、公开开关与补交开关',
     }
   }
-  return { structureLocked: false, lockReason: '' }
+  return { structureLocked: false, contentLocked: false, lockReason: '' }
 }
 
 /** 编辑弹窗的字段快照（`current` 与 `baseline` 用同一形状，便于做差异判定） */

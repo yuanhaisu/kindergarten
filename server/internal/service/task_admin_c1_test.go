@@ -731,9 +731,9 @@ func TestTeacherUpdateTaskOmittedStarGoalKeepsValue(t *testing.T) {
 	taskID := f.teacherCreate(t, func(in *TeacherTaskInput) { in.StarGoal = &goal })
 
 	// 契约示例里的最小编辑：不带 star_goal。
-	require.NoError(t, f.svcT.UpdateTask(f.ctx, f.teacherCtx(), taskID, TeacherTaskInput{
+	require.NoError(t, f.svcT.UpdateTask(f.ctx, f.teacherCtx(), taskID, legacyTeacherUpdateInput(TeacherTaskInput{
 		Title: "老师改名", LearningLink: "学习关联",
-	}))
+	})))
 	assert.Equal(t, 20, f.loadTask(t, taskID).StarGoal, "省略 star_goal 不得把目标清零")
 }
 
@@ -744,10 +744,10 @@ func TestTeacherUpdateTaskOmittedAllowPublicKeepsValue(t *testing.T) {
 	c := f.addCheckin(t, taskID, testC1Parent, true)
 	description := "只改说明，不改标题"
 	current := f.loadTask(t, taskID)
-	require.NoError(t, f.svcT.UpdateTask(f.ctx, f.teacherCtx(), taskID, TeacherTaskInput{
+	require.NoError(t, f.svcT.UpdateTask(f.ctx, f.teacherCtx(), taskID, legacyTeacherUpdateInput(TeacherTaskInput{
 		Title: current.Title, LearningLink: current.LearningLink,
 		Description: &description,
-	}))
+	})))
 	assert.True(t, f.loadTask(t, taskID).AllowPublic, "省略 allow_public 不得把公开悄悄关掉")
 
 	var fresh domain.TaskCheckIn
@@ -796,9 +796,9 @@ func TestTeacherUpdateTaskClassScopeTitleEditNotBlockedByMissingJar(t *testing.T
 		Where("kindergarten_id = ? AND class_id = ?", testC1KG, testC1Class).
 		Delete(&domain.ClassStarJar{}).Error)
 
-	require.NoError(t, f.svcT.UpdateTask(f.ctx, f.teacherCtx(), taskID, TeacherTaskInput{
+	require.NoError(t, f.svcT.UpdateTask(f.ctx, f.teacherCtx(), taskID, legacyTeacherUpdateInput(TeacherTaskInput{
 		Title: "老师改名", LearningLink: "学习关联",
-	}))
+	})))
 	assert.Equal(t, "老师改名", f.loadTask(t, taskID).Title)
 }
 

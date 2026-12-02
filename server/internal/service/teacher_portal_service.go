@@ -3564,6 +3564,27 @@ type TeacherTaskInput struct {
 	Status              int8      `json:"status"`
 }
 
+// UpdateTeacherTaskInput 是 PUT /teacher/tasks/:id 的专用形状。
+// title/learning_link/target_student_id 必须用指针区分「省略」与「显式传 0」，
+// 否则契约里的最小安全字段示例会被旧创建 DTO 的必填/零值语义拒绝。
+type UpdateTeacherTaskInput struct {
+	Title               *string   `json:"title"`
+	Description         *string   `json:"description"`
+	Intro               string    `json:"intro"`
+	Requirements        *[]string `json:"requirements"`
+	TargetStudentID     *uint64   `json:"target_student_id"`
+	LearningLink        *string   `json:"learning_link"`
+	Frequency           string    `json:"frequency"`
+	StartDate           string    `json:"start_date"`
+	EndDate             string    `json:"end_date"`
+	AllowPublic         *bool     `json:"allow_public"`
+	AllowLateSubmission *bool     `json:"allow_late_submission"`
+	RecognitionRitual   string    `json:"recognition_ritual"`
+	StarScope           string    `json:"star_scope"`
+	StarGoal            *int      `json:"star_goal"`
+	Status              int8      `json:"status"`
+}
+
 // 任务列表的状态视图。active = status=1 且未过 end_date；ended 是其余全部。
 // 按实时日期判定而不是只看 status：后台把任务标成进行中但日期已过时，
 // 「进行中」页签不应再收它。
@@ -3870,13 +3891,7 @@ func (s *TeacherPortalService) CreateTask(ctx context.Context, tc *TeacherPortal
 		"notified_count": notified, "notify_failed_count": notifyFailed}, nil
 }
 
-func (s *TeacherPortalService) UpdateTask(ctx context.Context, tc *TeacherPortalContext, id uint64, req TeacherTaskInput) error {
-	if strings.TrimSpace(req.Title) == "" || strings.TrimSpace(req.LearningLink) == "" {
-		return ErrTeacherInvalidParams
-	}
-	if err := validateTaskTitleLength(req.Title); err != nil {
-		return err
-	}
+func (s *TeacherPortalService) UpdateTask(ctx context.Context, tc *TeacherPortalContext, id uint64, req UpdateTeacherTaskInput) error {
 	if req.Frequency != "" && !validTaskFrequency(domain.TaskFrequency(req.Frequency)) {
 		return ErrTeacherInvalidParams
 	}
@@ -3899,6 +3914,27 @@ func (s *TeacherPortalService) UpdateTask(ctx context.Context, tc *TeacherPortal
 
 		// 未提供的可选字段一律沿用原值：用零值会让「只改标题」静默清零星星目标、
 		// 关掉公开并批量撤回已公开内容（与管理端同一口径，D12）。
+		title := cur.Title
+		if req.Title != nil {
+			title = strings.TrimSpace(*req.Title)
+			if title == "" {
+				return ErrTeacherInvalidParams
+			}
+			if err := validateTaskTitleLength(title); err != nil {
+				return err
+			}
+		}
+		learningLink := cur.LearningLink
+		if req.LearningLink != nil {
+			learningLink = strings.TrimSpace(*req.LearningLink)
+			if learningLink == "" {
+				return ErrTeacherInvalidParams
+			}
+		}
+		targetStudentID := cur.TargetStudentID
+		if req.TargetStudentID != nil {
+			targetStudentID = *req.TargetStudentID
+		}
 		starGoal := cur.StarGoal
 		if req.StarGoal != nil {
 			starGoal = *req.StarGoal
@@ -3929,7 +3965,7 @@ func (s *TeacherPortalService) UpdateTask(ctx context.Context, tc *TeacherPortal
 		if !validTaskStarGoal(starGoal) {
 			return ErrTeacherInvalidParams
 		}
-		if err := validateTargetStudent(ctx, tx, tc.KindergartenID, tc.ClassID, req.TargetStudentID); err != nil {
+		if err := validateTargetStudent(ctx, tx, tc.KindergartenID, tc.ClassID, targetStudentID); err != nil {
 			return ErrTeacherInvalidParams
 		}
 		starScope := strings.TrimSpace(req.StarScope)
@@ -3957,8 +3993,8 @@ func (s *TeacherPortalService) UpdateTask(ctx context.Context, tc *TeacherPortal
 			return ErrTeacherInvalidParams
 		}
 		updates := map[string]any{}
-		if req.Title != cur.Title {
-			updates["title"] = req.Title
+		if title != cur.Title {
+			updates["title"] = title
 		}
 		if description != cur.Description {
 			updates["description"] = description
@@ -3966,11 +4002,11 @@ func (s *TeacherPortalService) UpdateTask(ctx context.Context, tc *TeacherPortal
 		if requirements != cur.Requirements {
 			updates["requirements"] = requirements
 		}
-		if req.LearningLink != cur.LearningLink {
-			updates["learning_link"] = req.LearningLink
+		if learningLink != cur.LearningLink {
+			updates["learning_link"] = learningLink
 		}
-		if req.TargetStudentID != cur.TargetStudentID {
-			updates["target_student_id"] = req.TargetStudentID
+		if targetStudentID != cur.TargetStudentID {
+			updates["target_student_id"] = targetStudentID
 		}
 		if req.Frequency != "" && req.Frequency != string(cur.Frequency) {
 			updates["frequency"] = req.Frequency
@@ -3999,7 +4035,7 @@ func (s *TeacherPortalService) UpdateTask(ctx context.Context, tc *TeacherPortal
 		if req.Status != 0 && req.Status != cur.Status {
 			updates["status"] = req.Status
 		}
-		if req.TargetStudentID > 0 && allowPublic {
+		if targetStudentID > 0 && allowPublic {
 			updates["allow_public"] = false
 		}
 		if len(updates) == 0 {
@@ -4043,8 +4079,8 @@ func (s *TeacherPortalService) UpdateTask(ctx context.Context, tc *TeacherPortal
 		//
 		// 判定要用**落库后的有效值**：个体任务会被强制 allow_public=false，
 		// 用原始 req.AllowPublic 判定会在 clamp 逻辑变化时漏掉撤销。
-		effectiveAllowPublic := allowPublic && req.TargetStudentID == 0
-		becameIndividual := req.TargetStudentID > 0 && cur.TargetStudentID == 0
+		effectiveAllowPublic := allowPublic && targetStudentID == 0
+		becameIndividual := targetStudentID > 0 && cur.TargetStudentID == 0
 		if becameIndividual || (cur.AllowPublic && !effectiveAllowPublic) {
 			reason := "allow_public_off"
 			if becameIndividual {
@@ -4619,7 +4655,7 @@ func (s *TeacherPortalService) BatchRespondTask(ctx context.Context, tc *Teacher
 	}
 	// 汇总回应只关闭当前周期内的待回应提交；区间在事务内锁定读取，
 	// 并发/双击时后到的事务拿不到行，不会产生孤儿回应或虚高计数。
-	periodStart, periodEnd := taskPeriodRange(&task, time.Now())
+	var periodStart, periodEnd time.Time
 	var response domain.TaskResponse
 	failed := []uint64{}
 	// 只收集真正写成功的提交：批量部分失败时，失败的家庭不能收到
@@ -4636,6 +4672,12 @@ func (s *TeacherPortalService) BatchRespondTask(ctx context.Context, tc *Teacher
 			}
 			return err
 		}
+		if !batchRespondAllowed(&lockedTask) {
+			return ErrTaskBatchNotAllowed
+		}
+		// 管理端结束/切补交开关可能与汇总回应并发；必须用锁后快照重算周期，
+		// 否则会沿用锁前的「今天」回应已结束任务的旧周期提交。
+		periodStart, periodEnd = taskPeriodRange(&lockedTask, time.Now())
 		var rows []domain.TaskCheckIn
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("task_id = ? AND response_id = 0 AND date >= ? AND date <= ?",
