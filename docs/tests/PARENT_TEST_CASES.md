@@ -97,7 +97,7 @@
 | TC-PRN-GRW-007 | 成长相册-按月份/分类 | P1 | FUNC | 🔲 |
 | TC-PRN-GRW-008 | 成长报告-维度评分 | P1 | FUNC | 🔲 |
 | TC-PRN-GRW-009 | 跨端-老师发布 sync_to_feed=true→流中可见 | P0 | CROSS | 🔲 |
-| TC-PRN-GRW-010 | 跨端-sync_to_feed=false→流中不可见 | P1 | CROSS | 🔲 |
+| TC-PRN-GRW-010 | 跨端-sync_to_feed=false→流中不可见 | P1 | CROSS | ✅ |
 
 ---
 

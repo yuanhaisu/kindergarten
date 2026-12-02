@@ -422,7 +422,7 @@
         "hash": "8465f4bd22ec3d95ee3f201e40c23348eed01881968c310d7e2683cfeba37e35"
       },
       "contracts": {
-        "backend/api/api-teacher/06-growth.md": "c07882559e3177e2b654ae5864287905ea8206be5584f18591f5e217f05f18d5"
+        "backend/api/api-teacher/06-growth.md": "1b672107b7631d1a10561c6e3b2e3cc6edaf04c0aaf917c7e9acfcf8460138cd"
       },
       "states": [
         "empty",
@@ -430,8 +430,8 @@
         "published",
         "edit"
       ],
-      "reviewedAt": "2026-11-29",
-      "reason": "P2 teacher closeout: design-v1.0.2 / eadbf0bd"
+      "reviewedAt": "2026-12-02",
+      "reason": "W4-1 sync_to_feed 可见性语义补充（契约注释，非破坏性）"
     },
     "teacher/02-home-feed": {
       "scope": "v1",
@@ -477,7 +477,7 @@
         "hash": "531189b559ca860d1caadb96dc46c032a24f1fb3ff6d54971e6a480729a3298d"
       },
       "contracts": {
-        "backend/api/api-parent/04-growth.md": "80e0e8989c1470894e14bd082cdd22e0906ebc5b47d5497db52dfe754d10e129"
+        "backend/api/api-parent/04-growth.md": "51b01c3ac6885504a60c07664d979a0048c4c8f0e94f3365c6b3738a8fafa655"
       },
       "states": [
         "default",
@@ -504,7 +504,7 @@
         "hash": "f0dcf9430d015a68844daa25e1025fc54b26c2174d5cea5c1172b12f2f42aa4b"
       },
       "contracts": {
-        "backend/api/api-parent/04-growth.md": "80e0e8989c1470894e14bd082cdd22e0906ebc5b47d5497db52dfe754d10e129"
+        "backend/api/api-parent/04-growth.md": "51b01c3ac6885504a60c07664d979a0048c4c8f0e94f3365c6b3738a8fafa655"
       },
       "states": [
         "default"
@@ -529,13 +529,13 @@
         "hash": "6fd2a039685c0d3946652445d1e1e8f79ed57e364ec026ec0215803885956ac8"
       },
       "contracts": {
-        "backend/api/api-parent/04-growth.md": "80e0e8989c1470894e14bd082cdd22e0906ebc5b47d5497db52dfe754d10e129"
+        "backend/api/api-parent/04-growth.md": "51b01c3ac6885504a60c07664d979a0048c4c8f0e94f3365c6b3738a8fafa655"
       },
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "P2 growth/album module: design-v1.0.2 / eadbf0bd"
+      "reviewedAt": "2026-12-02",
+      "reason": "W4-1 sync_to_feed 可见性语义补充（契约注释，非破坏性）"
     },
     "parent/15-album-index": {
       "scope": "v1",
