@@ -44,8 +44,8 @@
 | 未提交 | 人数 | `11 人` | `stats.unsubmitted_count` / participants | 部分；拆 `[GAP]` |
 | 队列 | 本周期/旧周期 | `3 条 / 2 条` | `checkins?status=pending` + 日期 | 部分；分组需 `period_start/end` |
 | 队列 | 孩子/家长/时间 | `乐乐 / 乐乐妈妈 / 今天 08:10` | `checkins[].student_name/parent_name/created_at` | 已有 |
-| 队列 | 家长已修改 | `家长已修改` | `checkin.updated_at` / 版本 | `[GAP]` |
-| 队列 | 家长已撤回痕迹 | `家长已撤回` | 无字段（排除在统计外） | `[GAP]` |
+| 队列 | 家长已修改 | `家长已修改` | `checkin.updated_at` / 版本 | 部分；C5-T2 已提供版本底座，HTTP/UI 后续 |
+| 队列 | 家长已撤回痕迹 | `家长已撤回` | `checkin.withdrawn_at` / 历史 | 部分；C5-T2 已提供撤回字段与历史底座 |
 | 提交 | 文字/照片 | 家长提交内容 | `checkins[].content/media_url` | 已有 |
 | 回应 | 贴纸/文字 | 4 选 1 贴纸 + 100 字 | `POST response` | 已有 |
 | 补充 | 补充条数 | `补充 1 条` | `supplements[]` | 已有 |
@@ -128,9 +128,10 @@
 - **已决定（2026-11-29）**：内部已阅仍计入待回应；契约 `pending_responses` 只按 `response_id=0`，`teacher_read_at` 不参与扣减。
 - **已决定（2026-11-29）**：补 `transferred_count` / `current_participant_count`，让统计显示 17/28 + 另 1 位转班。
 - **已决定（2026-11-29）**：补 `unsubmitted_only` / `unbound_count`，让未提交显示 8 + 3。
-- `[GAP]` **家长已修改**：契约 checkins 无 `updated_at` / version；设计需要「家长已修改」和旧回应历史。
-- `[GAP]` **家长已撤回**：契约 checkins 无撤回痕迹字段；设计需从统计排除并显示痕迹。
+- `[GAP]` **家长已修改 HTTP/UI**：C5-T2 已提供 `version` 与历史快照底座；checkins 契约尚未返回版本/修改标记，需后续切片对接。
+- `[GAP]` **家长已撤回 HTTP/UI 与统计**：C5-T2 已提供 `withdrawn_at` 与历史底座；统计排除、队列痕迹和 HTTP 字段由后续切片实现。
 - **C5-T1 已落地（#278）**：编辑冻结后端已拒绝标题/学习关联/频率/日期/目标幼儿修改，说明/要求/公开/补交仍可改；管理端 `status=0` 优先于补交。老师结构编辑与家长首次提交通过任务行锁串行化，首条提交落地后结构编辑必须拒绝；周期汇总回应在任务行锁内重算周期，管理端结束/切补交开关并发时不沿用旧周期（TC-NEW-TSK-0148/0149/0150/0154/0158）。
+- **C5-T2 底座已落地（#279）**：提交版本/撤回字段、append-only 历史、当时主回应/补充回应快照、存量回填与家长/老师权限原语已落地；老师统计排除撤回、HTTP 历史接口与 UI 由后续切片实现（TC-NEW-TSK-0168–0177）。
 - `[TBC]` **批量部分失败**：契约需返回逐条失败信息；设计用确定性样本。
 - `[TBC]` **B/C 撤回**：契约无独立撤回端点；设计只作参考。
 - `[TBC]` **分享卡字段**：`share-card` 响应与设计封面/二维码/截止行映射需核对。

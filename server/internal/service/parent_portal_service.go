@@ -3267,9 +3267,30 @@ func (s *ParentPortalService) CheckinTask(ctx context.Context, pc *ParentPortalC
 		checkin := &domain.TaskCheckIn{
 			TaskID: taskID, StudentID: pc.CurrentStudent.ID, UserID: pc.UserID,
 			Date: checkinDate, Content: content, MediaFileID: mediaFileID, MediaURL: mediaURL,
+			Version: 1,
 		}
 		if err := tx.Create(checkin).Error; err != nil {
 			return ErrParentInvalidParams
+		}
+		inserted, err := repository.AppendTaskCheckInRevision(ctx, tx, &domain.TaskCheckInRevision{
+			KindergartenID:      pc.KindergartenID,
+			TaskID:              taskID,
+			CheckInID:           checkin.ID,
+			StudentID:           pc.CurrentStudent.ID,
+			Version:             1,
+			Content:             checkin.Content,
+			MediaFileID:         checkin.MediaFileID,
+			MediaURL:            checkin.MediaURL,
+			EventType:           domain.TaskCheckInRevisionSubmitted,
+			ActorUserID:         pc.UserID,
+			EventAt:             checkin.CreatedAt,
+			SupplementsSnapshot: []domain.TaskResponseSnapshot{},
+		})
+		if err != nil {
+			return err
+		}
+		if !inserted {
+			return fmt.Errorf("append initial checkin revision: duplicate version %d", checkin.Version)
 		}
 		if err := tx.Model(&state).Update("last_check_in_date", checkinDate).Error; err != nil {
 			return err

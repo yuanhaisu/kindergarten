@@ -613,6 +613,9 @@ func deleteTaskCascade(ctx context.Context, tx *gorm.DB, taskID uint64) error {
 			return err
 		}
 	}
+	if err := tx.WithContext(ctx).Unscoped().Where("task_id = ?", taskID).Delete(&domain.TaskCheckInRevision{}).Error; err != nil {
+		return err
+	}
 	if err := tx.WithContext(ctx).Where("task_id = ?", taskID).Delete(&domain.TaskCheckIn{}).Error; err != nil {
 		return err
 	}

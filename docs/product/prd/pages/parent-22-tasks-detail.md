@@ -48,7 +48,7 @@
 | 提交 | 时间 | `今天 08:10 · 乐乐` | `current_checkin.created_at` | 已有 |
 | 回应 | 主回应 | 王老师 · 今天 08:50 + 文字 | `responses[].content/teacher/created_at` | 已有 |
 | 回应 | 补充 | `补充 1 条未读` + 文字 | `responses[].supplements[]` / `has_unread_supplement` | 已有 |
-| 历史 | 旧回应 | `之前的回应 · 历史` | 设计派生（修改/撤回后） | `[GAP]` 契约需版本/历史 |
+| 历史 | 旧回应 | `之前的回应 · 历史` | 设计派生（修改/撤回后） | 部分；C5-T2 已提供版本/回应快照底座，HTTP/UI 后续 |
 | 已结束 | 未提交说明 | `截止 11 月 11 日 20:00，未提交。` | `status=0` + `current_checkin=null` | 已有 |
 | 未绑定 | 绑定提示 | `绑定后才能提交内容，并看到老师的回应。` | `student_id` / 绑定状态 | 已有 |
 
@@ -118,9 +118,10 @@
 - `[GAP]` **修改提交无端点**：设计 `edit` / `waiting-edited`；契约只有 `POST /checkin`，没有 `PUT /checkins/:id` 或 update 语义。需契约 delta。
 - `[GAP]` **撤回提交无端点**：设计 `withdrawn`；契约没有 delete/withdraw。需契约 delta。
 - **C5-T1 已落地（#278）**：家长详情返回 `allow_late_submission`，提交判定复用有效结束公式；补交提交日期、当前周期与老师 period/pending/汇总回应一致，once 补交在读侧不按日期区间过滤（TC-NEW-TSK-0147/0148/0149/0152/0159）。
+- **C5-T2 底座已落地（#279）**：当前提交具备 `version` / `withdrawn_at`；首次提交与后续版本变化共用 append-only `task_checkin_revisions`，历史保存当时主回应与补充回应快照，存量提交由 00017 回填。HTTP 历史接口、家长修改/撤回/重交与 UI 仍由后续切片实现（TC-NEW-TSK-0168–0177）。
 - `[GAP]` **任务老师**：设计任务卡显示「王老师」；详情无任务级 teacher/creator。
 - `[GAP]` **主回应未读**：设计「1 条新回应」；契约只有 `has_unread_supplement`。
-- `[GAP]` **已修改/历史回应**：设计旧回应历史、修改标记；契约 `current_checkin` 只有最近一条，`responses` 不区分历史版本。需 `updated_at` / 版本或客户端按修改动作保留。
+- `[GAP]` **已修改/历史回应 HTTP 与 UI**：C5-T2 已提供版本表和回应快照底座；契约 `current_checkin` 仍未返回版本/撤回字段，`responses` 不区分历史版本，需后续切片补 HTTP 与展示。
 - `[TBC]` **已结束任务详情**：契约 200 可读；设计 `ended-*` 依赖 `status=0` + 当前时间，生产需统一时区。
 - `[TBC]` **404 任务不存在**：设计 `missing`；生产 404 需映射到「任务不存在或已撤回」。
 
