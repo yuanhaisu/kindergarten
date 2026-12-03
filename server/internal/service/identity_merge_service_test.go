@@ -117,9 +117,29 @@ func (f *mergeFixture) cleanup(t *testing.T) {
 	two("DELETE FROM growth_daily_logs WHERE creator_id IN (?, ?)")
 	two("DELETE FROM notices WHERE creator_id IN (?, ?)")
 	two("DELETE FROM notice_templates WHERE creator_id IN (?, ?)")
-	// task_check_ins.task_id 外键指向 parent_tasks，必须先删 check-in。
-	two("DELETE FROM task_check_ins WHERE user_id IN (?, ?)")
-	two("DELETE FROM parent_tasks WHERE creator_id IN (?, ?)")
+	// task_checkin_revisions 通过 RESTRICT 引用 checkin；先软删任务再按生产级联顺序清理。
+	var taskIDs []uint64
+	require.NoError(t, f.DB.Unscoped().Model(&domain.ParentTask{}).
+		Where("creator_id IN ?", ids).Pluck("id", &taskIDs).Error)
+	var checkinTaskIDs []uint64
+	require.NoError(t, f.DB.Unscoped().Model(&domain.TaskCheckIn{}).
+		Where("user_id IN ?", ids).Pluck("task_id", &checkinTaskIDs).Error)
+	taskIDs = append(taskIDs, checkinTaskIDs...)
+	require.NoError(t, f.DB.Transaction(func(tx *gorm.DB) error {
+		if len(taskIDs) == 0 {
+			return nil
+		}
+		if err := tx.Exec("UPDATE parent_tasks SET deleted_at = NOW() WHERE id IN ?", taskIDs).Error; err != nil {
+			return err
+		}
+		if err := tx.Exec("DELETE FROM task_checkin_revisions WHERE task_id IN ?", taskIDs).Error; err != nil {
+			return err
+		}
+		if err := tx.Exec("DELETE FROM task_check_ins WHERE task_id IN ?", taskIDs).Error; err != nil {
+			return err
+		}
+		return tx.Exec("DELETE FROM parent_tasks WHERE id IN ?", taskIDs).Error
+	}), "清理测试数据：任务提交历史")
 	two("DELETE FROM task_read_marks WHERE user_id IN (?, ?)")
 	two("DELETE FROM task_response_reactions WHERE user_id IN (?, ?)")
 	two("DELETE FROM task_responses WHERE teacher_id IN (?, ?)")

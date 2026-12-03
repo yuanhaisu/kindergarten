@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -50,6 +51,54 @@ type b3Fixture struct {
 	clean func()
 }
 
+// cleanupTaskFixtureRows 与生产任务删除同序：先软删父任务，再清 append-only 历史、
+// 提交与回应，最后硬删任务行。所有步骤必须在同一事务内，失败则整体回滚。
+func cleanupTaskFixtureRows(tx *gorm.DB, taskIDs []uint64) error {
+	if len(taskIDs) == 0 {
+		return nil
+	}
+	var responseIDs []uint64
+	if err := tx.Unscoped().Model(&domain.TaskResponse{}).
+		Where("task_id IN ?", taskIDs).Pluck("id", &responseIDs).Error; err != nil {
+		return fmt.Errorf("query responses: %w", err)
+	}
+	if len(responseIDs) > 0 {
+		if err := tx.Unscoped().Where("response_id IN ?", responseIDs).
+			Delete(&domain.TaskResponseReaction{}).Error; err != nil {
+			return fmt.Errorf("delete reactions: %w", err)
+		}
+		if err := tx.Unscoped().Where("response_id IN ?", responseIDs).
+			Delete(&domain.TaskResponseSupplement{}).Error; err != nil {
+			return fmt.Errorf("delete supplements by response: %w", err)
+		}
+	}
+	if err := tx.Unscoped().Where("check_in_id IN (SELECT id FROM task_check_ins WHERE task_id IN ?)", taskIDs).
+		Delete(&domain.TaskResponseSupplement{}).Error; err != nil {
+		return fmt.Errorf("delete supplements by checkin: %w", err)
+	}
+	// append-only 触发器只允许任务软删后的显式历史清理；生产约束保持不变。
+	if err := tx.Unscoped().Model(&domain.ParentTask{}).
+		Where("id IN ?", taskIDs).Update("deleted_at", time.Now()).Error; err != nil {
+		return fmt.Errorf("soft delete tasks: %w", err)
+	}
+	for _, step := range []struct {
+		name string
+		err  error
+	}{
+		{"revisions", tx.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskCheckInRevision{}).Error},
+		{"checkins", tx.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskCheckIn{}).Error},
+		{"responses", tx.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskResponse{}).Error},
+		{"states", tx.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskCheckInState{}).Error},
+		{"read_marks", tx.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskReadMark{}).Error},
+		{"tasks", tx.Unscoped().Where("id IN ?", taskIDs).Delete(&domain.ParentTask{}).Error},
+	} {
+		if step.err != nil {
+			return fmt.Errorf("delete %s: %w", step.name, step.err)
+		}
+	}
+	return nil
+}
+
 func setupB3(t *testing.T) *b3Fixture {
 	t.Helper()
 	db := openTaskB1DB(t)
@@ -58,54 +107,30 @@ func setupB3(t *testing.T) *b3Fixture {
 	clean := func() {
 		userIDs := []uint64{testB3Teacher, testB3ParentA, testB3ParentB, testB3ParentOther, testB3CoParentA}
 		var taskIDs []uint64
-		if err := db.Unscoped().Model(&domain.ParentTask{}).
+		require.NoError(t, db.Unscoped().Model(&domain.ParentTask{}).
 			Where("kindergarten_id = ? OR class_id IN ?", testB3KG, []uint64{testB3Class, testB3ClassOther}).
-			Pluck("id", &taskIDs).Error; err != nil {
-			t.Logf("B3 夹具：查遗留任务失败: %v", err)
-		}
-		if len(taskIDs) > 0 {
-			var respIDs []uint64
-			if err := db.Unscoped().Model(&domain.TaskResponse{}).
-				Where("task_id IN ?", taskIDs).Pluck("id", &respIDs).Error; err != nil {
-				t.Logf("B3 夹具清理失败 responses(pluck): %v", err)
-			}
-			if len(respIDs) > 0 {
-				if err := db.Unscoped().Where("response_id IN ?", respIDs).
-					Delete(&domain.TaskResponseReaction{}).Error; err != nil {
-					t.Logf("B3 夹具清理失败 reactions: %v", err)
-				}
+			Pluck("id", &taskIDs).Error)
+		require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
+			if err := cleanupTaskFixtureRows(tx, taskIDs); err != nil {
+				return err
 			}
 			for _, step := range []struct {
 				name string
 				err  error
 			}{
-				{"supplements", db.Unscoped().Where("check_in_id IN (SELECT id FROM task_check_ins WHERE task_id IN ?)", taskIDs).Delete(&domain.TaskResponseSupplement{}).Error},
-				{"checkins", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskCheckIn{}).Error},
-				{"responses", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskResponse{}).Error},
-				{"states", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskCheckInState{}).Error},
-				{"read_marks", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskReadMark{}).Error},
-				{"tasks", db.Unscoped().Where("id IN ?", taskIDs).Delete(&domain.ParentTask{}).Error},
+				{"messages", tx.Unscoped().Where("user_id IN ?", userIDs).Delete(&domain.Message{}).Error},
+				{"student_parents", tx.Unscoped().Where("student_id IN ?", []uint64{testB3StudentA1, testB3StudentA2, testB3StudentB, testB3StudentC}).Delete(&domain.StudentParent{}).Error},
+				{"students", tx.Unscoped().Where("id IN ?", []uint64{testB3StudentA1, testB3StudentA2, testB3StudentB, testB3StudentC}).Delete(&domain.Student{}).Error},
+				{"classes", tx.Unscoped().Where("id IN ?", []uint64{testB3Class, testB3ClassOther}).Delete(&domain.Class{}).Error},
+				{"users", tx.Unscoped().Where("id IN ?", userIDs).Delete(&domain.User{}).Error},
+				{"kindergarten", tx.Unscoped().Where("id = ?", testB3KG).Delete(&domain.Kindergarten{}).Error},
 			} {
 				if step.err != nil {
-					t.Logf("B3 夹具清理失败 %s: %v", step.name, step.err)
+					return fmt.Errorf("delete %s: %w", step.name, step.err)
 				}
 			}
-		}
-		for _, step := range []struct {
-			name string
-			err  error
-		}{
-			{"messages", db.Unscoped().Where("user_id IN ?", userIDs).Delete(&domain.Message{}).Error},
-			{"student_parents", db.Unscoped().Where("student_id IN ?", []uint64{testB3StudentA1, testB3StudentA2, testB3StudentB, testB3StudentC}).Delete(&domain.StudentParent{}).Error},
-			{"students", db.Unscoped().Where("id IN ?", []uint64{testB3StudentA1, testB3StudentA2, testB3StudentB, testB3StudentC}).Delete(&domain.Student{}).Error},
-			{"classes", db.Unscoped().Where("id IN ?", []uint64{testB3Class, testB3ClassOther}).Delete(&domain.Class{}).Error},
-			{"users", db.Unscoped().Where("id IN ?", userIDs).Delete(&domain.User{}).Error},
-			{"kindergarten", db.Unscoped().Where("id = ?", testB3KG).Delete(&domain.Kindergarten{}).Error},
-		} {
-			if step.err != nil {
-				t.Logf("B3 夹具清理失败 %s: %v", step.name, step.err)
-			}
-		}
+			return nil
+		}), "B3 夹具清理失败")
 	}
 	clean()
 	t.Cleanup(clean)

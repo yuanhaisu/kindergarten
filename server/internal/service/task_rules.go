@@ -639,6 +639,11 @@ func deleteTaskCascade(ctx context.Context, tx *gorm.DB, taskID uint64) error {
 	return nil
 }
 
+// DeleteTaskCascade 复用生产任务删除的完整级联；调用方负责权限校验与事务边界。
+func DeleteTaskCascade(ctx context.Context, tx *gorm.DB, taskID uint64) error {
+	return deleteTaskCascade(ctx, tx, taskID)
+}
+
 // 公开审核留痕的动作名。管理端撤回沿用既有 revoke_public，便于审计页按动作筛选。
 const (
 	PublicAuditApprove    = "approve_public"

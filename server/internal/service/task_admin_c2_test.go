@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -53,63 +54,33 @@ func setupC2(t *testing.T) *c2Fixture {
 
 	clean := func() {
 		var taskIDs []uint64
-		if err := db.Unscoped().Model(&domain.ParentTask{}).
-			Where("kindergarten_id IN ?", []uint64{testC2KG, testC2OtherKG}).Pluck("id", &taskIDs).Error; err != nil {
-			t.Logf("C2 夹具：查遗留任务失败: %v", err)
-		}
-		if len(taskIDs) > 0 {
-			var respIDs []uint64
-			if err := db.Unscoped().Model(&domain.TaskResponse{}).
-				Where("task_id IN ?", taskIDs).Pluck("id", &respIDs).Error; err != nil {
-				t.Logf("C2 夹具清理失败 responses(pluck): %v", err)
+		require.NoError(t, db.Unscoped().Model(&domain.ParentTask{}).
+			Where("kindergarten_id IN ?", []uint64{testC2KG, testC2OtherKG}).Pluck("id", &taskIDs).Error)
+		require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
+			if err := cleanupTaskFixtureRows(tx, taskIDs); err != nil {
+				return err
 			}
-			if len(respIDs) > 0 {
-				for _, step := range []struct {
-					name string
-					err  error
-				}{
-					{"reactions", db.Unscoped().Where("response_id IN ?", respIDs).Delete(&domain.TaskResponseReaction{}).Error},
-					{"supplements", db.Unscoped().Where("response_id IN ?", respIDs).Delete(&domain.TaskResponseSupplement{}).Error},
-				} {
-					if step.err != nil {
-						t.Logf("C2 夹具清理失败 %s: %v", step.name, step.err)
-					}
-				}
-			}
+			users := []uint64{testC2Admin, testC2Parent, testC2ParentB}
 			for _, step := range []struct {
 				name string
 				err  error
 			}{
-				{"checkins", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskCheckIn{}).Error},
-				{"responses", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskResponse{}).Error},
-				{"states", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskCheckInState{}).Error},
-				{"read_marks", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskReadMark{}).Error},
-				{"tasks", db.Unscoped().Where("id IN ?", taskIDs).Delete(&domain.ParentTask{}).Error},
+				{"messages", tx.Unscoped().Where("user_id IN ?", users).Delete(&domain.Message{}).Error},
+				{"operation_logs", tx.Unscoped().Where("user_id IN ?", users).Delete(&domain.OperationLog{}).Error},
+				{"star_jars", tx.Unscoped().Where("kindergarten_id IN ?", []uint64{testC2KG, testC2OtherKG}).Delete(&domain.ClassStarJar{}).Error},
+				{"student_parents", tx.Unscoped().Where("student_id IN ?", []uint64{testC2Student, testC2StudentB, testC2StudentC}).Delete(&domain.StudentParent{}).Error},
+				{"students", tx.Unscoped().Where("id IN ?", []uint64{testC2Student, testC2StudentB, testC2StudentC}).Delete(&domain.Student{}).Error},
+				{"classes", tx.Unscoped().Where("id IN ?", []uint64{testC2Class, testC2ClassB, testC2ForeignClass}).Delete(&domain.Class{}).Error},
+				{"app_settings", tx.Unscoped().Where("kindergarten_id IN ?", []uint64{testC2KG, testC2OtherKG}).Delete(&domain.KindergartenAppSetting{}).Error},
+				{"users", tx.Unscoped().Where("id IN ?", users).Delete(&domain.User{}).Error},
+				{"kindergartens", tx.Unscoped().Where("id IN ?", []uint64{testC2KG, testC2OtherKG}).Delete(&domain.Kindergarten{}).Error},
 			} {
 				if step.err != nil {
-					t.Logf("C2 夹具清理失败 %s: %v", step.name, step.err)
+					return fmt.Errorf("delete %s: %w", step.name, step.err)
 				}
 			}
-		}
-		users := []uint64{testC2Admin, testC2Parent, testC2ParentB}
-		for _, step := range []struct {
-			name string
-			err  error
-		}{
-			{"messages", db.Unscoped().Where("user_id IN ?", users).Delete(&domain.Message{}).Error},
-			{"operation_logs", db.Unscoped().Where("user_id IN ?", users).Delete(&domain.OperationLog{}).Error},
-			{"star_jars", db.Unscoped().Where("kindergarten_id IN ?", []uint64{testC2KG, testC2OtherKG}).Delete(&domain.ClassStarJar{}).Error},
-			{"student_parents", db.Unscoped().Where("student_id IN ?", []uint64{testC2Student, testC2StudentB, testC2StudentC}).Delete(&domain.StudentParent{}).Error},
-			{"students", db.Unscoped().Where("id IN ?", []uint64{testC2Student, testC2StudentB, testC2StudentC}).Delete(&domain.Student{}).Error},
-			{"classes", db.Unscoped().Where("id IN ?", []uint64{testC2Class, testC2ClassB, testC2ForeignClass}).Delete(&domain.Class{}).Error},
-			{"app_settings", db.Unscoped().Where("kindergarten_id IN ?", []uint64{testC2KG, testC2OtherKG}).Delete(&domain.KindergartenAppSetting{}).Error},
-			{"users", db.Unscoped().Where("id IN ?", users).Delete(&domain.User{}).Error},
-			{"kindergartens", db.Unscoped().Where("id IN ?", []uint64{testC2KG, testC2OtherKG}).Delete(&domain.Kindergarten{}).Error},
-		} {
-			if step.err != nil {
-				t.Logf("C2 夹具清理失败 %s: %v", step.name, step.err)
-			}
-		}
+			return nil
+		}), "C2 夹具清理失败")
 	}
 	clean()
 	t.Cleanup(clean)

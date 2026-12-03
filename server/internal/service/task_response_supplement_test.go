@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -115,65 +116,38 @@ func setupB1(t *testing.T) *b1Fixture {
 	// 夹具清理：所有清理都用 Unscoped，软删行会占唯一键，重跑就会撞。
 	clean := func() {
 		var taskIDs []uint64
-		if err := db.Unscoped().Model(&domain.ParentTask{}).
+		require.NoError(t, db.Unscoped().Model(&domain.ParentTask{}).
 			Where("kindergarten_id = ? OR class_id IN ?", testB1KG, []uint64{testB1Class, testB1ClassOther}).
-			Pluck("id", &taskIDs).Error; err != nil {
-			t.Logf("B1 夹具：查遗留任务失败: %v", err)
-		}
-		if len(taskIDs) > 0 {
-			// 反馈只挂在 response_id 上，没有 task_id / check_in_id，必须单独按回应删。
-			var respIDs []uint64
-			if err := db.Unscoped().Model(&domain.TaskResponse{}).
-				Where("task_id IN ?", taskIDs).Pluck("id", &respIDs).Error; err != nil {
-				// 这里必须报出来：查不到 respIDs 就不会删 reactions，残留行会占住
-				// (response_id, user_id) 唯一键，下一次测试插入就失败。
-				t.Logf("B1 夹具清理失败 responses(pluck): %v", err)
-			}
-			if len(respIDs) > 0 {
-				if err := db.Unscoped().Where("response_id IN ?", respIDs).
-					Delete(&domain.TaskResponseReaction{}).Error; err != nil {
-					t.Logf("B1 夹具清理失败 reactions: %v", err)
-				}
+			Pluck("id", &taskIDs).Error)
+		require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
+			if err := cleanupTaskFixtureRows(tx, taskIDs); err != nil {
+				return err
 			}
 			for _, step := range []struct {
 				name string
 				err  error
 			}{
-				{"supplements", db.Unscoped().Where("check_in_id IN (SELECT id FROM task_check_ins WHERE task_id IN ?)", taskIDs).Delete(&domain.TaskResponseSupplement{}).Error},
-				{"checkins", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskCheckIn{}).Error},
-				{"responses", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskResponse{}).Error},
-				{"states", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskCheckInState{}).Error},
-				{"read_marks", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskReadMark{}).Error},
-				{"tasks", db.Unscoped().Where("id IN ?", taskIDs).Delete(&domain.ParentTask{}).Error},
+				// 顺序按外键方向：student_parents → students → classes → files → users → kindergarten。
+				// 库上确实建了这三条 RESTRICT 外键（fk_student_parents_student / fk_students_class /
+				// fk_classes_kindergarten）；先删父表会让本步骤 1451 失败、残留行再让下一轮
+				// setup 的 student_parents 插入撞 1452（C-4 审查时实测到过）。
+				{"student_parents", tx.Unscoped().Where("student_id IN ?", []uint64{testB1Student, testB1StudentOth}).Delete(&domain.StudentParent{}).Error},
+				{"students", tx.Unscoped().Where("id IN ?", []uint64{testB1Student, testB1StudentOth}).Delete(&domain.Student{}).Error},
+				{"classes", tx.Unscoped().Where("id IN ?", []uint64{testB1Class, testB1ClassOther}).Delete(&domain.Class{}).Error},
+				{"files", tx.Unscoped().Where("id IN ?", []uint64{testB1File, testB1Audio, testB1Image, testB1Video}).Delete(&domain.File{}).Error},
+				// 回应/发布通知会写 messages（fk_messages_user）。漏删这一张，users 的删除会被 1451 拦住，
+				// 残留用户让下一轮 setup 撞 1062——C-4 审查时实测到过（C1 夹具早就删了这一步）。
+				{"messages", tx.Unscoped().Where("user_id IN ?", []uint64{testB1Teacher, testB1Parent, testB1ParentOther, testB1Parent2, testB1Stranger}).Delete(&domain.Message{}).Error},
+				{"users", tx.Unscoped().Where("id IN ?", []uint64{testB1Teacher, testB1Parent, testB1ParentOther, testB1Parent2, testB1Stranger}).Delete(&domain.User{}).Error},
+				{"app_settings", tx.Unscoped().Where("kindergarten_id = ?", testB1KG).Delete(&domain.KindergartenAppSetting{}).Error},
+				{"kindergarten", tx.Unscoped().Where("id = ?", testB1KG).Delete(&domain.Kindergarten{}).Error},
 			} {
 				if step.err != nil {
-					t.Logf("B1 夹具清理失败 %s: %v", step.name, step.err)
+					return fmt.Errorf("delete %s: %w", step.name, step.err)
 				}
 			}
-		}
-		for _, step := range []struct {
-			name string
-			err  error
-		}{
-			// 顺序按外键方向：student_parents → students → classes → files → users → kindergarten。
-			// 库上确实建了这三条 RESTRICT 外键（fk_student_parents_student / fk_students_class /
-			// fk_classes_kindergarten）；先删父表会让本步骤 1451 失败、残留行再让下一轮
-			// setup 的 student_parents 插入撞 1452（C-4 审查时实测到过）。
-			{"student_parents", db.Unscoped().Where("student_id IN ?", []uint64{testB1Student, testB1StudentOth}).Delete(&domain.StudentParent{}).Error},
-			{"students", db.Unscoped().Where("id IN ?", []uint64{testB1Student, testB1StudentOth}).Delete(&domain.Student{}).Error},
-			{"classes", db.Unscoped().Where("id IN ?", []uint64{testB1Class, testB1ClassOther}).Delete(&domain.Class{}).Error},
-			{"files", db.Unscoped().Where("id IN ?", []uint64{testB1File, testB1Audio, testB1Image, testB1Video}).Delete(&domain.File{}).Error},
-			// 回应/发布通知会写 messages（fk_messages_user）。漏删这一张，users 的删除会被 1451 拦住，
-			// 残留用户让下一轮 setup 撞 1062——C-4 审查时实测到过（C1 夹具早就删了这一步）。
-			{"messages", db.Unscoped().Where("user_id IN ?", []uint64{testB1Teacher, testB1Parent, testB1ParentOther, testB1Parent2, testB1Stranger}).Delete(&domain.Message{}).Error},
-			{"users", db.Unscoped().Where("id IN ?", []uint64{testB1Teacher, testB1Parent, testB1ParentOther, testB1Parent2, testB1Stranger}).Delete(&domain.User{}).Error},
-			{"app_settings", db.Unscoped().Where("kindergarten_id = ?", testB1KG).Delete(&domain.KindergartenAppSetting{}).Error},
-			{"kindergarten", db.Unscoped().Where("id = ?", testB1KG).Delete(&domain.Kindergarten{}).Error},
-		} {
-			if step.err != nil {
-				t.Logf("B1 夹具清理失败 %s: %v", step.name, step.err)
-			}
-		}
+			return nil
+		}), "B1 夹具清理失败")
 	}
 	clean()
 	t.Cleanup(clean)

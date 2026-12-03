@@ -8,6 +8,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -49,31 +50,48 @@ func reportMoment(y int, m time.Month, day, hour int) time.Time {
 }
 
 // cleanGrowthReportFixture 按 ID/园所硬删。软删行会占住唯一索引并污染重跑，一律 Unscoped。
-func cleanGrowthReportFixture(db *gorm.DB) {
+func cleanGrowthReportFixture(t *testing.T, db *gorm.DB) {
+	t.Helper()
 	studentIDs := []uint64{testReportStudentA, testReportStudentB, testReportStudentC}
 	reportIDs := []uint64{testReportRow, testReportRowPrev}
-	db.Unscoped().Where("report_id IN ?", reportIDs).Delete(&domain.GrowthReportDimension{})
-	db.Unscoped().Where("id IN ?", reportIDs).Delete(&domain.GrowthReport{})
-	db.Unscoped().Where("student_id IN ?", studentIDs).Delete(&domain.GrowthReport{})
-	db.Unscoped().Where("kindergarten_id = ?", testReportKG).Delete(&domain.GrowthDailyLog{})
-	db.Unscoped().Where("kindergarten_id = ?", testReportKG).Delete(&domain.Attendance{})
-	db.Unscoped().Where("student_id IN ?", studentIDs).Delete(&domain.PointTransaction{})
-	db.Unscoped().Where("student_id IN ?", studentIDs).Delete(&domain.TaskCheckIn{})
-	db.Unscoped().Where("kindergarten_id = ?", testReportKG).Delete(&domain.ParentTask{})
-	db.Unscoped().Where("kindergarten_id = ?", testReportKG).Delete(&domain.AcademicYear{})
-	db.Unscoped().Where("student_id IN ?", studentIDs).Delete(&domain.StudentParent{})
-	db.Unscoped().Where("user_id = ? AND kindergarten_id = ?", testReportParent, testReportKG).Delete(&domain.UserRole{})
-	db.Unscoped().Where("id IN ?", studentIDs).Delete(&domain.Student{})
-	db.Unscoped().Where("id IN ?", []uint64{testReportClassA, testReportClassB}).Delete(&domain.Class{})
-	db.Unscoped().Where("id IN ?", []uint64{testReportParent, testReportTeacher}).Delete(&domain.User{})
-	db.Unscoped().Where("id = ?", testReportKG).Delete(&domain.Kindergarten{})
+	var taskIDs []uint64
+	require.NoError(t, db.Unscoped().Model(&domain.ParentTask{}).
+		Where("kindergarten_id = ?", testReportKG).Pluck("id", &taskIDs).Error)
+	require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
+		if err := cleanupTaskFixtureRows(tx, taskIDs); err != nil {
+			return err
+		}
+		for _, step := range []struct {
+			name string
+			err  error
+		}{
+			{"growth_report_dimensions", tx.Unscoped().Where("report_id IN ?", reportIDs).Delete(&domain.GrowthReportDimension{}).Error},
+			{"growth_reports", tx.Unscoped().Where("id IN ?", reportIDs).Delete(&domain.GrowthReport{}).Error},
+			{"growth_reports_by_student", tx.Unscoped().Where("student_id IN ?", studentIDs).Delete(&domain.GrowthReport{}).Error},
+			{"growth_daily_logs", tx.Unscoped().Where("kindergarten_id = ?", testReportKG).Delete(&domain.GrowthDailyLog{}).Error},
+			{"attendances", tx.Unscoped().Where("kindergarten_id = ?", testReportKG).Delete(&domain.Attendance{}).Error},
+			{"point_transactions", tx.Unscoped().Where("student_id IN ?", studentIDs).Delete(&domain.PointTransaction{}).Error},
+			{"academic_years", tx.Unscoped().Where("kindergarten_id = ?", testReportKG).Delete(&domain.AcademicYear{}).Error},
+			{"student_parents", tx.Unscoped().Where("student_id IN ?", studentIDs).Delete(&domain.StudentParent{}).Error},
+			{"user_roles", tx.Unscoped().Where("user_id = ? AND kindergarten_id = ?", testReportParent, testReportKG).Delete(&domain.UserRole{}).Error},
+			{"students", tx.Unscoped().Where("id IN ?", studentIDs).Delete(&domain.Student{}).Error},
+			{"classes", tx.Unscoped().Where("id IN ?", []uint64{testReportClassA, testReportClassB}).Delete(&domain.Class{}).Error},
+			{"users", tx.Unscoped().Where("id IN ?", []uint64{testReportParent, testReportTeacher}).Delete(&domain.User{}).Error},
+			{"kindergarten", tx.Unscoped().Where("id = ?", testReportKG).Delete(&domain.Kindergarten{}).Error},
+		} {
+			if step.err != nil {
+				return fmt.Errorf("delete %s: %w", step.name, step.err)
+			}
+		}
+		return nil
+	}), "growth report 夹具清理失败")
 }
 
 func setupGrowthReportFixture(t *testing.T) (*gorm.DB, *ParentPortalService) {
 	t.Helper()
 	db := openHomeFeedTestDB(t)
-	cleanGrowthReportFixture(db)
-	t.Cleanup(func() { cleanGrowthReportFixture(db) })
+	cleanGrowthReportFixture(t, db)
+	t.Cleanup(func() { cleanGrowthReportFixture(t, db) })
 
 	require.NoError(t, db.Create(&domain.User{
 		BaseModel: domain.BaseModel{ID: testReportParent}, Nickname: "报告回归家长", PasswordHash: "x",
@@ -580,7 +598,7 @@ func TestParentGrowthReport_ZeroValues(t *testing.T) {
 // 夹具清理必须 0 残留：软删行会占住唯一索引并让下一次重跑撞键。
 func TestParentGrowthReportFixture_CleanupLeavesNoResidue(t *testing.T) {
 	db, _ := setupGrowthReportFixture(t)
-	cleanGrowthReportFixture(db)
+	cleanGrowthReportFixture(t, db)
 
 	studentIDs := []uint64{testReportStudentA, testReportStudentB, testReportStudentC}
 	for name, q := range map[string]*gorm.DB{
@@ -594,6 +612,7 @@ func TestParentGrowthReportFixture_CleanupLeavesNoResidue(t *testing.T) {
 		"point_transactions":       db.Unscoped().Model(&domain.PointTransaction{}).Where("student_id IN ?", studentIDs),
 		"parent_tasks":             db.Unscoped().Model(&domain.ParentTask{}).Where("kindergarten_id = ?", testReportKG),
 		"task_check_ins":           db.Unscoped().Model(&domain.TaskCheckIn{}).Where("student_id IN ?", studentIDs),
+		"task_checkin_revisions":   db.Unscoped().Model(&domain.TaskCheckInRevision{}).Where("kindergarten_id = ?", testReportKG),
 		"growth_daily_logs":        db.Unscoped().Model(&domain.GrowthDailyLog{}).Where("kindergarten_id = ?", testReportKG),
 		"growth_reports":           db.Unscoped().Model(&domain.GrowthReport{}).Where("student_id IN ?", studentIDs),
 		"growth_report_dimensions": db.Unscoped().Model(&domain.GrowthReportDimension{}).Where("report_id IN ?", []uint64{testReportRow, testReportRowPrev}),
