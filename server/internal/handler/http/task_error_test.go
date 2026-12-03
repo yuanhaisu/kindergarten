@@ -140,6 +140,9 @@ func TestWriteTaskErrorMapsTaskSentinels(t *testing.T) {
 			assert.Equal(t, tc.code, body.Code)
 			assert.NotEmpty(t, body.Message)
 			assert.NotEqual(t, "fallback", body.Message, "哨兵必须映射到具体文案，不能落到 fallback")
+			if errors.Is(tc.err, service.ErrTaskActivityFieldForbidden) {
+				assert.Equal(t, "活动只能批量修改标题、说明、提交要求、学习关联、公开开关、补交开关与结束状态", body.Message)
+			}
 		})
 	}
 }

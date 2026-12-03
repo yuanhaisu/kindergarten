@@ -236,7 +236,7 @@ func writeTaskError(c *gin.Context, err error, fallback string) {
 	case errors.Is(err, service.ErrTaskActivityTooManyClasses):
 		response.ErrValidation(c, "一个活动最多包含 50 个班级")
 	case errors.Is(err, service.ErrTaskActivityFieldForbidden):
-		response.ErrValidation(c, "活动只能批量修改标题、说明、学习关联、公开开关、补交开关与结束状态")
+		response.ErrValidation(c, "活动只能批量修改标题、说明、提交要求、学习关联、公开开关、补交开关与结束状态")
 	case errors.Is(err, service.ErrTaskActivityDeleteForbidden):
 		response.ErrValidation(c, "活动任务不能单独删除，请删除整个活动")
 	case err.Error() == "BAD_PUBLIC_STATUS":

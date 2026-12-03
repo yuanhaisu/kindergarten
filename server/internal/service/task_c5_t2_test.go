@@ -459,6 +459,19 @@ func TestTaskCheckinC5T2RevisionUniqueUnderConcurrency(t *testing.T) {
 	assert.EqualValues(t, 1, count, "并发重复事件只能留下一条历史")
 }
 
+func taskCheckinRevisionBackfillSQL(t *testing.T) string {
+	t.Helper()
+	raw, err := migrations.FS.ReadFile("00017_task_checkin_revisions.sql")
+	require.NoError(t, err)
+	migrationSQL := string(raw)
+	const insertMarker = "INSERT INTO task_checkin_revisions ("
+	start := strings.Index(migrationSQL, insertMarker)
+	require.NotEqual(t, -1, start, "00017 必须包含提交历史回填 INSERT")
+	end := strings.Index(migrationSQL[start:], ";")
+	require.NotEqual(t, -1, end, "提交历史回填 INSERT 必须以分号结束")
+	return migrationSQL[start : start+end+1]
+}
+
 func TestTaskCheckinC5T2MigrationBackfillAndDown(t *testing.T) {
 	info := testdb.OpenInfo(t)
 	if !info.FromEnv {
@@ -579,10 +592,26 @@ func TestTaskCheckinC5T2MigrationBackfillAndDown(t *testing.T) {
 	require.NoError(t, db.Model(&domain.TaskCheckInRevision{}).Where("check_in_id = ?", deleted.ID).Count(&deletedRevisions).Error)
 	assert.Zero(t, deletedRevisions, "软删提交保持删除且不生成历史")
 
-	require.NoError(t, goose.UpContext(ctx, sqlDB, "."))
+	// goose.Up 在版本已应用时是 no-op；直接重放嵌入迁移中的真实 INSERT，
+	// 才能证明回填语句本身幂等，而不是只证明 goose 的版本记录有效。
+	replay := domain.TaskCheckIn{
+		TaskID: task.ID, StudentID: 996405, UserID: 996402, Date: today.AddDate(0, 0, -2),
+		Content: "重放存量提交", Version: 1,
+	}
+	require.NoError(t, db.Create(&replay).Error)
+	backfillSQL := taskCheckinRevisionBackfillSQL(t)
+	first := db.Exec(backfillSQL)
+	require.NoError(t, first.Error, "首次执行实际回填 INSERT 必须成功")
+	assert.EqualValues(t, 1, first.RowsAffected, "首次执行必须回填尚无历史的新提交")
+
+	second := db.Exec(backfillSQL)
+	require.NoError(t, second.Error, "重复执行实际回填 INSERT 必须幂等")
+	assert.Zero(t, second.RowsAffected, "重复执行不得再次写入历史")
+
 	var count int64
-	require.NoError(t, db.Model(&domain.TaskCheckInRevision{}).Where("check_in_id = ?", active.ID).Count(&count).Error)
-	assert.EqualValues(t, 1, count, "重复 Up 不得写双历史")
+	require.NoError(t, db.Model(&domain.TaskCheckInRevision{}).
+		Where("check_in_id = ? AND version = ?", replay.ID, 1).Count(&count).Error)
+	assert.EqualValues(t, 1, count, "实际回填 INSERT 连续执行两次不得写双历史")
 
 	duplicate := revision
 	duplicate.ID = 0
