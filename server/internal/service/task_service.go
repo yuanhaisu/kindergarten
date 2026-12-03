@@ -690,8 +690,12 @@ func (s *TaskService) UpdateTask(
 		}
 		starScope := resolveTaskStarScope(req.StarScope, cur.StarScope)
 
-		if req.TargetStudentID != nil && *req.TargetStudentID != cur.TargetStudentID {
-			if err := validateTargetStudent(ctx, tx, kindergartenID, req.ClassID, *req.TargetStudentID); err != nil {
+		targetChanged := req.TargetStudentID != nil && targetStudentID != cur.TargetStudentID
+		classChanged := req.ClassID != cur.ClassID
+		// 省略目标只表示保留；改班仍须保证保留的个体目标属于新班。
+		// 班级未变时不重校验历史目标，避免转班/离园后连结束任务都被挡住。
+		if targetStudentID > 0 && (targetChanged || classChanged) {
+			if err := validateTargetStudent(ctx, tx, kindergartenID, req.ClassID, targetStudentID); err != nil {
 				return err
 			}
 		}
