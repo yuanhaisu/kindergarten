@@ -210,8 +210,8 @@ func AppendTaskCheckInRevision(ctx context.Context, db *gorm.DB, revision *domai
 			return false, errors.New("submitted/resubmitted revision must not carry an old response snapshot")
 		}
 	case domain.TaskCheckInRevisionModified, domain.TaskCheckInRevisionWithdrawn:
-		if revision.ResponseID > 0 && revision.ResponseSnapshot == nil {
-			return false, errors.New("modified/withdrawn revision must snapshot the removed response")
+		if revision.ResponseID > 0 && (revision.ResponseSnapshot == nil || revision.SupplementsSnapshot == nil) {
+			return false, errors.New("modified/withdrawn revision must snapshot the removed response and supplements")
 		}
 		if revision.ResponseID == 0 && (revision.ResponseSnapshot != nil || len(revision.SupplementsSnapshot) != 0) {
 			return false, errors.New("revision snapshot requires a removed response id")

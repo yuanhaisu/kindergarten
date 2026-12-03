@@ -354,6 +354,27 @@ func TestTaskCheckinC5T2RevisionRejectsInvalidEventSnapshot(t *testing.T) {
 	assert.Error(t, err, "submitted 不得携带被移出的旧主回应")
 	assert.False(t, inserted)
 
+	for _, tc := range []struct {
+		name      string
+		eventType string
+		snapshot  *domain.TaskResponseSnapshot
+	}{
+		{name: "modified missing response snapshot", eventType: domain.TaskCheckInRevisionModified},
+		{name: "modified missing supplements snapshot", eventType: domain.TaskCheckInRevisionModified, snapshot: &domain.TaskResponseSnapshot{ID: 99}},
+		{name: "withdrawn missing response snapshot", eventType: domain.TaskCheckInRevisionWithdrawn},
+		{name: "withdrawn missing supplements snapshot", eventType: domain.TaskCheckInRevisionWithdrawn, snapshot: &domain.TaskResponseSnapshot{ID: 99}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inserted, err := repository.AppendTaskCheckInRevision(ctx, f.db, &domain.TaskCheckInRevision{
+				KindergartenID: testC5T1KG, TaskID: task.ID, CheckInID: checkinID, StudentID: testC5T1ChildA,
+				Version: 2, Content: "非法快照", ResponseID: 99, ResponseSnapshot: tc.snapshot,
+				EventType: tc.eventType, ActorUserID: testC5T1Parent, EventAt: time.Now(),
+			})
+			assert.Error(t, err, "modified/withdrawn 移出主回应时必须同时保留主回应与补充回应快照")
+			assert.False(t, inserted)
+		})
+	}
+
 	inserted, err = repository.AppendTaskCheckInRevision(ctx, f.db, &domain.TaskCheckInRevision{
 		KindergartenID: testC5T1KG, TaskID: task.ID, CheckInID: checkinID, StudentID: testC5T1ChildA,
 		Version: 2, Content: "非法事件", EventType: "unknown", ActorUserID: testC5T1Parent, EventAt: time.Now(),
