@@ -3160,6 +3160,7 @@ func (s *ParentPortalService) unreadSupplementTaskIDs(
 		Joins("INNER JOIN task_responses AS r ON r.id = s.response_id AND r.deleted_at IS NULL").
 		Joins("LEFT JOIN task_read_marks AS m ON m.task_id = c.task_id AND m.user_id = ? AND m.student_id = c.student_id AND m.deleted_at IS NULL", pc.UserID).
 		Where("s.deleted_at IS NULL AND c.task_id IN ? AND c.student_id = ?", taskIDs, pc.CurrentStudent.ID).
+		Where("c.response_id <> 0 AND r.id > c.response_id").
 		Where("(m.last_read_at IS NULL OR r.created_at >= m.last_read_at)").
 		Group("c.task_id").
 		Pluck("c.task_id", &ids).Error
@@ -3197,7 +3198,7 @@ func (s *ParentPortalService) taskSupplementsForStudent(ctx context.Context, tas
 		Joins("INNER JOIN task_check_ins AS c ON c.id = s.check_in_id AND c.deleted_at IS NULL").
 		Joins("INNER JOIN task_responses AS r ON r.id = s.response_id AND r.deleted_at IS NULL").
 		Where("c.task_id = ? AND c.student_id = ? AND c.response_id <> 0", taskID, studentID).
-		Where("s.deleted_at IS NULL").
+		Where("s.deleted_at IS NULL AND r.id > c.response_id").
 		Order("s.created_at ASC, s.id ASC").Scan(&rows).Error; err != nil {
 		return nil, err
 	}
@@ -3368,18 +3369,19 @@ func (s *ParentPortalService) CheckinHistory(ctx context.Context, pc *ParentPort
 
 // ==================== 公开申请 / 取消 / 班级公开墙 ====================
 
-// lockCheckinForPublic 家长公开写路径的公共前置：定位 → 锁任务行 → 锁提交行 → 归属校验。
-//
-// 锁序固定为 parent_tasks → task_check_ins（handoff §12.2）：反过来会与
-// deleteTaskCascade 的「锁回应 → 删 checkin」形成反序死锁。
-//
-// 这里刻意**不套** taskScopeQuery：
-//   - 归属由「提交属于当前孩子」判定，已经足够（跨家庭 403）；
-//   - 套上任务可见范围后，孩子转班会让原班级任务不再匹配，家长连自己的
-//     内容都撤不下来，而内容仍留在原班级墙上——同意无法撤回。
-//
-// 「任务是否还能公开」只在申请时校验（见 RequestPublicCheckin）；取消/撤回永远可用。
-func (s *ParentPortalService) lockCheckinForPublic(ctx context.Context, tx *gorm.DB, pc *ParentPortalContext, checkinID uint64) (*domain.ParentTask, *domain.TaskCheckIn, *checkinLocate, error) {
+// lockCheckinForParentWrite 是家长提交写路径的公共前置：定位 → 锁任务行 → 锁提交行。
+// scope 为空时只按园所收窄（公开取消允许转班后撤回）；C5 写路径传 taskScopeQuery，
+// 额外要求任务对当前孩子仍可见。锁序固定为 parent_tasks → task_check_ins。
+func lockCheckinForParentWrite(
+	ctx context.Context,
+	tx *gorm.DB,
+	pc *ParentPortalContext,
+	checkinID uint64,
+	scope func(*gorm.DB) *gorm.DB,
+) (*domain.ParentTask, *domain.TaskCheckIn, *checkinLocate, error) {
+	if pc.CurrentStudent == nil {
+		return nil, nil, nil, ErrParentInvalidParams
+	}
 	loc, err := locateCheckin(ctx, tx, checkinID)
 	if err != nil {
 		if errors.Is(err, errTaskNotFound) {
@@ -3387,11 +3389,18 @@ func (s *ParentPortalService) lockCheckinForPublic(ctx context.Context, tx *gorm
 		}
 		return nil, nil, nil, err
 	}
+	if loc.KindergartenID != pc.KindergartenID {
+		return nil, nil, nil, ErrParentNotFound
+	}
 	if loc.StudentID != pc.CurrentStudent.ID {
 		return nil, nil, nil, ErrParentForbidden
 	}
+	query := tx
+	if scope != nil {
+		query = scope(tx)
+	}
 	var t domain.ParentTask
-	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+	if err := query.Clauses(clause.Locking{Strength: "UPDATE"}).
 		Where("id = ? AND kindergarten_id = ?", loc.TaskID, pc.KindergartenID).First(&t).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil, nil, ErrParentNotFound
@@ -3408,6 +3417,12 @@ func (s *ParentPortalService) lockCheckinForPublic(ctx context.Context, tx *gorm
 		return nil, nil, nil, err
 	}
 	return &t, &c, loc, nil
+}
+
+// lockCheckinForPublic 刻意不套 taskScopeQuery：孩子转班后仍必须能撤下自己的公开内容。
+// 「任务是否还能公开」只在申请时校验；取消/撤回永远可用。
+func (s *ParentPortalService) lockCheckinForPublic(ctx context.Context, tx *gorm.DB, pc *ParentPortalContext, checkinID uint64) (*domain.ParentTask, *domain.TaskCheckIn, *checkinLocate, error) {
+	return lockCheckinForParentWrite(ctx, tx, pc, checkinID, nil)
 }
 
 // RequestPublicCheckin 家长申请把这条提交公开到班级墙。

@@ -855,9 +855,10 @@ type checkinLocate struct {
 	TaskID         uint64 `gorm:"column:task_id"`
 	StudentID      uint64 `gorm:"column:student_id"`
 	StudentClassID uint64 `gorm:"column:student_class_id"`
+	KindergartenID uint64 `gorm:"column:kindergarten_id"`
 }
 
-// locateCheckin 用**非锁定读**拿到提交的 task_id / student_id / 学生当前班级。
+// locateCheckin 用**非锁定读**拿到提交的 task_id / student_id / 任务园所 / 学生当前班级。
 //
 // 这里刻意不用 FOR UPDATE：公开相关的写路径必须以 parent_tasks 行作为第一把锁
 // （见 handoff §12.2），而按 checkin_id 进来的请求事先不知道 task_id。
@@ -869,7 +870,8 @@ type checkinLocate struct {
 func locateCheckin(ctx context.Context, tx *gorm.DB, checkinID uint64) (*checkinLocate, error) {
 	var row checkinLocate
 	if err := tx.WithContext(ctx).Table("task_check_ins AS c").
-		Select("c.task_id, c.student_id, COALESCE(s.class_id, 0) AS student_class_id").
+		Select("c.task_id, c.student_id, t.kindergarten_id, COALESCE(s.class_id, 0) AS student_class_id").
+		Joins("INNER JOIN parent_tasks AS t ON t.id = c.task_id AND t.deleted_at IS NULL").
 		Joins("LEFT JOIN students AS s ON s.id = c.student_id AND s.deleted_at IS NULL").
 		Where("c.id = ? AND c.deleted_at IS NULL", checkinID).
 		Take(&row).Error; err != nil {

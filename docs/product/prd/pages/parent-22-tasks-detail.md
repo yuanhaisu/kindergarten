@@ -107,18 +107,23 @@
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
 | 任务详情 | `GET /parent/tasks/:id?student_id` | `title,description,requirements,frequency,start_date,end_date,status,current_checkin,responses,supplements,has_unread_supplement` | 部分 |
-| 提交 | `POST /parent/tasks/:id/checkin?student_id` | `content,media_file_id` → `id,message,created_at` | 已有 |
+| 提交 | `POST /parent/tasks/:id/checkin?student_id` | `content,media_file_id` → `id,message,created_at` | 已有；legacy 行为不变 |
+| 修改提交 | `PUT /parent/tasks/checkins/:checkin_id?student_id` | `content,media_file_id?,version` → 当前提交摘要 | C5-T3 已落地；UI 后续 |
+| 撤回提交 | `DELETE /parent/tasks/checkins/:checkin_id?student_id&version=` | 当前版本 → `withdrawn_at,already_withdrawn` | C5-T3 已落地；UI 后续 |
+| 重新提交 | `POST /parent/tasks/checkins/:checkin_id/resubmit?student_id` | `content,media_file_id?,version` → 当前提交摘要 | C5-T3 已落地；UI 后续 |
 | 提交历史 | `GET /parent/tasks/:id/checkin-history` | 历史提交 | 部分；设计只显示最近一条 + 历史回应 |
 | 清补充未读 | `POST /parent/tasks/:id/read` | `last_read_at` | 已有 |
 | 回应反馈 | `POST /parent/tasks/responses/:response_id/reaction` | `my_reaction` | 设计未展示；A 不使用 |
 | 公开申请 | `POST /parent/tasks/checkins/:checkin_id/public-request` | `public_status` | A 不使用 |
 
+**C5 后端进展**：
+
+- **C5-T1 已落地（#278）**：家长详情返回 `allow_late_submission`，提交判定复用有效结束公式；补交提交日期、当前周期与老师 period/pending/汇总回应一致，once 补交在读侧不按日期区间过滤（TC-NEW-TSK-0147/0148/0149/0152/0159）。
+- **C5-T2 底座已落地（#279）**：当前提交具备 `version` / `withdrawn_at`；首次提交与后续版本变化共用 append-only `task_checkin_revisions`，历史保存当时主回应与补充回应快照，存量提交由 00017 回填（TC-NEW-TSK-0168–0178）。
+- **C5-T3 写接口已落地（#280）**：`PUT /checkins/:id`、`DELETE /checkins/:id?version=`、`POST /checkins/:id/resubmit` 仅服务记录型任务；版本冲突/跨周期/状态冲突 409，媒体三态与 image-only 校验 422，共同家长记录真实 actor；修改/撤回/重交与 revision 同事务，老师单条/批量/补充回应拒绝 withdrawn。T4 读字段/历史 UI 与 T6 页面交互仍待实现（TC-NEW-TSK-0179–0188）。
+
 **缺口**：
 
-- `[GAP]` **修改提交无端点**：设计 `edit` / `waiting-edited`；契约只有 `POST /checkin`，没有 `PUT /checkins/:id` 或 update 语义。需契约 delta。
-- `[GAP]` **撤回提交无端点**：设计 `withdrawn`；契约没有 delete/withdraw。需契约 delta。
-- **C5-T1 已落地（#278）**：家长详情返回 `allow_late_submission`，提交判定复用有效结束公式；补交提交日期、当前周期与老师 period/pending/汇总回应一致，once 补交在读侧不按日期区间过滤（TC-NEW-TSK-0147/0148/0149/0152/0159）。
-- **C5-T2 底座已落地（#279）**：当前提交具备 `version` / `withdrawn_at`；首次提交与后续版本变化共用 append-only `task_checkin_revisions`，历史保存当时主回应与补充回应快照，存量提交由 00017 回填。HTTP 历史接口、家长修改/撤回/重交与 UI 仍由后续切片实现（TC-NEW-TSK-0168–0177）。
 - `[GAP]` **任务老师**：设计任务卡显示「王老师」；详情无任务级 teacher/creator。
 - `[GAP]` **主回应未读**：设计「1 条新回应」；契约只有 `has_unread_supplement`。
 - `[GAP]` **已修改/历史回应 HTTP 与 UI**：C5-T2 已提供版本表和回应快照底座；契约 `current_checkin` 仍未返回版本/撤回字段，`responses` 不区分历史版本，需后续切片补 HTTP 与展示。
@@ -142,12 +147,12 @@
 
 | 编号 | 问题 | 影响 | 建议 |
 |---|---|---|---|
-| Q1 | 修改提交 | 核心闭环 | 契约补 update checkin（截止前） |
-| Q2 | 撤回提交 | 核心闭环 | 契约补 withdraw/delete checkin |
+| Q1 | 修改提交（C5-T3 已完成） | 核心闭环 | `PUT /parent/tasks/checkins/:checkin_id` 已落地，待 T4/T6 接 UI |
+| Q2 | 撤回提交（C5-T3 已完成） | 核心闭环 | `DELETE /parent/tasks/checkins/:checkin_id?version=` 已落地，待 T4/T6 接 UI |
 | Q3 | 补交（C5-T1 已决定/已完成） | 已结束任务 | `allow_late_submission` 已落地，无需重复补契约 |
 | Q4 | 任务老师 | 任务卡 | 契约补 `creator.nickname` |
 | Q5 | 主回应未读 | 红点 | 补 `has_unread_response` / last_read_at |
-| Q6 | 历史版本 | 修改后旧回应 | 补 `updated_at` / version 或历史表 |
+| Q6 | 历史版本 | 修改后旧回应 | C5-T2 版本/快照底座与 C5-T3 写历史已落地；待 T4 历史 HTTP/UI |
 | Q7 | 404 映射 | 错误态 | 明确 404 → missing 文案 |
 
 ## 11. 证据

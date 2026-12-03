@@ -4431,7 +4431,7 @@ func (s *TeacherPortalService) taskSupplementsForCheckins(ctx context.Context, c
 		Select("s.response_id, s.check_in_id, c.response_id AS main_id, r.ritual, r.sticker_key, r.content, r.media_url, r.created_at").
 		Joins("INNER JOIN task_check_ins AS c ON c.id = s.check_in_id AND c.deleted_at IS NULL").
 		Joins("INNER JOIN task_responses AS r ON r.id = s.response_id AND r.deleted_at IS NULL").
-		Where("s.check_in_id IN ? AND s.deleted_at IS NULL", checkinIDs).
+		Where("s.check_in_id IN ? AND s.deleted_at IS NULL AND c.response_id <> 0 AND r.id > c.response_id", checkinIDs).
 		Order("s.created_at ASC, s.id ASC").
 		Scan(&rows).Error; err != nil {
 		return nil, err
@@ -4578,14 +4578,16 @@ func (s *TeacherPortalService) RespondTask(ctx context.Context, tc *TeacherPorta
 			return err
 		}
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("id = ? AND task_id = ? AND response_id = 0", checkinID, taskID).
+			Where("id = ? AND task_id = ? AND response_id = 0 AND withdrawn_at IS NULL", checkinID, taskID).
 			First(&checkin).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				// 区分「提交不存在」与「已被别的回应关闭」：后者是可重试冲突（409），
+				// 区分「提交不存在」与「已被别的回应关闭/已被家长撤回」：后者是可重试冲突（409），
 				// 不能报成参数无效（422）。
 				var exists domain.TaskCheckIn
-				if e2 := tx.Where("id = ? AND task_id = ?", checkinID, taskID).First(&exists).Error; e2 == nil && exists.ResponseID != 0 {
-					return ErrTaskRespondConflict
+				if e2 := tx.Where("id = ? AND task_id = ?", checkinID, taskID).First(&exists).Error; e2 == nil {
+					if exists.WithdrawnAt != nil || exists.ResponseID != 0 {
+						return ErrTaskRespondConflict
+					}
 				}
 				return ErrTeacherInvalidParams
 			}
@@ -4599,7 +4601,7 @@ func (s *TeacherPortalService) RespondTask(ctx context.Context, tc *TeacherPorta
 		if err := tx.Create(&response).Error; err != nil {
 			return err
 		}
-		res := tx.Model(&domain.TaskCheckIn{}).Where("id = ? AND response_id = 0", checkinID).Update("response_id", response.ID)
+		res := tx.Model(&domain.TaskCheckIn{}).Where("id = ? AND response_id = 0 AND withdrawn_at IS NULL", checkinID).Update("response_id", response.ID)
 		if res.Error != nil {
 			return res.Error
 		}
@@ -4685,12 +4687,22 @@ func (s *TeacherPortalService) BatchRespondTask(ctx context.Context, tc *Teacher
 		periodStart, periodEnd = taskPeriodRange(&lockedTask, time.Now())
 		var rows []domain.TaskCheckIn
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("task_id = ? AND response_id = 0 AND date >= ? AND date <= ?",
+			Where("task_id = ? AND response_id = 0 AND withdrawn_at IS NULL AND date >= ? AND date <= ?",
 				taskID, periodStart.Format("2006-01-02"), periodEnd.Format("2006-01-02")).
 			Find(&rows).Error; err != nil {
 			return err
 		}
 		if len(rows) == 0 {
+			var withdrawn int64
+			if err := tx.Model(&domain.TaskCheckIn{}).
+				Where("task_id = ? AND withdrawn_at IS NOT NULL AND date >= ? AND date <= ?",
+					taskID, periodStart.Format("2006-01-02"), periodEnd.Format("2006-01-02")).
+				Count(&withdrawn).Error; err != nil {
+				return err
+			}
+			if withdrawn > 0 {
+				return ErrTaskRespondConflict
+			}
 			return errTaskBatchNothingPending
 		}
 		response = domain.TaskResponse{
@@ -4703,7 +4715,7 @@ func (s *TeacherPortalService) BatchRespondTask(ctx context.Context, tc *Teacher
 			return err
 		}
 		for _, r := range rows {
-			res := tx.Model(&domain.TaskCheckIn{}).Where("id = ? AND response_id = 0", r.ID).Update("response_id", response.ID)
+			res := tx.Model(&domain.TaskCheckIn{}).Where("id = ? AND response_id = 0 AND withdrawn_at IS NULL", r.ID).Update("response_id", response.ID)
 			if res.Error != nil || res.RowsAffected == 0 {
 				// 0 行更新说明已被其他事务关闭：计入失败项，不能静默算成功。
 				failed = append(failed, r.ID)
@@ -4799,6 +4811,9 @@ func (s *TeacherPortalService) SupplementResponse(ctx context.Context, tc *Teach
 				return ErrTeacherInvalidParams
 			}
 			return err
+		}
+		if checkin.WithdrawnAt != nil {
+			return ErrTaskRespondConflict
 		}
 		if checkin.ResponseID == 0 {
 			return ErrTaskSupplementForbidden
