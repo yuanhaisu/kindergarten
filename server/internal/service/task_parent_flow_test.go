@@ -126,8 +126,8 @@ func TestParentCheckinFrequencyRules(t *testing.T) {
 	_, err = f.svcP.CheckinTask(ctx, f.pcA1, daily, "第二次", 0)
 	assert.ErrorIs(t, err, ErrParentInvalidParams)
 
-	// weekly：3 天前已提交（滚动 7 天内）→ 拒绝
-	weeklyIn := f.rawTask(t, testB3Class, 0, "B3 每周窗口内", string(domain.TaskFrequencyWeekly), 0, 6)
+	// weekly：任务开始日必须早于历史提交，否则 taskPeriodRange 会按任务开始日钳制周期。
+	weeklyIn := f.rawTask(t, testB3Class, 0, "B3 每周窗口内", string(domain.TaskFrequencyWeekly), -6, 6)
 	threeAgo := f.day(-3)
 	require.NoError(t, f.db.Create(&domain.TaskCheckIn{
 		TaskID: weeklyIn.ID, StudentID: testB3StudentA1, UserID: testB3ParentA,
@@ -140,7 +140,7 @@ func TestParentCheckinFrequencyRules(t *testing.T) {
 	assert.ErrorIs(t, err, ErrParentInvalidParams)
 
 	// weekly：8 天前已提交（滚动窗口外）→ 允许
-	weeklyOut := f.rawTask(t, testB3Class, 0, "B3 每周窗口外", string(domain.TaskFrequencyWeekly), 0, 6)
+	weeklyOut := f.rawTask(t, testB3Class, 0, "B3 每周窗口外", string(domain.TaskFrequencyWeekly), -6, 6)
 	eightAgo := f.day(-8)
 	require.NoError(t, f.db.Create(&domain.TaskCheckIn{
 		TaskID: weeklyOut.ID, StudentID: testB3StudentA1, UserID: testB3ParentA,
