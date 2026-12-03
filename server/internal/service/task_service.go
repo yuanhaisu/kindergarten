@@ -411,20 +411,21 @@ func (s *TaskService) ListPublicCheckins(
 // 管理端创建的是**独立任务**：activity_id 只能由 /admin/task-activities 生成，
 // 这里收到非空值直接拒绝（decision §20.7-4）——静默忽略会让调用方以为分组成功。
 type CreateTaskReq struct {
-	Title               string `json:"title" binding:"required,max=200"`
-	Description         string `json:"description"`
-	LearningLink        string `json:"learning_link"`
-	ClassID             uint64 `json:"class_id" binding:"required"`
-	TargetStudentID     uint64 `json:"target_student_id"`
-	Frequency           string `json:"frequency" binding:"required"`
-	StartDate           string `json:"start_date" binding:"required"`
-	EndDate             string `json:"end_date" binding:"required"`
-	AllowPublic         bool   `json:"allow_public"`
-	AllowLateSubmission bool   `json:"allow_late_submission"`
-	RecognitionRitual   string `json:"recognition_ritual"`
-	StarScope           string `json:"star_scope"`
-	StarGoal            int    `json:"star_goal"`
-	ActivityID          string `json:"activity_id"`
+	Title               string   `json:"title" binding:"required,max=200"`
+	Description         string   `json:"description"`
+	Requirements        []string `json:"requirements"`
+	LearningLink        string   `json:"learning_link"`
+	ClassID             uint64   `json:"class_id" binding:"required"`
+	TargetStudentID     uint64   `json:"target_student_id"`
+	Frequency           string   `json:"frequency" binding:"required"`
+	StartDate           string   `json:"start_date" binding:"required"`
+	EndDate             string   `json:"end_date" binding:"required"`
+	AllowPublic         bool     `json:"allow_public"`
+	AllowLateSubmission bool     `json:"allow_late_submission"`
+	RecognitionRitual   string   `json:"recognition_ritual"`
+	StarScope           string   `json:"star_scope"`
+	StarGoal            int      `json:"star_goal"`
+	ActivityID          string   `json:"activity_id"`
 }
 
 // resolveTaskRitual 空值取任务默认仪式；创建默认贴纸，更新保留原值（空仍为空）。
@@ -506,6 +507,17 @@ func (s *TaskService) CreateTask(
 		// D15：学习关联必填。管理端与老师端同一口径，否则家长看到的任务没有学习关联。
 		return nil, errors.New("BAD_LEARNING_LINK")
 	}
+	if err := validateTaskRequirements(req.Requirements); err != nil {
+		return nil, err
+	}
+	requirements := req.Requirements
+	if requirements == nil {
+		requirements = []string{}
+	}
+	requirementsJSON, err := json.Marshal(requirements)
+	if err != nil {
+		return nil, err
+	}
 	ok, err := s.tasks.ClassBelongsToKindergarten(ctx, kindergartenID, req.ClassID)
 	if err != nil {
 		return nil, err
@@ -540,6 +552,7 @@ func (s *TaskService) CreateTask(
 		TargetStudentID:     req.TargetStudentID,
 		Title:               strings.TrimSpace(req.Title),
 		Description:         strings.TrimSpace(req.Description),
+		Requirements:        string(requirementsJSON),
 		LearningLink:        strings.TrimSpace(req.LearningLink),
 		Frequency:           freq,
 		StartDate:           sd,
@@ -601,7 +614,7 @@ type UpdateTaskReq struct {
 // UpdateTask 管理端编辑任务。
 //
 // 规则与老师端 UpdateTask 共用 task_rules.go（C5-T1）：有提交后只允许
-// description/allow_public/allow_late_submission；关公开必须在同一事务里撤销公开。
+// description/requirements/allow_public/allow_late_submission；关公开必须在同一事务里撤销公开。
 func (s *TaskService) UpdateTask(
 	ctx context.Context,
 	kindergartenID, adminUserID, taskID uint64,

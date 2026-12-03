@@ -97,6 +97,10 @@
           <el-descriptions-item label="班级">{{ detail.class_name || '—' }}</el-descriptions-item>
           <el-descriptions-item label="学习关联">{{ detail.learning_link || '—' }}</el-descriptions-item>
           <el-descriptions-item label="说明">{{ detail.description || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="提交要求">
+            {{ detail.requirements.length ? detail.requirements.join('；') : '—' }}
+          </el-descriptions-item>
+          <el-descriptions-item label="补交规则">{{ detail.allow_late_submission ? '截止后允许补交' : '截止后不可补交' }}</el-descriptions-item>
           <el-descriptions-item label="频率">{{ detail.frequency_label }}</el-descriptions-item>
           <el-descriptions-item label="起止日期">{{ detail.start_date }} ~ {{ detail.end_date }}</el-descriptions-item>
           <el-descriptions-item label="状态">
@@ -207,6 +211,17 @@
         <el-form-item label="说明">
           <el-input v-model="form.description" type="textarea" :rows="3" placeholder="给家长的任务说明" />
         </el-form-item>
+        <el-form-item label="提交要求">
+          <el-select
+            v-model="form.requirements"
+            multiple
+            filterable
+            allow-create
+            default-first-option
+            placeholder="输入后回车添加，每条为一个提交要求"
+            class="w-full"
+          />
+        </el-form-item>
         <el-form-item label="学习关联" required>
           <el-input v-model="form.learning_link" maxlength="200" show-word-limit :disabled="contentLocked" placeholder="例如：延续本周班级的春天主题" />
         </el-form-item>
@@ -303,6 +318,10 @@
         <el-form-item label="允许公开">
           <el-switch v-model="form.allow_public" />
           <span class="ml-2 text-xs text-text-hint">开启后老师可把提交推送到班级公开墙</span>
+        </el-form-item>
+        <el-form-item label="允许补交">
+          <el-switch v-model="form.allow_late_submission" />
+          <span class="ml-2 text-xs text-text-hint">截止后仍可提交；任务已结束时始终不可补交</span>
         </el-form-item>
         <el-form-item v-if="mode === 'edit-task'" label="任务状态">
           <el-radio-group v-model="taskStatus">
@@ -560,20 +579,7 @@ const activityStatusMixed = ref(false)
 /** 打开弹窗时的任务详情：只用于展示与星罐口径判断，差异判定见 formBaseline */
 const originalDetail = ref<TaskDetail | null>(null)
 /** 打开弹窗时**归一后**的表单快照：编辑提交体按它做差异判定 */
-type FormBaseline = {
-  title: string
-  description: string
-  learning_link: string
-  class_id: number
-  frequency: TaskFrequency
-  start_date: string
-  end_date: string
-  recognition_ritual: TaskRitual
-  star_scope: TaskStarScope
-  star_goal: number
-  allow_public: boolean
-  status: number
-}
+type FormBaseline = TaskFormSnapshot
 const formBaseline = ref<FormBaseline | null>(null)
 /** 独立任务的状态（活动任务的状态走活动端点整组改） */
 const taskStatus = ref(1)
@@ -597,6 +603,8 @@ const form = reactive({
   star_scope: 'task' as TaskStarScope,
   star_goal: 10,
   allow_public: false,
+  requirements: [] as string[],
+  allow_late_submission: false,
 })
 
 const dialogTitle = computed(() => {
@@ -706,6 +714,8 @@ function resetForm() {
     star_scope: 'task',
     star_goal: 10,
     allow_public: false,
+    requirements: [],
+    allow_late_submission: false,
   })
   starJars.value = {}
   structureLocked.value = false
@@ -748,6 +758,8 @@ function fillFromDetail(detailData: TaskDetail) {
   form.star_scope = snap.star_scope
   form.star_goal = snap.star_goal
   form.allow_public = snap.allow_public
+  form.requirements = [...snap.requirements]
+  form.allow_late_submission = snap.allow_late_submission
   taskStatus.value = snap.status
   previouslyPublic.value = snap.allow_public
 }
@@ -758,7 +770,7 @@ function fillFromDetail(detailData: TaskDetail) {
  * 后端对指针字段是「缺省 = 保留原值」，`star_goal` / `target_student_id` 又用
  * 「出现非 null 就当作改动」判定（0 是合法业务值）。一律回传会让「只改标题」
  * 撞上历史脏数据校验；有提交时更严重——`taskSafeEditableFields` 只放行
- * title/description/learning_link/allow_public，回传任何结构键都会 422。
+ * description/requirements/allow_public/allow_late_submission，回传任何结构键都会 422。
  * 因此基准是**打开弹窗时归一后的表单快照**，不是后端原值。
  */
 function buildUpdateBody(): TaskUpdateBody {
@@ -775,6 +787,8 @@ function buildUpdateBody(): TaskUpdateBody {
     star_scope: form.star_scope,
     star_goal: form.star_goal,
     allow_public: form.allow_public,
+    requirements: form.requirements,
+    allow_late_submission: form.allow_late_submission,
     status: taskStatus.value,
   }
   if (!origin) {
@@ -954,6 +968,8 @@ async function submitForm() {
           ...starFields,
           description: form.description,
           allow_public: allowPublic,
+          requirements: form.requirements,
+          allow_late_submission: form.allow_late_submission,
           class_id: form.class_ids[0],
         })
         // 通知失败不回滚任务（D9），但必须让管理员看到，否则「家长没收到」无从追查
@@ -969,6 +985,8 @@ async function submitForm() {
           ...starFields,
           description: form.description,
           allow_public: allowPublic,
+          requirements: form.requirements,
+          allow_late_submission: form.allow_late_submission,
           class_ids: form.class_ids,
         })
         ElMessage.success(
@@ -1013,6 +1031,8 @@ async function submitActivityEdit() {
         description: form.description,
         learning_link: form.learning_link,
         allow_public: nextAllowPublic,
+        requirements: form.requirements,
+        allow_late_submission: form.allow_late_submission,
         status: activityStatus.value,
       },
       {

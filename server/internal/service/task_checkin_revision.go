@@ -142,7 +142,7 @@ func (s *TeacherPortalService) ListCheckinRevisionHistory(
 }
 
 // captureTaskCheckInResponseSnapshot 在修改/撤回移出当前主回应前调用。
-// 补充关系只保留当前主回应之后的边界，避免旧版本补充在新回应下重复展开。
+// 补充关系只保留主回应之后的严格 id 边界，避免同毫秒旧版本补充在新回应下重复展开。
 func captureTaskCheckInResponseSnapshot(
 	ctx context.Context,
 	db *gorm.DB,
@@ -163,7 +163,7 @@ func captureTaskCheckInResponseSnapshot(
 	if err := db.WithContext(ctx).Table("task_responses AS r").
 		Select("r.id, r.teacher_id, r.ritual, r.sticker_key, r.content, r.media_file_id, r.media_url, r.response_type, r.period_start, r.period_end, r.created_at").
 		Joins("INNER JOIN task_response_supplements AS s ON s.response_id = r.id AND s.deleted_at IS NULL").
-		Where("s.check_in_id = ? AND r.deleted_at IS NULL AND r.created_at >= ?", checkin.ID, response.CreatedAt).
+		Where("s.check_in_id = ? AND r.deleted_at IS NULL AND r.id > ?", checkin.ID, response.ID).
 		Order("r.created_at ASC, r.id ASC").Scan(&supplements).Error; err != nil {
 		return nil, nil, err
 	}

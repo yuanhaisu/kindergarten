@@ -124,7 +124,8 @@ type TaskResponseSnapshot struct {
 }
 
 // TaskCheckInRevision 提交版本历史。除任务删除/租户留存清理外只允许追加，
-// 不提供更新入口；(check_in_id, version) 由数据库唯一键兜底。
+// 不提供更新入口；账号合并仅可纠正 actor_user_id 归属，事件内容不可覆盖。
+// (check_in_id, version) 由数据库唯一键兜底。
 type TaskCheckInRevision struct {
 	BaseModel
 	KindergartenID      uint64                 `json:"kindergarten_id" gorm:"not null;index"`

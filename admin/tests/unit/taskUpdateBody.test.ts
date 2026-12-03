@@ -38,6 +38,8 @@ function snapshot(over: Partial<TaskFormSnapshot> = {}): TaskFormSnapshot {
     star_scope: 'task',
     star_goal: 10,
     allow_public: false,
+    requirements: ['记录一句话'],
+    allow_late_submission: false,
     status: 1,
     ...over,
   }
@@ -86,6 +88,15 @@ describe('taskFormSnapshotFromDetail', () => {
     expect(snap.recognition_ritual).toBe('sticker')
     expect(snap.star_scope).toBe('task')
   })
+
+  it('提交要求与补交开关进入编辑快照，锁定后仍可修改', () => {
+    const snap = taskFormSnapshotFromDetail(
+      detail({ requirements: ['记录一句话', '上传一张照片'], allow_late_submission: true }),
+    )
+
+    expect(snap.requirements).toEqual(['记录一句话', '上传一张照片'])
+    expect(snap.allow_late_submission).toBe(true)
+  })
 })
 
 describe('activityFormStateFromDetails', () => {
@@ -120,7 +131,7 @@ describe('task API body and response contracts', () => {
   it('创建/更新/活动请求体携带补交开关，更新体可携带 requirements', () => {
     const taskCreate: TaskCreateBody = {
       title: '任务', learning_link: '学习关联', class_id: 1, frequency: 'daily',
-      start_date: '2026-12-01', end_date: '2026-12-03', allow_late_submission: true,
+      start_date: '2026-12-01', end_date: '2026-12-03', requirements: ['记录一句话'], allow_late_submission: true,
     }
     const taskUpdate: TaskUpdateBody = {
       title: '任务', class_id: 1, frequency: 'daily', start_date: '2026-12-01', end_date: '2026-12-03',
@@ -128,14 +139,17 @@ describe('task API body and response contracts', () => {
     }
     const activityCreate: ActivityCreateBody = {
       title: '活动', learning_link: '学习关联', frequency: 'daily',
-      start_date: '2026-12-01', end_date: '2026-12-03', class_ids: [1], allow_late_submission: true,
+      start_date: '2026-12-01', end_date: '2026-12-03', class_ids: [1], requirements: ['活动要求'], allow_late_submission: true,
     }
-    const activityUpdate: ActivityUpdateBody = { allow_late_submission: false }
+    const activityUpdate: ActivityUpdateBody = { requirements: [], allow_late_submission: false }
 
+    expect(taskCreate.requirements).toEqual(['记录一句话'])
     expect(taskCreate.allow_late_submission).toBe(true)
     expect(taskUpdate.requirements).toEqual([])
     expect(taskUpdate.allow_late_submission).toBe(false)
+    expect(activityCreate.requirements).toEqual(['活动要求'])
     expect(activityCreate.allow_late_submission).toBe(true)
+    expect(activityUpdate.requirements).toEqual([])
     expect(activityUpdate.allow_late_submission).toBe(false)
   })
 
@@ -157,6 +171,8 @@ describe('lockedFieldsForTask', () => {
     expect(lock.contentLocked).toBe(true)
     expect(lock.lockReason).toContain('标题')
     expect(lock.lockReason).toContain('学习关联')
+    expect(lock.lockReason).toContain('提交要求')
+    expect(lock.lockReason).toContain('补交开关')
   })
 
   it('活动无提交：只锁结构字段，标题/学习关联仍可编辑', () => {
@@ -165,6 +181,8 @@ describe('lockedFieldsForTask', () => {
     expect(lock.contentLocked).toBe(false)
     expect(lock.lockReason).toContain('标题')
     expect(lock.lockReason).toContain('学习关联')
+    expect(lock.lockReason).toContain('提交要求')
+    expect(lock.lockReason).toContain('补交开关')
   })
 
   it('活动有提交：标题/学习关联也冻结，文案不能再说可改', () => {
@@ -172,6 +190,8 @@ describe('lockedFieldsForTask', () => {
     expect(lock.structureLocked).toBe(true)
     expect(lock.contentLocked).toBe(true)
     expect(lock.lockReason).toContain('冻结')
+    expect(lock.lockReason).toContain('提交要求')
+    expect(lock.lockReason).toContain('补交开关')
     expect(lock.lockReason).not.toContain('只能修改标题')
   })
 })
@@ -193,6 +213,15 @@ describe('buildActivityUpdateBody', () => {
   })
 
   it('没有变化时发送空对象', () => {
+    expect(buildActivityUpdateBody(snapshot(), snapshot())).toEqual({})
+  })
+
+  it('活动提交要求与补交开关按差异发送，空数组可清空要求', () => {
+    const body = buildActivityUpdateBody(
+      snapshot({ requirements: [], allow_late_submission: true }),
+      snapshot({ requirements: ['活动要求'], allow_late_submission: false }),
+    )
+    expect(body).toEqual({ requirements: [], allow_late_submission: true })
     expect(buildActivityUpdateBody(snapshot(), snapshot())).toEqual({})
   })
 })
@@ -293,5 +322,18 @@ describe('buildTaskUpdateBody', () => {
     )
 
     expect(body.description).toBe('')
+  })
+
+  it('提交要求与补交开关只在变化时发送，清空要求也要显式传空数组', () => {
+    const changed = buildTaskUpdateBody(
+      snapshot({ requirements: [], allow_late_submission: true }),
+      snapshot({ requirements: ['记录一句话'], allow_late_submission: false }),
+    )
+    expect(changed.requirements).toEqual([])
+    expect(changed.allow_late_submission).toBe(true)
+
+    const unchanged = buildTaskUpdateBody(snapshot(), snapshot())
+    expect('requirements' in unchanged).toBe(false)
+    expect('allow_late_submission' in unchanged).toBe(false)
   })
 })

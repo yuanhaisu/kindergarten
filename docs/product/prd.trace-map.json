@@ -209,7 +209,8 @@
         "TC-NEW-TSK-0174",
         "TC-NEW-TSK-0175",
         "TC-NEW-TSK-0176",
-        "TC-NEW-TSK-0177"
+        "TC-NEW-TSK-0177",
+        "TC-NEW-TSK-0178"
       ]
     },
     "parent/25-class": {
@@ -374,7 +375,8 @@
         "TC-NEW-TSK-0174",
         "TC-NEW-TSK-0175",
         "TC-NEW-TSK-0176",
-        "TC-NEW-TSK-0177"
+        "TC-NEW-TSK-0177",
+        "TC-NEW-TSK-0178"
       ]
     },
     "teacher/10a-tasks-create": {

@@ -147,12 +147,14 @@ func TestTaskCheckinC5T2ResponseSnapshotIsolation(t *testing.T) {
 	checkinID := out["id"].(uint64)
 
 	oldMain := domain.TaskResponse{
+		BaseModel:      domain.BaseModel{CreatedAt: time.Date(2026, 12, 3, 10, 0, 0, 100000000, shanghaiLoc())},
 		KindergartenID: testC5T1KG, TaskID: task.ID, TeacherID: testC5T1Teacher,
 		Ritual: domain.TaskRitualSticker, StickerKey: "star", Content: "旧主回应",
 		ResponseType: domain.TaskResponseSingle,
 	}
 	require.NoError(t, f.db.Create(&oldMain).Error)
 	oldSupplement := domain.TaskResponse{
+		BaseModel:      domain.BaseModel{CreatedAt: oldMain.CreatedAt},
 		KindergartenID: testC5T1KG, TaskID: task.ID, TeacherID: testC5T1Teacher,
 		Ritual: domain.TaskRitualSticker, StickerKey: "flower", Content: "旧补充回应",
 		ResponseType: domain.TaskResponseSingle,
@@ -183,12 +185,14 @@ func TestTaskCheckinC5T2ResponseSnapshotIsolation(t *testing.T) {
 	require.True(t, inserted)
 
 	newMain := domain.TaskResponse{
+		BaseModel:      domain.BaseModel{CreatedAt: oldMain.CreatedAt},
 		KindergartenID: testC5T1KG, TaskID: task.ID, TeacherID: testC5T1Teacher,
 		Ritual: domain.TaskRitualSticker, StickerKey: "heart", Content: "新主回应",
 		ResponseType: domain.TaskResponseSingle,
 	}
 	require.NoError(t, f.db.Create(&newMain).Error)
 	newSupplement := domain.TaskResponse{
+		BaseModel:      domain.BaseModel{CreatedAt: oldMain.CreatedAt},
 		KindergartenID: testC5T1KG, TaskID: task.ID, TeacherID: testC5T1Teacher,
 		Ritual: domain.TaskRitualSticker, StickerKey: "star", Content: "新补充回应",
 		ResponseType: domain.TaskResponseSingle,
@@ -198,6 +202,12 @@ func TestTaskCheckinC5T2ResponseSnapshotIsolation(t *testing.T) {
 		KindergartenID: testC5T1KG, ResponseID: newSupplement.ID, CheckInID: checkinID,
 	}).Error)
 	require.NoError(t, f.db.Model(&domain.TaskCheckIn{}).Where("id = ?", checkinID).Update("response_id", newMain.ID).Error)
+
+	require.NoError(t, f.db.First(&checkin, checkinID).Error)
+	_, currentSupplements, err := captureTaskCheckInResponseSnapshot(ctx, f.db, &checkin)
+	require.NoError(t, err)
+	require.Len(t, currentSupplements, 1, "同毫秒旧补充不得混入新主回应快照")
+	assert.Equal(t, newSupplement.ID, currentSupplements[0].ID)
 
 	page, err := f.svcP.ListCheckinRevisionHistory(ctx, f.pc, checkinID, pagination.Query{})
 	require.NoError(t, err)
@@ -225,6 +235,44 @@ func TestTaskCheckinC5T2RevisionIsAppendOnly(t *testing.T) {
 	var revision domain.TaskCheckInRevision
 	require.NoError(t, f.db.Where("check_in_id = ? AND version = ?", checkinID, 1).First(&revision).Error)
 	assert.Equal(t, "不可覆盖", revision.Content)
+}
+
+func TestTaskCheckinC5T2RevisionRejectsDeleteAndReplace(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		run  func(*gorm.DB, uint64) error
+	}{
+		{
+			name: "delete",
+			run: func(db *gorm.DB, id uint64) error {
+				return db.Exec("DELETE FROM task_checkin_revisions WHERE id = ?", id).Error
+			},
+		},
+		{
+			name: "replace",
+			run: func(db *gorm.DB, id uint64) error {
+				return db.Exec("REPLACE INTO task_checkin_revisions SELECT * FROM task_checkin_revisions WHERE id = ?", id).Error
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := setupC5T1(t)
+			ctx := context.Background()
+			task := f.createTeacherTask(t, 0, nil, -1, 3)
+			out, err := f.svcP.CheckinTask(ctx, f.pc, task.ID, "不可删除", 0)
+			require.NoError(t, err)
+			checkinID := out["id"].(uint64)
+
+			var revision domain.TaskCheckInRevision
+			require.NoError(t, f.db.Where("check_in_id = ? AND version = 1", checkinID).First(&revision).Error)
+			err = tc.run(f.db, revision.ID)
+			assert.ErrorContains(t, err, "task_checkin_revisions is append-only")
+
+			var retained domain.TaskCheckInRevision
+			require.NoError(t, f.db.First(&retained, revision.ID).Error)
+			assert.Equal(t, "不可删除", retained.Content, "历史行必须仍然存在")
+		})
+	}
 }
 
 func TestTaskCheckinC5T2RevisionRejectsInvalidEventSnapshot(t *testing.T) {
@@ -390,12 +438,22 @@ func TestTaskCheckinC5T2MigrationBackfillAndDown(t *testing.T) {
 	deleted := domain.TaskCheckIn{TaskID: task.ID, StudentID: 996405, UserID: 996402, Date: today.AddDate(0, 0, -1), Content: "已删除提交", Version: 1}
 	require.NoError(t, db.Create(&deleted).Error)
 	require.NoError(t, db.Delete(&deleted).Error)
+	sameAt := time.Date(2026, 12, 3, 10, 0, 0, 100000000, shanghaiLoc())
+	staleSupplement := domain.TaskResponse{
+		BaseModel:      domain.BaseModel{CreatedAt: sameAt},
+		KindergartenID: 996401, TaskID: task.ID, TeacherID: 996403, Ritual: domain.TaskRitualSticker,
+		StickerKey: "flower", Content: "同毫秒旧补充回应", ResponseType: domain.TaskResponseSingle,
+	}
+	require.NoError(t, db.Create(&staleSupplement).Error)
+	require.NoError(t, db.Create(&domain.TaskResponseSupplement{KindergartenID: 996401, ResponseID: staleSupplement.ID, CheckInID: active.ID}).Error)
 	response := domain.TaskResponse{
+		BaseModel:      domain.BaseModel{CreatedAt: sameAt},
 		KindergartenID: 996401, TaskID: task.ID, TeacherID: 996403, Ritual: domain.TaskRitualSticker,
 		StickerKey: "star", Content: "存量主回应", ResponseType: domain.TaskResponseSingle,
 	}
 	require.NoError(t, db.Create(&response).Error)
 	supplement := domain.TaskResponse{
+		BaseModel:      domain.BaseModel{CreatedAt: sameAt},
 		KindergartenID: 996401, TaskID: task.ID, TeacherID: 996403, Ritual: domain.TaskRitualSticker,
 		StickerKey: "flower", Content: "存量补充回应", ResponseType: domain.TaskResponseSingle,
 	}

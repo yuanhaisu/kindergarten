@@ -383,7 +383,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-10a-tasks-create.md",
-        "hash": "94cbf0a271de5962bbdb6a36bce4d4ffef22fb28aeb25fb4f3938aee499e3e29"
+        "hash": "62e801ec1e2f6f1f89f112ab57ffbb9b371bf0826fc3e7ca4c81cd865691fd6c"
       },
       "contracts": {
         "backend/api/api-teacher/09-class-and-tasks.md": "d33a8911459a25b4e4a8fee5b8d3b7d3c0b02be46ac24cf65ae3ab5c786ce632"
@@ -403,7 +403,7 @@
         "late"
       ],
       "reviewedAt": "2026-12-03",
-      "reason": "C5-T2 #279: 共享老师任务契约增加历史底座说明，未改页面交互"
+      "reason": "PR #284 T2 review: admin requirements/allow_late_submission 表单、请求体与契约同步"
     },
     "teacher/01-growth-create": {
       "scope": "v1",
