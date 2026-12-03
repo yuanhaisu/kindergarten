@@ -275,6 +275,69 @@ func TestTaskCheckinC5T2RevisionRejectsDeleteAndReplace(t *testing.T) {
 	}
 }
 
+func TestTaskCheckinC5T2ParentHardDeleteRejectsHistoryLoss(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		run  func(*gorm.DB, uint64, uint64) error
+	}{
+		{
+			name: "checkin",
+			run: func(db *gorm.DB, _, checkinID uint64) error {
+				return db.Exec("DELETE FROM task_check_ins WHERE id = ?", checkinID).Error
+			},
+		},
+		{
+			name: "task",
+			run: func(db *gorm.DB, taskID, _ uint64) error {
+				return db.Exec("DELETE FROM parent_tasks WHERE id = ?", taskID).Error
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := setupC5T1(t)
+			ctx := context.Background()
+			task := f.createTeacherTask(t, 0, nil, -1, 3)
+			out, err := f.svcP.CheckinTask(ctx, f.pc, task.ID, "历史不能随父行硬删消失", 0)
+			require.NoError(t, err)
+			checkinID := out["id"].(uint64)
+
+			err = tc.run(f.db, task.ID, checkinID)
+			require.Error(t, err, "直接硬删父行必须被外键拒绝")
+			var mysqlErr *mysqldrv.MySQLError
+			require.ErrorAs(t, err, &mysqlErr)
+			assert.EqualValues(t, 1451, mysqlErr.Number, "失败必须来自 RESTRICT 外键而不是业务软删")
+
+			var taskCount, checkinCount, revisionCount int64
+			require.NoError(t, f.db.Unscoped().Model(&domain.ParentTask{}).Where("id = ?", task.ID).Count(&taskCount).Error)
+			require.NoError(t, f.db.Unscoped().Model(&domain.TaskCheckIn{}).Where("id = ?", checkinID).Count(&checkinCount).Error)
+			require.NoError(t, f.db.Unscoped().Model(&domain.TaskCheckInRevision{}).Where("check_in_id = ?", checkinID).Count(&revisionCount).Error)
+			assert.EqualValues(t, 1, taskCount)
+			assert.EqualValues(t, 1, checkinCount)
+			assert.EqualValues(t, 1, revisionCount, "拒绝硬删后历史必须仍然存在")
+		})
+	}
+}
+
+func TestTaskCheckinC5T2SoftDeleteKeepsRevision(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+	task := f.createTeacherTask(t, 0, nil, -1, 3)
+	out, err := f.svcP.CheckinTask(ctx, f.pc, task.ID, "软删不抹历史", 0)
+	require.NoError(t, err)
+	checkinID := out["id"].(uint64)
+
+	var checkin domain.TaskCheckIn
+	require.NoError(t, f.db.First(&checkin, checkinID).Error)
+	require.NoError(t, f.db.Delete(&checkin).Error)
+
+	var retained domain.TaskCheckIn
+	require.NoError(t, f.db.Unscoped().First(&retained, checkinID).Error)
+	assert.True(t, retained.DeletedAt.Valid)
+	var revisionCount int64
+	require.NoError(t, f.db.Unscoped().Model(&domain.TaskCheckInRevision{}).Where("check_in_id = ?", checkinID).Count(&revisionCount).Error)
+	assert.EqualValues(t, 1, revisionCount, "正常软删提交不得级联删除历史")
+}
+
 func TestTaskCheckinC5T2RevisionRejectsInvalidEventSnapshot(t *testing.T) {
 	f := setupC5T1(t)
 	ctx := context.Background()

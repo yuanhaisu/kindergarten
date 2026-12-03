@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -40,41 +42,54 @@ type c5T1Fixture struct {
 	pc   *ParentPortalContext
 }
 
-func setupC5T1(t *testing.T) *c5T1Fixture {
-	t.Helper()
-	db := testdb.Open(t)
-	clean := func() {
+func cleanupC5T1Fixture(db *gorm.DB) error {
+	if db == nil {
+		return errors.New("C5-T1 cleanup: nil database")
+	}
+	return db.Transaction(func(tx *gorm.DB) error {
 		var taskIDs []uint64
-		if err := db.Unscoped().Model(&domain.ParentTask{}).
+		if err := tx.Unscoped().Model(&domain.ParentTask{}).
 			Where("kindergarten_id = ?", testC5T1KG).Pluck("id", &taskIDs).Error; err != nil {
-			t.Logf("C5-T1 清理任务查询失败: %v", err)
+			return fmt.Errorf("query tasks: %w", err)
 		}
 		if len(taskIDs) > 0 {
 			var responseIDs []uint64
-			if err := db.Unscoped().Model(&domain.TaskResponse{}).
+			if err := tx.Unscoped().Model(&domain.TaskResponse{}).
 				Where("task_id IN ?", taskIDs).Pluck("id", &responseIDs).Error; err != nil {
-				t.Logf("C5-T1 清理回应查询失败: %v", err)
+				return fmt.Errorf("query responses: %w", err)
 			}
 			if len(responseIDs) > 0 {
-				if err := db.Unscoped().Where("response_id IN ?", responseIDs).
+				if err := tx.Unscoped().Where("response_id IN ?", responseIDs).
 					Delete(&domain.TaskResponseReaction{}).Error; err != nil {
-					t.Logf("C5-T1 清理反馈失败: %v", err)
+					return fmt.Errorf("delete reactions: %w", err)
 				}
+				if err := tx.Unscoped().Where("response_id IN ?", responseIDs).
+					Delete(&domain.TaskResponseSupplement{}).Error; err != nil {
+					return fmt.Errorf("delete supplements by response: %w", err)
+				}
+			}
+			if err := tx.Unscoped().Where("check_in_id IN (SELECT id FROM task_check_ins WHERE task_id IN ?)", taskIDs).
+				Delete(&domain.TaskResponseSupplement{}).Error; err != nil {
+				return fmt.Errorf("delete supplements by checkin: %w", err)
+			}
+			// append-only 触发器只允许任务软删后的显式历史清理；生产约束保持不变。
+			if err := tx.Unscoped().Model(&domain.ParentTask{}).
+				Where("id IN ?", taskIDs).Update("deleted_at", time.Now()).Error; err != nil {
+				return fmt.Errorf("soft delete tasks: %w", err)
 			}
 			for _, step := range []struct {
 				name string
 				err  error
 			}{
-				{"supplements", db.Unscoped().Where("check_in_id IN (SELECT id FROM task_check_ins WHERE task_id IN ?)", taskIDs).Delete(&domain.TaskResponseSupplement{}).Error},
-				{"tasks", db.Unscoped().Where("id IN ?", taskIDs).Delete(&domain.ParentTask{}).Error},
-				{"revisions", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskCheckInRevision{}).Error},
-				{"checkins", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskCheckIn{}).Error},
-				{"responses", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskResponse{}).Error},
-				{"states", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskCheckInState{}).Error},
-				{"read_marks", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskReadMark{}).Error},
+				{"revisions", tx.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskCheckInRevision{}).Error},
+				{"checkins", tx.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskCheckIn{}).Error},
+				{"responses", tx.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskResponse{}).Error},
+				{"states", tx.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskCheckInState{}).Error},
+				{"read_marks", tx.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskReadMark{}).Error},
+				{"tasks", tx.Unscoped().Where("id IN ?", taskIDs).Delete(&domain.ParentTask{}).Error},
 			} {
 				if step.err != nil {
-					t.Logf("C5-T1 清理 %s 失败: %v", step.name, step.err)
+					return fmt.Errorf("delete %s: %w", step.name, step.err)
 				}
 			}
 		}
@@ -83,18 +98,27 @@ func setupC5T1(t *testing.T) *c5T1Fixture {
 			name string
 			err  error
 		}{
-			{"messages", db.Unscoped().Where("user_id IN ?", userIDs).Delete(&domain.Message{}).Error},
-			{"operation_logs", db.Unscoped().Where("user_id IN ?", userIDs).Delete(&domain.OperationLog{}).Error},
-			{"student_parents", db.Unscoped().Where("student_id IN ?", []uint64{testC5T1ChildA, testC5T1ChildB}).Delete(&domain.StudentParent{}).Error},
-			{"students", db.Unscoped().Where("id IN ?", []uint64{testC5T1ChildA, testC5T1ChildB}).Delete(&domain.Student{}).Error},
-			{"classes", db.Unscoped().Where("id IN ?", []uint64{testC5T1Class, testC5T1OtherClass}).Delete(&domain.Class{}).Error},
-			{"users", db.Unscoped().Where("id IN ?", userIDs).Delete(&domain.User{}).Error},
-			{"kindergarten", db.Unscoped().Where("id = ?", testC5T1KG).Delete(&domain.Kindergarten{}).Error},
+			{"messages", tx.Unscoped().Where("user_id IN ?", userIDs).Delete(&domain.Message{}).Error},
+			{"operation_logs", tx.Unscoped().Where("user_id IN ?", userIDs).Delete(&domain.OperationLog{}).Error},
+			{"student_parents", tx.Unscoped().Where("student_id IN ?", []uint64{testC5T1ChildA, testC5T1ChildB}).Delete(&domain.StudentParent{}).Error},
+			{"students", tx.Unscoped().Where("id IN ?", []uint64{testC5T1ChildA, testC5T1ChildB}).Delete(&domain.Student{}).Error},
+			{"classes", tx.Unscoped().Where("id IN ?", []uint64{testC5T1Class, testC5T1OtherClass}).Delete(&domain.Class{}).Error},
+			{"users", tx.Unscoped().Where("id IN ?", userIDs).Delete(&domain.User{}).Error},
+			{"kindergarten", tx.Unscoped().Where("id = ?", testC5T1KG).Delete(&domain.Kindergarten{}).Error},
 		} {
 			if step.err != nil {
-				t.Logf("C5-T1 清理 %s 失败: %v", step.name, step.err)
+				return fmt.Errorf("delete %s: %w", step.name, step.err)
 			}
 		}
+		return nil
+	})
+}
+
+func setupC5T1(t *testing.T) *c5T1Fixture {
+	t.Helper()
+	db := testdb.Open(t)
+	clean := func() {
+		require.NoError(t, cleanupC5T1Fixture(db), "C5-T1 fixture 清理失败")
 	}
 	clean()
 	t.Cleanup(clean)
@@ -1063,6 +1087,29 @@ func TestTaskC5T1PublicWallBehaviorUnchanged(t *testing.T) {
 	wall, err := f.svcP.PublicWall(ctx, f.pc, 1, 20)
 	require.NoError(t, err)
 	assert.Empty(t, wall["list"], "允许补交不改变公开墙行为")
+}
+
+func TestTaskC5T1FixtureCleanupFailureIsReturned(t *testing.T) {
+	f := setupC5T1(t)
+	sqlDB, err := f.db.DB()
+	require.NoError(t, err)
+	conn, err := sqlDB.Conn(context.Background())
+	require.NoError(t, err)
+	isolatedDB, err := gorm.Open(mysql.New(mysql.Config{Conn: conn}), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, conn.Close())
+	require.Error(t, cleanupC5T1Fixture(isolatedDB), "清理错误必须向上返回，由 setup 的 require.NoError 终止测试")
+}
+
+func TestTaskC5T1FixtureCleanupIsRepeatable(t *testing.T) {
+	setup := func(t *testing.T) {
+		f := setupC5T1(t)
+		task := f.createTeacherTask(t, 0, nil, -1, 3)
+		_, err := f.svcP.CheckinTask(context.Background(), f.pc, task.ID, "清理回归", 0)
+		require.NoError(t, err)
+	}
+	t.Run("first", setup)
+	t.Run("second", setup)
 }
 
 func TestTaskC5T1AllowLateSubmissionRoundTrip(t *testing.T) {
