@@ -21,13 +21,14 @@ import (
 // C5-T1（#278）：任务字段、有效结束、补交与编辑冻结。
 // 所有用例走 testdb.Open：CI 显式测试 DSN 下使用派生库并执行 goose，缺库失败关闭。
 const (
-	testC5T1KG      uint64 = 995301
-	testC5T1Class   uint64 = 995302
-	testC5T1Teacher uint64 = 995303
-	testC5T1Admin   uint64 = 995304
-	testC5T1Parent  uint64 = 995305
-	testC5T1ChildA  uint64 = 995306
-	testC5T1ChildB  uint64 = 995307
+	testC5T1KG         uint64 = 995301
+	testC5T1Class      uint64 = 995302
+	testC5T1Teacher    uint64 = 995303
+	testC5T1Admin      uint64 = 995304
+	testC5T1Parent     uint64 = 995305
+	testC5T1ChildA     uint64 = 995306
+	testC5T1ChildB     uint64 = 995307
+	testC5T1OtherClass uint64 = 995308
 )
 
 type c5T1Fixture struct {
@@ -85,7 +86,7 @@ func setupC5T1(t *testing.T) *c5T1Fixture {
 			{"operation_logs", db.Unscoped().Where("user_id IN ?", userIDs).Delete(&domain.OperationLog{}).Error},
 			{"student_parents", db.Unscoped().Where("student_id IN ?", []uint64{testC5T1ChildA, testC5T1ChildB}).Delete(&domain.StudentParent{}).Error},
 			{"students", db.Unscoped().Where("id IN ?", []uint64{testC5T1ChildA, testC5T1ChildB}).Delete(&domain.Student{}).Error},
-			{"classes", db.Unscoped().Where("id = ?", testC5T1Class).Delete(&domain.Class{}).Error},
+			{"classes", db.Unscoped().Where("id IN ?", []uint64{testC5T1Class, testC5T1OtherClass}).Delete(&domain.Class{}).Error},
 			{"users", db.Unscoped().Where("id IN ?", userIDs).Delete(&domain.User{}).Error},
 			{"kindergarten", db.Unscoped().Where("id = ?", testC5T1KG).Delete(&domain.Kindergarten{}).Error},
 		} {
@@ -667,6 +668,37 @@ func TestTaskC5T1TeacherUpdateMapsLockConflict(t *testing.T) {
 	description := "锁冲突时应映射为可重试错误"
 	err = svcT.UpdateTask(ctx, f.tc, task.ID, UpdateTeacherTaskInput{Description: &description})
 	assert.ErrorIs(t, err, ErrTaskBusy)
+}
+
+func TestTaskC5T1AdminRejectsClassChangeWithOmittedIndividualTarget(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+	require.NoError(t, f.db.Create(&domain.Class{
+		BaseModel: domain.BaseModel{ID: testC5T1OtherClass}, KindergartenID: testC5T1KG,
+		Name: "C5-T1其他班级", Grade: "小班", Status: 1,
+	}).Error)
+
+	now := time.Now().In(shanghaiLoc())
+	out, err := f.svcA.CreateTask(ctx, testC5T1KG, testC5T1Admin, CreateTaskReq{
+		Title: "C5-T1 改班保留个体目标", LearningLink: "班级主题", ClassID: testC5T1Class,
+		TargetStudentID: testC5T1ChildA, Frequency: string(domain.TaskFrequencyDaily),
+		StartDate: now.Format("2006-01-02"), EndDate: now.AddDate(0, 0, 3).Format("2006-01-02"),
+	}, "", "")
+	require.NoError(t, err)
+	var before domain.ParentTask
+	require.NoError(t, f.db.First(&before, out["id"]).Error)
+	var submissions int64
+	require.NoError(t, f.db.Model(&domain.TaskCheckIn{}).Where("task_id = ?", before.ID).Count(&submissions).Error)
+	require.Zero(t, submissions)
+
+	update := f.adminUpdateReq(before)
+	update.ClassID = testC5T1OtherClass
+	update.TargetStudentID = nil
+	err = f.svcA.UpdateTask(ctx, testC5T1KG, testC5T1Admin, before.ID, update, "", "")
+	require.ErrorIs(t, err, ErrTaskTargetInvalid, "改班且省略目标时必须校验保留的个体目标归属")
+	var after domain.ParentTask
+	require.NoError(t, f.db.First(&after, before.ID).Error)
+	assert.Equal(t, before, after, "被拒绝的改班不得部分落库")
 }
 
 func TestTaskC5T1AdminEndIndividualLateTaskWithInactiveTarget(t *testing.T) {
