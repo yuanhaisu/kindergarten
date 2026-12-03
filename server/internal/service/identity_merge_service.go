@@ -237,6 +237,7 @@ var moveUserReferences = []struct {
 	{"parent_tasks", "creator_id"},
 	{"task_check_ins", "user_id"},
 	{"task_check_ins", "public_approved_by"},
+	{"task_checkin_revisions", "actor_user_id"},
 	{"task_responses", "teacher_id"},
 	{"albums", "creator_id"},
 	{"albums", "published_by"},
@@ -249,8 +250,15 @@ var moveUserReferences = []struct {
 
 func moveAuthoredRows(tx *gorm.DB, pendingID, targetID uint64) error {
 	for _, ref := range moveUserReferences {
-		if err := tx.Table(ref.table).Where(ref.column+" = ?", pendingID).
-			Update(ref.column, targetID).Error; err != nil {
+		query := tx.Table(ref.table).Where(ref.column+" = ?", pendingID)
+		var err error
+		if ref.table == "task_checkin_revisions" {
+			// append-only 触发器只允许 actor 归属纠正；不能顺手改写 updated_at。
+			err = query.UpdateColumn(ref.column, targetID).Error
+		} else {
+			err = query.Update(ref.column, targetID).Error
+		}
+		if err != nil {
 			return fmt.Errorf("move %s.%s: %w", ref.table, ref.column, err)
 		}
 	}

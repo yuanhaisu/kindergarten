@@ -892,7 +892,7 @@
 | TC-NEW-TSK-0158 | 汇总回应锁内重算周期 | P0 | FUNC | ✅ `TestTaskC5T1BatchRespondRecomputesPeriodAfterTaskLock`：管理端结束与汇总回应并发时按锁后 end_date 周期处理 |
 | TC-NEW-TSK-0159 | once 截止后补交读侧一致 | P0 | FUNC | ✅ `TestTaskC5T1OnceLateSubmissionVisibleAcrossParentSurfaces`：家长列表/详情/首页不再误报待提交，老师 pending 可见 |
 | TC-NEW-TSK-0160 | 历史空白不误触结构冻结 | P0 | FUNC | ✅ `TestTaskC5T1AdminHistoricalWhitespaceDoesNotLockSafeUpdates`：已有提交时仅改说明/结束成功，标题/学习关联历史原值保留 |
-| TC-NEW-TSK-0161 | admin 任务类型与请求体字段同步 | P0 | Contract | ✅ `taskUpdateBody.test.ts`：创建/更新/活动体支持 allow_late_submission，更新体支持 requirements，TaskItem/TaskDetail 返回双字段 |
+| TC-NEW-TSK-0161 | admin 任务类型与请求体字段同步 | P0 | Contract | ✅ `taskUpdateBody.test.ts`：创建/更新/活动体均支持 requirements 与 allow_late_submission，TaskItem/TaskDetail 返回双字段；管理端表单快照与差异请求体同步 |
 | TC-NEW-TSK-0162 | 个体任务历史目标失效不挡安全更新 | P0 | FUNC | ✅ `TestTaskC5T1TeacherMinimalUpdateAllowsInactiveHistoricalTarget`：已有提交 + 目标离园 + 省略 target_student_id，更新成功且目标不变 |
 | TC-NEW-TSK-0163 | 省略标题/学习关联不误触结构锁 | P0 | FUNC | ✅ `TestTaskC5T1TeacherOmittedTitleAndLinkPreserveHistoricalWhitespace` / admin 空 learning_link：已有提交时仅更新显式变化字段 |
 | TC-NEW-TSK-0164 | 老师更新锁冲突映射 503 | P0 | FUNC | ✅ `TestTaskC5T1TeacherUpdateMapsLockConflict`：真实 MySQL 1205 映射为 ErrTaskBusy |
@@ -902,13 +902,14 @@
 | TC-NEW-TSK-0168 | 首次提交写版本一与 submitted 历史 | P0 | FUNC | ✅ `TestTaskCheckinC5T2InitialSubmissionCreatesRevision`：真实 MySQL 验证 version=1、操作者/时间/内容与 submitted 事件同事务写入 |
 | TC-NEW-TSK-0169 | 家长/老师历史分页与升序 | P0 | FUNC | ✅ `TestTaskCheckinC5T2HistoryPagination`：total 与分页元数据正确，家长/老师复用同一历史形状 |
 | TC-NEW-TSK-0170 | 历史权限按园所/任务/孩子/角色收窄 | P0 | SEC | ✅ `TestTaskCheckinC5T2HistoryPermissionFiltering`：跨孩子、转班、跨园、别班老师与任务不匹配均拒绝 |
-| TC-NEW-TSK-0171 | 历史回应快照与当前补充隔离 | P0 | FUNC | ✅ `TestTaskCheckinC5T2ResponseSnapshotIsolation`：modified 历史保留旧主回应/旧补充，不混入新版本补充 |
-| TC-NEW-TSK-0172 | 历史不可覆盖 | P0 | FUNC | ✅ `TestTaskCheckinC5T2RevisionIsAppendOnly`：MySQL 触发器拒绝 UPDATE，原历史内容不变 |
+| TC-NEW-TSK-0171 | 历史回应快照与当前补充隔离 | P0 | FUNC | ✅ `TestTaskCheckinC5T2ResponseSnapshotIsolation`：modified 历史保留旧主回应/旧补充；同毫秒旧补充按严格响应 id 边界排除，不混入新版本 |
+| TC-NEW-TSK-0172 | 历史不可覆盖 | P0 | FUNC | ✅ `TestTaskCheckinC5T2RevisionIsAppendOnly` / `TestTaskCheckinC5T2RevisionRejectsDeleteAndReplace`：MySQL 触发器拒绝 UPDATE/DELETE/REPLACE，原历史内容不变；正常 INSERT 可用 |
 | TC-NEW-TSK-0173 | 当前提交与历史同事务回滚 | P0 | FUNC | ✅ `TestTaskCheckinC5T2RevisionTransactionRollback`：事务失败后 version/content 与历史全部回滚 |
 | TC-NEW-TSK-0174 | 并发重复版本唯一 | P0 | FUNC | ✅ `TestTaskCheckinC5T2RevisionUniqueUnderConcurrency`：并发写同版本只留一条历史且不返回 5xx |
-| TC-NEW-TSK-0175 | 00017 干净库回填与 Up/Down | P0 | FUNC | ✅ `TestTaskCheckinC5T2MigrationBackfillAndDown`：存量 version=1/submitted、actor/event_at/response_id 与快照正确；软删不回填；重复 Up 不写双历史 |
+| TC-NEW-TSK-0175 | 00017 干净库回填与 Up/Down | P0 | FUNC | ✅ `TestTaskCheckinC5T2MigrationBackfillAndDown`：存量 version=1/submitted、actor/event_at/response_id 与快照正确；同毫秒旧补充不混入回填；软删不回填；重复 Up 不写双历史 |
 | TC-NEW-TSK-0176 | 任务删除级联历史 | P0 | FUNC | ✅ `TestTaskCheckinC5T2TaskDeleteCascadesRevisions`：任务删除后 revision 硬删、提交保持软删 |
 | TC-NEW-TSK-0177 | 历史事件与快照语义校验 | P0 | FUNC | ✅ `TestTaskCheckinC5T2RevisionRejectsInvalidEventSnapshot`：submitted/resubmitted 不得带旧回应，modified/withdrawn 必须带快照，未知事件拒绝且不落库 |
+| TC-NEW-TSK-0178 | 账号合并迁移历史操作者 | P0 | SEC | ✅ `TestIdentityMerge_LeavesNoOrphanReferences` / `TestIdentityMerge_RollsBackWhenLaterStepFails`：actor_user_id 同事务迁移到正式账号，失败整体回滚，无 pending 孤儿引用 |
 
 ## 班级相册（ALB）— 老师端班级相册
 

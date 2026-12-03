@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -113,6 +114,7 @@ func normalizeActivityClassIDs(classIDs []uint64) ([]uint64, error) {
 type CreateActivityReq struct {
 	Title               string   `json:"title" binding:"required,max=200"`
 	Description         string   `json:"description"`
+	Requirements        []string `json:"requirements"`
 	LearningLink        string   `json:"learning_link"`
 	Frequency           string   `json:"frequency" binding:"required"`
 	StartDate           string   `json:"start_date" binding:"required"`
@@ -151,6 +153,17 @@ func (s *TaskService) CreateActivity(
 	learningLink := strings.TrimSpace(req.LearningLink)
 	if learningLink == "" {
 		return nil, errors.New("BAD_LEARNING_LINK")
+	}
+	if err := validateTaskRequirements(req.Requirements); err != nil {
+		return nil, err
+	}
+	requirements := req.Requirements
+	if requirements == nil {
+		requirements = []string{}
+	}
+	requirementsJSON, err := json.Marshal(requirements)
+	if err != nil {
+		return nil, err
 	}
 	freq, err := parseTaskFrequency(req.Frequency)
 	if err != nil {
@@ -194,6 +207,7 @@ func (s *TaskService) CreateActivity(
 				CreatorID:           adminUserID,
 				Title:               title,
 				Description:         strings.TrimSpace(req.Description),
+				Requirements:        string(requirementsJSON),
 				LearningLink:        learningLink,
 				Frequency:           freq,
 				StartDate:           sd,
@@ -252,11 +266,12 @@ func (s *TaskService) CreateActivity(
 // 结构字段只为「显式传入即拒绝」而存在：静默忽略会让调用方以为批量改了频率/日期，
 // 而这正是 D12 要消灭的失败模式。
 type UpdateActivityReq struct {
-	Title               *string `json:"title"`
-	Description         *string `json:"description"`
-	LearningLink        *string `json:"learning_link"`
-	AllowPublic         *bool   `json:"allow_public"`
-	AllowLateSubmission *bool   `json:"allow_late_submission"`
+	Title               *string   `json:"title"`
+	Description         *string   `json:"description"`
+	Requirements        *[]string `json:"requirements"`
+	LearningLink        *string   `json:"learning_link"`
+	AllowPublic         *bool     `json:"allow_public"`
+	AllowLateSubmission *bool     `json:"allow_late_submission"`
 
 	Frequency         string   `json:"frequency"`
 	StartDate         string   `json:"start_date"`
@@ -299,6 +314,10 @@ func activityTaskUpdates(task domain.ParentTask, updates map[string]any) map[str
 		case "description":
 			if v, ok := value.(string); ok {
 				changed = v != task.Description
+			}
+		case "requirements":
+			if v, ok := value.(string); ok {
+				changed = v != task.Requirements
 			}
 		case "learning_link":
 			if v, ok := value.(string); ok {
@@ -356,6 +375,16 @@ func (s *TaskService) UpdateActivity(
 	}
 	if req.Description != nil {
 		updates["description"] = strings.TrimSpace(*req.Description)
+	}
+	if req.Requirements != nil {
+		if err := validateTaskRequirements(*req.Requirements); err != nil {
+			return nil, err
+		}
+		requirementsJSON, err := json.Marshal(*req.Requirements)
+		if err != nil {
+			return nil, err
+		}
+		updates["requirements"] = string(requirementsJSON)
 	}
 	if req.LearningLink != nil {
 		// 空串按「未提供」处理，与单任务编辑同口径：学习关联必填，不能被清空。

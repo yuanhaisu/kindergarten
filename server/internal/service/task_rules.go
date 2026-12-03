@@ -613,6 +613,14 @@ func deleteTaskCascade(ctx context.Context, tx *gorm.DB, taskID uint64) error {
 			return err
 		}
 	}
+	// 先软删父任务，append-only 触发器只允许任务删除后的级联清理。
+	res := tx.WithContext(ctx).Where("id = ?", taskID).Delete(&domain.ParentTask{})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return errTaskNotFound
+	}
 	if err := tx.WithContext(ctx).Unscoped().Where("task_id = ?", taskID).Delete(&domain.TaskCheckInRevision{}).Error; err != nil {
 		return err
 	}
@@ -627,13 +635,6 @@ func deleteTaskCascade(ctx context.Context, tx *gorm.DB, taskID uint64) error {
 	}
 	if err := tx.WithContext(ctx).Unscoped().Where("task_id = ?", taskID).Delete(&domain.TaskReadMark{}).Error; err != nil {
 		return err
-	}
-	res := tx.WithContext(ctx).Where("id = ?", taskID).Delete(&domain.ParentTask{})
-	if res.Error != nil {
-		return res.Error
-	}
-	if res.RowsAffected == 0 {
-		return errTaskNotFound
 	}
 	return nil
 }

@@ -86,7 +86,7 @@ SELECT
         INNER JOIN task_responses sr ON sr.id = s.response_id AND sr.deleted_at IS NULL
         INNER JOIN task_responses main_response ON main_response.id = c.response_id
         WHERE s.check_in_id = c.id AND s.deleted_at IS NULL
-          AND sr.created_at >= main_response.created_at
+          AND sr.id > main_response.id
     ), JSON_ARRAY()) END,
     'submitted',
     c.user_id,
@@ -104,12 +104,51 @@ CREATE TRIGGER trg_task_checkin_revisions_no_update
 BEFORE UPDATE ON task_checkin_revisions
 FOR EACH ROW
 BEGIN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'task_checkin_revisions is append-only';
+    -- 账号合并会把同一自然人的 pending actor 纠正为正式账号；只允许这一列变化。
+    -- 版本、内容、回应快照、事件与时间等审计内容仍不可覆盖。
+    IF NOT (
+        NEW.actor_user_id <> OLD.actor_user_id
+        AND NEW.id = OLD.id
+        AND NEW.created_at <=> OLD.created_at
+        AND NEW.updated_at <=> OLD.updated_at
+        AND NEW.deleted_at <=> OLD.deleted_at
+        AND NEW.kindergarten_id = OLD.kindergarten_id
+        AND NEW.task_id = OLD.task_id
+        AND NEW.check_in_id = OLD.check_in_id
+        AND NEW.student_id = OLD.student_id
+        AND NEW.version = OLD.version
+        AND NEW.content = OLD.content
+        AND NEW.media_file_id = OLD.media_file_id
+        AND NEW.media_url = OLD.media_url
+        AND NEW.response_id = OLD.response_id
+        AND NEW.response_snapshot <=> OLD.response_snapshot
+        AND NEW.supplements_snapshot <=> OLD.supplements_snapshot
+        AND NEW.event_type = OLD.event_type
+        AND NEW.event_at = OLD.event_at
+    ) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'task_checkin_revisions is append-only';
+    END IF;
+END;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE TRIGGER trg_task_checkin_revisions_no_delete
+BEFORE DELETE ON task_checkin_revisions
+FOR EACH ROW
+BEGIN
+    -- 任务删除允许级联清理；普通 DELETE/REPLACE 仍必须失败。
+    IF NOT EXISTS (
+        SELECT 1 FROM parent_tasks
+        WHERE id = OLD.task_id AND deleted_at IS NOT NULL
+    ) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'task_checkin_revisions is append-only';
+    END IF;
 END;
 -- +goose StatementEnd
 
 -- +goose Down
 DROP TRIGGER IF EXISTS trg_task_checkin_revisions_no_update;
+DROP TRIGGER IF EXISTS trg_task_checkin_revisions_no_delete;
 DROP TABLE task_checkin_revisions;
 ALTER TABLE task_check_ins
     DROP COLUMN withdrawn_at,

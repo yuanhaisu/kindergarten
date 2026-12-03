@@ -19,6 +19,7 @@
 {
   "title": "每日阅读10分钟",
   "description": "每天陪孩子阅读10分钟绘本",
+  "requirements": ["每天阅读10分钟", "上传一张阅读照片"],
   "learning_link": "延续本周班级的春天主题",
   "class_id": 1,
   "target_student_id": 0,
@@ -45,6 +46,7 @@
 | --- | --- | --- | --- |
 | `title` | 是 | — | ≤200 |
 | `description` | 否 | `""` | — |
+| `requirements` | 否 | `[]` | 字符串数组；空白/纯空白条目 → 422 |
 | `learning_link` | **是** | — | 空 → 422「学习关联必填」（D15） |
 | `class_id` | 是 | — | 必须属于当前园所，否则 404 |
 | `target_student_id` | 否 | `0`（班级任务） | >0 时必须是该班在读学生，否则 422 |
@@ -402,6 +404,7 @@
 {
   "title": "春天阅读周",
   "description": "亲子共读三本绘本",
+  "requirements": ["每天阅读10分钟", "上传一张阅读照片"],
   "learning_link": "配合本周春天主题",
   "frequency": "daily",
   "start_date": "2026-03-19",
@@ -427,6 +430,7 @@
 | --- | --- | --- | --- |
 | `title` | 是 | — | ≤200，纯空白 → 422 |
 | `description` | 否 | `""` | — |
+| `requirements` | 否 | `[]` | 字符串数组；空白/纯空白条目 → 422 |
 | `learning_link` | **是** | — | 空 → 422「学习关联必填」 |
 | `class_ids` | **是** | — | 非空、**不得重复**、**≤50**、全部属于当前园所；任一不满足 → 422 |
 | `frequency` / `start_date` / `end_date` | 是 | — | 同 `POST /admin/tasks` |
@@ -451,12 +455,13 @@
 
 ## PUT `/admin/task-activities/:activity_id`
 
-> 批量编辑活动的**安全字段**（标题/说明/学习关联/公开开关/补交开关）与整组结束状态（`status`）
+> 批量编辑活动的**安全字段**（标题/说明/提交要求/学习关联/公开开关/补交开关）与整组结束状态（`status`）
 
 ```json
 // Request（只发要改的字段）
 {
   "title": "春天阅读周（第 2 版）",
+  "requirements": ["每天阅读10分钟", "上传一张阅读照片"],
   "allow_public": false,
   "allow_late_submission": true
 }
@@ -465,7 +470,7 @@
 { "activity_id": "act_...", "updated_tasks": 2 }
 ```
 
-- 只允许 `title` / `description` / `learning_link` / `allow_public` / `allow_late_submission` / `status`；缺省 = 不改。
+- 只允许 `title` / `description` / `requirements` / `learning_link` / `allow_public` / `allow_late_submission` / `status`；缺省 = 不改，`requirements: []` = 清空提交要求，空白条目 → **422**。
 - `title` / `learning_link` 即使传入也与某条任务当前值相同，也按**未变化**处理，不触发有提交后的结构冻结；因此仅结束活动时可只传 `status: 0`，旧客户端回传相同标题/学习关联同样不会被误拒。
 - `status`：`0` 已结束 / `1` 进行中。这是活动**唯一的结束路径**——`status` 不是结构字段
   （C-1 口径），所以有提交后仍可整组结束；单条 `PUT /admin/tasks/:id` 对活动任务仍拒绝
@@ -474,7 +479,7 @@
   重复提交同一份修改也返回同样的数字。
 - **显式传入任何非空结构字段**（`frequency` / `start_date` / `end_date` / `class_ids` /
   `target_student_id` / `recognition_ritual` / `star_scope` / `star_goal` /
-  `activity_id`）→ **422**「活动只能批量修改标题、说明、学习关联、公开开关、补交开关与结束状态」，
+  `activity_id`）→ **422**「活动只能批量修改标题、说明、提交要求、学习关联、公开开关、补交开关与结束状态」，
   即使取值与当前相同也拒绝（避免调用方误以为改生效了）。
 - 空值口径按字段类型区分：
   - **字符串 / 数组**：空串、`class_ids: []` 视为「未提供」，不报错也不会删班

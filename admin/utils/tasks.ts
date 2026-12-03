@@ -240,13 +240,13 @@ export function lockedFieldsForTask(opts: {
       return {
         structureLocked: true,
         contentLocked: true,
-        lockReason: '活动已有提交，标题与学习关联已冻结；结构字段仍需整组维护，可改说明、公开开关与结束状态',
+        lockReason: '活动已有提交，标题与学习关联已冻结；结构字段仍需整组维护，可改说明、提交要求、公开开关、补交开关与结束状态',
       }
     }
     return {
       structureLocked: true,
       contentLocked: false,
-      lockReason: '活动结构字段需整组维护；标题、说明、学习关联与公开开关仍可修改',
+      lockReason: '活动结构字段需整组维护；标题、说明、提交要求、学习关联、公开开关与补交开关仍可修改',
     }
   }
   if (opts.submissionCount > 0) {
@@ -272,6 +272,8 @@ export interface TaskFormSnapshot {
   star_scope: TaskStarScope
   star_goal: number
   allow_public: boolean
+  requirements: string[]
+  allow_late_submission: boolean
   status: number
 }
 
@@ -296,8 +298,14 @@ export function taskFormSnapshotFromDetail(detail: TaskDetail): TaskFormSnapshot
     star_scope: detail.star_scope || 'task',
     star_goal: detail.star_goal,
     allow_public: detail.allow_public,
+    requirements: [...detail.requirements],
+    allow_late_submission: detail.allow_late_submission,
     status: detail.status,
   }
+}
+
+function sameStringArray(a: string[], b: string[]) {
+  return a.length === b.length && a.every((value, index) => value === b[index])
 }
 
 /**
@@ -306,7 +314,7 @@ export function taskFormSnapshotFromDetail(detail: TaskDetail): TaskFormSnapshot
  * 为什么必须做差异而不是整表单回传：
  * - 后端对指针字段是「缺省 = 保留原值」，`star_goal`/`target_student_id` 却是
  *   「出现非 null 就当作改动」（0 是合法业务值，分不清「回传」与「改成 0」）；
- * - **有提交的任务**由 `taskSafeEditableFields` 只放行 title/description/learning_link/allow_public，
+ * - **有提交的任务**由 `taskSafeEditableFields` 只放行 description/requirements/allow_public/allow_late_submission，
  *   回传任何一个结构键都会 422——包括「UI 把历史空仪式归一成 sticker」这种并非用户改动的差异。
  *
  * 因此 `baseline` 必须是**打开弹窗时归一后的表单快照**，而不是后端返回的原值。
@@ -326,6 +334,10 @@ export function buildTaskUpdateBody(
   }
   if (current.description !== baseline.description) body.description = current.description
   if (current.allow_public !== baseline.allow_public) body.allow_public = current.allow_public
+  if (!sameStringArray(current.requirements, baseline.requirements)) body.requirements = current.requirements
+  if (current.allow_late_submission !== baseline.allow_late_submission) {
+    body.allow_late_submission = current.allow_late_submission
+  }
   if (current.recognition_ritual !== baseline.recognition_ritual) {
     body.recognition_ritual = current.recognition_ritual
   }
@@ -341,8 +353,8 @@ export function buildTaskUpdateBody(
 
 /** 活动批量编辑只发送实际变化的安全字段，结构字段永远不出现在请求体里。 */
 export function buildActivityUpdateBody(
-  current: Pick<TaskFormSnapshot, 'title' | 'description' | 'learning_link' | 'allow_public' | 'status'>,
-  baseline: Pick<TaskFormSnapshot, 'title' | 'description' | 'learning_link' | 'allow_public' | 'status'>,
+  current: Pick<TaskFormSnapshot, 'title' | 'description' | 'learning_link' | 'allow_public' | 'requirements' | 'allow_late_submission' | 'status'>,
+  baseline: Pick<TaskFormSnapshot, 'title' | 'description' | 'learning_link' | 'allow_public' | 'requirements' | 'allow_late_submission' | 'status'>,
 ): ActivityUpdateBody {
   const body: ActivityUpdateBody = {}
   const title = current.title.trim()
@@ -351,6 +363,10 @@ export function buildActivityUpdateBody(
   if (current.description !== baseline.description) body.description = current.description
   if (learningLink !== baseline.learning_link.trim()) body.learning_link = learningLink
   if (current.allow_public !== baseline.allow_public) body.allow_public = current.allow_public
+  if (!sameStringArray(current.requirements, baseline.requirements)) body.requirements = current.requirements
+  if (current.allow_late_submission !== baseline.allow_late_submission) {
+    body.allow_late_submission = current.allow_late_submission
+  }
   if (current.status !== baseline.status) body.status = current.status
   return body
 }

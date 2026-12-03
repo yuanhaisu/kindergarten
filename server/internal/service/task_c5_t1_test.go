@@ -66,12 +66,12 @@ func setupC5T1(t *testing.T) *c5T1Fixture {
 				err  error
 			}{
 				{"supplements", db.Unscoped().Where("check_in_id IN (SELECT id FROM task_check_ins WHERE task_id IN ?)", taskIDs).Delete(&domain.TaskResponseSupplement{}).Error},
+				{"tasks", db.Unscoped().Where("id IN ?", taskIDs).Delete(&domain.ParentTask{}).Error},
 				{"revisions", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskCheckInRevision{}).Error},
 				{"checkins", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskCheckIn{}).Error},
 				{"responses", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskResponse{}).Error},
 				{"states", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskCheckInState{}).Error},
 				{"read_marks", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskReadMark{}).Error},
-				{"tasks", db.Unscoped().Where("id IN ?", taskIDs).Delete(&domain.ParentTask{}).Error},
 			} {
 				if step.err != nil {
 					t.Logf("C5-T1 清理 %s 失败: %v", step.name, step.err)
@@ -752,6 +752,70 @@ func TestTaskC5T1ActivityAllowLateSubmission(t *testing.T) {
 	allowLate = true
 	req.AllowLateSubmission = &allowLate
 	assert.ErrorIs(t, f.svcT.UpdateTask(ctx, f.tc, task.ID, legacyTeacherUpdateInput(req)), ErrTaskActivityEditForbidden)
+}
+
+func TestTaskC5T1ActivityRequirementsRoundTrip(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+	now := time.Now().In(shanghaiLoc())
+	requirements := []string{"活动要求一", "活动要求二"}
+	out, err := f.svcA.CreateActivity(ctx, testC5T1KG, testC5T1Admin, CreateActivityReq{
+		Title: "C5-T1 活动提交要求", LearningLink: "班级主题", ClassIDs: []uint64{testC5T1Class},
+		Frequency: string(domain.TaskFrequencyDaily), StartDate: now.Format("2006-01-02"),
+		EndDate: now.AddDate(0, 0, 3).Format("2006-01-02"), Requirements: requirements,
+	}, "", "")
+	require.NoError(t, err)
+	var task domain.ParentTask
+	require.NoError(t, f.db.First(&task, out["task_ids"].([]uint64)[0]).Error)
+	assert.JSONEq(t, `["活动要求一","活动要求二"]`, task.Requirements)
+
+	allowLate := true
+	_, err = f.svcA.UpdateActivity(ctx, testC5T1KG, testC5T1Admin, out["activity_id"].(string), UpdateActivityReq{
+		AllowLateSubmission: &allowLate,
+	}, "", "")
+	require.NoError(t, err)
+	require.NoError(t, f.db.First(&task, task.ID).Error)
+	assert.JSONEq(t, `["活动要求一","活动要求二"]`, task.Requirements, "省略 requirements 必须保留原值")
+
+	empty := []string{}
+	_, err = f.svcA.UpdateActivity(ctx, testC5T1KG, testC5T1Admin, out["activity_id"].(string), UpdateActivityReq{
+		Requirements: &empty,
+	}, "", "")
+	require.NoError(t, err)
+	require.NoError(t, f.db.First(&task, task.ID).Error)
+	assert.JSONEq(t, `[]`, task.Requirements, "空数组必须清空活动提交要求")
+
+	invalid := []string{" "}
+	_, err = f.svcA.UpdateActivity(ctx, testC5T1KG, testC5T1Admin, out["activity_id"].(string), UpdateActivityReq{
+		Requirements: &invalid,
+	}, "", "")
+	assert.Error(t, err, "空白要求必须拒绝")
+	require.NoError(t, f.db.First(&task, task.ID).Error)
+	assert.JSONEq(t, `[]`, task.Requirements, "非法要求不得部分落库")
+}
+
+func TestTaskC5T1AdminCreateRequirementsAndLateSubmission(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+	now := time.Now().In(shanghaiLoc())
+	out, err := f.svcA.CreateTask(ctx, testC5T1KG, testC5T1Admin, CreateTaskReq{
+		Title: "C5-T1 管理端创建", LearningLink: "班级主题", ClassID: testC5T1Class,
+		Frequency: string(domain.TaskFrequencyDaily), StartDate: now.Format("2006-01-02"),
+		EndDate:      now.AddDate(0, 0, 3).Format("2006-01-02"),
+		Requirements: []string{"记录一句话"}, AllowLateSubmission: true,
+	}, "", "")
+	require.NoError(t, err)
+	var task domain.ParentTask
+	require.NoError(t, f.db.First(&task, out["id"]).Error)
+	assert.JSONEq(t, `["记录一句话"]`, task.Requirements)
+	assert.True(t, task.AllowLateSubmission)
+
+	_, err = f.svcA.CreateTask(ctx, testC5T1KG, testC5T1Admin, CreateTaskReq{
+		Title: "非法要求", LearningLink: "班级主题", ClassID: testC5T1Class,
+		Frequency: string(domain.TaskFrequencyDaily), StartDate: now.Format("2006-01-02"),
+		EndDate: now.AddDate(0, 0, 3).Format("2006-01-02"), Requirements: []string{" "},
+	}, "", "")
+	assert.Error(t, err, "创建路径也必须拒绝空白提交要求")
 }
 
 func TestTaskC5T1AdminRequirementsPointerSemantics(t *testing.T) {

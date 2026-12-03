@@ -86,7 +86,7 @@
 2. **长度**：标题 40、说明 200、提交要求 60、学习关系 80；提交要求映射为 `requirements` 字符串数组（空串 `[]`）。
 3. **截止规则**：后端支持 `allow_late_submission`，默认 `false`；A 页 v1 仍不采集，`?state=late` 仅 B/C 参考。允许补交且 `status=1` 时截止后仍有效，管理端 `status=0` 优先结束。
 4. **回应方式固定**：贴纸 + 文字；没有公开、星星、语音、积分、草稿。
-5. **编辑冻结**：有提交后标题/学习关系/周期/目标幼儿/频率冻结；只可改说明/提交要求/公开开关/补交开关。更新 DTO 对标题/学习关系/目标幼儿使用省略保留语义，`target_student_id: 0` 才显式改为班级任务；省略目标幼儿时不重新校验已转班/离园的历史目标。管理端与老师端共用冻结规则，管理端 `requirements` 支持省略保留、空数组清空。C5-T1 后端已实现，页面锁定态仍属后续 UI 切片。
+5. **编辑冻结**：有提交后标题/学习关系/周期/目标幼儿/频率冻结；只可改说明/提交要求/公开开关/补交开关。更新 DTO 对标题/学习关系/目标幼儿使用省略保留语义，`target_student_id: 0` 才显式改为班级任务；省略目标幼儿时不重新校验已转班/离园的历史目标。管理端与老师端共用冻结规则，管理端 `requirements` 支持省略保留、空数组清空。C5-T1 后端已实现；管理端新建/编辑/锁定态已补齐提交要求与补交开关，老师 A 页锁定态仍属后续 UI 切片。
 6. **分享只做触达**：文案「已发布到家长端，转发到班级群后家长会看到」/「已更新到家长端，转发后家长会看到」；不写「已送达 / 老师会回应 / 老师已阅」。
 7. **A 页面不出现 public/star/points/draft**；不出现「老师已阅」。
 8. **无图片上传**：契约不接收附件，本页不做附件。
@@ -104,7 +104,7 @@
 
 **缺口**：
 
-- **C5-T1 已落地（#278）**：编辑冻结后端契约已实现；A 页锁定态仍属后续 UI 切片。
+- **C5-T1 已落地（#278）**：编辑冻结后端契约已实现；管理端锁定态与双安全字段已补齐，老师 A 页锁定态仍属后续 UI 切片。
 - `[GAP]` **提交数**：编辑锁定条需要 `submission_count`；契约 task 详情/统计是否有该字段需核对（设计用 TaskFixtures 25 = 待回应 10 + 已回应 15）。
 - **C5-T1 已落地（#278）**：`allow_late_submission` 默认 false，创建/编辑/列表/详情全链可用；A 页 v1 不传即默认 false。
 - `[TBC]` **分享卡字段**：`share-card` 响应与设计封面/二维码/截止行映射需核对。
@@ -137,7 +137,7 @@
 
 ## 11. 证据
 
-- C5-T1 后端：`TestTaskC5T1AllowLateSubmissionRoundTrip`、`TestTaskC5T1TeacherEditFreeze`、`TestTaskC5T1TeacherUpdateMinimalSafeFields`、`TestTaskC5T1TeacherMinimalUpdateAllowsInactiveHistoricalTarget`、`TestTaskC5T1TeacherOmittedTitleAndLinkPreserveHistoricalWhitespace`、`TestTaskC5T1TeacherUpdateMapsLockConflict`、`TestTaskC5T1TeacherStructuralEditRacesFirstSubmission`、`TestTaskC5T1AdminEditFreeze`、`TestTaskC5T1AdminRequirementsPointerSemantics`、`TestTaskC5T1ActivityEndIgnoresUnchangedStructure`、`TestTaskC5T1AdminHistoricalWhitespaceDoesNotLockSafeUpdates`、`TestTaskC5T1AdminEndIndividualLateTaskWithInactiveTarget`；管理端锁定态、整组状态与请求体契约 `lockedFieldsForTask` / `activityFormStateFromDetails` / `ACTIVITY_STATUS_MIXED_MESSAGE` / `taskUpdateBody.test.ts`（TC-NEW-TSK-0147/0149/0150/0151/0153/0154/0155/0156/0157/0160/0161/0162/0163/0164/0165/0166/0167）。
+- C5-T1 后端：`TestTaskC5T1AllowLateSubmissionRoundTrip`、`TestTaskC5T1TeacherEditFreeze`、`TestTaskC5T1TeacherUpdateMinimalSafeFields`、`TestTaskC5T1TeacherMinimalUpdateAllowsInactiveHistoricalTarget`、`TestTaskC5T1TeacherOmittedTitleAndLinkPreserveHistoricalWhitespace`、`TestTaskC5T1TeacherUpdateMapsLockConflict`、`TestTaskC5T1TeacherStructuralEditRacesFirstSubmission`、`TestTaskC5T1AdminEditFreeze`、`TestTaskC5T1AdminRequirementsPointerSemantics`、`TestTaskC5T1AdminCreateRequirementsAndLateSubmission`、`TestTaskC5T1ActivityRequirementsRoundTrip`、`TestTaskC5T1ActivityEndIgnoresUnchangedStructure`、`TestTaskC5T1AdminHistoricalWhitespaceDoesNotLockSafeUpdates`、`TestTaskC5T1AdminEndIndividualLateTaskWithInactiveTarget`；管理端锁定态、整组状态与请求体契约 `lockedFieldsForTask` / `activityFormStateFromDetails` / `ACTIVITY_STATUS_MIXED_MESSAGE` / `taskUpdateBody.test.ts`，新建/编辑/锁定态均携带 `requirements` 与 `allow_late_submission`（TC-NEW-TSK-0147/0149/0150/0151/0153/0154/0155/0156/0157/0160/0161/0162/0163/0164/0165/0166/0167）。
 
 - DOM/状态：`docs/product/evidence/teacher-10a-tasks-create/*.json`（12 态）
 - 截图：同目录 `*.png`
