@@ -757,9 +757,9 @@ func TestReadMarkRejectsInvisibleTask(t *testing.T) {
 	_, err := f.svcP.MarkTaskRead(context.Background(), pcOther, task.ID)
 	assert.ErrorIs(t, err, ErrParentNotFound)
 
-	// 已结束的任务与详情同口径：不可见。
+	// 已结束任务仍可回看并清除未读；只有真正不可见才拒绝。
 	require.NoError(t, f.db.Model(&domain.ParentTask{}).Where("id = ?", task.ID).
 		Update("end_date", time.Now().AddDate(0, 0, -1)).Error)
 	_, err = f.svcP.MarkTaskRead(context.Background(), f.pcA1, task.ID)
-	assert.ErrorIs(t, err, ErrParentNotFound)
+	assert.NoError(t, err)
 }

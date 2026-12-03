@@ -184,7 +184,10 @@
         "TC-NEW-TSK-0147",
         "TC-NEW-TSK-0148",
         "TC-NEW-TSK-0152",
-        "TC-NEW-TSK-0159"
+        "TC-NEW-TSK-0159",
+        "TC-NEW-TSK-0189",
+        "TC-NEW-TSK-0190",
+        "TC-NEW-TSK-0191"
       ]
     },
     "parent/22-tasks-detail": {
@@ -220,7 +223,13 @@
         "TC-NEW-TSK-0185",
         "TC-NEW-TSK-0186",
         "TC-NEW-TSK-0187",
-        "TC-NEW-TSK-0188"
+        "TC-NEW-TSK-0188",
+        "TC-NEW-TSK-0189",
+        "TC-NEW-TSK-0190",
+        "TC-NEW-TSK-0191",
+        "TC-NEW-TSK-0192",
+        "TC-NEW-TSK-0193",
+        "TC-NEW-TSK-0194"
       ]
     },
     "parent/25-class": {

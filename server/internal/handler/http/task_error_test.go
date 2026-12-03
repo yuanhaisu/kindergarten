@@ -104,6 +104,37 @@ func TestParentTaskCheckinErrorMapsWriteConflicts(t *testing.T) {
 	}
 }
 
+func TestParentTaskCheckinHistoryErrorMapsReadConflicts(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	cases := []struct {
+		name   string
+		err    error
+		status int
+		code   int
+	}{
+		{"not found", service.ErrParentNotFound, 404, 40400},
+		{"other child", service.ErrParentForbidden, 403, 40300},
+		{"invalid params", service.ErrParentInvalidParams, 422, 42200},
+		{"internal", errors.New("db failed"), 500, 50000},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest(http.MethodGet, "/parent/tasks/checkins/1/history", nil)
+			parentTaskCheckinHistoryErr(c, tc.err)
+			require.Equal(t, tc.status, w.Code)
+			var body struct {
+				Code    int    `json:"code"`
+				Message string `json:"message"`
+			}
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+			assert.Equal(t, tc.code, body.Code)
+			assert.NotEmpty(t, body.Message)
+		})
+	}
+}
+
 // writeTaskError 是管理端任务错误的唯一映射出口；新增哨兵必须在这里有明确位置。
 func TestWriteTaskErrorMapsTaskSentinels(t *testing.T) {
 	gin.SetMode(gin.TestMode)

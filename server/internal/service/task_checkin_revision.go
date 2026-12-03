@@ -39,7 +39,7 @@ type TaskCheckInHistoryPage struct {
 }
 
 // ListCheckinRevisionHistory 只读当前孩子的提交历史。任务可见性复用 taskScopeQuery，
-// 提交本身再按当前孩子收窄；跨家庭、跨班、跨园与软删统一返回 NotFound。
+// 提交本身再按当前孩子收窄；跨孩子返回 403，跨园、转班后不可见与软删统一返回 NotFound。
 func (s *ParentPortalService) ListCheckinRevisionHistory(
 	ctx context.Context,
 	pc *ParentPortalContext,
@@ -49,16 +49,21 @@ func (s *ParentPortalService) ListCheckinRevisionHistory(
 	if pc.CurrentStudent == nil {
 		return TaskCheckInHistoryPage{}, ErrParentInvalidParams
 	}
-	var checkin domain.TaskCheckIn
-	if err := s.db.WithContext(ctx).
-		Where("id = ? AND student_id = ?", checkinID, pc.CurrentStudent.ID).First(&checkin).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+	loc, err := locateCheckin(ctx, s.db.WithContext(ctx), checkinID)
+	if err != nil {
+		if errors.Is(err, errTaskNotFound) {
 			return TaskCheckInHistoryPage{}, ErrParentNotFound
 		}
 		return TaskCheckInHistoryPage{}, err
 	}
+	if loc.KindergartenID != pc.KindergartenID {
+		return TaskCheckInHistoryPage{}, ErrParentNotFound
+	}
+	if loc.StudentID != pc.CurrentStudent.ID {
+		return TaskCheckInHistoryPage{}, ErrParentForbidden
+	}
 	var task domain.ParentTask
-	if err := taskScopeQuery(s.db.WithContext(ctx), pc).Where("id = ?", checkin.TaskID).First(&task).Error; err != nil {
+	if err := taskScopeQuery(s.db.WithContext(ctx), pc).Where("id = ?", loc.TaskID).First(&task).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return TaskCheckInHistoryPage{}, ErrParentNotFound
 		}
@@ -67,7 +72,7 @@ func (s *ParentPortalService) ListCheckinRevisionHistory(
 	rows, total, err := repository.NewTaskRepo(s.db).ListCheckInRevisions(ctx, repository.TaskCheckInRevisionFilter{
 		KindergartenID: pc.KindergartenID,
 		TaskID:         task.ID,
-		CheckInID:      checkin.ID,
+		CheckInID:      checkinID,
 		StudentID:      pc.CurrentStudent.ID,
 	}, query)
 	if err != nil {

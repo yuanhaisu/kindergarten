@@ -115,7 +115,7 @@ func TestTaskCheckinC5T2HistoryPermissionFiltering(t *testing.T) {
 	studentB.ID = testC5T1ChildB
 	otherChild.CurrentStudent = &studentB
 	_, err = f.svcP.ListCheckinRevisionHistory(ctx, &otherChild, checkinID, pagination.Query{})
-	assert.ErrorIs(t, err, ErrParentNotFound, "另一个孩子不能读取该提交历史")
+	assert.ErrorIs(t, err, ErrParentForbidden, "另一个孩子不能读取该提交历史")
 
 	otherClass := *f.pc
 	studentOtherClass := *f.pc.CurrentStudent

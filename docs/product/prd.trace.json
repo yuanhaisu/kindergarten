@@ -1392,7 +1392,7 @@
             "GET /parent/tasks"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已有（C5-T4）",
           "ac": []
         },
         {
@@ -1402,17 +1402,17 @@
             "GET /parent/tasks/:id"
           ],
           "status": "mapped",
-          "note": "22 使用",
+          "note": "已有（C5-T4）",
           "ac": []
         },
         {
           "id": "I-21-tasks-03",
-          "action": "清补充未读",
+          "action": "清主/补充未读",
           "api": [
             "POST /parent/tasks/:id/read"
           ],
           "status": "mapped",
-          "note": "22 打开时调用",
+          "note": "已有（C5-T4 起同时清除）",
           "ac": []
         },
         {
@@ -1445,7 +1445,10 @@
           "TC-NEW-TSK-0147",
           "TC-NEW-TSK-0148",
           "TC-NEW-TSK-0152",
-          "TC-NEW-TSK-0159"
+          "TC-NEW-TSK-0159",
+          "TC-NEW-TSK-0189",
+          "TC-NEW-TSK-0190",
+          "TC-NEW-TSK-0191"
         ]
       }
     },
@@ -1459,7 +1462,7 @@
             "GET /parent/tasks/:id"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已有（C5-T4）",
           "ac": []
         },
         {
@@ -1506,20 +1509,20 @@
           "id": "I-22-tasks-detail-06",
           "action": "提交历史",
           "api": [
-            "GET /parent/tasks/:id/checkin-history"
+            "GET /parent/tasks/checkins/:checkin_id/history"
           ],
           "status": "mapped",
-          "note": "部分；设计只显示最近一条 + 历史回应",
+          "note": "已有（C5-T4）",
           "ac": []
         },
         {
           "id": "I-22-tasks-detail-07",
-          "action": "清补充未读",
+          "action": "清主/补充未读",
           "api": [
             "POST /parent/tasks/:id/read"
           ],
           "status": "mapped",
-          "note": "已有",
+          "note": "已有（C5-T4 起同时清除）",
           "ac": []
         },
         {
@@ -1588,7 +1591,13 @@
           "TC-NEW-TSK-0185",
           "TC-NEW-TSK-0186",
           "TC-NEW-TSK-0187",
-          "TC-NEW-TSK-0188"
+          "TC-NEW-TSK-0188",
+          "TC-NEW-TSK-0189",
+          "TC-NEW-TSK-0190",
+          "TC-NEW-TSK-0191",
+          "TC-NEW-TSK-0192",
+          "TC-NEW-TSK-0193",
+          "TC-NEW-TSK-0194"
         ]
       }
     },
