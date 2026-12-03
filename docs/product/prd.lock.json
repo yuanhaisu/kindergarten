@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-02",
+  "generatedAt": "2026-12-03",
   "baseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd"
@@ -265,7 +265,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-21-tasks.md",
-        "hash": "d1a51c170f47e9ee92853fc484e06c21faa19aaa437e4ccea4c75e122cd8a2ad"
+        "hash": "5678579e046b4898f7930110780bcc84c303de229827ce7fc26ec37635d2a30a"
       },
       "contracts": {
         "backend/api/api-parent/06-task.md": "fde1de323156ace46703f37cb6133055946f6731b09436be331812b1be023625"
@@ -276,8 +276,8 @@
         "unbound",
         "duoduo"
       ],
-      "reviewedAt": "2026-12-02",
-      "reason": "C5-T1 once 补交读侧口径修复"
+      "reviewedAt": "2026-12-03",
+      "reason": "PR #284 reviewer P2: restore unimplemented list-section GAP"
     },
     "parent/22-tasks-detail": {
       "scope": "v1",
@@ -293,7 +293,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-22-tasks-detail.md",
-        "hash": "f5283cc32b4b3f0c038abfa1d1019b176c33a46a939ab11d48f9c73200abe34c"
+        "hash": "4be6d9c00ed07f1aa6c6863e3c880a7d8e47bb9833d839e70bd2a9da7aa6f38b"
       },
       "contracts": {
         "backend/api/api-parent/06-task.md": "fde1de323156ace46703f37cb6133055946f6731b09436be331812b1be023625"
@@ -315,8 +315,8 @@
         "late",
         "late-waiting"
       ],
-      "reviewedAt": "2026-12-02",
-      "reason": "C5-T1 once 补交读侧口径修复"
+      "reviewedAt": "2026-12-03",
+      "reason": "PR #284 reviewer P2: mark C5-T1 late-submission decision complete"
     },
     "teacher/10-tasks-detail": {
       "scope": "v1",

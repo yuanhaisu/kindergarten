@@ -96,6 +96,7 @@
 - `[GAP]` **列表无任务老师**：设计行右侧显示「王老师」；契约无 `creator/teacher`。
 - `[GAP]` **主回应未读**：`has_unread_supplement` 只覆盖补充；「1 条新回应」需主回应未读字段或 `last_read_at` 与回应时间比较。
 - `[GAP]` **已修改标记**：设计「已修改」需要 `checkin.updated_at` 或 version 字段；契约无。
+- `[GAP]` **列表分段**：设计默认同时展示进行中 + 已结束；契约 `scope=active` 只返回进行中，需 `scope=all` 或两次请求。
 - **C5-T1 已落地（#278）**：家长列表/详情返回 `allow_late_submission`，`scope=active` 与 `status` 使用有效结束公式；补交提交日期、家长当前周期与老师 period/pending/汇总回应使用同一锚点，once 补交在读侧不按日期区间过滤（TC-NEW-TSK-0147/0148/0152/0159）。
 - `[TBC]` **未开始任务**：契约 `status=1` 且 `start_date` 判断；设计未展示未开始分段。
 - `[TBC]` **分页**：设计 3+3 行无分页；生产 page_size=20。
