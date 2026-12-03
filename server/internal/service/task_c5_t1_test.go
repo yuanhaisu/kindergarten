@@ -66,6 +66,7 @@ func setupC5T1(t *testing.T) *c5T1Fixture {
 				err  error
 			}{
 				{"supplements", db.Unscoped().Where("check_in_id IN (SELECT id FROM task_check_ins WHERE task_id IN ?)", taskIDs).Delete(&domain.TaskResponseSupplement{}).Error},
+				{"revisions", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskCheckInRevision{}).Error},
 				{"checkins", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskCheckIn{}).Error},
 				{"responses", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskResponse{}).Error},
 				{"states", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskCheckInState{}).Error},

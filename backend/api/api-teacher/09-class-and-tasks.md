@@ -521,6 +521,7 @@
   **读取补充回应失败时整个 checkins 请求失败**（不返回空数组）：`[]` 只能表示「确实没补过」。
 - 不返回 `points`。
 - **任务结束后仍可回看**：本端点不按任务有效期过滤，任务 `status=0` 或已过 `end_date` 时老师仍能读取提交与回应，用于事后复盘；**不提供导出**（产品决定 2026-10-25，见 `tasks.md` 4.6 注记）。
+- **C5-T2 历史底座（#279，HTTP 未实现）**：`task_checkin_revisions` 保存提交版本及当时主回应/补充回应快照；老师回应本身不写 revision。`GET /teacher/tasks/:id/checkins/:checkin_id/history` 由后续切片实现，当前 checkins 响应不包含版本历史，客户端不得用当前 `supplements` 反推历史。
 
 ### POST `/teacher/tasks/:id/checkins/:checkin_id/response`
 

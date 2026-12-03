@@ -3,11 +3,14 @@ package repository
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
+	mysqldrv "github.com/go-sql-driver/mysql"
 	"gorm.io/gorm"
 
 	"kindergarten-server/internal/domain"
+	"kindergarten-server/pkg/pagination"
 )
 
 type TaskRepo struct {
@@ -191,4 +194,75 @@ func (r *TaskRepo) ListTasksOverlappingRange(
 		Order("pt.id ASC").
 		Scan(&rows).Error
 	return rows, err
+}
+
+// AppendTaskCheckInRevision 只追加历史；唯一键冲突时忽略，调用方可用 inserted
+// 判断本次是否真正写入。传入的 db 必须是业务事务，确保与当前提交同进同退。
+func AppendTaskCheckInRevision(ctx context.Context, db *gorm.DB, revision *domain.TaskCheckInRevision) (bool, error) {
+	if revision == nil || revision.KindergartenID == 0 || revision.TaskID == 0 ||
+		revision.CheckInID == 0 || revision.StudentID == 0 || revision.Version == 0 ||
+		revision.ActorUserID == 0 || revision.EventAt.IsZero() {
+		return false, errors.New("task checkin revision identity, version, actor and event_at are required")
+	}
+	switch revision.EventType {
+	case domain.TaskCheckInRevisionSubmitted, domain.TaskCheckInRevisionResubmitted:
+		if revision.ResponseID != 0 || revision.ResponseSnapshot != nil || len(revision.SupplementsSnapshot) != 0 {
+			return false, errors.New("submitted/resubmitted revision must not carry an old response snapshot")
+		}
+	case domain.TaskCheckInRevisionModified, domain.TaskCheckInRevisionWithdrawn:
+		if revision.ResponseID > 0 && revision.ResponseSnapshot == nil {
+			return false, errors.New("modified/withdrawn revision must snapshot the removed response")
+		}
+		if revision.ResponseID == 0 && (revision.ResponseSnapshot != nil || len(revision.SupplementsSnapshot) != 0) {
+			return false, errors.New("revision snapshot requires a removed response id")
+		}
+	default:
+		return false, errors.New("unknown task checkin revision event type")
+	}
+	res := db.WithContext(ctx).Create(revision)
+	if res.Error == nil {
+		return res.RowsAffected > 0, nil
+	}
+	var mysqlErr *mysqldrv.MySQLError
+	if errors.As(res.Error, &mysqlErr) && mysqlErr.Number == 1062 &&
+		strings.Contains(mysqlErr.Message, "idx_task_checkin_revision_version") {
+		return false, nil
+	}
+	return false, res.Error
+}
+
+func (r *TaskRepo) AppendCheckInRevision(ctx context.Context, revision *domain.TaskCheckInRevision) (bool, error) {
+	return AppendTaskCheckInRevision(ctx, r.db, revision)
+}
+
+// TaskCheckInRevisionFilter 是历史读取的完整租户/资源边界；任何一项为 0 都拒绝查询。
+type TaskCheckInRevisionFilter struct {
+	KindergartenID uint64
+	TaskID         uint64
+	CheckInID      uint64
+	StudentID      uint64
+}
+
+func (r *TaskRepo) ListCheckInRevisions(
+	ctx context.Context,
+	filter TaskCheckInRevisionFilter,
+	query pagination.Query,
+) ([]domain.TaskCheckInRevision, int64, error) {
+	if filter.KindergartenID == 0 || filter.TaskID == 0 || filter.CheckInID == 0 || filter.StudentID == 0 {
+		return nil, 0, errors.New("task checkin revision filter is incomplete")
+	}
+	query.Normalize()
+	base := r.db.WithContext(ctx).Model(&domain.TaskCheckInRevision{}).
+		Where("kindergarten_id = ? AND task_id = ? AND check_in_id = ? AND student_id = ?",
+			filter.KindergartenID, filter.TaskID, filter.CheckInID, filter.StudentID)
+	var total int64
+	if err := base.Session(&gorm.Session{}).Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	var rows []domain.TaskCheckInRevision
+	if err := base.Session(&gorm.Session{}).
+		Order("version ASC").Offset(query.Offset()).Limit(query.PageSize).Find(&rows).Error; err != nil {
+		return nil, 0, err
+	}
+	return rows, total, nil
 }

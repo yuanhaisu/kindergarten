@@ -224,6 +224,7 @@
 
 - `public_*` 是该条提交当前的公开状态；`public_visible` 是**服务端算好的结果**（等价于公开墙会不会返回它），客户端不要自己拼条件。
 - 只有本家庭能拿到这些字段：`checkin-history` 按 `student_id` 收窄。
+- **C5-T2 历史底座（#279，HTTP 未实现）**：当前提交已具备 `version` / `withdrawn_at`，服务端以 `task_checkin_revisions` 按 `(check_in_id, version)` 追加保存 `submitted` / `modified` / `withdrawn` / `resubmitted`。本端点仍返回“提交行历史”，不是版本历史；`GET /parent/tasks/checkins/:checkin_id/history` 由后续切片实现，当前不得按本响应推断版本历史。
 
 ---
 

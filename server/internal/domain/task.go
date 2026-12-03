@@ -37,6 +37,14 @@ const (
 	TaskReactionThanks     = "thanks"
 )
 
+// TaskCheckInRevisionEvent 提交内容/状态变化的追加式历史事件。
+const (
+	TaskCheckInRevisionSubmitted   = "submitted"
+	TaskCheckInRevisionModified    = "modified"
+	TaskCheckInRevisionWithdrawn   = "withdrawn"
+	TaskCheckInRevisionResubmitted = "resubmitted"
+)
+
 // ParentTask 亲子任务（老师/园所布置）
 type ParentTask struct {
 	BaseModel
@@ -90,12 +98,52 @@ type TaskCheckIn struct {
 	PublicApprovedBy     uint64     `json:"public_approved_by" gorm:"not null;default:0"`
 	PublicRevokedAt      *time.Time `json:"public_revoked_at"`
 	ResponseID           uint64     `json:"response_id" gorm:"not null;default:0;index;index:idx_task_response_date,priority:2"`
+	Version              uint64     `json:"version" gorm:"not null;default:1"`
+	WithdrawnAt          *time.Time `json:"withdrawn_at"`
 
 	Task    *ParentTask `json:"task,omitempty" gorm:"foreignKey:TaskID"`
 	Student *Student    `json:"student,omitempty" gorm:"foreignKey:StudentID"`
 }
 
 func (TaskCheckIn) TableName() string { return "task_check_ins" }
+
+// TaskResponseSnapshot 是历史事件发生时的主回应/补充回应快照。
+// 历史展开只读该快照，不能按 check_in_id 反查当前补充关系。
+type TaskResponseSnapshot struct {
+	ID           uint64     `json:"id"`
+	TeacherID    uint64     `json:"teacher_id"`
+	Ritual       string     `json:"ritual"`
+	StickerKey   string     `json:"sticker_key"`
+	Content      string     `json:"content"`
+	MediaFileID  uint64     `json:"media_file_id"`
+	MediaURL     string     `json:"media_url"`
+	ResponseType string     `json:"response_type"`
+	PeriodStart  *time.Time `json:"period_start,omitempty"`
+	PeriodEnd    *time.Time `json:"period_end,omitempty"`
+	CreatedAt    time.Time  `json:"created_at"`
+}
+
+// TaskCheckInRevision 提交版本历史。除任务删除/租户留存清理外只允许追加，
+// 不提供更新入口；(check_in_id, version) 由数据库唯一键兜底。
+type TaskCheckInRevision struct {
+	BaseModel
+	KindergartenID      uint64                 `json:"kindergarten_id" gorm:"not null;index"`
+	TaskID              uint64                 `json:"task_id" gorm:"not null;index"`
+	CheckInID           uint64                 `json:"check_in_id" gorm:"not null;uniqueIndex:idx_task_checkin_revision_version;index"`
+	StudentID           uint64                 `json:"student_id" gorm:"not null;index"`
+	Version             uint64                 `json:"version" gorm:"not null;uniqueIndex:idx_task_checkin_revision_version"`
+	Content             string                 `json:"content" gorm:"size:500;not null"`
+	MediaFileID         uint64                 `json:"media_file_id" gorm:"not null;default:0"`
+	MediaURL            string                 `json:"media_url" gorm:"size:500;not null"`
+	ResponseID          uint64                 `json:"response_id" gorm:"not null;default:0"`
+	ResponseSnapshot    *TaskResponseSnapshot  `json:"response_snapshot,omitempty" gorm:"type:json;serializer:json"`
+	SupplementsSnapshot []TaskResponseSnapshot `json:"supplements_snapshot" gorm:"type:json;serializer:json"`
+	EventType           string                 `json:"event_type" gorm:"size:20;not null"`
+	ActorUserID         uint64                 `json:"actor_user_id" gorm:"not null"`
+	EventAt             time.Time              `json:"event_at" gorm:"not null"`
+}
+
+func (TaskCheckInRevision) TableName() string { return "task_checkin_revisions" }
 
 // TaskResponse 老师回应；一次回应可覆盖一条或多条提交。
 type TaskResponse struct {

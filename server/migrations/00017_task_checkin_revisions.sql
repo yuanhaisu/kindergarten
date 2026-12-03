@@ -1,0 +1,116 @@
+-- +goose Up
+ALTER TABLE task_check_ins
+    ADD COLUMN version BIGINT UNSIGNED NOT NULL DEFAULT 1 AFTER response_id,
+    ADD COLUMN withdrawn_at DATETIME(3) NULL AFTER version;
+
+CREATE TABLE task_checkin_revisions (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    created_at DATETIME(3) DEFAULT NULL,
+    updated_at DATETIME(3) DEFAULT NULL,
+    deleted_at DATETIME(3) DEFAULT NULL,
+    kindergarten_id BIGINT UNSIGNED NOT NULL,
+    task_id BIGINT UNSIGNED NOT NULL,
+    check_in_id BIGINT UNSIGNED NOT NULL,
+    student_id BIGINT UNSIGNED NOT NULL,
+    version BIGINT UNSIGNED NOT NULL,
+    content VARCHAR(500) NOT NULL,
+    media_file_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    media_url VARCHAR(500) NOT NULL DEFAULT '',
+    response_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    response_snapshot JSON NULL,
+    supplements_snapshot JSON NULL,
+    event_type VARCHAR(20) NOT NULL,
+    actor_user_id BIGINT UNSIGNED NOT NULL,
+    event_at DATETIME(3) NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY idx_task_checkin_revision_version (check_in_id, version),
+    KEY idx_task_checkin_revisions_deleted_at (deleted_at),
+    KEY idx_task_checkin_revisions_kindergarten_id (kindergarten_id),
+    KEY idx_task_checkin_revisions_task_id (task_id),
+    KEY idx_task_checkin_revisions_check_in_id (check_in_id),
+    KEY idx_task_checkin_revisions_student_id (student_id),
+    CONSTRAINT fk_task_checkin_revisions_checkin FOREIGN KEY (check_in_id)
+        REFERENCES task_check_ins (id) ON DELETE CASCADE ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- DATETIME 列按园所业务墙钟 Asia/Shanghai 读写；快照时间显式输出 RFC3339 +08:00。
+INSERT INTO task_checkin_revisions (
+    created_at, updated_at, kindergarten_id, task_id, check_in_id, student_id,
+    version, content, media_file_id, media_url, response_id, response_snapshot,
+    supplements_snapshot, event_type, actor_user_id, event_at
+)
+SELECT
+    c.created_at,
+    c.created_at,
+    t.kindergarten_id,
+    c.task_id,
+    c.id,
+    c.student_id,
+    1,
+    COALESCE(c.content, ''),
+    c.media_file_id,
+    COALESCE(c.media_url, ''),
+    c.response_id,
+    CASE WHEN c.response_id = 0 THEN NULL ELSE (
+        SELECT JSON_OBJECT(
+            'id', r.id,
+            'teacher_id', r.teacher_id,
+            'ritual', r.ritual,
+            'sticker_key', COALESCE(r.sticker_key, ''),
+            'content', COALESCE(r.content, ''),
+            'media_file_id', r.media_file_id,
+            'media_url', COALESCE(r.media_url, ''),
+            'response_type', r.response_type,
+            'period_start', DATE_FORMAT(r.period_start, '%Y-%m-%dT%H:%i:%s.%f+08:00'),
+            'period_end', DATE_FORMAT(r.period_end, '%Y-%m-%dT%H:%i:%s.%f+08:00'),
+            'created_at', DATE_FORMAT(r.created_at, '%Y-%m-%dT%H:%i:%s.%f+08:00')
+        )
+        FROM task_responses r
+        WHERE r.id = c.response_id AND r.deleted_at IS NULL
+    ) END,
+    CASE WHEN c.response_id = 0 THEN JSON_ARRAY() ELSE COALESCE((
+        SELECT JSON_ARRAYAGG(JSON_OBJECT(
+            'id', sr.id,
+            'teacher_id', sr.teacher_id,
+            'ritual', sr.ritual,
+            'sticker_key', COALESCE(sr.sticker_key, ''),
+            'content', COALESCE(sr.content, ''),
+            'media_file_id', sr.media_file_id,
+            'media_url', COALESCE(sr.media_url, ''),
+            'response_type', sr.response_type,
+            'period_start', DATE_FORMAT(sr.period_start, '%Y-%m-%dT%H:%i:%s.%f+08:00'),
+            'period_end', DATE_FORMAT(sr.period_end, '%Y-%m-%dT%H:%i:%s.%f+08:00'),
+            'created_at', DATE_FORMAT(sr.created_at, '%Y-%m-%dT%H:%i:%s.%f+08:00')
+        ))
+        FROM task_response_supplements s
+        INNER JOIN task_responses sr ON sr.id = s.response_id AND sr.deleted_at IS NULL
+        INNER JOIN task_responses main_response ON main_response.id = c.response_id
+        WHERE s.check_in_id = c.id AND s.deleted_at IS NULL
+          AND sr.created_at >= main_response.created_at
+    ), JSON_ARRAY()) END,
+    'submitted',
+    c.user_id,
+    c.created_at
+FROM task_check_ins c
+INNER JOIN parent_tasks t ON t.id = c.task_id
+WHERE c.deleted_at IS NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM task_checkin_revisions existing
+      WHERE existing.check_in_id = c.id AND existing.version = 1
+  );
+
+-- +goose StatementBegin
+CREATE TRIGGER trg_task_checkin_revisions_no_update
+BEFORE UPDATE ON task_checkin_revisions
+FOR EACH ROW
+BEGIN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'task_checkin_revisions is append-only';
+END;
+-- +goose StatementEnd
+
+-- +goose Down
+DROP TRIGGER IF EXISTS trg_task_checkin_revisions_no_update;
+DROP TABLE task_checkin_revisions;
+ALTER TABLE task_check_ins
+    DROP COLUMN withdrawn_at,
+    DROP COLUMN version;

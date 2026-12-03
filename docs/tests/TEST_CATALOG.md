@@ -899,6 +899,16 @@
 | TC-NEW-TSK-0165 | 活动整组状态跨页派生 | P0 | FUNC | ✅ `activityFormStateFromDetails`：整组班级、混合状态、初始状态与公开基线均来自 details |
 | TC-NEW-TSK-0166 | 管理端结束历史目标失效的个体补交任务 | P0 | FUNC | ✅ `TestTaskC5T1AdminEndIndividualLateTaskWithInactiveTarget`：已有提交 + 目标离园 + 省略 target_student_id + status=0 更新成功 |
 | TC-NEW-TSK-0167 | 活动混合状态文案覆盖整组 | P0 | FUNC | ✅ `ACTIVITY_STATUS_MIXED_MESSAGE`：明确本活动各班级状态不一致，修改对整组所有班级生效 |
+| TC-NEW-TSK-0168 | 首次提交写版本一与 submitted 历史 | P0 | FUNC | ✅ `TestTaskCheckinC5T2InitialSubmissionCreatesRevision`：真实 MySQL 验证 version=1、操作者/时间/内容与 submitted 事件同事务写入 |
+| TC-NEW-TSK-0169 | 家长/老师历史分页与升序 | P0 | FUNC | ✅ `TestTaskCheckinC5T2HistoryPagination`：total 与分页元数据正确，家长/老师复用同一历史形状 |
+| TC-NEW-TSK-0170 | 历史权限按园所/任务/孩子/角色收窄 | P0 | SEC | ✅ `TestTaskCheckinC5T2HistoryPermissionFiltering`：跨孩子、转班、跨园、别班老师与任务不匹配均拒绝 |
+| TC-NEW-TSK-0171 | 历史回应快照与当前补充隔离 | P0 | FUNC | ✅ `TestTaskCheckinC5T2ResponseSnapshotIsolation`：modified 历史保留旧主回应/旧补充，不混入新版本补充 |
+| TC-NEW-TSK-0172 | 历史不可覆盖 | P0 | FUNC | ✅ `TestTaskCheckinC5T2RevisionIsAppendOnly`：MySQL 触发器拒绝 UPDATE，原历史内容不变 |
+| TC-NEW-TSK-0173 | 当前提交与历史同事务回滚 | P0 | FUNC | ✅ `TestTaskCheckinC5T2RevisionTransactionRollback`：事务失败后 version/content 与历史全部回滚 |
+| TC-NEW-TSK-0174 | 并发重复版本唯一 | P0 | FUNC | ✅ `TestTaskCheckinC5T2RevisionUniqueUnderConcurrency`：并发写同版本只留一条历史且不返回 5xx |
+| TC-NEW-TSK-0175 | 00017 干净库回填与 Up/Down | P0 | FUNC | ✅ `TestTaskCheckinC5T2MigrationBackfillAndDown`：存量 version=1/submitted、actor/event_at/response_id 与快照正确；软删不回填；重复 Up 不写双历史 |
+| TC-NEW-TSK-0176 | 任务删除级联历史 | P0 | FUNC | ✅ `TestTaskCheckinC5T2TaskDeleteCascadesRevisions`：任务删除后 revision 硬删、提交保持软删 |
+| TC-NEW-TSK-0177 | 历史事件与快照语义校验 | P0 | FUNC | ✅ `TestTaskCheckinC5T2RevisionRejectsInvalidEventSnapshot`：submitted/resubmitted 不得带旧回应，modified/withdrawn 必须带快照，未知事件拒绝且不落库 |
 
 ## 班级相册（ALB）— 老师端班级相册
 
