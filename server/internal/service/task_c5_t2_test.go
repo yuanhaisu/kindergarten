@@ -479,6 +479,7 @@ func TestTaskCheckinC5T2MigrationBackfillAndDown(t *testing.T) {
 
 	db, err := gorm.Open(mysql.Open(migrationCfg.FormatDSN()), &gorm.Config{})
 	require.NoError(t, err)
+	closeServiceTestDB(t, db)
 	now := time.Now().In(shanghaiLoc())
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, shanghaiLoc())
 	require.NoError(t, db.Create(&domain.Kindergarten{BaseModel: domain.BaseModel{ID: 996401}, Name: "C5-T2 迁移园"}).Error)

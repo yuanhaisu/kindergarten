@@ -42,6 +42,7 @@ func openDietSeedTestDB(t *testing.T) *gorm.DB {
 		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
 	})
 	require.NoError(t, err, "open db")
+	closeServiceTestDB(t, db)
 	require.NoError(t, db.AutoMigrate(
 		&domain.MealConfig{}, &domain.MealConfigMeal{},
 		&domain.FoodCategory{}, &domain.Food{},
