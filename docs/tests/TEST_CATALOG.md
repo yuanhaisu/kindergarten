@@ -910,6 +910,16 @@
 | TC-NEW-TSK-0176 | 任务删除级联历史 | P0 | FUNC | ✅ `TestTaskCheckinC5T2TaskDeleteCascadesRevisions`：任务删除后 revision 硬删、提交保持软删 |
 | TC-NEW-TSK-0177 | 历史事件与快照语义校验 | P0 | FUNC | ✅ `TestTaskCheckinC5T2RevisionRejectsInvalidEventSnapshot`：submitted 携带旧回应、modified/withdrawn 在 ResponseID>0 且缺主回应或补充快照、未知事件均拒绝且不落库 |
 | TC-NEW-TSK-0178 | 账号合并迁移历史操作者 | P0 | SEC | ✅ `TestIdentityMerge_LeavesNoOrphanReferences` / `TestIdentityMerge_RollsBackWhenLaterStepFails`：actor_user_id 同事务迁移到正式账号，失败整体回滚，无 pending 孤儿引用 |
+| TC-NEW-TSK-0179 | C5 写接口仅记录型且 legacy POST 不变 | P0 | FUNC | ✅ `TestTaskCheckinC5T3RejectsPublicAndLegacyTasksWithoutChangingLegacyPost`：public/voice/class_star/class_scope 的改/撤/重交均 409；旧 POST 仍接受语音等内容 |
+| TC-NEW-TSK-0180 | 修改媒体三态与严格内容校验 | P0 | FUNC | ✅ `TestTaskCheckinC5T3UpdateMediaSemanticsAndStrictValidation` / `TestTaskCheckinC5T3RejectsPreservedLegacyAudioOnModifyAndResubmit`：省略保留/0 清空/正数替换；空提交、201 字（含空白绕过）、音频、非当前家长、错误 biz_type、软删媒体均 422 且不写历史；共同家长可保留原家长有效图片 |
+| TC-NEW-TSK-0181 | 修改版本冲突与旧回应转历史 | P0 | FUNC | ✅ `TestTaskCheckinC5T3UpdatePreservesMediaAndMovesResponseToHistory` / `TestTaskCheckinC5T3VersionAndEffectiveEndConflicts`：版本加一、response_id=0、首次日期不变、旧主/补充回应快照与真实 actor 同事务写入 |
+| TC-NEW-TSK-0182 | 撤回快照、幂等与 stale retry | P0 | FUNC | ✅ `TestTaskCheckinC5T3WithdrawSnapshotsResponseAndIsIdempotentAfterEnd` / `TestTaskCheckinC5T3ResubmitReusesRowAndRejectsStaleWithdraw`：首次撤回写快照/withdrawn_at/版本；结束后低版本重试幂等；重交后旧 DELETE 409 |
+| TC-NEW-TSK-0183 | 同周期重交复用原行 | P0 | FUNC | ✅ `TestTaskCheckinC5T3ResubmitReusesRowAndRejectsStaleWithdraw`：版本加一、清撤回/response、保留首次 date、不插新行、resubmitted revision 不携带旧回应 |
+| TC-NEW-TSK-0184 | daily/weekly/once 周期与补交结束边界 | P0 | FUNC | ✅ `TestTaskCheckinC5T3ResubmitPeriodBoundaries`：daily 同日、weekly 滚动 7 天、once 有效周期；跨周期 409，允许补交可重交，管理端 status=0 优先 |
+| TC-NEW-TSK-0185 | 共同家长操作者与租户/孩子/任务权限 | P0 | SEC | ✅ `TestTaskCheckinC5T3CoParentActorAndPermissionBoundaries` / `TestTaskCheckinC5T3CrossTenantCheckinIsNotFound`：共同家长可改/撤/重交并记录 actor_user_id；跨孩子 403，真实跨园提交与转班不可见统一 404，不泄露租户存在性 |
+| TC-NEW-TSK-0186 | 写接口并发一致性 | P0 | FUNC | ✅ `TestTaskCheckinC5T3Concurrent*` / `TestTaskCheckinC5T3SnapshotUsesCurrentReadAfterConcurrentResponse`：双击撤回幂等、并发修改只赢一个版本、重交与旧 DELETE 竞态不撤新版本、修改与老师回应无孤儿/重复历史；RR 旧快照下仍用锁定当前读取到刚提交的主/补充回应 |
+| TC-NEW-TSK-0187 | revision 失败完整回滚 | P0 | FUNC | ✅ `TestTaskCheckinC5T3RevisionFailureRollsBackCurrentState`：MySQL trigger 令 modified/withdrawn/resubmitted 插入失败，当前内容/版本/撤回状态与历史全部回滚 |
+| TC-NEW-TSK-0188 | 老师写路径拒绝 withdrawn | P0 | FUNC | ✅ `TestTaskCheckinC5T3TeacherWritesRejectWithdrawn` / `TestTaskCheckinC5T3BatchRespondSkipsWithdrawnSubmission` / `TestTaskCheckinC5T3CurrentReadsExcludeHistoricalSupplements`：单条/补充/仅撤回批量均 409，混合批量只回应有效提交；旧补充只留在 revision 快照，不重新挂到新主回应 |
 
 ## 班级相册（ALB）— 老师端班级相册
 

@@ -420,6 +420,49 @@ jobs:
             fi
           done
 
+      - name: Run C5-T3 parent checkin write tests (fail closed, no skips)
+        working-directory: server
+        env:
+          KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
+        run: |
+          set -o pipefail
+          go test -json ./internal/service -count=1 -timeout 600s -p 1 \
+            -run '^TestTaskCheckinC5T3' | tee /tmp/c5-t3-tests.json
+          if grep -q '"Action":"skip"' /tmp/c5-t3-tests.json; then
+            echo "::error::C5-T3 出现 skip：CI 不允许静默跳过"
+            grep -E '"Action":"skip"' /tmp/c5-t3-tests.json | tail -20
+            exit 1
+          fi
+          if ! grep -q '"Action":"pass".*"Test":' /tmp/c5-t3-tests.json; then
+            echo "::error::C5-T3 没有执行任何测试（selector 与测试名漂移？）"
+            exit 1
+          fi
+          for name in \
+            TestTaskCheckinC5T3UpdatePreservesMediaAndMovesResponseToHistory \
+            TestTaskCheckinC5T3UpdateMediaSemanticsAndStrictValidation \
+            TestTaskCheckinC5T3RejectsPreservedLegacyAudioOnModifyAndResubmit \
+            TestTaskCheckinC5T3WithdrawSnapshotsResponseAndIsIdempotentAfterEnd \
+            TestTaskCheckinC5T3ResubmitReusesRowAndRejectsStaleWithdraw \
+            TestTaskCheckinC5T3RejectsPublicAndLegacyTasksWithoutChangingLegacyPost \
+            TestTaskCheckinC5T3CoParentActorAndPermissionBoundaries \
+            TestTaskCheckinC5T3CrossTenantCheckinIsNotFound \
+            TestTaskCheckinC5T3ResubmitPeriodBoundaries \
+            TestTaskCheckinC5T3VersionAndEffectiveEndConflicts \
+            TestTaskCheckinC5T3ConcurrentDoubleWithdrawIsIdempotent \
+            TestTaskCheckinC5T3ConcurrentModifyAllowsOneVersion \
+            TestTaskCheckinC5T3ConcurrentResubmitAndStaleWithdraw \
+            TestTaskCheckinC5T3ConcurrentModifyAndTeacherResponse \
+            TestTaskCheckinC5T3SnapshotUsesCurrentReadAfterConcurrentResponse \
+            TestTaskCheckinC5T3CurrentReadsExcludeHistoricalSupplements \
+            TestTaskCheckinC5T3RevisionFailureRollsBackCurrentState \
+            TestTaskCheckinC5T3BatchRespondSkipsWithdrawnSubmission \
+            TestTaskCheckinC5T3TeacherWritesRejectWithdrawn; do
+            if ! grep -q '"Action":"pass".*"Test":"'"$name"'"' /tmp/c5-t3-tests.json; then
+              echo "::error::C5-T3 关键用例 $name 未执行或未通过"
+              exit 1
+            fi
+          done
+
   admin:
     name: 管理端静态构建
     runs-on: ubuntu-latest

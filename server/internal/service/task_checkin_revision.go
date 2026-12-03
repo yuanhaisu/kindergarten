@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
@@ -142,6 +143,8 @@ func (s *TeacherPortalService) ListCheckinRevisionHistory(
 }
 
 // captureTaskCheckInResponseSnapshot 在修改/撤回移出当前主回应前调用。
+// 必须用锁定当前读：调用方已先做普通定位读，RR 快照可能早于并发老师回应；
+// 若仍用普通 SELECT，会拿到旧 response_id 却读不到刚提交的回应/补充。
 // 补充关系只保留主回应之后的严格 id 边界，避免同毫秒旧版本补充在新回应下重复展开。
 func captureTaskCheckInResponseSnapshot(
 	ctx context.Context,
@@ -153,14 +156,14 @@ func captureTaskCheckInResponseSnapshot(
 		return nil, supplements, nil
 	}
 	var response domain.TaskResponse
-	if err := db.WithContext(ctx).
+	if err := db.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).
 		Where("id = ? AND deleted_at IS NULL", checkin.ResponseID).First(&response).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, supplements, nil
 		}
 		return nil, nil, err
 	}
-	if err := db.WithContext(ctx).Table("task_responses AS r").
+	if err := db.WithContext(ctx).Table("task_responses AS r").Clauses(clause.Locking{Strength: "UPDATE"}).
 		Select("r.id, r.teacher_id, r.ritual, r.sticker_key, r.content, r.media_file_id, r.media_url, r.response_type, r.period_start, r.period_end, r.created_at").
 		Joins("INNER JOIN task_response_supplements AS s ON s.response_id = r.id AND s.deleted_at IS NULL").
 		Where("s.check_in_id = ? AND r.deleted_at IS NULL AND r.id > ?", checkin.ID, response.ID).

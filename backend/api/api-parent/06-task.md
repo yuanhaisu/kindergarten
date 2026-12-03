@@ -138,7 +138,7 @@
   - `created_at` 是该条提交的时间（无日期以外的时刻）；详情页「我的提交」显示它。
   - 不返回 `public_requested_at`：`task_check_ins` 只存 `is_public_requested` 布尔值，没有申请时间列；是否申请过由 `public_status` 表达。
 - `teacher`：回应老师的展示信息，与本条回应同批返回（一次批量查询，无 N+1）。老师账号已删除时 `nickname` 为空串，前端回退「老师的回应」。
-- `responses` 返回当前孩子提交关联的**主回应**；`supplements` 是老师在主回应之后对**本孩子的这条提交**追加的个别补充，按创建时间升序，条数不限。
+- `responses` 返回当前孩子提交关联的**主回应**；`supplements` 是老师在主回应之后对**本孩子的这条提交**追加的个别补充，按创建时间升序，条数不限。C5-T3 起只返回严格晚于当前主回应 id 的补充；修改/撤回前的旧补充仅在 revision 历史中展示，重新回应后从空数组开始。
 - 补充回应只包含当前孩子提交上的那些：一条周期汇总回应可能给多个孩子各补一条，跨孩子的补充不会出现在这里。
 - `response_type`：`single`（逐条回应，只覆盖一条提交）/ `period`（周期汇总回应，一次覆盖一个周期内多条提交）。
   两者都算「主回应」；**补充回应固定为 `single` 且只出现在 `supplements` 里**，不是主回应，也不计入主回应指标。
@@ -190,6 +190,101 @@
 - 频率：每日任务当天一次；每周任务滚动 7 天内一次；一次性任务周期内一次。提交 `date` 使用同一周期锚点（once 保留首次提交日期）。
 - 未开始、已有效结束、跨班/非目标孩子、重复提交都会被拒绝；`allow_late_submission=true` 且 `status=1` 时，`end_date` 后仍可提交。管理端将 `status` 置为 0 后一律拒绝。
 - 不写积分流水、不返回 `points_earned`。
+- 本端点是 legacy 提交入口，保留原有内容与音频媒体兼容行为；C5 的严格写校验只作用于下方修改、撤回与重交接口，不改变本端点。
+
+---
+
+### PUT `/parent/tasks/checkins/:checkin_id`
+
+> 修改当前孩子的记录型任务提交；共同家长均可操作，历史记录真实 `actor_user_id`
+
+```json
+// Query: ?student_id=27
+// Request
+{
+  "content": "今天和妈妈一起读了《小王子》第四章",
+  "media_file_id": 1002,
+  "version": 1
+}
+
+// Response（HTTP 200）
+{
+  "checkin_id": 1,
+  "task_id": 1,
+  "version": 2,
+  "content": "今天和妈妈一起读了《小王子》第四章",
+  "media_file_id": 1002,
+  "media_url": "https://cdn.example.com/task/checkin/1002.jpg",
+  "withdrawn_at": null,
+  "already_withdrawn": false
+}
+```
+
+- 仅允许 `recognition_ritual='sticker' && allow_public=false && star_scope='task' && star_goal=0` 的记录型任务；public / legacy `class_star` / `voice` 任务返回 **409**，既有公开取消 API 不受影响。
+- `version` 必填且必须等于当前版本；缺失/非法为 **422**，不一致为 **409**。已撤回提交不可修改，返回 **409**。
+- `media_file_id` 省略表示保留原媒体，显式 `0` 表示清空，正数表示替换；`content` 按请求值保存，省略即空文字。保留媒体仍须为未删除的 `task` 图片，共同家长可保留原上传人的有效图片。
+- C5 独立校验：文字去空白后与图片至少一项；文字最多 200 个字符（含空白）；最多 1 张图片；新提供的媒体必须属于当前家长、`biz_type=task`、`file_type=image` 且未删除。语音、空提交、越权媒体均为 **422**。
+- 任务必须已开始且未有效结束；`allow_late_submission=true && status=1` 时截止后仍可修改，管理端 `status=0` 始终优先。状态冲突为 **409**。
+- 修改后版本加一、当前 `response_id=0`，回到待回应；旧主回应与补充回应快照写入 append-only revision。首次提交日期不变。
+- 跨孩子为 **403**；跨园、任务不可见、提交不存在或已删除为 **404**；行锁等待/死锁为 **503**。
+
+---
+
+### DELETE `/parent/tasks/checkins/:checkin_id?student_id=27&version=1`
+
+> 撤回当前孩子的记录型任务提交；重复撤回幂等
+
+```json
+// Response（HTTP 200）
+{
+  "checkin_id": 1,
+  "task_id": 1,
+  "version": 2,
+  "content": "今天和爸爸一起读了《小王子》第三章",
+  "media_file_id": 1001,
+  "media_url": "https://cdn.example.com/task/checkin/1001.jpg",
+  "withdrawn_at": "2026-03-19T21:00:00+08:00",
+  "already_withdrawn": false
+}
+```
+
+- `version` 必填且必须为正整数；缺失/非法为 **422**。首次撤回时版本不符或任务已有效结束返回 **409**，不得撤回新版本。
+- 已撤回且请求版本不高于当前版本时，无论任务是否结束均返回 **200** 与 `already_withdrawn=true`，不重复写历史；请求版本高于当前版本返回 **409**。
+- 首次撤回版本加一，先在 revision 保存旧主回应与补充回应快照，再写 `withdrawn_at`、清空当前 `response_id`；当前内容与媒体保持不变。
+- 记录型任务、孩子/园所/任务可见性与媒体错误码同修改接口；公开/legacy 任务始终拒绝 C5 撤回。
+
+---
+
+### POST `/parent/tasks/checkins/:checkin_id/resubmit`
+
+> 在同一频率周期内重新提交已撤回记录；复用原提交行
+
+```json
+// Query: ?student_id=27
+// Request
+{
+  "content": "补充说明后重新提交",
+  "media_file_id": 0,
+  "version": 2
+}
+
+// Response（HTTP 200）
+{
+  "checkin_id": 1,
+  "task_id": 1,
+  "version": 3,
+  "content": "补充说明后重新提交",
+  "media_file_id": 0,
+  "media_url": "",
+  "withdrawn_at": null,
+  "already_withdrawn": false
+}
+```
+
+- 仅允许已撤回提交；未撤回、版本不符、任务已有效结束或跨周期均为 **409**。`version` 与内容/媒体校验同修改接口。
+- daily 原提交日期必须等于当前业务日期；weekly 原提交日期必须落在当前滚动 7 天窗口；once 必须在任务当前有效周期内（允许补交且未手动结束时沿用有效结束口径）。
+- 复用原 `task_check_ins` 行，版本加一，清空 `withdrawn_at` 与当前 `response_id`，保留首次提交 `date`；旧回应只保留在撤回 revision 快照中。
+- 跨周期时客户端应使用普通 `POST /parent/tasks/:id/checkin` 创建新周期提交；本端点不会插入新行。
 
 ---
 

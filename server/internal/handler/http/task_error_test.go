@@ -46,12 +46,65 @@ func TestTeacherUpdateTaskInputBindsMinimalSafeFields(t *testing.T) {
 	assert.Zero(t, *explicit.TargetStudentID)
 }
 
-// writeTaskError 是管理端任务错误的**唯一**映射出口（CreateTask / UpdateTask /
-// DeleteTask / 活动三个端点 / 公开列表都走它）。
-//
-// C-2 的独立审查正是在这里发现问题：DeleteTask 曾经自带一份映射表，
-// 新增的「活动任务不能单删」落到 default → 500，而契约要求 422。
-// 这条用例把「新哨兵必须在唯一出口里有位置」钉成可回归的断言。
+func TestParentTaskCheckinWriteInputBindsVersionAndMediaPresence(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPut, "/parent/tasks/checkins/1", strings.NewReader(`{
+		"content":"保留图片","version":1
+	}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+	var preserved parentTaskCheckinWriteReq
+	require.NoError(t, c.ShouldBindJSON(&preserved))
+	assert.Nil(t, preserved.MediaFileID)
+	assert.EqualValues(t, 1, preserved.Version)
+
+	var cleared parentTaskCheckinWriteReq
+	require.NoError(t, json.Unmarshal([]byte(`{"content":"清空图片","media_file_id":0,"version":1}`), &cleared))
+	require.NotNil(t, cleared.MediaFileID)
+	assert.Zero(t, *cleared.MediaFileID)
+
+	var missingVersion parentTaskCheckinWriteReq
+	c.Request = httptest.NewRequest(http.MethodPut, "/parent/tasks/checkins/1", strings.NewReader(`{"content":"缺少版本"}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+	assert.Error(t, c.ShouldBindJSON(&missingVersion), "HTTP binding 必须拒绝缺失 version")
+}
+
+func TestParentTaskCheckinErrorMapsWriteConflicts(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	cases := []struct {
+		name   string
+		err    error
+		status int
+		code   int
+	}{
+		{"not found", service.ErrParentNotFound, 404, 40400},
+		{"other child", service.ErrParentForbidden, 403, 40300},
+		{"invalid content", service.ErrParentInvalidParams, 422, 42200},
+		{"version conflict", service.ErrTaskCheckinVersionConflict, 409, 40900},
+		{"state conflict", service.ErrTaskCheckinStateConflict, 409, 40900},
+		{"period conflict", service.ErrTaskCheckinPeriodConflict, 409, 40900},
+		{"legacy task", service.ErrTaskCheckinNotRecord, 409, 40900},
+		{"busy", service.ErrTaskBusy, 503, 50300},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			parentTaskCheckinErr(c, tc.err, "fallback")
+			require.Equal(t, tc.status, w.Code)
+			var body struct {
+				Code    int    `json:"code"`
+				Message string `json:"message"`
+			}
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+			assert.Equal(t, tc.code, body.Code)
+			assert.NotEmpty(t, body.Message)
+			assert.NotEqual(t, "fallback", body.Message)
+		})
+	}
+}
+
+// writeTaskError 是管理端任务错误的唯一映射出口；新增哨兵必须在这里有明确位置。
 func TestWriteTaskErrorMapsTaskSentinels(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	cases := []struct {

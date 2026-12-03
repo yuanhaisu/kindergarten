@@ -237,7 +237,7 @@
         "hash": "f18ac70a5196b7bc2e2a82a69833148765657c961b0ed199d0dc3040c62a228c"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "d33a8911459a25b4e4a8fee5b8d3b7d3c0b02be46ac24cf65ae3ab5c786ce632"
+        "backend/api/api-teacher/09-class-and-tasks.md": "89f7366c6126e4b812bf93d5bae9f2bd0b174cac514ee7a2a700bffb69c8f4c5"
       },
       "states": [
         "default",
@@ -249,7 +249,7 @@
         "light"
       ],
       "reviewedAt": "2026-12-03",
-      "reason": "C5-T2 #279: 共享任务契约增加历史底座说明，未改页面交互"
+      "reason": "C5-T3 #280 老师任务契约补充 withdrawn 写保护"
     },
     "parent/21-tasks": {
       "scope": "v1",
@@ -268,7 +268,7 @@
         "hash": "5678579e046b4898f7930110780bcc84c303de229827ce7fc26ec37635d2a30a"
       },
       "contracts": {
-        "backend/api/api-parent/06-task.md": "d04530dc5f7c3423cd304ab76487722b48be058635e0ac64a6ce3aaf32add6c9"
+        "backend/api/api-parent/06-task.md": "920cd7b049b2b8b48c7a7ffe37cab7ff53b9b86b28f634bde98fa50c206daa76"
       },
       "states": [
         "default",
@@ -277,7 +277,7 @@
         "duoduo"
       ],
       "reviewedAt": "2026-12-03",
-      "reason": "C5-T2 #279: 共享家长任务契约增加历史底座说明，未改页面交互"
+      "reason": "C5-T3 #280 媒体保留与当前补充边界契约收口"
     },
     "parent/22-tasks-detail": {
       "scope": "v1",
@@ -293,10 +293,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-22-tasks-detail.md",
-        "hash": "f5946be43c2b1d543c71422367fd0e20f0a7c3d6ecb1cb0204d1bc41042a0420"
+        "hash": "d73b7cdffffaa2adc7437e23825468ec653631d310461aafb6e8ca890cd7b1fa"
       },
       "contracts": {
-        "backend/api/api-parent/06-task.md": "d04530dc5f7c3423cd304ab76487722b48be058635e0ac64a6ce3aaf32add6c9"
+        "backend/api/api-parent/06-task.md": "920cd7b049b2b8b48c7a7ffe37cab7ff53b9b86b28f634bde98fa50c206daa76"
       },
       "states": [
         "default",
@@ -316,7 +316,7 @@
         "late-waiting"
       ],
       "reviewedAt": "2026-12-03",
-      "reason": "C5-T2 #279: 补历史事件/快照语义校验与 TC-NEW-TSK-0177"
+      "reason": "C5-T3 #280 review 修复：当前补充隔离与写接口契约"
     },
     "teacher/10-tasks-detail": {
       "scope": "v1",
@@ -332,10 +332,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-10-tasks-detail.md",
-        "hash": "b1ac07c63ebc863f2dfe5f604d93b349a3159e3184ca3482f62de957af88b8e6"
+        "hash": "030d487fe86af23bfa51fb773dbb49f22fa19f4e005ff202630126a301011fac"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "d33a8911459a25b4e4a8fee5b8d3b7d3c0b02be46ac24cf65ae3ab5c786ce632"
+        "backend/api/api-teacher/09-class-and-tasks.md": "89f7366c6126e4b812bf93d5bae9f2bd0b174cac514ee7a2a700bffb69c8f4c5"
       },
       "states": [
         "pending",
@@ -367,7 +367,7 @@
         "withdrawn"
       ],
       "reviewedAt": "2026-12-03",
-      "reason": "C5-T2 #279: 补历史事件/快照语义校验与 TC-NEW-TSK-0177"
+      "reason": "C5-T3 #280 老师 withdrawn 写保护与当前补充契约"
     },
     "teacher/10a-tasks-create": {
       "scope": "v1",
@@ -386,7 +386,7 @@
         "hash": "62e801ec1e2f6f1f89f112ab57ffbb9b371bf0826fc3e7ca4c81cd865691fd6c"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "d33a8911459a25b4e4a8fee5b8d3b7d3c0b02be46ac24cf65ae3ab5c786ce632"
+        "backend/api/api-teacher/09-class-and-tasks.md": "89f7366c6126e4b812bf93d5bae9f2bd0b174cac514ee7a2a700bffb69c8f4c5"
       },
       "states": [
         "default",
@@ -403,7 +403,7 @@
         "late"
       ],
       "reviewedAt": "2026-12-03",
-      "reason": "PR #284 T2 review: admin requirements/allow_late_submission 表单、请求体与契约同步"
+      "reason": "C5-T3 #280 老师任务契约哈希同步"
     },
     "teacher/01-growth-create": {
       "scope": "v1",
