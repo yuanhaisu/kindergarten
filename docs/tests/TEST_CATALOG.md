@@ -908,7 +908,7 @@
 | TC-NEW-TSK-0174 | 并发重复版本唯一 | P0 | FUNC | ✅ `TestTaskCheckinC5T2RevisionUniqueUnderConcurrency`：并发写同版本只留一条历史且不返回 5xx |
 | TC-NEW-TSK-0175 | 00017 干净库回填与 Up/Down | P0 | FUNC | ✅ `TestTaskCheckinC5T2MigrationBackfillAndDown`：存量 version=1/submitted、actor/event_at/response_id 与快照正确；同毫秒旧补充不混入回填；软删不回填；重复 Up 不写双历史 |
 | TC-NEW-TSK-0176 | 任务删除级联历史 | P0 | FUNC | ✅ `TestTaskCheckinC5T2TaskDeleteCascadesRevisions`：任务删除后 revision 硬删、提交保持软删 |
-| TC-NEW-TSK-0177 | 历史事件与快照语义校验 | P0 | FUNC | ✅ `TestTaskCheckinC5T2RevisionRejectsInvalidEventSnapshot`：submitted/resubmitted 不得带旧回应，modified/withdrawn 必须带快照，未知事件拒绝且不落库 |
+| TC-NEW-TSK-0177 | 历史事件与快照语义校验 | P0 | FUNC | ✅ `TestTaskCheckinC5T2RevisionRejectsInvalidEventSnapshot`：submitted 携带旧回应、modified/withdrawn 在 ResponseID>0 且缺主回应或补充快照、未知事件均拒绝且不落库 |
 | TC-NEW-TSK-0178 | 账号合并迁移历史操作者 | P0 | SEC | ✅ `TestIdentityMerge_LeavesNoOrphanReferences` / `TestIdentityMerge_RollsBackWhenLaterStepFails`：actor_user_id 同事务迁移到正式账号，失败整体回滚，无 pending 孤儿引用 |
 
 ## 班级相册（ALB）— 老师端班级相册

@@ -385,14 +385,14 @@ jobs:
             fi
           done
 
-      - name: Run C5-T2 checkin revision tests (fail closed, no skips)
+      - name: Run C5-T2 checkin revision and refreshtasks cascade tests (fail closed, no skips)
         working-directory: server
         env:
           KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
         run: |
           set -o pipefail
-          go test -json ./internal/service -count=1 -timeout 600s -p 1 \
-            -run '^TestTaskCheckinC5T2' | tee /tmp/c5-t2-tests.json
+          go test -json ./internal/service ./cmd/refreshtasks -count=1 -timeout 600s -p 1 \
+            -run '^(TestTaskCheckinC5T2|TestDeleteOldTasksUsesTaskCascade)' | tee /tmp/c5-t2-tests.json
           if grep -q '"Action":"skip"' /tmp/c5-t2-tests.json; then
             echo "::error::C5-T2 出现 skip：CI 不允许静默跳过"
             grep -E '"Action":"skip"' /tmp/c5-t2-tests.json | tail -20
@@ -412,7 +412,8 @@ jobs:
             TestTaskCheckinC5T2RevisionTransactionRollback \
             TestTaskCheckinC5T2RevisionUniqueUnderConcurrency \
             TestTaskCheckinC5T2MigrationBackfillAndDown \
-            TestTaskCheckinC5T2TaskDeleteCascadesRevisions; do
+            TestTaskCheckinC5T2TaskDeleteCascadesRevisions \
+            TestDeleteOldTasksUsesTaskCascade; then
             if ! grep -q '"Action":"pass".*"Test":"'"$name"'"' /tmp/c5-t2-tests.json; then
               echo "::error::C5-T2 关键用例 $name 未执行或未通过"
               exit 1
