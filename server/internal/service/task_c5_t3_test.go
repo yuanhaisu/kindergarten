@@ -19,6 +19,70 @@ import (
 
 // C5-T3（#280）：家长修改、撤回与重交。事务、版本、幂等与租户/孩子权限
 // 均通过真实 MySQL 验证，不用内存桩替代。
+
+// 锁等待可能跨午夜；用固定「锁后业务时间」钉住首次提交的有效期与周期判定，
+// 不依赖真实时钟，也不替换 time.Now。
+func TestTaskCheckinC5T3FirstSubmitUsesPostLockBusinessTime(t *testing.T) {
+	loc := shanghaiLoc()
+	at := func(day, hour, minute, second, nano int) time.Time {
+		return time.Date(2026, time.December, day, hour, minute, second, nano, loc)
+	}
+	start := at(1, 0, 0, 0, 0)
+	end := at(3, 0, 0, 0, 0)
+	tests := []struct {
+		name      string
+		frequency domain.TaskFrequency
+		allowLate bool
+		now       time.Time
+		wantDate  time.Time
+		wantErr   error
+	}{
+		{
+			name: "daily last second", frequency: domain.TaskFrequencyDaily,
+			now: at(3, 23, 59, 59, 999000000), wantDate: end,
+		},
+		{
+			name: "daily after midnight", frequency: domain.TaskFrequencyDaily,
+			now: at(4, 0, 0, 0, 100000000), wantErr: ErrParentInvalidParams,
+		},
+		{
+			name: "weekly last second", frequency: domain.TaskFrequencyWeekly,
+			now: at(3, 23, 59, 59, 999000000), wantDate: end,
+		},
+		{
+			name: "weekly after midnight", frequency: domain.TaskFrequencyWeekly,
+			now: at(4, 0, 0, 0, 100000000), wantErr: ErrParentInvalidParams,
+		},
+		{
+			name: "late daily next day", frequency: domain.TaskFrequencyDaily, allowLate: true,
+			now: at(4, 0, 0, 0, 100000000), wantDate: at(4, 0, 0, 0, 0),
+		},
+		{
+			name: "once last second", frequency: domain.TaskFrequencyOnce,
+			now: at(3, 23, 59, 59, 999000000), wantDate: end,
+		},
+		{
+			name: "once after midnight", frequency: domain.TaskFrequencyOnce,
+			now: at(4, 0, 0, 0, 100000000), wantErr: ErrParentInvalidParams,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			task := domain.ParentTask{
+				Status: 1, Frequency: tt.frequency, StartDate: start, EndDate: end,
+				AllowLateSubmission: tt.allowLate,
+			}
+			got, err := taskCheckinDateAt(&task, tt.now)
+			if tt.wantErr != nil {
+				require.ErrorIs(t, err, tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.True(t, tt.wantDate.Equal(got), "want %s, got %s", tt.wantDate, got)
+		})
+	}
+}
+
 func TestTaskCheckinC5T3UpdatePreservesMediaAndMovesResponseToHistory(t *testing.T) {
 	f := setupC5T1(t)
 	ctx := context.Background()
