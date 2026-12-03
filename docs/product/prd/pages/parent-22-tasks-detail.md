@@ -143,7 +143,7 @@
 |---|---|---|---|
 | Q1 | 修改提交 | 核心闭环 | 契约补 update checkin（截止前） |
 | Q2 | 撤回提交 | 核心闭环 | 契约补 withdraw/delete checkin |
-| Q3 | 补交 | 已结束任务 | 家长契约补 `allow_late_submission` |
+| Q3 | 补交（C5-T1 已决定/已完成） | 已结束任务 | `allow_late_submission` 已落地，无需重复补契约 |
 | Q4 | 任务老师 | 任务卡 | 契约补 `creator.nickname` |
 | Q5 | 主回应未读 | 红点 | 补 `has_unread_response` / last_read_at |
 | Q6 | 历史版本 | 修改后旧回应 | 补 `updated_at` / version 或历史表 |

@@ -58,6 +58,8 @@ function detail(over: Partial<TaskDetail> = {}): TaskDetail {
     end_date: '2026-10-31',
     status: 1,
     allow_public: false,
+    requirements: [],
+    allow_late_submission: false,
     recognition_ritual: 'sticker',
     star_scope: 'task',
     star_goal: 5,
