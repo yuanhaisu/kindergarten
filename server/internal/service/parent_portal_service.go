@@ -2769,6 +2769,20 @@ func taskIsActive(t *domain.ParentTask, now time.Time) bool {
 	return !today.Before(taskDayOf(t.StartDate.In(loc))) && !taskEffectiveEnded(t, now)
 }
 
+// taskCheckinDateAt 用「取得写锁后的业务时间」决定首次提交是否有效及写入日期。
+// 调用方必须在任务行与频率状态行加锁后重新取 now，避免锁等待跨午夜后沿用旧周期。
+func taskCheckinDateAt(t *domain.ParentTask, now time.Time) (time.Time, error) {
+	if !taskIsActive(t, now) {
+		return time.Time{}, ErrParentInvalidParams
+	}
+	today := taskDayOf(now.In(shanghaiLoc()))
+	if t.Frequency == domain.TaskFrequencyDaily || t.Frequency == domain.TaskFrequencyWeekly {
+		_, checkinDate := taskPeriodRange(t, now)
+		return checkinDate, nil
+	}
+	return today, nil
+}
+
 // taskPeriodCheckin 返回该孩子在当前周期内的提交（不存在时 found=false）。
 //
 // daily/weekly 按统一周期区间过滤；once 不按日期过滤，每任务每孩子最多一条，
@@ -3213,8 +3227,6 @@ func (s *ParentPortalService) CheckinTask(ctx context.Context, pc *ParentPortalC
 	if pc.CurrentStudent == nil {
 		return nil, ErrParentInvalidParams
 	}
-	now := time.Now().In(shanghaiLoc())
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, shanghaiLoc())
 	var out map[string]any
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var t domain.ParentTask
@@ -3227,15 +3239,19 @@ func (s *ParentPortalService) CheckinTask(ctx context.Context, pc *ParentPortalC
 			}
 			return err
 		}
-		if !taskIsActive(&t, now) {
-			return ErrParentInvalidParams
-		}
 		state := domain.TaskCheckInState{TaskID: taskID, StudentID: pc.CurrentStudent.ID}
 		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&state).Error; err != nil {
 			return err
 		}
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("task_id = ? AND student_id = ?", taskID, pc.CurrentStudent.ID).First(&state).Error; err != nil {
+			return err
+		}
+		// 业务时间必须取自行锁全部取得之后：等待锁可能跨午夜或任务截止日，
+		// 用请求到达前的 now/today 会写入已经失效的周期。
+		now := time.Now().In(shanghaiLoc())
+		checkinDate, err := taskCheckinDateAt(&t, now)
+		if err != nil {
 			return err
 		}
 		if state.LastCheckInDate != nil {
@@ -3260,10 +3276,6 @@ func (s *ParentPortalService) CheckinTask(ctx context.Context, pc *ParentPortalC
 				return ErrParentInvalidParams
 			}
 			mediaURL = f.FileURL
-		}
-		checkinDate := today
-		if t.Frequency == domain.TaskFrequencyDaily || t.Frequency == domain.TaskFrequencyWeekly {
-			_, checkinDate = taskPeriodRange(&t, now)
 		}
 		checkin := &domain.TaskCheckIn{
 			TaskID: taskID, StudentID: pc.CurrentStudent.ID, UserID: pc.UserID,
