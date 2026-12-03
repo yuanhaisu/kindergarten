@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -2788,7 +2789,7 @@ func taskCheckinDateAt(t *domain.ParentTask, now time.Time) (time.Time, error) {
 //
 // daily/weekly 按统一周期区间过滤；once 不按日期过滤，每任务每孩子最多一条，
 // 由 TaskCheckInState 保证。这样截止后补交的 once 不会因 date=today 落在原 start..end 之外而误报未提交。
-// 列表用同一次查询同时得出「已提交」与「已回应」，避免两次读之间的状态漂移。
+// found 已排除撤回行；列表/详情再与最近提交一起放在同一 RR 快照中读取。
 func taskPeriodCheckin(
 	ctx context.Context, db *gorm.DB, t *domain.ParentTask, studentID uint64, now time.Time,
 ) (domain.TaskCheckIn, bool, error) {
@@ -2810,6 +2811,41 @@ func taskPeriodCheckin(
 	}
 	// 撤回保留提交行用于历史，但读侧按“当前周期未提交”处理。
 	return c, c.WithdrawnAt == nil, nil
+}
+
+type taskCheckinReadSnapshot struct {
+	period    domain.TaskCheckIn
+	submitted bool
+	latest    *domain.TaskCheckIn
+}
+
+// readTaskCheckinSnapshot 把周期提交与最近提交放在同一 REPEATABLE READ 快照中。
+// 否则撤回可能发生在两次查询之间，返回 current_checkin.withdrawn=true 却同时报已提交。
+func readTaskCheckinSnapshot(
+	ctx context.Context, db *gorm.DB, t *domain.ParentTask, studentID uint64, now time.Time,
+) (taskCheckinReadSnapshot, error) {
+	var snapshot taskCheckinReadSnapshot
+	tx := db.WithContext(ctx).Begin(&sql.TxOptions{Isolation: sql.LevelRepeatableRead})
+	if tx.Error != nil {
+		return snapshot, tx.Error
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	period, found, err := taskPeriodCheckin(ctx, tx, t, studentID, now)
+	if err != nil {
+		return snapshot, err
+	}
+	latest, err := latestTaskCheckin(ctx, tx, t.ID, studentID)
+	if err != nil {
+		return snapshot, err
+	}
+	snapshot.period = period
+	snapshot.submitted = found && period.WithdrawnAt == nil
+	snapshot.latest = latest
+	if err := tx.Commit().Error; err != nil {
+		return taskCheckinReadSnapshot{}, err
+	}
+	return snapshot, nil
 }
 
 func taskCreatorView(task *domain.ParentTask) map[string]any {
@@ -2847,9 +2883,9 @@ func taskCanWriteCheckin(task *domain.ParentTask, checkin *domain.TaskCheckIn, n
 	return true, true
 }
 
-func (s *ParentPortalService) latestTaskCheckin(ctx context.Context, taskID, studentID uint64) (*domain.TaskCheckIn, error) {
+func latestTaskCheckin(ctx context.Context, db *gorm.DB, taskID, studentID uint64) (*domain.TaskCheckIn, error) {
 	var checkin domain.TaskCheckIn
-	err := s.db.WithContext(ctx).
+	err := db.WithContext(ctx).
 		Where("task_id = ? AND student_id = ?", taskID, studentID).
 		Order("created_at DESC, id DESC").First(&checkin).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -2988,19 +3024,15 @@ func (s *ParentPortalService) ListTasksFiltered(
 		return nil, err
 	}
 	for _, r := range rows {
-		periodCheckin, found, err := taskPeriodCheckin(ctx, s.db, &r, pc.CurrentStudent.ID, now)
+		snapshot, err := readTaskCheckinSnapshot(ctx, s.db, &r, pc.CurrentStudent.ID, now)
 		if err != nil {
-			log.L(ctx).Error("parent list tasks count failed", "scope", "submitted", "task", r.ID, "err", err)
+			log.L(ctx).Error("parent list tasks checkin snapshot failed", "task", r.ID, "err", err)
 			return nil, err
 		}
-		submitted := found && periodCheckin.WithdrawnAt == nil
+		submitted := snapshot.submitted
 		// 「已回应」= 本周期提交已被主回应关闭；补充回应不改变 response_id，不影响这一态。
-		responded := submitted && periodCheckin.ResponseID > 0
-		latest, err := s.latestTaskCheckin(ctx, r.ID, pc.CurrentStudent.ID)
-		if err != nil {
-			log.L(ctx).Error("parent list tasks current checkin failed", "task", r.ID, "err", err)
-			return nil, err
-		}
+		responded := submitted && snapshot.period.ResponseID > 0
+		latest := snapshot.latest
 		canModify, canWithdraw := taskCanWriteCheckin(&r, latest, now)
 		var childCount int64
 		if err := s.db.WithContext(ctx).Model(&domain.TaskCheckIn{}).
@@ -3041,33 +3073,23 @@ func (s *ParentPortalService) GetTask(ctx context.Context, pc *ParentPortalConte
 	now := time.Now().In(shanghaiLoc())
 	// 已结束/未开始的任务同样要能打开详情：家长在「全部」里回看老师和自己的记录。
 	// 可见范围（班级/个体孩子/园所/软删）已由 taskScopeQuery 收敛，不再按日期拒绝。
-	periodCheckin, found, err := taskPeriodCheckin(ctx, s.db, &t, pc.CurrentStudent.ID, now)
+	snapshot, err := readTaskCheckinSnapshot(ctx, s.db, &t, pc.CurrentStudent.ID, now)
 	if err != nil {
-		log.L(ctx).Error("parent get task count failed", "scope", "submitted", "task", id, "err", err)
+		log.L(ctx).Error("parent get task checkin snapshot failed", "task", id, "err", err)
 		return nil, err
 	}
-	submitted := found && periodCheckin.WithdrawnAt == nil
-	responded := submitted && periodCheckin.ResponseID > 0
+	submitted := snapshot.submitted
+	responded := submitted && snapshot.period.ResponseID > 0
 
-	// 最近一条提交（「我的提交」卡）：按提交时间倒序取一条。
+	// 最近一条提交（「我的提交」卡）与周期提交来自同一快照，避免撤回跨查询造成矛盾状态。
+	latest := snapshot.latest
 	var cur domain.TaskCheckIn
-	hasCurrent := true
-	if err := s.db.WithContext(ctx).
-		Where("task_id = ? AND student_id = ?", id, pc.CurrentStudent.ID).
-		Order("created_at DESC, id DESC").First(&cur).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			hasCurrent = false
-		} else {
-			log.L(ctx).Error("parent get task current checkin failed", "task", id, "err", err)
-			return nil, err
-		}
-	}
+	hasCurrent := latest != nil
 	var currentCheckin any
-	var latest *domain.TaskCheckIn
 	historySummary := []TaskCheckInHistoryItem{}
 	var historyTotal int64
 	if hasCurrent {
-		latest = &cur
+		cur = *latest
 		current := taskCurrentCheckinSummary(&cur)
 		current["content"] = cur.Content
 		current["media_file_id"] = cur.MediaFileID
@@ -3228,6 +3250,10 @@ func (s *ParentPortalService) GetTask(ctx context.Context, pc *ParentPortalConte
 // 用 ON DUPLICATE 而不是「先查再写」：并发打开详情（连点、多端）不应 500，
 // 查询与写入之间的窗口也不能产生第二行（唯一索引会直接拒绝）。
 func (s *ParentPortalService) MarkTaskRead(ctx context.Context, pc *ParentPortalContext, taskID uint64) (map[string]any, error) {
+	return s.markTaskReadAt(ctx, pc, taskID, time.Now().In(shanghaiLoc()))
+}
+
+func (s *ParentPortalService) markTaskReadAt(ctx context.Context, pc *ParentPortalContext, taskID uint64, readAt time.Time) (map[string]any, error) {
 	if pc.CurrentStudent == nil {
 		return nil, ErrParentInvalidParams
 	}
@@ -3240,7 +3266,7 @@ func (s *ParentPortalService) MarkTaskRead(ctx context.Context, pc *ParentPortal
 	}
 	// 已结束/未开始任务仍可回看并清除未读；可见性已由 taskScopeQuery 收敛。
 	// 截断到毫秒，避免 MySQL 将不足毫秒的值四舍五入到下一秒后误判同毫秒回应已读。
-	now := time.Now().In(shanghaiLoc()).Truncate(time.Millisecond)
+	now := readAt.Truncate(time.Millisecond)
 	mark := domain.TaskReadMark{
 		KindergartenID: pc.KindergartenID,
 		TaskID:         taskID,
@@ -3251,14 +3277,24 @@ func (s *ParentPortalService) MarkTaskRead(ctx context.Context, pc *ParentPortal
 	if err := s.db.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns: []clause.Column{{Name: "task_id"}, {Name: "user_id"}, {Name: "student_id"}},
 		DoUpdates: clause.Assignments(map[string]any{
-			"last_read_at": now,
+			// 请求可能乱序提交：旧请求恢复后不得把已推进的读时间覆盖回去。
+			"last_read_at": gorm.Expr("GREATEST(COALESCE(task_read_marks.last_read_at, ?), ?)", now, now),
 			// 唯一索引把软删行也算在内：命中旧行时必须复活，否则读标记永远写不进去。
 			"deleted_at": nil,
 		}),
 	}).Create(&mark).Error; err != nil {
 		return nil, err
 	}
-	return map[string]any{"last_read_at": now.UTC().Format(time.RFC3339)}, nil
+	var stored domain.TaskReadMark
+	if err := s.db.WithContext(ctx).
+		Where("task_id = ? AND user_id = ? AND student_id = ?", taskID, pc.UserID, pc.CurrentStudent.ID).
+		First(&stored).Error; err != nil {
+		return nil, err
+	}
+	if stored.LastReadAt == nil {
+		return nil, fmt.Errorf("task read mark for task %d has no last_read_at", taskID)
+	}
+	return map[string]any{"last_read_at": stored.LastReadAt.UTC().Format(time.RFC3339)}, nil
 }
 
 // unreadResponseTaskIDs 返回当前孩子有未读主回应的任务 id 集合。

@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"fmt"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -368,4 +370,174 @@ func TestTaskCheckinC5T4HistoryPaginationSnapshotsAndPermissions(t *testing.T) {
 	otherClass.CurrentStudent.ClassID = testC5T1OtherClass
 	_, err = f.svcP.ListCheckinRevisionHistory(ctx, otherClass, checkinID, pagination.Query{})
 	assert.ErrorIs(t, err, ErrParentNotFound, "转班后不可见历史返回 404")
+}
+
+func TestTaskCheckinC5T4ConcurrentReadMarksNeverMoveBackward(t *testing.T) {
+	f := setupC5T4(t)
+	ctx := context.Background()
+	task := f.createTeacherTask(t, 0, nil, -1, 3)
+	out, err := f.svcP.CheckinTask(ctx, f.pc, task.ID, "并发已读回归", 0)
+	require.NoError(t, err)
+	checkinID := out["id"].(uint64)
+
+	t1 := time.Date(2026, 12, 3, 10, 0, 0, 0, shanghaiLoc())
+	midpoint := t1.Add(30 * time.Minute)
+	t2 := t1.Add(time.Hour)
+	response := domain.TaskResponse{
+		BaseModel:      domain.BaseModel{CreatedAt: midpoint},
+		KindergartenID: testC5T1KG, TaskID: task.ID, TeacherID: testC5T1Teacher,
+		Ritual: domain.TaskRitualSticker, StickerKey: "star", Content: "两次已读之间的主回应",
+		ResponseType: domain.TaskResponseSingle,
+	}
+	require.NoError(t, f.db.Create(&response).Error)
+	require.NoError(t, f.db.Model(&domain.TaskCheckIn{}).Where("id = ?", checkinID).Update("response_id", response.ID).Error)
+
+	atCreate := make(chan struct{})
+	release := make(chan struct{})
+	released := false
+	defer func() {
+		if !released {
+			close(release)
+		}
+	}()
+	var blocked atomic.Bool
+	const callbackName = "test:c5_t4_block_first_read_mark"
+	require.NoError(t, f.db.Callback().Create().Before("gorm:create").Register(callbackName, func(tx *gorm.DB) {
+		if tx.Statement.Table == "task_read_marks" && blocked.CompareAndSwap(false, true) {
+			close(atCreate)
+			<-release
+		}
+	}))
+	t.Cleanup(func() { _ = f.db.Callback().Create().Remove(callbackName) })
+
+	type markResult struct {
+		out map[string]any
+		err error
+	}
+	done := make(chan markResult, 1)
+	go func() {
+		mark, err := f.svcP.markTaskReadAt(ctx, f.pc, task.ID, t1)
+		done <- markResult{out: mark, err: err}
+	}()
+	select {
+	case <-atCreate:
+	case result := <-done:
+		t.Fatalf("首个读标记在形成并发窗口前返回: %v", result.err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("首个读标记未进入 upsert")
+	}
+
+	second, err := f.svcP.markTaskReadAt(ctx, f.pc, task.ID, t2)
+	require.NoError(t, err)
+	assert.Equal(t, t2.UTC().Format(time.RFC3339), second["last_read_at"])
+	close(release)
+	released = true
+	first := <-done
+	require.NoError(t, first.err)
+	assert.Equal(t, t2.UTC().Format(time.RFC3339), first.out["last_read_at"], "较早请求的响应也必须返回库内单调后的时间")
+
+	var mark domain.TaskReadMark
+	require.NoError(t, f.db.Where("task_id = ? AND user_id = ? AND student_id = ?", task.ID, testC5T1Parent, testC5T1ChildA).First(&mark).Error)
+	require.NotNil(t, mark.LastReadAt)
+	assert.True(t, mark.LastReadAt.Equal(t2), "并发旧请求不得覆盖较新的 last_read_at")
+	detail, err := f.svcP.GetTask(ctx, f.pc, task.ID)
+	require.NoError(t, err)
+	assert.False(t, detail["has_unread_response"].(bool), "已读回应不得因旧请求回退而重新变红")
+}
+
+func TestTaskCheckinC5T4WithdrawReadSnapshotIsConsistent(t *testing.T) {
+	for _, frequency := range []domain.TaskFrequency{
+		domain.TaskFrequencyDaily,
+		domain.TaskFrequencyWeekly,
+		domain.TaskFrequencyOnce,
+	} {
+		for _, surface := range []string{"list", "detail"} {
+			t.Run(string(frequency)+"/"+surface, func(t *testing.T) {
+				f := setupC5T4(t)
+				ctx := context.Background()
+				task := f.createTeacherTask(t, 0, nil, -1, 3)
+				require.NoError(t, f.db.Model(&domain.ParentTask{}).Where("id = ?", task.ID).Update("frequency", frequency).Error)
+				checkinOut, err := f.svcP.CheckinTask(ctx, f.pc, task.ID, "撤回与读取竞态", 0)
+				require.NoError(t, err)
+				checkinID := checkinOut["id"].(uint64)
+				_, err = f.svcT.RespondTask(ctx, f.tc, task.ID, checkinID, domain.TaskRitualSticker, "star", "竞态主回应", 0)
+				require.NoError(t, err)
+
+				readTask := func() (map[string]any, error) {
+					if surface == "detail" {
+						return f.svcP.GetTask(ctx, f.pc, task.ID)
+					}
+					page, err := f.svcP.ListTasksFiltered(ctx, f.pc, ParentTaskListFilter{Scope: "all"}, 1, 50)
+					if err != nil {
+						return nil, err
+					}
+					for _, item := range page["list"].([]map[string]any) {
+						if item["id"] == task.ID {
+							return item, nil
+						}
+					}
+					return nil, fmt.Errorf("task %d not found", task.ID)
+				}
+
+				periodRead := make(chan struct{})
+				release := make(chan struct{})
+				released := false
+				defer func() {
+					if !released {
+						close(release)
+					}
+				}()
+				var blocked atomic.Bool
+				const callbackName = "test:c5_t4_pause_after_period_read"
+				require.NoError(t, f.db.Callback().Query().After("gorm:query").Register(callbackName, func(tx *gorm.DB) {
+					sql := tx.Statement.SQL.String()
+					if tx.Statement.Table == "task_check_ins" && strings.Contains(sql, "ORDER BY date DESC, id DESC") && blocked.CompareAndSwap(false, true) {
+						close(periodRead)
+						<-release
+					}
+				}))
+				t.Cleanup(func() { _ = f.db.Callback().Query().Remove(callbackName) })
+
+				type readResult struct {
+					item map[string]any
+					err  error
+				}
+				done := make(chan readResult, 1)
+				go func() {
+					item, err := readTask()
+					done <- readResult{item: item, err: err}
+				}()
+				select {
+				case <-periodRead:
+				case result := <-done:
+					t.Fatalf("读取在形成并发窗口前返回: %v", result.err)
+				case <-time.After(5 * time.Second):
+					t.Fatal("读取未进入周期提交查询")
+				}
+
+				_, err = f.svcP.WithdrawTaskCheckin(ctx, f.pc, checkinID, 1)
+				require.NoError(t, err)
+				close(release)
+				released = true
+				result := <-done
+				require.NoError(t, result.err)
+				current := result.item["current_checkin"].(map[string]any)
+				withdrawn := current["withdrawn"].(bool)
+				assert.Equal(t, !withdrawn, result.item["checked_in_today"], "提交布尔必须与 current_checkin 同一快照")
+				assert.Equal(t, !withdrawn, result.item["submitted_current_period"], "周期提交布尔必须与 current_checkin 同一快照")
+				if withdrawn {
+					assert.False(t, result.item["responded"].(bool), "撤回快照不得同时报已回应")
+				} else {
+					assert.True(t, result.item["responded"].(bool), "撤回前快照应保留已回应状态")
+				}
+
+				after, err := readTask()
+				require.NoError(t, err)
+				assert.False(t, after["checked_in_today"].(bool))
+				assert.False(t, after["submitted_current_period"].(bool))
+				assert.False(t, after["responded"].(bool))
+				assert.True(t, after["current_checkin"].(map[string]any)["withdrawn"].(bool))
+			})
+		}
+	}
 }

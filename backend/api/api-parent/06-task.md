@@ -75,7 +75,7 @@
   列表状态因此是「待完成 / 已提交 / 已回应」三态。
 - `current_checkin`：当前孩子在该任务下最近一次提交的摘要，即使已撤回也返回；无提交时为 `null`。只含 `id/date/created_at/updated_at/version/withdrawn/withdrawn_at`，不含完整历史或内容数组。`created_at` 是首次提交时间，`updated_at` 是最近修改/撤回/重交时间；`version > 1` 表示发生过版本变化。
 - `can_modify` / `can_withdraw`：与 C5-T3 写接口同口径，仅记录型任务、任务仍有效、存在未撤回提交时为 `true`；已结束、未开始、public/legacy 或已撤回均为 `false`。它们不替代服务端写时版本与状态校验。
-- `checked_in_today` / `submitted_current_period` / `responded`：撤回记录三项均为 `false`，不能据此恢复提交入口。
+- `checked_in_today` / `submitted_current_period` / `responded`：与 `current_checkin` 在同一提交快照中推导；撤回记录三项均为 `false`，不能据此恢复提交入口。
 - `has_unread_response`：当前孩子在该任务下存在未撤回提交的主回应，且该家长没有读标记，或主回应 `created_at >= last_read_at`。按 `(task_id,user_id,student_id)` 隔离；修改/撤回/重交后 `response_id=0`，旧回应只保留在历史中，不重新产生主回应未读。
 - `has_unread_supplement`：当前孩子在该任务下存在**补充回应**，且该家长还没有读过（无读标记，或补充回应的 `created_at >= last_read_at`）。用它显示任务列表红点；打开详情后调 `POST /parent/tasks/:id/read` 清除。
 - `points` 已移除；任务不发放积分。
@@ -110,10 +110,10 @@
   "status": 1,
   "checked_in_today": true,
   "submitted_current_period": true,
-  "responded": true,
+  "responded": false,
   "can_modify": true,
   "can_withdraw": true,
-  "has_unread_response": true,
+  "has_unread_response": false,
   "has_unread_supplement": false,
   "current_checkin": {
     "id": 1,
@@ -169,32 +169,7 @@
       "event_at": "2026-03-19T20:30:00Z"
     }
   ],
-  "responses": [
-    {
-      "id": 10,
-      "ritual": "voice",
-      "sticker_key": "",
-      "content": "今天读得真认真",
-      "media_url": "https://cdn.example.com/task/voice/10.mp3", // 1 小时签名 URL
-      "response_type": "single",
-      "teacher": { "nickname": "王老师" },
-      "my_reaction": "",
-      "supplements": [
-        {
-          "id": 12,
-          "checkin_id": 1,
-          "ritual": "sticker",
-          "sticker_key": "flower",
-          "content": "单独夸一句",
-          "media_url": "",
-          "teacher": { "nickname": "李老师" },
-          "my_reaction": "received",
-          "created_at": "2026-03-19T20:40:00Z"
-        }
-      ],
-      "created_at": "2026-03-19T20:30:00Z"
-    }
-  ],
+  "responses": [],
   "created_at": "2026-03-18T10:00:00Z"
 }
 ```
@@ -210,6 +185,7 @@
 - `history_total`：当前提交的 revision 总数；`history_summary`：按版本倒序返回最近最多 3 条，形状与下方版本历史接口一致。旧主回应与补充回应只从 revision 快照展开，不读取当前 supplements。
 - `teacher`：回应老师的展示信息，与本条回应同批返回（一次批量查询，无 N+1）。老师账号已删除时 `nickname` 为空串，前端回退「老师的回应」。
 - `responses` 返回当前孩子提交关联的**主回应**；`supplements` 是老师在主回应之后对**本孩子的这条提交**追加的个别补充，按创建时间升序，条数不限。C5-T3 起只返回严格晚于当前主回应 id 的补充；修改/撤回前的旧补充仅在 revision 历史中展示，重新回应后从空数组开始。
+- 上例是 `modified` 后的当前版本：当前 `response_id=0`，因此 `responded=false` 且 `responses=[]`。旧主回应 `id=10` 只存在于 `history_summary` 的 version=2 revision 快照中；老师重新回应后会生成新的回应 id，不会复用 10。
 - 补充回应只包含当前孩子提交上的那些：一条周期汇总回应可能给多个孩子各补一条，跨孩子的补充不会出现在这里。
 - `response_type`：`single`（逐条回应，只覆盖一条提交）/ `period`（周期汇总回应，一次覆盖一个周期内多条提交）。
   两者都算「主回应」；**补充回应固定为 `single` 且只出现在 `supplements` 里**，不是主回应，也不计入主回应指标。
@@ -231,7 +207,7 @@
 ```
 
 - 未读判定：主回应与补充回应均使用 `last_read_at IS NULL OR 回应.created_at >= last_read_at`；用 `>=` 避免「同一秒内回应又打开」漏判。主回应只统计当前 `response_id` 指向的回应，补充回应只统计严格晚于当前主回应 id 的补充。
-- 读标记按 `(task_id, user_id, student_id)` 唯一：同一孩子的父母各自一行，多孩各自一行，互不影响；用 upsert 写入，并发读不会 500。
+- 读标记按 `(task_id, user_id, student_id)` 唯一：同一孩子的父母各自一行，多孩各自一行，互不影响；用 upsert 写入，并发读不会 500。`last_read_at` 单调不减，响应返回库内最终值，较早返回的请求不能把已读状态覆盖回未读。
 - `student_id` 必带且必须属于当前家长 → 缺失/非法 **422**，未绑定 **403**；任务不存在、已删除或不属于该孩子 **404**。已结束/未开始任务只要仍可见即可清除未读，便于回看历史回应。
 - 打开任务详情时调用；不改变消息的已读状态（消息红点仍由 `/common/messages/*` 维护）。
 
@@ -426,7 +402,8 @@
 ```
 
 - `page` 默认 1，`page_size` 默认 20，最大 50；按 `version ASC` 排序。`total` 是完整历史总数，不受分页影响。
-- 每条包含版本内容、媒体、事件类型、操作者展示与事件时间；`modified` / `withdrawn` 的 `response_snapshot` 与 `supplements_snapshot` 是当时快照，`submitted` / `resubmitted` 不携带旧回应。
+- 每条包含版本内容、媒体、事件类型、操作者展示与事件时间；`modified` / `withdrawn` 的 `response_snapshot` 与 `supplements_snapshot` 是当时快照。
+- 新写入的 `submitted` / `resubmitted` 事件 `response_id=0`，不携带旧主回应或旧补充回应（`response_snapshot` 缺省/null，`supplements_snapshot=[]`）。兼容例外：`00017` 迁移为存量提交回填的 version=1 `submitted` 可携带当时的 `response_id` 与主/补充快照；客户端须按 `event_type`、revision 版本及 `response_id`/快照是否存在区分，回填快照只在历史区展示，严禁并入当前 `responses`。
 - 家长端操作者只返回 `我` 或 `另一位家长`，不暴露共同家长昵称、手机号等身份详情。
 - 提交必须属于 `student_id` 当前孩子，且任务对该家长仍可见；跨孩子为 **403**，跨园、转班后不可见、任务/提交不存在或已删除为 **404**。已结束任务仍可读取。
 - 本端点是版本历史，区别于下方按提交行返回的 legacy `checkin-history`。

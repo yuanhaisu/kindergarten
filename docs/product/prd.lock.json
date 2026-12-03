@@ -268,7 +268,7 @@
         "hash": "62da0abf3e164cc589f23bb98cf5778a9999092d772dfc6c2f41002344ff3c81"
       },
       "contracts": {
-        "backend/api/api-parent/06-task.md": "0b2f60a09c64275f73b0b0d6aa5b1a66aa9c9cf9b89a940ab335ad7fdeb65b3b"
+        "backend/api/api-parent/06-task.md": "106cacc78098477686d31dc14591be774696a5fa5925c5a391098d04ca08c3f7"
       },
       "states": [
         "default",
@@ -277,7 +277,7 @@
         "duoduo"
       ],
       "reviewedAt": "2026-12-03",
-      "reason": "C5-T4 家长列表读字段与主回应未读（#281）"
+      "reason": "PR #284 T4 P2：读标记单调与提交快照契约收口"
     },
     "parent/22-tasks-detail": {
       "scope": "v1",
@@ -296,7 +296,7 @@
         "hash": "8c81a22789d159dd3cdb108fa010c14509a423611ea325fe844401ab6ffb2d95"
       },
       "contracts": {
-        "backend/api/api-parent/06-task.md": "0b2f60a09c64275f73b0b0d6aa5b1a66aa9c9cf9b89a940ab335ad7fdeb65b3b"
+        "backend/api/api-parent/06-task.md": "106cacc78098477686d31dc14591be774696a5fa5925c5a391098d04ca08c3f7"
       },
       "states": [
         "default",
@@ -316,7 +316,7 @@
         "late-waiting"
       ],
       "reviewedAt": "2026-12-03",
-      "reason": "C5-T4 家长详情版本历史与未读（#281）"
+      "reason": "PR #284 T4 P2：modified 当前回应示例与存量快照契约收口"
     },
     "teacher/10-tasks-detail": {
       "scope": "v1",
