@@ -19,6 +19,7 @@ import (
 	"kindergarten-server/internal/repository"
 	"kindergarten-server/internal/storage/oss"
 	"kindergarten-server/pkg/log"
+	"kindergarten-server/pkg/pagination"
 )
 
 var (
@@ -2807,12 +2808,57 @@ func taskPeriodCheckin(
 	if err != nil {
 		return c, false, err
 	}
-	return c, true, nil
+	// 撤回保留提交行用于历史，但读侧按“当前周期未提交”处理。
+	return c, c.WithdrawnAt == nil, nil
 }
 
-func taskSubmittedInPeriod(ctx context.Context, db *gorm.DB, t *domain.ParentTask, studentID uint64, now time.Time) (bool, error) {
-	_, found, err := taskPeriodCheckin(ctx, db, t, studentID, now)
-	return found, err
+func taskCreatorView(task *domain.ParentTask) map[string]any {
+	view := map[string]any{"id": task.CreatorID, "nickname": "", "avatar": ""}
+	if task.Creator != nil {
+		view["nickname"] = task.Creator.Nickname
+		view["avatar"] = task.Creator.Avatar
+	}
+	return view
+}
+
+func taskCurrentCheckinSummary(checkin *domain.TaskCheckIn) map[string]any {
+	if checkin == nil {
+		return nil
+	}
+	var withdrawnAt any
+	if checkin.WithdrawnAt != nil {
+		withdrawnAt = checkin.WithdrawnAt.UTC().Format(time.RFC3339)
+	}
+	return map[string]any{
+		"id":           checkin.ID,
+		"date":         checkin.Date.Format("2006-01-02"),
+		"created_at":   checkin.CreatedAt.UTC().Format(time.RFC3339),
+		"updated_at":   checkin.UpdatedAt.UTC().Format(time.RFC3339),
+		"version":      checkin.Version,
+		"withdrawn":    checkin.WithdrawnAt != nil,
+		"withdrawn_at": withdrawnAt,
+	}
+}
+
+func taskCanWriteCheckin(task *domain.ParentTask, checkin *domain.TaskCheckIn, now time.Time) (bool, bool) {
+	if !isC5RecordTask(task) || checkin == nil || checkin.WithdrawnAt != nil || !taskIsActive(task, now) {
+		return false, false
+	}
+	return true, true
+}
+
+func (s *ParentPortalService) latestTaskCheckin(ctx context.Context, taskID, studentID uint64) (*domain.TaskCheckIn, error) {
+	var checkin domain.TaskCheckIn
+	err := s.db.WithContext(ctx).
+		Where("task_id = ? AND student_id = ?", taskID, studentID).
+		Order("created_at DESC, id DESC").First(&checkin).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &checkin, nil
 }
 
 // ParentTaskListFilter 家长端任务列表过滤条件。
@@ -2922,7 +2968,7 @@ func (s *ParentPortalService) ListTasksFiltered(
 		rowsQ = rowsQ.Order("created_at DESC")
 	}
 	var rows []domain.ParentTask
-	if err := rowsQ.Offset(offset).Limit(pageSize).Find(&rows).Error; err != nil {
+	if err := rowsQ.Preload("Creator").Offset(offset).Limit(pageSize).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	list := make([]map[string]any, 0, len(rows))
@@ -2933,17 +2979,29 @@ func (s *ParentPortalService) ListTasksFiltered(
 	// 一次查完本页的未读状态，避免每个任务各查一次。
 	unread, err := s.unreadSupplementTaskIDs(ctx, pc, taskIDs)
 	if err != nil {
-		log.L(ctx).Error("parent list tasks count failed", "scope", "unread", "err", err)
+		log.L(ctx).Error("parent list tasks count failed", "scope", "unread_supplement", "err", err)
+		return nil, err
+	}
+	unreadResponse, err := s.unreadResponseTaskIDs(ctx, pc, taskIDs)
+	if err != nil {
+		log.L(ctx).Error("parent list tasks count failed", "scope", "unread_response", "err", err)
 		return nil, err
 	}
 	for _, r := range rows {
-		periodCheckin, submitted, err := taskPeriodCheckin(ctx, s.db, &r, pc.CurrentStudent.ID, now)
+		periodCheckin, found, err := taskPeriodCheckin(ctx, s.db, &r, pc.CurrentStudent.ID, now)
 		if err != nil {
 			log.L(ctx).Error("parent list tasks count failed", "scope", "submitted", "task", r.ID, "err", err)
 			return nil, err
 		}
+		submitted := found && periodCheckin.WithdrawnAt == nil
 		// 「已回应」= 本周期提交已被主回应关闭；补充回应不改变 response_id，不影响这一态。
 		responded := submitted && periodCheckin.ResponseID > 0
+		latest, err := s.latestTaskCheckin(ctx, r.ID, pc.CurrentStudent.ID)
+		if err != nil {
+			log.L(ctx).Error("parent list tasks current checkin failed", "task", r.ID, "err", err)
+			return nil, err
+		}
+		canModify, canWithdraw := taskCanWriteCheckin(&r, latest, now)
 		var childCount int64
 		if err := s.db.WithContext(ctx).Model(&domain.TaskCheckIn{}).
 			Where("task_id = ? AND student_id = ?", r.ID, pc.CurrentStudent.ID).Count(&childCount).Error; err != nil {
@@ -2953,13 +3011,16 @@ func (s *ParentPortalService) ListTasksFiltered(
 		list = append(list, map[string]any{
 			"id": r.ID, "title": r.Title, "description": r.Description, "intro": r.Intro,
 			"learning_link": r.LearningLink, "frequency": r.Frequency, "target_student_id": r.TargetStudentID,
+			"creator":      taskCreatorView(&r),
 			"allow_public": r.AllowPublic, "allow_late_submission": r.AllowLateSubmission,
 			"recognition_ritual": r.RecognitionRitual,
 			"star_scope":         r.StarScope, "star_goal": r.StarGoal,
 			"start_date": r.StartDate.Format("2006-01-02"), "end_date": r.EndDate.Format("2006-01-02"),
 			"status": taskDisplayStatus(&r, now), "checked_in_today": submitted, "submitted_current_period": submitted,
-			"responded":     responded,
-			"checkin_count": childCount, "has_unread_supplement": unread[r.ID],
+			"responded":  responded,
+			"can_modify": canModify, "can_withdraw": canWithdraw,
+			"checkin_count": childCount, "current_checkin": taskCurrentCheckinSummary(latest),
+			"has_unread_response": unreadResponse[r.ID], "has_unread_supplement": unread[r.ID],
 			"created_at": r.CreatedAt.UTC().Format(time.RFC3339),
 		})
 	}
@@ -2971,7 +3032,7 @@ func (s *ParentPortalService) GetTask(ctx context.Context, pc *ParentPortalConte
 		return nil, ErrParentInvalidParams
 	}
 	var t domain.ParentTask
-	if err := taskScopeQuery(s.db.WithContext(ctx), pc).Where("id = ?", id).First(&t).Error; err != nil {
+	if err := taskScopeQuery(s.db.WithContext(ctx), pc).Preload("Creator").Where("id = ?", id).First(&t).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrParentNotFound
 		}
@@ -2980,11 +3041,13 @@ func (s *ParentPortalService) GetTask(ctx context.Context, pc *ParentPortalConte
 	now := time.Now().In(shanghaiLoc())
 	// 已结束/未开始的任务同样要能打开详情：家长在「全部」里回看老师和自己的记录。
 	// 可见范围（班级/个体孩子/园所/软删）已由 taskScopeQuery 收敛，不再按日期拒绝。
-	submitted, err := taskSubmittedInPeriod(ctx, s.db, &t, pc.CurrentStudent.ID, now)
+	periodCheckin, found, err := taskPeriodCheckin(ctx, s.db, &t, pc.CurrentStudent.ID, now)
 	if err != nil {
 		log.L(ctx).Error("parent get task count failed", "scope", "submitted", "task", id, "err", err)
 		return nil, err
 	}
+	submitted := found && periodCheckin.WithdrawnAt == nil
+	responded := submitted && periodCheckin.ResponseID > 0
 
 	// 最近一条提交（「我的提交」卡）：按提交时间倒序取一条。
 	var cur domain.TaskCheckIn
@@ -3000,22 +3063,44 @@ func (s *ParentPortalService) GetTask(ctx context.Context, pc *ParentPortalConte
 		}
 	}
 	var currentCheckin any
+	var latest *domain.TaskCheckIn
+	historySummary := []TaskCheckInHistoryItem{}
+	var historyTotal int64
 	if hasCurrent {
-		currentCheckin = map[string]any{
-			"id": cur.ID, "date": cur.Date.Format("2006-01-02"), "content": cur.Content,
-			"media_url":      cur.MediaURL,
-			"public_status":  publicCheckinStatus(&cur),
-			"public_visible": publicCheckinVisible(&t, &cur, pc.CurrentStudent.ClassID, now),
-			"created_at":     cur.CreatedAt.UTC().Format(time.RFC3339),
+		latest = &cur
+		current := taskCurrentCheckinSummary(&cur)
+		current["content"] = cur.Content
+		current["media_file_id"] = cur.MediaFileID
+		current["media_url"] = cur.MediaURL
+		current["public_status"] = publicCheckinStatus(&cur)
+		current["public_visible"] = publicCheckinVisible(&t, &cur, pc.CurrentStudent.ClassID, now)
+		currentCheckin = current
+		revisions, total, err := repository.NewTaskRepo(s.db).ListLatestCheckInRevisions(ctx, repository.TaskCheckInRevisionFilter{
+			KindergartenID: pc.KindergartenID,
+			TaskID:         t.ID,
+			CheckInID:      cur.ID,
+			StudentID:      pc.CurrentStudent.ID,
+		}, 3)
+		if err != nil {
+			log.L(ctx).Error("parent get task history summary failed", "task", id, "err", err)
+			return nil, err
 		}
+		historyTotal = total
+		historySummary = taskCheckInHistoryPage(revisions, total, pagination.Query{Page: 1, PageSize: 3}, func(actorID uint64) string {
+			if actorID == pc.UserID {
+				return "我"
+			}
+			return "另一位家长"
+		}).Items
 	}
+	canModify, canWithdraw := taskCanWriteCheckin(&t, latest, now)
 
 	var responses []domain.TaskResponse
 	// 一条 period 回应会覆盖同一孩子的多条提交，裸 join 会让同一条主回应重复出现 N 次
 	// （N = 该孩子落在周期内的提交数）。按 r.id 去重，responses[] 才是「主回应」列表。
 	if err := s.db.WithContext(ctx).Table("task_responses AS r").
 		Joins("INNER JOIN task_check_ins AS c ON c.response_id = r.id AND c.deleted_at IS NULL").
-		Where("r.deleted_at IS NULL AND c.task_id = ? AND c.student_id = ?", id, pc.CurrentStudent.ID).
+		Where("r.deleted_at IS NULL AND c.task_id = ? AND c.student_id = ? AND c.withdrawn_at IS NULL", id, pc.CurrentStudent.ID).
 		Group("r.id").
 		Order("r.created_at ASC").Find(&responses).Error; err != nil {
 		log.L(ctx).Error("parent get task responses failed", "task", id, "err", err)
@@ -3092,25 +3177,53 @@ func (s *ParentPortalService) GetTask(ctx context.Context, pc *ParentPortalConte
 	if reqs == nil {
 		reqs = []string{}
 	}
-	unread, err := s.unreadSupplementTaskIDs(ctx, pc, []uint64{t.ID})
-	if err != nil {
-		log.L(ctx).Error("parent get task unread failed", "task", id, "err", err)
+	var readMark domain.TaskReadMark
+	if err := s.db.WithContext(ctx).
+		Where("task_id = ? AND user_id = ? AND student_id = ?", t.ID, pc.UserID, pc.CurrentStudent.ID).
+		First(&readMark).Error; err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		log.L(ctx).Error("parent get task read mark failed", "task", id, "err", err)
 		return nil, err
+	}
+	isUnread := func(createdAt time.Time) bool {
+		return readMark.LastReadAt == nil || !createdAt.Before(*readMark.LastReadAt)
+	}
+	hasUnreadResponse := false
+	for _, r := range responses {
+		if isUnread(r.CreatedAt) {
+			hasUnreadResponse = true
+			break
+		}
+	}
+	hasUnreadSupplement := false
+	for _, items := range supplements {
+		for _, sp := range items {
+			if isUnread(sp.CreatedAt) {
+				hasUnreadSupplement = true
+				break
+			}
+		}
+		if hasUnreadSupplement {
+			break
+		}
 	}
 	return map[string]any{
 		"id": t.ID, "title": t.Title, "description": t.Description, "intro": t.Intro,
 		"requirements": reqs, "learning_link": t.LearningLink, "frequency": t.Frequency,
 		"target_student_id": t.TargetStudentID, "allow_public": t.AllowPublic,
+		"creator":               taskCreatorView(&t),
 		"allow_late_submission": t.AllowLateSubmission,
 		"recognition_ritual":    t.RecognitionRitual, "star_scope": t.StarScope, "star_goal": t.StarGoal,
 		"start_date": t.StartDate.Format("2006-01-02"), "end_date": t.EndDate.Format("2006-01-02"),
 		"status": taskDisplayStatus(&t, now), "checked_in_today": submitted, "submitted_current_period": submitted,
-		"has_unread_supplement": unread[t.ID], "current_checkin": currentCheckin,
+		"responded": responded, "can_modify": canModify, "can_withdraw": canWithdraw,
+		"has_unread_response": hasUnreadResponse, "has_unread_supplement": hasUnreadSupplement,
+		"current_checkin": currentCheckin,
+		"history_summary": historySummary, "history_total": historyTotal,
 		"responses": respOut, "created_at": t.CreatedAt.UTC().Format(time.RFC3339),
 	}, nil
 }
 
-// MarkTaskRead 清除当前孩子在该任务下的补充回应未读标记（upsert）。
+// MarkTaskRead 清除当前孩子在该任务下的主回应与补充回应未读标记（upsert）。
 //
 // 用 ON DUPLICATE 而不是「先查再写」：并发打开详情（连点、多端）不应 500，
 // 查询与写入之间的窗口也不能产生第二行（唯一索引会直接拒绝）。
@@ -3125,14 +3238,9 @@ func (s *ParentPortalService) MarkTaskRead(ctx context.Context, pc *ParentPortal
 		}
 		return nil, err
 	}
-	// 截断到毫秒：列是 datetime(3)，MySQL 会把不足毫秒的部分四舍五入。
-	// 不截断时，读发生在 .0007s 会存成下一秒的 .001，把同毫秒的补充回应误判成已读。
+	// 已结束/未开始任务仍可回看并清除未读；可见性已由 taskScopeQuery 收敛。
+	// 截断到毫秒，避免 MySQL 将不足毫秒的值四舍五入到下一秒后误判同毫秒回应已读。
 	now := time.Now().In(shanghaiLoc()).Truncate(time.Millisecond)
-	// 读标记仍只对进行中任务开放：task_notify_test.go 的 TestReadMarkRejectsInvisibleTask
-	// 钉住了「已结束 → 404」，B15 不改该行为（详情可读，但读标记不写已结束任务）。
-	if !taskIsActive(&t, now) {
-		return nil, ErrParentNotFound
-	}
 	mark := domain.TaskReadMark{
 		KindergartenID: pc.KindergartenID,
 		TaskID:         taskID,
@@ -3151,6 +3259,36 @@ func (s *ParentPortalService) MarkTaskRead(ctx context.Context, pc *ParentPortal
 		return nil, err
 	}
 	return map[string]any{"last_read_at": now.UTC().Format(time.RFC3339)}, nil
+}
+
+// unreadResponseTaskIDs 返回当前孩子有未读主回应的任务 id 集合。
+// 只认当前 response_id，兼容存量回填；T3 修改/撤回/重交清空 response_id 后，
+// 旧回应仍只在 revision 快照中，不会重新变成当前未读。
+func (s *ParentPortalService) unreadResponseTaskIDs(
+	ctx context.Context,
+	pc *ParentPortalContext,
+	taskIDs []uint64,
+) (map[uint64]bool, error) {
+	out := make(map[uint64]bool, len(taskIDs))
+	if len(taskIDs) == 0 || pc.CurrentStudent == nil {
+		return out, nil
+	}
+	var ids []uint64
+	err := s.db.WithContext(ctx).
+		Table("task_check_ins AS c").
+		Joins("INNER JOIN task_responses AS r ON r.id = c.response_id AND r.deleted_at IS NULL").
+		Joins("LEFT JOIN task_read_marks AS m ON m.task_id = c.task_id AND m.user_id = ? AND m.student_id = c.student_id AND m.deleted_at IS NULL", pc.UserID).
+		Where("c.task_id IN ? AND c.student_id = ? AND c.response_id <> 0 AND c.withdrawn_at IS NULL", taskIDs, pc.CurrentStudent.ID).
+		Where("(m.last_read_at IS NULL OR r.created_at >= m.last_read_at)").
+		Group("c.task_id").
+		Pluck("c.task_id", &ids).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, nil
 }
 
 // unreadSupplementTaskIDs 返回当前孩子有未读补充回应的任务 id 集合。
@@ -3174,7 +3312,7 @@ func (s *ParentPortalService) unreadSupplementTaskIDs(
 		Joins("INNER JOIN task_responses AS r ON r.id = s.response_id AND r.deleted_at IS NULL").
 		Joins("LEFT JOIN task_read_marks AS m ON m.task_id = c.task_id AND m.user_id = ? AND m.student_id = c.student_id AND m.deleted_at IS NULL", pc.UserID).
 		Where("s.deleted_at IS NULL AND c.task_id IN ? AND c.student_id = ?", taskIDs, pc.CurrentStudent.ID).
-		Where("c.response_id <> 0 AND r.id > c.response_id").
+		Where("c.response_id <> 0 AND c.withdrawn_at IS NULL AND r.id > c.response_id").
 		Where("(m.last_read_at IS NULL OR r.created_at >= m.last_read_at)").
 		Group("c.task_id").
 		Pluck("c.task_id", &ids).Error
@@ -3211,7 +3349,7 @@ func (s *ParentPortalService) taskSupplementsForStudent(ctx context.Context, tas
 		Select("s.response_id, s.check_in_id, c.response_id AS main_id, r.teacher_id, r.ritual, r.sticker_key, r.content, r.media_url, r.created_at").
 		Joins("INNER JOIN task_check_ins AS c ON c.id = s.check_in_id AND c.deleted_at IS NULL").
 		Joins("INNER JOIN task_responses AS r ON r.id = s.response_id AND r.deleted_at IS NULL").
-		Where("c.task_id = ? AND c.student_id = ? AND c.response_id <> 0", taskID, studentID).
+		Where("c.task_id = ? AND c.student_id = ? AND c.response_id <> 0 AND c.withdrawn_at IS NULL", taskID, studentID).
 		Where("s.deleted_at IS NULL AND r.id > c.response_id").
 		Order("s.created_at ASC, s.id ASC").Scan(&rows).Error; err != nil {
 		return nil, err

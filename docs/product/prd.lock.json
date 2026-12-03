@@ -265,10 +265,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-21-tasks.md",
-        "hash": "5678579e046b4898f7930110780bcc84c303de229827ce7fc26ec37635d2a30a"
+        "hash": "62da0abf3e164cc589f23bb98cf5778a9999092d772dfc6c2f41002344ff3c81"
       },
       "contracts": {
-        "backend/api/api-parent/06-task.md": "920cd7b049b2b8b48c7a7ffe37cab7ff53b9b86b28f634bde98fa50c206daa76"
+        "backend/api/api-parent/06-task.md": "0b2f60a09c64275f73b0b0d6aa5b1a66aa9c9cf9b89a940ab335ad7fdeb65b3b"
       },
       "states": [
         "default",
@@ -277,7 +277,7 @@
         "duoduo"
       ],
       "reviewedAt": "2026-12-03",
-      "reason": "C5-T3 #280 媒体保留与当前补充边界契约收口"
+      "reason": "C5-T4 家长列表读字段与主回应未读（#281）"
     },
     "parent/22-tasks-detail": {
       "scope": "v1",
@@ -293,10 +293,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-22-tasks-detail.md",
-        "hash": "d73b7cdffffaa2adc7437e23825468ec653631d310461aafb6e8ca890cd7b1fa"
+        "hash": "8c81a22789d159dd3cdb108fa010c14509a423611ea325fe844401ab6ffb2d95"
       },
       "contracts": {
-        "backend/api/api-parent/06-task.md": "920cd7b049b2b8b48c7a7ffe37cab7ff53b9b86b28f634bde98fa50c206daa76"
+        "backend/api/api-parent/06-task.md": "0b2f60a09c64275f73b0b0d6aa5b1a66aa9c9cf9b89a940ab335ad7fdeb65b3b"
       },
       "states": [
         "default",
@@ -316,7 +316,7 @@
         "late-waiting"
       ],
       "reviewedAt": "2026-12-03",
-      "reason": "C5-T3 #280 review 修复：当前补充隔离与写接口契约"
+      "reason": "C5-T4 家长详情版本历史与未读（#281）"
     },
     "teacher/10-tasks-detail": {
       "scope": "v1",

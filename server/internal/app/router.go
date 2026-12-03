@@ -720,6 +720,7 @@ func registerParentRoutes(pg *gin.RouterGroup, h *handler.Handler) {
 		tasks.POST("/:id/checkin", h.ParentCheckinTask)
 		tasks.GET("/:id/checkin-history", h.ParentCheckinHistory)
 		tasks.POST("/responses/:response_id/reaction", h.ParentReactResponse)
+		tasks.GET("/checkins/:checkin_id/history", h.ParentCheckinRevisionHistory)
 		tasks.PUT("/checkins/:checkin_id", h.ParentUpdateTaskCheckin)
 		tasks.DELETE("/checkins/:checkin_id", h.ParentWithdrawTaskCheckin)
 		tasks.POST("/checkins/:checkin_id/resubmit", h.ParentResubmitTaskCheckin)

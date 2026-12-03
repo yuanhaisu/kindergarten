@@ -871,7 +871,7 @@
 | TC-NEW-TSK-0137 | 班级星星罐目标独立于任务 | P0 | FUNC | ⏸ |
 | TC-NEW-TSK-0138 | 按活动批量编辑与统计 | P0 | FUNC | ⏸ |
 | TC-NEW-TSK-0139 | 多班活动事务与跨园所校验 | P0 | FUNC | ⏸ |
-| TC-NEW-TSK-0140 | 补充回应未读与读标记 | P1 | FUNC | ⚠️ 后端已验证（`task_notify_test.go`：首次未读、同秒 `>=` 不漏判、软删读标记复活、并发 upsert 不 500、多家长/多孩隔离、不可见/已结束任务 404）；家长端红点与打开清除 UI 待 10.2/10.3 |
+| TC-NEW-TSK-0140 | 补充回应未读与读标记 | P1 | FUNC | ⚠️ 后端已验证（`task_notify_test.go`：首次未读、同秒 `>=` 不漏判、软删读标记复活、并发 upsert 不 500、多家长/多孩隔离、不可见任务 404；C5-T4 起已结束任务也可清除未读）；家长端红点与打开清除 UI 待 10.2/10.3 |
 | TC-NEW-TSK-0141 | 独立任务不能自设活动分组 | P0 | FUNC | ⏸ |
 | TC-NEW-TSK-0142 | 有提交后结构字段只读 | P0 | FUNC | ✅ |
 | TC-NEW-TSK-0143 | 关闭任务公开开关 | P0 | FUNC | ⚠️ 后端已验证（`TestTeacherUpdateTaskClosingPublicRevokes` 走真实编辑路径：开关落库 false、申请/确认/批准/审核人清空、写撤回时间、墙上消失；从未申请的提交不被盖章；重开不恢复旧批准）；管理端 UI 待 11.1 |
@@ -920,6 +920,12 @@
 | TC-NEW-TSK-0186 | 写接口并发一致性 | P0 | FUNC | ✅ `TestTaskCheckinC5T3Concurrent*` / `TestTaskCheckinC5T3SnapshotUsesCurrentReadAfterConcurrentResponse`：双击撤回幂等、并发修改只赢一个版本、重交与旧 DELETE 竞态不撤新版本、修改与老师回应无孤儿/重复历史；RR 旧快照下仍用锁定当前读取到刚提交的主/补充回应 |
 | TC-NEW-TSK-0187 | revision 失败完整回滚 | P0 | FUNC | ✅ `TestTaskCheckinC5T3RevisionFailureRollsBackCurrentState`：MySQL trigger 令 modified/withdrawn/resubmitted 插入失败，当前内容/版本/撤回状态与历史全部回滚 |
 | TC-NEW-TSK-0188 | 老师写路径拒绝 withdrawn | P0 | FUNC | ✅ `TestTaskCheckinC5T3TeacherWritesRejectWithdrawn` / `TestTaskCheckinC5T3BatchRespondSkipsWithdrawnSubmission` / `TestTaskCheckinC5T3CurrentReadsExcludeHistoricalSupplements`：单条/补充/仅撤回批量均 409，混合批量只回应有效提交；旧补充只留在 revision 快照，不重新挂到新主回应 |
+| TC-NEW-TSK-0189 | 家长列表/详情读字段与写入口布尔 | P0 | FUNC | ✅ `TestTaskCheckinC5T4ListAndDetailReadFields`：creator、current_checkin 摘要、首次/最近时间、version/withdrawn、can_modify/can_withdraw、history_summary/history_total；列表不返回完整历史/回应 |
+| TC-NEW-TSK-0190 | 主回应未读兼容存量与同秒边界 | P0 | FUNC | ✅ `TestTaskCheckinC5T4UnreadUsesCurrentResponseIDForLegacyRows` / `TestTaskCheckinC5T4UnreadIsolationSameSecondAndEndedTask`：直接读当前 response_id、`created_at >= last_read_at`、共同家长/多孩独立、已结束可清除 |
+| TC-NEW-TSK-0191 | 撤回/重交后当前读状态 | P0 | FUNC | ✅ `TestTaskCheckinC5T4WithdrawnAndResubmittedReadState`：撤回三项布尔 false、不恢复修改/撤回入口、旧主/补充仅历史快照；重交版本递增且当前回应从空开始 |
+| TC-NEW-TSK-0192 | 家长版本历史分页与快照 | P0 | FUNC | ✅ `TestTaskCheckinC5T4HistoryPaginationSnapshotsAndPermissions`：版本升序分页、total、旧主/补充快照、家长操作者仅“我/另一位家长” |
+| TC-NEW-TSK-0193 | 家长版本历史权限与 HTTP 映射 | P0 | SEC | ✅ `TestTaskCheckinC5T4HistoryPaginationSnapshotsAndPermissions` / `TestParentTaskCheckinHistoryErrorMapsReadConflicts`：跨孩子 403，跨园/转班/不可见 404；新 GET 路由注册 |
+| TC-NEW-TSK-0194 | 家长详情无 N+1 与 CI 真库门禁 | P0 | FUNC | ✅ `TestParentTaskDetailTeacherNicknameNoNPlusOne` 保持 10 次常数查询；CI 新增 C5-T4 selector，skip/零测试/关键用例缺失均失败 |
 
 ## 班级相册（ALB）— 老师端班级相册
 

@@ -26,18 +26,31 @@
       "learning_link": "延续本周班级的春天主题",
       "frequency": "daily",
       "target_student_id": 0,
+      "creator": { "id": 8, "nickname": "王老师", "avatar": "https://cdn.example.com/teacher/8.jpg" },
       "allow_public": false,
       "allow_late_submission": false,
       "recognition_ritual": "sticker",
       "star_scope": "task",
-      "star_goal": 20,
+      "star_goal": 0,
       "start_date": "2026-03-19",
       "end_date": "2026-03-25",
       "status": 1,
-      "checked_in_today": false,
-      "submitted_current_period": false,
-      "responded": false,
+      "checked_in_today": true,
+      "submitted_current_period": true,
+      "responded": true,
+      "can_modify": true,
+      "can_withdraw": true,
       "checkin_count": 2,
+      "current_checkin": {
+        "id": 1,
+        "date": "2026-03-19",
+        "created_at": "2026-03-19T20:30:00Z",
+        "updated_at": "2026-03-19T20:35:00Z",
+        "version": 2,
+        "withdrawn": false,
+        "withdrawn_at": null
+      },
+      "has_unread_response": true,
       "has_unread_supplement": false,
       "created_at": "2026-03-18T10:00:00Z"
     }
@@ -48,6 +61,7 @@
 }
 ```
 
+- `creator`：任务老师的展示信息，至少包含 `id`、`nickname`、`avatar`；老师账号不可用时仍返回任务上的 `creator_id`，昵称与头像为空串。
 - `target_student_id=0` 表示班级任务；`>0` 表示个体任务。
 - `scope`：分段筛选，缺省 `active`；未知取值按 `active` 处理（参数拼错不报 400）。
   - `active`：有效进行中 = `status=1`、`start_date <= 今天`，且未有效结束；`allow_late_submission=false` 时要求 `end_date >= 今天`，为 `true` 时截止后仍有效，直到管理端将 `status` 置为 0。按创建时间倒序（默认行为）。
@@ -59,6 +73,10 @@
 - `submitted_current_period`：daily/weekly 按服务端统一周期口径判定；once 不按日期区间过滤，只要该任务存在一条当前孩子未删除提交即为 `true`（每任务每孩子最多一条，由提交状态行保证）。`allow_late_submission=true && status=1` 时 daily/weekly 锚点为当前业务日期；否则锚点为 `min(当前业务日期, end_date)`。与老师 `period_start/period_end`、`pending_period` 和周期汇总回应一致。
 - `responded`：本周期那条提交已被主回应关闭（`response_id > 0`）。补充回应不改变 `response_id`，不影响该值；
   列表状态因此是「待完成 / 已提交 / 已回应」三态。
+- `current_checkin`：当前孩子在该任务下最近一次提交的摘要，即使已撤回也返回；无提交时为 `null`。只含 `id/date/created_at/updated_at/version/withdrawn/withdrawn_at`，不含完整历史或内容数组。`created_at` 是首次提交时间，`updated_at` 是最近修改/撤回/重交时间；`version > 1` 表示发生过版本变化。
+- `can_modify` / `can_withdraw`：与 C5-T3 写接口同口径，仅记录型任务、任务仍有效、存在未撤回提交时为 `true`；已结束、未开始、public/legacy 或已撤回均为 `false`。它们不替代服务端写时版本与状态校验。
+- `checked_in_today` / `submitted_current_period` / `responded`：撤回记录三项均为 `false`，不能据此恢复提交入口。
+- `has_unread_response`：当前孩子在该任务下存在未撤回提交的主回应，且该家长没有读标记，或主回应 `created_at >= last_read_at`。按 `(task_id,user_id,student_id)` 隔离；修改/撤回/重交后 `response_id=0`，旧回应只保留在历史中，不重新产生主回应未读。
 - `has_unread_supplement`：当前孩子在该任务下存在**补充回应**，且该家长还没有读过（无读标记，或补充回应的 `created_at >= last_read_at`）。用它显示任务列表红点；打开详情后调 `POST /parent/tasks/:id/read` 清除。
 - `points` 已移除；任务不发放积分。
 
@@ -81,25 +99,76 @@
   "learning_link": "延续本周班级的春天主题",
   "frequency": "daily",
   "target_student_id": 0,
+  "creator": { "id": 8, "nickname": "王老师", "avatar": "https://cdn.example.com/teacher/8.jpg" },
   "allow_public": false,
   "allow_late_submission": false,
   "recognition_ritual": "sticker",
   "star_scope": "task",
-  "star_goal": 20,
+  "star_goal": 0,
   "start_date": "2026-03-19",
   "end_date": "2026-03-25",
   "status": 1,
-  "checked_in_today": false,
+  "checked_in_today": true,
+  "submitted_current_period": true,
+  "responded": true,
+  "can_modify": true,
+  "can_withdraw": true,
+  "has_unread_response": true,
   "has_unread_supplement": false,
   "current_checkin": {
     "id": 1,
     "date": "2026-03-19",
     "content": "今天和爸爸一起读了《小王子》第三章",
+    "media_file_id": 1001,
     "media_url": "https://cdn.example.com/task/checkin/1.jpg", // 1 小时签名 URL
     "public_status": "pending",
     "public_visible": false,
-    "created_at": "2026-03-19T20:30:00Z"
+    "version": 2,
+    "withdrawn": false,
+    "withdrawn_at": null,
+    "created_at": "2026-03-19T20:30:00Z",
+    "updated_at": "2026-03-19T20:35:00Z"
   },
+  "history_total": 2,
+  "history_summary": [
+    {
+      "id": 2,
+      "check_in_id": 1,
+      "version": 2,
+      "content": "今天和爸爸一起读了《小王子》第三章",
+      "media_file_id": 1001,
+      "media_url": "https://cdn.example.com/task/checkin/1.jpg",
+      "response_id": 10,
+      "response_snapshot": {
+        "id": 10,
+        "teacher_id": 8,
+        "ritual": "sticker",
+        "sticker_key": "star",
+        "content": "今天读得真认真",
+        "media_file_id": 0,
+        "media_url": "",
+        "response_type": "single",
+        "created_at": "2026-03-19T20:32:00Z"
+      },
+      "supplements_snapshot": [],
+      "event_type": "modified",
+      "actor": "我",
+      "event_at": "2026-03-19T20:35:00Z"
+    },
+    {
+      "id": 1,
+      "check_in_id": 1,
+      "version": 1,
+      "content": "今天和爸爸一起读了《小王子》第三章",
+      "media_file_id": 1001,
+      "media_url": "https://cdn.example.com/task/checkin/1.jpg",
+      "response_id": 0,
+      "supplements_snapshot": [],
+      "event_type": "submitted",
+      "actor": "我",
+      "event_at": "2026-03-19T20:30:00Z"
+    }
+  ],
   "responses": [
     {
       "id": 10,
@@ -133,24 +202,26 @@
 - `requirements` 是数组，不再返回 JSON 字符串。
 - `status`：与列表同口径，`0` 表示有效结束，`1` 表示未有效结束。
 - **已结束/未开始的任务详情同样返回 200**：家长要在「全部」里回看老师和自己的记录。可见范围仍按班级/个体孩子归属、园所与软删收敛；跨班、别人的个体任务、已删除任务仍是 **404**。
-- `current_checkin`：当前孩子在该任务下**最近一次**提交（按提交时间倒序，最近一条）；没有提交时为 `null`。
+- `creator`：任务老师的展示信息，与列表同口径。
+- `can_modify` / `can_withdraw`：与列表及 C5-T3 写接口同口径；已结束/未开始、public/legacy、已撤回或无提交均为 `false`。
+- `current_checkin`：当前孩子在该任务下**最近一次**提交（按提交时间倒序，最近一条）；没有提交时为 `null`。除完整内容与媒体外，返回 `media_file_id/version/withdrawn/withdrawn_at/created_at/updated_at`；`created_at` 是首次提交时间，`updated_at` 是最近修改/撤回/重交时间。
   - `public_status` / `public_visible` 与 `checkin-history` 同口径，由服务端计算，客户端不要自己拼条件。
-  - `created_at` 是该条提交的时间（无日期以外的时刻）；详情页「我的提交」显示它。
   - 不返回 `public_requested_at`：`task_check_ins` 只存 `is_public_requested` 布尔值，没有申请时间列；是否申请过由 `public_status` 表达。
+- `history_total`：当前提交的 revision 总数；`history_summary`：按版本倒序返回最近最多 3 条，形状与下方版本历史接口一致。旧主回应与补充回应只从 revision 快照展开，不读取当前 supplements。
 - `teacher`：回应老师的展示信息，与本条回应同批返回（一次批量查询，无 N+1）。老师账号已删除时 `nickname` 为空串，前端回退「老师的回应」。
 - `responses` 返回当前孩子提交关联的**主回应**；`supplements` 是老师在主回应之后对**本孩子的这条提交**追加的个别补充，按创建时间升序，条数不限。C5-T3 起只返回严格晚于当前主回应 id 的补充；修改/撤回前的旧补充仅在 revision 历史中展示，重新回应后从空数组开始。
 - 补充回应只包含当前孩子提交上的那些：一条周期汇总回应可能给多个孩子各补一条，跨孩子的补充不会出现在这里。
 - `response_type`：`single`（逐条回应，只覆盖一条提交）/ `period`（周期汇总回应，一次覆盖一个周期内多条提交）。
   两者都算「主回应」；**补充回应固定为 `single` 且只出现在 `supplements` 里**，不是主回应，也不计入主回应指标。
 - `my_reaction`：当前家长账号对该条回应的反馈，未反馈时为空串；主回应与补充回应各自一个。
-- `has_unread_supplement`：与列表同口径，按**当前孩子 + 当前家长**计算；打开详情后由前端调用 `POST /parent/tasks/:id/read` 清除。
+- `has_unread_response` / `has_unread_supplement`：与列表同口径，按**当前孩子 + 当前家长**计算；打开详情后由前端调用 `POST /parent/tasks/:id/read` 同时清除。
 - `points`、`streak_days`、`my_completion_rate` 已移除。
 
 ---
 
 ### POST `/parent/tasks/:id/read`
 
-> 清除当前孩子在该任务下的补充回应未读标记
+> 清除当前孩子在该任务下的主回应与补充回应未读标记
 
 ```json
 // Query: ?student_id=27
@@ -159,9 +230,9 @@
 { "last_read_at": "2026-03-19T21:00:00Z" }
 ```
 
-- 未读判定：该孩子在该任务下存在补充回应，且 `last_read_at IS NULL OR 补充回应.created_at >= last_read_at`；用 `>=` 避免「同一秒内补充又打开」漏判。
+- 未读判定：主回应与补充回应均使用 `last_read_at IS NULL OR 回应.created_at >= last_read_at`；用 `>=` 避免「同一秒内回应又打开」漏判。主回应只统计当前 `response_id` 指向的回应，补充回应只统计严格晚于当前主回应 id 的补充。
 - 读标记按 `(task_id, user_id, student_id)` 唯一：同一孩子的父母各自一行，多孩各自一行，互不影响；用 upsert 写入，并发读不会 500。
-- `student_id` 必带且必须属于当前家长 → 缺失/非法 **422**，未绑定 **403**；任务不存在、已删除或不属于该孩子 **404**。读标记只对**进行中**任务开放：已结束/未开始的任务即使详情可读，本接口仍返回 **404**（不写已结束任务的读标记）。
+- `student_id` 必带且必须属于当前家长 → 缺失/非法 **422**，未绑定 **403**；任务不存在、已删除或不属于该孩子 **404**。已结束/未开始任务只要仍可见即可清除未读，便于回看历史回应。
 - 打开任务详情时调用；不改变消息的已读状态（消息红点仍由 `/common/messages/*` 维护）。
 
 ---
@@ -288,6 +359,80 @@
 
 ---
 
+### GET `/parent/tasks/checkins/:checkin_id/history`
+
+> 当前孩子某条提交的版本历史；按版本升序分页，旧回应只读 revision 快照
+
+```json
+// Query: ?student_id=27&page=1&page_size=20
+
+// Response
+{
+  "items": [
+    {
+      "id": 1,
+      "check_in_id": 1,
+      "version": 1,
+      "content": "今天和爸爸一起读了《小王子》第三章",
+      "media_file_id": 1001,
+      "media_url": "https://cdn.example.com/task/checkin/1.jpg",
+      "response_id": 0,
+      "supplements_snapshot": [],
+      "event_type": "submitted",
+      "actor": "我",
+      "event_at": "2026-03-19T20:30:00Z"
+    },
+    {
+      "id": 2,
+      "check_in_id": 1,
+      "version": 2,
+      "content": "今天和妈妈一起读了《小王子》第四章",
+      "media_file_id": 1001,
+      "media_url": "https://cdn.example.com/task/checkin/1.jpg",
+      "response_id": 10,
+      "response_snapshot": {
+        "id": 10,
+        "teacher_id": 8,
+        "ritual": "sticker",
+        "sticker_key": "star",
+        "content": "今天读得真认真",
+        "media_file_id": 0,
+        "media_url": "",
+        "response_type": "single",
+        "created_at": "2026-03-19T20:32:00Z"
+      },
+      "supplements_snapshot": [
+        {
+          "id": 12,
+          "teacher_id": 8,
+          "ritual": "sticker",
+          "sticker_key": "flower",
+          "content": "单独夸一句",
+          "media_file_id": 0,
+          "media_url": "",
+          "response_type": "single",
+          "created_at": "2026-03-19T20:40:00Z"
+        }
+      ],
+      "event_type": "modified",
+      "actor": "另一位家长",
+      "event_at": "2026-03-19T20:35:00Z"
+    }
+  ],
+  "total": 2,
+  "page": 1,
+  "page_size": 20
+}
+```
+
+- `page` 默认 1，`page_size` 默认 20，最大 50；按 `version ASC` 排序。`total` 是完整历史总数，不受分页影响。
+- 每条包含版本内容、媒体、事件类型、操作者展示与事件时间；`modified` / `withdrawn` 的 `response_snapshot` 与 `supplements_snapshot` 是当时快照，`submitted` / `resubmitted` 不携带旧回应。
+- 家长端操作者只返回 `我` 或 `另一位家长`，不暴露共同家长昵称、手机号等身份详情。
+- 提交必须属于 `student_id` 当前孩子，且任务对该家长仍可见；跨孩子为 **403**，跨园、转班后不可见、任务/提交不存在或已删除为 **404**。已结束任务仍可读取。
+- 本端点是版本历史，区别于下方按提交行返回的 legacy `checkin-history`。
+
+---
+
 ### GET `/parent/tasks/:id/checkin-history`
 
 > 当前孩子在该任务下的提交历史
@@ -319,7 +464,7 @@
 
 - `public_*` 是该条提交当前的公开状态；`public_visible` 是**服务端算好的结果**（等价于公开墙会不会返回它），客户端不要自己拼条件。
 - 只有本家庭能拿到这些字段：`checkin-history` 按 `student_id` 收窄。
-- **C5-T2 历史底座（#279，HTTP 未实现）**：当前提交已具备 `version` / `withdrawn_at`，服务端以 `task_checkin_revisions` 按 `(check_in_id, version)` 追加保存 `submitted` / `modified` / `withdrawn` / `resubmitted`。本端点仍返回“提交行历史”，不是版本历史；`GET /parent/tasks/checkins/:checkin_id/history` 由后续切片实现，当前不得按本响应推断版本历史。
+- **C5-T2 历史底座（#279）与 C5-T4 读接口（#281）**：当前提交具备 `version` / `withdrawn_at`，服务端以 `task_checkin_revisions` 按 `(check_in_id, version)` 追加保存 `submitted` / `modified` / `withdrawn` / `resubmitted`。本端点仍返回“提交行历史”，不是版本历史；版本历史使用 `GET /parent/tasks/checkins/:checkin_id/history`。
 
 ---
 

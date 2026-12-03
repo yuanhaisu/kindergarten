@@ -266,3 +266,39 @@ func (r *TaskRepo) ListCheckInRevisions(
 	}
 	return rows, total, nil
 }
+
+// ListLatestCheckInRevisions 供详情页返回最近版本摘要；仍使用完整租户/资源边界。
+func (r *TaskRepo) ListLatestCheckInRevisions(
+	ctx context.Context,
+	filter TaskCheckInRevisionFilter,
+	limit int,
+) ([]domain.TaskCheckInRevision, int64, error) {
+	if filter.KindergartenID == 0 || filter.TaskID == 0 || filter.CheckInID == 0 || filter.StudentID == 0 {
+		return nil, 0, errors.New("task checkin revision filter is incomplete")
+	}
+	if limit < 1 {
+		limit = 1
+	}
+	var rows []struct {
+		domain.TaskCheckInRevision
+		TotalCount int64 `gorm:"column:total_count"`
+	}
+	// COUNT(*) OVER() 与最近版本同一次查询，避免详情页为 history_total 多打一次 DB。
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT r.*, COUNT(*) OVER() AS total_count
+		FROM task_checkin_revisions AS r
+		WHERE r.kindergarten_id = ? AND r.task_id = ? AND r.check_in_id = ? AND r.student_id = ?
+		ORDER BY r.version DESC
+		LIMIT ?`, filter.KindergartenID, filter.TaskID, filter.CheckInID, filter.StudentID, limit).Scan(&rows).Error
+	if err != nil {
+		return nil, 0, err
+	}
+	revisions := make([]domain.TaskCheckInRevision, 0, len(rows))
+	for _, row := range rows {
+		revisions = append(revisions, row.TaskCheckInRevision)
+	}
+	if len(rows) == 0 {
+		return revisions, 0, nil
+	}
+	return revisions, rows[0].TotalCount, nil
+}

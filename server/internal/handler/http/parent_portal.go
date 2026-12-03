@@ -11,6 +11,7 @@ import (
 	"kindergarten-server/internal/middleware"
 	"kindergarten-server/internal/service"
 	"kindergarten-server/pkg/log"
+	"kindergarten-server/pkg/pagination"
 	"kindergarten-server/pkg/response"
 )
 
@@ -913,6 +914,40 @@ func (h *Handler) ParentResubmitTaskCheckin(c *gin.Context) {
 	})
 	if err != nil {
 		parentTaskCheckinErr(c, err, "重新提交失败")
+		return
+	}
+	response.OK(c, data)
+}
+
+func parentTaskCheckinHistoryErr(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, service.ErrParentNotFound):
+		response.ErrNotFound(c, "提交或任务不存在")
+	case errors.Is(err, service.ErrParentForbidden):
+		response.ErrForbidden(c, "只能查看自己孩子的提交历史")
+	case errors.Is(err, service.ErrParentInvalidParams):
+		response.ErrValidation(c, "请求参数不合法")
+	default:
+		log.L(c.Request.Context()).Error("parent task checkin history read failed", "err", err)
+		response.ErrInternal(c, "获取提交历史失败")
+	}
+}
+
+func (h *Handler) ParentCheckinRevisionHistory(c *gin.Context) {
+	pc, ok := h.parentTaskCtx(c)
+	if !ok {
+		return
+	}
+	checkinID, ok := ppCheckinID(c)
+	if !ok {
+		return
+	}
+	page, pageSize := ppPage(c)
+	data, err := h.parentPortalSvc.ListCheckinRevisionHistory(c.Request.Context(), pc, checkinID, pagination.Query{
+		Page: page, PageSize: pageSize,
+	})
+	if err != nil {
+		parentTaskCheckinHistoryErr(c, err)
 		return
 	}
 	response.OK(c, data)
