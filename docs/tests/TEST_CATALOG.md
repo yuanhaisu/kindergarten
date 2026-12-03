@@ -903,7 +903,7 @@
 | TC-NEW-TSK-0169 | 家长/老师历史分页与升序 | P0 | FUNC | ✅ `TestTaskCheckinC5T2HistoryPagination`：total 与分页元数据正确，家长/老师复用同一历史形状 |
 | TC-NEW-TSK-0170 | 历史权限按园所/任务/孩子/角色收窄 | P0 | SEC | ✅ `TestTaskCheckinC5T2HistoryPermissionFiltering`：跨孩子、转班、跨园、别班老师与任务不匹配均拒绝 |
 | TC-NEW-TSK-0171 | 历史回应快照与当前补充隔离 | P0 | FUNC | ✅ `TestTaskCheckinC5T2ResponseSnapshotIsolation`：modified 历史保留旧主回应/旧补充；同毫秒旧补充按严格响应 id 边界排除，不混入新版本 |
-| TC-NEW-TSK-0172 | 历史不可覆盖 | P0 | FUNC | ✅ `TestTaskCheckinC5T2RevisionIsAppendOnly` / `TestTaskCheckinC5T2RevisionRejectsDeleteAndReplace`：MySQL 触发器拒绝 UPDATE/DELETE/REPLACE，原历史内容不变；正常 INSERT 可用 |
+| TC-NEW-TSK-0172 | 历史不可覆盖 | P0 | FUNC | ✅ `TestTaskCheckinC5T2RevisionIsAppendOnly` / `TestTaskCheckinC5T2RevisionRejectsDeleteAndReplace`：MySQL 触发器拒绝 UPDATE/DELETE/REPLACE，原历史内容不变；`TestTaskCheckinC5T2ParentHardDeleteRejectsHistoryLoss`：直接硬删 checkin/task 被 RESTRICT 外键拒绝且历史保留；`TestTaskCheckinC5T2SoftDeleteKeepsRevision`：正常软删不级联历史 |
 | TC-NEW-TSK-0173 | 当前提交与历史同事务回滚 | P0 | FUNC | ✅ `TestTaskCheckinC5T2RevisionTransactionRollback`：事务失败后 version/content 与历史全部回滚 |
 | TC-NEW-TSK-0174 | 并发重复版本唯一 | P0 | FUNC | ✅ `TestTaskCheckinC5T2RevisionUniqueUnderConcurrency`：并发写同版本只留一条历史且不返回 5xx |
 | TC-NEW-TSK-0175 | 00017 干净库回填与 Up/Down | P0 | FUNC | ✅ `TestTaskCheckinC5T2MigrationBackfillAndDown`：存量 version=1/submitted、actor/event_at/response_id 与快照正确；同毫秒旧补充不混入回填；软删不回填；重复 Up 不写双历史 |

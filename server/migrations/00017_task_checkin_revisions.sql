@@ -30,7 +30,7 @@ CREATE TABLE task_checkin_revisions (
     KEY idx_task_checkin_revisions_check_in_id (check_in_id),
     KEY idx_task_checkin_revisions_student_id (student_id),
     CONSTRAINT fk_task_checkin_revisions_checkin FOREIGN KEY (check_in_id)
-        REFERENCES task_check_ins (id) ON DELETE CASCADE ON UPDATE RESTRICT
+        REFERENCES task_check_ins (id) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- DATETIME 列按园所业务墙钟 Asia/Shanghai 读写；快照时间显式输出 RFC3339 +08:00。
@@ -136,7 +136,7 @@ CREATE TRIGGER trg_task_checkin_revisions_no_delete
 BEFORE DELETE ON task_checkin_revisions
 FOR EACH ROW
 BEGIN
-    -- 任务删除允许级联清理；普通 DELETE/REPLACE 仍必须失败。
+    -- 任务软删后的显式清理仍允许执行；普通 DELETE/REPLACE 必须失败。
     IF NOT EXISTS (
         SELECT 1 FROM parent_tasks
         WHERE id = OLD.task_id AND deleted_at IS NOT NULL
