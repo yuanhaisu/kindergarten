@@ -65,13 +65,19 @@ func main() {
 		}
 		defer func() { _ = rows.Close() }()
 		cols, _ := rows.Columns()
-		fmt.Println(strings.Join(cols, " | "))
 		vals := make([]any, len(cols))
 		ptrs := make([]any, len(cols))
 		for i := range vals {
 			ptrs[i] = &vals[i]
 		}
+		// MySQL 会把 SHOW TABLES LIKE 的匹配模式写进列名；空结果也打印表头，
+		// 会让调用方把表头误判为数据行。只有确有数据时才输出表头。
+		first := true
 		for rows.Next() {
+			if first {
+				fmt.Println(strings.Join(cols, " | "))
+				first = false
+			}
 			if err := rows.Scan(ptrs...); err != nil {
 				log.Fatal("scan:", err)
 			}
