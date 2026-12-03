@@ -234,7 +234,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-09-tasks-index.md",
-        "hash": "2a6b8edaa40d6b1c7cfce87d2e8168f0158d707512b720af0b62bfae9abd2ecb"
+        "hash": "f18ac70a5196b7bc2e2a82a69833148765657c961b0ed199d0dc3040c62a228c"
       },
       "contracts": {
         "backend/api/api-teacher/09-class-and-tasks.md": "ee92fed4950237bbd5ef5ed74a81f3fd1a79d33cdf52ca72ffc88c4ed0e4493e"
@@ -248,8 +248,8 @@
         "empty",
         "light"
       ],
-      "reviewedAt": "2026-12-02",
-      "reason": "C5-T1 更新省略语义与锁冲突契约"
+      "reviewedAt": "2026-12-03",
+      "reason": "恢复仍未解决的客户端/服务端筛选 TBC，保留 C5-T1 落地说明"
     },
     "parent/21-tasks": {
       "scope": "v1",
