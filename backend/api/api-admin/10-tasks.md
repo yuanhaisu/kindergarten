@@ -261,12 +261,12 @@
 
 - **分页**：`total` 是过滤后的总数，不是本页条数。`status=all` 对学期长的每日任务
   可能一次命中几千行，必须分页；`page_size` 超过 100 会被压到 100。
-- `status=public`（缺省）：`is_public_requested = true` 的提交，即 `public_status` 为 `pending` 或 `approved`；
-  `status=revoked`：`is_public_requested = false AND public_revoked_at IS NOT NULL`；`status=all`：不过滤。
+- `status=public`（缺省）：`is_public_requested = true AND withdrawn_at IS NULL` 的提交，即 `public_status` 为 `pending` 或 `approved`；
+  `status=revoked`：`is_public_requested = false AND public_revoked_at IS NOT NULL`；`status=all`：不过滤，仍保留 withdrawn 历史。
   其他取值 → **422**「status 须为 public / revoked / all」。
 - `public_status` / `public_visible` 由服务端计算（复用公开墙同一套条件），客户端不得自己拼：
   `public_visible=true` 表示**此刻**确实在班级公开墙上可见（任务已结束、任务关闭公开、孩子转班、
-  任务改为个体任务都会让它变 false，即使仍处于已批准状态）。
+  任务改为个体任务或提交已撤回都会让它变 false，即使仍处于已批准状态）。
 - 只读，不改变任何公开状态；撤回请用 `PUT /admin/tasks/checkins/:checkin_id/public`。
 - 任务不属于当前园所 → **404**。权限码：`task:view`。
 

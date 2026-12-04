@@ -306,7 +306,7 @@ func (s *TaskService) RevokePublicCheckin(ctx context.Context, kindergartenID, a
 // 这条端点存在的意义是让管理端拿到 checkin_id 与 public_status/public_visible，
 // 而不是让管理员复制一套状态机判定。
 //
-// status: public（默认，is_public_requested=true）/ revoked（已撤回）/ all。
+// status: public（默认，is_public_requested=true 且 withdrawn_at IS NULL）/ revoked / all（保留 withdrawn 历史）。
 func (s *TaskService) ListPublicCheckins(
 	ctx context.Context,
 	kindergartenID, taskID uint64,
@@ -344,20 +344,21 @@ func (s *TaskService) ListPublicCheckins(
 		PublicApprovedAt     *time.Time `gorm:"column:public_approved_at"`
 		PublicApprovedBy     uint64     `gorm:"column:public_approved_by"`
 		PublicRevokedAt      *time.Time `gorm:"column:public_revoked_at"`
+		WithdrawnAt          *time.Time `gorm:"column:withdrawn_at"`
 		StudentName          string     `gorm:"column:student_name"`
 		StudentClassID       uint64     `gorm:"column:student_class_id"`
 	}
 	q := s.db.WithContext(ctx).Table("task_check_ins AS c").
 		Select(`c.id, c.student_id, c.content, c.media_url, c.created_at,
 			c.is_public_requested, c.public_scope_confirmed, c.public_approved_at,
-			c.public_approved_by, c.public_revoked_at,
+			c.public_approved_by, c.public_revoked_at, c.withdrawn_at,
 			COALESCE(s.name, '') AS student_name, COALESCE(s.class_id, 0) AS student_class_id`).
 		Joins("LEFT JOIN students AS s ON s.id = c.student_id AND s.deleted_at IS NULL").
 		Where("c.task_id = ? AND c.deleted_at IS NULL", taskID)
 	switch status {
 	case "public":
-		// pending + approved：这两类才是「能撤回」的公开内容。
-		q = q.Where("c.is_public_requested = ?", true)
+		// pending + approved：这两类才是「能撤回」的公开内容；withdrawn 只保留在历史视图。
+		q = q.Where("c.is_public_requested = ? AND c.withdrawn_at IS NULL", true)
 	case "revoked":
 		q = q.Where("c.is_public_requested = ? AND c.public_revoked_at IS NOT NULL", false)
 	}
@@ -387,6 +388,7 @@ func (s *TaskService) ListPublicCheckins(
 			PublicApprovedAt:     r.PublicApprovedAt,
 			PublicApprovedBy:     r.PublicApprovedBy,
 			PublicRevokedAt:      r.PublicRevokedAt,
+			WithdrawnAt:          r.WithdrawnAt,
 		}
 		// public_status / public_visible 与公开墙、撤回端点共用同一套判定：
 		// 客户端自己拼条件会导致「界面显示已公开、墙上却没有」。

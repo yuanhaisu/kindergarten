@@ -489,7 +489,8 @@
 }
 ```
 
-- 允许条件：任务 `allow_public=true`、**不是**个体任务（`target_student_id=0`）、任务已开始未结束且 `status=1`、提交属于 `student_id` 这个孩子且未被删除，且该任务仍属于该孩子当前班级（转班后就不能再申请原班级任务的公开）。
+- 允许条件：任务 `allow_public=true`、**不是**个体任务（`target_student_id=0`）、任务已开始未结束且 `status=1`、提交属于 `student_id` 这个孩子且未被删除、`withdrawn_at IS NULL`，且该任务仍属于该孩子当前班级（转班后就不能再申请原班级任务的公开）。
+- **已撤回提交不能重新申请公开**（`withdrawn_at` 非空）→ **422**；撤回内容只保留为历史，不能重新进入审核与公开墙。
 - **一键完成（无文字、无媒体）不能申请公开** → **422**「这条记录没有文字、照片或语音，不能申请公开；请先补充内容」。
   判据：`content` 去空白后为空 **且** `media_file_id=0` **且** `media_url` 为空。三者任一有值即可申请；
   `media_url` 可能由服务端读取时生成，不能只看它。
@@ -526,7 +527,7 @@
 - 从未申请过时调用是**幂等空操作**：不改写 `public_revoked_at`（不会凭空产生一条「撤回」记录），`public_status` 返回 `none`。
 - 跨家庭 → **403**；提交或任务不存在 → **404**；行锁等待超时/死锁 → **503**（可重试）。
 
-> `public_status` 是**审核状态**：`none`（未申请）/ `pending`（已申请待审核）/ `approved`（已批准且未撤回）/ `revoked`（已取消或撤回）。它不等于「此刻在墙上」——任务结束、关闭公开、孩子转班或学生记录删除后仍可能是 `approved`，但 `public_visible=false`。是否真的会出现在公开墙，**只以 `public_visible` 为准**。
+> `public_status` 是**审核状态**：`none`（未申请）/ `pending`（已申请待审核）/ `approved`（已批准且未撤回）/ `revoked`（已取消或撤回）。它不等于「此刻在墙上」——任务结束、关闭公开、孩子转班、学生记录删除或提交已撤回时仍可能是 `approved`，但 `public_visible=false`。是否真的会出现在公开墙，**只以 `public_visible` 为准**。
 
 ---
 
@@ -557,7 +558,7 @@
 }
 ```
 
-- 返回条件（逐条实时过滤，缺一不可）：`task.allow_public=true`、任务未删除、`task.status=1`、`task.end_date >= 今天`、`task.class_id = 当前孩子班级`、`is_public_requested`、`public_scope_confirmed`、`public_approved_at IS NOT NULL`、`public_revoked_at IS NULL`；另加一条安全补强：**提交者孩子当前所在班级必须等于任务班级**——孩子转班后原班级墙不再展示他的内容，管理员把任务改派到别的班时原班孩子的内容也不会漏到新班。
+- 返回条件（逐条实时过滤，缺一不可）：`task.allow_public=true`、任务未删除、`task.status=1`、`task.end_date >= 今天`、`task.class_id = 当前孩子班级`、`is_public_requested`、`public_scope_confirmed`、`public_approved_at IS NOT NULL`、`public_revoked_at IS NULL`、`withdrawn_at IS NULL`；另加一条安全补强：**提交者孩子当前所在班级必须等于任务班级**——孩子转班后原班级墙不再展示他的内容，管理员把任务改派到别的班时原班孩子的内容也不会漏到新班。
 - 只返回**本班**内容，跨班不可见；任务结束后立即不展示。
 - 每条只包含**提交者孩子**的内容与姓名，不返回其他孩子、家长联系方式或家庭信息；不做集体合照墙。
 - 排序：`created_at DESC`（最新的在前）。

@@ -852,7 +852,7 @@
 | TC-NEW-TSK-0118 | 只有主回应班级星星计入 | P0 | FUNC | ⏸ |
 | TC-NEW-TSK-0119 | 公开默认私密 | P0 | FUNC | ⚠️ 后端已验证（`task_public_test.go`：未申请时本家庭与其他家庭都看不到）；家长端 UI 待 10.3 |
 | TC-NEW-TSK-0120 | 申请后老师审核可见 | P0 | FUNC | ⚠️ 后端已验证（`task_public_test.go`：未勾确认 422、留痕 approved_by/at、批准后本班可见/跨班不可见）；老师端审核 UI 待 9.3 |
-| TC-NEW-TSK-0121 | 撤回与个体任务不可公开 | P0 | FUNC | ⚠️ 后端已验证（`task_public_test.go`：老师撤回与家长取消都清空确认/审核人/批准并写 revoked_at、立即不可见；个体任务申请与审核均 422）；UI 待 9.3/10.3 |
+| TC-NEW-TSK-0121 | 撤回与个体任务不可公开 | P0 | FUNC | ⚠️ 后端已验证（`task_public_test.go`：老师撤回与家长取消都清空确认/审核人/批准并写 revoked_at、立即不可见；个体任务申请与审核均 422；`TestTaskCheckinC5T4WithdrawnCannotRequestOrApprovePublic` / `TestTaskCheckinC5T4WithdrawnStaysOutOfPublicReads`：withdrawn 不能重新送审/批准，公开墙与管理端当前公开列表排除，历史保留且 public_visible=false，租户/孩子/班级边界不回退）；UI 待 9.3/10.3 |
 | TC-NEW-TSK-0122 | 提交不产生积分 | P0 | FUNC | ✅ |
 | TC-NEW-TSK-0123 | 任务契约与规则无积分 | P0 | FUNC | ✅ |
 | TC-NEW-TSK-0124 | 发布通知与 action_path | P0 | FUNC | ⚠️ 后端已验证（`task_notify_test.go`：班级按家长去重、同一家长两个孩子只收一条且深链取 id 最小的孩子、个体任务只通知目标家庭、action_path 带 student_id 且只允许内部 `/pages/`）；家长端消息跳转 UI 待 10.6 |
