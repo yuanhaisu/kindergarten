@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "908272098da429428e2fd8c9b81d806708465980abcefa8f6550c755f8cb5909",
-  "supportReviewedAt": "2026-12-02",
-  "supportReason": "PR #274 review: photo 仅渲染 HTTPS URL，审核态标签消费 review_status_label",
+  "supportHash": "0b4eb2c4e449a4aef5561e8167159d0bbbbce06affaaac324dbe40c0b32c852c",
+  "supportReviewedAt": "2026-12-04",
+  "supportReason": "C5-T6a 新增任务状态工具与 C5 写读 API 封装",
   "pages": {
     "parent/01-home": {
       "source": "parent/src/pages/index/index.vue",
@@ -161,22 +161,23 @@
     },
     "parent/17-tasks-index": {
       "source": "parent/src/pages/tasks/index.vue",
-      "sha256": "ac567318e74ade5da9ae3d78fa2336dd73874739925ab8b4d10561a4c8bc439c",
-      "depsSha": "cb56fd795c23f6a6c9d50dcf964cf21a4edff1c74aebf5d1c20546cbf90ca68d",
+      "sha256": "1b63904f251b446d144724c38915e7cc23b0627c4627b0e751e32f911a0c8278",
+      "depsSha": "44090d6f18ee68f751e817d2677a82eb536c1ed14a4f27b9b28ce0e5c47ca4ac",
       "title": "亲子任务",
       "tabbar": false,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "dfcb18b"
+      "reviewedAt": "2026-12-04",
+      "codeCommit": "dfcb18bc-dirty",
+      "reason": "C5-T6a 家长任务列表接入记录型分组、未读与补交状态"
     },
     "parent/18-tasks-detail": {
       "source": "parent/src/pages/tasks/detail.vue",
-      "sha256": "aae1765bd305fc902a24f0bf099f00343172fe71a5a73ada7aff9600891f5626",
-      "depsSha": "5485fd2be3bdf5e338545cb873332b13293be2f97ecf65d0b67be3f7a6b763ec",
-      "title": "任务详情",
+      "sha256": "2dc385e27f5e67b85953602335017ec843798c99fbab5347f14202a639f5bccb",
+      "depsSha": "1835aaa69797d1d54c22cf16e3db7c11f44e764fe4f2b4e1c17ade1dbd03bc1d",
+      "title": "亲子任务",
       "tabbar": false,
-      "reviewedAt": "2026-11-21",
-      "codeCommit": "dfcb18b",
-      "reason": "#176 统一 scene 解析到 utils/scene.mjs，taskScene.js 改为再导出，任务码行为不变"
+      "reviewedAt": "2026-12-04",
+      "codeCommit": "dfcb18bc-dirty",
+      "reason": "C5-T6a 家长任务详情接入提交修改撤回重交补交与分页历史"
     },
     "parent/19-tasks-wall": {
       "source": "parent/src/pages/tasks/wall.vue",
