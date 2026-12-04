@@ -2962,10 +2962,17 @@ func (s *ParentPortalService) ListTasksFiltered(
 	if pc.CurrentStudent == nil {
 		return nil, ErrParentInvalidParams
 	}
+	tx := s.db.WithContext(ctx).Begin(&sql.TxOptions{Isolation: sql.LevelRepeatableRead})
+	if tx.Error != nil {
+		return nil, tx.Error
+	}
+	defer func() { _ = tx.Rollback() }()
+	// 任务规则、业务时间与提交必须属于同一读视图；否则管理员改规则后产生的新提交
+	// 可能混入旧任务行计算出的周期，返回任何单一数据库状态都不存在的组合。
 	now := time.Now().In(shanghaiLoc())
 	today := now.Format("2006-01-02")
 	scope := normalizeParentTaskScope(filter.Scope)
-	q := taskScopeQuery(s.db.WithContext(ctx).Model(&domain.ParentTask{}), pc)
+	q := taskScopeQuery(tx.Model(&domain.ParentTask{}), pc)
 	switch scope {
 	case "all":
 		// 全部：不加日期/状态过滤，已结束与未开始都返回。
@@ -3004,12 +3011,7 @@ func (s *ParentPortalService) ListTasksFiltered(
 	for _, r := range rows {
 		taskIDs = append(taskIDs, r.ID)
 	}
-	// 未读状态也依赖当前 response_id/withdrawn_at，必须与提交快照一起读取。
-	tx := s.db.WithContext(ctx).Begin(&sql.TxOptions{Isolation: sql.LevelRepeatableRead})
-	if tx.Error != nil {
-		return nil, tx.Error
-	}
-	defer func() { _ = tx.Rollback() }()
+	// 未读状态也依赖当前 response_id/withdrawn_at，与任务行、提交共用同一 RR 快照。
 	// 一次查完本页的未读状态，避免每个任务各查一次。
 	unread, err := s.unreadSupplementTaskIDs(ctx, tx, pc, taskIDs)
 	if err != nil {
@@ -3064,21 +3066,22 @@ func (s *ParentPortalService) GetTask(ctx context.Context, pc *ParentPortalConte
 	if pc.CurrentStudent == nil {
 		return nil, ErrParentInvalidParams
 	}
-	var t domain.ParentTask
-	if err := taskScopeQuery(s.db.WithContext(ctx), pc).Preload("Creator").Where("id = ?", id).First(&t).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, ErrParentNotFound
-		}
-		return nil, err
-	}
-	now := time.Now().In(shanghaiLoc())
-	// 已结束/未开始的任务同样要能打开详情：家长在「全部」里回看老师和自己的记录。
-	// 可见范围（班级/个体孩子/园所/软删）已由 taskScopeQuery 收敛，不再按日期拒绝。
 	tx := s.db.WithContext(ctx).Begin(&sql.TxOptions{Isolation: sql.LevelRepeatableRead})
 	if tx.Error != nil {
 		return nil, tx.Error
 	}
 	defer func() { _ = tx.Rollback() }()
+	// 与列表相同：先在同一 RR 事务内采样业务时间并读取任务行，再读取提交与回应。
+	now := time.Now().In(shanghaiLoc())
+	var t domain.ParentTask
+	if err := taskScopeQuery(tx, pc).Preload("Creator").Where("id = ?", id).First(&t).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrParentNotFound
+		}
+		return nil, err
+	}
+	// 已结束/未开始的任务同样要能打开详情：家长在「全部」里回看老师和自己的记录。
+	// 可见范围（班级/个体孩子/园所/软删）已由 taskScopeQuery 收敛，不再按日期拒绝。
 	snapshot, err := readTaskCheckinSnapshotInTx(ctx, tx, &t, pc.CurrentStudent.ID, now)
 	if err != nil {
 		log.L(ctx).Error("parent get task checkin snapshot failed", "task", id, "err", err)
