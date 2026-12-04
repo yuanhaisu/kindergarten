@@ -10,16 +10,23 @@ import config from "@/config/env"
 import {
   formatCommentTime,
   formatDateLabel,
-  formatRecordTime,
-  todayKey
+  formatRecordTime
 } from "@/utils/time"
 import { frequencyLabel, stickerGlyph } from "@/utils/tasks"
 import {
   buildNewCheckinPayload,
   buildVersionedPayload,
+  businessDateFromTask,
+  childLabelFromOverview,
+  createTaskRequestGuard,
+  historyResponse,
+  historySupplements,
   isRecordTask,
+  responseTeacherName,
   submissionError,
   submissionMode,
+  submissionTimestamp,
+  shouldShowHistory,
   taskStatus
 } from "@/utils/taskRecord.mjs"
 import {
@@ -51,7 +58,7 @@ const taskId = ref(0)
 const currentSid = ref(0)
 const linkedStudentId = ref(0)
 const childLabel = ref("当前孩子")
-const businessDate = ref(todayKey())
+const businessDate = ref("")
 const loading = ref(true)
 const retrying = ref(false)
 const loadError = ref("")
@@ -75,11 +82,38 @@ const mediaChanged = ref(false)
 const uploading = ref(false)
 const submitting = ref(false)
 const withdrawing = ref(false)
+const switchingChild = ref(false)
 const withdrawConfirm = ref(false)
 const editing = ref(false)
 const formError = ref("")
-let mediaSeq = 0
+const requestGuard = createTaskRequestGuard()
 let loadSeq = 0
+
+function invalidateChildRequests() {
+  requestGuard.invalidate()
+  if (uploading.value) uni.hideLoading()
+  uploading.value = false
+  submitting.value = false
+  withdrawing.value = false
+  historyLoading.value = false
+  withdrawConfirm.value = false
+}
+
+function invalidateReadRequests() {
+  requestGuard.invalidateKinds(["history", "upload", "media-picker"])
+  if (uploading.value) uni.hideLoading()
+  uploading.value = false
+  historyLoading.value = false
+}
+
+function childRequestContext(extra = {}) {
+  return {
+    studentId: currentSid.value,
+    taskId: taskId.value,
+    checkinId: currentCheckin.value?.id || 0,
+    ...extra
+  }
+}
 
 const onMediaError = createMediaErrorHandler(() => {
   if (taskId.value) loadData(taskId.value, { keepView: true, preserveForm: true })
@@ -99,14 +133,14 @@ const responses = computed(() => {
 const status = computed(() => taskStatus(detail.value, businessDate.value))
 const mode = computed(() => submissionMode(detail.value, businessDate.value))
 const isEnded = computed(() => Number(detail.value.status) === 0)
-const lateWindow = computed(() => Boolean(detail.value.allow_late_submission) && Number(detail.value.status) === 1 &&
+const lateWindow = computed(() => Boolean(businessDate.value) && Boolean(detail.value.allow_late_submission) && Number(detail.value.status) === 1 &&
   Boolean(detail.value.end_date) && String(detail.value.end_date).slice(0, 10) < businessDate.value)
 const isRecord = computed(() => isRecordTask(detail.value))
 const showCompose = computed(() => Boolean(mode.value) && (mode.value !== "modify" || editing.value))
 const showSubmission = computed(() => Boolean(currentCheckin.value) && !showCompose.value &&
   (Boolean(detail.value.submitted_current_period) || isEnded.value))
 const showClosedMissing = computed(() => isEnded.value && !currentCheckin.value)
-const showHistory = computed(() => historyTotal.value > 1)
+const showHistory = computed(() => shouldShowHistory(historyTotal.value, responses.value))
 const historyRows = computed(() => historyExpanded.value ? history.value : (detail.value.history_summary || []))
 const historyHasMore = computed(() => historyExpanded.value && history.value.length < historyTotal.value)
 const showHistoryButton = computed(() => showHistory.value && (!historyExpanded.value || historyHasMore.value))
@@ -175,16 +209,6 @@ function eventLabel(eventType) {
   return labels[eventType] || "更新"
 }
 
-function historyResponse(row) {
-  const response = row?.response_snapshot
-  return response?.ritual === "sticker" ? response : null
-}
-
-function historySupplements(row) {
-  const rows = Array.isArray(row?.supplements_snapshot) ? row.supplements_snapshot : []
-  return rows.filter((item) => item?.ritual === "sticker")
-}
-
 function resetForm() {
   const shouldPrefill = mode.value === "modify" || mode.value === "resubmit"
   formContent.value = shouldPrefill ? String(currentCheckin.value?.content || "") : ""
@@ -199,6 +223,7 @@ async function loadData(id, options = {}) {
   const keepView = Boolean(options.keepView)
   const preserveForm = Boolean(options.preserveForm)
   const seq = ++loadSeq
+  const previousSid = currentSid.value
   taskId.value = Number(id) || 0
   if (!keepView) loading.value = true
   loadError.value = ""
@@ -216,7 +241,12 @@ async function loadData(id, options = {}) {
       return { task, overview }
     })
     if (seq !== loadSeq) return
+    if (Number(previousSid) !== Number(scoped?.sid || 0)) invalidateChildRequests()
+    else invalidateReadRequests()
+    childLabel.value = "当前孩子"
+    businessDate.value = ""
     if (!scoped) {
+      currentSid.value = 0
       detail.value = {}
       unbound.value = true
       loadError.value = "未绑定孩子信息"
@@ -233,10 +263,8 @@ async function loadData(id, options = {}) {
     }
     detail.value = taskData
     const overview = scoped.result.overview?.data
-    const student = overview?.current_student || {}
-    childLabel.value = [student.name, student.class_name].filter(Boolean).join(" · ") || "当前孩子"
-    const serverDate = String(overview?.date || "")
-    businessDate.value = /^\d{4}-\d{2}-\d{2}$/.test(serverDate) ? serverDate : todayKey()
+    childLabel.value = childLabelFromOverview(overview, scoped.sid)
+    businessDate.value = businessDateFromTask(overview, taskData)
     history.value = Array.isArray(detail.value.history_summary) ? detail.value.history_summary : []
     historyTotal.value = Number(detail.value.history_total) || history.value.length
     historyPage.value = 0
@@ -256,6 +284,9 @@ async function loadData(id, options = {}) {
     }
   } catch (err) {
     if (seq !== loadSeq) return
+    invalidateChildRequests()
+    childLabel.value = "当前孩子"
+    businessDate.value = ""
     console.warn("[tasks/detail] 加载失败:", err?.message || err)
     detail.value = {}
     missing.value = err?.code === 40400
@@ -284,13 +315,20 @@ function goBind() {
 }
 
 async function switchToMessageChild() {
-  if (!linkedStudentId.value) return
+  if (!linkedStudentId.value || switchingChild.value) return
+  switchingChild.value = true
+  invalidateChildRequests()
+  childLabel.value = "当前孩子"
+  businessDate.value = ""
   try {
     await switchStudent(linkedStudentId.value)
     setCurrentStudentId(linkedStudentId.value)
     await loadData(taskId.value)
   } catch (err) {
     uni.showToast({ title: err?.message || "切换孩子失败", icon: "none" })
+    if (currentSid.value) await loadData(taskId.value)
+  } finally {
+    switchingChild.value = false
   }
 }
 
@@ -308,7 +346,13 @@ function cancelEdit() {
 }
 
 async function uploadMedia(path) {
-  const seq = ++mediaSeq
+  const context = childRequestContext()
+  const token = requestGuard.start("upload", context)
+  const isCurrent = () => requestGuard.isCurrent(token, {
+    studentId: currentSid.value,
+    taskId: taskId.value,
+    checkinId: currentCheckin.value?.id || 0
+  })
   uploading.value = true
   try {
     const res = await uploadFile({
@@ -317,7 +361,7 @@ async function uploadMedia(path) {
       formData: { biz_type: "task" },
       silent: true
     })
-    if (seq !== mediaSeq) return
+    if (!isCurrent()) return
     if (res.data?.id) {
       formMediaId.value = res.data.id
       formMediaPreview.value = path
@@ -328,12 +372,12 @@ async function uploadMedia(path) {
       uni.showToast({ title: "上传失败", icon: "none" })
     }
   } catch (err) {
-    if (seq !== mediaSeq) return
+    if (!isCurrent()) return
     formMediaPreview.value = originalMediaId.value ? String(currentCheckin.value?.media_url || "") : ""
     const message = typeof err?.code === "number" && err.code !== 0 && err.message ? err.message : "上传失败"
     uni.showToast({ title: message, icon: "none" })
   } finally {
-    if (seq === mediaSeq) {
+    if (isCurrent()) {
       uploading.value = false
       uni.hideLoading()
     }
@@ -342,10 +386,19 @@ async function uploadMedia(path) {
 
 function chooseMedia() {
   if (uploading.value || submitting.value) return
+  const context = childRequestContext()
+  const token = requestGuard.start("media-picker", context)
+  const isCurrent = () => requestGuard.isCurrent(token, {
+    studentId: currentSid.value,
+    taskId: taskId.value,
+    checkinId: currentCheckin.value?.id || 0
+  })
   ensureLogin().then(() => {
+    if (!isCurrent()) return
     uni.chooseImage({
       count: 1,
       success: (res) => {
+        if (!isCurrent()) return
         const path = res.tempFilePaths?.[0]
         if (!path) return
         formMediaPreview.value = path
@@ -354,13 +407,12 @@ function chooseMedia() {
       }
     })
   }).catch((err) => {
-    console.warn("[tasks/detail] 登录失败:", err?.message || err)
+    if (isCurrent()) console.warn("[tasks/detail] 登录失败:", err?.message || err)
   })
 }
 
 function removeMedia() {
   if (uploading.value) return
-  mediaSeq += 1
   formMediaId.value = 0
   formMediaPreview.value = ""
   mediaChanged.value = true
@@ -378,42 +430,58 @@ async function handleSubmit() {
     formError.value = validationMessage
     return
   }
+  const sid = currentSid.value
+  const activeTaskId = taskId.value
+  const checkin = currentCheckin.value
+  const checkinId = checkin?.id || 0
+  const content = formContent.value
+  const mediaFileId = formMediaId.value
+  const mediaChangedSnapshot = mediaChanged.value
+  const kind = activeMode === "modify" ? "modify" : activeMode === "resubmit" ? "resubmit" : "submit"
+  const token = requestGuard.start(kind, { studentId: sid, taskId: activeTaskId, checkinId })
+  const isCurrent = () => requestGuard.isCurrent(token, {
+    studentId: currentSid.value,
+    taskId: taskId.value
+  })
   submitting.value = true
   formError.value = ""
   try {
     if (activeMode === "modify") {
-      await updateCheckin(currentCheckin.value.id, buildVersionedPayload({
-        content: formContent.value,
-        mediaFileId: formMediaId.value,
-        mediaChanged: mediaChanged.value,
-        version: currentCheckin.value.version
-      }), currentSid.value)
+      await updateCheckin(checkinId, buildVersionedPayload({
+        content,
+        mediaFileId,
+        mediaChanged: mediaChangedSnapshot,
+        version: checkin?.version
+      }), sid)
     } else if (activeMode === "resubmit") {
-      await resubmitCheckin(currentCheckin.value.id, buildVersionedPayload({
-        content: formContent.value,
-        mediaFileId: formMediaId.value,
-        mediaChanged: mediaChanged.value,
-        version: currentCheckin.value.version
-      }), currentSid.value)
+      await resubmitCheckin(checkinId, buildVersionedPayload({
+        content,
+        mediaFileId,
+        mediaChanged: mediaChangedSnapshot,
+        version: checkin?.version
+      }), sid)
     } else {
-      await checkinTask(taskId.value, buildNewCheckinPayload({
-        content: formContent.value,
-        mediaFileId: formMediaId.value
-      }), currentSid.value)
+      await checkinTask(activeTaskId, buildNewCheckinPayload({
+        content,
+        mediaFileId
+      }), sid)
     }
+    if (!isCurrent()) return
     editing.value = false
-    await loadData(taskId.value)
+    await loadData(activeTaskId)
+    if (currentSid.value !== sid || taskId.value !== activeTaskId) return
     uni.showToast({
       title: activeMode === "modify" ? "已修改，等老师看到" : activeMode === "resubmit" ? "已重新提交" : activeMode === "late" ? "已补交，等老师看到" : "已提交，等老师看到",
       icon: "none"
     })
   } catch (err) {
+    if (!isCurrent()) return
     formError.value = err?.message || "提交失败，请稍后重试"
     if (err?.code === 40900 || err?.code === 40400) {
-      await loadData(taskId.value, { keepView: true, preserveForm: true })
+      await loadData(activeTaskId, { keepView: true, preserveForm: true })
     }
   } finally {
-    submitting.value = false
+    if (isCurrent()) submitting.value = false
   }
 }
 
@@ -424,38 +492,64 @@ async function handleWithdraw() {
     uni.showToast({ title: "再点一次确认撤回", icon: "none" })
     return
   }
+  const sid = currentSid.value
+  const activeTaskId = taskId.value
+  const checkin = currentCheckin.value
+  const token = requestGuard.start("withdraw", {
+    studentId: sid,
+    taskId: activeTaskId,
+    checkinId: checkin?.id || 0
+  })
+  const isCurrent = () => requestGuard.isCurrent(token, {
+    studentId: currentSid.value,
+    taskId: taskId.value
+  })
   withdrawing.value = true
   try {
-    await withdrawCheckin(currentCheckin.value.id, currentCheckin.value.version, currentSid.value)
-    await loadData(taskId.value)
+    await withdrawCheckin(checkin.id, checkin.version, sid)
+    if (!isCurrent()) return
+    await loadData(activeTaskId)
+    if (currentSid.value !== sid || taskId.value !== activeTaskId) return
     uni.showToast({ title: "已撤回，可以重新提交", icon: "none" })
   } catch (err) {
+    if (!isCurrent()) return
     uni.showToast({ title: err?.message || "撤回失败，请稍后重试", icon: "none" })
     if (err?.code === 40900 || err?.code === 40400) {
-      await loadData(taskId.value, { keepView: true, preserveForm: true })
+      await loadData(activeTaskId, { keepView: true, preserveForm: true })
     }
   } finally {
-    withdrawing.value = false
-    withdrawConfirm.value = false
+    if (isCurrent()) {
+      withdrawing.value = false
+      withdrawConfirm.value = false
+    }
   }
 }
 
 async function loadHistory(page) {
   if (historyLoading.value || !currentCheckin.value?.id) return
+  const context = childRequestContext()
+  const token = requestGuard.start("history", context)
+  const isCurrent = () => requestGuard.isCurrent(token, {
+    studentId: currentSid.value,
+    taskId: taskId.value,
+    checkinId: currentCheckin.value?.id || 0
+  })
   historyLoading.value = true
   historyError.value = ""
   try {
-    const res = await fetchCheckinRevisions(currentCheckin.value.id, currentSid.value, { page, page_size: 20 })
+    const res = await fetchCheckinRevisions(context.checkinId, context.studentId, { page, page_size: 20 })
+    if (!isCurrent()) return
     const items = Array.isArray(res.data?.items) ? res.data.items : []
     history.value = page === 1 ? items : history.value.concat(items)
     historyTotal.value = Number(res.data?.total) || history.value.length
     historyPage.value = page
     historyExpanded.value = true
   } catch (err) {
+    if (!isCurrent()) return
     historyError.value = err?.message || "历史加载失败"
     console.warn("[tasks/detail] 历史加载失败:", err?.message || err)
   } finally {
-    historyLoading.value = false
+    if (isCurrent()) historyLoading.value = false
   }
 }
 
@@ -482,7 +576,7 @@ onLoad((options) => {
   <PageShell :bottom-space="showCompose ? '176rpx' : '48rpx'" max-width="430px">
     <view v-if="childMismatch" class="mismatch">
       <text class="mismatch-text">这条消息是另一个孩子的任务，当前看到的是「{{ childLabel }}」</text>
-      <button class="mismatch-button" @click="switchToMessageChild">切换查看</button>
+      <button class="mismatch-button" :disabled="switchingChild" @click="switchToMessageChild">{{ switchingChild ? "切换中…" : "切换查看" }}</button>
     </view>
 
     <view v-if="loading" class="skeleton-list">
@@ -560,7 +654,7 @@ onLoad((options) => {
               <text class="response-sticker-glyph">{{ stickerGlyph(response.sticker_key) }}</text>
             </view>
             <view class="response-meta">
-              <text class="response-name">{{ response.teacher?.nickname || teacherName }}</text>
+              <text class="response-name">{{ responseTeacherName(response) }}</text>
               <text class="response-time">{{ formatCommentTime(response.created_at) }}</text>
             </view>
           </view>
@@ -588,7 +682,7 @@ onLoad((options) => {
             <text class="subtle-tag">v{{ currentCheckin.version }}</text>
           </view>
         </view>
-        <text class="submission-time">{{ formatRecordTime(currentCheckin.date, currentCheckin.updated_at || currentCheckin.created_at) }}</text>
+        <text class="submission-time">{{ formatRecordTime(currentCheckin.date, submissionTimestamp(currentCheckin)) }}</text>
         <text v-if="currentCheckin.content" class="submission-text">{{ currentCheckin.content }}</text>
         <text v-else class="submission-text submission-text--muted">这次只添加了照片。</text>
         <image
@@ -685,10 +779,12 @@ onLoad((options) => {
           />
           <view v-if="historyResponse(row)" class="history-response">
             <text class="history-response-label">老师的历史回应</text>
+            <text class="history-response-glyph">{{ stickerGlyph(historyResponse(row).sticker_key) }}</text>
             <text v-if="historyResponse(row).content" class="history-response-text">{{ historyResponse(row).content }}</text>
           </view>
           <view v-for="supplement in historySupplements(row)" :key="supplement.id" class="history-response">
             <text class="history-response-label">老师的历史补充</text>
+            <text class="history-response-glyph">{{ stickerGlyph(supplement.sticker_key) }}</text>
             <text v-if="supplement.content" class="history-response-text">{{ supplement.content }}</text>
           </view>
         </view>
@@ -1346,6 +1442,13 @@ onLoad((options) => {
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.5;
+}
+
+.history-response-glyph {
+  display: block;
+  margin-top: $spacing-xs;
+  font-size: $typography-font-size-lg;
+  line-height: 1.4;
 }
 
 .history-response-text {

@@ -3079,7 +3079,7 @@ func (s *ParentPortalService) ListTasksFiltered(
 	if err := tx.Commit().Error; err != nil {
 		return nil, err
 	}
-	return map[string]any{"list": list, "total": total, "page": page, "page_size": pageSize}, nil
+	return map[string]any{"list": list, "total": total, "page": page, "page_size": pageSize, "business_date": today}, nil
 }
 
 func (s *ParentPortalService) GetTask(ctx context.Context, pc *ParentPortalContext, id uint64) (map[string]any, error) {
@@ -3274,6 +3274,7 @@ func (s *ParentPortalService) GetTask(ctx context.Context, pc *ParentPortalConte
 		"current_checkin": currentCheckin,
 		"history_summary": historySummary, "history_total": historyTotal,
 		"responses": respOut, "created_at": t.CreatedAt.UTC().Format(time.RFC3339),
+		"business_date": now.Format("2006-01-02"),
 	}, nil
 }
 

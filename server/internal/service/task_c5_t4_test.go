@@ -907,6 +907,8 @@ func TestTaskCheckinC5T4BusinessDateUsesFirstReadSnapshot(t *testing.T) {
 				}
 				for _, item := range page["list"].([]map[string]any) {
 					if item["id"] == taskID {
+						// 列表的业务日期在响应信封上；复制到断言对象，避免测试绕过公开响应形状。
+						item["business_date"] = page["business_date"]
 						return item, nil
 					}
 				}
@@ -963,6 +965,7 @@ func TestTaskCheckinC5T4BusinessDateUsesFirstReadSnapshot(t *testing.T) {
 			require.True(t, ok, "首个一致性读后的新提交必须出现在 current_checkin 中")
 			assert.Equal(t, checkin.ID, current["id"])
 			assert.True(t, result.item["checked_in_today"].(bool), "业务日期必须与首个一致性读同一天")
+			assert.Equal(t, "2026-01-02", result.item["business_date"], "响应必须暴露首个一致性读建立后的上海业务日期")
 			assert.True(t, result.item["submitted_current_period"].(bool), "周期提交布尔不得排除同一快照中的 current_checkin")
 			assert.True(t, result.item["can_modify"].(bool))
 			assert.True(t, result.item["can_withdraw"].(bool))

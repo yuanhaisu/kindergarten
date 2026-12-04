@@ -5,9 +5,9 @@ import { ensureLogin } from "@/utils/login"
 import { fetchParentHomeOverview } from "@/api/parent-home"
 import { fetchTasks, withStudentScope } from "@/api/parent-task"
 import { getCurrentStudentId } from "@/utils/currentStudent"
-import { formatClock, formatDateLabel, shiftDateKey, todayKey } from "@/utils/time"
+import { formatClock, formatDateLabel, shiftDateKey } from "@/utils/time"
 import { frequencyLabel } from "@/utils/tasks"
-import { isRecordTask, taskStatus } from "@/utils/taskRecord.mjs"
+import { businessDateFromTask, childLabelFromOverview, isRecordTask, submissionTimestamp, taskStatus } from "@/utils/taskRecord.mjs"
 import PageShell from "@/components/PageShell.vue"
 
 const ICON = {
@@ -23,7 +23,7 @@ const PAGE_SIZE = 50
 const tasks = ref([])
 const studentId = ref(getCurrentStudentId())
 const childLabel = ref("当前孩子")
-const businessDate = ref(todayKey())
+const businessDate = ref("")
 const loading = ref(false)
 const retrying = ref(false)
 const hasLoaded = ref(false)
@@ -41,6 +41,7 @@ const showInlineError = computed(() => Boolean(loadError.value) && recordTasks.v
 function submissionDateLabel(date) {
   const key = String(date || "").slice(0, 10)
   if (!key) return ""
+  if (!businessDate.value) return formatDateLabel(key)
   if (key === businessDate.value) return "今天"
   if (key === shiftDateKey(businessDate.value, -1)) return "昨天"
   return formatDateLabel(key)
@@ -50,7 +51,7 @@ const viewTasks = computed(() => recordTasks.value.map((item) => {
   const checkin = item.current_checkin
   const due = formatDateLabel(item.end_date)
   const submittedAt = checkin
-    ? [submissionDateLabel(checkin.date), formatClock(checkin.updated_at || checkin.created_at)].filter(Boolean).join(" ")
+    ? [submissionDateLabel(checkin.date), formatClock(submissionTimestamp(checkin))].filter(Boolean).join(" ")
     : ""
   return {
     id: item.id,
@@ -87,6 +88,13 @@ function goBind() {
 async function loadData(options = {}) {
   const keepView = Boolean(options.keepView)
   const seq = ++loadSeq
+  const requestedSid = getCurrentStudentId()
+  if (requestedSid && Number(requestedSid) !== Number(studentId.value)) {
+    studentId.value = requestedSid
+    tasks.value = []
+    childLabel.value = "当前孩子"
+    businessDate.value = ""
+  }
   if (!keepView) loading.value = true
   loadError.value = ""
   try {
@@ -112,10 +120,8 @@ async function loadData(options = {}) {
     studentId.value = scoped.sid
     tasks.value = scoped.result.list?.data?.list || []
     const overview = scoped.result.overview?.data
-    const student = overview?.current_student || {}
-    childLabel.value = [student.name, student.class_name].filter(Boolean).join(" · ") || "当前孩子"
-    const serverDate = String(overview?.date || "")
-    businessDate.value = /^\d{4}-\d{2}-\d{2}$/.test(serverDate) ? serverDate : todayKey()
+    childLabel.value = childLabelFromOverview(overview, scoped.sid)
+    businessDate.value = businessDateFromTask(overview, scoped.result.list?.data)
     hasLoaded.value = true
   } catch (err) {
     if (seq !== loadSeq) return

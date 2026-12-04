@@ -57,7 +57,8 @@
   ],
   "total": 5,
   "page": 1,
-  "page_size": 20
+  "page_size": 20,
+  "business_date": "2026-03-19"
 }
 ```
 
@@ -68,6 +69,7 @@
   - `checked`：当前孩子**已打卡过**的任务（不限日期/状态），按最近一次打卡时间倒序。
   - `all`：该班全部任务（含已结束与未开始），按 `end_date DESC, id DESC`。
 - `status`：有效结束 = `status=0`，或 `allow_late_submission=false` 且业务日期（Asia/Shanghai）晚于 `end_date`；其余为 `1`。未开始的任务仍为 `1`，前端用 `start_date` 自行判断。
+- `business_date`：本次列表读快照采样的上海业务日期（`YYYY-MM-DD`），与 `status`、周期提交和 `current_checkin` 同源；客户端不得回退设备本地日期。
 - `allow_late_submission`：截止后是否允许补交，**始终布尔**，默认 `false`。`status=0` 始终优先，不能因补交开关重新开放。
 - `checkin_count` 是**当前孩子**的提交次数，不是全班累计。
 - `submitted_current_period`：daily/weekly 按服务端统一周期口径判定；once 不按日期区间过滤，只要该任务存在一条当前孩子未删除且未撤回的提交即为 `true`（每任务每孩子最多一条，由提交状态行保证）。`allow_late_submission=true && status=1` 时 daily/weekly 锚点为当前业务日期；否则锚点为 `min(当前业务日期, end_date)`。与老师 `period_start/period_end`、`pending_period` 和周期汇总回应一致。
@@ -108,6 +110,7 @@
   "start_date": "2026-03-19",
   "end_date": "2026-03-25",
   "status": 1,
+  "business_date": "2026-03-19",
   "checked_in_today": true,
   "submitted_current_period": true,
   "responded": false,
@@ -176,6 +179,7 @@
 
 - `requirements` 是数组，不再返回 JSON 字符串。
 - `status`：与列表同口径，`0` 表示有效结束，`1` 表示未有效结束。
+- `business_date`：本次详情读快照采样的上海业务日期（`YYYY-MM-DD`），与 `status`、周期提交和回应同源；旧服务端未返回时客户端可用概览 `date` 兜底，两处都缺失时不推断提交入口。
 - **已结束/未开始的任务详情同样返回 200**：家长要在「全部」里回看老师和自己的记录。可见范围仍按班级/个体孩子归属、园所与软删收敛；跨班、别人的个体任务、已删除任务仍是 **404**。
 - `creator`：任务老师的展示信息，与列表同口径。
 - `can_modify` / `can_withdraw`：与列表及 C5-T3 写接口同口径；已结束/未开始、public/legacy、已撤回或无提交均为 `false`。

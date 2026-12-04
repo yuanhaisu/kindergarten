@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "0b4eb2c4e449a4aef5561e8167159d0bbbbce06affaaac324dbe40c0b32c852c",
+  "supportHash": "a5e2871cd96cfc2e82f3bf5821f323c41c17e279ae7dc9bf3f84cb0e7f06f087",
   "supportReviewedAt": "2026-12-04",
-  "supportReason": "C5-T6a 新增任务状态工具与 C5 写读 API 封装",
+  "supportReason": "PR #284 review fix: taskRecord 公共逻辑与任务请求代际保护",
   "pages": {
     "parent/01-home": {
       "source": "parent/src/pages/index/index.vue",
@@ -161,23 +161,23 @@
     },
     "parent/17-tasks-index": {
       "source": "parent/src/pages/tasks/index.vue",
-      "sha256": "1b63904f251b446d144724c38915e7cc23b0627c4627b0e751e32f911a0c8278",
-      "depsSha": "44090d6f18ee68f751e817d2677a82eb536c1ed14a4f27b9b28ce0e5c47ca4ac",
+      "sha256": "d27f70596e211510846e64de3b2019b6b1c85bee16095348d95d5e7183295157",
+      "depsSha": "3f62adf5a299e944c1120925f7fbcc935c5430c88926c7afd40ffbdf50f9bc90",
       "title": "亲子任务",
       "tabbar": false,
       "reviewedAt": "2026-12-04",
-      "codeCommit": "dfcb18bc-dirty",
-      "reason": "C5-T6a 家长任务列表接入记录型分组、未读与补交状态"
+      "codeCommit": "a30bb6a9-dirty",
+      "reason": "PR #284 review fix: 服务端业务日期、首次提交时间与孩子标签隔离"
     },
     "parent/18-tasks-detail": {
       "source": "parent/src/pages/tasks/detail.vue",
-      "sha256": "2dc385e27f5e67b85953602335017ec843798c99fbab5347f14202a639f5bccb",
-      "depsSha": "1835aaa69797d1d54c22cf16e3db7c11f44e764fe4f2b4e1c17ade1dbd03bc1d",
+      "sha256": "bbe7f9c511ef3eafe03cc656089b2ce706eda2930d434c41d706874cbd807621",
+      "depsSha": "6658e3319697d4a8b3ef91d8da9fae09a459f3031466d2d546a22d91fd197da5",
       "title": "亲子任务",
       "tabbar": false,
       "reviewedAt": "2026-12-04",
-      "codeCommit": "dfcb18bc-dirty",
-      "reason": "C5-T6a 家长任务详情接入提交修改撤回重交补交与分页历史"
+      "codeCommit": "a30bb6a9-dirty",
+      "reason": "PR #284 review fix: 请求代际隔离、历史收起与贴纸-only 快照展示"
     },
     "parent/19-tasks-wall": {
       "source": "parent/src/pages/tasks/wall.vue",
