@@ -33,6 +33,7 @@ import {
   submissionTimestamp,
   shouldShowHistory,
   taskDetailDisplayState,
+  taskDetailLoadErrorDecision,
   taskStatus,
   taskWaitingHelper
 } from "@/utils/taskRecord.mjs"
@@ -322,12 +323,23 @@ async function loadData(id, options = {}) {
   } catch (err) {
     if (seq !== loadSeq) return
     invalidateChildRequests()
-    clearForm()
-    childLabel.value = "当前孩子"
-    businessDate.value = ""
-    console.warn("[tasks/detail] 加载失败:", err?.message || err)
-    detail.value = {}
     missing.value = err?.code === 40400
+    const formDecision = taskDetailLoadErrorDecision({
+      keepView,
+      preserveForm,
+      hasDetail: Boolean(detail.value.id),
+      hasChild: Boolean(currentSid.value),
+      sameChild: Number(previousSid) === Number(currentSid.value),
+      missing: missing.value,
+      unbound: unbound.value
+    })
+    if (!formDecision.preserveForm) clearForm()
+    if (formDecision.clearDetail) {
+      childLabel.value = "当前孩子"
+      businessDate.value = ""
+      detail.value = {}
+    }
+    console.warn("[tasks/detail] 加载失败:", err?.message || err)
     loadError.value = missing.value ? "任务不存在或已撤回" : "任务加载失败"
   } finally {
     if (seq === loadSeq) loading.value = false
@@ -337,7 +349,10 @@ async function loadData(id, options = {}) {
 async function handleRetry() {
   if (retrying.value || loading.value) return
   retrying.value = true
-  await loadData(taskId.value, { keepView: true })
+  await loadData(taskId.value, {
+    keepView: true,
+    preserveForm: Boolean(detail.value.id) && Boolean(currentSid.value)
+  })
   retrying.value = false
 }
 

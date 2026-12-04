@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "b954349ba6a6c3517ba77c5fcafe26fa7c8ec9813ec1814a123ea47f31f2b730",
+  "supportHash": "3191d08b8ec3e2c1f5c68bde9acfe41fcfe197ce9e2657107183c3a166fbecd3",
   "supportReviewedAt": "2026-12-04",
-  "supportReason": "PR #284 C5-T6a 二轮 review：taskRecord 前端状态逻辑回归与修复",
+  "supportReason": "C5-T6a 第三轮 P2：taskRecord 回应归属与刷新失败决策",
   "pages": {
     "parent/01-home": {
       "source": "parent/src/pages/index/index.vue",
@@ -171,13 +171,13 @@
     },
     "parent/18-tasks-detail": {
       "source": "parent/src/pages/tasks/detail.vue",
-      "sha256": "330d01cce81e719051620315055066eb60d10a1d0331ec8bfc46248059b1b563",
-      "depsSha": "ba9a04d347cc8c8f4d4b4c6bd044ade9400dba34a6579226733be51f848545be",
+      "sha256": "4ea9f56bb905404f09bcadbba183954ed9eac3c7cf5db1332ee564ca2dc4762e",
+      "depsSha": "46f574b731f45f0c6e3d01ec02eb29f84dde39c6e11f0498ddc8691690095f1b",
       "title": "亲子任务",
       "tabbar": false,
       "reviewedAt": "2026-12-04",
-      "codeCommit": "f8c05db6-dirty",
-      "reason": "PR #284 C5-T6a 二轮 review：修复跨孩子表单隔离、历史/legacy/绑定返回/重试/文案/孩子标识"
+      "codeCommit": "a433d759-dirty",
+      "reason": "C5-T6a 第三轮 P2：回应归属、同孩子草稿保留、补交回应文案"
     },
     "parent/19-tasks-wall": {
       "source": "parent/src/pages/tasks/wall.vue",

@@ -47,6 +47,7 @@
         "created_at": "2026-03-19T20:30:00Z",
         "updated_at": "2026-03-19T20:35:00Z",
         "version": 2,
+        "response_id": 10,
         "withdrawn": false,
         "withdrawn_at": null
       },
@@ -75,7 +76,7 @@
 - `submitted_current_period`：daily/weekly 按服务端统一周期口径判定；once 不按日期区间过滤，只要该任务存在一条当前孩子未删除且未撤回的提交即为 `true`（每任务每孩子最多一条，由提交状态行保证）。`allow_late_submission=true && status=1` 时 daily/weekly 锚点为当前业务日期；否则锚点为 `min(当前业务日期, end_date)`。与老师 `period_start/period_end`、`pending_period` 和周期汇总回应一致。
 - `responded`：本周期那条提交已被主回应关闭（`response_id > 0`）。补充回应不改变 `response_id`，不影响该值；
   列表状态因此是「待完成 / 已提交 / 已回应」三态。
-- `current_checkin`：当前孩子在该任务下最近一次提交的摘要，即使已撤回也返回；无提交时为 `null`。只含 `id/date/created_at/updated_at/version/withdrawn/withdrawn_at`，不含完整历史或内容数组。`created_at` 是首次提交时间，`updated_at` 是最近修改/撤回/重交时间；`version > 1` 表示发生过版本变化。
+- `current_checkin`：当前孩子在该任务下最近一次提交的摘要，即使已撤回也返回；无提交时为 `null`。只含 `id/date/created_at/updated_at/version/response_id/withdrawn/withdrawn_at`，不含完整历史或内容数组。`created_at` 是首次提交时间，`updated_at` 是最近修改/撤回/重交时间；`version > 1` 表示发生过版本变化。`response_id` 是这条提交当前挂载的主回应 id；未回应、修改/撤回/重交后为 `0`，客户端必须按它隔离当前回应，不能按回应创建时间或 id 大小猜测归属。
 - `can_modify` / `can_withdraw`：与 C5-T3 写接口同口径，仅记录型任务、任务仍有效、存在未撤回提交时为 `true`；已结束、未开始、public/legacy 或已撤回均为 `false`。它们不替代服务端写时版本与状态校验。
 - `checked_in_today` / `submitted_current_period` / `responded`：与 `current_checkin` 在同一提交快照中推导；撤回记录三项均为 `false`，不能据此恢复提交入口。
 - `has_unread_response`：当前孩子在该任务下存在未撤回提交的主回应，且该家长没有读标记，或主回应 `created_at >= last_read_at`。按 `(task_id,user_id,student_id)` 隔离；修改/撤回/重交后 `response_id=0`，旧回应只保留在历史中，不重新产生主回应未读。
@@ -127,6 +128,7 @@
     "public_status": "pending",
     "public_visible": false,
     "version": 2,
+    "response_id": 0,
     "withdrawn": false,
     "withdrawn_at": null,
     "created_at": "2026-03-19T20:30:00Z",
@@ -183,7 +185,7 @@
 - **已结束/未开始的任务详情同样返回 200**：家长要在「全部」里回看老师和自己的记录。可见范围仍按班级/个体孩子归属、园所与软删收敛；跨班、别人的个体任务、已删除任务仍是 **404**。
 - `creator`：任务老师的展示信息，与列表同口径。
 - `can_modify` / `can_withdraw`：与列表及 C5-T3 写接口同口径；已结束/未开始、public/legacy、已撤回或无提交均为 `false`。
-- `current_checkin`：当前孩子在该任务下**最近一次**提交（按提交时间倒序，最近一条）；没有提交时为 `null`。除完整内容与媒体外，返回 `media_file_id/version/withdrawn/withdrawn_at/created_at/updated_at`；`created_at` 是首次提交时间，`updated_at` 是最近修改/撤回/重交时间。
+- `current_checkin`：当前孩子在该任务下**最近一次**提交（按提交时间倒序，最近一条）；没有提交时为 `null`。除完整内容与媒体外，返回 `media_file_id/version/response_id/withdrawn/withdrawn_at/created_at/updated_at`；`created_at` 是首次提交时间，`updated_at` 是最近修改/撤回/重交时间。`response_id` 是当前提交的主回应归属；旧周期回应即使创建更晚，也不得匹配当前版本。
   - `public_status` / `public_visible` 与 `checkin-history` 同口径，由服务端计算，客户端不要自己拼条件。
   - 不返回 `public_requested_at`：`task_check_ins` 只存 `is_public_requested` 布尔值，没有申请时间列；是否申请过由 `public_status` 表达。
 - `history_total`：当前提交的 revision 总数；`history_summary`：按版本倒序返回最近最多 3 条，形状与下方版本历史接口一致。旧主回应与补充回应只从 revision 快照展开，不读取当前 supplements。
