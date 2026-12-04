@@ -171,13 +171,13 @@
     },
     "parent/18-tasks-detail": {
       "source": "parent/src/pages/tasks/detail.vue",
-      "sha256": "0e3b6fb0b1dfda0702bbe48233fa081e5f80b99fee367b89ead8d212a48851ad",
-      "depsSha": "bd641e49a9ec07361807664bad514a52c006bc1ed0370dedfed3b37263046f9e",
+      "sha256": "94cff1b691d5fcd17fa034a39a4203dd0000ea3521fa9f11ab89215ac8afa33e",
+      "depsSha": "d89681cc1c77dd178d3345e125bbfc68d125ce0e1805e3a6d320de4d4b3fe9bc",
       "title": "亲子任务",
       "tabbar": false,
-      "reviewedAt": "2026-12-04",
-      "codeCommit": "014bf1cd-dirty",
-      "reason": "PR #284 C5-T6a 五轮 review：同孩子重试保留在途上传代际"
+      "reviewedAt": "2026-12-05",
+      "codeCommit": "d6f29657-dirty",
+      "reason": "C5-T6c P2: same-child refresh keeps upload generation and form writeback"
     },
     "parent/19-tasks-wall": {
       "source": "parent/src/pages/tasks/wall.vue",
@@ -388,13 +388,13 @@
     },
     "teacher/10a-tasks-create": {
       "source": "teacher/src/pages/tasks/create.vue",
-      "sha256": "3284b0acee6cfde8f7ab4c84fe4af4ff92293824321d5edab2650dffde9f8a7b",
-      "depsSha": "595739b28f51a9cc4cdd4330d67b50f76c9afdd0dcacc4d2631d4e6d0670dd72",
+      "sha256": "eedbecaa613889cb6fdae5effd9b7a82d27d1251609b74344f59bdd884ad898c",
+      "depsSha": "124d288d6b10685b2ae666ea272c586ccfce42b9a44ac670c0e815ec155c7cd9",
       "title": "新建任务",
       "tabbar": false,
-      "reviewedAt": "2026-12-04",
-      "codeCommit": "de841d6b-dirty",
-      "reason": "C5-T6b review fix: history lock, inactive target and Shanghai date"
+      "reviewedAt": "2026-12-05",
+      "codeCommit": "c88903a5-dirty",
+      "reason": "C5-T6c P2: roster loading/error/empty/missing states"
     },
     "teacher/11-calendar-index": {
       "source": "teacher/src/pages/calendar/index.vue",

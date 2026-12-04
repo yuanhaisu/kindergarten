@@ -399,12 +399,12 @@ function cancelEdit() {
 }
 
 async function uploadMedia(path) {
-  const context = childRequestContext()
+  // 同孩子保留表单刷新可能重建 current_checkin；上传只归属当前孩子与任务。
+  const context = { studentId: currentSid.value, taskId: taskId.value }
   const token = requestGuard.start("upload", context)
   const isCurrent = () => requestGuard.isCurrent(token, {
     studentId: currentSid.value,
-    taskId: taskId.value,
-    checkinId: currentCheckin.value?.id || 0
+    taskId: taskId.value
   })
   uploading.value = true
   try {
