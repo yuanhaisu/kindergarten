@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "6e99f93b0024b08b7207c549c8a019823615a95e7b339037884349ae5e39d77c",
+  "supportHash": "a1a078e098331c98993673b604972ca1056275f3d0261522697a8813486a7852",
   "supportReviewedAt": "2026-12-04",
-  "supportReason": "C5-T6b review 收口：分享工具复用、记录型媒体判别与状态判定去重",
+  "supportReason": "C5-T6b review fix: task history, prior response and Shanghai business date helpers",
   "pages": {
     "parent/01-home": {
       "source": "parent/src/pages/index/index.vue",
@@ -368,33 +368,33 @@
     },
     "teacher/09-tasks-index": {
       "source": "teacher/src/pages/tasks/index.vue",
-      "sha256": "43b1096a17fa26d4510b759b164d8b0889772cd6a907e635b4defdafe365f758",
-      "depsSha": "3c3770cc8cd2145e47e0ae4d00b5aa275e72f735811149f20b173815e4a3d256",
+      "sha256": "5ff48de8d2449ba37b2d705e92e2b1a756dc70aba94ced1ab8518ef83e5e02ad",
+      "depsSha": "bc5ca9480b3f9ceaea096dda5e508f73084584f03c6c448fe6c678cfab3a492b",
       "title": "亲子任务",
       "tabbar": false,
       "reviewedAt": "2026-12-04",
-      "codeCommit": "eab4a55a-dirty",
-      "reason": "C5-T6b review 收口：原型资产完整、转班统计与 legacy 媒体边界已修正"
+      "codeCommit": "de841d6b-dirty",
+      "reason": "C5-T6b review fix: RR stats snapshot and Shanghai business date"
     },
     "teacher/10-tasks-detail": {
       "source": "teacher/src/pages/tasks/detail.vue",
-      "sha256": "15513bb7dcc04d10d4898040dc8ce46244ad771f9a20eb5c166fe651f90a0252",
-      "depsSha": "440ba4b04cd030d85cbaca67e106eb0964aceaa09055c406ceeaec5cbe353a86",
+      "sha256": "5174a3d3e0237ee2348c54d3b287a40f8ad11753cb8a7b4593480b8888a4cc32",
+      "depsSha": "03526ae5c345f8311ac90740c3264a7e9ad31a2f8dfd33c2f6cf813b4340100f",
       "title": "任务回应",
       "tabbar": false,
       "reviewedAt": "2026-12-04",
-      "codeCommit": "dfcb18bc-dirty",
-      "reason": "C5-T6b review 收口：原型资产完整、转班统计与 legacy 媒体边界已修正"
+      "codeCommit": "de841d6b-dirty",
+      "reason": "C5-T6b review fix: onShow refresh and real prior-response hint"
     },
     "teacher/10a-tasks-create": {
       "source": "teacher/src/pages/tasks/create.vue",
-      "sha256": "2087b29f1b5ab47530bb5cadadcb85f361cf7778fdb07ff094550335014c1164",
-      "depsSha": "a51f359076ff390164401fd514d3507fc3678f3789de3c9a5304e6f3383e805a",
+      "sha256": "3284b0acee6cfde8f7ab4c84fe4af4ff92293824321d5edab2650dffde9f8a7b",
+      "depsSha": "595739b28f51a9cc4cdd4330d67b50f76c9afdd0dcacc4d2631d4e6d0670dd72",
       "title": "新建任务",
       "tabbar": false,
       "reviewedAt": "2026-12-04",
-      "codeCommit": "",
-      "reason": "C5-T6b review 收口：原型资产完整、转班统计与 legacy 媒体边界已修正"
+      "codeCommit": "de841d6b-dirty",
+      "reason": "C5-T6b review fix: history lock, inactive target and Shanghai date"
     },
     "teacher/11-calendar-index": {
       "source": "teacher/src/pages/calendar/index.vue",

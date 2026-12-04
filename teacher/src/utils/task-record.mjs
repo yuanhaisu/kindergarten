@@ -67,13 +67,19 @@ export function checkinTrace(row) {
   return { key: "submitted", label: "首次提交", version }
 }
 
+export function hasPreviousResponse(row) {
+  if (typeof row?.has_previous_response === "boolean") return row.has_previous_response
+  const history = Array.isArray(row?.history_summary) ? row.history_summary : []
+  return history.some((item) => Boolean(item?.response_snapshot))
+}
+
 export function historyEventLabel(eventType) {
   return HISTORY_EVENT_LABELS[eventType] || "版本更新"
 }
 
-export function lockedFieldsForTask(task, submissionCount) {
+export function lockedFieldsForTask(task, submissionHistoryCount) {
   const locked = []
-  if (Number(submissionCount || 0) > 0) locked.push(...STRUCTURE_FIELDS)
+  if (Number(submissionHistoryCount || 0) > 0) locked.push(...STRUCTURE_FIELDS)
   if (task?.activity_id) {
     for (const field of ACTIVITY_LOCKED_FIELDS) {
       if (!locked.includes(field)) locked.push(field)
@@ -121,10 +127,10 @@ export function taskEditPayload(form, { lockedFields = [] } = {}) {
   return payload
 }
 
-export function canSubmitTaskForm(form, studentsReady = false) {
+export function canSubmitTaskForm(form, studentsReady = false, { existingTargetID = 0 } = {}) {
   if (!String(form?.title || "").trim() || !String(form?.learning_link || "").trim()) return false
   const target = Number(form?.target_student_id || 0)
-  return target === 0 || (target > 0 && studentsReady)
+  return target === 0 || (target > 0 && (studentsReady || target === Number(existingTargetID || 0)))
 }
 
 export function recordResponsePayload(stickerKey, content) {

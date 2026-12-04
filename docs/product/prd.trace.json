@@ -2391,7 +2391,7 @@
             "GET /teacher/tasks"
           ],
           "status": "mapped",
-          "note": "T6b 已补齐服务端筛选与统计",
+          "note": "T6b 已补齐服务端筛选与统计；review fix 统一 RR 快照",
           "ac": []
         },
         {
@@ -2493,7 +2493,7 @@
             "GET /teacher/tasks/:id/stats"
           ],
           "status": "mapped",
-          "note": "C5-T5 后端已有；撤回排除且计入未提交",
+          "note": "C5-T5 后端已有；撤回排除且计入未提交；T6b review fix 补编辑历史",
           "ac": []
         },
         {
@@ -2700,12 +2700,12 @@
         },
         {
           "id": "I-10a-tasks-create-06",
-          "action": "提交数",
+          "action": "提交历史",
           "api": [
             "GET /teacher/tasks/:id/stats"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "T6b 已接通",
           "ac": []
         }
       ],

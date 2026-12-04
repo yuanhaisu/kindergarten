@@ -943,6 +943,10 @@
 | TC-NEW-TSK-0209 | 转班、未绑定与租户边界 | P0 | SEC | ✅ `TestTeacherTaskC5T6BTransferUnboundAndTenantScope`：列表与详情 stats 的当前参与/转班拆分、未提交与未绑定拆分、失效个体目标、别园任务与 stats 不泄漏 |
 | TC-NEW-TSK-0210 | 活动身份与 legacy 兼容 | P0 | FUNC | ✅ `TestTeacherTaskC5T6BActivityIdentityVisibleForEditLock` / `TestTeacherTaskC5T6BRecordOnlyKeepsLegacyAPCompatible`：详情/列表返回 activity_id；record_only 仅影响 A 页面子集，默认 API 保留 legacy |
 | TC-NEW-TSK-0211 | C5-T6b CI 与 A 页面静态门禁 | P0 | FUNC | ✅ CI 新增 `^TestTeacherTaskC5T6B` fail-closed selector；`teacher/tests/task-record-ui.test.mjs` 覆盖记录型判别、有效结束、编辑冻结、请求体、历史标签与 A 页面禁用能力/导航 |
+| TC-NEW-TSK-0212 | 老师列表与汇总共享 RR 快照 | P0 | FUNC | ✅ `TestTeacherTaskC5T6BListReadSnapshotSurvivesConcurrentWithdraw`：真实 MySQL 在列表指标读后、stats 指标读前并发撤回，卡片待回应与 stats 始终一致 |
+| TC-NEW-TSK-0213 | 撤回后编辑冻结与失效目标保存 | P0 | FUNC | ✅ `TestTeacherTaskC5T6BSubmissionHistorySurvivesWithdraw` / `TestTeacherTaskC5T6BInactiveTargetWithoutHistoryAllowsSafeUpdate`：历史计数包含撤回；无历史目标转班可保留原目标改说明，新目标仍校验归属 |
+| TC-NEW-TSK-0214 | 上海业务日与详情返回刷新 | P0 | FUNC | ✅ `teacher/tests/task-record-ui.test.mjs` 覆盖 Asia/Shanghai 午夜边界、服务端 business_date 优先、10 `onShow` 刷新与 10a 失效目标保留 |
+| TC-NEW-TSK-0215 | 旧回应提示与原型字体资产 | P0 | FUNC | ✅ `TestTeacherTaskC5T6BPriorResponseFlagRequiresActualResponse` / UI 测试：回应前修改为 false，旧回应挤出最近三条后仍为 true；字体引用全部为仓库内资产且无外链 |
 
 ## 班级相册（ALB）— 老师端班级相册
 

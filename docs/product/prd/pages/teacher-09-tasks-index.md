@@ -115,14 +115,14 @@
 9. **汇总不受筛选影响**：`共 4 个任务 · 15 条待回应` 是班级总量；chip 计数是各视图任务数。
 10. **A 页面不出现星星/公开/积分/草稿**；也不出现「老师已阅」。
 11. **v1 无分页/搜索/下拉刷新**；列表一次取当前班级任务（契约支持分页，但设计不展示分页器）。
-12. **当前周期跨端一致**：允许补交且进行中时 daily/weekly 锚点为当前业务日期，否则为 `min(当前业务日期, end_date)`；once 使用完整任务周期。家长提交日期、家长当前周期、老师 `pending_period` 与周期汇总回应共用该口径。
+12. **当前周期跨端一致**：允许补交且进行中时 daily/weekly 锚点为当前业务日期，否则为 `min(当前业务日期, end_date)`；once 使用完整任务周期。家长提交日期、家长当前周期、老师 `pending_period` 与周期汇总回应共用该口径。老师列表响应 `business_date` 与筛选、列表项、`stats` 来自同一 RR 快照；客户端优先使用它，缺失时按 `Asia/Shanghai` 计算，不回退设备日期。
 13. **撤回不计当前参与/待回应**：`participant_count`、`pending_responses`、`pending_period` 排除 `withdrawn_at` 非空的提交；撤回孩子按当前在读范围计入未提交。修改条仍计一次参与并回到待回应。
 
 ## 8. 接口映射与缺口
 
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
-| 任务列表 | `GET /teacher/tasks?page&page_size&filter=&record_only=true` | `id,title,description,frequency,start_date,end_date,target_student_id,status,allow_late_submission,participant_count,current_participant_count,transferred_count,student_count,unsubmitted_count,unsubmitted_only,unbound_count,pending_responses,pending_period,period_start,period_end` | T6b 已补齐服务端筛选与统计 |
+| 任务列表 | `GET /teacher/tasks?page&page_size&filter=&record_only=true` | `id,title,description,frequency,start_date,end_date,target_student_id,status,allow_late_submission,participant_count,current_participant_count,transferred_count,student_count,unsubmitted_count,unsubmitted_only,unbound_count,pending_responses,pending_period,period_start,period_end,business_date` | T6b 已补齐服务端筛选与统计；review fix 统一 RR 快照 |
 | 列表汇总 | 同上 → `stats` | `all,active,pending,todo,ended,completed,pending_responses` | T6b 已补齐；record_only 时只统计记录型子集 |
 | 任务详情 | `GET /teacher/tasks/:id` | 详情字段 | 10 使用 |
 | 回应提交 | `POST /teacher/tasks/:id/checkins/:checkin_id/response` | `response_id` 等 | 10 使用 |
@@ -133,6 +133,7 @@
 - **已落地（2026-12-04，C5-T6b）**：`filter=all|active|pending|todo|ended|completed` 与完整 `stats` 已实现；`pending_responses` 只按 `response_id=0` 统计，`teacher_read_at` 不参与。
 - **已落地（2026-12-04，C5-T6b）**：`current_participant_count` / `transferred_count` 与 `unsubmitted_only` / `unbound_count` 已返回，真实 MySQL 覆盖转班与未绑定。
 - **已落地（2026-12-04，C5-T6b）**：`record_only=true` 让 A 页面列表与汇总只统计记录型任务；默认 API 保持 legacy 兼容。
+- **已落地（C5-T6b review fix）**：`total`、列表项指标与 `stats` 共用 Repeatable Read 快照；真实 MySQL 并发撤回回归保证卡片与汇总不混读。
 - `[TBC]` **客户端筛选 vs 服务端筛选**：设计按 4 条 mock 客户端筛选；契约要求 `filter` 在 SQL 中过滤并返回 `stats`。生产必须用服务端筛选，原型行为不能直接移植。
 - **C5-T1 已落地（#278）**：`allow_late_submission` 全链返回，`active/ended` 与 stats 使用统一有效结束公式；真实 MySQL 覆盖班级/个体、上海午夜边界与 late daily/weekly 跨端周期锚点（TC-NEW-TSK-0147/0148/0152）。
 - **C5-T5 已落地（#282，后端）**：列表 `participant_count/pending_responses/pending_period` 排除撤回；详情统计撤回孩子计入未提交，修改只计一条。真实 MySQL 覆盖班级/个体/活动/转班/已结束任务与并发（TC-NEW-TSK-0198/0200/0202）。

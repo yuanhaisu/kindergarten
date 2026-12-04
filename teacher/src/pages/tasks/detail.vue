@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad, onPullDownRefresh } from "@dcloudio/uni-app"
+import { onLoad, onShow, onPullDownRefresh } from "@dcloudio/uni-app"
 import {
   fetchTeacherTask,
   fetchTeacherTaskStats,
@@ -16,12 +16,13 @@ import {
   formatCommentTime,
   formatDateLabel,
   formatRecordTime,
-  todayKey
+  shanghaiTodayKey
 } from "@/utils/time"
 import { freqLabel, stickerGlyph } from "@/utils/tasks"
 import {
   SUPPLEMENT_STICKERS,
   checkinTrace,
+  hasPreviousResponse,
   historyEventLabel,
   isRecordImageMedia,
   isRecordTask,
@@ -39,7 +40,7 @@ const task = ref({})
 const taskError = ref("")
 const legacyBlocked = ref(false)
 const className = ref("")
-const today = ref(todayKey())
+const today = ref(shanghaiTodayKey())
 const stats = ref({})
 const statsError = ref("")
 const allRows = ref([])
@@ -91,7 +92,7 @@ const requirementsText = computed(() => {
   const list = Array.isArray(task.value.requirements) ? task.value.requirements : []
   return list.filter(Boolean).join(" · ")
 })
-const structureLocked = computed(() => Number(stats.value?.submission_count || 0) > 0)
+const structureLocked = computed(() => Number(stats.value?.submission_history_count || 0) > 0)
 
 function statCount(key, fallback) {
   if (statsError.value) return fallback
@@ -128,6 +129,7 @@ async function loadTask() {
       return
     }
     legacyBlocked.value = false
+    today.value = nextTask.business_date || shanghaiTodayKey()
     task.value = nextTask
     taskError.value = ""
     loadError.value = ""
@@ -197,7 +199,7 @@ async function refreshAll() {
 }
 
 async function retryAll() {
-  today.value = todayKey()
+  today.value = shanghaiTodayKey()
   await refreshAll()
   if (!loadError.value) uni.showToast({ title: "已重新加载", icon: "none" })
 }
@@ -414,12 +416,17 @@ async function shareTaskCard() {
 onLoad((opts) => {
   taskId.value = Number(opts?.id || 0)
   fromPage.value = opts?.from || "09"
-  today.value = todayKey()
+  today.value = shanghaiTodayKey()
   if (!taskId.value) {
     loadError.value = "提交记录加载失败"
     return
   }
   loadClassInfo()
+  refreshAll()
+})
+onShow(() => {
+  if (!taskId.value || (!hasLoaded.value && !loadError.value && !legacyBlocked.value)) return
+  today.value = shanghaiTodayKey()
   refreshAll()
 })
 onPullDownRefresh(refreshAll)
@@ -562,7 +569,7 @@ onPullDownRefresh(refreshAll)
                     <text class="checkin-text" :class="{ 'is-empty': !row.content }">{{ row.content || "（未填写文字）" }}</text>
                     <image v-if="isRecordImageMedia(row)" class="media-tile" :src="row.media_url" mode="aspectFill" @click="previewMedia(row)" />
                     <text v-else-if="row.media_url || row.media_file_id" class="neutral-note">历史附件暂不展示</text>
-                    <view v-if="traceFor(row).key !== 'submitted'" class="trace-box" :class="traceClass(traceFor(row).key)">
+                    <view v-if="traceFor(row).key !== 'submitted' && hasPreviousResponse(row)" class="trace-box" :class="traceClass(traceFor(row).key)">
                       <text class="trace-title">{{ traceFor(row).label }} · 旧回应已移入历史</text>
                       <view v-for="item in (row.history_summary || []).slice(0, 3)" :key="item.id" class="trace-event">
                         <text>版本 {{ item.version }} · {{ historyEventLabel(item.event_type) }}</text>
@@ -600,7 +607,7 @@ onPullDownRefresh(refreshAll)
                 <image v-if="isRecordImageMedia(row)" class="media-tile" :src="row.media_url" mode="aspectFill" @click="previewMedia(row)" />
                 <text v-else-if="row.media_url || row.media_file_id" class="neutral-note">历史附件暂不展示</text>
 
-                <view v-if="traceFor(row).key !== 'submitted' && !row.withdrawn_at" class="trace-box is-modified">
+                <view v-if="traceFor(row).key !== 'submitted' && !row.withdrawn_at && hasPreviousResponse(row)" class="trace-box is-modified">
                   <text class="trace-title">{{ traceFor(row).label }} · 旧回应已移入历史</text>
                   <view v-for="item in (row.history_summary || []).slice(0, 3)" :key="item.id" class="trace-event">
                     <text>版本 {{ item.version }} · {{ historyEventLabel(item.event_type) }}</text>

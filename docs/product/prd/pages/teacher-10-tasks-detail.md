@@ -45,6 +45,7 @@
 | 队列 | 本周期/旧周期 | `3 条 / 2 条` | `checkins?status=pending` + 日期 | 部分；分组需 `period_start/end` |
 | 队列 | 孩子/家长/时间 | `乐乐 / 乐乐妈妈 / 今天 08:10` | `checkins[].student_name/parent_name/created_at` | 已有 |
 | 队列 | 家长已修改 | `家长已修改` | `checkin.updated_at` / `version` / `history_summary` | T6b UI 已实现；真实点击留 T6c |
+| 队列 | 旧回应提示 | `旧回应已移入历史` | `checkin.has_previous_response` | T6b review fix：仅真实存在旧主回应时显示 |
 | 队列 | 家长已撤回痕迹 | `家长已撤回` | `checkin.withdrawn_at` / `history_summary` | T6b UI 已实现；独立撤回痕迹页签 |
 | 提交 | 文字/照片 | 家长提交内容 | `checkins[].content/media_url` | 已有 |
 | 回应 | 贴纸/文字 | 4 选 1 贴纸 + 100 字 | `POST response` | 已有 |
@@ -108,15 +109,16 @@
 7. **家长已修改**：旧回应保留为历史；当前回应为空，需重新回应；统计仍含该条且只计一次。重新回应后当前补充回应从空开始，旧补充只在历史中展示。
 8. **v1 不手动结束/撤回/提醒**：任务到期自动结束；B/C sheet 仅参考。
 9. **A 页面不出现 public/star/points/草稿/星星**；不出现「老师已阅」。
+10. **返回刷新与业务日**：从编辑页返回时 `onShow` 重新拉取当前任务、统计与提交列表；状态优先使用服务端 `business_date`，缺失时按 `Asia/Shanghai` 计算，不使用设备本地日期。
 
 ## 8. 接口映射与缺口
 
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
-| 任务详情 | `GET /teacher/tasks/:id` | 任务字段 + `requirements` | 已有 |
-| 统计 | `GET /teacher/tasks/:id/stats` | `total_students,participant_count,responded_count,pending_count,unsubmitted_count` | C5-T5 后端已有；撤回排除且计入未提交 |
+| 任务详情 | `GET /teacher/tasks/:id` | 任务字段 + `requirements` + `business_date` | 已有 |
+| 统计 | `GET /teacher/tasks/:id/stats` | `total_students,participant_count,responded_count,pending_count,unsubmitted_count,submission_history_count` | C5-T5 后端已有；撤回排除且计入未提交；T6b review fix 补编辑历史 |
 | 未提交名单 | `GET /teacher/tasks/:id/participants?status=unsubmitted` | 幼儿/绑定/转班 | 部分 |
-| 待回应/已回应 | `GET /teacher/tasks/:id/checkins?status=pending|responded` | `updated_at,version,withdrawn_at,history_summary,history_total` | T6b 同时拉全部记录并本地分待回应/已回应/撤回痕迹；撤回不进当前队列 |
+| 待回应/已回应 | `GET /teacher/tasks/:id/checkins?status=pending|responded` | `updated_at,version,withdrawn_at,history_summary,history_total,has_previous_response` | T6b 同时拉全部记录并本地分待回应/已回应/撤回痕迹；撤回不进当前队列 |
 | 单条回应 | `POST /teacher/tasks/:id/checkins/:checkin_id/response` | `ritual,sticker_key,content` | 已有 |
 | 批量回应 | `POST /teacher/tasks/:id/checkins/batch-response` | `checkin_ids,response` | 已有 |
 | 标记已阅 | `POST /teacher/tasks/:id/checkins/:checkin_id/read` | `teacher_read_at` | 与设计口径冲突（已决定按设计） |
@@ -135,6 +137,7 @@
 - **C5-T2 底座已落地（#279）**：提交版本/撤回字段、append-only 历史、当时主回应/补充回应快照、存量回填与家长/老师权限原语已落地；老师统计与历史 HTTP 由 C5-T5 收口（TC-NEW-TSK-0168–0177）。
 - **C5-T3 写保护已落地（#280）**：老师单条、批量与补充回应拒绝 withdrawn；混合批量只回应有效提交，当前周期仅撤回提交返回 409。当前补充回应只保留严格晚于当前主回应 id 的关系，旧补充仅在 revision 历史中展示（TC-NEW-TSK-0188）。
 - **C5-T6b 已落地（#283，老师 10 UI）**：待回应/已回应/撤回痕迹、本周期/旧周期分组、修改痕迹、贴纸+文字重新回应、补充回应与分页历史已实现；不提供批量、标记已阅、手动结束/提醒入口。真实点击留 T6c。
+- **C5-T6b review fix 已落地**：编辑返回 `onShow` 刷新任务/统计/提交；`business_date` 统一上海业务日；`has_previous_response` 由完整 revision 历史判断，回应前修改不显示旧回应提示。
 - `[TBC]` **批量部分失败**：契约需返回逐条失败信息；设计用确定性样本。
 - `[TBC]` **B/C 撤回**：契约无独立撤回端点；设计只作参考。
 - `[TBC]` **分享卡字段**：`share-card` 响应与设计封面/二维码/截止行映射需核对。

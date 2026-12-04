@@ -569,6 +569,10 @@ jobs:
             TestTeacherTaskC5T6BTransferUnboundAndTenantScope \
             TestTeacherTaskC5T6BActivityIdentityVisibleForEditLock \
             TestTeacherTaskC5T6BRecordOnlyKeepsLegacyAPCompatible \
+            TestTeacherTaskC5T6BListReadSnapshotSurvivesConcurrentWithdraw \
+            TestTeacherTaskC5T6BSubmissionHistorySurvivesWithdraw \
+            TestTeacherTaskC5T6BInactiveTargetWithoutHistoryAllowsSafeUpdate \
+            TestTeacherTaskC5T6BPriorResponseFlagRequiresActualResponse \
             TestTeacherTaskC5T6BFilterPrecedence; do
             if ! grep -q '"Action":"pass".*"Test":"'"$name"'"' /tmp/c5-t6b-tests.json; then
               echo "::error::C5-T6b 关键用例 $name 未执行或未通过"
