@@ -100,7 +100,7 @@
 4. **修改**：已回应仍可在截止前修改；旧回应保留为历史，修改后回到等待；老师重新回应后历史收起。
 5. **撤回**：截止前可撤回；撤回后旧回应保留为历史；重新提交后老师看到新内容。
 6. **已结束**：不能提交/修改/撤回；未回应/未提交保留说明。`allow_late_submission=true` 且 `status=1` 时不属于已结束；管理端 `status=0` 始终优先。
-7. **补交**：只有任务允许补交时出现；补交后等老师看到，任务已结束仍可回应。补交提交日期与当前周期查询使用服务端统一锚点，不与老师端周期分叉。
+7. **补交**：只有任务允许补交时出现；补交后等老师看到，任务已结束仍可回应。补交提交日期与当前周期查询使用服务端统一锚点，不与老师端周期分叉；详情 `business_date` 与状态快照同源，旧服务端回退概览 `date`，缺失时不推断提交入口。
 8. **未读**：打开详情清主回应与补充未读；二者按当前孩子 + 当前家长隔离，已结束任务仍可清除。
 9. **A 页面不出现积分/星星/公开/草稿**；不出现「老师已阅」。
 
@@ -108,7 +108,7 @@
 
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
-| 任务详情 | `GET /parent/tasks/:id?student_id` | `title,description,requirements,frequency,start_date,end_date,status,creator,can_modify,can_withdraw,current_checkin,responses,supplements,has_unread_response,has_unread_supplement,history_summary,history_total` | 已有（C5-T4） |
+| 任务详情 | `GET /parent/tasks/:id?student_id` | `title,description,requirements,frequency,start_date,end_date,status,business_date,creator,can_modify,can_withdraw,current_checkin,responses,supplements,has_unread_response,has_unread_supplement,history_summary,history_total` | 已有（C5-T4） |
 | 提交 | `POST /parent/tasks/:id/checkin?student_id` | `content,media_file_id` → `id,message,created_at` | 已有；legacy 行为不变 |
 | 修改提交 | `PUT /parent/tasks/checkins/:checkin_id?student_id` | `content,media_file_id?,version` → 当前提交摘要 | C5-T3 已落地；C5-T6a 已接 UI |
 | 撤回提交 | `DELETE /parent/tasks/checkins/:checkin_id?student_id&version=` | 当前版本 → `withdrawn_at,already_withdrawn` | C5-T3 已落地；C5-T6a 已接 UI |

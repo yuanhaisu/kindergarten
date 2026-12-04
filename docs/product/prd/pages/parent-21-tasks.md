@@ -74,7 +74,7 @@
 
 1. **只做记录型任务**：`?fixture=record` 才渲染记录面；没有记录标记时是旧的 light 页面，不属于 v1。
 2. **两段分组**：进行中/已结束；已结束保留「未提交 / 未回应 / 已回应」三种历史结果。
-3. **状态派生**：`待提交` = 本周期未提交；`等老师看到` = 已提交且未回应；`老师已回应` = 主回应已关闭；已结束再叠加提交/回应结果。有效结束 = `status=0`，或 `allow_late_submission=false` 且上海业务日期晚于 `end_date`。当前周期与老师端同锚点：允许补交且进行中时取当前业务日期，否则取 `min(当前业务日期, end_date)`；once 不按日期区间过滤，只要存在一条当前孩子未删除且未撤回的提交即视为已提交。
+3. **状态派生**：`待提交` = 本周期未提交；`等老师看到` = 已提交且未回应；`老师已回应` = 主回应已关闭；已结束再叠加提交/回应结果。有效结束 = `status=0`，或 `allow_late_submission=false` 且上海业务日期晚于 `end_date`。当前周期与老师端同锚点：允许补交且进行中时取当前业务日期，否则取 `min(当前业务日期, end_date)`；once 不按日期区间过滤，只要存在一条当前孩子未删除且未撤回的提交即视为已提交。业务日期优先取列表响应 `business_date`（旧服务端回退概览 `date`），两处都缺失时不用设备日期推断补交/重交入口。
 4. **未读**：主回应「1 条新回应」与补充「补充 1 条未读」分别表达，均按当前孩子 + 当前家长隔离；打开详情后调 `POST /parent/tasks/:id/read` 同时清除，已结束任务也可清除。
 5. **多孩隔离**：切孩子传 `student_id` / `child`，任务、提交、回应都按当前孩子隔离。
 6. **未绑定**：只展示任务信息，不能提交；CTA 绑定孩子。
@@ -85,7 +85,7 @@
 
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
-| 任务列表 | `GET /parent/tasks?student_id&page&page_size&scope=active|checked|all` | `id,title,description,frequency,target_student_id,start_date,end_date,status,checked_in_today,submitted_current_period,responded,can_modify,can_withdraw,checkin_count,creator,current_checkin,has_unread_response,has_unread_supplement` | 已有（C5-T4）；C5-T6a 已接 UI |
+| 任务列表 | `GET /parent/tasks?student_id&page&page_size&scope=active|checked|all` | `id,title,description,frequency,target_student_id,start_date,end_date,status,business_date,checked_in_today,submitted_current_period,responded,can_modify,can_withdraw,checkin_count,creator,current_checkin,has_unread_response,has_unread_supplement` | 已有（C5-T4）；C5-T6a 已接 UI |
 | 任务详情 | `GET /parent/tasks/:id?student_id` | 详情 + `current_checkin` + `responses` + `history_summary/history_total` | 已有（C5-T4） |
 | 清主/补充未读 | `POST /parent/tasks/:id/read?student_id` | `last_read_at` | 已有（C5-T4 起同时清除） |
 | 绑定 | 绑定接口 | `student_id` | 03 使用 |
