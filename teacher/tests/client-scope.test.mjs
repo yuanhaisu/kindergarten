@@ -13,7 +13,7 @@ import { resolveClientScope } from "../src/utils/client-scope.mjs"
 // 解析逻辑单独放在 client-scope.mjs 里用纯函数测试。
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
-const EXPECTED_APP_ID = "wxbfb5f81a87f73a61"
+const EXPECTED_APP_ID = "wxdeb4de82650bc2a9"
 
 function read(rel) {
   return readFileSync(join(root, rel), "utf8")
