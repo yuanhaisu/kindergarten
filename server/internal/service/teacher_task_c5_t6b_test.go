@@ -2,11 +2,15 @@ package service
 
 import (
 	"context"
+	"reflect"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	"kindergarten-server/internal/domain"
 )
@@ -263,4 +267,142 @@ func TestTeacherTaskC5T6BRecordOnlyKeepsLegacyAPCompatible(t *testing.T) {
 	assert.NotContains(t, onlyRecord["list"].([]map[string]any), legacyItem)
 	assert.Contains(t, onlyRecord["list"].([]map[string]any), teacherTaskItem(t, onlyRecord, record.ID))
 	assert.EqualValues(t, 1, onlyRecord["stats"].(map[string]int64)["all"], "A 页面汇总只统计记录型任务")
+}
+
+func TestTeacherTaskC5T6BListReadSnapshotSurvivesConcurrentWithdraw(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+	task := f.createTeacherTask(t, 0, nil, -1, 3)
+	out, err := f.svcP.CheckinTask(ctx, f.pc, task.ID, "待回应提交", 0)
+	require.NoError(t, err)
+	checkinID := out["id"].(uint64)
+
+	// 在列表项指标已读、stats 任务行刚读完的窗口撤回。旧实现没有 RR 事务，
+	// stats 的提交指标会读到撤回后的状态；新实现必须让整个响应停留在同一快照。
+	statsRowsRead := make(chan struct{})
+	releaseStats := make(chan struct{})
+	var once sync.Once
+	const callbackName = "test:c5_t6b_pause_after_stats_rows"
+	require.NoError(t, f.db.Callback().Query().After("gorm:query").Register(callbackName, func(tx *gorm.DB) {
+		destType := reflect.TypeOf(tx.Statement.Dest)
+		if destType != nil && strings.Contains(destType.String(), "taskStatsRow") {
+			once.Do(func() {
+				close(statsRowsRead)
+				<-releaseStats
+			})
+		}
+	}))
+	t.Cleanup(func() { _ = f.db.Callback().Query().Remove(callbackName) })
+
+	type listResult struct {
+		data map[string]any
+		err  error
+	}
+	done := make(chan listResult, 1)
+	go func() {
+		data, err := f.svcT.ListTasksFiltered(ctx, f.tc, 1, 50, "pending", true)
+		done <- listResult{data: data, err: err}
+	}()
+
+	select {
+	case <-statsRowsRead:
+	case result := <-done:
+		t.Fatalf("列表在形成撤回竞态前返回: %v", result.err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("列表未进入 stats 任务读取窗口")
+	}
+	_, err = f.svcP.WithdrawTaskCheckin(ctx, f.pc, checkinID, 1)
+	require.NoError(t, err)
+	close(releaseStats)
+
+	var result listResult
+	select {
+	case result = <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("列表读取未在撤回后结束")
+	}
+	require.NoError(t, result.err)
+	item := teacherTaskItem(t, result.data, task.ID)
+	assert.EqualValues(t, 1, item["pending_responses"], "列表项必须保留首个快照中的待回应数")
+	stats := result.data["stats"].(map[string]int64)
+	assert.EqualValues(t, 1, stats["pending"])
+	assert.EqualValues(t, 1, stats["pending_responses"], "汇总不得混入撤回后的状态")
+
+	var persisted domain.TaskCheckIn
+	require.NoError(t, f.db.First(&persisted, checkinID).Error)
+	assert.NotNil(t, persisted.WithdrawnAt, "并发撤回必须真实落库，回归不能是空窗口")
+}
+
+func TestTeacherTaskC5T6BSubmissionHistorySurvivesWithdraw(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+	task := f.createTeacherTask(t, 0, nil, -1, 3)
+	out, err := f.svcP.CheckinTask(ctx, f.pc, task.ID, "随后撤回", 0)
+	require.NoError(t, err)
+
+	before, err := f.svcT.TaskStats(ctx, f.tc, task.ID)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, before["submission_history_count"])
+
+	_, err = f.svcP.WithdrawTaskCheckin(ctx, f.pc, out["id"].(uint64), 1)
+	require.NoError(t, err)
+	after, err := f.svcT.TaskStats(ctx, f.tc, task.ID)
+	require.NoError(t, err)
+	assert.Zero(t, after["submission_count"], "当前提交数排除撤回")
+	assert.EqualValues(t, 1, after["submission_history_count"], "编辑冻结必须看到撤回后的提交历史")
+}
+
+func TestTeacherTaskC5T6BInactiveTargetWithoutHistoryAllowsSafeUpdate(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+	require.NoError(t, f.db.Create(&domain.Class{
+		BaseModel: domain.BaseModel{ID: testC5T1OtherClass}, KindergartenID: testC5T1KG,
+		Name: "C5-T6b 转入班", Grade: "小班", Status: 1,
+	}).Error)
+	task := f.createTeacherTask(t, testC5T1ChildA, nil, -1, 3)
+	require.NoError(t, f.db.Model(&domain.Student{}).Where("id = ?", testC5T1ChildA).
+		Update("class_id", testC5T1OtherClass).Error)
+
+	description := "目标转班后仍可更新说明"
+	require.NoError(t, f.svcT.UpdateTask(ctx, f.tc, task.ID, UpdateTeacherTaskInput{Description: &description}))
+	var current domain.ParentTask
+	require.NoError(t, f.db.First(&current, task.ID).Error)
+	assert.Equal(t, testC5T1ChildA, current.TargetStudentID)
+	assert.Equal(t, description, current.Description)
+
+	invalidTarget := uint64(999999)
+	assert.ErrorIs(t, f.svcT.UpdateTask(ctx, f.tc, task.ID, UpdateTeacherTaskInput{
+		TargetStudentID: &invalidTarget,
+	}), ErrTeacherInvalidParams, "保留历史目标不等于跳过新目标归属校验")
+}
+
+func TestTeacherTaskC5T6BPriorResponseFlagRequiresActualResponse(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+	task := f.createTeacherTask(t, 0, nil, -1, 3)
+	out, err := f.svcP.CheckinTask(ctx, f.pc, task.ID, "第一版", 0)
+	require.NoError(t, err)
+	checkinID := out["id"].(uint64)
+
+	_, err = f.svcP.UpdateTaskCheckin(ctx, f.pc, checkinID, TaskCheckinWriteInput{Content: "回应前修改", Version: 1})
+	require.NoError(t, err)
+	beforeResponse, err := f.svcT.TaskCheckins(ctx, f.tc, task.ID, "pending")
+	require.NoError(t, err)
+	item := beforeResponse["list"].([]map[string]any)[0]
+	assert.Equal(t, false, item["has_previous_response"], "老师回应前修改不得声称存在旧回应")
+
+	_, err = f.svcT.RespondTask(ctx, f.tc, task.ID, checkinID, domain.TaskRitualSticker, "heart", "旧回应", 0)
+	require.NoError(t, err)
+	version := uint64(2)
+	for i := 0; i < 4; i++ {
+		_, err = f.svcP.UpdateTaskCheckin(ctx, f.pc, checkinID, TaskCheckinWriteInput{
+			Content: "回应后修改", Version: version,
+		})
+		require.NoError(t, err)
+		version++
+	}
+	afterResponse, err := f.svcT.TaskCheckins(ctx, f.tc, task.ID, "pending")
+	require.NoError(t, err)
+	item = afterResponse["list"].([]map[string]any)[0]
+	assert.Equal(t, true, item["has_previous_response"], "旧回应已移出最近三条摘要后仍必须保留真实历史标志")
 }

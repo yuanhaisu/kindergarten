@@ -3,7 +3,7 @@ import { computed, ref } from "vue"
 import { onLoad, onShow, onPullDownRefresh } from "@dcloudio/uni-app"
 import { fetchTeacherTasks } from "@/api/teacher-tasks"
 import { fetchTeacherClassInfo } from "@/api/teacher-class"
-import { formatDateLabel, todayKey } from "@/utils/time"
+import { formatDateLabel, shanghaiTodayKey } from "@/utils/time"
 import { freqLabel } from "@/utils/tasks"
 import { isRecordTask, isTaskActive } from "@/utils/task-record.mjs"
 import PageShell from "@/components/PageShell.vue"
@@ -22,7 +22,7 @@ const loading = ref(false)
 const hasLoaded = ref(false)
 const loadError = ref("")
 const filter = ref("all")
-const today = ref(todayKey())
+const today = ref(shanghaiTodayKey())
 const classInfo = ref({})
 let loadSeq = 0
 
@@ -71,7 +71,7 @@ async function loadTasks() {
     const list = Array.isArray(res.data?.list) ? res.data.list : []
     taskList.value = list.filter(isRecordTask)
     stats.value = res.data?.stats || {}
-    today.value = todayKey()
+    today.value = res.data?.business_date || shanghaiTodayKey()
     hasLoaded.value = true
     loadError.value = ""
   } catch (e) {

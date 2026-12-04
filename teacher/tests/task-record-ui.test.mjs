@@ -10,6 +10,7 @@ import {
   SUPPLEMENT_STICKERS,
   canSubmitTaskForm,
   checkinTrace,
+  hasPreviousResponse,
   historyEventLabel,
   isRecordImageMedia,
   isRecordTask,
@@ -20,6 +21,7 @@ import {
   taskCreatePayload,
   visibleRecordResponse
 } from "../src/utils/task-record.mjs"
+import { shanghaiTodayKey } from "../src/utils/time.js"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const read = (path) => readFileSync(join(root, path), "utf8")
@@ -226,4 +228,69 @@ test("10a 原型资产完整并使用老师端 token", () => {
   const html = readFileSync(join(dir, "teacher/10a-tasks-create/index.html"), "utf8")
   assert.match(html, /<html[^>]+data-surface="teacher"/)
   assert.match(html, /href="tokens\.css"/)
+})
+
+test("上海业务日使用 Asia/Shanghai，不受设备本地时区影响", () => {
+  assert.equal(shanghaiTodayKey(new Date("2026-12-04T15:59:59Z")), "2026-12-04")
+  assert.equal(shanghaiTodayKey(new Date("2026-12-04T16:00:00Z")), "2026-12-05")
+  assert.equal(shanghaiTodayKey(new Date("2026-12-05T00:30:00+08:00")), "2026-12-05")
+})
+
+test("编辑保留已转班历史目标时可保存，新目标仍要求在当前名单", () => {
+  const form = { title: "标题", learning_link: "关系", target_student_id: 9 }
+  assert.equal(canSubmitTaskForm(form, false, { existingTargetID: 9 }), true)
+  assert.equal(canSubmitTaskForm(form, false, { existingTargetID: 8 }), false)
+  assert.equal(canSubmitTaskForm(form, false), false)
+  assert.equal(canSubmitTaskForm(form, true, { existingTargetID: 8 }), true)
+})
+
+test("旧回应提示只由真实历史回应决定，服务端布尔优先", () => {
+  assert.equal(hasPreviousResponse({
+    has_previous_response: false,
+    history_summary: [{ event_type: "modified", response_snapshot: null }]
+  }), false)
+  assert.equal(hasPreviousResponse({
+    history_summary: [{ event_type: "modified", response_snapshot: { ritual: "sticker" } }]
+  }), true)
+  assert.equal(hasPreviousResponse({
+    has_previous_response: true,
+    history_summary: [{ event_type: "modified", response_snapshot: null }]
+  }), true)
+  assert.equal(hasPreviousResponse({ has_previous_response: false, history_summary: [] }), false)
+})
+
+test("10a 使用提交历史锁定结构，并允许保留失效历史目标", () => {
+  const create = read("src/pages/tasks/create.vue")
+  assert.match(create, /submission_history_count/)
+  assert.doesNotMatch(create, /\btodayKey\b/)
+  assert.match(create, /shanghaiTodayKey/)
+  assert.match(create, /existingTargetID/)
+  assert.match(create, /原目标幼儿/)
+})
+
+test("10 返回前台刷新任务与统计，旧回应提示读取真实标志", () => {
+  const detail = read("src/pages/tasks/detail.vue")
+  assert.match(detail, /onShow\(/)
+  assert.match(detail, /onShow\([\s\S]*refreshAll\(\)/)
+  assert.match(detail, /hasPreviousResponse\(row\)/)
+  assert.match(detail, /business_date/)
+  assert.doesNotMatch(detail, /\btodayKey\b/)
+})
+
+test("09 状态使用服务端业务日，缺失时按上海计算而非设备日期", () => {
+  const index = read("src/pages/tasks/index.vue")
+  assert.match(index, /business_date/)
+  assert.match(index, /shanghaiTodayKey/)
+  assert.doesNotMatch(index, /\btodayKey\b/)
+})
+
+test("原型字体引用全部为仓库内可加载资产", () => {
+  const dir = join(root, "..", "docs/design-previews/2026-10-25-full-redesign")
+  const css = readFileSync(join(dir, "_shared/fonts.css"), "utf8")
+  const urls = [...css.matchAll(/url\(["']?([^"')]+)["']?\)/g)].map((match) => match[1])
+  assert.ok(urls.length >= 2)
+  for (const url of urls) {
+    assert.doesNotMatch(url, /^https?:\/\//, "字体不得引入外部追踪")
+    assert.ok(existsSync(join(dir, "_shared", url)), `字体资产不存在: ${url}`)
+  }
 })

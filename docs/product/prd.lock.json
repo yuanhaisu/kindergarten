@@ -234,10 +234,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-09-tasks-index.md",
-        "hash": "570827fdc57074ca2bdddfd4842d62ad10aae4ca9db5287a63606f69270e4ac8"
+        "hash": "3d121c4869005cf7f8e1c6b2925e185585ca1cc851ef3bcfdb5eff14df6a36f0"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "7901bff364b999a0712b82fbda7f2b891f3c98fc9f311c2094f3bea7c60bc789"
+        "backend/api/api-teacher/09-class-and-tasks.md": "85960a36a82206b3693f43b5b11ebde08a754f65dd5bdd0d9ea728733bbc0ad0"
       },
       "states": [
         "default",
@@ -249,7 +249,7 @@
         "light"
       ],
       "reviewedAt": "2026-12-04",
-      "reason": "C5-T6b review 收口：记录型列表与完整筛选统计"
+      "reason": "C5-T6b review fix: RR snapshot and Shanghai business date"
     },
     "parent/21-tasks": {
       "scope": "v1",
@@ -332,10 +332,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-10-tasks-detail.md",
-        "hash": "357a42bc305bbc1a7639d988f8bac22eb0a0ba00752035a1ed4555c7adc8302b"
+        "hash": "bf2c4eddfb78983718fd8b3a475c3cbd8952c600157e5a89bf87e297c4dc5bb5"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "7901bff364b999a0712b82fbda7f2b891f3c98fc9f311c2094f3bea7c60bc789"
+        "backend/api/api-teacher/09-class-and-tasks.md": "85960a36a82206b3693f43b5b11ebde08a754f65dd5bdd0d9ea728733bbc0ad0"
       },
       "states": [
         "pending",
@@ -367,7 +367,7 @@
         "withdrawn"
       ],
       "reviewedAt": "2026-12-04",
-      "reason": "C5-T6b review 收口：当前在读参与、转班脚注与 legacy 媒体边界"
+      "reason": "C5-T6b review fix: onShow refresh and real prior-response hint"
     },
     "teacher/10a-tasks-create": {
       "scope": "v1",
@@ -383,10 +383,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-10a-tasks-create.md",
-        "hash": "ef4afa1115d06e068ed67495c02c1f057deffc38c6828db3f84bd60696738398"
+        "hash": "60d0a2b048b3203d653d01e3821785ff15b7dcc4f8793a749f24ce500136caaa"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "7901bff364b999a0712b82fbda7f2b891f3c98fc9f311c2094f3bea7c60bc789"
+        "backend/api/api-teacher/09-class-and-tasks.md": "85960a36a82206b3693f43b5b11ebde08a754f65dd5bdd0d9ea728733bbc0ad0"
       },
       "states": [
         "default",
@@ -403,7 +403,7 @@
         "late"
       ],
       "reviewedAt": "2026-12-04",
-      "reason": "C5-T6b review 收口：锁定个体目标可保存与多 requirements 保留"
+      "reason": "C5-T6b review fix: history lock, inactive target and Shanghai date"
     },
     "teacher/01-growth-create": {
       "scope": "v1",

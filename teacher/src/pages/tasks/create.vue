@@ -9,7 +9,7 @@ import {
   fetchTaskShareCard
 } from "@/api/teacher-tasks"
 import { fetchTeacherClassInfo, fetchTeacherClassStudents } from "@/api/teacher-class"
-import { addDays, formatDateLabel, todayKey } from "@/utils/time"
+import { addDays, formatDateLabel, shanghaiTodayKey } from "@/utils/time"
 import { FREQ_OPTIONS, freqLabel } from "@/utils/tasks"
 import {
   canSubmitTaskForm,
@@ -39,7 +39,7 @@ const task = ref({})
 const stats = ref({})
 
 function defaultForm() {
-  const start = todayKey()
+  const start = shanghaiTodayKey()
   return {
     title: "",
     description: "",
@@ -59,9 +59,10 @@ const parentCount = computed(() => {
   const value = Number(classInfo.value?.parent_count)
   return Number.isFinite(value) && value > 0 ? value : students.value.length
 })
-const structureLocked = computed(() => Number(stats.value?.submission_count || 0) > 0)
+const submissionHistoryCount = computed(() => Number(stats.value?.submission_history_count || 0))
+const structureLocked = computed(() => submissionHistoryCount.value > 0)
 const activityLocked = computed(() => Boolean(task.value?.activity_id))
-const lockedFields = computed(() => lockedFieldsForTask(task.value, stats.value?.submission_count || 0))
+const lockedFields = computed(() => lockedFieldsForTask(task.value, submissionHistoryCount.value))
 const isFieldLocked = (field) => lockedFields.value.includes(field)
 const lockMessage = computed(() => {
   if (activityLocked.value && structureLocked.value) {
@@ -71,16 +72,21 @@ const lockMessage = computed(() => {
     return "活动任务由管理端整组维护；范围、频率与日期不可单独修改。"
   }
   if (structureLocked.value) {
-    return `已有 ${Number(stats.value.submission_count)} 份家长提交，标题、学习关系、范围、频率与日期已锁定。`
+    return `已有 ${submissionHistoryCount.value} 条提交记录（含已撤回），标题、学习关系、范围、频率与日期已锁定。`
   }
   return ""
 })
 const selectedStudent = computed(
   () => students.value.find((student) => Number(student.student_id) === Number(form.value.target_student_id)) || null
 )
+const preservesHistoricalTarget = computed(() => isEditing.value &&
+  Number(form.value.target_student_id) > 0 &&
+  Number(form.value.target_student_id) === Number(task.value?.target_student_id || 0) &&
+  !selectedStudent.value
+)
 const targetStudentName = computed(() => {
   if (Number(form.value.target_student_id) <= 0) return ""
-  return selectedStudent.value?.name || task.value?.target_student?.name || "已锁定幼儿"
+  return selectedStudent.value?.name || task.value?.target_student?.name || "原目标幼儿"
 })
 const filteredStudents = computed(() => {
   const query = studentQuery.value.trim()
@@ -90,7 +96,8 @@ const filteredStudents = computed(() => {
 const canSubmit = computed(
   () => !loading.value && !submitting.value && !succeeded.value && canSubmitTaskForm(
     form.value,
-    isFieldLocked("target_student_id") ? true : Boolean(selectedStudent.value)
+    isFieldLocked("target_student_id") ? true : Boolean(selectedStudent.value),
+    { existingTargetID: isEditing.value ? task.value?.target_student_id || 0 : 0 }
   )
 )
 const scopeSummary = computed(() => {
@@ -100,7 +107,7 @@ const scopeSummary = computed(() => {
 const lateLabel = computed(() => task.value?.allow_late_submission ? "允许补交（沿用原任务设置）" : "截止后不可补交")
 const pageTitle = computed(() => isEditing.value ? "编辑任务" : "新建任务")
 const headSub = computed(() => {
-  if (isEditing.value && structureLocked.value) return `${className.value} · 已有 ${Number(stats.value.submission_count)} 份提交`
+  if (isEditing.value && structureLocked.value) return `${className.value} · 已有 ${submissionHistoryCount.value} 条提交记录`
   return `${className.value} · 家长提交后，老师会看到`
 })
 const submitLabel = computed(() => {
@@ -112,7 +119,7 @@ const dockHint = computed(() => {
   if (studentsError.value && Number(form.value.target_student_id) > 0) return "学生名单未加载，请重试"
   if (!form.value.title.trim()) return "还差任务标题"
   if (!form.value.learning_link.trim()) return "还差学习关系"
-  if (Number(form.value.target_student_id) > 0 && !isFieldLocked("target_student_id") && !selectedStudent.value) return "请选择幼儿"
+  if (Number(form.value.target_student_id) > 0 && !isFieldLocked("target_student_id") && !selectedStudent.value && !preservesHistoricalTarget.value) return "请选择幼儿"
   return structureLocked.value ? "只保存说明和提交要求" : "发布后分享给家长"
 })
 const successCopy = computed(() => {
@@ -172,8 +179,8 @@ async function loadEdit() {
       learning_link: nextTask.learning_link || "",
       target_student_id: Number(nextTask.target_student_id || 0),
       frequency: nextTask.frequency || "once",
-      start_date: nextTask.start_date || todayKey(),
-      end_date: nextTask.end_date || addDays(todayKey(), 7)
+      start_date: nextTask.start_date || shanghaiTodayKey(),
+      end_date: nextTask.end_date || addDays(shanghaiTodayKey(), 7)
     }
   } catch (e) {
     console.error("[tasks-create] load edit failed:", e?.message || e)
@@ -426,7 +433,7 @@ onLoad((opts) => {
             <view v-if="Number(form.target_student_id) > 0" class="student-trigger" @click="openPicker">
               <view class="student-copy">
                 <text class="student-name">{{ targetStudentName || "请选择幼儿" }}</text>
-                <text class="student-note">仅该家长可见</text>
+                <text class="student-note">{{ preservesHistoricalTarget ? "原目标已不在当前名单，保留时仍可保存" : "仅该家长可见" }}</text>
               </view>
               <text class="chev">›</text>
             </view>

@@ -271,7 +271,8 @@
   "stats": { "all": 8, "active": 5, "pending": 3, "todo": 4, "ended": 3, "completed": 2, "pending_responses": 21 },
   "total": 8,
   "page": 1,
-  "page_size": 20
+  "page_size": 20,
+  "business_date": "2026-03-19"
 }
 ```
 
@@ -290,6 +291,7 @@
   - `all` / `active` / `pending` / `todo` / `ended` / `completed`：各视图的**任务数**（不是提交数），口径与同名 `filter` 取值逐一相同。
   - `all = active + ended` 恒成立；`completed ⊆ ended`；`pending` 与 `todo` 是**交叉视图**，可能同时命中 `active` 或 `ended`，不要用它们参与分组求和。
   - `pending_responses`：当前班全部任务的 `pending_responses` 之和（09 顶部「M 条待回应」），与 `pending`（任务数）区分；同样不受筛选影响。
+- `business_date`：本次列表一致性读采样的上海业务日期（`YYYY-MM-DD`），与筛选、`stats`、列表项指标同源；客户端状态派生优先使用该值，不得回退设备本地日期。
 - `participant_count`：该任务**当前未撤回提交过的历史去重学生数**（含已转班/离班孩子）；`current_participant_count` 只数当前班在读提交者，`transferred_count = participant_count - current_participant_count`。同一学生多次提交只算 1 人。
   与详情 stats 的 `submission_count`（打卡行数）不同：同一学生多次打卡只算 1 人。
   列表级批量聚合，不逐任务查询；查询失败时整个列表失败（不返回 `null` 或 0）。
@@ -341,6 +343,7 @@
   "star_goal": 20,
   "star_count": 12,
   "status": 1,
+  "business_date": "2026-03-19",
   "ended_at": null,
   "ended_by": 0,
   "period_start": "2026-03-21",
@@ -351,6 +354,7 @@
 
 - `target_student`：`target_student_id > 0` 时返回 `{ "id", "name", "avatar" }`，班级任务为 `null`。详情头部与个体任务分享卡直接用它，不需要客户端再拉全班名单。
 - `activity_id`：活动分组身份；独立任务为空字符串。10a 用它展示「活动任务由管理端整组维护」并锁定范围、频率与日期。
+- `business_date`：本次详情读取采样的上海业务日期（`YYYY-MM-DD`），与状态、周期区间同源；客户端不得回退设备本地日期。
 - `requirements` / `allow_late_submission`：口径同列表（§9.1 / §9.5 / §9.6）。
 - `ended_at` / `ended_by`：仅**手动结束**时非空（§9.4）；到期自动结束保持 `null`，客户端用 `end_date` + `allow_late_submission` 判断。
 - `period_start` / `period_end`：当前汇总回应周期。`allow_late_submission=true && status=1` 时 daily/weekly 锚点为当前业务日期；否则锚点为 `min(当前业务日期, end_date)`；once 使用完整任务周期。每日=锚点当天，每周=锚点往前滚动 7 天（不早于任务开始日）。前端用它区分「本周期待回应」与旧周期遗留。
@@ -408,7 +412,7 @@
 
 - 更新时 `title` / `learning_link` / `target_student_id` 使用指针语义：省略 = 保留原值且不重新校验历史目标；`target_student_id: 0` = 显式改为班级任务。创建接口仍要求标题与学习关联必填。
 - `title` / `learning_link` 只有在显式提供且归一化后与当前值不同才视为结构修改；历史值带首尾空白时，省略字段不会因回退原值再比较而误触冻结。
-- 有提交后修改 `title`、`learning_link`、`frequency`、起止日期、`target_student_id`、`star_scope`、`star_goal` 返回参数错误。
+- 有提交历史后修改 `title`、`learning_link`、`frequency`、起止日期、`target_student_id`、`star_scope`、`star_goal` 返回参数错误。**提交历史包含已撤回但未软删的提交**；编辑锁必须使用 `submission_history_count`，不能使用排除撤回的 `submission_count`。
 - `requirements` / `allow_late_submission` 有提交后仍可修改（与 `description` 同组）：只影响后续提交提示与到期判定，不改变已提交内容，也不追溯已手动结束的任务。
 - `star_goal` 在创建与编辑两条路径都必须 ≥0（负数返回参数错误）；`recognition_ritual=class_star` 且 `star_scope=task` 时还必须 >0。
 - **编辑时可选字段缺省 = 保留原值**：`star_goal` / `allow_public` / `description` / `requirements` / `allow_late_submission` 不传不会清零目标、不会关闭公开、不会清空说明/要求、不会重置补交开关（与 `api-admin/10-tasks.md` 同口径）。因此上面的最小编辑示例可以直接用。
@@ -437,6 +441,7 @@
   "task_id": 1,
   "total_students": 28,
   "submission_count": 21,
+  "submission_history_count": 21,
   "participant_count": 18,
   "current_participant_count": 17,
   "transferred_count": 1,
@@ -447,6 +452,7 @@
 ```
 
 - `submission_count`：当前未撤回打卡**行数**（同一孩子跨天多次提交会多次计），用于待回应/回应进度；`withdrawn_at` 非空的提交不计入。
+- `submission_history_count`：未软删打卡**行数**（包含已撤回），用于编辑结构冻结；只要大于 0，标题/学习关联/范围/频率/日期即保持锁定。软删提交不计入历史。
 - `participant_count`：当前未撤回提交的**历史去重学生数**（`COUNT(DISTINCT student_id)`）。撤回条不计入；转班/离班孩子的有效历史提交仍保留参与事实。
   `current_participant_count` 只数当前任务范围在读的提交者，`transferred_count = participant_count - current_participant_count`；10 的「参与 N/M」使用 `current_participant_count`，转班数只做脚注。
   与 `submission_count` 语义不同：同一学生多次打卡只算 1 人，客户端不要把行数当人数。
@@ -518,6 +524,7 @@
       "updated_at": "2026-03-19T20:35:00Z",
       "version": 2,
       "withdrawn_at": null,
+      "has_previous_response": true,
       "history_total": 2,
       "history_summary": [
         {
@@ -556,6 +563,7 @@
   `response_id=0` 且 `teacher_read_at` 非空仍属于待回应，不产生可见「老师已阅」状态（§9.3）。
 - `status=pending` 由后端按 `created_at ASC` 排序。
 - `updated_at`：当前提交最近一次修改、撤回或重交时间；`version`：当前版本，首次提交为 1；`withdrawn_at`：撤回时间，未撤回为 `null`。
+- `has_previous_response`：该提交的完整 revision 历史中是否存在旧主回应（`response_id > 0`），不受最近三条摘要窗口影响；老师回应前发生的修改返回 `false`，UI 仅在其为 `true` 时提示「旧回应已移入历史」。
 - `history_total`：该提交的 revision 总数；`history_summary`：按版本倒序返回最近最多 3 条，形状与下方版本历史接口一致。旧主回应与补充回应只从 revision 快照展开，不读取当前 supplements。
 - `teacher_read_at`：老师标记已阅的时间，未标记为 `null`；不写主回应、不改变 `response_id`、不通知家长。
 - `public_status`：`none` / `pending` / `approved` / `revoked`，供审核徽标与筛选使用。
