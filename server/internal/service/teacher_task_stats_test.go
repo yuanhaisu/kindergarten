@@ -397,7 +397,7 @@ func TestTeacherTaskStatsTotalStudentsErrorNotSilent(t *testing.T) {
 	f := newTKSFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := f.svc.classStudentCountStrict(ctx, f.tcA)
+	_, err := f.svc.classStudentCountStrict(ctx, f.db, f.tcA)
 	require.Error(t, err, "查询失败必须返回错误，不能静默 0")
 }
 

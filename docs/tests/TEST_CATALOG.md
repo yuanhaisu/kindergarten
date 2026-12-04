@@ -859,7 +859,7 @@
 | TC-NEW-TSK-0125 | 回应按家长聚合 | P0 | FUNC | ⚠️ 后端已验证（`task_notify_test.go`：一次汇总回应覆盖同一家长多条提交只发一条、`reference_id=response_id`、深链取第一个被覆盖的提交、补充回应不通知、通知失败不回滚回应）；家长端回应 UI 待 10.3 |
 | TC-NEW-TSK-0126 | 家长端小程序码 | P1 | FUNC | ⚠️ 部分验证：`wechat_test.go` 断言走家长端凭据并带 `code_env_version`、非法版本报错；`GenerateTaskShareCard` 有服务层实现。真机扫码（含体验版/开发版）待 12.6，老师端保存/转发 UI 待 9.5 |
 | TC-NEW-TSK-0127 | 多班活动创建 | P0 | FUNC | ⏸ |
-| TC-NEW-TSK-0128 | 参与与回应统计 | P0 | FUNC | ✅ `TestTeacherTaskStatsParticipantVsSubmission` / `TestTaskCheckinC5T5WithdrawnLeavesCurrentQueuesAndStats` / `TestTaskCheckinC5T5ModifiedCountsOnceAndReresponseStartsClean`：真实 MySQL 覆盖行数/去重人数、撤回排除、修改仍计一条、旧回应不计当前已回应 |
+| TC-NEW-TSK-0128 | 参与与回应统计 | P0 | FUNC | ✅ `TestTeacherTaskStatsParticipantVsSubmission` / `TestTaskCheckinC5T5WithdrawnLeavesCurrentQueuesAndStats` / `TestTaskCheckinC5T5ModifiedCountsOnceAndReresponseStartsClean` / `TestTaskCheckinC5T5StatsShareReadSnapshotOnWithdraw`：真实 MySQL 覆盖行数/去重人数、撤回排除、修改仍计一条、旧回应不计当前已回应；统计读取与并发撤回交错时仍返回同一 RR 快照 |
 | TC-NEW-TSK-0129 | 非法媒体被拒 | P0 | FUNC | ✅ |
 | TC-NEW-TSK-0130 | 删除任务级联 | P0 | FUNC | ✅ |
 | TC-NEW-TSK-0131 | 学习关联必填 | P0 | FUNC | ✅ |
@@ -926,8 +926,8 @@
 | TC-NEW-TSK-0192 | 家长版本历史分页与快照 | P0 | FUNC | ✅ `TestTaskCheckinC5T4HistoryPaginationSnapshotsAndPermissions`：版本升序分页、total、旧主/补充快照、家长操作者仅“我/另一位家长” |
 | TC-NEW-TSK-0193 | 家长版本历史权限与 HTTP 映射 | P0 | SEC | ✅ `TestTaskCheckinC5T4HistoryPaginationSnapshotsAndPermissions` / `TestParentTaskCheckinHistoryErrorMapsReadConflicts`：跨孩子 403，跨园/转班/不可见 404；新 GET 路由注册 |
 | TC-NEW-TSK-0194 | 家长详情无 N+1 与 CI 真库门禁 | P0 | FUNC | ✅ `TestParentTaskDetailTeacherNicknameNoNPlusOne` 保持 10 次常数查询；`TestTaskCheckinC5T4TaskRulesShareCheckinSnapshot` / `TestTaskCheckinC5T4BusinessDateUsesFirstReadSnapshot` 用真实 MySQL 竞态钉住任务规则、业务日期与提交同快照（含首个一致性读前跨午夜）；CI 新增 C5-T4 selector，skip/零测试/关键用例缺失均失败 |
-| TC-NEW-TSK-0195 | 老师提交列表展示版本与修改痕迹 | P0 | FUNC | ✅ `TestTaskCheckinC5T5TeacherCheckinsExposeRevisionTrace`：真实 MySQL 验证 updated_at/version/withdrawn_at/history_summary/history_total；修改后旧主/补充只在历史，当前 supplements 为空 |
-| TC-NEW-TSK-0196 | 老师版本历史分页与快照 | P0 | FUNC | ✅ `TestTaskCheckinC5T5TeacherHistoryPaginationAndPermissions`：版本升序分页、total、操作者展示名、modified 旧主/补充快照；已结束任务仍可读 |
+| TC-NEW-TSK-0195 | 老师提交列表展示版本与修改痕迹 | P0 | FUNC | ✅ `TestTaskCheckinC5T5TeacherCheckinsExposeRevisionTrace` / `TestTaskCheckinC5T5TeacherResponsesPreserveParentUpdatedAt`：真实 MySQL 验证 updated_at/version/withdrawn_at/history_summary/history_total；修改后旧主/补充只在历史，当前 supplements 为空；老师单条/批量/补充回应不刷新家长痕迹时间，家长真实修改仍刷新 |
+| TC-NEW-TSK-0196 | 老师版本历史分页与快照 | P0 | FUNC | ✅ `TestTaskCheckinC5T5TeacherHistoryPaginationAndPermissions` / `TestTaskCheckinC5T5TeacherHistoryPageSizeLimit`：版本升序分页、total、操作者展示名、modified 旧主/补充快照；已结束任务仍可读；page_size 最大 50 |
 | TC-NEW-TSK-0197 | 老师历史权限与 HTTP 映射 | P0 | SEC | ✅ `TestTaskCheckinC5T5TeacherHistoryPaginationAndPermissions` / `TestTaskCheckinC5T5TeacherHistoryRejectsCrossTenantAndDeleted` / `TestTeacherTaskCheckinHistoryErrorMapsReadConflicts`：别班、跨园、任务/提交不匹配、已删除均 404；403/422/500 映射明确，新 GET 路由注册 |
 | TC-NEW-TSK-0198 | 撤回移出当前队列与统计 | P0 | FUNC | ✅ `TestTaskCheckinC5T5WithdrawnLeavesCurrentQueuesAndStats`：submission/participant/responded/pending 与列表 pending 均为 0，撤回孩子计入 unsubmitted；pending/responded 队列为空，全部列表保留撤回痕迹 |
 | TC-NEW-TSK-0199 | 修改计一条并重新回应后清空当前补充 | P0 | FUNC | ✅ `TestTaskCheckinC5T5ModifiedCountsOnceAndReresponseStartsClean`：修改后 submission=1、participant=1、pending=1、responded=0；重新回应后只展示新主/新补充，旧补充仅历史 |
@@ -937,7 +937,7 @@
 | TC-NEW-TSK-0203 | 老师反馈统计排除撤回 | P0 | FUNC | ✅ `TestTaskCheckinC5T5FeedbackSummaryExcludesWithdrawn`：撤回后旧回应不进入当前反馈分母与按孩子统计 |
 | TC-NEW-TSK-0204 | C5-T5 CI fail-closed 真库门禁 | P0 | FUNC | ✅ CI 新增 `^(TestTaskCheckinC5T5|TestTeacherTaskCheckinHistoryErrorMapsReadConflicts)` selector；skip、零测试、关键用例缺失均失败 |
 | TC-NEW-TSK-0205 | 老师提交列表共享读快照 | P0 | FUNC | ✅ `TestTaskCheckinC5T5CheckinsShareReadSnapshot`：真实 MySQL 在提交查询后并发撤回，返回的 version/content/history_total/history_summary 仍来自同一 RR 快照 |
-| TC-NEW-TSK-0206 | 老师提交列表历史摘要无 N+1 | P0 | FUNC | ✅ `TestTaskCheckinC5T5CheckinsLoadHistoryInOneQuery`：整页最近历史与总数通过一次 ROW_NUMBER 窗口查询加载 |
+| TC-NEW-TSK-0206 | 老师提交列表历史摘要与主回应无 N+1 | P0 | FUNC | ✅ `TestTaskCheckinC5T5CheckinsLoadHistoryInOneQuery`：整页最近历史与总数通过一次 ROW_NUMBER 窗口查询加载，主回应通过一次 IN 批量查询加载；已回应字段与内容保持不变 |
 
 ## 班级相册（ALB）— 老师端班级相册
 

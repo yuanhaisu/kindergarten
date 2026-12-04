@@ -167,6 +167,30 @@ func TestTeacherTaskCheckinHistoryErrorMapsReadConflicts(t *testing.T) {
 	}
 }
 
+func TestTaskCheckinC5T5TeacherHistoryPageSizeLimit(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, tc := range []struct {
+		name     string
+		query    string
+		wantPage int
+		wantSize int
+	}{
+		{name: "default", wantPage: 1, wantSize: 20},
+		{name: "below limit", query: "?page=2&page_size=7", wantPage: 2, wantSize: 7},
+		{name: "at limit", query: "?page=3&page_size=50", wantPage: 3, wantSize: 50},
+		{name: "above limit", query: "?page=4&page_size=100", wantPage: 4, wantSize: 50},
+		{name: "far above limit", query: "?page=5&page_size=500", wantPage: 5, wantSize: 50},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodGet, "/teacher/tasks/1/checkins/2/history"+tc.query, nil)
+			page, pageSize := teacherTaskCheckinHistoryPage(c)
+			assert.Equal(t, tc.wantPage, page)
+			assert.Equal(t, tc.wantSize, pageSize)
+		})
+	}
+}
+
 // writeTaskError 是管理端任务错误的唯一映射出口；新增哨兵必须在这里有明确位置。
 func TestWriteTaskErrorMapsTaskSentinels(t *testing.T) {
 	gin.SetMode(gin.TestMode)
