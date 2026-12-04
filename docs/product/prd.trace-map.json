@@ -375,7 +375,12 @@
         "TC-NEW-TSK-0199",
         "TC-NEW-TSK-0200",
         "TC-NEW-TSK-0202",
-        "TC-NEW-TSK-0203"
+        "TC-NEW-TSK-0203",
+        "TC-NEW-TSK-0207",
+        "TC-NEW-TSK-0208",
+        "TC-NEW-TSK-0209",
+        "TC-NEW-TSK-0210",
+        "TC-NEW-TSK-0211"
       ]
     },
     "teacher/10-tasks-detail": {
@@ -414,7 +419,8 @@
         "TC-NEW-TSK-0203",
         "TC-NEW-TSK-0204",
         "TC-NEW-TSK-0205",
-        "TC-NEW-TSK-0206"
+        "TC-NEW-TSK-0206",
+        "TC-NEW-TSK-0211"
       ]
     },
     "teacher/10a-tasks-create": {
@@ -444,7 +450,9 @@
         "TC-NEW-TSK-0165",
         "TC-NEW-TSK-0166",
         "TC-NEW-TSK-0167",
-        "TC-NEW-TSK-0198"
+        "TC-NEW-TSK-0198",
+        "TC-NEW-TSK-0210",
+        "TC-NEW-TSK-0211"
       ]
     }
   },

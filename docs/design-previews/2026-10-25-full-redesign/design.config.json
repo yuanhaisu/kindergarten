@@ -50,6 +50,11 @@
       "slug": "10-tasks-detail",
       "tabbar": false
     },
+    "pages/tasks/create": {
+      "n": 10.5,
+      "slug": "10a-tasks-create",
+      "tabbar": false
+    },
     "pages/calendar/index": {
       "n": 11,
       "slug": "11-calendar-index",

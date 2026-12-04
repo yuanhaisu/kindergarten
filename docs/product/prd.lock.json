@@ -234,10 +234,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-09-tasks-index.md",
-        "hash": "f7978e32f43e961ec1db28d59763b66c869584daacd00cc89f46ec2374b2c878"
+        "hash": "570827fdc57074ca2bdddfd4842d62ad10aae4ca9db5287a63606f69270e4ac8"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "7ced7ae81301ab3039c30b56409e39bd7e84c904451d1382cd27da74dc0d77dd"
+        "backend/api/api-teacher/09-class-and-tasks.md": "7901bff364b999a0712b82fbda7f2b891f3c98fc9f311c2094f3bea7c60bc789"
       },
       "states": [
         "default",
@@ -249,7 +249,7 @@
         "light"
       ],
       "reviewedAt": "2026-12-04",
-      "reason": "C5-T5 #282 老师撤回统计与列表口径同步"
+      "reason": "C5-T6b review 收口：记录型列表与完整筛选统计"
     },
     "parent/21-tasks": {
       "scope": "v1",
@@ -332,10 +332,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-10-tasks-detail.md",
-        "hash": "a06502712cb8e7e5b3b142e42de79d248d3ca132b3d062372ed445e6d6ee3fc7"
+        "hash": "357a42bc305bbc1a7639d988f8bac22eb0a0ba00752035a1ed4555c7adc8302b"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "7ced7ae81301ab3039c30b56409e39bd7e84c904451d1382cd27da74dc0d77dd"
+        "backend/api/api-teacher/09-class-and-tasks.md": "7901bff364b999a0712b82fbda7f2b891f3c98fc9f311c2094f3bea7c60bc789"
       },
       "states": [
         "pending",
@@ -367,7 +367,7 @@
         "withdrawn"
       ],
       "reviewedAt": "2026-12-04",
-      "reason": "C5-T5 #282 老师痕迹、统计与分页历史同步"
+      "reason": "C5-T6b review 收口：当前在读参与、转班脚注与 legacy 媒体边界"
     },
     "teacher/10a-tasks-create": {
       "scope": "v1",
@@ -383,10 +383,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-10a-tasks-create.md",
-        "hash": "0493c94b3abf69975eca63388702c6a7aeea332de157a200fd0bc6b3470e55df"
+        "hash": "ef4afa1115d06e068ed67495c02c1f057deffc38c6828db3f84bd60696738398"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "7ced7ae81301ab3039c30b56409e39bd7e84c904451d1382cd27da74dc0d77dd"
+        "backend/api/api-teacher/09-class-and-tasks.md": "7901bff364b999a0712b82fbda7f2b891f3c98fc9f311c2094f3bea7c60bc789"
       },
       "states": [
         "default",
@@ -403,7 +403,7 @@
         "late"
       ],
       "reviewedAt": "2026-12-04",
-      "reason": "C5-T5 #282 submission_count 排除撤回口径同步"
+      "reason": "C5-T6b review 收口：锁定个体目标可保存与多 requirements 保留"
     },
     "teacher/01-growth-create": {
       "scope": "v1",

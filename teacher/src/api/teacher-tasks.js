@@ -31,6 +31,15 @@ export function fetchTeacherTaskCheckins(id, params = {}, options = {}) {
   return requestWithAuth({ url: `/teacher/tasks/${id}/checkins`, method: "GET", data: params, ...options })
 }
 
+export function fetchTeacherTaskCheckinHistory(taskId, checkinId, params = {}, options = {}) {
+  return requestWithAuth({
+    url: `/teacher/tasks/${taskId}/checkins/${checkinId}/history`,
+    method: "GET",
+    data: params,
+    ...options
+  })
+}
+
 export function respondTeacherTask(taskId, checkinId, data, options = {}) {
   return requestWithAuth({
     url: `/teacher/tasks/${taskId}/checkins/${checkinId}/response`,
