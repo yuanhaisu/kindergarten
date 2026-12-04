@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "3191d08b8ec3e2c1f5c68bde9acfe41fcfe197ce9e2657107183c3a166fbecd3",
+  "supportHash": "f0797ae0ff936e0f605717addecb7161889cab9159b542bc39f0137f0bcbd1dd",
   "supportReviewedAt": "2026-12-04",
-  "supportReason": "C5-T6a 第三轮 P2：taskRecord 回应归属与刷新失败决策",
+  "supportReason": "PR #284 C5-T6a：taskRecord 当前回应归属逻辑修复",
   "pages": {
     "parent/01-home": {
       "source": "parent/src/pages/index/index.vue",
@@ -171,13 +171,13 @@
     },
     "parent/18-tasks-detail": {
       "source": "parent/src/pages/tasks/detail.vue",
-      "sha256": "4ea9f56bb905404f09bcadbba183954ed9eac3c7cf5db1332ee564ca2dc4762e",
-      "depsSha": "46f574b731f45f0c6e3d01ec02eb29f84dde39c6e11f0498ddc8691690095f1b",
+      "sha256": "31c1b70dbb2dd11720e01f8a4194ada087821aa24947d924d9b37b017e01888d",
+      "depsSha": "d6bc5072028094d9c118b96b0c28a1d1cec83441c2c0d37a350cdb4e7d8025b5",
       "title": "亲子任务",
       "tabbar": false,
       "reviewedAt": "2026-12-04",
-      "codeCommit": "a433d759-dirty",
-      "reason": "C5-T6a 第三轮 P2：回应归属、同孩子草稿保留、补交回应文案"
+      "codeCommit": "cdd6cff9-dirty",
+      "reason": "PR #284 C5-T6a P1/P2：response_id 回应归属与同孩子读失败竞态修复"
     },
     "parent/19-tasks-wall": {
       "source": "parent/src/pages/tasks/wall.vue",
