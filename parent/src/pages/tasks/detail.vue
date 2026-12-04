@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad } from "@dcloudio/uni-app"
+import { onLoad, onShow } from "@dcloudio/uni-app"
 import { getCurrentStudentId, setCurrentStudentId } from "@/utils/currentStudent"
 import { parseSceneTaskId } from "@/utils/taskScene"
 import { fetchParentHomeOverview, switchStudent } from "@/api/parent-home"
@@ -18,16 +18,23 @@ import {
   buildVersionedPayload,
   businessDateFromTask,
   childLabelFromOverview,
+  createTaskBindReturnRefresh,
   createTaskRequestGuard,
+  currentTaskResponses,
+  emptyTaskForm,
   historyResponse,
   historySupplements,
   isRecordTask,
+  isTaskImageMedia,
+  resolveTaskForm,
   responseTeacherName,
   submissionError,
   submissionMode,
   submissionTimestamp,
   shouldShowHistory,
-  taskStatus
+  taskDetailDisplayState,
+  taskStatus,
+  taskWaitingHelper
 } from "@/utils/taskRecord.mjs"
 import {
   checkinTask,
@@ -87,6 +94,7 @@ const withdrawConfirm = ref(false)
 const editing = ref(false)
 const formError = ref("")
 const requestGuard = createTaskRequestGuard()
+const bindReturnRefresh = createTaskBindReturnRefresh()
 let loadSeq = 0
 
 function invalidateChildRequests() {
@@ -121,26 +129,16 @@ const onMediaError = createMediaErrorHandler(() => {
 
 const currentCheckin = computed(() => detail.value.current_checkin || null)
 const requirements = computed(() => Array.isArray(detail.value.requirements) ? detail.value.requirements : [])
-const responses = computed(() => {
-  const rows = Array.isArray(detail.value.responses) ? detail.value.responses : []
-  return rows
-    .filter((item) => item?.ritual === "sticker")
-    .map((item) => ({
-      ...item,
-      supplements: (Array.isArray(item.supplements) ? item.supplements : []).filter((sup) => sup?.ritual === "sticker")
-    }))
-})
+const responses = computed(() => currentTaskResponses(detail.value, detail.value.responses))
 const status = computed(() => taskStatus(detail.value, businessDate.value))
 const mode = computed(() => submissionMode(detail.value, businessDate.value))
 const isEnded = computed(() => Number(detail.value.status) === 0)
-const lateWindow = computed(() => Boolean(businessDate.value) && Boolean(detail.value.allow_late_submission) && Number(detail.value.status) === 1 &&
-  Boolean(detail.value.end_date) && String(detail.value.end_date).slice(0, 10) < businessDate.value)
 const isRecord = computed(() => isRecordTask(detail.value))
 const showCompose = computed(() => Boolean(mode.value) && (mode.value !== "modify" || editing.value))
 const showSubmission = computed(() => Boolean(currentCheckin.value) && !showCompose.value &&
   (Boolean(detail.value.submitted_current_period) || isEnded.value))
 const showClosedMissing = computed(() => isEnded.value && !currentCheckin.value)
-const showHistory = computed(() => shouldShowHistory(historyTotal.value, responses.value))
+const showHistory = computed(() => shouldShowHistory(historyTotal.value, detail.value))
 const historyRows = computed(() => historyExpanded.value ? history.value : (detail.value.history_summary || []))
 const historyHasMore = computed(() => historyExpanded.value && history.value.length < historyTotal.value)
 const showHistoryButton = computed(() => showHistory.value && (!historyExpanded.value || historyHasMore.value))
@@ -182,12 +180,14 @@ const formNote = computed(() => {
   if (mode.value === "modify") return "保存后回到等老师看到，旧回应保留在历史中。"
   return "提交后老师会看到；截止前可以修改或撤回。"
 })
-const waitingHelper = computed(() => {
-  if (isEnded.value) return "任务已结束，你的提交和老师的回应都已保留。"
-  if (lateWindow.value) return "任务允许补交，老师仍可回应；管理端结束前仍可以修改或撤回。"
-  if (detail.value.responded) return "老师的回应已显示。截止前仍可以修改或撤回。"
-  return "老师会看到你的提交，回应后会显示在这里。截止前可以修改或撤回。"
-})
+const waitingHelper = computed(() => taskWaitingHelper(detail.value, businessDate.value))
+const submissionEmptyText = computed(() => isTaskImageMedia(currentCheckin.value) ? "这次只添加了照片。" : "这次提交未填写文字。")
+const viewState = computed(() => taskDetailDisplayState({
+  loading: loading.value,
+  retrying: retrying.value,
+  hasDetail: Boolean(detail.value.id),
+  loadError: loadError.value
+}))
 const errorTitle = computed(() => {
   if (unbound.value) return "未绑定孩子信息"
   if (missing.value) return "任务不存在或已撤回"
@@ -209,14 +209,40 @@ function eventLabel(eventType) {
   return labels[eventType] || "更新"
 }
 
+function readForm() {
+  return {
+    formContent: formContent.value,
+    formMediaId: formMediaId.value,
+    formMediaPreview: formMediaPreview.value,
+    originalMediaId: originalMediaId.value,
+    mediaChanged: mediaChanged.value,
+    formError: formError.value
+  }
+}
+
+function applyTaskForm(next) {
+  formContent.value = next.formContent
+  formMediaId.value = next.formMediaId
+  formMediaPreview.value = next.formMediaPreview
+  originalMediaId.value = next.originalMediaId
+  mediaChanged.value = next.mediaChanged
+  formError.value = next.formError
+}
+
+function clearForm() {
+  applyTaskForm(emptyTaskForm())
+  editing.value = false
+}
+
 function resetForm() {
-  const shouldPrefill = mode.value === "modify" || mode.value === "resubmit"
-  formContent.value = shouldPrefill ? String(currentCheckin.value?.content || "") : ""
-  formMediaId.value = shouldPrefill ? Number(currentCheckin.value?.media_file_id) || 0 : 0
-  formMediaPreview.value = shouldPrefill ? String(currentCheckin.value?.media_url || "") : ""
-  originalMediaId.value = formMediaId.value
-  mediaChanged.value = false
-  formError.value = ""
+  applyTaskForm(resolveTaskForm({
+    form: emptyTaskForm(),
+    task: detail.value,
+    mode: mode.value,
+    previousSid: currentSid.value,
+    nextSid: currentSid.value,
+    preserveForm: false
+  }))
 }
 
 async function loadData(id, options = {}) {
@@ -241,7 +267,8 @@ async function loadData(id, options = {}) {
       return { task, overview }
     })
     if (seq !== loadSeq) return
-    if (Number(previousSid) !== Number(scoped?.sid || 0)) invalidateChildRequests()
+    const childChanged = Number(previousSid) !== Number(scoped?.sid || 0)
+    if (childChanged) invalidateChildRequests()
     else invalidateReadRequests()
     childLabel.value = "当前孩子"
     businessDate.value = ""
@@ -249,6 +276,7 @@ async function loadData(id, options = {}) {
       currentSid.value = 0
       detail.value = {}
       unbound.value = true
+      clearForm()
       loadError.value = "未绑定孩子信息"
       return
     }
@@ -258,6 +286,7 @@ async function loadData(id, options = {}) {
     if (!taskData?.id) {
       detail.value = {}
       missing.value = true
+      clearForm()
       loadError.value = "任务不存在或已撤回"
       return
     }
@@ -272,11 +301,19 @@ async function loadData(id, options = {}) {
     historyError.value = ""
     hadUnreadResponse.value = Boolean(detail.value.has_unread_response)
     hadUnreadSupplement.value = Boolean(detail.value.has_unread_supplement)
-    if (!preserveForm) {
+    const preserveCurrentForm = preserveForm && !childChanged
+    if (!preserveCurrentForm) {
       editing.value = false
       withdrawConfirm.value = false
-      resetForm()
     }
+    applyTaskForm(resolveTaskForm({
+      form: readForm(),
+      task: taskData,
+      mode: submissionMode(taskData, businessDate.value),
+      previousSid,
+      nextSid: scoped.sid,
+      preserveForm: preserveCurrentForm
+    }))
     if (isRecord.value) {
       markTaskRead(id, scoped.sid).catch((err) => {
         console.warn("[tasks/detail] 清除未读标记失败", err?.message || err)
@@ -285,6 +322,7 @@ async function loadData(id, options = {}) {
   } catch (err) {
     if (seq !== loadSeq) return
     invalidateChildRequests()
+    clearForm()
     childLabel.value = "当前孩子"
     businessDate.value = ""
     console.warn("[tasks/detail] 加载失败:", err?.message || err)
@@ -299,7 +337,7 @@ async function loadData(id, options = {}) {
 async function handleRetry() {
   if (retrying.value || loading.value) return
   retrying.value = true
-  await loadData(taskId.value, { keepView: true, preserveForm: true })
+  await loadData(taskId.value, { keepView: true })
   retrying.value = false
 }
 
@@ -311,6 +349,7 @@ function goList() {
 }
 
 function goBind() {
+  bindReturnRefresh.mark()
   uni.navigateTo({ url: "/pages/auth/bind" })
 }
 
@@ -318,6 +357,7 @@ async function switchToMessageChild() {
   if (!linkedStudentId.value || switchingChild.value) return
   switchingChild.value = true
   invalidateChildRequests()
+  clearForm()
   childLabel.value = "当前孩子"
   businessDate.value = ""
   try {
@@ -570,6 +610,13 @@ onLoad((options) => {
   }
   loadData(id)
 })
+
+onShow(() => {
+  if (!bindReturnRefresh.consume(taskId.value)) return
+  currentSid.value = getCurrentStudentId() || 0
+  clearForm()
+  loadData(taskId.value)
+})
 </script>
 
 <template>
@@ -579,7 +626,7 @@ onLoad((options) => {
       <button class="mismatch-button" :disabled="switchingChild" @click="switchToMessageChild">{{ switchingChild ? "切换中…" : "切换查看" }}</button>
     </view>
 
-    <view v-if="loading" class="skeleton-list">
+    <view v-if="viewState.showLoading" class="skeleton-list">
       <view v-for="item in 3" :key="item" class="skeleton-card">
         <view class="sk sk-pill" />
         <view class="sk sk-title" />
@@ -588,7 +635,7 @@ onLoad((options) => {
       </view>
     </view>
 
-    <view v-else-if="loadError" class="state-card">
+    <view v-else-if="viewState.showError" class="state-card">
       <view class="state-orb">
         <text class="state-glyph">{{ ICON.alert }}</text>
       </view>
@@ -611,6 +658,9 @@ onLoad((options) => {
     </view>
 
     <view v-else class="content">
+      <view v-if="detail.id" class="detail-head">
+        <text class="detail-child">{{ childLabel }}</text>
+      </view>
       <view class="card task-card">
         <view class="task-topline">
           <text class="pill">{{ frequencyLabel(detail.frequency) }}</text>
@@ -684,9 +734,9 @@ onLoad((options) => {
         </view>
         <text class="submission-time">{{ formatRecordTime(currentCheckin.date, submissionTimestamp(currentCheckin)) }}</text>
         <text v-if="currentCheckin.content" class="submission-text">{{ currentCheckin.content }}</text>
-        <text v-else class="submission-text submission-text--muted">这次只添加了照片。</text>
+        <text v-else class="submission-text submission-text--muted">{{ submissionEmptyText }}</text>
         <image
-          v-if="currentCheckin.media_url"
+          v-if="isTaskImageMedia(currentCheckin)"
           class="submission-image"
           :src="currentCheckin.media_url"
           mode="aspectFill"
@@ -770,7 +820,7 @@ onLoad((options) => {
           <text v-if="row.content" class="history-text">{{ row.content }}</text>
           <text v-else class="history-text history-text--muted">未填写文字</text>
           <image
-            v-if="row.media_url"
+            v-if="isTaskImageMedia(row)"
             class="history-image"
             :src="row.media_url"
             mode="aspectFill"
@@ -809,6 +859,18 @@ onLoad((options) => {
 <style scoped lang="scss">
 .content {
   min-width: 0;
+}
+
+.detail-head {
+  margin-bottom: $spacing-md;
+}
+
+.detail-child {
+  display: block;
+  color: $color-text-muted;
+  font-size: $typography-font-size-sm;
+  line-height: 1.5;
+  overflow-wrap: break-word;
 }
 
 .card {

@@ -7,7 +7,7 @@ import { fetchTasks, withStudentScope } from "@/api/parent-task"
 import { getCurrentStudentId } from "@/utils/currentStudent"
 import { formatClock, formatDateLabel, shiftDateKey } from "@/utils/time"
 import { frequencyLabel } from "@/utils/tasks"
-import { businessDateFromTask, childLabelFromOverview, isRecordTask, submissionTimestamp, taskStatus } from "@/utils/taskRecord.mjs"
+import { businessDateFromTask, childLabelFromOverview, isRecordTask, submissionTimestamp, taskListDisplayState, taskStatus } from "@/utils/taskRecord.mjs"
 import PageShell from "@/components/PageShell.vue"
 
 const ICON = {
@@ -34,9 +34,13 @@ let loadSeq = 0
 const recordTasks = computed(() => tasks.value.filter(isRecordTask))
 const activeTasks = computed(() => recordTasks.value.filter((item) => Number(item.status) !== 0))
 const endedTasks = computed(() => recordTasks.value.filter((item) => Number(item.status) === 0))
-const showEmpty = computed(() => hasLoaded.value && !loading.value && !loadError.value && recordTasks.value.length === 0)
-const showFullError = computed(() => !loading.value && Boolean(loadError.value))
-const showInlineError = computed(() => Boolean(loadError.value) && recordTasks.value.length > 0)
+const viewState = computed(() => taskListDisplayState({
+  loading: loading.value,
+  retrying: retrying.value,
+  hasLoaded: hasLoaded.value,
+  loadError: loadError.value,
+  taskCount: recordTasks.value.length
+}))
 
 function submissionDateLabel(date) {
   const key = String(date || "").slice(0, 10)
@@ -172,7 +176,7 @@ onPullDownRefresh(handleRefresh)
       <text class="page-sub">记录型任务 · 提交后等老师看到</text>
     </view>
 
-    <view v-if="loading" class="skeleton-list">
+    <view v-if="viewState.showLoading" class="skeleton-list">
       <view v-for="item in 3" :key="item" class="skeleton-card">
         <view class="sk sk-title" />
         <view class="sk sk-line" />
@@ -180,7 +184,7 @@ onPullDownRefresh(handleRefresh)
       </view>
     </view>
 
-    <view v-else-if="showFullError" class="state-card">
+    <view v-else-if="viewState.showFullError" class="state-card">
       <view class="state-orb">
         <text class="state-glyph">{{ ICON.alert }}</text>
       </view>
@@ -193,12 +197,12 @@ onPullDownRefresh(handleRefresh)
     </view>
 
     <view v-else>
-      <view v-if="showInlineError" class="inline-error" @click="handleRetry">
+      <view v-if="viewState.showInlineError" class="inline-error" @click="handleRetry">
         <text class="inline-error-glyph">{{ ICON.refresh }}</text>
         <text class="inline-error-text">{{ retrying ? "正在重试…" : "加载失败，点击重试" }}</text>
       </view>
 
-      <view v-if="showEmpty" class="state-card">
+      <view v-if="viewState.showEmpty" class="state-card">
         <view class="state-orb">
           <text class="state-glyph">{{ ICON.task }}</text>
         </view>
