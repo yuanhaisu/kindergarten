@@ -859,7 +859,7 @@ async function openEditActivity(row: TaskListRow) {
     resetForm()
     editingActivityClasses.value = activityState.classNames
     fillFromDetail(detailData)
-    // 活动结构位始终整组维护；组内任一任务有提交时，标题/学习关联也随结构冻结。
+    // 活动结构位始终不可编辑；组内任一任务有提交时，标题/学习关联也随结构冻结。
     const lock = lockedFieldsForTask({
       activityId: row.activityId,
       submissionCount: hasSubmissions ? 1 : 0,

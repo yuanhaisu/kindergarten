@@ -237,7 +237,7 @@
         "hash": "f18ac70a5196b7bc2e2a82a69833148765657c961b0ed199d0dc3040c62a228c"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "89f7366c6126e4b812bf93d5bae9f2bd0b174cac514ee7a2a700bffb69c8f4c5"
+        "backend/api/api-teacher/09-class-and-tasks.md": "77961a978db0398443ec55d2a3eb8e69473304decbce34860be033c389a22543"
       },
       "states": [
         "default",
@@ -248,8 +248,8 @@
         "empty",
         "light"
       ],
-      "reviewedAt": "2026-12-03",
-      "reason": "C5-T3 #280 老师任务契约补充 withdrawn 写保护"
+      "reviewedAt": "2026-12-04",
+      "reason": "PR #284 review P1：withdrawn 公开边界与老师契约同步"
     },
     "parent/21-tasks": {
       "scope": "v1",
@@ -268,7 +268,7 @@
         "hash": "59a2bc35d89bc6e43d52e4db2f5527ee07343be895c87d306bea89d1f4758de4"
       },
       "contracts": {
-        "backend/api/api-parent/06-task.md": "8a3bfe10e109180bc8e58c939aadcf0b6602c5fca7898a3bf678c9dfa124c33d"
+        "backend/api/api-parent/06-task.md": "58dd35f9d1523b9b8ce78025484afa9256f0b9b0fe54faea7a53472f4b00f3db"
       },
       "states": [
         "default",
@@ -277,7 +277,7 @@
         "duoduo"
       ],
       "reviewedAt": "2026-12-04",
-      "reason": "PR #284 C5-T4 P2：once 撤回不计入已提交，任务规则与提交同快照"
+      "reason": "PR #284 review P1：withdrawn 公开边界与家长契约同步"
     },
     "parent/22-tasks-detail": {
       "scope": "v1",
@@ -296,7 +296,7 @@
         "hash": "8c81a22789d159dd3cdb108fa010c14509a423611ea325fe844401ab6ffb2d95"
       },
       "contracts": {
-        "backend/api/api-parent/06-task.md": "8a3bfe10e109180bc8e58c939aadcf0b6602c5fca7898a3bf678c9dfa124c33d"
+        "backend/api/api-parent/06-task.md": "58dd35f9d1523b9b8ce78025484afa9256f0b9b0fe54faea7a53472f4b00f3db"
       },
       "states": [
         "default",
@@ -316,7 +316,7 @@
         "late-waiting"
       ],
       "reviewedAt": "2026-12-04",
-      "reason": "PR #284 C5-T4 P2：同步家长任务契约 once  withdrawn 限定"
+      "reason": "PR #284 review P1：withdrawn 公开边界与家长契约同步"
     },
     "teacher/10-tasks-detail": {
       "scope": "v1",
@@ -335,7 +335,7 @@
         "hash": "030d487fe86af23bfa51fb773dbb49f22fa19f4e005ff202630126a301011fac"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "89f7366c6126e4b812bf93d5bae9f2bd0b174cac514ee7a2a700bffb69c8f4c5"
+        "backend/api/api-teacher/09-class-and-tasks.md": "77961a978db0398443ec55d2a3eb8e69473304decbce34860be033c389a22543"
       },
       "states": [
         "pending",
@@ -366,8 +366,8 @@
         "withdraw-confirm",
         "withdrawn"
       ],
-      "reviewedAt": "2026-12-03",
-      "reason": "C5-T3 #280 老师 withdrawn 写保护与当前补充契约"
+      "reviewedAt": "2026-12-04",
+      "reason": "PR #284 review P1：withdrawn 公开边界与老师契约同步"
     },
     "teacher/10a-tasks-create": {
       "scope": "v1",
@@ -386,7 +386,7 @@
         "hash": "62e801ec1e2f6f1f89f112ab57ffbb9b371bf0826fc3e7ca4c81cd865691fd6c"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "89f7366c6126e4b812bf93d5bae9f2bd0b174cac514ee7a2a700bffb69c8f4c5"
+        "backend/api/api-teacher/09-class-and-tasks.md": "77961a978db0398443ec55d2a3eb8e69473304decbce34860be033c389a22543"
       },
       "states": [
         "default",
@@ -402,8 +402,8 @@
         "error",
         "late"
       ],
-      "reviewedAt": "2026-12-03",
-      "reason": "C5-T3 #280 老师任务契约哈希同步"
+      "reviewedAt": "2026-12-04",
+      "reason": "PR #284 review P1：withdrawn 公开边界与老师契约同步"
     },
     "teacher/01-growth-create": {
       "scope": "v1",

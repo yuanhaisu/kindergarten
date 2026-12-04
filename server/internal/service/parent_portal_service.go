@@ -3668,6 +3668,10 @@ func (s *ParentPortalService) RequestPublicCheckin(ctx context.Context, pc *Pare
 			(t.TargetStudentID > 0 && t.TargetStudentID != pc.CurrentStudent.ID) {
 			return ErrParentNotFound
 		}
+		// 撤回后的内容只保留为历史，不能重新进入审核与公开展示链路。
+		if c.WithdrawnAt != nil {
+			return ErrTaskPublicNotAllowed
+		}
 		if t.ClassID != pc.CurrentStudent.ClassID {
 			return ErrTaskPublicNotAllowed
 		}
@@ -3788,6 +3792,7 @@ func (s *ParentPortalService) publicWallQuery(ctx context.Context, pc *ParentPor
 		Joins("INNER JOIN parent_tasks AS t ON t.id = c.task_id AND t.deleted_at IS NULL").
 		Joins("LEFT JOIN students AS st ON st.id = c.student_id AND st.deleted_at IS NULL").
 		Where("c.deleted_at IS NULL").
+		Where("c.withdrawn_at IS NULL").
 		Where("st.class_id = t.class_id").
 		Where("t.kindergarten_id = ? AND t.class_id = ?", pc.KindergartenID, pc.CurrentStudent.ClassID).
 		Where("t.allow_public = ? AND t.target_student_id = 0 AND t.status = 1", true).

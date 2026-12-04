@@ -183,6 +183,9 @@ describe('lockedFieldsForTask', () => {
     expect(lock.lockReason).toContain('学习关联')
     expect(lock.lockReason).toContain('提交要求')
     expect(lock.lockReason).toContain('补交开关')
+    expect(lock.lockReason).toContain('结构字段不可编辑')
+    expect(lock.lockReason).toContain('需重建活动')
+    expect(lock.lockReason).not.toContain('整组维护')
   })
 
   it('活动有提交：标题/学习关联也冻结，文案不能再说可改', () => {
@@ -192,6 +195,9 @@ describe('lockedFieldsForTask', () => {
     expect(lock.lockReason).toContain('冻结')
     expect(lock.lockReason).toContain('提交要求')
     expect(lock.lockReason).toContain('补交开关')
+    expect(lock.lockReason).toContain('结构字段不可编辑')
+    expect(lock.lockReason).toContain('需重建活动')
+    expect(lock.lockReason).not.toContain('整组维护')
     expect(lock.lockReason).not.toContain('只能修改标题')
   })
 })

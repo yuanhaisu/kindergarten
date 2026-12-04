@@ -4890,6 +4890,11 @@ func (s *TeacherPortalService) ReviewPublicCheckin(ctx context.Context, tc *Teac
 			}
 			return err
 		}
+		// 撤回提交只保留历史；即使残留 pending/approved 字段也不能重新批准。
+		// approve=false 仍可清理残留公开状态，保持“撤回永远可用”。
+		if approve && c.WithdrawnAt != nil {
+			return ErrTaskPublicStateConflict
+		}
 		// 提交者现在必须还在本班：公开墙要求「提交者班级 = 任务班级」，
 		// 孩子转班后批准只会得到一个永远不上墙的「已公开」状态。
 		//

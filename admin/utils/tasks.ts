@@ -240,13 +240,13 @@ export function lockedFieldsForTask(opts: {
       return {
         structureLocked: true,
         contentLocked: true,
-        lockReason: '活动已有提交，标题与学习关联已冻结；结构字段仍需整组维护，可改说明、提交要求、公开开关、补交开关与结束状态',
+        lockReason: '活动已有提交，标题与学习关联已冻结；结构字段不可编辑，需重建活动。可改说明、提交要求、公开开关、补交开关与结束状态',
       }
     }
     return {
       structureLocked: true,
       contentLocked: false,
-      lockReason: '活动结构字段需整组维护；标题、说明、提交要求、学习关联、公开开关与补交开关仍可修改',
+      lockReason: '活动结构字段不可编辑，需重建活动；标题、说明、提交要求、学习关联、公开开关与补交开关仍可修改',
     }
   }
   if (opts.submissionCount > 0) {

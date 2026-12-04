@@ -494,6 +494,8 @@ jobs:
             TestTaskCheckinC5T4TaskRulesShareCheckinSnapshot \
             TestTaskCheckinC5T4BusinessDateUsesFirstReadSnapshot \
             TestTaskCheckinC5T4OnceWithdrawnIsNotSubmitted \
+            TestTaskCheckinC5T4WithdrawnCannotRequestOrApprovePublic \
+            TestTaskCheckinC5T4WithdrawnStaysOutOfPublicReads \
             TestParentTaskCheckinHistoryErrorMapsReadConflicts; do
             if ! grep -q '"Action":"pass".*"Test":"'"$name"'"' /tmp/c5-t4-tests.json; then
               echo "::error::C5-T4 关键用例 $name 未执行或未通过"

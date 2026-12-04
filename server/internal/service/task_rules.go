@@ -779,6 +779,10 @@ func publicCheckinVisible(t *domain.ParentTask, c *domain.TaskCheckIn, submitter
 	if t.DeletedAt.Valid || c.DeletedAt.Valid {
 		return false
 	}
+	// 撤回内容只保留为历史，公开墙与所有 public_visible 派生都必须排除。
+	if c.WithdrawnAt != nil {
+		return false
+	}
 	if !t.AllowPublic || t.Status != 1 || t.TargetStudentID > 0 {
 		return false
 	}

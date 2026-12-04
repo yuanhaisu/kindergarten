@@ -1010,3 +1010,189 @@ func mustGetC5T4Task(t *testing.T, f *c5T1Fixture, taskID uint64) map[string]any
 	require.NoError(t, err)
 	return out
 }
+
+func TestTaskCheckinC5T4WithdrawnCannotRequestOrApprovePublic(t *testing.T) {
+	f := setupC5T4(t)
+	ctx := context.Background()
+	task := f.createTeacherTask(t, 0, nil, -1, 3)
+	out, err := f.svcP.CheckinTask(ctx, f.pc, task.ID, "撤回后不得重新公开", 0)
+	require.NoError(t, err)
+	checkinID := out["id"].(uint64)
+	_, err = f.svcP.WithdrawTaskCheckin(ctx, f.pc, checkinID, 1)
+	require.NoError(t, err)
+
+	// 复现审查场景：记录型任务撤回后，老师通过安全字段重新开启公开。
+	req := f.teacherInput(task)
+	allowPublic := true
+	req.AllowPublic = &allowPublic
+	require.NoError(t, f.svcT.UpdateTask(ctx, f.tc, task.ID, legacyTeacherUpdateInput(req)))
+
+	var withdrawn domain.TaskCheckIn
+	require.NoError(t, f.db.First(&withdrawn, checkinID).Error)
+	require.NotNil(t, withdrawn.WithdrawnAt)
+	assert.False(t, withdrawn.IsPublicRequested)
+
+	_, err = f.svcP.RequestPublicCheckin(ctx, f.pc, checkinID)
+	assert.ErrorIs(t, err, ErrTaskPublicNotAllowed, "已撤回提交不能重新送审")
+	afterRequest := f.reloadC5T4Checkin(t, checkinID)
+	assert.False(t, afterRequest.IsPublicRequested)
+	assert.Nil(t, afterRequest.PublicApprovedAt)
+	assert.NotNil(t, afterRequest.WithdrawnAt)
+
+	// 独立钉住审核入口：即使库里残留一条 withdrawn + pending 的脏状态，
+	// 老师也不能批准它；不能依赖申请入口先把状态挡住。
+	require.NoError(t, f.db.Model(&domain.TaskCheckIn{}).Where("id = ?", checkinID).Updates(map[string]any{
+		"is_public_requested":    true,
+		"public_scope_confirmed": false,
+		"public_approved_at":     nil,
+		"public_approved_by":     0,
+		"public_revoked_at":      nil,
+	}).Error)
+	_, err = f.svcT.ReviewPublicCheckin(ctx, f.tc, task.ID, checkinID, true, true)
+	assert.ErrorIs(t, err, ErrTaskPublicStateConflict, "已撤回提交不能被审核通过")
+	afterReview := f.reloadC5T4Checkin(t, checkinID)
+	assert.False(t, afterReview.PublicScopeConfirmed)
+	assert.Nil(t, afterReview.PublicApprovedAt)
+	assert.Zero(t, afterReview.PublicApprovedBy)
+	assert.NotNil(t, afterReview.WithdrawnAt)
+
+	// 权限边界仍优先于 withdrawn 判定：跨孩子 403、跨园 404、跨班老师 404。
+	otherChild := c5T4ParentCtx(testC5T1Parent, testC5T1ChildB)
+	_, err = f.svcP.RequestPublicCheckin(ctx, otherChild, checkinID)
+	assert.ErrorIs(t, err, ErrParentForbidden)
+	otherKG := c5T4ParentCtx(testC5T1Parent, testC5T1ChildA)
+	otherKG.KindergartenID = testC5T1KG + 1
+	_, err = f.svcP.RequestPublicCheckin(ctx, otherKG, checkinID)
+	assert.ErrorIs(t, err, ErrParentNotFound)
+	otherTeacher := &TeacherPortalContext{
+		UserID: testC5T1Teacher, KindergartenID: testC5T1KG, ClassID: testC5T1OtherClass,
+	}
+	_, err = f.svcT.ReviewPublicCheckin(ctx, otherTeacher, task.ID, checkinID, true, true)
+	assert.ErrorIs(t, err, ErrTeacherNotFound)
+}
+
+func TestTaskCheckinC5T4WithdrawnStaysOutOfPublicReads(t *testing.T) {
+	f := setupC5T4(t)
+	ctx := context.Background()
+	task := f.createTeacherTask(t, 0, nil, -1, 3)
+	out, err := f.svcP.CheckinTask(ctx, f.pc, task.ID, "撤回内容仅保留历史", 0)
+	require.NoError(t, err)
+	withdrawnID := out["id"].(uint64)
+	_, err = f.svcP.WithdrawTaskCheckin(ctx, f.pc, withdrawnID, 1)
+	require.NoError(t, err)
+
+	req := f.teacherInput(task)
+	allowPublic := true
+	req.AllowPublic = &allowPublic
+	require.NoError(t, f.svcT.UpdateTask(ctx, f.tc, task.ID, legacyTeacherUpdateInput(req)))
+
+	// 模拟撤回前已批准字段残留：公开墙与所有 public_visible 派生必须自行排除 withdrawn。
+	now := time.Now()
+	require.NoError(t, f.db.Model(&domain.TaskCheckIn{}).Where("id = ?", withdrawnID).Updates(map[string]any{
+		"is_public_requested":    true,
+		"public_scope_confirmed": true,
+		"public_approved_at":     now,
+		"public_approved_by":     testC5T1Teacher,
+		"public_revoked_at":      nil,
+	}).Error)
+
+	detail := mustGetC5T4Task(t, f, task.ID)
+	assert.False(t, detail["current_checkin"].(map[string]any)["public_visible"].(bool),
+		"家长详情不得把撤回内容标成墙上可见")
+
+	teacherOut, err := f.svcT.TaskCheckins(ctx, f.tc, task.ID, "all")
+	require.NoError(t, err)
+	var teacherItem map[string]any
+	for _, item := range teacherOut["list"].([]map[string]any) {
+		if item["id"] == withdrawnID {
+			teacherItem = item
+			break
+		}
+	}
+	require.NotNil(t, teacherItem, "老师列表必须保留 withdrawn 历史")
+	assert.False(t, teacherItem["public_visible"].(bool), "老师列表必须与公开墙同口径")
+
+	all, err := f.svcA.ListPublicCheckins(ctx, testC5T1KG, task.ID, "all",
+		pagination.Query{Page: 1, PageSize: 20})
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, all["total"], "withdrawn 历史仍保留在 status=all")
+	allItem := findC5T4PublicItem(t, all["list"].([]map[string]any), withdrawnID)
+	assert.False(t, allItem["public_visible"].(bool), "管理端历史条目的 public_visible 必须为 false")
+
+	publicOnly, err := f.svcA.ListPublicCheckins(ctx, testC5T1KG, task.ID, "public",
+		pagination.Query{Page: 1, PageSize: 20})
+	require.NoError(t, err)
+	assert.EqualValues(t, 0, publicOnly["total"], "管理端当前公开列表不得包含 withdrawn")
+
+	// 正常未撤回提交仍应能申请、批准并上墙，守住既有公开行为。
+	childB := c5T4ParentCtx(testC5T1Parent, testC5T1ChildB)
+	controlOut, err := f.svcP.CheckinTask(ctx, childB, task.ID, "正常公开内容", 0)
+	require.NoError(t, err)
+	controlID := controlOut["id"].(uint64)
+	_, err = f.svcP.RequestPublicCheckin(ctx, childB, controlID)
+	require.NoError(t, err)
+	_, err = f.svcT.ReviewPublicCheckin(ctx, f.tc, task.ID, controlID, true, true)
+	require.NoError(t, err)
+
+	wall, err := f.svcP.PublicWall(ctx, f.pc, 1, 50)
+	require.NoError(t, err)
+	wallIDs := c5T4PublicWallIDs(t, wall)
+	assert.Contains(t, wallIDs, controlID)
+	assert.NotContains(t, wallIDs, withdrawnID, "撤回内容不得重新出现在班级公开墙")
+
+	otherClass := c5T4ParentCtx(testC5T1Parent, testC5T1ChildA)
+	otherClass.CurrentStudent.ClassID = testC5T1OtherClass
+	otherWall, err := f.svcP.PublicWall(ctx, otherClass, 1, 50)
+	require.NoError(t, err)
+	assert.EqualValues(t, 0, otherWall["total"], "跨班公开墙不得泄漏本班内容")
+	otherKG := c5T4ParentCtx(testC5T1Parent, testC5T1ChildA)
+	otherKG.KindergartenID = testC5T1KG + 1
+	otherKGWall, err := f.svcP.PublicWall(ctx, otherKG, 1, 50)
+	require.NoError(t, err)
+	assert.EqualValues(t, 0, otherKGWall["total"], "跨园公开墙不得泄漏内容")
+
+	publicOnly, err = f.svcA.ListPublicCheckins(ctx, testC5T1KG, task.ID, "public",
+		pagination.Query{Page: 1, PageSize: 20})
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, publicOnly["total"], "当前公开列表只保留正常提交")
+	assert.Equal(t, controlID, publicOnly["list"].([]map[string]any)[0]["checkin_id"])
+
+	all, err = f.svcA.ListPublicCheckins(ctx, testC5T1KG, task.ID, "all",
+		pagination.Query{Page: 1, PageSize: 20})
+	require.NoError(t, err)
+	assert.EqualValues(t, 2, all["total"], "status=all 同时保留正常提交与 withdrawn 历史")
+	assert.False(t, findC5T4PublicItem(t, all["list"].([]map[string]any), withdrawnID)["public_visible"].(bool))
+	assert.True(t, findC5T4PublicItem(t, all["list"].([]map[string]any), controlID)["public_visible"].(bool))
+
+	_, err = f.svcA.ListPublicCheckins(ctx, testC5T1KG+1, task.ID, "all",
+		pagination.Query{Page: 1, PageSize: 20})
+	assert.ErrorIs(t, err, errTaskNotFound, "管理端跨园读取必须保持 404")
+}
+
+func (f *c5T1Fixture) reloadC5T4Checkin(t *testing.T, id uint64) domain.TaskCheckIn {
+	t.Helper()
+	var checkin domain.TaskCheckIn
+	require.NoError(t, f.db.First(&checkin, id).Error)
+	return checkin
+}
+
+func findC5T4PublicItem(t *testing.T, list []map[string]any, checkinID uint64) map[string]any {
+	t.Helper()
+	for _, item := range list {
+		if item["checkin_id"] == checkinID {
+			return item
+		}
+	}
+	t.Fatalf("checkin %d not found in public list", checkinID)
+	return nil
+}
+
+func c5T4PublicWallIDs(t *testing.T, out map[string]any) []uint64 {
+	t.Helper()
+	list := out["list"].([]map[string]any)
+	ids := make([]uint64, 0, len(list))
+	for _, item := range list {
+		ids = append(ids, item["checkin_id"].(uint64))
+	}
+	return ids
+}
