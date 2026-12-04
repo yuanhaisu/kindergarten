@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-03",
+  "generatedAt": "2026-12-04",
   "idScheme": {
     "page": "manifest page.id (P-xx)",
     "interaction": "I-<page-slug>-<NN>",
@@ -2447,7 +2447,8 @@
           "AC10",
           "AC11",
           "AC12",
-          "AC13"
+          "AC13",
+          "AC14"
         ],
         "tc": [
           "TC-TCH-TASK-008",
@@ -2458,7 +2459,13 @@
           "TC-TCH-TASK-013",
           "TC-NEW-TSK-0147",
           "TC-NEW-TSK-0148",
-          "TC-NEW-TSK-0152"
+          "TC-NEW-TSK-0152",
+          "TC-NEW-TSK-0128",
+          "TC-NEW-TSK-0198",
+          "TC-NEW-TSK-0199",
+          "TC-NEW-TSK-0200",
+          "TC-NEW-TSK-0202",
+          "TC-NEW-TSK-0203"
         ]
       }
     },
@@ -2482,7 +2489,7 @@
             "GET /teacher/tasks/:id/stats"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "C5-T5 后端已有；撤回排除且计入未提交",
           "ac": []
         },
         {
@@ -2502,7 +2509,7 @@
             "GET /teacher/tasks/:id/checkins"
           ],
           "status": "mapped",
-          "note": "已有",
+          "note": "C5-T5 后端已有；撤回条仅在全部列表展示痕迹",
           "ac": []
         },
         {
@@ -2562,6 +2569,16 @@
           "status": "mapped",
           "note": "已有",
           "ac": []
+        },
+        {
+          "id": "I-10-tasks-detail-11",
+          "action": "版本历史",
+          "api": [
+            "GET /teacher/tasks/:id/checkins/:checkin_id/history"
+          ],
+          "status": "mapped",
+          "note": "C5-T5 后端已有；跨班/跨园/不可见 404",
+          "ac": []
         }
       ],
       "acceptance": {
@@ -2577,7 +2594,8 @@
           "AC9",
           "AC10",
           "AC11",
-          "AC12"
+          "AC12",
+          "AC13"
         ],
         "tc": [
           "TC-TCH-TASK-011",
@@ -2602,7 +2620,19 @@
           "TC-NEW-TSK-0176",
           "TC-NEW-TSK-0177",
           "TC-NEW-TSK-0178",
-          "TC-NEW-TSK-0188"
+          "TC-NEW-TSK-0188",
+          "TC-NEW-TSK-0195",
+          "TC-NEW-TSK-0196",
+          "TC-NEW-TSK-0197",
+          "TC-NEW-TSK-0198",
+          "TC-NEW-TSK-0199",
+          "TC-NEW-TSK-0200",
+          "TC-NEW-TSK-0201",
+          "TC-NEW-TSK-0202",
+          "TC-NEW-TSK-0203",
+          "TC-NEW-TSK-0204",
+          "TC-NEW-TSK-0205",
+          "TC-NEW-TSK-0206"
         ]
       }
     },
@@ -2711,7 +2741,8 @@
           "TC-NEW-TSK-0164",
           "TC-NEW-TSK-0165",
           "TC-NEW-TSK-0166",
-          "TC-NEW-TSK-0167"
+          "TC-NEW-TSK-0167",
+          "TC-NEW-TSK-0198"
         ]
       }
     }

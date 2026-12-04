@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"sort"
 	"strings"
 	"time"
 
@@ -136,16 +137,49 @@ func (r *TaskRepo) CountParticipatingStudents(ctx context.Context, kindergartenI
 		// 个体任务的分母恒为 1，分子必须按学生去重：每日任务同一孩子提交多次时
 		// 数行会给 2/1（目前只靠比率封顶掩盖，原始计数就已经错了）。
 		err := r.db.WithContext(ctx).Table("task_check_ins AS c").
-			Where("c.task_id = ? AND c.deleted_at IS NULL AND c.student_id = ?", task.ID, task.TargetStudentID).
+			Where("c.task_id = ? AND c.deleted_at IS NULL AND c.withdrawn_at IS NULL AND c.student_id = ?", task.ID, task.TargetStudentID).
 			Distinct("c.student_id").
 			Count(&n).Error
 		return n, err
 	}
 	err := r.db.WithContext(ctx).Table("task_check_ins AS c").
 		Joins("INNER JOIN students AS s ON s.id = c.student_id AND s.deleted_at IS NULL AND s.status = 1").
-		Where("c.task_id = ? AND c.deleted_at IS NULL AND s.kindergarten_id = ? AND s.class_id = ?",
+		Where("c.task_id = ? AND c.deleted_at IS NULL AND c.withdrawn_at IS NULL AND s.kindergarten_id = ? AND s.class_id = ?",
 			task.ID, kindergartenID, task.ClassID).
 		Distinct("c.student_id").
+		Count(&n).Error
+	return n, err
+}
+
+// CountUnsubmittedStudents 按当前任务目标范围统计没有有效提交的孩子。
+// 撤回只保留历史，不算当前提交；转班/离班孩子不在当前班级分母里。
+func (r *TaskRepo) CountUnsubmittedStudents(ctx context.Context, kindergartenID uint64, task *domain.ParentTask) (int64, error) {
+	if task.TargetStudentID > 0 {
+		var active int64
+		if err := r.db.WithContext(ctx).Model(&domain.Student{}).
+			Where("id = ? AND kindergarten_id = ? AND class_id = ? AND deleted_at IS NULL AND status = ?",
+				task.TargetStudentID, kindergartenID, task.ClassID, 1).
+			Count(&active).Error; err != nil {
+			return 0, err
+		}
+		if active == 0 {
+			return 0, nil
+		}
+		var submitted int64
+		if err := r.db.WithContext(ctx).Model(&domain.TaskCheckIn{}).
+			Where("task_id = ? AND student_id = ? AND deleted_at IS NULL AND withdrawn_at IS NULL", task.ID, task.TargetStudentID).
+			Count(&submitted).Error; err != nil {
+			return 0, err
+		}
+		if submitted > 0 {
+			return 0, nil
+		}
+		return 1, nil
+	}
+	var n int64
+	err := r.db.WithContext(ctx).Model(&domain.Student{}).
+		Where("kindergarten_id = ? AND class_id = ? AND deleted_at IS NULL AND status = ?", kindergartenID, task.ClassID, 1).
+		Where("NOT EXISTS (SELECT 1 FROM task_check_ins c WHERE c.task_id = ? AND c.student_id = students.id AND c.deleted_at IS NULL AND c.withdrawn_at IS NULL)", task.ID).
 		Count(&n).Error
 	return n, err
 }
@@ -306,4 +340,62 @@ func (r *TaskRepo) ListLatestCheckInRevisions(
 		return revisions, 0, nil
 	}
 	return revisions, rows[0].TotalCount, nil
+}
+
+// ListLatestCheckInRevisionsBatch 一次窗口查询取整页提交的最近历史与总数。
+// checkinStudents 是已通过任务/园所可见性校验的提交→孩子边界，避免按提交 N+1。
+func (r *TaskRepo) ListLatestCheckInRevisionsBatch(
+	ctx context.Context,
+	kindergartenID, taskID uint64,
+	checkinStudents map[uint64]uint64,
+	limit int,
+) (map[uint64][]domain.TaskCheckInRevision, map[uint64]int64, error) {
+	items := make(map[uint64][]domain.TaskCheckInRevision, len(checkinStudents))
+	totals := make(map[uint64]int64, len(checkinStudents))
+	if kindergartenID == 0 || taskID == 0 || len(checkinStudents) == 0 {
+		return items, totals, nil
+	}
+	if limit < 1 {
+		limit = 1
+	}
+	checkinIDs := make([]uint64, 0, len(checkinStudents))
+	for checkinID := range checkinStudents {
+		checkinIDs = append(checkinIDs, checkinID)
+	}
+	sort.Slice(checkinIDs, func(i, j int) bool { return checkinIDs[i] < checkinIDs[j] })
+	pairs := make([]string, 0, len(checkinIDs))
+	args := []any{kindergartenID, taskID}
+	for _, checkinID := range checkinIDs {
+		studentID := checkinStudents[checkinID]
+		if checkinID == 0 || studentID == 0 {
+			return nil, nil, errors.New("task checkin revision batch identity is incomplete")
+		}
+		pairs = append(pairs, "(?, ?)")
+		args = append(args, checkinID, studentID)
+	}
+	args = append(args, limit)
+	var rows []struct {
+		domain.TaskCheckInRevision
+		TotalCount int64 `gorm:"column:total_count"`
+		RowNum     int64 `gorm:"column:row_num"`
+	}
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT * FROM (
+			SELECT r.*,
+				COUNT(*) OVER(PARTITION BY r.check_in_id) AS total_count,
+				ROW_NUMBER() OVER(PARTITION BY r.check_in_id ORDER BY r.version DESC) AS row_num
+			FROM task_checkin_revisions AS r
+			WHERE r.kindergarten_id = ? AND r.task_id = ? AND r.deleted_at IS NULL
+				AND (r.check_in_id, r.student_id) IN (`+strings.Join(pairs, ", ")+`)
+		) AS ranked
+		WHERE ranked.row_num <= ?
+		ORDER BY ranked.check_in_id ASC, ranked.version DESC`, args...).Scan(&rows).Error
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, row := range rows {
+		items[row.CheckInID] = append(items[row.CheckInID], row.TaskCheckInRevision)
+		totals[row.CheckInID] = row.TotalCount
+	}
+	return items, totals, nil
 }

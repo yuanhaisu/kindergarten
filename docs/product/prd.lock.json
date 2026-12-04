@@ -234,10 +234,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-09-tasks-index.md",
-        "hash": "f18ac70a5196b7bc2e2a82a69833148765657c961b0ed199d0dc3040c62a228c"
+        "hash": "f7978e32f43e961ec1db28d59763b66c869584daacd00cc89f46ec2374b2c878"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "77961a978db0398443ec55d2a3eb8e69473304decbce34860be033c389a22543"
+        "backend/api/api-teacher/09-class-and-tasks.md": "7ced7ae81301ab3039c30b56409e39bd7e84c904451d1382cd27da74dc0d77dd"
       },
       "states": [
         "default",
@@ -249,7 +249,7 @@
         "light"
       ],
       "reviewedAt": "2026-12-04",
-      "reason": "PR #284 review P1：withdrawn 公开边界与老师契约同步"
+      "reason": "C5-T5 #282 老师撤回统计与列表口径同步"
     },
     "parent/21-tasks": {
       "scope": "v1",
@@ -332,10 +332,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-10-tasks-detail.md",
-        "hash": "030d487fe86af23bfa51fb773dbb49f22fa19f4e005ff202630126a301011fac"
+        "hash": "a06502712cb8e7e5b3b142e42de79d248d3ca132b3d062372ed445e6d6ee3fc7"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "77961a978db0398443ec55d2a3eb8e69473304decbce34860be033c389a22543"
+        "backend/api/api-teacher/09-class-and-tasks.md": "7ced7ae81301ab3039c30b56409e39bd7e84c904451d1382cd27da74dc0d77dd"
       },
       "states": [
         "pending",
@@ -367,7 +367,7 @@
         "withdrawn"
       ],
       "reviewedAt": "2026-12-04",
-      "reason": "PR #284 review P1：withdrawn 公开边界与老师契约同步"
+      "reason": "C5-T5 #282 老师痕迹、统计与分页历史同步"
     },
     "teacher/10a-tasks-create": {
       "scope": "v1",
@@ -383,10 +383,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-10a-tasks-create.md",
-        "hash": "62e801ec1e2f6f1f89f112ab57ffbb9b371bf0826fc3e7ca4c81cd865691fd6c"
+        "hash": "0493c94b3abf69975eca63388702c6a7aeea332de157a200fd0bc6b3470e55df"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "77961a978db0398443ec55d2a3eb8e69473304decbce34860be033c389a22543"
+        "backend/api/api-teacher/09-class-and-tasks.md": "7ced7ae81301ab3039c30b56409e39bd7e84c904451d1382cd27da74dc0d77dd"
       },
       "states": [
         "default",
@@ -403,7 +403,7 @@
         "late"
       ],
       "reviewedAt": "2026-12-04",
-      "reason": "PR #284 review P1：withdrawn 公开边界与老师契约同步"
+      "reason": "C5-T5 #282 submission_count 排除撤回口径同步"
     },
     "teacher/01-growth-create": {
       "scope": "v1",

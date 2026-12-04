@@ -44,11 +44,12 @@
 | 未提交 | 人数 | `11 人` | `stats.unsubmitted_count` / participants | 部分；拆 `[GAP]` |
 | 队列 | 本周期/旧周期 | `3 条 / 2 条` | `checkins?status=pending` + 日期 | 部分；分组需 `period_start/end` |
 | 队列 | 孩子/家长/时间 | `乐乐 / 乐乐妈妈 / 今天 08:10` | `checkins[].student_name/parent_name/created_at` | 已有 |
-| 队列 | 家长已修改 | `家长已修改` | `checkin.updated_at` / 版本 | 部分；C5-T2 已提供版本底座，HTTP/UI 后续 |
-| 队列 | 家长已撤回痕迹 | `家长已撤回` | `checkin.withdrawn_at` / 历史 | 部分；C5-T2 已提供撤回字段与历史底座 |
+| 队列 | 家长已修改 | `家长已修改` | `checkin.updated_at` / `version` / `history_summary` | C5-T5 后端已有；UI 不在 #282 范围 |
+| 队列 | 家长已撤回痕迹 | `家长已撤回` | `checkin.withdrawn_at` / `history_summary` | C5-T5 后端已有；UI 不在 #282 范围 |
 | 提交 | 文字/照片 | 家长提交内容 | `checkins[].content/media_url` | 已有 |
 | 回应 | 贴纸/文字 | 4 选 1 贴纸 + 100 字 | `POST response` | 已有 |
 | 补充 | 补充条数 | `补充 1 条` | `supplements[]` | 已有 |
+| 历史 | 分页版本历史 | `版本 1…N` | `GET /teacher/tasks/:id/checkins/:checkin_id/history` | C5-T5 后端已有；UI 不在 #282 范围 |
 | 未提交 | 未绑定/转班 | `未提交 8 · 未绑定 3` / `另 1 位已转班` | `participants` / stats | 部分；拆 `[GAP]` |
 | 分享 | 截止行 | `截止 11月23日 · 老师会看到` | `share-card` + 任务字段 | 已有 |
 
@@ -100,11 +101,11 @@
 
 1. **三统计口径**：参与按当前在读孩子（17/28），已转班 1 位只做脚注；待回应/已回应按提交级（10/15）；三个数不相加。
 2. **未提交不能减法**：当前在读未提交 11 = 8 未提交 + 3 未绑定；已转班单独列出，不提醒；不能用 `28 − 18` 反推。
-3. **待回应分组**：本周期（11月20日）与旧周期分开；批量只处理本周期，旧周期逐条回应；家长撤回的提交不进队列/统计。
+3. **待回应分组**：本周期（11月20日）与旧周期分开；批量只处理本周期，旧周期逐条回应；家长撤回的提交不进 pending/responded 队列，也不计 submission/participant/pending/responded，撤回孩子计入当前未提交。
 4. **内部已阅**：打开提交自动写，仅私有分诊；不产生可见「已阅/已读」，不改变待回应/已回应/完成判定。**2026-11-29 决定：按设计，内部已阅仍计入待回应；契约 delta `pending_responses` 只按 `response_id=0`。**
 5. **回应即关闭**：单条回应写 `response_id`；第二条返回 409；补充回应是独立记录，不改变主回应。
 6. **批量只关本周期**：旧周期不提供勾选点；部分失败不写入、不关闭，可重试。
-7. **家长已修改**：旧回应保留为历史；当前回应为空，需重新回应；统计仍含该条。
+7. **家长已修改**：旧回应保留为历史；当前回应为空，需重新回应；统计仍含该条且只计一次。重新回应后当前补充回应从空开始，旧补充只在历史中展示。
 8. **v1 不手动结束/撤回/提醒**：任务到期自动结束；B/C sheet 仅参考。
 9. **A 页面不出现 public/star/points/草稿/星星**；不出现「老师已阅」。
 
@@ -113,26 +114,26 @@
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
 | 任务详情 | `GET /teacher/tasks/:id` | 任务字段 + `requirements` | 已有 |
-| 统计 | `GET /teacher/tasks/:id/stats` | `total_students,participant_count,responded_count,pending_count,unsubmitted_count` | 部分 |
+| 统计 | `GET /teacher/tasks/:id/stats` | `total_students,participant_count,responded_count,pending_count,unsubmitted_count` | C5-T5 后端已有；撤回排除且计入未提交 |
 | 未提交名单 | `GET /teacher/tasks/:id/participants?status=unsubmitted` | 幼儿/绑定/转班 | 部分 |
-| 待回应/已回应 | `GET /teacher/tasks/:id/checkins?status=pending|responded` | 提交字段 | 已有 |
+| 待回应/已回应 | `GET /teacher/tasks/:id/checkins?status=pending|responded` | `updated_at,version,withdrawn_at,history_summary,history_total` | C5-T5 后端已有；撤回条仅在全部列表展示痕迹 |
 | 单条回应 | `POST /teacher/tasks/:id/checkins/:checkin_id/response` | `ritual,sticker_key,content` | 已有 |
 | 批量回应 | `POST /teacher/tasks/:id/checkins/batch-response` | `checkin_ids,response` | 已有 |
 | 标记已阅 | `POST /teacher/tasks/:id/checkins/:checkin_id/read` | `teacher_read_at` | 与设计口径冲突（已决定按设计） |
 | 补充回应 | `POST .../response/supplement` | `sticker_key,content` | 已有 |
 | 结束任务 | `POST /teacher/tasks/:id/end` | `status=0` | B/C 不使用 |
 | 分享卡 | `GET /teacher/tasks/:id/share-card` | `page/scene` | 已有 |
+| 版本历史 | `GET /teacher/tasks/:id/checkins/:checkin_id/history` | `items,total,page,page_size`；旧主/补充快照与操作者 | C5-T5 后端已有；跨班/跨园/不可见 404 |
 
 **缺口**：
 
 - **已决定（2026-11-29）**：内部已阅仍计入待回应；契约 `pending_responses` 只按 `response_id=0`，`teacher_read_at` 不参与扣减。
 - **已决定（2026-11-29）**：补 `transferred_count` / `current_participant_count`，让统计显示 17/28 + 另 1 位转班。
 - **已决定（2026-11-29）**：补 `unsubmitted_only` / `unbound_count`，让未提交显示 8 + 3。
-- `[GAP]` **家长已修改 HTTP/UI**：C5-T2 已提供 `version` 与历史快照底座；checkins 契约尚未返回版本/修改标记，需后续切片对接。
-- `[GAP]` **家长已撤回 HTTP/UI 与统计**：C5-T2 已提供 `withdrawn_at` 与历史底座；统计排除、队列痕迹和 HTTP 字段由后续切片实现。
+- **C5-T5 已落地（#282，后端）**：checkins 返回 `updated_at/version/withdrawn_at/history_summary/history_total`；pending/responded 队列排除撤回，全部列表保留痕迹；老师分页历史 HTTP 已实现，跨班/跨园/不可见 404。UI 不在 #282 范围（TC-NEW-TSK-0195–0197）。
 - **C5-T1 已落地（#278）**：编辑冻结后端已拒绝标题/学习关联/频率/日期/目标幼儿修改，说明/要求/公开/补交仍可改；管理端 `status=0` 优先于补交。老师结构编辑与家长首次提交通过任务行锁串行化，首条提交落地后结构编辑必须拒绝；周期汇总回应在任务行锁内重算周期，管理端结束/切补交开关并发时不沿用旧周期（TC-NEW-TSK-0148/0149/0150/0154/0158）。
-- **C5-T2 底座已落地（#279）**：提交版本/撤回字段、append-only 历史、当时主回应/补充回应快照、存量回填与家长/老师权限原语已落地；老师统计排除撤回、HTTP 历史接口与 UI 由后续切片实现（TC-NEW-TSK-0168–0177）。
-- **C5-T3 写保护已落地（#280）**：老师单条、批量与补充回应拒绝 withdrawn；混合批量只回应有效提交，当前周期仅撤回提交返回 409。当前补充回应只保留严格晚于当前主回应 id 的关系，旧补充仅在 revision 历史中展示。老师统计、队列痕迹与历史 HTTP/UI 仍由 T5 负责（TC-NEW-TSK-0188）。
+- **C5-T2 底座已落地（#279）**：提交版本/撤回字段、append-only 历史、当时主回应/补充回应快照、存量回填与家长/老师权限原语已落地；老师统计与历史 HTTP 由 C5-T5 收口（TC-NEW-TSK-0168–0177）。
+- **C5-T3 写保护已落地（#280）**：老师单条、批量与补充回应拒绝 withdrawn；混合批量只回应有效提交，当前周期仅撤回提交返回 409。当前补充回应只保留严格晚于当前主回应 id 的关系，旧补充仅在 revision 历史中展示（TC-NEW-TSK-0188）。
 - `[TBC]` **批量部分失败**：契约需返回逐条失败信息；设计用确定性样本。
 - `[TBC]` **B/C 撤回**：契约无独立撤回端点；设计只作参考。
 - `[TBC]` **分享卡字段**：`share-card` 响应与设计封面/二维码/截止行映射需核对。
@@ -152,13 +153,14 @@
 - [ ] AC10：B/C 入口默认隐藏；深链显示横幅；v1 无手动结束/撤回/提醒。
 - [ ] AC11：编辑 → 10a；无提交 edit，有提交 edit-locked（25 份）。
 - [ ] AC12：无 public/star/points/草稿；无「老师已阅」。
+- [ ] AC13：后端统计排除撤回且撤回孩子计入未提交；修改只计一条并回到待回应；老师历史分页可读旧主/补充快照，跨班/跨园/不可见拒绝。
 
 ## 10. 待决 / TBC
 
 | 编号 | 问题 | 影响 | 建议 |
 |---|---|---|---|
-| Q1 | 家长修改标记 | 队列/历史 | 契约补 `checkin.updated_at` / version |
-| Q2 | 家长撤回痕迹 | 统计/队列 | 契约补撤回状态或 trace |
+| Q1 | 家长修改标记 | 队列/历史 | **C5-T5 后端已决定**：`updated_at/version/history_summary/history_total`；UI 后续 |
+| Q2 | 家长撤回痕迹 | 统计/队列 | **C5-T5 后端已决定**：`withdrawn_at` + 全部列表痕迹 + 分页历史；UI 后续 |
 | Q3 | 编辑冻结 | 10a 一致性 | **已决定（C5-T1）**：后端已冻结五项，UI 锁定态后续切片 |
 | Q4 | 批量部分失败 | 重试 | 契约返回逐条结果 |
 | Q5 | 分享卡字段 | 分享 | 对齐 share-card |

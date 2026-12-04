@@ -12,6 +12,7 @@ import (
 	"kindergarten-server/internal/middleware"
 	"kindergarten-server/internal/service"
 	"kindergarten-server/pkg/log"
+	"kindergarten-server/pkg/pagination"
 	"kindergarten-server/pkg/response"
 )
 
@@ -1339,6 +1340,45 @@ func (h *Handler) TeacherTaskCheckins(c *gin.Context) {
 	data, err := h.teacherPortalSvc.TaskCheckins(c.Request.Context(), tc, id, c.Query("status"))
 	if err != nil {
 		teacherPortalErr(c, err, "获取任务打卡失败")
+		return
+	}
+	response.OK(c, data)
+}
+
+func teacherTaskCheckinHistoryErr(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, service.ErrTeacherNotFound):
+		response.ErrNotFound(c, "提交或任务不存在")
+	case errors.Is(err, service.ErrTeacherForbidden):
+		response.ErrForbidden(c, "无权查看该提交历史")
+	case errors.Is(err, service.ErrTeacherInvalidParams):
+		response.ErrValidation(c, "请求参数无效")
+	default:
+		log.L(c.Request.Context()).Error("teacher task checkin history read failed", "err", err)
+		response.ErrInternal(c, "获取提交历史失败")
+	}
+}
+
+func (h *Handler) TeacherTaskCheckinHistory(c *gin.Context) {
+	tc, ok := h.teacherPortalContext(c)
+	if !ok {
+		return
+	}
+	taskID, ok := teacherPortalID(c)
+	if !ok {
+		return
+	}
+	checkinID, err := strconv.ParseUint(c.Param("checkin_id"), 10, 64)
+	if err != nil || checkinID == 0 {
+		response.ErrValidation(c, "无效的提交 ID")
+		return
+	}
+	page, pageSize := teacherPortalPage(c)
+	data, err := h.teacherPortalSvc.ListCheckinRevisionHistory(c.Request.Context(), tc, taskID, checkinID, pagination.Query{
+		Page: page, PageSize: pageSize,
+	})
+	if err != nil {
+		teacherTaskCheckinHistoryErr(c, err)
 		return
 	}
 	response.OK(c, data)
