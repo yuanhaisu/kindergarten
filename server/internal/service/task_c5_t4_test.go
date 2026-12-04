@@ -766,3 +766,146 @@ func TestTaskCheckinC5T4HistoryPaginationUsesOneSnapshot(t *testing.T) {
 	assert.EqualValues(t, 2, after.Total)
 	assert.Len(t, after.Items, 2)
 }
+
+func TestTaskCheckinC5T4TaskRulesShareCheckinSnapshot(t *testing.T) {
+	for _, surface := range []string{"list", "detail"} {
+		t.Run(surface, func(t *testing.T) {
+			f := setupC5T4(t)
+			ctx := context.Background()
+			task := f.createTeacherTask(t, 0, nil, -2, -1)
+			require.False(t, task.AllowLateSubmission)
+
+			readTask := func() (map[string]any, error) {
+				if surface == "detail" {
+					return f.svcP.GetTask(ctx, f.pc, task.ID)
+				}
+				page, err := f.svcP.ListTasksFiltered(ctx, f.pc, ParentTaskListFilter{Scope: "all"}, 1, 50)
+				if err != nil {
+					return nil, err
+				}
+				for _, item := range page["list"].([]map[string]any) {
+					if item["id"] == task.ID {
+						return item, nil
+					}
+				}
+				return nil, fmt.Errorf("task %d not found", task.ID)
+			}
+
+			atTaskRead := make(chan struct{})
+			release := make(chan struct{})
+			released := false
+			defer func() {
+				if !released {
+					close(release)
+				}
+			}()
+			var blocked atomic.Bool
+			const callbackName = "test:c5_t4_pause_task_rule_read"
+			require.NoError(t, f.db.Callback().Query().After("gorm:query").Register(callbackName, func(tx *gorm.DB) {
+				sql := tx.Statement.SQL.String()
+				if tx.Statement.Table == "parent_tasks" && strings.HasPrefix(sql, "SELECT * FROM `parent_tasks`") && blocked.CompareAndSwap(false, true) {
+					close(atTaskRead)
+					<-release
+				}
+			}))
+			t.Cleanup(func() { _ = f.db.Callback().Query().Remove(callbackName) })
+
+			type readResult struct {
+				item map[string]any
+				err  error
+			}
+			done := make(chan readResult, 1)
+			go func() {
+				item, err := readTask()
+				done <- readResult{item: item, err: err}
+			}()
+			select {
+			case <-atTaskRead:
+			case result := <-done:
+				t.Fatalf("读取在形成任务规则竞态前返回: %v", result.err)
+			case <-time.After(5 * time.Second):
+				t.Fatal("读取未进入任务行查询")
+			}
+
+			require.NoError(t, f.db.Model(&domain.ParentTask{}).Where("id = ?", task.ID).
+				Update("allow_late_submission", true).Error)
+			checkinOut, err := f.svcP.CheckinTask(ctx, f.pc, task.ID, "开启补交后的新提交", 0)
+			require.NoError(t, err)
+			checkinID := checkinOut["id"].(uint64)
+			close(release)
+			released = true
+			result := <-done
+			require.NoError(t, result.err)
+
+			require.Nil(t, result.item["current_checkin"], "旧任务规则快照不得混入之后提交的新记录")
+			assert.False(t, result.item["checked_in_today"].(bool))
+			assert.False(t, result.item["submitted_current_period"].(bool))
+			assert.False(t, result.item["can_modify"].(bool))
+			assert.False(t, result.item["can_withdraw"].(bool))
+			assert.EqualValues(t, 0, result.item["status"])
+			assert.Equal(t, false, result.item["allow_late_submission"])
+			if surface == "list" {
+				assert.EqualValues(t, 0, result.item["checkin_count"])
+			}
+
+			var persisted domain.TaskCheckIn
+			require.NoError(t, f.db.First(&persisted, checkinID).Error)
+			assert.Equal(t, "开启补交后的新提交", persisted.Content, "并发提交必须已落库，回归用例不能是空窗口")
+			var persistedTask domain.ParentTask
+			require.NoError(t, f.db.First(&persistedTask, task.ID).Error)
+			assert.True(t, persistedTask.AllowLateSubmission, "并发规则修改必须已提交")
+
+			after, err := readTask()
+			require.NoError(t, err)
+			assert.Equal(t, true, after["allow_late_submission"])
+			assert.EqualValues(t, 1, after["status"])
+			assert.True(t, after["checked_in_today"].(bool))
+			assert.True(t, after["submitted_current_period"].(bool))
+			assert.True(t, after["can_modify"].(bool))
+			assert.True(t, after["can_withdraw"].(bool))
+			if surface == "list" {
+				assert.EqualValues(t, 1, after["checkin_count"])
+			}
+			current := after["current_checkin"].(map[string]any)
+			assert.Equal(t, checkinID, current["id"])
+			assert.False(t, current["withdrawn"].(bool))
+		})
+	}
+}
+
+func TestTaskCheckinC5T4OnceWithdrawnIsNotSubmitted(t *testing.T) {
+	f := setupC5T4(t)
+	ctx := context.Background()
+	task := f.createTeacherTask(t, 0, nil, -1, 3)
+	require.NoError(t, f.db.Model(&domain.ParentTask{}).Where("id = ?", task.ID).
+		Update("frequency", domain.TaskFrequencyOnce).Error)
+	out, err := f.svcP.CheckinTask(ctx, f.pc, task.ID, "一次性任务待撤回", 0)
+	require.NoError(t, err)
+	checkinID := out["id"].(uint64)
+	_, err = f.svcP.WithdrawTaskCheckin(ctx, f.pc, checkinID, 1)
+	require.NoError(t, err)
+
+	var persisted domain.TaskCheckIn
+	require.NoError(t, f.db.First(&persisted, checkinID).Error)
+	assert.False(t, persisted.DeletedAt.Valid, "撤回不是软删，once 必须显式排除 withdrawn 行")
+	assert.NotNil(t, persisted.WithdrawnAt)
+
+	for name, item := range map[string]map[string]any{
+		"list":   c5T4ListTask(t, f, task.ID),
+		"detail": mustGetC5T4Task(t, f, task.ID),
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.False(t, item["checked_in_today"].(bool))
+			assert.False(t, item["submitted_current_period"].(bool))
+			assert.False(t, item["responded"].(bool))
+			assert.True(t, item["current_checkin"].(map[string]any)["withdrawn"].(bool))
+		})
+	}
+}
+
+func mustGetC5T4Task(t *testing.T, f *c5T1Fixture, taskID uint64) map[string]any {
+	t.Helper()
+	out, err := f.svcP.GetTask(context.Background(), f.pc, taskID)
+	require.NoError(t, err)
+	return out
+}
