@@ -925,7 +925,7 @@
 | TC-NEW-TSK-0191 | 撤回/重交后当前读状态 | P0 | FUNC | ✅ `TestTaskCheckinC5T4WithdrawnAndResubmittedReadState` / `TestTaskCheckinC5T4WithdrawReadSnapshotIsConsistent` / `TestTaskCheckinC5T4OnceWithdrawnIsNotSubmitted`：撤回三项布尔 false、不恢复修改/撤回入口、旧主/补充仅历史快照；重交版本递增且当前回应从空开始；daily/weekly/once 的周期提交与 current_checkin 同快照，撤回竞态不返回矛盾状态；once 撤回行仍保留但明确不计入已提交 |
 | TC-NEW-TSK-0192 | 家长版本历史分页与快照 | P0 | FUNC | ✅ `TestTaskCheckinC5T4HistoryPaginationSnapshotsAndPermissions`：版本升序分页、total、旧主/补充快照、家长操作者仅“我/另一位家长” |
 | TC-NEW-TSK-0193 | 家长版本历史权限与 HTTP 映射 | P0 | SEC | ✅ `TestTaskCheckinC5T4HistoryPaginationSnapshotsAndPermissions` / `TestParentTaskCheckinHistoryErrorMapsReadConflicts`：跨孩子 403，跨园/转班/不可见 404；新 GET 路由注册 |
-| TC-NEW-TSK-0194 | 家长详情无 N+1 与 CI 真库门禁 | P0 | FUNC | ✅ `TestParentTaskDetailTeacherNicknameNoNPlusOne` 保持 10 次常数查询；`TestTaskCheckinC5T4TaskRulesShareCheckinSnapshot` 用真实 MySQL 竞态钉住任务规则、业务时间与提交同快照；CI 新增 C5-T4 selector，skip/零测试/关键用例缺失均失败 |
+| TC-NEW-TSK-0194 | 家长详情无 N+1 与 CI 真库门禁 | P0 | FUNC | ✅ `TestParentTaskDetailTeacherNicknameNoNPlusOne` 保持 10 次常数查询；`TestTaskCheckinC5T4TaskRulesShareCheckinSnapshot` / `TestTaskCheckinC5T4BusinessDateUsesFirstReadSnapshot` 用真实 MySQL 竞态钉住任务规则、业务日期与提交同快照（含首个一致性读前跨午夜）；CI 新增 C5-T4 selector，skip/零测试/关键用例缺失均失败 |
 
 ## 班级相册（ALB）— 老师端班级相册
 

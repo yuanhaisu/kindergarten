@@ -68,6 +68,8 @@ type ParentPortalService struct {
 	leave *repository.LeaveRepo
 	// points 同理：积分查询统一走 PointRepo，与 admin 侧共用同一批聚合 SQL。
 	points *repository.PointRepo
+	// taskClock 只用于任务读侧，便于验证业务日期与 RR 首个一致性读的边界。
+	taskClock func() time.Time
 }
 
 func NewParentPortalService(
@@ -80,7 +82,7 @@ func NewParentPortalService(
 	calendar *repository.CalendarRepo,
 	notice *repository.NoticeRepo,
 ) *ParentPortalService {
-	return &ParentPortalService{db: db, parents: parents, roles: roles, students: students, classes: classes, pickup: pickup, calendar: calendar, notice: notice, leave: repository.NewLeaveRepo(db), points: repository.NewPointRepo(db)}
+	return &ParentPortalService{db: db, parents: parents, roles: roles, students: students, classes: classes, pickup: pickup, calendar: calendar, notice: notice, leave: repository.NewLeaveRepo(db), points: repository.NewPointRepo(db), taskClock: time.Now}
 }
 
 func (s *ParentPortalService) ResolveContext(ctx context.Context, userID, kindergartenID uint64, studentID *uint64) (*ParentPortalContext, error) {
@@ -2750,6 +2752,22 @@ func (s *ParentPortalService) GetGrowthReport(ctx context.Context, pc *ParentPor
 
 // ==================== Tasks ====================
 
+func (s *ParentPortalService) taskReadNow() time.Time {
+	clock := s.taskClock
+	if clock == nil {
+		clock = time.Now
+	}
+	return clock().In(shanghaiLoc())
+}
+
+// establishTaskReadSnapshot 用作用域内的一次一致性读固定 RR 读视图。
+// 列表必须先知道 today 才能构造过滤条件，因此不能把 now 移到首个业务查询之后。
+func establishTaskReadSnapshot(ctx context.Context, tx *gorm.DB, pc *ParentPortalContext) error {
+	var anchor []uint64
+	return taskScopeQuery(tx.Model(&domain.ParentTask{}), pc).
+		Limit(1).Pluck("parent_tasks.id", &anchor).Error
+}
+
 // taskScopeWhere 是家长端任务可见性的唯一实现点：班级任务按当前孩子所在班级，
 // 个体任务只按目标孩子。拆成纯函数便于钉住条件形状（执行结果由集成验证承担）。
 func taskScopeWhere(pc *ParentPortalContext) (string, []any) {
@@ -2967,9 +2985,11 @@ func (s *ParentPortalService) ListTasksFiltered(
 		return nil, tx.Error
 	}
 	defer func() { _ = tx.Rollback() }()
-	// 任务规则、业务时间与提交必须属于同一读视图；否则管理员改规则后产生的新提交
-	// 可能混入旧任务行计算出的周期，返回任何单一数据库状态都不存在的组合。
-	now := time.Now().In(shanghaiLoc())
+	// 先建立 RR 读视图，再采样业务时间；否则跨午夜时旧日期可能过滤掉新快照中的提交。
+	if err := establishTaskReadSnapshot(ctx, tx, pc); err != nil {
+		return nil, err
+	}
+	now := s.taskReadNow()
 	today := now.Format("2006-01-02")
 	scope := normalizeParentTaskScope(filter.Scope)
 	q := taskScopeQuery(tx.Model(&domain.ParentTask{}), pc)
@@ -3071,8 +3091,7 @@ func (s *ParentPortalService) GetTask(ctx context.Context, pc *ParentPortalConte
 		return nil, tx.Error
 	}
 	defer func() { _ = tx.Rollback() }()
-	// 与列表相同：先在同一 RR 事务内采样业务时间并读取任务行，再读取提交与回应。
-	now := time.Now().In(shanghaiLoc())
+	// 任务行查询就是首个一致性读；读视图建立后再采样业务时间，避免跨午夜混用日期。
 	var t domain.ParentTask
 	if err := taskScopeQuery(tx, pc).Preload("Creator").Where("id = ?", id).First(&t).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -3080,6 +3099,7 @@ func (s *ParentPortalService) GetTask(ctx context.Context, pc *ParentPortalConte
 		}
 		return nil, err
 	}
+	now := s.taskReadNow()
 	// 已结束/未开始的任务同样要能打开详情：家长在「全部」里回看老师和自己的记录。
 	// 可见范围（班级/个体孩子/园所/软删）已由 taskScopeQuery 收敛，不再按日期拒绝。
 	snapshot, err := readTaskCheckinSnapshotInTx(ctx, tx, &t, pc.CurrentStudent.ID, now)
