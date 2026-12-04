@@ -268,7 +268,7 @@
         "hash": "444e8f48e7d00c86d98df3fa42882ee4ca73f4f8ff37b31df1ee60cc034514b9"
       },
       "contracts": {
-        "backend/api/api-parent/06-task.md": "16b36f4eacf8c1afa1ed04c74715a2bbbc5d239cfbb17985f38f34874c875093"
+        "backend/api/api-parent/06-task.md": "d16ec576a055c046466b625fc7c73d3ec77bb87271987b8a679438bc1ecd1321"
       },
       "states": [
         "default",
@@ -277,7 +277,7 @@
         "duoduo"
       ],
       "reviewedAt": "2026-12-04",
-      "reason": "PR #284 review fix: business_date 与首次提交时间口径"
+      "reason": "C5-T6a P2：current_checkin 增加 response_id 当前主回应归属"
     },
     "parent/22-tasks-detail": {
       "scope": "v1",
@@ -296,7 +296,7 @@
         "hash": "366d6d31a4598a9e21abc9caca718342fb255405057f9a92a82076999083fc07"
       },
       "contracts": {
-        "backend/api/api-parent/06-task.md": "16b36f4eacf8c1afa1ed04c74715a2bbbc5d239cfbb17985f38f34874c875093"
+        "backend/api/api-parent/06-task.md": "d16ec576a055c046466b625fc7c73d3ec77bb87271987b8a679438bc1ecd1321"
       },
       "states": [
         "default",
@@ -316,7 +316,7 @@
         "late-waiting"
       ],
       "reviewedAt": "2026-12-04",
-      "reason": "PR #284 review fix: 请求代际、历史快照与 business_date 口径"
+      "reason": "C5-T6a P2：详情按 response_id 与版本时序隔离当前回应"
     },
     "teacher/10-tasks-detail": {
       "scope": "v1",

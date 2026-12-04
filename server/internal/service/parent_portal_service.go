@@ -2881,6 +2881,7 @@ func taskCurrentCheckinSummary(checkin *domain.TaskCheckIn) map[string]any {
 		"created_at":   checkin.CreatedAt.UTC().Format(time.RFC3339),
 		"updated_at":   checkin.UpdatedAt.UTC().Format(time.RFC3339),
 		"version":      checkin.Version,
+		"response_id":  checkin.ResponseID,
 		"withdrawn":    checkin.WithdrawnAt != nil,
 		"withdrawn_at": withdrawnAt,
 	}

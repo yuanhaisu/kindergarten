@@ -24,6 +24,7 @@ import {
   submissionError,
   submissionTimestamp,
   taskDetailDisplayState,
+  taskDetailLoadErrorDecision,
   taskListDisplayState,
   taskWaitingHelper,
   shouldShowHistory,
@@ -249,9 +250,10 @@ test("legacy 音频不渲染为图片，也不预填到重交表单", () => {
   }), { content: "保留文字", media_file_id: 0, version: 2 })
 })
 
-test("旧周期回应不隐藏当前版本历史，也不冒充当前回应", () => {
+test("旧周期回应即使晚于当前版本创建，也不能冒充当前回应", () => {
   const oldResponse = { id: 10, ritual: "sticker", created_at: "2026-12-01T01:00:00Z" }
-  const currentResponse = { id: 11, ritual: "sticker", created_at: "2026-12-04T01:10:00Z", supplements: [] }
+  const currentResponse = { id: 12, ritual: "sticker", created_at: "2026-12-04T01:05:00Z", supplements: [] }
+  const lateOldResponse = { id: 11, ritual: "sticker", created_at: "2026-12-04T01:10:00Z", supplements: [] }
   const waitingTask = {
     ...baseTask,
     submitted_current_period: true,
@@ -261,16 +263,56 @@ test("旧周期回应不隐藏当前版本历史，也不冒充当前回应", ()
       date: "2026-12-04",
       created_at: "2026-12-04T01:00:00Z",
       updated_at: "2026-12-04T01:00:00Z",
-      version: 1
+      version: 2,
+      response_id: 0
     }
   }
   assert.deepEqual(currentTaskResponses(waitingTask, [oldResponse]), [])
   assert.equal(shouldShowHistory(2, waitingTask), true)
 
-  const respondedTask = { ...waitingTask, responded: true }
-  assert.deepEqual(currentTaskResponses(respondedTask, [oldResponse, currentResponse]), [currentResponse])
+  const respondedTask = { ...waitingTask, responded: true, current_checkin: { ...waitingTask.current_checkin, response_id: 12 } }
+  assert.deepEqual(currentTaskResponses(respondedTask, [oldResponse, currentResponse, lateOldResponse]), [currentResponse])
   assert.equal(shouldShowHistory(2, respondedTask), false)
   assert.equal(shouldShowHistory(1, respondedTask), false)
+})
+
+test("当前回应缺少归属或早于当前版本时按失败关闭，不回退时间猜测", () => {
+  const currentResponse = { id: 12, ritual: "sticker", created_at: "2026-12-04T01:05:00Z", supplements: [] }
+  const task = {
+    ...baseTask,
+    submitted_current_period: true,
+    responded: true,
+    history_summary: [{ version: 2, response_id: 12, response_snapshot: { id: 12 } }],
+    current_checkin: {
+      id: 20,
+      date: "2026-12-04",
+      created_at: "2026-12-04T01:00:00Z",
+      updated_at: "2026-12-04T01:00:00Z",
+      version: 2
+    }
+  }
+  assert.deepEqual(currentTaskResponses(task, [currentResponse]), [])
+
+  const staleResponse = { ...currentResponse, created_at: "2026-12-04T00:59:00Z" }
+  assert.deepEqual(currentTaskResponses({
+    ...task,
+    current_checkin: { ...task.current_checkin, response_id: 12 }
+  }, [staleResponse]), [])
+})
+
+test("详情刷新失败只保留同孩子草稿，切孩子或任务消失仍清空", () => {
+  const sameChild = {
+    keepView: true,
+    preserveForm: true,
+    hasDetail: true,
+    hasChild: true,
+    sameChild: true
+  }
+  assert.deepEqual(taskDetailLoadErrorDecision(sameChild), { preserveForm: true, clearDetail: false })
+  assert.deepEqual(taskDetailLoadErrorDecision({ ...sameChild, sameChild: false }), { preserveForm: false, clearDetail: true })
+  assert.deepEqual(taskDetailLoadErrorDecision({ ...sameChild, preserveForm: false }), { preserveForm: false, clearDetail: true })
+  assert.deepEqual(taskDetailLoadErrorDecision({ ...sameChild, missing: true }), { preserveForm: false, clearDetail: true })
+  assert.deepEqual(taskDetailLoadErrorDecision({ ...sameChild, unbound: true }), { preserveForm: false, clearDetail: true })
 })
 
 test("历史回应保留贴纸-only 快照与贴纸补充", () => {
@@ -388,7 +430,7 @@ test("等待说明区分已结束未回应与已补交已回应", () => {
     submitted_current_period: true,
     responded: true,
     current_checkin: { date: "2026-12-04", withdrawn: false }
-  }, TODAY), "老师的回应已显示。截止前仍可以修改或撤回。")
+  }, TODAY), "老师的回应已显示。任务允许补交；管理端结束前仍可以修改或撤回。")
   assert.equal(taskWaitingHelper({
     ...baseTask,
     end_date: "2026-12-03",
@@ -488,6 +530,8 @@ test("任务页面接线使用首次提交时间、服务端业务日期与请�
   assert.match(detail, /currentTaskResponses\(detail.value, detail.value.responses\)/)
   assert.match(detail, /taskWaitingHelper\(detail.value, businessDate.value\)/)
   assert.match(detail, /taskDetailDisplayState\(\{/)
+  assert.match(detail, /taskDetailLoadErrorDecision\(\{/)
+  assert.match(detail, /preserveForm: Boolean\(detail\.value\.id\) && Boolean\(currentSid\.value\)/)
   assert.match(index, /taskListDisplayState\(\{/)
   assert.match(detail, /createTaskBindReturnRefresh\(\)/)
   assert.match(detail, /onShow\(\(\) => \{[\s\S]*?bindReturnRefresh.consume\(taskId.value\)[\s\S]*?loadData\(taskId.value\)/)

@@ -151,7 +151,11 @@ export function taskWaitingHelper(task, today = "") {
       ? "任务已结束，你的提交和老师的回应都已保留。"
       : "任务已结束，你的提交已保留；老师未回应。"
   }
-  if (task?.responded) return "老师的回应已显示。截止前仍可以修改或撤回。"
+  if (task?.responded) {
+    return isLateWindow(task, today)
+      ? "老师的回应已显示。任务允许补交；管理端结束前仍可以修改或撤回。"
+      : "老师的回应已显示。截止前仍可以修改或撤回。"
+  }
   if (isLateWindow(task, today)) return "任务允许补交，老师仍可回应；管理端结束前仍可以修改或撤回。"
   return "老师会看到你的提交，回应后会显示在这里。截止前可以修改或撤回。"
 }
@@ -161,6 +165,11 @@ export function taskDetailDisplayState({ loading = false, retrying = false, hasD
   const showError = !showLoading && Boolean(loadError)
   const showContent = !showLoading && !loadError && hasDetail
   return { showLoading, showError, showContent }
+}
+
+export function taskDetailLoadErrorDecision({ keepView = false, preserveForm = false, hasDetail = false, hasChild = false, sameChild = false, missing = false, unbound = false } = {}) {
+  const preserve = Boolean(keepView && preserveForm && hasDetail && hasChild && sameChild && !missing && !unbound)
+  return { preserveForm: preserve, clearDetail: !preserve }
 }
 
 export function taskListDisplayState({ loading = false, retrying = false, hasLoaded = false, loadError = "", taskCount = 0 } = {}) {
@@ -181,8 +190,18 @@ export function historySupplements(row) {
   return rows.filter((item) => item?.ritual === "sticker")
 }
 
+function currentResponseId(task) {
+  const checkin = task?.current_checkin
+  if (checkin && Object.prototype.hasOwnProperty.call(checkin, "response_id")) {
+    return Number(checkin.response_id) || 0
+  }
+  return Number(task?.current_response_id) || 0
+}
+
 export function currentTaskResponses(task, responses) {
   if (!task?.responded || !Array.isArray(responses)) return []
+  const responseId = currentResponseId(task)
+  if (!responseId) return []
   const rows = responses
     .filter((item) => item?.ritual === "sticker")
     .map((item) => ({
@@ -190,10 +209,13 @@ export function currentTaskResponses(task, responses) {
       supplements: (Array.isArray(item.supplements) ? item.supplements : []).filter((sup) => sup?.ritual === "sticker")
     }))
   const versionStartedAt = Date.parse(task.current_checkin?.updated_at || task.current_checkin?.created_at || "")
-  const current = Number.isFinite(versionStartedAt)
-    ? rows.filter((item) => Date.parse(item.created_at) >= versionStartedAt)
-    : rows
-  return (current.length ? current : rows).slice(-1)
+  const current = rows.filter((item) => {
+    if (Number(item.id) !== responseId) return false
+    if (!Number.isFinite(versionStartedAt)) return true
+    const respondedAt = Date.parse(item.created_at)
+    return Number.isFinite(respondedAt) && respondedAt >= versionStartedAt
+  })
+  return current.slice(-1)
 }
 
 export function shouldShowHistory(historyTotal, task) {
