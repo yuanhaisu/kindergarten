@@ -24,6 +24,20 @@ export function businessDateFromTask(overview, task) {
   return validDateKey(task?.business_date) || validDateKey(overview?.date)
 }
 
+export function createTaskBindReturnRefresh() {
+  let pending = false
+  return {
+    mark() {
+      pending = true
+    },
+    consume(taskId) {
+      if (!pending || !Number(taskId)) return false
+      pending = false
+      return true
+    }
+  }
+}
+
 export function createTaskRequestGuard() {
   let epoch = 0
   const sequences = new Map()
@@ -131,6 +145,32 @@ export function taskStatus(task, today = "") {
   return { label: isLateCheckin(task, today) ? "已补交·等老师看到" : "等老师看到", tone: isLateCheckin(task, today) ? "late" : "wait" }
 }
 
+export function taskWaitingHelper(task, today = "") {
+  if (Number(task?.status) === 0) {
+    return task?.responded
+      ? "任务已结束，你的提交和老师的回应都已保留。"
+      : "任务已结束，你的提交已保留；老师未回应。"
+  }
+  if (task?.responded) return "老师的回应已显示。截止前仍可以修改或撤回。"
+  if (isLateWindow(task, today)) return "任务允许补交，老师仍可回应；管理端结束前仍可以修改或撤回。"
+  return "老师会看到你的提交，回应后会显示在这里。截止前可以修改或撤回。"
+}
+
+export function taskDetailDisplayState({ loading = false, retrying = false, hasDetail = false, loadError = "" } = {}) {
+  const showLoading = Boolean(loading) || (Boolean(retrying) && !hasDetail)
+  const showError = !showLoading && Boolean(loadError)
+  const showContent = !showLoading && !loadError && hasDetail
+  return { showLoading, showError, showContent }
+}
+
+export function taskListDisplayState({ loading = false, retrying = false, hasLoaded = false, loadError = "", taskCount = 0 } = {}) {
+  const showLoading = Boolean(loading) || (Boolean(retrying) && !hasLoaded)
+  const showFullError = !showLoading && Boolean(loadError) && taskCount === 0
+  const showInlineError = !showLoading && (Boolean(loadError) || Boolean(retrying)) && taskCount > 0
+  const showEmpty = !showLoading && !loadError && !retrying && hasLoaded && taskCount === 0
+  return { showLoading, showFullError, showInlineError, showEmpty }
+}
+
 export function historyResponse(row) {
   const response = row?.response_snapshot
   return response?.ritual === "sticker" ? response : null
@@ -141,8 +181,23 @@ export function historySupplements(row) {
   return rows.filter((item) => item?.ritual === "sticker")
 }
 
-export function shouldShowHistory(historyTotal, responses) {
-  return Number(historyTotal) > 1 && !(Array.isArray(responses) && responses.length > 0)
+export function currentTaskResponses(task, responses) {
+  if (!task?.responded || !Array.isArray(responses)) return []
+  const rows = responses
+    .filter((item) => item?.ritual === "sticker")
+    .map((item) => ({
+      ...item,
+      supplements: (Array.isArray(item.supplements) ? item.supplements : []).filter((sup) => sup?.ritual === "sticker")
+    }))
+  const versionStartedAt = Date.parse(task.current_checkin?.updated_at || task.current_checkin?.created_at || "")
+  const current = Number.isFinite(versionStartedAt)
+    ? rows.filter((item) => Date.parse(item.created_at) >= versionStartedAt)
+    : rows
+  return (current.length ? current : rows).slice(-1)
+}
+
+export function shouldShowHistory(historyTotal, task) {
+  return Number(historyTotal) > 1 && !task?.responded
 }
 
 export function childLabelFromOverview(overview, studentId) {
@@ -166,6 +221,55 @@ export function submissionError({ content = "", mediaFileId = 0 } = {}) {
   if (!Number.isInteger(media) || media < 0) return "照片参数无效"
   if (!text.trim() && !media) return "写一句或添加一张照片后再提交"
   return ""
+}
+
+const TASK_IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "avif"])
+const TASK_NON_IMAGE_EXTENSIONS = new Set(["mp3", "wav", "aac", "flac", "amr", "silk", "m4a", "ogg", "mp4", "mov", "avi", "webm", "pdf", "doc", "docx"])
+
+export function isTaskImageMedia(media) {
+  const value = typeof media === "string" ? { media_url: media } : media
+  if (!value) return false
+  const declaredType = String(value.file_type || value.media_type || value.mime_type || "").toLowerCase()
+  if (declaredType === "image" || declaredType.startsWith("image/")) return true
+  if (["audio", "voice", "video", "document"].includes(declaredType) || /^(audio|video|application)\//.test(declaredType)) return false
+  const url = String(value.media_url || value.url || "")
+  if (!url) return false
+  let path = url.split(/[?#]/, 1)[0]
+  try { path = decodeURIComponent(path) } catch (err) {
+    console.warn("[taskRecord] 媒体 URL 解码失败:", err?.message || err)
+  }
+  const extension = path.includes(".") ? path.split(".").pop().toLowerCase() : ""
+  if (TASK_IMAGE_EXTENSIONS.has(extension)) return true
+  if (TASK_NON_IMAGE_EXTENSIONS.has(extension)) return false
+  return true
+}
+
+export function emptyTaskForm() {
+  return {
+    formContent: "",
+    formMediaId: 0,
+    formMediaPreview: "",
+    originalMediaId: 0,
+    mediaChanged: false,
+    formError: ""
+  }
+}
+
+export function resolveTaskForm({ form = emptyTaskForm(), task, mode, previousSid = 0, nextSid = 0, preserveForm = false } = {}) {
+  if (preserveForm && Number(previousSid) === Number(nextSid)) return form
+  const shouldPrefill = mode === "modify" || mode === "resubmit"
+  const checkin = task?.current_checkin
+  const imageMedia = shouldPrefill && isTaskImageMedia(checkin)
+  const hadMedia = Boolean(checkin?.media_file_id || checkin?.media_url)
+  const mediaFileId = imageMedia ? Number(checkin?.media_file_id) || 0 : 0
+  return {
+    formContent: shouldPrefill ? String(checkin?.content || "") : "",
+    formMediaId: mediaFileId,
+    formMediaPreview: imageMedia ? String(checkin?.media_url || "") : "",
+    originalMediaId: mediaFileId,
+    mediaChanged: shouldPrefill && hadMedia && !imageMedia,
+    formError: ""
+  }
 }
 
 export function buildNewCheckinPayload({ content = "", mediaFileId = 0 } = {}) {

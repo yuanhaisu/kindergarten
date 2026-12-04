@@ -10,14 +10,22 @@ import {
   businessDateFromTask,
   canResubmitCheckin,
   childLabelFromOverview,
+  createTaskBindReturnRefresh,
   createTaskRequestGuard,
+  currentTaskResponses,
+  emptyTaskForm,
   historyResponse,
   historySupplements,
   isRecordTask,
+  isTaskImageMedia,
+  resolveTaskForm,
   responseTeacherName,
   submissionMode,
   submissionError,
   submissionTimestamp,
+  taskDetailDisplayState,
+  taskListDisplayState,
+  taskWaitingHelper,
   shouldShowHistory,
   taskStatus
 } from "../src/utils/taskRecord.mjs"
@@ -52,6 +60,15 @@ const baseTask = {
   responded: false,
   current_checkin: null
 }
+
+test("绑定孩子返回后只消费一次详情刷新机会", () => {
+  const refresh = createTaskBindReturnRefresh()
+  assert.equal(refresh.consume(7), false)
+  refresh.mark()
+  assert.equal(refresh.consume(0), false)
+  assert.equal(refresh.consume(7), true)
+  assert.equal(refresh.consume(7), false)
+})
 
 test("任务状态覆盖提交、回应、结束、撤回与补交", () => {
   const cases = [
@@ -141,10 +158,119 @@ test("提交时间始终使用首次提交时间而非最近修改时间", () =>
   assert.equal(submissionTimestamp(null), "")
 })
 
-test("老师重新回应后收起旧版本历史", () => {
-  assert.equal(shouldShowHistory(2, []), true)
-  assert.equal(shouldShowHistory(2, [{ id: 11, ritual: "sticker" }]), false)
-  assert.equal(shouldShowHistory(1, []), false)
+test("切孩子失败后重试不复用上一个孩子的表单与媒体", () => {
+  const formA = {
+    formContent: "孩子 A 的文字",
+    formMediaId: 11,
+    formMediaPreview: "https://cdn.example.com/a.jpg",
+    originalMediaId: 11,
+    mediaChanged: false,
+    formError: ""
+  }
+  assert.deepEqual(emptyTaskForm(), {
+    formContent: "",
+    formMediaId: 0,
+    formMediaPreview: "",
+    originalMediaId: 0,
+    mediaChanged: false,
+    formError: ""
+  })
+
+  const taskB = {
+    ...baseTask,
+    submitted_current_period: true,
+    current_checkin: {
+      id: 20,
+      content: "孩子 B 的文字",
+      media_file_id: 22,
+      media_url: "https://cdn.example.com/b.jpg",
+      version: 1
+    }
+  }
+  const next = resolveTaskForm({
+    form: formA,
+    task: taskB,
+    mode: "modify",
+    previousSid: 1,
+    nextSid: 2,
+    preserveForm: true
+  })
+  assert.equal(next.formContent, "孩子 B 的文字")
+  assert.equal(next.formMediaId, 22)
+  assert.equal(next.formMediaPreview, "https://cdn.example.com/b.jpg")
+  assert.equal(next.originalMediaId, 22)
+  assert.equal(next.mediaChanged, false)
+
+  assert.deepEqual(resolveTaskForm({
+    form: next,
+    task: taskB,
+    mode: "modify",
+    previousSid: 2,
+    nextSid: 2,
+    preserveForm: true
+  }), next)
+})
+
+test("legacy 音频不渲染为图片，也不预填到重交表单", () => {
+  const audio = {
+    media_file_id: 31,
+    media_url: "https://cdn.example.com/uploads/task/2026/12/legacy.mp3?sign=abc"
+  }
+  const image = {
+    media_file_id: 32,
+    media_url: "https://cdn.example.com/uploads/task/2026/12/photo.jpeg?sign=abc"
+  }
+  assert.equal(isTaskImageMedia(audio), false)
+  assert.equal(isTaskImageMedia(image), true)
+  assert.equal(isTaskImageMedia({ ...audio, file_type: "audio" }), false)
+  assert.equal(isTaskImageMedia({ ...image, file_type: "image" }), true)
+
+  const form = resolveTaskForm({
+    form: emptyTaskForm(),
+    task: {
+      ...baseTask,
+      current_checkin: { id: 30, content: "保留文字", version: 2, withdrawn: true, ...audio }
+    },
+    mode: "resubmit",
+    previousSid: 1,
+    nextSid: 1,
+    preserveForm: false
+  })
+  assert.equal(form.formContent, "保留文字")
+  assert.equal(form.formMediaId, 0)
+  assert.equal(form.formMediaPreview, "")
+  assert.equal(form.originalMediaId, 0)
+  assert.equal(form.mediaChanged, true)
+  assert.deepEqual(buildVersionedPayload({
+    content: form.formContent,
+    mediaFileId: form.formMediaId,
+    mediaChanged: form.mediaChanged,
+    version: 2
+  }), { content: "保留文字", media_file_id: 0, version: 2 })
+})
+
+test("旧周期回应不隐藏当前版本历史，也不冒充当前回应", () => {
+  const oldResponse = { id: 10, ritual: "sticker", created_at: "2026-12-01T01:00:00Z" }
+  const currentResponse = { id: 11, ritual: "sticker", created_at: "2026-12-04T01:10:00Z", supplements: [] }
+  const waitingTask = {
+    ...baseTask,
+    submitted_current_period: true,
+    responded: false,
+    current_checkin: {
+      id: 20,
+      date: "2026-12-04",
+      created_at: "2026-12-04T01:00:00Z",
+      updated_at: "2026-12-04T01:00:00Z",
+      version: 1
+    }
+  }
+  assert.deepEqual(currentTaskResponses(waitingTask, [oldResponse]), [])
+  assert.equal(shouldShowHistory(2, waitingTask), true)
+
+  const respondedTask = { ...waitingTask, responded: true }
+  assert.deepEqual(currentTaskResponses(respondedTask, [oldResponse, currentResponse]), [currentResponse])
+  assert.equal(shouldShowHistory(2, respondedTask), false)
+  assert.equal(shouldShowHistory(1, respondedTask), false)
 })
 
 test("历史回应保留贴纸-only 快照与贴纸补充", () => {
@@ -252,6 +378,88 @@ test("版本写载荷正确表达媒体保留、清空、替换与版本号", ()
   assert.throws(() => buildVersionedPayload({ content: "记录", version: 0 }), /版本/)
 })
 
+test("等待说明区分已结束未回应与已补交已回应", () => {
+  assert.equal(taskWaitingHelper({ ...baseTask, status: 0, submitted_current_period: true }, TODAY), "任务已结束，你的提交已保留；老师未回应。")
+  assert.equal(taskWaitingHelper({ ...baseTask, status: 0, submitted_current_period: true, responded: true }, TODAY), "任务已结束，你的提交和老师的回应都已保留。")
+  assert.equal(taskWaitingHelper({
+    ...baseTask,
+    end_date: "2026-12-03",
+    allow_late_submission: true,
+    submitted_current_period: true,
+    responded: true,
+    current_checkin: { date: "2026-12-04", withdrawn: false }
+  }, TODAY), "老师的回应已显示。截止前仍可以修改或撤回。")
+  assert.equal(taskWaitingHelper({
+    ...baseTask,
+    end_date: "2026-12-03",
+    allow_late_submission: true,
+    submitted_current_period: true,
+    current_checkin: { date: "2026-12-04", withdrawn: false }
+  }, TODAY), "任务允许补交，老师仍可回应；管理端结束前仍可以修改或撤回。")
+})
+
+test("详情首次重试期间保持加载态，不渲染任务不存在", () => {
+  assert.deepEqual(taskDetailDisplayState({ loading: true, hasDetail: false }), {
+    showLoading: true,
+    showError: false,
+    showContent: false
+  })
+  assert.deepEqual(taskDetailDisplayState({ loadError: "网络错误", hasDetail: false }), {
+    showLoading: false,
+    showError: true,
+    showContent: false
+  })
+  assert.deepEqual(taskDetailDisplayState({ retrying: true, hasDetail: false }), {
+    showLoading: true,
+    showError: false,
+    showContent: false
+  })
+  assert.deepEqual(taskDetailDisplayState({ hasDetail: true }), {
+    showLoading: false,
+    showError: false,
+    showContent: true
+  })
+})
+
+test("列表错误与首次重试不会互相覆盖或落到空白", () => {
+  assert.deepEqual(taskListDisplayState({ loading: true, taskCount: 0 }), {
+    showLoading: true,
+    showFullError: false,
+    showInlineError: false,
+    showEmpty: false
+  })
+  assert.deepEqual(taskListDisplayState({ loadError: "网络错误", taskCount: 0 }), {
+    showLoading: false,
+    showFullError: true,
+    showInlineError: false,
+    showEmpty: false
+  })
+  assert.deepEqual(taskListDisplayState({ retrying: true, hasLoaded: false, taskCount: 0 }), {
+    showLoading: true,
+    showFullError: false,
+    showInlineError: false,
+    showEmpty: false
+  })
+  assert.deepEqual(taskListDisplayState({ loadError: "刷新失败", hasLoaded: true, taskCount: 2 }), {
+    showLoading: false,
+    showFullError: false,
+    showInlineError: true,
+    showEmpty: false
+  })
+  assert.deepEqual(taskListDisplayState({ retrying: true, hasLoaded: true, taskCount: 2 }), {
+    showLoading: false,
+    showFullError: false,
+    showInlineError: true,
+    showEmpty: false
+  })
+  assert.deepEqual(taskListDisplayState({ hasLoaded: true, taskCount: 0 }), {
+    showLoading: false,
+    showFullError: false,
+    showInlineError: false,
+    showEmpty: true
+  })
+})
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..")
 
 test("家长任务 API 封装覆盖 C5 修改、撤回、重交与分页历史", () => {
@@ -276,7 +484,16 @@ test("任务页面接线使用首次提交时间、服务端业务日期与请�
   assert.match(detail, /businessDateFromTask\(overview, taskData\)/)
   assert.doesNotMatch(index, /todayKey/)
   assert.doesNotMatch(detail, /todayKey/)
-  assert.match(detail, /shouldShowHistory\(historyTotal.value, responses.value\)/)
+  assert.match(detail, /shouldShowHistory\(historyTotal.value, detail.value\)/)
+  assert.match(detail, /currentTaskResponses\(detail.value, detail.value.responses\)/)
+  assert.match(detail, /taskWaitingHelper\(detail.value, businessDate.value\)/)
+  assert.match(detail, /taskDetailDisplayState\(\{/)
+  assert.match(index, /taskListDisplayState\(\{/)
+  assert.match(detail, /createTaskBindReturnRefresh\(\)/)
+  assert.match(detail, /onShow\(\(\) => \{[\s\S]*?bindReturnRefresh.consume\(taskId.value\)[\s\S]*?loadData\(taskId.value\)/)
+  assert.match(detail, /isTaskImageMedia\(currentCheckin\)/)
+  assert.match(detail, /isTaskImageMedia\(row\)/)
+  assert.match(detail, /class="detail-child">\{\{ childLabel \}\}/)
   assert.match(detail, /stickerGlyph\(historyResponse\(row\).sticker_key\)/)
   assert.match(detail, /responseTeacherName\(response\)/)
   assert.match(detail, /async function switchToMessageChild[\s\S]*?invalidateChildRequests\(\)[\s\S]*?await switchStudent/)

@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "a5e2871cd96cfc2e82f3bf5821f323c41c17e279ae7dc9bf3f84cb0e7f06f087",
+  "supportHash": "b954349ba6a6c3517ba77c5fcafe26fa7c8ec9813ec1814a123ea47f31f2b730",
   "supportReviewedAt": "2026-12-04",
-  "supportReason": "PR #284 review fix: taskRecord 公共逻辑与任务请求代际保护",
+  "supportReason": "PR #284 C5-T6a 二轮 review：taskRecord 前端状态逻辑回归与修复",
   "pages": {
     "parent/01-home": {
       "source": "parent/src/pages/index/index.vue",
@@ -161,23 +161,23 @@
     },
     "parent/17-tasks-index": {
       "source": "parent/src/pages/tasks/index.vue",
-      "sha256": "d27f70596e211510846e64de3b2019b6b1c85bee16095348d95d5e7183295157",
-      "depsSha": "3f62adf5a299e944c1120925f7fbcc935c5430c88926c7afd40ffbdf50f9bc90",
+      "sha256": "684dfe6f2612a48f4575de94a1d412e88c574dff5491cb34e049cf2aa93aeb1d",
+      "depsSha": "f553b15e70580b97cead8a8e598f316fe8e3d8d51d74f2cb6db22400d48d2fbf",
       "title": "亲子任务",
       "tabbar": false,
       "reviewedAt": "2026-12-04",
-      "codeCommit": "a30bb6a9-dirty",
-      "reason": "PR #284 review fix: 服务端业务日期、首次提交时间与孩子标签隔离"
+      "codeCommit": "f8c05db6-dirty",
+      "reason": "PR #284 C5-T6a 二轮 review：修复任务列表错误与首次重试显示状态"
     },
     "parent/18-tasks-detail": {
       "source": "parent/src/pages/tasks/detail.vue",
-      "sha256": "bbe7f9c511ef3eafe03cc656089b2ce706eda2930d434c41d706874cbd807621",
-      "depsSha": "6658e3319697d4a8b3ef91d8da9fae09a459f3031466d2d546a22d91fd197da5",
+      "sha256": "330d01cce81e719051620315055066eb60d10a1d0331ec8bfc46248059b1b563",
+      "depsSha": "ba9a04d347cc8c8f4d4b4c6bd044ade9400dba34a6579226733be51f848545be",
       "title": "亲子任务",
       "tabbar": false,
       "reviewedAt": "2026-12-04",
-      "codeCommit": "a30bb6a9-dirty",
-      "reason": "PR #284 review fix: 请求代际隔离、历史收起与贴纸-only 快照展示"
+      "codeCommit": "f8c05db6-dirty",
+      "reason": "PR #284 C5-T6a 二轮 review：修复跨孩子表单隔离、历史/legacy/绑定返回/重试/文案/孩子标识"
     },
     "parent/19-tasks-wall": {
       "source": "parent/src/pages/tasks/wall.vue",
