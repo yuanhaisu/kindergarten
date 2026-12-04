@@ -73,7 +73,8 @@ function createDetailHarness(t, {
   initialSid = 1,
   fetchTaskDetail,
   uploadFile = async () => ({ data: {} }),
-  checkinTask = async () => ({})
+  checkinTask = async () => ({}),
+  withStudentScope
 } = {}) {
   let sid = initialSid
   const toasts = []
@@ -131,11 +132,11 @@ function createDetailHarness(t, {
     resubmitCheckin: async () => ({}),
     updateCheckin: async () => ({}),
     withdrawCheckin: async () => ({}),
-    withStudentScope: async (fetcher) => {
+    withStudentScope: withStudentScope || (async (fetcher) => {
       const scopedSid = getCurrentStudentId()
       if (!scopedSid) return null
       return { sid: scopedSid, result: await fetcher(scopedSid) }
-    },
+    }),
     PageShell: {},
     createMediaErrorHandler: (reload) => reload
   }
@@ -271,6 +272,135 @@ test("同孩子详情读失败不丢弃在途提交成功", async (t) => {
   assert.equal(api.submitting.value, false)
   assert.equal(api.formError.value, "")
   assert.ok(toasts.some((toast) => toast.title === "已提交，等老师看到"))
+})
+
+test("同孩子刷新先完成且提交 id 变化时，迟到上传仍回填当前表单", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const upload = deferred()
+  const refreshedTask = {
+    ...taskB,
+    current_checkin: { ...taskB.current_checkin, id: 21, content: "服务端刷新内容" }
+  }
+  let detailCalls = 0
+  const { api } = createDetailHarness(t, {
+    fetchTaskDetail: async () => ({ data: detailCalls++ === 0 ? taskB : refreshedTask }),
+    uploadFile: () => upload.promise
+  })
+
+  await api.loadData(7)
+  api.formContent.value = "保留草稿"
+  const uploadPromise = api.uploadMedia("local.jpg")
+  await api.loadData(7, { keepView: true, preserveForm: true })
+
+  assert.equal(api.currentCheckin.value.id, 21)
+  assert.equal(api.uploading.value, true)
+  upload.resolve({ data: { id: 99 } })
+  await uploadPromise
+
+  assert.equal(api.formContent.value, "保留草稿")
+  assert.equal(api.formMediaId.value, 99)
+  assert.equal(api.formMediaPreview.value, "local.jpg")
+  assert.equal(api.uploading.value, false)
+})
+
+test("同孩子上传先完成且刷新改变提交 id 时，当前表单保留回填", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const upload = deferred()
+  const refreshedTask = {
+    ...taskB,
+    current_checkin: { ...taskB.current_checkin, id: 21, content: "服务端刷新内容" }
+  }
+  let detailCalls = 0
+  const { api } = createDetailHarness(t, {
+    fetchTaskDetail: async () => ({ data: detailCalls++ === 0 ? taskB : refreshedTask }),
+    uploadFile: () => upload.promise
+  })
+
+  await api.loadData(7)
+  api.formContent.value = "保留草稿"
+  const uploadPromise = api.uploadMedia("local.jpg")
+  upload.resolve({ data: { id: 99 } })
+  await uploadPromise
+  await api.loadData(7, { keepView: true, preserveForm: true })
+
+  assert.equal(api.currentCheckin.value.id, 21)
+  assert.equal(api.formContent.value, "保留草稿")
+  assert.equal(api.formMediaId.value, 99)
+  assert.equal(api.formMediaPreview.value, "local.jpg")
+  assert.equal(api.uploading.value, false)
+})
+
+test("同孩子表单重置使在途上传失效", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const upload = deferred()
+  const { api } = createDetailHarness(t, {
+    fetchTaskDetail: async () => ({ data: taskB }),
+    uploadFile: () => upload.promise
+  })
+
+  await api.loadData(7)
+  api.formContent.value = "待重置草稿"
+  const uploadPromise = api.uploadMedia("local.jpg")
+  await api.loadData(7)
+
+  assert.equal(api.uploading.value, false)
+  upload.resolve({ data: { id: 99 } })
+  await uploadPromise
+
+  assert.equal(api.formContent.value, "孩子 B 的文字")
+  assert.equal(api.formMediaId.value, 22)
+  assert.equal(api.formMediaPreview.value, "https://cdn.example.com/b.jpg")
+})
+
+test("任务 404 使在途上传失效并清空表单", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const upload = deferred()
+  let detailCalls = 0
+  const { api } = createDetailHarness(t, {
+    fetchTaskDetail: async () => {
+      if (detailCalls++ > 0) throw Object.assign(new Error("missing"), { code: 40400 })
+      return { data: taskB }
+    },
+    uploadFile: () => upload.promise
+  })
+
+  await api.loadData(7)
+  const uploadPromise = api.uploadMedia("local.jpg")
+  await api.loadData(7, { keepView: true, preserveForm: true })
+
+  assert.equal(api.missing.value, true)
+  assert.equal(api.uploading.value, false)
+  upload.resolve({ data: { id: 99 } })
+  await uploadPromise
+
+  assert.equal(api.formMediaId.value, 0)
+  assert.equal(api.formMediaPreview.value, "")
+})
+
+test("解绑使在途上传失效并清空表单", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const upload = deferred()
+  let scopeCalls = 0
+  const { api } = createDetailHarness(t, {
+    fetchTaskDetail: async () => ({ data: taskB }),
+    uploadFile: () => upload.promise,
+    withStudentScope: async (fetcher) => {
+      if (scopeCalls++ > 0) return null
+      return { sid: 1, result: await fetcher(1) }
+    }
+  })
+
+  await api.loadData(7)
+  const uploadPromise = api.uploadMedia("local.jpg")
+  await api.loadData(7, { keepView: true, preserveForm: true })
+
+  assert.equal(api.unbound.value, true)
+  assert.equal(api.uploading.value, false)
+  upload.resolve({ data: { id: 99 } })
+  await uploadPromise
+
+  assert.equal(api.formMediaId.value, 0)
+  assert.equal(api.formMediaPreview.value, "")
 })
 
 test("切孩子仍使旧孩子在途上传失效，不污染新孩子表单", async (t) => {

@@ -33,6 +33,7 @@ const classInfo = ref({})
 const students = ref([])
 const studentsError = ref("")
 const studentsLoading = ref(false)
+const studentsLoaded = ref(false)
 const pickerOpen = ref(false)
 const studentQuery = ref("")
 const task = ref({})
@@ -79,11 +80,30 @@ const lockMessage = computed(() => {
 const selectedStudent = computed(
   () => students.value.find((student) => Number(student.student_id) === Number(form.value.target_student_id)) || null
 )
-const preservesHistoricalTarget = computed(() => isEditing.value &&
+const isHistoricalTarget = computed(() => isEditing.value &&
   Number(form.value.target_student_id) > 0 &&
-  Number(form.value.target_student_id) === Number(task.value?.target_student_id || 0) &&
-  !selectedStudent.value
+  Number(form.value.target_student_id) === Number(task.value?.target_student_id || 0)
 )
+const studentRosterState = computed(() => {
+  if (studentsLoading.value) return "loading"
+  if (studentsError.value) return "error"
+  if (!studentsLoaded.value) return "loading"
+  if (!students.value.length) return "empty"
+  if (selectedStudent.value) return "present"
+  return isHistoricalTarget.value ? "missing" : "unselected"
+})
+const preservesHistoricalTarget = computed(() => isHistoricalTarget.value &&
+  ["empty", "missing"].includes(studentRosterState.value)
+)
+const studentNote = computed(() => {
+  if (studentRosterState.value === "loading") return "学生名单加载中…"
+  if (studentRosterState.value === "error") return "学生名单尚未加载，请重试"
+  if (studentRosterState.value === "empty") {
+    return isHistoricalTarget.value ? "本班暂无在读幼儿，保留原目标仍可保存" : "本班暂无在读幼儿"
+  }
+  if (studentRosterState.value === "missing") return "原目标已不在当前名单，保留时仍可保存"
+  return "仅该家长可见"
+})
 const targetStudentName = computed(() => {
   if (Number(form.value.target_student_id) <= 0) return ""
   return selectedStudent.value?.name || task.value?.target_student?.name || "原目标幼儿"
@@ -116,6 +136,7 @@ const submitLabel = computed(() => {
 })
 const dockHint = computed(() => {
   if (loadError.value) return loadError.value
+  if (studentRosterState.value === "loading" && Number(form.value.target_student_id) > 0) return "学生名单加载中…"
   if (studentsError.value && Number(form.value.target_student_id) > 0) return "学生名单未加载，请重试"
   if (!form.value.title.trim()) return "还差任务标题"
   if (!form.value.learning_link.trim()) return "还差学习关系"
@@ -142,11 +163,14 @@ async function loadClassInfo() {
 async function loadStudents() {
   if (studentsLoading.value) return
   studentsLoading.value = true
+  studentsLoaded.value = false
+  studentsError.value = ""
   try {
     const res = await fetchTeacherClassStudents({}, { silent: true })
     const list = Array.isArray(res.data?.list) ? res.data.list : []
     students.value = list
     studentsError.value = ""
+    studentsLoaded.value = true
   } catch (e) {
     console.error("[tasks-create] load students failed:", e?.message || e)
     students.value = []
@@ -198,6 +222,10 @@ function selectScope(target) {
 
 function openPicker() {
   if (isFieldLocked("target_student_id")) return
+  if (studentsLoading.value) {
+    uni.showToast({ title: "学生名单加载中，请稍候", icon: "none" })
+    return
+  }
   if (studentsError.value) {
     uni.showToast({ title: "请先重试加载学生名单", icon: "none" })
     return
@@ -433,7 +461,7 @@ onLoad((opts) => {
             <view v-if="Number(form.target_student_id) > 0" class="student-trigger" @click="openPicker">
               <view class="student-copy">
                 <text class="student-name">{{ targetStudentName || "请选择幼儿" }}</text>
-                <text class="student-note">{{ preservesHistoricalTarget ? "原目标已不在当前名单，保留时仍可保存" : "仅该家长可见" }}</text>
+                <text class="student-note">{{ studentNote }}</text>
               </view>
               <text class="chev">›</text>
             </view>
