@@ -356,6 +356,116 @@ func TestTaskCheckinC5T5ConcurrentWithdrawAndTeacherResponse(t *testing.T) {
 	assert.EqualValues(t, 2, stats["unsubmitted_count"])
 }
 
+func TestTaskCheckinC5T5StatsShareReadSnapshotOnWithdraw(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+	task := f.createTeacherTask(t, 0, nil, -1, 3)
+	out, err := f.svcP.CheckinTask(ctx, f.pc, task.ID, "统计快照待撤回", 0)
+	require.NoError(t, err)
+	checkinID := out["id"].(uint64)
+
+	atStats := make(chan struct{})
+	release := make(chan struct{})
+	released := false
+	defer func() {
+		if !released {
+			close(release)
+		}
+	}()
+	var blocked atomic.Bool
+	const callbackName = "test:c5_t5_pause_stats_count"
+	require.NoError(t, f.db.Callback().Query().After("gorm:query").Register(callbackName, func(tx *gorm.DB) {
+		sql := strings.ToLower(tx.Statement.SQL.String())
+		if tx.Statement.Table == "task_check_ins" && strings.Contains(sql, "count(*)") && blocked.CompareAndSwap(false, true) {
+			close(atStats)
+			<-release
+		}
+	}))
+	t.Cleanup(func() { _ = f.db.Callback().Query().Remove(callbackName) })
+
+	type statsResult struct {
+		data map[string]any
+		err  error
+	}
+	done := make(chan statsResult, 1)
+	go func() {
+		data, err := f.svcT.TaskStats(ctx, f.tc, task.ID)
+		done <- statsResult{data: data, err: err}
+	}()
+	select {
+	case <-atStats:
+	case result := <-done:
+		t.Fatalf("统计在形成读快照竞态前返回: %v", result.err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("统计未进入提交计数查询")
+	}
+
+	_, err = f.svcP.WithdrawTaskCheckin(ctx, f.pc, checkinID, 1)
+	require.NoError(t, err)
+	close(release)
+	released = true
+	result := <-done
+	require.NoError(t, result.err)
+	assert.EqualValues(t, 1, result.data["submission_count"], "统计必须整体采用撤回前的快照或撤回后的快照")
+	assert.EqualValues(t, 1, result.data["participant_count"])
+	assert.Zero(t, result.data["responded_count"])
+	assert.EqualValues(t, 1, result.data["pending_count"])
+	assert.EqualValues(t, 1, result.data["unsubmitted_count"], "撤回后的未提交数不能混入撤回前快照")
+
+	var persisted domain.TaskCheckIn
+	require.NoError(t, f.db.First(&persisted, checkinID).Error)
+	assert.NotNil(t, persisted.WithdrawnAt, "并发撤回必须已提交，回归用例不能是空窗口")
+}
+
+func TestTaskCheckinC5T5TeacherResponsesPreserveParentUpdatedAt(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+	task := f.createTeacherTask(t, 0, nil, -1, 3)
+	out, err := f.svcP.CheckinTask(ctx, f.pc, task.ID, "家长痕迹时间", 0)
+	require.NoError(t, err)
+	checkinID := out["id"].(uint64)
+	parentTraceAt := time.Date(2026, 1, 2, 3, 4, 5, 123000000, time.UTC)
+	require.NoError(t, f.db.Model(&domain.TaskCheckIn{}).Where("id = ?", checkinID).
+		UpdateColumn("updated_at", parentTraceAt).Error)
+
+	_, err = f.svcT.RespondTask(ctx, f.tc, task.ID, checkinID, domain.TaskRitualSticker, "star", "主回应", 0)
+	require.NoError(t, err)
+	var current domain.TaskCheckIn
+	require.NoError(t, f.db.First(&current, checkinID).Error)
+	assert.NotZero(t, current.ResponseID)
+	assert.EqualValues(t, 1, current.Version)
+	assert.True(t, current.UpdatedAt.Equal(parentTraceAt), "老师主回应不得刷新家长修改痕迹时间")
+
+	_, err = f.svcT.SupplementResponse(ctx, f.tc, task.ID, checkinID, domain.TaskRitualSticker, "flower", "补充回应", 0)
+	require.NoError(t, err)
+	require.NoError(t, f.db.First(&current, checkinID).Error)
+	assert.True(t, current.UpdatedAt.Equal(parentTraceAt), "老师补充回应不得刷新家长修改痕迹时间")
+
+	_, err = f.svcP.UpdateTaskCheckin(ctx, f.pc, checkinID, TaskCheckinWriteInput{Content: "家长再次修改", Version: 1})
+	require.NoError(t, err)
+	require.NoError(t, f.db.First(&current, checkinID).Error)
+	assert.EqualValues(t, 2, current.Version)
+	assert.False(t, current.UpdatedAt.Equal(parentTraceAt), "家长真实修改仍必须刷新 updated_at")
+
+	batchTask := f.createTeacherTask(t, 0, nil, -1, 3)
+	childB := *f.pc
+	studentB := *f.pc.CurrentStudent
+	studentB.ID = testC5T1ChildB
+	childB.CurrentStudent = &studentB
+	batchOut, err := f.svcP.CheckinTask(ctx, &childB, batchTask.ID, "批量回应痕迹时间", 0)
+	require.NoError(t, err)
+	batchCheckinID := batchOut["id"].(uint64)
+	require.NoError(t, f.db.Model(&domain.TaskCheckIn{}).Where("id = ?", batchCheckinID).
+		UpdateColumn("updated_at", parentTraceAt).Error)
+	_, err = f.svcT.BatchRespondTask(ctx, f.tc, batchTask.ID, domain.TaskRitualSticker, "star", "批量主回应", 0)
+	require.NoError(t, err)
+	var batchCurrent domain.TaskCheckIn
+	require.NoError(t, f.db.First(&batchCurrent, batchCheckinID).Error)
+	assert.NotZero(t, batchCurrent.ResponseID)
+	assert.EqualValues(t, 1, batchCurrent.Version)
+	assert.True(t, batchCurrent.UpdatedAt.Equal(parentTraceAt), "老师批量回应不得刷新家长修改痕迹时间")
+}
+
 func TestTaskCheckinC5T5ConcurrentBatchResponseSkipsWithdrawn(t *testing.T) {
 	f := setupC5T1(t)
 	ctx := context.Background()
@@ -553,14 +663,24 @@ func TestTaskCheckinC5T5CheckinsLoadHistoryInOneQuery(t *testing.T) {
 	childB.CurrentStudent = &studentB
 	_, err = f.svcP.CheckinTask(ctx, &childB, task.ID, "批量历史孩子二", 0)
 	require.NoError(t, err)
+	_, err = f.svcT.BatchRespondTask(ctx, f.tc, task.ID, domain.TaskRitualSticker, "star", "批量历史主回应", 0)
+	require.NoError(t, err)
 
 	counter := &clpSQLLogger{Interface: gormlogger.Default.LogMode(gormlogger.Silent)}
 	originalDB := f.svcT.db
 	f.svcT.db = f.db.Session(&gorm.Session{Logger: counter})
 	t.Cleanup(func() { f.svcT.db = originalDB })
 
-	data, err := f.svcT.TaskCheckins(ctx, f.tc, task.ID, "")
+	data, err := f.svcT.TaskCheckins(ctx, f.tc, task.ID, "responded")
 	require.NoError(t, err)
-	assert.Len(t, data["list"], 2)
+	items := data["list"].([]map[string]any)
+	require.Len(t, items, 2)
 	assert.Equal(t, 1, counter.countContaining("ROW_NUMBER() OVER"), "整页历史摘要必须一次窗口查询，不得按提交 N+1")
+	assert.Equal(t, 1, counter.countContaining("FROM `task_responses` WHERE"), "整页主回应必须一次批量查询，不得按提交 N+1")
+	assert.Zero(t, counter.countContaining("FROM `task_responses` WHERE id ="), "不得逐条读取主回应")
+	for _, item := range items {
+		response, ok := item["response"].(map[string]any)
+		require.True(t, ok, "已回应提交必须保留主回应字段")
+		assert.Equal(t, "批量历史主回应", response["content"])
+	}
 }

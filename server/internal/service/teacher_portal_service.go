@@ -598,9 +598,9 @@ func (s *TeacherPortalService) classStudentCount(ctx context.Context, tc *Teache
 // classStudentCountStrict 与 classStudentCount 同口径，但把查询失败上报。
 // 只在任务统计里用：total_students 是「已参与 N/M」的分母，
 // 静默 0 会把整班显示成「没有孩子」，比整个请求失败更误导。
-func (s *TeacherPortalService) classStudentCountStrict(ctx context.Context, tc *TeacherPortalContext) (int64, error) {
+func (s *TeacherPortalService) classStudentCountStrict(ctx context.Context, db *gorm.DB, tc *TeacherPortalContext) (int64, error) {
 	var n int64
-	if err := s.db.WithContext(ctx).Model(&domain.Student{}).
+	if err := db.WithContext(ctx).Model(&domain.Student{}).
 		Where("kindergarten_id = ? AND class_id = ? AND status = ?", tc.KindergartenID, tc.ClassID, 1).
 		Count(&n).Error; err != nil {
 		log.L(ctx).Error("class student count failed", "kindergarten", tc.KindergartenID, "class", tc.ClassID, "err", err)
@@ -4149,57 +4149,67 @@ func (s *TeacherPortalService) DeleteTask(ctx context.Context, tc *TeacherPortal
 }
 
 func (s *TeacherPortalService) TaskStats(ctx context.Context, tc *TeacherPortalContext, id uint64) (map[string]any, error) {
-	var task domain.ParentTask
-	if err := s.db.WithContext(ctx).Where("id = ? AND kindergarten_id = ? AND class_id = ?", id, tc.KindergartenID, tc.ClassID).First(&task).Error; err != nil {
-		return nil, ErrTeacherNotFound
-	}
-	var total, responded, pending int64
-	// 三个计数失败必须上报：静默归零会让统计显示「0 条提交」，而实际只是查询失败；
-	// pending 是算出来的差值，responded 失败时还会把待回应数算大。
-	if err := s.db.WithContext(ctx).Model(&domain.TaskCheckIn{}).
-		Where("task_id = ? AND withdrawn_at IS NULL", id).Count(&total).Error; err != nil {
-		log.L(ctx).Error("task stats count failed", "scope", "total", "task", id, "err", err)
-		return nil, err
-	}
-	if err := s.db.WithContext(ctx).Model(&domain.TaskCheckIn{}).
-		Where("task_id = ? AND withdrawn_at IS NULL AND response_id <> 0", id).Count(&responded).Error; err != nil {
-		log.L(ctx).Error("task stats count failed", "scope", "responded", "task", id, "err", err)
-		return nil, err
-	}
-	pending = total - responded
-	// 参与人数与打卡行数必须分开：submission_count 是行数（同一孩子跨天多次提交会多计），
-	// participant_count 是去重人数——「已参与 N/M」只能用它当分子。
-	var participant int64
-	if err := s.db.WithContext(ctx).Model(&domain.TaskCheckIn{}).
-		Where("task_id = ? AND withdrawn_at IS NULL", id).Distinct("student_id").Count(&participant).Error; err != nil {
-		log.L(ctx).Error("task stats count failed", "scope", "participant", "task", id, "err", err)
-		return nil, err
-	}
-	var totalStudents int64
-	var err error
-	if task.TargetStudentID > 0 {
-		err = s.db.WithContext(ctx).Model(&domain.Student{}).
-			Where("id = ? AND kindergarten_id = ? AND class_id = ? AND deleted_at IS NULL AND status = ?",
-				task.TargetStudentID, tc.KindergartenID, task.ClassID, 1).
-			Count(&totalStudents).Error
-		if err == nil && totalStudents > 0 {
-			totalStudents = 1
+	var out map[string]any
+	// 任务、提交计数、班级分母与未提交数必须来自同一 RR 快照；否则并发撤回/新增
+	// 会把不同时间点的计数拼成 submission=1、participant=0、pending=1 这类脏统计。
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var task domain.ParentTask
+		if err := tx.Where("id = ? AND kindergarten_id = ? AND class_id = ?", id, tc.KindergartenID, tc.ClassID).First(&task).Error; err != nil {
+			return ErrTeacherNotFound
 		}
-	} else {
-		totalStudents, err = s.classStudentCountStrict(ctx, tc)
-	}
+		var total, responded, pending int64
+		// 三个计数失败必须上报：静默归零会让统计显示「0 条提交」，而实际只是查询失败；
+		// pending 是算出来的差值，responded 失败时还会把待回应数算大。
+		if err := tx.Model(&domain.TaskCheckIn{}).
+			Where("task_id = ? AND withdrawn_at IS NULL", id).Count(&total).Error; err != nil {
+			log.L(ctx).Error("task stats count failed", "scope", "total", "task", id, "err", err)
+			return err
+		}
+		if err := tx.Model(&domain.TaskCheckIn{}).
+			Where("task_id = ? AND withdrawn_at IS NULL AND response_id <> 0", id).Count(&responded).Error; err != nil {
+			log.L(ctx).Error("task stats count failed", "scope", "responded", "task", id, "err", err)
+			return err
+		}
+		pending = total - responded
+		// 参与人数与打卡行数必须分开：submission_count 是行数（同一孩子跨天多次提交会多计），
+		// participant_count 是去重人数——「已参与 N/M」只能用它当分子。
+		var participant int64
+		if err := tx.Model(&domain.TaskCheckIn{}).
+			Where("task_id = ? AND withdrawn_at IS NULL", id).Distinct("student_id").Count(&participant).Error; err != nil {
+			log.L(ctx).Error("task stats count failed", "scope", "participant", "task", id, "err", err)
+			return err
+		}
+		var totalStudents int64
+		var err error
+		if task.TargetStudentID > 0 {
+			err = tx.Model(&domain.Student{}).
+				Where("id = ? AND kindergarten_id = ? AND class_id = ? AND deleted_at IS NULL AND status = ?",
+					task.TargetStudentID, tc.KindergartenID, task.ClassID, 1).
+				Count(&totalStudents).Error
+			if err == nil && totalStudents > 0 {
+				totalStudents = 1
+			}
+		} else {
+			totalStudents, err = s.classStudentCountStrict(ctx, tx, tc)
+		}
+		if err != nil {
+			return err
+		}
+		unsubmitted, err := repository.NewTaskRepo(tx).CountUnsubmittedStudents(ctx, tc.KindergartenID, &task)
+		if err != nil {
+			log.L(ctx).Error("task stats count failed", "scope", "unsubmitted", "task", id, "err", err)
+			return err
+		}
+		out = map[string]any{"task_id": id, "total_students": totalStudents,
+			"submission_count": total, "participant_count": participant,
+			"responded_count": responded, "pending_count": pending,
+			"unsubmitted_count": unsubmitted}
+		return nil
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead})
 	if err != nil {
 		return nil, err
 	}
-	unsubmitted, err := repository.NewTaskRepo(s.db).CountUnsubmittedStudents(ctx, tc.KindergartenID, &task)
-	if err != nil {
-		log.L(ctx).Error("task stats count failed", "scope", "unsubmitted", "task", id, "err", err)
-		return nil, err
-	}
-	return map[string]any{"task_id": id, "total_students": totalStudents,
-		"submission_count": total, "participant_count": participant,
-		"responded_count": responded, "pending_count": pending,
-		"unsubmitted_count": unsubmitted}, nil
+	return out, nil
 }
 
 // TaskFeedbackSummary 老师端任务反馈汇总（tasks 3.11）。
@@ -4463,6 +4473,42 @@ func (s *TeacherPortalService) taskSupplementsForCheckins(ctx context.Context, d
 	return out, nil
 }
 
+// taskResponsesByIDs 一次加载整页提交引用的主回应；scope 与提交列表一致，防止跨任务/跨园读取。
+func (s *TeacherPortalService) taskResponsesByIDs(
+	ctx context.Context, db *gorm.DB, kindergartenID, taskID uint64, responseIDs []uint64,
+) (map[uint64]domain.TaskResponse, error) {
+	out := make(map[uint64]domain.TaskResponse, len(responseIDs))
+	if len(responseIDs) == 0 {
+		return out, nil
+	}
+	seen := make(map[uint64]struct{}, len(responseIDs))
+	ids := make([]uint64, 0, len(responseIDs))
+	for _, id := range responseIDs {
+		if id == 0 {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	var rows []domain.TaskResponse
+	if err := db.WithContext(ctx).
+		Where("kindergarten_id = ? AND task_id = ? AND id IN ?", kindergartenID, taskID, ids).
+		Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.ID] = row
+	}
+	return out, nil
+}
+
 func (s *TeacherPortalService) TaskCheckins(ctx context.Context, tc *TeacherPortalContext, id uint64, status string) (map[string]any, error) {
 	var out map[string]any
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -4508,8 +4554,17 @@ func (s *TeacherPortalService) taskCheckins(ctx context.Context, db *gorm.DB, tc
 		return nil, err
 	}
 	checkinIDs := make([]uint64, 0, len(rows))
+	responseIDs := make([]uint64, 0, len(rows))
 	for _, r := range rows {
 		checkinIDs = append(checkinIDs, r.ID)
+		if r.ResponseID > 0 {
+			responseIDs = append(responseIDs, r.ResponseID)
+		}
+	}
+	responses, err := s.taskResponsesByIDs(ctx, db, tc.KindergartenID, id, responseIDs)
+	if err != nil {
+		log.L(ctx).Error("task checkins load responses failed", "task", id, "err", err)
+		return nil, err
 	}
 	// 一次取全页的补充回应，避免每行一条查询。
 	supMap, err := s.taskSupplementsForCheckins(ctx, db, checkinIDs)
@@ -4598,14 +4653,11 @@ func (s *TeacherPortalService) taskCheckins(ctx context.Context, db *gorm.DB, tc
 		if r.Student != nil {
 			item["student"] = map[string]any{"id": r.Student.ID, "name": r.Student.Name, "avatar": r.Student.Avatar}
 		}
-		if r.ResponseID > 0 {
-			var resp domain.TaskResponse
-			if err := db.WithContext(ctx).Where("id = ?", r.ResponseID).First(&resp).Error; err == nil {
-				item["response"] = map[string]any{
-					"id": resp.ID, "ritual": resp.Ritual, "sticker_key": resp.StickerKey,
-					"content": resp.Content, "media_url": resp.MediaURL,
-					"response_type": resp.ResponseType, "created_at": resp.CreatedAt.UTC().Format(time.RFC3339),
-				}
+		if resp, ok := responses[r.ResponseID]; ok {
+			item["response"] = map[string]any{
+				"id": resp.ID, "ritual": resp.Ritual, "sticker_key": resp.StickerKey,
+				"content": resp.Content, "media_url": resp.MediaURL,
+				"response_type": resp.ResponseType, "created_at": resp.CreatedAt.UTC().Format(time.RFC3339),
 			}
 		}
 		list = append(list, item)
@@ -4679,7 +4731,8 @@ func (s *TeacherPortalService) RespondTask(ctx context.Context, tc *TeacherPorta
 		if err := tx.Create(&response).Error; err != nil {
 			return err
 		}
-		res := tx.Model(&domain.TaskCheckIn{}).Where("id = ? AND response_id = 0 AND withdrawn_at IS NULL", checkinID).Update("response_id", response.ID)
+		// updated_at 只描述家长修改/撤回/重交痕迹；老师回应不能借 GORM 的自动时间戳刷新它。
+		res := tx.Model(&domain.TaskCheckIn{}).Where("id = ? AND response_id = 0 AND withdrawn_at IS NULL", checkinID).UpdateColumn("response_id", response.ID)
 		if res.Error != nil {
 			return res.Error
 		}
@@ -4793,7 +4846,8 @@ func (s *TeacherPortalService) BatchRespondTask(ctx context.Context, tc *Teacher
 			return err
 		}
 		for _, r := range rows {
-			res := tx.Model(&domain.TaskCheckIn{}).Where("id = ? AND response_id = 0 AND withdrawn_at IS NULL", r.ID).Update("response_id", response.ID)
+			// 与单条回应一致：只关闭提交状态，不刷新家长修改痕迹时间。
+			res := tx.Model(&domain.TaskCheckIn{}).Where("id = ? AND response_id = 0 AND withdrawn_at IS NULL", r.ID).UpdateColumn("response_id", response.ID)
 			if res.Error != nil || res.RowsAffected == 0 {
 				// 0 行更新说明已被其他事务关闭：计入失败项，不能静默算成功。
 				failed = append(failed, r.ID)

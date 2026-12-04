@@ -522,10 +522,13 @@ jobs:
           fi
           for name in \
             TestTaskCheckinC5T5TeacherCheckinsExposeRevisionTrace \
+            TestTaskCheckinC5T5TeacherResponsesPreserveParentUpdatedAt \
             TestTaskCheckinC5T5WithdrawnLeavesCurrentQueuesAndStats \
+            TestTaskCheckinC5T5TeacherHistoryPageSizeLimit \
             TestTaskCheckinC5T5TeacherHistoryPaginationAndPermissions \
             TestTaskCheckinC5T5ModifiedCountsOnceAndReresponseStartsClean \
             TestTaskCheckinC5T5StatsScopeIndividualTransferActivityEnded \
+            TestTaskCheckinC5T5StatsShareReadSnapshotOnWithdraw \
             TestTaskCheckinC5T5ConcurrentWithdrawAndTeacherResponse \
             TestTaskCheckinC5T5ConcurrentBatchResponseSkipsWithdrawn \
             TestTaskCheckinC5T5TeacherHistoryRejectsCrossTenantAndDeleted \

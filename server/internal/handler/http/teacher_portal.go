@@ -44,6 +44,15 @@ func teacherPortalPage(c *gin.Context) (int, int) {
 	return page, pageSize
 }
 
+func teacherTaskCheckinHistoryPage(c *gin.Context) (int, int) {
+	page, pageSize := teacherPortalPage(c)
+	const maxPageSize = 50
+	if pageSize > maxPageSize {
+		pageSize = maxPageSize
+	}
+	return page, pageSize
+}
+
 func teacherPortalErr(c *gin.Context, err error, fallback string) {
 	switch {
 	case errors.Is(err, service.ErrTeacherNotFound):
@@ -1373,7 +1382,7 @@ func (h *Handler) TeacherTaskCheckinHistory(c *gin.Context) {
 		response.ErrValidation(c, "无效的提交 ID")
 		return
 	}
-	page, pageSize := teacherPortalPage(c)
+	page, pageSize := teacherTaskCheckinHistoryPage(c)
 	data, err := h.teacherPortalSvc.ListCheckinRevisionHistory(c.Request.Context(), tc, taskID, checkinID, pagination.Query{
 		Page: page, PageSize: pageSize,
 	})
