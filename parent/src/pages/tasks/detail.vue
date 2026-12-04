@@ -109,9 +109,7 @@ function invalidateChildRequests() {
 }
 
 function invalidateReadRequests() {
-  requestGuard.invalidateKinds(["history", "upload", "media-picker"])
-  if (uploading.value) uni.hideLoading()
-  uploading.value = false
+  requestGuard.invalidateKinds(["history", "media-picker"])
   historyLoading.value = false
 }
 
@@ -269,7 +267,9 @@ async function loadData(id, options = {}) {
     })
     if (seq !== loadSeq) return
     const childChanged = Number(previousSid) !== Number(scoped?.sid || 0)
-    if (childChanged) invalidateChildRequests()
+    const taskData = scoped?.result?.task?.data
+    const preserveCurrentForm = preserveForm && !childChanged
+    if (childChanged || !scoped || !taskData?.id || !preserveCurrentForm) invalidateChildRequests()
     else invalidateReadRequests()
     childLabel.value = "当前孩子"
     businessDate.value = ""
@@ -283,7 +283,6 @@ async function loadData(id, options = {}) {
     }
     unbound.value = false
     currentSid.value = scoped.sid
-    const taskData = scoped.result.task?.data
     if (!taskData?.id) {
       detail.value = {}
       missing.value = true
@@ -302,7 +301,6 @@ async function loadData(id, options = {}) {
     historyError.value = ""
     hadUnreadResponse.value = Boolean(detail.value.has_unread_response)
     hadUnreadSupplement.value = Boolean(detail.value.has_unread_supplement)
-    const preserveCurrentForm = preserveForm && !childChanged
     if (!preserveCurrentForm) {
       editing.value = false
       withdrawConfirm.value = false

@@ -172,6 +172,67 @@ test("同孩子详情读失败不丢弃在途上传成功", async (t) => {
   assert.equal(api.uploading.value, false)
 })
 
+test("同孩子读失败后重试成功不丢弃迟到上传成功", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const upload = deferred()
+  let detailCalls = 0
+  const { api } = createDetailHarness(t, {
+    fetchTaskDetail: async () => {
+      detailCalls += 1
+      if (detailCalls === 2) throw Object.assign(new Error("network"), { code: 50000 })
+      return { data: taskA }
+    },
+    uploadFile: () => upload.promise
+  })
+
+  await api.loadData(7)
+  const uploadPromise = api.uploadMedia("local.jpg")
+  await api.loadData(7, { keepView: true, preserveForm: true })
+  assert.equal(api.uploading.value, true)
+
+  await api.handleRetry()
+  assert.equal(detailCalls, 3)
+  assert.equal(api.uploading.value, true)
+
+  upload.resolve({ data: { id: 99 } })
+  await uploadPromise
+
+  assert.equal(api.formMediaId.value, 99)
+  assert.equal(api.formMediaPreview.value, "local.jpg")
+  assert.equal(api.uploading.value, false)
+})
+
+test("同孩子读失败后上传先完成，重试成功保留回填", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const upload = deferred()
+  let detailCalls = 0
+  const { api } = createDetailHarness(t, {
+    fetchTaskDetail: async () => {
+      detailCalls += 1
+      if (detailCalls === 2) throw Object.assign(new Error("network"), { code: 50000 })
+      return { data: taskA }
+    },
+    uploadFile: () => upload.promise
+  })
+
+  await api.loadData(7)
+  api.formContent.value = "保留草稿"
+  const uploadPromise = api.uploadMedia("local.jpg")
+  await api.loadData(7, { keepView: true, preserveForm: true })
+  upload.resolve({ data: { id: 99 } })
+  await uploadPromise
+
+  assert.equal(api.formMediaId.value, 99)
+  assert.equal(api.formMediaPreview.value, "local.jpg")
+  await api.handleRetry()
+
+  assert.equal(detailCalls, 3)
+  assert.equal(api.formContent.value, "保留草稿")
+  assert.equal(api.formMediaId.value, 99)
+  assert.equal(api.formMediaPreview.value, "local.jpg")
+  assert.equal(api.uploading.value, false)
+})
+
 test("同孩子详情读失败不丢弃在途提交成功", async (t) => {
   t.mock.method(console, "warn", () => {})
   const write = deferred()
