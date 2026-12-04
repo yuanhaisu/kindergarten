@@ -27,6 +27,7 @@
 - `GET /teacher/tasks/:id/stats`
 - `GET /teacher/tasks/:id/feedback-summary`
 - `GET /teacher/tasks/:id/checkins`
+- `GET /teacher/tasks/:id/checkins/:checkin_id/history`
 - `POST /teacher/tasks/:id/checkins/:checkin_id/response`
 - `POST /teacher/tasks/:id/checkins/:checkin_id/supplement`
 - `POST /teacher/tasks/:id/batch-response`
@@ -280,7 +281,7 @@
   - `all` / `active` / `pending` / `todo` / `ended` / `completed`：各视图的**任务数**（不是提交数），口径与同名 `filter` 取值逐一相同。
   - `all = active + ended` 恒成立；`completed ⊆ ended`；`pending` 与 `todo` 是**交叉视图**，可能同时命中 `active` 或 `ended`，不要用它们参与分组求和。
   - `pending_responses`：当前班全部任务的 `pending_responses` 之和（09 顶部「M 条待回应」），与 `pending`（任务数）区分；同样不受筛选影响。
-- `participant_count`：该任务**已提交过的去重学生数**（`COUNT(DISTINCT student_id)`，软删提交不计）。
+- `participant_count`：该任务**当前未撤回提交过的去重学生数**（`COUNT(DISTINCT student_id)`，软删或已撤回提交不计）。
   与详情 stats 的 `submission_count`（打卡行数）不同：同一学生多次打卡只算 1 人。
   列表级一次 `GROUP BY task_id` 聚合，不逐任务查询；查询失败时整个列表失败（不返回 `null` 或 0）。
 - `student_count` / `unsubmitted_count`：班级任务取当前班在读学生数，以及其中**没有未删除提交**的人数；个体任务按目标孩子计：目标仍在当前班在读时 `student_count=1`，否则 0；`unsubmitted_count` 同理（0/1）。`unsubmitted_count` 是 09「待提交」筛选依据；
@@ -288,10 +289,10 @@
   （含已转班/离班孩子），转班场景两者会不等（见 §9.7）。列表级一次聚合，不逐任务查询。
 - `requirements`：提交要求，**始终数组**（`[]` 表示无要求），与创建请求同名字段一致；供 09 卡片、10 详情与分享卡使用。
 - `allow_late_submission`：截止后是否允许补交，**始终布尔**，默认 `false`；筛选与结束口径见 §9.5。
-- `pending_responses` 是当前任务下全部**待回应**提交数 = `response_id=0` **且** `teacher_read_at` 为空（含旧周期遗留）。
+- `pending_responses` 是当前任务下全部**待回应**提交数 = `response_id=0` **且** `teacher_read_at` 为空（含旧周期遗留），并排除 `withdrawn_at` 非空的提交。
   标记已阅的提交不算待回应（§9.3）。
 - `pending_period` 是**本周期内**待回应的条数，与批量回应接口的筛选条件逐字一致
-  （`task_id=? AND response_id=0 AND teacher_read_at IS NULL AND date BETWEEN period_start AND period_end`）：
+  （`task_id=? AND response_id=0 AND teacher_read_at IS NULL AND withdrawn_at IS NULL AND date BETWEEN period_start AND period_end`）：
   每日/每周的班级任务按区间统计；一次性、个体任务以及未知 `frequency` 不支持汇总回应，
   恒等于 `pending_responses`（这些任务调用 `POST /teacher/tasks/:id/batch-response` 会得到 422，
   所以该字段不能当作「可以一键关闭」的承诺）。
@@ -432,14 +433,14 @@
 }
 ```
 
-- `submission_count`：打卡**行数**（同一孩子跨天多次提交会多次计），用于待回应/回应进度。
-- `participant_count`：**已提交过的去重学生数**（`COUNT(DISTINCT student_id)`），用于「已参与 N/M」。
+- `submission_count`：当前未撤回打卡**行数**（同一孩子跨天多次提交会多次计），用于待回应/回应进度；`withdrawn_at` 非空的提交不计入。
+- `participant_count`：当前未撤回提交的**去重学生数**（`COUNT(DISTINCT student_id)`），用于「已参与 N/M」。撤回条不计入；转班/离班孩子的有效历史提交仍保留参与事实。
   与 `submission_count` 语义不同：同一学生多次打卡只算 1 人，客户端不要把行数当人数。
 - `total_students`：班级任务 = 当前班**在读**学生数（`students.status=1` 且未删除）；个体任务 = 目标孩子仍在当前班在读时返回 1，否则返回 0。
   **查询失败返回 500，不得静默返回 0**——那会把整班显示成「没有孩子」。
-- `responded_count`：已回应的提交数 = `response_id > 0` **或** `teacher_read_at` 非空的提交数（标记已阅计入，§9.3）。
+- `responded_count`：当前未撤回且 `response_id > 0` 的提交数。修改/撤回后旧主回应只保留在 revision 历史中，不计入当前已回应。
 - `pending_count`：`submission_count - responded_count`。
-- `unsubmitted_count`：班级任务 = 当前在读且没有未删除提交的学生数；个体任务 = 目标孩子仍在读且没有未删除提交时返回 1，否则 0。它按当前 scope 计算，不能用 `total_students - participant_count` 反推（`participant_count` 含已转班/离班的历史提交者）。
+- `unsubmitted_count`：班级任务 = 当前在读且没有未删除、未撤回提交的学生数；个体任务 = 目标孩子仍在读且没有有效提交时返回 1，否则 0。撤回孩子重新计入未提交；转班/离班孩子不在当前班级分母里。
 - 计数限定当前老师当前班级；任务不属于当前班级/园所 → 404。
 - 不再返回 `checkin_count` / `not_checkin_count` / `total_points_awarded`。
 
@@ -500,6 +501,36 @@
       "response_id": 0,
       "teacher_read_at": null,
       "created_at": "2026-03-19T20:30:00Z",
+      "updated_at": "2026-03-19T20:35:00Z",
+      "version": 2,
+      "withdrawn_at": null,
+      "history_total": 2,
+      "history_summary": [
+        {
+          "id": 2,
+          "check_in_id": 1,
+          "version": 2,
+          "content": "今天和爸爸一起读了《小王子》",
+          "media_file_id": 1001,
+          "media_url": "https://cdn.example.com/task/checkin/1.jpg",
+          "response_id": 10,
+          "response_snapshot": {
+            "id": 10,
+            "teacher_id": 8,
+            "ritual": "sticker",
+            "sticker_key": "star",
+            "content": "今天读得真认真",
+            "media_file_id": 0,
+            "media_url": "",
+            "response_type": "single",
+            "created_at": "2026-03-19T20:32:00Z"
+          },
+          "supplements_snapshot": [],
+          "event_type": "modified",
+          "actor": "王小明妈妈",
+          "event_at": "2026-03-19T20:35:00Z"
+        }
+      ],
       "supplements": []
     }
   ],
@@ -507,9 +538,11 @@
 }
 ```
 
-- `status=pending|responded` 的判定含标记已阅：`responded` = `response_id > 0` **或** `teacher_read_at` 非空；`pending` 是其余。
+- `status=pending|responded` 的判定含标记已阅：`responded` = `response_id > 0` **或** `teacher_read_at` 非空；`pending` 是其余。两个当前队列都排除 `withdrawn_at` 非空的提交；缺省/未知状态返回全部，包含撤回条用于展示痕迹。
   `response_id=0` 且 `teacher_read_at` 非空表示「老师已阅、未回应」（§9.3）。
 - `status=pending` 由后端按 `created_at ASC` 排序。
+- `updated_at`：当前提交最近一次修改、撤回或重交时间；`version`：当前版本，首次提交为 1；`withdrawn_at`：撤回时间，未撤回为 `null`。
+- `history_total`：该提交的 revision 总数；`history_summary`：按版本倒序返回最近最多 3 条，形状与下方版本历史接口一致。旧主回应与补充回应只从 revision 快照展开，不读取当前 supplements。
 - `teacher_read_at`：老师标记已阅的时间，未标记为 `null`；不写主回应、不改变 `response_id`、不通知家长。
 - `public_status`：`none` / `pending` / `approved` / `revoked`，供审核徽标与筛选使用。
 - `response_id > 0` 时额外返回 `response` 对象（`id` / `ritual` / `sticker_key` / `content` / `media_url` / `response_type` / `created_at`）。
@@ -522,7 +555,80 @@
   **读取补充回应失败时整个 checkins 请求失败**（不返回空数组）：`[]` 只能表示「确实没补过」。
 - 不返回 `points`。
 - **任务结束后仍可回看**：本端点不按任务有效期过滤，任务 `status=0` 或已过 `end_date` 时老师仍能读取提交与回应，用于事后复盘；**不提供导出**（产品决定 2026-10-25，见 `tasks.md` 4.6 注记）。
-- **C5-T2 历史底座（#279，HTTP 未实现）**：`task_checkin_revisions` 保存提交版本及当时主回应/补充回应快照；老师回应本身不写 revision。`GET /teacher/tasks/:id/checkins/:checkin_id/history` 由后续切片实现，当前 checkins 响应不包含版本历史，客户端不得用当前 `supplements` 反推历史。
+- **C5-T2 历史底座（#279）与 C5-T5 老师历史接口（#282）**：`task_checkin_revisions` 保存提交版本及当时主回应/补充回应快照；老师回应本身不写 revision。`GET /teacher/tasks/:id/checkins/:checkin_id/history` 分页返回完整历史；当前 `supplements` 只返回严格晚于当前主回应 id 的补充，旧补充仅在 revision 历史中展示。
+
+### GET `/teacher/tasks/:id/checkins/:checkin_id/history`
+
+> 当前老师班级下某条提交的版本历史；按版本升序分页，旧主回应与补充回应只读 revision 快照。
+
+```json
+// Query: ?page=1&page_size=20
+// Response
+{
+  "items": [
+    {
+      "id": 1,
+      "check_in_id": 1,
+      "version": 1,
+      "content": "今天和爸爸一起读了《小王子》第三章",
+      "media_file_id": 1001,
+      "media_url": "https://cdn.example.com/task/checkin/1.jpg",
+      "response_id": 0,
+      "supplements_snapshot": [],
+      "event_type": "submitted",
+      "actor": "王小明妈妈",
+      "event_at": "2026-03-19T20:30:00Z"
+    },
+    {
+      "id": 2,
+      "check_in_id": 1,
+      "version": 2,
+      "content": "今天和妈妈一起读了《小王子》第四章",
+      "media_file_id": 1001,
+      "media_url": "https://cdn.example.com/task/checkin/1.jpg",
+      "response_id": 10,
+      "response_snapshot": {
+        "id": 10,
+        "teacher_id": 8,
+        "ritual": "sticker",
+        "sticker_key": "star",
+        "content": "今天读得真认真",
+        "media_file_id": 0,
+        "media_url": "",
+        "response_type": "single",
+        "created_at": "2026-03-19T20:32:00Z"
+      },
+      "supplements_snapshot": [
+        {
+          "id": 12,
+          "teacher_id": 8,
+          "ritual": "sticker",
+          "sticker_key": "flower",
+          "content": "单独夸一句",
+          "media_file_id": 0,
+          "media_url": "",
+          "response_type": "single",
+          "created_at": "2026-03-19T20:40:00Z"
+        }
+      ],
+      "event_type": "modified",
+      "actor": "王小明妈妈",
+      "event_at": "2026-03-19T20:35:00Z"
+    }
+  ],
+  "total": 2,
+  "page": 1,
+  "page_size": 20
+}
+```
+
+- `page` 默认 1，`page_size` 默认 20，最大 50；按 `version ASC` 排序。`total` 是完整历史总数，不受分页影响。
+- 每条包含版本内容、媒体、事件类型、操作者展示名与事件时间；`modified` / `withdrawn` 的 `response_snapshot` 与 `supplements_snapshot` 是当时快照。老师回应本身不产生 revision。
+- 新写入的 `submitted` / `resubmitted` 事件 `response_id=0`，不携带旧主回应或旧补充回应；迁移回填的 version=1 `submitted` 可携带当时的快照，但只作为历史展示，不并入当前回应。
+- 任务必须属于当前老师当前班级/园所，提交必须属于该任务；跨班、跨园、任务/提交不存在或已删除、任务与提交不匹配均返回 **404**。已结束任务仍可读取。
+- 本端点是版本历史，区别于按提交行返回的 legacy 历史；不提供导出。
+
+---
 
 ### POST `/teacher/tasks/:id/checkins/:checkin_id/response`
 

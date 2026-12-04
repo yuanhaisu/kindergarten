@@ -51,7 +51,7 @@
 | 元信息 | 日期区间 | `11-17 至 11-23` | `start_date` / `end_date` | 已有 |
 | 元信息 | 范围 | `全班` / `个别幼儿` | `target_student_id`（0=全班） | 已有 |
 | 说明 | `description` | `每天陪孩子阅读10分钟绘本` | `description` | 已有 |
-| 进度 | 参与分子/分母 | `已参与 17/28` | `participant_count` / `student_count` | 部分；分子含转班，见缺口 |
+| 进度 | 参与分子/分母 | `已参与 17/28` | `participant_count` / `student_count` | 部分；分子排除撤回、含有效转班历史，见缺口 |
 | 进度 | 转班脚注 | `另 1 位已转班` | 无契约字段 | `[GAP]` 需 `transferred_count` 或名单派生 |
 | 进度 | 待回应 | `待回应 10 · 本周期 3` | `pending_responses` / `pending_period` | 部分；内部已阅口径冲突 |
 | 卡脚 | 未提交拆分 | `未提交 8 · 未绑定 3` | `unsubmitted_count` | 部分；契约无未绑定拆分 |
@@ -116,6 +116,7 @@
 10. **A 页面不出现星星/公开/积分/草稿**；也不出现「老师已阅」。
 11. **v1 无分页/搜索/下拉刷新**；列表一次取当前班级任务（契约支持分页，但设计不展示分页器）。
 12. **当前周期跨端一致**：允许补交且进行中时 daily/weekly 锚点为当前业务日期，否则为 `min(当前业务日期, end_date)`；once 使用完整任务周期。家长提交日期、家长当前周期、老师 `pending_period` 与周期汇总回应共用该口径。
+13. **撤回不计当前参与/待回应**：`participant_count`、`pending_responses`、`pending_period` 排除 `withdrawn_at` 非空的提交；撤回孩子按当前在读范围计入未提交。修改条仍计一次参与并回到待回应。
 
 ## 8. 接口映射与缺口
 
@@ -134,6 +135,7 @@
 - **已决定（2026-11-29）：未绑定拆分补契约字段。** 需 `unsubmitted_only` / `unbound_count`，让卡脚显示「未提交 8 · 未绑定 3」；不能把未绑定混进未提交。
 - `[TBC]` **客户端筛选 vs 服务端筛选**：设计按 4 条 mock 客户端筛选；契约要求 `filter` 在 SQL 中过滤并返回 `stats`。生产必须用服务端筛选，原型行为不能直接移植。
 - **C5-T1 已落地（#278）**：`allow_late_submission` 全链返回，`active/ended` 与 stats 使用统一有效结束公式；真实 MySQL 覆盖班级/个体、上海午夜边界与 late daily/weekly 跨端周期锚点（TC-NEW-TSK-0147/0148/0152）。
+- **C5-T5 已落地（#282，后端）**：列表 `participant_count/pending_responses/pending_period` 排除撤回；详情统计撤回孩子计入未提交，修改只计一条。真实 MySQL 覆盖班级/个体/活动/转班/已结束任务与并发（TC-NEW-TSK-0198/0200/0202）。
 - `[TBC]` **frequency 枚举映射**：设计显示「每日/一次性/每周」；契约 `frequency` 码需与 `system-enums` 对齐。
 - `[TBC]` **筛选 0 条空态**：当前无文案，需产品确认。
 - `[TBC]` **返回无历史**：`backOrToast` 只 toast；生产是否固定回 02 工作台需确认。
@@ -153,6 +155,7 @@
 - [ ] AC11：无星星/公开/积分/草稿；无「老师已阅」。
 - [ ] AC12：10 回应后返回，对应任务待回应按 `task.<id>.responded` 扣减，且 `本周期` 不超过总数。
 - [ ] AC13：任务卡键盘可聚焦、回车打开；chip 触控高度 ≥44px。
+- [ ] AC14：后端列表与详情统计排除撤回，撤回孩子计入未提交；修改只计一条参与并回到待回应。
 
 ## 10. 待决 / TBC
 

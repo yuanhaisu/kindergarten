@@ -129,15 +129,9 @@ func (s *TeacherPortalService) ListCheckinRevisionHistory(
 		seen[row.ActorUserID] = struct{}{}
 		actorIDs = append(actorIDs, row.ActorUserID)
 	}
-	names := make(map[uint64]string, len(actorIDs))
-	if len(actorIDs) > 0 {
-		var users []domain.User
-		if err := s.db.WithContext(ctx).Select("id", "nickname").Where("id IN ?", actorIDs).Find(&users).Error; err != nil {
-			return TaskCheckInHistoryPage{}, err
-		}
-		for _, user := range users {
-			names[user.ID] = user.Nickname
-		}
+	names, err := s.taskHistoryActorNames(ctx, s.db.WithContext(ctx), actorIDs)
+	if err != nil {
+		return TaskCheckInHistoryPage{}, err
 	}
 	return taskCheckInHistoryPage(rows, total, query, func(actorID uint64) string {
 		if name := names[actorID]; name != "" {
@@ -145,6 +139,22 @@ func (s *TeacherPortalService) ListCheckinRevisionHistory(
 		}
 		return "家长"
 	}), nil
+}
+
+// taskHistoryActorNames 一次解析历史操作者展示名，供分页历史与提交列表摘要共用。
+func (s *TeacherPortalService) taskHistoryActorNames(ctx context.Context, db *gorm.DB, actorIDs []uint64) (map[uint64]string, error) {
+	names := make(map[uint64]string, len(actorIDs))
+	if len(actorIDs) == 0 {
+		return names, nil
+	}
+	var users []domain.User
+	if err := db.WithContext(ctx).Select("id", "nickname").Where("id IN ?", actorIDs).Find(&users).Error; err != nil {
+		return nil, err
+	}
+	for _, user := range users {
+		names[user.ID] = user.Nickname
+	}
+	return names, nil
 }
 
 // captureTaskCheckInResponseSnapshot 在修改/撤回移出当前主回应前调用。

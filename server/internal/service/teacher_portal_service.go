@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -3674,7 +3675,7 @@ func (s *TeacherPortalService) ListTasksFiltered(ctx context.Context, tc *Teache
 	for _, r := range rows {
 		var pending int64
 		if err := s.db.WithContext(ctx).Model(&domain.TaskCheckIn{}).
-			Where("task_id = ? AND response_id = 0", r.ID).Count(&pending).Error; err != nil {
+			Where("task_id = ? AND response_id = 0 AND withdrawn_at IS NULL", r.ID).Count(&pending).Error; err != nil {
 			log.L(ctx).Error("list tasks count failed", "scope", "pending", "task", r.ID, "err", err)
 			return nil, err
 		}
@@ -3687,7 +3688,7 @@ func (s *TeacherPortalService) ListTasksFiltered(ctx context.Context, tc *Teache
 			// 同上报错，不回退成全量：回退值看起来和「没有旧周期遗留」完全一样，
 			// 会把「查询失败」伪装成「本周期全都关得掉」。
 			if err := s.db.WithContext(ctx).Model(&domain.TaskCheckIn{}).
-				Where("task_id = ? AND response_id = 0 AND date >= ? AND date <= ?", r.ID,
+				Where("task_id = ? AND response_id = 0 AND withdrawn_at IS NULL AND date >= ? AND date <= ?", r.ID,
 					periodStart.Format("2006-01-02"), periodEnd.Format("2006-01-02")).Count(&periodPending).Error; err != nil {
 				log.L(ctx).Error("list tasks count failed", "scope", "period_pending", "task", r.ID, "err", err)
 				return nil, err
@@ -3756,7 +3757,7 @@ func taskParticipantCounts(ctx context.Context, db *gorm.DB, taskIDs []uint64) (
 	}
 	if err := db.WithContext(ctx).Model(&domain.TaskCheckIn{}).
 		Select("task_id, COUNT(DISTINCT student_id) AS participant_count").
-		Where("task_id IN ?", taskIDs).
+		Where("task_id IN ? AND withdrawn_at IS NULL", taskIDs).
 		Group("task_id").Scan(&rows).Error; err != nil {
 		return nil, err
 	}
@@ -4155,11 +4156,13 @@ func (s *TeacherPortalService) TaskStats(ctx context.Context, tc *TeacherPortalC
 	var total, responded, pending int64
 	// 三个计数失败必须上报：静默归零会让统计显示「0 条提交」，而实际只是查询失败；
 	// pending 是算出来的差值，responded 失败时还会把待回应数算大。
-	if err := s.db.WithContext(ctx).Model(&domain.TaskCheckIn{}).Where("task_id = ?", id).Count(&total).Error; err != nil {
+	if err := s.db.WithContext(ctx).Model(&domain.TaskCheckIn{}).
+		Where("task_id = ? AND withdrawn_at IS NULL", id).Count(&total).Error; err != nil {
 		log.L(ctx).Error("task stats count failed", "scope", "total", "task", id, "err", err)
 		return nil, err
 	}
-	if err := s.db.WithContext(ctx).Model(&domain.TaskCheckIn{}).Where("task_id = ? AND response_id <> 0", id).Count(&responded).Error; err != nil {
+	if err := s.db.WithContext(ctx).Model(&domain.TaskCheckIn{}).
+		Where("task_id = ? AND withdrawn_at IS NULL AND response_id <> 0", id).Count(&responded).Error; err != nil {
 		log.L(ctx).Error("task stats count failed", "scope", "responded", "task", id, "err", err)
 		return nil, err
 	}
@@ -4168,17 +4171,35 @@ func (s *TeacherPortalService) TaskStats(ctx context.Context, tc *TeacherPortalC
 	// participant_count 是去重人数——「已参与 N/M」只能用它当分子。
 	var participant int64
 	if err := s.db.WithContext(ctx).Model(&domain.TaskCheckIn{}).
-		Where("task_id = ?", id).Distinct("student_id").Count(&participant).Error; err != nil {
+		Where("task_id = ? AND withdrawn_at IS NULL", id).Distinct("student_id").Count(&participant).Error; err != nil {
 		log.L(ctx).Error("task stats count failed", "scope", "participant", "task", id, "err", err)
 		return nil, err
 	}
-	totalStudents, err := s.classStudentCountStrict(ctx, tc)
+	var totalStudents int64
+	var err error
+	if task.TargetStudentID > 0 {
+		err = s.db.WithContext(ctx).Model(&domain.Student{}).
+			Where("id = ? AND kindergarten_id = ? AND class_id = ? AND deleted_at IS NULL AND status = ?",
+				task.TargetStudentID, tc.KindergartenID, task.ClassID, 1).
+			Count(&totalStudents).Error
+		if err == nil && totalStudents > 0 {
+			totalStudents = 1
+		}
+	} else {
+		totalStudents, err = s.classStudentCountStrict(ctx, tc)
+	}
 	if err != nil {
+		return nil, err
+	}
+	unsubmitted, err := repository.NewTaskRepo(s.db).CountUnsubmittedStudents(ctx, tc.KindergartenID, &task)
+	if err != nil {
+		log.L(ctx).Error("task stats count failed", "scope", "unsubmitted", "task", id, "err", err)
 		return nil, err
 	}
 	return map[string]any{"task_id": id, "total_students": totalStudents,
 		"submission_count": total, "participant_count": participant,
-		"responded_count": responded, "pending_count": pending}, nil
+		"responded_count": responded, "pending_count": pending,
+		"unsubmitted_count": unsubmitted}, nil
 }
 
 // TaskFeedbackSummary 老师端任务反馈汇总（tasks 3.11）。
@@ -4213,7 +4234,7 @@ func (s *TeacherPortalService) TaskFeedbackSummary(
 	}
 	if err := s.db.WithContext(ctx).Table("task_check_ins").
 		Select("student_id, user_id, response_id").
-		Where("task_id = ? AND deleted_at IS NULL", id).
+		Where("task_id = ? AND deleted_at IS NULL AND withdrawn_at IS NULL", id).
 		Scan(&checkinRows).Error; err != nil {
 		return nil, err
 	}
@@ -4420,14 +4441,14 @@ func taskStarCounts(ctx context.Context, db *gorm.DB, taskIDs []uint64) (map[uin
 
 // taskSupplementsForCheckins 批量取一组提交上的补充回应，按提交 id 分组。
 // 老师端要看到「某条提交已补过几条」，否则重新进入页面会以为没补过而重复追加。
-func (s *TeacherPortalService) taskSupplementsForCheckins(ctx context.Context, checkinIDs []uint64) (map[uint64][]taskSupplementRow, error) {
+func (s *TeacherPortalService) taskSupplementsForCheckins(ctx context.Context, db *gorm.DB, checkinIDs []uint64) (map[uint64][]taskSupplementRow, error) {
 	out := make(map[uint64][]taskSupplementRow)
 	if len(checkinIDs) == 0 {
 		return out, nil
 	}
 	var rows []taskSupplementRow
 	// 与家长端同口径：关系、提交、回应三层都过滤软删。
-	if err := s.db.WithContext(ctx).Table("task_response_supplements AS s").
+	if err := db.WithContext(ctx).Table("task_response_supplements AS s").
 		Select("s.response_id, s.check_in_id, c.response_id AS main_id, r.ritual, r.sticker_key, r.content, r.media_url, r.created_at").
 		Joins("INNER JOIN task_check_ins AS c ON c.id = s.check_in_id AND c.deleted_at IS NULL").
 		Joins("INNER JOIN task_responses AS r ON r.id = s.response_id AND r.deleted_at IS NULL").
@@ -4443,10 +4464,28 @@ func (s *TeacherPortalService) taskSupplementsForCheckins(ctx context.Context, c
 }
 
 func (s *TeacherPortalService) TaskCheckins(ctx context.Context, tc *TeacherPortalContext, id uint64, status string) (map[string]any, error) {
+	var out map[string]any
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 提交行、当前回应与 revision 摘要必须来自同一 RR 快照；否则并发撤回/修改后
+		// 会返回旧 version/content 配新 history_total/sumapshot 的矛盾状态。
+		snapshotData, err := s.taskCheckins(ctx, tx, tc, id, status)
+		if err != nil {
+			return err
+		}
+		out = snapshotData
+		return nil
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (s *TeacherPortalService) taskCheckins(ctx context.Context, db *gorm.DB, tc *TeacherPortalContext, id uint64, status string) (map[string]any, error) {
 	// 只为校验任务存在，不借用 TaskStats：那会顺带算两个统计 COUNT，
 	// 计数一失败就把整张提交列表拖成 500，而那两个数在这个接口里根本用不到。
 	var task domain.ParentTask
-	if err := s.db.WithContext(ctx).
+	if err := db.WithContext(ctx).
 		Where("id = ? AND kindergarten_id = ? AND class_id = ?", id, tc.KindergartenID, tc.ClassID).
 		First(&task).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -4455,12 +4494,12 @@ func (s *TeacherPortalService) TaskCheckins(ctx context.Context, tc *TeacherPort
 		log.L(ctx).Error("task checkins load task failed", "task", id, "err", err)
 		return nil, err
 	}
-	q := s.db.WithContext(ctx).Preload("Student").Where("task_id = ?", id)
+	q := db.WithContext(ctx).Preload("Student").Where("task_id = ?", id)
 	switch status {
 	case "pending":
-		q = q.Where("response_id = 0").Order("created_at ASC")
+		q = q.Where("response_id = 0 AND withdrawn_at IS NULL").Order("created_at ASC")
 	case "responded":
-		q = q.Where("response_id <> 0").Order("created_at DESC")
+		q = q.Where("response_id <> 0 AND withdrawn_at IS NULL").Order("created_at DESC")
 	default:
 		q = q.Order("created_at DESC")
 	}
@@ -4473,7 +4512,7 @@ func (s *TeacherPortalService) TaskCheckins(ctx context.Context, tc *TeacherPort
 		checkinIDs = append(checkinIDs, r.ID)
 	}
 	// 一次取全页的补充回应，避免每行一条查询。
-	supMap, err := s.taskSupplementsForCheckins(ctx, checkinIDs)
+	supMap, err := s.taskSupplementsForCheckins(ctx, db, checkinIDs)
 	if err != nil {
 		// 不能降级成空数组：那对老师是「这条提交没补过」的假事实，
 		// 会诱发重复补充，而客户端无法区分「没补」与「没读到」。
@@ -4481,15 +4520,43 @@ func (s *TeacherPortalService) TaskCheckins(ctx context.Context, tc *TeacherPort
 		log.L(ctx).Error("task checkins load supplements failed", "task", id, "err", err)
 		return nil, err
 	}
+	checkinStudents := make(map[uint64]uint64, len(rows))
+	for _, r := range rows {
+		checkinStudents[r.ID] = r.StudentID
+	}
+	historyByCheckin, historyTotals, err := repository.NewTaskRepo(db).ListLatestCheckInRevisionsBatch(
+		ctx, tc.KindergartenID, task.ID, checkinStudents, 3)
+	if err != nil {
+		log.L(ctx).Error("task checkins load history failed", "task", id, "err", err)
+		return nil, err
+	}
+	actorSet := make(map[uint64]struct{})
+	for _, revisions := range historyByCheckin {
+		for _, revision := range revisions {
+			actorSet[revision.ActorUserID] = struct{}{}
+		}
+	}
+	actorIDs := make([]uint64, 0, len(actorSet))
+	for actorID := range actorSet {
+		actorIDs = append(actorIDs, actorID)
+	}
+	actorNames, err := s.taskHistoryActorNames(ctx, db, actorIDs)
+	if err != nil {
+		log.L(ctx).Error("task checkins load history actors failed", "task", id, "err", err)
+		return nil, err
+	}
 	list := make([]map[string]any, 0, len(rows))
 	now := time.Now().In(shanghaiLoc())
 	for i, r := range rows {
-		var approvedAt, revokedAt any
+		var approvedAt, revokedAt, withdrawnAt any
 		if r.PublicApprovedAt != nil {
 			approvedAt = r.PublicApprovedAt.UTC().Format(time.RFC3339)
 		}
 		if r.PublicRevokedAt != nil {
 			revokedAt = r.PublicRevokedAt.UTC().Format(time.RFC3339)
+		}
+		if r.WithdrawnAt != nil {
+			withdrawnAt = r.WithdrawnAt.UTC().Format(time.RFC3339)
 		}
 		// public_visible 要和公开墙同口径：提交者当前班级必须等于任务班级，
 		// 否则孩子转班后老师仍看到「已公开」，而墙上其实已经隐藏。
@@ -4504,8 +4571,19 @@ func (s *TeacherPortalService) TaskCheckins(ctx context.Context, tc *TeacherPort
 			"public_approved_at": approvedAt, "public_revoked_at": revokedAt,
 			"public_status": publicCheckinStatus(&rows[i]), "public_visible": publicCheckinVisible(&task, &rows[i], submitterClass, now),
 			"response_id": r.ResponseID, "created_at": r.CreatedAt.UTC().Format(time.RFC3339),
-			"date": r.Date.Format("2006-01-02"),
+			"updated_at": r.UpdatedAt.UTC().Format(time.RFC3339), "version": r.Version,
+			"withdrawn_at": withdrawnAt,
+			"date":         r.Date.Format("2006-01-02"),
 		}
+		history := taskCheckInHistoryPage(historyByCheckin[r.ID], historyTotals[r.ID],
+			pagination.Query{Page: 1, PageSize: 3}, func(actorID uint64) string {
+				if name := actorNames[actorID]; name != "" {
+					return name
+				}
+				return "家长"
+			})
+		item["history_summary"] = history.Items
+		item["history_total"] = history.Total
 		// 补充回应：始终给数组（空数组而不是 null），客户端少一层判空。
 		spOut := make([]map[string]any, 0, len(supMap[r.ID]))
 		for _, sp := range supMap[r.ID] {
@@ -4522,7 +4600,7 @@ func (s *TeacherPortalService) TaskCheckins(ctx context.Context, tc *TeacherPort
 		}
 		if r.ResponseID > 0 {
 			var resp domain.TaskResponse
-			if err := s.db.WithContext(ctx).Where("id = ?", r.ResponseID).First(&resp).Error; err == nil {
+			if err := db.WithContext(ctx).Where("id = ?", r.ResponseID).First(&resp).Error; err == nil {
 				item["response"] = map[string]any{
 					"id": resp.ID, "ritual": resp.Ritual, "sticker_key": resp.StickerKey,
 					"content": resp.Content, "media_url": resp.MediaURL,

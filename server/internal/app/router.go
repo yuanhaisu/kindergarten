@@ -333,6 +333,7 @@ func registerTeacherRoutes(teacherG *gin.RouterGroup, h *handler.Handler) {
 		tasks.GET("/:id/stats", h.TeacherTaskStats)
 		tasks.GET("/:id/feedback-summary", h.TeacherTaskFeedbackSummary)
 		tasks.GET("/:id/checkins", h.TeacherTaskCheckins)
+		tasks.GET("/:id/checkins/:checkin_id/history", h.TeacherTaskCheckinHistory)
 		tasks.POST("/:id/checkins/:checkin_id/response", h.TeacherRespondTask)
 		tasks.POST("/:id/checkins/:checkin_id/supplement", h.TeacherSupplementResponse)
 		tasks.PUT("/:id/checkins/:checkin_id/public", h.TeacherReviewTaskPublic)
