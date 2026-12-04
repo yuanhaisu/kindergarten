@@ -59,6 +59,42 @@ export function checkinTask(id, data, studentId) {
   })
 }
 
+function checkinUrl(checkinId, studentId) {
+  return `/parent/tasks/checkins/${encodeURIComponent(checkinId)}?student_id=${Number(studentId) || 0}`
+}
+
+export function updateCheckin(checkinId, data, studentId) {
+  return requestWithAuth({
+    url: checkinUrl(checkinId, studentId),
+    method: "PUT",
+    data
+  })
+}
+
+export function withdrawCheckin(checkinId, version, studentId) {
+  return requestWithAuth({
+    url: `${checkinUrl(checkinId, studentId)}&version=${Number(version) || 0}`,
+    method: "DELETE"
+  })
+}
+
+export function resubmitCheckin(checkinId, data, studentId) {
+  return requestWithAuth({
+    url: `/parent/tasks/checkins/${encodeURIComponent(checkinId)}/resubmit?student_id=${Number(studentId) || 0}`,
+    method: "POST",
+    data
+  })
+}
+
+export function fetchCheckinRevisions(checkinId, studentId, params = {}) {
+  return requestWithAuth({
+    url: `/parent/tasks/checkins/${encodeURIComponent(checkinId)}/history`,
+    method: "GET",
+    data: { ...params, student_id: Number(studentId) || 0 },
+    silent: true
+  })
+}
+
 // 打卡记录的 handler 走 parentTaskCtx，student_id 必填
 export function fetchCheckinHistory(id, params = {}) {
   return requestWithAuth({
@@ -69,8 +105,8 @@ export function fetchCheckinHistory(id, params = {}) {
   })
 }
 
-// 读标记：清除「当前孩子在该任务下的补充回应」未读。
-// 失败不阻塞详情渲染（错误由调用页只记日志），所以 silent。
+// 读标记：同时清除当前孩子在该任务下的主回应与补充回应未读。
+// 已结束任务也可清除；失败不阻塞详情渲染（错误由调用页只记日志），所以 silent。
 export function markTaskRead(id, studentId) {
   return requestWithAuth({
     url: `/parent/tasks/${id}/read?student_id=${Number(studentId) || 0}`,

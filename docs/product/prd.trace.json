@@ -1392,7 +1392,7 @@
             "GET /parent/tasks"
           ],
           "status": "mapped",
-          "note": "已有（C5-T4）",
+          "note": "已有（C5-T4）；C5-T6a 已接 UI",
           "ac": []
         },
         {
@@ -1482,7 +1482,7 @@
             "PUT /parent/tasks/checkins/:checkin_id"
           ],
           "status": "mapped",
-          "note": "C5-T3 已落地；UI 后续",
+          "note": "C5-T3 已落地；C5-T6a 已接 UI",
           "ac": []
         },
         {
@@ -1492,7 +1492,7 @@
             "DELETE /parent/tasks/checkins/:checkin_id"
           ],
           "status": "mapped",
-          "note": "C5-T3 已落地；UI 后续",
+          "note": "C5-T3 已落地；C5-T6a 已接 UI",
           "ac": []
         },
         {
@@ -1502,7 +1502,7 @@
             "POST /parent/tasks/checkins/:checkin_id/resubmit"
           ],
           "status": "mapped",
-          "note": "C5-T3 已落地；UI 后续",
+          "note": "C5-T3 已落地；C5-T6a 已接 UI",
           "ac": []
         },
         {
@@ -1512,7 +1512,7 @@
             "GET /parent/tasks/checkins/:checkin_id/history"
           ],
           "status": "mapped",
-          "note": "已有（C5-T4）",
+          "note": "已有（C5-T4）；C5-T6a 已接分页 UI",
           "ac": []
         },
         {

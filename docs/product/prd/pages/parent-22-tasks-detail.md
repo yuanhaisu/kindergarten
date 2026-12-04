@@ -110,10 +110,10 @@
 |---|---|---|---|
 | 任务详情 | `GET /parent/tasks/:id?student_id` | `title,description,requirements,frequency,start_date,end_date,status,creator,can_modify,can_withdraw,current_checkin,responses,supplements,has_unread_response,has_unread_supplement,history_summary,history_total` | 已有（C5-T4） |
 | 提交 | `POST /parent/tasks/:id/checkin?student_id` | `content,media_file_id` → `id,message,created_at` | 已有；legacy 行为不变 |
-| 修改提交 | `PUT /parent/tasks/checkins/:checkin_id?student_id` | `content,media_file_id?,version` → 当前提交摘要 | C5-T3 已落地；UI 后续 |
-| 撤回提交 | `DELETE /parent/tasks/checkins/:checkin_id?student_id&version=` | 当前版本 → `withdrawn_at,already_withdrawn` | C5-T3 已落地；UI 后续 |
-| 重新提交 | `POST /parent/tasks/checkins/:checkin_id/resubmit?student_id` | `content,media_file_id?,version` → 当前提交摘要 | C5-T3 已落地；UI 后续 |
-| 提交历史 | `GET /parent/tasks/checkins/:checkin_id/history?student_id&page&page_size` | 版本内容、旧主/补充快照、事件与操作者 | 已有（C5-T4） |
+| 修改提交 | `PUT /parent/tasks/checkins/:checkin_id?student_id` | `content,media_file_id?,version` → 当前提交摘要 | C5-T3 已落地；C5-T6a 已接 UI |
+| 撤回提交 | `DELETE /parent/tasks/checkins/:checkin_id?student_id&version=` | 当前版本 → `withdrawn_at,already_withdrawn` | C5-T3 已落地；C5-T6a 已接 UI |
+| 重新提交 | `POST /parent/tasks/checkins/:checkin_id/resubmit?student_id` | `content,media_file_id?,version` → 当前提交摘要 | C5-T3 已落地；C5-T6a 已接 UI |
+| 提交历史 | `GET /parent/tasks/checkins/:checkin_id/history?student_id&page&page_size` | 版本内容、旧主/补充快照、事件与操作者 | 已有（C5-T4）；C5-T6a 已接分页 UI |
 | 清主/补充未读 | `POST /parent/tasks/:id/read` | `last_read_at` | 已有（C5-T4 起同时清除） |
 | 回应反馈 | `POST /parent/tasks/responses/:response_id/reaction` | `my_reaction` | 设计未展示；A 不使用 |
 | 公开申请 | `POST /parent/tasks/checkins/:checkin_id/public-request` | `public_status` | A 不使用 |
@@ -122,13 +122,13 @@
 
 - **C5-T1 已落地（#278）**：家长详情返回 `allow_late_submission`，提交判定复用有效结束公式；补交提交日期、当前周期与老师 period/pending/汇总回应一致，once 补交在读侧不按日期区间过滤（TC-NEW-TSK-0147/0148/0149/0152/0159）。
 - **C5-T2 底座已落地（#279）**：当前提交具备 `version` / `withdrawn_at`；首次提交与后续版本变化共用 append-only `task_checkin_revisions`，历史保存当时主回应与补充回应快照，存量提交由 00017 回填（TC-NEW-TSK-0168–0178）。
-- **C5-T3 写接口已落地（#280）**：`PUT /checkins/:id`、`DELETE /checkins/:id?version=`、`POST /checkins/:id/resubmit` 仅服务记录型任务；版本冲突/跨周期/状态冲突 409，媒体三态与 image-only 校验 422，共同家长记录真实 actor；修改/撤回/重交与 revision 同事务，老师单条/批量/补充回应拒绝 withdrawn。T4 读字段/历史 HTTP 已落地，T6 页面交互仍待实现（TC-NEW-TSK-0179–0188）。
+- **C5-T3 写接口已落地（#280）**：`PUT /checkins/:id`、`DELETE /checkins/:id?version=`、`POST /checkins/:id/resubmit` 仅服务记录型任务；版本冲突/跨周期/状态冲突 409，媒体三态与 image-only 校验 422，共同家长记录真实 actor；修改/撤回/重交与 revision 同事务，老师单条/批量/补充回应拒绝 withdrawn。T4 读字段/历史 HTTP 已落地，T6a 页面交互已接入（TC-NEW-TSK-0179–0188）。
 - **C5-T4 读接口已落地（#281）**：列表/详情返回任务老师、当前提交摘要、版本/撤回状态、`can_modify/can_withdraw`、主/补充未读与最近历史；主回应未读直接兼容存量 `response_id`，按 `(task,user,student)` 隔离，已结束任务可读历史并清除未读；新增分页版本历史 GET，跨孩子 403、跨园/转班/不可见 404，旧回应只读 revision 快照（TC-NEW-TSK-0189–0194）。
+- **C5-T6a 已落地（#283）**：详情接入提交、修改、撤回、同周期重交、补交、主/补充未读清除与分页版本历史；媒体修改遵循保留/清空/替换三态；404 映射为「任务不存在或已撤回」，非记录型任务显示中性占位。真实点击与跨端验收留待 T6c。
 
 **剩余缺口**：
 
-- `[TBC]` **已结束任务详情**：契约 200 可读；设计 `ended-*` 依赖 `status=0` + 当前时间，生产需统一时区。
-- `[TBC]` **404 任务不存在**：设计 `missing`；生产 404 需映射到「任务不存在或已撤回」。
+- 无 T6a 静态/构建缺口；390×844 真实渲染、控制台检查、跨端点击与旧客户端兼容留待 T6c。
 
 ## 9. 验收标准
 
@@ -147,13 +147,13 @@
 
 | 编号 | 问题 | 影响 | 建议 |
 |---|---|---|---|
-| Q1 | 修改提交（C5-T3 已完成） | 核心闭环 | `PUT /parent/tasks/checkins/:checkin_id` 已落地，待 T6 接 UI |
-| Q2 | 撤回提交（C5-T3 已完成） | 核心闭环 | `DELETE /parent/tasks/checkins/:checkin_id?version=` 已落地，待 T6 接 UI |
-| Q3 | 补交（C5-T1 已决定/已完成） | 已结束任务 | `allow_late_submission` 已落地，无需重复补契约 |
-| Q4 | 任务老师 | 任务卡 | C5-T4 已返回 `creator{id,nickname,avatar}` |
-| Q5 | 主回应未读 | 红点 | C5-T4 已返回 `has_unread_response`，与补充未读独立 |
-| Q6 | 历史版本 | 修改后旧回应 | C5-T4 已返回 `history_summary/history_total` 与分页版本历史 HTTP，待 T6 接 UI |
-| Q7 | 404 映射 | 错误态 | 明确 404 → missing 文案 |
+| Q1 | 修改提交（C5-T3 已完成） | 核心闭环 | C5-T6a 已接 `PUT /parent/tasks/checkins/:checkin_id` |
+| Q2 | 撤回提交（C5-T3 已完成） | 核心闭环 | C5-T6a 已接 `DELETE /parent/tasks/checkins/:checkin_id?version=` |
+| Q3 | 补交（C5-T1 已决定/已完成） | 已结束任务 | `allow_late_submission` 已落地，C5-T6a 已接补交 UI |
+| Q4 | 任务老师 | 任务卡 | C5-T4 已返回 `creator{id,nickname,avatar}`，T6a 已展示 |
+| Q5 | 主回应未读 | 红点 | C5-T4 已返回 `has_unread_response`，与补充未读独立；T6a 已展示并清除 |
+| Q6 | 历史版本 | 修改后旧回应 | C5-T4 已返回 `history_summary/history_total` 与分页版本历史 HTTP，T6a 已接分页 UI |
+| Q7 | 404 映射 | 错误态 | C5-T6a 已映射为「任务不存在或已撤回」 |
 
 ## 11. 证据
 

@@ -85,7 +85,7 @@
 
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
-| 任务列表 | `GET /parent/tasks?student_id&page&page_size&scope=active|checked|all` | `id,title,description,frequency,target_student_id,start_date,end_date,status,checked_in_today,submitted_current_period,responded,can_modify,can_withdraw,checkin_count,creator,current_checkin,has_unread_response,has_unread_supplement` | 已有（C5-T4） |
+| 任务列表 | `GET /parent/tasks?student_id&page&page_size&scope=active|checked|all` | `id,title,description,frequency,target_student_id,start_date,end_date,status,checked_in_today,submitted_current_period,responded,can_modify,can_withdraw,checkin_count,creator,current_checkin,has_unread_response,has_unread_supplement` | 已有（C5-T4）；C5-T6a 已接 UI |
 | 任务详情 | `GET /parent/tasks/:id?student_id` | 详情 + `current_checkin` + `responses` + `history_summary/history_total` | 已有（C5-T4） |
 | 清主/补充未读 | `POST /parent/tasks/:id/read?student_id` | `last_read_at` | 已有（C5-T4 起同时清除） |
 | 绑定 | 绑定接口 | `student_id` | 03 使用 |
@@ -93,10 +93,10 @@
 **缺口**：
 
 - **C5-T4 已落地（#281）**：列表返回 `creator`、`current_checkin{id,created_at,updated_at,version,withdrawn}`、`can_modify/can_withdraw`、`has_unread_response/has_unread_supplement`；主回应未读直接兼容存量 `response_id`，按 `(task,user,student)` 隔离（TC-NEW-TSK-0189/0190）。
-- `[GAP]` **列表分段**：设计默认同时展示进行中 + 已结束；契约 `scope=active` 只返回进行中，需 `scope=all` 或两次请求。
+- **C5-T6a 已落地（#283）**：`scope=all` 拉取后按服务端有效 `status` 分为进行中/已结束；列表展示老师、最近提交时间、主/补充未读、已修改/已撤回与补交状态；仅精确记录型任务进入 A 页面，legacy 任务不再提供入口。
 - **C5-T1 已落地（#278）**：家长列表/详情返回 `allow_late_submission`，`scope=active` 与 `status` 使用有效结束公式；补交提交日期、家长当前周期与老师 period/pending/汇总回应使用同一锚点，once 补交在读侧不按日期区间过滤（TC-NEW-TSK-0147/0148/0152/0159）。
-- `[TBC]` **未开始任务**：契约 `status=1` 且 `start_date` 判断；设计未展示未开始分段。
-- `[TBC]` **分页**：设计 3+3 行无分页；生产 page_size=20。
+- **C5-T6a 已落地（#283）**：未开始任务在进行中段显示「未开始」，不提供提交入口；真实点击与跨端验收留待 T6c。
+- `[TBC]` **分页**：设计 3+3 行无分页；T6a 使用 `page_size=50`，更大数据量的分段加载留待后续迭代。
 
 ## 9. 验收标准
 
@@ -117,8 +117,8 @@
 | Q2 | 列表任务老师 | 行右侧 | C5-T4 已返回 `creator{id,nickname,avatar}` |
 | Q3 | 主回应未读 | 红点 | C5-T4 已返回 `has_unread_response`，与补充未读独立 |
 | Q4 | 已修改标记 | 行标记 | C5-T4 已返回 `current_checkin.version/updated_at` |
-| Q5 | 分段请求 | 数据完整性 | 明确 `scope=all` 或两次请求 |
-| Q6 | 未开始任务 | 列表范围 | 明确是否展示/排序 |
+| Q5 | 分段请求 | 数据完整性 | C5-T6a 已用 `scope=all` 拉取后按有效 `status` 分组 |
+| Q6 | 未开始任务 | 列表范围 | C5-T6a 在进行中段显示「未开始」，不提供提交入口 |
 
 ## 11. 证据
 

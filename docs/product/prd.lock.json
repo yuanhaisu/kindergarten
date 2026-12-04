@@ -265,7 +265,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-21-tasks.md",
-        "hash": "59a2bc35d89bc6e43d52e4db2f5527ee07343be895c87d306bea89d1f4758de4"
+        "hash": "02245e06d808f935fa9e5c86239d9c495c13fbfa873984784db66797ec7bed89"
       },
       "contracts": {
         "backend/api/api-parent/06-task.md": "58dd35f9d1523b9b8ce78025484afa9256f0b9b0fe54faea7a53472f4b00f3db"
@@ -277,7 +277,7 @@
         "duoduo"
       ],
       "reviewedAt": "2026-12-04",
-      "reason": "PR #284 review P1：withdrawn 公开边界与家长契约同步"
+      "reason": "C5-T6a 家长任务列表 UI 已实现，真实点击验收留待 T6c"
     },
     "parent/22-tasks-detail": {
       "scope": "v1",
@@ -293,7 +293,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-22-tasks-detail.md",
-        "hash": "8c81a22789d159dd3cdb108fa010c14509a423611ea325fe844401ab6ffb2d95"
+        "hash": "d5b7d8cce9e2baf167aad78f50b79441f2d949d63c9b44f2ec3aa7757a5ea5ee"
       },
       "contracts": {
         "backend/api/api-parent/06-task.md": "58dd35f9d1523b9b8ce78025484afa9256f0b9b0fe54faea7a53472f4b00f3db"
@@ -316,7 +316,7 @@
         "late-waiting"
       ],
       "reviewedAt": "2026-12-04",
-      "reason": "PR #284 review P1：withdrawn 公开边界与家长契约同步"
+      "reason": "C5-T6a 家长任务详情 UI 已实现，真实点击验收留待 T6c"
     },
     "teacher/10-tasks-detail": {
       "scope": "v1",
