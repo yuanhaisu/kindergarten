@@ -873,6 +873,107 @@ func TestTaskCheckinC5T4TaskRulesShareCheckinSnapshot(t *testing.T) {
 	}
 }
 
+func TestTaskCheckinC5T4BusinessDateUsesFirstReadSnapshot(t *testing.T) {
+	for _, surface := range []string{"list", "detail"} {
+		t.Run(surface, func(t *testing.T) {
+			f := setupC5T4(t)
+			ctx := context.Background()
+			loc := shanghaiLoc()
+			beforeMidnight := time.Date(2026, 1, 1, 23, 59, 59, 999000000, loc)
+			afterMidnight := beforeMidnight.Add(time.Millisecond)
+			taskOut, err := f.svcT.CreateTask(ctx, f.tc, TeacherTaskInput{
+				Title: "C5-T4 午夜快照", LearningLink: "延续班级主题",
+				Frequency: string(domain.TaskFrequencyDaily), StartDate: "2026-01-01", EndDate: "2026-01-03",
+				RecognitionRitual: domain.TaskRitualSticker,
+			})
+			require.NoError(t, err)
+			taskID := taskOut["id"].(uint64)
+
+			var midnight atomic.Bool
+			f.svcP.taskClock = func() time.Time {
+				if midnight.Load() {
+					return afterMidnight
+				}
+				return beforeMidnight
+			}
+
+			readTask := func() (map[string]any, error) {
+				if surface == "detail" {
+					return f.svcP.GetTask(ctx, f.pc, taskID)
+				}
+				page, err := f.svcP.ListTasksFiltered(ctx, f.pc, ParentTaskListFilter{Scope: "all"}, 1, 50)
+				if err != nil {
+					return nil, err
+				}
+				for _, item := range page["list"].([]map[string]any) {
+					if item["id"] == taskID {
+						return item, nil
+					}
+				}
+				return nil, fmt.Errorf("task %d not found", taskID)
+			}
+
+			atFirstRead := make(chan struct{})
+			release := make(chan struct{})
+			released := false
+			defer func() {
+				if !released {
+					close(release)
+				}
+			}()
+			var blocked atomic.Bool
+			const callbackName = "test:c5_t4_pause_before_first_task_read"
+			require.NoError(t, f.db.Callback().Query().Before("gorm:query").Register(callbackName, func(tx *gorm.DB) {
+				if tx.Statement.Table == "parent_tasks" && blocked.CompareAndSwap(false, true) {
+					close(atFirstRead)
+					<-release
+				}
+			}))
+			t.Cleanup(func() { _ = f.db.Callback().Query().Remove(callbackName) })
+
+			type readResult struct {
+				item map[string]any
+				err  error
+			}
+			done := make(chan readResult, 1)
+			go func() {
+				item, err := readTask()
+				done <- readResult{item: item, err: err}
+			}()
+			select {
+			case <-atFirstRead:
+			case result := <-done:
+				t.Fatalf("读取在形成午夜竞态前返回: %v", result.err)
+			case <-time.After(5 * time.Second):
+				t.Fatal("读取未进入首个任务一致性读")
+			}
+
+			midnight.Store(true)
+			checkin := domain.TaskCheckIn{
+				TaskID: taskID, StudentID: testC5T1ChildA, UserID: testC5T1Parent,
+				Date: afterMidnight, Content: "午夜后的新提交", Version: 1,
+			}
+			require.NoError(t, f.db.Create(&checkin).Error)
+			close(release)
+			released = true
+			result := <-done
+			require.NoError(t, result.err)
+
+			current, ok := result.item["current_checkin"].(map[string]any)
+			require.True(t, ok, "首个一致性读后的新提交必须出现在 current_checkin 中")
+			assert.Equal(t, checkin.ID, current["id"])
+			assert.True(t, result.item["checked_in_today"].(bool), "业务日期必须与首个一致性读同一天")
+			assert.True(t, result.item["submitted_current_period"].(bool), "周期提交布尔不得排除同一快照中的 current_checkin")
+			assert.True(t, result.item["can_modify"].(bool))
+			assert.True(t, result.item["can_withdraw"].(bool))
+
+			var persisted domain.TaskCheckIn
+			require.NoError(t, f.db.First(&persisted, checkin.ID).Error)
+			assert.Equal(t, "午夜后的新提交", persisted.Content, "并发提交必须已落库，回归用例不能是空窗口")
+		})
+	}
+}
+
 func TestTaskCheckinC5T4OnceWithdrawnIsNotSubmitted(t *testing.T) {
 	f := setupC5T4(t)
 	ctx := context.Background()
