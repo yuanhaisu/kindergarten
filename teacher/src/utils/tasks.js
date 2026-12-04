@@ -25,14 +25,7 @@ export function ritualLabel(value) {
   return RITUAL_LABELS[value] || "未设置"
 }
 
-// 契约：进行中 = status=1 且 end_date >= 今天（Asia/Shanghai）。
-// 不能只看 status：后台把任务标成进行中但日期已过时，不算进行中。
-export function isTaskActive(task, today) {
-  if (!task || Number(task.status) !== 1) return false
-  const end = String(task.end_date || "").slice(0, 10)
-  if (!end || !today) return true
-  return end >= today
-}
+export { isTaskActive } from "./task-record.mjs"
 
 export function taskStatusLabel(task, today) {
   return isTaskActive(task, today) ? "进行中" : "已结束"

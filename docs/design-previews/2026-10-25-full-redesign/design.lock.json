@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "f0797ae0ff936e0f605717addecb7161889cab9159b542bc39f0137f0bcbd1dd",
+  "supportHash": "6e99f93b0024b08b7207c549c8a019823615a95e7b339037884349ae5e39d77c",
   "supportReviewedAt": "2026-12-04",
-  "supportReason": "PR #284 C5-T6a：taskRecord 当前回应归属逻辑修复",
+  "supportReason": "C5-T6b review 收口：分享工具复用、记录型媒体判别与状态判定去重",
   "pages": {
     "parent/01-home": {
       "source": "parent/src/pages/index/index.vue",
@@ -368,21 +368,33 @@
     },
     "teacher/09-tasks-index": {
       "source": "teacher/src/pages/tasks/index.vue",
-      "sha256": "702c52f90015eeebc4b862dacfe055fc4f716cbbfe85cfafd9db6e8209273147",
-      "depsSha": "5d741331eaeca869859087a2b6ecde986dafc93a75767d065727e458ff24f7b9",
+      "sha256": "43b1096a17fa26d4510b759b164d8b0889772cd6a907e635b4defdafe365f758",
+      "depsSha": "3c3770cc8cd2145e47e0ae4d00b5aa275e72f735811149f20b173815e4a3d256",
       "title": "亲子任务",
       "tabbar": false,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "eab4a55"
+      "reviewedAt": "2026-12-04",
+      "codeCommit": "eab4a55a-dirty",
+      "reason": "C5-T6b review 收口：原型资产完整、转班统计与 legacy 媒体边界已修正"
     },
     "teacher/10-tasks-detail": {
       "source": "teacher/src/pages/tasks/detail.vue",
-      "sha256": "1014929d3853c5b22409a47bab0fec57e0cc213f9f8767ef3e45700be617e847",
-      "depsSha": "8e0506ad61e4969af2c5618671d7489ec3d4aa12657cfd519a5dff5d9808229a",
+      "sha256": "15513bb7dcc04d10d4898040dc8ce46244ad771f9a20eb5c166fe651f90a0252",
+      "depsSha": "440ba4b04cd030d85cbaca67e106eb0964aceaa09055c406ceeaec5cbe353a86",
       "title": "任务回应",
       "tabbar": false,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "dfcb18b"
+      "reviewedAt": "2026-12-04",
+      "codeCommit": "dfcb18bc-dirty",
+      "reason": "C5-T6b review 收口：原型资产完整、转班统计与 legacy 媒体边界已修正"
+    },
+    "teacher/10a-tasks-create": {
+      "source": "teacher/src/pages/tasks/create.vue",
+      "sha256": "2087b29f1b5ab47530bb5cadadcb85f361cf7778fdb07ff094550335014c1164",
+      "depsSha": "a51f359076ff390164401fd514d3507fc3678f3789de3c9a5304e6f3383e805a",
+      "title": "新建任务",
+      "tabbar": false,
+      "reviewedAt": "2026-12-04",
+      "codeCommit": "",
+      "reason": "C5-T6b review 收口：原型资产完整、转班统计与 legacy 媒体边界已修正"
     },
     "teacher/11-calendar-index": {
       "source": "teacher/src/pages/calendar/index.vue",

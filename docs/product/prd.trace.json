@@ -2391,7 +2391,7 @@
             "GET /teacher/tasks"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "T6b 已补齐服务端筛选与统计",
           "ac": []
         },
         {
@@ -2399,7 +2399,7 @@
           "action": "列表汇总",
           "api": [],
           "status": "gap",
-          "note": "已有",
+          "note": "T6b 已补齐；record_only 时只统计记录型子集",
           "ac": []
         },
         {
@@ -2429,7 +2429,7 @@
             "POST /teacher/tasks/:id/checkins/:checkin_id/read"
           ],
           "status": "mapped",
-          "note": "与设计口径冲突",
+          "note": "A 页面不提供入口；内部已阅不改变待回应",
           "ac": []
         }
       ],
@@ -2447,8 +2447,7 @@
           "AC10",
           "AC11",
           "AC12",
-          "AC13",
-          "AC14"
+          "AC13"
         ],
         "tc": [
           "TC-TCH-TASK-008",
@@ -2465,7 +2464,12 @@
           "TC-NEW-TSK-0199",
           "TC-NEW-TSK-0200",
           "TC-NEW-TSK-0202",
-          "TC-NEW-TSK-0203"
+          "TC-NEW-TSK-0203",
+          "TC-NEW-TSK-0207",
+          "TC-NEW-TSK-0208",
+          "TC-NEW-TSK-0209",
+          "TC-NEW-TSK-0210",
+          "TC-NEW-TSK-0211"
         ]
       }
     },
@@ -2509,7 +2513,7 @@
             "GET /teacher/tasks/:id/checkins"
           ],
           "status": "mapped",
-          "note": "C5-T5 后端已有；撤回条仅在全部列表展示痕迹",
+          "note": "T6b 同时拉全部记录并本地分待回应/已回应/撤回痕迹；撤回不进当前队列",
           "ac": []
         },
         {
@@ -2577,7 +2581,7 @@
             "GET /teacher/tasks/:id/checkins/:checkin_id/history"
           ],
           "status": "mapped",
-          "note": "C5-T5 后端已有；跨班/跨园/不可见 404",
+          "note": "T6b UI 已实现分页；跨班/跨园/不可见 404",
           "ac": []
         }
       ],
@@ -2632,7 +2636,8 @@
           "TC-NEW-TSK-0203",
           "TC-NEW-TSK-0204",
           "TC-NEW-TSK-0205",
-          "TC-NEW-TSK-0206"
+          "TC-NEW-TSK-0206",
+          "TC-NEW-TSK-0211"
         ]
       }
     },
@@ -2646,7 +2651,7 @@
             "POST /teacher/tasks"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "T6b 只发送记录型固定字段",
           "ac": [
             "AC5"
           ]
@@ -2658,7 +2663,7 @@
             "PUT /teacher/tasks/:id"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "T6b 按锁定字段收窄请求体",
           "ac": [
             "AC6"
           ]
@@ -2742,7 +2747,9 @@
           "TC-NEW-TSK-0165",
           "TC-NEW-TSK-0166",
           "TC-NEW-TSK-0167",
-          "TC-NEW-TSK-0198"
+          "TC-NEW-TSK-0198",
+          "TC-NEW-TSK-0210",
+          "TC-NEW-TSK-0211"
         ]
       }
     }

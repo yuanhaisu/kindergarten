@@ -53,6 +53,18 @@ func teacherTaskCheckinHistoryPage(c *gin.Context) (int, int) {
 	return page, pageSize
 }
 
+// filter 存在时优先于旧 status；空 filter 也明确表示全部，不能回退到旧参数。
+func teacherTaskListFilter(c *gin.Context) string {
+	if _, ok := c.Request.URL.Query()["filter"]; ok {
+		return c.Query("filter")
+	}
+	return c.Query("status")
+}
+
+func teacherTaskListRecordOnly(c *gin.Context) bool {
+	return strings.EqualFold(strings.TrimSpace(c.Query("record_only")), "true")
+}
+
 func teacherPortalErr(c *gin.Context, err error, fallback string) {
 	switch {
 	case errors.Is(err, service.ErrTeacherNotFound):
@@ -1154,8 +1166,10 @@ func (h *Handler) TeacherListTasks(c *gin.Context) {
 		return
 	}
 	page, pageSize := teacherPortalPage(c)
-	// status=active|ended；缺省或其它值 = 全部（服务层收敛，Handler 不做 422）。
-	data, err := h.teacherPortalSvc.ListTasksFiltered(c.Request.Context(), tc, page, pageSize, c.Query("status"))
+	// filter=all|active|pending|todo|ended|completed；旧 status=active|ended 仍兼容。
+	// record_only=true 供 C5 A 页面隐藏 legacy，默认 false 保持旧客户端行为。
+	data, err := h.teacherPortalSvc.ListTasksFiltered(c.Request.Context(), tc, page, pageSize,
+		teacherTaskListFilter(c), teacherTaskListRecordOnly(c))
 	if err != nil {
 		teacherPortalErr(c, err, "获取亲子任务失败")
 		return

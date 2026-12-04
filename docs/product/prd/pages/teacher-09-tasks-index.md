@@ -53,7 +53,7 @@
 | 说明 | `description` | `每天陪孩子阅读10分钟绘本` | `description` | 已有 |
 | 进度 | 参与分子/分母 | `已参与 17/28` | `participant_count` / `student_count` | 部分；分子排除撤回、含有效转班历史，见缺口 |
 | 进度 | 转班脚注 | `另 1 位已转班` | 无契约字段 | `[GAP]` 需 `transferred_count` 或名单派生 |
-| 进度 | 待回应 | `待回应 10 · 本周期 3` | `pending_responses` / `pending_period` | 部分；内部已阅口径冲突 |
+| 进度 | 待回应 | `待回应 10 · 本周期 3` | `pending_responses` / `pending_period` | 已有；T6b 起 `teacher_read_at` 不参与 |
 | 卡脚 | 未提交拆分 | `未提交 8 · 未绑定 3` | `unsubmitted_count` | 部分；契约无未绑定拆分 |
 | 卡脚 | CTA | `查看回应` | 静态 | 已有 |
 | 状态 | 已完成 + 未提交 | `已完成 · 未提交 2` | 派生 | 已有 |
@@ -122,20 +122,21 @@
 
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
-| 任务列表 | `GET /teacher/tasks?page&page_size&filter=` | `id,title,description,frequency,start_date,end_date,target_student_id,status,allow_late_submission,participant_count,student_count,unsubmitted_count,pending_responses,pending_period,period_start,period_end` | 部分 |
-| 列表汇总 | 同上 → `stats` | `all,active,pending,todo,ended,completed,pending_responses` | 已有 |
+| 任务列表 | `GET /teacher/tasks?page&page_size&filter=&record_only=true` | `id,title,description,frequency,start_date,end_date,target_student_id,status,allow_late_submission,participant_count,current_participant_count,transferred_count,student_count,unsubmitted_count,unsubmitted_only,unbound_count,pending_responses,pending_period,period_start,period_end` | T6b 已补齐服务端筛选与统计 |
+| 列表汇总 | 同上 → `stats` | `all,active,pending,todo,ended,completed,pending_responses` | T6b 已补齐；record_only 时只统计记录型子集 |
 | 任务详情 | `GET /teacher/tasks/:id` | 详情字段 | 10 使用 |
 | 回应提交 | `POST /teacher/tasks/:id/checkins/:checkin_id/response` | `response_id` 等 | 10 使用 |
-| 标记已阅 | `POST /teacher/tasks/:id/checkins/:checkin_id/read` | `responded_count` / `pending_count` | 与设计口径冲突 |
+| 标记已阅 | `POST /teacher/tasks/:id/checkins/:checkin_id/read` | `responded_count` / `pending_count` | A 页面不提供入口；内部已阅不改变待回应 |
 
 **缺口与冲突**：
 
-- **已决定（2026-11-29）：内部已阅按设计处理。** 契约 delta：`pending_responses` 只按 `response_id=0` 统计，`teacher_read_at` 不参与；标记已阅不减少列表待回应。契约当前写法（`response_id=0` 且 `teacher_read_at IS NULL`）需改。
-- **已决定（2026-11-29）：转班拆分补契约字段。** 需 `transferred_count`（或 `current_participant_count`），让列表显示当前在读 17 与「另 1 位已转班」；不能只用含转班的 `participant_count`。
-- **已决定（2026-11-29）：未绑定拆分补契约字段。** 需 `unsubmitted_only` / `unbound_count`，让卡脚显示「未提交 8 · 未绑定 3」；不能把未绑定混进未提交。
+- **已落地（2026-12-04，C5-T6b）**：`filter=all|active|pending|todo|ended|completed` 与完整 `stats` 已实现；`pending_responses` 只按 `response_id=0` 统计，`teacher_read_at` 不参与。
+- **已落地（2026-12-04，C5-T6b）**：`current_participant_count` / `transferred_count` 与 `unsubmitted_only` / `unbound_count` 已返回，真实 MySQL 覆盖转班与未绑定。
+- **已落地（2026-12-04，C5-T6b）**：`record_only=true` 让 A 页面列表与汇总只统计记录型任务；默认 API 保持 legacy 兼容。
 - `[TBC]` **客户端筛选 vs 服务端筛选**：设计按 4 条 mock 客户端筛选；契约要求 `filter` 在 SQL 中过滤并返回 `stats`。生产必须用服务端筛选，原型行为不能直接移植。
 - **C5-T1 已落地（#278）**：`allow_late_submission` 全链返回，`active/ended` 与 stats 使用统一有效结束公式；真实 MySQL 覆盖班级/个体、上海午夜边界与 late daily/weekly 跨端周期锚点（TC-NEW-TSK-0147/0148/0152）。
 - **C5-T5 已落地（#282，后端）**：列表 `participant_count/pending_responses/pending_period` 排除撤回；详情统计撤回孩子计入未提交，修改只计一条。真实 MySQL 覆盖班级/个体/活动/转班/已结束任务与并发（TC-NEW-TSK-0198/0200/0202）。
+- **C5-T6b 已落地（#283，老师 09 UI）**：记录型列表、服务端筛选/统计、转班与未绑定拆分、新建/详情导航已实现；真实点击与 390×844 验收留 T6c（TC-NEW-TSK-0207–0211）。
 - `[TBC]` **frequency 枚举映射**：设计显示「每日/一次性/每周」；契约 `frequency` 码需与 `system-enums` 对齐。
 - `[TBC]` **筛选 0 条空态**：当前无文案，需产品确认。
 - `[TBC]` **返回无历史**：`backOrToast` 只 toast；生产是否固定回 02 工作台需确认。
@@ -155,7 +156,7 @@
 - [ ] AC11：无星星/公开/积分/草稿；无「老师已阅」。
 - [ ] AC12：10 回应后返回，对应任务待回应按 `task.<id>.responded` 扣减，且 `本周期` 不超过总数。
 - [ ] AC13：任务卡键盘可聚焦、回车打开；chip 触控高度 ≥44px。
-- [ ] AC14：后端列表与详情统计排除撤回，撤回孩子计入未提交；修改只计一条参与并回到待回应。
+- [x] AC14：后端列表与详情统计排除撤回，撤回孩子计入未提交；修改只计一条参与并回到待回应。
 
 ## 10. 待决 / TBC
 

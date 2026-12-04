@@ -938,6 +938,11 @@
 | TC-NEW-TSK-0204 | C5-T5 CI fail-closed 真库门禁 | P0 | FUNC | ✅ CI 新增 `^(TestTaskCheckinC5T5|TestTeacherTaskCheckinHistoryErrorMapsReadConflicts)` selector；skip、零测试、关键用例缺失均失败 |
 | TC-NEW-TSK-0205 | 老师提交列表共享读快照 | P0 | FUNC | ✅ `TestTaskCheckinC5T5CheckinsShareReadSnapshot`：真实 MySQL 在提交查询后并发撤回，返回的 version/content/history_total/history_summary 仍来自同一 RR 快照 |
 | TC-NEW-TSK-0206 | 老师提交列表历史摘要与主回应无 N+1 | P0 | FUNC | ✅ `TestTaskCheckinC5T5CheckinsLoadHistoryInOneQuery`：整页最近历史与总数通过一次 ROW_NUMBER 窗口查询加载，主回应通过一次 IN 批量查询加载；已回应字段与内容保持不变 |
+| TC-NEW-TSK-0207 | 老师列表服务端筛选与完整 stats | P0 | FUNC | ✅ `TestTeacherTaskC5T6BListFiltersAndStats`：真实 MySQL 覆盖 all/active/pending/todo/ended/completed、未知值回落、分页 total 与 pending_responses 提交数口径；pending/todo 可交叉 |
+| TC-NEW-TSK-0208 | 修改与撤回的列表统计一致 | P0 | FUNC | ✅ `TestTeacherTaskC5T6BWithdrawnAndModifiedListMetrics`：修改仍计一次参与并回待回应；撤回移出参与/待回应/本周期并计入未提交；重交恢复一条待回应 |
+| TC-NEW-TSK-0209 | 转班、未绑定与租户边界 | P0 | SEC | ✅ `TestTeacherTaskC5T6BTransferUnboundAndTenantScope`：列表与详情 stats 的当前参与/转班拆分、未提交与未绑定拆分、失效个体目标、别园任务与 stats 不泄漏 |
+| TC-NEW-TSK-0210 | 活动身份与 legacy 兼容 | P0 | FUNC | ✅ `TestTeacherTaskC5T6BActivityIdentityVisibleForEditLock` / `TestTeacherTaskC5T6BRecordOnlyKeepsLegacyAPCompatible`：详情/列表返回 activity_id；record_only 仅影响 A 页面子集，默认 API 保留 legacy |
+| TC-NEW-TSK-0211 | C5-T6b CI 与 A 页面静态门禁 | P0 | FUNC | ✅ CI 新增 `^TestTeacherTaskC5T6B` fail-closed selector；`teacher/tests/task-record-ui.test.mjs` 覆盖记录型判别、有效结束、编辑冻结、请求体、历史标签与 A 页面禁用能力/导航 |
 
 ## 班级相册（ALB）— 老师端班级相册
 

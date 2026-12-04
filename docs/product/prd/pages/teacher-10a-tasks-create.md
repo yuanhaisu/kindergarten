@@ -42,7 +42,7 @@
 | 安排 | 起止日期 | `2026-11-17` – `2026-11-23` | `start_date` / `end_date` | 已有 |
 | 安排 | 截止规则 | `截止后不可补交` | `allow_late_submission`（默认 false） | 后端已有；A 页 v1 不采集 |
 | 回应 | 回应方式 | `贴纸 + 文字（记录型任务固定）` | `recognition_ritual=sticker` | 设计固定 |
-| 编辑 | 提交数 | `已有 25 份家长提交` | `stats.submission_count` / task 字段 | 部分；C5-T5 起只计未撤回提交 |
+| 编辑 | 提交数 | `已有 25 份家长提交` | `stats.submission_count` / task 字段 | T5 起只计未撤回提交；T6b 用于锁定条 |
 | 成功 | 摘要 | `记录型` + 任务摘要 | 表单快照 | 设计 |
 | 分享 | 截止行 | `截止 11月27日 · 老师会看到` | `share-card` + 任务字段 | 已有 |
 
@@ -83,10 +83,10 @@
 ## 7. 业务规则
 
 1. **必填门槛**：标题 + 学习关系同时填写才可创建；个别幼儿还必须选中幼儿。
-2. **长度**：标题 40、说明 200、提交要求 60、学习关系 80；提交要求映射为 `requirements` 字符串数组（空串 `[]`）。
+2. **长度**：标题 40、说明 200、提交要求 60、学习关系 80；提交要求按行映射为 `requirements` 字符串数组（空串 `[]`），编辑时保留已有多个条目。
 3. **截止规则**：后端支持 `allow_late_submission`，默认 `false`；A 页 v1 仍不采集，`?state=late` 仅 B/C 参考。允许补交且 `status=1` 时截止后仍有效，管理端 `status=0` 优先结束。
 4. **回应方式固定**：贴纸 + 文字；没有公开、星星、语音、积分、草稿。
-5. **编辑冻结**：有提交后标题/学习关系/周期/目标幼儿/频率冻结；只可改说明/提交要求/公开开关/补交开关。更新 DTO 对标题/学习关系/目标幼儿使用省略保留语义，`target_student_id: 0` 才显式改为班级任务；省略目标幼儿时不重新校验已转班/离园的历史目标。管理端与老师端共用冻结规则，管理端 `requirements` 支持省略保留、空数组清空。C5-T1 后端已实现；管理端新建/编辑/锁定态已补齐提交要求与补交开关，老师 A 页锁定态仍属后续 UI 切片。
+5. **编辑冻结**：有提交后标题/学习关系/周期/目标幼儿/频率冻结；只可改说明/提交要求/公开开关/补交开关。更新 DTO 对标题/学习关系/目标幼儿使用省略保留语义，`target_student_id: 0` 才显式改为班级任务；省略目标幼儿时不重新校验已转班/离园的历史目标。管理端与老师端共用冻结规则，管理端 `requirements` 支持省略保留、空数组清空。C5-T1 后端已实现；**C5-T6b 老师 A 页锁定态已实现**：有提交只发说明/要求；活动任务始终锁范围/频率/日期，标题与学习关系按 API 允许范围保留可编辑。
 6. **分享只做触达**：文案「已发布到家长端，转发到班级群后家长会看到」/「已更新到家长端，转发后家长会看到」；不写「已送达 / 老师会回应 / 老师已阅」。
 7. **A 页面不出现 public/star/points/draft**；不出现「老师已阅」。
 8. **无图片上传**：契约不接收附件，本页不做附件。
@@ -95,8 +95,8 @@
 
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
-| 创建 | `POST /teacher/tasks` | `title,description,requirements,learning_link,target_student_id,frequency,start_date,end_date,allow_late_submission` | 部分 |
-| 编辑 | `PUT /teacher/tasks/:id` | 同创建；有提交后限制 | 部分 |
+| 创建 | `POST /teacher/tasks` | `title,description,requirements,learning_link,target_student_id,frequency,start_date,end_date,allow_late_submission` | T6b 只发送记录型固定字段 |
+| 编辑 | `PUT /teacher/tasks/:id` | 同创建；有提交后限制 | T6b 按锁定字段收窄请求体 |
 | 班级学生 | `GET /teacher/class/students` | 幼儿 id/姓名 | 已有 |
 | 分享卡 | `GET /teacher/tasks/:id/share-card` | 分享字段 | 已有 |
 | 任务详情 | `GET /teacher/tasks/:id` | 编辑预填 + 提交数 | 已有 |
@@ -104,13 +104,13 @@
 
 **缺口**：
 
-- **C5-T1 已落地（#278）**：编辑冻结后端契约已实现；管理端锁定态与双安全字段已补齐，老师 A 页锁定态仍属后续 UI 切片。
-- `[GAP]` **提交数**：编辑锁定条需要 `submission_count`；C5-T5 起统计接口已返回该字段且排除撤回，任务详情本身仍不直接返回提交数（设计用 TaskFixtures 25 = 待回应 10 + 已回应 15）。
+- **C5-T6b 已落地（#283，老师 10a UI）**：记录型创建/编辑页已实现；有提交冻结结构，活动任务按 API 锁定范围/频率/日期；`activity_id` 由老师详情返回。真实点击与 390×844 验收留 T6c。
+- **已落地（C5-T5 / T6b）**：`GET /teacher/tasks/:id/stats` 返回排除撤回的 `submission_count`，10a 用于锁定条与请求体收窄。
 - **C5-T1 已落地（#278）**：`allow_late_submission` 默认 false，创建/编辑/列表/详情全链可用；A 页 v1 不传即默认 false。
 - `[TBC]` **分享卡字段**：`share-card` 响应与设计封面/二维码/截止行映射需核对。
 - `[TBC]` **创建/保存失败**：设计只有创建失败 error；编辑保存失败未设计。
 - `[TBC]` **幼儿选择器**：设计 6 条 mock；生产全量 `GET /teacher/class/students`，需搜索/分页策略。
-- `[TBC]` **record 判别**：设计用 `data-task-type="record"` 夹具；生产字段需产品/后端确认。
+- **已落地（C5-T6b）**：生产记录型判别为 `recognition_ritual='sticker' && allow_public=false && star_scope='task' && star_goal=0`；legacy 任务不进入编辑页。
 
 ## 9. 验收标准
 

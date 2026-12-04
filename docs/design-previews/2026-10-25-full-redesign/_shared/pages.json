@@ -9,6 +9,7 @@
   { "n": 8, "surface": "teacher", "slug": "08-pickup-records", "path": "teacher/src/pages/pickup/records.vue", "title": "接送记录", "tabbar": false },
   { "n": 9, "surface": "teacher", "slug": "09-tasks-index", "path": "teacher/src/pages/tasks/index.vue", "title": "亲子任务", "tabbar": false },
   { "n": 10, "surface": "teacher", "slug": "10-tasks-detail", "path": "teacher/src/pages/tasks/detail.vue", "title": "任务回应", "tabbar": false },
+  { "n": 10.5, "surface": "teacher", "slug": "10a-tasks-create", "path": "teacher/src/pages/tasks/create.vue", "title": "新建任务", "tabbar": false },
   { "n": 11, "surface": "teacher", "slug": "11-calendar-index", "path": "teacher/src/pages/calendar/index.vue", "title": "班级日历", "tabbar": false },
   { "n": 12, "surface": "teacher", "slug": "12-calendar-create", "path": "teacher/src/pages/calendar/create.vue", "title": "添加活动", "tabbar": false },
   { "n": 13, "surface": "teacher", "slug": "13-calendar-detail", "path": "teacher/src/pages/calendar/detail.vue", "title": "活动详情", "tabbar": false },

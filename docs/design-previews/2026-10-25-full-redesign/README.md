@@ -2,12 +2,12 @@
 
 老师端 + 家长端所有页面，每页一份独立 HTML 原型。先看 [index.html](index.html) 画廊。
 
-- 页面总数：53
-- 已出稿：53
+- 页面总数：54
+- 已出稿：54
 - 共享约束：[_shared/brief.md](_shared/brief.md)
 - 设计系统：`user:nurture-planet-local`
 
-### 老师端（23）
+### 老师端（24）
 
 | # | 页面 | slug | 原型 | 说明 |
 |---|---|---|---|---|
@@ -21,19 +21,20 @@
 | 8 | 接送记录 | `08-pickup-records` | [打开](teacher/08-pickup-records/index.html) | [notes](teacher/08-pickup-records/notes.md) |
 | 9 | 亲子任务 | `09-tasks-index` | [打开](teacher/09-tasks-index/index.html) | [notes](teacher/09-tasks-index/notes.md) |
 | 10 | 任务回应 | `10-tasks-detail` | [打开](teacher/10-tasks-detail/index.html) | [notes](teacher/10-tasks-detail/notes.md) |
-| 11 | 班级日历 | `11-calendar-index` | [打开](teacher/11-calendar-index/index.html) | [notes](teacher/11-calendar-index/notes.md) |
-| 12 | 添加活动 | `12-calendar-create` | [打开](teacher/12-calendar-create/index.html) | [notes](teacher/12-calendar-create/notes.md) |
-| 13 | 活动详情 | `13-calendar-detail` | [打开](teacher/13-calendar-detail/index.html) | [notes](teacher/13-calendar-detail/notes.md) |
-| 14 | 请假审批 | `14-leave-index` | [打开](teacher/14-leave-index/index.html) | [notes](teacher/14-leave-index/notes.md) |
-| 15 | 我的班级 | `15-class-index` | [打开](teacher/15-class-index/index.html) | [notes](teacher/15-class-index/notes.md) |
-| 16 | 班级相册 | `16-album-index` | [打开](teacher/16-album-index/index.html) | [notes](teacher/16-album-index/notes.md) |
-| 17 | 更多功能 | `17-more-index` | [打开](teacher/17-more-index/index.html) | [notes](teacher/17-more-index/notes.md) |
-| 18 | 消息 | `18-messages-index` | [打开](teacher/18-messages-index/index.html) | [notes](teacher/18-messages-index/notes.md) |
-| 19 | 我的 | `19-profile-index` | [打开](teacher/19-profile-index/index.html) | [notes](teacher/19-profile-index/notes.md) |
-| 20 | 入园晨检 | `20-doctor-checkin` | [打开](teacher/20-doctor-checkin/index.html) | [notes](teacher/20-doctor-checkin/notes.md) |
-| 21 | 园级事件 | `21-doctor-calendar` | [打开](teacher/21-doctor-calendar/index.html) | [notes](teacher/21-doctor-calendar/notes.md) |
-| 22 | kindergartens | `22-kindergartens` | [打开](teacher/22-kindergartens/index.html) | — |
-| 23 | 通知列表 | `23-notice-index` | [打开](teacher/23-notice-index/index.html) | [notes](teacher/23-notice-index/notes.md) |
+| 11 | 10a-tasks-create | `10a-tasks-create` | [打开](teacher/10a-tasks-create/index.html) | [notes](teacher/10a-tasks-create/notes.md) |
+| 12 | 班级日历 | `11-calendar-index` | [打开](teacher/11-calendar-index/index.html) | [notes](teacher/11-calendar-index/notes.md) |
+| 13 | 添加活动 | `12-calendar-create` | [打开](teacher/12-calendar-create/index.html) | [notes](teacher/12-calendar-create/notes.md) |
+| 14 | 活动详情 | `13-calendar-detail` | [打开](teacher/13-calendar-detail/index.html) | [notes](teacher/13-calendar-detail/notes.md) |
+| 15 | 请假审批 | `14-leave-index` | [打开](teacher/14-leave-index/index.html) | [notes](teacher/14-leave-index/notes.md) |
+| 16 | 我的班级 | `15-class-index` | [打开](teacher/15-class-index/index.html) | [notes](teacher/15-class-index/notes.md) |
+| 17 | 班级相册 | `16-album-index` | [打开](teacher/16-album-index/index.html) | [notes](teacher/16-album-index/notes.md) |
+| 18 | 更多功能 | `17-more-index` | [打开](teacher/17-more-index/index.html) | [notes](teacher/17-more-index/notes.md) |
+| 19 | 消息 | `18-messages-index` | [打开](teacher/18-messages-index/index.html) | [notes](teacher/18-messages-index/notes.md) |
+| 20 | 我的 | `19-profile-index` | [打开](teacher/19-profile-index/index.html) | [notes](teacher/19-profile-index/notes.md) |
+| 21 | 入园晨检 | `20-doctor-checkin` | [打开](teacher/20-doctor-checkin/index.html) | [notes](teacher/20-doctor-checkin/notes.md) |
+| 22 | 园级事件 | `21-doctor-calendar` | [打开](teacher/21-doctor-calendar/index.html) | [notes](teacher/21-doctor-calendar/notes.md) |
+| 23 | kindergartens | `22-kindergartens` | [打开](teacher/22-kindergartens/index.html) | — |
+| 24 | 通知列表 | `23-notice-index` | [打开](teacher/23-notice-index/index.html) | [notes](teacher/23-notice-index/notes.md) |
 
 ### 家长端（30）
 

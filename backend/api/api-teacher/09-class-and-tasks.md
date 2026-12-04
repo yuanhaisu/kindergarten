@@ -226,8 +226,9 @@
 ### GET `/teacher/tasks`
 
 ```json
-// Query: ?page=1&page_size=20&filter=all|active|pending|todo|ended|completed
+// Query: ?page=1&page_size=20&filter=all|active|pending|todo|ended|completed&record_only=true
 // filter 可选（大小写不敏感）；缺省/未知值 = all。旧参数 status=active|ended 仍兼容（见下）
+// record_only 可选；true 时列表与 stats 只统计记录型任务，默认 false 保持旧客户端行为
 
 // Response
 {
@@ -250,10 +251,17 @@
       "star_scope": "task",
       "star_goal": 20,
       "star_count": 12,
+      "activity_id": "",
       "participant_count": 18,
+      "current_participant_count": 17,
+      "transferred_count": 1,
+      "submission_count": 21,
+      "responded_count": 12,
       "student_count": 28,
-      "unsubmitted_count": 10,
-      "pending_responses": 3,
+      "unsubmitted_count": 11,
+      "unsubmitted_only": 8,
+      "unbound_count": 3,
+      "pending_responses": 9,
       "pending_period": 3,
       "period_start": "2026-03-25",
       "period_end": "2026-03-25",
@@ -271,28 +279,29 @@
   - `all`：当前班级全部任务，不附加条件（默认行为）。
   - `active`：有效进行中 = `status=1` **且** 未有效结束：`allow_late_submission=false` 时要求 `end_date >= 今天`（Asia/Shanghai），`true` 时只要未手动结束。按实时日期判定，不只看 `status`：后台把任务标成进行中但日期已过时，不算「进行中」（§9.5）。
   - `ended`：有效结束 = `status=0`，或 `allow_late_submission=false` 且 `end_date < 今天`。它包含「已完成」「已结束 · 未提交」以及「已结束但仍有待回应」三种情况，**不等于**已完成。
-  - `pending`：存在待回应提交 = `pending_responses > 0`（`response_id=0` **且** `teacher_read_at IS NULL`）。**不限任务是否已结束**：已结束但仍有未处理提交的任务也进这个视图，否则这些提交会失去入口；因此它与 `active` / `ended` 会重叠。
+  - `pending`：存在待回应提交 = `pending_responses > 0`（`response_id=0`，`teacher_read_at` 不参与）。**不限任务是否已结束**：已结束但仍有未处理提交的任务也进这个视图，否则这些提交会失去入口；因此它与 `active` / `ended` 会重叠。
   - `todo`：待提交 = `active` 且 `unsubmitted_count > 0`。按 §9.1 的口径用 `unsubmitted_count`，**不用**产品 3.3 写的 `participant_count < student_count`：`participant_count` 含已转班/离班的历史提交者，会漏掉实际未提交的在读孩子（§9.7）。
-  - `completed`：已完成 = `ended` **且** `submission_count > 0` **且** `pending_responses = 0`。三条缺一不可：只看 `pending_responses=0` 会把「已结束但无人提交」误判为已完成（产品 3.3 指出的问题）；只看 `ended` 会把仍有积压的任务算进来。`pending_responses` 已排除标记已阅的提交，所以「仅标记已阅」可让任务进入已完成；若产品要求「已完成」必须全部有主回应（`response_id > 0`），需另行确认（§9.11）。
+  - `completed`：已完成 = `ended` **且** `submission_count > 0` **且** `pending_responses = 0`。三条缺一不可：只看 `pending_responses=0` 会把「已结束但无人提交」误判为已完成（产品 3.3 指出的问题）；只看 `ended` 会把仍有积压的任务算进去。`teacher_read_at` 不改变完成判定。
 - `status`（query，**旧参数，兼容保留**）：仅接受 `active|ended`，语义与同名 `filter` 取值一致；`filter` 存在时忽略；缺省/未知值 = 全部。新代码一律使用 `filter`。
+- `record_only`（query，可选）：`true` 时只返回 `recognition_ritual='sticker' && allow_public=false && star_scope='task' && star_goal=0` 的记录型任务，`stats` 也只统计该子集。默认 `false`，旧客户端继续看到全部任务。
 - 分页：`filter` 只改变 `WHERE`，不改变列表既有排序；`total` 是筛选后的总数，不是全班任务数。
   设计稿当前在客户端派生「待提交 / 已完成」（09 原型按 `pending_responses` 本地过滤），那只是原型做法。接入时必须使用服务端 `filter`：客户端二次过滤只能覆盖已加载页，`total`、页签计数与跨页结果都会错，大数据量下还要求全量拉取。
-- `stats`：当前老师**当前班级全部任务**的计数，**不受 `filter` 筛选与分页影响**（页签计数必须稳定），一次聚合查询：
+- `stats`：当前老师**当前班级任务**的计数（`record_only=true` 时仅记录型子集），**不受 `filter` 筛选与分页影响**（页签计数必须稳定）：
   - `all` / `active` / `pending` / `todo` / `ended` / `completed`：各视图的**任务数**（不是提交数），口径与同名 `filter` 取值逐一相同。
   - `all = active + ended` 恒成立；`completed ⊆ ended`；`pending` 与 `todo` 是**交叉视图**，可能同时命中 `active` 或 `ended`，不要用它们参与分组求和。
   - `pending_responses`：当前班全部任务的 `pending_responses` 之和（09 顶部「M 条待回应」），与 `pending`（任务数）区分；同样不受筛选影响。
-- `participant_count`：该任务**当前未撤回提交过的去重学生数**（`COUNT(DISTINCT student_id)`，软删或已撤回提交不计）。
+- `participant_count`：该任务**当前未撤回提交过的历史去重学生数**（含已转班/离班孩子）；`current_participant_count` 只数当前班在读提交者，`transferred_count = participant_count - current_participant_count`。同一学生多次提交只算 1 人。
   与详情 stats 的 `submission_count`（打卡行数）不同：同一学生多次打卡只算 1 人。
-  列表级一次 `GROUP BY task_id` 聚合，不逐任务查询；查询失败时整个列表失败（不返回 `null` 或 0）。
-- `student_count` / `unsubmitted_count`：班级任务取当前班在读学生数，以及其中**没有未删除提交**的人数；个体任务按目标孩子计：目标仍在当前班在读时 `student_count=1`，否则 0；`unsubmitted_count` 同理（0/1）。`unsubmitted_count` 是 09「待提交」筛选依据；
+  列表级批量聚合，不逐任务查询；查询失败时整个列表失败（不返回 `null` 或 0）。
+- `student_count` / `unsubmitted_count`：班级任务取当前班在读学生数，以及其中**没有未删除、未撤回提交**的人数；个体任务按目标孩子计：目标仍在当前班在读时 `student_count=1`，否则 0；`unsubmitted_count` 同理（0/1）。`unsubmitted_count` 是 09「待提交」筛选依据；
+  `unbound_count` 是其中没有有效家长账号绑定的孩子数，`unsubmitted_only = unsubmitted_count - unbound_count`。
   **不要用 `participant_count < student_count` 代替**——`participant_count` 是历史去重提交者
-  （含已转班/离班孩子），转班场景两者会不等（见 §9.7）。列表级一次聚合，不逐任务查询。
+  （含已转班/离班孩子），转班场景两者会不等（见 §9.7）。列表级批量聚合，不逐任务查询。
 - `requirements`：提交要求，**始终数组**（`[]` 表示无要求），与创建请求同名字段一致；供 09 卡片、10 详情与分享卡使用。
 - `allow_late_submission`：截止后是否允许补交，**始终布尔**，默认 `false`；筛选与结束口径见 §9.5。
-- `pending_responses` 是当前任务下全部**待回应**提交数 = `response_id=0` **且** `teacher_read_at` 为空（含旧周期遗留），并排除 `withdrawn_at` 非空的提交。
-  标记已阅的提交不算待回应（§9.3）。
+- `pending_responses` 是当前任务下全部**待回应**提交数 = `response_id=0`（含旧周期遗留），并排除 `withdrawn_at` 非空的提交；`teacher_read_at` 不参与统计。
 - `pending_period` 是**本周期内**待回应的条数，与批量回应接口的筛选条件逐字一致
-  （`task_id=? AND response_id=0 AND teacher_read_at IS NULL AND withdrawn_at IS NULL AND date BETWEEN period_start AND period_end`）：
+  （`task_id=? AND response_id=0 AND withdrawn_at IS NULL AND date BETWEEN period_start AND period_end`）：
   每日/每周的班级任务按区间统计；一次性、个体任务以及未知 `frequency` 不支持汇总回应，
   恒等于 `pending_responses`（这些任务调用 `POST /teacher/tasks/:id/batch-response` 会得到 422，
   所以该字段不能当作「可以一键关闭」的承诺）。
@@ -325,6 +334,7 @@
   "end_date": "2026-03-25",
   "allow_public": false,
   "allow_late_submission": false,
+  "activity_id": "",
   "requirements": ["每天阅读10分钟", "上传一张阅读照片"],
   "recognition_ritual": "sticker",
   "star_scope": "task",
@@ -340,6 +350,7 @@
 ```
 
 - `target_student`：`target_student_id > 0` 时返回 `{ "id", "name", "avatar" }`，班级任务为 `null`。详情头部与个体任务分享卡直接用它，不需要客户端再拉全班名单。
+- `activity_id`：活动分组身份；独立任务为空字符串。10a 用它展示「活动任务由管理端整组维护」并锁定范围、频率与日期。
 - `requirements` / `allow_late_submission`：口径同列表（§9.1 / §9.5 / §9.6）。
 - `ended_at` / `ended_by`：仅**手动结束**时非空（§9.4）；到期自动结束保持 `null`，客户端用 `end_date` + `allow_late_submission` 判断。
 - `period_start` / `period_end`：当前汇总回应周期。`allow_late_submission=true && status=1` 时 daily/weekly 锚点为当前业务日期；否则锚点为 `min(当前业务日期, end_date)`；once 使用完整任务周期。每日=锚点当天，每周=锚点往前滚动 7 天（不早于任务开始日）。前端用它区分「本周期待回应」与旧周期遗留。
@@ -427,6 +438,8 @@
   "total_students": 28,
   "submission_count": 21,
   "participant_count": 18,
+  "current_participant_count": 17,
+  "transferred_count": 1,
   "responded_count": 12,
   "pending_count": 9,
   "unsubmitted_count": 10
@@ -434,7 +447,8 @@
 ```
 
 - `submission_count`：当前未撤回打卡**行数**（同一孩子跨天多次提交会多次计），用于待回应/回应进度；`withdrawn_at` 非空的提交不计入。
-- `participant_count`：当前未撤回提交的**去重学生数**（`COUNT(DISTINCT student_id)`），用于「已参与 N/M」。撤回条不计入；转班/离班孩子的有效历史提交仍保留参与事实。
+- `participant_count`：当前未撤回提交的**历史去重学生数**（`COUNT(DISTINCT student_id)`）。撤回条不计入；转班/离班孩子的有效历史提交仍保留参与事实。
+  `current_participant_count` 只数当前任务范围在读的提交者，`transferred_count = participant_count - current_participant_count`；10 的「参与 N/M」使用 `current_participant_count`，转班数只做脚注。
   与 `submission_count` 语义不同：同一学生多次打卡只算 1 人，客户端不要把行数当人数。
 - `total_students`：班级任务 = 当前班**在读**学生数（`students.status=1` 且未删除）；个体任务 = 目标孩子仍在当前班在读时返回 1，否则返回 0。
   **查询失败返回 500，不得静默返回 0**——那会把整班显示成「没有孩子」。
@@ -538,8 +552,8 @@
 }
 ```
 
-- `status=pending|responded` 的判定含标记已阅：`responded` = `response_id > 0` **或** `teacher_read_at` 非空；`pending` 是其余。两个当前队列都排除 `withdrawn_at` 非空的提交；缺省/未知状态返回全部，包含撤回条用于展示痕迹。
-  `response_id=0` 且 `teacher_read_at` 非空表示「老师已阅、未回应」（§9.3）。
+- `status=pending|responded` 的判定只看主回应：`responded` = `response_id > 0`；`pending` = `response_id=0`。`teacher_read_at` 不改变当前队列与统计。两个当前队列都排除 `withdrawn_at` 非空的提交；缺省/未知状态返回全部，包含撤回条用于展示痕迹。
+  `response_id=0` 且 `teacher_read_at` 非空仍属于待回应，不产生可见「老师已阅」状态（§9.3）。
 - `status=pending` 由后端按 `created_at ASC` 排序。
 - `updated_at`：当前提交最近一次修改、撤回或重交时间；`version`：当前版本，首次提交为 1；`withdrawn_at`：撤回时间，未撤回为 `null`。
 - `history_total`：该提交的 revision 总数；`history_summary`：按版本倒序返回最近最多 3 条，形状与下方版本历史接口一致。旧主回应与补充回应只从 revision 快照展开，不读取当前 supplements。
@@ -928,7 +942,7 @@
 ```
 
 - 只写提交上的已阅标记（`teacher_read_at` / `read_by`，字段名以 `server/internal/domain/` 落库为准），**不创建 `TaskResponse`**，不改变 `response_id`，不通知家长。
-- 老师端统计口径：`responded_count` = `response_id > 0` **或** `teacher_read_at` 非空的提交数；因此标记已阅会让 `responded_count +1`、`pending_count -1`，`submission_count` 不变。响应回传当前累计值，便于客户端就地更新。
+- 老师端统计口径：`responded_count` = `response_id > 0` 的提交数；`pending_count` = `submission_count - responded_count`。`teacher_read_at` 不改变这两个计数，响应回传当前累计值。
 - 幂等：同一条重复调用返回 **200** 与首次的 `teacher_read_at`，不刷新时间、不重复计数。
 - 标记已阅不是终态：之后仍可调用单条回应 / 选中批量回应写入主回应；写入后 `response_id > 0`，以主回应为准。对已标记已阅的提交调用 `POST .../response` 正常执行，不返回 409。
 - 已有主回应（`response_id > 0`）的提交调用本接口 → **409**「该提交已有主回应，无需标记已阅」。
@@ -1090,7 +1104,7 @@
 
 - **产品文档**：记录型任务的产品原文未入库；本 PR 不新增该文件，以 §9 的决策口径为准。
 - **手动提醒 vs 产品 2.2**：产品 2.2（2026-11-21 决策，原产品文档未入库）写「不做发布后未提交提醒、待回应提醒」，但 2026-11-21 用户决定保留**手动**未提交提醒、不做自动提醒。本节按后者编写；产品文档需要回写这一条。
-- **仍待定：标记已阅对家长是否可见**。产品 3.2 要求「仅标记已阅」，但未说明家长端看到什么。本契约把它定义为老师端效率字段（家长端 `responded` 不变）；若要让家长看到「老师已阅」，需要家长端新增状态。同时老师端 `responded_count` 与 `completed` 都把已阅视为已处理；如果产品要求「已完成」必须有主回应（`response_id > 0`），这两处要一起改。
+- **标记已阅对家长不可见（已收口）**。产品 3.2 的「仅标记已阅」只是老师端效率字段；家长端 `responded` 仍按 `response_id > 0` 判定。老师端 `responded_count`、`pending_count` 与 `completed` 同样只看主回应，`teacher_read_at` 不参与。
 - **活动任务能否单独结束**：本契约按 DELETE 同口径禁止（422）。如果活动任务允许老师单条结束，需要产品确认后放宽。
 - **仍待定：结束任务是否通知家长**。本契约定义为**不通知**（与产品 2.2 不做提醒一致）。如果要在结束时推「任务已结束」，需要另补通知文案与计数。
 - **`participant_count` 与 `submitted_count` 的口径**：转班 / 离班历史提交者会让 `participant_count > submitted_count`。09「参与 N/M」如果必须 `N ≤ M`，应改用 `submitted_count`（待确认是否调整 stats 语义）。
