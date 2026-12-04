@@ -171,13 +171,13 @@
     },
     "parent/18-tasks-detail": {
       "source": "parent/src/pages/tasks/detail.vue",
-      "sha256": "31c1b70dbb2dd11720e01f8a4194ada087821aa24947d924d9b37b017e01888d",
-      "depsSha": "d6bc5072028094d9c118b96b0c28a1d1cec83441c2c0d37a350cdb4e7d8025b5",
+      "sha256": "0e3b6fb0b1dfda0702bbe48233fa081e5f80b99fee367b89ead8d212a48851ad",
+      "depsSha": "bd641e49a9ec07361807664bad514a52c006bc1ed0370dedfed3b37263046f9e",
       "title": "亲子任务",
       "tabbar": false,
       "reviewedAt": "2026-12-04",
-      "codeCommit": "cdd6cff9-dirty",
-      "reason": "PR #284 C5-T6a P1/P2：response_id 回应归属与同孩子读失败竞态修复"
+      "codeCommit": "014bf1cd-dirty",
+      "reason": "PR #284 C5-T6a 五轮 review：同孩子重试保留在途上传代际"
     },
     "parent/19-tasks-wall": {
       "source": "parent/src/pages/tasks/wall.vue",
