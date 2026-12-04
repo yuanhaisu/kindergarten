@@ -276,7 +276,7 @@ test("旧周期回应即使晚于当前版本创建，也不能冒充当前回�
   assert.equal(shouldShowHistory(1, respondedTask), false)
 })
 
-test("当前回应缺少归属或早于当前版本时按失败关闭，不回退时间猜测", () => {
+test("当前回应只按 response_id 归属，升级前 updated_at 偏斜仍显示且缺失归属失败关闭", () => {
   const currentResponse = { id: 12, ritual: "sticker", created_at: "2026-12-04T01:05:00Z", supplements: [] }
   const task = {
     ...baseTask,
@@ -287,17 +287,27 @@ test("当前回应缺少归属或早于当前版本时按失败关闭，不回�
       id: 20,
       date: "2026-12-04",
       created_at: "2026-12-04T01:00:00Z",
-      updated_at: "2026-12-04T01:00:00Z",
-      version: 2
+      updated_at: "2026-12-04T02:00:00Z",
+      version: 2,
+      response_id: 12
     }
   }
-  assert.deepEqual(currentTaskResponses(task, [currentResponse]), [])
 
-  const staleResponse = { ...currentResponse, created_at: "2026-12-04T00:59:00Z" }
+  // 旧代码 Update("response_id") 会刷新 updated_at；存量回应创建时间早于该值是合法数据。
+  assert.deepEqual(currentTaskResponses(task, [currentResponse]), [currentResponse])
+  const { response_id: _responseId, ...checkinWithoutResponseId } = task.current_checkin
   assert.deepEqual(currentTaskResponses({
     ...task,
-    current_checkin: { ...task.current_checkin, response_id: 12 }
-  }, [staleResponse]), [])
+    current_checkin: checkinWithoutResponseId
+  }, [currentResponse]), [])
+  assert.deepEqual(currentTaskResponses({
+    ...task,
+    current_checkin: { ...task.current_checkin, response_id: 0 }
+  }, [currentResponse]), [])
+  assert.deepEqual(currentTaskResponses({
+    ...task,
+    current_checkin: { ...task.current_checkin, response_id: 11 }
+  }, [currentResponse]), [])
 })
 
 test("详情刷新失败只保留同孩子草稿，切孩子或任务消失仍清空", () => {

@@ -208,13 +208,7 @@ export function currentTaskResponses(task, responses) {
       ...item,
       supplements: (Array.isArray(item.supplements) ? item.supplements : []).filter((sup) => sup?.ritual === "sticker")
     }))
-  const versionStartedAt = Date.parse(task.current_checkin?.updated_at || task.current_checkin?.created_at || "")
-  const current = rows.filter((item) => {
-    if (Number(item.id) !== responseId) return false
-    if (!Number.isFinite(versionStartedAt)) return true
-    const respondedAt = Date.parse(item.created_at)
-    return Number.isFinite(respondedAt) && respondedAt >= versionStartedAt
-  })
+  const current = rows.filter((item) => Number(item.id) === responseId)
   return current.slice(-1)
 }
 

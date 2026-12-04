@@ -322,7 +322,6 @@ async function loadData(id, options = {}) {
     }
   } catch (err) {
     if (seq !== loadSeq) return
-    invalidateChildRequests()
     missing.value = err?.code === 40400
     const formDecision = taskDetailLoadErrorDecision({
       keepView,
@@ -333,6 +332,7 @@ async function loadData(id, options = {}) {
       missing: missing.value,
       unbound: unbound.value
     })
+    if (!formDecision.preserveForm) invalidateChildRequests()
     if (!formDecision.preserveForm) clearForm()
     if (formDecision.clearDetail) {
       childLabel.value = "当前孩子"
