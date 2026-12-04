@@ -2819,18 +2819,13 @@ type taskCheckinReadSnapshot struct {
 	latest    *domain.TaskCheckIn
 }
 
-// readTaskCheckinSnapshot 把周期提交与最近提交放在同一 REPEATABLE READ 快照中。
-// 否则撤回可能发生在两次查询之间，返回 current_checkin.withdrawn=true 却同时报已提交。
-func readTaskCheckinSnapshot(
-	ctx context.Context, db *gorm.DB, t *domain.ParentTask, studentID uint64, now time.Time,
+// readTaskCheckinSnapshotInTx 把周期提交与最近提交放在调用方的 RR 事务中。
+// 事务边界由调用方控制，便于把未读、回应与历史等依赖当前提交状态的字段
+// 纳入同一读快照，避免撤回/修改跨查询造成矛盾状态。
+func readTaskCheckinSnapshotInTx(
+	ctx context.Context, tx *gorm.DB, t *domain.ParentTask, studentID uint64, now time.Time,
 ) (taskCheckinReadSnapshot, error) {
 	var snapshot taskCheckinReadSnapshot
-	tx := db.WithContext(ctx).Begin(&sql.TxOptions{Isolation: sql.LevelRepeatableRead})
-	if tx.Error != nil {
-		return snapshot, tx.Error
-	}
-	defer func() { _ = tx.Rollback() }()
-
 	period, found, err := taskPeriodCheckin(ctx, tx, t, studentID, now)
 	if err != nil {
 		return snapshot, err
@@ -2842,9 +2837,6 @@ func readTaskCheckinSnapshot(
 	snapshot.period = period
 	snapshot.submitted = found && period.WithdrawnAt == nil
 	snapshot.latest = latest
-	if err := tx.Commit().Error; err != nil {
-		return taskCheckinReadSnapshot{}, err
-	}
 	return snapshot, nil
 }
 
@@ -2927,7 +2919,7 @@ func taskDisplayStatus(t *domain.ParentTask, now time.Time) int8 {
 
 // taskResponseTeacherNicknames 批量取回应老师昵称，一次 IN 查询。
 // 老师账号已删除时不出现该 id，调用方按空昵称回退「老师的回应」。
-func (s *ParentPortalService) taskResponseTeacherNicknames(ctx context.Context, ids []uint64) (map[uint64]string, error) {
+func (s *ParentPortalService) taskResponseTeacherNicknames(ctx context.Context, db *gorm.DB, ids []uint64) (map[uint64]string, error) {
 	out := make(map[uint64]string, len(ids))
 	uniq := make([]uint64, 0, len(ids))
 	seen := make(map[uint64]struct{}, len(ids))
@@ -2945,7 +2937,7 @@ func (s *ParentPortalService) taskResponseTeacherNicknames(ctx context.Context, 
 		return out, nil
 	}
 	var users []domain.User
-	if err := s.db.WithContext(ctx).Select("id", "nickname").Where("id IN ?", uniq).Find(&users).Error; err != nil {
+	if err := db.WithContext(ctx).Select("id", "nickname").Where("id IN ?", uniq).Find(&users).Error; err != nil {
 		return nil, err
 	}
 	for _, u := range users {
@@ -3012,19 +3004,25 @@ func (s *ParentPortalService) ListTasksFiltered(
 	for _, r := range rows {
 		taskIDs = append(taskIDs, r.ID)
 	}
+	// 未读状态也依赖当前 response_id/withdrawn_at，必须与提交快照一起读取。
+	tx := s.db.WithContext(ctx).Begin(&sql.TxOptions{Isolation: sql.LevelRepeatableRead})
+	if tx.Error != nil {
+		return nil, tx.Error
+	}
+	defer func() { _ = tx.Rollback() }()
 	// 一次查完本页的未读状态，避免每个任务各查一次。
-	unread, err := s.unreadSupplementTaskIDs(ctx, pc, taskIDs)
+	unread, err := s.unreadSupplementTaskIDs(ctx, tx, pc, taskIDs)
 	if err != nil {
 		log.L(ctx).Error("parent list tasks count failed", "scope", "unread_supplement", "err", err)
 		return nil, err
 	}
-	unreadResponse, err := s.unreadResponseTaskIDs(ctx, pc, taskIDs)
+	unreadResponse, err := s.unreadResponseTaskIDs(ctx, tx, pc, taskIDs)
 	if err != nil {
 		log.L(ctx).Error("parent list tasks count failed", "scope", "unread_response", "err", err)
 		return nil, err
 	}
 	for _, r := range rows {
-		snapshot, err := readTaskCheckinSnapshot(ctx, s.db, &r, pc.CurrentStudent.ID, now)
+		snapshot, err := readTaskCheckinSnapshotInTx(ctx, tx, &r, pc.CurrentStudent.ID, now)
 		if err != nil {
 			log.L(ctx).Error("parent list tasks checkin snapshot failed", "task", r.ID, "err", err)
 			return nil, err
@@ -3035,7 +3033,7 @@ func (s *ParentPortalService) ListTasksFiltered(
 		latest := snapshot.latest
 		canModify, canWithdraw := taskCanWriteCheckin(&r, latest, now)
 		var childCount int64
-		if err := s.db.WithContext(ctx).Model(&domain.TaskCheckIn{}).
+		if err := tx.WithContext(ctx).Model(&domain.TaskCheckIn{}).
 			Where("task_id = ? AND student_id = ?", r.ID, pc.CurrentStudent.ID).Count(&childCount).Error; err != nil {
 			log.L(ctx).Error("parent list tasks count failed", "scope", "checkin_count", "task", r.ID, "err", err)
 			return nil, err
@@ -3056,6 +3054,9 @@ func (s *ParentPortalService) ListTasksFiltered(
 			"created_at": r.CreatedAt.UTC().Format(time.RFC3339),
 		})
 	}
+	if err := tx.Commit().Error; err != nil {
+		return nil, err
+	}
 	return map[string]any{"list": list, "total": total, "page": page, "page_size": pageSize}, nil
 }
 
@@ -3073,7 +3074,12 @@ func (s *ParentPortalService) GetTask(ctx context.Context, pc *ParentPortalConte
 	now := time.Now().In(shanghaiLoc())
 	// 已结束/未开始的任务同样要能打开详情：家长在「全部」里回看老师和自己的记录。
 	// 可见范围（班级/个体孩子/园所/软删）已由 taskScopeQuery 收敛，不再按日期拒绝。
-	snapshot, err := readTaskCheckinSnapshot(ctx, s.db, &t, pc.CurrentStudent.ID, now)
+	tx := s.db.WithContext(ctx).Begin(&sql.TxOptions{Isolation: sql.LevelRepeatableRead})
+	if tx.Error != nil {
+		return nil, tx.Error
+	}
+	defer func() { _ = tx.Rollback() }()
+	snapshot, err := readTaskCheckinSnapshotInTx(ctx, tx, &t, pc.CurrentStudent.ID, now)
 	if err != nil {
 		log.L(ctx).Error("parent get task checkin snapshot failed", "task", id, "err", err)
 		return nil, err
@@ -3097,7 +3103,7 @@ func (s *ParentPortalService) GetTask(ctx context.Context, pc *ParentPortalConte
 		current["public_status"] = publicCheckinStatus(&cur)
 		current["public_visible"] = publicCheckinVisible(&t, &cur, pc.CurrentStudent.ClassID, now)
 		currentCheckin = current
-		revisions, total, err := repository.NewTaskRepo(s.db).ListLatestCheckInRevisions(ctx, repository.TaskCheckInRevisionFilter{
+		revisions, total, err := repository.NewTaskRepo(tx).ListLatestCheckInRevisions(ctx, repository.TaskCheckInRevisionFilter{
 			KindergartenID: pc.KindergartenID,
 			TaskID:         t.ID,
 			CheckInID:      cur.ID,
@@ -3120,7 +3126,7 @@ func (s *ParentPortalService) GetTask(ctx context.Context, pc *ParentPortalConte
 	var responses []domain.TaskResponse
 	// 一条 period 回应会覆盖同一孩子的多条提交，裸 join 会让同一条主回应重复出现 N 次
 	// （N = 该孩子落在周期内的提交数）。按 r.id 去重，responses[] 才是「主回应」列表。
-	if err := s.db.WithContext(ctx).Table("task_responses AS r").
+	if err := tx.WithContext(ctx).Table("task_responses AS r").
 		Joins("INNER JOIN task_check_ins AS c ON c.response_id = r.id AND c.deleted_at IS NULL").
 		Where("r.deleted_at IS NULL AND c.task_id = ? AND c.student_id = ? AND c.withdrawn_at IS NULL", id, pc.CurrentStudent.ID).
 		Group("r.id").
@@ -3132,7 +3138,7 @@ func (s *ParentPortalService) GetTask(ctx context.Context, pc *ParentPortalConte
 	for _, r := range responses {
 		mainIDs = append(mainIDs, r.ID)
 	}
-	supplements, err := s.taskSupplementsForStudent(ctx, id, pc.CurrentStudent.ID)
+	supplements, err := s.taskSupplementsForStudent(ctx, tx, id, pc.CurrentStudent.ID)
 	if err != nil {
 		log.L(ctx).Error("parent get task supplements failed", "task", id, "err", err)
 		return nil, err
@@ -3148,7 +3154,7 @@ func (s *ParentPortalService) GetTask(ctx context.Context, pc *ParentPortalConte
 	reactions := map[uint64]string{}
 	if len(allIDs) > 0 {
 		var rows []domain.TaskResponseReaction
-		if err := s.db.WithContext(ctx).
+		if err := tx.WithContext(ctx).
 			Where("response_id IN ? AND user_id = ?", allIDs, pc.UserID).
 			Find(&rows).Error; err != nil {
 			log.L(ctx).Error("parent get task reactions failed", "task", id, "err", err)
@@ -3168,7 +3174,7 @@ func (s *ParentPortalService) GetTask(ctx context.Context, pc *ParentPortalConte
 			teacherIDs = append(teacherIDs, sp.TeacherID)
 		}
 	}
-	teachers, err := s.taskResponseTeacherNicknames(ctx, teacherIDs)
+	teachers, err := s.taskResponseTeacherNicknames(ctx, tx, teacherIDs)
 	if err != nil {
 		log.L(ctx).Error("parent get task teachers failed", "task", id, "err", err)
 		return nil, err
@@ -3200,7 +3206,7 @@ func (s *ParentPortalService) GetTask(ctx context.Context, pc *ParentPortalConte
 		reqs = []string{}
 	}
 	var readMark domain.TaskReadMark
-	if err := s.db.WithContext(ctx).
+	if err := tx.WithContext(ctx).
 		Where("task_id = ? AND user_id = ? AND student_id = ?", t.ID, pc.UserID, pc.CurrentStudent.ID).
 		First(&readMark).Error; err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		log.L(ctx).Error("parent get task read mark failed", "task", id, "err", err)
@@ -3227,6 +3233,9 @@ func (s *ParentPortalService) GetTask(ctx context.Context, pc *ParentPortalConte
 		if hasUnreadSupplement {
 			break
 		}
+	}
+	if err := tx.Commit().Error; err != nil {
+		return nil, err
 	}
 	return map[string]any{
 		"id": t.ID, "title": t.Title, "description": t.Description, "intro": t.Intro,
@@ -3302,6 +3311,7 @@ func (s *ParentPortalService) markTaskReadAt(ctx context.Context, pc *ParentPort
 // 旧回应仍只在 revision 快照中，不会重新变成当前未读。
 func (s *ParentPortalService) unreadResponseTaskIDs(
 	ctx context.Context,
+	db *gorm.DB,
 	pc *ParentPortalContext,
 	taskIDs []uint64,
 ) (map[uint64]bool, error) {
@@ -3310,7 +3320,7 @@ func (s *ParentPortalService) unreadResponseTaskIDs(
 		return out, nil
 	}
 	var ids []uint64
-	err := s.db.WithContext(ctx).
+	err := db.WithContext(ctx).
 		Table("task_check_ins AS c").
 		Joins("INNER JOIN task_responses AS r ON r.id = c.response_id AND r.deleted_at IS NULL").
 		Joins("LEFT JOIN task_read_marks AS m ON m.task_id = c.task_id AND m.user_id = ? AND m.student_id = c.student_id AND m.deleted_at IS NULL", pc.UserID).
@@ -3333,6 +3343,7 @@ func (s *ParentPortalService) unreadResponseTaskIDs(
 // 在 last_read_at 之后（含同一秒）。用 >= 是为了「补充与打开详情同秒」不漏判（D9）。
 func (s *ParentPortalService) unreadSupplementTaskIDs(
 	ctx context.Context,
+	db *gorm.DB,
 	pc *ParentPortalContext,
 	taskIDs []uint64,
 ) (map[uint64]bool, error) {
@@ -3342,7 +3353,7 @@ func (s *ParentPortalService) unreadSupplementTaskIDs(
 	}
 	var ids []uint64
 	// 手写 Table 不走软删：补充关系、提交、回应、读标记四处都要自己补 deleted_at。
-	err := s.db.WithContext(ctx).
+	err := db.WithContext(ctx).
 		Table("task_response_supplements AS s").
 		Joins("INNER JOIN task_check_ins AS c ON c.id = s.check_in_id AND c.deleted_at IS NULL").
 		Joins("INNER JOIN task_responses AS r ON r.id = s.response_id AND r.deleted_at IS NULL").
@@ -3379,9 +3390,9 @@ type taskSupplementRow struct {
 // taskSupplementsForStudent 取当前孩子在该任务下收到的补充回应，按主回应 id 分组。
 // 只按当前孩子的 checkin 反查：一条 period 回应可能给多个孩子各补一条，
 // 家长不能看到别人孩子的那条。
-func (s *ParentPortalService) taskSupplementsForStudent(ctx context.Context, taskID, studentID uint64) (map[uint64][]taskSupplementRow, error) {
+func (s *ParentPortalService) taskSupplementsForStudent(ctx context.Context, db *gorm.DB, taskID, studentID uint64) (map[uint64][]taskSupplementRow, error) {
 	var rows []taskSupplementRow
-	if err := s.db.WithContext(ctx).Table("task_response_supplements AS s").
+	if err := db.WithContext(ctx).Table("task_response_supplements AS s").
 		Select("s.response_id, s.check_in_id, c.response_id AS main_id, r.teacher_id, r.ritual, r.sticker_key, r.content, r.media_url, r.created_at").
 		Joins("INNER JOIN task_check_ins AS c ON c.id = s.check_in_id AND c.deleted_at IS NULL").
 		Joins("INNER JOIN task_responses AS r ON r.id = s.response_id AND r.deleted_at IS NULL").

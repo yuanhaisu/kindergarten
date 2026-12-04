@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"strings"
 	"time"
@@ -252,16 +253,20 @@ func (r *TaskRepo) ListCheckInRevisions(
 		return nil, 0, errors.New("task checkin revision filter is incomplete")
 	}
 	query.Normalize()
-	base := r.db.WithContext(ctx).Model(&domain.TaskCheckInRevision{}).
-		Where("kindergarten_id = ? AND task_id = ? AND check_in_id = ? AND student_id = ?",
-			filter.KindergartenID, filter.TaskID, filter.CheckInID, filter.StudentID)
 	var total int64
-	if err := base.Session(&gorm.Session{}).Count(&total).Error; err != nil {
-		return nil, 0, err
-	}
 	var rows []domain.TaskCheckInRevision
-	if err := base.Session(&gorm.Session{}).
-		Order("version ASC").Offset(query.Offset()).Limit(query.PageSize).Find(&rows).Error; err != nil {
+	// COUNT 与分页项必须是同一读快照；否则并发追加 revision 会出现 total 与 items 矛盾。
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		base := tx.Model(&domain.TaskCheckInRevision{}).
+			Where("kindergarten_id = ? AND task_id = ? AND check_in_id = ? AND student_id = ?",
+				filter.KindergartenID, filter.TaskID, filter.CheckInID, filter.StudentID)
+		if err := base.Session(&gorm.Session{}).Count(&total).Error; err != nil {
+			return err
+		}
+		return base.Session(&gorm.Session{}).
+			Order("version ASC").Offset(query.Offset()).Limit(query.PageSize).Find(&rows).Error
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead})
+	if err != nil {
 		return nil, 0, err
 	}
 	return rows, total, nil

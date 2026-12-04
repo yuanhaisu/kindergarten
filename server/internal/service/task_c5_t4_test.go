@@ -541,3 +541,228 @@ func TestTaskCheckinC5T4WithdrawReadSnapshotIsConsistent(t *testing.T) {
 		}
 	}
 }
+
+func TestTaskCheckinC5T4ListUnreadSharesCheckinSnapshot(t *testing.T) {
+	for _, kind := range []string{"response", "supplement"} {
+		t.Run(kind, func(t *testing.T) {
+			f := setupC5T4(t)
+			ctx := context.Background()
+			task := f.createTeacherTask(t, 0, nil, -1, 3)
+			out, err := f.svcP.CheckinTask(ctx, f.pc, task.ID, "列表未读竞态", 0)
+			require.NoError(t, err)
+			checkinID := out["id"].(uint64)
+			_, err = f.svcT.RespondTask(ctx, f.tc, task.ID, checkinID, domain.TaskRitualSticker, "star", "当前主回应", 0)
+			require.NoError(t, err)
+			if kind == "supplement" {
+				_, err = f.svcT.SupplementResponse(ctx, f.tc, task.ID, checkinID, domain.TaskRitualSticker, "flower", "当前补充回应", 0)
+				require.NoError(t, err)
+			}
+
+			atUnread := make(chan struct{})
+			release := make(chan struct{})
+			released := false
+			defer func() {
+				if !released {
+					close(release)
+				}
+			}()
+			var blocked atomic.Bool
+			needle := "FROM task_check_ins AS c INNER JOIN task_responses AS r ON r.id = c.response_id"
+			if kind == "supplement" {
+				needle = "FROM task_response_supplements AS s"
+			}
+			const callbackName = "test:c5_t4_pause_list_unread"
+			require.NoError(t, f.db.Callback().Query().After("gorm:query").Register(callbackName, func(tx *gorm.DB) {
+				sql := tx.Statement.SQL.String()
+				if strings.Contains(sql, needle) && strings.Contains(sql, "GROUP BY") && blocked.CompareAndSwap(false, true) {
+					close(atUnread)
+					<-release
+				}
+			}))
+			t.Cleanup(func() { _ = f.db.Callback().Query().Remove(callbackName) })
+
+			type listResult struct {
+				item map[string]any
+				err  error
+			}
+			done := make(chan listResult, 1)
+			go func() {
+				page, err := f.svcP.ListTasksFiltered(ctx, f.pc, ParentTaskListFilter{Scope: "all"}, 1, 50)
+				if err != nil {
+					done <- listResult{err: err}
+					return
+				}
+				for _, item := range page["list"].([]map[string]any) {
+					if item["id"] == task.ID {
+						done <- listResult{item: item}
+						return
+					}
+				}
+				done <- listResult{err: fmt.Errorf("task %d not found", task.ID)}
+			}()
+			select {
+			case <-atUnread:
+			case result := <-done:
+				t.Fatalf("列表在形成未读竞态前返回: %v", result.err)
+			case <-time.After(5 * time.Second):
+				t.Fatal("列表未进入未读查询")
+			}
+
+			_, err = f.svcP.WithdrawTaskCheckin(ctx, f.pc, checkinID, 1)
+			require.NoError(t, err)
+			close(release)
+			released = true
+			result := <-done
+			require.NoError(t, result.err)
+			current := result.item["current_checkin"].(map[string]any)
+			withdrawn := current["withdrawn"].(bool)
+			unreadKey := "has_unread_response"
+			if kind == "supplement" {
+				unreadKey = "has_unread_supplement"
+			}
+			unread := result.item[unreadKey].(bool)
+			assert.False(t, withdrawn && unread, "撤回后的 current_checkin 不得保留同一快照外的旧未读")
+			if unread {
+				assert.False(t, withdrawn)
+				assert.True(t, result.item["responded"].(bool), "未读主/补充回应必须对应未撤回的当前回应")
+			}
+			var persisted domain.TaskCheckIn
+			require.NoError(t, f.db.First(&persisted, checkinID).Error)
+			assert.NotNil(t, persisted.WithdrawnAt, "并发写入必须已提交，回归用例不能是空窗口")
+		})
+	}
+}
+
+func TestTaskCheckinC5T4DetailReadsShareCheckinSnapshot(t *testing.T) {
+	for _, action := range []string{"modify", "respond"} {
+		t.Run(action, func(t *testing.T) {
+			f := setupC5T4(t)
+			ctx := context.Background()
+			task := f.createTeacherTask(t, 0, nil, -1, 3)
+			out, err := f.svcP.CheckinTask(ctx, f.pc, task.ID, "详情快照竞态", 0)
+			require.NoError(t, err)
+			checkinID := out["id"].(uint64)
+			if action == "modify" {
+				_, err = f.svcT.RespondTask(ctx, f.tc, task.ID, checkinID, domain.TaskRitualSticker, "star", "旧主回应", 0)
+				require.NoError(t, err)
+			}
+
+			atPeriodRead := make(chan struct{})
+			release := make(chan struct{})
+			released := false
+			defer func() {
+				if !released {
+					close(release)
+				}
+			}()
+			var blocked atomic.Bool
+			const callbackName = "test:c5_t4_pause_detail_period_read"
+			require.NoError(t, f.db.Callback().Query().After("gorm:query").Register(callbackName, func(tx *gorm.DB) {
+				sql := tx.Statement.SQL.String()
+				if tx.Statement.Table == "task_check_ins" && strings.Contains(sql, "ORDER BY date DESC, id DESC") && blocked.CompareAndSwap(false, true) {
+					close(atPeriodRead)
+					<-release
+				}
+			}))
+			t.Cleanup(func() { _ = f.db.Callback().Query().Remove(callbackName) })
+
+			type detailResult struct {
+				item map[string]any
+				err  error
+			}
+			done := make(chan detailResult, 1)
+			go func() {
+				item, err := f.svcP.GetTask(ctx, f.pc, task.ID)
+				done <- detailResult{item: item, err: err}
+			}()
+			select {
+			case <-atPeriodRead:
+			case result := <-done:
+				t.Fatalf("详情在形成快照竞态前返回: %v", result.err)
+			case <-time.After(5 * time.Second):
+				t.Fatal("详情未进入周期提交查询")
+			}
+
+			if action == "modify" {
+				_, err = f.svcP.UpdateTaskCheckin(ctx, f.pc, checkinID, TaskCheckinWriteInput{Content: "修改后的版本", Version: 1})
+			} else {
+				_, err = f.svcT.RespondTask(ctx, f.tc, task.ID, checkinID, domain.TaskRitualSticker, "star", "并发主回应", 0)
+			}
+			require.NoError(t, err)
+			close(release)
+			released = true
+			result := <-done
+			require.NoError(t, result.err)
+			current := result.item["current_checkin"].(map[string]any)
+			history := result.item["history_summary"].([]TaskCheckInHistoryItem)
+			responses := result.item["responses"].([]map[string]any)
+			require.NotEmpty(t, history)
+			assert.EqualValues(t, current["version"], history[0].Version, "current_checkin 与 history_summary 必须来自同一快照")
+			assert.EqualValues(t, current["version"], result.item["history_total"], "history_total 必须与 current_checkin 版本一致")
+			assert.Equal(t, current["content"], history[0].Content, "当前内容与最近 revision 必须一致")
+			assert.Equal(t, len(responses) > 0, result.item["responded"].(bool), "responded 与当前 responses 必须来自同一快照")
+		})
+	}
+}
+
+func TestTaskCheckinC5T4HistoryPaginationUsesOneSnapshot(t *testing.T) {
+	f := setupC5T4(t)
+	ctx := context.Background()
+	task := f.createTeacherTask(t, 0, nil, -1, 3)
+	out, err := f.svcP.CheckinTask(ctx, f.pc, task.ID, "分页快照版本一", 0)
+	require.NoError(t, err)
+	checkinID := out["id"].(uint64)
+
+	atCount := make(chan struct{})
+	release := make(chan struct{})
+	released := false
+	defer func() {
+		if !released {
+			close(release)
+		}
+	}()
+	var blocked atomic.Bool
+	const callbackName = "test:c5_t4_pause_history_count"
+	require.NoError(t, f.db.Callback().Query().After("gorm:query").Register(callbackName, func(tx *gorm.DB) {
+		sql := tx.Statement.SQL.String()
+		if strings.Contains(sql, "FROM `task_checkin_revisions`") && strings.Contains(sql, "count(*)") && blocked.CompareAndSwap(false, true) {
+			close(atCount)
+			<-release
+		}
+	}))
+	t.Cleanup(func() { _ = f.db.Callback().Query().Remove(callbackName) })
+
+	type historyResult struct {
+		page TaskCheckInHistoryPage
+		err  error
+	}
+	done := make(chan historyResult, 1)
+	go func() {
+		page, err := f.svcP.ListCheckinRevisionHistory(ctx, f.pc, checkinID, pagination.Query{Page: 1, PageSize: 10})
+		done <- historyResult{page: page, err: err}
+	}()
+	select {
+	case <-atCount:
+	case result := <-done:
+		t.Fatalf("历史分页在形成 total/items 竞态前返回: %v", result.err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("历史分页未进入 COUNT 查询")
+	}
+
+	_, err = f.svcP.UpdateTaskCheckin(ctx, f.pc, checkinID, TaskCheckinWriteInput{Content: "分页快照版本二", Version: 1})
+	require.NoError(t, err)
+	close(release)
+	released = true
+	result := <-done
+	require.NoError(t, result.err)
+	assert.EqualValues(t, len(result.page.Items), result.page.Total, "total 与 items 必须来自同一读快照")
+	assert.Len(t, result.page.Items, 1, "COUNT 后提交的新 revision 不得混入旧快照的 items")
+
+	var persisted int64
+	require.NoError(t, f.db.Model(&domain.TaskCheckInRevision{}).Where("check_in_id = ?", checkinID).Count(&persisted).Error)
+	assert.EqualValues(t, 2, persisted, "并发追加必须已提交，回归用例不能是空窗口")
+	after, err := f.svcP.ListCheckinRevisionHistory(ctx, f.pc, checkinID, pagination.Query{Page: 1, PageSize: 10})
+	require.NoError(t, err)
+	assert.EqualValues(t, 2, after.Total)
+	assert.Len(t, after.Items, 2)
+}
