@@ -558,14 +558,28 @@ jobs:
     name: 官网静态构建
     runs-on: ubuntu-latest
     env:
-      # lockfile 的 resolved 写死了第三方镜像；CI 统一改走官方 registry。
+      # lockfile 的 resolved 写死了第三方镜像；CI 先规范化 URL，再统一走官方 registry。
       NPM_CONFIG_REGISTRY: https://registry.npmjs.org
-      NPM_CONFIG_REPLACE_REGISTRY_HOST: always
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Normalize lockfile registry URLs
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs')
+          for (const file of ['shared-design-tokens/package-lock.json', 'website/package-lock.json']) {
+            const lock = JSON.parse(fs.readFileSync(file, 'utf8'))
+            for (const pkg of Object.values(lock.packages)) {
+              if (!pkg.resolved) continue
+              pkg.resolved = pkg.resolved
+                .replace(/^https:\/\/mirrors\.cloud\.tencent\.com\/npm\//, 'https://registry.npmjs.org/')
+                .replace(/^https:\/\/registry\.npmmirror\.com\//, 'https://registry.npmjs.org/')
+            }
+            fs.writeFileSync(file, `${JSON.stringify(lock, null, 2)}\n`)
+          }
+          NODE
       - name: Install design tokens
         run: cd shared-design-tokens && npm ci && npm run build
       - name: Build website
