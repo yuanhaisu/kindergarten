@@ -4,8 +4,8 @@
 
 > **探索资产边界**：`_shared/teacher-dna.css` 与 `_shared/teacher-dna.js` 是早期老师端视觉探索资产，包含独立硬编码样式，**不是生产 design token，禁止用于生产验收**。生产样式仍以 `shared-design-tokens/tokens.json` 及已接受页面为准；除非未来明确迁入 token 体系，否则不要把这批 CSS 当作实现基准。
 
-- 页面总数：54
-- 已出稿：54
+- 页面总数：25
+- 已出稿：25
 - 共享约束：[_shared/brief.md](_shared/brief.md)
 - 设计系统：`user:nurture-planet-local`
 
@@ -38,37 +38,8 @@
 | 23 | kindergartens | `22-kindergartens` | [打开](teacher/22-kindergartens/index.html) | — |
 | 24 | 通知列表 | `23-notice-index` | [打开](teacher/23-notice-index/index.html) | [notes](teacher/23-notice-index/notes.md) |
 
-### 家长端（30）
+### 家长端（1）
 
 | # | 页面 | slug | 原型 | 说明 |
 |---|---|---|---|---|
-| 1 | 家长首页 | `01-home` | [打开](parent/01-home/index.html) | [notes](parent/01-home/notes.md) |
-| 2 | 家长登录 | `02-login` | [打开](parent/02-login/index.html) | [notes](parent/02-login/notes.md) |
-| 3 | 绑定孩子 | `03-bind` | [打开](parent/03-bind/index.html) | [notes](parent/03-bind/notes.md) |
-| 4 | 通知公告 | `04-notice-index` | [打开](parent/04-notice-index/index.html) | [notes](parent/04-notice-index/notes.md) |
-| 5 | 通知详情 | `05-notice-detail` | [打开](parent/05-notice-detail/index.html) | [notes](parent/05-notice-detail/notes.md) |
-| 6 | 请假记录 | `06-leave-index` | [打开](parent/06-leave-index/index.html) | [notes](parent/06-leave-index/notes.md) |
-| 7 | 请假申请 | `07-leave-create` | [打开](parent/07-leave-create/index.html) | [notes](parent/07-leave-create/notes.md) |
-| 8 | 请假详情 | `08-leave-detail` | [打开](parent/08-leave-detail/index.html) | [notes](parent/08-leave-detail/notes.md) |
-| 9 | 成长时光 | `09-growth-index` | [打开](parent/09-growth-index/index.html) | [notes](parent/09-growth-index/notes.md) |
-| 10 | 成长详情 | `10-growth-detail` | [打开](parent/10-growth-detail/index.html) | [notes](parent/10-growth-detail/notes.md) |
-| 11 | 成长相册 | `11-growth-album` | [打开](parent/11-growth-album/index.html) | [notes](parent/11-growth-album/notes.md) |
-| 12 | 成长报告 | `12-growth-report` | [打开](parent/12-growth-report/index.html) | [notes](parent/12-growth-report/notes.md) |
-| 13 | 接送记录 | `13-pickup-index` | [打开](parent/13-pickup-index/index.html) | [notes](parent/13-pickup-index/notes.md) |
-| 14 | 接送二维码 | `14-pickup-qrcode` | [打开](parent/14-pickup-qrcode/index.html) | [notes](parent/14-pickup-qrcode/notes.md) |
-| 15 | 授权接送人 | `15-pickup-authorized` | [打开](parent/15-pickup-authorized/index.html) | [notes](parent/15-pickup-authorized/notes.md) |
-| 16 | 添加授权接送人 | `16-pickup-authorized-create` | [打开](parent/16-pickup-authorized-create/index.html) | [notes](parent/16-pickup-authorized-create/notes.md) |
-| 17 | 亲子任务 | `17-tasks-index` | [打开](parent/17-tasks-index/index.html) | [notes](parent/17-tasks-index/notes.md) |
-| 18 | 任务详情 | `18-tasks-detail` | [打开](parent/18-tasks-detail/index.html) | [notes](parent/18-tasks-detail/notes.md) |
-| 19 | 班级墙 | `19-tasks-wall` | [打开](parent/19-tasks-wall/index.html) | [notes](parent/19-tasks-wall/notes.md) |
-| 20 | 积分与成就 | `20-points` | [打开](parent/20-points/index.html) | [notes](parent/20-points/notes.md) |
-| 21 | 班级信息 | `21-class-index` | [打开](parent/21-class-index/index.html) | [notes](parent/21-class-index/notes.md) |
-| 22 | 班级日历 | `22-calendar-index` | [打开](parent/22-calendar-index/index.html) | [notes](parent/22-calendar-index/notes.md) |
-| 23 | 孩子信息 | `23-student-index` | [打开](parent/23-student-index/index.html) | [notes](parent/23-student-index/notes.md) |
-| 24 | 意见反馈 | `24-feedback` | [打开](parent/24-feedback/index.html) | [notes](parent/24-feedback/notes.md) |
-| 25 | 设置 | `25-settings` | [打开](parent/25-settings/index.html) | [notes](parent/25-settings/notes.md) |
-| 26 | 消息 | `26-messages` | [打开](parent/26-messages/index.html) | [notes](parent/26-messages/notes.md) |
-| 27 | 我的 | `27-profile` | [打开](parent/27-profile/index.html) | [notes](parent/27-profile/notes.md) |
-| 28 | album-list | `28-album-list` | [打开](parent/28-album-list/index.html) | [notes](parent/28-album-list/notes.md) |
-| 29 | album-detail | `29-album-detail` | [打开](parent/29-album-detail/index.html) | [notes](parent/29-album-detail/notes.md) |
-| 30 | kindergartens | `30-kindergartens` | [打开](parent/30-kindergartens/index.html) | — |
+| 1 | kindergartens | `30-kindergartens` | [打开](parent/30-kindergartens/index.html) | — |

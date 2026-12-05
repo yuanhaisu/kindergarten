@@ -1,0 +1,572 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { compileScript, compileTemplate, parse } from "@vue/compiler-sfc"
+import * as vue from "vue"
+import { renderToString } from "@vue/server-renderer"
+
+import { relationLabel } from "../src/utils/relation.js"
+import * as time from "../src/utils/time.js"
+import * as pickup from "../src/utils/pickup.mjs"
+
+const vueBindings = Object.fromEntries(
+  Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
+)
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const PAGE_FILE = join(HERE, "../src/pages/pickup/index.vue")
+const { descriptor } = parse(readFileSync(PAGE_FILE, "utf8"), { filename: PAGE_FILE })
+const compiledScript = compileScript(descriptor, { id: "parent-pickup-page-test" })
+const compiledPage = compiledScript.content
+  .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+  .replace("export default", "return")
+const templateSource = compileTemplate({
+  source: descriptor.template.content,
+  filename: PAGE_FILE,
+  id: "parent-pickup-page-test",
+  compilerOptions: { bindingMetadata: compiledScript.bindings }
+}).code
+const templateBindings = { ...vueBindings }
+const templateImport = templateSource.match(/^import\s*\{([^}]*)\}\s*from\s*["']vue["']/m)
+for (const specifier of templateImport?.[1].split(",") || []) {
+  const [imported, local] = specifier.trim().split(/\s+as\s+/)
+  if (imported) templateBindings[local || imported] = vueBindings[imported]
+}
+const compiledTemplate = templateSource
+  .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+  .replace("export function render", "return function render")
+
+const TODAY = "2026-12-04"
+const at = (year, month, day, hour, minute) => new Date(year, month - 1, day, hour, minute).toISOString()
+const todayFixture = {
+  state: "in_park",
+  state_label: "在园中",
+  pickup_deadline: "17:00",
+  in_park_minutes: null,
+  is_abnormal: false,
+  timeline: [{
+    id: 1,
+    type: 1,
+    type_label: "送入",
+    recorded_at: at(2026, 12, 4, 7, 52),
+    pickup_name: "妈妈",
+    method_label: "已核验"
+  }]
+}
+const designationFixture = {
+  state: "active",
+  person: { id: 11, name: "王磊", relation: "father", review_status_label: "已通过" }
+}
+const personsFixture = [
+  { id: 10, name: "李静", relation: "mother", phone: "13800000000", review_status_label: "已通过" },
+  { id: 11, name: "王磊", relation: "father", phone: "13900000000", review_status_label: "已通过" }
+]
+const recordsFixture = [
+  { id: 20, date: TODAY, type: 1, type_label: "送入", recorded_at: at(2026, 12, 4, 7, 52), pickup_name: "妈妈", pickup_relation: "mother", is_abnormal: false },
+  { id: 21, date: "2026-12-03", type: 2, type_label: "接走", recorded_at: at(2026, 12, 3, 17, 12), pickup_name: "王磊", pickup_relation: "father", is_abnormal: false }
+]
+const flush = () => new Promise((resolve) => setImmediate(resolve))
+function deferred() {
+  let resolve
+  let reject
+  const promise = new Promise((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+const DnaPage = {
+  render() { return vue.h("main", this.$slots.default?.()) }
+}
+const PageShell = {
+  render() { return vue.h("main", this.$slots.default?.()) }
+}
+const DnaCard = {
+  props: ["padded", "customClass"],
+  render() {
+    return vue.h("section", { class: this.customClass }, this.$slots.default?.())
+  }
+}
+const DnaButton = {
+  props: ["type", "size", "block", "disabled"],
+  emits: ["click"],
+  render() {
+    return vue.h("button", { disabled: this.disabled }, this.$slots.default?.())
+  }
+}
+const DnaStateBlock = {
+  props: ["state", "title", "description", "actionText"],
+  emits: ["action"],
+  render() {
+    return vue.h("div", { class: `dna-state is-${this.state}` }, [
+      vue.h("p", this.title),
+      this.description ? vue.h("p", this.description) : null,
+      this.actionText ? vue.h("button", this.actionText) : null
+    ])
+  }
+}
+
+function createPickupHarness(t, overrides = {}) {
+  let sid = overrides.initialSid ?? 7
+  let showHandler
+  let hideHandler
+  let unloadHandler
+  let pullHandler
+  const calls = []
+  const toasts = []
+  const modals = []
+  const navigations = []
+  const tabCalls = []
+  const timerCalls = []
+  const previousUni = globalThis.uni
+  const uniMock = {
+    showToast(options) { toasts.push(options) },
+    showModal(options) { modals.push(options) },
+    navigateTo(options) { navigations.push(options) },
+    stopPullDownRefresh() { calls.push(["stopPullDownRefresh"]) }
+  }
+  globalThis.uni = uniMock
+  t.mock.method(globalThis, "setInterval", (handler, delay) => {
+    timerCalls.push(["set", handler, delay])
+    return 1
+  })
+  t.mock.method(globalThis, "clearInterval", (timer) => {
+    timerCalls.push(["clear", timer])
+  })
+  t.after(() => {
+    if (previousUni === undefined) delete globalThis.uni
+    else globalThis.uni = previousUni
+  })
+
+  const fetchers = {
+    fetchParentHomeOverview: async (requestedSid) => {
+      calls.push(["overview", requestedSid])
+      return {
+        data: {
+          date: TODAY,
+          current_student: { id: sid, name: "乐乐", class_name: "小一班" }
+        }
+      }
+    },
+    fetchPickupToday: async (studentId) => {
+      calls.push(["today", studentId])
+      return { data: todayFixture }
+    },
+    fetchDesignatedPerson: async (studentId) => {
+      calls.push(["designation", studentId])
+      return { data: designationFixture }
+    },
+    fetchAuthorizedPersons: async (studentId) => {
+      calls.push(["persons", studentId])
+      return { data: { list: personsFixture, total: personsFixture.length } }
+    },
+    fetchAllAuthorizedPersons: async (studentId) => {
+      calls.push(["allPersons", studentId])
+      return { list: personsFixture, total: personsFixture.length }
+    },
+    fetchPickupRecords: async (params) => {
+      calls.push(["records", params.student_id])
+      return { data: { list: recordsFixture } }
+    },
+    designatePickupPerson: async (personId, studentId) => {
+      calls.push(["designate", personId, studentId])
+      return { data: {} }
+    },
+    fetchGrowthFeed: async () => ({ data: { list: [] } }),
+    ...overrides.fetchers
+  }
+
+  const bindings = {
+    ...vueBindings,
+    onShow(handler) { showHandler = handler },
+    onHide(handler) { hideHandler = handler },
+    onUnload(handler) { unloadHandler = handler },
+    onPullDownRefresh(handler) { pullHandler = handler },
+    ensureLogin: async () => {},
+    getCurrentStudentId: () => sid,
+    syncCurrentStudentFromOverview: (data) => { sid = Number(data?.current_student?.id) || sid },
+    syncTabBar: (index) => tabCalls.push(index),
+    relationLabel,
+    formatClock: time.formatClock,
+    formatDateLabel: time.formatDateLabel,
+    ...pickup,
+    DnaPage,
+    DnaCard,
+    DnaButton,
+    DnaStateBlock,
+    PageShell,
+    ...fetchers
+  }
+  const component = new Function(...Object.keys(bindings), compiledPage)(...Object.values(bindings))
+  const api = component.setup({}, { expose() {} })
+  const renderTemplate = new Function(...Object.keys(templateBindings), compiledTemplate)(...Object.values(templateBindings))
+  const render = async () => {
+    const app = vue.createSSRApp({ setup() { return api }, render: renderTemplate })
+    return renderToString(app)
+  }
+  return {
+    api,
+    calls,
+    toasts,
+    modals,
+    navigations,
+    tabCalls,
+    timerCalls,
+    render,
+    load: async () => {
+      await showHandler?.()
+      await flush()
+    },
+    show: () => showHandler?.(),
+    hide: () => hideHandler?.(),
+    unload: () => unloadHandler?.(),
+    pull: () => pullHandler?.()
+  }
+}
+
+test("接送页按 overview 先行加载，并以 B 卡片结构渲染在园、指定与记录", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createPickupHarness(t)
+
+  await harness.show()
+  await flush()
+  const html = await harness.render()
+
+  assert.deepEqual(harness.calls.slice(0, 5).map(([name]) => name), [
+    "overview",
+    "today",
+    "designation",
+    "persons",
+    "records"
+  ])
+  for (const [, studentId] of harness.calls.filter(([name]) => name !== "overview" && name !== "stopPullDownRefresh")) {
+    assert.equal(studentId, 7)
+  }
+  assert.deepEqual(harness.tabCalls, [2])
+  assert.match(html, /乐乐 · 小一班/)
+  assert.match(html, /在园中/)
+  assert.match(html, /王磊/)
+  assert.match(html, /爸爸/)
+  assert.match(html, /今日接送码 · 到门口出示/)
+  assert.match(html, /全屏出示/)
+  assert.match(html, /可接送人 · 历史记录/)
+  assert.match(html, /12月3日/)
+  assert.match(html, /class="status-card"/)
+  assert.match(html, /class="designate-card"/)
+  assert.match(html, /class="code-card"/)
+  assert.match(html, /class="manage-row"/)
+  assert.ok(html.indexOf("status-card") < html.indexOf("designate-card"))
+  assert.ok(html.indexOf("designate-card") < html.indexOf("code-card"))
+  assert.ok(html.indexOf("code-card") < html.indexOf("manage-row"))
+})
+
+test("接送页复用 Phase 0 DNA 组件与 token，不保留本地 DNA 变量、raw rgba 或卡片阴影", () => {
+  const source = readFileSync(PAGE_FILE, "utf8")
+  assert.match(source, /import DnaPage from "@\/dna\/DnaPage\.vue"/)
+  assert.match(source, /import DnaCard from "@\/dna\/DnaCard\.vue"/)
+  assert.match(source, /import DnaButton from "@\/dna\/DnaButton\.vue"/)
+  assert.match(source, /import DnaStateBlock from "@\/dna\/DnaStateBlock\.vue"/)
+  assert.match(source, /<DnaPage\b/)
+  assert.match(source, /<DnaCard\b/)
+  assert.match(source, /<DnaButton\b/)
+  assert.match(source, /<DnaStateBlock\b/)
+  assert.doesNotMatch(source, /PageShell|\$dna-[A-Za-z]/)
+  assert.doesNotMatch(source, /rgba?\(/)
+  assert.doesNotMatch(source, /box-shadow\s*:/)
+  assert.doesNotMatch(source, /#(?:ece6d7|173220|ffffff)\b/i)
+})
+
+test("未入园状态保留等待送入与可接时间，不伪装成在园", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchPickupToday: async () => ({
+        data: { ...todayFixture, state: "not_arrived", state_label: "未入园", timeline: [] }
+      })
+    }
+  })
+
+  await harness.load()
+  const html = await harness.render()
+
+  assert.match(html, /未入园/)
+  assert.match(html, /等待送入/)
+  assert.match(html, /17:00 后可接/)
+  assert.doesNotMatch(html, /在园中/)
+  assert.match(html, /全屏出示/)
+})
+
+test("已接走状态隐藏指定与二维码，只保留失效说明和成长入口", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchPickupToday: async () => ({
+        data: {
+          ...todayFixture,
+          state: "picked_up",
+          state_label: "已接走",
+          in_park_minutes: 560,
+          timeline: [
+            ...todayFixture.timeline,
+            { id: 2, type: 2, type_label: "接走", recorded_at: at(2026, 12, 4, 17, 12), pickup_name: "妈妈", method_label: "已核验" }
+          ]
+        }
+      })
+    }
+  })
+
+  await harness.load()
+  const html = await harness.render()
+
+  assert.match(html, /已接走/)
+  assert.match(html, /9小时20分/)
+  assert.match(html, /今日接送码已失效/)
+  assert.match(html, /看看今天的成长记录/)
+  assert.doesNotMatch(html, /class="designate-card"/)
+  assert.doesNotMatch(html, /全屏出示/)
+})
+
+test("未知今日状态禁用接送码与指定操作，不回落成未指定", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchPickupToday: async () => ({ data: { ...todayFixture, state: "mystery", state_label: "未知状态" } })
+    }
+  })
+
+  await harness.load()
+  const html = await harness.render()
+  harness.api.goQRCode()
+  harness.api.openDesignateSheet()
+  harness.api.handleDesignate(personsFixture[0])
+
+  assert.match(html, /状态暂不可用/)
+  assert.match(html, /今日接送码暂不可用/)
+  assert.doesNotMatch(html, /全屏出示/)
+  assert.doesNotMatch(html, /还没指定今天接走人/)
+  assert.equal(harness.api.sheetOpen.value, false)
+  assert.equal(harness.modals.length, 0)
+  assert.equal(harness.navigations.length, 0)
+  assert.equal(harness.calls.some(([name]) => name === "designate"), false)
+  assert.ok(harness.toasts.some((toast) => /状态暂不可用/.test(toast.title)))
+})
+
+test("指定抽屉展示有效授权人，更换时明确警告旧接送码失效", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createPickupHarness(t)
+
+  await harness.load()
+  harness.api.openDesignateSheet()
+  await flush()
+  const sheetHtml = await harness.render()
+
+  assert.match(sheetHtml, /选择今天接走的人/)
+  assert.match(sheetHtml, /李静/)
+  assert.match(sheetHtml, /王磊/)
+  assert.match(sheetHtml, /is-current/)
+  assert.ok(harness.calls.some(([name, studentId]) => name === "allPersons" && studentId === 7))
+
+  harness.api.handleDesignate(personsFixture[0])
+  assert.equal(harness.modals.length, 1)
+  assert.equal(harness.modals[0].title, "更换今日接走人")
+  assert.match(harness.modals[0].content, /接送码会失效/)
+
+  await harness.modals[0].success({ confirm: true })
+  await flush()
+  assert.ok(harness.calls.some(([name, personId, studentId]) => name === "designate" && personId === 10 && studentId === 7))
+  assert.equal(harness.api.sheetOpen.value, false)
+  assert.equal(harness.api.actingId.value, null)
+})
+
+test("指定抽屉空态引导添加授权人，加载失败可重试", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let attempts = 0
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchAllAuthorizedPersons: async () => {
+        attempts += 1
+        if (attempts === 1) throw new Error("network")
+        return { list: [], total: 0 }
+      }
+    }
+  })
+
+  await harness.load()
+  harness.api.openDesignateSheet()
+  await flush()
+  const failedHtml = await harness.render()
+  assert.match(failedHtml, /可接送人加载失败/)
+  assert.match(failedHtml, /重试/)
+
+  await harness.api.refreshSheetPersons()
+  const emptyHtml = await harness.render()
+  assert.match(emptyHtml, /还没有可接送的授权人/)
+  assert.match(emptyHtml, /添加授权人/)
+  assert.equal(attempts, 2)
+})
+
+test("整页首次加载失败显示错误态，重试成功后恢复", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let attempts = 0
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchParentHomeOverview: async () => {
+        attempts += 1
+        if (attempts === 1) throw new Error("network")
+        return { data: { date: TODAY, current_student: { id: 7, name: "乐乐", class_name: "小一班" } } }
+      }
+    }
+  })
+
+  await harness.load()
+  const failedHtml = await harness.render()
+  assert.match(failedHtml, /接送信息加载失败/)
+  assert.match(failedHtml, /重试/)
+
+  await harness.api.handleRetry()
+  const recoveredHtml = await harness.render()
+  assert.match(recoveredHtml, /在园中/)
+  assert.match(recoveredHtml, /今日接送码 · 到门口出示/)
+  assert.equal(attempts, 2)
+})
+
+test("今日状态分区失败不阻断指定与历史，重试后恢复接送码", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let todayAttempts = 0
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchPickupToday: async () => {
+        todayAttempts += 1
+        if (todayAttempts === 1) throw new Error("network")
+        return { data: todayFixture }
+      }
+    }
+  })
+
+  await harness.load()
+  const failedHtml = await harness.render()
+  assert.match(failedHtml, /今日状态加载失败/)
+  assert.match(failedHtml, /王磊/)
+  assert.match(failedHtml, /12月3日/)
+  assert.match(failedHtml, /今日接送码暂不可用/)
+  assert.doesNotMatch(failedHtml, /全屏出示/)
+
+  await harness.api.refreshToday()
+  const recoveredHtml = await harness.render()
+  assert.match(recoveredHtml, /在园中/)
+  assert.match(recoveredHtml, /全屏出示/)
+  assert.equal(todayAttempts, 2)
+})
+
+test("历史记录分区失败保留页面其他区域，整页重试后恢复", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let recordAttempts = 0
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchPickupRecords: async () => {
+        recordAttempts += 1
+        if (recordAttempts === 1) throw new Error("network")
+        return { data: { list: recordsFixture } }
+      }
+    }
+  })
+
+  await harness.load()
+  const failedHtml = await harness.render()
+  assert.match(failedHtml, /历史记录加载失败 · 点击重试/)
+  assert.match(failedHtml, /在园中/)
+  assert.doesNotMatch(failedHtml, /12月3日/)
+
+  await harness.api.loadData()
+  const recoveredHtml = await harness.render()
+  assert.match(recoveredHtml, /12月3日/)
+  assert.doesNotMatch(recoveredHtml, /历史记录加载失败/)
+  assert.equal(recordAttempts, 2)
+})
+
+test("onShow 启动时钟与整页加载，onHide 清理，下拉刷新重走 overview", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createPickupHarness(t)
+
+  await harness.load()
+  assert.deepEqual(harness.tabCalls, [2])
+  assert.equal(harness.timerCalls[0][0], "set")
+  assert.equal(harness.timerCalls[0][2], 60000)
+
+  harness.hide()
+  assert.deepEqual(harness.timerCalls[1], ["clear", 1])
+
+  await harness.pull()
+  await flush()
+  assert.equal(harness.calls.filter(([name]) => name === "overview").length, 2)
+  assert.ok(harness.calls.some(([name]) => name === "stopPullDownRefresh"))
+})
+
+test("指定分区在途时显示加载态，不提前宣称未指定或允许操作", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const pending = deferred()
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchDesignatedPerson: () => pending.promise
+    }
+  })
+
+  harness.show()
+  await flush()
+  const loadingHtml = await harness.render()
+  assert.match(loadingHtml, /正在加载今日接走人/)
+  assert.match(loadingHtml, /加载中…/)
+  assert.doesNotMatch(loadingHtml, /还没指定今天接走人/)
+  assert.doesNotMatch(loadingHtml, /今日接走人状态暂不可用/)
+
+  pending.resolve({ data: designationFixture })
+  await flush()
+  const readyHtml = await harness.render()
+  assert.match(readyHtml, /王磊/)
+  assert.match(readyHtml, /全屏出示/)
+})
+
+test("未知指定状态禁用抽屉与提交，不回落成未指定", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchDesignatedPerson: async () => ({ data: { state: "mystery", person: personsFixture[0] } })
+    }
+  })
+
+  await harness.load()
+  const html = await harness.render()
+  harness.api.openDesignateSheet()
+  harness.api.handleDesignate(personsFixture[0])
+
+  assert.match(html, /状态暂不可用/)
+  assert.match(html, /今日接走人状态暂不可用/)
+  assert.doesNotMatch(html, /还没指定今天接走人/)
+  assert.doesNotMatch(html, /全屏出示/)
+  assert.equal(harness.api.sheetOpen.value, false)
+  assert.equal(harness.modals.length, 0)
+  assert.equal(harness.calls.some(([name]) => name === "designate"), false)
+})
+
+test("overview 落盘的新孩子 id 被所有分区请求显式使用", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createPickupHarness(t, {
+    initialSid: 7,
+    fetchers: {
+      fetchParentHomeOverview: async () => ({
+        data: { date: TODAY, current_student: { id: 8, name: "朵朵", class_name: "小二班" } }
+      })
+    }
+  })
+
+  await harness.load()
+  const html = await harness.render()
+  const partitionCalls = harness.calls.filter(([name]) => ["today", "designation", "persons", "records"].includes(name))
+
+  assert.equal(partitionCalls.length, 4)
+  for (const [, studentId] of partitionCalls) assert.equal(studentId, 8)
+  assert.match(html, /朵朵 · 小二班/)
+})

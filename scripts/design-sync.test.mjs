@@ -64,6 +64,22 @@ test('prototype:false entries stay out of the manifest and explain why', () => {
   }
 });
 
+test('B-taken parent prototypes are not double-listed in the legacy gallery', () => {
+  const config = JSON.parse(fs.readFileSync(path.join(BATCH, 'design.config.json'), 'utf8'));
+  assert.match(config.parent['pages/index/index'].why, /parent-dna\.lock\.json/);
+  const html = fs.readFileSync(GALLERY, 'utf8');
+  const readme = fs.readFileSync(path.join(BATCH, 'README.md'), 'utf8');
+  assert.doesNotMatch(html, /parent\/01-home\//);
+  assert.doesNotMatch(readme, /parent\/01-home\//);
+  assert.match(html, /parent\/30-kindergartens\//);
+  assert.match(readme, /parent\/30-kindergartens\//);
+});
+
+test('legacy teacher DNA exploration assets are explicitly non-production', () => {
+  const readme = fs.readFileSync(path.join(BATCH, 'README.md'), 'utf8');
+  assert.match(readme, /teacher-dna\.css[\s\S]*teacher-dna\.js[\s\S]*不是生产 design token[\s\S]*禁止用于生产验收/);
+});
+
 test('prototype navigation titles match pages.json', () => {
   for (const entry of entries) {
     assert.equal(prototypeTitle(entry), entry.title, `${entry.surface}/${entry.slug}`);

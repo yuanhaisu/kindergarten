@@ -376,6 +376,13 @@ function staleReasons(entry, saved) {
 function checkPrototypeInventory(entries) {
   const errors = [];
   const known = new Set(entries.map((entry) => `${entry.surface}/${entry.slug}`));
+  const config = readJson(CONFIG);
+  const skipped = new Set();
+  for (const surface of SURFACES) {
+    for (const item of Object.values(config[surface] || {})) {
+      if (item.prototype === false && item.slug) skipped.add(`${surface}/${item.slug}`);
+    }
+  }
 
   for (const entry of entries) {
     const dir = prototypeDir(entry);
@@ -392,6 +399,7 @@ function checkPrototypeInventory(entries) {
       if (!fs.statSync(dir).isDirectory()) continue;
       // 只有带 index.html 的目录才算页面原型，避免把 .file-versions 等辅助目录误报。
       if (!fs.existsSync(path.join(dir, 'index.html'))) continue;
+      if (skipped.has(`${surface}/${name}`)) continue;
       if (!known.has(`${surface}/${name}`)) {
         errors.push(`设计稿有页面但代码清单没有: ${surface}/${name}`);
       }
@@ -487,7 +495,7 @@ function previewIsStale(entry, previewLock) {
 }
 
 function regenerateGallery() {
-  execFileSync(process.execPath, [path.join(repoRoot, 'scripts/od-gallery.mjs'), BATCH], {
+  execFileSync(process.execPath, [path.join(repoRoot, 'scripts/od-gallery.mjs'), BATCH, '--manifest', MANIFEST], {
     cwd: repoRoot,
     stdio: 'pipe',
   });

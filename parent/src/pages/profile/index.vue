@@ -1,9 +1,9 @@
 <script setup>
 /**
- * 我的（家长端 tab 页）
+ * 我的 · 家长端 DNA v1
  *
- * 身份卡从 GET /common/user/profile 取真实用户；请求失败时保留本地登录缓存兜底，
- * 缓存也没有才落到错误态。菜单是静态的，加载态只换骨架，不阻塞原生底栏高亮。
+ * 账号资料来自 /common/user/profile，请求失败时保留登录缓存兜底；孩子来自
+ * overview 的当前孩子与绑定列表。累计统计没有契约字段，整块不渲染。
  */
 import { computed, ref } from "vue"
 import { onShow } from "@dcloudio/uni-app"
@@ -11,99 +11,97 @@ import { clearAuth, getUser, setUser } from "@/utils/auth"
 import { entitlementExpiresAt, expiryHintText, hasModule, loadEntitlements } from "@/utils/entitlements"
 import { ensureLogin } from "@/utils/login"
 import { fetchCurrentUser } from "@/api/auth"
+import { logout } from "@/api/parent-user"
+import { fetchParentHomeOverview, switchStudent } from "@/api/parent-home"
+import {
+  getCurrentStudentId,
+  setCurrentStudentId,
+  syncCurrentStudentFromOverview
+} from "@/utils/currentStudent"
+import { relationLabel } from "@/utils/relation"
 import { syncTabBar } from "@/utils/tabbar"
-import PageShell from "@/components/PageShell.vue"
+import DnaPage from "@/dna/DnaPage.vue"
+import DnaCard from "@/dna/DnaCard.vue"
+import DnaButton from "@/dna/DnaButton.vue"
+import DnaStateBlock from "@/dna/DnaStateBlock.vue"
 
-// remixicon 字形（App.vue 已全局注册字体）；小程序 WXML 不允许内联 SVG。
-const ICON = {
-  building: "\u{eb0f}", // building-line
-  user: "", // user-line
-  alert: "", // error-warning-line
-  chevron: "", // arrow-right-s-line
-  message: "", // message-3-line
-  task: "", // task-line
-  points: "", // medal-line
-  calendar: "", // calendar-line
-  report: "", // file-chart-line
-  leave: "", // calendar-check-line
-  pickup: "", // car-line
-  auth: "", // shield-user-line
-  child: "", // emotion-happy-line
-  klass: "", // home-4-line
-  notice: "", // notification-3-line
-  feedback: "", // feedback-line
-  settings: "" // settings-3-line
-}
+const APP_VERSION = "v1.0.0"
 
-// 四组菜单保持源码顺序；「消息」按 X00 决策补进「消息与设置」组首，
-// 其余 12 项的相对顺序不变。
+// B v1 只保留服务与设置；premium 入口不重新出现，过滤逻辑仍供后续授权项复用。
 const menuGroups = [
   {
-    key: "growth",
-    title: "成长与任务",
+    key: "services",
+    title: "我的服务",
     items: [
-      { title: "亲子任务", glyph: ICON.task, path: "/pages/tasks/index" },
-      { title: "积分成就", glyph: ICON.points, path: "/pages/points/index" },
-      { title: "班级日历", glyph: ICON.calendar, path: "/pages/calendar/index" },
-      { title: "成长报告", glyph: ICON.report, path: "/pages/growth/report", module: "growth_report" }
+      {
+        key: "student",
+        title: "幼儿信息",
+        description: "档案、健康与紧急联系人",
+        icon: "/static/icons/dna/pine/icon-profile.svg",
+        path: "/pages/student/index",
+        needsStudent: true
+      },
+      {
+        key: "class",
+        title: "班级信息",
+        descriptionKey: "class",
+        icon: "/static/icons/dna/pine/icon-home.svg",
+        path: "/pages/class/index"
+      }
     ]
   },
   {
-    key: "daily",
-    title: "在园日常",
+    key: "settings",
+    title: "设置",
     items: [
-      { title: "请假记录", glyph: ICON.leave, path: "/pages/leave/index" },
-      { title: "接送记录", glyph: ICON.pickup, path: "/pages/pickup/index" },
-      { title: "授权人管理", glyph: ICON.auth, path: "/pages/pickup/authorized" }
-    ]
-  },
-  {
-    key: "child",
-    title: "孩子与班级",
-    items: [
-      { title: "我的孩子", glyph: ICON.child, path: "/pages/student/index" },
-      { title: "班级信息", glyph: ICON.klass, path: "/pages/class/index" },
-      { title: "我的园所", glyph: ICON.building, path: "/pages/kindergartens/index" }
-    ]
-  },
-  {
-    key: "message",
-    title: "消息与设置",
-    items: [
-      { title: "消息", glyph: ICON.message, path: "/pages/messages/index" },
-      { title: "通知公告", glyph: ICON.notice, path: "/pages/notice/index" },
-      { title: "意见反馈", glyph: ICON.feedback, path: "/pages/feedback/index" },
-      { title: "设置", glyph: ICON.settings, path: "/pages/settings/index" }
+      { key: "messages", title: "消息", description: "通知、请假与系统消息", path: "/pages/messages/index" },
+      { key: "notifications", title: "消息通知", path: "/pages/settings/index" },
+      {
+        key: "privacy",
+        title: "隐私与协议",
+        description: "用户协议、隐私政策、儿童信息授权",
+        path: "/pages/settings/index"
+      },
+      { key: "about", title: "关于养成星球", action: "about" }
     ]
   }
 ]
 
-// 未购 premium 模块的菜单项不出现；授权缓存非响应式，加载后 bump 一次。
 const entVersion = ref(0)
 const visibleMenuGroups = computed(() => {
   entVersion.value
   return menuGroups
-    .map((group) => ({
+    .map(group => ({
       ...group,
-      items: group.items.filter((item) => !item.module || hasModule(item.module))
+      items: group.items
+        .filter(item => !item.module || hasModule(item.module))
+        .map(item => ({
+          ...item,
+          description: item.descriptionKey === "class"
+            ? currentStudent.value?.class_name || "孩子所在的班级"
+            : item.description || ""
+        }))
     }))
-    .filter((group) => group.items.length > 0)
+    .filter(group => group.items.length > 0)
 })
 
-// ADR-0018 #1：到期提示（在期 30 天内 + 已到期），口径与老师端共用 utils 里的 helper。
 const expiryHint = computed(() => {
   entVersion.value
   return expiryHintText(entitlementExpiresAt())
 })
 
 const user = ref(getUser())
-// 初始即视为加载中：无缓存时首帧直接是骨架，不会闪一下「家长 / 微信用户」兜底卡。
+const overview = ref({ current_student: null, students: [] })
 const loading = ref(true)
 const retrying = ref(false)
 const hasLoaded = ref(false)
 const loadError = ref("")
+const childError = ref("")
+const childSheetOpen = ref(false)
+const aboutSheetOpen = ref(false)
+const switching = ref(false)
+const loggingOut = ref(false)
 
-// 每次 onShow 都刷新，快速切 tab 时只允许最后一次请求写状态。
 let loadSeq = 0
 
 const isFirstLoading = computed(
@@ -111,6 +109,8 @@ const isFirstLoading = computed(
 )
 const showError = computed(() => Boolean(loadError.value) && !user.value)
 const showEmpty = computed(() => hasLoaded.value && !showError.value && !user.value)
+const students = computed(() => Array.isArray(overview.value.students) ? overview.value.students : [])
+const currentStudent = computed(() => overview.value.current_student || null)
 
 function firstChar(value, fallback) {
   const chars = Array.from(String(value || "").trim())
@@ -119,7 +119,6 @@ function firstChar(value, fallback) {
 
 const displayName = computed(() => String(user.value?.nickname || "").trim() || "家长")
 const displayPhone = computed(() => String(user.value?.phone || "").trim() || "微信用户")
-// 家长角色条目的 kindergarten_name 是契约里唯一能确认「哪个园」的字段。
 const parentRole = computed(() => {
   const roles = Array.isArray(user.value?.roles) ? user.value.roles : []
   return roles.find(role => role.role === "parent") || roles[0] || null
@@ -127,7 +126,18 @@ const parentRole = computed(() => {
 const displaySchool = computed(
   () => String(parentRole.value?.kindergarten_name || "").trim() || "未绑定园所"
 )
+const selectedStudent = computed(() =>
+  students.value.find(student => Number(student.id) === Number(currentStudent.value?.id)) || currentStudent.value
+)
+const displayRelation = computed(() =>
+  selectedStudent.value?.relation_label || relationLabel(selectedStudent.value?.relation, "家长")
+)
+const accountMeta = computed(() => `${displayPhone.value} · ${displayRelation.value}`)
 const avatarInitial = computed(() => firstChar(user.value?.nickname, "家"))
+const childInitial = computed(() => firstChar(currentStudent.value?.name, "孩"))
+const childMeta = computed(() =>
+  [currentStudent.value?.class_name, displaySchool.value].filter(Boolean).join(" · ")
+)
 
 async function loadProfile() {
   const seq = ++loadSeq
@@ -137,18 +147,46 @@ async function loadProfile() {
     await loadEntitlements().finally(() => {
       entVersion.value += 1
     })
-    const res = await fetchCurrentUser()
+    const settle = promise => promise.then(
+      value => ({ status: "fulfilled", value }),
+      reason => ({ status: "rejected", reason })
+    )
+    const [profileResult, overviewResult] = await Promise.all([
+      settle(fetchCurrentUser()),
+      settle(fetchParentHomeOverview(getCurrentStudentId() || undefined))
+    ])
     if (seq !== loadSeq) return
-    const profile = res?.data && res.data.id ? res.data : null
-    user.value = profile
-    setUser(profile)
-    loadError.value = ""
+
+    if (profileResult.status === "fulfilled") {
+      const profile = profileResult.value?.data?.id ? profileResult.value.data : null
+      user.value = profile
+      setUser(profile)
+      loadError.value = ""
+    } else {
+      console.warn("[profile] load failed:", profileResult.reason?.message || profileResult.reason)
+      if (!user.value) loadError.value = "网络开小差了，请稍后重试"
+    }
+
+    if (overviewResult.status === "fulfilled") {
+      overview.value = overviewResult.value?.data || { current_student: null, students: [] }
+      syncCurrentStudentFromOverview(overview.value)
+      childError.value = ""
+    } else {
+      const err = overviewResult.reason
+      if (err?.code === 40300) {
+        overview.value = { current_student: null, students: [] }
+        setCurrentStudentId(null)
+        childError.value = ""
+      } else {
+        console.warn("[profile] child load failed:", err?.message || err)
+        childError.value = "孩子信息加载失败"
+      }
+    }
     hasLoaded.value = true
   } catch (err) {
     if (seq !== loadSeq) return
-    // 已有缓存时保留身份卡（缓存兜底），只有一次都没拿到才切错误态。
-    // 清错误文案放在成功分支：重试期间错误卡与「重试中…」保持可见，不闪正常态。
     console.warn("[profile] load failed:", err?.message || err)
+    hasLoaded.value = true
     if (!user.value) loadError.value = "网络开小差了，请稍后重试"
   } finally {
     if (seq === loadSeq) loading.value = false
@@ -168,14 +206,46 @@ async function handleRetry() {
 }
 
 function handleRelogin() {
-  // 空态没有可展示的账号信息：清本地登录态，回登录页重新走微信授权。
   clearAuth()
   uni.reLaunch({ url: "/pages/auth/login" })
 }
 
-// 家长端有 tabBar（见 pages.json），跳 tabBar 页必须用 switchTab ——
-// navigateTo 到 tabBar 页会静默失败，「接送记录」点了没有任何反应。
-// 列表与 pages.json → tabBar.list[].pagePath 保持一致。
+function confirmLogout() {
+  return new Promise(resolve => {
+    uni.showModal({
+      title: "退出登录",
+      content: "退出后需重新微信授权登录。",
+      success: res => resolve(Boolean(res.confirm)),
+      fail: () => resolve(false)
+    })
+  })
+}
+
+async function handleLogout() {
+  if (loggingOut.value || !(await confirmLogout())) return
+  loggingOut.value = true
+  let synced = true
+  try {
+    await logout()
+  } catch (err) {
+    // token 可能已过期：服务端确认失败不阻止本地退出。
+    synced = false
+    console.warn("[profile] logout failed:", err?.message || err)
+  }
+  clearAuth()
+  uni.reLaunch({
+    url: "/pages/auth/login",
+    complete() {
+      if (!synced) {
+        setTimeout(() => {
+          uni.showToast({ title: "已清除本地登录，请重新登录", icon: "none" })
+        }, 400)
+      }
+    }
+  })
+  loggingOut.value = false
+}
+
 const tabBarPaths = ["/pages/index/index", "/pages/growth/index", "/pages/pickup/index", "/pages/profile/index"]
 
 function goPage(path) {
@@ -183,7 +253,93 @@ function goPage(path) {
   else uni.navigateTo({ url: path })
 }
 
-// switchTab 切回本页不重跑 onLoad：高亮与资料刷新都必须放 onShow。
+function goStudent() {
+  const sid = currentStudent.value?.id
+  if (!sid) {
+    uni.showToast({ title: "还没有绑定孩子", icon: "none" })
+    return
+  }
+  goPage(`/pages/student/index?student_id=${sid}`)
+}
+
+function openChildSheet() {
+  if (switching.value) return
+  childSheetOpen.value = true
+}
+
+function closeChildSheet() {
+  if (!switching.value) childSheetOpen.value = false
+}
+
+function goBindChild() {
+  closeChildSheet()
+  goPage("/pages/auth/bind")
+}
+
+function handleMenu(item) {
+  if (item.action === "about") {
+    aboutSheetOpen.value = true
+    return
+  }
+  if (item.key === "student") {
+    goStudent()
+    return
+  }
+  if (item.path) goPage(item.path)
+}
+
+function openAbout() {
+  aboutSheetOpen.value = true
+}
+
+function closeAbout() {
+  aboutSheetOpen.value = false
+}
+
+function goPolicy(doc) {
+  const type = ["privacy", "terms", "minor"].includes(doc) ? doc : "privacy"
+  goPage(`/pages/auth/policy?doc=${type}`)
+}
+
+async function handleSwitchStudent(student) {
+  if (switching.value || !student?.id) return
+  const targetId = Number(student.id)
+  if (targetId === Number(currentStudent.value?.id)) {
+    closeChildSheet()
+    return
+  }
+
+  const previousId = currentStudent.value?.id
+  const previousStudent = currentStudent.value
+  switching.value = true
+  childSheetOpen.value = false
+  // 当前孩子由本地 id 决定；先落盘，服务端失败也不阻断本机切换。
+  setCurrentStudentId(targetId)
+  overview.value = { ...overview.value, current_student: student }
+  try {
+    const res = await switchStudent(targetId)
+    const returned = res?.data?.current_student
+    if (returned?.id) {
+      overview.value = { ...overview.value, current_student: returned }
+      syncCurrentStudentFromOverview(res.data)
+    }
+  } catch (err) {
+    console.warn("[profile] switch student failed:", err?.message || err)
+  }
+
+  await loadProfile()
+  // 后端可能把不属于该家长的孩子静默回退；不能留下「选中 A、显示 B」。
+  if (childError.value || Number(currentStudent.value?.id) !== targetId) {
+    setCurrentStudentId(previousId)
+    overview.value = { ...overview.value, current_student: previousStudent }
+    uni.showToast({ title: "切换孩子失败，请重试", icon: "none" })
+    await loadProfile()
+  } else {
+    uni.showToast({ title: `已切换到 ${student.name || "该孩子"}`, icon: "none" })
+  }
+  switching.value = false
+}
+
 onShow(() => {
   syncTabBar(3)
   loadProfile()
@@ -191,254 +347,682 @@ onShow(() => {
 </script>
 
 <template>
-  <PageShell bottom-space="140rpx" max-width="430px">
-    <view class="profile-page">
-      <!-- 身份卡 · 加载 -->
-      <view v-if="isFirstLoading" class="identity-card identity-skeleton">
-        <view class="sk sk-avatar" />
-        <view class="skeleton-copy">
-          <view class="sk sk-line sk-line--name" />
-          <view class="sk sk-line sk-line--meta" />
-        </view>
-      </view>
+  <DnaPage bottom-space="176rpx" max-width="430px">
+    <view class="profile-head">
+      <text class="page-title">我的</text>
+    </view>
 
-      <!-- 身份卡 · 失败（菜单保留，重试只换身份卡） -->
-      <view v-else-if="showError" class="identity-card identity-state">
-        <view class="state-badge is-danger">
-          <text class="badge-glyph">{{ ICON.alert }}</text>
-        </view>
-        <view class="state-copy">
-          <text class="state-title">账号信息加载失败</text>
-          <text class="state-desc">{{ loadError }}</text>
-        </view>
-        <button class="state-btn is-ghost" :disabled="retrying" @click="handleRetry">
-          {{ retrying ? "重试中…" : "重试" }}
-        </button>
-      </view>
+    <DnaCard v-if="isFirstLoading" :padded="false" custom-class="account-card account-state">
+      <DnaStateBlock state="loading" title="正在加载账号信息" />
+    </DnaCard>
+    <DnaCard v-else-if="showError" :padded="false" custom-class="account-card account-state">
+      <DnaStateBlock
+        state="error"
+        title="账号信息加载失败"
+        :description="loadError"
+        :action-text="retrying ? '重试中…' : '重试'"
+        @action="handleRetry"
+      />
+    </DnaCard>
+    <DnaCard v-else-if="showEmpty" :padded="false" custom-class="account-card account-state">
+      <DnaStateBlock
+        state="empty"
+        title="还没有读取到家长信息"
+        description="重新登录后可查看账号与孩子信息"
+        action-text="重新登录"
+        @action="handleRelogin"
+      />
+    </DnaCard>
 
-      <!-- 身份卡 · 空（接口成功但没有用户） -->
-      <view v-else-if="showEmpty" class="identity-card identity-state">
-        <view class="state-badge is-warm">
-          <text class="badge-glyph">{{ ICON.user }}</text>
-        </view>
-        <view class="state-copy">
-          <text class="state-title">还没有读取到家长信息</text>
-        </view>
-        <button class="state-btn is-primary" @click="handleRelogin">重新登录</button>
-      </view>
-
-      <!-- 身份卡 · 正常 -->
-      <view v-else class="identity-card">
-        <view class="identity-orbit">
-          <view class="orbit-glow" />
-          <view class="orbit-ring orbit-ring--outer" />
-          <view class="orbit-ring orbit-ring--inner" />
-        </view>
-        <view class="identity-avatar">
+    <DnaCard v-else class="account-card">
+      <view class="account-main">
+        <view class="avatar avatar--account" aria-hidden="true">
           <text class="avatar-text">{{ avatarInitial }}</text>
         </view>
-        <view class="identity-body">
-          <view class="identity-name-row">
-            <text class="identity-name">{{ displayName }}</text>
-            <view class="identity-role">
-              <text class="identity-role-text">家长</text>
-            </view>
-          </view>
-          <view class="identity-meta">
-            <text class="identity-phone">{{ displayPhone }}</text>
-            <text class="identity-sep">·</text>
-            <text class="identity-school">{{ displaySchool }}</text>
-          </view>
+        <view class="account-copy">
+          <text class="account-name">{{ displayName }}</text>
+          <text class="account-meta">{{ accountMeta }}</text>
         </view>
       </view>
-
-      <!-- 到期前 30 天转付费提示（ADR-0018 #1） -->
-      <view v-if="expiryHint" class="expiry-banner">
-        <text class="expiry-banner-text">{{ expiryHint }}</text>
-      </view>
-
-      <!-- 菜单 · 加载骨架 -->
-      <view v-if="isFirstLoading" class="menu-skeleton">
-        <view v-for="i in 3" :key="i" class="menu-skeleton-row">
-          <view class="sk sk-tile" />
-          <view class="sk sk-line sk-line--menu" :class="{ 'is-short': i === 2 }" />
-          <view class="sk sk-chevron" />
-        </view>
-      </view>
-
-      <!-- 菜单 · 四组 -->
-      <view v-else class="menu-groups">
-        <view v-for="group in visibleMenuGroups" :key="group.key" class="menu-group">
-          <text class="group-title">{{ group.title }}</text>
-          <view class="menu-card">
-            <view
-              v-for="item in group.items"
-              :key="item.path"
-              class="menu-row"
-              hover-class="menu-row--active"
-              @click="goPage(item.path)"
-            >
-              <view class="menu-icon">
-                <text class="menu-glyph">{{ item.glyph }}</text>
-              </view>
-              <text class="menu-label">{{ item.title }}</text>
-              <text class="menu-chevron">{{ ICON.chevron }}</text>
-            </view>
+      <view class="child-row">
+        <template v-if="currentStudent">
+          <view class="avatar avatar--child" aria-hidden="true">
+            <text class="child-avatar-text">{{ childInitial }}</text>
           </view>
+          <view class="child-copy">
+            <text class="child-name">{{ currentStudent.name || "孩子" }}</text>
+            <text class="child-meta">{{ childMeta }}</text>
+            <text v-if="childError" class="child-refresh-error">{{ childError }} · 显示上次孩子</text>
+          </view>
+          <button
+            class="child-switch"
+            aria-label="切换孩子"
+            :aria-expanded="childSheetOpen"
+            :disabled="switching"
+            @click="openChildSheet"
+          >{{ switching ? "切换中…" : "切换" }}</button>
+        </template>
+        <view v-else-if="childError" class="child-inline-error">
+          <text>{{ childError }}</text>
+          <text class="child-retry" @click="handleRetry">重试</text>
+        </view>
+        <view v-else-if="loading" class="child-skeleton">
+          <view class="sk sk-child-avatar" />
+          <view class="sk sk-child-line" />
+        </view>
+        <view v-else class="child-inline-error">
+          <text>还没有绑定孩子</text>
+          <text class="child-retry" @click="goBindChild">绑定孩子</text>
         </view>
       </view>
+    </DnaCard>
 
-      <text class="profile-footer">养成星球 · 家长端</text>
+    <view v-if="expiryHint" class="expiry-banner">
+      <image class="expiry-icon" src="/static/icons/dna/muted/icon-error.svg" mode="aspectFit" />
+      <text class="expiry-text">{{ expiryHint }}</text>
     </view>
-  </PageShell>
+
+    <view v-if="isFirstLoading" class="menu-skeleton">
+      <view class="sk sk-menu-title" />
+      <view v-for="i in 3" :key="i" class="sk sk-menu-row" />
+    </view>
+    <view v-else class="menu-groups">
+      <view v-for="group in visibleMenuGroups" :key="group.key" class="menu-group">
+        <text class="group-title">{{ group.title }}</text>
+        <DnaCard :padded="false" custom-class="menu-card">
+          <view
+            v-for="item in group.items"
+            :key="item.key"
+            class="menu-row"
+            :class="{ 'is-service': group.key === 'services' }"
+            hover-class="menu-row--active"
+            @click="handleMenu(item)"
+          >
+            <image v-if="item.icon" class="service-icon" :class="`is-${item.key}`" :src="item.icon" mode="aspectFit" />
+            <view class="row-copy">
+              <text class="row-title">{{ item.title }}</text>
+              <text v-if="item.description" class="row-sub">{{ item.description }}</text>
+            </view>
+            <view class="chevron" aria-hidden="true" />
+          </view>
+        </DnaCard>
+      </view>
+    </view>
+
+    <view class="profile-footer">
+      <DnaButton type="ghost" size="md" class="logout-button" :disabled="loggingOut" @click="handleLogout">
+        {{ loggingOut ? "退出中…" : "退出登录" }}
+      </DnaButton>
+      <view class="version-row">
+        <image class="version-logo" src="/static/logo.png" mode="aspectFit" />
+        <text class="version-text">养成星球 · 家长端 {{ APP_VERSION }}</text>
+      </view>
+    </view>
+
+    <view v-if="childSheetOpen" class="sheet-layer">
+      <view class="sheet-scrim" @click="closeChildSheet" />
+      <view class="sheet child-sheet" role="dialog" aria-modal="true" aria-label="选择孩子">
+        <view class="sheet-handle" aria-hidden="true" />
+        <view class="sheet-heading">
+          <text class="sheet-title">选择孩子</text>
+          <button class="sheet-close" aria-label="关闭" @click="closeChildSheet">×</button>
+        </view>
+        <view v-if="students.length === 0" class="sheet-empty">还没有绑定孩子</view>
+        <button
+          v-for="student in students"
+          :key="student.id"
+          class="child-option"
+          :class="{ 'is-selected': Number(student.id) === Number(currentStudent?.id) }"
+          :aria-pressed="Number(student.id) === Number(currentStudent?.id)"
+          :disabled="switching"
+          @click="handleSwitchStudent(student)"
+        >
+          <view class="avatar avatar--sheet" aria-hidden="true">{{ firstChar(student.name, "孩") }}</view>
+          <view class="child-option-copy">
+            <text class="child-option-name">{{ student.name || "孩子" }}</text>
+            <text class="child-option-meta">{{ student.class_name || "未分班" }}</text>
+          </view>
+          <image v-if="Number(student.id) === Number(currentStudent?.id)" class="option-check" src="/static/icons/dna/pine/icon-check.svg" mode="aspectFit" />
+        </button>
+        <button class="child-add" @click="goBindChild">
+          <view class="add-icon">+</view>
+          <view class="child-option-copy">
+            <text class="child-option-name">添加孩子</text>
+            <text class="child-option-meta">用学号绑定另一个孩子</text>
+          </view>
+          <view class="chevron" aria-hidden="true" />
+        </button>
+        <text class="child-note">绑错孩子了？请联系老师线下处理。</text>
+      </view>
+    </view>
+
+    <view v-if="aboutSheetOpen" class="sheet-layer">
+      <view class="sheet-scrim" @click="closeAbout" />
+      <view class="sheet about-sheet" role="dialog" aria-modal="true" aria-label="关于养成星球">
+        <view class="sheet-handle" aria-hidden="true" />
+        <view class="sheet-heading">
+          <text class="sheet-title">关于养成星球</text>
+          <button class="sheet-close" aria-label="关闭" @click="closeAbout">×</button>
+        </view>
+        <view class="about-brand">
+          <image class="about-logo" src="/static/logo.png" mode="aspectFit" />
+          <view class="about-brand-copy">
+            <text class="about-name">养成星球 · 家长端</text>
+            <text class="about-version">{{ APP_VERSION }}</text>
+          </view>
+        </view>
+        <text class="about-copy">让家园沟通、成长记录与接送，都在一个地方。</text>
+        <view class="about-meta">
+          <view class="about-meta-row">
+            <text class="about-meta-label">开发主体</text>
+            <text class="about-meta-value">湘潭市岳塘区稚序软件开发工作室</text>
+          </view>
+          <view class="about-meta-row">
+            <text class="about-meta-label">联系邮箱</text>
+            <text class="about-meta-value">contact@nurtureplanet.cn</text>
+          </view>
+        </view>
+        <view class="about-links">
+          <button class="about-link" @click="goPolicy('privacy')">隐私政策</button>
+          <button class="about-link" @click="goPolicy('terms')">用户协议</button>
+          <button class="about-link" @click="goPolicy('minor')">儿童个人信息保护规则</button>
+        </view>
+      </view>
+    </view>
+  </DnaPage>
 </template>
 
 <style scoped lang="scss">
-// ============================================================
-// 我的 · 紧凑身份卡 + 四段菜单
-// 冷雾白底；暖色只落在头像、角色胶囊、图标砖与右侧轨道装饰。
-// ============================================================
+.profile-head {
+  padding: $spacing-xs 0 $spacing-lg;
+}
 
-.identity-card {
-  position: relative;
+.page-title {
+  display: block;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h1;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.35;
+}
+
+.account-card {
+  overflow: hidden;
+}
+
+.account-state {
+  min-height: 208rpx;
+}
+
+.account-main {
   display: flex;
   align-items: center;
   gap: $spacing-lg;
-  min-height: 192rpx;
-  padding: $spacing-xl;
-  overflow: hidden;
-  border-radius: $border-radius-2xl;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
+  min-height: 116rpx;
 }
 
-// ---- 轨道装饰（纯视觉，不承载信息） --------------------------
-
-.identity-orbit {
-  position: absolute;
-  top: -148rpx;
-  right: -28rpx;
-  width: 308rpx;
-  height: 308rpx;
-  border-radius: $border-radius-full;
-  pointer-events: none;
-}
-
-.orbit-glow {
-  position: absolute;
-  inset: 0;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-light;
-  opacity: 0.1;
-}
-
-.orbit-ring {
-  position: absolute;
-  border: 3rpx solid $color-brand-primary-light;
-  border-radius: $border-radius-full;
-  opacity: 0.14;
-}
-
-.orbit-ring--outer {
-  inset: 48rpx;
-}
-
-.orbit-ring--inner {
-  inset: 104rpx;
-}
-
-// ---- 正常态 --------------------------------------------------
-
-.identity-avatar {
-  position: relative;
-  z-index: 1;
+.avatar {
   display: flex;
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 112rpx;
-  height: 112rpx;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
-  box-shadow: $shadow-sm;
+  font-family: $typography-font-family-serif;
+  font-weight: $typography-font-weight-normal;
 }
 
-// 设计稿 22px，超出字号 token 档位上限（3xl=40rpx）；仅头像首字使用。
+.avatar--account {
+  width: 112rpx;
+  height: 112rpx;
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-bone;
+}
+
 .avatar-text {
-  color: $color-text-on-brand;
-  font-size: 44rpx;
-  font-weight: $typography-font-weight-bold;
+  font-size: $typography-font-size-2xl;
   line-height: 1;
 }
 
-.identity-body {
-  position: relative;
-  z-index: 1;
-  flex: 1;
-  min-width: 0;
-}
-
-.identity-name-row {
+.account-copy,
+.child-copy {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10rpx $spacing-md;
+  flex: 1 1 auto;
+  flex-direction: column;
   min-width: 0;
 }
 
-.identity-name {
-  color: $color-text-primary;
-  font-size: $typography-font-size-xl;
-  font-weight: $typography-font-weight-semibold;
+.account-name {
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h2;
+  font-weight: $typography-font-weight-normal;
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
 
-.identity-role {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  height: 40rpx;
-  padding: 0 14rpx;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
+.account-meta,
+.child-meta {
+  margin-top: $spacing-xs;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-xs;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
-.identity-role-text {
-  color: $color-brand-primary-dark;
+.child-row {
+  display: flex;
+  align-items: center;
+  gap: $spacing-md;
+  min-height: 94rpx;
+  margin-top: $spacing-lg;
+  padding-top: $spacing-lg;
+  border-top: 1rpx solid $color-identity-dna-hair;
+}
+
+.child-switch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: 68rpx;
+  padding: 0 $spacing-lg;
+  border: 1rpx solid $color-identity-dna-pine;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xs;
-  font-weight: $typography-font-weight-medium;
+  font-weight: $typography-font-weight-semibold;
   line-height: 1;
 }
 
-.identity-meta {
+.child-switch::after {
+  border: 0;
+}
+
+.child-switch[disabled] {
+  opacity: 0.55;
+}
+
+.avatar--child {
+  width: 64rpx;
+  height: 64rpx;
+  background: $color-identity-dna-terracotta-soft;
+  color: $color-identity-dna-pine;
+}
+
+.child-avatar-text {
+  font-size: $typography-font-size-base;
+  line-height: 1;
+}
+
+.child-name {
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1.35;
+}
+
+.child-refresh-error {
+  margin-top: $spacing-xs;
+  color: $color-identity-dna-orange-text;
+  font-size: $typography-font-size-caption;
+  line-height: 1.4;
+}
+
+.child-inline-error {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 2rpx 12rpx;
-  margin-top: 4rpx;
-  color: $color-text-muted;
+  justify-content: space-between;
+  gap: $spacing-md;
+  width: 100%;
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-sm;
   line-height: 1.5;
 }
 
-.identity-sep {
-  color: $color-text-hint;
+.child-retry {
+  flex: none;
+  min-height: 64rpx;
+  padding: 0 $spacing-md;
+  color: $color-identity-dna-pine;
+  line-height: 64rpx;
 }
 
-.identity-phone,
-.identity-school {
+.child-skeleton {
+  display: flex;
+  align-items: center;
+  gap: $spacing-md;
+  width: 100%;
+}
+
+.sk {
+  display: block;
+  background: $color-identity-dna-skeleton;
+}
+
+.sk-child-avatar {
+  flex: none;
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: $border-radius-full;
+}
+
+.sk-child-line {
+  width: 52%;
+  height: 24rpx;
+  border-radius: $border-radius-full;
+}
+
+.expiry-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: $spacing-sm;
+  margin-top: $spacing-md;
+  padding: $spacing-sm $spacing-md;
+  border-radius: $border-radius-md;
+  background: $color-identity-dna-orange-soft;
+}
+
+.expiry-icon {
+  flex: none;
+  width: $spacing-xl;
+  height: $spacing-xl;
+}
+
+.expiry-text {
+  min-width: 0;
+  color: $color-identity-dna-orange-text;
+  font-size: $typography-font-size-sm;
+  line-height: 1.5;
+}
+
+.menu-groups {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-2xl;
+  margin-top: $spacing-2xl;
+}
+
+.group-title {
+  display: block;
+  margin: 0 0 $spacing-md 4rpx;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-lg;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.4;
+}
+
+.menu-card {
+  overflow: hidden;
+}
+
+.menu-row {
+  display: flex;
+  align-items: center;
+  gap: $spacing-md;
+  min-height: 112rpx;
+  padding: $spacing-md $spacing-xl;
+}
+
+.menu-row.is-service {
+  min-height: 128rpx;
+  gap: $spacing-lg;
+}
+
+.menu-row + .menu-row {
+  border-top: 1rpx solid $color-identity-dna-hair-soft;
+}
+
+.menu-row--active {
+  background: $color-identity-dna-card-soft;
+}
+
+.service-icon {
+  flex: none;
+  width: 72rpx;
+  height: 72rpx;
+  padding: $spacing-md;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-sage-pale;
+}
+
+.service-icon.is-class {
+  background: $color-identity-dna-marigold-soft;
+}
+
+.row-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.row-title {
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
-// ---- 空态 / 失败态 ------------------------------------------
-
-.identity-state {
-  flex-wrap: wrap;
-  row-gap: $spacing-md;
+.row-sub {
+  margin-top: $spacing-xs;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-xs;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
-.state-badge {
+.chevron {
+  flex: none;
+  width: 16rpx;
+  height: 16rpx;
+  border-top: 2rpx solid $color-identity-dna-ink-soft;
+  border-right: 2rpx solid $color-identity-dna-ink-soft;
+  transform: rotate(45deg);
+}
+
+.menu-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-md;
+  margin-top: $spacing-2xl;
+}
+
+.sk-menu-title {
+  width: 36%;
+  height: 28rpx;
+  border-radius: $border-radius-full;
+}
+
+.sk-menu-row {
+  width: 100%;
+  height: 112rpx;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: $border-radius-dna-card;
+}
+
+.profile-footer {
+  padding-top: $spacing-2xl;
+  text-align: center;
+}
+
+.logout-button {
+  height: 96rpx;
+  border-radius: $border-radius-md;
+  color: $color-identity-dna-ink-bone;
+}
+
+.version-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: $spacing-sm;
+  margin-top: $spacing-md;
+}
+
+.version-logo {
+  width: 32rpx;
+  height: 32rpx;
+  border-radius: $border-radius-full;
+}
+
+.version-text {
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-xs2;
+  line-height: 1.5;
+}
+
+.sheet-layer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 100;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.sheet-scrim {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: $color-identity-dna-pine;
+  opacity: 0.55;
+}
+
+.sheet {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 430px;
+  max-height: 86vh;
+  padding: $spacing-md $spacing-xl calc(#{$spacing-lg} + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  border-radius: $border-radius-dna-lg $border-radius-dna-lg 0 0;
+  background: $color-identity-dna-card;
+  animation: sheet-in $animation-duration-base $animation-easing-default;
+}
+
+.sheet-handle {
+  width: 72rpx;
+  height: $spacing-xs;
+  margin: 0 auto $spacing-md;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-hair-strong;
+}
+
+.sheet-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-md;
+  margin-bottom: $spacing-md;
+}
+
+.sheet-title {
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h2;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.4;
+}
+
+.sheet-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: $border-radius-full;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-2xl;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1;
+}
+
+.sheet-close::after,
+.child-option::after,
+.child-add::after {
+  border: 0;
+}
+
+.child-option,
+.child-add {
+  display: flex;
+  align-items: center;
+  gap: $spacing-md;
+  width: 100%;
+  min-height: 128rpx;
+  padding: $spacing-md $spacing-lg;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: $border-radius-lg;
+  background: $color-identity-dna-card-soft;
+  color: $color-identity-dna-pine;
+  text-align: left;
+}
+
+.child-option + .child-option {
+  margin-top: $spacing-md;
+}
+
+.child-option.is-selected {
+  border-color: $color-identity-dna-sage-deep;
+  background: $color-identity-dna-sage-pale;
+}
+
+.avatar--sheet {
+  width: 76rpx;
+  height: 76rpx;
+  background: $color-identity-dna-sage-pale;
+  font-size: $typography-font-size-lg;
+}
+
+.child-option.is-selected .avatar--sheet {
+  background: $color-identity-dna-card;
+}
+
+.child-option-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.child-option-name {
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-medium;
+  line-height: 1.4;
+}
+
+.child-option-meta {
+  margin-top: $spacing-xs;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-xs;
+  line-height: 1.5;
+}
+
+.option-check {
+  flex: none;
+  width: $spacing-xl;
+  height: $spacing-xl;
+}
+
+.child-add {
+  margin-top: $spacing-md;
+  border-style: dashed;
+  border-color: $color-identity-dna-hair-strong;
+  background: transparent;
+}
+
+.add-icon {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -446,286 +1030,142 @@ onShow(() => {
   width: 72rpx;
   height: 72rpx;
   border-radius: $border-radius-full;
-}
-
-.state-badge.is-warm {
-  background: $color-brand-primary-bg;
-}
-
-.state-badge.is-danger {
-  background: $color-semantic-danger-bg;
-}
-
-.badge-glyph {
-  font-family: remixicon;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-sage-deep;
   font-size: $typography-font-size-2xl;
+  font-weight: $typography-font-weight-normal;
   line-height: 1;
 }
 
-.is-warm .badge-glyph {
-  color: $color-brand-primary-dark;
-}
-
-.is-danger .badge-glyph {
-  color: $color-semantic-danger;
-}
-
-.state-copy {
-  flex: 1 1 240rpx;
-  min-width: 0;
-}
-
-.state-title {
+.child-note,
+.sheet-empty {
   display: block;
-  color: $color-text-primary;
-  font-size: $typography-font-size-md;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.35;
-}
-
-.state-desc {
-  display: block;
-  margin-top: 4rpx;
-  color: $color-text-muted;
-  font-size: $typography-font-size-sm;
-  line-height: 1.5;
-}
-
-.state-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  min-width: 160rpx;
-  min-height: $component-input-height;
-  padding: 0 $spacing-xl;
-  border-radius: $border-radius-full;
-  font-size: $typography-font-size-base;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.3;
-}
-
-.state-btn.is-ghost {
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
-}
-
-.state-btn.is-primary {
-  background: $gradient-brand;
-  color: $color-text-on-brand;
-  box-shadow: $shadow-sm;
-}
-
-.state-btn[disabled] {
-  opacity: 0.6;
-}
-
-// ---- 到期提示 ------------------------------------------------
-
-.expiry-banner {
   margin-top: $spacing-md;
-  padding: $spacing-sm $spacing-md;
-  border-radius: $border-radius-md;
-  background: $color-semantic-warning-bg;
-}
-
-.expiry-banner-text {
-  font-size: $typography-font-size-sm;
-  color: $color-semantic-warning;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-caption;
   line-height: 1.5;
 }
 
-// ---- 四组菜单 ------------------------------------------------
-
-.menu-groups {
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-xl;
-  margin-top: $spacing-xl;
-}
-
-.group-title {
-  display: block;
-  margin: 0 0 $spacing-md 4rpx;
-  color: $color-text-muted;
-  font-size: $typography-font-size-sm;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.35;
-}
-
-.menu-card {
-  overflow: hidden;
-  border-radius: $border-radius-xl;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
-}
-
-.menu-row {
-  display: flex;
-  align-items: center;
-  gap: $spacing-lg;
-  min-height: 104rpx;
-  padding: 0 $spacing-xl;
-  background: $color-bg-card;
-}
-
-.menu-row + .menu-row {
-  border-top: 1rpx solid $color-border-subtle;
-}
-
-.menu-row--active {
-  background: $color-brand-primary-bg;
-}
-
-.menu-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 60rpx;
-  height: 60rpx;
-  border-radius: $border-radius-lg;
-  background: $color-brand-primary-bg;
-}
-
-.menu-glyph {
-  color: $color-brand-primary-dark;
-  font-family: remixicon;
-  font-size: $typography-font-size-2xl;
-  line-height: 1;
-}
-
-.menu-label {
-  flex: 1;
-  min-width: 0;
-  color: $color-text-primary;
-  font-size: $typography-font-size-md;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-
-.menu-chevron {
-  flex: none;
-  color: $color-text-muted;
-  font-family: remixicon;
-  font-size: $typography-font-size-xl;
-  line-height: 1;
-}
-
-// ---- 骨架 ----------------------------------------------------
-
-.sk {
-  display: block;
-  border-radius: $border-radius-full;
-  background: $color-border-subtle;
-  animation: profile-pulse 1.6s $animation-easing-default infinite;
-}
-
-.identity-skeleton {
-  align-items: center;
-}
-
-.sk-avatar {
-  flex: none;
-  width: 112rpx;
-  height: 112rpx;
-  border-radius: $border-radius-full;
-}
-
-.skeleton-copy {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: $spacing-md;
-  min-width: 0;
-}
-
-.sk-line {
-  width: 100%;
-  height: 24rpx;
-}
-
-.sk-line--name {
-  width: 46%;
-  height: 28rpx;
-}
-
-.sk-line--meta {
-  width: 70%;
-}
-
-.menu-skeleton {
-  margin-top: $spacing-xl;
-  padding: 0 $spacing-lg;
-  overflow: hidden;
-  border-radius: $border-radius-xl;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
-}
-
-.menu-skeleton-row {
-  display: flex;
-  align-items: center;
-  gap: $spacing-lg;
-  height: 104rpx;
-}
-
-.menu-skeleton-row + .menu-skeleton-row {
-  border-top: 1rpx solid $color-bg-page;
-}
-
-.sk-tile {
-  flex: none;
-  width: 60rpx;
-  height: 60rpx;
-  border-radius: $border-radius-lg;
-}
-
-.sk-line--menu {
-  flex: 0 1 42%;
-  width: 42%;
-  height: 24rpx;
-}
-
-.sk-line--menu.is-short {
-  flex-basis: 32%;
-  width: 32%;
-}
-
-.sk-chevron {
-  flex: none;
-  width: 28rpx;
-  height: 28rpx;
-  margin-left: auto;
-  border-radius: $border-radius-sm;
-}
-
-// ---- 页脚 ----------------------------------------------------
-
-.profile-footer {
-  display: block;
-  margin-top: $spacing-lg;
-  color: $color-text-muted;
-  font-size: $typography-font-size-xs;
-  line-height: 1.5;
+.sheet-empty {
+  padding: $spacing-2xl 0;
   text-align: center;
 }
 
-@keyframes profile-pulse {
-  0%,
-  100% {
-    opacity: 0.45;
+.about-brand {
+  display: flex;
+  align-items: center;
+  gap: $spacing-md;
+  margin-top: $spacing-xs;
+}
+
+.about-logo {
+  flex: none;
+  width: 88rpx;
+  height: 88rpx;
+  border-radius: $border-radius-full;
+}
+
+.about-brand-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.about-name {
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-lg;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.4;
+}
+
+.about-version {
+  margin-top: $spacing-xs;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-caption;
+  line-height: 1.5;
+}
+
+.about-copy {
+  display: block;
+  margin-top: $spacing-lg;
+  color: $color-identity-dna-pine-soft;
+  font-size: $typography-font-size-base;
+  line-height: 1.65;
+}
+
+.about-meta {
+  margin-top: $spacing-lg;
+  border-top: 1rpx solid $color-identity-dna-hair-soft;
+}
+
+.about-meta-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: $spacing-lg;
+  padding: $spacing-md 0;
+  border-bottom: 1rpx solid $color-identity-dna-hair-soft;
+}
+
+.about-meta-label {
+  flex: none;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-sm;
+  line-height: 1.5;
+}
+
+.about-meta-value {
+  min-width: 0;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-sm;
+  line-height: 1.5;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.about-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-sm $spacing-lg;
+  margin-top: $spacing-lg;
+}
+
+.about-link {
+  width: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: $color-identity-dna-pine-soft;
+  font-size: $typography-font-size-sm2;
+  line-height: 1.5;
+  text-decoration: underline;
+  text-underline-offset: 4rpx;
+}
+
+.about-link::after {
+  border: 0;
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY($spacing-lg);
   }
-  50% {
-    opacity: 0.95;
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sk {
+  .menu-row {
+    transition: none;
+  }
+
+  .sheet {
     animation: none;
-    opacity: 0.7;
   }
 }
 </style>
