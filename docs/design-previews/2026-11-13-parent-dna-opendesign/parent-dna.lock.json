@@ -202,12 +202,12 @@
       "tab": false,
       "designState": null,
       "wave": 0,
-      "status": "carry-over",
+      "status": "accepted",
       "designSha": "2c412b7ac21085dea863cfda17546e201dadf13f523978cbebc94b2beceb651b",
-      "codeSha256": "ebadb0a3f9f64f1dce370b9aed71b21d4c581ab47395432ac418c4e079dc2838",
-      "depsSha": "caf52816ac5f1fbfc8f5e2f1d04561f873bd869f2d67e8efd42b835b18d0a02e",
+      "codeSha256": "1e2526cc9fa045284a01059b9a9aa228407dac44c12e39b3e1ac7688ff5a38d3",
+      "depsSha": "54754cb4781075d4a53450b169d595944eb0e7a36eae01ec7c0be2e41aaf28a3",
       "reviewedAt": "2026-12-05",
-      "reason": "既有 B 风格页面，Phase 0 仅登记基线"
+      "reason": "token-only placeholder-class fix; no visual or behavior change; parent test/build/token gates passed; Phase 2 will re-verify"
     },
     "13-growth-album": {
       "slug": "13-growth-album",

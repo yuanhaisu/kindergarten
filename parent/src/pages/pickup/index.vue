@@ -28,14 +28,11 @@ import { fetchParentHomeOverview } from "@/api/parent-home"
 import { fetchGrowthFeed } from "@/api/parent-growth"
 import { relationLabel } from "@/utils/relation"
 import { formatClock, formatDateLabel } from "@/utils/time"
-import { formatDurationMinutes, pickupCodePhase, pickupStateLabel, pickupStateTone } from "@/utils/pickup.mjs"
-import PageShell from "@/components/PageShell.vue"
-
-// DNA 图标按色调导出（WXML 的 image 不能继承 currentColor）：
-// pine 用于浅底，muted 用于次级，bone 只用于 pine 实底上的图标。
-function iconSrc(name, tone = "pine") {
-  return `/static/icons/dna/${tone}/icon-${name}.svg`
-}
+import { formatDurationMinutes, pickupCodePhase, pickupStateLabel } from "@/utils/pickup.mjs"
+import DnaPage from "@/dna/DnaPage.vue"
+import DnaCard from "@/dna/DnaCard.vue"
+import DnaButton from "@/dna/DnaButton.vue"
+import DnaStateBlock from "@/dna/DnaStateBlock.vue"
 
 const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
 
@@ -68,7 +65,6 @@ const sheetLoading = ref(false)
 const sheetError = ref("")
 const sheetPersons = ref([])
 const actingId = ref(null)
-const avatarErrors = ref({})
 
 function pad(n) {
   return String(n).padStart(2, "0")
@@ -104,16 +100,12 @@ const todayState = computed(() => {
   const state = todayInfo.value && todayInfo.value.state
   return ["not_arrived", "in_park", "picked_up"].includes(state) ? state : ""
 })
-
-// 三个短键只服务既有 DNA 样式（seal / rail），不再推导业务状态。
-const dayState = computed(() => ({ not_arrived: "pre", in_park: "in", picked_up: "picked" }[todayState.value] || "pre"))
 const statusMain = computed(() => {
   if (todayError.value && !todayInfo.value) return "状态暂不可用"
   if (!todayInfo.value) return todayResolved.value ? "状态暂不可用" : "加载中…"
-  return (todayInfo.value.state_label) || pickupStateLabel(todayState.value)
+  if (!todayState.value) return "状态暂不可用"
+  return todayInfo.value.state_label || pickupStateLabel(todayState.value)
 })
-const sealIcon = computed(() => (dayState.value === "picked" ? "check" : dayState.value === "in" ? "sprout" : "clock"))
-const sealTone = computed(() => (pickupStateTone(todayState.value) === "muted" ? "muted" : "pine"))
 
 const timeline = computed(() => {
   const list = todayInfo.value && todayInfo.value.timeline
@@ -133,13 +125,13 @@ const statusSubText = computed(() => {
   if (todayState.value === "not_arrived") return `截至 ${nowClock.value || "--:--"} 未入园`
   if (todayState.value === "in_park") {
     const meta = inEntry.value
-      ? `${formatClock(inEntry.value.recorded_at)} 由 ${inEntry.value.pickup_name || "家长"} 送入`
+      ? `${formatClock(inEntry.value.recorded_at)} 由${inEntry.value.pickup_name || "家长"}送入`
       : "已入园"
     return pickupDeadline.value ? `${meta}，${pickupDeadline.value} 后可接` : meta
   }
   if (todayState.value === "picked_up") {
     const meta = outEntry.value
-      ? `${formatClock(outEntry.value.recorded_at)} 由 ${outEntry.value.pickup_name || "家长"} 接走`
+      ? `${formatClock(outEntry.value.recorded_at)} 由${outEntry.value.pickup_name || "家长"}接走`
       : "今日已接走"
     const duration = formatDurationMinutes(inParkMinutes.value)
     return duration ? `${meta}，在园 ${duration}` : meta
@@ -168,7 +160,7 @@ const outMeta = computed(() => {
 // ---- 今日指定 -------------------------------------------------
 const designatedState = computed(() => {
   const state = designation.value && designation.value.state
-  return ["none", "active", "auth_invalid"].includes(state) ? state : "none"
+  return ["none", "active", "auth_invalid"].includes(state) ? state : ""
 })
 const designatedPerson = computed(() => (designatedState.value === "active" ? designation.value.person : null))
 const designatedId = computed(() => (designatedPerson.value && designatedPerson.value.id) || null)
@@ -176,31 +168,38 @@ const designatedRelation = computed(() => {
   const person = designatedPerson.value
   return person ? relationLabel(person.relation, "") : ""
 })
+const designatedReviewLabel = computed(() => {
+  const person = designatedPerson.value
+  return person ? String(person.review_status_label || "已通过") : ""
+})
 
 const codePhase = computed(() =>
   pickupCodePhase({ todayState: todayState.value, designationState: designatedState.value })
 )
 
 // ---- 可接送人摘要 ---------------------------------------------
-const validPreview = computed(() => validPersons.value.slice(0, 3))
 const validSummary = computed(() => {
   if (!validResolved.value) return "正在加载…"
   if (validError.value && validPersons.value.length === 0) return "可接送人加载失败"
   if (validTotal.value <= 0) return "还没有可接送人"
   return `共 ${validTotal.value} 位可接送人`
 })
-// 指定状态未知时，指定入口必须禁用：点选后无法判断是否在覆盖旧指定，
-// 也就不会提示「旧码失效」，确认即作废已出示的接送码。
-const designationPending = computed(() => !designationResolved.value)
+
+// 状态未知时禁止所有会作废旧码的操作。区分「还在加载」与「返回了未知状态」，
+// 前者显示加载，后者显示可重试的不可用态，不能回落成「还没指定」。
 const todayPending = computed(() => !todayResolved.value)
-
-function initialOf(name) {
-  return String(name || "").trim().slice(0, 1) || "亲"
-}
-
-function markAvatarError(id) {
-  avatarErrors.value = { ...avatarErrors.value, [id]: true }
-}
+const todayUnavailable = computed(() => todayPending.value || !todayState.value || Boolean(todayError.value))
+const designationPending = computed(() => !designationResolved.value)
+const designationUnknown = computed(() => designationResolved.value && !designatedState.value)
+const designationUnavailable = computed(
+  () => designationPending.value || designationUnknown.value || Boolean(designationError.value)
+)
+const canDesignate = computed(
+  () => !todayUnavailable.value && !designationUnavailable.value && todayState.value !== "picked_up"
+)
+const canShowCode = computed(
+  () => codePhase.value === "ready" && !todayUnavailable.value && !designationUnavailable.value
+)
 
 // ---- 历史 -----------------------------------------------------
 const historyGroups = computed(() => {
@@ -244,6 +243,7 @@ const showError = computed(() => Boolean(loadError.value) && !hasLoaded.value &&
 // ---- 加载 -----------------------------------------------------
 // 同一时刻只认最后一次 onShow 的结果，避免快速切页时旧响应回填。
 let loadSeq = 0
+let loadedStudentId = null
 
 async function loadToday(sid, seq) {
   try {
@@ -309,6 +309,13 @@ async function loadData() {
   const seq = ++loadSeq
   loading.value = true
   loadError.value = ""
+  todayResolved.value = false
+  designationResolved.value = false
+  validResolved.value = false
+  todayError.value = ""
+  designationError.value = ""
+  validError.value = ""
+  recordsError.value = ""
   try {
     await ensureLogin()
     // 第一步必须是 overview：多孩家庭靠它落盘 current_student。
@@ -318,11 +325,20 @@ async function loadData() {
     if (!data) throw new Error("overview empty")
     syncCurrentStudentFromOverview(data)
     const sid = getCurrentStudentId()
-    // 多孩且服务端也没给当前孩子时，宁可报错也不静默挑一个默认孩子
+    // 多孩且服务端也没给当前孩子时，宁可报错也不静默挑一个默认孩子。
     if (!sid) {
       if (seq === loadSeq) loadError.value = "请先在首页选择孩子"
       return false
     }
+    if (loadedStudentId !== sid) {
+      // 切孩子后旧分区数据不能在新孩子标签下继续可操作。
+      todayInfo.value = null
+      designation.value = null
+      validPersons.value = []
+      validTotal.value = 0
+      records.value = []
+    }
+    loadedStudentId = sid
     const stu = data.current_student || {}
     student.value = { name: stu.name || "", class_name: stu.class_name || "" }
     const date = String(data.date || "")
@@ -366,6 +382,7 @@ async function handleRetry() {
 async function refreshToday() {
   const sid = getCurrentStudentId()
   if (!sid) return
+  todayResolved.value = false
   todayError.value = ""
   await loadToday(sid)
 }
@@ -373,12 +390,29 @@ async function refreshToday() {
 async function refreshDesignation() {
   const sid = getCurrentStudentId()
   if (!sid) return
+  designationResolved.value = false
   designationError.value = ""
   await loadDesignation(sid)
 }
 
 // ---- 导航 -----------------------------------------------------
 function goQRCode() {
+  if (todayState.value === "picked_up") {
+    uni.showToast({ title: "今日接送已完成", icon: "none" })
+    return
+  }
+  if (todayUnavailable.value) {
+    uni.showToast({ title: "今日状态暂不可用，请稍后重试", icon: "none" })
+    return
+  }
+  if (designationUnavailable.value) {
+    uni.showToast({ title: "今日接走人状态暂不可用，请稍后重试", icon: "none" })
+    return
+  }
+  if (!canShowCode.value) {
+    uni.showToast({ title: "请先指定今日接走人", icon: "none" })
+    return
+  }
   uni.navigateTo({ url: "/pages/pickup/qrcode" })
 }
 
@@ -444,6 +478,10 @@ async function refreshSheetPersons() {
 }
 
 function openDesignateSheet() {
+  if (todayUnavailable.value) {
+    uni.showToast({ title: "今日状态暂不可用，请稍后重试", icon: "none" })
+    return
+  }
   if (todayState.value === "picked_up") {
     uni.showToast({ title: "今天已接走，无需更改", icon: "none" })
     return
@@ -454,6 +492,10 @@ function openDesignateSheet() {
   }
   if (designationPending.value) {
     uni.showToast({ title: "正在加载今日接走人，请稍候", icon: "none" })
+    return
+  }
+  if (designationUnknown.value) {
+    uni.showToast({ title: "今日接走人状态暂不可用，请先重试", icon: "none" })
     return
   }
   if (designationError.value) {
@@ -482,8 +524,20 @@ function handleDesignate(person) {
   if (!sid) return
   // 指定状态未知时确认框无法判断是否会覆盖旧指定，也就给不出「旧码失效」警告；
   // 此时提交会静默作废家长已出示的接送码，必须拦住。
+  if (todayUnavailable.value) {
+    uni.showToast({ title: "今日状态暂不可用，请稍后重试", icon: "none" })
+    return
+  }
+  if (todayState.value === "picked_up") {
+    uni.showToast({ title: "今天已接走，无需更改", icon: "none" })
+    return
+  }
   if (designationPending.value) {
     uni.showToast({ title: "正在加载今日接走人，请稍候", icon: "none" })
+    return
+  }
+  if (designationUnknown.value) {
+    uni.showToast({ title: "今日接走人状态暂不可用，请先重试", icon: "none" })
     return
   }
   if (designationError.value) {
@@ -551,10 +605,10 @@ onPullDownRefresh(loadData)
 </script>
 
 <template>
-  <PageShell background="#ece6d7" bottom-space="140rpx" max-width="430px">
-    <!-- ===== 加载：凭证卡骨架 + 3 行列表骨架 ===== -->
+  <DnaPage bottom-space="176rpx" max-width="430px">
+    <!-- 首屏骨架：静态占位，不把「未知」画成确定状态。 -->
     <view v-if="isFirstLoading" class="loading-state">
-      <view class="sk-pass">
+      <DnaCard custom-class="sk-pass">
         <view class="sk-top">
           <view class="sk sk-chip" />
           <view class="sk sk-chip sk-chip--sm" />
@@ -577,216 +631,203 @@ onPullDownRefresh(loadData)
           <view class="sk sk-line sk-line--track" />
         </view>
         <view class="sk sk-cta" />
-      </view>
-      <view class="sk-list">
+      </DnaCard>
+      <DnaCard custom-class="sk-list">
         <view v-for="i in 3" :key="i" class="sk-item">
           <view class="sk sk-pill" />
           <view class="sk sk-line sk-line--name" />
           <view class="sk sk-time" />
         </view>
-      </view>
+      </DnaCard>
     </view>
 
-    <!-- ===== 错误：先于正常态判定，避免把加载失败误读成「没有记录」 ===== -->
-    <view v-else-if="showError" class="error-state">
-      <view class="error-art">
-        <image class="error-illustration" src="/static/illustrations/pickup-error.svg" mode="aspectFit" />
-      </view>
-      <text class="error-title">接送信息加载失败</text>
-      <text class="error-desc">网络好像不太稳定</text>
-      <button class="retry-btn" :disabled="retrying" @click="handleRetry">
-        {{ retrying ? "重试中…" : "重试" }}
-      </button>
-    </view>
+    <!-- 整页错误先于正常态，避免把加载失败误读成「没有记录」。 -->
+    <DnaStateBlock
+      v-else-if="showError"
+      state="error"
+      title="接送信息加载失败"
+      description="网络好像不太稳定"
+      :action-text="retrying ? '重试中…' : '重试'"
+      @action="handleRetry"
+    />
 
-    <!-- ===== 正常 ===== -->
     <template v-else>
-      <!-- 大标题与日期：DNA 里标题承担层级，不再放进卡片 -->
       <view class="pickup-head">
         <view class="pickup-head-copy">
           <text class="pickup-overline">{{ childLabel || `${todayDateText}${todayWeekday ? " · " + todayWeekday : ""}` }}</text>
           <text class="pickup-title">接送</text>
         </view>
-        <button class="head-cta" @click="goQRCode">接送码</button>
+        <DnaButton
+          type="secondary"
+          size="sm"
+          :block="false"
+          :disabled="!canShowCode"
+          class="head-cta"
+          @click="goQRCode"
+        >
+          接送码
+        </DnaButton>
       </view>
 
-      <!-- 今日接送凭证：状态、时间轴、码入口都在卡内 -->
-      <view class="pass">
-        <view class="pass-head">
-          <view class="pass-copy">
-            <text class="pass-eyebrow">今天 · {{ todayDateText }}<text v-if="todayWeekday"> {{ todayWeekday }}</text></text>
-            <view class="pass-state-row">
-              <text class="pass-state">{{ statusMain }}</text>
-              <text v-if="isAbnormal" class="abnormal-tag">异常</text>
-            </view>
-            <text v-if="statusSubText" class="pass-sub">{{ statusSubText }}</text>
-            <view v-else-if="todayError" class="pass-sub pass-sub--error" @click="refreshToday">
-              {{ todayError }} · 点击重试
-            </view>
-          </view>
-          <view class="seal" :class="'seal--' + dayState">
-            <image class="seal-glyph" :src="iconSrc(sealIcon, sealTone)" mode="aspectFit" />
-          </view>
+      <DnaCard custom-class="status-card">
+        <text class="card-overline">今天 · {{ todayDateText }}<text v-if="todayWeekday"> {{ todayWeekday }}</text></text>
+        <view class="status-headline">
+          <text class="status-title">{{ statusMain }}</text>
+          <text v-if="isAbnormal" class="abnormal-tag">异常</text>
         </view>
+        <text v-if="statusSubText" class="status-desc">{{ statusSubText }}</text>
+        <view v-else-if="todayError" class="status-desc status-desc--error" @click="refreshToday">
+          {{ todayError }} · 点击重试
+        </view>
+        <text v-else-if="todayUnavailable" class="status-desc status-desc--error">今日状态暂不可用，请稍后重试</text>
 
-        <view v-if="todayInfo" class="pass-rail" aria-label="今日接送进度">
-          <view class="rail-step rail-step--in" :class="{ 'is-done': Boolean(inEntry) }">
-            <view class="rail-dot">
-              <image
-                class="rail-glyph"
-                :src="iconSrc(inEntry ? 'check' : 'clock', inEntry ? 'bone' : 'muted')"
-                mode="aspectFit"
-              />
-            </view>
-            <view class="rail-copy">
-              <text class="rail-label">送入</text>
-              <text class="rail-meta">{{ inMeta }}</text>
+        <view v-if="todayInfo" class="timeline" aria-label="今日接送进度">
+          <view class="tl-step" :class="{ 'is-done': Boolean(inEntry) }">
+            <view class="tl-dot" />
+            <view class="tl-body">
+              <text class="tl-label">送入</text>
+              <text class="tl-note">{{ inMeta }}</text>
             </view>
           </view>
-          <view class="rail-line" :class="{ 'is-done': Boolean(outEntry) }" />
-          <view class="rail-step rail-step--out" :class="{ 'is-done': Boolean(outEntry) }">
-            <view class="rail-dot">
-              <image
-                class="rail-glyph"
-                :src="iconSrc(outEntry ? 'check' : 'clock', outEntry ? 'bone' : 'muted')"
-                mode="aspectFit"
-              />
-            </view>
-            <view class="rail-copy">
-              <text class="rail-label">接走</text>
-              <text class="rail-meta">{{ outMeta }}</text>
+          <view class="tl-step" :class="{ 'is-done': Boolean(outEntry) }">
+            <view class="tl-dot" />
+            <view class="tl-body">
+              <text class="tl-label">接走</text>
+              <text class="tl-note">{{ outMeta }}</text>
             </view>
           </view>
         </view>
+      </DnaCard>
 
-        <view class="pass-foot">
-          <!-- 已接走是终态：再出示二维码会与「今日接送已完成」自相矛盾 -->
-          <template v-if="codePhase === 'used'">
-            <view class="done-note">
-              <image class="done-icon" src="/static/icons/dna/pine/icon-check.svg" mode="aspectFit" />
-              <text>今日接送已完成 · 接送码已失效</text>
-            </view>
-            <button class="growth-link" @click="goGrowth">看看今天的成长记录</button>
-          </template>
-
-          <!-- 指定有效：正常出示 -->
-          <template v-else-if="codePhase === 'ready'">
-            <button class="qr-cta" :disabled="loading" @click="goQRCode">
-              <image class="qr-cta-icon" src="/static/icons/dna/bone/icon-qr.svg" mode="aspectFit" />
-              <text>出示接送二维码</text>
-            </button>
-            <view class="pass-note">
-              <text>当日有效</text>
-              <text>请勿转发给他人</text>
-            </view>
-          </template>
-
-          <!-- 指定数据拿不到：不要让用户以为「没指定」 -->
-          <template v-else-if="designationError">
-            <view class="code-empty">
-              <text class="code-empty-title">今日接走人加载失败</text>
-              <text class="code-empty-desc">先确认今天谁来接，才能生成接送码</text>
-            </view>
-            <button class="qr-cta" @click="refreshDesignation">重新加载</button>
-          </template>
-
-          <!-- 分区数据未返回：渲染加载态，不能提前给出「去指定」 -->
-          <template v-else-if="designationPending || todayPending">
-            <view class="code-empty">
-              <text class="code-empty-title">正在加载今日接送信息…</text>
-              <text class="code-empty-desc">加载完成后再指定接走人</text>
-            </view>
-            <button class="qr-cta" disabled>正在加载…</button>
-          </template>
-
-          <!-- 未指定 / 授权失效：不展示二维码，先解决指定 -->
-          <template v-else>
-            <view class="code-empty">
-              <text class="code-empty-title">今天的接送码还没生成</text>
-              <text class="code-empty-desc">
-                {{ designatedState === "auth_invalid" ? "今日接走人的授权已失效，请重新指定。" : "指定接走人后，码会立即显示在这里。" }}
-              </text>
-            </view>
-            <button class="qr-cta" @click="openDesignateSheet">
-              {{ designatedState === "auth_invalid" ? "去重新指定" : "去指定今日接走人" }}
-            </button>
-          </template>
-        </view>
-      </view>
-
-      <!-- 今天谁来接 -->
-      <view v-if="todayState !== 'picked_up'" class="designate">
+      <DnaCard v-if="todayState !== 'picked_up'" :padded="false" custom-class="designate-card">
         <view class="designate-head">
-          <view class="designate-copy">
-            <text class="designate-kicker">今天谁来接</text>
-            <text v-if="designatedState === 'active' && designatedPerson" class="designate-name">
-              {{ designatedPerson.name }}
-              <text v-if="designatedRelation" class="designate-rel">{{ designatedRelation }}</text>
-            </text>
-            <text v-else-if="designationPending" class="designate-name designate-name--muted">加载中…</text>
-            <text v-else-if="designationError" class="designate-name designate-name--error">加载失败</text>
-            <text v-else-if="designatedState === 'auth_invalid'" class="designate-name designate-name--error">
-              指定已失效
-            </text>
-            <text v-else class="designate-name designate-name--muted">还没指定</text>
-            <text v-if="designatedState === 'auth_invalid'" class="designate-desc">原接走人的授权已失效，请重新指定。</text>
-          </view>
-          <view class="designate-side">
-            <view
-              v-if="designatedState === 'active' && designatedPerson"
-              class="designate-avatar"
-            >
-              <image
-                v-if="designatedPerson.avatar && !avatarErrors[designatedPerson.id]"
-                class="designate-avatar-img"
-                :src="designatedPerson.avatar"
-                mode="aspectFill"
-                @error="markAvatarError(designatedPerson.id)"
-              />
-              <text v-else class="designate-avatar-text">{{ initialOf(designatedPerson.name) }}</text>
-            </view>
-            <button v-if="designationPending" class="designate-btn" disabled>加载中</button>
-            <button v-else-if="designationError" class="designate-btn" @click="refreshDesignation">重试</button>
-            <button v-else-if="designatedState === 'active'" class="designate-btn" @click="openDesignateSheet">更换</button>
-            <button v-else class="designate-btn" @click="openDesignateSheet">
-              {{ designatedState === "auth_invalid" ? "重新指定" : "去指定" }}
-            </button>
-          </view>
+          <text class="designate-title">今天谁来接</text>
+          <DnaButton v-if="designationPending" type="secondary" size="sm" :block="false" disabled>
+            加载中
+          </DnaButton>
+          <DnaButton
+            v-else-if="designationUnavailable"
+            type="secondary"
+            size="sm"
+            :block="false"
+            @click="refreshDesignation"
+          >
+            重试
+          </DnaButton>
+          <DnaButton
+            v-else
+            type="secondary"
+            size="sm"
+            :block="false"
+            :disabled="!canDesignate"
+            @click="openDesignateSheet"
+          >
+            {{ designatedState === "active" ? "更换" : designatedState === "auth_invalid" ? "重新指定" : "去指定" }}
+          </DnaButton>
         </view>
-      </view>
+        <view class="designate-body">
+          <text v-if="designatedState === 'active' && designatedPerson" class="designate-name">
+            {{ designatedPerson.name }}
+            <text v-if="designatedRelation" class="designate-rel">{{ designatedRelation }} · {{ designatedReviewLabel }}</text>
+          </text>
+          <text v-else-if="designationPending" class="designate-name designate-name--muted">加载中…</text>
+          <text v-else-if="designationUnavailable" class="designate-name designate-name--error">状态暂不可用</text>
+          <text v-else-if="designatedState === 'auth_invalid'" class="designate-name designate-name--error">指定已失效</text>
+          <text v-else class="designate-name designate-name--muted">还没指定今天接走人</text>
+        </view>
+        <text v-if="designatedState === 'auth_invalid'" class="designate-desc">原接走人的授权已失效，请重新指定。</text>
+      </DnaCard>
 
-      <!-- 接送管理入口：可接送人摘要 + 完整名单 -->
-      <view class="manage" @click="goAuthorized">
-        <view class="manage-main">
+      <DnaCard custom-class="code-card">
+        <template v-if="codePhase === 'used'">
+          <view class="code-done">
+            <text class="code-done-title">今日接送码已失效</text>
+            <text class="code-done-copy">孩子今天已被接走，明天会重新生成。</text>
+            <DnaButton type="ghost" size="sm" :block="false" class="growth-link" @click="goGrowth">
+              看看今天的成长记录
+            </DnaButton>
+          </view>
+        </template>
+
+        <template v-else-if="canShowCode">
+          <view class="code-head">
+            <text class="code-title">今日接送码 · 到门口出示</text>
+            <text class="code-badge">有效</text>
+          </view>
+          <view class="code-live">
+            <view class="qr-frame" aria-hidden="true">
+              <image class="qr-icon" src="/static/icons/dna/pine/icon-qr.svg" mode="aspectFit" />
+            </view>
+            <DnaButton type="secondary" size="sm" :block="false" @click="goQRCode">全屏出示</DnaButton>
+            <text class="code-caption">当日有效 · 请勿转发给他人</text>
+          </view>
+        </template>
+
+        <template v-else-if="todayPending">
+          <view class="code-empty">
+            <text class="code-empty-title">正在加载今日接送信息…</text>
+            <text class="code-empty-copy">加载完成后再生成接送码</text>
+            <DnaButton type="secondary" size="sm" :block="false" disabled>正在加载…</DnaButton>
+          </view>
+        </template>
+
+        <template v-else-if="designationPending">
+          <view class="code-empty">
+            <text class="code-empty-title">正在加载今日接走人…</text>
+            <text class="code-empty-copy">加载完成后再生成接送码</text>
+            <DnaButton type="secondary" size="sm" :block="false" disabled>正在加载…</DnaButton>
+          </view>
+        </template>
+
+        <template v-else-if="todayUnavailable">
+          <view class="code-empty">
+            <text class="code-empty-title">今日接送码暂不可用</text>
+            <text class="code-empty-copy">先确认孩子今天的接送状态，再生成接送码。</text>
+            <DnaButton v-if="todayError" type="secondary" size="sm" :block="false" @click="refreshToday">重新加载</DnaButton>
+          </view>
+        </template>
+
+        <template v-else-if="designationUnavailable">
+          <view class="code-empty">
+            <text class="code-empty-title">今日接走人状态暂不可用</text>
+            <text class="code-empty-copy">先确认今天谁来接，才能生成接送码。</text>
+            <DnaButton type="secondary" size="sm" :block="false" @click="refreshDesignation">重新加载</DnaButton>
+          </view>
+        </template>
+
+        <template v-else>
+          <view class="code-empty">
+            <text class="code-empty-title">今天的接送码还没生成</text>
+            <text class="code-empty-copy">
+              {{ designatedState === "auth_invalid" ? "今日接走人的授权已失效，请重新指定。" : "指定接走人后，码会立即显示在这里。" }}
+            </text>
+            <DnaButton type="primary" size="sm" :block="false" @click="openDesignateSheet">
+              {{ designatedState === "auth_invalid" ? "去重新指定" : "去指定今日接走人" }}
+            </DnaButton>
+          </view>
+        </template>
+      </DnaCard>
+
+      <DnaCard :padded="false" custom-class="manage-row" @click="goAuthorized">
+        <view class="manage-icon">
+          <image class="manage-icon-image" src="/static/icons/dna/muted/icon-clock.svg" mode="aspectFit" />
+        </view>
+        <view class="manage-copy">
           <text class="manage-title">接送管理</text>
-          <view class="manage-sub">
-            <view v-if="validPreview.length" class="avatar-stack">
-              <view v-for="person in validPreview" :key="person.id" class="mini-avatar">
-                <image
-                  v-if="person.avatar && !avatarErrors[person.id]"
-                  class="mini-avatar-img"
-                  :src="person.avatar"
-                  mode="aspectFill"
-                  @error="markAvatarError(person.id)"
-                />
-                <text v-else class="mini-avatar-text">{{ initialOf(person.name) }}</text>
-              </view>
-            </view>
-            <text class="manage-meta">{{ validSummary }}</text>
-          </view>
+          <text class="manage-sub">可接送人 · 历史记录</text>
         </view>
+        <text class="manage-count">{{ validSummary }}</text>
         <text class="manage-arrow">›</text>
-      </view>
+      </DnaCard>
 
-      <!-- 历史：按日期分组，今天的两条不在这里重复出现 -->
       <view v-if="recordsError" class="section-error" @click="loadData">
-        <text>{{ recordsError }} · 点击重试</text>
+        {{ recordsError }} · 点击重试
       </view>
       <view v-if="historyGroups.length" class="history">
         <view class="history-head">
           <text class="history-title">历史记录</text>
         </view>
-        <view class="ledger">
+        <DnaCard :padded="false" custom-class="ledger">
           <view v-for="group in historyGroups" :key="group.key" class="day">
             <view class="day-head">
               <text class="day-title">{{ group.label }}</text>
@@ -808,89 +849,83 @@ onPullDownRefresh(loadData)
                 </view>
                 <text v-if="row.relation && row.relation !== row.name" class="rec-rel">{{ row.relation }}</text>
               </view>
-              <view class="rec-end">
-                <text class="rec-time">{{ row.time }}</text>
-              </view>
+              <text class="rec-time">{{ row.time }}</text>
             </view>
           </view>
-        </view>
+        </DnaCard>
       </view>
     </template>
 
-    <!-- ===== 指定面板 ===== -->
-    <view v-if="sheetOpen" class="sheet-mask" @click="closeSheet">
-      <view class="sheet" @click.stop>
-        <view class="sheet-grip" />
+    <view v-if="sheetOpen" class="sheet-layer">
+      <view class="sheet-scrim" @click="closeSheet" />
+      <view class="sheet" role="dialog" aria-modal="true" aria-labelledby="pickup-sheet-title">
         <view class="sheet-head">
-          <text class="sheet-title">选择今天接走的人</text>
-          <text class="sheet-sub">仅展示已通过审核、未过期的授权人</text>
+          <text id="pickup-sheet-title" class="sheet-title">选择今天接走的人</text>
+          <DnaButton
+            type="ghost"
+            size="sm"
+            :block="false"
+            :disabled="Boolean(actingId)"
+            class="sheet-close"
+            aria-label="关闭"
+            @click="closeSheet"
+          >
+            ×
+          </DnaButton>
         </view>
 
-        <view v-if="sheetLoading" class="sheet-state">
-          <text class="sheet-state-text">加载中…</text>
-        </view>
-        <view v-else-if="sheetError" class="sheet-state">
-          <text class="sheet-state-text">{{ sheetError }}</text>
-          <button class="sheet-action" @click="refreshSheetPersons">重试</button>
-        </view>
-        <view v-else-if="sheetPersons.length === 0" class="sheet-state">
-          <text class="sheet-state-text">还没有可接送的授权人</text>
-          <button class="sheet-action" @click="goAddAuthorized">添加授权人</button>
-        </view>
+        <DnaStateBlock v-if="sheetLoading" state="loading" title="正在加载可接送人" />
+        <DnaStateBlock
+          v-else-if="sheetError"
+          state="error"
+          title="可接送人加载失败"
+          description="请稍后重试"
+          action-text="重试"
+          @action="refreshSheetPersons"
+        />
+        <DnaStateBlock
+          v-else-if="sheetPersons.length === 0"
+          state="empty"
+          title="还没有可接送的授权人"
+          description="添加并通过审核后，就能在这里指定今天谁来接。"
+          action-text="添加授权人"
+          @action="goAddAuthorized"
+        />
         <scroll-view v-else scroll-y class="sheet-list">
           <view
             v-for="person in sheetPersons"
             :key="person.id"
-            class="sheet-option"
+            class="person-option"
             :class="{ 'is-current': person.id === designatedId }"
             @click="handleDesignate(person)"
           >
-            <view class="sheet-avatar">
-              <image
-                v-if="person.avatar && !avatarErrors[person.id]"
-                class="sheet-avatar-img"
-                :src="person.avatar"
-                mode="aspectFill"
-                @error="markAvatarError(person.id)"
-              />
-              <text v-else class="sheet-avatar-text">{{ initialOf(person.name) }}</text>
+            <view class="person-option-body">
+              <text class="person-option-name">{{ person.name }}</text>
+              <text class="person-option-meta">
+                {{ relationLabel(person.relation) }} · {{ person.review_status_label || "已通过" }} · {{ person.phone || "未留手机号" }}
+              </text>
             </view>
-            <view class="sheet-option-main">
-              <text class="sheet-option-name">{{ person.name }}</text>
-              <text class="sheet-option-meta">{{ relationLabel(person.relation) }} · {{ person.phone || "未留手机号" }}</text>
-            </view>
-            <text v-if="person.id === designatedId" class="sheet-current">今日</text>
-            <text v-else-if="actingId === person.id" class="sheet-current">处理中…</text>
+            <image v-if="person.id === designatedId" class="option-check" src="/static/icons/dna/pine/icon-check.svg" mode="aspectFit" />
+            <text v-else-if="actingId === person.id" class="person-processing">处理中…</text>
           </view>
         </scroll-view>
-
-        <button class="sheet-close" :disabled="Boolean(actingId)" @click="closeSheet">取消</button>
       </view>
     </view>
-  </PageShell>
+  </DnaPage>
 </template>
 
 <style scoped lang="scss">
-// ============================================================
-// 接送记录 · Kinderly DNA 迁移验证
-// 暖纸底 + 深松绿；白面靠 1rpx 发丝线分层，不用阴影。
-// 数值按 750rpx 设计基准（1px = 2rpx），字体只用系统可用族。
-// ============================================================
+// B 17-pickup：bone 画布、pine 主色、发丝线分层；卡片不用阴影。
+:deep(.dna-button)::after {
+  border: none;
+}
 
-// DNA 调色板由 $color-identity-dna-* 提供（shared-design-tokens/tokens.json）。
-$dna-hair: rgba(23, 50, 32, 0.1);
-$dna-hair-strong: rgba(23, 50, 32, 0.22);
-// 拉丁/数字走 Instrument Serif，中文自动回落 Noto Serif SC；两者都在 App.vue 里自托管加载。
-$dna-serif: "Instrument Serif", "Noto Serif SC", "Songti SC", "STSong", serif;
-$dna-sans: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
-
-// ---- 页头 ----------------------------------------------------
 .pickup-head {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: $spacing-lg;
-  margin: $spacing-xs 0 28rpx;
+  margin-bottom: $spacing-lg;
 }
 
 .pickup-head-copy {
@@ -900,571 +935,409 @@ $dna-sans: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 
 .pickup-overline {
-  color: $color-identity-dna-ink-soft;
-  font-family: $dna-sans;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-xs2;
-  font-weight: 600;
+  font-weight: $typography-font-weight-semibold;
   letter-spacing: 0.14em;
   line-height: 1.4;
 }
 
 .pickup-title {
-  margin-top: 8rpx;
+  margin-top: 4rpx;
   color: $color-identity-dna-pine;
-  font-family: $dna-serif;
-  font-size: 60rpx;
-  font-weight: 400;
-  letter-spacing: 0;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h1;
+  font-weight: $typography-font-weight-normal;
   line-height: 1.35;
 }
 
 .head-cta {
   flex: none;
   height: 64rpx;
-  padding: 0 24rpx;
-  margin: 0;
-  border: 1rpx solid $dna-hair-strong;
-  border-radius: 999rpx;
-  background: $color-identity-dna-card;
-  color: $color-identity-dna-pine;
-  font-family: $dna-sans;
+  padding: 0 $spacing-lg;
+  border-radius: $border-radius-full;
   font-size: $typography-font-size-sm;
-  font-weight: 500;
-  line-height: 62rpx;
 }
 
-.head-cta::after {
-  border: none;
+.status-card {
+  margin-bottom: $spacing-md;
 }
 
-// ---- 凭证卡 --------------------------------------------------
-.pass {
-  margin-bottom: 24rpx;
-  overflow: hidden;
-  border: 1rpx solid $dna-hair;
-  border-radius: 40rpx;
-  background: $color-identity-dna-card;
-}
-
-.pass-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: $spacing-lg;
-  padding: $spacing-xl $spacing-xl 0;
-}
-
-.pass-copy {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.pass-eyebrow {
-  color: $color-identity-dna-ink-soft;
-  font-family: $dna-sans;
+.card-overline {
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-xs2;
-  font-weight: 600;
-  letter-spacing: 0.12em;
+  font-weight: $typography-font-weight-semibold;
+  letter-spacing: 0.14em;
   line-height: 1.4;
 }
 
-.pass-state-row {
+.status-headline {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: $spacing-sm;
-  margin-top: 10rpx;
+  margin-top: $spacing-sm;
 }
 
-.pass-state {
+.status-title {
+  min-width: 0;
   color: $color-identity-dna-pine;
-  font-family: $dna-serif;
-  font-size: 60rpx;
-  font-weight: 400;
-  letter-spacing: 0;
-  line-height: 1.35;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-display3;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.22;
 }
 
-.pass-sub {
-  margin-top: 8rpx;
-  color: $color-identity-dna-ink-soft;
-  font-family: $dna-sans;
-  font-size: $typography-font-size-sm;
-  line-height: 1.5;
+.status-desc {
+  display: block;
+  margin-top: $spacing-md;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-base;
+  line-height: 1.65;
 }
 
-.pass-sub--error {
-  color: $color-identity-dna-terracotta;
+.status-desc--error {
+  color: $color-identity-dna-terracotta-text;
 }
 
-.seal {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 96rpx;
-  height: 96rpx;
-  border-radius: 999rpx;
-  background: $color-identity-dna-sage-soft;
-  color: $color-identity-dna-sage-deep;
+.timeline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: $spacing-md;
+  margin-top: $spacing-lg;
+  padding-top: $spacing-md;
+  border-top: 1rpx solid $color-identity-dna-hair-soft;
 }
 
-.seal--pre {
-  background: $color-identity-dna-bone;
-  color: $color-identity-dna-ink-soft;
-}
-
-.seal--picked {
-  background: $color-identity-dna-marigold-soft;
-  color: $color-identity-dna-pine;
-}
-
-.seal-glyph {
-  width: 40rpx;
-  height: 40rpx;
-}
-
-// ---- 进度轨 --------------------------------------------------
-.pass-rail {
+.tl-step {
   display: flex;
   align-items: flex-start;
   gap: $spacing-sm;
-  padding: $spacing-xl $spacing-xl $spacing-xs;
-}
-
-.rail-step {
-  display: flex;
-  align-items: flex-start;
-  flex: 1 1 0;
-  gap: 14rpx;
   min-width: 0;
 }
 
-.rail-dot {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.tl-dot {
   flex: none;
-  width: 44rpx;
-  height: 44rpx;
-  margin-top: 0;
-  border-radius: 999rpx;
-  border: 2rpx solid $dna-hair-strong;
+  width: 18rpx;
+  height: 18rpx;
+  margin-top: 6rpx;
+  border: 3rpx solid $color-identity-dna-pine;
+  border-radius: $border-radius-full;
   background: $color-identity-dna-card;
-  color: $color-identity-dna-card;
 }
 
-.rail-step.is-done .rail-dot {
-  border-color: $color-identity-dna-sage-deep;
-  background: $color-identity-dna-sage-deep;
-}
-
-.rail-glyph {
-  width: 28rpx;
-  height: 28rpx;
-}
-
-.rail-line {
-  flex: 0 0 48rpx;
-  height: 0;
-  margin-top: 21rpx;
-  border-top: 2rpx dashed $dna-hair-strong;
-}
-
-.rail-line.is-done {
-  border-top-style: solid;
-  border-top-color: $color-identity-dna-sage-deep;
-}
-
-.rail-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 4rpx;
-  min-width: 0;
-}
-
-.rail-label {
-  color: $color-identity-dna-pine;
-  font-family: $dna-sans;
-  font-size: $typography-font-size-xs;
-  font-weight: 600;
-  line-height: 1.4;
-}
-
-.rail-meta {
-  color: $color-identity-dna-ink-soft;
-  font-family: $dna-sans;
-  font-size: $typography-font-size-xs;
-  line-height: 1.4;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-// ---- 卡底操作 ------------------------------------------------
-.pass-foot {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: $spacing-sm;
-  margin-top: 24rpx;
-  padding: $spacing-lg $spacing-xl $spacing-xl;
-  border-top: 1rpx solid $dna-hair;
-}
-
-.qr-cta {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: $spacing-sm;
-  width: 100%;
-  height: 96rpx;
-  padding: 0 28rpx;
-  margin: 0;
-  border: none;
-  border-radius: 999rpx;
+.tl-step.is-done .tl-dot {
   background: $color-identity-dna-pine;
-  color: $color-identity-dna-bone;
-  font-family: $dna-sans;
-  font-size: 29rpx;
-  font-weight: 500;
-  line-height: 1.3;
 }
 
-.qr-cta::after {
-  border: none;
-}
-
-.qr-cta[disabled] {
-  opacity: 0.45;
-}
-
-.qr-cta-icon {
-  width: 34rpx;
-  height: 34rpx;
-}
-
-.pass-note {
-  display: flex;
-  justify-content: center;
-  gap: $spacing-sm;
-  color: $color-identity-dna-ink-soft;
-  font-family: $dna-sans;
-  font-size: $typography-font-size-xs2;
-  line-height: 1.5;
-}
-
-.done-note {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: $spacing-sm;
-  min-height: 96rpx;
-  border-radius: 999rpx;
-  background: rgba(141, 163, 134, 0.18);
-  color: $color-identity-dna-pine;
-  font-family: $dna-sans;
-  font-size: $typography-font-size-sm;
-  font-weight: 500;
-  line-height: 1.4;
-  text-align: center;
-}
-
-.done-icon {
-  width: 30rpx;
-  height: 30rpx;
-}
-
-.growth-link {
-  height: 72rpx;
-  padding: 0 24rpx;
-  margin: 0;
-  border: none;
-  background: transparent;
-  color: $color-identity-dna-ink-soft;
-  font-family: $dna-sans;
-  font-size: $typography-font-size-sm;
-  line-height: 72rpx;
-  text-align: center;
-  text-decoration: underline;
-  text-underline-offset: 6rpx;
-}
-
-.growth-link::after {
-  border: none;
-}
-
-.code-empty {
+.tl-body {
   display: flex;
   flex-direction: column;
-  gap: 6rpx;
-  padding: 20rpx 24rpx;
-  border-radius: $border-radius-xl;
-  background: $color-identity-dna-card-soft;
+  gap: 2rpx;
+  min-width: 0;
 }
 
-.code-empty-title {
+.tl-label {
   color: $color-identity-dna-pine;
-  font-family: $dna-sans;
-  font-size: $typography-font-size-sm2;
-  font-weight: 600;
+  font-size: $typography-font-size-sm;
+  font-weight: $typography-font-weight-semibold;
   line-height: 1.4;
 }
 
-.code-empty-desc {
-  color: $color-identity-dna-ink-soft;
-  font-family: $dna-sans;
-  font-size: $typography-font-size-xs;
-  line-height: 1.5;
+.tl-note {
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-xs2;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
 }
 
-// ---- 今天谁来接 ----------------------------------------------
-.designate {
-  margin-bottom: 24rpx;
-  padding: $spacing-lg $spacing-xl;
-  border: 1rpx solid $dna-hair;
-  border-radius: 32rpx;
-  background: $color-identity-dna-card;
+.designate-card {
+  margin-bottom: $spacing-md;
+  padding: $spacing-sm $spacing-lg;
 }
 
 .designate-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: $spacing-lg;
-}
-
-.designate-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 6rpx;
-  min-width: 0;
-}
-
-.designate-kicker {
-  color: $color-identity-dna-ink-soft;
-  font-family: $dna-sans;
-  font-size: $typography-font-size-xs2;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  line-height: 1.4;
-}
-
-.designate-name {
-  color: $color-identity-dna-pine;
-  font-family: $dna-serif;
-  font-size: $typography-font-size-xl;
-  font-weight: 400;
-  line-height: 1.35;
-}
-
-.designate-name--muted {
-  color: $color-identity-dna-ink-mid;
-  font-size: $typography-font-size-md;
-}
-
-.designate-name--error {
-  color: $color-identity-dna-terracotta;
-  font-size: $typography-font-size-md;
-}
-
-.designate-rel {
-  margin-left: 8rpx;
-  color: $color-identity-dna-ink-soft;
-  font-family: $dna-sans;
-  font-size: $typography-font-size-xs;
-}
-
-.designate-desc {
-  color: $color-identity-dna-terracotta;
-  font-family: $dna-sans;
-  font-size: $typography-font-size-xs;
-  line-height: 1.5;
-}
-
-.designate-side {
-  display: flex;
-  align-items: center;
-  flex: none;
   gap: $spacing-sm;
 }
 
-.designate-avatar {
+.designate-title {
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-caption;
+  font-weight: $typography-font-weight-semibold;
+  letter-spacing: 0.08em;
+}
+
+.designate-card :deep(.dna-button) {
+  flex: none;
+  min-height: 56rpx;
+  padding: 0 $spacing-md;
+  font-size: $typography-font-size-sm;
+}
+
+.designate-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: $spacing-sm;
+  min-width: 0;
+  margin-top: $spacing-xs;
+}
+
+.designate-name {
+  min-width: 0;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h2;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.designate-rel {
+  margin-left: $spacing-sm;
+  color: $color-identity-dna-ink-card;
+  font-family: $typography-font-family-base;
+  font-size: $typography-font-size-sm;
+}
+
+.designate-name--muted {
+  color: $color-identity-dna-ink-card;
+  font-family: $typography-font-family-base;
+  font-size: $typography-font-size-base;
+}
+
+.designate-name--error {
+  color: $color-identity-dna-terracotta-text;
+  font-family: $typography-font-family-base;
+  font-size: $typography-font-size-base;
+}
+
+.designate-desc {
+  display: block;
+  margin-top: $spacing-xs;
+  color: $color-identity-dna-terracotta-text;
+  font-size: $typography-font-size-xs2;
+  line-height: 1.5;
+}
+
+.code-card {
+  margin-bottom: $spacing-md;
+}
+
+.code-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: $spacing-sm;
+}
+
+.code-title {
+  min-width: 0;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h2;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.4;
+}
+
+.code-badge {
+  flex: none;
+  padding: 4rpx 18rpx;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-sage-deep;
+  font-size: $typography-font-size-caption;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1.4;
+}
+
+.code-live {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: $spacing-sm;
+  margin-top: $spacing-md;
+}
+
+.qr-frame {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 72rpx;
-  height: 72rpx;
-  overflow: hidden;
-  border-radius: 999rpx;
-  background: $color-identity-dna-sage-soft;
+  width: 280rpx;
+  height: 280rpx;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: $border-radius-dna-card;
+  background: $color-identity-dna-card-soft;
 }
 
-.designate-avatar-img {
-  width: 100%;
-  height: 100%;
+.qr-icon {
+  width: 176rpx;
+  height: 176rpx;
 }
 
-.designate-avatar-text {
-  color: $color-identity-dna-pine;
-  font-family: $dna-serif;
-  font-size: $typography-font-size-md;
+.code-live :deep(.dna-button) {
+  width: auto;
+  min-width: 200rpx;
+  border-radius: $border-radius-full;
 }
 
-.designate-btn {
-  height: 60rpx;
-  padding: 0 20rpx;
-  margin: 0;
-  border: 1rpx solid $dna-hair-strong;
-  border-radius: 999rpx;
-  background: transparent;
-  color: $color-identity-dna-pine;
-  font-family: $dna-sans;
-  font-size: $typography-font-size-xs;
-  line-height: 58rpx;
+.code-caption {
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-caption;
+  line-height: 1.5;
+  text-align: center;
 }
 
-.designate-btn::after {
-  border: none;
-}
-
-.designate-btn[disabled] {
-  opacity: 0.45;
-}
-
-// ---- 接送管理 ------------------------------------------------
-.manage {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: $spacing-lg;
-  margin-bottom: 24rpx;
-  padding: $spacing-lg $spacing-xl;
-  border: 1rpx solid $dna-hair;
-  border-radius: 32rpx;
-  background: $color-identity-dna-card;
-}
-
-.manage-main {
+.code-done,
+.code-empty {
   display: flex;
   flex-direction: column;
-  gap: 10rpx;
+  align-items: center;
+  gap: $spacing-sm;
+  padding: $spacing-sm 0;
+  text-align: center;
+}
+
+.code-done-title,
+.code-empty-title {
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h2;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.4;
+}
+
+.code-done-copy,
+.code-empty-copy {
+  max-width: 520rpx;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-sm;
+  line-height: 1.65;
+}
+
+.code-empty :deep(.dna-button),
+.code-done :deep(.dna-button) {
+  width: auto;
+  min-width: 200rpx;
+  border-radius: $border-radius-full;
+}
+
+.growth-link {
+  min-height: 64rpx;
+  padding: 0 $spacing-md;
+  text-decoration: underline;
+  text-underline-offset: 8rpx;
+}
+
+.manage-row {
+  display: flex;
+  align-items: center;
+  gap: $spacing-md;
+  margin-top: $spacing-lg;
+  padding: $spacing-sm $spacing-lg;
+}
+
+.manage-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-bone-cool;
+}
+
+.manage-icon-image {
+  width: 36rpx;
+  height: 36rpx;
+}
+
+.manage-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2rpx;
   min-width: 0;
 }
 
 .manage-title {
   color: $color-identity-dna-pine;
-  font-family: $dna-serif;
-  font-size: $typography-font-size-xl;
-  font-weight: 400;
-  line-height: 1.35;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-medium;
+  line-height: 1.4;
 }
 
 .manage-sub {
-  display: flex;
-  align-items: center;
-  gap: 14rpx;
-  min-width: 0;
-}
-
-.avatar-stack {
-  display: flex;
-  align-items: center;
-}
-
-.mini-avatar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 40rpx;
-  height: 40rpx;
-  overflow: hidden;
-  border: 2rpx solid $color-identity-dna-card;
-  border-radius: 999rpx;
-  background: $color-identity-dna-sage-soft;
-}
-
-.mini-avatar + .mini-avatar {
-  margin-left: -12rpx;
-}
-
-.mini-avatar-img {
-  width: 100%;
-  height: 100%;
-}
-
-.mini-avatar-text {
-  color: $color-identity-dna-pine;
-  font-family: $dna-sans;
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-xs2;
-}
-
-.manage-meta {
-  color: $color-identity-dna-ink-soft;
-  font-family: $dna-sans;
-  font-size: $typography-font-size-xs;
   line-height: 1.5;
 }
 
+.manage-count {
+  flex: none;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-caption;
+  line-height: 1.5;
+  text-align: right;
+}
+
 .manage-arrow {
+  flex: none;
   color: $color-identity-dna-ink-soft;
-  font-family: $dna-serif;
-  font-size: $typography-font-size-3xl;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-2xl;
   line-height: 1;
 }
 
-// ---- 历史 ----------------------------------------------------
 .history {
-  margin-top: 8rpx;
+  margin-top: $spacing-xl;
 }
 
 .history-head {
-  padding: 0 4rpx 16rpx;
+  padding: 0 4rpx $spacing-sm;
 }
 
 .history-title {
   color: $color-identity-dna-pine;
-  font-family: $dna-serif;
-  font-size: $typography-font-size-2xl;
-  font-weight: 400;
-  letter-spacing: 0;
-  line-height: 1.35;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h2;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.4;
 }
 
 .ledger {
   overflow: hidden;
-  border: 1rpx solid $dna-hair;
-  border-radius: 40rpx;
-  background: $color-identity-dna-card;
 }
 
 .day + .day {
-  border-top: 1rpx solid $dna-hair;
+  border-top: 1rpx solid $color-identity-dna-hair;
 }
 
 .day-head {
   display: flex;
   align-items: center;
-  gap: 14rpx;
+  gap: $spacing-sm;
   min-height: 88rpx;
-  padding: $spacing-xs $spacing-xl;
+  padding: $spacing-xs $spacing-lg;
 }
 
 .day-title {
   color: $color-identity-dna-pine;
-  font-family: $dna-serif;
+  font-family: $typography-font-family-serif;
   font-size: $typography-font-size-md;
-  font-weight: 400;
+  font-weight: $typography-font-weight-normal;
   line-height: 1.35;
 }
 
 .day-week {
-  padding: 4rpx 14rpx;
-  border-radius: 999rpx;
+  padding: 4rpx $spacing-sm;
+  border-radius: $border-radius-full;
   background: $color-identity-dna-card-soft;
-  color: $color-identity-dna-ink-soft;
-  font-family: $dna-sans;
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-xs2;
   line-height: 1.5;
 }
@@ -1472,24 +1345,23 @@ $dna-sans: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
 .rec-row {
   display: flex;
   align-items: center;
-  gap: 20rpx;
+  gap: $spacing-md;
   min-height: 116rpx;
-  padding: 18rpx 32rpx;
-  border-top: 1rpx solid $dna-hair;
+  padding: $spacing-sm $spacing-lg;
+  border-top: 1rpx solid $color-identity-dna-hair;
 }
 
 .rec-type {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   flex: none;
   gap: 6rpx;
-  padding: 6rpx 16rpx;
-  border-radius: 999rpx;
-  background: $color-identity-dna-sage-soft;
+  padding: 6rpx $spacing-md;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-sage-pale;
   color: $color-identity-dna-pine;
-  font-family: $dna-sans;
   font-size: $typography-font-size-xs2;
-  font-weight: 500;
+  font-weight: $typography-font-weight-medium;
   line-height: 1.2;
 }
 
@@ -1520,66 +1392,54 @@ $dna-sans: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
 
 .rec-name {
   color: $color-identity-dna-pine;
-  font-family: $dna-sans;
   font-size: $typography-font-size-sm2;
-  font-weight: 500;
+  font-weight: $typography-font-weight-medium;
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
 .rec-name.is-missing {
-  color: $color-identity-dna-terracotta;
-  font-weight: 600;
+  color: $color-identity-dna-terracotta-text;
+  font-weight: $typography-font-weight-semibold;
 }
 
 .rec-rel {
-  color: $color-identity-dna-ink-soft;
-  font-family: $dna-sans;
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-xs2;
   line-height: 1.5;
 }
 
 .abnormal-tag {
   flex: none;
-  padding: 2rpx 12rpx;
-  border-radius: 999rpx;
+  padding: 2rpx $spacing-sm;
+  border-radius: $border-radius-full;
   background: $color-identity-dna-terracotta-soft;
   color: $color-identity-dna-pine;
-  font-family: $dna-sans;
   font-size: $typography-font-size-xs2;
-  font-weight: 500;
+  font-weight: $typography-font-weight-medium;
   line-height: 1.5;
 }
 
-.rec-end {
-  display: flex;
-  align-items: center;
-  flex: none;
-}
-
 .rec-time {
-  color: $color-identity-dna-ink-mid;
-  font-family: $dna-sans;
+  flex: none;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-sm;
-  font-weight: 500;
+  font-weight: $typography-font-weight-medium;
   line-height: 1.35;
 }
 
 .section-error {
-  margin-bottom: 20rpx;
-  padding: 20rpx 24rpx;
-  border: 1rpx solid $dna-hair;
-  border-radius: $border-radius-xl;
-  color: $color-identity-dna-terracotta;
-  font-family: $dna-sans;
-  font-size: $typography-font-size-xs;
+  margin-top: $spacing-lg;
+  padding: $spacing-md $spacing-lg;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: $border-radius-dna-card;
+  color: $color-identity-dna-terracotta-text;
+  font-size: $typography-font-size-sm;
   line-height: 1.5;
   text-align: center;
 }
 
-// ---- 指定面板 ------------------------------------------------
-// 遮罩是页面级临时层，颜色不入 token（仅此一处使用）。
-.sheet-mask {
+.sheet-layer {
   position: fixed;
   top: 0;
   right: 0;
@@ -1589,90 +1449,86 @@ $dna-sans: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  background: rgba(23, 50, 32, 0.38);
+}
+
+.sheet-scrim {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: $color-identity-dna-pine;
+  opacity: 0.55;
 }
 
 .sheet {
+  position: relative;
   box-sizing: border-box;
   width: 100%;
   max-width: 430px;
+  max-height: 82vh;
   padding: $spacing-md $spacing-xl;
   padding-bottom: calc(#{$spacing-xl} + env(safe-area-inset-bottom));
-  border-radius: 40rpx 40rpx 0 0;
+  overflow: hidden;
+  border-radius: $border-radius-dna-lg $border-radius-dna-lg 0 0;
   background: $color-identity-dna-card;
-}
-
-.sheet-grip {
-  width: 64rpx;
-  height: 8rpx;
-  margin: 0 auto 24rpx;
-  border-radius: 999rpx;
-  background: $dna-hair-strong;
 }
 
 .sheet-head {
   display: flex;
-  flex-direction: column;
-  gap: 6rpx;
-  padding-bottom: $spacing-lg;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-sm;
+  margin-bottom: $spacing-sm;
 }
 
 .sheet-title {
+  min-width: 0;
   color: $color-identity-dna-pine;
-  font-family: $dna-serif;
-  font-size: $typography-font-size-2xl;
-  font-weight: 400;
-  line-height: 1.35;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h2;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.4;
 }
 
-.sheet-sub {
-  color: $color-identity-dna-ink-soft;
-  font-family: $dna-sans;
-  font-size: $typography-font-size-xs;
-  line-height: 1.5;
+.sheet-close {
+  flex: none;
+  width: 64rpx;
+  height: 64rpx;
+  padding: 0;
+  border-radius: $border-radius-full;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-base;
+  font-size: $typography-font-size-2xl;
+  line-height: 1;
 }
 
 .sheet-list {
   height: 520rpx;
 }
 
-.sheet-option {
+.person-option {
   display: flex;
   align-items: center;
-  gap: $spacing-md;
-  min-height: 112rpx;
-  padding: $spacing-sm $spacing-xs;
-  border-top: 1rpx solid $dna-hair;
-}
-
-.sheet-option.is-current {
+  gap: $spacing-sm;
+  width: 100%;
+  min-height: 124rpx;
+  padding: $spacing-md $spacing-lg;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: $border-radius-dna-card;
   background: $color-identity-dna-card-soft;
 }
 
-.sheet-avatar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 72rpx;
-  height: 72rpx;
-  overflow: hidden;
-  border-radius: 999rpx;
-  background: $color-identity-dna-sage-soft;
+.person-option + .person-option {
+  margin-top: $spacing-sm;
 }
 
-.sheet-avatar-img {
-  width: 100%;
-  height: 100%;
+.person-option.is-current {
+  border-color: $color-identity-dna-sage-deep;
+  background: $color-identity-dna-sage-pale;
 }
 
-.sheet-avatar-text {
-  color: $color-identity-dna-pine;
-  font-family: $dna-serif;
-  font-size: $typography-font-size-md;
-}
-
-.sheet-option-main {
+.person-option-body {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -1680,171 +1536,50 @@ $dna-sans: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
   min-width: 0;
 }
 
-.sheet-option-name {
+.person-option-name {
   color: $color-identity-dna-pine;
-  font-family: $dna-sans;
-  font-size: $typography-font-size-sm2;
-  font-weight: 600;
-  line-height: 1.35;
+  font-size: $typography-font-size-base;
+  line-height: 1.4;
 }
 
-.sheet-option-meta {
-  color: $color-identity-dna-ink-soft;
-  font-family: $dna-sans;
-  font-size: $typography-font-size-xs;
+.person-option-meta {
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-caption;
   line-height: 1.5;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.sheet-current {
+.option-check {
   flex: none;
-  padding: 4rpx 14rpx;
-  border-radius: 999rpx;
-  background: $color-identity-dna-sage-soft;
-  color: $color-identity-dna-pine;
-  font-family: $dna-sans;
-  font-size: $typography-font-size-xs2;
-  line-height: 1.5;
+  width: 36rpx;
+  height: 36rpx;
 }
 
-.sheet-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: $spacing-md;
-  padding: 72rpx 0;
+.person-processing {
+  flex: none;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-caption;
 }
 
-.sheet-state-text {
-  color: $color-identity-dna-ink-soft;
-  font-family: $dna-sans;
-  font-size: $typography-font-size-sm;
-  line-height: 1.5;
-}
-
-.sheet-action {
-  height: 64rpx;
-  padding: 0 32rpx;
-  margin: 0;
-  border: 1rpx solid $dna-hair-strong;
-  border-radius: 999rpx;
-  background: transparent;
-  color: $color-identity-dna-pine;
-  font-family: $dna-sans;
-  font-size: $typography-font-size-xs;
-  line-height: 62rpx;
-}
-
-.sheet-action::after {
-  border: none;
-}
-
-.sheet-close {
-  height: 88rpx;
-  margin: $spacing-lg 0 0;
-  border: none;
-  border-radius: 999rpx;
-  background: $color-identity-dna-card-soft;
-  color: $color-identity-dna-ink-mid;
-  font-family: $dna-sans;
-  font-size: $typography-font-size-sm;
-  line-height: 88rpx;
-}
-
-.sheet-close::after {
-  border: none;
-}
-
-.sheet-close[disabled] {
-  opacity: 0.5;
-}
-
-// ---- 错误态 --------------------------------------------------
-.error-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 168rpx 32rpx 80rpx;
-  text-align: center;
-}
-
-.error-art {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 176rpx;
-  height: 176rpx;
-  margin-bottom: 36rpx;
-  border-radius: 999rpx;
-  background: $color-identity-dna-card-soft;
-}
-
-.error-illustration {
-  width: 148rpx;
-  height: 148rpx;
-}
-
-.error-title {
-  color: $color-identity-dna-pine;
-  font-family: $dna-serif;
-  font-size: $typography-font-size-2xl;
-  font-weight: 400;
-  letter-spacing: 0;
-  line-height: 1.35;
-}
-
-.error-desc {
-  margin-top: 10rpx;
-  color: $color-identity-dna-ink-soft;
-  font-family: $dna-sans;
-  font-size: $typography-font-size-sm;
-  line-height: 1.5;
-}
-
-.retry-btn {
-  height: 88rpx;
-  margin-top: 32rpx;
-  padding: 0 56rpx;
-  border: none;
-  border-radius: 999rpx;
-  background: $color-identity-dna-pine;
-  color: $color-identity-dna-bone;
-  font-family: $dna-sans;
-  font-size: $typography-font-size-sm2;
-  line-height: 88rpx;
-}
-
-.retry-btn::after {
-  border: none;
-}
-
-.retry-btn[disabled] {
-  opacity: 0.5;
-}
-
-// ---- 骨架 ----------------------------------------------------
 .loading-state {
-  padding-top: 8rpx;
+  padding-top: 4rpx;
 }
 
 .sk {
-  border-radius: 999rpx;
-  background: rgba(23, 50, 32, 0.07);
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-skeleton;
 }
 
 .sk-pass {
-  padding: $spacing-xl;
-  border: 1rpx solid $dna-hair;
-  border-radius: 40rpx;
-  background: $color-identity-dna-card;
+  margin-bottom: $spacing-xl;
 }
 
 .sk-top {
   display: flex;
   justify-content: space-between;
-  margin-bottom: 24rpx;
+  margin-bottom: $spacing-lg;
 }
 
 .sk-chip {
@@ -1858,21 +1593,22 @@ $dna-sans: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
 
 .sk-title {
   width: 300rpx;
+  max-width: 100%;
   height: 56rpx;
-  margin-bottom: 28rpx;
+  margin-bottom: $spacing-lg;
 }
 
 .sk-status {
   display: flex;
   align-items: center;
   gap: $spacing-lg;
-  margin-bottom: 32rpx;
+  margin-bottom: $spacing-xl;
 }
 
 .sk-seal {
+  flex: none;
   width: 96rpx;
   height: 96rpx;
-  border-radius: 999rpx;
 }
 
 .sk-lines {
@@ -1880,6 +1616,7 @@ $dna-sans: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
   flex: 1;
   flex-direction: column;
   gap: $spacing-sm;
+  min-width: 0;
 }
 
 .sk-line {
@@ -1895,20 +1632,20 @@ $dna-sans: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
 .sk-kicker {
   width: 40%;
   height: 16rpx;
-  margin-bottom: 16rpx;
+  margin-bottom: $spacing-md;
 }
 
 .sk-track {
   display: flex;
   align-items: center;
   gap: $spacing-md;
-  margin-bottom: 28rpx;
+  margin-bottom: $spacing-lg;
 }
 
 .sk-dot {
+  flex: none;
   width: 24rpx;
   height: 24rpx;
-  border-radius: 999rpx;
 }
 
 .sk-line--track {
@@ -1923,25 +1660,23 @@ $dna-sans: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 
 .sk-list {
-  margin-top: 40rpx;
-  padding: 0 32rpx;
-  border: 1rpx solid $dna-hair;
-  border-radius: 40rpx;
-  background: $color-identity-dna-card;
+  overflow: hidden;
 }
 
 .sk-item {
   display: flex;
   align-items: center;
-  gap: 20rpx;
+  gap: $spacing-md;
   min-height: 112rpx;
+  padding: 0 $spacing-lg;
 }
 
 .sk-item + .sk-item {
-  border-top: 1rpx solid $dna-hair;
+  border-top: 1rpx solid $color-identity-dna-hair;
 }
 
 .sk-pill {
+  flex: none;
   width: 88rpx;
   height: 34rpx;
 }
@@ -1952,6 +1687,7 @@ $dna-sans: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 
 .sk-time {
+  flex: none;
   width: 60rpx;
   height: 20rpx;
   margin-left: auto;

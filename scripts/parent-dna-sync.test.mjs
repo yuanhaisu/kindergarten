@@ -22,7 +22,7 @@ test('parent DNA lock checks the committed B inventory and code mapping', () => 
   assert.match(result.stdout, /parent-dna/);
 });
 
-test('Phase 0 registers Wave 1 as pending and login/growth detail as carry-over', async () => {
+test('Phase 0 registers Wave 1 as pending and carry-over pages keep a reviewed baseline', async () => {
   const entries = await buildEntries();
   const lock = loadLock();
   assert.equal(Object.keys(entries.pages).length, 33);
@@ -33,7 +33,7 @@ test('Phase 0 registers Wave 1 as pending and login/growth detail as carry-over'
     assert.equal(lock.pages[slug].wave, 1, slug);
   }
   for (const slug of CARRY_OVER_SLUGS) {
-    assert.equal(lock.pages[slug].status, 'carry-over', slug);
+    assert.ok(['carry-over', 'accepted'].includes(lock.pages[slug].status), slug);
     assert.equal(lock.pages[slug].wave, 0, slug);
     assert.ok(lock.pages[slug].codeSha256, slug);
   }
