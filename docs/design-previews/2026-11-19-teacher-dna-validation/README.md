@@ -23,6 +23,8 @@
     - `teacher/07-growth-detail/`
 - 状态：**v1.0 设计定稿（2026-11-29）；8 个 v1 页面 + 7 个 baseline 页面**
 
+> **探索资产边界**：早期 `2026-10-25-full-redesign/_shared/teacher-dna.css` / `teacher-dna.js` 只作视觉探索，包含独立硬编码样式，**不是生产 design token，禁止用于生产验收**。生产样式以 `shared-design-tokens/tokens.json` 与已接受页面为准。
+
 ## 验收页集（ticket #230 / spec #229）
 
 - **8 个 v1 页面**：01-growth-create / 02-home-feed / 08-notice-index / 08a-notice-detail / 08b-notice-receipts / 09-tasks-index / 10-tasks-detail / 10a-tasks-create。

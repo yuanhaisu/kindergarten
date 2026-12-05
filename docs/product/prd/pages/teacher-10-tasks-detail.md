@@ -8,6 +8,8 @@
 
 老师查看一条记录型任务的详情，完成「看统计 → 看待回应 → 看一条提交 → 回应/补充 → 关闭」闭环。v1 只做到期自动结束；手动结束、撤回、提醒未提交三组入口默认隐藏，仅 `?state=` 深链作为 B/C 参考。
 
+**Out of Scope（#277）**：选中提交批量回应、批量标记已阅均不属于 v1；相关原型状态只作探索，不构成验收。
+
 ## 2. 入口与出口
 
 | 类型 | 来源 / 目标 | 参数 | 说明 |
@@ -28,7 +30,7 @@
 - 未提交入口：`未提交 11 人 →`（当前在读）。
 - 待回应队列：本周期 / 旧周期分组，各带条数；行显示孩子/家长/提交时间/状态；家长已修改标记。
 - 提交详情：家长提交文字/照片；回应面板；已回应详情；补充回应。
-- 批量模式：选择态、批量回应面板、结果/部分失败。
+- Out of Scope：选中批量回应、批量标记已阅（#277 明确排除）；生产页不提供多选入口。
 - 未提交 sheet：名单 + 邀请未绑定家长；B/C 提醒入口默认隐藏。
 - B/C 状态：页级 `B/C 参考` 横幅。
 
@@ -60,10 +62,10 @@
 |---|---|---|---|
 | v1 核心 | 默认待回应 | `index.html` | 统计 17/28、待回应 10、已回应 15；队列 5/10；本周期 3 + 旧周期 2 |
 | v1 核心 | 家长已撤回 | `?state=parent-withdrawn` | 队列下方痕迹；旧回应历史；统计不含该条 |
-| v1 核心 | 多选 | `?state=select` | 仅本周期行可勾选；旧周期 toast |
-| v1 核心 | 批量面板 | `?state=batch-sticker` | 统一贴纸+文字；仅本周期 |
-| v1 核心 | 批量结果 | `?state=batch-result` | 已回应 N 条 |
-| v1 核心 | 批量部分失败 | `?state=batch-partial` | 1 成功 1 失败；失败仍待回应 |
+| Out of Scope | 多选 | `?state=select` | 原型参考；v1 不提供勾选 |
+| Out of Scope | 批量面板 | `?state=batch-sticker` | 原型参考；v1 不提供批量回应 |
+| Out of Scope | 批量结果 | `?state=batch-result` | 原型参考；不进 v1 验收 |
+| Out of Scope | 批量部分失败 | `?state=batch-partial` | 原型参考；不进 v1 验收 |
 | v1 核心 | 提交详情 | `?state=submitted` | 等待回应；回应{孩子} |
 | v1 核心 | 家长已修改 | `?state=submitted&checkin=407` | 旧回应历史；请重新回应 |
 | v1 核心 | 回应面板 | `?state=sheet` | 贴纸 + 文字；未选贴纸禁用 |
@@ -91,7 +93,7 @@
 | 提交回应 | 该条关闭：待回应 −1、已回应 +1、本周期 −1；成功条「回应已提交」 | closed |
 | 回应下一条 | 进入下一条提交，不直接提交 | closed-next |
 | 补充回应 | 追加到同一提交；家长同一回应下可见；不发消息 | supplement-sent |
-| 多选 / 批量 | 仅本周期；`checkin_ids` 批量；部分失败可重试 | batch-* |
+| Out of Scope | 多选 / 批量 | 不执行；#277 已排除 | — |
 | 内部已阅 | 打开提交时自动写；无可见文案；不改变统计 | — |
 | 编辑 | 无提交 → 10a `state=edit&from=10`；有提交 → `state=edit-locked&from=10` | 10a |
 | 分享卡片 | 原生转发为主、保存海报兜底；截止行「老师会看到」 | sheet |
@@ -102,26 +104,26 @@
 
 1. **三统计口径**：参与按当前在读孩子（17/28），已转班 1 位只做脚注；待回应/已回应按提交级（10/15）；三个数不相加。
 2. **未提交不能减法**：当前在读未提交 11 = 8 未提交 + 3 未绑定；已转班单独列出，不提醒；不能用 `28 − 18` 反推。
-3. **待回应分组**：本周期（11月20日）与旧周期分开；批量只处理本周期，旧周期逐条回应；家长撤回的提交不进 pending/responded 队列，也不计 submission/participant/pending/responded，撤回孩子计入当前未提交。
+3. **待回应分组**：本周期（11月20日）与旧周期分开；v1 对两条队列都只提供逐条回应，不提供选中批量回应；家长撤回的提交不进 pending/responded 队列，也不计 submission/participant/pending/responded，撤回孩子计入当前未提交。
 4. **内部已阅**：打开提交自动写，仅私有分诊；不产生可见「已阅/已读」，不改变待回应/已回应/完成判定。**2026-11-29 决定：按设计，内部已阅仍计入待回应；契约 delta `pending_responses` 只按 `response_id=0`。**
 5. **回应即关闭**：单条回应写 `response_id`；第二条返回 409；补充回应是独立记录，不改变主回应。
-6. **批量只关本周期**：旧周期不提供勾选点；部分失败不写入、不关闭，可重试。
+6. **Out of Scope**：选中批量回应与批量标记已阅已由 #277 排除；旧周期与本周期都只逐条回应。
 7. **家长已修改**：旧回应保留为历史；当前回应为空，需重新回应；统计仍含该条且只计一次。重新回应后当前补充回应从空开始，旧补充只在历史中展示。
 8. **v1 不手动结束/撤回/提醒**：任务到期自动结束；B/C sheet 仅参考。
 9. **A 页面不出现 public/star/points/草稿/星星**；不出现「老师已阅」。
-10. **返回刷新与业务日**：从编辑页返回时 `onShow` 重新拉取当前任务、统计与提交列表；状态优先使用服务端 `business_date`，缺失时按 `Asia/Shanghai` 计算，不使用设备本地日期。
+10. **返回刷新与业务日**：从编辑页返回时 `onShow` 通过 `GET /teacher/tasks/:id/detail` 单请求刷新任务、统计与提交列表；三段共享同一 RR 快照，状态优先使用服务端 `business_date`，缺失时按 `Asia/Shanghai` 计算，不使用设备本地日期。
 
 ## 8. 接口映射与缺口
 
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
-| 任务详情 | `GET /teacher/tasks/:id` | 任务字段 + `requirements` + `business_date` | 已有 |
-| 统计 | `GET /teacher/tasks/:id/stats` | `total_students,participant_count,responded_count,pending_count,unsubmitted_count,submission_history_count` | C5-T5 后端已有；撤回排除且计入未提交；T6b review fix 补编辑历史 |
+| 任务详情 | `GET /teacher/tasks/:id/detail` | `task` 任务字段 + `requirements` + `business_date` | 单 RR 快照已接通 |
+| 统计 | `GET /teacher/tasks/:id/detail` | `stats.total_students,participant_count,responded_count,pending_count,unsubmitted_count,submission_history_count` | 与任务/队列同快照 |
 | 未提交名单 | `GET /teacher/tasks/:id/participants?status=unsubmitted` | 幼儿/绑定/转班 | 部分 |
-| 待回应/已回应 | `GET /teacher/tasks/:id/checkins?status=pending|responded` | `updated_at,version,withdrawn_at,history_summary,history_total,has_previous_response` | T6b 同时拉全部记录并本地分待回应/已回应/撤回痕迹；撤回不进当前队列 |
+| 待回应/已回应 | `GET /teacher/tasks/:id/detail` | `checkins.list` 全部记录，本地分待回应/已回应/撤回痕迹 | T6b 已实现；撤回不进当前队列 |
 | 单条回应 | `POST /teacher/tasks/:id/checkins/:checkin_id/response` | `ritual,sticker_key,content` | 已有 |
-| 批量回应 | `POST /teacher/tasks/:id/checkins/batch-response` | `checkin_ids,response` | 已有 |
-| 标记已阅 | `POST /teacher/tasks/:id/checkins/:checkin_id/read` | `teacher_read_at` | 与设计口径冲突（已决定按设计） |
+| Out of Scope | `POST /teacher/tasks/:id/checkins/batch-response` | `checkin_ids,response` | #277 排除；不进 v1 |
+| 标记已阅 | Out of Scope | — | #277 排除；生产页无入口 |
 | 补充回应 | `POST .../response/supplement` | `sticker_key,content` | 已有 |
 | 结束任务 | `POST /teacher/tasks/:id/end` | `status=0` | B/C 不使用 |
 | 分享卡 | `GET /teacher/tasks/:id/share-card` | `page/scene` | 已有 |
@@ -138,10 +140,10 @@
 - **C5-T3 写保护已落地（#280）**：老师单条、批量与补充回应拒绝 withdrawn；混合批量只回应有效提交，当前周期仅撤回提交返回 409。当前补充回应只保留严格晚于当前主回应 id 的关系，旧补充仅在 revision 历史中展示（TC-NEW-TSK-0188）。
 - **C5-T6b 已落地（#283，老师 10 UI）**：待回应/已回应/撤回痕迹、本周期/旧周期分组、修改痕迹、贴纸+文字重新回应、补充回应与分页历史已实现；不提供批量、标记已阅、手动结束/提醒入口。真实点击留 T6c。
 - **C5-T6b review fix 已落地**：编辑返回 `onShow` 刷新任务/统计/提交；`business_date` 统一上海业务日；`has_previous_response` 由完整 revision 历史判断，回应前修改不显示旧回应提示。
-- `[TBC]` **批量部分失败**：契约需返回逐条失败信息；设计用确定性样本。
+- **Out of Scope（#277）**：选中批量回应、批量标记已阅；原型批量状态不构成 v1 验收。
 - `[TBC]` **B/C 撤回**：契约无独立撤回端点；设计只作参考。
 - `[TBC]` **分享卡字段**：`share-card` 响应与设计封面/二维码/截止行映射需核对。
-- `[TBC]` **无 loading/真实错误态**：设计不发请求；生产需补加载、409 并发、批量重试。
+- `[TBC]` **无 loading/真实错误态**：设计不发请求；生产需补加载、409 并发、单条重试。
 
 ## 9. 验收标准
 
@@ -149,7 +151,7 @@
 - [ ] AC2：统计 17/28 + 另 1 位转班、待回应 10、已回应 15；三者不相加。
 - [ ] AC3：待回应队列本周期 3 + 旧周期 2，页脚 5/10；家长撤回不进队列/统计。
 - [ ] AC4：单条回应贴纸必选、文字≤100；提交后该条关闭、统计更新；第二条 409（生产）。
-- [ ] AC5：多选仅本周期；批量部分失败失败条仍待回应、可重试；旧周期 toast。
+- Out of Scope：多选、批量回应、批量部分失败与批量标记已阅（#277）。
 - [ ] AC6：补充回应追加到同一提交，家长同一回应下可见；不发消息。
 - [ ] AC7：内部已阅无可见文案、不改变统计；待回应仍为 10。
 - [ ] AC8：未提交 11 = 8 + 3；邀请 3 位未绑定；转班 1 位不提醒。
@@ -166,7 +168,7 @@
 | Q1 | 家长修改标记 | 队列/历史 | **C5-T5 后端已决定**：`updated_at/version/history_summary/history_total`；UI 后续 |
 | Q2 | 家长撤回痕迹 | 统计/队列 | **C5-T5 后端已决定**：`withdrawn_at` + 全部列表痕迹 + 分页历史；UI 后续 |
 | Q3 | 编辑冻结 | 10a 一致性 | **已决定（C5-T1）**：后端已冻结五项，UI 锁定态后续切片 |
-| Q4 | 批量部分失败 | 重试 | 契约返回逐条结果 |
+| Q4 | 批量部分失败 | 重试 | **Out of Scope（#277）**：v1 不提供选中批量回应 |
 | Q5 | 分享卡字段 | 分享 | 对齐 share-card |
 | Q6 | 加载/409/重试 | 生产健壮性 | 补设计或明确降级 |
 

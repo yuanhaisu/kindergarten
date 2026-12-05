@@ -147,6 +147,9 @@ export function taskStatus(task, today = "") {
 
 export function taskWaitingHelper(task, today = "") {
   if (Number(task?.status) === 0) {
+    if (!task?.submitted_current_period) {
+      return "任务已结束，历史提交和回应都已保留。"
+    }
     return task?.responded
       ? "任务已结束，你的提交和老师的回应都已保留。"
       : "任务已结束，你的提交已保留；老师未回应。"

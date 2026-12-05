@@ -327,6 +327,7 @@ func registerTeacherRoutes(teacherG *gin.RouterGroup, h *handler.Handler) {
 		tasks.GET("", h.TeacherListTasks)
 		tasks.POST("", h.TeacherCreateTask)
 		tasks.GET("/:id", h.TeacherGetTask)
+		tasks.GET("/:id/detail", h.TeacherGetTaskDetail)
 		tasks.PUT("/:id", h.TeacherUpdateTask)
 		tasks.DELETE("/:id", h.TeacherDeleteTask)
 		tasks.GET("/:id/share-card", h.TeacherGetTaskShareCard)

@@ -435,6 +435,20 @@ test("等待说明区分已结束未回应与已补交已回应", () => {
   assert.equal(taskWaitingHelper({ ...baseTask, status: 0, submitted_current_period: true, responded: true }, TODAY), "任务已结束，你的提交和老师的回应都已保留。")
   assert.equal(taskWaitingHelper({
     ...baseTask,
+    status: 0,
+    submitted_current_period: false,
+    responded: false,
+    current_checkin: { id: 9, date: "2026-12-03", response_id: 10 }
+  }, TODAY), "任务已结束，历史提交和回应都已保留。", "旧周期回应不能让已结束任务误报老师未回应")
+  assert.deepEqual(taskStatus({
+    ...baseTask,
+    status: 0,
+    submitted_current_period: false,
+    responded: false,
+    current_checkin: { id: 9, date: "2026-12-03", response_id: 10 }
+  }, TODAY), { label: "已结束·未提交", tone: "ended" })
+  assert.equal(taskWaitingHelper({
+    ...baseTask,
     end_date: "2026-12-03",
     allow_late_submission: true,
     submitted_current_period: true,

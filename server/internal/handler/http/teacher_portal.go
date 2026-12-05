@@ -1288,6 +1288,24 @@ func (h *Handler) TeacherGetTask(c *gin.Context) {
 	response.OK(c, data)
 }
 
+// TeacherGetTaskDetail 在一次一致性读中返回任务、统计与提交队列。
+func (h *Handler) TeacherGetTaskDetail(c *gin.Context) {
+	tc, ok := h.teacherPortalContext(c)
+	if !ok {
+		return
+	}
+	id, ok := teacherPortalID(c)
+	if !ok {
+		return
+	}
+	data, err := h.teacherPortalSvc.TaskDetail(c.Request.Context(), tc, id, c.Query("status"))
+	if err != nil {
+		teacherPortalErr(c, err, "获取任务详情失败")
+		return
+	}
+	response.OK(c, data)
+}
+
 // TeacherGetTaskShareCard 生成家长端任务小程序码（5.4）。
 // 必须用家长端凭据生成，否则家长扫码会进老师端。
 func (h *Handler) TeacherGetTaskShareCard(c *gin.Context) {

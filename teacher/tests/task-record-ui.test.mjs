@@ -95,11 +95,11 @@ test("编辑冻结：有提交锁结构，活动任务始终锁范围频率日�
   ])
 })
 
-test("创建请求只采集记录型字段，回应方式固定贴纸加文字", () => {
+test("创建请求采集补交开关，回应方式固定贴纸加文字", () => {
   const payload = taskCreatePayload({
     title: " 每日阅读 ", description: " 一起读书 ", requirements: " 记录一句话 ",
     learning_link: " 延续主题 ", target_student_id: 0, frequency: "daily",
-    start_date: "2026-12-04", end_date: "2026-12-10"
+    start_date: "2026-12-04", end_date: "2026-12-10", allow_late_submission: true
   })
   assert.deepEqual(payload, {
     title: "每日阅读",
@@ -110,29 +110,35 @@ test("创建请求只采集记录型字段，回应方式固定贴纸加文字",
     frequency: "daily",
     start_date: "2026-12-04",
     end_date: "2026-12-10",
-    allow_late_submission: false,
+    allow_late_submission: true,
     recognition_ritual: "sticker",
     allow_public: false,
     star_scope: "task",
     star_goal: 0
   })
+  assert.equal(taskCreatePayload({
+    title: "标题", learning_link: "关系", target_student_id: 0,
+    frequency: "once", start_date: "2026-12-04", end_date: "2026-12-10"
+  }).allow_late_submission, false, "缺省补交开关必须为 false")
   assert.deepEqual(RECORD_TASK_FIXED, {
     recognition_ritual: "sticker", allow_public: false, star_scope: "task", star_goal: 0
   })
 })
 
-test("编辑请求按冻结状态收窄：锁定后只发说明与提交要求", () => {
+test("编辑请求始终发送补交开关，结构锁定时也保留该安全字段", () => {
   const form = {
     title: "标题", description: "说明", requirements: "要求", learning_link: "学习关系",
-    target_student_id: 0, frequency: "daily", start_date: "2026-12-04", end_date: "2026-12-10"
+    target_student_id: 0, frequency: "daily", start_date: "2026-12-04", end_date: "2026-12-10",
+    allow_late_submission: true
   }
   assert.deepEqual(taskEditPayload(form, { lockedFields: [] }), {
     title: "标题", description: "说明", requirements: ["要求"], learning_link: "学习关系",
-    target_student_id: 0, frequency: "daily", start_date: "2026-12-04", end_date: "2026-12-10"
+    target_student_id: 0, frequency: "daily", start_date: "2026-12-04", end_date: "2026-12-10",
+    allow_late_submission: true
   })
   assert.deepEqual(taskEditPayload(form, {
     lockedFields: ["title", "learning_link", "frequency", "start_date", "end_date", "target_student_id"]
-  }), { description: "说明", requirements: ["要求"] })
+  }), { description: "说明", requirements: ["要求"], allow_late_submission: true })
   assert.deepEqual(taskEditPayload({ ...form, requirements: "  " }, { lockedFields: [] }).requirements, [])
   assert.deepEqual(taskEditPayload({ ...form, requirements: "要求一\n要求二" }, { lockedFields: [] }).requirements, ["要求一", "要求二"])
 })
@@ -147,7 +153,9 @@ test("表单门槛与回应载荷遵循记录型边界", () => {
   })
   assert.throws(() => recordResponsePayload("", "文字"), /贴纸/)
   assert.throws(() => recordResponsePayload("heart", "a".repeat(101)), /100/)
-  assert.ok(SUPPLEMENT_STICKERS.every((key) => key !== "star"), "A 页面不提供星星入口")
+  const starFixture = [...SUPPLEMENT_STICKERS, { key: "star", label: "星星" }]
+  assert.equal(starFixture.every((item) => item.key !== "star"), false, "含 star 的夹具必须让断言失败")
+  assert.equal(SUPPLEMENT_STICKERS.every((item) => item.key !== "star"), true, "A 页面不提供星星入口")
 })
 
 test("A 页面历史只渲染贴纸回应，legacy 语音回应中性隐藏", () => {
@@ -293,4 +301,18 @@ test("原型字体引用全部为仓库内可加载资产", () => {
     assert.doesNotMatch(url, /^https?:\/\//, "字体不得引入外部追踪")
     assert.ok(existsSync(join(dir, "_shared", url)), `字体资产不存在: ${url}`)
   }
+})
+
+test("10 详情单请求读取任务统计与队列，10a 补交开关进入创建与锁定编辑载荷", () => {
+  const detail = read("src/pages/tasks/detail.vue")
+  assert.match(detail, /fetchTeacherTaskDetail\(taskId\.value/)
+  assert.match(detail, /res\.data\?\.task/)
+  assert.match(detail, /res\.data\?\.stats/)
+  assert.match(detail, /res\.data\?\.checkins\?\.list/)
+  assert.doesNotMatch(detail, /fetchTeacherTaskStats|fetchTeacherTaskCheckins|Promise\.all\(\[loadStats|statsError|loadStats/)
+  const create = read("src/pages/tasks/create.vue")
+  assert.match(create, /fetchTeacherTaskDetail\(editingId\.value/)
+  assert.match(create, /toggleLateSubmission/)
+  assert.match(create, /allow_late_submission/)
+  assert.match(create, /说明、提交要求与补交规则仍可修改/)
 })

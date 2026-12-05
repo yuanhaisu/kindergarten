@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "a1a078e098331c98993673b604972ca1056275f3d0261522697a8813486a7852",
-  "supportReviewedAt": "2026-12-04",
-  "supportReason": "C5-T6b review fix: task history, prior response and Shanghai business date helpers",
+  "supportHash": "4a2105ebc009e403f0c8e66674c965982761cb56f4f708f7e4d92cf055816a76",
+  "supportReviewedAt": "2026-12-05",
+  "supportReason": "C5 final review fix: 任务 utils/api 与共享组件同步，已复核页面影响",
   "pages": {
     "parent/01-home": {
       "source": "parent/src/pages/index/index.vue",
@@ -161,13 +161,13 @@
     },
     "parent/17-tasks-index": {
       "source": "parent/src/pages/tasks/index.vue",
-      "sha256": "7ce9f03a09c0072581afe5ee66801fb69590406dce97abbcb6b509205123d21c",
-      "depsSha": "c85c36b017064f9b743506a4b5c985b6ef63c0b8402964061d51c05a443d801a",
+      "sha256": "1843b8921e4ff83730b1b27872af01368e6bb6325d60cf52865188721b973505",
+      "depsSha": "f1bad20c5a1362ca285e9cc5a6be2106138c4920e745c1a73c009766662f994b",
       "title": "亲子任务",
       "tabbar": false,
       "reviewedAt": "2026-12-05",
-      "codeCommit": "a433d759-dirty",
-      "reason": "C5-T6c P1: task list groups computed before render; real SFC regression covers list/empty/error/pagination"
+      "codeCommit": "de3efb29-dirty",
+      "reason": "C5 final review fix: record_only 服务端分页前过滤与旧周期未读修正"
     },
     "parent/18-tasks-detail": {
       "source": "parent/src/pages/tasks/detail.vue",
@@ -378,23 +378,23 @@
     },
     "teacher/10-tasks-detail": {
       "source": "teacher/src/pages/tasks/detail.vue",
-      "sha256": "5174a3d3e0237ee2348c54d3b287a40f8ad11753cb8a7b4593480b8888a4cc32",
-      "depsSha": "03526ae5c345f8311ac90740c3264a7e9ad31a2f8dfd33c2f6cf813b4340100f",
+      "sha256": "f56f2badb516406956cee906848ad853bfa72e005a1df87a8776e374ec661a53",
+      "depsSha": "4e40c9dcdc3b562f24c8caa2feabaca119e91556de3ece920371660eaed3cfb3",
       "title": "任务回应",
-      "tabbar": false,
-      "reviewedAt": "2026-12-04",
-      "codeCommit": "de841d6b-dirty",
-      "reason": "C5-T6b review fix: onShow refresh and real prior-response hint"
-    },
-    "teacher/10a-tasks-create": {
-      "source": "teacher/src/pages/tasks/create.vue",
-      "sha256": "eedbecaa613889cb6fdae5effd9b7a82d27d1251609b74344f59bdd884ad898c",
-      "depsSha": "124d288d6b10685b2ae666ea272c586ccfce42b9a44ac670c0e815ec155c7cd9",
-      "title": "新建任务",
       "tabbar": false,
       "reviewedAt": "2026-12-05",
       "codeCommit": "c88903a5-dirty",
-      "reason": "C5-T6c P2: roster loading/error/empty/missing states"
+      "reason": "C5 final review fix: 移除 combined detail 遗留统计重试分支"
+    },
+    "teacher/10a-tasks-create": {
+      "source": "teacher/src/pages/tasks/create.vue",
+      "sha256": "0ab130509587c40b2aef86247284d68a79418439cbedbe8f9c6c0aa94b5ffbce",
+      "depsSha": "9c8538a33c3d0f50808e14fe6c1f68a329ec024455415b8d97a5ceb170e4d004",
+      "title": "新建任务",
+      "tabbar": false,
+      "reviewedAt": "2026-12-05",
+      "codeCommit": "c3237876-dirty",
+      "reason": "C5 final review fix: 创建/编辑补交开关与锁定态安全字段"
     },
     "teacher/11-calendar-index": {
       "source": "teacher/src/pages/calendar/index.vue",

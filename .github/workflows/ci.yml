@@ -382,7 +382,9 @@ jobs:
             TestTaskC5T1AdminHistoricalWhitespaceDoesNotLockSafeUpdates \
             TestTaskC5T1AdminEndIndividualLateTaskWithInactiveTarget \
             TestTaskC5T1ActivityAllowLateSubmission \
-            TestTaskC5T1PublicWallBehaviorUnchanged; do
+            TestTaskC5T1PublicWallBehaviorUnchanged \
+            TestTaskC5T1RecordPredicateMissingStarGoal \
+            TestTaskC5T1ParentRecordOnlyFiltersBeforePagination; do
             if ! grep -q '"Action":"pass".*"Test":"'"$name"'"' /tmp/c5-t1-tests.json; then
               echo "::error::C5-T1 关键用例 $name 未执行或未通过"
               exit 1
@@ -500,6 +502,8 @@ jobs:
             TestTaskCheckinC5T4OnceWithdrawnIsNotSubmitted \
             TestTaskCheckinC5T4WithdrawnCannotRequestOrApprovePublic \
             TestTaskCheckinC5T4WithdrawnStaysOutOfPublicReads \
+            TestTaskCheckinC5T4OldPeriodResponseIsHistoryOnly \
+            TestTaskCheckinC5T4ListCheckinsUseBatchQueries \
             TestParentTaskCheckinHistoryErrorMapsReadConflicts; do
             if ! grep -q '"Action":"pass".*"Test":"'"$name"'"' /tmp/c5-t4-tests.json; then
               echo "::error::C5-T4 关键用例 $name 未执行或未通过"
@@ -573,6 +577,7 @@ jobs:
             TestTeacherTaskC5T6BSubmissionHistorySurvivesWithdraw \
             TestTeacherTaskC5T6BInactiveTargetWithoutHistoryAllowsSafeUpdate \
             TestTeacherTaskC5T6BPriorResponseFlagRequiresActualResponse \
+            TestTeacherTaskC5T6BCombinedDetailSnapshot \
             TestTeacherTaskC5T6BFilterPrecedence; do
             if ! grep -q '"Action":"pass".*"Test":"'"$name"'"' /tmp/c5-t6b-tests.json; then
               echo "::error::C5-T6b 关键用例 $name 未执行或未通过"

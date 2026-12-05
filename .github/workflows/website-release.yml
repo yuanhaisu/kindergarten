@@ -74,12 +74,17 @@ jobs:
     needs: guard
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
+    env:
+      NPM_CONFIG_REGISTRY: https://registry.npmjs.org
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+
+      - name: Normalize npm lockfile registry URLs
+        run: node scripts/normalize-npm-lockfiles.mjs
 
       - name: Build design tokens
         run: cd shared-design-tokens && npm ci && npm run build
