@@ -31,6 +31,13 @@ export function todayKey() {
   return toYmd(new Date())
 }
 
+/** 上海业务日 YYYY-MM-DD；固定东八区避免依赖小程序运行时的 Intl 时区数据库。 */
+export function shanghaiTodayKey(now = new Date()) {
+  const shanghai = new Date(now.getTime() + 8 * 60 * 60 * 1000)
+  if (Number.isNaN(shanghai.getTime())) return ""
+  return `${shanghai.getUTCFullYear()}-${pad(shanghai.getUTCMonth() + 1)}-${pad(shanghai.getUTCDate())}`
+}
+
 /** 纯日期 → "10月24日"；格式不符返回空串，由调用方兜底 */
 export function formatDateLabel(date) {
   const d = fromYmd(date)

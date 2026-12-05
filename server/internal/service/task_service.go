@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -80,22 +81,24 @@ func (s *TaskService) ListTasks(
 	for _, row := range rows {
 		f := domain.TaskFrequency(row.Frequency)
 		out = append(out, map[string]interface{}{
-			"id":                 row.ID,
-			"title":              row.Title,
-			"class_name":         row.ClassName,
-			"class_id":           row.ClassID,
-			"learning_link":      row.LearningLink,
-			"target_student_id":  row.TargetStudentID,
-			"frequency":          string(f),
-			"frequency_label":    taskFrequencyLabel(f),
-			"start_date":         row.StartDate.In(shanghaiLoc()).Format("2006-01-02"),
-			"end_date":           row.EndDate.In(shanghaiLoc()).Format("2006-01-02"),
-			"status":             int(row.Status),
-			"allow_public":       row.AllowPublic,
-			"recognition_ritual": row.RecognitionRitual,
-			"star_scope":         row.StarScope,
-			"star_goal":          row.StarGoal,
-			"activity_id":        row.ActivityID,
+			"id":                    row.ID,
+			"title":                 row.Title,
+			"requirements":          taskRequirementsView(row.Requirements),
+			"class_name":            row.ClassName,
+			"class_id":              row.ClassID,
+			"learning_link":         row.LearningLink,
+			"target_student_id":     row.TargetStudentID,
+			"frequency":             string(f),
+			"frequency_label":       taskFrequencyLabel(f),
+			"start_date":            row.StartDate.In(shanghaiLoc()).Format("2006-01-02"),
+			"end_date":              row.EndDate.In(shanghaiLoc()).Format("2006-01-02"),
+			"status":                int(row.Status),
+			"allow_public":          row.AllowPublic,
+			"allow_late_submission": row.AllowLateSubmission,
+			"recognition_ritual":    row.RecognitionRitual,
+			"star_scope":            row.StarScope,
+			"star_goal":             row.StarGoal,
+			"activity_id":           row.ActivityID,
 			// 旧 completion_rate 已下线（7.4）；每任务口径见 GET /admin/tasks/:id
 			// 与 GET /admin/tasks/stats，列表不再逐行算比率（省掉两倍 N+1 查询）。
 			"creator":    map[string]interface{}{"nickname": row.CreatorNick},
@@ -133,23 +136,25 @@ func (s *TaskService) GetTaskDetail(ctx context.Context, kindergartenID, taskID 
 		creatorID = t.Creator.ID
 	}
 	out := map[string]interface{}{
-		"id":                 t.ID,
-		"title":              t.Title,
-		"description":        t.Description,
-		"class_id":           t.ClassID,
-		"class_name":         className,
-		"learning_link":      t.LearningLink,
-		"target_student_id":  t.TargetStudentID,
-		"frequency":          string(t.Frequency),
-		"frequency_label":    taskFrequencyLabel(t.Frequency),
-		"start_date":         t.StartDate.In(shanghaiLoc()).Format("2006-01-02"),
-		"end_date":           t.EndDate.In(shanghaiLoc()).Format("2006-01-02"),
-		"status":             int(t.Status),
-		"allow_public":       t.AllowPublic,
-		"recognition_ritual": t.RecognitionRitual,
-		"star_scope":         t.StarScope,
-		"star_goal":          t.StarGoal,
-		"activity_id":        t.ActivityID,
+		"id":                    t.ID,
+		"title":                 t.Title,
+		"description":           t.Description,
+		"requirements":          taskRequirementsView(t.Requirements),
+		"class_id":              t.ClassID,
+		"class_name":            className,
+		"learning_link":         t.LearningLink,
+		"target_student_id":     t.TargetStudentID,
+		"frequency":             string(t.Frequency),
+		"frequency_label":       taskFrequencyLabel(t.Frequency),
+		"start_date":            t.StartDate.In(shanghaiLoc()).Format("2006-01-02"),
+		"end_date":              t.EndDate.In(shanghaiLoc()).Format("2006-01-02"),
+		"status":                int(t.Status),
+		"allow_public":          t.AllowPublic,
+		"allow_late_submission": t.AllowLateSubmission,
+		"recognition_ritual":    t.RecognitionRitual,
+		"star_scope":            t.StarScope,
+		"star_goal":             t.StarGoal,
+		"activity_id":           t.ActivityID,
 		// 发布通知的义务集大小；nil = 未知（历史任务或收件人查询失败）。
 		"notify_target_count": t.NotifyTargetCount,
 		"creator": map[string]interface{}{
@@ -301,7 +306,7 @@ func (s *TaskService) RevokePublicCheckin(ctx context.Context, kindergartenID, a
 // 这条端点存在的意义是让管理端拿到 checkin_id 与 public_status/public_visible，
 // 而不是让管理员复制一套状态机判定。
 //
-// status: public（默认，is_public_requested=true）/ revoked（已撤回）/ all。
+// status: public（默认，is_public_requested=true 且 withdrawn_at IS NULL）/ revoked / all（保留 withdrawn 历史）。
 func (s *TaskService) ListPublicCheckins(
 	ctx context.Context,
 	kindergartenID, taskID uint64,
@@ -339,20 +344,21 @@ func (s *TaskService) ListPublicCheckins(
 		PublicApprovedAt     *time.Time `gorm:"column:public_approved_at"`
 		PublicApprovedBy     uint64     `gorm:"column:public_approved_by"`
 		PublicRevokedAt      *time.Time `gorm:"column:public_revoked_at"`
+		WithdrawnAt          *time.Time `gorm:"column:withdrawn_at"`
 		StudentName          string     `gorm:"column:student_name"`
 		StudentClassID       uint64     `gorm:"column:student_class_id"`
 	}
 	q := s.db.WithContext(ctx).Table("task_check_ins AS c").
 		Select(`c.id, c.student_id, c.content, c.media_url, c.created_at,
 			c.is_public_requested, c.public_scope_confirmed, c.public_approved_at,
-			c.public_approved_by, c.public_revoked_at,
+			c.public_approved_by, c.public_revoked_at, c.withdrawn_at,
 			COALESCE(s.name, '') AS student_name, COALESCE(s.class_id, 0) AS student_class_id`).
 		Joins("LEFT JOIN students AS s ON s.id = c.student_id AND s.deleted_at IS NULL").
 		Where("c.task_id = ? AND c.deleted_at IS NULL", taskID)
 	switch status {
 	case "public":
-		// pending + approved：这两类才是「能撤回」的公开内容。
-		q = q.Where("c.is_public_requested = ?", true)
+		// pending + approved：这两类才是「能撤回」的公开内容；withdrawn 只保留在历史视图。
+		q = q.Where("c.is_public_requested = ? AND c.withdrawn_at IS NULL", true)
 	case "revoked":
 		q = q.Where("c.is_public_requested = ? AND c.public_revoked_at IS NOT NULL", false)
 	}
@@ -382,6 +388,7 @@ func (s *TaskService) ListPublicCheckins(
 			PublicApprovedAt:     r.PublicApprovedAt,
 			PublicApprovedBy:     r.PublicApprovedBy,
 			PublicRevokedAt:      r.PublicRevokedAt,
+			WithdrawnAt:          r.WithdrawnAt,
 		}
 		// public_status / public_visible 与公开墙、撤回端点共用同一套判定：
 		// 客户端自己拼条件会导致「界面显示已公开、墙上却没有」。
@@ -406,19 +413,21 @@ func (s *TaskService) ListPublicCheckins(
 // 管理端创建的是**独立任务**：activity_id 只能由 /admin/task-activities 生成，
 // 这里收到非空值直接拒绝（decision §20.7-4）——静默忽略会让调用方以为分组成功。
 type CreateTaskReq struct {
-	Title             string `json:"title" binding:"required,max=200"`
-	Description       string `json:"description"`
-	LearningLink      string `json:"learning_link"`
-	ClassID           uint64 `json:"class_id" binding:"required"`
-	TargetStudentID   uint64 `json:"target_student_id"`
-	Frequency         string `json:"frequency" binding:"required"`
-	StartDate         string `json:"start_date" binding:"required"`
-	EndDate           string `json:"end_date" binding:"required"`
-	AllowPublic       bool   `json:"allow_public"`
-	RecognitionRitual string `json:"recognition_ritual"`
-	StarScope         string `json:"star_scope"`
-	StarGoal          int    `json:"star_goal"`
-	ActivityID        string `json:"activity_id"`
+	Title               string   `json:"title" binding:"required,max=200"`
+	Description         string   `json:"description"`
+	Requirements        []string `json:"requirements"`
+	LearningLink        string   `json:"learning_link"`
+	ClassID             uint64   `json:"class_id" binding:"required"`
+	TargetStudentID     uint64   `json:"target_student_id"`
+	Frequency           string   `json:"frequency" binding:"required"`
+	StartDate           string   `json:"start_date" binding:"required"`
+	EndDate             string   `json:"end_date" binding:"required"`
+	AllowPublic         bool     `json:"allow_public"`
+	AllowLateSubmission bool     `json:"allow_late_submission"`
+	RecognitionRitual   string   `json:"recognition_ritual"`
+	StarScope           string   `json:"star_scope"`
+	StarGoal            int      `json:"star_goal"`
+	ActivityID          string   `json:"activity_id"`
 }
 
 // resolveTaskRitual 空值取任务默认仪式；创建默认贴纸，更新保留原值（空仍为空）。
@@ -500,6 +509,17 @@ func (s *TaskService) CreateTask(
 		// D15：学习关联必填。管理端与老师端同一口径，否则家长看到的任务没有学习关联。
 		return nil, errors.New("BAD_LEARNING_LINK")
 	}
+	if err := validateTaskRequirements(req.Requirements); err != nil {
+		return nil, err
+	}
+	requirements := req.Requirements
+	if requirements == nil {
+		requirements = []string{}
+	}
+	requirementsJSON, err := json.Marshal(requirements)
+	if err != nil {
+		return nil, err
+	}
 	ok, err := s.tasks.ClassBelongsToKindergarten(ctx, kindergartenID, req.ClassID)
 	if err != nil {
 		return nil, err
@@ -528,21 +548,23 @@ func (s *TaskService) CreateTask(
 	// 个体任务强制不可公开：公开墙只服务班级活动（D7）。
 	allowPublic := req.AllowPublic && req.TargetStudentID == 0
 	t := &domain.ParentTask{
-		KindergartenID:    kindergartenID,
-		ClassID:           req.ClassID,
-		CreatorID:         adminUserID,
-		TargetStudentID:   req.TargetStudentID,
-		Title:             strings.TrimSpace(req.Title),
-		Description:       strings.TrimSpace(req.Description),
-		LearningLink:      strings.TrimSpace(req.LearningLink),
-		Frequency:         freq,
-		StartDate:         sd,
-		EndDate:           ed,
-		Status:            1,
-		AllowPublic:       allowPublic,
-		RecognitionRitual: structure.Ritual,
-		StarScope:         structure.StarScope,
-		StarGoal:          structure.StarGoal,
+		KindergartenID:      kindergartenID,
+		ClassID:             req.ClassID,
+		CreatorID:           adminUserID,
+		TargetStudentID:     req.TargetStudentID,
+		Title:               strings.TrimSpace(req.Title),
+		Description:         strings.TrimSpace(req.Description),
+		Requirements:        string(requirementsJSON),
+		LearningLink:        strings.TrimSpace(req.LearningLink),
+		Frequency:           freq,
+		StartDate:           sd,
+		EndDate:             ed,
+		Status:              1,
+		AllowPublic:         allowPublic,
+		AllowLateSubmission: req.AllowLateSubmission,
+		RecognitionRitual:   structure.Ritual,
+		StarScope:           structure.StarScope,
+		StarGoal:            structure.StarGoal,
 	}
 	if err := s.tasks.CreateTask(ctx, t); err != nil {
 		return nil, err
@@ -572,27 +594,29 @@ func (s *TaskService) CreateTask(
 //
 // 新增字段一律用指针表示「未提供」，否则老客户端不发某个字段会被读成零值：
 // `allow_public` 缺省=false 会把公开悄悄关掉并批量撤回，`star_goal` 缺省=0 会把目标清零，
-// `description` 缺省="" 会静默清空已有说明。
+// `description` 缺省="" 会静默清空已有说明，`requirements` 缺省会丢掉「省略保留」语义。
 type UpdateTaskReq struct {
-	Title             string  `json:"title" binding:"required,max=200"`
-	Description       *string `json:"description"`
-	LearningLink      string  `json:"learning_link"`
-	ClassID           uint64  `json:"class_id" binding:"required"`
-	TargetStudentID   *uint64 `json:"target_student_id"`
-	Frequency         string  `json:"frequency" binding:"required"`
-	StartDate         string  `json:"start_date" binding:"required"`
-	EndDate           string  `json:"end_date" binding:"required"`
-	Status            *int8   `json:"status"` // 0 已结束 1 进行中；缺省表示不改
-	AllowPublic       *bool   `json:"allow_public"`
-	RecognitionRitual string  `json:"recognition_ritual"`
-	StarScope         string  `json:"star_scope"`
-	StarGoal          *int    `json:"star_goal"`
+	Title               string    `json:"title" binding:"required,max=200"`
+	Description         *string   `json:"description"`
+	Requirements        *[]string `json:"requirements"`
+	LearningLink        string    `json:"learning_link"`
+	ClassID             uint64    `json:"class_id" binding:"required"`
+	TargetStudentID     *uint64   `json:"target_student_id"`
+	Frequency           string    `json:"frequency" binding:"required"`
+	StartDate           string    `json:"start_date" binding:"required"`
+	EndDate             string    `json:"end_date" binding:"required"`
+	Status              *int8     `json:"status"` // 0 已结束 1 进行中；缺省表示不改
+	AllowPublic         *bool     `json:"allow_public"`
+	AllowLateSubmission *bool     `json:"allow_late_submission"`
+	RecognitionRitual   string    `json:"recognition_ritual"`
+	StarScope           string    `json:"star_scope"`
+	StarGoal            *int      `json:"star_goal"`
 }
 
 // UpdateTask 管理端编辑任务。
 //
-// 规则与老师端 UpdateTask 共用 task_rules.go（D12）：有提交后只允许
-// title/description/learning_link/allow_public；改个体或关公开必须在同一事务里撤销公开。
+// 规则与老师端 UpdateTask 共用 task_rules.go（C5-T1）：有提交后只允许
+// description/requirements/allow_public/allow_late_submission；关公开必须在同一事务里撤销公开。
 func (s *TaskService) UpdateTask(
 	ctx context.Context,
 	kindergartenID, adminUserID, taskID uint64,
@@ -667,6 +691,10 @@ func (s *TaskService) UpdateTask(
 		if req.AllowPublic != nil {
 			allowPublic = *req.AllowPublic
 		}
+		allowLateSubmission := cur.AllowLateSubmission
+		if req.AllowLateSubmission != nil {
+			allowLateSubmission = *req.AllowLateSubmission
+		}
 		starGoal := cur.StarGoal
 		if req.StarGoal != nil {
 			starGoal = *req.StarGoal
@@ -677,8 +705,14 @@ func (s *TaskService) UpdateTask(
 		}
 		starScope := resolveTaskStarScope(req.StarScope, cur.StarScope)
 
-		if err := validateTargetStudent(ctx, tx, kindergartenID, req.ClassID, targetStudentID); err != nil {
-			return err
+		targetChanged := req.TargetStudentID != nil && targetStudentID != cur.TargetStudentID
+		classChanged := req.ClassID != cur.ClassID
+		// 省略目标只表示保留；改班仍须保证保留的个体目标属于新班。
+		// 班级未变时不重校验历史目标，避免转班/离园后连结束任务都被挡住。
+		if targetStudentID > 0 && (targetChanged || classChanged) {
+			if err := validateTargetStudent(ctx, tx, kindergartenID, req.ClassID, targetStudentID); err != nil {
+				return err
+			}
 		}
 		// 只在**星星范围或班级真的变了**时校验：任务本来就是 class、而当前学期的罐后来被删时，
 		// 不该连改标题都 422（契约只承诺「更新为 class 时」校验）。
@@ -698,7 +732,7 @@ func (s *TaskService) UpdateTask(
 		}
 
 		updates := map[string]any{}
-		if title != cur.Title {
+		if title != strings.TrimSpace(cur.Title) {
 			updates["title"] = title
 		}
 		desc := cur.Description
@@ -708,7 +742,21 @@ func (s *TaskService) UpdateTask(
 		if desc != cur.Description {
 			updates["description"] = desc
 		}
-		if learningLink != cur.LearningLink {
+		requirements := cur.Requirements
+		if req.Requirements != nil {
+			if err := validateTaskRequirements(*req.Requirements); err != nil {
+				return err
+			}
+			reqsJSON, err := json.Marshal(*req.Requirements)
+			if err != nil {
+				return err
+			}
+			requirements = string(reqsJSON)
+		}
+		if requirements != cur.Requirements {
+			updates["requirements"] = requirements
+		}
+		if strings.TrimSpace(req.LearningLink) != "" && learningLink != strings.TrimSpace(cur.LearningLink) {
 			updates["learning_link"] = learningLink
 		}
 		if req.ClassID != cur.ClassID {
@@ -728,6 +776,9 @@ func (s *TaskService) UpdateTask(
 		}
 		if effectiveAllowPublic != cur.AllowPublic {
 			updates["allow_public"] = effectiveAllowPublic
+		}
+		if allowLateSubmission != cur.AllowLateSubmission {
+			updates["allow_late_submission"] = allowLateSubmission
 		}
 		if ritual != cur.RecognitionRitual {
 			updates["recognition_ritual"] = ritual
@@ -749,7 +800,7 @@ func (s *TaskService) UpdateTask(
 		// 活动任务即使还没有提交，也不允许单条改频率/日期/班级/星星。
 		if cur.ActivityID != "" {
 			for k := range updates {
-				if !taskSafeEditableField(k) {
+				if !taskActivityEditableField(k) {
 					return ErrTaskActivityEditForbidden
 				}
 			}

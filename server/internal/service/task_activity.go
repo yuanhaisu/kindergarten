@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -111,17 +112,19 @@ func normalizeActivityClassIDs(classIDs []uint64) ([]uint64, error) {
 //
 // 活动没有个体目标（请求形状见 design D12 第 171 行），因此没有 target_student_id。
 type CreateActivityReq struct {
-	Title             string   `json:"title" binding:"required,max=200"`
-	Description       string   `json:"description"`
-	LearningLink      string   `json:"learning_link"`
-	Frequency         string   `json:"frequency" binding:"required"`
-	StartDate         string   `json:"start_date" binding:"required"`
-	EndDate           string   `json:"end_date" binding:"required"`
-	AllowPublic       bool     `json:"allow_public"`
-	RecognitionRitual string   `json:"recognition_ritual"`
-	StarScope         string   `json:"star_scope"`
-	StarGoal          int      `json:"star_goal"`
-	ClassIDs          []uint64 `json:"class_ids"`
+	Title               string   `json:"title" binding:"required,max=200"`
+	Description         string   `json:"description"`
+	Requirements        []string `json:"requirements"`
+	LearningLink        string   `json:"learning_link"`
+	Frequency           string   `json:"frequency" binding:"required"`
+	StartDate           string   `json:"start_date" binding:"required"`
+	EndDate             string   `json:"end_date" binding:"required"`
+	AllowPublic         bool     `json:"allow_public"`
+	AllowLateSubmission bool     `json:"allow_late_submission"`
+	RecognitionRitual   string   `json:"recognition_ritual"`
+	StarScope           string   `json:"star_scope"`
+	StarGoal            int      `json:"star_goal"`
+	ClassIDs            []uint64 `json:"class_ids"`
 	// ActivityID 只为「显式传入就拒绝」而存在：分组由服务端生成。
 	ActivityID string `json:"activity_id"`
 }
@@ -150,6 +153,17 @@ func (s *TaskService) CreateActivity(
 	learningLink := strings.TrimSpace(req.LearningLink)
 	if learningLink == "" {
 		return nil, errors.New("BAD_LEARNING_LINK")
+	}
+	if err := validateTaskRequirements(req.Requirements); err != nil {
+		return nil, err
+	}
+	requirements := req.Requirements
+	if requirements == nil {
+		requirements = []string{}
+	}
+	requirementsJSON, err := json.Marshal(requirements)
+	if err != nil {
+		return nil, err
 	}
 	freq, err := parseTaskFrequency(req.Frequency)
 	if err != nil {
@@ -187,21 +201,23 @@ func (s *TaskService) CreateActivity(
 				return err
 			}
 			t := &domain.ParentTask{
-				KindergartenID:    kindergartenID,
-				ClassID:           classID,
-				ActivityID:        activityID,
-				CreatorID:         adminUserID,
-				Title:             title,
-				Description:       strings.TrimSpace(req.Description),
-				LearningLink:      learningLink,
-				Frequency:         freq,
-				StartDate:         sd,
-				EndDate:           ed,
-				Status:            1,
-				AllowPublic:       req.AllowPublic,
-				RecognitionRitual: structure.Ritual,
-				StarScope:         structure.StarScope,
-				StarGoal:          structure.StarGoal,
+				KindergartenID:      kindergartenID,
+				ClassID:             classID,
+				ActivityID:          activityID,
+				CreatorID:           adminUserID,
+				Title:               title,
+				Description:         strings.TrimSpace(req.Description),
+				Requirements:        string(requirementsJSON),
+				LearningLink:        learningLink,
+				Frequency:           freq,
+				StartDate:           sd,
+				EndDate:             ed,
+				Status:              1,
+				AllowPublic:         req.AllowPublic,
+				AllowLateSubmission: req.AllowLateSubmission,
+				RecognitionRitual:   structure.Ritual,
+				StarScope:           structure.StarScope,
+				StarGoal:            structure.StarGoal,
 			}
 			if err := tx.Create(t).Error; err != nil {
 				return err
@@ -250,10 +266,12 @@ func (s *TaskService) CreateActivity(
 // 结构字段只为「显式传入即拒绝」而存在：静默忽略会让调用方以为批量改了频率/日期，
 // 而这正是 D12 要消灭的失败模式。
 type UpdateActivityReq struct {
-	Title        *string `json:"title"`
-	Description  *string `json:"description"`
-	LearningLink *string `json:"learning_link"`
-	AllowPublic  *bool   `json:"allow_public"`
+	Title               *string   `json:"title"`
+	Description         *string   `json:"description"`
+	Requirements        *[]string `json:"requirements"`
+	LearningLink        *string   `json:"learning_link"`
+	AllowPublic         *bool     `json:"allow_public"`
+	AllowLateSubmission *bool     `json:"allow_late_submission"`
 
 	Frequency         string   `json:"frequency"`
 	StartDate         string   `json:"start_date"`
@@ -280,6 +298,49 @@ func (r UpdateActivityReq) hasStructuralField() bool {
 		strings.TrimSpace(r.StarScope) != "" ||
 		r.StarGoal != nil ||
 		strings.TrimSpace(r.ActivityID) != ""
+}
+
+// activityTaskUpdates 去掉每条任务上值未变化的字段。活动端点可能收到旧客户端
+// 整表单回传；未变化的标题/学习关联不是结构修改，不能挡住 status=0 的整组结束。
+func activityTaskUpdates(task domain.ParentTask, updates map[string]any) map[string]any {
+	effective := make(map[string]any, len(updates))
+	for key, value := range updates {
+		changed := true
+		switch key {
+		case "title":
+			if v, ok := value.(string); ok {
+				changed = v != strings.TrimSpace(task.Title)
+			}
+		case "description":
+			if v, ok := value.(string); ok {
+				changed = v != task.Description
+			}
+		case "requirements":
+			if v, ok := value.(string); ok {
+				changed = v != task.Requirements
+			}
+		case "learning_link":
+			if v, ok := value.(string); ok {
+				changed = v != strings.TrimSpace(task.LearningLink)
+			}
+		case "allow_public":
+			if v, ok := value.(bool); ok {
+				changed = v != task.AllowPublic
+			}
+		case "allow_late_submission":
+			if v, ok := value.(bool); ok {
+				changed = v != task.AllowLateSubmission
+			}
+		case "status":
+			if v, ok := value.(int8); ok {
+				changed = v != task.Status
+			}
+		}
+		if changed {
+			effective[key] = value
+		}
+	}
+	return effective
 }
 
 // UpdateActivity 批量修改活动任务的安全字段；关闭公开时整组撤销。
@@ -315,6 +376,16 @@ func (s *TaskService) UpdateActivity(
 	if req.Description != nil {
 		updates["description"] = strings.TrimSpace(*req.Description)
 	}
+	if req.Requirements != nil {
+		if err := validateTaskRequirements(*req.Requirements); err != nil {
+			return nil, err
+		}
+		requirementsJSON, err := json.Marshal(*req.Requirements)
+		if err != nil {
+			return nil, err
+		}
+		updates["requirements"] = string(requirementsJSON)
+	}
 	if req.LearningLink != nil {
 		// 空串按「未提供」处理，与单任务编辑同口径：学习关联必填，不能被清空。
 		if v := strings.TrimSpace(*req.LearningLink); v != "" {
@@ -323,6 +394,9 @@ func (s *TaskService) UpdateActivity(
 	}
 	if req.AllowPublic != nil {
 		updates["allow_public"] = *req.AllowPublic
+	}
+	if req.AllowLateSubmission != nil {
+		updates["allow_late_submission"] = *req.AllowLateSubmission
 	}
 	if req.Status != nil {
 		// status 不是结构字段（C-1 裁定），而且它是活动**唯一**的结束路径：
@@ -345,12 +419,13 @@ func (s *TaskService) UpdateActivity(
 			return ErrTaskActivityNotFound
 		}
 		for _, t := range tasks {
-			if len(updates) > 0 {
+			taskUpdates := activityTaskUpdates(t, updates)
+			if len(taskUpdates) > 0 {
 				// assertTaskEditable 在这里是一条不变量声明：活动批量编辑只带安全字段，
 				// 将来若有人往 updates 里加结构字段，有提交的任务会先被挡下。
 				// status 单独摘出：批量结束不能被「有提交后的结构锁」挡住（与管理端单任务同口径）。
-				structural := make(map[string]any, len(updates))
-				for k, v := range updates {
+				structural := make(map[string]any, len(taskUpdates))
+				for k, v := range taskUpdates {
 					if k != "status" {
 						structural[k] = v
 					}
@@ -359,7 +434,7 @@ func (s *TaskService) UpdateActivity(
 					return err
 				}
 				if err := tx.Model(&domain.ParentTask{}).Where("id = ?", t.ID).
-					Updates(updates).Error; err != nil {
+					Updates(taskUpdates).Error; err != nil {
 					return err
 				}
 			}

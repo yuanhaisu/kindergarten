@@ -12,6 +12,7 @@ import (
 	"kindergarten-server/internal/middleware"
 	"kindergarten-server/internal/service"
 	"kindergarten-server/pkg/log"
+	"kindergarten-server/pkg/pagination"
 	"kindergarten-server/pkg/response"
 )
 
@@ -41,6 +42,27 @@ func teacherPortalPage(c *gin.Context) (int, int) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
 	return page, pageSize
+}
+
+func teacherTaskCheckinHistoryPage(c *gin.Context) (int, int) {
+	page, pageSize := teacherPortalPage(c)
+	const maxPageSize = 50
+	if pageSize > maxPageSize {
+		pageSize = maxPageSize
+	}
+	return page, pageSize
+}
+
+// filter 存在时优先于旧 status；空 filter 也明确表示全部，不能回退到旧参数。
+func teacherTaskListFilter(c *gin.Context) string {
+	if _, ok := c.Request.URL.Query()["filter"]; ok {
+		return c.Query("filter")
+	}
+	return c.Query("status")
+}
+
+func teacherTaskListRecordOnly(c *gin.Context) bool {
+	return strings.EqualFold(strings.TrimSpace(c.Query("record_only")), "true")
 }
 
 func teacherPortalErr(c *gin.Context, err error, fallback string) {
@@ -92,13 +114,13 @@ func teacherPortalErr(c *gin.Context, err error, fallback string) {
 	case errors.Is(err, service.ErrTaskActivityDeleteForbidden):
 		response.ErrValidation(c, "活动任务不能单独删除，请让管理员删除整个活动")
 	case errors.Is(err, service.ErrTaskActivityEditForbidden):
-		response.ErrValidation(c, "活动任务只能修改标题、说明、学习关联与公开开关，请让管理员整组编辑")
+		response.ErrValidation(c, "活动任务只能修改标题、说明、提交要求、学习关联与公开开关，请让管理员整组编辑")
 	case errors.Is(err, service.ErrTaskPublicStateConflict):
 		response.ErrConflict(c, "该提交当前不在待审核状态，请让家长重新申请")
 	case errors.Is(err, service.ErrTeacherRitualMediaType):
 		response.ErrValidation(c, "语音回应必须使用音频文件")
 	case errors.Is(err, service.ErrTaskStructuralLocked):
-		response.ErrValidation(c, "任务已有提交，只能修改标题、说明、学习关联与公开开关")
+		response.ErrValidation(c, "任务已有提交，只能修改说明、提交要求、公开开关与补交开关")
 	case errors.Is(err, service.ErrTaskBusy):
 		response.ErrUnavailable(c, "操作冲突，请稍后重试")
 	default:
@@ -1144,8 +1166,10 @@ func (h *Handler) TeacherListTasks(c *gin.Context) {
 		return
 	}
 	page, pageSize := teacherPortalPage(c)
-	// status=active|ended；缺省或其它值 = 全部（服务层收敛，Handler 不做 422）。
-	data, err := h.teacherPortalSvc.ListTasksFiltered(c.Request.Context(), tc, page, pageSize, c.Query("status"))
+	// filter=all|active|pending|todo|ended|completed；旧 status=active|ended 仍兼容。
+	// record_only=true 供 C5 A 页面隐藏 legacy，默认 false 保持旧客户端行为。
+	data, err := h.teacherPortalSvc.ListTasksFiltered(c.Request.Context(), tc, page, pageSize,
+		teacherTaskListFilter(c), teacherTaskListRecordOnly(c))
 	if err != nil {
 		teacherPortalErr(c, err, "获取亲子任务失败")
 		return
@@ -1180,7 +1204,7 @@ func (h *Handler) TeacherUpdateTask(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var req service.TeacherTaskInput
+	var req service.UpdateTeacherTaskInput
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.ErrValidation(c, err.Error())
 		return
@@ -1264,6 +1288,24 @@ func (h *Handler) TeacherGetTask(c *gin.Context) {
 	response.OK(c, data)
 }
 
+// TeacherGetTaskDetail 在一次一致性读中返回任务、统计与提交队列。
+func (h *Handler) TeacherGetTaskDetail(c *gin.Context) {
+	tc, ok := h.teacherPortalContext(c)
+	if !ok {
+		return
+	}
+	id, ok := teacherPortalID(c)
+	if !ok {
+		return
+	}
+	data, err := h.teacherPortalSvc.TaskDetail(c.Request.Context(), tc, id, c.Query("status"))
+	if err != nil {
+		teacherPortalErr(c, err, "获取任务详情失败")
+		return
+	}
+	response.OK(c, data)
+}
+
 // TeacherGetTaskShareCard 生成家长端任务小程序码（5.4）。
 // 必须用家长端凭据生成，否则家长扫码会进老师端。
 func (h *Handler) TeacherGetTaskShareCard(c *gin.Context) {
@@ -1339,6 +1381,45 @@ func (h *Handler) TeacherTaskCheckins(c *gin.Context) {
 	data, err := h.teacherPortalSvc.TaskCheckins(c.Request.Context(), tc, id, c.Query("status"))
 	if err != nil {
 		teacherPortalErr(c, err, "获取任务打卡失败")
+		return
+	}
+	response.OK(c, data)
+}
+
+func teacherTaskCheckinHistoryErr(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, service.ErrTeacherNotFound):
+		response.ErrNotFound(c, "提交或任务不存在")
+	case errors.Is(err, service.ErrTeacherForbidden):
+		response.ErrForbidden(c, "无权查看该提交历史")
+	case errors.Is(err, service.ErrTeacherInvalidParams):
+		response.ErrValidation(c, "请求参数无效")
+	default:
+		log.L(c.Request.Context()).Error("teacher task checkin history read failed", "err", err)
+		response.ErrInternal(c, "获取提交历史失败")
+	}
+}
+
+func (h *Handler) TeacherTaskCheckinHistory(c *gin.Context) {
+	tc, ok := h.teacherPortalContext(c)
+	if !ok {
+		return
+	}
+	taskID, ok := teacherPortalID(c)
+	if !ok {
+		return
+	}
+	checkinID, err := strconv.ParseUint(c.Param("checkin_id"), 10, 64)
+	if err != nil || checkinID == 0 {
+		response.ErrValidation(c, "无效的提交 ID")
+		return
+	}
+	page, pageSize := teacherTaskCheckinHistoryPage(c)
+	data, err := h.teacherPortalSvc.ListCheckinRevisionHistory(c.Request.Context(), tc, taskID, checkinID, pagination.Query{
+		Page: page, PageSize: pageSize,
+	})
+	if err != nil {
+		teacherTaskCheckinHistoryErr(c, err)
 		return
 	}
 	response.OK(c, data)

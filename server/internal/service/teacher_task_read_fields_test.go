@@ -205,13 +205,14 @@ func TestTeacherUpdateTask_StructuralLockReturnsSpecificError(t *testing.T) {
 	// 夹具默认 class_star + 空 scope/goal，这种组合在 CreateTask 里会被拒绝；
 	// 这里先改成合法的「贴纸 + 任务罐 + 目标 0」，否则更新会先撞仪式校验而不是结构锁。
 	f.task.RecognitionRitual = domain.TaskRitualSticker
+	f.task.LearningLink = "B1学习关联"
 	f.task.StarScope = domain.TaskStarScopeTask
 	f.task.StarGoal = 0
 	require.NoError(t, f.db.Save(&f.task).Error)
 
 	base := TeacherTaskInput{
 		Title:             f.task.Title,
-		LearningLink:      "新的学习关联",
+		LearningLink:      f.task.LearningLink,
 		TargetStudentID:   f.task.TargetStudentID,
 		Frequency:         string(f.task.Frequency),
 		StartDate:         f.task.StartDate.Format("2006-01-02"),
@@ -225,9 +226,14 @@ func TestTeacherUpdateTask_StructuralLockReturnsSpecificError(t *testing.T) {
 	// 夹具里已经有两条提交；改频率就是结构变更。
 	locked := base
 	locked.Frequency = string(domain.TaskFrequencyWeekly)
-	err := f.svcT.UpdateTask(ctx, f.tc, f.task.ID, locked)
+	err := f.svcT.UpdateTask(ctx, f.tc, f.task.ID, legacyTeacherUpdateInput(locked))
 	assert.ErrorIs(t, err, ErrTaskStructuralLocked)
 
-	// 只改安全字段应成功。
-	require.NoError(t, f.svcT.UpdateTask(ctx, f.tc, f.task.ID, base))
+	// 只改安全字段应成功；标题与学习关联保持不变。
+	description := "有提交后更新说明"
+	base.Description = &description
+	require.NoError(t, f.svcT.UpdateTask(ctx, f.tc, f.task.ID, legacyTeacherUpdateInput(base)))
+	var updated domain.ParentTask
+	require.NoError(t, f.db.First(&updated, f.task.ID).Error)
+	assert.Equal(t, description, updated.Description)
 }

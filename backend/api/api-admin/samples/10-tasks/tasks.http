@@ -19,9 +19,11 @@ Content-Type: application/json
 {
   "title": "每日阅读10分钟",
   "description": "测试",
+  "requirements": ["记录一句话", "上传一张阅读照片"],
   "class_id": 1,
+  "learning_link": "延续班级阅读主题",
   "frequency": "daily",
   "start_date": "2026-04-01",
   "end_date": "2026-04-30",
-  "points": 5
+  "allow_late_submission": false
 }

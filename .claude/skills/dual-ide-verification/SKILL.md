@@ -43,7 +43,7 @@ description: >
 
 1. 第二个微信号加为老师端小程序开发者
    [mp.weixin.qq.com](https://mp.weixin.qq.com) → 成员管理 → 开发者
-   （老师端 AppID `wxbfb5f81a87f73a61`，个人主体；家长端 `wxdf989efff8796c53` 留给主账号）
+   （老师端 AppID `wxdeb4de82650bc2a9`，非个人主体；家长端 `wxdf989efff8796c53` 留给主账号）
 2. 两个实例各自登录过对应微信号（首次会弹二维码，用对应微信号扫）
 
 ## 启动流程

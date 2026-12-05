@@ -11,6 +11,10 @@ export function fetchTeacherTask(id, options = {}) {
   return requestWithAuth({ url: `/teacher/tasks/${id}`, method: "GET", ...options })
 }
 
+export function fetchTeacherTaskDetail(id, params = {}, options = {}) {
+  return requestWithAuth({ url: `/teacher/tasks/${id}/detail`, method: "GET", data: params, ...options })
+}
+
 export function createTeacherTask(data, options = {}) {
   return requestWithAuth({ url: "/teacher/tasks", method: "POST", data, ...options })
 }
@@ -29,6 +33,15 @@ export function fetchTeacherTaskStats(id, options = {}) {
 
 export function fetchTeacherTaskCheckins(id, params = {}, options = {}) {
   return requestWithAuth({ url: `/teacher/tasks/${id}/checkins`, method: "GET", data: params, ...options })
+}
+
+export function fetchTeacherTaskCheckinHistory(taskId, checkinId, params = {}, options = {}) {
+  return requestWithAuth({
+    url: `/teacher/tasks/${taskId}/checkins/${checkinId}/history`,
+    method: "GET",
+    data: params,
+    ...options
+  })
 }
 
 export function respondTeacherTask(taskId, checkinId, data, options = {}) {

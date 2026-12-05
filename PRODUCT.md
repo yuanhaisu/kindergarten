@@ -57,7 +57,7 @@ web
 **硬约束**
 - **多租户**：所有业务表带 `kindergarten_id`，跨园所数据必须隔离
 - **儿童隐私**：儿童照片仅对授权家长可见、不对外公开；数据加密传输与存储；符合个人信息保护相关法规
-- **小程序平台限制**：老师端是**个人主体** AppID（`wxbfb5f81a87f73a61`）——不支持 `<web-view>`（内嵌网页白屏）、拿不到 unionid；家长端是非个人主体（`wxdf989efff8796c53`），`getPhoneNumber` 只在家长端可用
+- **小程序主体**：老师端 `wxdeb4de82650bc2a9` 与家长端 `wxdf989efff8796c53` 均为非个人主体；老师端原个人号的 `<web-view>` / unionid 限制已解除，跨端身份仍按 `app_id + open_id` 隔离，同人关联按手机号 / unionid（可用时）处理
 - **两端 openid 不同**：AppID 不同导致同一自然人是两条 User，靠 unionid / 手机号关联
 - **设计 token 系统**：颜色/圆角/阴影/间距/字号必须走 `shared-design-tokens/tokens.json`，禁止硬编码
 - **API 契约先行**：`backend/api/` 是接口形状的唯一真相源

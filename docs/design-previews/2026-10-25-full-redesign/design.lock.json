@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "908272098da429428e2fd8c9b81d806708465980abcefa8f6550c755f8cb5909",
-  "supportReviewedAt": "2026-12-02",
-  "supportReason": "PR #274 review: photo 仅渲染 HTTPS URL，审核态标签消费 review_status_label",
+  "supportHash": "4a2105ebc009e403f0c8e66674c965982761cb56f4f708f7e4d92cf055816a76",
+  "supportReviewedAt": "2026-12-05",
+  "supportReason": "C5 final review fix: 任务 utils/api 与共享组件同步，已复核页面影响",
   "pages": {
     "parent/01-home": {
       "source": "parent/src/pages/index/index.vue",
@@ -161,22 +161,23 @@
     },
     "parent/17-tasks-index": {
       "source": "parent/src/pages/tasks/index.vue",
-      "sha256": "ac567318e74ade5da9ae3d78fa2336dd73874739925ab8b4d10561a4c8bc439c",
-      "depsSha": "cb56fd795c23f6a6c9d50dcf964cf21a4edff1c74aebf5d1c20546cbf90ca68d",
+      "sha256": "19b70b339ff292e7f490e3f8f874008f143b53e161d0878f140a2dc80b4a3192",
+      "depsSha": "311fe1f2ec22bd687036eaeb7cfc1e52c2abb9d1aba7b456ba29ccd6f3b10bfa",
       "title": "亲子任务",
       "tabbar": false,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "dfcb18b"
+      "reviewedAt": "2026-12-05",
+      "codeCommit": "8f77e037-dirty",
+      "reason": "C5 P1：任务列表触底分页，追加 page 2 并覆盖重试与结束态"
     },
     "parent/18-tasks-detail": {
       "source": "parent/src/pages/tasks/detail.vue",
-      "sha256": "aae1765bd305fc902a24f0bf099f00343172fe71a5a73ada7aff9600891f5626",
-      "depsSha": "5485fd2be3bdf5e338545cb873332b13293be2f97ecf65d0b67be3f7a6b763ec",
-      "title": "任务详情",
+      "sha256": "94cff1b691d5fcd17fa034a39a4203dd0000ea3521fa9f11ab89215ac8afa33e",
+      "depsSha": "d89681cc1c77dd178d3345e125bbfc68d125ce0e1805e3a6d320de4d4b3fe9bc",
+      "title": "亲子任务",
       "tabbar": false,
-      "reviewedAt": "2026-11-21",
-      "codeCommit": "dfcb18b",
-      "reason": "#176 统一 scene 解析到 utils/scene.mjs，taskScene.js 改为再导出，任务码行为不变"
+      "reviewedAt": "2026-12-05",
+      "codeCommit": "d6f29657-dirty",
+      "reason": "C5-T6c P2: same-child refresh keeps upload generation and form writeback"
     },
     "parent/19-tasks-wall": {
       "source": "parent/src/pages/tasks/wall.vue",
@@ -367,21 +368,33 @@
     },
     "teacher/09-tasks-index": {
       "source": "teacher/src/pages/tasks/index.vue",
-      "sha256": "702c52f90015eeebc4b862dacfe055fc4f716cbbfe85cfafd9db6e8209273147",
-      "depsSha": "5d741331eaeca869859087a2b6ecde986dafc93a75767d065727e458ff24f7b9",
+      "sha256": "5ff48de8d2449ba37b2d705e92e2b1a756dc70aba94ced1ab8518ef83e5e02ad",
+      "depsSha": "bc5ca9480b3f9ceaea096dda5e508f73084584f03c6c448fe6c678cfab3a492b",
       "title": "亲子任务",
       "tabbar": false,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "eab4a55"
+      "reviewedAt": "2026-12-04",
+      "codeCommit": "de841d6b-dirty",
+      "reason": "C5-T6b review fix: RR stats snapshot and Shanghai business date"
     },
     "teacher/10-tasks-detail": {
       "source": "teacher/src/pages/tasks/detail.vue",
-      "sha256": "1014929d3853c5b22409a47bab0fec57e0cc213f9f8767ef3e45700be617e847",
-      "depsSha": "8e0506ad61e4969af2c5618671d7489ec3d4aa12657cfd519a5dff5d9808229a",
+      "sha256": "f56f2badb516406956cee906848ad853bfa72e005a1df87a8776e374ec661a53",
+      "depsSha": "4e40c9dcdc3b562f24c8caa2feabaca119e91556de3ece920371660eaed3cfb3",
       "title": "任务回应",
       "tabbar": false,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "dfcb18b"
+      "reviewedAt": "2026-12-05",
+      "codeCommit": "c88903a5-dirty",
+      "reason": "C5 final review fix: 移除 combined detail 遗留统计重试分支"
+    },
+    "teacher/10a-tasks-create": {
+      "source": "teacher/src/pages/tasks/create.vue",
+      "sha256": "0ab130509587c40b2aef86247284d68a79418439cbedbe8f9c6c0aa94b5ffbce",
+      "depsSha": "9c8538a33c3d0f50808e14fe6c1f68a329ec024455415b8d97a5ceb170e4d004",
+      "title": "新建任务",
+      "tabbar": false,
+      "reviewedAt": "2026-12-05",
+      "codeCommit": "c3237876-dirty",
+      "reason": "C5 final review fix: 创建/编辑补交开关与锁定态安全字段"
     },
     "teacher/11-calendar-index": {
       "source": "teacher/src/pages/calendar/index.vue",

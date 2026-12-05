@@ -1,0 +1,273 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { compileScript, compileTemplate, parse } from "@vue/compiler-sfc"
+import * as vue from "vue"
+import { renderToString } from "@vue/server-renderer"
+
+import {
+  canSubmitTaskForm,
+  isRecordTask,
+  lockedFieldsForTask,
+  taskCreatePayload,
+  taskEditPayload
+} from "../src/utils/task-record.mjs"
+import { FREQ_OPTIONS, freqLabel } from "../src/utils/tasks.js"
+import { addDays, formatDateLabel, shanghaiTodayKey } from "../src/utils/time.js"
+
+const vueBindings = Object.fromEntries(
+  Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
+)
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const CREATE_FILE = join(HERE, "../src/pages/tasks/create.vue")
+const { descriptor } = parse(readFileSync(CREATE_FILE, "utf8"), { filename: CREATE_FILE })
+const compiledScript = compileScript(descriptor, { id: "task-create-roster-test" })
+const compiledCreate = compiledScript.content
+  .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+  .replace("export default", "return")
+const templateSource = compileTemplate({
+  source: descriptor.template.content,
+  filename: CREATE_FILE,
+  id: "task-create-roster-test",
+  compilerOptions: { bindingMetadata: compiledScript.bindings }
+}).code
+const templateBindings = { ...vueBindings }
+const templateImport = templateSource.match(/^import\s*\{([^}]*)\}\s*from\s*["']vue["']/m)
+for (const specifier of templateImport?.[1].split(",") || []) {
+  const [imported, local] = specifier.trim().split(/\s+as\s+/)
+  if (imported) templateBindings[local || imported] = vueBindings[imported]
+}
+const compiledTemplate = templateSource
+  .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+  .replace("export function render", "return function render")
+
+const recordTask = {
+  id: 123,
+  recognition_ritual: "sticker",
+  allow_public: false,
+  star_scope: "task",
+  star_goal: 0,
+  title: "个别任务",
+  description: "",
+  requirements: ["记录"],
+  learning_link: "学习关系",
+  target_student_id: 9,
+  target_student: { id: 9, name: "历史目标" },
+  frequency: "once",
+  start_date: "2026-12-01",
+  end_date: "2026-12-10",
+  allow_late_submission: false,
+  activity_id: ""
+}
+
+function deferred() {
+  let resolve
+  let reject
+  const promise = new Promise((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+const flush = () => new Promise((resolve) => setImmediate(resolve))
+
+function createCreateHarness(t, { fetchTeacherClassStudents, createTeacherTask, updateTeacherTask, fetchTeacherTaskDetail }) {
+  let loadHandler
+  const previousUni = globalThis.uni
+  globalThis.uni = {
+    setNavigationBarTitle() {},
+    showToast() {},
+    pageScrollTo() {},
+    previewImage() {},
+    navigateTo() {},
+    navigateBack() {},
+    reLaunch() {},
+    getStorageSync() { return "" },
+    setStorageSync() {},
+    removeStorageSync() {}
+  }
+  t.after(() => {
+    if (previousUni === undefined) delete globalThis.uni
+    else globalThis.uni = previousUni
+  })
+
+  const PageShell = {
+    render() {
+      return vue.h("main", [this.$slots.default?.(), this.$slots.bottom?.()])
+    }
+  }
+  const bindings = {
+    ...vueBindings,
+    onLoad(handler) { loadHandler = handler },
+    createTeacherTask: createTeacherTask || (async () => ({ data: { id: 123 } })),
+    updateTeacherTask: updateTeacherTask || (async () => ({ data: { id: 123 } })),
+    fetchTeacherTaskDetail: fetchTeacherTaskDetail || (async () => ({
+      data: { task: structuredClone(recordTask), stats: { submission_history_count: 0 }, checkins: { list: [] } }
+    })),
+    fetchTaskShareCard: async () => ({}),
+    fetchTeacherClassInfo: async () => ({ data: { name: "测试班", parent_count: 1 } }),
+    fetchTeacherClassStudents,
+    addDays,
+    formatDateLabel,
+    shanghaiTodayKey,
+    FREQ_OPTIONS,
+    freqLabel,
+    canSubmitTaskForm,
+    isRecordTask,
+    lockedFieldsForTask,
+    taskCreatePayload,
+    taskEditPayload,
+    saveTaskShareCard: async () => ({}),
+    PageShell
+  }
+  const component = new Function(...Object.keys(bindings), compiledCreate)(...Object.values(bindings))
+  const api = component.setup({}, { expose() {} })
+  const renderTemplate = new Function(...Object.keys(templateBindings), compiledTemplate)(...Object.values(templateBindings))
+  const render = async () => {
+    const app = vue.createSSRApp({ setup() { return api }, render: renderTemplate })
+    app.config.warnHandler = () => {}
+    return renderToString(app)
+  }
+  return { api, load: (options) => loadHandler(options), render }
+}
+
+test("学生名单慢加载时显示加载态，不误报历史目标已移除", async (t) => {
+  const students = deferred()
+  const { api, load, render } = createCreateHarness(t, {
+    fetchTeacherClassStudents: () => students.promise
+  })
+
+  load({ id: "123", from: "10" })
+  await flush()
+
+  assert.equal(api.loading.value, false)
+  assert.equal(api.studentsLoading.value, true)
+  assert.equal(api.preservesHistoricalTarget.value, false)
+  const html = await render()
+  assert.match(html, /学生名单加载中/)
+  assert.doesNotMatch(html, /原目标已不在当前名单/)
+
+  students.resolve({ data: { list: [{ student_id: 9, name: "历史目标" }] } })
+  await flush()
+
+  assert.equal(api.studentRosterState.value, "present")
+  assert.equal(api.preservesHistoricalTarget.value, false)
+  const readyHtml = await render()
+  assert.match(readyHtml, /仅该家长可见/)
+  assert.doesNotMatch(readyHtml, /学生名单加载中|原目标已不在当前名单/)
+})
+
+test("学生名单失败后重试成功，恢复真实目标校验", async (t) => {
+  t.mock.method(console, "error", () => {})
+  const firstLoad = deferred()
+  const retryLoad = deferred()
+  let calls = 0
+  const { api, load, render } = createCreateHarness(t, {
+    fetchTeacherClassStudents: () => ++calls === 1 ? firstLoad.promise : retryLoad.promise
+  })
+
+  load({ id: "123", from: "10" })
+  await flush()
+  firstLoad.reject(Object.assign(new Error("network"), { code: 50000 }))
+  await flush()
+
+  assert.equal(api.studentRosterState.value, "error")
+  assert.equal(api.preservesHistoricalTarget.value, false)
+  const failedHtml = await render()
+  assert.match(failedHtml, /学生名单加载失败，点击重试/)
+  assert.match(failedHtml, /学生名单尚未加载，请重试/)
+  assert.doesNotMatch(failedHtml, /原目标已不在当前名单/)
+
+  const retryPromise = api.loadStudents()
+  await flush()
+  assert.equal(api.studentRosterState.value, "loading")
+  assert.equal(api.preservesHistoricalTarget.value, false)
+  const retryLoadingHtml = await render()
+  assert.match(retryLoadingHtml, /学生名单加载中/)
+  assert.doesNotMatch(retryLoadingHtml, /学生名单加载失败|原目标已不在当前名单/)
+  retryLoad.resolve({ data: { list: [{ student_id: 8, name: "其他幼儿" }] } })
+  await retryPromise
+
+  assert.equal(api.studentsError.value, "")
+  assert.equal(api.studentRosterState.value, "missing")
+  assert.equal(api.preservesHistoricalTarget.value, true)
+  assert.equal(api.canSubmit.value, true)
+  const retriedHtml = await render()
+  assert.match(retriedHtml, /原目标已不在当前名单，保留时仍可保存/)
+  assert.doesNotMatch(retriedHtml, /学生名单加载中|学生名单尚未加载/)
+})
+
+test("名单加载成功但为空时显示空班级，不冒充目标缺失", async (t) => {
+  const { api, load, render } = createCreateHarness(t, {
+    fetchTeacherClassStudents: async () => ({ data: { list: [] } })
+  })
+
+  load({ id: "123", from: "10" })
+  await flush()
+
+  assert.equal(api.studentRosterState.value, "empty")
+  assert.equal(api.preservesHistoricalTarget.value, true)
+  const html = await render()
+  assert.match(html, /本班暂无在读幼儿，保留原目标仍可保存/)
+  assert.doesNotMatch(html, /原目标已不在当前名单/)
+})
+
+test("名单非空但目标不在其中时，才显示历史目标已移除", async (t) => {
+  const { api, load, render } = createCreateHarness(t, {
+    fetchTeacherClassStudents: async () => ({ data: { list: [{ student_id: 8, name: "其他幼儿" }] } })
+  })
+
+  load({ id: "123", from: "10" })
+  await flush()
+
+  assert.equal(api.studentRosterState.value, "missing")
+  assert.equal(api.preservesHistoricalTarget.value, true)
+  const html = await render()
+  assert.match(html, /原目标已不在当前名单，保留时仍可保存/)
+  assert.doesNotMatch(html, /本班暂无在读幼儿/)
+})
+
+test("创建页补交开关进入真实提交载荷", async (t) => {
+  let payload
+  const { api, load } = createCreateHarness(t, {
+    fetchTeacherClassStudents: async () => ({ data: { list: [] } }),
+    createTeacherTask: async (data) => {
+      payload = data
+      return { data: { id: 123 } }
+    }
+  })
+  load({ from: "09" })
+  api.form.value.title = "补交任务"
+  api.form.value.learning_link = "学习关系"
+  assert.equal(api.form.value.allow_late_submission, false)
+  api.toggleLateSubmission()
+  assert.equal(api.form.value.allow_late_submission, true)
+  await api.submitTask()
+  assert.equal(payload.allow_late_submission, true)
+})
+
+test("有提交的编辑页仍可切换并发送补交安全字段", async (t) => {
+  let payload
+  const { api, load } = createCreateHarness(t, {
+    fetchTeacherClassStudents: async () => ({ data: { list: [{ student_id: 9, name: "历史目标" }] } }),
+    fetchTeacherTaskDetail: async () => ({
+      data: { task: structuredClone(recordTask), stats: { submission_history_count: 2 }, checkins: { list: [] } }
+    }),
+    updateTeacherTask: async (_id, data) => {
+      payload = data
+      return { data: { id: 123 } }
+    }
+  })
+  load({ id: "123", from: "10" })
+  await flush()
+  assert.equal(api.structureLocked.value, true)
+  api.toggleLateSubmission()
+  await api.submitTask()
+  assert.equal(payload.allow_late_submission, true)
+  assert.equal(Object.hasOwn(payload, "title"), false)
+  assert.equal(Object.hasOwn(payload, "frequency"), false)
+})

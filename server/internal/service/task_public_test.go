@@ -68,58 +68,34 @@ func setupB2(t *testing.T) *b2Fixture {
 
 	clean := func() {
 		var taskIDs []uint64
-		if err := db.Unscoped().Model(&domain.ParentTask{}).
+		require.NoError(t, db.Unscoped().Model(&domain.ParentTask{}).
 			Where("kindergarten_id = ? OR class_id IN ?", testB2KG, []uint64{testB2Class, testB2ClassOther}).
-			Pluck("id", &taskIDs).Error; err != nil {
-			t.Logf("B2 夹具：查遗留任务失败: %v", err)
-		}
-		if len(taskIDs) > 0 {
-			var respIDs []uint64
-			if err := db.Unscoped().Model(&domain.TaskResponse{}).
-				Where("task_id IN ?", taskIDs).Pluck("id", &respIDs).Error; err != nil {
-				t.Logf("B2 夹具清理失败 responses(pluck): %v", err)
-			}
-			if len(respIDs) > 0 {
-				if err := db.Unscoped().Where("response_id IN ?", respIDs).
-					Delete(&domain.TaskResponseReaction{}).Error; err != nil {
-					t.Logf("B2 夹具清理失败 reactions: %v", err)
-				}
+			Pluck("id", &taskIDs).Error)
+		require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
+			if err := cleanupTaskFixtureRows(tx, taskIDs); err != nil {
+				return err
 			}
 			for _, step := range []struct {
 				name string
 				err  error
 			}{
-				{"supplements", db.Unscoped().Where("check_in_id IN (SELECT id FROM task_check_ins WHERE task_id IN ?)", taskIDs).Delete(&domain.TaskResponseSupplement{}).Error},
-				{"checkins", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskCheckIn{}).Error},
-				{"responses", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskResponse{}).Error},
-				{"states", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskCheckInState{}).Error},
-				{"read_marks", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskReadMark{}).Error},
-				{"tasks", db.Unscoped().Where("id IN ?", taskIDs).Delete(&domain.ParentTask{}).Error},
+				// 按外键方向：student_parents → students → classes → users → kindergartens。
+				// students 上有 fk_students_class、student_parents 上有 fk_student_parents_student
+				// （RESTRICT），顺序错了会静默留下整棵孤儿树，下次重跑全部撞键。
+				// 公开审核留痕也写 operation_logs：不清会让下一次测试读到上一轮的日志。
+				{"operation_logs", tx.Unscoped().Where("kindergarten_id = ?", testB2KG).Delete(&domain.OperationLog{}).Error},
+				{"student_parents", tx.Unscoped().Where("student_id IN ?", []uint64{testB2Student, testB2StudentPeer, testB2StudentOther}).Delete(&domain.StudentParent{}).Error},
+				{"students", tx.Unscoped().Where("id IN ?", []uint64{testB2Student, testB2StudentPeer, testB2StudentOther}).Delete(&domain.Student{}).Error},
+				{"classes", tx.Unscoped().Where("id IN ?", []uint64{testB2Class, testB2ClassOther}).Delete(&domain.Class{}).Error},
+				{"users", tx.Unscoped().Where("id IN ?", []uint64{testB2Teacher, testB2Parent, testB2ParentPeer, testB2ParentOther}).Delete(&domain.User{}).Error},
+				{"kindergarten", tx.Unscoped().Where("id = ?", testB2KG).Delete(&domain.Kindergarten{}).Error},
 			} {
 				if step.err != nil {
-					t.Logf("B2 夹具清理失败 %s: %v", step.name, step.err)
+					return fmt.Errorf("delete %s: %w", step.name, step.err)
 				}
 			}
-		}
-		for _, step := range []struct {
-			name string
-			err  error
-		}{
-			// 按外键方向：student_parents → students → classes → users → kindergartens。
-			// students 上有 fk_students_class、student_parents 上有 fk_student_parents_student
-			// （RESTRICT），顺序错了会静默留下整棵孤儿树，下次重跑全部撞键。
-			// 公开审核留痕也写 operation_logs：不清会让下一次测试读到上一轮的日志。
-			{"operation_logs", db.Unscoped().Where("kindergarten_id = ?", testB2KG).Delete(&domain.OperationLog{}).Error},
-			{"student_parents", db.Unscoped().Where("student_id IN ?", []uint64{testB2Student, testB2StudentPeer, testB2StudentOther}).Delete(&domain.StudentParent{}).Error},
-			{"students", db.Unscoped().Where("id IN ?", []uint64{testB2Student, testB2StudentPeer, testB2StudentOther}).Delete(&domain.Student{}).Error},
-			{"classes", db.Unscoped().Where("id IN ?", []uint64{testB2Class, testB2ClassOther}).Delete(&domain.Class{}).Error},
-			{"users", db.Unscoped().Where("id IN ?", []uint64{testB2Teacher, testB2Parent, testB2ParentPeer, testB2ParentOther}).Delete(&domain.User{}).Error},
-			{"kindergarten", db.Unscoped().Where("id = ?", testB2KG).Delete(&domain.Kindergarten{}).Error},
-		} {
-			if step.err != nil {
-				t.Logf("B2 夹具清理失败 %s: %v", step.name, step.err)
-			}
-		}
+			return nil
+		}), "B2 夹具清理失败")
 	}
 	clean()
 	t.Cleanup(clean)
@@ -852,16 +828,19 @@ func TestPublicWallHidesWhenTaskReassignedToOtherClass(t *testing.T) {
 // 否则「从未申请」会被洗成「已撤回」，且撤回时间随每次无关编辑漂移。
 func TestEditingNonPublicTaskDoesNotStampRevokedAt(t *testing.T) {
 	f := setupB2(t)
+	f.taskNoPub.LearningLink = "B2学习关联"
+	require.NoError(t, f.db.Save(&f.taskNoPub).Error)
 	c := f.checkin(t, &f.taskNoPub, testB2Student, testB2Parent)
 	require.Nil(t, f.reload(t, c.ID).PublicRevokedAt)
 
-	require.NoError(t, f.svcT.UpdateTask(context.Background(), f.tc, f.taskNoPub.ID, TeacherTaskInput{
-		Title: "B2改名任务", LearningLink: "B2学习关联",
-	}))
+	description := "编辑不公开任务"
+	require.NoError(t, f.svcT.UpdateTask(context.Background(), f.tc, f.taskNoPub.ID, legacyTeacherUpdateInput(TeacherTaskInput{
+		Title: f.taskNoPub.Title, LearningLink: f.taskNoPub.LearningLink, Description: &description,
+	})))
 
 	var updated domain.ParentTask
 	require.NoError(t, f.db.First(&updated, f.taskNoPub.ID).Error)
-	assert.Equal(t, "B2改名任务", updated.Title, "编辑必须真的落库，否则本测试证明不了什么")
+	assert.Equal(t, description, updated.Description, "编辑必须真的落库，否则本测试证明不了什么")
 
 	row := f.reload(t, c.ID)
 	assert.Nil(t, row.PublicRevokedAt, "从未申请的提交不该被盖上撤回时间")
@@ -874,22 +853,25 @@ func TestEditingNonPublicTaskDoesNotStampRevokedAt(t *testing.T) {
 //	这里守的是「已经撤回过的行」不被反复覆盖。）
 func TestEditingTaskDoesNotRefreshRevokedAt(t *testing.T) {
 	f := setupB2(t)
+	f.taskPub.LearningLink = "B2学习关联"
+	require.NoError(t, f.db.Save(&f.taskPub).Error)
 	c := f.checkin(t, &f.taskPub, testB2Student, testB2Parent)
 	f.requestAndApprove(t, &f.taskPub, c.ID)
 
-	require.NoError(t, f.svcT.UpdateTask(context.Background(), f.tc, f.taskPub.ID, TeacherTaskInput{
-		Title: f.taskPub.Title, LearningLink: "B2学习关联", AllowPublic: ptrTo(false),
-	}))
+	require.NoError(t, f.svcT.UpdateTask(context.Background(), f.tc, f.taskPub.ID, legacyTeacherUpdateInput(TeacherTaskInput{
+		Title: f.taskPub.Title, LearningLink: f.taskPub.LearningLink, AllowPublic: ptrTo(false),
+	})))
 	require.NotNil(t, f.reload(t, c.ID).PublicRevokedAt)
 
 	pinned := time.Date(2026, 1, 2, 3, 4, 5, 0, shanghaiLoc())
 	require.NoError(t, f.db.Model(&domain.TaskCheckIn{}).Where("id = ?", c.ID).
 		Update("public_revoked_at", pinned).Error)
 
-	// 任务此时已经不公开，再改标题不该再走一遍撤销。
-	require.NoError(t, f.svcT.UpdateTask(context.Background(), f.tc, f.taskPub.ID, TeacherTaskInput{
-		Title: "B2再次改名", LearningLink: "B2学习关联",
-	}))
+	// 任务此时已经不公开，再改说明不该再走一遍撤销。
+	description := "与公开无关的说明修改"
+	require.NoError(t, f.svcT.UpdateTask(context.Background(), f.tc, f.taskPub.ID, legacyTeacherUpdateInput(TeacherTaskInput{
+		Title: f.taskPub.Title, LearningLink: f.taskPub.LearningLink, Description: &description,
+	})))
 
 	got := f.reload(t, c.ID).PublicRevokedAt
 	require.NotNil(t, got)
@@ -1023,15 +1005,17 @@ func TestTeacherApproveAfterParentCancelConflicts(t *testing.T) {
 // 关闭公开开关必须走真实编辑路径把内容撤下（spec 0143）。
 func TestTeacherUpdateTaskClosingPublicRevokes(t *testing.T) {
 	f := setupB2(t)
+	f.taskPub.LearningLink = "B2学习关联"
+	require.NoError(t, f.db.Save(&f.taskPub).Error)
 	c := f.checkin(t, &f.taskPub, testB2Student, testB2Parent)
 	// 同任务、另一家的提交：从未申请过公开，关闭开关时不该被盖上撤回时间。
 	peer := f.checkin(t, &f.taskPub, testB2StudentPeer, testB2ParentPeer)
 	f.requestAndApprove(t, &f.taskPub, c.ID)
 	require.Contains(t, f.wallIDs(t, f.pcPeer), c.ID)
 
-	require.NoError(t, f.svcT.UpdateTask(context.Background(), f.tc, f.taskPub.ID, TeacherTaskInput{
-		Title: f.taskPub.Title, LearningLink: "B2学习关联", AllowPublic: ptrTo(false),
-	}))
+	require.NoError(t, f.svcT.UpdateTask(context.Background(), f.tc, f.taskPub.ID, legacyTeacherUpdateInput(TeacherTaskInput{
+		Title: f.taskPub.Title, LearningLink: f.taskPub.LearningLink, AllowPublic: ptrTo(false),
+	})))
 
 	var updated domain.ParentTask
 	require.NoError(t, f.db.First(&updated, f.taskPub.ID).Error)

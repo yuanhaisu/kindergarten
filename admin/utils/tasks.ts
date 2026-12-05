@@ -1,5 +1,5 @@
 import type { ActivityTask, TaskDetail, TaskFrequency, TaskItem, TaskRitual, TaskStarScope } from '~/types/api'
-import type { TaskUpdateBody } from '~/api/tasks'
+import type { ActivityUpdateBody, TaskUpdateBody } from '~/api/tasks'
 
 /**
  * 任务模块的前端枚举与视图辅助。
@@ -190,6 +190,29 @@ export function buildTaskListRows(items: TaskItem[]): TaskListRow[] {
   })
 }
 
+export const ACTIVITY_STATUS_MIXED_MESSAGE =
+  '本活动各班级之间状态不一致（列表按「任一进行中即进行中」显示）；不改这里就保持原样，修改后对整组所有班级生效。'
+
+export function activityFormStateFromDetails(
+  details: Pick<TaskDetail, 'class_name' | 'status' | 'allow_public'>[],
+): {
+  classNames: string[]
+  statusMixed: boolean
+  /** 任一进行中即进行中；整组已结束才为 0 */
+  status: number
+  /** 整组全部公开才为 true */
+  allowPublic: boolean
+} {
+  const classNames = [...new Set(details.map((detail) => detail.class_name).filter(Boolean))]
+  const statusMixed = new Set(details.map((detail) => detail.status)).size > 1
+  return {
+    classNames,
+    statusMixed,
+    status: details.some((detail) => detail.status === 1) ? 1 : 0,
+    allowPublic: details.length > 0 && details.every((detail) => detail.allow_public),
+  }
+}
+
 /**
  * 独立任务（`activity_id` 为空）才有单条删除/单条编辑语义：
  * 活动任务的 DELETE 与 unsafe 单条编辑都会被后端 422，整组操作走 /admin/task-activities。
@@ -207,22 +230,33 @@ export function lockedFieldsForTask(opts: {
   submissionCount: number
 }): {
   structureLocked: boolean
+  /** 标题与学习关联：有提交后冻结；活动无提交时仍可编辑。 */
+  contentLocked: boolean
   /** 频率、日期、班级、个体目标、仪式、星星范围/目标 */
   lockReason: string
 } {
   if (opts.activityId) {
+    if (opts.submissionCount > 0) {
+      return {
+        structureLocked: true,
+        contentLocked: true,
+        lockReason: '活动已有提交，标题与学习关联已冻结；结构字段不可编辑，需重建活动。可改说明、提交要求、公开开关、补交开关与结束状态',
+      }
+    }
     return {
       structureLocked: true,
-      lockReason: '活动任务只能修改标题、说明、学习关联与公开开关，请使用活动编辑整组修改',
+      contentLocked: false,
+      lockReason: '活动结构字段不可编辑，需重建活动；标题、说明、提交要求、学习关联、公开开关与补交开关仍可修改',
     }
   }
   if (opts.submissionCount > 0) {
     return {
       structureLocked: true,
-      lockReason: '任务已有提交，只能修改标题、说明、学习关联与公开开关',
+      contentLocked: true,
+      lockReason: '任务已有提交，标题、学习关联与结构字段已冻结；可改说明、提交要求、公开开关与补交开关',
     }
   }
-  return { structureLocked: false, lockReason: '' }
+  return { structureLocked: false, contentLocked: false, lockReason: '' }
 }
 
 /** 编辑弹窗的字段快照（`current` 与 `baseline` 用同一形状，便于做差异判定） */
@@ -238,6 +272,8 @@ export interface TaskFormSnapshot {
   star_scope: TaskStarScope
   star_goal: number
   allow_public: boolean
+  requirements: string[]
+  allow_late_submission: boolean
   status: number
 }
 
@@ -262,8 +298,14 @@ export function taskFormSnapshotFromDetail(detail: TaskDetail): TaskFormSnapshot
     star_scope: detail.star_scope || 'task',
     star_goal: detail.star_goal,
     allow_public: detail.allow_public,
+    requirements: [...detail.requirements],
+    allow_late_submission: detail.allow_late_submission,
     status: detail.status,
   }
+}
+
+function sameStringArray(a: string[], b: string[]) {
+  return a.length === b.length && a.every((value, index) => value === b[index])
 }
 
 /**
@@ -272,7 +314,7 @@ export function taskFormSnapshotFromDetail(detail: TaskDetail): TaskFormSnapshot
  * 为什么必须做差异而不是整表单回传：
  * - 后端对指针字段是「缺省 = 保留原值」，`star_goal`/`target_student_id` 却是
  *   「出现非 null 就当作改动」（0 是合法业务值，分不清「回传」与「改成 0」）；
- * - **有提交的任务**由 `taskSafeEditableFields` 只放行 title/description/learning_link/allow_public，
+ * - **有提交的任务**由 `taskSafeEditableFields` 只放行 description/requirements/allow_public/allow_late_submission，
  *   回传任何一个结构键都会 422——包括「UI 把历史空仪式归一成 sticker」这种并非用户改动的差异。
  *
  * 因此 `baseline` 必须是**打开弹窗时归一后的表单快照**，而不是后端返回的原值。
@@ -292,6 +334,10 @@ export function buildTaskUpdateBody(
   }
   if (current.description !== baseline.description) body.description = current.description
   if (current.allow_public !== baseline.allow_public) body.allow_public = current.allow_public
+  if (!sameStringArray(current.requirements, baseline.requirements)) body.requirements = current.requirements
+  if (current.allow_late_submission !== baseline.allow_late_submission) {
+    body.allow_late_submission = current.allow_late_submission
+  }
   if (current.recognition_ritual !== baseline.recognition_ritual) {
     body.recognition_ritual = current.recognition_ritual
   }
@@ -301,6 +347,26 @@ export function buildTaskUpdateBody(
     body.star_goal = current.star_goal
   }
   // status 不受结构锁限制（后端把「结束任务」排除在结构字段之外），但活动任务必须整组改
+  if (current.status !== baseline.status) body.status = current.status
+  return body
+}
+
+/** 活动批量编辑只发送实际变化的安全字段，结构字段永远不出现在请求体里。 */
+export function buildActivityUpdateBody(
+  current: Pick<TaskFormSnapshot, 'title' | 'description' | 'learning_link' | 'allow_public' | 'requirements' | 'allow_late_submission' | 'status'>,
+  baseline: Pick<TaskFormSnapshot, 'title' | 'description' | 'learning_link' | 'allow_public' | 'requirements' | 'allow_late_submission' | 'status'>,
+): ActivityUpdateBody {
+  const body: ActivityUpdateBody = {}
+  const title = current.title.trim()
+  const learningLink = current.learning_link.trim()
+  if (title !== baseline.title.trim()) body.title = title
+  if (current.description !== baseline.description) body.description = current.description
+  if (learningLink !== baseline.learning_link.trim()) body.learning_link = learningLink
+  if (current.allow_public !== baseline.allow_public) body.allow_public = current.allow_public
+  if (!sameStringArray(current.requirements, baseline.requirements)) body.requirements = current.requirements
+  if (current.allow_late_submission !== baseline.allow_late_submission) {
+    body.allow_late_submission = current.allow_late_submission
+  }
   if (current.status !== baseline.status) body.status = current.status
   return body
 }

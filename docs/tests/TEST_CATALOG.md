@@ -852,14 +852,14 @@
 | TC-NEW-TSK-0118 | 只有主回应班级星星计入 | P0 | FUNC | ⏸ |
 | TC-NEW-TSK-0119 | 公开默认私密 | P0 | FUNC | ⚠️ 后端已验证（`task_public_test.go`：未申请时本家庭与其他家庭都看不到）；家长端 UI 待 10.3 |
 | TC-NEW-TSK-0120 | 申请后老师审核可见 | P0 | FUNC | ⚠️ 后端已验证（`task_public_test.go`：未勾确认 422、留痕 approved_by/at、批准后本班可见/跨班不可见）；老师端审核 UI 待 9.3 |
-| TC-NEW-TSK-0121 | 撤回与个体任务不可公开 | P0 | FUNC | ⚠️ 后端已验证（`task_public_test.go`：老师撤回与家长取消都清空确认/审核人/批准并写 revoked_at、立即不可见；个体任务申请与审核均 422）；UI 待 9.3/10.3 |
+| TC-NEW-TSK-0121 | 撤回与个体任务不可公开 | P0 | FUNC | ⚠️ 后端已验证（`task_public_test.go`：老师撤回与家长取消都清空确认/审核人/批准并写 revoked_at、立即不可见；个体任务申请与审核均 422；`TestTaskCheckinC5T4WithdrawnCannotRequestOrApprovePublic` / `TestTaskCheckinC5T4WithdrawnStaysOutOfPublicReads`：withdrawn 不能重新送审/批准，公开墙与管理端当前公开列表排除，历史保留且 public_visible=false，租户/孩子/班级边界不回退）；UI 待 9.3/10.3 |
 | TC-NEW-TSK-0122 | 提交不产生积分 | P0 | FUNC | ✅ |
 | TC-NEW-TSK-0123 | 任务契约与规则无积分 | P0 | FUNC | ✅ |
 | TC-NEW-TSK-0124 | 发布通知与 action_path | P0 | FUNC | ⚠️ 后端已验证（`task_notify_test.go`：班级按家长去重、同一家长两个孩子只收一条且深链取 id 最小的孩子、个体任务只通知目标家庭、action_path 带 student_id 且只允许内部 `/pages/`）；家长端消息跳转 UI 待 10.6 |
 | TC-NEW-TSK-0125 | 回应按家长聚合 | P0 | FUNC | ⚠️ 后端已验证（`task_notify_test.go`：一次汇总回应覆盖同一家长多条提交只发一条、`reference_id=response_id`、深链取第一个被覆盖的提交、补充回应不通知、通知失败不回滚回应）；家长端回应 UI 待 10.3 |
 | TC-NEW-TSK-0126 | 家长端小程序码 | P1 | FUNC | ⚠️ 部分验证：`wechat_test.go` 断言走家长端凭据并带 `code_env_version`、非法版本报错；`GenerateTaskShareCard` 有服务层实现。真机扫码（含体验版/开发版）待 12.6，老师端保存/转发 UI 待 9.5 |
 | TC-NEW-TSK-0127 | 多班活动创建 | P0 | FUNC | ⏸ |
-| TC-NEW-TSK-0128 | 参与与回应统计 | P0 | FUNC | ⏸ |
+| TC-NEW-TSK-0128 | 参与与回应统计 | P0 | FUNC | ✅ `TestTeacherTaskStatsParticipantVsSubmission` / `TestTaskCheckinC5T5WithdrawnLeavesCurrentQueuesAndStats` / `TestTaskCheckinC5T5ModifiedCountsOnceAndReresponseStartsClean` / `TestTaskCheckinC5T5StatsShareReadSnapshotOnWithdraw`：真实 MySQL 覆盖行数/去重人数、撤回排除、修改仍计一条、旧回应不计当前已回应；统计读取与并发撤回交错时仍返回同一 RR 快照 |
 | TC-NEW-TSK-0129 | 非法媒体被拒 | P0 | FUNC | ✅ |
 | TC-NEW-TSK-0130 | 删除任务级联 | P0 | FUNC | ✅ |
 | TC-NEW-TSK-0131 | 学习关联必填 | P0 | FUNC | ✅ |
@@ -871,13 +871,82 @@
 | TC-NEW-TSK-0137 | 班级星星罐目标独立于任务 | P0 | FUNC | ⏸ |
 | TC-NEW-TSK-0138 | 按活动批量编辑与统计 | P0 | FUNC | ⏸ |
 | TC-NEW-TSK-0139 | 多班活动事务与跨园所校验 | P0 | FUNC | ⏸ |
-| TC-NEW-TSK-0140 | 补充回应未读与读标记 | P1 | FUNC | ⚠️ 后端已验证（`task_notify_test.go`：首次未读、同秒 `>=` 不漏判、软删读标记复活、并发 upsert 不 500、多家长/多孩隔离、不可见/已结束任务 404）；家长端红点与打开清除 UI 待 10.2/10.3 |
+| TC-NEW-TSK-0140 | 补充回应未读与读标记 | P1 | FUNC | ⚠️ 后端已验证（`task_notify_test.go`：首次未读、同秒 `>=` 不漏判、软删读标记复活、并发 upsert 不 500、多家长/多孩隔离、不可见任务 404；C5-T4 起已结束任务也可清除未读）；家长端红点与打开清除 UI 待 10.2/10.3 |
 | TC-NEW-TSK-0141 | 独立任务不能自设活动分组 | P0 | FUNC | ⏸ |
 | TC-NEW-TSK-0142 | 有提交后结构字段只读 | P0 | FUNC | ✅ |
 | TC-NEW-TSK-0143 | 关闭任务公开开关 | P0 | FUNC | ⚠️ 后端已验证（`TestTeacherUpdateTaskClosingPublicRevokes` 走真实编辑路径：开关落库 false、申请/确认/批准/审核人清空、写撤回时间、墙上消失；从未申请的提交不被盖章；重开不恢复旧批准）；管理端 UI 待 11.1 |
 | TC-NEW-TSK-0144 | 跨班公开墙不可见 | P0 | FUNC | ⚠️ 后端已验证（`task_public_test.go`：两个班互相看不到对方公开内容；任务结束/关闭/软删后不展示）；家长端 UI 待 10.x |
 | TC-NEW-TSK-0145 | 更新为个体任务强制关闭公开 | P0 | FUNC | ⚠️ 部分验证：有提交后 `assertTaskEditable` 会直接拒绝改 `target_student_id`，所以「班级任务→个体任务」的转换路径当前**不可达**；已验证的是公开墙侧排除个体任务（即使残留 `allow_public=true` 也不展示，`TestPublicWallNeverShowsIndividualTask`） |
 | TC-NEW-TSK-0146 | 更新个体任务目标跨班被拒 | P0 | FUNC | ✅ |
+| TC-NEW-TSK-0147 | 补交开关全链字段与默认值 | P0 | FUNC | ✅ `task_c5_t1_test.go`：老师/管理端创建编辑、老师/家长/管理端列表详情、默认 false |
+| TC-NEW-TSK-0148 | 有效结束与补交规则一致 | P0 | FUNC | ✅ `task_c5_t1_test.go`：截止前/后、允许补交、个体/班级、上海午夜边界、管理端结束后拒绝；公开墙原行为不变 |
+| TC-NEW-TSK-0149 | 管理端结束优先于补交开关 | P0 | FUNC | ✅ `TestTaskC5T1AllowLateSubmissionRoundTrip`：复用既有状态更新结束，切换补交开关不重开 |
+| TC-NEW-TSK-0150 | 有提交后结构冻结与安全字段可改 | P0 | FUNC | ✅ `TestTaskC5T1TeacherEditFreeze` / `TestTaskC5T1AdminEditFreeze`：标题/学习关联/频率/日期/目标拒绝，说明/要求/公开/补交可改，软删提交不冻结 |
+| TC-NEW-TSK-0151 | 补交字段迁移与 CI 真库门禁 | P0 | FUNC | ✅ `00016` 本地真实 MySQL Up/Down/Up；CI 新增 `^TestTaskC5T1` selector，skip/零测试失败 |
+| TC-NEW-TSK-0152 | late daily/weekly 周期锚点跨端一致 | P0 | FUNC | ✅ `TestTaskC5T1LatePeriodAnchorAcrossEndpoints`：家长提交 date、家长当前周期、老师 period/pending 与周期汇总回应一致 |
+| TC-NEW-TSK-0153 | 管理端 requirements 省略保留/空数组清空 | P0 | FUNC | ✅ `TestTaskC5T1AdminRequirementsPointerSemantics`：提交前后均可改，空白项 422，结构字段仍冻结 |
+| TC-NEW-TSK-0154 | 老师结构编辑与家长首次提交竞态 | P0 | FUNC | ✅ `TestTaskC5T1TeacherStructuralEditRacesFirstSubmission`：真实 MySQL 行锁下首条提交落地后结构编辑必须拒绝 |
+| TC-NEW-TSK-0155 | 活动仅结束不误触结构冻结 | P0 | FUNC | ✅ `TestTaskC5T1ActivityEndIgnoresUnchangedStructure`：有提交 + 未变标题/学习关联 + status=0 可整组结束 |
+| TC-NEW-TSK-0156 | 老师更新契约最小安全字段 | P0 | FUNC | ✅ `TestTaskC5T1TeacherUpdateMinimalSafeFields` + HTTP binding：省略标题/学习关联/目标幼儿保留原值，显式 0 才改班级任务 |
+| TC-NEW-TSK-0157 | 管理端标题/学习关联锁定态 | P0 | FUNC | ✅ `lockedFieldsForTask`：独立任务有提交、活动有/无提交分别锁定并给出准确文案；模板输入框同步禁用 |
+| TC-NEW-TSK-0158 | 汇总回应锁内重算周期 | P0 | FUNC | ✅ `TestTaskC5T1BatchRespondRecomputesPeriodAfterTaskLock`：管理端结束与汇总回应并发时按锁后 end_date 周期处理 |
+| TC-NEW-TSK-0159 | once 截止后补交读侧一致 | P0 | FUNC | ✅ `TestTaskC5T1OnceLateSubmissionVisibleAcrossParentSurfaces`：家长列表/详情/首页不再误报待提交，老师 pending 可见 |
+| TC-NEW-TSK-0160 | 历史空白不误触结构冻结 | P0 | FUNC | ✅ `TestTaskC5T1AdminHistoricalWhitespaceDoesNotLockSafeUpdates`：已有提交时仅改说明/结束成功，标题/学习关联历史原值保留 |
+| TC-NEW-TSK-0161 | admin 任务类型与请求体字段同步 | P0 | Contract | ✅ `taskUpdateBody.test.ts`：创建/更新/活动体均支持 requirements 与 allow_late_submission，TaskItem/TaskDetail 返回双字段；管理端表单快照与差异请求体同步 |
+| TC-NEW-TSK-0162 | 个体任务历史目标失效不挡安全更新 | P0 | FUNC | ✅ `TestTaskC5T1TeacherMinimalUpdateAllowsInactiveHistoricalTarget`：已有提交 + 目标离园 + 省略 target_student_id，更新成功且目标不变 |
+| TC-NEW-TSK-0163 | 省略标题/学习关联不误触结构锁 | P0 | FUNC | ✅ `TestTaskC5T1TeacherOmittedTitleAndLinkPreserveHistoricalWhitespace` / admin 空 learning_link：已有提交时仅更新显式变化字段 |
+| TC-NEW-TSK-0164 | 老师更新锁冲突映射 503 | P0 | FUNC | ✅ `TestTaskC5T1TeacherUpdateMapsLockConflict`：真实 MySQL 1205 映射为 ErrTaskBusy |
+| TC-NEW-TSK-0165 | 活动整组状态跨页派生 | P0 | FUNC | ✅ `activityFormStateFromDetails`：整组班级、混合状态、初始状态与公开基线均来自 details |
+| TC-NEW-TSK-0166 | 管理端结束历史目标失效的个体补交任务 | P0 | FUNC | ✅ `TestTaskC5T1AdminEndIndividualLateTaskWithInactiveTarget`：已有提交 + 目标离园 + 省略 target_student_id + status=0 更新成功 |
+| TC-NEW-TSK-0167 | 活动混合状态文案覆盖整组 | P0 | FUNC | ✅ `ACTIVITY_STATUS_MIXED_MESSAGE`：明确本活动各班级状态不一致，修改对整组所有班级生效 |
+| TC-NEW-TSK-0168 | 首次提交写版本一与 submitted 历史 | P0 | FUNC | ✅ `TestTaskCheckinC5T2InitialSubmissionCreatesRevision`：真实 MySQL 验证 version=1、操作者/时间/内容与 submitted 事件同事务写入 |
+| TC-NEW-TSK-0169 | 家长/老师历史分页与升序 | P0 | FUNC | ✅ `TestTaskCheckinC5T2HistoryPagination`：total 与分页元数据正确，家长/老师复用同一历史形状 |
+| TC-NEW-TSK-0170 | 历史权限按园所/任务/孩子/角色收窄 | P0 | SEC | ✅ `TestTaskCheckinC5T2HistoryPermissionFiltering`：跨孩子、转班、跨园、别班老师与任务不匹配均拒绝 |
+| TC-NEW-TSK-0171 | 历史回应快照与当前补充隔离 | P0 | FUNC | ✅ `TestTaskCheckinC5T2ResponseSnapshotIsolation`：modified 历史保留旧主回应/旧补充；同毫秒旧补充按严格响应 id 边界排除，不混入新版本 |
+| TC-NEW-TSK-0172 | 历史不可覆盖 | P0 | FUNC | ✅ `TestTaskCheckinC5T2RevisionIsAppendOnly` / `TestTaskCheckinC5T2RevisionRejectsDeleteAndReplace`：MySQL 触发器拒绝 UPDATE/DELETE/REPLACE，原历史内容不变；`TestTaskCheckinC5T2ParentHardDeleteRejectsHistoryLoss`：直接硬删 checkin/task 被 RESTRICT 外键拒绝且历史保留；`TestTaskCheckinC5T2SoftDeleteKeepsRevision`：正常软删不级联历史 |
+| TC-NEW-TSK-0173 | 当前提交与历史同事务回滚 | P0 | FUNC | ✅ `TestTaskCheckinC5T2RevisionTransactionRollback`：事务失败后 version/content 与历史全部回滚 |
+| TC-NEW-TSK-0174 | 并发重复版本唯一 | P0 | FUNC | ✅ `TestTaskCheckinC5T2RevisionUniqueUnderConcurrency`：并发写同版本只留一条历史且不返回 5xx |
+| TC-NEW-TSK-0175 | 00017 干净库回填与 Up/Down | P0 | FUNC | ✅ `TestTaskCheckinC5T2MigrationBackfillAndDown`：存量 version=1/submitted、actor/event_at/response_id 与快照正确；同毫秒旧补充不混入回填；软删不回填；重复 Up 不写双历史 |
+| TC-NEW-TSK-0176 | 任务删除级联历史 | P0 | FUNC | ✅ `TestTaskCheckinC5T2TaskDeleteCascadesRevisions`：任务删除后 revision 硬删、提交保持软删 |
+| TC-NEW-TSK-0177 | 历史事件与快照语义校验 | P0 | FUNC | ✅ `TestTaskCheckinC5T2RevisionRejectsInvalidEventSnapshot`：submitted 携带旧回应、modified/withdrawn 在 ResponseID>0 且缺主回应或补充快照、未知事件均拒绝且不落库 |
+| TC-NEW-TSK-0178 | 账号合并迁移历史操作者 | P0 | SEC | ✅ `TestIdentityMerge_LeavesNoOrphanReferences` / `TestIdentityMerge_RollsBackWhenLaterStepFails`：actor_user_id 同事务迁移到正式账号，失败整体回滚，无 pending 孤儿引用 |
+| TC-NEW-TSK-0179 | C5 写接口仅记录型且 legacy POST 不变 | P0 | FUNC | ✅ `TestTaskCheckinC5T3RejectsPublicAndLegacyTasksWithoutChangingLegacyPost`：public/voice/class_star/class_scope 的改/撤/重交均 409；旧 POST 仍接受语音等内容 |
+| TC-NEW-TSK-0180 | 修改媒体三态与严格内容校验 | P0 | FUNC | ✅ `TestTaskCheckinC5T3UpdateMediaSemanticsAndStrictValidation` / `TestTaskCheckinC5T3RejectsPreservedLegacyAudioOnModifyAndResubmit`：省略保留/0 清空/正数替换；空提交、201 字（含空白绕过）、音频、非当前家长、错误 biz_type、软删媒体均 422 且不写历史；共同家长可保留原家长有效图片 |
+| TC-NEW-TSK-0181 | 修改版本冲突与旧回应转历史 | P0 | FUNC | ✅ `TestTaskCheckinC5T3UpdatePreservesMediaAndMovesResponseToHistory` / `TestTaskCheckinC5T3VersionAndEffectiveEndConflicts`：版本加一、response_id=0、首次日期不变、旧主/补充回应快照与真实 actor 同事务写入 |
+| TC-NEW-TSK-0182 | 撤回快照、幂等与 stale retry | P0 | FUNC | ✅ `TestTaskCheckinC5T3WithdrawSnapshotsResponseAndIsIdempotentAfterEnd` / `TestTaskCheckinC5T3ResubmitReusesRowAndRejectsStaleWithdraw`：首次撤回写快照/withdrawn_at/版本；结束后低版本重试幂等；重交后旧 DELETE 409 |
+| TC-NEW-TSK-0183 | 同周期重交复用原行 | P0 | FUNC | ✅ `TestTaskCheckinC5T3ResubmitReusesRowAndRejectsStaleWithdraw`：版本加一、清撤回/response、保留首次 date、不插新行、resubmitted revision 不携带旧回应 |
+| TC-NEW-TSK-0184 | daily/weekly/once 周期与补交结束边界 | P0 | FUNC | ✅ `TestTaskCheckinC5T3ResubmitPeriodBoundaries`：daily 同日、weekly 滚动 7 天、once 有效周期；跨周期 409，允许补交可重交，管理端 status=0 优先 |
+| TC-NEW-TSK-0185 | 共同家长操作者与租户/孩子/任务权限 | P0 | SEC | ✅ `TestTaskCheckinC5T3CoParentActorAndPermissionBoundaries` / `TestTaskCheckinC5T3CrossTenantCheckinIsNotFound`：共同家长可改/撤/重交并记录 actor_user_id；跨孩子 403，真实跨园提交与转班不可见统一 404，不泄露租户存在性 |
+| TC-NEW-TSK-0186 | 写接口并发一致性 | P0 | FUNC | ✅ `TestTaskCheckinC5T3Concurrent*` / `TestTaskCheckinC5T3SnapshotUsesCurrentReadAfterConcurrentResponse`：双击撤回幂等、并发修改只赢一个版本、重交与旧 DELETE 竞态不撤新版本、修改与老师回应无孤儿/重复历史；RR 旧快照下仍用锁定当前读取到刚提交的主/补充回应 |
+| TC-NEW-TSK-0187 | revision 失败完整回滚 | P0 | FUNC | ✅ `TestTaskCheckinC5T3RevisionFailureRollsBackCurrentState`：MySQL trigger 令 modified/withdrawn/resubmitted 插入失败，当前内容/版本/撤回状态与历史全部回滚 |
+| TC-NEW-TSK-0188 | 老师写路径拒绝 withdrawn | P0 | FUNC | ✅ `TestTaskCheckinC5T3TeacherWritesRejectWithdrawn` / `TestTaskCheckinC5T3BatchRespondSkipsWithdrawnSubmission` / `TestTaskCheckinC5T3CurrentReadsExcludeHistoricalSupplements`：单条/补充/仅撤回批量均 409，混合批量只回应有效提交；旧补充只留在 revision 快照，不重新挂到新主回应 |
+| TC-NEW-TSK-0189 | 家长列表/详情读字段与写入口布尔 | P0 | FUNC | ✅ `TestTaskCheckinC5T4ListAndDetailReadFields`：creator、current_checkin 摘要、首次/最近时间、version/withdrawn、can_modify/can_withdraw、history_summary/history_total；列表不返回完整历史/回应 |
+| TC-NEW-TSK-0190 | 主回应未读兼容存量与同秒边界 | P0 | FUNC | ✅ `TestTaskCheckinC5T4UnreadUsesCurrentResponseIDForLegacyRows` / `TestTaskCheckinC5T4UnreadIsolationSameSecondAndEndedTask` / `TestTaskCheckinC5T4ConcurrentReadMarksNeverMoveBackward`：直接读当前 response_id、`created_at >= last_read_at`、共同家长/多孩独立、已结束可清除；并发旧请求不使 `last_read_at` 回退或让已读回应重新变红 |
+| TC-NEW-TSK-0191 | 撤回/重交后当前读状态 | P0 | FUNC | ✅ `TestTaskCheckinC5T4WithdrawnAndResubmittedReadState` / `TestTaskCheckinC5T4WithdrawReadSnapshotIsConsistent` / `TestTaskCheckinC5T4OnceWithdrawnIsNotSubmitted`：撤回三项布尔 false、不恢复修改/撤回入口、旧主/补充仅历史快照；重交版本递增且当前回应从空开始；daily/weekly/once 的周期提交与 current_checkin 同快照，撤回竞态不返回矛盾状态；once 撤回行仍保留但明确不计入已提交 |
+| TC-NEW-TSK-0192 | 家长版本历史分页与快照 | P0 | FUNC | ✅ `TestTaskCheckinC5T4HistoryPaginationSnapshotsAndPermissions`：版本升序分页、total、旧主/补充快照、家长操作者仅“我/另一位家长” |
+| TC-NEW-TSK-0193 | 家长版本历史权限与 HTTP 映射 | P0 | SEC | ✅ `TestTaskCheckinC5T4HistoryPaginationSnapshotsAndPermissions` / `TestParentTaskCheckinHistoryErrorMapsReadConflicts`：跨孩子 403，跨园/转班/不可见 404；新 GET 路由注册 |
+| TC-NEW-TSK-0194 | 家长详情无 N+1 与 CI 真库门禁 | P0 | FUNC | ✅ `TestParentTaskDetailTeacherNicknameNoNPlusOne` 保持 10 次常数查询；`TestTaskCheckinC5T4TaskRulesShareCheckinSnapshot` / `TestTaskCheckinC5T4BusinessDateUsesFirstReadSnapshot` 用真实 MySQL 竞态钉住任务规则、业务日期与提交同快照（含首个一致性读前跨午夜）；CI 新增 C5-T4 selector，skip/零测试/关键用例缺失均失败 |
+| TC-NEW-TSK-0195 | 老师提交列表展示版本与修改痕迹 | P0 | FUNC | ✅ `TestTaskCheckinC5T5TeacherCheckinsExposeRevisionTrace` / `TestTaskCheckinC5T5TeacherResponsesPreserveParentUpdatedAt`：真实 MySQL 验证 updated_at/version/withdrawn_at/history_summary/history_total；修改后旧主/补充只在历史，当前 supplements 为空；老师单条/批量/补充回应不刷新家长痕迹时间，家长真实修改仍刷新 |
+| TC-NEW-TSK-0196 | 老师版本历史分页与快照 | P0 | FUNC | ✅ `TestTaskCheckinC5T5TeacherHistoryPaginationAndPermissions` / `TestTaskCheckinC5T5TeacherHistoryPageSizeLimit`：版本升序分页、total、操作者展示名、modified 旧主/补充快照；已结束任务仍可读；page_size 最大 50 |
+| TC-NEW-TSK-0197 | 老师历史权限与 HTTP 映射 | P0 | SEC | ✅ `TestTaskCheckinC5T5TeacherHistoryPaginationAndPermissions` / `TestTaskCheckinC5T5TeacherHistoryRejectsCrossTenantAndDeleted` / `TestTeacherTaskCheckinHistoryErrorMapsReadConflicts`：别班、跨园、任务/提交不匹配、已删除均 404；403/422/500 映射明确，新 GET 路由注册 |
+| TC-NEW-TSK-0198 | 撤回移出当前队列与统计 | P0 | FUNC | ✅ `TestTaskCheckinC5T5WithdrawnLeavesCurrentQueuesAndStats`：submission/participant/responded/pending 与列表 pending 均为 0，撤回孩子计入 unsubmitted；pending/responded 队列为空，全部列表保留撤回痕迹 |
+| TC-NEW-TSK-0199 | 修改计一条并重新回应后清空当前补充 | P0 | FUNC | ✅ `TestTaskCheckinC5T5ModifiedCountsOnceAndReresponseStartsClean`：修改后 submission=1、participant=1、pending=1、responded=0；重新回应后只展示新主/新补充，旧补充仅历史 |
+| TC-NEW-TSK-0200 | 老师统计范围不回归 | P0 | FUNC | ✅ `TestTaskCheckinC5T5StatsScopeIndividualTransferActivityEnded`：班级/个体/活动/已结束任务口径正确；转班孩子退出当前分母但保留有效历史参与，个体目标失效返回 0 |
+| TC-NEW-TSK-0201 | 撤回与老师单条回应并发一致 | P0 | FUNC | ✅ `TestTaskCheckinC5T5ConcurrentWithdrawAndTeacherResponse`：真实 MySQL 行锁竞态下撤回成功、回应最多成功一次，current response_id=0、version=2、历史仅一条 withdrawn，统计排除 |
+| TC-NEW-TSK-0202 | 撤回与批量回应并发一致 | P0 | FUNC | ✅ `TestTaskCheckinC5T5ConcurrentBatchResponseSkipsWithdrawn`：批量只回应有效孩子，撤回孩子 response_id=0，统计为 1 提交/1 回应/1 未提交 |
+| TC-NEW-TSK-0203 | 老师反馈统计排除撤回 | P0 | FUNC | ✅ `TestTaskCheckinC5T5FeedbackSummaryExcludesWithdrawn`：撤回后旧回应不进入当前反馈分母与按孩子统计 |
+| TC-NEW-TSK-0204 | C5-T5 CI fail-closed 真库门禁 | P0 | FUNC | ✅ CI 新增 `^(TestTaskCheckinC5T5|TestTeacherTaskCheckinHistoryErrorMapsReadConflicts)` selector；skip、零测试、关键用例缺失均失败 |
+| TC-NEW-TSK-0205 | 老师提交列表共享读快照 | P0 | FUNC | ✅ `TestTaskCheckinC5T5CheckinsShareReadSnapshot`：真实 MySQL 在提交查询后并发撤回，返回的 version/content/history_total/history_summary 仍来自同一 RR 快照 |
+| TC-NEW-TSK-0206 | 老师提交列表历史摘要与主回应无 N+1 | P0 | FUNC | ✅ `TestTaskCheckinC5T5CheckinsLoadHistoryInOneQuery`：整页最近历史与总数通过一次 ROW_NUMBER 窗口查询加载，主回应通过一次 IN 批量查询加载；已回应字段与内容保持不变 |
+| TC-NEW-TSK-0207 | 老师列表服务端筛选与完整 stats | P0 | FUNC | ✅ `TestTeacherTaskC5T6BListFiltersAndStats`：真实 MySQL 覆盖 all/active/pending/todo/ended/completed、未知值回落、分页 total 与 pending_responses 提交数口径；pending/todo 可交叉 |
+| TC-NEW-TSK-0208 | 修改与撤回的列表统计一致 | P0 | FUNC | ✅ `TestTeacherTaskC5T6BWithdrawnAndModifiedListMetrics`：修改仍计一次参与并回待回应；撤回移出参与/待回应/本周期并计入未提交；重交恢复一条待回应 |
+| TC-NEW-TSK-0209 | 转班、未绑定与租户边界 | P0 | SEC | ✅ `TestTeacherTaskC5T6BTransferUnboundAndTenantScope`：列表与详情 stats 的当前参与/转班拆分、未提交与未绑定拆分、失效个体目标、别园任务与 stats 不泄漏 |
+| TC-NEW-TSK-0210 | 活动身份与 legacy 兼容 | P0 | FUNC | ✅ `TestTeacherTaskC5T6BActivityIdentityVisibleForEditLock` / `TestTeacherTaskC5T6BRecordOnlyKeepsLegacyAPCompatible`：详情/列表返回 activity_id；record_only 仅影响 A 页面子集，默认 API 保留 legacy |
+| TC-NEW-TSK-0211 | C5-T6b CI 与 A 页面静态门禁 | P0 | FUNC | ✅ CI 新增 `^TestTeacherTaskC5T6B` fail-closed selector；`teacher/tests/task-record-ui.test.mjs` 覆盖记录型判别、有效结束、编辑冻结、请求体、历史标签与 A 页面禁用能力/导航 |
+| TC-NEW-TSK-0212 | 老师列表与汇总共享 RR 快照 | P0 | FUNC | ✅ `TestTeacherTaskC5T6BListReadSnapshotSurvivesConcurrentWithdraw`：真实 MySQL 在列表指标读后、stats 指标读前并发撤回，卡片待回应与 stats 始终一致 |
+| TC-NEW-TSK-0213 | 撤回后编辑冻结与失效目标保存 | P0 | FUNC | ✅ `TestTeacherTaskC5T6BSubmissionHistorySurvivesWithdraw` / `TestTeacherTaskC5T6BInactiveTargetWithoutHistoryAllowsSafeUpdate`：历史计数包含撤回；无历史目标转班可保留原目标改说明，新目标仍校验归属 |
+| TC-NEW-TSK-0214 | 上海业务日与详情返回刷新 | P0 | FUNC | ✅ `teacher/tests/task-record-ui.test.mjs` 覆盖 Asia/Shanghai 午夜边界、服务端 business_date 优先、10 `onShow` 刷新与 10a 失效目标保留 |
+| TC-NEW-TSK-0215 | 旧回应提示与原型字体资产 | P0 | FUNC | ✅ `TestTeacherTaskC5T6BPriorResponseFlagRequiresActualResponse` / UI 测试：回应前修改为 false，旧回应挤出最近三条后仍为 true；字体引用全部为仓库内资产且无外链 |
 
 ## 班级相册（ALB）— 老师端班级相册
 

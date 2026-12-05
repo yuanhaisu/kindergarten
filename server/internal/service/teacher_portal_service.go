@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,6 +31,8 @@ type TeacherPortalService struct {
 	queue    *RecognitionQueue // 照片识别入队（可为 nil：队列未配置时静默跳过）
 	faceCfg  config.FaceConfig // 建议分级阈值（读取端标注高/低置信，前端不硬编码阈值）
 	reads    *repository.TeacherMessageReadRepo
+	// taskClock 只用于任务读侧，验证业务日期与 RR 首个一致性读的边界。
+	taskClock func() time.Time
 }
 
 func NewTeacherPortalService(
@@ -44,7 +47,7 @@ func NewTeacherPortalService(
 	// 读记录是只服务本服务的叶子表，从 db 就地构造：不为此扩展 Wire 的构造签名
 	// （provider.go 只负责把表登记进 AutoMigrate）。
 	return &TeacherPortalService{db: db, calendar: calendar, pickup: pickup, msg: msg, notices: notices, queue: queue, faceCfg: faceCfg,
-		reads: repository.NewTeacherMessageReadRepo(db)}
+		reads: repository.NewTeacherMessageReadRepo(db), taskClock: time.Now}
 }
 
 // enqueueRecognition 为一批照片建识别任务（发布路径零等待：仅插入任务行）。
@@ -180,6 +183,14 @@ func teacherPortalTitleLabel(t domain.TeacherTitle) string {
 	default:
 		return "老师"
 	}
+}
+
+func (s *TeacherPortalService) taskReadNow() time.Time {
+	clock := s.taskClock
+	if clock == nil {
+		clock = time.Now
+	}
+	return clock().In(shanghaiLoc())
 }
 
 func teacherPortalDay(t time.Time) time.Time {
@@ -597,9 +608,9 @@ func (s *TeacherPortalService) classStudentCount(ctx context.Context, tc *Teache
 // classStudentCountStrict 与 classStudentCount 同口径，但把查询失败上报。
 // 只在任务统计里用：total_students 是「已参与 N/M」的分母，
 // 静默 0 会把整班显示成「没有孩子」，比整个请求失败更误导。
-func (s *TeacherPortalService) classStudentCountStrict(ctx context.Context, tc *TeacherPortalContext) (int64, error) {
+func (s *TeacherPortalService) classStudentCountStrict(ctx context.Context, db *gorm.DB, tc *TeacherPortalContext) (int64, error) {
 	var n int64
-	if err := s.db.WithContext(ctx).Model(&domain.Student{}).
+	if err := db.WithContext(ctx).Model(&domain.Student{}).
 		Where("kindergarten_id = ? AND class_id = ? AND status = ?", tc.KindergartenID, tc.ClassID, 1).
 		Count(&n).Error; err != nil {
 		log.L(ctx).Error("class student count failed", "kindergarten", tc.KindergartenID, "class", tc.ClassID, "err", err)
@@ -3547,48 +3558,113 @@ func (s *TeacherPortalService) classParentCounts(ctx context.Context, kindergart
 // 编辑必须保留原值。用零值会让一次「只改标题」的请求静默把星星目标清零、
 // 关掉公开并批量撤回已公开内容（管理端 C-1 已改，这里必须同口径）。
 type TeacherTaskInput struct {
-	Title             string   `json:"title"`
-	Description       *string  `json:"description"`
-	Intro             string   `json:"intro"`
-	Requirements      []string `json:"requirements"`
-	TargetStudentID   uint64   `json:"target_student_id"`
-	LearningLink      string   `json:"learning_link"`
-	Frequency         string   `json:"frequency"`
-	StartDate         string   `json:"start_date"`
-	EndDate           string   `json:"end_date"`
-	AllowPublic       *bool    `json:"allow_public"`
-	RecognitionRitual string   `json:"recognition_ritual"`
-	StarScope         string   `json:"star_scope"`
-	StarGoal          *int     `json:"star_goal"`
-	Status            int8     `json:"status"`
+	Title               string    `json:"title"`
+	Description         *string   `json:"description"`
+	Intro               string    `json:"intro"`
+	Requirements        *[]string `json:"requirements"`
+	TargetStudentID     uint64    `json:"target_student_id"`
+	LearningLink        string    `json:"learning_link"`
+	Frequency           string    `json:"frequency"`
+	StartDate           string    `json:"start_date"`
+	EndDate             string    `json:"end_date"`
+	AllowPublic         *bool     `json:"allow_public"`
+	AllowLateSubmission *bool     `json:"allow_late_submission"`
+	RecognitionRitual   string    `json:"recognition_ritual"`
+	StarScope           string    `json:"star_scope"`
+	StarGoal            *int      `json:"star_goal"`
+	Status              int8      `json:"status"`
+}
+
+// UpdateTeacherTaskInput 是 PUT /teacher/tasks/:id 的专用形状。
+// title/learning_link/target_student_id 必须用指针区分「省略」与「显式传 0」，
+// 否则契约里的最小安全字段示例会被旧创建 DTO 的必填/零值语义拒绝。
+type UpdateTeacherTaskInput struct {
+	Title               *string   `json:"title"`
+	Description         *string   `json:"description"`
+	Intro               string    `json:"intro"`
+	Requirements        *[]string `json:"requirements"`
+	TargetStudentID     *uint64   `json:"target_student_id"`
+	LearningLink        *string   `json:"learning_link"`
+	Frequency           string    `json:"frequency"`
+	StartDate           string    `json:"start_date"`
+	EndDate             string    `json:"end_date"`
+	AllowPublic         *bool     `json:"allow_public"`
+	AllowLateSubmission *bool     `json:"allow_late_submission"`
+	RecognitionRitual   string    `json:"recognition_ritual"`
+	StarScope           string    `json:"star_scope"`
+	StarGoal            *int      `json:"star_goal"`
+	Status              int8      `json:"status"`
 }
 
 // 任务列表的状态视图。active = status=1 且未过 end_date；ended 是其余全部。
 // 按实时日期判定而不是只看 status：后台把任务标成进行中但日期已过时，
 // 「进行中」页签不应再收它。
 const (
-	teacherTaskScopeAll    = ""
-	teacherTaskScopeActive = "active"
-	teacherTaskScopeEnded  = "ended"
+	teacherTaskScopeAll       = ""
+	teacherTaskScopeActive    = "active"
+	teacherTaskScopePending   = "pending"
+	teacherTaskScopeTodo      = "todo"
+	teacherTaskScopeEnded     = "ended"
+	teacherTaskScopeCompleted = "completed"
 )
 
-// normalizeTeacherTaskScope 收敛 status 查询参数。未知值按「全部」处理：
+// normalizeTeacherTaskScope 收敛 filter 查询参数。未知值按「全部」处理：
 // 前端一次参数拼错不应让整个任务列表不可用（契约：缺省即全部）。
 func normalizeTeacherTaskScope(raw string) string {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case teacherTaskScopeActive:
-		return teacherTaskScopeActive
-	case teacherTaskScopeEnded:
-		return teacherTaskScopeEnded
+	case teacherTaskScopeActive, teacherTaskScopePending, teacherTaskScopeTodo,
+		teacherTaskScopeEnded, teacherTaskScopeCompleted:
+		return strings.ToLower(strings.TrimSpace(raw))
 	default:
 		return teacherTaskScopeAll
 	}
 }
 
-// teacherTaskActiveSQL 是「进行中」的唯一谓词，列表筛选与 stats 分类共用，
-// 避免两处口径漂移。参数顺序：status, 今天（YYYY-MM-DD）。
+func teacherTaskRecordOnlySQL() string {
+	return c5RecordTaskPredicateSQL
+}
+
+func teacherTaskPendingExistsSQL() string {
+	return `EXISTS (SELECT 1 FROM task_check_ins c WHERE c.task_id = parent_tasks.id
+		AND c.deleted_at IS NULL AND c.withdrawn_at IS NULL AND c.response_id = 0)`
+}
+
+func teacherTaskSubmittedExistsSQL() string {
+	return `EXISTS (SELECT 1 FROM task_check_ins c WHERE c.task_id = parent_tasks.id
+		AND c.deleted_at IS NULL AND c.withdrawn_at IS NULL)`
+}
+
+func teacherTaskUnsubmittedExistsSQL() string {
+	return `EXISTS (SELECT 1 FROM students s WHERE s.kindergarten_id = parent_tasks.kindergarten_id
+		AND s.class_id = parent_tasks.class_id AND s.deleted_at IS NULL AND s.status = 1
+		AND (parent_tasks.target_student_id = 0 OR s.id = parent_tasks.target_student_id)
+		AND NOT EXISTS (SELECT 1 FROM task_check_ins c WHERE c.task_id = parent_tasks.id
+			AND c.student_id = s.id AND c.deleted_at IS NULL AND c.withdrawn_at IS NULL))`
+}
+
+func teacherTaskScopeCondition(scope, today string) (string, []any) {
+	active := teacherTaskActiveSQL()
+	switch scope {
+	case teacherTaskScopeActive:
+		return active, []any{int8(1), true, today}
+	case teacherTaskScopeEnded:
+		return "NOT (" + active + ")", []any{int8(1), true, today}
+	case teacherTaskScopePending:
+		return teacherTaskPendingExistsSQL(), nil
+	case teacherTaskScopeTodo:
+		return "(" + active + ") AND " + teacherTaskUnsubmittedExistsSQL(), []any{int8(1), true, today}
+	case teacherTaskScopeCompleted:
+		return "NOT (" + active + ") AND " + teacherTaskSubmittedExistsSQL() + " AND NOT " + teacherTaskPendingExistsSQL(),
+			[]any{int8(1), true, today}
+	default:
+		return "", nil
+	}
+}
+
+// teacherTaskActiveSQL 是「进行中」的唯一谓词，列表筛选与 stats 分类共用。
+// 参数顺序：status, allow_late_submission, 今天（YYYY-MM-DD）。
 func teacherTaskActiveSQL() string {
-	return "(status = ? AND end_date >= ?)"
+	return "(status = ? AND (allow_late_submission = ? OR end_date >= ?))"
 }
 
 // ListTasks 保持「全部状态」的既有入口；需要筛选时用 ListTasksFiltered。
@@ -3596,163 +3672,319 @@ func (s *TeacherPortalService) ListTasks(ctx context.Context, tc *TeacherPortalC
 	return s.ListTasksFiltered(ctx, tc, page, pageSize, "")
 }
 
-// ListTasksFiltered 老师端任务列表。status 只接受 active/ended，其余按全部。
-//
-// stats（all/active/ended）与每项 participant_count 都是列表级批量聚合：
-// 任务页签的计数不能随分页跳变，已参与人数也不能逐任务查询。
-func (s *TeacherPortalService) ListTasksFiltered(ctx context.Context, tc *TeacherPortalContext, page, pageSize int, status string) (map[string]any, error) {
-	q := parseTeacherPortalPage(page, pageSize)
-	today := teacherPortalDateString(time.Now())
-	db := s.db.WithContext(ctx).Model(&domain.ParentTask{}).Where("kindergarten_id = ? AND class_id = ?", tc.KindergartenID, tc.ClassID)
-	switch normalizeTeacherTaskScope(status) {
-	case teacherTaskScopeActive:
-		db = db.Where(teacherTaskActiveSQL(), int8(1), today)
-	case teacherTaskScopeEnded:
-		db = db.Where("NOT "+teacherTaskActiveSQL(), int8(1), today)
-	}
-	var total int64
-	// 计数失败必须上报：静默返回 0 会让老师看到「没有待回应」，而实际上只是查询失败。
-	// 上报前先落日志——handler 层只回「获取亲子任务失败」，ctx 里的原始错误若不在这里打，
-	// 服务端就一行痕迹都不留，排障只能靠猜（超时？连接池耗尽？哪个任务？）。
-	if err := db.Count(&total).Error; err != nil {
-		log.L(ctx).Error("list tasks count failed", "scope", "total", "err", err)
-		return nil, err
-	}
-	var rows []domain.ParentTask
-	if err := db.Order("created_at DESC").Limit(q.PageSize).Offset(q.Offset()).Find(&rows).Error; err != nil {
-		return nil, err
-	}
-	now := time.Now()
-	// 星星进度按列表一次批量算，避免每任务一条 COUNT。
-	// 失败必须上报：静默归零会让老师看到「0 星」，而实际只是查询失败。
-	taskIDs := make([]uint64, 0, len(rows))
-	for _, r := range rows {
-		taskIDs = append(taskIDs, r.ID)
-	}
-	starCounts, err := taskStarCounts(ctx, s.db, taskIDs)
-	if err != nil {
-		// 星数是装饰性聚合：读失败不应让整个任务列表 500（老师还需要看任务/待回应），
-		// 但也不能给 0（假的「没有星星」）。整页字段置 null，客户端隐藏进度。
-		log.L(ctx).Error("list tasks star count failed", "err", err)
-		starCounts = nil
-	}
-	// 已参与人数是任务卡片的主信息（「已参与 N/M」），读失败必须上报；
-	// 返回 null/0 会把「查询失败」伪装成「没人参与」。
-	participantCounts, err := taskParticipantCounts(ctx, s.db, taskIDs)
-	if err != nil {
-		log.L(ctx).Error("list tasks participant count failed", "err", err)
-		return nil, err
-	}
-	stats, err := s.taskListStats(ctx, tc, today)
-	if err != nil {
-		log.L(ctx).Error("list tasks stats failed", "err", err)
-		return nil, err
-	}
-	list := make([]map[string]any, 0, len(rows))
-	for _, r := range rows {
-		var pending int64
-		if err := s.db.WithContext(ctx).Model(&domain.TaskCheckIn{}).
-			Where("task_id = ? AND response_id = 0", r.ID).Count(&pending).Error; err != nil {
-			log.L(ctx).Error("list tasks count failed", "scope", "pending", "task", r.ID, "err", err)
-			return nil, err
-		}
-		// 汇总回应只关当前周期，列表同时给出本周期数量与区间：
-		// 否则「待回应 N」与点进详情后「一键送星」实际关闭的条数对不上。
-		periodStart, periodEnd := taskPeriodRange(&r, now)
-		periodPending := pending
-		if pending > 0 && batchRespondAllowed(&r) {
-			periodPending = 0
-			// 同上报错，不回退成全量：回退值看起来和「没有旧周期遗留」完全一样，
-			// 会把「查询失败」伪装成「本周期全都关得掉」。
-			if err := s.db.WithContext(ctx).Model(&domain.TaskCheckIn{}).
-				Where("task_id = ? AND response_id = 0 AND date >= ? AND date <= ?", r.ID,
-					periodStart.Format("2006-01-02"), periodEnd.Format("2006-01-02")).Count(&periodPending).Error; err != nil {
-				log.L(ctx).Error("list tasks count failed", "scope", "period_pending", "task", r.ID, "err", err)
-				return nil, err
-			}
-		}
-		var starCount any
-		if starCounts != nil {
-			starCount = starCounts[r.ID]
-		}
-		list = append(list, map[string]any{
-			"id": r.ID, "title": r.Title, "description": r.Description, "intro": r.Intro,
-			"learning_link": r.LearningLink, "target_student_id": r.TargetStudentID,
-			"frequency": r.Frequency, "start_date": r.StartDate.Format("2006-01-02"),
-			"end_date": r.EndDate.Format("2006-01-02"), "status": r.Status,
-			"allow_public": r.AllowPublic, "recognition_ritual": r.RecognitionRitual,
-			"star_scope": r.StarScope, "star_goal": r.StarGoal, "star_count": starCount,
-			"participant_count": participantCounts[r.ID],
-			"pending_responses": pending, "pending_period": periodPending,
-			"period_start": periodStart.Format("2006-01-02"),
-			"period_end":   periodEnd.Format("2006-01-02"),
-			"created_at":   r.CreatedAt.UTC().Format(time.RFC3339),
-		})
-	}
-	return map[string]any{
-		"list": list, "stats": stats, "total": total, "page": q.Page, "page_size": q.PageSize,
-	}, nil
+// establishTeacherTaskReadSnapshot 用当前园所/班级范围内的一次一致性读固定 RR 读视图。
+// 列表必须先知道 today 才能构造筛选条件，因此业务日期在首个读视图建立后采样。
+func establishTeacherTaskReadSnapshot(ctx context.Context, tx *gorm.DB, tc *TeacherPortalContext) error {
+	var anchor []uint64
+	return tx.WithContext(ctx).Model(&domain.ParentTask{}).
+		Where("kindergarten_id = ? AND class_id = ?", tc.KindergartenID, tc.ClassID).
+		Limit(1).Pluck("id", &anchor).Error
 }
 
-// taskListStats 一次聚合算当前班级全部任务的 all/active/ended。
-// 不受分页与 status 筛选影响：页签上的计数必须是全量，否则翻页后会跳变。
-func (s *TeacherPortalService) taskListStats(ctx context.Context, tc *TeacherPortalContext, today string) (map[string]int64, error) {
-	type bucketRow struct {
-		Bucket string `gorm:"column:bucket"`
-		Cnt    int64  `gorm:"column:cnt"`
-	}
-	var rows []bucketRow
-	if err := s.db.WithContext(ctx).Model(&domain.ParentTask{}).
-		Select("CASE WHEN "+teacherTaskActiveSQL()+" THEN 'active' ELSE 'ended' END AS bucket, COUNT(*) AS cnt", int8(1), today).
-		Where("kindergarten_id = ? AND class_id = ?", tc.KindergartenID, tc.ClassID).
-		Group("bucket").Scan(&rows).Error; err != nil {
+// ListTasksFiltered 老师端任务列表。filter 接受 all/active/pending/todo/ended/completed。
+//
+// stats 与每项指标都是列表级批量聚合：任务页签计数不能随分页跳变，
+// 参与人数也不能逐任务查询。
+func (s *TeacherPortalService) ListTasksFiltered(ctx context.Context, tc *TeacherPortalContext, page, pageSize int, status string, recordOnly ...bool) (map[string]any, error) {
+	q := parseTeacherPortalPage(page, pageSize)
+	scope := normalizeTeacherTaskScope(status)
+	onlyRecord := len(recordOnly) > 0 && recordOnly[0]
+	var out map[string]any
+	// total、列表项指标与 stats 必须共享同一 RR 快照；否则并发撤回/新增会把
+	// 卡片与汇总拼成两个时间点的事实（pending_responses=1 但 stats=0）。
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := establishTeacherTaskReadSnapshot(ctx, tx, tc); err != nil {
+			log.L(ctx).Error("list tasks establish read snapshot failed", "err", err)
+			return err
+		}
+		now := s.taskReadNow()
+		today := teacherPortalDateString(now)
+		query := tx.Model(&domain.ParentTask{}).Where("kindergarten_id = ? AND class_id = ?", tc.KindergartenID, tc.ClassID)
+		if onlyRecord {
+			query = query.Where(teacherTaskRecordOnlySQL())
+		}
+		if condition, args := teacherTaskScopeCondition(scope, today); condition != "" {
+			query = query.Where(condition, args...)
+		}
+		var total int64
+		// 计数失败必须上报：静默返回 0 会让老师看到「没有待回应」，而实际上只是查询失败。
+		if err := query.Count(&total).Error; err != nil {
+			log.L(ctx).Error("list tasks count failed", "scope", "total", "err", err)
+			return err
+		}
+		var rows []domain.ParentTask
+		if err := query.Order("created_at DESC, id DESC").Limit(q.PageSize).Offset(q.Offset()).Find(&rows).Error; err != nil {
+			return err
+		}
+		taskIDs := make([]uint64, 0, len(rows))
+		for _, r := range rows {
+			taskIDs = append(taskIDs, r.ID)
+		}
+		starCounts, err := taskStarCounts(ctx, tx, taskIDs)
+		if err != nil {
+			// 星数是装饰性聚合：读失败不应让整个任务列表 500，但也不能给 0（假的「没有星星」）。
+			log.L(ctx).Error("list tasks star count failed", "err", err)
+			starCounts = nil
+		}
+		metrics, err := teacherTaskListMetrics(ctx, tx, tc.KindergartenID, tc.ClassID, rows)
+		if err != nil {
+			log.L(ctx).Error("list tasks metrics failed", "err", err)
+			return err
+		}
+		stats, err := s.taskListStatsWithDB(ctx, tx, tc, today, onlyRecord)
+		if err != nil {
+			log.L(ctx).Error("list tasks stats failed", "err", err)
+			return err
+		}
+		list := make([]map[string]any, 0, len(rows))
+		for _, r := range rows {
+			m := metrics[r.ID]
+			periodStart, periodEnd := taskPeriodRange(&r, now)
+			periodPending := m.PendingCount
+			if periodPending > 0 && batchRespondAllowed(&r) {
+				periodPending = 0
+				start := periodStart.Format("2006-01-02")
+				end := periodEnd.Format("2006-01-02")
+				for _, day := range m.PendingDates {
+					if day >= start && day <= end {
+						periodPending++
+					}
+				}
+			}
+			var starCount any
+			if starCounts != nil {
+				starCount = starCounts[r.ID]
+			}
+			list = append(list, map[string]any{
+				"id": r.ID, "title": r.Title, "description": r.Description, "intro": r.Intro,
+				"learning_link": r.LearningLink, "target_student_id": r.TargetStudentID,
+				"frequency": r.Frequency, "start_date": r.StartDate.Format("2006-01-02"),
+				"end_date": r.EndDate.Format("2006-01-02"), "status": r.Status,
+				"allow_public": r.AllowPublic, "allow_late_submission": r.AllowLateSubmission,
+				"requirements": taskRequirementsView(r.Requirements), "recognition_ritual": r.RecognitionRitual,
+				"star_scope": r.StarScope, "star_goal": r.StarGoal, "star_count": starCount,
+				"activity_id":       r.ActivityID,
+				"participant_count": m.ParticipantCount, "current_participant_count": m.CurrentParticipantCount,
+				"transferred_count": m.TransferredCount, "submission_count": m.SubmissionCount,
+				"responded_count": m.RespondedCount, "pending_responses": m.PendingCount,
+				"pending_period": periodPending, "student_count": m.StudentCount,
+				"unsubmitted_count": m.UnsubmittedCount, "unsubmitted_only": m.UnsubmittedOnly,
+				"unbound_count": m.UnboundCount,
+				"period_start":  periodStart.Format("2006-01-02"),
+				"period_end":    periodEnd.Format("2006-01-02"),
+				"created_at":    r.CreatedAt.UTC().Format(time.RFC3339),
+			})
+		}
+		out = map[string]any{
+			"list": list, "stats": stats, "total": total, "page": q.Page, "page_size": q.PageSize,
+			"business_date": today,
+		}
+		return nil
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead})
+	if err != nil {
 		return nil, err
 	}
-	stats := map[string]int64{"all": 0, "active": 0, "ended": 0}
-	for _, r := range rows {
-		stats[r.Bucket] = r.Cnt
-		stats["all"] += r.Cnt
+	return out, nil
+}
+
+// taskListStats 与列表项共用 teacherTaskListMetrics，避免筛选页签与卡片使用两套撤回/修改口径。
+// 统计始终覆盖当前班级（可选的记录型子集），不受当前 filter 与分页影响。
+func (s *TeacherPortalService) taskListStats(ctx context.Context, tc *TeacherPortalContext, today string, recordOnly ...bool) (map[string]int64, error) {
+	return s.taskListStatsWithDB(ctx, s.db, tc, today, recordOnly...)
+}
+
+func (s *TeacherPortalService) taskListStatsWithDB(ctx context.Context, db *gorm.DB, tc *TeacherPortalContext, today string, recordOnly ...bool) (map[string]int64, error) {
+	onlyRecord := len(recordOnly) > 0 && recordOnly[0]
+	query := db.WithContext(ctx).Model(&domain.ParentTask{}).
+		Where("kindergarten_id = ? AND class_id = ?", tc.KindergartenID, tc.ClassID)
+	if onlyRecord {
+		query = query.Where(teacherTaskRecordOnlySQL())
+	}
+	type taskStatsRow struct {
+		domain.ParentTask
+		Active bool `gorm:"column:active"`
+	}
+	var rows []taskStatsRow
+	if err := query.Select("*, ("+teacherTaskActiveSQL()+") AS active", int8(1), true, today).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	tasks := make([]domain.ParentTask, 0, len(rows))
+	activeByID := make(map[uint64]bool, len(rows))
+	for _, row := range rows {
+		tasks = append(tasks, row.ParentTask)
+		activeByID[row.ID] = row.Active
+	}
+	metrics, err := teacherTaskListMetrics(ctx, db, tc.KindergartenID, tc.ClassID, tasks)
+	if err != nil {
+		return nil, err
+	}
+	stats := map[string]int64{
+		"all": 0, "active": 0, "pending": 0, "todo": 0, "ended": 0, "completed": 0, "pending_responses": 0,
+	}
+	for _, task := range tasks {
+		m := metrics[task.ID]
+		active := activeByID[task.ID]
+		stats["all"]++
+		if active {
+			stats["active"]++
+		} else {
+			stats["ended"]++
+		}
+		if m.PendingCount > 0 {
+			stats["pending"]++
+		}
+		if active && m.UnsubmittedCount > 0 {
+			stats["todo"]++
+		}
+		if !active && m.SubmissionCount > 0 && m.PendingCount == 0 {
+			stats["completed"]++
+		}
+		stats["pending_responses"] += m.PendingCount
 	}
 	return stats, nil
 }
 
-// taskParticipantCounts 一次 GROUP BY 取每个任务已提交过的去重学生数。
-// 同一学生多次打卡只算 1 人；软删提交不计（Model 自动加 deleted_at IS NULL）。
-func taskParticipantCounts(ctx context.Context, db *gorm.DB, taskIDs []uint64) (map[uint64]int64, error) {
-	out := make(map[uint64]int64, len(taskIDs))
-	for _, id := range taskIDs {
-		out[id] = 0
+type teacherTaskListMetric struct {
+	ParticipantCount        int64
+	CurrentParticipantCount int64
+	TransferredCount        int64
+	SubmissionCount         int64
+	RespondedCount          int64
+	PendingCount            int64
+	PendingDates            []string
+	StudentCount            int64
+	UnsubmittedCount        int64
+	UnsubmittedOnly         int64
+	UnboundCount            int64
+}
+
+// teacherTaskListMetrics 批量读取当前提交与在读名单，一次算出列表卡片和 stats 所需的全部口径。
+// withdrawn_at 非空只保留历史，不进入参与、待回应、已回应或当前未提交集合。
+func teacherTaskListMetrics(ctx context.Context, db *gorm.DB, kindergartenID, classID uint64, tasks []domain.ParentTask) (map[uint64]teacherTaskListMetric, error) {
+	out := make(map[uint64]teacherTaskListMetric, len(tasks))
+	taskIDs := make([]uint64, 0, len(tasks))
+	for _, task := range tasks {
+		taskIDs = append(taskIDs, task.ID)
+		out[task.ID] = teacherTaskListMetric{}
 	}
 	if len(taskIDs) == 0 {
 		return out, nil
 	}
-	var rows []struct {
-		TaskID           uint64 `gorm:"column:task_id"`
-		ParticipantCount int64  `gorm:"column:participant_count"`
+
+	var checkins []struct {
+		TaskID     uint64    `gorm:"column:task_id"`
+		StudentID  uint64    `gorm:"column:student_id"`
+		ResponseID uint64    `gorm:"column:response_id"`
+		Date       time.Time `gorm:"column:date"`
 	}
 	if err := db.WithContext(ctx).Model(&domain.TaskCheckIn{}).
-		Select("task_id, COUNT(DISTINCT student_id) AS participant_count").
-		Where("task_id IN ?", taskIDs).
-		Group("task_id").Scan(&rows).Error; err != nil {
+		Select("task_id, student_id, response_id, date").
+		Where("task_id IN ? AND withdrawn_at IS NULL", taskIDs).Find(&checkins).Error; err != nil {
 		return nil, err
 	}
-	for _, r := range rows {
-		out[r.TaskID] = r.ParticipantCount
+	var students []domain.Student
+	if err := db.WithContext(ctx).Model(&domain.Student{}).
+		Where("kindergarten_id = ? AND class_id = ? AND status = 1", kindergartenID, classID).
+		Find(&students).Error; err != nil {
+		return nil, err
+	}
+	currentIDs := make([]uint64, 0, len(students))
+	currentSet := make(map[uint64]bool, len(students))
+	for _, student := range students {
+		currentIDs = append(currentIDs, student.ID)
+		currentSet[student.ID] = true
+	}
+	boundSet := make(map[uint64]bool)
+	if len(currentIDs) > 0 {
+		var boundIDs []uint64
+		if err := db.WithContext(ctx).Table("student_parents AS sp").
+			Select("DISTINCT sp.student_id").
+			Joins("INNER JOIN users AS u ON u.id = sp.user_id AND u.deleted_at IS NULL").
+			Where("sp.student_id IN ? AND sp.deleted_at IS NULL", currentIDs).Scan(&boundIDs).Error; err != nil {
+			return nil, err
+		}
+		for _, id := range boundIDs {
+			boundSet[id] = true
+		}
+	}
+
+	submitted := make(map[uint64]map[uint64]bool, len(tasks))
+	for _, task := range tasks {
+		submitted[task.ID] = make(map[uint64]bool)
+	}
+	for _, checkin := range checkins {
+		m := out[checkin.TaskID]
+		m.SubmissionCount++
+		if checkin.ResponseID == 0 {
+			m.PendingCount++
+			m.PendingDates = append(m.PendingDates, checkin.Date.Format("2006-01-02"))
+		} else {
+			m.RespondedCount++
+		}
+		submitted[checkin.TaskID][checkin.StudentID] = true
+		out[checkin.TaskID] = m
+	}
+	for _, task := range tasks {
+		m := out[task.ID]
+		m.ParticipantCount = int64(len(submitted[task.ID]))
+		scopeIDs := currentIDs
+		if task.TargetStudentID > 0 {
+			scopeIDs = nil
+			if currentSet[task.TargetStudentID] {
+				scopeIDs = []uint64{task.TargetStudentID}
+			}
+		}
+		m.StudentCount = int64(len(scopeIDs))
+		for _, studentID := range scopeIDs {
+			if submitted[task.ID][studentID] {
+				m.CurrentParticipantCount++
+				continue
+			}
+			m.UnsubmittedCount++
+			if !boundSet[studentID] {
+				m.UnboundCount++
+			}
+		}
+		m.UnsubmittedOnly = m.UnsubmittedCount - m.UnboundCount
+		m.TransferredCount = m.ParticipantCount - m.CurrentParticipantCount
+		if m.TransferredCount < 0 {
+			m.TransferredCount = 0
+		}
+		out[task.ID] = m
 	}
 	return out, nil
 }
 
 func (s *TeacherPortalService) GetTask(ctx context.Context, tc *TeacherPortalContext, id uint64) (map[string]any, error) {
-	var t domain.ParentTask
-	if err := s.db.WithContext(ctx).Where("id = ? AND kindergarten_id = ? AND class_id = ?", id, tc.KindergartenID, tc.ClassID).First(&t).Error; err != nil {
-		return nil, ErrTeacherNotFound
+	var out map[string]any
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var err error
+		out, err = s.getTaskInTx(ctx, tx, tc, id)
+		return err
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead})
+	if err != nil {
+		return nil, err
 	}
-	// 汇总回应只关当前周期：把区间一起返回，前端才能区分「本周期待回应」与旧周期遗留。
-	periodStart, periodEnd := taskPeriodRange(&t, time.Now())
+	return out, nil
+}
+
+// getTaskInTx 只读取任务视图；调用方负责事务边界，供单详情与 combined detail 复用。
+func (s *TeacherPortalService) getTaskInTx(ctx context.Context, tx *gorm.DB, tc *TeacherPortalContext, id uint64) (map[string]any, error) {
+	var t domain.ParentTask
+	if err := tx.Where("id = ? AND kindergarten_id = ? AND class_id = ?", id, tc.KindergartenID, tc.ClassID).First(&t).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrTeacherNotFound
+		}
+		return nil, err
+	}
+	// 任务行查询就是首个一致性读；读视图建立后再采样业务时间，避免跨午夜混用日期。
+	now := s.taskReadNow()
+	businessDate := teacherPortalDateString(now)
+	periodStart, periodEnd := taskPeriodRange(&t, now)
 	// 详情页的星数读失败不阻塞编辑/回应，但也不能给 0 —— 0 会伪装成「没有星星」。
 	// 失败时字段为 null，客户端据此隐藏「已集 N 星」，而不是显示错误的 0。
 	var starCount any
-	if counts, err := taskStarCounts(ctx, s.db, []uint64{t.ID}); err != nil {
+	if counts, err := taskStarCounts(ctx, tx, []uint64{t.ID}); err != nil {
 		log.L(ctx).Error("get task star count failed", "task", t.ID, "err", err)
 	} else {
 		starCount = counts[t.ID]
@@ -3762,11 +3994,15 @@ func (s *TeacherPortalService) GetTask(ctx context.Context, tc *TeacherPortalCon
 		"learning_link": t.LearningLink, "target_student_id": t.TargetStudentID,
 		"frequency": t.Frequency, "start_date": t.StartDate.Format("2006-01-02"),
 		"end_date": t.EndDate.Format("2006-01-02"), "allow_public": t.AllowPublic,
-		"recognition_ritual": t.RecognitionRitual, "star_scope": t.StarScope,
+		"allow_late_submission": t.AllowLateSubmission,
+		"activity_id":           t.ActivityID,
+		"requirements":          taskRequirementsView(t.Requirements),
+		"recognition_ritual":    t.RecognitionRitual, "star_scope": t.StarScope,
 		"star_goal": t.StarGoal, "star_count": starCount, "status": t.Status,
-		"period_start": periodStart.Format("2006-01-02"),
-		"period_end":   periodEnd.Format("2006-01-02"),
-		"created_at":   t.CreatedAt.UTC().Format(time.RFC3339),
+		"business_date": businessDate,
+		"period_start":  periodStart.Format("2006-01-02"),
+		"period_end":    periodEnd.Format("2006-01-02"),
+		"created_at":    t.CreatedAt.UTC().Format(time.RFC3339),
 	}, nil
 }
 
@@ -3799,7 +4035,14 @@ func (s *TeacherPortalService) CreateTask(ctx context.Context, tc *TeacherPortal
 	if !validTaskFrequency(freq) {
 		return nil, ErrTeacherInvalidParams
 	}
-	reqsJSON, _ := json.Marshal(req.Requirements)
+	reqs := []string{}
+	if req.Requirements != nil {
+		reqs = *req.Requirements
+	}
+	if err := validateTaskRequirements(reqs); err != nil {
+		return nil, ErrTeacherInvalidParams
+	}
+	reqsJSON, _ := json.Marshal(reqs)
 	// 未提供的字段按创建默认值展开；枚举与下界走 task_rules.go 的共享判定，
 	// 与管理端同一套，避免老师端能落库「CLASS」「class 」这类非规范值。
 	starGoal := 0
@@ -3823,6 +4066,10 @@ func (s *TeacherPortalService) CreateTask(ctx context.Context, tc *TeacherPortal
 		ritual = domain.TaskRitualSticker
 	}
 	allowPublic := allowPublicReq && req.TargetStudentID == 0
+	allowLateSubmission := false
+	if req.AllowLateSubmission != nil {
+		allowLateSubmission = *req.AllowLateSubmission
+	}
 	// 结构规则（目标孩子归属 / 仪式 / 星星范围 / 目标 / 班级罐）与管理端独立任务、
 	// 多班活动共用同一个 helper（D12 / tasks 3.8）。
 	if err := validateTaskStructureForCreate(ctx, s.db, tc.KindergartenID, tc.ClassID,
@@ -3841,7 +4088,8 @@ func (s *TeacherPortalService) CreateTask(ctx context.Context, tc *TeacherPortal
 		TargetStudentID: req.TargetStudentID, Title: req.Title, Description: description,
 		Intro: req.Intro, Requirements: string(reqsJSON),
 		LearningLink: req.LearningLink, Frequency: freq, StartDate: start, EndDate: end,
-		AllowPublic: allowPublic, RecognitionRitual: ritual, StarScope: starScope,
+		AllowPublic: allowPublic, AllowLateSubmission: allowLateSubmission,
+		RecognitionRitual: ritual, StarScope: starScope,
 		StarGoal: starGoal, Status: 1,
 	}
 	if err := s.db.WithContext(ctx).Create(row).Error; err != nil {
@@ -3853,139 +4101,188 @@ func (s *TeacherPortalService) CreateTask(ctx context.Context, tc *TeacherPortal
 		"notified_count": notified, "notify_failed_count": notifyFailed}, nil
 }
 
-func (s *TeacherPortalService) UpdateTask(ctx context.Context, tc *TeacherPortalContext, id uint64, req TeacherTaskInput) error {
-	var cur domain.ParentTask
-	if err := s.db.WithContext(ctx).Where("id = ? AND kindergarten_id = ? AND class_id = ?", id, tc.KindergartenID, tc.ClassID).First(&cur).Error; err != nil {
-		return ErrTeacherNotFound
-	}
-	if strings.TrimSpace(req.Title) == "" || strings.TrimSpace(req.LearningLink) == "" {
-		return ErrTeacherInvalidParams
-	}
-	if err := validateTaskTitleLength(req.Title); err != nil {
-		return err
-	}
+func (s *TeacherPortalService) UpdateTask(ctx context.Context, tc *TeacherPortalContext, id uint64, req UpdateTeacherTaskInput) error {
 	if req.Frequency != "" && !validTaskFrequency(domain.TaskFrequency(req.Frequency)) {
-		return ErrTeacherInvalidParams
-	}
-	// 未提供的可选字段一律沿用原值：用零值会让「只改标题」静默清零星星目标、
-	// 关掉公开并批量撤回已公开内容（与管理端同一口径，D12）。
-	starGoal := cur.StarGoal
-	if req.StarGoal != nil {
-		starGoal = *req.StarGoal
-	}
-	description := cur.Description
-	if req.Description != nil {
-		description = strings.TrimSpace(*req.Description)
-	}
-	allowPublic := cur.AllowPublic
-	if req.AllowPublic != nil {
-		allowPublic = *req.AllowPublic
-	}
-	if !validTaskStarGoal(starGoal) {
-		return ErrTeacherInvalidParams
-	}
-	if err := validateTargetStudent(ctx, s.db, tc.KindergartenID, tc.ClassID, req.TargetStudentID); err != nil {
-		return ErrTeacherInvalidParams
-	}
-	starScope := strings.TrimSpace(req.StarScope)
-	if starScope == "" {
-		starScope = cur.StarScope
-	}
-	if starScope != domain.TaskStarScopeTask && starScope != domain.TaskStarScopeClass {
-		return ErrTeacherInvalidParams
-	}
-	ritual := strings.TrimSpace(req.RecognitionRitual)
-	if ritual == "" {
-		ritual = cur.RecognitionRitual
-	}
-	if !validTaskRitual(ritual) {
-		return ErrTeacherInvalidParams
-	}
-	// 只在范围**真的变化**时校验班级罐：罐被删后，改标题不该连带 422（与管理端同口径）。
-	// 校验本身放到结构锁之后（见下方）：已有提交的任务连结构都改不了，
-	// 先报「请先配置班级星星罐」会让老师配完再撞 422，属于误导。
-	scopeChanged := starScope != cur.StarScope
-	// 目标规则只在本次动到目标/仪式/范围时生效：历史脏数据（goal=0 的 class_star 任务）
-	// 不该把无关编辑一起挡住。判定用**有效值**，否则省略 star_goal 的请求永远看到 0。
-	goalTouched := req.StarGoal != nil || ritual != cur.RecognitionRitual || scopeChanged
-	if ritual == domain.TaskRitualClassStar && starScope == domain.TaskStarScopeTask && starGoal <= 0 && goalTouched {
 		return ErrTeacherInvalidParams
 	}
 	loc := shanghaiLoc()
 	start, _ := time.ParseInLocation("2006-01-02", req.StartDate, loc)
 	end, _ := time.ParseInLocation("2006-01-02", req.EndDate, loc)
-	updates := map[string]any{}
-	if req.Title != cur.Title {
-		updates["title"] = req.Title
-	}
-	if description != cur.Description {
-		updates["description"] = description
-	}
-	if req.LearningLink != cur.LearningLink {
-		updates["learning_link"] = req.LearningLink
-	}
-	if req.TargetStudentID != cur.TargetStudentID {
-		updates["target_student_id"] = req.TargetStudentID
-	}
-	if req.Frequency != "" && req.Frequency != string(cur.Frequency) {
-		updates["frequency"] = req.Frequency
-	}
-	if !start.IsZero() && !sameTaskDay(start, cur.StartDate) {
-		updates["start_date"] = start
-	}
-	if !end.IsZero() && !sameTaskDay(end, cur.EndDate) {
-		updates["end_date"] = end
-	}
-	if allowPublic != cur.AllowPublic {
-		updates["allow_public"] = allowPublic
-	}
-	if ritual != cur.RecognitionRitual {
-		updates["recognition_ritual"] = ritual
-	}
-	if starScope != cur.StarScope {
-		updates["star_scope"] = starScope
-	}
-	if starGoal != cur.StarGoal {
-		updates["star_goal"] = starGoal
-	}
-	if req.Status != 0 && req.Status != cur.Status {
-		updates["status"] = req.Status
-	}
-	if req.TargetStudentID > 0 && allowPublic {
-		updates["allow_public"] = false
-	}
-	if len(updates) == 0 {
-		return nil
-	}
-	// 活动任务只能改安全字段：老师端同样不能单条改频率/日期/个体/星星/状态，
-	// 否则一个 2 班活动会被改成「1 班 + 1 个个体任务」，activity_id 还留着。
-	if cur.ActivityID != "" {
-		for k := range updates {
-			if !taskSafeEditableField(k) {
-				return ErrTaskActivityEditForbidden
+
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 与家长首次提交共用 parent_tasks 行锁：锁内重新数未删除提交，
+		// 否则「锁外数到 0 → 家长提交 → 结构更新」会绕过编辑冻结。
+		var cur domain.ParentTask
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND kindergarten_id = ? AND class_id = ? AND deleted_at IS NULL", id, tc.KindergartenID, tc.ClassID).
+			First(&cur).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrTeacherNotFound
+			}
+			return err
+		}
+
+		// 未提供的可选字段一律沿用原值：用零值会让「只改标题」静默清零星星目标、
+		// 关掉公开并批量撤回已公开内容（与管理端同一口径，D12）。
+		title := cur.Title
+		if req.Title != nil {
+			title = strings.TrimSpace(*req.Title)
+			if title == "" {
+				return ErrTeacherInvalidParams
+			}
+			if err := validateTaskTitleLength(title); err != nil {
+				return err
 			}
 		}
-	}
-	if err := assertTaskEditable(ctx, s.db, id, updates); err != nil {
-		// 结构锁要单独上报，handler 才能给出「有提交后只能改…」的明确文案。
-		if errors.Is(err, ErrTaskStructuralLocked) {
-			return ErrTaskStructuralLocked
+		learningLink := cur.LearningLink
+		if req.LearningLink != nil {
+			learningLink = strings.TrimSpace(*req.LearningLink)
+			if learningLink == "" {
+				return ErrTeacherInvalidParams
+			}
 		}
-		return ErrTeacherInvalidParams
-	}
-	// 班级罐校验放在结构锁之后：已有提交的任务改了 scope 也落不了库，
-	// 先报「请先配置」会把老师引到一条配完仍然失败的路径。
-	if starScope == domain.TaskStarScopeClass && scopeChanged {
-		if err := validateClassStarJar(ctx, s.db, tc.KindergartenID, tc.ClassID); err != nil {
-			// 与创建路径同口径：班级罐缺失要给引导文案，不折叠成「参数无效」。
-			if errors.Is(err, ErrTaskStarJarMissing) {
+		targetStudentID := cur.TargetStudentID
+		if req.TargetStudentID != nil {
+			targetStudentID = *req.TargetStudentID
+		}
+		starGoal := cur.StarGoal
+		if req.StarGoal != nil {
+			starGoal = *req.StarGoal
+		}
+		description := cur.Description
+		if req.Description != nil {
+			description = strings.TrimSpace(*req.Description)
+		}
+		requirements := cur.Requirements
+		if req.Requirements != nil {
+			if err := validateTaskRequirements(*req.Requirements); err != nil {
+				return ErrTeacherInvalidParams
+			}
+			reqsJSON, err := json.Marshal(*req.Requirements)
+			if err != nil {
 				return err
+			}
+			requirements = string(reqsJSON)
+		}
+		allowPublic := cur.AllowPublic
+		if req.AllowPublic != nil {
+			allowPublic = *req.AllowPublic
+		}
+		allowLateSubmission := cur.AllowLateSubmission
+		if req.AllowLateSubmission != nil {
+			allowLateSubmission = *req.AllowLateSubmission
+		}
+		if !validTaskStarGoal(starGoal) {
+			return ErrTeacherInvalidParams
+		}
+		if req.TargetStudentID != nil && *req.TargetStudentID != cur.TargetStudentID {
+			if err := validateTargetStudent(ctx, tx, tc.KindergartenID, tc.ClassID, *req.TargetStudentID); err != nil {
+				return ErrTeacherInvalidParams
+			}
+		}
+		starScope := strings.TrimSpace(req.StarScope)
+		if starScope == "" {
+			starScope = cur.StarScope
+		}
+		if starScope != domain.TaskStarScopeTask && starScope != domain.TaskStarScopeClass {
+			return ErrTeacherInvalidParams
+		}
+		ritual := strings.TrimSpace(req.RecognitionRitual)
+		if ritual == "" {
+			ritual = cur.RecognitionRitual
+		}
+		if !validTaskRitual(ritual) {
+			return ErrTeacherInvalidParams
+		}
+		// 只在范围**真的变化**时校验班级罐：罐被删后，改标题不该连带 422（与管理端同口径）。
+		// 校验本身放到结构锁之后（见下方）：已有提交的任务连结构都改不了，
+		// 先报「请先配置班级星星罐」会让老师配完再撞 422，属于误导。
+		scopeChanged := starScope != cur.StarScope
+		// 目标规则只在本次动到目标/仪式/范围时生效：历史脏数据（goal=0 的 class_star 任务）
+		// 不该把无关编辑一起挡住。判定用**有效值**，否则省略 star_goal 的请求永远看到 0。
+		goalTouched := req.StarGoal != nil || ritual != cur.RecognitionRitual || scopeChanged
+		if ritual == domain.TaskRitualClassStar && starScope == domain.TaskStarScopeTask && starGoal <= 0 && goalTouched {
+			return ErrTeacherInvalidParams
+		}
+		updates := map[string]any{}
+		if req.Title != nil && title != strings.TrimSpace(cur.Title) {
+			updates["title"] = title
+		}
+		if description != cur.Description {
+			updates["description"] = description
+		}
+		if requirements != cur.Requirements {
+			updates["requirements"] = requirements
+		}
+		if req.LearningLink != nil && learningLink != strings.TrimSpace(cur.LearningLink) {
+			updates["learning_link"] = learningLink
+		}
+		if targetStudentID != cur.TargetStudentID {
+			updates["target_student_id"] = targetStudentID
+		}
+		if req.Frequency != "" && req.Frequency != string(cur.Frequency) {
+			updates["frequency"] = req.Frequency
+		}
+		if !start.IsZero() && !sameTaskDay(start, cur.StartDate) {
+			updates["start_date"] = start
+		}
+		if !end.IsZero() && !sameTaskDay(end, cur.EndDate) {
+			updates["end_date"] = end
+		}
+		if allowPublic != cur.AllowPublic {
+			updates["allow_public"] = allowPublic
+		}
+		if allowLateSubmission != cur.AllowLateSubmission {
+			updates["allow_late_submission"] = allowLateSubmission
+		}
+		if ritual != cur.RecognitionRitual {
+			updates["recognition_ritual"] = ritual
+		}
+		if starScope != cur.StarScope {
+			updates["star_scope"] = starScope
+		}
+		if starGoal != cur.StarGoal {
+			updates["star_goal"] = starGoal
+		}
+		if req.Status != 0 && req.Status != cur.Status {
+			updates["status"] = req.Status
+		}
+		if targetStudentID > 0 && allowPublic {
+			updates["allow_public"] = false
+		}
+		if len(updates) == 0 {
+			return nil
+		}
+		// 活动任务只能改安全字段：老师端同样不能单条改频率/日期/个体/星星/状态，
+		// 否则一个 2 班活动会被改成「1 班 + 1 个个体任务」，activity_id 还留着。
+		if cur.ActivityID != "" {
+			for k := range updates {
+				if !taskActivityEditableField(k) {
+					return ErrTaskActivityEditForbidden
+				}
+			}
+		}
+		if err := assertTaskEditable(ctx, tx, id, updates); err != nil {
+			// 结构锁要单独上报，handler 才能给出「有提交后只能改…」的明确文案。
+			if errors.Is(err, ErrTaskStructuralLocked) {
+				return ErrTaskStructuralLocked
 			}
 			return ErrTeacherInvalidParams
 		}
-	}
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&domain.ParentTask{}).Where("id = ? AND kindergarten_id = ? AND class_id = ?", id, tc.KindergartenID, tc.ClassID).Updates(updates).Error; err != nil {
+		// 班级罐校验放在结构锁之后：已有提交的任务改了 scope 也落不了库，
+		// 先报「请先配置」会把老师引到一条配完仍然失败的路径。
+		if starScope == domain.TaskStarScopeClass && scopeChanged {
+			if err := validateClassStarJar(ctx, tx, tc.KindergartenID, tc.ClassID); err != nil {
+				// 与创建路径同口径：班级罐缺失要给引导文案，不折叠成「参数无效」。
+				if errors.Is(err, ErrTaskStarJarMissing) {
+					return err
+				}
+				return ErrTeacherInvalidParams
+			}
+		}
+		if err := tx.Model(&domain.ParentTask{}).
+			Where("id = ? AND kindergarten_id = ? AND class_id = ?", id, tc.KindergartenID, tc.ClassID).
+			Updates(updates).Error; err != nil {
 			return err
 		}
 		// 只在公开状态真的发生收缩时撤销：任务本来就不公开时也调一次，
@@ -3994,8 +4291,8 @@ func (s *TeacherPortalService) UpdateTask(ctx context.Context, tc *TeacherPortal
 		//
 		// 判定要用**落库后的有效值**：个体任务会被强制 allow_public=false，
 		// 用原始 req.AllowPublic 判定会在 clamp 逻辑变化时漏掉撤销。
-		effectiveAllowPublic := allowPublic && req.TargetStudentID == 0
-		becameIndividual := req.TargetStudentID > 0 && cur.TargetStudentID == 0
+		effectiveAllowPublic := allowPublic && targetStudentID == 0
+		becameIndividual := targetStudentID > 0 && cur.TargetStudentID == 0
 		if becameIndividual || (cur.AllowPublic && !effectiveAllowPublic) {
 			reason := "allow_public_off"
 			if becameIndividual {
@@ -4005,6 +4302,10 @@ func (s *TeacherPortalService) UpdateTask(ctx context.Context, tc *TeacherPortal
 		}
 		return nil
 	})
+	if isTaskLockConflict(err) {
+		return ErrTaskBusy
+	}
+	return err
 }
 
 func (s *TeacherPortalService) DeleteTask(ctx context.Context, tc *TeacherPortalContext, id uint64) error {
@@ -4057,18 +4358,44 @@ func (s *TeacherPortalService) DeleteTask(ctx context.Context, tc *TeacherPortal
 }
 
 func (s *TeacherPortalService) TaskStats(ctx context.Context, tc *TeacherPortalContext, id uint64) (map[string]any, error) {
-	var task domain.ParentTask
-	if err := s.db.WithContext(ctx).Where("id = ? AND kindergarten_id = ? AND class_id = ?", id, tc.KindergartenID, tc.ClassID).First(&task).Error; err != nil {
-		return nil, ErrTeacherNotFound
+	var out map[string]any
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var err error
+		out, err = s.taskStatsInTx(ctx, tx, tc, id)
+		return err
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead})
+	if err != nil {
+		return nil, err
 	}
-	var total, responded, pending int64
-	// 三个计数失败必须上报：静默归零会让统计显示「0 条提交」，而实际只是查询失败；
+	return out, nil
+}
+
+// taskStatsInTx 与任务行、提交队列共用调用方的 RR 快照。
+func (s *TeacherPortalService) taskStatsInTx(ctx context.Context, tx *gorm.DB, tc *TeacherPortalContext, id uint64) (map[string]any, error) {
+	var task domain.ParentTask
+	if err := tx.Where("id = ? AND kindergarten_id = ? AND class_id = ?", id, tc.KindergartenID, tc.ClassID).First(&task).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrTeacherNotFound
+		}
+		return nil, err
+	}
+	var total, responded, pending, submissionHistory int64
+	// 编辑冻结看的是未软删的提交历史（包含已撤回），不是当前 submission_count。
+	// 两者都在同一 RR 快照内读取，避免 UI 解锁后保存被结构锁 422。
+	if err := tx.Model(&domain.TaskCheckIn{}).
+		Where("task_id = ?", id).Count(&submissionHistory).Error; err != nil {
+		log.L(ctx).Error("task stats count failed", "scope", "submission_history", "task", id, "err", err)
+		return nil, err
+	}
+	// 计数失败必须上报：静默归零会让统计显示「0 条提交」，而实际只是查询失败；
 	// pending 是算出来的差值，responded 失败时还会把待回应数算大。
-	if err := s.db.WithContext(ctx).Model(&domain.TaskCheckIn{}).Where("task_id = ?", id).Count(&total).Error; err != nil {
+	if err := tx.Model(&domain.TaskCheckIn{}).
+		Where("task_id = ? AND withdrawn_at IS NULL", id).Count(&total).Error; err != nil {
 		log.L(ctx).Error("task stats count failed", "scope", "total", "task", id, "err", err)
 		return nil, err
 	}
-	if err := s.db.WithContext(ctx).Model(&domain.TaskCheckIn{}).Where("task_id = ? AND response_id <> 0", id).Count(&responded).Error; err != nil {
+	if err := tx.Model(&domain.TaskCheckIn{}).
+		Where("task_id = ? AND withdrawn_at IS NULL AND response_id <> 0", id).Count(&responded).Error; err != nil {
 		log.L(ctx).Error("task stats count failed", "scope", "responded", "task", id, "err", err)
 		return nil, err
 	}
@@ -4076,18 +4403,79 @@ func (s *TeacherPortalService) TaskStats(ctx context.Context, tc *TeacherPortalC
 	// 参与人数与打卡行数必须分开：submission_count 是行数（同一孩子跨天多次提交会多计），
 	// participant_count 是去重人数——「已参与 N/M」只能用它当分子。
 	var participant int64
-	if err := s.db.WithContext(ctx).Model(&domain.TaskCheckIn{}).
-		Where("task_id = ?", id).Distinct("student_id").Count(&participant).Error; err != nil {
+	if err := tx.Model(&domain.TaskCheckIn{}).
+		Where("task_id = ? AND withdrawn_at IS NULL", id).Distinct("student_id").Count(&participant).Error; err != nil {
 		log.L(ctx).Error("task stats count failed", "scope", "participant", "task", id, "err", err)
 		return nil, err
 	}
-	totalStudents, err := s.classStudentCountStrict(ctx, tc)
+	var totalStudents int64
+	var err error
+	if task.TargetStudentID > 0 {
+		err = tx.Model(&domain.Student{}).
+			Where("id = ? AND kindergarten_id = ? AND class_id = ? AND deleted_at IS NULL AND status = ?",
+				task.TargetStudentID, tc.KindergartenID, task.ClassID, 1).
+			Count(&totalStudents).Error
+		if err == nil && totalStudents > 0 {
+			totalStudents = 1
+		}
+	} else {
+		totalStudents, err = s.classStudentCountStrict(ctx, tx, tc)
+	}
 	if err != nil {
 		return nil, err
 	}
+	unsubmitted, err := repository.NewTaskRepo(tx).CountUnsubmittedStudents(ctx, tc.KindergartenID, &task)
+	if err != nil {
+		log.L(ctx).Error("task stats count failed", "scope", "unsubmitted", "task", id, "err", err)
+		return nil, err
+	}
+	currentParticipant := participant
+	if task.TargetStudentID > 0 {
+		if totalStudents == 0 {
+			currentParticipant = 0
+		}
+	} else {
+		currentParticipant, err = repository.NewTaskRepo(tx).CountParticipatingStudents(ctx, tc.KindergartenID, &task)
+		if err != nil {
+			log.L(ctx).Error("task stats count failed", "scope", "current_participant", "task", id, "err", err)
+			return nil, err
+		}
+	}
+	transferred := participant - currentParticipant
+	if transferred < 0 {
+		transferred = 0
+	}
 	return map[string]any{"task_id": id, "total_students": totalStudents,
-		"submission_count": total, "participant_count": participant,
-		"responded_count": responded, "pending_count": pending}, nil
+		"submission_count": total, "submission_history_count": submissionHistory, "participant_count": participant,
+		"current_participant_count": currentParticipant, "transferred_count": transferred,
+		"responded_count": responded, "pending_count": pending,
+		"unsubmitted_count": unsubmitted}, nil
+}
+
+// TaskDetail 在一次 RR 快照里返回任务、统计与提交队列，避免详情页并发请求
+// 把新统计与旧队列（或反之）拼成脏视图。旧单字段端点保留兼容。
+func (s *TeacherPortalService) TaskDetail(ctx context.Context, tc *TeacherPortalContext, id uint64, status string) (map[string]any, error) {
+	var out map[string]any
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		task, err := s.getTaskInTx(ctx, tx, tc, id)
+		if err != nil {
+			return err
+		}
+		stats, err := s.taskStatsInTx(ctx, tx, tc, id)
+		if err != nil {
+			return err
+		}
+		checkins, err := s.taskCheckins(ctx, tx, tc, id, status)
+		if err != nil {
+			return err
+		}
+		out = map[string]any{"task": task, "stats": stats, "checkins": checkins}
+		return nil
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // TaskFeedbackSummary 老师端任务反馈汇总（tasks 3.11）。
@@ -4122,7 +4510,7 @@ func (s *TeacherPortalService) TaskFeedbackSummary(
 	}
 	if err := s.db.WithContext(ctx).Table("task_check_ins").
 		Select("student_id, user_id, response_id").
-		Where("task_id = ? AND deleted_at IS NULL", id).
+		Where("task_id = ? AND deleted_at IS NULL AND withdrawn_at IS NULL", id).
 		Scan(&checkinRows).Error; err != nil {
 		return nil, err
 	}
@@ -4329,18 +4717,18 @@ func taskStarCounts(ctx context.Context, db *gorm.DB, taskIDs []uint64) (map[uin
 
 // taskSupplementsForCheckins 批量取一组提交上的补充回应，按提交 id 分组。
 // 老师端要看到「某条提交已补过几条」，否则重新进入页面会以为没补过而重复追加。
-func (s *TeacherPortalService) taskSupplementsForCheckins(ctx context.Context, checkinIDs []uint64) (map[uint64][]taskSupplementRow, error) {
+func (s *TeacherPortalService) taskSupplementsForCheckins(ctx context.Context, db *gorm.DB, checkinIDs []uint64) (map[uint64][]taskSupplementRow, error) {
 	out := make(map[uint64][]taskSupplementRow)
 	if len(checkinIDs) == 0 {
 		return out, nil
 	}
 	var rows []taskSupplementRow
 	// 与家长端同口径：关系、提交、回应三层都过滤软删。
-	if err := s.db.WithContext(ctx).Table("task_response_supplements AS s").
+	if err := db.WithContext(ctx).Table("task_response_supplements AS s").
 		Select("s.response_id, s.check_in_id, c.response_id AS main_id, r.ritual, r.sticker_key, r.content, r.media_url, r.created_at").
 		Joins("INNER JOIN task_check_ins AS c ON c.id = s.check_in_id AND c.deleted_at IS NULL").
 		Joins("INNER JOIN task_responses AS r ON r.id = s.response_id AND r.deleted_at IS NULL").
-		Where("s.check_in_id IN ? AND s.deleted_at IS NULL", checkinIDs).
+		Where("s.check_in_id IN ? AND s.deleted_at IS NULL AND c.response_id <> 0 AND r.id > c.response_id", checkinIDs).
 		Order("s.created_at ASC, s.id ASC").
 		Scan(&rows).Error; err != nil {
 		return nil, err
@@ -4351,11 +4739,65 @@ func (s *TeacherPortalService) taskSupplementsForCheckins(ctx context.Context, c
 	return out, nil
 }
 
+// taskResponsesByIDs 一次加载整页提交引用的主回应；scope 与提交列表一致，防止跨任务/跨园读取。
+func (s *TeacherPortalService) taskResponsesByIDs(
+	ctx context.Context, db *gorm.DB, kindergartenID, taskID uint64, responseIDs []uint64,
+) (map[uint64]domain.TaskResponse, error) {
+	out := make(map[uint64]domain.TaskResponse, len(responseIDs))
+	if len(responseIDs) == 0 {
+		return out, nil
+	}
+	seen := make(map[uint64]struct{}, len(responseIDs))
+	ids := make([]uint64, 0, len(responseIDs))
+	for _, id := range responseIDs {
+		if id == 0 {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	var rows []domain.TaskResponse
+	if err := db.WithContext(ctx).
+		Where("kindergarten_id = ? AND task_id = ? AND id IN ?", kindergartenID, taskID, ids).
+		Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.ID] = row
+	}
+	return out, nil
+}
+
 func (s *TeacherPortalService) TaskCheckins(ctx context.Context, tc *TeacherPortalContext, id uint64, status string) (map[string]any, error) {
+	var out map[string]any
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 提交行、当前回应与 revision 摘要必须来自同一 RR 快照；否则并发撤回/修改后
+		// 会返回旧 version/content 配新 history_total/sumapshot 的矛盾状态。
+		snapshotData, err := s.taskCheckins(ctx, tx, tc, id, status)
+		if err != nil {
+			return err
+		}
+		out = snapshotData
+		return nil
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (s *TeacherPortalService) taskCheckins(ctx context.Context, db *gorm.DB, tc *TeacherPortalContext, id uint64, status string) (map[string]any, error) {
 	// 只为校验任务存在，不借用 TaskStats：那会顺带算两个统计 COUNT，
 	// 计数一失败就把整张提交列表拖成 500，而那两个数在这个接口里根本用不到。
 	var task domain.ParentTask
-	if err := s.db.WithContext(ctx).
+	if err := db.WithContext(ctx).
 		Where("id = ? AND kindergarten_id = ? AND class_id = ?", id, tc.KindergartenID, tc.ClassID).
 		First(&task).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -4364,12 +4806,12 @@ func (s *TeacherPortalService) TaskCheckins(ctx context.Context, tc *TeacherPort
 		log.L(ctx).Error("task checkins load task failed", "task", id, "err", err)
 		return nil, err
 	}
-	q := s.db.WithContext(ctx).Preload("Student").Where("task_id = ?", id)
+	q := db.WithContext(ctx).Preload("Student").Where("task_id = ?", id)
 	switch status {
 	case "pending":
-		q = q.Where("response_id = 0").Order("created_at ASC")
+		q = q.Where("response_id = 0 AND withdrawn_at IS NULL").Order("created_at ASC")
 	case "responded":
-		q = q.Where("response_id <> 0").Order("created_at DESC")
+		q = q.Where("response_id <> 0 AND withdrawn_at IS NULL").Order("created_at DESC")
 	default:
 		q = q.Order("created_at DESC")
 	}
@@ -4378,11 +4820,36 @@ func (s *TeacherPortalService) TaskCheckins(ctx context.Context, tc *TeacherPort
 		return nil, err
 	}
 	checkinIDs := make([]uint64, 0, len(rows))
+	responseIDs := make([]uint64, 0, len(rows))
 	for _, r := range rows {
 		checkinIDs = append(checkinIDs, r.ID)
+		if r.ResponseID > 0 {
+			responseIDs = append(responseIDs, r.ResponseID)
+		}
+	}
+	// 最近三条摘要可能已经把旧回应挤出去；用全历史存在性标志供 UI 判断
+	// 「旧回应已移入历史」，不能把「回应前修改」误报成存在过旧回应。
+	previousResponseSet := make(map[uint64]bool)
+	if len(checkinIDs) > 0 {
+		var previousResponseIDs []uint64
+		if err := db.WithContext(ctx).Model(&domain.TaskCheckInRevision{}).
+			Where("kindergarten_id = ? AND task_id = ? AND check_in_id IN ? AND response_id <> 0",
+				tc.KindergartenID, id, checkinIDs).
+			Distinct("check_in_id").Pluck("check_in_id", &previousResponseIDs).Error; err != nil {
+			log.L(ctx).Error("task checkins load previous response flag failed", "err", err)
+			return nil, err
+		}
+		for _, checkinID := range previousResponseIDs {
+			previousResponseSet[checkinID] = true
+		}
+	}
+	responses, err := s.taskResponsesByIDs(ctx, db, tc.KindergartenID, id, responseIDs)
+	if err != nil {
+		log.L(ctx).Error("task checkins load responses failed", "task", id, "err", err)
+		return nil, err
 	}
 	// 一次取全页的补充回应，避免每行一条查询。
-	supMap, err := s.taskSupplementsForCheckins(ctx, checkinIDs)
+	supMap, err := s.taskSupplementsForCheckins(ctx, db, checkinIDs)
 	if err != nil {
 		// 不能降级成空数组：那对老师是「这条提交没补过」的假事实，
 		// 会诱发重复补充，而客户端无法区分「没补」与「没读到」。
@@ -4390,15 +4857,43 @@ func (s *TeacherPortalService) TaskCheckins(ctx context.Context, tc *TeacherPort
 		log.L(ctx).Error("task checkins load supplements failed", "task", id, "err", err)
 		return nil, err
 	}
+	checkinStudents := make(map[uint64]uint64, len(rows))
+	for _, r := range rows {
+		checkinStudents[r.ID] = r.StudentID
+	}
+	historyByCheckin, historyTotals, err := repository.NewTaskRepo(db).ListLatestCheckInRevisionsBatch(
+		ctx, tc.KindergartenID, task.ID, checkinStudents, 3)
+	if err != nil {
+		log.L(ctx).Error("task checkins load history failed", "task", id, "err", err)
+		return nil, err
+	}
+	actorSet := make(map[uint64]struct{})
+	for _, revisions := range historyByCheckin {
+		for _, revision := range revisions {
+			actorSet[revision.ActorUserID] = struct{}{}
+		}
+	}
+	actorIDs := make([]uint64, 0, len(actorSet))
+	for actorID := range actorSet {
+		actorIDs = append(actorIDs, actorID)
+	}
+	actorNames, err := s.taskHistoryActorNames(ctx, db, actorIDs)
+	if err != nil {
+		log.L(ctx).Error("task checkins load history actors failed", "task", id, "err", err)
+		return nil, err
+	}
 	list := make([]map[string]any, 0, len(rows))
 	now := time.Now().In(shanghaiLoc())
 	for i, r := range rows {
-		var approvedAt, revokedAt any
+		var approvedAt, revokedAt, withdrawnAt any
 		if r.PublicApprovedAt != nil {
 			approvedAt = r.PublicApprovedAt.UTC().Format(time.RFC3339)
 		}
 		if r.PublicRevokedAt != nil {
 			revokedAt = r.PublicRevokedAt.UTC().Format(time.RFC3339)
+		}
+		if r.WithdrawnAt != nil {
+			withdrawnAt = r.WithdrawnAt.UTC().Format(time.RFC3339)
 		}
 		// public_visible 要和公开墙同口径：提交者当前班级必须等于任务班级，
 		// 否则孩子转班后老师仍看到「已公开」，而墙上其实已经隐藏。
@@ -4413,8 +4908,19 @@ func (s *TeacherPortalService) TaskCheckins(ctx context.Context, tc *TeacherPort
 			"public_approved_at": approvedAt, "public_revoked_at": revokedAt,
 			"public_status": publicCheckinStatus(&rows[i]), "public_visible": publicCheckinVisible(&task, &rows[i], submitterClass, now),
 			"response_id": r.ResponseID, "created_at": r.CreatedAt.UTC().Format(time.RFC3339),
+			"updated_at": r.UpdatedAt.UTC().Format(time.RFC3339), "version": r.Version,
+			"withdrawn_at": withdrawnAt, "has_previous_response": previousResponseSet[r.ID],
 			"date": r.Date.Format("2006-01-02"),
 		}
+		history := taskCheckInHistoryPage(historyByCheckin[r.ID], historyTotals[r.ID],
+			pagination.Query{Page: 1, PageSize: 3}, func(actorID uint64) string {
+				if name := actorNames[actorID]; name != "" {
+					return name
+				}
+				return "家长"
+			})
+		item["history_summary"] = history.Items
+		item["history_total"] = history.Total
 		// 补充回应：始终给数组（空数组而不是 null），客户端少一层判空。
 		spOut := make([]map[string]any, 0, len(supMap[r.ID]))
 		for _, sp := range supMap[r.ID] {
@@ -4429,14 +4935,11 @@ func (s *TeacherPortalService) TaskCheckins(ctx context.Context, tc *TeacherPort
 		if r.Student != nil {
 			item["student"] = map[string]any{"id": r.Student.ID, "name": r.Student.Name, "avatar": r.Student.Avatar}
 		}
-		if r.ResponseID > 0 {
-			var resp domain.TaskResponse
-			if err := s.db.WithContext(ctx).Where("id = ?", r.ResponseID).First(&resp).Error; err == nil {
-				item["response"] = map[string]any{
-					"id": resp.ID, "ritual": resp.Ritual, "sticker_key": resp.StickerKey,
-					"content": resp.Content, "media_url": resp.MediaURL,
-					"response_type": resp.ResponseType, "created_at": resp.CreatedAt.UTC().Format(time.RFC3339),
-				}
+		if resp, ok := responses[r.ResponseID]; ok {
+			item["response"] = map[string]any{
+				"id": resp.ID, "ritual": resp.Ritual, "sticker_key": resp.StickerKey,
+				"content": resp.Content, "media_url": resp.MediaURL,
+				"response_type": resp.ResponseType, "created_at": resp.CreatedAt.UTC().Format(time.RFC3339),
 			}
 		}
 		list = append(list, item)
@@ -4487,14 +4990,16 @@ func (s *TeacherPortalService) RespondTask(ctx context.Context, tc *TeacherPorta
 			return err
 		}
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("id = ? AND task_id = ? AND response_id = 0", checkinID, taskID).
+			Where("id = ? AND task_id = ? AND response_id = 0 AND withdrawn_at IS NULL", checkinID, taskID).
 			First(&checkin).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				// 区分「提交不存在」与「已被别的回应关闭」：后者是可重试冲突（409），
+				// 区分「提交不存在」与「已被别的回应关闭/已被家长撤回」：后者是可重试冲突（409），
 				// 不能报成参数无效（422）。
 				var exists domain.TaskCheckIn
-				if e2 := tx.Where("id = ? AND task_id = ?", checkinID, taskID).First(&exists).Error; e2 == nil && exists.ResponseID != 0 {
-					return ErrTaskRespondConflict
+				if e2 := tx.Where("id = ? AND task_id = ?", checkinID, taskID).First(&exists).Error; e2 == nil {
+					if exists.WithdrawnAt != nil || exists.ResponseID != 0 {
+						return ErrTaskRespondConflict
+					}
 				}
 				return ErrTeacherInvalidParams
 			}
@@ -4508,7 +5013,8 @@ func (s *TeacherPortalService) RespondTask(ctx context.Context, tc *TeacherPorta
 		if err := tx.Create(&response).Error; err != nil {
 			return err
 		}
-		res := tx.Model(&domain.TaskCheckIn{}).Where("id = ? AND response_id = 0", checkinID).Update("response_id", response.ID)
+		// updated_at 只描述家长修改/撤回/重交痕迹；老师回应不能借 GORM 的自动时间戳刷新它。
+		res := tx.Model(&domain.TaskCheckIn{}).Where("id = ? AND response_id = 0 AND withdrawn_at IS NULL", checkinID).UpdateColumn("response_id", response.ID)
 		if res.Error != nil {
 			return res.Error
 		}
@@ -4569,7 +5075,7 @@ func (s *TeacherPortalService) BatchRespondTask(ctx context.Context, tc *Teacher
 	}
 	// 汇总回应只关闭当前周期内的待回应提交；区间在事务内锁定读取，
 	// 并发/双击时后到的事务拿不到行，不会产生孤儿回应或虚高计数。
-	periodStart, periodEnd := taskPeriodRange(&task, time.Now())
+	var periodStart, periodEnd time.Time
 	var response domain.TaskResponse
 	failed := []uint64{}
 	// 只收集真正写成功的提交：批量部分失败时，失败的家庭不能收到
@@ -4586,14 +5092,30 @@ func (s *TeacherPortalService) BatchRespondTask(ctx context.Context, tc *Teacher
 			}
 			return err
 		}
+		if !batchRespondAllowed(&lockedTask) {
+			return ErrTaskBatchNotAllowed
+		}
+		// 管理端结束/切补交开关可能与汇总回应并发；必须用锁后快照重算周期，
+		// 否则会沿用锁前的「今天」回应已结束任务的旧周期提交。
+		periodStart, periodEnd = taskPeriodRange(&lockedTask, time.Now())
 		var rows []domain.TaskCheckIn
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("task_id = ? AND response_id = 0 AND date >= ? AND date <= ?",
+			Where("task_id = ? AND response_id = 0 AND withdrawn_at IS NULL AND date >= ? AND date <= ?",
 				taskID, periodStart.Format("2006-01-02"), periodEnd.Format("2006-01-02")).
 			Find(&rows).Error; err != nil {
 			return err
 		}
 		if len(rows) == 0 {
+			var withdrawn int64
+			if err := tx.Model(&domain.TaskCheckIn{}).
+				Where("task_id = ? AND withdrawn_at IS NOT NULL AND date >= ? AND date <= ?",
+					taskID, periodStart.Format("2006-01-02"), periodEnd.Format("2006-01-02")).
+				Count(&withdrawn).Error; err != nil {
+				return err
+			}
+			if withdrawn > 0 {
+				return ErrTaskRespondConflict
+			}
 			return errTaskBatchNothingPending
 		}
 		response = domain.TaskResponse{
@@ -4606,7 +5128,8 @@ func (s *TeacherPortalService) BatchRespondTask(ctx context.Context, tc *Teacher
 			return err
 		}
 		for _, r := range rows {
-			res := tx.Model(&domain.TaskCheckIn{}).Where("id = ? AND response_id = 0", r.ID).Update("response_id", response.ID)
+			// 与单条回应一致：只关闭提交状态，不刷新家长修改痕迹时间。
+			res := tx.Model(&domain.TaskCheckIn{}).Where("id = ? AND response_id = 0 AND withdrawn_at IS NULL", r.ID).UpdateColumn("response_id", response.ID)
 			if res.Error != nil || res.RowsAffected == 0 {
 				// 0 行更新说明已被其他事务关闭：计入失败项，不能静默算成功。
 				failed = append(failed, r.ID)
@@ -4703,6 +5226,9 @@ func (s *TeacherPortalService) SupplementResponse(ctx context.Context, tc *Teach
 			}
 			return err
 		}
+		if checkin.WithdrawnAt != nil {
+			return ErrTaskRespondConflict
+		}
 		if checkin.ResponseID == 0 {
 			return ErrTaskSupplementForbidden
 		}
@@ -4777,6 +5303,11 @@ func (s *TeacherPortalService) ReviewPublicCheckin(ctx context.Context, tc *Teac
 				return ErrTeacherInvalidParams
 			}
 			return err
+		}
+		// 撤回提交只保留历史；即使残留 pending/approved 字段也不能重新批准。
+		// approve=false 仍可清理残留公开状态，保持“撤回永远可用”。
+		if approve && c.WithdrawnAt != nil {
+			return ErrTaskPublicStateConflict
 		}
 		// 提交者现在必须还在本班：公开墙要求「提交者班级 = 任务班级」，
 		// 孩子转班后批准只会得到一个永远不上墙的「已公开」状态。

@@ -47,6 +47,7 @@ func openHealthTestDB(t *testing.T) *gorm.DB {
 		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
 	})
 	require.NoError(t, err)
+	closeServiceTestDB(t, db)
 	return db
 }
 

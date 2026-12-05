@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # lockfile 的 resolved 写死了第三方镜像；先规范化 URL，再统一走官方 registry。
+  NPM_CONFIG_REGISTRY: https://registry.npmjs.org
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -169,6 +173,31 @@ jobs:
           go run ./cmd/dbcheck user_consents
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM payments LIKE 'idempotency_key'" | grep -q idempotency_key
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM commission_ledger LIKE 'reversed_amount_cents'" | grep -q reversed_amount_cents
+          go run ./cmd/dbcheck --query "SHOW COLUMNS FROM parent_tasks LIKE 'allow_late_submission'" | grep -q allow_late_submission
+      - name: C5 migration rollback and reapply
+        working-directory: server
+        run: |
+          # 00017 Down：历史表、版本/撤回字段与 append-only 触发器移除。
+          go run ./cmd/migrate down
+          if go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'task_checkin_revisions'" | grep -q task_checkin_revisions; then
+            echo "::error::00017 Down 后 task_checkin_revisions 仍存在"
+            exit 1
+          fi
+          if go run ./cmd/dbcheck --query "SHOW COLUMNS FROM task_check_ins LIKE 'version'" | grep -q version; then
+            echo "::error::00017 Down 后 task_check_ins.version 仍存在"
+            exit 1
+          fi
+          # 保留 C5-T1 的 00016 rollback assertion：再 down 一次后才检查补交字段。
+          go run ./cmd/migrate down
+          if go run ./cmd/dbcheck --query "SHOW COLUMNS FROM parent_tasks LIKE 'allow_late_submission'" | grep -q allow_late_submission; then
+            echo "::error::00016 Down 后 allow_late_submission 仍存在"
+            exit 1
+          fi
+          go run ./cmd/migrate up
+          go run ./cmd/dbcheck --query "SHOW COLUMNS FROM parent_tasks LIKE 'allow_late_submission'" | grep -q allow_late_submission
+          go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'task_checkin_revisions'" | grep -q task_checkin_revisions
+          go run ./cmd/dbcheck --query "SHOW COLUMNS FROM task_check_ins LIKE 'version'" | grep -q version
+          go run ./cmd/dbcheck --query "SHOW COLUMNS FROM task_check_ins LIKE 'withdrawn_at'" | grep -q withdrawn_at
       # DB-backed 商业/开通测试 + 家长绑定回归（订单确认、收款、授权、平台开通、加绑孩子）
       # 只在有真实库时才有意义。复用上面已迁移到最新的干净库，不引入第二套流水线。
       # 这里按测试名选取用例：仓库里另有一批历史用例假设开发库存在 kg 4 / class 6
@@ -321,6 +350,269 @@ jobs:
             exit 1
           fi
 
+      - name: Run C5-T1 task field and effective-end tests (fail closed, no skips)
+        working-directory: server
+        env:
+          KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
+        run: |
+          set -o pipefail
+          go test -json ./internal/service -count=1 -timeout 600s -p 1 \
+            -run '^TestTaskC5T1' | tee /tmp/c5-t1-tests.json
+          if grep -q '"Action":"skip"' /tmp/c5-t1-tests.json; then
+            echo "::error::C5-T1 出现 skip：CI 不允许静默跳过"
+            grep -E '"Action":"skip"' /tmp/c5-t1-tests.json | tail -20
+            exit 1
+          fi
+          for name in \
+            TestTaskC5T1AllowLateSubmissionRoundTrip \
+            TestTaskC5T1LatePeriodAnchorAcrossEndpoints \
+            TestTaskC5T1DefaultFalseAndIndividualLateSubmission \
+            TestTaskC5T1EffectiveEndTimezoneBoundary \
+            TestTaskC5T1TeacherEditFreeze \
+            TestTaskC5T1TeacherUpdateMinimalSafeFields \
+            TestTaskC5T1TeacherMinimalUpdateAllowsInactiveHistoricalTarget \
+            TestTaskC5T1TeacherOmittedTitleAndLinkPreserveHistoricalWhitespace \
+            TestTaskC5T1TeacherUpdateMapsLockConflict \
+            TestTaskC5T1TeacherStructuralEditRacesFirstSubmission \
+            TestTaskC5T1BatchRespondRecomputesPeriodAfterTaskLock \
+            TestTaskC5T1AdminEditFreeze \
+            TestTaskC5T1AdminRequirementsPointerSemantics \
+            TestTaskC5T1ActivityEndIgnoresUnchangedStructure \
+            TestTaskC5T1OnceLateSubmissionVisibleAcrossParentSurfaces \
+            TestTaskC5T1AdminHistoricalWhitespaceDoesNotLockSafeUpdates \
+            TestTaskC5T1AdminEndIndividualLateTaskWithInactiveTarget \
+            TestTaskC5T1ActivityAllowLateSubmission \
+            TestTaskC5T1PublicWallBehaviorUnchanged \
+            TestTaskC5T1RecordPredicateMissingStarGoal \
+            TestTaskC5T1ParentRecordOnlyFiltersBeforePagination; do
+            if ! grep -q '"Action":"pass".*"Test":"'"$name"'"' /tmp/c5-t1-tests.json; then
+              echo "::error::C5-T1 关键用例 $name 未执行或未通过"
+              exit 1
+            fi
+          done
+
+      - name: Run C5-T2 checkin revision and refreshtasks cascade tests (fail closed, no skips)
+        working-directory: server
+        env:
+          KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
+        run: |
+          set -o pipefail
+          go test -json ./internal/service ./cmd/refreshtasks -count=1 -timeout 600s -p 1 \
+            -run '^(TestTaskCheckinC5T2|TestDeleteOldTasksUsesTaskCascade)' | tee /tmp/c5-t2-tests.json
+          if grep -q '"Action":"skip"' /tmp/c5-t2-tests.json; then
+            echo "::error::C5-T2 出现 skip：CI 不允许静默跳过"
+            grep -E '"Action":"skip"' /tmp/c5-t2-tests.json | tail -20
+            exit 1
+          fi
+          if ! grep -q '"Action":"pass".*"Test":' /tmp/c5-t2-tests.json; then
+            echo "::error::C5-T2 没有执行任何测试（selector 与测试名漂移？）"
+            exit 1
+          fi
+          for name in \
+            TestTaskCheckinC5T2InitialSubmissionCreatesRevision \
+            TestTaskCheckinC5T2HistoryPagination \
+            TestTaskCheckinC5T2HistoryPermissionFiltering \
+            TestTaskCheckinC5T2ResponseSnapshotIsolation \
+            TestTaskCheckinC5T2RevisionIsAppendOnly \
+            TestTaskCheckinC5T2RevisionRejectsInvalidEventSnapshot \
+            TestTaskCheckinC5T2RevisionTransactionRollback \
+            TestTaskCheckinC5T2RevisionUniqueUnderConcurrency \
+            TestTaskCheckinC5T2MigrationBackfillAndDown \
+            TestTaskCheckinC5T2TaskDeleteCascadesRevisions \
+            TestDeleteOldTasksUsesTaskCascade; do
+            if ! grep -q '"Action":"pass".*"Test":"'"$name"'"' /tmp/c5-t2-tests.json; then
+              echo "::error::C5-T2 关键用例 $name 未执行或未通过"
+              exit 1
+            fi
+          done
+
+      - name: Run C5-T3 parent checkin write tests (fail closed, no skips)
+        working-directory: server
+        env:
+          KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
+        run: |
+          set -o pipefail
+          go test -json ./internal/service -count=1 -timeout 600s -p 1 \
+            -run '^TestTaskCheckinC5T3' | tee /tmp/c5-t3-tests.json
+          if grep -q '"Action":"skip"' /tmp/c5-t3-tests.json; then
+            echo "::error::C5-T3 出现 skip：CI 不允许静默跳过"
+            grep -E '"Action":"skip"' /tmp/c5-t3-tests.json | tail -20
+            exit 1
+          fi
+          if ! grep -q '"Action":"pass".*"Test":' /tmp/c5-t3-tests.json; then
+            echo "::error::C5-T3 没有执行任何测试（selector 与测试名漂移？）"
+            exit 1
+          fi
+          for name in \
+            TestTaskCheckinC5T3UpdatePreservesMediaAndMovesResponseToHistory \
+            TestTaskCheckinC5T3UpdateMediaSemanticsAndStrictValidation \
+            TestTaskCheckinC5T3RejectsPreservedLegacyAudioOnModifyAndResubmit \
+            TestTaskCheckinC5T3WithdrawSnapshotsResponseAndIsIdempotentAfterEnd \
+            TestTaskCheckinC5T3ResubmitReusesRowAndRejectsStaleWithdraw \
+            TestTaskCheckinC5T3RejectsPublicAndLegacyTasksWithoutChangingLegacyPost \
+            TestTaskCheckinC5T3CoParentActorAndPermissionBoundaries \
+            TestTaskCheckinC5T3CrossTenantCheckinIsNotFound \
+            TestTaskCheckinC5T3ResubmitPeriodBoundaries \
+            TestTaskCheckinC5T3VersionAndEffectiveEndConflicts \
+            TestTaskCheckinC5T3ConcurrentDoubleWithdrawIsIdempotent \
+            TestTaskCheckinC5T3ConcurrentModifyAllowsOneVersion \
+            TestTaskCheckinC5T3ConcurrentResubmitAndStaleWithdraw \
+            TestTaskCheckinC5T3ConcurrentModifyAndTeacherResponse \
+            TestTaskCheckinC5T3SnapshotUsesCurrentReadAfterConcurrentResponse \
+            TestTaskCheckinC5T3CurrentReadsExcludeHistoricalSupplements \
+            TestTaskCheckinC5T3RevisionFailureRollsBackCurrentState \
+            TestTaskCheckinC5T3BatchRespondSkipsWithdrawnSubmission \
+            TestTaskCheckinC5T3TeacherWritesRejectWithdrawn; do
+            if ! grep -q '"Action":"pass".*"Test":"'"$name"'"' /tmp/c5-t3-tests.json; then
+              echo "::error::C5-T3 关键用例 $name 未执行或未通过"
+              exit 1
+            fi
+          done
+
+      - name: Run C5-T4 parent read fields and history tests (fail closed, no skips)
+        working-directory: server
+        env:
+          KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
+        run: |
+          set -o pipefail
+          go test -json ./internal/service ./internal/handler/http -count=1 -timeout 600s -p 1 \
+            -run '^(TestTaskCheckinC5T4|TestParentTaskCheckinHistoryErrorMapsReadConflicts)' | tee /tmp/c5-t4-tests.json
+          if grep -q '"Action":"skip"' /tmp/c5-t4-tests.json; then
+            echo "::error::C5-T4 出现 skip：CI 不允许静默跳过"
+            grep -E '"Action":"skip"' /tmp/c5-t4-tests.json | tail -20
+            exit 1
+          fi
+          if ! grep -q '"Action":"pass".*"Test":' /tmp/c5-t4-tests.json; then
+            echo "::error::C5-T4 没有执行任何测试（selector 与测试名漂移？）"
+            exit 1
+          fi
+          for name in \
+            TestTaskCheckinC5T4ListAndDetailReadFields \
+            TestTaskCheckinC5T4UnreadUsesCurrentResponseIDForLegacyRows \
+            TestTaskCheckinC5T4WithdrawnAndResubmittedReadState \
+            TestTaskCheckinC5T4UnreadIsolationSameSecondAndEndedTask \
+            TestTaskCheckinC5T4HistoryPaginationSnapshotsAndPermissions \
+            TestTaskCheckinC5T4ConcurrentReadMarksNeverMoveBackward \
+            TestTaskCheckinC5T4WithdrawReadSnapshotIsConsistent \
+            TestTaskCheckinC5T4ListUnreadSharesCheckinSnapshot \
+            TestTaskCheckinC5T4DetailReadsShareCheckinSnapshot \
+            TestTaskCheckinC5T4HistoryPaginationUsesOneSnapshot \
+            TestTaskCheckinC5T4TaskRulesShareCheckinSnapshot \
+            TestTaskCheckinC5T4BusinessDateUsesFirstReadSnapshot \
+            TestTaskCheckinC5T4OnceWithdrawnIsNotSubmitted \
+            TestTaskCheckinC5T4WithdrawnCannotRequestOrApprovePublic \
+            TestTaskCheckinC5T4WithdrawnStaysOutOfPublicReads \
+            TestTaskCheckinC5T4OldPeriodResponseIsHistoryOnly \
+            TestTaskCheckinC5T4ListCheckinsUseBatchQueries \
+            TestParentTaskCheckinHistoryErrorMapsReadConflicts; do
+            if ! grep -q '"Action":"pass".*"Test":"'"$name"'"' /tmp/c5-t4-tests.json; then
+              echo "::error::C5-T4 关键用例 $name 未执行或未通过"
+              exit 1
+            fi
+          done
+
+      - name: Run C5-T5 teacher trace stats and history tests (fail closed, no skips)
+        working-directory: server
+        env:
+          KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
+        run: |
+          set -o pipefail
+          go test -json ./internal/service ./internal/handler/http -count=1 -timeout 600s -p 1 \
+            -run '^(TestTaskCheckinC5T5|TestTeacherTaskCheckinHistoryErrorMapsReadConflicts)' | tee /tmp/c5-t5-tests.json
+          if grep -q '"Action":"skip"' /tmp/c5-t5-tests.json; then
+            echo "::error::C5-T5 出现 skip：CI 不允许静默跳过"
+            grep -E '"Action":"skip"' /tmp/c5-t5-tests.json | tail -20
+            exit 1
+          fi
+          if ! grep -q '"Action":"pass".*"Test":' /tmp/c5-t5-tests.json; then
+            echo "::error::C5-T5 没有执行任何测试（selector 与测试名漂移？）"
+            exit 1
+          fi
+          for name in \
+            TestTaskCheckinC5T5TeacherCheckinsExposeRevisionTrace \
+            TestTaskCheckinC5T5TeacherResponsesPreserveParentUpdatedAt \
+            TestTaskCheckinC5T5WithdrawnLeavesCurrentQueuesAndStats \
+            TestTaskCheckinC5T5TeacherHistoryPageSizeLimit \
+            TestTaskCheckinC5T5TeacherHistoryPaginationAndPermissions \
+            TestTaskCheckinC5T5ModifiedCountsOnceAndReresponseStartsClean \
+            TestTaskCheckinC5T5StatsScopeIndividualTransferActivityEnded \
+            TestTaskCheckinC5T5StatsShareReadSnapshotOnWithdraw \
+            TestTaskCheckinC5T5ConcurrentWithdrawAndTeacherResponse \
+            TestTaskCheckinC5T5ConcurrentBatchResponseSkipsWithdrawn \
+            TestTaskCheckinC5T5TeacherHistoryRejectsCrossTenantAndDeleted \
+            TestTaskCheckinC5T5FeedbackSummaryExcludesWithdrawn \
+            TestTaskCheckinC5T5CheckinsShareReadSnapshot \
+            TestTaskCheckinC5T5CheckinsLoadHistoryInOneQuery \
+            TestTeacherTaskCheckinHistoryErrorMapsReadConflicts; do
+            if ! grep -q '"Action":"pass".*"Test":"'"$name"'"' /tmp/c5-t5-tests.json; then
+              echo "::error::C5-T5 关键用例 $name 未执行或未通过"
+              exit 1
+            fi
+          done
+
+      - name: Run C5-T6b teacher list filter stats tests (fail closed, no skips)
+        working-directory: server
+        env:
+          KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
+        run: |
+          set -o pipefail
+          go test -json ./internal/service ./internal/handler/http -count=1 -timeout 600s -p 1 \
+            -run '^(TestTeacherTaskC5T6B|TestTeacherTaskC5T6BFilterPrecedence)' | tee /tmp/c5-t6b-tests.json
+          if grep -q '"Action":"skip"' /tmp/c5-t6b-tests.json; then
+            echo "::error::C5-T6b 出现 skip：CI 不允许静默跳过"
+            grep -E '"Action":"skip"' /tmp/c5-t6b-tests.json | tail -20
+            exit 1
+          fi
+          if ! grep -q '"Action":"pass".*"Test":' /tmp/c5-t6b-tests.json; then
+            echo "::error::C5-T6b 没有执行任何测试（selector 与测试名漂移？）"
+            exit 1
+          fi
+          for name in \
+            TestTeacherTaskC5T6BListFiltersAndStats \
+            TestTeacherTaskC5T6BWithdrawnAndModifiedListMetrics \
+            TestTeacherTaskC5T6BTransferUnboundAndTenantScope \
+            TestTeacherTaskC5T6BActivityIdentityVisibleForEditLock \
+            TestTeacherTaskC5T6BRecordOnlyKeepsLegacyAPCompatible \
+            TestTeacherTaskC5T6BListReadSnapshotSurvivesConcurrentWithdraw \
+            TestTeacherTaskC5T6BSubmissionHistorySurvivesWithdraw \
+            TestTeacherTaskC5T6BInactiveTargetWithoutHistoryAllowsSafeUpdate \
+            TestTeacherTaskC5T6BPriorResponseFlagRequiresActualResponse \
+            TestTeacherTaskC5T6BCombinedDetailSnapshot \
+            TestTeacherTaskC5T6BFilterPrecedence; do
+            if ! grep -q '"Action":"pass".*"Test":"'"$name"'"' /tmp/c5-t6b-tests.json; then
+              echo "::error::C5-T6b 关键用例 $name 未执行或未通过"
+              exit 1
+            fi
+          done
+
+      - name: Run C5-T6c teacher midnight snapshot tests (fail closed, no skips)
+        working-directory: server
+        env:
+          KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
+        run: |
+          set -o pipefail
+          go test -json ./internal/service ./internal/handler/http -count=1 -timeout 600s -p 1 \
+            -run '^TestTeacherTaskC5T6CBusinessDateUsesFirstReadSnapshot$' | tee /tmp/c5-t6c-tests.json
+          if grep -q '"Action":"skip"' /tmp/c5-t6c-tests.json; then
+            echo "::error::C5-T6c 出现 skip：CI 不允许静默跳过"
+            grep -E '"Action":"skip"' /tmp/c5-t6c-tests.json | tail -20
+            exit 1
+          fi
+          if ! grep -q '"Action":"pass".*"Test":' /tmp/c5-t6c-tests.json; then
+            echo "::error::C5-T6c 没有执行任何测试（selector 与测试名漂移？）"
+            exit 1
+          fi
+          for name in \
+            TestTeacherTaskC5T6CBusinessDateUsesFirstReadSnapshot \
+            TestTeacherTaskC5T6CBusinessDateUsesFirstReadSnapshot/list \
+            TestTeacherTaskC5T6CBusinessDateUsesFirstReadSnapshot/detail \
+            TestTeacherTaskC5T6CBusinessDateUsesFirstReadSnapshot/stats; do
+            if ! grep -q '"Action":"pass".*"Test":"'"$name"'"' /tmp/c5-t6c-tests.json; then
+              echo "::error::C5-T6c 关键用例 $name 未执行或未通过"
+              exit 1
+            fi
+          done
+
   admin:
     name: 管理端静态构建
     runs-on: ubuntu-latest
@@ -329,6 +621,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Normalize npm lockfile registry URLs
+        run: node scripts/normalize-npm-lockfiles.mjs
       - name: Install design tokens
         run: cd shared-design-tokens && npm ci && npm run build
       - name: Install and test admin
@@ -344,6 +638,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Normalize npm lockfile registry URLs
+        run: node scripts/normalize-npm-lockfiles.mjs
       - name: Install design tokens
         run: cd shared-design-tokens && npm ci && npm run build
       - name: Build website
@@ -365,6 +661,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Normalize npm lockfile registry URLs
+        run: node scripts/normalize-npm-lockfiles.mjs
       - name: Install design tokens
         run: cd shared-design-tokens && npm ci && npm run build
       - name: Build ${{ matrix.app }}

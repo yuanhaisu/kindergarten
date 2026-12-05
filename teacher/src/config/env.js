@@ -3,7 +3,7 @@ import { resolveClientScope } from "../utils/client-scope.mjs"
 // 客户端注册表（#163）：app_id 由 VITE_APP_ID 注入，缺省回落到构建内置值。
 // 与 src/manifest.json 的 mp-weixin.appid 保持一致（测试会校验）。
 const CLIENT_SCOPE = resolveClientScope(import.meta.env, {
-  fallbackAppId: "wxbfb5f81a87f73a61",
+  fallbackAppId: "wxdeb4de82650bc2a9",
   fallbackVersion: "0.1.0"
 })
 

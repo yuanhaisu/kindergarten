@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -469,16 +470,43 @@ func validateTaskTitleLength(title string) error {
 	return nil
 }
 
-// taskSafeEditableFields 有提交后 / 活动任务单条编辑都只允许这些字段（design D12）。
-// 一张表两处引用，避免「结构锁放行了、活动单条编辑没放行」这种漂移。
+// taskSafeEditableFields 有提交后只允许内容与规则字段；任务结构保持稳定。
 var taskSafeEditableFields = map[string]bool{
+	"description":           true,
+	"requirements":          true,
+	"allow_public":          true,
+	"allow_late_submission": true,
+}
+
+// taskActivityEditableFields 活动任务单条编辑沿用原有更严格限制，避免随结构锁一起放宽。
+var taskActivityEditableFields = map[string]bool{
 	"title":         true,
 	"description":   true,
+	"requirements":  true,
 	"learning_link": true,
 	"allow_public":  true,
 }
 
 func taskSafeEditableField(key string) bool { return taskSafeEditableFields[key] }
+
+func taskActivityEditableField(key string) bool { return taskActivityEditableFields[key] }
+
+func validateTaskRequirements(reqs []string) error {
+	for _, req := range reqs {
+		if strings.TrimSpace(req) == "" {
+			return errors.New("BAD_REQUIREMENTS")
+		}
+	}
+	return nil
+}
+
+func taskRequirementsView(raw string) []string {
+	var reqs []string
+	if err := json.Unmarshal([]byte(raw), &reqs); err != nil || reqs == nil {
+		return []string{}
+	}
+	return reqs
+}
 
 // checkinHasPublicContent 判断一条提交是否有可公开的内容。
 //
@@ -504,11 +532,9 @@ func batchRespondAllowed(t *domain.ParentTask) bool {
 
 // taskPeriodRange 返回周期汇总回应覆盖的日期区间（含首尾）：
 // 每日=锚点当天；每周=锚点往前滚动 7 天（不早于任务开始日）。
-// 锚点取 min(今天, 任务结束日)：任务结束后仍能用「本周期」关闭最后一个周期，
-// 否则已结束任务的待回应提交会永久无法批量关闭。
-//
-// default 分支只作防御：生产入口由 batchRespondAllowed 拦截，
-// 未知频率不会走到这里。
+// 允许补交且仍进行中时，锚点为当前业务日期；否则取 min(今天, 任务结束日)，
+// 让已结束任务的最后一个周期仍可关闭。未开始任务收敛到开始日，避免反向区间。
+// once 与未知频率始终返回完整任务周期；生产批量入口由 batchRespondAllowed 拦截未知频率。
 func taskPeriodRange(t *domain.ParentTask, now time.Time) (time.Time, time.Time) {
 	loc := shanghaiLoc()
 	day := func(v time.Time) time.Time {
@@ -520,25 +546,24 @@ func taskPeriodRange(t *domain.ParentTask, now time.Time) (time.Time, time.Time)
 	if end.Before(start) {
 		end = start
 	}
+	if t.Frequency != domain.TaskFrequencyDaily && t.Frequency != domain.TaskFrequencyWeekly {
+		return start, end
+	}
 	anchor := today
-	if anchor.After(end) {
+	if (!t.AllowLateSubmission || t.Status != 1) && anchor.After(end) {
 		anchor = end
 	}
 	if anchor.Before(start) {
 		anchor = start
 	}
-	switch t.Frequency {
-	case domain.TaskFrequencyDaily:
+	if t.Frequency == domain.TaskFrequencyDaily {
 		return anchor, anchor
-	case domain.TaskFrequencyWeekly:
-		from := anchor.AddDate(0, 0, -6)
-		if from.Before(start) {
-			from = start
-		}
-		return from, anchor
-	default:
-		return start, end
 	}
+	from := anchor.AddDate(0, 0, -6)
+	if from.Before(start) {
+		from = start
+	}
+	return from, anchor
 }
 
 func validTaskFrequency(f domain.TaskFrequency) bool {
@@ -588,6 +613,17 @@ func deleteTaskCascade(ctx context.Context, tx *gorm.DB, taskID uint64) error {
 			return err
 		}
 	}
+	// 先软删父任务，append-only 触发器只允许任务删除后的级联清理。
+	res := tx.WithContext(ctx).Where("id = ?", taskID).Delete(&domain.ParentTask{})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return errTaskNotFound
+	}
+	if err := tx.WithContext(ctx).Unscoped().Where("task_id = ?", taskID).Delete(&domain.TaskCheckInRevision{}).Error; err != nil {
+		return err
+	}
 	if err := tx.WithContext(ctx).Where("task_id = ?", taskID).Delete(&domain.TaskCheckIn{}).Error; err != nil {
 		return err
 	}
@@ -600,14 +636,12 @@ func deleteTaskCascade(ctx context.Context, tx *gorm.DB, taskID uint64) error {
 	if err := tx.WithContext(ctx).Unscoped().Where("task_id = ?", taskID).Delete(&domain.TaskReadMark{}).Error; err != nil {
 		return err
 	}
-	res := tx.WithContext(ctx).Where("id = ?", taskID).Delete(&domain.ParentTask{})
-	if res.Error != nil {
-		return res.Error
-	}
-	if res.RowsAffected == 0 {
-		return errTaskNotFound
-	}
 	return nil
+}
+
+// DeleteTaskCascade 复用生产任务删除的完整级联；调用方负责权限校验与事务边界。
+func DeleteTaskCascade(ctx context.Context, tx *gorm.DB, taskID uint64) error {
+	return deleteTaskCascade(ctx, tx, taskID)
 }
 
 // 公开审核留痕的动作名。管理端撤回沿用既有 revoke_public，便于审计页按动作筛选。
@@ -681,6 +715,29 @@ const (
 	TaskPublicRevoked  = "revoked"  // 已取消或已撤回
 )
 
+// taskEffectiveEnded 是 C5 任务有效结束的唯一口径：手动结束优先，其次才看业务日期。
+// 日期统一按园所业务时区（Asia/Shanghai）比较，班级与个体任务共用。
+func taskEffectiveEnded(t *domain.ParentTask, now time.Time) bool {
+	if t == nil || t.Status == 0 {
+		return true
+	}
+	if t.AllowLateSubmission {
+		return false
+	}
+	loc := shanghaiLoc()
+	return taskDayOf(now.In(loc)).After(taskDayOf(t.EndDate.In(loc)))
+}
+
+// taskWithinOriginalWindow 保留公开申请等既有公开链路的日期边界；C5 不改变公开墙行为。
+func taskWithinOriginalWindow(t *domain.ParentTask, now time.Time) bool {
+	if t == nil || t.Status != 1 {
+		return false
+	}
+	loc := shanghaiLoc()
+	today := taskDayOf(now.In(loc))
+	return !today.Before(taskDayOf(t.StartDate.In(loc))) && !today.After(taskDayOf(t.EndDate.In(loc)))
+}
+
 // taskDayOf 把时间归一到上海墙钟的当天零点。
 // 与 taskIsActive 同口径：直接用值自身的年月日，不做时区换算——
 // time.Local 已被初始化成 Asia/Shanghai，DSN loc=Local，读回来的 DATE 就是上海零点。
@@ -720,6 +777,10 @@ func publicCheckinVisible(t *domain.ParentTask, c *domain.TaskCheckIn, submitter
 		return false
 	}
 	if t.DeletedAt.Valid || c.DeletedAt.Valid {
+		return false
+	}
+	// 撤回内容只保留为历史，公开墙与所有 public_visible 派生都必须排除。
+	if c.WithdrawnAt != nil {
 		return false
 	}
 	if !t.AllowPublic || t.Status != 1 || t.TargetStudentID > 0 {
@@ -798,9 +859,10 @@ type checkinLocate struct {
 	TaskID         uint64 `gorm:"column:task_id"`
 	StudentID      uint64 `gorm:"column:student_id"`
 	StudentClassID uint64 `gorm:"column:student_class_id"`
+	KindergartenID uint64 `gorm:"column:kindergarten_id"`
 }
 
-// locateCheckin 用**非锁定读**拿到提交的 task_id / student_id / 学生当前班级。
+// locateCheckin 用**非锁定读**拿到提交的 task_id / student_id / 任务园所 / 学生当前班级。
 //
 // 这里刻意不用 FOR UPDATE：公开相关的写路径必须以 parent_tasks 行作为第一把锁
 // （见 handoff §12.2），而按 checkin_id 进来的请求事先不知道 task_id。
@@ -812,7 +874,8 @@ type checkinLocate struct {
 func locateCheckin(ctx context.Context, tx *gorm.DB, checkinID uint64) (*checkinLocate, error) {
 	var row checkinLocate
 	if err := tx.WithContext(ctx).Table("task_check_ins AS c").
-		Select("c.task_id, c.student_id, COALESCE(s.class_id, 0) AS student_class_id").
+		Select("c.task_id, c.student_id, t.kindergarten_id, COALESCE(s.class_id, 0) AS student_class_id").
+		Joins("INNER JOIN parent_tasks AS t ON t.id = c.task_id AND t.deleted_at IS NULL").
 		Joins("LEFT JOIN students AS s ON s.id = c.student_id AND s.deleted_at IS NULL").
 		Where("c.id = ? AND c.deleted_at IS NULL", checkinID).
 		Take(&row).Error; err != nil {

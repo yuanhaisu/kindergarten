@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-02",
+  "generatedAt": "2026-12-05",
   "idScheme": {
     "page": "manifest page.id (P-xx)",
     "interaction": "I-<page-slug>-<NN>",
@@ -1392,7 +1392,7 @@
             "GET /parent/tasks"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已有（C5-T4）；C5-T6a 已接 UI",
           "ac": []
         },
         {
@@ -1402,17 +1402,17 @@
             "GET /parent/tasks/:id"
           ],
           "status": "mapped",
-          "note": "22 使用",
+          "note": "已有（C5-T4）",
           "ac": []
         },
         {
           "id": "I-21-tasks-03",
-          "action": "清补充未读",
+          "action": "清主/补充未读",
           "api": [
             "POST /parent/tasks/:id/read"
           ],
           "status": "mapped",
-          "note": "22 打开时调用",
+          "note": "已有（C5-T4 起同时清除）",
           "ac": []
         },
         {
@@ -1441,7 +1441,14 @@
           "TC-PRN-TSK-003",
           "TC-PRN-TSK-004",
           "TC-PRN-TSK-005",
-          "TC-PRN-TSK-006"
+          "TC-PRN-TSK-006",
+          "TC-NEW-TSK-0147",
+          "TC-NEW-TSK-0148",
+          "TC-NEW-TSK-0152",
+          "TC-NEW-TSK-0159",
+          "TC-NEW-TSK-0189",
+          "TC-NEW-TSK-0190",
+          "TC-NEW-TSK-0191"
         ]
       }
     },
@@ -1455,7 +1462,7 @@
             "GET /parent/tasks/:id"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已有（C5-T4）",
           "ac": []
         },
         {
@@ -1465,31 +1472,61 @@
             "POST /parent/tasks/:id/checkin"
           ],
           "status": "mapped",
-          "note": "已有",
+          "note": "已有；legacy 行为不变",
           "ac": []
         },
         {
           "id": "I-22-tasks-detail-03",
-          "action": "提交历史",
+          "action": "修改提交",
           "api": [
-            "GET /parent/tasks/:id/checkin-history"
+            "PUT /parent/tasks/checkins/:checkin_id"
           ],
           "status": "mapped",
-          "note": "部分；设计只显示最近一条 + 历史回应",
+          "note": "C5-T3 已落地；C5-T6a 已接 UI",
           "ac": []
         },
         {
           "id": "I-22-tasks-detail-04",
-          "action": "清补充未读",
+          "action": "撤回提交",
           "api": [
-            "POST /parent/tasks/:id/read"
+            "DELETE /parent/tasks/checkins/:checkin_id"
           ],
           "status": "mapped",
-          "note": "已有",
+          "note": "C5-T3 已落地；C5-T6a 已接 UI",
           "ac": []
         },
         {
           "id": "I-22-tasks-detail-05",
+          "action": "重新提交",
+          "api": [
+            "POST /parent/tasks/checkins/:checkin_id/resubmit"
+          ],
+          "status": "mapped",
+          "note": "C5-T3 已落地；C5-T6a 已接 UI",
+          "ac": []
+        },
+        {
+          "id": "I-22-tasks-detail-06",
+          "action": "提交历史",
+          "api": [
+            "GET /parent/tasks/checkins/:checkin_id/history"
+          ],
+          "status": "mapped",
+          "note": "已有（C5-T4）；C5-T6a 已接分页 UI",
+          "ac": []
+        },
+        {
+          "id": "I-22-tasks-detail-07",
+          "action": "清主/补充未读",
+          "api": [
+            "POST /parent/tasks/:id/read"
+          ],
+          "status": "mapped",
+          "note": "已有（C5-T4 起同时清除）",
+          "ac": []
+        },
+        {
+          "id": "I-22-tasks-detail-08",
           "action": "回应反馈",
           "api": [
             "POST /parent/tasks/responses/:response_id/reaction"
@@ -1499,7 +1536,7 @@
           "ac": []
         },
         {
-          "id": "I-22-tasks-detail-06",
+          "id": "I-22-tasks-detail-09",
           "action": "公开申请",
           "api": [
             "POST /parent/tasks/checkins/:checkin_id/public-request"
@@ -1528,7 +1565,39 @@
           "TC-PRN-TSK-003",
           "TC-PRN-TSK-004",
           "TC-PRN-TSK-005",
-          "TC-PRN-TSK-006"
+          "TC-PRN-TSK-006",
+          "TC-NEW-TSK-0147",
+          "TC-NEW-TSK-0148",
+          "TC-NEW-TSK-0149",
+          "TC-NEW-TSK-0152",
+          "TC-NEW-TSK-0159",
+          "TC-NEW-TSK-0168",
+          "TC-NEW-TSK-0169",
+          "TC-NEW-TSK-0170",
+          "TC-NEW-TSK-0171",
+          "TC-NEW-TSK-0172",
+          "TC-NEW-TSK-0173",
+          "TC-NEW-TSK-0174",
+          "TC-NEW-TSK-0175",
+          "TC-NEW-TSK-0176",
+          "TC-NEW-TSK-0177",
+          "TC-NEW-TSK-0178",
+          "TC-NEW-TSK-0179",
+          "TC-NEW-TSK-0180",
+          "TC-NEW-TSK-0181",
+          "TC-NEW-TSK-0182",
+          "TC-NEW-TSK-0183",
+          "TC-NEW-TSK-0184",
+          "TC-NEW-TSK-0185",
+          "TC-NEW-TSK-0186",
+          "TC-NEW-TSK-0187",
+          "TC-NEW-TSK-0188",
+          "TC-NEW-TSK-0189",
+          "TC-NEW-TSK-0190",
+          "TC-NEW-TSK-0191",
+          "TC-NEW-TSK-0192",
+          "TC-NEW-TSK-0193",
+          "TC-NEW-TSK-0194"
         ]
       }
     },
@@ -2322,7 +2391,7 @@
             "GET /teacher/tasks"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "T6b 已补齐服务端筛选与统计；review fix 统一 RR 快照",
           "ac": []
         },
         {
@@ -2330,7 +2399,7 @@
           "action": "列表汇总",
           "api": [],
           "status": "gap",
-          "note": "已有",
+          "note": "T6b 已补齐；record_only 时只统计记录型子集",
           "ac": []
         },
         {
@@ -2360,7 +2429,7 @@
             "POST /teacher/tasks/:id/checkins/:checkin_id/read"
           ],
           "status": "mapped",
-          "note": "与设计口径冲突",
+          "note": "A 页面不提供入口；内部已阅不改变待回应",
           "ac": []
         }
       ],
@@ -2386,7 +2455,21 @@
           "TC-TCH-TASK-010",
           "TC-TCH-TASK-011",
           "TC-TCH-TASK-012",
-          "TC-TCH-TASK-013"
+          "TC-TCH-TASK-013",
+          "TC-NEW-TSK-0147",
+          "TC-NEW-TSK-0148",
+          "TC-NEW-TSK-0152",
+          "TC-NEW-TSK-0128",
+          "TC-NEW-TSK-0198",
+          "TC-NEW-TSK-0199",
+          "TC-NEW-TSK-0200",
+          "TC-NEW-TSK-0202",
+          "TC-NEW-TSK-0203",
+          "TC-NEW-TSK-0207",
+          "TC-NEW-TSK-0208",
+          "TC-NEW-TSK-0209",
+          "TC-NEW-TSK-0210",
+          "TC-NEW-TSK-0211"
         ]
       }
     },
@@ -2397,20 +2480,20 @@
           "id": "I-10-tasks-detail-01",
           "action": "任务详情",
           "api": [
-            "GET /teacher/tasks/:id"
+            "GET /teacher/tasks/:id/detail"
           ],
           "status": "mapped",
-          "note": "已有",
+          "note": "单 RR 快照已接通",
           "ac": []
         },
         {
           "id": "I-10-tasks-detail-02",
           "action": "统计",
           "api": [
-            "GET /teacher/tasks/:id/stats"
+            "GET /teacher/tasks/:id/detail"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "与任务/队列同快照",
           "ac": []
         },
         {
@@ -2427,10 +2510,10 @@
           "id": "I-10-tasks-detail-04",
           "action": "待回应/已回应",
           "api": [
-            "GET /teacher/tasks/:id/checkins"
+            "GET /teacher/tasks/:id/detail"
           ],
           "status": "mapped",
-          "note": "已有",
+          "note": "T6b 已实现；撤回不进当前队列",
           "ac": []
         },
         {
@@ -2445,22 +2528,20 @@
         },
         {
           "id": "I-10-tasks-detail-06",
-          "action": "批量回应",
+          "action": "Out of Scope",
           "api": [
             "POST /teacher/tasks/:id/checkins/batch-response"
           ],
           "status": "mapped",
-          "note": "已有",
+          "note": "#277 排除；不进 v1",
           "ac": []
         },
         {
           "id": "I-10-tasks-detail-07",
           "action": "标记已阅",
-          "api": [
-            "POST /teacher/tasks/:id/checkins/:checkin_id/read"
-          ],
-          "status": "mapped",
-          "note": "与设计口径冲突（已决定按设计）",
+          "api": [],
+          "status": "gap",
+          "note": "#277 排除；生产页无入口",
           "ac": []
         },
         {
@@ -2490,6 +2571,16 @@
           "status": "mapped",
           "note": "已有",
           "ac": []
+        },
+        {
+          "id": "I-10-tasks-detail-11",
+          "action": "版本历史",
+          "api": [
+            "GET /teacher/tasks/:id/checkins/:checkin_id/history"
+          ],
+          "status": "mapped",
+          "note": "T6b UI 已实现分页；跨班/跨园/不可见 404",
+          "ac": []
         }
       ],
       "acceptance": {
@@ -2498,14 +2589,14 @@
           "AC2",
           "AC3",
           "AC4",
-          "AC5",
           "AC6",
           "AC7",
           "AC8",
           "AC9",
           "AC10",
           "AC11",
-          "AC12"
+          "AC12",
+          "AC13"
         ],
         "tc": [
           "TC-TCH-TASK-011",
@@ -2514,7 +2605,36 @@
           "TC-TCH-TASK-014",
           "TC-TCH-TASK-015",
           "TC-TCH-TASK-016",
-          "TC-TCH-TASK-017"
+          "TC-TCH-TASK-017",
+          "TC-NEW-TSK-0148",
+          "TC-NEW-TSK-0149",
+          "TC-NEW-TSK-0150",
+          "TC-NEW-TSK-0154",
+          "TC-NEW-TSK-0158",
+          "TC-NEW-TSK-0169",
+          "TC-NEW-TSK-0170",
+          "TC-NEW-TSK-0171",
+          "TC-NEW-TSK-0172",
+          "TC-NEW-TSK-0173",
+          "TC-NEW-TSK-0174",
+          "TC-NEW-TSK-0175",
+          "TC-NEW-TSK-0176",
+          "TC-NEW-TSK-0177",
+          "TC-NEW-TSK-0178",
+          "TC-NEW-TSK-0188",
+          "TC-NEW-TSK-0195",
+          "TC-NEW-TSK-0196",
+          "TC-NEW-TSK-0197",
+          "TC-NEW-TSK-0198",
+          "TC-NEW-TSK-0199",
+          "TC-NEW-TSK-0200",
+          "TC-NEW-TSK-0201",
+          "TC-NEW-TSK-0202",
+          "TC-NEW-TSK-0203",
+          "TC-NEW-TSK-0204",
+          "TC-NEW-TSK-0205",
+          "TC-NEW-TSK-0206",
+          "TC-NEW-TSK-0211"
         ]
       }
     },
@@ -2528,7 +2648,7 @@
             "POST /teacher/tasks"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已发送记录型固定字段与补交开关",
           "ac": [
             "AC5"
           ]
@@ -2540,7 +2660,7 @@
             "PUT /teacher/tasks/:id"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "按锁定字段收窄请求体，始终发送补交开关",
           "ac": [
             "AC6"
           ]
@@ -2569,20 +2689,20 @@
           "id": "I-10a-tasks-create-05",
           "action": "任务详情",
           "api": [
-            "GET /teacher/tasks/:id"
+            "GET /teacher/tasks/:id/detail"
           ],
           "status": "mapped",
-          "note": "已有",
+          "note": "单 RR 快照已接通",
           "ac": []
         },
         {
           "id": "I-10a-tasks-create-06",
-          "action": "提交数",
+          "action": "提交历史",
           "api": [
-            "GET /teacher/tasks/:id/stats"
+            "GET /teacher/tasks/:id/detail"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已接通",
           "ac": []
         }
       ],
@@ -2607,7 +2727,26 @@
           "TC-TCH-TASK-006",
           "TC-TCH-TASK-007",
           "TC-TCH-TASK-014",
-          "TC-TCH-TASK-015"
+          "TC-TCH-TASK-015",
+          "TC-NEW-TSK-0147",
+          "TC-NEW-TSK-0150",
+          "TC-NEW-TSK-0151",
+          "TC-NEW-TSK-0153",
+          "TC-NEW-TSK-0154",
+          "TC-NEW-TSK-0155",
+          "TC-NEW-TSK-0156",
+          "TC-NEW-TSK-0157",
+          "TC-NEW-TSK-0160",
+          "TC-NEW-TSK-0161",
+          "TC-NEW-TSK-0162",
+          "TC-NEW-TSK-0163",
+          "TC-NEW-TSK-0164",
+          "TC-NEW-TSK-0165",
+          "TC-NEW-TSK-0166",
+          "TC-NEW-TSK-0167",
+          "TC-NEW-TSK-0198",
+          "TC-NEW-TSK-0210",
+          "TC-NEW-TSK-0211"
         ]
       }
     }

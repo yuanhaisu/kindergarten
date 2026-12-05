@@ -413,11 +413,11 @@ pkg/
 > | 端 | AppID | 主体 |
 > |---|---|---|
 > | 家长端 `parent/` | `wxdf989efff8796c53` | 非个人（`getPhoneNumber` 只在家长端用，个人号不支持） |
-> | 老师端 `teacher/` | `wxbfb5f81a87f73a61` | **个人号** |
+> | 老师端 `teacher/` | `wxdeb4de82650bc2a9` | 非个人 |
 >
 > **为什么必须拆开**：openid 是「用户×小程序」二元的。共用 AppID 会让同一人在两端拿到同一个 openid，`user_identities` 的 `(app_id, open_id)` 唯一键就分不出来源端，同一账号无法同时持有两条客户端身份。
 >
-> **老师端是个人号的两个后果**：个人号不支持 `<web-view>`（原 `webview/index` 占位页已删除，老师端不再保留内嵌网页入口）；`code2session` 不返回 `unionid`，跨端同人只能靠手机号关联。
+> **老师端主体变更**：老师端已从个人号切换为非个人号；个人号不支持 `<web-view>`、`code2session` 不返回 `unionid` 的限制不再适用。当前仍未恢复 `<web-view>` 入口；跨端同人关联按现有手机号 / unionid（可用时）能力处理。
 >
 > **一人一账号 + 多条客户端身份**（#160/#164/#173）：`users` 一行代表一个人（活跃手机号 `phone_active` 唯一），微信身份按 `(app_id, open_id)` 存在 `user_identities`，同一个人可以在家长端/老师端各有一条身份。账号解析唯一入口是 `FindOrCreateByPhone`；旧的 `SamePerson` / `FindLinkedUser` / `FindByOpenID` 与 `users.open_id` / `users.union_id` 已在 #173 删除（迁移 `server/migrations/00015_drop_user_legacy_identity_columns.sql`）。
 >
@@ -482,7 +482,7 @@ All tenant business tables include `kindergarten_id` for multi-tenancy; platform
 
 ### Teacher mini-program structure (`teacher/`)
 
-- `src/pages.json` — uni-app page routing (**23 pages**, 无 `tabBar` 字段；工作台/班级/消息/我的 4 页用自绘底栏):
+- `src/pages.json` — uni-app page routing (**24 pages**, 无 `tabBar` 字段；工作台/班级/消息/我的 4 页用自绘底栏):
 
   | 模块 | 页面 |
   | --------- | ------------------------------------------------------ |
@@ -491,7 +491,7 @@ All tenant business tables include `kindergarten_id` for multi-tenancy; platform
   | 通知      | `notice/index`、`notice/create`                        |
   | 成长记录  | `growth/index`、`growth/create`、`growth/detail`       |
   | 接送      | `pickup/index`、`pickup/records`                       |
-  | 亲子任务  | `tasks/index`、`tasks/detail`                          |
+  | 亲子任务  | `tasks/index`、`tasks/detail`、`tasks/create`               |
   | 班级日历  | `calendar/index`、`calendar/create`、`calendar/detail` |
   | 请假      | `leave/index`                                          |
   | 班级      | `class/index`                                          |

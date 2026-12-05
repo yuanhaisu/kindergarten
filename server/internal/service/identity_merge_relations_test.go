@@ -317,7 +317,7 @@ func TestIdentityMerge_LeavesNoOrphanReferences(t *testing.T) {
 		  AND DATA_TYPE IN ('bigint','int','mediumint','smallint','tinyint')
 		  AND COLUMN_NAME IN ('user_id','creator_id','applicant_id','reviewer_id','operator_id',
 			'uploader_id','recorder_id','teacher_id','published_by','created_by','updated_by',
-			'public_approved_by','submitter_id')
+			'public_approved_by','submitter_id','actor_user_id')
 		  AND TABLE_NAME <> 'operation_logs'
 		ORDER BY TABLE_NAME, COLUMN_NAME`).Scan(&cols).Error)
 	require.NotEmpty(t, cols)
@@ -334,6 +334,11 @@ func TestIdentityMerge_LeavesNoOrphanReferences(t *testing.T) {
 	var noticeCount int64
 	require.NoError(t, f.DB.Model(&domain.Notice{}).Where("creator_id = ?", f.Target.ID).Count(&noticeCount).Error)
 	assert.EqualValues(t, 1, noticeCount, "通知应迁移到预创建账号")
+	var revisionCount int64
+	require.NoError(t, f.DB.Model(&domain.TaskCheckInRevision{}).
+		Where("content = ? AND actor_user_id = ?", "合并前提交", f.Target.ID).
+		Count(&revisionCount).Error)
+	assert.EqualValues(t, 1, revisionCount, "提交历史的操作者应随账号合并迁移")
 }
 
 // seedAllReferenceTypes 在每一类引用列上各造一行待绑定账号的数据：
@@ -399,6 +404,13 @@ func seedAllReferenceTypes(t *testing.T, f *mergeFixture) {
 	require.NotZero(t, taskID)
 	execSQL(t, f.DB, "INSERT INTO task_check_ins (task_id, student_id, user_id, date, public_approved_by) VALUES (?,?,?,?,?)",
 		taskID, student, uid, "2026-01-06", uid)
+	var checkinID uint64
+	require.NoError(t, f.DB.Raw("SELECT id FROM task_check_ins WHERE task_id = ? AND user_id = ? ORDER BY id DESC LIMIT 1", taskID, uid).
+		Scan(&checkinID).Error)
+	require.NotZero(t, checkinID)
+	execSQL(t, f.DB, `INSERT INTO task_checkin_revisions
+		(kindergarten_id, task_id, check_in_id, student_id, version, content, event_type, actor_user_id, event_at, supplements_snapshot)
+		VALUES (?,?,?,?,1,?,?,?,NOW(),JSON_ARRAY())`, kg, taskID, checkinID, student, "合并前提交", "submitted", uid)
 	execSQL(t, f.DB, "INSERT INTO task_read_marks (kindergarten_id, task_id, user_id, student_id) VALUES (?,?,?,?)",
 		kg, taskID, uid, student)
 	execSQL(t, f.DB, "INSERT INTO task_responses (kindergarten_id, task_id, teacher_id, ritual, response_type) VALUES (?,?,?,?,?)",
@@ -432,6 +444,19 @@ func TestIdentityMerge_RollsBackWhenLaterStepFails(t *testing.T) {
 		f.Pending.ID, "rollback-v1", "parent", "", "")
 	execSQL(t, f.DB, "INSERT INTO messages (user_id, type, title) VALUES (?,?,?)",
 		f.Pending.ID, "system", "回滚测试消息")
+	execSQL(t, f.DB, "INSERT INTO parent_tasks (kindergarten_id, class_id, creator_id, title, frequency, start_date, end_date) VALUES (?,?,?,?,?,?,?)",
+		f.KG.ID, f.Class.ID, f.Pending.ID, "回滚任务", "daily", "2026-01-01", "2026-01-31")
+	var taskID uint64
+	require.NoError(t, f.DB.Raw("SELECT id FROM parent_tasks WHERE creator_id = ? ORDER BY id DESC LIMIT 1", f.Pending.ID).
+		Scan(&taskID).Error)
+	execSQL(t, f.DB, "INSERT INTO task_check_ins (task_id, student_id, user_id, date) VALUES (?,?,?,?)",
+		taskID, f.Student.ID, f.Pending.ID, "2026-01-06")
+	var checkinID uint64
+	require.NoError(t, f.DB.Raw("SELECT id FROM task_check_ins WHERE task_id = ? ORDER BY id DESC LIMIT 1", taskID).
+		Scan(&checkinID).Error)
+	execSQL(t, f.DB, `INSERT INTO task_checkin_revisions
+		(kindergarten_id, task_id, check_in_id, student_id, version, content, event_type, actor_user_id, event_at, supplements_snapshot)
+		VALUES (?,?,?,?,1,?,?,?,NOW(),JSON_ARRAY())`, f.KG.ID, taskID, checkinID, f.Student.ID, "回滚提交", "submitted", f.Pending.ID)
 
 	const cbName = "test:fail_teacher_invitation_move"
 	require.NoError(t, f.DB.Callback().Update().Before("gorm:update").Register(cbName, func(tx *gorm.DB) {
@@ -452,4 +477,7 @@ func TestIdentityMerge_RollsBackWhenLaterStepFails(t *testing.T) {
 		"SELECT COUNT(*) FROM user_consents WHERE user_id = ?", f.Pending.ID), "同意记录必须回滚")
 	assert.Equal(t, int64(1), countSQL(t, f.DB,
 		"SELECT COUNT(*) FROM messages WHERE user_id = ?", f.Pending.ID), "消息必须回滚")
+	assert.Equal(t, int64(1), countSQL(t, f.DB,
+		"SELECT COUNT(*) FROM task_checkin_revisions WHERE check_in_id = ? AND actor_user_id = ?", checkinID, f.Pending.ID),
+		"历史操作者迁移必须随事务回滚")
 }

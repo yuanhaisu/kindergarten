@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -60,19 +61,28 @@ const (
 
 func cleanupTKSData(t *testing.T, db *gorm.DB) {
 	t.Helper()
-	del := func(sql string, args ...any) {
-		if err := db.Exec(sql, args...).Error; err != nil {
-			t.Logf("cleanup: %v", err)
+	var taskIDs []uint64
+	require.NoError(t, db.Unscoped().Model(&domain.ParentTask{}).
+		Where("id BETWEEN ? AND ?", 994340, 994349).Pluck("id", &taskIDs).Error)
+	require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
+		if err := cleanupTaskFixtureRows(tx, taskIDs); err != nil {
+			return err
 		}
-	}
-	// 子表先删：提交与回应引用任务。用裸 SQL 硬删，避免软删行占住唯一索引。
-	del("DELETE FROM task_check_ins WHERE task_id BETWEEN 994340 AND 994349")
-	del("DELETE FROM task_responses WHERE task_id BETWEEN 994340 AND 994349")
-	del("DELETE FROM parent_tasks WHERE id BETWEEN 994340 AND 994349")
-	del("DELETE FROM students WHERE id BETWEEN 994320 AND 994329")
-	del("DELETE FROM classes WHERE id BETWEEN 994310 AND 994319")
-	del("DELETE FROM users WHERE id BETWEEN 994300 AND 994339")
-	del("DELETE FROM kindergartens WHERE id IN (994301, 994302)")
+		for _, step := range []struct {
+			name string
+			err  error
+		}{
+			{"students", tx.Exec("DELETE FROM students WHERE id BETWEEN 994320 AND 994329").Error},
+			{"classes", tx.Exec("DELETE FROM classes WHERE id BETWEEN 994310 AND 994319").Error},
+			{"users", tx.Exec("DELETE FROM users WHERE id BETWEEN 994300 AND 994339").Error},
+			{"kindergartens", tx.Exec("DELETE FROM kindergartens WHERE id IN (994301, 994302)").Error},
+		} {
+			if step.err != nil {
+				return fmt.Errorf("delete %s: %w", step.name, step.err)
+			}
+		}
+		return nil
+	}), "TKS 夹具清理失败")
 }
 
 type tksFixture struct {
@@ -387,7 +397,7 @@ func TestTeacherTaskStatsTotalStudentsErrorNotSilent(t *testing.T) {
 	f := newTKSFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := f.svc.classStudentCountStrict(ctx, f.tcA)
+	_, err := f.svc.classStudentCountStrict(ctx, f.db, f.tcA)
 	require.Error(t, err, "查询失败必须返回错误，不能静默 0")
 }
 

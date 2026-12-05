@@ -1,0 +1,1189 @@
+<script setup>
+import { computed, ref } from "vue"
+import { onLoad } from "@dcloudio/uni-app"
+import {
+  createTeacherTask,
+  updateTeacherTask,
+  fetchTeacherTaskDetail,
+  fetchTaskShareCard
+} from "@/api/teacher-tasks"
+import { fetchTeacherClassInfo, fetchTeacherClassStudents } from "@/api/teacher-class"
+import { addDays, formatDateLabel, shanghaiTodayKey } from "@/utils/time"
+import { FREQ_OPTIONS, freqLabel } from "@/utils/tasks"
+import {
+  canSubmitTaskForm,
+  isRecordTask,
+  lockedFieldsForTask,
+  taskCreatePayload,
+  taskEditPayload
+} from "@/utils/task-record.mjs"
+import { saveTaskShareCard } from "@/utils/task-share.mjs"
+import PageShell from "@/components/PageShell.vue"
+
+const editingId = ref(0)
+const fromPage = ref("09")
+const loading = ref(false)
+const loadError = ref("")
+const submitting = ref(false)
+const submitError = ref("")
+const succeeded = ref(false)
+const createdId = ref(0)
+const classInfo = ref({})
+const students = ref([])
+const studentsError = ref("")
+const studentsLoading = ref(false)
+const studentsLoaded = ref(false)
+const pickerOpen = ref(false)
+const studentQuery = ref("")
+const task = ref({})
+const stats = ref({})
+
+function defaultForm() {
+  const start = shanghaiTodayKey()
+  return {
+    title: "",
+    description: "",
+    requirements: "记录一句话，或传一张照片",
+    learning_link: "",
+    target_student_id: 0,
+    frequency: "once",
+    start_date: start,
+    end_date: addDays(start, 7),
+    allow_late_submission: false
+  }
+}
+const form = ref(defaultForm())
+
+const isEditing = computed(() => editingId.value > 0)
+const className = computed(() => classInfo.value?.name || "本班")
+const parentCount = computed(() => {
+  const value = Number(classInfo.value?.parent_count)
+  return Number.isFinite(value) && value > 0 ? value : students.value.length
+})
+const submissionHistoryCount = computed(() => Number(stats.value?.submission_history_count || 0))
+const structureLocked = computed(() => submissionHistoryCount.value > 0)
+const activityLocked = computed(() => Boolean(task.value?.activity_id))
+const lockedFields = computed(() => lockedFieldsForTask(task.value, submissionHistoryCount.value))
+const isFieldLocked = (field) => lockedFields.value.includes(field)
+const lockMessage = computed(() => {
+  if (activityLocked.value && structureLocked.value) {
+    return "活动任务由管理端整组维护；已有提交，标题、学习关系、范围、频率与日期均已锁定。"
+  }
+  if (activityLocked.value) {
+    return "活动任务由管理端整组维护；范围、频率与日期不可单独修改。"
+  }
+  if (structureLocked.value) {
+    return `已有 ${submissionHistoryCount.value} 条提交记录（含已撤回），标题、学习关系、范围、频率与日期已锁定；说明、提交要求与补交规则仍可修改。`
+  }
+  return ""
+})
+const selectedStudent = computed(
+  () => students.value.find((student) => Number(student.student_id) === Number(form.value.target_student_id)) || null
+)
+const isHistoricalTarget = computed(() => isEditing.value &&
+  Number(form.value.target_student_id) > 0 &&
+  Number(form.value.target_student_id) === Number(task.value?.target_student_id || 0)
+)
+const studentRosterState = computed(() => {
+  if (studentsLoading.value) return "loading"
+  if (studentsError.value) return "error"
+  if (!studentsLoaded.value) return "loading"
+  if (!students.value.length) return "empty"
+  if (selectedStudent.value) return "present"
+  return isHistoricalTarget.value ? "missing" : "unselected"
+})
+const preservesHistoricalTarget = computed(() => isHistoricalTarget.value &&
+  ["empty", "missing"].includes(studentRosterState.value)
+)
+const studentNote = computed(() => {
+  if (studentRosterState.value === "loading") return "学生名单加载中…"
+  if (studentRosterState.value === "error") return "学生名单尚未加载，请重试"
+  if (studentRosterState.value === "empty") {
+    return isHistoricalTarget.value ? "本班暂无在读幼儿，保留原目标仍可保存" : "本班暂无在读幼儿"
+  }
+  if (studentRosterState.value === "missing") return "原目标已不在当前名单，保留时仍可保存"
+  return "仅该家长可见"
+})
+const targetStudentName = computed(() => {
+  if (Number(form.value.target_student_id) <= 0) return ""
+  return selectedStudent.value?.name || task.value?.target_student?.name || "原目标幼儿"
+})
+const filteredStudents = computed(() => {
+  const query = studentQuery.value.trim()
+  if (!query) return students.value
+  return students.value.filter((student) => String(student.name || "").includes(query))
+})
+const canSubmit = computed(
+  () => !loading.value && !submitting.value && !succeeded.value && canSubmitTaskForm(
+    form.value,
+    isFieldLocked("target_student_id") ? true : Boolean(selectedStudent.value),
+    { existingTargetID: isEditing.value ? task.value?.target_student_id || 0 : 0 }
+  )
+)
+const scopeSummary = computed(() => {
+  const target = Number(form.value.target_student_id) > 0 ? targetStudentName.value : `全班 ${parentCount.value} 人`
+  return `${target} · ${freqLabel(form.value.frequency)}`
+})
+const lateLocked = computed(() => activityLocked.value)
+const pageTitle = computed(() => isEditing.value ? "编辑任务" : "新建任务")
+const headSub = computed(() => {
+  if (isEditing.value && structureLocked.value) return `${className.value} · 已有 ${submissionHistoryCount.value} 条提交记录`
+  return `${className.value} · 家长提交后，老师会看到`
+})
+const submitLabel = computed(() => {
+  if (submitting.value) return isEditing.value ? "保存中…" : "创建中…"
+  return isEditing.value ? "保存修改" : "创建任务"
+})
+const dockHint = computed(() => {
+  if (loadError.value) return loadError.value
+  if (studentRosterState.value === "loading" && Number(form.value.target_student_id) > 0) return "学生名单加载中…"
+  if (studentsError.value && Number(form.value.target_student_id) > 0) return "学生名单未加载，请重试"
+  if (!form.value.title.trim()) return "还差任务标题"
+  if (!form.value.learning_link.trim()) return "还差学习关系"
+  if (Number(form.value.target_student_id) > 0 && !isFieldLocked("target_student_id") && !selectedStudent.value && !preservesHistoricalTarget.value) return "请选择幼儿"
+  return structureLocked.value ? "只保存说明、提交要求和补交规则" : "发布后分享给家长"
+})
+const successCopy = computed(() => {
+  const target = Number(form.value.target_student_id) > 0 ? targetStudentName.value : ""
+  if (isEditing.value) {
+    return target ? `已更新到家长端，转发给${target}家长后家长会看到` : "已更新到家长端，转发后家长会看到"
+  }
+  return target ? `已发布到家长端，转发给${target}家长后家长会看到` : "已发布到家长端，转发到班级群后家长会看到"
+})
+
+async function loadClassInfo() {
+  try {
+    const res = await fetchTeacherClassInfo({ silent: true })
+    classInfo.value = res.data || {}
+  } catch (e) {
+    console.warn("[tasks-create] load class failed:", e?.message || e)
+  }
+}
+
+async function loadStudents() {
+  if (studentsLoading.value) return
+  studentsLoading.value = true
+  studentsLoaded.value = false
+  studentsError.value = ""
+  try {
+    const res = await fetchTeacherClassStudents({}, { silent: true })
+    const list = Array.isArray(res.data?.list) ? res.data.list : []
+    students.value = list
+    studentsError.value = ""
+    studentsLoaded.value = true
+  } catch (e) {
+    console.error("[tasks-create] load students failed:", e?.message || e)
+    students.value = []
+    studentsError.value = "班级学生加载失败"
+  } finally {
+    studentsLoading.value = false
+  }
+}
+
+async function loadEdit() {
+  loading.value = true
+  loadError.value = ""
+  try {
+    const res = await fetchTeacherTaskDetail(editingId.value, {}, { silent: true })
+    const nextTask = res.data?.task || {}
+    if (!isRecordTask(nextTask)) {
+      loadError.value = "历史任务暂不在此编辑"
+      return
+    }
+    task.value = nextTask
+    stats.value = res.data?.stats || {}
+    uni.setNavigationBarTitle({ title: "编辑任务" })
+    form.value = {
+      title: nextTask.title || "",
+      description: nextTask.description || "",
+      requirements: Array.isArray(nextTask.requirements) ? nextTask.requirements.join("\n") : "",
+      learning_link: nextTask.learning_link || "",
+      target_student_id: Number(nextTask.target_student_id || 0),
+      frequency: nextTask.frequency || "once",
+      start_date: nextTask.start_date || shanghaiTodayKey(),
+      end_date: nextTask.end_date || addDays(shanghaiTodayKey(), 7),
+      allow_late_submission: nextTask.allow_late_submission === true
+    }
+  } catch (e) {
+    console.error("[tasks-create] load edit failed:", e?.message || e)
+    loadError.value = e?.message || "任务加载失败"
+  } finally {
+    loading.value = false
+  }
+}
+
+function selectScope(target) {
+  if (isFieldLocked("target_student_id")) return
+  form.value.target_student_id = Number(target || 0)
+  pickerOpen.value = false
+}
+
+function openPicker() {
+  if (isFieldLocked("target_student_id")) return
+  if (studentsLoading.value) {
+    uni.showToast({ title: "学生名单加载中，请稍候", icon: "none" })
+    return
+  }
+  if (studentsError.value) {
+    uni.showToast({ title: "请先重试加载学生名单", icon: "none" })
+    return
+  }
+  studentQuery.value = ""
+  pickerOpen.value = true
+}
+
+function selectStudent(student) {
+  selectScope(student.student_id)
+}
+
+function selectFrequency(value) {
+  if (isFieldLocked("frequency")) return
+  form.value.frequency = value
+}
+
+function toggleLateSubmission() {
+  if (lateLocked.value) {
+    uni.showToast({ title: "活动任务由管理端整组维护", icon: "none" })
+    return
+  }
+  form.value.allow_late_submission = !form.value.allow_late_submission
+}
+
+function onStartDate(e) {
+  if (isFieldLocked("start_date")) return
+  const value = e.detail.value
+  form.value.start_date = value
+  if (form.value.end_date < value) form.value.end_date = value
+}
+
+function onEndDate(e) {
+  if (isFieldLocked("end_date")) return
+  const value = e.detail.value
+  if (value < form.value.start_date) {
+    uni.showToast({ title: "结束日期不能早于开始日期", icon: "none" })
+    return
+  }
+  form.value.end_date = value
+}
+
+async function submitTask() {
+  if (!canSubmit.value) return
+  if (form.value.end_date < form.value.start_date) {
+    submitError.value = "结束日期不能早于开始日期"
+    return
+  }
+  submitting.value = true
+  submitError.value = ""
+  try {
+    const payload = isEditing.value
+      ? taskEditPayload(form.value, { lockedFields: lockedFields.value })
+      : taskCreatePayload(form.value)
+    const res = isEditing.value
+      ? await updateTeacherTask(editingId.value, payload, { silent: true })
+      : await createTeacherTask(payload, { silent: true })
+    createdId.value = Number(res.data?.id || editingId.value || 0)
+    succeeded.value = true
+    const failed = Number(res.data?.notify_failed_count || 0)
+    uni.showToast({ title: failed ? `已保存，${failed} 位家长未收到通知` : isEditing.value ? "已保存" : "已创建", icon: failed ? "none" : "success" })
+  } catch (e) {
+    console.error("[tasks-create] submit failed:", e?.message || e)
+    submitError.value = e?.message || "保存失败，请重试"
+  } finally {
+    submitting.value = false
+  }
+}
+
+function goBack() {
+  const pages = getCurrentPages()
+  if (pages.length > 1) uni.navigateBack()
+  else uni.reLaunch({ url: "/pages/tasks/index" })
+}
+
+function goList() {
+  const pages = getCurrentPages()
+  if (fromPage.value === "09" && pages.length > 1) uni.navigateBack()
+  else uni.reLaunch({ url: "/pages/tasks/index" })
+}
+
+function goDetail() {
+  if (!createdId.value) return
+  uni.redirectTo({ url: `/pages/tasks/detail?from=09&id=${createdId.value}` })
+}
+
+function continueEditing() {
+  succeeded.value = false
+}
+
+function createAnother() {
+  if (isEditing.value) {
+    continueEditing()
+    return
+  }
+  form.value = defaultForm()
+  createdId.value = 0
+  succeeded.value = false
+  submitError.value = ""
+}
+
+const shareBusy = ref(false)
+async function shareCreated() {
+  if (!createdId.value || shareBusy.value) return
+  shareBusy.value = true
+  uni.showLoading({ title: "生成小程序码", mask: true })
+  try {
+    await saveTaskShareCard(createdId.value, fetchTaskShareCard)
+    uni.hideLoading()
+    uni.showToast({ title: "已保存，可转发给家长", icon: "none" })
+  } catch (e) {
+    console.error("[tasks-create] share failed:", e?.message || e)
+    uni.showToast({
+      title: e?.stage === "generate" ? e?.message || "生成小程序码失败" : /auth|deny/i.test(e?.message || "") ? "请允许保存到相册后重试" : "保存到相册失败，请重试",
+      icon: "none"
+    })
+  } finally {
+    uni.hideLoading()
+    shareBusy.value = false
+  }
+}
+
+onLoad((opts) => {
+  editingId.value = Number(opts?.id || 0)
+  fromPage.value = opts?.from || "09"
+  loadClassInfo()
+  loadStudents()
+  if (editingId.value) loadEdit()
+})
+</script>
+
+<template>
+  <!-- 底部双行操作区为局部布局值，tokens 暂无对应项。 -->
+  <PageShell bottom-space="190rpx">
+    <view class="page">
+      <view class="page-head">
+        <view class="back" @click="goBack">‹</view>
+        <view class="head-main">
+          <text class="page-title">{{ pageTitle }}</text>
+          <text class="head-sub">{{ headSub }}</text>
+        </view>
+        <view class="head-spacer" />
+      </view>
+
+      <view v-if="loading" class="state-panel">
+        <text class="state-title">任务加载中…</text>
+      </view>
+
+      <view v-else-if="loadError && !succeeded" class="state-panel">
+        <text class="state-title">暂时无法编辑</text>
+        <text class="state-desc">{{ loadError }}</text>
+        <view class="state-action" @click="loadEdit">重试</view>
+      </view>
+
+      <template v-else>
+        <view v-if="lockMessage" class="lock-banner">
+          <text class="lock-title">结构已锁定</text>
+          <text class="lock-copy">{{ lockMessage }}</text>
+        </view>
+
+        <view class="form-card">
+          <text class="card-title">任务内容</text>
+
+          <view class="field" :class="{ 'is-locked': isFieldLocked('title') }">
+            <view class="field-head">
+              <text class="field-label">任务标题 <text class="required">必填</text></text>
+              <text v-if="isFieldLocked('title')" class="lock-tag">已锁定</text>
+              <text v-else class="counter">{{ form.title.length }}/40</text>
+            </view>
+            <input
+              v-model="form.title"
+              class="text-input"
+              :disabled="isFieldLocked('title')"
+              maxlength="40"
+              placeholder="如：每日阅读 10 分钟"
+            />
+          </view>
+
+          <view class="field">
+            <view class="field-head">
+              <text class="field-label">任务说明</text>
+              <text class="counter">{{ form.description.length }}/200</text>
+            </view>
+            <textarea
+              v-model="form.description"
+              class="text-area"
+              maxlength="200"
+              placeholder="如：每天陪孩子读 10 分钟绘本"
+            />
+          </view>
+
+          <view class="field">
+            <view class="field-head">
+              <text class="field-label">提交要求</text>
+              <text class="counter">{{ form.requirements.length }}/60</text>
+            </view>
+            <textarea
+              v-model="form.requirements"
+              class="text-area is-compact"
+              maxlength="60"
+              placeholder="每行一条，如：记录一句话或传一张照片"
+            />
+          </view>
+
+          <view class="field" :class="{ 'is-locked': isFieldLocked('learning_link') }">
+            <view class="field-head">
+              <text class="field-label">和幼儿园学习的关系 <text class="required">必填</text></text>
+              <text v-if="isFieldLocked('learning_link')" class="lock-tag">已锁定</text>
+              <text v-else class="counter">{{ form.learning_link.length }}/80</text>
+            </view>
+            <input
+              v-model="form.learning_link"
+              class="text-input"
+              :disabled="isFieldLocked('learning_link')"
+              maxlength="80"
+              placeholder="如：延续本周的春天主题"
+            />
+          </view>
+        </view>
+
+        <view class="form-card">
+          <text class="card-title">安排与回应</text>
+
+          <view class="field" :class="{ 'is-locked': isFieldLocked('target_student_id') }">
+            <view class="field-head">
+              <text class="field-label">范围</text>
+              <text v-if="isFieldLocked('target_student_id')" class="lock-tag">已锁定</text>
+            </view>
+            <view class="segment">
+              <view
+                class="seg"
+                :class="{ 'is-on': Number(form.target_student_id) === 0 }"
+                @click="selectScope(0)"
+              >全班</view>
+              <view
+                class="seg"
+                :class="{ 'is-on': Number(form.target_student_id) > 0 }"
+                @click="openPicker"
+              >个别幼儿</view>
+            </view>
+            <view v-if="Number(form.target_student_id) > 0" class="student-trigger" @click="openPicker">
+              <view class="student-copy">
+                <text class="student-name">{{ targetStudentName || "请选择幼儿" }}</text>
+                <text class="student-note">{{ studentNote }}</text>
+              </view>
+              <text class="chev">›</text>
+            </view>
+            <text v-if="studentsError" class="inline-error" @click="loadStudents">学生名单加载失败，点击重试</text>
+          </view>
+
+          <view class="field" :class="{ 'is-locked': isFieldLocked('frequency') }">
+            <view class="field-head">
+              <text class="field-label">频率</text>
+              <text v-if="isFieldLocked('frequency')" class="lock-tag">已锁定</text>
+            </view>
+            <view class="segment">
+              <view
+                v-for="item in FREQ_OPTIONS"
+                :key="item.value"
+                class="seg"
+                :class="{ 'is-on': form.frequency === item.value }"
+                @click="selectFrequency(item.value)"
+              >{{ item.label }}</view>
+            </view>
+          </view>
+
+          <view class="field" :class="{ 'is-locked': isFieldLocked('start_date') || isFieldLocked('end_date') }">
+            <view class="field-head">
+              <text class="field-label">起止日期</text>
+              <text v-if="isFieldLocked('start_date') || isFieldLocked('end_date')" class="lock-tag">已锁定</text>
+            </view>
+            <view class="date-row">
+              <picker mode="date" :value="form.start_date" :disabled="isFieldLocked('start_date')" @change="onStartDate">
+                <view class="date-cell">
+                  <text class="date-cap">开始</text>
+                  <text class="date-value">{{ formatDateLabel(form.start_date) || "选择日期" }}</text>
+                </view>
+              </picker>
+              <picker mode="date" :value="form.end_date" :disabled="isFieldLocked('end_date')" @change="onEndDate">
+                <view class="date-cell">
+                  <text class="date-cap">结束</text>
+                  <text class="date-value">{{ formatDateLabel(form.end_date) || "选择日期" }}</text>
+                </view>
+              </picker>
+            </view>
+          </view>
+
+          <view class="late-row">
+            <view class="late-copy">
+              <text class="field-label">截止规则</text>
+              <text class="fixed-note">{{ form.allow_late_submission ? "允许截止后补交，直到管理端结束任务" : "截止后不可补交" }}</text>
+            </view>
+            <view
+              class="late-switch"
+              :class="{ 'is-on': form.allow_late_submission, 'is-disabled': lateLocked }"
+              role="switch"
+              :aria-checked="form.allow_late_submission"
+              @click="toggleLateSubmission"
+            >
+              <view class="late-thumb" />
+            </view>
+          </view>
+
+          <view class="field">
+            <text class="field-label">回应方式</text>
+            <view class="fixed-row">
+              <view class="fixed-copy">
+                <text class="fixed-value">贴纸 + 文字</text>
+                <text class="fixed-note">记录型任务固定 · 家长提交后，老师会看到</text>
+              </view>
+            </view>
+          </view>
+        </view>
+
+        <view v-if="submitError" class="error-strip">{{ submitError }}</view>
+
+        <view v-if="succeeded" class="success-card">
+          <text class="success-title">{{ isEditing ? "任务已更新" : "任务已创建" }}</text>
+          <text class="success-copy">{{ successCopy }}</text>
+          <view class="success-summary">
+            <text class="success-task-title">{{ form.title }}</text>
+            <text class="success-meta">{{ scopeSummary }} · {{ formatDateLabel(form.start_date) }}–{{ formatDateLabel(form.end_date) }}</text>
+            <text v-if="form.description" class="success-desc">{{ form.description }}</text>
+            <text class="success-type">记录型</text>
+          </view>
+          <view class="success-actions">
+            <view class="state-action" @click="shareCreated">分享卡片</view>
+            <view class="state-action is-secondary" @click="isEditing ? goDetail() : goList()">
+              {{ isEditing ? "查看任务" : "去任务列表" }}
+            </view>
+          </view>
+        </view>
+      </template>
+    </view>
+
+    <template #bottom>
+      <view v-if="!loading && !loadError" class="dock">
+        <view class="dock-copy">
+          <text class="dock-summary">{{ succeeded ? (isEditing ? "修改已保存" : "任务已创建") : scopeSummary }}</text>
+          <text class="dock-hint">{{ succeeded ? "分享卡片给家长" : dockHint }}</text>
+        </view>
+        <view v-if="!succeeded" class="dock-btn" :class="{ 'is-disabled': !canSubmit }" @click="submitTask">
+          {{ submitLabel }}
+        </view>
+        <view v-else class="dock-btn" @click="createAnother">{{ isEditing ? "继续编辑" : "再建一个" }}</view>
+      </view>
+    </template>
+
+    <view v-if="pickerOpen" class="sheet-layer">
+      <view class="sheet-mask" @click="pickerOpen = false" @touchmove.stop.prevent />
+      <view class="sheet">
+        <view class="sheet-grab" />
+        <view class="sheet-head">
+          <view>
+            <text class="sheet-title">选择幼儿</text>
+            <text class="sheet-sub">选择后只通知这位家长</text>
+          </view>
+          <view class="sheet-close" @click="pickerOpen = false">×</view>
+        </view>
+        <view class="picker-search">
+          <input v-model="studentQuery" class="text-input" placeholder="搜索幼儿姓名" />
+        </view>
+        <scroll-view scroll-y class="picker-list">
+          <view
+            v-for="student in filteredStudents"
+            :key="student.student_id"
+            class="picker-option"
+            :class="{ 'is-selected': Number(form.target_student_id) === Number(student.student_id) }"
+            @click="selectStudent(student)"
+          >
+            <view class="picker-avatar">{{ String(student.name || "生").slice(0, 1) }}</view>
+            <text class="picker-name">{{ student.name }}</text>
+            <text v-if="Number(form.target_student_id) === Number(student.student_id)" class="picker-check">✓</text>
+          </view>
+          <view v-if="filteredStudents.length === 0" class="picker-empty">没有匹配的幼儿</view>
+        </scroll-view>
+      </view>
+    </view>
+  </PageShell>
+</template>
+
+<style scoped lang="scss">
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-lg;
+}
+
+.page-head {
+  display: flex;
+  align-items: center;
+  gap: $spacing-md;
+}
+
+.back,
+.head-spacer {
+  width: $component-input-height;
+  height: $component-input-height;
+  flex: none;
+}
+
+.back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: $color-text-primary;
+  font-size: $typography-font-size-3xl;
+  line-height: 1;
+}
+
+.head-main {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-xs;
+}
+
+.page-title {
+  color: $color-text-primary;
+  font-size: $typography-font-size-2xl;
+  font-weight: $typography-font-weight-bold;
+  line-height: 1.3;
+}
+
+.head-sub {
+  color: $color-text-muted;
+  font-size: $typography-font-size-sm;
+  line-height: 1.5;
+}
+
+.lock-banner {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-sm;
+  padding: $spacing-md $spacing-lg;
+  border-radius: $border-radius-lg;
+  background: $color-semantic-warning-bg;
+}
+
+.lock-title {
+  color: $color-semantic-warning-strong;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-semibold;
+}
+
+.lock-copy {
+  color: $color-text-body;
+  font-size: $typography-font-size-sm;
+  line-height: 1.6;
+}
+
+.form-card,
+.success-card,
+.state-panel {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-lg;
+  padding: $spacing-lg;
+  border-radius: $component-card-radius;
+  background: $color-bg-card;
+  box-shadow: $shadow-sm;
+}
+
+.card-title {
+  color: $color-text-primary;
+  font-size: $typography-font-size-lg;
+  font-weight: $typography-font-weight-semibold;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-sm;
+}
+
+.field.is-locked {
+  // 锁定态透明度为局部视觉值。
+  opacity: 0.72;
+}
+
+.field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-sm;
+}
+
+.field-label {
+  color: $color-text-body;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1.4;
+}
+
+.required {
+  margin-left: $spacing-xs;
+  color: $color-semantic-danger;
+  font-size: $typography-font-size-xs;
+  font-weight: $typography-font-weight-medium;
+}
+
+.counter,
+.lock-tag {
+  flex: none;
+  color: $color-text-muted;
+  font-size: $typography-font-size-xs;
+  line-height: 1.5;
+}
+
+.lock-tag {
+  padding: 0 $spacing-xs;
+  border-radius: $border-radius-full;
+  background: $color-bg-page;
+}
+
+.text-input,
+.text-area {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1rpx solid $color-border-hairline;
+  border-radius: $border-radius-xl;
+  background: $color-bg-page;
+  color: $color-text-primary;
+  font-size: $typography-font-size-md;
+}
+
+.text-input {
+  height: $component-input-height;
+  padding: 0 $spacing-md;
+}
+
+.text-area {
+  // 文本域高度为局部排版值，tokens 暂无对应项。
+  min-height: 168rpx;
+  padding: $spacing-md;
+  line-height: 1.6;
+}
+
+.text-area.is-compact {
+  min-height: 120rpx;
+}
+
+.text-input[disabled],
+.text-area[disabled] {
+  background: $color-bg-card;
+  color: $color-text-muted;
+}
+
+.segment {
+  display: flex;
+  gap: $spacing-xs;
+  padding: $spacing-xs;
+  border-radius: $border-radius-full;
+  background: $color-bg-page;
+}
+
+.seg {
+  flex: 1;
+  min-width: 0;
+  min-height: $component-input-height;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: $border-radius-full;
+  color: $color-text-muted;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-medium;
+}
+
+.seg.is-on {
+  background: $color-bg-card;
+  color: $color-brand-primary-dark;
+  font-weight: $typography-font-weight-semibold;
+  box-shadow: $shadow-sm;
+}
+
+.student-trigger,
+.fixed-row,
+.late-row {
+  min-height: $component-input-height;
+  padding: $spacing-sm $spacing-md;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-md;
+  border: 1rpx solid $color-border-hairline;
+  border-radius: $border-radius-xl;
+  background: $color-bg-page;
+}
+
+.student-copy,
+.fixed-copy,
+.late-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-xs;
+}
+
+.student-name,
+.fixed-value {
+  color: $color-text-primary;
+  font-size: $typography-font-size-md;
+  font-weight: $typography-font-weight-semibold;
+}
+
+.student-note,
+.fixed-note {
+  color: $color-text-muted;
+  font-size: $typography-font-size-xs;
+  line-height: 1.5;
+}
+
+.late-switch {
+  // 开关尺寸是局部控件几何值，颜色与圆角仍走 token。
+  flex: none;
+  width: 96rpx;
+  height: 56rpx;
+  padding: 6rpx;
+  border-radius: $border-radius-full;
+  background: $color-border-hairline;
+  transition: background $animation-duration-fast;
+}
+
+.late-switch.is-on {
+  background: $color-brand-primary;
+}
+
+.late-switch.is-disabled {
+  opacity: 0.6;
+}
+
+.late-thumb {
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: $border-radius-full;
+  background: $color-bg-card;
+  box-shadow: $shadow-sm;
+  transition: transform $animation-duration-fast;
+}
+
+.late-switch.is-on .late-thumb {
+  transform: translateX(40rpx);
+}
+
+.chev {
+  flex: none;
+  color: $color-text-hint;
+  font-size: $typography-font-size-xl;
+}
+
+.inline-error {
+  color: $color-semantic-danger;
+  font-size: $typography-font-size-xs;
+  line-height: 1.5;
+}
+
+.date-row {
+  display: flex;
+  gap: $spacing-md;
+}
+
+.date-row picker {
+  flex: 1;
+  min-width: 0;
+}
+
+.date-cell {
+  // 日期格高度为局部排版值。
+  min-height: 112rpx;
+  padding: $spacing-sm $spacing-md;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: $spacing-xs;
+  border: 1rpx solid $color-border-hairline;
+  border-radius: $border-radius-xl;
+  background: $color-bg-page;
+}
+
+.date-cap {
+  color: $color-text-muted;
+  font-size: $typography-font-size-xs;
+}
+
+.date-value {
+  color: $color-text-primary;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-semibold;
+}
+
+.error-strip {
+  padding: $spacing-md $spacing-lg;
+  border-radius: $border-radius-lg;
+  background: $color-semantic-danger-bg;
+  color: $color-semantic-danger-strong;
+  font-size: $typography-font-size-sm;
+  line-height: 1.5;
+}
+
+.success-title {
+  color: $color-text-primary;
+  font-size: $typography-font-size-2xl;
+  font-weight: $typography-font-weight-bold;
+}
+
+.success-copy {
+  color: $color-text-body;
+  font-size: $typography-font-size-base;
+  line-height: 1.6;
+}
+
+.success-summary {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-sm;
+  padding: $spacing-md;
+  border-radius: $border-radius-lg;
+  background: $color-bg-page;
+}
+
+.success-task-title {
+  color: $color-text-primary;
+  font-size: $typography-font-size-lg;
+  font-weight: $typography-font-weight-semibold;
+}
+
+.success-meta,
+.success-desc {
+  color: $color-text-muted;
+  font-size: $typography-font-size-sm;
+  line-height: 1.6;
+}
+
+.success-type {
+  align-self: flex-start;
+  padding: 0 $spacing-sm;
+  border-radius: $border-radius-full;
+  background: $color-brand-primary-bg;
+  color: $color-brand-primary-dark;
+  font-size: $typography-font-size-xs;
+  line-height: 1.8;
+}
+
+.success-actions {
+  display: flex;
+  gap: $spacing-md;
+}
+
+.state-action {
+  flex: 1;
+  min-height: $component-input-height;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: $border-radius-full;
+  background: $gradient-brand;
+  color: $color-text-primary;
+  font-size: $typography-font-size-md;
+  font-weight: $typography-font-weight-semibold;
+}
+
+.state-action.is-secondary {
+  border: 1rpx solid $color-border-hairline;
+  background: $color-bg-card;
+  color: $color-text-body;
+}
+
+.state-title {
+  color: $color-text-primary;
+  font-size: $typography-font-size-xl;
+  font-weight: $typography-font-weight-semibold;
+}
+
+.state-desc {
+  color: $color-text-muted;
+  font-size: $typography-font-size-base;
+  line-height: 1.6;
+}
+
+.dock {
+  box-sizing: border-box;
+  padding: $spacing-md $component-page-padding-x calc(#{$spacing-md} + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: $spacing-md;
+  border-top: 1rpx solid $color-border-subtle;
+  background: $color-bg-card;
+}
+
+.dock-copy {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-xs;
+}
+
+.dock-summary {
+  color: $color-text-primary;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1.4;
+}
+
+.dock-hint {
+  color: $color-text-muted;
+  font-size: $typography-font-size-xs;
+  line-height: 1.4;
+}
+
+.dock-btn {
+  flex: none;
+  // 底栏按钮最小宽度为局部布局值。
+  min-width: 220rpx;
+  min-height: $component-input-height;
+  padding: 0 $spacing-lg;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: $border-radius-full;
+  background: $gradient-brand;
+  color: $color-text-primary;
+  font-size: $typography-font-size-md;
+  font-weight: $typography-font-weight-semibold;
+}
+
+.dock-btn.is-disabled {
+  background: $color-border-subtle;
+  color: $color-text-hint;
+  box-shadow: none;
+}
+
+.sheet-layer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  // 页面内弹层层级为局部值。
+  z-index: 100;
+  display: flex;
+  align-items: flex-end;
+}
+
+.sheet-mask {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: $color-text-primary;
+  // 遮罩透明度为局部视觉值。
+  opacity: 0.44;
+}
+
+.sheet {
+  position: relative;
+  width: 100%;
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: $border-radius-2xl $border-radius-2xl 0 0;
+  background: $color-bg-card;
+  box-shadow: $shadow-lg;
+}
+
+.sheet-grab {
+  // 弹层拉手为局部固定尺寸。
+  width: 72rpx;
+  height: 8rpx;
+  margin: $spacing-md auto 0;
+  border-radius: $border-radius-full;
+  background: $color-border-hairline;
+}
+
+.sheet-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: $spacing-md;
+  padding: $spacing-md $spacing-lg;
+  border-bottom: 1rpx solid $color-bg-page;
+}
+
+.sheet-title {
+  display: block;
+  color: $color-text-primary;
+  font-size: $typography-font-size-xl;
+  font-weight: $typography-font-weight-semibold;
+}
+
+.sheet-sub {
+  display: block;
+  margin-top: $spacing-xs;
+  color: $color-text-muted;
+  font-size: $typography-font-size-sm;
+}
+
+.sheet-close {
+  width: $component-input-height;
+  height: $component-input-height;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: $color-text-body;
+  font-size: $typography-font-size-2xl;
+}
+
+.picker-search {
+  padding: $spacing-md $spacing-lg;
+}
+
+.picker-list {
+  max-height: 52vh;
+  padding: 0 $spacing-lg $spacing-lg;
+}
+
+.picker-option {
+  // 幼儿行高度为局部排版值。
+  min-height: 104rpx;
+  display: flex;
+  align-items: center;
+  gap: $spacing-md;
+  border-bottom: 1rpx solid $color-bg-page;
+}
+
+.picker-option.is-selected {
+  color: $color-brand-primary-dark;
+}
+
+.picker-avatar {
+  width: $component-avatar-sm;
+  height: $component-avatar-sm;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: $border-radius-full;
+  background: $gradient-brand-soft;
+  color: $color-brand-primary-dark;
+  font-size: $typography-font-size-md;
+  font-weight: $typography-font-weight-semibold;
+}
+
+.picker-name {
+  flex: 1;
+  color: $color-text-primary;
+  font-size: $typography-font-size-md;
+}
+
+.picker-check {
+  color: $color-brand-primary-dark;
+  font-size: $typography-font-size-lg;
+}
+
+.picker-empty {
+  padding: $spacing-xl 0;
+  color: $color-text-muted;
+  font-size: $typography-font-size-base;
+  text-align: center;
+}
+</style>

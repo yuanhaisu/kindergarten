@@ -19,6 +19,7 @@
 {
   "title": "每日阅读10分钟",
   "description": "每天陪孩子阅读10分钟绘本",
+  "requirements": ["每天阅读10分钟", "上传一张阅读照片"],
   "learning_link": "延续本周班级的春天主题",
   "class_id": 1,
   "target_student_id": 0,
@@ -26,6 +27,7 @@
   "start_date": "2026-03-19",
   "end_date": "2026-03-25",
   "allow_public": false,
+  "allow_late_submission": false,
   "recognition_ritual": "sticker",
   "star_scope": "task",
   "star_goal": 20
@@ -44,12 +46,14 @@
 | --- | --- | --- | --- |
 | `title` | 是 | — | ≤200 |
 | `description` | 否 | `""` | — |
+| `requirements` | 否 | `[]` | 字符串数组；空白/纯空白条目 → 422 |
 | `learning_link` | **是** | — | 空 → 422「学习关联必填」（D15） |
 | `class_id` | 是 | — | 必须属于当前园所，否则 404 |
 | `target_student_id` | 否 | `0`（班级任务） | >0 时必须是该班在读学生，否则 422 |
 | `frequency` | 是 | — | `daily` / `weekly` / `once` |
 | `start_date` / `end_date` | 是 | — | `YYYY-MM-DD`，`end ≥ start` |
 | `allow_public` | 否 | `false` | `target_student_id>0` 时强制为 `false` |
+| `allow_late_submission` | 否 | `false` | 截止后是否允许补交；`status=0` 始终优先结束 |
 | `recognition_ritual` | 否 | `sticker` | `sticker` / `voice` / `class_star` |
 | `star_scope` | 否 | `task` | `task` / `class` |
 | `star_goal` | 否 | `0` | 必须 ≥0（负数 → 422「星星目标不能为负数」）；`class_star` + `task` 范围时必须 >0（编辑时仅在本次动到目标/仪式/范围时校验，历史任务改标题不会被挡住） |
@@ -70,6 +74,7 @@
 {
   "title": "每日阅读10分钟",
   "description": "…",
+  "requirements": ["每天阅读10分钟", "上传一张阅读照片"],
   "learning_link": "延续本周班级的春天主题",
   "class_id": 1,
   "target_student_id": 0,
@@ -78,6 +83,7 @@
   "end_date": "2026-03-25",
   "status": 1,
   "allow_public": false,
+  "allow_late_submission": false,
   "recognition_ritual": "sticker",
   "star_scope": "task",
   "star_goal": 20
@@ -87,18 +93,21 @@
 `status`：`0` 已结束，`1` 进行中；**缺省表示不改**。
 
 - `star_goal` 必须 ≥0，负数 → **422**「星星目标不能为负数」（只校验本次请求给的值，历史负值不会挡住改标题）。
-- `target_student_id` / `allow_public` / `star_goal` / `description` 用**指针**语义：缺省 = 保留原值。老客户端不传 `allow_public` 不会把公开悄悄关掉并批量撤回，不传 `description` 也不会清空已有说明。
+- `target_student_id` / `allow_public` / `allow_late_submission` / `star_goal` / `description` / `requirements` 用**指针**语义：缺省 = 保留原值；`requirements: []` = 清空提交要求。`target_student_id` 省略或与当前值相同时，若 `class_id` 未变则不重新校验历史目标，因此目标幼儿转班/离园后仍可通过 `status: 0` 结束补交任务；若 `class_id` 变化且保留的 `target_student_id > 0`，目标幼儿必须属于新班级且在读，否则 **422**「目标孩子不属于该班级」。老客户端不传 `allow_public` 不会把公开悄悄关掉并批量撤回，不传 `description` / `requirements` 也不会清空已有说明/要求，不传 `allow_late_submission` 不会重置补交开关。
+- `requirements` 为字符串数组，空白/纯空白条目 → **422**；详情始终返回数组（`[]` 表示无要求）。
 - `learning_link` 缺省或空 = 保留原值；原值也为空 → 422「学习关联必填」。
+- `title` / `learning_link` 的结构变化判定对请求值与当前值使用相同的 `TrimSpace` 语义；历史值带首尾空白时，表单回传归一化后的相同内容不算结构修改，不会挡住说明/状态更新。
 - `recognition_ritual` / `star_scope` 空串 = 保留原值。
-- **有提交后**只允许 `title` / `description` / `learning_link` / `allow_public`（`status` 不受限）：
-  `frequency`、起止日期、`class_id`、`target_student_id`、`star_scope`、`star_goal` 任一变化 → **422**
-  「任务已有提交，只能修改标题、说明、学习关联与公开开关」（`TASK_STRUCTURAL_LOCKED`）。
+- **有提交后**只允许 `description` / `requirements` / `allow_public` / `allow_late_submission`（`status` 不受限）：
+  `title`、`learning_link`、`frequency`、起止日期、`class_id`、`target_student_id`、`star_scope`、`star_goal` 任一变化 → **422**
+  「任务已有提交，只能修改说明、提交要求、公开开关与补交开关」（`TASK_STRUCTURAL_LOCKED`）。
+- 补交开关只改变到期判定，不修改 `status`；已手动结束（`status=0`）的任务不会因重新开启补交而开放。
 - `target_student_id` 从 0 变为个体，或 `allow_public` 由 true 变 false → 同一事务内撤销该任务全部公开状态
   （清确认/审核人、写 `public_revoked_at`），与老师端 `UpdateTask` 同一 `revokePublicForTask`。
 - `star_scope` 更新为 `class` 时同样要求当前学期班级罐目标，未配置 → 422。
-- **活动任务（`activity_id` 非空）只允许 `title` / `description` / `learning_link` / `allow_public`**：
+- **活动任务（`activity_id` 非空）只允许 `title` / `description` / `requirements` / `learning_link` / `allow_public`**：
   频率、起止日期、班级、个体目标、仪式、星星范围/目标、`status` 任一变化 → **422**
-  「活动任务只能修改标题、说明、学习关联与公开开关，请使用活动端点整组编辑」。
+  「活动任务只能修改标题、说明、提交要求、学习关联与公开开关，请使用活动端点整组编辑」。
   与「有提交后的结构锁」独立：活动任务即使还没有提交也不允许单条改结构。
 - 锁等待超时 / 死锁 → **503**。
 
@@ -117,6 +126,7 @@
     {
       "id": 1,
       "title": "每日阅读10分钟",
+      "requirements": ["每天阅读10分钟", "上传一张阅读照片"],
       "class_name": "小一班",
       "class_id": 1,
       "learning_link": "延续本周班级的春天主题",
@@ -127,6 +137,7 @@
       "end_date": "2026-03-25",
       "status": 1,
       "allow_public": false,
+      "allow_late_submission": false,
       "recognition_ritual": "sticker",
       "star_scope": "task",
       "star_goal": 20,
@@ -157,6 +168,7 @@
   "id": 1,
   "title": "每日阅读10分钟",
   "description": "每天陪孩子阅读10分钟绘本",
+  "requirements": ["每天阅读10分钟", "上传一张阅读照片"],
   "class_id": 1,
   "class_name": "小一班",
   "learning_link": "延续本周班级的春天主题",
@@ -167,6 +179,7 @@
   "end_date": "2026-03-25",
   "status": 1,
   "allow_public": false,
+  "allow_late_submission": false,
   "recognition_ritual": "sticker",
   "star_scope": "task",
   "star_goal": 20,
@@ -248,12 +261,12 @@
 
 - **分页**：`total` 是过滤后的总数，不是本页条数。`status=all` 对学期长的每日任务
   可能一次命中几千行，必须分页；`page_size` 超过 100 会被压到 100。
-- `status=public`（缺省）：`is_public_requested = true` 的提交，即 `public_status` 为 `pending` 或 `approved`；
-  `status=revoked`：`is_public_requested = false AND public_revoked_at IS NOT NULL`；`status=all`：不过滤。
+- `status=public`（缺省）：`is_public_requested = true AND withdrawn_at IS NULL` 的提交，即 `public_status` 为 `pending` 或 `approved`；
+  `status=revoked`：`is_public_requested = false AND public_revoked_at IS NOT NULL`；`status=all`：不过滤，仍保留 withdrawn 历史。
   其他取值 → **422**「status 须为 public / revoked / all」。
 - `public_status` / `public_visible` 由服务端计算（复用公开墙同一套条件），客户端不得自己拼：
   `public_visible=true` 表示**此刻**确实在班级公开墙上可见（任务已结束、任务关闭公开、孩子转班、
-  任务改为个体任务都会让它变 false，即使仍处于已批准状态）。
+  任务改为个体任务或提交已撤回都会让它变 false，即使仍处于已批准状态）。
 - 只读，不改变任何公开状态；撤回请用 `PUT /admin/tasks/checkins/:checkin_id/public`。
 - 任务不属于当前园所 → **404**。权限码：`task:view`。
 
@@ -391,11 +404,13 @@
 {
   "title": "春天阅读周",
   "description": "亲子共读三本绘本",
+  "requirements": ["每天阅读10分钟", "上传一张阅读照片"],
   "learning_link": "配合本周春天主题",
   "frequency": "daily",
   "start_date": "2026-03-19",
   "end_date": "2026-03-25",
   "allow_public": true,
+  "allow_late_submission": false,
   "recognition_ritual": "sticker",
   "star_scope": "class",
   "star_goal": 0,
@@ -415,10 +430,12 @@
 | --- | --- | --- | --- |
 | `title` | 是 | — | ≤200，纯空白 → 422 |
 | `description` | 否 | `""` | — |
+| `requirements` | 否 | `[]` | 字符串数组；空白/纯空白条目 → 422 |
 | `learning_link` | **是** | — | 空 → 422「学习关联必填」 |
 | `class_ids` | **是** | — | 非空、**不得重复**、**≤50**、全部属于当前园所；任一不满足 → 422 |
 | `frequency` / `start_date` / `end_date` | 是 | — | 同 `POST /admin/tasks` |
 | `allow_public` | 否 | `false` | 活动没有个体目标，可自由开启 |
+| `allow_late_submission` | 否 | `false` | 截止后是否允许补交；整组结束仍由 `status=0` 决定 |
 | `recognition_ritual` | 否 | `sticker` | `sticker` / `voice` / `class_star` |
 | `star_scope` | 否 | `task` | `task` / `class`；`class` 时**每个班级**都要有当前学期班级罐目标 |
 | `star_goal` | 否 | `0` | ≥0；`class_star` + `task` 范围时 >0 |
@@ -438,20 +455,23 @@
 
 ## PUT `/admin/task-activities/:activity_id`
 
-> 批量编辑活动的**安全字段**（标题/说明/学习关联/公开开关）与整组结束状态（`status`）
+> 批量编辑活动的**安全字段**（标题/说明/提交要求/学习关联/公开开关/补交开关）与整组结束状态（`status`）
 
 ```json
 // Request（只发要改的字段）
 {
   "title": "春天阅读周（第 2 版）",
-  "allow_public": false
+  "requirements": ["每天阅读10分钟", "上传一张阅读照片"],
+  "allow_public": false,
+  "allow_late_submission": true
 }
 
 // Response（HTTP 200）
 { "activity_id": "act_...", "updated_tasks": 2 }
 ```
 
-- 只允许 `title` / `description` / `learning_link` / `allow_public` / `status`；缺省 = 不改。
+- 只允许 `title` / `description` / `requirements` / `learning_link` / `allow_public` / `allow_late_submission` / `status`；缺省 = 不改，`requirements: []` = 清空提交要求，空白条目 → **422**。
+- `title` / `learning_link` 即使传入也与某条任务当前值相同，也按**未变化**处理，不触发有提交后的结构冻结；因此仅结束活动时可只传 `status: 0`，旧客户端回传相同标题/学习关联同样不会被误拒。
 - `status`：`0` 已结束 / `1` 进行中。这是活动**唯一的结束路径**——`status` 不是结构字段
   （C-1 口径），所以有提交后仍可整组结束；单条 `PUT /admin/tasks/:id` 对活动任务仍拒绝
   `status`，避免一个活动里部分班级已结束、部分还在进行。
@@ -459,11 +479,12 @@
   重复提交同一份修改也返回同样的数字。
 - **显式传入任何非空结构字段**（`frequency` / `start_date` / `end_date` / `class_ids` /
   `target_student_id` / `recognition_ritual` / `star_scope` / `star_goal` /
-  `activity_id`）→ **422**「活动只能批量修改标题、说明、学习关联、公开开关与结束状态」，
+  `activity_id`）→ **422**「活动只能批量修改标题、说明、提交要求、学习关联、公开开关、补交开关与结束状态」，
   即使取值与当前相同也拒绝（避免调用方误以为改生效了）。
 - 空值口径按字段类型区分：
-  - **字符串 / 数组**：空串、`class_ids: []` 视为「未提供」，不报错也不会删班
-    （客户端整表单回传时结构位是空的，不该因此 422）。
+  - **字符串 / 数组（`requirements` 除外）**：空串、`class_ids: []` 视为「未提供」，不报错也不会删班
+    （客户端整表单回传时结构位是空的，不该因此 422）。`requirements: []` 是**显式清空**提交要求，
+    不适用本规则；省略 `requirements` 才表示保留原值。
   - **数值 / 指针**（`star_goal` / `target_student_id`）：**只要出现非 `null` 的键就拒绝，
     `0` 也算出现**——这两个字段的 `0` 都是合法业务值（0 星目标、非个体任务），无法区分
     「回传当前值」与「想改成 0」。显式 `null` 与缺省同义（不拒绝）。客户端整表单回传时

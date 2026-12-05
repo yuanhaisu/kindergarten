@@ -11,6 +11,7 @@ import (
 	"kindergarten-server/internal/middleware"
 	"kindergarten-server/internal/service"
 	"kindergarten-server/pkg/log"
+	"kindergarten-server/pkg/pagination"
 	"kindergarten-server/pkg/response"
 )
 
@@ -730,7 +731,8 @@ func (h *Handler) ParentListTasks(c *gin.Context) {
 	}
 	page, ps := ppPage(c)
 	result, err := h.parentPortalSvc.ListTasksFiltered(c.Request.Context(), pc, service.ParentTaskListFilter{
-		Scope: c.Query("scope"),
+		Scope:      c.Query("scope"),
+		RecordOnly: strings.EqualFold(strings.TrimSpace(c.Query("record_only")), "true"),
 	}, page, ps)
 	if err != nil {
 		response.ErrInternal(c, "获取任务列表失败")
@@ -815,6 +817,143 @@ func (h *Handler) ParentCheckinTask(c *gin.Context) {
 	}
 	response.Created(c, data)
 }
+
+type parentTaskCheckinWriteReq struct {
+	Content     string  `json:"content"`
+	MediaFileID *uint64 `json:"media_file_id"`
+	Version     uint64  `json:"version" binding:"required"`
+}
+
+// parentTaskCheckinErr 是 C5 家长提交写接口的唯一错误出口，避免新增状态冲突
+// 落进 500 或把跨孩子/不可见误报成同一种错误。
+func parentTaskCheckinErr(c *gin.Context, err error, fallback string) {
+	switch {
+	case errors.Is(err, service.ErrParentNotFound):
+		response.ErrNotFound(c, "提交或任务不存在")
+	case errors.Is(err, service.ErrParentForbidden):
+		response.ErrForbidden(c, "只能操作自己孩子的提交")
+	case errors.Is(err, service.ErrParentInvalidParams):
+		response.ErrValidation(c, "请求参数或提交内容不合法")
+	case errors.Is(err, service.ErrTaskCheckinVersionConflict):
+		response.ErrConflict(c, "提交版本已变化，请刷新后重试")
+	case errors.Is(err, service.ErrTaskCheckinStateConflict):
+		response.ErrConflict(c, "当前任务或提交状态不允许此操作")
+	case errors.Is(err, service.ErrTaskCheckinPeriodConflict):
+		response.ErrConflict(c, "已跨过当前周期，请使用普通提交")
+	case errors.Is(err, service.ErrTaskCheckinNotRecord):
+		response.ErrConflict(c, "仅记录型任务支持修改、撤回或重交")
+	case errors.Is(err, service.ErrTaskBusy):
+		response.ErrUnavailable(c, "操作冲突，请稍后重试")
+	default:
+		log.L(c.Request.Context()).Error("parent task checkin write failed", "err", err)
+		response.ErrInternal(c, fallback)
+	}
+}
+
+func (h *Handler) ParentUpdateTaskCheckin(c *gin.Context) {
+	pc, ok := h.parentTaskCtx(c)
+	if !ok {
+		return
+	}
+	checkinID, ok := ppCheckinID(c)
+	if !ok {
+		return
+	}
+	var req parentTaskCheckinWriteReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.ErrValidation(c, "请求参数不合法")
+		return
+	}
+	data, err := h.parentPortalSvc.UpdateTaskCheckin(c.Request.Context(), pc, checkinID, service.TaskCheckinWriteInput{
+		Content: req.Content, MediaFileID: req.MediaFileID, Version: req.Version,
+	})
+	if err != nil {
+		parentTaskCheckinErr(c, err, "修改提交失败")
+		return
+	}
+	response.OK(c, data)
+}
+
+func (h *Handler) ParentWithdrawTaskCheckin(c *gin.Context) {
+	pc, ok := h.parentTaskCtx(c)
+	if !ok {
+		return
+	}
+	checkinID, ok := ppCheckinID(c)
+	if !ok {
+		return
+	}
+	version, err := strconv.ParseUint(c.Query("version"), 10, 64)
+	if err != nil || version == 0 {
+		response.ErrValidation(c, "缺少或无效的 version")
+		return
+	}
+	data, err := h.parentPortalSvc.WithdrawTaskCheckin(c.Request.Context(), pc, checkinID, version)
+	if err != nil {
+		parentTaskCheckinErr(c, err, "撤回提交失败")
+		return
+	}
+	response.OK(c, data)
+}
+
+func (h *Handler) ParentResubmitTaskCheckin(c *gin.Context) {
+	pc, ok := h.parentTaskCtx(c)
+	if !ok {
+		return
+	}
+	checkinID, ok := ppCheckinID(c)
+	if !ok {
+		return
+	}
+	var req parentTaskCheckinWriteReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.ErrValidation(c, "请求参数不合法")
+		return
+	}
+	data, err := h.parentPortalSvc.ResubmitTaskCheckin(c.Request.Context(), pc, checkinID, service.TaskCheckinWriteInput{
+		Content: req.Content, MediaFileID: req.MediaFileID, Version: req.Version,
+	})
+	if err != nil {
+		parentTaskCheckinErr(c, err, "重新提交失败")
+		return
+	}
+	response.OK(c, data)
+}
+
+func parentTaskCheckinHistoryErr(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, service.ErrParentNotFound):
+		response.ErrNotFound(c, "提交或任务不存在")
+	case errors.Is(err, service.ErrParentForbidden):
+		response.ErrForbidden(c, "只能查看自己孩子的提交历史")
+	case errors.Is(err, service.ErrParentInvalidParams):
+		response.ErrValidation(c, "请求参数不合法")
+	default:
+		log.L(c.Request.Context()).Error("parent task checkin history read failed", "err", err)
+		response.ErrInternal(c, "获取提交历史失败")
+	}
+}
+
+func (h *Handler) ParentCheckinRevisionHistory(c *gin.Context) {
+	pc, ok := h.parentTaskCtx(c)
+	if !ok {
+		return
+	}
+	checkinID, ok := ppCheckinID(c)
+	if !ok {
+		return
+	}
+	page, pageSize := ppPage(c)
+	data, err := h.parentPortalSvc.ListCheckinRevisionHistory(c.Request.Context(), pc, checkinID, pagination.Query{
+		Page: page, PageSize: pageSize,
+	})
+	if err != nil {
+		parentTaskCheckinHistoryErr(c, err)
+		return
+	}
+	response.OK(c, data)
+}
+
 func (h *Handler) ParentCheckinHistory(c *gin.Context) {
 	pc, ok := h.parentTaskCtx(c)
 	if !ok {

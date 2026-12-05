@@ -220,6 +220,8 @@ func TestParentTaskDetailTeacherNickname(t *testing.T) {
 	responses := detail["responses"].([]map[string]any)
 	require.Len(t, responses, 1)
 	assert.Equal(t, "B3老师", responses[0]["teacher"].(map[string]any)["nickname"])
+	current := detail["current_checkin"].(map[string]any)
+	assert.EqualValues(t, main.ID, current["response_id"], "当前提交必须暴露主回应归属，前端不能按时间猜测")
 
 	supplements := responses[0]["supplements"].([]map[string]any)
 	require.Len(t, supplements, 1)

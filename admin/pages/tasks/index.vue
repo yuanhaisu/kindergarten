@@ -97,6 +97,10 @@
           <el-descriptions-item label="班级">{{ detail.class_name || '—' }}</el-descriptions-item>
           <el-descriptions-item label="学习关联">{{ detail.learning_link || '—' }}</el-descriptions-item>
           <el-descriptions-item label="说明">{{ detail.description || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="提交要求">
+            {{ detail.requirements.length ? detail.requirements.join('；') : '—' }}
+          </el-descriptions-item>
+          <el-descriptions-item label="补交规则">{{ detail.allow_late_submission ? '截止后允许补交' : '截止后不可补交' }}</el-descriptions-item>
           <el-descriptions-item label="频率">{{ detail.frequency_label }}</el-descriptions-item>
           <el-descriptions-item label="起止日期">{{ detail.start_date }} ~ {{ detail.end_date }}</el-descriptions-item>
           <el-descriptions-item label="状态">
@@ -202,13 +206,24 @@
       />
       <el-form :model="form" label-width="104px">
         <el-form-item label="标题" required>
-          <el-input v-model="form.title" maxlength="200" show-word-limit placeholder="例如：每日阅读 10 分钟" />
+          <el-input v-model="form.title" maxlength="200" show-word-limit :disabled="contentLocked" placeholder="例如：每日阅读 10 分钟" />
         </el-form-item>
         <el-form-item label="说明">
           <el-input v-model="form.description" type="textarea" :rows="3" placeholder="给家长的任务说明" />
         </el-form-item>
+        <el-form-item label="提交要求">
+          <el-select
+            v-model="form.requirements"
+            multiple
+            filterable
+            allow-create
+            default-first-option
+            placeholder="输入后回车添加，每条为一个提交要求"
+            class="w-full"
+          />
+        </el-form-item>
         <el-form-item label="学习关联" required>
-          <el-input v-model="form.learning_link" maxlength="200" show-word-limit placeholder="例如：延续本周班级的春天主题" />
+          <el-input v-model="form.learning_link" maxlength="200" show-word-limit :disabled="contentLocked" placeholder="例如：延续本周班级的春天主题" />
         </el-form-item>
         <el-form-item label="班级" required>
           <div v-if="mode === 'edit-activity'" class="w-full text-sm text-text-body">
@@ -304,6 +319,10 @@
           <el-switch v-model="form.allow_public" />
           <span class="ml-2 text-xs text-text-hint">开启后老师可把提交推送到班级公开墙</span>
         </el-form-item>
+        <el-form-item label="允许补交">
+          <el-switch v-model="form.allow_late_submission" />
+          <span class="ml-2 text-xs text-text-hint">截止后仍可提交；任务已结束时始终不可补交</span>
+        </el-form-item>
         <el-form-item v-if="mode === 'edit-task'" label="任务状态">
           <el-radio-group v-model="taskStatus">
             <el-radio :value="1">进行中</el-radio>
@@ -319,7 +338,7 @@
             <el-radio :value="0">已结束</el-radio>
           </el-radio-group>
           <p v-if="activityStatusMixed" class="mt-1 text-xs text-semantic-warning">
-            本页可见的班级之间状态不一致（列表按「任一进行中即进行中」显示）；不改这里就保持原样，改了对所有班级生效。
+            {{ ACTIVITY_STATUS_MIXED_MESSAGE }}
           </p>
           <p v-else class="mt-1 text-xs text-text-hint">活动只有整组结束这一条路径，单条任务不接受 status 修改。</p>
         </el-form-item>
@@ -363,6 +382,9 @@ import {
 } from '~/api/tasks'
 import { getClasses } from '~/api/classes'
 import {
+  ACTIVITY_STATUS_MIXED_MESSAGE,
+  activityFormStateFromDetails,
+  buildActivityUpdateBody,
   buildTaskListRows,
   buildTaskUpdateBody,
   isStandaloneTask,
@@ -557,24 +579,12 @@ const activityStatusMixed = ref(false)
 /** 打开弹窗时的任务详情：只用于展示与星罐口径判断，差异判定见 formBaseline */
 const originalDetail = ref<TaskDetail | null>(null)
 /** 打开弹窗时**归一后**的表单快照：编辑提交体按它做差异判定 */
-type FormBaseline = {
-  title: string
-  description: string
-  learning_link: string
-  class_id: number
-  frequency: TaskFrequency
-  start_date: string
-  end_date: string
-  recognition_ritual: TaskRitual
-  star_scope: TaskStarScope
-  star_goal: number
-  allow_public: boolean
-  status: number
-}
+type FormBaseline = TaskFormSnapshot
 const formBaseline = ref<FormBaseline | null>(null)
 /** 独立任务的状态（活动任务的状态走活动端点整组改） */
 const taskStatus = ref(1)
 const structureLocked = ref(false)
+const contentLocked = ref(false)
 const lockReason = ref('')
 /**
  * 编辑前的公开状态。关闭公开会让后端在同一事务里撤下该任务（活动为全部任务）的
@@ -593,6 +603,8 @@ const form = reactive({
   star_scope: 'task' as TaskStarScope,
   star_goal: 10,
   allow_public: false,
+  requirements: [] as string[],
+  allow_late_submission: false,
 })
 
 const dialogTitle = computed(() => {
@@ -702,9 +714,12 @@ function resetForm() {
     star_scope: 'task',
     star_goal: 10,
     allow_public: false,
+    requirements: [],
+    allow_late_submission: false,
   })
   starJars.value = {}
   structureLocked.value = false
+  contentLocked.value = false
   lockReason.value = ''
   activityStatus.value = 1
   originalActivityStatus.value = 1
@@ -743,6 +758,8 @@ function fillFromDetail(detailData: TaskDetail) {
   form.star_scope = snap.star_scope
   form.star_goal = snap.star_goal
   form.allow_public = snap.allow_public
+  form.requirements = [...snap.requirements]
+  form.allow_late_submission = snap.allow_late_submission
   taskStatus.value = snap.status
   previouslyPublic.value = snap.allow_public
 }
@@ -753,7 +770,7 @@ function fillFromDetail(detailData: TaskDetail) {
  * 后端对指针字段是「缺省 = 保留原值」，`star_goal` / `target_student_id` 又用
  * 「出现非 null 就当作改动」判定（0 是合法业务值）。一律回传会让「只改标题」
  * 撞上历史脏数据校验；有提交时更严重——`taskSafeEditableFields` 只放行
- * title/description/learning_link/allow_public，回传任何结构键都会 422。
+ * description/requirements/allow_public/allow_late_submission，回传任何结构键都会 422。
  * 因此基准是**打开弹窗时归一后的表单快照**，不是后端原值。
  */
 function buildUpdateBody(): TaskUpdateBody {
@@ -770,6 +787,8 @@ function buildUpdateBody(): TaskUpdateBody {
     star_scope: form.star_scope,
     star_goal: form.star_goal,
     allow_public: form.allow_public,
+    requirements: form.requirements,
+    allow_late_submission: form.allow_late_submission,
     status: taskStatus.value,
   }
   if (!origin) {
@@ -797,6 +816,7 @@ async function openEditTask(row: TaskListRow) {
       submissionCount: detailData.submission_count,
     })
     structureLocked.value = lock.structureLocked
+    contentLocked.value = lock.contentLocked
     lockReason.value = lock.lockReason
     dialogVisible.value = true
     void refreshStarJars()
@@ -806,35 +826,54 @@ async function openEditTask(row: TaskListRow) {
   }
 }
 
+async function loadActivityDetails(row: TaskListRow): Promise<TaskDetail[]> {
+  const ids = new Set<number>((row.children ?? []).map((child) => child.taskId))
+  // 列表按任务分页，当前行的 children 只包含本页可见班级；锁定态必须检查整组。
+  for (let page = 1; ; page++) {
+    const res = await getTasks({ page, page_size: 100 })
+    for (const task of res.list) {
+      if (task.activity_id === row.activityId) ids.add(task.id)
+    }
+    if (ids.size >= 50 || page * 100 >= res.total || res.list.length === 0) break
+  }
+  return Promise.all([...ids].map((id) => getTask(id)))
+}
+
 async function openEditActivity(row: TaskListRow) {
-  const first = row.children?.[0]
+  const children = row.children ?? []
+  const first = children[0]
   if (!first) {
     ElMessage.error('活动下没有可编辑的任务')
     return
   }
   try {
     const seq = ++editSeq
-    const detailData = await getTask(first.taskId)
+    const details = await loadActivityDetails(row)
     if (seq !== editSeq) return
+    const detailData = details[0]
+    const hasSubmissions = details.some((detail) => detail.submission_count > 0)
+    const activityState = activityFormStateFromDetails(details)
     mode.value = 'edit-activity'
     editingActivityId.value = row.activityId
     editingTaskId.value = 0
     resetForm()
-    editingActivityClasses.value = row.classNames
+    editingActivityClasses.value = activityState.classNames
     fillFromDetail(detailData)
-    // 活动只能整组编辑安全字段：结构位一律锁定（后端对任何非空结构字段都 422）。
-    structureLocked.value = true
-    lockReason.value = '活动只能整组修改标题、说明、学习关联、公开开关与结束状态'
-    // 取本班任务自身状态，而不是组行的聚合状态：混合状态时组行会显示「进行中」，
-    // 拿它当初始值再回传就会把已结束的班重新打开。
-    activityStatus.value = detailData.status
-    originalActivityStatus.value = detailData.status
-    activityStatusMixed.value = new Set((row.children ?? []).map((t) => t.status)).size > 1
-    // 公开开关是组级效果：关闭会撤回**全部**班级任务的公开内容。
-    // 单个任务允许单独改 allow_public（契约允许），所以组内可能不一致——
-    // 以「整组是否全公开」为基线，混合组不会因为编辑标题就被整组撤回。
-    form.allow_public = row.allowPublic
-    activityAllowPublicBaseline.value = row.allowPublic
+    // 活动结构位始终不可编辑；组内任一任务有提交时，标题/学习关联也随结构冻结。
+    const lock = lockedFieldsForTask({
+      activityId: row.activityId,
+      submissionCount: hasSubmissions ? 1 : 0,
+    })
+    structureLocked.value = lock.structureLocked
+    contentLocked.value = lock.contentLocked
+    lockReason.value = lock.lockReason
+    // 初始状态按整组派生：任一进行中即进行中；混合组不改状态时不会回传 status。
+    activityStatus.value = activityState.status
+    originalActivityStatus.value = activityState.status
+    activityStatusMixed.value = activityState.statusMixed
+    // 公开开关同样以整组为基线，避免只根据当前页把混合组归一。
+    form.allow_public = activityState.allowPublic
+    activityAllowPublicBaseline.value = activityState.allowPublic
     dialogVisible.value = true
   } catch (e: unknown) {
     // 同 openEditTask：陈旧的失败提示不应覆盖用户当前操作
@@ -929,6 +968,8 @@ async function submitForm() {
           ...starFields,
           description: form.description,
           allow_public: allowPublic,
+          requirements: form.requirements,
+          allow_late_submission: form.allow_late_submission,
           class_id: form.class_ids[0],
         })
         // 通知失败不回滚任务（D9），但必须让管理员看到，否则「家长没收到」无从追查
@@ -944,6 +985,8 @@ async function submitForm() {
           ...starFields,
           description: form.description,
           allow_public: allowPublic,
+          requirements: form.requirements,
+          allow_late_submission: form.allow_late_submission,
           class_ids: form.class_ids,
         })
         ElMessage.success(
@@ -979,18 +1022,25 @@ async function submitActivityEdit() {
   saving.value = true
   try {
     // 活动端点只接受安全字段 + status；结构位一律不发（后端对非空结构字段 422）。
-    // status 只在真的改过时发：活动组若存在「部分已结束」的混合状态，
-    // 无脑回传单选值会把已结束的班重新打开。
-    const body: ActivityUpdateBody = {
-      title: form.title.trim(),
-      description: form.description,
-      learning_link: form.learning_link.trim(),
-    }
-    // 与 status 同理：只有真的改过才回传，避免把混合组的公开状态整组归一
-    if (publicChanged) body.allow_public = nextAllowPublic
-    if (activityStatus.value !== originalActivityStatus.value) {
-      body.status = activityStatus.value
-    }
+    // 标题/学习关联也必须按差异发送：有提交后，回传未变化的结构字段会被冻结规则拒绝。
+    const origin = formBaseline.value
+    if (!origin) throw new Error('内部状态异常：缺少编辑基线，请重新打开活动')
+    const body: ActivityUpdateBody = buildActivityUpdateBody(
+      {
+        title: form.title,
+        description: form.description,
+        learning_link: form.learning_link,
+        allow_public: nextAllowPublic,
+        requirements: form.requirements,
+        allow_late_submission: form.allow_late_submission,
+        status: activityStatus.value,
+      },
+      {
+        ...origin,
+        allow_public: activityAllowPublicBaseline.value,
+        status: originalActivityStatus.value,
+      },
+    )
     const res = await updateActivity(editingActivityId.value, body)
     ElMessage.success(`已更新 ${res.updated_tasks} 条任务`)
     dialogVisible.value = false

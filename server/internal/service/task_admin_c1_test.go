@@ -59,57 +59,33 @@ func setupC1(t *testing.T) *c1Fixture {
 
 	clean := func() {
 		var taskIDs []uint64
-		if err := db.Unscoped().Model(&domain.ParentTask{}).
-			Where("kindergarten_id = ?", testC1KG).Pluck("id", &taskIDs).Error; err != nil {
-			t.Logf("C1 夹具：查遗留任务失败: %v", err)
-		}
-		if len(taskIDs) > 0 {
-			var respIDs []uint64
-			if err := db.Unscoped().Model(&domain.TaskResponse{}).
-				Where("task_id IN ?", taskIDs).Pluck("id", &respIDs).Error; err != nil {
-				t.Logf("C1 夹具清理失败 responses(pluck): %v", err)
-			}
-			if len(respIDs) > 0 {
-				if err := db.Unscoped().Where("response_id IN ?", respIDs).
-					Delete(&domain.TaskResponseReaction{}).Error; err != nil {
-					t.Logf("C1 夹具清理失败 reactions: %v", err)
-				}
+		require.NoError(t, db.Unscoped().Model(&domain.ParentTask{}).
+			Where("kindergarten_id = ?", testC1KG).Pluck("id", &taskIDs).Error)
+		require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
+			if err := cleanupTaskFixtureRows(tx, taskIDs); err != nil {
+				return err
 			}
 			for _, step := range []struct {
 				name string
 				err  error
 			}{
-				{"supplements", db.Unscoped().Where("check_in_id IN (SELECT id FROM task_check_ins WHERE task_id IN ?)", taskIDs).Delete(&domain.TaskResponseSupplement{}).Error},
-				{"checkins", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskCheckIn{}).Error},
-				{"responses", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskResponse{}).Error},
-				{"states", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskCheckInState{}).Error},
-				{"read_marks", db.Unscoped().Where("task_id IN ?", taskIDs).Delete(&domain.TaskReadMark{}).Error},
-				{"tasks", db.Unscoped().Where("id IN ?", taskIDs).Delete(&domain.ParentTask{}).Error},
+				{"messages", tx.Unscoped().Where("user_id IN ?", []uint64{testC1Admin, testC1Parent}).Delete(&domain.Message{}).Error},
+				{"operation_logs", tx.Unscoped().Where("user_id IN ?", []uint64{testC1Admin, testC1Parent}).Delete(&domain.OperationLog{}).Error},
+				{"star_jars", tx.Unscoped().Where("kindergarten_id = ?", testC1KG).Delete(&domain.ClassStarJar{}).Error},
+				{"student_parents", tx.Unscoped().Where("student_id = ?", testC1Student).Delete(&domain.StudentParent{}).Error},
+				{"students", tx.Unscoped().Where("id = ?", testC1Student).Delete(&domain.Student{}).Error},
+				{"classes", tx.Unscoped().Where("id IN ?", []uint64{testC1Class, testC1ClassB, testC1ClassC}).Delete(&domain.Class{}).Error},
+				{"academic_years", tx.Unscoped().Where("kindergarten_id = ?", testC1KG).Delete(&domain.AcademicYear{}).Error},
+				{"app_settings", tx.Unscoped().Where("kindergarten_id = ?", testC1KG).Delete(&domain.KindergartenAppSetting{}).Error},
+				{"users", tx.Unscoped().Where("id IN ?", []uint64{testC1Admin, testC1Parent}).Delete(&domain.User{}).Error},
+				{"kindergarten", tx.Unscoped().Where("id = ?", testC1KG).Delete(&domain.Kindergarten{}).Error},
 			} {
 				if step.err != nil {
-					t.Logf("C1 夹具清理失败 %s: %v", step.name, step.err)
+					return fmt.Errorf("delete %s: %w", step.name, step.err)
 				}
 			}
-		}
-		for _, step := range []struct {
-			name string
-			err  error
-		}{
-			{"messages", db.Unscoped().Where("user_id IN ?", []uint64{testC1Admin, testC1Parent}).Delete(&domain.Message{}).Error},
-			{"operation_logs", db.Unscoped().Where("user_id IN ?", []uint64{testC1Admin, testC1Parent}).Delete(&domain.OperationLog{}).Error},
-			{"star_jars", db.Unscoped().Where("kindergarten_id = ?", testC1KG).Delete(&domain.ClassStarJar{}).Error},
-			{"student_parents", db.Unscoped().Where("student_id = ?", testC1Student).Delete(&domain.StudentParent{}).Error},
-			{"students", db.Unscoped().Where("id = ?", testC1Student).Delete(&domain.Student{}).Error},
-			{"classes", db.Unscoped().Where("id IN ?", []uint64{testC1Class, testC1ClassB, testC1ClassC}).Delete(&domain.Class{}).Error},
-			{"academic_years", db.Unscoped().Where("kindergarten_id = ?", testC1KG).Delete(&domain.AcademicYear{}).Error},
-			{"app_settings", db.Unscoped().Where("kindergarten_id = ?", testC1KG).Delete(&domain.KindergartenAppSetting{}).Error},
-			{"users", db.Unscoped().Where("id IN ?", []uint64{testC1Admin, testC1Parent}).Delete(&domain.User{}).Error},
-			{"kindergarten", db.Unscoped().Where("id = ?", testC1KG).Delete(&domain.Kindergarten{}).Error},
-		} {
-			if step.err != nil {
-				t.Logf("C1 夹具清理失败 %s: %v", step.name, step.err)
-			}
-		}
+			return nil
+		}), "C1 夹具清理失败")
 	}
 	clean()
 	t.Cleanup(clean)
@@ -468,19 +444,30 @@ func TestAdminUpdateTaskStructuralLock(t *testing.T) {
 	err = f.svc.UpdateTask(f.ctx, testC1KG, testC1Admin, taskID, updateFromCreate(req), "", "")
 	require.ErrorIs(t, err, ErrTaskStructuralLocked)
 
+	// C5-T1：标题与学习关联也属于冻结结构，不能在有提交后修改。
 	req = f.createReq(testC1Class)
 	req.Title = "只改标题"
+	require.ErrorIs(t, f.svc.UpdateTask(f.ctx, testC1KG, testC1Admin, taskID, updateFromCreate(req), "", ""),
+		ErrTaskStructuralLocked)
+	req = f.createReq(testC1Class)
 	req.LearningLink = "新的学习关联"
-	require.NoError(t, f.svc.UpdateTask(f.ctx, testC1KG, testC1Admin, taskID, updateFromCreate(req), "", ""))
+	require.ErrorIs(t, f.svc.UpdateTask(f.ctx, testC1KG, testC1Admin, taskID, updateFromCreate(req), "", ""),
+		ErrTaskStructuralLocked)
+
+	// 说明与补交开关是安全字段，有提交后仍可修改。
+	safe := updateFromCreate(f.createReq(testC1Class))
+	description := "提交后更新说明"
+	safe.Description = &description
+	allowLate := true
+	safe.AllowLateSubmission = &allowLate
+	require.NoError(t, f.svc.UpdateTask(f.ctx, testC1KG, testC1Admin, taskID, safe, "", ""))
 	tk := f.loadTask(t, taskID)
-	assert.Equal(t, "只改标题", tk.Title)
-	assert.Equal(t, "新的学习关联", tk.LearningLink)
+	assert.Equal(t, description, tk.Description)
+	assert.True(t, tk.AllowLateSubmission)
 
 	// status 不是结构字段：有提交后仍必须能结束任务。
 	end := int8(0)
 	u := updateFromCreate(f.createReq(testC1Class))
-	u.Title = "只改标题"
-	u.LearningLink = "新的学习关联"
 	u.Status = &end
 	require.NoError(t, f.svc.UpdateTask(f.ctx, testC1KG, testC1Admin, taskID, u, "", ""))
 	assert.Equal(t, int8(0), f.loadTask(t, taskID).Status)
@@ -720,9 +707,9 @@ func TestTeacherUpdateTaskOmittedStarGoalKeepsValue(t *testing.T) {
 	taskID := f.teacherCreate(t, func(in *TeacherTaskInput) { in.StarGoal = &goal })
 
 	// 契约示例里的最小编辑：不带 star_goal。
-	require.NoError(t, f.svcT.UpdateTask(f.ctx, f.teacherCtx(), taskID, TeacherTaskInput{
+	require.NoError(t, f.svcT.UpdateTask(f.ctx, f.teacherCtx(), taskID, legacyTeacherUpdateInput(TeacherTaskInput{
 		Title: "老师改名", LearningLink: "学习关联",
-	}))
+	})))
 	assert.Equal(t, 20, f.loadTask(t, taskID).StarGoal, "省略 star_goal 不得把目标清零")
 }
 
@@ -731,10 +718,12 @@ func TestTeacherUpdateTaskOmittedAllowPublicKeepsValue(t *testing.T) {
 	yes := true
 	taskID := f.teacherCreate(t, func(in *TeacherTaskInput) { in.AllowPublic = &yes })
 	c := f.addCheckin(t, taskID, testC1Parent, true)
-
-	require.NoError(t, f.svcT.UpdateTask(f.ctx, f.teacherCtx(), taskID, TeacherTaskInput{
-		Title: "老师改名", LearningLink: "学习关联",
-	}))
+	description := "只改说明，不改标题"
+	current := f.loadTask(t, taskID)
+	require.NoError(t, f.svcT.UpdateTask(f.ctx, f.teacherCtx(), taskID, legacyTeacherUpdateInput(TeacherTaskInput{
+		Title: current.Title, LearningLink: current.LearningLink,
+		Description: &description,
+	})))
 	assert.True(t, f.loadTask(t, taskID).AllowPublic, "省略 allow_public 不得把公开悄悄关掉")
 
 	var fresh domain.TaskCheckIn
@@ -783,9 +772,9 @@ func TestTeacherUpdateTaskClassScopeTitleEditNotBlockedByMissingJar(t *testing.T
 		Where("kindergarten_id = ? AND class_id = ?", testC1KG, testC1Class).
 		Delete(&domain.ClassStarJar{}).Error)
 
-	require.NoError(t, f.svcT.UpdateTask(f.ctx, f.teacherCtx(), taskID, TeacherTaskInput{
+	require.NoError(t, f.svcT.UpdateTask(f.ctx, f.teacherCtx(), taskID, legacyTeacherUpdateInput(TeacherTaskInput{
 		Title: "老师改名", LearningLink: "学习关联",
-	}))
+	})))
 	assert.Equal(t, "老师改名", f.loadTask(t, taskID).Title)
 }
 
