@@ -37,6 +37,23 @@ export function findChrome() {
   return chrome;
 }
 
+export function buildChromeArgs({ port, profile, extraArgs = [], platform = process.platform }) {
+  // CI 的 Ubuntu AppArmor 策略会让 Chrome 没有可用 sandbox；这里只渲染仓库内受信任的 file:// 页面。
+  const linuxFlags = platform === "linux" ? ["--no-sandbox", "--disable-dev-shm-usage"] : [];
+  return [
+    "--headless=new",
+    "--disable-gpu",
+    ...linuxFlags,
+    `--remote-debugging-port=${port}`,
+    `--user-data-dir=${profile}`,
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--allow-file-access-from-files",
+    ...extraArgs,
+    "about:blank",
+  ];
+}
+
 export function freePort() {
   return new Promise((resolve, reject) => {
     const server = net.createServer();
@@ -47,6 +64,70 @@ export function freePort() {
       server.close(() => resolve(port));
     });
   });
+}
+
+/** 等待 page target；Chrome 提前退出时立即带出 stderr，避免把启动失败伪装成端口超时。 */
+export async function waitForPageTarget(
+  port,
+  {
+    child,
+    fetchImpl = globalThis.fetch,
+    sleepImpl = sleep,
+    timeoutMs = 15000,
+    pollMs = 250,
+    getStderr = () => "",
+  } = {},
+) {
+  let lastError = null;
+  let exit = null;
+  const onExit = (code, signal) => {
+    exit = { code, signal };
+  };
+  const onError = (error) => {
+    exit = { error };
+  };
+  child.once("exit", onExit);
+  child.once("error", onError);
+
+  const startupError = () => {
+    const details = [];
+    if (exit?.error) details.push(`spawn: ${exit.error.message}`);
+    else if (exit) details.push(`exit=${exit.code ?? "unknown"} signal=${exit.signal ?? "none"}`);
+    const stderr = getStderr().trim();
+    if (stderr) details.push(`stderr: ${stderr}`);
+    if (lastError) details.push(`endpoint: ${lastError.message}`);
+    return new Error(
+      `Chrome DevTools 启动失败（127.0.0.1:${port}）：${details.join("; ") || `轮询 ${timeoutMs}ms 无 page target`}`,
+    );
+  };
+
+  try {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (exit) throw startupError();
+      let page = null;
+      try {
+        const response = await fetchImpl(`http://127.0.0.1:${port}/json`, {
+          signal: AbortSignal.timeout(Math.min(1000, Math.max(1, deadline - Date.now()))),
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const list = await response.json();
+        page = Array.isArray(list) ? list.find((target) => target.type === "page") : null;
+        if (!page) lastError = new Error("DevTools 已响应但无 page target");
+      } catch (error) {
+        lastError = error;
+      }
+      if (exit) throw startupError();
+      if (page) return page;
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
+      await sleepImpl(Math.min(pollMs, remaining));
+    }
+    throw startupError();
+  } finally {
+    child.off("exit", onExit);
+    child.off("error", onError);
+  }
 }
 
 const toUrl = (target) =>
@@ -71,19 +152,14 @@ export async function launchChrome({ extraArgs = [] } = {}) {
   const profile = path.join(process.env.TEMP || "/tmp", `chosen-cdp-${randomUUID()}`);
   const child = spawn(
     chrome,
-    [
-      "--headless=new",
-      "--disable-gpu",
-      `--remote-debugging-port=${port}`,
-      `--user-data-dir=${profile}`,
-      "--no-first-run",
-      "--no-default-browser-check",
-      "--allow-file-access-from-files",
-      ...extraArgs,
-      "about:blank",
-    ],
-    { stdio: "ignore" },
+    buildChromeArgs({ port, profile, extraArgs }),
+    { stdio: ["ignore", "ignore", "pipe"] },
   );
+  let stderr = "";
+  child.stderr.setEncoding("utf8");
+  child.stderr.on("data", (chunk) => {
+    stderr = (stderr + chunk).slice(-4000);
+  });
 
   const cleanup = () => {
     try {
@@ -123,23 +199,7 @@ export async function launchChrome({ extraArgs = [] } = {}) {
   };
 
   try {
-    let page = null;
-    let lastError = null;
-    for (let i = 0; i < 60 && !page; i += 1) {
-      try {
-        const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-        page = list.find((target) => target.type === "page") || null;
-      } catch (error) {
-        // DevTools 端口在 Chrome 启动期短暂不可达是常态；保留原因，最终失败时一起抛出。
-        lastError = error;
-      }
-      if (!page) await sleep(250);
-    }
-    if (!page) {
-      throw new Error(
-        `Chrome DevTools 端口不可达（127.0.0.1:${port}）：${lastError ? lastError.message : "轮询 15s 无 page target"}`,
-      );
-    }
+    const page = await waitForPageTarget(port, { child, getStderr: () => stderr });
 
     ws = new WebSocket(page.webSocketDebuggerUrl);
     await new Promise((resolve, reject) => {

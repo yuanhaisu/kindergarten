@@ -691,7 +691,7 @@ jobs:
       - name: Check tokens / manifest / source lock
         run: node scripts/design-sync.mjs check
       - name: Self-test design-sync
-        run: node --test scripts/design-sync.test.mjs
+        run: node --test scripts/design-sync.test.mjs docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/lib/cdp.test.mjs
       - name: Check parent DNA lock
         run: npm run design:parent-dna:check
       - name: Self-test parent DNA lock

@@ -217,6 +217,7 @@ test('CI keeps parent and teacher token checks plus parent DNA and chosen design
     'npm run check-tokens:test',
     'npm run design:parent-dna:check',
     'npm run design:parent-dna:test',
+    'node --test scripts/design-sync.test.mjs docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/lib/cdp.test.mjs',
     'node docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/check-variants.mjs --chosen',
   ]) {
     assert.ok(workflow.includes(command), `CI missing gate: ${command}`);
