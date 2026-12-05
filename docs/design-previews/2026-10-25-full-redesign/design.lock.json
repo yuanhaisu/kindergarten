@@ -161,13 +161,13 @@
     },
     "parent/17-tasks-index": {
       "source": "parent/src/pages/tasks/index.vue",
-      "sha256": "684dfe6f2612a48f4575de94a1d412e88c574dff5491cb34e049cf2aa93aeb1d",
-      "depsSha": "f553b15e70580b97cead8a8e598f316fe8e3d8d51d74f2cb6db22400d48d2fbf",
+      "sha256": "7ce9f03a09c0072581afe5ee66801fb69590406dce97abbcb6b509205123d21c",
+      "depsSha": "c85c36b017064f9b743506a4b5c985b6ef63c0b8402964061d51c05a443d801a",
       "title": "亲子任务",
       "tabbar": false,
-      "reviewedAt": "2026-12-04",
-      "codeCommit": "f8c05db6-dirty",
-      "reason": "PR #284 C5-T6a 二轮 review：修复任务列表错误与首次重试显示状态"
+      "reviewedAt": "2026-12-05",
+      "codeCommit": "a433d759-dirty",
+      "reason": "C5-T6c P1: task list groups computed before render; real SFC regression covers list/empty/error/pagination"
     },
     "parent/18-tasks-detail": {
       "source": "parent/src/pages/tasks/detail.vue",

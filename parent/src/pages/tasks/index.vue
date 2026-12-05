@@ -75,6 +75,10 @@ const viewTasks = computed(() => recordTasks.value.map((item) => {
 
 const activeRows = computed(() => viewTasks.value.filter((item) => !item.ended))
 const endedRows = computed(() => viewTasks.value.filter((item) => item.ended))
+const taskSections = computed(() => [
+  { key: "active", title: "进行中", rows: activeRows.value },
+  { key: "ended", title: "已结束", rows: endedRows.value }
+].filter((group) => group.rows.length > 0))
 
 function taskUrl(id) {
   const sid = studentId.value
@@ -212,12 +216,8 @@ onPullDownRefresh(handleRefresh)
 
       <template v-else>
         <view
-          v-for="group in [
-            { key: 'active', title: '进行中', rows: activeRows },
-            { key: 'ended', title: '已结束', rows: endedRows }
-          ]"
+          v-for="group in taskSections"
           :key="group.key"
-          v-if="group.rows.length"
           class="task-section"
         >
         <view class="section-head">
