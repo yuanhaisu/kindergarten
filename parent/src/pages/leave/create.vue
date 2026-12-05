@@ -1,6 +1,6 @@
 <script setup>
 /**
- * 请假申请 · 一张安静的表单
+ * 新建请假 · DNA v1
  *
  * 提交按钮固定在底栏：未填齐时按钮呈禁用外观，但点击只做就地校验
  * （三处红字 + 底栏「还需填写」），不发请求也不弹 toast。
@@ -15,6 +15,7 @@ import { createLeave } from "@/api/parent-leave"
 import { uploadFile } from "@/api/http"
 import config from "@/config/env"
 import {
+  formatDateLabel,
   formatMonthTitle,
   formatWeekday,
   formatYmd,
@@ -23,23 +24,18 @@ import {
   todayKey
 } from "@/utils/time"
 import { LEAVE_TYPES } from "@/utils/leave"
-import PageShell from "@/components/PageShell.vue"
+import DnaPage from "@/dna/DnaPage.vue"
+import DnaCard from "@/dna/DnaCard.vue"
+import DnaButton from "@/dna/DnaButton.vue"
+import DnaStateBlock from "@/dna/DnaStateBlock.vue"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
-const onMediaError = createMediaErrorHandler(() => (loadChild()))
 
-// remixicon 字形：小程序 WXML 不允许内联 SVG。
-const ICON = {
-  check: "", // check-line
-  chevron: "", // arrow-right-s-line
-  chevronLeft: "", // arrow-left-s-line
-  close: "", // close-line
-  add: "", // add-line
-  alert: "" // error-warning-line
-}
+const onMediaError = createMediaErrorHandler(() => loadChild())
 
 const WEEKDAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
 const MAX_PHOTOS = 3
 const MAX_PHOTO_BYTES = 20 * 1024 * 1024
+const MAX_REASON_LENGTH = 500
 
 const todayStr = todayKey()
 
@@ -80,10 +76,11 @@ const showBlockingHint = computed(
 )
 const days = computed(() => inclusiveDays(form.value.start_date, form.value.end_date))
 const reasonLength = computed(() => Array.from(form.value.reason || "").length)
-const childInitial = computed(() => {
-  const name = String(child.value.name || "")
-  return name ? Array.from(name)[0] : "?"
-})
+const childLabel = computed(() =>
+  [child.value.name, child.value.class_name].filter(Boolean).join(" · ")
+)
+const startDateLabel = computed(() => formatDateLabel(form.value.start_date) || "请选择")
+const endDateLabel = computed(() => formatDateLabel(form.value.end_date) || "请选择")
 const canAddPhoto = computed(
   () => !submitting.value && !loading.value && photos.value.length < MAX_PHOTOS
 )
@@ -95,6 +92,7 @@ const canSubmit = computed(
     !submitted.value &&
     missing.value.length === 0
 )
+// DnaPage 在 JS 边界接收完整 CSS 长度；失败条额外预留 100rpx。
 const dockSpace = computed(() => (submitFailed.value ? "340rpx" : "240rpx"))
 
 const dockHint = computed(() => {
@@ -234,6 +232,31 @@ async function loadChild() {
   }
 }
 
+// ---- 取消后重提 -------------------------------------------------
+function validDateKey(value) {
+  const raw = String(value || "")
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return ""
+  const parsed = parseDateOnly(raw)
+  return parsed && !Number.isNaN(parsed.getTime()) && formatYmd(parsed) === raw ? raw : ""
+}
+
+function applyResubmitPrefill(options) {
+  if (String(options?.from || "") !== "10") return
+  if (LEAVE_TYPES.some(item => item.key === options.type)) {
+    form.value.leave_type = options.type
+  }
+  const start = validDateKey(options.start)
+  const end = validDateKey(options.end)
+  if (start && start >= todayStr) {
+    form.value.start_date = start
+    if (end && end >= start) form.value.end_date = end
+  } else if (end && end >= todayStr) {
+    form.value.end_date = end
+  }
+  const reason = String(options.reason || "")
+  if (reason) form.value.reason = Array.from(reason).slice(0, MAX_REASON_LENGTH).join("")
+}
+
 // ---- 附件上传 -------------------------------------------------
 function photoName(file, index) {
   const raw = String(file?.name || "").trim()
@@ -346,11 +369,30 @@ function photoPayload() {
 }
 
 // ---- 提交 -----------------------------------------------------
+function goBack() {
+  uni.navigateBack({
+    // 无历史时留在本页，符合 B/PRD 的返回语义。
+    fail: () => {}
+  })
+}
+
+function backToList() {
+  uni.redirectTo({ url: "/pages/leave/index" })
+}
+
 async function handleSubmit(isRetry = false) {
   attempted.value = true
   if (loading.value || loadError.value || submitting.value || submitted.value) return
   // 校验失败只留在页面上：不发请求、不弹 toast（设计稿「点击不提交」）。
   if (missing.value.length > 0) return
+  if (form.value.start_date < todayStr) {
+    uni.showToast({ title: "开始日期不能早于今天", icon: "none" })
+    return
+  }
+  if (form.value.end_date < form.value.start_date) {
+    uni.showToast({ title: "结束日期不能早于开始日期", icon: "none" })
+    return
+  }
   if (!form.value.student_id) {
     uni.showToast({ title: "未获取到孩子信息", icon: "none" })
     return
@@ -381,10 +423,8 @@ async function handleSubmit(isRetry = false) {
     submitted.value = true
     uni.showToast({ title: isRetry ? "已重新提交" : "提交成功", icon: "success" })
     setTimeout(() => {
-      // 成功后回到请假记录；列表 onShow 会刷新。直接打开创建页时退不回去，就重定向。
-      uni.navigateBack({
-        fail: () => uni.redirectTo({ url: "/pages/leave/index" })
-      })
+      // 成功后用列表替换创建页：无论从列表还是已取消详情进入，都回到请假记录。
+      backToList()
     }, 800)
   } catch (err) {
     console.warn("[leave-create] submit failed:", err?.message || err)
@@ -401,171 +441,154 @@ function retrySubmit() {
   handleSubmit(true)
 }
 
-onLoad(() => {
+onLoad(options => {
+  applyResubmitPrefill(options)
   loadChild()
 })
 </script>
 
 <template>
-  <PageShell :bottom-space="dockSpace" max-width="430px">
-    <!-- ===== 加载骨架：五段，与表单同构 ===== -->
-    <view v-if="loading" class="loading-flow">
-      <view class="sk-section">
-        <view class="sk-heading" />
-        <view class="sk-type-grid">
-          <view v-for="i in 3" :key="i" class="sk-type">
-            <view class="sk sk-title" />
-            <view class="sk sk-caption" />
-          </view>
+  <DnaPage :bottom-space="dockSpace" max-width="430px">
+    <view class="leave-head">
+      <view class="page-bar">
+        <view class="back-button" aria-label="返回" @click="goBack">
+          <text class="back-glyph">‹</text>
         </view>
+        <text class="page-bar-title">{{ childLabel || "当前孩子" }}</text>
+        <view class="page-bar-side" />
       </view>
-      <view class="sk-section">
-        <view class="sk-heading" />
-        <view class="sk-card">
-          <view class="sk-row"><view class="sk sk-label" /><view class="sk sk-date" /></view>
-          <view class="sk-row"><view class="sk sk-label" /><view class="sk sk-date" /></view>
-          <view class="sk-total"><view class="sk sk-short" /><view class="sk sk-short" /></view>
-        </view>
-      </view>
-      <view class="sk-section">
-        <view class="sk-heading" />
-        <view class="sk-card sk-reason">
-          <view class="sk sk-reason-line" />
-          <view class="sk sk-reason-line" />
-          <view class="sk sk-reason-line sk-reason-line--short" />
-        </view>
-      </view>
-      <view class="sk-section">
-        <view class="sk-heading" />
-        <view class="sk-card">
-          <view class="sk-field"><view class="sk sk-field-label" /><view class="sk sk-input" /></view>
-          <view class="sk-field"><view class="sk sk-field-label" /><view class="sk sk-input" /></view>
-        </view>
-      </view>
-      <view class="sk-section">
-        <view class="sk-heading" />
-        <view class="sk-card sk-attachment">
-          <view class="sk sk-label sk-label--wide" />
-          <view class="sk-photo-row"><view class="sk sk-photo" /><view class="sk sk-photo" /></view>
-        </view>
-      </view>
+      <text class="page-title">新建请假</text>
     </view>
 
-    <!-- ===== 孩子信息加载失败 ===== -->
-    <view v-else-if="loadError" class="state-card">
-      <view class="state-orb state-orb--danger">
-        <text class="state-icon">{{ ICON.alert }}</text>
+    <!-- 静态骨架：DNA v1 不使用闪烁动画，也不把未知状态画成确定内容。 -->
+    <DnaCard v-if="loading" :padded="false" custom-class="leave-card sk-card">
+      <view class="sk-field">
+        <view class="sk sk-label" />
+        <view class="sk sk-segment" />
       </view>
-      <text class="state-title">{{ loadError }}</text>
-      <text class="state-desc">请检查网络后重试，或返回重新进入</text>
-      <view class="state-action" @click="loadChild">
-        <text>重试</text>
+      <view class="sk-field">
+        <view class="sk sk-label" />
+        <view class="sk-date-grid">
+          <view class="sk sk-date" />
+          <view class="sk sk-date" />
+        </view>
       </view>
-    </view>
+      <view class="sk-field">
+        <view class="sk sk-label" />
+        <view class="sk sk-reason" />
+      </view>
+      <view class="sk-field">
+        <view class="sk sk-label" />
+        <view class="sk sk-contact" />
+      </view>
+      <view class="sk-field">
+        <view class="sk sk-label" />
+        <view class="sk sk-upload" />
+      </view>
+    </DnaCard>
+
+    <DnaStateBlock
+      v-else-if="loadError"
+      state="error"
+      :title="loadError"
+      description="请检查网络后重试，或返回重新进入"
+      action-text="重试"
+      @action="loadChild"
+    />
 
     <template v-else>
-      <!-- ===== 当前孩子：只读上下文，不是切换器 ===== -->
-      <view class="child-context">
-        <view class="child-avatar">
-          <text>{{ childInitial }}</text>
-        </view>
-        <view class="child-line">
-          <text class="child-prefix">为</text>
-          <text class="child-name">{{ child.name || "当前孩子" }}</text>
-          <text v-if="child.class_name" class="child-sep">·</text>
-          <text v-if="child.class_name" class="child-class">{{ child.class_name }}</text>
-        </view>
-      </view>
-
-      <view class="form-flow" :class="{ 'is-submitting': submitting }">
-        <!-- ===== 请假类型 ===== -->
-        <view class="form-section">
-          <view class="section-head">
-            <text class="section-title">请假类型</text>
-          </view>
-          <view class="type-grid">
+      <DnaCard
+        :padded="false"
+        custom-class="leave-card"
+        :class="{ 'is-submitting': submitting }"
+      >
+        <view class="leave-field type-field">
+          <text class="field-label">请假类型</text>
+          <view class="segmented" role="radiogroup" aria-label="请假类型">
             <view
-              v-for="t in LEAVE_TYPES"
-              :key="t.key"
-              class="type-tile"
-              :class="{ 'is-selected': form.leave_type === t.key }"
-              @click="selectType(t.key)"
+              v-for="item in LEAVE_TYPES"
+              :key="item.key"
+              class="segment"
+              :class="{ 'is-selected': form.leave_type === item.key }"
+              @click="selectType(item.key)"
             >
-              <view class="type-check">
-                <text>{{ ICON.check }}</text>
-              </view>
-              <text class="type-name">{{ t.label }}</text>
-              <text class="type-desc">{{ t.desc }}</text>
+              <image
+                v-if="form.leave_type === item.key"
+                class="segment-check"
+                src="/static/icons/dna/bone/icon-check.svg"
+                mode="aspectFit"
+              />
+              <text class="segment-label">{{ item.label }}</text>
             </view>
           </view>
         </view>
 
-        <!-- ===== 请假时间 ===== -->
-        <view class="form-section">
-          <view class="section-head">
-            <text class="section-title">请假时间</text>
-            <text class="section-meta">必填</text>
+        <view class="leave-field date-field">
+          <view class="field-head">
+            <text class="field-label">请假日期</text>
+            <text class="field-meta">必填</text>
           </view>
-          <view class="form-card">
-            <view class="date-field">
-              <view class="date-row" @click="openSheet('start')">
-                <text class="date-label">开始日期</text>
-                <view class="date-readout">
-                  <text class="date-value" :class="{ 'is-set': Boolean(form.start_date) }">{{ form.start_date || "请选择" }}</text>
-                  <text v-if="startWeekday" class="date-weekday">{{ startWeekday }}</text>
-                </view>
-                <text class="date-chevron">{{ ICON.chevron }}</text>
+          <view class="date-grid">
+            <view
+              class="date-box"
+              :class="{ 'is-invalid': showFieldErrors && fieldErrors.start }"
+              @click="openSheet('start')"
+            >
+              <view class="date-copy">
+                <text class="date-kicker">开始{{ startWeekday ? ` · ${startWeekday}` : "" }}</text>
+                <text class="date-value">{{ startDateLabel }}</text>
               </view>
-              <text v-if="showFieldErrors && fieldErrors.start" class="field-error">{{ fieldErrors.start }}</text>
+              <view class="calendar-icon" />
             </view>
-            <view class="date-field">
-              <view class="date-row" @click="openSheet('end')">
-                <text class="date-label">结束日期</text>
-                <view class="date-readout">
-                  <text class="date-value" :class="{ 'is-set': Boolean(form.end_date) }">{{ form.end_date || "请选择" }}</text>
-                  <text v-if="endWeekday" class="date-weekday">{{ endWeekday }}</text>
-                </view>
-                <text class="date-chevron">{{ ICON.chevron }}</text>
+            <view
+              class="date-box"
+              :class="{ 'is-invalid': showFieldErrors && fieldErrors.end }"
+              @click="openSheet('end')"
+            >
+              <view class="date-copy">
+                <text class="date-kicker">结束{{ endWeekday ? ` · ${endWeekday}` : "" }}</text>
+                <text class="date-value">{{ endDateLabel }}</text>
               </view>
-              <text v-if="showFieldErrors && fieldErrors.end" class="field-error">{{ fieldErrors.end }}</text>
+              <view class="calendar-icon" />
             </view>
-            <view class="days-summary">
-              <text class="days-total">{{ daysTotalText }}</text>
-              <text class="days-note">{{ daysNote }}</text>
-            </view>
+          </view>
+          <text v-if="showFieldErrors && fieldErrors.start" class="field-error">{{ fieldErrors.start }}</text>
+          <text v-if="showFieldErrors && fieldErrors.end" class="field-error">{{ fieldErrors.end }}</text>
+          <view v-if="days > 0" class="days-summary">
+            <text class="days-total">{{ daysTotalText }}</text>
+            <text class="days-note">{{ daysNote }}</text>
           </view>
         </view>
 
-        <!-- ===== 请假原因 ===== -->
-        <view class="form-section">
-          <view class="section-head">
-            <text class="section-title">请假原因</text>
-            <text class="section-meta">必填</text>
+        <view class="leave-field reason-field">
+          <view class="field-head">
+            <text class="field-label">请假事由</text>
+            <text class="field-meta">必填</text>
           </view>
-          <view class="form-card reason-card">
+          <view
+            class="reason-shell"
+            :class="{ 'is-invalid': showFieldErrors && fieldErrors.reason }"
+          >
             <textarea
               v-model="form.reason"
               class="reason-input"
-              placeholder="请详细描述请假原因..."
+              placeholder="请简单说明原因，老师会据此照顾孩子"
+              placeholder-class="reason-placeholder"
               :maxlength="500"
               :disabled="submitting"
               :adjust-position="true"
             />
-            <text v-if="showFieldErrors && fieldErrors.reason" class="field-error field-error--reason">{{ fieldErrors.reason }}</text>
-            <view class="reason-foot" :class="{ 'is-near': reasonLength >= 450 }">
-              <text>{{ reasonLength }}</text>
-              <text>/500</text>
-            </view>
+            <text class="char-count">{{ reasonLength }} / 500</text>
           </view>
+          <text v-if="showFieldErrors && fieldErrors.reason" class="field-error">{{ fieldErrors.reason }}</text>
         </view>
 
-        <!-- ===== 接送人（选填） ===== -->
-        <view class="form-section">
-          <view class="section-head">
-            <text class="section-title">接送人信息</text>
-            <text class="section-meta">选填</text>
+        <view class="leave-field contact-field">
+          <view class="field-head">
+            <text class="field-label">接送人信息</text>
+            <text class="field-meta">选填</text>
           </view>
-          <view class="form-card">
+          <view class="contact-grid">
             <view class="stack-field">
               <text class="stack-label">姓名</text>
               <input
@@ -589,67 +612,92 @@ onLoad(() => {
           </view>
         </view>
 
-        <!-- ===== 附件（选填） ===== -->
-        <view class="form-section">
-          <view class="section-head">
-            <text class="section-title">附件</text>
-            <text class="section-meta">选填</text>
+        <view class="leave-field upload-field">
+          <view class="field-head">
+            <text class="field-label">附件</text>
+            <text class="field-meta">选填</text>
           </view>
-          <view class="form-card attachment-card">
-            <text class="upload-intro">病假条、就诊记录等照片</text>
-            <text class="upload-meta">选填，最多 3 张</text>
-            <view class="upload-grid">
-              <view v-for="photo in photos" :key="photo.key" class="photo-cell">
-                <view class="photo-frame">
-                  <image @error="onMediaError" class="photo-img" :src="photo.localPath" mode="aspectFill" />
-                  <view v-if="photo.status !== 'done'" class="photo-mask" @click="retryPhoto(photo.key)">
-                    <text class="photo-mask-text">{{ photo.status === "uploading" ? "上传中…" : "上传失败 · 重试" }}</text>
-                  </view>
-                </view>
-                <view class="remove-photo" @click.stop="removePhoto(photo.key)">
-                  <view class="remove-dot">
-                    <text>{{ ICON.close }}</text>
-                  </view>
+          <view v-if="photos.length === 0" class="upload-row" @click="addPhotos">
+            <view class="upload-glyph">
+              <view class="camera-icon" />
+            </view>
+            <view class="upload-copy">
+              <text class="upload-title">上传就医凭证</text>
+              <text class="upload-help">最多 3 张图片 · 单张 20MB</text>
+            </view>
+            <text class="upload-plus">+</text>
+          </view>
+          <view v-else class="upload-grid">
+            <view v-for="photo in photos" :key="photo.key" class="photo-cell">
+              <view class="photo-frame">
+                <image
+                  @error="onMediaError"
+                  class="photo-img"
+                  :src="photo.localPath"
+                  mode="aspectFill"
+                />
+                <view
+                  v-if="photo.status !== 'done'"
+                  class="photo-mask"
+                  :class="{ 'is-failed': photo.status === 'failed' }"
+                  @click="retryPhoto(photo.key)"
+                >
+                  <text class="photo-mask-text">
+                    {{ photo.status === "uploading" ? "上传中…" : "上传失败 · 重试" }}
+                  </text>
                 </view>
               </view>
-              <view v-if="canAddPhoto" class="add-cell" @click="addPhotos">
-                <view class="add-inner">
-                  <text class="add-icon">{{ ICON.add }}</text>
-                  <text class="add-label">添加照片</text>
-                </view>
+              <view class="remove-photo" @click.stop="removePhoto(photo.key)">
+                <view class="remove-dot">×</view>
+              </view>
+            </view>
+            <view v-if="canAddPhoto" class="add-cell" @click="addPhotos">
+              <view class="add-inner">
+                <text class="add-icon">+</text>
+                <text class="add-label">添加照片</text>
               </view>
             </view>
           </view>
+          <text v-if="photos.length > 0" class="upload-meta">
+            已选 {{ photos.length }}/3 张 · 单张不超过 20MB
+          </text>
         </view>
+      </DnaCard>
+
+      <view class="info-strip">
+        <image class="info-icon" src="/static/icons/dna/pine/icon-clock.svg" mode="aspectFit" />
+        <text class="info-text">提交后由班级老师审批，通常 4 小时内回复</text>
       </view>
     </template>
 
-    <!-- ===== 底部固定提交栏 ===== -->
     <template #bottom>
       <view class="submit-dock">
-        <view v-if="submitFailed" class="failure-bar">
-          <text class="failure-icon">{{ ICON.alert }}</text>
+        <view v-if="submitFailed" class="failure-bar" @click="retrySubmit">
+          <image class="failure-icon" src="/static/icons/dna/icon-error.svg" mode="aspectFit" />
           <text class="failure-text">提交失败，请重试</text>
-          <view class="failure-retry" @click="retrySubmit">
-            <text>重试</text>
-          </view>
+          <text class="failure-retry">重试</text>
         </view>
         <text class="submit-hint" :class="{ 'is-blocking': showBlockingHint }">{{ dockHint }}</text>
-        <view
-          class="submit-btn"
-          :class="{ 'is-disabled': !canSubmit, 'is-loading': submitting }"
+        <DnaButton
+          type="primary"
+          size="lg"
+          class="submit-button"
+          :class="{
+            'is-visually-disabled': !canSubmit && !submitting,
+            'is-loading': submitting
+          }"
+          :aria-disabled="!canSubmit"
           @click="handleSubmit(false)"
         >
           <view v-if="submitting" class="spinner" />
           <text>{{ submitting ? "提交中…" : "提交申请" }}</text>
-        </view>
+        </DnaButton>
       </view>
     </template>
 
-    <!-- ===== 日期弹层 ===== -->
     <view v-if="sheetOpen" class="sheet-layer">
       <view class="sheet-scrim" @click="closeSheet" />
-      <view class="date-sheet">
+      <view class="date-sheet" role="dialog" aria-modal="true" :aria-label="sheetTitle">
         <view class="sheet-grabber" />
         <view class="sheet-head">
           <text class="sheet-title">{{ sheetTitle }}</text>
@@ -660,15 +708,15 @@ onLoad(() => {
             :class="{ 'is-disabled': prevMonthDisabled }"
             @click="moveMonth(-1)"
           >
-            <text>{{ ICON.chevronLeft }}</text>
+            <text>‹</text>
           </view>
           <text class="calendar-month">{{ sheetMonthLabel }}</text>
           <view class="month-btn" @click="moveMonth(1)">
-            <text>{{ ICON.chevron }}</text>
+            <text>›</text>
           </view>
         </view>
         <view class="weekday-grid">
-          <text v-for="w in WEEKDAYS" :key="w" class="weekday-cell">{{ w }}</text>
+          <text v-for="weekday in WEEKDAYS" :key="weekday" class="weekday-cell">{{ weekday }}</text>
         </view>
         <view class="calendar-grid">
           <view v-for="cell in calendarCells" :key="cell.key" class="calendar-cell">
@@ -688,280 +736,291 @@ onLoad(() => {
           </view>
         </view>
         <view class="sheet-actions">
-          <view class="sheet-cancel" @click="closeSheet">
-            <text>取消</text>
-          </view>
-          <view
-            class="sheet-confirm"
-            :class="{ 'is-disabled': sheetConfirmDisabled }"
+          <DnaButton type="secondary" size="md" @click="closeSheet">取消</DnaButton>
+          <DnaButton
+            type="primary"
+            size="md"
+            :disabled="sheetConfirmDisabled"
             @click="confirmSheet"
           >
-            <text>确定</text>
-          </view>
+            确定
+          </DnaButton>
         </view>
       </view>
     </view>
-  </PageShell>
+  </DnaPage>
 </template>
 
 <style scoped lang="scss">
-// ============================================================
-// 请假申请 · 冷雾白底 + 白色软卡；暖橙只落在选中类型、日期胶囊与提交按钮。
-// ============================================================
+// B 09-leave-create：bone 画布、pine 主色、发丝线分层；卡片不用阴影。
+// B 的 20px 页沟与控件高度由现有 token 组合，避免新增页面私有硬编码。
+$leave-page-gutter: calc(#{$spacing-xl} + #{$spacing-sm});
+$leave-date-height: calc(#{$component-input-height} + #{$spacing-md});
+$leave-reason-height: calc(#{$component-input-height} + #{$component-input-height} + #{$spacing-2xl});
+$leave-upload-height: calc(#{$component-input-height} + #{$spacing-lg} + #{$spacing-md});
+$leave-icon-box: calc(#{$spacing-lg} + #{$spacing-2xl});
 
-// ---- 当前孩子 -------------------------------------------------
-.child-context {
-  display: flex;
-  align-items: center;
-  gap: $spacing-lg;
-  margin: 4rpx 4rpx 36rpx;
-  min-width: 0;
+:deep(.dna-button)::after {
+  border: none;
 }
 
-.child-avatar {
-  flex: none;
+.leave-head {
+  margin-bottom: $spacing-xl;
+}
+
+.page-bar {
+  display: grid;
+  grid-template-columns: $component-input-height minmax(0, 1fr) $component-input-height;
+  align-items: center;
+  min-height: $component-input-height;
+}
+
+.back-button {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: $component-avatar-sm;
-  height: $component-avatar-sm;
+  width: $component-input-height;
+  height: $component-input-height;
   border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
-  font-size: $typography-font-size-md;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1;
-  box-shadow: $shadow-sm;
+  color: $color-identity-dna-pine;
+
+  &:active {
+    background: $color-identity-dna-hair-soft;
+  }
 }
 
-.child-line {
-  flex: 1;
+.back-glyph {
+  font-family: $typography-font-family-base;
+  font-size: $typography-font-size-3xl;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1;
+  transform: translateY(0);
+}
+
+.page-bar-title {
   min-width: 0;
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: $spacing-xs;
-  color: $color-text-primary;
-  font-size: $typography-font-size-md;
+  overflow: hidden;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
   line-height: 1.4;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.child-prefix {
-  color: $color-text-muted;
+.page-bar-side {
+  width: $component-input-height;
+  height: $component-input-height;
+}
+
+.page-title {
+  display: block;
+  margin-top: $spacing-xs;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h1;
   font-weight: $typography-font-weight-normal;
+  line-height: 1.35;
 }
 
-.child-name {
-  font-weight: $typography-font-weight-semibold;
-}
-
-.child-sep {
-  color: $color-text-hint;
-}
-
-.child-class {
-  color: $color-text-body;
-}
-
-// ---- 表单骨架 -------------------------------------------------
-.form-flow {
-  display: flex;
-  flex-direction: column;
-  gap: 36rpx;
+.leave-card {
+  overflow: hidden;
   transition: opacity $animation-duration-fast $animation-easing-default;
 }
 
-.form-flow.is-submitting {
+.leave-card.is-submitting {
   opacity: 0.62;
   pointer-events: none;
 }
 
-.form-section {
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-md;
+.leave-field {
   min-width: 0;
+  padding: $spacing-lg 0;
+  // B card padding-x: 20px；共享 spacing 无这一档，按 390 宽设计稿换算。
+  padding-right: $leave-page-gutter;
+  padding-left: $leave-page-gutter;
+
+  & + & {
+    border-top: 1rpx solid $color-identity-dna-hair-soft;
+  }
 }
 
-.section-head {
+.type-field,
+.upload-field {
+  padding-top: $spacing-xl;
+}
+
+.upload-field {
+  padding-bottom: $spacing-xl;
+}
+
+.field-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: $spacing-md;
-  min-height: 36rpx;
-  padding: 0 4rpx;
+  margin-bottom: $spacing-lg;
 }
 
-.section-title {
-  color: $color-text-muted;
+.field-label {
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
   line-height: 1.4;
 }
 
-.section-meta {
+.field-meta {
   flex: none;
-  color: $color-text-muted;
-  font-size: $typography-font-size-xs;
-  font-weight: $typography-font-weight-medium;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-caption;
   line-height: 1.4;
 }
 
-.form-card {
-  background: $color-bg-card;
-  border-radius: $component-card-radius;
-  box-shadow: $shadow-sm;
+.segmented {
+  display: flex;
+  width: 100%;
+  height: $component-input-height;
+  overflow: hidden;
+  border: 1rpx solid $color-identity-dna-hair-strong;
+  border-radius: $border-radius-xl;
+  background: $color-identity-dna-card;
 }
 
-// ---- 请假类型 -------------------------------------------------
-.type-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: $spacing-md;
-}
-
-.type-tile {
+.segment {
   position: relative;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: $spacing-sm;
-  min-width: 0;
-  min-height: 192rpx;
-  padding: $spacing-xl 20rpx 26rpx;
-  border: 2rpx solid $color-border-hairline;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
-  transition:
-    border-color $animation-duration-fast $animation-easing-default,
-    background-color $animation-duration-fast $animation-easing-default;
-
-  &:active {
-    transform: scale(0.985);
-  }
-}
-
-.type-tile.is-selected {
-  border-color: $color-brand-primary;
-  background: $color-brand-primary-bg;
-}
-
-.type-name {
-  color: $color-text-primary;
-  font-size: $typography-font-size-md;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.4;
-}
-
-.type-tile.is-selected .type-name {
-  font-weight: $typography-font-weight-semibold;
-}
-
-.type-desc {
-  max-width: 100%;
-  color: $color-text-muted;
-  font-size: $typography-font-size-xs;
-  line-height: 1.5;
-  overflow-wrap: break-word;
-}
-
-.type-tile.is-selected .type-desc {
-  color: $color-text-body;
-}
-
-.type-check {
-  position: absolute;
-  top: 14rpx;
-  right: 14rpx;
-  display: flex;
+  flex: 1 1 0;
   align-items: center;
   justify-content: center;
-  width: 36rpx;
-  height: 36rpx;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-dark;
-  color: $color-text-on-brand;
-  font-family: remixicon;
-  font-size: 20rpx;
-  line-height: 1;
-  opacity: 0;
-  transform: scale(0.6);
-  transition:
-    opacity $animation-duration-fast $animation-easing-default,
-    transform $animation-duration-fast $animation-easing-default;
-}
-
-.type-tile.is-selected .type-check {
-  opacity: 1;
-  transform: scale(1);
-}
-
-// ---- 请假时间 -------------------------------------------------
-.date-field + .date-field {
-  border-top: 1rpx solid $color-border-subtle;
-}
-
-.date-row {
-  display: flex;
-  align-items: center;
-  gap: $spacing-lg;
-  width: 100%;
-  min-height: 112rpx;
-  padding: 20rpx 32rpx;
-
-  &:active {
-    background: $color-bg-page;
-  }
-}
-
-.date-label {
-  flex: none;
-  color: $color-text-primary;
-  font-size: $typography-font-size-base;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.4;
-}
-
-.date-readout {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
   gap: $spacing-xs;
   min-width: 0;
-  margin-left: auto;
+  color: $color-identity-dna-pine;
+
+  & + & {
+    border-left: 1rpx solid $color-identity-dna-hair;
+  }
+
+  &:active {
+    background: $color-identity-dna-sage-pale;
+  }
+}
+
+.segment.is-selected {
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-bone;
+}
+
+.segment-check {
+  flex: none;
+  width: $typography-font-size-sm2;
+  height: $typography-font-size-sm2;
+}
+
+.segment-label {
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-medium;
+  line-height: 1;
+}
+
+.date-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: $spacing-lg;
+}
+
+.date-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-sm;
+  min-width: 0;
+  height: $leave-date-height;
+  padding: 0 $spacing-lg;
+  border: 1rpx solid $color-identity-dna-hair-strong;
+  border-radius: $border-radius-xl;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-pine;
+
+  &:active {
+    background: $color-identity-dna-card-soft;
+  }
+}
+
+.date-box.is-invalid {
+  border-color: $color-identity-dna-danger;
+  color: $color-identity-dna-danger;
+}
+
+.date-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+
+.date-kicker {
+  overflow: hidden;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-caption;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .date-value {
-  color: $color-text-muted;
-  font-size: $typography-font-size-md;
-  line-height: 1.4;
+  overflow: hidden;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-medium;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-.date-value.is-set {
-  padding: $spacing-xs 18rpx;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-text-primary;
-  font-weight: $typography-font-weight-medium;
+.date-box.is-invalid .date-value {
+  color: $color-identity-dna-danger;
 }
 
-.date-weekday {
-  color: $color-text-muted;
-  font-size: $typography-font-size-xs;
-  line-height: 1.4;
-}
-
-.date-chevron {
+.calendar-icon {
+  position: relative;
   flex: none;
-  color: $color-text-hint;
-  font-family: remixicon;
-  font-size: $typography-font-size-xl;
-  line-height: 1;
+  width: $spacing-xl;
+  height: $spacing-xl;
+  border: 3rpx solid currentColor;
+  border-radius: $border-radius-sm;
+  box-sizing: border-box;
+
+  // CSS 绘制的单处日历图标，几何尺寸取现有 token。
+  &::before {
+    content: "";
+    position: absolute;
+    top: $spacing-xs;
+    right: 0;
+    left: 0;
+    border-top: 3rpx solid currentColor;
+  }
+
+  &::after {
+    content: "";
+    position: absolute;
+    top: -$spacing-xs;
+    left: $spacing-xs;
+    width: $spacing-md;
+    height: $spacing-xs;
+    border-right: 3rpx solid currentColor;
+    border-left: 3rpx solid currentColor;
+  }
+}
+
+.field-error {
+  display: block;
+  margin-top: $spacing-sm;
+  color: $color-identity-dna-danger;
+  font-size: $typography-font-size-caption;
+  line-height: 1.5;
 }
 
 .days-summary {
@@ -969,12 +1028,13 @@ onLoad(() => {
   align-items: baseline;
   justify-content: space-between;
   gap: $spacing-lg;
-  padding: 22rpx 32rpx 24rpx;
-  border-top: 1rpx solid $color-border-subtle;
+  margin-top: $spacing-lg;
+  padding-top: $spacing-md;
+  border-top: 1rpx solid $color-identity-dna-hair-soft;
 }
 
 .days-total {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.4;
@@ -982,137 +1042,184 @@ onLoad(() => {
 }
 
 .days-note {
-  color: $color-text-muted;
-  font-size: $typography-font-size-xs;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-caption;
   line-height: 1.4;
   text-align: right;
 }
 
-// ---- 就地校验 -------------------------------------------------
-.field-error {
-  display: flex;
-  align-items: flex-start;
-  gap: $spacing-sm;
-  margin: 0 32rpx 20rpx;
-  // 深一档的红：白底上 $color-semantic-danger 只有 3.76:1（审查 P2-4）。
-  color: $color-semantic-danger-strong;
-  font-size: $typography-font-size-sm;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.5;
+.reason-shell {
+  position: relative;
+  overflow: hidden;
+  border: 1rpx solid $color-identity-dna-hair-strong;
+  border-radius: $border-radius-xl;
+  background: $color-identity-dna-card;
 
-  &::before {
-    content: "";
-    flex: none;
-    width: 8rpx;
-    height: 8rpx;
-    margin-top: 14rpx;
-    border-radius: $border-radius-full;
-    background: currentColor;
+  &.is-invalid {
+    border-color: $color-identity-dna-danger;
   }
-}
-
-.field-error--reason {
-  margin: $spacing-sm 0 0;
-}
-
-// ---- 请假原因 -------------------------------------------------
-.reason-card {
-  padding: 28rpx 32rpx 20rpx;
 }
 
 .reason-input {
   display: block;
   width: 100%;
-  min-height: 192rpx;
-  padding: 0;
+  height: $leave-reason-height;
+  padding: $spacing-lg $spacing-lg $spacing-2xl;
   border: 0;
   background: transparent;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-base;
-  line-height: 1.6;
-  overflow-wrap: break-word;
+  line-height: 1.65;
   box-sizing: border-box;
 }
 
-.reason-foot {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 14rpx;
-  color: $color-text-muted;
-  font-size: $typography-font-size-xs;
-  line-height: 1.4;
+.reason-placeholder {
+  color: $color-identity-dna-ink-card;
+}
+
+.char-count {
+  position: absolute;
+  right: $spacing-lg;
+  bottom: $spacing-md;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-caption;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 
-.reason-foot.is-near {
-  color: $color-brand-primary-dark;
-  font-weight: $typography-font-weight-semibold;
+.contact-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: $spacing-lg;
 }
 
-// ---- 接送人 ---------------------------------------------------
 .stack-field {
   display: flex;
   flex-direction: column;
   gap: $spacing-sm;
   min-width: 0;
-  padding: $spacing-lg $spacing-xl;
-
-  & + & {
-    border-top: 1rpx solid $color-border-subtle;
-  }
 }
 
 .stack-label {
-  color: $color-text-body;
-  font-size: $typography-font-size-base;
-  font-weight: $typography-font-weight-medium;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-caption;
   line-height: 1.4;
 }
 
 .text-input {
-  display: block;
   width: 100%;
   height: $component-input-height;
-  padding: 0 24rpx;
-  border: 1rpx solid $color-border-hairline;
-  border-radius: $component-input-radius;
-  background: $color-bg-card;
-  color: $color-text-primary;
-  font-size: $typography-font-size-md;
+  padding: 0 $spacing-lg;
+  border: 1rpx solid $color-identity-dna-hair-strong;
+  border-radius: $border-radius-xl;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-sm;
   line-height: 1.4;
   box-sizing: border-box;
 }
 
-// ---- 附件 -----------------------------------------------------
-.attachment-card {
-  padding: 28rpx 32rpx 32rpx;
+.upload-row {
+  display: flex;
+  align-items: center;
+  gap: $spacing-lg;
+  min-height: $leave-upload-height;
+  padding: $spacing-lg;
+  border: 2rpx dashed $color-identity-dna-hair-strong;
+  border-radius: $border-radius-xl;
+  background: $color-identity-dna-card-soft;
+
+  &:active {
+    background: $color-identity-dna-bone-cool;
+  }
 }
 
-.upload-intro {
-  display: block;
-  color: $color-text-body;
-  font-size: $typography-font-size-base;
+.upload-glyph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: $leave-icon-box;
+  height: $leave-icon-box;
+  border-radius: $border-radius-lg;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-sage-deep;
+}
+
+.camera-icon {
+  position: relative;
+  width: $leave-page-gutter;
+  height: $spacing-xl;
+  border: 3rpx solid currentColor;
+  border-radius: $border-radius-sm;
+  box-sizing: border-box;
+
+  // CSS 绘制的单处相机图标，几何尺寸取现有 token。
+  &::before {
+    content: "";
+    position: absolute;
+    top: -$spacing-xs;
+    left: $spacing-xs;
+    width: $spacing-md;
+    height: $spacing-xs;
+    border: 3rpx solid currentColor;
+    border-bottom: 0;
+    border-radius: $border-radius-sm $border-radius-sm 0 0;
+  }
+
+  &::after {
+    content: "";
+    position: absolute;
+    top: $spacing-xs;
+    left: $spacing-sm;
+    width: $spacing-sm;
+    height: $spacing-sm;
+    border: 3rpx solid currentColor;
+    border-radius: $border-radius-full;
+  }
+}
+
+.upload-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+
+.upload-title {
+  overflow: hidden;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-sm2;
   font-weight: $typography-font-weight-medium;
-  line-height: 1.6;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.upload-meta {
-  display: block;
-  margin-top: 2rpx;
-  color: $color-text-muted;
-  font-size: $typography-font-size-xs;
+.upload-help {
+  overflow: hidden;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-caption;
   line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-// 上限 3 张：三列网格刚好铺满，不留空槽（审查 P2-3）。
+.upload-plus {
+  flex: none;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-2xl;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1;
+}
+
 .upload-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: $spacing-md;
-  margin-top: 24rpx;
+  gap: $spacing-lg;
 }
 
-// aspect-ratio 小程序不支持：用 padding-top 撑正方形。
 .photo-cell,
 .add-cell {
   position: relative;
@@ -1127,9 +1234,9 @@ onLoad(() => {
   bottom: 0;
   left: 0;
   overflow: hidden;
-  border: 1rpx solid $color-border-subtle;
-  border-radius: $border-radius-lg;
-  background: $color-bg-page;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: $border-radius-xl;
+  background: $color-identity-dna-bone-cool;
 }
 
 .photo-img {
@@ -1147,20 +1254,25 @@ onLoad(() => {
   align-items: center;
   justify-content: center;
   padding: $spacing-sm;
-  // 单处半透明遮罩，无对应 token，按规范局部硬编码。
-  background: rgba(30, 41, 59, 0.62);
+  background: $color-identity-dna-pine;
+
+  &.is-failed {
+    background: $color-identity-dna-danger-soft;
+  }
 }
 
 .photo-mask-text {
-  color: $color-text-on-brand;
-  font-size: $typography-font-size-xs;
+  color: $color-identity-dna-bone;
+  font-size: $typography-font-size-caption;
   font-weight: $typography-font-weight-medium;
   line-height: 1.4;
   text-align: center;
 }
 
-// 删除热区 88rpx（44px），满足触控下限；可见圆点只有 40rpx。
-// 热区收在缩略图右上角内侧，避免与相邻格子的点击区重叠。
+.photo-mask.is-failed .photo-mask-text {
+  color: $color-identity-dna-danger;
+}
+
 .remove-photo {
   position: absolute;
   top: 0;
@@ -1169,8 +1281,8 @@ onLoad(() => {
   display: flex;
   align-items: flex-start;
   justify-content: flex-end;
-  width: 88rpx;
-  height: 88rpx;
+  width: $component-input-height;
+  height: $component-input-height;
   padding: $spacing-xs;
 }
 
@@ -1178,16 +1290,14 @@ onLoad(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 40rpx;
-  height: 40rpx;
-  border: 1rpx solid $color-border-hairline;
+  width: $leave-page-gutter;
+  height: $leave-page-gutter;
+  border: 1rpx solid $color-identity-dna-hair;
   border-radius: $border-radius-full;
-  background: $color-bg-card;
-  color: $color-text-body;
-  font-family: remixicon;
-  font-size: 20rpx;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-sm2;
   line-height: 1;
-  box-shadow: $shadow-sm;
 }
 
 .add-inner {
@@ -1202,264 +1312,94 @@ onLoad(() => {
   justify-content: center;
   gap: $spacing-xs;
   padding: $spacing-md;
-  border: 2rpx dashed $color-border-hairline;
-  border-radius: $border-radius-lg;
-  background: $color-bg-page;
-  color: $color-text-muted;
+  border: 2rpx dashed $color-identity-dna-hair-strong;
+  border-radius: $border-radius-xl;
+  background: $color-identity-dna-card-soft;
+  color: $color-identity-dna-ink-card;
 
   &:active {
-    border-color: $color-brand-primary-light;
-    background: $color-brand-primary-bg;
+    background: $color-identity-dna-sage-pale;
   }
 }
 
 .add-icon {
-  color: $color-brand-primary-dark;
-  font-family: remixicon;
-  font-size: 44rpx;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-3xl;
   line-height: 1;
 }
 
 .add-label {
-  font-size: $typography-font-size-xs;
+  font-size: $typography-font-size-caption;
   font-weight: $typography-font-weight-medium;
   line-height: 1.35;
 }
 
-// ---- 加载骨架 -------------------------------------------------
-.loading-flow {
-  display: flex;
-  flex-direction: column;
-  gap: 36rpx;
-}
-
-.sk-section {
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-md;
-}
-
-.sk-heading {
+.upload-meta {
   display: block;
-  width: 116rpx;
-  height: 22rpx;
-  margin: 6rpx 4rpx;
-  border-radius: $border-radius-sm;
+  margin-top: $spacing-md;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-caption;
+  line-height: 1.5;
 }
 
-.sk {
-  background: $color-border-subtle;
-  opacity: 0.48;
-  animation: sk-pulse 1.6s $animation-easing-default infinite;
-}
-
-.sk-type-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+.info-strip {
+  display: flex;
+  align-items: flex-start;
   gap: $spacing-md;
+  margin-top: $spacing-xl;
+  padding: $spacing-lg;
+  border-radius: $border-radius-xl;
+  background: $color-identity-dna-sage-pale;
 }
 
-.sk-type {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 20rpx;
-  min-height: 192rpx;
-  padding: $spacing-xl 24rpx;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
+.info-icon {
+  flex: none;
+  width: $spacing-xl;
+  height: $spacing-xl;
+  margin-top: 0;
 }
 
-.sk-title {
-  width: 92rpx;
-  height: 28rpx;
-  border-radius: $border-radius-sm;
+.info-text {
+  min-width: 0;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-sm;
+  line-height: 1.55;
 }
 
-.sk-caption {
-  width: 74%;
-  height: 18rpx;
-  border-radius: $border-radius-sm;
-}
-
-.sk-card {
-  background: $color-bg-card;
-  border-radius: $component-card-radius;
-  box-shadow: $shadow-sm;
-}
-
-.sk-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: $spacing-xl;
-  min-height: 114rpx;
-  padding: 0 32rpx;
-
-  & + & {
-    border-top: 1rpx solid $color-border-subtle;
-  }
-}
-
-.sk-label {
-  width: 108rpx;
-  height: 20rpx;
-  border-radius: $border-radius-sm;
-}
-
-.sk-label--wide {
-  width: 46%;
-  height: 20rpx;
-}
-
-.sk-date {
-  width: 244rpx;
-  height: 48rpx;
-  border-radius: $border-radius-full;
-}
-
-.sk-total {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: $spacing-lg;
-  padding: $spacing-lg $spacing-xl;
-  border-top: 1rpx solid $color-border-subtle;
-}
-
-.sk-short {
-  width: 108rpx;
-  height: 18rpx;
-  border-radius: $border-radius-sm;
-}
-
-.sk-reason {
-  display: flex;
-  flex-direction: column;
-  gap: 20rpx;
-  min-height: 268rpx;
-  padding: $spacing-xl;
-}
-
-.sk-reason-line {
-  width: 100%;
-  height: 20rpx;
-  border-radius: $border-radius-sm;
-}
-
-.sk-reason-line--short {
-  width: 58%;
-}
-
-.sk-field {
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-md;
-  padding: $spacing-lg $spacing-xl;
-
-  & + & {
-    border-top: 1rpx solid $color-border-subtle;
-  }
-}
-
-.sk-field-label {
-  width: 76rpx;
-  height: 18rpx;
-  border-radius: $border-radius-sm;
-}
-
-.sk-input {
-  width: 100%;
-  height: 88rpx;
-  border-radius: $component-input-radius;
-}
-
-.sk-attachment {
-  padding: 28rpx 32rpx 32rpx;
-}
-
-.sk-photo-row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: $spacing-md;
-  margin-top: 24rpx;
-}
-
-.sk-photo {
-  width: 100%;
-  padding-top: 100%;
-  border-radius: $border-radius-lg;
-}
-
-// ---- 底部提交栏 -----------------------------------------------
 .submit-dock {
-  padding: 20rpx 28rpx calc(24rpx + env(safe-area-inset-bottom));
-  border-top: 1rpx solid $color-border-subtle;
-  border-radius: $border-radius-xl $border-radius-xl 0 0;
-  background: $color-bg-card;
-  box-shadow: $shadow-lg;
+  padding: $spacing-md $leave-page-gutter calc(#{$spacing-lg} + env(safe-area-inset-bottom));
+  border-top: 1rpx solid $color-identity-dna-hair;
+  background: $color-identity-dna-bone;
 }
 
 .submit-hint {
   display: block;
-  min-height: 40rpx;
-  margin: 0 0 $spacing-md;
-  color: $color-text-muted;
+  min-height: $leave-page-gutter;
+  margin-bottom: $spacing-md;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-base;
   line-height: 1.5;
   overflow-wrap: break-word;
 }
 
 .submit-hint.is-blocking {
-  color: $color-semantic-danger-strong;
+  color: $color-identity-dna-danger;
   font-weight: $typography-font-weight-medium;
 }
 
-.submit-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: $spacing-md;
-  width: 100%;
-  height: 96rpx;
-  padding: 0 36rpx;
-  border: 1rpx solid transparent;
+.submit-button {
   border-radius: $border-radius-full;
-  background: $gradient-brand;
-  color: $color-text-on-accent;
-  font-size: $typography-font-size-lg;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1;
-  box-shadow: $shadow-md;
-  transition:
-    transform $animation-duration-fast $animation-easing-default,
-    box-shadow $animation-duration-fast $animation-easing-default;
-
-  &:active {
-    transform: scale(0.99);
-    box-shadow: $shadow-sm;
-  }
 }
 
-.submit-btn.is-disabled {
-  border-color: $color-border-hairline;
-  background: $color-bg-page;
-  color: $color-text-muted;
-  box-shadow: none;
-}
-
-.submit-btn.is-loading,
-.submit-btn.is-loading.is-disabled {
-  border-color: transparent;
-  background: $gradient-brand;
-  color: $color-text-on-accent;
-  box-shadow: $shadow-md;
+.submit-button.is-visually-disabled {
+  background: $color-identity-dna-bone-cool;
+  color: $color-identity-dna-ink-bone;
+  opacity: 1;
 }
 
 .spinner {
-  width: 30rpx;
-  height: 30rpx;
+  width: $spacing-xl;
+  height: $spacing-xl;
   border: 4rpx solid currentColor;
   border-right-color: transparent;
   border-radius: $border-radius-full;
@@ -1473,21 +1413,19 @@ onLoad(() => {
   margin-bottom: $spacing-md;
   padding: $spacing-sm $spacing-sm $spacing-sm $spacing-lg;
   border-radius: $border-radius-xl;
-  background: $color-semantic-danger-bg;
+  background: $color-identity-dna-danger-soft;
 }
 
 .failure-icon {
   flex: none;
-  color: $color-semantic-danger-strong;
-  font-family: remixicon;
-  font-size: $typography-font-size-md;
-  line-height: 1;
+  width: $spacing-xl;
+  height: $spacing-xl;
 }
 
 .failure-text {
   flex: 1;
   min-width: 0;
-  color: $color-semantic-danger-strong;
+  color: $color-identity-dna-danger;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-medium;
   line-height: 1.5;
@@ -1498,103 +1436,27 @@ onLoad(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-width: 128rpx;
+  min-width: $leave-upload-height;
   height: $component-input-height;
-  padding: 0 24rpx;
-  border: 1rpx solid $color-semantic-danger-strong;
+  padding: 0 $spacing-lg;
+  border: 1rpx solid $color-identity-dna-danger;
   border-radius: $border-radius-full;
-  background: $color-bg-card;
-  color: $color-semantic-danger-strong;
+  color: $color-identity-dna-danger;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-semibold;
   line-height: 1;
-
-  &:active {
-    transform: scale(0.97);
-  }
 }
 
-// ---- 孩子信息加载失败 -----------------------------------------
-.state-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-top: 40rpx;
-  padding: 64rpx 40rpx;
-  background: $color-bg-card;
-  border-radius: $component-card-radius;
-  box-shadow: $shadow-sm;
-  text-align: center;
-}
-
-.state-orb {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 88rpx;
-  height: 88rpx;
-  margin-bottom: $spacing-lg;
-  border-radius: $border-radius-full;
-  background: $color-bg-page;
-}
-
-.state-orb--danger {
-  background: $color-semantic-danger-bg;
-}
-
-.state-icon {
-  color: $color-text-hint;
-  font-family: remixicon;
-  font-size: 44rpx;
-  line-height: 1;
-}
-
-.state-orb--danger .state-icon {
-  color: $color-semantic-danger-strong;
-}
-
-.state-title {
-  color: $color-text-primary;
-  font-size: $typography-font-size-lg;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.4;
-}
-
-.state-desc {
-  max-width: 480rpx;
-  margin-top: $spacing-sm;
-  color: $color-text-muted;
-  font-size: $typography-font-size-base;
-  line-height: 1.6;
-}
-
-.state-action {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 208rpx;
-  height: $component-input-height;
-  margin-top: $spacing-xl;
-  padding: 0 40rpx;
-  border-radius: $border-radius-full;
-  background: $gradient-brand;
-  color: $color-text-on-accent;
-  font-size: $typography-font-size-base;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1;
-  box-shadow: $shadow-md;
-}
-
-// ---- 日期弹层 -------------------------------------------------
 .sheet-layer {
   position: fixed;
   top: 0;
   right: 0;
   bottom: 0;
   left: 0;
-  z-index: 60;
+  z-index: 100;
   display: flex;
   align-items: flex-end;
+  justify-content: center;
 }
 
 .sheet-scrim {
@@ -1603,45 +1465,47 @@ onLoad(() => {
   right: 0;
   bottom: 0;
   left: 0;
-  background: $color-text-primary;
-  opacity: 0.4;
+  background: $color-identity-dna-pine;
+  opacity: 0.55;
 }
 
 .date-sheet {
   position: relative;
-  z-index: 1;
+  box-sizing: border-box;
   width: 100%;
+  max-width: 430px;
   max-height: 92vh;
-  padding: $spacing-md $spacing-xl calc(24rpx + env(safe-area-inset-bottom));
+  padding: $spacing-md $spacing-xl calc(#{$spacing-lg} + env(safe-area-inset-bottom));
   overflow-y: auto;
-  border-radius: $border-radius-2xl $border-radius-2xl 0 0;
-  background: $color-bg-card;
-  box-shadow: $shadow-lg;
+  border-radius: $border-radius-dna-lg $border-radius-dna-lg 0 0;
+  background: $color-identity-dna-card;
+  animation: sheet-in $animation-duration-sheet-out $animation-easing-default;
 }
 
 .sheet-grabber {
-  width: 72rpx;
-  height: 8rpx;
-  margin: 0 auto 16rpx;
+  width: $leave-icon-box;
+  height: $spacing-xs;
+  margin: 0 auto $spacing-md;
   border-radius: $border-radius-full;
-  background: $color-border-hairline;
+  background: $color-identity-dna-hair-strong;
 }
 
 .sheet-head {
-  padding: 4rpx 0 20rpx;
+  padding: $spacing-xs 0 $spacing-lg;
   text-align: center;
 }
 
 .sheet-title {
-  color: $color-text-primary;
-  font-size: $typography-font-size-xl;
-  font-weight: $typography-font-weight-semibold;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h2;
+  font-weight: $typography-font-weight-normal;
   line-height: 1.4;
 }
 
 .calendar-head {
   display: grid;
-  grid-template-columns: 88rpx minmax(0, 1fr) 88rpx;
+  grid-template-columns: $component-input-height minmax(0, 1fr) $component-input-height;
   align-items: center;
   gap: $spacing-xs;
 }
@@ -1650,16 +1514,15 @@ onLoad(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 88rpx;
-  height: 88rpx;
-  color: $color-text-body;
-  font-family: remixicon;
-  font-size: $typography-font-size-xl;
+  width: $component-input-height;
+  height: $component-input-height;
+  border-radius: $border-radius-full;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-3xl;
   line-height: 1;
 
   &:active {
-    background: $color-bg-page;
-    border-radius: $border-radius-full;
+    background: $color-identity-dna-hair-soft;
   }
 }
 
@@ -1669,8 +1532,8 @@ onLoad(() => {
 }
 
 .calendar-month {
-  color: $color-text-primary;
-  font-size: $typography-font-size-md;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.4;
   text-align: center;
@@ -1680,16 +1543,16 @@ onLoad(() => {
 .calendar-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 4rpx;
+  gap: 0;
 }
 
 .weekday-grid {
-  padding: $spacing-xs 0 4rpx;
+  padding: $spacing-xs 0 0;
 }
 
 .weekday-cell {
-  color: $color-text-muted;
-  font-size: $typography-font-size-xs;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-caption;
   font-weight: $typography-font-weight-medium;
   line-height: 1.6;
   text-align: center;
@@ -1701,7 +1564,7 @@ onLoad(() => {
 
 .calendar-blank {
   display: block;
-  height: 88rpx;
+  height: $component-input-height;
 }
 
 .calendar-day {
@@ -1710,35 +1573,36 @@ onLoad(() => {
   align-items: center;
   justify-content: center;
   width: 100%;
-  height: 88rpx;
+  height: $component-input-height;
   border: 2rpx solid transparent;
   border-radius: $border-radius-xl;
-  color: $color-text-primary;
-  font-size: $typography-font-size-md;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-medium;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 
   &:active {
-    background: $color-bg-page;
+    background: $color-identity-dna-hair-soft;
   }
 }
 
 .calendar-day.is-today::after {
   content: "";
   position: absolute;
-  bottom: 10rpx;
+  bottom: $spacing-sm;
   left: 50%;
-  width: 6rpx;
-  height: 6rpx;
+  width: $spacing-xs;
+  height: $spacing-xs;
   border-radius: $border-radius-full;
-  background: $color-brand-primary;
+  background: $color-identity-dna-pine;
   transform: translateX(-50%);
 }
 
 .calendar-day.is-selected {
-  border-color: $color-brand-primary;
-  background: $color-brand-primary-bg;
+  border-color: $color-identity-dna-pine;
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-bone;
   font-weight: $typography-font-weight-semibold;
 }
 
@@ -1747,7 +1611,7 @@ onLoad(() => {
 }
 
 .calendar-day.is-disabled {
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-soft;
   opacity: 0.5;
   pointer-events: none;
 }
@@ -1755,79 +1619,98 @@ onLoad(() => {
 .sheet-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20rpx;
-  margin-top: 24rpx;
+  gap: $spacing-lg;
+  margin-top: $spacing-xl;
 }
 
-.sheet-cancel,
-.sheet-confirm {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 96rpx;
+.sheet-actions :deep(.dna-button) {
   border-radius: $border-radius-full;
-  font-size: $typography-font-size-lg;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1;
 }
 
-.sheet-cancel {
-  border: 1rpx solid $color-border-hairline;
-  background: $color-bg-page;
-  color: $color-text-body;
+.sk-card {
+  padding-bottom: $spacing-xs;
+}
 
-  &:active {
-    transform: scale(0.98);
+.sk-field {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-lg;
+  min-width: 0;
+  padding: $spacing-xl $leave-page-gutter;
+
+  & + & {
+    border-top: 1rpx solid $color-identity-dna-hair-soft;
   }
 }
 
-.sheet-confirm {
-  background: $gradient-brand;
-  color: $color-text-on-accent;
-  box-shadow: $shadow-md;
-
-  &:active {
-    transform: scale(0.98);
-  }
+.sk {
+  display: block;
+  border-radius: $border-radius-xl;
+  background: $color-identity-dna-skeleton;
 }
 
-.sheet-confirm.is-disabled {
-  border: 1rpx solid $color-border-hairline;
-  background: $color-bg-page;
-  color: $color-text-muted;
-  box-shadow: none;
-  pointer-events: none;
+.sk-label {
+  width: calc(#{$component-input-height} + #{$spacing-xl});
+  height: $typography-font-size-xs2;
 }
 
-// ---- 动效 -----------------------------------------------------
+.sk-segment {
+  width: 100%;
+  height: $component-input-height;
+}
+
+.sk-date-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: $spacing-lg;
+}
+
+.sk-date {
+  height: $leave-date-height;
+}
+
+.sk-reason {
+  width: 100%;
+  height: $leave-reason-height;
+}
+
+.sk-contact {
+  width: 100%;
+  height: $leave-upload-height;
+}
+
+.sk-upload {
+  width: 100%;
+  height: $leave-upload-height;
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);
   }
 }
 
-@keyframes sk-pulse {
-  0%,
-  100% {
-    opacity: 0.38;
+@keyframes sheet-in {
+  from {
+    transform: translateY($spacing-lg);
+    opacity: 0;
   }
-  50% {
-    opacity: 0.7;
+  to {
+    transform: translateY(0);
+    opacity: 1;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sk {
-    animation: none;
-    opacity: 0.55;
-  }
-
   .spinner {
     animation-duration: 1.4s;
   }
 
-  .type-tile,
-  .submit-btn {
+  .date-sheet {
+    animation: none;
+  }
+
+  .leave-card {
     transition: none;
   }
 }
