@@ -16,6 +16,7 @@ function fixture() {
   fs.mkdirSync(path.join(root, 'parent/src/custom-tab-bar'), { recursive: true });
   fs.copyFileSync(path.join(repoRoot, 'scripts/check-tokens.mjs'), path.join(root, 'scripts/check-tokens.mjs'));
   fs.copyFileSync(path.join(repoRoot, 'shared-design-tokens/tokens.json'), path.join(root, 'shared-design-tokens/tokens.json'));
+  fs.copyFileSync(path.join(repoRoot, 'shared-design-tokens/themes.json'), path.join(root, 'shared-design-tokens/themes.json'));
   return {
     root,
     wxss: path.join(root, 'parent/src/custom-tab-bar/index.wxss'),
@@ -26,6 +27,11 @@ function fixture() {
       });
     },
   };
+}
+
+function setMtime(file, iso) {
+  const time = new Date(iso);
+  fs.utimesSync(file, time, time);
 }
 
 test('WXSS hardcoded colors fail the token CLI and CSS variables pass', () => {
@@ -42,6 +48,63 @@ test('WXSS hardcoded colors fail the token CLI and CSS variables pass', () => {
     const accepted = run();
     assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
     assert.match(accepted.stdout, /No design token violations found/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('clean checkout accepts themes.css newer than themes.json despite newer tokens.json', () => {
+  const { root, run } = fixture();
+  try {
+    const buildCss = path.join(root, 'shared-design-tokens/build/css');
+    fs.mkdirSync(buildCss, { recursive: true });
+    const themesCss = path.join(buildCss, 'themes.css');
+    fs.writeFileSync(themesCss, ':root {}\n');
+    setMtime(path.join(root, 'shared-design-tokens/themes.json'), '2026-01-01T00:00:00Z');
+    setMtime(themesCss, '2026-01-02T00:00:00Z');
+    setMtime(path.join(root, 'shared-design-tokens/tokens.json'), '2026-01-03T00:00:00Z');
+
+    const result = run();
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.doesNotMatch(result.stderr, /STALE: .*themes\.css/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('stale themes.css fails against themes.json', () => {
+  const { root, run } = fixture();
+  try {
+    const buildCss = path.join(root, 'shared-design-tokens/build/css');
+    fs.mkdirSync(buildCss, { recursive: true });
+    const themesCss = path.join(buildCss, 'themes.css');
+    fs.writeFileSync(themesCss, ':root {}\n');
+    setMtime(path.join(root, 'shared-design-tokens/tokens.json'), '2026-01-01T00:00:00Z');
+    setMtime(themesCss, '2026-01-02T00:00:00Z');
+    setMtime(path.join(root, 'shared-design-tokens/themes.json'), '2026-01-03T00:00:00Z');
+
+    const result = run();
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /STALE: .*themes\.css \(older than themes\.json\)/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('non-theme token artifacts still fail against tokens.json', () => {
+  const { root, run } = fixture();
+  try {
+    const buildCss = path.join(root, 'shared-design-tokens/build/css');
+    fs.mkdirSync(buildCss, { recursive: true });
+    const tokensCss = path.join(buildCss, 'tokens-parent.css');
+    fs.writeFileSync(tokensCss, ':root {}\n');
+    setMtime(tokensCss, '2026-01-01T00:00:00Z');
+    setMtime(path.join(root, 'shared-design-tokens/themes.json'), '2026-01-02T00:00:00Z');
+    setMtime(path.join(root, 'shared-design-tokens/tokens.json'), '2026-01-03T00:00:00Z');
+
+    const result = run();
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /STALE: .*tokens-parent\.css \(older than tokens\.json\)/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

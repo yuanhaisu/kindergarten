@@ -15,7 +15,7 @@
  */
 
 import { readFileSync, readdirSync, statSync, existsSync } from 'fs';
-import { join, relative, resolve, dirname } from 'path';
+import { join, relative, resolve, dirname, basename } from 'path';
 import { fileURLToPath } from 'url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -493,10 +493,16 @@ function scanTailwind(filePath, content) {
 
 function checkBuildFreshness() {
   const tokensFile = join(ROOT, 'shared-design-tokens', 'tokens.json');
+  const themesFile = join(ROOT, 'shared-design-tokens', 'themes.json');
   const buildDir = join(ROOT, 'shared-design-tokens', 'build');
 
   if (!existsSync(tokensFile)) {
     console.error('  ❌ tokens.json not found at shared-design-tokens/tokens.json\n');
+    return false;
+  }
+
+  if (!existsSync(themesFile)) {
+    console.error('  ❌ themes.json not found at shared-design-tokens/themes.json\n');
     return false;
   }
 
@@ -506,6 +512,7 @@ function checkBuildFreshness() {
   }
 
   const tokenMtime = statSync(tokensFile).mtimeMs;
+  const themesMtime = statSync(themesFile).mtimeMs;
   let allFresh = true;
 
   function checkRecursive(dir) {
@@ -516,8 +523,10 @@ function checkBuildFreshness() {
         if (EXCLUDE_DIRS.has(entry.name)) continue;
         checkRecursive(full);
       } else if (entry.isFile() && /\.(scss|css|ts)$/i.test(entry.name)) {
-        if (statSync(full).mtimeMs < tokenMtime) {
-          console.error(`  ⚠️  STALE: ${relative(ROOT, full)} (older than tokens.json)`);
+        const sourceFile = entry.name === 'themes.css' ? themesFile : tokensFile;
+        const sourceMtime = sourceFile === themesFile ? themesMtime : tokenMtime;
+        if (statSync(full).mtimeMs < sourceMtime) {
+          console.error(`  ⚠️  STALE: ${relative(ROOT, full)} (older than ${basename(sourceFile)})`);
           allFresh = false;
         }
       }
