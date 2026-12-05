@@ -1,0 +1,84 @@
+<template>
+  <button
+    class="dna-button"
+    :class="['is-' + type, 'is-' + size, { 'is-block': block, 'is-disabled': disabled }]"
+    :disabled="disabled"
+    hover-class="none"
+    @click="$emit('click', $event)"
+  >
+    <slot />
+  </button>
+</template>
+
+<script setup>
+defineProps({
+  type: { type: String, default: "primary" },
+  size: { type: String, default: "md" },
+  block: { type: Boolean, default: true },
+  disabled: { type: Boolean, default: false }
+})
+defineEmits(["click"])
+</script>
+
+<style scoped lang="scss">
+.dna-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1rpx solid transparent;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1.2;
+  transition: opacity $animation-duration-fast $animation-easing-default;
+}
+
+.dna-button.is-block {
+  width: 100%;
+}
+
+.dna-button.is-sm {
+  height: 64rpx;
+  padding: 0 $spacing-xl;
+  font-size: $typography-font-size-sm;
+}
+
+.dna-button.is-md {
+  height: 88rpx;
+  padding: 0 $spacing-xl;
+  font-size: $typography-font-size-base;
+}
+
+.dna-button.is-lg {
+  height: 104rpx;
+  padding: 0 $spacing-xl;
+  font-size: $typography-font-size-lg;
+}
+
+.dna-button.is-primary {
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-bone;
+}
+
+.dna-button.is-secondary {
+  border-color: $color-identity-dna-hair-strong;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-pine;
+}
+
+.dna-button.is-ghost {
+  background: transparent;
+  color: $color-identity-dna-pine;
+}
+
+.dna-button.is-danger {
+  background: $color-identity-dna-danger-soft;
+  color: $color-identity-dna-danger;
+}
+
+.dna-button.is-disabled {
+  opacity: 0.55;
+}
+
+.dna-button:active {
+  opacity: 0.75;
+}
+</style>

@@ -74,6 +74,47 @@ const CLOSE_MATCH_ALIASES = new Map([
 // reported as "No matching token". Adding a token now teaches the checker
 // about it automatically.
 const COLOR_TO_TOKEN = buildColorTokenMap();
+const CSS_COLOR_TO_TOKEN = buildCssColorTokenMap();
+
+function canonicalColor(value) {
+  const text = String(value).trim();
+  if (/^#[0-9a-fA-F]{3,8}$/.test(text)) return normalizeHex(text);
+  const rgb = text.match(/^rgba?\((.*)\)$/i);
+  if (rgb) {
+    const parts = rgb[1].split(',').map((part) => Number(part.trim()));
+    if (parts.length >= 3 && parts.every(Number.isFinite)) {
+      return `rgba(${parts.slice(0, 3).join(', ')}, ${Number(parts[3] ?? 1)})`;
+    }
+  }
+  return text.toLowerCase();
+}
+
+function buildCssColorTokenMap() {
+  const map = new Map();
+  let tokens;
+  try {
+    tokens = JSON.parse(readFileSafe(join(ROOT, 'shared-design-tokens', 'tokens.json')));
+  } catch {
+    return map;
+  }
+
+  const kebab = (s) => s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+  const walk = (node, path) => {
+    if (!node || typeof node !== 'object') return;
+    const raw = node.value;
+    if (typeof raw === 'string' && (/^#[0-9a-fA-F]{3,8}$/.test(raw.trim()) || /^rgba?\(/i.test(raw.trim()))) {
+      const key = canonicalColor(raw);
+      if (map.has(key)) return;
+      const [, ...rest] = path;
+      map.set(key, `--${rest.map(kebab).join('-')}`);
+      return;
+    }
+    for (const [k, v] of Object.entries(node)) walk(v, [...path, k]);
+  };
+
+  for (const [scope, body] of Object.entries(tokens)) walk(body, [scope]);
+  return map;
+}
 
 function buildColorTokenMap() {
   const map = new Map();
@@ -278,6 +319,50 @@ function scanSCSS(filePath, content) {
 }
 
 // ============================================================
+// WXSS Scanner (native custom-tab-bar is copied without SCSS)
+// ============================================================
+
+function scanWxss(filePath, content) {
+  const lines = content.split('\n');
+  let inComment = false;
+  const colorPattern = /(?<!#)#([0-9a-fA-F]{3,8})\b(?![-\w])|\b(?:rgba?|hsla?)\([^)]*\)/gi;
+
+  for (let i = 0; i < lines.length; i++) {
+    let line = lines[i];
+    if (inComment) {
+      const end = line.indexOf('*/');
+      if (end === -1) continue;
+      line = line.slice(end + 2);
+      inComment = false;
+    }
+    const start = line.indexOf('/*');
+    if (start !== -1) {
+      const end = line.indexOf('*/', start + 2);
+      if (end === -1) {
+        line = line.slice(0, start);
+        inComment = true;
+      } else {
+        line = line.slice(0, start) + line.slice(end + 2);
+      }
+    }
+    if (!line.trim() || line.trim().startsWith('//')) continue;
+
+    colorPattern.lastIndex = 0;
+    let match;
+    while ((match = colorPattern.exec(line)) !== null) {
+      const color = match[0];
+      const token = CSS_COLOR_TO_TOKEN.get(canonicalColor(color));
+      warn(relative(ROOT, filePath), i + 1,
+        `Hardcoded color in WXSS: \`${color}\``,
+        token
+          ? `Use CSS variable: \`var(${token})\``
+          : 'No matching token. Add to tokens.json first, or document a single-use exception'
+      );
+    }
+  }
+}
+
+// ============================================================
 // Inline Style Scanner (for Vue inline :style bindings)
 // ============================================================
 
@@ -430,7 +515,7 @@ function checkBuildFreshness() {
       if (entry.isDirectory()) {
         if (EXCLUDE_DIRS.has(entry.name)) continue;
         checkRecursive(full);
-      } else if (entry.isFile() && /\.(scss|ts)$/i.test(entry.name)) {
+      } else if (entry.isFile() && /\.(scss|css|ts)$/i.test(entry.name)) {
         if (statSync(full).mtimeMs < tokenMtime) {
           console.error(`  ⚠️  STALE: ${relative(ROOT, full)} (older than tokens.json)`);
           allFresh = false;
@@ -479,6 +564,7 @@ function main() {
     // Collect files
     const vueFiles = collectFiles(srcDir, new Set(['vue']));
     const scssFiles = collectFiles(srcDir, new Set(['scss']));
+    const wxssFiles = collectFiles(srcDir, new Set(['wxss']));
 
     // Scan Vue files (SCSS blocks + inline styles)
     for (const file of vueFiles) {
@@ -494,6 +580,12 @@ function main() {
       scannedFiles++;
       const content = readFileSafe(file);
       scanSCSS(file, content);
+    }
+
+    // Native WXSS cannot use SCSS variables; enforce CSS custom properties.
+    for (const file of wxssFiles) {
+      scannedFiles++;
+      scanWxss(file, readFileSafe(file));
     }
   }
 
