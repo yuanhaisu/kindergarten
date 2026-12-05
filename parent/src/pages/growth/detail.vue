@@ -585,7 +585,7 @@ onLoad((opts) => {
             :focus="inputFocused"
             :disabled="locked"
             placeholder="写评论..."
-            placeholder-style="color: #94A3B8"
+            placeholder-class="composer-input-placeholder"
             confirm-type="send"
             :cursor-spacing="24"
             @blur="inputFocused = false"
@@ -1683,5 +1683,12 @@ onLoad((opts) => {
     animation: none;
     opacity: 0.65;
   }
+}
+</style>
+
+<style lang="scss">
+// 原生 input 的 placeholder 不继承 scoped 属性，颜色仍从 token 单一来源生成。
+.composer-input-placeholder {
+  color: $color-text-hint;
 }
 </style>
