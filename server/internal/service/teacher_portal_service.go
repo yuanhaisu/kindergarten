@@ -1403,6 +1403,13 @@ func (s *TeacherPortalService) CreateGrowthLog(ctx context.Context, tc *TeacherP
 	if err := s.db.WithContext(ctx).Create(log).Error; err != nil {
 		return nil, err
 	}
+	// SyncToFeed 带 gorm:"default:true"：GORM 会把创建时的零值 false 替换成默认值 true，
+	// 导致「不同步到班级动态」落库后仍为 true。这里显式回写请求值（更新路径用 map
+	// Updates 已能写入 false，不存在此问题）。
+	if err := s.db.WithContext(ctx).Model(&domain.GrowthDailyLog{}).Where("id = ?", log.ID).
+		UpdateColumn("sync_to_feed", req.SyncToFeed).Error; err != nil {
+		return nil, err
+	}
 	if err := s.writeGrowthLogStudents(ctx, s.db.WithContext(ctx), log.ID, req.StudentIDs); err != nil {
 		return nil, err
 	}
