@@ -39,6 +39,7 @@ const compiledTemplate = templateSource
   .replace("export function render", "return function render")
 
 const TODAY = "2026-12-04"
+const NEXT_DAY = "2026-12-05"
 const recordTask = {
   recognition_ritual: "sticker",
   allow_public: false,
@@ -96,6 +97,7 @@ const flush = () => new Promise((resolve) => setImmediate(resolve))
 
 function createListHarness(t, { fetchTasks }) {
   let loadHandler
+  let reachBottomHandler
   const previousUni = globalThis.uni
   globalThis.uni = {
     navigateTo() {},
@@ -117,6 +119,7 @@ function createListHarness(t, { fetchTasks }) {
     onLoad(handler) { loadHandler = handler },
     onShow() {},
     onPullDownRefresh() {},
+    onReachBottom(handler) { reachBottomHandler = handler },
     ensureLogin: async () => {},
     fetchParentHomeOverview: async (studentId) => ({
       data: {
@@ -141,7 +144,7 @@ function createListHarness(t, { fetchTasks }) {
     const app = vue.createSSRApp({ setup() { return api }, render: renderTemplate })
     return renderToString(app)
   }
-  return { api, load: () => loadHandler(), render }
+  return { api, load: () => loadHandler(), reachBottom: () => reachBottomHandler(), render }
 }
 
 test("任务列表真实 SFC 渲染进行中与已结束分组时不触发 pageerror", async (t) => {
@@ -246,4 +249,190 @@ test("满页分页数据从加载骨架进入列表时不触发 pageerror", asyn
   assert.match(readyHtml, /分页任务 1/)
   assert.match(readyHtml, /分页任务 50/)
   assert.doesNotMatch(readyHtml, /skeleton-card/)
+})
+
+test("超过 50 条记录型任务触底追加第二页，旧任务仍可达且结束态不重复请求", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const requests = []
+  const firstPage = Array.from({ length: 50 }, (_, index) => ({
+    ...activeTask,
+    id: 100 + index,
+    title: `分页任务 ${index + 1}`
+  }))
+  const secondPage = [
+    { ...endedTask, id: 201, title: "旧任务一" },
+    { ...endedTask, id: 202, title: "旧任务二" }
+  ]
+  const { load, reachBottom, render } = createListHarness(t, {
+    fetchTasks: async (params) => {
+      requests.push(params)
+      return {
+        data: {
+          business_date: TODAY,
+          total: 52,
+          list: params.page === 1 ? firstPage : secondPage
+        }
+      }
+    }
+  })
+
+  await load()
+  const firstHtml = await render()
+  assert.equal((firstHtml.match(/class="task-row"/g) || []).length, 50)
+  assert.match(firstHtml, /分页任务 1/)
+  assert.doesNotMatch(firstHtml, /旧任务一/)
+  assert.match(firstHtml, /加载更多/)
+
+  await reachBottom()
+  assert.equal(requests.length, 2)
+  const secondHtml = await render()
+  assert.equal((secondHtml.match(/class="task-row/g) || []).length, 52)
+  assert.match(secondHtml, /分页任务 1/)
+  assert.match(secondHtml, /旧任务一/)
+  assert.match(secondHtml, /旧任务二/)
+  assert.match(secondHtml, /没有更多了/)
+  assert.deepEqual(requests.map(({ page, page_size, scope, record_only }) => ({ page, page_size, scope, record_only })), [
+    { page: 1, page_size: 50, scope: "all", record_only: true },
+    { page: 2, page_size: 50, scope: "all", record_only: true }
+  ])
+
+  await reachBottom()
+  assert.equal(requests.length, 2)
+})
+
+test("第二页失败保留第一页并可重试同一页，不跳页", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const requests = []
+  const firstPage = Array.from({ length: 50 }, (_, index) => ({
+    ...activeTask,
+    id: 300 + index,
+    title: `重试任务 ${index + 1}`
+  }))
+  let page2Attempts = 0
+  const { load, reachBottom, render } = createListHarness(t, {
+    fetchTasks: async (params) => {
+      requests.push(params)
+      if (params.page === 1) return { data: { business_date: TODAY, total: 51, list: firstPage } }
+      page2Attempts += 1
+      if (page2Attempts === 1) throw new Error("network")
+      return { data: { business_date: TODAY, total: 51, list: [{ ...endedTask, id: 401, title: "重试后的旧任务" }] } }
+    }
+  })
+
+  await load()
+  await reachBottom()
+  const failedHtml = await render()
+  assert.match(failedHtml, /重试任务 1/)
+  assert.match(failedHtml, /加载更多失败，点击重试/)
+  assert.doesNotMatch(failedHtml, /重试后的旧任务/)
+
+  await reachBottom()
+  const recoveredHtml = await render()
+  assert.match(recoveredHtml, /重试任务 1/)
+  assert.match(recoveredHtml, /重试后的旧任务/)
+  assert.match(recoveredHtml, /没有更多了/)
+  assert.deepEqual(requests.map(({ page }) => page), [1, 2, 2])
+})
+
+test("加载更多进行中重复触底只发起一次第二页请求", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const requests = []
+  const pending = deferred()
+  const firstPage = Array.from({ length: 50 }, (_, index) => ({
+    ...activeTask,
+    id: 500 + index,
+    title: `防重任务 ${index + 1}`
+  }))
+  const { load, reachBottom } = createListHarness(t, {
+    fetchTasks: async (params) => {
+      requests.push(params)
+      if (params.page === 1) return { data: { business_date: TODAY, total: 51, list: firstPage } }
+      return pending.promise
+    }
+  })
+
+  await load()
+  const loading = reachBottom()
+  await reachBottom()
+  await flush()
+  assert.deepEqual(requests.map(({ page }) => page), [1, 2])
+
+  pending.resolve({ data: { business_date: TODAY, total: 51, list: [{ ...endedTask, id: 601, title: "防重后的旧任务" }] } })
+  await loading
+  assert.deepEqual(requests.map(({ page }) => page), [1, 2])
+})
+
+test("第二页空页立即结束，不继续重复请求", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const requests = []
+  const firstPage = Array.from({ length: 50 }, (_, index) => ({
+    ...activeTask,
+    id: 700 + index,
+    title: `空页任务 ${index + 1}`
+  }))
+  const { load, reachBottom, render } = createListHarness(t, {
+    fetchTasks: async (params) => {
+      requests.push(params)
+      return {
+        data: {
+          business_date: TODAY,
+          total: 150,
+          list: params.page === 1 ? firstPage : []
+        }
+      }
+    }
+  })
+
+  await load()
+  await reachBottom()
+  const html = await render()
+  assert.match(html, /空页任务 1/)
+  assert.match(html, /没有更多了/)
+  assert.doesNotMatch(html, /加载更多/)
+
+  await reachBottom()
+  assert.deepEqual(requests.map(({ page }) => page), [1, 2])
+})
+
+test("触底跨午夜时按新业务日期重取第一页，不混用两个快照", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const requests = []
+  let firstPageCalls = 0
+  const firstPage = Array.from({ length: 50 }, (_, index) => ({
+    ...activeTask,
+    id: 900 + index,
+    title: `午夜前任务 ${index + 1}`
+  }))
+  const { load, reachBottom, render } = createListHarness(t, {
+    fetchTasks: async (params) => {
+      requests.push(params)
+      if (params.page === 2) {
+        return {
+          data: {
+            business_date: NEXT_DAY,
+            total: 51,
+            list: [{ ...endedTask, id: 1001, title: "跨午夜页任务" }]
+          }
+        }
+      }
+      firstPageCalls += 1
+      if (firstPageCalls === 1) {
+        return { data: { business_date: TODAY, total: 51, list: firstPage } }
+      }
+      return {
+        data: {
+          business_date: NEXT_DAY,
+          total: 1,
+          list: [{ ...endedTask, id: 1002, title: "午夜刷新任务" }]
+        }
+      }
+    }
+  })
+
+  await load()
+  await reachBottom()
+  const html = await render()
+  assert.match(html, /午夜刷新任务/)
+  assert.doesNotMatch(html, /跨午夜页任务|午夜前任务/)
+  assert.deepEqual(requests.map(({ page }) => page), [1, 2, 1])
 })
