@@ -22,12 +22,12 @@
       "tab": true,
       "designState": null,
       "wave": 1,
-      "status": "pending",
+      "status": "accepted",
       "designSha": "fce77b5258a15650c00e6f5bcbe88e0a2975aefa64d488a3fe79ecba71ed1cb0",
-      "codeSha256": null,
-      "depsSha": null,
-      "reviewedAt": null,
-      "reason": ""
+      "codeSha256": "69f749ac75aee454b14c32c73fd506b5d6d483083bbfcd0b46ad4f63566ed6a4",
+      "depsSha": "26c87507f1d89ac5ea48f95e38d2e43f7cdd091de57eb4cbc8696a42db8dce84",
+      "reviewedAt": "2026-12-06",
+      "reason": "Head 1a5e44da；Wave 1 五页真实点击验收 PASS（final-acceptance-delta），CI 11/11，代码复审 0 findings。"
     },
     "02-login": {
       "slug": "02-login",
@@ -157,12 +157,12 @@
       "tab": false,
       "designState": null,
       "wave": 1,
-      "status": "pending",
+      "status": "accepted",
       "designSha": "5f56a5918517ecd84bf326ffc9e2a9d7ea7b039be11f1b0b092271ddb97df584",
-      "codeSha256": null,
-      "depsSha": null,
-      "reviewedAt": null,
-      "reason": ""
+      "codeSha256": "ea20ce4f0ab8360363b9154488a6d6616447800cc720a5389cdfc2581a747f4d",
+      "depsSha": "f7f447279c36fef980f352db02b20547012cc9eaecb89fb340e4df3b5c0f8f52",
+      "reviewedAt": "2026-12-06",
+      "reason": "Head 1a5e44da；Wave 1 五页真实点击验收 PASS（final-acceptance-delta），CI 11/11，代码复审 0 findings。"
     },
     "10-leave-detail": {
       "slug": "10-leave-detail",
@@ -187,12 +187,12 @@
       "tab": true,
       "designState": null,
       "wave": 1,
-      "status": "pending",
+      "status": "accepted",
       "designSha": "8601f94314614975c01cf9870c2304a6ac1c674cedeaf25e67282f696035c466",
-      "codeSha256": null,
-      "depsSha": null,
-      "reviewedAt": null,
-      "reason": ""
+      "codeSha256": "64a0ef83636c85acd20489ffbe09a1332cbc36080a15cd87af62a5fee69dacd9",
+      "depsSha": "41b25274354cb7fe598ea2ecfa279014ca8a39fe1213eeff0160d7db78028f4c",
+      "reviewedAt": "2026-12-06",
+      "reason": "Head 1a5e44da；Wave 1 五页真实点击验收 PASS（final-acceptance-delta），CI 11/11，代码复审 0 findings。"
     },
     "12-growth-detail": {
       "slug": "12-growth-detail",
@@ -277,12 +277,12 @@
       "tab": true,
       "designState": null,
       "wave": 1,
-      "status": "pending",
+      "status": "accepted",
       "designSha": "363eab13c217faed32723f643babbdc8f85d78f9c955afc7e0acd21046ef5c04",
-      "codeSha256": null,
-      "depsSha": null,
-      "reviewedAt": null,
-      "reason": ""
+      "codeSha256": "3b0d2f989cf24c81e46beb708d5fd68f0f1534fccdbfe528c6d308d54e1b188c",
+      "depsSha": "a162ef8f515fcb630cf32a36aeb69787b6c6041ef8213251c6e6b0087e02ca57",
+      "reviewedAt": "2026-12-06",
+      "reason": "Head 1a5e44da；Wave 1 五页真实点击验收 PASS（final-acceptance-delta），CI 11/11，代码复审 0 findings。"
     },
     "18-pickup-qrcode": {
       "slug": "18-pickup-qrcode",
@@ -487,12 +487,12 @@
       "tab": true,
       "designState": null,
       "wave": 1,
-      "status": "pending",
+      "status": "accepted",
       "designSha": "a243d2f806a56446ca2f7e69af78a0c08c2c6c738c7e066fa9fac98956ba0210",
-      "codeSha256": null,
-      "depsSha": null,
-      "reviewedAt": null,
-      "reason": ""
+      "codeSha256": "9b8648f04607efa3c7fc99b40bb6de361bfacd7fd136505ff6fe7b9d24d690a3",
+      "depsSha": "c0b40271bd1fede5ce53dbffa5d86be2c93e46ce55cd26ceb1d22c6e79559d92",
+      "reviewedAt": "2026-12-06",
+      "reason": "Head 1a5e44da；Wave 1 五页真实点击验收 PASS（final-acceptance-delta），CI 11/11，代码复审 0 findings。"
     },
     "32-unavailable": {
       "slug": "32-unavailable",
