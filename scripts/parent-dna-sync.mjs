@@ -61,6 +61,7 @@ const HIDDEN_SLUGS = new Set(['14-growth-report', '23-tasks-wall', '24-points', 
 const DESIGN_STATE_BY_SLUG = { '07a-notice-confirm': 'need_confirm' };
 const ALLOWED_PAGE_STATUSES = new Set(['pending', 'carry-over', 'accepted', 'hidden']);
 const ALLOWED_STATE_STATUSES = new Set(['pending', 'accepted']);
+const DESIGN_REOPEN_REASON = 'B 设计源变化，待重新复核';
 
 const argv = process.argv.slice(2);
 const command = argv[0] || 'check';
@@ -165,6 +166,7 @@ function supportFingerprint() {
     path.join(repoRoot, 'shared-design-tokens/tokens.json'),
     path.join(repoRoot, 'shared-design-tokens/build/css/tokens-parent.css'),
     path.join(repoRoot, 'shared-design-tokens/build/scss/tokens-parent.scss'),
+    path.join(repoRoot, 'parent/src/pages.json'),
     path.join(repoRoot, 'parent/src/App.vue'),
     ...walkFiles(path.join(repoRoot, 'parent/src/dna')),
     ...walkFiles(path.join(repoRoot, 'parent/src/custom-tab-bar')),
@@ -307,6 +309,8 @@ function commandSync(entries) {
   const pages = {};
   for (const [slug, current] of Object.entries(entries.pages)) {
     const saved = previous?.pages?.[slug];
+    const designChanged = Boolean(saved && saved.designSha !== current.designSha);
+    const reopen = designChanged && ['carry-over', 'accepted'].includes(saved.status);
     pages[slug] = saved
       ? {
           ...saved,
@@ -316,13 +320,24 @@ function commandSync(entries) {
           tab: current.tab,
           designState: current.designState,
           wave: current.wave,
-          designSha: saved.designSha || current.designSha,
+          designSha: current.designSha,
+          ...(reopen
+            ? {
+                status: 'pending',
+                codeSha256: null,
+                depsSha: null,
+                reviewedAt: null,
+                reason: DESIGN_REOPEN_REASON,
+              }
+            : {}),
         }
       : current;
   }
   const states = {};
   for (const [key, current] of Object.entries(entries.states)) {
     const saved = previous?.states?.[key];
+    const designChanged = Boolean(saved && saved.designSha !== current.designSha);
+    const reopen = designChanged && saved.status === 'accepted';
     states[key] = saved
       ? {
           ...saved,
@@ -331,7 +346,14 @@ function commandSync(entries) {
           route: current.route,
           query: current.query,
           file: current.file,
-          designSha: saved.designSha || current.designSha,
+          designSha: current.designSha,
+          ...(reopen
+            ? {
+                status: 'pending',
+                reviewedAt: null,
+                reason: DESIGN_REOPEN_REASON,
+              }
+            : {}),
         }
       : current;
   }
@@ -363,7 +385,8 @@ function stalePageReasons(current, saved) {
     reasons.push('Wave 1 页面只能是 pending 或 accepted');
   }
   if (CARRY_OVER_SLUGS.has(current.slug) && !['carry-over', 'accepted'].includes(saved.status)) {
-    reasons.push('carry-over 页面不能降级为 pending');
+    const reopenedForDesign = saved.status === 'pending' && saved.reason === DESIGN_REOPEN_REASON;
+    if (!reopenedForDesign) reasons.push('carry-over 页面不能降级为 pending');
   }
   if (['carry-over', 'accepted'].includes(saved.status)) {
     const fingerprint = pageFingerprint(current.route);

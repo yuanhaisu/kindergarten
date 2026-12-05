@@ -8,7 +8,7 @@ import * as vue from "vue"
 import { renderToString } from "@vue/server-renderer"
 
 import * as time from "../src/utils/time.js"
-import { LEAVE_TYPES } from "../src/utils/leave.js"
+import { LEAVE_STATUS, LEAVE_TYPES, leaveStatusTitle, leaveStatusTone } from "../src/utils/leave.js"
 import { createMediaErrorHandler } from "../src/utils/mediaRefresh.js"
 
 const vueBindings = Object.fromEntries(
@@ -36,6 +36,29 @@ for (const specifier of templateImport?.[1].split(",") || []) {
   if (imported) templateBindings[local || imported] = vueBindings[imported]
 }
 const compiledTemplate = templateSource
+  .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+  .replace("export function render", "return function render")
+
+const DETAIL_PAGE_FILE = join(HERE, "../src/pages/leave/detail.vue")
+const detailSource = readFileSync(DETAIL_PAGE_FILE, "utf8")
+const { descriptor: detailDescriptor } = parse(detailSource, { filename: DETAIL_PAGE_FILE })
+const detailCompiledScript = compileScript(detailDescriptor, { id: "parent-leave-detail-page-test" })
+const detailCompiledPage = detailCompiledScript.content
+  .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+  .replace("export default", "return")
+const detailTemplateSource = compileTemplate({
+  source: detailDescriptor.template.content,
+  filename: DETAIL_PAGE_FILE,
+  id: "parent-leave-detail-page-test",
+  compilerOptions: { bindingMetadata: detailCompiledScript.bindings }
+}).code
+const detailTemplateBindings = { ...vueBindings }
+const detailTemplateImport = detailTemplateSource.match(/^import\s*\{([^}]*)\}\s*from\s+["']vue["']/m)
+for (const specifier of detailTemplateImport?.[1].split(",") || []) {
+  const [imported, local] = specifier.trim().split(/\s+as\s+/)
+  if (imported) detailTemplateBindings[local || imported] = vueBindings[imported]
+}
+const detailCompiledTemplate = detailTemplateSource
   .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
   .replace("export function render", "return function render")
 
@@ -192,6 +215,65 @@ function createLeaveHarness(t, overrides = {
         tempFiles: files,
         tempFilePaths: files.map((file) => file.path)
       })
+      await flush()
+    }
+  }
+}
+
+function createLeaveDetailHarness(t, overrides = {}) {
+  let loadHandler
+  const navigations = []
+  const toasts = []
+  const modals = []
+  const previousUni = globalThis.uni
+  globalThis.uni = {
+    navigateTo(options) { navigations.push(["navigate", options]) },
+    showToast(options) { toasts.push(options) },
+    showModal(options) { modals.push(options) }
+  }
+  t.after(() => {
+    if (previousUni === undefined) delete globalThis.uni
+    else globalThis.uni = previousUni
+  })
+
+  const cancelledLeave = {
+    id: 101,
+    status: LEAVE_STATUS.CANCELLED,
+    status_label: "已取消",
+    student: { id: 7, name: "乐乐", class_name: "小一班" },
+    leave_type: "sick",
+    reason: "孩子发烧，需要在家观察",
+    start_date: "2099-04-01",
+    end_date: "2099-04-03",
+    days: 3,
+    created_at: "2026-12-04T02:00:00Z"
+  }
+  const fetchers = {
+    fetchLeaveDetail: async () => ({ data: cancelledLeave }),
+    cancelLeave: async () => ({ data: {} }),
+    ...time,
+    LEAVE_STATUS,
+    leaveStatusTitle,
+    leaveStatusTone,
+    PageShell,
+    ...overrides.fetchers
+  }
+  const bindings = { ...vueBindings, onLoad(handler) { loadHandler = handler }, ...fetchers }
+  const component = new Function(...Object.keys(bindings), detailCompiledPage)(...Object.values(bindings))
+  const api = component.setup({}, { expose() {} })
+  const renderTemplate = new Function(...Object.keys(detailTemplateBindings), detailCompiledTemplate)(...Object.values(detailTemplateBindings))
+  const render = async () => {
+    const app = vue.createSSRApp({ setup() { return api }, render: renderTemplate })
+    return renderToString(app)
+  }
+  return {
+    api,
+    navigations,
+    toasts,
+    modals,
+    render,
+    load: async (id = 101) => {
+      loadHandler?.({ id: String(id) })
       await flush()
     }
   }
@@ -430,6 +512,62 @@ test("提交在途时重复点击不会创建第二张请假单", async (t) => {
   pending.resolve({ data: { id: 101 } })
   await first
   assert.equal(harness.api.submitted.value, true)
+})
+
+test("已取消详情的重新提交入口沿生产导航参数预填新建页", async (t) => {
+  const detailHarness = createLeaveDetailHarness(t)
+  await detailHarness.load(101)
+  const detailHtml = await detailHarness.render()
+
+  assert.match(detailHtml, /重新提交/)
+  assert.match(detailHtml, /会带出原请假信息，可修改后再提交/)
+  detailHarness.api.handleResubmit()
+  const navigation = detailHarness.navigations.at(-1)
+  assert.equal(navigation[0], "navigate")
+  const target = new URL(navigation[1].url, "https://parent.test")
+  assert.equal(target.pathname, "/pages/leave/create")
+  assert.deepEqual(Object.fromEntries(target.searchParams), {
+    from: "10",
+    type: "sick",
+    start: "2099-04-01",
+    end: "2099-04-03",
+    reason: "孩子发烧，需要在家观察"
+  })
+
+  const createHarness = createLeaveHarness(t)
+  await createHarness.load(Object.fromEntries(target.searchParams))
+  assert.equal(createHarness.api.form.value.leave_type, "sick")
+  assert.equal(createHarness.api.form.value.start_date, "2099-04-01")
+  assert.equal(createHarness.api.form.value.end_date, "2099-04-03")
+  assert.equal(createHarness.api.form.value.reason, "孩子发烧，需要在家观察")
+})
+
+test("待审批、已同意与已拒绝详情保留原行为且不显示重新提交", async (t) => {
+  for (const status of [LEAVE_STATUS.PENDING, LEAVE_STATUS.APPROVED, LEAVE_STATUS.REJECTED]) {
+    await t.test(`status=${status}`, async (t) => {
+      const harness = createLeaveDetailHarness(t, {
+        fetchers: {
+          fetchLeaveDetail: async () => ({
+            data: {
+              id: 101,
+              status,
+              status_label: "测试状态",
+              student: { id: 7, name: "乐乐", class_name: "小一班" },
+              reason: "测试请假",
+              start_date: "2099-04-01",
+              end_date: "2099-04-03",
+              days: 3
+            }
+          })
+        }
+      })
+      await harness.load(101)
+      const html = await harness.render()
+      assert.doesNotMatch(html, /class="resubmit-btn"|会带出原请假信息/)
+      if (status === LEAVE_STATUS.PENDING) assert.match(html, /撤销申请/)
+      else assert.match(html, /已结束的申请不可撤销，如需再次请假请重新提交/)
+    })
+  }
 })
 
 test("从已取消详情重新提交时预填原内容，事由仍遵循生产 500 字上限", async (t) => {

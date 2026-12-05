@@ -111,7 +111,7 @@ const quickActions = computed(() => [
     key: "leave",
     title: "请假",
     icon: "/static/icons/dna-home/icon-leave.svg",
-    path: "/pages/leave/create",
+    path: "/pages/leave/index",
     tab: false,
     badge: 0
   },
@@ -142,10 +142,10 @@ const quickActions = computed(() => [
 ])
 
 const showHomeSkeleton = computed(
-  () => !hasLoaded.value || (loading.value && !overview.value.date)
+  () => !loadError.value && (!hasLoaded.value || (loading.value && !overview.value.date))
 )
 const showFeedSkeleton = computed(
-  () => (!hasLoaded.value || loading.value) && feeds.value.length === 0
+  () => !loadError.value && (!hasLoaded.value || loading.value) && feeds.value.length === 0
 )
 const isEmptyFeed = computed(
   () =>
@@ -438,6 +438,10 @@ function goGrowth() {
   uni.switchTab({ url: "/pages/growth/index" })
 }
 
+function goAllUpdates() {
+  uni.navigateTo({ url: "/pages/notice/index" })
+}
+
 function goFeed(feed) {
   if (feed.type === "notice") {
     uni.navigateTo({ url: `/pages/notice/detail?id=${feed.id}` })
@@ -626,7 +630,18 @@ onPullDownRefresh(() => loadHome())
 
         <!-- ===== 最新动态：通知 + 成长混合流，发丝线分隔 ===== -->
         <view class="feed-section">
-          <text class="section-title">最新动态</text>
+          <view class="feed-head">
+            <text class="section-title">最新动态</text>
+            <view
+              class="all-updates"
+              role="button"
+              aria-label="查看全部最新动态"
+              @click="goAllUpdates"
+            >
+              <text class="all-updates-label">全部</text>
+              <text class="all-updates-arrow">→</text>
+            </view>
+          </view>
 
           <view v-if="showFeedSkeleton" class="feed-skeleton">
             <view v-for="i in 2" :key="i" class="feed-skeleton-row">
@@ -953,6 +968,35 @@ onPullDownRefresh(() => loadHome())
 
 .feed-section {
   margin-top: 52rpx;
+}
+
+.feed-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-md;
+}
+
+.all-updates {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: $spacing-xs;
+  min-height: 64rpx;
+  padding: 0 $spacing-sm;
+  border-radius: $border-radius-full;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-caption;
+  line-height: 1.5;
+
+  &:active {
+    background: $color-identity-dna-sage-pale;
+  }
+}
+
+.all-updates-arrow {
+  font-size: $typography-font-size-base;
+  line-height: 1;
 }
 
 .section-title {

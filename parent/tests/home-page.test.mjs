@@ -270,6 +270,21 @@ test("首页迁移到 B 的页头、孩子卡、四快捷、pine 任务卡与发
   assert.doesNotMatch(source, /box-shadow\s*:|\$gradient-brand/)
 })
 
+test("最新动态标题旁的全部入口打开通知列表", async (t) => {
+  const harness = createHomeHarness(t)
+  await harness.load()
+  const html = await harness.render()
+
+  assert.match(html, /最新动态/)
+  assert.match(html, /aria-label="查看全部最新动态"/)
+  assert.match(html, /全部/)
+  harness.api.goAllUpdates()
+  assert.deepEqual(harness.navigations.at(-1), [
+    "navigate",
+    { url: "/pages/notice/index" }
+  ])
+})
+
 test("今晚一件事仅由 today_task 驱动， pending/waiting/submitted 状态与 C5 详情一致", async (t) => {
   const harness = createHomeHarness(t)
   await harness.load()
@@ -367,7 +382,7 @@ test("scene=t 深链进入 C5 任务详情，四个快捷入口与 tab 页使用
     harness.api.handleAction(action)
   }
   assert.deepEqual(harness.navigations.slice(1), [
-    ["navigate", { url: "/pages/leave/create" }],
+    ["navigate", { url: "/pages/leave/index" }],
     ["navigate", { url: "/pages/tasks/index" }],
     ["navigate", { url: "/pages/calendar/index" }],
     ["navigate", { url: "/pages/notice/index" }]
@@ -547,7 +562,7 @@ test("首次加载失败显示 DNA 错误态，重试成功后恢复孩子、任
   assert.match(failedHtml, /首页数据加载失败/)
   assert.match(failedHtml, /网络开小差了，请稍后重试。/)
   assert.match(failedHtml, /重试/)
-  assert.doesNotMatch(failedHtml, /task-card|feed-list|收集十片叶子/)
+  assert.doesNotMatch(failedHtml, /sk-card|feed-skeleton|task-card|feed-list|收集十片叶子/)
 
   await harness.api.handleRetry()
   const recoveredHtml = await harness.render()

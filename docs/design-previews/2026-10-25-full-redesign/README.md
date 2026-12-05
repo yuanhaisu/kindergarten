@@ -2,6 +2,8 @@
 
 老师端 + 家长端所有页面，每页一份独立 HTML 原型。先看 [index.html](index.html) 画廊。
 
+> **探索资产边界**：`_shared/teacher-dna.css` 与 `_shared/teacher-dna.js` 是早期老师端视觉探索资产，包含独立硬编码样式，**不是生产 design token，禁止用于生产验收**。生产样式仍以 `shared-design-tokens/tokens.json` 及已接受页面为准；除非未来明确迁入 token 体系，否则不要把这批 CSS 当作实现基准。
+
 - 页面总数：25
 - 已出稿：25
 - 共享约束：[_shared/brief.md](_shared/brief.md)

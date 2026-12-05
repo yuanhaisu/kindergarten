@@ -29,6 +29,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Install and build design tokens
+        run: cd shared-design-tokens && npm ci && npm run build
+      - name: Refresh theme CSS
+        run: node scripts/build-theme-css.mjs
       - name: Secret scan (changed files)
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
@@ -44,6 +48,12 @@ jobs:
         run: node scripts/check-secrets.mjs --all
       - name: Token lint (admin)
         run: node scripts/check-tokens.mjs admin
+      - name: Token lint (parent)
+        run: node scripts/check-tokens.mjs parent
+      - name: Token lint (teacher)
+        run: node scripts/check-tokens.mjs teacher
+      - name: Token checker self-test
+        run: npm run check-tokens:test
       - name: Migration README drift check
         run: node scripts/check-migrations-readme.mjs
       - name: Migration README check self-test
@@ -682,6 +692,12 @@ jobs:
         run: node scripts/design-sync.mjs check
       - name: Self-test design-sync
         run: node --test scripts/design-sync.test.mjs
+      - name: Check parent DNA lock
+        run: npm run design:parent-dna:check
+      - name: Self-test parent DNA lock
+        run: npm run design:parent-dna:test
+      - name: Check chosen parent design
+        run: node docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/check-variants.mjs --chosen
 
   product-prd:
     name: 产品 PRD 一致性检查
