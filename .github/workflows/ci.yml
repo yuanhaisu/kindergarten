@@ -580,6 +580,34 @@ jobs:
             fi
           done
 
+      - name: Run C5-T6c teacher midnight snapshot tests (fail closed, no skips)
+        working-directory: server
+        env:
+          KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
+        run: |
+          set -o pipefail
+          go test -json ./internal/service ./internal/handler/http -count=1 -timeout 600s -p 1 \
+            -run '^TestTeacherTaskC5T6CBusinessDateUsesFirstReadSnapshot$' | tee /tmp/c5-t6c-tests.json
+          if grep -q '"Action":"skip"' /tmp/c5-t6c-tests.json; then
+            echo "::error::C5-T6c 出现 skip：CI 不允许静默跳过"
+            grep -E '"Action":"skip"' /tmp/c5-t6c-tests.json | tail -20
+            exit 1
+          fi
+          if ! grep -q '"Action":"pass".*"Test":' /tmp/c5-t6c-tests.json; then
+            echo "::error::C5-T6c 没有执行任何测试（selector 与测试名漂移？）"
+            exit 1
+          fi
+          for name in \
+            TestTeacherTaskC5T6CBusinessDateUsesFirstReadSnapshot \
+            TestTeacherTaskC5T6CBusinessDateUsesFirstReadSnapshot/list \
+            TestTeacherTaskC5T6CBusinessDateUsesFirstReadSnapshot/detail \
+            TestTeacherTaskC5T6CBusinessDateUsesFirstReadSnapshot/stats; do
+            if ! grep -q '"Action":"pass".*"Test":"'"$name"'"' /tmp/c5-t6c-tests.json; then
+              echo "::error::C5-T6c 关键用例 $name 未执行或未通过"
+              exit 1
+            fi
+          done
+
   admin:
     name: 管理端静态构建
     runs-on: ubuntu-latest
