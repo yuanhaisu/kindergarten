@@ -31,6 +31,8 @@ type TeacherPortalService struct {
 	queue    *RecognitionQueue // 照片识别入队（可为 nil：队列未配置时静默跳过）
 	faceCfg  config.FaceConfig // 建议分级阈值（读取端标注高/低置信，前端不硬编码阈值）
 	reads    *repository.TeacherMessageReadRepo
+	// taskClock 只用于任务读侧，验证业务日期与 RR 首个一致性读的边界。
+	taskClock func() time.Time
 }
 
 func NewTeacherPortalService(
@@ -45,7 +47,7 @@ func NewTeacherPortalService(
 	// 读记录是只服务本服务的叶子表，从 db 就地构造：不为此扩展 Wire 的构造签名
 	// （provider.go 只负责把表登记进 AutoMigrate）。
 	return &TeacherPortalService{db: db, calendar: calendar, pickup: pickup, msg: msg, notices: notices, queue: queue, faceCfg: faceCfg,
-		reads: repository.NewTeacherMessageReadRepo(db)}
+		reads: repository.NewTeacherMessageReadRepo(db), taskClock: time.Now}
 }
 
 // enqueueRecognition 为一批照片建识别任务（发布路径零等待：仅插入任务行）。
@@ -181,6 +183,14 @@ func teacherPortalTitleLabel(t domain.TeacherTitle) string {
 	default:
 		return "老师"
 	}
+}
+
+func (s *TeacherPortalService) taskReadNow() time.Time {
+	clock := s.taskClock
+	if clock == nil {
+		clock = time.Now
+	}
+	return clock().In(shanghaiLoc())
 }
 
 func teacherPortalDay(t time.Time) time.Time {
@@ -3663,19 +3673,33 @@ func (s *TeacherPortalService) ListTasks(ctx context.Context, tc *TeacherPortalC
 	return s.ListTasksFiltered(ctx, tc, page, pageSize, "")
 }
 
+// establishTeacherTaskReadSnapshot 用当前园所/班级范围内的一次一致性读固定 RR 读视图。
+// 列表必须先知道 today 才能构造筛选条件，因此业务日期在首个读视图建立后采样。
+func establishTeacherTaskReadSnapshot(ctx context.Context, tx *gorm.DB, tc *TeacherPortalContext) error {
+	var anchor []uint64
+	return tx.WithContext(ctx).Model(&domain.ParentTask{}).
+		Where("kindergarten_id = ? AND class_id = ?", tc.KindergartenID, tc.ClassID).
+		Limit(1).Pluck("id", &anchor).Error
+}
+
 // ListTasksFiltered 老师端任务列表。filter 接受 all/active/pending/todo/ended/completed。
 //
 // stats 与每项指标都是列表级批量聚合：任务页签计数不能随分页跳变，
 // 参与人数也不能逐任务查询。
 func (s *TeacherPortalService) ListTasksFiltered(ctx context.Context, tc *TeacherPortalContext, page, pageSize int, status string, recordOnly ...bool) (map[string]any, error) {
 	q := parseTeacherPortalPage(page, pageSize)
-	today := teacherPortalDateString(time.Now())
 	scope := normalizeTeacherTaskScope(status)
 	onlyRecord := len(recordOnly) > 0 && recordOnly[0]
 	var out map[string]any
 	// total、列表项指标与 stats 必须共享同一 RR 快照；否则并发撤回/新增会把
 	// 卡片与汇总拼成两个时间点的事实（pending_responses=1 但 stats=0）。
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := establishTeacherTaskReadSnapshot(ctx, tx, tc); err != nil {
+			log.L(ctx).Error("list tasks establish read snapshot failed", "err", err)
+			return err
+		}
+		now := s.taskReadNow()
+		today := teacherPortalDateString(now)
 		query := tx.Model(&domain.ParentTask{}).Where("kindergarten_id = ? AND class_id = ?", tc.KindergartenID, tc.ClassID)
 		if onlyRecord {
 			query = query.Where(teacherTaskRecordOnlySQL())
@@ -3693,7 +3717,6 @@ func (s *TeacherPortalService) ListTasksFiltered(ctx context.Context, tc *Teache
 		if err := query.Order("created_at DESC, id DESC").Limit(q.PageSize).Offset(q.Offset()).Find(&rows).Error; err != nil {
 			return err
 		}
-		now := time.Now()
 		taskIDs := make([]uint64, 0, len(rows))
 		for _, r := range rows {
 			taskIDs = append(taskIDs, r.ID)
@@ -3934,37 +3957,45 @@ func teacherTaskListMetrics(ctx context.Context, db *gorm.DB, kindergartenID, cl
 }
 
 func (s *TeacherPortalService) GetTask(ctx context.Context, tc *TeacherPortalContext, id uint64) (map[string]any, error) {
-	var t domain.ParentTask
-	if err := s.db.WithContext(ctx).Where("id = ? AND kindergarten_id = ? AND class_id = ?", id, tc.KindergartenID, tc.ClassID).First(&t).Error; err != nil {
-		return nil, ErrTeacherNotFound
+	var out map[string]any
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var t domain.ParentTask
+		if err := tx.Where("id = ? AND kindergarten_id = ? AND class_id = ?", id, tc.KindergartenID, tc.ClassID).First(&t).Error; err != nil {
+			return ErrTeacherNotFound
+		}
+		// 任务行查询就是首个一致性读；读视图建立后再采样业务时间，避免跨午夜混用日期。
+		now := s.taskReadNow()
+		businessDate := teacherPortalDateString(now)
+		periodStart, periodEnd := taskPeriodRange(&t, now)
+		// 详情页的星数读失败不阻塞编辑/回应，但也不能给 0 —— 0 会伪装成「没有星星」。
+		// 失败时字段为 null，客户端据此隐藏「已集 N 星」，而不是显示错误的 0。
+		var starCount any
+		if counts, err := taskStarCounts(ctx, tx, []uint64{t.ID}); err != nil {
+			log.L(ctx).Error("get task star count failed", "task", t.ID, "err", err)
+		} else {
+			starCount = counts[t.ID]
+		}
+		out = map[string]any{
+			"id": t.ID, "title": t.Title, "description": t.Description, "intro": t.Intro,
+			"learning_link": t.LearningLink, "target_student_id": t.TargetStudentID,
+			"frequency": t.Frequency, "start_date": t.StartDate.Format("2006-01-02"),
+			"end_date": t.EndDate.Format("2006-01-02"), "allow_public": t.AllowPublic,
+			"allow_late_submission": t.AllowLateSubmission,
+			"activity_id":           t.ActivityID,
+			"requirements":          taskRequirementsView(t.Requirements),
+			"recognition_ritual":    t.RecognitionRitual, "star_scope": t.StarScope,
+			"star_goal": t.StarGoal, "star_count": starCount, "status": t.Status,
+			"business_date": businessDate,
+			"period_start":  periodStart.Format("2006-01-02"),
+			"period_end":    periodEnd.Format("2006-01-02"),
+			"created_at":    t.CreatedAt.UTC().Format(time.RFC3339),
+		}
+		return nil
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead})
+	if err != nil {
+		return nil, err
 	}
-	// 汇总回应只关当前周期：把区间一起返回，前端才能区分「本周期待回应」与旧周期遗留。
-	now := time.Now()
-	businessDate := teacherPortalDateString(now)
-	periodStart, periodEnd := taskPeriodRange(&t, now)
-	// 详情页的星数读失败不阻塞编辑/回应，但也不能给 0 —— 0 会伪装成「没有星星」。
-	// 失败时字段为 null，客户端据此隐藏「已集 N 星」，而不是显示错误的 0。
-	var starCount any
-	if counts, err := taskStarCounts(ctx, s.db, []uint64{t.ID}); err != nil {
-		log.L(ctx).Error("get task star count failed", "task", t.ID, "err", err)
-	} else {
-		starCount = counts[t.ID]
-	}
-	return map[string]any{
-		"id": t.ID, "title": t.Title, "description": t.Description, "intro": t.Intro,
-		"learning_link": t.LearningLink, "target_student_id": t.TargetStudentID,
-		"frequency": t.Frequency, "start_date": t.StartDate.Format("2006-01-02"),
-		"end_date": t.EndDate.Format("2006-01-02"), "allow_public": t.AllowPublic,
-		"allow_late_submission": t.AllowLateSubmission,
-		"activity_id":           t.ActivityID,
-		"requirements":          taskRequirementsView(t.Requirements),
-		"recognition_ritual":    t.RecognitionRitual, "star_scope": t.StarScope,
-		"star_goal": t.StarGoal, "star_count": starCount, "status": t.Status,
-		"business_date": businessDate,
-		"period_start":  periodStart.Format("2006-01-02"),
-		"period_end":    periodEnd.Format("2006-01-02"),
-		"created_at":    t.CreatedAt.UTC().Format(time.RFC3339),
-	}, nil
+	return out, nil
 }
 
 func (s *TeacherPortalService) CreateTask(ctx context.Context, tc *TeacherPortalContext, req TeacherTaskInput) (map[string]any, error) {
