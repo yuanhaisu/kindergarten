@@ -1,0 +1,759 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { compileScript, compileTemplate, parse } from "@vue/compiler-sfc"
+import * as vue from "vue"
+import { renderToString } from "@vue/server-renderer"
+
+import * as time from "../src/utils/time.js"
+
+const vueBindings = Object.fromEntries(
+  Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
+)
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const PAGE_FILE = join(HERE, "../src/pages/growth/index.vue")
+const source = readFileSync(PAGE_FILE, "utf8")
+const { descriptor } = parse(source, { filename: PAGE_FILE })
+const compiledScript = compileScript(descriptor, { id: "parent-growth-page-test" })
+const compiledPage = compiledScript.content
+  .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+  .replace("export default", "return")
+const templateSource = compileTemplate({
+  source: descriptor.template.content,
+  filename: PAGE_FILE,
+  id: "parent-growth-page-test",
+  compilerOptions: {
+    bindingMetadata: compiledScript.bindings,
+    isCustomElement: (tag) => tag === "scroll-view"
+  }
+}).code
+const templateBindings = { ...vueBindings }
+const templateImport = templateSource.match(/^import\s*\{([^}]*)\}\s*from\s+["']vue["']/m)
+for (const specifier of templateImport?.[1].split(",") || []) {
+  const [imported, local] = specifier.trim().split(/\s+as\s+/)
+  if (imported) templateBindings[local || imported] = vueBindings[imported]
+}
+const compiledTemplate = templateSource
+  .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+  .replace("export function render", "return function render")
+
+const flush = () => new Promise((resolve) => setImmediate(resolve))
+function deferred() {
+  let resolve
+  let reject
+  const promise = new Promise((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+const DnaPage = {
+  props: ["maxWidth"],
+  render() { return vue.h("main", this.$slots.default?.()) }
+}
+const DnaCard = {
+  props: ["padded", "customClass"],
+  render() { return vue.h("section", { class: this.customClass }, this.$slots.default?.()) }
+}
+const DnaButton = {
+  props: ["type", "size", "block", "disabled"],
+  emits: ["click"],
+  render() { return vue.h("button", { disabled: this.disabled }, this.$slots.default?.()) }
+}
+const DnaStateBlock = {
+  props: ["state", "title", "description", "actionText"],
+  emits: ["action"],
+  render() {
+    return vue.h("div", { class: `dna-state is-${this.state}` }, [
+      vue.h("p", this.title),
+      this.description ? vue.h("p", this.description) : null,
+      this.actionText ? vue.h("button", this.actionText) : null
+    ])
+  }
+}
+
+function localDate(year, month, day) {
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
+}
+
+function createGrowthHarness(t, overrides = {}) {
+  let showHandler
+  let pullHandler
+  let reachBottomHandler
+  let sid = overrides.initialSid === undefined ? 7 : overrides.initialSid
+  let modules = overrides.modules ?? ["growth"]
+  const calls = []
+  const toasts = []
+  const navigations = []
+  const tabCalls = []
+  const titles = []
+  const previousUni = globalThis.uni
+  globalThis.uni = {
+    showToast(options) { toasts.push(options) },
+    navigateTo(options) { navigations.push(["navigate", options]) },
+    switchTab(options) { navigations.push(["switchTab", options]) },
+    setNavigationBarTitle(options) { titles.push(options.title) },
+    stopPullDownRefresh() { calls.push(["stopPullDownRefresh"]) }
+  }
+  t.after(() => {
+    if (previousUni === undefined) delete globalThis.uni
+    else globalThis.uni = previousUni
+  })
+
+  const now = new Date()
+  const today = localDate(now.getFullYear(), now.getMonth() + 1, now.getDate())
+  const previousMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 15)
+  const previousMonth = localDate(previousMonthDate.getFullYear(), previousMonthDate.getMonth() + 1, 15)
+  const records = overrides.records ?? [
+    {
+      id: 101,
+      scope: "individual",
+      date: today,
+      content: "今天第一次自己系好鞋带",
+      title: "契约不存在的标题",
+      teacher_note: "契约不存在的老师寄语",
+      likes_count: 88,
+      media: [1, 2, 3, 4].map((id) => ({
+        id,
+        file_type: "image",
+        file_url: `https://example.com/record-101-${id}.jpg`,
+        thumb_url: `https://example.com/record-101-${id}-thumb.jpg`,
+        student_ids: [7]
+      })),
+      comments_count: 2,
+      is_liked: false,
+      creator: { id: 1, nickname: "王老师", avatar: "" },
+      created_at: `${today}T04:10:00Z`
+    },
+    {
+      id: 102,
+      scope: "class",
+      date: today,
+      content: "全班一起去户外观察树叶",
+      media: [
+        { id: 201, file_type: "image", file_url: "https://example.com/other-child.jpg", student_ids: [8] },
+        { id: 202, file_type: "image", file_url: "https://example.com/current-child.jpg", student_ids: [7] },
+        { id: 203, file_type: "video", file_url: "https://example.com/current-child.mp4", student_ids: [7] }
+      ],
+      comments_count: 0,
+      is_liked: true,
+      creator: { id: 2, nickname: "李老师", avatar: "" },
+      created_at: `${today}T05:20:00Z`
+    },
+    {
+      id: 103,
+      scope: "class",
+      date: previousMonth,
+      content: "上月的班级记录",
+      media: [{ id: 301, file_type: "image", file_url: "https://example.com/other-child-only.jpg", student_ids: [8] }],
+      comments_count: 1,
+      is_liked: false,
+      creator: { id: 2, nickname: "李老师", avatar: "" },
+      created_at: `${previousMonth}T06:00:00Z`
+    },
+    {
+      id: 104,
+      scope: "individual",
+      date: previousMonth,
+      content: "上月的个体记录",
+      media: [],
+      comments_count: 0,
+      is_liked: false,
+      creator: { id: 1, nickname: "王老师", avatar: "" },
+      created_at: `${previousMonth}T07:00:00Z`
+    }
+  ]
+
+  const fetchers = {
+    ensureLogin: async () => { calls.push(["ensureLogin"]) },
+    loadEntitlements: async () => { calls.push(["entitlements"]); return { modules } },
+    hasModule: (code) => modules.includes(code),
+    fetchParentHomeOverview: async (requestedSid) => {
+      calls.push(["overview", requestedSid])
+      return { data: { current_student: { id: sid, name: "乐乐", class_name: "小一班" } } }
+    },
+    fetchGrowthFeed: async (params) => {
+      calls.push(["feed", params])
+      return { data: { list: records, total: records.length, page: params.page, page_size: params.page_size } }
+    },
+    likeGrowth: async (id) => { calls.push(["like", id]); return { data: { is_liked: true, likes_count: 1 } } },
+    unlikeGrowth: async (id) => { calls.push(["unlike", id]); return { data: { is_liked: false, likes_count: 0 } } },
+    getCurrentStudentId: () => sid,
+    syncCurrentStudentFromOverview: (data) => { sid = Number(data?.current_student?.id) || sid },
+    syncTabBar: (index) => tabCalls.push(index),
+    createMediaErrorHandler: (reload) => reload,
+    ...time,
+    ...overrides.fetchers
+  }
+
+  const bindings = {
+    ...vueBindings,
+    onShow(handler) { showHandler = handler },
+    onPullDownRefresh(handler) { pullHandler = handler },
+    onReachBottom(handler) { reachBottomHandler = handler },
+    DnaPage,
+    DnaCard,
+    DnaButton,
+    DnaStateBlock,
+    ...fetchers
+  }
+  const component = new Function(...Object.keys(bindings), compiledPage)(...Object.values(bindings))
+  const api = component.setup({}, { expose() {} })
+  const renderTemplate = new Function(...Object.keys(templateBindings), compiledTemplate)(...Object.values(templateBindings))
+  const render = async () => {
+    const app = vue.createSSRApp({ setup() { return api }, render: renderTemplate })
+    return renderToString(app)
+  }
+  return {
+    api,
+    calls,
+    toasts,
+    navigations,
+    tabCalls,
+    titles,
+    records,
+    render,
+    show: () => showHandler?.(),
+    pull: () => pullHandler?.(),
+    reachBottom: () => reachBottomHandler?.(),
+    load: async () => { showHandler?.(); await flush() },
+    setModules: (value) => { modules = value },
+    setStudentId: (value) => { sid = value }
+  }
+}
+
+test("成长时光迁移到 B 页头、筛选与时间线，并隐藏契约缺失字段", async (t) => {
+  const harness = createGrowthHarness(t)
+  await harness.load()
+  const html = await harness.render()
+
+  assert.match(source, /import DnaPage from "@\/dna\/DnaPage\.vue"/)
+  assert.match(source, /import DnaCard from "@\/dna\/DnaCard\.vue"/)
+  assert.match(source, /import DnaButton from "@\/dna\/DnaButton\.vue"/)
+  assert.match(source, /import DnaStateBlock from "@\/dna\/DnaStateBlock\.vue"/)
+  assert.match(html, /成长时光/)
+  assert.match(html, /乐乐 · 小一班/)
+  assert.match(html, /成长相册/)
+  assert.match(html, /全部/)
+  assert.match(html, /本月/)
+  assert.match(html, /有照片/)
+  assert.match(html, /只看孩子/)
+  assert.match(html, /今天第一次自己系好鞋带/)
+  assert.match(html, /全班一起去户外观察树叶/)
+  assert.match(html, /王老师/)
+  assert.match(html, /2条评论|2 条评论/)
+  assert.match(html, />评论</)
+  assert.doesNotMatch(html, /写一句/)
+  assert.ok(html.includes(`王老师 · ${time.formatClock(harness.records[0].created_at)}`))
+  assert.doesNotMatch(html, new RegExp(`王老师 · ${time.formatDateLabel(harness.records[0].date)} ${time.formatClock(harness.records[0].created_at)}`))
+  assert.doesNotMatch(html, /契约不存在的标题|契约不存在的老师寄语|本学期|获得奖章|出勤率/)
+  assert.doesNotMatch(html, />88</)
+  assert.doesNotMatch(source, /PageShell|remixicon|\$dna-[A-Za-z]|bottom-space="176rpx"/)
+  assert.doesNotMatch(source, /rgba?\(|#[0-9a-f]{3,8}\b/i)
+  assert.doesNotMatch(source, /box-shadow\s*:|\$gradient-brand/)
+})
+
+test("成长模块未开通时显示授权锁，不请求或渲染成长流", async (t) => {
+  const harness = createGrowthHarness(t, { modules: [] })
+  await harness.load()
+  const html = await harness.render()
+
+  assert.match(html, /dna-state is-empty/)
+  assert.match(html, /成长时光未开通/)
+  assert.match(html, /本园暂未开通成长记录功能/)
+  assert.doesNotMatch(html, /今天第一次自己系好鞋带|筛选|成长相册/)
+  assert.equal(harness.calls.some(([name]) => name === "feed"), false)
+  assert.equal(harness.api.locked.value, true)
+})
+
+test("全班媒体按当前孩子过滤，本月、有照片与只看孩子筛选使用真实字段", async (t) => {
+  const harness = createGrowthHarness(t)
+  await harness.load()
+  const classRecord = harness.records.find(item => item.id === 102)
+
+  assert.deepEqual(harness.api.mediaFor(classRecord).map(media => media.id), [202, 203])
+  const initialHtml = await harness.render()
+  assert.match(initialHtml, /current-child\.jpg/)
+  assert.doesNotMatch(initialHtml, /other-child\.jpg/)
+
+  harness.api.setFilter("photo")
+  assert.deepEqual(harness.api.filteredFeeds.value.map(item => item.id), [101, 102])
+
+  harness.api.setFilter("month")
+  assert.deepEqual(harness.api.filteredFeeds.value.map(item => item.id), [101, 102])
+
+  harness.api.setFilter("individual")
+  assert.deepEqual(harness.api.filteredFeeds.value.map(item => item.id), [101, 102, 104])
+
+  harness.api.setFilter("all")
+  assert.deepEqual(harness.api.filteredFeeds.value.map(item => item.id), [101, 102, 103, 104])
+})
+
+test("点赞连点只发一次请求，并以服务端返回结果驱动状态", async (t) => {
+  const pending = deferred()
+  let likeCalls = 0
+  const harness = createGrowthHarness(t, {
+    fetchers: {
+      likeGrowth: async () => {
+        likeCalls += 1
+        return pending.promise
+      }
+    }
+  })
+  await harness.load()
+  const item = harness.api.feeds.value.find(record => record.id === 101)
+
+  const first = harness.api.toggleLike(item)
+  const second = harness.api.toggleLike(item)
+  await flush()
+
+  assert.equal(likeCalls, 1)
+  assert.equal(item.is_liked, false)
+  assert.equal(harness.api.likePending.value.has(101), true)
+  assert.match(await harness.render(), /like-btn[^>]*disabled/)
+
+  pending.resolve({ data: { is_liked: true, likes_count: 99 } })
+  await Promise.all([first, second])
+
+  assert.equal(harness.api.feeds.value.find(record => record.id === 101).is_liked, true)
+  assert.equal(harness.api.likePending.value.has(101), false)
+  const html = await harness.render()
+  assert.match(html, /已点赞/)
+  assert.doesNotMatch(html, />99</)
+})
+
+test("照片查看器在当前孩子的照片内翻页，更多照片先进入全量照片层", async (t) => {
+  const harness = createGrowthHarness(t)
+  await harness.load()
+  const record = harness.api.feeds.value.find(item => item.id === 101)
+
+  harness.api.openPreview(record, 0)
+  let html = await harness.render()
+  assert.match(html, /photo-sheet/)
+  assert.match(html, /照片 1 \/ 4/)
+  assert.match(html, /record-101-1\.jpg/)
+  assert.match(html, /王老师/)
+  assert.doesNotMatch(html, /契约不存在的标题/)
+
+  harness.api.stepPreview(1)
+  html = await harness.render()
+  assert.match(html, /照片 2 \/ 4/)
+  assert.match(html, /record-101-2\.jpg/)
+
+  harness.api.stepPreview(-1)
+  harness.api.stepPreview(-1)
+  html = await harness.render()
+  assert.match(html, /照片 4 \/ 4/)
+
+  harness.api.closePreview()
+  assert.doesNotMatch(await harness.render(), /photo-sheet/)
+
+  harness.api.openPhotoGrid(record)
+  html = await harness.render()
+  assert.match(html, /全部照片 · 4 张/)
+  harness.api.openPreviewFromGrid(2)
+  html = await harness.render()
+  assert.equal(harness.api.photoGrid.value.open, false)
+  assert.match(html, /照片 3 \/ 4/)
+  assert.match(html, /record-101-3\.jpg/)
+})
+
+test("加载更多追加下一页，防重请求并在结束后不再翻页", async (t) => {
+  const today = time.formatYmd(new Date())
+  const firstRecord = {
+    id: 901,
+    scope: "individual",
+    date: today,
+    content: "第一页成长记录",
+    media: [],
+    comments_count: 0,
+    is_liked: false,
+    creator: { nickname: "王老师" },
+    created_at: `${today}T01:00:00Z`
+  }
+  const secondRecord = { ...firstRecord, id: 902, content: "第二页成长记录" }
+  const pending = deferred()
+  const requests = []
+  const harness = createGrowthHarness(t, {
+    records: [firstRecord],
+    fetchers: {
+      fetchGrowthFeed: async (params) => {
+        requests.push(params)
+        if (params.page === 1) return { data: { list: [firstRecord], total: 2 } }
+        return pending.promise
+      }
+    }
+  })
+  await harness.load()
+  assert.match(await harness.render(), /上拉加载更多/)
+
+  const loadingMore = harness.reachBottom()
+  await harness.reachBottom()
+  await flush()
+  assert.deepEqual(requests.map(params => params.page), [1, 2])
+
+  pending.resolve({ data: { list: [secondRecord], total: 2 } })
+  await loadingMore
+  const html = await harness.render()
+  assert.deepEqual(harness.api.feeds.value.map(item => item.id), [901, 902])
+  assert.equal(harness.api.page.value, 2)
+  assert.equal(harness.api.hasMore.value, false)
+  assert.match(html, /第一页成长记录/)
+  assert.match(html, /第二页成长记录/)
+  assert.match(html, /已经到底了/)
+
+  await harness.api.loadMore()
+  assert.deepEqual(requests.map(params => params.page), [1, 2])
+})
+
+test("刷新失败保留旧内容并显示行内重试，重试成功后清除错误", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const today = time.formatYmd(new Date())
+  const record = {
+    id: 903,
+    scope: "individual",
+    date: today,
+    content: "刷新前已经加载的成长记录",
+    media: [],
+    comments_count: 0,
+    is_liked: false,
+    creator: { nickname: "王老师" },
+    created_at: `${today}T02:00:00Z`
+  }
+  let attempts = 0
+  const harness = createGrowthHarness(t, {
+    records: [record],
+    fetchers: {
+      fetchGrowthFeed: async () => {
+        attempts += 1
+        if (attempts === 2) throw new Error("network")
+        return { data: { list: [record], total: 1 } }
+      }
+    }
+  })
+  await harness.load()
+  await harness.api.loadData()
+  const failedHtml = await harness.render()
+
+  assert.match(failedHtml, /刷新前已经加载的成长记录/)
+  assert.match(failedHtml, /刷新失败，已保留上次内容/)
+  assert.doesNotMatch(failedHtml, /dna-state is-error/)
+
+  await harness.api.handleRetry()
+  const recoveredHtml = await harness.render()
+  assert.match(recoveredHtml, /刷新前已经加载的成长记录/)
+  assert.doesNotMatch(recoveredHtml, /刷新失败，已保留上次内容/)
+  assert.equal(attempts, 3)
+  assert.ok(harness.toasts.some(toast => toast.title === "已重新加载"))
+})
+
+test("首载显示静态骨架，首次失败进入错误态，重试成功后恢复", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const pending = deferred()
+  const today = time.formatYmd(new Date())
+  const record = {
+    id: 904,
+    scope: "individual",
+    date: today,
+    content: "重试后加载的成长记录",
+    media: [],
+    comments_count: 0,
+    is_liked: false,
+    creator: { nickname: "王老师" },
+    created_at: `${today}T03:00:00Z`
+  }
+  let attempts = 0
+  const harness = createGrowthHarness(t, {
+    records: [record],
+    fetchers: {
+      fetchGrowthFeed: async () => {
+        attempts += 1
+        if (attempts === 1) return pending.promise
+        return { data: { list: [record], total: 1 } }
+      }
+    }
+  })
+
+  harness.show()
+  await flush()
+  const loadingHtml = await harness.render()
+  assert.match(loadingHtml, /skeleton-list/)
+  assert.match(loadingHtml, /skel-photo/)
+  assert.doesNotMatch(loadingHtml, /dna-state is-empty|dna-state is-error|重试后加载的成长记录/)
+
+  pending.reject(new Error("network"))
+  await flush()
+  const failedHtml = await harness.render()
+  assert.match(failedHtml, /dna-state is-error/)
+  assert.match(failedHtml, /成长时光加载失败/)
+  assert.doesNotMatch(failedHtml, /skeleton-list|dna-state is-empty/)
+
+  await harness.api.handleRetry()
+  const recoveredHtml = await harness.render()
+  assert.match(recoveredHtml, /重试后加载的成长记录/)
+  assert.doesNotMatch(recoveredHtml, /skeleton-list|dna-state is-error/)
+})
+
+test("空态保留班级相册入口，不显示筛选或伪记录", async (t) => {
+  const harness = createGrowthHarness(t, { records: [] })
+  await harness.load()
+  const html = await harness.render()
+
+  assert.match(html, /dna-state is-empty/)
+  assert.match(html, /还没有成长记录/)
+  assert.match(html, /老师记录下孩子在园的瞬间后，会出现在这里。/)
+  assert.match(html, /看看班级相册/)
+  assert.doesNotMatch(html, /filter-chip|record-card|上拉加载更多/)
+
+  harness.api.goClassAlbum()
+  assert.deepEqual(harness.navigations.at(-1), [
+    "navigate",
+    { url: "/pages/album/index" }
+  ])
+})
+
+test("onShow 与下拉刷新重新加载，详情和两个相册入口使用正确路由", async (t) => {
+  const harness = createGrowthHarness(t)
+  await harness.load()
+  await harness.load()
+  await harness.pull()
+
+  assert.deepEqual(harness.tabCalls, [1, 1])
+  assert.equal(harness.calls.filter(([name]) => name === "feed").length, 3)
+  assert.equal(harness.calls.filter(([name]) => name === "stopPullDownRefresh").length, 3)
+
+  harness.api.goDetail(101)
+  harness.api.goGrowthAlbum()
+  harness.api.goClassAlbum()
+  assert.deepEqual(harness.navigations, [
+    ["navigate", { url: "/pages/growth/detail?id=101" }],
+    ["navigate", { url: "/pages/growth/album" }],
+    ["navigate", { url: "/pages/album/index" }]
+  ])
+})
+
+test("加载更多失败保留首屏并可重试同一页", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const today = time.formatYmd(new Date())
+  const firstRecord = {
+    id: 905,
+    scope: "individual",
+    date: today,
+    content: "分页失败前的首屏记录",
+    media: [],
+    comments_count: 0,
+    is_liked: false,
+    creator: { nickname: "王老师" },
+    created_at: `${today}T04:00:00Z`
+  }
+  const secondRecord = { ...firstRecord, id: 906, content: "重试同一页后的记录" }
+  const requests = []
+  let page2Attempts = 0
+  const harness = createGrowthHarness(t, {
+    records: [firstRecord],
+    fetchers: {
+      fetchGrowthFeed: async (params) => {
+        requests.push(params.page)
+        if (params.page === 1) return { data: { list: [firstRecord], total: 2 } }
+        page2Attempts += 1
+        if (page2Attempts === 1) throw new Error("network")
+        return { data: { list: [secondRecord], total: 2 } }
+      }
+    }
+  })
+  await harness.load()
+  await harness.api.loadMore()
+  const failedHtml = await harness.render()
+
+  assert.match(failedHtml, /分页失败前的首屏记录/)
+  assert.match(failedHtml, /加载更多失败，点击重试/)
+  assert.equal(harness.api.page.value, 1)
+
+  await harness.api.loadMore()
+  const recoveredHtml = await harness.render()
+  assert.match(recoveredHtml, /分页失败前的首屏记录/)
+  assert.match(recoveredHtml, /重试同一页后的记录/)
+  assert.deepEqual(requests, [1, 2, 2])
+})
+
+test("切换当前孩子后先清除旧孩子快照，再展示新孩子结果", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const pending = deferred()
+  const today = time.formatYmd(new Date())
+  const childSevenRecord = {
+    id: 907,
+    scope: "individual",
+    date: today,
+    content: "乐乐的旧快照",
+    media: [],
+    comments_count: 0,
+    is_liked: false,
+    creator: { nickname: "王老师" },
+    created_at: `${today}T05:00:00Z`
+  }
+  const childEightRecord = { ...childSevenRecord, id: 908, content: "朵朵的新快照" }
+  let feedCalls = 0
+  const harness = createGrowthHarness(t, {
+    records: [childSevenRecord],
+    fetchers: {
+      fetchGrowthFeed: async () => {
+        feedCalls += 1
+        if (feedCalls === 1) return { data: { list: [childSevenRecord], total: 1 } }
+        return pending.promise
+      }
+    }
+  })
+  await harness.load()
+  assert.match(await harness.render(), /乐乐的旧快照/)
+
+  harness.setStudentId(8)
+  harness.show()
+  await flush()
+  const loadingHtml = await harness.render()
+  assert.match(loadingHtml, /skeleton-list/)
+  assert.doesNotMatch(loadingHtml, /乐乐的旧快照/)
+
+  pending.resolve({ data: { list: [childEightRecord], total: 1 } })
+  await flush()
+  const recoveredHtml = await harness.render()
+  assert.match(recoveredHtml, /朵朵的新快照/)
+  assert.doesNotMatch(recoveredHtml, /乐乐的旧快照/)
+})
+
+test("功能授权关闭时同时关闭已打开的照片层，不残留媒体", async (t) => {
+  const harness = createGrowthHarness(t)
+  await harness.load()
+  harness.api.openPreview(harness.records[0], 0)
+  assert.equal(harness.api.preview.value.open, true)
+
+  harness.setModules([])
+  await harness.api.loadData()
+  const html = await harness.render()
+
+  assert.equal(harness.api.locked.value, true)
+  assert.equal(harness.api.preview.value.open, false)
+  assert.equal(harness.api.photoGrid.value.open, false)
+  assert.match(html, /成长时光未开通/)
+  assert.doesNotMatch(html, /photo-sheet|record-101-1\.jpg/)
+})
+
+test("缺少当前孩子时全班媒体 fail-closed，只看孩子不保留班级记录", async (t) => {
+  const harness = createGrowthHarness(t, { initialSid: null })
+  await harness.load()
+  const classRecord = harness.records.find(item => item.id === 102)
+
+  assert.deepEqual(harness.api.mediaFor(classRecord), [])
+  harness.api.setFilter("individual")
+  assert.deepEqual(harness.api.filteredFeeds.value.map(item => item.id), [101, 104])
+  harness.api.setFilter("photo")
+  assert.deepEqual(harness.api.filteredFeeds.value.map(item => item.id), [101])
+})
+
+test("有照片筛选按真实媒体数量包含纯视频记录", async (t) => {
+  const today = time.formatYmd(new Date())
+  const videoRecord = {
+    id: 906,
+    scope: "individual",
+    date: today,
+    content: "只有视频的成长记录",
+    media: [{ id: 601, file_type: "video", file_url: "https://example.com/video.mp4", student_ids: [7] }],
+    comments_count: 0,
+    is_liked: false,
+    creator: { nickname: "王老师" },
+    created_at: `${today}T06:00:00Z`
+  }
+  const harness = createGrowthHarness(t, { records: [videoRecord] })
+  await harness.load()
+  harness.api.setFilter("photo")
+
+  assert.deepEqual(harness.api.filteredFeeds.value.map(item => item.id), [906])
+})
+
+test("照片层在刷新后使用新签名 URL，不保留旧媒体快照", async (t) => {
+  const today = time.formatYmd(new Date())
+  let version = 0
+  const harness = createGrowthHarness(t, {
+    fetchers: {
+      fetchGrowthFeed: async () => {
+        version += 1
+        return {
+          data: {
+            total: 1,
+            list: [{
+              id: 907,
+              scope: "individual",
+              date: today,
+              content: "签名 URL 会刷新的记录",
+              media: [{
+                id: 701,
+                file_type: "image",
+                file_url: `https://example.com/photo-v${version}.jpg`,
+                student_ids: [7]
+              }],
+              comments_count: 0,
+              is_liked: false,
+              creator: { nickname: "王老师" },
+              created_at: `${today}T07:00:00Z`
+            }]
+          }
+        }
+      }
+    }
+  })
+  await harness.load()
+  harness.api.openPreview(harness.api.feeds.value[0], 0)
+  await harness.api.loadData()
+  let html = await harness.render()
+  assert.match(html, /photo-v2\.jpg/)
+  assert.doesNotMatch(html, /photo-v1\.jpg/)
+
+  harness.api.closePreview()
+  harness.api.openPhotoGrid(harness.api.feeds.value[0])
+  await harness.api.loadData()
+  html = await harness.render()
+  assert.match(html, /photo-v3\.jpg/)
+  assert.doesNotMatch(html, /photo-v2\.jpg/)
+})
+
+test("迟到刷新不得用旧 is_liked 快照覆盖已完成点赞", async (t) => {
+  const pendingFeed = deferred()
+  const today = time.formatYmd(new Date())
+  const record = {
+    id: 908,
+    scope: "individual",
+    date: today,
+    content: "点赞与刷新竞争的记录",
+    media: [],
+    comments_count: 0,
+    is_liked: false,
+    creator: { nickname: "王老师" },
+    created_at: `${today}T08:00:00Z`
+  }
+  let feedCalls = 0
+  const harness = createGrowthHarness(t, {
+    records: [record],
+    fetchers: {
+      fetchGrowthFeed: async () => {
+        feedCalls += 1
+        if (feedCalls === 1) return { data: { list: [record], total: 1 } }
+        return pendingFeed.promise
+      },
+      likeGrowth: async () => ({ data: { is_liked: true, likes_count: 1 } })
+    }
+  })
+  await harness.load()
+
+  const refreshing = harness.api.loadData()
+  await flush()
+  await harness.api.toggleLike(harness.api.feeds.value[0])
+  assert.equal(harness.api.feeds.value[0].is_liked, true)
+
+  pendingFeed.resolve({ data: { list: [record], total: 1 } })
+  await refreshing
+
+  assert.equal(harness.api.feeds.value[0].is_liked, true)
+})

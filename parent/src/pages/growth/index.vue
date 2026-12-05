@@ -1,276 +1,324 @@
 <script setup>
-import { computed, ref } from "vue"
-import { onShow, onPullDownRefresh } from "@dcloudio/uni-app"
+import { computed, ref, watch } from "vue"
+import { onShow, onPullDownRefresh, onReachBottom } from "@dcloudio/uni-app"
 import { ensureLogin } from "@/utils/login"
 import { hasModule, loadEntitlements } from "@/utils/entitlements"
 import { fetchGrowthFeed, likeGrowth, unlikeGrowth } from "@/api/parent-growth"
 import { fetchParentHomeOverview } from "@/api/parent-home"
-import { fetchAchievements } from "@/api/parent-points"
 import { getCurrentStudentId, syncCurrentStudentFromOverview } from "@/utils/currentStudent"
 import { syncTabBar } from "@/utils/tabbar"
-import { formatMonthLabel, formatRecordTime, formatYearRange, monthKeyOf } from "@/utils/time"
-import PageShell from "@/components/PageShell.vue"
+import {
+  formatDateLabel,
+  formatDayGroupLabel,
+  formatClock,
+  formatYmd,
+  monthKeyOf
+} from "@/utils/time"
+import DnaPage from "@/dna/DnaPage.vue"
+import DnaCard from "@/dna/DnaCard.vue"
+import DnaButton from "@/dna/DnaButton.vue"
+import DnaStateBlock from "@/dna/DnaStateBlock.vue"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
-const onMediaError = createMediaErrorHandler(() => (loadData()))
 
-// remixicon 字形：小程序 WXML 不允许内联 SVG，字体已在 App.vue 全局注册。
-const ICON = {
-  heart: "", // heart-line
-  heartFill: "", // heart-fill
-  comment: "", // chat-3-line
-  share: "", // share-line
-  medal: "", // medal-line
-  photos: "", // image-line
-  download: "", // download-2-line
-  leaf: "", // leaf-line
-  error: "", // error-warning-line
-  refresh: "" // refresh-line
-}
+const PAGE_SIZE = 20
+const FILTERS = [
+  { key: "all", label: "全部" },
+  { key: "month", label: "本月" },
+  { key: "photo", label: "有照片" },
+  { key: "individual", label: "只看孩子" }
+]
 
 const feeds = ref([])
 const loading = ref(false)
-const refreshing = ref(false)
 const retrying = ref(false)
 const hasLoaded = ref(false)
 const loadError = ref("")
-// 成长模块未开通时整页显示锁定态；tabBar 不能按租户隐藏，只能在页面内拦。
+const refreshError = ref("")
+const loadMoreError = ref("")
+const loadingMore = ref(false)
 const locked = ref(false)
-const viewMode = ref("child")
 const currentStudentId = ref(getCurrentStudentId())
+const loadedStudentId = ref(null)
+const childInfo = ref({ name: "", class: "" })
+const page = ref(0)
+const total = ref(0)
+const activeFilter = ref("all")
+const photoGrid = ref({ open: false, recordId: null })
+const preview = ref({ open: false, index: 0, recordId: null })
 
-const childInfo = ref({
-  name: "",
-  class: "",
-  avatar: "",
-  // 只有 records / medals 有真实来源；photos / attendance 无数据源，
-  // 页面显示「—」而不是 0，避免把「暂无数据」读成「真的是 0」。
-  stats: { records: 0, medals: 0 }
+// 完整刷新与分页共用序号：切孩子或 onShow 重载后，旧分页响应不得回填。
+let loadSeq = 0
+const likePending = ref(new Set())
+const likeVersions = new Map()
+const onMediaError = createMediaErrorHandler(() => loadData())
+
+const isFirstLoading = computed(() => loading.value && !hasLoaded.value && feeds.value.length === 0)
+const showError = computed(() => Boolean(loadError.value) && feeds.value.length === 0)
+const showEmpty = computed(
+  () => hasLoaded.value && !showError.value && !locked.value && feeds.value.length === 0
+)
+const pageLocked = computed(() => locked.value || isFirstLoading.value || showError.value)
+const hasMore = computed(() => feeds.value.length < total.value)
+const childLabel = computed(
+  () => [childInfo.value.name, childInfo.value.class].filter(Boolean).join(" · ") || "孩子"
+)
+const photoGridRecord = computed(
+  () => feeds.value.find(item => item.id === photoGrid.value.recordId) || null
+)
+const photoGridItems = computed(() => photoGridRecord.value ? photoList(photoGridRecord.value) : [])
+const previewRecord = computed(
+  () => feeds.value.find(item => item.id === preview.value.recordId) || null
+)
+const previewItems = computed(() => previewRecord.value ? photoList(previewRecord.value) : [])
+const previewCurrent = computed(() => previewItems.value[preview.value.index] || null)
+const previewCaption = computed(() => {
+  const record = previewRecord.value
+  if (!record) return "成长记录"
+  return [record.creator?.nickname, recordDateLabel(record)].filter(Boolean).join(" · ")
 })
 
-// 每次 loadData 自增，只允许最后一次请求写数据：切孩子与 onShow 刷新可能并发。
-let loadSeq = 0
+watch(previewItems, items => {
+  if (preview.value.open && items.length === 0) closePreview()
+})
+watch(photoGridItems, items => {
+  if (photoGrid.value.open && items.length === 0) closePhotoGrid()
+})
 
-const isFirstLoading = computed(() => loading.value && !hasLoaded.value)
-const showError = computed(() => Boolean(loadError.value) && feeds.value.length === 0)
-// 空态不带 !loading：空列表下拉刷新时保留空态，而不是先闪一段空白
-const showEmpty = computed(
-  () => hasLoaded.value && !showError.value && feeds.value.length === 0
-)
-const pageLocked = computed(() => isFirstLoading.value || showError.value)
-
-const stats = computed(() => [
-  { key: "records", label: "成长记录", value: String(childInfo.value.stats.records || 0) },
-  { key: "photos", label: "精彩照片", value: "—" },
-  { key: "medals", label: "获得奖章", value: String(childInfo.value.stats.medals || 0) },
-  { key: "attendance", label: "出勤率", value: "—" }
-])
-
-function goDetail(id) {
-  uni.navigateTo({ url: `/pages/growth/detail?id=${id}` })
+function isVideo(media) {
+  return media?.file_type === "video"
 }
 
-// 「导出相册」胶囊按设计位置承担相册入口（design 09 的 js-export）。
-function goAlbum() {
-  if (pageLocked.value) return
-  uni.navigateTo({ url: "/pages/growth/album" })
-}
-
-// 列表 scope（individual/class）由服务端给出，个体记录的照片都属于当前孩子，
-// 不按照片点名过滤；全班记录才按 media[].student_ids 过滤。
-// scope 缺失（旧后端/回滚）时退回照片点名过滤，保持可用。
+// 个体记录的照片本就属于当前孩子；全班记录只展示已确认点到当前孩子的媒体。
 function mediaBelongsToChild(media) {
   const sid = currentStudentId.value
-  if (!sid || !media) return false
-  return Array.isArray(media.student_ids) && media.student_ids.includes(sid)
+  return Boolean(sid && media && Array.isArray(media.student_ids) && media.student_ids.includes(sid))
 }
 
-function mediaFor(item, mode = viewMode.value) {
-  const media = Array.isArray(item.media) ? item.media : []
-  if (mode === "all" || media.length === 0) return media
-  if (item.scope === "individual") return media
-  if (!currentStudentId.value) return media
+function mediaFor(item) {
+  const media = Array.isArray(item?.media) ? item.media : []
+  if (item?.scope === "individual") return media
+  if (!currentStudentId.value) return []
   return media.filter(mediaBelongsToChild)
 }
 
-function isVideo(m) {
-  return m && m.file_type === "video"
-}
-
 function photoList(item) {
-  return mediaFor(item).filter(m => !isVideo(m))
+  return mediaFor(item).filter(media => !isVideo(media))
 }
 
 function videoList(item) {
   return mediaFor(item).filter(isVideo)
 }
 
+function visiblePhotos(item) {
+  return photoList(item).slice(0, 3)
+}
+
 function isVisibleInChildView(item) {
   if (item.scope === "individual") return true
+  if (!currentStudentId.value) return false
   const media = Array.isArray(item.media) ? item.media : []
-  // 纯文字记录没有照片归属问题，默认视图保留
-  if (media.length === 0) return true
-  if (!currentStudentId.value) return true
   return media.some(mediaBelongsToChild)
 }
 
-const visibleFeeds = computed(() => {
-  if (viewMode.value === "all") return feeds.value
-  return feeds.value.filter(isVisibleInChildView)
-})
-
-// 分段控件计数描述的是「本页已加载的记录」，与孩子卡的全量总数是两个口径，
-// 所以文案带「本页」前缀，避免「成长记录 6」和「5 条」被读成自相矛盾。
-const childFeedCount = computed(() => feeds.value.filter(isVisibleInChildView).length)
-const allFeedCount = computed(() => feeds.value.length)
-const childPhotoCount = computed(() =>
-  feeds.value.reduce((total, item) => total + mediaFor(item, "child").filter(m => !isVideo(m)).length, 0)
-)
-const allPhotoCount = computed(() =>
-  feeds.value.reduce((total, item) => total + mediaFor(item, "all").filter(m => !isVideo(m)).length, 0)
-)
-
-const viewHint = computed(() =>
-  viewMode.value === "child"
-    ? `只显示与${childInfo.value.name || "孩子"}确认相关的内容；切换「看全部」可浏览班级动态`
-    : "包含班级其他孩子的动态；切换「只看孩子」可聚焦当前孩子"
-)
-
-const modeEmptyTitle = computed(() =>
-  viewMode.value === "child"
-    ? `还没有与${childInfo.value.name || "孩子"}相关的成长记录`
-    : "班级还没有发布成长记录"
-)
-
-const modeEmptyText = computed(() =>
-  viewMode.value === "child"
-    ? "可以先看看班级动态，或等老师发布新的记录。"
-    : "老师发布后会出现在这里。"
-)
-
-function switchView(mode) {
-  if (pageLocked.value || viewMode.value === mode) return
-  viewMode.value = mode
-}
-
-// 月分组：服务端已按 date DESC 排序，这里按「首次出现顺序」聚合同月记录，
-// 避免用行内 marker 时同月被非相邻记录切碎。
-const monthGroups = computed(() => {
-  const groups = new Map()
-  for (const item of visibleFeeds.value) {
-    const key = monthKeyOf(item.date)
-    if (!groups.has(key)) {
-      groups.set(key, { key, label: formatMonthLabel(key), records: [] })
-    }
-    groups.get(key).records.push(item)
+const filteredFeeds = computed(() => {
+  let list = feeds.value
+  if (activeFilter.value === "month") {
+    const currentMonth = monthKeyOf(formatYmd(new Date()))
+    list = list.filter(item => monthKeyOf(item.date) === currentMonth)
+  } else if (activeFilter.value === "photo") {
+    list = list.filter(item => mediaFor(item).length > 0)
+  } else if (activeFilter.value === "individual") {
+    list = list.filter(isVisibleInChildView)
   }
-  return [...groups.values()]
+  return list
 })
 
-// 年份不写死：覆盖多年时显示区间，只有一年时显示该年。
-const yearLabel = computed(() => formatYearRange(visibleFeeds.value.map(item => item.date)))
-
-// 个体记录由列表 scope 明确，不再靠照片点名猜测；全班记录才按照片点名标归属。
-function ownerKind(item) {
-  if (item.scope === "individual") return "individual"
-  if (!currentStudentId.value) return "plain"
-  const media = Array.isArray(item.media) ? item.media : []
-  if (media.length === 0) return "plain"
-  const hasAnyTag = media.some(m => Array.isArray(m.student_ids) && m.student_ids.length > 0)
-  if (!hasAnyTag) return "plain"
-  const tagged = media.filter(mediaBelongsToChild)
-  if (tagged.length === 0) return "other"
-  if (tagged.length === media.length) return "personal"
-  return "collective"
+function setFilter(filter) {
+  if (pageLocked.value || !FILTERS.some(item => item.key === filter)) return
+  activeFilter.value = filter
 }
 
-function ownerLabel(item) {
-  const kind = ownerKind(item)
-  if (kind === "individual") return "专属记录"
-  if (kind === "personal") return "含孩子"
-  if (kind === "collective") return "集体 · 含孩子"
-  if (kind === "other") return "其他孩子"
-  return "班级记录"
+function recordDateLabel(item) {
+  const day = formatDayGroupLabel(item?.date)
+  const date = formatDateLabel(item?.date)
+  if (!day) return date || "成长记录"
+  return day === date ? date : `${day} · ${date}`
 }
 
-function hiddenPhotoCount(item) {
-  if (viewMode.value !== "child" || item.scope === "individual") return 0
-  const all = (Array.isArray(item.media) ? item.media : []).filter(m => !isVideo(m)).length
-  return Math.max(0, all - photoList(item).length)
+function creatorName(item) {
+  return item?.creator?.nickname || "老师"
 }
 
 function creatorInitial(item) {
-  const name = String(item?.creator?.nickname || "")
-  return name ? name.slice(0, 1) : "师"
+  return creatorName(item).slice(0, 1)
 }
 
-// 徽章配色按 color_kind 映射到 design token 语义色（design D3：色值不落库）。
+function recordByline(item) {
+  return [creatorName(item), formatClock(item?.created_at)].filter(Boolean).join(" · ")
+}
+
+function commentLabel(item) {
+  const count = Number(item?.comments_count) || 0
+  return count > 0 ? `${count}条评论` : "评论"
+}
+
 function badgeKind(badge) {
-  return badge && badge.color_kind === "warning" ? "warning" : "info"
+  return badge?.color_kind === "warning" ? "warning" : "info"
 }
 
-// 与详情页 handleLike 同口径：调接口后以服务端返回的 is_liked 为准，不做乐观翻转。
-// 同一记录在途时忽略后续点击：快速双击会并发发两个 POST，先返回的 500 会弹「操作失败」，
-// 与最终已点赞的状态矛盾（服务端已做幂等，这里只是避免无谓请求和误导性提示）。
-const likePending = new Set()
+function goDetail(id) {
+  if (pageLocked.value || !id) return
+  uni.navigateTo({ url: `/pages/growth/detail?id=${id}` })
+}
 
+function goGrowthAlbum() {
+  if (pageLocked.value) return
+  uni.navigateTo({ url: "/pages/growth/album" })
+}
+
+function goClassAlbum() {
+  uni.navigateTo({ url: "/pages/album/index" })
+}
+
+function clampPhotoIndex(index, total) {
+  return Math.min(Math.max(Number(index) || 0, 0), Math.max(total - 1, 0))
+}
+
+function openPhotoGrid(item) {
+  if (pageLocked.value) return
+  const items = photoList(item)
+  if (!items.length) return
+  photoGrid.value = { open: true, recordId: item.id }
+}
+
+function closePhotoGrid() {
+  photoGrid.value = { open: false, recordId: null }
+}
+
+function openPreview(item, index) {
+  if (pageLocked.value) return
+  const items = photoList(item)
+  if (!items.length) return
+  closePhotoGrid()
+  preview.value = {
+    open: true,
+    index: clampPhotoIndex(index, items.length),
+    recordId: item.id
+  }
+}
+
+function openPreviewFromGrid(index) {
+  const items = photoGridItems.value
+  if (!items.length) return
+  preview.value = {
+    open: true,
+    index: clampPhotoIndex(index, items.length),
+    recordId: photoGrid.value.recordId
+  }
+  closePhotoGrid()
+}
+
+function closePreview() {
+  preview.value = { open: false, index: 0, recordId: null }
+}
+
+function stepPreview(delta) {
+  const totalItems = previewItems.value.length
+  if (totalItems < 2) return
+  preview.value = {
+    ...preview.value,
+    index: (preview.value.index + delta + totalItems) % totalItems
+  }
+}
+
+// 与详情页同口径：不做乐观翻转，只接受服务端返回的布尔状态；同一记录在途时忽略连点。
 async function toggleLike(item) {
-  if (pageLocked.value || likePending.has(item.id)) return
-  likePending.add(item.id)
+  if (pageLocked.value || likePending.value.has(item.id)) return
+  likePending.value.add(item.id)
   try {
-    const r = item.is_liked ? await unlikeGrowth(item.id) : await likeGrowth(item.id)
-    const next = r?.data?.is_liked
-    // 缺少布尔值时不静默翻转成 false —— 宁可报错也不把未知状态当取消点赞。
+    const response = item.is_liked ? await unlikeGrowth(item.id) : await likeGrowth(item.id)
+    const next = response?.data?.is_liked
     if (typeof next !== "boolean") throw new Error("点赞状态未更新")
-    // 小程序渲染层对「深层属性原地赋值」的 setData diff 不可靠，整体替换数组最稳。
-    feeds.value = feeds.value.map(f => (f.id === item.id ? { ...f, is_liked: next } : f))
+    // 整体替换数组，避免小程序渲染层对深层属性原地赋值的 diff 不稳定。
+    feeds.value = feeds.value.map(record =>
+      record.id === item.id ? { ...record, is_liked: next } : record
+    )
+    likeVersions.set(item.id, (likeVersions.get(item.id) || 0) + 1)
   } catch (err) {
     console.warn("[growth-index] like failed:", err?.message || err)
     uni.showToast({ title: err?.message || "操作失败", icon: "none" })
   } finally {
-    likePending.delete(item.id)
+    likePending.value.delete(item.id)
   }
+}
+
+function appendUnique(current, incoming) {
+  const ids = new Set(current.map(item => item.id))
+  return current.concat(incoming.filter(item => !ids.has(item.id)))
 }
 
 async function loadData() {
   const seq = ++loadSeq
+  const likeVersionSnapshot = new Map(likeVersions)
   loading.value = true
+  loadingMore.value = false
   loadError.value = ""
+  refreshError.value = ""
+  loadMoreError.value = ""
   try {
     await ensureLogin()
     await loadEntitlements()
     if (!hasModule("growth")) {
       locked.value = true
       hasLoaded.value = true
-      loading.value = false
+      feeds.value = []
+      total.value = 0
+      page.value = 0
+      loadedStudentId.value = null
+      closePreview()
+      closePhotoGrid()
       return
     }
     locked.value = false
     const sid = getCurrentStudentId()
     currentStudentId.value = sid || null
-    // 成就数是次要指标，失败不连累 feed——单独吞错，按 0 显示。
-    const achievementsPromise = fetchAchievements(sid || undefined).catch(() => null)
-    const [overviewRes, feedRes, achRes] = await Promise.all([
+    if (loadedStudentId.value !== null && loadedStudentId.value !== currentStudentId.value) {
+      // 旧孩子的快照不能在新孩子请求失败时继续展示，也不能保留已打开的照片层。
+      feeds.value = []
+      total.value = 0
+      page.value = 0
+      hasLoaded.value = false
+      childInfo.value = { name: "", class: "" }
+      closePreview()
+      closePhotoGrid()
+    }
+    const [overviewRes, feedRes] = await Promise.all([
       fetchParentHomeOverview(sid),
-      fetchGrowthFeed({ page: 1, page_size: 20, student_id: sid || undefined }),
-      achievementsPromise
+      fetchGrowthFeed({ page: 1, page_size: PAGE_SIZE, student_id: sid || undefined })
     ])
     if (seq !== loadSeq) return
-    // 与首页同样承担自愈：存储为空时把服务端认定的当前孩子落盘
+
     syncCurrentStudentFromOverview(overviewRes.data)
     currentStudentId.value = getCurrentStudentId() || null
-    const stu = overviewRes.data?.current_student
-    if (stu) {
-      childInfo.value = {
-        name: stu.name || "",
-        class: stu.class_name || "",
-        avatar: stu.avatar || "",
-        stats: {
-          records: feedRes.data?.total ?? 0,
-          medals: achRes?.data?.earned_count ?? 0
-        }
-      }
+    loadedStudentId.value = currentStudentId.value
+    const student = overviewRes.data?.current_student
+    childInfo.value = {
+      name: student?.name || "",
+      class: student?.class_name || ""
     }
-    feeds.value = feedRes.data?.list || []
+    const list = Array.isArray(feedRes.data?.list) ? feedRes.data.list : []
+    const currentById = new Map(feeds.value.map(item => [item.id, item]))
+    feeds.value = list.map(record => {
+      const current = currentById.get(record.id)
+      const likedSinceRequest = likeVersions.has(record.id) &&
+        likeVersions.get(record.id) !== likeVersionSnapshot.get(record.id)
+      if (current && (likedSinceRequest || likePending.value.has(record.id))) {
+        return { ...record, is_liked: current.is_liked }
+      }
+      return record
+    })
+    total.value = Number(feedRes.data?.total) || list.length
+    page.value = 1
     hasLoaded.value = true
     uni.setNavigationBarTitle({
       title: childInfo.value.name ? `${childInfo.value.name}的成长时光` : "成长时光"
@@ -278,16 +326,45 @@ async function loadData() {
   } catch (err) {
     if (seq !== loadSeq) return
     console.warn("[growth-index] load failed:", err?.message || err)
-    // 刷新失败时保留已加载内容：只有「一句都还没拿到」才切到整页错误态。
     if (feeds.value.length === 0) {
       loadError.value = "加载成长时光失败"
       uni.setNavigationBarTitle({ title: "成长时光" })
+    } else {
+      refreshError.value = "刷新失败，已保留上次内容"
     }
   } finally {
     if (seq === loadSeq) {
       loading.value = false
       uni.stopPullDownRefresh()
     }
+  }
+}
+
+async function loadMore() {
+  if (pageLocked.value || loading.value || loadingMore.value || !hasMore.value) return
+  const seq = loadSeq
+  const sid = currentStudentId.value
+  const nextPage = page.value + 1
+  loadingMore.value = true
+  loadMoreError.value = ""
+  try {
+    const response = await fetchGrowthFeed({
+      page: nextPage,
+      page_size: PAGE_SIZE,
+      student_id: sid || undefined
+    })
+    if (seq !== loadSeq || currentStudentId.value !== sid) return
+    const list = Array.isArray(response.data?.list) ? response.data.list : []
+    feeds.value = appendUnique(feeds.value, list)
+    total.value = Number(response.data?.total) || feeds.value.length
+    page.value = nextPage
+    if (list.length === 0) total.value = feeds.value.length
+  } catch (err) {
+    if (seq !== loadSeq) return
+    console.warn("[growth-index] load more failed:", err?.message || err)
+    loadMoreError.value = "加载更多失败，点击重试"
+  } finally {
+    if (seq === loadSeq) loadingMore.value = false
   }
 }
 
@@ -298,853 +375,449 @@ async function handleRetry() {
   retrying.value = false
   if (loadError.value) {
     uni.showToast({ title: "仍无法加载，请稍后再试", icon: "none" })
+  } else if (refreshError.value) {
+    uni.showToast({ title: "仍无法刷新，已保留上次内容", icon: "none" })
   } else {
     uni.showToast({ title: "已重新加载", icon: "none" })
   }
 }
 
-async function handleRefresh() {
-  if (loading.value) return
-  await loadData()
-  if (!loadError.value) uni.showToast({ title: "已刷新", icon: "none" })
-}
-
-async function onRefresher() {
-  refreshing.value = true
-  await loadData()
-  refreshing.value = false
-}
-
-// tabBar 页必须用 onShow：switchTab 切回来不重跑 onLoad，切完孩子会看不到变化。
-// 同时把原生底栏高亮校正到「成长」（index 1）——组件内算不准当前 tab，见 utils/tabbar.js。
+// tabBar 页必须用 onShow：switchTab 切回来不会重跑 onLoad，切完孩子要能看到新数据。
 onShow(() => {
   syncTabBar(1)
   loadData()
 })
 onPullDownRefresh(loadData)
+onReachBottom(loadMore)
 </script>
 
 <template>
-  <PageShell flush-top max-width="430px" :safe-bottom="false">
-    <view v-if="locked" class="locked-state">
-      <text class="locked-title">成长时光未开通</text>
-      <text class="locked-desc">本园暂未开通成长记录功能，请联系园所老师。</text>
+  <DnaPage max-width="430px">
+    <view v-if="locked" class="state-wrap">
+      <DnaStateBlock
+        state="empty"
+        title="成长时光未开通"
+        description="本园暂未开通成长记录功能，请联系园所老师。"
+      />
     </view>
-    <scroll-view
-      v-else
-      scroll-y
-      class="feed-scroll"
-      :refresher-enabled="true"
-      :refresher-triggered="refreshing"
-      @refresherrefresh="onRefresher"
-    >
-      <!-- ===== 孩子卡：整页唯一暖色块 ===== -->
-      <view class="child-card">
-        <view class="child-top">
-          <view class="child-avatar">
-            <image @error="onMediaError"
-              v-if="childInfo.avatar"
-              class="child-avatar-img"
-              :src="childInfo.avatar"
-              mode="aspectFill"
-            />
-            <text v-else class="child-avatar-initial">{{ childInfo.name ? childInfo.name.slice(0, 1) : "?" }}</text>
-          </view>
-          <view class="child-info">
-            <text class="child-name">{{ childInfo.name || "孩子" }}</text>
-            <text class="child-class">{{ childInfo.class || "暂无班级" }}</text>
-          </view>
-          <view class="export-btn" :class="{ 'is-locked': pageLocked }" @click="goAlbum">
-            <text class="export-icon">{{ ICON.download }}</text>
-            <text class="export-label">导出相册</text>
-          </view>
-        </view>
 
-        <view class="child-stats">
-          <view v-for="st in stats" :key="st.key" class="stat">
-            <view v-if="isFirstLoading" class="stat-skel">
-              <view class="sk stat-skel-bar" />
-              <view class="sk stat-skel-bar stat-skel-bar--short" />
-            </view>
-            <template v-else>
-              <text class="stat-value" :class="{ 'is-dash': st.value === '—' }">{{ st.value }}</text>
-              <text class="stat-label">{{ st.label }}</text>
-            </template>
-          </view>
+    <template v-else>
+      <header class="page-head">
+        <view class="head-text">
+          <text v-if="isFirstLoading" class="sk sk-overline" />
+          <text v-else class="head-over">{{ childLabel }}</text>
+          <text class="page-title">成长时光</text>
         </view>
-      </view>
-
-      <!-- ===== 视角切换：空态/错误态下隐藏（设计稿覆盖状态表） ===== -->
-      <view v-if="!showEmpty && !showError" class="view-switch">
-        <view class="seg" :class="{ 'is-locked': pageLocked }">
-          <view
-            class="seg-btn"
-            :class="{ 'is-active': viewMode === 'child' }"
-            @click="switchView('child')"
+        <view class="head-actions">
+          <button class="album-link" :disabled="pageLocked" @click="goGrowthAlbum">成长相册</button>
+          <button
+            class="icon-btn"
+            aria-label="打开班级相册"
+            :disabled="pageLocked"
+            @click="goClassAlbum"
           >
-            <text class="seg-label">只看孩子</text>
-            <text class="seg-meta">本页 {{ childFeedCount }} 条 · {{ childPhotoCount }} 张</text>
-          </view>
-          <view
-            class="seg-btn"
-            :class="{ 'is-active': viewMode === 'all' }"
-            @click="switchView('all')"
-          >
-            <text class="seg-label">看全部</text>
-            <text class="seg-meta">本页 {{ allFeedCount }} 条 · {{ allPhotoCount }} 张</text>
-          </view>
+            <text class="album-glyph">册</text>
+          </button>
         </view>
-        <text class="seg-hint">{{ viewHint }}</text>
-      </view>
+      </header>
 
-      <!-- ===== 时光轴 ===== -->
-      <view v-if="feeds.length > 0 && !showError" class="timeline">
-        <view class="timeline-head">
-          <view class="timeline-title-wrap">
-            <text class="timeline-title">时光轴</text>
-            <view class="year-pill">
-              <text>{{ yearLabel }}</text>
-            </view>
-          </view>
-          <text class="timeline-count">{{ visibleFeeds.length }} 条</text>
-        </view>
-
-        <!-- 视角筛选后为空：保留标题与「0 条」，用提示卡代替空白列表 -->
-        <view v-if="visibleFeeds.length === 0" class="mode-empty">
-          <text class="mode-empty-title">{{ modeEmptyTitle }}</text>
-          <text class="mode-empty-text">{{ modeEmptyText }}</text>
-        </view>
-
-        <view v-else class="months">
-          <view v-for="group in monthGroups" :key="group.key" class="month-group">
-            <view class="month-head">
-              <view class="month-dot" />
-              <text class="month-label">{{ group.label }}</text>
-              <view class="month-line" />
-            </view>
-
-            <view class="month-records">
-              <view v-for="item in group.records" :key="item.id" class="rec" @click="goDetail(item.id)">
-                <view class="rec-head">
-                  <view class="rec-avatar">
-                    <image @error="onMediaError"
-                      v-if="item.creator && item.creator.avatar"
-                      class="rec-avatar-img"
-                      :src="item.creator.avatar"
-                      mode="aspectFill"
-                    />
-                    <text v-else class="rec-avatar-initial">{{ creatorInitial(item) }}</text>
-                  </view>
-                  <view class="rec-who">
-                    <text class="rec-name">{{ (item.creator && item.creator.nickname) || "老师" }}</text>
-                    <text class="rec-time">{{ formatRecordTime(item.date, item.created_at) }}</text>
-                  </view>
-                  <view class="scope" :class="'scope--' + ownerKind(item)">
-                    <view class="scope-dot" />
-                    <text>{{ ownerLabel(item) }}</text>
-                  </view>
-                </view>
-
-                <!-- 获奖见证：仅当本记录是某次获奖的见证时渲染（design D1：见证可空） -->
-                <view v-if="item.badge" class="award" :class="'award--' + badgeKind(item.badge)">
-                  <text class="award-tag">获奖见证</text>
-                  <text class="award-icon">{{ ICON.medal }}</text>
-                  <text class="award-name">{{ item.badge.name }}</text>
-                </view>
-
-                <text v-if="item.content" class="rec-text">{{ item.content }}</text>
-
-                <!-- 照片：≥2 张走 3 列网格换行，不裁切；单张按 4:3 铺满 -->
-                <view
-                  v-if="photoList(item).length"
-                  class="photo-grid"
-                  :class="{ 'photo-grid--single': photoList(item).length === 1 }"
-                >
-                  <view v-for="m in photoList(item)" :key="m.id" class="photo-cell">
-                    <image @error="onMediaError" class="photo-img" :src="m.thumb_url || m.file_url" mode="aspectFill" />
-                  </view>
-                </view>
-
-                <!-- 视频：单独用 <video> 播放，不再当图片渲染 -->
-                <video
-                  v-for="m in videoList(item)"
-                  :key="'v' + m.id"
-                  class="rec-video"
-                  :src="m.file_url"
-                  :poster="m.thumb_url || ''"
-                  controls
-                  object-fit="contain"
-                  @click.stop
-                />
-
-                <view v-if="hiddenPhotoCount(item) > 0" class="rec-more">
-                  <text class="rec-more-icon">{{ ICON.photos }}</text>
-                  <text class="rec-more-text">还有 {{ hiddenPhotoCount(item) }} 张班级照片，切到「看全部」查看</text>
-                </view>
-
-                <view class="rec-actions">
-                  <view class="action-slot">
-                    <view
-                      class="action"
-                      :class="{ 'is-liked': item.is_liked }"
-                      @click.stop="toggleLike(item)"
-                    >
-                      <text class="action-icon">{{ item.is_liked ? ICON.heartFill : ICON.heart }}</text>
-                      <text class="action-label">{{ item.is_liked ? "已点赞" : "点赞" }}</text>
-                    </view>
-                    <view class="action" @click.stop="goDetail(item.id)">
-                      <text class="action-icon">{{ ICON.comment }}</text>
-                      <text class="action-label">{{ item.comments_count > 0 ? item.comments_count + "条评论" : "评论" }}</text>
-                    </view>
-                  </view>
-                  <!-- 源码没有分享能力：按设计审查 P2-6 的落点建议，分享回落到详情页 -->
-                  <view class="action" @click.stop="goDetail(item.id)">
-                    <text class="action-icon">{{ ICON.share }}</text>
-                    <text class="action-label">分享</text>
-                  </view>
-                </view>
-              </view>
-            </view>
-          </view>
-        </view>
-      </view>
-
-      <!-- ===== 加载态：三张骨架卡 ===== -->
       <view v-if="isFirstLoading" class="skeleton-list">
-        <view v-for="i in 3" :key="i" class="skel-card">
+        <DnaCard v-for="item in 3" :key="item" custom-class="skel-card">
           <view class="skel-head">
             <view class="sk skel-avatar" />
             <view class="skel-lines">
-              <view class="sk skel-bar" />
-              <view class="sk skel-bar skel-bar--short" />
+              <view class="sk skel-line" />
+              <view class="sk skel-line skel-line--short" />
             </view>
           </view>
           <view class="sk skel-photo" />
-        </view>
+          <view class="sk skel-action" />
+        </DnaCard>
       </view>
 
-      <!-- ===== 空态：一条记录都没有 ===== -->
-      <view v-if="showEmpty" class="empty-state">
-        <view class="empty-orb">
-          <text class="empty-icon">{{ ICON.leaf }}</text>
-        </view>
-        <text class="empty-title">老师还没有发布成长记录</text>
-        <text class="empty-desc">等老师记录后，这里会显示{{ childInfo.name || "孩子" }}的成长时光</text>
-        <view class="btn-primary" @click="handleRefresh">
-          <text class="btn-icon">{{ ICON.refresh }}</text>
-          <text>刷新看看</text>
-        </view>
-      </view>
+      <DnaStateBlock
+        v-else-if="showError"
+        state="error"
+        title="成长时光加载失败"
+        :description="loadError"
+        :action-text="retrying ? '重试中…' : '重试'"
+        @action="handleRetry"
+      />
 
-      <!-- ===== 错误态：无缓存数据时才替换整页 ===== -->
-      <view v-if="showError" class="error-state">
-        <view class="error-card">
-          <view class="error-orb">
-            <text class="error-icon">{{ ICON.error }}</text>
+      <DnaStateBlock
+        v-else-if="showEmpty"
+        state="empty"
+        title="还没有成长记录"
+        description="老师记录下孩子在园的瞬间后，会出现在这里。"
+        action-text="看看班级相册"
+        @action="goClassAlbum"
+      />
+
+      <template v-else>
+        <view v-if="refreshError" class="refresh-error">
+          <text class="refresh-error-text">{{ refreshError }}</text>
+          <DnaButton type="ghost" size="sm" :block="false" :disabled="retrying" @click="handleRetry">
+            重试
+          </DnaButton>
+        </view>
+
+        <scroll-view scroll-x class="filters-scroll" :show-scrollbar="false">
+          <view class="filters">
+            <button
+              v-for="filter in FILTERS"
+              :key="filter.key"
+              class="filter-chip"
+              :class="{ 'is-active': activeFilter === filter.key }"
+              :aria-pressed="activeFilter === filter.key"
+              @click="setFilter(filter.key)"
+            >
+              {{ filter.label }}
+            </button>
           </view>
-          <text class="error-title">{{ loadError }}</text>
-          <view class="btn-primary" :class="{ 'is-busy': retrying }" @click="handleRetry">
-            <text>{{ retrying ? "重试中…" : "重试" }}</text>
+        </scroll-view>
+
+        <view class="feed">
+          <DnaCard v-for="item in filteredFeeds" :key="item.id" custom-class="record-card">
+            <view class="record-inner" @click="goDetail(item.id)">
+              <view class="record-top">
+                <text class="record-date">{{ recordDateLabel(item) }}</text>
+              </view>
+
+              <view v-if="item.badge" class="award" :class="'award--' + badgeKind(item.badge)">
+                <text class="award-tag">获奖见证</text>
+                <text class="award-name">{{ item.badge.name }}</text>
+              </view>
+
+              <text v-if="item.content" class="record-body">{{ item.content }}</text>
+
+              <view v-if="visiblePhotos(item).length" class="photo-grid">
+                <button
+                  v-for="(media, index) in visiblePhotos(item)"
+                  :key="media.id"
+                  class="photo-tile"
+                  :aria-label="`查看第 ${index + 1} 张照片，共 ${photoList(item).length} 张`"
+                  @click.stop="index === 2 && photoList(item).length > 3 ? openPhotoGrid(item) : openPreview(item, index)"
+                >
+                  <image
+                    class="photo-img"
+                    :src="media.thumb_url || media.file_url"
+                    mode="aspectFill"
+                    @error="onMediaError"
+                  />
+                  <view v-if="index === 2 && photoList(item).length > 3" class="photo-more-mask">
+                    <text class="photo-more-text">+{{ photoList(item).length - 3 }}</text>
+                  </view>
+                </button>
+              </view>
+
+              <video
+                v-for="media in videoList(item)"
+                :key="media.id"
+                class="record-video"
+                :src="media.file_url"
+                :poster="media.thumb_url || ''"
+                controls
+                object-fit="contain"
+                @click.stop
+              />
+
+              <view class="record-foot">
+                <view class="author">
+                  <view class="author-avatar">
+                    <image
+                      v-if="item.creator?.avatar"
+                      class="author-avatar-img"
+                      :src="item.creator.avatar"
+                      mode="aspectFill"
+                      @error="onMediaError"
+                    />
+                    <text v-else class="author-avatar-text">{{ creatorInitial(item) }}</text>
+                  </view>
+                  <text class="author-meta">{{ recordByline(item) }}</text>
+                </view>
+                <view class="actions">
+                  <button class="comment-btn" @click.stop="goDetail(item.id)">{{ commentLabel(item) }}</button>
+                  <button
+                    class="like-btn"
+                    :class="{ 'is-liked': item.is_liked, 'is-pending': likePending.has(item.id) }"
+                    :aria-pressed="item.is_liked"
+                    :aria-busy="likePending.has(item.id)"
+                    :disabled="likePending.has(item.id)"
+                    @click.stop="toggleLike(item)"
+                  >
+                    <text class="like-heart">{{ item.is_liked ? "♥" : "♡" }}</text>
+                    <text class="like-label">{{ item.is_liked ? "已点赞" : "点赞" }}</text>
+                  </button>
+                </view>
+              </view>
+            </view>
+          </DnaCard>
+
+          <view v-if="filteredFeeds.length === 0" class="filter-empty">
+            <text class="filter-empty-title">这个筛选下还没有记录</text>
+            <text class="filter-empty-text">换个筛选，或上拉加载更多</text>
           </view>
         </view>
-      </view>
 
-      <!-- 原生 custom-tab-bar 固定覆盖在底部，这里留出等高占位 + 安全区 -->
-      <view class="tabbar-space" />
-    </scroll-view>
-  </PageShell>
+        <button
+          v-if="hasMore || loadingMore || loadMoreError"
+          class="feed-footer"
+          :disabled="loadingMore"
+          :aria-busy="loadingMore"
+          @click="loadMore"
+        >
+          {{ loadingMore ? "加载中…" : loadMoreError || "上拉加载更多" }}
+        </button>
+        <text v-else class="feed-end">已经到底了</text>
+      </template>
+    </template>
+
+    <view v-if="photoGrid.open" class="sheet-layer">
+      <view class="sheet-scrim" @click="closePhotoGrid" />
+      <view class="sheet photo-grid-sheet" role="dialog" aria-modal="true" aria-label="全部照片">
+        <view class="sheet-handle" />
+        <view class="sheet-heading">
+          <text class="sheet-title">全部照片 · {{ photoGridItems.length }} 张</text>
+          <button class="sheet-close" aria-label="关闭" @click="closePhotoGrid">×</button>
+        </view>
+        <view class="photo-grid sheet-photo-grid">
+          <button
+            v-for="(media, index) in photoGridItems"
+            :key="media.id"
+            class="photo-tile"
+            :aria-label="`查看第 ${index + 1} 张照片，共 ${photoGridItems.length} 张`"
+            @click="openPreviewFromGrid(index)"
+          >
+            <image
+              class="photo-img"
+              :src="media.thumb_url || media.file_url"
+              mode="aspectFill"
+              @error="onMediaError"
+            />
+          </button>
+        </view>
+      </view>
+    </view>
+
+    <view v-if="preview.open" class="sheet-layer">
+      <view class="sheet-scrim" @click="closePreview" />
+      <view class="sheet photo-sheet" role="dialog" aria-modal="true" aria-label="照片查看">
+        <view class="sheet-handle" />
+        <view class="sheet-heading">
+          <text class="sheet-title">照片</text>
+          <button class="sheet-close" aria-label="关闭" @click="closePreview">×</button>
+        </view>
+        <view class="viewer-frame">
+          <image
+            v-if="previewCurrent"
+            class="viewer-image"
+            :src="previewCurrent.file_url || previewCurrent.thumb_url"
+            mode="aspectFit"
+            @error="onMediaError"
+          />
+        </view>
+        <view class="viewer-nav">
+          <button class="viewer-arrow" aria-label="上一张" @click="stepPreview(-1)">‹</button>
+          <text class="viewer-count">照片 {{ preview.index + 1 }} / {{ previewItems.length }}</text>
+          <button class="viewer-arrow" aria-label="下一张" @click="stepPreview(1)">›</button>
+        </view>
+        <text class="viewer-caption">{{ previewCaption }}</text>
+      </view>
+    </view>
+  </DnaPage>
 </template>
 
 <style scoped lang="scss">
-// ============================================================
-// 成长时光 · 暖橙时间轴上的成长流
-// 冷雾白底；暖色只留在孩子卡与「已点赞」上。
-// ============================================================
-
-// scroll-view 自己占满视口，底部留白放在内容里（容器 padding 会裁掉最后一张卡）
-.feed-scroll {
-  height: 100vh;
-  box-sizing: border-box;
-}
-
-.tabbar-space {
-  height: calc(140rpx + env(safe-area-inset-bottom));
-}
-
-// ---- 未开通 ----------------------------------------------------
-.locked-state {
-  flex: 1;
+.page-head {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: $spacing-sm;
-  padding: $spacing-3xl $spacing-xl;
-}
-
-.locked-title {
-  font-size: $typography-font-size-lg;
-  font-weight: $typography-font-weight-semibold;
-  color: $color-text-primary;
-}
-
-.locked-desc {
-  font-size: $typography-font-size-sm;
-  color: $color-text-muted;
-  text-align: center;
-  line-height: 1.6;
-}
-
-// ---- 孩子卡 ----------------------------------------------------
-.child-card {
-  margin-top: $spacing-lg;
-  padding: $spacing-xl;
-  // 与首页 hero / 接送凭证 / 我的身份卡统一为 2xl，避免四个页头四种圆角
-  border-radius: $border-radius-2xl;
-  background: $gradient-brand-soft;
-  box-shadow: $shadow-sm;
-}
-
-.child-top {
-  display: flex;
-  align-items: center;
-  gap: $spacing-lg;
-}
-
-// 白底圆头像压在暖色卡上，是设计稿里唯一的「实心白块」
-.child-avatar {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: $component-avatar-md;
-  height: $component-avatar-md;
-  overflow: hidden;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
-}
-
-.child-avatar-img {
-  width: 100%;
-  height: 100%;
-}
-
-.child-avatar-initial {
-  color: $color-brand-primary-dark;
-  font-size: $typography-font-size-3xl;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1;
-}
-
-.child-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.child-name {
-  display: block;
-  color: $color-text-primary;
-  font-size: $typography-font-size-3xl;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.3;
-}
-
-.child-class {
-  display: block;
-  margin-top: 4rpx;
-  color: $color-text-body;
-  font-size: $typography-font-size-sm;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.4;
-}
-
-.export-btn {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: $spacing-xs;
-  min-height: 60rpx;
-  padding: 0 20rpx;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
-  color: $color-text-body;
-  box-shadow: $shadow-sm;
-  transition: transform $animation-duration-fast $animation-easing-default;
-
-  &:active {
-    transform: scale(0.96);
-  }
-}
-
-.export-btn.is-locked {
-  background: $color-border-subtle;
-  color: $color-text-hint;
-  box-shadow: none;
-  pointer-events: none;
-}
-
-.export-icon {
-  font-family: remixicon;
-  font-size: $typography-font-size-base;
-  line-height: 1;
-  color: $color-brand-primary-dark;
-}
-
-.export-btn.is-locked .export-icon {
-  color: $color-text-hint;
-}
-
-.export-label {
-  font-size: $typography-font-size-xs;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.2;
-}
-
-// 四项统计放在白色面板里，让孩子的名字与数字各自有落点
-.child-stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin-top: $spacing-xl;
-  padding: 20rpx 0;
-  border-radius: $border-radius-lg;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
-}
-
-.stat {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4rpx;
-  min-width: 0;
-  min-height: 88rpx;
-  padding: 0 $spacing-xs;
-  text-align: center;
-
-  & + & {
-    border-left: 1rpx solid $color-border-subtle;
-  }
-}
-
-.stat-value {
-  color: $color-text-primary;
-  font-size: $typography-font-size-2xl;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.15;
-}
-
-.stat-value.is-dash {
-  color: $color-text-muted;
-}
-
-.stat-label {
-  color: $color-text-muted;
-  font-size: $typography-font-size-xs;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.3;
-}
-
-.stat-skel {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: $spacing-xs;
-}
-
-.stat-skel-bar {
-  width: 56rpx;
-  height: 24rpx;
-  border-radius: $border-radius-full;
-}
-
-.stat-skel-bar--short {
-  width: 72rpx;
-  height: 12rpx;
-}
-
-// ---- 加载呼吸 --------------------------------------------------
-.sk {
-  background: $color-border-subtle;
-  animation: sk-breathe 1.8s $animation-easing-default infinite;
-}
-
-.sk-bar {
-  width: 128rpx;
-  height: 18rpx;
-  border-radius: $border-radius-full;
-}
-
-.sk-bar--short {
-  width: 208rpx;
-  height: 16rpx;
-}
-
-// ---- 视角切换 --------------------------------------------------
-.view-switch {
-  margin-top: $spacing-lg;
-}
-
-.seg {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: $spacing-xs;
-  padding: $spacing-xs;
-  border: 1rpx solid $color-border-subtle;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
-}
-
-.seg.is-locked {
-  background: $color-border-subtle;
-  border-color: $color-border-subtle;
-  pointer-events: none;
-}
-
-.seg-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2rpx;
-  min-width: 0;
-  min-height: 104rpx;
-  padding: $spacing-sm $spacing-xs;
-  border: 1rpx solid $color-bg-card;
-  border-radius: $border-radius-full;
-  text-align: center;
-  transition: transform $animation-duration-fast $animation-easing-default;
-
-  &:active {
-    transform: scale(0.985);
-  }
-}
-
-.seg-btn.is-active {
-  border-color: $color-brand-primary-dark;
-  background: $color-brand-primary-bg;
-  box-shadow: $shadow-sm;
-}
-
-.seg.is-locked .seg-btn,
-.seg.is-locked .seg-btn.is-active {
-  background: $color-border-subtle;
-  border-color: $color-border-subtle;
-  box-shadow: none;
-}
-
-.seg-label {
-  color: $color-text-body;
-  font-size: $typography-font-size-base;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.4;
-}
-
-.seg-btn.is-active .seg-label {
-  color: $color-text-primary;
-}
-
-.seg-meta {
-  color: $color-text-muted;
-  font-size: $typography-font-size-xs;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.4;
-}
-
-// P2-3：说明性正文 11px → 13px（$typography-font-size-base），390px 视口下可读
-.seg-hint {
-  display: block;
-  margin: $spacing-sm $spacing-xs 0;
-  color: $color-text-muted;
-  font-size: $typography-font-size-base;
-  line-height: 1.6;
-}
-
-// ---- 时光轴 ----------------------------------------------------
-.timeline {
-  margin-top: $spacing-xl;
-}
-
-.timeline-head {
-  display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: $spacing-md;
+  padding: $spacing-xs 0 $spacing-2xl;
 }
 
-.timeline-title-wrap {
-  display: flex;
-  align-items: center;
-  gap: $spacing-md;
+.head-text {
+  flex: 1 1 auto;
   min-width: 0;
 }
 
-.timeline-title {
-  color: $color-text-primary;
-  font-size: $typography-font-size-xl;
+.head-over {
+  display: block;
+  margin-bottom: $spacing-xs;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-semibold;
+  line-height: 1.4;
+}
+
+.page-title {
+  display: block;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h1;
+  font-weight: $typography-font-weight-normal;
   line-height: 1.35;
 }
 
-.year-pill {
-  flex: none;
-  display: inline-flex;
+.head-actions {
+  display: flex;
   align-items: center;
-  height: 40rpx;
-  padding: 0 $spacing-xs;
-  border: 1rpx solid $color-border-subtle;
-  border-radius: $border-radius-full;
-  background: $color-bg-page;
-  color: $color-text-muted;
-  font-size: $typography-font-size-xs;
+  gap: $spacing-sm;
+  flex: none;
+}
+
+.album-link {
+  height: $component-input-height;
+  margin: 0;
+  padding: 0 $spacing-sm;
+  border: 0;
+  border-bottom: 1rpx solid $color-identity-dna-hair-strong;
+  border-radius: 0;
+  background: transparent;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
   line-height: 1;
 }
 
-.timeline-count {
-  flex: none;
-  color: $color-text-muted;
-  font-size: $typography-font-size-sm;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.4;
+.album-link::after,
+.icon-btn::after,
+.filter-chip::after,
+.photo-tile::after,
+.comment-btn::after,
+.like-btn::after,
+.feed-footer::after,
+.sheet-close::after,
+.viewer-arrow::after {
+  border: 0;
 }
 
-.months {
-  margin-top: $spacing-md;
+.album-link[disabled],
+.icon-btn[disabled] {
+  opacity: 0.55;
 }
 
-.month-group + .month-group {
-  margin-top: $spacing-xl;
-}
-
-.month-head {
-  display: flex;
-  align-items: center;
-  gap: $spacing-md;
-  margin-bottom: $spacing-md;
-}
-
-.month-dot {
-  flex: none;
-  width: 12rpx;
-  height: 12rpx;
-  border-radius: $border-radius-full;
-  background: $color-text-muted;
-}
-
-.month-label {
-  color: $color-text-body;
-  font-size: $typography-font-size-sm;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.4;
-}
-
-.month-line {
-  flex: 1;
-  height: 1rpx;
-  border-radius: $border-radius-full;
-  background: $color-border-subtle;
-}
-
-.month-records {
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-lg;
-}
-
-// ---- 记录卡 ----------------------------------------------------
-.rec {
-  padding: $spacing-xl;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
-  transition: transform $animation-duration-fast $animation-easing-default;
-
-  &:active {
-    transform: scale(0.995);
-  }
-}
-
-.rec-head {
-  display: flex;
-  align-items: center;
-  gap: $spacing-md;
-}
-
-.rec-avatar {
-  flex: none;
+.icon-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: $component-avatar-sm;
-  height: $component-avatar-sm;
-  overflow: hidden;
+  width: $component-input-height;
+  height: $component-input-height;
+  margin: 0;
+  padding: 0;
+  border: 1rpx solid $color-identity-dna-hair;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
+  background: $color-identity-dna-card-soft;
+  color: $color-identity-dna-pine;
 }
 
-.rec-avatar-img {
-  width: 100%;
-  height: 100%;
-}
-
-.rec-avatar-initial {
-  color: $color-text-body;
-  font-size: $typography-font-size-md;
-  font-weight: $typography-font-weight-semibold;
+.album-glyph {
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h2;
+  font-weight: $typography-font-weight-normal;
   line-height: 1;
 }
 
-.rec-who {
-  flex: 1;
+.filters-scroll {
+  width: 100%;
+  margin-bottom: $spacing-lg;
+  white-space: nowrap;
+}
+
+.filters {
+  display: flex;
+  gap: $spacing-sm;
+  padding-bottom: $spacing-sm;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: calc(#{$spacing-2xl} + #{$spacing-lg});
+  margin: 0;
+  padding: 0 $spacing-lg;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-pine-soft;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-medium;
+  line-height: 1;
+}
+
+.filter-chip.is-active {
+  border-color: $color-identity-dna-pine;
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-bone;
+}
+
+.feed {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-xl;
+}
+
+.record-card {
+  overflow: hidden;
+}
+
+.record-inner {
   min-width: 0;
 }
 
-.rec-name {
+.record-date {
   display: block;
-  color: $color-text-primary;
-  font-size: $typography-font-size-md;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-semibold;
-  line-height: 1.35;
+  line-height: 1.4;
 }
 
-.rec-time {
-  display: block;
-  margin-top: 2rpx;
-  color: $color-text-muted;
-  font-size: $typography-font-size-xs;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.35;
-}
-
-// 归属胶囊：左侧小圆点承担色相，文字统一用正文色保证对比度
-.scope {
-  flex: none;
-  max-width: 48%;
-  display: inline-flex;
-  align-items: center;
-  gap: $spacing-xs;
-  padding: $spacing-xs $spacing-md;
-  border-radius: $border-radius-full;
-  font-size: $typography-font-size-xs;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.2;
-}
-
-.scope-dot {
-  flex: none;
-  width: 10rpx;
-  height: 10rpx;
-  border-radius: $border-radius-full;
-  background: $color-text-hint;
-}
-
-.scope--individual {
-  background: $color-brand-primary-bg;
-
-  .scope-dot {
-    background: $color-brand-primary;
-  }
-}
-
-.scope--personal {
-  background: $color-semantic-success-bg;
-
-  .scope-dot {
-    background: $color-semantic-success;
-  }
-}
-
-.scope--collective {
-  background: $color-semantic-info-bg;
-
-  .scope-dot {
-    background: $color-semantic-info;
-  }
-}
-
-.scope--plain,
-.scope--other {
-  background: $color-bg-page;
-}
-
-.scope--other {
-  .scope-dot {
-    background: $color-text-hint;
-  }
-}
-
-// ---- 获奖见证 --------------------------------------------------
 .award {
   display: flex;
   align-items: center;
   gap: $spacing-sm;
-  min-height: 68rpx;
   margin-top: $spacing-md;
-  padding: 10rpx $spacing-md;
-  border-radius: $border-radius-lg;
+  padding: $spacing-sm $spacing-lg;
+  border-radius: $border-radius-xl;
+  background: $color-identity-dna-marigold-soft;
+}
 
-  &--warning {
-    background: $color-semantic-warning-bg;
-
-    .award-icon {
-      color: $color-semantic-warning;
-    }
-  }
-
-  &--info {
-    background: $color-semantic-info-bg;
-
-    .award-icon {
-      color: $color-semantic-info;
-    }
-  }
+.award--info {
+  background: $color-identity-dna-blue-soft;
 }
 
 .award-tag {
   flex: none;
-  display: inline-flex;
-  align-items: center;
-  height: 40rpx;
-  padding: 0 $spacing-sm;
+  padding: $spacing-xs $spacing-sm;
   border-radius: $border-radius-full;
-  background: $color-bg-card;
-  color: $color-text-body;
-  font-size: $typography-font-size-xs;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1;
-}
-
-.award-icon {
-  flex: none;
-  font-family: remixicon;
-  font-size: $typography-font-size-xl;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-pine-soft;
+  font-size: $typography-font-size-caption;
   line-height: 1;
 }
 
 .award-name {
   min-width: 0;
-  color: $color-text-primary;
-  font-size: $typography-font-size-sm;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
-// ---- 正文 ------------------------------------------------------
-.rec-text {
-  display: -webkit-box;
+.record-body {
+  display: block;
   margin-top: $spacing-md;
-  overflow: hidden;
-  color: $color-text-body;
-  font-size: $typography-font-size-md;
-  line-height: 1.7;
-  overflow-wrap: break-word;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
+  color: $color-identity-dna-pine-soft;
+  font-size: $typography-font-size-lg;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
-// ---- 照片网格 --------------------------------------------------
 .photo-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1152,22 +825,16 @@ onPullDownRefresh(loadData)
   margin-top: $spacing-lg;
 }
 
-.photo-grid--single {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-// aspect-ratio 小程序不支持：用 padding-top 撑正方形，图片绝对定位铺满
-.photo-cell {
+.photo-tile {
   position: relative;
   width: 100%;
+  margin: 0;
+  padding: 0;
   padding-top: 100%;
   overflow: hidden;
-  border-radius: $border-radius-lg;
-  background: $color-bg-page;
-}
-
-.photo-grid--single .photo-cell {
-  padding-top: 75%;
+  border: 1rpx solid $color-identity-dna-hair-soft;
+  border-radius: $border-radius-xl;
+  background: $color-identity-dna-bone-cool;
 }
 
 .photo-img {
@@ -1180,107 +847,211 @@ onPullDownRefresh(loadData)
   height: 100%;
 }
 
-.rec-video {
-  width: 100%;
-  height: 360rpx;
-  margin-top: $spacing-lg;
-  border-radius: $border-radius-lg;
-  background: $color-text-primary;
-}
-
-// P2-3：隐藏照片提示 11px → 13px
-.rec-more {
+.photo-more-mask {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
-  align-items: flex-start;
-  gap: $spacing-sm;
-  margin-top: $spacing-md;
-  padding: $spacing-sm $spacing-md;
-  border-radius: $border-radius-lg;
-  background: $color-bg-page;
+  align-items: center;
+  justify-content: center;
+  background: $color-identity-dna-pine;
 }
 
-.rec-more-icon {
-  flex: none;
-  margin-top: 2rpx;
-  color: $color-text-hint;
-  font-family: remixicon;
-  font-size: $typography-font-size-sm;
+.photo-more-text {
+  color: $color-identity-dna-bone;
+  font-size: $typography-font-size-lg;
+  font-weight: $typography-font-weight-semibold;
   line-height: 1;
 }
 
-.rec-more-text {
+.record-video {
+  width: 100%;
+  height: $spacing-7xl;
+  margin-top: $spacing-lg;
+  border-radius: $border-radius-xl;
+  background: $color-identity-dna-pine;
+}
+
+.record-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-md;
+  min-height: $component-input-height;
+  margin-top: $spacing-lg;
+  padding-top: $spacing-md;
+  border-top: 1rpx solid $color-identity-dna-hair-soft;
+}
+
+.author {
+  display: flex;
+  align-items: center;
+  gap: $spacing-sm;
   min-width: 0;
-  color: $color-text-muted;
+}
+
+.author-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: $spacing-2xl;
+  height: $spacing-2xl;
+  overflow: hidden;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-sage-pale;
+}
+
+.author-avatar-img {
+  width: 100%;
+  height: 100%;
+}
+
+.author-avatar-text {
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-caption;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1;
+}
+
+.author-meta {
+  min-width: 0;
+  overflow: hidden;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-sm;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: $spacing-xs;
+  flex: none;
+}
+
+.comment-btn,
+.like-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: $spacing-xs;
+  min-height: $component-input-height;
+  margin: 0;
+  padding: 0 $spacing-sm;
+  border: 0;
+  border-radius: $border-radius-full;
+  background: transparent;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-sm;
+  font-weight: $typography-font-weight-medium;
+  line-height: 1;
+}
+
+.like-btn.is-liked {
+  color: $color-identity-dna-terracotta-text;
+}
+
+.like-btn.is-pending {
+  opacity: 0.55;
+}
+
+.like-heart {
+  font-size: $typography-font-size-2xl;
+  line-height: 1;
+}
+
+.filter-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: $spacing-sm;
+  padding: $spacing-2xl;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: $border-radius-dna-card;
+  background: $color-identity-dna-card;
+  text-align: center;
+}
+
+.filter-empty-title {
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-xl;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.4;
+}
+
+.filter-empty-text {
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-base;
+  line-height: 1.6;
+}
+
+.feed-footer,
+.feed-end {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: $component-input-height;
+  margin-top: $spacing-md;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-base;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.feed-footer[disabled] {
+  opacity: 0.55;
+}
+
+.refresh-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-md;
+  margin-bottom: $spacing-lg;
+  padding: $spacing-sm $spacing-lg;
+  border-radius: $border-radius-xl;
+  background: $color-identity-dna-orange-soft;
+}
+
+.refresh-error-text {
+  min-width: 0;
+  color: $color-identity-dna-orange-text;
   font-size: $typography-font-size-base;
   line-height: 1.5;
 }
 
-// ---- 互动栏 ----------------------------------------------------
-.rec-actions {
+.state-wrap {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-top: $spacing-lg;
-  padding-top: $spacing-xs;
-  border-top: 1rpx solid $color-border-subtle;
+  justify-content: center;
+  min-height: 60vh;
 }
 
-.action-slot {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
-.action {
-  display: inline-flex;
-  align-items: center;
-  gap: $spacing-xs;
-  min-height: 88rpx;
-  padding: 0 $spacing-xs;
-  border-radius: $border-radius-full;
-  color: $color-text-muted;
-  font-size: $typography-font-size-sm;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.2;
-  transition: transform $animation-duration-fast $animation-easing-default;
-
-  &:active {
-    transform: scale(0.96);
-  }
-}
-
-.action.is-liked {
-  background: $color-brand-primary-bg;
-
-  .action-icon,
-  .action-label {
-    color: $color-brand-primary-dark;
-  }
-}
-
-.action-icon {
-  font-family: remixicon;
-  font-size: $typography-font-size-xl;
-  line-height: 1;
-}
-
-.action-label {
-  white-space: nowrap;
-}
-
-// ---- 骨架卡 ----------------------------------------------------
 .skeleton-list {
   display: flex;
   flex-direction: column;
   gap: $spacing-lg;
-  margin-top: $spacing-xl;
 }
 
-.skel-card {
-  padding: $spacing-xl;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
+.sk {
+  display: block;
+  background: $color-identity-dna-skeleton;
+}
+
+.sk-overline {
+  width: 40%;
+  height: $spacing-lg;
+  margin-bottom: $spacing-sm;
+  border-radius: $border-radius-full;
 }
 
 .skel-head {
@@ -1291,183 +1062,200 @@ onPullDownRefresh(loadData)
 
 .skel-avatar {
   flex: none;
-  width: $component-avatar-sm;
-  height: $component-avatar-sm;
+  width: $spacing-2xl;
+  height: $spacing-2xl;
   border-radius: $border-radius-full;
 }
 
 .skel-lines {
-  flex: 1;
-  min-width: 0;
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: $spacing-sm;
+  min-width: 0;
 }
 
-.skel-bar {
-  width: 128rpx;
-  height: 18rpx;
+.skel-line {
+  width: 72%;
+  height: $spacing-lg;
+  border-radius: $border-radius-full;
 }
 
-.skel-bar--short {
-  width: 208rpx;
-  height: 16rpx;
+.skel-line--short {
+  width: 46%;
+  height: $spacing-md;
 }
 
 .skel-photo {
-  height: 192rpx;
-  margin-top: $spacing-lg;
-  border-radius: $border-radius-lg;
-}
-
-@keyframes sk-breathe {
-  0%,
-  100% {
-    opacity: 0.45;
-  }
-  50% {
-    opacity: 0.95;
-  }
-}
-
-// ---- 空态 / 错误态 ---------------------------------------------
-.empty-state,
-.error-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 84rpx $spacing-xl $spacing-xl;
-  text-align: center;
-}
-
-.empty-orb {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 192rpx;
-  height: 192rpx;
-  margin-bottom: $spacing-xl;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
-}
-
-.empty-icon {
-  font-family: remixicon;
-  font-size: 72rpx;
-  line-height: 1;
-}
-
-.empty-title,
-.error-title {
-  color: $color-text-primary;
-  font-size: $typography-font-size-lg;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.4;
-}
-
-.empty-desc {
-  max-width: 560rpx;
-  margin-top: $spacing-sm;
-  color: $color-text-muted;
-  font-size: $typography-font-size-base;
-  line-height: 1.7;
-}
-
-.error-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
   width: 100%;
-  padding: 56rpx $spacing-xl;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-md;
+  height: $spacing-7xl;
+  margin-top: $spacing-lg;
+  border-radius: $border-radius-xl;
 }
 
-.error-orb {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 96rpx;
-  height: 96rpx;
-  margin-bottom: $spacing-lg;
+.skel-action {
+  width: 40%;
+  height: $spacing-lg;
+  margin-top: $spacing-lg;
   border-radius: $border-radius-full;
-  background: $color-semantic-danger-bg;
-  color: $color-semantic-danger;
 }
 
-.error-icon {
-  font-family: remixicon;
-  font-size: $typography-font-size-3xl;
-  line-height: 1;
-}
-
-// ---- 视角筛选为空的提示卡 --------------------------------------
-.mode-empty {
+.sheet-layer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 100;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: $spacing-sm;
-  margin-top: $spacing-md;
-  padding: 64rpx $spacing-xl;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
-  text-align: center;
+  align-items: flex-end;
+  justify-content: center;
 }
 
-.mode-empty-title {
-  color: $color-text-primary;
-  font-size: $typography-font-size-lg;
-  font-weight: $typography-font-weight-semibold;
+.sheet-scrim {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: $color-identity-dna-pine;
+  opacity: 0.55;
+}
+
+.sheet {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 430px;
+  max-height: 86vh;
+  padding: $spacing-md $spacing-xl calc(#{$spacing-lg} + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  border-radius: $border-radius-dna-lg $border-radius-dna-lg 0 0;
+  background: $color-identity-dna-card;
+  animation: sheet-in $animation-duration-base $animation-easing-default;
+}
+
+.sheet-handle {
+  width: $spacing-2xl;
+  height: $spacing-xs;
+  margin: 0 auto $spacing-md;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-hair-strong;
+}
+
+.sheet-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-md;
+  margin-bottom: $spacing-md;
+}
+
+.sheet-title {
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h2;
+  font-weight: $typography-font-weight-normal;
   line-height: 1.4;
 }
 
-.mode-empty-text {
-  max-width: 560rpx;
-  color: $color-text-muted;
-  font-size: $typography-font-size-base;
-  line-height: 1.7;
-}
-
-// ---- 主按钮 ----------------------------------------------------
-.btn-primary {
-  display: inline-flex;
+.sheet-close {
+  display: flex;
   align-items: center;
   justify-content: center;
-  gap: $spacing-xs;
-  min-height: $component-input-height;
-  margin-top: $spacing-xl;
-  padding: 0 44rpx;
+  flex: none;
+  width: $component-input-height;
+  height: $component-input-height;
+  margin: 0;
+  padding: 0;
+  border: 0;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
-  color: $color-text-on-accent;
-  font-size: $typography-font-size-base;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.2;
-  box-shadow: $shadow-md;
-
-  &:active {
-    transform: scale(0.97);
-    box-shadow: $shadow-sm;
-  }
-}
-
-.btn-icon {
-  font-family: remixicon;
-  font-size: $typography-font-size-md;
+  background: transparent;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-2xl;
+  font-weight: $typography-font-weight-normal;
   line-height: 1;
 }
 
-.btn-primary.is-busy {
-  opacity: 0.82;
+.sheet-photo-grid {
+  margin-top: 0;
+}
+
+.viewer-frame {
+  position: relative;
+  width: 100%;
+  padding-top: 75%;
+  overflow: hidden;
+  border: 1rpx solid $color-identity-dna-hair-soft;
+  border-radius: $border-radius-xl;
+  background: $color-identity-dna-bone-cool;
+}
+
+.viewer-image {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.viewer-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-md;
+  margin-top: $spacing-md;
+}
+
+.viewer-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: $component-input-height;
+  height: $component-input-height;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-bone-cool;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-display2;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1;
+}
+
+.viewer-count {
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-sm;
+  line-height: 1.5;
+}
+
+.viewer-caption {
+  display: block;
+  margin-top: $spacing-xs;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-2xl;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.4;
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY($spacing-lg);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sk {
+  .sheet {
     animation: none;
-    opacity: 0.7;
   }
 }
 </style>
