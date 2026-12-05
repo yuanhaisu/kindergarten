@@ -562,7 +562,7 @@ test("首次加载失败显示 DNA 错误态，重试成功后恢复孩子、任
   assert.match(failedHtml, /首页数据加载失败/)
   assert.match(failedHtml, /网络开小差了，请稍后重试。/)
   assert.match(failedHtml, /重试/)
-  assert.doesNotMatch(failedHtml, /sk-card|feed-skeleton|task-card|feed-list|收集十片叶子/)
+  assert.doesNotMatch(failedHtml, /sk-card|child-card|feed-skeleton|task-card|feed-list|收集十片叶子/)
 
   await harness.api.handleRetry()
   const recoveredHtml = await harness.render()

@@ -505,7 +505,7 @@ onPullDownRefresh(() => loadHome())
         <view class="sk sk-note" />
       </DnaCard>
 
-      <DnaCard v-else variant="soft" custom-class="child-card">
+      <DnaCard v-else-if="!loadError" variant="soft" custom-class="child-card">
         <view class="child-row">
           <view class="child-avatar">
             <image
