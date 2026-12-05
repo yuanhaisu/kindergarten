@@ -163,7 +163,7 @@ test("任务列表真实 SFC 渲染进行中与已结束分组时不触发 pagee
   assert.match(html, /上周记录/)
   assert.doesNotMatch(html, /旧版语音任务/)
   assert.doesNotMatch(html, /skeleton-card/)
-  assert.deepEqual(requests, [{ student_id: 7, page: 1, page_size: 50, scope: "all" }])
+  assert.deepEqual(requests, [{ student_id: 7, page: 1, page_size: 50, scope: "all", record_only: true }])
 })
 
 test("空任务列表渲染空态且不触发 pageerror", async (t) => {

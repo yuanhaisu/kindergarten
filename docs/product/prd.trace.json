@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-04",
+  "generatedAt": "2026-12-05",
   "idScheme": {
     "page": "manifest page.id (P-xx)",
     "interaction": "I-<page-slug>-<NN>",
@@ -2480,20 +2480,20 @@
           "id": "I-10-tasks-detail-01",
           "action": "任务详情",
           "api": [
-            "GET /teacher/tasks/:id"
+            "GET /teacher/tasks/:id/detail"
           ],
           "status": "mapped",
-          "note": "已有",
+          "note": "单 RR 快照已接通",
           "ac": []
         },
         {
           "id": "I-10-tasks-detail-02",
           "action": "统计",
           "api": [
-            "GET /teacher/tasks/:id/stats"
+            "GET /teacher/tasks/:id/detail"
           ],
           "status": "mapped",
-          "note": "C5-T5 后端已有；撤回排除且计入未提交；T6b review fix 补编辑历史",
+          "note": "与任务/队列同快照",
           "ac": []
         },
         {
@@ -2510,10 +2510,10 @@
           "id": "I-10-tasks-detail-04",
           "action": "待回应/已回应",
           "api": [
-            "GET /teacher/tasks/:id/checkins"
+            "GET /teacher/tasks/:id/detail"
           ],
           "status": "mapped",
-          "note": "T6b 同时拉全部记录并本地分待回应/已回应/撤回痕迹；撤回不进当前队列",
+          "note": "T6b 已实现；撤回不进当前队列",
           "ac": []
         },
         {
@@ -2528,22 +2528,20 @@
         },
         {
           "id": "I-10-tasks-detail-06",
-          "action": "批量回应",
+          "action": "Out of Scope",
           "api": [
             "POST /teacher/tasks/:id/checkins/batch-response"
           ],
           "status": "mapped",
-          "note": "已有",
+          "note": "#277 排除；不进 v1",
           "ac": []
         },
         {
           "id": "I-10-tasks-detail-07",
           "action": "标记已阅",
-          "api": [
-            "POST /teacher/tasks/:id/checkins/:checkin_id/read"
-          ],
-          "status": "mapped",
-          "note": "与设计口径冲突（已决定按设计）",
+          "api": [],
+          "status": "gap",
+          "note": "#277 排除；生产页无入口",
           "ac": []
         },
         {
@@ -2591,7 +2589,6 @@
           "AC2",
           "AC3",
           "AC4",
-          "AC5",
           "AC6",
           "AC7",
           "AC8",
@@ -2651,7 +2648,7 @@
             "POST /teacher/tasks"
           ],
           "status": "mapped",
-          "note": "T6b 只发送记录型固定字段",
+          "note": "已发送记录型固定字段与补交开关",
           "ac": [
             "AC5"
           ]
@@ -2663,7 +2660,7 @@
             "PUT /teacher/tasks/:id"
           ],
           "status": "mapped",
-          "note": "T6b 按锁定字段收窄请求体",
+          "note": "按锁定字段收窄请求体，始终发送补交开关",
           "ac": [
             "AC6"
           ]
@@ -2692,20 +2689,20 @@
           "id": "I-10a-tasks-create-05",
           "action": "任务详情",
           "api": [
-            "GET /teacher/tasks/:id"
+            "GET /teacher/tasks/:id/detail"
           ],
           "status": "mapped",
-          "note": "已有",
+          "note": "单 RR 快照已接通",
           "ac": []
         },
         {
           "id": "I-10a-tasks-create-06",
           "action": "提交历史",
           "api": [
-            "GET /teacher/tasks/:id/stats"
+            "GET /teacher/tasks/:id/detail"
           ],
           "status": "mapped",
-          "note": "T6b 已接通",
+          "note": "已接通",
           "ac": []
         }
       ],

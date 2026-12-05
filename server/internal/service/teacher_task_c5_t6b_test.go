@@ -406,3 +406,75 @@ func TestTeacherTaskC5T6BPriorResponseFlagRequiresActualResponse(t *testing.T) {
 	item = afterResponse["list"].([]map[string]any)[0]
 	assert.Equal(t, true, item["has_previous_response"], "旧回应已移出最近三条摘要后仍必须保留真实历史标志")
 }
+
+func TestTeacherTaskC5T6BCombinedDetailSnapshot(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+	task := f.createTeacherTask(t, 0, nil, -1, 3)
+	out, err := f.svcP.CheckinTask(ctx, f.pc, task.ID, "并发撤回前提交", 0)
+	require.NoError(t, err)
+	checkinID := out["id"].(uint64)
+
+	atStats := make(chan struct{})
+	release := make(chan struct{})
+	released := false
+	defer func() {
+		if !released {
+			close(release)
+		}
+	}()
+	var once sync.Once
+	const callbackName = "test:c5_t6b_pause_combined_detail_stats"
+	require.NoError(t, f.db.Callback().Query().After("gorm:query").Register(callbackName, func(tx *gorm.DB) {
+		sql := tx.Statement.SQL.String()
+		if tx.Statement.Table == "task_check_ins" && strings.Contains(sql, "count(*)") &&
+			strings.Contains(sql, "FROM `task_check_ins` WHERE task_id = ?") {
+			once.Do(func() {
+				close(atStats)
+				<-release
+			})
+		}
+	}))
+	t.Cleanup(func() { _ = f.db.Callback().Query().Remove(callbackName) })
+
+	type detailResult struct {
+		data map[string]any
+		err  error
+	}
+	done := make(chan detailResult, 1)
+	go func() {
+		data, err := f.svcT.TaskDetail(ctx, f.tc, task.ID, "")
+		done <- detailResult{data: data, err: err}
+	}()
+	select {
+	case <-atStats:
+	case result := <-done:
+		t.Fatalf("combined detail 在形成快照竞态前返回: %v", result.err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("combined detail 未进入统计查询")
+	}
+
+	_, err = f.svcP.WithdrawTaskCheckin(ctx, f.pc, checkinID, 1)
+	require.NoError(t, err)
+	close(release)
+	released = true
+	result := <-done
+	require.NoError(t, result.err)
+	stats := result.data["stats"].(map[string]any)
+	checkins := result.data["checkins"].(map[string]any)
+	items := checkins["list"].([]map[string]any)
+	require.Len(t, items, 1)
+	assert.EqualValues(t, 1, stats["submission_count"], "combined detail 必须保留撤回前统计")
+	assert.EqualValues(t, 1, stats["submission_history_count"])
+	assert.Nil(t, items[0]["withdrawn_at"], "队列必须来自同一撤回前快照，不能混入并发撤回")
+
+	var persisted domain.TaskCheckIn
+	require.NoError(t, f.db.First(&persisted, checkinID).Error)
+	assert.NotNil(t, persisted.WithdrawnAt, "并发撤回必须已落库，回归用例不能是空窗口")
+	after, err := f.svcT.TaskDetail(ctx, f.tc, task.ID, "")
+	require.NoError(t, err)
+	assert.EqualValues(t, 0, after["stats"].(map[string]any)["submission_count"])
+	afterItems := after["checkins"].(map[string]any)["list"].([]map[string]any)
+	require.Len(t, afterItems, 1)
+	assert.NotNil(t, afterItems[0]["withdrawn_at"])
+}

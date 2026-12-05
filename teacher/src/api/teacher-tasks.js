@@ -11,6 +11,10 @@ export function fetchTeacherTask(id, options = {}) {
   return requestWithAuth({ url: `/teacher/tasks/${id}`, method: "GET", ...options })
 }
 
+export function fetchTeacherTaskDetail(id, params = {}, options = {}) {
+  return requestWithAuth({ url: `/teacher/tasks/${id}/detail`, method: "GET", data: params, ...options })
+}
+
 export function createTeacherTask(data, options = {}) {
   return requestWithAuth({ url: "/teacher/tasks", method: "POST", data, ...options })
 }

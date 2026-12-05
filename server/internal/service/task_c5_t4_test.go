@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
 
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/pkg/pagination"
@@ -975,6 +976,121 @@ func TestTaskCheckinC5T4BusinessDateUsesFirstReadSnapshot(t *testing.T) {
 			assert.Equal(t, "午夜后的新提交", persisted.Content, "并发提交必须已落库，回归用例不能是空窗口")
 		})
 	}
+}
+
+func TestTaskCheckinC5T4OldPeriodResponseIsHistoryOnly(t *testing.T) {
+	for _, frequency := range []domain.TaskFrequency{domain.TaskFrequencyDaily, domain.TaskFrequencyWeekly} {
+		t.Run(string(frequency), func(t *testing.T) {
+			f := setupC5T4(t)
+			ctx := context.Background()
+			now := time.Now().In(shanghaiLoc())
+			task := domain.ParentTask{
+				KindergartenID: testC5T1KG, ClassID: testC5T1Class, CreatorID: testC5T1Teacher,
+				Title: "旧周期回应回归", Requirements: "[]", Frequency: frequency,
+				StartDate: now.AddDate(0, 0, -30), EndDate: now.AddDate(0, 0, 10), Status: 1,
+				RecognitionRitual: domain.TaskRitualSticker, StarScope: domain.TaskStarScopeTask, StarGoal: 0,
+			}
+			require.NoError(t, f.db.Create(&task).Error)
+			periodStart, periodEnd := taskPeriodRange(&task, now)
+			oldDate := periodStart.AddDate(0, 0, -1)
+			oldResponse := domain.TaskResponse{
+				KindergartenID: testC5T1KG, TaskID: task.ID, TeacherID: testC5T1Teacher,
+				Ritual: domain.TaskRitualSticker, StickerKey: "star", Content: "旧周期主回应",
+				ResponseType: domain.TaskResponseSingle, BaseModel: domain.BaseModel{CreatedAt: oldDate.Add(2 * time.Hour)},
+			}
+			require.NoError(t, f.db.Create(&oldResponse).Error)
+			oldCheckin := domain.TaskCheckIn{
+				TaskID: task.ID, StudentID: testC5T1ChildA, UserID: testC5T1Parent,
+				Date: oldDate, BaseModel: domain.BaseModel{CreatedAt: oldDate.Add(time.Hour)}, Content: "旧周期提交", Version: 1, ResponseID: oldResponse.ID,
+			}
+			require.NoError(t, f.db.Create(&oldCheckin).Error)
+
+			item := c5T4ListTask(t, f, task.ID)
+			assert.False(t, item["submitted_current_period"].(bool), "旧周期提交不是本周期提交")
+			assert.False(t, item["responded"].(bool), "旧周期回应不能把本周期标成已回应")
+			assert.False(t, item["has_unread_response"].(bool), "旧周期主回应不能产生当前未读")
+			assert.False(t, item["has_unread_supplement"].(bool), "旧周期补充不能产生当前未读")
+			assert.Equal(t, oldCheckin.ID, item["current_checkin"].(map[string]any)["id"], "最近提交摘要仍保留旧周期记录")
+
+			detail, err := f.svcP.GetTask(ctx, f.pc, task.ID)
+			require.NoError(t, err)
+			assert.False(t, detail["responded"].(bool))
+			assert.False(t, detail["has_unread_response"].(bool))
+			assert.Empty(t, detail["responses"], "旧周期主回应只能从历史读取")
+
+			currentCheckin := domain.TaskCheckIn{
+				TaskID: task.ID, StudentID: testC5T1ChildA, UserID: testC5T1Parent,
+				Date: periodEnd, BaseModel: domain.BaseModel{CreatedAt: now}, Content: "本周期提交", Version: 1,
+			}
+			require.NoError(t, f.db.Create(&currentCheckin).Error)
+			currentOut, err := f.svcT.RespondTask(ctx, f.tc, task.ID, currentCheckin.ID, domain.TaskRitualSticker, "star", "本周期主回应", 0)
+			require.NoError(t, err)
+			assert.NotEqual(t, oldResponse.ID, currentOut["id"])
+
+			item = c5T4ListTask(t, f, task.ID)
+			assert.True(t, item["submitted_current_period"].(bool))
+			assert.True(t, item["responded"].(bool))
+			assert.True(t, item["has_unread_response"].(bool), "当前周期主回应仍必须产生未读")
+			detail, err = f.svcP.GetTask(ctx, f.pc, task.ID)
+			require.NoError(t, err)
+			responses := detail["responses"].([]map[string]any)
+			require.Len(t, responses, 1)
+			assert.Equal(t, currentOut["id"], responses[0]["id"], "详情只能返回当前周期主回应")
+
+			_, err = f.svcP.WithdrawTaskCheckin(ctx, f.pc, oldCheckin.ID, 1)
+			require.NoError(t, err)
+			history, err := f.svcP.ListCheckinRevisionHistory(ctx, f.pc, oldCheckin.ID, pagination.Query{Page: 1, PageSize: 10})
+			require.NoError(t, err)
+			require.Len(t, history.Items, 1)
+			require.NotNil(t, history.Items[0].ResponseSnapshot)
+			assert.Equal(t, "旧周期主回应", history.Items[0].ResponseSnapshot.Content, "旧回应仍保留为历史快照")
+		})
+	}
+}
+
+func TestTaskCheckinC5T4ListCheckinsUseBatchQueries(t *testing.T) {
+	f := setupC5T4(t)
+	ctx := context.Background()
+	now := time.Now().In(shanghaiLoc())
+	makeTask := func(title string) domain.ParentTask {
+		task := domain.ParentTask{
+			KindergartenID: testC5T1KG, ClassID: testC5T1Class, CreatorID: testC5T1Teacher,
+			Title: title, Requirements: "[]", Frequency: domain.TaskFrequencyOnce,
+			StartDate: now.AddDate(0, 0, -1), EndDate: now.AddDate(0, 0, 1), Status: 1,
+			RecognitionRitual: domain.TaskRitualSticker, StarScope: domain.TaskStarScopeTask, StarGoal: 0,
+		}
+		require.NoError(t, f.db.Create(&task).Error)
+		return task
+	}
+	makeTask("查询次数基线")
+	originalDB := f.svcP.db
+	t.Cleanup(func() { f.svcP.db = originalDB })
+	run := func() (int, *clpSQLLogger) {
+		counter := &clpSQLLogger{Interface: gormlogger.Default.LogMode(gormlogger.Silent)}
+		f.svcP.db = f.db.Session(&gorm.Session{Logger: counter})
+		_, err := f.svcP.ListTasksFiltered(ctx, f.pc, ParentTaskListFilter{Scope: "all"}, 1, 50)
+		require.NoError(t, err)
+		counter.mu.Lock()
+		count := len(counter.sqls)
+		counter.mu.Unlock()
+		return count, counter
+	}
+	baseline, _ := run()
+	legacy := make([]domain.ParentTask, 0, 49)
+	for i := 0; i < 49; i++ {
+		legacy = append(legacy, domain.ParentTask{
+			KindergartenID: testC5T1KG, ClassID: testC5T1Class, CreatorID: testC5T1Teacher,
+			Title: fmt.Sprintf("批量查询任务 %02d", i), Requirements: "[]", Frequency: domain.TaskFrequencyOnce,
+			StartDate: now.AddDate(0, 0, -1), EndDate: now.AddDate(0, 0, 1), Status: 1,
+			RecognitionRitual: domain.TaskRitualSticker, StarScope: domain.TaskStarScopeTask, StarGoal: 0,
+		})
+	}
+	require.NoError(t, f.db.Create(&legacy).Error)
+	fullPage, counter := run()
+	assert.Equal(t, baseline, fullPage, "1 条与 50 条任务的查询次数必须相同，不能随任务数线性增长")
+	assert.LessOrEqual(t, fullPage, 10, "整页列表只允许常数次 SQL")
+	assert.Zero(t, counter.countContaining("FROM `task_check_ins` WHERE task_id = ? AND student_id = ?"), "不得逐任务查询周期提交、最近提交或数量")
+	assert.GreaterOrEqual(t, counter.countContaining("task_id IN"), 1, "整页提交必须一次批量加载")
 }
 
 func TestTaskCheckinC5T4OnceWithdrawnIsNotSubmitted(t *testing.T) {

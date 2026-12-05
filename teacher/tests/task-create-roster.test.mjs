@@ -75,7 +75,7 @@ function deferred() {
 
 const flush = () => new Promise((resolve) => setImmediate(resolve))
 
-function createCreateHarness(t, { fetchTeacherClassStudents }) {
+function createCreateHarness(t, { fetchTeacherClassStudents, createTeacherTask, updateTeacherTask, fetchTeacherTaskDetail }) {
   let loadHandler
   const previousUni = globalThis.uni
   globalThis.uni = {
@@ -103,10 +103,11 @@ function createCreateHarness(t, { fetchTeacherClassStudents }) {
   const bindings = {
     ...vueBindings,
     onLoad(handler) { loadHandler = handler },
-    createTeacherTask: async () => ({}),
-    updateTeacherTask: async () => ({}),
-    fetchTeacherTask: async () => ({ data: structuredClone(recordTask) }),
-    fetchTeacherTaskStats: async () => ({ data: { submission_history_count: 0 } }),
+    createTeacherTask: createTeacherTask || (async () => ({ data: { id: 123 } })),
+    updateTeacherTask: updateTeacherTask || (async () => ({ data: { id: 123 } })),
+    fetchTeacherTaskDetail: fetchTeacherTaskDetail || (async () => ({
+      data: { task: structuredClone(recordTask), stats: { submission_history_count: 0 }, checkins: { list: [] } }
+    })),
     fetchTaskShareCard: async () => ({}),
     fetchTeacherClassInfo: async () => ({ data: { name: "测试班", parent_count: 1 } }),
     fetchTeacherClassStudents,
@@ -228,4 +229,45 @@ test("名单非空但目标不在其中时，才显示历史目标已移除", as
   const html = await render()
   assert.match(html, /原目标已不在当前名单，保留时仍可保存/)
   assert.doesNotMatch(html, /本班暂无在读幼儿/)
+})
+
+test("创建页补交开关进入真实提交载荷", async (t) => {
+  let payload
+  const { api, load } = createCreateHarness(t, {
+    fetchTeacherClassStudents: async () => ({ data: { list: [] } }),
+    createTeacherTask: async (data) => {
+      payload = data
+      return { data: { id: 123 } }
+    }
+  })
+  load({ from: "09" })
+  api.form.value.title = "补交任务"
+  api.form.value.learning_link = "学习关系"
+  assert.equal(api.form.value.allow_late_submission, false)
+  api.toggleLateSubmission()
+  assert.equal(api.form.value.allow_late_submission, true)
+  await api.submitTask()
+  assert.equal(payload.allow_late_submission, true)
+})
+
+test("有提交的编辑页仍可切换并发送补交安全字段", async (t) => {
+  let payload
+  const { api, load } = createCreateHarness(t, {
+    fetchTeacherClassStudents: async () => ({ data: { list: [{ student_id: 9, name: "历史目标" }] } }),
+    fetchTeacherTaskDetail: async () => ({
+      data: { task: structuredClone(recordTask), stats: { submission_history_count: 2 }, checkins: { list: [] } }
+    }),
+    updateTeacherTask: async (_id, data) => {
+      payload = data
+      return { data: { id: 123 } }
+    }
+  })
+  load({ id: "123", from: "10" })
+  await flush()
+  assert.equal(api.structureLocked.value, true)
+  api.toggleLateSubmission()
+  await api.submitTask()
+  assert.equal(payload.allow_late_submission, true)
+  assert.equal(Object.hasOwn(payload, "title"), false)
+  assert.equal(Object.hasOwn(payload, "frequency"), false)
 })

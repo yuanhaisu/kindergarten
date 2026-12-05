@@ -1163,3 +1163,50 @@ func TestTaskC5T1AllowLateSubmissionRoundTrip(t *testing.T) {
 	_, err = f.svcP.CheckinTask(ctx, f.pc, task.ID, "结束后不得补交", 0)
 	assert.Error(t, err, "管理端结束后不得再提交")
 }
+
+func TestTaskC5T1RecordPredicateMissingStarGoal(t *testing.T) {
+	assert.True(t, isC5RecordTask(&domain.ParentTask{
+		RecognitionRitual: domain.TaskRitualSticker,
+		StarScope:         domain.TaskStarScopeTask,
+	}), "Go 零值 star_goal 必须按 0 处理")
+	assert.False(t, isC5RecordTask(&domain.ParentTask{
+		RecognitionRitual: domain.TaskRitualSticker,
+		StarScope:         domain.TaskStarScopeTask,
+		StarGoal:          1,
+	}))
+}
+
+func TestTaskC5T1ParentRecordOnlyFiltersBeforePagination(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+	now := time.Now().In(shanghaiLoc())
+	record := domain.ParentTask{
+		KindergartenID: testC5T1KG, ClassID: testC5T1Class, CreatorID: testC5T1Teacher,
+		Title: "较旧的记录型任务", Requirements: "[]", Frequency: domain.TaskFrequencyOnce,
+		StartDate: now.AddDate(0, 0, -20), EndDate: now.AddDate(0, 0, -10), Status: 1,
+		RecognitionRitual: domain.TaskRitualSticker, StarScope: domain.TaskStarScopeTask, StarGoal: 0,
+	}
+	require.NoError(t, f.db.Create(&record).Error)
+	legacy := make([]domain.ParentTask, 0, 50)
+	for i := 0; i < 50; i++ {
+		legacy = append(legacy, domain.ParentTask{
+			KindergartenID: testC5T1KG, ClassID: testC5T1Class, CreatorID: testC5T1Teacher,
+			Title: fmt.Sprintf("较新的 legacy 任务 %02d", i), Requirements: "[]", Frequency: domain.TaskFrequencyOnce,
+			StartDate: now, EndDate: now.AddDate(0, 0, 10), Status: 1,
+			RecognitionRitual: domain.TaskRitualVoice, StarScope: domain.TaskStarScopeTask, StarGoal: 0,
+		})
+	}
+	require.NoError(t, f.db.Create(&legacy).Error)
+
+	unfiltered, err := f.svcP.ListTasksFiltered(ctx, f.pc, ParentTaskListFilter{Scope: "all"}, 2, 50)
+	require.NoError(t, err)
+	assert.EqualValues(t, 51, unfiltered["total"])
+	require.Len(t, unfiltered["list"], 1)
+	assert.Equal(t, record.ID, unfiltered["list"].([]map[string]any)[0]["id"], "回归夹具：记录型任务确实位于未过滤分页的 page 2")
+
+	filtered, err := f.svcP.ListTasksFiltered(ctx, f.pc, ParentTaskListFilter{Scope: "all", RecordOnly: true}, 1, 50)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, filtered["total"], "record_only 必须在 SQL 分页前过滤")
+	require.Len(t, filtered["list"], 1)
+	assert.Equal(t, record.ID, filtered["list"].([]map[string]any)[0]["id"], "较旧记录型任务不能因前端丢 legacy 而不可达")
+}

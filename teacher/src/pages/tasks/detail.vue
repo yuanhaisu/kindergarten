@@ -2,9 +2,7 @@
 import { computed, ref } from "vue"
 import { onLoad, onShow, onPullDownRefresh } from "@dcloudio/uni-app"
 import {
-  fetchTeacherTask,
-  fetchTeacherTaskStats,
-  fetchTeacherTaskCheckins,
+  fetchTeacherTaskDetail,
   fetchTeacherTaskCheckinHistory,
   respondTeacherTask,
   supplementTeacherResponse,
@@ -42,15 +40,12 @@ const legacyBlocked = ref(false)
 const className = ref("")
 const today = ref(shanghaiTodayKey())
 const stats = ref({})
-const statsError = ref("")
 const allRows = ref([])
 const hasLoaded = ref(false)
 const loading = ref(false)
 const loadError = ref("")
 const tab = ref("pending")
 let taskSeq = 0
-let statsSeq = 0
-let checkinSeq = 0
 
 const pendingRows = computed(() => allRows.value.filter((row) => !row.withdrawn_at && Number(row.response_id || 0) === 0))
 const respondedRows = computed(() => allRows.value.filter((row) => !row.withdrawn_at && Number(row.response_id || 0) > 0))
@@ -95,12 +90,11 @@ const requirementsText = computed(() => {
 const structureLocked = computed(() => Number(stats.value?.submission_history_count || 0) > 0)
 
 function statCount(key, fallback) {
-  if (statsError.value) return fallback
   const value = Number(stats.value?.[key])
   return Number.isFinite(value) ? value : fallback
 }
 const participantCount = computed(() => {
-  if (!statsError.value && stats.value?.current_participant_count != null) {
+  if (stats.value?.current_participant_count != null) {
     return Number(stats.value.current_participant_count || 0)
   }
   return statCount("participant_count", new Set(
@@ -115,13 +109,15 @@ const unsubmittedCount = computed(() => statCount("unsubmitted_count", "—"))
 
 async function loadTask() {
   const seq = ++taskSeq
+  loading.value = true
   try {
-    const res = await fetchTeacherTask(taskId.value, { silent: true })
+    const res = await fetchTeacherTaskDetail(taskId.value, {}, { silent: true })
     if (seq !== taskSeq) return
-    const nextTask = res.data || {}
+    const nextTask = res.data?.task || {}
     if (!isRecordTask(nextTask)) {
       legacyBlocked.value = true
       task.value = {}
+      stats.value = {}
       allRows.value = []
       hasLoaded.value = true
       loadError.value = ""
@@ -131,6 +127,9 @@ async function loadTask() {
     legacyBlocked.value = false
     today.value = nextTask.business_date || shanghaiTodayKey()
     task.value = nextTask
+    stats.value = res.data?.stats || {}
+    allRows.value = Array.isArray(res.data?.checkins?.list) ? res.data.checkins.list : []
+    hasLoaded.value = true
     taskError.value = ""
     loadError.value = ""
   } catch (e) {
@@ -138,20 +137,11 @@ async function loadTask() {
     console.error("[tasks-detail] load task failed:", e?.message || e)
     taskError.value = "任务详情加载失败"
     loadError.value = "任务详情加载失败"
-  }
-}
-
-async function loadStats() {
-  const seq = ++statsSeq
-  try {
-    const res = await fetchTeacherTaskStats(taskId.value, { silent: true })
-    if (seq !== statsSeq) return
-    stats.value = res.data || {}
-    statsError.value = ""
-  } catch (e) {
-    if (seq !== statsSeq) return
-    console.error("[tasks-detail] load stats failed:", e?.message || e)
-    statsError.value = "统计加载失败"
+  } finally {
+    if (seq === taskSeq) {
+      loading.value = false
+      uni.stopPullDownRefresh()
+    }
   }
 }
 
@@ -164,38 +154,8 @@ async function loadClassInfo() {
   }
 }
 
-async function loadCheckins() {
-  if (!taskId.value || legacyBlocked.value || !task.value.id || !isRecordTask(task.value)) return
-  const seq = ++checkinSeq
-  loading.value = true
-  try {
-    const res = await fetchTeacherTaskCheckins(taskId.value, {}, { silent: true })
-    if (seq !== checkinSeq) return
-    if (legacyBlocked.value || (task.value.id && !isRecordTask(task.value))) {
-      allRows.value = []
-      hasLoaded.value = true
-      loadError.value = ""
-      return
-    }
-    allRows.value = Array.isArray(res.data?.list) ? res.data.list : []
-    hasLoaded.value = true
-    loadError.value = ""
-  } catch (e) {
-    if (seq !== checkinSeq) return
-    console.error("[tasks-detail] load checkins failed:", e?.message || e)
-    loadError.value = "提交记录加载失败"
-  } finally {
-    if (seq === checkinSeq) {
-      loading.value = false
-      uni.stopPullDownRefresh()
-    }
-  }
-}
-
 async function refreshAll() {
   await loadTask()
-  if (legacyBlocked.value || !task.value.id) return
-  await Promise.all([loadStats(), loadCheckins()])
 }
 
 async function retryAll() {
@@ -502,8 +462,7 @@ onPullDownRefresh(refreshAll)
           </view>
           <view class="stats-foot">
             <text>未提交 {{ unsubmittedCount }} 人<text v-if="Number(transferredCount) > 0"> · 另 {{ Number(transferredCount) }} 位已转班</text></text>
-            <text v-if="statsError" class="stats-retry" @click="loadStats">统计加载失败，点击重试</text>
-            <text v-else>撤回不计入当前统计</text>
+            <text>撤回不计入当前统计</text>
           </view>
         </view>
 
@@ -909,10 +868,6 @@ onPullDownRefresh(refreshAll)
   color: $color-text-muted;
   font-size: $typography-font-size-xs;
   line-height: 1.5;
-}
-
-.stats-retry {
-  color: $color-semantic-danger;
 }
 
 .tabs {

@@ -731,7 +731,8 @@ func (h *Handler) ParentListTasks(c *gin.Context) {
 	}
 	page, ps := ppPage(c)
 	result, err := h.parentPortalSvc.ListTasksFiltered(c.Request.Context(), pc, service.ParentTaskListFilter{
-		Scope: c.Query("scope"),
+		Scope:      c.Query("scope"),
+		RecordOnly: strings.EqualFold(strings.TrimSpace(c.Query("record_only")), "true"),
 	}, page, ps)
 	if err != nil {
 		response.ErrInternal(c, "获取任务列表失败")

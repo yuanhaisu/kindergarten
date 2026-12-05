@@ -22,6 +22,8 @@
 
 - `GET /teacher/tasks`
 - `POST /teacher/tasks`
+- `GET /teacher/tasks/:id`
+- `GET /teacher/tasks/:id/detail`
 - `PUT /teacher/tasks/:id`
 - `DELETE /teacher/tasks/:id`
 - `GET /teacher/tasks/:id/stats`
@@ -359,6 +361,23 @@
 - `ended_at` / `ended_by`：仅**手动结束**时非空（§9.4）；到期自动结束保持 `null`，客户端用 `end_date` + `allow_late_submission` 判断。
 - `period_start` / `period_end`：当前汇总回应周期。`allow_late_submission=true && status=1` 时 daily/weekly 锚点为当前业务日期；否则锚点为 `min(当前业务日期, end_date)`；once 使用完整任务周期。每日=锚点当天，每周=锚点往前滚动 7 天（不早于任务开始日）。前端用它区分「本周期待回应」与旧周期遗留。
 - `star_count`：口径同列表；星数查询失败时返回 `null`（不阻塞详情），客户端应隐藏「已集 N 星」。
+
+### GET `/teacher/tasks/:id/detail`
+
+> 记录型任务详情页的 combined 读取：任务、统计与提交队列来自同一个 Repeatable Read 快照。
+
+```json
+// Query: ?status=pending|responded|withdrawn（可省略，省略返回全部）
+{
+  "task": { "id": 1, "title": "每日阅读10分钟", "allow_late_submission": false },
+  "stats": { "task_id": 1, "submission_count": 21, "pending_count": 9 },
+  "checkins": { "list": [], "total": 21 }
+}
+```
+
+- `task` 形状与 `GET /teacher/tasks/:id` 完全一致；`stats` 与 `GET /teacher/tasks/:id/stats` 完全一致；`checkins` 与 `GET /teacher/tasks/:id/checkins` 完全一致。
+- 三段必须在**同一次 RR 事务**中读取：并发撤回、修改或回应不能让页面拼出「新统计 + 旧队列」或反之。
+- 详情页与 10a 编辑页使用本端点，不再并行请求 task/stats/checkins 三个独立快照。旧单字段端点保留兼容。
 
 ### POST `/teacher/tasks`
 

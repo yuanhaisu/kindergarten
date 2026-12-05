@@ -482,7 +482,7 @@ All tenant business tables include `kindergarten_id` for multi-tenancy; platform
 
 ### Teacher mini-program structure (`teacher/`)
 
-- `src/pages.json` — uni-app page routing (**23 pages**, 无 `tabBar` 字段；工作台/班级/消息/我的 4 页用自绘底栏):
+- `src/pages.json` — uni-app page routing (**24 pages**, 无 `tabBar` 字段；工作台/班级/消息/我的 4 页用自绘底栏):
 
   | 模块 | 页面 |
   | --------- | ------------------------------------------------------ |
@@ -491,7 +491,7 @@ All tenant business tables include `kindergarten_id` for multi-tenancy; platform
   | 通知      | `notice/index`、`notice/create`                        |
   | 成长记录  | `growth/index`、`growth/create`、`growth/detail`       |
   | 接送      | `pickup/index`、`pickup/records`                       |
-  | 亲子任务  | `tasks/index`、`tasks/detail`                          |
+  | 亲子任务  | `tasks/index`、`tasks/detail`、`tasks/create`               |
   | 班级日历  | `calendar/index`、`calendar/create`、`calendar/detail` |
   | 请假      | `leave/index`                                          |
   | 班级      | `class/index`                                          |

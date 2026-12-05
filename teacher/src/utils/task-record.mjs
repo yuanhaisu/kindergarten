@@ -40,7 +40,7 @@ export function isRecordTask(task) {
     task.recognition_ritual === "sticker" &&
     task.allow_public === false &&
     task.star_scope === "task" &&
-    Number(task.star_goal) === 0
+    Number(task.star_goal || 0) === 0
   )
 }
 
@@ -105,7 +105,7 @@ export function taskCreatePayload(form) {
     frequency: form.frequency,
     start_date: form.start_date,
     end_date: form.end_date,
-    allow_late_submission: false,
+    allow_late_submission: Boolean(form.allow_late_submission),
     ...RECORD_TASK_FIXED
   }
 }
@@ -114,7 +114,8 @@ export function taskEditPayload(form, { lockedFields = [] } = {}) {
   const locked = new Set(lockedFields)
   const payload = {
     description: String(form.description || "").trim(),
-    requirements: requirementsOf(form.requirements)
+    requirements: requirementsOf(form.requirements),
+    allow_late_submission: Boolean(form.allow_late_submission)
   }
   for (const field of STRUCTURE_FIELDS) {
     if (locked.has(field)) continue

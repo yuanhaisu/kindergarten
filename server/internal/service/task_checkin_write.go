@@ -34,6 +34,11 @@ func isC5RecordTask(t *domain.ParentTask) bool {
 		t.StarScope == domain.TaskStarScopeTask && t.StarGoal == 0
 }
 
+// c5RecordTaskPredicateSQL 与 isC5RecordTask、两端 JS 判别同口径：
+// 旧行缺失/NULL 的 star_goal 按 0 处理，不能把记录型任务误判成 legacy。
+const c5RecordTaskPredicateSQL = `(parent_tasks.recognition_ritual = 'sticker' AND parent_tasks.allow_public = 0
+	AND parent_tasks.star_scope = 'task' AND COALESCE(parent_tasks.star_goal, 0) = 0)`
+
 // lockC5TaskCheckin 复用家长写路径的定位与锁序，并额外要求任务对当前孩子可见。
 // 跨孩子返回 403；跨园、转班后不可见与不存在返回 404。
 func (s *ParentPortalService) lockC5TaskCheckin(

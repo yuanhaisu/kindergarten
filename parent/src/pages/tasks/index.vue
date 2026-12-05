@@ -109,7 +109,7 @@ async function loadData(options = {}) {
     await ensureLogin()
     const scoped = await withStudentScope(async (sid) => {
       const [list, overview] = await Promise.all([
-        fetchTasks({ student_id: sid, page: 1, page_size: PAGE_SIZE, scope: "all" }),
+        fetchTasks({ student_id: sid, page: 1, page_size: PAGE_SIZE, scope: "all", record_only: true }),
         fetchParentHomeOverview(sid).catch((err) => {
           console.warn("[tasks-index] 获取当前孩子失败:", err?.message || err)
           return null

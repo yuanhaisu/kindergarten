@@ -13,7 +13,7 @@
 > 当前孩子的任务列表
 
 ```json
-// Query: ?student_id=27&page=1&page_size=20&scope=active
+// Query: ?student_id=27&page=1&page_size=20&scope=active&record_only=true
 
 // Response
 {
@@ -69,6 +69,7 @@
   - `active`：有效进行中 = `status=1`、`start_date <= 今天`，且未有效结束；`allow_late_submission=false` 时要求 `end_date >= 今天`，为 `true` 时截止后仍有效，直到管理端将 `status` 置为 0。按创建时间倒序（默认行为）。
   - `checked`：当前孩子**已打卡过**的任务（不限日期/状态），按最近一次打卡时间倒序。
   - `all`：该班全部任务（含已结束与未开始），按 `end_date DESC, id DESC`。
+- `record_only`（query，可选）：`true` 时在 **SQL 分页前**只返回 `recognition_ritual='sticker' && allow_public=false && star_scope='task' && COALESCE(star_goal,0)=0` 的记录型任务，`total` 同样按该子集计算。默认 `false` 保持旧客户端行为；记录型 A 页面必须传 `true`，不能先取 page 1 再在前端过滤 legacy，否则较旧的记录型任务会落在后续页而不可达。
 - `status`：有效结束 = `status=0`，或 `allow_late_submission=false` 且业务日期（Asia/Shanghai）晚于 `end_date`；其余为 `1`。未开始的任务仍为 `1`，前端用 `start_date` 自行判断。
 - `business_date`：本次列表读快照采样的上海业务日期（`YYYY-MM-DD`），与 `status`、周期提交和 `current_checkin` 同源；客户端不得回退设备本地日期。
 - `allow_late_submission`：截止后是否允许补交，**始终布尔**，默认 `false`。`status=0` 始终优先，不能因补交开关重新开放。
@@ -79,8 +80,8 @@
 - `current_checkin`：当前孩子在该任务下最近一次提交的摘要，即使已撤回也返回；无提交时为 `null`。只含 `id/date/created_at/updated_at/version/response_id/withdrawn/withdrawn_at`，不含完整历史或内容数组。`created_at` 是首次提交时间，`updated_at` 是最近修改/撤回/重交时间；`version > 1` 表示发生过版本变化。`response_id` 是这条提交当前挂载的主回应 id；未回应、修改/撤回/重交后为 `0`，客户端必须按它隔离当前回应，不能按回应创建时间或 id 大小猜测归属。
 - `can_modify` / `can_withdraw`：与 C5-T3 写接口同口径，仅记录型任务、任务仍有效、存在未撤回提交时为 `true`；已结束、未开始、public/legacy 或已撤回均为 `false`。它们不替代服务端写时版本与状态校验。
 - `checked_in_today` / `submitted_current_period` / `responded`：与 `current_checkin` 在同一提交快照中推导；撤回记录三项均为 `false`，不能据此恢复提交入口。
-- `has_unread_response`：当前孩子在该任务下存在未撤回提交的主回应，且该家长没有读标记，或主回应 `created_at >= last_read_at`。按 `(task_id,user_id,student_id)` 隔离；修改/撤回/重交后 `response_id=0`，旧回应只保留在历史中，不重新产生主回应未读。
-- `has_unread_supplement`：当前孩子在该任务下存在**补充回应**，且该家长还没有读过（无读标记，或补充回应的 `created_at >= last_read_at`）。用它显示任务列表红点；打开详情后调 `POST /parent/tasks/:id/read` 清除。
+- `has_unread_response`：只统计**当前周期**仍未撤回提交的当前主回应，且该家长没有读标记，或主回应 `created_at >= last_read_at`。按 `(task_id,user_id,student_id)` 隔离；旧周期回应、修改/撤回/重交后 `response_id=0` 的旧回应只保留在历史中，不产生当前未读。
+- `has_unread_supplement`：只统计**当前周期**仍未撤回提交上的当前补充回应，且该家长还没有读过（无读标记，或补充回应的 `created_at >= last_read_at`）。旧周期补充不产生红点；打开详情后调 `POST /parent/tasks/:id/read` 清除。
 - `points` 已移除；任务不发放积分。
 
 ---
@@ -190,7 +191,7 @@
   - 不返回 `public_requested_at`：`task_check_ins` 只存 `is_public_requested` 布尔值，没有申请时间列；是否申请过由 `public_status` 表达。
 - `history_total`：当前提交的 revision 总数；`history_summary`：按版本倒序返回最近最多 3 条，形状与下方版本历史接口一致。旧主回应与补充回应只从 revision 快照展开，不读取当前 supplements。
 - `teacher`：回应老师的展示信息，与本条回应同批返回（一次批量查询，无 N+1）。老师账号已删除时 `nickname` 为空串，前端回退「老师的回应」。
-- `responses` 返回当前孩子提交关联的**主回应**；`supplements` 是老师在主回应之后对**本孩子的这条提交**追加的个别补充，按创建时间升序，条数不限。C5-T3 起只返回严格晚于当前主回应 id 的补充；修改/撤回前的旧补充仅在 revision 历史中展示，重新回应后从空数组开始。
+- `responses` 只返回**当前周期未撤回提交**的当前主回应；`supplements` 是老师在该主回应之后对**本孩子的这条提交**追加的个别补充，按创建时间升序，条数不限。旧周期主回应与补充即使创建得更晚，也不得进入当前 `responses`，只能从 revision 历史读取。C5-T3 起只返回严格晚于当前主回应 id 的补充；修改/撤回前的旧补充仅在 revision 历史中展示，重新回应后从空数组开始。
 - 上例是 `modified` 后的当前版本：当前 `response_id=0`，因此 `responded=false` 且 `responses=[]`。旧主回应 `id=10` 只存在于 `history_summary` 的 version=2 revision 快照中；老师重新回应后会生成新的回应 id，不会复用 10。
 - 补充回应只包含当前孩子提交上的那些：一条周期汇总回应可能给多个孩子各补一条，跨孩子的补充不会出现在这里。
 - `response_type`：`single`（逐条回应，只覆盖一条提交）/ `period`（周期汇总回应，一次覆盖一个周期内多条提交）。

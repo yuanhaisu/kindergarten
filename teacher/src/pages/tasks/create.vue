@@ -4,8 +4,7 @@ import { onLoad } from "@dcloudio/uni-app"
 import {
   createTeacherTask,
   updateTeacherTask,
-  fetchTeacherTask,
-  fetchTeacherTaskStats,
+  fetchTeacherTaskDetail,
   fetchTaskShareCard
 } from "@/api/teacher-tasks"
 import { fetchTeacherClassInfo, fetchTeacherClassStudents } from "@/api/teacher-class"
@@ -49,7 +48,8 @@ function defaultForm() {
     target_student_id: 0,
     frequency: "once",
     start_date: start,
-    end_date: addDays(start, 7)
+    end_date: addDays(start, 7),
+    allow_late_submission: false
   }
 }
 const form = ref(defaultForm())
@@ -73,7 +73,7 @@ const lockMessage = computed(() => {
     return "活动任务由管理端整组维护；范围、频率与日期不可单独修改。"
   }
   if (structureLocked.value) {
-    return `已有 ${submissionHistoryCount.value} 条提交记录（含已撤回），标题、学习关系、范围、频率与日期已锁定。`
+    return `已有 ${submissionHistoryCount.value} 条提交记录（含已撤回），标题、学习关系、范围、频率与日期已锁定；说明、提交要求与补交规则仍可修改。`
   }
   return ""
 })
@@ -124,7 +124,7 @@ const scopeSummary = computed(() => {
   const target = Number(form.value.target_student_id) > 0 ? targetStudentName.value : `全班 ${parentCount.value} 人`
   return `${target} · ${freqLabel(form.value.frequency)}`
 })
-const lateLabel = computed(() => task.value?.allow_late_submission ? "允许补交（沿用原任务设置）" : "截止后不可补交")
+const lateLocked = computed(() => activityLocked.value)
 const pageTitle = computed(() => isEditing.value ? "编辑任务" : "新建任务")
 const headSub = computed(() => {
   if (isEditing.value && structureLocked.value) return `${className.value} · 已有 ${submissionHistoryCount.value} 条提交记录`
@@ -141,7 +141,7 @@ const dockHint = computed(() => {
   if (!form.value.title.trim()) return "还差任务标题"
   if (!form.value.learning_link.trim()) return "还差学习关系"
   if (Number(form.value.target_student_id) > 0 && !isFieldLocked("target_student_id") && !selectedStudent.value && !preservesHistoricalTarget.value) return "请选择幼儿"
-  return structureLocked.value ? "只保存说明和提交要求" : "发布后分享给家长"
+  return structureLocked.value ? "只保存说明、提交要求和补交规则" : "发布后分享给家长"
 })
 const successCopy = computed(() => {
   const target = Number(form.value.target_student_id) > 0 ? targetStudentName.value : ""
@@ -184,17 +184,14 @@ async function loadEdit() {
   loading.value = true
   loadError.value = ""
   try {
-    const [taskRes, statsRes] = await Promise.all([
-      fetchTeacherTask(editingId.value, { silent: true }),
-      fetchTeacherTaskStats(editingId.value, { silent: true })
-    ])
-    const nextTask = taskRes.data || {}
+    const res = await fetchTeacherTaskDetail(editingId.value, {}, { silent: true })
+    const nextTask = res.data?.task || {}
     if (!isRecordTask(nextTask)) {
       loadError.value = "历史任务暂不在此编辑"
       return
     }
     task.value = nextTask
-    stats.value = statsRes.data || {}
+    stats.value = res.data?.stats || {}
     uni.setNavigationBarTitle({ title: "编辑任务" })
     form.value = {
       title: nextTask.title || "",
@@ -204,7 +201,8 @@ async function loadEdit() {
       target_student_id: Number(nextTask.target_student_id || 0),
       frequency: nextTask.frequency || "once",
       start_date: nextTask.start_date || shanghaiTodayKey(),
-      end_date: nextTask.end_date || addDays(shanghaiTodayKey(), 7)
+      end_date: nextTask.end_date || addDays(shanghaiTodayKey(), 7),
+      allow_late_submission: nextTask.allow_late_submission === true
     }
   } catch (e) {
     console.error("[tasks-create] load edit failed:", e?.message || e)
@@ -241,6 +239,14 @@ function selectStudent(student) {
 function selectFrequency(value) {
   if (isFieldLocked("frequency")) return
   form.value.frequency = value
+}
+
+function toggleLateSubmission() {
+  if (lateLocked.value) {
+    uni.showToast({ title: "活动任务由管理端整组维护", icon: "none" })
+    return
+  }
+  form.value.allow_late_submission = !form.value.allow_late_submission
 }
 
 function onStartDate(e) {
@@ -505,10 +511,19 @@ onLoad((opts) => {
             </view>
           </view>
 
-          <view class="field">
-            <text class="field-label">截止规则</text>
-            <view class="fixed-row">
-              <text class="fixed-value">{{ lateLabel }}</text>
+          <view class="late-row">
+            <view class="late-copy">
+              <text class="field-label">截止规则</text>
+              <text class="fixed-note">{{ form.allow_late_submission ? "允许截止后补交，直到管理端结束任务" : "截止后不可补交" }}</text>
+            </view>
+            <view
+              class="late-switch"
+              :class="{ 'is-on': form.allow_late_submission, 'is-disabled': lateLocked }"
+              role="switch"
+              :aria-checked="form.allow_late_submission"
+              @click="toggleLateSubmission"
+            >
+              <view class="late-thumb" />
             </view>
           </view>
 
@@ -787,7 +802,8 @@ onLoad((opts) => {
 }
 
 .student-trigger,
-.fixed-row {
+.fixed-row,
+.late-row {
   min-height: $component-input-height;
   padding: $spacing-sm $spacing-md;
   display: flex;
@@ -800,7 +816,8 @@ onLoad((opts) => {
 }
 
 .student-copy,
-.fixed-copy {
+.fixed-copy,
+.late-copy {
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -819,6 +836,38 @@ onLoad((opts) => {
   color: $color-text-muted;
   font-size: $typography-font-size-xs;
   line-height: 1.5;
+}
+
+.late-switch {
+  // 开关尺寸是局部控件几何值，颜色与圆角仍走 token。
+  flex: none;
+  width: 96rpx;
+  height: 56rpx;
+  padding: 6rpx;
+  border-radius: $border-radius-full;
+  background: $color-border-hairline;
+  transition: background $animation-duration-fast;
+}
+
+.late-switch.is-on {
+  background: $color-brand-primary;
+}
+
+.late-switch.is-disabled {
+  opacity: 0.6;
+}
+
+.late-thumb {
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: $border-radius-full;
+  background: $color-bg-card;
+  box-shadow: $shadow-sm;
+  transition: transform $animation-duration-fast;
+}
+
+.late-switch.is-on .late-thumb {
+  transform: translateX(40rpx);
 }
 
 .chev {
