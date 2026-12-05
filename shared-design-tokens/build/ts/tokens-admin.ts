@@ -88,12 +88,15 @@ export default {
     "lg": "8px",
     "xl": "12px",
     "2xl": "24px",
+    "dnaCard": "20px",
+    "dnaLg": "26px",
     "full": "9999px"
   },
   "boxShadow": {
     "sm": "0 1px 2px rgba(120, 53, 15, 0.04), 0 2px 8px rgba(120, 53, 15, 0.04)",
     "md": "0 2px 4px rgba(120, 53, 15, 0.05), 0 6px 16px rgba(120, 53, 15, 0.06)",
     "lg": "0 4px 8px rgba(120, 53, 15, 0.06), 0 16px 32px rgba(120, 53, 15, 0.10)",
+    "float": "0 10px 30px -14px rgba(23, 50, 32, 0.35)",
     "platformXs": "0 1px 2px rgba(16, 24, 40, 0.05)",
     "platformSm": "0 1px 3px rgba(16, 24, 40, 0.1), 0 1px 2px rgba(16, 24, 40, 0.06)",
     "platformLg": "0 12px 16px -4px rgba(16, 24, 40, 0.08), 0 4px 6px -2px rgba(16, 24, 40, 0.03)"
@@ -117,6 +120,9 @@ export default {
     "xl": "16px",
     "2xl": "18px",
     "3xl": "20px",
+    "h1": "30px",
+    "h2": "21px",
+    "caption": "11.5px",
     "display3": "28px",
     "display2": "40px",
     "display1": "56px"

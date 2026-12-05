@@ -1,11 +1,11 @@
 // 微信原生自定义 tabBar：本目录被 @dcloudio/uni-mp-weixin 原样复制到 dist，
 // 不经过 uni/Vue 编译，因此这里只能用原生 Component + wx.* API。
-// 图标码位与 shared-ui BottomNav 一致（remixicon U+EE1C / U+EDA5 / U+EB39 / U+F264）。
+// DNA 图标使用包内静态 PNG（SVG 仅保留为设计源），避免小程序 <image> 的 SVG 兼容差异。
 const TABS = [
-  { pagePath: "pages/index/index", text: "首页", icon: "/static/icons/dna/muted/icon-home.svg", iconActive: "/static/icons/dna/pine/icon-home.svg" },
-  { pagePath: "pages/growth/index", text: "成长", icon: "/static/icons/dna/muted/icon-growth.svg", iconActive: "/static/icons/dna/pine/icon-growth.svg" },
-  { pagePath: "pages/pickup/index", text: "接送", icon: "/static/icons/dna/muted/icon-pickup.svg", iconActive: "/static/icons/dna/pine/icon-pickup.svg" },
-  { pagePath: "pages/profile/index", text: "我的", icon: "/static/icons/dna/muted/icon-profile.svg", iconActive: "/static/icons/dna/pine/icon-profile.svg" }
+  { pagePath: "pages/index/index", text: "首页", icon: "/static/icons/dna/muted/icon-home.png", iconActive: "/static/icons/dna/pine/icon-home.png" },
+  { pagePath: "pages/growth/index", text: "成长", icon: "/static/icons/dna/muted/icon-growth.png", iconActive: "/static/icons/dna/pine/icon-growth.png" },
+  { pagePath: "pages/pickup/index", text: "接送", icon: "/static/icons/dna/muted/icon-pickup.png", iconActive: "/static/icons/dna/pine/icon-pickup.png" },
+  { pagePath: "pages/profile/index", text: "我的", icon: "/static/icons/dna/muted/icon-profile.png", iconActive: "/static/icons/dna/pine/icon-profile.png" }
 ]
 
 // 每个 tab 页各持有一个 tabBar 组件实例，隐藏页的实例仍在内存里；
