@@ -172,6 +172,12 @@ const designatedReviewLabel = computed(() => {
   const person = designatedPerson.value
   return person ? String(person.review_status_label || "已通过") : ""
 })
+const designatedRelationSuffix = computed(() => {
+  const person = designatedPerson.value
+  if (!person || !designatedRelation.value) return ""
+  if (String(person.name || "").trim() === designatedRelation.value) return ""
+  return `${designatedRelation.value} · ${designatedReviewLabel.value}`
+})
 
 const codePhase = computed(() =>
   pickupCodePhase({ todayState: todayState.value, designationState: designatedState.value })
@@ -195,10 +201,10 @@ const designationUnavailable = computed(
   () => designationPending.value || designationUnknown.value || Boolean(designationError.value)
 )
 const canDesignate = computed(
-  () => !todayUnavailable.value && !designationUnavailable.value && todayState.value !== "picked_up"
+  () => todayState.value === "in_park" && !todayUnavailable.value && !designationUnavailable.value
 )
 const canShowCode = computed(
-  () => codePhase.value === "ready" && !todayUnavailable.value && !designationUnavailable.value
+  () => todayState.value === "in_park" && codePhase.value === "ready" && !todayUnavailable.value && !designationUnavailable.value
 )
 
 // ---- 历史 -----------------------------------------------------
@@ -401,6 +407,10 @@ function goQRCode() {
     uni.showToast({ title: "今日接送已完成", icon: "none" })
     return
   }
+  if (todayState.value === "not_arrived") {
+    uni.showToast({ title: "孩子还未入园，暂不能出示接送码", icon: "none" })
+    return
+  }
   if (todayUnavailable.value) {
     uni.showToast({ title: "今日状态暂不可用，请稍后重试", icon: "none" })
     return
@@ -486,6 +496,10 @@ function openDesignateSheet() {
     uni.showToast({ title: "今天已接走，无需更改", icon: "none" })
     return
   }
+  if (todayState.value === "not_arrived") {
+    uni.showToast({ title: "孩子还未入园，请等待入园后再指定", icon: "none" })
+    return
+  }
   if (!getCurrentStudentId()) {
     uni.showToast({ title: "请先选择孩子", icon: "none" })
     return
@@ -530,6 +544,10 @@ function handleDesignate(person) {
   }
   if (todayState.value === "picked_up") {
     uni.showToast({ title: "今天已接走，无需更改", icon: "none" })
+    return
+  }
+  if (todayState.value === "not_arrived") {
+    uni.showToast({ title: "孩子还未入园，请等待入园后再指定", icon: "none" })
     return
   }
   if (designationPending.value) {
@@ -728,7 +746,7 @@ onPullDownRefresh(loadData)
         <view class="designate-body">
           <text v-if="designatedState === 'active' && designatedPerson" class="designate-name">
             {{ designatedPerson.name }}
-            <text v-if="designatedRelation" class="designate-rel">{{ designatedRelation }} · {{ designatedReviewLabel }}</text>
+            <text v-if="designatedRelationSuffix" class="designate-rel">{{ designatedRelationSuffix }}</text>
           </text>
           <text v-else-if="designationPending" class="designate-name designate-name--muted">加载中…</text>
           <text v-else-if="designationUnavailable" class="designate-name designate-name--error">状态暂不可用</text>
@@ -760,6 +778,14 @@ onPullDownRefresh(loadData)
             </view>
             <DnaButton type="secondary" size="sm" :block="false" @click="goQRCode">全屏出示</DnaButton>
             <text class="code-caption">当日有效 · 请勿转发给他人</text>
+          </view>
+        </template>
+
+        <template v-else-if="todayState === 'not_arrived'">
+          <view class="code-empty">
+            <text class="code-empty-title">孩子还未入园</text>
+            <text class="code-empty-copy">入园后才能指定接走人并出示接送码。</text>
+            <DnaButton type="secondary" size="sm" :block="false" disabled>等待入园</DnaButton>
           </view>
         </template>
 

@@ -63,6 +63,17 @@ const detailCompiledTemplate = detailTemplateSource
   .replace("export function render", "return function render")
 
 const flush = () => new Promise((resolve) => setImmediate(resolve))
+function rawNavigationOptions(url) {
+  const query = String(url || "").split("?")[1] || ""
+  return Object.fromEntries(
+    query.split("&").filter(Boolean).map((part) => {
+      const separator = part.indexOf("=")
+      return separator < 0
+        ? [part, ""]
+        : [part.slice(0, separator), part.slice(separator + 1)]
+    })
+  )
+}
 function deferred() {
   let resolve
   let reject
@@ -242,7 +253,7 @@ function createLeaveDetailHarness(t, overrides = {}) {
     status_label: "已取消",
     student: { id: 7, name: "乐乐", class_name: "小一班" },
     leave_type: "sick",
-    reason: "孩子发烧，需要在家观察",
+    reason: overrides.reason ?? "孩子发烧，需要在家观察",
     start_date: "2099-04-01",
     end_date: "2099-04-03",
     days: 3,
@@ -515,7 +526,8 @@ test("提交在途时重复点击不会创建第二张请假单", async (t) => {
 })
 
 test("已取消详情的重新提交入口沿生产导航参数预填新建页", async (t) => {
-  const detailHarness = createLeaveDetailHarness(t)
+  const reason = "孩子发烧，需要在家观察；浓度 50%25"
+  const detailHarness = createLeaveDetailHarness(t, { reason })
   await detailHarness.load(101)
   const detailHtml = await detailHarness.render()
 
@@ -531,15 +543,28 @@ test("已取消详情的重新提交入口沿生产导航参数预填新建页",
     type: "sick",
     start: "2099-04-01",
     end: "2099-04-03",
-    reason: "孩子发烧，需要在家观察"
+    reason
   })
 
+  const navigationOptions = rawNavigationOptions(navigation[1].url)
+  assert.equal(navigationOptions.reason, encodeURIComponent(reason))
   const createHarness = createLeaveHarness(t)
-  await createHarness.load(Object.fromEntries(target.searchParams))
+  await createHarness.load(navigationOptions)
   assert.equal(createHarness.api.form.value.leave_type, "sick")
   assert.equal(createHarness.api.form.value.start_date, "2099-04-01")
   assert.equal(createHarness.api.form.value.end_date, "2099-04-03")
-  assert.equal(createHarness.api.form.value.reason, "孩子发烧，需要在家观察")
+  assert.equal(createHarness.api.form.value.reason, reason)
+})
+
+test("取消后重提的事由编码损坏时保留原值并记录警告", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {})
+  const harness = createLeaveHarness(t)
+  const reason = "孩子发烧%E0%A4%A"
+
+  await harness.load({ from: "10", reason })
+
+  assert.equal(harness.api.form.value.reason, reason)
+  assert.ok(warn.mock.calls.some((call) => /decode resubmit reason failed/.test(call.arguments?.[0] || call[0] || "")))
 })
 
 test("待审批、已同意与已拒绝详情保留原行为且不显示重新提交", async (t) => {

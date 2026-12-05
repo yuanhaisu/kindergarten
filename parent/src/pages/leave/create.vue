@@ -253,7 +253,13 @@ function applyResubmitPrefill(options) {
   } else if (end && end >= todayStr) {
     form.value.end_date = end
   }
-  const reason = String(options.reason || "")
+  const rawReason = String(options.reason || "")
+  let reason = rawReason
+  try {
+    reason = decodeURIComponent(rawReason)
+  } catch (err) {
+    console.warn("[leave-create] decode resubmit reason failed:", err?.message || err)
+  }
   if (reason) form.value.reason = Array.from(reason).slice(0, MAX_REASON_LENGTH).join("")
 }
 

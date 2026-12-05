@@ -249,7 +249,7 @@ test("接送页按 overview 先行加载，并以 B 卡片结构渲染在园、�
   assert.match(html, /乐乐 · 小一班/)
   assert.match(html, /在园中/)
   assert.match(html, /王磊/)
-  assert.match(html, /爸爸/)
+  assert.match(html, /class="designate-rel">爸爸 · 已通过/)
   assert.match(html, /今日接送码 · 到门口出示/)
   assert.match(html, /全屏出示/)
   assert.match(html, /可接送人 · 历史记录/)
@@ -261,6 +261,24 @@ test("接送页按 overview 先行加载，并以 B 卡片结构渲染在园、�
   assert.ok(html.indexOf("status-card") < html.indexOf("designate-card"))
   assert.ok(html.indexOf("designate-card") < html.indexOf("code-card"))
   assert.ok(html.indexOf("code-card") < html.indexOf("manage-row"))
+})
+
+test("指定人姓名与关系标签相同时不重复渲染关系", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchDesignatedPerson: async () => ({
+        data: { state: "active", person: { id: 11, name: "爸爸", relation: "father", review_status_label: "已通过" } }
+      })
+    }
+  })
+
+  await harness.load()
+  const html = await harness.render()
+
+  assert.match(html, /class="designate-name">爸爸/)
+  assert.doesNotMatch(html, /class="designate-rel"/)
+  assert.doesNotMatch(html, /爸爸 爸爸/)
 })
 
 test("接送页复用 Phase 0 DNA 组件与 token，不保留本地 DNA 变量、raw rgba 或卡片阴影", () => {
@@ -279,7 +297,7 @@ test("接送页复用 Phase 0 DNA 组件与 token，不保留本地 DNA 变量�
   assert.doesNotMatch(source, /#(?:ece6d7|173220|ffffff)\b/i)
 })
 
-test("未入园状态保留等待送入与可接时间，不伪装成在园", async (t) => {
+test("未入园状态保留等待送入与可接时间，并锁定指定与接送码", async (t) => {
   t.mock.method(console, "warn", () => {})
   const harness = createPickupHarness(t, {
     fetchers: {
@@ -295,8 +313,22 @@ test("未入园状态保留等待送入与可接时间，不伪装成在园", as
   assert.match(html, /未入园/)
   assert.match(html, /等待送入/)
   assert.match(html, /17:00 后可接/)
+  assert.match(html, /孩子还未入园/)
+  assert.match(html, /等待入园/)
   assert.doesNotMatch(html, /在园中/)
-  assert.match(html, /全屏出示/)
+  assert.doesNotMatch(html, /全屏出示/)
+  assert.equal(harness.api.canDesignate.value, false)
+  assert.equal(harness.api.canShowCode.value, false)
+
+  harness.api.goQRCode()
+  harness.api.openDesignateSheet()
+  harness.api.handleDesignate(personsFixture[0])
+
+  assert.equal(harness.api.sheetOpen.value, false)
+  assert.equal(harness.modals.length, 0)
+  assert.equal(harness.navigations.length, 0)
+  assert.equal(harness.calls.some(([name]) => name === "designate"), false)
+  assert.ok(harness.toasts.some((toast) => /还未入园/.test(toast.title)))
 })
 
 test("已接走状态隐藏指定与二维码，只保留失效说明和成长入口", async (t) => {

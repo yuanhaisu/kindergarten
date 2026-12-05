@@ -105,7 +105,7 @@ const childNote = computed(() => {
     : `今天 ${status}。`
 })
 
-// B 01-home 的四个快捷入口；接送与成长保留在底部 tab，任务仍走 C5 记录型详情。
+// B 01-home 的四个快捷入口；接送与成长保留在底部 tab，亲子任务快捷入口打开任务列表，今晚任务 CTA 打开 C5 记录型详情。
 const quickActions = computed(() => [
   {
     key: "leave",
