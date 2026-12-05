@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad, onShow, onPullDownRefresh } from "@dcloudio/uni-app"
+import { onLoad, onShow, onPullDownRefresh, onReachBottom } from "@dcloudio/uni-app"
 import { ensureLogin } from "@/utils/login"
 import { fetchParentHomeOverview } from "@/api/parent-home"
 import { fetchTasks, withStudentScope } from "@/api/parent-task"
@@ -28,6 +28,9 @@ const loading = ref(false)
 const retrying = ref(false)
 const hasLoaded = ref(false)
 const loadError = ref("")
+const loadMoreError = ref("")
+const page = ref(1)
+const hasMore = ref(false)
 const unbound = ref(false)
 let loadSeq = 0
 
@@ -35,7 +38,7 @@ const recordTasks = computed(() => tasks.value.filter(isRecordTask))
 const activeTasks = computed(() => recordTasks.value.filter((item) => Number(item.status) !== 0))
 const endedTasks = computed(() => recordTasks.value.filter((item) => Number(item.status) === 0))
 const viewState = computed(() => taskListDisplayState({
-  loading: loading.value,
+  loading: loading.value && recordTasks.value.length === 0,
   retrying: retrying.value,
   hasLoaded: hasLoaded.value,
   loadError: loadError.value,
@@ -93,6 +96,15 @@ function goBind() {
   uni.navigateTo({ url: "/pages/auth/bind" })
 }
 
+function hasNextPage(data, requestedPage, listLength) {
+  const rawTotal = data?.total
+  const total = Number(rawTotal)
+  if (rawTotal !== undefined && rawTotal !== null && rawTotal !== "" && Number.isFinite(total)) {
+    return requestedPage * PAGE_SIZE < total
+  }
+  return listLength === PAGE_SIZE
+}
+
 async function loadData(options = {}) {
   const keepView = Boolean(options.keepView)
   const seq = ++loadSeq
@@ -102,9 +114,12 @@ async function loadData(options = {}) {
     tasks.value = []
     childLabel.value = "当前孩子"
     businessDate.value = ""
+    page.value = 1
+    hasMore.value = false
   }
   if (!keepView) loading.value = true
   loadError.value = ""
+  loadMoreError.value = ""
   try {
     await ensureLogin()
     const scoped = await withStudentScope(async (sid) => {
@@ -120,13 +135,18 @@ async function loadData(options = {}) {
     if (seq !== loadSeq) return
     if (!scoped) {
       tasks.value = []
+      page.value = 1
+      hasMore.value = false
       unbound.value = true
       loadError.value = "未绑定孩子信息"
       return
     }
     unbound.value = false
     studentId.value = scoped.sid
-    tasks.value = scoped.result.list?.data?.list || []
+    const list = scoped.result.list?.data?.list || []
+    tasks.value = list
+    page.value = 1
+    hasMore.value = hasNextPage(scoped.result.list?.data, 1, list.length)
     const overview = scoped.result.overview?.data
     childLabel.value = childLabelFromOverview(overview, scoped.sid)
     businessDate.value = businessDateFromTask(overview, scoped.result.list?.data)
@@ -137,12 +157,69 @@ async function loadData(options = {}) {
     loadError.value = "任务加载失败"
     if (!keepView) {
       tasks.value = []
+      page.value = 1
+      hasMore.value = false
       unbound.value = false
     }
   } finally {
     if (seq === loadSeq) {
       loading.value = false
       uni.stopPullDownRefresh()
+    }
+  }
+}
+
+async function loadMore() {
+  if (!hasLoaded.value || loading.value || retrying.value || loadError.value || !hasMore.value) return
+  const seq = ++loadSeq
+  const next = page.value + 1
+  loading.value = true
+  loadMoreError.value = ""
+  try {
+    await ensureLogin()
+    const scoped = await withStudentScope(async (sid) => {
+      const list = await fetchTasks({
+        student_id: sid,
+        page: next,
+        page_size: PAGE_SIZE,
+        scope: "all",
+        record_only: true
+      })
+      return { list }
+    })
+    if (seq !== loadSeq) return
+    if (!scoped) {
+      tasks.value = []
+      page.value = 1
+      hasMore.value = false
+      unbound.value = true
+      loadError.value = "未绑定孩子信息"
+      return
+    }
+    // 孩子在中途被切换时不能把两个孩子的页拼在一起，回到第一页重新取。
+    if (Number(scoped.sid) !== Number(studentId.value)) {
+      await loadData({ keepView: true })
+      return
+    }
+    const data = scoped.result.list?.data
+    const pageBusinessDate = businessDateFromTask(null, data)
+    // 跨午夜后旧页与新页的任务状态来自不同业务日期，重取第一页保持单一快照。
+    if (pageBusinessDate && pageBusinessDate !== businessDate.value) {
+      await loadData({ keepView: true })
+      return
+    }
+    const list = Array.isArray(data?.list) ? data.list : []
+    const seen = new Set(tasks.value.map((item) => item.id))
+    tasks.value = tasks.value.concat(list.filter((item) => !seen.has(item.id)))
+    page.value = next
+    hasMore.value = list.length > 0 && hasNextPage(data, next, list.length)
+  } catch (err) {
+    if (seq !== loadSeq) return
+    console.warn("[tasks-index] 加载更多失败:", err?.message || err)
+    loadMoreError.value = "加载更多失败"
+  } finally {
+    if (seq === loadSeq) {
+      loading.value = false
     }
   }
 }
@@ -168,6 +245,7 @@ onShow(() => {
   if (hasLoaded.value && !loading.value && !retrying.value) loadData({ keepView: true })
 })
 onPullDownRefresh(handleRefresh)
+onReachBottom(loadMore)
 </script>
 
 <template>
@@ -262,6 +340,15 @@ onPullDownRefresh(handleRefresh)
         </view>
       </view>
       </template>
+
+      <view v-if="hasLoaded && recordTasks.length > 0" class="list-status">
+        <text v-if="loading" class="list-status-text">加载中…</text>
+        <view v-else-if="loadMoreError" class="list-status-action" @click="loadMore">
+          <text class="list-status-action-text">加载更多失败，点击重试</text>
+        </view>
+        <text v-else-if="hasMore && !loadError" class="list-status-action-text" @click="loadMore">加载更多</text>
+        <text v-else-if="!loadError" class="list-status-text">没有更多了</text>
+      </view>
     </view>
   </PageShell>
 </template>
@@ -536,6 +623,25 @@ onPullDownRefresh(handleRefresh)
   color: $color-semantic-danger-strong;
   font-size: $typography-font-size-sm;
   line-height: 1.5;
+}
+
+.list-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: $spacing-lg $spacing-md;
+}
+
+.list-status-text,
+.list-status-action-text {
+  color: $color-text-muted;
+  font-size: $typography-font-size-sm;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.list-status-action-text:active {
+  opacity: 0.7;
 }
 
 .state-card {

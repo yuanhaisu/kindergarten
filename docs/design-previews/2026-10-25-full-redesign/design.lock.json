@@ -161,13 +161,13 @@
     },
     "parent/17-tasks-index": {
       "source": "parent/src/pages/tasks/index.vue",
-      "sha256": "1843b8921e4ff83730b1b27872af01368e6bb6325d60cf52865188721b973505",
-      "depsSha": "f1bad20c5a1362ca285e9cc5a6be2106138c4920e745c1a73c009766662f994b",
+      "sha256": "19b70b339ff292e7f490e3f8f874008f143b53e161d0878f140a2dc80b4a3192",
+      "depsSha": "311fe1f2ec22bd687036eaeb7cfc1e52c2abb9d1aba7b456ba29ccd6f3b10bfa",
       "title": "亲子任务",
       "tabbar": false,
       "reviewedAt": "2026-12-05",
-      "codeCommit": "de3efb29-dirty",
-      "reason": "C5 final review fix: record_only 服务端分页前过滤与旧周期未读修正"
+      "codeCommit": "8f77e037-dirty",
+      "reason": "C5 P1：任务列表触底分页，追加 page 2 并覆盖重试与结束态"
     },
     "parent/18-tasks-detail": {
       "source": "parent/src/pages/tasks/detail.vue",
