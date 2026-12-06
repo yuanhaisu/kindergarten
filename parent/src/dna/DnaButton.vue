@@ -1,7 +1,7 @@
 <template>
   <button
     class="dna-button"
-    :class="['is-' + type, 'is-' + size, { 'is-block': block, 'is-disabled': disabled }]"
+    :class="['is-' + type, 'is-' + size, { 'is-block': block, 'is-disabled': disabled, 'is-pill': pill }]"
     :disabled="disabled"
     hover-class="none"
     @click="$emit('click', $event)"
@@ -15,7 +15,8 @@ defineProps({
   type: { type: String, default: "primary" },
   size: { type: String, default: "md" },
   block: { type: Boolean, default: true },
-  disabled: { type: Boolean, default: false }
+  disabled: { type: Boolean, default: false },
+  pill: { type: Boolean, default: false }
 })
 defineEmits(["click"])
 </script>
@@ -33,6 +34,10 @@ defineEmits(["click"])
 
 .dna-button.is-block {
   width: 100%;
+}
+
+.dna-button.is-pill {
+  border-radius: $border-radius-full;
 }
 
 .dna-button.is-sm {

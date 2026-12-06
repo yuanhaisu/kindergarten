@@ -10,22 +10,14 @@ import {
 } from "@/api/parent-growth"
 import { fetchParentHomeOverview } from "@/api/parent-home"
 import { getCurrentStudentId, syncCurrentStudentFromOverview } from "@/utils/currentStudent"
-import { formatCommentTime, formatRecordTime } from "@/utils/time"
+import { formatCommentTime, formatClock, formatDateLabel, formatDayGroupLabel } from "@/utils/time"
 import { relationLabel } from "@/utils/relation"
-import PageShell from "@/components/PageShell.vue"
+import DnaPage from "@/dna/DnaPage.vue"
+import DnaCard from "@/dna/DnaCard.vue"
+import DnaButton from "@/dna/DnaButton.vue"
+import DnaStateBlock from "@/dna/DnaStateBlock.vue"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
-const onMediaError = createMediaErrorHandler(() => ((logId.value ? loadData(logId.value) : undefined)))
-
-// remixicon 字形：小程序 WXML 不允许内联 SVG，字体已在 App.vue 全局注册。
-const ICON = {
-  heart: "", // heart-line
-  heartFill: "", // heart-fill
-  comment: "", // chat-3-line
-  medal: "", // medal-line
-  left: "", // arrow-left-s-line
-  right: "", // arrow-right-s-line
-  close: "" // close-line
-}
+const onMediaError = createMediaErrorHandler(() => (logId.value ? refreshDetailMedia() : undefined))
 
 const logId = ref(0)
 const detail = ref({})
@@ -38,6 +30,7 @@ const posting = ref(false)
 const commentText = ref("")
 const replyTo = ref(null)
 const inputFocused = ref(false)
+const composerOpen = ref(false)
 
 // 服务端分页只切顶层（回复随所属顶层返回）：首屏 20 条，加载更多只追加下一页顶层。
 const COMMENT_PAGE_SIZE = 20
@@ -56,10 +49,19 @@ const canFilter = computed(() => isClassRecord.value && !!myStudentId.value)
 
 const isInitialLoading = computed(() => loading.value && !hasLoaded.value)
 const showError = computed(() => Boolean(loadError.value) && !hasLoaded.value)
+function isValidGrowthId(id) {
+  return Number.isSafeInteger(id) && id > 0
+}
+const canRetry = computed(() => isValidGrowthId(logId.value))
 const locked = computed(() => isInitialLoading.value || showError.value)
 
 const creatorName = computed(() => detail.value.creator?.nickname || "老师")
-const recordTime = computed(() => formatRecordTime(detail.value.date, detail.value.created_at))
+const recordClock = computed(() => formatClock(detail.value.created_at))
+const recordOverline = computed(() => {
+  const day = formatDayGroupLabel(detail.value.date)
+  const date = formatDateLabel(detail.value.date)
+  return [day, day !== date ? date : "", creatorName.value].filter(Boolean).join(" · ")
+})
 
 // 当日状态：任一字段有值才渲染整行，缺项显示「—」而不是 0
 const RATING = ["", "差", "中", "好"]
@@ -103,6 +105,8 @@ function inFilter(media) {
 
 const photos = computed(() => allMedia.value.filter(m => !isVideo(m) && inFilter(m)))
 const videos = computed(() => allMedia.value.filter(m => isVideo(m) && inFilter(m)))
+const heroPhoto = computed(() => photos.value[0] || null)
+const galleryPhotos = computed(() => photos.value.slice(1))
 const mediaEmpty = computed(
   () => allMedia.value.length > 0 && photos.value.length === 0 && videos.value.length === 0
 )
@@ -148,8 +152,24 @@ async function loadData(id) {
   }
 }
 
+// 签名 URL 过期只重取媒体与作者头像；评论分页和点赞状态保持当前快照。
+async function refreshDetailMedia() {
+  if (!logId.value) return
+  try {
+    const res = await fetchGrowthDetail(logId.value, myStudentId.value || undefined)
+    const next = res.data || {}
+    detail.value = {
+      ...detail.value,
+      ...(Array.isArray(next.media) ? { media: next.media } : {}),
+      ...(next.creator ? { creator: next.creator } : {})
+    }
+  } catch (err) {
+    console.warn("[growth-detail] media refresh failed:", err?.message || err)
+  }
+}
+
 async function handleRetry() {
-  if (loading.value) return
+  if (loading.value || !canRetry.value) return
   retrying.value = true
   await loadData(logId.value)
   retrying.value = false
@@ -263,12 +283,20 @@ async function handleLike() {
 
 function focusInput() {
   if (locked.value) return
+  composerOpen.value = true
   inputFocused.value = true
+}
+
+function closeComposer() {
+  if (posting.value) return
+  composerOpen.value = false
+  inputFocused.value = false
 }
 
 function startReply(comment) {
   if (locked.value) return
   replyTo.value = { id: comment.id, name: comment.user?.nickname || "这条评论" }
+  composerOpen.value = true
   inputFocused.value = true
 }
 
@@ -289,6 +317,8 @@ async function submitComment() {
     })
     commentText.value = ""
     replyTo.value = null
+    composerOpen.value = false
+    inputFocused.value = false
     uni.showToast({ title: "评论成功", icon: "success" })
     // 与服务端同口径：重取已加载页（created_at ASC），新评论落在末尾
     await refreshComments(created?.data?.id, isRootComment)
@@ -308,6 +338,14 @@ function relationText(user) {
   const nickname = String(user?.nickname || "")
   const studentName = String(user?.student_name || "")
   return studentName && !nickname.includes(studentName) ? `${studentName}的${label}` : label
+}
+
+function commentAvatarText(user) {
+  return String(user?.nickname || "家长").slice(0, 1)
+}
+
+function commentAvatarTone(user) {
+  return user?.id === detail.value.creator?.id || !user?.relation ? "sage" : "clay"
 }
 
 // 徽章配色按 color_kind 映射到 design token 语义色（design D3）
@@ -333,7 +371,9 @@ function closePreview() {
 function stepPreview(delta) {
   const total = previewImages.value.length
   if (total < 2) return
-  previewIndex.value = (previewIndex.value + delta + total) % total
+  const next = previewIndex.value + delta
+  if (next < 0 || next >= total) return
+  previewIndex.value = next
 }
 
 function onPreviewChange(e) {
@@ -342,8 +382,10 @@ function onPreviewChange(e) {
 }
 
 onLoad((opts) => {
+  uni.setNavigationBarTitle({ title: "成长时光" })
   const id = Number(opts?.id)
-  if (!id) {
+  if (!isValidGrowthId(id)) {
+    logId.value = 0
     loadError.value = "这条记录加载失败"
     return
   }
@@ -353,9 +395,9 @@ onLoad((opts) => {
 </script>
 
 <template>
-  <PageShell max-width="430px" :bottom-space="replyTo ? '272rpx' : '184rpx'">
+  <DnaPage bottom-space="120rpx">
     <!-- ===== 加载：整页骨架 ===== -->
-    <view v-if="isInitialLoading" class="skeleton">
+    <view v-if="isInitialLoading" class="skeleton dna-skeleton">
       <view class="sk-card">
         <view class="sk-author">
           <view class="sk sk-avatar" />
@@ -393,22 +435,32 @@ onLoad((opts) => {
       </view>
     </view>
 
-    <!-- ===== 失败：整页错误卡 + 重试 ===== -->
-    <view v-else-if="showError" class="error-wrap">
-      <view class="error-card">
-        <view class="error-mark">!</view>
-        <text class="error-title">这条记录加载失败</text>
-        <text class="error-desc">网络异常，或老师已删除这条记录</text>
-        <view class="retry-btn" :class="{ 'is-busy': retrying }" @click="handleRetry">
-          <text>{{ retrying ? "重试中…" : "重试" }}</text>
-        </view>
-      </view>
-    </view>
+    <!-- ===== 失败：DNA 错误态 + 重试 ===== -->
+    <DnaStateBlock
+      v-else-if="showError"
+      class="detail-state"
+      state="error"
+      title="这条记录加载失败"
+      description="网络异常，或老师已删除这条记录"
+      :action-text="canRetry ? (retrying ? '重试中…' : '重试') : ''"
+      @action="handleRetry"
+    />
 
     <!-- ===== 正常 ===== -->
     <template v-else>
+      <view v-if="heroPhoto" class="hero-photo" @click="openPreview(0)">
+        <image @error="onMediaError" class="hero-photo-img" :src="heroPhoto.thumb_url || heroPhoto.file_url" mode="aspectFill" />
+        <view v-if="recordClock" class="hero-meta">
+          <text>{{ recordClock }}</text>
+        </view>
+        <view v-if="myStudentId && isMyPhoto(heroPhoto)" class="photo-mine">
+          <view class="photo-mine-dot" />
+          <text>我的孩子</text>
+        </view>
+      </view>
+
       <!-- 作者卡 + 当日状态 -->
-      <view class="card author-card" aria-label="记录概况">
+      <view class="record-meta" aria-label="记录概况">
         <view class="author-row">
           <view class="author-avatar">
             <image @error="onMediaError"
@@ -420,11 +472,11 @@ onLoad((opts) => {
             <text v-else class="author-avatar-initial">{{ creatorName.slice(0, 1) }}</text>
           </view>
           <view class="author-copy">
-            <text class="author-name">{{ creatorName }}</text>
-            <text class="author-time">{{ recordTime }}</text>
+            <text class="record-overline">{{ recordOverline }}</text>
+            <text v-if="!heroPhoto && recordClock" class="record-clock">{{ recordClock }}</text>
           </view>
           <view v-if="detail.badge" class="award" :class="'award--' + badgeKind(detail.badge)">
-            <text class="award-icon">{{ ICON.medal }}</text>
+            <image class="award-icon" src="/static/icons/dna/icon-medal.svg" mode="aspectFit" />
             <text class="award-name">{{ detail.badge.name }}</text>
           </view>
         </view>
@@ -437,8 +489,8 @@ onLoad((opts) => {
         </view>
       </view>
 
-      <!-- 正文 + 标签 + 照片 + 互动 -->
-      <view class="card record-card">
+      <!-- 正文 + 标签 + 照片 -->
+      <view class="record-card">
         <text v-if="detail.content" class="record-copy">{{ detail.content }}</text>
 
         <view v-if="tags.length" class="tag-list">
@@ -465,12 +517,12 @@ onLoad((opts) => {
             </view>
           </view>
 
-          <view v-if="photos.length" class="photo-grid">
+          <view v-if="galleryPhotos.length" class="photo-grid gallery-grid">
             <view
-              v-for="(m, idx) in photos"
+              v-for="(m, idx) in galleryPhotos"
               :key="m.id"
-              class="photo-cell"
-              @click="openPreview(idx)"
+              class="photo-cell gallery-cell"
+              @click="openPreview(idx + 1)"
             >
               <image @error="onMediaError" class="photo-img" :src="m.thumb_url || m.file_url" mode="aspectFill" />
               <view v-if="myStudentId && isMyPhoto(m)" class="photo-mine">
@@ -508,54 +560,58 @@ onLoad((opts) => {
           <text class="related-label">相关孩子（{{ detail.related_students.length }}人）</text>
           <text v-for="s in detail.related_students" :key="s.id" class="related-name">{{ s.name }}</text>
         </view>
-
-        <view class="engagement-bar">
-          <view class="like-btn" :class="{ 'is-liked': detail.is_liked }" @click="handleLike">
-            <text class="like-icon">{{ detail.is_liked ? ICON.heartFill : ICON.heart }}</text>
-            <text class="like-count">{{ detail.likes_count || 0 }}</text>
-          </view>
-          <view class="comment-tally">
-            <text class="tally-icon">{{ ICON.comment }}</text>
-            <text>{{ commentCount }}</text>
-          </view>
-          <view class="comment-action" @click="focusInput">评论</view>
-        </view>
       </view>
 
       <!-- 评论 -->
-      <view class="card comments-card">
-        <text class="comments-title">评论 ({{ commentCount }})</text>
-
-        <view v-if="comments.length === 0" class="comments-empty">
-          <view class="comments-empty-orb">
-            <text class="comments-empty-icon">{{ ICON.comment }}</text>
-          </view>
-          <text class="comments-empty-title">还没有评论</text>
-          <text class="comments-empty-desc">来说说这条记录里你看到的小细节</text>
-          <view class="btn-primary" @click="focusInput">写第一条评论</view>
+      <DnaCard class="comments-card">
+        <view class="comments-heading">
+          <text class="comments-title">家人的回应</text>
+          <text class="comments-count">{{ commentCount }} 条</text>
         </view>
+
+        <DnaStateBlock
+          v-if="comments.length === 0"
+          class="detail-state"
+          state="empty"
+          title="还没有评论"
+          description="来说说这条记录里你看到的小细节"
+          action-text="写第一条评论"
+          @action="focusInput"
+        />
 
         <view v-else class="comment-list">
           <view v-for="c in comments" :key="c.id" class="comment">
-            <view class="comment-head">
-              <text class="comment-author">{{ c.user?.nickname || "家长" }}</text>
-              <text v-if="relationText(c.user)" class="relation-tag">{{ relationText(c.user) }}</text>
-              <text class="comment-time">{{ formatCommentTime(c.created_at) }}</text>
+            <view class="comment-avatar" :class="'comment-avatar--' + commentAvatarTone(c.user)">
+              <image v-if="c.user?.avatar" class="comment-avatar-img" :src="c.user.avatar" mode="aspectFill" />
+              <text v-else>{{ commentAvatarText(c.user) }}</text>
             </view>
-            <text class="comment-text">{{ c.content }}</text>
-            <view class="comment-foot">
-              <view class="reply-btn" @click="startReply(c)">回复</view>
-            </view>
+            <view class="comment-body">
+              <view class="comment-head">
+                <text class="comment-author">{{ c.user?.nickname || "家长" }}</text>
+                <text v-if="relationText(c.user)" class="relation-tag">{{ relationText(c.user) }}</text>
+                <text class="comment-time">{{ formatCommentTime(c.created_at) }}</text>
+              </view>
+              <text class="comment-text">{{ c.content }}</text>
+              <view class="comment-foot">
+                <view class="reply-btn" @click="startReply(c)">回复</view>
+              </view>
 
-            <!-- 子回复：B06 只嵌一层，按缩进 + 竖线单独渲染 -->
-            <view v-if="c.replies?.length" class="reply-thread">
-              <view v-for="r in c.replies" :key="r.id" class="comment reply-comment">
-                <view class="comment-head">
-                  <text class="comment-author">{{ r.user?.nickname || "家长" }}</text>
-                  <text v-if="relationText(r.user)" class="relation-tag">{{ relationText(r.user) }}</text>
-                  <text class="comment-time">{{ formatCommentTime(r.created_at) }}</text>
+              <!-- 子回复：只嵌一层，按缩进 + 竖线单独渲染 -->
+              <view v-if="c.replies?.length" class="reply-thread">
+                <view v-for="r in c.replies" :key="r.id" class="comment reply-comment">
+                  <view class="comment-avatar" :class="'comment-avatar--' + commentAvatarTone(r.user)">
+                    <image v-if="r.user?.avatar" class="comment-avatar-img" :src="r.user.avatar" mode="aspectFill" />
+                    <text v-else>{{ commentAvatarText(r.user) }}</text>
+                  </view>
+                  <view class="comment-body">
+                    <view class="comment-head">
+                      <text class="comment-author">{{ r.user?.nickname || "家长" }}</text>
+                      <text v-if="relationText(r.user)" class="relation-tag">{{ relationText(r.user) }}</text>
+                      <text class="comment-time">{{ formatCommentTime(r.created_at) }}</text>
+                    </view>
+                    <text class="comment-text">{{ r.content }}</text>
+                  </view>
                 </view>
-                <text class="comment-text">{{ r.content }}</text>
               </view>
             </view>
           </view>
@@ -568,35 +624,40 @@ onLoad((opts) => {
             <text>{{ loadingMore ? "加载中…" : "加载更多评论" }}</text>
           </view>
         </view>
-      </view>
+      </DnaCard>
     </template>
 
-    <!-- 底部评论输入栏（固定，PageShell 用 bottom-space 预留高度） -->
-    <template #bottom>
-      <view class="composer">
+    <!-- 评论底部 Sheet -->
+    <view v-if="composerOpen" class="comment-sheet">
+      <view class="sheet-scrim" @click="closeComposer" />
+      <view class="sheet-panel comment-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="comment-sheet-title">
+        <view class="sheet-handle" aria-hidden="true" />
+        <view class="sheet-head">
+          <text id="comment-sheet-title" class="sheet-title">写一句回应</text>
+          <view class="sheet-close" @click="closeComposer">
+            <image class="sheet-close-icon" src="/static/icons/dna/icon-close.svg" mode="aspectFit" />
+          </view>
+        </view>
         <view v-if="replyTo" class="reply-strip">
           <text class="reply-context">回复中 · {{ replyTo.name }}</text>
           <view class="cancel-reply" @click="cancelReply">取消</view>
         </view>
-        <view class="composer-form">
-          <input
-            v-model="commentText"
-            class="composer-input"
-            :focus="inputFocused"
-            :disabled="locked"
-            placeholder="写评论..."
-            placeholder-class="composer-input-placeholder"
-            confirm-type="send"
-            :cursor-spacing="24"
-            @blur="inputFocused = false"
-            @confirm="submitComment"
-          />
-          <view class="composer-send" :class="{ 'is-disabled': sendDisabled }" @click="submitComment">
-            <text>{{ posting ? "发送中…" : "发送" }}</text>
-          </view>
-        </view>
+        <textarea
+          v-model="commentText"
+          class="composer-input"
+          :focus="inputFocused"
+          :disabled="locked"
+          placeholder="写一句回应…"
+          placeholder-class="composer-input-placeholder"
+          :cursor-spacing="24"
+          @blur="inputFocused = false"
+          @confirm="submitComment"
+        />
+        <DnaButton class="comment-send" type="primary" size="md" pill :disabled="sendDisabled" @click="submitComment">
+          {{ posting ? "发送中…" : "发送" }}
+        </DnaButton>
       </view>
-    </template>
+    </view>
 
     <!-- 照片弹层：当前筛选结果内翻页 -->
     <view v-if="previewOpen" class="photo-sheet">
@@ -608,7 +669,7 @@ onLoad((opts) => {
             <text class="preview-count">第 {{ previewIndex + 1 }} 张 / 共 {{ previewImages.length }} 张</text>
           </view>
           <view class="sheet-close" @click="closePreview">
-            <text class="sheet-close-icon">{{ ICON.close }}</text>
+            <image class="sheet-close-icon" src="/static/icons/dna/icon-close.svg" mode="aspectFit" />
           </view>
         </view>
 
@@ -622,36 +683,107 @@ onLoad((opts) => {
           <view
             class="preview-nav-btn"
             :class="{ 'is-disabled': previewIndex === 0 }"
+            role="button"
+            :aria-disabled="previewIndex === 0"
             @click="stepPreview(-1)"
           >
-            <text class="nav-icon">{{ ICON.left }}</text>
+            <image class="nav-icon" src="/static/icons/dna/icon-chevron-left.svg" mode="aspectFit" />
             <text>上一张</text>
           </view>
           <view
             class="preview-nav-btn"
             :class="{ 'is-disabled': previewIndex === previewImages.length - 1 }"
+            role="button"
+            :aria-disabled="previewIndex === previewImages.length - 1"
             @click="stepPreview(1)"
           >
             <text>下一张</text>
-            <text class="nav-icon">{{ ICON.right }}</text>
+            <image class="nav-icon" src="/static/icons/dna/icon-chevron-right.svg" mode="aspectFit" />
           </view>
         </view>
       </view>
     </view>
-  </PageShell>
+
+    <!-- 固定动作条：点赞与评论都沿用服务端权威状态 -->
+    <template #bottom>
+      <view v-if="hasLoaded && !showError" class="action-bar">
+        <button
+          class="action"
+          :class="{ 'is-liked': detail.is_liked, 'is-pending': likePending }"
+          :disabled="locked || likePending"
+          :aria-pressed="detail.is_liked"
+          @click="handleLike"
+        >
+          <image class="action-icon" :src="detail.is_liked ? '/static/icons/dna/icon-heart-fill.svg' : '/static/icons/dna/icon-heart.svg'" mode="aspectFit" />
+          <text class="action-label">{{ detail.is_liked ? "已赞" : "点赞" }}</text>
+          <text class="action-count">{{ detail.likes_count || 0 }}</text>
+        </button>
+        <view class="action-divider" aria-hidden="true" />
+        <button class="action" :disabled="locked" @click="focusInput">
+          <image class="action-icon" src="/static/icons/dna/icon-comment.svg" mode="aspectFit" />
+          <text class="action-label">评论</text>
+          <text class="action-count">{{ commentCount }}</text>
+        </button>
+      </view>
+    </template>
+  </DnaPage>
 </template>
 
 <style scoped lang="scss">
 // ============================================================
 // 成长详情 · 一条记录的家庭阅读页
-// 照片优先，正文像相册页边注脚；橙色只留在头像底、已赞与发送键上。
+// 照片优先，正文裸排在 bone 上；pine 只承担主要动作与文字层级。
 // ============================================================
 
-.card {
-  padding: $spacing-xl;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
+.hero-photo {
+  position: relative;
+  width: 100%;
+  height: 440rpx;
+  overflow: hidden;
+  border-radius: $border-radius-dna-card;
+  background: $color-identity-dna-sage;
+}
+
+.hero-photo-img {
+  width: 100%;
+  height: 100%;
+}
+
+.hero-meta {
+  position: absolute;
+  top: $spacing-md;
+  left: $spacing-md;
+  display: inline-flex;
+  align-items: center;
+  min-height: 48rpx;
+  padding: 0 $spacing-md;
+  border-radius: $border-radius-sm;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-caption;
+  font-weight: $typography-font-weight-medium;
+  line-height: 1;
+}
+
+.record-meta {
+  margin-top: $spacing-xl;
+}
+
+.record-overline {
+  display: block;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-caption;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1.4;
+  letter-spacing: 3rpx;
+}
+
+.record-clock {
+  display: block;
+  margin-top: $spacing-xs;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-sm;
+  line-height: 1.4;
 }
 
 // ---- 作者卡 ----------------------------------------------------
@@ -670,9 +802,7 @@ onLoad((opts) => {
   height: $component-avatar-md;
   overflow: hidden;
   border-radius: $border-radius-full;
-  // 设计稿头像底是品牌渐变；渐变起点/终点均为 token 色
-  background: $gradient-brand;
-  box-shadow: $shadow-sm;
+  background: $color-identity-dna-sage-pale;
 }
 
 .author-avatar-img {
@@ -681,7 +811,7 @@ onLoad((opts) => {
 }
 
 .author-avatar-initial {
-  color: $color-text-on-accent;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xl;
   font-weight: $typography-font-weight-semibold;
   line-height: 1;
@@ -690,23 +820,6 @@ onLoad((opts) => {
 .author-copy {
   flex: 1;
   min-width: 0;
-}
-
-.author-name {
-  display: block;
-  color: $color-text-primary;
-  font-size: $typography-font-size-xl;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.3;
-}
-
-.author-time {
-  display: block;
-  margin-top: 4rpx;
-  color: $color-text-muted;
-  font-size: $typography-font-size-xs;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.35;
 }
 
 .award {
@@ -723,32 +836,31 @@ onLoad((opts) => {
   line-height: 1.35;
 
   &--warning {
-    background: $color-semantic-warning-bg;
+    background: $color-identity-dna-marigold-soft;
 
     .award-icon {
-      color: $color-semantic-warning;
+      color: $color-identity-dna-pine;
     }
   }
 
   &--info {
-    background: $color-semantic-info-bg;
+    background: $color-identity-dna-blue-soft;
 
     .award-icon {
-      color: $color-semantic-info;
+      color: $color-identity-dna-pine;
     }
   }
 }
 
 .award-icon {
   flex: none;
-  font-family: remixicon;
-  font-size: $typography-font-size-md;
-  line-height: 1;
+  width: $typography-font-size-md;
+  height: $typography-font-size-md;
 }
 
 .award-name {
   min-width: 0;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   line-height: 1.35;
 }
 
@@ -758,13 +870,13 @@ onLoad((opts) => {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   margin-top: $spacing-xl;
   padding-top: $spacing-lg;
-  border-top: 1rpx solid $color-border-subtle;
+  border-top: 1rpx solid $color-identity-dna-hair-soft;
 }
 
 .day-cell {
   min-width: 0;
   padding: 0 $spacing-md;
-  border-left: 1rpx solid $color-border-subtle;
+  border-left: 1rpx solid $color-identity-dna-hair-soft;
 
   &:first-child {
     padding-left: 0;
@@ -778,7 +890,7 @@ onLoad((opts) => {
 
 .day-label {
   display: block;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-medium;
   line-height: 1.35;
@@ -788,7 +900,7 @@ onLoad((opts) => {
 .day-value {
   display: block;
   margin-top: 2rpx;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-medium;
   line-height: 1.35;
@@ -801,7 +913,7 @@ onLoad((opts) => {
 
 .record-copy {
   display: block;
-  color: $color-text-body;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-lg;
   line-height: 1.8;
   white-space: pre-wrap;
@@ -815,20 +927,16 @@ onLoad((opts) => {
   margin-top: $spacing-lg;
 }
 
-// P2-4：11px / accent-deep 在 accent-wash 上只有 3.35:1。
-// 改用 semantic-warning-strong 文案 + 13px，对比度回到 AA 以上。
+// 行内 sage 高亮：不把表现标签做成第二组胶囊按钮。
 .tag {
-  display: inline-flex;
-  align-items: center;
+  display: inline;
   max-width: 100%;
-  min-height: 48rpx;
-  padding: 6rpx $component-badge-padding-x;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-semantic-warning-strong;
+  padding: 2rpx 6rpx;
+  background: $color-identity-dna-sage-soft;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-medium;
-  line-height: 1.35;
+  line-height: 1.6;
   overflow-wrap: anywhere;
 }
 
@@ -848,10 +956,10 @@ onLoad((opts) => {
   justify-content: center;
   min-height: $component-input-height;
   padding: 0 $spacing-lg;
-  border: 1rpx solid $color-border-subtle;
+  border: 1rpx solid $color-identity-dna-hair;
   border-radius: $border-radius-full;
-  background: $color-bg-card;
-  color: $color-text-body;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
   line-height: 1.25;
@@ -859,9 +967,9 @@ onLoad((opts) => {
 
 // 选中态用深色而不是品牌橙：一屏只保留点赞与发送两处橙色
 .filter-chip.is-active {
-  border-color: $color-text-primary;
-  background: $color-text-primary;
-  color: $color-text-on-brand;
+  border-color: $color-identity-dna-pine;
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-bone;
 }
 
 .photo-grid {
@@ -871,6 +979,11 @@ onLoad((opts) => {
   margin-top: $spacing-md;
 }
 
+.gallery-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: $spacing-xl;
+}
+
 // aspect-ratio 小程序不支持：padding-top 撑正方形 + 图片绝对定位
 .photo-cell {
   position: relative;
@@ -878,7 +991,7 @@ onLoad((opts) => {
   padding-top: 100%;
   overflow: hidden;
   border-radius: $border-radius-lg;
-  background: $color-bg-page;
+  background: $color-identity-dna-bone-cool;
 }
 
 .photo-img {
@@ -901,12 +1014,11 @@ onLoad((opts) => {
   max-width: calc(100% - 16rpx);
   padding: 2rpx $spacing-sm;
   border-radius: $border-radius-full;
-  background: $color-bg-card;
-  color: $color-text-primary;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-medium;
   line-height: 1.35;
-  box-shadow: $shadow-sm;
 }
 
 .photo-mine-dot {
@@ -914,7 +1026,7 @@ onLoad((opts) => {
   width: 8rpx;
   height: 8rpx;
   border-radius: $border-radius-full;
-  background: $color-brand-primary;
+  background: $color-identity-dna-orange;
 }
 
 .video-block {
@@ -926,7 +1038,7 @@ onLoad((opts) => {
   width: 100%;
   height: 420rpx;
   border-radius: $border-radius-lg;
-  background: $color-text-primary;
+  background: $color-identity-dna-pine;
 }
 
 .video-mine {
@@ -938,8 +1050,8 @@ onLoad((opts) => {
   gap: 6rpx;
   padding: 2rpx $spacing-sm;
   border-radius: $border-radius-full;
-  background: $color-bg-card;
-  color: $color-text-primary;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-medium;
   line-height: 1.35;
@@ -952,14 +1064,14 @@ onLoad((opts) => {
   gap: $spacing-md;
   margin-top: $spacing-md;
   padding: $spacing-xl $spacing-lg;
-  border: 1rpx solid $color-border-subtle;
+  border: 1rpx solid $color-identity-dna-hair;
   border-radius: $border-radius-lg;
-  background: $color-bg-page;
+  background: $color-identity-dna-bone-cool;
   text-align: center;
 }
 
 .media-empty-text {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-base;
   line-height: 1.6;
 }
@@ -971,8 +1083,8 @@ onLoad((opts) => {
   min-height: $component-input-height;
   padding: 0 $spacing-xl;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
-  color: $color-text-on-accent;
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-bone;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-medium;
   line-height: 1.2;
@@ -987,85 +1099,16 @@ onLoad((opts) => {
 }
 
 .related-label {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-sm;
 }
 
 .related-name {
   padding: 4rpx $spacing-md;
   border-radius: $border-radius-full;
-  background: $color-semantic-info-bg;
-  color: $color-semantic-info;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xs;
-}
-
-// ---- 互动栏 ----------------------------------------------------
-.engagement-bar {
-  display: flex;
-  align-items: center;
-  gap: $spacing-xs;
-  margin-top: $spacing-xl;
-  padding-top: $spacing-sm;
-  border-top: 1rpx solid $color-border-subtle;
-}
-
-.like-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: $spacing-sm;
-  min-width: 88rpx;
-  min-height: 88rpx;
-  padding: 0 $spacing-md;
-  border-radius: $border-radius-full;
-  color: $color-text-body;
-  font-size: $typography-font-size-base;
-  font-weight: $typography-font-weight-medium;
-}
-
-.like-btn.is-liked {
-  color: $color-brand-primary-dark;
-}
-
-.like-icon {
-  font-family: remixicon;
-  font-size: $typography-font-size-2xl;
-  line-height: 1;
-}
-
-.like-count {
-  font-variant-numeric: tabular-nums;
-}
-
-.comment-tally {
-  display: inline-flex;
-  align-items: center;
-  gap: $spacing-sm;
-  min-height: 88rpx;
-  padding: 0 $spacing-xs;
-  color: $color-text-body;
-  font-size: $typography-font-size-base;
-  font-weight: $typography-font-weight-medium;
-  font-variant-numeric: tabular-nums;
-}
-
-.tally-icon {
-  color: $color-text-muted;
-  font-family: remixicon;
-  font-size: $typography-font-size-2xl;
-  line-height: 1;
-}
-
-.comment-action {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 88rpx;
-  padding: 0 $spacing-md;
-  border-radius: $border-radius-full;
-  color: $color-text-body;
-  font-size: $typography-font-size-base;
-  font-weight: $typography-font-weight-medium;
 }
 
 // ---- 评论 ------------------------------------------------------
@@ -1073,12 +1116,27 @@ onLoad((opts) => {
   margin-top: $spacing-lg;
 }
 
+.comments-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: $spacing-md;
+}
+
 .comments-title {
   display: block;
-  color: $color-text-primary;
-  font-size: $typography-font-size-md;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.35;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-xl;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.4;
+}
+
+.comments-count {
+  flex: none;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-sm;
+  line-height: 1.5;
 }
 
 .comment-list {
@@ -1091,21 +1149,56 @@ onLoad((opts) => {
   align-items: center;
   justify-content: center;
   min-height: $component-input-height;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
 }
 
 .comment-more.is-busy {
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-soft;
 }
 
 .comment {
+  display: flex;
+  gap: $spacing-md;
   padding: $spacing-lg 0;
 }
 
 .comment-list > .comment + .comment {
-  border-top: 1rpx solid $color-border-subtle;
+  border-top: 1rpx solid $color-identity-dna-hair-soft;
+}
+
+.comment-avatar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64rpx;
+  height: 64rpx;
+  overflow: hidden;
+  border-radius: $border-radius-full;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-sm;
+  font-weight: $typography-font-weight-medium;
+  line-height: 1;
+}
+
+.comment-avatar--clay {
+  background: $color-identity-dna-terracotta-soft;
+}
+
+.comment-avatar--sage {
+  background: $color-identity-dna-sage-pale;
+}
+
+.comment-avatar-img {
+  width: 100%;
+  height: 100%;
+}
+
+.comment-body {
+  flex: 1;
+  min-width: 0;
 }
 
 .comment-head {
@@ -1118,7 +1211,7 @@ onLoad((opts) => {
 
 .comment-author {
   min-width: 0;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.35;
@@ -1129,8 +1222,8 @@ onLoad((opts) => {
   flex: none;
   padding: 2rpx $spacing-sm;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
-  color: $color-text-body;
+  background: $color-identity-dna-bone-cool;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-medium;
   line-height: 1.4;
@@ -1138,7 +1231,7 @@ onLoad((opts) => {
 
 .comment-time {
   margin-left: auto;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-medium;
   line-height: 1.35;
@@ -1147,7 +1240,7 @@ onLoad((opts) => {
 .comment-text {
   display: block;
   margin-top: $spacing-sm;
-  color: $color-text-body;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-md;
   line-height: 1.75;
   overflow-wrap: anywhere;
@@ -1164,10 +1257,10 @@ onLoad((opts) => {
   align-items: center;
   justify-content: center;
   min-width: 88rpx;
-  min-height: 64rpx;
+  min-height: 88rpx;
   padding: 0 $spacing-md;
   border-radius: $border-radius-full;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
   line-height: 1;
@@ -1176,15 +1269,16 @@ onLoad((opts) => {
 // 子回复：左侧竖线 + 浅底，与顶层评论分开
 .reply-thread {
   margin-top: $spacing-sm;
+  margin-left: $spacing-xl;
   padding-left: $spacing-lg;
-  border-left: 4rpx solid $color-border-subtle;
+  border-left: 4rpx solid $color-identity-dna-hair;
 }
 
 .reply-comment {
   margin-top: $spacing-xs;
   padding: $spacing-md $spacing-lg $spacing-xs;
   border-radius: $border-radius-lg;
-  background: $color-bg-page;
+  background: $color-identity-dna-bone-cool;
 
   .comment-author {
     font-size: $typography-font-size-sm;
@@ -1197,77 +1291,23 @@ onLoad((opts) => {
   }
 }
 
-// ---- 空评论 ----------------------------------------------------
-.comments-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: $spacing-xl 0 $spacing-xs;
-  text-align: center;
-}
-
-.comments-empty-orb {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 112rpx;
-  height: 112rpx;
-  border-radius: $border-radius-full;
-  background: $color-bg-page;
-  color: $color-text-muted;
-}
-
-.comments-empty-icon {
-  font-family: remixicon;
-  font-size: $typography-font-size-3xl;
-  line-height: 1;
-}
-
-.comments-empty-title {
-  margin-top: $spacing-md;
-  color: $color-text-primary;
-  font-size: $typography-font-size-lg;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.35;
-}
-
-.comments-empty-desc {
-  max-width: 520rpx;
-  margin-top: $spacing-xs;
-  color: $color-text-muted;
-  font-size: $typography-font-size-base;
-  line-height: 1.7;
-}
-
-.btn-primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: $component-input-height;
-  margin-top: $spacing-lg;
-  padding: 0 $spacing-xl;
-  border-radius: $border-radius-full;
-  background: $gradient-brand;
-  color: $color-text-on-accent;
-  font-size: $typography-font-size-md;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.2;
-  box-shadow: $shadow-sm;
+// 状态态的小 DNA 按钮沿用视觉层级，但命中区域至少 44px。
+.detail-state :deep(.dna-button.is-sm) {
+  height: 88rpx;
 }
 
 // ---- 骨架 ------------------------------------------------------
 .sk {
   display: block;
-  background: $color-border-subtle;
-  animation: sk-breathe 1.8s $animation-easing-default infinite;
+  background: $color-identity-dna-skeleton;
 }
 
 .sk-card {
   margin-top: $spacing-lg;
   padding: $spacing-xl;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: $border-radius-dna-card;
+  background: $color-identity-dna-card-soft;
 
   &:first-child {
     margin-top: 0;
@@ -1334,7 +1374,7 @@ onLoad((opts) => {
   justify-content: center;
   height: 108rpx;
   border-radius: $border-radius-lg;
-  background: $color-bg-page;
+  background: $color-identity-dna-bone-cool;
 }
 
 .sk-mini {
@@ -1367,7 +1407,7 @@ onLoad((opts) => {
   justify-content: space-between;
   margin-top: $spacing-xl;
   padding-top: $spacing-lg;
-  border-top: 1rpx solid $color-border-subtle;
+  border-top: 1rpx solid $color-identity-dna-hair-soft;
 }
 
 .sk-comment-card {
@@ -1381,93 +1421,96 @@ onLoad((opts) => {
   flex-direction: column;
   gap: $spacing-sm;
   padding-top: $spacing-lg;
-  border-top: 1rpx solid $color-border-subtle;
+  border-top: 1rpx solid $color-identity-dna-hair-soft;
 }
 
-@keyframes sk-breathe {
-  0%,
-  100% {
-    opacity: 0.48;
-  }
-  50% {
-    opacity: 0.9;
-  }
+// ---- 固定动作条 -------------------------------------------------
+.action-bar {
+  display: grid;
+  grid-template-columns: 1fr 1rpx 1fr;
+  align-items: stretch;
+  padding-bottom: env(safe-area-inset-bottom);
+  border-top: 1rpx solid $color-identity-dna-hair;
+  background: $color-identity-dna-card;
 }
 
-// ---- 错误态 ----------------------------------------------------
-.error-wrap {
+.action {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 60vh;
-}
-
-.error-card {
-  width: 100%;
-  padding: 64rpx $spacing-xl;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-md;
-  text-align: center;
-}
-
-.error-mark {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 120rpx;
-  height: 120rpx;
-  margin: 0 auto $spacing-lg;
-  border-radius: $border-radius-full;
-  background: $color-semantic-danger-bg;
-  color: $color-semantic-danger;
-  font-size: $typography-font-size-2xl;
-  font-weight: $typography-font-weight-semibold;
+  gap: $spacing-xs;
+  min-height: 120rpx;
+  margin: 0;
+  padding: $spacing-md $spacing-xs;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-medium;
   line-height: 1;
 }
 
-.error-title {
-  display: block;
-  color: $color-text-primary;
-  font-size: $typography-font-size-xl;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.35;
+.action::after {
+  border: 0;
 }
 
-.error-desc {
-  display: block;
-  margin-top: $spacing-sm;
-  color: $color-text-muted;
-  font-size: $typography-font-size-base;
-  line-height: 1.7;
+.action.is-liked {
+  background: $color-identity-dna-orange-soft;
+  color: $color-identity-dna-terracotta-text;
 }
 
-.retry-btn {
-  display: inline-flex;
-  align-items: center;
+.action.is-pending {
+  opacity: 0.55;
+}
+
+.action-icon {
+  flex: none;
+  width: $typography-font-size-2xl;
+  height: $typography-font-size-2xl;
+}
+
+.action-count {
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-sm;
+  font-weight: $typography-font-weight-normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.action-divider {
+  width: 1rpx;
+  margin: $spacing-xl 0;
+  background: $color-identity-dna-hair-soft;
+}
+
+// ---- 评论底部 Sheet --------------------------------------------
+.comment-sheet {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
   justify-content: center;
-  min-width: 224rpx;
-  min-height: $component-input-height;
-  margin-top: $spacing-lg;
-  padding: 0 $spacing-xl;
-  border: 1rpx solid $color-border-subtle;
+}
+
+.sheet-panel.comment-sheet-panel {
+  width: 100%;
+  max-height: 90vh;
+  margin: 0;
+  padding: $spacing-md 40rpx calc($spacing-xl + env(safe-area-inset-bottom));
+  border-radius: $border-radius-2xl $border-radius-2xl 0 0;
+  background: $color-identity-dna-card;
+}
+
+.sheet-handle {
+  width: 72rpx;
+  height: 8rpx;
+  margin: 0 auto $spacing-md;
   border-radius: $border-radius-full;
-  background: $color-bg-card;
-  color: $color-text-primary;
-  font-size: $typography-font-size-md;
-  font-weight: $typography-font-weight-medium;
-}
-
-.retry-btn.is-busy {
-  color: $color-text-muted;
-}
-
-// ---- 底部输入栏 ------------------------------------------------
-.composer {
-  padding: $spacing-md $component-page-padding-x calc(16rpx + env(safe-area-inset-bottom));
-  border-radius: $border-radius-xl $border-radius-xl 0 0;
-  background: $color-bg-card;
-  box-shadow: $shadow-lg;
+  background: $color-identity-dna-hair-strong;
 }
 
 .reply-strip {
@@ -1475,16 +1518,16 @@ onLoad((opts) => {
   align-items: center;
   justify-content: space-between;
   gap: $spacing-sm;
-  margin-bottom: $spacing-xs;
+  margin-bottom: $spacing-md;
   padding-left: $spacing-lg;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
+  background: $color-identity-dna-bone-cool;
 }
 
 .reply-context {
   min-width: 0;
   padding: $spacing-xs 0;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
   line-height: 1.35;
@@ -1497,54 +1540,28 @@ onLoad((opts) => {
   align-items: center;
   justify-content: center;
   min-width: 88rpx;
-  min-height: 64rpx;
+  min-height: 88rpx;
   padding: 0 $spacing-md;
   border-radius: $border-radius-full;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-sm;
 }
 
-.composer-form {
-  display: flex;
-  align-items: center;
-  gap: $spacing-md;
-  min-width: 0;
-}
-
 .composer-input {
-  flex: 1;
-  min-width: 0;
-  height: $component-input-height;
-  padding: 0 $spacing-lg;
-  border: 1rpx solid $color-border-subtle;
-  border-radius: $border-radius-full;
-  background: $color-bg-page;
-  color: $color-text-primary;
-  font-size: $typography-font-size-md;
+  display: block;
+  width: 100%;
+  min-height: 192rpx;
+  padding: $spacing-md $spacing-lg;
+  border: 1rpx solid $color-identity-dna-hair-strong;
+  border-radius: $border-radius-md;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-base;
+  line-height: 1.6;
 }
 
-.composer-send {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 128rpx;
-  height: $component-input-height;
-  padding: 0 $spacing-xl;
-  border-radius: $border-radius-full;
-  background: $gradient-brand;
-  color: $color-text-on-accent;
-  font-size: $typography-font-size-md;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1;
-  box-shadow: $shadow-sm;
-}
-
-// 空输入/请求中：让「不可发」可见，而不是点了没反应
-.composer-send.is-disabled {
-  background: $color-bg-page;
-  color: $color-text-hint;
-  box-shadow: none;
+.comment-send {
+  margin-top: $spacing-md;
 }
 
 // ---- 照片弹层 --------------------------------------------------
@@ -1566,8 +1583,9 @@ onLoad((opts) => {
   right: 0;
   bottom: 0;
   left: 0;
-  // 遮罩半透明黑：tokens.json 无遮罩色，属允许的单处例外
-  background: rgba(0, 0, 0, 0.45);
+  // 遮罩使用 pine 的透明度层，避免在页面样式中引入原始颜色值。
+  background: $color-identity-dna-pine;
+  opacity: 0.55;
 }
 
 .sheet-panel {
@@ -1578,8 +1596,7 @@ onLoad((opts) => {
   margin: 0 $spacing-md calc(16rpx + env(safe-area-inset-bottom));
   padding: $spacing-lg;
   border-radius: $border-radius-2xl;
-  background: $color-bg-card;
-  box-shadow: $shadow-lg;
+  background: $color-identity-dna-card;
 }
 
 .sheet-head {
@@ -1596,7 +1613,7 @@ onLoad((opts) => {
 
 .sheet-title {
   display: block;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xl;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.35;
@@ -1605,7 +1622,7 @@ onLoad((opts) => {
 .preview-count {
   display: block;
   margin-top: 4rpx;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-medium;
   line-height: 1.35;
@@ -1619,21 +1636,20 @@ onLoad((opts) => {
   width: 88rpx;
   height: 88rpx;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
-  color: $color-text-body;
+  background: $color-identity-dna-bone-cool;
+  color: $color-identity-dna-pine-soft;
 }
 
 .sheet-close-icon {
-  font-family: remixicon;
-  font-size: $typography-font-size-2xl;
-  line-height: 1;
+  width: $typography-font-size-2xl;
+  height: $typography-font-size-2xl;
 }
 
 .preview-swiper {
   width: 100%;
   height: 560rpx;
   border-radius: $border-radius-xl;
-  background: $color-bg-page;
+  background: $color-identity-dna-bone-cool;
 }
 
 .preview-img {
@@ -1657,38 +1673,30 @@ onLoad((opts) => {
   min-width: 200rpx;
   min-height: $component-input-height;
   padding: 0 $spacing-lg;
-  border: 1rpx solid $color-border-subtle;
+  border: 1rpx solid $color-identity-dna-hair;
   border-radius: $border-radius-full;
-  background: $color-bg-card;
-  color: $color-text-primary;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
 }
 
 .preview-nav-btn.is-disabled {
-  border-color: $color-bg-page;
-  background: $color-bg-page;
-  color: $color-text-hint;
+  border-color: $color-identity-dna-bone-cool;
+  background: $color-identity-dna-bone-cool;
+  color: $color-identity-dna-ink-soft;
   pointer-events: none;
 }
 
 .nav-icon {
-  font-family: remixicon;
-  font-size: $typography-font-size-md;
-  line-height: 1;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sk {
-    animation: none;
-    opacity: 0.65;
-  }
+  width: $typography-font-size-md;
+  height: $typography-font-size-md;
 }
 </style>
 
 <style lang="scss">
 // 原生 input 的 placeholder 不继承 scoped 属性，颜色仍从 token 单一来源生成。
 .composer-input-placeholder {
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-soft;
 }
 </style>

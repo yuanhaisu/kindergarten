@@ -56,7 +56,9 @@ const ROUTE_BY_SLUG = {
 };
 
 const WAVE1_SLUGS = new Set(['01-home', '11-growth', '17-pickup', '31-profile', '09-leave-create']);
-const CARRY_OVER_SLUGS = new Set(['02-login', '12-growth-detail']);
+const WAVE2_SLUGS = new Set(['02-login', '12-growth-detail']);
+// Compatibility export: Wave 2 replaces the Phase 0 carry-over classification.
+const CARRY_OVER_SLUGS = WAVE2_SLUGS;
 const HIDDEN_SLUGS = new Set(['14-growth-report', '23-tasks-wall', '24-points', '28-feedback']);
 const DESIGN_STATE_BY_SLUG = { '07a-notice-confirm': 'need_confirm' };
 const ALLOWED_PAGE_STATUSES = new Set(['pending', 'carry-over', 'accepted', 'hidden']);
@@ -225,7 +227,7 @@ async function buildEntries() {
     const source = route ? `parent/src/${route}.vue` : null;
     if (source && !fs.existsSync(path.join(repoRoot, source))) fail(`代码页面不存在: ${source}`);
     const hidden = HIDDEN_SLUGS.has(slug);
-    const status = hidden ? 'hidden' : CARRY_OVER_SLUGS.has(slug) ? 'carry-over' : 'pending';
+    const status = hidden ? 'hidden' : 'pending';
     const fingerprint = pageFingerprint(route);
     return {
       slug,
@@ -234,7 +236,7 @@ async function buildEntries() {
       source,
       tab: tabBySlug.get(slug) || false,
       designState: DESIGN_STATE_BY_SLUG[slug] || null,
-      wave: WAVE1_SLUGS.has(slug) ? 1 : CARRY_OVER_SLUGS.has(slug) ? 0 : null,
+      wave: WAVE1_SLUGS.has(slug) ? 1 : WAVE2_SLUGS.has(slug) ? 2 : null,
       status,
       designSha: designSha(slug),
       codeSha256: status === 'pending' || hidden ? null : fingerprint.sha256,
@@ -311,6 +313,8 @@ function commandSync(entries) {
     const saved = previous?.pages?.[slug];
     const designChanged = Boolean(saved && saved.designSha !== current.designSha);
     const reopen = designChanged && ['carry-over', 'accepted'].includes(saved.status);
+    const preserveLegacyWave2 = WAVE2_SLUGS.has(slug) && saved?.wave === 0 &&
+      ['carry-over', 'accepted'].includes(saved.status) && !reopen;
     pages[slug] = saved
       ? {
           ...saved,
@@ -319,7 +323,7 @@ function commandSync(entries) {
           source: current.source,
           tab: current.tab,
           designState: current.designState,
-          wave: current.wave,
+          wave: preserveLegacyWave2 ? saved.wave : current.wave,
           designSha: current.designSha,
           ...(reopen
             ? {
@@ -378,13 +382,24 @@ function stalePageReasons(current, saved) {
   if (saved.route !== current.route) reasons.push('代码路由映射变了');
   if (saved.source !== current.source) reasons.push('代码源码路径变了');
   if (saved.tab !== current.tab) reasons.push('tabBar 归属变了');
-  if (saved.wave !== current.wave) reasons.push('Wave 归属变了');
+  const legacyWave2 = WAVE2_SLUGS.has(current.slug) && saved.wave === 0 &&
+    ['carry-over', 'accepted'].includes(saved.status);
+  if (saved.wave !== current.wave && !legacyWave2) reasons.push('Wave 归属变了');
   if (!ALLOWED_PAGE_STATUSES.has(saved.status)) reasons.push(`非法状态: ${saved.status}`);
   if (HIDDEN_SLUGS.has(current.slug) && saved.status !== 'hidden') reasons.push('hidden 页必须保持 hidden');
   if (WAVE1_SLUGS.has(current.slug) && !['pending', 'accepted'].includes(saved.status)) {
     reasons.push('Wave 1 页面只能是 pending 或 accepted');
   }
-  if (CARRY_OVER_SLUGS.has(current.slug) && !['carry-over', 'accepted'].includes(saved.status)) {
+  if (WAVE2_SLUGS.has(current.slug)) {
+    if (!['pending', 'carry-over', 'accepted'].includes(saved.status)) {
+      reasons.push('Wave 2 页面只能是 pending、carry-over 或 accepted');
+    }
+    if (saved.status === 'pending' && saved.wave !== 2) reasons.push('Wave 2 pending 页面必须为 wave 2');
+    if (saved.status === 'carry-over' && saved.wave !== 0) reasons.push('legacy carry-over 页面必须为 wave 0');
+    if (saved.status === 'accepted' && ![0, 2].includes(saved.wave)) {
+      reasons.push('Wave 2 accepted 页面必须是 legacy wave 0 或 wave 2');
+    }
+  } else if (CARRY_OVER_SLUGS.has(current.slug) && !['carry-over', 'accepted'].includes(saved.status)) {
     const reopenedForDesign = saved.status === 'pending' && saved.reason === DESIGN_REOPEN_REASON;
     if (!reopenedForDesign) reasons.push('carry-over 页面不能降级为 pending');
   }
@@ -524,6 +539,7 @@ if (invokedDirectly) {
 export {
   ROUTE_BY_SLUG,
   WAVE1_SLUGS,
+  WAVE2_SLUGS,
   CARRY_OVER_SLUGS,
   HIDDEN_SLUGS,
   loadInventory,

@@ -3,10 +3,46 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { compileScript, compileTemplate, parse } from '@vue/compiler-sfc';
+import * as vue from 'vue';
+import { renderToString } from '@vue/server-renderer';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const dnaRoot = path.join(repoRoot, 'parent/src/dna');
 const read = (name) => fs.readFileSync(path.join(dnaRoot, name), 'utf8');
+const vueBindings = Object.fromEntries(
+  Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
+);
+const buttonFile = path.join(dnaRoot, 'DnaButton.vue');
+const { descriptor: buttonDescriptor } = parse(read('DnaButton.vue'), { filename: buttonFile });
+const compiledButtonScript = compileScript(buttonDescriptor, { id: 'parent-dna-button-test' });
+const buttonOptions = new Function(
+  compiledButtonScript.content.replace('export default', 'return')
+)();
+const compiledButtonTemplateSource = compileTemplate({
+  source: buttonDescriptor.template.content,
+  filename: buttonFile,
+  id: 'parent-dna-button-test',
+  compilerOptions: { bindingMetadata: compiledButtonScript.bindings }
+}).code;
+const buttonTemplateBindings = { ...vueBindings };
+const buttonTemplateImport = compiledButtonTemplateSource.match(/^import\s*\{([^}]*)\}\s*from\s+["']vue["']/m);
+for (const specifier of buttonTemplateImport?.[1].split(',') || []) {
+  const [imported, local] = specifier.trim().split(/\s+as\s+/);
+  if (imported) buttonTemplateBindings[local || imported] = vueBindings[imported];
+}
+const compiledButtonTemplate = compiledButtonTemplateSource
+  .replace(/^import\s+[\s\S]*?\s+from\s+["']vue["'];?\s*$/gm, '')
+  .replace('export function render', 'return function render');
+const renderButtonTemplate = new Function(
+  ...Object.keys(buttonTemplateBindings),
+  compiledButtonTemplate
+)(...Object.values(buttonTemplateBindings));
+const DnaButton = { ...buttonOptions, render: renderButtonTemplate };
+const renderButton = async (props = {}) => {
+  const app = vue.createSSRApp({ render: () => vue.h(DnaButton, props) });
+  return renderToString(app);
+};
 
 test('parent-private DNA components exist and stay out of shared-ui', () => {
   for (const name of ['DnaPage.vue', 'DnaCard.vue', 'DnaButton.vue', 'DnaStateBlock.vue']) {
@@ -33,6 +69,19 @@ test('DNA surfaces avoid legacy gradients and card shadows', () => {
   assert.doesNotMatch(card, /box-shadow\s*:/);
   assert.doesNotMatch(button, /\$gradient-brand|box-shadow\s*:/);
   assert.match(button, /\$color-identity-dna-pine/);
+});
+
+test('DnaButton pill radius is opt-in and login selects it', async () => {
+  const defaultHtml = await renderButton();
+  assert.match(defaultHtml, /class="dna-button is-primary is-md is-block"/);
+  assert.doesNotMatch(defaultHtml, /\bis-pill\b/);
+
+  const pillHtml = await renderButton({ pill: true });
+  assert.match(pillHtml, /class="[^"]*\bis-pill\b[^"]*"/);
+  assert.match(read('DnaButton.vue'), /\.dna-button\.is-pill\s*\{[^}]*border-radius:\s*\$border-radius-full/);
+
+  const loginSource = fs.readFileSync(path.join(repoRoot, 'parent/src/pages/auth/login.vue'), 'utf8');
+  assert.match(loginSource, /<DnaButton\b[^>]*\bpill\b[^>]*>/);
 });
 
 test('DnaStateBlock uses static PNG state assets and ordered states', () => {

@@ -12,28 +12,19 @@ import { getToken, getUser } from "@/utils/auth"
 import { takePendingRoute, resumePendingRoute } from "@/utils/pendingRoute"
 import { hasParentRole } from "@/utils/onboarding.mjs"
 import { nextAfterLogin } from "@/utils/authErrors.mjs"
-import BrandBlock from "@/components/BrandBlock.vue"
-
-// remixicon 字形（App.vue 已加载字体）。设计稿的微信气泡/对勾/感叹号是内联 SVG，
-// WXML 不允许内联 SVG，改用同一图标集的字体字形。
-const ICON = {
-  wechat: "\u{f2b6}", // wechat-line
-  check: "\u{eb7b}", // check-line
-  alert: "\u{eca1}" // error-warning-line
-}
+import DnaPage from "@/dna/DnaPage.vue"
+import DnaButton from "@/dna/DnaButton.vue"
 
 const loading = ref(false)
 // 内联错误态 { title, detail }；null 表示无错误
 const loginError = ref(null)
 // 主动勾选：两端一致，不用「登录即视为同意」的被动推定
 const agreed = ref(false)
-const nudged = ref(false)
-
-let nudgeTimer = null
+const consentError = ref("")
 
 // 一颗按钮承载三态文案：空闲 / 登录中 / 失败后重试
 const buttonLabel = computed(() => {
-  if (loading.value) return "登录中..."
+  if (loading.value) return "正在唤起微信…"
   if (loginError.value) return "重新登录"
   return "微信一键登录"
 })
@@ -41,32 +32,18 @@ const buttonLabel = computed(() => {
 function toggleAgreed() {
   if (loading.value) return
   agreed.value = !agreed.value
-  if (agreed.value) nudged.value = false
-}
-
-// 未勾选时轻抖一下协议行，让「你说的就是这一行」有落点；toast 一闪而过，
-// 不是所有人都会把视线移到勾选框。
-function nudgeAgree() {
-  if (nudgeTimer) clearTimeout(nudgeTimer)
-  nudged.value = false
-  nudgeTimer = setTimeout(() => {
-    nudged.value = true
-    nudgeTimer = setTimeout(() => {
-      nudged.value = false
-      nudgeTimer = null
-    }, 420)
-  }, 16)
+  if (agreed.value) consentError.value = ""
 }
 
 async function handleLogin() {
   if (loading.value) return
   if (!agreed.value) {
-    nudgeAgree()
-    uni.showToast({ title: "请先阅读并同意用户协议和隐私政策", icon: "none" })
+    consentError.value = "请先阅读并同意《隐私政策》《未成年人个人信息保护规则》与《用户协议》"
     return
   }
 
-  // 重试前先清掉上一轮错误条，避免「登录中」与旧错误同屏
+  // 重试前先清掉上一轮错误，避免旧错误与本次请求同屏。
+  consentError.value = ""
   loginError.value = null
   loading.value = true
   try {
@@ -117,119 +94,140 @@ onLoad(async () => {
 </script>
 
 <template>
-  <view class="page">
-    <!-- 品牌区两端共用（BrandBlock），标识/字阶/tagline 不再各写一份 -->
-    <view class="hero"><BrandBlock /></view>
-
-    <view class="login-card">
-      <!-- 失败态：卡片内常驻错误条，文案按 toLoginError 的分支切换 -->
-      <view v-if="loginError" class="error-strip" role="alert">
-        <text class="error-icon">{{ ICON.alert }}</text>
-        <view class="error-copy">
-          <text class="error-title">{{ loginError.title }}</text>
-          <text class="error-desc">{{ loginError.detail }}</text>
-        </view>
+  <DnaPage :padded="false" :safe-bottom="false" bottom-space="0rpx" max-width="430px">
+    <view class="login-page">
+      <view class="brand">
+        <image class="brand-logo" src="/static/icons/dna/logo-dna.svg" mode="aspectFit" />
+        <text class="brand-overline">养成星球 · NURTURE PLANET</text>
+        <text class="brand-title">孩子的每一天</text>
+        <text class="brand-title">都值得被看见</text>
+        <text class="brand-lead">家园沟通、成长记录与接送，都在这一个地方。</text>
       </view>
 
-      <button
-        class="login-btn"
-        :class="{ 'is-loading': loading }"
-        :disabled="loading"
-        hover-class="none"
-        @click="handleLogin"
-      >
-        <view v-if="loading" class="spinner" />
-        <text v-else class="btn-icon">{{ ICON.wechat }}</text>
-        <text class="btn-label">{{ buttonLabel }}</text>
-      </button>
+      <view class="login-actions">
+        <!-- 失败态：卡片内常驻错误条，文案按 toLoginError 的分支切换 -->
+        <view v-if="loginError" class="error-strip" role="alert">
+          <view class="error-copy">
+            <text class="error-title">{{ loginError.title }}</text>
+            <text class="error-desc">{{ loginError.detail }}</text>
+          </view>
+        </view>
 
-      <!-- 主动勾选：整行是命中区（96rpx）；协议名现在可点开全文。 -->
-      <view
-        class="agree-row"
-        :class="{ 'is-loading': loading, 'is-unchecked': !agreed, 'is-nudged': nudged }"
-        @click="toggleAgreed"
-      >
-        <view class="agree-box" :class="{ 'is-checked': agreed }">
-          <text class="agree-check">{{ ICON.check }}</text>
+        <DnaButton
+          class="login-button"
+          type="primary"
+          size="lg"
+          pill
+          :disabled="loading"
+          :aria-busy="loading"
+          @click="handleLogin"
+        >
+          <image class="login-icon" src="/static/icons/dna/icon-wechat.svg" mode="aspectFit" />
+          <text class="login-label" aria-live="polite">{{ buttonLabel }}</text>
+        </DnaButton>
+
+        <!-- 主动勾选：整行是命中区，协议名可点开全文。 -->
+        <view
+          class="agree-row"
+          :class="{ 'is-loading': loading, 'is-invalid': Boolean(consentError) }"
+          role="checkbox"
+          :aria-checked="agreed"
+          :aria-invalid="Boolean(consentError)"
+          :aria-disabled="loading"
+          @click="toggleAgreed"
+        >
+          <view class="agree-box" :class="{ 'is-checked': agreed }" aria-hidden="true" />
+          <view class="agree-text">
+            我已阅读并同意
+            <text class="agree-link" @click.stop="openPolicy('privacy')">《隐私政策》</text>
+            <text class="agree-link" @click.stop="openPolicy('minor')">《未成年人个人信息保护规则》</text>
+            与
+            <text class="agree-link" @click.stop="openPolicy('terms')">《用户协议》</text>
+          </view>
         </view>
-        <view class="agree-text">
-          我已阅读并同意
-          <text class="agree-link" @click.stop="openPolicy('privacy')">《隐私政策》</text>
-          <text class="agree-link" @click.stop="openPolicy('minor')">《未成年人个人信息保护规则》</text>
-          与
-          <text class="agree-link" @click.stop="openPolicy('terms')">《用户协议》</text>
-        </view>
+        <text v-if="consentError" class="consent-error" role="alert">{{ consentError }}</text>
       </view>
+
+      <text class="support-note">遇到问题？请联系园所老师协助绑定</text>
     </view>
-
-    <!-- 前置告知：账号未开通的失败发生在首页绑卡，这里先说清楚要什么 -->
-    <text class="footnote">登录后需绑定园所已开通的家长账号</text>
-  </view>
+  </DnaPage>
 </template>
 
 <style scoped lang="scss">
-.page {
+.login-page {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 100vh;
-  // 设计稿 32px 20px + 底部安全区；间距 token 无这一档，按设计值换算
-  padding: 64rpx 40rpx calc(64rpx + env(safe-area-inset-bottom));
-  // 家长端页面底色是冷雾白（DESIGN.md「冷家长」）
-  background: $color-bg-page;
-}
-
-/* ---------- 品牌区 ---------- */
-
-.hero {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
   width: 100%;
-  max-width: 700rpx; // 设计稿 350px
-  // BrandBlock 自带 32rpx 底距，再补到设计稿的 64rpx
-  margin-bottom: $spacing-xl;
+  min-height: 100vh;
+  // B 的 --page-x: 20px；共享 token 无这一档，按设计稿换算。
+  padding: 56rpx 40rpx calc(32rpx + env(safe-area-inset-bottom));
 }
 
-/* ---------- 登录卡 ---------- */
-
-.login-card {
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
+.brand {
   width: 100%;
   max-width: 700rpx;
-  gap: $spacing-lg;
-  // 设计稿 16px 内边距（--space-xl），与 AppCard 的 32rpx 同值
-  padding: $spacing-xl;
-  border: 1rpx solid $color-border-subtle;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-md;
+  margin: 72rpx auto 0;
 }
 
-/* ---------- 内联错误条 ---------- */
+.brand-logo {
+  display: block;
+  width: 112rpx;
+  height: 112rpx;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-card;
+}
+
+.brand-overline {
+  display: block;
+  margin-top: 36rpx;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-caption;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1.4;
+  letter-spacing: 3rpx;
+}
+
+.brand-title {
+  display: block;
+  margin-top: 32rpx;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h1;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.35;
+  font-synthesis-weight: none;
+}
+
+.brand-title + .brand-title {
+  margin-top: 0;
+}
+
+.brand-lead {
+  display: block;
+  margin-top: 28rpx;
+  color: $color-identity-dna-ink-bone;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-md;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.8;
+  font-synthesis-weight: none;
+}
+
+.login-actions {
+  width: 100%;
+  max-width: 700rpx;
+  margin: auto auto 0;
+  padding-top: 96rpx;
+}
 
 .error-strip {
-  display: flex;
-  align-items: flex-start;
-  gap: 20rpx;
-  padding: 20rpx 24rpx;
-  border: 1rpx solid $color-semantic-danger-border;
-  border-radius: $border-radius-xl;
-  background: $color-semantic-danger-bg;
-  animation: error-in $animation-duration-base $animation-easing-default both;
-}
-
-.error-icon {
-  flex: none;
-  margin-top: 2rpx;
-  color: $color-semantic-danger-strong;
-  font-family: remixicon;
-  font-size: $typography-font-size-2xl;
-  line-height: 1.2;
+  margin-bottom: $spacing-lg;
+  padding: $spacing-md $spacing-lg;
+  border-left: 6rpx solid $color-identity-dna-danger;
+  border-radius: $border-radius-sm;
+  background: $color-identity-dna-danger-soft;
 }
 
 .error-copy {
@@ -238,237 +236,162 @@ onLoad(async () => {
 
 .error-title {
   display: block;
-  color: $color-semantic-danger-strong;
+  color: $color-identity-dna-danger;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.4;
-  letter-spacing: 0.01em;
   overflow-wrap: anywhere;
 }
 
 .error-desc {
   display: block;
-  margin-top: 4rpx;
-  color: $color-text-body;
+  margin-top: $spacing-xs;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-normal;
   line-height: 1.5;
-  letter-spacing: 0.01em;
   overflow-wrap: anywhere;
 }
 
-/* ---------- 主按钮 ---------- */
-
-.login-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.login-button {
   gap: $spacing-md;
-  width: 100%;
-  height: 96rpx; // 设计稿 48px
-  padding: 0 $spacing-xl;
+  height: 108rpx;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
-  color: $color-text-on-brand;
   font-size: $typography-font-size-lg;
-  font-weight: $typography-font-weight-bold;
-  line-height: 1;
-  letter-spacing: 0.02em;
-  box-shadow: $shadow-md;
-  transition:
-    opacity $animation-duration-fast $animation-easing-default,
-    transform $animation-duration-fast $animation-easing-default,
-    box-shadow $animation-duration-fast $animation-easing-default;
+  letter-spacing: 1rpx;
+
+  &::after {
+    border: none;
+  }
+
+  &[disabled] {
+    background: $color-identity-dna-pine;
+    color: $color-identity-dna-bone;
+  }
 }
 
-.login-btn:active {
-  transform: scale(0.985);
-  box-shadow: $shadow-sm;
-}
-
-/* 登录中：按钮禁用 + 降透明度（设计稿 .55）。
-   微信原生 disabled 会给 button 铺灰底，这里显式保住渐变，只降透明度。 */
-.login-btn.is-loading {
-  opacity: 0.55;
-  box-shadow: $shadow-sm;
-}
-
-.login-btn[disabled] {
-  background: $gradient-brand;
-  color: $color-text-on-brand;
-}
-
-.btn-icon {
+.login-icon {
   flex: none;
-  font-family: remixicon;
-  font-size: $typography-font-size-3xl; // 设计稿 20px
-  line-height: 1;
+  width: 44rpx;
+  height: 44rpx;
 }
 
-.btn-label {
+.login-label {
   min-width: 0;
 }
 
-.spinner {
-  flex: none;
-  width: 30rpx;
-  height: 30rpx;
-  border: 4rpx solid rgba($color-text-on-brand, 0.34);
-  border-top-color: $color-text-on-brand;
-  border-radius: $border-radius-full;
-  animation: spin 0.8s linear infinite;
-}
-
-/* ---------- 协议行 ---------- */
-
 .agree-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 20rpx;
   width: 100%;
-  min-height: 96rpx; // 设计稿 48px，高于 iOS 44pt 下限
-  margin-top: 4rpx;
-  padding: 0 16rpx;
-  border-radius: $border-radius-xl;
+  min-height: 88rpx;
+  margin-top: 36rpx;
+  border-radius: $border-radius-sm;
   transition:
     opacity $animation-duration-fast $animation-easing-default,
     background-color $animation-duration-fast $animation-easing-default;
 }
 
 .agree-row:active {
-  background: $color-brand-primary-bg;
+  background: $color-identity-dna-sage-pale;
 }
 
-.agree-row.is-nudged {
-  animation: agree-nudge 360ms $animation-easing-default;
-}
-
-/* 登录中协议行同步降级，且不可再切换勾选 */
 .agree-row.is-loading {
   opacity: 0.55;
   pointer-events: none;
 }
 
 .agree-box {
-  display: flex;
+  position: relative;
   flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 40rpx; // 设计稿 20px
-  height: 40rpx;
-  border: 3rpx solid $color-text-muted;
-  border-radius: $border-radius-md;
-  background: $color-bg-card;
+  width: 36rpx;
+  height: 36rpx;
+  margin-top: 2rpx;
+  border: 3rpx solid $color-identity-dna-pine;
+  border-radius: $border-radius-sm;
+  background: $color-identity-dna-card;
   transition:
-    background $animation-duration-fast $animation-easing-default,
+    background-color $animation-duration-fast $animation-easing-default,
     border-color $animation-duration-fast $animation-easing-default;
 }
 
-/* 未勾选是首屏默认形态，边框归品牌深橙，提醒这里是待办项 */
-.agree-row.is-unchecked .agree-box {
-  border-color: $color-brand-primary-dark;
-}
-
-.agree-box.is-checked {
-  border-color: $color-brand-primary-dark;
-  background: $color-brand-primary-dark;
-}
-
-.agree-check {
-  font-family: remixicon;
-  font-style: normal;
-  font-size: $typography-font-size-xs;
-  line-height: 1;
-  color: $color-text-on-brand;
+.agree-box::after {
+  content: "";
+  position: absolute;
+  top: 6rpx;
+  left: 10rpx;
+  width: 10rpx;
+  height: 18rpx;
+  border-right: 4rpx solid $color-identity-dna-bone;
+  border-bottom: 4rpx solid $color-identity-dna-bone;
   opacity: 0;
-  transform: scale(0.7);
+  transform: rotate(45deg) scale(0.7);
   transition:
     opacity $animation-duration-fast $animation-easing-default,
     transform $animation-duration-fast $animation-easing-default;
 }
 
-.agree-box.is-checked .agree-check {
+.agree-box.is-checked {
+  background: $color-identity-dna-pine;
+}
+
+.agree-box.is-checked::after {
   opacity: 1;
-  transform: scale(1);
+  transform: rotate(45deg) scale(1);
+}
+
+.agree-row.is-invalid .agree-box {
+  border-color: $color-identity-dna-danger;
 }
 
 .agree-text {
   min-width: 0;
-  color: $color-text-body;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-normal;
-  line-height: 1.65;
-  letter-spacing: 0.01em;
+  line-height: 1.7;
   overflow-wrap: anywhere;
-  transition: color $animation-duration-fast $animation-easing-default;
 }
 
 .agree-link {
-  color: $color-brand-primary-dark;
+  display: inline-block;
+  min-height: 88rpx;
+  padding: 28rpx 0;
+  margin: 0;
+  border-radius: $border-radius-sm;
+  color: $color-identity-dna-pine;
+  font-weight: $typography-font-weight-medium;
   text-decoration: underline;
+  text-underline-offset: 2rpx;
 }
 
-.agree-row.is-unchecked .agree-text {
-  color: $color-text-primary;
-}
-
-/* ---------- 卡外脚注 ---------- */
-
-.footnote {
-  max-width: 700rpx;
-  margin-top: 56rpx; // 设计稿 28px
-  color: $color-text-muted;
-  font-size: $typography-font-size-sm;
+.consent-error {
+  display: block;
+  margin: $spacing-xs 0 0 56rpx;
+  color: $color-identity-dna-danger;
+  font-size: $typography-font-size-caption;
   font-weight: $typography-font-weight-normal;
-  line-height: 1.65;
-  letter-spacing: 0.01em;
+  line-height: 1.5;
+}
+
+.support-note {
+  width: 100%;
+  max-width: 700rpx;
+  margin: 36rpx auto 0;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-caption;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.5;
   text-align: center;
-  overflow-wrap: anywhere;
-}
-
-/* ---------- 动效 ---------- */
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes error-in {
-  from {
-    opacity: 0;
-    transform: translateY(-8rpx);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes agree-nudge {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-  22% {
-    transform: translateX(-6rpx);
-  }
-  48% {
-    transform: translateX(6rpx);
-  }
-  72% {
-    transform: translateX(-2rpx);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .spinner {
-    animation: none;
-  }
-
-  .error-strip,
-  .agree-row.is-nudged {
-    animation: none;
+  .login-button,
+  .agree-row,
+  .agree-box,
+  .agree-box::after {
+    transition: none;
   }
 }
 </style>

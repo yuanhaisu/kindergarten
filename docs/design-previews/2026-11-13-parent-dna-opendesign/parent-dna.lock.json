@@ -10,8 +10,8 @@
     }
   },
   "support": {
-    "sha256": "4c5864de0339ce2484fd237c23e145b4fdbe055002412afd9b958c0da97f31ef",
-    "files": 62
+    "sha256": "8bc790d451277e394dc970df846a465676e4c6668db498f919a4437ba5cebb8b",
+    "files": 71
   },
   "pages": {
     "01-home": {
@@ -36,13 +36,13 @@
       "source": "parent/src/pages/auth/login.vue",
       "tab": false,
       "designState": null,
-      "wave": 0,
-      "status": "carry-over",
+      "wave": 2,
+      "status": "accepted",
       "designSha": "eaec843028e03152a9f57f5638396e28341d9de83afd76a000cfe696119fe4f1",
-      "codeSha256": "183c7cce19e5e0244abe973159bbf1f95b4503395081163a4eb4a81597b329aa",
-      "depsSha": "2b3f2b4086a435957dd7e9fc1ce7134ede9d7773e6223f58ce5169f7da4d0acb",
-      "reviewedAt": "2026-12-05",
-      "reason": "既有 B 风格页面，Phase 0 仅登记基线"
+      "codeSha256": "bf5463e1b9b4c4415be1112a5bdc794c131896574fef14adf8a59fc7bbee3db7",
+      "depsSha": "d7998a7d4ef1c23ed244232120b9f582bdbf0a82b586cfab860670528f627340",
+      "reviewedAt": "2026-12-06",
+      "reason": "Parent DNA Wave 2 login migrated to B; production auth routing preserved"
     },
     "03-bind": {
       "slug": "03-bind",
@@ -201,13 +201,13 @@
       "source": "parent/src/pages/growth/detail.vue",
       "tab": false,
       "designState": null,
-      "wave": 0,
+      "wave": 2,
       "status": "accepted",
       "designSha": "2c412b7ac21085dea863cfda17546e201dadf13f523978cbebc94b2beceb651b",
-      "codeSha256": "1e2526cc9fa045284a01059b9a9aa228407dac44c12e39b3e1ac7688ff5a38d3",
-      "depsSha": "54754cb4781075d4a53450b169d595944eb0e7a36eae01ec7c0be2e41aaf28a3",
-      "reviewedAt": "2026-12-05",
-      "reason": "token-only placeholder-class fix; no visual or behavior change; parent test/build/token gates passed; Phase 2 will re-verify"
+      "codeSha256": "d201fa2302089337d16af7acbbb23b2888d734cb6c5b90c635bb5f1f9023c9a0",
+      "depsSha": "5754583611240d9621e2ed1b55276be5564a6456e67787d1cc2136aae2eeaa2a",
+      "reviewedAt": "2026-12-06",
+      "reason": "Parent DNA Wave 2 growth detail id validation hardened; invalid-id runtime matrix PASS"
     },
     "13-growth-album": {
       "slug": "13-growth-album",

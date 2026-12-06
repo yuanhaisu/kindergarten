@@ -5,14 +5,16 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import {
+import * as parentDna from './parent-dna-sync.mjs';
+
+const {
   WAVE1_SLUGS,
   CARRY_OVER_SLUGS,
   HIDDEN_SLUGS,
   buildEntries,
   loadLock,
   stalePageReasons,
-} from './parent-dna-sync.mjs';
+} = parentDna;
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const script = path.join(repoRoot, 'scripts/parent-dna-sync.mjs');
@@ -85,11 +87,12 @@ test('Wave 1 pages are pending or accepted with evidence, and carry-over baselin
       assert.ok(page.reason, `${slug}: accepted 缺少复核理由`);
     }
   }
-  for (const slug of CARRY_OVER_SLUGS) {
+  for (const slug of parentDna.WAVE2_SLUGS) {
     const page = lock.pages[slug];
-    const reopenedForDesign = page.status === 'pending' && page.reason === 'B 设计源变化，待重新复核';
-    assert.ok(['carry-over', 'accepted'].includes(page.status) || reopenedForDesign, slug);
-    assert.equal(page.wave, 0, slug);
+    assert.ok(['pending', 'carry-over', 'accepted'].includes(page.status), slug);
+    if (page.status === 'pending') assert.equal(page.wave, 2, slug);
+    else if (page.status === 'carry-over') assert.equal(page.wave, 0, slug);
+    else assert.ok([0, 2].includes(page.wave), slug);
     if (page.status === 'accepted' || page.status === 'carry-over') {
       assert.ok(page.codeSha256, slug);
       assert.ok(page.depsSha, slug);
@@ -103,6 +106,95 @@ test('Wave 1 pages are pending or accepted with evidence, and carry-over baselin
   assert.equal(lock.pages['32-unavailable'].route, null);
   assert.equal(lock.pages['07a-notice-confirm'].route, 'pages/notice/detail');
   assert.equal(lock.pages['07a-notice-confirm'].designState, 'need_confirm');
+});
+
+test('Wave 2 pages are modeled separately from Wave 1', async () => {
+  assert.ok(parentDna.WAVE2_SLUGS instanceof Set);
+  assert.deepEqual([...parentDna.WAVE2_SLUGS], ['02-login', '12-growth-detail']);
+  assert.deepEqual([...CARRY_OVER_SLUGS], [...parentDna.WAVE2_SLUGS]);
+
+  const entries = await buildEntries();
+  for (const slug of parentDna.WAVE2_SLUGS) {
+    const page = entries.pages[slug];
+    assert.equal(page.wave, 2, slug);
+    assert.equal(page.status, 'pending', slug);
+    assert.equal(page.codeSha256, null, slug);
+    assert.equal(page.depsSha, null, slug);
+    assert.equal(page.reviewedAt, null, slug);
+    assert.deepEqual(stalePageReasons(page, page), [], slug);
+  }
+  assert.equal(entries.pages['01-home'].wave, 1);
+});
+
+test('legacy Wave 2 carry-over and accepted entries remain checkable until their own slice is accepted', async () => {
+  const fixture = await createParentDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    const lockPath = fixture.lockFile;
+    const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+    const loginFingerprint = parentDna.pageFingerprint('pages/auth/login');
+    const growthFingerprint = parentDna.pageFingerprint('pages/growth/detail');
+
+    lock.pages['02-login'] = {
+      ...lock.pages['02-login'],
+      wave: 0,
+      status: 'carry-over',
+      codeSha256: loginFingerprint.sha256,
+      depsSha: loginFingerprint.depsSha,
+      reviewedAt: '2026-12-05',
+      reason: 'legacy Wave 0 carry-over fixture',
+    };
+    lock.pages['12-growth-detail'] = {
+      ...lock.pages['12-growth-detail'],
+      wave: 0,
+      status: 'accepted',
+      codeSha256: growthFingerprint.sha256,
+      depsSha: growthFingerprint.depsSha,
+      reviewedAt: '2026-12-05',
+      reason: 'legacy Wave 0 accepted fixture',
+    };
+    fs.writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
+
+    const checked = fixture.run('check');
+    assert.equal(checked.status, 0, checked.stdout + checked.stderr);
+
+    const synced = fixture.run('sync');
+    assert.equal(synced.status, 0, synced.stdout + synced.stderr);
+    const preserved = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+    assert.equal(preserved.pages['02-login'].wave, 0);
+    assert.equal(preserved.pages['02-login'].status, 'carry-over');
+    assert.equal(preserved.pages['12-growth-detail'].wave, 0);
+    assert.equal(preserved.pages['12-growth-detail'].status, 'accepted');
+    assert.equal(preserved.pages['12-growth-detail'].codeSha256, growthFingerprint.sha256);
+    assert.equal(preserved.pages['12-growth-detail'].depsSha, growthFingerprint.depsSha);
+
+    const rechecked = fixture.run('check');
+    assert.equal(rechecked.status, 0, rechecked.stdout + rechecked.stderr);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('accepted Wave 2 pages require wave 2 and fresh fingerprints', async () => {
+  const entries = await buildEntries();
+  const current = entries.pages['02-login'];
+  const fingerprint = parentDna.pageFingerprint(current.route);
+  const accepted = {
+    ...current,
+    wave: 2,
+    status: 'accepted',
+    codeSha256: fingerprint.sha256,
+    depsSha: fingerprint.depsSha,
+    reviewedAt: '2026-12-06',
+    reason: 'Wave 2 acceptance fixture',
+  };
+
+  assert.deepEqual(stalePageReasons(current, accepted), []);
+  assert.ok(stalePageReasons(current, { ...accepted, wave: 1 }).includes('Wave 归属变了'));
+  assert.ok(stalePageReasons(current, { ...accepted, codeSha256: 'stale' }).includes('页面源码变了'));
+  assert.ok(stalePageReasons(current, { ...accepted, depsSha: 'stale' }).includes('页面依赖变了'));
+  assert.ok(stalePageReasons(current, { ...accepted, reviewedAt: null }).includes('缺少复核日期'));
+  assert.ok(stalePageReasons(current, { ...accepted, reason: '' }).includes('缺少复核理由'));
 });
 
 test('all 13 contract states keep their design query and production route', async () => {

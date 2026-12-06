@@ -15,7 +15,7 @@
 | 入口 | 小程序首次启动 | — | 静默 `wx.login` 前置 |
 | 出口 | 勾选协议后登录 | — | 设计固定 → `04-consent` |
 | 出口 | 生产分流 | `consent_required` / `roles` | 未同意 → 04；`roles=[]` → 手机号绑定（#167，待补设计）；家长就绪 → 01（已有孩子）或 03（加绑孩子） |
-| 出口 | 三份协议链接 | `doc=privacy|minor|terms&from=login` | → `05-policy` |
+| 出口 | 三份协议链接 | `type=privacy\|minor\|terms` | → `/pages/auth/policy?type=...`；B 原型的 `doc/from` 路由不采用 |
 | 出口 | 帮助 | — | 联系园所老师协助绑定 |
 
 ## 3. 布局
@@ -58,7 +58,7 @@
 | 动作 | 结果 | 目标 / 参数 |
 |---|---|---|
 | 点协议行 | 切换复选框（链接/输入框除外） | 本页 |
-| 点政策链接 | 打开政策全文 | `05-policy?doc=...&from=login` |
+| 点政策链接 | 打开政策全文 | `/pages/auth/policy?type=privacy\|minor\|terms`；不传 `doc/from` |
 | 点微信登录（未勾选） | 显示错误；聚焦复选框 | 本页 |
 | 点微信登录（已勾选） | 唤起微信；600ms 后进同意页 | `04-consent`（设计） |
 | 生产登录成功 | 按 `consent_required` / `roles` 分流 | 04 / 03 / 01 |
@@ -86,18 +86,18 @@
 
 **缺口**：
 
-- ~~`[GAP]` 三份协议 vs 单 policy_version~~（2026-12-01 已确认）：三份同版 v1、只记一个 `policy_version`；分别存证后置。三个书名号链接分别打开官网 `/privacy`、`/minor`、`/terms`。
+- ~~`[GAP]` 三份协议 vs 单 policy_version~~（2026-12-01 已确认）：三份同版 v1、只记一个 `policy_version`；分别存证后置。生产链接先进入内部 `/pages/auth/policy?type=privacy|minor|terms`，再由该页加载官网 `/privacy`、`/minor`、`/terms`；B 原型的 `doc=...&from=login` 仅用于设计预览，不采用。
 - `[GAP]` **协议内容来源**：登录页只引用三份文档；契约不提供正文，正文来源/版本需定义。
 - `[TBC]` **微信登录失败态**：code 无效/未注册/网络失败未设计。
 
-> 2026-12-01 已收口：登录后分流（`consent_required` / `roles` / 待绑定账号丢弃深链）、首登手机号卡（01 首页 `phone-required`）、同意与绑手机号 `40030/40031`（绑手机号另含 `40032/40033`）按接口映射；`roles=[]` 不进 03。三份协议同版 v1、只记一个版本，登录页三个链接分别打开官网三份文档（G-04）。
+> 2026-12-01 已收口：登录后分流（`consent_required` / `roles` / 待绑定账号丢弃深链）、首登手机号卡（01 首页 `phone-required`）、同意与绑手机号 `40030/40031`（绑手机号另含 `40032/40033`）按接口映射；`roles=[]` 不进 03。三份协议同版 v1、只记一个版本，登录页三个链接走内部 `type` 路由后加载官网三份文档（G-04）；B 原型 `doc/from` 路由不采用。
 
 ## 9. 验收标准
 
 - [ ] AC1：390×844 渲染，无横向溢出，0 console error / pageerror。
 - [ ] AC2：品牌/标题/副文/微信按钮/协议行/帮助文案完整。
 - [ ] AC3：未勾选点登录 → 错误文案 + 协议行标红；勾选后错误消失。
-- [ ] AC4：三个协议链接 → 05 对应文档，`from=login`。
+- [ ] AC4：三个协议链接 → `/pages/auth/policy?type=privacy|minor|terms`，不传 B 原型的 `doc/from`。
 - [ ] AC5：勾选后登录 → 唤起中状态 → 04（设计）；生产按 `consent_required`/`roles` 分流；`roles=[]` 走手机号绑定，不得进 03。
 - [ ] AC6：无短信/密码登录入口；无公开/积分/星星/排行；无「老师已阅」。
 
