@@ -129,147 +129,205 @@
     "pages/index/index": {
       "n": 1,
       "slug": "01-home",
-      "tabbar": true
+      "tabbar": true,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/auth/login": {
       "n": 2,
       "slug": "02-login",
-      "tabbar": false
+      "tabbar": false,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/auth/bind": {
       "n": 3,
       "slug": "03-bind",
-      "tabbar": false
+      "tabbar": false,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/notice/index": {
       "n": 4,
       "slug": "04-notice-index",
-      "tabbar": false
+      "tabbar": false,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/notice/detail": {
       "n": 5,
       "slug": "05-notice-detail",
-      "tabbar": false
+      "tabbar": false,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/leave/index": {
       "n": 6,
       "slug": "06-leave-index",
-      "tabbar": false
+      "tabbar": false,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/leave/create": {
       "n": 7,
       "slug": "07-leave-create",
-      "tabbar": false
+      "tabbar": false,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/leave/detail": {
       "n": 8,
       "slug": "08-leave-detail",
-      "tabbar": false
+      "tabbar": false,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/growth/index": {
       "n": 9,
       "slug": "09-growth-index",
-      "tabbar": true
+      "tabbar": true,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/growth/detail": {
       "n": 10,
       "slug": "10-growth-detail",
-      "tabbar": false
+      "tabbar": false,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/growth/album": {
       "n": 11,
       "slug": "11-growth-album",
-      "tabbar": false
+      "tabbar": false,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/growth/report": {
       "n": 12,
       "slug": "12-growth-report",
-      "tabbar": false
+      "tabbar": false,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/pickup/index": {
       "n": 13,
       "slug": "13-pickup-index",
-      "tabbar": true
+      "tabbar": true,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/pickup/qrcode": {
       "n": 14,
       "slug": "14-pickup-qrcode",
-      "tabbar": false
+      "tabbar": false,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/pickup/authorized": {
       "n": 15,
       "slug": "15-pickup-authorized",
-      "tabbar": false
+      "tabbar": false,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/pickup/authorized-create": {
       "n": 16,
       "slug": "16-pickup-authorized-create",
-      "tabbar": false
+      "tabbar": false,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/tasks/index": {
       "n": 17,
       "slug": "17-tasks-index",
-      "tabbar": false
+      "tabbar": false,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/tasks/detail": {
       "n": 18,
       "slug": "18-tasks-detail",
-      "tabbar": false
+      "tabbar": false,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/tasks/wall": {
       "n": 19,
       "slug": "19-tasks-wall",
-      "tabbar": false
+      "tabbar": false,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/points/index": {
       "n": 20,
       "slug": "20-points",
-      "tabbar": false
+      "tabbar": false,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/class/index": {
       "n": 21,
       "slug": "21-class-index",
-      "tabbar": false
+      "tabbar": false,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/calendar/index": {
       "n": 22,
       "slug": "22-calendar-index",
-      "tabbar": false
+      "tabbar": false,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/student/index": {
       "n": 23,
       "slug": "23-student-index",
-      "tabbar": false
+      "tabbar": false,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/feedback/index": {
       "n": 24,
       "slug": "24-feedback",
-      "tabbar": false
+      "tabbar": false,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/settings/index": {
       "n": 25,
       "slug": "25-settings",
-      "tabbar": false
+      "tabbar": false,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/messages/index": {
       "n": 26,
       "slug": "26-messages",
-      "tabbar": false
+      "tabbar": false,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/profile/index": {
       "n": 27,
       "slug": "27-profile",
-      "tabbar": true
+      "tabbar": true,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/album/index": {
       "n": 28,
       "slug": "28-album-list",
-      "tabbar": false
+      "tabbar": false,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/album/detail": {
       "n": 29,
       "slug": "29-album-detail",
-      "tabbar": false
+      "tabbar": false,
+      "prototype": false,
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/kindergartens/index": {
       "n": 30,
@@ -278,11 +336,11 @@
     },
     "pages/auth/consent": {
       "prototype": false,
-      "why": "法律文本页；不扩进 2026-10-25 设计批次，改动由 docs/design-changes 记录"
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
     "pages/auth/policy": {
       "prototype": false,
-      "why": "法律文本页；不扩进 2026-10-25 设计批次，改动由 docs/design-changes 记录"
+      "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     }
   }
 }

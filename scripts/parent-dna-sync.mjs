@@ -1,0 +1,535 @@
+#!/usr/bin/env node
+/**
+ * Parent DNA B-baseline lock.
+ *
+ * B is the only visual baseline for parent-chosen. This lock is deliberately
+ * separate from the legacy 2026-10-25 design lock: it maps the 29 v1 pages,
+ * 4 hidden pages and 13 contract states to production routes without treating
+ * pending work as accepted.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { depsSha, sha256File } from './design-sync.mjs';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const designRoot = path.join(repoRoot, 'docs/design-previews/2026-11-13-parent-dna-opendesign');
+const chosenRoot = path.join(designRoot, 'parent-chosen');
+const inventoryFile = path.join(designRoot, '_shared/checks-chosen/inventory.mjs');
+const lockFile = path.join(designRoot, 'parent-dna.lock.json');
+
+const ROUTE_BY_SLUG = {
+  '01-home': 'pages/index/index',
+  '02-login': 'pages/auth/login',
+  '03-bind': 'pages/auth/bind',
+  '04-consent': 'pages/auth/consent',
+  '05-policy': 'pages/auth/policy',
+  '06-notice-index': 'pages/notice/index',
+  '07-notice-detail': 'pages/notice/detail',
+  '07a-notice-confirm': 'pages/notice/detail',
+  '08-leave-index': 'pages/leave/index',
+  '09-leave-create': 'pages/leave/create',
+  '10-leave-detail': 'pages/leave/detail',
+  '11-growth': 'pages/growth/index',
+  '12-growth-detail': 'pages/growth/detail',
+  '13-growth-album': 'pages/growth/album',
+  '14-growth-report': 'pages/growth/report',
+  '15-album-index': 'pages/album/index',
+  '16-album-detail': 'pages/album/detail',
+  '17-pickup': 'pages/pickup/index',
+  '18-pickup-qrcode': 'pages/pickup/qrcode',
+  '19-pickup-authorized': 'pages/pickup/authorized',
+  '20-pickup-authorized-create': 'pages/pickup/authorized-create',
+  '21-tasks': 'pages/tasks/index',
+  '22-tasks-detail': 'pages/tasks/detail',
+  '23-tasks-wall': 'pages/tasks/wall',
+  '24-points': 'pages/points/index',
+  '25-class': 'pages/class/index',
+  '26-calendar': 'pages/calendar/index',
+  '27-student': 'pages/student/index',
+  '28-feedback': 'pages/feedback/index',
+  '29-settings': 'pages/settings/index',
+  '30-messages': 'pages/messages/index',
+  '31-profile': 'pages/profile/index',
+  '32-unavailable': null,
+};
+
+const WAVE1_SLUGS = new Set(['01-home', '11-growth', '17-pickup', '31-profile', '09-leave-create']);
+const CARRY_OVER_SLUGS = new Set(['02-login', '12-growth-detail']);
+const HIDDEN_SLUGS = new Set(['14-growth-report', '23-tasks-wall', '24-points', '28-feedback']);
+const DESIGN_STATE_BY_SLUG = { '07a-notice-confirm': 'need_confirm' };
+const ALLOWED_PAGE_STATUSES = new Set(['pending', 'carry-over', 'accepted', 'hidden']);
+const ALLOWED_STATE_STATUSES = new Set(['pending', 'accepted']);
+const DESIGN_REOPEN_REASON = 'B 设计源变化，待重新复核';
+
+const argv = process.argv.slice(2);
+const command = argv[0] || 'check';
+const reasonIndex = argv.indexOf('--reason');
+const reason = reasonIndex > -1 ? String(argv[reasonIndex + 1] || '').trim() : '';
+const shared = argv.includes('--shared');
+const positional = [];
+for (let index = 1; index < argv.length; index += 1) {
+  const arg = argv[index];
+  if (arg === '--reason') {
+    index += 1;
+    continue;
+  }
+  if (!arg.startsWith('--')) positional.push(arg);
+}
+
+function fail(message, code = 1) {
+  console.error(`[parent-dna] ${message}`);
+  process.exit(code);
+}
+
+function rel(file) {
+  return path.relative(repoRoot, file).split(path.sep).join('/');
+}
+
+function normalize(text) {
+  return String(text).replace(/\r\n/g, '\n');
+}
+
+function sha256Buffer(buffer) {
+  return crypto.createHash('sha256').update(buffer).digest('hex');
+}
+
+function sha256Text(text) {
+  return sha256Buffer(Buffer.from(normalize(text)));
+}
+
+function localDate() {
+  const date = new Date();
+  const pad = (value) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function readJson(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    fail(`无法读取 ${rel(file)}: ${error.message}`, 2);
+  }
+}
+
+function writeJson(file, value) {
+  fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
+}
+
+function walkFiles(dir) {
+  if (!fs.existsSync(dir)) return [];
+  const out = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === 'node_modules' || entry.name === '.git') continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walkFiles(full));
+    else if (entry.isFile()) out.push(full);
+  }
+  return out.sort();
+}
+
+function hashFiles(files) {
+  const hash = crypto.createHash('sha256');
+  for (const file of files.sort()) {
+    if (!fs.existsSync(file)) continue;
+    hash.update(rel(file));
+    hash.update('\0');
+    const raw = fs.readFileSync(file);
+    // Style Dictionary embeds a build timestamp in SCSS; it is not a DNA change.
+    const content = file.endsWith('.scss')
+      ? Buffer.from(raw.toString('utf8').replace(/^\/\/ Generated on .*$/m, '// Generated on <stable>'))
+      : raw;
+    hash.update(content);
+    hash.update('\n');
+  }
+  return hash.digest('hex');
+}
+
+const B_SHARED_FILES = [
+  '_shared/fonts.css',
+  '_shared/demo-fixtures.js',
+  '_shared/demo-state.js',
+  '_shared/nav.js',
+].map((file) => path.join(designRoot, file));
+
+const DESIGN_PAGE_FILES = ['index.html', 'styles.css', 'app.js', 'tokens.css', 'notes.md', 'index.html.artifact.json'];
+
+function designSha(slug) {
+  const dir = path.join(chosenRoot, slug);
+  const files = DESIGN_PAGE_FILES.map((file) => path.join(dir, file)).filter((file) => fs.existsSync(file));
+  return hashFiles([...files, ...B_SHARED_FILES]);
+}
+
+function supportFingerprint() {
+  const files = [
+    path.join(repoRoot, 'shared-design-tokens/tokens.json'),
+    path.join(repoRoot, 'shared-design-tokens/build/css/tokens-parent.css'),
+    path.join(repoRoot, 'shared-design-tokens/build/scss/tokens-parent.scss'),
+    path.join(repoRoot, 'parent/src/pages.json'),
+    path.join(repoRoot, 'parent/src/App.vue'),
+    ...walkFiles(path.join(repoRoot, 'parent/src/dna')),
+    ...walkFiles(path.join(repoRoot, 'parent/src/custom-tab-bar')),
+    ...walkFiles(path.join(repoRoot, 'parent/src/static/icons/dna')),
+  ].filter((file) => fs.existsSync(file));
+  return { sha256: hashFiles(files), files: files.length };
+}
+
+function pageFingerprint(route) {
+  if (!route) return { sha256: null, depsSha: null };
+  const source = `parent/src/${route}.vue`;
+  const absolute = path.join(repoRoot, source);
+  if (!fs.existsSync(absolute)) return { sha256: null, depsSha: null };
+  return {
+    sha256: sha256File(absolute),
+    depsSha: depsSha({ surface: 'parent', path: source }),
+  };
+}
+
+async function loadInventory() {
+  let inventory;
+  try {
+    inventory = (await import(pathToFileURL(inventoryFile).href)).default;
+  } catch (error) {
+    fail(`无法读取 B inventory: ${error.message}`, 2);
+  }
+  const actual = {
+    pages: inventory.pages.length,
+    hidden: inventory.hidden.length,
+    states: inventory.states.length,
+  };
+  if (JSON.stringify(actual) !== JSON.stringify(inventory.expected)) {
+    fail(`B inventory 数量契约漂移: expected=${JSON.stringify(inventory.expected)} actual=${JSON.stringify(actual)}`);
+  }
+  return inventory;
+}
+
+async function buildEntries() {
+  const inventory = await loadInventory();
+  const titleBySlug = new Map();
+  const tabBySlug = new Map();
+  for (const group of inventory.groups) {
+    for (const page of group.pages) {
+      titleBySlug.set(page.dir, page.title);
+      tabBySlug.set(page.dir, Boolean(page.tab));
+    }
+  }
+  for (const page of inventory.hiddenMeta) {
+    titleBySlug.set(page.dir, page.title);
+    tabBySlug.set(page.dir, false);
+  }
+
+  const pages = inventory.pages.map((slug) => {
+    const route = ROUTE_BY_SLUG[slug];
+    if (route === undefined) fail(`B inventory 页面缺少代码映射: ${slug}`);
+    const source = route ? `parent/src/${route}.vue` : null;
+    if (source && !fs.existsSync(path.join(repoRoot, source))) fail(`代码页面不存在: ${source}`);
+    const hidden = HIDDEN_SLUGS.has(slug);
+    const status = hidden ? 'hidden' : CARRY_OVER_SLUGS.has(slug) ? 'carry-over' : 'pending';
+    const fingerprint = pageFingerprint(route);
+    return {
+      slug,
+      title: titleBySlug.get(slug) || slug,
+      route,
+      source,
+      tab: tabBySlug.get(slug) || false,
+      designState: DESIGN_STATE_BY_SLUG[slug] || null,
+      wave: WAVE1_SLUGS.has(slug) ? 1 : CARRY_OVER_SLUGS.has(slug) ? 0 : null,
+      status,
+      designSha: designSha(slug),
+      codeSha256: status === 'pending' || hidden ? null : fingerprint.sha256,
+      depsSha: status === 'pending' || hidden ? null : fingerprint.depsSha,
+      reviewedAt: status === 'carry-over' ? localDate() : null,
+      reason: status === 'carry-over' ? '既有 B 风格页面，Phase 0 仅登记基线' : '',
+    };
+  });
+
+  const hidden = inventory.hidden.map((slug) => {
+    const route = ROUTE_BY_SLUG[slug];
+    if (route === undefined) fail(`B hidden 页面缺少代码映射: ${slug}`);
+    const source = `parent/src/${route}.vue`;
+    if (!fs.existsSync(path.join(repoRoot, source))) fail(`hidden 代码页面不存在: ${source}`);
+    return {
+      slug,
+      title: titleBySlug.get(slug) || slug,
+      route,
+      source,
+      tab: false,
+      designState: null,
+      wave: null,
+      status: 'hidden',
+      designSha: designSha(slug),
+      codeSha256: null,
+      depsSha: null,
+      reviewedAt: null,
+      reason: 'B hidden 页，不进入 Wave 1',
+    };
+  });
+
+  const bySlug = new Map([...pages, ...hidden].map((page) => [page.slug, page]));
+  const states = inventory.states.map((item) => {
+    const page = bySlug.get(item.slug);
+    if (!page) fail(`B 状态缺少页面映射: ${item.slug}`);
+    const query = item.slug === '21-tasks' ? `fixture=record&state=${item.state}` : `state=${item.state}`;
+    return {
+      key: `${item.slug}:${item.state}`,
+      slug: item.slug,
+      state: item.state,
+      route: page.route,
+      query,
+      file: item.file,
+      status: 'pending',
+      designSha: page.designSha,
+      reviewedAt: null,
+      reason: '',
+    };
+  });
+
+  return {
+    inventory: {
+      sha256: sha256Buffer(fs.readFileSync(inventoryFile)),
+      expected: inventory.expected,
+    },
+    pages: Object.fromEntries([...pages, ...hidden].map((page) => [page.slug, page])),
+    states: Object.fromEntries(states.map((state) => [state.key, state])),
+  };
+}
+
+function loadLock() {
+  if (!fs.existsSync(lockFile)) return null;
+  return readJson(lockFile);
+}
+
+function sortObject(value) {
+  return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)));
+}
+
+function commandSync(entries) {
+  const previous = loadLock();
+  const pages = {};
+  for (const [slug, current] of Object.entries(entries.pages)) {
+    const saved = previous?.pages?.[slug];
+    const designChanged = Boolean(saved && saved.designSha !== current.designSha);
+    const reopen = designChanged && ['carry-over', 'accepted'].includes(saved.status);
+    pages[slug] = saved
+      ? {
+          ...saved,
+          title: current.title,
+          route: current.route,
+          source: current.source,
+          tab: current.tab,
+          designState: current.designState,
+          wave: current.wave,
+          designSha: current.designSha,
+          ...(reopen
+            ? {
+                status: 'pending',
+                codeSha256: null,
+                depsSha: null,
+                reviewedAt: null,
+                reason: DESIGN_REOPEN_REASON,
+              }
+            : {}),
+        }
+      : current;
+  }
+  const states = {};
+  for (const [key, current] of Object.entries(entries.states)) {
+    const saved = previous?.states?.[key];
+    const designChanged = Boolean(saved && saved.designSha !== current.designSha);
+    const reopen = designChanged && saved.status === 'accepted';
+    states[key] = saved
+      ? {
+          ...saved,
+          slug: current.slug,
+          state: current.state,
+          route: current.route,
+          query: current.query,
+          file: current.file,
+          designSha: current.designSha,
+          ...(reopen
+            ? {
+                status: 'pending',
+                reviewedAt: null,
+                reason: DESIGN_REOPEN_REASON,
+              }
+            : {}),
+        }
+      : current;
+  }
+  const support = previous?.support?.sha256 ? previous.support : supportFingerprint();
+  const lock = {
+    version: 1,
+    baseline: 'B parent-chosen DNA v1',
+    inventory: entries.inventory,
+    support,
+    pages: sortObject(pages),
+    states: sortObject(states),
+  };
+  writeJson(lockFile, lock);
+  console.log(`[parent-dna] 已同步 29 v1 / 4 hidden / 13 states → ${rel(lockFile)}`);
+}
+
+function stalePageReasons(current, saved) {
+  if (!saved) return ['未登记'];
+  const reasons = [];
+  if (saved.designSha !== current.designSha) reasons.push('B 设计源变了');
+  if (saved.title !== current.title) reasons.push('设计标题变了');
+  if (saved.route !== current.route) reasons.push('代码路由映射变了');
+  if (saved.source !== current.source) reasons.push('代码源码路径变了');
+  if (saved.tab !== current.tab) reasons.push('tabBar 归属变了');
+  if (saved.wave !== current.wave) reasons.push('Wave 归属变了');
+  if (!ALLOWED_PAGE_STATUSES.has(saved.status)) reasons.push(`非法状态: ${saved.status}`);
+  if (HIDDEN_SLUGS.has(current.slug) && saved.status !== 'hidden') reasons.push('hidden 页必须保持 hidden');
+  if (WAVE1_SLUGS.has(current.slug) && !['pending', 'accepted'].includes(saved.status)) {
+    reasons.push('Wave 1 页面只能是 pending 或 accepted');
+  }
+  if (CARRY_OVER_SLUGS.has(current.slug) && !['carry-over', 'accepted'].includes(saved.status)) {
+    const reopenedForDesign = saved.status === 'pending' && saved.reason === DESIGN_REOPEN_REASON;
+    if (!reopenedForDesign) reasons.push('carry-over 页面不能降级为 pending');
+  }
+  if (['carry-over', 'accepted'].includes(saved.status)) {
+    const fingerprint = pageFingerprint(current.route);
+    if (!saved.reviewedAt) reasons.push('缺少复核日期');
+    if (!saved.reason) reasons.push('缺少复核理由');
+    if (saved.codeSha256 !== fingerprint.sha256) reasons.push('页面源码变了');
+    if (saved.depsSha !== fingerprint.depsSha) reasons.push('页面依赖变了');
+  }
+  return reasons;
+}
+
+function commandCheck(entries) {
+  const lock = loadLock();
+  if (!lock) fail('缺少 parent-dna.lock.json → 运行 npm run design:parent-dna:sync');
+  const errors = [];
+  if (lock.version !== 1) errors.push(`lock version 不支持: ${lock.version}`);
+  if (lock.baseline !== 'B parent-chosen DNA v1') errors.push('lock baseline 不是 B parent-chosen DNA v1');
+  if (lock.inventory?.sha256 !== entries.inventory.sha256) errors.push('B inventory 变了 → 运行 design:parent-dna:sync');
+  if (JSON.stringify(lock.inventory?.expected) !== JSON.stringify(entries.inventory.expected)) {
+    errors.push('B inventory 数量契约变了 → 运行 design:parent-dna:sync');
+  }
+
+  const expectedPages = Object.keys(entries.pages).sort();
+  const savedPages = Object.keys(lock.pages || {}).sort();
+  if (JSON.stringify(expectedPages) !== JSON.stringify(savedPages)) {
+    errors.push('页面清单不一致 → 运行 design:parent-dna:sync');
+  }
+  for (const [slug, current] of Object.entries(entries.pages)) {
+    const reasons = stalePageReasons(current, lock.pages?.[slug]);
+    if (reasons.length) errors.push(`${slug}: ${reasons.join('；')}`);
+  }
+
+  const expectedStates = Object.keys(entries.states).sort();
+  const savedStates = Object.keys(lock.states || {}).sort();
+  if (JSON.stringify(expectedStates) !== JSON.stringify(savedStates)) {
+    errors.push('13 个契约状态清单不一致 → 运行 design:parent-dna:sync');
+  }
+  for (const [key, current] of Object.entries(entries.states)) {
+    const saved = lock.states?.[key];
+    if (!saved) continue;
+    if (saved.designSha !== current.designSha) errors.push(`${key}: B 设计源变了`);
+    if (saved.route !== current.route || saved.query !== current.query || saved.file !== current.file) {
+      errors.push(`${key}: 状态映射变了`);
+    }
+    if (!ALLOWED_STATE_STATUSES.has(saved.status)) errors.push(`${key}: 非法状态 ${saved.status}`);
+    if (saved.status === 'accepted' && (!saved.reviewedAt || !saved.reason)) {
+      errors.push(`${key}: accepted 缺少复核日期或理由`);
+    }
+  }
+
+  const support = supportFingerprint();
+  if (lock.support?.sha256 !== support.sha256) {
+    errors.push('DNA 底座/图标/tabBar 变了 → 运行 design:parent-dna:accept -- --shared --reason "..."');
+  }
+
+  if (errors.length) {
+    fail(`检查失败:\n- ${errors.join('\n- ')}`);
+  }
+  const counts = Object.values(lock.pages).reduce((acc, page) => {
+    acc[page.status] = (acc[page.status] || 0) + 1;
+    return acc;
+  }, {});
+  console.log(`[parent-dna] 通过：29 v1 / 4 hidden / 13 states；pending=${counts.pending || 0} carry-over=${counts['carry-over'] || 0} accepted=${counts.accepted || 0} hidden=${counts.hidden || 0}`);
+}
+
+function commandAccept(entries) {
+  if (!reason) fail('accept 需要 --reason "<实现 commit / 变更单 / 差异原因>"');
+  if (reason.length > 200) fail('--reason 最多 200 字');
+  const lock = loadLock();
+  if (!lock) fail('缺少 parent-dna.lock.json → 先运行 design:parent-dna:sync');
+  const support = supportFingerprint();
+  const supportChanged = lock.support?.sha256 !== support.sha256;
+  if (supportChanged && !shared) {
+    fail('DNA 底座已变化；先运行 design:parent-dna:accept -- --shared --reason "..."');
+  }
+  if (shared) lock.support = support;
+  if (!positional.length && !shared) fail('用法: design:parent-dna:accept -- <slug|route|slug:state> [--shared] --reason "..."');
+
+  let accepted = 0;
+  for (const target of positional) {
+    const pageEntry = Object.values(entries.pages).find((page) => page.slug === target || page.route === target);
+    if (pageEntry) {
+      if (HIDDEN_SLUGS.has(pageEntry.slug)) fail(`hidden 页不能 accept: ${pageEntry.slug}`);
+      const fingerprint = pageFingerprint(pageEntry.route);
+      lock.pages[pageEntry.slug] = {
+        ...lock.pages[pageEntry.slug],
+        ...pageEntry,
+        status: 'accepted',
+        codeSha256: fingerprint.sha256,
+        depsSha: fingerprint.depsSha,
+        reviewedAt: localDate(),
+        reason,
+      };
+      accepted += 1;
+      continue;
+    }
+    const stateEntry = Object.values(entries.states).find((state) => state.key === target);
+    if (stateEntry) {
+      lock.states[stateEntry.key] = {
+        ...lock.states[stateEntry.key],
+        ...stateEntry,
+        status: 'accepted',
+        reviewedAt: localDate(),
+        reason,
+      };
+      accepted += 1;
+      continue;
+    }
+    fail(`未知 accept 目标: ${target}`);
+  }
+  lock.pages = sortObject(lock.pages);
+  lock.states = sortObject(lock.states);
+  writeJson(lockFile, lock);
+  console.log(`[parent-dna] 已登记 ${accepted} 个页面/状态${shared ? '，并更新 DNA 底座指纹' : ''}；理由：${reason}`);
+}
+
+async function main() {
+  if (command === '--help' || command === 'help') {
+    console.log('用法: node scripts/parent-dna-sync.mjs <sync|check|accept> [--shared] [--reason "..."] [slug|route|slug:state]');
+    return;
+  }
+  if (!['sync', 'check', 'accept'].includes(command)) fail(`未知命令: ${command}`, 2);
+  const entries = await buildEntries();
+  if (command === 'sync') commandSync(entries);
+  else if (command === 'check') commandCheck(entries);
+  else commandAccept(entries);
+}
+
+const invokedDirectly = process.argv[1] &&
+  path.resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase();
+if (invokedDirectly) {
+  main().catch((error) => fail(error.message, 2));
+}
+
+export {
+  ROUTE_BY_SLUG,
+  WAVE1_SLUGS,
+  CARRY_OVER_SLUGS,
+  HIDDEN_SLUGS,
+  loadInventory,
+  buildEntries,
+  loadLock,
+  supportFingerprint,
+  pageFingerprint,
+  stalePageReasons,
+};

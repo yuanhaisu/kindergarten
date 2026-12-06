@@ -1,12 +1,9 @@
 /*
  * 原生 custom-tab-bar 被原样复制到 dist，不经过 SCSS 编译，无法引用 $token 变量。
- * 图标字体由 app.wxss 里的 @font-face 全局注册（App.vue 引 remixicon.css），
- * 组件 options.styleIsolation = "apply-shared" 即可用。
+ * App.vue 引入 tokens-parent.css，组件 options.styleIsolation = "apply-shared" 继承其 CSS 变量。
  * 不要在本文件里引入 remixicon.css：WXSS 不支持导入 .css，编译期静默失败会让所有 tab 页白屏。
  *
- * DNA 迁移验证：悬浮白色胶囊底栏。数值对应 docs/design-dna/2026-11-11-kinderly：
- *   #FFFFFF 卡片面 / #173220 深松绿 / #728173 次级文字 / sage 激活底。
- * 高度约 96rpx，加上下留白仍小于原 126rpx，页面 bottom-space 不需要改。
+ * 视觉契约：B parent-chosen 的悬浮白胶囊 + pine/sage DNA token。
  */
 .ctb {
   position: fixed;
@@ -19,10 +16,10 @@
   align-items: center;
   box-sizing: border-box;
   padding: 12rpx 8rpx;
-  border: 1rpx solid rgba(23, 50, 32, 0.1);
-  border-radius: 999rpx;
-  background: #FFFFFF;
-  box-shadow: 0 20rpx 48rpx -24rpx rgba(23, 50, 32, 0.35);
+  border: 1rpx solid var(--color-identity-dna-hair);
+  border-radius: var(--border-radius-full);
+  background: var(--color-identity-dna-card);
+  box-shadow: var(--shadow-float);
 }
 
 .ctb__item {
@@ -33,11 +30,11 @@
   justify-content: center;
   gap: 4rpx;
   padding: 2rpx 0;
-  border-radius: 999rpx;
+  border-radius: var(--border-radius-full);
 }
 
 .ctb__item.is-active {
-  background: rgba(141, 163, 134, 0.22);
+  background: var(--color-identity-dna-sage-soft);
 }
 
 .ctb__icon {
@@ -46,9 +43,9 @@
 }
 
 .ctb__label {
-  font-size: 24rpx;
+  font-size: var(--typography-font-size-caption);
   line-height: 1.2;
-  color: #728173;
+  color: var(--color-identity-dna-ink-soft);
 }
 
 .ctb__item.is-active .ctb__icon {
@@ -56,6 +53,6 @@
 }
 
 .ctb__item.is-active .ctb__label {
-  color: #173220;
+  color: var(--color-identity-dna-pine);
   font-weight: 500;
 }

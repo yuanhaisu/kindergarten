@@ -16,6 +16,13 @@ if (!batch) {
   process.exit(2);
 }
 const root = path.resolve(batch);
+const manifestIndex = process.argv.indexOf('--manifest');
+const manifestFile = manifestIndex > -1 ? process.argv[manifestIndex + 1] : '';
+const allowedPages = new Set();
+if (manifestFile) {
+  const manifest = JSON.parse(fs.readFileSync(path.resolve(manifestFile), 'utf8'));
+  for (const page of manifest) allowedPages.add(`${page.surface}/${page.slug}`);
+}
 
 // Optional <batch>/gallery.json lets a batch carry its own title and palette.
 // Every key falls back to the 2026-10-25 orange batch, so existing galleries
@@ -98,6 +105,7 @@ function readPages(surface) {
   return fs
     .readdirSync(dir, { withFileTypes: true })
     .filter((e) => e.isDirectory())
+    .filter((e) => allowedPages.size === 0 || allowedPages.has(`${surface}/${e.name}`))
     .map((e) => e.name)
     .sort()
     .map((name) => {
@@ -137,7 +145,7 @@ const card = (p) => `
         <div class="meta">
           <span class="badge badge--${p.surface}">${p.surface === 'teacher' ? '老师' : '家长'}</span>
           <span class="badge badge--${p.html ? 'ok' : 'bad'}">${p.html ? '已出稿' : '缺产物'}</span>
-          ${p.elapsedSec ? `<span class="time">${Math.round(p.elapsedSec / 60)} 分</span>` : ''}
+${p.elapsedSec ? `          <span class="time">${Math.round(p.elapsedSec / 60)} 分</span>` : ''}
         </div>
         <h3>${esc(p.title)}</h3>
         <p class="slug">${esc(p.slug)}</p>

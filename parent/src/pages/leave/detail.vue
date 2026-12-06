@@ -148,6 +148,20 @@ function handleCancel() {
   })
 }
 
+function handleResubmit() {
+  if (status.value !== LEAVE_STATUS.CANCELLED) return
+  const query = [
+    ["from", "10"],
+    ["type", detail.value.leave_type || "other"],
+    ["start", detail.value.start_date || ""],
+    ["end", detail.value.end_date || ""],
+    ["reason", detail.value.reason || ""]
+  ]
+    .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`)
+    .join("&")
+  uni.navigateTo({ url: `/pages/leave/create?${query}` })
+}
+
 onLoad(opts => {
   const id = Number(opts?.id || 0)
   if (!id) {
@@ -287,6 +301,15 @@ onLoad(opts => {
           <text class="revoke-label">{{ cancelling ? "撤销中…" : "撤销申请" }}</text>
         </view>
         <text class="revoke-hint">撤销后审批将同时终止，且无法恢复</text>
+      </view>
+
+      <!-- ===== 取消后重提：仅已取消 ===== -->
+      <view v-else-if="status === 3" class="resubmit-block">
+        <view class="resubmit-btn" @click="handleResubmit">
+          <text class="resubmit-icon">{{ ICON.undo }}</text>
+          <text class="resubmit-label">重新提交</text>
+        </view>
+        <text class="resubmit-hint">会带出原请假信息，可修改后再提交</text>
       </view>
 
       <!-- ===== 终态说明 ===== -->
@@ -715,6 +738,47 @@ onLoad(opts => {
 }
 
 .revoke-hint {
+  display: block;
+  margin-top: $spacing-md;
+  color: $color-text-muted;
+  font-size: $typography-font-size-sm;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.resubmit-block {
+  margin-top: $spacing-xs;
+}
+
+.resubmit-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: $spacing-md;
+  width: 100%;
+  min-height: $component-input-height;
+  padding: 20rpx $spacing-xl;
+  border: 2rpx solid $color-brand-primary;
+  border-radius: $border-radius-full;
+  background: $color-brand-primary-bg;
+  color: $color-brand-primary-dark;
+  font-size: $typography-font-size-md;
+  font-weight: $typography-font-weight-medium;
+  box-shadow: $shadow-sm;
+  transition: transform $animation-duration-fast $animation-easing-default;
+
+  &:active {
+    transform: scale(0.985);
+  }
+}
+
+.resubmit-icon {
+  font-family: remixicon;
+  font-size: $typography-font-size-xl;
+  line-height: 1;
+}
+
+.resubmit-hint {
   display: block;
   margin-top: $spacing-md;
   color: $color-text-muted;
