@@ -1,39 +1,72 @@
-// 绑定孩子的失败分档。
-//
-// 后端三条失败语义（server/internal/handler/http/parent_portal.go#ParentBindStudent）：
-//   404 / 40400 学号无效       → 让用户改码重填才有意义
-//   409 / 40900 已绑定过该孩子 → 清空输入并不能解决问题，不给「重新填写」
-//   422 / 42200 学号格式错误   → 输入本身不合法，不给「重新填写」
-//   其他         绑定学生失败   → 保留输入，可直接重试
-
-const NOT_FOUND = "学号无效，请向老师确认孩子的学号后重新输入。"
-const ALREADY_BOUND = "已绑定过该孩子"
-const INVALID = "学号格式不正确"
-const INTERNAL = "绑定学生失败"
-
+// 绑定孩子的失败分档。页面只消费稳定文案与动作，不暴露服务端内部信息。
 function errorCode(err) {
-  return Number(err?.code)
+  const code = Number(err?.code ?? err?.statusCode)
+  return Number.isFinite(code) ? code : 0
 }
 
 export function toBindError(err) {
   const code = errorCode(err)
-  const isNotFound = code === 40400 || code === 404
-  const isAlreadyBound = code === 40900 || code === 409
-  const isInvalid = code === 42200 || code === 422
-  const fallback = isNotFound
-    ? NOT_FOUND
-    : isAlreadyBound
-      ? ALREADY_BOUND
-      : isInvalid
-        ? INVALID
-        : INTERNAL
-  const message = String(err?.message || "").trim() || fallback
+  if (code === 40400 || code === 404) {
+    return {
+      kind: "notfound",
+      title: "没有找到这个学号",
+      body: "学号无效，请向老师确认孩子的学号后重新输入。",
+      action: "重新输入",
+      refill: true,
+      switchChild: false
+    }
+  }
+
+  if (code === 40900 || code === 409) {
+    return {
+      kind: "bound",
+      title: "你已经绑定过这个孩子",
+      body: "这个孩子已经在你的账号下。可以在「我的」里切换孩子，或向老师索取另一个孩子的学号。",
+      action: "换个学号",
+      refill: true,
+      switchChild: true
+    }
+  }
+
+  if (code === 42200 || code === 422) {
+    return {
+      kind: "invalid",
+      title: "学号无效",
+      body: "请向班级老师确认孩子的学号，或重新输入。",
+      action: "重新输入",
+      refill: true,
+      switchChild: false
+    }
+  }
+
+  if (code === 403 || code === 40302) {
+    return {
+      kind: "phone-required",
+      title: "绑定手机号以查看孩子信息",
+      body: "园所已为你创建家长账号。授权微信手机号后，系统会自动匹配孩子的在园信息。",
+      action: "去首页绑定手机号",
+      refill: false,
+      switchChild: false
+    }
+  }
+
+  if (!code && /网络|network|timeout|request:fail/i.test(String(err?.message || err?.errMsg || ""))) {
+    return {
+      kind: "network",
+      title: "网络不稳定",
+      body: "网络不稳定，请重试。",
+      action: "重试",
+      refill: false,
+      switchChild: false
+    }
+  }
 
   return {
-    // server 表示请求已到后端且被明确拒绝；客户端校验不经过这里。
     kind: "server",
-    message,
-    // 只有「查无此学号」值得让用户清空重填；已绑定/格式错/服务异常清空无用。
-    refill: isNotFound
+    title: "绑定失败",
+    body: "暂时无法绑定孩子，请稍后重试。",
+    action: "重试",
+    refill: false,
+    switchChild: false
   }
 }

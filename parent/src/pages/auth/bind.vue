@@ -7,98 +7,54 @@
  * 不用转瞬即逝的 toast 承载失败原因。
  */
 import { computed, nextTick, ref } from "vue"
-import { onUnload } from "@dcloudio/uni-app"
-import PageShell from "@/components/PageShell.vue"
+import { onLoad, onUnload } from "@dcloudio/uni-app"
+import DnaPage from "@/dna/DnaPage.vue"
+import DnaCard from "@/dna/DnaCard.vue"
+import DnaButton from "@/dna/DnaButton.vue"
 import { bindStudent } from "@/api/parent-student"
 import { toBindError } from "@/utils/bindError"
+import { ensureConsent, ensureLogin } from "@/utils/login"
+import { getUser } from "@/utils/auth"
+import { takePendingRoute } from "@/utils/pendingRoute"
+import { hasParentRole } from "@/utils/onboarding.mjs"
 
-// remixicon 字形（App.vue 已加载字体）；小程序 WXML 不允许内联 SVG。
-const ICON = {
-  camera: "\u{eb31}", // camera-line
-  refresh: "\u{f064}", // refresh-line
-  info: "\u{ee59}", // information-line
-  alert: "\u{eca1}", // error-warning-line
-  check: "\u{eb7b}" // check-line
-}
-
-const MIN_LENGTH = 1
 const MAX_LENGTH = 32
-
-const GUIDE = [
-  {
-    index: "01",
-    title: "用学号绑定",
-    // helper 已经交代来源，这里只补「学号」这层新信息，避免同一句说两遍
-    text: "学号由班级老师提供，输入后即可绑定孩子。"
-  },
-  {
-    index: "02",
-    title: "可以绑多个孩子",
-    text: "一个家长可绑定多个孩子，也不会替代孩子已有的主家长；之后可在「我的 → 我的孩子」查看、切换或解绑。"
-  },
-  {
-    index: "03",
-    title: "提示无效怎么办",
-    text: "先确认是否已绑过这个孩子，再联系班级老师核对学号。"
-  }
-]
+const CODE_PATTERN = /^[A-Za-z0-9_-]{1,32}$/
 
 const inviteCode = ref("")
 const loading = ref(false)
-const success = ref(false)
-// "" | "client"（位数不足）| "server"（后端拒绝）
-const errorKind = ref("")
-const errorMessage = ref("")
-// 打字阶段的中性提示（还差 N 位），不算错误
-const hintMessage = ref("")
-const refillable = ref(false)
+const successStudent = ref(null)
+const error = ref(null)
 const focusInvite = ref(false)
 const focused = ref(false)
 
-let successTimer = null
 let unloaded = false
 
 const codeLength = computed(() => Array.from(inviteCode.value).length)
-const locked = computed(() => loading.value || success.value)
-const canSubmit = computed(() => !locked.value && codeLength.value >= MIN_LENGTH)
+const locked = computed(() => loading.value || Boolean(successStudent.value))
+const canSubmit = computed(() => !locked.value && normalizeCode(inviteCode.value).length > 0)
 const showCtaHint = computed(() => !locked.value && codeLength.value === 0)
-const showRefill = computed(() => errorKind.value === "server" && refillable.value)
 
-const reportText = computed(() => {
-  if (errorMessage.value) return errorMessage.value
-  if (hintMessage.value) return hintMessage.value
-  return "学号由班级老师提供，每位孩子一个"
-})
+const reportText = computed(() => error.value?.body || "请输入老师提供的学号")
 
 function normalizeCode(value) {
   // 学号允许大小写（契约 ^[A-Za-z0-9_-]{1,32}$），不能像旧邀请码那样统一转大写，
   // 否则后端按 student_no 精确匹配会查不到。
-  return String(value || "")
-    .replace(/\s+/g, "")
-    .slice(0, MAX_LENGTH)
+  return String(value ?? "").trim()
 }
 
 function clearError() {
-  errorKind.value = ""
-  errorMessage.value = ""
-  refillable.value = false
+  error.value = null
 }
 
-function showClientError() {
-  errorKind.value = "client"
-  errorMessage.value = "请输入学号"
-  hintMessage.value = ""
-  refillable.value = false
+function showInvalidError() {
+  error.value = toBindError({ code: 422 })
 }
 
 function onInput(e) {
   if (locked.value) return
-  inviteCode.value = normalizeCode(e?.detail?.value)
+  inviteCode.value = String(e?.detail?.value ?? "")
   clearError()
-  hintMessage.value =
-    codeLength.value > 0 && codeLength.value < MIN_LENGTH
-      ? `还差 ${MIN_LENGTH - codeLength.value} 位`
-      : ""
 }
 
 function onFocus() {
@@ -107,52 +63,32 @@ function onFocus() {
   focusInvite.value = false
 }
 
-// 离开输入框才把「还没输完」判成错误：打字过程中一直判红会让用户以为码错了。
+// 离开输入框时才把明显不合法的内容标红；打字过程中不连续报错。
 function onBlur() {
   focused.value = false
-  if (locked.value) return
-  if (!inviteCode.value || codeLength.value >= MIN_LENGTH) return
-  showClientError()
+  if (locked.value || !inviteCode.value) return
+  if (!CODE_PATTERN.test(normalizeCode(inviteCode.value))) showInvalidError()
 }
 
-async function submitCode(raw, { fromScan = false } = {}) {
+async function submitCode(raw) {
   if (locked.value) return
   const code = normalizeCode(raw)
   inviteCode.value = code
 
-  if (!code) {
-    clearError()
-    hintMessage.value = ""
-    uni.showToast({ title: "请输入学号", icon: "none" })
-    return
-  }
-
-  // 扫码结果直接提交：客户端最少位数只是防手滑，不拦老师给的合法短码。
-  if (!fromScan && code.length < MIN_LENGTH) {
-    showClientError()
-    return
-  }
-
   clearError()
-  hintMessage.value = ""
+  if (!CODE_PATTERN.test(code)) {
+    showInvalidError()
+    return
+  }
+
   loading.value = true
   try {
-    await bindStudent(code)
+    const res = await bindStudent(code)
     if (unloaded) return
-    success.value = true
-    successTimer = setTimeout(() => {
-      successTimer = null
-      // 本页是 navigateTo 进来的子页；直接打开（无栈）时退回首页。
-      uni.navigateBack({
-        fail: () => uni.switchTab({ url: "/pages/index/index" })
-      })
-    }, 1000)
+    successStudent.value = res?.data?.student || {}
   } catch (err) {
     if (unloaded) return
-    const mapped = toBindError(err)
-    errorKind.value = mapped.kind
-    errorMessage.value = mapped.message
-    refillable.value = mapped.refill
+    error.value = toBindError(err)
   } finally {
     loading.value = false
   }
@@ -168,13 +104,8 @@ function handleScan() {
   // uni.scanCode 拉起微信原生扫码，关闭/取消由原生界面提供，这里补齐三条 fail 分支。
   uni.scanCode({
     success: res => {
-      const code = normalizeCode(res?.result || res?.scanCode || "")
-      if (!code) {
-        uni.showToast({ title: "二维码识别失败", icon: "none" })
-        return
-      }
-      // 扫到即填、即提交，没有二次确认。
-      submitCode(code, { fromScan: true })
+      const raw = res?.result ?? res?.scanCode ?? ""
+      submitCode(raw)
     },
     fail: err => {
       const msg = String(err?.errMsg || err?.message || "")
@@ -192,246 +123,265 @@ function refill() {
   if (locked.value) return
   inviteCode.value = ""
   clearError()
-  hintMessage.value = ""
   focusInvite.value = false
   nextTick(() => {
     focusInvite.value = true
   })
 }
 
+function handleErrorAction() {
+  if (!error.value || locked.value) return
+  if (error.value.kind === "phone-required") {
+    takePendingRoute()
+    uni.switchTab({ url: "/pages/index/index" })
+    return
+  }
+  if (error.value.refill) {
+    refill()
+    return
+  }
+  submitCode(inviteCode.value)
+}
+
+function goHome() {
+  uni.switchTab({ url: "/pages/index/index" })
+}
+
+function goSwitchChild() {
+  uni.switchTab({ url: "/pages/profile/index" })
+}
+
+onLoad(async () => {
+  await ensureLogin()
+  if (!(await ensureConsent())) return
+  if (!hasParentRole(getUser())) {
+    takePendingRoute()
+    uni.reLaunch({ url: "/pages/index/index" })
+  }
+})
+
 onUnload(() => {
   unloaded = true
-  if (successTimer) {
-    clearTimeout(successTimer)
-    successTimer = null
-  }
 })
 </script>
 
 <template>
-  <PageShell max-width="430px" bottom-space="184rpx">
+  <DnaPage max-width="430px">
     <view class="bind-page">
-      <!-- ===== Hero：回答「这是什么」 ===== -->
-      <view class="bind-hero">
-        <view class="hero-copy">
-          <text class="hero-title">认领孩子</text>
-          <text class="hero-desc">输入老师提供的学号，或扫描二维码绑定</text>
-        </view>
-        <!-- 设计稿的亲子连接图是内联 SVG；WXML 不允许，用同心轨道 + 星核转写 -->
-        <view class="hero-art" aria-hidden="true">
-          <view class="art-orbit art-orbit--outer" />
-          <view class="art-orbit art-orbit--inner" />
-          <view class="art-core" />
-          <view class="art-satellite" />
+      <view class="bind-head">
+        <text class="bind-title">找到你的孩子</text>
+        <view class="bind-art" aria-hidden="true">
+          <view class="art-disc" />
+          <view class="art-ring art-ring--terracotta" />
+          <view class="art-ring art-ring--pine" />
+          <view class="art-leaf" />
+          <view class="art-dot" />
         </view>
       </view>
 
-      <!-- ===== 表单卡：学号是唯一动作 ===== -->
-      <view class="bind-card">
-        <view class="field-block" :class="{ 'is-busy': loading }">
-          <view class="field-heading">
-            <text class="field-label">学号</text>
-            <text class="field-count">{{ codeLength }}/{{ MAX_LENGTH }}</text>
+      <template v-if="successStudent">
+        <DnaCard custom-class="success-card">
+          <image class="success-check" src="/static/icons/dna/bone/icon-check.svg" mode="aspectFit" />
+          <text class="success-title">绑定成功</text>
+          <text class="success-name">{{ successStudent.name }}</text>
+          <view class="success-meta">
+            <text class="success-meta-label">班级</text>
+            <text class="success-meta-value">{{ successStudent.class_name }}</text>
+          </view>
+          <text class="success-note">孩子的通知、成长记录与接送信息已经出现在首页。</text>
+          <DnaButton class="success-button" type="primary" size="lg" pill @click="goHome">
+            进入首页
+          </DnaButton>
+        </DnaCard>
+      </template>
+
+      <template v-else>
+        <text class="bind-intro">孩子的学号由班级老师提供。绑定后，孩子的通知、成长与接送都会出现在这里。同一位孩子可以由多位家长分别绑定。</text>
+
+        <DnaCard :padded="false" custom-class="bind-card">
+          <view v-if="error" class="bind-alert" role="alert">
+            <text class="alert-title">{{ error.title }}</text>
+            <text class="alert-body">{{ error.body }}</text>
+            <view class="alert-actions">
+              <text class="alert-action" @click="handleErrorAction">{{ error.action }}</text>
+              <text v-if="error.switchChild" class="alert-action" @click="goSwitchChild">去切换孩子</text>
+            </view>
           </view>
 
-          <input
-            class="invite-input"
-            :class="{ 'is-error': errorKind !== '', 'is-focused': focused }"
-            :value="inviteCode"
-            placeholder="请输入学号"
-            placeholder-class="invite-placeholder"
-            :maxlength="MAX_LENGTH"
+          <view class="field-block" :class="{ 'is-busy': loading }">
+            <view class="field-heading">
+              <text class="field-label">孩子学号</text>
+              <text class="field-count">{{ codeLength }}/{{ MAX_LENGTH }}</text>
+            </view>
+
+            <input
+              class="invite-input"
+              :class="{ 'is-error': error, 'is-focused': focused }"
+              :value="inviteCode"
+              placeholder="请输入老师提供的学号"
+              placeholder-class="invite-placeholder"
+              :disabled="locked"
+              :focus="focusInvite"
+              confirm-type="done"
+              @input="onInput"
+              @blur="onBlur"
+              @focus="onFocus"
+              @confirm="handleSubmit"
+            />
+
+            <view class="field-report" :class="{ 'is-error': error }" role="status">
+              <view class="report-dot" aria-hidden="true" />
+              <text class="report-text">{{ reportText }}</text>
+            </view>
+          </view>
+
+          <view class="submit-block">
+            <DnaButton
+              class="submit-button"
+              type="primary"
+              size="lg"
+              pill
+              :disabled="!canSubmit"
+              :aria-busy="loading"
+              @click="handleSubmit"
+            >
+              <text>{{ loading ? "绑定中..." : "绑定孩子" }}</text>
+            </DnaButton>
+
+            <view v-if="!loading" class="submit-meta">
+              <text v-if="showCtaHint" class="cta-hint">还差学号</text>
+            </view>
+          </view>
+
+          <DnaButton
+            class="scan-button"
+            type="ghost"
+            size="md"
             :disabled="locked"
-            :focus="focusInvite"
-            confirm-type="done"
-            @input="onInput"
-            @blur="onBlur"
-            @focus="onFocus"
-            @confirm="handleSubmit"
-          />
-
-          <view class="field-report" :class="{ 'is-error': errorKind !== '' }">
-            <text class="report-icon">{{ errorKind ? ICON.alert : ICON.info }}</text>
-            <text class="report-text">{{ reportText }}</text>
-          </view>
-        </view>
-
-        <view class="submit-block">
-          <view
-            class="submit-btn"
-            :class="{ 'is-disabled': !canSubmit, 'is-loading': loading }"
-            @click="handleSubmit"
+            @click="handleScan"
           >
-            <view v-if="loading" class="spinner" />
-            <text>{{ loading ? "绑定中..." : "确认绑定" }}</text>
-          </view>
+            <image class="scan-icon" src="/static/icons/dna/icon-qr.svg" mode="aspectFit" />
+            <text>扫描二维码绑定</text>
+          </DnaButton>
+        </DnaCard>
 
-          <view v-if="!loading" class="submit-meta">
-            <view v-if="showCtaHint" class="cta-hint">
-              <view class="cta-dot" />
-              <text>还差学号</text>
-            </view>
-            <view v-if="showRefill" class="refill-btn" @click="refill">
-              <text class="refill-icon">{{ ICON.refresh }}</text>
-              <text>重新填写</text>
-            </view>
-          </view>
-        </view>
+        <text class="bind-help">没有学号？请联系园所老师，老师核对后会把孩子的学号发给你。</text>
+      </template>
 
-        <view class="or-divider" :class="{ 'is-busy': loading }">
-          <view class="or-line" />
-          <text class="or-label">或</text>
-          <view class="or-line" />
-        </view>
-
-        <view class="scan-btn" :class="{ 'is-disabled': locked }" @click="handleScan">
-          <view class="scan-icon-box">
-            <text class="camera-icon">{{ ICON.camera }}</text>
-          </view>
-          <text>扫描二维码绑定</text>
-        </view>
-      </view>
-
-      <!-- ===== 说明卡：解释关系，而不是重复 helper ===== -->
-      <view class="guide-card">
-        <text class="guide-title">关于学号</text>
-        <view class="guide-list">
-          <view v-for="item in GUIDE" :key="item.index" class="guide-item">
-            <text class="guide-index">{{ item.index }}</text>
-            <view class="guide-copy">
-              <text class="guide-item-title">{{ item.title }}</text>
-              <text class="guide-item-text">{{ item.text }}</text>
-            </view>
-          </view>
-        </view>
-      </view>
-
-      <view class="page-foot">
-        <text class="foot-icon">{{ ICON.info }}</text>
-        <text class="foot-text">家里另一位家长也能用自己的账号绑定同一个孩子。</text>
+      <view class="privacy-note">
+        <image class="privacy-icon" src="/static/icons/dna/icon-sprout.svg" mode="aspectFit" />
+        <text class="privacy-text">孩子信息只用于家园沟通，不会对外公开。</text>
       </view>
     </view>
-
-    <!-- ===== 成功确认：居中深色卡片，1 秒后返回 ===== -->
-    <view v-if="success" class="success-layer" role="status">
-      <view class="success-card">
-        <view class="success-mark">
-          <text class="success-check">{{ ICON.check }}</text>
-        </view>
-        <text class="success-title">绑定成功</text>
-        <text class="success-sub">正在返回…</text>
-      </view>
-    </view>
-  </PageShell>
+  </DnaPage>
 </template>
 
 <style scoped lang="scss">
-// ============================================================
-// 绑定孩子 · 冷雾白底 + 白色软卡；暖橙只落在主按钮、星核与扫码图标。
-// ============================================================
-
 .bind-page {
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
 
-/* ---------- compact hero ---------- */
-
-.bind-hero {
+.bind-head {
   display: flex;
   align-items: center;
-  gap: 28rpx;
-  padding: $spacing-sm 4rpx 36rpx;
+  gap: $spacing-lg;
+  padding: $spacing-sm 0 $spacing-xl;
 }
 
-.hero-copy {
-  flex: 1;
+.bind-title {
+  flex: 1 1 auto;
   min-width: 0;
-}
-
-.hero-title {
-  display: block;
-  color: $color-text-primary;
-  font-size: 56rpx; // 设计稿 clamp(26px, 7.2vw, 30px)
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.3;
-}
-
-.hero-desc {
-  display: block;
-  margin-top: 12rpx;
-  color: $color-text-muted;
-  font-size: $typography-font-size-base;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h1;
   font-weight: $typography-font-weight-normal;
-  line-height: 1.7;
-  overflow-wrap: anywhere;
+  line-height: 1.35;
+  font-synthesis-weight: none;
 }
 
-.hero-art {
+.bind-art {
   position: relative;
-  display: flex;
   flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 160rpx; // 设计稿 clamp(80px, 22vw, 90px)
-  height: 160rpx;
-  border-radius: $border-radius-full;
-  background: $gradient-brand-soft;
-  box-shadow: $shadow-md;
+  width: 184rpx;
+  height: 184rpx;
 }
 
-.art-orbit {
+.art-disc {
   position: absolute;
+  top: 16rpx;
+  right: 16rpx;
+  bottom: 16rpx;
+  left: 16rpx;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-sage;
+  opacity: 0.3;
+}
+
+.art-ring {
+  position: absolute;
+  top: 62rpx;
+  width: 84rpx;
+  height: 84rpx;
+  border: 10rpx solid;
   border-radius: $border-radius-full;
 }
 
-.art-orbit--outer {
-  top: 24rpx;
-  right: 24rpx;
-  bottom: 24rpx;
-  left: 24rpx;
-  border: 1rpx solid $color-brand-primary-light;
-  opacity: 0.55;
+.art-ring--terracotta {
+  left: 34rpx;
+  border-color: $color-identity-dna-terracotta;
 }
 
-.art-orbit--inner {
-  top: 50rpx;
-  right: 50rpx;
-  bottom: 50rpx;
-  left: 50rpx;
-  border: 1rpx dashed $color-brand-primary-light;
-  opacity: 0.4;
+.art-ring--pine {
+  right: 34rpx;
+  border-color: $color-identity-dna-pine;
 }
 
-.art-core {
-  width: 56rpx;
-  height: 56rpx;
-  border-radius: $border-radius-full;
-  background: $gradient-brand;
-  box-shadow: $shadow-sm;
+.art-leaf {
+  position: absolute;
+  top: 12rpx;
+  left: 16rpx;
+  width: 58rpx;
+  height: 42rpx;
+  border-radius: 80% 0 80% 0;
+  background: $color-identity-dna-sage;
+  transform: rotate(-18deg);
 }
 
-.art-satellite {
+.art-leaf::after {
+  content: "";
+  position: absolute;
+  top: 22rpx;
+  left: 10rpx;
+  width: 34rpx;
+  height: 2rpx;
+  background: $color-identity-dna-pine;
+  opacity: 0.5;
+  transform: rotate(-24deg);
+}
+
+.art-dot {
   position: absolute;
   top: 30rpx;
-  right: 36rpx;
-  width: 16rpx;
-  height: 16rpx;
+  right: 22rpx;
+  width: 12rpx;
+  height: 12rpx;
   border-radius: $border-radius-full;
-  background: $color-brand-primary;
+  background: $color-identity-dna-marigold;
 }
 
-/* ---------- form card ---------- */
+.bind-intro {
+  display: block;
+  margin-bottom: $spacing-2xl;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.65;
+}
 
 .bind-card {
-  box-sizing: border-box;
-  width: 100%;
-  padding: $spacing-xl;
-  border: 1rpx solid $color-border-hairline;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-md;
+  padding: $spacing-xl $spacing-xl $spacing-lg;
 }
 
 .field-block {
@@ -440,11 +390,7 @@ onUnload(() => {
 }
 
 .field-block.is-busy {
-  opacity: 0.8;
-}
-
-.or-divider.is-busy {
-  opacity: 0.8;
+  opacity: 0.72;
 }
 
 .field-heading {
@@ -456,93 +402,84 @@ onUnload(() => {
 }
 
 .field-label {
-  color: $color-text-body;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
   line-height: 1.4;
-  letter-spacing: 0.02em;
 }
 
 .field-count {
   flex: none;
-  color: $color-text-muted;
-  font-size: $typography-font-size-xs;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1;
-  letter-spacing: 0.02em;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-caption;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
 }
 
 .invite-input {
   box-sizing: border-box;
   display: block;
   width: 100%;
-  height: 108rpx; // 设计稿 54px
-  padding: 0 36rpx;
-  border: 2rpx solid $color-text-muted;
-  border-radius: $border-radius-xl;
-  background: $color-bg-card;
-  color: $color-text-primary;
-  font-size: $typography-font-size-2xl;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1;
+  height: $component-input-height;
+  padding: 0 $spacing-lg;
+  border: 1rpx solid $color-identity-dna-hair-strong;
+  border-radius: $border-radius-md;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-lg;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.4;
   letter-spacing: 0.12em;
-  caret-color: $color-brand-primary-dark;
+  caret-color: $color-identity-dna-pine;
   transition: border-color $animation-duration-fast $animation-easing-default;
 }
 
 .invite-input.is-focused {
-  border-color: $color-brand-primary-dark;
+  border-color: $color-identity-dna-pine;
 }
 
 .invite-input.is-error {
-  border-color: $color-semantic-danger;
+  border-color: $color-identity-dna-danger;
 }
 
 .invite-input[disabled] {
-  background: $color-bg-page;
-  color: $color-text-body;
-  opacity: 0.65;
+  background: $color-identity-dna-card-soft;
+  color: $color-identity-dna-ink-bone;
 }
 
 .invite-placeholder {
-  color: $color-text-muted;
-  font-size: $typography-font-size-md;
+  color: $color-identity-dna-ink-card;
+  font-family: $typography-font-family-base;
+  font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-normal;
-  letter-spacing: 0.01em;
+  letter-spacing: 0;
 }
 
 .field-report {
   display: flex;
   align-items: flex-start;
   gap: $spacing-sm;
-  min-height: 40rpx; // 设计稿 20px
-  margin: $spacing-md 2rpx 0;
-  color: $color-text-muted;
-  font-size: $typography-font-size-base;
+  min-height: 40rpx;
+  margin-top: $spacing-md;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-caption;
   font-weight: $typography-font-weight-normal;
-  line-height: 1.55;
-  transition: color $animation-duration-fast $animation-easing-default;
+  line-height: 1.5;
 }
 
 .field-report.is-error {
-  padding: $spacing-sm 18rpx;
-  border-radius: $border-radius-lg;
-  background: $color-semantic-danger-bg;
-  color: $color-text-primary;
-  font-weight: $typography-font-weight-medium;
+  color: $color-identity-dna-danger;
 }
 
-.report-icon {
+.report-dot {
   flex: none;
-  margin-top: 2rpx;
-  color: $color-text-muted;
-  font-family: remixicon;
-  font-size: $typography-font-size-md;
-  line-height: 1.4;
-}
-
-.field-report.is-error .report-icon {
-  color: $color-semantic-danger-strong;
+  width: 10rpx;
+  height: 10rpx;
+  margin-top: 8rpx;
+  border-radius: $border-radius-full;
+  background: currentColor;
 }
 
 .report-text {
@@ -550,63 +487,18 @@ onUnload(() => {
   overflow-wrap: anywhere;
 }
 
-/* ---------- primary action ---------- */
-
 .submit-block {
   margin-top: $spacing-lg;
 }
 
-.submit-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: $spacing-md;
-  width: 100%;
-  min-height: 104rpx; // 设计稿 52px
-  padding: 0 40rpx;
-  border-radius: $border-radius-full;
-  background: $gradient-brand;
-  // 设计稿主按钮用深色字压橙，比白字可读；与登录页白字是刻意不同
-  color: $color-text-primary;
-  font-size: $typography-font-size-xl;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.4;
-  letter-spacing: 0.02em;
-  box-shadow: $shadow-md;
-  transition:
-    opacity $animation-duration-fast $animation-easing-default,
-    transform $animation-duration-fast $animation-easing-default;
+.submit-button {
+  height: 108rpx;
+  font-size: $typography-font-size-lg;
+  letter-spacing: 1rpx;
 
-  &:active {
-    transform: scale(0.985);
+  &::after {
+    border: none;
   }
-}
-
-.submit-btn.is-disabled {
-  border: 1rpx solid transparent;
-  // 设计稿：信息不全时主按钮灰底灰字，不再保留品牌渐变
-  background: $color-border-hairline;
-  color: $color-text-muted;
-  box-shadow: none;
-}
-
-/* 提交中保留品牌渐变，只轻微降饱和，让「正在忙」而不是「不可点」 */
-.submit-btn.is-disabled.is-loading {
-  border-color: transparent;
-  background: $gradient-brand;
-  color: $color-text-primary;
-  opacity: 0.9;
-  box-shadow: $shadow-md;
-}
-
-.spinner {
-  flex: none;
-  width: 34rpx;
-  height: 34rpx;
-  border: 4rpx solid currentColor;
-  border-right-color: transparent;
-  border-radius: $border-radius-full;
-  animation: spin 0.7s linear infinite;
 }
 
 .submit-meta {
@@ -615,315 +507,182 @@ onUnload(() => {
   justify-content: space-between;
   gap: $spacing-md;
   min-height: 48rpx;
-  margin-top: $spacing-sm;
+  margin-top: $spacing-xs;
 }
 
 .cta-hint {
-  display: flex;
-  align-items: center;
-  gap: $spacing-sm;
-  color: $color-text-muted;
-  font-size: $typography-font-size-xs;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.4;
-  letter-spacing: 0.02em;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-caption;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.5;
 }
 
-.cta-dot {
-  flex: none;
-  width: 10rpx;
-  height: 10rpx;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-light;
+.bind-alert {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-bottom: $spacing-lg;
+  padding: $spacing-md $spacing-lg;
+  border-radius: $border-radius-md;
+  background: $color-identity-dna-danger-soft;
 }
 
-.refill-btn {
+.alert-title {
+  color: $color-identity-dna-danger;
+  font-size: $typography-font-size-sm;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1.5;
+}
+
+.alert-body {
+  margin-top: $spacing-xs;
+  color: $color-identity-dna-pine-soft;
+  font-size: $typography-font-size-sm;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.alert-actions {
   display: flex;
-  align-items: center;
-  gap: $spacing-xs;
-  min-height: 88rpx; // 触控 44px
-  margin: -20rpx -10rpx -20rpx auto;
-  padding: 0 10rpx;
-  border-radius: $border-radius-full;
-  color: $color-text-body;
+  flex-wrap: wrap;
+  gap: $spacing-sm $spacing-lg;
+  margin-top: $spacing-sm;
+}
+
+.alert-action {
+  min-height: 88rpx;
+  padding: $spacing-lg 0;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
-  line-height: 1;
-
-  &:active {
-    background: $color-bg-page;
-  }
+  line-height: 1.5;
+  text-decoration: underline;
+  text-underline-offset: 4rpx;
 }
 
-.refill-icon {
-  font-family: remixicon;
-  font-size: $typography-font-size-md;
-  line-height: 1;
+.scan-button {
+  gap: $spacing-sm;
+  min-height: 88rpx;
+  margin-top: $spacing-sm;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-sm;
+  font-weight: $typography-font-weight-medium;
 }
 
-/* ---------- divider ---------- */
+.scan-icon {
+  flex: none;
+  width: 40rpx;
+  height: 40rpx;
+}
 
-.or-divider {
+.bind-help {
+  display: block;
+  margin-top: $spacing-lg;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-sm;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.privacy-note {
   display: flex;
   align-items: center;
   gap: $spacing-md;
-  margin: $spacing-lg 0;
-  color: $color-text-muted;
-  font-size: $typography-font-size-xs;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1;
-  letter-spacing: 0.06em;
+  margin-top: auto;
+  padding: $spacing-lg;
+  border-radius: $border-radius-md;
+  background: $color-identity-dna-blue-soft;
 }
 
-.or-line {
-  flex: 1;
-  height: 1rpx;
-  background: $color-border-hairline;
-}
-
-.or-label {
+.privacy-icon {
   flex: none;
+  width: 36rpx;
+  height: 36rpx;
 }
 
-/* ---------- scan action ---------- */
-
-.scan-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 20rpx;
-  width: 100%;
-  min-height: 100rpx; // 设计稿 50px
-  padding: 0 36rpx;
-  border: 1rpx solid $color-border-hairline;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
-  color: $color-text-primary;
-  font-size: $typography-font-size-md;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.4;
-  letter-spacing: 0.02em;
-
-  &:active {
-    border-color: $color-brand-primary-light;
-    background: $color-brand-primary-bg;
-  }
-}
-
-.scan-icon-box {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 56rpx;
-  height: 56rpx;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-}
-
-.camera-icon {
-  color: $color-brand-primary-dark;
-  font-family: remixicon;
-  font-size: $typography-font-size-xl;
-  line-height: 1;
-}
-
-.scan-btn.is-disabled {
-  border-color: $color-border-hairline;
-  background: $color-bg-page;
-  color: $color-text-muted;
-  pointer-events: none;
-}
-
-.scan-btn.is-disabled .scan-icon-box {
-  background: $color-bg-page;
-}
-
-.scan-btn.is-disabled .camera-icon {
-  color: $color-text-muted;
-}
-
-/* ---------- guidance ---------- */
-
-.guide-card {
-  box-sizing: border-box;
-  width: 100%;
-  margin-top: $spacing-xl;
-  padding: $spacing-xl $spacing-xl $spacing-md;
-  border: 1rpx solid $color-border-hairline;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-}
-
-.guide-title {
-  display: block;
-  margin-bottom: $spacing-lg;
-  color: $color-text-body;
-  font-size: $typography-font-size-md;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.4;
-  letter-spacing: 0.01em;
-}
-
-.guide-item {
-  display: flex;
-  gap: 20rpx;
-  padding: $spacing-lg 0;
-}
-
-.guide-item + .guide-item {
-  border-top: 1rpx solid $color-border-hairline;
-}
-
-.guide-index {
-  flex: none;
-  width: 44rpx; // 设计稿 22px
-  padding-top: 2rpx;
-  color: $color-text-muted;
-  font-size: $typography-font-size-xs;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.7;
-  letter-spacing: 0.04em;
-}
-
-.guide-copy {
-  flex: 1;
+.privacy-text {
   min-width: 0;
-}
-
-.guide-item-title {
-  display: block;
-  color: $color-text-body;
-  font-size: $typography-font-size-base;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.6;
-}
-
-.guide-item-text {
-  display: block;
-  margin-top: 2rpx;
-  color: $color-text-muted;
-  font-size: $typography-font-size-base;
-  font-weight: $typography-font-weight-normal;
-  line-height: 1.7;
-  overflow-wrap: anywhere;
-}
-
-/* ---------- closing note ---------- */
-
-.page-foot {
-  display: flex;
-  align-items: flex-start;
-  gap: $spacing-sm;
-  margin: $spacing-xl 4rpx 0;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-normal;
   line-height: 1.6;
 }
 
-.foot-icon {
-  flex: none;
-  margin-top: 2rpx;
-  color: $color-text-hint;
-  font-family: remixicon;
-  font-size: $typography-font-size-md;
-  line-height: 1.4;
-}
-
-.foot-text {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-/* ---------- success ---------- */
-
-.success-layer {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 95;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-}
-
 .success-card {
-  width: 328rpx; // 设计稿 164px
-  padding: 40rpx 32rpx 34rpx;
-  border-radius: $border-radius-xl;
-  background: $color-text-primary;
-  box-shadow: $shadow-lg;
-  text-align: center;
-  animation: success-in $animation-duration-base $animation-easing-default both;
-}
-
-.success-mark {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 88rpx;
-  height: 88rpx;
-  margin: 0 auto $spacing-lg;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-top: $spacing-lg;
+  padding: $spacing-2xl;
 }
 
 .success-check {
-  color: $color-semantic-success;
-  font-family: remixicon;
-  font-size: 44rpx;
-  line-height: 1;
+  display: block;
+  width: 56rpx;
+  height: 56rpx;
+  margin-bottom: $spacing-lg;
 }
 
 .success-title {
-  display: block;
-  color: $color-text-on-brand;
-  font-size: $typography-font-size-lg;
-  font-weight: $typography-font-weight-semibold;
+  color: $color-identity-dna-sage-deep;
+  font-size: $typography-font-size-sm;
+  font-weight: $typography-font-weight-medium;
   line-height: 1.4;
-  letter-spacing: 0.02em;
+  letter-spacing: 2rpx;
 }
 
-.success-sub {
+.success-name {
   display: block;
-  margin-top: $spacing-xs;
-  color: $color-border-hairline;
-  font-size: $typography-font-size-xs;
+  margin-top: $spacing-sm;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h2;
   font-weight: $typography-font-weight-normal;
-  line-height: 1.4;
+  line-height: 1.3;
 }
 
-/* ---------- motion ---------- */
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
+.success-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: $spacing-lg;
+  width: 100%;
+  margin-top: $spacing-lg;
+  padding: $spacing-md 0;
+  border-top: 1rpx solid $color-identity-dna-hair;
+  border-bottom: 1rpx solid $color-identity-dna-hair;
 }
 
-@keyframes success-in {
-  from {
-    opacity: 0;
-    transform: translateY(12rpx) scale(0.94);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
+.success-meta-label {
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-sm;
+  line-height: 1.5;
+}
+
+.success-meta-value {
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-medium;
+  line-height: 1.5;
+}
+
+.success-note {
+  display: block;
+  margin-top: $spacing-lg;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-sm;
+  line-height: 1.6;
+}
+
+.success-button {
+  margin-top: $spacing-xl;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .spinner,
-  .success-card {
-    animation: none;
-  }
-
-  .submit-btn,
-  .scan-btn {
+  .field-block,
+  .invite-input {
     transition: none;
   }
 }

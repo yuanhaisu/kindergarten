@@ -1,36 +1,79 @@
-// 绑定孩子失败分档：404 可换码重填；409 已绑定、422 格式错、其他服务错都不清空输入。
+// 绑定孩子失败分档：页面只消费稳定文案与动作，不暴露服务端内部信息。
 import test from "node:test"
 import assert from "node:assert/strict"
 
 import { toBindError } from "../src/utils/bindError.js"
 
-test("404 学号不存在：可重填", () => {
-  const mapped = toBindError({ code: 40400, message: "" })
-  assert.equal(mapped.kind, "server")
-  assert.equal(mapped.message, "学号无效，请向老师确认孩子的学号后重新输入。")
-  assert.equal(mapped.refill, true)
+test("404 学号不存在：返回 B 没找到态与重新输入动作", () => {
+  assert.deepEqual(toBindError({ code: 40400, message: "内部查询细节" }), {
+    kind: "notfound",
+    title: "没有找到这个学号",
+    body: "学号无效，请向老师确认孩子的学号后重新输入。",
+    action: "重新输入",
+    refill: true,
+    switchChild: false
+  })
 })
 
-test("404 保留服务端文案", () => {
-  const mapped = toBindError({ code: 404, message: "学号无效，请向老师确认孩子的学号后重新输入。" })
-  assert.equal(mapped.message, "学号无效，请向老师确认孩子的学号后重新输入。")
-  assert.equal(mapped.refill, true)
+test("409 已绑定：返回换学号与切换孩子动作", () => {
+  assert.deepEqual(toBindError({ code: 40900, message: "内部绑定细节" }), {
+    kind: "bound",
+    title: "你已经绑定过这个孩子",
+    body: "这个孩子已经在你的账号下。可以在「我的」里切换孩子，或向老师索取另一个孩子的学号。",
+    action: "换个学号",
+    refill: true,
+    switchChild: true
+  })
 })
 
-test("409 已绑定：不清空输入", () => {
-  const mapped = toBindError({ code: 40900, message: "" })
-  assert.equal(mapped.message, "已绑定过该孩子")
-  assert.equal(mapped.refill, false)
+test("422 学号格式错误：返回 B 学号无效态", () => {
+  assert.deepEqual(toBindError({ code: 42200, message: "内部校验细节" }), {
+    kind: "invalid",
+    title: "学号无效",
+    body: "请向班级老师确认孩子的学号，或重新输入。",
+    action: "重新输入",
+    refill: true,
+    switchChild: false
+  })
 })
 
-test("422 学号格式错误：不清空输入", () => {
-  const mapped = toBindError({ code: 42200, message: "" })
-  assert.equal(mapped.message, "学号格式不正确")
-  assert.equal(mapped.refill, false)
+test("网络失败与学号错误分开，保留输入并允许重试", () => {
+  for (const err of [
+    { message: "网络异常" },
+    { errMsg: "request:fail timeout" },
+    new Error("network")
+  ]) {
+    assert.deepEqual(toBindError(err), {
+      kind: "network",
+      title: "网络不稳定",
+      body: "网络不稳定，请重试。",
+      action: "重试",
+      refill: false,
+      switchChild: false
+    })
+  }
 })
 
-test("其他服务错误：保留输入可重试", () => {
-  const mapped = toBindError({ code: 50000, message: "绑定学生失败" })
-  assert.equal(mapped.message, "绑定学生失败")
-  assert.equal(mapped.refill, false)
+test("403/40302 映射到首页手机号门禁，不暴露权限内部信息", () => {
+  for (const code of [403, 40302]) {
+    assert.deepEqual(toBindError({ code, message: "内部权限细节" }), {
+      kind: "phone-required",
+      title: "绑定手机号以查看孩子信息",
+      body: "园所已为你创建家长账号。授权微信手机号后，系统会自动匹配孩子的在园信息。",
+      action: "去首页绑定手机号",
+      refill: false,
+      switchChild: false
+    })
+  }
+})
+
+test("通用服务错误使用稳定兜底文案，保留输入并允许重试", () => {
+  assert.deepEqual(toBindError({ code: 50000, message: "SQL 语句内部细节" }), {
+    kind: "server",
+    title: "绑定失败",
+    body: "暂时无法绑定孩子，请稍后重试。",
+    action: "重试",
+    refill: false,
+    switchChild: false
+  })
 })
