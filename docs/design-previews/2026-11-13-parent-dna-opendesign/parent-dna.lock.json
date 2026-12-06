@@ -10,8 +10,8 @@
     }
   },
   "support": {
-    "sha256": "4c5864de0339ce2484fd237c23e145b4fdbe055002412afd9b958c0da97f31ef",
-    "files": 62
+    "sha256": "e96e54777416b19664c56937c91587b0fa72bea4c6e2bc45fff42e8728df3c6b",
+    "files": 64
   },
   "pages": {
     "01-home": {
@@ -36,13 +36,13 @@
       "source": "parent/src/pages/auth/login.vue",
       "tab": false,
       "designState": null,
-      "wave": 0,
-      "status": "carry-over",
+      "wave": 2,
+      "status": "accepted",
       "designSha": "eaec843028e03152a9f57f5638396e28341d9de83afd76a000cfe696119fe4f1",
-      "codeSha256": "183c7cce19e5e0244abe973159bbf1f95b4503395081163a4eb4a81597b329aa",
-      "depsSha": "2b3f2b4086a435957dd7e9fc1ce7134ede9d7773e6223f58ce5169f7da4d0acb",
-      "reviewedAt": "2026-12-05",
-      "reason": "既有 B 风格页面，Phase 0 仅登记基线"
+      "codeSha256": "bf5463e1b9b4c4415be1112a5bdc794c131896574fef14adf8a59fc7bbee3db7",
+      "depsSha": "d7998a7d4ef1c23ed244232120b9f582bdbf0a82b586cfab860670528f627340",
+      "reviewedAt": "2026-12-06",
+      "reason": "Parent DNA Wave 2 login migrated to B; production auth routing preserved"
     },
     "03-bind": {
       "slug": "03-bind",

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-05",
+  "generatedAt": "2026-12-06",
   "baseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd"
@@ -793,7 +793,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-02-login.md",
-        "hash": "36c1804375665b25903f07fe2e1baea4b431a8bc79659ce32342e447a48531b8"
+        "hash": "887240d32b000d72cec3b8fae746e4732146390b1dd7d04b29fc19f898cbbbd8"
       },
       "contracts": {
         "backend/api/api-common.md": "b22830997b7a2d3ee647bde1ccafce12c21dbd73951a2fa5c4ea7e7261caeecf"
@@ -802,8 +802,8 @@
         "default",
         "need-consent"
       ],
-      "reviewedAt": "2026-12-02",
-      "reason": "api-common 增补 [GAP] 授权接送人短信校验说明（#162 v1 不校验 sms_code）"
+      "reviewedAt": "2026-12-06",
+      "reason": "Parent DNA Wave 2 login real-click acceptance PASS"
     },
     "parent/03-bind": {
       "scope": "v1",
