@@ -10,8 +10,8 @@
     }
   },
   "support": {
-    "sha256": "e96e54777416b19664c56937c91587b0fa72bea4c6e2bc45fff42e8728df3c6b",
-    "files": 64
+    "sha256": "8bc790d451277e394dc970df846a465676e4c6668db498f919a4437ba5cebb8b",
+    "files": 71
   },
   "pages": {
     "01-home": {
@@ -201,13 +201,13 @@
       "source": "parent/src/pages/growth/detail.vue",
       "tab": false,
       "designState": null,
-      "wave": 0,
+      "wave": 2,
       "status": "accepted",
       "designSha": "2c412b7ac21085dea863cfda17546e201dadf13f523978cbebc94b2beceb651b",
-      "codeSha256": "1e2526cc9fa045284a01059b9a9aa228407dac44c12e39b3e1ac7688ff5a38d3",
-      "depsSha": "54754cb4781075d4a53450b169d595944eb0e7a36eae01ec7c0be2e41aaf28a3",
-      "reviewedAt": "2026-12-05",
-      "reason": "token-only placeholder-class fix; no visual or behavior change; parent test/build/token gates passed; Phase 2 will re-verify"
+      "codeSha256": "424d400b9f1f61459b5c088f9cd2193f3298645488bf13411ed5cc39fef777f1",
+      "depsSha": "e83585d5e85a0ec633428c690f1cc55f6f31637a1469a62838683b452f263bd0",
+      "reviewedAt": "2026-12-06",
+      "reason": "Parent DNA Wave 2 growth detail migrated to B; media/comments/likes/child filtering preserved"
     },
     "13-growth-album": {
       "slug": "13-growth-album",
