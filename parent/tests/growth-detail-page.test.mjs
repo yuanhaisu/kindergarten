@@ -231,6 +231,7 @@ function createGrowthDetailHarness(t, overrides = {}) {
     titles,
     render,
     start: (id = 101) => loadHandler?.({ id: String(id) }),
+    startWithOptions: (options) => loadHandler?.(options),
     load: async (id = 101) => { loadHandler?.({ id: String(id) }); await flush() },
     setStudentId(value) { sid = value }
   }
@@ -662,6 +663,33 @@ test("首次失败可重试恢复，非法 id 不请求数据且仍显示原生�
   await invalid.api.handleRetry()
   assert.equal(invalid.calls.length, 0, "invalid-id retry must not request detail or comments")
   assert.doesNotMatch(await invalid.render(), /<button>重试<\/button>/)
+})
+
+test("缺失、非数字、零、负数、小数、NaN 和非安全整数 id 均不请求且不提供重试", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const cases = [
+    ["missing", {}],
+    ["non-numeric", { id: "abc" }],
+    ["zero", { id: "0" }],
+    ["negative", { id: "-1" }],
+    ["fractional", { id: "1.5" }],
+    ["NaN", { id: "NaN" }],
+    ["unsafe", { id: "9007199254740992" }]
+  ]
+
+  for (const [label, options] of cases) {
+    const invalid = createGrowthDetailHarness(t)
+    invalid.startWithOptions(options)
+    await flush()
+
+    assert.deepEqual(invalid.titles, ["成长时光"], `${label} id must keep the native title`)
+    assert.equal(invalid.calls.length, 0, `${label} id must not request detail or comments`)
+    assert.match(await invalid.render(), /dna-state is-error/, `${label} id must show the error state`)
+
+    await invalid.api.handleRetry()
+    assert.equal(invalid.calls.length, 0, `${label} id retry must not request detail or comments`)
+    assert.doesNotMatch(await invalid.render(), /<button>重试<\/button>/, `${label} id must not offer retry`)
+  }
 })
 
 test("空评论使用 DNA 空态，正文、标签、徽章、相关孩子与评分条保持 B 语义样式", async (t) => {

@@ -49,7 +49,10 @@ const canFilter = computed(() => isClassRecord.value && !!myStudentId.value)
 
 const isInitialLoading = computed(() => loading.value && !hasLoaded.value)
 const showError = computed(() => Boolean(loadError.value) && !hasLoaded.value)
-const canRetry = computed(() => Boolean(logId.value))
+function isValidGrowthId(id) {
+  return Number.isSafeInteger(id) && id > 0
+}
+const canRetry = computed(() => isValidGrowthId(logId.value))
 const locked = computed(() => isInitialLoading.value || showError.value)
 
 const creatorName = computed(() => detail.value.creator?.nickname || "老师")
@@ -381,7 +384,8 @@ function onPreviewChange(e) {
 onLoad((opts) => {
   uni.setNavigationBarTitle({ title: "成长时光" })
   const id = Number(opts?.id)
-  if (!id) {
+  if (!isValidGrowthId(id)) {
+    logId.value = 0
     loadError.value = "这条记录加载失败"
     return
   }
