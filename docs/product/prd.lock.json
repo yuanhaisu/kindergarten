@@ -510,7 +510,7 @@
         "default"
       ],
       "reviewedAt": "2026-12-06",
-      "reason": "Parent DNA Wave 2 growth detail final P2 cleanup real-click acceptance PASS"
+      "reason": "Parent DNA Wave 2 growth detail id validation real-click acceptance PASS"
     },
     "parent/13-growth-album": {
       "scope": "v1",
