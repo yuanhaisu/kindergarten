@@ -262,6 +262,9 @@ test("成长详情 PRD 与边界禁用、非循环预览一致", () => {
   assert.match(prd, /首张禁用上一张/)
   assert.match(prd, /末张禁用下一张/)
   assert.match(prd, /预览不循环/)
+  assert.match(prd, /真实点击验收 PASS/)
+  assert.match(prd, /fix-round-2\/evidence\/runtime-summary\.json/)
+  assert.doesNotMatch(prd, /真实点击验收待执行|真实点击证据：待执行后补充/)
 })
 
 test("媒体签名刷新只重取详情，保留已加载的两页评论和游标", async (t) => {
@@ -655,6 +658,10 @@ test("首次失败可重试恢复，非法 id 不请求数据且仍显示原生�
   assert.deepEqual(invalid.titles, ["成长时光"])
   assert.equal(invalid.calls.length, 0)
   assert.match(await invalid.render(), /dna-state is-error/)
+
+  await invalid.api.handleRetry()
+  assert.equal(invalid.calls.length, 0, "invalid-id retry must not request detail or comments")
+  assert.doesNotMatch(await invalid.render(), /<button>重试<\/button>/)
 })
 
 test("空评论使用 DNA 空态，正文、标签、徽章、相关孩子与评分条保持 B 语义样式", async (t) => {

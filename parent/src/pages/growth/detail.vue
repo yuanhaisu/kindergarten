@@ -49,6 +49,7 @@ const canFilter = computed(() => isClassRecord.value && !!myStudentId.value)
 
 const isInitialLoading = computed(() => loading.value && !hasLoaded.value)
 const showError = computed(() => Boolean(loadError.value) && !hasLoaded.value)
+const canRetry = computed(() => Boolean(logId.value))
 const locked = computed(() => isInitialLoading.value || showError.value)
 
 const creatorName = computed(() => detail.value.creator?.nickname || "老师")
@@ -165,7 +166,7 @@ async function refreshDetailMedia() {
 }
 
 async function handleRetry() {
-  if (loading.value) return
+  if (loading.value || !canRetry.value) return
   retrying.value = true
   await loadData(logId.value)
   retrying.value = false
@@ -437,7 +438,7 @@ onLoad((opts) => {
       state="error"
       title="这条记录加载失败"
       description="网络异常，或老师已删除这条记录"
-      :action-text="retrying ? '重试中…' : '重试'"
+      :action-text="canRetry ? (retrying ? '重试中…' : '重试') : ''"
       @action="handleRetry"
     />
 

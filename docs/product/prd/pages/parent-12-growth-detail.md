@@ -2,7 +2,7 @@
 
 > 设计：`docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/12-growth-detail`
 > 契约：`backend/api/api-parent/04-growth.md`、`backend/api/api-parent/01-home.md`
-> 状态：P2 成长/相册模块；B 视觉已迁移，真实点击验收待执行
+> 状态：P2 成长/相册模块；B 视觉已迁移，真实点击验收 PASS
 
 ## 1. 页面定位
 
@@ -121,11 +121,11 @@
 
 | 编号 | 问题 | 影响 | 建议 |
 |---|---|---|---|
-| Q1 | 真实点击验收 | 发布门禁 | 按 AC1–AC10 在本地/测试数据执行并留存证据 |
+| Q1 | 真实点击验收 | 发布门禁 | 已验收 PASS；证据见 §11 与 fix-round-2 runtime-summary |
 
 ## 11. 证据
 
 - 设计源：`parent-chosen/12-growth-detail/index.html`、`styles.css`、`app.js`
 - 自动化回归：`parent/tests/growth-detail-page.test.mjs`
 - 契约：`backend/api/api-parent/04-growth.md`、`backend/api/api-parent/01-home.md`
-- 真实点击证据：待执行后补充
+- 真实点击证据：PASS；见 `docs/design-previews/2026-10-25-full-redesign/_shared/impl-reviews/parent-dna-wave2-growth-detail.md` 与 `.claude/runs/parent-dna-wave2/growth-detail/fix-round-2/evidence/runtime-summary.json`
