@@ -55,7 +55,7 @@ const DnaPage = {
   render() { return vue.h("main", { "data-dna-page": "" }, this.$slots.default?.()) }
 }
 const DnaButton = {
-  props: ["type", "size", "block", "disabled"],
+  props: ["type", "size", "block", "disabled", "pill"],
   emits: ["click"],
   render() {
     return vue.h("button", {
@@ -229,6 +229,18 @@ test("勾选清除协议错误，三个政策链接保持生产路由且不切�
   }
   html = await harness.render()
   assert.match(html, /aria-checked="false"/)
+})
+
+test("协议链接命中区互不重叠且不低于 44px", async (t) => {
+  const harness = createLoginHarness(t)
+  await harness.load()
+  const html = await harness.render()
+  const agreeLinkStyle = source.match(/\.agree-link\s*\{([^}]*)\}/)?.[1]
+
+  assert.equal((html.match(/class="agree-link"/g) || []).length, 3)
+  assert.ok(agreeLinkStyle)
+  assert.doesNotMatch(agreeLinkStyle, /margin(?:-(?:top|right|bottom|left))?\s*:[^;]*-\d/)
+  assert.match(agreeLinkStyle, /min-height:\s*88rpx/)
 })
 
 test("已勾选登录单飞，显示唤起中状态，并按 consent_required 先进入同意页", async (t) => {

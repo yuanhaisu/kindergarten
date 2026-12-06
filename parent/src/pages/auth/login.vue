@@ -117,6 +117,7 @@ onLoad(async () => {
           class="login-button"
           type="primary"
           size="lg"
+          pill
           :disabled="loading"
           :aria-busy="loading"
           @click="handleLogin"
@@ -355,8 +356,9 @@ onLoad(async () => {
 
 .agree-link {
   display: inline-block;
+  min-height: 88rpx;
   padding: 28rpx 0;
-  margin: -28rpx 0;
+  margin: 0;
   border-radius: $border-radius-sm;
   color: $color-identity-dna-pine;
   font-weight: $typography-font-weight-medium;
