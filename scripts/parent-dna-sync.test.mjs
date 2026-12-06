@@ -132,11 +132,9 @@ test('legacy Wave 2 carry-over and accepted entries remain checkable until their
     assert.equal(fixture.run('sync').status, 0);
     const lockPath = fixture.lockFile;
     const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
-    const baseline = loadLock();
     const loginFingerprint = parentDna.pageFingerprint('pages/auth/login');
+    const growthFingerprint = parentDna.pageFingerprint('pages/growth/detail');
 
-    assert.equal(baseline.pages['12-growth-detail'].status, 'accepted');
-    assert.equal(baseline.pages['12-growth-detail'].wave, 0);
     lock.pages['02-login'] = {
       ...lock.pages['02-login'],
       wave: 0,
@@ -146,7 +144,15 @@ test('legacy Wave 2 carry-over and accepted entries remain checkable until their
       reviewedAt: '2026-12-05',
       reason: 'legacy Wave 0 carry-over fixture',
     };
-    lock.pages['12-growth-detail'] = baseline.pages['12-growth-detail'];
+    lock.pages['12-growth-detail'] = {
+      ...lock.pages['12-growth-detail'],
+      wave: 0,
+      status: 'accepted',
+      codeSha256: growthFingerprint.sha256,
+      depsSha: growthFingerprint.depsSha,
+      reviewedAt: '2026-12-05',
+      reason: 'legacy Wave 0 accepted fixture',
+    };
     fs.writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
 
     const checked = fixture.run('check');
@@ -159,8 +165,8 @@ test('legacy Wave 2 carry-over and accepted entries remain checkable until their
     assert.equal(preserved.pages['02-login'].status, 'carry-over');
     assert.equal(preserved.pages['12-growth-detail'].wave, 0);
     assert.equal(preserved.pages['12-growth-detail'].status, 'accepted');
-    assert.equal(preserved.pages['12-growth-detail'].codeSha256, baseline.pages['12-growth-detail'].codeSha256);
-    assert.equal(preserved.pages['12-growth-detail'].depsSha, baseline.pages['12-growth-detail'].depsSha);
+    assert.equal(preserved.pages['12-growth-detail'].codeSha256, growthFingerprint.sha256);
+    assert.equal(preserved.pages['12-growth-detail'].depsSha, growthFingerprint.depsSha);
 
     const rechecked = fixture.run('check');
     assert.equal(rechecked.status, 0, rechecked.stdout + rechecked.stderr);
