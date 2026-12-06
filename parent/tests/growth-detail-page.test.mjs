@@ -16,7 +16,9 @@ const vueBindings = Object.fromEntries(
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const PAGE_FILE = join(HERE, "../src/pages/growth/detail.vue")
+const PRD_FILE = join(HERE, "../../docs/product/prd/pages/parent-12-growth-detail.md")
 const source = readFileSync(PAGE_FILE, "utf8")
+const prd = readFileSync(PRD_FILE, "utf8")
 const { descriptor } = parse(source, { filename: PAGE_FILE })
 const compiledScript = compileScript(descriptor, { id: "parent-growth-detail-page-test" })
 const compiledPage = compiledScript.content
@@ -233,6 +235,34 @@ function createGrowthDetailHarness(t, overrides = {}) {
     setStudentId(value) { sid = value }
   }
 }
+
+test("DnaPage 命名底部插槽位于全部默认内容之后，避免 mp-weixin 编译空页", () => {
+  const page = descriptor.template.ast.children.find(
+    (child) => child.type === 1 && child.tag === "DnaPage"
+  )
+  assert.ok(page, "missing DnaPage root")
+
+  const bottomSlotIndex = page.children.findIndex((child) =>
+    child.type === 1 &&
+    child.tag === "template" &&
+    child.props.some(
+      (prop) => prop.type === 7 && prop.name === "slot" && prop.arg?.content === "bottom"
+    )
+  )
+  assert.notEqual(bottomSlotIndex, -1, "missing #bottom slot")
+
+  const trailingDefaultNodes = page.children
+    .slice(bottomSlotIndex + 1)
+    .filter((child) => child.type !== 3)
+  assert.equal(trailingDefaultNodes.length, 0, "#bottom must follow all default-slot children")
+})
+
+test("成长详情 PRD 与边界禁用、非循环预览一致", () => {
+  assert.doesNotMatch(prd, /循环翻页|循环预览|looping/i)
+  assert.match(prd, /首张禁用上一张/)
+  assert.match(prd, /末张禁用下一张/)
+  assert.match(prd, /预览不循环/)
+})
 
 test("媒体签名刷新只重取详情，保留已加载的两页评论和游标", async (t) => {
   const harness = createGrowthDetailHarness(t)

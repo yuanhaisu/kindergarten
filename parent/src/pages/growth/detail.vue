@@ -618,29 +618,6 @@ onLoad((opts) => {
       </DnaCard>
     </template>
 
-    <!-- 固定动作条：点赞与评论都沿用服务端权威状态 -->
-    <template #bottom>
-      <view v-if="hasLoaded && !showError" class="action-bar">
-        <button
-          class="action"
-          :class="{ 'is-liked': detail.is_liked, 'is-pending': likePending }"
-          :disabled="locked || likePending"
-          :aria-pressed="detail.is_liked"
-          @click="handleLike"
-        >
-          <image class="action-icon" :src="detail.is_liked ? '/static/icons/dna/icon-heart-fill.svg' : '/static/icons/dna/icon-heart.svg'" mode="aspectFit" />
-          <text class="action-label">{{ detail.is_liked ? "已赞" : "点赞" }}</text>
-          <text class="action-count">{{ detail.likes_count || 0 }}</text>
-        </button>
-        <view class="action-divider" aria-hidden="true" />
-        <button class="action" :disabled="locked" @click="focusInput">
-          <image class="action-icon" src="/static/icons/dna/icon-comment.svg" mode="aspectFit" />
-          <text class="action-label">评论</text>
-          <text class="action-count">{{ commentCount }}</text>
-        </button>
-      </view>
-    </template>
-
     <!-- 评论底部 Sheet -->
     <view v-if="composerOpen" class="comment-sheet">
       <view class="sheet-scrim" @click="closeComposer" />
@@ -713,6 +690,29 @@ onLoad((opts) => {
         </view>
       </view>
     </view>
+
+    <!-- 固定动作条：点赞与评论都沿用服务端权威状态 -->
+    <template #bottom>
+      <view v-if="hasLoaded && !showError" class="action-bar">
+        <button
+          class="action"
+          :class="{ 'is-liked': detail.is_liked, 'is-pending': likePending }"
+          :disabled="locked || likePending"
+          :aria-pressed="detail.is_liked"
+          @click="handleLike"
+        >
+          <image class="action-icon" :src="detail.is_liked ? '/static/icons/dna/icon-heart-fill.svg' : '/static/icons/dna/icon-heart.svg'" mode="aspectFit" />
+          <text class="action-label">{{ detail.is_liked ? "已赞" : "点赞" }}</text>
+          <text class="action-count">{{ detail.likes_count || 0 }}</text>
+        </button>
+        <view class="action-divider" aria-hidden="true" />
+        <button class="action" :disabled="locked" @click="focusInput">
+          <image class="action-icon" src="/static/icons/dna/icon-comment.svg" mode="aspectFit" />
+          <text class="action-label">评论</text>
+          <text class="action-count">{{ commentCount }}</text>
+        </button>
+      </view>
+    </template>
   </DnaPage>
 </template>
 
