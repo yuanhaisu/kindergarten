@@ -527,7 +527,7 @@ test("班级媒体按当前孩子过滤，个体记录绕过筛选，无孩子�
   assert.doesNotMatch(await fallback.render(), /filter-group/)
 })
 
-test("筛选后无本人照片时可看全部恢复，预览索引映射筛选后的照片数组", async (t) => {
+test("筛选后无本人照片时可看全部恢复，预览在边界禁用且不循环并暴露 aria-disabled", async (t) => {
   const otherOnly = createGrowthDetailHarness(t, {
     detail: {
       ...baseDetail,
@@ -546,16 +546,56 @@ test("筛选后无本人照片时可看全部恢复，预览索引映射筛选�
 
   const harness = createGrowthDetailHarness(t)
   await harness.load()
-  harness.api.openPreview(1)
-  assert.equal(harness.api.previewIndex.value, 1)
+  harness.api.openPreview(0)
+  assert.equal(harness.api.previewIndex.value, 0)
   assert.deepEqual(harness.api.previewImages.value.map((media) => media.id), [2, 3])
+
+  harness.api.stepPreview(-1)
+  assert.equal(harness.api.previewIndex.value, 0, "previous at the first photo must be a no-op")
+  harness.api.stepPreview(1)
+  assert.equal(harness.api.previewIndex.value, 1)
+  harness.api.stepPreview(1)
+  assert.equal(harness.api.previewIndex.value, 1, "next at the last photo must be a no-op")
+
   html = await harness.render()
   assert.match(html, /第 2 张 \/ 共 2 张/)
   assert.match(html, /mine-2-v1\.jpg/)
-  harness.api.stepPreview(1)
-  assert.equal(harness.api.previewIndex.value, 0)
+  const nextAtEnd = html.match(/<view[^>]*class="preview-nav-btn is-disabled"[^>]*>[\s\S]*?下一张/)?.[0]
+  assert.ok(nextAtEnd, "last photo must disable next")
+  assert.match(nextAtEnd, /aria-disabled="true"/)
+
   harness.api.stepPreview(-1)
-  assert.equal(harness.api.previewIndex.value, 1)
+  assert.equal(harness.api.previewIndex.value, 0)
+  html = await harness.render()
+  assert.match(html, /第 1 张 \/ 共 2 张/)
+  assert.match(html, /mine-1-v1\.jpg/)
+  const previousAtStart = html.match(/<view[^>]*class="preview-nav-btn is-disabled"[^>]*>[\s\S]*?上一张/)?.[0]
+  assert.ok(previousAtStart, "first photo must disable previous")
+  assert.match(previousAtStart, /aria-disabled="true"/)
+})
+
+test("回复、取消回复与 DNA 状态按钮具备至少 44px 命中区域", async (t) => {
+  const replyStyle = source.match(/\.reply-btn\s*\{([^}]*)\}/)?.[1]
+  const cancelReplyStyle = source.match(/\.cancel-reply\s*\{([^}]*)\}/)?.[1]
+  const stateButtonStyle = source.match(/\.detail-state\s+:deep\(\.dna-button\.is-sm\)\s*\{([^}]*)\}/)?.[1]
+
+  assert.ok(replyStyle, "missing reply button style")
+  assert.ok(cancelReplyStyle, "missing cancel-reply button style")
+  assert.match(replyStyle, /min-height:\s*88rpx/)
+  assert.match(cancelReplyStyle, /min-height:\s*88rpx/)
+  assert.ok(stateButtonStyle, "missing page-local DNA state button hit-area override")
+  assert.match(stateButtonStyle, /height:\s*88rpx/)
+
+  const empty = createGrowthDetailHarness(t, {
+    commentPage: () => ({ list: [], root_total: 0, has_more: false })
+  })
+  await empty.load()
+  assert.match(await empty.render(), /class="dna-state is-empty detail-state"/)
+
+  const invalid = createGrowthDetailHarness(t)
+  invalid.start(0)
+  await flush()
+  assert.match(await invalid.render(), /class="dna-state is-error detail-state"/)
 })
 
 test("首屏静态骨架与错误态使用 DNA 状态，加载和错误期间锁定互动", async (t) => {

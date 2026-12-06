@@ -367,7 +367,9 @@ function closePreview() {
 function stepPreview(delta) {
   const total = previewImages.value.length
   if (total < 2) return
-  previewIndex.value = (previewIndex.value + delta + total) % total
+  const next = previewIndex.value + delta
+  if (next < 0 || next >= total) return
+  previewIndex.value = next
 }
 
 function onPreviewChange(e) {
@@ -431,6 +433,7 @@ onLoad((opts) => {
     <!-- ===== 失败：DNA 错误态 + 重试 ===== -->
     <DnaStateBlock
       v-else-if="showError"
+      class="detail-state"
       state="error"
       title="这条记录加载失败"
       description="网络异常，或老师已删除这条记录"
@@ -563,6 +566,7 @@ onLoad((opts) => {
 
         <DnaStateBlock
           v-if="comments.length === 0"
+          class="detail-state"
           state="empty"
           title="还没有评论"
           description="来说说这条记录里你看到的小细节"
@@ -674,6 +678,8 @@ onLoad((opts) => {
           <view
             class="preview-nav-btn"
             :class="{ 'is-disabled': previewIndex === 0 }"
+            role="button"
+            :aria-disabled="previewIndex === 0"
             @click="stepPreview(-1)"
           >
             <image class="nav-icon" src="/static/icons/dna/icon-chevron-left.svg" mode="aspectFit" />
@@ -682,6 +688,8 @@ onLoad((opts) => {
           <view
             class="preview-nav-btn"
             :class="{ 'is-disabled': previewIndex === previewImages.length - 1 }"
+            role="button"
+            :aria-disabled="previewIndex === previewImages.length - 1"
             @click="stepPreview(1)"
           >
             <text>下一张</text>
@@ -1244,7 +1252,7 @@ onLoad((opts) => {
   align-items: center;
   justify-content: center;
   min-width: 88rpx;
-  min-height: 64rpx;
+  min-height: 88rpx;
   padding: 0 $spacing-md;
   border-radius: $border-radius-full;
   color: $color-identity-dna-ink-bone;
@@ -1276,6 +1284,11 @@ onLoad((opts) => {
     font-size: $typography-font-size-base;
     line-height: 1.7;
   }
+}
+
+// 状态态的小 DNA 按钮沿用视觉层级，但命中区域至少 44px。
+.detail-state :deep(.dna-button.is-sm) {
+  height: 88rpx;
 }
 
 // ---- 骨架 ------------------------------------------------------
@@ -1522,7 +1535,7 @@ onLoad((opts) => {
   align-items: center;
   justify-content: center;
   min-width: 88rpx;
-  min-height: 64rpx;
+  min-height: 88rpx;
   padding: 0 $spacing-md;
   border-radius: $border-radius-full;
   color: $color-identity-dna-ink-bone;
