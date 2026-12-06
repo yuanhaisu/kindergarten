@@ -1001,17 +1001,27 @@
       "interactions": [
         {
           "id": "I-12-growth-detail-01",
+          "action": "当前孩子自愈",
+          "api": [
+            "GET /parent/home/overview"
+          ],
+          "status": "mapped",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-12-growth-detail-02",
           "action": "记录详情",
           "api": [
             "GET /parent/growth/feed/:id"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已有",
           "ac": []
         },
         {
-          "id": "I-12-growth-detail-02",
-          "action": "点赞",
+          "id": "I-12-growth-detail-03",
+          "action": "点赞/取消",
           "api": [
             "POST /parent/growth/feed/:id/like",
             "DELETE /parent/growth/feed/:id/like"
@@ -1021,7 +1031,7 @@
           "ac": []
         },
         {
-          "id": "I-12-growth-detail-03",
+          "id": "I-12-growth-detail-04",
           "action": "评论列表",
           "api": [
             "GET /parent/growth/feed/:id/comments"
@@ -1031,8 +1041,8 @@
           "ac": []
         },
         {
-          "id": "I-12-growth-detail-04",
-          "action": "发评论",
+          "id": "I-12-growth-detail-05",
+          "action": "发评论/回复",
           "api": [
             "POST /parent/growth/feed/:id/comments"
           ],
@@ -1048,7 +1058,11 @@
           "AC3",
           "AC4",
           "AC5",
-          "AC6"
+          "AC6",
+          "AC7",
+          "AC8",
+          "AC9",
+          "AC10"
         ],
         "tc": [
           "TC-PRN-GRW-001",

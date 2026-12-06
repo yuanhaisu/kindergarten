@@ -22,6 +22,13 @@ test('DNA tab and state icons exist as static assets', () => {
     'state-loading.png',
     'logo-dna.svg',
     'icon-wechat.svg',
+    'icon-heart.svg',
+    'icon-heart-fill.svg',
+    'icon-comment.svg',
+    'icon-close.svg',
+    'icon-medal.svg',
+    'icon-chevron-left.svg',
+    'icon-chevron-right.svg',
   ];
 
   for (const relative of expected) {
