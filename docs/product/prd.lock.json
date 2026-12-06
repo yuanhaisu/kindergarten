@@ -501,7 +501,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-12-growth-detail.md",
-        "hash": "57c30a4c7d085e1b43a994a45f3f2e0803f7b25f02ea50931b532e9a1acd450c"
+        "hash": "f0dcf9430d015a68844daa25e1025fc54b26c2174d5cea5c1172b12f2f42aa4b"
       },
       "contracts": {
         "backend/api/api-parent/04-growth.md": "80e0e8989c1470894e14bd082cdd22e0906ebc5b47d5497db52dfe754d10e129"
@@ -510,7 +510,7 @@
         "default"
       ],
       "reviewedAt": "2026-12-06",
-      "reason": "Parent DNA Wave 2 growth detail real-click acceptance PASS"
+      "reason": "Parent DNA Wave 2 growth detail final P2 cleanup real-click acceptance PASS"
     },
     "parent/13-growth-album": {
       "scope": "v1",

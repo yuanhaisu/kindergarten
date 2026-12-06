@@ -204,10 +204,10 @@
       "wave": 2,
       "status": "accepted",
       "designSha": "2c412b7ac21085dea863cfda17546e201dadf13f523978cbebc94b2beceb651b",
-      "codeSha256": "424d400b9f1f61459b5c088f9cd2193f3298645488bf13411ed5cc39fef777f1",
-      "depsSha": "e83585d5e85a0ec633428c690f1cc55f6f31637a1469a62838683b452f263bd0",
+      "codeSha256": "e004958e6d8d7d1d36daf9f3de176d5f982ca42a0a69db43e9889eaf0160db6e",
+      "depsSha": "aa7fb26e7ef05e645248b22b7b7b4b554df088efa2f4a9b92988b902150b4532",
       "reviewedAt": "2026-12-06",
-      "reason": "Parent DNA Wave 2 growth detail migrated to B; media/comments/likes/child filtering preserved"
+      "reason": "Parent DNA Wave 2 growth detail final P2 cleanup; invalid-id retry guarded and runtime PASS"
     },
     "13-growth-album": {
       "slug": "13-growth-album",

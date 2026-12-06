@@ -53,3 +53,11 @@
 - `prd:accept -- parent/12-growth-detail`
 
 完整证据与清理记录见 `.claude/runs/parent-dna-wave2/growth-detail/fix-round-2/review.md`、`review.json`、`verdict.json` 与 `evidence/runtime-summary.json`。
+
+## Final P2 cleanup · `96161cfe0b14f77c792974b4832af34a9205ae38`
+
+- verdict: **PASS**；P1/P2 均为 0。
+- 非法/缺失 id 的错误态不再提供重试，触发 action 后详情与评论请求均为 0；有效 id 的失败重试仍可恢复。
+- PRD 验收状态已回写真实点击验收 PASS，并指向 final-p2 证据。
+- 最终回归矩阵通过：正常/空/错误态、预览边界、44px 命中区、孩子筛选、点赞、评论/分页、两页后签名 URL 刷新、原生返回；console 0 error / 0 pageerror。
+- 证据：`.claude/runs/parent-dna-wave2/growth-detail/final-p2/verdict.json`、`review.json` 与 `evidence/`。
