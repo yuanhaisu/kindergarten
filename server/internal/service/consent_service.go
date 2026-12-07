@@ -3,8 +3,12 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
+	"strings"
 	"time"
 
+	"kindergarten-server/internal/auth"
 	"kindergarten-server/internal/domain"
 )
 
@@ -15,6 +19,7 @@ const CurrentPrivacyPolicyVersion = "v1"
 var (
 	ErrConsentVersionMismatch = errors.New("CONSENT_VERSION_MISMATCH")
 	ErrConsentSourceInvalid   = errors.New("CONSENT_SOURCE_INVALID")
+	ErrConsentSourceLookup    = errors.New("CONSENT_SOURCE_LOOKUP_FAILED")
 	ErrConsentStorageMissing  = errors.New("CONSENT_STORAGE_UNAVAILABLE")
 )
 
@@ -79,6 +84,76 @@ func (s *AuthService) ConsentStatus(ctx context.Context, userID uint64) (*Consen
 		Consented:     true,
 		ConsentedAt:   &t,
 	}, nil
+}
+
+// ResolveConsentSource 校验同意来源。角色仍可用时保持原有行为；待绑定账号
+// roles=[] 只能凭令牌里的 app_id + client scope 回查启用客户端，不能凭请求头自称。
+// 返回 ok=false 且 err=nil 表示终端来源无效；err!=nil 表示基础设施故障，调用方
+// 必须映射为可重试 5xx，不能与终端 40031 混用。
+func (s *AuthService) ResolveConsentSource(
+	ctx context.Context,
+	roles []string,
+	scope auth.ClientScope,
+	terminalFrom string,
+) (string, bool, error) {
+	declared := strings.ToLower(strings.TrimSpace(terminalFrom))
+	if declared == "" {
+		return consentSourceFromRoles(roles), true, nil
+	}
+	switch declared {
+	case domain.ConsentSourceAdmin, domain.ConsentSourceTeacher, domain.ConsentSourceParent:
+	default:
+		return "", false, nil
+	}
+	if slices.Contains(roles, declared) {
+		return declared, true, nil
+	}
+	if len(roles) != 0 || s.clients == nil || scope.AppID == "" || scope.Kind == "" {
+		return "", false, nil
+	}
+
+	client, err := s.clients.ResolveEnabledByAppID(ctx, scope.AppID)
+	if err != nil {
+		if errors.Is(err, ErrClientNotFound) || errors.Is(err, ErrClientDisabled) {
+			return "", false, nil
+		}
+		return "", false, fmt.Errorf("%w: %v", ErrConsentSourceLookup, err)
+	}
+	if client == nil || !client.IsEnabled() {
+		return "", false, nil
+	}
+	if client.AppID != scope.AppID || client.ScopeKind != scope.Kind || client.ScopeID != scope.ID {
+		return "", false, nil
+	}
+	switch client.ScopeKind {
+	case domain.ClientScopeShared:
+		if client.ScopeID != 0 {
+			return "", false, nil
+		}
+	case domain.ClientScopeKindergarten:
+		if client.ScopeID == 0 {
+			return "", false, nil
+		}
+	default:
+		return "", false, nil
+	}
+	if client.Role != domain.ClientRoleParent && client.Role != domain.ClientRoleTeacher {
+		return "", false, nil
+	}
+	if client.Role != declared {
+		return "", false, nil
+	}
+	return declared, true, nil
+}
+
+func consentSourceFromRoles(roles []string) string {
+	for _, role := range roles {
+		switch role {
+		case domain.ConsentSourceAdmin, domain.ConsentSourceTeacher, domain.ConsentSourceParent:
+			return role
+		}
+	}
+	return ""
 }
 
 // RecordConsent 幂等记录同意；版本必须等于当前版本，避免旧页面同意旧政策。

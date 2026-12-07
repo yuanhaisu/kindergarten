@@ -9,6 +9,7 @@ import * as parentDna from './parent-dna-sync.mjs';
 
 const {
   WAVE1_SLUGS,
+  WAVE3_SLUGS,
   CARRY_OVER_SLUGS,
   HIDDEN_SLUGS,
   buildEntries,
@@ -124,6 +125,77 @@ test('Wave 2 pages are modeled separately from Wave 1', async () => {
     assert.deepEqual(stalePageReasons(page, page), [], slug);
   }
   assert.equal(entries.pages['01-home'].wave, 1);
+});
+
+test('Wave 3 auth pages are pending while policy remains outside the wave', async () => {
+  assert.ok(WAVE3_SLUGS instanceof Set);
+  assert.deepEqual([...WAVE3_SLUGS], ['03-bind', '04-consent']);
+
+  const entries = await buildEntries();
+  for (const slug of WAVE3_SLUGS) {
+    const page = entries.pages[slug];
+    assert.equal(page.wave, 3, slug);
+    assert.equal(page.status, 'pending', slug);
+    assert.equal(page.codeSha256, null, slug);
+    assert.equal(page.depsSha, null, slug);
+    assert.equal(page.reviewedAt, null, slug);
+    assert.equal(page.reason, '', slug);
+  }
+  assert.equal(entries.pages['05-policy'].wave, null);
+  assert.equal(entries.pages['05-policy'].status, 'pending');
+});
+
+test('accepted Wave 3 pages require wave 3 and fresh evidence', async () => {
+  const entries = await buildEntries();
+  for (const slug of WAVE3_SLUGS) {
+    const current = entries.pages[slug];
+    const fingerprint = parentDna.pageFingerprint(current.route);
+    const accepted = {
+      ...current,
+      wave: 3,
+      status: 'accepted',
+      codeSha256: fingerprint.sha256,
+      depsSha: fingerprint.depsSha,
+      reviewedAt: '2026-12-06',
+      reason: 'Wave 3 acceptance fixture',
+    };
+
+    assert.deepEqual(stalePageReasons(current, accepted), [], slug);
+    assert.ok(stalePageReasons(current, { ...current, wave: 2 }).includes('Wave 3 pending 页面必须为 wave 3'), slug);
+    for (const status of ['carry-over', 'hidden']) {
+      assert.ok(stalePageReasons(current, { ...current, status }).includes('Wave 3 页面只能是 pending 或 accepted'), slug);
+    }
+    assert.ok(stalePageReasons(current, { ...accepted, wave: 2 }).includes('Wave 3 accepted 页面必须为 wave 3'), slug);
+    assert.ok(stalePageReasons(current, { ...accepted, codeSha256: 'stale' }).includes('页面源码变了'), slug);
+    assert.ok(stalePageReasons(current, { ...accepted, depsSha: 'stale' }).includes('页面依赖变了'), slug);
+    assert.ok(stalePageReasons(current, { ...accepted, reviewedAt: null }).includes('缺少复核日期'), slug);
+    assert.ok(stalePageReasons(current, { ...accepted, reason: '' }).includes('缺少复核理由'), slug);
+  }
+});
+
+test('sync changes only Wave 3 classification and preserves accepted entries and support', async () => {
+  const before = loadLock();
+  const acceptedSlugs = [...WAVE1_SLUGS, ...parentDna.WAVE2_SLUGS].filter((slug) => before.pages[slug].status === 'accepted');
+  assert.equal(acceptedSlugs.length, 7);
+  const fixture = await createParentDnaFixture();
+  try {
+    fs.copyFileSync(
+      path.join(repoRoot, 'docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json'),
+      fixture.lockFile,
+    );
+    const synced = fixture.run('sync');
+    assert.equal(synced.status, 0, synced.stdout + synced.stderr);
+
+    const after = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    const expected = structuredClone(before);
+    for (const slug of WAVE3_SLUGS) expected.pages[slug].wave = 3;
+    assert.deepEqual(after, expected);
+    assert.deepEqual(after.support, before.support);
+    for (const slug of acceptedSlugs) assert.deepEqual(after.pages[slug], before.pages[slug], slug);
+    for (const slug of HIDDEN_SLUGS) assert.deepEqual(after.pages[slug], before.pages[slug], slug);
+  } finally {
+    fixture.cleanup();
+  }
 });
 
 test('legacy Wave 2 carry-over and accepted entries remain checkable until their own slice is accepted', async () => {

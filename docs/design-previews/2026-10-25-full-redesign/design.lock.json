@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "113df9232317c1a3ae8c0c6025a4ed7637d2c945517d9d1e72b9871e9cbadb8d",
-  "supportReviewedAt": "2026-12-05",
-  "supportReason": "Phase 0 家长 DNA tabBar/token 底座；老师端页面未改",
+  "supportHash": "cd9e79b708da13d591fab22203066a5cae6f459f2af1b93209dd3203b97a6d6a",
+  "supportReviewedAt": "2026-12-07",
+  "supportReason": "PR #287 r5: bindError 40300 mapping and home recovery reviewed; supervisor runtime PASS",
   "pages": {
     "parent/30-kindergartens": {
       "source": "parent/src/pages/kindergartens/index.vue",

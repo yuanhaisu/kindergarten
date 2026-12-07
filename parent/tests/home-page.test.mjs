@@ -10,6 +10,7 @@ import { renderToString } from "@vue/server-renderer"
 import * as time from "../src/utils/time.js"
 import { hasParentRole, routeAfterPhoneBind } from "../src/utils/onboarding.mjs"
 import { toPhoneBindError } from "../src/utils/authErrors.mjs"
+import { toBindError } from "../src/utils/bindError.js"
 import { parseSceneTaskId } from "../src/utils/scene.mjs"
 
 const vueBindings = Object.fromEntries(
@@ -37,6 +38,21 @@ for (const specifier of templateImport?.[1].split(",") || []) {
   if (imported) templateBindings[local || imported] = vueBindings[imported]
 }
 const compiledTemplate = templateSource
+  .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+  .replace("export function render", "return function render")
+
+const BIND_PAGE_FILE = join(HERE, "../src/pages/auth/bind.vue")
+const { descriptor: bindDescriptor } = parse(readFileSync(BIND_PAGE_FILE, "utf8"), { filename: BIND_PAGE_FILE })
+const compiledBindScript = compileScript(bindDescriptor, { id: "parent-bind-home-flow-test" })
+const compiledBindPage = compiledBindScript.content
+  .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+  .replace("export default", "return")
+const compiledBindTemplate = compileTemplate({
+  source: bindDescriptor.template.content,
+  filename: BIND_PAGE_FILE,
+  id: "parent-bind-home-flow-test",
+  compilerOptions: { bindingMetadata: compiledBindScript.bindings }
+}).code
   .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
   .replace("export function render", "return function render")
 
@@ -327,36 +343,46 @@ test("今晚一件事仅由 today_task 驱动， pending/waiting/submitted 状�
   assert.doesNotMatch(await harness.render(), /task-card|收集十片叶子/)
 })
 
-test("绑定门禁区分未绑手机与已绑手机未绑孩子，且不渲染正常首页内容", async (t) => {
+test("首页用真实 40300 包络区分陈旧家长与零孩子，且不渲染正常首页内容", async (t) => {
   t.mock.method(console, "warn", () => {})
-  const phoneHarness = createHomeHarness(t, {
-    cachedUser: null,
+  const homeError = { code: 40300, message: "未绑定孩子信息,请联系管理员", data: null }
+  const staleHarness = createHomeHarness(t, {
     fetchers: {
-      fetchParentHomeOverview: async () => {
-        throw new Error("未绑定孩子信息")
+      fetchParentHomeOverview: async () => { throw homeError },
+      fetchStudents: async () => {
+        staleHarness.calls.push(["students"])
+        throw { code: 40300, message: "未绑定家长身份,请联系管理员", data: null }
       }
     }
   })
-  await phoneHarness.load()
-  const phoneHtml = await phoneHarness.render()
+  await staleHarness.load()
+  const staleHtml = await staleHarness.render()
 
-  assert.match(phoneHtml, /bind-card/)
-  assert.match(phoneHtml, /绑定手机号以查看孩子信息/)
-  assert.match(phoneHtml, /微信手机号一键授权/)
+  assert.equal(staleHarness.api.needBindPhone.value, true)
+  assert.equal(staleHarness.api.needBindChild.value, false)
+  assert.equal(staleHarness.calls.filter(([name]) => name === "students").length, 1)
+  assert.match(staleHtml, /bind-card/)
+  assert.match(staleHtml, /绑定手机号以查看孩子信息/)
+  assert.match(staleHtml, /微信手机号一键授权/)
   assert.match(source, /<button[\s\S]*?open-type="getPhoneNumber"[\s\S]*?@getphonenumber="handleGetPhoneNumber"/)
   assert.doesNotMatch(source, /<DnaButton[^>]*open-type="getPhoneNumber"/)
-  assert.doesNotMatch(phoneHtml, /child-card|quick-grid|task-card|feed-section/)
+  assert.doesNotMatch(staleHtml, /child-card|quick-grid|task-card|feed-section/)
 
   const childHarness = createHomeHarness(t, {
     fetchers: {
-      fetchParentHomeOverview: async () => {
-        throw new Error("未绑定孩子信息")
+      fetchParentHomeOverview: async () => { throw homeError },
+      fetchStudents: async () => {
+        childHarness.calls.push(["students"])
+        return { code: 0, message: "success", data: { list: [] } }
       }
     }
   })
   await childHarness.load()
   const childHtml = await childHarness.render()
 
+  assert.equal(childHarness.api.needBindPhone.value, false)
+  assert.equal(childHarness.api.needBindChild.value, true)
+  assert.equal(childHarness.calls.filter(([name]) => name === "students").length, 1)
   assert.match(childHtml, /bind-card/)
   assert.match(childHtml, /绑定孩子以查看在园信息/)
   assert.match(childHtml, /去绑定孩子/)
@@ -367,6 +393,179 @@ test("绑定门禁区分未绑手机与已绑手机未绑孩子，且不渲染�
     "navigate",
     { url: "/pages/auth/bind" }
   ])
+})
+
+test("首页按 40302 错误码立即显示手机号门禁，不发起学生消歧请求", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  for (const message of ["账号未绑定，请先完成绑定", "服务端未返回本地化文案"]) {
+    const harness = createHomeHarness(t, {
+      fetchers: {
+        fetchParentHomeOverview: async () => {
+          throw { code: 40302, message }
+        },
+        fetchStudents: async () => {
+          harness.calls.push(["students"])
+          return { code: 0, message: "success", data: { list: [] } }
+        }
+      }
+    })
+    await harness.load()
+    const html = await harness.render()
+
+    assert.equal(harness.api.needBindPhone.value, true)
+    assert.equal(harness.api.needBindChild.value, false)
+    assert.equal(harness.calls.filter(([name]) => name === "students").length, 0)
+    assert.match(html, /绑定手机号以查看孩子信息/)
+    assert.match(html, /微信手机号一键授权/)
+    assert.doesNotMatch(html, /去绑定孩子|绑定孩子以查看在园信息/)
+  }
+})
+
+test("未带业务码的未绑定错误保留本地家长角色分流", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  for (const item of [
+    { cachedUser: null, phone: true },
+    { cachedUser: { id: 9, roles: [{ role: "parent", kindergarten_id: 4 }] }, phone: false }
+  ]) {
+    const harness = createHomeHarness(t, {
+      cachedUser: item.cachedUser,
+      fetchers: {
+        fetchParentHomeOverview: async () => { throw new Error("未绑定孩子信息") }
+      }
+    })
+    await harness.load()
+    assert.equal(harness.api.needBindPhone.value, item.phone)
+    assert.equal(harness.api.needBindChild.value, !item.phone)
+  }
+})
+
+test("首页 40300 仅把 students 的家长身份错误映射到手机号门禁", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  for (const code of [403, 40300, 40302]) {
+    const harness = createHomeHarness(t, {
+      fetchers: {
+        fetchParentHomeOverview: async () => {
+          throw { code: 40300, message: "未绑定孩子信息,请联系管理员", data: null }
+        },
+        fetchStudents: async () => {
+          harness.calls.push(["students"])
+          throw { code, message: "未绑定家长身份,请联系管理员", data: null }
+        }
+      }
+    })
+    await harness.load()
+    const html = await harness.render()
+
+    assert.equal(harness.api.needBindPhone.value, true)
+    assert.equal(harness.api.needBindChild.value, false)
+    assert.equal(harness.calls.filter(([name]) => name === "students").length, 1)
+    assert.match(html, /微信手机号一键授权/)
+    assert.doesNotMatch(html, /去绑定孩子|绑定孩子以查看在园信息|首页数据加载失败/)
+  }
+})
+
+test("首页 40300 遇到非空孩子列表或异常时只显示通用错误", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const cases = [
+    {
+      name: "non-empty",
+      fetchStudents: async () => ({ code: 0, message: "success", data: { list: STUDENTS } })
+    },
+    {
+      name: "malformed",
+      fetchStudents: async () => ({ code: 0, message: "success", data: {} })
+    },
+    {
+      name: "network",
+      fetchStudents: async () => { throw new Error("network") }
+    },
+    {
+      name: "repository-500-envelope",
+      fetchStudents: async () => {
+        throw { code: 50000, message: "获取孩子信息失败", data: null }
+      }
+    }
+  ]
+  for (const item of cases) {
+    const harness = createHomeHarness(t, {
+      fetchers: {
+        fetchParentHomeOverview: async () => {
+          throw { code: 40300, message: "未绑定孩子信息,请联系管理员", data: null }
+        },
+        fetchStudents: async () => {
+          harness.calls.push(["students"])
+          return item.fetchStudents()
+        }
+      }
+    })
+    await harness.load()
+    const html = await harness.render()
+
+    assert.equal(harness.api.needBindPhone.value, false, item.name)
+    assert.equal(harness.api.needBindChild.value, false, item.name)
+    assert.equal(harness.api.loadError.value, "首页数据加载失败", item.name)
+    assert.equal(harness.calls.filter(([name]) => name === "students").length, 1, item.name)
+    assert.match(html, /dna-state is-error/)
+    assert.match(html, /首页数据加载失败/)
+    assert.match(html, /重试/)
+    assert.doesNotMatch(html, /bind-card|微信手机号一键授权|去绑定孩子|获取孩子信息失败/)
+  }
+})
+
+test("绑定页 40302 回首页后显示手机号门禁，不形成再次绑孩子的循环", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const cachedUser = { id: 9, nickname: "李静", roles: [{ role: "parent", kindergarten_id: 4 }] }
+  const home = createHomeHarness(t, {
+    cachedUser,
+    fetchers: {
+      getUser: () => cachedUser,
+      fetchParentHomeOverview: async () => {
+        throw { code: 40302, message: "账号未绑定，请先完成绑定" }
+      }
+    }
+  })
+  let loadBind
+  const bindCalls = []
+  const bindings = {
+    ...vueBindings,
+    onLoad(handler) { loadBind = handler },
+    onUnload() {},
+    DnaPage,
+    DnaCard,
+    DnaButton,
+    ensureLogin: async () => true,
+    ensureConsent: async () => true,
+    getUser: () => cachedUser,
+    takePendingRoute: () => { bindCalls.push("takePendingRoute"); return "" },
+    hasParentRole,
+    bindStudent: async () => {
+      bindCalls.push("bindStudent")
+      throw { code: 40302, message: "账号未绑定，请先完成绑定" }
+    },
+    toBindError
+  }
+  const bindComponent = new Function(...Object.keys(bindings), compiledBindPage)(...Object.values(bindings))
+  const bindApi = bindComponent.setup({}, { expose() {} })
+  const renderBindTemplate = new Function(...Object.keys(templateBindings), compiledBindTemplate)(...Object.values(templateBindings))
+  const renderBind = async () => renderToString(vue.createSSRApp({
+    setup() { return bindApi },
+    render: renderBindTemplate
+  }))
+
+  await loadBind()
+  bindApi.onInput({ detail: { value: "AbC_303" } })
+  await bindApi.submitCode(bindApi.inviteCode.value)
+  assert.match(await renderBind(), /去首页绑定手机号/)
+  bindApi.handleErrorAction()
+  assert.deepEqual(home.navigations, [["switchTab", { url: "/pages/index/index" }]])
+
+  await home.show()
+  const homeHtml = await home.render()
+  assert.match(homeHtml, /绑定手机号以查看孩子信息/)
+  assert.match(homeHtml, /微信手机号一键授权/)
+  assert.doesNotMatch(homeHtml, /去绑定孩子|绑定孩子以查看在园信息/)
+  assert.equal(home.navigations.some(([kind, options]) => kind === "navigate" && options.url === "/pages/auth/bind"), false)
+  assert.deepEqual(bindCalls, ["bindStudent", "takePendingRoute"])
 })
 
 test("scene=t 深链进入 C5 任务详情，四个快捷入口与 tab 页使用正确导航语义", async (t) => {
@@ -496,6 +695,48 @@ test("旧孩子动态晚到不得覆盖新孩子结果，feed 始终显式携带
   const feedCalls = harness.calls.filter(([name]) => name === "feeds")
   assert.ok(feedCalls.some(([, params]) => params.student_id === 7))
   assert.ok(feedCalls.some(([, params]) => params.student_id === 8))
+})
+
+test("旧 40300 消歧响应晚到不得覆盖新一次首页加载", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const firstOverview = deferred()
+  const firstStudents = deferred()
+  let overviewCalls = 0
+  const harness = createHomeHarness(t, {
+    fetchers: {
+      fetchParentHomeOverview: async () => {
+        overviewCalls += 1
+        if (overviewCalls === 1) return firstOverview.promise
+        return { data: overviewFor(7) }
+      },
+      fetchStudents: () => {
+        harness.calls.push(["students"])
+        return firstStudents.promise
+      }
+    }
+  })
+
+  const firstLoad = harness.show()
+  await flush()
+  firstOverview.reject({ code: 40300, message: "未绑定孩子信息,请联系管理员", data: null })
+  await flush()
+  assert.equal(harness.calls.filter(([name]) => name === "students").length, 1)
+
+  await harness.show()
+  const currentHtml = await harness.render()
+  assert.match(currentHtml, /乐乐主动帮小朋友分餐具/)
+
+  firstStudents.resolve({ code: 0, message: "success", data: { list: [] } })
+  await firstLoad
+  await flush()
+  const finalHtml = await harness.render()
+
+  assert.equal(harness.api.currentStudent.value.id, 7)
+  assert.equal(harness.api.needBindPhone.value, false)
+  assert.equal(harness.api.needBindChild.value, false)
+  assert.equal(harness.api.loadError.value, "")
+  assert.match(finalHtml, /乐乐主动帮小朋友分餐具/)
+  assert.doesNotMatch(finalHtml, /bind-card|dna-state is-error/)
 })
 
 test("首载显示静态骨架，不提前渲染任务、动态或确定性空态", async (t) => {

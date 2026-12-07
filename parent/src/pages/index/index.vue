@@ -199,6 +199,21 @@ function feedByline(feed) {
   return time ? `${feedCreator(feed)} · ${time}` : feedCreator(feed)
 }
 
+// home/overview 的 40300 同时覆盖「家长角色已失效」与「角色存在但零孩子」。
+// /parent/students 允许后一种状态返回空列表，是唯一能无歧义分流的读接口。
+async function disambiguateHomeParentContext() {
+  try {
+    const res = await fetchStudents()
+    const list = res?.data?.list
+    if (!Array.isArray(list)) return "error"
+    return list.length === 0 ? "child" : "error"
+  } catch (err) {
+    console.warn("[parent-home] student disambiguation failed:", err?.message || err)
+    const code = Number(err?.code ?? err?.statusCode)
+    return code === 403 || code === 40300 || code === 40302 ? "phone" : "error"
+  }
+}
+
 async function loadHome(options) {
   const preserveError = Boolean(options && options.preserveError)
   const seq = ++loadSeq
@@ -239,9 +254,32 @@ async function loadHome(options) {
   } catch (err) {
     if (seq !== loadSeq) return
     const msg = err?.message || ""
+    const code = Number(err?.code ?? err?.statusCode)
     // 不把原始错误直接丢给家长；同时保留 console 线索，失败不是静默的。
     console.warn("[parent-home] load failed:", msg || err)
-    if (msg.includes("未绑定") || msg.includes("孩子信息") || msg.includes("联系管理员")) {
+    if (code === 40302) {
+      // 待绑定 token 是确定的手机号门禁，不需要额外请求孩子列表。
+      needBindPhone.value = true
+      needBindChild.value = false
+      loadError.value = ""
+    } else if (code === 40300) {
+      const context = await disambiguateHomeParentContext()
+      // 消歧请求期间可能又触发 onShow / 切孩子，旧响应不能覆盖新状态。
+      if (seq !== loadSeq) return
+      if (context === "phone") {
+        needBindPhone.value = true
+        needBindChild.value = false
+        loadError.value = ""
+      } else if (context === "child") {
+        needBindPhone.value = false
+        needBindChild.value = true
+        loadError.value = ""
+      } else {
+        needBindPhone.value = false
+        needBindChild.value = false
+        loadError.value = "首页数据加载失败"
+      }
+    } else if (msg.includes("未绑定") || msg.includes("孩子信息") || msg.includes("联系管理员")) {
       // 手机号已绑定（已有 parent 角色）但还没有孩子：展示「去绑孩子」，
       // 不能复用手机号卡，否则从 03 返回会再次要求授权手机号。
       if (hasParentRole(getUser())) {
@@ -253,6 +291,8 @@ async function loadHome(options) {
       }
       loadError.value = ""
     } else {
+      needBindPhone.value = false
+      needBindChild.value = false
       loadError.value = "首页数据加载失败"
     }
   } finally {

@@ -268,7 +268,13 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
               return
             }
             recoverSession(token).then(
-              () => request({ url, method, data, header, auth, silent }, true).then(resolve, reject),
+              () => {
+                // logout 必须吊销轮换后的会话；重放时不能沿用调用前捕获的旧 refresh。
+                const replayData = auth && url === "/auth/logout"
+                  ? { ...(data || {}), refresh_token: getRefreshToken() }
+                  : data
+                return request({ url, method, data: replayData, header, auth, silent }, true).then(resolve, reject)
+              },
               reject
             )
             return
@@ -290,7 +296,8 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
         // 未同意当前隐私政策：服务端兜底 403 + 40301，跳阻断页而不是普通错误 toast。
         if (res.statusCode === 403 && body.code === 40301) {
           redirectToConsent()
-          reject(body)
+          // 调用方需要区分“已由请求层处理”的 403，避免页面再次 reLaunch。
+          reject({ ...body, statusCode: res.statusCode })
           return
         }
 

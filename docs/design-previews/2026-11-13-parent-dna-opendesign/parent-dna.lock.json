@@ -10,7 +10,7 @@
     }
   },
   "support": {
-    "sha256": "8bc790d451277e394dc970df846a465676e4c6668db498f919a4437ba5cebb8b",
+    "sha256": "95b549cbc40e58fdf9bbc32bd45addfddb329ab628d181989b23e3a800b7b781",
     "files": 71
   },
   "pages": {
@@ -24,10 +24,10 @@
       "wave": 1,
       "status": "accepted",
       "designSha": "fce77b5258a15650c00e6f5bcbe88e0a2975aefa64d488a3fe79ecba71ed1cb0",
-      "codeSha256": "69f749ac75aee454b14c32c73fd506b5d6d483083bbfcd0b46ad4f63566ed6a4",
-      "depsSha": "26c87507f1d89ac5ea48f95e38d2e43f7cdd091de57eb4cbc8696a42db8dce84",
-      "reviewedAt": "2026-12-06",
-      "reason": "Head 1a5e44da；Wave 1 五页真实点击验收 PASS（final-acceptance-delta），CI 11/11，代码复审 0 findings。"
+      "codeSha256": "234e48839dc50a95d6b8a750da82108750ac3b00b470adc7316cc0d177fbdc65",
+      "depsSha": "52db4cc417fe64fcc9a2676df1ca85996d47ca0b2134663a9b83f9e1d3185748",
+      "reviewedAt": "2026-12-07",
+      "reason": "PR #287 r6: home 40300 student disambiguation and consent padding token; fresh supervisor runtime PASS"
     },
     "02-login": {
       "slug": "02-login",
@@ -51,13 +51,13 @@
       "source": "parent/src/pages/auth/bind.vue",
       "tab": false,
       "designState": null,
-      "wave": null,
-      "status": "pending",
+      "wave": 3,
+      "status": "accepted",
       "designSha": "192266dfc53e1e49880031b889e21b291e0b5004346012979a88ff531cca76b7",
-      "codeSha256": null,
-      "depsSha": null,
-      "reviewedAt": null,
-      "reason": ""
+      "codeSha256": "1907929addf772ce822d18d4fa63f2f33968ad74f17eb44380dbbf876d5eb126",
+      "depsSha": "168a75d8ec7069a0077f6d63b9c9c8b1c1cf266f76dd5ce6420d0b6f7b271355",
+      "reviewedAt": "2026-12-07",
+      "reason": "PR #287 r7: bind entry-login error copy and retry; fresh supervisor runtime PASS"
     },
     "04-consent": {
       "slug": "04-consent",
@@ -66,13 +66,13 @@
       "source": "parent/src/pages/auth/consent.vue",
       "tab": false,
       "designState": null,
-      "wave": null,
-      "status": "pending",
+      "wave": 3,
+      "status": "accepted",
       "designSha": "19e743acda208bf276a1d71b95d14d4a5e58c43bd016028221df9c3aad5f24c0",
-      "codeSha256": null,
-      "depsSha": null,
-      "reviewedAt": null,
-      "reason": ""
+      "codeSha256": "ca5d0c150c44dd4f8ed3e2654d12d9e25a7fd2b062cea08031f9e83cec25d01d",
+      "depsSha": "da65653a3d0a3033ae3d56cac6ebfe8f545dbc3358baae911f1e10d0aa3645fd",
+      "reviewedAt": "2026-12-07",
+      "reason": "PR #287 r6: home 40300 student disambiguation and consent padding token; fresh supervisor runtime PASS"
     },
     "05-policy": {
       "slug": "05-policy",

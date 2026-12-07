@@ -57,6 +57,7 @@ const ROUTE_BY_SLUG = {
 
 const WAVE1_SLUGS = new Set(['01-home', '11-growth', '17-pickup', '31-profile', '09-leave-create']);
 const WAVE2_SLUGS = new Set(['02-login', '12-growth-detail']);
+const WAVE3_SLUGS = new Set(['03-bind', '04-consent']);
 // Compatibility export: Wave 2 replaces the Phase 0 carry-over classification.
 const CARRY_OVER_SLUGS = WAVE2_SLUGS;
 const HIDDEN_SLUGS = new Set(['14-growth-report', '23-tasks-wall', '24-points', '28-feedback']);
@@ -236,7 +237,7 @@ async function buildEntries() {
       source,
       tab: tabBySlug.get(slug) || false,
       designState: DESIGN_STATE_BY_SLUG[slug] || null,
-      wave: WAVE1_SLUGS.has(slug) ? 1 : WAVE2_SLUGS.has(slug) ? 2 : null,
+      wave: WAVE1_SLUGS.has(slug) ? 1 : WAVE2_SLUGS.has(slug) ? 2 : WAVE3_SLUGS.has(slug) ? 3 : null,
       status,
       designSha: designSha(slug),
       codeSha256: status === 'pending' || hidden ? null : fingerprint.sha256,
@@ -399,6 +400,12 @@ function stalePageReasons(current, saved) {
     if (saved.status === 'accepted' && ![0, 2].includes(saved.wave)) {
       reasons.push('Wave 2 accepted 页面必须是 legacy wave 0 或 wave 2');
     }
+  } else if (WAVE3_SLUGS.has(current.slug)) {
+    if (!['pending', 'accepted'].includes(saved.status)) {
+      reasons.push('Wave 3 页面只能是 pending 或 accepted');
+    }
+    if (saved.status === 'pending' && saved.wave !== 3) reasons.push('Wave 3 pending 页面必须为 wave 3');
+    if (saved.status === 'accepted' && saved.wave !== 3) reasons.push('Wave 3 accepted 页面必须为 wave 3');
   } else if (CARRY_OVER_SLUGS.has(current.slug) && !['carry-over', 'accepted'].includes(saved.status)) {
     const reopenedForDesign = saved.status === 'pending' && saved.reason === DESIGN_REOPEN_REASON;
     if (!reopenedForDesign) reasons.push('carry-over 页面不能降级为 pending');
@@ -540,6 +547,7 @@ export {
   ROUTE_BY_SLUG,
   WAVE1_SLUGS,
   WAVE2_SLUGS,
+  WAVE3_SLUGS,
   CARRY_OVER_SLUGS,
   HIDDEN_SLUGS,
   loadInventory,
