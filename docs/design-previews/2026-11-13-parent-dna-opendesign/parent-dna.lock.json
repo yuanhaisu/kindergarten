@@ -10,7 +10,7 @@
     }
   },
   "support": {
-    "sha256": "8bc790d451277e394dc970df846a465676e4c6668db498f919a4437ba5cebb8b",
+    "sha256": "95b549cbc40e58fdf9bbc32bd45addfddb329ab628d181989b23e3a800b7b781",
     "files": 71
   },
   "pages": {
@@ -24,10 +24,10 @@
       "wave": 1,
       "status": "accepted",
       "designSha": "fce77b5258a15650c00e6f5bcbe88e0a2975aefa64d488a3fe79ecba71ed1cb0",
-      "codeSha256": "7b6b62f94eacb603d2928b8cbb574c2ec897edc917e81f9981556352ffd3804c",
-      "depsSha": "ea75e75fca3a078e5c7bd8f8fac8a7b3e874f592989d2804dd244391c67bf62f",
+      "codeSha256": "234e48839dc50a95d6b8a750da82108750ac3b00b470adc7316cc0d177fbdc65",
+      "depsSha": "52db4cc417fe64fcc9a2676df1ca85996d47ca0b2134663a9b83f9e1d3185748",
       "reviewedAt": "2026-12-07",
-      "reason": "PR #287 r5: stale-parent 40300 recovery and spacing token; fresh supervisor runtime PASS"
+      "reason": "PR #287 r6: home 40300 student disambiguation and consent padding token; fresh supervisor runtime PASS"
     },
     "02-login": {
       "slug": "02-login",
@@ -69,10 +69,10 @@
       "wave": 3,
       "status": "accepted",
       "designSha": "19e743acda208bf276a1d71b95d14d4a5e58c43bd016028221df9c3aad5f24c0",
-      "codeSha256": "6b8a2165eff22d123d3bff23a9162e1501e843e8b7915c35b4ed5cdae890353b",
-      "depsSha": "d365b0b8c365f8b711bfbbc08afba2e6c8b23db66eceeab2cfb423cb608c5792",
+      "codeSha256": "ca5d0c150c44dd4f8ed3e2654d12d9e25a7fd2b062cea08031f9e83cec25d01d",
+      "depsSha": "da65653a3d0a3033ae3d56cac6ebfe8f545dbc3358baae911f1e10d0aa3645fd",
       "reviewedAt": "2026-12-07",
-      "reason": "PR #287 final P2 cleanup r4; fresh supervisor PASS: consent load-failure exit and bind generic-error copy runtime verified"
+      "reason": "PR #287 r6: home 40300 student disambiguation and consent padding token; fresh supervisor runtime PASS"
     },
     "05-policy": {
       "slug": "05-policy",

@@ -134,6 +134,7 @@
   --component-badge-padding-x: 20rpx;
   --component-badge-radius: 19998rpx;
   --component-badge-font-size: 22rpx;
+  --component-consent-row-padding-y: 30rpx;
   --gradient-brand: linear-gradient(135deg, #ffa866 0%, #ff8a3d 100%);
   --gradient-brand-soft: linear-gradient(135deg, #fff7f0 0%, #ffe8d6 100%);
   --gradient-page: linear-gradient(180deg, #f7f3ea 0%, #fffaf0 100%);

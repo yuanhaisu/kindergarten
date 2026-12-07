@@ -313,7 +313,7 @@ onUnload(() => {
   align-items: center;
   gap: $spacing-sm;
   min-height: 140rpx;
-  padding: 30rpx 0;
+  padding: $component-consent-row-padding-y 0;
 }
 
 .consent-row + .consent-row::before {

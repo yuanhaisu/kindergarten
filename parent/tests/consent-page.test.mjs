@@ -571,3 +571,19 @@ test("页面卸载清理成功定时器，迟到回调不再导航", async (t) =
   timers[0].handler()
   assert.equal(harness.navigations.length, 0)
 })
+
+test("同意行垂直 padding 使用 15px 语义 token，构建为 30rpx", () => {
+  const tokens = JSON.parse(readFileSync(join(HERE, "../../shared-design-tokens/tokens.json"), "utf8"))
+  const token = tokens.shared.component.consent?.rowPaddingY
+  assert.equal(token?.value, 15)
+  assert.equal(token?.attributes?.unit, "spacing")
+  assert.match(source, /padding:\s*\$component-consent-row-padding-y\s+0;/)
+  assert.doesNotMatch(source, /padding:\s*30rpx\s+0;/)
+  for (const surface of ["parent", "teacher"]) {
+    const generated = readFileSync(
+      join(HERE, `../../shared-design-tokens/build/scss/tokens-${surface}.scss`),
+      "utf8"
+    )
+    assert.match(generated, /\$component-consent-row-padding-y: 30rpx;/)
+  }
+})
