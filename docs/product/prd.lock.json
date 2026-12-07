@@ -851,7 +851,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-04-consent.md",
-        "hash": "a56fa4693291f08c821b159e3903ce46ee2f8319370fc9f4bfbec5f568d74baa"
+        "hash": "a92450c6430ea8fcd710672064e902eabacc3a9e30b7549cbcabd1525d4d71f9"
       },
       "contracts": {
         "backend/api/api-common.md": "b22830997b7a2d3ee647bde1ccafce12c21dbd73951a2fa5c4ea7e7261caeecf"
@@ -862,8 +862,8 @@
         "all",
         "decline"
       ],
-      "reviewedAt": "2026-12-02",
-      "reason": "api-common 增补 [GAP] 授权接送人短信校验说明（#162 v1 不校验 sms_code）"
+      "reviewedAt": "2026-12-07",
+      "reason": "Wave 3 consent B migration; runtime PASS after single-owner 40301 and terminal submit fixes"
     },
     "parent/05-policy": {
       "scope": "v1",

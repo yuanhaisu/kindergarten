@@ -67,12 +67,12 @@
       "tab": false,
       "designState": null,
       "wave": 3,
-      "status": "pending",
+      "status": "accepted",
       "designSha": "19e743acda208bf276a1d71b95d14d4a5e58c43bd016028221df9c3aad5f24c0",
-      "codeSha256": null,
-      "depsSha": null,
-      "reviewedAt": null,
-      "reason": ""
+      "codeSha256": "d4143e7cc192ba9dc8d41f199ae1bb2c9656aa9ea2a872e3c30ea5c2d086a0ff",
+      "depsSha": "bc284bffb9b79e49d562765a0eaf7339a1b8065bafe833621031612ff5d54c85",
+      "reviewedAt": "2026-12-07",
+      "reason": "Wave 3 consent B migration; runtime PASS after single-owner 40301 and terminal submit fixes"
     },
     "05-policy": {
       "slug": "05-policy",
