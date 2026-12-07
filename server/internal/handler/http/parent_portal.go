@@ -1492,6 +1492,10 @@ func (h *Handler) ParentPickupDesignate(c *gin.Context) {
 			response.ErrForbidden(c, "被指定人不在有效授权范围内")
 			return
 		}
+		if errors.Is(err, service.ErrParentPickupCompleted) {
+			response.ErrConflict(c, "今日接送已完成，不能更改接走人")
+			return
+		}
 		response.ErrValidation(c, "请求参数无效")
 		return
 	}

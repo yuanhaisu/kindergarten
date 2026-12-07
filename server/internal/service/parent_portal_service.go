@@ -28,6 +28,8 @@ var (
 	ErrParentNotFound      = errors.New("PARENT_NOT_FOUND")
 	ErrParentInvalidParams = errors.New("PARENT_INVALID_PARAMS")
 	ErrParentForbidden     = errors.New("PARENT_FORBIDDEN")
+	// ErrParentPickupCompleted 表示当日已接走，终态后不得再更改今日接走人。
+	ErrParentPickupCompleted = errors.New("PARENT_PICKUP_COMPLETED")
 	// BindStudent 需要区分「学号不存在」与「已绑定」：前者让家长换码，后者换码也没用。
 	ErrParentStudentNotFound     = errors.New("PARENT_STUDENT_NOT_FOUND")
 	ErrParentStudentAlreadyBound = errors.New("PARENT_STUDENT_ALREADY_BOUND")
@@ -1132,6 +1134,7 @@ type DesignatePickupInput struct {
 // 指定结果覆盖该孩当日此前的指定，并使该孩当日已生成的接送凭证全部失效
 // （旧凭证绑的是前任接走人，换人即作废）。
 // 被指定人必须是该孩已审核通过且有效（未撤销、未过期）的授权接送人（I1）。
+// 当日已接走时拒绝修改，避免迟到页面覆盖终态后的托管证据。
 //
 // 与凭证分离的原因见 domain.PickupDailyDesignation 注释：
 // 码一次性易失，指定须独立存续，才能回答「原计划谁来接」。
@@ -1141,6 +1144,17 @@ func (s *ParentPortalService) DesignatePickupPerson(ctx context.Context, pc *Par
 	}
 	if req.AuthorizationID == 0 {
 		return nil, ErrParentInvalidParams
+	}
+
+	now := time.Now()
+	// 已接走是当日终态。家长页面可能停留在旧状态，服务端必须再次核对最后一条
+	// 托管记录，不能只依赖前端门禁。
+	last, err := s.pickup.FindLastRecordOfDay(ctx, pc.CurrentStudent.ID, now)
+	if err != nil {
+		return nil, err
+	}
+	if last != nil && last.Type == domain.PickupTypePickUp {
+		return nil, ErrParentPickupCompleted
 	}
 
 	// 归属校验：该授权人必须属于当前学生
@@ -1153,13 +1167,13 @@ func (s *ParentPortalService) DesignatePickupPerson(ctx context.Context, pc *Par
 	}
 
 	// I1：被指定人须在有效授权集合内
-	if !authorizationValid(auth, time.Now()) {
+	if !authorizationValid(auth, now) {
 		return nil, ErrParentForbidden
 	}
 
 	// 覆盖式指定
 	if err := s.pickup.UpsertDailyDesignation(
-		ctx, pc.KindergartenID, pc.CurrentStudent.ID, req.AuthorizationID, time.Now(),
+		ctx, pc.KindergartenID, pc.CurrentStudent.ID, req.AuthorizationID, now,
 	); err != nil {
 		return nil, err
 	}

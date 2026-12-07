@@ -129,6 +129,28 @@ func TestDesignate_Overrides(t *testing.T) {
 	assert.Equal(t, "爷爷（李四）", person["name"], "新凭证应绑新指定的接走人")
 }
 
+// TC-NEW-PKU-005 已接走终态后不得覆盖当日指定
+func TestDesignate_RejectsAfterPickup(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+
+	_, err := f.pf.svc.CreatePickupRecord(ctx(), f.pf.tc, TeacherPickupInput{
+		StudentID: f.studentID, Type: 1,
+	}, domain.PickupMethodManual)
+	require.NoError(t, err)
+	_, err = f.pf.svc.CreatePickupRecord(ctx(), f.pf.tc, TeacherPickupInput{
+		StudentID: f.studentID, Type: 2, AuthorizationID: &authID,
+	}, domain.PickupMethodManual)
+	require.NoError(t, err)
+
+	_, err = f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authID})
+	assert.ErrorIs(t, err, ErrParentPickupCompleted, "已接走后不得再覆盖当日指定")
+
+	desig, err := f.pf.svc.pickup.FindDailyDesignation(ctx(), f.studentID, time.Now())
+	require.NoError(t, err)
+	assert.Nil(t, desig, "被拒后不得产生或覆盖指定记录")
+}
+
 // ==================== 凭证（5 场景）====================
 
 // TC-NEW-PKU-010 凭证携带接走人可读信息

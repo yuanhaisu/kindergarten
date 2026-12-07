@@ -279,10 +279,10 @@
       "wave": 1,
       "status": "accepted",
       "designSha": "363eab13c217faed32723f643babbdc8f85d78f9c955afc7e0acd21046ef5c04",
-      "codeSha256": "144a208dd994a7eae5297536a4539a3c8294958e5942517e7c98817ca3bcd283",
-      "depsSha": "1c79f100d9ae8c4bc4d2c0c3633735ccac4445d2e7952e8720a93ff0bc7553f8",
+      "codeSha256": "75b59a19e232c265f0ff94d146d49451d9c7ab86ae4a040819ff29964f0e244f",
+      "depsSha": "6d8cc879a2d54d7327c13b14ecef408f5b98216db0fdadb1ce933812b630d717",
       "reviewedAt": "2026-12-08",
-      "reason": "Impeccable pickup polish：未入园提前指定/取码、单一主动作、凭证摘要、历史迁出、44px/aria；DevTools 真点击 PASS，304 tests PASS。"
+      "reason": "PR #288 review fix final: 提交前重验已接走终态，指定面板切孩代际隔离；308 tests、构建与 DevTools 运行时 PASS"
     },
     "18-pickup-qrcode": {
       "slug": "18-pickup-qrcode",

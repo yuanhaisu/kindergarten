@@ -63,6 +63,7 @@ const records = ref([])
 const recordsError = ref("")
 const recordsLoading = ref(false)
 const todayState = ref("")
+const todayError = ref("")
 let recordsSeq = 0
 let loadSeq = 0
 let loadedStudentId = null
@@ -168,6 +169,7 @@ async function loadData() {
   const requestedSid = getCurrentStudentId()
   loading.value = true
   loadError.value = ""
+  todayError.value = ""
   nowMs.value = Date.now()
   if (loadedStudentId !== requestedSid) {
     persons.value = []
@@ -243,6 +245,7 @@ async function loadData() {
       designatedName.value = ""
     }
     todayState.value = todayRes.ok ? String(todayRes.data?.state || "") : ""
+    todayError.value = todayRes.ok ? "" : "今日状态加载失败"
     hasLoaded.value = true
     loadRecords(sid, seq)
   } catch (err) {
@@ -312,6 +315,26 @@ async function handleDesignate(card) {
   const sid = studentId.value
   const seq = loadSeq
   try {
+    let latestToday
+    try {
+      latestToday = await fetchPickupToday(sid, { silent: true })
+    } catch (err) {
+      console.warn("[pickup-authorized] preflight today failed:", err?.message || err)
+      uni.showToast({ title: "今日状态确认失败，请稍后重试", icon: "none" })
+      return
+    }
+    if (seq !== loadSeq || sid !== getCurrentStudentId()) return
+    const latestState = latestToday?.data?.state
+    todayState.value = latestState || ""
+    todayError.value = ""
+    if (latestState === "picked_up") {
+      uni.showToast({ title: "今日接送已完成，无需更改", icon: "none" })
+      return
+    }
+    if (!["not_arrived", "in_park"].includes(latestState)) {
+      uni.showToast({ title: "今日状态暂不可用，请稍后重试", icon: "none" })
+      return
+    }
     await designatePickupPerson(person.id, sid)
     if (seq !== loadSeq || sid !== getCurrentStudentId()) return
     designationError.value = ""
@@ -416,6 +439,14 @@ onShow(() => {
           <text class="banner-main">今日接送已完成</text>
           <text class="banner-sub">已接走是终态，不能再更改今日接走人。</text>
         </view>
+      </view>
+      <view v-else-if="todayError" class="banner banner--unassigned">
+        <text class="banner-icon">{{ ICON.alert }}</text>
+        <view class="banner-copy">
+          <text class="banner-main">今日状态加载失败</text>
+          <text class="banner-sub">重试成功后再指定或更换今日接走人</text>
+        </view>
+        <text class="banner-action" @click="loadData">重试</text>
       </view>
       <view v-else-if="designationError" class="banner banner--unassigned">
         <text class="banner-icon">{{ ICON.alert }}</text>

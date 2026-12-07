@@ -59,10 +59,11 @@ function createHarness(t, overrides = {}) {
   let sid = 7
   let showHandler
   const calls = []
+  const modals = []
   const previousUni = globalThis.uni
   globalThis.uni = {
     showToast() {},
-    showModal() {},
+    showModal(options) { modals.push(options) },
     navigateTo() {}
   }
   t.after(() => {
@@ -114,6 +115,7 @@ function createHarness(t, overrides = {}) {
   return {
     api,
     calls,
+    modals,
     setSid(value) { sid = value },
     render,
     load: async () => {
@@ -184,6 +186,63 @@ test("已接走时管理页不再提供今日接走人指定", async (t) => {
 
   assert.match(html, /今日接送已完成/)
   assert.doesNotMatch(html, /设为今日接走人/)
+  assert.equal(harness.api.canDesignate.value, false)
+})
+
+test("今日状态加载失败单独提示并允许重试，不伪装成未指定", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let todayAttempts = 0
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchPickupToday: async () => {
+        todayAttempts += 1
+        if (todayAttempts === 1) throw new Error("network")
+        return { data: { state: "in_park", state_label: "在园中" } }
+      }
+    }
+  })
+
+  await harness.load()
+  const failedHtml = await harness.render()
+  assert.match(failedHtml, /今日状态加载失败/)
+  assert.match(failedHtml, /重试/)
+  assert.equal(harness.api.canDesignate.value, false)
+
+  await harness.api.loadData()
+  const recoveredHtml = await harness.render()
+  assert.doesNotMatch(recoveredHtml, /今日状态加载失败/)
+  assert.equal(harness.api.canDesignate.value, true)
+  assert.equal(todayAttempts, 2)
+})
+
+test("提交前重验发现已接走时不再发送指定请求", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let todayCalls = 0
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchDesignatedPerson: async () => ({ data: { state: "none" } }),
+      fetchPickupToday: async () => {
+        todayCalls += 1
+        if (todayCalls === 1) return { data: { state: "in_park", state_label: "在园中" } }
+        return { data: { state: "picked_up", state_label: "已接走" } }
+      },
+      designatePickupPerson: async (personId, studentId) => {
+        harness.calls.push(["designate", personId, studentId])
+      }
+    }
+  })
+
+  await harness.load()
+  const designatePending = harness.api.handleDesignate(harness.api.cards.value[0])
+  await flush()
+  assert.equal(harness.modals.length, 1)
+  await harness.modals[0].success({ confirm: true })
+  await designatePending
+  await flush()
+
+  assert.equal(todayCalls, 2)
+  assert.equal(harness.calls.some(([name]) => name === "designate"), false)
+  assert.equal(harness.api.todayState.value, "picked_up")
   assert.equal(harness.api.canDesignate.value, false)
 })
 

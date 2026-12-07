@@ -602,10 +602,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-17-pickup.md",
-        "hash": "3e7b17c6263ef77cd571570e9e66bd604351fd9cfbe9f9e484a0f7351fa3ff99"
+        "hash": "ba2207cbc70f5d96c308f1841bce27f0e5aea8c7bc75441bb733449e96fac43a"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "ed11df43849cd3da9d93a49a656d6dfcee3054ab577d6f86bdc20a68aae36b71"
+        "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
       },
       "states": [
         "default",
@@ -616,7 +616,7 @@
         "no-auth"
       ],
       "reviewedAt": "2026-12-07",
-      "reason": "Impeccable pickup polish：未入园提前指定/取码、单一主动作、凭证摘要、历史迁出；DevTools 真点击 PASS，304 tests PASS。"
+      "reason": "PR #288 review fix: 服务端 designate 终态兜底、面板代际隔离与提交前重验"
     },
     "parent/18-pickup-qrcode": {
       "scope": "v1",
@@ -635,13 +635,13 @@
         "hash": "fe9044e673f5a9c0cb22e1692d94833df221ad471183f4c9f7c001022a7cd0ae"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "ed11df43849cd3da9d93a49a656d6dfcee3054ab577d6f86bdc20a68aae36b71"
+        "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
       },
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-12-02",
-      "reason": "PR #274 review：补 photo 裸 key 回退说明"
+      "reviewedAt": "2026-12-07",
+      "reason": "PR #288 review fix: pickup designate 契约新增已接走 40900，二维码契约文件指纹更新"
     },
     "parent/19-pickup-authorized": {
       "scope": "v1",
@@ -657,10 +657,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-19-pickup-authorized.md",
-        "hash": "d0069c2622b6d930203e13506312a1898f74e6d02d7a7df3cbb9be0b1de4f1f2"
+        "hash": "9091d4f414ab3b6c209876cae6be887c257490d074cd434a7e271d3f6b3b3e71"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "ed11df43849cd3da9d93a49a656d6dfcee3054ab577d6f86bdc20a68aae36b71"
+        "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
       },
       "states": [
         "default",
@@ -671,7 +671,7 @@
         "history"
       ],
       "reviewedAt": "2026-12-07",
-      "reason": "接送管理页接入历史记录、切孩代际隔离与已接走终态禁指定；DevTools 真点击 PASS，304 tests PASS。"
+      "reason": "PR #288 review fix: 今日状态失败独立重试、提交前重验与服务端终态兜底"
     },
     "parent/20-pickup-authorized-create": {
       "scope": "v1",
@@ -690,14 +690,14 @@
         "hash": "55e18d6452dc74a45a0c75dc76a85a3cecd748a2c7f9c34a1478464a7e2ba897"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "ed11df43849cd3da9d93a49a656d6dfcee3054ab577d6f86bdc20a68aae36b71"
+        "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
       },
       "states": [
         "default",
         "edit"
       ],
-      "reviewedAt": "2026-12-02",
-      "reason": "PR #274 review：授权范围默认值改为 2 开 3 关，与后端/DNA 对齐"
+      "reviewedAt": "2026-12-07",
+      "reason": "PR #288 review fix: pickup 契约文件指纹更新，授权人创建行为不变"
     },
     "parent/08-leave-index": {
       "scope": "v1",

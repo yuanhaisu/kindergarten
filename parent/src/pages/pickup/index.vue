@@ -63,6 +63,7 @@ const sheetLoading = ref(false)
 const sheetError = ref("")
 const sheetPersons = ref([])
 const actingId = ref(null)
+let sheetSeq = 0
 
 function pad(n) {
   return String(n).padStart(2, "0")
@@ -479,19 +480,25 @@ async function goGrowth() {
 async function refreshSheetPersons() {
   const sid = getCurrentStudentId()
   if (!sid) return
+  const seq = ++sheetSeq
+  const pageSeq = loadSeq
   sheetLoading.value = true
   sheetError.value = ""
   try {
     const data = await fetchAllAuthorizedPersons(sid, { valid: 1 }, { silent: true })
+    if (seq !== sheetSeq || pageSeq !== loadSeq || sid !== getCurrentStudentId()) return
     sheetPersons.value = data.list
     validPersons.value = data.list
     validTotal.value = Number(data.total || data.list.length)
     validError.value = ""
   } catch (err) {
+    if (seq !== sheetSeq || pageSeq !== loadSeq || sid !== getCurrentStudentId()) return
     console.warn("[pickup-index] sheet persons failed:", err?.message || err)
     sheetError.value = "可接送人加载失败"
   } finally {
-    sheetLoading.value = false
+    if (seq === sheetSeq && pageSeq === loadSeq && sid === getCurrentStudentId()) {
+      sheetLoading.value = false
+    }
   }
 }
 
@@ -579,6 +586,27 @@ function handleDesignate(person) {
       if (!res.confirm) return
       actingId.value = person.id
       try {
+        let latestToday
+        try {
+          latestToday = await fetchPickupToday(sid, { silent: true })
+        } catch (err) {
+          console.warn("[pickup-index] preflight today failed:", err?.message || err)
+          uni.showToast({ title: "今日状态确认失败，请稍后重试", icon: "none" })
+          return
+        }
+        if (seq !== loadSeq || sid !== getCurrentStudentId()) return
+        const latestState = latestToday?.data?.state
+        todayInfo.value = latestToday.data
+        todayError.value = ""
+        if (latestState === "picked_up") {
+          sheetOpen.value = false
+          uni.showToast({ title: "今日接送已完成，无需更改", icon: "none" })
+          return
+        }
+        if (!["not_arrived", "in_park"].includes(latestState)) {
+          uni.showToast({ title: "今日状态暂不可用，请稍后重试", icon: "none" })
+          return
+        }
         await designatePickupPerson(person.id, sid)
         if (seq !== loadSeq || sid !== getCurrentStudentId()) return
         sheetOpen.value = false

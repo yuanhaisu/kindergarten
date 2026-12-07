@@ -453,6 +453,69 @@ test("指定抽屉展示有效授权人，更换时明确警告旧接送码失�
   assert.equal(harness.api.actingId.value, null)
 })
 
+test("切孩后旧指定面板响应不能覆盖新孩子名单", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const pending = deferred()
+  const personB = { ...personsFixture[0], id: 88, name: "李雷" }
+  let deferOld = false
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchAuthorizedPersons: async (studentId) => {
+        if (studentId === 8) return { data: { list: [personB], total: 1 } }
+        return { data: { list: personsFixture, total: personsFixture.length } }
+      },
+      fetchAllAuthorizedPersons: async (studentId) => {
+        if (studentId === 7 && deferOld) return pending.promise
+        if (studentId === 8) return { list: [personB], total: 1 }
+        return { list: personsFixture, total: personsFixture.length }
+      }
+    }
+  })
+
+  await harness.load()
+  deferOld = true
+  harness.api.openDesignateSheet()
+  await flush()
+  harness.setSid(8)
+  await harness.api.loadData()
+  harness.api.openDesignateSheet()
+  await flush()
+
+  pending.resolve({ list: personsFixture, total: personsFixture.length })
+  await flush()
+
+  assert.deepEqual(harness.api.sheetPersons.value.map((person) => person.name), ["李雷"])
+  assert.deepEqual(harness.api.validPersons.value.map((person) => person.name), ["李雷"])
+  assert.equal(harness.api.validTotal.value, 1)
+})
+
+test("提交前重验发现已接走时不再发送指定请求", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let todayCalls = 0
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchPickupToday: async () => {
+        todayCalls += 1
+        if (todayCalls === 1) return { data: todayFixture }
+        return { data: { ...todayFixture, state: "picked_up", state_label: "已接走" } }
+      }
+    }
+  })
+
+  await harness.load()
+  harness.api.openDesignateSheet()
+  await flush()
+  harness.api.handleDesignate(personsFixture[0])
+  await harness.modals[0].success({ confirm: true })
+  await flush()
+
+  assert.equal(todayCalls, 2)
+  assert.equal(harness.calls.some(([name]) => name === "designate"), false)
+  assert.equal(harness.api.sheetOpen.value, false)
+  assert.equal(harness.api.todayState.value, "picked_up")
+  assert.ok(harness.toasts.some((toast) => /今日接送已完成/.test(toast.title)))
+})
+
 test("指定抽屉空态引导添加授权人，加载失败可重试", async (t) => {
   t.mock.method(console, "warn", () => {})
   let attempts = 0
