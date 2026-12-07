@@ -24,10 +24,10 @@
       "wave": 1,
       "status": "accepted",
       "designSha": "fce77b5258a15650c00e6f5bcbe88e0a2975aefa64d488a3fe79ecba71ed1cb0",
-      "codeSha256": "b24c0dadc2b12f057a09a0090bc9d7271f17e6964aa09d5114f75aa7af50de2f",
-      "depsSha": "b1e5b6cad9f0a8316535caf0f1ef61b3288d890e2cd21126aa748e3cdbe44fdd",
+      "codeSha256": "7b6b62f94eacb603d2928b8cbb574c2ec897edc917e81f9981556352ffd3804c",
+      "depsSha": "ea75e75fca3a078e5c7bd8f8fac8a7b3e874f592989d2804dd244391c67bf62f",
       "reviewedAt": "2026-12-07",
-      "reason": "PR #287 review fix; runtime PASS for 40302 no-loop and bind entry gate"
+      "reason": "PR #287 r5: stale-parent 40300 recovery and spacing token; fresh supervisor runtime PASS"
     },
     "02-login": {
       "slug": "02-login",
@@ -54,10 +54,10 @@
       "wave": 3,
       "status": "accepted",
       "designSha": "192266dfc53e1e49880031b889e21b291e0b5004346012979a88ff531cca76b7",
-      "codeSha256": "9e1a06bb7bb00b04a831191e02e9e7fda0337e171d2947a364ae3b7f9b3fb2b3",
-      "depsSha": "991fb484c8320acd054f8bdc43957f6af6d55a135e24622be0184b1883ce47e8",
+      "codeSha256": "ef2cd7ce3efb7491ba39da4b144faa07cbabf942246b21a2c03f94b41bcded34",
+      "depsSha": "a0956aebdbafd1a6d5d335a3b68d79019e43157a0d8d28f1f066a5a2223605f4",
       "reviewedAt": "2026-12-07",
-      "reason": "PR #287 final P2 cleanup r4; fresh supervisor PASS: consent load-failure exit and bind generic-error copy runtime verified"
+      "reason": "PR #287 r5: stale-parent 40300 recovery and spacing token; fresh supervisor runtime PASS"
     },
     "04-consent": {
       "slug": "04-consent",

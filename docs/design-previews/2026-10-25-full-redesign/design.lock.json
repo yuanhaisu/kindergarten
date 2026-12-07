@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "7b59a32d10c0a456f50c82327d62cb725423f8d9062afcff076737420cffc78c",
+  "supportHash": "cd9e79b708da13d591fab22203066a5cae6f459f2af1b93209dd3203b97a6d6a",
   "supportReviewedAt": "2026-12-07",
-  "supportReason": "PR #287 final P2 cleanup r4; supervisor PASS for bindError.js generic-error mapping and parent runtime regression",
+  "supportReason": "PR #287 r5: bindError 40300 mapping and home recovery reviewed; supervisor runtime PASS",
   "pages": {
     "parent/30-kindergartens": {
       "source": "parent/src/pages/kindergartens/index.vue",

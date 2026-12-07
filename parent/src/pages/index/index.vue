@@ -242,8 +242,9 @@ async function loadHome(options) {
     const code = Number(err?.code ?? err?.statusCode)
     // 不把原始错误直接丢给家长；同时保留 console 线索，失败不是静默的。
     console.warn("[parent-home] load failed:", msg || err)
-    if (code === 40302) {
-      // 服务端角色为空才是待绑定手机号的权威信号；本地 parent 缓存可能已陈旧。
+    if (code === 40302 || code === 40300) {
+      // 40302 是待绑定 token；40300 是服务端已无家长角色。两者都应回到手机号门禁，
+      // 本地 parent 缓存可能已陈旧，不能据此把账号误判为「已有角色但缺孩子」。
       needBindPhone.value = true
       needBindChild.value = false
       loadError.value = ""

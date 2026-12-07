@@ -67,6 +67,21 @@ test("403/40302 映射到首页手机号门禁，不暴露权限内部信息", (
   }
 })
 
+test("真实 40300 无家长角色 envelope 映射到首页手机号门禁", () => {
+  assert.deepEqual(toBindError({
+    code: 40300,
+    message: "未绑定家长身份,请联系管理员",
+    data: null
+  }), {
+    kind: "phone-required",
+    title: "绑定手机号以查看孩子信息",
+    body: "园所已为你创建家长账号。授权微信手机号后，系统会自动匹配孩子的在园信息。",
+    action: "去首页绑定手机号",
+    refill: false,
+    switchChild: false
+  })
+})
+
 test("通用服务错误与 422 一致，返回学号无效和重新输入动作", () => {
   for (const err of [
     { code: 50000, message: "SQL 语句内部细节" },

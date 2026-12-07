@@ -406,6 +406,25 @@ test("首页按 40302 错误码显示手机号门禁，陈旧家长缓存不再�
   }
 })
 
+test("首页按真实 40300 无家长角色 envelope 显示手机号门禁，忽略陈旧 parent 缓存", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createHomeHarness(t, {
+    fetchers: {
+      fetchParentHomeOverview: async () => {
+        throw { code: 40300, message: "未绑定家长身份,请联系管理员", data: null }
+      }
+    }
+  })
+  await harness.load()
+  const html = await harness.render()
+
+  assert.equal(harness.api.needBindPhone.value, true)
+  assert.equal(harness.api.needBindChild.value, false)
+  assert.match(html, /绑定手机号以查看孩子信息/)
+  assert.match(html, /微信手机号一键授权/)
+  assert.doesNotMatch(html, /去绑定孩子|绑定孩子以查看在园信息|未绑定家长身份/)
+})
+
 test("绑定页 40302 回首页后显示手机号门禁，不形成再次绑孩子的循环", async (t) => {
   t.mock.method(console, "warn", () => {})
   const cachedUser = { id: 9, nickname: "李静", roles: [{ role: "parent", kindergarten_id: 4 }] }

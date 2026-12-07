@@ -522,7 +522,7 @@ onUnload(() => {
   flex: none;
   width: 10rpx;
   height: 10rpx;
-  margin-top: 8rpx;
+  margin-top: $spacing-xs;
   border-radius: $border-radius-full;
   background: currentColor;
 }

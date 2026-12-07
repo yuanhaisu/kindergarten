@@ -39,7 +39,7 @@ export function toBindError(err) {
     }
   }
 
-  if (code === 403 || code === 40302) {
+  if (code === 403 || code === 40302 || code === 40300) {
     return {
       kind: "phone-required",
       title: "绑定手机号以查看孩子信息",

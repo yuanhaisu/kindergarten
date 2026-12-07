@@ -475,6 +475,28 @@ test("陈旧家长缓存收到 40302 时展示手机号门禁，动作清待回�
   assert.deepEqual(harness.navigations.at(-1), ["switchTab", { url: "/pages/index/index" }])
 })
 
+test("陈旧家长缓存收到真实 40300 envelope 时展示手机号门禁并清待回跳", async (t) => {
+  const harness = createBindHarness(t, {
+    storage: { pending_route: "/pages/growth/detail?id=305" },
+    bindStudent: async () => {
+      throw { code: 40300, message: "未绑定家长身份,请联系管理员", data: null }
+    }
+  })
+  await harness.load()
+  harness.api.onInput({ detail: { value: "AbC_305" } })
+  await harness.api.submitCode(harness.api.inviteCode.value)
+  const html = await harness.render()
+
+  assert.match(html, /绑定手机号以查看孩子信息/)
+  assert.match(html, /园所已为你创建家长账号。授权微信手机号后，系统会自动匹配孩子的在园信息。/)
+  assert.match(html, /去首页绑定手机号/)
+  assert.doesNotMatch(html, /学号无效|未绑定家长身份/)
+
+  harness.api.handleErrorAction()
+  assert.equal(harness.storage.has("pending_route"), false)
+  assert.deepEqual(harness.navigations.at(-1), ["switchTab", { url: "/pages/index/index" }])
+})
+
 test("成功卡展示服务端孩子姓名与班级，不定时跳转，进入首页使用 switchTab", async (t) => {
   const timers = []
   t.mock.method(globalThis, "setTimeout", (handler) => { timers.push(handler); return 1 })
