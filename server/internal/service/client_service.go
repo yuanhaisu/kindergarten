@@ -8,6 +8,13 @@ import (
 	"kindergarten-server/internal/domain"
 )
 
+var (
+	// ErrClientNotFound 与 ErrClientDisabled 表示客户端作用域确实不可用，
+	// 与仓储瞬时故障区分；同意接口据此返回终端 40031 而不是可重试 5xx。
+	ErrClientNotFound = errors.New("CLIENT_NOT_FOUND")
+	ErrClientDisabled = errors.New("CLIENT_DISABLED")
+)
+
 // ClientSpec 是一条来自配置的客户端声明。
 //
 // 配置只负责 seed：AppID/角色/作用域用于幂等补齐，ReleaseVersion 只在首次
@@ -193,10 +200,10 @@ func (s *ClientService) ResolveEnabledByAppID(ctx context.Context, appID string)
 		return nil, fmt.Errorf("查询客户端 %s 失败：%w", appID, err)
 	}
 	if client == nil {
-		return nil, fmt.Errorf("客户端 %s 未注册", appID)
+		return nil, fmt.Errorf("%w: 客户端 %s 未注册", ErrClientNotFound, appID)
 	}
 	if !client.IsEnabled() {
-		return nil, fmt.Errorf("客户端 %s 已停用", appID)
+		return nil, fmt.Errorf("%w: 客户端 %s 已停用", ErrClientDisabled, appID)
 	}
 	return client, nil
 }

@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -26,6 +27,47 @@ const (
 	teacherAppID163 = "wx_teacher_163_test"
 	parentAppID163  = "wx_parent_163_test"
 )
+
+type fakeClientRepo struct {
+	client *domain.Client
+	err    error
+}
+
+func (f fakeClientRepo) Create(context.Context, *domain.Client) error { return nil }
+func (f fakeClientRepo) FindByAppID(context.Context, string) (*domain.Client, error) {
+	return f.client, f.err
+}
+func (f fakeClientRepo) FindByRole(context.Context, string) ([]domain.Client, error) {
+	return nil, nil
+}
+func (f fakeClientRepo) List(context.Context) ([]domain.Client, error) { return nil, nil }
+func (f fakeClientRepo) UpdateFields(context.Context, uint64, map[string]any) error {
+	return nil
+}
+
+func TestClientServiceResolveEnabledByAppIDClassifiesErrors(t *testing.T) {
+	disabled := &domain.Client{AppID: parentAppID163, Status: domain.ClientStatusDisabled}
+	repoErr := errors.New("clients query failed")
+	tests := []struct {
+		name string
+		repo fakeClientRepo
+		want error
+	}{
+		{name: "unknown client is terminal", repo: fakeClientRepo{}, want: service.ErrClientNotFound},
+		{name: "disabled client is terminal", repo: fakeClientRepo{client: disabled}, want: service.ErrClientDisabled},
+		{name: "repository failure stays infrastructure error", repo: fakeClientRepo{err: repoErr}, want: repoErr},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := service.NewClientService(tt.repo).ResolveEnabledByAppID(context.Background(), parentAppID163)
+			require.ErrorIs(t, err, tt.want)
+			if tt.want == repoErr {
+				require.NotErrorIs(t, err, service.ErrClientNotFound)
+				require.NotErrorIs(t, err, service.ErrClientDisabled)
+			}
+		})
+	}
+}
 
 func newClientService(t *testing.T) (*authharness.Harness, *service.ClientService) {
 	t.Helper()
@@ -308,13 +350,13 @@ func TestClientServiceResolveEnabledByAppID(t *testing.T) {
 	assert.Equal(t, domain.ClientRoleTeacher, got.Role)
 
 	_, err = svc.ResolveEnabledByAppID(ctx, "wx_unknown_163")
-	require.Error(t, err, "未注册的 app_id 不能签发 token")
+	require.ErrorIs(t, err, service.ErrClientNotFound, "未注册的 app_id 不能签发 token")
 
 	require.NoError(t, h.DB.Model(&domain.Client{}).
 		Where("app_id = ?", parentAppID163).
 		Update("status", domain.ClientStatusDisabled).Error)
 	_, err = svc.ResolveEnabledByAppID(ctx, parentAppID163)
-	require.Error(t, err, "停用的客户端不能签发 token")
+	require.ErrorIs(t, err, service.ErrClientDisabled, "停用的客户端不能签发 token")
 }
 
 // mktoken 不传 app_id 时按角色查表：同角色多条 enabled 无法确定用哪条，必须报错。

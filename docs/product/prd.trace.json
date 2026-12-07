@@ -546,6 +546,16 @@
         },
         {
           "id": "I-04-consent-04",
+          "action": "退出登录",
+          "api": [
+            "POST /auth/logout"
+          ],
+          "status": "mapped",
+          "note": "已有；暂不同意抽屉使用",
+          "ac": []
+        },
+        {
+          "id": "I-04-consent-05",
           "action": "政策正文",
           "api": [],
           "status": "gap",

@@ -2,14 +2,12 @@ package handler
 
 import (
 	"errors"
-	"slices"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 
-	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/middleware"
 	"kindergarten-server/internal/service"
+	"kindergarten-server/pkg/log"
 	"kindergarten-server/pkg/response"
 )
 
@@ -33,8 +31,8 @@ func (h *Handler) GetConsent(c *gin.Context) {
 	response.OK(c, status)
 }
 
-// PostConsent 记录同意。source 优先取 terminal_from 请求头，并校验该端在令牌角色中；
-// 旧客户端不带该头时回退为按令牌角色推导。
+// PostConsent 记录同意。source 优先取 terminal_from 请求头；角色为空时，
+// 仅允许用令牌绑定的客户端作用域回查同一来源端，防止未绑定账号自称其他端。
 func (h *Handler) PostConsent(c *gin.Context) {
 	var req consentReq
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -47,7 +45,18 @@ func (h *Handler) PostConsent(c *gin.Context) {
 		return
 	}
 
-	source, ok := consentSourceFromRequest(c)
+	scope, _ := middleware.GetClientScope(c)
+	source, ok, err := h.authSvc.ResolveConsentSource(
+		c.Request.Context(),
+		middleware.GetRoles(c),
+		scope,
+		c.GetHeader("terminal_from"),
+	)
+	if err != nil {
+		log.L(c.Request.Context()).Error("resolve consent source failed", "err", err)
+		response.ErrInternal(c, "读取账号来源失败，请稍后重试")
+		return
+	}
 	if !ok {
 		response.ErrBadRequest(c, 40031, "无法识别账号来源端")
 		return
@@ -72,34 +81,4 @@ func (h *Handler) PostConsent(c *gin.Context) {
 		return
 	}
 	response.OK(c, status)
-}
-
-// consentSourceFromRequest 返回 (来源端, 是否合法)。
-//   - 带 terminal_from：必须是已知端，且出现在令牌角色里，否则拒绝（防止自称）。
-//   - 不带：旧客户端兼容，回退为角色推导；推导为空时交给 service 返回 40031。
-func consentSourceFromRequest(c *gin.Context) (string, bool) {
-	roles := middleware.GetRoles(c)
-	declared := strings.ToLower(strings.TrimSpace(c.GetHeader("terminal_from")))
-	if declared == "" {
-		return consentSourceFromRoles(roles), true
-	}
-	switch declared {
-	case domain.ConsentSourceAdmin, domain.ConsentSourceTeacher, domain.ConsentSourceParent:
-	default:
-		return "", false
-	}
-	if slices.Contains(roles, declared) {
-		return declared, true
-	}
-	return "", false
-}
-
-func consentSourceFromRoles(roles []string) string {
-	for _, role := range roles {
-		switch role {
-		case domain.ConsentSourceAdmin, domain.ConsentSourceTeacher, domain.ConsentSourceParent:
-			return role
-		}
-	}
-	return ""
 }

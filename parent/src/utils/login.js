@@ -59,6 +59,9 @@ export async function ensureConsent() {
     uni.reLaunch({ url: "/pages/auth/consent" })
     return false
   } catch (err) {
+    // http 层处理 401 时已清会话、保存待回跳并跳登录。这里必须返回 false，
+    // 阻止调用方把清空后的 user 误判为非家长，进而删掉待回跳并跳首页。
+    if (Number(err?.statusCode) === 401 || Number(err?.code) === 40100) return false
     return true
   }
 }

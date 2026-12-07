@@ -236,20 +236,22 @@ test("入口先登录再检查同意；已知非家长丢弃待回跳并 switchT
   assert.equal(harness.calls.some(([name]) => name === "bindStudent"), false)
 })
 
-test("未同意优先于角色判断，roles=[] 也不会清除待回跳或发起绑定", async (t) => {
+test("同意门禁认证失败时停止入口分流，roles=[] 不清待回跳、不跳首页", async (t) => {
   const harness = createBindHarness(t, {
     user: { roles: [] },
     storage: { pending_route: "/pages/growth/detail?id=102" },
     ensureConsent: async () => {
-      harness.navigations.push(["reLaunch", { url: "/pages/auth/consent" }])
+      harness.navigations.push(["reLaunch", { url: "/pages/auth/login" }])
       return false
     }
   })
   await harness.load()
 
   assert.deepEqual(harness.calls.map(([name]) => name), ["ensureLogin", "ensureConsent"])
+  assert.equal(harness.api.entryReady.value, false)
+  assert.equal(harness.api.locked.value, true)
   assert.equal(harness.storage.has("pending_route"), true)
-  assert.deepEqual(harness.navigations.at(-1), ["reLaunch", { url: "/pages/auth/consent" }])
+  assert.deepEqual(harness.navigations.at(-1), ["reLaunch", { url: "/pages/auth/login" }])
   assert.equal(harness.calls.some(([name]) => name === "bindStudent"), false)
 })
 

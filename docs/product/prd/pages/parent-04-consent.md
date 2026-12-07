@@ -82,6 +82,7 @@
 | 查询同意 | `GET /common/consent` | `policy_version,consented,consented_at` | 已有 |
 | 提交同意 | `POST /common/consent` | `policy_version` → `consented,consented_at` | 已有 |
 | 登录响应 | `POST /auth/login/wechat` | `consent_required,current_policy_version` | 02 使用 |
+| 退出登录 | `POST /auth/logout` | `refresh_token` | 已有；暂不同意抽屉使用 |
 | 政策正文 | 无 API | 静态/官网 | 05 使用 |
 
 **缺口**：
