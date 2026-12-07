@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-06",
+  "generatedAt": "2026-12-07",
   "baseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd"
@@ -819,7 +819,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-03-bind.md",
-        "hash": "8d650e6496a79e24cf181db5db83b8a35d06dcb7fdf0bdf99b4fb726127fc7ef"
+        "hash": "ec3032f7f87678a33bbf726e018c26b5bdd5ba401cc14dead7f6649ac6a5dd2e"
       },
       "contracts": {
         "backend/api/api-common.md": "b22830997b7a2d3ee647bde1ccafce12c21dbd73951a2fa5c4ea7e7261caeecf",
@@ -834,8 +834,8 @@
         "notfound",
         "network"
       ],
-      "reviewedAt": "2026-12-02",
-      "reason": "api-common 增补 [GAP] 授权接送人短信校验说明（#162 v1 不校验 sms_code）"
+      "reviewedAt": "2026-12-07",
+      "reason": "Wave 3 bind B migration; real-device PASS; DevTools focus false negative; fix round 3"
     },
     "parent/04-consent": {
       "scope": "v1",

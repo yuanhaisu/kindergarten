@@ -39,6 +39,16 @@ const compiledTemplate = templateSource
   .replace("export function render", "return function render")
 
 const flush = () => new Promise((resolve) => setImmediate(resolve))
+function captureFocusTimers(t) {
+  const timers = []
+  const cleared = []
+  t.mock.method(globalThis, "setTimeout", (handler, delay) => {
+    timers.push({ handler, delay })
+    return timers.length
+  })
+  t.mock.method(globalThis, "clearTimeout", (id) => { cleared.push(id) })
+  return { timers, cleared }
+}
 function deferred() {
   let resolve
   let reject
@@ -194,7 +204,26 @@ test("绑定默认帧迁移到 B：骨色画布、衬线标题、精确文案、
   assert.doesNotMatch(source, /maxlength\s*=/)
 })
 
-test("入口先登录再检查同意；已知非家长丢弃待回跳并回首页，不发起绑定", async (t) => {
+test("B 页脚填满剩余高度，输入、错误提示与隐私卡片使用 12px 圆角", () => {
+  const bodyRule = source.match(/\.bind-dna-page\s+:deep\(\.dna-page__body\)\s*\{([^}]*)\}/s)?.[1]
+  assert.ok(bodyRule, "missing full-height DnaPage body rule")
+  assert.match(bodyRule, /display:\s*flex/)
+  assert.match(bodyRule, /flex-direction:\s*column/)
+  assert.match(bodyRule, /min-height:\s*100vh/)
+
+  const pageRule = source.match(/\.bind-page\s*\{([^}]*)\}/s)?.[1]
+  assert.ok(pageRule, "missing bind page rule")
+  assert.match(pageRule, /flex:\s*1(?:\s|;)/)
+  assert.match(source, /\.privacy-note\s*\{[^}]*margin-top:\s*auto/s)
+
+  for (const selector of ["invite-input", "bind-alert", "privacy-note"]) {
+    const rule = source.match(new RegExp(`\\.${selector}\\s*\\{([^}]*)\\}`, "s"))?.[1]
+    assert.ok(rule, `missing ${selector} rule`)
+    assert.match(rule, /border-radius:\s*\$border-radius-xl/)
+  }
+})
+
+test("入口先登录再检查同意；已知非家长丢弃待回跳并 switchTab 首页，不发起绑定", async (t) => {
   const harness = createBindHarness(t, {
     user: { roles: [] },
     storage: { pending_route: "/pages/growth/detail?id=101" }
@@ -203,7 +232,7 @@ test("入口先登录再检查同意；已知非家长丢弃待回跳并回首�
 
   assert.deepEqual(harness.calls.map(([name]) => name), ["ensureLogin", "ensureConsent", "takePendingRoute"])
   assert.equal(harness.storage.has("pending_route"), false)
-  assert.deepEqual(harness.navigations.at(-1), ["reLaunch", { url: "/pages/index/index" }])
+  assert.deepEqual(harness.navigations, [["switchTab", { url: "/pages/index/index" }]])
   assert.equal(harness.calls.some(([name]) => name === "bindStudent"), false)
 })
 
@@ -375,7 +404,7 @@ test("成功卡展示服务端孩子姓名与班级，不定时跳转，进入�
   assert.deepEqual(harness.navigations.at(-1), ["switchTab", { url: "/pages/index/index" }])
 })
 
-test("404 使用 B 没找到文案；重新输入清空并聚焦", async (t) => {
+test("404 使用 B 没找到文案；重新输入延后到 tap 结束后聚焦且聚焦后复位", async (t) => {
   const harness = createBindHarness(t, {
     bindStudent: async () => { throw { code: 40400, message: "内部查询细节" } }
   })
@@ -383,11 +412,97 @@ test("404 使用 B 没找到文案；重新输入清空并聚焦", async (t) => 
   harness.api.onInput({ detail: { value: "NotFound_1" } })
   await harness.api.submitCode(harness.api.inviteCode.value)
   assert.match(await harness.render(), /没有找到这个学号/)
+
+  const { timers } = captureFocusTimers(t)
   harness.api.handleErrorAction()
-  await flush()
   assert.equal(harness.api.inviteCode.value, "")
   assert.equal(harness.api.error.value, null)
+  assert.equal(harness.api.focusInvite.value, false)
+  assert.equal(timers.length, 1)
+  assert.equal(timers[0].delay, 150)
+
+  timers[0].handler()
   assert.equal(harness.api.focusInvite.value, true)
+  harness.api.onFocus()
+  assert.equal(harness.api.focused.value, true)
+  assert.equal(harness.api.focusInvite.value, false)
+  harness.unload()
+})
+
+test("409 使用 B 已绑定文案；换个学号延后到 tap 结束后聚焦", async (t) => {
+  const harness = createBindHarness(t, {
+    bindStudent: async () => { throw { code: 40900, message: "内部绑定细节" } }
+  })
+  await harness.load()
+  harness.api.onInput({ detail: { value: "Bound_1" } })
+  await harness.api.submitCode(harness.api.inviteCode.value)
+  assert.match(await harness.render(), /你已经绑定过这个孩子/)
+
+  const { timers } = captureFocusTimers(t)
+  harness.api.handleErrorAction()
+  assert.equal(harness.api.inviteCode.value, "")
+  assert.equal(harness.api.error.value, null)
+  assert.equal(harness.api.focusInvite.value, false)
+  assert.equal(timers.length, 1)
+  assert.equal(timers[0].delay, 150)
+
+  timers[0].handler()
+  assert.equal(harness.api.focusInvite.value, true)
+  harness.api.onFocus()
+  assert.equal(harness.api.focusInvite.value, false)
+  harness.unload()
+})
+
+test("重复重新输入取消前一个聚焦定时器，只执行最新请求", async (t) => {
+  const harness = createBindHarness(t, {
+    bindStudent: async () => { throw { code: 40400, message: "内部查询细节" } }
+  })
+  await harness.load()
+  harness.api.onInput({ detail: { value: "NotFound_4" } })
+  await harness.api.submitCode(harness.api.inviteCode.value)
+
+  const { timers, cleared } = captureFocusTimers(t)
+  harness.api.refill()
+  harness.api.refill()
+  assert.equal(timers.length, 2)
+  assert.deepEqual(cleared, [1])
+
+  timers[1].handler()
+  assert.equal(harness.api.focusInvite.value, true)
+  harness.unload()
+})
+
+test("定时聚焦前用户已手动聚焦则不重复请求", async (t) => {
+  const harness = createBindHarness(t, {
+    bindStudent: async () => { throw { code: 40400, message: "内部查询细节" } }
+  })
+  await harness.load()
+  harness.api.onInput({ detail: { value: "NotFound_3" } })
+  await harness.api.submitCode(harness.api.inviteCode.value)
+
+  const { timers } = captureFocusTimers(t)
+  harness.api.handleErrorAction()
+  harness.api.onFocus()
+  timers[0].handler()
+  assert.equal(harness.api.focused.value, true)
+  assert.equal(harness.api.focusInvite.value, false)
+  harness.unload()
+})
+
+test("页面卸载取消尚未执行的重新输入聚焦", async (t) => {
+  const harness = createBindHarness(t, {
+    bindStudent: async () => { throw { code: 40400, message: "内部查询细节" } }
+  })
+  await harness.load()
+  harness.api.onInput({ detail: { value: "NotFound_2" } })
+  await harness.api.submitCode(harness.api.inviteCode.value)
+
+  const { timers, cleared } = captureFocusTimers(t)
+  harness.api.handleErrorAction()
+  assert.equal(timers.length, 1)
+  harness.unload()
+  assert.deepEqual(cleared, [1])
+  assert.equal(harness.api.focusInvite.value, false)
 })
 
 test("网络错误使用 B 文案；重试保留输入并重新提交", async (t) => {

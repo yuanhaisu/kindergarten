@@ -6,7 +6,7 @@
  * 缺项 / 校验 / 提交 / 服务端失败四种句子都固定在同一块输入区播报，
  * 不用转瞬即逝的 toast 承载失败原因。
  */
-import { computed, nextTick, ref } from "vue"
+import { computed, ref } from "vue"
 import { onLoad, onUnload } from "@dcloudio/uni-app"
 import DnaPage from "@/dna/DnaPage.vue"
 import DnaCard from "@/dna/DnaCard.vue"
@@ -20,6 +20,8 @@ import { hasParentRole } from "@/utils/onboarding.mjs"
 
 const MAX_LENGTH = 32
 const CODE_PATTERN = /^[A-Za-z0-9_-]{1,32}$/
+// 实测原生 blur 最晚在 tap 后 +82ms；150ms 留出 68ms 余量，避免焦点请求落入该恢复周期。
+const REFILL_FOCUS_DELAY_MS = 150
 
 const inviteCode = ref("")
 const loading = ref(false)
@@ -29,6 +31,7 @@ const focusInvite = ref(false)
 const focused = ref(false)
 
 let unloaded = false
+let refillFocusTimer = null
 
 const codeLength = computed(() => Array.from(inviteCode.value).length)
 const locked = computed(() => loading.value || Boolean(successStudent.value))
@@ -123,10 +126,17 @@ function refill() {
   if (locked.value) return
   inviteCode.value = ""
   clearError()
+  if (refillFocusTimer !== null) {
+    clearTimeout(refillFocusTimer)
+    refillFocusTimer = null
+  }
   focusInvite.value = false
-  nextTick(() => {
+  // 等微信完成本次 tap 的失焦/焦点恢复，再通过 input 的 focus 属性请求原生聚焦。
+  refillFocusTimer = setTimeout(() => {
+    refillFocusTimer = null
+    if (unloaded || locked.value || focused.value) return
     focusInvite.value = true
-  })
+  }, REFILL_FOCUS_DELAY_MS)
 }
 
 function handleErrorAction() {
@@ -156,17 +166,21 @@ onLoad(async () => {
   if (!(await ensureConsent())) return
   if (!hasParentRole(getUser())) {
     takePendingRoute()
-    uni.reLaunch({ url: "/pages/index/index" })
+    uni.switchTab({ url: "/pages/index/index" })
   }
 })
 
 onUnload(() => {
   unloaded = true
+  if (refillFocusTimer !== null) {
+    clearTimeout(refillFocusTimer)
+    refillFocusTimer = null
+  }
 })
 </script>
 
 <template>
-  <DnaPage max-width="430px">
+  <DnaPage max-width="430px" class="bind-dna-page">
     <view class="bind-page">
       <view class="bind-head">
         <text class="bind-title">找到你的孩子</text>
@@ -277,8 +291,15 @@ onUnload(() => {
 </template>
 
 <style scoped lang="scss">
+.bind-dna-page :deep(.dna-page__body) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
 .bind-page {
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-width: 0;
 }
@@ -424,7 +445,7 @@ onUnload(() => {
   height: $component-input-height;
   padding: 0 $spacing-lg;
   border: 1rpx solid $color-identity-dna-hair-strong;
-  border-radius: $border-radius-md;
+  border-radius: $border-radius-xl;
   background: $color-identity-dna-card;
   color: $color-identity-dna-pine;
   font-family: $typography-font-family-serif;
@@ -523,7 +544,7 @@ onUnload(() => {
   align-items: flex-start;
   margin-bottom: $spacing-lg;
   padding: $spacing-md $spacing-lg;
-  border-radius: $border-radius-md;
+  border-radius: $border-radius-xl;
   background: $color-identity-dna-danger-soft;
 }
 
@@ -592,7 +613,7 @@ onUnload(() => {
   gap: $spacing-md;
   margin-top: auto;
   padding: $spacing-lg;
-  border-radius: $border-radius-md;
+  border-radius: $border-radius-xl;
   background: $color-identity-dna-blue-soft;
 }
 
