@@ -24,10 +24,10 @@
       "wave": 1,
       "status": "accepted",
       "designSha": "fce77b5258a15650c00e6f5bcbe88e0a2975aefa64d488a3fe79ecba71ed1cb0",
-      "codeSha256": "69f749ac75aee454b14c32c73fd506b5d6d483083bbfcd0b46ad4f63566ed6a4",
-      "depsSha": "26c87507f1d89ac5ea48f95e38d2e43f7cdd091de57eb4cbc8696a42db8dce84",
-      "reviewedAt": "2026-12-06",
-      "reason": "Head 1a5e44da；Wave 1 五页真实点击验收 PASS（final-acceptance-delta），CI 11/11，代码复审 0 findings。"
+      "codeSha256": "b24c0dadc2b12f057a09a0090bc9d7271f17e6964aa09d5114f75aa7af50de2f",
+      "depsSha": "b1e5b6cad9f0a8316535caf0f1ef61b3288d890e2cd21126aa748e3cdbe44fdd",
+      "reviewedAt": "2026-12-07",
+      "reason": "PR #287 review fix; runtime PASS for 40302 no-loop and bind entry gate"
     },
     "02-login": {
       "slug": "02-login",
@@ -54,10 +54,10 @@
       "wave": 3,
       "status": "accepted",
       "designSha": "192266dfc53e1e49880031b889e21b291e0b5004346012979a88ff531cca76b7",
-      "codeSha256": "0bf33a2fb137b29a06b9556450d2e181ab412157c925ebfe56065101967eb318",
-      "depsSha": "c202214a5b00c9597492751d3f7cae7c820d15e3706c93e5e0711dc495915273",
+      "codeSha256": "9e1a06bb7bb00b04a831191e02e9e7fda0337e171d2947a364ae3b7f9b3fb2b3",
+      "depsSha": "b089eddb2ed511484519ac648d0720e6940873ca358261ee466e7bbe22a7d845",
       "reviewedAt": "2026-12-07",
-      "reason": "Wave 3 bind B migration; real-device PASS; DevTools focus false negative; fix round 3"
+      "reason": "PR #287 review fix; runtime PASS for 40302 no-loop and bind entry gate"
     },
     "04-consent": {
       "slug": "04-consent",
