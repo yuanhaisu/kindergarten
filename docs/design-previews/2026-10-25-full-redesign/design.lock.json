@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "113df9232317c1a3ae8c0c6025a4ed7637d2c945517d9d1e72b9871e9cbadb8d",
-  "supportReviewedAt": "2026-12-05",
-  "supportReason": "Phase 0 家长 DNA tabBar/token 底座；老师端页面未改",
+  "supportHash": "7b59a32d10c0a456f50c82327d62cb725423f8d9062afcff076737420cffc78c",
+  "supportReviewedAt": "2026-12-07",
+  "supportReason": "PR #287 final P2 cleanup r4; supervisor PASS for bindError.js generic-error mapping and parent runtime regression",
   "pages": {
     "parent/30-kindergartens": {
       "source": "parent/src/pages/kindergartens/index.vue",

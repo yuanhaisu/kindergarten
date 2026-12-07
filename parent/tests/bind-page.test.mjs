@@ -599,6 +599,29 @@ test("页面卸载取消尚未执行的重新输入聚焦", async (t) => {
   assert.equal(harness.api.focusInvite.value, false)
 })
 
+test("通用 500 使用学号无效 B 态；重新输入清空表单并请求聚焦", async (t) => {
+  const harness = createBindHarness(t, {
+    bindStudent: async () => { throw { statusCode: 500, message: "SQL 语句内部细节" } }
+  })
+  await harness.load()
+  harness.api.onInput({ detail: { value: "Server_500" } })
+  await harness.api.submitCode(harness.api.inviteCode.value)
+  const html = await harness.render()
+
+  assert.match(html, /学号无效/)
+  assert.match(html, /请向班级老师确认孩子的学号，或重新输入。/)
+  assert.match(html, /重新输入/)
+  assert.doesNotMatch(html, /绑定失败|暂时无法绑定孩子|SQL 语句内部细节/)
+
+  const { timers } = captureFocusTimers(t)
+  harness.api.handleErrorAction()
+  assert.equal(harness.api.inviteCode.value, "")
+  assert.equal(harness.api.error.value, null)
+  assert.equal(timers.length, 1)
+  assert.equal(timers[0].delay, 150)
+  harness.unload()
+})
+
 test("网络错误使用 B 文案；重试保留输入并重新提交", async (t) => {
   let attempts = 0
   const harness = createBindHarness(t, {

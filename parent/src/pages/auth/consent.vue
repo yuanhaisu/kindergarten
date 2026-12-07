@@ -38,7 +38,7 @@ let successTimer = null
 const missingCount = computed(() => checks.value.filter((checked) => !checked).length)
 const locked = computed(() => loading.value || submitting.value || succeeded.value)
 const canSubmit = computed(() =>
-  !locked.value && !terminal.value && missingCount.value === 0 && Boolean(status.value.policy_version)
+  !locked.value && !loadFailed.value && !terminal.value && missingCount.value === 0 && Boolean(status.value.policy_version)
 )
 const gateNote = computed(() => {
   if (succeeded.value) return "已记录你的同意，正在继续…"
@@ -224,8 +224,8 @@ onUnload(() => {
         </template>
       </DnaCard>
 
-      <view v-if="!loading && !loadFailed" class="actions">
-        <view v-if="error" class="error" role="alert">{{ error }}</view>
+      <view v-if="!loading" class="actions">
+        <view v-if="error && !loadFailed" class="error" role="alert">{{ error }}</view>
         <DnaButton
           class="submit-button"
           type="primary"
@@ -237,7 +237,7 @@ onUnload(() => {
         >
           {{ succeeded ? "已记录你的同意，正在继续…" : submitting ? "提交中..." : "同意并继续" }}
         </DnaButton>
-        <text class="gate-note" role="status" aria-live="polite">{{ gateNote }}</text>
+        <text v-if="!loadFailed" class="gate-note" role="status" aria-live="polite">{{ gateNote }}</text>
         <DnaButton class="decline-button" type="ghost" size="md" pill :disabled="locked" @click="decline">
           暂不同意
         </DnaButton>

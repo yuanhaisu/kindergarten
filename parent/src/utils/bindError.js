@@ -62,11 +62,11 @@ export function toBindError(err) {
   }
 
   return {
-    kind: "server",
-    title: "绑定失败",
-    body: "暂时无法绑定孩子，请稍后重试。",
-    action: "重试",
-    refill: false,
+    kind: "invalid",
+    title: "学号无效",
+    body: "请向班级老师确认孩子的学号，或重新输入。",
+    action: "重新输入",
+    refill: true,
     switchChild: false
   }
 }

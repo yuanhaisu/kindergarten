@@ -417,6 +417,39 @@ test("读取失败显示重试，重试成功后恢复表单", async (t) => {
   assert.equal(harness.api.canSubmit.value, false)
 })
 
+test("读取失败保留暂不同意出口，提交禁用且退出只导航一次", async (t) => {
+  const pending = deferred()
+  const harness = createConsentHarness(t, {
+    getConsentStatus: async () => { throw { statusCode: 500, message: "读取失败" } },
+    logout: () => pending.promise,
+    storage: {
+      pending_route: "/pages/growth/detail?id=201",
+      parent_token: "token"
+    }
+  })
+  await harness.load()
+  const html = await harness.render()
+
+  assert.equal(harness.api.loadFailed.value, true)
+  assert.equal(harness.api.canSubmit.value, false)
+  assert.match(html, /<button data-dna-button(?:="")? disabled[^>]*>同意并继续<\/button>/)
+  assert.match(html, /暂不同意/)
+  assert.equal((html.match(/读取失败/g) || []).length, 1)
+
+  harness.api.decline()
+  assert.equal(harness.api.declineOpen.value, true)
+  const first = harness.api.confirmDecline()
+  const second = harness.api.confirmDecline()
+  await flush()
+  assert.deepEqual(harness.calls.filter(([name]) => name === "logout"), [["logout"]])
+
+  pending.resolve({ data: { ok: true } })
+  await Promise.all([first, second])
+  assert.equal(harness.calls.filter(([name]) => name === "clearAuth").length, 1)
+  assert.deepEqual(harness.navigations, [["reLaunch", { url: "/pages/auth/login" }]])
+  assert.equal(harness.storage.has("pending_route"), false)
+})
+
 test("暂不同意使用底部抽屉；返回关闭；退出失败仍清登录态与待回跳", async (t) => {
   const warnings = []
   t.mock.method(console, "warn", (...args) => { warnings.push(args) })

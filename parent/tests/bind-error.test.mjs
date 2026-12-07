@@ -67,13 +67,18 @@ test("403/40302 映射到首页手机号门禁，不暴露权限内部信息", (
   }
 })
 
-test("通用服务错误使用稳定兜底文案，保留输入并允许重试", () => {
-  assert.deepEqual(toBindError({ code: 50000, message: "SQL 语句内部细节" }), {
-    kind: "server",
-    title: "绑定失败",
-    body: "暂时无法绑定孩子，请稍后重试。",
-    action: "重试",
-    refill: false,
-    switchChild: false
-  })
+test("通用服务错误与 422 一致，返回学号无效和重新输入动作", () => {
+  for (const err of [
+    { code: 50000, message: "SQL 语句内部细节" },
+    { statusCode: 500, message: "服务端内部细节" }
+  ]) {
+    assert.deepEqual(toBindError(err), {
+      kind: "invalid",
+      title: "学号无效",
+      body: "请向班级老师确认孩子的学号，或重新输入。",
+      action: "重新输入",
+      refill: true,
+      switchChild: false
+    })
+  }
 })

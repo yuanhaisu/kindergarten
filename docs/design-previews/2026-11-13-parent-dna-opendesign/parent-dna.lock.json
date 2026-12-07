@@ -55,9 +55,9 @@
       "status": "accepted",
       "designSha": "192266dfc53e1e49880031b889e21b291e0b5004346012979a88ff531cca76b7",
       "codeSha256": "9e1a06bb7bb00b04a831191e02e9e7fda0337e171d2947a364ae3b7f9b3fb2b3",
-      "depsSha": "b089eddb2ed511484519ac648d0720e6940873ca358261ee466e7bbe22a7d845",
+      "depsSha": "991fb484c8320acd054f8bdc43957f6af6d55a135e24622be0184b1883ce47e8",
       "reviewedAt": "2026-12-07",
-      "reason": "PR #287 review fix; runtime PASS for 40302 no-loop and bind entry gate"
+      "reason": "PR #287 final P2 cleanup r4; fresh supervisor PASS: consent load-failure exit and bind generic-error copy runtime verified"
     },
     "04-consent": {
       "slug": "04-consent",
@@ -69,10 +69,10 @@
       "wave": 3,
       "status": "accepted",
       "designSha": "19e743acda208bf276a1d71b95d14d4a5e58c43bd016028221df9c3aad5f24c0",
-      "codeSha256": "d4143e7cc192ba9dc8d41f199ae1bb2c9656aa9ea2a872e3c30ea5c2d086a0ff",
-      "depsSha": "bc284bffb9b79e49d562765a0eaf7339a1b8065bafe833621031612ff5d54c85",
+      "codeSha256": "6b8a2165eff22d123d3bff23a9162e1501e843e8b7915c35b4ed5cdae890353b",
+      "depsSha": "d365b0b8c365f8b711bfbbc08afba2e6c8b23db66eceeab2cfb423cb608c5792",
       "reviewedAt": "2026-12-07",
-      "reason": "Wave 3 consent B migration; runtime PASS after single-owner 40301 and terminal submit fixes"
+      "reason": "PR #287 final P2 cleanup r4; fresh supervisor PASS: consent load-failure exit and bind generic-error copy runtime verified"
     },
     "05-policy": {
       "slug": "05-policy",
