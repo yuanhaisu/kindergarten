@@ -29,12 +29,14 @@ const successStudent = ref(null)
 const error = ref(null)
 const focusInvite = ref(false)
 const focused = ref(false)
+const entryReady = ref(false)
+const checkingEntry = ref(false)
 
 let unloaded = false
 let refillFocusTimer = null
 
 const codeLength = computed(() => Array.from(inviteCode.value).length)
-const locked = computed(() => loading.value || Boolean(successStudent.value))
+const locked = computed(() => !entryReady.value || loading.value || Boolean(successStudent.value))
 const canSubmit = computed(() => !locked.value && normalizeCode(inviteCode.value).length > 0)
 const showCtaHint = computed(() => !locked.value && codeLength.value === 0)
 
@@ -140,7 +142,12 @@ function refill() {
 }
 
 function handleErrorAction() {
-  if (!error.value || locked.value) return
+  if (!error.value) return
+  if (!entryReady.value) {
+    prepareEntry()
+    return
+  }
+  if (locked.value) return
   if (error.value.kind === "phone-required") {
     takePendingRoute()
     uni.switchTab({ url: "/pages/index/index" })
@@ -161,14 +168,31 @@ function goSwitchChild() {
   uni.switchTab({ url: "/pages/profile/index" })
 }
 
-onLoad(async () => {
-  await ensureLogin()
-  if (!(await ensureConsent())) return
-  if (!hasParentRole(getUser())) {
-    takePendingRoute()
-    uni.switchTab({ url: "/pages/index/index" })
+async function prepareEntry() {
+  if (checkingEntry.value || unloaded) return
+  checkingEntry.value = true
+  clearError()
+  try {
+    await ensureLogin()
+    if (unloaded) return
+    if (!(await ensureConsent())) return
+    if (unloaded) return
+    if (!hasParentRole(getUser())) {
+      takePendingRoute()
+      uni.switchTab({ url: "/pages/index/index" })
+      return
+    }
+    entryReady.value = true
+  } catch (err) {
+    if (unloaded) return
+    console.warn("[parent-bind] entry gate failed:", err?.message || err)
+    error.value = toBindError(err)
+  } finally {
+    if (!unloaded) checkingEntry.value = false
   }
-})
+}
+
+onLoad(() => prepareEntry())
 
 onUnload(() => {
   unloaded = true
@@ -256,7 +280,7 @@ onUnload(() => {
               size="lg"
               pill
               :disabled="!canSubmit"
-              :aria-busy="loading"
+              :aria-busy="loading || !entryReady"
               @click="handleSubmit"
             >
               <text>{{ loading ? "绑定中..." : "绑定孩子" }}</text>

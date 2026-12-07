@@ -268,7 +268,13 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
               return
             }
             recoverSession(token).then(
-              () => request({ url, method, data, header, auth, silent }, true).then(resolve, reject),
+              () => {
+                // logout 必须吊销轮换后的会话；重放时不能沿用调用前捕获的旧 refresh。
+                const replayData = auth && url === "/auth/logout"
+                  ? { ...(data || {}), refresh_token: getRefreshToken() }
+                  : data
+                return request({ url, method, data: replayData, header, auth, silent }, true).then(resolve, reject)
+              },
               reject
             )
             return

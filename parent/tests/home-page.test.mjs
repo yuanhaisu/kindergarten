@@ -10,6 +10,7 @@ import { renderToString } from "@vue/server-renderer"
 import * as time from "../src/utils/time.js"
 import { hasParentRole, routeAfterPhoneBind } from "../src/utils/onboarding.mjs"
 import { toPhoneBindError } from "../src/utils/authErrors.mjs"
+import { toBindError } from "../src/utils/bindError.js"
 import { parseSceneTaskId } from "../src/utils/scene.mjs"
 
 const vueBindings = Object.fromEntries(
@@ -37,6 +38,21 @@ for (const specifier of templateImport?.[1].split(",") || []) {
   if (imported) templateBindings[local || imported] = vueBindings[imported]
 }
 const compiledTemplate = templateSource
+  .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+  .replace("export function render", "return function render")
+
+const BIND_PAGE_FILE = join(HERE, "../src/pages/auth/bind.vue")
+const { descriptor: bindDescriptor } = parse(readFileSync(BIND_PAGE_FILE, "utf8"), { filename: BIND_PAGE_FILE })
+const compiledBindScript = compileScript(bindDescriptor, { id: "parent-bind-home-flow-test" })
+const compiledBindPage = compiledBindScript.content
+  .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+  .replace("export default", "return")
+const compiledBindTemplate = compileTemplate({
+  source: bindDescriptor.template.content,
+  filename: BIND_PAGE_FILE,
+  id: "parent-bind-home-flow-test",
+  compilerOptions: { bindingMetadata: compiledBindScript.bindings }
+}).code
   .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
   .replace("export function render", "return function render")
 
@@ -367,6 +383,83 @@ test("绑定门禁区分未绑手机与已绑手机未绑孩子，且不渲染�
     "navigate",
     { url: "/pages/auth/bind" }
   ])
+})
+
+test("首页按 40302 错误码显示手机号门禁，陈旧家长缓存不再误判为缺孩子", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  for (const message of ["账号未绑定，请先完成绑定", "服务端未返回本地化文案"]) {
+    const harness = createHomeHarness(t, {
+      fetchers: {
+        fetchParentHomeOverview: async () => {
+          throw { code: 40302, message }
+        }
+      }
+    })
+    await harness.load()
+    const html = await harness.render()
+
+    assert.equal(harness.api.needBindPhone.value, true)
+    assert.equal(harness.api.needBindChild.value, false)
+    assert.match(html, /绑定手机号以查看孩子信息/)
+    assert.match(html, /微信手机号一键授权/)
+    assert.doesNotMatch(html, /去绑定孩子|绑定孩子以查看在园信息/)
+  }
+})
+
+test("绑定页 40302 回首页后显示手机号门禁，不形成再次绑孩子的循环", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const cachedUser = { id: 9, nickname: "李静", roles: [{ role: "parent", kindergarten_id: 4 }] }
+  const home = createHomeHarness(t, {
+    cachedUser,
+    fetchers: {
+      getUser: () => cachedUser,
+      fetchParentHomeOverview: async () => {
+        throw { code: 40302, message: "账号未绑定，请先完成绑定" }
+      }
+    }
+  })
+  let loadBind
+  const bindCalls = []
+  const bindings = {
+    ...vueBindings,
+    onLoad(handler) { loadBind = handler },
+    onUnload() {},
+    DnaPage,
+    DnaCard,
+    DnaButton,
+    ensureLogin: async () => true,
+    ensureConsent: async () => true,
+    getUser: () => cachedUser,
+    takePendingRoute: () => { bindCalls.push("takePendingRoute"); return "" },
+    hasParentRole,
+    bindStudent: async () => {
+      bindCalls.push("bindStudent")
+      throw { code: 40302, message: "账号未绑定，请先完成绑定" }
+    },
+    toBindError
+  }
+  const bindComponent = new Function(...Object.keys(bindings), compiledBindPage)(...Object.values(bindings))
+  const bindApi = bindComponent.setup({}, { expose() {} })
+  const renderBindTemplate = new Function(...Object.keys(templateBindings), compiledBindTemplate)(...Object.values(templateBindings))
+  const renderBind = async () => renderToString(vue.createSSRApp({
+    setup() { return bindApi },
+    render: renderBindTemplate
+  }))
+
+  await loadBind()
+  bindApi.onInput({ detail: { value: "AbC_303" } })
+  await bindApi.submitCode(bindApi.inviteCode.value)
+  assert.match(await renderBind(), /去首页绑定手机号/)
+  bindApi.handleErrorAction()
+  assert.deepEqual(home.navigations, [["switchTab", { url: "/pages/index/index" }]])
+
+  await home.show()
+  const homeHtml = await home.render()
+  assert.match(homeHtml, /绑定手机号以查看孩子信息/)
+  assert.match(homeHtml, /微信手机号一键授权/)
+  assert.doesNotMatch(homeHtml, /去绑定孩子|绑定孩子以查看在园信息/)
+  assert.equal(home.navigations.some(([kind, options]) => kind === "navigate" && options.url === "/pages/auth/bind"), false)
+  assert.deepEqual(bindCalls, ["bindStudent", "takePendingRoute"])
 })
 
 test("scene=t 深链进入 C5 任务详情，四个快捷入口与 tab 页使用正确导航语义", async (t) => {

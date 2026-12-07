@@ -239,9 +239,15 @@ async function loadHome(options) {
   } catch (err) {
     if (seq !== loadSeq) return
     const msg = err?.message || ""
+    const code = Number(err?.code ?? err?.statusCode)
     // 不把原始错误直接丢给家长；同时保留 console 线索，失败不是静默的。
     console.warn("[parent-home] load failed:", msg || err)
-    if (msg.includes("未绑定") || msg.includes("孩子信息") || msg.includes("联系管理员")) {
+    if (code === 40302) {
+      // 服务端角色为空才是待绑定手机号的权威信号；本地 parent 缓存可能已陈旧。
+      needBindPhone.value = true
+      needBindChild.value = false
+      loadError.value = ""
+    } else if (msg.includes("未绑定") || msg.includes("孩子信息") || msg.includes("联系管理员")) {
       // 手机号已绑定（已有 parent 角色）但还没有孩子：展示「去绑孩子」，
       // 不能复用手机号卡，否则从 03 返回会再次要求授权手机号。
       if (hasParentRole(getUser())) {

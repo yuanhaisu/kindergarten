@@ -253,6 +253,98 @@ test("未同意优先于角色判断，roles=[] 也不会清除待回跳或发�
   assert.equal(harness.calls.some(([name]) => name === "bindStudent"), false)
 })
 
+test("登录与同意门禁未完成时锁定输入、提交和扫码， roles=[] 澄清后仍不发绑定请求", async (t) => {
+  const consent = deferred()
+  const harness = createBindHarness(t, {
+    user: { roles: [] },
+    storage: { pending_route: "/pages/growth/detail?id=304" },
+    ensureConsent: () => consent.promise
+  })
+  const loading = harness.load()
+  await flush()
+
+  assert.equal(harness.api.locked.value, true)
+  harness.api.onInput({ detail: { value: "Too_Early-1" } })
+  await harness.api.submitCode("Too_Early-1")
+  harness.api.handleScan()
+  const pendingHtml = await harness.render()
+  assert.equal(harness.api.inviteCode.value, "")
+  assert.equal(harness.calls.some(([name]) => name === "bindStudent"), false)
+  assert.equal(harness.scans.length, 0)
+  assert.match(pendingHtml, /<input[^>]*disabled/)
+  assert.equal((pendingHtml.match(/data-dna-button\b[^>]*\bdisabled\b/g) || []).length, 2, pendingHtml)
+
+  consent.resolve(true)
+  await loading
+  assert.equal(harness.api.entryReady.value, false)
+  assert.equal(harness.api.locked.value, true)
+  assert.equal(harness.storage.has("pending_route"), false)
+  assert.deepEqual(harness.navigations, [["switchTab", { url: "/pages/index/index" }]])
+  assert.equal(harness.calls.some(([name]) => name === "bindStudent"), false)
+  assert.equal(harness.scans.length, 0)
+})
+
+test("家长入口等待登录和同意依次完成后才开放提交与扫码", async (t) => {
+  const login = deferred()
+  const consent = deferred()
+  const harness = createBindHarness(t, {
+    ensureLogin: () => login.promise,
+    ensureConsent: () => consent.promise
+  })
+  const loading = harness.load()
+  await flush()
+  harness.api.onInput({ detail: { value: "Wait_Login" } })
+  harness.api.handleScan()
+  assert.equal(harness.api.inviteCode.value, "")
+  assert.equal(harness.scans.length, 0)
+
+  login.resolve(true)
+  await flush()
+  assert.equal(harness.calls.filter(([name]) => name === "ensureConsent").length, 1)
+  await harness.api.submitCode("Wait_Consent")
+  assert.equal(harness.calls.some(([name]) => name === "bindStudent"), false)
+
+  consent.resolve(true)
+  await loading
+  assert.equal(harness.api.entryReady.value, true)
+  assert.equal(harness.api.locked.value, false)
+  harness.api.onInput({ detail: { value: "Ready_1" } })
+  assert.equal(harness.api.canSubmit.value, true)
+  harness.api.handleScan()
+  assert.equal(harness.scans.length, 1)
+  harness.unload()
+})
+
+test("入口登录失败保持表单锁定并显示可重试错误，重试门禁成功后开放", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let attempts = 0
+  const harness = createBindHarness(t, {
+    ensureLogin: async () => {
+      attempts += 1
+      if (attempts === 1) throw { message: "网络异常" }
+      return true
+    }
+  })
+  await harness.load()
+
+  assert.equal(harness.api.entryReady.value, false)
+  assert.equal(harness.api.locked.value, true)
+  assert.equal(harness.api.error.value?.kind, "network")
+  assert.match(await harness.render(), /网络不稳定/)
+  await harness.api.submitCode("Retry_Gate")
+  harness.api.handleScan()
+  assert.equal(harness.calls.some(([name]) => name === "bindStudent"), false)
+  assert.equal(harness.scans.length, 0)
+
+  harness.api.handleErrorAction()
+  await flush()
+  assert.equal(attempts, 2)
+  assert.equal(harness.api.entryReady.value, true)
+  assert.equal(harness.api.locked.value, false)
+  assert.equal(harness.api.error.value, null)
+  harness.unload()
+})
+
 test("手输与扫码共用首尾 trim 和正则，不删内部空格、不改大小写、不截断", async (t) => {
   const harness = createBindHarness(t)
   await harness.load()
