@@ -480,8 +480,10 @@ test("首页 40300 遇到非空孩子列表或异常时只显示通用错误", a
       fetchStudents: async () => { throw new Error("network") }
     },
     {
-      name: "unexpected",
-      fetchStudents: async () => { throw { code: 50000, message: "server error", data: null } }
+      name: "repository-500-envelope",
+      fetchStudents: async () => {
+        throw { code: 50000, message: "获取孩子信息失败", data: null }
+      }
     }
   ]
   for (const item of cases) {
@@ -505,7 +507,8 @@ test("首页 40300 遇到非空孩子列表或异常时只显示通用错误", a
     assert.equal(harness.calls.filter(([name]) => name === "students").length, 1, item.name)
     assert.match(html, /dna-state is-error/)
     assert.match(html, /首页数据加载失败/)
-    assert.doesNotMatch(html, /bind-card|微信手机号一键授权|去绑定孩子/)
+    assert.match(html, /重试/)
+    assert.doesNotMatch(html, /bind-card|微信手机号一键授权|去绑定孩子|获取孩子信息失败/)
   }
 })
 

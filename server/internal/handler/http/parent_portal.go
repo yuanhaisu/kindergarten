@@ -1319,7 +1319,11 @@ func (h *Handler) ParentListStudents(c *gin.Context) {
 		c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c), nil,
 	)
 	if err != nil {
-		response.ErrForbidden(c, "未绑定家长身份,请联系管理员")
+		if errors.Is(err, service.ErrParentContext) {
+			response.ErrForbidden(c, "未绑定家长身份,请联系管理员")
+		} else {
+			response.ErrInternal(c, "获取孩子信息失败")
+		}
 		return
 	}
 	out := make([]gin.H, 0, len(pc.Students))

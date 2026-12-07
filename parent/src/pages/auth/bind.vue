@@ -13,7 +13,7 @@ import DnaCard from "@/dna/DnaCard.vue"
 import DnaButton from "@/dna/DnaButton.vue"
 import { bindStudent } from "@/api/parent-student"
 import { toBindError } from "@/utils/bindError"
-import { ensureConsent, ensureLogin } from "@/utils/login"
+import { ensureConsent, ensureLogin, toLoginError } from "@/utils/login"
 import { getUser } from "@/utils/auth"
 import { takePendingRoute } from "@/utils/pendingRoute"
 import { hasParentRole } from "@/utils/onboarding.mjs"
@@ -54,6 +54,21 @@ function clearError() {
 
 function showInvalidError() {
   error.value = toBindError({ code: 422 })
+}
+
+function toEntryGateError(err) {
+  // 入口失败尚未进入学号流程，不能套用 toBindError 的默认「学号无效」。
+  const networkError = toBindError(err)
+  if (networkError.kind === "network") return networkError
+  const loginError = toLoginError(err)
+  return {
+    kind: "entry",
+    title: loginError.title,
+    body: loginError.detail,
+    action: "重试",
+    refill: false,
+    switchChild: false
+  }
 }
 
 function onInput(e) {
@@ -186,7 +201,7 @@ async function prepareEntry() {
   } catch (err) {
     if (unloaded) return
     console.warn("[parent-bind] entry gate failed:", err?.message || err)
-    error.value = toBindError(err)
+    error.value = toEntryGateError(err)
   } finally {
     if (!unloaded) checkingEntry.value = false
   }

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -154,4 +155,41 @@ func TestParentListStudents_ZeroChildrenReturnsEmptyEnvelope(t *testing.T) {
 	assert.JSONEq(t,
 		`{"code":0,"message":"success","data":{"list":[]}}`,
 		w.Body.String())
+}
+
+func TestParentListStudents_RepositoryQueryErrorsReturnActualEnvelope(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup func(*testing.T, sqlmock.Sqlmock)
+	}{
+		{
+			name: "parent role query",
+			setup: func(t *testing.T, mock sqlmock.Sqlmock) {
+				mock.ExpectQuery(regexp.QuoteMeta("SELECT * FROM `user_roles`")).
+					WithArgs(int64(parentEnvelopeUserID), "parent", int64(parentEnvelopeKindergartenID), 1).
+					WillReturnError(errors.New("role query failed"))
+			},
+		},
+		{
+			name: "children query",
+			setup: func(t *testing.T, mock sqlmock.Sqlmock) {
+				expectParentEnvelopeRole(t, mock, true)
+				mock.ExpectQuery(regexp.QuoteMeta("SELECT `student_parents`.`id`")).
+					WithArgs(int64(parentEnvelopeKindergartenID), int64(parentEnvelopeUserID)).
+					WillReturnError(errors.New("children query failed"))
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, mock := newParentEnvelopeTestHandler(t)
+			tc.setup(t, mock)
+
+			w := performParentEnvelopeRequest(r, http.MethodGet, "/parent/students", "")
+
+			require.Equal(t, http.StatusInternalServerError, w.Code)
+			assert.JSONEq(t,
+				`{"code":50000,"message":"获取孩子信息失败","data":null}`,
+				w.Body.String())
+		})
+	}
 }

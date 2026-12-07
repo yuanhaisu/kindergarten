@@ -54,10 +54,10 @@
       "wave": 3,
       "status": "accepted",
       "designSha": "192266dfc53e1e49880031b889e21b291e0b5004346012979a88ff531cca76b7",
-      "codeSha256": "ef2cd7ce3efb7491ba39da4b144faa07cbabf942246b21a2c03f94b41bcded34",
-      "depsSha": "a0956aebdbafd1a6d5d335a3b68d79019e43157a0d8d28f1f066a5a2223605f4",
+      "codeSha256": "1907929addf772ce822d18d4fa63f2f33968ad74f17eb44380dbbf876d5eb126",
+      "depsSha": "168a75d8ec7069a0077f6d63b9c9c8b1c1cf266f76dd5ce6420d0b6f7b271355",
       "reviewedAt": "2026-12-07",
-      "reason": "PR #287 r5: stale-parent 40300 recovery and spacing token; fresh supervisor runtime PASS"
+      "reason": "PR #287 r7: bind entry-login error copy and retry; fresh supervisor runtime PASS"
     },
     "04-consent": {
       "slug": "04-consent",

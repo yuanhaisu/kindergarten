@@ -823,7 +823,7 @@
       },
       "contracts": {
         "backend/api/api-common.md": "44784ee67dccd083930ccfc2cf6f05b66821ee7c39b8975ac02bdcad9dd476bc",
-        "backend/api/api-parent/09-student.md": "b875f38c84f4059c8aeda605ef6d269950de3edbd8ad7413c6d00acdb9f0391f"
+        "backend/api/api-parent/09-student.md": "68d4c38a86360e8c4347e2b5fc3bcb8505d90661e75684a7be319255b78b40de"
       },
       "states": [
         "default",
@@ -835,7 +835,7 @@
         "network"
       ],
       "reviewedAt": "2026-12-07",
-      "reason": "PR #287 r5: distinguish pending-token 40302 from stale-parent-role 40300 recovery; supervisor runtime PASS"
+      "reason": "PR #287 r7: bind entry-login errors and students error contract; supervisor runtime PASS"
     },
     "parent/04-consent": {
       "scope": "v1",
@@ -963,15 +963,15 @@
         "hash": "b15190be15d4d984ad04ad0acf73c855286e653f2ad1133ca4bca138c2217594"
       },
       "contracts": {
-        "backend/api/api-parent/09-student.md": "b875f38c84f4059c8aeda605ef6d269950de3edbd8ad7413c6d00acdb9f0391f"
+        "backend/api/api-parent/09-student.md": "68d4c38a86360e8c4347e2b5fc3bcb8505d90661e75684a7be319255b78b40de"
       },
       "states": [
         "default",
         "edit-sheet",
         "saved"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "契约 09-student.md 绑定接口与空列表语义更新"
+      "reviewedAt": "2026-12-07",
+      "reason": "PR #287 r7: GET /parent/students repository failure now 50000; supervisor runtime PASS"
     },
     "parent/29-settings": {
       "scope": "v1",
@@ -1050,7 +1050,7 @@
       "contracts": {
         "backend/api/api-common.md": "44784ee67dccd083930ccfc2cf6f05b66821ee7c39b8975ac02bdcad9dd476bc",
         "backend/api/api-parent/01-home.md": "6bff6ba86d64077db30620c9afe8628ddc2bcf5e5f95ac71a8a7a6d362ff99f0",
-        "backend/api/api-parent/09-student.md": "b875f38c84f4059c8aeda605ef6d269950de3edbd8ad7413c6d00acdb9f0391f"
+        "backend/api/api-parent/09-student.md": "68d4c38a86360e8c4347e2b5fc3bcb8505d90661e75684a7be319255b78b40de"
       },
       "states": [
         "default",
@@ -1058,7 +1058,7 @@
         "about"
       ],
       "reviewedAt": "2026-12-07",
-      "reason": "api-common contract hash updated for consent source; no page behavior change"
+      "reason": "PR #287 r7: GET /parent/students repository failure contract refresh; supervisor runtime PASS"
     },
     "parent/32-unavailable": {
       "scope": "v1",

@@ -141,7 +141,10 @@ func (s *ParentPortalService) ResolveContextAllowEmpty(
 	ctx context.Context, userID, kindergartenID uint64, studentID *uint64,
 ) (*ParentPortalContext, error) {
 	ur, err := s.roles.FindParentInKindergarten(ctx, userID, kindergartenID)
-	if err != nil || ur == nil {
+	if err != nil {
+		return nil, err
+	}
+	if ur == nil {
 		return nil, ErrParentContext
 	}
 	spRows, err := s.parents.ListStudentParentsForUsersInKindergarten(ctx, kindergartenID, []uint64{userID})

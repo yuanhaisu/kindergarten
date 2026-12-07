@@ -16,6 +16,11 @@ const vueBindings = Object.fromEntries(
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const PAGE_FILE = join(HERE, "../src/pages/auth/bind.vue")
+const LOGIN_FILE = join(HERE, "../src/utils/login.js")
+const compiledLogin = readFileSync(LOGIN_FILE, "utf8")
+  .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+  .replace(/^export /gm, "")
+const toLoginError = new Function(`${compiledLogin}\nreturn toLoginError`)()
 const source = readFileSync(PAGE_FILE, "utf8")
 const { descriptor } = parse(source, { filename: PAGE_FILE })
 const compiledScript = compileScript(descriptor, { id: "parent-bind-page-test" })
@@ -151,7 +156,8 @@ function createBindHarness(t, overrides = {}) {
     takePendingRoute,
     hasParentRole,
     bindStudent,
-    toBindError
+    toBindError,
+    toLoginError
   }
   const component = new Function(...Object.keys(bindings), compiledPage)(...Object.values(bindings))
   const api = component.setup({}, { expose() {} })
@@ -346,6 +352,53 @@ test("入口登录失败保持表单锁定并显示可重试错误，重试门�
   assert.equal(harness.api.error.value, null)
   harness.unload()
 })
+
+for (const item of [
+  { name: "微信 40002 登录失败", error: { code: 40002, message: "invalid credential" } },
+  { name: "uni.login 取消", error: { errMsg: "login:fail cancel" } }
+]) {
+  test(`入口${item.name}显示登录重试而非学号错误，动作只重试入口门禁`, async (t) => {
+    t.mock.method(console, "warn", () => {})
+    let attempts = 0
+    const harness = createBindHarness(t, {
+      ensureLogin: async () => {
+        attempts += 1
+        if (attempts === 1) throw item.error
+        return true
+      }
+    })
+    await harness.load()
+
+    assert.equal(harness.api.entryReady.value, false)
+    assert.equal(harness.api.locked.value, true)
+    assert.deepEqual(harness.api.error.value, {
+      kind: "entry",
+      title: "微信登录失败",
+      body: "请稍后重试",
+      action: "重试",
+      refill: false,
+      switchChild: false
+    })
+    const failedHtml = await harness.render()
+    assert.match(failedHtml, /微信登录失败/)
+    assert.match(failedHtml, /重试/)
+    assert.doesNotMatch(failedHtml, /学号无效|重新输入/)
+
+    await harness.api.submitCode("Must_Not_Bind")
+    harness.api.handleScan()
+    assert.equal(harness.calls.some(([name]) => name === "bindStudent"), false)
+    assert.equal(harness.scans.length, 0)
+
+    harness.api.handleErrorAction()
+    await flush()
+    assert.equal(attempts, 2)
+    assert.equal(harness.calls.filter(([name]) => name === "ensureLogin").length, 2)
+    assert.equal(harness.calls.some(([name]) => name === "bindStudent"), false)
+    assert.equal(harness.api.entryReady.value, true)
+    assert.equal(harness.api.error.value, null)
+    harness.unload()
+  })
+}
 
 test("手输与扫码共用首尾 trim 和正则，不删内部空格、不改大小写、不截断", async (t) => {
   const harness = createBindHarness(t)
