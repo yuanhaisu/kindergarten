@@ -107,6 +107,20 @@ func TestParentBindStudent_NoParentRoleReturnsActualEnvelope(t *testing.T) {
 		w.Body.String())
 }
 
+func TestParentBindStudent_RoleQueryErrorReturnsActualEnvelope(t *testing.T) {
+	r, mock := newParentEnvelopeTestHandler(t)
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT * FROM `user_roles`")).
+		WithArgs(int64(parentEnvelopeUserID), "parent", int64(parentEnvelopeKindergartenID), 1).
+		WillReturnError(errors.New("role query failed"))
+
+	w := performParentEnvelopeRequest(r, http.MethodPost, "/parent/students/bind", `{"student_no":"ABC_123"}`)
+
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+	assert.JSONEq(t,
+		`{"code":50000,"message":"绑定学生失败","data":null}`,
+		w.Body.String())
+}
+
 func TestParentHomeOverview_NoParentRoleReturnsActualEnvelope(t *testing.T) {
 	r, mock := newParentEnvelopeTestHandler(t)
 	expectParentEnvelopeRole(t, mock, false)

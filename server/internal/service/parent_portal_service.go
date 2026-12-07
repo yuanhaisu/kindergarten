@@ -199,7 +199,10 @@ func (s *ParentPortalService) ResolveContextAllowEmpty(
 // 绑定的家长账号可能还没有孩子，此时必须允许调用 /parent/students/bind 加绑。
 func (s *ParentPortalService) ResolveBindContext(ctx context.Context, userID, kindergartenID uint64) (*ParentPortalContext, error) {
 	ur, err := s.roles.FindParentInKindergarten(ctx, userID, kindergartenID)
-	if err != nil || ur == nil {
+	if err != nil {
+		return nil, err
+	}
+	if ur == nil {
 		return nil, ErrParentContext
 	}
 	return &ParentPortalContext{UserID: userID, KindergartenID: kindergartenID}, nil
