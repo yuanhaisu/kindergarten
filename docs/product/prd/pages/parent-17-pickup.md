@@ -6,26 +6,27 @@
 
 ## 1. 页面定位
 
-家长接送 tab（第 3 个）。首屏回答：孩子今天到园/接走了吗、今天谁来接、接送码是否有效；并可进入接送码或接送管理。v1 不做授权审批（家长侧只提交，园所审核）。
+家长接送 tab（第 3 个）。首屏回答：孩子今天到园/接走了吗、今天谁来接、下一步该做什么；并可进入接送码或接送管理。v1 不做授权审批（家长侧只提交，园所审核）。历史流水已移到 19 接送管理页，今日页不再承载历史列表。
 
 ## 2. 入口与出口
 
 | 类型 | 来源 / 目标 | 参数 | 说明 |
 |---|---|---|---|
 | 入口 | 底部 tab「接送」 | — | 01/11/31 均可进入 |
-| 出口 | 今日接送码卡 / 全屏出示 | — | → `18-pickup-qrcode` |
+| 出口 | 今日行动卡「出示接送码」 | — | → `18-pickup-qrcode` |
 | 出口 | 接送管理 | — | → `19-pickup-authorized` |
 | 出口 | 已接走「看看今天的成长记录」 | — | → `12-growth-detail?id=<record>` |
-| 出口 | 更换 / 去指定 | — | 本页 designate sheet |
+| 出口 | 更换 / 指定今日接走人 | — | 本页 designate sheet |
 | 出口 | 底部 tab | — | → 01/11/31 |
 
 ## 3. 布局
 
-- 状态栏 `10:20`；页头孩子标识 + 标题「接送」+ 日期。
+- 状态栏 `10:20`；页头孩子标识 + 标题「接送」。
 - 今日状态卡：`在园中 / 未入园 / 已接走` + 说明；送入/接走两行（时间、接送人、核验状态）。
-- 今天谁来接：姓名 + 关系 + `已通过`；「更换」；未指定时「去指定」。
-- 今日接送码卡：`有效` +「全屏出示」+「当日有效 · 请勿转发给他人」；已接走时「已失效」。
-- 接送管理入口：`可接送人 · 历史记录`。
+- 今天谁来接：姓名 + 关系 + `已通过`；已指定时提供次级「更换」。
+- 今日行动卡：每个状态只保留一个主行动——未指定「指定今日接走人」、已指定「出示接送码」、已接走「看看今天的成长记录」。
+- 已指定时展示凭证摘要（接走人 + 关系/审核状态 + 当日有效说明），不展示伪造二维码图标；真实二维码在 18 页本地渲染。
+- 接送管理入口：`可接送人 · 历史记录` → 19。
 - 底部导航：首页/成长/接送/我的，接送当前。
 - 指定 sheet：`选择今天接走的人` + 已通过授权人列表；无授权人时空态。
 - 未指定/无授权：隐藏姓名，显示「还没指定今天接走人」/「还没有可接送人」。
@@ -42,6 +43,7 @@
 | 指定 | 关系/状态 | `爸爸 · 已通过` | `relation` + `review_status_label` | 已有 |
 | 指定 | 未指定 | `还没指定今天接走人` | `designated=false` | 已有 |
 | 接送码 | 状态 | `有效` / `已失效` | `qrcode.state`（`active`/`verified`/`auth_invalid`/`not_designated`） | 已有 |
+| 接送码 | 首页表现 | 接走人凭证摘要 +「出示接送码」 | `designation.person` + `qrcode.state` | 已有 |
 | 接送码 | 有效期 | `当日有效，核验后失效` | `expire_at` | 已有 |
 | 管理 | 入口 | `可接送人 · 历史记录` | 19 | 已有 |
 
@@ -50,10 +52,10 @@
 | 状态 | 深链 | 表现 | 证据 |
 |---|---|---|---|
 | 默认（在园中） | `index.html` | 07:52 送入；17:00 后可接；王磊指定；码有效 | `evidence/parent-17-pickup/default.json` |
-| 未入园 | `?state=away` | `未入园`；送入等待；接走 17:00 后 | `away.json` |
+| 未入园 | `?state=away` | `未入园`；送入等待；接走 17:00 后；允许提前指定/更换接走人，已指定时可取码 | `away.json` |
 | 已接走 | `?state=done` | `已接走`；17:12 妈妈；码失效；成长记录入口 | `done.json` |
 | 指定抽屉 | `?state=picker` | 打开选择今天接走的人；李静/王磊/陈秀兰 | `picker.json` |
-| 未指定 | `?state=undesignated` | 隐藏姓名；「去指定」 | `undesignated.json` |
+| 未指定 | `?state=undesignated` | 隐藏姓名；唯一主行动「指定今日接走人」 | `undesignated.json` |
 | 无授权人 | `?state=no-auth` | 抽屉空态；无已通过授权人 | `no-auth.json` |
 
 > `state=picker|undesignated|no-auth` 是指定抽屉的评审态；到园状态只认 default/away/done。
@@ -62,9 +64,10 @@
 
 | 动作 | 结果 | 目标 / 参数 |
 |---|---|---|
-| 点「更换」/「去指定」 | 打开指定 sheet | 本页 |
+| 点「更换」 | 打开指定 sheet；仅已指定时显示 | 本页 |
+| 点「指定今日接走人」/「重新指定今日接走人」 | 打开指定 sheet | 本页 |
 | 选授权人 | 指定今日接走人；覆盖旧指定；旧接送码失效 | `POST /parent/pickup/designate` |
-| 点接送码卡 / 全屏出示 | 打开接送码 | `18-pickup-qrcode` |
+| 点「出示接送码」 | 打开接送码 | `18-pickup-qrcode` |
 | 点接送管理 | 打开可接送人/历史 | `19-pickup-authorized` |
 | 点已接走成长记录 | 打开成长详情 | `12-growth-detail?id=<record>`（当天无记录时提示并停留本页） |
 | 切 tab | 01/11/31 | 底部导航 |
@@ -72,10 +75,10 @@
 ## 7. 业务规则
 
 1. **指定优先**：只有已审核通过且有效的授权人才能被指定；指定覆盖当日旧指定，并使旧接送码全部失效。
-2. **接送码前提**：必须先指定今日接走人；码当日有效、一次有效；同一接走人刷新复用同一张码，重新指定会作废旧码。
-3. **到园状态**：`在园中` / `未入园` / `已接走` 由当日**最后一条**接送记录的方向派生（`today.state`）；已接走后码失效（`qrcode.state=verified`）。
-4. **未指定/无授权**：不展示接送码，给出「去指定」或引导添加授权人。
-5. **接送管理**：授权人按孩子隔离，不是家庭级；新增/修改需园所审核。
+2. **接送码前提**：必须先指定今日接走人；码当日有效、一次有效；同一接走人刷新复用同一张码，重新指定会作废旧码。`未入园` 不阻断提前指定或取码。
+3. **到园状态**：`在园中` / `未入园` / `已接走` 由当日**最后一条**接送记录的方向派生（`today.state`）；只有 `已接走` 是终态，指定与取码不再开放，码失效（`qrcode.state=verified`）。
+4. **未指定/无授权**：不展示有效码，给出唯一主行动「指定今日接走人」或引导添加授权人。
+5. **接送管理**：授权人按孩子隔离，不是家庭级；新增/修改需园所审核；历史流水只在 19 页展示。
 6. **A 页面不出现公开/积分/星星/排行**；不出现「老师已阅」。
 
 ## 8. 接口映射与缺口
@@ -86,7 +89,7 @@
 | 指定接走人 | `POST /parent/pickup/designate` | `authorization_id` → `person,designated_at` | 已有 |
 | 今日接送状态 | `GET /parent/pickup/today?student_id` | `state,state_label,first_drop_at,last_pickup_at,in_park_minutes,pickup_deadline,timeline[]` | 已有（本切片新增） |
 | 接送码 | `GET /parent/pickup/qrcode?student_id` | `state,state_label,qr_code,student,person,expire_at` | 已有 |
-| 接送记录 | `GET /parent/pickup/records` | `type,date,time,person,status` | 部分 |
+| 接送记录 | `GET /parent/pickup/records` | `type,date,time,person,status` | 已移到 19；17 不再请求 |
 | 授权人（指定抽屉） | `GET /parent/pickup/authorized-persons?student_id&valid=1` | `name,relation,phone,review_status_label` | 已有 |
 
 **缺口**：
@@ -96,33 +99,34 @@
 - ✅ **授权人可指定筛选**：`valid=1` 仅返回 `status=1 && review_status=1 && 未过期` 的授权人，与老师端选人列表同一口径。
 - ✅ **接送码失效判定**：`qrcode.state` 四态（`not_designated`/`auth_invalid`/`active`/`verified`）替代「失效原因」推断；`verified` 表示当日已核验，不再发新码。
 - ✅ **刷新/重新指定**：同一接走人刷新复用同一张码（不轮换）；重新指定其他授权人会作废旧码。
-- ✅ **未指定/无授权**：契约返回 `state=not_designated`（200，非 4xx）；页面空态与 CTA 待 W3-2 落地。
-- ✅ **记录字段**：今日时间线以 `today.timeline[]` 为准（`id,type,type_label,method,method_label,pickup_name,pickup_relation,is_abnormal,recorded_at`）。
+- ✅ **未指定/无授权**：契约返回 `state=not_designated`（200，非 4xx）；页面空态与唯一主行动 CTA 已落地。
+- ✅ **记录字段**：今日时间线以 `today.timeline[]` 为准（`id,type,type_label,method,method_label,pickup_name,pickup_relation,is_abnormal,recorded_at`）；历史流水已移到 19 页按 `records[].date` 分组。
 - ✅ **多孩子**：首屏先拉 `GET /parent/home/overview` 落盘 `current_student`，其余请求显式带 `student_id`；拿不到当前孩子时展示错误态，不静默回退默认孩子（W3-2 落地）。
 - ✅ **成长记录入口**：overview 不提供成长记录 id，已接走后按当日 `GET /parent/growth/feed?student_id&year&month` 查当天第一条记录，进 `12-growth-detail?id=<record>`；当天没有记录时提示「今天还没有成长记录」并停留本页，不退化成成长 tab（W3-2 落地，降级口径）。
 
 ## 9. 验收标准
 
 - [ ] AC1：390×844 渲染，无横向溢出，0 console error / pageerror。
-- [ ] AC2：默认在园中：07:52 送入、17:00 后可接、王磊已通过、码有效。
-- [ ] AC3：away/done 两态文案与时间正确；done 码失效并显示成长记录入口。
-- [ ] AC4：更换/去指定打开 sheet；已通过授权人可选；选定后姓名/关系更新；旧码失效。
-- [ ] AC5：未指定/无授权不显示码；给出对应 CTA。
+- [ ] AC2：默认在园中：07:52 送入、17:00 后可接、王磊已通过、凭证摘要与「出示接送码」可见。
+- [ ] AC3：away/done 两态文案与时间正确；away 允许提前指定/取码；done 码失效并显示成长记录入口。
+- [ ] AC4：更换/指定打开 sheet；已通过授权人可选；选定后姓名/关系更新；旧码失效。
+- [ ] AC5：未指定/无授权不显示有效码；每个状态只保留一个主行动。
 - [ ] AC6：接送码 → 18；接送管理 → 19；成长记录 → `12-growth-detail?id=<record>`（当天无记录时提示并停留 17）。
-- [ ] AC7：无公开/积分/星星/排行；无「老师已阅」。
+- [ ] AC7：无公开/积分/星星/排行；无「老师已阅」；今日页无历史列表。
 - [ ] AC8：今日状态与 `GET /parent/pickup/today` 对齐：`not_arrived/in_park/picked_up` 分别渲染「未入园/在园中/已接走」；在园时长取 `in_park_minutes`；放学时刻取 `pickup_deadline`。
 - [ ] AC9：多孩子页面切换孩子后请求显式带 `student_id`；缺失时不得静默展示默认孩子数据。
+- [ ] AC10：主要可点击控件命中区至少 44px；指定 sheet 保留对话框与选中态语义。
 
 ## 10. 待决 / TBC
 
 | 编号 | 问题 | 影响 | 结论 |
 |---|---|---|---|
 | Q1 | 今日状态聚合 | 首屏 | ✅ 已收口：`GET /parent/pickup/today` |
-| Q2 | 码失效状态 | 接送码卡 | ✅ 已收口：`qrcode.state` 四态 |
+| Q2 | 码失效状态 | 今日行动卡 | ✅ 已收口：`qrcode.state` 四态 |
 | Q3 | 刷新语义 | 一次有效 | ✅ 已收口：同人刷新复用同码；重新指定作废旧码 |
 | Q4 | 授权人筛选 | 指定抽屉 | ✅ 已收口：`valid=1` |
 | Q5 | 记录字段 | 时间线 | ✅ 已收口：`today.timeline[]` |
-| Q6 | 多孩子首屏 | 数据归属 | ✅ 已收口：overview 先行落盘，再带 `student_id` 拉 today/designation/valid/records |
+| Q6 | 多孩子首屏 | 数据归属 | ✅ 已收口：overview 先行落盘，再带 `student_id` 拉 today/designation/valid；历史在 19 页独立加载 |
 
 ## 11. 证据
 

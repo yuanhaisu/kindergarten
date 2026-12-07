@@ -110,7 +110,8 @@ const DnaStateBlock = {
 }
 
 function createPickupHarness(t, overrides = {}) {
-  let sid = overrides.initialSid ?? 7
+  let sid = Object.prototype.hasOwnProperty.call(overrides, "initialSid") ? overrides.initialSid : 7
+  const syncedStudents = []
   let showHandler
   let hideHandler
   let unloadHandler
@@ -187,7 +188,10 @@ function createPickupHarness(t, overrides = {}) {
     onPullDownRefresh(handler) { pullHandler = handler },
     ensureLogin: async () => {},
     getCurrentStudentId: () => sid,
-    syncCurrentStudentFromOverview: (data) => { sid = Number(data?.current_student?.id) || sid },
+    syncCurrentStudentFromOverview: (data) => {
+      syncedStudents.push(data?.current_student?.id)
+      sid = Number(data?.current_student?.id) || sid
+    },
     syncTabBar: (index) => tabCalls.push(index),
     relationLabel,
     formatClock: time.formatClock,
@@ -215,6 +219,8 @@ function createPickupHarness(t, overrides = {}) {
     navigations,
     tabCalls,
     timerCalls,
+    syncedStudents,
+    setSid(value) { sid = value },
     render,
     load: async () => {
       await showHandler?.()
@@ -227,7 +233,7 @@ function createPickupHarness(t, overrides = {}) {
   }
 }
 
-test("接送页按 overview 先行加载，并以 B 卡片结构渲染在园、指定与记录", async (t) => {
+test("接送页按 overview 先行加载，并以 B 卡片结构渲染在园、指定与管理入口", async (t) => {
   t.mock.method(console, "warn", () => {})
   const harness = createPickupHarness(t)
 
@@ -235,12 +241,11 @@ test("接送页按 overview 先行加载，并以 B 卡片结构渲染在园、�
   await flush()
   const html = await harness.render()
 
-  assert.deepEqual(harness.calls.slice(0, 5).map(([name]) => name), [
+  assert.deepEqual(harness.calls.slice(0, 4).map(([name]) => name), [
     "overview",
     "today",
     "designation",
-    "persons",
-    "records"
+    "persons"
   ])
   for (const [, studentId] of harness.calls.filter(([name]) => name !== "overview" && name !== "stopPullDownRefresh")) {
     assert.equal(studentId, 7)
@@ -250,10 +255,15 @@ test("接送页按 overview 先行加载，并以 B 卡片结构渲染在园、�
   assert.match(html, /在园中/)
   assert.match(html, /王磊/)
   assert.match(html, /class="designate-rel">爸爸 · 已通过/)
-  assert.match(html, /今日接送码 · 到门口出示/)
-  assert.match(html, /全屏出示/)
+  assert.match(html, /接送码已就绪/)
+  assert.match(html, /出示接送码/)
+  assert.equal(html.match(/出示接送码/g)?.length, 1)
+  assert.match(html, /class="credential-summary"/)
+  assert.match(html, /今日接走人/)
+  assert.doesNotMatch(html, /icon-qr\.svg/)
   assert.match(html, /可接送人 · 历史记录/)
-  assert.match(html, /12月3日/)
+  assert.doesNotMatch(html, /12月3日/)
+  assert.doesNotMatch(html, /class="history"/)
   assert.match(html, /class="status-card"/)
   assert.match(html, /class="designate-card"/)
   assert.match(html, /class="code-card"/)
@@ -261,6 +271,23 @@ test("接送页按 overview 先行加载，并以 B 卡片结构渲染在园、�
   assert.ok(html.indexOf("status-card") < html.indexOf("designate-card"))
   assert.ok(html.indexOf("designate-card") < html.indexOf("code-card"))
   assert.ok(html.indexOf("code-card") < html.indexOf("manage-row"))
+})
+
+test("未指定时只保留一个主行动：指定今日接走人", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchDesignatedPerson: async () => ({ data: { state: "none" } })
+    }
+  })
+
+  await harness.load()
+  const html = await harness.render()
+
+  assert.equal(harness.api.primaryAction.value.kind, "designate")
+  assert.match(html, /指定今日接走人/)
+  assert.doesNotMatch(html, /去指定/)
+  assert.doesNotMatch(html, /出示接送码/)
 })
 
 test("指定人姓名与关系标签相同时不重复渲染关系", async (t) => {
@@ -297,7 +324,18 @@ test("接送页复用 Phase 0 DNA 组件与 token，不保留本地 DNA 变量�
   assert.doesNotMatch(source, /#(?:ece6d7|173220|ffffff)\b/i)
 })
 
-test("未入园状态保留等待送入与可接时间，并锁定指定与接送码", async (t) => {
+test("接送页交互控件满足 44px 命中区并保留对话框与选项语义", () => {
+  const source = readFileSync(PAGE_FILE, "utf8")
+  assert.doesNotMatch(source, /size="sm"/)
+  assert.match(source, /min-width:\s*88rpx/)
+  assert.match(source, /min-height:\s*88rpx/)
+  assert.match(source, /aria-role="dialog"/)
+  assert.match(source, /<button[\s\S]*?class="person-option"/)
+  assert.match(source, /:aria-pressed=/)
+  assert.match(source, /aria-label="打开接送管理，查看可接送人和历史记录"/)
+})
+
+test("未入园状态保留等待送入与可接时间，并允许提前指定和取码", async (t) => {
   t.mock.method(console, "warn", () => {})
   const harness = createPickupHarness(t, {
     fetchers: {
@@ -313,22 +351,22 @@ test("未入园状态保留等待送入与可接时间，并锁定指定与接�
   assert.match(html, /未入园/)
   assert.match(html, /等待送入/)
   assert.match(html, /17:00 后可接/)
-  assert.match(html, /孩子还未入园/)
-  assert.match(html, /等待入园/)
+  assert.match(html, /王磊/)
+  assert.match(html, /出示接送码/)
   assert.doesNotMatch(html, /在园中/)
-  assert.doesNotMatch(html, /全屏出示/)
-  assert.equal(harness.api.canDesignate.value, false)
-  assert.equal(harness.api.canShowCode.value, false)
+  assert.equal(harness.api.canDesignate.value, true)
+  assert.equal(harness.api.canShowCode.value, true)
+  assert.equal(harness.api.primaryAction.value.kind, "code")
 
   harness.api.goQRCode()
   harness.api.openDesignateSheet()
+  await flush()
   harness.api.handleDesignate(personsFixture[0])
 
-  assert.equal(harness.api.sheetOpen.value, false)
-  assert.equal(harness.modals.length, 0)
-  assert.equal(harness.navigations.length, 0)
-  assert.equal(harness.calls.some(([name]) => name === "designate"), false)
-  assert.ok(harness.toasts.some((toast) => /还未入园/.test(toast.title)))
+  assert.equal(harness.api.sheetOpen.value, true)
+  assert.equal(harness.modals.length, 1)
+  assert.equal(harness.navigations.length, 1)
+  assert.match(harness.navigations[0].url, /pages\/pickup\/qrcode/)
 })
 
 test("已接走状态隐藏指定与二维码，只保留失效说明和成长入口", async (t) => {
@@ -357,8 +395,9 @@ test("已接走状态隐藏指定与二维码，只保留失效说明和成长�
   assert.match(html, /9小时20分/)
   assert.match(html, /今日接送码已失效/)
   assert.match(html, /看看今天的成长记录/)
+  assert.equal(harness.api.primaryAction.value.kind, "growth")
   assert.doesNotMatch(html, /class="designate-card"/)
-  assert.doesNotMatch(html, /全屏出示/)
+  assert.doesNotMatch(html, /出示接送码/)
 })
 
 test("未知今日状态禁用接送码与指定操作，不回落成未指定", async (t) => {
@@ -376,8 +415,9 @@ test("未知今日状态禁用接送码与指定操作，不回落成未指定",
   harness.api.handleDesignate(personsFixture[0])
 
   assert.match(html, /状态暂不可用/)
-  assert.match(html, /今日接送码暂不可用/)
-  assert.doesNotMatch(html, /全屏出示/)
+  assert.match(html, /今日状态暂不可用/)
+  assert.equal(harness.api.primaryAction.value.kind, "retry-today")
+  assert.doesNotMatch(html, /出示接送码/)
   assert.doesNotMatch(html, /还没指定今天接走人/)
   assert.equal(harness.api.sheetOpen.value, false)
   assert.equal(harness.modals.length, 0)
@@ -443,9 +483,11 @@ test("指定抽屉空态引导添加授权人，加载失败可重试", async (t
 test("整页首次加载失败显示错误态，重试成功后恢复", async (t) => {
   t.mock.method(console, "warn", () => {})
   let attempts = 0
+  let overviewOptions
   const harness = createPickupHarness(t, {
     fetchers: {
-      fetchParentHomeOverview: async () => {
+      fetchParentHomeOverview: async (_sid, options) => {
+        overviewOptions = options
         attempts += 1
         if (attempts === 1) throw new Error("network")
         return { data: { date: TODAY, current_student: { id: 7, name: "乐乐", class_name: "小一班" } } }
@@ -457,15 +499,17 @@ test("整页首次加载失败显示错误态，重试成功后恢复", async (t
   const failedHtml = await harness.render()
   assert.match(failedHtml, /接送信息加载失败/)
   assert.match(failedHtml, /重试/)
+  assert.deepEqual(overviewOptions, { silent: true })
+  assert.equal(harness.toasts.length, 0)
 
   await harness.api.handleRetry()
   const recoveredHtml = await harness.render()
   assert.match(recoveredHtml, /在园中/)
-  assert.match(recoveredHtml, /今日接送码 · 到门口出示/)
+  assert.match(recoveredHtml, /接送码已就绪/)
   assert.equal(attempts, 2)
 })
 
-test("今日状态分区失败不阻断指定与历史，重试后恢复接送码", async (t) => {
+test("今日状态分区失败不阻断指定与管理入口，重试后恢复接送码", async (t) => {
   t.mock.method(console, "warn", () => {})
   let todayAttempts = 0
   const harness = createPickupHarness(t, {
@@ -482,41 +526,15 @@ test("今日状态分区失败不阻断指定与历史，重试后恢复接送�
   const failedHtml = await harness.render()
   assert.match(failedHtml, /今日状态加载失败/)
   assert.match(failedHtml, /王磊/)
-  assert.match(failedHtml, /12月3日/)
-  assert.match(failedHtml, /今日接送码暂不可用/)
-  assert.doesNotMatch(failedHtml, /全屏出示/)
+  assert.match(failedHtml, /接送管理/)
+  assert.match(failedHtml, /今日状态暂不可用/)
+  assert.doesNotMatch(failedHtml, /出示接送码/)
 
   await harness.api.refreshToday()
   const recoveredHtml = await harness.render()
   assert.match(recoveredHtml, /在园中/)
-  assert.match(recoveredHtml, /全屏出示/)
+  assert.match(recoveredHtml, /出示接送码/)
   assert.equal(todayAttempts, 2)
-})
-
-test("历史记录分区失败保留页面其他区域，整页重试后恢复", async (t) => {
-  t.mock.method(console, "warn", () => {})
-  let recordAttempts = 0
-  const harness = createPickupHarness(t, {
-    fetchers: {
-      fetchPickupRecords: async () => {
-        recordAttempts += 1
-        if (recordAttempts === 1) throw new Error("network")
-        return { data: { list: recordsFixture } }
-      }
-    }
-  })
-
-  await harness.load()
-  const failedHtml = await harness.render()
-  assert.match(failedHtml, /历史记录加载失败 · 点击重试/)
-  assert.match(failedHtml, /在园中/)
-  assert.doesNotMatch(failedHtml, /12月3日/)
-
-  await harness.api.loadData()
-  const recoveredHtml = await harness.render()
-  assert.match(recoveredHtml, /12月3日/)
-  assert.doesNotMatch(recoveredHtml, /历史记录加载失败/)
-  assert.equal(recordAttempts, 2)
 })
 
 test("onShow 启动时钟与整页加载，onHide 清理，下拉刷新重走 overview", async (t) => {
@@ -558,7 +576,7 @@ test("指定分区在途时显示加载态，不提前宣称未指定或允许�
   await flush()
   const readyHtml = await harness.render()
   assert.match(readyHtml, /王磊/)
-  assert.match(readyHtml, /全屏出示/)
+  assert.match(readyHtml, /出示接送码/)
 })
 
 test("未知指定状态禁用抽屉与提交，不回落成未指定", async (t) => {
@@ -576,11 +594,85 @@ test("未知指定状态禁用抽屉与提交，不回落成未指定", async (t
 
   assert.match(html, /状态暂不可用/)
   assert.match(html, /今日接走人状态暂不可用/)
+  assert.equal(harness.api.primaryAction.value.kind, "retry-designation")
   assert.doesNotMatch(html, /还没指定今天接走人/)
-  assert.doesNotMatch(html, /全屏出示/)
+  assert.doesNotMatch(html, /出示接送码/)
   assert.equal(harness.api.sheetOpen.value, false)
   assert.equal(harness.modals.length, 0)
   assert.equal(harness.calls.some(([name]) => name === "designate"), false)
+})
+
+test("指定状态缺少人员详情时按未知态处理，不渲染空姓名或允许取码", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchDesignatedPerson: async () => ({ data: { state: "active", person: null } })
+    }
+  })
+
+  await harness.load()
+  const html = await harness.render()
+
+  assert.equal(harness.api.primaryAction.value.kind, "retry-designation")
+  assert.match(html, /今日接走人状态暂不可用/)
+  assert.doesNotMatch(html, /credential-summary/)
+  assert.doesNotMatch(html, /还没指定今天接走人/)
+})
+
+test("多孩家庭缺少本地当前孩子时不落盘首孩，也不加载分区数据", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createPickupHarness(t, {
+    initialSid: null,
+    fetchers: {
+      fetchParentHomeOverview: async () => ({
+        data: {
+          date: TODAY,
+          current_student: { id: 7, name: "乐乐", class_name: "小一班" },
+          students: [
+            { id: 7, name: "乐乐", class_name: "小一班" },
+            { id: 8, name: "朵朵", class_name: "小二班" }
+          ]
+        }
+      })
+    }
+  })
+
+  await harness.load()
+  const html = await harness.render()
+
+  assert.equal(harness.api.loadError.value, "请先在首页选择孩子")
+  assert.deepEqual(harness.syncedStudents, [])
+  assert.equal(harness.calls.some(([name]) => ["today", "designation", "persons"].includes(name)), false)
+  assert.match(html, /请先在首页选择孩子/)
+})
+
+test("切孩后旧分区刷新不能覆盖新孩子状态", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const pending = deferred()
+  let deferOldRefresh = false
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchPickupToday: async (studentId) => {
+        if (studentId === 7 && deferOldRefresh) return pending.promise
+        if (studentId === 8) {
+          return { data: { ...todayFixture, state: "not_arrived", state_label: "未入园", timeline: [] } }
+        }
+        return { data: todayFixture }
+      }
+    }
+  })
+
+  await harness.load()
+  deferOldRefresh = true
+  const oldRefresh = harness.api.refreshToday()
+  await flush()
+  harness.setSid(8)
+  await harness.api.loadData()
+  assert.equal(harness.api.todayInfo.value.state, "not_arrived")
+
+  pending.resolve({ data: todayFixture })
+  await oldRefresh
+  assert.equal(harness.api.todayInfo.value.state, "not_arrived")
 })
 
 test("overview 落盘的新孩子 id 被所有分区请求显式使用", async (t) => {
@@ -596,9 +688,9 @@ test("overview 落盘的新孩子 id 被所有分区请求显式使用", async (
 
   await harness.load()
   const html = await harness.render()
-  const partitionCalls = harness.calls.filter(([name]) => ["today", "designation", "persons", "records"].includes(name))
+  const partitionCalls = harness.calls.filter(([name]) => ["today", "designation", "persons"].includes(name))
 
-  assert.equal(partitionCalls.length, 4)
+  assert.equal(partitionCalls.length, 3)
   for (const [, studentId] of partitionCalls) assert.equal(studentId, 8)
   assert.match(html, /朵朵 · 小二班/)
 })

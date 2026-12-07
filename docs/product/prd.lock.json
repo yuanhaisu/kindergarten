@@ -602,7 +602,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-17-pickup.md",
-        "hash": "06434c7ed971cb7ae8161d5d1dc24a98f1358b5fd5181df6879777dc7f3aed78"
+        "hash": "3e7b17c6263ef77cd571570e9e66bd604351fd9cfbe9f9e484a0f7351fa3ff99"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "ed11df43849cd3da9d93a49a656d6dfcee3054ab577d6f86bdc20a68aae36b71"
@@ -615,8 +615,8 @@
         "undesignated",
         "no-auth"
       ],
-      "reviewedAt": "2026-12-05",
-      "reason": "Head 1a5e44da；parent/17-pickup PRD 行为真实点击验收 PASS。"
+      "reviewedAt": "2026-12-07",
+      "reason": "Impeccable pickup polish：未入园提前指定/取码、单一主动作、凭证摘要、历史迁出；DevTools 真点击 PASS，304 tests PASS。"
     },
     "parent/18-pickup-qrcode": {
       "scope": "v1",
@@ -657,7 +657,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-19-pickup-authorized.md",
-        "hash": "e54149186ee6da690e7832a19485fe11d6b864f8abc90d4e8c775cb084249cd3"
+        "hash": "d0069c2622b6d930203e13506312a1898f74e6d02d7a7df3cbb9be0b1de4f1f2"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "ed11df43849cd3da9d93a49a656d6dfcee3054ab577d6f86bdc20a68aae36b71"
@@ -670,8 +670,8 @@
         "detail-rejected",
         "history"
       ],
-      "reviewedAt": "2026-12-02",
-      "reason": "w3-2 落地：全量列表、详情、编辑/删除/重新提交；历史 tab 标记后续切片"
+      "reviewedAt": "2026-12-07",
+      "reason": "接送管理页接入历史记录、切孩代际隔离与已接走终态禁指定；DevTools 真点击 PASS，304 tests PASS。"
     },
     "parent/20-pickup-authorized-create": {
       "scope": "v1",

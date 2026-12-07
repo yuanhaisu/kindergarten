@@ -74,6 +74,7 @@ test('DNA surfaces avoid legacy gradients and card shadows', () => {
 test('DnaButton pill radius is opt-in and login selects it', async () => {
   const defaultHtml = await renderButton();
   assert.match(defaultHtml, /class="dna-button is-primary is-md is-block"/);
+  assert.doesNotMatch(defaultHtml, /aria-label=/);
   assert.doesNotMatch(defaultHtml, /\bis-pill\b/);
 
   const pillHtml = await renderButton({ pill: true });
@@ -82,6 +83,20 @@ test('DnaButton pill radius is opt-in and login selects it', async () => {
 
   const loginSource = fs.readFileSync(path.join(repoRoot, 'parent/src/pages/auth/login.vue'), 'utf8');
   assert.match(loginSource, /<DnaButton\b[^>]*\bpill\b[^>]*>/);
+});
+
+test('DnaButton forwards accessibility attributes to the native button', async () => {
+  assert.match(read('DnaButton.vue'), /:aria-label="ariaLabel"/);
+  assert.match(read('DnaButton.vue'), /:aria-haspopup="ariaHaspopup"/);
+  assert.match(read('DnaButton.vue'), /:aria-expanded="ariaExpanded"/);
+  const html = await renderButton({
+    'aria-label': '关闭',
+    'aria-haspopup': 'dialog',
+    'aria-expanded': 'false'
+  });
+  assert.match(html, /aria-label="关闭"/);
+  assert.match(html, /aria-haspopup="dialog"/);
+  assert.match(html, /aria-expanded="false"/);
 });
 
 test('DnaStateBlock uses static PNG state assets and ordered states', () => {

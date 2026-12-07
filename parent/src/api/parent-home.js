@@ -2,11 +2,12 @@ import { requestWithAuth } from "@/api/http"
 
 // student_id 以 query 传给后端（parentCtx 读的是 c.Query("student_id")）。
 // 不传时后端回退到绑定关系里的第一个孩子。
-export function fetchParentHomeOverview(studentId) {
+export function fetchParentHomeOverview(studentId, options = {}) {
   return requestWithAuth({
     url: "/parent/home/overview",
     method: "GET",
-    data: { student_id: studentId || undefined }
+    data: { student_id: studentId || undefined },
+    silent: Boolean(options.silent)
   })
 }
 

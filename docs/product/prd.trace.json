@@ -232,7 +232,7 @@
             "GET /parent/pickup/records"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已移到 19；17 不再请求",
           "ac": []
         },
         {
@@ -256,7 +256,8 @@
           "AC6",
           "AC7",
           "AC8",
-          "AC9"
+          "AC9",
+          "AC10"
         ],
         "tc": [
           "TC-PRN-PKU-001",
@@ -1302,7 +1303,17 @@
             "GET /parent/pickup/records"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-19-pickup-authorized-06",
+          "action": "今日状态",
+          "api": [
+            "GET /parent/pickup/today"
+          ],
+          "status": "mapped",
+          "note": "已有（指定终态门禁）",
           "ac": []
         }
       ],
@@ -1316,7 +1327,8 @@
           "AC6",
           "AC7",
           "AC8",
-          "AC9"
+          "AC9",
+          "AC10"
         ],
         "tc": [
           "TC-PRN-PKU-001",

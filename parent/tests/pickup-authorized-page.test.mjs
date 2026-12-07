@@ -1,0 +1,214 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { compileScript, compileTemplate, parse } from "@vue/compiler-sfc"
+import * as vue from "vue"
+import { renderToString } from "@vue/server-renderer"
+
+import { relationLabel } from "../src/utils/relation.js"
+import * as pickup from "../src/utils/pickup.mjs"
+import { groupPickupHistory } from "../src/utils/pickupHistory.mjs"
+
+const vueBindings = Object.fromEntries(
+  Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
+)
+const HERE = dirname(fileURLToPath(import.meta.url))
+const PAGE_FILE = join(HERE, "../src/pages/pickup/authorized.vue")
+const { descriptor } = parse(readFileSync(PAGE_FILE, "utf8"), { filename: PAGE_FILE })
+const compiledScript = compileScript(descriptor, { id: "parent-pickup-authorized-test" })
+const compiledPage = compiledScript.content
+  .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+  .replace("export default", "return")
+const templateSource = compileTemplate({
+  source: descriptor.template.content,
+  filename: PAGE_FILE,
+  id: "parent-pickup-authorized-test",
+  compilerOptions: { bindingMetadata: compiledScript.bindings }
+}).code
+const templateBindings = { ...vueBindings }
+const templateImport = templateSource.match(/^import\s*\{([^}]*)\}\s*from\s*["']vue["']/m)
+for (const specifier of templateImport?.[1].split(",") || []) {
+  const [imported, local] = specifier.trim().split(/\s+as\s+/)
+  if (imported) templateBindings[local || imported] = vueBindings[imported]
+}
+const compiledTemplate = templateSource
+  .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+  .replace("export function render", "return function render")
+
+const persons = [
+  { id: 11, name: "王磊", relation: "father", phone: "139****0000", status: 1, review_status: 1, review_status_label: "已通过", auth_type_label: "长期授权", expire_at: null }
+]
+const records = [
+  { id: 1, date: "2026-12-04", type: 1, type_label: "送入", recorded_at: "2026-12-04T07:52:00+08:00", pickup_name: "妈妈", pickup_relation: "mother", is_abnormal: false },
+  { id: 2, date: "2026-12-04", type: 2, type_label: "接走", recorded_at: "2026-12-04T17:12:00+08:00", pickup_name: "王磊", pickup_relation: "father", is_abnormal: false }
+]
+const flush = () => new Promise((resolve) => setImmediate(resolve))
+function deferred() {
+  let resolve
+  let reject
+  const promise = new Promise((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+function createHarness(t, overrides = {}) {
+  let sid = 7
+  let showHandler
+  const calls = []
+  const previousUni = globalThis.uni
+  globalThis.uni = {
+    showToast() {},
+    showModal() {},
+    navigateTo() {}
+  }
+  t.after(() => {
+    if (previousUni === undefined) delete globalThis.uni
+    else globalThis.uni = previousUni
+  })
+
+  const fetchers = {
+    fetchAllAuthorizedPersons: async (studentId) => {
+      calls.push(["persons", studentId])
+      return { list: persons, total: persons.length }
+    },
+    fetchDesignatedPerson: async (studentId) => {
+      calls.push(["designation", studentId])
+      return { data: { state: "active", person: persons[0] } }
+    },
+    fetchPickupToday: async (studentId) => {
+      calls.push(["today", studentId])
+      return { data: { state: "in_park", state_label: "在园中" } }
+    },
+    fetchPickupRecords: async (params) => {
+      calls.push(["records", params.student_id])
+      return { data: { list: records } }
+    },
+    deleteAuthorizedPerson: async () => {},
+    designatePickupPerson: async () => {},
+    ...overrides.fetchers
+  }
+  const bindings = {
+    ...vueBindings,
+    onShow(handler) { showHandler = handler },
+    ensureLogin: async () => {},
+    resolvePickupStudentId: async () => sid,
+    getCurrentStudentId: () => sid,
+    relationLabel,
+    ...pickup,
+    groupPickupHistory,
+    cacheAuthorizedPersonSnapshot() {},
+    PageShell: { render() { return vue.h("main", this.$slots.default?.()) } },
+    ...fetchers
+  }
+  const component = new Function(...Object.keys(bindings), compiledPage)(...Object.values(bindings))
+  const api = component.setup({}, { expose() {} })
+  const renderTemplate = new Function(...Object.keys(templateBindings), compiledTemplate)(...Object.values(templateBindings))
+  const render = async () => {
+    const app = vue.createSSRApp({ setup() { return api }, render: renderTemplate })
+    return renderToString(app)
+  }
+  return {
+    api,
+    calls,
+    setSid(value) { sid = value },
+    render,
+    load: async () => {
+      await showHandler?.()
+      await flush()
+    }
+  }
+}
+
+test("接送管理页加载当前孩子的授权人、指定与历史记录", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createHarness(t)
+
+  await harness.load()
+  const html = await harness.render()
+
+  assert.deepEqual(harness.calls.map(([name]) => name), ["persons", "designation", "today", "records"])
+  for (const [, studentId] of harness.calls) assert.equal(studentId, 7)
+  assert.match(html, /王磊/)
+  assert.match(html, /class="history-section"/)
+  assert.match(html, /12月4日/)
+  assert.match(html, /送入/)
+  assert.match(html, /接走/)
+})
+
+test("切孩后旧名单响应不能覆盖新孩子数据", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const pending = deferred()
+  const personB = { ...persons[0], id: 88, name: "李雷" }
+  let deferOld = false
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchAllAuthorizedPersons: async (studentId) => {
+        if (studentId === 7 && deferOld) return pending.promise
+        if (studentId === 8) return { list: [personB], total: 1 }
+        return { list: persons, total: persons.length }
+      }
+    }
+  })
+
+  await harness.load()
+  deferOld = true
+  const oldLoad = harness.api.loadData()
+  await flush()
+  harness.setSid(8)
+  await harness.api.loadData()
+  const newHtml = await harness.render()
+  assert.match(newHtml, /李雷/)
+  assert.deepEqual(harness.api.persons.value.map((person) => person.name), ["李雷"])
+
+  pending.resolve({ list: persons, total: persons.length })
+  await oldLoad
+  const afterLateResponse = await harness.render()
+  assert.match(afterLateResponse, /李雷/)
+  assert.deepEqual(harness.api.persons.value.map((person) => person.name), ["李雷"])
+})
+
+test("已接走时管理页不再提供今日接走人指定", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchPickupToday: async () => ({ data: { state: "picked_up", state_label: "已接走" } })
+    }
+  })
+
+  await harness.load()
+  const html = await harness.render()
+
+  assert.match(html, /今日接送已完成/)
+  assert.doesNotMatch(html, /设为今日接走人/)
+  assert.equal(harness.api.canDesignate.value, false)
+})
+
+test("历史记录失败不阻断授权人名单，并提供独立重试", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let attempts = 0
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchPickupRecords: async () => {
+        attempts += 1
+        if (attempts === 1) throw new Error("network")
+        return { data: { list: records } }
+      }
+    }
+  })
+
+  await harness.load()
+  const failedHtml = await harness.render()
+  assert.match(failedHtml, /王磊/)
+  assert.match(failedHtml, /历史记录加载失败/)
+  assert.match(failedHtml, /重试/)
+
+  await harness.api.loadRecords(7)
+  const recoveredHtml = await harness.render()
+  assert.match(recoveredHtml, /12月4日/)
+  assert.doesNotMatch(recoveredHtml, /历史记录加载失败/)
+  assert.equal(attempts, 2)
+})

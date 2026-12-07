@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "cd9e79b708da13d591fab22203066a5cae6f459f2af1b93209dd3203b97a6d6a",
-  "supportReviewedAt": "2026-12-07",
-  "supportReason": "PR #287 r5: bindError 40300 mapping and home recovery reviewed; supervisor runtime PASS",
+  "supportHash": "d312fee51ca54f368ad6fe2ee2422976929a90985ec861f45ea397b8a10c645d",
+  "supportReviewedAt": "2026-12-08",
+  "supportReason": "接送页优化：parent-home overview 支持 silent，DnaButton 显式 aria 透传，历史分组工具新增；已跑 parent 304 tests、构建、token 与 DevTools 验收。",
   "pages": {
     "parent/30-kindergartens": {
       "source": "parent/src/pages/kindergartens/index.vue",
