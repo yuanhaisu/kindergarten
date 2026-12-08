@@ -705,20 +705,28 @@ func (r *PickupRepo) FindQRCodeByCode(
 
 // ==================== PickupDailyDesignation ====================
 
-// DesignateDailyUnlessPickedUp 在串行化边界内完成终态校验、指定写入与旧凭证作废。
+// DesignateDailyUnlessPickedUp 在串行化边界内完成授权校验、终态校验、指定写入与旧凭证作废。
 // 学生行锁与 pickup_records.student_id 外键共享同一互斥边界：老师接走插入要么先提交，
 // 要么等待本事务结束，避免 designate 在接走已提交后仍覆盖当日指定。
+// 授权行锁同时覆盖并发删除/撤销，避免事务外快照写入失效指定。
 func (r *PickupRepo) DesignateDailyUnlessPickedUp(
 	ctx context.Context,
 	kindergartenID, studentID, authorizationID uint64,
 	day time.Time,
-) (completed bool, err error) {
+) (auth *domain.PickupAuthorization, completed bool, err error) {
 	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var student domain.Student
 		if err := tx.Select("id").
 			Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("id = ?", studentID).
 			First(&student).Error; err != nil {
+			return err
+		}
+
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND student_id = ? AND deleted_at IS NULL AND status = ? AND review_status = ? AND (expire_at IS NULL OR expire_at >= ?)",
+				authorizationID, studentID, 1, 1, day).
+			First(&auth).Error; err != nil {
 			return err
 		}
 
@@ -742,7 +750,7 @@ func (r *PickupRepo) DesignateDailyUnlessPickedUp(
 			Where("student_id = ? AND is_active = ?", studentID, true).
 			Update("is_active", false).Error
 	})
-	return completed, err
+	return auth, completed, err
 }
 
 // UpsertDailyDesignation 写入/覆盖某生某日的「今日接走人」指定。

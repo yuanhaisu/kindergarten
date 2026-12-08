@@ -2759,7 +2759,6 @@ func (s *TeacherPortalService) CreatePickupRecord(ctx context.Context, tc *Teach
 		pickupAvatar    string
 		isOverride      bool
 		overrideName    string
-		qrToBurn        *domain.PickupQRCode
 	)
 
 	switch method {
@@ -2779,9 +2778,6 @@ func (s *TeacherPortalService) CreatePickupRecord(ctx context.Context, tc *Teach
 			return nil, ErrTeacherInvalidQRCode
 		}
 		studentID = qr.StudentID
-		authID := qr.AuthorizationID
-		authorizationID = &authID
-		qrToBurn = qr
 		if qr.Authorization != nil {
 			pickupName = qr.Authorization.Name
 			pickupRelation = qr.Authorization.Relation
@@ -2816,91 +2812,135 @@ func (s *TeacherPortalService) CreatePickupRecord(ctx context.Context, tc *Teach
 		}
 	}
 
-	// ---- 2. 学生归属 ----
+	// ---- 2~8. 学生归属、序列/授权校验与落库共用学生行锁 ----
+	// 扫码的首次查询只用于解出 student_id；真正写入前必须在锁内重读码状态，
+	// 否则「读到旧码 → 家长换指定作废旧码 → 老师仍按旧码接走」会破坏串行化语义。
 	var st domain.Student
-	if err := s.db.WithContext(ctx).
-		Where("id = ? AND kindergarten_id = ? AND class_id = ?", studentID, tc.KindergartenID, tc.ClassID).
-		First(&st).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, ErrTeacherNotFound
+	var row *domain.PickupRecord
+	isAuthorized := false
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Select("id", "name", "avatar").
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND kindergarten_id = ? AND class_id = ?", studentID, tc.KindergartenID, tc.ClassID).
+			First(&st).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrTeacherNotFound
+			}
+			return err
 		}
-		return nil, err
-	}
 
-	// ---- 3. 连续同向拒绝（托管序列必须交替）----
-	last, err := s.pickup.FindLastRecordOfDay(ctx, studentID, today)
+		if method == domain.PickupMethodScan {
+			var qr domain.PickupQRCode
+			if err := tx.Where("code = ?", req.Code).First(&qr).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return ErrTeacherInvalidQRCode
+				}
+				return err
+			}
+			if qr.StudentID != studentID || !qr.IsActive || qr.ExpireAt.Before(now) {
+				return ErrTeacherInvalidQRCode
+			}
+			authID := qr.AuthorizationID
+			authorizationID = &authID
+		}
+
+		// ---- 3. 连续同向拒绝（托管序列必须交替）----
+		var last domain.PickupRecord
+		err := tx.Where("student_id = ? AND date = ? AND deleted_at IS NULL",
+			studentID, today.Format("2006-01-02")).
+			Order("recorded_at DESC, id DESC").
+			First(&last).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		var lastPtr *domain.PickupRecord
+		if err == nil {
+			lastPtr = &last
+		}
+		if IsConsecutiveSameDirection(lastPtr, pickupType) {
+			return ErrTeacherConsecutiveDirection
+		}
+
+		// ---- 4. 接走须先有送入 ----
+		if pickupType == domain.PickupTypePickUp && lastPtr == nil {
+			return ErrTeacherPickupOrder
+		}
+
+		// ---- 5. 理由必填判定（重复接走 / 提前接走）----
+		deadline := s.classPickupDeadline(ctx, tc.ClassID)
+		var priorPickups int64
+		if pickupType == domain.PickupTypePickUp {
+			if err := tx.Model(&domain.PickupRecord{}).
+				Where("student_id = ? AND date = ? AND type = ? AND deleted_at IS NULL",
+					studentID, today.Format("2006-01-02"), domain.PickupTypePickUp).
+				Count(&priorPickups).Error; err != nil {
+				return err
+			}
+		}
+		remarkRequired, remarkReason := NeedsRemarkForPickup(pickupType, priorPickups, now, deadline)
+		if remarkRequired && strings.TrimSpace(req.Remark) == "" {
+			return fmt.Errorf("%w: %s", ErrTeacherRemarkRequired, remarkReason)
+		}
+
+		// ---- 6. 授权二次校验（I1：接走人仍在有效授权集合内）----
+		isAuthorized = false
+		if authorizationID != nil {
+			var auth domain.PickupAuthorization
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+				Where("id = ? AND student_id = ? AND deleted_at IS NULL",
+					*authorizationID, studentID).First(&auth).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return ErrTeacherAuthorizationInvalid
+				}
+				return err
+			}
+			if !authorizationValid(&auth, now) {
+				return ErrTeacherAuthorizationInvalid
+			}
+			isAuthorized = true
+			if auth.Name != "" {
+				pickupName = auth.Name
+				pickupRelation = auth.Relation
+			}
+			pickupAvatar = auth.Avatar
+		}
+
+		// ---- 7. 落库 ----
+		row = &domain.PickupRecord{
+			KindergartenID: tc.KindergartenID, ClassID: tc.ClassID, StudentID: studentID,
+			Date: today, Type: pickupType, Method: method,
+			PickupPersonID: authorizationID,
+			PickupName:     pickupName, PickupRelation: pickupRelation,
+			OperatorID: tc.UserID, RecordedAt: now, Remark: req.Remark,
+			IsAuthorizedOverride: isOverride, OverrideName: overrideName,
+		}
+		// 例外接走 = 非授权接送人放行，属风险信号，故登记即置异常。
+		// 原因优先取老师登记时写的理由（他已在现场说明）；没填则用固定文案，
+		// 保证家长端/统计侧不会看到一条「异常但无原因」的记录。
+		if isOverride {
+			row.IsAbnormal = true
+			row.AbnormalReason = pickupOverrideAbnormalReason
+			if r := strings.TrimSpace(req.Remark); r != "" {
+				row.AbnormalReason = r
+			}
+		}
+		if err := tx.Create(row).Error; err != nil {
+			return err
+		}
+
+		// ---- 8. 凭证即焚（一次有效）----
+		// 手动接走没有 qrToBurn，但同样必须作废该生全部 active 码，防止当日返园后复用。
+		if pickupType == domain.PickupTypePickUp {
+			if err := tx.Model(&domain.PickupQRCode{}).
+				Where("student_id = ? AND is_active = ?", studentID, true).
+				Update("is_active", false).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
-	}
-	if IsConsecutiveSameDirection(last, pickupType) {
-		return nil, ErrTeacherConsecutiveDirection
-	}
-
-	// ---- 4. 接走须先有送入 ----
-	if pickupType == domain.PickupTypePickUp && last == nil {
-		return nil, ErrTeacherPickupOrder
-	}
-
-	// ---- 5. 理由必填判定（重复接走 / 提前接走）----
-	deadline := s.classPickupDeadline(ctx, tc.ClassID)
-	priorPickups := int64(0)
-	if pickupType == domain.PickupTypePickUp {
-		priorPickups, err = s.pickup.CountRecordsOfTypeAfter(ctx, studentID, today, domain.PickupTypePickUp)
-		if err != nil {
-			return nil, err
-		}
-	}
-	remarkRequired, remarkReason := NeedsRemarkForPickup(pickupType, priorPickups, now, deadline)
-	if remarkRequired && strings.TrimSpace(req.Remark) == "" {
-		return nil, fmt.Errorf("%w: %s", ErrTeacherRemarkRequired, remarkReason)
-	}
-
-	// ---- 6. 授权二次校验（I1：接走人仍在有效授权集合内）----
-	var isAuthorized bool
-	if authorizationID != nil {
-		auth, err := s.pickup.FindAuthorizationByStudent(ctx, studentID, *authorizationID)
-		if err != nil {
-			return nil, err
-		}
-		if auth == nil || !authorizationValid(auth, now) {
-			return nil, ErrTeacherAuthorizationInvalid
-		}
-		isAuthorized = true
-		if auth.Name != "" {
-			pickupName = auth.Name
-			pickupRelation = auth.Relation
-		}
-		pickupAvatar = auth.Avatar
-	}
-
-	// ---- 7. 落库 ----
-	row := &domain.PickupRecord{
-		KindergartenID: tc.KindergartenID, ClassID: tc.ClassID, StudentID: studentID,
-		Date: today, Type: pickupType, Method: method,
-		PickupPersonID: authorizationID,
-		PickupName:     pickupName, PickupRelation: pickupRelation,
-		OperatorID: tc.UserID, RecordedAt: now, Remark: req.Remark,
-		IsAuthorizedOverride: isOverride, OverrideName: overrideName,
-	}
-	// 例外接走 = 非授权接送人放行，属风险信号，故登记即置异常。
-	// 原因优先取老师登记时写的理由（他已在现场说明）；没填则用固定文案，
-	// 保证家长端/统计侧不会看到一条「异常但无原因」的记录。
-	if isOverride {
-		row.IsAbnormal = true
-		row.AbnormalReason = pickupOverrideAbnormalReason
-		if r := strings.TrimSpace(req.Remark); r != "" {
-			row.AbnormalReason = r
-		}
-	}
-	if err := s.db.WithContext(ctx).Create(row).Error; err != nil {
-		return nil, err
-	}
-
-	// ---- 8. 凭证即焚（一次有效）----
-	if qrToBurn != nil {
-		if err := s.pickup.DeactivateStudentQRCodes(ctx, studentID); err != nil {
-			return nil, err
-		}
 	}
 
 	// ---- 9. 通知家长（失败仅记日志，不回滚登记）----

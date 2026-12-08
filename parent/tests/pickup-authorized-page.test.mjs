@@ -103,6 +103,7 @@ function createHarness(t, overrides = {}) {
     groupPickupHistory,
     cacheAuthorizedPersonSnapshot() {},
     PageShell: { render() { return vue.h("main", this.$slots.default?.()) } },
+    ...overrides.bindings,
     ...fetchers
   }
   const component = new Function(...Object.keys(bindings), compiledPage)(...Object.values(bindings))
@@ -139,6 +140,38 @@ test("接送管理页加载当前孩子的授权人、指定与历史记录", as
   assert.match(html, /12月4日/)
   assert.match(html, /送入/)
   assert.match(html, /接走/)
+})
+
+test("当前孩子失效后清空旧授权人、历史与状态并展示重试", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let valid = true
+  const resolveCalls = []
+  const harness = createHarness(t, {
+    bindings: {
+      resolvePickupStudentId: async (options) => {
+        resolveCalls.push(options)
+        if (!valid) throw new Error("当前孩子已失效，请重新选择")
+        return 7
+      }
+    }
+  })
+
+  await harness.load()
+  assert.match(await harness.render(), /王磊/)
+  valid = false
+  await harness.api.loadData()
+  const html = await harness.render()
+
+  assert.deepEqual(resolveCalls, [{ validateCurrent: true }, { validateCurrent: true }])
+  assert.deepEqual(harness.api.persons.value, [])
+  assert.deepEqual(harness.api.records.value, [])
+  assert.equal(harness.api.todayState.value, "")
+  assert.equal(harness.api.designationState.value, "none")
+  assert.equal(harness.api.showError.value, true)
+  assert.match(html, /当前孩子已失效，请重新选择/)
+  assert.match(html, /重试/)
+  assert.doesNotMatch(html, /王磊/)
+  assert.doesNotMatch(html, /12月4日/)
 })
 
 test("切孩后旧名单响应不能覆盖新孩子数据", async (t) => {

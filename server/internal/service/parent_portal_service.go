@@ -1147,24 +1147,14 @@ func (s *ParentPortalService) DesignatePickupPerson(ctx context.Context, pc *Par
 	}
 
 	now := time.Now()
-	// 归属校验：该授权人必须属于当前学生
-	auth, err := s.pickup.FindAuthorizationByStudent(ctx, pc.CurrentStudent.ID, req.AuthorizationID)
-	if err != nil {
-		return nil, err
-	}
-	if auth == nil {
-		return nil, ErrParentForbidden
-	}
-
-	// I1：被指定人须在有效授权集合内
-	if !authorizationValid(auth, now) {
-		return nil, ErrParentForbidden
-	}
-
-	// 终态校验、指定写入与旧凭证作废必须位于同一串行化边界，不能只依赖前端门禁。
-	completed, err := s.pickup.DesignateDailyUnlessPickedUp(
+	// 授权归属/有效性、终态校验、指定写入与旧凭证作废必须位于同一串行化边界。
+	// 仓库在锁内重读授权，避免并发撤销后仍使用事务外快照成功落库。
+	auth, completed, err := s.pickup.DesignateDailyUnlessPickedUp(
 		ctx, pc.KindergartenID, pc.CurrentStudent.ID, req.AuthorizationID, now,
 	)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrParentForbidden
+	}
 	if err != nil {
 		return nil, err
 	}

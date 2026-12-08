@@ -121,7 +121,7 @@ const designatedDisplayName = computed(
 )
 const detailCard = computed(() => cards.value.find(c => c.id === detailId.value) || null)
 const isFirstLoading = computed(() => loading.value && !hasLoaded.value)
-const showError = computed(() => Boolean(loadError.value) && persons.value.length === 0)
+const showError = computed(() => Boolean(loadError.value))
 const showEmpty = computed(() => hasLoaded.value && !showError.value && persons.value.length === 0)
 const showContent = computed(() => !isFirstLoading.value && !showError.value && !showEmpty.value)
 const detailHint = computed(() => {
@@ -187,7 +187,7 @@ async function loadData() {
   }
   try {
     await ensureLogin()
-    const sid = await resolvePickupStudentId()
+    const sid = await resolvePickupStudentId({ validateCurrent: true })
     if (seq !== loadSeq) return
     if (!sid) throw new Error("请先选择孩子")
     if (loadedStudentId !== sid) {
@@ -251,11 +251,22 @@ async function loadData() {
   } catch (err) {
     if (seq !== loadSeq) return
     console.warn("[pickup-authorized] load failed:", err?.message || err)
-    if (persons.value.length === 0) {
-      loadError.value = err?.message || "授权接送人加载失败"
-    } else {
-      uni.showToast({ title: "刷新失败，请稍后再试", icon: "none" })
-    }
+    // 当前孩子失效或严格接口拒绝时，旧孩数据必须立即退出页面，不能只 toast。
+    persons.value = []
+    designationState.value = "none"
+    designatedId.value = null
+    designatedName.value = ""
+    designationError.value = ""
+    records.value = []
+    recordsError.value = ""
+    recordsLoading.value = false
+    todayState.value = ""
+    todayError.value = ""
+    detailId.value = null
+    loadedStudentId = null
+    hasLoaded.value = false
+    recordsSeq += 1
+    loadError.value = err?.message || "授权接送人加载失败"
   } finally {
     if (seq === loadSeq) loading.value = false
   }

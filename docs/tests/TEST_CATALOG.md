@@ -104,6 +104,9 @@
 | TC-NEW-PKU-004 | 重复指定覆盖旧值 | P0 | Unit | ✅ |
 | TC-NEW-PKU-005 | 已接走终态后拒绝指定，并与并发接走串行化 | P0 | Unit | ✅ |
 | TC-NEW-PKU-006 | 取码与并发换指定串行化，不残留旧接走人凭证 | P0 | Unit | ✅ |
+| TC-NEW-PKU-007 | 并发撤销授权后指定被拒，不写入失效指定 | P0 | Unit | ✅ |
+| TC-NEW-PKU-008 | 扫码等待锁期间旧码作废后锁内重读拒绝 | P0 | Unit | ✅ |
+| TC-NEW-PKU-009 | 手动接走作废 active 码，返园后不复活旧码 | P0 | Unit | ✅ |
 | TC-NEW-PKU-010 | 凭证携带接走人可读信息 | P0 | Unit / E2E | ✅ |
 | TC-NEW-PKU-011 | 生成时校验接走人资格 | P0 | Unit | ✅ |
 | TC-NEW-PKU-012 | 凭证不泄露可枚举学生标识 | P0 | Unit | ✅ |

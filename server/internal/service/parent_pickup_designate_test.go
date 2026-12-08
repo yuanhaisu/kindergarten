@@ -170,7 +170,7 @@ func TestDesignate_SerializesWithConcurrentPickup(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		completed, err := f.pf.svc.pickup.DesignateDailyUnlessPickedUp(
+		_, completed, err := f.pf.svc.pickup.DesignateDailyUnlessPickedUp(
 			ctx(), testPickupKG, f.studentID, authID, time.Now(),
 		)
 		if err == nil && !completed {
@@ -250,6 +250,97 @@ func TestQRCode_SerializesWithDesignationChange(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, qr)
 	assert.Equal(t, authB, qr.AuthorizationID, "active 凭证必须绑定锁内重读到的新指定")
+}
+
+func TestDesignate_RejectsAuthorizationRevokedBeforeLock(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+
+	// 先锁住授权行，再发起指定。指定必须等待锁释放，并重读已被撤销的授权，
+	// 而不是使用事务外读到的旧快照成功落库。
+	tx := f.pf.svc.db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { _ = tx.Rollback().Error })
+	require.NoError(t, tx.Exec("SELECT id FROM pickup_authorizations WHERE id = ? FOR UPDATE", authID).Error)
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authID})
+		done <- err
+	}()
+
+	select {
+	case err := <-done:
+		t.Fatalf("designate 应在授权行锁释放前等待，却提前返回: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+
+	require.NoError(t, tx.Model(&domain.PickupAuthorization{}).
+		Where("id = ?", authID).Update("status", 0).Error)
+	require.NoError(t, tx.Commit().Error)
+
+	err := <-done
+	assert.ErrorIs(t, err, ErrParentForbidden, "并发撤销授权后指定必须被拒")
+	desig, err := f.pf.svc.pickup.FindDailyDesignation(ctx(), f.studentID, time.Now())
+	require.NoError(t, err)
+	assert.Nil(t, desig, "被拒后不得留下失效授权人的指定")
+}
+
+func TestPickupScan_RejectsCodeInvalidatedBeforeStudentLock(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authA := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	authB := f.pf.makeAuthorization(t, "爷爷（李四）", 1, 1, nil)
+	_, err := f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authA})
+	require.NoError(t, err)
+	_, err = f.pf.svc.CreatePickupRecord(ctx(), f.pf.tc, TeacherPickupInput{
+		StudentID: f.studentID, Type: 1,
+	}, domain.PickupMethodManual)
+	require.NoError(t, err)
+	qr, err := f.svc.GetQRCode(ctx(), f.pc)
+	require.NoError(t, err)
+	oldCode, _ := qr["qr_code"].(string)
+	require.NotEmpty(t, oldCode)
+
+	// 老师已在锁外读到旧码 A，随后在等待学生行锁时家长改指定 B 并作废旧码。
+	// 老师拿到锁后必须重读码状态并拒绝，不能把 A 写成实际接走人。
+	tx := f.pf.svc.db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { _ = tx.Rollback().Error })
+	require.NoError(t, tx.Exec("SELECT id FROM students WHERE id = ? FOR UPDATE", f.studentID).Error)
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.pf.svc.CreatePickupRecord(ctx(), f.pf.tc, TeacherPickupInput{
+			QRCode: oldCode,
+		}, domain.PickupMethodScan)
+		done <- err
+	}()
+
+	select {
+	case err := <-done:
+		t.Fatalf("扫码应在学生行锁释放前等待，却提前返回: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+
+	require.NoError(t, tx.Model(&domain.PickupDailyDesignation{}).
+		Where("student_id = ? AND date = ?", f.studentID, time.Now().Format("2006-01-02")).
+		Update("authorization_id", authB).Error)
+	require.NoError(t, tx.Model(&domain.PickupQRCode{}).
+		Where("student_id = ? AND is_active = ?", f.studentID, true).
+		Update("is_active", false).Error)
+	require.NoError(t, tx.Commit().Error)
+
+	err = <-done
+	assert.ErrorIs(t, err, ErrTeacherInvalidQRCode, "锁内重读发现旧码已作废后必须拒绝")
+	var count int64
+	require.NoError(t, f.pf.svc.db.Model(&domain.PickupRecord{}).
+		Where("student_id = ? AND type = ?", f.studentID, domain.PickupTypePickUp).
+		Count(&count).Error)
+	assert.Zero(t, count, "旧码被拒后不得留下接走记录")
+	desig, err := f.pf.svc.pickup.FindDailyDesignation(ctx(), f.studentID, time.Now())
+	require.NoError(t, err)
+	require.NotNil(t, desig)
+	assert.Equal(t, authB, desig.AuthorizationID, "并发的家长新指定不得被旧码覆盖")
 }
 
 // ==================== 凭证（5 场景）====================
@@ -360,6 +451,44 @@ func TestQR_OneTimeUse(t *testing.T) {
 
 	_, err = f.pf.svc.CreatePickupRecord(ctx(), f.pf.tc, TeacherPickupInput{QRCode: code}, domain.PickupMethodScan)
 	assert.ErrorIs(t, err, ErrTeacherInvalidQRCode, "凭证一次有效，二次使用必须被拒")
+}
+
+func TestQR_ManualPickupInvalidatesCodeBeforeReturn(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	_, err := f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authID})
+	require.NoError(t, err)
+	_, err = f.pf.svc.CreatePickupRecord(ctx(), f.pf.tc, TeacherPickupInput{
+		StudentID: f.studentID, Type: 1,
+	}, domain.PickupMethodManual)
+	require.NoError(t, err)
+	qr, err := f.svc.GetQRCode(ctx(), f.pc)
+	require.NoError(t, err)
+	oldCode, _ := qr["qr_code"].(string)
+	require.NotEmpty(t, oldCode)
+
+	// 手动接走没有扫码凭证可焚，但同样必须结束该张接送码的生命周期。
+	_, err = f.pf.svc.CreatePickupRecord(ctx(), f.pf.tc, TeacherPickupInput{
+		StudentID: f.studentID, Type: 2, AuthorizationID: &authID,
+	}, domain.PickupMethodManual)
+	require.NoError(t, err)
+	var oldQR domain.PickupQRCode
+	require.NoError(t, f.pf.svc.db.Where("code = ?", oldCode).First(&oldQR).Error)
+	assert.False(t, oldQR.IsActive, "手动接走后旧码必须失效")
+
+	// 当日返园后可以重新取码，但绝不能复用刚刚作废的码。
+	_, err = f.pf.svc.CreatePickupRecord(ctx(), f.pf.tc, TeacherPickupInput{
+		StudentID: f.studentID, Type: 1,
+	}, domain.PickupMethodManual)
+	require.NoError(t, err)
+	next, err := f.svc.GetQRCode(ctx(), f.pc)
+	require.NoError(t, err)
+	require.Equal(t, "active", next["state"])
+	assert.NotEqual(t, oldCode, next["qr_code"], "返园后应生成新码，而不是复活旧码")
+	_, err = f.pf.svc.CreatePickupRecord(ctx(), f.pf.tc, TeacherPickupInput{
+		QRCode: oldCode,
+	}, domain.PickupMethodScan)
+	assert.ErrorIs(t, err, ErrTeacherInvalidQRCode, "已作废旧码不得再次使用")
 }
 
 // TC-NEW-PKU-135 未指定今日接走人 → not_designated，不发码

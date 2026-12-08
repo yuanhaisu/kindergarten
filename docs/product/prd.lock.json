@@ -602,7 +602,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-17-pickup.md",
-        "hash": "7d8f46e4fcd161736e34150a05026dcd27ad812ce6cc00530bc224ff2fdd3642"
+        "hash": "2abdcc84813dbaac6fe7dfd72868dd72297b864b8c7ba3d471335ab1dfd20e9a"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
@@ -616,7 +616,7 @@
         "no-auth"
       ],
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 final review fix: 取码/指定并发一致性与失效当前孩子错误态"
+      "reason": "PR #288 review fixes: lock teacher scan/designate/QR serialization and authorization revalidation"
     },
     "parent/18-pickup-qrcode": {
       "scope": "v1",
@@ -632,7 +632,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-18-pickup-qrcode.md",
-        "hash": "72a2725dfe954192dcd2a5ee51ee6472da29550b4e5898b4177a376644037678"
+        "hash": "499f1cb4639efa72e37b983daed7995cfd06d6bd503b2c9b703ee9aa88759386"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
@@ -641,7 +641,7 @@
         "default"
       ],
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 final review fix: 取码与指定共享学生行锁，并发换指定不残留旧凭证"
+      "reason": "PR #288 review fixes: manual pickup invalidates codes and scan rechecks under student lock"
     },
     "parent/19-pickup-authorized": {
       "scope": "v1",
@@ -657,7 +657,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-19-pickup-authorized.md",
-        "hash": "2ded5c586fb00333524af4c00921cc0d3173d83d92d2459405edaf10bef1410a"
+        "hash": "e1547bf630e0b86caecbacda3c335861aa5f4778ded46861588c323eaafb0135"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
@@ -671,7 +671,7 @@
         "history"
       ],
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 second review fix: 今日状态独立重试、空名单错误态、44px 重试按钮与并发终态串行化"
+      "reason": "PR #288 review fixes: revalidate current student and clear stale child data on failure"
     },
     "parent/20-pickup-authorized-create": {
       "scope": "v1",
