@@ -177,6 +177,13 @@
 | TC-NEW-PKU-085 | 并发删除授权人后编辑返回 404 | P1 | Unit | ✅ |
 | TC-NEW-PKU-086 | 日末发码窗口关闭不得签发已过期 active 码 | P0 | Unit | ✅ |
 | TC-NEW-PKU-087 | 管理页同孩刷新指定态期间隐藏指定 CTA | P1 | Unit | ✅ |
+| TC-NEW-PKU-088 | 二维码在途刷新返回前 onShow 不得覆盖新状态 | P0 | Unit | ✅ |
+| TC-NEW-PKU-089 | 教师侧未知历史 direction 不得按在园统计或继续写入 | P0 | Unit | ✅ |
+| TC-NEW-PKU-200 | 指定事务跨午夜重试新业务日 | P0 | Unit | ✅ |
+| TC-NEW-PKU-201 | 取码事务跨午夜重试新业务日 | P0 | Unit | ✅ |
+| TC-NEW-PKU-202 | 扫码接走跨午夜重试新业务日 | P0 | Unit | ✅ |
+| TC-NEW-PKU-203 | 删除授权人跨午夜按锁内业务日级联 | P0 | Unit | ✅ |
+| TC-NEW-PKU-204 | active 指定缺少人员或姓名时 fail-closed | P0 | Unit | ✅ |
 | TC-NEW-PKU-090 | 老师看到本班滞留名单 | P0 | Unit | ✅ |
 | TC-NEW-PKU-091 | 管理员看到全园滞留名单 | P0 | Unit | ✅ |
 | TC-NEW-PKU-100 | 一键通知成功投递 | P0 | Unit | ✅ |

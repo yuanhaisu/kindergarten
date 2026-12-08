@@ -33,6 +33,8 @@ type TeacherPortalService struct {
 	reads    *repository.TeacherMessageReadRepo
 	// taskClock 只用于任务读侧，验证业务日期与 RR 首个一致性读的边界。
 	taskClock func() time.Time
+	// pickupClock 用于接送业务日与锁内时间重验，便于确定性覆盖跨午夜。
+	pickupClock func() time.Time
 }
 
 func NewTeacherPortalService(
@@ -47,7 +49,7 @@ func NewTeacherPortalService(
 	// 读记录是只服务本服务的叶子表，从 db 就地构造：不为此扩展 Wire 的构造签名
 	// （provider.go 只负责把表登记进 AutoMigrate）。
 	return &TeacherPortalService{db: db, calendar: calendar, pickup: pickup, msg: msg, notices: notices, queue: queue, faceCfg: faceCfg,
-		reads: repository.NewTeacherMessageReadRepo(db), taskClock: time.Now}
+		reads: repository.NewTeacherMessageReadRepo(db), taskClock: time.Now, pickupClock: time.Now}
 }
 
 // enqueueRecognition 为一批照片建识别任务（发布路径零等待：仅插入任务行）。
@@ -2459,6 +2461,9 @@ func (s *TeacherPortalService) PickupOverview(ctx context.Context, tc *TeacherPo
 		if !ok {
 			continue // 未到园
 		}
+		if !domain.PickupType(lr.Type).Valid() {
+			return nil, domain.ErrInvalidPickupType
+		}
 		if lr.Type == int8(domain.PickupTypePickUp) {
 			pickedUp++
 			continue
@@ -2570,6 +2575,9 @@ func (s *TeacherPortalService) PickupStudents(ctx context.Context, tc *TeacherPo
 	filtered := make([]uint64, 0, len(allIDs))
 	for _, id := range allIDs {
 		lr, has := lastMap[id]
+		if has && !domain.PickupType(lr.Type).Valid() {
+			return nil, domain.ErrInvalidPickupType
+		}
 		switch status {
 		case "arrived":
 			if has && lr.HasDropOff {
@@ -2743,7 +2751,7 @@ func (s *TeacherPortalService) CreatePickupRecord(ctx context.Context, tc *Teach
 		req.Code = req.QRCode
 	}
 
-	now := time.Now()
+	now := s.pickupClock()
 	today := teacherPortalDay(now)
 	pickupType := domain.PickupType(req.Type)
 	if req.Type == 0 {
@@ -2876,7 +2884,7 @@ func (s *TeacherPortalService) CreatePickupRecord(ctx context.Context, tc *Teach
 		if scannedQR != nil {
 			designationChecked := false
 			for attempt := 0; attempt < 2; attempt++ {
-				now = time.Now()
+				now = s.pickupClock()
 				today = teacherPortalDay(now)
 				// 升级前可能残留同一学生的多张 active 码。凭证不仅要在有效集合内，
 				// 还必须仍绑定今日指定人，否则会出现「指定 B、实际由 A 接走」。
@@ -2889,7 +2897,7 @@ func (s *TeacherPortalService) CreatePickupRecord(ctx context.Context, tc *Teach
 					}
 					return err
 				}
-				lockedAt := time.Now()
+				lockedAt := s.pickupClock()
 				if lockedAt.Format("2006-01-02") != today.Format("2006-01-02") {
 					continue
 				}
@@ -2908,7 +2916,7 @@ func (s *TeacherPortalService) CreatePickupRecord(ctx context.Context, tc *Teach
 				return ErrTeacherInvalidQRCode
 			}
 		} else {
-			now = time.Now()
+			now = s.pickupClock()
 			today = teacherPortalDay(now)
 		}
 
@@ -2924,6 +2932,9 @@ func (s *TeacherPortalService) CreatePickupRecord(ctx context.Context, tc *Teach
 		var lastPtr *domain.PickupRecord
 		if err == nil {
 			lastPtr = &last
+		}
+		if lastPtr != nil && !lastPtr.Type.Valid() {
+			return domain.ErrInvalidPickupType
 		}
 		if scannedQR != nil {
 			// 旧版手动接走可能遗留 active 码；当日已有接走记录时，早于该记录的码

@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -613,27 +614,29 @@ func TestParentPickupUpdateAuthorizedPerson_ConcurrentDeleteReturnsNotFound(t *t
 func TestParentPickupDeleteAuthorizedPerson_UsesCurrentBusinessDay(t *testing.T) {
 	f := newParentPickupFixture(t, "00:00", testPickupClass)
 	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	loc := shanghaiLoc()
+	yesterday := time.Date(2026, 12, 8, 23, 59, 59, 0, loc)
+	today := time.Date(2026, 12, 9, 0, 0, 1, 0, loc)
+	var clock atomic.Value
+	clock.Store(today)
+	f.svc.pickupClock = func() time.Time { return clock.Load().(time.Time) }
 	_, err := f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authID})
 	require.NoError(t, err)
 	qr, err := f.svc.GetQRCode(ctx(), f.pc)
 	require.NoError(t, err)
 	code := qr["qr_code"].(string)
 
-	// 模拟请求在午夜前发出、事务在午夜后拿锁；清理必须按锁内当前业务日执行。
+	// 请求发起时为昨日，拿锁后时钟进入今日；清理必须按锁内当前业务日执行。
+	clock.Store(yesterday)
 	tx := f.pf.svc.db.Begin()
 	require.NoError(t, tx.Error)
 	t.Cleanup(func() { _ = tx.Rollback().Error })
 	require.NoError(t, tx.Exec("SELECT id FROM pickup_authorizations WHERE id = ? FOR UPDATE", authID).Error)
 
-	releaseClock := make(chan struct{})
 	done := make(chan error, 1)
 	go func() {
 		deleted, err := f.pf.svc.pickup.DeleteAuthorizationCascade(
-			ctx(), f.studentID, authID,
-			func() time.Time {
-				<-releaseClock
-				return time.Now()
-			},
+			ctx(), f.studentID, authID, func() time.Time { return clock.Load().(time.Time) },
 		)
 		if err == nil && !deleted {
 			err = ErrParentNotFound
@@ -646,13 +649,13 @@ func TestParentPickupDeleteAuthorizedPerson_UsesCurrentBusinessDay(t *testing.T)
 		t.Fatalf("删除应在授权行锁释放前等待，却提前返回: %v", err)
 	case <-time.After(150 * time.Millisecond):
 	}
-	close(releaseClock)
+	clock.Store(today)
 	require.NoError(t, tx.Commit().Error)
 	require.NoError(t, <-done)
 
 	var desigCount int64
 	require.NoError(t, f.pf.svc.db.Unscoped().Model(&domain.PickupDailyDesignation{}).
-		Where("student_id = ? AND date = ?", f.studentID, time.Now().Format("2006-01-02")).
+		Where("student_id = ? AND date = ?", f.studentID, today.Format("2006-01-02")).
 		Count(&desigCount).Error)
 	assert.Zero(t, desigCount, "跨午夜删除必须清理锁内当天的指定")
 

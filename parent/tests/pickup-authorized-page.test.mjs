@@ -146,7 +146,9 @@ for (const [label, payload] of [
   ["空响应", {}],
   ["未知状态", { state: "unexpected" }],
   ["未知状态配合 designated=false", { state: "unexpected", designated: false }],
-  ["未知状态配合 designated=true", { state: "unexpected", designated: true, authorization_id: 11 }]
+  ["未知状态配合 designated=true", { state: "unexpected", designated: true, authorization_id: 11 }],
+  ["active 空人员", { state: "active", authorization_id: 11, person: {} }],
+  ["active 空姓名", { state: "active", authorization_id: 11, person: { name: "" } }]
 ]) {
   test(`管理页指定${label}时禁止覆盖旧指定`, async (t) => {
     t.mock.method(console, "warn", () => {})

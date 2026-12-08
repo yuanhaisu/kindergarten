@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -474,6 +475,90 @@ func TestCreatePickupRecord_ScanRejectsDropOffType(t *testing.T) {
 	qr, err := f.svc.pickup.FindActiveQRCodeByStudent(ctx(), f.studentID)
 	require.NoError(t, err)
 	require.NotNil(t, qr, "被拒请求不得作废凭证")
+}
+
+// TC-NEW-PKU-089 教师侧读取到未知历史 direction 时必须报错，不得按在园统计或继续写入。
+func TestTeacherPickup_RejectsUnknownHistoricalDirection(t *testing.T) {
+	f := newPickupFixture(t, "00:00", testPickupClass)
+	authID := f.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	now := time.Now()
+	require.NoError(t, f.svc.db.Create(&domain.PickupRecord{
+		KindergartenID: testPickupKG,
+		ClassID:        testPickupClass,
+		StudentID:      f.studentID,
+		Date:           now,
+		Type:           domain.PickupType(99),
+		Method:         domain.PickupMethodManual,
+		OperatorID:     testPickupOperatorID,
+		RecordedAt:     now,
+	}).Error)
+
+	_, err := f.svc.PickupOverview(ctx(), f.tc)
+	assert.Error(t, err, "教师概览不得把未知 direction 计为在园")
+	_, err = f.svc.PickupStudents(ctx(), f.tc, "")
+	assert.Error(t, err, "教师名单不得把未知 direction 按在园展示")
+	_, err = f.svc.CreatePickupRecord(ctx(), f.tc, TeacherPickupInput{
+		StudentID: f.studentID, Type: 2, AuthorizationID: &authID,
+	}, domain.PickupMethodManual)
+	assert.Error(t, err, "未知历史 direction 存在时不得继续写入接送序列")
+
+	var count int64
+	require.NoError(t, f.svc.db.Model(&domain.PickupRecord{}).
+		Where("student_id = ?", f.studentID).Count(&count).Error)
+	assert.Equal(t, int64(1), count, "失败请求不得新增接送记录")
+}
+
+func TestPickupScan_RetriesNewBusinessDayAfterMidnight(t *testing.T) {
+	f := newPickupFixture(t, "00:00", testPickupClass)
+	authID := f.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	loc := shanghaiLoc()
+	yesterday := time.Date(2026, 12, 8, 23, 59, 59, 0, loc)
+	today := time.Date(2026, 12, 9, 0, 0, 1, 0, loc)
+	require.NoError(t, repository.NewPickupRepo(f.svc.db).UpsertDailyDesignation(
+		ctx(), testPickupKG, f.studentID, authID, yesterday,
+	))
+	f.makeQR(t, authID, "QSCANMIDNIGHT", time.Date(2026, 12, 9, 23, 59, 59, 0, loc), true)
+	require.NoError(t, f.svc.db.Create(&domain.PickupDailyDesignation{
+		KindergartenID: testPickupKG, StudentID: f.studentID, AuthorizationID: authID, Date: today,
+	}).Error)
+	require.NoError(t, f.svc.db.Create(&domain.PickupRecord{
+		KindergartenID: testPickupKG, ClassID: testPickupClass, StudentID: f.studentID,
+		Date: today, Type: domain.PickupTypeDropOff, Method: domain.PickupMethodManual,
+		OperatorID: testPickupOperatorID, RecordedAt: today,
+	}).Error)
+
+	var clock atomic.Value
+	clock.Store(yesterday)
+	f.svc.pickupClock = func() time.Time { return clock.Load().(time.Time) }
+
+	tx := f.svc.db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { _ = tx.Rollback().Error })
+	require.NoError(t, tx.Exec("SELECT id FROM pickup_daily_designations WHERE student_id = ? AND date = ? FOR UPDATE",
+		f.studentID, yesterday.Format("2006-01-02")).Error)
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.svc.CreatePickupRecord(ctx(), f.tc, TeacherPickupInput{
+			Type: 0, Code: "QSCANMIDNIGHT",
+		}, domain.PickupMethodScan)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("扫码应在昨日指定行锁释放前等待，却提前返回: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+
+	clock.Store(today)
+	require.NoError(t, tx.Commit().Error)
+	require.NoError(t, <-done)
+
+	last, err := f.svc.pickup.FindLastRecordOfDay(ctx(), f.studentID, today)
+	require.NoError(t, err)
+	require.NotNil(t, last)
+	assert.Equal(t, domain.PickupTypePickUp, last.Type)
+	assert.Equal(t, today.Format("2006-01-02"), last.Date.Format("2006-01-02"), "跨午夜扫码必须落新业务日")
 }
 
 // TC-NEW-PKU-076 班级放学时刻查询失败必须上抛，不得静默回退 16:00。

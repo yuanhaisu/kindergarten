@@ -602,7 +602,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-17-pickup.md",
-        "hash": "efa8823356687b59175fa6b9863980e1a8fcdbb00f16c7935b60df3223d8ee04"
+        "hash": "014d7eec115f4265333be4122f0bd582bb16c53d66dd56a2dfe38abb00c10403"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
@@ -616,7 +616,7 @@
         "no-auth"
       ],
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fix: reload after background child switch"
+      "reason": "PR #288 review fix: empty active designation fail-closed"
     },
     "parent/18-pickup-qrcode": {
       "scope": "v1",
@@ -632,7 +632,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-18-pickup-qrcode.md",
-        "hash": "a8037efc4fb116ae681715538cb3ec9f6e87c1e9a1f45892d1d203c533da6d1e"
+        "hash": "a4db336aba6b637a0e6765ef7fa61a6f383a843585050ecd36a96bdde12b977c"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
@@ -641,7 +641,7 @@
         "default"
       ],
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fix: document day-end 409 and stale QR clearing"
+      "reason": "PR #288 review fix: QR request generation isolation"
     },
     "parent/19-pickup-authorized": {
       "scope": "v1",
@@ -657,7 +657,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-19-pickup-authorized.md",
-        "hash": "9deabeee2382fa00c49b5d57ddc3c1f31204f9108c80cad08c0ade0225d18253"
+        "hash": "4fdfac55cdee6d1c58088c89df421d090bcc8ed9b28f01226193d29455038d61"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
@@ -671,7 +671,7 @@
         "history"
       ],
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fix: pending designation state during same-child refresh"
+      "reason": "PR #288 review fix: empty active designation fail-closed"
     },
     "parent/20-pickup-authorized-create": {
       "scope": "v1",

@@ -40,6 +40,7 @@ const QR_SIZE = 200
 const QR_BG = "#FFFFFF"
 const QR_INK = "#1E293B"
 let firstShow = true
+let loadSeq = 0
 let expiryTimer = 0
 
 const isExpired = computed(() => expireAtMs.value > 0 && nowTick.value >= expireAtMs.value)
@@ -78,18 +79,16 @@ function formatDateTime(date) {
 }
 
 async function loadData(isRefresh = false) {
-  if (loading.value || refreshing.value) return
-  if (isRefresh) {
-    refreshing.value = true
-  } else {
-    loading.value = true
-  }
+  const seq = ++loadSeq
+  loading.value = !isRefresh
+  refreshing.value = isRefresh
   error.value = ""
   try {
     await ensureLogin()
     const sid = await resolvePickupStudentId()
     if (!sid) throw new Error("请先选择孩子")
     const res = await fetchPickupQRCode(sid, { silent: true })
+    if (seq !== loadSeq) return
     const data = res?.data || {}
     if (!QR_STATES.includes(data.state)) throw new Error("接送码状态异常，请稍后重试")
     if (data.state === "active" && !data.qr_code) throw new Error("未获取到接送码")
@@ -100,12 +99,14 @@ async function loadData(isRefresh = false) {
     nowTick.value = Date.now()
     if (data.state === "active") {
       await nextTick()
+      if (seq !== loadSeq) return
       renderQR(data.qr_code)
     }
     if (isRefresh && data.state === "active") {
       uni.showToast({ title: "已重新获取接送码", icon: "none" })
     }
   } catch (err) {
+    if (seq !== loadSeq) return
     const message = err?.message || "加载失败"
     // 刷新失败不能继续展示旧 active 凭证；服务端状态未知时按独立错误态处理。
     qrData.value = {}
@@ -113,8 +114,10 @@ async function loadData(isRefresh = false) {
     expireAtMs.value = 0
     error.value = message
   } finally {
-    loading.value = false
-    refreshing.value = false
+    if (seq === loadSeq) {
+      loading.value = false
+      refreshing.value = false
+    }
   }
 }
 

@@ -154,7 +154,11 @@ const outMeta = computed(() => {
 // ---- 今日指定 -------------------------------------------------
 const designatedState = computed(() => {
   const state = designation.value && designation.value.state
-  if (state === "active" && !designation.value.person) return ""
+  if (state === "active") {
+    const person = designation.value.person
+    const activeId = designation.value.authorization_id || person?.id
+    if (!activeId || !String(person?.name || "").trim()) return ""
+  }
   return ["none", "active", "auth_invalid"].includes(state) ? state : ""
 })
 const designatedPerson = computed(() => (designatedState.value === "active" ? designation.value.person : null))

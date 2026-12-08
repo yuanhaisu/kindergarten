@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -214,7 +215,7 @@ func TestDesignate_SerializesWithConcurrentPickup(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		_, completed, err := f.pf.svc.pickup.DesignateDailyUnlessPickedUp(
-			ctx(), testPickupKG, f.studentID, authID, time.Now(),
+			ctx(), testPickupKG, f.studentID, authID, time.Now,
 		)
 		if err == nil && !completed {
 			err = errors.New("expected concurrent pickup to block designation")
@@ -244,6 +245,90 @@ func TestDesignate_SerializesWithConcurrentPickup(t *testing.T) {
 
 	err = <-done
 	assert.NoError(t, err, "并发接走提交后 designate 必须返回 completed=true")
+}
+
+func TestDesignate_RetriesNewBusinessDayAfterMidnight(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	loc := shanghaiLoc()
+	yesterday := time.Date(2026, 12, 8, 23, 59, 59, 0, loc)
+	today := time.Date(2026, 12, 9, 0, 0, 1, 0, loc)
+	require.NoError(t, f.pf.svc.pickup.UpsertDailyDesignation(ctx(), testPickupKG, f.studentID, authID, yesterday))
+
+	var clock atomic.Value
+	clock.Store(yesterday)
+	f.svc.pickupClock = func() time.Time { return clock.Load().(time.Time) }
+
+	tx := f.pf.svc.db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { _ = tx.Rollback().Error })
+	require.NoError(t, tx.Exec("SELECT id FROM pickup_daily_designations WHERE student_id = ? AND date = ? FOR UPDATE",
+		f.studentID, yesterday.Format("2006-01-02")).Error)
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authID})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("指定应在昨日指定行锁释放前等待，却提前返回: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+
+	clock.Store(today)
+	require.NoError(t, tx.Commit().Error)
+	require.NoError(t, <-done)
+
+	desig, err := f.pf.svc.pickup.FindDailyDesignation(ctx(), f.studentID, today)
+	require.NoError(t, err)
+	require.NotNil(t, desig, "跨午夜后必须写入新业务日")
+	assert.Equal(t, today.Format("2006-01-02"), desig.Date.Format("2006-01-02"))
+	assert.Equal(t, authID, desig.AuthorizationID)
+}
+
+func TestQRCode_RetriesNewBusinessDayAfterMidnight(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	loc := shanghaiLoc()
+	yesterday := time.Date(2026, 12, 8, 23, 59, 59, 0, loc)
+	today := time.Date(2026, 12, 9, 0, 0, 1, 0, loc)
+	require.NoError(t, f.pf.svc.pickup.UpsertDailyDesignation(ctx(), testPickupKG, f.studentID, authID, yesterday))
+	require.NoError(t, f.pf.svc.db.Create(&domain.PickupDailyDesignation{
+		KindergartenID: testPickupKG, StudentID: f.studentID, AuthorizationID: authID, Date: today,
+	}).Error)
+
+	var clock atomic.Value
+	clock.Store(yesterday)
+	f.svc.pickupClock = func() time.Time { return clock.Load().(time.Time) }
+
+	tx := f.pf.svc.db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { _ = tx.Rollback().Error })
+	require.NoError(t, tx.Exec("SELECT id FROM pickup_authorizations WHERE id = ? FOR UPDATE", authID).Error)
+
+	done := make(chan qrResult, 1)
+	go func() {
+		resp, err := f.svc.GetQRCode(ctx(), f.pc)
+		done <- qrResult{resp: resp, err: err}
+	}()
+	select {
+	case result := <-done:
+		t.Fatalf("取码应在授权行锁释放前等待，却提前返回: resp=%v err=%v", result.resp, result.err)
+	case <-time.After(150 * time.Millisecond):
+	}
+
+	clock.Store(today)
+	require.NoError(t, tx.Commit().Error)
+
+	result := <-done
+	require.NoError(t, result.err)
+	assert.Equal(t, "active", result.resp["state"])
+	code, _ := result.resp["qr_code"].(string)
+	require.NotEmpty(t, code)
+	var qr domain.PickupQRCode
+	require.NoError(t, f.pf.svc.db.Where("code = ?", code).First(&qr).Error)
+	assert.Equal(t, today.Format("2006-01-02"), qr.ExpireAt.In(loc).Format("2006-01-02"), "跨午夜后必须签发新业务日的码")
 }
 
 // TC-NEW-PKU-006 取码与并发换指定串行化，不保留旧接走人的 active 凭证

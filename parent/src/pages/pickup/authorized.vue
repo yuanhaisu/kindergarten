@@ -271,8 +271,12 @@ async function loadData() {
     if (designationSeq === designationVersion) {
       if (desigRes.ok) {
         const data = desigRes.data || {}
-        const state = ["none", "active", "auth_invalid"].includes(data.state) ? data.state : ""
-        if (state === "active" && !data.authorization_id && !data.person) state = ""
+        let state = ["none", "active", "auth_invalid"].includes(data.state) ? data.state : ""
+        if (state === "active") {
+          const activeId = data.authorization_id || data.person?.id
+          const activeName = String(data.person?.name || "").trim()
+          if (!activeId || !activeName) state = ""
+        }
         if (!state) {
           designationError.value = "今日接走人加载失败"
           designationState.value = "none"

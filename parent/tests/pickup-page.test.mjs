@@ -1117,22 +1117,28 @@ test("未知指定状态禁用抽屉与提交，不回落成未指定", async (t
   assert.equal(harness.calls.some(([name]) => name === "designate"), false)
 })
 
-test("指定状态缺少人员详情时按未知态处理，不渲染空姓名或允许取码", async (t) => {
-  t.mock.method(console, "warn", () => {})
-  const harness = createPickupHarness(t, {
-    fetchers: {
-      fetchDesignatedPerson: async () => ({ data: { state: "active", person: null } })
-    }
+for (const [label, payload] of [
+  ["缺少人员", { state: "active", person: null }],
+  ["空人员", { state: "active", authorization_id: 11, person: {} }],
+  ["空姓名", { state: "active", authorization_id: 11, person: { name: "" } }]
+]) {
+  test(`指定状态${label}时按未知态处理，不渲染空姓名或允许取码`, async (t) => {
+    t.mock.method(console, "warn", () => {})
+    const harness = createPickupHarness(t, {
+      fetchers: {
+        fetchDesignatedPerson: async () => ({ data: payload })
+      }
+    })
+
+    await harness.load()
+    const html = await harness.render()
+
+    assert.equal(harness.api.primaryAction.value.kind, "retry-designation")
+    assert.match(html, /今日接走人状态暂不可用/)
+    assert.doesNotMatch(html, /credential-summary/)
+    assert.doesNotMatch(html, /还没指定今天接走人/)
   })
-
-  await harness.load()
-  const html = await harness.render()
-
-  assert.equal(harness.api.primaryAction.value.kind, "retry-designation")
-  assert.match(html, /今日接走人状态暂不可用/)
-  assert.doesNotMatch(html, /credential-summary/)
-  assert.doesNotMatch(html, /还没指定今天接走人/)
-})
+}
 
 test("多孩家庭缺少本地当前孩子时不落盘首孩，也不加载分区数据", async (t) => {
   t.mock.method(console, "warn", () => {})

@@ -74,6 +74,8 @@ type ParentPortalService struct {
 	points *repository.PointRepo
 	// taskClock 只用于任务读侧，便于验证业务日期与 RR 首个一致性读的边界。
 	taskClock func() time.Time
+	// pickupClock 用于接送业务日与锁内时间重验，便于确定性覆盖跨午夜。
+	pickupClock func() time.Time
 }
 
 func NewParentPortalService(
@@ -86,7 +88,7 @@ func NewParentPortalService(
 	calendar *repository.CalendarRepo,
 	notice *repository.NoticeRepo,
 ) *ParentPortalService {
-	return &ParentPortalService{db: db, parents: parents, roles: roles, students: students, classes: classes, pickup: pickup, calendar: calendar, notice: notice, leave: repository.NewLeaveRepo(db), points: repository.NewPointRepo(db), taskClock: time.Now}
+	return &ParentPortalService{db: db, parents: parents, roles: roles, students: students, classes: classes, pickup: pickup, calendar: calendar, notice: notice, leave: repository.NewLeaveRepo(db), points: repository.NewPointRepo(db), taskClock: time.Now, pickupClock: time.Now}
 }
 
 func (s *ParentPortalService) ResolveContext(ctx context.Context, userID, kindergartenID uint64, studentID *uint64) (*ParentPortalContext, error) {
@@ -653,7 +655,7 @@ func (s *ParentPortalService) TodayPickupStatus(ctx context.Context, pc *ParentP
 	if pc.CurrentStudent == nil {
 		return nil, ErrParentInvalidParams
 	}
-	now := time.Now()
+	now := s.pickupClock()
 	rows, err := s.pickup.ListRecordsByStudentOnDate(ctx, pc.CurrentStudent.ID, now)
 	if err != nil {
 		return nil, err
@@ -1156,11 +1158,10 @@ func (s *ParentPortalService) DesignatePickupPerson(ctx context.Context, pc *Par
 		return nil, ErrParentInvalidParams
 	}
 
-	now := time.Now()
 	// 授权归属/有效性、终态校验、指定写入与旧凭证作废必须位于同一串行化边界。
 	// 仓库在锁内重读授权，避免并发撤销后仍使用事务外快照成功落库。
 	auth, completed, err := s.pickup.DesignateDailyUnlessPickedUp(
-		ctx, pc.KindergartenID, pc.CurrentStudent.ID, req.AuthorizationID, now,
+		ctx, pc.KindergartenID, pc.CurrentStudent.ID, req.AuthorizationID, s.pickupClock,
 	)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrParentForbidden
@@ -1220,7 +1221,7 @@ func (s *ParentPortalService) GetQRCode(ctx context.Context, pc *ParentPortalCon
 		return nil, ErrParentInvalidParams
 	}
 
-	now := time.Now()
+	now := s.pickupClock()
 	student := map[string]any{
 		"id":    pc.CurrentStudent.ID,
 		"name":  pc.CurrentStudent.Name,
@@ -1240,7 +1241,7 @@ func (s *ParentPortalService) GetQRCode(ctx context.Context, pc *ParentPortalCon
 				First(&lockedStudent).Error; err != nil {
 				return err
 			}
-			now = time.Now()
+			now = s.pickupClock()
 
 			// 已核验：当日最后一条记录为接走 → 不再发新码。必须先校验当日全部记录，
 			// 否则 [送入, 未知, 送入] 会被最后一条合法送入掩盖。
@@ -1287,7 +1288,7 @@ func (s *ParentPortalService) GetQRCode(ctx context.Context, pc *ParentPortalCon
 			}
 
 			// 授权行锁等待可能跨越到期或午夜；按拿锁后的当前时间重验，跨日则重试业务日。
-			lockedAt := time.Now()
+			lockedAt := s.pickupClock()
 			if lockedAt.Format("2006-01-02") != now.Format("2006-01-02") {
 				return retryDay
 			}

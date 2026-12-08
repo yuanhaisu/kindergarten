@@ -753,7 +753,7 @@ func (r *PickupRepo) FindQRCodeByCode(
 func (r *PickupRepo) DesignateDailyUnlessPickedUp(
 	ctx context.Context,
 	kindergartenID, studentID, authorizationID uint64,
-	day time.Time,
+	now func() time.Time,
 ) (auth *domain.PickupAuthorization, completed bool, err error) {
 	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var student domain.Student
@@ -774,8 +774,9 @@ func (r *PickupRepo) DesignateDailyUnlessPickedUp(
 
 		// 指定行锁本身也可能等待跨午夜。先锁当日指定行，再按拿锁后的当前时间
 		// 确认业务日；跨日则重试新一天的终态校验与写入，不能沿用旧 day。
+		day := now()
 		for attempt := 0; attempt < 2; attempt++ {
-			day = time.Now()
+			day = now()
 			var designation domain.PickupDailyDesignation
 			err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 				Where("student_id = ? AND date = ?", studentID, day.Format("2006-01-02")).
@@ -783,7 +784,7 @@ func (r *PickupRepo) DesignateDailyUnlessPickedUp(
 			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 				return err
 			}
-			lockedDay := time.Now()
+			lockedDay := now()
 			if lockedDay.Format("2006-01-02") != day.Format("2006-01-02") {
 				day = lockedDay
 				continue

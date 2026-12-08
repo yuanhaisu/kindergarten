@@ -37,6 +37,11 @@ const compiledTemplate = templateSource
   .replace("export function render", "return function render")
 
 const flush = () => new Promise((resolve) => setImmediate(resolve))
+function deferred() {
+  let resolve
+  const promise = new Promise((res) => { resolve = res })
+  return { promise, resolve }
+}
 
 function createHarness(t, fetchPickupQRCode) {
   let loadHandler
@@ -60,6 +65,8 @@ function createHarness(t, fetchPickupQRCode) {
     if (previousUni === undefined) delete globalThis.uni
     else globalThis.uni = previousUni
   })
+  t.mock.method(globalThis, "setInterval", () => 1)
+  t.mock.method(globalThis, "clearInterval", () => {})
 
   const bindings = {
     ...vueBindings,
@@ -96,6 +103,7 @@ function createHarness(t, fetchPickupQRCode) {
     render,
     load: async () => {
       await loadHandler?.()
+      await showHandler?.()
       await flush()
     },
     show: async () => {
@@ -141,3 +149,49 @@ for (const [label, failure] of [
     assert.doesNotMatch(html, /乐乐的接送码|刷新接送码/)
   })
 }
+
+test("接送码在途刷新返回前再次 onShow，旧响应不得覆盖新状态", async (t) => {
+  const pending = deferred()
+  let calls = 0
+  const harness = createHarness(t, async () => {
+    calls += 1
+    if (calls === 1) {
+      return {
+        data: {
+          state: "active",
+          state_label: "可出示",
+          qr_code: "QR-OLD",
+          student: { id: 7, name: "乐乐" },
+          person: { name: "王磊", relation: "father" },
+          expire_at: new Date(Date.now() + 60_000).toISOString()
+        }
+      }
+    }
+    if (calls === 2) return pending.promise
+    return { data: { state: "verified", state_label: "已核验", qr_code: null, student: { id: 7, name: "乐乐" }, person: null, expire_at: null } }
+  })
+
+  await harness.load()
+  const oldRefresh = harness.api.loadData(true)
+  await flush()
+  await harness.show()
+  assert.equal(harness.api.state.value, "verified")
+
+  pending.resolve({
+    data: {
+      state: "active",
+      state_label: "可出示",
+      qr_code: "QR-STALE",
+      student: { id: 7, name: "乐乐" },
+      person: { name: "王磊", relation: "father" },
+      expire_at: new Date(Date.now() + 60_000).toISOString()
+    }
+  })
+  await oldRefresh
+  const html = await harness.render()
+
+  assert.equal(harness.api.state.value, "verified")
+  assert.equal(harness.api.qrData.value.qr_code, null)
+  assert.match(html, /已核验/)
+  assert.doesNotMatch(html, /乐乐的接送码|QR-STALE/)
+})
