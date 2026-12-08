@@ -9,7 +9,7 @@ const SOURCE = readFileSync(join(HERE, "../src/utils/pickupStudent.js"), "utf8")
   .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
   .replace("export async function resolvePickupStudentId", "return async function resolvePickupStudentId")
 
-function createResolver({ current = null, overview, onSync = () => {} } = {}) {
+function createResolver({ current = null, overview, fetchOverview, onSync = () => {} } = {}) {
   let stored = current
   const resolve = new Function(
     "fetchParentHomeOverview",
@@ -17,14 +17,20 @@ function createResolver({ current = null, overview, onSync = () => {} } = {}) {
     "syncCurrentStudentFromOverview",
     SOURCE
   )(
-    async () => ({ data: overview }),
+    fetchOverview || (async () => ({ data: overview })),
     () => stored,
     (data) => {
       onSync(data)
       stored = Number(data?.current_student?.id || 0) || null
     }
   )
-  return { resolve, stored: () => stored }
+  return { resolve, stored: () => stored, setStored(value) { stored = value } }
+}
+
+function deferred() {
+  let resolve
+  const promise = new Promise((res) => { resolve = res })
+  return { promise, resolve }
 }
 
 test("有效多孩当前孩子复核后返回当前 ID，不误报未选择", async () => {
@@ -75,4 +81,24 @@ test("单孩家庭缺少本地选择时从 overview 落盘", async () => {
 
   assert.equal(await harness.resolve({ validateCurrent: true }), 7)
   assert.equal(harness.stored(), 7)
+})
+
+test("overview 在途时切孩，迟到响应不得把当前孩子写回旧值", async () => {
+  const pending = deferred()
+  const harness = createResolver({
+    current: 7,
+    fetchOverview: () => pending.promise
+  })
+
+  const resolving = harness.resolve({ validateCurrent: true })
+  harness.setStored(8)
+  pending.resolve({
+    data: {
+      current_student: { id: 7, name: "乐乐" },
+      students: [{ id: 7 }, { id: 8 }]
+    }
+  })
+
+  assert.equal(await resolving, 8)
+  assert.equal(harness.stored(), 8)
 })

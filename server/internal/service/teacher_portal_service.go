@@ -2758,6 +2758,9 @@ func (s *TeacherPortalService) CreatePickupRecord(ctx context.Context, tc *Teach
 	if !pickupType.Valid() {
 		return nil, ErrTeacherInvalidParams
 	}
+	if method == domain.PickupMethodScan && pickupType != domain.PickupTypePickUp {
+		return nil, ErrTeacherInvalidParams
+	}
 
 	// ---- 1. 识别「谁」：凭证自解释 或 手动指定 ----
 	var (

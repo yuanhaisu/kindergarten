@@ -167,9 +167,12 @@
 | TC-NEW-PKU-075 | designate 数据库异常映射 50000 而非 42200 | P1 | Unit | ✅ |
 | TC-NEW-PKU-076 | 班级放学时刻查询错误显式上抛 | P1 | Unit | ✅ |
 | TC-NEW-PKU-077 | 未知历史 direction 不得按在园继续取码/指定 | P0 | Unit | ✅ |
+| TC-NEW-PKU-078 | 扫码显式送入被拒且不作废凭证 | P0 | Unit | ✅ |
+| TC-NEW-PKU-079 | overview 在途切孩不得写回旧孩子 | P0 | Unit | ✅ |
 | TC-NEW-PKU-080 | 老师手动标记异常 | P0 | Unit | ✅ |
 | TC-NEW-PKU-081 | 老师手动取消异常 | P0 | Unit | ✅ |
 | TC-NEW-PKU-082 | 系统不自动置异常 | P0 | Unit | ✅ |
+| TC-NEW-PKU-083 | 管理页未知 state 不得借 designated 兼容字段放行 | P0 | Unit | ✅ |
 | TC-NEW-PKU-090 | 老师看到本班滞留名单 | P0 | Unit | ✅ |
 | TC-NEW-PKU-091 | 管理员看到全园滞留名单 | P0 | Unit | ✅ |
 | TC-NEW-PKU-100 | 一键通知成功投递 | P0 | Unit | ✅ |

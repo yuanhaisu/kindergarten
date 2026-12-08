@@ -144,7 +144,9 @@ test("接送管理页加载当前孩子的授权人、指定与历史记录", as
 
 for (const [label, payload] of [
   ["空响应", {}],
-  ["未知状态", { state: "unexpected" }]
+  ["未知状态", { state: "unexpected" }],
+  ["未知状态配合 designated=false", { state: "unexpected", designated: false }],
+  ["未知状态配合 designated=true", { state: "unexpected", designated: true, authorization_id: 11 }]
 ]) {
   test(`管理页指定${label}时禁止覆盖旧指定`, async (t) => {
     t.mock.method(console, "warn", () => {})

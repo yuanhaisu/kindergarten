@@ -1232,19 +1232,22 @@ func (s *ParentPortalService) GetQRCode(ctx context.Context, pc *ParentPortalCon
 			}
 			now = time.Now()
 
-			// 已核验：当日最后一条记录为接走 → 不再发新码
-			var last domain.PickupRecord
+			// 已核验：当日最后一条记录为接走 → 不再发新码。必须先校验当日全部记录，
+			// 否则 [送入, 未知, 送入] 会被最后一条合法送入掩盖。
+			var records []domain.PickupRecord
 			err := tx.Where("student_id = ? AND date = ? AND deleted_at IS NULL",
 				pc.CurrentStudent.ID, now.Format("2006-01-02")).
 				Order("recorded_at DESC, id DESC").
-				First(&last).Error
-			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+				Find(&records).Error
+			if err != nil {
 				return err
 			}
-			if err == nil && !last.Type.Valid() {
-				return domain.ErrInvalidPickupType
+			for i := range records {
+				if !records[i].Type.Valid() {
+					return domain.ErrInvalidPickupType
+				}
 			}
-			if err == nil && last.Type == domain.PickupTypePickUp {
+			if len(records) > 0 && records[0].Type == domain.PickupTypePickUp {
 				resp = pickupQRStateResponse("verified", student)
 				return nil
 			}

@@ -552,16 +552,19 @@ func TestPickup_RejectsUnknownHistoricalType(t *testing.T) {
 	f := newParentPickupFixture(t, "00:00", testPickupClass)
 	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
 	now := time.Now()
-	require.NoError(t, f.pf.svc.db.Create(&domain.PickupRecord{
-		KindergartenID: testPickupKG,
-		ClassID:        testPickupClass,
-		StudentID:      f.studentID,
-		Date:           now,
-		Type:           domain.PickupType(3),
-		Method:         domain.PickupMethodManual,
-		OperatorID:     testPickupOperatorID,
-		RecordedAt:     now,
-	}).Error)
+	for i, typ := range []domain.PickupType{domain.PickupTypeDropOff, domain.PickupType(99), domain.PickupTypeDropOff} {
+		recordedAt := now.Add(time.Duration(i-2) * time.Minute)
+		require.NoError(t, f.pf.svc.db.Create(&domain.PickupRecord{
+			KindergartenID: testPickupKG,
+			ClassID:        testPickupClass,
+			StudentID:      f.studentID,
+			Date:           now,
+			Type:           typ,
+			Method:         domain.PickupMethodManual,
+			OperatorID:     testPickupOperatorID,
+			RecordedAt:     recordedAt,
+		}).Error)
+	}
 
 	_, err := f.svc.TodayPickupStatus(ctx(), f.pc)
 	assert.Error(t, err, "今日状态不得把未知 direction 当成在园")

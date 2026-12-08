@@ -602,7 +602,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-17-pickup.md",
-        "hash": "e8a6e22544dc0719aed2fc636ebac3e95fbd22b2b7d6fa3c5f4a43b07f0621d9"
+        "hash": "6cbb4517bbd9a9a7ec2882497966a060ba2f9c0388bcf42cdc7ea7d1e9f874fa"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
@@ -616,7 +616,7 @@
         "no-auth"
       ],
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fix: sheet 403 fail-closed, retry generations, invalid pickup type and error semantics"
+      "reason": "PR #288 review fix: overview child-switch race and full-day direction validation"
     },
     "parent/18-pickup-qrcode": {
       "scope": "v1",
@@ -657,7 +657,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-19-pickup-authorized.md",
-        "hash": "44094ca71dda43634e1120efe1840a85fd04fb5f609870f6c34ecb294932f6d0"
+        "hash": "000cca3d2391d2ed7d326a479b022de00d4230ca50f55cc6918aac5cbf6b4afb"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
@@ -671,7 +671,7 @@
         "history"
       ],
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 final review: write 403 access recheck and in-flight cancellation"
+      "reason": "PR #288 review fix: overview child-switch race and unknown designation fail-closed"
     },
     "parent/20-pickup-authorized-create": {
       "scope": "v1",

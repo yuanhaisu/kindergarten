@@ -264,10 +264,7 @@ async function loadData() {
     if (designationSeq === designationVersion) {
       if (desigRes.ok) {
         const data = desigRes.data || {}
-        let state = ["none", "active", "auth_invalid"].includes(data.state) ? data.state : ""
-        if (!state && typeof data.designated === "boolean") {
-          state = data.designated ? "active" : "none"
-        }
+        const state = ["none", "active", "auth_invalid"].includes(data.state) ? data.state : ""
         if (state === "active" && !data.authorization_id && !data.person) state = ""
         if (!state) {
           designationError.value = "今日接走人加载失败"

@@ -453,6 +453,29 @@ func TestCreatePickupRecord_RejectsUnknownType(t *testing.T) {
 	assert.Zero(t, count, "非法 type 不得落库")
 }
 
+// TC-NEW-PKU-078 扫码只用于接走；显式 type=1 不得借用 QR 登记送入并保留凭证。
+func TestCreatePickupRecord_ScanRejectsDropOffType(t *testing.T) {
+	f := newPickupFixture(t, "00:00", testPickupClass)
+	authID := f.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	require.NoError(t, repository.NewPickupRepo(f.svc.db).UpsertDailyDesignation(
+		ctx(), testPickupKG, f.studentID, authID, time.Now(),
+	))
+	f.makeQR(t, authID, "QSCANTYPE001", endOfDay(), true)
+
+	_, err := f.svc.CreatePickupRecord(ctx(), f.tc, TeacherPickupInput{
+		Type: 1, Code: "QSCANTYPE001",
+	}, domain.PickupMethodScan)
+	assert.ErrorIs(t, err, ErrTeacherInvalidParams, "扫码显式送入必须被拒")
+
+	var count int64
+	require.NoError(t, f.svc.db.Model(&domain.PickupRecord{}).
+		Where("student_id = ?", f.studentID).Count(&count).Error)
+	assert.Zero(t, count, "被拒的扫码送入不得落库")
+	qr, err := f.svc.pickup.FindActiveQRCodeByStudent(ctx(), f.studentID)
+	require.NoError(t, err)
+	require.NotNil(t, qr, "被拒请求不得作废凭证")
+}
+
 // TC-NEW-PKU-076 班级放学时刻查询失败必须上抛，不得静默回退 16:00。
 func TestClassPickupDeadlineWithDB_PropagatesQueryError(t *testing.T) {
 	f := newPickupFixture(t, "23:59", testPickupClass)

@@ -820,21 +820,23 @@ func (r *PickupRepo) DesignateDailyUnlessPickedUp(
 }
 
 func pickupCompletedTx(tx *gorm.DB, studentID uint64, day time.Time) (bool, error) {
-	var last domain.PickupRecord
+	var records []domain.PickupRecord
 	err := tx.Where("student_id = ? AND date = ? AND deleted_at IS NULL",
 		studentID, day.Format("2006-01-02")).
 		Order("recorded_at DESC, id DESC").
-		First(&last).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return false, nil
-	}
+		Find(&records).Error
 	if err != nil {
 		return false, err
 	}
-	if !last.Type.Valid() {
-		return false, domain.ErrInvalidPickupType
+	for i := range records {
+		if !records[i].Type.Valid() {
+			return false, domain.ErrInvalidPickupType
+		}
 	}
-	return last.Type == domain.PickupTypePickUp, nil
+	if len(records) == 0 {
+		return false, nil
+	}
+	return records[0].Type == domain.PickupTypePickUp, nil
 }
 
 // UpsertDailyDesignation 写入/覆盖某生某日的「今日接走人」指定。

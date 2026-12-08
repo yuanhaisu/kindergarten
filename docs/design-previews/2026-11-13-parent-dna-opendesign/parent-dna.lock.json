@@ -279,10 +279,10 @@
       "wave": 1,
       "status": "accepted",
       "designSha": "363eab13c217faed32723f643babbdc8f85d78f9c955afc7e0acd21046ef5c04",
-      "codeSha256": "b7beeec47ee7c04fa02e7de7dd53662945eee5b7947218c05c4183cdcaf8144d",
-      "depsSha": "c241109060be4be91bb7939cf75a6fafa05a8417dcb31b4e813cc9824efbf76a",
+      "codeSha256": "738c08bbca98bc21930ebd4460a7b0a3394acc9b45b7b26f107016337509c767",
+      "depsSha": "a9048a3c3ec3b4e5f1c9ba02d813f4c22fb0e37ceb14d2d1f78e0eba11c26bb5",
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fix: sheet 403 fail-closed and independent retry generations"
+      "reason": "PR #288 review fix: overview child-switch race isolation"
     },
     "18-pickup-qrcode": {
       "slug": "18-pickup-qrcode",

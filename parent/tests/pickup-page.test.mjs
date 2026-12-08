@@ -221,6 +221,7 @@ function createPickupHarness(t, overrides = {}) {
     timerCalls,
     syncedStudents,
     setSid(value) { sid = value },
+    currentSid: () => sid,
     render,
     load: async () => {
       await showHandler?.()
@@ -1195,6 +1196,39 @@ test("已加载后当前孩子失效时隐藏旧数据并展示可重试错误�
   assert.match(html, /当前孩子已失效，请重新选择/)
   assert.match(html, /重试/)
   assert.doesNotMatch(html, /乐乐 · 小一班/)
+})
+
+test("overview 在途时切孩，迟到响应不得写回旧孩子", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const pending = deferred()
+  let overviewCalls = 0
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchParentHomeOverview: async (requestedSid) => {
+        overviewCalls += 1
+        if (overviewCalls === 1) {
+          return { data: { date: TODAY, current_student: { id: requestedSid, name: "乐乐", class_name: "小一班" } } }
+        }
+        return pending.promise
+      }
+    }
+  })
+
+  await harness.load()
+  const reload = harness.api.loadData()
+  await flush()
+  harness.setSid(8)
+  pending.resolve({
+    data: {
+      date: TODAY,
+      current_student: { id: 7, name: "乐乐", class_name: "小一班" },
+      students: [{ id: 7 }, { id: 8 }]
+    }
+  })
+  await reload
+
+  assert.equal(harness.currentSid(), 8)
+  assert.deepEqual(harness.syncedStudents, [7])
 })
 
 test("切孩后旧分区刷新不能覆盖新孩子状态", async (t) => {

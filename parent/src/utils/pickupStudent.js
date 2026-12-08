@@ -18,6 +18,9 @@ export async function resolvePickupStudentId({ validateCurrent = false } = {}) {
   const current = getCurrentStudentId()
   if (current && !validateCurrent) return current
   const overview = await fetchParentHomeOverview(current, { silent: true })
+  // 页面隐藏期间家长可能已切到另一个孩子；旧 overview 只能用于原请求，不得写回。
+  const latest = getCurrentStudentId()
+  if (latest !== current) return latest
   const data = overview?.data || {}
   const students = Array.isArray(data.students) ? data.students : []
   if (current) {
