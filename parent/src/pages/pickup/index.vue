@@ -601,6 +601,7 @@ function clearPickupData(message) {
   todayVersion += 1
   designationVersion += 1
   loading.value = false
+  uni.stopPullDownRefresh()
   sheetSeq += 1
   sheetOpen.value = false
   sheetLoading.value = false

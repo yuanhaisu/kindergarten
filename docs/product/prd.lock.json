@@ -602,7 +602,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-17-pickup.md",
-        "hash": "1b5f37ea981ba609b7d9881c2103f0f2d24a09fdc69e0eaf7de018f404c6b278"
+        "hash": "5e7dab5b9320ab5ca9cf246c0427832c71efd0e19bc3ab7a487f0db3dc514c89"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
@@ -616,7 +616,7 @@
         "no-auth"
       ],
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fix: clear child header during switch and avoid contradictory 409 timeline"
+      "reason": "PR #288 review fix: stop pull refresh on partition 403"
     },
     "parent/18-pickup-qrcode": {
       "scope": "v1",
@@ -632,7 +632,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-18-pickup-qrcode.md",
-        "hash": "a4db336aba6b637a0e6765ef7fa61a6f383a843585050ecd36a96bdde12b977c"
+        "hash": "08c1aaaf4ba4a5bd007d30abc849174bcf647eed95e9796b0e7719c8fa1b9efc"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
@@ -641,7 +641,7 @@
         "default"
       ],
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fix: QR request generation isolation"
+      "reason": "PR #288 review fix: invalidate QR requests on hide/unload"
     },
     "parent/19-pickup-authorized": {
       "scope": "v1",
@@ -657,7 +657,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-19-pickup-authorized.md",
-        "hash": "4fdfac55cdee6d1c58088c89df421d090bcc8ed9b28f01226193d29455038d61"
+        "hash": "ac96b2ddde47a617cdf885b96a6b189d2cae63b308977e9faefc1abc74b5a0bc"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
@@ -671,7 +671,7 @@
         "history"
       ],
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fix: empty active designation fail-closed"
+      "reason": "PR #288 review fix: child-switch loading skeleton in both resolution paths"
     },
     "parent/20-pickup-authorized-create": {
       "scope": "v1",

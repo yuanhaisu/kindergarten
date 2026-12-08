@@ -279,10 +279,10 @@
       "wave": 1,
       "status": "accepted",
       "designSha": "363eab13c217faed32723f643babbdc8f85d78f9c955afc7e0acd21046ef5c04",
-      "codeSha256": "1f9de23f19d36dc6114e0d3a37207638ca3601e5da007ab16044cf0df921cf98",
-      "depsSha": "230635b9349087b3911cde5b7e44351554bf6af3528e25040a5130200e79ecdd",
+      "codeSha256": "19ea2cb619561077720791180476bd5dbf1a36e5884d3cd56d9549b085835e50",
+      "depsSha": "24caf605d32f868f1580c0fe709da7291f8d3de7a2c5a4a3515a3f8216cd70ee",
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fix: child-switch header and 409 timeline"
+      "reason": "PR #288 review fix: stop pull refresh on 403"
     },
     "18-pickup-qrcode": {
       "slug": "18-pickup-qrcode",
@@ -294,10 +294,10 @@
       "wave": null,
       "status": "accepted",
       "designSha": "1e5cb1e468926a52bd4600b25c95a319d3df6ac771f05396e99a90e81c4dacf8",
-      "codeSha256": "2d642fe59daa3dc97a574b5a805da8a41cd7f2e75ce72667a2cc061ce1050130",
-      "depsSha": "a8e2b30f6f85d0ae370fc97375682c0efd0b1d060642a7ec093c1d3a32a396a2",
+      "codeSha256": "0d25631a1568c1ccedfc95c0aaba494f5664f4fcda43b1efc080bbaf0cab7ce7",
+      "depsSha": "a2e383e241c5ce719deec8cd0a841e8a551766de7d89da727d5fe8d6c607f97b",
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fix: QR request generation isolation"
+      "reason": "PR #288 review fix: invalidate requests on hide/unload"
     },
     "19-pickup-authorized": {
       "slug": "19-pickup-authorized",

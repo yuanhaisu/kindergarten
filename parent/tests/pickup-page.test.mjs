@@ -848,6 +848,29 @@ test("今日页指定状态重试忽略迟到旧响应", async (t) => {
   assert.doesNotMatch(html, /王磊/)
 })
 
+test("分区 403 清错时停止原生下拉刷新", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let deny = false
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchPickupToday: async () => {
+        if (deny) throw Object.assign(new Error("当前孩子无权访问"), { code: 40300 })
+        return { data: todayFixture }
+      }
+    }
+  })
+
+  await harness.load()
+  const before = harness.calls.filter(([name]) => name === "stopPullDownRefresh").length
+  deny = true
+  await harness.pull()
+  await flush()
+  const after = harness.calls.filter(([name]) => name === "stopPullDownRefresh").length
+
+  assert.equal(after, before + 1)
+  assert.equal(harness.api.showError.value, true)
+})
+
 test("指定成功后指定刷新失败仍展示新接走人", async (t) => {
   t.mock.method(console, "warn", () => {})
   let designationCalls = 0

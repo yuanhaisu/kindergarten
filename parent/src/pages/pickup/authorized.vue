@@ -221,6 +221,7 @@ async function loadData() {
     records.value = []
     recordsError.value = ""
     recordsLoading.value = false
+    hasLoaded.value = false
     todayState.value = ""
     detailId.value = null
     recordsSeq += 1
@@ -240,6 +241,7 @@ async function loadData() {
       records.value = []
       recordsError.value = ""
       recordsLoading.value = false
+      hasLoaded.value = false
       todayState.value = ""
       detailId.value = null
       recordsSeq += 1

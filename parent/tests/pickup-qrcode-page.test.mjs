@@ -46,6 +46,9 @@ function deferred() {
 function createHarness(t, fetchPickupQRCode) {
   let loadHandler
   let showHandler
+  let hideHandler
+  let unloadHandler
+  let drawCalls = 0
   const toasts = []
   const previousUni = globalThis.uni
   globalThis.uni = {
@@ -54,7 +57,7 @@ function createHarness(t, fetchPickupQRCode) {
       return {
         setFillStyle() {},
         fillRect() {},
-        draw() {}
+        draw() { drawCalls += 1 }
       }
     },
     navigateTo() {},
@@ -72,8 +75,8 @@ function createHarness(t, fetchPickupQRCode) {
     ...vueBindings,
     onLoad(handler) { loadHandler = handler },
     onShow(handler) { showHandler = handler },
-    onHide() {},
-    onUnload() {},
+    onHide(handler) { hideHandler = handler },
+    onUnload(handler) { unloadHandler = handler },
     qrcode: () => ({
       addData() {},
       make() {},
@@ -100,6 +103,7 @@ function createHarness(t, fetchPickupQRCode) {
   return {
     api,
     toasts,
+    drawCalls: () => drawCalls,
     render,
     load: async () => {
       await loadHandler?.()
@@ -109,7 +113,9 @@ function createHarness(t, fetchPickupQRCode) {
     show: async () => {
       await showHandler?.()
       await flush()
-    }
+    },
+    hide: () => hideHandler?.(),
+    unload: () => unloadHandler?.()
   }
 }
 
@@ -194,4 +200,45 @@ test("接送码在途刷新返回前再次 onShow，旧响应不得覆盖新状�
   assert.equal(harness.api.qrData.value.qr_code, null)
   assert.match(html, /已核验/)
   assert.doesNotMatch(html, /乐乐的接送码|QR-STALE/)
+})
+
+test("二维码页卸载后失效在途刷新，不再绘制或弹成功提示", async (t) => {
+  const pending = deferred()
+  let calls = 0
+  const harness = createHarness(t, async () => {
+    calls += 1
+    if (calls === 1) {
+      return {
+        data: {
+          state: "active",
+          state_label: "可出示",
+          qr_code: "QR-OLD",
+          student: { id: 7, name: "乐乐" },
+          person: { name: "王磊", relation: "father" },
+          expire_at: new Date(Date.now() + 60_000).toISOString()
+        }
+      }
+    }
+    return pending.promise
+  })
+
+  await harness.load()
+  assert.equal(harness.drawCalls(), 1)
+  const refresh = harness.api.loadData(true)
+  await flush()
+  harness.unload()
+  pending.resolve({
+    data: {
+      state: "active",
+      state_label: "可出示",
+      qr_code: "QR-STALE",
+      student: { id: 7, name: "乐乐" },
+      person: { name: "王磊", relation: "father" },
+      expire_at: new Date(Date.now() + 60_000).toISOString()
+    }
+  })
+  await refresh
+
+  assert.equal(harness.drawCalls(), 1)
+  assert.equal(harness.toasts.some((toast) => /已重新获取接送码/.test(toast.title)), false)
 })

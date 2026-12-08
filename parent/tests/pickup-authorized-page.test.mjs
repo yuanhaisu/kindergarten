@@ -230,6 +230,35 @@ test("同孩刷新指定态期间隐藏指定 CTA，不沿用旧 none 放行", a
   assert.equal(harness.api.designationState.value, "active")
 })
 
+test("切孩加载期间显示骨架，不短暂误报空名单/空历史", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const pending = deferred()
+  const personB = { ...persons[0], id: 22, name: "李雷" }
+  let deferPersons = false
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchAllAuthorizedPersons: async () => {
+        if (deferPersons) return pending.promise
+        return { list: [personB], total: 1 }
+      }
+    }
+  })
+
+  await harness.load()
+  deferPersons = true
+  harness.setSid(8)
+  const reload = harness.api.loadData()
+  await flush()
+  const pendingHtml = await harness.render()
+
+  assert.match(pendingHtml, /roster-skeleton/)
+  assert.doesNotMatch(pendingHtml, /还没有授权接送人|暂无接送记录/)
+
+  pending.resolve({ list: [personB], total: 1 })
+  await reload
+  assert.match(await harness.render(), /李雷/)
+})
+
 test("当前孩子失效后清空旧授权人、历史与状态并展示重试", async (t) => {
   t.mock.method(console, "warn", () => {})
   let valid = true

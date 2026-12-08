@@ -187,6 +187,9 @@
 | TC-NEW-PKU-205 | 教师接送统计学生查询失败不得返回假成功 | P1 | Unit | ✅ |
 | TC-NEW-PKU-206 | 切孩 overview 在途时清空旧孩子抬头 | P1 | Unit | ✅ |
 | TC-NEW-PKU-207 | designate 409 后不保留矛盾 timeline | P1 | Unit | ✅ |
+| TC-NEW-PKU-208 | 二维码页卸载失效在途刷新 | P1 | Unit | ✅ |
+| TC-NEW-PKU-209 | 管理页切孩加载期间显示骨架而非空态 | P1 | Unit | ✅ |
+| TC-NEW-PKU-210 | 今日页分区 403 清错停止原生下拉刷新 | P1 | Unit | ✅ |
 | TC-NEW-PKU-090 | 老师看到本班滞留名单 | P0 | Unit | ✅ |
 | TC-NEW-PKU-091 | 管理员看到全园滞留名单 | P0 | Unit | ✅ |
 | TC-NEW-PKU-100 | 一键通知成功投递 | P0 | Unit | ✅ |

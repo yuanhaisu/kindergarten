@@ -186,6 +186,7 @@ onShow(() => {
 })
 
 onHide(() => {
+  loadSeq += 1
   if (expiryTimer) {
     clearInterval(expiryTimer)
     expiryTimer = 0
@@ -193,6 +194,7 @@ onHide(() => {
 })
 
 onUnload(() => {
+  loadSeq += 1
   if (expiryTimer) {
     clearInterval(expiryTimer)
     expiryTimer = 0
