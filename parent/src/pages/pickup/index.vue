@@ -343,6 +343,9 @@ async function loadData() {
     designation.value = null
     validPersons.value = []
     validTotal.value = 0
+    student.value = { name: "", class_name: "" }
+    overviewDate.value = ""
+    hasLoaded.value = false
     sheetOpen.value = false
   }
   try {
@@ -745,7 +748,14 @@ function handleDesignate(person) {
         }
         if (Number(err?.code) === 40900) {
           todayVersion += 1
-          todayInfo.value = { ...(todayInfo.value || {}), state: "picked_up", state_label: "已接走" }
+          todayInfo.value = {
+            state: "picked_up",
+            state_label: "已接走",
+            timeline: [],
+            pickup_deadline: "",
+            in_park_minutes: null,
+            is_abnormal: false
+          }
           todayError.value = ""
           designationError.value = ""
           sheetOpen.value = false
@@ -851,7 +861,7 @@ onPullDownRefresh(loadData)
         <text v-else-if="todayError" class="status-desc status-desc--error">{{ todayError }}</text>
         <text v-else-if="todayUnavailable" class="status-desc status-desc--error">今日状态暂不可用，请稍后重试</text>
 
-        <view v-if="todayInfo" class="timeline" aria-label="今日接送进度">
+        <view v-if="todayInfo && (todayState !== 'picked_up' || inEntry || outEntry)" class="timeline" aria-label="今日接送进度">
           <view class="tl-step" :class="{ 'is-done': Boolean(inEntry) }">
             <view class="tl-dot" />
             <view class="tl-body">

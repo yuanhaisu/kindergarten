@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -509,6 +510,30 @@ func TestTeacherPickup_RejectsUnknownHistoricalDirection(t *testing.T) {
 	require.NoError(t, f.svc.db.Model(&domain.PickupRecord{}).
 		Where("student_id = ?", f.studentID).Count(&count).Error)
 	assert.Equal(t, int64(3), count, "失败请求不得新增接送记录")
+}
+
+// TC-NEW-PKU-205 教师接送统计的学生查询失败必须上抛，不得返回假成功空班/零统计。
+func TestTeacherPickupStats_PropagateStudentQueryError(t *testing.T) {
+	newPickupFixture(t, "00:00", testPickupClass)
+	cfg, err := config.Load(filepath.Join("..", "..", "configs", "app.ini"))
+	require.NoError(t, err)
+	db, err := gorm.Open(mysql.Open(cfg.MySQL.DSN), &gorm.Config{
+		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
+	})
+	require.NoError(t, err)
+	queryErr := errors.New("student query failed")
+	db.Callback().Query().Before("gorm:query").Register("test:fail_student_query", func(tx *gorm.DB) {
+		if tx.Statement.Schema != nil && tx.Statement.Schema.Table == "students" {
+			tx.AddError(queryErr)
+		}
+	})
+
+	svc := NewTeacherPortalService(db, nil, repository.NewPickupRepo(db), nil, nil, nil, config.FaceConfig{})
+	tc := &TeacherPortalContext{KindergartenID: testPickupKG, ClassID: testPickupClass}
+	_, err = svc.PickupOverview(ctx(), tc)
+	assert.ErrorIs(t, err, queryErr, "概览不得把学生查询失败返回成空班统计")
+	_, err = svc.PickupStudents(ctx(), tc, "")
+	assert.ErrorIs(t, err, queryErr, "名单不得把学生查询失败返回成空列表")
 }
 
 func TestPickupScan_RetriesNewBusinessDayAfterMidnight(t *testing.T) {

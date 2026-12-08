@@ -279,10 +279,10 @@
       "wave": 1,
       "status": "accepted",
       "designSha": "363eab13c217faed32723f643babbdc8f85d78f9c955afc7e0acd21046ef5c04",
-      "codeSha256": "45e3b9e175f0272073812e7a96bdca73fd7c3ee7f1c39b81a33aad1111f0f289",
-      "depsSha": "cfdd93a120ba553fe5afafaa9e596f6a3c95601c5d01ba2c337d41b1dc12890a",
+      "codeSha256": "1f9de23f19d36dc6114e0d3a37207638ca3601e5da007ab16044cf0df921cf98",
+      "depsSha": "230635b9349087b3911cde5b7e44351554bf6af3528e25040a5130200e79ecdd",
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fix: empty active designation fail-closed"
+      "reason": "PR #288 review fix: child-switch header and 409 timeline"
     },
     "18-pickup-qrcode": {
       "slug": "18-pickup-qrcode",

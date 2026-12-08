@@ -602,7 +602,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-17-pickup.md",
-        "hash": "014d7eec115f4265333be4122f0bd582bb16c53d66dd56a2dfe38abb00c10403"
+        "hash": "1b5f37ea981ba609b7d9881c2103f0f2d24a09fdc69e0eaf7de018f404c6b278"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
@@ -616,7 +616,7 @@
         "no-auth"
       ],
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fix: empty active designation fail-closed"
+      "reason": "PR #288 review fix: clear child header during switch and avoid contradictory 409 timeline"
     },
     "parent/18-pickup-qrcode": {
       "scope": "v1",

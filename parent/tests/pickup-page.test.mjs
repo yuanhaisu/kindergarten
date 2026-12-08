@@ -724,7 +724,8 @@ test("今日页 designate 40900 进入已接走终态并关闭面板", async (t)
   assert.equal(harness.api.sheetOpen.value, false)
   assert.equal(harness.api.primaryAction.value.kind, "growth")
   assert.match(html, /看看今天的成长记录/)
-  assert.doesNotMatch(html, /选择今天接走的人/)
+  assert.match(html, /今日已接走/)
+  assert.doesNotMatch(html, /等待接走|选择今天接走的人/)
 })
 
 for (const [partition, fetcherName, success] of [
@@ -1245,6 +1246,40 @@ test("overview 在途时切孩，迟到响应不得写回旧孩子", async (t) =
   assert.equal(harness.api.loading.value, false)
   assert.equal(harness.api.showError.value, false)
   assert.ok(harness.calls.some(([name, studentId]) => name === "today" && studentId === 8))
+})
+
+test("切孩 overview 在途时清空旧孩子抬头并显示新孩子", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const pending = deferred()
+  let overviewCalls = 0
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchParentHomeOverview: async (requestedSid) => {
+        overviewCalls += 1
+        if (overviewCalls === 1) {
+          return { data: { date: TODAY, current_student: { id: requestedSid, name: "乐乐", class_name: "小一班" } } }
+        }
+        return pending.promise
+      }
+    }
+  })
+
+  await harness.load()
+  harness.setSid(8)
+  const reload = harness.api.loadData()
+  await flush()
+  const pendingHtml = await harness.render()
+  assert.doesNotMatch(pendingHtml, /乐乐 · 小一班/)
+
+  pending.resolve({
+    data: {
+      date: TODAY,
+      current_student: { id: 8, name: "朵朵", class_name: "小二班" },
+      students: [{ id: 7 }, { id: 8 }]
+    }
+  })
+  await reload
+  assert.match(await harness.render(), /朵朵 · 小二班/)
 })
 
 test("切孩后旧分区刷新不能覆盖新孩子状态", async (t) => {

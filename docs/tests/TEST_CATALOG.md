@@ -184,6 +184,9 @@
 | TC-NEW-PKU-202 | 扫码接走跨午夜重试新业务日 | P0 | Unit | ✅ |
 | TC-NEW-PKU-203 | 删除授权人跨午夜按锁内业务日级联 | P0 | Unit | ✅ |
 | TC-NEW-PKU-204 | active 指定缺少人员或姓名时 fail-closed | P0 | Unit | ✅ |
+| TC-NEW-PKU-205 | 教师接送统计学生查询失败不得返回假成功 | P1 | Unit | ✅ |
+| TC-NEW-PKU-206 | 切孩 overview 在途时清空旧孩子抬头 | P1 | Unit | ✅ |
+| TC-NEW-PKU-207 | designate 409 后不保留矛盾 timeline | P1 | Unit | ✅ |
 | TC-NEW-PKU-090 | 老师看到本班滞留名单 | P0 | Unit | ✅ |
 | TC-NEW-PKU-091 | 管理员看到全园滞留名单 | P0 | Unit | ✅ |
 | TC-NEW-PKU-100 | 一键通知成功投递 | P0 | Unit | ✅ |

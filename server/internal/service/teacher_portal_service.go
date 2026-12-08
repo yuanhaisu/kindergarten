@@ -2435,16 +2435,25 @@ func (s *TeacherPortalService) CreateGrowthMedia(ctx context.Context, tc *Teache
 //   - overdue_not_picked 仍在园且已过班级放学时刻，按学生计
 func (s *TeacherPortalService) PickupOverview(ctx context.Context, tc *TeacherPortalContext) (map[string]any, error) {
 	today := teacherPortalDay(time.Now())
-	total := s.classStudentCount(ctx, tc)
+	total, err := s.classStudentCountStrict(ctx, s.db, tc)
+	if err != nil {
+		return nil, err
+	}
 
 	var abnormal int64
-	_ = s.db.WithContext(ctx).Model(&domain.PickupRecord{}).
+	if err := s.db.WithContext(ctx).Model(&domain.PickupRecord{}).
 		Where("kindergarten_id = ? AND class_id = ? AND date = ? AND is_abnormal = ?",
 			tc.KindergartenID, tc.ClassID, today, true).
-		Count(&abnormal).Error
+		Count(&abnormal).Error; err != nil {
+		log.L(ctx).Error("pickup abnormal count failed", "kindergarten", tc.KindergartenID, "class", tc.ClassID, "err", err)
+		return nil, err
+	}
 
 	// 全班在读学生 → 当日最后一条
-	studentIDs := s.classStudentIDs(ctx, tc)
+	studentIDs, err := s.classStudentIDs(ctx, tc)
+	if err != nil {
+		return nil, err
+	}
 	if err := validatePickupRecordTypes(s.db.WithContext(ctx), studentIDs, today); err != nil {
 		return nil, err
 	}
@@ -2492,17 +2501,18 @@ func (s *TeacherPortalService) PickupOverview(ctx context.Context, tc *TeacherPo
 }
 
 // classStudentIDs 取本班全部在读学生 ID（升序，供展示/遍历）。
-func (s *TeacherPortalService) classStudentIDs(ctx context.Context, tc *TeacherPortalContext) []uint64 {
+func (s *TeacherPortalService) classStudentIDs(ctx context.Context, tc *TeacherPortalContext) ([]uint64, error) {
 	set, err := classStudentIDSet(ctx, s.db, tc.KindergartenID, tc.ClassID)
 	if err != nil {
-		return nil
+		log.L(ctx).Error("class student ids failed", "kindergarten", tc.KindergartenID, "class", tc.ClassID, "err", err)
+		return nil, err
 	}
 	ids := make([]uint64, 0, len(set))
 	for id := range set {
 		ids = append(ids, id)
 	}
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
-	return ids
+	return ids, nil
 }
 
 // pickupAuthorizedPerson 是 students 列表里 authorized_person_list 的元素。
@@ -2561,7 +2571,10 @@ func (s *TeacherPortalService) PickupStudents(ctx context.Context, tc *TeacherPo
 		return nil, err
 	}
 
-	allIDs := s.classStudentIDs(ctx, tc)
+	allIDs, err := s.classStudentIDs(ctx, tc)
+	if err != nil {
+		return nil, err
+	}
 	if len(allIDs) == 0 {
 		return map[string]any{"list": []any{}, "total": 0}, nil
 	}
