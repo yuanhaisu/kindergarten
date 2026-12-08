@@ -115,6 +115,11 @@
 | TC-NEW-PKU-020 | 扫码成功并归因到接走人 | P0 | Unit / E2E | ✅ |
 | TC-NEW-PKU-021 | 接走人授权在凭证生成后被撤销 | P0 | Unit | ✅ |
 | TC-NEW-PKU-022 | 凭证已失效被拒 | P0 | Unit | ✅ |
+| TC-NEW-PKU-023 | 接走事务复用连接，单连接池不自死锁 | P0 | Unit | ✅ |
+| TC-NEW-PKU-024 | 取码与并发撤销授权串行化，不发 active 无效码 | P0 | Unit | ✅ |
+| TC-NEW-PKU-025 | 已加载页 overview 刷新失败显示整页重试 | P1 | Unit | ✅ |
+| TC-NEW-PKU-026 | 指定面板旧代际请求结束 loading 并可重试 | P1 | Unit | ✅ |
+| TC-NEW-PKU-027 | 正常送入空关系不展示“其他” | P1 | Unit | ✅ |
 | TC-NEW-PKU-030 | 手动登记-从授权人列表选人 | P0 | Unit | ✅ |
 | TC-NEW-PKU-031 | 手动登记-标记为非授权或临时接送 | P0 | Unit | ✅ |
 | TC-NEW-PKU-032 | 例外不阻断登记 | P0 | Unit | ✅ |

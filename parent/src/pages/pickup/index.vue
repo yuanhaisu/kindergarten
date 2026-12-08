@@ -375,8 +375,12 @@ async function loadData() {
   } catch (err) {
     console.warn("[pickup-index] load failed:", err?.message || err)
     if (seq === loadSeq) {
-      if (!hasLoaded.value) loadError.value = "接送信息加载失败"
-      else uni.showToast({ title: "刷新失败，请稍后再试", icon: "none" })
+      // 已加载页刷新失败也必须退出可操作态；只 toast 会让分区标志停在 false，
+      // 主行动永久显示禁用加载态。整页错误提供明确重试，同时结束分区 loading。
+      todayResolved.value = true
+      designationResolved.value = true
+      validResolved.value = true
+      loadError.value = hasLoaded.value ? "刷新失败，请稍后重试" : "接送信息加载失败"
     }
     return false
   } finally {
@@ -504,8 +508,12 @@ async function refreshSheetPersons() {
     console.warn("[pickup-index] sheet persons failed:", err?.message || err)
     sheetError.value = "可接送人加载失败"
   } finally {
-    if (seq === sheetSeq && pageSeq === loadSeq && sid === getCurrentStudentId()) {
+    if (seq === sheetSeq) {
       sheetLoading.value = false
+      if (pageSeq !== loadSeq || sid !== getCurrentStudentId()) {
+        // 旧代际响应不能回填名单，也不能让面板永久停在加载态。
+        sheetError.value = "可接送人加载失败"
+      }
     }
   }
 }

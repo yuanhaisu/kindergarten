@@ -602,7 +602,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-17-pickup.md",
-        "hash": "2abdcc84813dbaac6fe7dfd72868dd72297b864b8c7ba3d471335ab1dfd20e9a"
+        "hash": "44a64cadfb0ab073f76690620cfa8650c5afe1db70bdcadc6675dd64d7a30d21"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
@@ -616,7 +616,7 @@
         "no-auth"
       ],
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fixes: lock teacher scan/designate/QR serialization and authorization revalidation"
+      "reason": "PR #288 final edge fixes: refresh recovery, sheet generation cleanup, transaction connection reuse"
     },
     "parent/18-pickup-qrcode": {
       "scope": "v1",
@@ -632,7 +632,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-18-pickup-qrcode.md",
-        "hash": "499f1cb4639efa72e37b983daed7995cfd06d6bd503b2c9b703ee9aa88759386"
+        "hash": "c049d0c70d5b5a3f920c81a95b2e8f216cf053433a775a8a9343875e15ca2050"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
@@ -641,7 +641,7 @@
         "default"
       ],
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fixes: manual pickup invalidates codes and scan rechecks under student lock"
+      "reason": "PR #288 final edge fix: lock authorization during QR issuance"
     },
     "parent/19-pickup-authorized": {
       "scope": "v1",
@@ -657,7 +657,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-19-pickup-authorized.md",
-        "hash": "e1547bf630e0b86caecbacda3c335861aa5f4778ded46861588c323eaafb0135"
+        "hash": "a6ed82558bc6585420d3f2133216a6b34caff71b09d3e3393a4b45f0a523933e"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
@@ -671,7 +671,7 @@
         "history"
       ],
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fixes: revalidate current student and clear stale child data on failure"
+      "reason": "PR #288 final edge fix: hide unrecorded dropoff relation"
     },
     "parent/20-pickup-authorized-create": {
       "scope": "v1",

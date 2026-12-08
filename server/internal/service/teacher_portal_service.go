@@ -2867,7 +2867,7 @@ func (s *TeacherPortalService) CreatePickupRecord(ctx context.Context, tc *Teach
 		}
 
 		// ---- 5. 理由必填判定（重复接走 / 提前接走）----
-		deadline := s.classPickupDeadline(ctx, tc.ClassID)
+		deadline := classPickupDeadlineWithDB(tx, tc.ClassID)
 		var priorPickups int64
 		if pickupType == domain.PickupTypePickUp {
 			if err := tx.Model(&domain.PickupRecord{}).
@@ -3051,8 +3051,13 @@ func authorizationValid(a *domain.PickupAuthorization, now time.Time) bool {
 
 // classPickupDeadline 取班级放学时刻；未配置时返回空串，由 NeedsRemarkForPickup 回退缺省。
 func (s *TeacherPortalService) classPickupDeadline(ctx context.Context, classID uint64) string {
+	return classPickupDeadlineWithDB(s.db.WithContext(ctx), classID)
+}
+
+// classPickupDeadlineWithDB 允许调用方传入事务连接，避免事务内二次借连接造成连接池自死锁。
+func classPickupDeadlineWithDB(db *gorm.DB, classID uint64) string {
 	var c domain.Class
-	if err := s.db.WithContext(ctx).Select("pickup_deadline").
+	if err := db.Select("pickup_deadline").
 		Where("id = ?", classID).First(&c).Error; err != nil {
 		return ""
 	}

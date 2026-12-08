@@ -53,6 +53,15 @@ test("接送历史按日期分组并按当天时间排序，保留关系与异�
   assert.equal(groups[1].rows[0].isOut, true)
 })
 
+test("正常送入未记录关系时不展示“其他”", () => {
+  const groups = groupPickupHistory([
+    { id: 1, date: "2026-12-04", type: 1, type_label: "送入", recorded_at: "2026-12-04T07:52:00+08:00", pickup_name: "", pickup_relation: "", is_abnormal: false }
+  ])
+
+  assert.equal(groups[0].rows[0].name, "")
+  assert.equal(groups[0].rows[0].relation, "")
+})
+
 test("在园时长格式与空值", () => {
   assert.equal(formatDurationMinutes(0), "0分钟")
   assert.equal(formatDurationMinutes(45), "45分钟")

@@ -279,10 +279,10 @@
       "wave": 1,
       "status": "accepted",
       "designSha": "363eab13c217faed32723f643babbdc8f85d78f9c955afc7e0acd21046ef5c04",
-      "codeSha256": "08f7f3e9d1af55501237a05a26bb3dcce7fe8bbf870703784c4e60ee9dd1c0ea",
-      "depsSha": "6ac1ad867f989d067f5ce4b51e1fc1d20ddf1e0ff0aae2d3cd873710dd7dcf1a",
+      "codeSha256": "8cff768e89c42bd6fbf9a55a608054bf0065f71aa85062737b6ae093dd9cf213",
+      "depsSha": "ea565aabecdee780fe0b0e7ef9a5b3a9e2664b3055fcc65a377da343510f3d5c",
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 final review fix: 取码与指定共享学生行锁，失效当前孩子错误态可见；312 tests、构建与 DevTools PASS"
+      "reason": "PR #288 final edge fixes: overview refresh recovery and sheet generation cleanup"
     },
     "18-pickup-qrcode": {
       "slug": "18-pickup-qrcode",

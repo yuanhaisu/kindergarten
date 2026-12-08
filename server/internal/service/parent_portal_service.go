@@ -1241,8 +1241,7 @@ func (s *ParentPortalService) GetQRCode(ctx context.Context, pc *ParentPortalCon
 
 		// 未指定今日接走人
 		var desig domain.PickupDailyDesignation
-		err = tx.Preload("Authorization").
-			Where("student_id = ? AND date = ?", pc.CurrentStudent.ID, now.Format("2006-01-02")).
+		err = tx.Where("student_id = ? AND date = ?", pc.CurrentStudent.ID, now.Format("2006-01-02")).
 			First(&desig).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			resp = pickupQRStateResponse("not_designated", student)
@@ -1252,9 +1251,20 @@ func (s *ParentPortalService) GetQRCode(ctx context.Context, pc *ParentPortalCon
 			return err
 		}
 
+		// 指定人必须锁内重读：普通 Preload 快照可能跨越并发撤销，随后新建 active 无效码。
+		var auth domain.PickupAuthorization
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND student_id = ? AND deleted_at IS NULL", desig.AuthorizationID, pc.CurrentStudent.ID).
+			First(&auth).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				resp = pickupQRStateResponse("auth_invalid", student)
+				return nil
+			}
+			return err
+		}
+
 		// 指定人已不在有效授权集合内（I1 二次校验）
-		auth := desig.Authorization
-		if auth == nil || !authorizationValid(auth, now) {
+		if !authorizationValid(&auth, now) {
 			resp = pickupQRStateResponse("auth_invalid", student)
 			return nil
 		}

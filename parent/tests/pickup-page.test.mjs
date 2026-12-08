@@ -453,6 +453,70 @@ test("指定抽屉展示有效授权人，更换时明确警告旧接送码失�
   assert.equal(harness.api.actingId.value, null)
 })
 
+test("已加载页面 overview 刷新失败时展示整页重试，不卡在禁用加载态", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let overviewCalls = 0
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchParentHomeOverview: async (requestedSid) => {
+        overviewCalls += 1
+        if (overviewCalls > 1) throw new Error("network")
+        return {
+          data: {
+            date: TODAY,
+            current_student: { id: requestedSid, name: "乐乐", class_name: "小一班" }
+          }
+        }
+      }
+    }
+  })
+
+  await harness.load()
+  await harness.api.loadData()
+  const html = await harness.render()
+
+  assert.equal(harness.api.showError.value, true)
+  assert.equal(harness.api.loadError.value, "刷新失败，请稍后重试")
+  assert.equal(harness.api.todayResolved.value, true)
+  assert.equal(harness.api.designationResolved.value, true)
+  assert.equal(harness.api.validResolved.value, true)
+  assert.match(html, /刷新失败，请稍后重试/)
+  assert.match(html, /重试/)
+  assert.equal(harness.toasts.length, 0)
+})
+
+test("指定面板旧请求被 onShow 新代际取代后结束加载并提供重试", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const pending = deferred()
+  let deferPersons = false
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchAllAuthorizedPersons: async () => {
+        if (deferPersons) return pending.promise
+        return { list: personsFixture, total: personsFixture.length }
+      }
+    }
+  })
+
+  await harness.load()
+  deferPersons = true
+  harness.api.openDesignateSheet()
+  await flush()
+  assert.equal(harness.api.sheetLoading.value, true)
+
+  harness.show()
+  await flush()
+  pending.resolve({ list: personsFixture, total: personsFixture.length })
+  await flush()
+  const html = await harness.render()
+
+  assert.equal(harness.api.sheetLoading.value, false)
+  assert.equal(harness.api.sheetError.value, "可接送人加载失败")
+  assert.match(html, /可接送人加载失败/)
+  assert.match(html, /重试/)
+  assert.doesNotMatch(html, /正在加载可接送人/)
+})
+
 test("切孩后旧指定面板响应不能覆盖新孩子名单", async (t) => {
   t.mock.method(console, "warn", () => {})
   const pending = deferred()

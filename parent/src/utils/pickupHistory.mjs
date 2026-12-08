@@ -34,7 +34,7 @@ export function groupPickupHistory(records) {
         typeLabel: record.type_label || (Number(record.type) === 2 ? "接走" : "入园"),
         isOut: Number(record.type) === 2,
         name: record.pickup_name || "",
-        relation: relationLabel(record.pickup_relation) || "其他关系",
+        relation: record.pickup_relation ? relationLabel(record.pickup_relation) : "",
         time: formatClock(record.recorded_at),
         abnormal: Boolean(record.is_abnormal)
       }))

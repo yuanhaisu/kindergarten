@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -341,6 +342,75 @@ func TestPickupScan_RejectsCodeInvalidatedBeforeStudentLock(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, desig)
 	assert.Equal(t, authB, desig.AuthorizationID, "并发的家长新指定不得被旧码覆盖")
+}
+
+func TestCreatePickupRecord_DoesNotAcquireSecondConnection(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	sqlDB, err := f.pf.svc.db.DB()
+	require.NoError(t, err)
+	previousLimit := sqlDB.Stats().MaxOpenConnections
+	sqlDB.SetMaxOpenConns(1)
+	t.Cleanup(func() { sqlDB.SetMaxOpenConns(previousLimit) })
+
+	// 事务已占用唯一连接时，事务内任何辅助查询都必须复用 tx，不能再次向池借连接。
+	reqCtx, cancel := context.WithTimeout(ctx(), 3*time.Second)
+	defer cancel()
+	_, err = f.pf.svc.CreatePickupRecord(reqCtx, f.pf.tc, TeacherPickupInput{
+		StudentID: f.studentID, Type: 1,
+	}, domain.PickupMethodManual)
+	require.NoError(t, err, "单连接池下接走登记不得等待第二条连接")
+}
+
+func TestQRCode_RejectsAuthorizationRevokedBeforeLock(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	_, err := f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authID})
+	require.NoError(t, err)
+	_, err = f.pf.svc.CreatePickupRecord(ctx(), f.pf.tc, TeacherPickupInput{
+		StudentID: f.studentID, Type: 1,
+	}, domain.PickupMethodManual)
+	require.NoError(t, err)
+
+	// 取码锁住学生后还必须锁授权行；否则撤销事务可先提交，取码仍按旧快照发码。
+	tx := f.pf.svc.db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { _ = tx.Rollback().Error })
+	require.NoError(t, tx.Exec("SELECT id FROM pickup_authorizations WHERE id = ? FOR UPDATE", authID).Error)
+
+	type qrResult struct {
+		resp map[string]any
+		err  error
+	}
+	done := make(chan qrResult, 1)
+	go func() {
+		resp, err := f.svc.GetQRCode(ctx(), f.pc)
+		done <- qrResult{resp: resp, err: err}
+	}()
+
+	select {
+	case result := <-done:
+		t.Fatalf("GetQRCode 应在授权行锁释放前等待，却提前返回: resp=%v err=%v", result.resp, result.err)
+	case <-time.After(150 * time.Millisecond):
+	}
+
+	require.NoError(t, tx.Model(&domain.PickupAuthorization{}).
+		Where("id = ?", authID).Update("status", 0).Error)
+	require.NoError(t, tx.Where("student_id = ? AND date = ?", f.studentID, time.Now().Format("2006-01-02")).
+		Delete(&domain.PickupDailyDesignation{}).Error)
+	require.NoError(t, tx.Model(&domain.PickupQRCode{}).
+		Where("student_id = ? AND is_active = ?", f.studentID, true).
+		Update("is_active", false).Error)
+	require.NoError(t, tx.Commit().Error)
+
+	result := <-done
+	require.NoError(t, result.err)
+	assert.Equal(t, "auth_invalid", result.resp["state"], "并发撤销后不得返回 active 码")
+	assert.Nil(t, result.resp["qr_code"])
+	var active int64
+	require.NoError(t, f.pf.svc.db.Model(&domain.PickupQRCode{}).
+		Where("student_id = ? AND is_active = ?", f.studentID, true).
+		Count(&active).Error)
+	assert.Zero(t, active, "并发撤销后不得残留新建 active 码")
 }
 
 // ==================== 凭证（5 场景）====================
