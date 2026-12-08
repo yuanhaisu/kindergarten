@@ -620,6 +620,112 @@ test("已接走状态刷新失败时显示重试，不保留旧终态主动作",
   assert.doesNotMatch(html, /看看今天的成长记录/)
 })
 
+test("今日页指定预检 403 清空旧孩数据并关闭面板", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let todayCalls = 0
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchPickupToday: async () => {
+        todayCalls += 1
+        if (todayCalls > 1) throw Object.assign(new Error("当前孩子无权访问"), { code: 40300 })
+        return { data: todayFixture }
+      }
+    }
+  })
+
+  await harness.load()
+  harness.api.openDesignateSheet()
+  await flush()
+  harness.api.handleDesignate(personsFixture[0])
+  harness.modals[0].success({ confirm: true })
+  await flush()
+  const html = await harness.render()
+
+  assert.equal(harness.api.showError.value, true)
+  assert.equal(harness.api.sheetOpen.value, false)
+  assert.equal(harness.api.todayInfo.value, null)
+  assert.match(html, /当前孩子无权访问/)
+  assert.doesNotMatch(html, /李静/)
+})
+
+test("今日页 designate 40300 复核孩子失效时清空旧孩数据", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let overviewCalls = 0
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchParentHomeOverview: async (requestedSid) => {
+        overviewCalls += 1
+        if (overviewCalls > 1) throw new Error("当前孩子已失效")
+        return { data: { date: TODAY, current_student: { id: requestedSid, name: "乐乐", class_name: "小一班" } } }
+      },
+      designatePickupPerson: async () => {
+        throw Object.assign(new Error("无权查看该孩子的接送信息"), { code: 40300 })
+      }
+    }
+  })
+
+  await harness.load()
+  harness.api.openDesignateSheet()
+  await flush()
+  harness.api.handleDesignate(personsFixture[0])
+  harness.modals[0].success({ confirm: true })
+  await flush()
+  const html = await harness.render()
+
+  assert.equal(harness.api.showError.value, true)
+  assert.equal(harness.api.sheetOpen.value, false)
+  assert.match(html, /无权查看该孩子的接送信息/)
+})
+
+test("今日页 designate 40300 复核孩子有效时显示授权失效", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      designatePickupPerson: async () => {
+        throw Object.assign(new Error("授权已失效"), { code: 40300 })
+      }
+    }
+  })
+
+  await harness.load()
+  harness.api.openDesignateSheet()
+  await flush()
+  harness.api.handleDesignate(personsFixture[0])
+  harness.modals[0].success({ confirm: true })
+  await flush()
+  const html = await harness.render()
+
+  assert.equal(harness.api.showError.value, false)
+  assert.equal(harness.api.designatedState.value, "auth_invalid")
+  assert.equal(harness.api.sheetOpen.value, false)
+  assert.match(html, /今日接走人授权已失效/)
+})
+
+test("今日页 designate 40900 进入已接走终态并关闭面板", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      designatePickupPerson: async () => {
+        throw Object.assign(new Error("今日接送已完成"), { code: 40900 })
+      }
+    }
+  })
+
+  await harness.load()
+  harness.api.openDesignateSheet()
+  await flush()
+  harness.api.handleDesignate(personsFixture[0])
+  harness.modals[0].success({ confirm: true })
+  await flush()
+  const html = await harness.render()
+
+  assert.equal(harness.api.todayState.value, "picked_up")
+  assert.equal(harness.api.sheetOpen.value, false)
+  assert.equal(harness.api.primaryAction.value.kind, "growth")
+  assert.match(html, /看看今天的成长记录/)
+  assert.doesNotMatch(html, /选择今天接走的人/)
+})
+
 test("切孩后旧指定面板响应不能覆盖新孩子名单", async (t) => {
   t.mock.method(console, "warn", () => {})
   const pending = deferred()

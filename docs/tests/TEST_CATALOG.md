@@ -140,6 +140,10 @@
 | TC-NEW-PKU-056 | 旧 today 响应不得覆盖指定预检终态 | P1 | Unit | ✅ |
 | TC-NEW-PKU-057 | designate 授权失效 40300 保留名单并显示失效 | P1 | Unit | ✅ |
 | TC-NEW-PKU-058 | 旧孩子指定错误不得清空新孩子数据 | P1 | Unit | ✅ |
+| TC-NEW-PKU-059 | 管理页写操作 403 复核访问并清理失效孩子 | P0 | Unit | ✅ |
+| TC-NEW-PKU-064 | 今日页指定 403 清理旧孩数据 | P0 | Unit | ✅ |
+| TC-NEW-PKU-065 | 今日页 designate 409 进入已接走终态 | P0 | Unit | ✅ |
+| TC-NEW-PKU-066 | clearStudentData 取消在途刷新避免骨架遮挡 | P1 | Unit | ✅ |
 | TC-NEW-PKU-043 | 返园后不复用早于手动接走的遗留 active 码 | P0 | Unit | ✅ |
 | TC-NEW-PKU-030 | 手动登记-从授权人列表选人 | P0 | Unit | ✅ |
 | TC-NEW-PKU-031 | 手动登记-标记为非授权或临时接送 | P0 | Unit | ✅ |

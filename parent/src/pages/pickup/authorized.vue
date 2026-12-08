@@ -150,6 +150,10 @@ function isStudentAccessDenied(err) {
 }
 
 function clearStudentData(message) {
+  // 取消在途刷新，避免旧响应写回或首屏骨架遮住整页错误。
+  loadSeq += 1
+  loading.value = false
+  retrying.value = false
   persons.value = []
   designationState.value = "none"
   designatedId.value = null
@@ -427,12 +431,21 @@ async function handleDesignate(card) {
     if (seq !== loadSeq || sid !== getCurrentStudentId()) return
     console.warn("[pickup-authorized] designate failed:", err?.message || err)
     if (Number(err?.code) === 40300) {
-      // POST designate 的 40300 表示该授权人失效，不是当前孩子访问失效。
-      designationError.value = ""
-      designationState.value = "auth_invalid"
-      designatedId.value = null
-      designatedName.value = ""
-      uni.showToast({ title: "该接送人授权已失效，请重新选择", icon: "none" })
+      // 40300 同时可能表示孩子访问失效或授权人失效；复核 overview 后再决定。
+      try {
+        const currentSid = await resolvePickupStudentId({ validateCurrent: true })
+        if (seq !== loadSeq || currentSid !== sid || currentSid !== getCurrentStudentId()) return
+        designationVersion += 1
+        designationError.value = ""
+        designationState.value = "auth_invalid"
+        designatedId.value = null
+        designatedName.value = ""
+        uni.showToast({ title: "该接送人授权已失效，请重新选择", icon: "none" })
+      } catch (accessErr) {
+        if (seq !== loadSeq || sid !== getCurrentStudentId()) return
+        console.warn("[pickup-authorized] access recheck failed:", accessErr?.message || accessErr)
+        clearStudentData(accessErr?.message || "当前孩子已失效，请重新选择")
+      }
       return
     }
     if (isStudentAccessDenied(err)) {
@@ -463,8 +476,9 @@ async function handleDelete(card) {
 
   actingId.value = person.id
   const seq = loadSeq
+  let sid
   try {
-    const sid = studentId.value || (await resolvePickupStudentId())
+    sid = studentId.value || (await resolvePickupStudentId())
     await deleteAuthorizedPerson(person.id, sid)
     if (isDesignated) designationVersion += 1
     if (seq !== loadSeq || sid !== getCurrentStudentId()) {
@@ -481,7 +495,11 @@ async function handleDelete(card) {
     // 重新拉名单与今日指定；返回接送首页/二维码页时 onShow 会再次刷新
     await loadData()
   } catch (err) {
+    if (seq !== loadSeq || (sid && sid !== getCurrentStudentId())) return
     console.warn("[pickup-authorized] delete failed:", err?.message || err)
+    if (isStudentAccessDenied(err)) {
+      clearStudentData(err?.message || "当前孩子已失效，请重新选择")
+    }
   } finally {
     actingId.value = null
   }

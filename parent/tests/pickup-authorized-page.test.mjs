@@ -496,6 +496,83 @@ test("旧孩子指定预检 403 不得清空新孩子数据", async (t) => {
   assert.doesNotMatch(html, /旧孩子无权访问/)
 })
 
+test("designate 40300 复核孩子失效时清空旧孩数据", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let resolverCalls = 0
+  const harness = createHarness(t, {
+    bindings: {
+      resolvePickupStudentId: async () => {
+        resolverCalls += 1
+        if (resolverCalls > 1) throw new Error("当前孩子已失效，请重新选择")
+        return 7
+      }
+    },
+    fetchers: {
+      fetchDesignatedPerson: async () => ({ data: { state: "none" } }),
+      designatePickupPerson: async () => {
+        throw Object.assign(new Error("无权查看该孩子的接送信息"), { code: 40300 })
+      }
+    }
+  })
+
+  await harness.load()
+  const pending = harness.api.handleDesignate(harness.api.cards.value[0])
+  await flush()
+  await harness.modals[0].success({ confirm: true })
+  await pending
+  const html = await harness.render()
+
+  assert.equal(harness.api.showError.value, true)
+  assert.deepEqual(harness.api.persons.value, [])
+  assert.match(html, /当前孩子已失效/)
+  assert.doesNotMatch(html, /王磊/)
+})
+
+test("删除授权人返回 403 时清空旧孩数据", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createHarness(t, {
+    fetchers: {
+      deleteAuthorizedPerson: async () => {
+        throw Object.assign(new Error("当前孩子无权访问"), { code: 40300 })
+      }
+    }
+  })
+
+  await harness.load()
+  const pending = harness.api.handleDelete(harness.api.cards.value[0])
+  await flush()
+  await harness.modals[0].success({ confirm: true })
+  await pending
+  const html = await harness.render()
+
+  assert.equal(harness.api.showError.value, true)
+  assert.deepEqual(harness.api.persons.value, [])
+  assert.match(html, /当前孩子无权访问/)
+})
+
+test("clearStudentData 取消在途刷新且错误态不被骨架遮挡", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const pending = deferred()
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchAllAuthorizedPersons: async () => pending.promise
+    }
+  })
+
+  const reload = harness.api.loadData()
+  await flush()
+  harness.api.clearStudentData("当前孩子已失效")
+  pending.resolve({ list: persons, total: persons.length })
+  await reload
+  const html = await harness.render()
+
+  assert.equal(harness.api.loading.value, false)
+  assert.equal(harness.api.showError.value, true)
+  assert.deepEqual(harness.api.persons.value, [])
+  assert.match(html, /当前孩子已失效/)
+  assert.doesNotMatch(html, /王磊/)
+})
+
 test("切孩后旧名单响应不能覆盖新孩子数据", async (t) => {
   t.mock.method(console, "warn", () => {})
   const pending = deferred()

@@ -565,6 +565,37 @@ function goAddAuthorized() {
   uni.navigateTo({ url: "/pages/pickup/authorized-create" })
 }
 
+function clearPickupData(message) {
+  loadSeq += 1
+  loading.value = false
+  sheetSeq += 1
+  sheetOpen.value = false
+  sheetLoading.value = false
+  todayInfo.value = null
+  designation.value = null
+  validPersons.value = []
+  validTotal.value = 0
+  todayError.value = ""
+  designationError.value = ""
+  validError.value = ""
+  hasLoaded.value = false
+  loadError.value = message
+}
+
+function isPickupAccessDenied(err) {
+  return Number(err?.statusCode) === 403 || [40300, 40301, 40302].includes(Number(err?.code))
+}
+
+async function currentStudentAccessible() {
+  const current = getCurrentStudentId()
+  if (!current) return false
+  const overview = await fetchParentHomeOverview(current, { silent: true })
+  const data = overview?.data || {}
+  const students = Array.isArray(data.students) ? data.students : []
+  return Number(data.current_student?.id || 0) === current &&
+    (students.length === 0 || students.some(item => Number(item.id) === current))
+}
+
 function handleDesignate(person) {
   if (!person || actingId.value) return
   const sid = getCurrentStudentId()
@@ -612,7 +643,14 @@ function handleDesignate(person) {
         try {
           latestToday = await fetchPickupToday(sid, { silent: true })
         } catch (err) {
+          if (seq !== loadSeq || sid !== getCurrentStudentId()) return
           console.warn("[pickup-index] preflight today failed:", err?.message || err)
+          if (isPickupAccessDenied(err)) {
+            clearPickupData(err?.message || "当前孩子已失效，请重新选择")
+            return
+          }
+          todayInfo.value = null
+          todayError.value = "今日状态加载失败"
           uni.showToast({ title: "今日状态确认失败，请稍后重试", icon: "none" })
           return
         }
@@ -640,8 +678,34 @@ function handleDesignate(person) {
         await Promise.all([refreshToday(), refreshDesignation()])
         loadValidPersons(sid, seq)
       } catch (err) {
+        if (seq !== loadSeq || sid !== getCurrentStudentId()) return
         // requestWithAuth 已弹服务端或网络错误，这里只保留日志避免双重 toast。
         console.warn("[pickup-index] designate failed:", err?.message || err)
+        if (isPickupAccessDenied(err)) {
+          if (Number(err?.code) === 40300) {
+            try {
+              if (await currentStudentAccessible()) {
+                if (seq !== loadSeq || sid !== getCurrentStudentId()) return
+                designation.value = { state: "auth_invalid" }
+                designationError.value = ""
+                sheetOpen.value = false
+                uni.showToast({ title: "该接送人授权已失效，请重新选择", icon: "none" })
+                return
+              }
+            } catch (accessErr) {
+              console.warn("[pickup-index] access recheck failed:", accessErr?.message || accessErr)
+            }
+          }
+          clearPickupData(err?.message || "当前孩子已失效，请重新选择")
+          return
+        }
+        if (Number(err?.code) === 40900) {
+          todayInfo.value = { ...(todayInfo.value || {}), state: "picked_up", state_label: "已接走" }
+          todayError.value = ""
+          designationError.value = ""
+          sheetOpen.value = false
+          uni.showToast({ title: "今日接送已完成，无需更改", icon: "none" })
+        }
       } finally {
         actingId.value = null
       }
