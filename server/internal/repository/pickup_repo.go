@@ -774,9 +774,8 @@ func (r *PickupRepo) DesignateDailyUnlessPickedUp(
 
 		// 指定行锁本身也可能等待跨午夜。先锁当日指定行，再按拿锁后的当前时间
 		// 确认业务日；跨日则重试新一天的终态校验与写入，不能沿用旧 day。
-		day := now()
 		for attempt := 0; attempt < 2; attempt++ {
-			day = now()
+			day := now()
 			var designation domain.PickupDailyDesignation
 			err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 				Where("student_id = ? AND date = ?", studentID, day.Format("2006-01-02")).
