@@ -134,6 +134,8 @@
 | TC-NEW-PKU-046 | 已接走刷新失败显示重试而非旧终态 | P1 | Unit | ✅ |
 | TC-NEW-PKU-047 | 管理页并行严格 403 清空旧孩数据 | P0 | Unit | ✅ |
 | TC-NEW-PKU-048 | 管理页今日未知状态显示错误与重试 | P1 | Unit | ✅ |
+| TC-NEW-PKU-049 | 指定预检 403/未知态进入错误重试 | P0 | Unit | ✅ |
+| TC-NEW-PKU-054 | designate 409 后显示已接走终态并隐藏 CTA | P0 | Unit | ✅ |
 | TC-NEW-PKU-043 | 返园后不复用早于手动接走的遗留 active 码 | P0 | Unit | ✅ |
 | TC-NEW-PKU-030 | 手动登记-从授权人列表选人 | P0 | Unit | ✅ |
 | TC-NEW-PKU-031 | 手动登记-标记为非授权或临时接送 | P0 | Unit | ✅ |

@@ -322,6 +322,85 @@ test("今日状态未知时显示错误与重试，不伪装成未指定", async
   assert.doesNotMatch(html, /今日尚未指定接走人/)
 })
 
+test("指定前预检 403 时清空旧孩数据并进入整页重试", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let todayCalls = 0
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchDesignatedPerson: async () => ({ data: { state: "none" } }),
+      fetchPickupToday: async () => {
+        todayCalls += 1
+        if (todayCalls > 1) throw Object.assign(new Error("当前孩子无权访问"), { code: 40300 })
+        return { data: { state: "in_park", state_label: "在园中" } }
+      }
+    }
+  })
+
+  await harness.load()
+  const pending = harness.api.handleDesignate(harness.api.cards.value[0])
+  await flush()
+  await harness.modals[0].success({ confirm: true })
+  await pending
+  const html = await harness.render()
+
+  assert.equal(harness.api.showError.value, true)
+  assert.deepEqual(harness.api.persons.value, [])
+  assert.match(html, /当前孩子无权访问/)
+  assert.doesNotMatch(html, /王磊/)
+})
+
+test("指定前预检未知状态时显示错误与重试", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let todayCalls = 0
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchDesignatedPerson: async () => ({ data: { state: "none" } }),
+      fetchPickupToday: async () => {
+        todayCalls += 1
+        if (todayCalls > 1) return { data: { state: "mystery", state_label: "未知" } }
+        return { data: { state: "in_park", state_label: "在园中" } }
+      }
+    }
+  })
+
+  await harness.load()
+  const pending = harness.api.handleDesignate(harness.api.cards.value[0])
+  await flush()
+  await harness.modals[0].success({ confirm: true })
+  await pending
+  const html = await harness.render()
+
+  assert.equal(harness.api.todayState.value, "")
+  assert.equal(harness.api.todayError.value, "今日状态加载失败")
+  assert.match(html, /今日状态加载失败/)
+  assert.match(html, /重试/)
+  assert.doesNotMatch(html, /今日尚未指定接走人/)
+})
+
+test("designate 返回 409 后立即显示已接走终态并隐藏指定 CTA", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchDesignatedPerson: async () => ({ data: { state: "none" } }),
+      designatePickupPerson: async () => {
+        throw Object.assign(new Error("今日接送已完成"), { code: 40900 })
+      }
+    }
+  })
+
+  await harness.load()
+  const pending = harness.api.handleDesignate(harness.api.cards.value[0])
+  await flush()
+  await harness.modals[0].success({ confirm: true })
+  await pending
+  const html = await harness.render()
+
+  assert.equal(harness.api.todayState.value, "picked_up")
+  assert.equal(harness.api.canDesignate.value, false)
+  assert.match(html, /今日接送已完成/)
+  assert.doesNotMatch(html, /设为今日接走人/)
+})
+
 test("切孩后旧名单响应不能覆盖新孩子数据", async (t) => {
   t.mock.method(console, "warn", () => {})
   const pending = deferred()

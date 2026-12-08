@@ -379,21 +379,31 @@ async function handleDesignate(card) {
       latestToday = await fetchPickupToday(sid, { silent: true })
     } catch (err) {
       console.warn("[pickup-authorized] preflight today failed:", err?.message || err)
+      if (isStudentAccessDenied(err)) {
+        clearStudentData(err?.message || "当前孩子已失效，请重新选择")
+        return
+      }
+      todayState.value = ""
+      todayError.value = "今日状态加载失败"
       uni.showToast({ title: "今日状态确认失败，请稍后重试", icon: "none" })
       return
     }
     if (seq !== loadSeq || sid !== getCurrentStudentId()) return
     const latestState = latestToday?.data?.state
-    todayState.value = latestState || ""
-    todayError.value = ""
     if (latestState === "picked_up") {
+      todayState.value = latestState
+      todayError.value = ""
       uni.showToast({ title: "今日接送已完成，无需更改", icon: "none" })
       return
     }
     if (!["not_arrived", "in_park"].includes(latestState)) {
+      todayState.value = ""
+      todayError.value = "今日状态加载失败"
       uni.showToast({ title: "今日状态暂不可用，请稍后重试", icon: "none" })
       return
     }
+    todayState.value = latestState
+    todayError.value = ""
     await designatePickupPerson(person.id, sid)
     designationVersion += 1
     if (seq !== loadSeq || sid !== getCurrentStudentId()) {
@@ -407,6 +417,17 @@ async function handleDesignate(card) {
     uni.showToast({ title: `今日接走人：${person.name}`, icon: "success" })
   } catch (err) {
     console.warn("[pickup-authorized] designate failed:", err?.message || err)
+    if (isStudentAccessDenied(err)) {
+      clearStudentData(err?.message || "当前孩子已失效，请重新选择")
+      return
+    }
+    if (Number(err?.code) === 40900) {
+      // 预检后老师已完成接走：服务端终态优先，立即收起指定 CTA。
+      todayState.value = "picked_up"
+      todayError.value = ""
+      designationError.value = ""
+      uni.showToast({ title: "今日接送已完成，无需更改", icon: "none" })
+    }
   } finally {
     actingId.value = null
   }
