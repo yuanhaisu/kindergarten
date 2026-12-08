@@ -345,7 +345,11 @@ async function loadData() {
     await ensureLogin()
     // 第一步必须是 overview：多孩家庭靠它落盘 current_student。
     const overviewRes = await fetchParentHomeOverview(requestedSid || undefined, { silent: true })
-    if (seq !== loadSeq || getCurrentStudentId() !== requestedSid) return false
+    if (seq !== loadSeq) return false
+    if (getCurrentStudentId() !== requestedSid) {
+      // 后台 overview 可能先同步了新孩子；旧响应不写回，按新选择重新加载。
+      return loadData()
+    }
     const data = overviewRes?.data
     if (!data) throw new Error("overview empty")
     const students = Array.isArray(data.students) ? data.students : []

@@ -279,10 +279,10 @@
       "wave": 1,
       "status": "accepted",
       "designSha": "363eab13c217faed32723f643babbdc8f85d78f9c955afc7e0acd21046ef5c04",
-      "codeSha256": "738c08bbca98bc21930ebd4460a7b0a3394acc9b45b7b26f107016337509c767",
-      "depsSha": "a9048a3c3ec3b4e5f1c9ba02d813f4c22fb0e37ceb14d2d1f78e0eba11c26bb5",
+      "codeSha256": "55a79f8e8117ef630c5f1578b8c0023e8546100862105d2432a0898622577531",
+      "depsSha": "397c4f39870863ab347a06d89112d7a7e697d045639502c7cf15f143f949b4c4",
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fix: overview child-switch race isolation"
+      "reason": "PR #288 review fix: reload after background child switch"
     },
     "18-pickup-qrcode": {
       "slug": "18-pickup-qrcode",
@@ -292,12 +292,12 @@
       "tab": false,
       "designState": null,
       "wave": null,
-      "status": "pending",
+      "status": "accepted",
       "designSha": "1e5cb1e468926a52bd4600b25c95a319d3df6ac771f05396e99a90e81c4dacf8",
-      "codeSha256": null,
-      "depsSha": null,
-      "reviewedAt": null,
-      "reason": ""
+      "codeSha256": "2b58e2ce2361861a671b31240b336a9eaeddad6f8fa34d0074b9cb8de76f9cef",
+      "depsSha": "e2c470312bccef279b7dbe1bc2e450325b040826c4e649fd46bb06d6bce0d077",
+      "reviewedAt": "2026-12-08",
+      "reason": "PR #288 review fix: QR refresh failure clears stale active code"
     },
     "19-pickup-authorized": {
       "slug": "19-pickup-authorized",

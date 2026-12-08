@@ -173,6 +173,10 @@
 | TC-NEW-PKU-081 | 老师手动取消异常 | P0 | Unit | ✅ |
 | TC-NEW-PKU-082 | 系统不自动置异常 | P0 | Unit | ✅ |
 | TC-NEW-PKU-083 | 管理页未知 state 不得借 designated 兼容字段放行 | P0 | Unit | ✅ |
+| TC-NEW-PKU-084 | 接送码刷新失败清空旧 active 码并进入错误态 | P0 | Unit | ✅ |
+| TC-NEW-PKU-085 | 并发删除授权人后编辑返回 404 | P1 | Unit | ✅ |
+| TC-NEW-PKU-086 | 日末发码窗口关闭不得签发已过期 active 码 | P0 | Unit | ✅ |
+| TC-NEW-PKU-087 | 管理页同孩刷新指定态期间隐藏指定 CTA | P1 | Unit | ✅ |
 | TC-NEW-PKU-090 | 老师看到本班滞留名单 | P0 | Unit | ✅ |
 | TC-NEW-PKU-091 | 管理员看到全园滞留名单 | P0 | Unit | ✅ |
 | TC-NEW-PKU-100 | 一键通知成功投递 | P0 | Unit | ✅ |

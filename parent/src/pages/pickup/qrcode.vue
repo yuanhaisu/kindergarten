@@ -107,15 +107,11 @@ async function loadData(isRefresh = false) {
     }
   } catch (err) {
     const message = err?.message || "加载失败"
-    if (isRefresh && qrData.value?.qr_code) {
-      // 刷新失败不把已有凭证抹掉，用户仍可继续出示当前这一张。
-      uni.showToast({ title: message, icon: "none" })
-    } else {
-      qrData.value = {}
-      state.value = ""
-      expireAtMs.value = 0
-      error.value = message
-    }
+    // 刷新失败不能继续展示旧 active 凭证；服务端状态未知时按独立错误态处理。
+    qrData.value = {}
+    state.value = ""
+    expireAtMs.value = 0
+    error.value = message
   } finally {
     loading.value = false
     refreshing.value = false

@@ -1294,7 +1294,9 @@
           "TC-NEW-PKU-024",
           "TC-NEW-PKU-036",
           "TC-NEW-PKU-038",
-          "TC-NEW-PKU-043"
+          "TC-NEW-PKU-043",
+          "TC-NEW-PKU-084",
+          "TC-NEW-PKU-086"
         ]
       }
     },
@@ -1405,7 +1407,8 @@
           "TC-NEW-PKU-058",
           "TC-NEW-PKU-059",
           "TC-NEW-PKU-066",
-          "TC-NEW-PKU-083"
+          "TC-NEW-PKU-083",
+          "TC-NEW-PKU-087"
         ]
       }
     },

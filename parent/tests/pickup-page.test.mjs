@@ -1209,7 +1209,14 @@ test("overview 在途时切孩，迟到响应不得写回旧孩子", async (t) =
         if (overviewCalls === 1) {
           return { data: { date: TODAY, current_student: { id: requestedSid, name: "乐乐", class_name: "小一班" } } }
         }
-        return pending.promise
+        if (overviewCalls === 2) return pending.promise
+        return {
+          data: {
+            date: TODAY,
+            current_student: { id: 8, name: "朵朵", class_name: "小二班" },
+            students: [{ id: 7 }, { id: 8 }]
+          }
+        }
       }
     }
   })
@@ -1228,7 +1235,10 @@ test("overview 在途时切孩，迟到响应不得写回旧孩子", async (t) =
   await reload
 
   assert.equal(harness.currentSid(), 8)
-  assert.deepEqual(harness.syncedStudents, [7])
+  assert.deepEqual(harness.syncedStudents, [7, 8])
+  assert.equal(harness.api.loading.value, false)
+  assert.equal(harness.api.showError.value, false)
+  assert.ok(harness.calls.some(([name, studentId]) => name === "today" && studentId === 8))
 })
 
 test("切孩后旧分区刷新不能覆盖新孩子状态", async (t) => {

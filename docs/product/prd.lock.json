@@ -602,10 +602,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-17-pickup.md",
-        "hash": "6cbb4517bbd9a9a7ec2882497966a060ba2f9c0388bcf42cdc7ea7d1e9f874fa"
+        "hash": "efa8823356687b59175fa6b9863980e1a8fcdbb00f16c7935b60df3223d8ee04"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
+        "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
       },
       "states": [
         "default",
@@ -616,7 +616,7 @@
         "no-auth"
       ],
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fix: overview child-switch race and full-day direction validation"
+      "reason": "PR #288 review fix: reload after background child switch"
     },
     "parent/18-pickup-qrcode": {
       "scope": "v1",
@@ -632,16 +632,16 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-18-pickup-qrcode.md",
-        "hash": "93165827b442e028ddd1d68d473a6a9c530bd356129a1e6d13f26075e4d45746"
+        "hash": "a8037efc4fb116ae681715538cb3ec9f6e87c1e9a1f45892d1d203c533da6d1e"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
+        "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
       },
       "states": [
         "default"
       ],
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 final review: reject legacy active codes predating manual pickup"
+      "reason": "PR #288 review fix: document day-end 409 and stale QR clearing"
     },
     "parent/19-pickup-authorized": {
       "scope": "v1",
@@ -657,10 +657,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-19-pickup-authorized.md",
-        "hash": "000cca3d2391d2ed7d326a479b022de00d4230ca50f55cc6918aac5cbf6b4afb"
+        "hash": "9deabeee2382fa00c49b5d57ddc3c1f31204f9108c80cad08c0ade0225d18253"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
+        "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
       },
       "states": [
         "default",
@@ -671,7 +671,7 @@
         "history"
       ],
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fix: overview child-switch race and unknown designation fail-closed"
+      "reason": "PR #288 review fix: pending designation state during same-child refresh"
     },
     "parent/20-pickup-authorized-create": {
       "scope": "v1",
@@ -690,14 +690,14 @@
         "hash": "55e18d6452dc74a45a0c75dc76a85a3cecd748a2c7f9c34a1478464a7e2ba897"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
+        "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
       },
       "states": [
         "default",
         "edit"
       ],
-      "reviewedAt": "2026-12-07",
-      "reason": "PR #288 review fix: pickup 契约文件指纹更新，授权人创建行为不变"
+      "reviewedAt": "2026-12-08",
+      "reason": "PR #288 review fix: shared pickup contract day-end 409 semantics"
     },
     "parent/08-leave-index": {
       "scope": "v1",

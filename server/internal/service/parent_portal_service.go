@@ -30,6 +30,8 @@ var (
 	ErrParentForbidden     = errors.New("PARENT_FORBIDDEN")
 	// ErrParentPickupCompleted 表示当日已接走，终态后不得再更改今日接走人。
 	ErrParentPickupCompleted = errors.New("PARENT_PICKUP_COMPLETED")
+	// ErrParentPickupCodeClosed 表示当日发码窗口已结束，不能签发已过期的 active 凭证。
+	ErrParentPickupCodeClosed = errors.New("PARENT_PICKUP_CODE_CLOSED")
 	// BindStudent 需要区分「学号不存在」与「已绑定」：前者让家长换码，后者换码也没用。
 	ErrParentStudentNotFound     = errors.New("PARENT_STUDENT_NOT_FOUND")
 	ErrParentStudentAlreadyBound = errors.New("PARENT_STUDENT_ALREADY_BOUND")
@@ -1098,6 +1100,9 @@ func (s *ParentPortalService) UpdateAuthorizedPerson(ctx context.Context, pc *Pa
 
 	if err := s.pickup.UpdateAuthorizationFieldsCascade(
 		ctx, pc.CurrentStudent.ID, authID, updates, time.Now); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrParentNotFound
+		}
 		return nil, err
 	}
 
@@ -1198,6 +1203,11 @@ func pickupQRStateResponse(state string, student map[string]any) map[string]any 
 		"person":      nil,
 		"expire_at":   nil,
 	}
+}
+
+func pickupCodeDayEnd(now time.Time) (time.Time, bool) {
+	dayEnd := time.Date(now.Year(), now.Month(), now.Day(), 23, 59, 59, 0, now.Location())
+	return dayEnd, dayEnd.After(now)
 }
 
 // GetQRCode 家长获取接送二维码（绑「学生 + 今日接走人」）。
@@ -1320,6 +1330,11 @@ func (s *ParentPortalService) GetQRCode(ctx context.Context, pc *ParentPortalCon
 				return nil
 			}
 
+			dayEnd, canIssue := pickupCodeDayEnd(now)
+			if !canIssue {
+				return ErrParentPickupCodeClosed
+			}
+
 			// 失效旧码后生成新码（绑指定的接走人）
 			if err := tx.Model(&domain.PickupQRCode{}).
 				Where("student_id = ? AND is_active = ?", pc.CurrentStudent.ID, true).
@@ -1327,7 +1342,6 @@ func (s *ParentPortalService) GetQRCode(ctx context.Context, pc *ParentPortalCon
 				return err
 			}
 
-			dayEnd := time.Date(now.Year(), now.Month(), now.Day(), 23, 59, 59, 0, now.Location())
 			newQR := &domain.PickupQRCode{
 				StudentID:       pc.CurrentStudent.ID,
 				AuthorizationID: desig.AuthorizationID,

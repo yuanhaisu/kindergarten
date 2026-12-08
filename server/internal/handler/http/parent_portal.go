@@ -594,6 +594,10 @@ func (h *Handler) ParentPickupQRCode(c *gin.Context) {
 	}
 	data, err := h.parentPortalSvc.GetQRCode(c.Request.Context(), pc)
 	if err != nil {
+		if errors.Is(err, service.ErrParentPickupCodeClosed) {
+			response.ErrConflict(c, "今日接送码已停止签发，请明天再试")
+			return
+		}
 		// 四态（未指定/授权失效/已核验）都是 200，4xx 只留给越权与参数错误（已在上方 ctx 处理）。
 		response.ErrInternal(c, "获取接送二维码失败")
 		return

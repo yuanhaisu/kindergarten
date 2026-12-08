@@ -574,6 +574,42 @@ func TestPickup_RejectsUnknownHistoricalType(t *testing.T) {
 	assert.Error(t, err, "指定不得在未知 direction 上覆盖当日状态")
 }
 
+// TC-NEW-PKU-086 日末发码窗口关闭后不得签发已过期的 active 凭证。
+func TestPickupCodeDayEnd_RejectsClosedWindow(t *testing.T) {
+	loc := time.Local
+	_, ok := pickupCodeDayEnd(time.Date(2026, 12, 8, 23, 59, 58, 0, loc))
+	assert.True(t, ok, "当日结束前仍可发码")
+	_, ok = pickupCodeDayEnd(time.Date(2026, 12, 8, 23, 59, 59, 500000000, loc))
+	assert.False(t, ok, "23:59:59.5 已超过日末，不得再签发 active 码")
+}
+
+// TC-NEW-PKU-085 编辑请求读快照后并发删除授权人，锁内复核必须返回 404 而非 500。
+func TestParentPickupUpdateAuthorizedPerson_ConcurrentDeleteReturnsNotFound(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	tx := f.pf.svc.db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { _ = tx.Rollback().Error })
+	require.NoError(t, tx.Exec("SELECT id FROM pickup_authorizations WHERE id = ? FOR UPDATE", authID).Error)
+
+	allow := false
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.svc.UpdateAuthorizedPerson(ctx(), f.pc, authID, UpdateAuthorizedPersonInput{AllowViewRecord: &allow})
+		done <- err
+	}()
+
+	select {
+	case err := <-done:
+		t.Fatalf("编辑应在授权行锁释放前等待，却提前返回: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+	require.NoError(t, tx.Unscoped().Where("id = ?", authID).Delete(&domain.PickupAuthorization{}).Error)
+	require.NoError(t, tx.Commit().Error)
+
+	assert.ErrorIs(t, <-done, ErrParentNotFound, "并发删除后编辑必须按记录不存在处理")
+}
+
 func TestParentPickupDeleteAuthorizedPerson_UsesCurrentBusinessDay(t *testing.T) {
 	f := newParentPickupFixture(t, "00:00", testPickupClass)
 	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)

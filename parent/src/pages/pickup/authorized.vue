@@ -137,7 +137,9 @@ const detailHint = computed(() => {
 })
 const historyGroups = computed(() => groupPickupHistory(records.value))
 const canDesignate = computed(
-  () => ["not_arrived", "in_park"].includes(todayState.value) && !designationError.value
+  () => ["not_arrived", "in_park"].includes(todayState.value) &&
+    ["none", "active", "auth_invalid"].includes(designationState.value) &&
+    !designationError.value
 )
 
 function markAvatarError(card) {
@@ -204,6 +206,11 @@ async function loadData() {
   loading.value = true
   loadError.value = ""
   todayError.value = ""
+  todayState.value = ""
+  designationState.value = ""
+  designatedId.value = null
+  designatedName.value = ""
+  designationError.value = ""
   nowMs.value = Date.now()
   if (loadedStudentId !== requestedSid) {
     persons.value = []
@@ -584,6 +591,13 @@ onShow(() => {
           <text class="banner-sub">当前指定状态未知，重试成功后再指定</text>
         </view>
         <text class="banner-action" @click="loadData">重试</text>
+      </view>
+      <view v-else-if="!designationState" class="banner banner--unassigned">
+        <text class="banner-icon">{{ ICON.info }}</text>
+        <view class="banner-copy">
+          <text class="banner-main">正在确认今日接走人</text>
+          <text class="banner-sub">确认后再指定或更换，避免误作废已生成的接送码</text>
+        </view>
       </view>
       <view v-else-if="designationState === 'auth_invalid'" class="banner banner--unassigned">
         <text class="banner-icon">{{ ICON.alert }}</text>
