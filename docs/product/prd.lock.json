@@ -657,7 +657,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-19-pickup-authorized.md",
-        "hash": "ec089cd2d6b5e83ff7913609c264eaab864023ec7776b57cde0d389acf449a24"
+        "hash": "2ccfc12dc912cee6e47ada3ca9f5da67291164570b08c88435e0037ac33f1e29"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
@@ -671,7 +671,7 @@
         "history"
       ],
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 final review: invalidate stale designation snapshots after mutation"
+      "reason": "PR #288 final review: strict 403 clears child data and unknown today state retries"
     },
     "parent/20-pickup-authorized-create": {
       "scope": "v1",

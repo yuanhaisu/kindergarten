@@ -144,6 +144,28 @@ function markAvatarError(card) {
   card.raw.avatar = ""
 }
 
+function isStudentAccessDenied(err) {
+  return Number(err?.statusCode) === 403 || [40300, 40301, 40302].includes(Number(err?.code))
+}
+
+function clearStudentData(message) {
+  persons.value = []
+  designationState.value = "none"
+  designatedId.value = null
+  designatedName.value = ""
+  designationError.value = ""
+  records.value = []
+  recordsError.value = ""
+  recordsLoading.value = false
+  todayState.value = ""
+  todayError.value = ""
+  detailId.value = null
+  loadedStudentId = null
+  hasLoaded.value = false
+  recordsSeq += 1
+  loadError.value = message
+}
+
 async function loadRecords(sid, parentSeq = loadSeq) {
   if (!sid) return
   const seq = ++recordsSeq
@@ -159,6 +181,10 @@ async function loadRecords(sid, parentSeq = loadSeq) {
   } catch (err) {
     if (seq !== recordsSeq || parentSeq !== loadSeq || sid !== getCurrentStudentId()) return
     console.warn("[pickup-authorized] records failed:", err?.message || err)
+    if (isStudentAccessDenied(err)) {
+      clearStudentData(err?.message || "当前孩子已失效，请重新选择")
+      return
+    }
     recordsError.value = "历史记录加载失败"
   } finally {
     if (seq === recordsSeq && parentSeq === loadSeq) recordsLoading.value = false
@@ -214,6 +240,7 @@ async function loadData() {
         res => ({ ok: true, data: res?.data || null }),
         err => {
           if (seq === loadSeq) console.warn("[pickup-authorized] designation failed:", err?.message || err)
+          if (isStudentAccessDenied(err)) throw err
           return { ok: false, data: null }
         }
       ),
@@ -221,6 +248,7 @@ async function loadData() {
         res => ({ ok: true, data: res?.data || null }),
         err => {
           if (seq === loadSeq) console.warn("[pickup-authorized] today failed:", err?.message || err)
+          if (isStudentAccessDenied(err)) throw err
           return { ok: false, data: null }
         }
       )
@@ -248,29 +276,22 @@ async function loadData() {
         designatedName.value = ""
       }
     }
-    todayState.value = todayRes.ok ? String(todayRes.data?.state || "") : ""
-    todayError.value = todayRes.ok ? "" : "今日状态加载失败"
+    if (todayRes.ok) {
+      const state = String(todayRes.data?.state || "")
+      const known = ["not_arrived", "in_park", "picked_up"].includes(state)
+      todayState.value = known ? state : ""
+      todayError.value = known ? "" : "今日状态加载失败"
+    } else {
+      todayState.value = ""
+      todayError.value = "今日状态加载失败"
+    }
     hasLoaded.value = true
     loadRecords(sid, seq)
   } catch (err) {
     if (seq !== loadSeq) return
     console.warn("[pickup-authorized] load failed:", err?.message || err)
     // 当前孩子失效或严格接口拒绝时，旧孩数据必须立即退出页面，不能只 toast。
-    persons.value = []
-    designationState.value = "none"
-    designatedId.value = null
-    designatedName.value = ""
-    designationError.value = ""
-    records.value = []
-    recordsError.value = ""
-    recordsLoading.value = false
-    todayState.value = ""
-    todayError.value = ""
-    detailId.value = null
-    loadedStudentId = null
-    hasLoaded.value = false
-    recordsSeq += 1
-    loadError.value = err?.message || "授权接送人加载失败"
+    clearStudentData(err?.message || "授权接送人加载失败")
   } finally {
     if (seq === loadSeq) loading.value = false
   }
@@ -284,10 +305,16 @@ async function refreshToday() {
   try {
     const res = await fetchPickupToday(sid, { silent: true })
     if (seq !== loadSeq || sid !== getCurrentStudentId()) return
-    todayState.value = String(res?.data?.state || "")
+    const state = String(res?.data?.state || "")
+    if (!["not_arrived", "in_park", "picked_up"].includes(state)) throw new Error("unknown today state")
+    todayState.value = state
   } catch (err) {
     if (seq !== loadSeq || sid !== getCurrentStudentId()) return
     console.warn("[pickup-authorized] today retry failed:", err?.message || err)
+    if (isStudentAccessDenied(err)) {
+      clearStudentData(err?.message || "当前孩子已失效，请重新选择")
+      return
+    }
     todayState.value = ""
     todayError.value = "今日状态加载失败"
   }

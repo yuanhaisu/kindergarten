@@ -256,6 +256,72 @@ test("指定成功时已有更新代际在途则再拉一次最新指定", async
   assert.equal(harness.api.designatedDisplayName.value, personB.name)
 })
 
+test("并行指定请求返回 403 时清空旧孩数据并进入整页错误", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let deny = false
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchDesignatedPerson: async () => {
+        if (deny) throw Object.assign(new Error("当前孩子无权访问"), { code: 40300 })
+        return { data: { state: "active", person: persons[0] } }
+      }
+    }
+  })
+
+  await harness.load()
+  deny = true
+  await harness.api.loadData()
+  const html = await harness.render()
+
+  assert.equal(harness.api.showError.value, true)
+  assert.deepEqual(harness.api.persons.value, [])
+  assert.deepEqual(harness.api.records.value, [])
+  assert.match(html, /当前孩子无权访问/)
+  assert.match(html, /重试/)
+  assert.doesNotMatch(html, /王磊/)
+})
+
+test("并行今日状态请求返回 403 时清空旧孩数据并进入整页错误", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let deny = false
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchPickupToday: async () => {
+        if (deny) throw Object.assign(new Error("当前孩子无权访问"), { statusCode: 403 })
+        return { data: { state: "in_park", state_label: "在园中" } }
+      }
+    }
+  })
+
+  await harness.load()
+  deny = true
+  await harness.api.loadData()
+  const html = await harness.render()
+
+  assert.equal(harness.api.showError.value, true)
+  assert.deepEqual(harness.api.persons.value, [])
+  assert.match(html, /当前孩子无权访问/)
+  assert.doesNotMatch(html, /王磊/)
+})
+
+test("今日状态未知时显示错误与重试，不伪装成未指定", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchPickupToday: async () => ({ data: { state: "mystery", state_label: "未知" } })
+    }
+  })
+
+  await harness.load()
+  const html = await harness.render()
+
+  assert.equal(harness.api.todayState.value, "")
+  assert.equal(harness.api.todayError.value, "今日状态加载失败")
+  assert.match(html, /今日状态加载失败/)
+  assert.match(html, /重试/)
+  assert.doesNotMatch(html, /今日尚未指定接走人/)
+})
+
 test("切孩后旧名单响应不能覆盖新孩子数据", async (t) => {
   t.mock.method(console, "warn", () => {})
   const pending = deferred()
