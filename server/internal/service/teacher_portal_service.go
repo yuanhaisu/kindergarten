@@ -2829,6 +2829,7 @@ func (s *TeacherPortalService) CreatePickupRecord(ctx context.Context, tc *Teach
 			return err
 		}
 
+		var scannedQR *domain.PickupQRCode
 		if method == domain.PickupMethodScan {
 			var qr domain.PickupQRCode
 			if err := tx.Where("code = ?", req.Code).First(&qr).Error; err != nil {
@@ -2837,11 +2838,33 @@ func (s *TeacherPortalService) CreatePickupRecord(ctx context.Context, tc *Teach
 				}
 				return err
 			}
-			if qr.StudentID != studentID || !qr.IsActive || qr.ExpireAt.Before(now) {
+			if qr.StudentID != studentID || !qr.IsActive {
 				return ErrTeacherInvalidQRCode
 			}
+			scannedQR = &qr
 			authID := qr.AuthorizationID
 			authorizationID = &authID
+		}
+
+		// 先取得授权行锁，再按锁内当前时间重验凭证/授权与业务日期；等待锁期间
+		// 可能跨越凭证到期、授权到期或午夜。
+		var lockedAuth *domain.PickupAuthorization
+		if authorizationID != nil {
+			var auth domain.PickupAuthorization
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+				Where("id = ? AND student_id = ? AND deleted_at IS NULL",
+					*authorizationID, studentID).First(&auth).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return ErrTeacherAuthorizationInvalid
+				}
+				return err
+			}
+			lockedAuth = &auth
+		}
+		now = time.Now()
+		today = teacherPortalDay(now)
+		if scannedQR != nil && scannedQR.ExpireAt.Before(now) {
+			return ErrTeacherInvalidQRCode
 		}
 
 		// ---- 3. 连续同向拒绝（托管序列必须交替）----
@@ -2885,16 +2908,8 @@ func (s *TeacherPortalService) CreatePickupRecord(ctx context.Context, tc *Teach
 		// ---- 6. 授权二次校验（I1：接走人仍在有效授权集合内）----
 		isAuthorized = false
 		if authorizationID != nil {
-			var auth domain.PickupAuthorization
-			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-				Where("id = ? AND student_id = ? AND deleted_at IS NULL",
-					*authorizationID, studentID).First(&auth).Error; err != nil {
-				if errors.Is(err, gorm.ErrRecordNotFound) {
-					return ErrTeacherAuthorizationInvalid
-				}
-				return err
-			}
-			if !authorizationValid(&auth, now) {
+			auth := lockedAuth
+			if !authorizationValid(auth, now) {
 				return ErrTeacherAuthorizationInvalid
 			}
 			isAuthorized = true

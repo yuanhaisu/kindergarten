@@ -122,8 +122,11 @@
 | TC-NEW-PKU-027 | 正常送入空关系不展示“其他” | P1 | Unit | ✅ |
 | TC-NEW-PKU-028 | 多孩家庭有效当前孩子复核后正常返回 | P0 | Unit | ✅ |
 | TC-NEW-PKU-029 | 并发硬删旧指定后原子 upsert 不丢行 | P0 | Unit | ✅ |
-| TC-NEW-PKU-030 | 指定锁等待后按当前时间校验授权与业务日期 | P0 | Unit | ✅ |
-| TC-NEW-PKU-031 | overview 错误态关闭旧指定面板避免遮挡 | P1 | Unit | ✅ |
+| TC-NEW-PKU-033 | 指定锁等待后按当前时间校验授权与业务日期 | P0 | Unit | ✅ |
+| TC-NEW-PKU-034 | overview 错误态关闭旧指定面板避免遮挡 | P1 | Unit | ✅ |
+| TC-NEW-PKU-035 | 接走锁等待后按当前时间拒绝过期授权/凭证 | P0 | Unit | ✅ |
+| TC-NEW-PKU-036 | 取码锁等待后按当前时间校验授权与凭证到期 | P0 | Unit | ✅ |
+| TC-NEW-PKU-037 | 同孩刷新旧指定快照不得覆盖新更换 | P1 | Unit | ✅ |
 | TC-NEW-PKU-030 | 手动登记-从授权人列表选人 | P0 | Unit | ✅ |
 | TC-NEW-PKU-031 | 手动登记-标记为非授权或临时接送 | P0 | Unit | ✅ |
 | TC-NEW-PKU-032 | 例外不阻断登记 | P0 | Unit | ✅ |

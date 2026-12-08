@@ -24,6 +24,11 @@ type parentPickupFixture struct {
 	studentID uint64
 }
 
+type qrResult struct {
+	resp map[string]any
+	err  error
+}
+
 func newParentPickupFixture(t *testing.T, deadline string, classID uint64) *parentPickupFixture {
 	t.Helper()
 	pf := newPickupFixture(t, deadline, classID)
@@ -350,6 +355,159 @@ func TestDesignate_RejectsAuthorizationExpiredWhileWaiting(t *testing.T) {
 	desig, err := f.pf.svc.pickup.FindDailyDesignation(ctx(), f.studentID, time.Now())
 	require.NoError(t, err)
 	assert.Nil(t, desig)
+}
+
+func TestPickupScan_RejectsAuthorizationExpiredWhileWaiting(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	_, err := f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authID})
+	require.NoError(t, err)
+	_, err = f.pf.svc.CreatePickupRecord(ctx(), f.pf.tc, TeacherPickupInput{
+		StudentID: f.studentID, Type: 1,
+	}, domain.PickupMethodManual)
+	require.NoError(t, err)
+	qr, err := f.svc.GetQRCode(ctx(), f.pc)
+	require.NoError(t, err)
+	code, _ := qr["qr_code"].(string)
+	require.NotEmpty(t, code)
+	require.NoError(t, f.pf.svc.db.Model(&domain.PickupAuthorization{}).
+		Where("id = ?", authID).Update("expire_at", time.Now().Add(500*time.Millisecond)).Error)
+
+	tx := f.pf.svc.db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { _ = tx.Rollback().Error })
+	require.NoError(t, tx.Exec("SELECT id FROM pickup_authorizations WHERE id = ? FOR UPDATE", authID).Error)
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.pf.svc.CreatePickupRecord(ctx(), f.pf.tc, TeacherPickupInput{
+			QRCode: code,
+		}, domain.PickupMethodScan)
+		done <- err
+	}()
+
+	time.Sleep(800 * time.Millisecond)
+	require.NoError(t, tx.Commit().Error)
+
+	err = <-done
+	assert.ErrorIs(t, err, ErrTeacherAuthorizationInvalid, "扫码等待授权锁期间过期后必须拒绝")
+	var count int64
+	require.NoError(t, f.pf.svc.db.Model(&domain.PickupRecord{}).
+		Where("student_id = ? AND type = ?", f.studentID, domain.PickupTypePickUp).
+		Count(&count).Error)
+	assert.Zero(t, count)
+}
+
+func TestPickupScan_RejectsQRExpiredWhileWaiting(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	_, err := f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authID})
+	require.NoError(t, err)
+	_, err = f.pf.svc.CreatePickupRecord(ctx(), f.pf.tc, TeacherPickupInput{
+		StudentID: f.studentID, Type: 1,
+	}, domain.PickupMethodManual)
+	require.NoError(t, err)
+	qr, err := f.svc.GetQRCode(ctx(), f.pc)
+	require.NoError(t, err)
+	code, _ := qr["qr_code"].(string)
+	require.NotEmpty(t, code)
+	require.NoError(t, f.pf.svc.db.Model(&domain.PickupQRCode{}).
+		Where("code = ?", code).Update("expire_at", time.Now().Add(500*time.Millisecond)).Error)
+
+	tx := f.pf.svc.db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { _ = tx.Rollback().Error })
+	require.NoError(t, tx.Exec("SELECT id FROM students WHERE id = ? FOR UPDATE", f.studentID).Error)
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.pf.svc.CreatePickupRecord(ctx(), f.pf.tc, TeacherPickupInput{
+			QRCode: code,
+		}, domain.PickupMethodScan)
+		done <- err
+	}()
+
+	time.Sleep(800 * time.Millisecond)
+	require.NoError(t, tx.Commit().Error)
+
+	err = <-done
+	assert.ErrorIs(t, err, ErrTeacherInvalidQRCode, "扫码等待学生锁期间凭证过期后必须拒绝")
+	var count int64
+	require.NoError(t, f.pf.svc.db.Model(&domain.PickupRecord{}).
+		Where("student_id = ? AND type = ?", f.studentID, domain.PickupTypePickUp).
+		Count(&count).Error)
+	assert.Zero(t, count)
+}
+
+func TestQRCode_RejectsAuthorizationExpiredWhileWaiting(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	_, err := f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authID})
+	require.NoError(t, err)
+	_, err = f.pf.svc.CreatePickupRecord(ctx(), f.pf.tc, TeacherPickupInput{
+		StudentID: f.studentID, Type: 1,
+	}, domain.PickupMethodManual)
+	require.NoError(t, err)
+	require.NoError(t, f.pf.svc.db.Model(&domain.PickupAuthorization{}).
+		Where("id = ?", authID).Update("expire_at", time.Now().Add(500*time.Millisecond)).Error)
+
+	tx := f.pf.svc.db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { _ = tx.Rollback().Error })
+	require.NoError(t, tx.Exec("SELECT id FROM pickup_authorizations WHERE id = ? FOR UPDATE", authID).Error)
+
+	done := make(chan qrResult, 1)
+	go func() {
+		resp, err := f.svc.GetQRCode(ctx(), f.pc)
+		done <- qrResult{resp: resp, err: err}
+	}()
+
+	time.Sleep(800 * time.Millisecond)
+	require.NoError(t, tx.Commit().Error)
+
+	result := <-done
+	require.NoError(t, result.err)
+	assert.Equal(t, "auth_invalid", result.resp["state"], "取码等待授权锁期间过期后不得发码")
+	assert.Nil(t, result.resp["qr_code"])
+}
+
+func TestQRCode_RefreshesTimeAfterAuthorizationLock(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	_, err := f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authID})
+	require.NoError(t, err)
+	_, err = f.pf.svc.CreatePickupRecord(ctx(), f.pf.tc, TeacherPickupInput{
+		StudentID: f.studentID, Type: 1,
+	}, domain.PickupMethodManual)
+	require.NoError(t, err)
+	first, err := f.svc.GetQRCode(ctx(), f.pc)
+	require.NoError(t, err)
+	oldCode, _ := first["qr_code"].(string)
+	require.NotEmpty(t, oldCode)
+	require.NoError(t, f.pf.svc.db.Model(&domain.PickupQRCode{}).
+		Where("code = ?", oldCode).Update("expire_at", time.Now().Add(500*time.Millisecond)).Error)
+
+	tx := f.pf.svc.db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { _ = tx.Rollback().Error })
+	require.NoError(t, tx.Exec("SELECT id FROM pickup_authorizations WHERE id = ? FOR UPDATE", authID).Error)
+
+	done := make(chan qrResult, 1)
+	go func() {
+		resp, err := f.svc.GetQRCode(ctx(), f.pc)
+		done <- qrResult{resp: resp, err: err}
+	}()
+
+	time.Sleep(800 * time.Millisecond)
+	require.NoError(t, tx.Commit().Error)
+
+	result := <-done
+	require.NoError(t, result.err)
+	require.Equal(t, "active", result.resp["state"])
+	assert.NotEqual(t, oldCode, result.resp["qr_code"], "等待期间过期的旧码必须轮换为新码")
+	expireAt, err := time.Parse(time.RFC3339, result.resp["expire_at"].(string))
+	require.NoError(t, err)
+	assert.True(t, expireAt.After(time.Now()), "新码到期时间必须按锁内当前时间计算")
 }
 
 func TestPickupScan_RejectsCodeInvalidatedBeforeStudentLock(t *testing.T) {

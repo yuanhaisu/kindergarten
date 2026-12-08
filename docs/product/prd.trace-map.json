@@ -143,8 +143,9 @@
         "TC-NEW-PKU-025",
         "TC-NEW-PKU-026",
         "TC-NEW-PKU-029",
-        "TC-NEW-PKU-030",
-        "TC-NEW-PKU-031"
+        "TC-NEW-PKU-033",
+        "TC-NEW-PKU-034",
+        "TC-NEW-PKU-035"
       ]
     },
     "parent/18-pickup-qrcode": {
@@ -160,7 +161,8 @@
         "TC-NEW-PKU-006",
         "TC-NEW-PKU-008",
         "TC-NEW-PKU-009",
-        "TC-NEW-PKU-024"
+        "TC-NEW-PKU-024",
+        "TC-NEW-PKU-036"
       ]
     },
     "parent/19-pickup-authorized": {
@@ -176,7 +178,8 @@
         "TC-NEW-PKU-005",
         "TC-NEW-PKU-007",
         "TC-NEW-PKU-027",
-        "TC-NEW-PKU-028"
+        "TC-NEW-PKU-028",
+        "TC-NEW-PKU-037"
       ]
     },
     "parent/20-pickup-authorized-create": {

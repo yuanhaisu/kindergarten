@@ -174,6 +174,88 @@ test("当前孩子失效后清空旧授权人、历史与状态并展示重试",
   assert.doesNotMatch(html, /12月4日/)
 })
 
+test("同孩刷新中的旧指定快照不得覆盖刚成功的更换", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const pending = deferred()
+  const personB = { ...persons[0], id: 22, name: "李雷" }
+  let deferDesignation = false
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchAllAuthorizedPersons: async () => ({ list: [persons[0], personB], total: 2 }),
+      fetchDesignatedPerson: async () => {
+        if (deferDesignation) return pending.promise
+        return { data: { state: "active", authorization_id: persons[0].id, person: persons[0] } }
+      },
+      designatePickupPerson: async () => {}
+    }
+  })
+
+  await harness.load()
+  assert.equal(harness.api.designatedId.value, persons[0].id)
+  deferDesignation = true
+  const reload = harness.api.loadData()
+  await flush()
+
+  const designatePending = harness.api.handleDesignate(harness.api.cards.value.find((card) => card.id === personB.id))
+  await flush()
+  await harness.modals[0].success({ confirm: true })
+  await designatePending
+  assert.equal(harness.api.designatedId.value, personB.id)
+
+  pending.resolve({ data: { state: "active", authorization_id: persons[0].id, person: persons[0] } })
+  await reload
+  await flush()
+
+  assert.equal(harness.api.designatedId.value, personB.id)
+  assert.equal(harness.api.designatedName.value, personB.name)
+  assert.equal(harness.api.designatedDisplayName.value, personB.name)
+})
+
+test("指定成功时已有更新代际在途则再拉一次最新指定", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const pendingPost = deferred()
+  const personB = { ...persons[0], id: 22, name: "李雷" }
+  let serverId = persons[0].id
+  let pendingOld = deferred()
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchAllAuthorizedPersons: async () => ({ list: [persons[0], personB], total: 2 }),
+      fetchDesignatedPerson: async () => {
+        const snapshot = serverId
+        if (snapshot === persons[0].id) return pendingOld.promise
+        return { data: { state: "active", authorization_id: snapshot, person: snapshot === personB.id ? personB : persons[0] } }
+      },
+      designatePickupPerson: async (personId) => {
+        await pendingPost.promise
+        serverId = personId
+      }
+    }
+  })
+
+  // 首次加载使用已完成请求，随后把旧指定读取挂起。
+  pendingOld.resolve({ data: { state: "active", authorization_id: persons[0].id, person: persons[0] } })
+  await harness.load()
+  pendingOld = deferred()
+  const oldReload = harness.api.loadData()
+  await flush()
+
+  const designatePending = harness.api.handleDesignate(harness.api.cards.value.find((card) => card.id === personB.id))
+  await flush()
+  await harness.modals[0].success({ confirm: true })
+  await flush()
+
+  const newerReload = harness.api.loadData()
+  await flush()
+  pendingPost.resolve()
+  await designatePending
+  pendingOld.resolve({ data: { state: "active", authorization_id: persons[0].id, person: persons[0] } })
+  await Promise.all([oldReload, newerReload])
+  await flush()
+
+  assert.equal(harness.api.designatedId.value, personB.id)
+  assert.equal(harness.api.designatedDisplayName.value, personB.name)
+})
+
 test("切孩后旧名单响应不能覆盖新孩子数据", async (t) => {
   t.mock.method(console, "warn", () => {})
   const pending = deferred()

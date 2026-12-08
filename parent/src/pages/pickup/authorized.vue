@@ -66,6 +66,7 @@ const todayState = ref("")
 const todayError = ref("")
 let recordsSeq = 0
 let loadSeq = 0
+let designationVersion = 0
 let loadedStudentId = null
 // 指定/删除在途时忽略重复点击，避免并发请求互相覆盖
 const actingId = ref(null)
@@ -166,6 +167,7 @@ async function loadRecords(sid, parentSeq = loadSeq) {
 
 async function loadData() {
   const seq = ++loadSeq
+  const designationSeq = designationVersion
   const requestedSid = getCurrentStudentId()
   loading.value = true
   loadError.value = ""
@@ -225,24 +227,26 @@ async function loadData() {
     ])
     if (seq !== loadSeq || sid !== getCurrentStudentId()) return
     persons.value = Array.isArray(all.list) ? all.list : []
-    if (desigRes.ok) {
-      const data = desigRes.data || {}
-      const state = ["none", "active", "auth_invalid"].includes(data.state)
-        ? data.state
-        : data.designated
-          ? "active"
-          : "none"
-      designationError.value = ""
-      designationState.value = state
-      // auth_invalid 说明原指定已失效：不保留姓名/ID，否则横幅会把失效的授权当成有效接走人
-      designatedId.value =
-        state === "active" ? data.authorization_id || data.person?.id || null : null
-      designatedName.value = state === "active" ? String(data.person?.name || "") : ""
-    } else {
-      designationError.value = "今日接走人加载失败"
-      designationState.value = "none"
-      designatedId.value = null
-      designatedName.value = ""
+    if (designationSeq === designationVersion) {
+      if (desigRes.ok) {
+        const data = desigRes.data || {}
+        const state = ["none", "active", "auth_invalid"].includes(data.state)
+          ? data.state
+          : data.designated
+            ? "active"
+            : "none"
+        designationError.value = ""
+        designationState.value = state
+        // auth_invalid 说明原指定已失效：不保留姓名/ID，否则横幅会把失效的授权当成有效接走人
+        designatedId.value =
+          state === "active" ? data.authorization_id || data.person?.id || null : null
+        designatedName.value = state === "active" ? String(data.person?.name || "") : ""
+      } else {
+        designationError.value = "今日接走人加载失败"
+        designationState.value = "none"
+        designatedId.value = null
+        designatedName.value = ""
+      }
     }
     todayState.value = todayRes.ok ? String(todayRes.data?.state || "") : ""
     todayError.value = todayRes.ok ? "" : "今日状态加载失败"
@@ -364,7 +368,11 @@ async function handleDesignate(card) {
       return
     }
     await designatePickupPerson(person.id, sid)
-    if (seq !== loadSeq || sid !== getCurrentStudentId()) return
+    designationVersion += 1
+    if (seq !== loadSeq || sid !== getCurrentStudentId()) {
+      await loadData()
+      return
+    }
     designationError.value = ""
     designationState.value = "active"
     designatedId.value = person.id
@@ -391,7 +399,11 @@ async function handleDelete(card) {
   try {
     const sid = studentId.value || (await resolvePickupStudentId())
     await deleteAuthorizedPerson(person.id, sid)
-    if (seq !== loadSeq || sid !== getCurrentStudentId()) return
+    if (isDesignated) designationVersion += 1
+    if (seq !== loadSeq || sid !== getCurrentStudentId()) {
+      await loadData()
+      return
+    }
     if (isDesignated) {
       designatedId.value = null
       designationState.value = "none"

@@ -263,7 +263,8 @@
           "AC13",
           "AC14",
           "AC15",
-          "AC16"
+          "AC16",
+          "AC17"
         ],
         "tc": [
           "TC-PRN-PKU-001",
@@ -282,8 +283,9 @@
           "TC-NEW-PKU-025",
           "TC-NEW-PKU-026",
           "TC-NEW-PKU-029",
-          "TC-NEW-PKU-030",
-          "TC-NEW-PKU-031"
+          "TC-NEW-PKU-033",
+          "TC-NEW-PKU-034",
+          "TC-NEW-PKU-035"
         ]
       }
     },
@@ -1258,7 +1260,8 @@
           "AC8",
           "AC9",
           "AC10",
-          "AC11"
+          "AC11",
+          "AC12"
         ],
         "tc": [
           "TC-PRN-PKU-001",
@@ -1272,7 +1275,8 @@
           "TC-NEW-PKU-006",
           "TC-NEW-PKU-008",
           "TC-NEW-PKU-009",
-          "TC-NEW-PKU-024"
+          "TC-NEW-PKU-024",
+          "TC-NEW-PKU-036"
         ]
       }
     },
@@ -1355,7 +1359,8 @@
           "AC11",
           "AC12",
           "AC13",
-          "AC14"
+          "AC14",
+          "AC15"
         ],
         "tc": [
           "TC-PRN-PKU-001",
@@ -1369,7 +1374,8 @@
           "TC-NEW-PKU-005",
           "TC-NEW-PKU-007",
           "TC-NEW-PKU-027",
-          "TC-NEW-PKU-028"
+          "TC-NEW-PKU-028",
+          "TC-NEW-PKU-037"
         ]
       }
     },
