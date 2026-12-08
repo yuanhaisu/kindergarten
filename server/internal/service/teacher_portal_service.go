@@ -2448,7 +2448,10 @@ func (s *TeacherPortalService) PickupOverview(ctx context.Context, tc *TeacherPo
 		return nil, err
 	}
 
-	deadline := s.classPickupDeadline(ctx, tc.ClassID)
+	deadline, err := s.classPickupDeadline(ctx, tc.ClassID)
+	if err != nil {
+		return nil, err
+	}
 	resolvedDeadline := ResolvePickupDeadline(deadline)
 	var pickedUp, notPickedUp int64
 	for _, id := range studentIDs {
@@ -2548,7 +2551,10 @@ func parseAuthorizedPersonPairs(raw string) []pickupAuthorizedPerson {
 func (s *TeacherPortalService) PickupStudents(ctx context.Context, tc *TeacherPortalContext, status string) (map[string]any, error) {
 	today := teacherPortalDay(time.Now())
 	now := time.Now()
-	deadline := s.classPickupDeadline(ctx, tc.ClassID)
+	deadline, err := s.classPickupDeadline(ctx, tc.ClassID)
+	if err != nil {
+		return nil, err
+	}
 
 	allIDs := s.classStudentIDs(ctx, tc)
 	if len(allIDs) == 0 {
@@ -2749,6 +2755,9 @@ func (s *TeacherPortalService) CreatePickupRecord(ctx context.Context, tc *Teach
 		}
 		req.Type = int8(pickupType)
 	}
+	if !pickupType.Valid() {
+		return nil, ErrTeacherInvalidParams
+	}
 
 	// ---- 1. 识别「谁」：凭证自解释 或 手动指定 ----
 	var (
@@ -2938,7 +2947,10 @@ func (s *TeacherPortalService) CreatePickupRecord(ctx context.Context, tc *Teach
 		}
 
 		// ---- 5. 理由必填判定（重复接走 / 提前接走）----
-		deadline := classPickupDeadlineWithDB(tx, tc.ClassID)
+		deadline, err := classPickupDeadlineWithDB(tx, tc.ClassID)
+		if err != nil {
+			return err
+		}
 		var priorPickups int64
 		if pickupType == domain.PickupTypePickUp {
 			if err := tx.Model(&domain.PickupRecord{}).
@@ -3101,18 +3113,19 @@ func authorizationValid(a *domain.PickupAuthorization, now time.Time) bool {
 }
 
 // classPickupDeadline 取班级放学时刻；未配置时返回空串，由 NeedsRemarkForPickup 回退缺省。
-func (s *TeacherPortalService) classPickupDeadline(ctx context.Context, classID uint64) string {
+func (s *TeacherPortalService) classPickupDeadline(ctx context.Context, classID uint64) (string, error) {
 	return classPickupDeadlineWithDB(s.db.WithContext(ctx), classID)
 }
 
 // classPickupDeadlineWithDB 允许调用方传入事务连接，避免事务内二次借连接造成连接池自死锁。
-func classPickupDeadlineWithDB(db *gorm.DB, classID uint64) string {
+// 查询失败必须上抛；只有成功读到空配置时才由调用方回退默认放学时刻。
+func classPickupDeadlineWithDB(db *gorm.DB, classID uint64) (string, error) {
 	var c domain.Class
 	if err := db.Select("pickup_deadline").
 		Where("id = ?", classID).First(&c).Error; err != nil {
-		return ""
+		return "", err
 	}
-	return c.PickupDeadline
+	return c.PickupDeadline, nil
 }
 
 // notifyPickupParents 孩子被接走时通知其家长。
@@ -5753,7 +5766,10 @@ func (s *TeacherPortalService) NotifyOverdueParents(
 	if !ok || lr.Type != int8(domain.PickupTypeDropOff) {
 		return nil, ErrTeacherInvalidParams
 	}
-	deadline := s.classPickupDeadline(ctx, tc.ClassID)
+	deadline, err := s.classPickupDeadline(ctx, tc.ClassID)
+	if err != nil {
+		return nil, err
+	}
 	if !IsOverdueNotPicked(&domain.PickupRecord{Type: domain.PickupTypeDropOff}, now, deadline) {
 		return nil, ErrTeacherInvalidParams
 	}

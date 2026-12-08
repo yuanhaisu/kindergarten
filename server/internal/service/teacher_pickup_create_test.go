@@ -438,6 +438,32 @@ func TestCreatePickupRecord_ManualOverrideRequiresName(t *testing.T) {
 	assert.ErrorIs(t, err, ErrTeacherOverrideNameRequired, "例外必须填来接者姓名")
 }
 
+// TC-NEW-PKU-074 手动/扫码登记拒绝 1/2 以外的 type，避免污染托管状态机。
+func TestCreatePickupRecord_RejectsUnknownType(t *testing.T) {
+	f := newPickupFixture(t, "00:00", testPickupClass)
+
+	_, err := f.svc.CreatePickupRecord(ctx(), f.tc, TeacherPickupInput{
+		StudentID: f.studentID, Type: 3,
+	}, domain.PickupMethodManual)
+	assert.ErrorIs(t, err, ErrTeacherInvalidParams, "未知接送方向必须在写入前拒绝")
+
+	var count int64
+	require.NoError(t, f.svc.db.Model(&domain.PickupRecord{}).
+		Where("student_id = ?", f.studentID).Count(&count).Error)
+	assert.Zero(t, count, "非法 type 不得落库")
+}
+
+// TC-NEW-PKU-076 班级放学时刻查询失败必须上抛，不得静默回退 16:00。
+func TestClassPickupDeadlineWithDB_PropagatesQueryError(t *testing.T) {
+	f := newPickupFixture(t, "23:59", testPickupClass)
+	tx := f.svc.db.Begin()
+	require.NoError(t, tx.Error)
+	require.NoError(t, tx.Rollback().Error)
+
+	_, err := classPickupDeadlineWithDB(tx, testPickupClass)
+	assert.Error(t, err, "事务已回滚时查询错误必须显式返回")
+}
+
 // ==================== 交替序列（3 场景）====================
 
 // 场景：同日多次往返可登记（TC-NEW-PKU-040）

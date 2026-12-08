@@ -153,7 +153,10 @@
         "TC-NEW-PKU-046",
         "TC-NEW-PKU-055",
         "TC-NEW-PKU-064",
-        "TC-NEW-PKU-065"
+        "TC-NEW-PKU-065",
+        "TC-NEW-PKU-072",
+        "TC-NEW-PKU-073",
+        "TC-NEW-PKU-077"
       ]
     },
     "parent/18-pickup-qrcode": {

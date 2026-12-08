@@ -656,6 +656,11 @@ func (s *ParentPortalService) TodayPickupStatus(ctx context.Context, pc *ParentP
 	if err != nil {
 		return nil, err
 	}
+	for i := range rows {
+		if !rows[i].Type.Valid() {
+			return nil, domain.ErrInvalidPickupType
+		}
+	}
 
 	state := "not_arrived"
 	if n := len(rows); n > 0 {
@@ -1235,6 +1240,9 @@ func (s *ParentPortalService) GetQRCode(ctx context.Context, pc *ParentPortalCon
 				First(&last).Error
 			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 				return err
+			}
+			if err == nil && !last.Type.Valid() {
+				return domain.ErrInvalidPickupType
 			}
 			if err == nil && last.Type == domain.PickupTypePickUp {
 				resp = pickupQRStateResponse("verified", student)

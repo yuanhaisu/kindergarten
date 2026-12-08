@@ -761,6 +761,91 @@ for (const [partition, fetcherName, success] of [
   })
 }
 
+test("今日页指定抽屉刷新遇 403 时清空旧孩数据并关闭面板", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchAllAuthorizedPersons: async () => {
+        throw Object.assign(new Error("当前孩子无权访问"), { code: 40300 })
+      }
+    }
+  })
+
+  await harness.load()
+  harness.api.openDesignateSheet()
+  await flush()
+  const html = await harness.render()
+
+  assert.equal(harness.api.showError.value, true)
+  assert.equal(harness.api.sheetOpen.value, false)
+  assert.equal(harness.api.todayInfo.value, null)
+  assert.equal(harness.api.designation.value, null)
+  assert.deepEqual(harness.api.validPersons.value, [])
+  assert.match(html, /当前孩子无权访问/)
+  assert.doesNotMatch(html, /王磊|李静|选择今天接走的人/)
+})
+
+test("今日页今日状态重试忽略迟到旧响应", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const older = deferred()
+  let todayCalls = 0
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchPickupToday: async () => {
+        todayCalls += 1
+        if (todayCalls === 1) return { data: todayFixture }
+        if (todayCalls === 2) return older.promise
+        return { data: { ...todayFixture, state: "picked_up", state_label: "已接走" } }
+      }
+    }
+  })
+
+  await harness.load()
+  const oldRefresh = harness.api.refreshToday()
+  await flush()
+  await harness.api.refreshToday()
+  assert.equal(harness.api.todayState.value, "picked_up")
+
+  older.resolve({ data: todayFixture })
+  await oldRefresh
+  const html = await harness.render()
+
+  assert.equal(harness.api.todayState.value, "picked_up")
+  assert.equal(harness.api.primaryAction.value.kind, "growth")
+  assert.doesNotMatch(html, /指定今日接走人|出示接送码/)
+})
+
+test("今日页指定状态重试忽略迟到旧响应", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const older = deferred()
+  const nextPerson = { ...personsFixture[0], id: 88, name: "李雷" }
+  let designationCalls = 0
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchDesignatedPerson: async () => {
+        designationCalls += 1
+        if (designationCalls === 1) return { data: designationFixture }
+        if (designationCalls === 2) return older.promise
+        return { data: { state: "active", person: nextPerson } }
+      }
+    }
+  })
+
+  await harness.load()
+  const oldRefresh = harness.api.refreshDesignation()
+  await flush()
+  await harness.api.refreshDesignation()
+  assert.equal(harness.api.designatedId.value, nextPerson.id)
+
+  older.resolve({ data: designationFixture })
+  await oldRefresh
+  const html = await harness.render()
+
+  assert.equal(harness.api.designatedId.value, nextPerson.id)
+  assert.match(html, /李雷/)
+  assert.doesNotMatch(html, /王磊/)
+})
+
 test("指定成功后指定刷新失败仍展示新接走人", async (t) => {
   t.mock.method(console, "warn", () => {})
   let designationCalls = 0

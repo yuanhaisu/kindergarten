@@ -161,6 +161,12 @@
 | TC-NEW-PKU-063 | 放学时刻按班级配置 | P0 | Unit | ✅ |
 | TC-NEW-PKU-070 | 送入不记录送托人 | P0 | Unit | ✅ |
 | TC-NEW-PKU-071 | 送入不要求理由 | P0 | Unit | ✅ |
+| TC-NEW-PKU-072 | 今日页指定抽屉严格 403 清空旧孩数据并关闭面板 | P0 | Unit | ✅ |
+| TC-NEW-PKU-073 | 今日页今日状态/指定独立重试忽略迟到旧响应 | P1 | Unit | ✅ |
+| TC-NEW-PKU-074 | 手动/扫码登记拒绝未知接送 type | P0 | Unit | ✅ |
+| TC-NEW-PKU-075 | designate 数据库异常映射 50000 而非 42200 | P1 | Unit | ✅ |
+| TC-NEW-PKU-076 | 班级放学时刻查询错误显式上抛 | P1 | Unit | ✅ |
+| TC-NEW-PKU-077 | 未知历史 direction 不得按在园继续取码/指定 | P0 | Unit | ✅ |
 | TC-NEW-PKU-080 | 老师手动标记异常 | P0 | Unit | ✅ |
 | TC-NEW-PKU-081 | 老师手动取消异常 | P0 | Unit | ✅ |
 | TC-NEW-PKU-082 | 系统不自动置异常 | P0 | Unit | ✅ |

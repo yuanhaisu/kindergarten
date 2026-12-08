@@ -1,6 +1,11 @@
 package domain
 
-import "time"
+import (
+	"errors"
+	"time"
+)
+
+var ErrInvalidPickupType = errors.New("invalid pickup record type")
 
 type PickupType int8
 
@@ -8,6 +13,10 @@ const (
 	PickupTypeDropOff PickupType = 1
 	PickupTypePickUp  PickupType = 2
 )
+
+func (t PickupType) Valid() bool {
+	return t == PickupTypeDropOff || t == PickupTypePickUp
+}
 
 type PickupMethod int8
 

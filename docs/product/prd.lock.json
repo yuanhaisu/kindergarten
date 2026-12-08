@@ -602,7 +602,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-17-pickup.md",
-        "hash": "a6c90153f1da9681094a4e264c8e2ccf9333421b71a1dbaf62ab2ca0bdce3d43"
+        "hash": "e8a6e22544dc0719aed2fc636ebac3e95fbd22b2b7d6fa3c5f4a43b07f0621d9"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
@@ -616,7 +616,7 @@
         "no-auth"
       ],
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 final review: today-page 403 cleanup and 409 terminal state"
+      "reason": "PR #288 review fix: sheet 403 fail-closed, retry generations, invalid pickup type and error semantics"
     },
     "parent/18-pickup-qrcode": {
       "scope": "v1",

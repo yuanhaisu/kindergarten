@@ -6,6 +6,7 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -13,6 +14,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"kindergarten-server/internal/service"
 )
 
 func TestParentPickupDeleteAuthorizedPerson_RequiresStudentID(t *testing.T) {
@@ -53,4 +56,36 @@ func TestParentPickupUpdateAuthorizedPerson_RejectsMalformedStudentID(t *testing
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
 	assert.Equal(t, 42200, body.Code)
 	assert.Contains(t, body.Message, "无效的 student_id")
+}
+
+// TC-NEW-PKU-075 designate 仅把参数错误映射 42200，数据库/未知错误必须映射 50000。
+func TestParentPickupDesignateErrorMapping(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	cases := []struct {
+		name   string
+		err    error
+		status int
+		code   int
+	}{
+		{name: "forbidden", err: service.ErrParentForbidden, status: http.StatusForbidden, code: 40300},
+		{name: "completed", err: service.ErrParentPickupCompleted, status: http.StatusConflict, code: 40900},
+		{name: "invalid params", err: service.ErrParentInvalidParams, status: http.StatusUnprocessableEntity, code: 42200},
+		{name: "database", err: errors.New("database unavailable"), status: http.StatusInternalServerError, code: 50000},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest(http.MethodPost, "/parent/pickup/designate?student_id=1", nil)
+
+			respondParentPickupDesignateError(c, tc.err)
+
+			require.Equal(t, tc.status, w.Code)
+			var body struct {
+				Code int `json:"code"`
+			}
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+			assert.Equal(t, tc.code, body.Code)
+		})
+	}
 }

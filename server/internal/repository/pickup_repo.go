@@ -831,6 +831,9 @@ func pickupCompletedTx(tx *gorm.DB, studentID uint64, day time.Time) (bool, erro
 	if err != nil {
 		return false, err
 	}
+	if !last.Type.Valid() {
+		return false, domain.ErrInvalidPickupType
+	}
 	return last.Type == domain.PickupTypePickUp, nil
 }
 

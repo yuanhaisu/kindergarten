@@ -547,6 +547,30 @@ func TestParentPickupUpdateAuthorizedPerson_ExpireToPastClearsDesignation(t *tes
 	assert.Equal(t, "not_designated", state["state"])
 }
 
+// TC-NEW-PKU-077 历史脏数据出现未知 direction 时，今日状态/取码/指定必须报错而非按在园处理。
+func TestPickup_RejectsUnknownHistoricalType(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	now := time.Now()
+	require.NoError(t, f.pf.svc.db.Create(&domain.PickupRecord{
+		KindergartenID: testPickupKG,
+		ClassID:        testPickupClass,
+		StudentID:      f.studentID,
+		Date:           now,
+		Type:           domain.PickupType(3),
+		Method:         domain.PickupMethodManual,
+		OperatorID:     testPickupOperatorID,
+		RecordedAt:     now,
+	}).Error)
+
+	_, err := f.svc.TodayPickupStatus(ctx(), f.pc)
+	assert.Error(t, err, "今日状态不得把未知 direction 当成在园")
+	_, err = f.svc.GetQRCode(ctx(), f.pc)
+	assert.Error(t, err, "取码不得在未知 direction 上继续发码")
+	_, err = f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authID})
+	assert.Error(t, err, "指定不得在未知 direction 上覆盖当日状态")
+}
+
 func TestParentPickupDeleteAuthorizedPerson_UsesCurrentBusinessDay(t *testing.T) {
 	f := newParentPickupFixture(t, "00:00", testPickupClass)
 	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)

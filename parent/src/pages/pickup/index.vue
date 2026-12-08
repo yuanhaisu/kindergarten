@@ -257,16 +257,18 @@ const showError = computed(() => Boolean(loadError.value))
 // ---- 加载 -----------------------------------------------------
 // 同一时刻只认最后一次 onShow 的结果，避免快速切页时旧响应回填。
 let loadSeq = 0
+let todayVersion = 0
+let designationVersion = 0
 let loadedStudentId = null
 
-async function loadToday(sid, seq) {
+async function loadToday(sid, seq, requestVersion = todayVersion) {
   try {
     const res = await fetchPickupToday(sid, { silent: true })
-    if (seq && seq !== loadSeq) return
+    if (seq !== loadSeq || requestVersion !== todayVersion) return
     todayInfo.value = res?.data || null
     todayError.value = ""
   } catch (err) {
-    if (seq && seq !== loadSeq) return
+    if (seq !== loadSeq || requestVersion !== todayVersion) return
     if (isPickupAccessDenied(err)) {
       clearPickupData(err?.message || "当前孩子已失效，请重新选择")
       return
@@ -276,18 +278,18 @@ async function loadToday(sid, seq) {
     todayInfo.value = null
     todayError.value = "今日状态加载失败"
   } finally {
-    if (!seq || seq === loadSeq) todayResolved.value = true
+    if (seq === loadSeq && requestVersion === todayVersion) todayResolved.value = true
   }
 }
 
-async function loadDesignation(sid, seq) {
+async function loadDesignation(sid, seq, requestVersion = designationVersion) {
   try {
     const res = await fetchDesignatedPerson(sid, { silent: true })
-    if (seq && seq !== loadSeq) return
+    if (seq !== loadSeq || requestVersion !== designationVersion) return
     designation.value = res?.data || null
     designationError.value = ""
   } catch (err) {
-    if (seq && seq !== loadSeq) return
+    if (seq !== loadSeq || requestVersion !== designationVersion) return
     if (isPickupAccessDenied(err)) {
       clearPickupData(err?.message || "当前孩子已失效，请重新选择")
       return
@@ -295,7 +297,7 @@ async function loadDesignation(sid, seq) {
     console.warn("[pickup-index] designation failed:", err?.message || err)
     designationError.value = "今日接走人加载失败"
   } finally {
-    if (!seq || seq === loadSeq) designationResolved.value = true
+    if (seq === loadSeq && requestVersion === designationVersion) designationResolved.value = true
   }
 }
 
@@ -421,18 +423,20 @@ async function refreshToday() {
   const sid = getCurrentStudentId()
   if (!sid) return
   const seq = loadSeq
+  const requestVersion = ++todayVersion
   todayResolved.value = false
   todayError.value = ""
-  await loadToday(sid, seq)
+  await loadToday(sid, seq, requestVersion)
 }
 
 async function refreshDesignation() {
   const sid = getCurrentStudentId()
   if (!sid) return
   const seq = loadSeq
+  const requestVersion = ++designationVersion
   designationResolved.value = false
   designationError.value = ""
-  await loadDesignation(sid, seq)
+  await loadDesignation(sid, seq, requestVersion)
 }
 
 // ---- 导航 -----------------------------------------------------
@@ -523,6 +527,10 @@ async function refreshSheetPersons() {
     validError.value = ""
   } catch (err) {
     if (seq !== sheetSeq || pageSeq !== loadSeq || sid !== getCurrentStudentId()) return
+    if (isPickupAccessDenied(err)) {
+      clearPickupData(err?.message || "当前孩子已失效，请重新选择")
+      return
+    }
     console.warn("[pickup-index] sheet persons failed:", err?.message || err)
     sheetError.value = "可接送人加载失败"
   } finally {
@@ -579,6 +587,8 @@ function goAddAuthorized() {
 
 function clearPickupData(message) {
   loadSeq += 1
+  todayVersion += 1
+  designationVersion += 1
   loading.value = false
   sheetSeq += 1
   sheetOpen.value = false
@@ -661,12 +671,14 @@ function handleDesignate(person) {
             clearPickupData(err?.message || "当前孩子已失效，请重新选择")
             return
           }
+          todayVersion += 1
           todayInfo.value = null
           todayError.value = "今日状态加载失败"
           uni.showToast({ title: "今日状态确认失败，请稍后重试", icon: "none" })
           return
         }
         if (seq !== loadSeq || sid !== getCurrentStudentId()) return
+        todayVersion += 1
         const latestState = latestToday?.data?.state
         todayInfo.value = latestToday.data
         todayError.value = ""
@@ -686,6 +698,7 @@ function handleDesignate(person) {
           return
         }
         // POST 已提交时先用真实响应替换旧指定，避免随后 GET 刷新失败仍显示前一位接走人。
+        designationVersion += 1
         designation.value = {
           state: "active",
           person: {
@@ -708,6 +721,7 @@ function handleDesignate(person) {
             try {
               if (await currentStudentAccessible()) {
                 if (seq !== loadSeq || sid !== getCurrentStudentId()) return
+                designationVersion += 1
                 designation.value = { state: "auth_invalid" }
                 designationError.value = ""
                 sheetOpen.value = false
@@ -722,6 +736,7 @@ function handleDesignate(person) {
           return
         }
         if (Number(err?.code) === 40900) {
+          todayVersion += 1
           todayInfo.value = { ...(todayInfo.value || {}), state: "picked_up", state_label: "已接走" }
           todayError.value = ""
           designationError.value = ""

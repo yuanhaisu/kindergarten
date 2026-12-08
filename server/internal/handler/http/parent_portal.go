@@ -1488,18 +1488,24 @@ func (h *Handler) ParentPickupDesignate(c *gin.Context) {
 	data, err := h.parentPortalSvc.DesignatePickupPerson(
 		c.Request.Context(), pc, service.DesignatePickupInput{AuthorizationID: req.AuthorizationID})
 	if err != nil {
-		if errors.Is(err, service.ErrParentForbidden) {
-			response.ErrForbidden(c, "被指定人不在有效授权范围内")
-			return
-		}
-		if errors.Is(err, service.ErrParentPickupCompleted) {
-			response.ErrConflict(c, "今日接送已完成，不能更改接走人")
-			return
-		}
-		response.ErrValidation(c, "请求参数无效")
+		respondParentPickupDesignateError(c, err)
 		return
 	}
 	response.OK(c, data)
+}
+
+func respondParentPickupDesignateError(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, service.ErrParentForbidden):
+		response.ErrForbidden(c, "被指定人不在有效授权范围内")
+	case errors.Is(err, service.ErrParentPickupCompleted):
+		response.ErrConflict(c, "今日接送已完成，不能更改接走人")
+	case errors.Is(err, service.ErrParentInvalidParams):
+		response.ErrValidation(c, "请求参数无效")
+	default:
+		log.L(c.Request.Context()).Error("parent pickup designate failed", "err", err)
+		response.ErrInternal(c, "指定今日接走人失败")
+	}
 }
 
 // ParentPickupDesignation 只读查「今日接走人」指定（本次新增，供授权人列表展示）。
