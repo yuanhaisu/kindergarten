@@ -522,11 +522,11 @@ func TestTeacherPickupStats_PropagateStudentQueryError(t *testing.T) {
 	})
 	require.NoError(t, err)
 	queryErr := errors.New("student query failed")
-	db.Callback().Query().Before("gorm:query").Register("test:fail_student_query", func(tx *gorm.DB) {
+	require.NoError(t, db.Callback().Query().Before("gorm:query").Register("test:fail_student_query", func(tx *gorm.DB) {
 		if tx.Statement.Schema != nil && tx.Statement.Schema.Table == "students" {
-			tx.AddError(queryErr)
+			_ = tx.AddError(queryErr)
 		}
-	})
+	}))
 
 	svc := NewTeacherPortalService(db, nil, repository.NewPickupRepo(db), nil, nil, nil, config.FaceConfig{})
 	tc := &TeacherPortalContext{KindergartenID: testPickupKG, ClassID: testPickupClass}
