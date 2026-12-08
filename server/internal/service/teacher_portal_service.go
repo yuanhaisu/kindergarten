@@ -2863,8 +2863,24 @@ func (s *TeacherPortalService) CreatePickupRecord(ctx context.Context, tc *Teach
 		}
 		now = time.Now()
 		today = teacherPortalDay(now)
-		if scannedQR != nil && scannedQR.ExpireAt.Before(now) {
-			return ErrTeacherInvalidQRCode
+		if scannedQR != nil {
+			if scannedQR.ExpireAt.Before(now) {
+				return ErrTeacherInvalidQRCode
+			}
+			// 升级前可能残留同一学生的多张 active 码。凭证不仅要在有效集合内，
+			// 还必须仍绑定今日指定人，否则会出现「指定 B、实际由 A 接走」。
+			var designation domain.PickupDailyDesignation
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+				Where("student_id = ? AND date = ?", studentID, today.Format("2006-01-02")).
+				First(&designation).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return ErrTeacherInvalidQRCode
+				}
+				return err
+			}
+			if designation.AuthorizationID != scannedQR.AuthorizationID {
+				return ErrTeacherInvalidQRCode
+			}
 		}
 
 		// ---- 3. 连续同向拒绝（托管序列必须交替）----

@@ -357,6 +357,78 @@ func TestDesignate_RejectsAuthorizationExpiredWhileWaiting(t *testing.T) {
 	assert.Nil(t, desig)
 }
 
+func TestDesignate_RejectsAuthorizationExpiredWhileWaitingOnDesignationRow(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	_, err := f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authID})
+	require.NoError(t, err)
+	require.NoError(t, f.pf.svc.db.Model(&domain.PickupAuthorization{}).
+		Where("id = ?", authID).Update("expire_at", time.Now().Add(500*time.Millisecond)).Error)
+
+	tx := f.pf.svc.db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { _ = tx.Rollback().Error })
+	require.NoError(t, tx.Exec("SELECT id FROM pickup_daily_designations WHERE student_id = ? AND date = ? FOR UPDATE",
+		f.studentID, time.Now().Format("2006-01-02")).Error)
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authID})
+		done <- err
+	}()
+
+	select {
+	case err := <-done:
+		t.Fatalf("designate 应在指定行锁释放前等待，却提前返回: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+
+	time.Sleep(800 * time.Millisecond)
+	require.NoError(t, tx.Commit().Error)
+
+	err = <-done
+	assert.ErrorIs(t, err, ErrParentForbidden, "指定行锁等待期间授权过期后必须按拿锁时间拒绝")
+}
+
+func TestPickupScan_RejectsLegacyActiveCodeForOldDesignee(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authA := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	authB := f.pf.makeAuthorization(t, "爷爷（李四）", 1, 1, nil)
+	_, err := f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authA})
+	require.NoError(t, err)
+	_, err = f.pf.svc.CreatePickupRecord(ctx(), f.pf.tc, TeacherPickupInput{
+		StudentID: f.studentID, Type: 1,
+	}, domain.PickupMethodManual)
+	require.NoError(t, err)
+	qrA, err := f.svc.GetQRCode(ctx(), f.pc)
+	require.NoError(t, err)
+	codeA, _ := qrA["qr_code"].(string)
+	require.NotEmpty(t, codeA)
+
+	// 模拟升级前遗留：今日指定已改为 B，但绑定 A 的旧 active 码未清理。
+	require.NoError(t, f.pf.svc.db.Model(&domain.PickupDailyDesignation{}).
+		Where("student_id = ? AND date = ?", f.studentID, time.Now().Format("2006-01-02")).
+		Update("authorization_id", authB).Error)
+	now := time.Now()
+	require.NoError(t, f.pf.svc.pickup.CreateQRCode(ctx(), &domain.PickupQRCode{
+		StudentID:       f.studentID,
+		AuthorizationID: authB,
+		Code:            "legacy-active-code-b",
+		ExpireAt:        time.Date(now.Year(), now.Month(), now.Day(), 23, 59, 59, 0, now.Location()),
+		IsActive:        true,
+	}))
+
+	_, err = f.pf.svc.CreatePickupRecord(ctx(), f.pf.tc, TeacherPickupInput{
+		QRCode: codeA,
+	}, domain.PickupMethodScan)
+	assert.ErrorIs(t, err, ErrTeacherInvalidQRCode, "旧指定人的遗留 active 码不得接走孩子")
+	var count int64
+	require.NoError(t, f.pf.svc.db.Model(&domain.PickupRecord{}).
+		Where("student_id = ? AND type = ?", f.studentID, domain.PickupTypePickUp).
+		Count(&count).Error)
+	assert.Zero(t, count)
+}
+
 func TestPickupScan_RejectsAuthorizationExpiredWhileWaiting(t *testing.T) {
 	f := newParentPickupFixture(t, "00:00", testPickupClass)
 	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)

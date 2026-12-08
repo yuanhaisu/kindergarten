@@ -275,6 +275,7 @@ func TestCreatePickupRecord_ScanAttributesToPerson(t *testing.T) {
 	f := newPickupFixture(t, "00:00", testPickupClass) // 00:00 → 不判提前
 	authID := f.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
 	f.makeQR(t, authID, "QSCANOK001", endOfDay(), true)
+	require.NoError(t, f.svc.pickup.UpsertDailyDesignation(ctx(), testPickupKG, f.studentID, authID, time.Now()))
 
 	// 先送入，否则接走被「须先送入」拒
 	_, err := f.svc.CreatePickupRecord(ctx(), f.tc, TeacherPickupInput{StudentID: f.studentID, Type: 1}, domain.PickupMethodManual)
@@ -311,6 +312,7 @@ func TestCreatePickupRecord_ScanRejectedWhenAuthorizationRevoked(t *testing.T) {
 	f := newPickupFixture(t, "00:00", testPickupClass)
 	authID := f.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
 	f.makeQR(t, authID, "QSCANREV01", endOfDay(), true)
+	require.NoError(t, f.svc.pickup.UpsertDailyDesignation(ctx(), testPickupKG, f.studentID, authID, time.Now()))
 
 	_, err := f.svc.CreatePickupRecord(ctx(), f.tc, TeacherPickupInput{StudentID: f.studentID, Type: 1}, domain.PickupMethodManual)
 	require.NoError(t, err)

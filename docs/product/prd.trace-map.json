@@ -145,7 +145,9 @@
         "TC-NEW-PKU-029",
         "TC-NEW-PKU-033",
         "TC-NEW-PKU-034",
-        "TC-NEW-PKU-035"
+        "TC-NEW-PKU-035",
+        "TC-NEW-PKU-038",
+        "TC-NEW-PKU-039"
       ]
     },
     "parent/18-pickup-qrcode": {
@@ -162,7 +164,8 @@
         "TC-NEW-PKU-008",
         "TC-NEW-PKU-009",
         "TC-NEW-PKU-024",
-        "TC-NEW-PKU-036"
+        "TC-NEW-PKU-036",
+        "TC-NEW-PKU-038"
       ]
     },
     "parent/19-pickup-authorized": {

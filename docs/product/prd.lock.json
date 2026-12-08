@@ -602,7 +602,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-17-pickup.md",
-        "hash": "7f40ddb35cc9b69235e289a634dd733ca932af9e9c4fbfbf023b68889eb23a94"
+        "hash": "e26dce9cf09911f1365f127e40c143452cd625b7c205f1e7a7a1cdbeedf015d2"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
@@ -616,7 +616,7 @@
         "no-auth"
       ],
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 final review: refresh teacher pickup time after locks"
+      "reason": "PR #288 final review: scan must match designation and designation lock refreshes day"
     },
     "parent/18-pickup-qrcode": {
       "scope": "v1",
@@ -632,7 +632,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-18-pickup-qrcode.md",
-        "hash": "b49d6a841b88bdbf2142da5f5583cfcdde36265774313aaa00bdc5b94fc6f2b0"
+        "hash": "4bddd3c16d840596de969ce2bf397a796ac786b8b8b6bf083cbccfab640c2887"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
@@ -641,7 +641,7 @@
         "default"
       ],
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 final review: refresh QR issuance time after authorization lock"
+      "reason": "PR #288 final review: reject legacy active codes for old designee"
     },
     "parent/19-pickup-authorized": {
       "scope": "v1",

@@ -729,33 +729,51 @@ func (r *PickupRepo) DesignateDailyUnlessPickedUp(
 			First(&lockedAuth).Error; err != nil {
 			return err
 		}
-		// 两次锁等待都可能跨越授权到期或午夜；校验与业务日期必须按锁内当前时间刷新。
-		day = time.Now()
-		if lockedAuth.Status != 1 || lockedAuth.ReviewStatus != 1 ||
-			(lockedAuth.ExpireAt != nil && lockedAuth.ExpireAt.Before(day)) {
-			return gorm.ErrRecordNotFound
-		}
-		auth = &lockedAuth
 
-		var last domain.PickupRecord
-		err := tx.Where("student_id = ? AND date = ? AND deleted_at IS NULL",
-			studentID, day.Format("2006-01-02")).
-			Order("recorded_at DESC, id DESC").
-			First(&last).Error
-		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-			return err
-		}
-		if err == nil && last.Type == domain.PickupTypePickUp {
-			completed = true
-			return nil
-		}
+		// 指定行锁本身也可能等待跨午夜。先锁当日指定行，再按拿锁后的当前时间
+		// 确认业务日；跨日则重试新一天的终态校验与写入，不能沿用旧 day。
+		for attempt := 0; attempt < 2; attempt++ {
+			day = time.Now()
+			var designation domain.PickupDailyDesignation
+			err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+				Where("student_id = ? AND date = ?", studentID, day.Format("2006-01-02")).
+				First(&designation).Error
+			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+				return err
+			}
+			lockedDay := time.Now()
+			if lockedDay.Format("2006-01-02") != day.Format("2006-01-02") {
+				day = lockedDay
+				continue
+			}
+			day = lockedDay
+			if lockedAuth.Status != 1 || lockedAuth.ReviewStatus != 1 ||
+				(lockedAuth.ExpireAt != nil && lockedAuth.ExpireAt.Before(day)) {
+				return gorm.ErrRecordNotFound
+			}
+			auth = &lockedAuth
 
-		if err := upsertDailyDesignationTx(tx, kindergartenID, studentID, authorizationID, day); err != nil {
-			return err
+			var last domain.PickupRecord
+			err = tx.Where("student_id = ? AND date = ? AND deleted_at IS NULL",
+				studentID, day.Format("2006-01-02")).
+				Order("recorded_at DESC, id DESC").
+				First(&last).Error
+			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+				return err
+			}
+			if err == nil && last.Type == domain.PickupTypePickUp {
+				completed = true
+				return nil
+			}
+
+			if err := upsertDailyDesignationTx(tx, kindergartenID, studentID, authorizationID, day); err != nil {
+				return err
+			}
+			return tx.Model(&domain.PickupQRCode{}).
+				Where("student_id = ? AND is_active = ?", studentID, true).
+				Update("is_active", false).Error
 		}
-		return tx.Model(&domain.PickupQRCode{}).
-			Where("student_id = ? AND is_active = ?", studentID, true).
-			Update("is_active", false).Error
+		return errors.New("pickup designation day retry exhausted")
 	})
 	return auth, completed, err
 }
