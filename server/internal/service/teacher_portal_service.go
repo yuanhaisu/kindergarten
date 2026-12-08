@@ -2445,6 +2445,9 @@ func (s *TeacherPortalService) PickupOverview(ctx context.Context, tc *TeacherPo
 
 	// 全班在读学生 → 当日最后一条
 	studentIDs := s.classStudentIDs(ctx, tc)
+	if err := validatePickupRecordTypes(s.db.WithContext(ctx), studentIDs, today); err != nil {
+		return nil, err
+	}
 	lastMap, err := s.pickup.LastRecordsOfDay(ctx, studentIDs, today)
 	if err != nil {
 		return nil, err
@@ -2460,9 +2463,6 @@ func (s *TeacherPortalService) PickupOverview(ctx context.Context, tc *TeacherPo
 		lr, ok := lastMap[id]
 		if !ok {
 			continue // 未到园
-		}
-		if !domain.PickupType(lr.Type).Valid() {
-			return nil, domain.ErrInvalidPickupType
 		}
 		if lr.Type == int8(domain.PickupTypePickUp) {
 			pickedUp++
@@ -2565,6 +2565,9 @@ func (s *TeacherPortalService) PickupStudents(ctx context.Context, tc *TeacherPo
 	if len(allIDs) == 0 {
 		return map[string]any{"list": []any{}, "total": 0}, nil
 	}
+	if err := validatePickupRecordTypes(s.db.WithContext(ctx), allIDs, today); err != nil {
+		return nil, err
+	}
 
 	lastMap, err := s.pickup.LastRecordsOfDay(ctx, allIDs, today)
 	if err != nil {
@@ -2575,9 +2578,6 @@ func (s *TeacherPortalService) PickupStudents(ctx context.Context, tc *TeacherPo
 	filtered := make([]uint64, 0, len(allIDs))
 	for _, id := range allIDs {
 		lr, has := lastMap[id]
-		if has && !domain.PickupType(lr.Type).Valid() {
-			return nil, domain.ErrInvalidPickupType
-		}
 		switch status {
 		case "arrived":
 			if has && lr.HasDropOff {
@@ -2921,6 +2921,9 @@ func (s *TeacherPortalService) CreatePickupRecord(ctx context.Context, tc *Teach
 		}
 
 		// ---- 3. 连续同向拒绝（托管序列必须交替）----
+		if err := validatePickupRecordTypes(tx, []uint64{studentID}, today); err != nil {
+			return err
+		}
 		var last domain.PickupRecord
 		err := tx.Where("student_id = ? AND date = ? AND deleted_at IS NULL",
 			studentID, today.Format("2006-01-02")).
@@ -2932,9 +2935,6 @@ func (s *TeacherPortalService) CreatePickupRecord(ctx context.Context, tc *Teach
 		var lastPtr *domain.PickupRecord
 		if err == nil {
 			lastPtr = &last
-		}
-		if lastPtr != nil && !lastPtr.Type.Valid() {
-			return domain.ErrInvalidPickupType
 		}
 		if scannedQR != nil {
 			// 旧版手动接走可能遗留 active 码；当日已有接走记录时，早于该记录的码
@@ -3124,6 +3124,24 @@ func (s *TeacherPortalService) StudentAuthorizedPersons(
 // 口径：status=1 有效、review_status=1 已通过、且未过期。
 func authorizationValid(a *domain.PickupAuthorization, now time.Time) bool {
 	return a.ValidAt(now)
+}
+
+func validatePickupRecordTypes(db *gorm.DB, studentIDs []uint64, day time.Time) error {
+	if len(studentIDs) == 0 {
+		return nil
+	}
+	var invalid int64
+	err := db.Model(&domain.PickupRecord{}).
+		Where("student_id IN ? AND date = ? AND deleted_at IS NULL", studentIDs, day.Format("2006-01-02")).
+		Where("type NOT IN ?", []domain.PickupType{domain.PickupTypeDropOff, domain.PickupTypePickUp}).
+		Count(&invalid).Error
+	if err != nil {
+		return err
+	}
+	if invalid > 0 {
+		return domain.ErrInvalidPickupType
+	}
+	return nil
 }
 
 // classPickupDeadline 取班级放学时刻；未配置时返回空串，由 NeedsRemarkForPickup 回退缺省。

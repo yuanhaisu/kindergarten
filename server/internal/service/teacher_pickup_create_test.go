@@ -482,16 +482,19 @@ func TestTeacherPickup_RejectsUnknownHistoricalDirection(t *testing.T) {
 	f := newPickupFixture(t, "00:00", testPickupClass)
 	authID := f.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
 	now := time.Now()
-	require.NoError(t, f.svc.db.Create(&domain.PickupRecord{
-		KindergartenID: testPickupKG,
-		ClassID:        testPickupClass,
-		StudentID:      f.studentID,
-		Date:           now,
-		Type:           domain.PickupType(99),
-		Method:         domain.PickupMethodManual,
-		OperatorID:     testPickupOperatorID,
-		RecordedAt:     now,
-	}).Error)
+	for i, typ := range []domain.PickupType{domain.PickupTypeDropOff, domain.PickupType(99), domain.PickupTypeDropOff} {
+		recordedAt := now.Add(time.Duration(i) * time.Minute)
+		require.NoError(t, f.svc.db.Create(&domain.PickupRecord{
+			KindergartenID: testPickupKG,
+			ClassID:        testPickupClass,
+			StudentID:      f.studentID,
+			Date:           now,
+			Type:           typ,
+			Method:         domain.PickupMethodManual,
+			OperatorID:     testPickupOperatorID,
+			RecordedAt:     recordedAt,
+		}).Error)
+	}
 
 	_, err := f.svc.PickupOverview(ctx(), f.tc)
 	assert.Error(t, err, "教师概览不得把未知 direction 计为在园")
@@ -505,7 +508,7 @@ func TestTeacherPickup_RejectsUnknownHistoricalDirection(t *testing.T) {
 	var count int64
 	require.NoError(t, f.svc.db.Model(&domain.PickupRecord{}).
 		Where("student_id = ?", f.studentID).Count(&count).Error)
-	assert.Equal(t, int64(1), count, "失败请求不得新增接送记录")
+	assert.Equal(t, int64(3), count, "失败请求不得新增接送记录")
 }
 
 func TestPickupScan_RetriesNewBusinessDayAfterMidnight(t *testing.T) {
