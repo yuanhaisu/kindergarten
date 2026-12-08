@@ -793,7 +793,7 @@ func upsertDailyDesignationTx(tx *gorm.DB, kindergartenID, studentID, authorizat
 	// UPDATE 之间丢行；ON DUPLICATE KEY 让插入/覆盖由同一语句完成。
 	return tx.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "student_id"}, {Name: "date"}},
-		DoUpdates: clause.AssignmentColumns([]string{"authorization_id", "kindergarten_id", "updated_at"}),
+		DoUpdates: clause.AssignmentColumns([]string{"authorization_id", "kindergarten_id", "updated_at", "deleted_at"}),
 	}).Create(&domain.PickupDailyDesignation{
 		KindergartenID:  kindergartenID,
 		StudentID:       studentID,

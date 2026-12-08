@@ -292,6 +292,26 @@ func TestDesignate_RejectsAuthorizationRevokedBeforeLock(t *testing.T) {
 	assert.Nil(t, desig, "被拒后不得留下失效授权人的指定")
 }
 
+func TestDesignate_RevivesSoftDeletedDesignation(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authA := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	authB := f.pf.makeAuthorization(t, "爷爷（李四）", 1, 1, nil)
+	_, err := f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authA})
+	require.NoError(t, err)
+
+	// BaseModel 允许软删指定行；唯一键仍由该行占用。
+	require.NoError(t, f.pf.svc.db.Where("student_id = ? AND date = ?", f.studentID, time.Now().Format("2006-01-02")).
+		Delete(&domain.PickupDailyDesignation{}).Error)
+	_, err = f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authB})
+	require.NoError(t, err)
+
+	desig, err := f.pf.svc.pickup.FindDailyDesignation(ctx(), f.studentID, time.Now())
+	require.NoError(t, err)
+	require.NotNil(t, desig, "upsert 必须复活软删指定行")
+	assert.False(t, desig.DeletedAt.Valid, "复活后 deleted_at 必须为空")
+	assert.Equal(t, authB, desig.AuthorizationID)
+}
+
 func TestDesignate_SerializesWithConcurrentDesignationDelete(t *testing.T) {
 	f := newParentPickupFixture(t, "00:00", testPickupClass)
 	authA := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)

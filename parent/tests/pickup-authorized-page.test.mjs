@@ -401,6 +401,101 @@ test("designate 返回 409 后立即显示已接走终态并隐藏指定 CTA", a
   assert.doesNotMatch(html, /设为今日接走人/)
 })
 
+test("旧 loadData 的 today 响应不得覆盖指定预检发现的已接走终态", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const pendingToday = deferred()
+  let todayCalls = 0
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchDesignatedPerson: async () => ({ data: { state: "none" } }),
+      fetchPickupToday: async () => {
+        todayCalls += 1
+        if (todayCalls === 2) return pendingToday.promise
+        if (todayCalls === 3) return { data: { state: "picked_up", state_label: "已接走" } }
+        return { data: { state: "in_park", state_label: "在园中" } }
+      }
+    }
+  })
+
+  await harness.load()
+  const reload = harness.api.loadData()
+  await flush()
+  const designatePending = harness.api.handleDesignate(harness.api.cards.value[0])
+  await flush()
+  await harness.modals[0].success({ confirm: true })
+  await designatePending
+  assert.equal(harness.api.todayState.value, "picked_up")
+
+  pendingToday.resolve({ data: { state: "in_park", state_label: "在园中" } })
+  await reload
+  const html = await harness.render()
+
+  assert.equal(harness.api.todayState.value, "picked_up")
+  assert.equal(harness.api.canDesignate.value, false)
+  assert.match(html, /今日接送已完成/)
+  assert.doesNotMatch(html, /设为今日接走人/)
+})
+
+test("designate 授权失效 40300 保留名单并显示指定失效", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchDesignatedPerson: async () => ({ data: { state: "none" } }),
+      designatePickupPerson: async () => {
+        throw Object.assign(new Error("授权已失效"), { code: 40300 })
+      }
+    }
+  })
+
+  await harness.load()
+  const pending = harness.api.handleDesignate(harness.api.cards.value[0])
+  await flush()
+  await harness.modals[0].success({ confirm: true })
+  await pending
+  const html = await harness.render()
+
+  assert.equal(harness.api.showError.value, false)
+  assert.equal(harness.api.persons.value.length, 1)
+  assert.equal(harness.api.designationState.value, "auth_invalid")
+  assert.match(html, /今日接走人授权已失效/)
+  assert.match(html, /王磊/)
+})
+
+test("旧孩子指定预检 403 不得清空新孩子数据", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const pendingPreflight = deferred()
+  const personB = { ...persons[0], id: 88, name: "李雷" }
+  let deferPreflight = false
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchAllAuthorizedPersons: async (studentId) => ({ list: studentId === 7 ? persons : [personB], total: studentId === 7 ? persons.length : 1 }),
+      fetchDesignatedPerson: async () => ({ data: { state: "none" } }),
+      fetchPickupToday: async (studentId) => {
+        if (studentId === 7 && deferPreflight) return pendingPreflight.promise
+        return { data: { state: "in_park", state_label: "在园中" } }
+      }
+    }
+  })
+
+  await harness.load()
+  deferPreflight = true
+  const designatePending = harness.api.handleDesignate(harness.api.cards.value[0])
+  await flush()
+  harness.modals[0].success({ confirm: true })
+  await flush()
+
+  harness.setSid(8)
+  await harness.api.loadData()
+  pendingPreflight.reject(Object.assign(new Error("旧孩子无权访问"), { code: 40300 }))
+  await designatePending
+  const html = await harness.render()
+
+  assert.equal(harness.api.showError.value, false)
+  assert.deepEqual(harness.api.persons.value.map((person) => person.name), ["李雷"])
+  assert.match(html, /李雷/)
+  assert.doesNotMatch(html, /旧孩子无权访问/)
+})
+
 test("切孩后旧名单响应不能覆盖新孩子数据", async (t) => {
   t.mock.method(console, "warn", () => {})
   const pending = deferred()

@@ -67,6 +67,7 @@ const todayError = ref("")
 let recordsSeq = 0
 let loadSeq = 0
 let designationVersion = 0
+let todayVersion = 0
 let loadedStudentId = null
 // 指定/删除在途时忽略重复点击，避免并发请求互相覆盖
 const actingId = ref(null)
@@ -194,6 +195,7 @@ async function loadRecords(sid, parentSeq = loadSeq) {
 async function loadData() {
   const seq = ++loadSeq
   const designationSeq = designationVersion
+  const todaySeq = todayVersion
   const requestedSid = getCurrentStudentId()
   loading.value = true
   loadError.value = ""
@@ -276,14 +278,16 @@ async function loadData() {
         designatedName.value = ""
       }
     }
-    if (todayRes.ok) {
-      const state = String(todayRes.data?.state || "")
-      const known = ["not_arrived", "in_park", "picked_up"].includes(state)
-      todayState.value = known ? state : ""
-      todayError.value = known ? "" : "今日状态加载失败"
-    } else {
-      todayState.value = ""
-      todayError.value = "今日状态加载失败"
+    if (todaySeq === todayVersion) {
+      if (todayRes.ok) {
+        const state = String(todayRes.data?.state || "")
+        const known = ["not_arrived", "in_park", "picked_up"].includes(state)
+        todayState.value = known ? state : ""
+        todayError.value = known ? "" : "今日状态加载失败"
+      } else {
+        todayState.value = ""
+        todayError.value = "今日状态加载失败"
+      }
     }
     hasLoaded.value = true
     loadRecords(sid, seq)
@@ -301,6 +305,7 @@ async function refreshToday() {
   const sid = getCurrentStudentId() || studentId.value
   if (!sid || loading.value) return
   const seq = loadSeq
+  todayVersion += 1
   todayError.value = ""
   try {
     const res = await fetchPickupToday(sid, { silent: true })
@@ -378,7 +383,9 @@ async function handleDesignate(card) {
     try {
       latestToday = await fetchPickupToday(sid, { silent: true })
     } catch (err) {
+      if (seq !== loadSeq || sid !== getCurrentStudentId()) return
       console.warn("[pickup-authorized] preflight today failed:", err?.message || err)
+      todayVersion += 1
       if (isStudentAccessDenied(err)) {
         clearStudentData(err?.message || "当前孩子已失效，请重新选择")
         return
@@ -389,6 +396,7 @@ async function handleDesignate(card) {
       return
     }
     if (seq !== loadSeq || sid !== getCurrentStudentId()) return
+    todayVersion += 1
     const latestState = latestToday?.data?.state
     if (latestState === "picked_up") {
       todayState.value = latestState
@@ -416,13 +424,24 @@ async function handleDesignate(card) {
     designatedName.value = person.name || ""
     uni.showToast({ title: `今日接走人：${person.name}`, icon: "success" })
   } catch (err) {
+    if (seq !== loadSeq || sid !== getCurrentStudentId()) return
     console.warn("[pickup-authorized] designate failed:", err?.message || err)
+    if (Number(err?.code) === 40300) {
+      // POST designate 的 40300 表示该授权人失效，不是当前孩子访问失效。
+      designationError.value = ""
+      designationState.value = "auth_invalid"
+      designatedId.value = null
+      designatedName.value = ""
+      uni.showToast({ title: "该接送人授权已失效，请重新选择", icon: "none" })
+      return
+    }
     if (isStudentAccessDenied(err)) {
       clearStudentData(err?.message || "当前孩子已失效，请重新选择")
       return
     }
     if (Number(err?.code) === 40900) {
       // 预检后老师已完成接走：服务端终态优先，立即收起指定 CTA。
+      todayVersion += 1
       todayState.value = "picked_up"
       todayError.value = ""
       designationError.value = ""

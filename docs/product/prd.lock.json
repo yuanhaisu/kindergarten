@@ -602,7 +602,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-17-pickup.md",
-        "hash": "0819ce98c2e24ade54911f560f66dc20d6b5f6ef8a883884748ddc509c1782ac"
+        "hash": "30cb8a24aab6c06cb6d902c3864e589a2b900a60ab0e289c03a8d49b33c6c68d"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
@@ -616,7 +616,7 @@
         "no-auth"
       ],
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 final review: scan lock-time refresh and pickup page mutation/refresh recovery"
+      "reason": "PR #288 final review: revive soft-deleted designation on upsert"
     },
     "parent/18-pickup-qrcode": {
       "scope": "v1",
@@ -657,7 +657,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-19-pickup-authorized.md",
-        "hash": "6557aad47a6ea51a396987a394fc2c8c02abffa3c05976c99bdf1f201b42232d"
+        "hash": "150f5951793a4c11f92af79029c9abfff9d8aedec12de1005a7c52db701a4e21"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
@@ -671,7 +671,7 @@
         "history"
       ],
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 final review: designate preflight errors and 409 terminal state"
+      "reason": "PR #288 final review: today versioning and designate 403 classification"
     },
     "parent/20-pickup-authorized-create": {
       "scope": "v1",
