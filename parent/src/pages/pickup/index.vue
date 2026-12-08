@@ -337,6 +337,14 @@ async function loadData() {
       loadError.value = "请先在首页选择孩子"
       return false
     }
+    const resolvedSid = Number(data.current_student?.id || 0)
+    if (requestedSid && (
+      resolvedSid !== requestedSid ||
+      (students.length > 0 && !students.some(item => Number(item.id) === requestedSid))
+    )) {
+      loadError.value = "当前孩子已失效，请重新选择"
+      return false
+    }
     syncCurrentStudentFromOverview(data)
     const sid = getCurrentStudentId()
     // 多孩且服务端也没给当前孩子时，宁可报错也不静默挑一个默认孩子。
@@ -614,9 +622,8 @@ function handleDesignate(person) {
         await Promise.all([refreshToday(), refreshDesignation()])
         loadValidPersons(sid, seq)
       } catch (err) {
-        // requestWithAuth 已弹服务端文案，这里只补网络/未知错误的兜底。
+        // requestWithAuth 已弹服务端或网络错误，这里只保留日志避免双重 toast。
         console.warn("[pickup-index] designate failed:", err?.message || err)
-        if (!err?.code) uni.showToast({ title: "指定失败，请稍后重试", icon: "none" })
       } finally {
         actingId.value = null
       }

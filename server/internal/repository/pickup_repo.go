@@ -705,6 +705,46 @@ func (r *PickupRepo) FindQRCodeByCode(
 
 // ==================== PickupDailyDesignation ====================
 
+// DesignateDailyUnlessPickedUp 在串行化边界内完成终态校验、指定写入与旧凭证作废。
+// 学生行锁与 pickup_records.student_id 外键共享同一互斥边界：老师接走插入要么先提交，
+// 要么等待本事务结束，避免 designate 在接走已提交后仍覆盖当日指定。
+func (r *PickupRepo) DesignateDailyUnlessPickedUp(
+	ctx context.Context,
+	kindergartenID, studentID, authorizationID uint64,
+	day time.Time,
+) (completed bool, err error) {
+	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var student domain.Student
+		if err := tx.Select("id").
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ?", studentID).
+			First(&student).Error; err != nil {
+			return err
+		}
+
+		var last domain.PickupRecord
+		err := tx.Where("student_id = ? AND date = ? AND deleted_at IS NULL",
+			studentID, day.Format("2006-01-02")).
+			Order("recorded_at DESC, id DESC").
+			First(&last).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		if err == nil && last.Type == domain.PickupTypePickUp {
+			completed = true
+			return nil
+		}
+
+		if err := upsertDailyDesignationTx(tx, kindergartenID, studentID, authorizationID, day); err != nil {
+			return err
+		}
+		return tx.Model(&domain.PickupQRCode{}).
+			Where("student_id = ? AND is_active = ?", studentID, true).
+			Update("is_active", false).Error
+	})
+	return completed, err
+}
+
 // UpsertDailyDesignation 写入/覆盖某生某日的「今日接走人」指定。
 // 同一 (student_id, date) 只留一条，重复指定覆盖旧值。
 func (r *PickupRepo) UpsertDailyDesignation(
@@ -712,23 +752,26 @@ func (r *PickupRepo) UpsertDailyDesignation(
 	kindergartenID, studentID, authorizationID uint64,
 	day time.Time,
 ) error {
+	return upsertDailyDesignationTx(r.db.WithContext(ctx), kindergartenID, studentID, authorizationID, day)
+}
+
+func upsertDailyDesignationTx(tx *gorm.DB, kindergartenID, studentID, authorizationID uint64, day time.Time) error {
 	d := day.Format("2006-01-02")
 	var existing domain.PickupDailyDesignation
-	err := r.db.WithContext(ctx).
-		Where("student_id = ? AND date = ?", studentID, d).
+	err := tx.Where("student_id = ? AND date = ?", studentID, d).
 		First(&existing).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return err
 	}
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return r.db.WithContext(ctx).Create(&domain.PickupDailyDesignation{
+		return tx.Create(&domain.PickupDailyDesignation{
 			KindergartenID:  kindergartenID,
 			StudentID:       studentID,
 			AuthorizationID: authorizationID,
 			Date:            day,
 		}).Error
 	}
-	return r.db.WithContext(ctx).Model(&existing).
+	return tx.Model(&existing).
 		Updates(map[string]any{
 			"authorization_id": authorizationID,
 			"kindergarten_id":  kindergartenID,

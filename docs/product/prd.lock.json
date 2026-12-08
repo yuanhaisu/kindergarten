@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-07",
+  "generatedAt": "2026-12-08",
   "baseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd"
@@ -602,7 +602,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-17-pickup.md",
-        "hash": "ba2207cbc70f5d96c308f1841bce27f0e5aea8c7bc75441bb733449e96fac43a"
+        "hash": "54b39fb5bb01bf50f7b5350322b107504473a58f32c408789b7e6bebced3b537"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
@@ -615,8 +615,8 @@
         "undesignated",
         "no-auth"
       ],
-      "reviewedAt": "2026-12-07",
-      "reason": "PR #288 review fix: 服务端 designate 终态兜底、面板代际隔离与提交前重验"
+      "reviewedAt": "2026-12-08",
+      "reason": "PR #288 second review fix: 并发接走串行化、失效当前孩子拒绝回退、指定错误 toast 去重"
     },
     "parent/18-pickup-qrcode": {
       "scope": "v1",
@@ -657,7 +657,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-19-pickup-authorized.md",
-        "hash": "9091d4f414ab3b6c209876cae6be887c257490d074cd434a7e271d3f6b3b3e71"
+        "hash": "2ded5c586fb00333524af4c00921cc0d3173d83d92d2459405edaf10bef1410a"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
@@ -670,8 +670,8 @@
         "detail-rejected",
         "history"
       ],
-      "reviewedAt": "2026-12-07",
-      "reason": "PR #288 review fix: 今日状态失败独立重试、提交前重验与服务端终态兜底"
+      "reviewedAt": "2026-12-08",
+      "reason": "PR #288 second review fix: 今日状态独立重试、空名单错误态、44px 重试按钮与并发终态串行化"
     },
     "parent/20-pickup-authorized-create": {
       "scope": "v1",

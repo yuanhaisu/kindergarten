@@ -279,10 +279,10 @@
       "wave": 1,
       "status": "accepted",
       "designSha": "363eab13c217faed32723f643babbdc8f85d78f9c955afc7e0acd21046ef5c04",
-      "codeSha256": "75b59a19e232c265f0ff94d146d49451d9c7ab86ae4a040819ff29964f0e244f",
-      "depsSha": "6d8cc879a2d54d7327c13b14ecef408f5b98216db0fdadb1ce933812b630d717",
+      "codeSha256": "07c8fb4fadd1fdf93810a42f4bdbd7e5173c54057bd2a5a56ef2886b84d424dc",
+      "depsSha": "ab75f6d81a1329148d5df05258cff5c3456e7a800dbdd94d0241f65281b7ac58",
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fix final: 提交前重验已接走终态，指定面板切孩代际隔离；308 tests、构建与 DevTools 运行时 PASS"
+      "reason": "PR #288 second review fix: 事务串行化终态校验、过期 current_student 拒绝回退、独立重试与 44px 按钮；311 tests、构建与 DevTools PASS"
     },
     "18-pickup-qrcode": {
       "slug": "18-pickup-qrcode",

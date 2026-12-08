@@ -516,6 +516,28 @@ test("提交前重验发现已接走时不再发送指定请求", async (t) => {
   assert.ok(harness.toasts.some((toast) => /今日接送已完成/.test(toast.title)))
 })
 
+test("指定网络失败只保留请求层的一条错误提示", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      designatePickupPerson: async () => {
+        harness.toasts.push({ title: "网络异常", icon: "none" })
+        throw { message: "网络异常" }
+      }
+    }
+  })
+
+  await harness.load()
+  harness.api.openDesignateSheet()
+  await flush()
+  harness.api.handleDesignate(personsFixture[0])
+  await harness.modals[0].success({ confirm: true })
+  await flush()
+
+  assert.equal(harness.toasts.length, 1)
+  assert.equal(harness.toasts[0].title, "网络异常")
+})
+
 test("指定抽屉空态引导添加授权人，加载失败可重试", async (t) => {
   t.mock.method(console, "warn", () => {})
   let attempts = 0
@@ -738,13 +760,17 @@ test("切孩后旧分区刷新不能覆盖新孩子状态", async (t) => {
   assert.equal(harness.api.todayInfo.value.state, "not_arrived")
 })
 
-test("overview 落盘的新孩子 id 被所有分区请求显式使用", async (t) => {
+test("本地当前孩子已失效时拒绝 overview 静默回退首孩", async (t) => {
   t.mock.method(console, "warn", () => {})
   const harness = createPickupHarness(t, {
     initialSid: 7,
     fetchers: {
       fetchParentHomeOverview: async () => ({
-        data: { date: TODAY, current_student: { id: 8, name: "朵朵", class_name: "小二班" } }
+        data: {
+          date: TODAY,
+          current_student: { id: 8, name: "朵朵", class_name: "小二班" },
+          students: [{ id: 8, name: "朵朵", class_name: "小二班" }]
+        }
       })
     }
   })
@@ -753,7 +779,8 @@ test("overview 落盘的新孩子 id 被所有分区请求显式使用", async (
   const html = await harness.render()
   const partitionCalls = harness.calls.filter(([name]) => ["today", "designation", "persons"].includes(name))
 
-  assert.equal(partitionCalls.length, 3)
-  for (const [, studentId] of partitionCalls) assert.equal(studentId, 8)
-  assert.match(html, /朵朵 · 小二班/)
+  assert.equal(harness.api.loadError.value, "当前孩子已失效，请重新选择")
+  assert.deepEqual(harness.syncedStudents, [])
+  assert.equal(partitionCalls.length, 0)
+  assert.match(html, /当前孩子已失效，请重新选择/)
 })

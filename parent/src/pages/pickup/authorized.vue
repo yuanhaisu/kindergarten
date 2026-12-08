@@ -261,6 +261,23 @@ async function loadData() {
   }
 }
 
+async function refreshToday() {
+  const sid = getCurrentStudentId() || studentId.value
+  if (!sid || loading.value) return
+  const seq = loadSeq
+  todayError.value = ""
+  try {
+    const res = await fetchPickupToday(sid, { silent: true })
+    if (seq !== loadSeq || sid !== getCurrentStudentId()) return
+    todayState.value = String(res?.data?.state || "")
+  } catch (err) {
+    if (seq !== loadSeq || sid !== getCurrentStudentId()) return
+    console.warn("[pickup-authorized] today retry failed:", err?.message || err)
+    todayState.value = ""
+    todayError.value = "今日状态加载失败"
+  }
+}
+
 function confirmModal(title, content) {
   return new Promise(resolve => {
     uni.showModal({ title, content, success: s => resolve(Boolean(s.confirm)), fail: () => resolve(false) })
@@ -432,7 +449,7 @@ onShow(() => {
 
     <!-- 今日接走人：已接走终态 / 查询失败 / 授权失效 / 已指定 / 未指定 -->
     <view v-if="isFirstLoading" class="banner-skeleton" />
-    <template v-else-if="showContent">
+    <template v-else-if="!isFirstLoading && !showError">
       <view v-if="todayState === 'picked_up'" class="banner banner--unassigned">
         <text class="banner-icon">{{ ICON.check }}</text>
         <view class="banner-copy">
@@ -446,7 +463,7 @@ onShow(() => {
           <text class="banner-main">今日状态加载失败</text>
           <text class="banner-sub">重试成功后再指定或更换今日接走人</text>
         </view>
-        <text class="banner-action" @click="loadData">重试</text>
+        <button type="button" class="banner-action" @click="refreshToday">重试</button>
       </view>
       <view v-else-if="designationError" class="banner banner--unassigned">
         <text class="banner-icon">{{ ICON.alert }}</text>
@@ -845,12 +862,24 @@ onShow(() => {
 
 .banner-action {
   flex: none;
+  min-width: 88rpx;
+  min-height: 88rpx;
   margin-left: auto;
+  padding: 0 $spacing-sm;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  background: transparent;
+  border: 0;
   color: $color-brand-primary-dark;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.4;
   text-decoration: underline;
+}
+
+.banner-action::after {
+  border: none;
 }
 
 // ---- 人员卡 --------------------------------------------------

@@ -134,7 +134,8 @@
         "TC-PRN-PKU-005",
         "TC-PRN-PKU-006",
         "TC-PRN-PKU-007",
-        "TC-PRN-PKU-008"
+        "TC-PRN-PKU-008",
+        "TC-NEW-PKU-005"
       ]
     },
     "parent/18-pickup-qrcode": {
@@ -158,7 +159,8 @@
         "TC-PRN-PKU-005",
         "TC-PRN-PKU-006",
         "TC-PRN-PKU-007",
-        "TC-PRN-PKU-008"
+        "TC-PRN-PKU-008",
+        "TC-NEW-PKU-005"
       ]
     },
     "parent/20-pickup-authorized-create": {

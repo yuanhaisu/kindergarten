@@ -189,11 +189,17 @@ test("已接走时管理页不再提供今日接走人指定", async (t) => {
   assert.equal(harness.api.canDesignate.value, false)
 })
 
-test("今日状态加载失败单独提示并允许重试，不伪装成未指定", async (t) => {
+test("今日状态加载失败单独提示并允许独立重试，不伪装成未指定", async (t) => {
   t.mock.method(console, "warn", () => {})
   let todayAttempts = 0
+  let personAttempts = 0
   const harness = createHarness(t, {
     fetchers: {
+      fetchAllAuthorizedPersons: async () => {
+        personAttempts += 1
+        if (personAttempts > 1) throw new Error("roster unavailable")
+        return { list: persons, total: persons.length }
+      },
       fetchPickupToday: async () => {
         todayAttempts += 1
         if (todayAttempts === 1) throw new Error("network")
@@ -208,11 +214,35 @@ test("今日状态加载失败单独提示并允许重试，不伪装成未指�
   assert.match(failedHtml, /重试/)
   assert.equal(harness.api.canDesignate.value, false)
 
-  await harness.api.loadData()
+  await harness.api.refreshToday()
   const recoveredHtml = await harness.render()
   assert.doesNotMatch(recoveredHtml, /今日状态加载失败/)
   assert.equal(harness.api.canDesignate.value, true)
   assert.equal(todayAttempts, 2)
+  assert.equal(personAttempts, 1, "今日状态重试不得重新请求名单")
+})
+
+test("空名单时今日状态错误与重试仍可见", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchAllAuthorizedPersons: async () => ({ list: [], total: 0 }),
+      fetchPickupToday: async () => { throw new Error("network") }
+    }
+  })
+
+  await harness.load()
+  const html = await harness.render()
+
+  assert.match(html, /今日状态加载失败/)
+  assert.match(html, /重试/)
+  assert.match(html, /还没有授权接送人/)
+})
+
+test("今日状态重试使用 44px 按钮语义", () => {
+  const source = readFileSync(PAGE_FILE, "utf8")
+  assert.match(source, /<button[^>]*class="banner-action"/)
+  assert.match(source, /\.banner-action\s*\{[^}]*min-height:\s*88rpx/s)
 })
 
 test("提交前重验发现已接走时不再发送指定请求", async (t) => {

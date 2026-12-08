@@ -1147,16 +1147,6 @@ func (s *ParentPortalService) DesignatePickupPerson(ctx context.Context, pc *Par
 	}
 
 	now := time.Now()
-	// 已接走是当日终态。家长页面可能停留在旧状态，服务端必须再次核对最后一条
-	// 托管记录，不能只依赖前端门禁。
-	last, err := s.pickup.FindLastRecordOfDay(ctx, pc.CurrentStudent.ID, now)
-	if err != nil {
-		return nil, err
-	}
-	if last != nil && last.Type == domain.PickupTypePickUp {
-		return nil, ErrParentPickupCompleted
-	}
-
 	// 归属校验：该授权人必须属于当前学生
 	auth, err := s.pickup.FindAuthorizationByStudent(ctx, pc.CurrentStudent.ID, req.AuthorizationID)
 	if err != nil {
@@ -1171,16 +1161,15 @@ func (s *ParentPortalService) DesignatePickupPerson(ctx context.Context, pc *Par
 		return nil, ErrParentForbidden
 	}
 
-	// 覆盖式指定
-	if err := s.pickup.UpsertDailyDesignation(
+	// 终态校验、指定写入与旧凭证作废必须位于同一串行化边界，不能只依赖前端门禁。
+	completed, err := s.pickup.DesignateDailyUnlessPickedUp(
 		ctx, pc.KindergartenID, pc.CurrentStudent.ID, req.AuthorizationID, now,
-	); err != nil {
+	)
+	if err != nil {
 		return nil, err
 	}
-
-	// 换人即作废当日全部旧凭证
-	if err := s.pickup.DeactivateStudentQRCodes(ctx, pc.CurrentStudent.ID); err != nil {
-		return nil, err
+	if completed {
+		return nil, ErrParentPickupCompleted
 	}
 
 	return map[string]any{

@@ -2,6 +2,7 @@ package service
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -149,6 +150,57 @@ func TestDesignate_RejectsAfterPickup(t *testing.T) {
 	desig, err := f.pf.svc.pickup.FindDailyDesignation(ctx(), f.studentID, time.Now())
 	require.NoError(t, err)
 	assert.Nil(t, desig, "被拒后不得产生或覆盖指定记录")
+}
+
+func TestDesignate_SerializesWithConcurrentPickup(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+
+	_, err := f.pf.svc.CreatePickupRecord(ctx(), f.pf.tc, TeacherPickupInput{
+		StudentID: f.studentID, Type: 1,
+	}, domain.PickupMethodManual)
+	require.NoError(t, err)
+
+	// 先锁住学生行，模拟老师接走事务已进入关键区。designate 必须等待，
+	// 锁释放后重新看到接走记录并拒绝，而不是把指定写进终态之后。
+	tx := f.pf.svc.db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { _ = tx.Rollback().Error })
+	require.NoError(t, tx.Exec("SELECT id FROM students WHERE id = ? FOR UPDATE", f.studentID).Error)
+
+	done := make(chan error, 1)
+	go func() {
+		completed, err := f.pf.svc.pickup.DesignateDailyUnlessPickedUp(
+			ctx(), testPickupKG, f.studentID, authID, time.Now(),
+		)
+		if err == nil && !completed {
+			err = errors.New("expected concurrent pickup to block designation")
+		}
+		done <- err
+	}()
+
+	select {
+	case err := <-done:
+		t.Fatalf("designate 应在学生行锁释放前等待，却提前返回: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+
+	now := time.Now()
+	require.NoError(t, tx.Create(&domain.PickupRecord{
+		KindergartenID: testPickupKG,
+		ClassID:        testPickupClass,
+		StudentID:      f.studentID,
+		Date:           now,
+		Type:           domain.PickupTypePickUp,
+		Method:         domain.PickupMethodManual,
+		PickupPersonID: &authID,
+		OperatorID:     testPickupOperatorID,
+		RecordedAt:     now,
+	}).Error)
+	require.NoError(t, tx.Commit().Error)
+
+	err = <-done
+	assert.NoError(t, err, "并发接走提交后 designate 必须返回 completed=true")
 }
 
 // ==================== 凭证（5 场景）====================
