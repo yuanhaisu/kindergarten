@@ -726,6 +726,77 @@ test("今日页 designate 40900 进入已接走终态并关闭面板", async (t)
   assert.doesNotMatch(html, /选择今天接走的人/)
 })
 
+for (const [partition, fetcherName, success] of [
+  ["today", "fetchPickupToday", async () => ({ data: todayFixture })],
+  ["designation", "fetchDesignatedPerson", async () => ({ data: designationFixture })],
+  ["authorized-persons", "fetchAuthorizedPersons", async () => ({ data: { list: personsFixture, total: personsFixture.length } })]
+]) {
+  test(`今日页 ${partition} 分区 403 清空旧孩数据并关闭面板`, async (t) => {
+    t.mock.method(console, "warn", () => {})
+    let deny = false
+    const harness = createPickupHarness(t, {
+      fetchers: {
+        [fetcherName]: async (...args) => {
+          if (deny) throw Object.assign(new Error("当前孩子无权访问"), { code: 40300 })
+          return success(...args)
+        }
+      }
+    })
+
+    await harness.load()
+    harness.api.openDesignateSheet()
+    await flush()
+    deny = true
+    await harness.api.loadData()
+    await flush()
+    const html = await harness.render()
+
+    assert.equal(harness.api.showError.value, true)
+    assert.equal(harness.api.sheetOpen.value, false)
+    assert.equal(harness.api.todayInfo.value, null)
+    assert.equal(harness.api.designation.value, null)
+    assert.deepEqual(harness.api.validPersons.value, [])
+    assert.match(html, /当前孩子无权访问/)
+    assert.doesNotMatch(html, /王磊|李静/)
+  })
+}
+
+test("指定成功后指定刷新失败仍展示新接走人", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let designationCalls = 0
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchDesignatedPerson: async () => {
+        designationCalls += 1
+        if (designationCalls > 1) throw new Error("network")
+        return { data: designationFixture }
+      },
+      designatePickupPerson: async (personId) => ({
+        data: {
+          authorization_id: personId,
+          person: { name: "李静", relation: "mother", avatar: "" }
+        }
+      })
+    }
+  })
+
+  await harness.load()
+  harness.api.openDesignateSheet()
+  await flush()
+  harness.api.handleDesignate(personsFixture[0])
+  harness.modals[0].success({ confirm: true })
+  await flush()
+  await flush()
+  const html = await harness.render()
+
+  assert.equal(harness.api.designatedId.value, personsFixture[0].id)
+  assert.equal(harness.api.designatedPerson.value.name, "李静")
+  assert.equal(harness.api.designationError.value, "今日接走人加载失败")
+  assert.equal(harness.api.primaryAction.value.kind, "retry-designation")
+  assert.match(html, /李静/)
+  assert.doesNotMatch(html, /王磊/)
+})
+
 test("切孩后旧指定面板响应不能覆盖新孩子名单", async (t) => {
   t.mock.method(console, "warn", () => {})
   const pending = deferred()

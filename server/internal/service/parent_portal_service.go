@@ -1082,6 +1082,7 @@ func (s *ParentPortalService) UpdateAuthorizedPerson(ctx context.Context, pc *Pa
 	updates["updated_at"] = now
 
 	// 编辑后若不再有效，且其恰是今日指定人 → 同事务清指定 + 失效码。
+	// 仓库在授权行锁内按当前时间重算有效性，覆盖锁等待期间过期。
 	next := *existing
 	if v, ok := updates["review_status"].(int8); ok {
 		next.ReviewStatus = v
@@ -1089,10 +1090,9 @@ func (s *ParentPortalService) UpdateAuthorizedPerson(ctx context.Context, pc *Pa
 	if v, ok := updates["expire_at"].(time.Time); ok {
 		next.ExpireAt = &v
 	}
-	cascade := !authorizationValid(&next, now)
 
 	if err := s.pickup.UpdateAuthorizationFieldsCascade(
-		ctx, pc.CurrentStudent.ID, authID, updates, now, cascade); err != nil {
+		ctx, pc.CurrentStudent.ID, authID, updates, time.Now); err != nil {
 		return nil, err
 	}
 
@@ -1112,7 +1112,7 @@ func (s *ParentPortalService) DeleteAuthorizedPerson(ctx context.Context, pc *Pa
 	if pc.CurrentStudent == nil {
 		return ErrParentInvalidParams
 	}
-	deleted, err := s.pickup.DeleteAuthorizationCascade(ctx, pc.CurrentStudent.ID, authID, time.Now())
+	deleted, err := s.pickup.DeleteAuthorizationCascade(ctx, pc.CurrentStudent.ID, authID, time.Now)
 	if err != nil {
 		return err
 	}

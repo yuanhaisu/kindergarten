@@ -267,6 +267,10 @@ async function loadToday(sid, seq) {
     todayError.value = ""
   } catch (err) {
     if (seq && seq !== loadSeq) return
+    if (isPickupAccessDenied(err)) {
+      clearPickupData(err?.message || "当前孩子已失效，请重新选择")
+      return
+    }
     console.warn("[pickup-index] today failed:", err?.message || err)
     // 刷新失败不能继续把旧终态当成当前事实，否则已接走会遮住重试入口。
     todayInfo.value = null
@@ -284,6 +288,10 @@ async function loadDesignation(sid, seq) {
     designationError.value = ""
   } catch (err) {
     if (seq && seq !== loadSeq) return
+    if (isPickupAccessDenied(err)) {
+      clearPickupData(err?.message || "当前孩子已失效，请重新选择")
+      return
+    }
     console.warn("[pickup-index] designation failed:", err?.message || err)
     designationError.value = "今日接走人加载失败"
   } finally {
@@ -301,6 +309,10 @@ async function loadValidPersons(sid, seq) {
     validError.value = ""
   } catch (err) {
     if (seq && seq !== loadSeq) return
+    if (isPickupAccessDenied(err)) {
+      clearPickupData(err?.message || "当前孩子已失效，请重新选择")
+      return
+    }
     console.warn("[pickup-index] authorized persons failed:", err?.message || err)
     validError.value = "可接送人加载失败"
   } finally {
@@ -667,14 +679,24 @@ function handleDesignate(person) {
           uni.showToast({ title: "今日状态暂不可用，请稍后重试", icon: "none" })
           return
         }
-        await designatePickupPerson(person.id, sid)
-        sheetOpen.value = false
-        uni.showToast({ title: "已指定", icon: "success" })
+        const designateRes = await designatePickupPerson(person.id, sid)
         if (seq !== loadSeq || sid !== getCurrentStudentId()) {
           // 指定提交期间若已触发刷新，旧刷新可能仍显示 A；用新代际重拉服务端 B。
           await loadData()
           return
         }
+        // POST 已提交时先用真实响应替换旧指定，避免随后 GET 刷新失败仍显示前一位接走人。
+        designation.value = {
+          state: "active",
+          person: {
+            ...person,
+            ...(designateRes?.data?.person || {})
+          }
+        }
+        designationResolved.value = true
+        designationError.value = ""
+        sheetOpen.value = false
+        uni.showToast({ title: "已指定", icon: "success" })
         await Promise.all([refreshToday(), refreshDesignation()])
         loadValidPersons(sid, seq)
       } catch (err) {

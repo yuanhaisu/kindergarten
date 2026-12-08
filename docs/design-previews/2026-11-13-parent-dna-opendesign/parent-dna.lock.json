@@ -279,10 +279,10 @@
       "wave": 1,
       "status": "accepted",
       "designSha": "363eab13c217faed32723f643babbdc8f85d78f9c955afc7e0acd21046ef5c04",
-      "codeSha256": "dfd8fcb520b51a8512bcba98fc23872bec65c82786f1aeb00bea555c06e93823",
-      "depsSha": "e9e79dcd3509dde223b1073d64a2fff2307431be70bae20cd2decdc25cbb42b9",
+      "codeSha256": "a155f4a41e5964b7cbce191d85b55dcfafc61ff4bbc97fe8b45aafb4ead0febf",
+      "depsSha": "c803d08f3c4e5d90558c150df3b9cbf0c88b8434f294701f29cd6949fafea08d",
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 final review: pickup access error recovery"
+      "reason": "PR #288 review fix: partition 403 clears stale child data; successful designation survives refresh failure"
     },
     "18-pickup-qrcode": {
       "slug": "18-pickup-qrcode",

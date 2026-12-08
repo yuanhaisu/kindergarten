@@ -3097,19 +3097,7 @@ func (s *TeacherPortalService) StudentAuthorizedPersons(
 // authorizationValid 判定授权是否仍在有效集合内（I1）。
 // 口径：status=1 有效、review_status=1 已通过、且未过期。
 func authorizationValid(a *domain.PickupAuthorization, now time.Time) bool {
-	if a == nil {
-		return false
-	}
-	if a.Status != 1 {
-		return false
-	}
-	if a.ReviewStatus != 1 {
-		return false
-	}
-	if a.ExpireAt != nil && a.ExpireAt.Before(now) {
-		return false
-	}
-	return true
+	return a.ValidAt(now)
 }
 
 // classPickupDeadline 取班级放学时刻；未配置时返回空串，由 NeedsRemarkForPickup 回退缺省。

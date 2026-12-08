@@ -158,6 +158,43 @@ func TestDesignate_RejectsAfterPickup(t *testing.T) {
 	assert.Nil(t, desig, "被拒后不得产生或覆盖指定记录")
 }
 
+func TestDesignate_PickedUpTakesPrecedenceOverInvalidAuthorization(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		revoke bool
+		delete bool
+	}{
+		{name: "revoked", revoke: true},
+		{name: "deleted", delete: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newParentPickupFixture(t, "00:00", testPickupClass)
+			authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+
+			_, err := f.pf.svc.CreatePickupRecord(ctx(), f.pf.tc, TeacherPickupInput{
+				StudentID: f.studentID, Type: 1,
+			}, domain.PickupMethodManual)
+			require.NoError(t, err)
+			_, err = f.pf.svc.CreatePickupRecord(ctx(), f.pf.tc, TeacherPickupInput{
+				StudentID: f.studentID, Type: 2, AuthorizationID: &authID,
+			}, domain.PickupMethodManual)
+			require.NoError(t, err)
+
+			if tc.revoke {
+				require.NoError(t, f.pf.svc.db.Model(&domain.PickupAuthorization{}).
+					Where("id = ?", authID).Update("status", 0).Error)
+			}
+			if tc.delete {
+				require.NoError(t, f.pf.svc.db.Where("id = ?", authID).
+					Delete(&domain.PickupAuthorization{}).Error)
+			}
+
+			_, err = f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authID})
+			assert.ErrorIs(t, err, ErrParentPickupCompleted, "已接走终态必须优先于授权失效")
+		})
+	}
+}
+
 func TestDesignate_SerializesWithConcurrentPickup(t *testing.T) {
 	f := newParentPickupFixture(t, "00:00", testPickupClass)
 	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
