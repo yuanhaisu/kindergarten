@@ -723,12 +723,19 @@ func (r *PickupRepo) DesignateDailyUnlessPickedUp(
 			return err
 		}
 
+		var lockedAuth domain.PickupAuthorization
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("id = ? AND student_id = ? AND deleted_at IS NULL AND status = ? AND review_status = ? AND (expire_at IS NULL OR expire_at >= ?)",
-				authorizationID, studentID, 1, 1, day).
-			First(&auth).Error; err != nil {
+			Where("id = ? AND student_id = ? AND deleted_at IS NULL", authorizationID, studentID).
+			First(&lockedAuth).Error; err != nil {
 			return err
 		}
+		// 两次锁等待都可能跨越授权到期或午夜；校验与业务日期必须按锁内当前时间刷新。
+		day = time.Now()
+		if lockedAuth.Status != 1 || lockedAuth.ReviewStatus != 1 ||
+			(lockedAuth.ExpireAt != nil && lockedAuth.ExpireAt.Before(day)) {
+			return gorm.ErrRecordNotFound
+		}
+		auth = &lockedAuth
 
 		var last domain.PickupRecord
 		err := tx.Where("student_id = ? AND date = ? AND deleted_at IS NULL",
@@ -764,26 +771,17 @@ func (r *PickupRepo) UpsertDailyDesignation(
 }
 
 func upsertDailyDesignationTx(tx *gorm.DB, kindergartenID, studentID, authorizationID uint64, day time.Time) error {
-	d := day.Format("2006-01-02")
-	var existing domain.PickupDailyDesignation
-	err := tx.Where("student_id = ? AND date = ?", studentID, d).
-		First(&existing).Error
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-		return err
-	}
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return tx.Create(&domain.PickupDailyDesignation{
-			KindergartenID:  kindergartenID,
-			StudentID:       studentID,
-			AuthorizationID: authorizationID,
-			Date:            day,
-		}).Error
-	}
-	return tx.Model(&existing).
-		Updates(map[string]any{
-			"authorization_id": authorizationID,
-			"kindergarten_id":  kindergartenID,
-		}).Error
+	// 唯一键原子 upsert：删除级联可独立于学生锁硬删指定行，先读后改会在 DELETE 与
+	// UPDATE 之间丢行；ON DUPLICATE KEY 让插入/覆盖由同一语句完成。
+	return tx.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "student_id"}, {Name: "date"}},
+		DoUpdates: clause.AssignmentColumns([]string{"authorization_id", "kindergarten_id", "updated_at"}),
+	}).Create(&domain.PickupDailyDesignation{
+		KindergartenID:  kindergartenID,
+		StudentID:       studentID,
+		AuthorizationID: authorizationID,
+		Date:            day,
+	}).Error
 }
 
 // FindDailyDesignation 查某生某日的「今日接走人」指定，联查授权人。

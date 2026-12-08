@@ -287,6 +287,71 @@ func TestDesignate_RejectsAuthorizationRevokedBeforeLock(t *testing.T) {
 	assert.Nil(t, desig, "被拒后不得留下失效授权人的指定")
 }
 
+func TestDesignate_SerializesWithConcurrentDesignationDelete(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authA := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	authB := f.pf.makeAuthorization(t, "爷爷（李四）", 1, 1, nil)
+	_, err := f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authA})
+	require.NoError(t, err)
+
+	// 指定事务先读到旧指定行；删除级联随后硬删该行。指定必须通过原子 upsert
+	// 在缺失时插入，不能按旧主键 UPDATE 0 行却返回成功。
+	tx := f.pf.svc.db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { _ = tx.Rollback().Error })
+	require.NoError(t, tx.Exec("SELECT id FROM pickup_daily_designations WHERE student_id = ? AND date = ? FOR UPDATE",
+		f.studentID, time.Now().Format("2006-01-02")).Error)
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authB})
+		done <- err
+	}()
+
+	select {
+	case err := <-done:
+		t.Fatalf("designate 应在指定行锁释放前等待，却提前返回: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+
+	require.NoError(t, tx.Unscoped().
+		Where("student_id = ? AND date = ?", f.studentID, time.Now().Format("2006-01-02")).
+		Delete(&domain.PickupDailyDesignation{}).Error)
+	require.NoError(t, tx.Commit().Error)
+
+	require.NoError(t, <-done, "并发硬删后指定 B 必须重新插入并成功")
+	desig, err := f.pf.svc.pickup.FindDailyDesignation(ctx(), f.studentID, time.Now())
+	require.NoError(t, err)
+	require.NotNil(t, desig, "不得出现 API 成功但指定行丢失")
+	assert.Equal(t, authB, desig.AuthorizationID)
+}
+
+func TestDesignate_RejectsAuthorizationExpiredWhileWaiting(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	expires := time.Now().Add(500 * time.Millisecond)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, &expires)
+
+	tx := f.pf.svc.db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { _ = tx.Rollback().Error })
+	require.NoError(t, tx.Exec("SELECT id FROM pickup_authorizations WHERE id = ? FOR UPDATE", authID).Error)
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authID})
+		done <- err
+	}()
+
+	time.Sleep(800 * time.Millisecond)
+	require.NoError(t, tx.Commit().Error)
+
+	err := <-done
+	assert.ErrorIs(t, err, ErrParentForbidden, "锁等待期间过期后必须按锁内当前时间拒绝")
+	desig, err := f.pf.svc.pickup.FindDailyDesignation(ctx(), f.studentID, time.Now())
+	require.NoError(t, err)
+	assert.Nil(t, desig)
+}
+
 func TestPickupScan_RejectsCodeInvalidatedBeforeStudentLock(t *testing.T) {
 	f := newParentPickupFixture(t, "00:00", testPickupClass)
 	authA := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
@@ -395,7 +460,8 @@ func TestQRCode_RejectsAuthorizationRevokedBeforeLock(t *testing.T) {
 
 	require.NoError(t, tx.Model(&domain.PickupAuthorization{}).
 		Where("id = ?", authID).Update("status", 0).Error)
-	require.NoError(t, tx.Where("student_id = ? AND date = ?", f.studentID, time.Now().Format("2006-01-02")).
+	require.NoError(t, tx.Unscoped().
+		Where("student_id = ? AND date = ?", f.studentID, time.Now().Format("2006-01-02")).
 		Delete(&domain.PickupDailyDesignation{}).Error)
 	require.NoError(t, tx.Model(&domain.PickupQRCode{}).
 		Where("student_id = ? AND is_active = ?", f.studentID, true).

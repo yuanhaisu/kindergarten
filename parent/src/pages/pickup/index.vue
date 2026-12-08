@@ -335,6 +335,7 @@ async function loadData() {
     const students = Array.isArray(data.students) ? data.students : []
     if (!requestedSid && students.length > 1) {
       loadError.value = "请先在首页选择孩子"
+      sheetOpen.value = false
       return false
     }
     const resolvedSid = Number(data.current_student?.id || 0)
@@ -343,6 +344,7 @@ async function loadData() {
       (students.length > 0 && !students.some(item => Number(item.id) === requestedSid))
     )) {
       loadError.value = "当前孩子已失效，请重新选择"
+      sheetOpen.value = false
       return false
     }
     syncCurrentStudentFromOverview(data)
@@ -350,6 +352,7 @@ async function loadData() {
     // 多孩且服务端也没给当前孩子时，宁可报错也不静默挑一个默认孩子。
     if (!sid) {
       if (seq === loadSeq) loadError.value = "请先在首页选择孩子"
+      sheetOpen.value = false
       return false
     }
     if (loadedStudentId !== sid) {
@@ -381,6 +384,7 @@ async function loadData() {
       designationResolved.value = true
       validResolved.value = true
       loadError.value = hasLoaded.value ? "刷新失败，请稍后重试" : "接送信息加载失败"
+      sheetOpen.value = false
     }
     return false
   } finally {

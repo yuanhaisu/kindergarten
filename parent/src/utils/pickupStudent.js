@@ -29,7 +29,7 @@ export async function resolvePickupStudentId({ validateCurrent = false } = {}) {
       throw new Error("当前孩子已失效，请重新选择")
     }
   }
-  if (students.length > 1) return null
+  if (!current && students.length > 1) return null
   syncCurrentStudentFromOverview(data)
   return getCurrentStudentId()
 }

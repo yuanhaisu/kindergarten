@@ -485,6 +485,39 @@ test("已加载页面 overview 刷新失败时展示整页重试，不卡在禁�
   assert.equal(harness.toasts.length, 0)
 })
 
+test("overview 刷新失败时关闭旧指定面板，错误与重试不被遮挡", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let overviewCalls = 0
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchParentHomeOverview: async (requestedSid) => {
+        overviewCalls += 1
+        if (overviewCalls > 1) throw new Error("network")
+        return {
+          data: {
+            date: TODAY,
+            current_student: { id: requestedSid, name: "乐乐", class_name: "小一班" }
+          }
+        }
+      }
+    }
+  })
+
+  await harness.load()
+  harness.api.openDesignateSheet()
+  await flush()
+  assert.equal(harness.api.sheetOpen.value, true)
+
+  await harness.api.loadData()
+  const html = await harness.render()
+
+  assert.equal(harness.api.sheetOpen.value, false)
+  assert.match(html, /刷新失败，请稍后重试/)
+  assert.match(html, /重试/)
+  assert.doesNotMatch(html, /选择今天接走的人/)
+  assert.doesNotMatch(html, /李静/)
+})
+
 test("指定面板旧请求被 onShow 新代际取代后结束加载并提供重试", async (t) => {
   t.mock.method(console, "warn", () => {})
   const pending = deferred()

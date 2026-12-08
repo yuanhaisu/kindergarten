@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "aef756632d354b47ffeecf2a6672bb848da7e95262ea6a9298b8747279d9b87b",
+  "supportHash": "d477f3208979e296e298f993121d90be1add646601f29271f4bd1a337eec03e7",
   "supportReviewedAt": "2026-12-08",
-  "supportReason": "PR #288 final edge fixes: pickup history empty relation and pickup page refresh recovery",
+  "supportReason": "PR #288 final review: valid multi-child resolver and stale sheet cleanup",
   "pages": {
     "parent/30-kindergartens": {
       "source": "parent/src/pages/kindergartens/index.vue",
