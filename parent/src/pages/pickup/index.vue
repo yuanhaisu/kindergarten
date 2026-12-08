@@ -268,6 +268,8 @@ async function loadToday(sid, seq) {
   } catch (err) {
     if (seq && seq !== loadSeq) return
     console.warn("[pickup-index] today failed:", err?.message || err)
+    // 刷新失败不能继续把旧终态当成当前事实，否则已接走会遮住重试入口。
+    todayInfo.value = null
     todayError.value = "今日状态加载失败"
   } finally {
     if (!seq || seq === loadSeq) todayResolved.value = true
@@ -628,9 +630,13 @@ function handleDesignate(person) {
           return
         }
         await designatePickupPerson(person.id, sid)
-        if (seq !== loadSeq || sid !== getCurrentStudentId()) return
         sheetOpen.value = false
         uni.showToast({ title: "已指定", icon: "success" })
+        if (seq !== loadSeq || sid !== getCurrentStudentId()) {
+          // 指定提交期间若已触发刷新，旧刷新可能仍显示 A；用新代际重拉服务端 B。
+          await loadData()
+          return
+        }
         await Promise.all([refreshToday(), refreshDesignation()])
         loadValidPersons(sid, seq)
       } catch (err) {

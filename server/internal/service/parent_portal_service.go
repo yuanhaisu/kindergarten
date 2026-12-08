@@ -1292,7 +1292,16 @@ func (s *ParentPortalService) GetQRCode(ctx context.Context, pc *ParentPortalCon
 			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 				return err
 			}
-			if err == nil && qr.ExpireAt.After(now) && qr.AuthorizationID == desig.AuthorizationID {
+			var lastPickup domain.PickupRecord
+			pickupErr := tx.Where("student_id = ? AND date = ? AND type = ? AND deleted_at IS NULL",
+				pc.CurrentStudent.ID, now.Format("2006-01-02"), domain.PickupTypePickUp).
+				Order("recorded_at DESC, id DESC").
+				First(&lastPickup).Error
+			if pickupErr != nil && !errors.Is(pickupErr, gorm.ErrRecordNotFound) {
+				return pickupErr
+			}
+			if err == nil && qr.ExpireAt.After(now) && qr.AuthorizationID == desig.AuthorizationID &&
+				(errors.Is(pickupErr, gorm.ErrRecordNotFound) || qr.CreatedAt.After(lastPickup.RecordedAt)) {
 				resp = pickupQRStateResponse("active", student)
 				resp["qr_code"] = qr.Code
 				resp["person"] = person

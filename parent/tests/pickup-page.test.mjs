@@ -550,6 +550,76 @@ test("指定面板旧请求被 onShow 新代际取代后结束加载并提供重
   assert.doesNotMatch(html, /正在加载可接送人/)
 })
 
+test("指定提交期间触发刷新时，成功后重拉最新接走人", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const pendingPost = deferred()
+  let serverId = designationFixture.person.id
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchDesignatedPerson: async () => ({
+        data: serverId === personsFixture[0].id
+          ? { state: "active", person: personsFixture[0] }
+          : designationFixture
+      }),
+      designatePickupPerson: async (personId) => {
+        await pendingPost.promise
+        serverId = personId
+      }
+    }
+  })
+
+  await harness.load()
+  harness.api.openDesignateSheet()
+  await flush()
+  harness.api.handleDesignate(personsFixture[0])
+  harness.modals[0].success({ confirm: true })
+  await flush()
+
+  // 刷新先读到旧接走人 A，随后指定 POST 才提交 B。
+  await harness.api.loadData()
+  assert.equal(harness.api.designatedId.value, designationFixture.person.id)
+  pendingPost.resolve()
+  await flush()
+  await flush()
+
+  assert.equal(harness.api.designatedId.value, personsFixture[0].id)
+  assert.match(await harness.render(), /李静/)
+})
+
+test("已接走状态刷新失败时显示重试，不保留旧终态主动作", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let todayCalls = 0
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchPickupToday: async () => {
+        todayCalls += 1
+        if (todayCalls > 1) throw new Error("network")
+        return {
+          data: {
+            ...todayFixture,
+            state: "picked_up",
+            state_label: "已接走",
+            timeline: [
+              ...todayFixture.timeline,
+              { id: 2, type: 2, type_label: "接走", recorded_at: at(2026, 12, 4, 17, 12), pickup_name: "妈妈", method_label: "已核验" }
+            ]
+          }
+        }
+      }
+    }
+  })
+
+  await harness.load()
+  assert.equal(harness.api.primaryAction.value.kind, "growth")
+  await harness.api.refreshToday()
+  const html = await harness.render()
+
+  assert.equal(harness.api.todayInfo.value, null)
+  assert.equal(harness.api.primaryAction.value.kind, "retry-today")
+  assert.match(html, /重试今日状态/)
+  assert.doesNotMatch(html, /看看今天的成长记录/)
+})
+
 test("切孩后旧指定面板响应不能覆盖新孩子名单", async (t) => {
   t.mock.method(console, "warn", () => {})
   const pending = deferred()

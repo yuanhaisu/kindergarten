@@ -2,7 +2,7 @@
   "version": 1,
   "supportHash": "d477f3208979e296e298f993121d90be1add646601f29271f4bd1a337eec03e7",
   "supportReviewedAt": "2026-12-08",
-  "supportReason": "PR #288 final review: valid multi-child resolver and stale sheet cleanup",
+  "supportReason": "PR #288 final review: pickup page refresh and mutation recovery",
   "pages": {
     "parent/30-kindergartens": {
       "source": "parent/src/pages/kindergartens/index.vue",

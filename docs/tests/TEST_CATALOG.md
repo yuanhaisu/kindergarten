@@ -129,6 +129,10 @@
 | TC-NEW-PKU-037 | 同孩刷新旧指定快照不得覆盖新更换 | P1 | Unit | ✅ |
 | TC-NEW-PKU-038 | 扫码拒绝升级前遗留的旧指定人 active 码 | P0 | Unit | ✅ |
 | TC-NEW-PKU-039 | 指定行锁等待后重验授权与业务日期 | P0 | Unit | ✅ |
+| TC-NEW-PKU-044 | 扫码指定行锁等待后重验授权/凭证与业务日 | P0 | Unit | ✅ |
+| TC-NEW-PKU-045 | 指定提交期间刷新后重拉最新接走人 | P1 | Unit | ✅ |
+| TC-NEW-PKU-046 | 已接走刷新失败显示重试而非旧终态 | P1 | Unit | ✅ |
+| TC-NEW-PKU-043 | 返园后不复用早于手动接走的遗留 active 码 | P0 | Unit | ✅ |
 | TC-NEW-PKU-030 | 手动登记-从授权人列表选人 | P0 | Unit | ✅ |
 | TC-NEW-PKU-031 | 手动登记-标记为非授权或临时接送 | P0 | Unit | ✅ |
 | TC-NEW-PKU-032 | 例外不阻断登记 | P0 | Unit | ✅ |

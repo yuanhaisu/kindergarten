@@ -2861,26 +2861,43 @@ func (s *TeacherPortalService) CreatePickupRecord(ctx context.Context, tc *Teach
 			}
 			lockedAuth = &auth
 		}
-		now = time.Now()
-		today = teacherPortalDay(now)
 		if scannedQR != nil {
-			if scannedQR.ExpireAt.Before(now) {
-				return ErrTeacherInvalidQRCode
-			}
-			// 升级前可能残留同一学生的多张 active 码。凭证不仅要在有效集合内，
-			// 还必须仍绑定今日指定人，否则会出现「指定 B、实际由 A 接走」。
-			var designation domain.PickupDailyDesignation
-			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-				Where("student_id = ? AND date = ?", studentID, today.Format("2006-01-02")).
-				First(&designation).Error; err != nil {
-				if errors.Is(err, gorm.ErrRecordNotFound) {
+			designationChecked := false
+			for attempt := 0; attempt < 2; attempt++ {
+				now = time.Now()
+				today = teacherPortalDay(now)
+				// 升级前可能残留同一学生的多张 active 码。凭证不仅要在有效集合内，
+				// 还必须仍绑定今日指定人，否则会出现「指定 B、实际由 A 接走」。
+				var designation domain.PickupDailyDesignation
+				if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+					Where("student_id = ? AND date = ?", studentID, today.Format("2006-01-02")).
+					First(&designation).Error; err != nil {
+					if errors.Is(err, gorm.ErrRecordNotFound) {
+						return ErrTeacherInvalidQRCode
+					}
+					return err
+				}
+				lockedAt := time.Now()
+				if lockedAt.Format("2006-01-02") != today.Format("2006-01-02") {
+					continue
+				}
+				now = lockedAt
+				today = teacherPortalDay(now)
+				if scannedQR.ExpireAt.Before(now) {
 					return ErrTeacherInvalidQRCode
 				}
-				return err
+				if designation.AuthorizationID != scannedQR.AuthorizationID {
+					return ErrTeacherInvalidQRCode
+				}
+				designationChecked = true
+				break
 			}
-			if designation.AuthorizationID != scannedQR.AuthorizationID {
+			if !designationChecked {
 				return ErrTeacherInvalidQRCode
 			}
+		} else {
+			now = time.Now()
+			today = teacherPortalDay(now)
 		}
 
 		// ---- 3. 连续同向拒绝（托管序列必须交替）----
@@ -2895,6 +2912,21 @@ func (s *TeacherPortalService) CreatePickupRecord(ctx context.Context, tc *Teach
 		var lastPtr *domain.PickupRecord
 		if err == nil {
 			lastPtr = &last
+		}
+		if scannedQR != nil {
+			// 旧版手动接走可能遗留 active 码；当日已有接走记录时，早于该记录的码
+			// 即使被重新标为 active，也不得在返园后再次使用。
+			var lastPickup domain.PickupRecord
+			err := tx.Where("student_id = ? AND date = ? AND type = ? AND deleted_at IS NULL",
+				studentID, today.Format("2006-01-02"), domain.PickupTypePickUp).
+				Order("recorded_at DESC, id DESC").
+				First(&lastPickup).Error
+			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+				return err
+			}
+			if err == nil && !scannedQR.CreatedAt.After(lastPickup.RecordedAt) {
+				return ErrTeacherInvalidQRCode
+			}
 		}
 		if IsConsecutiveSameDirection(lastPtr, pickupType) {
 			return ErrTeacherConsecutiveDirection

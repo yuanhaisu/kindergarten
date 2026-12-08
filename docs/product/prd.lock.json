@@ -602,7 +602,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-17-pickup.md",
-        "hash": "e26dce9cf09911f1365f127e40c143452cd625b7c205f1e7a7a1cdbeedf015d2"
+        "hash": "0819ce98c2e24ade54911f560f66dc20d6b5f6ef8a883884748ddc509c1782ac"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
@@ -616,7 +616,7 @@
         "no-auth"
       ],
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 final review: scan must match designation and designation lock refreshes day"
+      "reason": "PR #288 final review: scan lock-time refresh and pickup page mutation/refresh recovery"
     },
     "parent/18-pickup-qrcode": {
       "scope": "v1",
@@ -632,7 +632,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-18-pickup-qrcode.md",
-        "hash": "4bddd3c16d840596de969ce2bf397a796ac786b8b8b6bf083cbccfab640c2887"
+        "hash": "93165827b442e028ddd1d68d473a6a9c530bd356129a1e6d13f26075e4d45746"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
@@ -641,7 +641,7 @@
         "default"
       ],
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 final review: reject legacy active codes for old designee"
+      "reason": "PR #288 final review: reject legacy active codes predating manual pickup"
     },
     "parent/19-pickup-authorized": {
       "scope": "v1",

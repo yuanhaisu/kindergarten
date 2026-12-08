@@ -265,7 +265,8 @@
           "AC15",
           "AC16",
           "AC17",
-          "AC18"
+          "AC18",
+          "AC19"
         ],
         "tc": [
           "TC-PRN-PKU-001",
@@ -288,7 +289,10 @@
           "TC-NEW-PKU-034",
           "TC-NEW-PKU-035",
           "TC-NEW-PKU-038",
-          "TC-NEW-PKU-039"
+          "TC-NEW-PKU-039",
+          "TC-NEW-PKU-044",
+          "TC-NEW-PKU-045",
+          "TC-NEW-PKU-046"
         ]
       }
     },
@@ -1264,7 +1268,8 @@
           "AC9",
           "AC10",
           "AC11",
-          "AC12"
+          "AC12",
+          "AC13"
         ],
         "tc": [
           "TC-PRN-PKU-001",
@@ -1280,7 +1285,8 @@
           "TC-NEW-PKU-009",
           "TC-NEW-PKU-024",
           "TC-NEW-PKU-036",
-          "TC-NEW-PKU-038"
+          "TC-NEW-PKU-038",
+          "TC-NEW-PKU-043"
         ]
       }
     },
