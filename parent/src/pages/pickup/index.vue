@@ -252,7 +252,7 @@ const actionCopy = computed(() => {
 })
 
 const isFirstLoading = computed(() => loading.value && !hasLoaded.value)
-const showError = computed(() => Boolean(loadError.value) && !hasLoaded.value)
+const showError = computed(() => Boolean(loadError.value))
 
 // ---- 加载 -----------------------------------------------------
 // 同一时刻只认最后一次 onShow 的结果，避免快速切页时旧响应回填。

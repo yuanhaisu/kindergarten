@@ -731,6 +731,43 @@ test("多孩家庭缺少本地当前孩子时不落盘首孩，也不加载分�
   assert.match(html, /请先在首页选择孩子/)
 })
 
+test("已加载后当前孩子失效时隐藏旧数据并展示可重试错误态", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let overviewCalls = 0
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchParentHomeOverview: async () => {
+        overviewCalls += 1
+        if (overviewCalls === 1) {
+          return {
+            data: {
+              date: TODAY,
+              current_student: { id: 7, name: "乐乐", class_name: "小一班" },
+              students: [{ id: 7, name: "乐乐", class_name: "小一班" }]
+            }
+          }
+        }
+        return {
+          data: {
+            date: TODAY,
+            current_student: { id: 8, name: "朵朵", class_name: "小二班" },
+            students: [{ id: 8, name: "朵朵", class_name: "小二班" }]
+          }
+        }
+      }
+    }
+  })
+
+  await harness.load()
+  assert.equal(harness.api.hasLoaded.value, true)
+  await harness.api.loadData()
+  const html = await harness.render()
+
+  assert.match(html, /当前孩子已失效，请重新选择/)
+  assert.match(html, /重试/)
+  assert.doesNotMatch(html, /乐乐 · 小一班/)
+})
+
 test("切孩后旧分区刷新不能覆盖新孩子状态", async (t) => {
   t.mock.method(console, "warn", () => {})
   const pending = deferred()

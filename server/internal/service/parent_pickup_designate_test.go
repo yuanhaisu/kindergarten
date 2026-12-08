@@ -203,6 +203,55 @@ func TestDesignate_SerializesWithConcurrentPickup(t *testing.T) {
 	assert.NoError(t, err, "并发接走提交后 designate 必须返回 completed=true")
 }
 
+// TC-NEW-PKU-006 取码与并发换指定串行化，不保留旧接走人的 active 凭证
+func TestQRCode_SerializesWithDesignationChange(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authA := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	authB := f.pf.makeAuthorization(t, "爷爷（李四）", 1, 1, nil)
+	_, err := f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authA})
+	require.NoError(t, err)
+
+	// 锁住学生行并更换指定，模拟 GetQRCode 与 designate 的交错。
+	// GetQRCode 必须等待锁释放，并在锁内重读到新指定 B。
+	tx := f.pf.svc.db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { _ = tx.Rollback().Error })
+	require.NoError(t, tx.Exec("SELECT id FROM students WHERE id = ? FOR UPDATE", f.studentID).Error)
+
+	type qrResult struct {
+		resp map[string]any
+		err  error
+	}
+	done := make(chan qrResult, 1)
+	go func() {
+		resp, err := f.svc.GetQRCode(ctx(), f.pc)
+		done <- qrResult{resp: resp, err: err}
+	}()
+
+	select {
+	case result := <-done:
+		t.Fatalf("GetQRCode 应在学生行锁释放前等待，却提前返回: resp=%v err=%v", result.resp, result.err)
+	case <-time.After(150 * time.Millisecond):
+	}
+
+	require.NoError(t, tx.Model(&domain.PickupDailyDesignation{}).
+		Where("student_id = ? AND date = ?", f.studentID, time.Now().Format("2006-01-02")).
+		Update("authorization_id", authB).Error)
+	require.NoError(t, tx.Commit().Error)
+
+	result := <-done
+	require.NoError(t, result.err)
+	assert.Equal(t, "active", result.resp["state"])
+	person, ok := result.resp["person"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "爷爷（李四）", person["name"], "并发换指定后不得返回旧接走人的凭证")
+
+	qr, err := f.pf.svc.pickup.FindActiveQRCodeByStudent(ctx(), f.studentID)
+	require.NoError(t, err)
+	require.NotNil(t, qr)
+	assert.Equal(t, authB, qr.AuthorizationID, "active 凭证必须绑定锁内重读到的新指定")
+}
+
 // ==================== 凭证（5 场景）====================
 
 // TC-NEW-PKU-010 凭证携带接走人可读信息

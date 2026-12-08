@@ -602,7 +602,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-17-pickup.md",
-        "hash": "54b39fb5bb01bf50f7b5350322b107504473a58f32c408789b7e6bebced3b537"
+        "hash": "7d8f46e4fcd161736e34150a05026dcd27ad812ce6cc00530bc224ff2fdd3642"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
@@ -616,7 +616,7 @@
         "no-auth"
       ],
       "reviewedAt": "2026-12-08",
-      "reason": "PR #288 second review fix: 并发接走串行化、失效当前孩子拒绝回退、指定错误 toast 去重"
+      "reason": "PR #288 final review fix: 取码/指定并发一致性与失效当前孩子错误态"
     },
     "parent/18-pickup-qrcode": {
       "scope": "v1",
@@ -632,7 +632,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-18-pickup-qrcode.md",
-        "hash": "fe9044e673f5a9c0cb22e1692d94833df221ad471183f4c9f7c001022a7cd0ae"
+        "hash": "72a2725dfe954192dcd2a5ee51ee6472da29550b4e5898b4177a376644037678"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "1bfb34ae562328f49d808ecda60a09f1f5c8284b640924888eacba5112028656"
@@ -640,8 +640,8 @@
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-12-07",
-      "reason": "PR #288 review fix: pickup designate 契约新增已接走 40900，二维码契约文件指纹更新"
+      "reviewedAt": "2026-12-08",
+      "reason": "PR #288 final review fix: 取码与指定共享学生行锁，并发换指定不残留旧凭证"
     },
     "parent/19-pickup-authorized": {
       "scope": "v1",

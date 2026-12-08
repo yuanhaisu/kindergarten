@@ -268,7 +268,8 @@
           "TC-PRN-PKU-006",
           "TC-PRN-PKU-007",
           "TC-PRN-PKU-008",
-          "TC-NEW-PKU-005"
+          "TC-NEW-PKU-005",
+          "TC-NEW-PKU-006"
         ]
       }
     },
@@ -1240,7 +1241,8 @@
           "AC5",
           "AC6",
           "AC7",
-          "AC8"
+          "AC8",
+          "AC9"
         ],
         "tc": [
           "TC-PRN-PKU-001",
@@ -1250,7 +1252,8 @@
           "TC-PRN-PKU-005",
           "TC-PRN-PKU-006",
           "TC-PRN-PKU-007",
-          "TC-PRN-PKU-008"
+          "TC-PRN-PKU-008",
+          "TC-NEW-PKU-006"
         ]
       }
     },
