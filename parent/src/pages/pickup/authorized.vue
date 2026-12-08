@@ -264,17 +264,24 @@ async function loadData() {
     if (designationSeq === designationVersion) {
       if (desigRes.ok) {
         const data = desigRes.data || {}
-        const state = ["none", "active", "auth_invalid"].includes(data.state)
-          ? data.state
-          : data.designated
-            ? "active"
-            : "none"
-        designationError.value = ""
-        designationState.value = state
-        // auth_invalid 说明原指定已失效：不保留姓名/ID，否则横幅会把失效的授权当成有效接走人
-        designatedId.value =
-          state === "active" ? data.authorization_id || data.person?.id || null : null
-        designatedName.value = state === "active" ? String(data.person?.name || "") : ""
+        let state = ["none", "active", "auth_invalid"].includes(data.state) ? data.state : ""
+        if (!state && typeof data.designated === "boolean") {
+          state = data.designated ? "active" : "none"
+        }
+        if (state === "active" && !data.authorization_id && !data.person) state = ""
+        if (!state) {
+          designationError.value = "今日接走人加载失败"
+          designationState.value = "none"
+          designatedId.value = null
+          designatedName.value = ""
+        } else {
+          designationError.value = ""
+          designationState.value = state
+          // auth_invalid 说明原指定已失效：不保留姓名/ID，否则横幅会把失效的授权当成有效接走人
+          designatedId.value =
+            state === "active" ? data.authorization_id || data.person?.id || null : null
+          designatedName.value = state === "active" ? String(data.person?.name || "") : ""
+        }
       } else {
         designationError.value = "今日接走人加载失败"
         designationState.value = "none"
@@ -309,16 +316,16 @@ async function refreshToday() {
   const sid = getCurrentStudentId() || studentId.value
   if (!sid || loading.value) return
   const seq = loadSeq
-  todayVersion += 1
+  const requestVersion = ++todayVersion
   todayError.value = ""
   try {
     const res = await fetchPickupToday(sid, { silent: true })
-    if (seq !== loadSeq || sid !== getCurrentStudentId()) return
+    if (requestVersion !== todayVersion || seq !== loadSeq || sid !== getCurrentStudentId()) return
     const state = String(res?.data?.state || "")
     if (!["not_arrived", "in_park", "picked_up"].includes(state)) throw new Error("unknown today state")
     todayState.value = state
   } catch (err) {
-    if (seq !== loadSeq || sid !== getCurrentStudentId()) return
+    if (requestVersion !== todayVersion || seq !== loadSeq || sid !== getCurrentStudentId()) return
     console.warn("[pickup-authorized] today retry failed:", err?.message || err)
     if (isStudentAccessDenied(err)) {
       clearStudentData(err?.message || "当前孩子已失效，请重新选择")

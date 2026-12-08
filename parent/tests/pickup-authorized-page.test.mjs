@@ -142,6 +142,62 @@ test("接送管理页加载当前孩子的授权人、指定与历史记录", as
   assert.match(html, /接走/)
 })
 
+for (const [label, payload] of [
+  ["空响应", {}],
+  ["未知状态", { state: "unexpected" }]
+]) {
+  test(`管理页指定${label}时禁止覆盖旧指定`, async (t) => {
+    t.mock.method(console, "warn", () => {})
+    const harness = createHarness(t, {
+      fetchers: {
+        fetchDesignatedPerson: async () => ({ data: payload })
+      }
+    })
+
+    await harness.load()
+    const html = await harness.render()
+
+    assert.equal(harness.api.designationError.value, "今日接走人加载失败")
+    assert.equal(harness.api.canDesignate.value, false)
+    assert.match(html, /今日接走人加载失败/)
+    assert.doesNotMatch(html, /设为今日接走人/)
+
+    await harness.api.handleDesignate(harness.api.cards.value[0])
+    assert.equal(harness.modals.length, 0, "指定态未知时不得打开覆盖确认框")
+  })
+}
+
+test("管理页今日状态重试忽略迟到旧响应", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const older = deferred()
+  let todayCalls = 0
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchPickupToday: async () => {
+        todayCalls += 1
+        if (todayCalls === 1) return { data: { state: "in_park", state_label: "在园中" } }
+        if (todayCalls === 2) return older.promise
+        return { data: { state: "picked_up", state_label: "已接走" } }
+      }
+    }
+  })
+
+  await harness.load()
+  const oldRefresh = harness.api.refreshToday()
+  await flush()
+  await harness.api.refreshToday()
+  assert.equal(harness.api.todayState.value, "picked_up")
+
+  older.resolve({ data: { state: "in_park", state_label: "在园中" } })
+  await oldRefresh
+  const html = await harness.render()
+
+  assert.equal(harness.api.todayState.value, "picked_up")
+  assert.equal(harness.api.canDesignate.value, false)
+  assert.match(html, /今日接送已完成/)
+  assert.doesNotMatch(html, /设为今日接走人/)
+})
+
 test("当前孩子失效后清空旧授权人、历史与状态并展示重试", async (t) => {
   t.mock.method(console, "warn", () => {})
   let valid = true
