@@ -440,6 +440,9 @@ async function handleDesignate(card) {
       return
     }
     const nextPerson = { ...person, ...(designateRes?.data?.person || {}) }
+    persons.value = persons.value.map(item =>
+      Number(item.id) === Number(person.id) ? { ...item, ...nextPerson } : item
+    )
     designationError.value = ""
     designationState.value = "active"
     designatedId.value = designateRes?.data?.authorization_id || person.id

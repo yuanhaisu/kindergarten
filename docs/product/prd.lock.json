@@ -657,7 +657,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-19-pickup-authorized.md",
-        "hash": "fb16d01b7463c9eae4f5eed32d4f19be663795db87609466c93158790dda38da"
+        "hash": "8bb16cf45a90d626fa28d0ff7976868dd7f5e5bc15c29a6d33fd07f9e8a6eafe"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
@@ -671,7 +671,7 @@
         "history"
       ],
       "reviewedAt": "2026-12-09",
-      "reason": "PR #288 P1/P2: stale audit rejection, no-op status, designate response"
+      "reason": "PR #288 P1/P2: content-based audit CAS and designate list sync"
     },
     "parent/20-pickup-authorized-create": {
       "scope": "v1",

@@ -3,7 +3,6 @@ package service
 import (
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -17,6 +16,8 @@ import (
 func TestAuditPickupAuthorization_ConcurrentEditDoesNotApproveNewSnapshot(t *testing.T) {
 	f := newPickupFixture(t, "00:00", testPickupClass)
 	authID := f.makeAuthorization(t, "奶奶（张三）", 0, 1, nil)
+	var original domain.PickupAuthorization
+	require.NoError(t, f.svc.db.Where("id = ?", authID).First(&original).Error)
 	pickupSvc := NewPickupService(
 		f.svc.db,
 		repository.NewPickupRepo(f.svc.db),
@@ -48,7 +49,7 @@ func TestAuditPickupAuthorization_ConcurrentEditDoesNotApproveNewSnapshot(t *tes
 	require.NoError(t, f.svc.db.Model(&domain.PickupAuthorization{}).Where("id = ?", authID).Updates(map[string]interface{}{
 		"name":          "奶奶（李四）",
 		"review_status": int8(domain.PickupReviewPending),
-		"updated_at":    time.Now(),
+		"updated_at":    original.UpdatedAt,
 	}).Error)
 	close(releaseRead)
 

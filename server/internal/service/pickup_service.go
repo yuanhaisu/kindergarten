@@ -305,7 +305,7 @@ func (s *PickupService) AuditPickupAuthorization(
 	default:
 		return nil, errBadPickupAction
 	}
-	updated, err := s.pickup.UpdateAuthorizationReview(ctx, authID, pa.UpdatedAt, reviewStatus, now, strings.TrimSpace(req.Remark))
+	updated, err := s.pickup.UpdateAuthorizationReview(ctx, *pa, reviewStatus, now, strings.TrimSpace(req.Remark))
 	if err != nil {
 		return nil, err
 	}

@@ -366,6 +366,8 @@ test("指定成功使用服务端返回的最新接走人姓名", async (t) => {
 
   assert.equal(harness.api.designatedName.value, "王磊（新）")
   assert.equal(harness.api.designatedDisplayName.value, "王磊（新）")
+  assert.equal(harness.api.persons.value[0].name, "王磊（新）")
+  assert.equal(harness.api.cards.value.find((card) => card.designated).name, "王磊（新）")
   assert.equal(harness.toasts.at(-1).title, "今日接走人：王磊（新）")
 })
 

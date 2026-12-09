@@ -289,14 +289,15 @@ func (r *PickupRepo) FindAuthorizationForKindergarten(
 
 func (r *PickupRepo) UpdateAuthorizationReview(
 	ctx context.Context,
-	id uint64,
-	expectedUpdatedAt time.Time,
+	expected domain.PickupAuthorization,
 	reviewStatus int8,
 	auditedAt time.Time,
 	auditRemark string,
 ) (bool, error) {
 	res := r.db.WithContext(ctx).Model(&domain.PickupAuthorization{}).
-		Where("id = ? AND review_status = ? AND updated_at = ?", id, domain.PickupReviewPending, expectedUpdatedAt).
+		Where("id = ? AND review_status = ? AND status = ?", expected.ID, domain.PickupReviewPending, expected.Status).
+		Where("name = ? AND phone = ? AND relation = ? AND avatar = ? AND id_card = ?", expected.Name, expected.Phone, expected.Relation, expected.Avatar, expected.IDCard).
+		Where("expire_at <=> ?", expected.ExpireAt).
 		Updates(map[string]interface{}{
 			"review_status": reviewStatus,
 			"audited_at":    auditedAt,

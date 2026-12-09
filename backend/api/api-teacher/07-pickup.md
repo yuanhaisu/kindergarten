@@ -463,4 +463,4 @@
 }
 ```
 
-**限制**：仅限**本班**学生的授权人；仅 `review_status = 0`（待审核）可审，否则返回 `PICKUP_AUTH_NOT_PENDING`。审核读取后授权资料若发生变化，旧审核同样返回 `PICKUP_AUTH_NOT_PENDING`，不得批准新快照。
+**限制**：仅限**本班**学生的授权人；仅 `review_status = 0`（待审核）可审，否则返回 `PICKUP_AUTH_NOT_PENDING`。审核基于读取时的授权内容快照（按实质字段比对，不依赖可能同毫秒碰撞的 `updated_at`）；读取后授权资料若发生变化，旧审核同样返回 `PICKUP_AUTH_NOT_PENDING`，不得批准新快照。
