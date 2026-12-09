@@ -1,7 +1,8 @@
-# 保健医端 API — 入园晨检
+# 老师端保健 API — 入园晨检
 
-> 基础路径：`/api/v1/doctor` | 鉴权：`Authorization: Bearer <token>`（角色 `doctor`）
+> 基础路径：`/api/v1/doctor` | 鉴权：`Authorization: Bearer <token>`（老师端小程序角色 `teacher`）
 >
+> `doctor` 角色只用于管理后台权限模型；小程序端不签发该角色。
 > Response 均为 `data` 部分，省略外层 `{ "code": 0, "message": "success" }` 包装。
 
 ---
@@ -152,7 +153,7 @@
 ```
 
 - `category` 必须是 `throat` / `hand` / `mouth` / `eye` / `skin` 之一。
-- `file_id` 必须是当前保健医上传、`biz_type=health` 的文件。
+- `file_id` 必须是当前老师用户上传、`biz_type=health` 的文件。
 - 晨检记录必须属于当前园所，否则返回 `404`。
 
 ---

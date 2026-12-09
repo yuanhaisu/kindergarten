@@ -180,6 +180,7 @@ func NewRouter(h *AppHandler, e *casbin.Enforcer, secret JWTSecret, platformSecr
 			registerParentRoutes(parentG, h.inner)
 
 			doctorG := authed.Group("/doctor")
+			doctorG.Use(consentGate)
 			registerDoctorRoutes(doctorG, h.inner)
 		}
 	}

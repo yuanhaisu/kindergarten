@@ -175,13 +175,13 @@
     },
     "teacher/17-more-index": {
       "source": "teacher/src/pages/more/index.vue",
-      "sha256": "7bf0fb9ac7f639274e268b86dbd128ea83323b38d21e8ead3d0cd8bfab5e508e",
-      "depsSha": "cb2ba3038d16349ff75aa42ba7792dada346ad039edfd05336a0a83b7c66a949",
+      "sha256": "5c15eea7d2ec162b10216948b4be343010db7e499652d6f021127fa4eae50e73",
+      "depsSha": "583af46d12c17a737bf2c070d1e2d6c62b0ec784ee4fe055e746473abef4967c",
       "title": "更多功能",
       "tabbar": false,
-      "reviewedAt": "2026-11-21",
-      "codeCommit": "7d71f06-dirty",
-      "reason": "ticket #169：新增我的园所/切换原型；我的与更多页新增入口"
+      "reviewedAt": "2026-12-09",
+      "codeCommit": "9c83c44c",
+      "reason": "P0 teacher built-in health access restored; real DevTools click chain verified 2026-12-09"
     },
     "teacher/18-messages-index": {
       "source": "teacher/src/pages/messages/index.vue",
