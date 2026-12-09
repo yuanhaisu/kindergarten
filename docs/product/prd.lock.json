@@ -657,7 +657,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-19-pickup-authorized.md",
-        "hash": "8d463080424fbf21244bafc1856d489ea25b477d7a518799d8b5c1326b28bfda"
+        "hash": "00d2b45148d57b22ae68531d765108b93791183ff92854b192da0760a5436c78"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
@@ -671,7 +671,7 @@
         "history"
       ],
       "reviewedAt": "2026-12-09",
-      "reason": "PR #288 P1/P2: teacher audit CAS, binary/null-safe compare, trace map"
+      "reason": "PR #288 P2: teacher audit error mapping and neutral drop-off history"
     },
     "parent/20-pickup-authorized-create": {
       "scope": "v1",

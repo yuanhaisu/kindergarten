@@ -745,7 +745,7 @@ onShow(() => {
           <view v-for="row in group.rows" :key="row.id" class="history-row">
             <text class="history-type" :class="row.isOut ? 'history-type--out' : 'history-type--in'">{{ row.typeLabel }}</text>
             <view class="history-person">
-              <text class="history-name" :class="{ 'is-missing': !row.name }">{{ row.name || "接送人未记录" }}</text>
+              <text class="history-name" :class="{ 'is-missing': row.isOut && !row.name }">{{ row.name || "接送人未记录" }}</text>
               <text v-if="row.relation && row.relation !== row.name" class="history-relation">{{ row.relation }}</text>
             </view>
             <text v-if="row.abnormal" class="history-abnormal">异常</text>

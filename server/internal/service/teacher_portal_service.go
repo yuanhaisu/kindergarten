@@ -78,10 +78,11 @@ type TeacherPortalContext struct {
 }
 
 var (
-	ErrTeacherContext       = errors.New("TEACHER_CONTEXT_NOT_FOUND")
-	ErrTeacherForbidden     = errors.New("TEACHER_FORBIDDEN")
-	ErrTeacherNotFound      = errors.New("TEACHER_RESOURCE_NOT_FOUND")
-	ErrTeacherInvalidParams = errors.New("TEACHER_INVALID_PARAMS")
+	ErrTeacherContext              = errors.New("TEACHER_CONTEXT_NOT_FOUND")
+	ErrTeacherForbidden            = errors.New("TEACHER_FORBIDDEN")
+	ErrTeacherNotFound             = errors.New("TEACHER_RESOURCE_NOT_FOUND")
+	ErrTeacherInvalidParams        = errors.New("TEACHER_INVALID_PARAMS")
+	ErrTeacherPickupAuthNotPending = errors.New("PICKUP_AUTH_NOT_PENDING")
 	// ErrTeacherRitualMediaType 语音回应必须挂音频文件，图片不能当语音发。
 	ErrTeacherRitualMediaType = errors.New("TEACHER_RITUAL_MEDIA_TYPE")
 	ErrTeacherDuplicate       = errors.New("PICKUP_DUPLICATE")
@@ -3281,8 +3282,8 @@ func (s *TeacherPortalService) AuditPickupAuth(ctx context.Context, tc *TeacherP
 	}
 
 	// 只能审核待审核状态
-	if pa.ReviewStatus != 0 {
-		return nil, ErrTeacherInvalidParams
+	if pa.ReviewStatus != pickupAuthReviewPending {
+		return nil, ErrTeacherPickupAuthNotPending
 	}
 
 	var reviewStatus int8
@@ -3301,7 +3302,7 @@ func (s *TeacherPortalService) AuditPickupAuth(ctx context.Context, tc *TeacherP
 		return nil, err
 	}
 	if !updated {
-		return nil, ErrTeacherInvalidParams
+		return nil, ErrTeacherPickupAuthNotPending
 	}
 
 	return map[string]any{

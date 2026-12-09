@@ -144,6 +144,35 @@ test("接送管理页加载当前孩子的授权人、指定与历史记录", as
   assert.match(html, /接走/)
 })
 
+// TC-NEW-PKU-220 正常送入不记录送托人，空接送人必须使用中性色而非危险异常色。
+test("正常送入记录的空接送人使用中性色，不标危险异常", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchPickupRecords: async () => ({
+        data: {
+          list: [{
+            id: 1,
+            date: "2026-12-04",
+            type: 1,
+            type_label: "送入",
+            recorded_at: "2026-12-04T07:52:00+08:00",
+            pickup_name: "",
+            pickup_relation: "",
+            is_abnormal: false
+          }]
+        }
+      })
+    }
+  })
+
+  await harness.load()
+  const html = await harness.render()
+
+  assert.match(html, /class="history-name">接送人未记录/)
+  assert.doesNotMatch(html, /class="history-name is-missing">接送人未记录/)
+})
+
 for (const [label, payload] of [
   ["空响应", {}],
   ["未知状态", { state: "unexpected" }],

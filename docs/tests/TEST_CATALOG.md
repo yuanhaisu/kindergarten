@@ -198,6 +198,8 @@
 | TC-NEW-PKU-216 | 管理员/教师审核按内容 CAS：同毫秒/大小写变化不得批准新快照，NULL 可选字段可审核 | P0 | Unit | ✅ |
 | TC-NEW-PKU-217 | 空更新编辑返回最新审核状态 | P1 | Unit | ✅ |
 | TC-NEW-PKU-218 | 指定成功同步服务端最新姓名到横幅与名单卡片 | P1 | Unit | ✅ |
+| TC-NEW-PKU-219 | 教师审核 CAS 冲突返回 PICKUP_AUTH_NOT_PENDING/40040 | P1 | Unit | ✅ |
+| TC-NEW-PKU-220 | 正常送入空接送人使用中性色不标危险异常 | P1 | Unit | ✅ |
 | TC-NEW-PKU-090 | 老师看到本班滞留名单 | P0 | Unit | ✅ |
 | TC-NEW-PKU-091 | 管理员看到全园滞留名单 | P0 | Unit | ✅ |
 | TC-NEW-PKU-100 | 一键通知成功投递 | P0 | Unit | ✅ |

@@ -45,7 +45,7 @@ func TestTeacherAuditPickupAuth_ConcurrentEditDoesNotApproveNewSnapshot(t *testi
 	}).Error)
 	close(releaseRead)
 
-	assert.ErrorIs(t, <-done, ErrTeacherInvalidParams, "教师旧审核不得批准读取后发生的新实质编辑")
+	assert.ErrorIs(t, <-done, ErrTeacherPickupAuthNotPending, "教师旧审核不得批准读取后发生的新实质编辑")
 	var saved domain.PickupAuthorization
 	require.NoError(t, f.svc.db.Where("id = ?", authID).First(&saved).Error)
 	assert.Equal(t, int8(domain.PickupReviewPending), saved.ReviewStatus)

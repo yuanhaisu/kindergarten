@@ -71,6 +71,8 @@ func teacherPortalErr(c *gin.Context, err error, fallback string) {
 		response.ErrNotFound(c, "数据不存在或无权访问")
 	case errors.Is(err, service.ErrTeacherInvalidParams):
 		response.ErrValidation(c, "请求参数无效")
+	case errors.Is(err, service.ErrTeacherPickupAuthNotPending):
+		response.ErrBadRequest(c, 40040, "授权资料已变化或并非待审核，请刷新后重试")
 	case errors.Is(err, service.ErrTeacherNoticeState):
 		response.ErrBadRequest(c, 40012, "当前通知状态不允许此操作")
 	// 与管理端 writeTaskError 同一句：三个创建入口（teacher/admin/activity）

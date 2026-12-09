@@ -226,7 +226,9 @@
         "TC-NEW-PKU-215",
         "TC-NEW-PKU-216",
         "TC-NEW-PKU-217",
-        "TC-NEW-PKU-218"
+        "TC-NEW-PKU-218",
+        "TC-NEW-PKU-219",
+        "TC-NEW-PKU-220"
       ]
     },
     "parent/20-pickup-authorized-create": {
