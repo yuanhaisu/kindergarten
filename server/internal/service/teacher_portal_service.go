@@ -1119,7 +1119,7 @@ type TeacherGrowthInput struct {
 	Date            string       `json:"date"`
 	Content         string       `json:"content"`
 	PerformanceTags []string     `json:"performance_tags"`
-	SyncToFeed      bool         `json:"sync_to_feed"`
+	SyncToFeed      *bool        `json:"sync_to_feed"`
 	TargetType      int8         `json:"target_type"`
 	StudentIDs      []uint64     `json:"student_ids"`
 	BreakfastRating int8         `json:"breakfast_rating"`
@@ -1391,7 +1391,11 @@ func (s *TeacherPortalService) CreateGrowthLog(ctx context.Context, tc *TeacherP
 			day = teacherPortalDay(t)
 		}
 	}
-	log := &domain.GrowthDailyLog{KindergartenID: tc.KindergartenID, ClassID: tc.ClassID, CreatorID: tc.UserID, Date: day, Content: req.Content, PerformanceTags: strings.Join(req.PerformanceTags, ","), SyncToFeed: req.SyncToFeed, TargetType: req.TargetType, BreakfastRating: domain.MealRating(req.BreakfastRating), LunchRating: domain.MealRating(req.LunchRating), DinnerRating: domain.MealRating(req.DinnerRating), NapDuration: req.NapDuration, SleepQuality: domain.SleepQuality(req.SleepQuality), MorningMood: domain.MoodRating(req.MorningMood), AfternoonMood: domain.MoodRating(req.AfternoonMood)}
+	syncToFeed := true
+	if req.SyncToFeed != nil {
+		syncToFeed = *req.SyncToFeed
+	}
+	log := &domain.GrowthDailyLog{KindergartenID: tc.KindergartenID, ClassID: tc.ClassID, CreatorID: tc.UserID, Date: day, Content: req.Content, PerformanceTags: strings.Join(req.PerformanceTags, ","), SyncToFeed: syncToFeed, TargetType: req.TargetType, BreakfastRating: domain.MealRating(req.BreakfastRating), LunchRating: domain.MealRating(req.LunchRating), DinnerRating: domain.MealRating(req.DinnerRating), NapDuration: req.NapDuration, SleepQuality: domain.SleepQuality(req.SleepQuality), MorningMood: domain.MoodRating(req.MorningMood), AfternoonMood: domain.MoodRating(req.AfternoonMood)}
 	if log.TargetType == 0 {
 		log.TargetType = 1
 	}
@@ -1411,7 +1415,7 @@ func (s *TeacherPortalService) CreateGrowthLog(ctx context.Context, tc *TeacherP
 		// 导致「不同步到班级动态」落库后仍为 true。这里显式回写请求值（更新路径用 map
 		// Updates 已能写入 false，不存在此问题）。
 		if err := tx.Model(&domain.GrowthDailyLog{}).Where("id = ?", log.ID).
-			UpdateColumn("sync_to_feed", req.SyncToFeed).Error; err != nil {
+			UpdateColumn("sync_to_feed", syncToFeed).Error; err != nil {
 			return err
 		}
 		if err := s.writeGrowthLogStudents(ctx, tx, log.ID, req.StudentIDs); err != nil {
@@ -2065,7 +2069,11 @@ func (s *TeacherPortalService) UpdateGrowthLog(ctx context.Context, tc *TeacherP
 	}
 	// 主表更新与目标学生关联重建必须同成败：否则会出现「记录已改为个体但关联为空」或反之。
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		res := tx.Model(&domain.GrowthDailyLog{}).Where("id = ? AND kindergarten_id = ? AND class_id = ?", id, tc.KindergartenID, tc.ClassID).Updates(map[string]any{"content": req.Content, "performance_tags": strings.Join(req.PerformanceTags, ","), "sync_to_feed": req.SyncToFeed, "target_type": req.TargetType, "breakfast_rating": req.BreakfastRating, "lunch_rating": req.LunchRating, "dinner_rating": req.DinnerRating, "nap_duration": req.NapDuration, "sleep_quality": req.SleepQuality, "morning_mood": req.MorningMood, "afternoon_mood": req.AfternoonMood})
+		updates := map[string]any{"content": req.Content, "performance_tags": strings.Join(req.PerformanceTags, ","), "target_type": req.TargetType, "breakfast_rating": req.BreakfastRating, "lunch_rating": req.LunchRating, "dinner_rating": req.DinnerRating, "nap_duration": req.NapDuration, "sleep_quality": req.SleepQuality, "morning_mood": req.MorningMood, "afternoon_mood": req.AfternoonMood}
+		if req.SyncToFeed != nil {
+			updates["sync_to_feed"] = *req.SyncToFeed
+		}
+		res := tx.Model(&domain.GrowthDailyLog{}).Where("id = ? AND kindergarten_id = ? AND class_id = ?", id, tc.KindergartenID, tc.ClassID).Updates(updates)
 		if res.Error != nil {
 			return res.Error
 		}

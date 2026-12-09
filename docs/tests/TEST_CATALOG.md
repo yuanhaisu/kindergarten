@@ -680,6 +680,9 @@
 | TC-NEW-VIS-0011 | 报告：生成中的报告不可见 | P1 | Integration | 🔲 |
 | TC-NEW-VIS-0012 | 报告：已生成报告正常返回 | P1 | Integration | 🔲 |
 | TC-NEW-VIS-0014 | 个体记录不受 sync_to_feed 影响 | P0 | Integration | ✅ |
+| TC-NEW-VIS-0015 | 个体记录移除旧目标后旧家长不可见 | P0 | Integration | ✅ |
+| TC-NEW-VIS-0016 | 学生转班后历史个体记录仍可见 | P1 | Integration | ✅ |
+| TC-NEW-VIS-0017 | 创建缺省 sync_to_feed 保持 true | P1 | Integration | ✅ |
 
 ### 老师端发布与预览（对应 OpenSpec 变更 `fix-growth-visibility-teacher-preview`）
 

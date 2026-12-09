@@ -266,28 +266,16 @@ func (s *ParentPortalService) ResolvePickupContext(
 }
 
 // ListGrowthFeed 家长端统一成长记录流:
-// - target_type=1 (全班记录): 孩子所在班级的所有班级记录都可见
-// - target_type=2 (指定学生): 仅目标学生家长可见
+// - target_type=1 (全班记录): 孩子所在班级且已同步到班级动态的记录可见
+// - target_type=2 (指定学生): 仅目标学生家长可见，不受当前班级与 sync_to_feed 影响
 // 支持 year/month 可选过滤
 func (s *ParentPortalService) ListGrowthFeed(ctx context.Context, pc *ParentPortalContext, studentID *uint64, year, month int, page, pageSize int) (map[string]any, error) {
 	if len(pc.Students) == 0 {
 		return map[string]any{"list": []any{}, "total": int64(0), "page": page, "page_size": pageSize}, nil
 	}
 
-	studentIDs := make([]uint64, len(pc.Students))
-	classIDSet := make(map[uint64]bool)
-	for i, st := range pc.Students {
-		studentIDs[i] = st.ID
-		classIDSet[st.ClassID] = true
-	}
-	classIDs := make([]uint64, 0, len(classIDSet))
-	for cid := range classIDSet {
-		classIDs = append(classIDs, cid)
-	}
-
 	db := s.db.WithContext(ctx).Model(&domain.GrowthDailyLog{}).
-		Where("growth_daily_logs.kindergarten_id = ?", pc.KindergartenID).
-		Where("growth_daily_logs.class_id IN ?", classIDs)
+		Where("growth_daily_logs.kindergarten_id = ?", pc.KindergartenID)
 
 	if year > 0 && month > 0 {
 		start := time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.Local)
@@ -2177,7 +2165,7 @@ func studentIDs(students []domain.Student) []uint64 {
 // 纯函数形态是为了让规则本身可被单元测试直接断言。
 func growthLogVisibilityWhere(kgID uint64, students []domain.Student, student *domain.Student) (string, []any) {
 	if student != nil {
-		return "growth_daily_logs.kindergarten_id = ? AND growth_daily_logs.class_id = ? AND ((growth_daily_logs.target_type = 1 AND growth_daily_logs.sync_to_feed = 1) OR (growth_daily_logs.target_type = 2 AND growth_daily_logs.id IN (SELECT log_id FROM growth_log_students WHERE student_id = ?)))",
+		return "growth_daily_logs.kindergarten_id = ? AND ((growth_daily_logs.target_type = 1 AND growth_daily_logs.class_id = ? AND growth_daily_logs.sync_to_feed = 1) OR (growth_daily_logs.target_type = 2 AND growth_daily_logs.id IN (SELECT log_id FROM growth_log_students WHERE student_id = ? AND deleted_at IS NULL)))",
 			[]any{kgID, student.ClassID, student.ID}
 	}
 	ids := studentIDs(students)
@@ -2192,7 +2180,7 @@ func growthLogVisibilityWhere(kgID uint64, students []domain.Student, student *d
 			classIDs = append(classIDs, st.ClassID)
 		}
 	}
-	return "growth_daily_logs.kindergarten_id = ? AND growth_daily_logs.class_id IN ? AND ((growth_daily_logs.target_type = 1 AND growth_daily_logs.sync_to_feed = 1) OR (growth_daily_logs.target_type = 2 AND growth_daily_logs.id IN (SELECT log_id FROM growth_log_students WHERE student_id IN ?)))",
+	return "growth_daily_logs.kindergarten_id = ? AND ((growth_daily_logs.target_type = 1 AND growth_daily_logs.class_id IN ? AND growth_daily_logs.sync_to_feed = 1) OR (growth_daily_logs.target_type = 2 AND growth_daily_logs.id IN (SELECT log_id FROM growth_log_students WHERE student_id IN ? AND deleted_at IS NULL)))",
 		[]any{kgID, classIDs, ids}
 }
 

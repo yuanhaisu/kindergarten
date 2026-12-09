@@ -422,7 +422,7 @@
         "hash": "8465f4bd22ec3d95ee3f201e40c23348eed01881968c310d7e2683cfeba37e35"
       },
       "contracts": {
-        "backend/api/api-teacher/06-growth.md": "1b672107b7631d1a10561c6e3b2e3cc6edaf04c0aaf917c7e9acfcf8460138cd"
+        "backend/api/api-teacher/06-growth.md": "362f9bfc6567ac24015b3097f268aa7a57f53d1581b3bf51530cbed5a30997fa"
       },
       "states": [
         "empty",
@@ -430,8 +430,8 @@
         "published",
         "edit"
       ],
-      "reviewedAt": "2026-12-02",
-      "reason": "W4-1 sync_to_feed 可见性语义补充（契约注释，非破坏性）"
+      "reviewedAt": "2026-12-09",
+      "reason": "W4-1 sync_to_feed 缺省语义明确与个体可见性回归"
     },
     "teacher/02-home-feed": {
       "scope": "v1",

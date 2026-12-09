@@ -83,6 +83,19 @@ func createSyncLog(t *testing.T, db *gorm.DB, l domain.GrowthDailyLog) {
 		UpdateColumn("sync_to_feed", want).Error)
 }
 
+func boolPtr(v bool) *bool { return &v }
+
+func createSyncMediaForLog(t *testing.T, db *gorm.DB, logID uint64) domain.GrowthMedia {
+	t.Helper()
+	id := logID
+	row := domain.GrowthMedia{
+		KindergartenID: testSyncKG, ClassID: testSyncClassA, LogID: &id, UploaderID: testSyncTeacher,
+		FileURL: "https://cdn.test/sync-created-media.jpg", ThumbURL: "https://cdn.test/sync-created-media-thumb.jpg", FileType: "image",
+	}
+	require.NoError(t, db.Create(&row).Error)
+	return row
+}
+
 func setupSyncFixture(t *testing.T) (*gorm.DB, *ParentPortalService) {
 	t.Helper()
 	db := testdb.Open(t)
@@ -306,7 +319,7 @@ func TestGrowthSyncToFeed_CreateAndUpdatePersistFalse(t *testing.T) {
 
 	create := func(sync bool) uint64 {
 		data, err := ts.CreateGrowthLog(ctx, tc, TeacherGrowthInput{
-			Content: "同步落库回归", SyncToFeed: sync, TargetType: 1,
+			Content: "同步落库回归", SyncToFeed: boolPtr(sync), TargetType: 1,
 		})
 		require.NoError(t, err)
 		id, ok := data["id"].(uint64)
@@ -336,13 +349,125 @@ func TestGrowthSyncToFeed_CreateAndUpdatePersistFalse(t *testing.T) {
 
 	// 编辑路径：true → false 必须落库，并立即对家长不可见。
 	require.NoError(t, ts.UpdateGrowthLog(ctx, tc, onID, TeacherGrowthInput{
-		Content: "同步落库回归-编辑", SyncToFeed: false, TargetType: 1,
+		Content: "同步落库回归-编辑", SyncToFeed: boolPtr(false), TargetType: 1,
 	}))
 	var afterUpdate bool
 	require.NoError(t, db.Raw("SELECT sync_to_feed FROM growth_daily_logs WHERE id = ?", onID).Scan(&afterUpdate).Error)
 	assert.False(t, afterUpdate, "编辑传 false 必须落库为 false")
 	_, err = svc.GrowthFeedDetail(ctx, pc, onID)
 	assert.ErrorIs(t, err, ErrParentForbidden, "编辑关闭同步后详情必须对家长不可见")
+
+	// 编辑请求缺省 sync_to_feed 时不得把已有 false 改回 true。
+	require.NoError(t, ts.UpdateGrowthLog(ctx, tc, onID, TeacherGrowthInput{
+		Content: "同步落库回归-缺省字段", TargetType: 1,
+	}))
+	var afterOmitted bool
+	require.NoError(t, db.Raw("SELECT sync_to_feed FROM growth_daily_logs WHERE id = ?", onID).Scan(&afterOmitted).Error)
+	assert.False(t, afterOmitted, "编辑缺省 sync_to_feed 时必须保留原值")
+}
+
+// P1 回归：个体记录编辑目标后，旧目标的软删关联不得继续命中 feed/相册。
+// TC-NEW-VIS-0015
+func TestGrowthSyncToFeed_RemovedTargetHiddenAfterEdit(t *testing.T) {
+	db, svc := setupSyncFixture(t)
+	pc := syncParentCtx(t, svc)
+	ctx := context.Background()
+	ts := NewTeacherPortalService(db, nil, nil, nil, nil, nil, config.FaceConfig{})
+	tc := &TeacherPortalContext{UserID: testSyncTeacher, KindergartenID: testSyncKG, ClassID: testSyncClassA}
+
+	data, err := ts.CreateGrowthLog(ctx, tc, TeacherGrowthInput{
+		Content: "个体目标编辑回收回归", Date: "2026-04-24", SyncToFeed: boolPtr(false), TargetType: 2,
+		StudentIDs: []uint64{testSyncStudentA},
+	})
+	require.NoError(t, err)
+	logID := data["id"].(uint64)
+	t.Cleanup(func() {
+		db.Unscoped().Where("log_id = ?", logID).Delete(&domain.GrowthMedia{})
+		db.Unscoped().Where("log_id = ?", logID).Delete(&domain.GrowthLogStudent{})
+		db.Unscoped().Where("id = ?", logID).Delete(&domain.GrowthDailyLog{})
+	})
+	media := createSyncMediaForLog(t, db, logID)
+
+	require.NoError(t, ts.UpdateGrowthLog(ctx, tc, logID, TeacherGrowthInput{
+		Content: "个体目标编辑回收回归-改为C", SyncToFeed: boolPtr(false), TargetType: 2,
+		StudentIDs: []uint64{testSyncStudentC},
+	}))
+
+	feed, err := svc.ListGrowthFeed(ctx, pc, ptrU64(testSyncStudentA), 2026, 4, 1, 100)
+	require.NoError(t, err)
+	assert.NotContains(t, syncFeedIDs(t, feed), logID, "旧目标被移除后不得继续出现在 feed")
+
+	album, err := svc.ListGrowthMedia(ctx, pc, 2026, 4)
+	require.NoError(t, err)
+	assert.NotContains(t, albumMediaIDs(t, albumGroups(t, album)), media.ID, "旧目标被移除后不得继续出现在相册")
+
+	_, err = svc.GrowthFeedDetail(ctx, pc, logID)
+	assert.ErrorIs(t, err, ErrParentForbidden, "旧目标被移除后详情必须拒绝")
+}
+
+// P2 回归：学生转班后，历史个体记录仍按目标学生关联对家长可见。
+// TC-NEW-VIS-0016
+func TestGrowthSyncToFeed_TransferredStudentKeepsIndividualHistory(t *testing.T) {
+	db, svc := setupSyncFixture(t)
+	ctx := context.Background()
+	ts := NewTeacherPortalService(db, nil, nil, nil, nil, nil, config.FaceConfig{})
+	tc := &TeacherPortalContext{UserID: testSyncTeacher, KindergartenID: testSyncKG, ClassID: testSyncClassA}
+
+	data, err := ts.CreateGrowthLog(ctx, tc, TeacherGrowthInput{
+		Content: "转班个体历史回归", Date: "2026-04-25", SyncToFeed: boolPtr(false), TargetType: 2,
+		StudentIDs: []uint64{testSyncStudentA},
+	})
+	require.NoError(t, err)
+	logID := data["id"].(uint64)
+	t.Cleanup(func() {
+		db.Unscoped().Where("log_id = ?", logID).Delete(&domain.GrowthMedia{})
+		db.Unscoped().Where("log_id = ?", logID).Delete(&domain.GrowthLogStudent{})
+		db.Unscoped().Where("id = ?", logID).Delete(&domain.GrowthDailyLog{})
+	})
+	media := createSyncMediaForLog(t, db, logID)
+
+	require.NoError(t, db.Model(&domain.Student{}).Where("id = ?", testSyncStudentA).
+		Update("class_id", testSyncClassB).Error)
+	pc, err := svc.ResolveContext(ctx, testSyncParent, testSyncKG, ptrU64(testSyncStudentA))
+	require.NoError(t, err)
+
+	feed, err := svc.ListGrowthFeed(ctx, pc, ptrU64(testSyncStudentA), 2026, 4, 1, 100)
+	require.NoError(t, err)
+	assert.Contains(t, syncFeedIDs(t, feed), logID, "转班不应让历史个体记录从 feed 消失")
+
+	album, err := svc.ListGrowthMedia(ctx, pc, 2026, 4)
+	require.NoError(t, err)
+	assert.Contains(t, albumMediaIDs(t, albumGroups(t, album)), media.ID, "转班不应让历史个体记录媒体从相册消失")
+
+	_, err = svc.GrowthFeedDetail(ctx, pc, logID)
+	require.NoError(t, err, "转班后个体记录详情仍应可访问")
+}
+
+// P2 回归：创建请求缺省 sync_to_feed 时保持原默认值 true，显式 false 才关闭同步。
+// TC-NEW-VIS-0017
+func TestGrowthSyncToFeed_CreateDefaultsTrueWhenOmitted(t *testing.T) {
+	db, svc := setupSyncFixture(t)
+	pc := syncParentCtx(t, svc)
+	ctx := context.Background()
+	ts := NewTeacherPortalService(db, nil, nil, nil, nil, nil, config.FaceConfig{})
+	tc := &TeacherPortalContext{UserID: testSyncTeacher, KindergartenID: testSyncKG, ClassID: testSyncClassA}
+
+	data, err := ts.CreateGrowthLog(ctx, tc, TeacherGrowthInput{
+		Content: "缺省同步开关回归", TargetType: 1,
+	})
+	require.NoError(t, err)
+	logID := data["id"].(uint64)
+	t.Cleanup(func() { db.Unscoped().Where("id = ?", logID).Delete(&domain.GrowthDailyLog{}) })
+
+	var stored bool
+	require.NoError(t, db.Raw("SELECT sync_to_feed FROM growth_daily_logs WHERE id = ?", logID).Scan(&stored).Error)
+	assert.True(t, stored, "未传 sync_to_feed 时必须保持默认 true")
+
+	feed, err := svc.ListGrowthFeed(ctx, pc, ptrU64(testSyncStudentA), 0, 0, 1, 100)
+	require.NoError(t, err)
+	assert.Contains(t, syncFeedIDs(t, feed), logID)
+	_, err = svc.GrowthFeedDetail(ctx, pc, logID)
+	require.NoError(t, err)
 }
 
 // P2 回归：sync_to_feed 回写失败必须连同主记录一起回滚，不能留下对家长可见的半状态。
@@ -367,7 +492,7 @@ func TestGrowthSyncToFeed_CreateRollbackOnSyncUpdateFailure(t *testing.T) {
 	t.Cleanup(func() { _ = db.Callback().Update().Remove(callbackName) })
 
 	_, err := ts.CreateGrowthLog(ctx, tc, TeacherGrowthInput{
-		Content: content, SyncToFeed: false, TargetType: 2,
+		Content: content, SyncToFeed: boolPtr(false), TargetType: 2,
 		StudentIDs: []uint64{testSyncStudentA},
 	})
 	require.ErrorIs(t, err, updateErr)

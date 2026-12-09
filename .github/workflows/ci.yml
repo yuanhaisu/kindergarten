@@ -366,6 +366,9 @@ jobs:
             TestGrowthSyncToFeed_AlbumVisibility \
             TestGrowthSyncToFeed_CreateAndUpdatePersistFalse \
             TestGrowthSyncToFeed_CreateRollbackOnSyncUpdateFailure \
+            TestGrowthSyncToFeed_RemovedTargetHiddenAfterEdit \
+            TestGrowthSyncToFeed_TransferredStudentKeepsIndividualHistory \
+            TestGrowthSyncToFeed_CreateDefaultsTrueWhenOmitted \
             TestGrowthMediaSigning_FeedDetailAlbum; do
             if ! grep -q "\"Action\":\"pass\".*\"Test\":\"$name\"" /tmp/service-batch.json; then
               echo "::error::成长可见性回归未执行或未通过：$name"
