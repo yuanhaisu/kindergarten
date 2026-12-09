@@ -153,7 +153,7 @@
 ```
 
 - `category` 必须是 `throat` / `hand` / `mouth` / `eye` / `skin` 之一。
-- `file_id` 必须是当前保健医上传、`biz_type=health` 的文件。
+- `file_id` 必须是当前老师用户上传、`biz_type=health` 的文件。
 - 晨检记录必须属于当前园所，否则返回 `404`。
 
 ---
