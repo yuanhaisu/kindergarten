@@ -60,9 +60,10 @@ function createHarness(t, overrides = {}) {
   let showHandler
   const calls = []
   const modals = []
+  const toasts = []
   const previousUni = globalThis.uni
   globalThis.uni = {
-    showToast() {},
+    showToast(options) { toasts.push(options) },
     showModal(options) { modals.push(options) },
     navigateTo() {}
   }
@@ -117,6 +118,7 @@ function createHarness(t, overrides = {}) {
     api,
     calls,
     modals,
+    toasts,
     setSid(value) { sid = value },
     render,
     load: async () => {
@@ -513,6 +515,7 @@ test("designate 返回 409 后立即显示已接走终态并隐藏指定 CTA", a
     fetchers: {
       fetchDesignatedPerson: async () => ({ data: { state: "none" } }),
       designatePickupPerson: async () => {
+        harness.toasts.push({ title: "今日接送已完成，不能更改接走人", icon: "none" })
         throw Object.assign(new Error("今日接送已完成"), { code: 40900 })
       }
     }
@@ -529,6 +532,8 @@ test("designate 返回 409 后立即显示已接走终态并隐藏指定 CTA", a
   assert.equal(harness.api.canDesignate.value, false)
   assert.match(html, /今日接送已完成/)
   assert.doesNotMatch(html, /设为今日接走人/)
+  assert.equal(harness.toasts.length, 1)
+  assert.equal(harness.toasts[0].title, "今日接送已完成，不能更改接走人")
 })
 
 test("旧 loadData 的 today 响应不得覆盖指定预检发现的已接走终态", async (t) => {
@@ -572,6 +577,7 @@ test("designate 授权失效 40300 保留名单并显示指定失效", async (t)
     fetchers: {
       fetchDesignatedPerson: async () => ({ data: { state: "none" } }),
       designatePickupPerson: async () => {
+        harness.toasts.push({ title: "被指定人不在有效授权范围内", icon: "none" })
         throw Object.assign(new Error("授权已失效"), { code: 40300 })
       }
     }
@@ -589,6 +595,8 @@ test("designate 授权失效 40300 保留名单并显示指定失效", async (t)
   assert.equal(harness.api.designationState.value, "auth_invalid")
   assert.match(html, /今日接走人授权已失效/)
   assert.match(html, /王磊/)
+  assert.equal(harness.toasts.length, 1)
+  assert.equal(harness.toasts[0].title, "被指定人不在有效授权范围内")
 })
 
 test("旧孩子指定预检 403 不得清空新孩子数据", async (t) => {

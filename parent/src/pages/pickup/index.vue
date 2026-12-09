@@ -162,7 +162,11 @@ const designatedState = computed(() => {
   return ["none", "active", "auth_invalid"].includes(state) ? state : ""
 })
 const designatedPerson = computed(() => (designatedState.value === "active" ? designation.value.person : null))
-const designatedId = computed(() => (designatedPerson.value && designatedPerson.value.id) || null)
+const designatedId = computed(() =>
+  designatedState.value === "active"
+    ? designation.value?.authorization_id || designatedPerson.value?.id || null
+    : null
+)
 const designatedRelation = computed(() => {
   const person = designatedPerson.value
   return person ? relationLabel(person.relation, "") : ""
@@ -737,7 +741,6 @@ function handleDesignate(person) {
                 designation.value = { state: "auth_invalid" }
                 designationError.value = ""
                 sheetOpen.value = false
-                uni.showToast({ title: "该接送人授权已失效，请重新选择", icon: "none" })
                 return
               }
             } catch (accessErr) {
@@ -760,7 +763,6 @@ function handleDesignate(person) {
           todayError.value = ""
           designationError.value = ""
           sheetOpen.value = false
-          uni.showToast({ title: "今日接送已完成，无需更改", icon: "none" })
         }
       } finally {
         actingId.value = null

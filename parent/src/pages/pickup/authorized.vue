@@ -457,7 +457,6 @@ async function handleDesignate(card) {
         designationState.value = "auth_invalid"
         designatedId.value = null
         designatedName.value = ""
-        uni.showToast({ title: "该接送人授权已失效，请重新选择", icon: "none" })
       } catch (accessErr) {
         if (seq !== loadSeq || sid !== getCurrentStudentId()) return
         console.warn("[pickup-authorized] access recheck failed:", accessErr?.message || accessErr)
@@ -475,7 +474,6 @@ async function handleDesignate(card) {
       todayState.value = "picked_up"
       todayError.value = ""
       designationError.value = ""
-      uni.showToast({ title: "今日接送已完成，无需更改", icon: "none" })
     }
   } finally {
     actingId.value = null

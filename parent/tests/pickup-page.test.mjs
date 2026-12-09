@@ -683,6 +683,7 @@ test("今日页 designate 40300 复核孩子有效时显示授权失效", async 
   const harness = createPickupHarness(t, {
     fetchers: {
       designatePickupPerson: async () => {
+        harness.toasts.push({ title: "授权已失效", icon: "none" })
         throw Object.assign(new Error("授权已失效"), { code: 40300 })
       }
     }
@@ -700,6 +701,8 @@ test("今日页 designate 40300 复核孩子有效时显示授权失效", async 
   assert.equal(harness.api.designatedState.value, "auth_invalid")
   assert.equal(harness.api.sheetOpen.value, false)
   assert.match(html, /今日接走人授权已失效/)
+  assert.equal(harness.toasts.length, 1)
+  assert.equal(harness.toasts[0].title, "授权已失效")
 })
 
 test("今日页 designate 40900 进入已接走终态并关闭面板", async (t) => {
@@ -707,6 +710,7 @@ test("今日页 designate 40900 进入已接走终态并关闭面板", async (t)
   const harness = createPickupHarness(t, {
     fetchers: {
       designatePickupPerson: async () => {
+        harness.toasts.push({ title: "今日接送已完成，不能更改接走人", icon: "none" })
         throw Object.assign(new Error("今日接送已完成"), { code: 40900 })
       }
     }
@@ -726,6 +730,8 @@ test("今日页 designate 40900 进入已接走终态并关闭面板", async (t)
   assert.match(html, /看看今天的成长记录/)
   assert.match(html, /今日已接走/)
   assert.doesNotMatch(html, /等待接走|选择今天接走的人/)
+  assert.equal(harness.toasts.length, 1)
+  assert.equal(harness.toasts[0].title, "今日接送已完成，不能更改接走人")
 })
 
 for (const [partition, fetcherName, success] of [
@@ -1163,6 +1169,50 @@ for (const [label, payload] of [
     assert.doesNotMatch(html, /还没指定今天接走人/)
   })
 }
+
+test("active 指定仅返回顶层 authorization_id 时按同一人短路，不作废旧码", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const person = personsFixture[0]
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchDesignatedPerson: async () => ({
+        data: {
+          state: "active",
+          authorization_id: person.id,
+          person: { name: person.name, relation: person.relation }
+        }
+      })
+    }
+  })
+
+  await harness.load()
+  assert.equal(harness.api.designatedState.value, "active")
+  assert.equal(harness.api.designatedId.value, person.id)
+
+  harness.api.openDesignateSheet()
+  await flush()
+  harness.api.handleDesignate(person)
+
+  assert.equal(harness.api.sheetOpen.value, false)
+  assert.equal(harness.modals.length, 0)
+  assert.equal(harness.calls.some(([name]) => name === "designate"), false)
+})
+
+test("auth_invalid 指定不保留顶层 authorization_id", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchDesignatedPerson: async () => ({
+        data: { state: "auth_invalid", authorization_id: personsFixture[0].id }
+      })
+    }
+  })
+
+  await harness.load()
+
+  assert.equal(harness.api.designatedState.value, "auth_invalid")
+  assert.equal(harness.api.designatedId.value, null)
+})
 
 test("多孩家庭缺少本地当前孩子时不落盘首孩，也不加载分区数据", async (t) => {
   t.mock.method(console, "warn", () => {})
