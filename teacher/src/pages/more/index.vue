@@ -68,7 +68,6 @@ const GROUPS = [
   {
     key: "health",
     title: "保健",
-    doctorOnly: true,
     items: [
       { title: "入园晨检", desc: "录入晨检结果", icon: ICONS.health, path: "/pages/doctor/checkin" }
     ]
@@ -79,21 +78,15 @@ const loading = ref(true)
 const loadError = ref(false)
 const roles = ref([])
 
-// 晨检只对 doctor 角色开放：Casbin 策略里 teacher 角色**没有**
-// /api/v1/doctor/* 权限（见 server/configs/rbac_policy.csv），
-// 给普通老师显示这个入口只会让他们撞 403；整组隐藏，不置灰。
-const isDoctor = computed(() => roles.value.some((item) => item && item.role === "doctor"))
-
+// 晨检与保健日历是老师端小程序内置能力；doctor 角色只留在管理后台权限模型。
 // 授权缓存非响应式；加载完成后 bump 一次触发重算。
 const entVersion = ref(0)
 const groups = computed(() => {
   entVersion.value
-  return GROUPS.filter((group) => !group.doctorOnly || isDoctor.value)
-    .map((group) => ({
-      ...group,
-      items: group.items.filter((item) => hasModule(item.module))
-    }))
-    .filter((group) => group.items.length > 0)
+  return GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => hasModule(item.module))
+  })).filter((group) => group.items.length > 0)
 })
 
 const viewState = computed(() => {
