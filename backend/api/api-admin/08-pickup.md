@@ -168,6 +168,8 @@
 }
 ```
 
+**并发限制**：审核基于读取时的授权快照；读取后授权资料若发生变化，旧审核返回 `PICKUP_AUTH_NOT_PENDING`，不得批准新快照。
+
 ---
 
 ## GET `/admin/pickup/overdue`

@@ -305,8 +305,12 @@ func (s *PickupService) AuditPickupAuthorization(
 	default:
 		return nil, errBadPickupAction
 	}
-	if err := s.pickup.UpdateAuthorizationReview(ctx, authID, reviewStatus, now, strings.TrimSpace(req.Remark)); err != nil {
+	updated, err := s.pickup.UpdateAuthorizationReview(ctx, authID, pa.UpdatedAt, reviewStatus, now, strings.TrimSpace(req.Remark))
+	if err != nil {
 		return nil, err
+	}
+	if !updated {
+		return nil, errPickupAuthNotPending
 	}
 	_ = s.oplog.Create(ctx, &domain.OperationLog{
 		KindergartenID: kindergartenID,

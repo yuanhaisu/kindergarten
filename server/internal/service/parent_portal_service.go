@@ -1069,11 +1069,18 @@ func (s *ParentPortalService) UpdateAuthorizedPerson(ctx context.Context, pc *Pa
 	}
 
 	if len(updates) == 0 {
+		latest, err := s.pickup.FindAuthorizationByStudent(ctx, pc.CurrentStudent.ID, authID)
+		if err != nil {
+			return nil, err
+		}
+		if latest == nil {
+			return nil, ErrParentNotFound
+		}
 		return map[string]any{
 			"id":                  authID,
 			"updated_at":          now.UTC().Format(time.RFC3339),
-			"review_status":       existing.ReviewStatus,
-			"review_status_label": pickupReviewStatusLabel(existing.ReviewStatus),
+			"review_status":       latest.ReviewStatus,
+			"review_status_label": pickupReviewStatusLabel(latest.ReviewStatus),
 		}, nil
 	}
 	updates["updated_at"] = now

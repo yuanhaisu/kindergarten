@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -582,6 +583,47 @@ func TestPickupCodeDayEnd_RejectsClosedWindow(t *testing.T) {
 	assert.True(t, ok, "当日结束前仍可发码")
 	_, ok = pickupCodeDayEnd(time.Date(2026, 12, 8, 23, 59, 59, 500000000, loc))
 	assert.False(t, ok, "23:59:59.5 已超过日末，不得再签发 active 码")
+}
+
+// TC-NEW-PKU-217 空更新编辑也必须返回锁前读取之后的最新审核状态。
+func TestParentPickupUpdateAuthorizedPerson_NoOpReturnsLatestReviewStatus(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+
+	readDone := make(chan struct{})
+	releaseRead := make(chan struct{})
+	var once sync.Once
+	require.NoError(t, f.pf.svc.db.Callback().Query().After("gorm:query").Register("test:pause_parent_auth_read", func(tx *gorm.DB) {
+		if tx.Statement.Table == "pickup_authorizations" {
+			once.Do(func() {
+				close(readDone)
+				<-releaseRead
+			})
+		}
+	}))
+
+	type updateResult struct {
+		resp map[string]any
+		err  error
+	}
+	done := make(chan updateResult, 1)
+	go func() {
+		resp, err := f.svc.UpdateAuthorizedPerson(ctx(), f.pc, authID, UpdateAuthorizedPersonInput{})
+		done <- updateResult{resp: resp, err: err}
+	}()
+
+	<-readDone
+	require.NoError(t, f.pf.svc.db.Model(&domain.PickupAuthorization{}).Where("id = ?", authID).Updates(map[string]interface{}{
+		"name":          "奶奶（李四）",
+		"review_status": int8(domain.PickupReviewPending),
+		"updated_at":    time.Now(),
+	}).Error)
+	close(releaseRead)
+
+	result := <-done
+	require.NoError(t, result.err)
+	assert.Equal(t, int8(domain.PickupReviewPending), result.resp["review_status"], "空更新不得回传锁前旧审核状态")
+	assert.Equal(t, "待审核", result.resp["review_status_label"])
 }
 
 // TC-NEW-PKU-085 编辑请求读快照后并发删除授权人，锁内复核必须返回 404 而非 500。

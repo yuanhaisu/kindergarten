@@ -343,6 +343,32 @@ test("同孩刷新中的旧指定快照不得覆盖刚成功的更换", async (t
   assert.equal(harness.api.designatedDisplayName.value, personB.name)
 })
 
+// TC-NEW-PKU-218 指定成功必须使用服务端响应中的最新姓名/ID，不沿用旧名单快照。
+test("指定成功使用服务端返回的最新接走人姓名", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchDesignatedPerson: async () => ({ data: { state: "none" } }),
+      designatePickupPerson: async () => ({
+        data: {
+          authorization_id: persons[0].id,
+          person: { ...persons[0], name: "王磊（新）" }
+        }
+      })
+    }
+  })
+
+  await harness.load()
+  const pending = harness.api.handleDesignate(harness.api.cards.value[0])
+  await flush()
+  await harness.modals[0].success({ confirm: true })
+  await pending
+
+  assert.equal(harness.api.designatedName.value, "王磊（新）")
+  assert.equal(harness.api.designatedDisplayName.value, "王磊（新）")
+  assert.equal(harness.toasts.at(-1).title, "今日接走人：王磊（新）")
+})
+
 test("指定成功时已有更新代际在途则再拉一次最新指定", async (t) => {
   t.mock.method(console, "warn", () => {})
   const pendingPost = deferred()

@@ -119,7 +119,7 @@ const cards = computed(() =>
 
 const designatedCard = computed(() => cards.value.find(c => c.designated) || null)
 const designatedDisplayName = computed(
-  () => designatedCard.value?.name || designatedName.value || "已指定"
+  () => designatedName.value || designatedCard.value?.name || "已指定"
 )
 const detailCard = computed(() => cards.value.find(c => c.id === detailId.value) || null)
 const isFirstLoading = computed(() => loading.value && !hasLoaded.value)
@@ -433,17 +433,18 @@ async function handleDesignate(card) {
     }
     todayState.value = latestState
     todayError.value = ""
-    await designatePickupPerson(person.id, sid)
+    const designateRes = await designatePickupPerson(person.id, sid)
     designationVersion += 1
     if (seq !== loadSeq || sid !== getCurrentStudentId()) {
       await loadData()
       return
     }
+    const nextPerson = { ...person, ...(designateRes?.data?.person || {}) }
     designationError.value = ""
     designationState.value = "active"
-    designatedId.value = person.id
-    designatedName.value = person.name || ""
-    uni.showToast({ title: `今日接走人：${person.name}`, icon: "success" })
+    designatedId.value = designateRes?.data?.authorization_id || person.id
+    designatedName.value = nextPerson.name || person.name || ""
+    uni.showToast({ title: `今日接走人：${designatedName.value}`, icon: "success" })
   } catch (err) {
     if (seq !== loadSeq || sid !== getCurrentStudentId()) return
     console.warn("[pickup-authorized] designate failed:", err?.message || err)

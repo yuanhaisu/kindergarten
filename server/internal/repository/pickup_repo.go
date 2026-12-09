@@ -290,17 +290,19 @@ func (r *PickupRepo) FindAuthorizationForKindergarten(
 func (r *PickupRepo) UpdateAuthorizationReview(
 	ctx context.Context,
 	id uint64,
+	expectedUpdatedAt time.Time,
 	reviewStatus int8,
 	auditedAt time.Time,
 	auditRemark string,
-) error {
-	return r.db.WithContext(ctx).Model(&domain.PickupAuthorization{}).
-		Where("id = ?", id).
+) (bool, error) {
+	res := r.db.WithContext(ctx).Model(&domain.PickupAuthorization{}).
+		Where("id = ? AND review_status = ? AND updated_at = ?", id, domain.PickupReviewPending, expectedUpdatedAt).
 		Updates(map[string]interface{}{
 			"review_status": reviewStatus,
 			"audited_at":    auditedAt,
 			"audit_remark":  auditRemark,
-		}).Error
+		})
+	return res.RowsAffected > 0, res.Error
 }
 
 func (r *PickupRepo) CountRecordsByDate(ctx context.Context, kindergartenID uint64, day time.Time) (int64, error) {
