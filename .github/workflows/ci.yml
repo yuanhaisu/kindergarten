@@ -367,6 +367,7 @@ jobs:
             TestGrowthSyncToFeed_CreateAndUpdatePersistFalse \
             TestGrowthSyncToFeed_CreateRollbackOnSyncUpdateFailure \
             TestGrowthSyncToFeed_RemovedTargetHiddenAfterEdit \
+            TestGrowthSyncToFeed_DetailExcludesRemovedTarget \
             TestGrowthSyncToFeed_TransferredStudentKeepsIndividualHistory \
             TestGrowthSyncToFeed_CreateDefaultsTrueWhenOmitted \
             TestGrowthMediaSigning_FeedDetailAlbum; do

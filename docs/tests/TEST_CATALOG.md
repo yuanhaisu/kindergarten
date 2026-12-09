@@ -683,6 +683,7 @@
 | TC-NEW-VIS-0015 | 个体记录移除旧目标后旧家长不可见 | P0 | Integration | ✅ |
 | TC-NEW-VIS-0016 | 学生转班后历史个体记录仍可见 | P1 | Integration | ✅ |
 | TC-NEW-VIS-0017 | 创建缺省 sync_to_feed 保持 true | P1 | Integration | ✅ |
+| TC-NEW-VIS-0018 | 个体详情排除已移除目标 | P0 | Integration | ✅ |
 
 ### 老师端发布与预览（对应 OpenSpec 变更 `fix-growth-visibility-teacher-preview`）
 

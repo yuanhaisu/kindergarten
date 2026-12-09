@@ -405,6 +405,42 @@ func TestGrowthSyncToFeed_RemovedTargetHiddenAfterEdit(t *testing.T) {
 	assert.ErrorIs(t, err, ErrParentForbidden, "旧目标被移除后详情必须拒绝")
 }
 
+// P2 回归：个体记录部分移除目标后，详情只返回仍有效的目标学生。
+// TC-NEW-VIS-0018
+func TestGrowthSyncToFeed_DetailExcludesRemovedTarget(t *testing.T) {
+	db, svc := setupSyncFixture(t)
+	pc := syncParentCtx(t, svc)
+	ctx := context.Background()
+	ts := NewTeacherPortalService(db, nil, nil, nil, nil, nil, config.FaceConfig{})
+	tc := &TeacherPortalContext{UserID: testSyncTeacher, KindergartenID: testSyncKG, ClassID: testSyncClassA}
+
+	data, err := ts.CreateGrowthLog(ctx, tc, TeacherGrowthInput{
+		Content: "个体详情旧目标回归", SyncToFeed: boolPtr(false), TargetType: 2,
+		StudentIDs: []uint64{testSyncStudentA, testSyncStudentC},
+	})
+	require.NoError(t, err)
+	logID := data["id"].(uint64)
+	t.Cleanup(func() {
+		db.Unscoped().Where("log_id = ?", logID).Delete(&domain.GrowthLogStudent{})
+		db.Unscoped().Where("id = ?", logID).Delete(&domain.GrowthDailyLog{})
+	})
+
+	require.NoError(t, ts.UpdateGrowthLog(ctx, tc, logID, TeacherGrowthInput{
+		Content: "个体详情旧目标回归-仅保留A", SyncToFeed: boolPtr(false), TargetType: 2,
+		StudentIDs: []uint64{testSyncStudentA},
+	}))
+
+	detail, err := svc.GrowthFeedDetail(ctx, pc, logID)
+	require.NoError(t, err)
+	related, ok := detail["related_students"].([]map[string]any)
+	require.True(t, ok, "related_students 类型应为 []map[string]any")
+	ids := make([]uint64, 0, len(related))
+	for _, item := range related {
+		ids = append(ids, item["id"].(uint64))
+	}
+	assert.ElementsMatch(t, []uint64{testSyncStudentA}, ids, "详情不得返回已软删移除的旧目标学生")
+}
+
 // P2 回归：学生转班后，历史个体记录仍按目标学生关联对家长可见。
 // TC-NEW-VIS-0016
 func TestGrowthSyncToFeed_TransferredStudentKeepsIndividualHistory(t *testing.T) {

@@ -2204,7 +2204,7 @@ func (s *ParentPortalService) GrowthFeedDetail(ctx context.Context, pc *ParentPo
 	if log.TargetType == 2 {
 		var linked []domain.Student
 		if err := s.db.WithContext(ctx).
-			Joins("INNER JOIN growth_log_students gls ON gls.student_id = students.id AND gls.log_id = ?", logID).
+			Joins("INNER JOIN growth_log_students gls ON gls.student_id = students.id AND gls.log_id = ? AND gls.deleted_at IS NULL", logID).
 			Find(&linked).Error; err != nil {
 			return nil, err
 		}
