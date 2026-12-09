@@ -569,6 +569,34 @@ func (r *PickupRepo) DeleteAuthorizationCascade(
 	return deleted, err
 }
 
+func authorizationSubstantiveChanged(current domain.PickupAuthorization, updates map[string]interface{}) bool {
+	if value, ok := updates["name"].(string); ok && value != current.Name {
+		return true
+	}
+	if value, ok := updates["phone"].(string); ok && value != current.Phone {
+		return true
+	}
+	if value, ok := updates["avatar"].(string); ok && value != current.Avatar {
+		return true
+	}
+	if value, ok := updates["relation"].(string); ok && value != current.Relation {
+		return true
+	}
+	if value, exists := updates["expire_at"]; exists {
+		switch expireAt := value.(type) {
+		case time.Time:
+			if current.ExpireAt == nil || !expireAt.Equal(*current.ExpireAt) {
+				return true
+			}
+		case nil:
+			if current.ExpireAt != nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // UpdateAuthorizationFieldsCascade 部分更新授权人；更新后不再有效时，在同一事务内
 // 清掉该授权人的今日指定并失效该生全部有效接送凭证（仅当今日指定确实指向该人）。
 // 有效性与业务日均在取得授权行锁后重算，覆盖锁等待期间过期与跨午夜。
@@ -589,6 +617,12 @@ func (r *PickupRepo) UpdateAuthorizationFieldsCascade(
 		}
 		if err != nil {
 			return err
+		}
+
+		if authorizationSubstantiveChanged(lockedAuth, updates) {
+			updates["review_status"] = int8(domain.PickupReviewPending)
+			updates["audited_at"] = nil
+			updates["audit_remark"] = ""
 		}
 
 		lockedAt := now()

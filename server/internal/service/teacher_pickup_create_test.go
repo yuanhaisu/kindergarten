@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -568,6 +569,38 @@ func TestTeacherPickupStats_PropagateStudentQueryError(t *testing.T) {
 	assert.ErrorIs(t, err, queryErr, "概览不得把学生查询失败返回成空班统计")
 	_, err = svc.PickupStudents(ctx(), tc, "")
 	assert.ErrorIs(t, err, queryErr, "名单不得把学生查询失败返回成空列表")
+}
+
+// TC-NEW-PKU-215 教师名单的到园时间/授权人 Raw 查询失败必须上抛，不得返回假空值。
+func TestTeacherPickupStudents_PropagateRawQueryErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		sqlHit string
+	}{
+		{name: "arrive time", sqlHit: "min(recorded_at)"},
+		{name: "authorized persons", sqlHit: "group_concat"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			newPickupFixture(t, "00:00", testPickupClass)
+			cfg, err := config.Load(filepath.Join("..", "..", "configs", "app.ini"))
+			require.NoError(t, err)
+			db, err := gorm.Open(mysql.Open(cfg.MySQL.DSN), &gorm.Config{
+				Logger: gormlogger.Default.LogMode(gormlogger.Silent),
+			})
+			require.NoError(t, err)
+			queryErr := errors.New("pickup raw query failed")
+			require.NoError(t, db.Callback().Row().After("gorm:row").Register("test:fail_pickup_raw", func(tx *gorm.DB) {
+				if strings.Contains(strings.ToLower(tx.Statement.SQL.String()), tc.sqlHit) {
+					_ = tx.AddError(queryErr)
+				}
+			}))
+
+			svc := NewTeacherPortalService(db, nil, repository.NewPickupRepo(db), nil, nil, nil, config.FaceConfig{})
+			teacherCtx := &TeacherPortalContext{KindergartenID: testPickupKG, ClassID: testPickupClass}
+			_, err = svc.PickupStudents(ctx(), teacherCtx, "")
+			assert.ErrorIs(t, err, queryErr, "Raw 查询失败不得被忽略")
+		})
+	}
 }
 
 func TestPickupScan_RetriesNewBusinessDayAfterMidnight(t *testing.T) {

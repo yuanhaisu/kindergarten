@@ -602,7 +602,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-17-pickup.md",
-        "hash": "d524da1e953582bf23b83c45ff33a79d013b1a4dfcfe571143a8d6a2a3516c59"
+        "hash": "29d2fef875884d5ceffaa63363034fa58fd8d4c853a58cef7097a383fa825e52"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
@@ -616,7 +616,7 @@
         "no-auth"
       ],
       "reviewedAt": "2026-12-09",
-      "reason": "PR #288 P2: growth navigation generation and QR expiry equality"
+      "reason": "PR #288 P1/P2: growth hide/unload invalidation"
     },
     "parent/18-pickup-qrcode": {
       "scope": "v1",
@@ -657,7 +657,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-19-pickup-authorized.md",
-        "hash": "fe2477cd448b20afff406abe374556ed04742f4dc3d7e9b23e1adb10fe0d221e"
+        "hash": "f9a02e894437ce88c38ea77af4cd894b1dec497605b540b9fa4734a85d8b145c"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
@@ -671,7 +671,7 @@
         "history"
       ],
       "reviewedAt": "2026-12-09",
-      "reason": "PR #288 P2: concurrent edit returns locked review status"
+      "reason": "PR #288 P1: substantive edit checks use locked snapshot"
     },
     "parent/20-pickup-authorized-create": {
       "scope": "v1",

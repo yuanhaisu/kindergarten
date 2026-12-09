@@ -474,6 +474,47 @@ test("成长请求切孩后失败不弹旧孩子错误 toast", async (t) => {
   assert.equal(harness.toasts.length, 0)
 })
 
+test("成长请求在页面隐藏后返回不得导航", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const pending = deferred()
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchPickupToday: async () => ({ data: { ...todayFixture, state: "picked_up", state_label: "已接走" } }),
+      fetchGrowthFeed: async () => pending.promise
+    }
+  })
+
+  await harness.load()
+  const navigating = harness.api.goGrowth()
+  await flush()
+  harness.hide()
+  pending.resolve({ data: { list: [{ id: 99, date: TODAY }] } })
+  await navigating
+
+  assert.equal(harness.navigations.length, 0)
+})
+
+test("成长请求在页面卸载后失败不得弹 toast", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const pending = deferred()
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchPickupToday: async () => ({ data: { ...todayFixture, state: "picked_up", state_label: "已接走" } }),
+      fetchGrowthFeed: async () => pending.promise
+    }
+  })
+
+  await harness.load()
+  const navigating = harness.api.goGrowth()
+  await flush()
+  harness.unload()
+  pending.reject(Object.assign(new Error("页面已卸载"), { code: 50000 }))
+  await navigating
+
+  assert.equal(harness.navigations.length, 0)
+  assert.equal(harness.toasts.length, 0)
+})
+
 test("当前孩子成长请求失败仍保留一条错误 toast", async (t) => {
   t.mock.method(console, "warn", () => {})
   const harness = createPickupHarness(t, {

@@ -491,6 +491,7 @@ async function handlePrimaryAction() {
 // 首页 overview 不提供成长记录 id。按 PRD 17 §2/§6 必须进 12-growth-detail，
 // 因此先查当月 feed 找今天的记录；当天没有则停留本页并说明，不退化成成长 tab。
 const growthNavigating = ref(false)
+let growthSeq = 0
 async function goGrowth() {
   if (growthNavigating.value) return
   const sid = getCurrentStudentId()
@@ -498,7 +499,8 @@ async function goGrowth() {
     uni.showToast({ title: "请先选择孩子", icon: "none" })
     return
   }
-  const seq = loadSeq
+  const seq = ++growthSeq
+  const pageSeq = loadSeq
   const dateKey = todayKey.value
   const parts = parseDateParts(dateKey)
   growthNavigating.value = true
@@ -510,7 +512,7 @@ async function goGrowth() {
       page: 1,
       page_size: 20
     }, { silent: true })
-    if (seq !== loadSeq || sid !== getCurrentStudentId()) return
+    if (seq !== growthSeq || pageSeq !== loadSeq || sid !== getCurrentStudentId()) return
     const list = Array.isArray(res?.data?.list) ? res.data.list : []
     const record = list.find(item => String(item.date || "").slice(0, 10) === dateKey)
     if (!record) {
@@ -520,12 +522,12 @@ async function goGrowth() {
     }
     uni.navigateTo({ url: `/pages/growth/detail?id=${record.id}` })
   } catch (err) {
-    if (seq !== loadSeq || sid !== getCurrentStudentId()) return
+    if (seq !== growthSeq || pageSeq !== loadSeq || sid !== getCurrentStudentId()) return
     // 请求 silent，当前孩子的错误由页面统一提示；旧代际错误直接丢弃。
     console.warn("[pickup-index] growth feed failed:", err?.message || err)
     uni.showToast({ title: err?.message || "成长记录加载失败", icon: "none" })
   } finally {
-    growthNavigating.value = false
+    if (seq === growthSeq) growthNavigating.value = false
   }
 }
 
@@ -796,8 +798,19 @@ function stopClock() {
   }
 }
 
-onHide(stopClock)
-onUnload(stopClock)
+function invalidateGrowthNavigation() {
+  growthSeq += 1
+  growthNavigating.value = false
+}
+
+onHide(() => {
+  stopClock()
+  invalidateGrowthNavigation()
+})
+onUnload(() => {
+  stopClock()
+  invalidateGrowthNavigation()
+})
 
 // 刷新粒度是整页：接口只有整页 GET，历史日期组不再单独提供刷新。
 onPullDownRefresh(loadData)

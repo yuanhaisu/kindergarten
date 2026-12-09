@@ -279,10 +279,10 @@
       "wave": 1,
       "status": "accepted",
       "designSha": "363eab13c217faed32723f643babbdc8f85d78f9c955afc7e0acd21046ef5c04",
-      "codeSha256": "b20d9c862664169825542700d0889b432bd617e3caee6b0d88a4c2f554a2fad9",
-      "depsSha": "16f061b97ab5e2ea930a15579e7d10fc98fdaa2adad1399f95dc349293ab97c2",
+      "codeSha256": "34beded1a6302839e23c9ad59092e1a3a4cb26027b34a715ef286cc9fbcce74c",
+      "depsSha": "e9aa8548812641bd5c590ac8f57a3f7b042e3093593b47e81c6bfb1e61e1069b",
       "reviewedAt": "2026-12-09",
-      "reason": "PR #288 P2: guard growth navigation generation"
+      "reason": "PR #288 P1/P2: lock-based review reset and growth lifecycle invalidation"
     },
     "18-pickup-qrcode": {
       "slug": "18-pickup-qrcode",

@@ -2635,10 +2635,12 @@ func (s *TeacherPortalService) PickupStudents(ctx context.Context, tc *TeacherPo
 		FirstDrop time.Time `gorm:"column:first_drop"`
 	}
 	if len(filtered) > 0 {
-		_ = s.db.WithContext(ctx).Raw(
+		if err := s.db.WithContext(ctx).Raw(
 			`SELECT student_id, MIN(recorded_at) AS first_drop FROM pickup_records
 			 WHERE student_id IN ? AND deleted_at IS NULL AND date = ? AND type = 1
-			 GROUP BY student_id`, filtered, today).Scan(&arriveRows).Error
+			 GROUP BY student_id`, filtered, today).Scan(&arriveRows).Error; err != nil {
+			return nil, err
+		}
 	}
 	for _, a := range arriveRows {
 		arriveMap[a.StudentID] = a.FirstDrop.Format("15:04")
@@ -2653,14 +2655,16 @@ func (s *TeacherPortalService) PickupStudents(ctx context.Context, tc *TeacherPo
 		PersonPairs string `gorm:"column:person_pairs"`
 	}
 	if len(filtered) > 0 {
-		_ = s.db.WithContext(ctx).Raw(
+		if err := s.db.WithContext(ctx).Raw(
 			`SELECT student_id,
 			        GROUP_CONCAT(name ORDER BY id ASC SEPARATOR '、') AS names,
 			        GROUP_CONCAT(CONCAT_WS('|', name, relation) ORDER BY id ASC SEPARATOR '\n') AS person_pairs
 			 FROM pickup_authorizations
 			 WHERE student_id IN ? AND deleted_at IS NULL AND status = 1 AND review_status = 1
 			   AND (expire_at IS NULL OR expire_at >= ?)
-			 GROUP BY student_id`, filtered, now).Scan(&authRows).Error
+			 GROUP BY student_id`, filtered, now).Scan(&authRows).Error; err != nil {
+			return nil, err
+		}
 	}
 	for _, a := range authRows {
 		authMap[a.StudentID] = pickupAuthInfo{

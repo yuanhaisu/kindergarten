@@ -1025,19 +1025,15 @@ func (s *ParentPortalService) UpdateAuthorizedPerson(ctx context.Context, pc *Pa
 
 	now := time.Now()
 	updates := make(map[string]interface{})
-	substantive := false
 	if req.Name != "" {
 		updates["name"] = req.Name
-		substantive = substantive || req.Name != existing.Name
 	}
 	if req.Phone != "" {
 		updates["phone"] = req.Phone
-		substantive = substantive || req.Phone != existing.Phone
 	}
 	if req.Avatar != "" {
 		avatar := oss.NormalizeRef(req.Avatar)
 		updates["avatar"] = avatar
-		substantive = substantive || avatar != existing.Avatar
 	}
 	if req.Relation != "" {
 		relation, ok := normalizePickupRelation(req.Relation)
@@ -1045,7 +1041,6 @@ func (s *ParentPortalService) UpdateAuthorizedPerson(ctx context.Context, pc *Pa
 			return nil, ErrParentInvalidParams
 		}
 		updates["relation"] = relation
-		substantive = substantive || relation != existing.Relation
 	}
 	if req.ExpireAt != "" {
 		t, err := time.Parse(time.RFC3339, req.ExpireAt)
@@ -1053,7 +1048,6 @@ func (s *ParentPortalService) UpdateAuthorizedPerson(ctx context.Context, pc *Pa
 			return nil, ErrParentInvalidParams
 		}
 		updates["expire_at"] = t
-		substantive = substantive || existing.ExpireAt == nil || !t.Equal(*existing.ExpireAt)
 	}
 	if req.AuthType != "" {
 		updates["auth_type"] = req.AuthType
@@ -1072,12 +1066,6 @@ func (s *ParentPortalService) UpdateAuthorizedPerson(ctx context.Context, pc *Pa
 	}
 	if req.NotifyOnPickup != nil {
 		updates["notify_on_pickup"] = *req.NotifyOnPickup
-	}
-
-	if substantive {
-		updates["review_status"] = int8(domain.PickupReviewPending)
-		updates["audited_at"] = nil
-		updates["audit_remark"] = ""
 	}
 
 	if len(updates) == 0 {

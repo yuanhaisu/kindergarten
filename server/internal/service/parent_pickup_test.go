@@ -651,6 +651,49 @@ func TestParentPickupUpdateAuthorizedPerson_ConcurrentEditReturnsLockedReviewSta
 	assert.Equal(t, "待审核", result.resp["review_status_label"])
 }
 
+// TC-NEW-PKU-214 并发实质编辑已审核通过后，旧值回写仍须按锁内快照重新触发审核。
+func TestParentPickupUpdateAuthorizedPerson_ConcurrentApprovedEditStillRequiresReview(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	tx := f.pf.svc.db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { _ = tx.Rollback().Error })
+	require.NoError(t, tx.Exec("SELECT id FROM pickup_authorizations WHERE id = ? FOR UPDATE", authID).Error)
+
+	type updateResult struct {
+		resp map[string]any
+		err  error
+	}
+	done := make(chan updateResult, 1)
+	go func() {
+		resp, err := f.svc.UpdateAuthorizedPerson(ctx(), f.pc, authID, UpdateAuthorizedPersonInput{Name: "奶奶（张三）"})
+		done <- updateResult{resp: resp, err: err}
+	}()
+
+	select {
+	case result := <-done:
+		t.Fatalf("编辑应在授权行锁释放前等待，却提前返回: %v", result.err)
+	case <-time.After(150 * time.Millisecond):
+	}
+	// B 在 A 读快照后改名并审核通过；A 再提交旧名，必须相对锁内快照判定为实质变更。
+	require.NoError(t, tx.Model(&domain.PickupAuthorization{}).Where("id = ?", authID).Updates(map[string]interface{}{
+		"name":          "奶奶（李四）",
+		"review_status": int8(domain.PickupReviewApproved),
+		"audited_at":    time.Now(),
+		"audit_remark":  "已审核",
+	}).Error)
+	require.NoError(t, tx.Commit().Error)
+
+	result := <-done
+	require.NoError(t, result.err)
+	assert.Equal(t, int8(domain.PickupReviewPending), result.resp["review_status"], "旧值回写必须重新触发审核")
+	var saved domain.PickupAuthorization
+	require.NoError(t, f.pf.svc.db.Where("id = ?", authID).First(&saved).Error)
+	assert.Equal(t, int8(domain.PickupReviewPending), saved.ReviewStatus)
+	assert.Nil(t, saved.AuditedAt)
+	assert.Empty(t, saved.AuditRemark)
+}
+
 func TestParentPickupDeleteAuthorizedPerson_UsesCurrentBusinessDay(t *testing.T) {
 	f := newParentPickupFixture(t, "00:00", testPickupClass)
 	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)

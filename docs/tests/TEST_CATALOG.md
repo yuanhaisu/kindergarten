@@ -193,6 +193,8 @@
 | TC-NEW-PKU-211 | 并发编辑授权人响应返回锁内最新审核状态 | P1 | Unit | ✅ |
 | TC-NEW-PKU-212 | 成长请求切孩或代际变化不得导航旧孩子记录/弹旧错误 | P1 | Unit | ✅ |
 | TC-NEW-PKU-213 | 扫码 expire_at 等于当前时刻按已过期拒绝 | P0 | Unit | ✅ |
+| TC-NEW-PKU-214 | 并发实质编辑已审核通过后旧值回写仍重新触发审核 | P0 | Unit | ✅ |
+| TC-NEW-PKU-215 | 教师名单到园时间/授权人 Raw 查询失败必须上抛 | P1 | Unit | ✅ |
 | TC-NEW-PKU-090 | 老师看到本班滞留名单 | P0 | Unit | ✅ |
 | TC-NEW-PKU-091 | 管理员看到全园滞留名单 | P0 | Unit | ✅ |
 | TC-NEW-PKU-100 | 一键通知成功投递 | P0 | Unit | ✅ |
