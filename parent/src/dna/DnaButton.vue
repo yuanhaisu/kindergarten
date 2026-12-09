@@ -3,6 +3,11 @@
     class="dna-button"
     :class="['is-' + type, 'is-' + size, { 'is-block': block, 'is-disabled': disabled, 'is-pill': pill }]"
     :disabled="disabled"
+    :aria-label="ariaLabel"
+    :aria-haspopup="ariaHaspopup"
+    :aria-expanded="ariaExpanded"
+    :aria-controls="ariaControls"
+    :aria-pressed="ariaPressed"
     hover-class="none"
     @click="$emit('click', $event)"
   >
@@ -16,7 +21,12 @@ defineProps({
   size: { type: String, default: "md" },
   block: { type: Boolean, default: true },
   disabled: { type: Boolean, default: false },
-  pill: { type: Boolean, default: false }
+  pill: { type: Boolean, default: false },
+  ariaLabel: { type: String, default: undefined },
+  ariaHaspopup: { type: String, default: undefined },
+  ariaExpanded: { type: [String, Boolean], default: undefined },
+  ariaControls: { type: String, default: undefined },
+  ariaPressed: { type: [String, Boolean], default: undefined }
 })
 defineEmits(["click"])
 </script>

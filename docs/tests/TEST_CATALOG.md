@@ -102,6 +102,11 @@
 | TC-NEW-PKU-002 | 指定未审核通过者被拒 | P0 | Unit | ✅ |
 | TC-NEW-PKU-003 | 指定已撤销或已过期者被拒 | P0 | Unit | ✅ |
 | TC-NEW-PKU-004 | 重复指定覆盖旧值 | P0 | Unit | ✅ |
+| TC-NEW-PKU-005 | 已接走终态后拒绝指定，并与并发接走串行化 | P0 | Unit | ✅ |
+| TC-NEW-PKU-006 | 取码与并发换指定串行化，不残留旧接走人凭证 | P0 | Unit | ✅ |
+| TC-NEW-PKU-007 | 并发撤销授权后指定被拒，不写入失效指定 | P0 | Unit | ✅ |
+| TC-NEW-PKU-008 | 扫码等待锁期间旧码作废后锁内重读拒绝 | P0 | Unit | ✅ |
+| TC-NEW-PKU-009 | 手动接走作废 active 码，返园后不复活旧码 | P0 | Unit | ✅ |
 | TC-NEW-PKU-010 | 凭证携带接走人可读信息 | P0 | Unit / E2E | ✅ |
 | TC-NEW-PKU-011 | 生成时校验接走人资格 | P0 | Unit | ✅ |
 | TC-NEW-PKU-012 | 凭证不泄露可枚举学生标识 | P0 | Unit | ✅ |
@@ -110,6 +115,36 @@
 | TC-NEW-PKU-020 | 扫码成功并归因到接走人 | P0 | Unit / E2E | ✅ |
 | TC-NEW-PKU-021 | 接走人授权在凭证生成后被撤销 | P0 | Unit | ✅ |
 | TC-NEW-PKU-022 | 凭证已失效被拒 | P0 | Unit | ✅ |
+| TC-NEW-PKU-023 | 接走事务复用连接，单连接池不自死锁 | P0 | Unit | ✅ |
+| TC-NEW-PKU-024 | 取码与并发撤销授权串行化，不发 active 无效码 | P0 | Unit | ✅ |
+| TC-NEW-PKU-025 | 已加载页 overview 刷新失败显示整页重试 | P1 | Unit | ✅ |
+| TC-NEW-PKU-026 | 指定面板旧代际请求结束 loading 并可重试 | P1 | Unit | ✅ |
+| TC-NEW-PKU-027 | 正常送入空关系不展示“其他” | P1 | Unit | ✅ |
+| TC-NEW-PKU-028 | 多孩家庭有效当前孩子复核后正常返回 | P0 | Unit | ✅ |
+| TC-NEW-PKU-029 | 并发硬删旧指定后原子 upsert 不丢行 | P0 | Unit | ✅ |
+| TC-NEW-PKU-033 | 指定锁等待后按当前时间校验授权与业务日期 | P0 | Unit | ✅ |
+| TC-NEW-PKU-034 | overview 错误态关闭旧指定面板避免遮挡 | P1 | Unit | ✅ |
+| TC-NEW-PKU-035 | 接走锁等待后按当前时间拒绝过期授权/凭证 | P0 | Unit | ✅ |
+| TC-NEW-PKU-036 | 取码锁等待后按当前时间校验授权与凭证到期 | P0 | Unit | ✅ |
+| TC-NEW-PKU-037 | 同孩刷新旧指定快照不得覆盖新更换 | P1 | Unit | ✅ |
+| TC-NEW-PKU-038 | 扫码拒绝升级前遗留的旧指定人 active 码 | P0 | Unit | ✅ |
+| TC-NEW-PKU-039 | 指定行锁等待后重验授权与业务日期 | P0 | Unit | ✅ |
+| TC-NEW-PKU-044 | 扫码指定行锁等待后重验授权/凭证与业务日 | P0 | Unit | ✅ |
+| TC-NEW-PKU-045 | 指定提交期间刷新后重拉最新接走人 | P1 | Unit | ✅ |
+| TC-NEW-PKU-046 | 已接走刷新失败显示重试而非旧终态 | P1 | Unit | ✅ |
+| TC-NEW-PKU-047 | 管理页并行严格 403 清空旧孩数据 | P0 | Unit | ✅ |
+| TC-NEW-PKU-048 | 管理页今日未知状态显示错误与重试 | P1 | Unit | ✅ |
+| TC-NEW-PKU-049 | 指定预检 403/未知态进入错误重试 | P0 | Unit | ✅ |
+| TC-NEW-PKU-054 | designate 409 后显示已接走终态并隐藏 CTA | P0 | Unit | ✅ |
+| TC-NEW-PKU-055 | 指定 upsert 复活软删 designation 行 | P0 | Unit | ✅ |
+| TC-NEW-PKU-056 | 旧 today 响应不得覆盖指定预检终态 | P1 | Unit | ✅ |
+| TC-NEW-PKU-057 | designate 授权失效 40300 保留名单并显示失效 | P1 | Unit | ✅ |
+| TC-NEW-PKU-058 | 旧孩子指定错误不得清空新孩子数据 | P1 | Unit | ✅ |
+| TC-NEW-PKU-059 | 管理页写操作 403 复核访问并清理失效孩子 | P0 | Unit | ✅ |
+| TC-NEW-PKU-064 | 今日页指定 403 清理旧孩数据 | P0 | Unit | ✅ |
+| TC-NEW-PKU-065 | 今日页 designate 409 进入已接走终态 | P0 | Unit | ✅ |
+| TC-NEW-PKU-066 | clearStudentData 取消在途刷新避免骨架遮挡 | P1 | Unit | ✅ |
+| TC-NEW-PKU-043 | 返园后不复用早于手动接走的遗留 active 码 | P0 | Unit | ✅ |
 | TC-NEW-PKU-030 | 手动登记-从授权人列表选人 | P0 | Unit | ✅ |
 | TC-NEW-PKU-031 | 手动登记-标记为非授权或临时接送 | P0 | Unit | ✅ |
 | TC-NEW-PKU-032 | 例外不阻断登记 | P0 | Unit | ✅ |
@@ -126,9 +161,45 @@
 | TC-NEW-PKU-063 | 放学时刻按班级配置 | P0 | Unit | ✅ |
 | TC-NEW-PKU-070 | 送入不记录送托人 | P0 | Unit | ✅ |
 | TC-NEW-PKU-071 | 送入不要求理由 | P0 | Unit | ✅ |
+| TC-NEW-PKU-072 | 今日页指定抽屉严格 403 清空旧孩数据并关闭面板 | P0 | Unit | ✅ |
+| TC-NEW-PKU-073 | 今日页今日状态/指定独立重试忽略迟到旧响应 | P1 | Unit | ✅ |
+| TC-NEW-PKU-074 | 手动/扫码登记拒绝未知接送 type | P0 | Unit | ✅ |
+| TC-NEW-PKU-075 | designate 数据库异常映射 50000 而非 42200 | P1 | Unit | ✅ |
+| TC-NEW-PKU-076 | 班级放学时刻查询错误显式上抛 | P1 | Unit | ✅ |
+| TC-NEW-PKU-077 | 未知历史 direction 不得按在园继续取码/指定 | P0 | Unit | ✅ |
+| TC-NEW-PKU-078 | 扫码显式送入被拒且不作废凭证 | P0 | Unit | ✅ |
+| TC-NEW-PKU-079 | overview 在途切孩不得写回旧孩子 | P0 | Unit | ✅ |
 | TC-NEW-PKU-080 | 老师手动标记异常 | P0 | Unit | ✅ |
 | TC-NEW-PKU-081 | 老师手动取消异常 | P0 | Unit | ✅ |
 | TC-NEW-PKU-082 | 系统不自动置异常 | P0 | Unit | ✅ |
+| TC-NEW-PKU-083 | 管理页未知 state 不得借 designated 兼容字段放行 | P0 | Unit | ✅ |
+| TC-NEW-PKU-084 | 接送码刷新失败清空旧 active 码并进入错误态 | P0 | Unit | ✅ |
+| TC-NEW-PKU-085 | 并发删除授权人后编辑返回 404 | P1 | Unit | ✅ |
+| TC-NEW-PKU-086 | 日末发码窗口关闭不得签发已过期 active 码 | P0 | Unit | ✅ |
+| TC-NEW-PKU-087 | 管理页同孩刷新指定态期间隐藏指定 CTA | P1 | Unit | ✅ |
+| TC-NEW-PKU-088 | 二维码在途刷新返回前 onShow 不得覆盖新状态 | P0 | Unit | ✅ |
+| TC-NEW-PKU-089 | 教师侧未知历史 direction 不得按在园统计或继续写入 | P0 | Unit | ✅ |
+| TC-NEW-PKU-200 | 指定事务跨午夜重试新业务日 | P0 | Unit | ✅ |
+| TC-NEW-PKU-201 | 取码事务跨午夜重试新业务日 | P0 | Unit | ✅ |
+| TC-NEW-PKU-202 | 扫码接走跨午夜重试新业务日 | P0 | Unit | ✅ |
+| TC-NEW-PKU-203 | 删除授权人跨午夜按锁内业务日级联 | P0 | Unit | ✅ |
+| TC-NEW-PKU-204 | active 指定缺少人员或姓名时 fail-closed | P0 | Unit | ✅ |
+| TC-NEW-PKU-205 | 教师接送统计学生查询失败不得返回假成功 | P1 | Unit | ✅ |
+| TC-NEW-PKU-206 | 切孩 overview 在途时清空旧孩子抬头 | P1 | Unit | ✅ |
+| TC-NEW-PKU-207 | designate 409 后不保留矛盾 timeline | P1 | Unit | ✅ |
+| TC-NEW-PKU-208 | 二维码页卸载失效在途刷新 | P1 | Unit | ✅ |
+| TC-NEW-PKU-209 | 管理页切孩加载期间显示骨架而非空态 | P1 | Unit | ✅ |
+| TC-NEW-PKU-210 | 今日页分区 403 清错停止原生下拉刷新 | P1 | Unit | ✅ |
+| TC-NEW-PKU-211 | 并发编辑授权人响应返回锁内最新审核状态 | P1 | Unit | ✅ |
+| TC-NEW-PKU-212 | 成长请求切孩或代际变化不得导航旧孩子记录/弹旧错误 | P1 | Unit | ✅ |
+| TC-NEW-PKU-213 | 扫码 expire_at 等于当前时刻按已过期拒绝 | P0 | Unit | ✅ |
+| TC-NEW-PKU-214 | 并发实质编辑已审核通过后旧值回写仍重新触发审核 | P0 | Unit | ✅ |
+| TC-NEW-PKU-215 | 教师名单到园时间/授权人 Raw 查询失败必须上抛 | P1 | Unit | ✅ |
+| TC-NEW-PKU-216 | 管理员/教师审核按内容 CAS：同毫秒/大小写变化不得批准新快照，NULL 可选字段可审核 | P0 | Unit | ✅ |
+| TC-NEW-PKU-217 | 空更新编辑返回最新审核状态 | P1 | Unit | ✅ |
+| TC-NEW-PKU-218 | 指定成功同步服务端最新姓名到横幅与名单卡片 | P1 | Unit | ✅ |
+| TC-NEW-PKU-219 | 教师审核 CAS 冲突返回 PICKUP_AUTH_NOT_PENDING/40040 | P1 | Unit | ✅ |
+| TC-NEW-PKU-220 | 正常送入空接送人使用中性色不标危险异常 | P1 | Unit | ✅ |
 | TC-NEW-PKU-090 | 老师看到本班滞留名单 | P0 | Unit | ✅ |
 | TC-NEW-PKU-091 | 管理员看到全园滞留名单 | P0 | Unit | ✅ |
 | TC-NEW-PKU-100 | 一键通知成功投递 | P0 | Unit | ✅ |

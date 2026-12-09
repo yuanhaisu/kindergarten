@@ -2,9 +2,12 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -275,6 +278,7 @@ func TestCreatePickupRecord_ScanAttributesToPerson(t *testing.T) {
 	f := newPickupFixture(t, "00:00", testPickupClass) // 00:00 → 不判提前
 	authID := f.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
 	f.makeQR(t, authID, "QSCANOK001", endOfDay(), true)
+	require.NoError(t, f.svc.pickup.UpsertDailyDesignation(ctx(), testPickupKG, f.studentID, authID, time.Now()))
 
 	// 先送入，否则接走被「须先送入」拒
 	_, err := f.svc.CreatePickupRecord(ctx(), f.tc, TeacherPickupInput{StudentID: f.studentID, Type: 1}, domain.PickupMethodManual)
@@ -311,6 +315,7 @@ func TestCreatePickupRecord_ScanRejectedWhenAuthorizationRevoked(t *testing.T) {
 	f := newPickupFixture(t, "00:00", testPickupClass)
 	authID := f.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
 	f.makeQR(t, authID, "QSCANREV01", endOfDay(), true)
+	require.NoError(t, f.svc.pickup.UpsertDailyDesignation(ctx(), testPickupKG, f.studentID, authID, time.Now()))
 
 	_, err := f.svc.CreatePickupRecord(ctx(), f.tc, TeacherPickupInput{StudentID: f.studentID, Type: 1}, domain.PickupMethodManual)
 	require.NoError(t, err)
@@ -339,6 +344,40 @@ func TestCreatePickupRecord_ScanRejectedWhenCodeInvalid(t *testing.T) {
 
 	_, err = f.svc.CreatePickupRecord(ctx(), f.tc, TeacherPickupInput{QRCode: "QSCANEXP001"}, domain.PickupMethodScan)
 	assert.ErrorIs(t, err, ErrTeacherInvalidQRCode, "已过期的凭证必须被拒")
+}
+
+// TC-NEW-PKU-213 expire_at 等于扫码时刻时必须按已过期拒绝，且不得落接走记录或作废凭证。
+func TestCreatePickupRecord_ScanRejectedAtQRExpiry(t *testing.T) {
+	f := newPickupFixture(t, "00:00", testPickupClass)
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, shanghaiLoc())
+	authID := f.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	f.makeQR(t, authID, "QSCANEXPIRY", now, true)
+	require.NoError(t, repository.NewPickupRepo(f.svc.db).UpsertDailyDesignation(
+		ctx(), testPickupKG, f.studentID, authID, now,
+	))
+	require.NoError(t, f.svc.db.Create(&domain.PickupRecord{
+		KindergartenID: testPickupKG,
+		ClassID:        testPickupClass,
+		StudentID:      f.studentID,
+		Date:           now,
+		Type:           domain.PickupTypeDropOff,
+		Method:         domain.PickupMethodManual,
+		OperatorID:     testPickupOperatorID,
+		RecordedAt:     now.Add(-time.Minute),
+	}).Error)
+	f.svc.pickupClock = func() time.Time { return now }
+
+	_, err := f.svc.CreatePickupRecord(ctx(), f.tc, TeacherPickupInput{QRCode: "QSCANEXPIRY"}, domain.PickupMethodScan)
+	assert.ErrorIs(t, err, ErrTeacherInvalidQRCode, "expire_at 等于扫码时刻时必须按已过期拒绝")
+
+	var pickupCount int64
+	require.NoError(t, f.svc.db.Model(&domain.PickupRecord{}).
+		Where("student_id = ? AND type = ?", f.studentID, domain.PickupTypePickUp).
+		Count(&pickupCount).Error)
+	assert.Zero(t, pickupCount, "到期凭证被拒后不得产生接走记录")
+	qr, err := f.svc.pickup.FindActiveQRCodeByStudent(ctx(), f.studentID)
+	require.NoError(t, err)
+	require.NotNil(t, qr, "到期凭证被拒后不得作废凭证")
 }
 
 // ==================== 例外通道（3 场景）====================
@@ -434,6 +473,198 @@ func TestCreatePickupRecord_ManualOverrideRequiresName(t *testing.T) {
 		StudentID: f.studentID, Type: 2, IsAuthorizedOverride: true,
 	}, domain.PickupMethodManual)
 	assert.ErrorIs(t, err, ErrTeacherOverrideNameRequired, "例外必须填来接者姓名")
+}
+
+// TC-NEW-PKU-074 手动/扫码登记拒绝 1/2 以外的 type，避免污染托管状态机。
+func TestCreatePickupRecord_RejectsUnknownType(t *testing.T) {
+	f := newPickupFixture(t, "00:00", testPickupClass)
+
+	_, err := f.svc.CreatePickupRecord(ctx(), f.tc, TeacherPickupInput{
+		StudentID: f.studentID, Type: 3,
+	}, domain.PickupMethodManual)
+	assert.ErrorIs(t, err, ErrTeacherInvalidParams, "未知接送方向必须在写入前拒绝")
+
+	var count int64
+	require.NoError(t, f.svc.db.Model(&domain.PickupRecord{}).
+		Where("student_id = ?", f.studentID).Count(&count).Error)
+	assert.Zero(t, count, "非法 type 不得落库")
+}
+
+// TC-NEW-PKU-078 扫码只用于接走；显式 type=1 不得借用 QR 登记送入并保留凭证。
+func TestCreatePickupRecord_ScanRejectsDropOffType(t *testing.T) {
+	f := newPickupFixture(t, "00:00", testPickupClass)
+	authID := f.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	require.NoError(t, repository.NewPickupRepo(f.svc.db).UpsertDailyDesignation(
+		ctx(), testPickupKG, f.studentID, authID, time.Now(),
+	))
+	f.makeQR(t, authID, "QSCANTYPE001", endOfDay(), true)
+
+	_, err := f.svc.CreatePickupRecord(ctx(), f.tc, TeacherPickupInput{
+		Type: 1, Code: "QSCANTYPE001",
+	}, domain.PickupMethodScan)
+	assert.ErrorIs(t, err, ErrTeacherInvalidParams, "扫码显式送入必须被拒")
+
+	var count int64
+	require.NoError(t, f.svc.db.Model(&domain.PickupRecord{}).
+		Where("student_id = ?", f.studentID).Count(&count).Error)
+	assert.Zero(t, count, "被拒的扫码送入不得落库")
+	qr, err := f.svc.pickup.FindActiveQRCodeByStudent(ctx(), f.studentID)
+	require.NoError(t, err)
+	require.NotNil(t, qr, "被拒请求不得作废凭证")
+}
+
+// TC-NEW-PKU-089 教师侧读取到未知历史 direction 时必须报错，不得按在园统计或继续写入。
+func TestTeacherPickup_RejectsUnknownHistoricalDirection(t *testing.T) {
+	f := newPickupFixture(t, "00:00", testPickupClass)
+	authID := f.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	now := time.Now()
+	for i, typ := range []domain.PickupType{domain.PickupTypeDropOff, domain.PickupType(99), domain.PickupTypeDropOff} {
+		recordedAt := now.Add(time.Duration(i) * time.Minute)
+		require.NoError(t, f.svc.db.Create(&domain.PickupRecord{
+			KindergartenID: testPickupKG,
+			ClassID:        testPickupClass,
+			StudentID:      f.studentID,
+			Date:           now,
+			Type:           typ,
+			Method:         domain.PickupMethodManual,
+			OperatorID:     testPickupOperatorID,
+			RecordedAt:     recordedAt,
+		}).Error)
+	}
+
+	_, err := f.svc.PickupOverview(ctx(), f.tc)
+	assert.Error(t, err, "教师概览不得把未知 direction 计为在园")
+	_, err = f.svc.PickupStudents(ctx(), f.tc, "")
+	assert.Error(t, err, "教师名单不得把未知 direction 按在园展示")
+	_, err = f.svc.CreatePickupRecord(ctx(), f.tc, TeacherPickupInput{
+		StudentID: f.studentID, Type: 2, AuthorizationID: &authID,
+	}, domain.PickupMethodManual)
+	assert.Error(t, err, "未知历史 direction 存在时不得继续写入接送序列")
+
+	var count int64
+	require.NoError(t, f.svc.db.Model(&domain.PickupRecord{}).
+		Where("student_id = ?", f.studentID).Count(&count).Error)
+	assert.Equal(t, int64(3), count, "失败请求不得新增接送记录")
+}
+
+// TC-NEW-PKU-205 教师接送统计的学生查询失败必须上抛，不得返回假成功空班/零统计。
+func TestTeacherPickupStats_PropagateStudentQueryError(t *testing.T) {
+	newPickupFixture(t, "00:00", testPickupClass)
+	cfg, err := config.Load(filepath.Join("..", "..", "configs", "app.ini"))
+	require.NoError(t, err)
+	db, err := gorm.Open(mysql.Open(cfg.MySQL.DSN), &gorm.Config{
+		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
+	})
+	require.NoError(t, err)
+	queryErr := errors.New("student query failed")
+	require.NoError(t, db.Callback().Query().Before("gorm:query").Register("test:fail_student_query", func(tx *gorm.DB) {
+		if tx.Statement.Schema != nil && tx.Statement.Schema.Table == "students" {
+			_ = tx.AddError(queryErr)
+		}
+	}))
+
+	svc := NewTeacherPortalService(db, nil, repository.NewPickupRepo(db), nil, nil, nil, config.FaceConfig{})
+	tc := &TeacherPortalContext{KindergartenID: testPickupKG, ClassID: testPickupClass}
+	_, err = svc.PickupOverview(ctx(), tc)
+	assert.ErrorIs(t, err, queryErr, "概览不得把学生查询失败返回成空班统计")
+	_, err = svc.PickupStudents(ctx(), tc, "")
+	assert.ErrorIs(t, err, queryErr, "名单不得把学生查询失败返回成空列表")
+}
+
+// TC-NEW-PKU-215 教师名单的到园时间/授权人 Raw 查询失败必须上抛，不得返回假空值。
+func TestTeacherPickupStudents_PropagateRawQueryErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		sqlHit string
+	}{
+		{name: "arrive time", sqlHit: "min(recorded_at)"},
+		{name: "authorized persons", sqlHit: "group_concat"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			newPickupFixture(t, "00:00", testPickupClass)
+			cfg, err := config.Load(filepath.Join("..", "..", "configs", "app.ini"))
+			require.NoError(t, err)
+			db, err := gorm.Open(mysql.Open(cfg.MySQL.DSN), &gorm.Config{
+				Logger: gormlogger.Default.LogMode(gormlogger.Silent),
+			})
+			require.NoError(t, err)
+			queryErr := errors.New("pickup raw query failed")
+			require.NoError(t, db.Callback().Row().After("gorm:row").Register("test:fail_pickup_raw", func(tx *gorm.DB) {
+				if strings.Contains(strings.ToLower(tx.Statement.SQL.String()), tc.sqlHit) {
+					_ = tx.AddError(queryErr)
+				}
+			}))
+
+			svc := NewTeacherPortalService(db, nil, repository.NewPickupRepo(db), nil, nil, nil, config.FaceConfig{})
+			teacherCtx := &TeacherPortalContext{KindergartenID: testPickupKG, ClassID: testPickupClass}
+			_, err = svc.PickupStudents(ctx(), teacherCtx, "")
+			assert.ErrorIs(t, err, queryErr, "Raw 查询失败不得被忽略")
+		})
+	}
+}
+
+func TestPickupScan_RetriesNewBusinessDayAfterMidnight(t *testing.T) {
+	f := newPickupFixture(t, "00:00", testPickupClass)
+	authID := f.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	loc := shanghaiLoc()
+	yesterday := time.Date(2026, 12, 8, 23, 59, 59, 0, loc)
+	today := time.Date(2026, 12, 9, 0, 0, 1, 0, loc)
+	require.NoError(t, repository.NewPickupRepo(f.svc.db).UpsertDailyDesignation(
+		ctx(), testPickupKG, f.studentID, authID, yesterday,
+	))
+	f.makeQR(t, authID, "QSCANMIDNIGHT", time.Date(2026, 12, 9, 23, 59, 59, 0, loc), true)
+	require.NoError(t, f.svc.db.Create(&domain.PickupDailyDesignation{
+		KindergartenID: testPickupKG, StudentID: f.studentID, AuthorizationID: authID, Date: today,
+	}).Error)
+	require.NoError(t, f.svc.db.Create(&domain.PickupRecord{
+		KindergartenID: testPickupKG, ClassID: testPickupClass, StudentID: f.studentID,
+		Date: today, Type: domain.PickupTypeDropOff, Method: domain.PickupMethodManual,
+		OperatorID: testPickupOperatorID, RecordedAt: today,
+	}).Error)
+
+	var clock atomic.Value
+	clock.Store(yesterday)
+	f.svc.pickupClock = func() time.Time { return clock.Load().(time.Time) }
+
+	tx := f.svc.db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { _ = tx.Rollback().Error })
+	require.NoError(t, tx.Exec("SELECT id FROM pickup_daily_designations WHERE student_id = ? AND date = ? FOR UPDATE",
+		f.studentID, yesterday.Format("2006-01-02")).Error)
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.svc.CreatePickupRecord(ctx(), f.tc, TeacherPickupInput{
+			Type: 0, Code: "QSCANMIDNIGHT",
+		}, domain.PickupMethodScan)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("扫码应在昨日指定行锁释放前等待，却提前返回: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+
+	clock.Store(today)
+	require.NoError(t, tx.Commit().Error)
+	require.NoError(t, <-done)
+
+	last, err := f.svc.pickup.FindLastRecordOfDay(ctx(), f.studentID, today)
+	require.NoError(t, err)
+	require.NotNil(t, last)
+	assert.Equal(t, domain.PickupTypePickUp, last.Type)
+	assert.Equal(t, today.Format("2006-01-02"), last.Date.Format("2006-01-02"), "跨午夜扫码必须落新业务日")
+}
+
+// TC-NEW-PKU-076 班级放学时刻查询失败必须上抛，不得静默回退 16:00。
+func TestClassPickupDeadlineWithDB_PropagatesQueryError(t *testing.T) {
+	f := newPickupFixture(t, "23:59", testPickupClass)
+	tx := f.svc.db.Begin()
+	require.NoError(t, tx.Error)
+	require.NoError(t, tx.Rollback().Error)
+
+	_, err := classPickupDeadlineWithDB(tx, testPickupClass)
+	assert.Error(t, err, "事务已回滚时查询错误必须显式返回")
 }
 
 // ==================== 交替序列（3 场景）====================

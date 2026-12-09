@@ -10,7 +10,7 @@
     }
   },
   "support": {
-    "sha256": "95b549cbc40e58fdf9bbc32bd45addfddb329ab628d181989b23e3a800b7b781",
+    "sha256": "2d7684bd5c0789388b00c8fe5bbad74752f39d0dbad54da3efb64c77424e1baf",
     "files": 71
   },
   "pages": {
@@ -279,10 +279,10 @@
       "wave": 1,
       "status": "accepted",
       "designSha": "363eab13c217faed32723f643babbdc8f85d78f9c955afc7e0acd21046ef5c04",
-      "codeSha256": "3b0d2f989cf24c81e46beb708d5fd68f0f1534fccdbfe528c6d308d54e1b188c",
-      "depsSha": "a162ef8f515fcb630cf32a36aeb69787b6c6041ef8213251c6e6b0087e02ca57",
-      "reviewedAt": "2026-12-06",
-      "reason": "Head 1a5e44da；Wave 1 五页真实点击验收 PASS（final-acceptance-delta），CI 11/11，代码复审 0 findings。"
+      "codeSha256": "34beded1a6302839e23c9ad59092e1a3a4cb26027b34a715ef286cc9fbcce74c",
+      "depsSha": "e9aa8548812641bd5c590ac8f57a3f7b042e3093593b47e81c6bfb1e61e1069b",
+      "reviewedAt": "2026-12-09",
+      "reason": "PR #288 P1/P2: lock-based review reset and growth lifecycle invalidation"
     },
     "18-pickup-qrcode": {
       "slug": "18-pickup-qrcode",
@@ -292,12 +292,12 @@
       "tab": false,
       "designState": null,
       "wave": null,
-      "status": "pending",
+      "status": "accepted",
       "designSha": "1e5cb1e468926a52bd4600b25c95a319d3df6ac771f05396e99a90e81c4dacf8",
-      "codeSha256": null,
-      "depsSha": null,
-      "reviewedAt": null,
-      "reason": ""
+      "codeSha256": "0d25631a1568c1ccedfc95c0aaba494f5664f4fcda43b1efc080bbaf0cab7ce7",
+      "depsSha": "a2e383e241c5ce719deec8cd0a841e8a551766de7d89da727d5fe8d6c607f97b",
+      "reviewedAt": "2026-12-08",
+      "reason": "PR #288 review fix: invalidate requests on hide/unload"
     },
     "19-pickup-authorized": {
       "slug": "19-pickup-authorized",

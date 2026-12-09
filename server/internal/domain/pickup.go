@@ -1,6 +1,11 @@
 package domain
 
-import "time"
+import (
+	"errors"
+	"time"
+)
+
+var ErrInvalidPickupType = errors.New("invalid pickup record type")
 
 type PickupType int8
 
@@ -8,6 +13,10 @@ const (
 	PickupTypeDropOff PickupType = 1
 	PickupTypePickUp  PickupType = 2
 )
+
+func (t PickupType) Valid() bool {
+	return t == PickupTypeDropOff || t == PickupTypePickUp
+}
 
 type PickupMethod int8
 
@@ -19,7 +28,7 @@ const (
 // PickupReviewStatus 授权接送人的园所审核状态。
 //
 // 与 PickupAuthorization.Status（1 有效 / 0 已撤销）是两套独立状态：
-// 审核通过不代表未过期。统一的「有效授权人」口径由 service.authorizationValid 定义 ——
+// 审核通过不代表未过期。统一的「有效授权人」口径由 PickupAuthorization.ValidAt 定义 ——
 // status=1 && review_status=1 && (expire_at 为空或未过期)。
 type PickupReviewStatus int8
 
@@ -105,6 +114,14 @@ type PickupAuthorization struct {
 }
 
 func (PickupAuthorization) TableName() string { return "pickup_authorizations" }
+
+// ValidAt 判断授权在给定时刻是否仍可接送。锁等待后的业务校验必须使用拿锁时间调用。
+func (a *PickupAuthorization) ValidAt(now time.Time) bool {
+	return a != nil &&
+		a.Status == 1 &&
+		a.ReviewStatus == 1 &&
+		(a.ExpireAt == nil || !a.ExpireAt.Before(now))
+}
 
 // PickupQRCode 接送二维码
 //

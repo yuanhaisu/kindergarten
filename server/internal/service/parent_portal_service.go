@@ -28,6 +28,10 @@ var (
 	ErrParentNotFound      = errors.New("PARENT_NOT_FOUND")
 	ErrParentInvalidParams = errors.New("PARENT_INVALID_PARAMS")
 	ErrParentForbidden     = errors.New("PARENT_FORBIDDEN")
+	// ErrParentPickupCompleted 表示当日已接走，终态后不得再更改今日接走人。
+	ErrParentPickupCompleted = errors.New("PARENT_PICKUP_COMPLETED")
+	// ErrParentPickupCodeClosed 表示当日发码窗口已结束，不能签发已过期的 active 凭证。
+	ErrParentPickupCodeClosed = errors.New("PARENT_PICKUP_CODE_CLOSED")
 	// BindStudent 需要区分「学号不存在」与「已绑定」：前者让家长换码，后者换码也没用。
 	ErrParentStudentNotFound     = errors.New("PARENT_STUDENT_NOT_FOUND")
 	ErrParentStudentAlreadyBound = errors.New("PARENT_STUDENT_ALREADY_BOUND")
@@ -70,6 +74,8 @@ type ParentPortalService struct {
 	points *repository.PointRepo
 	// taskClock 只用于任务读侧，便于验证业务日期与 RR 首个一致性读的边界。
 	taskClock func() time.Time
+	// pickupClock 用于接送业务日与锁内时间重验，便于确定性覆盖跨午夜。
+	pickupClock func() time.Time
 }
 
 func NewParentPortalService(
@@ -82,7 +88,7 @@ func NewParentPortalService(
 	calendar *repository.CalendarRepo,
 	notice *repository.NoticeRepo,
 ) *ParentPortalService {
-	return &ParentPortalService{db: db, parents: parents, roles: roles, students: students, classes: classes, pickup: pickup, calendar: calendar, notice: notice, leave: repository.NewLeaveRepo(db), points: repository.NewPointRepo(db), taskClock: time.Now}
+	return &ParentPortalService{db: db, parents: parents, roles: roles, students: students, classes: classes, pickup: pickup, calendar: calendar, notice: notice, leave: repository.NewLeaveRepo(db), points: repository.NewPointRepo(db), taskClock: time.Now, pickupClock: time.Now}
 }
 
 func (s *ParentPortalService) ResolveContext(ctx context.Context, userID, kindergartenID uint64, studentID *uint64) (*ParentPortalContext, error) {
@@ -649,10 +655,15 @@ func (s *ParentPortalService) TodayPickupStatus(ctx context.Context, pc *ParentP
 	if pc.CurrentStudent == nil {
 		return nil, ErrParentInvalidParams
 	}
-	now := time.Now()
+	now := s.pickupClock()
 	rows, err := s.pickup.ListRecordsByStudentOnDate(ctx, pc.CurrentStudent.ID, now)
 	if err != nil {
 		return nil, err
+	}
+	for i := range rows {
+		if !rows[i].Type.Valid() {
+			return nil, domain.ErrInvalidPickupType
+		}
 	}
 
 	state := "not_arrived"
@@ -1014,19 +1025,15 @@ func (s *ParentPortalService) UpdateAuthorizedPerson(ctx context.Context, pc *Pa
 
 	now := time.Now()
 	updates := make(map[string]interface{})
-	substantive := false
 	if req.Name != "" {
 		updates["name"] = req.Name
-		substantive = substantive || req.Name != existing.Name
 	}
 	if req.Phone != "" {
 		updates["phone"] = req.Phone
-		substantive = substantive || req.Phone != existing.Phone
 	}
 	if req.Avatar != "" {
 		avatar := oss.NormalizeRef(req.Avatar)
 		updates["avatar"] = avatar
-		substantive = substantive || avatar != existing.Avatar
 	}
 	if req.Relation != "" {
 		relation, ok := normalizePickupRelation(req.Relation)
@@ -1034,7 +1041,6 @@ func (s *ParentPortalService) UpdateAuthorizedPerson(ctx context.Context, pc *Pa
 			return nil, ErrParentInvalidParams
 		}
 		updates["relation"] = relation
-		substantive = substantive || relation != existing.Relation
 	}
 	if req.ExpireAt != "" {
 		t, err := time.Parse(time.RFC3339, req.ExpireAt)
@@ -1042,7 +1048,6 @@ func (s *ParentPortalService) UpdateAuthorizedPerson(ctx context.Context, pc *Pa
 			return nil, ErrParentInvalidParams
 		}
 		updates["expire_at"] = t
-		substantive = substantive || existing.ExpireAt == nil || !t.Equal(*existing.ExpireAt)
 	}
 	if req.AuthType != "" {
 		updates["auth_type"] = req.AuthType
@@ -1063,42 +1068,37 @@ func (s *ParentPortalService) UpdateAuthorizedPerson(ctx context.Context, pc *Pa
 		updates["notify_on_pickup"] = *req.NotifyOnPickup
 	}
 
-	if substantive {
-		updates["review_status"] = int8(domain.PickupReviewPending)
-		updates["audited_at"] = nil
-		updates["audit_remark"] = ""
-	}
-
 	if len(updates) == 0 {
+		latest, err := s.pickup.FindAuthorizationByStudent(ctx, pc.CurrentStudent.ID, authID)
+		if err != nil {
+			return nil, err
+		}
+		if latest == nil {
+			return nil, ErrParentNotFound
+		}
 		return map[string]any{
 			"id":                  authID,
 			"updated_at":          now.UTC().Format(time.RFC3339),
-			"review_status":       existing.ReviewStatus,
-			"review_status_label": pickupReviewStatusLabel(existing.ReviewStatus),
+			"review_status":       latest.ReviewStatus,
+			"review_status_label": pickupReviewStatusLabel(latest.ReviewStatus),
 		}, nil
 	}
 	updates["updated_at"] = now
 
-	// 编辑后若不再有效，且其恰是今日指定人 → 同事务清指定 + 失效码。
-	next := *existing
-	if v, ok := updates["review_status"].(int8); ok {
-		next.ReviewStatus = v
-	}
-	if v, ok := updates["expire_at"].(time.Time); ok {
-		next.ExpireAt = &v
-	}
-	cascade := !authorizationValid(&next, now)
-
-	if err := s.pickup.UpdateAuthorizationFieldsCascade(
-		ctx, pc.CurrentStudent.ID, authID, updates, now, cascade); err != nil {
+	updated, err := s.pickup.UpdateAuthorizationFieldsCascade(
+		ctx, pc.CurrentStudent.ID, authID, updates, time.Now)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrParentNotFound
+		}
 		return nil, err
 	}
 
 	return map[string]any{
 		"id":                  authID,
 		"updated_at":          now.UTC().Format(time.RFC3339),
-		"review_status":       next.ReviewStatus,
-		"review_status_label": pickupReviewStatusLabel(next.ReviewStatus),
+		"review_status":       updated.ReviewStatus,
+		"review_status_label": pickupReviewStatusLabel(updated.ReviewStatus),
 	}, nil
 }
 
@@ -1110,7 +1110,7 @@ func (s *ParentPortalService) DeleteAuthorizedPerson(ctx context.Context, pc *Pa
 	if pc.CurrentStudent == nil {
 		return ErrParentInvalidParams
 	}
-	deleted, err := s.pickup.DeleteAuthorizationCascade(ctx, pc.CurrentStudent.ID, authID, time.Now())
+	deleted, err := s.pickup.DeleteAuthorizationCascade(ctx, pc.CurrentStudent.ID, authID, time.Now)
 	if err != nil {
 		return err
 	}
@@ -1132,6 +1132,7 @@ type DesignatePickupInput struct {
 // 指定结果覆盖该孩当日此前的指定，并使该孩当日已生成的接送凭证全部失效
 // （旧凭证绑的是前任接走人，换人即作废）。
 // 被指定人必须是该孩已审核通过且有效（未撤销、未过期）的授权接送人（I1）。
+// 当日已接走时拒绝修改，避免迟到页面覆盖终态后的托管证据。
 //
 // 与凭证分离的原因见 domain.PickupDailyDesignation 注释：
 // 码一次性易失，指定须独立存续，才能回答「原计划谁来接」。
@@ -1143,30 +1144,19 @@ func (s *ParentPortalService) DesignatePickupPerson(ctx context.Context, pc *Par
 		return nil, ErrParentInvalidParams
 	}
 
-	// 归属校验：该授权人必须属于当前学生
-	auth, err := s.pickup.FindAuthorizationByStudent(ctx, pc.CurrentStudent.ID, req.AuthorizationID)
+	// 授权归属/有效性、终态校验、指定写入与旧凭证作废必须位于同一串行化边界。
+	// 仓库在锁内重读授权，避免并发撤销后仍使用事务外快照成功落库。
+	auth, completed, err := s.pickup.DesignateDailyUnlessPickedUp(
+		ctx, pc.KindergartenID, pc.CurrentStudent.ID, req.AuthorizationID, s.pickupClock,
+	)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrParentForbidden
+	}
 	if err != nil {
 		return nil, err
 	}
-	if auth == nil {
-		return nil, ErrParentForbidden
-	}
-
-	// I1：被指定人须在有效授权集合内
-	if !authorizationValid(auth, time.Now()) {
-		return nil, ErrParentForbidden
-	}
-
-	// 覆盖式指定
-	if err := s.pickup.UpsertDailyDesignation(
-		ctx, pc.KindergartenID, pc.CurrentStudent.ID, req.AuthorizationID, time.Now(),
-	); err != nil {
-		return nil, err
-	}
-
-	// 换人即作废当日全部旧凭证
-	if err := s.pickup.DeactivateStudentQRCodes(ctx, pc.CurrentStudent.ID); err != nil {
-		return nil, err
+	if completed {
+		return nil, ErrParentPickupCompleted
 	}
 
 	return map[string]any{
@@ -1202,6 +1192,11 @@ func pickupQRStateResponse(state string, student map[string]any) map[string]any 
 	}
 }
 
+func pickupCodeDayEnd(now time.Time) (time.Time, bool) {
+	dayEnd := time.Date(now.Year(), now.Month(), now.Day(), 23, 59, 59, 0, now.Location())
+	return dayEnd, dayEnd.After(now)
+}
+
 // GetQRCode 家长获取接送二维码（绑「学生 + 今日接走人」）。
 //
 // 统一返回 200 + state（not_designated / auth_invalid / active / verified），
@@ -1212,79 +1207,155 @@ func (s *ParentPortalService) GetQRCode(ctx context.Context, pc *ParentPortalCon
 		return nil, ErrParentInvalidParams
 	}
 
-	now := time.Now()
+	now := s.pickupClock()
 	student := map[string]any{
 		"id":    pc.CurrentStudent.ID,
 		"name":  pc.CurrentStudent.Name,
 		"photo": pc.CurrentStudent.Avatar, // Student 域无独立 photo 字段，复用 avatar
 	}
 
-	// 已核验：当日最后一条记录为接走 → 不再发新码
-	last, err := s.pickup.FindLastRecordOfDay(ctx, pc.CurrentStudent.ID, now)
-	if err != nil {
-		return nil, err
-	}
-	if last != nil && last.Type == domain.PickupTypePickUp {
-		return pickupQRStateResponse("verified", student), nil
-	}
+	var resp map[string]any
+	retryDay := errors.New("pickup qr day changed")
+	// 取码与指定共用学生行锁：锁内重读终态、指定和有效凭证，避免重新指定后
+	// 仍生成绑定旧接走人的 active 凭证。授权锁等待跨午夜时重试新业务日。
+	for attempt := 0; attempt < 2; attempt++ {
+		err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			var lockedStudent domain.Student
+			if err := tx.Select("id").
+				Clauses(clause.Locking{Strength: "UPDATE"}).
+				Where("id = ?", pc.CurrentStudent.ID).
+				First(&lockedStudent).Error; err != nil {
+				return err
+			}
+			now = s.pickupClock()
 
-	// 未指定今日接走人
-	desig, err := s.pickup.FindDailyDesignation(ctx, pc.CurrentStudent.ID, now)
-	if err != nil {
-		return nil, err
-	}
-	if desig == nil {
-		return pickupQRStateResponse("not_designated", student), nil
-	}
+			// 已核验：当日最后一条记录为接走 → 不再发新码。必须先校验当日全部记录，
+			// 否则 [送入, 未知, 送入] 会被最后一条合法送入掩盖。
+			var records []domain.PickupRecord
+			err := tx.Where("student_id = ? AND date = ? AND deleted_at IS NULL",
+				pc.CurrentStudent.ID, now.Format("2006-01-02")).
+				Order("recorded_at DESC, id DESC").
+				Find(&records).Error
+			if err != nil {
+				return err
+			}
+			for i := range records {
+				if !records[i].Type.Valid() {
+					return domain.ErrInvalidPickupType
+				}
+			}
+			if len(records) > 0 && records[0].Type == domain.PickupTypePickUp {
+				resp = pickupQRStateResponse("verified", student)
+				return nil
+			}
 
-	// 指定人已不在有效授权集合内（I1 二次校验）
-	auth, err := s.pickup.FindAuthorizationByStudent(ctx, pc.CurrentStudent.ID, desig.AuthorizationID)
-	if err != nil {
-		return nil, err
-	}
-	if auth == nil || !authorizationValid(auth, now) {
-		return pickupQRStateResponse("auth_invalid", student), nil
-	}
+			// 未指定今日接走人
+			var desig domain.PickupDailyDesignation
+			err = tx.Where("student_id = ? AND date = ?", pc.CurrentStudent.ID, now.Format("2006-01-02")).
+				First(&desig).Error
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				resp = pickupQRStateResponse("not_designated", student)
+				return nil
+			}
+			if err != nil {
+				return err
+			}
 
-	person := map[string]any{
-		"name":     auth.Name,
-		"relation": auth.Relation,
-		"photo":    auth.Avatar,
-	}
+			// 指定人必须锁内重读：普通 Preload 快照可能跨越并发撤销，随后新建 active 无效码。
+			var auth domain.PickupAuthorization
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+				Where("id = ? AND student_id = ? AND deleted_at IS NULL", desig.AuthorizationID, pc.CurrentStudent.ID).
+				First(&auth).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					resp = pickupQRStateResponse("auth_invalid", student)
+					return nil
+				}
+				return err
+			}
 
-	// 已有有效凭证且仍绑定同一接走人 → 直接复用
-	if qr, err := s.pickup.FindActiveQRCodeByStudent(ctx, pc.CurrentStudent.ID); err != nil {
-		return nil, err
-	} else if qr != nil && qr.ExpireAt.After(now) && qr.AuthorizationID == desig.AuthorizationID {
-		resp := pickupQRStateResponse("active", student)
-		resp["qr_code"] = qr.Code
-		resp["person"] = person
-		resp["expire_at"] = qr.ExpireAt.UTC().Format(time.RFC3339)
+			// 授权行锁等待可能跨越到期或午夜；按拿锁后的当前时间重验，跨日则重试业务日。
+			lockedAt := s.pickupClock()
+			if lockedAt.Format("2006-01-02") != now.Format("2006-01-02") {
+				return retryDay
+			}
+			now = lockedAt
+
+			// 指定人已不在有效授权集合内（I1 二次校验）
+			if !authorizationValid(&auth, now) {
+				resp = pickupQRStateResponse("auth_invalid", student)
+				return nil
+			}
+
+			person := map[string]any{
+				"name":     auth.Name,
+				"relation": auth.Relation,
+				"photo":    auth.Avatar,
+			}
+
+			// 已有有效凭证且仍绑定同一接走人 → 直接复用
+			var qr domain.PickupQRCode
+			err = tx.Where("student_id = ? AND is_active = ?", pc.CurrentStudent.ID, true).
+				Order("id DESC").
+				First(&qr).Error
+			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+				return err
+			}
+			var lastPickup domain.PickupRecord
+			pickupErr := tx.Where("student_id = ? AND date = ? AND type = ? AND deleted_at IS NULL",
+				pc.CurrentStudent.ID, now.Format("2006-01-02"), domain.PickupTypePickUp).
+				Order("recorded_at DESC, id DESC").
+				First(&lastPickup).Error
+			if pickupErr != nil && !errors.Is(pickupErr, gorm.ErrRecordNotFound) {
+				return pickupErr
+			}
+			if err == nil && qr.ExpireAt.After(now) && qr.AuthorizationID == desig.AuthorizationID &&
+				(errors.Is(pickupErr, gorm.ErrRecordNotFound) || qr.CreatedAt.After(lastPickup.RecordedAt)) {
+				resp = pickupQRStateResponse("active", student)
+				resp["qr_code"] = qr.Code
+				resp["person"] = person
+				resp["expire_at"] = qr.ExpireAt.UTC().Format(time.RFC3339)
+				return nil
+			}
+
+			dayEnd, canIssue := pickupCodeDayEnd(now)
+			if !canIssue {
+				return ErrParentPickupCodeClosed
+			}
+
+			// 失效旧码后生成新码（绑指定的接走人）
+			if err := tx.Model(&domain.PickupQRCode{}).
+				Where("student_id = ? AND is_active = ?", pc.CurrentStudent.ID, true).
+				Update("is_active", false).Error; err != nil {
+				return err
+			}
+
+			newQR := &domain.PickupQRCode{
+				StudentID:       pc.CurrentStudent.ID,
+				AuthorizationID: desig.AuthorizationID,
+				Code:            generateQRCodeToken(),
+				ExpireAt:        dayEnd,
+				IsActive:        true,
+			}
+			if err := tx.Select("StudentID", "AuthorizationID", "Code", "ExpireAt", "IsActive").
+				Create(newQR).Error; err != nil {
+				return err
+			}
+
+			resp = pickupQRStateResponse("active", student)
+			resp["qr_code"] = newQR.Code
+			resp["person"] = person
+			resp["expire_at"] = newQR.ExpireAt.UTC().Format(time.RFC3339)
+			return nil
+		})
+		if errors.Is(err, retryDay) && attempt == 0 {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
 		return resp, nil
 	}
-
-	// 失效旧码后生成新码（绑指定的接走人）
-	if err := s.pickup.DeactivateStudentQRCodes(ctx, pc.CurrentStudent.ID); err != nil {
-		return nil, err
-	}
-
-	dayEnd := time.Date(now.Year(), now.Month(), now.Day(), 23, 59, 59, 0, now.Location())
-	newQR := &domain.PickupQRCode{
-		StudentID:       pc.CurrentStudent.ID,
-		AuthorizationID: desig.AuthorizationID,
-		Code:            generateQRCodeToken(),
-		ExpireAt:        dayEnd,
-		IsActive:        true,
-	}
-	if err := s.pickup.CreateQRCode(ctx, newQR); err != nil {
-		return nil, err
-	}
-
-	resp := pickupQRStateResponse("active", student)
-	resp["qr_code"] = newQR.Code
-	resp["person"] = person
-	resp["expire_at"] = newQR.ExpireAt.UTC().Format(time.RFC3339)
-	return resp, nil
+	return nil, errors.New("pickup qr retry exhausted")
 }
 
 // generateQRCodeToken 生成接送二维码 token。

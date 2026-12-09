@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "cd9e79b708da13d591fab22203066a5cae6f459f2af1b93209dd3203b97a6d6a",
-  "supportReviewedAt": "2026-12-07",
-  "supportReason": "PR #287 r5: bindError 40300 mapping and home recovery reviewed; supervisor runtime PASS",
+  "supportHash": "ab7955fc650f4e7a6465e6e264f1482a01440a5b10f39114e2c41d11ce06534a",
+  "supportReviewedAt": "2026-12-09",
+  "supportReason": "PR #288 P2: growth feed silent option",
   "pages": {
     "parent/30-kindergartens": {
       "source": "parent/src/pages/kindergartens/index.vue",

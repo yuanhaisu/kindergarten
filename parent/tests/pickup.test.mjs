@@ -15,6 +15,7 @@ import {
   pickupStateLabel,
   pickupStateTone
 } from "../src/utils/pickup.mjs"
+import { groupPickupHistory } from "../src/utils/pickupHistory.mjs"
 
 const NOW = Date.parse("2026-12-02T10:00:00+08:00")
 
@@ -35,6 +36,30 @@ test("未接走时按今日指定状态决定能否出示", () => {
   assert.equal(pickupCodePhase({ todayState: "in_park", designationState: "active" }), "ready")
   assert.equal(pickupCodePhase({ todayState: "not_arrived", designationState: "none" }), "empty")
   assert.equal(pickupCodePhase({ todayState: "in_park", designationState: "auth_invalid" }), "empty")
+})
+
+test("接送历史按日期分组并按当天时间排序，保留关系与异常标记", () => {
+  const groups = groupPickupHistory([
+    { id: 2, date: "2026-12-04", type: 2, type_label: "接走", recorded_at: "2026-12-04T09:12:00+08:00", pickup_name: "王磊", pickup_relation: "father", is_abnormal: false },
+    { id: 1, date: "2026-12-04", type: 1, type_label: "送入", recorded_at: "2026-12-04T07:52:00+08:00", pickup_name: "妈妈", pickup_relation: "mother", is_abnormal: true },
+    { id: 3, date: "2026-12-03", type: 2, recorded_at: "2026-12-03T17:12:00+08:00", pickup_name: "王磊", pickup_relation: "father", is_abnormal: false }
+  ])
+
+  assert.equal(groups.length, 2)
+  assert.deepEqual(groups[0].rows.map((row) => row.id), [1, 2])
+  assert.equal(groups[0].rows[0].relation, "妈妈")
+  assert.equal(groups[0].rows[0].abnormal, true)
+  assert.equal(groups[1].rows[0].typeLabel, "接走")
+  assert.equal(groups[1].rows[0].isOut, true)
+})
+
+test("正常送入未记录关系时不展示“其他”", () => {
+  const groups = groupPickupHistory([
+    { id: 1, date: "2026-12-04", type: 1, type_label: "送入", recorded_at: "2026-12-04T07:52:00+08:00", pickup_name: "", pickup_relation: "", is_abnormal: false }
+  ])
+
+  assert.equal(groups[0].rows[0].name, "")
+  assert.equal(groups[0].rows[0].relation, "")
 })
 
 test("在园时长格式与空值", () => {

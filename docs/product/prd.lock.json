@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-07",
+  "generatedAt": "2026-12-09",
   "baseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd"
@@ -602,10 +602,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-17-pickup.md",
-        "hash": "06434c7ed971cb7ae8161d5d1dc24a98f1358b5fd5181df6879777dc7f3aed78"
+        "hash": "29d2fef875884d5ceffaa63363034fa58fd8d4c853a58cef7097a383fa825e52"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "ed11df43849cd3da9d93a49a656d6dfcee3054ab577d6f86bdc20a68aae36b71"
+        "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
       },
       "states": [
         "default",
@@ -615,8 +615,8 @@
         "undesignated",
         "no-auth"
       ],
-      "reviewedAt": "2026-12-05",
-      "reason": "Head 1a5e44da；parent/17-pickup PRD 行为真实点击验收 PASS。"
+      "reviewedAt": "2026-12-09",
+      "reason": "PR #288 P1/P2: growth hide/unload invalidation"
     },
     "parent/18-pickup-qrcode": {
       "scope": "v1",
@@ -632,16 +632,16 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-18-pickup-qrcode.md",
-        "hash": "fe9044e673f5a9c0cb22e1692d94833df221ad471183f4c9f7c001022a7cd0ae"
+        "hash": "08c1aaaf4ba4a5bd007d30abc849174bcf647eed95e9796b0e7719c8fa1b9efc"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "ed11df43849cd3da9d93a49a656d6dfcee3054ab577d6f86bdc20a68aae36b71"
+        "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
       },
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-12-02",
-      "reason": "PR #274 review：补 photo 裸 key 回退说明"
+      "reviewedAt": "2026-12-08",
+      "reason": "PR #288 review fix: invalidate QR requests on hide/unload"
     },
     "parent/19-pickup-authorized": {
       "scope": "v1",
@@ -657,10 +657,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-19-pickup-authorized.md",
-        "hash": "e54149186ee6da690e7832a19485fe11d6b864f8abc90d4e8c775cb084249cd3"
+        "hash": "00d2b45148d57b22ae68531d765108b93791183ff92854b192da0760a5436c78"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "ed11df43849cd3da9d93a49a656d6dfcee3054ab577d6f86bdc20a68aae36b71"
+        "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
       },
       "states": [
         "default",
@@ -670,8 +670,8 @@
         "detail-rejected",
         "history"
       ],
-      "reviewedAt": "2026-12-02",
-      "reason": "w3-2 落地：全量列表、详情、编辑/删除/重新提交；历史 tab 标记后续切片"
+      "reviewedAt": "2026-12-09",
+      "reason": "PR #288 P2: teacher audit error mapping and neutral drop-off history"
     },
     "parent/20-pickup-authorized-create": {
       "scope": "v1",
@@ -690,14 +690,14 @@
         "hash": "55e18d6452dc74a45a0c75dc76a85a3cecd748a2c7f9c34a1478464a7e2ba897"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "ed11df43849cd3da9d93a49a656d6dfcee3054ab577d6f86bdc20a68aae36b71"
+        "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
       },
       "states": [
         "default",
         "edit"
       ],
-      "reviewedAt": "2026-12-02",
-      "reason": "PR #274 review：授权范围默认值改为 2 开 3 关，与后端/DNA 对齐"
+      "reviewedAt": "2026-12-08",
+      "reason": "PR #288 review fix: shared pickup contract day-end 409 semantics"
     },
     "parent/08-leave-index": {
       "scope": "v1",

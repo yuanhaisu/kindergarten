@@ -1,10 +1,11 @@
 import { requestWithAuth } from "@/api/http"
 
-export function fetchGrowthFeed(params = {}) {
+export function fetchGrowthFeed(params = {}, options = {}) {
   return requestWithAuth({
     url: "/parent/growth/feed",
     method: "GET",
-    data: params
+    data: params,
+    silent: Boolean(options.silent)
   })
 }
 

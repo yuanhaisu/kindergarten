@@ -6,7 +6,8 @@
  * - GET /parent/pickup/today       今日三态、时间轴、在园时长、可接时间
  * - GET /parent/pickup/designation 今日接走人指定
  * - GET /parent/pickup/authorized-persons?valid=1 可接送人摘要与指定面板
- * - GET /parent/pickup/records     历史流水（今天的两条不重复展示）
+ *
+ * 历史流水已移到接送管理页；今日页只回答“现在什么状态、今天谁来接、下一步做什么”。
  *
  * 多孩家庭必须先拉 overview 落盘 current_student，再带显式 student_id 请求
  * 其余接口。反过来先打 records 会在缺 student_id 时被后端 422。
@@ -21,7 +22,6 @@ import {
   fetchAllAuthorizedPersons,
   fetchAuthorizedPersons,
   fetchDesignatedPerson,
-  fetchPickupRecords,
   fetchPickupToday
 } from "@/api/parent-pickup"
 import { fetchParentHomeOverview } from "@/api/parent-home"
@@ -36,7 +36,6 @@ import DnaStateBlock from "@/dna/DnaStateBlock.vue"
 
 const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
 
-const records = ref([])
 const todayInfo = ref(null)
 const designation = ref(null)
 const validPersons = ref([])
@@ -53,7 +52,6 @@ const loadError = ref("")
 const todayError = ref("")
 const designationError = ref("")
 const validError = ref("")
-const recordsError = ref("")
 const student = ref({ name: "", class_name: "" })
 // 服务端 overview 的 date 是园所时区的「今天」；设备时区一致时与本地等价，
 // 拿不到时退回设备日期，避免整页卡在 loading。
@@ -65,6 +63,7 @@ const sheetLoading = ref(false)
 const sheetError = ref("")
 const sheetPersons = ref([])
 const actingId = ref(null)
+let sheetSeq = 0
 
 function pad(n) {
   return String(n).padStart(2, "0")
@@ -83,11 +82,6 @@ function weekdayOf(value) {
   const p = parseDateParts(value)
   if (!p) return ""
   return WEEKDAYS[new Date(p.y, p.m - 1, p.d).getDay()] || ""
-}
-
-function timestampOf(value) {
-  const t = new Date(value).getTime()
-  return Number.isNaN(t) ? 0 : t
 }
 
 const todayKey = computed(() => overviewDate.value || localDateKey(new Date()))
@@ -154,16 +148,25 @@ const outMeta = computed(() => {
   if (todayState.value === "not_arrived") {
     return pickupDeadline.value ? `到园后核验 · ${pickupDeadline.value} 后可接` : "到园后核验"
   }
-  return pickupDeadline.value ? `等待接走 · 预计 ${pickupDeadline.value}` : "等待接走"
+  return pickupDeadline.value ? `等待接走 · ${pickupDeadline.value} 后可接` : "等待接走"
 })
 
 // ---- 今日指定 -------------------------------------------------
 const designatedState = computed(() => {
   const state = designation.value && designation.value.state
+  if (state === "active") {
+    const person = designation.value.person
+    const activeId = designation.value.authorization_id || person?.id
+    if (!activeId || !String(person?.name || "").trim()) return ""
+  }
   return ["none", "active", "auth_invalid"].includes(state) ? state : ""
 })
 const designatedPerson = computed(() => (designatedState.value === "active" ? designation.value.person : null))
-const designatedId = computed(() => (designatedPerson.value && designatedPerson.value.id) || null)
+const designatedId = computed(() =>
+  designatedState.value === "active"
+    ? designation.value?.authorization_id || designatedPerson.value?.id || null
+    : null
+)
 const designatedRelation = computed(() => {
   const person = designatedPerson.value
   return person ? relationLabel(person.relation, "") : ""
@@ -201,83 +204,108 @@ const designationUnavailable = computed(
   () => designationPending.value || designationUnknown.value || Boolean(designationError.value)
 )
 const canDesignate = computed(
-  () => todayState.value === "in_park" && !todayUnavailable.value && !designationUnavailable.value
+  () => todayState.value !== "picked_up" && !todayUnavailable.value && !designationUnavailable.value
 )
 const canShowCode = computed(
-  () => todayState.value === "in_park" && codePhase.value === "ready" && !todayUnavailable.value && !designationUnavailable.value
+  () => codePhase.value === "ready" && !todayUnavailable.value && !designationUnavailable.value
 )
-
-// ---- 历史 -----------------------------------------------------
-const historyGroups = computed(() => {
-  const groups = []
-  const seen = new Map()
-  for (const r of records.value) {
-    if (r.date === todayKey.value) continue
-    const key = String(r.date || "") || "unknown"
-    if (!seen.has(key)) {
-      const group = {
-        key,
-        label: formatDateLabel(key) || "日期未知",
-        weekday: weekdayOf(key),
-        rows: []
-      }
-      seen.set(key, group)
-      groups.push(group)
+const primaryAction = computed(() => {
+  if (todayState.value === "picked_up") return { kind: "growth", label: "看看今天的成长记录" }
+  if (todayPending.value || designationPending.value) return { kind: "loading", label: "正在加载…" }
+  if (todayUnavailable.value) {
+    return {
+      kind: "retry-today",
+      scope: "today",
+      label: "重试今日状态"
     }
-    seen.get(key).rows.push(r)
   }
-  return groups.map((group) => ({
-    ...group,
-    rows: group.rows
-      .slice()
-      .sort((a, b) => timestampOf(a.recorded_at) - timestampOf(b.recorded_at))
-      .map((r) => ({
-        id: r.id,
-        typeLabel: r.type_label || (Number(r.type) === 2 ? "接走" : "入园"),
-        isOut: Number(r.type) === 2,
-        name: r.pickup_name || "",
-        relation: relationLabel(r.pickup_relation) || "其他关系",
-        time: formatClock(r.recorded_at),
-        abnormal: Boolean(r.is_abnormal)
-      }))
-  }))
+  if (designationUnavailable.value) {
+    return {
+      kind: "retry-designation",
+      scope: "designation",
+      label: "重试接走人状态"
+    }
+  }
+  if (canShowCode.value) return { kind: "code", label: "出示接送码" }
+  return {
+    kind: "designate",
+    label: designatedState.value === "auth_invalid" ? "重新指定今日接走人" : "指定今日接走人"
+  }
+})
+const actionTitle = computed(() => {
+  const action = primaryAction.value
+  if (action.kind === "growth") return "今日接送码已失效"
+  if (action.kind === "loading") {
+    return designationPending.value && !todayPending.value ? "正在加载今日接走人" : "正在确认今日接送信息"
+  }
+  if (action.kind === "code") return "接送码已就绪"
+  if (action.kind === "designate") {
+    return designatedState.value === "auth_invalid" ? "今日接走人授权已失效" : "指定今天谁来接"
+  }
+  return action.scope === "designation" ? "今日接走人状态暂不可用" : "今日状态暂不可用"
+})
+const actionCopy = computed(() => {
+  const action = primaryAction.value
+  if (action.kind === "growth") return "孩子今天已被接走，明天会重新生成接送码。"
+  if (action.kind === "loading") return "加载完成后再指定或出示接送码。"
+  if (action.kind === "code") return "当日有效 · 核验后失效"
+  if (action.kind === "designate") {
+    return designatedState.value === "auth_invalid"
+      ? "请重新指定一位有效授权人。"
+      : "可提前设置；指定后即可获取接送码。"
+  }
+  return action.scope === "designation"
+    ? "请先确认今天谁来接。"
+    : "请先确认孩子今天的接送状态。"
 })
 
 const isFirstLoading = computed(() => loading.value && !hasLoaded.value)
-const showError = computed(() => Boolean(loadError.value) && !hasLoaded.value && records.value.length === 0)
+const showError = computed(() => Boolean(loadError.value))
 
 // ---- 加载 -----------------------------------------------------
 // 同一时刻只认最后一次 onShow 的结果，避免快速切页时旧响应回填。
 let loadSeq = 0
+let todayVersion = 0
+let designationVersion = 0
 let loadedStudentId = null
 
-async function loadToday(sid, seq) {
+async function loadToday(sid, seq, requestVersion = todayVersion) {
   try {
     const res = await fetchPickupToday(sid, { silent: true })
-    if (seq && seq !== loadSeq) return
+    if (seq !== loadSeq || requestVersion !== todayVersion) return
     todayInfo.value = res?.data || null
     todayError.value = ""
   } catch (err) {
-    if (seq && seq !== loadSeq) return
+    if (seq !== loadSeq || requestVersion !== todayVersion) return
+    if (isPickupAccessDenied(err)) {
+      clearPickupData(err?.message || "当前孩子已失效，请重新选择")
+      return
+    }
     console.warn("[pickup-index] today failed:", err?.message || err)
+    // 刷新失败不能继续把旧终态当成当前事实，否则已接走会遮住重试入口。
+    todayInfo.value = null
     todayError.value = "今日状态加载失败"
   } finally {
-    if (!seq || seq === loadSeq) todayResolved.value = true
+    if (seq === loadSeq && requestVersion === todayVersion) todayResolved.value = true
   }
 }
 
-async function loadDesignation(sid, seq) {
+async function loadDesignation(sid, seq, requestVersion = designationVersion) {
   try {
     const res = await fetchDesignatedPerson(sid, { silent: true })
-    if (seq && seq !== loadSeq) return
+    if (seq !== loadSeq || requestVersion !== designationVersion) return
     designation.value = res?.data || null
     designationError.value = ""
   } catch (err) {
-    if (seq && seq !== loadSeq) return
+    if (seq !== loadSeq || requestVersion !== designationVersion) return
+    if (isPickupAccessDenied(err)) {
+      clearPickupData(err?.message || "当前孩子已失效，请重新选择")
+      return
+    }
     console.warn("[pickup-index] designation failed:", err?.message || err)
     designationError.value = "今日接走人加载失败"
   } finally {
-    if (!seq || seq === loadSeq) designationResolved.value = true
+    if (seq === loadSeq && requestVersion === designationVersion) designationResolved.value = true
   }
 }
 
@@ -291,6 +319,10 @@ async function loadValidPersons(sid, seq) {
     validError.value = ""
   } catch (err) {
     if (seq && seq !== loadSeq) return
+    if (isPickupAccessDenied(err)) {
+      clearPickupData(err?.message || "当前孩子已失效，请重新选择")
+      return
+    }
     console.warn("[pickup-index] authorized persons failed:", err?.message || err)
     validError.value = "可接送人加载失败"
   } finally {
@@ -298,21 +330,9 @@ async function loadValidPersons(sid, seq) {
   }
 }
 
-async function loadRecords(sid, seq) {
-  try {
-    const res = await fetchPickupRecords({ student_id: sid }, { silent: true })
-    if (seq && seq !== loadSeq) return
-    records.value = res?.data?.list || []
-    recordsError.value = ""
-  } catch (err) {
-    if (seq && seq !== loadSeq) return
-    console.warn("[pickup-index] records failed:", err?.message || err)
-    recordsError.value = "历史记录加载失败"
-  }
-}
-
 async function loadData() {
   const seq = ++loadSeq
+  const requestedSid = getCurrentStudentId()
   loading.value = true
   loadError.value = ""
   todayResolved.value = false
@@ -321,19 +341,49 @@ async function loadData() {
   todayError.value = ""
   designationError.value = ""
   validError.value = ""
-  recordsError.value = ""
+  if (loadedStudentId !== requestedSid) {
+    // 切孩请求在途时旧分区必须立刻失效，不能继续用旧孩子状态放行操作。
+    todayInfo.value = null
+    designation.value = null
+    validPersons.value = []
+    validTotal.value = 0
+    student.value = { name: "", class_name: "" }
+    overviewDate.value = ""
+    hasLoaded.value = false
+    sheetOpen.value = false
+  }
   try {
     await ensureLogin()
     // 第一步必须是 overview：多孩家庭靠它落盘 current_student。
-    const overviewRes = await fetchParentHomeOverview(getCurrentStudentId() || undefined)
+    const overviewRes = await fetchParentHomeOverview(requestedSid || undefined, { silent: true })
     if (seq !== loadSeq) return false
+    if (getCurrentStudentId() !== requestedSid) {
+      // 后台 overview 可能先同步了新孩子；旧响应不写回，按新选择重新加载。
+      return loadData()
+    }
     const data = overviewRes?.data
     if (!data) throw new Error("overview empty")
+    const students = Array.isArray(data.students) ? data.students : []
+    if (!requestedSid && students.length > 1) {
+      loadError.value = "请先在首页选择孩子"
+      sheetOpen.value = false
+      return false
+    }
+    const resolvedSid = Number(data.current_student?.id || 0)
+    if (requestedSid && (
+      resolvedSid !== requestedSid ||
+      (students.length > 0 && !students.some(item => Number(item.id) === requestedSid))
+    )) {
+      loadError.value = "当前孩子已失效，请重新选择"
+      sheetOpen.value = false
+      return false
+    }
     syncCurrentStudentFromOverview(data)
     const sid = getCurrentStudentId()
     // 多孩且服务端也没给当前孩子时，宁可报错也不静默挑一个默认孩子。
     if (!sid) {
       if (seq === loadSeq) loadError.value = "请先在首页选择孩子"
+      sheetOpen.value = false
       return false
     }
     if (loadedStudentId !== sid) {
@@ -342,7 +392,7 @@ async function loadData() {
       designation.value = null
       validPersons.value = []
       validTotal.value = 0
-      records.value = []
+      sheetOpen.value = false
     }
     loadedStudentId = sid
     const stu = data.current_student || {}
@@ -350,18 +400,22 @@ async function loadData() {
     const date = String(data.date || "")
     if (/^\d{4}-\d{2}-\d{2}$/.test(date)) overviewDate.value = date
     hasLoaded.value = true
-    // 其余四块互不阻断：today 挂了也不影响指定卡片与历史。
+    // 三块互不阻断：today 挂了也不影响指定卡片与管理入口。
     await Promise.all([
       loadToday(sid, seq),
       loadDesignation(sid, seq),
-      loadValidPersons(sid, seq),
-      loadRecords(sid, seq)
+      loadValidPersons(sid, seq)
     ])
   } catch (err) {
     console.warn("[pickup-index] load failed:", err?.message || err)
     if (seq === loadSeq) {
-      if (!hasLoaded.value) loadError.value = "接送信息加载失败"
-      else uni.showToast({ title: "刷新失败，请稍后再试", icon: "none" })
+      // 已加载页刷新失败也必须退出可操作态；只 toast 会让分区标志停在 false，
+      // 主行动永久显示禁用加载态。整页错误提供明确重试，同时结束分区 loading。
+      todayResolved.value = true
+      designationResolved.value = true
+      validResolved.value = true
+      loadError.value = hasLoaded.value ? "刷新失败，请稍后重试" : "接送信息加载失败"
+      sheetOpen.value = false
     }
     return false
   } finally {
@@ -378,37 +432,32 @@ async function handleRetry() {
   retrying.value = true
   await loadData()
   retrying.value = false
-  if (loadError.value) {
-    uni.showToast({ title: "仍无法加载，请稍后再试", icon: "none" })
-  } else {
-    uni.showToast({ title: "已重新加载", icon: "none" })
-  }
 }
 
 async function refreshToday() {
   const sid = getCurrentStudentId()
   if (!sid) return
+  const seq = loadSeq
+  const requestVersion = ++todayVersion
   todayResolved.value = false
   todayError.value = ""
-  await loadToday(sid)
+  await loadToday(sid, seq, requestVersion)
 }
 
 async function refreshDesignation() {
   const sid = getCurrentStudentId()
   if (!sid) return
+  const seq = loadSeq
+  const requestVersion = ++designationVersion
   designationResolved.value = false
   designationError.value = ""
-  await loadDesignation(sid)
+  await loadDesignation(sid, seq, requestVersion)
 }
 
 // ---- 导航 -----------------------------------------------------
 function goQRCode() {
   if (todayState.value === "picked_up") {
     uni.showToast({ title: "今日接送已完成", icon: "none" })
-    return
-  }
-  if (todayState.value === "not_arrived") {
-    uni.showToast({ title: "孩子还未入园，暂不能出示接送码", icon: "none" })
     return
   }
   if (todayUnavailable.value) {
@@ -430,9 +479,19 @@ function goAuthorized() {
   uni.navigateTo({ url: "/pages/pickup/authorized" })
 }
 
+async function handlePrimaryAction() {
+  const action = primaryAction.value
+  if (action.kind === "code") return goQRCode()
+  if (action.kind === "designate") return openDesignateSheet()
+  if (action.kind === "growth") return goGrowth()
+  if (action.kind === "retry-today") return refreshToday()
+  if (action.kind === "retry-designation") return refreshDesignation()
+}
+
 // 首页 overview 不提供成长记录 id。按 PRD 17 §2/§6 必须进 12-growth-detail，
 // 因此先查当月 feed 找今天的记录；当天没有则停留本页并说明，不退化成成长 tab。
 const growthNavigating = ref(false)
+let growthSeq = 0
 async function goGrowth() {
   if (growthNavigating.value) return
   const sid = getCurrentStudentId()
@@ -440,6 +499,8 @@ async function goGrowth() {
     uni.showToast({ title: "请先选择孩子", icon: "none" })
     return
   }
+  const seq = ++growthSeq
+  const pageSeq = loadSeq
   const dateKey = todayKey.value
   const parts = parseDateParts(dateKey)
   growthNavigating.value = true
@@ -450,7 +511,8 @@ async function goGrowth() {
       month: parts ? parts.m : undefined,
       page: 1,
       page_size: 20
-    })
+    }, { silent: true })
+    if (seq !== growthSeq || pageSeq !== loadSeq || sid !== getCurrentStudentId()) return
     const list = Array.isArray(res?.data?.list) ? res.data.list : []
     const record = list.find(item => String(item.date || "").slice(0, 10) === dateKey)
     if (!record) {
@@ -460,10 +522,12 @@ async function goGrowth() {
     }
     uni.navigateTo({ url: `/pages/growth/detail?id=${record.id}` })
   } catch (err) {
-    // http.js 已弹出具体错误，这里只留日志避免双重 toast。
+    if (seq !== growthSeq || pageSeq !== loadSeq || sid !== getCurrentStudentId()) return
+    // 请求 silent，当前孩子的错误由页面统一提示；旧代际错误直接丢弃。
     console.warn("[pickup-index] growth feed failed:", err?.message || err)
+    uni.showToast({ title: err?.message || "成长记录加载失败", icon: "none" })
   } finally {
-    growthNavigating.value = false
+    if (seq === growthSeq) growthNavigating.value = false
   }
 }
 
@@ -471,19 +535,33 @@ async function goGrowth() {
 async function refreshSheetPersons() {
   const sid = getCurrentStudentId()
   if (!sid) return
+  const seq = ++sheetSeq
+  const pageSeq = loadSeq
   sheetLoading.value = true
   sheetError.value = ""
   try {
     const data = await fetchAllAuthorizedPersons(sid, { valid: 1 }, { silent: true })
+    if (seq !== sheetSeq || pageSeq !== loadSeq || sid !== getCurrentStudentId()) return
     sheetPersons.value = data.list
     validPersons.value = data.list
     validTotal.value = Number(data.total || data.list.length)
     validError.value = ""
   } catch (err) {
+    if (seq !== sheetSeq || pageSeq !== loadSeq || sid !== getCurrentStudentId()) return
+    if (isPickupAccessDenied(err)) {
+      clearPickupData(err?.message || "当前孩子已失效，请重新选择")
+      return
+    }
     console.warn("[pickup-index] sheet persons failed:", err?.message || err)
     sheetError.value = "可接送人加载失败"
   } finally {
-    sheetLoading.value = false
+    if (seq === sheetSeq) {
+      sheetLoading.value = false
+      if (pageSeq !== loadSeq || sid !== getCurrentStudentId()) {
+        // 旧代际响应不能回填名单，也不能让面板永久停在加载态。
+        sheetError.value = "可接送人加载失败"
+      }
+    }
   }
 }
 
@@ -494,10 +572,6 @@ function openDesignateSheet() {
   }
   if (todayState.value === "picked_up") {
     uni.showToast({ title: "今天已接走，无需更改", icon: "none" })
-    return
-  }
-  if (todayState.value === "not_arrived") {
-    uni.showToast({ title: "孩子还未入园，请等待入园后再指定", icon: "none" })
     return
   }
   if (!getCurrentStudentId()) {
@@ -532,6 +606,40 @@ function goAddAuthorized() {
   uni.navigateTo({ url: "/pages/pickup/authorized-create" })
 }
 
+function clearPickupData(message) {
+  loadSeq += 1
+  todayVersion += 1
+  designationVersion += 1
+  loading.value = false
+  uni.stopPullDownRefresh()
+  sheetSeq += 1
+  sheetOpen.value = false
+  sheetLoading.value = false
+  todayInfo.value = null
+  designation.value = null
+  validPersons.value = []
+  validTotal.value = 0
+  todayError.value = ""
+  designationError.value = ""
+  validError.value = ""
+  hasLoaded.value = false
+  loadError.value = message
+}
+
+function isPickupAccessDenied(err) {
+  return Number(err?.statusCode) === 403 || [40300, 40301, 40302].includes(Number(err?.code))
+}
+
+async function currentStudentAccessible() {
+  const current = getCurrentStudentId()
+  if (!current) return false
+  const overview = await fetchParentHomeOverview(current, { silent: true })
+  const data = overview?.data || {}
+  const students = Array.isArray(data.students) ? data.students : []
+  return Number(data.current_student?.id || 0) === current &&
+    (students.length === 0 || students.some(item => Number(item.id) === current))
+}
+
 function handleDesignate(person) {
   if (!person || actingId.value) return
   const sid = getCurrentStudentId()
@@ -544,10 +652,6 @@ function handleDesignate(person) {
   }
   if (todayState.value === "picked_up") {
     uni.showToast({ title: "今天已接走，无需更改", icon: "none" })
-    return
-  }
-  if (todayState.value === "not_arrived") {
-    uni.showToast({ title: "孩子还未入园，请等待入园后再指定", icon: "none" })
     return
   }
   if (designationPending.value) {
@@ -568,6 +672,7 @@ function handleDesignate(person) {
   }
   const name = person.name || "该接送人"
   const changing = designatedState.value === "active"
+  const seq = loadSeq
   uni.showModal({
     title: changing ? "更换今日接走人" : "指定今日接走人",
     content: changing
@@ -578,15 +683,93 @@ function handleDesignate(person) {
       if (!res.confirm) return
       actingId.value = person.id
       try {
-        await designatePickupPerson(person.id, sid)
+        let latestToday
+        try {
+          latestToday = await fetchPickupToday(sid, { silent: true })
+        } catch (err) {
+          if (seq !== loadSeq || sid !== getCurrentStudentId()) return
+          console.warn("[pickup-index] preflight today failed:", err?.message || err)
+          if (isPickupAccessDenied(err)) {
+            clearPickupData(err?.message || "当前孩子已失效，请重新选择")
+            return
+          }
+          todayVersion += 1
+          todayInfo.value = null
+          todayError.value = "今日状态加载失败"
+          uni.showToast({ title: "今日状态确认失败，请稍后重试", icon: "none" })
+          return
+        }
+        if (seq !== loadSeq || sid !== getCurrentStudentId()) return
+        todayVersion += 1
+        const latestState = latestToday?.data?.state
+        todayInfo.value = latestToday.data
+        todayError.value = ""
+        if (latestState === "picked_up") {
+          sheetOpen.value = false
+          uni.showToast({ title: "今日接送已完成，无需更改", icon: "none" })
+          return
+        }
+        if (!["not_arrived", "in_park"].includes(latestState)) {
+          uni.showToast({ title: "今日状态暂不可用，请稍后重试", icon: "none" })
+          return
+        }
+        const designateRes = await designatePickupPerson(person.id, sid)
+        if (seq !== loadSeq || sid !== getCurrentStudentId()) {
+          // 指定提交期间若已触发刷新，旧刷新可能仍显示 A；用新代际重拉服务端 B。
+          await loadData()
+          return
+        }
+        // POST 已提交时先用真实响应替换旧指定，避免随后 GET 刷新失败仍显示前一位接走人。
+        designationVersion += 1
+        designation.value = {
+          state: "active",
+          person: {
+            ...person,
+            ...(designateRes?.data?.person || {})
+          }
+        }
+        designationResolved.value = true
+        designationError.value = ""
         sheetOpen.value = false
         uni.showToast({ title: "已指定", icon: "success" })
         await Promise.all([refreshToday(), refreshDesignation()])
-        loadValidPersons(sid)
+        loadValidPersons(sid, seq)
       } catch (err) {
-        // requestWithAuth 已弹服务端文案，这里只补网络/未知错误的兜底。
+        if (seq !== loadSeq || sid !== getCurrentStudentId()) return
+        // requestWithAuth 已弹服务端或网络错误，这里只保留日志避免双重 toast。
         console.warn("[pickup-index] designate failed:", err?.message || err)
-        if (!err?.code) uni.showToast({ title: "指定失败，请稍后重试", icon: "none" })
+        if (isPickupAccessDenied(err)) {
+          if (Number(err?.code) === 40300) {
+            try {
+              if (await currentStudentAccessible()) {
+                if (seq !== loadSeq || sid !== getCurrentStudentId()) return
+                designationVersion += 1
+                designation.value = { state: "auth_invalid" }
+                designationError.value = ""
+                sheetOpen.value = false
+                return
+              }
+            } catch (accessErr) {
+              console.warn("[pickup-index] access recheck failed:", accessErr?.message || accessErr)
+            }
+          }
+          clearPickupData(err?.message || "当前孩子已失效，请重新选择")
+          return
+        }
+        if (Number(err?.code) === 40900) {
+          todayVersion += 1
+          todayInfo.value = {
+            state: "picked_up",
+            state_label: "已接走",
+            timeline: [],
+            pickup_deadline: "",
+            in_park_minutes: null,
+            is_abnormal: false
+          }
+          todayError.value = ""
+          designationError.value = ""
+          sheetOpen.value = false
+        }
       } finally {
         actingId.value = null
       }
@@ -615,15 +798,26 @@ function stopClock() {
   }
 }
 
-onHide(stopClock)
-onUnload(stopClock)
+function invalidateGrowthNavigation() {
+  growthSeq += 1
+  growthNavigating.value = false
+}
+
+onHide(() => {
+  stopClock()
+  invalidateGrowthNavigation()
+})
+onUnload(() => {
+  stopClock()
+  invalidateGrowthNavigation()
+})
 
 // 刷新粒度是整页：接口只有整页 GET，历史日期组不再单独提供刷新。
 onPullDownRefresh(loadData)
 </script>
 
 <template>
-  <DnaPage bottom-space="176rpx" max-width="430px">
+  <DnaPage class="pickup-page" bottom-space="176rpx" max-width="430px">
     <!-- 首屏骨架：静态占位，不把「未知」画成确定状态。 -->
     <view v-if="isFirstLoading" class="loading-state">
       <DnaCard custom-class="sk-pass">
@@ -663,8 +857,8 @@ onPullDownRefresh(loadData)
     <DnaStateBlock
       v-else-if="showError"
       state="error"
-      title="接送信息加载失败"
-      description="网络好像不太稳定"
+      :title="loadError || '接送信息加载失败'"
+      :description="loadError ? '' : '网络好像不太稳定'"
       :action-text="retrying ? '重试中…' : '重试'"
       @action="handleRetry"
     />
@@ -675,16 +869,6 @@ onPullDownRefresh(loadData)
           <text class="pickup-overline">{{ childLabel || `${todayDateText}${todayWeekday ? " · " + todayWeekday : ""}` }}</text>
           <text class="pickup-title">接送</text>
         </view>
-        <DnaButton
-          type="secondary"
-          size="sm"
-          :block="false"
-          :disabled="!canShowCode"
-          class="head-cta"
-          @click="goQRCode"
-        >
-          接送码
-        </DnaButton>
       </view>
 
       <DnaCard custom-class="status-card">
@@ -694,12 +878,10 @@ onPullDownRefresh(loadData)
           <text v-if="isAbnormal" class="abnormal-tag">异常</text>
         </view>
         <text v-if="statusSubText" class="status-desc">{{ statusSubText }}</text>
-        <view v-else-if="todayError" class="status-desc status-desc--error" @click="refreshToday">
-          {{ todayError }} · 点击重试
-        </view>
+        <text v-else-if="todayError" class="status-desc status-desc--error">{{ todayError }}</text>
         <text v-else-if="todayUnavailable" class="status-desc status-desc--error">今日状态暂不可用，请稍后重试</text>
 
-        <view v-if="todayInfo" class="timeline" aria-label="今日接送进度">
+        <view v-if="todayInfo && (todayState !== 'picked_up' || inEntry || outEntry)" class="timeline" aria-label="今日接送进度">
           <view class="tl-step" :class="{ 'is-done': Boolean(inEntry) }">
             <view class="tl-dot" />
             <view class="tl-body">
@@ -720,34 +902,24 @@ onPullDownRefresh(loadData)
       <DnaCard v-if="todayState !== 'picked_up'" :padded="false" custom-class="designate-card">
         <view class="designate-head">
           <text class="designate-title">今天谁来接</text>
-          <DnaButton v-if="designationPending" type="secondary" size="sm" :block="false" disabled>
-            加载中
-          </DnaButton>
           <DnaButton
-            v-else-if="designationUnavailable"
-            type="secondary"
-            size="sm"
+            v-if="designatedState === 'active' && canDesignate"
+            type="ghost"
+            size="md"
             :block="false"
-            @click="refreshDesignation"
-          >
-            重试
-          </DnaButton>
-          <DnaButton
-            v-else
-            type="secondary"
-            size="sm"
-            :block="false"
-            :disabled="!canDesignate"
+            aria-haspopup="dialog"
+            :aria-expanded="sheetOpen ? 'true' : 'false'"
+            aria-controls="pickup-person-sheet"
             @click="openDesignateSheet"
           >
-            {{ designatedState === "active" ? "更换" : designatedState === "auth_invalid" ? "重新指定" : "去指定" }}
+            更换
           </DnaButton>
         </view>
         <view class="designate-body">
-          <text v-if="designatedState === 'active' && designatedPerson" class="designate-name">
-            {{ designatedPerson.name }}
+          <view v-if="designatedState === 'active' && designatedPerson" class="designate-person">
+            <text class="designate-name">{{ designatedPerson.name }}</text>
             <text v-if="designatedRelationSuffix" class="designate-rel">{{ designatedRelationSuffix }}</text>
-          </text>
+          </view>
           <text v-else-if="designationPending" class="designate-name designate-name--muted">加载中…</text>
           <text v-else-if="designationUnavailable" class="designate-name designate-name--error">状态暂不可用</text>
           <text v-else-if="designatedState === 'auth_invalid'" class="designate-name designate-name--error">指定已失效</text>
@@ -757,85 +929,44 @@ onPullDownRefresh(loadData)
       </DnaCard>
 
       <DnaCard custom-class="code-card">
-        <template v-if="codePhase === 'used'">
-          <view class="code-done">
-            <text class="code-done-title">今日接送码已失效</text>
-            <text class="code-done-copy">孩子今天已被接走，明天会重新生成。</text>
-            <DnaButton type="ghost" size="sm" :block="false" class="growth-link" @click="goGrowth">
-              看看今天的成长记录
-            </DnaButton>
-          </view>
-        </template>
-
-        <template v-else-if="canShowCode">
+        <view v-if="primaryAction.kind === 'code'" class="code-ready">
           <view class="code-head">
-            <text class="code-title">今日接送码 · 到门口出示</text>
+            <text class="code-title">接送码已就绪</text>
             <text class="code-badge">有效</text>
           </view>
-          <view class="code-live">
-            <view class="qr-frame" aria-hidden="true">
-              <image class="qr-icon" src="/static/icons/dna/pine/icon-qr.svg" mode="aspectFit" />
-            </view>
-            <DnaButton type="secondary" size="sm" :block="false" @click="goQRCode">全屏出示</DnaButton>
-            <text class="code-caption">当日有效 · 请勿转发给他人</text>
+          <view class="credential-summary">
+            <text class="credential-label">今日接走人</text>
+            <text class="credential-name">{{ designatedPerson.name }}</text>
+            <text v-if="designatedRelationSuffix" class="credential-meta">{{ designatedRelationSuffix }}</text>
           </view>
-        </template>
+          <DnaButton type="primary" size="md" @click="goQRCode">出示接送码</DnaButton>
+          <text class="code-caption">{{ actionCopy }}</text>
+        </view>
 
-        <template v-else-if="todayState === 'not_arrived'">
-          <view class="code-empty">
-            <text class="code-empty-title">孩子还未入园</text>
-            <text class="code-empty-copy">入园后才能指定接走人并出示接送码。</text>
-            <DnaButton type="secondary" size="sm" :block="false" disabled>等待入园</DnaButton>
-          </view>
-        </template>
-
-        <template v-else-if="todayPending">
-          <view class="code-empty">
-            <text class="code-empty-title">正在加载今日接送信息…</text>
-            <text class="code-empty-copy">加载完成后再生成接送码</text>
-            <DnaButton type="secondary" size="sm" :block="false" disabled>正在加载…</DnaButton>
-          </view>
-        </template>
-
-        <template v-else-if="designationPending">
-          <view class="code-empty">
-            <text class="code-empty-title">正在加载今日接走人…</text>
-            <text class="code-empty-copy">加载完成后再生成接送码</text>
-            <DnaButton type="secondary" size="sm" :block="false" disabled>正在加载…</DnaButton>
-          </view>
-        </template>
-
-        <template v-else-if="todayUnavailable">
-          <view class="code-empty">
-            <text class="code-empty-title">今日接送码暂不可用</text>
-            <text class="code-empty-copy">先确认孩子今天的接送状态，再生成接送码。</text>
-            <DnaButton v-if="todayError" type="secondary" size="sm" :block="false" @click="refreshToday">重新加载</DnaButton>
-          </view>
-        </template>
-
-        <template v-else-if="designationUnavailable">
-          <view class="code-empty">
-            <text class="code-empty-title">今日接走人状态暂不可用</text>
-            <text class="code-empty-copy">先确认今天谁来接，才能生成接送码。</text>
-            <DnaButton type="secondary" size="sm" :block="false" @click="refreshDesignation">重新加载</DnaButton>
-          </view>
-        </template>
-
-        <template v-else>
-          <view class="code-empty">
-            <text class="code-empty-title">今天的接送码还没生成</text>
-            <text class="code-empty-copy">
-              {{ designatedState === "auth_invalid" ? "今日接走人的授权已失效，请重新指定。" : "指定接走人后，码会立即显示在这里。" }}
-            </text>
-            <DnaButton type="primary" size="sm" :block="false" @click="openDesignateSheet">
-              {{ designatedState === "auth_invalid" ? "去重新指定" : "去指定今日接走人" }}
-            </DnaButton>
-          </view>
-        </template>
+        <view v-else class="code-action">
+          <text class="code-action-title">{{ actionTitle }}</text>
+          <text class="code-action-copy">{{ actionCopy }}</text>
+          <DnaButton
+            :type="primaryAction.kind === 'growth' ? 'secondary' : 'primary'"
+            size="md"
+            :disabled="primaryAction.kind === 'loading'"
+            :aria-haspopup="primaryAction.kind === 'designate' ? 'dialog' : undefined"
+            :aria-expanded="primaryAction.kind === 'designate' ? (sheetOpen ? 'true' : 'false') : undefined"
+            :aria-controls="primaryAction.kind === 'designate' ? 'pickup-person-sheet' : undefined"
+            @click="handlePrimaryAction"
+          >
+            {{ primaryAction.label }}
+          </DnaButton>
+        </view>
       </DnaCard>
 
-      <DnaCard :padded="false" custom-class="manage-row" @click="goAuthorized">
-        <view class="manage-icon">
+      <button
+        type="button"
+        class="manage-row"
+        aria-label="打开接送管理，查看可接送人和历史记录"
+        @click="goAuthorized"
+      >
+        <view class="manage-icon" aria-hidden="true">
           <image class="manage-icon-image" src="/static/icons/dna/muted/icon-clock.svg" mode="aspectFit" />
         </view>
         <view class="manage-copy">
@@ -843,53 +974,18 @@ onPullDownRefresh(loadData)
           <text class="manage-sub">可接送人 · 历史记录</text>
         </view>
         <text class="manage-count">{{ validSummary }}</text>
-        <text class="manage-arrow">›</text>
-      </DnaCard>
-
-      <view v-if="recordsError" class="section-error" @click="loadData">
-        {{ recordsError }} · 点击重试
-      </view>
-      <view v-if="historyGroups.length" class="history">
-        <view class="history-head">
-          <text class="history-title">历史记录</text>
-        </view>
-        <DnaCard :padded="false" custom-class="ledger">
-          <view v-for="group in historyGroups" :key="group.key" class="day">
-            <view class="day-head">
-              <text class="day-title">{{ group.label }}</text>
-              <text v-if="group.weekday" class="day-week">{{ group.weekday }}</text>
-            </view>
-            <view v-for="row in group.rows" :key="row.id" class="rec-row">
-              <view class="rec-type" :class="row.isOut ? 'rec-type--out' : 'rec-type--in'">
-                <image
-                  class="rec-type-icon"
-                  :src="row.isOut ? '/static/icons/dna/pine/icon-logout.svg' : '/static/icons/dna/pine/icon-login.svg'"
-                  mode="aspectFit"
-                />
-                <text>{{ row.typeLabel }}</text>
-              </view>
-              <view class="rec-main">
-                <view class="rec-name-row">
-                  <text class="rec-name" :class="{ 'is-missing': !row.name }">{{ row.name || "接送人未记录" }}</text>
-                  <text v-if="row.abnormal" class="abnormal-tag">异常</text>
-                </view>
-                <text v-if="row.relation && row.relation !== row.name" class="rec-rel">{{ row.relation }}</text>
-              </view>
-              <text class="rec-time">{{ row.time }}</text>
-            </view>
-          </view>
-        </DnaCard>
-      </view>
+        <text class="manage-arrow" aria-hidden="true">›</text>
+      </button>
     </template>
 
     <view v-if="sheetOpen" class="sheet-layer">
-      <view class="sheet-scrim" @click="closeSheet" />
-      <view class="sheet" role="dialog" aria-modal="true" aria-labelledby="pickup-sheet-title">
+      <view class="sheet-scrim" aria-hidden="true" @click="closeSheet" />
+      <view class="sheet" id="pickup-person-sheet" role="dialog" aria-role="dialog" aria-modal="true" aria-labelledby="pickup-sheet-title">
         <view class="sheet-head">
           <text id="pickup-sheet-title" class="sheet-title">选择今天接走的人</text>
           <DnaButton
             type="ghost"
-            size="sm"
+            size="md"
             :block="false"
             :disabled="Boolean(actingId)"
             class="sheet-close"
@@ -918,11 +1014,16 @@ onPullDownRefresh(loadData)
           @action="goAddAuthorized"
         />
         <scroll-view v-else scroll-y class="sheet-list">
-          <view
+          <button
             v-for="person in sheetPersons"
             :key="person.id"
+            type="button"
             class="person-option"
             :class="{ 'is-current': person.id === designatedId }"
+            :aria-label="person.name + '，设为今日接走人'"
+            :aria-pressed="person.id === designatedId ? 'true' : 'false'"
+            :disabled="Boolean(actingId)"
+            hover-class="none"
             @click="handleDesignate(person)"
           >
             <view class="person-option-body">
@@ -931,9 +1032,9 @@ onPullDownRefresh(loadData)
                 {{ relationLabel(person.relation) }} · {{ person.review_status_label || "已通过" }} · {{ person.phone || "未留手机号" }}
               </text>
             </view>
-            <image v-if="person.id === designatedId" class="option-check" src="/static/icons/dna/pine/icon-check.svg" mode="aspectFit" />
+            <image v-if="person.id === designatedId" class="option-check" src="/static/icons/dna/pine/icon-check.svg" mode="aspectFit" aria-hidden="true" />
             <text v-else-if="actingId === person.id" class="person-processing">处理中…</text>
-          </view>
+          </button>
         </scroll-view>
       </view>
     </view>
@@ -942,7 +1043,12 @@ onPullDownRefresh(loadData)
 
 <style scoped lang="scss">
 // B 17-pickup：bone 画布、pine 主色、发丝线分层；卡片不用阴影。
-:deep(.dna-button)::after {
+.pickup-page :deep(.dna-button) {
+  min-width: 88rpx;
+  min-height: 88rpx;
+}
+
+.pickup-page :deep(.dna-button)::after {
   border: none;
 }
 
@@ -975,14 +1081,6 @@ onPullDownRefresh(loadData)
   font-size: $typography-font-size-h1;
   font-weight: $typography-font-weight-normal;
   line-height: 1.35;
-}
-
-.head-cta {
-  flex: none;
-  height: 64rpx;
-  padding: 0 $spacing-lg;
-  border-radius: $border-radius-full;
-  font-size: $typography-font-size-sm;
 }
 
 .status-card {
@@ -1098,18 +1196,21 @@ onPullDownRefresh(loadData)
 
 .designate-card :deep(.dna-button) {
   flex: none;
-  min-height: 56rpx;
+  min-height: 88rpx;
   padding: 0 $spacing-md;
   font-size: $typography-font-size-sm;
 }
 
 .designate-body {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: $spacing-sm;
   min-width: 0;
   margin-top: $spacing-xs;
+}
+
+.designate-person {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  min-width: 0;
 }
 
 .designate-name {
@@ -1123,10 +1224,10 @@ onPullDownRefresh(loadData)
 }
 
 .designate-rel {
-  margin-left: $spacing-sm;
   color: $color-identity-dna-ink-card;
   font-family: $typography-font-family-base;
   font-size: $typography-font-size-sm;
+  line-height: 1.5;
 }
 
 .designate-name--muted {
@@ -1174,40 +1275,62 @@ onPullDownRefresh(loadData)
   padding: 4rpx 18rpx;
   border-radius: $border-radius-full;
   background: $color-identity-dna-sage-pale;
-  color: $color-identity-dna-sage-deep;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-caption;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.4;
 }
 
-.code-live {
+.code-ready,
+.code-action {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: $spacing-sm;
-  margin-top: $spacing-md;
+  gap: $spacing-md;
 }
 
-.qr-frame {
+.credential-summary {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 280rpx;
-  height: 280rpx;
-  border: 1rpx solid $color-identity-dna-hair;
+  flex-direction: column;
+  gap: 4rpx;
+  padding: $spacing-md;
   border-radius: $border-radius-dna-card;
   background: $color-identity-dna-card-soft;
 }
 
-.qr-icon {
-  width: 176rpx;
-  height: 176rpx;
+.credential-label {
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-caption;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1.4;
 }
 
-.code-live :deep(.dna-button) {
-  width: auto;
-  min-width: 200rpx;
-  border-radius: $border-radius-full;
+.credential-name {
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h2;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.credential-meta {
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-sm;
+  line-height: 1.5;
+}
+
+.code-action-title {
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h2;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.4;
+}
+
+.code-action-copy {
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-base;
+  line-height: 1.65;
 }
 
 .code-caption {
@@ -1217,53 +1340,24 @@ onPullDownRefresh(loadData)
   text-align: center;
 }
 
-.code-done,
-.code-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: $spacing-sm;
-  padding: $spacing-sm 0;
-  text-align: center;
-}
-
-.code-done-title,
-.code-empty-title {
-  color: $color-identity-dna-pine;
-  font-family: $typography-font-family-serif;
-  font-size: $typography-font-size-h2;
-  font-weight: $typography-font-weight-normal;
-  line-height: 1.4;
-}
-
-.code-done-copy,
-.code-empty-copy {
-  max-width: 520rpx;
-  color: $color-identity-dna-ink-card;
-  font-size: $typography-font-size-sm;
-  line-height: 1.65;
-}
-
-.code-empty :deep(.dna-button),
-.code-done :deep(.dna-button) {
-  width: auto;
-  min-width: 200rpx;
-  border-radius: $border-radius-full;
-}
-
-.growth-link {
-  min-height: 64rpx;
-  padding: 0 $spacing-md;
-  text-decoration: underline;
-  text-underline-offset: 8rpx;
-}
-
 .manage-row {
   display: flex;
   align-items: center;
   gap: $spacing-md;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 104rpx;
   margin-top: $spacing-lg;
   padding: $spacing-sm $spacing-lg;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: $border-radius-dna-card;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-pine;
+  text-align: left;
+}
+
+.manage-row::after {
+  border: none;
 }
 
 .manage-icon {
@@ -1313,126 +1407,10 @@ onPullDownRefresh(loadData)
 
 .manage-arrow {
   flex: none;
-  color: $color-identity-dna-ink-soft;
+  color: $color-identity-dna-ink-card;
   font-family: $typography-font-family-serif;
   font-size: $typography-font-size-2xl;
   line-height: 1;
-}
-
-.history {
-  margin-top: $spacing-xl;
-}
-
-.history-head {
-  padding: 0 4rpx $spacing-sm;
-}
-
-.history-title {
-  color: $color-identity-dna-pine;
-  font-family: $typography-font-family-serif;
-  font-size: $typography-font-size-h2;
-  font-weight: $typography-font-weight-normal;
-  line-height: 1.4;
-}
-
-.ledger {
-  overflow: hidden;
-}
-
-.day + .day {
-  border-top: 1rpx solid $color-identity-dna-hair;
-}
-
-.day-head {
-  display: flex;
-  align-items: center;
-  gap: $spacing-sm;
-  min-height: 88rpx;
-  padding: $spacing-xs $spacing-lg;
-}
-
-.day-title {
-  color: $color-identity-dna-pine;
-  font-family: $typography-font-family-serif;
-  font-size: $typography-font-size-md;
-  font-weight: $typography-font-weight-normal;
-  line-height: 1.35;
-}
-
-.day-week {
-  padding: 4rpx $spacing-sm;
-  border-radius: $border-radius-full;
-  background: $color-identity-dna-card-soft;
-  color: $color-identity-dna-ink-card;
-  font-size: $typography-font-size-xs2;
-  line-height: 1.5;
-}
-
-.rec-row {
-  display: flex;
-  align-items: center;
-  gap: $spacing-md;
-  min-height: 116rpx;
-  padding: $spacing-sm $spacing-lg;
-  border-top: 1rpx solid $color-identity-dna-hair;
-}
-
-.rec-type {
-  display: flex;
-  align-items: center;
-  flex: none;
-  gap: 6rpx;
-  padding: 6rpx $spacing-md;
-  border-radius: $border-radius-full;
-  background: $color-identity-dna-sage-pale;
-  color: $color-identity-dna-pine;
-  font-size: $typography-font-size-xs2;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.2;
-}
-
-.rec-type--out {
-  background: $color-identity-dna-marigold-soft;
-}
-
-.rec-type-icon {
-  width: 28rpx;
-  height: 28rpx;
-}
-
-.rec-main {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2rpx;
-  min-width: 0;
-}
-
-.rec-name-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: $spacing-sm;
-  min-width: 0;
-}
-
-.rec-name {
-  color: $color-identity-dna-pine;
-  font-size: $typography-font-size-sm2;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-
-.rec-name.is-missing {
-  color: $color-identity-dna-terracotta-text;
-  font-weight: $typography-font-weight-semibold;
-}
-
-.rec-rel {
-  color: $color-identity-dna-ink-card;
-  font-size: $typography-font-size-xs2;
-  line-height: 1.5;
 }
 
 .abnormal-tag {
@@ -1444,25 +1422,6 @@ onPullDownRefresh(loadData)
   font-size: $typography-font-size-xs2;
   font-weight: $typography-font-weight-medium;
   line-height: 1.5;
-}
-
-.rec-time {
-  flex: none;
-  color: $color-identity-dna-ink-bone;
-  font-size: $typography-font-size-sm;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.35;
-}
-
-.section-error {
-  margin-top: $spacing-lg;
-  padding: $spacing-md $spacing-lg;
-  border: 1rpx solid $color-identity-dna-hair;
-  border-radius: $border-radius-dna-card;
-  color: $color-identity-dna-terracotta-text;
-  font-size: $typography-font-size-sm;
-  line-height: 1.5;
-  text-align: center;
 }
 
 .sheet-layer {
@@ -1519,8 +1478,8 @@ onPullDownRefresh(loadData)
 
 .sheet-close {
   flex: none;
-  width: 64rpx;
-  height: 64rpx;
+  width: 88rpx;
+  height: 88rpx;
   padding: 0;
   border-radius: $border-radius-full;
   color: $color-identity-dna-pine;
@@ -1537,12 +1496,21 @@ onPullDownRefresh(loadData)
   display: flex;
   align-items: center;
   gap: $spacing-sm;
+  box-sizing: border-box;
   width: 100%;
   min-height: 124rpx;
+  margin: 0;
   padding: $spacing-md $spacing-lg;
   border: 1rpx solid $color-identity-dna-hair;
   border-radius: $border-radius-dna-card;
   background: $color-identity-dna-card-soft;
+  color: $color-identity-dna-pine;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.person-option::after {
+  border: none;
 }
 
 .person-option + .person-option {

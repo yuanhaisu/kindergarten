@@ -289,18 +289,25 @@ func (r *PickupRepo) FindAuthorizationForKindergarten(
 
 func (r *PickupRepo) UpdateAuthorizationReview(
 	ctx context.Context,
-	id uint64,
+	expected domain.PickupAuthorization,
 	reviewStatus int8,
 	auditedAt time.Time,
 	auditRemark string,
-) error {
-	return r.db.WithContext(ctx).Model(&domain.PickupAuthorization{}).
-		Where("id = ?", id).
+) (bool, error) {
+	res := r.db.WithContext(ctx).Model(&domain.PickupAuthorization{}).
+		Where("id = ? AND review_status = ? AND status = ?", expected.ID, domain.PickupReviewPending, expected.Status).
+		Where("CAST(name AS BINARY) <=> CAST(? AS BINARY)", expected.Name).
+		Where("CAST(phone AS BINARY) <=> CAST(? AS BINARY)", expected.Phone).
+		Where("CAST(relation AS BINARY) <=> CAST(? AS BINARY)", expected.Relation).
+		Where("COALESCE(CAST(avatar AS BINARY), '') <=> CAST(? AS BINARY)", expected.Avatar).
+		Where("COALESCE(CAST(id_card AS BINARY), '') <=> CAST(? AS BINARY)", expected.IDCard).
+		Where("expire_at <=> ?", expected.ExpireAt).
 		Updates(map[string]interface{}{
 			"review_status": reviewStatus,
 			"audited_at":    auditedAt,
 			"audit_remark":  auditRemark,
-		}).Error
+		})
+	return res.RowsAffected > 0, res.Error
 }
 
 func (r *PickupRepo) CountRecordsByDate(ctx context.Context, kindergartenID uint64, day time.Time) (int64, error) {
@@ -533,17 +540,30 @@ func (r *PickupRepo) SoftDeleteAuthorization(ctx context.Context, studentID, aut
 // 硬删而非软删的原因：pickup_daily_designations 的唯一键 (student_id, date) 不含
 // deleted_at，软删行会占住唯一键，导致同日无法重新指定。
 //
-// 返回 deleted=false 表示记录不存在或已删（调用方按 404 处理）。
+// 业务日必须按取得授权行锁后的当前时间计算，避免请求在午夜前发出、拿锁已跨日时
+// 清理错一天。返回 deleted=false 表示记录不存在或已删（调用方按 404 处理）。
 func (r *PickupRepo) DeleteAuthorizationCascade(
 	ctx context.Context,
 	studentID, authID uint64,
-	day time.Time,
+	now func() time.Time,
 ) (bool, error) {
 	deleted := false
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var auth domain.PickupAuthorization
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND student_id = ? AND deleted_at IS NULL", authID, studentID).
+			First(&auth).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+
+		lockedAt := now()
 		res := tx.Model(&domain.PickupAuthorization{}).
 			Where("id = ? AND student_id = ? AND deleted_at IS NULL", authID, studentID).
-			Update("deleted_at", time.Now())
+			Update("deleted_at", lockedAt)
 		if res.Error != nil {
 			return res.Error
 		}
@@ -551,21 +571,68 @@ func (r *PickupRepo) DeleteAuthorizationCascade(
 			return nil
 		}
 		deleted = true
-		return clearTodayDesignationTx(tx, studentID, authID, day)
+		return clearTodayDesignationTx(tx, studentID, authID, lockedAt)
 	})
 	return deleted, err
 }
 
-// UpdateAuthorizationFieldsCascade 部分更新授权人；cascade=true 时在同一事务内
+func authorizationSubstantiveChanged(current domain.PickupAuthorization, updates map[string]interface{}) bool {
+	if value, ok := updates["name"].(string); ok && value != current.Name {
+		return true
+	}
+	if value, ok := updates["phone"].(string); ok && value != current.Phone {
+		return true
+	}
+	if value, ok := updates["avatar"].(string); ok && value != current.Avatar {
+		return true
+	}
+	if value, ok := updates["relation"].(string); ok && value != current.Relation {
+		return true
+	}
+	if value, exists := updates["expire_at"]; exists {
+		switch expireAt := value.(type) {
+		case time.Time:
+			if current.ExpireAt == nil || !expireAt.Equal(*current.ExpireAt) {
+				return true
+			}
+		case nil:
+			if current.ExpireAt != nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// UpdateAuthorizationFieldsCascade 部分更新授权人；更新后不再有效时，在同一事务内
 // 清掉该授权人的今日指定并失效该生全部有效接送凭证（仅当今日指定确实指向该人）。
+// 有效性与业务日均在取得授权行锁后重算，覆盖锁等待期间过期与跨午夜。
 func (r *PickupRepo) UpdateAuthorizationFieldsCascade(
 	ctx context.Context,
 	studentID, authID uint64,
 	updates map[string]interface{},
-	day time.Time,
-	cascade bool,
-) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	now func() time.Time,
+) (*domain.PickupAuthorization, error) {
+	var updated *domain.PickupAuthorization
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var lockedAuth domain.PickupAuthorization
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND student_id = ? AND deleted_at IS NULL", authID, studentID).
+			First(&lockedAuth).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return gorm.ErrRecordNotFound
+		}
+		if err != nil {
+			return err
+		}
+
+		if authorizationSubstantiveChanged(lockedAuth, updates) {
+			updates["review_status"] = int8(domain.PickupReviewPending)
+			updates["audited_at"] = nil
+			updates["audit_remark"] = ""
+		}
+
+		lockedAt := now()
 		res := tx.Model(&domain.PickupAuthorization{}).
 			Where("id = ? AND student_id = ? AND deleted_at IS NULL", authID, studentID).
 			Updates(updates)
@@ -575,11 +642,33 @@ func (r *PickupRepo) UpdateAuthorizationFieldsCascade(
 		if res.RowsAffected == 0 {
 			return gorm.ErrRecordNotFound
 		}
-		if !cascade {
+
+		next := lockedAuth
+		if v, ok := updates["status"].(int8); ok {
+			next.Status = v
+		}
+		if v, ok := updates["review_status"].(int8); ok {
+			next.ReviewStatus = v
+		}
+		if v, exists := updates["expire_at"]; exists {
+			switch value := v.(type) {
+			case time.Time:
+				next.ExpireAt = &value
+			case nil:
+				next.ExpireAt = nil
+			}
+		}
+		if next.ValidAt(lockedAt) {
+			updated = &next
 			return nil
 		}
-		return clearTodayDesignationTx(tx, studentID, authID, day)
+		if err := clearTodayDesignationTx(tx, studentID, authID, lockedAt); err != nil {
+			return err
+		}
+		updated = &next
+		return nil
 	})
+	return updated, err
 }
 
 // clearTodayDesignationTx 若当日指定指向 authID，则硬删指定行并失效该生全部有效凭证。
@@ -705,6 +794,99 @@ func (r *PickupRepo) FindQRCodeByCode(
 
 // ==================== PickupDailyDesignation ====================
 
+// DesignateDailyUnlessPickedUp 在串行化边界内完成授权校验、终态校验、指定写入与旧凭证作废。
+// 学生行锁与 pickup_records.student_id 外键共享同一互斥边界：老师接走插入要么先提交，
+// 要么等待本事务结束，避免 designate 在接走已提交后仍覆盖当日指定。
+// 授权行锁同时覆盖并发删除/撤销，避免事务外快照写入失效指定。
+func (r *PickupRepo) DesignateDailyUnlessPickedUp(
+	ctx context.Context,
+	kindergartenID, studentID, authorizationID uint64,
+	now func() time.Time,
+) (auth *domain.PickupAuthorization, completed bool, err error) {
+	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var student domain.Student
+		if err := tx.Select("id").
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ?", studentID).
+			First(&student).Error; err != nil {
+			return err
+		}
+
+		var lockedAuth domain.PickupAuthorization
+		authErr := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND student_id = ? AND deleted_at IS NULL", authorizationID, studentID).
+			First(&lockedAuth).Error
+		if authErr != nil && !errors.Is(authErr, gorm.ErrRecordNotFound) {
+			return authErr
+		}
+
+		// 指定行锁本身也可能等待跨午夜。先锁当日指定行，再按拿锁后的当前时间
+		// 确认业务日；跨日则重试新一天的终态校验与写入，不能沿用旧 day。
+		for attempt := 0; attempt < 2; attempt++ {
+			day := now()
+			var designation domain.PickupDailyDesignation
+			err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+				Where("student_id = ? AND date = ?", studentID, day.Format("2006-01-02")).
+				First(&designation).Error
+			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+				return err
+			}
+			lockedDay := now()
+			if lockedDay.Format("2006-01-02") != day.Format("2006-01-02") {
+				day = lockedDay
+				continue
+			}
+			day = lockedDay
+
+			// 已接走是终态，优先于授权失效/删除；否则授权已撤销的迟到页面会
+			// 收到 40300 并停留在在园态，无法进入正确的已完成状态。
+			completed, err = pickupCompletedTx(tx, studentID, day)
+			if err != nil {
+				return err
+			}
+			if completed {
+				return nil
+			}
+			if authErr != nil {
+				return authErr
+			}
+			if !lockedAuth.ValidAt(day) {
+				return gorm.ErrRecordNotFound
+			}
+			auth = &lockedAuth
+
+			if err := upsertDailyDesignationTx(tx, kindergartenID, studentID, authorizationID, day); err != nil {
+				return err
+			}
+			return tx.Model(&domain.PickupQRCode{}).
+				Where("student_id = ? AND is_active = ?", studentID, true).
+				Update("is_active", false).Error
+		}
+		return errors.New("pickup designation day retry exhausted")
+	})
+	return auth, completed, err
+}
+
+func pickupCompletedTx(tx *gorm.DB, studentID uint64, day time.Time) (bool, error) {
+	var records []domain.PickupRecord
+	err := tx.Where("student_id = ? AND date = ? AND deleted_at IS NULL",
+		studentID, day.Format("2006-01-02")).
+		Order("recorded_at DESC, id DESC").
+		Find(&records).Error
+	if err != nil {
+		return false, err
+	}
+	for i := range records {
+		if !records[i].Type.Valid() {
+			return false, domain.ErrInvalidPickupType
+		}
+	}
+	if len(records) == 0 {
+		return false, nil
+	}
+	return records[0].Type == domain.PickupTypePickUp, nil
+}
+
 // UpsertDailyDesignation 写入/覆盖某生某日的「今日接走人」指定。
 // 同一 (student_id, date) 只留一条，重复指定覆盖旧值。
 func (r *PickupRepo) UpsertDailyDesignation(
@@ -712,27 +894,21 @@ func (r *PickupRepo) UpsertDailyDesignation(
 	kindergartenID, studentID, authorizationID uint64,
 	day time.Time,
 ) error {
-	d := day.Format("2006-01-02")
-	var existing domain.PickupDailyDesignation
-	err := r.db.WithContext(ctx).
-		Where("student_id = ? AND date = ?", studentID, d).
-		First(&existing).Error
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-		return err
-	}
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return r.db.WithContext(ctx).Create(&domain.PickupDailyDesignation{
-			KindergartenID:  kindergartenID,
-			StudentID:       studentID,
-			AuthorizationID: authorizationID,
-			Date:            day,
-		}).Error
-	}
-	return r.db.WithContext(ctx).Model(&existing).
-		Updates(map[string]any{
-			"authorization_id": authorizationID,
-			"kindergarten_id":  kindergartenID,
-		}).Error
+	return upsertDailyDesignationTx(r.db.WithContext(ctx), kindergartenID, studentID, authorizationID, day)
+}
+
+func upsertDailyDesignationTx(tx *gorm.DB, kindergartenID, studentID, authorizationID uint64, day time.Time) error {
+	// 唯一键原子 upsert：删除级联可独立于学生锁硬删指定行，先读后改会在 DELETE 与
+	// UPDATE 之间丢行；ON DUPLICATE KEY 让插入/覆盖由同一语句完成。
+	return tx.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "student_id"}, {Name: "date"}},
+		DoUpdates: clause.AssignmentColumns([]string{"authorization_id", "kindergarten_id", "updated_at", "deleted_at"}),
+	}).Create(&domain.PickupDailyDesignation{
+		KindergartenID:  kindergartenID,
+		StudentID:       studentID,
+		AuthorizationID: authorizationID,
+		Date:            day,
+	}).Error
 }
 
 // FindDailyDesignation 查某生某日的「今日接走人」指定，联查授权人。

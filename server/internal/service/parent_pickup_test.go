@@ -12,6 +12,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -545,6 +547,298 @@ func TestParentPickupUpdateAuthorizedPerson_ExpireToPastClearsDesignation(t *tes
 	state, err := f.svc.GetQRCode(ctx(), f.pc)
 	require.NoError(t, err)
 	assert.Equal(t, "not_designated", state["state"])
+}
+
+// TC-NEW-PKU-077 历史脏数据出现未知 direction 时，今日状态/取码/指定必须报错而非按在园处理。
+func TestPickup_RejectsUnknownHistoricalType(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	now := time.Now()
+	for i, typ := range []domain.PickupType{domain.PickupTypeDropOff, domain.PickupType(99), domain.PickupTypeDropOff} {
+		recordedAt := now.Add(time.Duration(i-2) * time.Minute)
+		require.NoError(t, f.pf.svc.db.Create(&domain.PickupRecord{
+			KindergartenID: testPickupKG,
+			ClassID:        testPickupClass,
+			StudentID:      f.studentID,
+			Date:           now,
+			Type:           typ,
+			Method:         domain.PickupMethodManual,
+			OperatorID:     testPickupOperatorID,
+			RecordedAt:     recordedAt,
+		}).Error)
+	}
+
+	_, err := f.svc.TodayPickupStatus(ctx(), f.pc)
+	assert.Error(t, err, "今日状态不得把未知 direction 当成在园")
+	_, err = f.svc.GetQRCode(ctx(), f.pc)
+	assert.Error(t, err, "取码不得在未知 direction 上继续发码")
+	_, err = f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authID})
+	assert.Error(t, err, "指定不得在未知 direction 上覆盖当日状态")
+}
+
+// TC-NEW-PKU-086 日末发码窗口关闭后不得签发已过期的 active 凭证。
+func TestPickupCodeDayEnd_RejectsClosedWindow(t *testing.T) {
+	loc := time.Local
+	_, ok := pickupCodeDayEnd(time.Date(2026, 12, 8, 23, 59, 58, 0, loc))
+	assert.True(t, ok, "当日结束前仍可发码")
+	_, ok = pickupCodeDayEnd(time.Date(2026, 12, 8, 23, 59, 59, 500000000, loc))
+	assert.False(t, ok, "23:59:59.5 已超过日末，不得再签发 active 码")
+}
+
+// TC-NEW-PKU-217 空更新编辑也必须返回锁前读取之后的最新审核状态。
+func TestParentPickupUpdateAuthorizedPerson_NoOpReturnsLatestReviewStatus(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+
+	readDone := make(chan struct{})
+	releaseRead := make(chan struct{})
+	var once sync.Once
+	require.NoError(t, f.pf.svc.db.Callback().Query().After("gorm:query").Register("test:pause_parent_auth_read", func(tx *gorm.DB) {
+		if tx.Statement.Table == "pickup_authorizations" {
+			once.Do(func() {
+				close(readDone)
+				<-releaseRead
+			})
+		}
+	}))
+
+	type updateResult struct {
+		resp map[string]any
+		err  error
+	}
+	done := make(chan updateResult, 1)
+	go func() {
+		resp, err := f.svc.UpdateAuthorizedPerson(ctx(), f.pc, authID, UpdateAuthorizedPersonInput{})
+		done <- updateResult{resp: resp, err: err}
+	}()
+
+	<-readDone
+	require.NoError(t, f.pf.svc.db.Model(&domain.PickupAuthorization{}).Where("id = ?", authID).Updates(map[string]interface{}{
+		"name":          "奶奶（李四）",
+		"review_status": int8(domain.PickupReviewPending),
+		"updated_at":    time.Now(),
+	}).Error)
+	close(releaseRead)
+
+	result := <-done
+	require.NoError(t, result.err)
+	assert.Equal(t, int8(domain.PickupReviewPending), result.resp["review_status"], "空更新不得回传锁前旧审核状态")
+	assert.Equal(t, "待审核", result.resp["review_status_label"])
+}
+
+// TC-NEW-PKU-085 编辑请求读快照后并发删除授权人，锁内复核必须返回 404 而非 500。
+func TestParentPickupUpdateAuthorizedPerson_ConcurrentDeleteReturnsNotFound(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	tx := f.pf.svc.db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { _ = tx.Rollback().Error })
+	require.NoError(t, tx.Exec("SELECT id FROM pickup_authorizations WHERE id = ? FOR UPDATE", authID).Error)
+
+	allow := false
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.svc.UpdateAuthorizedPerson(ctx(), f.pc, authID, UpdateAuthorizedPersonInput{AllowViewRecord: &allow})
+		done <- err
+	}()
+
+	select {
+	case err := <-done:
+		t.Fatalf("编辑应在授权行锁释放前等待，却提前返回: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+	require.NoError(t, tx.Unscoped().Where("id = ?", authID).Delete(&domain.PickupAuthorization{}).Error)
+	require.NoError(t, tx.Commit().Error)
+
+	assert.ErrorIs(t, <-done, ErrParentNotFound, "并发删除后编辑必须按记录不存在处理")
+}
+
+// TC-NEW-PKU-211 并发实质编辑提交后，响应必须返回授权行锁内的最新审核状态。
+func TestParentPickupUpdateAuthorizedPerson_ConcurrentEditReturnsLockedReviewStatus(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	tx := f.pf.svc.db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { _ = tx.Rollback().Error })
+	require.NoError(t, tx.Exec("SELECT id FROM pickup_authorizations WHERE id = ? FOR UPDATE", authID).Error)
+
+	allow := false
+	type updateResult struct {
+		resp map[string]any
+		err  error
+	}
+	done := make(chan updateResult, 1)
+	go func() {
+		resp, err := f.svc.UpdateAuthorizedPerson(ctx(), f.pc, authID, UpdateAuthorizedPersonInput{AllowViewRecord: &allow})
+		done <- updateResult{resp: resp, err: err}
+	}()
+
+	select {
+	case result := <-done:
+		t.Fatalf("编辑应在授权行锁释放前等待，却提前返回: %v", result.err)
+	case <-time.After(150 * time.Millisecond):
+	}
+	// 模拟另一请求在 A 读取快照后提交实质编辑，将审核状态重置为待审核。
+	require.NoError(t, tx.Model(&domain.PickupAuthorization{}).Where("id = ?", authID).Updates(map[string]interface{}{
+		"name":          "奶奶（李四）",
+		"review_status": int8(domain.PickupReviewPending),
+		"audited_at":    nil,
+		"audit_remark":  "",
+	}).Error)
+	require.NoError(t, tx.Commit().Error)
+
+	result := <-done
+	require.NoError(t, result.err)
+	assert.Equal(t, int8(domain.PickupReviewPending), result.resp["review_status"], "响应必须返回锁内最新审核状态")
+	assert.Equal(t, "待审核", result.resp["review_status_label"])
+}
+
+// TC-NEW-PKU-214 并发实质编辑已审核通过后，旧值回写仍须按锁内快照重新触发审核。
+func TestParentPickupUpdateAuthorizedPerson_ConcurrentApprovedEditStillRequiresReview(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	tx := f.pf.svc.db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { _ = tx.Rollback().Error })
+	require.NoError(t, tx.Exec("SELECT id FROM pickup_authorizations WHERE id = ? FOR UPDATE", authID).Error)
+
+	type updateResult struct {
+		resp map[string]any
+		err  error
+	}
+	done := make(chan updateResult, 1)
+	go func() {
+		resp, err := f.svc.UpdateAuthorizedPerson(ctx(), f.pc, authID, UpdateAuthorizedPersonInput{Name: "奶奶（张三）"})
+		done <- updateResult{resp: resp, err: err}
+	}()
+
+	select {
+	case result := <-done:
+		t.Fatalf("编辑应在授权行锁释放前等待，却提前返回: %v", result.err)
+	case <-time.After(150 * time.Millisecond):
+	}
+	// B 在 A 读快照后改名并审核通过；A 再提交旧名，必须相对锁内快照判定为实质变更。
+	require.NoError(t, tx.Model(&domain.PickupAuthorization{}).Where("id = ?", authID).Updates(map[string]interface{}{
+		"name":          "奶奶（李四）",
+		"review_status": int8(domain.PickupReviewApproved),
+		"audited_at":    time.Now(),
+		"audit_remark":  "已审核",
+	}).Error)
+	require.NoError(t, tx.Commit().Error)
+
+	result := <-done
+	require.NoError(t, result.err)
+	assert.Equal(t, int8(domain.PickupReviewPending), result.resp["review_status"], "旧值回写必须重新触发审核")
+	var saved domain.PickupAuthorization
+	require.NoError(t, f.pf.svc.db.Where("id = ?", authID).First(&saved).Error)
+	assert.Equal(t, int8(domain.PickupReviewPending), saved.ReviewStatus)
+	assert.Nil(t, saved.AuditedAt)
+	assert.Empty(t, saved.AuditRemark)
+}
+
+func TestParentPickupDeleteAuthorizedPerson_UsesCurrentBusinessDay(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	loc := shanghaiLoc()
+	yesterday := time.Date(2026, 12, 8, 23, 59, 59, 0, loc)
+	today := time.Date(2026, 12, 9, 0, 0, 1, 0, loc)
+	var clock atomic.Value
+	clock.Store(today)
+	f.svc.pickupClock = func() time.Time { return clock.Load().(time.Time) }
+	_, err := f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authID})
+	require.NoError(t, err)
+	qr, err := f.svc.GetQRCode(ctx(), f.pc)
+	require.NoError(t, err)
+	code := qr["qr_code"].(string)
+
+	// 请求发起时为昨日，拿锁后时钟进入今日；清理必须按锁内当前业务日执行。
+	clock.Store(yesterday)
+	tx := f.pf.svc.db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { _ = tx.Rollback().Error })
+	require.NoError(t, tx.Exec("SELECT id FROM pickup_authorizations WHERE id = ? FOR UPDATE", authID).Error)
+
+	done := make(chan error, 1)
+	go func() {
+		deleted, err := f.pf.svc.pickup.DeleteAuthorizationCascade(
+			ctx(), f.studentID, authID, func() time.Time { return clock.Load().(time.Time) },
+		)
+		if err == nil && !deleted {
+			err = ErrParentNotFound
+		}
+		done <- err
+	}()
+
+	select {
+	case err := <-done:
+		t.Fatalf("删除应在授权行锁释放前等待，却提前返回: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+	clock.Store(today)
+	require.NoError(t, tx.Commit().Error)
+	require.NoError(t, <-done)
+
+	var desigCount int64
+	require.NoError(t, f.pf.svc.db.Unscoped().Model(&domain.PickupDailyDesignation{}).
+		Where("student_id = ? AND date = ?", f.studentID, today.Format("2006-01-02")).
+		Count(&desigCount).Error)
+	assert.Zero(t, desigCount, "跨午夜删除必须清理锁内当天的指定")
+
+	var savedQR domain.PickupQRCode
+	require.NoError(t, f.pf.svc.db.Where("code = ?", code).First(&savedQR).Error)
+	assert.False(t, savedQR.IsActive, "跨午夜删除必须作废锁内当天的凭证")
+}
+
+func TestParentPickupUpdateAuthorizedPerson_RechecksValidityAfterLock(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	_, err := f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authID})
+	require.NoError(t, err)
+	qr, err := f.svc.GetQRCode(ctx(), f.pc)
+	require.NoError(t, err)
+	code := qr["qr_code"].(string)
+
+	// 请求发起时授权仍有效；等待授权行锁期间过期后，仓库必须按拿锁时间重算 cascade。
+	require.NoError(t, f.pf.svc.db.Model(&domain.PickupAuthorization{}).
+		Where("id = ?", authID).Update("expire_at", time.Now().Add(500*time.Millisecond)).Error)
+	tx := f.pf.svc.db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { _ = tx.Rollback().Error })
+	require.NoError(t, tx.Exec("SELECT id FROM pickup_authorizations WHERE id = ? FOR UPDATE", authID).Error)
+
+	releaseClock := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.pf.svc.pickup.UpdateAuthorizationFieldsCascade(
+			ctx(), f.studentID, authID,
+			map[string]interface{}{"allow_view_record": false, "updated_at": time.Now()},
+			func() time.Time {
+				<-releaseClock
+				return time.Now()
+			},
+		)
+		done <- err
+	}()
+
+	select {
+	case err := <-done:
+		t.Fatalf("更新应在授权行锁释放前等待，却提前返回: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+	time.Sleep(800 * time.Millisecond)
+	close(releaseClock)
+	require.NoError(t, tx.Commit().Error)
+	require.NoError(t, <-done)
+
+	var desigCount int64
+	require.NoError(t, f.pf.svc.db.Unscoped().Model(&domain.PickupDailyDesignation{}).
+		Where("student_id = ? AND date = ?", f.studentID, time.Now().Format("2006-01-02")).
+		Count(&desigCount).Error)
+	assert.Zero(t, desigCount, "锁等待期间授权过期后必须清理今日指定")
+
+	var savedQR domain.PickupQRCode
+	require.NoError(t, f.pf.svc.db.Where("code = ?", code).First(&savedQR).Error)
+	assert.False(t, savedQR.IsActive, "锁等待期间授权过期后必须作废凭证")
 }
 
 // TC-NEW-PKU-134 删除授权人级联：仅当被删者是今日指定人时硬删当日指定

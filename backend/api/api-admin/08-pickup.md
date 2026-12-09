@@ -168,6 +168,8 @@
 }
 ```
 
+**并发限制**：审核基于读取时的授权内容快照（按实质字段做二进制、NULL-safe 比对，不依赖可能同毫秒碰撞的 `updated_at`）；读取后授权资料若发生变化（含仅大小写变化），旧审核返回 `PICKUP_AUTH_NOT_PENDING`，不得批准新快照；可选字段为 NULL 的历史行仍可正常审核。
+
 ---
 
 ## GET `/admin/pickup/overdue`

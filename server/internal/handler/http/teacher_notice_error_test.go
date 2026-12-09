@@ -58,6 +58,20 @@ func TestTeacherPortalErrKeeps422ForOtherModules(t *testing.T) {
 	assert.Equal(t, 42200, body.Code)
 }
 
+// TC-NEW-PKU-219 教师审核 CAS 冲突必须映射为契约的 PICKUP_AUTH_NOT_PENDING（HTTP 400/40040）。
+func TestTeacherPortalErrMapsPickupAuthNotPendingTo40040(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	teacherPortalErr(c, service.ErrTeacherPickupAuthNotPending, "fallback")
+	require.Equal(t, 400, w.Code)
+	var body struct {
+		Code int `json:"code"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	assert.Equal(t, 40040, body.Code)
+}
+
 // 通知列表 status 契约（api-teacher/04-notices.md）：只接受 0..3 与 unconfirmed，
 // 4/-1 等非法值必须 400/40014，不能落成 200 空列表。
 func TestTeacherNoticeListQueryStatus(t *testing.T) {

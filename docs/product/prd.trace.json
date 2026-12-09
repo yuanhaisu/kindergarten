@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-07",
+  "generatedAt": "2026-12-09",
   "idScheme": {
     "page": "manifest page.id (P-xx)",
     "interaction": "I-<page-slug>-<NN>",
@@ -232,7 +232,7 @@
             "GET /parent/pickup/records"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已移到 19；17 不再请求",
           "ac": []
         },
         {
@@ -256,7 +256,18 @@
           "AC6",
           "AC7",
           "AC8",
-          "AC9"
+          "AC9",
+          "AC10",
+          "AC11",
+          "AC12",
+          "AC13",
+          "AC14",
+          "AC15",
+          "AC16",
+          "AC17",
+          "AC18",
+          "AC19",
+          "AC20"
         ],
         "tc": [
           "TC-PRN-PKU-001",
@@ -266,7 +277,37 @@
           "TC-PRN-PKU-005",
           "TC-PRN-PKU-006",
           "TC-PRN-PKU-007",
-          "TC-PRN-PKU-008"
+          "TC-PRN-PKU-008",
+          "TC-NEW-PKU-005",
+          "TC-NEW-PKU-006",
+          "TC-NEW-PKU-007",
+          "TC-NEW-PKU-008",
+          "TC-NEW-PKU-023",
+          "TC-NEW-PKU-025",
+          "TC-NEW-PKU-026",
+          "TC-NEW-PKU-029",
+          "TC-NEW-PKU-033",
+          "TC-NEW-PKU-034",
+          "TC-NEW-PKU-035",
+          "TC-NEW-PKU-038",
+          "TC-NEW-PKU-039",
+          "TC-NEW-PKU-044",
+          "TC-NEW-PKU-045",
+          "TC-NEW-PKU-046",
+          "TC-NEW-PKU-055",
+          "TC-NEW-PKU-064",
+          "TC-NEW-PKU-065",
+          "TC-NEW-PKU-072",
+          "TC-NEW-PKU-073",
+          "TC-NEW-PKU-077",
+          "TC-NEW-PKU-079",
+          "TC-NEW-PKU-200",
+          "TC-NEW-PKU-204",
+          "TC-NEW-PKU-206",
+          "TC-NEW-PKU-207",
+          "TC-NEW-PKU-210",
+          "TC-NEW-PKU-212",
+          "TC-NEW-PKU-213"
         ]
       }
     },
@@ -1238,7 +1279,13 @@
           "AC5",
           "AC6",
           "AC7",
-          "AC8"
+          "AC8",
+          "AC9",
+          "AC10",
+          "AC11",
+          "AC12",
+          "AC13",
+          "AC14"
         ],
         "tc": [
           "TC-PRN-PKU-001",
@@ -1248,7 +1295,20 @@
           "TC-PRN-PKU-005",
           "TC-PRN-PKU-006",
           "TC-PRN-PKU-007",
-          "TC-PRN-PKU-008"
+          "TC-PRN-PKU-008",
+          "TC-NEW-PKU-006",
+          "TC-NEW-PKU-008",
+          "TC-NEW-PKU-009",
+          "TC-NEW-PKU-024",
+          "TC-NEW-PKU-036",
+          "TC-NEW-PKU-038",
+          "TC-NEW-PKU-043",
+          "TC-NEW-PKU-084",
+          "TC-NEW-PKU-086",
+          "TC-NEW-PKU-088",
+          "TC-NEW-PKU-201",
+          "TC-NEW-PKU-208",
+          "TC-NEW-PKU-213"
         ]
       }
     },
@@ -1302,7 +1362,17 @@
             "GET /parent/pickup/records"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已有",
+          "ac": []
+        },
+        {
+          "id": "I-19-pickup-authorized-06",
+          "action": "今日状态",
+          "api": [
+            "GET /parent/pickup/today"
+          ],
+          "status": "mapped",
+          "note": "已有（指定终态门禁）",
           "ac": []
         }
       ],
@@ -1316,7 +1386,15 @@
           "AC6",
           "AC7",
           "AC8",
-          "AC9"
+          "AC9",
+          "AC10",
+          "AC11",
+          "AC12",
+          "AC13",
+          "AC14",
+          "AC15",
+          "AC16",
+          "AC17"
         ],
         "tc": [
           "TC-PRN-PKU-001",
@@ -1326,7 +1404,34 @@
           "TC-PRN-PKU-005",
           "TC-PRN-PKU-006",
           "TC-PRN-PKU-007",
-          "TC-PRN-PKU-008"
+          "TC-PRN-PKU-008",
+          "TC-NEW-PKU-005",
+          "TC-NEW-PKU-007",
+          "TC-NEW-PKU-027",
+          "TC-NEW-PKU-028",
+          "TC-NEW-PKU-037",
+          "TC-NEW-PKU-047",
+          "TC-NEW-PKU-048",
+          "TC-NEW-PKU-049",
+          "TC-NEW-PKU-054",
+          "TC-NEW-PKU-056",
+          "TC-NEW-PKU-057",
+          "TC-NEW-PKU-058",
+          "TC-NEW-PKU-059",
+          "TC-NEW-PKU-066",
+          "TC-NEW-PKU-083",
+          "TC-NEW-PKU-087",
+          "TC-NEW-PKU-203",
+          "TC-NEW-PKU-204",
+          "TC-NEW-PKU-209",
+          "TC-NEW-PKU-211",
+          "TC-NEW-PKU-214",
+          "TC-NEW-PKU-215",
+          "TC-NEW-PKU-216",
+          "TC-NEW-PKU-217",
+          "TC-NEW-PKU-218",
+          "TC-NEW-PKU-219",
+          "TC-NEW-PKU-220"
         ]
       }
     },
