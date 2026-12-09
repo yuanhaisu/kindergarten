@@ -3296,14 +3296,12 @@ func (s *TeacherPortalService) AuditPickupAuth(ctx context.Context, tc *TeacherP
 	}
 
 	now := time.Now()
-	if err := s.db.WithContext(ctx).Model(&domain.PickupAuthorization{}).
-		Where("id = ?", authID).
-		Updates(map[string]any{
-			"review_status": reviewStatus,
-			"audited_at":    now,
-			"audit_remark":  remark,
-		}).Error; err != nil {
+	updated, err := s.pickup.UpdateAuthorizationReview(ctx, pa, reviewStatus, now, remark)
+	if err != nil {
 		return nil, err
+	}
+	if !updated {
+		return nil, ErrTeacherInvalidParams
 	}
 
 	return map[string]any{

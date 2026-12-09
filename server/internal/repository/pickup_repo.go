@@ -296,7 +296,11 @@ func (r *PickupRepo) UpdateAuthorizationReview(
 ) (bool, error) {
 	res := r.db.WithContext(ctx).Model(&domain.PickupAuthorization{}).
 		Where("id = ? AND review_status = ? AND status = ?", expected.ID, domain.PickupReviewPending, expected.Status).
-		Where("name = ? AND phone = ? AND relation = ? AND avatar = ? AND id_card = ?", expected.Name, expected.Phone, expected.Relation, expected.Avatar, expected.IDCard).
+		Where("CAST(name AS BINARY) <=> CAST(? AS BINARY)", expected.Name).
+		Where("CAST(phone AS BINARY) <=> CAST(? AS BINARY)", expected.Phone).
+		Where("CAST(relation AS BINARY) <=> CAST(? AS BINARY)", expected.Relation).
+		Where("COALESCE(CAST(avatar AS BINARY), '') <=> CAST(? AS BINARY)", expected.Avatar).
+		Where("COALESCE(CAST(id_card AS BINARY), '') <=> CAST(? AS BINARY)", expected.IDCard).
 		Where("expire_at <=> ?", expected.ExpireAt).
 		Updates(map[string]interface{}{
 			"review_status": reviewStatus,
