@@ -1403,33 +1403,39 @@ func (s *TeacherPortalService) CreateGrowthLog(ctx context.Context, tc *TeacherP
 	if err := validateMediaStudentIDs(req.Media, scope); err != nil {
 		return nil, err
 	}
-	if err := s.db.WithContext(ctx).Create(log).Error; err != nil {
-		return nil, err
-	}
-	// SyncToFeed 带 gorm:"default:true"：GORM 会把创建时的零值 false 替换成默认值 true，
-	// 导致「不同步到班级动态」落库后仍为 true。这里显式回写请求值（更新路径用 map
-	// Updates 已能写入 false，不存在此问题）。
-	if err := s.db.WithContext(ctx).Model(&domain.GrowthDailyLog{}).Where("id = ?", log.ID).
-		UpdateColumn("sync_to_feed", req.SyncToFeed).Error; err != nil {
-		return nil, err
-	}
-	if err := s.writeGrowthLogStudents(ctx, s.db.WithContext(ctx), log.ID, req.StudentIDs); err != nil {
-		return nil, err
-	}
-	// 媒体入参：校验后按提交顺序建行绑定（创建路径本记录尚无既有媒体，"我的媒体"为空集）
-	if len(req.Media) > 0 {
-		if err := s.validateGrowthMediaInput(ctx, s.db.WithContext(ctx), log.ID, nil, req.Media); err != nil {
-			return nil, err
+	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(log).Error; err != nil {
+			return err
 		}
-		filesByID, err := s.loadFilesByIDs(ctx, s.db.WithContext(ctx), mediaFileIDs(req.Media))
-		if err != nil {
-			return nil, err
+		// SyncToFeed 带 gorm:"default:true"：GORM 会把创建时的零值 false 替换成默认值 true，
+		// 导致「不同步到班级动态」落库后仍为 true。这里显式回写请求值（更新路径用 map
+		// Updates 已能写入 false，不存在此问题）。
+		if err := tx.Model(&domain.GrowthDailyLog{}).Where("id = ?", log.ID).
+			UpdateColumn("sync_to_feed", req.SyncToFeed).Error; err != nil {
+			return err
 		}
-		if err := s.createGrowthMediaForFiles(ctx, s.db.WithContext(ctx), tc, log.ID, filesByID, req.Media); err != nil {
-			return nil, err
+		if err := s.writeGrowthLogStudents(ctx, tx, log.ID, req.StudentIDs); err != nil {
+			return err
 		}
+		// 媒体入参：校验后按提交顺序建行绑定（创建路径本记录尚无既有媒体，"我的媒体"为空集）
+		if len(req.Media) > 0 {
+			if err := s.validateGrowthMediaInput(ctx, tx, log.ID, nil, req.Media); err != nil {
+				return err
+			}
+			filesByID, err := s.loadFilesByIDs(ctx, tx, mediaFileIDs(req.Media))
+			if err != nil {
+				return err
+			}
+			if err := s.createGrowthMediaForFiles(ctx, tx, tc, log.ID, filesByID, req.Media); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 	// 识别入队（发布路径零等待：仅插入任务行；识别在后台异步进行，见 design D2/D-异步）
+	// 必须在事务提交后执行，否则队列任务看不到本记录绑定的媒体。
 	s.enqueueRecognitionForLog(ctx, tc, log.ID)
 	return map[string]any{"id": log.ID, "created_at": log.CreatedAt.UTC().Format(time.RFC3339)}, nil
 }

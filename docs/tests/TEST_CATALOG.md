@@ -481,7 +481,7 @@
 
 | TC-GRW-070 | 未绑定园所拒绝操作 | P0 | Unit | ✅ |
 | TC-GRW-071 | 不同园所数据隔离 | P0 | Unit | 🔲 |
-| TC-GRW-072 | sync_to_feed=false 不在时光流出现 | P1 | Unit | ✅ |
+| TC-GRW-072 | sync_to_feed=false 不在时光流出现 | P1 | Integration | ✅ |
 | TC-GRW-073 | Bean数据回填(ensureBootstrap)幂等 | P2 | Integration | 🔲 |
 | TC-GRW-074 | 并行点赞/评论不产生竞态 | P2 | Integration | 🔲 |
 
@@ -679,6 +679,7 @@
 | TC-NEW-VIS-0010 | 报告：未指定孩子时回退当前选中孩子 | P1 | Integration | 🔲 |
 | TC-NEW-VIS-0011 | 报告：生成中的报告不可见 | P1 | Integration | 🔲 |
 | TC-NEW-VIS-0012 | 报告：已生成报告正常返回 | P1 | Integration | 🔲 |
+| TC-NEW-VIS-0014 | 个体记录不受 sync_to_feed 影响 | P0 | Integration | ✅ |
 
 ### 老师端发布与预览（对应 OpenSpec 变更 `fix-growth-visibility-teacher-preview`）
 

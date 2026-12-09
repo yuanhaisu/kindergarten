@@ -12,6 +12,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http/httptest"
 	"testing"
 	"time"
@@ -217,7 +218,7 @@ func syncFeedIDs(t *testing.T, feed map[string]any) []uint64 {
 
 // AC1/AC2（feed）：全班记录关同步不可见；个体记录关同步仍对目标孩子可见。
 func TestGrowthSyncToFeed_FeedVisibility(t *testing.T) {
-	// TC-GRW-072 / TC-PRN-GRW-010
+	// TC-GRW-072 / TC-PRN-GRW-010 / TC-NEW-VIS-0014
 	_, svc := setupSyncFixture(t)
 	pc := syncParentCtx(t, svc)
 	ctx := context.Background()
@@ -342,6 +343,40 @@ func TestGrowthSyncToFeed_CreateAndUpdatePersistFalse(t *testing.T) {
 	assert.False(t, afterUpdate, "编辑传 false 必须落库为 false")
 	_, err = svc.GrowthFeedDetail(ctx, pc, onID)
 	assert.ErrorIs(t, err, ErrParentForbidden, "编辑关闭同步后详情必须对家长不可见")
+}
+
+// P2 回归：sync_to_feed 回写失败必须连同主记录一起回滚，不能留下对家长可见的半状态。
+func TestGrowthSyncToFeed_CreateRollbackOnSyncUpdateFailure(t *testing.T) {
+	db, _ := setupSyncFixture(t)
+	ctx := context.Background()
+	ts := NewTeacherPortalService(db, nil, nil, nil, nil, nil, config.FaceConfig{})
+	tc := &TeacherPortalContext{UserID: testSyncTeacher, KindergartenID: testSyncKG, ClassID: testSyncClassA}
+
+	const content = "sync_to_feed 回写失败回滚回归"
+	t.Cleanup(func() {
+		db.Unscoped().Where("kindergarten_id = ? AND class_id = ? AND content = ?", testSyncKG, testSyncClassA, content).
+			Delete(&domain.GrowthDailyLog{})
+	})
+	updateErr := errors.New("injected sync_to_feed update failure")
+	const callbackName = "test:fail_growth_sync_to_feed_update"
+	require.NoError(t, db.Callback().Update().Before("gorm:update").Register(callbackName, func(tx *gorm.DB) {
+		if tx.Statement.Table == "growth_daily_logs" {
+			_ = tx.AddError(updateErr)
+		}
+	}))
+	t.Cleanup(func() { _ = db.Callback().Update().Remove(callbackName) })
+
+	_, err := ts.CreateGrowthLog(ctx, tc, TeacherGrowthInput{
+		Content: content, SyncToFeed: false, TargetType: 2,
+		StudentIDs: []uint64{testSyncStudentA},
+	})
+	require.ErrorIs(t, err, updateErr)
+
+	var count int64
+	require.NoError(t, db.Model(&domain.GrowthDailyLog{}).
+		Where("kindergarten_id = ? AND class_id = ? AND content = ?", testSyncKG, testSyncClassA, content).
+		Count(&count).Error)
+	assert.Zero(t, count, "回写失败时主记录必须回滚，不能留下半状态")
 }
 
 // AC5：响应层签名对 feed/detail/album 的 file_url/thumb_url/avatar 生效；未注入时保持原值。
