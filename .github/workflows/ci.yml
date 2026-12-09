@@ -337,6 +337,7 @@ jobs:
             exit 1
           fi
       # #208 首批 service 数据库测试：认证/园所入口、家长档案、平台服务三个域。
+      # 后续追加成长可见性真实 MySQL 回归，避免 sync_to_feed 规则漂移时 CI 假绿。
       # 复用本 job 的 MySQL service 与 bootstrap；testdb 在测试内再派生
       # kindergarten_test_<branch|pkg 哈希> 库并执行 goose 迁移，与上面的
       # kindergarten_test 隔离。串行（-p 1）、不重试；skip 与零测试都判失败。
@@ -348,7 +349,7 @@ jobs:
         run: |
           set -o pipefail
           go test -json ./internal/service -count=1 -timeout 300s -p 1 \
-            -run '^(TestKindergartenStatusService_SuspendedReadsDB|TestKindergartenEntryFieldsDefaultToSharedChannel|TestKindergartenFindByPublicCodeReturnsActiveOnly|TestGeneratePublicCode\w*|TestBackfillPublicCodesFillsMissingOnly|TestSetPublicCodeIfEmpty\w*|TestEntryServiceFindByPublicCode|TestParentClassInfo_\w+|TestParentStudentProfile_\w+|TestParentClassProfile_\w+|TestPlatformService_\w+|TestPlatformOnboard_\w+)$' \
+            -run '^(TestKindergartenStatusService_SuspendedReadsDB|TestKindergartenEntryFieldsDefaultToSharedChannel|TestKindergartenFindByPublicCodeReturnsActiveOnly|TestGeneratePublicCode\w*|TestBackfillPublicCodesFillsMissingOnly|TestSetPublicCodeIfEmpty\w*|TestEntryServiceFindByPublicCode|TestParentClassInfo_\w+|TestParentStudentProfile_\w+|TestParentClassProfile_\w+|TestPlatformService_\w+|TestPlatformOnboard_\w+|TestGrowthSyncToFeed_\w+|TestGrowthMediaSigning_FeedDetailAlbum)$' \
             | tee /tmp/service-batch.json
           if grep -q '"Action":"skip"' /tmp/service-batch.json; then
             echo "::error::service 首批出现 skip：CI 不允许静默跳过（检查 KDG_TEST_MYSQL_DSN 与 MySQL service）"
@@ -359,6 +360,22 @@ jobs:
             echo "::error::service 首批没有执行任何测试（-run 选择器与测试名漂移？）"
             exit 1
           fi
+          for name in \
+            TestGrowthSyncToFeed_FeedVisibility \
+            TestGrowthSyncToFeed_DetailAccess \
+            TestGrowthSyncToFeed_AlbumVisibility \
+            TestGrowthSyncToFeed_CreateAndUpdatePersistFalse \
+            TestGrowthSyncToFeed_CreateRollbackOnSyncUpdateFailure \
+            TestGrowthSyncToFeed_RemovedTargetHiddenAfterEdit \
+            TestGrowthSyncToFeed_DetailExcludesRemovedTarget \
+            TestGrowthSyncToFeed_TransferredStudentKeepsIndividualHistory \
+            TestGrowthSyncToFeed_CreateDefaultsTrueWhenOmitted \
+            TestGrowthMediaSigning_FeedDetailAlbum; do
+            if ! grep -q "\"Action\":\"pass\".*\"Test\":\"$name\"" /tmp/service-batch.json; then
+              echo "::error::成长可见性回归未执行或未通过：$name"
+              exit 1
+            fi
+          done
 
       - name: Run C5-T1 task field and effective-end tests (fail closed, no skips)
         working-directory: server

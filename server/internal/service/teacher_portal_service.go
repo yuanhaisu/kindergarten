@@ -1119,7 +1119,7 @@ type TeacherGrowthInput struct {
 	Date            string       `json:"date"`
 	Content         string       `json:"content"`
 	PerformanceTags []string     `json:"performance_tags"`
-	SyncToFeed      bool         `json:"sync_to_feed"`
+	SyncToFeed      *bool        `json:"sync_to_feed"`
 	TargetType      int8         `json:"target_type"`
 	StudentIDs      []uint64     `json:"student_ids"`
 	BreakfastRating int8         `json:"breakfast_rating"`
@@ -1391,7 +1391,11 @@ func (s *TeacherPortalService) CreateGrowthLog(ctx context.Context, tc *TeacherP
 			day = teacherPortalDay(t)
 		}
 	}
-	log := &domain.GrowthDailyLog{KindergartenID: tc.KindergartenID, ClassID: tc.ClassID, CreatorID: tc.UserID, Date: day, Content: req.Content, PerformanceTags: strings.Join(req.PerformanceTags, ","), SyncToFeed: req.SyncToFeed, TargetType: req.TargetType, BreakfastRating: domain.MealRating(req.BreakfastRating), LunchRating: domain.MealRating(req.LunchRating), DinnerRating: domain.MealRating(req.DinnerRating), NapDuration: req.NapDuration, SleepQuality: domain.SleepQuality(req.SleepQuality), MorningMood: domain.MoodRating(req.MorningMood), AfternoonMood: domain.MoodRating(req.AfternoonMood)}
+	syncToFeed := true
+	if req.SyncToFeed != nil {
+		syncToFeed = *req.SyncToFeed
+	}
+	log := &domain.GrowthDailyLog{KindergartenID: tc.KindergartenID, ClassID: tc.ClassID, CreatorID: tc.UserID, Date: day, Content: req.Content, PerformanceTags: strings.Join(req.PerformanceTags, ","), SyncToFeed: syncToFeed, TargetType: req.TargetType, BreakfastRating: domain.MealRating(req.BreakfastRating), LunchRating: domain.MealRating(req.LunchRating), DinnerRating: domain.MealRating(req.DinnerRating), NapDuration: req.NapDuration, SleepQuality: domain.SleepQuality(req.SleepQuality), MorningMood: domain.MoodRating(req.MorningMood), AfternoonMood: domain.MoodRating(req.AfternoonMood)}
 	if log.TargetType == 0 {
 		log.TargetType = 1
 	}
@@ -1403,26 +1407,39 @@ func (s *TeacherPortalService) CreateGrowthLog(ctx context.Context, tc *TeacherP
 	if err := validateMediaStudentIDs(req.Media, scope); err != nil {
 		return nil, err
 	}
-	if err := s.db.WithContext(ctx).Create(log).Error; err != nil {
+	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(log).Error; err != nil {
+			return err
+		}
+		// SyncToFeed 带 gorm:"default:true"：GORM 会把创建时的零值 false 替换成默认值 true，
+		// 导致「不同步到班级动态」落库后仍为 true。这里显式回写请求值（更新路径用 map
+		// Updates 已能写入 false，不存在此问题）。
+		if err := tx.Model(&domain.GrowthDailyLog{}).Where("id = ?", log.ID).
+			UpdateColumn("sync_to_feed", syncToFeed).Error; err != nil {
+			return err
+		}
+		if err := s.writeGrowthLogStudents(ctx, tx, log.ID, req.StudentIDs); err != nil {
+			return err
+		}
+		// 媒体入参：校验后按提交顺序建行绑定（创建路径本记录尚无既有媒体，"我的媒体"为空集）
+		if len(req.Media) > 0 {
+			if err := s.validateGrowthMediaInput(ctx, tx, log.ID, nil, req.Media); err != nil {
+				return err
+			}
+			filesByID, err := s.loadFilesByIDs(ctx, tx, mediaFileIDs(req.Media))
+			if err != nil {
+				return err
+			}
+			if err := s.createGrowthMediaForFiles(ctx, tx, tc, log.ID, filesByID, req.Media); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
 		return nil, err
-	}
-	if err := s.writeGrowthLogStudents(ctx, s.db.WithContext(ctx), log.ID, req.StudentIDs); err != nil {
-		return nil, err
-	}
-	// 媒体入参：校验后按提交顺序建行绑定（创建路径本记录尚无既有媒体，"我的媒体"为空集）
-	if len(req.Media) > 0 {
-		if err := s.validateGrowthMediaInput(ctx, s.db.WithContext(ctx), log.ID, nil, req.Media); err != nil {
-			return nil, err
-		}
-		filesByID, err := s.loadFilesByIDs(ctx, s.db.WithContext(ctx), mediaFileIDs(req.Media))
-		if err != nil {
-			return nil, err
-		}
-		if err := s.createGrowthMediaForFiles(ctx, s.db.WithContext(ctx), tc, log.ID, filesByID, req.Media); err != nil {
-			return nil, err
-		}
 	}
 	// 识别入队（发布路径零等待：仅插入任务行；识别在后台异步进行，见 design D2/D-异步）
+	// 必须在事务提交后执行，否则队列任务看不到本记录绑定的媒体。
 	s.enqueueRecognitionForLog(ctx, tc, log.ID)
 	return map[string]any{"id": log.ID, "created_at": log.CreatedAt.UTC().Format(time.RFC3339)}, nil
 }
@@ -2052,7 +2069,11 @@ func (s *TeacherPortalService) UpdateGrowthLog(ctx context.Context, tc *TeacherP
 	}
 	// 主表更新与目标学生关联重建必须同成败：否则会出现「记录已改为个体但关联为空」或反之。
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		res := tx.Model(&domain.GrowthDailyLog{}).Where("id = ? AND kindergarten_id = ? AND class_id = ?", id, tc.KindergartenID, tc.ClassID).Updates(map[string]any{"content": req.Content, "performance_tags": strings.Join(req.PerformanceTags, ","), "sync_to_feed": req.SyncToFeed, "target_type": req.TargetType, "breakfast_rating": req.BreakfastRating, "lunch_rating": req.LunchRating, "dinner_rating": req.DinnerRating, "nap_duration": req.NapDuration, "sleep_quality": req.SleepQuality, "morning_mood": req.MorningMood, "afternoon_mood": req.AfternoonMood})
+		updates := map[string]any{"content": req.Content, "performance_tags": strings.Join(req.PerformanceTags, ","), "target_type": req.TargetType, "breakfast_rating": req.BreakfastRating, "lunch_rating": req.LunchRating, "dinner_rating": req.DinnerRating, "nap_duration": req.NapDuration, "sleep_quality": req.SleepQuality, "morning_mood": req.MorningMood, "afternoon_mood": req.AfternoonMood}
+		if req.SyncToFeed != nil {
+			updates["sync_to_feed"] = *req.SyncToFeed
+		}
+		res := tx.Model(&domain.GrowthDailyLog{}).Where("id = ? AND kindergarten_id = ? AND class_id = ?", id, tc.KindergartenID, tc.ClassID).Updates(updates)
 		if res.Error != nil {
 			return res.Error
 		}
