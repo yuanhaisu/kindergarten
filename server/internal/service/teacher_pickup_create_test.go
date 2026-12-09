@@ -345,6 +345,40 @@ func TestCreatePickupRecord_ScanRejectedWhenCodeInvalid(t *testing.T) {
 	assert.ErrorIs(t, err, ErrTeacherInvalidQRCode, "已过期的凭证必须被拒")
 }
 
+// TC-NEW-PKU-213 expire_at 等于扫码时刻时必须按已过期拒绝，且不得落接走记录或作废凭证。
+func TestCreatePickupRecord_ScanRejectedAtQRExpiry(t *testing.T) {
+	f := newPickupFixture(t, "00:00", testPickupClass)
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, shanghaiLoc())
+	authID := f.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	f.makeQR(t, authID, "QSCANEXPIRY", now, true)
+	require.NoError(t, repository.NewPickupRepo(f.svc.db).UpsertDailyDesignation(
+		ctx(), testPickupKG, f.studentID, authID, now,
+	))
+	require.NoError(t, f.svc.db.Create(&domain.PickupRecord{
+		KindergartenID: testPickupKG,
+		ClassID:        testPickupClass,
+		StudentID:      f.studentID,
+		Date:           now,
+		Type:           domain.PickupTypeDropOff,
+		Method:         domain.PickupMethodManual,
+		OperatorID:     testPickupOperatorID,
+		RecordedAt:     now.Add(-time.Minute),
+	}).Error)
+	f.svc.pickupClock = func() time.Time { return now }
+
+	_, err := f.svc.CreatePickupRecord(ctx(), f.tc, TeacherPickupInput{QRCode: "QSCANEXPIRY"}, domain.PickupMethodScan)
+	assert.ErrorIs(t, err, ErrTeacherInvalidQRCode, "expire_at 等于扫码时刻时必须按已过期拒绝")
+
+	var pickupCount int64
+	require.NoError(t, f.svc.db.Model(&domain.PickupRecord{}).
+		Where("student_id = ? AND type = ?", f.studentID, domain.PickupTypePickUp).
+		Count(&pickupCount).Error)
+	assert.Zero(t, pickupCount, "到期凭证被拒后不得产生接走记录")
+	qr, err := f.svc.pickup.FindActiveQRCodeByStudent(ctx(), f.studentID)
+	require.NoError(t, err)
+	require.NotNil(t, qr, "到期凭证被拒后不得作废凭证")
+}
+
 // ==================== 例外通道（3 场景）====================
 
 // 场景：手动登记从授权人列表选人（TC-NEW-PKU-030）

@@ -427,6 +427,73 @@ test("未知今日状态禁用接送码与指定操作，不回落成未指定",
   assert.ok(harness.toasts.some((toast) => /状态暂不可用/.test(toast.title)))
 })
 
+// TC-NEW-PKU-212 成长请求在途时切孩/代际变化，旧响应不得导航旧孩子记录或弹旧孩子错误。
+test("成长请求迟到且已切孩时不导航旧孩子记录", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const pending = deferred()
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchPickupToday: async () => ({ data: { ...todayFixture, state: "picked_up", state_label: "已接走" } }),
+      fetchGrowthFeed: async () => pending.promise
+    }
+  })
+
+  await harness.load()
+  const navigating = harness.api.goGrowth()
+  await flush()
+  harness.setSid(8)
+  await harness.api.loadData()
+  pending.resolve({ data: { list: [{ id: 99, date: TODAY }] } })
+  await navigating
+
+  assert.equal(harness.navigations.length, 0)
+})
+
+test("成长请求切孩后失败不弹旧孩子错误 toast", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const pending = deferred()
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchPickupToday: async () => ({ data: { ...todayFixture, state: "picked_up", state_label: "已接走" } }),
+      fetchGrowthFeed: async (_params, options) => {
+        if (!options?.silent) harness.toasts.push({ title: "旧孩子请求失败", icon: "none" })
+        return pending.promise
+      }
+    }
+  })
+
+  await harness.load()
+  const navigating = harness.api.goGrowth()
+  await flush()
+  harness.setSid(8)
+  await harness.api.loadData()
+  pending.reject(Object.assign(new Error("旧孩子请求失败"), { code: 50000 }))
+  await navigating
+
+  assert.equal(harness.navigations.length, 0)
+  assert.equal(harness.toasts.length, 0)
+})
+
+test("当前孩子成长请求失败仍保留一条错误 toast", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchPickupToday: async () => ({ data: { ...todayFixture, state: "picked_up", state_label: "已接走" } }),
+      fetchGrowthFeed: async (_params, options) => {
+        if (!options?.silent) harness.toasts.push({ title: "成长记录加载失败", icon: "none" })
+        throw Object.assign(new Error("成长记录加载失败"), { code: 50000 })
+      }
+    }
+  })
+
+  await harness.load()
+  await harness.api.goGrowth()
+
+  assert.equal(harness.navigations.length, 0)
+  assert.equal(harness.toasts.length, 1)
+  assert.equal(harness.toasts[0].title, "成长记录加载失败")
+})
+
 test("指定抽屉展示有效授权人，更换时明确警告旧接送码失效", async (t) => {
   t.mock.method(console, "warn", () => {})
   const harness = createPickupHarness(t)

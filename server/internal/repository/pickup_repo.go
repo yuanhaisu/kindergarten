@@ -577,8 +577,9 @@ func (r *PickupRepo) UpdateAuthorizationFieldsCascade(
 	studentID, authID uint64,
 	updates map[string]interface{},
 	now func() time.Time,
-) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+) (*domain.PickupAuthorization, error) {
+	var updated *domain.PickupAuthorization
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var lockedAuth domain.PickupAuthorization
 		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("id = ? AND student_id = ? AND deleted_at IS NULL", authID, studentID).
@@ -617,10 +618,16 @@ func (r *PickupRepo) UpdateAuthorizationFieldsCascade(
 			}
 		}
 		if next.ValidAt(lockedAt) {
+			updated = &next
 			return nil
 		}
-		return clearTodayDesignationTx(tx, studentID, authID, lockedAt)
+		if err := clearTodayDesignationTx(tx, studentID, authID, lockedAt); err != nil {
+			return err
+		}
+		updated = &next
+		return nil
 	})
+	return updated, err
 }
 
 // clearTodayDesignationTx 若当日指定指向 authID，则硬删指定行并失效该生全部有效凭证。

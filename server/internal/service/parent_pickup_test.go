@@ -611,6 +611,46 @@ func TestParentPickupUpdateAuthorizedPerson_ConcurrentDeleteReturnsNotFound(t *t
 	assert.ErrorIs(t, <-done, ErrParentNotFound, "并发删除后编辑必须按记录不存在处理")
 }
 
+// TC-NEW-PKU-211 并发实质编辑提交后，响应必须返回授权行锁内的最新审核状态。
+func TestParentPickupUpdateAuthorizedPerson_ConcurrentEditReturnsLockedReviewStatus(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	tx := f.pf.svc.db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { _ = tx.Rollback().Error })
+	require.NoError(t, tx.Exec("SELECT id FROM pickup_authorizations WHERE id = ? FOR UPDATE", authID).Error)
+
+	allow := false
+	type updateResult struct {
+		resp map[string]any
+		err  error
+	}
+	done := make(chan updateResult, 1)
+	go func() {
+		resp, err := f.svc.UpdateAuthorizedPerson(ctx(), f.pc, authID, UpdateAuthorizedPersonInput{AllowViewRecord: &allow})
+		done <- updateResult{resp: resp, err: err}
+	}()
+
+	select {
+	case result := <-done:
+		t.Fatalf("编辑应在授权行锁释放前等待，却提前返回: %v", result.err)
+	case <-time.After(150 * time.Millisecond):
+	}
+	// 模拟另一请求在 A 读取快照后提交实质编辑，将审核状态重置为待审核。
+	require.NoError(t, tx.Model(&domain.PickupAuthorization{}).Where("id = ?", authID).Updates(map[string]interface{}{
+		"name":          "奶奶（李四）",
+		"review_status": int8(domain.PickupReviewPending),
+		"audited_at":    nil,
+		"audit_remark":  "",
+	}).Error)
+	require.NoError(t, tx.Commit().Error)
+
+	result := <-done
+	require.NoError(t, result.err)
+	assert.Equal(t, int8(domain.PickupReviewPending), result.resp["review_status"], "响应必须返回锁内最新审核状态")
+	assert.Equal(t, "待审核", result.resp["review_status_label"])
+}
+
 func TestParentPickupDeleteAuthorizedPerson_UsesCurrentBusinessDay(t *testing.T) {
 	f := newParentPickupFixture(t, "00:00", testPickupClass)
 	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
@@ -684,7 +724,7 @@ func TestParentPickupUpdateAuthorizedPerson_RechecksValidityAfterLock(t *testing
 	releaseClock := make(chan struct{})
 	done := make(chan error, 1)
 	go func() {
-		done <- f.pf.svc.pickup.UpdateAuthorizationFieldsCascade(
+		_, err := f.pf.svc.pickup.UpdateAuthorizationFieldsCascade(
 			ctx(), f.studentID, authID,
 			map[string]interface{}{"allow_view_record": false, "updated_at": time.Now()},
 			func() time.Time {
@@ -692,6 +732,7 @@ func TestParentPickupUpdateAuthorizedPerson_RechecksValidityAfterLock(t *testing
 				return time.Now()
 			},
 		)
+		done <- err
 	}()
 
 	select {

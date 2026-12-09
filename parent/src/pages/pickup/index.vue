@@ -498,6 +498,7 @@ async function goGrowth() {
     uni.showToast({ title: "请先选择孩子", icon: "none" })
     return
   }
+  const seq = loadSeq
   const dateKey = todayKey.value
   const parts = parseDateParts(dateKey)
   growthNavigating.value = true
@@ -508,7 +509,8 @@ async function goGrowth() {
       month: parts ? parts.m : undefined,
       page: 1,
       page_size: 20
-    })
+    }, { silent: true })
+    if (seq !== loadSeq || sid !== getCurrentStudentId()) return
     const list = Array.isArray(res?.data?.list) ? res.data.list : []
     const record = list.find(item => String(item.date || "").slice(0, 10) === dateKey)
     if (!record) {
@@ -518,8 +520,10 @@ async function goGrowth() {
     }
     uni.navigateTo({ url: `/pages/growth/detail?id=${record.id}` })
   } catch (err) {
-    // http.js 已弹出具体错误，这里只留日志避免双重 toast。
+    if (seq !== loadSeq || sid !== getCurrentStudentId()) return
+    // 请求 silent，当前孩子的错误由页面统一提示；旧代际错误直接丢弃。
     console.warn("[pickup-index] growth feed failed:", err?.message || err)
+    uni.showToast({ title: err?.message || "成长记录加载失败", icon: "none" })
   } finally {
     growthNavigating.value = false
   }

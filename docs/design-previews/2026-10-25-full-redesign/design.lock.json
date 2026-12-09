@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "4741b92f07f8885cbea423ca4c75c0c47b0d2ab6b5b2f2706a0e00ae3f949adc",
-  "supportReviewedAt": "2026-12-08",
-  "supportReason": "PR #288 review fix: pickup overview child-switch race guard",
+  "supportHash": "ab7955fc650f4e7a6465e6e264f1482a01440a5b10f39114e2c41d11ce06534a",
+  "supportReviewedAt": "2026-12-09",
+  "supportReason": "PR #288 P2: growth feed silent option",
   "pages": {
     "parent/30-kindergartens": {
       "source": "parent/src/pages/kindergartens/index.vue",

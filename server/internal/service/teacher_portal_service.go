@@ -2916,7 +2916,7 @@ func (s *TeacherPortalService) CreatePickupRecord(ctx context.Context, tc *Teach
 				}
 				now = lockedAt
 				today = teacherPortalDay(now)
-				if scannedQR.ExpireAt.Before(now) {
+				if !scannedQR.ExpireAt.After(now) {
 					return ErrTeacherInvalidQRCode
 				}
 				if designation.AuthorizationID != scannedQR.AuthorizationID {

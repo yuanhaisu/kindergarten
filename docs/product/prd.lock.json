@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-08",
+  "generatedAt": "2026-12-09",
   "baseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd"
@@ -602,7 +602,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-17-pickup.md",
-        "hash": "5e7dab5b9320ab5ca9cf246c0427832c71efd0e19bc3ab7a487f0db3dc514c89"
+        "hash": "d524da1e953582bf23b83c45ff33a79d013b1a4dfcfe571143a8d6a2a3516c59"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
@@ -615,8 +615,8 @@
         "undesignated",
         "no-auth"
       ],
-      "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fix: stop pull refresh on partition 403"
+      "reviewedAt": "2026-12-09",
+      "reason": "PR #288 P2: growth navigation generation and QR expiry equality"
     },
     "parent/18-pickup-qrcode": {
       "scope": "v1",
@@ -657,7 +657,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-19-pickup-authorized.md",
-        "hash": "ac96b2ddde47a617cdf885b96a6b189d2cae63b308977e9faefc1abc74b5a0bc"
+        "hash": "fe2477cd448b20afff406abe374556ed04742f4dc3d7e9b23e1adb10fe0d221e"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
@@ -670,8 +670,8 @@
         "detail-rejected",
         "history"
       ],
-      "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fix: child-switch loading skeleton in both resolution paths"
+      "reviewedAt": "2026-12-09",
+      "reason": "PR #288 P2: concurrent edit returns locked review status"
     },
     "parent/20-pickup-authorized-create": {
       "scope": "v1",

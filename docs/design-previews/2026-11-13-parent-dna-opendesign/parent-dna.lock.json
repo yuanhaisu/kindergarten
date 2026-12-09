@@ -279,10 +279,10 @@
       "wave": 1,
       "status": "accepted",
       "designSha": "363eab13c217faed32723f643babbdc8f85d78f9c955afc7e0acd21046ef5c04",
-      "codeSha256": "47d61d4b8d75faa9544b8f26491ca7dc83b28e8a1d6640c42e28e8c2557d0188",
-      "depsSha": "af873d827419624620074d223abbd3a7dd2dec4889366c55c5c56c5b23ebb7b7",
+      "codeSha256": "b20d9c862664169825542700d0889b432bd617e3caee6b0d88a4c2f554a2fad9",
+      "depsSha": "16f061b97ab5e2ea930a15579e7d10fc98fdaa2adad1399f95dc349293ab97c2",
       "reviewedAt": "2026-12-09",
-      "reason": "PR #288 P2: dedupe designate toasts and align authorization id"
+      "reason": "PR #288 P2: guard growth navigation generation"
     },
     "18-pickup-qrcode": {
       "slug": "18-pickup-qrcode",

@@ -1090,18 +1090,9 @@ func (s *ParentPortalService) UpdateAuthorizedPerson(ctx context.Context, pc *Pa
 	}
 	updates["updated_at"] = now
 
-	// 编辑后若不再有效，且其恰是今日指定人 → 同事务清指定 + 失效码。
-	// 仓库在授权行锁内按当前时间重算有效性，覆盖锁等待期间过期。
-	next := *existing
-	if v, ok := updates["review_status"].(int8); ok {
-		next.ReviewStatus = v
-	}
-	if v, ok := updates["expire_at"].(time.Time); ok {
-		next.ExpireAt = &v
-	}
-
-	if err := s.pickup.UpdateAuthorizationFieldsCascade(
-		ctx, pc.CurrentStudent.ID, authID, updates, time.Now); err != nil {
+	updated, err := s.pickup.UpdateAuthorizationFieldsCascade(
+		ctx, pc.CurrentStudent.ID, authID, updates, time.Now)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrParentNotFound
 		}
@@ -1111,8 +1102,8 @@ func (s *ParentPortalService) UpdateAuthorizedPerson(ctx context.Context, pc *Pa
 	return map[string]any{
 		"id":                  authID,
 		"updated_at":          now.UTC().Format(time.RFC3339),
-		"review_status":       next.ReviewStatus,
-		"review_status_label": pickupReviewStatusLabel(next.ReviewStatus),
+		"review_status":       updated.ReviewStatus,
+		"review_status_label": pickupReviewStatusLabel(updated.ReviewStatus),
 	}, nil
 }
 
