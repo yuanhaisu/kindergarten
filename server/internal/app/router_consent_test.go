@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -60,4 +61,61 @@ func TestRouterConsentMissingClientScopeIsForbidden(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &env))
 	require.Equal(t, 40300, env.Code)
+}
+
+type fakeConsentChecker struct {
+	enforced  bool
+	consented bool
+}
+
+func (f fakeConsentChecker) ConsentEnforced() bool { return f.enforced }
+
+func (f fakeConsentChecker) HasConsented(context.Context, uint64) (bool, error) {
+	return f.consented, nil
+}
+
+// teacher 获得 /doctor/* 能力后，该路由组必须与 teacher/parent 一样强制同意门禁，
+// 否则未同意政策的老师可以读取幼儿健康数据。
+func TestRouterDoctorRoutesRequireConsentForTeacher(t *testing.T) {
+	_, filename, _, ok := runtime.Caller(0)
+	require.True(t, ok)
+	serverRoot := filepath.Clean(filepath.Join(filepath.Dir(filename), "..", ".."))
+	enforcer, err := rbac.NewEnforcer(&config.CasbinConfig{
+		Enable:     true,
+		ModelPath:  filepath.Join(serverRoot, "configs", "rbac_model.conf"),
+		PolicyPath: filepath.Join(serverRoot, "configs", "rbac_policy.csv"),
+	})
+	require.NoError(t, err)
+
+	engine, err := NewRouter(
+		&AppHandler{
+			inner:        &handler.Handler{},
+			tokenRevoker: allowAllRevoker{},
+			tenantEpochs: zeroTenantEpochs{},
+			consent:      fakeConsentChecker{enforced: true, consented: false},
+		},
+		enforcer,
+		JWTSecret(testJWTSecret),
+		PlatformJWTSecret(testPlatformJWTSecret),
+		nil, nil, nil, nil,
+	)
+	require.NoError(t, err)
+
+	token, err := auth.SignClientAccess(
+		[]byte(testJWTSecret), "7", []string{"teacher"}, 1,
+		auth.ClientScope{AppID: "wx_teacher_test", Kind: "shared"}, time.Minute,
+	)
+	require.NoError(t, err)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/doctor/health/queue?date=2026-12-09", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	engine.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	var env struct {
+		Code int `json:"code"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &env))
+	require.Equal(t, 40301, env.Code)
 }
