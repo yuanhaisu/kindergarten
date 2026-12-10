@@ -37,6 +37,7 @@ async function createParentDnaFixture() {
     'scripts/parent-dna-sync.mjs',
     'scripts/design-sync.mjs',
     'scripts/design-evidence.mjs',
+    'scripts/design-semantic-gate.mjs',
     'scripts/design-build-stamp.mjs',
     'scripts/build-theme-css.mjs',
     'docs/design-evidence/gate-checkpoint.json',
@@ -590,6 +591,26 @@ test('32 accept uses an explicit real route and source that exist in pages.json 
   }
 });
 
+test('stamp initializes a manifest from a clean production build output', async () => {
+  const fixture = await createParentDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    fs.rmSync(path.join(fixture.root, 'parent/dist/dev'), { recursive: true, force: true });
+    const production = path.join(fixture.root, 'parent/dist/build/mp-weixin');
+    fs.mkdirSync(production, { recursive: true });
+    fs.writeFileSync(path.join(production, 'app.js'), '// clean production build fixture\n');
+    const stampScript = path.join(fixture.root, 'scripts/design-build-stamp.mjs');
+    const result = spawnSync(process.execPath, [stampScript, '--surface', 'parent', '--target', '01-home'], { cwd: fixture.root, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    const manifest = JSON.parse(fs.readFileSync(path.join(production, 'design-build.json'), 'utf8'));
+    assert.ok(manifest.targets['01-home']);
+    assert.ok(manifest.sourceSha256);
+    assert.ok(manifest.designSourceSha256);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test('build stamp supports guard IDs and both 32 screenshot targets', async () => {
   const fixture = await createParentDnaFixture();
   try {
@@ -606,13 +627,11 @@ test('build stamp supports guard IDs and both 32 screenshot targets', async () =
     const buildManifest = JSON.parse(fs.readFileSync(buildManifestFile, 'utf8'));
     buildManifest.sourceSha256 = sourceFingerprint(fixture.root, 'parent');
     fs.writeFileSync(buildManifestFile, `${JSON.stringify(buildManifest, null, 2)}\n`);
-    const lockPath = fixture.lockFile;
-    const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
-    lock.routeOverrides = { '32-unavailable': { route, source } };
-    fs.writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
     const stampScript = path.join(fixture.root, 'scripts/design-build-stamp.mjs');
     for (const target of ['14-growth-report:hidden-guard', '32-unavailable:default', '32-unavailable:return-home']) {
-      const result = spawnSync(process.execPath, [stampScript, '--surface', 'parent', '--target', target], { cwd: fixture.root, encoding: 'utf8' });
+      const args = [stampScript, '--surface', 'parent', '--target', target];
+      if (target.startsWith('32-unavailable:')) args.push('--route', route, '--source', source);
+      const result = spawnSync(process.execPath, args, { cwd: fixture.root, encoding: 'utf8' });
       assert.equal(result.status, 0, result.stdout + result.stderr);
     }
     const manifest = JSON.parse(fs.readFileSync(path.join(fixture.root, 'parent/dist/dev/mp-weixin/design-build.json'), 'utf8'));
@@ -637,6 +656,31 @@ test('accepted 32 cannot keep null route, source or fingerprints', async () => {
   const reasons = stalePageReasons(current, accepted);
   assert.ok(reasons.some((reason) => /32-unavailable.*route|route.*32-unavailable/.test(reason)));
   assert.ok(reasons.some((reason) => /source|源码/.test(reason)));
+});
+
+test('repo-internal symlink cannot escape the repository for evidence manifests', async (t) => {
+  const fixture = await createParentDnaFixture();
+  const outside = path.join(path.dirname(fixture.root), `${path.basename(fixture.root)}-outside.json`);
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    fs.writeFileSync(outside, '{}\n');
+    const link = path.join(fixture.root, 'linked-manifest.json');
+    try {
+      fs.symlinkSync(outside, link);
+    } catch (error) {
+      if (['EPERM', 'EACCES'].includes(error.code)) {
+        t.skip('symlink creation is not permitted on this host');
+        return;
+      }
+      throw error;
+    }
+    const result = fixture.run('accept', '01-home', '--evidence', 'linked-manifest.json', '--reason', 'must not escape through symlink');
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /symlink|repo 外|逃逸/);
+  } finally {
+    fixture.cleanup();
+    fs.rmSync(outside, { force: true });
+  }
 });
 
 test('CI keeps parent and teacher token checks plus parent DNA and chosen design gates', () => {

@@ -16,6 +16,7 @@ import {
   defaultEvidenceRoot,
   latestGitTimestamp,
   validateGateCheckpoint,
+  validateGuardContract,
   validateManifestHeader,
   validateTargetEvidence,
   verifyEvidenceFiles,
@@ -23,6 +24,7 @@ import {
 import { validateInventoryEntries } from './teacher-dna-sync.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export { validateGuardContract };
 
 function indexTargets(targets, errors) {
   const map = new Map();
@@ -57,6 +59,11 @@ function validateTarget(target, expected, context, label, errors) {
       const source = path.resolve(root, expected.source);
       const relative = path.relative(root, source);
       if (relative.startsWith('..') || path.isAbsolute(relative) || !fs.existsSync(source)) errors.push(`${label}: source 不存在或逃逸 repo: ${expected.source}`);
+      else {
+        const real = fs.realpathSync(source);
+        const realRelative = path.relative(fs.realpathSync(root), real);
+        if (realRelative.startsWith('..') || path.isAbsolute(realRelative)) errors.push(`${label}: source symlink 逃逸 repo: ${expected.source}`);
+      }
     } catch (error) {
       errors.push(`${label}: 无法核验生产 route/source: ${error.message}`);
     }
@@ -140,7 +147,7 @@ export function validateParentFinal({ inventory, lock, targets, context = {} }) 
   const expected = new Map();
   for (const slug of inventory.pages || []) {
     const meta = inventory.pageMeta?.[slug];
-    expected.set(`page:${slug}`, { targetType: 'page', targetId: slug, surface: 'parent', tier: 'v1', route: meta?.route, source: meta?.source, query: null });
+    expected.set(`page:${slug}`, { targetType: 'page', targetId: slug, surface: 'parent', tier: 'v1', route: meta?.route, source: meta?.source, query: null, designRef: `docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/${slug}` });
   }
   for (const state of inventory.states || []) {
     expected.set(`state:${state.key}`, {
@@ -151,6 +158,7 @@ export function validateParentFinal({ inventory, lock, targets, context = {} }) 
       route: state.route,
       source: `parent/src/${state.route}.vue`,
       query: state.query,
+      designRef: `docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/${state.slug}`,
     });
   }
   const guardDefs = context.guardContract?.guards || [
@@ -190,6 +198,7 @@ export function validateParentFinal({ inventory, lock, targets, context = {} }) 
     for (const review of reviews) {
       const shot = (unavailableTarget.screenshots || []).find((item) => item.state === review.state);
       if (!shot || shot.sha256 !== review.screenshotSha256 || review.mcpVision?.screenshotSha256 !== shot.sha256) errors.push(`32-unavailable: ${review.state} reviewer/vision 截图 hash 不匹配`);
+      if (!review.semanticGate || review.semanticGate.referenceImage?.screenshotSha256 !== shot?.sha256) errors.push(`32-unavailable: ${review.state} 缺少独立 semantic 截图绑定`);
     }
   }
   for (const state of inventory.states || []) {
@@ -243,8 +252,8 @@ export function validateTeacherFinal({ inventory, lock, targets, context = {} })
 
   const targetMap = indexTargets(targets, errors);
   const expected = new Map();
-  for (const face of v1Faces) expected.set(`design-surface:${face.face}`, { targetType: 'design-surface', targetId: face.face, surface: 'teacher', tier: 'v1', route: face.route, source: `teacher/src/${face.route}.vue`, query: null });
-  for (const face of baselineFaces) expected.set(`design-surface:${face.face}`, { targetType: 'design-surface', targetId: face.face, surface: 'teacher', tier: 'baseline', route: face.route, source: `teacher/src/${face.route}.vue`, query: null });
+  for (const face of v1Faces) expected.set(`design-surface:${face.face}`, { targetType: 'design-surface', targetId: face.face, surface: 'teacher', tier: 'v1', route: face.route, source: `teacher/src/${face.route}.vue`, query: null, designRef: `docs/design-previews/2026-11-19-teacher-dna-validation/${face.designDir}` });
+  for (const face of baselineFaces) expected.set(`design-surface:${face.face}`, { targetType: 'design-surface', targetId: face.face, surface: 'teacher', tier: 'baseline', route: face.route, source: `teacher/src/${face.route}.vue`, query: null, designRef: `docs/design-previews/2026-11-19-teacher-dna-validation/${face.designDir}` });
   for (const key of expected.keys()) if (!targetMap.has(key)) errors.push(`${key}: 缺少 final evidence`);
   for (const key of targetMap.keys()) if (!expected.has(key)) errors.push(`${key}: 不属于 teacher final 验收清单`);
   for (const [key, expectation] of expected) {
@@ -266,7 +275,7 @@ export function validateParentEvidenceCheck({ entries, lock, targets, context = 
       continue;
     }
     if (saved.route !== entry.route || saved.source !== entry.source) errors.push(`${slug}: lock route/source 与 production inventory 不匹配`);
-    expected.set(`page:${slug}`, { targetType: 'page', targetId: slug, surface: 'parent', tier: 'v1', route: entry.route, source: entry.source, query: null });
+    expected.set(`page:${slug}`, { targetType: 'page', targetId: slug, surface: 'parent', tier: 'v1', route: entry.route, source: entry.source, query: null, designRef: `docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/${slug}` });
   }
   for (const [key, saved] of Object.entries(lock?.states || {})) {
     if (saved.status !== 'accepted') continue;
@@ -277,7 +286,7 @@ export function validateParentEvidenceCheck({ entries, lock, targets, context = 
     }
     const source = `parent/src/${entry.route}.vue`;
     if (saved.route !== entry.route || saved.source !== source || saved.query !== entry.query) errors.push(`${key}: lock route/source/query 与 production inventory 不匹配`);
-    expected.set(`state:${key}`, { targetType: 'state', targetId: key, surface: 'parent', tier: 'v1', route: entry.route, source, query: entry.query });
+    expected.set(`state:${key}`, { targetType: 'state', targetId: key, surface: 'parent', tier: 'v1', route: entry.route, source, query: entry.query, designRef: `docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/${entry.slug}` });
   }
   for (const key of expected.keys()) if (!targetMap.has(key)) errors.push(`${key}: 缺少 accepted evidence`);
   for (const key of targetMap.keys()) if (!expected.has(key)) errors.push(`${key}: 不属于 accepted evidence 清单`);
@@ -304,7 +313,7 @@ export function validateTeacherEvidenceCheck({ entries, lock, targets, context =
         continue;
       }
       if (saved.route !== entry.route || saved.source !== entry.source) errors.push(`${face}: lock route/source 与 production inventory 不匹配`);
-      expected.set(`design-surface:${face}`, { targetType: 'design-surface', targetId: face, surface: 'teacher', tier: group === 'v1' ? 'v1' : 'baseline', route: entry.route, source: entry.source, query: null });
+      expected.set(`design-surface:${face}`, { targetType: 'design-surface', targetId: face, surface: 'teacher', tier: group === 'v1' ? 'v1' : 'baseline', route: entry.route, source: entry.source, query: null, designRef: `docs/design-previews/2026-11-19-teacher-dna-validation/${entry.designDir}` });
     }
   }
   for (const [route, saved] of Object.entries(lock?.noDna || {})) {
@@ -354,6 +363,11 @@ function loadTarget(ref, checkpoint, evidenceRoot) {
   const file = path.resolve(repoRoot, ref.manifest);
   const relative = path.relative(repoRoot, file);
   if (relative.startsWith('..') || path.isAbsolute(relative)) return { error: `evidence manifest 路径逃逸 repo: ${ref.manifest}` };
+  if (fs.existsSync(file)) {
+    const real = fs.realpathSync(file);
+    const realRelative = path.relative(fs.realpathSync(repoRoot), real);
+    if (realRelative.startsWith('..') || path.isAbsolute(realRelative)) return { error: `evidence manifest symlink 逃逸 repo: ${ref.manifest}` };
+  }
   if (!fs.existsSync(file)) return { error: `evidence manifest 不存在: ${ref.manifest}` };
   if (sha256EvidenceFile(file) !== ref.sha256) return { error: `evidence manifest hash 不匹配: ${ref.manifest}` };
   const manifest = readJson(file);
@@ -392,14 +406,15 @@ async function parentContext() {
   const checkpoint = checkpointContext();
   const root = evidenceRoot();
   const guardContract = readJson(path.join(repoRoot, 'docs/design-evidence/guard-design-contract.json'));
-  if (sha256File(path.join(repoRoot, guardContract.designRef)) !== guardContract.designSha256) throw new Error('guard design contract hash 不匹配');
+  const guardContractErrors = validateGuardContract(guardContract, repoRoot);
+  if (guardContractErrors.length) throw new Error(`guard design contract 无效: ${guardContractErrors.join('；')}`);
   const currentForTarget = (target, expected) => {
     const slug = expected.targetType === 'page' ? expected.targetId : expected.targetType === 'state' ? expected.targetId.split(':')[0] : null;
     const entry = expected.targetType === 'page' ? entries.pages[expected.targetId] : expected.targetType === 'state' ? entries.states[expected.targetId] : null;
     const designSha256 = entry?.designSha || target.designSha256;
     const designChangedAt = slug
       ? latestGitTimestamp(repoRoot, [path.join(repoRoot, 'docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen', slug), path.join(repoRoot, 'docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/fonts.css'), path.join(repoRoot, 'docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/demo-fixtures.js'), path.join(repoRoot, 'docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/demo-state.js'), path.join(repoRoot, 'docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/nav.js')])
-      : latestGitTimestamp(repoRoot, [path.join(repoRoot, expected.source)]);
+      : latestGitTimestamp(repoRoot, [path.join(repoRoot, expected.source), path.join(repoRoot, 'docs/design-evidence/guard-policy.json')]);
     if (expected.tier === 'guard') {
       return {
         ...parentDna.guardEvidenceFingerprints({ targetId: expected.targetId, source: expected.source, designSha256 }),

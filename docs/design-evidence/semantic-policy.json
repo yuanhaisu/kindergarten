@@ -95,11 +95,13 @@
   },
   "variants": {
     "DnaButton": ["primary", "secondary", "ghost"],
-    "AppButton": ["dna-primary", "dna-secondary", "dna-ghost"]
+    "AppButton": ["dna-primary", "dna-secondary", "dna-ghost"],
+    "StatusPill": ["attention"]
   },
   "forbiddenBackgroundImage": ["gradient"],
   "tolerance": {
     "rgb": 1,
+    "alpha": 0.05,
     "px": 0.5
   },
   "referenceImageRequired": true

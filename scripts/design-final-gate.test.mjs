@@ -4,10 +4,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { validateParentFinal, validateTeacherFinal, validateParentEvidenceCheck, validateTeacherEvidenceCheck, validateGuardManifest } from './design-final-gate.mjs';
+import { fileURLToPath } from 'node:url';
+import { validateParentFinal, validateTeacherFinal, validateParentEvidenceCheck, validateTeacherEvidenceCheck, validateGuardManifest, validateGuardContract } from './design-final-gate.mjs';
 
 const NOW = '2026-12-10T12:00:00.000Z';
 const HASH = 'a'.repeat(64);
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CURRENT = {
   designSha256: HASH,
   codeSha256: HASH,
@@ -59,7 +61,7 @@ function routeFor(slug) {
 
 function makeTarget({ type, id, surface = 'parent', tier = 'v1', route, source, query = null, states = ['default'] }) {
   const semanticElements = [{ selector: `.synthetic-${id}`, component: 'DnaButton', variant: 'primary', computed: { color: 'rgb(23, 50, 32)', backgroundColor: 'rgb(255, 255, 255)', backgroundImage: 'none', boxShadow: 'none', fontSize: '13px', borderRadius: '8px' }, source: { origin: 'stylesheet', dynamic: false, byProperty: { color: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-pine'], tokenPaths: ['shared.color.identity.dna.pine'] }, backgroundColor: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-card'], tokenPaths: ['shared.color.identity.dna.card'] } } } }];
-  const referenceImage = { designSha256: HASH, screenshotSha256: HASH };
+  const referenceImage = { designSha256: HASH, screenshotSha256: HASH, uri: 'reference.png', sha256: HASH, width: 390, height: 844 };
   return {
     targetType: type,
     targetId: id,
@@ -68,7 +70,11 @@ function makeTarget({ type, id, surface = 'parent', tier = 'v1', route, source, 
     route,
     source,
     query,
-    designRef: tier === 'guard' ? 'synthetic/guard-policy' : `synthetic/${id}`,
+    designRef: tier === 'guard'
+      ? 'synthetic/guard-policy'
+      : surface === 'parent'
+        ? `docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/${id.split(':')[0]}`
+        : `docs/design-previews/2026-11-19-teacher-dna-validation/teacher/${id}`,
     designSha256: HASH,
     codeSha256: HASH,
     depsSha: HASH,
@@ -84,6 +90,7 @@ function makeTarget({ type, id, surface = 'parent', tier = 'v1', route, source, 
       screenshotSha256: HASH,
       reviewer: { verdict: 'PASS', uri: `review-${state}.json`, sha256: HASH, findings: [], consoleErrors: 0, overflow: false, reviewedAt: '2026-12-10T11:30:00.000Z' },
       mcpVision: { uri: `vision-${state}.json`, sha256: HASH, model: 'synthetic', verdict: 'PASS', generatedAt: '2026-12-10T11:40:00.000Z', screenshotSha256: HASH },
+      semanticGate: { policySha256: HASH, verdict: 'PASS', measuredAt: '2026-12-10T11:50:00.000Z', uri: `semantic-${state}.json`, sha256: HASH, elements: semanticElements, referenceImage: { ...referenceImage, screenshotSha256: HASH } },
     })) } : {}),
     ...(surface === 'teacher' && tier === 'baseline' ? {} : { semanticGate: { policySha256: HASH, verdict: 'PASS', measuredAt: '2026-12-10T11:50:00.000Z', uri: 'semantic.json', sha256: HASH, elements: semanticElements, referenceImage } }),
     interactions: [{ action: 'synthetic-click', ok: true, evidenceUri: 'interaction.json', sha256: HASH }],
@@ -189,8 +196,8 @@ function teacherFixture(withRepo = false) {
   const inventory = {
     inventorySha256: HASH,
     expected: { routes: 25, v1Routes: 6, v1Faces: 8, baselineRoutes: 5, baselineFaces: 7, noDnaRoutes: 14 },
-    v1Faces: TEACHER_V1.map(([face, route]) => ({ face, route })),
-    baselineFaces: TEACHER_BASELINE.map(([face, route]) => ({ face, route })),
+    v1Faces: TEACHER_V1.map(([face, route]) => ({ face, route, designDir: `teacher/${face}` })),
+    baselineFaces: TEACHER_BASELINE.map(([face, route]) => ({ face, route, designDir: `teacher/${face}` })),
     noDnaRoutes: TEACHER_NO_DNA,
   };
   const v1 = Object.fromEntries(TEACHER_V1.map(([face, route]) => [face, { face, route, source: `teacher/src/${route}.vue`, status: 'accepted', designSha256: HASH, codeSha256: HASH, depsSha: HASH, supportSha256: HASH, sharedSha256: HASH, tokenSha256: HASH, evidence: { targetId: face, targetType: 'design-surface' } }]));
@@ -208,6 +215,14 @@ function teacherFixture(withRepo = false) {
   }
   return { inventory, lock: { inventorySha256: HASH, v1, baseline, noDna }, targets, context, cleanup: () => context.repoRoot && fs.rmSync(context.repoRoot, { recursive: true, force: true }) };
 }
+
+test('guard contract binds the complete guard identity payload', () => {
+  const contract = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/design-evidence/guard-design-contract.json'), 'utf8'));
+  assert.deepEqual(validateGuardContract(contract, repoRoot), []);
+  const mutated = structuredClone(contract);
+  mutated.guards[0].route = 'pages/wrong/index';
+  assert.ok(validateGuardContract(mutated, repoRoot).some((error) => /hash/.test(error)));
+});
 
 test('guard evidence requires a valid header, unique targets and content hash', () => {
   const checkpoint = { uri: 'docs/design-evidence/gate-checkpoint.json', sha256: HASH };
@@ -241,6 +256,7 @@ test('parent final gate rejects pending, missing guards, null 32 and stale evide
     (fixture) => { fixture.targets = fixture.targets.filter((target) => target.targetId !== '07-notice-detail:signup-guard'); },
     (fixture) => { fixture.lock.pages['32-unavailable'].route = null; fixture.lock.pages['32-unavailable'].source = null; fixture.targets.find((target) => target.targetId === '32-unavailable').route = null; },
     (fixture) => { delete fixture.targets.find((target) => target.targetId === '32-unavailable').reviews; },
+    (fixture) => { fixture.targets.find((target) => target.targetId === '32-unavailable').reviews[1].reviewer.reviewedAt = '2026-12-09T00:00:00.000Z'; },
     (fixture) => { fixture.targets.find((target) => target.targetId === '32-unavailable').screenshots[1].state = 'default'; },
     (fixture) => { fixture.targets.find((target) => target.targetId === '01-home').codeSha256 = 'b'.repeat(64); },
     (fixture) => { fixture.lock.pages['01-home'].route = 'pages/wrong/index'; },

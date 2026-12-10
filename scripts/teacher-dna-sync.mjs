@@ -52,6 +52,11 @@ function resolveRepoManifest(file) {
   const full = path.resolve(repoRoot, file);
   const relative = path.relative(repoRoot, full);
   if (relative.startsWith('..') || path.isAbsolute(relative)) fail(`evidence manifest 不得位于 repo 外: ${file}`);
+  if (fs.existsSync(full)) {
+    const real = fs.realpathSync(full);
+    const realRelative = path.relative(fs.realpathSync(repoRoot), real);
+    if (realRelative.startsWith('..') || path.isAbsolute(realRelative)) fail(`evidence manifest symlink 逃逸 repo: ${file}`);
+  }
   return full;
 }
 

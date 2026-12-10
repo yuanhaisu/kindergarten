@@ -137,10 +137,14 @@
             "referenceImage": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["designSha256", "screenshotSha256"],
+              "required": ["designSha256", "screenshotSha256", "uri", "sha256", "width", "height"],
               "properties": {
                 "designSha256": { "$ref": "#/$defs/hash" },
-                "screenshotSha256": { "$ref": "#/$defs/hash" }
+                "screenshotSha256": { "$ref": "#/$defs/hash" },
+                "uri": { "type": "string", "minLength": 1 },
+                "sha256": { "$ref": "#/$defs/hash" },
+                "width": { "const": 390 },
+                "height": { "const": 844 }
               }
             }
           }

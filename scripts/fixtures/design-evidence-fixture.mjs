@@ -71,7 +71,7 @@ export function createSyntheticTarget({ artifactRoot, target, current, checkpoin
     reviewedAt,
   };
   const mcpVision = {
-    ...writeJson('vision', { verdict: 'PASS', screenshotSha256: screenshots[0].sha256, generatedAt: visionAt, synthetic: true }),
+    ...writeJson('vision', { verdict: 'PASS', screenshotSha256: screenshots[0].sha256, generatedAt: visionAt, model: 'synthetic-fixture-only', synthetic: true }),
     model: 'synthetic-fixture-only',
     verdict: 'PASS',
     generatedAt: visionAt,
@@ -99,7 +99,10 @@ export function createSyntheticTarget({ artifactRoot, target, current, checkpoin
       },
     },
   }];
-  const referenceImage = { designSha256: current.designSha256, screenshotSha256: screenshots[0].sha256 };
+  const referenceUri = `synthetic-${safeId}-reference.png`;
+  const referenceContent = screenshots.length ? fs.readFileSync(path.join(artifactRoot, screenshots[0].uri)) : syntheticPng();
+  fs.writeFileSync(path.join(artifactRoot, referenceUri), referenceContent);
+  const referenceImage = { designSha256: current.designSha256, screenshotSha256: screenshots[0].sha256, uri: referenceUri, sha256: sha256(referenceContent), width: 390, height: 844 };
   const semanticGate = semanticRequired ? {
     ...writeJson('semantic', { verdict: 'PASS', ok: true, findings: [], policySha256: current.policySha256 || current.tokenSha256, measuredAt: semanticAt, elements: semanticElements, referenceImage, synthetic: true }),
     policySha256: current.policySha256 || current.tokenSha256,
@@ -108,7 +111,7 @@ export function createSyntheticTarget({ artifactRoot, target, current, checkpoin
     elements: semanticElements,
     referenceImage,
   } : null;
-  const interactionFile = writeJson('interaction', { ok: true, synthetic: true });
+  const interactionFile = writeJson('interaction', { ok: true, action: `synthetic-${target.targetType}-interaction`, synthetic: true });
   const interaction = {
     action: `synthetic-${target.targetType}-interaction`,
     ok: true,

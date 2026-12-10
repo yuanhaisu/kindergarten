@@ -17,7 +17,7 @@ const policy = {
     radii: ['shared.borderRadius.lg', 'shared.borderRadius.xl'],
     shadows: ['shared.shadow.float'],
   },
-  variants: { DnaButton: ['primary', 'secondary', 'ghost'], AppButton: ['dna-primary', 'dna-secondary', 'dna-ghost'] },
+  variants: { DnaButton: ['primary', 'secondary', 'ghost'], AppButton: ['dna-primary', 'dna-secondary', 'dna-ghost'], StatusPill: ['attention'] },
   conditionalColors: [
     { tokenPath: 'shared.color.identity.dna.orange', cssVariables: ['--color-identity-dna-orange'] }
   ],
@@ -26,7 +26,7 @@ const policy = {
     DnaButton: []
   },
   forbiddenBackgroundImage: ['gradient'],
-  tolerance: { rgb: 1, px: 0.5 },
+  tolerance: { rgb: 1, alpha: 0.05, px: 0.5 },
 };
 
 function element(overrides = {}) {
@@ -184,6 +184,20 @@ test('inline token approval is scoped to each CSS property, not the whole elemen
   const result = evaluateResolvedStyles({ elements: [mixed], policy, tokens });
   assert.equal(result.ok, false);
   assert.ok(result.findings.some((finding) => finding.property === 'backgroundColor' && /token path|alias|inline/i.test(finding.message)));
+});
+
+test('missing or unknown component and variant fail closed', () => {
+  const missing = element({ component: undefined, variant: undefined });
+  assert.equal(evaluateResolvedStyles({ elements: [missing], policy, tokens }).ok, false);
+  const unknown = element({ component: 'UnknownButton', variant: 'primary' });
+  assert.equal(evaluateResolvedStyles({ elements: [unknown], policy, tokens }).ok, false);
+});
+
+test('colour comparison includes alpha tolerance', () => {
+  const alphaMismatch = element({
+    computed: { ...element().computed, color: 'rgba(23, 50, 32, 0.5)' },
+  });
+  assert.equal(evaluateResolvedStyles({ elements: [alphaMismatch], policy, tokens }).ok, false);
 });
 
 test('reference image must bind both design and screenshot hashes', () => {

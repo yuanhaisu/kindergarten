@@ -1777,4 +1777,15 @@
 | TC-NEW-DES-0040 | source/design/token/policy/checkpoint/inventory 使用 canonical hash，构建配置纳入 dirty 内容 hash | P0 | Unit | ✅ |
 | TC-NEW-DES-0041 | evidence artifacts 默认放 repo 外，accept 拒绝 repo 外 manifest | P0 | Integration | ✅ |
 | TC-NEW-DES-0042 | 条件色 role/variant 与逐属性来源缺失时 fail closed，border/background 格式不可解析拒绝 | P0 | Unit | ✅ |
+| TC-NEW-DES-0043 | raw semantic 按当前 policy/tokens 实际重算，空元素/legacy inline 不得靠 raw PASS 通过 | P0 | Unit | ✅ |
+| TC-NEW-DES-0044 | reference image 校验实物存在、390×844 尺寸与像素容差 | P0 | Unit | ✅ |
+| TC-NEW-DES-0045 | guard contract 绑定完整 guards/route/source/query 内容 hash | P0 | Contract | ✅ |
+| TC-NEW-DES-0046 | pending 32 生产 stamp 支持显式真实 route/source，guard/32 均可盖章 | P0 | Command | ✅ |
+| TC-NEW-DES-0047 | 32 每张截图独立 reviewer/vision/semantic，并纳入完整时序校验 | P0 | Unit | ✅ |
+| TC-NEW-DES-0048 | 未知/缺 component 或 variant 默认拒绝，颜色比较包含 alpha | P0 | Unit | ✅ |
+| TC-NEW-DES-0049 | expected 绑定 designRef，CLI 默认 artifacts 与库一致 | P0 | Contract | ✅ |
+| TC-NEW-DES-0050 | interaction raw 解析 action/ok，vision raw 交叉核验 model | P0 | Unit | ✅ |
+| TC-NEW-DES-0051 | manifest/source realpath 校验拒绝 repo 内 symlink 逃逸 | P0 | Unit | ✅ |
+| TC-NEW-DES-0052 | 生产 dist/build/mp-weixin 首次 stamp 自动初始化基础 manifest | P0 | Command | ✅ |
+| TC-NEW-DES-0053 | package-lock 与 semantic/guard policy 纳入 dirty/build source/design 指纹 | P0 | Unit | ✅ |
 

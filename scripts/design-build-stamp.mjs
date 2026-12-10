@@ -3,7 +3,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { stampBuildTarget, sha256File } from './design-evidence.mjs';
+import { stampBuildTarget, sha256File, ensureBuildManifest, validateGuardContract } from './design-evidence.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -15,11 +15,15 @@ function valueFlag(name) {
 async function main() {
   const surface = valueFlag('--surface');
   const targetId = valueFlag('--target');
+  const routeOverride = valueFlag('--route');
+  const sourceOverride = valueFlag('--source');
   if (!['parent', 'teacher'].includes(surface) || !targetId) throw new Error('用法: design:build:stamp -- --surface <parent|teacher> --target <targetId>');
+  ensureBuildManifest(repoRoot, surface);
   if (surface === 'parent') {
     const parentDna = await import('./parent-dna-sync.mjs');
     const guardContract = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/design-evidence/guard-design-contract.json'), 'utf8'));
-    if (sha256File(path.join(repoRoot, guardContract.designRef)) !== guardContract.designSha256) throw new Error('guard design contract hash 不匹配');
+    const guardErrors = validateGuardContract(guardContract, repoRoot);
+    if (guardErrors.length) throw new Error(`guard design contract 无效: ${guardErrors.join('；')}`);
     const guard = guardContract.guards.find((item) => item.targetId === targetId);
     if (guard) {
       const current = parentDna.guardEvidenceFingerprints({ targetId: guard.targetId, source: guard.source, designSha256: guardContract.designSha256, allowUnstamped: true });
@@ -34,7 +38,13 @@ async function main() {
     const page = entries.pages[baseTargetId];
     const entry = state || page;
     if (!entry) throw new Error(`未知 parent target: ${targetId}`);
-    const current = parentDna.pageEvidenceFingerprints(entry.route, { targetId: baseTargetId, designSha256: entry.designSha, allowUnstamped: true });
+    let route = entry.route;
+    if (baseTargetId === '32-unavailable' && (routeOverride || sourceOverride)) {
+      parentDna.validateRouteSource(baseTargetId, routeOverride, sourceOverride);
+      route = routeOverride;
+    }
+    if (!route) throw new Error(`pending target 缺少真实 route，请提供 --route/--source: ${targetId}`);
+    const current = parentDna.pageEvidenceFingerprints(route, { targetId: baseTargetId, designSha256: entry.designSha, allowUnstamped: true });
     stampBuildTarget(repoRoot, surface, baseTargetId, current);
     console.log(`[design-build] 已 stamp ${surface}:${baseTargetId}`);
   } else {

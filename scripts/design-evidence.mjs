@@ -11,8 +11,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { evaluateResolvedStyles } from './design-semantic-gate.mjs';
+
+const evidenceRepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 export const EVIDENCE_SCHEMA_VERSION = 1;
 export const TARGET_TYPES = new Set(['page', 'state', 'design-surface', 'hidden-guard', 'signup-guard']);
@@ -100,9 +104,10 @@ export function tokenFingerprint(repoRoot, surface) {
 }
 
 function buildRoot(repoRoot, surface) {
-  return process.env.DESIGN_BUILD_ROOT
-    ? path.resolve(repoRoot, process.env.DESIGN_BUILD_ROOT)
-    : path.join(repoRoot, surface, 'dist/dev/mp-weixin');
+  if (process.env.DESIGN_BUILD_ROOT) return path.resolve(repoRoot, process.env.DESIGN_BUILD_ROOT);
+  const production = path.join(repoRoot, surface, 'dist/build/mp-weixin');
+  if (fs.existsSync(production)) return production;
+  return path.join(repoRoot, surface, 'dist/dev/mp-weixin');
 }
 
 export function buildFingerprint(repoRoot, surface) {
@@ -138,7 +143,7 @@ export function sourceFingerprint(repoRoot, surface) {
   const files = [
     ...walkFiles(srcRoot),
     ...walkFiles(sharedRoot),
-    ...fs.readdirSync(path.join(repoRoot, surface)).filter((name) => /^(package\.json|vite\.config\.|tsconfig\.json|uni\.config\.)/.test(name)).map((name) => path.join(repoRoot, surface, name)),
+    ...fs.readdirSync(path.join(repoRoot, surface)).filter((name) => /^(package(?:-lock)?\.json|vite\.config\.|tsconfig\.json|uni\.config\.)/.test(name)).map((name) => path.join(repoRoot, surface, name)),
     path.join(repoRoot, 'shared-design-tokens/tokens.json'),
     path.join(repoRoot, 'shared-design-tokens/build/css/themes.css'),
     path.join(repoRoot, `shared-design-tokens/build/css/tokens-${surface}.css`),
@@ -156,7 +161,10 @@ export function designFingerprint(repoRoot, surface) {
     ? ['_shared/fonts.css', '_shared/demo-fixtures.js', '_shared/demo-state.js', '_shared/nav.js']
     : ['_shared/fonts.css', '_shared/teacher-dna.css', '_shared/teacher-dna.js'];
   if (!fs.existsSync(pageRoot) || !fs.statSync(pageRoot).isDirectory() || walkFiles(pageRoot).length === 0) throw new Error(`设计源码目录缺失或为空: ${path.relative(repoRoot, pageRoot)}`);
-  return hashFiles(repoRoot, [...walkFiles(pageRoot), ...shared.map((file) => path.join(root, file))]);
+  const policyFiles = surface === 'parent'
+    ? [path.join(repoRoot, 'docs/design-evidence/semantic-policy.json'), path.join(repoRoot, 'docs/design-evidence/guard-policy.json')]
+    : [path.join(repoRoot, 'docs/design-evidence/semantic-policy-teacher.json')];
+  return hashFiles(repoRoot, [...walkFiles(pageRoot), ...shared.map((file) => path.join(root, file)), ...policyFiles.filter((file) => fs.existsSync(file))]);
 }
 
 export function buildEvidence(repoRoot, surface) {
@@ -183,9 +191,27 @@ export function buildEvidence(repoRoot, surface) {
   return { ...manifest, sha256 };
 }
 
+export function ensureBuildManifest(repoRoot, surface) {
+  const file = path.join(buildRoot(repoRoot, surface), 'design-build.json');
+  if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
+  const git = gitState(repoRoot);
+  const manifest = {
+    sha256: buildFingerprint(repoRoot, surface),
+    commit: git?.commit || 'synthetic-fixture',
+    tree: git?.tree || 'synthetic-tree',
+    dirty: git?.dirty ?? false,
+    sourceSha256: sourceFingerprint(repoRoot, surface),
+    designSourceSha256: designFingerprint(repoRoot, surface),
+    createdAt: new Date().toISOString(),
+    targets: {},
+  };
+  fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
+  return manifest;
+}
+
 export function stampBuildTarget(repoRoot, surface, targetId, fingerprints) {
   const file = path.join(buildRoot(repoRoot, surface), 'design-build.json');
-  const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const manifest = ensureBuildManifest(repoRoot, surface);
   manifest.targets = manifest.targets || {};
   manifest.targets[targetId] = {
     codeSha256: fingerprints.codeSha256,
@@ -392,6 +418,15 @@ export function validateTargetEvidence(target, context = {}) {
         timeErrors(review.mcpVision.generatedAt, `${label}.mcpVision.generatedAt`, errors);
         if (review.mcpVision.screenshotSha256 !== review.screenshotSha256) errors.push(`${label}.mcpVision 截图 hash 不匹配`);
       }
+      if (target.targetId === '32-unavailable') {
+        if (!isObject(review.semanticGate) || review.semanticGate.verdict !== 'PASS') errors.push(`${label}.semanticGate 必须为 PASS`);
+        else {
+          requireHash(review.semanticGate.sha256, `${label}.semanticGate.sha256`, errors);
+          timeErrors(review.semanticGate.measuredAt, `${label}.semanticGate.measuredAt`, errors);
+          if (!Array.isArray(review.semanticGate.elements) || review.semanticGate.elements.length === 0) errors.push(`${label}.semanticGate.elements 不得为空`);
+          if (review.semanticGate.referenceImage?.screenshotSha256 !== review.screenshotSha256) errors.push(`${label}.semanticGate 未绑定该状态截图`);
+        }
+      }
     }
   }
 
@@ -408,6 +443,9 @@ export function validateTargetEvidence(target, context = {}) {
     else {
       requireHash(target.semanticGate.referenceImage.designSha256, 'semanticGate.referenceImage.designSha256', errors);
       requireHash(target.semanticGate.referenceImage.screenshotSha256, 'semanticGate.referenceImage.screenshotSha256', errors);
+      requireString(target.semanticGate.referenceImage.uri, 'semanticGate.referenceImage.uri', errors);
+      requireHash(target.semanticGate.referenceImage.sha256, 'semanticGate.referenceImage.sha256', errors);
+      if (target.semanticGate.referenceImage.width !== 390 || target.semanticGate.referenceImage.height !== 844) errors.push('semanticGate.referenceImage 尺寸必须为 390×844');
       if (target.semanticGate.referenceImage.designSha256 !== target.designSha256) errors.push('semanticGate reference designSha256 与 target 不匹配');
       if (Array.isArray(target.screenshots) && !target.screenshots.some((shot) => shot.sha256 === target.semanticGate.referenceImage.screenshotSha256)) errors.push('semanticGate reference screenshotSha256 与 target 截图不匹配');
     }
@@ -440,7 +478,7 @@ export function validateTargetEvidence(target, context = {}) {
       ['reviewer.reviewedAt', target.reviewer?.reviewedAt],
       ['mcpVision.generatedAt', target.mcpVision?.generatedAt],
       ['semanticGate.measuredAt', target.semanticGate?.measuredAt],
-      ...(Array.isArray(target.reviews) ? target.reviews : []).flatMap((review, index) => [[`reviews[${index}].reviewer.reviewedAt`, review.reviewer?.reviewedAt], [`reviews[${index}].mcpVision.generatedAt`, review.mcpVision?.generatedAt]]),
+      ...(Array.isArray(target.reviews) ? target.reviews : []).flatMap((review, index) => [[`reviews[${index}].reviewer.reviewedAt`, review.reviewer?.reviewedAt], [`reviews[${index}].mcpVision.generatedAt`, review.mcpVision?.generatedAt], [`reviews[${index}].semanticGate.measuredAt`, review.semanticGate?.measuredAt]]),
     ];
     for (const [label, value] of componentTimes) {
       const time = parseTime(value);
@@ -463,6 +501,15 @@ export function validateTargetEvidence(target, context = {}) {
       const measured = parseTime(value);
       if (generated !== null && measured !== null && generated < measured) errors.push(`${label} 晚于 evidence`);
       if (latestScreenshot !== null && measured !== null && measured < latestScreenshot) errors.push(`${label} 早于其绑定截图`);
+    }
+    for (const [index, review] of (Array.isArray(target.reviews) ? target.reviews : []).entries()) {
+      const shot = (Array.isArray(target.screenshots) ? target.screenshots : []).find((item) => item.state === review.state && item.sha256 === review.screenshotSha256);
+      const captured = parseTime(shot?.capturedAt);
+      for (const [label, value] of [[`reviews[${index}].reviewer`, review.reviewer?.reviewedAt], [`reviews[${index}].mcpVision`, review.mcpVision?.generatedAt], [`reviews[${index}].semanticGate`, review.semanticGate?.measuredAt]]) {
+        const measured = parseTime(value);
+        if (captured !== null && measured !== null && measured < captured) errors.push(`${label} 早于其绑定截图`);
+        if (generated !== null && measured !== null && measured > generated) errors.push(`${label} 晚于 evidence`);
+      }
     }
   }
 
@@ -497,6 +544,7 @@ export function validateTargetEvidence(target, context = {}) {
         ['mcpVision.generatedAt', target.mcpVision?.generatedAt],
         ['semanticGate.measuredAt', target.semanticGate?.measuredAt],
         ['generatedAt', target.generatedAt],
+        ...(Array.isArray(target.reviews) ? target.reviews : []).flatMap((review, index) => [[`reviews[${index}].reviewer.reviewedAt`, review.reviewer?.reviewedAt], [`reviews[${index}].mcpVision.generatedAt`, review.mcpVision?.generatedAt], [`reviews[${index}].semanticGate.measuredAt`, review.semanticGate?.measuredAt]]),
       ];
       for (const [label, value] of checks) {
         const time = parseTime(value);
@@ -589,6 +637,91 @@ function verifyFile(root, uri, expectedHash, label, errors) {
   }
 }
 
+function decodePng(file) {
+  const buffer = fs.readFileSync(file);
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  if (!buffer.subarray(0, 8).equals(signature)) throw new Error('不是有效 PNG');
+  let offset = 8;
+  let width = 0;
+  let height = 0;
+  let colorType = 0;
+  const idat = [];
+  while (offset < buffer.length) {
+    const length = buffer.readUInt32BE(offset);
+    const type = buffer.toString('ascii', offset + 4, offset + 8);
+    const data = buffer.subarray(offset + 8, offset + 8 + length);
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      colorType = data[9];
+      if (data[8] !== 8 || data[12] !== 0) throw new Error('仅支持 8-bit 非交错 PNG');
+    }
+    if (type === 'IDAT') idat.push(data);
+    offset += length + 12;
+    if (type === 'IEND') break;
+  }
+  if (!width || !height || ![2, 6].includes(colorType)) throw new Error('不支持的 PNG 颜色类型');
+  const channels = colorType === 6 ? 4 : 3;
+  const raw = zlib.inflateSync(Buffer.concat(idat));
+  const stride = width * channels;
+  const out = Buffer.alloc(stride * height);
+  let cursor = 0;
+  for (let y = 0; y < height; y += 1) {
+    const filter = raw[cursor++];
+    for (let x = 0; x < stride; x += 1) {
+      const value = raw[cursor++];
+      const left = x >= channels ? out[y * stride + x - channels] : 0;
+      const up = y > 0 ? out[(y - 1) * stride + x] : 0;
+      const upLeft = y > 0 && x >= channels ? out[(y - 1) * stride + x - channels] : 0;
+      let predictor = 0;
+      if (filter === 1) predictor = left;
+      else if (filter === 2) predictor = up;
+      else if (filter === 3) predictor = Math.floor((left + up) / 2);
+      else if (filter === 4) {
+        const p = left + up - upLeft;
+        const pa = Math.abs(p - left);
+        const pb = Math.abs(p - up);
+        const pc = Math.abs(p - upLeft);
+        predictor = pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft;
+      } else if (filter !== 0) throw new Error('未知 PNG filter');
+      out[y * stride + x] = (value + predictor) & 0xff;
+    }
+  }
+  return { width, height, channels, data: out };
+}
+
+function verifyReferenceImage(target, evidenceRoot, errors) {
+  const reference = target.semanticGate?.referenceImage;
+  if (!reference) return;
+  const file = verifyFile(evidenceRoot, reference.uri, reference.sha256, 'semanticGate.referenceImage', errors);
+  if (!file) return;
+  const dimensions = pngDimensions(file);
+  if (!dimensions || dimensions.width !== 390 || dimensions.height !== 844 || reference.width !== 390 || reference.height !== 844) errors.push('semanticGate.referenceImage 尺寸必须为 390×844');
+  const shot = (target.screenshots || []).find((item) => item.sha256 === reference.screenshotSha256);
+  if (!shot) {
+    errors.push('semanticGate.referenceImage 未绑定 target 截图');
+    return;
+  }
+  try {
+    const shotFile = evidencePath(evidenceRoot, shot.uri);
+    const actual = decodePng(file);
+    const expected = decodePng(shotFile);
+    if (actual.width !== expected.width || actual.height !== expected.height) {
+      errors.push('reference image 与截图尺寸不一致');
+      return;
+    }
+    let mismatch = 0;
+    const pixels = actual.width * actual.height;
+    for (let index = 0; index < pixels; index += 1) {
+      const base = index * actual.channels;
+      if (Math.abs(actual.data[base] - expected.data[base]) > 2 || Math.abs(actual.data[base + 1] - expected.data[base + 1]) > 2 || Math.abs(actual.data[base + 2] - expected.data[base + 2]) > 2) mismatch += 1;
+    }
+    if (mismatch / pixels > 0.01) errors.push('reference image 像素超容差');
+  } catch (error) {
+    errors.push(`reference image 像素校验失败: ${error.message}`);
+  }
+}
+
 function pngDimensions(file) {
   const fd = fs.openSync(file, 'r');
   try {
@@ -621,6 +754,7 @@ function verifyJsonVerdict(file, label, expected, errors) {
     if (kind === 'mcpVision') {
       if (value.screenshotSha256 !== expected?.screenshotSha256) errors.push('mcpVision 文件 screenshotSha256 与 manifest/截图不匹配');
       if (value.generatedAt !== expected?.generatedAt) errors.push('mcpVision 文件 generatedAt 与 manifest 不匹配');
+      if (value.model !== expected?.model) errors.push('mcpVision 文件 model 与 manifest 不匹配');
     }
     if (kind === 'semanticGate') {
       if (value.ok !== true) errors.push('semanticGate 文件真实结论 ok 必须为 true');
@@ -630,6 +764,17 @@ function verifyJsonVerdict(file, label, expected, errors) {
       if (value.measuredAt !== expected?.measuredAt) errors.push('semanticGate 文件 measuredAt 与 manifest 不匹配');
       if (JSON.stringify(value.elements) !== JSON.stringify(expected?.elements)) errors.push('semanticGate 文件 elements/computed 与 manifest 不一致');
       if (JSON.stringify(value.referenceImage) !== JSON.stringify(expected?.referenceImage)) errors.push('semanticGate 文件 referenceImage 与 manifest 不一致');
+      try {
+        const surface = expected?.surface || 'parent';
+        const policyFile = path.join(evidenceRepoRoot, `docs/design-evidence/semantic-policy${surface === 'teacher' ? '-teacher' : ''}.json`);
+        const policy = JSON.parse(fs.readFileSync(policyFile, 'utf8'));
+        const tokens = JSON.parse(fs.readFileSync(path.join(evidenceRepoRoot, 'shared-design-tokens/tokens.json'), 'utf8'));
+        if (sha256File(policyFile) !== expected?.policySha256) errors.push('semanticGate 当前 policy hash 与 manifest 不匹配');
+        const result = evaluateResolvedStyles({ elements: value.elements, policy, tokens, referenceImage: value.referenceImage, designSha256: value.referenceImage?.designSha256, screenshotSha256: value.referenceImage?.screenshotSha256 });
+        if (!result.ok) errors.push(`semanticGate evaluator 失败: ${result.findings.map((finding) => finding.message).join('；')}`);
+      } catch (error) {
+        errors.push(`semanticGate evaluator 无法运行: ${error.message}`);
+      }
     }
   } catch (error) {
     errors.push(`${label} 文件不是有效 JSON: ${error.message}`);
@@ -652,15 +797,31 @@ export function verifyEvidenceFiles(target, evidenceRoot) {
   const semanticFile = target.semanticGate ? verifyFile(evidenceRoot, target.semanticGate?.uri, target.semanticGate?.sha256, 'semanticGate', errors) : null;
   verifyJsonVerdict(reviewerFile, 'reviewer', target.reviewer, errors);
   verifyJsonVerdict(visionFile, 'mcpVision', target.mcpVision, errors);
-  if (semanticFile) verifyJsonVerdict(semanticFile, 'semanticGate', target.semanticGate, errors);
+  if (semanticFile) verifyJsonVerdict(semanticFile, 'semanticGate', { ...target.semanticGate, surface: target.surface }, errors);
+  verifyReferenceImage(target, evidenceRoot, errors);
   for (const [index, review] of (Array.isArray(target.reviews) ? target.reviews : []).entries()) {
     const reviewerFile = verifyFile(evidenceRoot, review.reviewer?.uri, review.reviewer?.sha256, `reviews[${index}].reviewer`, errors);
     const visionFile = verifyFile(evidenceRoot, review.mcpVision?.uri, review.mcpVision?.sha256, `reviews[${index}].mcpVision`, errors);
     verifyJsonVerdict(reviewerFile, `reviews[${index}].reviewer`, review.reviewer, errors);
     verifyJsonVerdict(visionFile, `reviews[${index}].mcpVision`, review.mcpVision, errors);
+    if (review.semanticGate) {
+      const semanticFile = verifyFile(evidenceRoot, review.semanticGate.uri, review.semanticGate.sha256, `reviews[${index}].semanticGate`, errors);
+      verifyJsonVerdict(semanticFile, `reviews[${index}].semanticGate`, { ...review.semanticGate, surface: target.surface }, errors);
+      const shot = (target.screenshots || []).find((item) => item.state === review.state && item.sha256 === review.screenshotSha256);
+      verifyReferenceImage({ semanticGate: review.semanticGate, screenshots: shot ? [shot] : [] }, evidenceRoot, errors);
+    }
   }
   for (const [index, interaction] of (Array.isArray(target.interactions) ? target.interactions : []).entries()) {
-    verifyFile(evidenceRoot, interaction.evidenceUri, interaction.sha256, `interactions[${index}]`, errors);
+    const file = verifyFile(evidenceRoot, interaction.evidenceUri, interaction.sha256, `interactions[${index}]`, errors);
+    if (file) {
+      try {
+        const value = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (value.ok !== true) errors.push(`interactions[${index}] raw ok 必须为 true`);
+        if (value.action !== interaction.action) errors.push(`interactions[${index}] raw action 与 manifest 不一致`);
+      } catch (error) {
+        errors.push(`interactions[${index}] raw 不是有效 JSON: ${error.message}`);
+      }
+    }
   }
   return errors;
 }
@@ -722,6 +883,21 @@ export function validateGateCheckpoint(checkpoint, context = {}) {
   return errors;
 }
 
+export function validateGuardContract(contract, root = evidenceRepoRoot) {
+  const errors = [];
+  const { contractSha256, ...payload } = contract || {};
+  if (!/^[a-f0-9]{64}$/.test(contractSha256 || '') || sha256Text(JSON.stringify(payload)) !== contractSha256) errors.push('guard contract 内容 hash 不匹配');
+  try {
+    if (sha256File(path.join(root, contract.designRef)) !== contract.designSha256) errors.push('guard design 文件 hash 不匹配');
+  } catch (error) {
+    errors.push(`guard design 文件不可读: ${error.message}`);
+  }
+  if (!Array.isArray(contract?.guards) || contract.guards.length !== 5) errors.push('guard contract 必须包含 5 个 guard');
+  const ids = (contract?.guards || []).map((guard) => guard.targetId);
+  if (new Set(ids).size !== ids.length) errors.push('guard contract targetId 重复');
+  return errors;
+}
+
 export function readJson(file) {
   return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
@@ -741,7 +917,7 @@ function main() {
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const checkpointFile = path.resolve(repoRoot, valueFlag('--checkpoint', 'docs/design-evidence/gate-checkpoint.json'));
   const manifestFile = path.resolve(repoRoot, valueFlag('--manifest', 'docs/design-evidence/manifest.json'));
-  const evidenceRoot = path.resolve(repoRoot, process.env.DESIGN_EVIDENCE_ROOT || 'docs/design-evidence/artifacts');
+  const evidenceRoot = path.resolve(repoRoot, process.env.DESIGN_EVIDENCE_ROOT || defaultEvidenceRoot());
   try {
     const checkpoint = readJson(checkpointFile);
     const checkpointErrors = validateGateCheckpoint(checkpoint);
