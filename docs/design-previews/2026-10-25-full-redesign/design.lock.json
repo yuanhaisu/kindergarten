@@ -57,14 +57,14 @@
     },
     "teacher/05-growth-create": {
       "source": "teacher/src/pages/growth/create.vue",
-      "sha256": "bfa11dbb26dcd86786251d9b2a9bfbc04231d40fdfeaafc5e42fed8d9a688950",
-      "depsSha": "83f0f5216cf0d98bd3b0f6ecb39b93b9707e4d45594429ef761bf9843e0368c6",
+      "sha256": "1893b2a53b0dd4d47a02014d30e842d020d53f5c2e030f358ff03743cab6b1ee",
+      "depsSha": "5e290fa6d0e92eec021f2b5c690ab93589f7fd303ee9a028e14940e438f721c9",
       "title": "添加成长记录",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "4050dec7",
-      "reason": "#321 A19 entitlement concurrency; runtime visual evidence remains pending for #325/#326"
+      "status": "accepted",
+      "reviewedAt": "2026-12-11",
+      "codeCommit": "4050dec7-dirty",
+      "reason": "A19 #321：growth/create onShow 强制刷新续费结果并补齐初始化；仅脚本生命周期变化，无视觉改动"
     },
     "teacher/06-growth-detail": {
       "source": "teacher/src/pages/growth/detail.vue",

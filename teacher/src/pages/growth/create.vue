@@ -1,6 +1,6 @@
 <script setup>
 import { computed, reactive, ref } from "vue"
-import { onLoad, onUnload } from "@dcloudio/uni-app"
+import { onLoad, onShow, onUnload } from "@dcloudio/uni-app"
 import {
   createTeacherGrowthLog,
   fetchTeacherGrowthLog,
@@ -558,7 +558,10 @@ async function loadExistingLog(id) {
   }
 }
 
-async function init(options) {
+let pageOptions = {}
+let pageDataLoaded = false
+
+async function refreshEntitlements() {
   try {
     await ensureLogin()
     await loadEntitlements(true)
@@ -570,9 +573,12 @@ async function init(options) {
   }
   boundaryWatch.restart()
   entitlementReady.value = true
-  if (readOnly.value || unavailable.value) return
+}
 
-  const id = options?.id
+function loadPageDataIfReady() {
+  if (pageDataLoaded || readOnly.value || unavailable.value) return
+  pageDataLoaded = true
+  const id = pageOptions?.id
   if (id) {
     editId.value = id
     loadExistingLog(id)
@@ -583,7 +589,19 @@ async function init(options) {
   loadAchievements()
 }
 
+async function init(options) {
+  pageOptions = options || {}
+  await refreshEntitlements()
+  loadPageDataIfReady()
+}
+
 onLoad(init)
+onShow(async () => {
+  // onLoad 后的首次 onShow 与初始化重叠；后续后台/前台切换必须强制刷新续费结果。
+  if (!entitlementReady.value) return
+  await refreshEntitlements()
+  loadPageDataIfReady()
+})
 onUnload(() => boundaryWatch.stop())
 
 // ---- 提交 ----

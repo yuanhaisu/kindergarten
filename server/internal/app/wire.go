@@ -14,6 +14,7 @@ import (
 	"kindergarten-server/internal/rbac"
 	"kindergarten-server/internal/repository"
 	"kindergarten-server/internal/service"
+	ossx "kindergarten-server/internal/storage/oss"
 )
 
 func InjectEngine(cfg *config.Config) (*gin.Engine, error) {
@@ -38,6 +39,8 @@ func InjectEngine(cfg *config.Config) (*gin.Engine, error) {
 		wire.Bind(new(service.GrowthRepository), new(*repository.GrowthRepo)),
 		wire.Bind(new(service.OpLogger), new(*repository.OperationLogRepo)),
 		wire.Bind(new(service.TeacherLookup), new(*repository.UserRoleRepo)),
+		wire.Bind(new(service.FileRepository), new(*repository.FileRepo)),
+		wire.Bind(new(service.FileObjectStore), new(*ossx.Storage)),
 		// face.Provider 由 ProvideFaceProvider 直接返回接口，无需 Bind
 		// NewRouter 的细闸中间件按接口收依赖（middleware.PermissionResolver）
 		wire.Bind(new(middleware.PermissionResolver), new(*service.AdminAuthzService)),

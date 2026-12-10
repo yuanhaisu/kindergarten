@@ -117,6 +117,60 @@ test("TC-NEW-ENT-0030 teacher growth index wires force refresh, boundary wakeup 
   assert.ok(calls.some(([name]) => name === "boundary-stop"))
 })
 
+test("TC-NEW-ENT-0030 teacher growth create refreshes entitlements on real onShow after renewal", async () => {
+  const calls = []
+  const toasts = []
+  const state = { value: "expired" }
+  const boundaryCallback = { value: null }
+  let loadHandler
+  let showHandler
+  let unloadHandler
+  const noopAsync = async () => ({ data: {} })
+  const bindings = {
+    ...vueBindings,
+    ...time,
+    ...entitlementBindings(state, calls, boundaryCallback),
+    ensureLogin: async () => calls.push(["login"]),
+    createTeacherGrowthLog: noopAsync,
+    fetchTeacherGrowthLog: noopAsync,
+    updateTeacherGrowthLog: noopAsync,
+    uploadGrowthMedia: noopAsync,
+    fetchPresentStudents: noopAsync,
+    fetchTeacherClassStudents: async () => ({ data: { list: [] } }),
+    fetchTeacherClassInfo: async () => { calls.push(["class-info"]); return { data: {} } },
+    fetchDict: async () => ({ data: { items: [] } }),
+    fetchTeacherAchievements: noopAsync,
+    grantAchievement: noopAsync,
+    pickImages: async () => [],
+    createMediaErrorHandler: (reload) => reload,
+    PageShell: { render() { return vue.h("main", this.$slots.default?.()) } },
+    onLoad(handler) { loadHandler = handler },
+    onShow(handler) { showHandler = handler },
+    onUnload(handler) { unloadHandler = handler },
+    uni: uniStub(calls, [], toasts)
+  }
+  const { api } = loadPage("../src/pages/growth/create.vue", "teacher-growth-create-entitlement", bindings)
+
+  await loadHandler({})
+  await flush()
+  assert.equal(api.entitlementReady.value, true)
+  assert.equal(api.readOnly.value, true)
+  assert.equal(calls.filter(([name]) => name === "entitlements").at(-1)[1], true)
+
+  state.value = "active"
+  await showHandler()
+  await flush()
+  assert.equal(calls.filter(([name]) => name === "entitlements").at(-1)[1], true)
+  assert.equal(api.readOnly.value, false)
+  assert.equal(api.unavailable.value, false)
+  api.form.value.content = "续费后继续记录"
+  assert.equal(api.canSubmit.value, true)
+  assert.ok(calls.some(([name]) => name === "class-info"), "续费后恢复可写时必须补齐页面初始化数据")
+
+  unloadHandler()
+  assert.ok(calls.some(([name]) => name === "boundary-stop"))
+})
+
 test("TC-NEW-ENT-0030 teacher album wires onShow refresh, boundary wakeup and write guards", async () => {
   const calls = []
   const navigations = []

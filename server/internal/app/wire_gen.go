@@ -47,7 +47,12 @@ func InjectEngine(cfg *config.Config) (*gin.Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	fileService := service.NewFileService(fileRepo, storage)
+	entitlementRepo := repository.NewEntitlementRepo(db)
+	orderRepo := repository.NewOrderRepo(db)
+	entitlementCache := service.NewEntitlementCache(client)
+	billingEnforceModules := ProvideBillingEnforceModules(cfg)
+	entitlementService := ProvideEntitlementService(entitlementRepo, orderRepo, kindergartenRepo, entitlementCache, billingEnforceModules)
+	fileService := service.NewFileService(fileRepo, storage, entitlementService)
 	messageRepo := repository.NewMessageRepo(db)
 	messageService := service.NewMessageService(messageRepo)
 	dietFoodRepo := repository.NewDietFoodRepo(db)
@@ -86,11 +91,6 @@ func InjectEngine(cfg *config.Config) (*gin.Engine, error) {
 	pointRepo := repository.NewPointRepo(db)
 	pointService := service.NewPointService(pointRepo, kindergartenAppSettingRepo, operationLogRepo)
 	achievementRepo := repository.NewAchievementRepo(db)
-	entitlementRepo := repository.NewEntitlementRepo(db)
-	orderRepo := repository.NewOrderRepo(db)
-	entitlementCache := service.NewEntitlementCache(client)
-	billingEnforceModules := ProvideBillingEnforceModules(cfg)
-	entitlementService := ProvideEntitlementService(entitlementRepo, orderRepo, kindergartenRepo, entitlementCache, billingEnforceModules)
 	achievementService := service.NewAchievementService(achievementRepo, operationLogRepo, db, entitlementService)
 	noticeRepo := repository.NewNoticeRepo(db)
 	noticeService := service.NewNoticeService(noticeRepo, operationLogRepo)

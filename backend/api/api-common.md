@@ -460,6 +460,11 @@
 
 ## 2. 文件上传
 
+> **授权写入门禁**：`biz_type=growth / album / diet / growth_report` 分别映射同名 premium 模块。
+> 服务端在写 OSS 与 `files` 前执行写授权校验；未开通或已过宽限期返回 **HTTP 403 / `code=40300`**，
+> 且不产生 OSS 对象或 `files` 记录。批量上传在首个文件写入前预检，拒绝时整批零写入。
+> 其余 `biz_type` 归 base，不受 premium 授权影响；授权强制开关关闭时按 D11 只记录并放行。
+
 ### POST `/common/upload`
 
 > 通用文件上传（单个文件）
@@ -467,7 +472,7 @@
 ```
 Content-Type: multipart/form-data
 字段: file       — 文件（必填）
-字段: biz_type   — 业务类型（必填）：notice / growth / avatar / leave / task
+字段: biz_type   — 业务类型（必填）：notice / avatar / leave / task / health / face / pickup / logo / growth / album / diet / growth_report
 ```
 
 ```json
@@ -487,6 +492,15 @@ Content-Type: multipart/form-data
 > 不是长期公开地址。客户端应以 `id` / `file_id` 作为媒体身份；URL 过期后重新拉取。
 > 数据库内部保存 object key，响应层统一签名。
 
+```json
+// HTTP 403（premium 模块未开通或已过宽限期；OSS 与 files 均零写入）
+{
+  "code": 40300,
+  "message": "该功能未开通或已到期，暂不可上传文件",
+  "data": null
+}
+```
+
 ---
 
 ### POST `/common/upload/batch`
@@ -496,7 +510,7 @@ Content-Type: multipart/form-data
 ```
 Content-Type: multipart/form-data
 字段: files[]    — 文件数组（必填）
-字段: biz_type   — 业务类型（必填）：growth / notice
+字段: biz_type   — 业务类型（必填，取值同单文件上传）
 ```
 
 ```json
