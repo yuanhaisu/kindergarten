@@ -20,6 +20,7 @@ import {
   validateManifestHeader,
   validateTargetEvidence,
   verifyEvidenceFiles,
+  stableChangedAt,
 } from './design-evidence.mjs';
 import { validateInventoryEntries } from './teacher-dna-sync.mjs';
 
@@ -469,13 +470,20 @@ async function parentContext() {
       ? latestGitTimestamp(repoRoot, [path.join(repoRoot, 'docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen', slug), path.join(repoRoot, 'docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/fonts.css'), path.join(repoRoot, 'docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/demo-fixtures.js'), path.join(repoRoot, 'docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/demo-state.js'), path.join(repoRoot, 'docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/nav.js')])
       : latestGitTimestamp(repoRoot, [path.join(repoRoot, expected.source), path.join(repoRoot, 'docs/design-evidence/guard-policy.json')]);
     if (expected.tier === 'guard') {
+      const current = parentDna.guardEvidenceFingerprints({ targetId: expected.targetId, source: expected.source, designSha256 });
       return {
-        ...parentDna.guardEvidenceFingerprints({ targetId: expected.targetId, source: expected.source, designSha256 }),
-        designChangedAt,
+        ...current,
+        sourceChangedAt: stableChangedAt(current.sourceChangedAt, current.buildCreatedAt),
+        designChangedAt: stableChangedAt(designChangedAt, current.buildCreatedAt),
       };
     }
     const base = parentDna.pageEvidenceFingerprints(expected.route, { targetId: expected.targetId, designSha256 });
-    return { ...base, designSha256, designChangedAt };
+    return {
+      ...base,
+      designSha256,
+      sourceChangedAt: stableChangedAt(base.sourceChangedAt, base.buildCreatedAt),
+      designChangedAt: stableChangedAt(designChangedAt, base.buildCreatedAt),
+    };
   };
   return { entries, lock, checkpoint, context: { now: new Date().toISOString(), repoRoot, evidenceRoot: root, checkpoint: checkpoint.ref, checkpointDocument: checkpoint.document, guardContract, currentForTarget } };
 }
@@ -489,9 +497,12 @@ async function teacherContext() {
   const inventoryContract = readJson(teacherDna.contractFile);
   const currentForTarget = (target, expected) => {
     const entry = entries.v1[expected.targetId] || entries.baseline[expected.targetId];
+    const current = teacherDna.faceEvidenceFingerprints(expected.route, { targetId: expected.targetId, designSha256: entry?.designSha256 || target.designSha256, requireSemanticPolicy: expected.tier !== 'baseline' });
+    const designChangedAt = latestGitTimestamp(repoRoot, [path.join(repoRoot, 'docs/design-previews/2026-11-19-teacher-dna-validation', entry?.designDir || ''), path.join(repoRoot, 'docs/design-previews/2026-11-19-teacher-dna-validation/_shared/fonts.css'), path.join(repoRoot, 'docs/design-previews/2026-11-19-teacher-dna-validation/_shared/teacher-dna.css'), path.join(repoRoot, 'docs/design-previews/2026-11-19-teacher-dna-validation/_shared/teacher-dna.js')]);
     return {
-      ...teacherDna.faceEvidenceFingerprints(expected.route, { targetId: expected.targetId, designSha256: entry?.designSha256 || target.designSha256, requireSemanticPolicy: expected.tier !== 'baseline' }),
-      designChangedAt: latestGitTimestamp(repoRoot, [path.join(repoRoot, 'docs/design-previews/2026-11-19-teacher-dna-validation', entry?.designDir || ''), path.join(repoRoot, 'docs/design-previews/2026-11-19-teacher-dna-validation/_shared/fonts.css'), path.join(repoRoot, 'docs/design-previews/2026-11-19-teacher-dna-validation/_shared/teacher-dna.css'), path.join(repoRoot, 'docs/design-previews/2026-11-19-teacher-dna-validation/_shared/teacher-dna.js')]),
+      ...current,
+      sourceChangedAt: stableChangedAt(current.sourceChangedAt, current.buildCreatedAt),
+      designChangedAt: stableChangedAt(designChangedAt, current.buildCreatedAt),
     };
   };
   return { entries, lock, checkpoint, context: { now: new Date().toISOString(), repoRoot, evidenceRoot: root, checkpoint: checkpoint.ref, checkpointDocument: checkpoint.document, inventoryContract, currentForTarget } };

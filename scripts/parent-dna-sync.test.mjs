@@ -507,7 +507,7 @@ test('accept validates evidence and rejects stale page fingerprints', async () =
   }
 });
 
-test('build evidence stays valid through accept metadata writes and commit', async () => {
+test('build evidence stays valid through dirty source commit and accept metadata writes', async () => {
   const fixture = await createParentDnaFixture();
   try {
     assert.equal(fixture.run('sync').status, 0);
@@ -518,18 +518,26 @@ test('build evidence stays valid through accept metadata writes and commit', asy
     const baselineDate = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString();
     execFileSync('git', ['add', '.'], { cwd: fixture.root });
     execFileSync('git', ['commit', '-m', 'fixture baseline'], { cwd: fixture.root, stdio: 'ignore', env: { ...process.env, GIT_AUTHOR_DATE: baselineDate, GIT_COMMITTER_DATE: baselineDate } });
-    const git = gitState(fixture.root);
     const startedAt = new Date(Date.now() - 120 * 60 * 1000).toISOString();
     const completedAt = new Date(Date.now() - 119 * 60 * 1000).toISOString();
+    const sourceFile = path.join(fixture.root, 'parent/src/pages/index/index.vue');
+    fs.appendFileSync(sourceFile, '\n<!-- synthetic dirty source before build -->\n');
+    const sourceChangedAt = new Date(Date.parse(startedAt) - 60 * 1000);
+    fs.utimesSync(sourceFile, sourceChangedAt, sourceChangedAt);
+    const trackedFiles = execFileSync('git', ['ls-files'], { cwd: fixture.root, encoding: 'utf8' }).split('\n').filter(Boolean);
+    for (const relative of trackedFiles) fs.utimesSync(path.join(fixture.root, relative), sourceChangedAt, sourceChangedAt);
+    const git = gitState(fixture.root);
+    assert.equal(git.dirty, true);
+    const sourceSha256 = sourceFingerprint(fixture.root, 'parent');
     const appFile = path.join(fixture.root, 'parent/dist/dev/mp-weixin/app.js');
     fs.utimesSync(appFile, new Date(startedAt), new Date(completedAt));
     const manifestFile = path.join(fixture.root, 'parent/dist/dev/mp-weixin/design-build.json');
     const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
-    Object.assign(manifest, { commit: git.commit, tree: git.tree, dirty: false, createdAt: completedAt });
+    Object.assign(manifest, { commit: git.commit, tree: git.tree, dirty: true, sourceSha256, createdAt: completedAt });
     fs.writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
     const sessionFile = path.join(fixture.root, 'parent/dist/dev/mp-weixin/design-build-session.json');
     const session = JSON.parse(fs.readFileSync(sessionFile, 'utf8'));
-    Object.assign(session, { startedAt, completedAt, commit: git.commit, tree: git.tree, dirty: false, preCommit: git.commit, preTree: git.tree, preDirty: false });
+    Object.assign(session, { startedAt, completedAt, commit: git.commit, tree: git.tree, dirty: true, sourceSha256, preSourceSha256: sourceSha256, postSourceSha256: sourceSha256, preCommit: git.commit, preTree: git.tree, preDirty: true });
     fs.writeFileSync(sessionFile, `${JSON.stringify(session, null, 2)}\n`);
 
     const evidence = await createParentEvidence(fixture, '01-home');
@@ -885,4 +893,10 @@ test('CI keeps parent and teacher token checks plus parent DNA and chosen design
   for (const command of ['npm run design:evidence:check', 'npm run design:parent-dna:final:check', 'npm run design:teacher-dna:final:check']) {
     assert.ok(!workflow.includes(command), `A01 CI must not enable strict real gate yet: ${command}`);
   }
+  const designSyncJob = workflow.split('  design-sync:')[1]?.split('\n  product-prd:')[0] || '';
+  const tokenInstall = designSyncJob.indexOf('cd shared-design-tokens && npm ci && npm run build');
+  const evidenceTest = designSyncJob.indexOf('node --test scripts/design-evidence.test.mjs');
+  assert.ok(tokenInstall >= 0 && evidenceTest > tokenInstall, 'design-sync job must install shared-design-tokens before real prebuild evidence tests');
+  const miniprogramJob = workflow.split('  miniprogram:')[1]?.split('\n  design-sync:')[0] || '';
+  assert.ok(miniprogramJob.includes('node ../scripts/design-build-session.mjs --surface ${{ matrix.app }}'), 'miniprogram CI must run real uni builds through attested build sessions');
 });

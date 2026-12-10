@@ -43,9 +43,13 @@
       "shared.color.identity.dna.info",
       "shared.color.identity.dna.blueSoft",
       "shared.color.semantic.success",
+      "shared.color.semantic.successBg",
       "shared.color.semantic.warning",
+      "shared.color.semantic.warningBg",
       "shared.color.semantic.danger",
-      "shared.color.semantic.info"
+      "shared.color.semantic.dangerBg",
+      "shared.color.semantic.info",
+      "shared.color.semantic.infoBg"
     ],
     "fontSizes": [
       "shared.typography.fontSize.xs",
@@ -81,35 +85,7 @@
     "fontSize": [17, 26],
     "borderRadius": [16, 0]
   },
-  "colorAliases": {
-    "--fg": "shared.color.identity.dna.pine",
-    "--sage-pale": "shared.color.identity.dna.sagePale",
-    "--sage-deep": "shared.color.identity.dna.sageDeep",
-    "--hair": "shared.color.identity.dna.hair"
-  },
-  "numericAliases": {
-    "--radius-lg": "shared.borderRadius.dnaLg",
-    "--radius-card": "shared.borderRadius.dnaCard"
-  },
   "gradientColorsIgnoreAlpha": true,
-  "conditionalColors": [
-    {
-      "tokenPath": "shared.color.identity.dna.orange",
-      "cssVariables": ["--color-identity-dna-orange"]
-    },
-    {
-      "tokenPath": "shared.color.identity.dna.orangeSoft",
-      "cssVariables": ["--color-identity-dna-orange-soft"]
-    },
-    {
-      "tokenPath": "shared.color.identity.dna.orangeText",
-      "cssVariables": ["--color-identity-dna-orange-text"]
-    }
-  ],
-  "conditionalColorRoles": {
-    "AttentionBadge": ["badge", "notice"],
-    "DnaButton": []
-  },
   "primaryCta": {
     "components": {
       "DnaButton": ["primary"],
@@ -122,10 +98,7 @@
     "DnaButton": ["primary", "secondary", "ghost", "danger"],
     "DnaCard": ["default", "soft", "pine"],
     "AppButton": ["dna-primary", "dna-secondary", "dna-ghost"],
-    "StatusPill": ["success", "warning", "danger", "info"],
-    "AttentionBadge": ["badge", "notice"],
-    "AlbumFeatureCard": ["feature"],
-    "TaskViewer": ["empty"]
+    "StatusPill": ["success", "warning", "danger", "info"]
   },
   "forbiddenBackgroundImage": [],
   "tolerance": {

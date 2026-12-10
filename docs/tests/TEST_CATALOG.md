@@ -1808,4 +1808,12 @@
 | TC-NEW-DES-0071 | semantic policy 校准 production DNA 的 hair/数值/渐变/DnaCard/danger，并保留 legacy 负例 | P0 | Unit | ✅ |
 | TC-NEW-DES-0072 | guard 证据强制 route/source/query、redirect、截图、reviewer、vision，但不要求 semantic/reference | P0 | Contract | ✅ |
 | TC-NEW-DES-0073 | reference image 以 design/screenshot hash 与独立 URI 绑定，不再要求像素近似或来源 inode 独立 | P1 | Unit | ✅ |
+| TC-NEW-DES-0074 | design-sync CI 安装 token 依赖，miniprogram CI 通过真实 build session 执行 uni build | P0 | Contract | ✅ |
+| TC-NEW-DES-0075 | static 副本保留 source mtime 可通过，修改副本与非静态陈旧产物仍失败 | P0 | Integration | ✅ |
+| TC-NEW-DES-0076 | semantic token 按 parent/teacher override 解析，shared-only 旧值不得假阳性通过 | P0 | Unit | ✅ |
+| TC-NEW-DES-0077 | approved numeric literal 不得覆盖声明 tokenPath 与实际值不一致的证据 | P0 | Unit | ✅ |
+| TC-NEW-DES-0078 | semantic policy 仅保留真实组件 identity，StatusPill 四色使用 surface 前景与共享背景 token | P0 | Unit | ✅ |
+| TC-NEW-DES-0079 | dirty source build 提交相同内容后 final 仍稳定，陈旧/外部修改检测保留 | P0 | Integration | ✅ |
+| TC-NEW-DES-0080 | 32 reviews schema 与 validator 同样要求逐态 semanticGate | P0 | Contract | ✅ |
+| TC-NEW-DES-0081 | build manifest commit/tree/dirty provenance 必须与 trusted session 一致 | P0 | Unit | ✅ |
 

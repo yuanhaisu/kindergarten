@@ -693,7 +693,7 @@ jobs:
       - name: Install design tokens
         run: cd shared-design-tokens && npm ci && npm run build
       - name: Build ${{ matrix.app }}
-        run: cd ${{ matrix.app }} && npm ci && npm run build:mp-weixin
+        run: cd ${{ matrix.app }} && npm ci && node ../scripts/design-build-session.mjs --surface ${{ matrix.app }}
       - name: Test ${{ matrix.app }}
         run: cd ${{ matrix.app }} && npm test
 
@@ -705,6 +705,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Install design tokens
+        run: cd shared-design-tokens && npm ci && npm run build
       - name: Check tokens / manifest / source lock
         run: node scripts/design-sync.mjs check
       - name: Self-test design-sync

@@ -9,7 +9,7 @@
         "backgroundColor": "rgb(249, 115, 22)",
         "backgroundImage": "linear-gradient(rgb(255, 138, 61), rgb(249, 115, 22))",
         "boxShadow": "0 2px 8px rgba(120, 53, 15, 0.18)",
-        "fontSize": "13px",
+        "fontSize": "15px",
         "borderRadius": "8px"
       },
       "source": { "origin": "component-default", "dynamic": false, "tokenAliases": [] }

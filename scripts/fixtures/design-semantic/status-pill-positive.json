@@ -1,0 +1,52 @@
+{
+  "elements": [
+    {
+      "selector": ".status-pill.is-success",
+      "component": "StatusPill",
+      "variant": "success",
+      "computed": { "color": "rgb(21, 128, 61)", "backgroundColor": "rgb(220, 252, 231)", "backgroundImage": "none", "boxShadow": "none", "fontSize": "15px", "borderRadius": "9999px" },
+      "source": { "origin": "component-default", "dynamic": false, "byProperty": {
+        "color": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--color-semantic-success"], "tokenPaths": ["shared.color.semantic.success"] },
+        "backgroundColor": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--color-semantic-success-bg"], "tokenPaths": ["shared.color.semantic.successBg"] },
+        "fontSize": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--typography-font-size-base"], "tokenPaths": ["shared.typography.fontSize.base"] },
+        "borderRadius": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--border-radius-full"], "tokenPaths": ["shared.borderRadius.full"] }
+      } }
+    },
+    {
+      "selector": ".status-pill.is-warning",
+      "component": "StatusPill",
+      "variant": "warning",
+      "computed": { "color": "rgb(161, 98, 7)", "backgroundColor": "rgb(254, 249, 195)", "backgroundImage": "none", "boxShadow": "none", "fontSize": "15px", "borderRadius": "9999px" },
+      "source": { "origin": "component-default", "dynamic": false, "byProperty": {
+        "color": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--color-semantic-warning"], "tokenPaths": ["shared.color.semantic.warning"] },
+        "backgroundColor": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--color-semantic-warning-bg"], "tokenPaths": ["shared.color.semantic.warningBg"] },
+        "fontSize": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--typography-font-size-base"], "tokenPaths": ["shared.typography.fontSize.base"] },
+        "borderRadius": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--border-radius-full"], "tokenPaths": ["shared.borderRadius.full"] }
+      } }
+    },
+    {
+      "selector": ".status-pill.is-danger",
+      "component": "StatusPill",
+      "variant": "danger",
+      "computed": { "color": "rgb(185, 28, 28)", "backgroundColor": "rgb(254, 226, 226)", "backgroundImage": "none", "boxShadow": "none", "fontSize": "15px", "borderRadius": "9999px" },
+      "source": { "origin": "component-default", "dynamic": false, "byProperty": {
+        "color": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--color-semantic-danger"], "tokenPaths": ["shared.color.semantic.danger"] },
+        "backgroundColor": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--color-semantic-danger-bg"], "tokenPaths": ["shared.color.semantic.dangerBg"] },
+        "fontSize": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--typography-font-size-base"], "tokenPaths": ["shared.typography.fontSize.base"] },
+        "borderRadius": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--border-radius-full"], "tokenPaths": ["shared.borderRadius.full"] }
+      } }
+    },
+    {
+      "selector": ".status-pill.is-info",
+      "component": "StatusPill",
+      "variant": "info",
+      "computed": { "color": "rgb(29, 78, 216)", "backgroundColor": "rgb(219, 234, 254)", "backgroundImage": "none", "boxShadow": "none", "fontSize": "15px", "borderRadius": "9999px" },
+      "source": { "origin": "component-default", "dynamic": false, "byProperty": {
+        "color": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--color-semantic-info"], "tokenPaths": ["shared.color.semantic.info"] },
+        "backgroundColor": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--color-semantic-info-bg"], "tokenPaths": ["shared.color.semantic.infoBg"] },
+        "fontSize": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--typography-font-size-base"], "tokenPaths": ["shared.typography.fontSize.base"] },
+        "borderRadius": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--border-radius-full"], "tokenPaths": ["shared.borderRadius.full"] }
+      } }
+    }
+  ]
+}

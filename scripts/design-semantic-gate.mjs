@@ -13,16 +13,29 @@ import { fileURLToPath } from 'node:url';
 
 const HASH_RE = /^[a-f0-9]{64}$/;
 
-function resolveToken(tokens, tokenPath, seen = new Set()) {
-  if (seen.has(tokenPath)) throw new Error(`token alias 循环: ${tokenPath}`);
-  seen.add(tokenPath);
+function hasTokenPath(tokens, tokenPath) {
   let node = tokens;
   for (const segment of tokenPath.split('.')) node = node?.[segment];
+  return Boolean(node && Object.prototype.hasOwnProperty.call(node, 'value'));
+}
+
+function resolveToken(tokens, tokenPath, surface, seen = new Set()) {
+  if (seen.has(tokenPath)) throw new Error(`token alias 循环: ${tokenPath}`);
+  seen.add(tokenPath);
+  const overridePath = surface && tokenPath.startsWith('shared.') ? `${surface}.${tokenPath.slice('shared.'.length)}` : null;
+  const resolvedPath = overridePath && hasTokenPath(tokens, overridePath) ? overridePath : tokenPath;
+  let node = tokens;
+  for (const segment of resolvedPath.split('.')) node = node?.[segment];
   if (!node || !Object.prototype.hasOwnProperty.call(node, 'value')) throw new Error(`token 路径不存在: ${tokenPath}`);
   const value = node.value;
   if (typeof value === 'string') {
     const alias = value.match(/^\{([^}]+)\}$/);
-    if (alias) return resolveToken(tokens, alias[1], seen);
+    if (alias) {
+      const aliasPath = /^(?:shared|parent|teacher|admin)\./.test(alias[1])
+        ? alias[1]
+        : `${resolvedPath.split('.')[0]}.${alias[1]}`;
+      return resolveToken(tokens, aliasPath, surface, seen);
+    }
   }
   return value;
 }
@@ -66,11 +79,11 @@ function nearNumber(value, allowed, tolerance) {
   return number !== null && allowed.some((candidate) => Math.abs(candidate - number) <= tolerance);
 }
 
-function resolveList(tokens, paths, label, findings) {
+function resolveList(tokens, paths, label, findings, surface) {
   const values = [];
   for (const tokenPath of paths || []) {
     try {
-      values.push(resolveToken(tokens, tokenPath));
+      values.push(resolveToken(tokens, tokenPath, surface));
     } catch (error) {
       findings.push({ rule: 'semantic-policy', severity: 'blocking', message: `${label}: ${error.message}` });
     }
@@ -91,13 +104,14 @@ export function evaluateResolvedStyles({ elements, policy, tokens, referenceImag
   const rgbTolerance = Number.isFinite(policy?.tolerance?.rgb) ? policy.tolerance.rgb : 1;
   const alphaTolerance = Number.isFinite(policy?.tolerance?.alpha) ? policy.tolerance.alpha : 0.05;
   const pxTolerance = Number.isFinite(policy?.tolerance?.px) ? policy.tolerance.px : 0.5;
-  const colors = resolveList(tokens, policy?.allowlist?.colors, 'colors', findings).map(parseColor).filter((color) => color && color.alpha > 0);
-  const fontSizes = resolveList(tokens, policy?.allowlist?.fontSizes, 'fontSizes', findings).map(Number).filter(Number.isFinite);
-  const radii = resolveList(tokens, policy?.allowlist?.radii, 'radii', findings).map(Number).filter(Number.isFinite);
-  const shadows = resolveList(tokens, policy?.allowlist?.shadows, 'shadows', findings).map(normalize);
+  const surface = ['parent', 'teacher'].includes(policy?.surface) ? policy.surface : null;
+  const colors = resolveList(tokens, policy?.allowlist?.colors, 'colors', findings, surface).map(parseColor).filter((color) => color && color.alpha > 0);
+  const fontSizes = resolveList(tokens, policy?.allowlist?.fontSizes, 'fontSizes', findings, surface).map(Number).filter(Number.isFinite);
+  const radii = resolveList(tokens, policy?.allowlist?.radii, 'radii', findings, surface).map(Number).filter(Number.isFinite);
+  const shadows = resolveList(tokens, policy?.allowlist?.shadows, 'shadows', findings, surface).map(normalize);
   const conditionalColors = (policy?.conditionalColors || []).map((entry) => {
     try {
-      const value = resolveToken(tokens, entry.tokenPath);
+      const value = resolveToken(tokens, entry.tokenPath, surface);
       return { ...entry, color: parseColor(value) };
     } catch (error) {
       findings.push({ rule: 'semantic-policy', severity: 'blocking', message: `conditionalColors: ${error.message}` });
@@ -115,7 +129,7 @@ export function evaluateResolvedStyles({ elements, policy, tokens, referenceImag
   const sourceMatchesColor = (source, color, allowedPaths, comparisonAlphaTolerance = alphaTolerance) => (source?.tokenPaths || []).some((tokenPath) => {
     if (!allowedPaths.includes(tokenPath)) return false;
     try {
-      const candidate = parseColor(resolveToken(tokens, tokenPath));
+      const candidate = parseColor(resolveToken(tokens, tokenPath, surface));
       return candidate && nearColor(color, [candidate], rgbTolerance, comparisonAlphaTolerance);
     } catch {
       return false;
@@ -125,35 +139,41 @@ export function evaluateResolvedStyles({ elements, policy, tokens, referenceImag
       || (allowedPaths.includes(policy?.colorAliases?.[alias]) ? policy.colorAliases[alias] : null);
     if (!tokenPath) return false;
     try {
-      const candidate = parseColor(resolveToken(tokens, tokenPath));
+      const candidate = parseColor(resolveToken(tokens, tokenPath, surface));
       return candidate && nearColor(color, [candidate], rgbTolerance, comparisonAlphaTolerance);
     } catch {
       return false;
     }
   });
 
+  const numericAliasTokenPath = (alias, allowedPaths) => allowedPaths.find((candidate) => cssVariableForTokenPath(candidate) === alias)
+    || (allowedPaths.includes(policy?.numericAliases?.[alias]) ? policy.numericAliases[alias] : null);
   const sourceMatchesNumber = (source, value, allowedPaths, tolerance) => {
     const number = parseCssNumber(value);
     if (number === null) return false;
     return (source?.tokenPaths || []).some((tokenPath) => {
       if (!allowedPaths.includes(tokenPath)) return false;
-      try { return Math.abs(Number(resolveToken(tokens, tokenPath)) - number) <= tolerance; } catch { return false; }
+      try { return Math.abs(Number(resolveToken(tokens, tokenPath, surface)) - number) <= tolerance; } catch { return false; }
     }) || (source?.tokenAliases || []).some((alias) => {
-      const tokenPath = allowedPaths.find((candidate) => cssVariableForTokenPath(candidate) === alias)
-        || (allowedPaths.includes(policy?.numericAliases?.[alias]) ? policy.numericAliases[alias] : null);
+      const tokenPath = numericAliasTokenPath(alias, allowedPaths);
       if (!tokenPath) return false;
-      try { return Math.abs(Number(resolveToken(tokens, tokenPath)) - number) <= tolerance; } catch { return false; }
+      try { return Math.abs(Number(resolveToken(tokens, tokenPath, surface)) - number) <= tolerance; } catch { return false; }
     });
   };
-  const sourceMatchesShadow = (source, value, allowedPaths) => (source?.tokenPaths || []).some((tokenPath) => allowedPaths.includes(tokenPath) && normalize(resolveToken(tokens, tokenPath)) === normalize(value)) || (source?.tokenAliases || []).some((alias) => {
+  const sourceMatchesShadow = (source, value, allowedPaths) => (source?.tokenPaths || []).some((tokenPath) => allowedPaths.includes(tokenPath) && normalize(resolveToken(tokens, tokenPath, surface)) === normalize(value)) || (source?.tokenAliases || []).some((alias) => {
     const tokenPath = allowedPaths.find((candidate) => cssVariableForTokenPath(candidate) === alias);
-    return tokenPath && normalize(resolveToken(tokens, tokenPath)) === normalize(value);
+    return tokenPath && normalize(resolveToken(tokens, tokenPath, surface)) === normalize(value);
   });
   const approvedNumbersFor = (property) => (policy?.approvedNumericValues?.[property] || []).filter(Number.isFinite);
   const numberAllowed = (property, value, tokenValues) => nearNumber(value, tokenValues, pxTolerance)
     || nearNumber(value, approvedNumbersFor(property), pxTolerance);
-  const sourceMatchesNumberEvidence = (source, property, value, allowedPaths) => sourceMatchesNumber(source, value, allowedPaths, pxTolerance)
-    || (['stylesheet', 'component-default'].includes(source?.origin) && source?.dynamic !== true && nearNumber(value, approvedNumbersFor(property), pxTolerance));
+  const sourceMatchesNumberEvidence = (source, property, value, allowedPaths) => {
+    const tokenPaths = Array.isArray(source?.tokenPaths) ? source.tokenPaths : [];
+    const tokenAliases = Array.isArray(source?.tokenAliases) ? source.tokenAliases : [];
+    const hasTokenEvidence = tokenPaths.length > 0 || tokenAliases.some((alias) => numericAliasTokenPath(alias, allowedPaths));
+    if (hasTokenEvidence) return sourceMatchesNumber(source, value, allowedPaths, pxTolerance);
+    return ['stylesheet', 'component-default'].includes(source?.origin) && source?.dynamic !== true && nearNumber(value, approvedNumbersFor(property), pxTolerance);
+  };
 
   for (const [index, element] of elements.entries()) {
     const label = `${element?.selector || `elements[${index}]`}`;
@@ -205,11 +225,11 @@ export function evaluateResolvedStyles({ elements, policy, tokens, referenceImag
       const backgroundTokens = policy.primaryCta.backgroundTokens || [];
       const foregroundTokens = policy.primaryCta.foregroundTokens || [];
       if (!background || !backgroundTokens.some((tokenPath) => {
-        try { const candidate = parseColor(resolveToken(tokens, tokenPath)); return candidate && nearColor(background, [candidate], rgbTolerance, alphaTolerance); } catch { return false; }
+        try { const candidate = parseColor(resolveToken(tokens, tokenPath, surface)); return candidate && nearColor(background, [candidate], rgbTolerance, alphaTolerance); } catch { return false; }
       })) add('backgroundColor', computed.backgroundColor, 'primary CTA 背景必须使用批准主色 token');
       else if (!sourceMatchesColor(sourceForProperty(element, 'backgroundColor'), background, backgroundTokens)) add('backgroundColor', computed.backgroundColor, 'primary CTA 背景缺少批准主色来源');
       if (!foreground || !foregroundTokens.some((tokenPath) => {
-        try { const candidate = parseColor(resolveToken(tokens, tokenPath)); return candidate && nearColor(foreground, [candidate], rgbTolerance, alphaTolerance); } catch { return false; }
+        try { const candidate = parseColor(resolveToken(tokens, tokenPath, surface)); return candidate && nearColor(foreground, [candidate], rgbTolerance, alphaTolerance); } catch { return false; }
       })) add('color', computed.color, 'primary CTA 前景必须使用批准前景 token');
       else if (!sourceMatchesColor(sourceForProperty(element, 'color'), foreground, foregroundTokens)) add('color', computed.color, 'primary CTA 前景缺少批准来源');
     }

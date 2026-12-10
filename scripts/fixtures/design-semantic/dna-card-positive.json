@@ -10,7 +10,7 @@
         "borderColor": "rgba(23, 50, 32, 0.10)",
         "backgroundImage": "none",
         "boxShadow": "none",
-        "fontSize": "13px",
+        "fontSize": "15px",
         "borderRadius": "20px"
       },
       "source": {
@@ -35,7 +35,7 @@
         "borderColor": "rgba(23, 50, 32, 0.10)",
         "backgroundImage": "none",
         "boxShadow": "none",
-        "fontSize": "13px",
+        "fontSize": "15px",
         "borderRadius": "20px"
       },
       "source": {
@@ -60,7 +60,7 @@
         "borderColor": "rgb(23, 50, 32)",
         "backgroundImage": "none",
         "boxShadow": "none",
-        "fontSize": "13px",
+        "fontSize": "15px",
         "borderRadius": "20px"
       },
       "source": {

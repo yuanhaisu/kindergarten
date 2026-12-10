@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import {
   buildFingerprint,
   buildEvidence,
+  ensureBuildManifest,
   designFingerprint,
   gitState,
   latestGitTimestamp,
@@ -113,7 +114,7 @@ function createEvidenceFixture() {
   const reference = pngBuffer(390, 844, false, false, false, 1);
   const review = Buffer.from(`{"verdict":"PASS","findings":[],"consoleErrors":0,"overflow":false,"reviewedAt":"${at(-30)}"}\n`);
   const vision = Buffer.from(`{"verdict":"PASS","screenshotSha256":"${sha256(screenshot)}","generatedAt":"${at(-20)}","model":"fixture-vision"}\n`);
-  const semanticElements = [{ selector: '.fixture', component: 'DnaButton', variant: 'secondary', computed: { color: 'rgb(23, 50, 32)', backgroundColor: 'rgb(255, 255, 255)', backgroundImage: 'none', boxShadow: 'none', fontSize: '13px', borderRadius: '8px' }, source: { origin: 'stylesheet', dynamic: false, byProperty: { color: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-pine'], tokenPaths: ['shared.color.identity.dna.pine'] }, backgroundColor: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-card'], tokenPaths: ['shared.color.identity.dna.card'] }, fontSize: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--typography-font-size-base'], tokenPaths: ['shared.typography.fontSize.base'] }, borderRadius: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--border-radius-lg'], tokenPaths: ['shared.borderRadius.lg'] } } } }];
+  const semanticElements = [{ selector: '.fixture', component: 'DnaButton', variant: 'secondary', computed: { color: 'rgb(23, 50, 32)', backgroundColor: 'rgb(255, 255, 255)', backgroundImage: 'none', boxShadow: 'none', fontSize: '15px', borderRadius: '8px' }, source: { origin: 'stylesheet', dynamic: false, byProperty: { color: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-pine'], tokenPaths: ['shared.color.identity.dna.pine'] }, backgroundColor: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-card'], tokenPaths: ['shared.color.identity.dna.card'] }, fontSize: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--typography-font-size-base'], tokenPaths: ['shared.typography.fontSize.base'] }, borderRadius: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--border-radius-lg'], tokenPaths: ['shared.borderRadius.lg'] } } } }];
   const referenceImage = { designRef: 'docs/design-previews/parent/01-home', designSha256: HASH, screenshotSha256: sha256(screenshot), uri: 'reference.png', sha256: sha256(reference), width: 390, height: 844 };
   const semantic = Buffer.from(`{"verdict":"PASS","ok":true,"findings":[],"policySha256":"${POLICY_HASH}","measuredAt":"${at(-10)}","elements":${JSON.stringify(semanticElements)},"referenceImage":${JSON.stringify(referenceImage)}}\n`);
   const interactionValue = { ok: true, action: 'open-home', targetId: '01-home', route: 'pages/index/index', buildSha256: HASH, screenshotSha256: sha256(screenshot), timestamp: at(-5) };
@@ -332,6 +333,10 @@ test('evidence file verification rejects hash mismatch, wrong dimensions and pat
 test('evidence schema covers page, state, design-surface and both guard target types', () => {
   const schema = JSON.parse(fs.readFileSync(new URL('./design-evidence-schema.json', import.meta.url), 'utf8'));
   assert.deepEqual(schema.$defs.target.properties.targetType.enum, ['page', 'state', 'design-surface', 'hidden-guard', 'signup-guard']);
+  const reviewSchema = schema.$defs.target.properties.reviews.items;
+  assert.ok(reviewSchema.required.includes('semanticGate'), '32 per-state reviews must require semanticGate in schema');
+  assert.equal(reviewSchema.properties.semanticGate.$ref, '#/$defs/semanticGate');
+  assert.equal(schema.$defs.target.properties.semanticGate.$ref, '#/$defs/semanticGate');
   const fixture = createEvidenceFixture();
   try {
     for (const [targetType, tier, query] of [['state', 'v1', 'state=empty'], ['design-surface', 'v1', null], ['hidden-guard', 'guard', null], ['signup-guard', 'guard', 'variant=signup']]) {
@@ -466,20 +471,20 @@ test('build evidence rejects an old dist manifest after source content changes',
     fs.writeFileSync(distFile, '// changed dist without a new build session\n');
     assert.throws(() => buildEvidence(root, 'parent'), /dist|产物/);
     fs.writeFileSync(distFile, originalDist);
-    fs.writeFileSync(path.join(root, 'parent/dist/dev/mp-weixin/design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'parent'), commit: 'old', tree: 'old-tree', dirty: true, sourceSha256: sourceFingerprint(root, 'parent'), designSourceSha256: 'b'.repeat(64), createdAt: BUILD_COMPLETED_AT, targets: {} }, null, 2)}\n`);
+    fs.writeFileSync(path.join(root, 'parent/dist/dev/mp-weixin/design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'parent'), commit: 'old', tree: 'old-tree', dirty: false, sourceSha256: sourceFingerprint(root, 'parent'), designSourceSha256: 'b'.repeat(64), createdAt: BUILD_COMPLETED_AT, targets: {} }, null, 2)}\n`);
     assert.throws(() => buildEvidence(root, 'parent'), /design|内容/);
-    fs.writeFileSync(path.join(root, 'parent/dist/dev/mp-weixin/design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'parent'), commit: 'old', tree: 'old-tree', dirty: true, sourceSha256: sourceFingerprint(root, 'parent'), designSourceSha256: designFingerprint(root, 'parent'), createdAt: BUILD_COMPLETED_AT, targets: {} }, null, 2)}\n`);
+    fs.writeFileSync(path.join(root, 'parent/dist/dev/mp-weixin/design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'parent'), commit: 'old', tree: 'old-tree', dirty: false, sourceSha256: sourceFingerprint(root, 'parent'), designSourceSha256: designFingerprint(root, 'parent'), createdAt: BUILD_COMPLETED_AT, targets: {} }, null, 2)}\n`);
     fs.writeFileSync(path.join(root, 'parent/package.json'), '{"scripts":{"build":"changed"}}\n');
     assert.throws(() => buildEvidence(root, 'parent'), /source|内容/);
     fs.writeFileSync(path.join(root, 'parent/package-lock.json'), '{"lockfileVersion":3}\n');
-    fs.writeFileSync(path.join(root, 'parent/dist/dev/mp-weixin/design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'parent'), commit: 'old', tree: 'old-tree', dirty: true, sourceSha256: sourceFingerprint(root, 'parent'), designSourceSha256: designFingerprint(root, 'parent'), createdAt: BUILD_COMPLETED_AT, targets: {} }, null, 2)}\n`);
+    fs.writeFileSync(path.join(root, 'parent/dist/dev/mp-weixin/design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'parent'), commit: 'old', tree: 'old-tree', dirty: false, sourceSha256: sourceFingerprint(root, 'parent'), designSourceSha256: designFingerprint(root, 'parent'), createdAt: BUILD_COMPLETED_AT, targets: {} }, null, 2)}\n`);
     fs.writeFileSync(path.join(root, 'parent/package-lock.json'), '{"lockfileVersion":3,"packages":{"changed":{}}}\n');
     assert.throws(() => buildEvidence(root, 'parent'), /source|内容/);
     const beforeEnvChange = sourceFingerprint(root, 'parent');
     fs.writeFileSync(path.join(root, 'parent/.env.production'), 'NUXT_PUBLIC_API_BASE=https://after.example\n');
     assert.notEqual(sourceFingerprint(root, 'parent'), beforeEnvChange);
     assert.throws(() => buildEvidence(root, 'parent'), /source|内容/);
-    fs.writeFileSync(path.join(root, 'parent/dist/dev/mp-weixin/design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'parent'), commit: 'old', tree: 'old-tree', dirty: true, sourceSha256: sourceFingerprint(root, 'parent'), designSourceSha256: designFingerprint(root, 'parent'), createdAt: BUILD_COMPLETED_AT, targets: {} }, null, 2)}\n`);
+    fs.writeFileSync(path.join(root, 'parent/dist/dev/mp-weixin/design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'parent'), commit: 'old', tree: 'old-tree', dirty: false, sourceSha256: sourceFingerprint(root, 'parent'), designSourceSha256: designFingerprint(root, 'parent'), createdAt: BUILD_COMPLETED_AT, targets: {} }, null, 2)}\n`);
     fs.writeFileSync(path.join(root, 'docs/design-evidence/semantic-policy.json'), '{"surface":"parent","changed":true}\n');
     assert.throws(() => buildEvidence(root, 'parent'), /design|内容/);
     const buildCommandSession = {
@@ -506,6 +511,18 @@ test('build evidence rejects an old dist manifest after source content changes',
     const sessionFile = path.join(root, 'parent/dist/dev/mp-weixin/design-build-session.json');
     fs.writeFileSync(sessionFile, `${JSON.stringify(buildCommandSession, null, 2)}\n`);
     assert.doesNotThrow(() => validateBuildSession(root, 'parent'));
+    const manifestFile = path.join(root, 'parent/dist/dev/mp-weixin/design-build.json');
+    const trustedManifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+    trustedManifest.dirty = true;
+    trustedManifest.designSourceSha256 = designFingerprint(root, 'parent');
+    fs.writeFileSync(manifestFile, `${JSON.stringify(trustedManifest, null, 2)}\n`);
+    assert.doesNotThrow(() => buildEvidence(root, 'parent'));
+    for (const [field, value] of [['commit', 'forged-commit'], ['tree', 'forged-tree'], ['dirty', false]]) {
+      fs.writeFileSync(manifestFile, `${JSON.stringify({ ...trustedManifest, [field]: value }, null, 2)}\n`);
+      assert.throws(() => buildEvidence(root, 'parent'), /provenance|session|commit|tree|dirty/i, field);
+      assert.throws(() => ensureBuildManifest(root, 'parent'), /provenance|session|commit|tree|dirty/i, field);
+    }
+    fs.writeFileSync(manifestFile, `${JSON.stringify(trustedManifest, null, 2)}\n`);
     buildCommandSession.preSourceSha256 = 'b'.repeat(64);
     fs.writeFileSync(sessionFile, `${JSON.stringify(buildCommandSession, null, 2)}\n`);
     assert.throws(() => validateBuildSession(root, 'parent'), /构建前后/);
@@ -604,6 +621,44 @@ test('real prebuild timestamp rewrites preserve canonical build attestation', ()
     assert.doesNotThrow(() => validateBuildStart(root, 'parent', startedAt, new Date().toISOString()));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('real static assets may retain source mtime while stale and modified artifacts fail closed', () => {
+  for (const surface of ['parent', 'teacher']) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), `design-static-copy-${surface}-`));
+    try {
+      fs.writeFileSync(path.join(root, '.design-synthetic-fixture'), 'synthetic fixture only\n');
+      const source = path.join(root, surface, 'src/static/logo.png');
+      const dist = path.join(root, surface, 'dist/build/mp-weixin');
+      const copied = path.join(dist, 'static/logo.png');
+      fs.mkdirSync(path.dirname(source), { recursive: true });
+      fs.mkdirSync(path.dirname(copied), { recursive: true });
+      fs.copyFileSync(path.join(repoRoot, surface, 'src/static/logo.png'), source);
+      fs.copyFileSync(source, copied);
+      const old = new Date(Date.now() - 2 * 60 * 60 * 1000);
+      fs.utimesSync(source, old, old);
+      fs.utimesSync(copied, old, old);
+      const app = path.join(dist, 'app.js');
+      fs.writeFileSync(app, '// fresh build output\n');
+      const startedAt = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+      const completedAt = new Date(Date.now() - 29 * 60 * 1000).toISOString();
+      fs.utimesSync(app, new Date(completedAt), new Date(completedAt));
+      assert.doesNotThrow(() => validateBuildStart(root, surface, startedAt, completedAt), surface);
+
+      fs.appendFileSync(copied, 'modified');
+      fs.utimesSync(copied, old, old);
+      assert.throws(() => validateBuildStart(root, surface, startedAt, completedAt), /dist|静态|static|旧产物/, `${surface}: modified static copy`);
+
+      fs.copyFileSync(source, copied);
+      fs.utimesSync(copied, old, old);
+      const stale = path.join(dist, 'stale.js');
+      fs.writeFileSync(stale, '// stale non-static output\n');
+      fs.utimesSync(stale, old, old);
+      assert.throws(() => validateBuildStart(root, surface, startedAt, completedAt), /dist|旧产物/, `${surface}: stale non-static output`);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   }
 });
 

@@ -214,7 +214,22 @@ function buildBaselineFiles(repoRoot, surface) {
   ].filter((file) => fs.existsSync(file));
 }
 
-export function validateBuildStart(repoRoot, surface, startedAt, completedAt) {
+function preservedStaticCopy(repoRoot, surface, buildRoot, file) {
+  const relative = path.relative(buildRoot, file).split(path.sep).join('/');
+  if (!relative.startsWith('static/')) return false;
+  const source = path.join(repoRoot, surface, 'src', ...relative.split('/'));
+  if (!fs.existsSync(source)) return false;
+  try {
+    const realSource = fs.realpathSync(source);
+    const realRelative = path.relative(fs.realpathSync(repoRoot), realSource);
+    if (realRelative.startsWith('..') || path.isAbsolute(realRelative)) return false;
+    return fs.readFileSync(file).equals(fs.readFileSync(realSource));
+  } catch {
+    return false;
+  }
+}
+
+export function validateBuildStart(repoRoot, surface, startedAt, completedAt, { contentBound = false } = {}) {
   const started = parseTime(startedAt);
   const completed = parseTime(completedAt);
   if (started === null || completed === null || completed < started || completed > Date.now() + 5 * 60 * 1000) throw new Error(`build session 时间无效: ${surface}`);
@@ -223,10 +238,12 @@ export function validateBuildStart(repoRoot, surface, startedAt, completedAt) {
   if (files.length === 0) throw new Error(`构建产物目录为空: ${surface}`);
   for (const file of files) {
     const mtime = fs.statSync(file).mtimeMs;
-    if (mtime < started - 2000 || mtime > completed + 5 * 60 * 1000) throw new Error(`build session dist 文件早于 build start 或时间非法，旧产物不得复用: ${surface}`);
+    if (mtime > completed + 5 * 60 * 1000) throw new Error(`build session dist 文件时间非法，旧产物不得复用: ${surface}`);
+    if (mtime < started - 2000 && !preservedStaticCopy(repoRoot, surface, root, file)) throw new Error(`build session dist 文件早于 build start 或静态副本内容不匹配，旧产物不得复用: ${surface}`);
   }
   const git = gitState(repoRoot);
-  if (git) {
+  // Session source/design hashes already bind content. A later commit of identical dirty content must not invalidate the build.
+  if (git && !contentBound) {
     const baseline = latestGitTimestamp(repoRoot, buildBaselineFiles(repoRoot, surface));
     if (baseline && started < Date.parse(baseline)) throw new Error(`build session start 早于当前 source/design/policy，旧产物不得复用: ${surface}`);
   }
@@ -257,9 +274,15 @@ export function validateBuildSession(repoRoot, surface) {
   if (session.sourceSha256 !== sourceFingerprint(repoRoot, surface)) throw new Error(`build session source 指纹与当前内容不匹配: ${surface}`);
   if (session.designSha256 !== designFingerprint(repoRoot, surface)) throw new Error(`build session design 指纹与当前内容不匹配: ${surface}`);
   if (!isHash(session.distSha256) || session.distSha256 !== buildFingerprint(repoRoot, surface)) throw new Error(`build session dist 指纹与当前产物不匹配: ${surface}`);
-  validateBuildStart(repoRoot, surface, session.startedAt, session.completedAt);
+  validateBuildStart(repoRoot, surface, session.startedAt, session.completedAt, { contentBound: true });
   // HEAD/tree/dirty are build-time provenance; later accept metadata and commits must not invalidate unchanged content.
   return session;
+}
+
+function validateManifestProvenance(manifest, session, surface) {
+  for (const field of ['commit', 'tree', 'dirty']) {
+    if (manifest[field] !== session[field]) throw new Error(`构建证据 manifest ${field} 与 trusted build session 不一致: ${surface}`);
+  }
 }
 
 export function buildEvidence(repoRoot, surface) {
@@ -269,6 +292,7 @@ export function buildEvidence(repoRoot, surface) {
   const manifestFile = path.join(root, 'design-build.json');
   if (!fs.existsSync(manifestFile)) throw new Error(`缺少构建证据 manifest: ${surface}/dist/dev/mp-weixin/design-build.json`);
   const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+  validateManifestProvenance(manifest, session, surface);
   if (manifest.sha256 !== sha256) throw new Error(`构建证据 manifest hash 不匹配: ${surface}`);
   if (typeof manifest.commit !== 'string' || !manifest.commit.trim()) throw new Error(`构建证据 manifest commit 无效: ${surface}`);
   if (typeof manifest.tree !== 'string' || !manifest.tree.trim()) throw new Error(`构建证据 manifest tree 无效: ${surface}`);
@@ -287,7 +311,11 @@ export function buildEvidence(repoRoot, surface) {
 export function ensureBuildManifest(repoRoot, surface) {
   const session = validateBuildSession(repoRoot, surface);
   const file = path.join(buildRoot(repoRoot, surface), 'design-build.json');
-  if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (fs.existsSync(file)) {
+    const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+    validateManifestProvenance(manifest, session, surface);
+    return manifest;
+  }
   const manifest = {
     sha256: buildFingerprint(repoRoot, surface),
     commit: session.commit,
@@ -380,6 +408,12 @@ function parseTime(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(value)) return null;
   const time = Date.parse(value);
   return Number.isFinite(time) ? time : null;
+}
+
+export function stableChangedAt(value, buildCreatedAt) {
+  const changed = parseTime(value);
+  const built = parseTime(buildCreatedAt);
+  return changed !== null && built !== null && changed > built ? buildCreatedAt : value;
 }
 
 function timeErrors(value, label, errors) {

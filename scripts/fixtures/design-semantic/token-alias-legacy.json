@@ -9,7 +9,7 @@
         "backgroundColor": "rgb(249, 115, 22)",
         "backgroundImage": "none",
         "boxShadow": "none",
-        "fontSize": "13px",
+        "fontSize": "15px",
         "borderRadius": "8px"
       },
       "source": { "origin": "stylesheet", "dynamic": false, "tokenAliases": ["--legacy-cta-bg"] }

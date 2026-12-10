@@ -17,12 +17,11 @@ const policy = {
     radii: ['shared.borderRadius.lg', 'shared.borderRadius.xl'],
     shadows: ['shared.shadow.float'],
   },
-  variants: { DnaButton: ['primary', 'secondary', 'ghost', 'danger'], DnaCard: ['default', 'soft', 'pine'], AppButton: ['dna-primary', 'dna-secondary', 'dna-ghost'], StatusPill: ['success', 'warning', 'danger', 'info'], AttentionBadge: ['badge', 'notice'] },
+  variants: { DnaButton: ['primary', 'secondary', 'ghost', 'danger'], DnaCard: ['default', 'soft', 'pine'], AppButton: ['dna-primary', 'dna-secondary', 'dna-ghost'], StatusPill: ['success', 'warning', 'danger', 'info'] },
   conditionalColors: [
     { tokenPath: 'shared.color.identity.dna.orange', cssVariables: ['--color-identity-dna-orange'] }
   ],
   conditionalColorRoles: {
-    AttentionBadge: ['badge', 'notice'],
     DnaButton: []
   },
   primaryCta: {
@@ -30,7 +29,8 @@ const policy = {
     backgroundTokens: ['shared.color.identity.dna.pine'],
     foregroundTokens: ['shared.color.identity.dna.bone'],
   },
-  forbiddenBackgroundImage: ['gradient'],
+  gradientColorsIgnoreAlpha: true,
+  forbiddenBackgroundImage: [],
   tolerance: { rgb: 1, alpha: 0.05, px: 0.5 },
 };
 
@@ -44,7 +44,7 @@ function element(overrides = {}) {
       backgroundColor: 'rgb(255, 255, 255)',
       backgroundImage: 'none',
       boxShadow: 'none',
-      fontSize: '13px',
+      fontSize: '15px',
       borderRadius: '8px',
     },
     source: {
@@ -105,6 +105,20 @@ test('shared component legacy default gradient and shadow are rejected', () => {
   assert.ok(result.findings.some((finding) => /variant|gradient|shadow/i.test(finding.message)));
 });
 
+test('approved gradients are evaluated by colour and source instead of a blanket keyword ban', () => {
+  const gradient = element({
+    computed: { ...element().computed, backgroundImage: 'linear-gradient(180deg, rgba(23, 50, 32, 0) 0%, rgba(23, 50, 32, 0.68) 100%)' },
+    source: {
+      ...element().source,
+      byProperty: {
+        ...element().source.byProperty,
+        backgroundImage: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-pine'], tokenPaths: ['shared.color.identity.dna.pine'] },
+      },
+    },
+  });
+  assert.equal(evaluateResolvedStyles({ elements: [gradient], policy, tokens }).ok, true);
+});
+
 test('semantic tolerance allows one RGB step but rejects two', () => {
   const near = evaluateResolvedStyles({ elements: [element({ computed: { ...element().computed, color: 'rgb(24, 50, 32)' } })], policy, tokens });
   assert.equal(near.ok, true, JSON.stringify(near.findings));
@@ -121,10 +135,10 @@ test('semantic gate rejects empty evidence and enforces required reference image
   assert.equal(accepted.ok, true, JSON.stringify(accepted.findings));
 });
 
-test('approved attention orange is allowed only through its approved token path or alias', () => {
+test('attention orange has no approved production component role', () => {
   const attention = element({
-    component: 'AttentionBadge',
-    variant: 'badge',
+    component: 'StatusPill',
+    variant: 'attention',
     computed: { ...element().computed, color: 'rgb(249, 115, 22)' },
     source: {
       origin: 'stylesheet',
@@ -137,7 +151,7 @@ test('approved attention orange is allowed only through its approved token path 
       },
     },
   });
-  assert.equal(evaluateResolvedStyles({ elements: [attention], policy, tokens }).ok, true);
+  assert.equal(evaluateResolvedStyles({ elements: [attention], policy, tokens }).ok, false);
   const inline = structuredClone(attention);
   inline.source = { origin: 'inline', dynamic: true, tokenAliases: [], tokenPaths: [] };
   assert.equal(evaluateResolvedStyles({ elements: [inline], policy, tokens }).ok, false);
@@ -217,14 +231,14 @@ test('empty or unparseable computed evidence fails closed', () => {
 
 test('inline token approval is scoped to each CSS property, not the whole element', () => {
   const mixed = element({
-    component: 'AttentionBadge',
-    variant: 'badge',
-    computed: { ...element().computed, backgroundColor: 'rgb(249, 115, 22)' },
+    component: 'StatusPill',
+    variant: 'success',
+    computed: { ...element().computed, backgroundColor: 'rgb(23, 50, 32)' },
     source: {
       origin: 'inline',
       dynamic: true,
-      tokenAliases: ['--color-identity-dna-orange'],
-      tokenPaths: ['shared.color.identity.dna.orange'],
+      tokenAliases: ['--color-identity-dna-pine'],
+      tokenPaths: ['shared.color.identity.dna.pine'],
       byProperty: {
         color: { origin: 'inline', dynamic: true, tokenAliases: [], tokenPaths: [] },
       },
@@ -232,7 +246,7 @@ test('inline token approval is scoped to each CSS property, not the whole elemen
   });
   const result = evaluateResolvedStyles({ elements: [mixed], policy, tokens });
   assert.equal(result.ok, false);
-  assert.ok(result.findings.some((finding) => finding.property === 'backgroundColor' && /token path|alias|inline/i.test(finding.message)));
+  assert.ok(result.findings.some((finding) => finding.property === 'backgroundColor' && /token|alias|inline|来源/.test(finding.message)));
 });
 
 test('missing or unknown component and variant fail closed', () => {
@@ -264,6 +278,61 @@ test('reference image must bind both design and screenshot hashes', () => {
   assert.ok(validateReferenceImage(reference, { designSha256: 'c'.repeat(64), screenshotSha256: 'b'.repeat(64) }).length > 0);
 });
 
+test('token resolution applies surface overrides and rejects shared-only false positives', () => {
+  const committedPolicy = { ...JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/design-evidence/semantic-policy.json'), 'utf8')), referenceImageRequired: false };
+  const withFont = (value) => {
+    const item = element({ computed: { ...element().computed, fontSize: value } });
+    item.source.byProperty.fontSize = { origin: 'stylesheet', dynamic: false, tokenAliases: ['--typography-font-size-base'], tokenPaths: ['shared.typography.fontSize.base'] };
+    return item;
+  };
+  assert.equal(evaluateResolvedStyles({ elements: [withFont('15px')], policy: { ...committedPolicy, surface: 'parent' }, tokens }).ok, true);
+  assert.equal(evaluateResolvedStyles({ elements: [withFont('13px')], policy: { ...committedPolicy, surface: 'parent' }, tokens }).ok, false);
+  assert.equal(evaluateResolvedStyles({ elements: [withFont('13px')], policy: { ...committedPolicy, surface: 'teacher' }, tokens }).ok, true);
+  assert.equal(evaluateResolvedStyles({ elements: [withFont('15px')], policy: { ...committedPolicy, surface: 'teacher' }, tokens }).ok, false);
+});
+
+test('approved numeric literals never override a mismatched declared token path', () => {
+  const committedPolicy = { ...JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/design-evidence/semantic-policy.json'), 'utf8')), referenceImageRequired: false };
+  const mismatched = element({ computed: { ...element().computed, fontSize: '17px' } });
+  mismatched.source.byProperty.fontSize = { origin: 'stylesheet', dynamic: false, tokenAliases: [], tokenPaths: ['shared.typography.fontSize.h1'] };
+  assert.equal(evaluateResolvedStyles({ elements: [mismatched], policy: committedPolicy, tokens }).ok, false);
+  const mismatchedRadius = element({ computed: { ...element().computed, borderRadius: '16px' } });
+  mismatchedRadius.source.byProperty.borderRadius = { origin: 'stylesheet', dynamic: false, tokenAliases: [], tokenPaths: ['shared.borderRadius.dnaCard'] };
+  assert.equal(evaluateResolvedStyles({ elements: [mismatchedRadius], policy: committedPolicy, tokens }).ok, false);
+});
+
+test('committed policy variants map only to real production component identities', () => {
+  const committedPolicy = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/design-evidence/semantic-policy.json'), 'utf8'));
+  const componentFiles = {
+    DnaButton: 'parent/src/dna/DnaButton.vue',
+    DnaCard: 'parent/src/dna/DnaCard.vue',
+    AppButton: 'parent/src/components/AppButton.vue',
+    StatusPill: 'parent/src/components/StatusPill.vue',
+  };
+  assert.deepEqual(Object.keys(committedPolicy.variants).sort(), Object.keys(componentFiles).sort());
+  for (const file of Object.values(componentFiles)) assert.ok(fs.existsSync(path.join(repoRoot, file)), file);
+});
+
+test('StatusPill success resolves the parent foreground override and shared background token', () => {
+  const committedPolicy = { ...JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/design-evidence/semantic-policy.json'), 'utf8')), referenceImageRequired: false };
+  const success = element({
+    component: 'StatusPill',
+    variant: 'success',
+    computed: { color: 'rgb(21, 128, 61)', backgroundColor: 'rgb(220, 252, 231)', backgroundImage: 'none', boxShadow: 'none', fontSize: '15px', borderRadius: '9999px' },
+    source: {
+      origin: 'component-default',
+      dynamic: false,
+      byProperty: {
+        color: { origin: 'component-default', dynamic: false, tokenAliases: ['--color-semantic-success'], tokenPaths: ['shared.color.semantic.success'] },
+        backgroundColor: { origin: 'component-default', dynamic: false, tokenAliases: ['--color-semantic-success-bg'], tokenPaths: ['shared.color.semantic.successBg'] },
+        fontSize: { origin: 'component-default', dynamic: false, tokenAliases: ['--typography-font-size-base'], tokenPaths: ['shared.typography.fontSize.base'] },
+        borderRadius: { origin: 'component-default', dynamic: false, tokenAliases: ['--border-radius-full'], tokenPaths: ['shared.borderRadius.full'] },
+      },
+    },
+  });
+  assert.equal(evaluateResolvedStyles({ elements: [success], policy: committedPolicy, tokens }).ok, true);
+});
+
 test('committed policy accepts production DNA numeric literals only from non-dynamic styles', () => {
   const committedPolicy = { ...JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/design-evidence/semantic-policy.json'), 'utf8')), referenceImageRequired: false };
   const base = element();
@@ -280,13 +349,21 @@ test('committed policy accepts production DNA numeric literals only from non-dyn
   assert.equal(evaluateResolvedStyles({ elements: [unapproved], policy: committedPolicy, tokens }).ok, false);
 });
 
-test('committed policy accepts approved album and task-state gradients but rejects legacy gradient colours', () => {
+test('committed policy keeps gradient mechanics while rejecting legacy gradient colours', () => {
   const committedPolicy = { ...JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/design-evidence/semantic-policy.json'), 'utf8')), referenceImageRequired: false };
+  const gradient = element({
+    computed: { ...element().computed, backgroundImage: 'linear-gradient(180deg, rgba(23, 50, 32, 0) 0%, rgba(23, 50, 32, 0.90) 100%)' },
+    source: {
+      ...element().source,
+      byProperty: {
+        ...element().source.byProperty,
+        backgroundImage: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-pine'], tokenPaths: ['shared.color.identity.dna.pine'] },
+      },
+    },
+  });
+  assert.equal(evaluateResolvedStyles({ elements: [gradient], policy: committedPolicy, tokens }).ok, true);
   const load = (name) => JSON.parse(fs.readFileSync(path.join(repoRoot, 'scripts/fixtures/design-semantic', name), 'utf8')).elements;
-  for (const name of ['album-feature-card-positive.json', 'task-state-gradient-positive.json']) {
-    assert.equal(evaluateResolvedStyles({ elements: load(name), policy: committedPolicy, tokens }).ok, true, name);
-  }
-  for (const name of ['album-feature-card-legacy.json', 'dna-card-legacy.json']) {
+  for (const name of ['dna-card-legacy.json', 'shared-default-legacy.json']) {
     assert.equal(evaluateResolvedStyles({ elements: load(name), policy: committedPolicy, tokens }).ok, false, name);
   }
 });
@@ -316,10 +393,9 @@ test('committed semantic policy and fixture files encode the required positive a
   const load = (name) => JSON.parse(fs.readFileSync(path.join(repoRoot, 'scripts/fixtures/design-semantic', name), 'utf8')).elements;
   assert.equal(evaluateResolvedStyles({ elements: load('dna-positive.json'), policy: policyOnly, tokens }).ok, true);
   assert.equal(evaluateResolvedStyles({ elements: load('dna-card-positive.json'), policy: policyOnly, tokens }).ok, true);
-  assert.equal(evaluateResolvedStyles({ elements: load('attention-orange-positive.json'), policy: policyOnly, tokens }).ok, true);
-  assert.equal(evaluateResolvedStyles({ elements: load('album-feature-card-positive.json'), policy: policyOnly, tokens }).ok, true);
-  assert.equal(evaluateResolvedStyles({ elements: load('task-state-gradient-positive.json'), policy: policyOnly, tokens }).ok, true);
-  for (const name of ['token-alias-legacy.json', 'dynamic-inline-legacy.json', 'shared-default-legacy.json', 'dna-card-legacy.json', 'album-feature-card-legacy.json']) {
+  assert.equal(evaluateResolvedStyles({ elements: load('dna-button-danger-positive.json'), policy: policyOnly, tokens }).ok, true);
+  assert.equal(evaluateResolvedStyles({ elements: load('status-pill-positive.json'), policy: policyOnly, tokens }).ok, true);
+  for (const name of ['token-alias-legacy.json', 'dynamic-inline-legacy.json', 'shared-default-legacy.json', 'dna-card-legacy.json']) {
     assert.equal(evaluateResolvedStyles({ elements: load(name), policy: policyOnly, tokens }).ok, false, name);
   }
 });

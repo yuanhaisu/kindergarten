@@ -93,7 +93,7 @@ export function createSyntheticTarget({ artifactRoot, target, current, checkpoin
       backgroundColor: 'rgb(255, 255, 255)',
       backgroundImage: 'none',
       boxShadow: 'none',
-      fontSize: '13px',
+      fontSize: target.surface === 'parent' ? '15px' : '13px',
       borderRadius: '8px',
     },
     source: {
