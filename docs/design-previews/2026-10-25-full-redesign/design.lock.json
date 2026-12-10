@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "bef3c4ae0b98da2bb9090d99b7a71213567b5d4c2b22442b4af774d4d1346315",
-  "supportReviewedAt": "2026-12-10",
-  "supportReason": "#321 A19 授权缓存与模块状态 helper 变更",
+  "supportHash": "ab7955fc650f4e7a6465e6e264f1482a01440a5b10f39114e2c41d11ce06534a",
+  "supportReviewedAt": "2026-12-09",
+  "supportReason": "PR #288 P2: growth feed silent option",
   "pages": {
     "parent/30-kindergartens": {
       "source": "parent/src/pages/kindergartens/index.vue",
@@ -16,13 +16,13 @@
     },
     "teacher/01-workbench": {
       "source": "teacher/src/pages/index/index.vue",
-      "sha256": "56eaa2bc0f54d79e30ec5259b0a8fe9a2e63ac653fc729ded2e0f10dd8f793d6",
-      "depsSha": "481d086829b89de7975c4e3444b3b12cf9e57d795ca08ea1bf0a9185b3db6691",
+      "sha256": "62196020642dcbb709e74519f8119e4d367b28f6c4d53198504e225be441355a",
+      "depsSha": "68c200d1a42d668fe12b1c4e965086cbd55e9997908791033897d8a335564cf3",
       "title": "老师工作台",
       "tabbar": true,
-      "reviewedAt": "2026-12-10",
-      "codeCommit": "0f3f7991-dirty",
-      "reason": "#321 A19 到期停写保读与写入口降级"
+      "reviewedAt": "2026-11-18",
+      "codeCommit": "0f3f799",
+      "reason": "code review fix #102: entitlements.js 增加在途响应 epoch 校验与清理告警，页面表现不变"
     },
     "teacher/02-login": {
       "source": "teacher/src/pages/auth/login.vue",
@@ -45,33 +45,30 @@
     },
     "teacher/04-growth-index": {
       "source": "teacher/src/pages/growth/index.vue",
-      "sha256": "b368d37e9dd0a73d660c0900606431bc11351f09b39f9515bbe2defca3afc64d",
-      "depsSha": "9f9e1efdb65daeecb943a08559c5d6bdca9cdd39c1dafb5155ee4f421158c96d",
+      "sha256": "4f53bd4cfb9385b2b07405fe72044c0f3b36a7af37595567c784af2812ac140f",
+      "depsSha": "76100586c2ec102c433627262a1de6141c21863636216f2c1f81fd21626bab6a",
       "title": "成长记录",
       "tabbar": false,
-      "reviewedAt": "2026-12-10",
-      "codeCommit": "dfcb18bc-dirty",
-      "reason": "#321 A19 到期停写保读与写入口降级"
+      "reviewedAt": "2026-11-06",
+      "codeCommit": "dfcb18b"
     },
     "teacher/05-growth-create": {
       "source": "teacher/src/pages/growth/create.vue",
-      "sha256": "a0755223858ec42ec11b6fb28efc1c630be579aea108030b5d2b8952a6a34d81",
-      "depsSha": "2ed0b595898ace5708ffcb64d71ad903ad626047ab5f94d564f0ed7551d96358",
+      "sha256": "3ed7414d47deb1b8ce9fd15204664bbff806880fc48d88dbdfc804345119c73e",
+      "depsSha": "9693c8248460e8e8c3b00c68c1bc9062eea208286734df8bbfba38db1195d02b",
       "title": "添加成长记录",
       "tabbar": false,
-      "reviewedAt": "2026-12-10",
-      "codeCommit": "dfcb18bc-dirty",
-      "reason": "#321 A19 到期停写保读与写入口降级"
+      "reviewedAt": "2026-11-06",
+      "codeCommit": "dfcb18b"
     },
     "teacher/06-growth-detail": {
       "source": "teacher/src/pages/growth/detail.vue",
-      "sha256": "ab0006aa937050da5bf3801b28ee2cba2c8a117b054411264da95edf4668be1f",
-      "depsSha": "622c621fd320c15057328bf2543b387bf9adac78d033254832e8bb08a670017e",
+      "sha256": "c4473e339ce58085c29b4222c135c1bd665b3b93b3ee28b2fb71d8c064cb53d8",
+      "depsSha": "8f51105087dfcc6a70ac0efc4680ddeba3dc5b5be76a63a38e780b10305c80c8",
       "title": "成长记录详情",
       "tabbar": false,
-      "reviewedAt": "2026-12-10",
-      "codeCommit": "dfcb18bc-dirty",
-      "reason": "#321 A19 到期停写保读与写入口降级"
+      "reviewedAt": "2026-11-06",
+      "codeCommit": "dfcb18b"
     },
     "teacher/07-pickup-index": {
       "source": "teacher/src/pages/pickup/index.vue",
@@ -169,23 +166,22 @@
     },
     "teacher/16-album-index": {
       "source": "teacher/src/pages/album/index.vue",
-      "sha256": "4a9f294aa1aa5cc0c9f9aea34e52d28b293b65d9c8b9bace4c24a635a6c4b6e5",
-      "depsSha": "e787abccc23afd8f893204f8a10a304d9c0f00fb91133aaf75a75721be4e1a51",
+      "sha256": "1fefed7e86a76ec88d45bc7f0c3b11743d147f0117b17784e3d1408858dc5027",
+      "depsSha": "ddc3fde791ffc8555ed88ed5d1dea40347796e67b1d9e4a94faec6500971773f",
       "title": "班级相册",
       "tabbar": false,
-      "reviewedAt": "2026-12-10",
-      "codeCommit": "dfcb18bc-dirty",
-      "reason": "#321 A19 到期停写保读与写入口降级"
+      "reviewedAt": "2026-11-06",
+      "codeCommit": "dfcb18b"
     },
     "teacher/17-more-index": {
       "source": "teacher/src/pages/more/index.vue",
       "sha256": "5c15eea7d2ec162b10216948b4be343010db7e499652d6f021127fa4eae50e73",
-      "depsSha": "c61de4dfcb9c2bc809846e99fe409171a6bc0c7e591d4f4b58c14e8d2418eb11",
+      "depsSha": "583af46d12c17a737bf2c070d1e2d6c62b0ec784ee4fe055e746473abef4967c",
       "title": "更多功能",
       "tabbar": false,
-      "reviewedAt": "2026-12-10",
-      "codeCommit": "42a457cb",
-      "reason": "#321 A19 到期停写保读与写入口降级"
+      "reviewedAt": "2026-12-09",
+      "codeCommit": "9c83c44c",
+      "reason": "P0 teacher built-in health access restored; real DevTools click chain verified 2026-12-09"
     },
     "teacher/18-messages-index": {
       "source": "teacher/src/pages/messages/index.vue",
