@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -33,6 +34,9 @@ type ModuleAccess struct {
 // 保证续费即时恢复（design D5）；读取方必须按当前请求时刻重算状态。
 type EntitlementCache struct {
 	rdb *redis.Client
+
+	bypassMu sync.RWMutex
+	bypassed map[uint64]struct{}
 }
 
 var entitlementInvalidateScript = redis.NewScript(`
@@ -51,7 +55,7 @@ return 1
 `)
 
 func NewEntitlementCache(rdb *redis.Client) *EntitlementCache {
-	return &EntitlementCache{rdb: rdb}
+	return &EntitlementCache{rdb: rdb, bypassed: make(map[uint64]struct{})}
 }
 
 func entitlementCacheKey(kgID uint64) string {
@@ -77,8 +81,30 @@ func itoa(v uint64) string {
 	return string(buf[i:])
 }
 
+func (c *EntitlementCache) isBypassed(kgID uint64) bool {
+	c.bypassMu.RLock()
+	defer c.bypassMu.RUnlock()
+	_, ok := c.bypassed[kgID]
+	return ok
+}
+
+func (c *EntitlementCache) markBypassed(kgID uint64) {
+	c.bypassMu.Lock()
+	defer c.bypassMu.Unlock()
+	if c.bypassed == nil {
+		c.bypassed = make(map[uint64]struct{})
+	}
+	c.bypassed[kgID] = struct{}{}
+}
+
+func (c *EntitlementCache) clearBypassed(kgID uint64) {
+	c.bypassMu.Lock()
+	defer c.bypassMu.Unlock()
+	delete(c.bypassed, kgID)
+}
+
 func (c *EntitlementCache) Get(ctx context.Context, kgID uint64) (rawModuleAccess, bool) {
-	if c == nil || c.rdb == nil {
+	if c == nil || c.rdb == nil || c.isBypassed(kgID) {
 		return nil, false
 	}
 	raw, err := c.rdb.Get(ctx, entitlementCacheKey(kgID)).Result()
@@ -133,7 +159,14 @@ func (c *EntitlementCache) Invalidate(ctx context.Context, kgID uint64) error {
 	if c == nil || c.rdb == nil {
 		return nil
 	}
-	return entitlementInvalidateScript.Eval(ctx, c.rdb, []string{
+	// 先本地绕过再失效：EVAL 失败时旧 raw 仍可读，后续请求必须回落 DB。
+	// 只有原子 INCR+DEL 成功才清除；CAS 回填成功不能证明在途旧读已经失效。
+	c.markBypassed(kgID)
+	err := entitlementInvalidateScript.Eval(ctx, c.rdb, []string{
 		entitlementGenerationKey(kgID), entitlementCacheKey(kgID),
 	}).Err()
+	if err == nil {
+		c.clearBypassed(kgID)
+	}
+	return err
 }

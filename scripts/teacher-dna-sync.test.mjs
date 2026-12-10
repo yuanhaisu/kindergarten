@@ -348,6 +348,51 @@ test('teacher shared-base drift reopens accepted v1 faces on sync', async () => 
   }
 });
 
+test('teacher reopen rejects partial shared drift and --reopen-affected expands every accepted face', async () => {
+  const fixture = await createTeacherDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    const v1 = await createTeacherEvidence(fixture, '01-growth-create');
+    const baseline = await createTeacherEvidence(fixture, '03-notice-create', 'baseline');
+    const evidenceRoot = path.join(fixture.root, 'evidence');
+    assert.equal(fixture.run('accept', '01-growth-create', '--evidence', v1.manifestFile, '--evidence-root', evidenceRoot, '--reason', 'synthetic v1 before shared drift').status, 0);
+    assert.equal(fixture.run('accept', '03-notice-create', '--functional', '--evidence', baseline.manifestFile, '--evidence-root', evidenceRoot, '--reason', 'synthetic baseline before shared drift').status, 0);
+    const beforeText = fs.readFileSync(fixture.lockFile, 'utf8');
+    const before = JSON.parse(beforeText);
+    assert.equal(before.v1['01-growth-create'].status, 'accepted');
+    assert.equal(before.baseline['03-notice-create'].status, 'functional-pass');
+
+    fs.appendFileSync(path.join(fixture.root, 'shared-ui/AppButton.vue'), '\n<!-- shared drift before teacher reopen -->\n');
+    fs.appendFileSync(path.join(fixture.root, 'teacher/src/App.vue'), '\n<!-- support drift before teacher reopen -->\n');
+    const rejected = fixture.run('reopen', '01-growth-create', '--reason', 'only one accepted face');
+    assert.equal(rejected.status, 1, rejected.stdout + rejected.stderr);
+    assert.match(rejected.stderr, /--shared|reopen-affected/);
+    assert.equal(fs.readFileSync(fixture.lockFile, 'utf8'), beforeText, '拒绝部分重开时不得推进全局基线或改写锁');
+    assert.equal(fixture.run('check').status, 1, 'shared drift 必须继续阻断 check');
+
+    const reopened = fixture.run(
+      'reopen',
+      '01-growth-create',
+      '--shared',
+      '--reopen-affected',
+      '--reason',
+      'shared drift affects every accepted teacher face',
+    );
+    assert.equal(reopened.status, 0, reopened.stdout + reopened.stderr);
+    const after = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    assert.equal(after.v1['01-growth-create'].status, 'pending');
+    assert.equal(after.v1['01-growth-create'].evidence, undefined);
+    assert.equal(after.baseline['03-notice-create'].status, 'functional-pending');
+    assert.equal(after.baseline['03-notice-create'].evidence, undefined);
+    assert.notEqual(after.support.sha256, before.support.sha256);
+    assert.notEqual(after.shared.sha256, before.shared.sha256);
+    assert.equal(after.token.sha256, before.token.sha256);
+    assert.equal(fixture.run('check', '--evidence-root', evidenceRoot).status, 0);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test('teacher DNA lock reads and writes reject a repo-external directory junction', async (t) => {
   const fixture = await createTeacherDnaFixture();
   const outside = path.join(path.dirname(fixture.root), `${path.basename(fixture.root)}-design-outside`);

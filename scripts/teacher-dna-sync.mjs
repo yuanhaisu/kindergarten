@@ -513,18 +513,42 @@ function reopenTargets(lock, entries, targets, reason) {
   return selected;
 }
 
-function commandReopen(entries, targets, reason) {
+function commandReopen(entries, targets, reason, { shared = false, reopenAffected = false } = {}) {
   const lock = loadLock();
   if (!lock) fail('缺少 teacher-dna.lock.json → 先运行 design:teacher-dna:sync');
+  if (reopenAffected && !shared) fail('--reopen-affected 只能与 --shared 一起使用');
+  const support = supportFingerprint();
+  const sharedHash = sharedFingerprint(repoRoot, 'teacher');
+  const tokenHash = tokenFingerprint(repoRoot, 'teacher');
+  const driftChanged = lock.support?.sha256 !== support || lock.shared?.sha256 !== sharedHash || lock.token?.sha256 !== tokenHash;
+  const acceptedTargets = [
+    ...Object.entries(lock.v1 || {}).filter(([, face]) => face.status === 'accepted').map(([face]) => face),
+    ...Object.entries(lock.baseline || {}).filter(([, face]) => face.status === 'functional-pass').map(([face]) => face),
+  ];
+  const targeted = new Set(targets);
+  const allAcceptedTargeted = acceptedTargets.every((face) => targeted.has(face));
+  if (driftChanged && !shared && !allAcceptedTargeted) {
+    fail('老师 DNA 底座/共享组件/token 已变化；只 reopen 部分设计面会绕过其他 accepted/functional-pass 的重新验收。\n' +
+      '  请显式运行 design:teacher-dna:reopen -- --shared --reopen-affected --reason "..."，或重开全部受影响设计面。');
+  }
+  if (shared && acceptedTargets.length && !reopenAffected) {
+    fail('--shared 会影响已 accepted/functional-pass 设计面；必须同时显式 --reopen-affected。');
+  }
+  const reopenTargetsList = shared && reopenAffected
+    ? [...new Set([...targets, ...acceptedTargets])]
+    : targets;
   let selected;
   try {
-    selected = reopenTargets(lock, entries, targets, reason);
+    selected = reopenTargets(lock, entries, reopenTargetsList, reason);
   } catch (error) {
     fail(error.message);
   }
-  lock.support = { sha256: supportFingerprint() };
-  lock.shared = { sha256: sharedFingerprint(repoRoot, 'teacher') };
-  lock.token = { sha256: tokenFingerprint(repoRoot, 'teacher') };
+  // 只有显式 shared 或已完整重开全部 accepted 目标时，才能推进全局基线。
+  if (shared || (driftChanged && allAcceptedTargeted)) {
+    lock.support = { sha256: support };
+    lock.shared = { sha256: sharedHash };
+    lock.token = { sha256: tokenHash };
+  }
   writeJson(lockFile, lock);
   console.log(`[teacher-dna] 已将 ${selected.length} 个设计面标记为 pending，理由：${reason}`);
   for (const item of selected) console.log(`  - ${item.target} (${item.group})`);
@@ -550,7 +574,12 @@ async function main() {
     }
     if (!argv[index].startsWith('--')) targets.push(argv[index]);
   }
-  if (command === 'reopen') return commandReopen(entries, targets, valueFlag('--reason'));
+  if (command === 'reopen') {
+    return commandReopen(entries, targets, valueFlag('--reason'), {
+      shared: argv.includes('--shared'),
+      reopenAffected: argv.includes('--reopen-affected'),
+    });
+  }
   commandAccept(entries, {
     reason: valueFlag('--reason'),
     evidenceFile: valueFlag('--evidence'),

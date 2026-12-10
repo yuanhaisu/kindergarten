@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "f08a587860c8edc2d717c8f3fd3bd70622229c7d0d9c3eb9efe402dcdbbab4dd",
+  "supportHash": "1e2204bc84500b71550d07e1715a155d05c91f209ebca3f28a84bd7ec690e3e2",
   "supportReviewedAt": "2026-12-11",
-  "supportReason": "A19 #321 entitlement concurrency and album state transition",
+  "supportReason": "#321 A19 achievements optional silent loading; behavior-only",
   "pages": {
     "parent/30-kindergartens": {
       "source": "parent/src/pages/kindergartens/index.vue",
@@ -68,14 +68,14 @@
     },
     "teacher/06-growth-detail": {
       "source": "teacher/src/pages/growth/detail.vue",
-      "sha256": "735d4ec643311292eecc0d63c9a0d8a4e297510d4ce1ab3320853fb397171dbd",
-      "depsSha": "7af5f4dded3362c90d4d99369ee2115bd9e5cf1f885b3c5ace9f38e4ce8edbe9",
+      "sha256": "76956e92562b1e27326c805888d18ca4ae7e64349a0385b8b26092c425e2c388",
+      "depsSha": "bc5a6fc877617af4a5123a19d79cfd94e42b1eadacbaabdb0ed81acbfda46e15",
       "title": "成长记录详情",
       "tabbar": false,
       "status": "pending",
       "reviewedAt": null,
-      "codeCommit": "4050dec7-dirty",
-      "reason": "#321 A19 未开通锁定与续费恢复；运行时视觉证据仍待 #325/#326"
+      "codeCommit": "3a6c7105-dirty",
+      "reason": "#321 A19 achievements wait for entitlement readiness and renewal recovery; behavior-only"
     },
     "teacher/07-pickup-index": {
       "source": "teacher/src/pages/pickup/index.vue",

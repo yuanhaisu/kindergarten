@@ -635,6 +635,89 @@ test("TC-NEW-ENT-0030 teacher growth detail 四态转换保留 expired 历史并
   unloadHandler()
 })
 
+test("TC-NEW-ENT-0030 teacher growth detail waits for entitlements and reloads achievements after renewal", async () => {
+  const calls = []
+  const toasts = []
+  const achievementCalls = []
+  const state = { value: "unpurchased" }
+  const boundaryCallback = { value: null }
+  let loadHandler
+  let showHandler
+  let unloadHandler
+  let resolveEntitlements
+  let entitlementCalls = 0
+  let failAchievements = false
+  const pendingEntitlements = new Promise(resolve => { resolveEntitlements = resolve })
+  const record = { id: 101, content: "授权恢复后重新加载的正文", media: [] }
+  const noopAsync = async () => ({ data: {} })
+  const bindings = {
+    ...vueBindings,
+    ...time,
+    ...entitlementBindings(state, calls, boundaryCallback),
+    loadEntitlements: (force) => {
+      calls.push(["entitlements", force])
+      entitlementCalls += 1
+      return entitlementCalls === 1 ? pendingEntitlements : Promise.resolve({ modules: ["base", "growth"] })
+    },
+    ensureLogin: async () => calls.push(["login"]),
+    fetchTeacherGrowthLog: async () => ({ data: record }),
+    fetchTeacherGrowthComments: async () => ({ data: { list: [], total: 0, root_total: 0, has_more: false } }),
+    createTeacherGrowthComment: noopAsync,
+    fetchGrowthTaggingStatus: noopAsync,
+    reviewMediaSuggestion: noopAsync,
+    confirmHighSuggestions: noopAsync,
+    fetchPresentStudents: noopAsync,
+    applyClassRoster: noopAsync,
+    likeTeacherGrowthComment: noopAsync,
+    unlikeTeacherGrowthComment: noopAsync,
+    fetchTeacherClassStudents: async () => ({ data: { list: [] } }),
+    fetchTeacherAchievements: async (options) => {
+      achievementCalls.push(options)
+      if (failAchievements) throw new Error("achievements unavailable")
+      return { data: { list: [{ id: 1, name: "成长徽章" }] } }
+    },
+    grantAchievement: noopAsync,
+    relationLabel: (value) => value || "家长",
+    createMediaErrorHandler: (reload) => reload,
+    PageShell: { render() { return vue.h("main", this.$slots.default?.()) } },
+    onLoad(handler) { loadHandler = handler },
+    onShow(handler) { showHandler = handler },
+    onUnload(handler) { unloadHandler = handler },
+    uni: uniStub(calls, [], toasts)
+  }
+  const { api } = loadPage("../src/pages/growth/detail.vue", "teacher-growth-detail-achievements-ready", bindings)
+
+  loadHandler({ id: "101" })
+  await flush()
+  assert.equal(achievementCalls.length, 0, "授权 ready 前不得请求 achievements")
+
+  resolveEntitlements({ modules: ["base"] })
+  await flush()
+  assert.equal(api.entitlementReady.value, true)
+  assert.equal(api.unavailable.value, true)
+  assert.equal(achievementCalls.length, 0, "未开通时不得请求 achievements")
+
+  await showHandler()
+  await flush()
+  assert.equal(achievementCalls.length, 0, "onShow 仍未开通时不得请求 achievements")
+
+  state.value = "active"
+  await showHandler()
+  await flush()
+  assert.equal(achievementCalls.length, 1, "续费恢复 active 后必须补拉 achievements")
+  assert.deepEqual(achievementCalls[0], { silent: true })
+  assert.equal(api.achievements.value[0].name, "成长徽章")
+
+  failAchievements = true
+  state.value = "grace"
+  await showHandler()
+  await flush()
+  assert.equal(achievementCalls.length, 2, "恢复 grace 后也必须补拉 achievements")
+  assert.deepEqual(achievementCalls[1], { silent: true })
+  assert.deepEqual(toasts, [], "achievements 可选加载失败不得弹全局 toast")
+  unloadHandler()
+})
+
 for (const scenario of ["unpurchased", "failure"]) {
   test(`TC-NEW-ENT-0030 teacher growth detail 首次 ${scenario} 后 onShow 续费恢复可重试`, async () => {
     const calls = []

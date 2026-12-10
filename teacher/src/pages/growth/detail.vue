@@ -46,8 +46,9 @@ const canWrite = computed(() => {
 })
 const readOnly = computed(() => moduleState.value === "expired")
 const unavailable = computed(() => moduleState.value === "unpurchased")
-// 徽章会形成永久见证关联，服务端只允许 active；grace 仅用于普通成长读写。
+// 徽章列表在 active/grace 可读；只有 active 能实际授予永久见证关联。
 const canGrant = computed(() => moduleState.value === "active")
+const achievementsAvailable = computed(() => moduleState.value === "active" || moduleState.value === "grace")
 let loadSeq = 0
 
 function clearRestrictedContent() {
@@ -69,6 +70,7 @@ function clearRestrictedContent() {
   previewOpen.value = false
   previewIndex.value = 0
   grantOpen.value = false
+  achievements.value = []
   failedMedia.value = new Set()
   aiTouched.value = false
   confirmingHigh.value = false
@@ -81,6 +83,7 @@ function syncEntitlementView() {
   entVersion.value += 1
   if (unavailable.value) clearRestrictedContent()
   boundaryWatch.restart()
+  loadAchievementsIfReady()
 }
 
 const boundaryWatch = watchModuleBoundary("growth", syncEntitlementView)
@@ -596,11 +599,20 @@ async function loadStudents() {
   }
 }
 
+async function loadAchievementsIfReady() {
+  if (!entitlementReady.value || !achievementsAvailable.value) return
+  await loadAchievements()
+}
+
 async function loadAchievements() {
+  const version = entVersion.value
   try {
-    const res = await fetchTeacherAchievements()
+    const res = await fetchTeacherAchievements({ silent: true })
+    if (version !== entVersion.value || !achievementsAvailable.value) return
     achievements.value = res.data?.list || []
   } catch (err) {
+    if (version !== entVersion.value || !achievementsAvailable.value) return
+    // 徽章是可选动作；列表失败不阻断成长详情，也不重复弹全局 toast。
     console.warn("[growth-detail] load achievements failed:", err?.message || err)
   }
 }
@@ -612,7 +624,10 @@ async function loadDetail(id, { refreshEntitlements = true } = {}) {
   try {
     await ensureLogin()
     if (refreshEntitlements) {
-      await loadEntitlements(true).finally(syncEntitlementView)
+      await loadEntitlements(true).finally(() => {
+        entitlementReady.value = true
+        syncEntitlementView()
+      })
     }
     if (seq !== loadSeq || unavailable.value) return
     const [logRes, commentRes] = await Promise.all([
@@ -661,7 +676,6 @@ onLoad(options => {
   record.value = { id }
   loadDetail(id)
   loadStudents()
-  loadAchievements()
 })
 
 // 首次 onShow 可能早于 onLoad 的授权校验完成；后续每次前台切换都强制刷新，

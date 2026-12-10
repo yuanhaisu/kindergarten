@@ -82,4 +82,17 @@ func TestOrderConfirmLogsEntitlementInvalidationFailure(t *testing.T) {
 	assert.Contains(t, logs.String(), "order entitlement cache invalidation failed")
 	assert.Contains(t, logs.String(), fmt.Sprintf("kindergarten_id=%d", order.KindergartenID))
 	assert.Contains(t, logs.String(), "simulated write failure")
+
+	decision, err := entSvc.Decide(ctx, order.KindergartenID, "growth", true)
+	require.NoError(t, err)
+	assert.True(t, decision.Allowed, "失效失败后必须绕过旧 raw，立即按已提交的 DB 授权放行")
+	assert.Equal(t, "active", decision.Reason)
+
+	redisServer.SetFailWrites(false)
+	require.NoError(t, cache.Invalidate(ctx, order.KindergartenID), "Redis 恢复后成功失效必须清除本地绕过")
+	decision, err = entSvc.Decide(ctx, order.KindergartenID, "growth", true)
+	require.NoError(t, err)
+	assert.True(t, decision.Allowed)
+	cached, _ = redisServer.Exists(entitlementCacheKey(order.KindergartenID))
+	assert.True(t, cached, "缓存恢复后应重新读取并填充授权 raw")
 }
