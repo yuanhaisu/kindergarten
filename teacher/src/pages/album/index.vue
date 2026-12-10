@@ -696,7 +696,7 @@ function resetForm() {
 }
 
 function openUpload() {
-  if (!canWriteModule("album")) {
+  if (!canWrite.value) {
     uni.showToast({ title: writeDeniedMessage.value, icon: "none" })
     return
   }
@@ -832,7 +832,7 @@ function uploadOne(tempPath) {
 }
 
 async function pickPhotos() {
-  if (!canWriteModule("album")) {
+  if (!canWrite.value) {
     closeUpload()
     uni.showToast({ title: writeDeniedMessage.value, icon: "none" })
     return
@@ -1062,7 +1062,7 @@ function photoPayload(item) {
 }
 
 async function submitForm() {
-  if (!canWriteModule("album")) {
+  if (!canWrite.value) {
     closeUpload()
     uni.showToast({ title: writeDeniedMessage.value, icon: "none" })
     return

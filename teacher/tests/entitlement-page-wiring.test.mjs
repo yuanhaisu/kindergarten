@@ -196,6 +196,76 @@ test("TC-NEW-ENT-0030 teacher album wires onShow refresh, boundary wakeup and wr
   assert.ok(calls.some(([name]) => name === "boundary-stop"))
 })
 
+test("TC-NEW-ENT-0030 teacher album blocks upload handlers until entitlements are ready", async () => {
+  const calls = []
+  const toasts = []
+  const boundaryCallback = { value: null }
+  const pendingEntitlements = new Promise(() => {})
+  let showHandler
+  let pickCalls = 0
+  let createCalls = 0
+  let updateCalls = 0
+  const noopAsync = async () => ({ data: {} })
+  const bindings = {
+    ...vueBindings,
+    ...time,
+    ...albums,
+    ...entitlementBindings({ value: "active" }, calls, boundaryCallback),
+    loadEntitlements: (force) => {
+      calls.push(["entitlements", force])
+      return pendingEntitlements
+    },
+    ensureLogin: async () => calls.push(["login"]),
+    fetchTeacherAlbumStats: noopAsync,
+    fetchTeacherAlbums: noopAsync,
+    fetchTeacherAlbum: noopAsync,
+    fetchTeacherClassStudents: async () => ({ data: { list: [] } }),
+    createTeacherAlbum: async () => { createCalls += 1 },
+    deleteTeacherAlbum: noopAsync,
+    publishTeacherAlbum: noopAsync,
+    unpublishTeacherAlbum: noopAsync,
+    updateTeacherAlbum: async () => { updateCalls += 1 },
+    uploadAlbumPhoto: noopAsync,
+    pickImages: async () => { pickCalls += 1; return [] },
+    createMediaErrorHandler: (reload) => reload,
+    PageShell: { render() { return vue.h("main", this.$slots.default?.()) } },
+    onLoad() {},
+    onShow(handler) { showHandler = handler },
+    onUnload() {},
+    uni: uniStub(calls, [], toasts)
+  }
+  const { api, source } = loadPage("../src/pages/album/index.vue", "teacher-album-entitlement-pending", bindings)
+
+  showHandler()
+  await flush()
+  assert.equal(api.canWrite.value, false)
+  assert.match(source, /class="btn-upload"\s+:class="\{ 'is-disabled': !canWrite \}"/)
+
+  api.openUpload()
+  assert.equal(api.uploadOpen.value, false)
+
+  await Promise.race([api.pickPhotos(), flush()])
+  assert.equal(pickCalls, 0)
+
+  api.form.value = { title: "秋日郊游", category: "activity", date: "2026-12-11", participants: [11] }
+  api.participantsReady.value = true
+  api.mediaList.value = [{
+    id: 0,
+    file_id: 1,
+    file_url: "https://example.com/photo.jpg",
+    thumb_url: "https://example.com/photo.jpg",
+    width: 100,
+    height: 100,
+    status: "done",
+    student_ids: null
+  }]
+  await Promise.race([api.submitForm(), flush()])
+  assert.equal(createCalls, 0)
+  api.editingAlbum.value = { id: 99 }
+  await Promise.race([api.submitForm(), flush()])
+  assert.equal(updateCalls, 0)
+})
+
 test("TC-NEW-ENT-0030 teacher growth write pages keep real-time handlers guarded", () => {
   const create = readFileSync(join(HERE, "../src/pages/growth/create.vue"), "utf8")
   const detail = readFileSync(join(HERE, "../src/pages/growth/detail.vue"), "utf8")
