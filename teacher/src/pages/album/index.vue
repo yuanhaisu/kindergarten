@@ -76,11 +76,11 @@ const uploadLabel = computed(() => {
   if (moduleState.value === "unpurchased") return "未开通"
   return "暂不可写"
 })
-const writeDeniedMessage = computed(() =>
-  moduleState.value === "expired"
+function albumWriteDeniedMessage() {
+  return getModuleAccess("album").state === "expired"
     ? "班级相册已到期，仅可查看历史"
     : "班级相册未开通"
-)
+}
 const readOnly = computed(() => moduleState.value === "expired")
 const boundaryWatch = watchModuleBoundary("album", () => {
   entVersion.value += 1
@@ -496,7 +496,7 @@ async function runViewerAction(action) {
   }
 
   if (!hasAlbumWriteAccess()) {
-    uni.showToast({ title: writeDeniedMessage.value, icon: "none" })
+    uni.showToast({ title: albumWriteDeniedMessage(), icon: "none" })
     return
   }
   actionBusy.value = true
@@ -757,7 +757,7 @@ function resetForm() {
 
 function openUpload() {
   if (!hasAlbumWriteAccess()) {
-    uni.showToast({ title: writeDeniedMessage.value, icon: "none" })
+    uni.showToast({ title: albumWriteDeniedMessage(), icon: "none" })
     return
   }
   if (uploadOpen.value) return
@@ -894,7 +894,7 @@ function uploadOne(tempPath) {
 async function pickPhotos() {
   if (!hasAlbumWriteAccess()) {
     closeUpload()
-    uni.showToast({ title: writeDeniedMessage.value, icon: "none" })
+    uni.showToast({ title: albumWriteDeniedMessage(), icon: "none" })
     return
   }
   const remain = MAX_PHOTOS - mediaList.value.length
@@ -923,7 +923,7 @@ async function pickPhotos() {
 function retryPhoto(index) {
   if (!hasAlbumWriteAccess()) {
     closeUpload()
-    uni.showToast({ title: writeDeniedMessage.value, icon: "none" })
+    uni.showToast({ title: albumWriteDeniedMessage(), icon: "none" })
     return
   }
   const item = mediaList.value[index]
@@ -1128,7 +1128,7 @@ function photoPayload(item) {
 async function submitForm() {
   if (!hasAlbumWriteAccess()) {
     closeUpload()
-    uni.showToast({ title: writeDeniedMessage.value, icon: "none" })
+    uni.showToast({ title: albumWriteDeniedMessage(), icon: "none" })
     return
   }
   if (!canSubmit.value) {

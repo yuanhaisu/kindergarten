@@ -62,6 +62,7 @@ function loadAlbumPage({
   fetchAlbum
 } = {}) {
   const calls = []
+  const toasts = []
   const apiCalls = { create: 0, update: 0, publish: 0, unpublish: 0, delete: 0, upload: 0, pick: 0, list: 0, detail: 0, modal: 0 }
   const boundary = { value: null }
   let loadHandler
@@ -107,7 +108,7 @@ function loadAlbumPage({
     onShow(handler) { showHandler = handler },
     onUnload(handler) { unloadHandler = handler },
     uni: {
-      showToast() {},
+      showToast(options) { toasts.push(options) },
       showModal: showModal || (options => { apiCalls.modal += 1; options?.success?.({ confirm: false }) }),
       navigateTo() {},
       stopPullDownRefresh() {},
@@ -121,6 +122,7 @@ function loadAlbumPage({
     list,
     detail,
     calls,
+    toasts,
     apiCalls,
     boundary,
     load: () => loadHandler(),
@@ -293,12 +295,31 @@ test("TC-NEW-ALB-0023 album submit blocks a valid expired form before boundary i
     student_ids: null
   }]
   assert.equal(page.api.canSubmit.value, true, "测试必须使用可通过表单校验的有效数据")
+  assert.equal(page.api.canWrite.value, true, "测试必须先在 active 状态预热 canWrite computed")
 
   state.value = "expired"
   await page.api.submitForm()
 
   assert.equal(page.apiCalls.create, 0, "到期且 boundary 未触发时也不得创建相册")
   assert.equal(page.apiCalls.update, 0, "到期且 boundary 未触发时也不得更新相册")
+  page.unload()
+})
+
+test("TC-NEW-ALB-0023 album denial toast uses fresh expiry state before boundary invalidation", async () => {
+  const state = { value: "active" }
+  const page = loadAlbumPage({ state })
+
+  await page.load()
+  await settle()
+  await page.show()
+  await settle()
+  assert.equal(page.api.canWrite.value, true, "先预热 active 状态的 computed")
+
+  state.value = "expired"
+  page.api.openUpload()
+
+  assert.equal(page.api.uploadOpen.value, false)
+  assert.equal(page.toasts.at(-1)?.title, "班级相册已到期，仅可查看历史")
   page.unload()
 })
 
