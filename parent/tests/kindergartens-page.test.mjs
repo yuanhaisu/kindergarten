@@ -276,13 +276,21 @@ test("切换请求与成功跳转期间保持锁定，只发起一次切换", as
   assert.equal(harness.api.switching.value, false)
 })
 
-test("切园 API 成功但首页跳转失败时更新当前园所并提供返回首页", async (t) => {
+test("切园 API 成功但首页跳转失败时更新当前园所与品牌并提供返回首页", async (t) => {
+  const oldBrand = { logo_url: "https://example.test/old-logo.png", brand_color: "#aa0000" }
+  const newBrand = { logo_url: "https://example.test/new-logo.png", brand_color: "#00aa00" }
   const harness = createKindergartensHarness(t, {
     switchTabFails: true,
     fetchers: {
       switchKindergarten: async () => ({
         user: { roles: [{ role: "parent", kindergarten_id: 7 }] }
-      })
+      }),
+      loadCurrentKindergartenBrand: async (_items, id) => {
+        harness.calls.push(["brand", id])
+        return id === 7 ? newBrand : oldBrand
+      },
+      normalizeBrandColor: (value) => value,
+      tintBrandColor: (value) => value
     }
   })
   await harness.load()
@@ -297,6 +305,12 @@ test("切园 API 成功但首页跳转失败时更新当前园所并提供返回
   assert.equal(harness.api.currentKindergartenID.value, 7)
   assert.equal(harness.api.isCurrent(ITEMS[0]), false)
   assert.equal(harness.api.isCurrent(ITEMS[1]), true)
+  assert.deepEqual(harness.calls.filter(([name]) => name === "brand"), [["brand", 4], ["brand", 7]])
+  assert.deepEqual(harness.api.brand.value, newBrand)
+  assert.match(html, /new-logo\.png/)
+  assert.match(html, /#00aa00/)
+  assert.doesNotMatch(html, /old-logo\.png/)
+  assert.doesNotMatch(html, /#aa0000/)
   assert.match(html, /已切换到星光幼儿园，但返回首页失败，请手动返回/)
   assert.match(html, /返回首页/)
   assert.doesNotMatch(html, /返回我的/)

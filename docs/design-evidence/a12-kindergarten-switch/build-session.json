@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "surface": "parent",
+  "attestation": "build-command",
+  "command": "npm run build:mp-weixin",
+  "startedAt": "2026-12-10T17:29:50.311Z",
+  "completedAt": "2026-12-10T17:30:08.581Z",
+  "sourceSha256": "8ced75504e53c5e9eac9bb3c23e41257965c39c597f7ef8c538c0cca55253e2c",
+  "designSha256": "0023a52a2d5a45d7fcab08e5145787ced5d40b8ac49e7114084afd9e32d5285a",
+  "commit": "c7470cda45b8f2c9fe31d120dd5cde248d48d9a6",
+  "tree": "8067a8065ec395704bad98a42ae066ece2aea1ea",
+  "dirty": true,
+  "preSourceSha256": "8ced75504e53c5e9eac9bb3c23e41257965c39c597f7ef8c538c0cca55253e2c",
+  "postSourceSha256": "8ced75504e53c5e9eac9bb3c23e41257965c39c597f7ef8c538c0cca55253e2c",
+  "preDesignSha256": "0023a52a2d5a45d7fcab08e5145787ced5d40b8ac49e7114084afd9e32d5285a",
+  "postDesignSha256": "0023a52a2d5a45d7fcab08e5145787ced5d40b8ac49e7114084afd9e32d5285a",
+  "preCommit": "c7470cda45b8f2c9fe31d120dd5cde248d48d9a6",
+  "preTree": "8067a8065ec395704bad98a42ae066ece2aea1ea",
+  "preDirty": true,
+  "distSha256": "6fc7b8cfaedfbb2ef61104e56910b03d678f08f6797d6fe0bf3cd14bac0a3992"
+}

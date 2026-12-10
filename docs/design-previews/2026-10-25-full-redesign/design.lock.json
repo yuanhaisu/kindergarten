@@ -6,13 +6,13 @@
   "pages": {
     "parent/30-kindergartens": {
       "source": "parent/src/pages/kindergartens/index.vue",
-      "sha256": "26ce4da2109f89e6c0b0610e0330d4bef4de5d76001b36007581287025ca91c1",
-      "depsSha": "649bb5dd50515a3576e9eee6b57c312cdc501f079153c887efec96c37556a136",
+      "sha256": "f7ce8c0b0a346c36dc98b2ec112c0ea7f7b034cdf6777d5eded5210ad5818331",
+      "depsSha": "97555ac081c75c72a71e7eaae63f6f4c0936ef6557a65a7d7b1e49adbab12575",
       "title": "我的园所",
       "tabbar": false,
       "reviewedAt": "2026-12-11",
-      "codeCommit": "32453eeb-dirty",
-      "reason": "#314 A12: switchTab 失败态与可追踪脱敏 DevTools 证据；31-profile 保持 pending",
+      "codeCommit": "c7470cda-dirty",
+      "reason": "#314 A12: reload target kindergarten brand after successful switch; 31-profile remains pending",
       "evidence": "docs/design-evidence/a12-kindergarten-switch/manifest.json"
     },
     "teacher/01-workbench": {

@@ -1,126 +1,203 @@
 {
   "schemaVersion": 1,
   "ticket": "A12/#314",
-  "generatedAt": "2026-12-10T16:48:21Z",
-  "capturedAt": "2026-12-10",
-  "reviewedAt": "2026-12-11",
+  "generatedAt": "2026-12-10T18:23:51Z",
+  "capturedAt": "2026-12-10T18:15:22.384Z",
+  "reviewedAt": "2026-12-10T18:20:40Z",
   "capture": {
     "surface": "parent",
-    "tool": "WeChat DevTools",
+    "tool": "WeChat DevTools CDP touch/mouse input + Electron native-dialog DOM",
     "cdpPort": 9222,
-    "automatorPort": 9420,
-    "buildPath": "parent/dist/dev/mp-weixin",
+    "buildPath": "parent/dist/build/mp-weixin",
+    "buildSession": {
+      "uri": "build-session.json",
+      "sha256": "84972cce848ec24948cd982c16751b776fa42e2a0e130a43e66566bfb657c667"
+    },
+    "build": {
+      "commit": "c7470cda45b8f2c9fe31d120dd5cde248d48d9a6",
+      "tree": "8067a8065ec395704bad98a42ae066ece2aea1ea",
+      "dirty": true,
+      "sourceSha256": "8ced75504e53c5e9eac9bb3c23e41257965c39c597f7ef8c538c0cca55253e2c",
+      "designSourceSha256": "0023a52a2d5a45d7fcab08e5145787ced5d40b8ac49e7114084afd9e32d5285a",
+      "sha256": "6fc7b8cfaedfbb2ef61104e56910b03d678f08f6797d6fe0bf3cd14bac0a3992",
+      "createdAt": "2026-12-10T17:30:08.581Z",
+      "startedAt": "2026-12-10T17:29:50.311Z",
+      "completedAt": "2026-12-10T17:30:08.581Z",
+      "command": "npm run build:mp-weixin"
+    },
+    "buildEnvironment": {
+      "VITE_API_BASE_URL": "http://127.0.0.1:8080/api/v1",
+      "VITE_UPLOAD_URL": "http://127.0.0.1:8080/api/v1/common/upload",
+      "VITE_SITE_URL": "http://127.0.0.1:3000"
+    },
+    "runtimeOverrides": {
+      "ideAppid": "wxbfb5f81a87f73a61",
+      "urlCheck": false,
+      "authenticatedClientAppid": "wxdf989efff8796c53",
+      "wechatLoginRequests": 0,
+      "projectConfigRestoredAndBuildRevalidated": true
+    },
     "successPath": [
       "GET /common/user/kindergartens",
-      "POST /auth/switch-kindergarten"
+      "POST /auth/switch-kindergarten",
+      "GET /public/kindergartens/:public_code",
+      "switchTab /pages/index/index"
     ],
-    "failurePath": "Request fault injection for the switch-kindergarten failure scenario",
+    "failurePath": [
+      "Request fault injection for POST /auth/switch-kindergarten",
+      "Navigation fault injection for uni.switchTab /pages/index/index"
+    ],
     "temporaryFixturesRemoved": true
   },
   "reviewer": {
     "uri": "reviewer.json",
-    "sha256": "c1888a7c6f5563de6ece65fdf1b199a62091b400b7d9c089080cd63a5ce91caa",
+    "sha256": "2014ae1eea51fc8e7d38a8b01e3d643c614226d752cfa8b69cf0b676780a07a5",
     "verdict": "PASS"
   },
   "mcpVision": {
     "uri": "mcp-vision.json",
-    "sha256": "a13c544abdba69eabc081f0d29a9b946471d47858d7af464f94baac3713e9f3e",
+    "sha256": "0b30b61805f1073b3ce03db2c2ac496af3e24d7a2ac9aea4f36b40a3f96ba680",
     "verdict": "PASS"
   },
   "interactionEvidence": {
-    "kind": "reviewer attestation",
-    "uri": "reviewer.json",
-    "rawTranscriptRetained": false,
+    "kind": "raw interaction log",
+    "uri": "interaction-log.json",
+    "sha256": "9cbccb15491c3aae5573b31669e1761923d9cbcde1b7133a7b301dca907c0407",
+    "rawTranscriptRetained": true,
     "attestedScenarios": [
-      "profile entry and footer",
-      "kindergarten list current state",
-      "native switch confirmation cancel",
-      "switch API success and home navigation",
-      "switch API failure injection and return",
-      "profile switch-child sheet"
+      "default",
+      "confirm",
+      "cancel",
+      "success",
+      "error",
+      "return",
+      "navigation-error",
+      "return-home",
+      "profile-entry"
     ]
-  },
-  "redaction": {
-    "method": "Local Pillow rectangular masks; no external image-editing service",
-    "originalsInTrackedBundle": false,
-    "localIgnoredArchive": ".claude/runs/spec-290-implementation/a12-evidence-unredacted",
-    "note": "The archive path above is local-only and intentionally ignored by git. Original SHA-256 values and mask rectangles are recorded below so the tracked redacted artifacts remain auditable."
   },
   "artifacts": [
     {
       "uri": "kindergartens-default-redacted.png",
-      "sha256": "beb8e3959a0da592c5af974efff76891da468a194703e1e19545e71ef73b3887",
-      "originalSha256": "ab43b23a78485e05e79beeefce97ae5358bb55263e2e17a5fbcabcc94c1a9986",
+      "sha256": "9306359f8dec89f89a728219447534ed995714e4b9015bcf6467396c7e4048ad",
       "width": 390,
       "height": 753,
-      "redactions": [
-        {
-          "reason": "real kindergarten name",
-          "box": [82, 226, 360, 258]
-        }
-      ]
+      "capturedAt": "2026-12-10T18:15:25.302Z",
+      "scenario": "default",
+      "redactions": []
     },
     {
       "uri": "kindergartens-confirm-redacted.png",
-      "sha256": "b2c9ca900807f050a0e39a7a5b8d90517828a8d8ce89b9ea5503baf941509608",
-      "originalSha256": "3d844e2ce0fa7f53bb16b0faa70f27128baaec959d49b3d5dd9f2f1332a0ae4e",
-      "width": 149,
-      "height": 321,
-      "redactions": [
-        {
-          "reason": "real kindergarten name in blurred background",
-          "box": [8, 52, 145, 75]
-        }
-      ]
+      "sha256": "59fb1ad218b749b2d8427aaeb008bad64dab98609fe9c5de520b2d891bd26fbd",
+      "width": 136,
+      "height": 78,
+      "capturedAt": "2026-12-10T18:15:25.463Z",
+      "scenario": "confirm",
+      "redactions": []
+    },
+    {
+      "uri": "kindergartens-cancel-redacted.png",
+      "sha256": "9306359f8dec89f89a728219447534ed995714e4b9015bcf6467396c7e4048ad",
+      "width": 390,
+      "height": 753,
+      "capturedAt": "2026-12-10T18:15:27.091Z",
+      "scenario": "cancel",
+      "redactions": []
+    },
+    {
+      "uri": "home-switch-success-redacted.png",
+      "sha256": "eb8f9ce15507f9ce4cfe2a61c48fb7c3d5dcf616a955518743b9ce6bc52a28a2",
+      "width": 390,
+      "height": 753,
+      "capturedAt": "2026-12-10T18:15:29.755Z",
+      "scenario": "success",
+      "redactions": []
     },
     {
       "uri": "kindergartens-error-redacted.png",
-      "sha256": "71f385409477905db6355233b0096d48cc13719f38d9e7c6332f8e342349bb01",
-      "originalSha256": "8d39f15f99f2f92e0dc5188caa169306ac75dc590d70bcb1d108d00808f296e5",
+      "sha256": "c18f7941525b4796c76d92a7983b5257b8fe5ab6eb9f313999c77147ba290323",
       "width": 390,
       "height": 753,
+      "capturedAt": "2026-12-10T18:15:32.944Z",
+      "scenario": "error",
+      "redactions": []
+    },
+    {
+      "uri": "profile-return-redacted.png",
+      "sha256": "cc41349a83f0334c21fa2058199c115960c46e8266393891a080adc656e4a0d1",
+      "width": 390,
+      "height": 753,
+      "capturedAt": "2026-12-10T18:15:34.319Z",
+      "scenario": "return",
       "redactions": [
         {
-          "reason": "real kindergarten name",
-          "box": [82, 344, 360, 376]
+          "reason": "temporary parent phone/account metadata",
+          "box": [
+            64,
+            66,
+            330,
+            104
+          ]
         }
       ]
     },
     {
-      "uri": "profile-default-redacted.png",
-      "sha256": "9ec8e6f63b322e506da000d637d6bbe67fa0b9a226ead6e589d4d2116dcbb0d5",
-      "originalSha256": "aff057f6b8c64f76b6a19885d14192d1eb35ad334a12871d10f806e42465f4e1",
+      "uri": "kindergartens-navigation-error-redacted.png",
+      "sha256": "5b6c8b03a38cca9fa01bee6babed26a39145e8ad6b6263078cbd97a4987c33cc",
       "width": 390,
-      "height": 844,
-      "redactions": [],
-      "normalization": "RGB PNG re-encode; no mask required"
+      "height": 753,
+      "capturedAt": "2026-12-10T18:15:38.470Z",
+      "scenario": "navigation-error",
+      "redactions": []
     },
     {
-      "uri": "profile-switch-child-redacted.png",
-      "sha256": "0278dfd04e6663c58b49dffdc0af654f118b4a289d171359ba7277b0e1873b23",
-      "originalSha256": "61148084d91c1bb953725bace149294e00ee9e3c14ff8432488d6d661a0ac981",
+      "uri": "home-return-from-navigation-error-redacted.png",
+      "sha256": "eb8f9ce15507f9ce4cfe2a61c48fb7c3d5dcf616a955518743b9ce6bc52a28a2",
       "width": 390,
-      "height": 844,
+      "height": 753,
+      "capturedAt": "2026-12-10T18:15:39.887Z",
+      "scenario": "return-home",
+      "redactions": []
+    },
+    {
+      "uri": "profile-default-redacted.png",
+      "sha256": "f852dbacb813cc7db01a5e63c83d810c85e5d94c9e2f4df7d703e6de554db178",
+      "width": 390,
+      "height": 753,
+      "capturedAt": "2026-12-10T18:15:41.263Z",
+      "scenario": "profile-entry",
       "redactions": [
         {
-          "reason": "child-name avatar initial",
-          "box": [16, 638, 64, 692]
-        },
-        {
-          "reason": "child name and class",
-          "box": [72, 638, 135, 692]
+          "reason": "temporary parent phone/account metadata",
+          "box": [
+            64,
+            66,
+            330,
+            104
+          ]
         }
       ]
     }
   ],
   "sourceHashes": {
-    "parent/src/pages/kindergartens/index.vue": "26ce4da2109f89e6c0b0610e0330d4bef4de5d76001b36007581287025ca91c1",
-    "parent/tests/kindergartens-page.test.mjs": "b7fd8023cbdea24e1e4de033c0a1170e0b462edf35b22ff18f9b6337f8ab53ed",
+    "parent/src/pages/kindergartens/index.vue": "f7ce8c0b0a346c36dc98b2ec112c0ea7f7b034cdf6777d5eded5210ad5818331",
+    "parent/tests/kindergartens-page.test.mjs": "7d223c0212eaffb9a57ea5e8d3dc646281bcb83d6e7fce0b81cda129f2edf53f",
     "parent/tests/http-session.test.mjs": "94743cb3d4e3a04a0de41e6f17175fec18c328a2670ae73c75d58db5789a05ec",
+    "parent/src/utils/brand.js": "eaf2aba54f82a55799ba9ad61b7222b6edf8d29214d261e87657a4842b790c45",
+    "parent/src/utils/kindergartenBrand.mjs": "21c810e49caf6a881e887f9afa1a17831c5e736dba16c17836c17941ec0e83f0",
     "docs/tests/TEST_CATALOG.md": "5a70e127f7b9c3b63b6f2f601f37faac7735bd999f44f7f76e51621be485d081"
   },
+  "redaction": {
+    "method": "Synthetic A12 kindergartens and parent account; local Pillow rectangular mask over profile account metadata; no external image-editing service",
+    "originalsInTrackedBundle": false,
+    "localIgnoredArchive": ".claude/runs/spec-290-implementation/a12-evidence-unredacted",
+    "note": "Original SHA-256 values and mask rectangles are recorded in interaction-log.json so tracked redacted artifacts remain auditable."
+  },
   "limitations": [
-    "No raw automator transcript was retained; reviewer.json is the interaction attestation.",
-    "The switchTab-failure state added in this follow-up is covered by the unit regression in parent/tests/kindergartens-page.test.mjs, not by these DevTools screenshots."
+    "31-profile remains pending; profile screenshots are entry/return evidence only.",
+    "The temporary parent has no bound child, so the successful home navigation renders the legitimate bind-child empty state. The real switch API response and switchTab route are recorded in interaction-log.json.",
+    "Cancel/default and home-success/home-return intentionally share pixel hashes because the resulting UI is unchanged; each interaction still has its own timestamp, action, request/response summary, and result reference.",
+    "The local build used localhost API URL overrides. The IDE runtime used a locally available reviewer appid with urlCheck disabled; authenticated requests used a temporary parent token for the real parent AppID and no WeChat login request was performed. project.config.json was restored and the build session revalidated after capture.",
+    "uni preserved custom-tab-bar mtimes during the clean production build. The four fresh copies were byte-compared with source, their mtimes normalized after the successful build, and the trusted build session was then validated."
   ]
 }

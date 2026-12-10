@@ -2,53 +2,81 @@
   "ticket": "A12/#314",
   "tool": "mcp-vision analyze_image",
   "model": "deepseek-flash",
-  "analyzedAt": "2026-12-10T16:48:21Z",
-  "purpose": "Verify that locally redacted DevTools screenshots retain the evidenced UI state without exposing real kindergarten, child, account, or credential data.",
+  "verdict": "PASS",
+  "analyzedAt": "2026-12-10T18:18:39Z",
+  "purpose": "Verify that the tracked redacted A12 artifacts retain the evidenced UI states without exposing real account, child, kindergarten, or credential data.",
   "results": [
     {
       "file": "kindergartens-default-redacted.png",
-      "sha256": "beb8e3959a0da592c5af974efff76891da468a194703e1e19545e71ef73b3887",
+      "sha256": "9306359f8dec89f89a728219447534ed995714e4b9015bcf6467396c7e4048ad",
       "verdict": "PASS",
       "sensitiveDataVisible": false,
       "stateRecognizable": true,
-      "preRedactionFinding": "A real kindergarten name was visible and was masked locally.",
-      "summary": "The current-kindergarten hero, list, and selected state remain readable. The real kindergarten name is covered; only test data and generic role labels remain."
+      "summary": "The current-kindergarten hero, membership list, and selected state are recognizable. Only synthetic A12 fixtures are visible."
     },
     {
       "file": "kindergartens-confirm-redacted.png",
-      "sha256": "b2c9ca900807f050a0e39a7a5b8d90517828a8d8ce89b9ea5503baf941509608",
+      "sha256": "59fb1ad218b749b2d8427aaeb008bad64dab98609fe9c5de520b2d891bd26fbd",
       "verdict": "PASS",
       "sensitiveDataVisible": false,
       "stateRecognizable": true,
-      "preRedactionFinding": "A real kindergarten name was visible in the blurred background and was masked locally.",
-      "summary": "The native switch confirmation dialog and its test target remain readable. No real kindergarten name or other sensitive field is visible."
+      "summary": "The native switch-confirmation title, synthetic target kindergarten, cancel action, and switch action are recognizable."
+    },
+    {
+      "file": "kindergartens-cancel-redacted.png",
+      "sha256": "9306359f8dec89f89a728219447534ed995714e4b9015bcf6467396c7e4048ad",
+      "verdict": "PASS",
+      "sensitiveDataVisible": false,
+      "stateRecognizable": true,
+      "summary": "The dialog is gone and the original current-kindergarten selection is unchanged. The image intentionally matches the default state after cancel."
+    },
+    {
+      "file": "home-switch-success-redacted.png",
+      "sha256": "eb8f9ce15507f9ce4cfe2a61c48fb7c3d5dcf616a955518743b9ce6bc52a28a2",
+      "verdict": "PASS",
+      "sensitiveDataVisible": false,
+      "stateRecognizable": true,
+      "summary": "The mini-program home route and bottom tab bar are recognizable. The temporary fixture has no bound child, so the legitimate bind-child empty state is shown; the interaction log independently records the successful switch API and switchTab route."
     },
     {
       "file": "kindergartens-error-redacted.png",
-      "sha256": "71f385409477905db6355233b0096d48cc13719f38d9e7c6332f8e342349bb01",
+      "sha256": "c18f7941525b4796c76d92a7983b5257b8fe5ab6eb9f313999c77147ba290323",
       "verdict": "PASS",
       "sensitiveDataVisible": false,
       "stateRecognizable": true,
-      "preRedactionFinding": "A real kindergarten name was visible and was masked locally.",
-      "summary": "The injected switch error and return action remain readable. The real kindergarten name is covered; no child, account, or credential data is visible."
+      "summary": "The injected switch error and return-to-profile action are recognizable. Only synthetic A12 fixtures are visible."
+    },
+    {
+      "file": "profile-return-redacted.png",
+      "sha256": "cc41349a83f0334c21fa2058199c115960c46e8266393891a080adc656e4a0d1",
+      "verdict": "PASS",
+      "sensitiveDataVisible": false,
+      "stateRecognizable": true,
+      "summary": "The profile page is recognizable and the temporary account metadata is masked. No child or credential data is visible."
+    },
+    {
+      "file": "kindergartens-navigation-error-redacted.png",
+      "sha256": "5b6c8b03a38cca9fa01bee6babed26a39145e8ad6b6263078cbd97a4987c33cc",
+      "verdict": "PASS",
+      "sensitiveDataVisible": false,
+      "stateRecognizable": true,
+      "summary": "The target kindergarten, inline navigation-failure message, and return-home action are recognizable. The exact before/after brand colors are asserted from the interaction log's computed DOM styles rather than visual color guessing."
+    },
+    {
+      "file": "home-return-from-navigation-error-redacted.png",
+      "sha256": "eb8f9ce15507f9ce4cfe2a61c48fb7c3d5dcf616a955518743b9ce6bc52a28a2",
+      "verdict": "PASS",
+      "sensitiveDataVisible": false,
+      "stateRecognizable": true,
+      "summary": "The home route is recognizable after the return-home click. The image intentionally matches the successful home state; no sensitive data is visible."
     },
     {
       "file": "profile-default-redacted.png",
-      "sha256": "9ec8e6f63b322e506da000d637d6bbe67fa0b9a226ead6e589d4d2116dcbb0d5",
+      "sha256": "f852dbacb813cc7db01a5e63c83d810c85e5d94c9e2f4df7d703e6de554db178",
       "verdict": "PASS",
       "sensitiveDataVisible": false,
       "stateRecognizable": true,
-      "preRedactionFinding": "No sensitive field was detected; the image was normalized to RGB without adding a mask.",
-      "summary": "The profile page and its unbound-kindergarten state remain readable. No child, account, credential, or real kindergarten data is visible."
-    },
-    {
-      "file": "profile-switch-child-redacted.png",
-      "sha256": "0278dfd04e6663c58b49dffdc0af654f118b4a289d171359ba7277b0e1873b23",
-      "verdict": "PASS",
-      "sensitiveDataVisible": false,
-      "stateRecognizable": true,
-      "preRedactionFinding": "A child name, name-derived avatar initial, and class label were visible and were masked locally.",
-      "summary": "The choose-child sheet and selected state remain readable. The avatar, child name, and class are covered; no sensitive field remains visible."
+      "summary": "The profile entry is recognizable and temporary account metadata is masked. This is entry evidence only; 31-profile remains pending."
     }
   ]
 }
