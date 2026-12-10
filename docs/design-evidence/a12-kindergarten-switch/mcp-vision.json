@@ -1,0 +1,54 @@
+{
+  "ticket": "A12/#314",
+  "tool": "mcp-vision analyze_image",
+  "model": "deepseek-flash",
+  "analyzedAt": "2026-12-10T16:48:21Z",
+  "purpose": "Verify that locally redacted DevTools screenshots retain the evidenced UI state without exposing real kindergarten, child, account, or credential data.",
+  "results": [
+    {
+      "file": "kindergartens-default-redacted.png",
+      "sha256": "beb8e3959a0da592c5af974efff76891da468a194703e1e19545e71ef73b3887",
+      "verdict": "PASS",
+      "sensitiveDataVisible": false,
+      "stateRecognizable": true,
+      "preRedactionFinding": "A real kindergarten name was visible and was masked locally.",
+      "summary": "The current-kindergarten hero, list, and selected state remain readable. The real kindergarten name is covered; only test data and generic role labels remain."
+    },
+    {
+      "file": "kindergartens-confirm-redacted.png",
+      "sha256": "b2c9ca900807f050a0e39a7a5b8d90517828a8d8ce89b9ea5503baf941509608",
+      "verdict": "PASS",
+      "sensitiveDataVisible": false,
+      "stateRecognizable": true,
+      "preRedactionFinding": "A real kindergarten name was visible in the blurred background and was masked locally.",
+      "summary": "The native switch confirmation dialog and its test target remain readable. No real kindergarten name or other sensitive field is visible."
+    },
+    {
+      "file": "kindergartens-error-redacted.png",
+      "sha256": "71f385409477905db6355233b0096d48cc13719f38d9e7c6332f8e342349bb01",
+      "verdict": "PASS",
+      "sensitiveDataVisible": false,
+      "stateRecognizable": true,
+      "preRedactionFinding": "A real kindergarten name was visible and was masked locally.",
+      "summary": "The injected switch error and return action remain readable. The real kindergarten name is covered; no child, account, or credential data is visible."
+    },
+    {
+      "file": "profile-default-redacted.png",
+      "sha256": "9ec8e6f63b322e506da000d637d6bbe67fa0b9a226ead6e589d4d2116dcbb0d5",
+      "verdict": "PASS",
+      "sensitiveDataVisible": false,
+      "stateRecognizable": true,
+      "preRedactionFinding": "No sensitive field was detected; the image was normalized to RGB without adding a mask.",
+      "summary": "The profile page and its unbound-kindergarten state remain readable. No child, account, credential, or real kindergarten data is visible."
+    },
+    {
+      "file": "profile-switch-child-redacted.png",
+      "sha256": "0278dfd04e6663c58b49dffdc0af654f118b4a289d171359ba7277b0e1873b23",
+      "verdict": "PASS",
+      "sensitiveDataVisible": false,
+      "stateRecognizable": true,
+      "preRedactionFinding": "A child name, name-derived avatar initial, and class label were visible and were masked locally.",
+      "summary": "The choose-child sheet and selected state remain readable. The avatar, child name, and class are covered; no sensitive field remains visible."
+    }
+  ]
+}

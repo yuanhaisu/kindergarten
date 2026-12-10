@@ -41,6 +41,7 @@ const switchingID = ref(0)
 const switchLocked = ref(false)
 const loadError = ref("")
 const switchError = ref("")
+const switchCompleted = ref(false)
 const brand = ref(null)
 const logoFailed = ref(false)
 
@@ -128,10 +129,15 @@ function returnToProfile() {
   })
 }
 
+function returnHome() {
+  uni.switchTab({ url: "/pages/index/index" })
+}
+
 function confirmSwitch(item) {
   if (switching.value || isCurrent(item)) return
   switchLocked.value = true
   switchError.value = ""
+  switchCompleted.value = false
   uni.showModal({
     title: "切换园所",
     content: `切换后将只显示「${item.name}」的数据，未保存的操作会失效。`,
@@ -153,17 +159,25 @@ async function doSwitch(item) {
   if (switchingID.value > 0) return
   switchingID.value = item.kindergarten_id
   try {
-    await switchKindergarten(item.kindergarten_id)
+    const result = await switchKindergarten(item.kindergarten_id)
+    // API 层已落盘新会话；页面本地 user 也要同步，否则导航失败时仍把旧园标成“当前使用中”。
+    user.value = result?.user || getUser()
+    switchCompleted.value = true
     uni.showToast({ title: `已切换到${item.name}`, icon: "none" })
     // 等 toast 露出再走：switchTab 会销毁当前页，立即跳转会让结果一闪而过。
     await new Promise((resolve) => setTimeout(resolve, 600))
-    await new Promise((resolve, reject) => {
-      uni.switchTab({
-        url: "/pages/index/index",
-        success: resolve,
-        fail: reject
+    try {
+      await new Promise((resolve, reject) => {
+        uni.switchTab({
+          url: "/pages/index/index",
+          success: resolve,
+          fail: reject
+        })
       })
-    })
+    } catch {
+      switchError.value = `已切换到${item.name}，但返回首页失败，请手动返回`
+      uni.showToast({ title: "已切换，返回首页失败", icon: "none" })
+    }
   } catch (err) {
     if (err?.code !== 40100) {
       const message = err?.message || "切换失败，请稍后再试"
@@ -207,7 +221,8 @@ onLoad(load)
 
       <view v-if="switchError" class="kg-card kg-switch-error" role="alert">
         <text class="switch-error-text">{{ switchError }}</text>
-        <button class="state-btn state-btn--ghost" @click="returnToProfile">返回我的</button>
+        <button v-if="switchCompleted" class="state-btn state-btn--ghost" @click="returnHome">返回首页</button>
+        <button v-else class="state-btn state-btn--ghost" @click="returnToProfile">返回我的</button>
       </view>
 
       <!-- 加载 -->

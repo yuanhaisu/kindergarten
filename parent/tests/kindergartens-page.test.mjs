@@ -73,6 +73,7 @@ function createKindergartensHarness(t, overrides = {}) {
     showModal(options) { modals.push(options) },
     switchTab(options) {
       navigations.push(["switchTab", options])
+      if (overrides.switchTabFails) options?.fail?.({ errMsg: "switchTab:fail" })
     },
     navigateBack(options) {
       navigations.push(["back", options])
@@ -275,6 +276,40 @@ test("切换请求与成功跳转期间保持锁定，只发起一次切换", as
   assert.equal(harness.api.switching.value, false)
 })
 
+test("切园 API 成功但首页跳转失败时更新当前园所并提供返回首页", async (t) => {
+  const harness = createKindergartensHarness(t, {
+    switchTabFails: true,
+    fetchers: {
+      switchKindergarten: async () => ({
+        user: { roles: [{ role: "parent", kindergarten_id: 7 }] }
+      })
+    }
+  })
+  await harness.load()
+
+  harness.api.confirmSwitch(ITEMS[1])
+  harness.modals[0].success({ confirm: true })
+  await flush()
+  await harness.runTimers()
+  const html = await harness.render()
+
+  assert.equal(harness.api.switchCompleted.value, true)
+  assert.equal(harness.api.currentKindergartenID.value, 7)
+  assert.equal(harness.api.isCurrent(ITEMS[0]), false)
+  assert.equal(harness.api.isCurrent(ITEMS[1]), true)
+  assert.match(html, /已切换到星光幼儿园，但返回首页失败，请手动返回/)
+  assert.match(html, /返回首页/)
+  assert.doesNotMatch(html, /返回我的/)
+
+  harness.uniMock.switchTab = (options) => {
+    harness.navigations.push(["switchTab", options])
+    options.success?.()
+  }
+  harness.api.returnHome()
+  assert.equal(harness.navigations.at(-1)[0], "switchTab")
+  assert.equal(harness.navigations.at(-1)[1].url, "/pages/index/index")
+})
+
 test("切换失败保留当前页并显示错误与返回入口", async (t) => {
   const harness = createKindergartensHarness(t, {
     fetchers: {
@@ -292,6 +327,10 @@ test("切换失败保留当前页并显示错误与返回入口", async (t) => {
 
   assert.match(html, /无权切换到星光幼儿园/)
   assert.match(html, /返回我的/)
+  assert.equal(harness.api.switchCompleted.value, false)
+  assert.equal(harness.api.currentKindergartenID.value, 4)
+  assert.equal(harness.api.isCurrent(ITEMS[0]), true)
+  assert.equal(harness.api.isCurrent(ITEMS[1]), false)
   assert.equal(harness.api.switchingID.value, 0)
   assert.equal(harness.api.switching.value, false)
   assert.equal(harness.navigations.length, 0)

@@ -1,0 +1,20 @@
+{
+  "ticket": "A12/#314",
+  "verdict": "PASS",
+  "reviewedAt": "2026-12-11",
+  "scope": [
+    "profile entry and footer",
+    "kindergarten list current state",
+    "native switch confirmation cancel",
+    "switch API success and home navigation",
+    "switch API failure injection and return",
+    "profile switch-child sheet"
+  ],
+  "findings": [],
+  "pageExceptions": 0,
+  "expectedNetworkErrors": [
+    "Earlier invalid WeChat login attempts while the parent AppID was not available to the signed-in developer account",
+    "Injected 403 response for the switch-kindergarten failure scenario"
+  ],
+  "notes": "Evidence was captured from real WeChat DevTools clicks against the A12 implementation. The success path used a temporary parent session and real GET /common/user/kindergartens plus POST /auth/switch-kindergarten; the failure path used request fault injection. Temporary database/Redis fixtures were removed after capture."
+}

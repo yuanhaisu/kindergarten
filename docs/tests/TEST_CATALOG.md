@@ -1870,4 +1870,7 @@
 | TC-NEW-KGS-0005 | 确认成功后切园 API 换发双 token、更新当前园所角色并 switchTab 回首页 | P0 | Unit / API / E2E | ✅ `parent/tests/http-session.test.mjs`；DevTools 真实 API + 点击 |
 | TC-NEW-KGS-0006 | 切园失败保留当前页，显示服务端错误与「返回我的」，不误跳首页 | P1 | Unit / E2E | ✅ `parent/tests/kindergartens-page.test.mjs`；DevTools 故障注入 + 点击 |
 | TC-NEW-KGS-0007 | 「我的」页脚仅保留「技术支持：养成星球」小字，不显示平台 logo/版本 | P2 | Unit / E2E | ✅ `parent/tests/profile-page.test.mjs`；DevTools DOM/截图 |
+| TC-NEW-KGS-0008 | 切园 API 成功但 switchTab 失败时更新当前园所，明确提示“已切换、返回首页失败”并提供返回首页 | P1 | Unit | ✅ `parent/tests/kindergartens-page.test.mjs` |
+
+> A12 证据包：[`docs/design-evidence/a12-kindergarten-switch/manifest.json`](../design-evidence/a12-kindergarten-switch/manifest.json)（脱敏截图、reviewer、mcp-vision 复核与 SHA-256）；原始未脱敏截图不入库。
 

@@ -6,13 +6,14 @@
   "pages": {
     "parent/30-kindergartens": {
       "source": "parent/src/pages/kindergartens/index.vue",
-      "sha256": "edb502e1f474991d916a458e08beb8d6b867bc9120932b9ca3c41d31748ee304",
-      "depsSha": "db68464b321b84af4fcbf726e2d2fd80a991f943612ed498c393215aeaa3ce39",
+      "sha256": "26ce4da2109f89e6c0b0610e0330d4bef4de5d76001b36007581287025ca91c1",
+      "depsSha": "649bb5dd50515a3576e9eee6b57c312cdc501f079153c887efec96c37556a136",
       "title": "我的园所",
       "tabbar": false,
-      "reviewedAt": "2026-12-10",
-      "codeCommit": "bedd12aa-dirty",
-      "reason": "#314 legacy 多园切园入口收口；真实点击覆盖进入/确认/取消/成功/失败/返回，2026-12-10"
+      "reviewedAt": "2026-12-11",
+      "codeCommit": "32453eeb-dirty",
+      "reason": "#314 A12: switchTab 失败态与可追踪脱敏 DevTools 证据；31-profile 保持 pending",
+      "evidence": "docs/design-evidence/a12-kindergarten-switch/manifest.json"
     },
     "teacher/01-workbench": {
       "source": "teacher/src/pages/index/index.vue",

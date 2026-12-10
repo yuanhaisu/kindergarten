@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 1,
+  "ticket": "A12/#314",
+  "generatedAt": "2026-12-10T16:48:21Z",
+  "capturedAt": "2026-12-10",
+  "reviewedAt": "2026-12-11",
+  "capture": {
+    "surface": "parent",
+    "tool": "WeChat DevTools",
+    "cdpPort": 9222,
+    "automatorPort": 9420,
+    "buildPath": "parent/dist/dev/mp-weixin",
+    "successPath": [
+      "GET /common/user/kindergartens",
+      "POST /auth/switch-kindergarten"
+    ],
+    "failurePath": "Request fault injection for the switch-kindergarten failure scenario",
+    "temporaryFixturesRemoved": true
+  },
+  "reviewer": {
+    "uri": "reviewer.json",
+    "sha256": "c1888a7c6f5563de6ece65fdf1b199a62091b400b7d9c089080cd63a5ce91caa",
+    "verdict": "PASS"
+  },
+  "mcpVision": {
+    "uri": "mcp-vision.json",
+    "sha256": "a13c544abdba69eabc081f0d29a9b946471d47858d7af464f94baac3713e9f3e",
+    "verdict": "PASS"
+  },
+  "interactionEvidence": {
+    "kind": "reviewer attestation",
+    "uri": "reviewer.json",
+    "rawTranscriptRetained": false,
+    "attestedScenarios": [
+      "profile entry and footer",
+      "kindergarten list current state",
+      "native switch confirmation cancel",
+      "switch API success and home navigation",
+      "switch API failure injection and return",
+      "profile switch-child sheet"
+    ]
+  },
+  "redaction": {
+    "method": "Local Pillow rectangular masks; no external image-editing service",
+    "originalsInTrackedBundle": false,
+    "localIgnoredArchive": ".claude/runs/spec-290-implementation/a12-evidence-unredacted",
+    "note": "The archive path above is local-only and intentionally ignored by git. Original SHA-256 values and mask rectangles are recorded below so the tracked redacted artifacts remain auditable."
+  },
+  "artifacts": [
+    {
+      "uri": "kindergartens-default-redacted.png",
+      "sha256": "beb8e3959a0da592c5af974efff76891da468a194703e1e19545e71ef73b3887",
+      "originalSha256": "ab43b23a78485e05e79beeefce97ae5358bb55263e2e17a5fbcabcc94c1a9986",
+      "width": 390,
+      "height": 753,
+      "redactions": [
+        {
+          "reason": "real kindergarten name",
+          "box": [82, 226, 360, 258]
+        }
+      ]
+    },
+    {
+      "uri": "kindergartens-confirm-redacted.png",
+      "sha256": "b2c9ca900807f050a0e39a7a5b8d90517828a8d8ce89b9ea5503baf941509608",
+      "originalSha256": "3d844e2ce0fa7f53bb16b0faa70f27128baaec959d49b3d5dd9f2f1332a0ae4e",
+      "width": 149,
+      "height": 321,
+      "redactions": [
+        {
+          "reason": "real kindergarten name in blurred background",
+          "box": [8, 52, 145, 75]
+        }
+      ]
+    },
+    {
+      "uri": "kindergartens-error-redacted.png",
+      "sha256": "71f385409477905db6355233b0096d48cc13719f38d9e7c6332f8e342349bb01",
+      "originalSha256": "8d39f15f99f2f92e0dc5188caa169306ac75dc590d70bcb1d108d00808f296e5",
+      "width": 390,
+      "height": 753,
+      "redactions": [
+        {
+          "reason": "real kindergarten name",
+          "box": [82, 344, 360, 376]
+        }
+      ]
+    },
+    {
+      "uri": "profile-default-redacted.png",
+      "sha256": "9ec8e6f63b322e506da000d637d6bbe67fa0b9a226ead6e589d4d2116dcbb0d5",
+      "originalSha256": "aff057f6b8c64f76b6a19885d14192d1eb35ad334a12871d10f806e42465f4e1",
+      "width": 390,
+      "height": 844,
+      "redactions": [],
+      "normalization": "RGB PNG re-encode; no mask required"
+    },
+    {
+      "uri": "profile-switch-child-redacted.png",
+      "sha256": "0278dfd04e6663c58b49dffdc0af654f118b4a289d171359ba7277b0e1873b23",
+      "originalSha256": "61148084d91c1bb953725bace149294e00ee9e3c14ff8432488d6d661a0ac981",
+      "width": 390,
+      "height": 844,
+      "redactions": [
+        {
+          "reason": "child-name avatar initial",
+          "box": [16, 638, 64, 692]
+        },
+        {
+          "reason": "child name and class",
+          "box": [72, 638, 135, 692]
+        }
+      ]
+    }
+  ],
+  "sourceHashes": {
+    "parent/src/pages/kindergartens/index.vue": "26ce4da2109f89e6c0b0610e0330d4bef4de5d76001b36007581287025ca91c1",
+    "parent/tests/kindergartens-page.test.mjs": "b7fd8023cbdea24e1e4de033c0a1170e0b462edf35b22ff18f9b6337f8ab53ed",
+    "parent/tests/http-session.test.mjs": "94743cb3d4e3a04a0de41e6f17175fec18c328a2670ae73c75d58db5789a05ec",
+    "docs/tests/TEST_CATALOG.md": "5a70e127f7b9c3b63b6f2f601f37faac7735bd999f44f7f76e51621be485d081"
+  },
+  "limitations": [
+    "No raw automator transcript was retained; reviewer.json is the interaction attestation.",
+    "The switchTab-failure state added in this follow-up is covered by the unit regression in parent/tests/kindergartens-page.test.mjs, not by these DevTools screenshots."
+  ]
+}
