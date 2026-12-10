@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "353c1e5392ccc0dac55927527cdeaf057876b7abbe884b1361ad6b023e629660",
+  "supportHash": "baae8384c6c917d029e850987ea230c49dabdfbf26af6385589693b680afe298",
   "supportReviewedAt": "2026-12-11",
-  "supportReason": "#321 A19 runtime evidence pending (#325/#326)",
+  "supportReason": "#321 A19 定时器上限与授徽章 active-only 修复；无视觉变更，运行时证据仍待 #325/#326",
   "pages": {
     "parent/30-kindergartens": {
       "source": "parent/src/pages/kindergartens/index.vue",
@@ -17,13 +17,13 @@
     "teacher/01-workbench": {
       "source": "teacher/src/pages/index/index.vue",
       "sha256": "56eaa2bc0f54d79e30ec5259b0a8fe9a2e63ac653fc729ded2e0f10dd8f793d6",
-      "depsSha": "91b52134bdad67c0892ac65f6afa82bd36e14a5b7c08fa2da5b5e89a59d25db2",
+      "depsSha": "3a94faefb8e98733ccc321908892c93598de65d339668324a22f1240a5c5b2b1",
       "title": "老师工作台",
       "tabbar": true,
       "status": "pending",
       "reviewedAt": null,
       "codeCommit": "31ce7191",
-      "reason": "#321 A19 runtime evidence pending (#325/#326)"
+      "reason": "#321 A19 定时器上限与授徽章 active-only 修复；无视觉变更，运行时证据仍待 #325/#326"
     },
     "teacher/02-login": {
       "source": "teacher/src/pages/auth/login.vue",
@@ -47,35 +47,35 @@
     "teacher/04-growth-index": {
       "source": "teacher/src/pages/growth/index.vue",
       "sha256": "012c10047592d0370ba45018c61fd2436d56139c258951c2e5e46cb7f5ec82a6",
-      "depsSha": "33b66983eab0eade00ba4c02f3b28d4b595ab64f31dab44bb1f003b15f0da6af",
+      "depsSha": "d70174f3c033cd16c8559577658399389fb509709c65bc22fa0d1c825cb954ef",
       "title": "成长记录",
       "tabbar": false,
       "status": "pending",
       "reviewedAt": null,
-      "codeCommit": "31ce7191-dirty",
-      "reason": "#321 A19 runtime evidence pending (#325/#326)"
+      "codeCommit": "348d913d",
+      "reason": "#321 A19 定时器上限与授徽章 active-only 修复；无视觉变更，运行时证据仍待 #325/#326"
     },
     "teacher/05-growth-create": {
       "source": "teacher/src/pages/growth/create.vue",
-      "sha256": "ab8ff16f7a5e95a3bcec8a1a94dde1e351fd0a8fe7d54470decef3241989e4bf",
-      "depsSha": "a951c9eaab706382c493affad2f5ad097eb383cf4e79e7666a26853a89a8dffc",
+      "sha256": "bfa11dbb26dcd86786251d9b2a9bfbc04231d40fdfeaafc5e42fed8d9a688950",
+      "depsSha": "b65942c668e758c405fd2f560c89ad1cdab8ac532786655981bb8522a1c62f19",
       "title": "添加成长记录",
       "tabbar": false,
       "status": "pending",
       "reviewedAt": null,
-      "codeCommit": "31ce7191-dirty",
-      "reason": "#321 A19 runtime evidence pending (#325/#326)"
+      "codeCommit": "348d913d-dirty",
+      "reason": "#321 A19 定时器上限与授徽章 active-only 修复；无视觉变更，运行时证据仍待 #325/#326"
     },
     "teacher/06-growth-detail": {
       "source": "teacher/src/pages/growth/detail.vue",
-      "sha256": "a48442580626f507c5f76f4cb98d815d59fac0ab2d4bbcc7c628f883cc5115f1",
-      "depsSha": "58427c2171d11f3a40438541a4f56d18f7b3d1d389815d988907f82c7ea035f9",
+      "sha256": "7d71be4e0027368c31a82ecb722560baf94adf21b71d66665ca8dd2f02a7faaa",
+      "depsSha": "ff3f8a17ef968c4fa11d073381eccf73ba348fb52c01bfe9921e3d6ce5e81514",
       "title": "成长记录详情",
       "tabbar": false,
       "status": "pending",
       "reviewedAt": null,
-      "codeCommit": "31ce7191-dirty",
-      "reason": "#321 A19 runtime evidence pending (#325/#326)"
+      "codeCommit": "348d913d-dirty",
+      "reason": "#321 A19 定时器上限与授徽章 active-only 修复；无视觉变更，运行时证据仍待 #325/#326"
     },
     "teacher/07-pickup-index": {
       "source": "teacher/src/pages/pickup/index.vue",
@@ -174,24 +174,24 @@
     "teacher/16-album-index": {
       "source": "teacher/src/pages/album/index.vue",
       "sha256": "949593493215ebeb1391e36e9aad33f2a82a77888b34e0c8111fe34dda069dcd",
-      "depsSha": "f75c73a29c03efb1d8d601764ceabd4f2d7271ce30011ced12f94ec3564b4385",
+      "depsSha": "a320cc471b8c71b8d0817fef9053fa6bbc9d73aa3a94a5740bae334dc24968ac",
       "title": "班级相册",
       "tabbar": false,
       "status": "pending",
       "reviewedAt": null,
-      "codeCommit": "31ce7191-dirty",
-      "reason": "#321 A19 runtime evidence pending (#325/#326)"
+      "codeCommit": "348d913d",
+      "reason": "#321 A19 定时器上限与授徽章 active-only 修复；无视觉变更，运行时证据仍待 #325/#326"
     },
     "teacher/17-more-index": {
       "source": "teacher/src/pages/more/index.vue",
       "sha256": "5c15eea7d2ec162b10216948b4be343010db7e499652d6f021127fa4eae50e73",
-      "depsSha": "2a0f69296bce00380b58a9f6683627cd3a10fd95728ff692ebe8dc825a51cde2",
+      "depsSha": "65902ab97c3a85cf69c170df8a4acc1949b7ee6d806782d0248fe254665c5161",
       "title": "更多功能",
       "tabbar": false,
       "status": "pending",
       "reviewedAt": null,
       "codeCommit": "42a457cb",
-      "reason": "#321 A19 runtime evidence pending (#325/#326)"
+      "reason": "#321 A19 定时器上限与授徽章 active-only 修复；无视觉变更，运行时证据仍待 #325/#326"
     },
     "teacher/18-messages-index": {
       "source": "teacher/src/pages/messages/index.vue",

@@ -181,3 +181,76 @@ test("TC-NEW-ENT-0030 teacher growth write pages keep real-time handlers guarded
     assert.match(detail, new RegExp(`function\\s+${handler}\\b`), handler)
   }
 })
+
+for (const [page, file, invoke] of [
+  ["create", "../src/pages/growth/create.vue", "grantAfterPublish"],
+  ["detail", "../src/pages/growth/detail.vue", "doGrant"]
+]) {
+  test(`TC-NEW-ENT-0032 teacher growth ${page} 授徽章入口与调用仅 active 放行`, async () => {
+    for (const state of ["grace", "expired", "unpurchased", "active"]) {
+      const calls = []
+      const boundaryCallback = { value: null }
+      const stateRef = { value: state }
+      const grantCalls = []
+      const noopAsync = async () => ({ data: {} })
+      let loadHandler
+      let unloadHandler
+      const bindings = {
+        ...vueBindings,
+        ...time,
+        ...entitlementBindings(stateRef, calls, boundaryCallback),
+        ensureLogin: async () => calls.push(["login"]),
+        createTeacherGrowthLog: noopAsync,
+        fetchTeacherGrowthLog: noopAsync,
+        updateTeacherGrowthLog: noopAsync,
+        uploadGrowthMedia: noopAsync,
+        fetchPresentStudents: noopAsync,
+        fetchTeacherGrowthComments: noopAsync,
+        createTeacherGrowthComment: noopAsync,
+        fetchGrowthTaggingStatus: noopAsync,
+        reviewMediaSuggestion: noopAsync,
+        confirmHighSuggestions: noopAsync,
+        applyClassRoster: noopAsync,
+        likeTeacherGrowthComment: noopAsync,
+        unlikeTeacherGrowthComment: noopAsync,
+        fetchTeacherClassStudents: async () => ({ data: { list: [] } }),
+        fetchTeacherClassInfo: noopAsync,
+        fetchDict: async () => ({ data: { items: [] } }),
+        fetchTeacherAchievements: async () => ({ data: { list: [{ id: 1, name: "成长徽章" }] } }),
+        grantAchievement: async (...args) => { grantCalls.push(args) },
+        relationLabel: (value) => value || "家长",
+        pickImages: async () => [],
+        createMediaErrorHandler: (reload) => reload,
+        PageShell: { render() { return vue.h("main", this.$slots.default?.()) } },
+        onLoad(handler) { loadHandler = handler },
+        onShow() {},
+        onUnload(handler) { unloadHandler = handler },
+        uni: uniStub(calls, [], [])
+      }
+      const { api, source } = loadPage(file, `teacher-growth-${page}-grant-${state}`, bindings)
+
+      if (page === "create") {
+        await loadHandler({})
+        await flush()
+      } else {
+        boundaryCallback.value()
+      }
+      stateRef.value = state
+      boundaryCallback.value()
+
+      assert.equal(api.canGrant.value, state === "active", `${page} ${state} 授徽章可用状态`)
+      api.grant.value.achievement_id = 1
+      api.grant.value.student_ids = [11]
+      await api[invoke](page === "create" ? 99 : undefined)
+      assert.equal(grantCalls.length, state === "active" ? 1 : 0, `${page} ${state} 授徽章调用次数`)
+
+      if (page === "create") {
+        assert.match(source, /v-if="!isEdit && canGrant && achievements.length"/)
+      } else {
+        assert.match(source, /v-if="canGrant && achievements.length"/)
+        assert.match(source, /v-if="grantOpen && canGrant"/)
+      }
+      unloadHandler()
+    }
+  })
+}

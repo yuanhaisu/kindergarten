@@ -1,5 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 
 import {
   canWriteModuleAccess,
@@ -79,3 +80,78 @@ test("TC-NEW-ENT-0029 可见页面按最近 expiry/grace 边界调度刷新", ()
   assert.equal(nextModuleBoundaryDelay(data, "growth", Date.parse(GRACE_UNTIL)), null)
   assert.equal(nextModuleBoundaryDelay(data, "album", NOW), null)
 })
+
+function loadBoundaryWatcher(data, initialNow) {
+  const source = readFileSync(new URL("../src/utils/entitlements.js", import.meta.url), "utf8")
+  const start = source.indexOf("export function watchModuleBoundary")
+  const end = source.indexOf("\nexport function entitlementExpiresAt", start)
+  assert.ok(start >= 0 && end > start)
+  const watcherSource = source.slice(start, end).replace("export function", "function")
+  const maxDelaySource = source.match(/const MAX_TIMER_DELAY_MS = ([^\n]+)/)?.[1]
+  assert.ok(maxDelaySource, "watchModuleBoundary 必须声明安全定时器上限")
+  const maxTimerDelay = new Function(`return (${maxDelaySource})`)()
+  let now = initialNow
+  let nextTimerId = 1
+  const timers = []
+  const setTimeoutStub = (callback, delay) => {
+    const id = nextTimerId++
+    timers.push({ id, callback, delay })
+    return id
+  }
+  const clearTimeoutStub = (id) => {
+    const index = timers.findIndex(timer => timer.id === id)
+    if (index >= 0) timers.splice(index, 1)
+  }
+  const factory = new Function(
+    "readCache",
+    "nextModuleBoundaryDelay",
+    "setTimeout",
+    "clearTimeout",
+    "MAX_TIMER_DELAY_MS",
+    `${watcherSource}\nreturn watchModuleBoundary`
+  )
+  const watch = factory(
+    () => data,
+    (_data, code) => nextModuleBoundaryDelay(data, code, now),
+    setTimeoutStub,
+    clearTimeoutStub,
+    maxTimerDelay
+  )
+  return {
+    watch,
+    timers,
+    advance(ms) { now += ms },
+    now() { return now }
+  }
+}
+
+for (const [label, days] of [["30 天试用", 30], ["半年订阅", 183]]) {
+  test(`TC-NEW-ENT-0031 parent 长间隔到期不溢出为 1ms 忙循环（${label}）`, () => {
+    const expiresAt = NOW + days * 24 * 60 * 60 * 1000
+    const graceUntil = expiresAt + 15 * 24 * 60 * 60 * 1000
+    const data = {
+      modules: ["base", "growth"],
+      module_states: {
+        growth: { state: "active", expires_at: new Date(expiresAt).toISOString(), grace_until: new Date(graceUntil).toISOString(), read_only: false }
+      }
+    }
+    const clock = loadBoundaryWatcher(data, NOW)
+    let changes = 0
+    const handle = clock.watch("growth", () => { changes += 1 })
+
+    for (let fired = 0; clock.timers.length; fired += 1) {
+      assert.ok(fired < 20, "长间隔只能按安全上限少量排程，不能形成忙循环")
+      const timer = clock.timers.shift()
+      assert.ok(timer.delay <= 2 ** 31 - 1, `setTimeout 延迟 ${timer.delay}ms 超出安全上限`)
+      assert.ok(timer.delay >= 50, `setTimeout 延迟 ${timer.delay}ms 过小，可能形成忙循环`)
+      clock.advance(timer.delay)
+      timer.callback()
+    }
+
+    const dayMs = 24 * 60 * 60 * 1000
+    const expectedWakeups = Math.ceil(days * dayMs / (2 ** 31 - 1)) + 1
+    assert.equal(changes, expectedWakeups, "长间隔按安全上限分段唤醒，并在 expiry 与 grace 结束各刷新")
+    assert.equal(clock.now(), graceUntil)
+    handle.stop()
+  })
+}

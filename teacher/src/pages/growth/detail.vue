@@ -43,6 +43,8 @@ const canWrite = computed(() => {
   return canWriteModule("growth")
 })
 const readOnly = computed(() => moduleState.value === "expired")
+// 徽章会形成永久见证关联，服务端只允许 active；grace 仅用于普通成长读写。
+const canGrant = computed(() => moduleState.value === "active")
 const boundaryWatch = watchModuleBoundary("growth", () => {
   entVersion.value += 1
 })
@@ -339,7 +341,7 @@ function toggleGrantStudent(id) {
 }
 
 async function doGrant() {
-  if (!canWriteModule("growth")) return
+  if (!canGrant.value) return
   const current = grant.value
   if (!current.achievement_id) {
     uni.showToast({ title: "请先选一枚徽章", icon: "none" })
@@ -793,7 +795,7 @@ onShow(() => {
               <view v-if="canWrite" class="action-btn" @click="goEdit">编辑</view>
               <view class="action-btn" @click="handleShare">分享</view>
               <view
-                v-if="canWrite && achievements.length"
+                v-if="canGrant && achievements.length"
                 class="action-btn award-trigger"
                 @click="grantOpen = !grantOpen"
               >{{ grantOpen ? "收起" : "授徽章" }}</view>
@@ -802,7 +804,7 @@ onShow(() => {
         </view>
 
         <!-- 授徽章面板 -->
-        <view v-if="grantOpen && canWrite" class="award-panel">
+        <view v-if="grantOpen && canGrant" class="award-panel">
           <view class="award-head">
             <view class="award-head-copy">
               <text class="award-title">授徽章</text>

@@ -12,6 +12,8 @@ import { EXPIRY_WARNING_DAYS, expiryHintText as baseExpiryHintText } from "./exp
 
 // 缓存不是永久真相：园所续费/延长后必须在有限时间内反映到 30 天到期提示。
 const CACHE_TTL_MS = 10 * 60 * 1000
+// 浏览器/小程序把超过 2^31-1ms 的定时器延迟回绕为 1ms；长订阅必须分段排程。
+const MAX_TIMER_DELAY_MS = 2 ** 31 - 1
 
 // ADR-0018 #1：存量园所在到期前 30 天开始提示转付费。
 export { EXPIRY_WARNING_DAYS }
@@ -84,7 +86,7 @@ export function watchModuleBoundary(code, onChange) {
     timer = setTimeout(() => {
       onChange()
       schedule()
-    }, Math.max(50, delay))
+    }, Math.min(MAX_TIMER_DELAY_MS, Math.max(50, delay)))
   }
   schedule()
   return {

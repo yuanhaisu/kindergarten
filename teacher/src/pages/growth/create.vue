@@ -29,6 +29,8 @@ const entitlementReady = ref(false)
 const moduleState = ref("active")
 const readOnly = computed(() => moduleState.value === "expired")
 const unavailable = computed(() => moduleState.value === "unpurchased")
+// 徽章会形成永久见证关联，服务端只允许 active；grace 仅用于普通成长读写。
+const canGrant = computed(() => moduleState.value === "active")
 const boundaryWatch = watchModuleBoundary("growth", () => {
   moduleState.value = getModuleAccess("growth").state
 })
@@ -466,6 +468,7 @@ async function loadAchievements() {
 }
 
 async function grantAfterPublish(logId) {
+  if (!canGrant.value) return
   const current = grant.value
   if (!current.achievement_id) return
   const target = current.student_ids.length ? current.student_ids : form.value.student_ids
@@ -985,7 +988,7 @@ async function pickWholeClass() {
       </view>
 
       <!-- 授予徽章（编辑态隐藏） -->
-      <view v-if="!isEdit && achievements.length" class="card">
+      <view v-if="!isEdit && canGrant && achievements.length" class="card">
         <view class="card-head">
           <text class="card-title">授予徽章</text>
           <text class="card-note">可选</text>
