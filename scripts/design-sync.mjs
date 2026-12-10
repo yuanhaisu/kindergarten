@@ -16,6 +16,7 @@
  *   node scripts/design-sync.mjs check                fail when tokens / manifest / lock / gallery drift
  *   node scripts/design-sync.mjs check --quick        warn only, for the pre-commit hook
  *   node scripts/design-sync.mjs accept <slug>        mark one page reviewed
+ *   node scripts/design-sync.mjs reopen <slug>        mark changed pages honestly pending with current baselines
  *   node scripts/design-sync.mjs accept --shared      acknowledge shared-ui changes only
  *   node scripts/design-sync.mjs accept --all         bulk-accept, only when no page content changed
  *
@@ -354,16 +355,45 @@ function lockEntry(entry, reason) {
     depsSha: depsSha(entry),
     title: entry.title,
     tabbar: entry.tabbar,
+    status: 'accepted',
     reviewedAt: TODAY,
     codeCommit: commit ? (isDirty(entry.path) ? `${commit}-dirty` : commit) : '',
     reason,
   };
 }
 
+function pendingLockEntry(entry, reason) {
+  const commit = sourceCommit(entry.path);
+  return {
+    source: entry.path,
+    sha256: sha256File(path.join(repoRoot, entry.path)),
+    depsSha: depsSha(entry),
+    title: entry.title,
+    tabbar: entry.tabbar,
+    status: 'pending',
+    reviewedAt: null,
+    codeCommit: commit ? (isDirty(entry.path) ? `${commit}-dirty` : commit) : '',
+    reason,
+  };
+}
+
+function reopenLockEntries(lock, entries, targets, reason) {
+  if (!reason.trim()) throw new Error('reopen 需要 --reason');
+  if (reason.length > 200) throw new Error('--reason 最多 200 字');
+  const selected = entries.filter((entry) => targets.includes(lockKey(entry)) || targets.includes(entry.slug));
+  const unknown = targets.filter((target) => !selected.some((entry) => target === lockKey(entry) || target === entry.slug));
+  if (unknown.length) throw new Error(`未知 reopen 目标: ${unknown.join('、')}`);
+  if (!selected.length) throw new Error('用法: design:reopen -- <surface>/<slug> --reason "..."');
+  for (const entry of selected) lock.pages[lockKey(entry)] = pendingLockEntry(entry, reason);
+  return selected;
+}
+
 function staleReasons(entry, saved) {
   if (!saved) return ['未登记'];
   const reasons = [];
-  if (!saved.reviewedAt) reasons.push('新页面未复核');
+  if (saved.status === 'pending') {
+    if (!saved.reason) reasons.push('缺少 pending 原因');
+  } else if (!saved.reviewedAt) reasons.push('新页面未复核');
   if (saved.source !== entry.path) reasons.push(`source 从 ${saved.source} 变为 ${entry.path}`);
   if (saved.sha256 !== sha256File(path.join(repoRoot, entry.path))) reasons.push('页面源码变了');
   if (saved.depsSha === undefined) reasons.push('依赖指纹未登记');
@@ -717,6 +747,24 @@ function commandAccept() {
   }
 }
 
+function commandReopen() {
+  const entries = buildManifest();
+  const lock = loadLock();
+  const reason = REASON.trim();
+  let targets;
+  try {
+    targets = reopenLockEntries(lock, entries, positional, reason);
+  } catch (error) {
+    fail(error.message);
+  }
+  lock.supportHash = supportHash().hash;
+  lock.supportReviewedAt = TODAY;
+  lock.supportReason = reason;
+  writeLock(lock);
+  console.log(`[design-sync] 已将 ${targets.length} 页标记为 pending，理由：${reason}`);
+  for (const entry of targets) console.log(`  - ${lockKey(entry)}`);
+}
+
 function main() {
   switch (command) {
     case 'sync':
@@ -728,12 +776,15 @@ function main() {
     case 'accept':
       commandAccept();
       break;
+    case 'reopen':
+      commandReopen();
+      break;
     case '--help':
     case 'help':
-      console.log('用法: node scripts/design-sync.mjs <sync|check|accept> [--quick|--all|--force|--shared] [--reason "..."] [slug]');
+      console.log('用法: node scripts/design-sync.mjs <sync|check|accept|reopen> [--quick|--all|--force|--shared] [--reason "..."] [slug]');
       break;
     default:
-      fail(`未知命令: ${command}\n用法: node scripts/design-sync.mjs <sync|check|accept> [--reason "..."]`, 2);
+      fail(`未知命令: ${command}\n用法: node scripts/design-sync.mjs <sync|check|accept|reopen> [--reason "..."]`, 2);
   }
 }
 
@@ -752,6 +803,8 @@ export {
   prototypeTitle,
   codeTabbarRoutes,
   staleReasons,
+  pendingLockEntry,
+  reopenLockEntries,
   loadLock,
   loadPreviewLock,
   prototypeAssetsSha,

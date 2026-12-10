@@ -481,10 +481,59 @@ function commandAccept(entries, options) {
   console.log(`[teacher-dna] 已登记 ${targets.length} 个设计面；理由：${reason}`);
 }
 
+function reopenTargets(lock, entries, targets, reason) {
+  if (!reason.trim()) throw new Error('reopen 需要 --reason');
+  if (reason.length > 200) throw new Error('--reason 最多 200 字');
+  if (!targets.length) throw new Error('用法: design:teacher-dna:reopen -- <design-face> --reason "..."');
+  const selected = [];
+  for (const target of targets) {
+    const v1 = entries.v1[target];
+    const baseline = entries.baseline[target];
+    const entry = v1 || baseline;
+    if (!entry) throw new Error(`未知或不可 reopen 的老师设计面: ${target}（NO_DNA 不计 DNA）`);
+    const group = v1 ? 'v1' : 'baseline';
+    const current = {
+      codeSha256: sha256File(resolveRepoSource(entry.source)),
+      depsSha: depsSha({ surface: 'teacher', path: entry.source }),
+      supportSha256: supportFingerprint(),
+      sharedSha256: sharedFingerprint(repoRoot, 'teacher'),
+      tokenSha256: tokenFingerprint(repoRoot, 'teacher'),
+    };
+    lock[group][target] = {
+      ...lock[group][target],
+      ...entry,
+      status: v1 ? 'pending' : 'functional-pending',
+      ...current,
+      reviewedAt: null,
+      reason,
+    };
+    delete lock[group][target].evidence;
+    selected.push({ target, group, entry });
+  }
+  return selected;
+}
+
+function commandReopen(entries, targets, reason) {
+  const lock = loadLock();
+  if (!lock) fail('缺少 teacher-dna.lock.json → 先运行 design:teacher-dna:sync');
+  let selected;
+  try {
+    selected = reopenTargets(lock, entries, targets, reason);
+  } catch (error) {
+    fail(error.message);
+  }
+  lock.support = { sha256: supportFingerprint() };
+  lock.shared = { sha256: sharedFingerprint(repoRoot, 'teacher') };
+  lock.token = { sha256: tokenFingerprint(repoRoot, 'teacher') };
+  writeJson(lockFile, lock);
+  console.log(`[teacher-dna] 已将 ${selected.length} 个设计面标记为 pending，理由：${reason}`);
+  for (const item of selected) console.log(`  - ${item.target} (${item.group})`);
+}
+
 async function main() {
   const argv = process.argv.slice(2);
   const command = argv[0] || 'check';
-  if (!['sync', 'check', 'accept'].includes(command)) fail(`未知命令: ${command}`, 2);
+  if (!['sync', 'check', 'accept', 'reopen'].includes(command)) fail(`未知命令: ${command}`, 2);
   const valueFlag = (name) => {
     const index = argv.indexOf(name);
     return index >= 0 ? String(argv[index + 1] || '').trim() : '';
@@ -501,6 +550,7 @@ async function main() {
     }
     if (!argv[index].startsWith('--')) targets.push(argv[index]);
   }
+  if (command === 'reopen') return commandReopen(entries, targets, valueFlag('--reason'));
   commandAccept(entries, {
     reason: valueFlag('--reason'),
     evidenceFile: valueFlag('--evidence'),
@@ -513,4 +563,4 @@ async function main() {
 const invokedDirectly = process.argv[1] && path.resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase();
 if (invokedDirectly) main().catch((error) => fail(error.message, 2));
 
-export { inventory, inventoryFile, contractFile, lockFile, checkpointFile, designSha, supportFingerprint };
+export { inventory, inventoryFile, contractFile, lockFile, checkpointFile, designSha, supportFingerprint, reopenTargets };

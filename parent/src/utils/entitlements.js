@@ -5,7 +5,8 @@ import {
   entitlementCacheEpoch,
   moduleAccess as accessAt,
   hasModuleAccess,
-  canWriteModuleAccess
+  canWriteModuleAccess,
+  nextModuleBoundaryDelay
 } from "./entitlement-cache.mjs"
 import { EXPIRY_WARNING_DAYS, expiryHintText as baseExpiryHintText } from "./expiry-hint.mjs"
 
@@ -70,6 +71,32 @@ export function hasModule(code) {
 
 export function canWriteModule(code, now = Date.now()) {
   return canWriteModuleAccess(readCache(), code, now)
+}
+
+// 页面常驻时按最近状态边界唤醒，避免 canWrite/readOnly 一直缓存到下一次请求。
+export function watchModuleBoundary(code, onChange) {
+  let timer = null
+  let stopped = false
+  const schedule = () => {
+    if (stopped) return
+    const delay = nextModuleBoundaryDelay(readCache(), code)
+    if (delay === null) return
+    timer = setTimeout(() => {
+      onChange()
+      schedule()
+    }, Math.max(50, delay))
+  }
+  schedule()
+  return {
+    restart() {
+      if (timer) clearTimeout(timer)
+      schedule()
+    },
+    stop() {
+      stopped = true
+      if (timer) clearTimeout(timer)
+    }
+  }
 }
 
 export function entitlementExpiresAt() {

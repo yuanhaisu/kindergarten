@@ -4,7 +4,8 @@ import assert from "node:assert/strict"
 import {
   canWriteModuleAccess,
   hasModuleAccess,
-  moduleAccess
+  moduleAccess,
+  nextModuleBoundaryDelay
 } from "../src/utils/entitlement-cache.mjs"
 
 const NOW = Date.parse("2026-12-10T12:00:00Z")
@@ -69,4 +70,12 @@ test("TC-NEW-ENT-0028 旧契约按 modules 兼容，不误锁历史", () => {
 test("TC-NEW-ENT-0028 缓存缺失时保持旧口径，由服务端最终强校验", () => {
   assert.equal(hasModuleAccess(null, "growth", NOW), true)
   assert.equal(canWriteModuleAccess(null, "growth", NOW), true)
+})
+
+test("TC-NEW-ENT-0029 可见页面按最近 expiry/grace 边界调度刷新", () => {
+  const data = entitlementData()
+  assert.equal(nextModuleBoundaryDelay(data, "growth", NOW - 60_000), 60_000)
+  assert.equal(nextModuleBoundaryDelay(data, "growth", NOW), Date.parse(GRACE_UNTIL) - NOW)
+  assert.equal(nextModuleBoundaryDelay(data, "growth", Date.parse(GRACE_UNTIL)), null)
+  assert.equal(nextModuleBoundaryDelay(data, "album", NOW), null)
 })

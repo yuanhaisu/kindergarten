@@ -1,10 +1,10 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onShow, onPullDownRefresh } from "@dcloudio/uni-app"
+import { onShow, onPullDownRefresh, onUnload } from "@dcloudio/uni-app"
 import { fetchTeacherGrowthLogs } from "@/api/teacher-growth"
 import { fetchTeacherClassInfo } from "@/api/teacher-class"
 import { ensureLogin } from "@/utils/login"
-import { canWriteModule, getModuleAccess, hasModule, loadEntitlements } from "@/utils/entitlements"
+import { canWriteModule, getModuleAccess, hasModule, loadEntitlements, watchModuleBoundary } from "@/utils/entitlements"
 import { formatCardTime, formatHeadlineDate, formatMonthLabel, monthKeyOf, todayKey } from "@/utils/time"
 import PageShell from "@/components/PageShell.vue"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
@@ -98,6 +98,9 @@ const canWrite = computed(() => {
   return canWriteModule("growth")
 })
 const readOnly = computed(() => moduleState.value === "expired")
+const boundaryWatch = watchModuleBoundary("growth", () => {
+  entVersion.value += 1
+})
 const viewState = computed(() => {
   if (unavailable.value) return "unavailable"
   if (isInitialLoading.value) return "loading"
@@ -180,6 +183,7 @@ async function loadLogs() {
     await ensureLogin()
     await loadEntitlements(true).finally(() => {
       entVersion.value += 1
+      boundaryWatch.restart()
     })
     if (!hasModule("growth")) {
       unavailable.value = true
@@ -259,6 +263,7 @@ function runEmptyAction() {
 // 必须用 onShow：create 页 navigateBack 回来后 onLoad 不再触发，刚发布的记录不会出现。
 onShow(loadLogs)
 onPullDownRefresh(loadLogs)
+onUnload(() => boundaryWatch.stop())
 </script>
 
 <template>

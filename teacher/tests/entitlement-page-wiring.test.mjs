@@ -1,0 +1,183 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { compileScript, parse } from "@vue/compiler-sfc"
+import * as vue from "vue"
+
+import * as time from "../src/utils/time.js"
+import * as albums from "../src/utils/albums.js"
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const vueBindings = Object.fromEntries(
+  Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
+)
+const flush = () => new Promise((resolve) => setImmediate(resolve))
+
+function loadPage(relative, id, bindings) {
+  const filename = join(HERE, relative)
+  const source = readFileSync(filename, "utf8")
+  const { descriptor } = parse(source, { filename })
+  const compiled = compileScript(descriptor, { id })
+  const script = compiled.content
+    .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+    .replace("export default", "return")
+  const component = new Function(...Object.keys(bindings), script)(...Object.values(bindings))
+  return { source, api: component.setup({}, { expose() {} }) }
+}
+
+function entitlementBindings(state, calls, boundaryCallback) {
+  return {
+    loadEntitlements: async (force) => {
+      calls.push(["entitlements", force])
+      return { modules: ["base", "growth", "album"] }
+    },
+    hasModule: (code) => code !== "growth_report",
+    getModuleAccess: () => ({ state: state.value, read_only: state.value === "expired" }),
+    canWriteModule: () => state.value === "active" || state.value === "grace",
+    watchModuleBoundary: (_code, callback) => {
+      boundaryCallback.value = callback
+      return {
+        restart() { calls.push(["boundary-restart"]) },
+        stop() { calls.push(["boundary-stop"]) }
+      }
+    }
+  }
+}
+
+function uniStub(calls, navigations, toasts) {
+  return {
+    navigateTo(options) { navigations.push(options) },
+    showToast(options) { toasts.push(options) },
+    showModal(options) { options?.success?.({ confirm: false }) },
+    stopPullDownRefresh() { calls.push(["stopPullDownRefresh"]) },
+    setNavigationBarTitle() {}
+  }
+}
+
+test("TC-NEW-ENT-0030 teacher growth index wires force refresh, boundary wakeup and renewal recovery", async () => {
+  const calls = []
+  const navigations = []
+  const toasts = []
+  const state = { value: "active" }
+  const boundaryCallback = { value: null }
+  let showHandler
+  let unloadHandler
+  const bindings = {
+    ...vueBindings,
+    ...time,
+    ...entitlementBindings(state, calls, boundaryCallback),
+    ensureLogin: async () => calls.push(["login"]),
+    fetchTeacherGrowthLogs: async () => ({ data: { list: [] } }),
+    fetchTeacherClassInfo: async () => ({ data: { name: "小一班" } }),
+    createMediaErrorHandler: (reload) => reload,
+    PageShell: { render() { return vue.h("main", this.$slots.default?.()) } },
+    onShow(handler) { showHandler = handler },
+    onPullDownRefresh() {},
+    onUnload(handler) { unloadHandler = handler },
+    uni: uniStub(calls, navigations, toasts)
+  }
+  const { api } = loadPage("../src/pages/growth/index.vue", "teacher-growth-index-entitlement", bindings)
+
+  showHandler()
+  await flush()
+  assert.equal(calls.filter(([name]) => name === "entitlements").at(-1)[1], true)
+  assert.ok(calls.some(([name]) => name === "boundary-restart"))
+  assert.equal(api.canWrite.value, true)
+
+  state.value = "expired"
+  boundaryCallback.value()
+  assert.equal(api.readOnly.value, true)
+  assert.equal(api.canWrite.value, false)
+  api.goCreate()
+  assert.equal(navigations.length, 0)
+
+  state.value = "active"
+  showHandler()
+  await flush()
+  assert.equal(api.readOnly.value, false)
+  api.goCreate()
+  assert.deepEqual(navigations, [{ url: "/pages/growth/create" }])
+
+  unloadHandler()
+  assert.ok(calls.some(([name]) => name === "boundary-stop"))
+})
+
+test("TC-NEW-ENT-0030 teacher album wires onShow refresh, boundary wakeup and write guards", async () => {
+  const calls = []
+  const navigations = []
+  const toasts = []
+  const state = { value: "active" }
+  const boundaryCallback = { value: null }
+  let showHandler
+  let unloadHandler
+  const noopAsync = async () => ({ data: {} })
+  const bindings = {
+    ...vueBindings,
+    ...time,
+    ...albums,
+    ...entitlementBindings(state, calls, boundaryCallback),
+    ensureLogin: async () => calls.push(["login"]),
+    fetchTeacherAlbumStats: noopAsync,
+    fetchTeacherAlbums: noopAsync,
+    fetchTeacherAlbum: noopAsync,
+    fetchTeacherClassStudents: async () => ({ data: { list: [] } }),
+    createTeacherAlbum: noopAsync,
+    deleteTeacherAlbum: noopAsync,
+    publishTeacherAlbum: noopAsync,
+    unpublishTeacherAlbum: noopAsync,
+    updateTeacherAlbum: noopAsync,
+    uploadAlbumPhoto: noopAsync,
+    pickImages: async () => [],
+    createMediaErrorHandler: (reload) => reload,
+    PageShell: { render() { return vue.h("main", this.$slots.default?.()) } },
+    onLoad() {},
+    onShow(handler) { showHandler = handler },
+    onUnload(handler) { unloadHandler = handler },
+    uni: uniStub(calls, navigations, toasts)
+  }
+  const { api, source } = loadPage("../src/pages/album/index.vue", "teacher-album-entitlement", bindings)
+
+  showHandler()
+  await flush()
+  assert.equal(calls.filter(([name]) => name === "entitlements").at(-1)[1], true)
+  assert.equal(api.canWrite.value, true)
+  api.openUpload()
+  assert.equal(api.uploadOpen.value, true)
+  api.closeUpload()
+
+  state.value = "expired"
+  boundaryCallback.value()
+  assert.equal(api.canWrite.value, false)
+  api.openUpload()
+  assert.equal(api.uploadOpen.value, false)
+  assert.match(toasts.at(-1).title, /已到期/)
+
+  state.value = "active"
+  showHandler()
+  await flush()
+  api.openUpload()
+  assert.equal(api.uploadOpen.value, true)
+
+  for (const handler of ["runViewerAction", "onViewerEdit", "openUpload", "pickPhotos", "retryPhoto", "submitForm"]) {
+    assert.match(source, new RegExp(`function\\s+${handler}\\b`), handler)
+  }
+  assert.match(source, /loadEntitlements\(true\)/)
+  assert.match(source, /if \(!canWriteModule\("album"\)/)
+  unloadHandler()
+  assert.ok(calls.some(([name]) => name === "boundary-stop"))
+})
+
+test("TC-NEW-ENT-0030 teacher growth write pages keep real-time handlers guarded", () => {
+  const create = readFileSync(join(HERE, "../src/pages/growth/create.vue"), "utf8")
+  const detail = readFileSync(join(HERE, "../src/pages/growth/detail.vue"), "utf8")
+  assert.match(create, /loadEntitlements\(true\)/)
+  assert.match(create, /watchModuleBoundary\("growth"/)
+  assert.match(create, /if \(!canWriteModule\("growth"\)/)
+  assert.match(detail, /loadEntitlements\(true\)/)
+  assert.match(detail, /watchModuleBoundary\("growth"/)
+  for (const handler of ["submitComment", "toggleCommentLike", "goEdit", "confirmAllHigh", "reviewSuggestion", "applyRoster", "doGrant"]) {
+    assert.match(detail, new RegExp(`function\\s+${handler}\\b`), handler)
+  }
+})

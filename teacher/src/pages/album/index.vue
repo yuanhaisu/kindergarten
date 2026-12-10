@@ -1,6 +1,6 @@
 <script setup>
 import { computed, reactive, ref } from "vue"
-import { onLoad, onShow } from "@dcloudio/uni-app"
+import { onLoad, onShow, onUnload } from "@dcloudio/uni-app"
 import {
   createTeacherAlbum,
   deleteTeacherAlbum,
@@ -16,7 +16,7 @@ import { fetchTeacherClassStudents } from "@/api/teacher-class"
 import { ALBUM_CATEGORIES, ALBUM_FILTERS, albumCategoryLabel, albumTagClass } from "@/utils/albums"
 import { formatDateAnchor, formatDateLabel, formatMonthLabel, monthKeyOf, todayKey } from "@/utils/time"
 import { ensureLogin } from "@/utils/login"
-import { canWriteModule, getModuleAccess, hasModule, loadEntitlements } from "@/utils/entitlements"
+import { canWriteModule, getModuleAccess, hasModule, loadEntitlements, watchModuleBoundary } from "@/utils/entitlements"
 import { pickImages } from "@/utils/media"
 import PageShell from "@/components/PageShell.vue"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
@@ -66,6 +66,9 @@ const canWrite = computed(() => {
   return entitlementReady.value && canWriteModule("album")
 })
 const readOnly = computed(() => moduleState.value === "expired")
+const boundaryWatch = watchModuleBoundary("album", () => {
+  entVersion.value += 1
+})
 const expandedMonths = ref(new Set())
 const collapsedMonths = ref(new Set())
 let loadSeq = 0
@@ -1112,6 +1115,7 @@ onShow(async () => {
   } finally {
     entitlementReady.value = true
     entVersion.value += 1
+    boundaryWatch.restart()
     if (!canWriteModule("album")) {
       closeUpload()
     } else if (unavailable.value && hasModule("album")) {
@@ -1124,6 +1128,8 @@ onShow(async () => {
 onLoad(() => {
   loadAlbums({ skeleton: true })
 })
+
+onUnload(() => boundaryWatch.stop())
 </script>
 
 <template>

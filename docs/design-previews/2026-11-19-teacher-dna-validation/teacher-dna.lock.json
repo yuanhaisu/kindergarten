@@ -66,7 +66,12 @@
       "status": "functional-pending",
       "designSha256": "471e456197faa28c3868121e7612fc60b0f52ab557a5e17c450ed0b4c1eb72d3",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#321 A19 runtime evidence pending (#325/#326)",
+      "codeSha256": "012c10047592d0370ba45018c61fd2436d56139c258951c2e5e46cb7f5ec82a6",
+      "depsSha": "33b66983eab0eade00ba4c02f3b28d4b595ab64f31dab44bb1f003b15f0da6af",
+      "supportSha256": "2821f6bf942878e673c63fae32844fc030bc0f1203d78b0d5b36dd1e34c418e5",
+      "sharedSha256": "2b270d2f3c627a3032684187f6a65c5ab5f82b77bab246fd66c2e4739a6ba526",
+      "tokenSha256": "58757f192631e492313e0238836f6f971f1f657b1149978c65ca6c814adad9d6"
     },
     "07-growth-detail": {
       "face": "07-growth-detail",
@@ -77,7 +82,12 @@
       "status": "functional-pending",
       "designSha256": "5ddc721513f811040db449ee4639316d6ca4a5eab6a6c62d6671f4ad687e03d7",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#321 A19 runtime evidence pending (#325/#326)",
+      "codeSha256": "a48442580626f507c5f76f4cb98d815d59fac0ab2d4bbcc7c628f883cc5115f1",
+      "depsSha": "58427c2171d11f3a40438541a4f56d18f7b3d1d389815d988907f82c7ea035f9",
+      "supportSha256": "2821f6bf942878e673c63fae32844fc030bc0f1203d78b0d5b36dd1e34c418e5",
+      "sharedSha256": "2b270d2f3c627a3032684187f6a65c5ab5f82b77bab246fd66c2e4739a6ba526",
+      "tokenSha256": "58757f192631e492313e0238836f6f971f1f657b1149978c65ca6c814adad9d6"
     }
   },
   "inventorySha256": "127e2e8de3e9c4e118ad22950a5b0c144023520426d3763bde33af04369e6eb7",
@@ -107,10 +117,13 @@
       "tier": "v1",
       "status": "pending",
       "designSha256": "6b97f2165ea88b40342da31a6ba59bf949d140b04b5046d4ca9f9b37e93fede2",
-      "codeSha256": null,
-      "depsSha": null,
+      "codeSha256": "ab8ff16f7a5e95a3bcec8a1a94dde1e351fd0a8fe7d54470decef3241989e4bf",
+      "depsSha": "a951c9eaab706382c493affad2f5ad097eb383cf4e79e7666a26853a89a8dffc",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#321 A19 runtime evidence pending (#325/#326)",
+      "supportSha256": "2821f6bf942878e673c63fae32844fc030bc0f1203d78b0d5b36dd1e34c418e5",
+      "sharedSha256": "2b270d2f3c627a3032684187f6a65c5ab5f82b77bab246fd66c2e4739a6ba526",
+      "tokenSha256": "58757f192631e492313e0238836f6f971f1f657b1149978c65ca6c814adad9d6"
     },
     "02-home-feed": {
       "face": "02-home-feed",
@@ -120,10 +133,13 @@
       "tier": "v1",
       "status": "pending",
       "designSha256": "6356d920009416b0bf551ea778091e280fc8a8c8c16ef8d8257b67298219a9fd",
-      "codeSha256": null,
-      "depsSha": null,
+      "codeSha256": "56eaa2bc0f54d79e30ec5259b0a8fe9a2e63ac653fc729ded2e0f10dd8f793d6",
+      "depsSha": "91b52134bdad67c0892ac65f6afa82bd36e14a5b7c08fa2da5b5e89a59d25db2",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#321 A19 runtime evidence pending (#325/#326)",
+      "supportSha256": "2821f6bf942878e673c63fae32844fc030bc0f1203d78b0d5b36dd1e34c418e5",
+      "sharedSha256": "2b270d2f3c627a3032684187f6a65c5ab5f82b77bab246fd66c2e4739a6ba526",
+      "tokenSha256": "58757f192631e492313e0238836f6f971f1f657b1149978c65ca6c814adad9d6"
     },
     "08-notice-index": {
       "face": "08-notice-index",

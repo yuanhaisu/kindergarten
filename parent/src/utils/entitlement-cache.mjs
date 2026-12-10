@@ -78,3 +78,13 @@ export function hasModuleAccess(data, code, now = Date.now()) {
 export function canWriteModuleAccess(data, code, now = Date.now()) {
   return !moduleAccess(data, code, now).read_only
 }
+
+export function nextModuleBoundaryDelay(data, code, now = Date.now()) {
+  const access = moduleAccess(data, code, now)
+  if (access.state !== "active" && access.state !== "grace") return null
+  const boundaries = [access.expires_at, access.grace_until]
+    .map(timestamp)
+    .filter(value => value !== null && value > now)
+  if (!boundaries.length) return null
+  return Math.min(...boundaries) - now
+}

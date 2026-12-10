@@ -17,6 +17,8 @@ import {
   prototypeAssetsSha,
   previewIsStale,
   staleReasons,
+  pendingLockEntry,
+  reopenLockEntries,
   depsSha,
 } from './design-sync.mjs';
 
@@ -44,7 +46,12 @@ test('every page has a lock entry with current source and dependency hashes', ()
     assert.equal(saved.depsSha, depsSha(entry));
     assert.equal(saved.title, entry.title);
     assert.equal(saved.tabbar, entry.tabbar);
-    assert.ok(saved.reviewedAt);
+    if (saved.status === 'pending') {
+      assert.equal(saved.reviewedAt, null);
+      assert.ok(saved.reason);
+    } else {
+      assert.ok(saved.reviewedAt);
+    }
   }
 });
 
@@ -125,6 +132,25 @@ test('staleReasons accepts the current state and rejects every drift kind', () =
   assert.ok(staleReasons(entry, { ...current, tabbar: !entry.tabbar }).includes('tabBar 归属变了'));
   assert.ok(staleReasons(entry, { ...current, reviewedAt: null }).includes('新页面未复核'));
   assert.deepEqual(staleReasons(entry, null), ['未登记']);
+});
+
+test('reopen marks changed pages pending with current baselines and no stale acceptance', () => {
+  const entry = entries.find((item) => item.surface === 'teacher' && item.slug === '04-growth-index');
+  const key = `${entry.surface}/${entry.slug}`;
+  const lock = { pages: {} };
+  const selected = reopenLockEntries(lock, [entry], [key], '#321 runtime evidence pending');
+  assert.deepEqual(selected, [entry]);
+  const pending = lock.pages[key];
+  assert.equal(pending.status, 'pending');
+  assert.equal(pending.reviewedAt, null);
+  assert.equal(pending.reason, '#321 runtime evidence pending');
+  assert.equal(pending.source, entry.path);
+  assert.equal(pending.sha256, sha256File(path.join(repoRoot, entry.path)));
+  assert.equal(pending.depsSha, depsSha(entry));
+  assert.deepEqual(staleReasons(entry, pending), []);
+  assert.ok(staleReasons(entry, { ...pending, sha256: 'stale' }).includes('页面源码变了'));
+  assert.ok(staleReasons(entry, { ...pending, reason: '' }).includes('缺少 pending 原因'));
+  assert.equal(pendingLockEntry(entry, 'fixture').status, 'pending');
 });
 
 test('accept requires an explicit reason', () => {

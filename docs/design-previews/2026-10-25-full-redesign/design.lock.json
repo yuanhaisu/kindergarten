@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "ab7955fc650f4e7a6465e6e264f1482a01440a5b10f39114e2c41d11ce06534a",
-  "supportReviewedAt": "2026-12-09",
-  "supportReason": "PR #288 P2: growth feed silent option",
+  "supportHash": "353c1e5392ccc0dac55927527cdeaf057876b7abbe884b1361ad6b023e629660",
+  "supportReviewedAt": "2026-12-11",
+  "supportReason": "#321 A19 runtime evidence pending (#325/#326)",
   "pages": {
     "parent/30-kindergartens": {
       "source": "parent/src/pages/kindergartens/index.vue",
@@ -16,13 +16,14 @@
     },
     "teacher/01-workbench": {
       "source": "teacher/src/pages/index/index.vue",
-      "sha256": "62196020642dcbb709e74519f8119e4d367b28f6c4d53198504e225be441355a",
-      "depsSha": "68c200d1a42d668fe12b1c4e965086cbd55e9997908791033897d8a335564cf3",
+      "sha256": "56eaa2bc0f54d79e30ec5259b0a8fe9a2e63ac653fc729ded2e0f10dd8f793d6",
+      "depsSha": "91b52134bdad67c0892ac65f6afa82bd36e14a5b7c08fa2da5b5e89a59d25db2",
       "title": "老师工作台",
       "tabbar": true,
-      "reviewedAt": "2026-11-18",
-      "codeCommit": "0f3f799",
-      "reason": "code review fix #102: entitlements.js 增加在途响应 epoch 校验与清理告警，页面表现不变"
+      "status": "pending",
+      "reviewedAt": null,
+      "codeCommit": "31ce7191",
+      "reason": "#321 A19 runtime evidence pending (#325/#326)"
     },
     "teacher/02-login": {
       "source": "teacher/src/pages/auth/login.vue",
@@ -45,30 +46,36 @@
     },
     "teacher/04-growth-index": {
       "source": "teacher/src/pages/growth/index.vue",
-      "sha256": "4f53bd4cfb9385b2b07405fe72044c0f3b36a7af37595567c784af2812ac140f",
-      "depsSha": "76100586c2ec102c433627262a1de6141c21863636216f2c1f81fd21626bab6a",
+      "sha256": "012c10047592d0370ba45018c61fd2436d56139c258951c2e5e46cb7f5ec82a6",
+      "depsSha": "33b66983eab0eade00ba4c02f3b28d4b595ab64f31dab44bb1f003b15f0da6af",
       "title": "成长记录",
       "tabbar": false,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "dfcb18b"
+      "status": "pending",
+      "reviewedAt": null,
+      "codeCommit": "31ce7191-dirty",
+      "reason": "#321 A19 runtime evidence pending (#325/#326)"
     },
     "teacher/05-growth-create": {
       "source": "teacher/src/pages/growth/create.vue",
-      "sha256": "3ed7414d47deb1b8ce9fd15204664bbff806880fc48d88dbdfc804345119c73e",
-      "depsSha": "9693c8248460e8e8c3b00c68c1bc9062eea208286734df8bbfba38db1195d02b",
+      "sha256": "ab8ff16f7a5e95a3bcec8a1a94dde1e351fd0a8fe7d54470decef3241989e4bf",
+      "depsSha": "a951c9eaab706382c493affad2f5ad097eb383cf4e79e7666a26853a89a8dffc",
       "title": "添加成长记录",
       "tabbar": false,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "dfcb18b"
+      "status": "pending",
+      "reviewedAt": null,
+      "codeCommit": "31ce7191-dirty",
+      "reason": "#321 A19 runtime evidence pending (#325/#326)"
     },
     "teacher/06-growth-detail": {
       "source": "teacher/src/pages/growth/detail.vue",
-      "sha256": "c4473e339ce58085c29b4222c135c1bd665b3b93b3ee28b2fb71d8c064cb53d8",
-      "depsSha": "8f51105087dfcc6a70ac0efc4680ddeba3dc5b5be76a63a38e780b10305c80c8",
+      "sha256": "a48442580626f507c5f76f4cb98d815d59fac0ab2d4bbcc7c628f883cc5115f1",
+      "depsSha": "58427c2171d11f3a40438541a4f56d18f7b3d1d389815d988907f82c7ea035f9",
       "title": "成长记录详情",
       "tabbar": false,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "dfcb18b"
+      "status": "pending",
+      "reviewedAt": null,
+      "codeCommit": "31ce7191-dirty",
+      "reason": "#321 A19 runtime evidence pending (#325/#326)"
     },
     "teacher/07-pickup-index": {
       "source": "teacher/src/pages/pickup/index.vue",
@@ -166,22 +173,25 @@
     },
     "teacher/16-album-index": {
       "source": "teacher/src/pages/album/index.vue",
-      "sha256": "1fefed7e86a76ec88d45bc7f0c3b11743d147f0117b17784e3d1408858dc5027",
-      "depsSha": "ddc3fde791ffc8555ed88ed5d1dea40347796e67b1d9e4a94faec6500971773f",
+      "sha256": "949593493215ebeb1391e36e9aad33f2a82a77888b34e0c8111fe34dda069dcd",
+      "depsSha": "f75c73a29c03efb1d8d601764ceabd4f2d7271ce30011ced12f94ec3564b4385",
       "title": "班级相册",
       "tabbar": false,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "dfcb18b"
+      "status": "pending",
+      "reviewedAt": null,
+      "codeCommit": "31ce7191-dirty",
+      "reason": "#321 A19 runtime evidence pending (#325/#326)"
     },
     "teacher/17-more-index": {
       "source": "teacher/src/pages/more/index.vue",
       "sha256": "5c15eea7d2ec162b10216948b4be343010db7e499652d6f021127fa4eae50e73",
-      "depsSha": "583af46d12c17a737bf2c070d1e2d6c62b0ec784ee4fe055e746473abef4967c",
+      "depsSha": "2a0f69296bce00380b58a9f6683627cd3a10fd95728ff692ebe8dc825a51cde2",
       "title": "更多功能",
       "tabbar": false,
-      "reviewedAt": "2026-12-09",
-      "codeCommit": "9c83c44c",
-      "reason": "P0 teacher built-in health access restored; real DevTools click chain verified 2026-12-09"
+      "status": "pending",
+      "reviewedAt": null,
+      "codeCommit": "42a457cb",
+      "reason": "#321 A19 runtime evidence pending (#325/#326)"
     },
     "teacher/18-messages-index": {
       "source": "teacher/src/pages/messages/index.vue",

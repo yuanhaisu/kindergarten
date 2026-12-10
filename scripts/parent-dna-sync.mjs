@@ -691,6 +691,53 @@ function acceptedStateErrors(current, saved) {
   return errors;
 }
 
+function reopenPages(lock, entries, targets, reason) {
+  if (!reason.trim()) throw new Error('reopen 需要 --reason');
+  if (reason.length > 200) throw new Error('--reason 最多 200 字');
+  const selected = Object.values(entries.pages).filter((page) => targets.includes(page.slug) || targets.includes(page.route));
+  const unknown = targets.filter((target) => !selected.some((page) => target === page.slug || target === page.route));
+  if (unknown.length) throw new Error(`未知 reopen 目标: ${unknown.join('、')}`);
+  if (!selected.length) throw new Error('用法: design:parent-dna:reopen -- <slug|route> --reason "..."');
+  for (const page of selected) {
+    if (HIDDEN_SLUGS.has(page.slug)) throw new Error(`hidden 页不能 reopen: ${page.slug}`);
+    if (!page.route) throw new Error(`${page.slug}: pending 页面必须有真实 route`);
+    const fingerprint = pageFingerprint(page.route);
+    lock.pages[page.slug] = {
+      ...lock.pages[page.slug],
+      ...page,
+      status: 'pending',
+      codeSha256: fingerprint.sha256,
+      depsSha: fingerprint.depsSha,
+      supportSha256: supportFingerprint(),
+      sharedSha256: sharedFingerprint(repoRoot, 'parent'),
+      tokenSha256: tokenFingerprint(repoRoot, 'parent'),
+      reviewedAt: null,
+      reason,
+    };
+    delete lock.pages[page.slug].evidence;
+  }
+  return selected;
+}
+
+function commandReopen(entries) {
+  if (!reason) fail('reopen 需要 --reason "<实现 commit / 变更单 / 差异原因>"');
+  const lock = loadLock();
+  if (!lock) fail('缺少 parent-dna.lock.json → 先运行 design:parent-dna:sync');
+  let selected;
+  try {
+    selected = reopenPages(lock, entries, positional, reason);
+  } catch (error) {
+    fail(error.message);
+  }
+  lock.support = supportFingerprint();
+  lock.shared = { sha256: sharedFingerprint(repoRoot, 'parent') };
+  lock.token = { sha256: tokenFingerprint(repoRoot, 'parent') };
+  lock.pages = sortObject(lock.pages);
+  writeJson(lockFile, lock);
+  console.log(`[parent-dna] 已将 ${selected.length} 页标记为 pending，理由：${reason}`);
+  for (const page of selected) console.log(`  - ${page.slug}`);
+}
+
 function commandCheck(entries) {
   const lock = loadLock();
   if (!lock) fail('缺少 parent-dna.lock.json → 运行 npm run design:parent-dna:sync');
@@ -906,13 +953,14 @@ function commandAccept(entries) {
 
 async function main() {
   if (command === '--help' || command === 'help') {
-    console.log('用法: node scripts/parent-dna-sync.mjs <sync|check|accept> [--shared] [--reopen-affected] [--evidence "<manifest>"] [--evidence-root "<dir>"] [--route "<route>"] [--source "<source>"] [--reason "..."] [slug|route|slug:state]');
+    console.log('用法: node scripts/parent-dna-sync.mjs <sync|check|accept|reopen> [--shared] [--reopen-affected] [--evidence "<manifest>"] [--evidence-root "<dir>"] [--route "<route>"] [--source "<source>"] [--reason "..."] [slug|route|slug:state]');
     return;
   }
-  if (!['sync', 'check', 'accept'].includes(command)) fail(`未知命令: ${command}`, 2);
+  if (!['sync', 'check', 'accept', 'reopen'].includes(command)) fail(`未知命令: ${command}`, 2);
   const entries = await buildEntries();
   if (command === 'sync') commandSync(entries);
   else if (command === 'check') commandCheck(entries);
+  else if (command === 'reopen') commandReopen(entries);
   else commandAccept(entries);
 }
 
@@ -938,4 +986,5 @@ export {
   guardEvidenceFingerprints,
   validateRouteSource,
   stalePageReasons,
+  reopenPages,
 };

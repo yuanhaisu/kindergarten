@@ -133,6 +133,27 @@ test('teacher production inventory preserves route and design-face tiers', () =>
   }
 });
 
+test('reopen clears teacher acceptance and records current pending baselines', async () => {
+  const entries = await teacherDna.buildEntries();
+  const lock = structuredClone(teacherDna.loadLock());
+  const selected = teacherDna.reopenTargets(lock, entries, ['01-growth-create', '06-growth-index'], '#321 runtime evidence pending');
+  assert.deepEqual(selected.map((item) => item.target), ['01-growth-create', '06-growth-index']);
+  const create = lock.v1['01-growth-create'];
+  const index = lock.baseline['06-growth-index'];
+  assert.equal(create.status, 'pending');
+  assert.equal(index.status, 'functional-pending');
+  for (const saved of [create, index]) {
+    assert.equal(saved.reviewedAt, null);
+    assert.equal(saved.reason, '#321 runtime evidence pending');
+    assert.ok(saved.codeSha256);
+    assert.ok(saved.depsSha);
+    assert.ok(saved.supportSha256);
+    assert.ok(saved.sharedSha256);
+    assert.ok(saved.tokenSha256);
+    assert.equal(saved.evidence, undefined);
+  }
+});
+
 test('teacher inventory contract rejects same-count route and design-face replacement', () => {
   const contract = JSON.parse(fs.readFileSync(path.join(repoRoot, `${designRel}/_shared/production-inventory.contract.json`), 'utf8'));
   assert.deepEqual(teacherDna.validateInventoryContract(teacherDna.inventory, contract), []);

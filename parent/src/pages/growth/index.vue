@@ -1,8 +1,8 @@
 <script setup>
 import { computed, ref, watch } from "vue"
-import { onShow, onPullDownRefresh, onReachBottom } from "@dcloudio/uni-app"
+import { onShow, onPullDownRefresh, onReachBottom, onUnload } from "@dcloudio/uni-app"
 import { ensureLogin } from "@/utils/login"
-import { canWriteModule, getModuleAccess, hasModule, loadEntitlements } from "@/utils/entitlements"
+import { canWriteModule, getModuleAccess, hasModule, loadEntitlements, watchModuleBoundary } from "@/utils/entitlements"
 import { fetchGrowthFeed, likeGrowth, unlikeGrowth } from "@/api/parent-growth"
 import { fetchParentHomeOverview } from "@/api/parent-home"
 import { getCurrentStudentId, syncCurrentStudentFromOverview } from "@/utils/currentStudent"
@@ -55,6 +55,9 @@ const canWrite = computed(() => {
   return canWriteModule("growth")
 })
 const readOnly = computed(() => moduleState.value === "expired")
+const boundaryWatch = watchModuleBoundary("growth", () => {
+  entVersion.value += 1
+})
 
 // 完整刷新与分页共用序号：切孩子或 onShow 重载后，旧分页响应不得回填。
 let loadSeq = 0
@@ -279,6 +282,7 @@ async function loadData() {
     await ensureLogin()
     await loadEntitlements(true).finally(() => {
       entVersion.value += 1
+      boundaryWatch.restart()
     })
     if (!hasModule("growth")) {
       locked.value = true
@@ -401,6 +405,7 @@ onShow(() => {
 })
 onPullDownRefresh(loadData)
 onReachBottom(loadMore)
+onUnload(() => boundaryWatch.stop())
 </script>
 
 <template>

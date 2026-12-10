@@ -1635,6 +1635,8 @@
 | TC-NEW-ENT-0026 | 缓存命中后续费失效并立即恢复写入口 | P0 | Unit / Contract | ✅ (`TestEntitlementCache_RenewalRestoresWriteImmediately`) |
 | TC-NEW-ENT-0027 | Redis 读写故障降级到真实授权数据 | P1 | Unit / Contract | ✅ (`TestEntitlementCache_FailureFallsBackToDatabase`) |
 | TC-NEW-ENT-0028 | 两端缓存越界本地降级、历史可读、未购锁定、刷新后恢复 | P0 | Unit / Frontend | ✅ (`teacher/tests/entitlement-state.test.mjs`; `parent/tests/entitlement-state.test.mjs`; 两端成长页只读渲染测试) |
+| TC-NEW-ENT-0029 | 可见页面按最近 expiry/grace 边界唤醒，到期瞬间本地降级 | P0 | Unit / Frontend | ✅ (`teacher/tests/entitlement-state.test.mjs`; `parent/tests/entitlement-state.test.mjs`; 页面 `watchModuleBoundary` 接线) |
+| TC-NEW-ENT-0030 | 老师成长/相册与家长成长页 onShow 强制刷新，续费后写入口恢复 | P0 | Unit / Frontend | ✅ (`teacher/tests/entitlement-page-wiring.test.mjs`; `parent/tests/growth-page.test.mjs`; `parent/tests/growth-detail-page.test.mjs`) |
 
 ### 存量 trial 延长 (TNT)
 

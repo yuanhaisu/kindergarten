@@ -1,6 +1,6 @@
 <script setup>
 import { computed, reactive, ref } from "vue"
-import { onLoad } from "@dcloudio/uni-app"
+import { onLoad, onUnload } from "@dcloudio/uni-app"
 import {
   createTeacherGrowthLog,
   fetchTeacherGrowthLog,
@@ -13,7 +13,7 @@ import { fetchDict } from "@/api/dict"
 import { fetchTeacherAchievements, grantAchievement } from "@/api/teacher-achievements"
 import { addDays, formatDateAnchor, todayKey } from "@/utils/time"
 import { ensureLogin } from "@/utils/login"
-import { canWriteModule, getModuleAccess, loadEntitlements } from "@/utils/entitlements"
+import { canWriteModule, getModuleAccess, loadEntitlements, watchModuleBoundary } from "@/utils/entitlements"
 import { pickImages } from "@/utils/media"
 import PageShell from "@/components/PageShell.vue"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
@@ -29,6 +29,9 @@ const entitlementReady = ref(false)
 const moduleState = ref("active")
 const readOnly = computed(() => moduleState.value === "expired")
 const unavailable = computed(() => moduleState.value === "unpurchased")
+const boundaryWatch = watchModuleBoundary("growth", () => {
+  moduleState.value = getModuleAccess("growth").state
+})
 const students = ref([])
 const className = ref("")
 const classStudentCount = ref(0)
@@ -562,6 +565,7 @@ async function init(options) {
     console.warn("[growth-create] load entitlements failed:", err?.message || err)
     moduleState.value = getModuleAccess("growth").state
   }
+  boundaryWatch.restart()
   entitlementReady.value = true
   if (readOnly.value || unavailable.value) return
 
@@ -577,6 +581,7 @@ async function init(options) {
 }
 
 onLoad(init)
+onUnload(() => boundaryWatch.stop())
 
 // ---- 提交 ----
 const blockReasons = computed(() => {

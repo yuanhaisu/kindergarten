@@ -195,12 +195,19 @@
       "tab": true,
       "designState": null,
       "wave": 1,
-      "status": "accepted",
+      "status": "pending",
       "designSha": "23ca1a92a066ba9bfa8b1ee39c3f62632e3df4021b6c12e8ca7f3fbfeebe6d55",
-      "codeSha256": "64a0ef83636c85acd20489ffbe09a1332cbc36080a15cd87af62a5fee69dacd9",
-      "depsSha": "41b25274354cb7fe598ea2ecfa279014ca8a39fe1213eeff0160d7db78028f4c",
-      "reviewedAt": "2026-12-06",
-      "reason": "Head 1a5e44da；Wave 1 五页真实点击验收 PASS（final-acceptance-delta），CI 11/11，代码复审 0 findings。"
+      "codeSha256": "4e3b532cd1608749c2e0fffcc871ca40441c31c70d229cd4888f0ed79745e157",
+      "depsSha": "3c0ffd586420c6e34045c73b8866d353c5251cd13c0104b0f6f960e6771a744c",
+      "reviewedAt": null,
+      "reason": "#321 A19 runtime evidence pending (#325/#326)",
+      "supportSha256": {
+        "version": 2,
+        "sha256": "4927de5800031ae9716650bd02975fdc3b0fec97be2057f329d352700c2887f0",
+        "files": 72
+      },
+      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
+      "tokenSha256": "5813d7e72faad2dd01655412fea6723dbf687d4db5bb6ddbbe952041f9232079"
     },
     "12-growth-detail": {
       "slug": "12-growth-detail",
@@ -210,12 +217,19 @@
       "tab": false,
       "designState": null,
       "wave": 2,
-      "status": "accepted",
+      "status": "pending",
       "designSha": "a268fd8b8d98f127f7f70d7ccfeb49b9ae531d78ee56d8aebb8d11faf7cb6eaf",
-      "codeSha256": "d201fa2302089337d16af7acbbb23b2888d734cb6c5b90c635bb5f1f9023c9a0",
-      "depsSha": "5754583611240d9621e2ed1b55276be5564a6456e67787d1cc2136aae2eeaa2a",
-      "reviewedAt": "2026-12-06",
-      "reason": "Parent DNA Wave 2 growth detail id validation hardened; invalid-id runtime matrix PASS"
+      "codeSha256": "3dd3d27a3c5243c30b0546d88fe7444d5f94df2fde3c8401a5b60b37d495e634",
+      "depsSha": "91f20f29191a82697d054cf1482c967659b4cd73139ebcfcfe3707abb4739878",
+      "reviewedAt": null,
+      "reason": "#321 A19 runtime evidence pending (#325/#326)",
+      "supportSha256": {
+        "version": 2,
+        "sha256": "4927de5800031ae9716650bd02975fdc3b0fec97be2057f329d352700c2887f0",
+        "files": 72
+      },
+      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
+      "tokenSha256": "5813d7e72faad2dd01655412fea6723dbf687d4db5bb6ddbbe952041f9232079"
     },
     "13-growth-album": {
       "slug": "13-growth-album",
@@ -495,12 +509,19 @@
       "tab": true,
       "designState": null,
       "wave": 1,
-      "status": "accepted",
+      "status": "pending",
       "designSha": "ffab4a14f4c7642716c651d58adf15be813e88613c324eb37d059eb50eadcb75",
       "codeSha256": "9b8648f04607efa3c7fc99b40bb6de361bfacd7fd136505ff6fe7b9d24d690a3",
-      "depsSha": "c0b40271bd1fede5ce53dbffa5d86be2c93e46ce55cd26ceb1d22c6e79559d92",
-      "reviewedAt": "2026-12-06",
-      "reason": "Head 1a5e44da；Wave 1 五页真实点击验收 PASS（final-acceptance-delta），CI 11/11，代码复审 0 findings。"
+      "depsSha": "1230b4e98297877844936890ceb2e3124b99a4f70a33eefb01ad52cba233fbb9",
+      "reviewedAt": null,
+      "reason": "#321 A19 runtime evidence pending (#325/#326)",
+      "supportSha256": {
+        "version": 2,
+        "sha256": "4927de5800031ae9716650bd02975fdc3b0fec97be2057f329d352700c2887f0",
+        "files": 72
+      },
+      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
+      "tokenSha256": "5813d7e72faad2dd01655412fea6723dbf687d4db5bb6ddbbe952041f9232079"
     },
     "32-unavailable": {
       "slug": "32-unavailable",

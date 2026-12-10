@@ -176,6 +176,7 @@ function createGrowthHarness(t, overrides = {}) {
       ? { state: overrides.moduleState || "active", read_only: overrides.moduleState === "expired" }
       : { state: "unpurchased", read_only: true },
     canWriteModule: () => overrides.canWrite ?? (overrides.moduleState !== "expired"),
+    watchModuleBoundary: () => ({ restart() {}, stop() {} }),
     fetchParentHomeOverview: async (requestedSid) => {
       calls.push(["overview", requestedSid])
       return { data: { current_student: { id: sid, name: "乐乐", class_name: "小一班" } } }
@@ -199,6 +200,7 @@ function createGrowthHarness(t, overrides = {}) {
     onShow(handler) { showHandler = handler },
     onPullDownRefresh(handler) { pullHandler = handler },
     onReachBottom(handler) { reachBottomHandler = handler },
+    onUnload() {},
     DnaPage,
     DnaCard,
     DnaButton,
@@ -773,4 +775,36 @@ test("TC-NEW-ENT-0028 到期后历史流仍渲染，点赞入口禁用且不发�
   assert.match(html, /disabled/)
   await harness.api.toggleLike(harness.api.feeds.value[0])
   assert.equal(harness.calls.some(([name]) => name === "like" || name === "unlike"), false)
+})
+
+test("TC-NEW-ENT-0030 parent growth onShow force refresh restores write after renewal", async (t) => {
+  let state = "active"
+  let boundaryCallback
+  const forced = []
+  const harness = createGrowthHarness(t, {
+    fetchers: {
+      loadEntitlements: async (force) => { forced.push(force); return { modules: ["growth"] } },
+      getModuleAccess: () => ({ state, read_only: state === "expired" }),
+      canWriteModule: () => state === "active",
+      watchModuleBoundary: (_code, callback) => {
+        boundaryCallback = callback
+        return { restart() {}, stop() {} }
+      }
+    }
+  })
+  await harness.load()
+  assert.equal(harness.api.canWrite.value, true)
+
+  state = "expired"
+  boundaryCallback()
+  assert.equal(harness.api.readOnly.value, true)
+  assert.equal(harness.api.canWrite.value, false)
+
+  state = "active"
+  await harness.load()
+  assert.deepEqual(forced, [true, true])
+  assert.equal(harness.api.readOnly.value, false)
+  assert.equal(harness.api.canWrite.value, true)
+  await harness.api.toggleLike(harness.api.feeds.value[0])
+  assert.equal(harness.calls.some(([name]) => name === "like"), true)
 })

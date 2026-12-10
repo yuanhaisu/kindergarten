@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad, onShow } from "@dcloudio/uni-app"
+import { onLoad, onShow, onUnload } from "@dcloudio/uni-app"
 import {
   fetchGrowthDetail,
   likeGrowth,
@@ -9,7 +9,7 @@ import {
   postGrowthComment
 } from "@/api/parent-growth"
 import { fetchParentHomeOverview } from "@/api/parent-home"
-import { canWriteModule, getModuleAccess, loadEntitlements } from "@/utils/entitlements"
+import { canWriteModule, getModuleAccess, loadEntitlements, watchModuleBoundary } from "@/utils/entitlements"
 import { getCurrentStudentId, syncCurrentStudentFromOverview } from "@/utils/currentStudent"
 import { formatCommentTime, formatClock, formatDateLabel, formatDayGroupLabel } from "@/utils/time"
 import { relationLabel } from "@/utils/relation"
@@ -42,6 +42,9 @@ const canWrite = computed(() => {
   return canWriteModule("growth")
 })
 const readOnly = computed(() => moduleState.value === "expired")
+const boundaryWatch = watchModuleBoundary("growth", () => {
+  entVersion.value += 1
+})
 
 // 服务端分页只切顶层（回复随所属顶层返回）：首屏 20 条，加载更多只追加下一页顶层。
 const COMMENT_PAGE_SIZE = 20
@@ -147,6 +150,7 @@ async function loadData(id) {
   try {
     await loadEntitlements(true).finally(() => {
       entVersion.value += 1
+      boundaryWatch.restart()
     })
     await ensureCurrentStudent()
     const [d, c] = await Promise.all([
@@ -410,8 +414,11 @@ onLoad((opts) => {
 onShow(() => {
   loadEntitlements(true).finally(() => {
     entVersion.value += 1
+    boundaryWatch.restart()
   })
 })
+
+onUnload(() => boundaryWatch.stop())
 </script>
 
 <template>

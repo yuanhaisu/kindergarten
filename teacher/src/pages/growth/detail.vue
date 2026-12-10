@@ -16,7 +16,7 @@ import {
 import { fetchTeacherClassStudents } from "@/api/teacher-class"
 import { fetchTeacherAchievements, grantAchievement } from "@/api/teacher-achievements"
 import { ensureLogin } from "@/utils/login"
-import { canWriteModule, getModuleAccess, loadEntitlements } from "@/utils/entitlements"
+import { canWriteModule, getModuleAccess, loadEntitlements, watchModuleBoundary } from "@/utils/entitlements"
 import { formatCommentTime, formatRecordTime } from "@/utils/time"
 import { relationLabel } from "@/utils/relation"
 import PageShell from "@/components/PageShell.vue"
@@ -43,6 +43,9 @@ const canWrite = computed(() => {
   return canWriteModule("growth")
 })
 const readOnly = computed(() => moduleState.value === "expired")
+const boundaryWatch = watchModuleBoundary("growth", () => {
+  entVersion.value += 1
+})
 
 const isInitialLoading = computed(() => loading.value && !hasLoaded.value)
 const showError = computed(() => Boolean(loadError.value) && !hasLoaded.value)
@@ -304,7 +307,10 @@ function stopTaggingPoll() {
   }
 }
 
-onUnload(stopTaggingPoll)
+onUnload(() => {
+  stopTaggingPoll()
+  boundaryWatch.stop()
+})
 
 // ---- 授徽章 ----
 const achievements = ref([])
@@ -556,6 +562,7 @@ async function loadDetail(id) {
     await ensureLogin()
     await loadEntitlements(true).finally(() => {
       entVersion.value += 1
+      boundaryWatch.restart()
     })
     const [logRes, commentRes] = await Promise.all([
       fetchTeacherGrowthLog(id),

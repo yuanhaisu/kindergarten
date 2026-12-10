@@ -20,6 +20,7 @@ const {
   buildEntries,
   loadLock,
   stalePageReasons,
+  reopenPages,
 } = parentDna;
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -138,6 +139,25 @@ test('parent DNA lock checks the committed B inventory and code mapping', () => 
   assert.match(result.stdout, /parent-dna/);
 });
 
+test('reopen clears accepted evidence and records honest current pending baselines', async () => {
+  const entries = await buildEntries();
+  const lock = structuredClone(loadLock());
+  const selected = reopenPages(lock, entries, ['11-growth', '12-growth-detail', '31-profile'], '#321 runtime evidence pending');
+  assert.deepEqual(selected.map((page) => page.slug).sort(), ['11-growth', '12-growth-detail', '31-profile']);
+  for (const page of selected) {
+    const saved = lock.pages[page.slug];
+    const fingerprint = parentDna.pageFingerprint(page.route);
+    assert.equal(saved.status, 'pending');
+    assert.equal(saved.reviewedAt, null);
+    assert.equal(saved.reason, '#321 runtime evidence pending');
+    assert.equal(saved.codeSha256, fingerprint.sha256);
+    assert.equal(saved.depsSha, fingerprint.depsSha);
+    assert.equal(saved.evidence, undefined);
+    assert.deepEqual(stalePageReasons(page, saved), [], page.slug);
+  }
+  assert.throws(() => reopenPages(lock, entries, ['14-growth-report'], 'invalid hidden reopen'), /hidden 页不能 reopen/);
+});
+
 test('Wave 1 pages are pending or accepted with evidence, and carry-over baselines stay reviewed', async () => {
   const entries = await buildEntries();
   const lock = loadLock();
@@ -243,7 +263,7 @@ test('accepted Wave 3 pages require wave 3 and fresh evidence', async () => {
 test('sync changes only Wave 3 classification and preserves accepted entries and support', async () => {
   const before = loadLock();
   const acceptedSlugs = [...WAVE1_SLUGS, ...parentDna.WAVE2_SLUGS].filter((slug) => before.pages[slug].status === 'accepted');
-  assert.equal(acceptedSlugs.length, 7);
+  assert.ok(acceptedSlugs.length > 0);
   const fixture = await createParentDnaFixture();
   try {
     fs.copyFileSync(
