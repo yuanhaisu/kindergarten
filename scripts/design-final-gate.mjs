@@ -13,6 +13,7 @@ import {
   sha256File,
   sha256EvidenceFile,
   sha256Text,
+  defaultEvidenceRoot,
   latestGitTimestamp,
   validateGateCheckpoint,
   validateManifestHeader,
@@ -152,10 +153,24 @@ export function validateParentFinal({ inventory, lock, targets, context = {} }) 
       query: state.query,
     });
   }
-  for (const slug of hidden) {
-    expected.set(`hidden-guard:${slug}:hidden-guard`, { targetType: 'hidden-guard', targetId: `${slug}:hidden-guard`, surface: 'parent', tier: 'guard', route: inventory.pageMeta?.[slug]?.route, source: 'parent/src/App.vue', query: null });
+  const guardDefs = context.guardContract?.guards || [
+    ...hidden.map((slug) => ({ targetId: `${slug}:hidden-guard`, targetType: 'hidden-guard', route: inventory.pageMeta?.[slug]?.route, source: 'parent/src/App.vue', query: null })),
+    { targetId: '07-notice-detail:signup-guard', targetType: 'signup-guard', route: inventory.pageMeta?.['07-notice-detail']?.route, source: 'parent/src/App.vue', query: 'variant=signup' },
+  ];
+  if (guardDefs.length !== 5) errors.push('guard design contract 必须包含 4 hidden + 1 signup');
+  for (const guard of guardDefs) {
+    expected.set(`${guard.targetType}:${guard.targetId}`, {
+      targetType: guard.targetType,
+      targetId: guard.targetId,
+      surface: 'parent',
+      tier: 'guard',
+      route: guard.route,
+      source: guard.source,
+      query: guard.query,
+      designRef: context.guardContract?.designRef || 'synthetic/guard-policy',
+      designSha256: context.guardContract?.designSha256 || '0'.repeat(64),
+    });
   }
-  expected.set('signup-guard:07-notice-detail:signup-guard', { targetType: 'signup-guard', targetId: '07-notice-detail:signup-guard', surface: 'parent', tier: 'guard', route: inventory.pageMeta?.['07-notice-detail']?.route, source: 'parent/src/App.vue', query: 'variant=signup' });
   for (const key of expected.keys()) if (!targetMap.has(key)) errors.push(`${key}: 缺少 final evidence`);
   for (const key of targetMap.keys()) if (!expected.has(key)) errors.push(`${key}: 不属于 parent final 验收清单`);
   for (const [key, expectation] of expected) {
@@ -166,8 +181,16 @@ export function validateParentFinal({ inventory, lock, targets, context = {} }) 
 
   const unavailableTarget = targetMap.get('page:32-unavailable');
   if (unavailableTarget) {
-    const states = new Set((unavailableTarget.screenshots || []).map((shot) => shot.state));
-    if (!states.has('default') || !states.has('return-home')) errors.push('32-unavailable: 必须包含 default 与 return-home 截图证据');
+    const states = (unavailableTarget.screenshots || []).map((shot) => shot.state);
+    if (new Set(states).size !== states.length) errors.push('32-unavailable: 截图状态不得重复');
+    if (!states.includes('default') || !states.includes('return-home')) errors.push('32-unavailable: 必须包含 default 与 return-home 截图证据');
+    const reviews = unavailableTarget.reviews || [];
+    const reviewStates = reviews.map((review) => review.state);
+    if (!reviewStates.includes('default') || !reviewStates.includes('return-home')) errors.push('32-unavailable: default 与 return-home 必须逐图绑定 reviewer/vision');
+    for (const review of reviews) {
+      const shot = (unavailableTarget.screenshots || []).find((item) => item.state === review.state);
+      if (!shot || shot.sha256 !== review.screenshotSha256 || review.mcpVision?.screenshotSha256 !== shot.sha256) errors.push(`32-unavailable: ${review.state} reviewer/vision 截图 hash 不匹配`);
+    }
   }
   for (const state of inventory.states || []) {
     const target = targetMap.get(`state:${state.key}`);
@@ -301,6 +324,19 @@ export function validateGuardManifest(manifest, checkpoint, context = {}) {
   if (!Array.isArray(manifest?.targets) || manifest.targets.length === 0) errors.push('guard evidence targets 不得为空');
   const keys = (manifest?.targets || []).map((target) => `${target?.targetType}:${target?.targetId}`);
   if (new Set(keys).size !== keys.length) errors.push('guard evidence target 重复');
+  if (context.guardContract) {
+    for (const target of manifest?.targets || []) {
+      const guard = context.guardContract.guards?.find((item) => item.targetId === target.targetId);
+      if (!guard) {
+        errors.push(`guard target 不在批准契约: ${target.targetId}`);
+        continue;
+      }
+      for (const field of ['targetType', 'surface', 'tier', 'route', 'source', 'query']) {
+        if (target[field] !== guard[field]) errors.push(`guard target ${field} 与批准契约不匹配: ${target.targetId}`);
+      }
+      if (target.designRef !== context.guardContract.designRef || target.designSha256 !== context.guardContract.designSha256) errors.push(`guard design 绑定与批准契约不匹配: ${target.targetId}`);
+    }
+  }
   if (!/^[a-f0-9]{64}$/.test(manifest?.manifestSha256 || '')) errors.push('guard evidence 缺少 manifestSha256');
   else {
     const { manifestSha256, ...payload } = manifest;
@@ -346,7 +382,7 @@ function checkpointContext() {
 }
 
 function evidenceRoot() {
-  return path.resolve(repoRoot, process.env.DESIGN_EVIDENCE_ROOT || 'docs/design-evidence/artifacts');
+  return path.resolve(repoRoot, process.env.DESIGN_EVIDENCE_ROOT || defaultEvidenceRoot());
 }
 
 async function parentContext() {
@@ -355,6 +391,8 @@ async function parentContext() {
   const lock = parentDna.loadLock();
   const checkpoint = checkpointContext();
   const root = evidenceRoot();
+  const guardContract = readJson(path.join(repoRoot, 'docs/design-evidence/guard-design-contract.json'));
+  if (sha256File(path.join(repoRoot, guardContract.designRef)) !== guardContract.designSha256) throw new Error('guard design contract hash 不匹配');
   const currentForTarget = (target, expected) => {
     const slug = expected.targetType === 'page' ? expected.targetId : expected.targetType === 'state' ? expected.targetId.split(':')[0] : null;
     const entry = expected.targetType === 'page' ? entries.pages[expected.targetId] : expected.targetType === 'state' ? entries.states[expected.targetId] : null;
@@ -371,7 +409,7 @@ async function parentContext() {
     const base = parentDna.pageEvidenceFingerprints(expected.route, { targetId: expected.targetId, designSha256 });
     return { ...base, designSha256, designChangedAt };
   };
-  return { entries, lock, checkpoint, context: { now: new Date().toISOString(), repoRoot, evidenceRoot: root, checkpoint: checkpoint.ref, checkpointDocument: checkpoint.document, currentForTarget } };
+  return { entries, lock, checkpoint, context: { now: new Date().toISOString(), repoRoot, evidenceRoot: root, checkpoint: checkpoint.ref, checkpointDocument: checkpoint.document, guardContract, currentForTarget } };
 }
 
 async function teacherContext() {
@@ -384,7 +422,7 @@ async function teacherContext() {
   const currentForTarget = (target, expected) => {
     const entry = entries.v1[expected.targetId] || entries.baseline[expected.targetId];
     return {
-      ...teacherDna.faceEvidenceFingerprints(expected.route, { targetId: expected.targetId, designSha256: entry?.designSha256 || target.designSha256 }),
+      ...teacherDna.faceEvidenceFingerprints(expected.route, { targetId: expected.targetId, designSha256: entry?.designSha256 || target.designSha256, requireSemanticPolicy: expected.tier !== 'baseline' }),
       designChangedAt: latestGitTimestamp(repoRoot, [path.join(repoRoot, 'docs/design-previews/2026-11-19-teacher-dna-validation', entry?.designDir || ''), path.join(repoRoot, 'docs/design-previews/2026-11-19-teacher-dna-validation/_shared/fonts.css'), path.join(repoRoot, 'docs/design-previews/2026-11-19-teacher-dna-validation/_shared/teacher-dna.css'), path.join(repoRoot, 'docs/design-previews/2026-11-19-teacher-dna-validation/_shared/teacher-dna.js')]),
     };
   };

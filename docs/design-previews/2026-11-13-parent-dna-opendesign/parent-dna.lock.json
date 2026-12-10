@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "hashVersion": 2,
   "baseline": "B parent-chosen DNA v1",
   "inventory": {
     "sha256": "6a9d2ecbf102e034d16788662f03c46842a3dfcdbbf4cf91d07d585f1fd6f223",

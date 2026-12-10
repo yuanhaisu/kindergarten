@@ -15,8 +15,10 @@
       "source": {
         "origin": "stylesheet",
         "dynamic": false,
-        "tokenAliases": ["--color-identity-dna-orange"],
-        "tokenPaths": ["shared.color.identity.dna.orange"]
+        "byProperty": {
+          "color": { "origin": "stylesheet", "dynamic": false, "tokenAliases": ["--color-identity-dna-orange"], "tokenPaths": ["shared.color.identity.dna.orange"] },
+          "backgroundColor": { "origin": "stylesheet", "dynamic": false, "tokenAliases": ["--color-identity-dna-card"], "tokenPaths": ["shared.color.identity.dna.card"] }
+        }
       }
     }
   ]

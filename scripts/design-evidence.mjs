@@ -8,6 +8,7 @@
  * every referenced artifact still matches the current repository/build.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -20,6 +21,15 @@ export const TIERS = new Set(['v1', 'baseline', 'no-dna', 'legacy-exception', 'g
 const HASH_RE = /^[a-f0-9]{64}$/;
 const DEFAULT_MAX_AGE_DAYS = 30;
 
+const TEXT_EXTENSIONS = new Set(['.vue', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.json', '.css', '.scss', '.html', '.md', '.txt', '.csv', '.conf', '.ini', '.yaml', '.yml', '.xml', '.svg']);
+
+function canonicalContent(file, content) {
+  if (!TEXT_EXTENSIONS.has(path.extname(file).toLowerCase())) return content;
+  let text = content.toString('utf8').replace(/\r\n/g, '\n');
+  if (file.endsWith('.scss')) text = text.replace(/^\/\/ Generated on .*$/m, '// Generated on <stable>');
+  return Buffer.from(text);
+}
+
 function sha256Buffer(buffer) {
   return crypto.createHash('sha256').update(buffer).digest('hex');
 }
@@ -29,12 +39,11 @@ export function sha256Text(value) {
 }
 
 export function sha256File(file) {
-  return sha256Buffer(fs.readFileSync(file));
+  return sha256Buffer(canonicalContent(file, fs.readFileSync(file)));
 }
 
 export function sha256EvidenceFile(file) {
-  const content = fs.readFileSync(file);
-  return sha256Buffer(file.endsWith('.json') ? Buffer.from(content.toString('utf8').replace(/\r\n/g, '\n')) : content);
+  return sha256Buffer(canonicalContent(file, fs.readFileSync(file)));
 }
 
 function syntheticFixture(repoRoot) {
@@ -58,10 +67,7 @@ function hashFiles(repoRoot, files) {
   for (const file of [...new Set(files)].sort()) {
     const relative = path.relative(repoRoot, file).split(path.sep).join('/');
     if (!fs.existsSync(file)) throw new Error(`必需文件缺失: ${relative}`);
-    let content = fs.readFileSync(file);
-    if (file.endsWith('.scss')) {
-      content = Buffer.from(content.toString('utf8').replace(/^\/\/ Generated on .*$/m, '// Generated on <stable>'));
-    }
+    let content = canonicalContent(file, fs.readFileSync(file));
     hash.update(relative);
     hash.update('\0');
     hash.update(content);
@@ -132,6 +138,7 @@ export function sourceFingerprint(repoRoot, surface) {
   const files = [
     ...walkFiles(srcRoot),
     ...walkFiles(sharedRoot),
+    ...fs.readdirSync(path.join(repoRoot, surface)).filter((name) => /^(package\.json|vite\.config\.|tsconfig\.json|uni\.config\.)/.test(name)).map((name) => path.join(repoRoot, surface, name)),
     path.join(repoRoot, 'shared-design-tokens/tokens.json'),
     path.join(repoRoot, 'shared-design-tokens/build/css/themes.css'),
     path.join(repoRoot, `shared-design-tokens/build/css/tokens-${surface}.css`),
@@ -239,6 +246,10 @@ export function directoryFingerprint(repoRoot, dir) {
   return hashFiles(repoRoot, files);
 }
 
+export function defaultEvidenceRoot() {
+  return path.join(os.tmpdir(), 'nurture-planet-design-evidence');
+}
+
 function isHash(value) {
   return typeof value === 'string' && HASH_RE.test(value);
 }
@@ -275,7 +286,7 @@ function compareCurrent(evidenceValue, currentValue, label, errors) {
 
 function expectedTargetErrors(target, expected, errors) {
   if (!expected) return;
-  for (const field of ['targetType', 'targetId', 'surface', 'tier', 'route', 'source', 'query']) {
+  for (const field of ['targetType', 'targetId', 'surface', 'tier', 'route', 'source', 'query', 'designRef', 'designSha256']) {
     if (expected[field] !== undefined && target[field] !== expected[field]) {
       errors.push(`目标 ${field} 与验收目标不匹配`);
     }
@@ -359,14 +370,47 @@ export function validateTargetEvidence(target, context = {}) {
     }
   }
 
-  if (!isObject(target.semanticGate)) {
-    errors.push('semanticGate 必须是对象');
+  if (target.reviews !== undefined) {
+    if (!Array.isArray(target.reviews) || target.reviews.length === 0) errors.push('reviews 必须是非空数组');
+    else for (const [index, review] of target.reviews.entries()) {
+      const label = `reviews[${index}]`;
+      if (!isObject(review)) {
+        errors.push(`${label} 必须是对象`);
+        continue;
+      }
+      requireString(review.state, `${label}.state`, errors);
+      requireHash(review.screenshotSha256, `${label}.screenshotSha256`, errors);
+      if (Array.isArray(target.screenshots) && !target.screenshots.some((shot) => shot.state === review.state && shot.sha256 === review.screenshotSha256)) errors.push(`${label} 未绑定对应状态截图`);
+      if (!isObject(review.reviewer) || review.reviewer.verdict !== 'PASS') errors.push(`${label}.reviewer 必须为 PASS`);
+      else {
+        requireHash(review.reviewer.sha256, `${label}.reviewer.sha256`, errors);
+        timeErrors(review.reviewer.reviewedAt, `${label}.reviewer.reviewedAt`, errors);
+      }
+      if (!isObject(review.mcpVision) || review.mcpVision.verdict !== 'PASS') errors.push(`${label}.mcpVision 必须为 PASS`);
+      else {
+        requireHash(review.mcpVision.sha256, `${label}.mcpVision.sha256`, errors);
+        timeErrors(review.mcpVision.generatedAt, `${label}.mcpVision.generatedAt`, errors);
+        if (review.mcpVision.screenshotSha256 !== review.screenshotSha256) errors.push(`${label}.mcpVision 截图 hash 不匹配`);
+      }
+    }
+  }
+
+  if (!target.semanticGate) {
+    if (!(target.surface === 'teacher' && target.tier === 'baseline')) errors.push('缺少 semanticGate');
   } else {
     if (target.semanticGate.verdict !== 'PASS') errors.push('semanticGate verdict 必须为 PASS');
     requireHash(target.semanticGate.policySha256, 'semanticGate.policySha256', errors);
     requireString(target.semanticGate.uri, 'semanticGate.uri', errors);
     requireHash(target.semanticGate.sha256, 'semanticGate.sha256', errors);
     timeErrors(target.semanticGate.measuredAt, 'semanticGate.measuredAt', errors);
+    if (!Array.isArray(target.semanticGate.elements) || target.semanticGate.elements.length === 0) errors.push('semanticGate.elements 至少需要一项');
+    if (!isObject(target.semanticGate.referenceImage)) errors.push('semanticGate.referenceImage 必须是对象');
+    else {
+      requireHash(target.semanticGate.referenceImage.designSha256, 'semanticGate.referenceImage.designSha256', errors);
+      requireHash(target.semanticGate.referenceImage.screenshotSha256, 'semanticGate.referenceImage.screenshotSha256', errors);
+      if (target.semanticGate.referenceImage.designSha256 !== target.designSha256) errors.push('semanticGate reference designSha256 与 target 不匹配');
+      if (Array.isArray(target.screenshots) && !target.screenshots.some((shot) => shot.sha256 === target.semanticGate.referenceImage.screenshotSha256)) errors.push('semanticGate reference screenshotSha256 与 target 截图不匹配');
+    }
   }
 
   if (!Array.isArray(target.interactions) || target.interactions.length === 0) {
@@ -396,6 +440,7 @@ export function validateTargetEvidence(target, context = {}) {
       ['reviewer.reviewedAt', target.reviewer?.reviewedAt],
       ['mcpVision.generatedAt', target.mcpVision?.generatedAt],
       ['semanticGate.measuredAt', target.semanticGate?.measuredAt],
+      ...(Array.isArray(target.reviews) ? target.reviews : []).flatMap((review, index) => [[`reviews[${index}].reviewer.reviewedAt`, review.reviewer?.reviewedAt], [`reviews[${index}].mcpVision.generatedAt`, review.mcpVision?.generatedAt]]),
     ];
     for (const [label, value] of componentTimes) {
       const time = parseTime(value);
@@ -433,7 +478,7 @@ export function validateTargetEvidence(target, context = {}) {
     compareCurrent(target.build?.sourceSha256, context.current.buildSourceSha256, 'build.sourceSha256', errors);
     compareCurrent(target.build?.designSourceSha256, context.current.buildDesignSourceSha256, 'build.designSourceSha256', errors);
     compareCurrent(target.build?.createdAt, context.current.buildCreatedAt, 'build.createdAt', errors);
-    compareCurrent(target.semanticGate?.policySha256, context.current.policySha256, 'semanticGate.policySha256', errors);
+    if (target.semanticGate) compareCurrent(target.semanticGate.policySha256, context.current.policySha256, 'semanticGate.policySha256', errors);
   }
 
   if (context.current) {
@@ -561,8 +606,9 @@ function verifyJsonVerdict(file, label, expected, errors) {
   if (!file) return;
   try {
     const value = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const kind = label.split('.').pop();
     if (value.verdict !== 'PASS') errors.push(`${label} 文件内 verdict 必须为 PASS`);
-    if (label === 'reviewer') {
+    if (kind === 'reviewer') {
       if (!Array.isArray(value.findings)) errors.push('reviewer 文件缺少 findings 数组');
       else {
         if (value.findings.some((finding) => ['P0', 'P1'].includes(String(finding?.severity || '').toUpperCase()))) errors.push('reviewer 文件包含 P0/P1 finding');
@@ -572,16 +618,18 @@ function verifyJsonVerdict(file, label, expected, errors) {
       if (value.overflow !== false) errors.push('reviewer 文件 overflow 必须为 false');
       if (value.reviewedAt !== expected?.reviewedAt) errors.push('reviewer 文件 reviewedAt 与 manifest 不匹配');
     }
-    if (label === 'mcpVision') {
+    if (kind === 'mcpVision') {
       if (value.screenshotSha256 !== expected?.screenshotSha256) errors.push('mcpVision 文件 screenshotSha256 与 manifest/截图不匹配');
       if (value.generatedAt !== expected?.generatedAt) errors.push('mcpVision 文件 generatedAt 与 manifest 不匹配');
     }
-    if (label === 'semanticGate') {
+    if (kind === 'semanticGate') {
       if (value.ok !== true) errors.push('semanticGate 文件真实结论 ok 必须为 true');
       if (!Array.isArray(value.findings)) errors.push('semanticGate 文件缺少 findings 数组');
       else if (value.findings.some((finding) => ['BLOCKING', 'P0', 'P1'].includes(String(finding?.severity || '').toUpperCase()))) errors.push('semanticGate 文件包含 blocking/P0/P1 finding');
       if (value.policySha256 !== expected?.policySha256) errors.push('semanticGate 文件 policySha256 与 manifest 不匹配');
       if (value.measuredAt !== expected?.measuredAt) errors.push('semanticGate 文件 measuredAt 与 manifest 不匹配');
+      if (JSON.stringify(value.elements) !== JSON.stringify(expected?.elements)) errors.push('semanticGate 文件 elements/computed 与 manifest 不一致');
+      if (JSON.stringify(value.referenceImage) !== JSON.stringify(expected?.referenceImage)) errors.push('semanticGate 文件 referenceImage 与 manifest 不一致');
     }
   } catch (error) {
     errors.push(`${label} 文件不是有效 JSON: ${error.message}`);
@@ -601,10 +649,16 @@ export function verifyEvidenceFiles(target, evidenceRoot) {
   }
   const reviewerFile = verifyFile(evidenceRoot, target.reviewer?.uri, target.reviewer?.sha256, 'reviewer', errors);
   const visionFile = verifyFile(evidenceRoot, target.mcpVision?.uri, target.mcpVision?.sha256, 'mcpVision', errors);
-  const semanticFile = verifyFile(evidenceRoot, target.semanticGate?.uri, target.semanticGate?.sha256, 'semanticGate', errors);
+  const semanticFile = target.semanticGate ? verifyFile(evidenceRoot, target.semanticGate?.uri, target.semanticGate?.sha256, 'semanticGate', errors) : null;
   verifyJsonVerdict(reviewerFile, 'reviewer', target.reviewer, errors);
   verifyJsonVerdict(visionFile, 'mcpVision', target.mcpVision, errors);
-  verifyJsonVerdict(semanticFile, 'semanticGate', target.semanticGate, errors);
+  if (semanticFile) verifyJsonVerdict(semanticFile, 'semanticGate', target.semanticGate, errors);
+  for (const [index, review] of (Array.isArray(target.reviews) ? target.reviews : []).entries()) {
+    const reviewerFile = verifyFile(evidenceRoot, review.reviewer?.uri, review.reviewer?.sha256, `reviews[${index}].reviewer`, errors);
+    const visionFile = verifyFile(evidenceRoot, review.mcpVision?.uri, review.mcpVision?.sha256, `reviews[${index}].mcpVision`, errors);
+    verifyJsonVerdict(reviewerFile, `reviews[${index}].reviewer`, review.reviewer, errors);
+    verifyJsonVerdict(visionFile, `reviews[${index}].mcpVision`, review.mcpVision, errors);
+  }
   for (const [index, interaction] of (Array.isArray(target.interactions) ? target.interactions : []).entries()) {
     verifyFile(evidenceRoot, interaction.evidenceUri, interaction.sha256, `interactions[${index}]`, errors);
   }

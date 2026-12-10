@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "designRef": "docs/design-evidence/guard-policy.json",
+  "designSha256": "1eca94e7f4cfebd6864ff992184028fcd03f740ff96b1be25c74abd0839ca78b",
+  "guards": [
+    {
+      "targetId": "14-growth-report:hidden-guard",
+      "targetType": "hidden-guard",
+      "surface": "parent",
+      "tier": "guard",
+      "route": "pages/growth/report",
+      "source": "parent/src/App.vue",
+      "query": null
+    },
+    {
+      "targetId": "23-tasks-wall:hidden-guard",
+      "targetType": "hidden-guard",
+      "surface": "parent",
+      "tier": "guard",
+      "route": "pages/tasks/wall",
+      "source": "parent/src/App.vue",
+      "query": null
+    },
+    {
+      "targetId": "24-points:hidden-guard",
+      "targetType": "hidden-guard",
+      "surface": "parent",
+      "tier": "guard",
+      "route": "pages/points/index",
+      "source": "parent/src/App.vue",
+      "query": null
+    },
+    {
+      "targetId": "28-feedback:hidden-guard",
+      "targetType": "hidden-guard",
+      "surface": "parent",
+      "tier": "guard",
+      "route": "pages/feedback/index",
+      "source": "parent/src/App.vue",
+      "query": null
+    },
+    {
+      "targetId": "07-notice-detail:signup-guard",
+      "targetType": "signup-guard",
+      "surface": "parent",
+      "tier": "guard",
+      "route": "pages/notice/detail",
+      "source": "parent/src/App.vue",
+      "query": "variant=signup"
+    }
+  ]
+}

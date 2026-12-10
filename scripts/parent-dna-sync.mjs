@@ -14,6 +14,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { depsSha, sha256File } from './design-sync.mjs';
 import {
   buildEvidence,
+  defaultEvidenceRoot,
   sharedFingerprint,
   tokenFingerprint,
   latestGitTimestamp,
@@ -80,6 +81,7 @@ const DESIGN_STATE_BY_SLUG = { '07a-notice-confirm': 'need_confirm' };
 const ALLOWED_PAGE_STATUSES = new Set(['pending', 'carry-over', 'accepted', 'hidden']);
 const ALLOWED_STATE_STATUSES = new Set(['pending', 'accepted']);
 const DESIGN_REOPEN_REASON = 'B 设计源变化，待重新复核';
+const TEXT_EXTENSIONS = new Set(['.vue', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.json', '.css', '.scss', '.html', '.md', '.txt', '.csv', '.conf', '.ini', '.yaml', '.yml', '.xml', '.svg']);
 
 const argv = process.argv.slice(2);
 const command = argv[0] || 'check';
@@ -114,6 +116,13 @@ function fail(message, code = 1) {
 
 function rel(file) {
   return path.relative(repoRoot, file).split(path.sep).join('/');
+}
+
+function resolveRepoManifest(file) {
+  const full = path.resolve(repoRoot, file);
+  const relative = path.relative(repoRoot, full);
+  if (relative.startsWith('..') || path.isAbsolute(relative)) fail(`evidence manifest 不得位于 repo 外: ${file}`);
+  return full;
 }
 
 function normalize(text) {
@@ -165,10 +174,12 @@ function hashFiles(files) {
     hash.update(rel(file));
     hash.update('\0');
     const raw = fs.readFileSync(file);
-    // Style Dictionary embeds a build timestamp in SCSS; it is not a DNA change.
-    const content = file.endsWith('.scss')
-      ? Buffer.from(raw.toString('utf8').replace(/^\/\/ Generated on .*$/m, '// Generated on <stable>'))
-      : raw;
+    let content = raw;
+    if (TEXT_EXTENSIONS.has(path.extname(file).toLowerCase())) {
+      let text = raw.toString('utf8').replace(/\r\n/g, '\n');
+      if (file.endsWith('.scss')) text = text.replace(/^\/\/ Generated on .*$/m, '// Generated on <stable>');
+      content = Buffer.from(text);
+    }
     hash.update(content);
     hash.update('\n');
   }
@@ -257,7 +268,7 @@ function pageEvidenceFingerprints(route, { targetId, designSha256, allowUnstampe
   };
 }
 
-function guardEvidenceFingerprints({ targetId, source, designSha256 }) {
+function guardEvidenceFingerprints({ targetId, source, designSha256, allowUnstamped = false }) {
   const build = buildEvidence(repoRoot, 'parent');
   const current = {
     codeSha256: sha256File(path.join(repoRoot, source)),
@@ -267,7 +278,7 @@ function guardEvidenceFingerprints({ targetId, source, designSha256 }) {
     sharedSha256: sharedFingerprint(repoRoot, 'parent'),
     tokenSha256: tokenFingerprint(repoRoot, 'parent'),
   };
-  validateBuildTarget(build, targetId, current);
+  if (!allowUnstamped) validateBuildTarget(build, targetId, current);
   return {
     ...current,
     policySha256: semanticPolicyFingerprint(repoRoot, 'parent'),
@@ -293,12 +304,12 @@ function checkpointRef() {
 
 function loadAcceptanceEvidence(target, current) {
   if (!evidenceFile) fail('accept 需要 --evidence "<evidence manifest>"');
-  const root = path.resolve(repoRoot, evidenceRoot || process.env.DESIGN_EVIDENCE_ROOT || 'docs/design-evidence/artifacts');
+  const root = path.resolve(repoRoot, evidenceRoot || process.env.DESIGN_EVIDENCE_ROOT || defaultEvidenceRoot());
   let checkpoint;
   let manifest;
   try {
     checkpoint = readJson(checkpointFile);
-    manifest = readJson(path.resolve(repoRoot, evidenceFile));
+    manifest = readJson(resolveRepoManifest(evidenceFile));
   } catch (error) {
     fail(`无法读取 evidence: ${error.message}`, 2);
   }
@@ -318,8 +329,8 @@ function loadAcceptanceEvidence(target, current) {
   errors.push(...verifyEvidenceFiles(matches[0], root));
   if (errors.length) fail(`evidence 校验失败:\n- ${errors.join('\n- ')}`);
   return {
-    manifest: rel(path.resolve(repoRoot, evidenceFile)),
-    sha256: sha256EvidenceFile(path.resolve(repoRoot, evidenceFile)),
+    manifest: rel(resolveRepoManifest(evidenceFile)),
+    sha256: sha256EvidenceFile(resolveRepoManifest(evidenceFile)),
     targetType: target.targetType,
     targetId: target.targetId,
     surface: target.surface,
@@ -454,7 +465,7 @@ async function buildEntries() {
 
   return {
     inventory: {
-      sha256: sha256Buffer(fs.readFileSync(inventoryFile)),
+      sha256: evidenceSha256File(inventoryFile),
       expected: inventory.expected,
     },
     pages: Object.fromEntries([...pages, ...hidden].map((page) => [page.slug, page])),
@@ -473,11 +484,12 @@ function sortObject(value) {
 
 function commandSync(entries) {
   const previous = loadLock();
+  const hashMigration = previous?.hashVersion !== 2;
   const pages = {};
   for (const [slug, current] of Object.entries(entries.pages)) {
     const saved = previous?.pages?.[slug];
     const designChanged = Boolean(saved && saved.designSha !== current.designSha);
-    const reopen = designChanged && ['carry-over', 'accepted'].includes(saved.status);
+    const reopen = !hashMigration && designChanged && ['carry-over', 'accepted'].includes(saved.status);
     const preserveLegacyWave2 = WAVE2_SLUGS.has(slug) && saved?.wave === 0 &&
       ['carry-over', 'accepted'].includes(saved.status) && !reopen;
     pages[slug] = saved
@@ -490,6 +502,10 @@ function commandSync(entries) {
           designState: current.designState,
           wave: preserveLegacyWave2 ? saved.wave : current.wave,
           designSha: current.designSha,
+          ...(hashMigration && ['carry-over', 'accepted'].includes(saved.status) ? {
+            codeSha256: pageFingerprint(current.route).sha256,
+            depsSha: pageFingerprint(current.route).depsSha,
+          } : {}),
           ...(reopen
             ? {
                 status: 'pending',
@@ -507,7 +523,7 @@ function commandSync(entries) {
   for (const [key, current] of Object.entries(entries.states)) {
     const saved = previous?.states?.[key];
     const designChanged = Boolean(saved && saved.designSha !== current.designSha);
-    const reopen = designChanged && saved.status === 'accepted';
+    const reopen = !hashMigration && designChanged && saved.status === 'accepted';
     states[key] = saved
       ? {
           ...saved,
@@ -530,11 +546,14 @@ function commandSync(entries) {
     if (reopen) delete states[key].evidence;
   }
   const currentSupport = supportFingerprint();
-  const support = previous?.support?.version === 2 ? previous.support : currentSupport;
-  const sharedBaseline = previous?.shared?.sha256 ? previous.shared : { sha256: sharedFingerprint(repoRoot, 'parent') };
-  const tokenBaseline = previous?.token?.sha256 ? previous.token : { sha256: tokenFingerprint(repoRoot, 'parent') };
+  const support = !hashMigration && previous?.support?.version === 2 ? previous.support : currentSupport;
+  const currentShared = sharedFingerprint(repoRoot, 'parent');
+  const currentToken = tokenFingerprint(repoRoot, 'parent');
+  const sharedBaseline = !hashMigration && previous?.shared?.sha256 ? previous.shared : { sha256: currentShared };
+  const tokenBaseline = !hashMigration && previous?.token?.sha256 ? previous.token : { sha256: currentToken };
   const lock = {
     version: 1,
+    hashVersion: 2,
     baseline: 'B parent-chosen DNA v1',
     inventory: entries.inventory,
     support,
@@ -602,6 +621,7 @@ function commandCheck(entries) {
   if (!lock) fail('缺少 parent-dna.lock.json → 运行 npm run design:parent-dna:sync');
   const errors = [];
   if (lock.version !== 1) errors.push(`lock version 不支持: ${lock.version}`);
+  if (lock.hashVersion !== 2) errors.push('lock hashVersion 不支持 → 运行 design:parent-dna:sync 迁移 canonical hash');
   if (lock.baseline !== 'B parent-chosen DNA v1') errors.push('lock baseline 不是 B parent-chosen DNA v1');
   if (lock.inventory?.sha256 !== entries.inventory.sha256) errors.push('B inventory 变了 → 运行 design:parent-dna:sync');
   if (JSON.stringify(lock.inventory?.expected) !== JSON.stringify(entries.inventory.expected)) {
@@ -726,6 +746,7 @@ function commandAccept(entries) {
       }
       if (!acceptEntry.route || !acceptEntry.source) fail(`${pageEntry.slug}: accepted 页面必须有真实 route/source`);
       if (!evidenceFile) fail('accept 需要 --evidence "<evidence manifest>"');
+      resolveRepoManifest(evidenceFile);
       const current = {
         ...pageEvidenceFingerprints(acceptEntry.route, { targetId: acceptEntry.slug, designSha256: acceptEntry.designSha }),
         designChangedAt: latestGitTimestamp(repoRoot, [path.join(chosenRoot, acceptEntry.slug), ...B_SHARED_FILES]),
@@ -759,6 +780,7 @@ function commandAccept(entries) {
     if (stateEntry) {
       const source = `parent/src/${stateEntry.route}.vue`;
       if (!evidenceFile) fail('accept 需要 --evidence "<evidence manifest>"');
+      resolveRepoManifest(evidenceFile);
       const current = {
         ...pageEvidenceFingerprints(stateEntry.route, { targetId: stateEntry.key, designSha256: stateEntry.designSha }),
         designChangedAt: latestGitTimestamp(repoRoot, [path.join(chosenRoot, stateEntry.slug), ...B_SHARED_FILES]),

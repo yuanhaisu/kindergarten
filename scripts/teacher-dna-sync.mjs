@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { depsSha } from './design-sync.mjs';
 import {
   buildEvidence,
+  defaultEvidenceRoot,
   directoryFingerprint,
   sharedFingerprint,
   tokenFingerprint,
@@ -36,6 +37,7 @@ const contractFile = path.join(designRoot, '_shared/production-inventory.contrac
 const lockFile = path.join(designRoot, 'teacher-dna.lock.json');
 const checkpointFile = path.join(repoRoot, 'docs/design-evidence/gate-checkpoint.json');
 const SHARED_DESIGN_FILES = ['_shared/fonts.css', '_shared/teacher-dna.css', '_shared/teacher-dna.js'];
+const TEXT_EXTENSIONS = new Set(['.vue', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.json', '.css', '.scss', '.html', '.md', '.txt', '.csv', '.conf', '.ini', '.yaml', '.yml', '.xml', '.svg']);
 
 function fail(message, code = 1) {
   console.error(`[teacher-dna] ${message}`);
@@ -44,6 +46,13 @@ function fail(message, code = 1) {
 
 function rel(file) {
   return path.relative(repoRoot, file).split(path.sep).join('/');
+}
+
+function resolveRepoManifest(file) {
+  const full = path.resolve(repoRoot, file);
+  const relative = path.relative(repoRoot, full);
+  if (relative.startsWith('..') || path.isAbsolute(relative)) fail(`evidence manifest 不得位于 repo 外: ${file}`);
+  return full;
 }
 
 function readJson(file) {
@@ -72,7 +81,13 @@ function hashPaths(files) {
     if (!fs.existsSync(file)) throw new Error(`必需文件缺失: ${rel(file)}`);
     hash.update(rel(file));
     hash.update('\0');
-    hash.update(fs.readFileSync(file));
+    let content = fs.readFileSync(file);
+    if (TEXT_EXTENSIONS.has(path.extname(file).toLowerCase())) {
+      let text = content.toString('utf8').replace(/\r\n/g, '\n');
+      if (file.endsWith('.scss')) text = text.replace(/^\/\/ Generated on .*$/m, '// Generated on <stable>');
+      content = Buffer.from(text);
+    }
+    hash.update(content);
     hash.update('\n');
   }
   return hash.digest('hex');
@@ -149,7 +164,7 @@ function supportFingerprint() {
   ]);
 }
 
-export function faceEvidenceFingerprints(route, { targetId, designSha256, allowUnstamped = false } = {}) {
+export function faceEvidenceFingerprints(route, { targetId, designSha256, allowUnstamped = false, requireSemanticPolicy = true } = {}) {
   if (!targetId) throw new Error('faceEvidenceFingerprints 必须提供 targetId');
   const source = sourceFor(route);
   const absolute = path.join(repoRoot, source);
@@ -165,7 +180,7 @@ export function faceEvidenceFingerprints(route, { targetId, designSha256, allowU
   if (!allowUnstamped) validateBuildTarget(build, targetId, current);
   return {
     ...current,
-    policySha256: semanticPolicyFingerprint(repoRoot, 'teacher'),
+    policySha256: requireSemanticPolicy ? semanticPolicyFingerprint(repoRoot, 'teacher') : null,
     surface: 'teacher',
     sourceChangedAt: latestGitTimestamp(repoRoot, [absolute]),
     buildSha256: build.sha256,
@@ -273,6 +288,7 @@ function commandSync(entries) {
   }
   writeJson(lockFile, {
     version: 1,
+    hashVersion: 2,
     baseline: 'teacher DNA v1 production inventory',
     inventorySha256: entries.inventorySha256,
     expected: entries.expected,
@@ -291,6 +307,7 @@ function commandCheck(entries) {
   if (!lock) fail('缺少 teacher-dna.lock.json → 运行 npm run design:teacher-dna:sync');
   const errors = [];
   if (lock.version !== 1) errors.push('lock version 不支持');
+  if (lock.hashVersion !== 2) errors.push('lock hashVersion 不支持 → 运行 design:teacher-dna:sync');
   if (lock.inventorySha256 !== entries.inventorySha256) errors.push('生产 inventory 变了 → 运行 design:teacher-dna:sync');
   if (lock.support?.sha256 !== supportFingerprint()) errors.push('老师 DNA 底座变了 → 运行 design:teacher-dna:sync');
   if (lock.shared?.sha256 !== sharedFingerprint(repoRoot, 'teacher')) errors.push('老师共享组件变了 → 运行 design:teacher-dna:sync');
@@ -340,12 +357,12 @@ function checkpointRef() {
 
 function loadAcceptanceEvidence(target, current, evidenceFile, evidenceRoot) {
   if (!evidenceFile) fail('accept 需要 --evidence "<evidence manifest>"');
-  const root = path.resolve(repoRoot, evidenceRoot || process.env.DESIGN_EVIDENCE_ROOT || 'docs/design-evidence/artifacts');
+  const root = path.resolve(repoRoot, evidenceRoot || process.env.DESIGN_EVIDENCE_ROOT || defaultEvidenceRoot());
   let checkpoint;
   let manifest;
   try {
     checkpoint = readJson(checkpointFile);
-    manifest = readJson(path.resolve(repoRoot, evidenceFile));
+    manifest = readJson(resolveRepoManifest(evidenceFile));
   } catch (error) {
     fail(`无法读取 evidence: ${error.message}`, 2);
   }
@@ -358,7 +375,7 @@ function loadAcceptanceEvidence(target, current, evidenceFile, evidenceRoot) {
   const errors = validateTargetEvidence(matches[0], { expected: target, current, checkpoint: checkpointRef(), evidenceRoot: root });
   errors.push(...verifyEvidenceFiles(matches[0], root));
   if (errors.length) fail(`evidence 校验失败:\n- ${errors.join('\n- ')}`);
-  return { manifest: rel(path.resolve(repoRoot, evidenceFile)), sha256: sha256EvidenceFile(path.resolve(repoRoot, evidenceFile)), targetType: target.targetType, targetId: target.targetId, surface: target.surface, tier: target.tier, route: target.route, source: target.source, query: target.query };
+  return { manifest: rel(resolveRepoManifest(evidenceFile)), sha256: sha256EvidenceFile(resolveRepoManifest(evidenceFile)), targetType: target.targetType, targetId: target.targetId, surface: target.surface, tier: target.tier, route: target.route, source: target.source, query: target.query };
 }
 
 function commandAccept(entries, options) {
@@ -379,7 +396,7 @@ function commandAccept(entries, options) {
     if (baseline && !functional) fail(`${target}: baseline 只能使用 --functional，不得 accepted/ALIGNED`);
     if (!evidenceFile) fail('accept 需要 --evidence "<evidence manifest>"');
     const current = {
-      ...faceEvidenceFingerprints(entry.route, { targetId: entry.face, designSha256: entry.designSha256 }),
+      ...faceEvidenceFingerprints(entry.route, { targetId: entry.face, designSha256: entry.designSha256, requireSemanticPolicy: entry.tier !== 'baseline' }),
       designChangedAt: latestGitTimestamp(repoRoot, [path.join(designRoot, entry.designDir), ...SHARED_DESIGN_FILES.map((file) => path.join(designRoot, file))]),
     };
     const evidenceRef = loadAcceptanceEvidence({

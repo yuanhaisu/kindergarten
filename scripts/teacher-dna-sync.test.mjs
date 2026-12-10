@@ -71,9 +71,9 @@ async function createTeacherEvidence(fixture, face, tier = 'v1') {
     uri: 'docs/design-evidence/gate-checkpoint.json',
     sha256: crypto.createHash('sha256').update(fs.readFileSync(checkpointFile)).digest('hex'),
   };
-  const unstamped = fixtureModule.faceEvidenceFingerprints(entry.route, { targetId: face, designSha256: entry.designSha256, allowUnstamped: true });
+  const unstamped = fixtureModule.faceEvidenceFingerprints(entry.route, { targetId: face, designSha256: entry.designSha256, allowUnstamped: true, requireSemanticPolicy: tier !== 'baseline' });
   stampBuildTarget(fixture.root, 'teacher', face, unstamped);
-  const current = fixtureModule.faceEvidenceFingerprints(entry.route, { targetId: face, designSha256: entry.designSha256 });
+  const current = fixtureModule.faceEvidenceFingerprints(entry.route, { targetId: face, designSha256: entry.designSha256, requireSemanticPolicy: tier !== 'baseline' });
   const target = createSyntheticTarget({
     artifactRoot: path.join(fixture.root, 'evidence'),
     target: {
@@ -188,6 +188,22 @@ test('teacher v1 evidence accepts while baseline remains functional-only', async
     assert.equal(lock.baseline['03-notice-create'].status, 'functional-pass');
     assert.notEqual(lock.baseline['03-notice-create'].status, 'accepted');
     assert.equal(fixture.run('check').status, 0);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('teacher baseline functional-pass does not require a DNA semantic policy', async () => {
+  const fixture = await createTeacherDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    fs.rmSync(path.join(fixture.root, 'docs/design-evidence/semantic-policy-teacher.json'));
+    const evidence = await createTeacherEvidence(fixture, '03-notice-create', 'baseline');
+    const accepted = fixture.run('accept', '03-notice-create', '--functional', '--evidence', evidence.manifestFile, '--evidence-root', path.join(fixture.root, 'evidence'), '--reason', 'synthetic functional acceptance without DNA policy');
+    assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
+    const lock = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    assert.equal(lock.baseline['03-notice-create'].status, 'functional-pass');
+    assert.equal(lock.baseline['03-notice-create'].evidence.targetId, '03-notice-create');
   } finally {
     fixture.cleanup();
   }

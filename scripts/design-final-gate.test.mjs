@@ -58,6 +58,8 @@ function routeFor(slug) {
 }
 
 function makeTarget({ type, id, surface = 'parent', tier = 'v1', route, source, query = null, states = ['default'] }) {
+  const semanticElements = [{ selector: `.synthetic-${id}`, component: 'DnaButton', variant: 'primary', computed: { color: 'rgb(23, 50, 32)', backgroundColor: 'rgb(255, 255, 255)', backgroundImage: 'none', boxShadow: 'none', fontSize: '13px', borderRadius: '8px' }, source: { origin: 'stylesheet', dynamic: false, byProperty: { color: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-pine'], tokenPaths: ['shared.color.identity.dna.pine'] }, backgroundColor: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-card'], tokenPaths: ['shared.color.identity.dna.card'] } } } }];
+  const referenceImage = { designSha256: HASH, screenshotSha256: HASH };
   return {
     targetType: type,
     targetId: id,
@@ -66,7 +68,7 @@ function makeTarget({ type, id, surface = 'parent', tier = 'v1', route, source, 
     route,
     source,
     query,
-    designRef: `synthetic/${id}`,
+    designRef: tier === 'guard' ? 'synthetic/guard-policy' : `synthetic/${id}`,
     designSha256: HASH,
     codeSha256: HASH,
     depsSha: HASH,
@@ -77,7 +79,13 @@ function makeTarget({ type, id, surface = 'parent', tier = 'v1', route, source, 
     screenshots: states.map((state) => ({ state, uri: `synthetic-${id}-${state}.png`, sha256: HASH, width: 390, height: 844, capturedAt: '2026-12-10T11:00:00.000Z' })),
     reviewer: { verdict: 'PASS', uri: 'review.json', sha256: HASH, findings: [], consoleErrors: 0, overflow: false, reviewedAt: '2026-12-10T11:30:00.000Z' },
     mcpVision: { uri: 'vision.json', sha256: HASH, model: 'synthetic', verdict: 'PASS', generatedAt: '2026-12-10T11:40:00.000Z', screenshotSha256: HASH },
-    semanticGate: { policySha256: HASH, verdict: 'PASS', measuredAt: '2026-12-10T11:50:00.000Z', uri: 'semantic.json', sha256: HASH },
+    ...(id === '32-unavailable' ? { reviews: states.map((state) => ({
+      state,
+      screenshotSha256: HASH,
+      reviewer: { verdict: 'PASS', uri: `review-${state}.json`, sha256: HASH, findings: [], consoleErrors: 0, overflow: false, reviewedAt: '2026-12-10T11:30:00.000Z' },
+      mcpVision: { uri: `vision-${state}.json`, sha256: HASH, model: 'synthetic', verdict: 'PASS', generatedAt: '2026-12-10T11:40:00.000Z', screenshotSha256: HASH },
+    })) } : {}),
+    ...(surface === 'teacher' && tier === 'baseline' ? {} : { semanticGate: { policySha256: HASH, verdict: 'PASS', measuredAt: '2026-12-10T11:50:00.000Z', uri: 'semantic.json', sha256: HASH, elements: semanticElements, referenceImage } }),
     interactions: [{ action: 'synthetic-click', ok: true, evidenceUri: 'interaction.json', sha256: HASH }],
     generatedAt: '2026-12-10T11:55:00.000Z',
   };
@@ -137,6 +145,14 @@ function parentFixture(withRepo = false) {
   }
   targets.push(makeTarget({ type: 'signup-guard', id: '07-notice-detail:signup-guard', tier: 'guard', route: routeFor('07-notice-detail'), source: 'parent/src/App.vue', query: 'variant=signup' }));
   const context = { now: NOW, current: CURRENT };
+  context.guardContract = {
+    designRef: 'synthetic/guard-policy',
+    designSha256: HASH,
+    guards: [
+      ...HIDDEN.map((slug) => ({ targetId: `${slug}:hidden-guard`, targetType: 'hidden-guard', route: routeFor(slug), source: 'parent/src/App.vue', query: null })),
+      { targetId: '07-notice-detail:signup-guard', targetType: 'signup-guard', route: routeFor('07-notice-detail'), source: 'parent/src/App.vue', query: 'variant=signup' },
+    ],
+  };
   if (withRepo) {
     context.repoRoot = createFinalRepo('parent', [...V1, ...HIDDEN].map(routeFor), [...Object.values(inventory.pageMeta).map((meta) => meta.source), 'parent/src/App.vue']);
   }
@@ -200,6 +216,12 @@ test('guard evidence requires a valid header, unique targets and content hash', 
   assert.deepEqual(validateGuardManifest(manifest, checkpoint, { now: NOW }), []);
   const { manifestSha256, ...withoutHash } = manifest;
   assert.ok(validateGuardManifest(withoutHash, checkpoint, { now: NOW }).some((error) => /manifestSha256/.test(error)));
+  const guardedPayload = { ...payload, targets: [{ ...payload.targets[0], surface: 'parent', tier: 'guard', route: 'pages/growth/report', source: 'parent/src/App.vue', query: null, designRef: 'guard-policy.json', designSha256: HASH }] };
+  const guarded = { ...guardedPayload, manifestSha256: crypto.createHash('sha256').update(JSON.stringify(guardedPayload)).digest('hex') };
+  const contract = { designRef: 'guard-policy.json', designSha256: HASH, guards: [{ ...guarded.targets[0] }] };
+  assert.deepEqual(validateGuardManifest(guarded, checkpoint, { now: NOW, guardContract: contract }), []);
+  guarded.targets[0].designSha256 = 'b'.repeat(64);
+  assert.ok(validateGuardManifest(guarded, checkpoint, { now: NOW, guardContract: contract }).some((error) => /design/.test(error)));
 });
 
 test('parent final gate accepts a synthetic 29/4/13/0 fixture with all guard evidence', () => {
@@ -218,6 +240,8 @@ test('parent final gate rejects pending, missing guards, null 32 and stale evide
     (fixture) => { fixture.targets = fixture.targets.filter((target) => target.targetId !== '14-growth-report:hidden-guard'); },
     (fixture) => { fixture.targets = fixture.targets.filter((target) => target.targetId !== '07-notice-detail:signup-guard'); },
     (fixture) => { fixture.lock.pages['32-unavailable'].route = null; fixture.lock.pages['32-unavailable'].source = null; fixture.targets.find((target) => target.targetId === '32-unavailable').route = null; },
+    (fixture) => { delete fixture.targets.find((target) => target.targetId === '32-unavailable').reviews; },
+    (fixture) => { fixture.targets.find((target) => target.targetId === '32-unavailable').screenshots[1].state = 'default'; },
     (fixture) => { fixture.targets.find((target) => target.targetId === '01-home').codeSha256 = 'b'.repeat(64); },
     (fixture) => { fixture.lock.pages['01-home'].route = 'pages/wrong/index'; },
     (fixture) => { fixture.lock.pages['01-home'].codeSha256 = 'b'.repeat(64); },
@@ -225,6 +249,7 @@ test('parent final gate rejects pending, missing guards, null 32 and stale evide
     (fixture) => { fixture.lock.states['09-leave-create:error'].source = 'parent/src/pages/wrong.vue'; },
     (fixture) => { fixture.lock.states['09-leave-create:error'].query = 'state=wrong'; },
     (fixture) => { const target = fixture.targets.find((item) => item.targetId === '07-notice-detail:signup-guard'); target.query = null; target.source = 'parent/src/pages/notice/detail.vue'; },
+    (fixture) => { fixture.targets.find((item) => item.targetId === '14-growth-report:hidden-guard').designSha256 = 'b'.repeat(64); },
   ];
   for (const mutate of cases) {
     const fixture = parentFixture();

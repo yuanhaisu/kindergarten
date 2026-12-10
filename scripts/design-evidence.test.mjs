@@ -13,6 +13,7 @@ import {
   gitState,
   latestGitTimestamp,
   sha256EvidenceFile,
+  sha256File,
   sourceFingerprint,
   directoryFingerprint,
   sharedFingerprint,
@@ -70,7 +71,9 @@ function createEvidenceFixture() {
   const screenshot = pngBuffer();
   const review = Buffer.from('{"verdict":"PASS","findings":[],"consoleErrors":0,"overflow":false,"reviewedAt":"2026-12-10T11:30:00.000Z"}\n');
   const vision = Buffer.from(`{"verdict":"PASS","screenshotSha256":"${sha256(screenshot)}","generatedAt":"2026-12-10T11:40:00.000Z"}\n`);
-  const semantic = Buffer.from(`{"verdict":"PASS","ok":true,"findings":[],"policySha256":"${HASH}","measuredAt":"2026-12-10T11:50:00.000Z"}\n`);
+  const semanticElements = [{ selector: '.fixture', component: 'DnaButton', variant: 'primary', computed: { color: 'rgb(23, 50, 32)', backgroundColor: 'rgb(255, 255, 255)', backgroundImage: 'none', boxShadow: 'none', fontSize: '13px', borderRadius: '8px' }, source: { origin: 'stylesheet', dynamic: false, byProperty: { color: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-pine'], tokenPaths: ['shared.color.identity.dna.pine'] }, backgroundColor: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-card'], tokenPaths: ['shared.color.identity.dna.card'] } } } }];
+  const referenceImage = { designSha256: HASH, screenshotSha256: sha256(screenshot) };
+  const semantic = Buffer.from(`{"verdict":"PASS","ok":true,"findings":[],"policySha256":"${HASH}","measuredAt":"2026-12-10T11:50:00.000Z","elements":${JSON.stringify(semanticElements)},"referenceImage":${JSON.stringify(referenceImage)}}\n`);
   const interaction = Buffer.from('{"ok":true}\n');
   for (const [name, content] of Object.entries({ 'shot.png': screenshot, 'review.json': review, 'vision.json': vision, 'semantic.json': semantic, 'interaction.json': interaction })) {
     fs.writeFileSync(path.join(root, name), content);
@@ -94,7 +97,7 @@ function createEvidenceFixture() {
     screenshots: [{ state: 'default', uri: 'shot.png', sha256: sha256(screenshot), width: 390, height: 844, capturedAt: '2026-12-10T11:00:00.000Z' }],
     reviewer: { verdict: 'PASS', uri: 'review.json', sha256: sha256(review), findings: [], consoleErrors: 0, overflow: false, reviewedAt: '2026-12-10T11:30:00.000Z' },
     mcpVision: { uri: 'vision.json', sha256: sha256(vision), model: 'fixture-vision', verdict: 'PASS', generatedAt: '2026-12-10T11:40:00.000Z', screenshotSha256: sha256(screenshot) },
-    semanticGate: { policySha256: HASH, verdict: 'PASS', measuredAt: '2026-12-10T11:50:00.000Z', uri: 'semantic.json', sha256: sha256(semantic) },
+    semanticGate: { policySha256: HASH, verdict: 'PASS', measuredAt: '2026-12-10T11:50:00.000Z', uri: 'semantic.json', sha256: sha256(semantic), elements: semanticElements, referenceImage },
     interactions: [{ action: 'open-home', ok: true, evidenceUri: 'interaction.json', sha256: sha256(interaction) }],
     generatedAt: '2026-12-10T11:55:00.000Z',
   };
@@ -311,6 +314,8 @@ test('build evidence rejects an old dist manifest after source content changes',
     fs.writeFileSync(path.join(root, 'docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/01-home/index.html'), '<html></html>\n');
     for (const file of ['fonts.css', 'demo-fixtures.js', 'demo-state.js', 'nav.js']) fs.writeFileSync(path.join(root, 'docs/design-previews/2026-11-13-parent-dna-opendesign/_shared', file), '/* fixture */\n');
     fs.writeFileSync(path.join(root, 'parent/src/pages/index.vue'), '<template><view>current source</view></template>\n');
+    fs.writeFileSync(path.join(root, 'parent/package.json'), '{"scripts":{"build":"fixture"}}\n');
+    fs.writeFileSync(path.join(root, 'parent/vite.config.js'), 'export default {};\n');
     fs.writeFileSync(path.join(root, 'shared-ui/AppButton.vue'), '<template><button>current</button></template>\n');
     fs.writeFileSync(path.join(root, 'shared-design-tokens/tokens.json'), '{}\n');
     fs.writeFileSync(path.join(root, 'shared-design-tokens/build/css/themes.css'), ':root {}\n');
@@ -321,6 +326,9 @@ test('build evidence rejects an old dist manifest after source content changes',
     assert.throws(() => buildEvidence(root, 'parent'), /source|内容/);
     fs.writeFileSync(path.join(root, 'parent/dist/dev/mp-weixin/design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'parent'), commit: 'old', tree: 'old-tree', dirty: true, sourceSha256: sourceFingerprint(root, 'parent'), designSourceSha256: 'b'.repeat(64), createdAt: '2026-12-10T00:00:00.000Z', targets: {} }, null, 2)}\n`);
     assert.throws(() => buildEvidence(root, 'parent'), /design|内容/);
+    fs.writeFileSync(path.join(root, 'parent/dist/dev/mp-weixin/design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'parent'), commit: 'old', tree: 'old-tree', dirty: true, sourceSha256: sourceFingerprint(root, 'parent'), designSourceSha256: designFingerprint(root, 'parent'), createdAt: '2026-12-10T00:00:00.000Z', targets: {} }, null, 2)}\n`);
+    fs.writeFileSync(path.join(root, 'parent/package.json'), '{"scripts":{"build":"changed"}}\n');
+    assert.throws(() => buildEvidence(root, 'parent'), /source|内容/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -391,6 +399,12 @@ test('JSON evidence hashes are stable across CRLF normalization', () => {
     const lf = sha256EvidenceFile(file);
     fs.writeFileSync(file, '{"verdict":"PASS","findings":[]}\r\n');
     assert.equal(sha256EvidenceFile(file), lf);
+    assert.equal(sha256File(file), lf);
+    const source = path.join(root, 'source.vue');
+    fs.writeFileSync(source, '<template><view>x</view></template>\n');
+    const sourceLf = sha256File(source);
+    fs.writeFileSync(source, '<template><view>x</view></template>\r\n');
+    assert.equal(sha256File(source), sourceLf);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -430,6 +444,11 @@ test('raw reviewer, vision and semantic conclusions must match evidence metadata
     fs.writeFileSync(path.join(fixture.root, 'semantic.json'), semantic);
     fixture.target.semanticGate.sha256 = sha256(semantic);
     assert.ok(verifyEvidenceFiles(fixture.target, fixture.root).some((error) => /semanticGate.*ok|semanticGate.*结论|blocking/.test(error)));
+
+    const semanticMismatch = Buffer.from(JSON.stringify({ verdict: 'PASS', ok: true, findings: [], policySha256: HASH, measuredAt: '2026-12-10T11:50:00.000Z', elements: [], referenceImage: {} }) + '\n');
+    fs.writeFileSync(path.join(fixture.root, 'semantic.json'), semanticMismatch);
+    fixture.target.semanticGate.sha256 = sha256(semanticMismatch);
+    assert.ok(verifyEvidenceFiles(fixture.target, fixture.root).some((error) => /semanticGate.*elements|semanticGate.*referenceImage/.test(error)));
   } finally {
     fs.rmSync(fixture.root, { recursive: true, force: true });
   }

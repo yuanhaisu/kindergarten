@@ -42,7 +42,14 @@ function element(overrides = {}) {
       fontSize: '13px',
       borderRadius: '8px',
     },
-    source: { origin: 'stylesheet', dynamic: false, tokenAliases: [] },
+    source: {
+      origin: 'stylesheet',
+      dynamic: false,
+      byProperty: {
+        color: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-pine'], tokenPaths: ['shared.color.identity.dna.pine'] },
+        backgroundColor: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-card'], tokenPaths: ['shared.color.identity.dna.card'] },
+      },
+    },
     ...overrides,
   };
 }
@@ -112,7 +119,14 @@ test('approved attention orange is allowed only through its approved token path 
     component: 'StatusPill',
     variant: 'attention',
     computed: { ...element().computed, color: 'rgb(249, 115, 22)' },
-    source: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-orange'], tokenPaths: ['shared.color.identity.dna.orange'] },
+    source: {
+      origin: 'stylesheet',
+      dynamic: false,
+      byProperty: {
+        color: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-orange'], tokenPaths: ['shared.color.identity.dna.orange'] },
+        backgroundColor: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-card'], tokenPaths: ['shared.color.identity.dna.card'] },
+      },
+    },
   });
   assert.equal(evaluateResolvedStyles({ elements: [attention], policy, tokens }).ok, true);
   const inline = structuredClone(attention);
@@ -125,7 +139,14 @@ test('primary CTA cannot use attention orange even with an approved token path',
     component: 'DnaButton',
     variant: 'primary',
     computed: { ...element().computed, backgroundColor: 'rgb(249, 115, 22)' },
-    source: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-orange'], tokenPaths: ['shared.color.identity.dna.orange'] },
+    source: {
+      origin: 'stylesheet',
+      dynamic: false,
+      byProperty: {
+        color: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-pine'], tokenPaths: ['shared.color.identity.dna.pine'] },
+        backgroundColor: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-orange'], tokenPaths: ['shared.color.identity.dna.orange'] },
+      },
+    },
   });
   const result = evaluateResolvedStyles({ elements: [cta], policy, tokens });
   assert.equal(result.ok, false);

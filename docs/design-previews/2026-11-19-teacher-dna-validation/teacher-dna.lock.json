@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "hashVersion": 2,
   "baseline": {
     "03-notice-create": {
       "face": "03-notice-create",

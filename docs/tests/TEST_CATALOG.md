@@ -1771,4 +1771,10 @@
 | TC-NEW-DES-0034 | teacher baseline 仅接受规范 functional-pending/functional-pass，未知/大小写变体失败 | P0 | Unit | ✅ |
 | TC-NEW-DES-0035 | guard evidence 校验 header、target 唯一性与 manifest 内容 hash | P0 | Unit | ✅ |
 | TC-NEW-DES-0036 | design:build:stamp 提供生产 target 指纹盖章入口 | P1 | Command | ✅ |
+| TC-NEW-DES-0037 | raw semantic elements/computed/referenceImage 与 manifest/target 全链一致，32 default/return-home 逐图复核 | P0 | Unit | ✅ |
+| TC-NEW-DES-0038 | teacher baseline functional-pass 不依赖未批准的 DNA semantic policy | P0 | Integration | ✅ |
+| TC-NEW-DES-0039 | guard 独立 design/stamp 契约绑定 route/source/query/design hash | P0 | Contract | ✅ |
+| TC-NEW-DES-0040 | source/design/token/policy/checkpoint/inventory 使用 canonical hash，构建配置纳入 dirty 内容 hash | P0 | Unit | ✅ |
+| TC-NEW-DES-0041 | evidence artifacts 默认放 repo 外，accept 拒绝 repo 外 manifest | P0 | Integration | ✅ |
+| TC-NEW-DES-0042 | 条件色 role/variant 与逐属性来源缺失时 fail closed，border/background 格式不可解析拒绝 | P0 | Unit | ✅ |
 

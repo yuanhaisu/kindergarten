@@ -37,9 +37,12 @@ async function createParentDnaFixture() {
     'scripts/parent-dna-sync.mjs',
     'scripts/design-sync.mjs',
     'scripts/design-evidence.mjs',
+    'scripts/design-build-stamp.mjs',
     'scripts/build-theme-css.mjs',
     'docs/design-evidence/gate-checkpoint.json',
     'docs/design-evidence/semantic-policy.json',
+    'docs/design-evidence/guard-design-contract.json',
+    'docs/design-evidence/guard-policy.json',
     'shared-design-tokens/tokens.json',
     'shared-design-tokens/build/css/themes.css',
     'shared-design-tokens/build/css/tokens-parent.css',
@@ -433,6 +436,10 @@ test('accept requires evidence for pages and states', async () => {
     const state = fixture.run('accept', '09-leave-create:error', '--reason', 'synthetic acceptance');
     assert.equal(state.status, 1, state.stdout + state.stderr);
     assert.match(state.stderr, /--evidence/);
+
+    const outside = fixture.run('accept', '01-home', '--evidence', '../outside-manifest.json', '--reason', 'must stay inside repo');
+    assert.equal(outside.status, 1, outside.stdout + outside.stderr);
+    assert.match(outside.stderr, /repo 外|逃逸/);
   } finally {
     fixture.cleanup();
   }
@@ -578,6 +585,39 @@ test('32 accept uses an explicit real route and source that exist in pages.json 
     assert.equal(after.pages['32-unavailable'].source, source);
     assert.equal(after.pages['32-unavailable'].status, 'accepted');
     assert.equal(fixture.run('check').status, 0);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('build stamp supports guard IDs and both 32 screenshot targets', async () => {
+  const fixture = await createParentDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    const route = 'pages/unavailable/index';
+    const source = `parent/src/${route}.vue`;
+    fs.mkdirSync(path.dirname(path.join(fixture.root, source)), { recursive: true });
+    fs.writeFileSync(path.join(fixture.root, source), '<template><view>synthetic unavailable fixture</view></template>\n');
+    const pagesFile = path.join(fixture.root, 'parent/src/pages.json');
+    const pages = JSON.parse(fs.readFileSync(pagesFile, 'utf8'));
+    pages.pages.push({ path: route, style: { navigationBarTitleText: '暂不可用' } });
+    fs.writeFileSync(pagesFile, `${JSON.stringify(pages, null, 2)}\n`);
+    const buildManifestFile = path.join(fixture.root, 'parent/dist/dev/mp-weixin/design-build.json');
+    const buildManifest = JSON.parse(fs.readFileSync(buildManifestFile, 'utf8'));
+    buildManifest.sourceSha256 = sourceFingerprint(fixture.root, 'parent');
+    fs.writeFileSync(buildManifestFile, `${JSON.stringify(buildManifest, null, 2)}\n`);
+    const lockPath = fixture.lockFile;
+    const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+    lock.routeOverrides = { '32-unavailable': { route, source } };
+    fs.writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
+    const stampScript = path.join(fixture.root, 'scripts/design-build-stamp.mjs');
+    for (const target of ['14-growth-report:hidden-guard', '32-unavailable:default', '32-unavailable:return-home']) {
+      const result = spawnSync(process.execPath, [stampScript, '--surface', 'parent', '--target', target], { cwd: fixture.root, encoding: 'utf8' });
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+    }
+    const manifest = JSON.parse(fs.readFileSync(path.join(fixture.root, 'parent/dist/dev/mp-weixin/design-build.json'), 'utf8'));
+    assert.ok(manifest.targets['14-growth-report:hidden-guard']);
+    assert.ok(manifest.targets['32-unavailable']);
   } finally {
     fixture.cleanup();
   }

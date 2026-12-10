@@ -77,12 +77,37 @@ export function createSyntheticTarget({ artifactRoot, target, current, checkpoin
     generatedAt: visionAt,
     screenshotSha256: screenshots[0].sha256,
   };
-  const semanticGate = {
-    ...writeJson('semantic', { verdict: 'PASS', ok: true, findings: [], policySha256: current.policySha256 || current.tokenSha256, measuredAt: semanticAt, synthetic: true }),
+  const semanticRequired = !(target.surface === 'teacher' && target.tier === 'baseline');
+  const semanticElements = [{
+    selector: `.synthetic-${safeId}`,
+    component: target.component || 'DnaButton',
+    variant: target.variant || 'primary',
+    computed: {
+      color: 'rgb(23, 50, 32)',
+      backgroundColor: 'rgb(255, 255, 255)',
+      backgroundImage: 'none',
+      boxShadow: 'none',
+      fontSize: '13px',
+      borderRadius: '8px',
+    },
+    source: {
+      origin: 'stylesheet',
+      dynamic: false,
+      byProperty: {
+        color: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-pine'], tokenPaths: ['shared.color.identity.dna.pine'] },
+        backgroundColor: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-card'], tokenPaths: ['shared.color.identity.dna.card'] },
+      },
+    },
+  }];
+  const referenceImage = { designSha256: current.designSha256, screenshotSha256: screenshots[0].sha256 };
+  const semanticGate = semanticRequired ? {
+    ...writeJson('semantic', { verdict: 'PASS', ok: true, findings: [], policySha256: current.policySha256 || current.tokenSha256, measuredAt: semanticAt, elements: semanticElements, referenceImage, synthetic: true }),
     policySha256: current.policySha256 || current.tokenSha256,
     verdict: 'PASS',
     measuredAt: semanticAt,
-  };
+    elements: semanticElements,
+    referenceImage,
+  } : null;
   const interactionFile = writeJson('interaction', { ok: true, synthetic: true });
   const interaction = {
     action: `synthetic-${target.targetType}-interaction`,
@@ -117,7 +142,7 @@ export function createSyntheticTarget({ artifactRoot, target, current, checkpoin
     screenshots,
     reviewer,
     mcpVision,
-    semanticGate,
+    ...(semanticGate ? { semanticGate } : {}),
     interactions: [interaction],
     generatedAt,
   };
