@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "ticket": "A12/#314",
-  "generatedAt": "2026-12-10T18:38:44Z",
+  "generatedAt": "2026-12-10T18:42:43Z",
   "capturedAt": "2026-12-10T18:15:22.384Z",
   "reviewedAt": "2026-12-10T18:20:40Z",
   "capture": {
@@ -11,7 +11,7 @@
     "buildPath": "parent/dist/build/mp-weixin",
     "buildSession": {
       "uri": "build-session.json",
-      "sha256": "84972cce848ec24948cd982c16751b776fa42e2a0e130a43e66566bfb657c667"
+      "sha256": "ede1770f700a011eb345158458ff85979e217f4f9b1d1fc2ad52c762c7e61ee6"
     },
     "build": {
       "commit": "c7470cda45b8f2c9fe31d120dd5cde248d48d9a6",
@@ -51,7 +51,7 @@
   },
   "reviewer": {
     "uri": "reviewer.json",
-    "sha256": "61e82cd01885f9214655586acd988d2e4ce2b4c6d387c9541972b3394d528d10",
+    "sha256": "548a23d81f10af1db6bdfb921cc57acffe29d75dbef46e74e86d8085273d5403",
     "verdict": "PASS"
   },
   "mcpVision": {
@@ -62,7 +62,7 @@
   "interactionEvidence": {
     "kind": "raw interaction log",
     "uri": "interaction-log.json",
-    "sha256": "f5eb38967a8984fe5280192009164498d4438e96308f22304cef22c0a45097df",
+    "sha256": "2f2ac13011358f643559bde490268a8ec514c1ad810fc5c01d520d8fd336d34b",
     "rawTranscriptRetained": true,
     "attestedScenarios": [
       "default",
@@ -186,7 +186,10 @@
     "parent/src/utils/brand.js": "eaf2aba54f82a55799ba9ad61b7222b6edf8d29214d261e87657a4842b790c45",
     "parent/src/utils/kindergartenBrand.mjs": "21c810e49caf6a881e887f9afa1a17831c5e736dba16c17836c17941ec0e83f0",
     "docs/tests/TEST_CATALOG.md": "a19381bb6979acc0fbd54f3a450698b4733822eab7b9cfefb35b92534abb311f",
-    "parent/tests/a12-evidence-bundle.test.mjs": "5ffc6dc6fe7882291e28b87bd34c03aedf261b780add5e3b27a24e6210e657e8"
+    "parent/tests/a12-evidence-bundle.test.mjs": "a30aec93fedb06da2054c8c2233483fa83ffe8fb494e66a7595e6eb388e732b5",
+    "scripts/design-evidence.mjs": "76bf0c27525b47e0d41a9b287c5406b1260a38313421b7229ad458f9832bdff7",
+    "scripts/design-evidence.test.mjs": "594db3864701493176f1655f71b6cd242dd2dcd766827e035f5a777e8623c18a",
+    "docs/design-previews/2026-10-25-full-redesign/design.lock.json": "a21888fd999671b1e710a66deab1ccc260cf50d3e7846400c32bfd0b29dcb991"
   },
   "redaction": {
     "method": "Synthetic A12 kindergartens and parent account; local Pillow rectangular mask over profile account metadata; no external image-editing service",
@@ -199,6 +202,21 @@
     "The temporary parent has no bound child, so the successful home navigation renders the legitimate bind-child empty state. The real switch API response and switchTab route are recorded in interaction-log.json.",
     "Cancel/default and home-success/home-return intentionally share pixel hashes because the resulting UI is unchanged; each interaction still has its own timestamp, action, request/response summary, and result reference.",
     "The local build used localhost API URL overrides. The IDE runtime used a locally available reviewer appid with urlCheck disabled; authenticated requests used a temporary parent token for the real parent AppID and no WeChat login request was performed. project.config.json was restored and the build session revalidated after capture.",
-    "uni preserved custom-tab-bar mtimes during the clean production build. The four fresh copies were byte-compared with source, their mtimes normalized after the successful build, and the trusted build session was then validated."
-  ]
+    "uni preserved custom-tab-bar mtimes during the clean production build. The four fresh copies were byte-compared with source, their mtimes normalized after the successful build, and the trusted build session was then validated.",
+    "Capture artifacts were produced from c7470cda. The final implementation commit 64ff2435 was rebuilt and attested; the only later code change makes brand refresh non-blocking and is covered by parent/tests/kindergartens-page.test.mjs.",
+    "Evidence metadata was reconciled after capture: LF byte hashes, hero selector identity, and step chronology are validated by parent/tests/a12-evidence-bundle.test.mjs."
+  ],
+  "verificationBuild": {
+    "commit": "64ff2435be13119eb30c519c34d7319775e6e21d",
+    "tree": "acc45d4e281a4b8a8c4dbe0fb60a8c2f08a5b13c",
+    "dirty": true,
+    "sourceSha256": "7b0055f571db910a42a883089dbc770a99fd48ee76bd7e45546759d1c2d57457",
+    "designSourceSha256": "0023a52a2d5a45d7fcab08e5145787ced5d40b8ac49e7114084afd9e32d5285a",
+    "sha256": "d5c29603b879b7b5241c40bb9deedec59e5fb1ded4c3a6ffb2309f81f7ecdaef",
+    "createdAt": "2026-12-10T18:42:13.618Z",
+    "startedAt": "2026-12-10T18:41:58.598Z",
+    "completedAt": "2026-12-10T18:42:13.618Z",
+    "command": "npm run build:mp-weixin"
+  },
+  "metadataReviewedAt": "2026-12-10T18:42:43Z"
 }

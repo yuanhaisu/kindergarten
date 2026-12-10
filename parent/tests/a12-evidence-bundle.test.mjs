@@ -80,8 +80,18 @@ test("A12 evidence bundle hashes and references form a closed chain", () => {
     assert.equal(sha256Canonical(join(ROOT, name)), expected, `${name} canonical source hash`)
   }
 
-  assert.deepEqual(log.build, manifest.capture.build, "interaction log capture build")
-  assert.deepEqual(reviewer.build, manifest.capture.build, "reviewer capture build")
+  const captureBuild = manifest.capture.build
+  for (const candidate of [log.build, reviewer.build]) {
+    assert.equal(candidate.commit, captureBuild.commit)
+    assert.equal(candidate.tree, captureBuild.tree)
+    assert.equal(candidate.dirty, captureBuild.dirty)
+    assert.equal(candidate.sourceSha256, captureBuild.sourceSha256)
+    assert.equal(candidate.designSourceSha256, captureBuild.designSourceSha256)
+    assert.equal(candidate.buildSha256, captureBuild.sha256)
+    assert.equal(candidate.startedAt, captureBuild.startedAt)
+    assert.equal(candidate.completedAt, captureBuild.completedAt)
+    assert.equal(candidate.command, captureBuild.command)
+  }
   assert.deepEqual(log.verificationBuild, manifest.verificationBuild, "interaction log verification build")
   assert.deepEqual(reviewer.verificationBuild, manifest.verificationBuild, "reviewer verification build")
   const session = readJson(join(BUNDLE, "build-session.json"))

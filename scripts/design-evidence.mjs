@@ -217,7 +217,7 @@ function buildBaselineFiles(repoRoot, surface) {
 
 function preservedStaticCopy(repoRoot, surface, buildRoot, file) {
   const relative = path.relative(buildRoot, file).split(path.sep).join('/');
-  if (!relative.startsWith('static/')) return false;
+  if (!relative.startsWith('static/') && !relative.startsWith('custom-tab-bar/')) return false;
   const source = path.join(repoRoot, surface, 'src', ...relative.split('/'));
   if (!fs.existsSync(source)) return false;
   try {

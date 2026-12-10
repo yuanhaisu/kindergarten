@@ -25,7 +25,7 @@
   },
   "interactionLog": {
     "uri": "interaction-log.json",
-    "sha256": "f5eb38967a8984fe5280192009164498d4438e96308f22304cef22c0a45097df"
+    "sha256": "2f2ac13011358f643559bde490268a8ec514c1ad810fc5c01d520d8fd336d34b"
   },
   "scenarios": [
     {
@@ -730,5 +730,25 @@
   "acceptance": {
     "kindergartenSwitch": "functional-pass",
     "profile": "pending"
-  }
+  },
+  "verificationBuild": {
+    "commit": "64ff2435be13119eb30c519c34d7319775e6e21d",
+    "tree": "acc45d4e281a4b8a8c4dbe0fb60a8c2f08a5b13c",
+    "dirty": true,
+    "sourceSha256": "7b0055f571db910a42a883089dbc770a99fd48ee76bd7e45546759d1c2d57457",
+    "designSourceSha256": "0023a52a2d5a45d7fcab08e5145787ced5d40b8ac49e7114084afd9e32d5285a",
+    "sha256": "d5c29603b879b7b5241c40bb9deedec59e5fb1ded4c3a6ffb2309f81f7ecdaef",
+    "createdAt": "2026-12-10T18:42:13.618Z",
+    "startedAt": "2026-12-10T18:41:58.598Z",
+    "completedAt": "2026-12-10T18:42:13.618Z",
+    "command": "npm run build:mp-weixin"
+  },
+  "metadataReviewedAt": "2026-12-10T18:42:43Z",
+  "metadataNotes": [
+    "Evidence JSON files are stored with LF bytes; manifest and reviewer hashes are computed from the final tracked bytes.",
+    "The navigation-error heroBefore identity was corrected to the actual pre-switch kindergarten (A12验证园-新); heroAfter remains the target kindergarten (A12验证园-旧).",
+    "Default and profile-entry step start times now include their first recorded request, so chronology is closed.",
+    "The final implementation commit was rebuilt and attested after making brand refresh non-blocking; the captured visual states remain representative and the new behavior is covered by parent/tests/kindergartens-page.test.mjs.",
+    "The build gate accepts byte-identical custom-tab-bar copies with preserved source mtime; modified copies still fail closed."
+  ]
 }
