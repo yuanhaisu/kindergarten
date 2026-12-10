@@ -11,6 +11,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+const HASH_RE = /^[a-f0-9]{64}$/;
+
 function resolveToken(tokens, tokenPath, seen = new Set()) {
   if (seen.has(tokenPath)) throw new Error(`token alias 循环: ${tokenPath}`);
   seen.add(tokenPath);
@@ -27,6 +29,7 @@ function resolveToken(tokens, tokenPath, seen = new Set()) {
 
 function parseColor(value) {
   const text = String(value || '').trim().toLowerCase();
+  if (text === 'transparent') return { rgb: [0, 0, 0], alpha: 0 };
   const hex = text.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/);
   if (hex) {
     const digits = hex[1].length === 3 ? hex[1].split('').map((digit) => digit + digit).join('') : hex[1];
@@ -90,10 +93,18 @@ export function evaluateResolvedStyles({ elements, policy, tokens, referenceImag
     }
   }).filter((entry) => entry?.color);
   const conditionalFor = (rgb) => conditionalColors.find((entry) => nearColor(rgb, [entry.color], rgbTolerance));
-  const approvedConditionalSource = (element, entry) => {
-    const paths = Array.isArray(element?.source?.tokenPaths) ? element.source.tokenPaths : [];
-    const aliases = Array.isArray(element?.source?.tokenAliases) ? element.source.tokenAliases : [];
+  const approvedConditionalSource = (source, entry) => {
+    const paths = Array.isArray(source?.tokenPaths) ? source.tokenPaths : [];
+    const aliases = Array.isArray(source?.tokenAliases) ? source.tokenAliases : [];
     return paths.includes(entry.tokenPath) || (entry.cssVariables || []).some((variable) => aliases.includes(variable));
+  };
+  const sourceForProperty = (element, property) => {
+    const propertySource = element?.source?.byProperty?.[property];
+    if (propertySource) return propertySource;
+    if (element?.source?.origin === 'inline' && element?.source?.dynamic) {
+      return { origin: 'inline', dynamic: true, tokenAliases: [], tokenPaths: [] };
+    }
+    return element?.source;
   };
 
   for (const [index, element] of elements.entries()) {
@@ -112,18 +123,46 @@ export function evaluateResolvedStyles({ elements, policy, tokens, referenceImag
         add('variant', element.variant, `组件 ${element.component} 的 variant ${element.variant} 不在批准清单`);
       }
     }
-    const computed = element?.computed || {};
+    const computed = element?.computed;
+    if (!computed || typeof computed !== 'object' || Array.isArray(computed) || Object.keys(computed).length === 0) {
+      add('computed', computed, 'computed 证据为空或不是对象');
+      continue;
+    }
+    let computedValid = true;
+    for (const property of ['color', 'backgroundColor', 'backgroundImage', 'boxShadow', 'fontSize', 'borderRadius']) {
+      if (computed[property] === undefined || computed[property] === null || computed[property] === '') {
+        add(property, computed[property], `computed 缺少 ${property}`);
+        computedValid = false;
+      }
+    }
+    for (const property of ['color', 'backgroundColor']) {
+      if (computed[property] !== undefined && !parseColor(computed[property])) {
+        add(property, computed[property], `computed ${property} 不可解析`);
+        computedValid = false;
+      }
+    }
+    for (const property of ['fontSize', 'borderRadius']) {
+      if (computed[property] !== undefined && !Number.isFinite(parseFloat(computed[property]))) {
+        add(property, computed[property], `computed ${property} 不可解析`);
+        computedValid = false;
+      }
+    }
+    if (!computedValid) continue;
     for (const property of ['color', 'backgroundColor', 'borderColor']) {
       const parsed = parseColor(computed[property]);
       if (!parsed || parsed.alpha === 0) continue;
+      const propertySource = sourceForProperty(element, property);
       const conditional = conditionalFor(parsed.rgb);
       if (conditional) {
-        if (!approvedConditionalSource(element, conditional)) add(property, computed[property], `条件色 ${conditional.tokenPath} 必须来自批准 token path/alias，不能由 legacy inline/default 注入`);
+        const roles = policy?.conditionalColorRoles || {};
+        const roleAllowed = !element?.component || !Object.prototype.hasOwnProperty.call(roles, element.component) || (roles[element.component] || []).includes(element.variant);
+        if (!roleAllowed) add(property, computed[property], `条件色 ${conditional.tokenPath} 不允许用于组件 ${element.component} 的 ${element.variant} variant（primary CTA 仅批准主色）`);
+        else if (!approvedConditionalSource(propertySource, conditional)) add(property, computed[property], `条件色 ${conditional.tokenPath} 必须来自该属性批准 token path/alias，不能由 legacy inline/default 注入`);
         continue;
       }
       if (!nearColor(parsed.rgb, colors, rgbTolerance)) {
-        const alias = element?.source?.tokenAliases?.length ? `（token alias: ${element.source.tokenAliases.join(', ')}）` : '';
-        const inline = element?.source?.origin === 'inline' && element?.source?.dynamic ? '（dynamic inline style）' : '';
+        const alias = propertySource?.tokenAliases?.length ? `（token alias: ${propertySource.tokenAliases.join(', ')}）` : '';
+        const inline = propertySource?.origin === 'inline' && propertySource?.dynamic ? '（dynamic inline style）' : '';
         add(property, computed[property], `计算样式 ${property} 不在批准 token allowlist${alias}${inline}`);
       }
     }
@@ -137,7 +176,10 @@ export function evaluateResolvedStyles({ elements, policy, tokens, referenceImag
         if (!parsed || parsed.alpha === 0) continue;
         const conditional = conditionalFor(parsed.rgb);
         if (conditional) {
-          if (!approvedConditionalSource(element, conditional)) add('backgroundImage', match[0], `背景图条件色 ${conditional.tokenPath} 缺少批准 token path/alias`);
+          const roles = policy?.conditionalColorRoles || {};
+          const roleAllowed = !element?.component || !Object.prototype.hasOwnProperty.call(roles, element.component) || (roles[element.component] || []).includes(element.variant);
+          if (!roleAllowed) add('backgroundImage', match[0], `背景图条件色 ${conditional.tokenPath} 不允许用于 ${element.component}:${element.variant}`);
+          else if (!approvedConditionalSource(sourceForProperty(element, 'backgroundImage'), conditional)) add('backgroundImage', match[0], `背景图条件色 ${conditional.tokenPath} 缺少该属性批准 token path/alias`);
           continue;
         }
         if (!nearColor(parsed.rgb, colors, rgbTolerance)) add('backgroundImage', match[0], '背景图包含未批准颜色');
@@ -153,9 +195,13 @@ export function evaluateResolvedStyles({ elements, policy, tokens, referenceImag
 
 export function validateReferenceImage(reference, actual) {
   const errors = [];
-  if (!reference) return ['缺少 reference image'];
-  if (reference.designSha256 !== actual?.designSha256) errors.push('reference image designSha256 不匹配');
-  if (reference.screenshotSha256 !== actual?.screenshotSha256) errors.push('reference image screenshotSha256 不匹配');
+  if (!reference || typeof reference !== 'object' || Array.isArray(reference)) return ['缺少 reference image'];
+  for (const field of ['designSha256', 'screenshotSha256']) {
+    if (!HASH_RE.test(reference[field] || '')) errors.push(`reference image ${field} 必须是 SHA256`);
+    if (!HASH_RE.test(actual?.[field] || '')) errors.push(`当前 snapshot ${field} 必须是 SHA256`);
+  }
+  if (HASH_RE.test(reference.designSha256 || '') && HASH_RE.test(actual?.designSha256 || '') && reference.designSha256 !== actual.designSha256) errors.push('reference image designSha256 不匹配');
+  if (HASH_RE.test(reference.screenshotSha256 || '') && HASH_RE.test(actual?.screenshotSha256 || '') && reference.screenshotSha256 !== actual.screenshotSha256) errors.push('reference image screenshotSha256 不匹配');
   return errors;
 }
 

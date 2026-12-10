@@ -19,6 +19,7 @@ import {
   latestGitTimestamp,
   semanticPolicyFingerprint,
   sha256File as evidenceSha256File,
+  sha256EvidenceFile,
   validateGateCheckpoint,
   validateManifestHeader,
   validateBuildTarget,
@@ -250,6 +251,7 @@ function pageEvidenceFingerprints(route, { targetId, designSha256, allowUnstampe
     buildTree: build.tree,
     buildDirty: build.dirty,
     buildSourceSha256: build.sourceSha256,
+    buildDesignSourceSha256: build.designSourceSha256,
     buildCreatedAt: build.createdAt,
     commit: build.commit,
   };
@@ -276,6 +278,7 @@ function guardEvidenceFingerprints({ targetId, source, designSha256 }) {
     buildTree: build.tree,
     buildDirty: build.dirty,
     buildSourceSha256: build.sourceSha256,
+    buildDesignSourceSha256: build.designSourceSha256,
     buildCreatedAt: build.createdAt,
     commit: build.commit,
   };
@@ -316,7 +319,7 @@ function loadAcceptanceEvidence(target, current) {
   if (errors.length) fail(`evidence 校验失败:\n- ${errors.join('\n- ')}`);
   return {
     manifest: rel(path.resolve(repoRoot, evidenceFile)),
-    sha256: evidenceSha256File(path.resolve(repoRoot, evidenceFile)),
+    sha256: sha256EvidenceFile(path.resolve(repoRoot, evidenceFile)),
     targetType: target.targetType,
     targetId: target.targetId,
     surface: target.surface,

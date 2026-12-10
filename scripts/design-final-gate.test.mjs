@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { validateParentFinal, validateTeacherFinal, validateParentEvidenceCheck, validateTeacherEvidenceCheck } from './design-final-gate.mjs';
+import crypto from 'node:crypto';
+import { validateParentFinal, validateTeacherFinal, validateParentEvidenceCheck, validateTeacherEvidenceCheck, validateGuardManifest } from './design-final-gate.mjs';
 
 const NOW = '2026-12-10T12:00:00.000Z';
 const HASH = 'a'.repeat(64);
@@ -19,6 +20,7 @@ const CURRENT = {
   buildTree: 'synthetic-tree',
   buildDirty: false,
   buildSourceSha256: HASH,
+  buildDesignSourceSha256: HASH,
   policySha256: HASH,
 };
 
@@ -71,7 +73,7 @@ function makeTarget({ type, id, surface = 'parent', tier = 'v1', route, source, 
     supportSha256: HASH,
     sharedSha256: HASH,
     tokenSha256: HASH,
-    build: { commit: 'synthetic', tree: 'synthetic-tree', dirty: false, sourceSha256: HASH, sha256: HASH, createdAt: '2026-12-10T10:00:00.000Z' },
+    build: { commit: 'synthetic', tree: 'synthetic-tree', dirty: false, sourceSha256: HASH, designSourceSha256: HASH, sha256: HASH, createdAt: '2026-12-10T10:00:00.000Z' },
     screenshots: states.map((state) => ({ state, uri: `synthetic-${id}-${state}.png`, sha256: HASH, width: 390, height: 844, capturedAt: '2026-12-10T11:00:00.000Z' })),
     reviewer: { verdict: 'PASS', uri: 'review.json', sha256: HASH, findings: [], consoleErrors: 0, overflow: false, reviewedAt: '2026-12-10T11:30:00.000Z' },
     mcpVision: { uri: 'vision.json', sha256: HASH, model: 'synthetic', verdict: 'PASS', generatedAt: '2026-12-10T11:40:00.000Z', screenshotSha256: HASH },
@@ -191,6 +193,15 @@ function teacherFixture(withRepo = false) {
   return { inventory, lock: { inventorySha256: HASH, v1, baseline, noDna }, targets, context, cleanup: () => context.repoRoot && fs.rmSync(context.repoRoot, { recursive: true, force: true }) };
 }
 
+test('guard evidence requires a valid header, unique targets and content hash', () => {
+  const checkpoint = { uri: 'docs/design-evidence/gate-checkpoint.json', sha256: HASH };
+  const payload = { schemaVersion: 1, generatedAt: NOW, checkpoint, targets: [{ targetType: 'hidden-guard', targetId: '14-growth-report:hidden-guard' }] };
+  const manifest = { ...payload, manifestSha256: crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex') };
+  assert.deepEqual(validateGuardManifest(manifest, checkpoint, { now: NOW }), []);
+  const { manifestSha256, ...withoutHash } = manifest;
+  assert.ok(validateGuardManifest(withoutHash, checkpoint, { now: NOW }).some((error) => /manifestSha256/.test(error)));
+});
+
 test('parent final gate accepts a synthetic 29/4/13/0 fixture with all guard evidence', () => {
   const fixture = parentFixture(true);
   try {
@@ -278,8 +289,11 @@ test('evidence check derives teacher expectations from lock and production inven
     swapped[0].source = 'teacher/src/pages/wrong.vue';
     assert.ok(validateTeacherEvidenceCheck({ entries, lock: fixture.lock, targets: swapped, context: fixture.context }).length > 0);
     const baselinePromoted = structuredClone(fixture.lock);
-    baselinePromoted.baseline['03-notice-create'].status = 'accepted';
+    baselinePromoted.baseline['03-notice-create'].status = 'ACCEPTED';
     assert.ok(validateTeacherEvidenceCheck({ entries, lock: baselinePromoted, targets: fixture.targets, context: fixture.context }).some((error) => /baseline|functional-pass/.test(error)));
+    const unknown = structuredClone(fixture.lock);
+    unknown.baseline['03-notice-create'].status = 'FUNCTIONAL-PASS';
+    assert.ok(validateTeacherEvidenceCheck({ entries, lock: unknown, targets: fixture.targets, context: fixture.context }).some((error) => /规范值|functional-pass/.test(error)));
     const noDnaPromoted = structuredClone(fixture.lock);
     noDnaPromoted.noDna['pages/calendar/index'].status = 'accepted';
     assert.ok(validateTeacherEvidenceCheck({ entries, lock: noDnaPromoted, targets: fixture.targets, context: fixture.context }).some((error) => /NO_DNA|follow-up/.test(error)));

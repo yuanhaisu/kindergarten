@@ -89,6 +89,10 @@
       "cssVariables": ["--color-identity-dna-orange-text"]
     }
   ],
+  "conditionalColorRoles": {
+    "StatusPill": ["attention"],
+    "DnaButton": []
+  },
   "variants": {
     "DnaButton": ["primary", "secondary", "ghost"],
     "AppButton": ["dna-primary", "dna-secondary", "dna-ghost"]

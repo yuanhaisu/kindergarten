@@ -32,6 +32,15 @@ export function sha256File(file) {
   return sha256Buffer(fs.readFileSync(file));
 }
 
+export function sha256EvidenceFile(file) {
+  const content = fs.readFileSync(file);
+  return sha256Buffer(file.endsWith('.json') ? Buffer.from(content.toString('utf8').replace(/\r\n/g, '\n')) : content);
+}
+
+function syntheticFixture(repoRoot) {
+  return fs.existsSync(path.join(repoRoot, '.design-synthetic-fixture'));
+}
+
 function walkFiles(dir) {
   if (!fs.existsSync(dir)) return [];
   const files = [];
@@ -99,21 +108,27 @@ export function buildFingerprint(repoRoot, surface) {
 }
 
 function gitState(repoRoot) {
+  if (!fs.existsSync(path.join(repoRoot, '.git'))) {
+    if (syntheticFixture(repoRoot)) return null;
+    throw new Error('git 仓库状态不可用，拒绝生成 evidence 基线');
+  }
   try {
     const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
     const tree = execFileSync('git', ['rev-parse', 'HEAD^{tree}'], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
     const dirty = execFileSync('git', ['status', '--porcelain'], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim() !== '';
     return { commit, tree, dirty };
-  } catch {
-    return null;
+  } catch (error) {
+    throw new Error(`git 状态读取失败: ${error.message}`);
   }
 }
+
+export { gitState };
 
 export function sourceFingerprint(repoRoot, surface) {
   const srcRoot = path.join(repoRoot, surface, 'src');
   const sharedRoot = path.join(repoRoot, 'shared-ui');
-  if (!fs.existsSync(srcRoot) || !fs.statSync(srcRoot).isDirectory()) throw new Error(`源码目录缺失: ${surface}/src`);
-  if (!fs.existsSync(sharedRoot) || !fs.statSync(sharedRoot).isDirectory()) throw new Error('共享源码目录缺失: shared-ui');
+  if (!fs.existsSync(srcRoot) || !fs.statSync(srcRoot).isDirectory() || walkFiles(srcRoot).length === 0) throw new Error(`源码目录缺失或为空: ${surface}/src`);
+  if (!fs.existsSync(sharedRoot) || !fs.statSync(sharedRoot).isDirectory() || walkFiles(sharedRoot).length === 0) throw new Error('共享源码目录缺失或为空: shared-ui');
   const files = [
     ...walkFiles(srcRoot),
     ...walkFiles(sharedRoot),
@@ -123,6 +138,18 @@ export function sourceFingerprint(repoRoot, surface) {
     path.join(repoRoot, `shared-design-tokens/build/scss/tokens-${surface}.scss`),
   ];
   return hashFiles(repoRoot, files);
+}
+
+export function designFingerprint(repoRoot, surface) {
+  const root = path.join(repoRoot, surface === 'parent'
+    ? 'docs/design-previews/2026-11-13-parent-dna-opendesign'
+    : 'docs/design-previews/2026-11-19-teacher-dna-validation');
+  const pageRoot = path.join(root, surface === 'parent' ? 'parent-chosen' : 'teacher');
+  const shared = surface === 'parent'
+    ? ['_shared/fonts.css', '_shared/demo-fixtures.js', '_shared/demo-state.js', '_shared/nav.js']
+    : ['_shared/fonts.css', '_shared/teacher-dna.css', '_shared/teacher-dna.js'];
+  if (!fs.existsSync(pageRoot) || !fs.statSync(pageRoot).isDirectory() || walkFiles(pageRoot).length === 0) throw new Error(`设计源码目录缺失或为空: ${path.relative(repoRoot, pageRoot)}`);
+  return hashFiles(repoRoot, [...walkFiles(pageRoot), ...shared.map((file) => path.join(root, file))]);
 }
 
 export function buildEvidence(repoRoot, surface) {
@@ -136,6 +163,7 @@ export function buildEvidence(repoRoot, surface) {
   if (typeof manifest.tree !== 'string' || !manifest.tree.trim()) throw new Error(`构建证据 manifest tree 无效: ${surface}`);
   if (typeof manifest.dirty !== 'boolean') throw new Error(`构建证据 manifest dirty 无效: ${surface}`);
   if (!isHash(manifest.sourceSha256)) throw new Error(`构建证据 manifest sourceSha256 无效: ${surface}`);
+  if (!isHash(manifest.designSourceSha256)) throw new Error(`构建证据 manifest designSourceSha256 无效: ${surface}`);
   if (!isObject(manifest.targets)) throw new Error(`构建证据 manifest targets 无效: ${surface}`);
   const buildCreated = parseTime(manifest.createdAt);
   if (buildCreated === null) throw new Error(`构建证据 manifest createdAt 无效: ${surface}`);
@@ -144,6 +172,7 @@ export function buildEvidence(repoRoot, surface) {
     throw new Error(`构建证据与当前 HEAD/tree/dirty 状态不匹配: ${surface}`);
   }
   if (manifest.sourceSha256 !== sourceFingerprint(repoRoot, surface)) throw new Error(`构建证据与当前 source/shared/token 内容不匹配: ${surface}`);
+  if (manifest.designSourceSha256 !== designFingerprint(repoRoot, surface)) throw new Error(`构建证据与当前 design 内容不匹配: ${surface}`);
   return { ...manifest, sha256 };
 }
 
@@ -181,19 +210,25 @@ export function semanticPolicyFingerprint(repoRoot, surface) {
 
 export function latestGitTimestamp(repoRoot, files) {
   const existing = files.filter((file) => fs.existsSync(file));
-  if (!existing.length) return null;
+  if (!existing.length) throw new Error('时间基线文件缺失，拒绝生成 evidence 基线');
+  if (!fs.existsSync(path.join(repoRoot, '.git'))) {
+    if (syntheticFixture(repoRoot)) return null;
+    throw new Error('git 时间基线不可用，拒绝生成 evidence 基线');
+  }
+  const expanded = existing.flatMap((file) => fs.statSync(file).isDirectory() ? walkFiles(file) : [file]);
+  if (!expanded.length) throw new Error('时间基线目录为空，拒绝生成 evidence 基线');
   const relative = existing.map((file) => path.relative(repoRoot, file).split(path.sep).join('/'));
   try {
     const value = execFileSync('git', ['log', '-1', '--format=%cI', '--', ...relative], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
     const gitTime = parseTime(value);
     const status = execFileSync('git', ['status', '--porcelain', '--', ...relative], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
     if (status) {
-      const latest = Math.max(...existing.map((file) => fs.statSync(file).mtimeMs));
+      const latest = Math.max(...expanded.map((file) => fs.statSync(file).mtimeMs));
       return new Date(Math.max(gitTime || 0, latest)).toISOString();
     }
     return gitTime === null ? null : value;
-  } catch {
-    return null;
+  } catch (error) {
+    throw new Error(`git 时间读取失败: ${error.message}`);
   }
 }
 
@@ -272,6 +307,7 @@ export function validateTargetEvidence(target, context = {}) {
     requireString(target.build.commit, 'build.commit', errors);
     requireString(target.build.tree, 'build.tree', errors);
     requireHash(target.build.sourceSha256, 'build.sourceSha256', errors);
+    requireHash(target.build.designSourceSha256, 'build.designSourceSha256', errors);
     if (typeof target.build.dirty !== 'boolean') errors.push('build.dirty 必须是 boolean');
     requireHash(target.build.sha256, 'build.sha256', errors);
     timeErrors(target.build.createdAt, 'build.createdAt', errors);
@@ -395,6 +431,7 @@ export function validateTargetEvidence(target, context = {}) {
     compareCurrent(target.build?.tree, context.current.buildTree, 'build.tree', errors);
     compareCurrent(target.build?.dirty, context.current.buildDirty, 'build.dirty', errors);
     compareCurrent(target.build?.sourceSha256, context.current.buildSourceSha256, 'build.sourceSha256', errors);
+    compareCurrent(target.build?.designSourceSha256, context.current.buildDesignSourceSha256, 'build.designSourceSha256', errors);
     compareCurrent(target.build?.createdAt, context.current.buildCreatedAt, 'build.createdAt', errors);
     compareCurrent(target.semanticGate?.policySha256, context.current.policySha256, 'semanticGate.policySha256', errors);
   }
@@ -498,7 +535,7 @@ function verifyFile(root, uri, expectedHash, label, errors) {
     const file = evidencePath(root, uri);
     const stat = fs.statSync(file);
     if (!stat.isFile() || stat.size === 0) errors.push(`${label} 文件为空或不是普通文件`);
-    const actual = sha256File(file);
+    const actual = sha256EvidenceFile(file);
     if (actual !== expectedHash) errors.push(`${label} hash 不匹配`);
     return file;
   } catch (error) {
@@ -527,7 +564,10 @@ function verifyJsonVerdict(file, label, expected, errors) {
     if (value.verdict !== 'PASS') errors.push(`${label} 文件内 verdict 必须为 PASS`);
     if (label === 'reviewer') {
       if (!Array.isArray(value.findings)) errors.push('reviewer 文件缺少 findings 数组');
-      else if (value.findings.some((finding) => ['P0', 'P1'].includes(String(finding?.severity || '').toUpperCase()))) errors.push('reviewer 文件包含 P0/P1 finding');
+      else {
+        if (value.findings.some((finding) => ['P0', 'P1'].includes(String(finding?.severity || '').toUpperCase()))) errors.push('reviewer 文件包含 P0/P1 finding');
+        if (JSON.stringify(value.findings) !== JSON.stringify(expected?.findings || [])) errors.push('reviewer 文件 findings 与 manifest 不一致');
+      }
       if (value.consoleErrors !== 0) errors.push('reviewer 文件 consoleErrors 必须为 0');
       if (value.overflow !== false) errors.push('reviewer 文件 overflow 必须为 false');
       if (value.reviewedAt !== expected?.reviewedAt) errors.push('reviewer 文件 reviewedAt 与 manifest 不匹配');

@@ -11,6 +11,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   sha256File,
+  sha256EvidenceFile,
+  sha256Text,
   latestGitTimestamp,
   validateGateCheckpoint,
   validateManifestHeader,
@@ -269,11 +271,10 @@ export function validateTeacherEvidenceCheck({ entries, lock, targets, context =
   const expected = new Map();
   for (const group of ['v1', 'baseline']) {
     for (const [face, saved] of Object.entries(lock?.[group] || {})) {
+      const allowed = group === 'v1' ? ['pending', 'accepted'] : ['functional-pending', 'functional-pass'];
+      if (!allowed.includes(saved.status)) errors.push(`${face}: ${group} 状态必须为规范值 ${allowed.join('/')}`);
       if (group === 'v1' && saved.status !== 'accepted') continue;
-      if (group === 'baseline') {
-        if (['accepted', 'ALIGNED', 'aligned'].includes(saved.status)) errors.push(`${face}: baseline 不得 accepted/ALIGNED，只能 functional-pass`);
-        if (saved.status !== 'functional-pass') continue;
-      }
+      if (group === 'baseline' && saved.status !== 'functional-pass') continue;
       const entry = entries?.[group]?.[face];
       if (!entry) {
         errors.push(`${face}: production inventory 缺少 ${group} target`);
@@ -295,6 +296,19 @@ export function validateTeacherEvidenceCheck({ entries, lock, targets, context =
   return errors;
 }
 
+export function validateGuardManifest(manifest, checkpoint, context = {}) {
+  const errors = validateManifestHeader(manifest, checkpoint, context);
+  if (!Array.isArray(manifest?.targets) || manifest.targets.length === 0) errors.push('guard evidence targets 不得为空');
+  const keys = (manifest?.targets || []).map((target) => `${target?.targetType}:${target?.targetId}`);
+  if (new Set(keys).size !== keys.length) errors.push('guard evidence target 重复');
+  if (!/^[a-f0-9]{64}$/.test(manifest?.manifestSha256 || '')) errors.push('guard evidence 缺少 manifestSha256');
+  else {
+    const { manifestSha256, ...payload } = manifest;
+    if (sha256Text(JSON.stringify(payload)) !== manifestSha256) errors.push('guard evidence manifestSha256 不匹配');
+  }
+  return errors;
+}
+
 function readJson(file) {
   return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
@@ -305,7 +319,7 @@ function loadTarget(ref, checkpoint, evidenceRoot) {
   const relative = path.relative(repoRoot, file);
   if (relative.startsWith('..') || path.isAbsolute(relative)) return { error: `evidence manifest 路径逃逸 repo: ${ref.manifest}` };
   if (!fs.existsSync(file)) return { error: `evidence manifest 不存在: ${ref.manifest}` };
-  if (sha256File(file) !== ref.sha256) return { error: `evidence manifest hash 不匹配: ${ref.manifest}` };
+  if (sha256EvidenceFile(file) !== ref.sha256) return { error: `evidence manifest hash 不匹配: ${ref.manifest}` };
   const manifest = readJson(file);
   const headerErrors = validateManifestHeader(manifest, checkpoint);
   if (headerErrors.length) return { error: `evidence manifest header 无效: ${headerErrors.join('；')}` };
@@ -410,8 +424,9 @@ async function runParentFinal() {
   const guardFile = path.join(repoRoot, 'docs/design-evidence/guard-evidence.json');
   if (fs.existsSync(guardFile)) {
     const guardManifest = readJson(guardFile);
-    if (guardManifest.checkpoint?.sha256 !== checkpoint.ref.sha256) collected.errors.push('guard evidence checkpoint 不匹配');
-    collected.targets.push(...(guardManifest.targets || []));
+    const guardErrors = validateGuardManifest(guardManifest, checkpoint.ref, { now: context.now });
+    if (guardErrors.length) collected.errors.push(`guard evidence 无效: ${guardErrors.join('；')}`);
+    else collected.targets.push(...(guardManifest.targets || []));
   }
   const errors = [...collected.errors, ...validateParentFinal({ inventory, lock, targets: collected.targets, context })];
   if (errors.length) throw new Error(`Parent final gate 失败:\n- ${errors.join('\n- ')}`);

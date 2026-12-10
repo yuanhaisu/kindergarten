@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as parentDna from './parent-dna-sync.mjs';
-import { buildFingerprint, sourceFingerprint, stampBuildTarget } from './design-evidence.mjs';
+import { buildFingerprint, designFingerprint, sourceFingerprint, stampBuildTarget } from './design-evidence.mjs';
 import { createSyntheticManifest, createSyntheticTarget } from './fixtures/design-evidence-fixture.mjs';
 
 const {
@@ -25,6 +25,7 @@ const script = path.join(repoRoot, 'scripts/parent-dna-sync.mjs');
 
 async function createParentDnaFixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'parent-dna-sync-'));
+  fs.writeFileSync(path.join(root, '.design-synthetic-fixture'), 'synthetic fixture only\n');
   const copyFile = (relative) => {
     const source = path.join(repoRoot, relative);
     if (!fs.existsSync(source)) return;
@@ -49,7 +50,6 @@ async function createParentDnaFixture() {
   const buildDir = path.join(root, 'parent/dist/dev/mp-weixin');
   fs.mkdirSync(buildDir, { recursive: true });
   fs.writeFileSync(path.join(buildDir, 'app.js'), '// synthetic parent build fixture\n');
-  fs.writeFileSync(path.join(buildDir, 'design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'parent'), commit: 'synthetic-parent', tree: 'synthetic-tree', dirty: false, sourceSha256: sourceFingerprint(root, 'parent'), createdAt: '2026-12-10T00:00:00.000Z', targets: {} }, null, 2)}\n`);
 
   const designRel = 'docs/design-previews/2026-11-13-parent-dna-opendesign';
   const entries = await buildEntries();
@@ -62,6 +62,7 @@ async function createParentDnaFixture() {
     copyFile(`${designRel}/${file}`);
   }
   copyFile(`${designRel}/_shared/checks-chosen/inventory.mjs`);
+  fs.writeFileSync(path.join(buildDir, 'design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'parent'), commit: 'synthetic-parent', tree: 'synthetic-tree', dirty: false, sourceSha256: sourceFingerprint(root, 'parent'), designSourceSha256: designFingerprint(root, 'parent'), createdAt: '2026-12-10T00:00:00.000Z', targets: {} }, null, 2)}\n`);
 
   const fixtureScript = path.join(root, 'scripts/parent-dna-sync.mjs');
   return {

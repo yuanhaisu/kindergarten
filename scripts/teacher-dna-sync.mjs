@@ -19,6 +19,7 @@ import {
   latestGitTimestamp,
   semanticPolicyFingerprint,
   sha256File,
+  sha256EvidenceFile,
   sha256Text,
   validateBuildTarget,
   validateGateCheckpoint,
@@ -172,6 +173,7 @@ export function faceEvidenceFingerprints(route, { targetId, designSha256, allowU
     buildTree: build.tree,
     buildDirty: build.dirty,
     buildSourceSha256: build.sourceSha256,
+    buildDesignSourceSha256: build.designSourceSha256,
     buildCreatedAt: build.createdAt,
     commit: build.commit,
   };
@@ -356,7 +358,7 @@ function loadAcceptanceEvidence(target, current, evidenceFile, evidenceRoot) {
   const errors = validateTargetEvidence(matches[0], { expected: target, current, checkpoint: checkpointRef(), evidenceRoot: root });
   errors.push(...verifyEvidenceFiles(matches[0], root));
   if (errors.length) fail(`evidence 校验失败:\n- ${errors.join('\n- ')}`);
-  return { manifest: rel(path.resolve(repoRoot, evidenceFile)), sha256: sha256File(path.resolve(repoRoot, evidenceFile)), targetType: target.targetType, targetId: target.targetId, surface: target.surface, tier: target.tier, route: target.route, source: target.source, query: target.query };
+  return { manifest: rel(path.resolve(repoRoot, evidenceFile)), sha256: sha256EvidenceFile(path.resolve(repoRoot, evidenceFile)), targetType: target.targetType, targetId: target.targetId, surface: target.surface, tier: target.tier, route: target.route, source: target.source, query: target.query };
 }
 
 function commandAccept(entries, options) {

@@ -26,6 +26,7 @@
     "design:teacher-dna:test": "node --test scripts/teacher-dna-sync.test.mjs",
     "design:evidence:test": "node --test scripts/design-evidence.test.mjs",
     "design:evidence:check": "node scripts/design-final-gate.mjs evidence",
+    "design:build:stamp": "node scripts/design-build-stamp.mjs",
     "design:final-gate:test": "node --test scripts/design-final-gate.test.mjs",
     "design:parent-dna:final:check": "node scripts/design-final-gate.mjs parent",
     "design:teacher-dna:final:check": "node scripts/design-final-gate.mjs teacher",

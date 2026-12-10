@@ -1763,4 +1763,12 @@
 | TC-NEW-DES-0026 | parent state lock 的 route/source/query/file 与 inventory 精确同步与校验 | P0 | Unit | ✅ |
 | TC-NEW-DES-0027 | 批准 attention orange 仅能经批准 token path/alias 放行，同值 legacy inline 仍拒绝 | P0 | Unit | ✅ |
 | TC-NEW-DES-0028 | teacher evidence:check 拒绝 baseline/NO_DNA accepted/ALIGNED，只计 functional-pass/follow-up | P0 | Unit | ✅ |
+| TC-NEW-DES-0029 | git 状态/时间读取失败与空源码目录 fail closed，不返回可接受基线 | P0 | Unit | ✅ |
+| TC-NEW-DES-0030 | dirty design 使用目录内文件 mtime 与内容 hash 绑定，目录 mtime 不变也能失效 | P0 | Unit | ✅ |
+| TC-NEW-DES-0031 | referenceImage 空对象/缺 hash 与空/不可解析 computed 必须失败 | P0 | Unit | ✅ |
+| TC-NEW-DES-0032 | 条件色按 CSS 属性来源与组件 role/variant 判定，primary CTA 禁止 orange | P0 | Unit | ✅ |
+| TC-NEW-DES-0033 | raw findings 与 manifest 精确一致，JSON evidence hash 跨 CRLF 稳定 | P0 | Unit | ✅ |
+| TC-NEW-DES-0034 | teacher baseline 仅接受规范 functional-pending/functional-pass，未知/大小写变体失败 | P0 | Unit | ✅ |
+| TC-NEW-DES-0035 | guard evidence 校验 header、target 唯一性与 manifest 内容 hash | P0 | Unit | ✅ |
+| TC-NEW-DES-0036 | design:build:stamp 提供生产 target 指纹盖章入口 | P1 | Command | ✅ |
 

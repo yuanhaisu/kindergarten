@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as teacherDna from './teacher-dna-sync.mjs';
-import { buildFingerprint, sourceFingerprint, stampBuildTarget } from './design-evidence.mjs';
+import { buildFingerprint, designFingerprint, sourceFingerprint, stampBuildTarget } from './design-evidence.mjs';
 import { createSyntheticManifest, createSyntheticTarget } from './fixtures/design-evidence-fixture.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -16,6 +16,7 @@ const designRel = 'docs/design-previews/2026-11-19-teacher-dna-validation';
 
 async function createTeacherDnaFixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'teacher-dna-sync-'));
+  fs.writeFileSync(path.join(root, '.design-synthetic-fixture'), 'synthetic fixture only\n');
   const copyFile = (relative) => {
     const source = path.join(repoRoot, relative);
     if (!fs.existsSync(source)) return;
@@ -47,7 +48,7 @@ async function createTeacherDnaFixture() {
   const buildDir = path.join(root, 'teacher/dist/dev/mp-weixin');
   fs.mkdirSync(buildDir, { recursive: true });
   fs.writeFileSync(path.join(buildDir, 'app.js'), '// synthetic teacher build fixture\n');
-  fs.writeFileSync(path.join(buildDir, 'design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'teacher'), commit: 'synthetic-teacher', tree: 'synthetic-tree', dirty: false, sourceSha256: sourceFingerprint(root, 'teacher'), createdAt: '2026-12-10T00:00:00.000Z', targets: {} }, null, 2)}\n`);
+  fs.writeFileSync(path.join(buildDir, 'design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'teacher'), commit: 'synthetic-teacher', tree: 'synthetic-tree', dirty: false, sourceSha256: sourceFingerprint(root, 'teacher'), designSourceSha256: designFingerprint(root, 'teacher'), createdAt: '2026-12-10T00:00:00.000Z', targets: {} }, null, 2)}\n`);
   const fixtureScript = path.join(root, 'scripts/teacher-dna-sync.mjs');
   return {
     root,

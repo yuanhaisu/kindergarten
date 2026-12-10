@@ -110,6 +110,7 @@ export function createSyntheticTarget({ artifactRoot, target, current, checkpoin
       tree: current.buildTree || 'synthetic-tree',
       dirty: current.buildDirty ?? false,
       sourceSha256: current.buildSourceSha256 || current.tokenSha256,
+      designSourceSha256: current.buildDesignSourceSha256 || current.tokenSha256,
       sha256: current.buildSha256,
       createdAt: buildCreatedAt,
     },

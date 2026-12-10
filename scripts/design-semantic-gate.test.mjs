@@ -21,6 +21,10 @@ const policy = {
   conditionalColors: [
     { tokenPath: 'shared.color.identity.dna.orange', cssVariables: ['--color-identity-dna-orange'] }
   ],
+  conditionalColorRoles: {
+    StatusPill: ['attention'],
+    DnaButton: []
+  },
   forbiddenBackgroundImage: ['gradient'],
   tolerance: { rgb: 1, px: 0.5 },
 };
@@ -114,6 +118,51 @@ test('approved attention orange is allowed only through its approved token path 
   const inline = structuredClone(attention);
   inline.source = { origin: 'inline', dynamic: true, tokenAliases: [], tokenPaths: [] };
   assert.equal(evaluateResolvedStyles({ elements: [inline], policy, tokens }).ok, false);
+});
+
+test('primary CTA cannot use attention orange even with an approved token path', () => {
+  const cta = element({
+    component: 'DnaButton',
+    variant: 'primary',
+    computed: { ...element().computed, backgroundColor: 'rgb(249, 115, 22)' },
+    source: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-orange'], tokenPaths: ['shared.color.identity.dna.orange'] },
+  });
+  const result = evaluateResolvedStyles({ elements: [cta], policy, tokens });
+  assert.equal(result.ok, false);
+  assert.ok(result.findings.some((finding) => /primary CTA|variant/.test(finding.message)));
+});
+
+test('reference image rejects empty objects and missing hashes', () => {
+  assert.ok(validateReferenceImage({}, {}).length > 0);
+  assert.ok(validateReferenceImage({ designSha256: 'a'.repeat(64) }, { designSha256: 'a'.repeat(64) }).length > 0);
+  const strictPolicy = { ...policy, referenceImageRequired: true };
+  const result = evaluateResolvedStyles({ elements: [element()], policy: strictPolicy, tokens, referenceImage: {} });
+  assert.equal(result.ok, false);
+});
+
+test('empty or unparseable computed evidence fails closed', () => {
+  assert.equal(evaluateResolvedStyles({ elements: [element({ computed: {} })], policy, tokens }).ok, false);
+  assert.equal(evaluateResolvedStyles({ elements: [element({ computed: { ...element().computed, color: 'not-a-color' } })], policy, tokens }).ok, false);
+});
+
+test('inline token approval is scoped to each CSS property, not the whole element', () => {
+  const mixed = element({
+    component: 'StatusPill',
+    variant: 'attention',
+    computed: { ...element().computed, backgroundColor: 'rgb(249, 115, 22)' },
+    source: {
+      origin: 'inline',
+      dynamic: true,
+      tokenAliases: ['--color-identity-dna-orange'],
+      tokenPaths: ['shared.color.identity.dna.orange'],
+      byProperty: {
+        color: { origin: 'inline', dynamic: true, tokenAliases: [], tokenPaths: [] },
+      },
+    },
+  });
+  const result = evaluateResolvedStyles({ elements: [mixed], policy, tokens });
+  assert.equal(result.ok, false);
+  assert.ok(result.findings.some((finding) => finding.property === 'backgroundColor' && /token path|alias|inline/i.test(finding.message)));
 });
 
 test('reference image must bind both design and screenshot hashes', () => {

@@ -5,9 +5,15 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
+import { execFileSync } from 'node:child_process';
 import {
   buildFingerprint,
   buildEvidence,
+  designFingerprint,
+  gitState,
+  latestGitTimestamp,
+  sha256EvidenceFile,
+  sourceFingerprint,
   directoryFingerprint,
   sharedFingerprint,
   tokenFingerprint,
@@ -84,7 +90,7 @@ function createEvidenceFixture() {
     supportSha256: HASH,
     sharedSha256: HASH,
     tokenSha256: HASH,
-    build: { commit: 'fixture', tree: 'fixture-tree', dirty: false, sourceSha256: HASH, sha256: HASH, createdAt: '2026-12-10T10:00:00.000Z' },
+    build: { commit: 'fixture', tree: 'fixture-tree', dirty: false, sourceSha256: HASH, designSourceSha256: HASH, sha256: HASH, createdAt: '2026-12-10T10:00:00.000Z' },
     screenshots: [{ state: 'default', uri: 'shot.png', sha256: sha256(screenshot), width: 390, height: 844, capturedAt: '2026-12-10T11:00:00.000Z' }],
     reviewer: { verdict: 'PASS', uri: 'review.json', sha256: sha256(review), findings: [], consoleErrors: 0, overflow: false, reviewedAt: '2026-12-10T11:30:00.000Z' },
     mcpVision: { uri: 'vision.json', sha256: sha256(vision), model: 'fixture-vision', verdict: 'PASS', generatedAt: '2026-12-10T11:40:00.000Z', screenshotSha256: sha256(screenshot) },
@@ -114,6 +120,7 @@ function createEvidenceFixture() {
       buildTree: 'fixture-tree',
       buildDirty: false,
       buildSourceSha256: HASH,
+      buildDesignSourceSha256: HASH,
       buildCreatedAt: '2026-12-10T10:00:00.000Z',
       surface: 'parent',
       policySha256: HASH,
@@ -296,10 +303,13 @@ test('required evidence bases fail closed when files or directories are missing 
 
 test('build evidence rejects an old dist manifest after source content changes', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'design-build-binding-'));
+  fs.writeFileSync(path.join(root, '.design-synthetic-fixture'), 'synthetic fixture only\n');
   try {
-    for (const dir of ['parent/src/pages', 'shared-ui', 'shared-design-tokens/build/css', 'shared-design-tokens/build/scss', 'parent/dist/dev/mp-weixin']) {
+    for (const dir of ['parent/src/pages', 'shared-ui', 'shared-design-tokens/build/css', 'shared-design-tokens/build/scss', 'parent/dist/dev/mp-weixin', 'docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/01-home', 'docs/design-previews/2026-11-13-parent-dna-opendesign/_shared']) {
       fs.mkdirSync(path.join(root, dir), { recursive: true });
     }
+    fs.writeFileSync(path.join(root, 'docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/01-home/index.html'), '<html></html>\n');
+    for (const file of ['fonts.css', 'demo-fixtures.js', 'demo-state.js', 'nav.js']) fs.writeFileSync(path.join(root, 'docs/design-previews/2026-11-13-parent-dna-opendesign/_shared', file), '/* fixture */\n');
     fs.writeFileSync(path.join(root, 'parent/src/pages/index.vue'), '<template><view>current source</view></template>\n');
     fs.writeFileSync(path.join(root, 'shared-ui/AppButton.vue'), '<template><button>current</button></template>\n');
     fs.writeFileSync(path.join(root, 'shared-design-tokens/tokens.json'), '{}\n');
@@ -307,8 +317,80 @@ test('build evidence rejects an old dist manifest after source content changes',
     fs.writeFileSync(path.join(root, 'shared-design-tokens/build/css/tokens-parent.css'), ':root {}\n');
     fs.writeFileSync(path.join(root, 'shared-design-tokens/build/scss/tokens-parent.scss'), '$color: #000;\n');
     fs.writeFileSync(path.join(root, 'parent/dist/dev/mp-weixin/app.js'), '// old dist\n');
-    fs.writeFileSync(path.join(root, 'parent/dist/dev/mp-weixin/design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'parent'), commit: 'old', tree: 'old-tree', dirty: false, sourceSha256: 'a'.repeat(64), createdAt: '2026-12-10T00:00:00.000Z', targets: {} }, null, 2)}\n`);
+    fs.writeFileSync(path.join(root, 'parent/dist/dev/mp-weixin/design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'parent'), commit: 'old', tree: 'old-tree', dirty: false, sourceSha256: 'a'.repeat(64), designSourceSha256: designFingerprint(root, 'parent'), createdAt: '2026-12-10T00:00:00.000Z', targets: {} }, null, 2)}\n`);
     assert.throws(() => buildEvidence(root, 'parent'), /source|内容/);
+    fs.writeFileSync(path.join(root, 'parent/dist/dev/mp-weixin/design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'parent'), commit: 'old', tree: 'old-tree', dirty: true, sourceSha256: sourceFingerprint(root, 'parent'), designSourceSha256: 'b'.repeat(64), createdAt: '2026-12-10T00:00:00.000Z', targets: {} }, null, 2)}\n`);
+    assert.throws(() => buildEvidence(root, 'parent'), /design|内容/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('git state and timestamp failures are blocked instead of returning a null baseline', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'design-git-failure-'));
+  try {
+    fs.mkdirSync(path.join(root, '.git'));
+    fs.writeFileSync(path.join(root, 'source.vue'), '<template><view>x</view></template>\n');
+    assert.throws(() => gitState(root), /git/i);
+    assert.throws(() => latestGitTimestamp(root, [path.join(root, 'source.vue')]), /git/i);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('dirty design timestamp uses file mtimes even when directory mtime is unchanged', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'design-dirty-mtime-'));
+  try {
+    execFileSync('git', ['init'], { cwd: root, stdio: 'ignore' });
+    execFileSync('git', ['config', 'user.email', 'fixture@example.com'], { cwd: root });
+    execFileSync('git', ['config', 'user.name', 'fixture'], { cwd: root });
+    const dir = path.join(root, 'design');
+    fs.mkdirSync(dir);
+    const file = path.join(dir, 'index.html');
+    fs.writeFileSync(file, 'before\n');
+    execFileSync('git', ['add', '.'], { cwd: root });
+    execFileSync('git', ['commit', '-m', 'fixture'], { cwd: root, stdio: 'ignore' });
+    const old = new Date('2026-01-01T00:00:00.000Z');
+    fs.utimesSync(dir, old, old);
+    fs.writeFileSync(file, 'after\n');
+    try {
+      fs.utimesSync(dir, old, old);
+    } catch (error) {
+      if (['EPERM', 'EACCES'].includes(error.code)) {
+        t.skip('directory mtime cannot be restored on this host');
+        return;
+      }
+      throw error;
+    }
+    const timestamp = Date.parse(latestGitTimestamp(root, [dir]));
+    assert.ok(timestamp >= fs.statSync(file).mtimeMs - 1000);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('empty source or shared directories cannot produce a valid source hash', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'design-empty-source-'));
+  try {
+    for (const dir of ['parent/src', 'shared-ui', 'shared-design-tokens/build/css', 'shared-design-tokens/build/scss']) fs.mkdirSync(path.join(root, dir), { recursive: true });
+    fs.writeFileSync(path.join(root, 'shared-design-tokens/tokens.json'), '{}\n');
+    fs.writeFileSync(path.join(root, 'shared-design-tokens/build/css/themes.css'), ':root {}\n');
+    fs.writeFileSync(path.join(root, 'shared-design-tokens/build/css/tokens-parent.css'), ':root {}\n');
+    fs.writeFileSync(path.join(root, 'shared-design-tokens/build/scss/tokens-parent.scss'), '$color: #000;\n');
+    assert.throws(() => sourceFingerprint(root, 'parent'), /源码|共享|为空/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('JSON evidence hashes are stable across CRLF normalization', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'design-json-hash-'));
+  try {
+    const file = path.join(root, 'review.json');
+    fs.writeFileSync(file, '{"verdict":"PASS","findings":[]}\n');
+    const lf = sha256EvidenceFile(file);
+    fs.writeFileSync(file, '{"verdict":"PASS","findings":[]}\r\n');
+    assert.equal(sha256EvidenceFile(file), lf);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -333,6 +415,11 @@ test('raw reviewer, vision and semantic conclusions must match evidence metadata
     fs.writeFileSync(path.join(fixture.root, 'review.json'), review);
     fixture.target.reviewer.sha256 = sha256(review);
     assert.ok(verifyEvidenceFiles(fixture.target, fixture.root).some((error) => /reviewer.*consoleErrors|reviewer.*overflow/.test(error)));
+
+    const findings = Buffer.from('{"verdict":"PASS","findings":[{"severity":"P2","message":"raw-only"}],"consoleErrors":0,"overflow":false,"reviewedAt":"2026-12-10T11:30:00.000Z"}\n');
+    fs.writeFileSync(path.join(fixture.root, 'review.json'), findings);
+    fixture.target.reviewer.sha256 = sha256(findings);
+    assert.ok(verifyEvidenceFiles(fixture.target, fixture.root).some((error) => /reviewer.*findings.*不一致/.test(error)));
 
     const vision = Buffer.from('{"verdict":"PASS","screenshotSha256":"' + 'b'.repeat(64) + '"}\n');
     fs.writeFileSync(path.join(fixture.root, 'vision.json'), vision);
