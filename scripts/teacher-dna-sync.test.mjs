@@ -19,7 +19,6 @@ const fixtureAt = (minutes) => new Date(Date.parse(fixtureNow) + minutes * 60 * 
 
 async function createTeacherDnaFixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'teacher-dna-sync-'));
-  fs.writeFileSync(path.join(root, '.design-synthetic-fixture'), 'synthetic fixture only\n');
   const copyFile = (relative) => {
     const source = path.join(repoRoot, relative);
     if (!fs.existsSync(source)) return;
@@ -76,7 +75,7 @@ async function createTeacherDnaFixture() {
     root,
     lockFile: path.join(root, designRel, 'teacher-dna.lock.json'),
     run(...args) {
-      return spawnSync(process.execPath, [fixtureScript, ...args], { cwd: root, encoding: 'utf8' });
+      return spawnSync(process.execPath, [fixtureScript, ...args, '--test-only-synthetic-fixture'], { cwd: root, encoding: 'utf8', env: { ...process.env, NODE_ENV: 'test' } });
     },
     cleanup() {
       fs.rmSync(root, { recursive: true, force: true });
@@ -93,9 +92,9 @@ async function createTeacherEvidence(fixture, face, tier = 'v1') {
     uri: 'docs/design-evidence/gate-checkpoint.json',
     sha256: crypto.createHash('sha256').update(fs.readFileSync(checkpointFile)).digest('hex'),
   };
-  const unstamped = fixtureModule.faceEvidenceFingerprints(entry.route, { targetId: face, designSha256: entry.designSha256, allowUnstamped: true, requireSemanticPolicy: tier !== 'baseline' });
-  stampBuildTarget(fixture.root, 'teacher', face, unstamped);
-  const current = fixtureModule.faceEvidenceFingerprints(entry.route, { targetId: face, designSha256: entry.designSha256, requireSemanticPolicy: tier !== 'baseline' });
+  const unstamped = fixtureModule.faceEvidenceFingerprints(entry.route, { targetId: face, designSha256: entry.designSha256, allowUnstamped: true, requireSemanticPolicy: tier !== 'baseline', allowSyntheticFixture: true });
+  stampBuildTarget(fixture.root, 'teacher', face, unstamped, { allowSyntheticFixture: true });
+  const current = fixtureModule.faceEvidenceFingerprints(entry.route, { targetId: face, designSha256: entry.designSha256, requireSemanticPolicy: tier !== 'baseline', allowSyntheticFixture: true });
   const target = createSyntheticTarget({
     artifactRoot: path.join(fixture.root, 'evidence'),
     target: {
@@ -289,6 +288,22 @@ test('teacher baseline source drift invalidates functional-pass evidence', async
     const drifted = fixture.run('check', '--evidence-root', evidenceRoot);
     assert.equal(drifted.status, 1, drifted.stdout + drifted.stderr);
     assert.match(drifted.stderr, /codeSha256|depsSha|当前基线|source 指纹/);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('teacher NO_DNA lock identity must match inventory route, source and tier', async () => {
+  const fixture = await createTeacherDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    const lock = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    lock.noDna['pages/calendar/index'].source = 'teacher/src/pages/wrong.vue';
+    lock.noDna['pages/calendar/create'].tier = 'v1';
+    fs.writeFileSync(fixture.lockFile, `${JSON.stringify(lock, null, 2)}\n`);
+    const checked = fixture.run('check');
+    assert.equal(checked.status, 1, checked.stdout + checked.stderr);
+    assert.match(checked.stderr, /NO_DNA|route\/source\/tier/);
   } finally {
     fixture.cleanup();
   }

@@ -7,18 +7,11 @@ import { fileURLToPath } from 'node:url';
 import { buildFingerprint, sourceFingerprint, designFingerprint, gitState, validateBuildStart } from './design-evidence.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const allowSyntheticFixture = process.env.NODE_ENV === 'test' && process.argv.includes('--test-only-synthetic-fixture');
 const BUILD_COMMAND = 'npm run build:mp-weixin';
 
-function syntheticFixture() {
-  try {
-    return fs.statSync(path.join(repoRoot, '.design-synthetic-fixture')).isFile();
-  } catch {
-    return false;
-  }
-}
-
-function snapshot(surface) {
-  const git = gitState(repoRoot);
+function snapshot(surface, { allowSyntheticFixture = false } = {}) {
+  const git = gitState(repoRoot, { allowSyntheticFixture });
   return {
     sourceSha256: sourceFingerprint(repoRoot, surface),
     designSha256: designFingerprint(repoRoot, surface),
@@ -34,7 +27,7 @@ function writeSession(buildRoot, session) {
 }
 
 function recordSyntheticFixture(surface, startedAt) {
-  if (!syntheticFixture()) throw new Error('--record-only 仅允许显式 .design-synthetic-fixture 机制仓库使用');
+  if (process.env.NODE_ENV !== 'test' || process.env.DESIGN_EVIDENCE_TEST_ONLY !== '1') throw new Error('--record-only 仅允许显式 test-only API 使用');
   if (!startedAt) throw new Error('--record-only 需要 --started-at <build 开始 ISO 时间>');
   const started = Date.parse(startedAt);
   const completedAt = new Date().toISOString();
@@ -45,9 +38,9 @@ function recordSyntheticFixture(surface, startedAt) {
   const buildRoot = process.env.DESIGN_BUILD_ROOT
     ? path.resolve(repoRoot, process.env.DESIGN_BUILD_ROOT)
     : fs.existsSync(production) ? production : development;
-  const current = snapshot(surface);
+  const current = snapshot(surface, { allowSyntheticFixture: true });
   const distSha256 = buildFingerprint(repoRoot, surface);
-  validateBuildStart(repoRoot, surface, startedAt, completedAt);
+  validateBuildStart(repoRoot, surface, startedAt, completedAt, { allowSyntheticFixture: true });
   writeSession(buildRoot, {
     schemaVersion: 1,
     surface,
@@ -75,7 +68,7 @@ function runBuild(surface) {
   }
   const startedAt = new Date().toISOString();
   const production = path.join(repoRoot, surface, 'dist/build/mp-weixin');
-  const pre = snapshot(surface);
+  const pre = snapshot(surface, { allowSyntheticFixture });
   // A clean output directory prevents removed pages from surviving into the attested dist.
   fs.rmSync(production, { recursive: true, force: true });
   const result = process.platform === 'win32'
@@ -84,12 +77,12 @@ function runBuild(surface) {
   if (result.error) throw new Error(`无法执行 build: ${result.error.message}`);
   if (result.status !== 0) throw new Error(`build 失败，未记录 session: ${surface}`);
   const completedAt = new Date().toISOString();
-  const post = snapshot(surface);
+  const post = snapshot(surface, { allowSyntheticFixture });
   for (const field of ['sourceSha256', 'designSha256', 'commit', 'tree', 'dirty']) {
     if (pre[field] !== post[field]) throw new Error(`build 期间 ${field} 发生变化，未记录 session: ${surface}`);
   }
   const distSha256 = buildFingerprint(repoRoot, surface);
-  validateBuildStart(repoRoot, surface, startedAt, completedAt);
+  validateBuildStart(repoRoot, surface, startedAt, completedAt, { allowSyntheticFixture });
   writeSession(production, {
     schemaVersion: 1,
     surface,

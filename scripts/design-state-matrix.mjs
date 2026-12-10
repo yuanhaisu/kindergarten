@@ -20,7 +20,7 @@ export const PARENT_PAGE_STATES = {
   '19-pickup-authorized': ['default', 'empty', 'detail'],
   '20-pickup-authorized-create': ['default', 'validation', 'error', 'submitting'],
   '21-tasks': ['default', 'empty', 'unbound', 'duoduo'],
-  '22-tasks-detail': ['default', 'pending', 'ready', 'waiting', 'responded', 'edit', 'ended-missing', 'ended-unanswered', 'unbound', 'missing', 'duoduo', 'withdrawn'],
+  '22-tasks-detail': ['default', 'pending', 'ready', 'waiting', 'responded', 'edit', 'ended-missing', 'ended-unanswered', 'ended-answered', 'unbound', 'missing', 'duoduo', 'withdrawn'],
   '25-class': ['default', 'empty', 'error', 'field-unavailable', 'call-unavailable'],
   '26-calendar': ['default', 'empty-month', 'event'],
   '27-student': ['default', 'health-edit', 'contact-loading', 'error'],
@@ -35,14 +35,25 @@ export const TEACHER_V1_FACE_STATES = {
   '02-home-feed': ['default', 'loading', 'error', 'empty', 'todos-sheet', 'invite-sheet'],
   '08-notice-index': ['default', 'empty', 'remind-failed', 'remind-duplicate', 'share'],
   '08a-notice-detail': ['default', 'error'],
-  '08b-notice-receipts': ['default', 'empty', 'remind-failed', 'remind-duplicate', 'share'],
+  '08b-notice-receipts': ['default', 'receipts-unread', 'empty', 'remind-failed', 'remind-duplicate', 'share'],
   '09-tasks-index': ['default', 'empty', 'filter', 'error'],
   '10-tasks-detail': ['default', 'pending', 'responded', 'withdrawn', 'history', 'empty', 'error'],
   '10a-tasks-create': ['default', 'validation', 'error', 'allow-late-on', 'allow-late-off'],
 };
 
+export const TEACHER_BASELINE_FACE_STATES = {
+  '03-notice-create': ['default', 'validation', 'preview', 'publish', 'error'],
+  '03a-notice-preview': ['default', 'validation', 'preview', 'publish', 'error'],
+  '03b-notice-templates': ['default', 'validation', 'preview', 'publish', 'error'],
+  '04-checkin': ['default', 'all-normal', 'exception', 'partial-failure', 'retry', 'duplicate-submit'],
+  '05-pickup': ['default', 'scan', 'verified', 'confirmed', 'unauthorized', 'error', 'next'],
+  '06-growth-index': ['default', 'empty', 'error', 'expired-readonly'],
+  '07-growth-detail': ['default', 'comments-loading', 'comments-error', 'edit', 'comment'],
+};
+
 export function requiredScreenshotStates(target) {
   if (target?.targetType === 'page' && target.surface === 'parent') return PARENT_PAGE_STATES[target.targetId] || ['default'];
   if (target?.targetType === 'design-surface' && target.surface === 'teacher' && target.tier === 'v1') return TEACHER_V1_FACE_STATES[target.targetId] || ['default'];
+  if (target?.targetType === 'design-surface' && target.surface === 'teacher' && target.tier === 'baseline') return TEACHER_BASELINE_FACE_STATES[target.targetId] || ['default'];
   return null;
 }

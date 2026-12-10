@@ -35,6 +35,7 @@ const inventoryFile = path.join(designRoot, '_shared/production-inventory.mjs');
 const contractFile = path.join(designRoot, '_shared/production-inventory.contract.json');
 const lockFile = path.join(designRoot, 'teacher-dna.lock.json');
 const checkpointFile = path.join(repoRoot, 'docs/design-evidence/gate-checkpoint.json');
+const testOnlySyntheticFixture = process.env.NODE_ENV === 'test' && process.argv.includes('--test-only-synthetic-fixture');
 const SHARED_DESIGN_FILES = ['_shared/fonts.css', '_shared/teacher-dna.css', '_shared/teacher-dna.js'];
 const TEXT_EXTENSIONS = new Set(['.vue', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.json', '.css', '.scss', '.html', '.md', '.txt', '.csv', '.conf', '.ini', '.yaml', '.yml', '.xml', '.svg']);
 
@@ -202,11 +203,11 @@ function supportFingerprint() {
   ]);
 }
 
-export function faceEvidenceFingerprints(route, { targetId, designSha256, allowUnstamped = false, requireSemanticPolicy = true } = {}) {
+export function faceEvidenceFingerprints(route, { targetId, designSha256, allowUnstamped = false, requireSemanticPolicy = true, allowSyntheticFixture = false } = {}) {
   if (!targetId) throw new Error('faceEvidenceFingerprints 必须提供 targetId');
   const source = sourceFor(route);
   const absolute = resolveRepoSource(source);
-  const build = buildEvidence(repoRoot, 'teacher');
+  const build = buildEvidence(repoRoot, 'teacher', { allowSyntheticFixture });
   const current = {
     codeSha256: sha256File(absolute),
     depsSha: depsSha({ surface: 'teacher', path: source }),
@@ -220,7 +221,7 @@ export function faceEvidenceFingerprints(route, { targetId, designSha256, allowU
     ...current,
     policySha256: requireSemanticPolicy ? semanticPolicyFingerprint(repoRoot, 'teacher') : null,
     surface: 'teacher',
-    sourceChangedAt: stableChangedAt(latestGitTimestamp(repoRoot, [absolute]), build.createdAt),
+    sourceChangedAt: stableChangedAt(latestGitTimestamp(repoRoot, [absolute], { allowSyntheticFixture }), build.createdAt),
     buildSha256: build.sha256,
     buildCommit: build.commit,
     buildTree: build.tree,
@@ -349,7 +350,7 @@ function savedEvidenceErrors(saved, current, evidenceRoot) {
   if (!saved.codeSha256 || !saved.depsSha) errors.push('缺少 code/deps 指纹');
   if (errors.length) return errors;
   try {
-    const fingerprints = faceEvidenceFingerprints(current.route, { targetId: current.face, designSha256: current.designSha256, requireSemanticPolicy: current.tier !== 'baseline' });
+    const fingerprints = faceEvidenceFingerprints(current.route, { targetId: current.face, designSha256: current.designSha256, requireSemanticPolicy: current.tier !== 'baseline', allowSyntheticFixture: testOnlySyntheticFixture });
     for (const field of ['codeSha256', 'depsSha', 'supportSha256', 'sharedSha256', 'tokenSha256']) {
       if (saved[field] !== fingerprints[field]) errors.push(`${field} 与当前基线不匹配`);
     }
@@ -365,7 +366,7 @@ function savedEvidenceErrors(saved, current, evidenceRoot) {
       designSha256: current.designSha256,
     };
     const root = path.resolve(repoRoot, evidenceRoot || process.env.DESIGN_EVIDENCE_ROOT || defaultEvidenceRoot(repoRoot));
-    errors.push(...validateEvidenceReference({ repoRoot, ref: saved.evidence, target, current: fingerprints, evidenceRoot: root, checkpointFile: rel(checkpointFile) }));
+    errors.push(...validateEvidenceReference({ repoRoot, ref: saved.evidence, target, current: fingerprints, evidenceRoot: root, checkpointFile: rel(checkpointFile), allowSyntheticFixture: testOnlySyntheticFixture }));
   } catch (error) {
     errors.push(`evidence 校验无法运行: ${error.message}`);
   }
@@ -410,6 +411,7 @@ function commandCheck(entries, evidenceRoot = '') {
     const saved = lock.noDna?.[route];
     if (!saved) continue;
     if (saved.status !== 'follow-up') errors.push(`${route}: NO_DNA 不得进入 DNA accepted/count`);
+    if (saved.route !== current.route || saved.source !== current.source || saved.tier !== current.tier) errors.push(`${route}: NO_DNA route/source/tier 与 production inventory 不匹配`);
   }
   if (errors.length) fail(`检查失败:\n- ${errors.join('\n- ')}`);
   console.log('[teacher-dna] 通过：6 v1 routes / 8 faces；5 baseline routes / 7 faces；14 NO_DNA routes');
@@ -432,7 +434,7 @@ function loadAcceptanceEvidence(target, current, evidenceFile, evidenceRoot) {
     ...(target.designRef ? { designRef: target.designRef } : {}),
     ...(target.designSha256 ? { designSha256: target.designSha256 } : {}),
   };
-  const errors = validateEvidenceReference({ repoRoot, ref, target, current, evidenceRoot: root, checkpointFile: rel(checkpointFile) });
+  const errors = validateEvidenceReference({ repoRoot, ref, target, current, evidenceRoot: root, checkpointFile: rel(checkpointFile), allowSyntheticFixture: testOnlySyntheticFixture });
   if (errors.length) fail(`evidence 校验失败:\n- ${errors.join('\n- ')}`);
   return ref;
 }
@@ -455,8 +457,8 @@ function commandAccept(entries, options) {
     if (baseline && !functional) fail(`${target}: baseline 只能使用 --functional，不得 accepted/ALIGNED`);
     if (!evidenceFile) fail('accept 需要 --evidence "<evidence manifest>"');
     const current = {
-      ...faceEvidenceFingerprints(entry.route, { targetId: entry.face, designSha256: entry.designSha256, requireSemanticPolicy: entry.tier !== 'baseline' }),
-      designChangedAt: latestGitTimestamp(repoRoot, [path.join(designRoot, entry.designDir), ...SHARED_DESIGN_FILES.map((file) => path.join(designRoot, file))]),
+      ...faceEvidenceFingerprints(entry.route, { targetId: entry.face, designSha256: entry.designSha256, requireSemanticPolicy: entry.tier !== 'baseline', allowSyntheticFixture: testOnlySyntheticFixture }),
+      designChangedAt: latestGitTimestamp(repoRoot, [path.join(designRoot, entry.designDir), ...SHARED_DESIGN_FILES.map((file) => path.join(designRoot, file))], { allowSyntheticFixture: testOnlySyntheticFixture }),
     };
     const evidenceRef = loadAcceptanceEvidence({
       targetType: 'design-surface',

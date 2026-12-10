@@ -142,7 +142,7 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["state", "screenshotSha256", "reviewer", "mcpVision", "semanticGate"],
+            "required": ["state", "screenshotSha256", "reviewer", "mcpVision"],
             "properties": {
               "state": { "type": "string", "minLength": 1 },
               "screenshotSha256": { "$ref": "#/$defs/hash" },
@@ -202,7 +202,41 @@
           }
         },
         "generatedAt": { "type": "string", "format": "date-time" }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "anyOf": [
+              {
+                "required": ["targetType"],
+                "properties": { "targetType": { "enum": ["hidden-guard", "signup-guard"] } }
+              },
+              {
+                "required": ["surface", "tier"],
+                "properties": { "surface": { "const": "teacher" }, "tier": { "const": "baseline" } }
+              }
+            ]
+          },
+          "then": {
+            "properties": {
+              "reviews": {
+                "items": {
+                  "required": ["state", "screenshotSha256", "reviewer", "mcpVision"]
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "reviews": {
+                "items": {
+                  "required": ["state", "screenshotSha256", "reviewer", "mcpVision", "semanticGate"]
+                }
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }

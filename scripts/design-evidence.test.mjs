@@ -108,6 +108,32 @@ function pngBuffer(width = 390, height = 844, tamper = false, alphaTamper = fals
   ]);
 }
 
+function adam7PngBuffer(width = 390, height = 844, truncate = false) {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = 2;
+  header[12] = 1;
+  const passes = [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]];
+  const rows = [];
+  for (const [x0, y0, dx, dy] of passes) {
+    const passWidth = width > x0 ? Math.ceil((width - x0) / dx) : 0;
+    const passHeight = height > y0 ? Math.ceil((height - y0) / dy) : 0;
+    if (!passWidth || !passHeight) continue;
+    const rowBytes = passWidth * 3;
+    for (let y = 0; y < passHeight; y += 1) rows.push(Buffer.alloc(1 + rowBytes));
+  }
+  const raw = Buffer.concat(rows);
+  const encoded = truncate && raw.length ? raw.subarray(0, raw.length - 1) : raw;
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk('IHDR', header),
+    pngChunk('IDAT', zlib.deflateSync(encoded)),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
 function createEvidenceFixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'design-evidence-'));
   const screenshot = pngBuffer();
@@ -344,11 +370,31 @@ test('evidence file verification rejects truncated PNG chunks even when the IHDR
   }
 });
 
+test('evidence file verification validates every Adam7 pass length', () => {
+  const fixture = createEvidenceFixture();
+  try {
+    const shotFile = path.join(fixture.root, 'shot.png');
+    const valid = adam7PngBuffer();
+    fs.writeFileSync(shotFile, valid);
+    fixture.target.screenshots[0].sha256 = sha256(valid);
+    assert.ok(!verifyEvidenceFiles(fixture.target, fixture.root).some((error) => /PNG/.test(error)));
+    const truncated = adam7PngBuffer(390, 844, true);
+    fs.writeFileSync(shotFile, truncated);
+    fixture.target.screenshots[0].sha256 = sha256(truncated);
+    assert.ok(verifyEvidenceFiles(fixture.target, fixture.root).some((error) => /PNG|Adam7|pass/.test(error)));
+  } finally {
+    fs.rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
 test('evidence schema covers page, state, design-surface and both guard target types', () => {
   const schema = JSON.parse(fs.readFileSync(new URL('./design-evidence-schema.json', import.meta.url), 'utf8'));
   assert.deepEqual(schema.$defs.target.properties.targetType.enum, ['page', 'state', 'design-surface', 'hidden-guard', 'signup-guard']);
   const reviewSchema = schema.$defs.target.properties.reviews.items;
-  assert.ok(reviewSchema.required.includes('semanticGate'), '32 per-state reviews must require semanticGate in schema');
+  assert.ok(!reviewSchema.required.includes('semanticGate'), 'per-state semanticGate must be conditional on target type/tier');
+  const reviewSemanticConditional = schema.$defs.target.allOf[0];
+  assert.ok(!reviewSemanticConditional.then.properties.reviews.items.required.includes('semanticGate'));
+  assert.ok(reviewSemanticConditional.else.properties.reviews.items.required.includes('semanticGate'));
   assert.ok(reviewSchema.properties.reviewer.required.includes('screenshotSha256'), 'per-state reviewer must bind a screenshot hash');
   assert.ok(reviewSchema.properties.mcpVision.required.includes('state'), 'per-state vision must bind a state');
   assert.ok(schema.$defs.target.properties.reviewer.required.includes('screenshotSha256'), 'reviewer must bind a screenshot hash');
@@ -463,7 +509,6 @@ test('required evidence bases fail closed when files or directories are missing 
 
 test('build evidence rejects an old dist manifest after source content changes', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'design-build-binding-'));
-  fs.writeFileSync(path.join(root, '.design-synthetic-fixture'), 'synthetic fixture only\n');
   try {
     for (const dir of ['parent/src/pages', 'shared-ui', 'shared-design-tokens/build/css', 'shared-design-tokens/build/scss', 'parent/dist/dev/mp-weixin', 'docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/01-home', 'docs/design-previews/2026-11-13-parent-dna-opendesign/_shared']) {
       fs.mkdirSync(path.join(root, dir), { recursive: true });
@@ -485,28 +530,30 @@ test('build evidence rejects an old dist manifest after source content changes',
     fs.writeFileSync(path.join(root, 'parent/dist/dev/mp-weixin/app.js'), '// old dist\n');
     fs.writeFileSync(path.join(root, 'parent/dist/dev/mp-weixin/design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'parent'), commit: 'old', tree: 'old-tree', dirty: false, sourceSha256: 'a'.repeat(64), designSourceSha256: designFingerprint(root, 'parent'), createdAt: BUILD_COMPLETED_AT, targets: {} }, null, 2)}\n`);
     fs.writeFileSync(path.join(root, 'parent/dist/dev/mp-weixin/design-build-session.json'), `${JSON.stringify({ schemaVersion: 1, surface: 'parent', attestation: 'synthetic-fixture', command: 'synthetic-fixture', startedAt: BUILD_STARTED_AT, completedAt: BUILD_COMPLETED_AT, commit: 'old', tree: 'old-tree', dirty: false, sourceSha256: sourceFingerprint(root, 'parent'), designSha256: designFingerprint(root, 'parent'), distSha256: buildFingerprint(root, 'parent') }, null, 2)}\n`);
-    assert.throws(() => buildEvidence(root, 'parent'), /source|内容/);
+    fs.writeFileSync(path.join(root, '.design-synthetic-fixture'), 'inert marker must not enable production evidence\n');
+    assert.throws(() => buildEvidence(root, 'parent'), /synthetic/);
+    assert.throws(() => buildEvidence(root, 'parent', { allowSyntheticFixture: true }), /source|内容/);
     const distFile = path.join(root, 'parent/dist/dev/mp-weixin/app.js');
     const originalDist = fs.readFileSync(distFile);
     fs.writeFileSync(distFile, '// changed dist without a new build session\n');
-    assert.throws(() => buildEvidence(root, 'parent'), /dist|产物/);
+    assert.throws(() => buildEvidence(root, 'parent', { allowSyntheticFixture: true }), /dist|产物/);
     fs.writeFileSync(distFile, originalDist);
     fs.writeFileSync(path.join(root, 'parent/dist/dev/mp-weixin/design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'parent'), commit: 'old', tree: 'old-tree', dirty: false, sourceSha256: sourceFingerprint(root, 'parent'), designSourceSha256: 'b'.repeat(64), createdAt: BUILD_COMPLETED_AT, targets: {} }, null, 2)}\n`);
-    assert.throws(() => buildEvidence(root, 'parent'), /design|内容/);
+    assert.throws(() => buildEvidence(root, 'parent', { allowSyntheticFixture: true }), /design|内容/);
     fs.writeFileSync(path.join(root, 'parent/dist/dev/mp-weixin/design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'parent'), commit: 'old', tree: 'old-tree', dirty: false, sourceSha256: sourceFingerprint(root, 'parent'), designSourceSha256: designFingerprint(root, 'parent'), createdAt: BUILD_COMPLETED_AT, targets: {} }, null, 2)}\n`);
     fs.writeFileSync(path.join(root, 'parent/package.json'), '{"scripts":{"build":"changed"}}\n');
-    assert.throws(() => buildEvidence(root, 'parent'), /source|内容/);
+    assert.throws(() => buildEvidence(root, 'parent', { allowSyntheticFixture: true }), /source|内容/);
     fs.writeFileSync(path.join(root, 'parent/package-lock.json'), '{"lockfileVersion":3}\n');
     fs.writeFileSync(path.join(root, 'parent/dist/dev/mp-weixin/design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'parent'), commit: 'old', tree: 'old-tree', dirty: false, sourceSha256: sourceFingerprint(root, 'parent'), designSourceSha256: designFingerprint(root, 'parent'), createdAt: BUILD_COMPLETED_AT, targets: {} }, null, 2)}\n`);
     fs.writeFileSync(path.join(root, 'parent/package-lock.json'), '{"lockfileVersion":3,"packages":{"changed":{}}}\n');
-    assert.throws(() => buildEvidence(root, 'parent'), /source|内容/);
+    assert.throws(() => buildEvidence(root, 'parent', { allowSyntheticFixture: true }), /source|内容/);
     const beforeEnvChange = sourceFingerprint(root, 'parent');
     fs.writeFileSync(path.join(root, 'parent/.env.production'), 'NUXT_PUBLIC_API_BASE=https://after.example\n');
     assert.notEqual(sourceFingerprint(root, 'parent'), beforeEnvChange);
-    assert.throws(() => buildEvidence(root, 'parent'), /source|内容/);
+    assert.throws(() => buildEvidence(root, 'parent', { allowSyntheticFixture: true }), /source|内容/);
     fs.writeFileSync(path.join(root, 'parent/dist/dev/mp-weixin/design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'parent'), commit: 'old', tree: 'old-tree', dirty: false, sourceSha256: sourceFingerprint(root, 'parent'), designSourceSha256: designFingerprint(root, 'parent'), createdAt: BUILD_COMPLETED_AT, targets: {} }, null, 2)}\n`);
     fs.writeFileSync(path.join(root, 'docs/design-evidence/semantic-policy.json'), '{"surface":"parent","changed":true}\n');
-    assert.throws(() => buildEvidence(root, 'parent'), /design|内容/);
+    assert.throws(() => buildEvidence(root, 'parent', { allowSyntheticFixture: true }), /design|内容/);
     const buildCommandSession = {
       schemaVersion: 1,
       surface: 'parent',
@@ -530,22 +577,22 @@ test('build evidence rejects an old dist manifest after source content changes',
     };
     const sessionFile = path.join(root, 'parent/dist/dev/mp-weixin/design-build-session.json');
     fs.writeFileSync(sessionFile, `${JSON.stringify(buildCommandSession, null, 2)}\n`);
-    assert.doesNotThrow(() => validateBuildSession(root, 'parent'));
+    assert.doesNotThrow(() => validateBuildSession(root, 'parent', { allowSyntheticFixture: true }));
     const manifestFile = path.join(root, 'parent/dist/dev/mp-weixin/design-build.json');
     const trustedManifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
     trustedManifest.dirty = true;
     trustedManifest.designSourceSha256 = designFingerprint(root, 'parent');
     fs.writeFileSync(manifestFile, `${JSON.stringify(trustedManifest, null, 2)}\n`);
-    assert.doesNotThrow(() => buildEvidence(root, 'parent'));
+    assert.doesNotThrow(() => buildEvidence(root, 'parent', { allowSyntheticFixture: true }));
     for (const [field, value] of [['commit', 'forged-commit'], ['tree', 'forged-tree'], ['dirty', false]]) {
       fs.writeFileSync(manifestFile, `${JSON.stringify({ ...trustedManifest, [field]: value }, null, 2)}\n`);
-      assert.throws(() => buildEvidence(root, 'parent'), /provenance|session|commit|tree|dirty/i, field);
-      assert.throws(() => ensureBuildManifest(root, 'parent'), /provenance|session|commit|tree|dirty/i, field);
+      assert.throws(() => buildEvidence(root, 'parent', { allowSyntheticFixture: true }), /provenance|session|commit|tree|dirty/i, field);
+      assert.throws(() => ensureBuildManifest(root, 'parent', { allowSyntheticFixture: true }), /provenance|session|commit|tree|dirty/i, field);
     }
     fs.writeFileSync(manifestFile, `${JSON.stringify(trustedManifest, null, 2)}\n`);
     buildCommandSession.preSourceSha256 = 'b'.repeat(64);
     fs.writeFileSync(sessionFile, `${JSON.stringify(buildCommandSession, null, 2)}\n`);
-    assert.throws(() => validateBuildSession(root, 'parent'), /构建前后/);
+    assert.throws(() => validateBuildSession(root, 'parent', { allowSyntheticFixture: true }), /构建前后/);
     fs.rmSync(path.join(root, 'docs/design-evidence/guard-policy.json'));
     assert.throws(() => designFingerprint(root, 'parent'), /guard-policy|缺失/);
   } finally {
@@ -683,7 +730,6 @@ test('real static assets may retain source mtime while stale and modified artifa
   for (const surface of ['parent', 'teacher']) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), `design-static-copy-${surface}-`));
     try {
-      fs.writeFileSync(path.join(root, '.design-synthetic-fixture'), 'synthetic fixture only\n');
       const source = path.join(root, surface, 'src/static/logo.png');
       const dist = path.join(root, surface, 'dist/build/mp-weixin');
       const copied = path.join(dist, 'static/logo.png');
@@ -699,18 +745,18 @@ test('real static assets may retain source mtime while stale and modified artifa
       const startedAt = new Date(Date.now() - 30 * 60 * 1000).toISOString();
       const completedAt = new Date(Date.now() - 29 * 60 * 1000).toISOString();
       fs.utimesSync(app, new Date(completedAt), new Date(completedAt));
-      assert.doesNotThrow(() => validateBuildStart(root, surface, startedAt, completedAt), surface);
+      assert.doesNotThrow(() => validateBuildStart(root, surface, startedAt, completedAt, { allowSyntheticFixture: true }), surface);
 
       fs.appendFileSync(copied, 'modified');
       fs.utimesSync(copied, old, old);
-      assert.throws(() => validateBuildStart(root, surface, startedAt, completedAt), /dist|静态|static|旧产物/, `${surface}: modified static copy`);
+      assert.throws(() => validateBuildStart(root, surface, startedAt, completedAt, { allowSyntheticFixture: true }), /dist|静态|static|旧产物/, `${surface}: modified static copy`);
 
       fs.copyFileSync(source, copied);
       fs.utimesSync(copied, old, old);
       const stale = path.join(dist, 'stale.js');
       fs.writeFileSync(stale, '// stale non-static output\n');
       fs.utimesSync(stale, old, old);
-      assert.throws(() => validateBuildStart(root, surface, startedAt, completedAt), /dist|旧产物/, `${surface}: stale non-static output`);
+      assert.throws(() => validateBuildStart(root, surface, startedAt, completedAt, { allowSyntheticFixture: true }), /dist|旧产物/, `${surface}: stale non-static output`);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -923,6 +969,22 @@ test('synthetic raw evidence is rejected outside explicit mechanism fixtures', (
     fixture.target.reviewer.sha256 = sha256(review);
     assert.ok(verifyEvidenceFiles(fixture.target, fixture.root).some((error) => /synthetic.*生产/.test(error)));
   } finally {
+    fs.rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test('synthetic fixture marker cannot bypass production evidence protections', () => {
+  const fixture = createEvidenceFixture();
+  try {
+    const marker = path.join(repoRoot, '.design-synthetic-fixture');
+    fs.writeFileSync(marker, 'synthetic fixture only\n');
+    const review = Buffer.from(`{"verdict":"PASS","screenshotSha256":"${sha256(fs.readFileSync(path.join(fixture.root, 'shot.png')))}","findings":[],"consoleErrors":0,"overflow":false,"reviewedAt":"${at(-30)}","synthetic":true}\n`);
+    fs.writeFileSync(path.join(fixture.root, 'review.json'), review);
+    fixture.target.reviewer.sha256 = sha256(review);
+    assert.ok(verifyEvidenceFiles(fixture.target, fixture.root).some((error) => /synthetic.*生产/.test(error)));
+    assert.ok(!verifyEvidenceFiles(fixture.target, fixture.root, { allowSyntheticFixture: true }).some((error) => /synthetic.*生产/.test(error)));
+  } finally {
+    fs.rmSync(path.join(repoRoot, '.design-synthetic-fixture'), { force: true });
     fs.rmSync(fixture.root, { recursive: true, force: true });
   }
 });

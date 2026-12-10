@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { stampBuildTarget, sha256File, ensureBuildManifest, validateGuardContract } from './design-evidence.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const allowSyntheticFixture = process.env.NODE_ENV === 'test' && process.argv.includes('--test-only-synthetic-fixture');
 
 function valueFlag(name) {
   const index = process.argv.indexOf(name);
@@ -18,7 +19,7 @@ async function main() {
   const routeOverride = valueFlag('--route');
   const sourceOverride = valueFlag('--source');
   if (!['parent', 'teacher'].includes(surface) || !targetId) throw new Error('用法: design:build:stamp -- --surface <parent|teacher> --target <targetId>');
-  ensureBuildManifest(repoRoot, surface);
+  ensureBuildManifest(repoRoot, surface, { allowSyntheticFixture });
   if (surface === 'parent') {
     const parentDna = await import('./parent-dna-sync.mjs');
     const guardContract = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/design-evidence/guard-design-contract.json'), 'utf8'));
@@ -26,8 +27,8 @@ async function main() {
     if (guardErrors.length) throw new Error(`guard design contract 无效: ${guardErrors.join('；')}`);
     const guard = guardContract.guards.find((item) => item.targetId === targetId);
     if (guard) {
-      const current = parentDna.guardEvidenceFingerprints({ targetId: guard.targetId, source: guard.source, designSha256: guardContract.designSha256, allowUnstamped: true });
-      stampBuildTarget(repoRoot, surface, guard.targetId, current);
+      const current = parentDna.guardEvidenceFingerprints({ targetId: guard.targetId, source: guard.source, designSha256: guardContract.designSha256, allowUnstamped: true, allowSyntheticFixture });
+      stampBuildTarget(repoRoot, surface, guard.targetId, current, { allowSyntheticFixture });
       console.log(`[design-build] 已 stamp ${surface}:${guard.targetId}`);
       return;
     }
@@ -44,16 +45,16 @@ async function main() {
       route = routeOverride;
     }
     if (!route) throw new Error(`pending target 缺少真实 route，请提供 --route/--source: ${targetId}`);
-    const current = parentDna.pageEvidenceFingerprints(route, { targetId: baseTargetId, designSha256: entry.designSha, allowUnstamped: true });
-    stampBuildTarget(repoRoot, surface, baseTargetId, current);
+    const current = parentDna.pageEvidenceFingerprints(route, { targetId: baseTargetId, designSha256: entry.designSha, allowUnstamped: true, allowSyntheticFixture });
+    stampBuildTarget(repoRoot, surface, baseTargetId, current, { allowSyntheticFixture });
     console.log(`[design-build] 已 stamp ${surface}:${baseTargetId}`);
   } else {
     const teacherDna = await import('./teacher-dna-sync.mjs');
     const entries = await teacherDna.buildEntries();
     const entry = entries.v1[targetId] || entries.baseline[targetId];
     if (!entry) throw new Error(`未知 teacher target: ${targetId}`);
-    const current = teacherDna.faceEvidenceFingerprints(entry.route, { targetId, designSha256: entry.designSha256, allowUnstamped: true, requireSemanticPolicy: entry.tier !== 'baseline' });
-    stampBuildTarget(repoRoot, surface, targetId, current);
+    const current = teacherDna.faceEvidenceFingerprints(entry.route, { targetId, designSha256: entry.designSha256, allowUnstamped: true, requireSemanticPolicy: entry.tier !== 'baseline', allowSyntheticFixture });
+    stampBuildTarget(repoRoot, surface, targetId, current, { allowSyntheticFixture });
   }
   console.log(`[design-build] 已 stamp ${surface}:${targetId}`);
 }

@@ -1827,10 +1827,18 @@
 | TC-NEW-DES-0090 | accepted state check/accept 实际读取 evidence manifest、校验 hash/陈旧/target/state/query 与文件，缺失或手改即失败 | P0 | Integration | ✅ |
 | TC-NEW-DES-0091 | teacher v1 accepted 与 baseline functional-pass 不接受空 evidence，必须实际验证完整引用与证据文件 | P0 | Integration | ✅ |
 | TC-NEW-DES-0092 | tokenAliases/tokenPaths 非数组或数组元素非字符串时 fail closed，不得降级 literal fallback | P0 | Unit | ✅ |
-| TC-NEW-DES-0093 | parent page 与 teacher v1 design-face 按 #290 矩阵强制 default 与关键状态截图，05-policy 覆盖 loading/error/retry/unavailable | P0 | Contract | ✅ |
-| TC-NEW-DES-0094 | 每张截图包括 default 必须绑定 reviewer/vision/semantic，多状态 target 提供完整逐图 reviews | P0 | Contract | ✅ |
+| TC-NEW-DES-0093 | parent page 与 teacher v1/baseline design-face 按 #290 矩阵强制 default 与关键状态截图，05-policy 覆盖 loading/error/retry/unavailable | P0 | Contract | ✅ |
+| TC-NEW-DES-0094 | 每张截图包括 default 必须绑定 reviewer/vision/semantic，多状态 target 提供完整逐图 reviews；baseline/guard 的 semantic 按条件可选 | P0 | Contract | ✅ |
 | TC-NEW-DES-0095 | teacher baseline 源码/code/deps/build 漂移使 functional-pass 检查失败，不得继续保留有效证据 | P0 | Integration | ✅ |
 | TC-NEW-DES-0096 | hashVersion 迁移比较旧/新 designSha，accepted 页或状态设计漂移时拒绝更新 lock | P0 | Integration | ✅ |
 | TC-NEW-DES-0097 | PNG 证据校验完整 chunk/CRC/IEND 并解压 IDAT，24 字节截断头不能通过 | P0 | Unit | ✅ |
 | TC-NEW-DES-0098 | checkpoint issueBodySha256 必须同时匹配嵌入批准内容与可选 live issue body，当前值已修正 | P0 | Contract | ✅ |
+| TC-NEW-DES-0099 | .design-synthetic-fixture 不再旁路生产保护；synthetic raw/build session 仅可通过显式 test-only API 使用 | P0 | Security | ✅ |
+| TC-NEW-DES-0100 | 目标重新 accept 与 --shared --reopen-affected 先于旧 accepted evidence 全量预检，可恢复失效状态 | P0 | Integration | ✅ |
+| TC-NEW-DES-0101 | teacher baseline 按 #290 强制 validation/preview/publish/error、晨检与接送等关键状态，不得 default-only | P0 | Contract | ✅ |
+| TC-NEW-DES-0102 | teacher 08b 强制 receipts-unread，parent 22-tasks-detail 强制 ended-answered | P0 | Contract | ✅ |
+| TC-NEW-DES-0103 | hashVersion 迁移同时比较 accepted state code/deps，源码漂移时拒绝更新 lock | P0 | Integration | ✅ |
+| TC-NEW-DES-0104 | Adam7 PNG 逐 pass 校验解压长度与 filter 结构，截断数据不得通过 | P0 | Unit | ✅ |
+| TC-NEW-DES-0105 | evidence schema 按 targetType/tier 条件要求 review.semanticGate，与 baseline/guard runtime 一致 | P0 | Contract | ✅ |
+| TC-NEW-DES-0106 | teacher NO_DNA lock 必须精确匹配 inventory route/source/tier，check/final/evidence-check 均拒绝漂移 | P0 | Contract | ✅ |
 

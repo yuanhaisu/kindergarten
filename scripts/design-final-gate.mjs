@@ -299,7 +299,7 @@ export function validateTeacherFinal({ inventory, lock, targets, context = {} })
   for (const route of noDnaRoutes) {
     const saved = lock.noDna[route];
     if (saved && saved.status !== 'follow-up') errors.push(`${route}: NO_DNA 不得进入 DNA accepted/count`);
-    if (saved && (saved.route !== route || saved.source !== `teacher/src/${route}.vue`)) errors.push(`${route}: NO_DNA lock route/source 与 production inventory 不匹配`);
+    if (saved && (saved.route !== route || saved.source !== `teacher/src/${route}.vue` || saved.tier !== 'no-dna')) errors.push(`${route}: NO_DNA lock route/source/tier 与 production inventory 不匹配`);
   }
 
   const targetMap = indexTargets(targets, errors);
@@ -375,6 +375,8 @@ export function validateTeacherEvidenceCheck({ entries, lock, targets, context =
   }
   for (const [route, saved] of Object.entries(lock?.noDna || {})) {
     if (saved.status !== 'follow-up') errors.push(`${route}: NO_DNA 不得 accepted/ALIGNED，只能 follow-up`);
+    const entry = entries?.noDna?.[route];
+    if (!entry || saved.route !== entry.route || saved.source !== entry.source || saved.tier !== entry.tier) errors.push(`${route}: NO_DNA lock route/source/tier 与 production inventory 不匹配`);
   }
   for (const key of expected.keys()) if (!targetMap.has(key)) errors.push(`${key}: 缺少 accepted evidence`);
   for (const key of targetMap.keys()) if (!expected.has(key)) errors.push(`${key}: 不属于 accepted evidence 清单`);

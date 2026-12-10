@@ -51,15 +51,6 @@ export function sha256EvidenceFile(file) {
   return sha256Buffer(canonicalContent(file, fs.readFileSync(file)));
 }
 
-function syntheticFixture(repoRoot) {
-  const marker = path.join(repoRoot, '.design-synthetic-fixture');
-  try {
-    return fs.statSync(marker).isFile();
-  } catch {
-    return false;
-  }
-}
-
 function walkFiles(dir) {
   if (!fs.existsSync(dir)) return [];
   const files = [];
@@ -151,9 +142,9 @@ function hasSemanticDirty(repoRoot, pathspec = []) {
   return gitStatusEntries(repoRoot, pathspec).some((entry) => !canonicalOnlyWorktreeChange(repoRoot, entry));
 }
 
-function gitState(repoRoot) {
+function gitState(repoRoot, { allowSyntheticFixture = false } = {}) {
   if (!fs.existsSync(path.join(repoRoot, '.git'))) {
-    if (syntheticFixture(repoRoot)) return null;
+    if (allowSyntheticFixture) return null;
     throw new Error('git 仓库状态不可用，拒绝生成 evidence 基线');
   }
   try {
@@ -235,7 +226,7 @@ function preservedStaticCopy(repoRoot, surface, buildRoot, file) {
   }
 }
 
-export function validateBuildStart(repoRoot, surface, startedAt, completedAt, { contentBound = false } = {}) {
+export function validateBuildStart(repoRoot, surface, startedAt, completedAt, { contentBound = false, allowSyntheticFixture = false } = {}) {
   const started = parseTime(startedAt);
   const completed = parseTime(completedAt);
   if (started === null || completed === null || completed < started || completed > Date.now() + 5 * 60 * 1000) throw new Error(`build session 时间无效: ${surface}`);
@@ -247,21 +238,21 @@ export function validateBuildStart(repoRoot, surface, startedAt, completedAt, { 
     if (mtime > completed + 5 * 60 * 1000) throw new Error(`build session dist 文件时间非法，旧产物不得复用: ${surface}`);
     if (mtime < started - 2000 && !preservedStaticCopy(repoRoot, surface, root, file)) throw new Error(`build session dist 文件早于 build start 或静态副本内容不匹配，旧产物不得复用: ${surface}`);
   }
-  const git = gitState(repoRoot);
+  const git = gitState(repoRoot, { allowSyntheticFixture });
   // Session source/design hashes already bind content. A later commit of identical dirty content must not invalidate the build.
   if (git && !contentBound) {
-    const baseline = latestGitTimestamp(repoRoot, buildBaselineFiles(repoRoot, surface));
+    const baseline = latestGitTimestamp(repoRoot, buildBaselineFiles(repoRoot, surface), { allowSyntheticFixture });
     if (baseline && started < Date.parse(baseline)) throw new Error(`build session start 早于当前 source/design/policy，旧产物不得复用: ${surface}`);
   }
 }
 
-export function validateBuildSession(repoRoot, surface) {
+export function validateBuildSession(repoRoot, surface, { allowSyntheticFixture = false } = {}) {
   const file = path.join(buildRoot(repoRoot, surface), 'design-build-session.json');
   if (!fs.existsSync(file)) throw new Error(`旧 dist 缺少 build session，必须重建后再 stamp: ${surface}`);
   const session = JSON.parse(fs.readFileSync(file, 'utf8'));
   if (session.schemaVersion !== 1 || session.surface !== surface) throw new Error(`build session schema/surface 不匹配: ${surface}`);
   if (session.attestation === 'synthetic-fixture') {
-    if (!syntheticFixture(repoRoot)) throw new Error(`synthetic build session 不得进入生产 evidence: ${surface}`);
+    if (!allowSyntheticFixture) throw new Error(`synthetic build session 不得进入生产 evidence: ${surface}`);
   } else if (session.attestation === 'build-command') {
     if (session.command !== 'npm run build:mp-weixin') throw new Error(`build session 构建命令无效: ${surface}`);
     for (const field of ['preSourceSha256', 'postSourceSha256', 'preDesignSha256', 'postDesignSha256']) {
@@ -280,7 +271,7 @@ export function validateBuildSession(repoRoot, surface) {
   if (session.sourceSha256 !== sourceFingerprint(repoRoot, surface)) throw new Error(`build session source 指纹与当前内容不匹配: ${surface}`);
   if (session.designSha256 !== designFingerprint(repoRoot, surface)) throw new Error(`build session design 指纹与当前内容不匹配: ${surface}`);
   if (!isHash(session.distSha256) || session.distSha256 !== buildFingerprint(repoRoot, surface)) throw new Error(`build session dist 指纹与当前产物不匹配: ${surface}`);
-  validateBuildStart(repoRoot, surface, session.startedAt, session.completedAt, { contentBound: true });
+  validateBuildStart(repoRoot, surface, session.startedAt, session.completedAt, { contentBound: true, allowSyntheticFixture });
   // HEAD/tree/dirty are build-time provenance; later accept metadata and commits must not invalidate unchanged content.
   return session;
 }
@@ -291,8 +282,8 @@ function validateManifestProvenance(manifest, session, surface) {
   }
 }
 
-export function buildEvidence(repoRoot, surface) {
-  const session = validateBuildSession(repoRoot, surface);
+export function buildEvidence(repoRoot, surface, { allowSyntheticFixture = false } = {}) {
+  const session = validateBuildSession(repoRoot, surface, { allowSyntheticFixture });
   const root = buildRoot(repoRoot, surface);
   const sha256 = buildFingerprint(repoRoot, surface);
   const manifestFile = path.join(root, 'design-build.json');
@@ -314,8 +305,8 @@ export function buildEvidence(repoRoot, surface) {
   return { ...manifest, sha256 };
 }
 
-export function ensureBuildManifest(repoRoot, surface) {
-  const session = validateBuildSession(repoRoot, surface);
+export function ensureBuildManifest(repoRoot, surface, { allowSyntheticFixture = false } = {}) {
+  const session = validateBuildSession(repoRoot, surface, { allowSyntheticFixture });
   const file = path.join(buildRoot(repoRoot, surface), 'design-build.json');
   if (fs.existsSync(file)) {
     const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -336,9 +327,9 @@ export function ensureBuildManifest(repoRoot, surface) {
   return manifest;
 }
 
-export function stampBuildTarget(repoRoot, surface, targetId, fingerprints) {
+export function stampBuildTarget(repoRoot, surface, targetId, fingerprints, { allowSyntheticFixture = false } = {}) {
   const file = path.join(buildRoot(repoRoot, surface), 'design-build.json');
-  const manifest = ensureBuildManifest(repoRoot, surface);
+  const manifest = ensureBuildManifest(repoRoot, surface, { allowSyntheticFixture });
   manifest.targets = manifest.targets || {};
   manifest.targets[targetId] = {
     codeSha256: fingerprints.codeSha256,
@@ -368,11 +359,11 @@ export function semanticPolicyFingerprint(repoRoot, surface) {
   return sha256File(file);
 }
 
-export function latestGitTimestamp(repoRoot, files) {
+export function latestGitTimestamp(repoRoot, files, { allowSyntheticFixture = false } = {}) {
   const existing = files.filter((file) => fs.existsSync(file));
   if (!existing.length) throw new Error('时间基线文件缺失，拒绝生成 evidence 基线');
   if (!fs.existsSync(path.join(repoRoot, '.git'))) {
-    if (syntheticFixture(repoRoot)) return null;
+    if (allowSyntheticFixture) return null;
     throw new Error('git 时间基线不可用，拒绝生成 evidence 基线');
   }
   const expanded = existing.flatMap((file) => fs.statSync(file).isDirectory() ? walkFiles(file) : [file]);
@@ -867,7 +858,7 @@ function repoEvidencePath(root, uri, label = 'evidence manifest') {
   return real;
 }
 
-export function validateEvidenceReference({ repoRoot = evidenceRepoRoot, ref, target, current, evidenceRoot = defaultEvidenceRoot(repoRoot), checkpointFile = 'docs/design-evidence/gate-checkpoint.json', now = new Date().toISOString() }) {
+export function validateEvidenceReference({ repoRoot = evidenceRepoRoot, ref, target, current, evidenceRoot = defaultEvidenceRoot(repoRoot), checkpointFile = 'docs/design-evidence/gate-checkpoint.json', now = new Date().toISOString(), allowSyntheticFixture = false }) {
   if (!isObject(ref)) return ['evidence 引用必须是对象'];
   if (!isObject(target)) return ['evidence 验收目标必须是对象'];
   if (!isObject(current)) return ['evidence 当前指纹必须是对象'];
@@ -918,7 +909,7 @@ export function validateEvidenceReference({ repoRoot = evidenceRepoRoot, ref, ta
   if (Number.isFinite(targetGenerated) && Number.isFinite(manifestGenerated) && targetGenerated > manifestGenerated) errors.push('evidence target.generatedAt 晚于 manifest.generatedAt');
   if (Number.isFinite(targetGenerated) && Number.isFinite(checkpointVerified) && targetGenerated < checkpointVerified) errors.push('evidence target.generatedAt 早于 checkpoint verifiedAt');
   errors.push(...validateTargetEvidence(match, { expected: target, current, checkpoint: checkpointRef, evidenceRoot, now }).map((error) => `evidence target: ${error}`));
-  errors.push(...verifyEvidenceFiles(match, evidenceRoot).map((error) => `evidence 文件: ${error}`));
+  errors.push(...verifyEvidenceFiles(match, evidenceRoot, { allowSyntheticFixture }).map((error) => `evidence 文件: ${error}`));
   return errors;
 }
 
@@ -1032,24 +1023,34 @@ function pngDimensions(file) {
   try {
     const raw = zlib.inflateSync(Buffer.concat(idat));
     if (!raw.length) return null;
-    if (interlace === 0) {
-      const channels = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[colorType];
-      if (!channels) return null;
-      const rowBytes = Math.ceil(width * channels * bitDepth / 8);
-      if (raw.length !== height * (rowBytes + 1)) return null;
-      for (let row = 0; row < height; row += 1) if (raw[row * (rowBytes + 1)] > 4) return null;
+    const channels = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[colorType];
+    if (!channels || ![0, 1].includes(interlace)) return null;
+    const passes = interlace === 0
+      ? [[0, 0, 1, 1]]
+      : [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]];
+    const rowOffsets = [];
+    let expectedLength = 0;
+    for (const [x0, y0, dx, dy] of passes) {
+      const passWidth = width > x0 ? Math.ceil((width - x0) / dx) : 0;
+      const passHeight = height > y0 ? Math.ceil((height - y0) / dy) : 0;
+      if (!passWidth || !passHeight) continue;
+      const rowBytes = Math.ceil(passWidth * channels * bitDepth / 8);
+      for (let row = 0; row < passHeight; row += 1) rowOffsets.push(expectedLength + row * (rowBytes + 1));
+      expectedLength += passHeight * (rowBytes + 1);
     }
+    if (raw.length !== expectedLength) return null;
+    for (const offset of rowOffsets) if (raw[offset] > 4) return null;
   } catch {
     return null;
   }
   return { width, height };
 }
 
-function verifyJsonVerdict(file, label, expected, errors) {
+function verifyJsonVerdict(file, label, expected, errors, { allowSyntheticFixture = false } = {}) {
   if (!file) return;
   try {
     const value = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (value.synthetic === true && !syntheticFixture(evidenceRepoRoot)) errors.push(`${label} synthetic 证据不得进入生产 accept/final`);
+    if (value.synthetic === true && !allowSyntheticFixture) errors.push(`${label} synthetic 证据不得进入生产 accept/final`);
     const kind = label.split('.').pop();
     if (value.verdict !== 'PASS') errors.push(`${label} 文件内 verdict 必须为 PASS`);
     if (kind === 'reviewer') {
@@ -1095,7 +1096,7 @@ function verifyJsonVerdict(file, label, expected, errors) {
   }
 }
 
-export function verifyEvidenceFiles(target, evidenceRoot) {
+export function verifyEvidenceFiles(target, evidenceRoot, { allowSyntheticFixture = false } = {}) {
   const errors = [];
   if (!target || typeof target !== 'object') return ['evidence target 必须是对象'];
   if (!evidenceRoot || !fs.existsSync(evidenceRoot)) return ['DESIGN_EVIDENCE_ROOT 不存在'];
@@ -1109,18 +1110,18 @@ export function verifyEvidenceFiles(target, evidenceRoot) {
   const reviewerFile = verifyFile(evidenceRoot, target.reviewer?.uri, target.reviewer?.sha256, 'reviewer', errors);
   const visionFile = verifyFile(evidenceRoot, target.mcpVision?.uri, target.mcpVision?.sha256, 'mcpVision', errors);
   const semanticFile = target.semanticGate ? verifyFile(evidenceRoot, target.semanticGate?.uri, target.semanticGate?.sha256, 'semanticGate', errors) : null;
-  verifyJsonVerdict(reviewerFile, 'reviewer', target.reviewer, errors);
-  verifyJsonVerdict(visionFile, 'mcpVision', target.mcpVision, errors);
-  if (semanticFile) verifyJsonVerdict(semanticFile, 'semanticGate', { ...target.semanticGate, surface: target.surface }, errors);
+  verifyJsonVerdict(reviewerFile, 'reviewer', target.reviewer, errors, { allowSyntheticFixture });
+  verifyJsonVerdict(visionFile, 'mcpVision', target.mcpVision, errors, { allowSyntheticFixture });
+  if (semanticFile) verifyJsonVerdict(semanticFile, 'semanticGate', { ...target.semanticGate, surface: target.surface }, errors, { allowSyntheticFixture });
   verifyReferenceImage(target, evidenceRoot, errors);
   for (const [index, review] of (Array.isArray(target.reviews) ? target.reviews : []).entries()) {
     const reviewerFile = verifyFile(evidenceRoot, review.reviewer?.uri, review.reviewer?.sha256, `reviews[${index}].reviewer`, errors);
     const visionFile = verifyFile(evidenceRoot, review.mcpVision?.uri, review.mcpVision?.sha256, `reviews[${index}].mcpVision`, errors);
-    verifyJsonVerdict(reviewerFile, `reviews[${index}].reviewer`, review.reviewer, errors);
-    verifyJsonVerdict(visionFile, `reviews[${index}].mcpVision`, review.mcpVision, errors);
+    verifyJsonVerdict(reviewerFile, `reviews[${index}].reviewer`, review.reviewer, errors, { allowSyntheticFixture });
+    verifyJsonVerdict(visionFile, `reviews[${index}].mcpVision`, review.mcpVision, errors, { allowSyntheticFixture });
     if (review.semanticGate) {
       const semanticFile = verifyFile(evidenceRoot, review.semanticGate.uri, review.semanticGate.sha256, `reviews[${index}].semanticGate`, errors);
-      verifyJsonVerdict(semanticFile, `reviews[${index}].semanticGate`, { ...review.semanticGate, surface: target.surface }, errors);
+      verifyJsonVerdict(semanticFile, `reviews[${index}].semanticGate`, { ...review.semanticGate, surface: target.surface }, errors, { allowSyntheticFixture });
       const shot = (target.screenshots || []).find((item) => item.state === review.state && item.sha256 === review.screenshotSha256);
       verifyReferenceImage({ semanticGate: review.semanticGate, screenshots: shot ? [shot] : [] }, evidenceRoot, errors);
     }
@@ -1130,7 +1131,7 @@ export function verifyEvidenceFiles(target, evidenceRoot) {
     if (file) {
       try {
         const value = JSON.parse(fs.readFileSync(file, 'utf8'));
-        if (value.synthetic === true && !syntheticFixture(evidenceRepoRoot)) errors.push(`interactions[${index}] synthetic 证据不得进入生产 accept/final`);
+        if (value.synthetic === true && !allowSyntheticFixture) errors.push(`interactions[${index}] synthetic 证据不得进入生产 accept/final`);
         if (value.ok !== true) errors.push(`interactions[${index}] raw ok 必须为 true`);
         if (value.action !== interaction.action) errors.push(`interactions[${index}] raw action 与 manifest 不一致`);
         for (const field of ['targetId', 'route', 'buildSha256', 'screenshotSha256', 'timestamp']) {
@@ -1236,7 +1237,7 @@ export function readJson(file) {
 
 export function validateManifestFiles(manifest, context = {}) {
   const errors = validateEvidenceManifest(manifest, context);
-  for (const target of manifest?.targets || []) errors.push(...verifyEvidenceFiles(target, context.evidenceRoot));
+  for (const target of manifest?.targets || []) errors.push(...verifyEvidenceFiles(target, context.evidenceRoot, { allowSyntheticFixture: context.allowSyntheticFixture === true }));
   return errors;
 }
 

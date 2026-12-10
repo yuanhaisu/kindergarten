@@ -29,7 +29,6 @@ const fixtureAt = (minutes) => new Date(Date.parse(fixtureNow) + minutes * 60 * 
 
 async function createParentDnaFixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'parent-dna-sync-'));
-  fs.writeFileSync(path.join(root, '.design-synthetic-fixture'), 'synthetic fixture only\n');
   const copyFile = (relative) => {
     const source = path.join(repoRoot, relative);
     if (!fs.existsSync(source)) return;
@@ -90,7 +89,7 @@ async function createParentDnaFixture() {
     root,
     lockFile: path.join(root, designRel, 'parent-dna.lock.json'),
     run(...args) {
-      return spawnSync(process.execPath, [fixtureScript, ...args], { cwd: root, encoding: 'utf8' });
+      return spawnSync(process.execPath, [fixtureScript, ...args, '--test-only-synthetic-fixture'], { cwd: root, encoding: 'utf8', env: { ...process.env, NODE_ENV: 'test' } });
     },
     cleanup() {
       fs.rmSync(root, { recursive: true, force: true });
@@ -108,9 +107,9 @@ async function createParentEvidence(fixture, slug, stateKey = null) {
     sha256: crypto.createHash('sha256').update(fs.readFileSync(checkpointFile)).digest('hex'),
   };
   const targetId = stateKey || slug;
-  const unstamped = fixtureModule.pageEvidenceFingerprints(entry.route, { targetId, designSha256: entry.designSha, allowUnstamped: true });
-  stampBuildTarget(fixture.root, 'parent', targetId, unstamped);
-  const current = fixtureModule.pageEvidenceFingerprints(entry.route, { targetId, designSha256: entry.designSha });
+  const unstamped = fixtureModule.pageEvidenceFingerprints(entry.route, { targetId, designSha256: entry.designSha, allowUnstamped: true, allowSyntheticFixture: true });
+  stampBuildTarget(fixture.root, 'parent', targetId, unstamped, { allowSyntheticFixture: true });
+  const current = fixtureModule.pageEvidenceFingerprints(entry.route, { targetId, designSha256: entry.designSha, allowSyntheticFixture: true });
   const target = createSyntheticTarget({
     artifactRoot: path.join(fixture.root, 'evidence'),
     target: {
@@ -491,6 +490,28 @@ test('hashVersion migration rejects accepted design drift instead of updating de
   }
 });
 
+test('hashVersion migration rejects accepted state code and dependency drift', async () => {
+  const fixture = await createParentDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    const key = '09-leave-create:error';
+    const evidence = await createParentEvidence(fixture, '09-leave-create', key);
+    const accepted = fixture.run('accept', key, '--evidence', evidence.manifestFile, '--evidence-root', path.join(fixture.root, 'evidence'), '--reason', 'synthetic pre-migration state acceptance');
+    assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
+    const lock = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    lock.hashVersion = 2;
+    fs.writeFileSync(fixture.lockFile, `${JSON.stringify(lock, null, 2)}\n`);
+    fs.appendFileSync(path.join(fixture.root, 'parent/src/pages/leave/create.vue'), '\n<!-- synthetic state source drift -->\n');
+    const before = fs.readFileSync(fixture.lockFile, 'utf8');
+    const migrated = fixture.run('sync');
+    assert.equal(migrated.status, 1, migrated.stdout + migrated.stderr);
+    assert.match(migrated.stderr, /code\/deps|漂移|重新验收/);
+    assert.equal(fs.readFileSync(fixture.lockFile, 'utf8'), before);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test('pages.json tabBar drift changes the support fingerprint and fails check', async () => {
   const fixture = await createParentDnaFixture();
   try {
@@ -592,7 +613,7 @@ test('build evidence stays valid through dirty source commit and accept metadata
     const checkpointFile = path.join(fixture.root, 'docs/design-evidence/gate-checkpoint.json');
     const checkpoint = { uri: 'docs/design-evidence/gate-checkpoint.json', sha256: crypto.createHash('sha256').update(fs.readFileSync(checkpointFile)).digest('hex') };
     const assertFinalEvidence = async () => {
-      const current = fixtureModule.pageEvidenceFingerprints('pages/index/index', { targetId: '01-home', designSha256: evidence.current.designSha256 });
+      const current = fixtureModule.pageEvidenceFingerprints('pages/index/index', { targetId: '01-home', designSha256: evidence.current.designSha256, allowSyntheticFixture: true });
       const entries = await fixtureModule.buildEntries();
       const errors = validateParentEvidenceCheck({
         entries,
@@ -685,6 +706,31 @@ test('accepted state check and accept validate the referenced evidence file, has
     const wrongTarget = fixture.run('check', '--evidence-root', evidenceRoot);
     assert.equal(wrongTarget.status, 1, wrongTarget.stdout + wrongTarget.stderr);
     assert.match(wrongTarget.stderr, /query|验收目标/);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('explicit state re-accept and shared reopen precede stale accepted evidence precheck', async () => {
+  const fixture = await createParentDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    const key = '09-leave-create:error';
+    const evidenceRoot = path.join(fixture.root, 'evidence');
+    const first = await createParentEvidence(fixture, '09-leave-create', key);
+    const accepted = fixture.run('accept', key, '--evidence', first.manifestFile, '--evidence-root', evidenceRoot, '--reason', 'synthetic initial acceptance');
+    assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
+    fs.rmSync(first.manifestFile);
+    const replacement = await createParentEvidence(fixture, '09-leave-create', key);
+    const reaccepted = fixture.run('accept', key, '--evidence', replacement.manifestFile, '--evidence-root', evidenceRoot, '--reason', 'synthetic replacement acceptance');
+    assert.equal(reaccepted.status, 0, reaccepted.stdout + reaccepted.stderr);
+
+    fs.appendFileSync(path.join(fixture.root, 'shared-ui/AppButton.vue'), '\n<!-- synthetic shared drift before reopen -->\n');
+    const reopened = fixture.run('accept', '--shared', '--reopen-affected', '--reason', 'synthetic shared reopen');
+    assert.equal(reopened.status, 0, reopened.stdout + reopened.stderr);
+    const lock = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    assert.equal(lock.states[key].status, 'pending');
+    assert.equal(lock.states[key].evidence, undefined);
   } finally {
     fixture.cleanup();
   }
@@ -809,10 +855,10 @@ test('build session runs the real build command and records pre/post attestation
     fs.writeFileSync(npm, process.platform === 'win32' ? '@echo off\r\nnode "%~dp0fake-npm.js"\r\n' : '#!/bin/sh\nnode "$(dirname "$0")/fake-npm.js"\n');
     if (process.platform !== 'win32') fs.chmodSync(npm, 0o755);
     const sessionScript = path.join(fixture.root, 'scripts/design-build-session.mjs');
-    const result = spawnSync(process.execPath, [sessionScript, '--surface', 'parent'], {
+    const result = spawnSync(process.execPath, [sessionScript, '--surface', 'parent', '--test-only-synthetic-fixture'], {
       cwd: fixture.root,
       encoding: 'utf8',
-      env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH || ''}` },
+      env: { ...process.env, NODE_ENV: 'test', PATH: `${bin}${path.delimiter}${process.env.PATH || ''}` },
     });
     assert.equal(result.status, 0, result.stdout + result.stderr);
     const session = JSON.parse(fs.readFileSync(path.join(fixture.root, 'parent/dist/build/mp-weixin/design-build-session.json'), 'utf8'));
@@ -837,19 +883,19 @@ test('stamp initializes a manifest from a clean production build output', async 
     const appFile = path.join(production, 'app.js');
     fs.writeFileSync(appFile, '// clean production build fixture\n');
     const stampScript = path.join(fixture.root, 'scripts/design-build-stamp.mjs');
-    const coldStart = spawnSync(process.execPath, [stampScript, '--surface', 'parent', '--target', '01-home'], { cwd: fixture.root, encoding: 'utf8' });
+    const coldStart = spawnSync(process.execPath, [stampScript, '--surface', 'parent', '--target', '01-home', '--test-only-synthetic-fixture'], { cwd: fixture.root, encoding: 'utf8', env: { ...process.env, NODE_ENV: 'test' } });
     assert.equal(coldStart.status, 1, coldStart.stdout + coldStart.stderr);
     assert.match(coldStart.stderr, /session|旧|重建/);
     const sessionScript = path.join(fixture.root, 'scripts/design-build-session.mjs');
     const old = new Date(Date.now() - 2 * 60 * 1000);
     fs.utimesSync(appFile, old, old);
-    const staleSession = spawnSync(process.execPath, [sessionScript, '--surface', 'parent', '--record-only', '--started-at', startedAt], { cwd: fixture.root, encoding: 'utf8' });
+    const staleSession = spawnSync(process.execPath, [sessionScript, '--surface', 'parent', '--record-only', '--started-at', startedAt], { cwd: fixture.root, encoding: 'utf8', env: { ...process.env, NODE_ENV: 'test', DESIGN_EVIDENCE_TEST_ONLY: '1' } });
     assert.equal(staleSession.status, 1, staleSession.stdout + staleSession.stderr);
     assert.match(staleSession.stderr, /dist|产物|旧/);
     fs.utimesSync(appFile, new Date(), new Date());
-    const session = spawnSync(process.execPath, [sessionScript, '--surface', 'parent', '--record-only', '--started-at', startedAt], { cwd: fixture.root, encoding: 'utf8' });
+    const session = spawnSync(process.execPath, [sessionScript, '--surface', 'parent', '--record-only', '--started-at', startedAt], { cwd: fixture.root, encoding: 'utf8', env: { ...process.env, NODE_ENV: 'test', DESIGN_EVIDENCE_TEST_ONLY: '1' } });
     assert.equal(session.status, 0, session.stdout + session.stderr);
-    const result = spawnSync(process.execPath, [stampScript, '--surface', 'parent', '--target', '01-home'], { cwd: fixture.root, encoding: 'utf8' });
+    const result = spawnSync(process.execPath, [stampScript, '--surface', 'parent', '--target', '01-home', '--test-only-synthetic-fixture'], { cwd: fixture.root, encoding: 'utf8', env: { ...process.env, NODE_ENV: 'test' } });
     assert.equal(result.status, 0, result.stdout + result.stderr);
     const manifest = JSON.parse(fs.readFileSync(path.join(production, 'design-build.json'), 'utf8'));
     assert.ok(manifest.targets['01-home']);
@@ -858,7 +904,7 @@ test('stamp initializes a manifest from a clean production build output', async 
     const development = path.join(fixture.root, 'parent/dist/dev/mp-weixin');
     fs.mkdirSync(development, { recursive: true });
     fs.writeFileSync(path.join(development, 'app.js'), '// ambiguous development fixture\n');
-    const ambiguous = spawnSync(process.execPath, [sessionScript, '--surface', 'parent', '--record-only', '--started-at', startedAt], { cwd: fixture.root, encoding: 'utf8' });
+    const ambiguous = spawnSync(process.execPath, [sessionScript, '--surface', 'parent', '--record-only', '--started-at', startedAt], { cwd: fixture.root, encoding: 'utf8', env: { ...process.env, NODE_ENV: 'test', DESIGN_EVIDENCE_TEST_ONLY: '1' } });
     assert.equal(ambiguous.status, 1, ambiguous.stdout + ambiguous.stderr);
     assert.match(ambiguous.stderr, /production\/dev|DESIGN_BUILD_ROOT/);
   } finally {
@@ -888,9 +934,9 @@ test('build stamp supports guard IDs and both 32 screenshot targets', async () =
     fs.writeFileSync(sessionFile, `${JSON.stringify(session, null, 2)}\n`);
     const stampScript = path.join(fixture.root, 'scripts/design-build-stamp.mjs');
     for (const target of ['14-growth-report:hidden-guard', '32-unavailable:default', '32-unavailable:return-home']) {
-      const args = [stampScript, '--surface', 'parent', '--target', target];
+      const args = [stampScript, '--surface', 'parent', '--target', target, '--test-only-synthetic-fixture'];
       if (target.startsWith('32-unavailable:')) args.push('--route', route, '--source', source);
-      const result = spawnSync(process.execPath, args, { cwd: fixture.root, encoding: 'utf8' });
+      const result = spawnSync(process.execPath, args, { cwd: fixture.root, encoding: 'utf8', env: { ...process.env, NODE_ENV: 'test' } });
       assert.equal(result.status, 0, result.stdout + result.stderr);
     }
     const manifest = JSON.parse(fs.readFileSync(path.join(fixture.root, 'parent/dist/dev/mp-weixin/design-build.json'), 'utf8'));

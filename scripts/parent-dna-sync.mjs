@@ -92,6 +92,7 @@ let routeOverride = '';
 let sourceOverride = '';
 const shared = argv.includes('--shared');
 const reopenAffected = argv.includes('--reopen-affected');
+const testOnlySyntheticFixture = process.env.NODE_ENV === 'test' && argv.includes('--test-only-synthetic-fixture');
 const positional = [];
 for (let index = 1; index < argv.length; index += 1) {
   const arg = argv[index];
@@ -279,11 +280,11 @@ function pageFingerprint(route) {
   };
 }
 
-function pageEvidenceFingerprints(route, { targetId, designSha256, allowUnstamped = false } = {}) {
+function pageEvidenceFingerprints(route, { targetId, designSha256, allowUnstamped = false, allowSyntheticFixture = false } = {}) {
   if (!targetId) throw new Error('pageEvidenceFingerprints 必须提供 targetId');
   const fingerprint = pageFingerprint(route);
   const source = `parent/src/${route}.vue`;
-  const build = buildEvidence(repoRoot, 'parent');
+  const build = buildEvidence(repoRoot, 'parent', { allowSyntheticFixture });
   const current = {
     codeSha256: fingerprint.sha256,
     depsSha: fingerprint.depsSha,
@@ -297,7 +298,7 @@ function pageEvidenceFingerprints(route, { targetId, designSha256, allowUnstampe
     ...current,
     policySha256: semanticPolicyFingerprint(repoRoot, 'parent'),
     surface: 'parent',
-    sourceChangedAt: stableChangedAt(latestGitTimestamp(repoRoot, [path.join(repoRoot, source)]), build.createdAt),
+    sourceChangedAt: stableChangedAt(latestGitTimestamp(repoRoot, [path.join(repoRoot, source)], { allowSyntheticFixture }), build.createdAt),
     buildSha256: build.sha256,
     buildCommit: build.commit,
     buildTree: build.tree,
@@ -309,8 +310,8 @@ function pageEvidenceFingerprints(route, { targetId, designSha256, allowUnstampe
   };
 }
 
-function guardEvidenceFingerprints({ targetId, source, designSha256, allowUnstamped = false }) {
-  const build = buildEvidence(repoRoot, 'parent');
+function guardEvidenceFingerprints({ targetId, source, designSha256, allowUnstamped = false, allowSyntheticFixture = false }) {
+  const build = buildEvidence(repoRoot, 'parent', { allowSyntheticFixture });
   const current = {
     codeSha256: sha256File(resolveRepoSource(source)),
     depsSha: depsSha({ surface: 'parent', path: source }),
@@ -324,7 +325,7 @@ function guardEvidenceFingerprints({ targetId, source, designSha256, allowUnstam
     ...current,
     policySha256: semanticPolicyFingerprint(repoRoot, 'parent'),
     surface: 'parent',
-    sourceChangedAt: stableChangedAt(latestGitTimestamp(repoRoot, [path.join(repoRoot, source)]), build.createdAt),
+    sourceChangedAt: stableChangedAt(latestGitTimestamp(repoRoot, [path.join(repoRoot, source)], { allowSyntheticFixture }), build.createdAt),
     buildSha256: build.sha256,
     buildCommit: build.commit,
     buildTree: build.tree,
@@ -353,7 +354,7 @@ function loadAcceptanceEvidence(target, current) {
     ...(target.designRef ? { designRef: target.designRef } : {}),
     ...(target.designSha256 ? { designSha256: target.designSha256 } : {}),
   };
-  const errors = validateEvidenceReference({ repoRoot, ref, target, current, evidenceRoot: root, checkpointFile: rel(checkpointFile) });
+  const errors = validateEvidenceReference({ repoRoot, ref, target, current, evidenceRoot: root, checkpointFile: rel(checkpointFile), allowSyntheticFixture: testOnlySyntheticFixture });
   if (errors.length) fail(`evidence 校验失败:\n- ${errors.join('\n- ')}`);
   return ref;
 }
@@ -522,6 +523,10 @@ function commandSync(entries) {
       if (saved.status !== 'accepted') continue;
       const current = entries.states[key];
       if (!current || saved.designSha !== current.designSha) drift.push(`${key} design`);
+      if (current) {
+        const fingerprint = pageFingerprint(current.route);
+        if (saved.codeSha256 !== fingerprint.sha256 || saved.depsSha !== fingerprint.depsSha) drift.push(`${key} code/deps`);
+      }
     }
     if (drift.length) fail(`hashVersion 迁移检测到已验收基线漂移（${drift.join('、')}），拒绝静默更新；请先重新验收后再迁移`);
   }
@@ -674,12 +679,12 @@ function acceptedStateErrors(current, saved) {
       designRef: rel(path.join(chosenRoot, current.slug)),
       designSha256: current.designSha,
     };
-    const currentFingerprints = pageEvidenceFingerprints(current.route, { targetId: current.key, designSha256: current.designSha });
+    const currentFingerprints = pageEvidenceFingerprints(current.route, { targetId: current.key, designSha256: current.designSha, allowSyntheticFixture: testOnlySyntheticFixture });
     for (const field of ['supportSha256', 'sharedSha256', 'tokenSha256']) {
       if (saved[field] !== currentFingerprints[field]) errors.push(`${field} 与当前基线不匹配`);
     }
     const root = path.resolve(repoRoot, evidenceRoot || process.env.DESIGN_EVIDENCE_ROOT || defaultEvidenceRoot(repoRoot));
-    errors.push(...validateEvidenceReference({ repoRoot, ref: saved.evidence, target, current: currentFingerprints, evidenceRoot: root, checkpointFile: rel(checkpointFile) }));
+    errors.push(...validateEvidenceReference({ repoRoot, ref: saved.evidence, target, current: currentFingerprints, evidenceRoot: root, checkpointFile: rel(checkpointFile), allowSyntheticFixture: testOnlySyntheticFixture }));
   } catch (error) {
     errors.push(`evidence 校验无法运行: ${error.message}`);
   }
@@ -753,7 +758,10 @@ function commandAccept(entries) {
   if (reopenAffected && !shared) fail('--reopen-affected 只能与 --shared 一起使用');
   const lock = loadLock();
   if (!lock) fail('缺少 parent-dna.lock.json → 先运行 design:parent-dna:sync');
-  const incompleteAcceptedStates = Object.entries(entries.states).flatMap(([key, current]) => {
+  const reopeningShared = shared && reopenAffected;
+  const reacceptStates = new Set(positional.filter((target) => entries.states[target]));
+  const incompleteAcceptedStates = reopeningShared ? [] : Object.entries(entries.states).flatMap(([key, current]) => {
+    if (reacceptStates.has(key)) return [];
     const saved = lock.states?.[key];
     return acceptedStateErrors(current, saved).map((error) => `${key}: ${error}`);
   });
@@ -821,8 +829,8 @@ function commandAccept(entries) {
       if (!evidenceFile) fail('accept 需要 --evidence "<evidence manifest>"');
       resolveRepoManifest(evidenceFile);
       const current = {
-        ...pageEvidenceFingerprints(acceptEntry.route, { targetId: acceptEntry.slug, designSha256: acceptEntry.designSha }),
-        designChangedAt: latestGitTimestamp(repoRoot, [path.join(chosenRoot, acceptEntry.slug), ...B_SHARED_FILES]),
+        ...pageEvidenceFingerprints(acceptEntry.route, { targetId: acceptEntry.slug, designSha256: acceptEntry.designSha, allowSyntheticFixture: testOnlySyntheticFixture }),
+        designChangedAt: latestGitTimestamp(repoRoot, [path.join(chosenRoot, acceptEntry.slug), ...B_SHARED_FILES], { allowSyntheticFixture: testOnlySyntheticFixture }),
       };
       const evidenceRef = loadAcceptanceEvidence({
         targetType: 'page',
@@ -857,8 +865,8 @@ function commandAccept(entries) {
       if (!evidenceFile) fail('accept 需要 --evidence "<evidence manifest>"');
       resolveRepoManifest(evidenceFile);
       const current = {
-        ...pageEvidenceFingerprints(stateEntry.route, { targetId: stateEntry.key, designSha256: stateEntry.designSha }),
-        designChangedAt: latestGitTimestamp(repoRoot, [path.join(chosenRoot, stateEntry.slug), ...B_SHARED_FILES]),
+        ...pageEvidenceFingerprints(stateEntry.route, { targetId: stateEntry.key, designSha256: stateEntry.designSha, allowSyntheticFixture: testOnlySyntheticFixture }),
+        designChangedAt: latestGitTimestamp(repoRoot, [path.join(chosenRoot, stateEntry.slug), ...B_SHARED_FILES], { allowSyntheticFixture: testOnlySyntheticFixture }),
       };
       const evidenceRef = loadAcceptanceEvidence({
         targetType: 'state',

@@ -98,7 +98,7 @@ function makeTarget({ type, id, surface = 'parent', tier = 'v1', route, source, 
       screenshotSha256: shotHash(state),
       reviewer: { verdict: 'PASS', uri: `review-${id}-${state}.json`, sha256: crypto.createHash('sha256').update(`review:${id}:${state}`).digest('hex'), state, screenshotSha256: shotHash(state), findings: [], consoleErrors: 0, overflow: false, reviewedAt: at(-30) },
       mcpVision: { uri: `vision-${id}-${state}.json`, sha256: crypto.createHash('sha256').update(`vision:${id}:${state}`).digest('hex'), model: 'synthetic', verdict: 'PASS', generatedAt: at(-20), screenshotSha256: shotHash(state) },
-      semanticGate: { policySha256: HASH, verdict: 'PASS', measuredAt: at(-10), uri: `semantic-${id}-${state}.json`, sha256: crypto.createHash('sha256').update(`semantic:${id}:${state}`).digest('hex'), elements: semanticElements, referenceImage: referenceFor(state) },
+      ...(surface === 'teacher' && tier === 'baseline' ? {} : { semanticGate: { policySha256: HASH, verdict: 'PASS', measuredAt: at(-10), uri: `semantic-${id}-${state}.json`, sha256: crypto.createHash('sha256').update(`semantic:${id}:${state}`).digest('hex'), elements: semanticElements, referenceImage: referenceFor(state) } }),
     })) } : {}),
     ...(surface === 'teacher' && tier === 'baseline' || guard ? {} : { semanticGate: { policySha256: HASH, verdict: 'PASS', measuredAt: at(-10), uri: `synthetic-${id}-semantic.json`, sha256: evidenceHash('semantic'), elements: semanticElements, referenceImage } }),
     interactions: [{ action: guard ? 'redirect' : 'synthetic-click', ok: true, evidenceUri: `synthetic-${id}-interaction.json`, sha256: evidenceHash('interaction'), targetId: id, route, buildSha256: HASH, screenshotSha256: shotHash(resolvedStates[0]), timestamp: at(-5) }],
@@ -210,7 +210,7 @@ function teacherFixture(withRepo = false) {
   };
   const v1 = Object.fromEntries(TEACHER_V1.map(([face, route]) => [face, { face, route, source: `teacher/src/${route}.vue`, status: 'accepted', designSha256: HASH, codeSha256: HASH, depsSha: HASH, supportSha256: HASH, sharedSha256: HASH, tokenSha256: HASH, evidence: { targetId: face, targetType: 'design-surface' } }]));
   const baseline = Object.fromEntries(TEACHER_BASELINE.map(([face, route]) => [face, { face, route, source: `teacher/src/${route}.vue`, status: 'functional-pass', designSha256: HASH, codeSha256: HASH, depsSha: HASH, supportSha256: HASH, sharedSha256: HASH, tokenSha256: HASH, evidence: { targetId: face, targetType: 'design-surface' } }]));
-  const noDna = Object.fromEntries(TEACHER_NO_DNA.map((route) => [route, { route, source: `teacher/src/${route}.vue`, status: 'follow-up' }]));
+  const noDna = Object.fromEntries(TEACHER_NO_DNA.map((route) => [route, { route, source: `teacher/src/${route}.vue`, tier: 'no-dna', status: 'follow-up' }]));
   const targets = [
     ...TEACHER_V1.map(([face, route]) => makeTarget({ type: 'design-surface', id: face, surface: 'teacher', route, source: `teacher/src/${route}.vue` })),
     ...TEACHER_BASELINE.map(([face, route]) => makeTarget({ type: 'design-surface', id: face, surface: 'teacher', tier: 'baseline', route, source: `teacher/src/${route}.vue` })),
@@ -309,6 +309,7 @@ test('parent final gate rejects pending, missing guards, null 32 and stale evide
     (fixture) => { const target = fixture.targets.find((item) => item.targetId === '05-policy'); target.reviewer.screenshotSha256 = target.screenshots.find((shot) => shot.state === 'error').sha256; },
     (fixture) => { const target = fixture.targets.find((item) => item.targetId === '05-policy'); target.mcpVision.screenshotSha256 = target.screenshots.find((shot) => shot.state === 'error').sha256; },
     (fixture) => { const target = fixture.targets.find((item) => item.targetId === '05-policy'); target.semanticGate.referenceImage.screenshotSha256 = target.screenshots.find((shot) => shot.state === 'error').sha256; },
+    (fixture) => { const target = fixture.targets.find((item) => item.targetId === '22-tasks-detail'); target.screenshots = target.screenshots.filter((shot) => shot.state !== 'ended-answered'); target.reviews = target.reviews.filter((review) => review.state !== 'ended-answered'); },
     (fixture) => { fixture.lock.states['09-leave-create:error'].status = 'pending'; },
     (fixture) => { fixture.targets = fixture.targets.filter((target) => target.targetId !== '14-growth-report:hidden-guard'); },
     (fixture) => { fixture.targets = fixture.targets.filter((target) => target.targetId !== '07-notice-detail:signup-guard'); },
@@ -360,6 +361,8 @@ test('teacher final gate rejects a missing notice face or baseline/NO_DNA DNA pr
     (fixture) => { fixture.targets = fixture.targets.filter((target) => target.targetId !== '08a-notice-detail'); },
     (fixture) => { const target = fixture.targets.find((item) => item.targetId === '01-growth-create'); target.screenshots = target.screenshots.filter((shot) => shot.state !== 'photo-text'); target.reviews = target.reviews.filter((review) => review.state !== 'photo-text'); },
     (fixture) => { const target = fixture.targets.find((item) => item.targetId === '01-growth-create'); target.reviewer.screenshotSha256 = target.screenshots.find((shot) => shot.state === 'error').sha256; },
+    (fixture) => { const target = fixture.targets.find((item) => item.targetId === '08b-notice-receipts'); target.screenshots = target.screenshots.filter((shot) => shot.state !== 'receipts-unread'); target.reviews = target.reviews.filter((review) => review.state !== 'receipts-unread'); },
+    (fixture) => { const target = fixture.targets.find((item) => item.targetId === '04-checkin'); target.screenshots = target.screenshots.filter((shot) => shot.state !== 'exception'); target.reviews = target.reviews.filter((review) => review.state !== 'exception'); },
     (fixture) => { const base = fixture.targets.find((target) => target.targetId === '08-notice-index'); const face = fixture.targets.find((target) => target.targetId === '08a-notice-detail'); face.screenshots[0] = { ...base.screenshots[0] }; },
     (fixture) => { const base = fixture.targets.find((target) => target.targetId === '08-notice-index'); const face = fixture.targets.find((target) => target.targetId === '08a-notice-detail'); face.reviewer = { ...base.reviewer }; },
     (fixture) => { const base = fixture.targets.find((target) => target.targetId === '08-notice-index'); const face = fixture.targets.find((target) => target.targetId === '08a-notice-detail'); face.mcpVision = { ...base.mcpVision }; },
@@ -369,6 +372,8 @@ test('teacher final gate rejects a missing notice face or baseline/NO_DNA DNA pr
     (fixture) => { fixture.targets.find((target) => target.targetId === '01-growth-create').screenshots[0].state = 'error'; },
     (fixture) => { fixture.lock.baseline['03-notice-create'].status = 'accepted'; },
     (fixture) => { fixture.lock.noDna['pages/calendar/index'].status = 'accepted'; },
+    (fixture) => { fixture.lock.noDna['pages/calendar/index'].source = 'teacher/src/pages/wrong.vue'; },
+    (fixture) => { fixture.lock.noDna['pages/calendar/create'].tier = 'v1'; },
     (fixture) => { fixture.inventory.v1Faces.pop(); },
     (fixture) => { fixture.inventory.v1Faces[0].route = 'pages/notice/index'; },
     (fixture) => { fixture.lock.v1['01-growth-create'].route = 'pages/wrong/index'; },
@@ -413,6 +418,7 @@ test('evidence check derives teacher expectations from lock and production inven
     const entries = {
       v1: Object.fromEntries(fixture.inventory.v1Faces.map((face) => [face.face, { ...face, source: `teacher/src/${face.route}.vue`, designSha256: HASH }])),
       baseline: Object.fromEntries(fixture.inventory.baselineFaces.map((face) => [face.face, { ...face, source: `teacher/src/${face.route}.vue`, designSha256: HASH }])),
+      noDna: Object.fromEntries(fixture.inventory.noDnaRoutes.map((route) => [route, { route, source: `teacher/src/${route}.vue`, tier: 'no-dna', status: 'follow-up' }])),
     };
     assert.deepEqual(validateTeacherEvidenceCheck({ entries, lock: fixture.lock, targets: fixture.targets, context: fixture.context }), []);
     const swapped = structuredClone(fixture.targets);
