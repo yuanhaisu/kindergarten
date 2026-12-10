@@ -87,6 +87,42 @@ function compareLockFingerprints(saved, current, label, errors, designField) {
   }
 }
 
+function validateUniqueTeacherEvidence(targets, errors) {
+  const seen = new Map();
+  for (const target of targets || []) {
+    if (target?.targetType !== 'design-surface') continue;
+    const entries = [
+      ...(target.screenshots || []).flatMap((shot) => [['screenshot.uri', shot.uri], ['screenshot.sha256', shot.sha256]]),
+      ...(target.interactions || []).flatMap((item) => [['interaction.evidenceUri', item?.evidenceUri], ['interaction.sha256', item?.sha256]]),
+      ['reviewer.uri', target.reviewer?.uri],
+      ['reviewer.sha256', target.reviewer?.sha256],
+      ['mcpVision.uri', target.mcpVision?.uri],
+      ['mcpVision.sha256', target.mcpVision?.sha256],
+      ['semanticGate.uri', target.semanticGate?.uri],
+      ['semanticGate.sha256', target.semanticGate?.sha256],
+      ['semanticGate.referenceImage.uri', target.semanticGate?.referenceImage?.uri],
+      ['semanticGate.referenceImage.sha256', target.semanticGate?.referenceImage?.sha256],
+      ...(target.reviews || []).flatMap((review) => [
+        ['review.reviewer.uri', review?.reviewer?.uri],
+        ['review.reviewer.sha256', review?.reviewer?.sha256],
+        ['review.mcpVision.uri', review?.mcpVision?.uri],
+        ['review.mcpVision.sha256', review?.mcpVision?.sha256],
+        ['review.semanticGate.uri', review?.semanticGate?.uri],
+        ['review.semanticGate.sha256', review?.semanticGate?.sha256],
+        ['review.semanticGate.referenceImage.uri', review?.semanticGate?.referenceImage?.uri],
+        ['review.semanticGate.referenceImage.sha256', review?.semanticGate?.referenceImage?.sha256],
+      ]),
+    ];
+    for (const [field, value] of entries) {
+      if (typeof value !== 'string' || !value) continue;
+      const key = `${field}:${value}`;
+      const owner = seen.get(key);
+      if (owner && owner !== target.targetId) errors.push(`${target.targetId}: ${field} 跨 design-face 复用 ${owner} 的证据`);
+      else seen.set(key, target.targetId);
+    }
+  }
+}
+
 function sameKeys(actual, expected, label, errors) {
   const a = Object.keys(actual || {}).sort();
   const e = [...expected].sort();
@@ -132,6 +168,8 @@ export function validateParentFinal({ inventory, lock, targets, context = {} }) 
     const source = state.source || `parent/src/${state.route}.vue`;
     if (saved.route !== state.route || saved.source !== source || saved.query !== state.query || saved.file !== state.file) errors.push(`${state.key}: lock route/source/query/file 与 production inventory 不匹配`);
     if (saved.evidence?.targetType !== 'state' || saved.evidence?.targetId !== state.key) errors.push(`${state.key}: 缺少绑定的 state evidence`);
+    if (!saved.codeSha256 || !saved.depsSha) errors.push(`${state.key}: accepted 缺少 code/deps 指纹`);
+    if (!saved.evidence?.manifest || !saved.evidence?.sha256) errors.push(`${state.key}: accepted state evidence 引用不完整`);
   }
   for (const page of Object.values(lock.pages)) {
     if (!['accepted', 'hidden'].includes(page.status)) errors.push(`${page.slug}: 禁止 pending/carry-over`);
@@ -264,6 +302,7 @@ export function validateTeacherFinal({ inventory, lock, targets, context = {} })
   }
 
   const targetMap = indexTargets(targets, errors);
+  validateUniqueTeacherEvidence(targets, errors);
   const expected = new Map();
   for (const face of v1Faces) expected.set(`design-surface:${face.face}`, { targetType: 'design-surface', targetId: face.face, surface: 'teacher', tier: 'v1', route: face.route, source: `teacher/src/${face.route}.vue`, query: null, designRef: `docs/design-previews/2026-11-19-teacher-dna-validation/${face.designDir}` });
   for (const face of baselineFaces) expected.set(`design-surface:${face.face}`, { targetType: 'design-surface', targetId: face.face, surface: 'teacher', tier: 'baseline', route: face.route, source: `teacher/src/${face.route}.vue`, query: null, designRef: `docs/design-previews/2026-11-19-teacher-dna-validation/${face.designDir}` });
@@ -300,6 +339,8 @@ export function validateParentEvidenceCheck({ entries, lock, targets, context = 
     const source = `parent/src/${entry.route}.vue`;
     if (typeof saved.file !== 'string' || !saved.file.trim() || typeof entry.file !== 'string' || !entry.file.trim()) errors.push(`${key}: lock/inventory state.file 必须是非空映射`);
     if (saved.route !== entry.route || saved.source !== source || saved.query !== entry.query || saved.file !== entry.file) errors.push(`${key}: lock route/source/query/file 与 production inventory 不匹配`);
+    if (!saved.codeSha256 || !saved.depsSha) errors.push(`${key}: accepted 缺少 code/deps 指纹`);
+    if (saved.evidence?.targetType !== 'state' || saved.evidence?.targetId !== key || !saved.evidence?.manifest || !saved.evidence?.sha256) errors.push(`${key}: 缺少完整 state evidence 绑定`);
     expected.set(`state:${key}`, { targetType: 'state', targetId: key, surface: 'parent', tier: 'v1', route: entry.route, source, query: entry.query, designRef: `docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/${entry.slug}` });
   }
   for (const key of expected.keys()) if (!targetMap.has(key)) errors.push(`${key}: 缺少 accepted evidence`);
@@ -314,6 +355,7 @@ export function validateParentEvidenceCheck({ entries, lock, targets, context = 
 export function validateTeacherEvidenceCheck({ entries, lock, targets, context = {} }) {
   const errors = [];
   const targetMap = indexTargets(targets, errors);
+  validateUniqueTeacherEvidence(targets, errors);
   const expected = new Map();
   for (const group of ['v1', 'baseline']) {
     for (const [face, saved] of Object.entries(lock?.[group] || {})) {

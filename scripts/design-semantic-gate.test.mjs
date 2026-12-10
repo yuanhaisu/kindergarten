@@ -13,11 +13,11 @@ const policy = {
   tokenSource: 'shared-design-tokens/tokens.json',
   allowlist: {
     colors: ['shared.color.identity.dna.pine', 'shared.color.identity.dna.card', 'shared.color.identity.dna.bone', 'shared.color.identity.ink'],
-    fontSizes: ['shared.typography.fontSize.base', 'shared.typography.fontSize.lg'],
-    radii: ['shared.borderRadius.lg', 'shared.borderRadius.xl'],
+    fontSizes: ['shared.typography.fontSize.base', 'shared.typography.fontSize.lg', 'shared.component.badge.fontSize'],
+    radii: ['shared.borderRadius.lg', 'shared.borderRadius.xl', 'shared.component.badge.radius'],
     shadows: ['shared.shadow.float'],
   },
-  variants: { DnaButton: ['primary', 'secondary', 'ghost', 'danger'], DnaCard: ['default', 'soft', 'pine'], AppButton: ['dna-primary', 'dna-secondary', 'dna-ghost'], StatusPill: ['success', 'warning', 'danger', 'info'] },
+  variants: { DnaButton: ['primary', 'secondary', 'ghost', 'danger'], DnaCard: ['default', 'soft', 'pine'], AppButton: ['primary', 'ghost'], StatusPill: ['success', 'warning', 'danger', 'info'] },
   conditionalColors: [
     { tokenPath: 'shared.color.identity.dna.orange', cssVariables: ['--color-identity-dna-orange'] }
   ],
@@ -25,7 +25,7 @@ const policy = {
     DnaButton: []
   },
   primaryCta: {
-    components: { DnaButton: ['primary'], AppButton: ['dna-primary'] },
+    components: { DnaButton: ['primary'], AppButton: ['primary'] },
     backgroundTokens: ['shared.color.identity.dna.pine'],
     foregroundTokens: ['shared.color.identity.dna.bone'],
   },
@@ -299,9 +299,12 @@ test('approved numeric literals never override a mismatched declared token path'
   const mismatchedRadius = element({ computed: { ...element().computed, borderRadius: '16px' } });
   mismatchedRadius.source.byProperty.borderRadius = { origin: 'stylesheet', dynamic: false, tokenAliases: [], tokenPaths: ['shared.borderRadius.dnaCard'] };
   assert.equal(evaluateResolvedStyles({ elements: [mismatchedRadius], policy: committedPolicy, tokens }).ok, false);
+  const unknownAlias = element({ computed: { ...element().computed, fontSize: '17px' } });
+  unknownAlias.source.byProperty.fontSize = { origin: 'stylesheet', dynamic: false, tokenAliases: ['--legacy-font-size'], tokenPaths: [] };
+  assert.equal(evaluateResolvedStyles({ elements: [unknownAlias], policy: committedPolicy, tokens }).ok, false);
 });
 
-test('committed policy variants map only to real production component identities', () => {
+test('committed policy variants map only to real production component identities and variants', () => {
   const committedPolicy = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/design-evidence/semantic-policy.json'), 'utf8'));
   const componentFiles = {
     DnaButton: 'parent/src/dna/DnaButton.vue',
@@ -309,24 +312,36 @@ test('committed policy variants map only to real production component identities
     AppButton: 'parent/src/components/AppButton.vue',
     StatusPill: 'parent/src/components/StatusPill.vue',
   };
+  const expectedVariants = {
+    DnaButton: ['primary', 'secondary', 'ghost', 'danger'],
+    DnaCard: ['default', 'soft', 'pine'],
+    AppButton: ['primary', 'ghost'],
+    StatusPill: ['success', 'warning', 'danger', 'info'],
+  };
   assert.deepEqual(Object.keys(committedPolicy.variants).sort(), Object.keys(componentFiles).sort());
-  for (const file of Object.values(componentFiles)) assert.ok(fs.existsSync(path.join(repoRoot, file)), file);
+  assert.deepEqual(committedPolicy.variants, expectedVariants);
+  for (const [component, file] of Object.entries(componentFiles)) {
+    const source = fs.readFileSync(path.join(repoRoot, file), 'utf8');
+    for (const variant of expectedVariants[component]) {
+      if (variant !== 'default') assert.ok(source.includes(`.is-${variant}`), `${component}:${variant}`);
+    }
+  }
 });
 
-test('StatusPill success resolves the parent foreground override and shared background token', () => {
+test('StatusPill success uses production badge typography and radius aliases', () => {
   const committedPolicy = { ...JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/design-evidence/semantic-policy.json'), 'utf8')), referenceImageRequired: false };
   const success = element({
     component: 'StatusPill',
     variant: 'success',
-    computed: { color: 'rgb(21, 128, 61)', backgroundColor: 'rgb(220, 252, 231)', backgroundImage: 'none', boxShadow: 'none', fontSize: '15px', borderRadius: '9999px' },
+    computed: { color: 'rgb(21, 128, 61)', backgroundColor: 'rgb(220, 252, 231)', backgroundImage: 'none', boxShadow: 'none', fontSize: '12px', borderRadius: '9999px' },
     source: {
       origin: 'component-default',
       dynamic: false,
       byProperty: {
         color: { origin: 'component-default', dynamic: false, tokenAliases: ['--color-semantic-success'], tokenPaths: ['shared.color.semantic.success'] },
         backgroundColor: { origin: 'component-default', dynamic: false, tokenAliases: ['--color-semantic-success-bg'], tokenPaths: ['shared.color.semantic.successBg'] },
-        fontSize: { origin: 'component-default', dynamic: false, tokenAliases: ['--typography-font-size-base'], tokenPaths: ['shared.typography.fontSize.base'] },
-        borderRadius: { origin: 'component-default', dynamic: false, tokenAliases: ['--border-radius-full'], tokenPaths: ['shared.borderRadius.full'] },
+        fontSize: { origin: 'component-default', dynamic: false, tokenAliases: ['--component-badge-font-size'], tokenPaths: ['shared.component.badge.fontSize'] },
+        borderRadius: { origin: 'component-default', dynamic: false, tokenAliases: ['--component-badge-radius'], tokenPaths: ['shared.component.badge.radius'] },
       },
     },
   });

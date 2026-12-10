@@ -170,7 +170,7 @@ export function evaluateResolvedStyles({ elements, policy, tokens, referenceImag
   const sourceMatchesNumberEvidence = (source, property, value, allowedPaths) => {
     const tokenPaths = Array.isArray(source?.tokenPaths) ? source.tokenPaths : [];
     const tokenAliases = Array.isArray(source?.tokenAliases) ? source.tokenAliases : [];
-    const hasTokenEvidence = tokenPaths.length > 0 || tokenAliases.some((alias) => numericAliasTokenPath(alias, allowedPaths));
+    const hasTokenEvidence = tokenPaths.length > 0 || tokenAliases.length > 0;
     if (hasTokenEvidence) return sourceMatchesNumber(source, value, allowedPaths, pxTolerance);
     return ['stylesheet', 'component-default'].includes(source?.origin) && source?.dynamic !== true && nearNumber(value, approvedNumbersFor(property), pxTolerance);
   };

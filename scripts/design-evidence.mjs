@@ -13,6 +13,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { evaluateResolvedStyles } from './design-semantic-gate.mjs';
+import { collectDesignSources } from './design-source-graph.mjs';
 
 const evidenceRepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -195,7 +196,10 @@ export function designFingerprint(repoRoot, surface) {
     ? [path.join(repoRoot, 'docs/design-evidence/semantic-policy.json'), path.join(repoRoot, 'docs/design-evidence/guard-policy.json')]
     : [path.join(repoRoot, 'docs/design-evidence/semantic-policy-teacher.json')];
   const requiredPolicyFiles = surface === 'parent' ? policyFiles : policyFiles.filter((file) => fs.existsSync(file));
-  return hashFiles(repoRoot, [...walkFiles(pageRoot), ...shared.map((file) => path.join(root, file)), ...requiredPolicyFiles]);
+  const linkedSources = walkFiles(pageRoot)
+    .filter((file) => path.basename(file) === 'index.html')
+    .flatMap((file) => collectDesignSources({ repoRoot, designRoot: root, entryFile: file }));
+  return hashFiles(repoRoot, [...walkFiles(pageRoot), ...shared.map((file) => path.join(root, file)), ...linkedSources, ...requiredPolicyFiles]);
 }
 
 function buildBaselineFiles(repoRoot, surface) {
@@ -484,6 +488,9 @@ export function validateTargetEvidence(target, context = {}) {
   if (!Array.isArray(target.screenshots) || target.screenshots.length === 0) {
     errors.push('screenshots 至少需要一项');
   } else {
+    if (['page', 'design-surface'].includes(target.targetType) && !target.screenshots.some((shot) => shot?.state === 'default')) {
+      errors.push('page/design-surface 必须包含 default 截图证据');
+    }
     for (const [index, shot] of target.screenshots.entries()) {
       const label = `screenshots[${index}]`;
       if (!isObject(shot)) {

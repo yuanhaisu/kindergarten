@@ -11,6 +11,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { depsSha } from './design-sync.mjs';
+import { collectDesignSources } from './design-source-graph.mjs';
 import {
   buildEvidence,
   defaultEvidenceRoot,
@@ -181,8 +182,14 @@ export function loadInventory() {
 
 function designSha(face) {
   const dir = path.join(designRoot, face.designDir);
+  let linked;
+  try {
+    linked = collectDesignSources({ repoRoot, designRoot, entryFile: path.join(dir, 'index.html') });
+  } catch (error) {
+    fail(error.message);
+  }
   const shared = SHARED_DESIGN_FILES.map((file) => sha256File(path.join(designRoot, file)));
-  return sha256Text(`${directoryFingerprint(repoRoot, dir)}:${shared.join(':')}`);
+  return sha256Text(`${directoryFingerprint(repoRoot, dir)}:${hashPaths(linked)}:${shared.join(':')}`);
 }
 
 function supportFingerprint() {

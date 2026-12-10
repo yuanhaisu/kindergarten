@@ -349,6 +349,9 @@ test('evidence schema covers page, state, design-surface and both guard target t
       assert.deepEqual(validateTargetEvidence(target, fixture.context), [], targetType);
     }
     assert.ok(validateTargetEvidence({ ...fixture.target, targetType: 'state', query: null }, fixture.context).some((error) => /query/.test(error)));
+    const noDefault = structuredClone(fixture.target);
+    noDefault.screenshots[0].state = 'error';
+    assert.ok(validateTargetEvidence(noDefault, fixture.context).some((error) => /default/.test(error)));
     const noStateSuffix = { ...structuredClone(fixture.target), targetType: 'state', query: 'state=empty', targetId: 'synthetic-state' };
     noStateSuffix.interactions[0].targetId = noStateSuffix.targetId;
     assert.ok(validateTargetEvidence(noStateSuffix, fixture.context).some((error) => /targetId|state/.test(error)));
@@ -530,6 +533,41 @@ test('build evidence rejects an old dist manifest after source content changes',
     assert.throws(() => designFingerprint(root, 'parent'), /guard-policy|缺失/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('build design fingerprint follows shared assets referenced by approved entries', () => {
+  for (const surface of ['parent', 'teacher']) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), `design-build-assets-${surface}-`));
+    try {
+      const designRel = surface === 'parent'
+        ? 'docs/design-previews/2026-11-13-parent-dna-opendesign'
+        : 'docs/design-previews/2026-11-19-teacher-dna-validation';
+      const pageRel = surface === 'parent' ? 'parent-chosen/01-home' : 'teacher/08-notice-index';
+      const pageRoot = path.join(root, designRel, pageRel);
+      const sharedRoot = path.join(root, designRel, '_shared');
+      fs.mkdirSync(pageRoot, { recursive: true });
+      fs.mkdirSync(sharedRoot, { recursive: true });
+      fs.mkdirSync(path.join(root, 'docs/design-evidence'), { recursive: true });
+      const asset = surface === 'parent' ? 'logo-dna.svg' : 'notice-cover.svg';
+      const reference = surface === 'parent'
+        ? `<img src="../../_shared/${asset}">`
+        : `<img data-share-image="../../_shared/${asset}" src="../../_shared/${asset}">`;
+      fs.writeFileSync(path.join(pageRoot, 'index.html'), reference);
+      fs.writeFileSync(path.join(sharedRoot, asset), '<svg><!-- original --></svg>\n');
+      for (const file of surface === 'parent'
+        ? ['fonts.css', 'demo-fixtures.js', 'demo-state.js', 'nav.js']
+        : ['fonts.css', 'teacher-dna.css', 'teacher-dna.js']) fs.writeFileSync(path.join(sharedRoot, file), '/* fixture */\n');
+      if (surface === 'parent') {
+        fs.writeFileSync(path.join(root, 'docs/design-evidence/semantic-policy.json'), '{"surface":"parent"}\n');
+        fs.writeFileSync(path.join(root, 'docs/design-evidence/guard-policy.json'), '{"surface":"parent"}\n');
+      }
+      const before = designFingerprint(root, surface);
+      fs.appendFileSync(path.join(sharedRoot, asset), '<!-- drift -->\n');
+      assert.notEqual(designFingerprint(root, surface), before, surface);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   }
 });
 

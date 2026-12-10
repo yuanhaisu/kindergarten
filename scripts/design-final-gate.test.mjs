@@ -63,6 +63,7 @@ function routeFor(slug) {
 
 function makeTarget({ type, id, surface = 'parent', tier = 'v1', route, source, query = null, states = ['default'] }) {
   const guard = tier === 'guard';
+  const evidenceHash = (label) => crypto.createHash('sha256').update(`${surface}:${id}:${label}`).digest('hex');
   const semanticElements = [{ selector: `.synthetic-${id}`, component: 'DnaButton', variant: 'secondary', computed: { color: 'rgb(23, 50, 32)', backgroundColor: 'rgb(255, 255, 255)', backgroundImage: 'none', boxShadow: 'none', fontSize: surface === 'parent' ? '15px' : '13px', borderRadius: '8px' }, source: { origin: 'stylesheet', dynamic: false, byProperty: { color: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-pine'], tokenPaths: ['shared.color.identity.dna.pine'] }, backgroundColor: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-card'], tokenPaths: ['shared.color.identity.dna.card'] }, fontSize: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--typography-font-size-base'], tokenPaths: ['shared.typography.fontSize.base'] }, borderRadius: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--border-radius-lg'], tokenPaths: ['shared.borderRadius.lg'] } } } }];
   const shotHash = (state) => crypto.createHash('sha256').update(`${id}:${state}`).digest('hex');
   const referenceFor = (state) => ({ designRef: tier === 'guard' ? 'synthetic/guard-policy' : surface === 'parent' ? `docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/${id.split(':')[0]}` : `docs/design-previews/2026-11-19-teacher-dna-validation/teacher/${id}`, designSha256: HASH, screenshotSha256: shotHash(state), uri: `synthetic-${id}-reference-${state}.png`, sha256: crypto.createHash('sha256').update(`reference:${id}:${state}`).digest('hex'), width: 390, height: 844 });
@@ -88,8 +89,8 @@ function makeTarget({ type, id, surface = 'parent', tier = 'v1', route, source, 
     tokenSha256: HASH,
     build: { commit: 'synthetic', tree: 'synthetic-tree', dirty: false, sourceSha256: HASH, designSourceSha256: HASH, sha256: HASH, createdAt: at(-120) },
     screenshots: states.map((state) => ({ state, uri: `synthetic-${id}-${state}.png`, sha256: shotHash(state), width: 390, height: 844, capturedAt: at(-60) })),
-    reviewer: { verdict: 'PASS', uri: 'review.json', sha256: HASH, findings: [], consoleErrors: 0, overflow: false, reviewedAt: at(-30) },
-    mcpVision: { uri: 'vision.json', sha256: HASH, model: 'synthetic', verdict: 'PASS', generatedAt: at(-20), screenshotSha256: shotHash(states[0]) },
+    reviewer: { verdict: 'PASS', uri: `synthetic-${id}-review.json`, sha256: evidenceHash('review'), findings: [], consoleErrors: 0, overflow: false, reviewedAt: at(-30) },
+    mcpVision: { uri: `synthetic-${id}-vision.json`, sha256: evidenceHash('vision'), model: 'synthetic', verdict: 'PASS', generatedAt: at(-20), screenshotSha256: shotHash(states[0]) },
     ...(id === '32-unavailable' ? { reviews: states.map((state) => ({
       state,
       screenshotSha256: shotHash(state),
@@ -97,8 +98,8 @@ function makeTarget({ type, id, surface = 'parent', tier = 'v1', route, source, 
       mcpVision: { uri: `vision-${state}.json`, sha256: crypto.createHash('sha256').update(`vision:${id}:${state}`).digest('hex'), model: 'synthetic', verdict: 'PASS', generatedAt: at(-20), screenshotSha256: shotHash(state) },
       semanticGate: { policySha256: HASH, verdict: 'PASS', measuredAt: at(-10), uri: `semantic-${state}.json`, sha256: crypto.createHash('sha256').update(`semantic:${id}:${state}`).digest('hex'), elements: semanticElements, referenceImage: referenceFor(state) },
     })) } : {}),
-    ...(surface === 'teacher' && tier === 'baseline' || guard ? {} : { semanticGate: { policySha256: HASH, verdict: 'PASS', measuredAt: at(-10), uri: 'semantic.json', sha256: HASH, elements: semanticElements, referenceImage } }),
-    interactions: [{ action: guard ? 'redirect' : 'synthetic-click', ok: true, evidenceUri: 'interaction.json', sha256: HASH, targetId: id, route, buildSha256: HASH, screenshotSha256: shotHash(states[0]), timestamp: at(-5) }],
+    ...(surface === 'teacher' && tier === 'baseline' || guard ? {} : { semanticGate: { policySha256: HASH, verdict: 'PASS', measuredAt: at(-10), uri: `synthetic-${id}-semantic.json`, sha256: evidenceHash('semantic'), elements: semanticElements, referenceImage } }),
+    interactions: [{ action: guard ? 'redirect' : 'synthetic-click', ok: true, evidenceUri: `synthetic-${id}-interaction.json`, sha256: evidenceHash('interaction'), targetId: id, route, buildSha256: HASH, screenshotSha256: shotHash(states[0]), timestamp: at(-5) }],
     generatedAt: at(-5),
   };
 }
@@ -143,7 +144,7 @@ function parentFixture(withRepo = false) {
   }
   const states = {};
   for (const [key, slug, state, query] of STATES) {
-    states[key] = { key, slug, state, query, route: routeFor(slug), source: `parent/src/${routeFor(slug)}.vue`, file: `synthetic/${slug}-${state}.html`, status: 'accepted', designSha: HASH, codeSha256: HASH, depsSha: HASH, supportSha256: HASH, sharedSha256: HASH, tokenSha256: HASH, evidence: { targetId: key, targetType: 'state' } };
+    states[key] = { key, slug, state, query, route: routeFor(slug), source: `parent/src/${routeFor(slug)}.vue`, file: `synthetic/${slug}-${state}.html`, status: 'accepted', designSha: HASH, codeSha256: HASH, depsSha: HASH, supportSha256: HASH, sharedSha256: HASH, tokenSha256: HASH, evidence: { targetId: key, targetType: 'state', manifest: `synthetic-${key}.json`, sha256: HASH } };
   }
   const targets = [];
   for (const slug of V1) {
@@ -317,12 +318,15 @@ test('parent final gate rejects pending, missing guards, null 32 and stale evide
     (fixture) => { const target = fixture.targets.find((target) => target.targetId === '32-unavailable'); target.reviews[1].state = 'default'; },
     (fixture) => { const target = fixture.targets.find((target) => target.targetId === '32-unavailable'); delete target.reviews[1].semanticGate; },
     (fixture) => { fixture.targets.find((target) => target.targetId === '01-home').interactions[0].targetId = 'other'; },
+    (fixture) => { fixture.targets.find((target) => target.targetId === '01-home').screenshots[0].state = 'error'; },
     (fixture) => { fixture.targets.find((target) => target.targetId === '01-home').codeSha256 = 'b'.repeat(64); },
     (fixture) => { fixture.lock.pages['01-home'].route = 'pages/wrong/index'; },
     (fixture) => { fixture.lock.pages['01-home'].codeSha256 = 'b'.repeat(64); },
     (fixture) => { fixture.lock.inventory.sha256 = 'b'.repeat(64); },
     (fixture) => { fixture.lock.states['09-leave-create:error'].source = 'parent/src/pages/wrong.vue'; },
     (fixture) => { fixture.lock.states['09-leave-create:error'].query = 'state=wrong'; },
+    (fixture) => { delete fixture.lock.states['09-leave-create:error'].evidence; },
+    (fixture) => { fixture.lock.states['09-leave-create:error'].codeSha256 = null; fixture.lock.states['09-leave-create:error'].depsSha = null; },
     (fixture) => { const key = STATES[0][0]; fixture.inventory.states[0].file = ''; fixture.lock.states[key].file = ''; },
     (fixture) => { const target = fixture.targets.find((item) => item.targetId === '07-notice-detail:signup-guard'); target.query = null; target.source = 'parent/src/pages/notice/detail.vue'; },
     (fixture) => { fixture.targets.find((item) => item.targetId === '14-growth-report:hidden-guard').designSha256 = 'b'.repeat(64); },
@@ -347,6 +351,12 @@ test('teacher final gate accepts eight v1 faces, seven functional baseline faces
 test('teacher final gate rejects a missing notice face or baseline/NO_DNA DNA promotion', () => {
   const cases = [
     (fixture) => { fixture.targets = fixture.targets.filter((target) => target.targetId !== '08a-notice-detail'); },
+    (fixture) => { const base = fixture.targets.find((target) => target.targetId === '08-notice-index'); const face = fixture.targets.find((target) => target.targetId === '08a-notice-detail'); face.screenshots[0] = { ...base.screenshots[0] }; },
+    (fixture) => { const base = fixture.targets.find((target) => target.targetId === '08-notice-index'); const face = fixture.targets.find((target) => target.targetId === '08a-notice-detail'); face.reviewer = { ...base.reviewer }; },
+    (fixture) => { const base = fixture.targets.find((target) => target.targetId === '08-notice-index'); const face = fixture.targets.find((target) => target.targetId === '08a-notice-detail'); face.mcpVision = { ...base.mcpVision }; },
+    (fixture) => { const base = fixture.targets.find((target) => target.targetId === '08-notice-index'); const face = fixture.targets.find((target) => target.targetId === '08a-notice-detail'); face.semanticGate = { ...base.semanticGate }; },
+    (fixture) => { const base = fixture.targets.find((target) => target.targetId === '08-notice-index'); const face = fixture.targets.find((target) => target.targetId === '08a-notice-detail'); face.interactions = [{ ...base.interactions[0], targetId: face.targetId, screenshotSha256: face.screenshots[0].sha256 }]; },
+    (fixture) => { fixture.targets.find((target) => target.targetId === '01-growth-create').screenshots[0].state = 'error'; },
     (fixture) => { fixture.lock.baseline['03-notice-create'].status = 'accepted'; },
     (fixture) => { fixture.lock.noDna['pages/calendar/index'].status = 'accepted'; },
     (fixture) => { fixture.inventory.v1Faces.pop(); },

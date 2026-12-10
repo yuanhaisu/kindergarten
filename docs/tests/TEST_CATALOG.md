@@ -1812,8 +1812,16 @@
 | TC-NEW-DES-0075 | static 副本保留 source mtime 可通过，修改副本与非静态陈旧产物仍失败 | P0 | Integration | ✅ |
 | TC-NEW-DES-0076 | semantic token 按 parent/teacher override 解析，shared-only 旧值不得假阳性通过 | P0 | Unit | ✅ |
 | TC-NEW-DES-0077 | approved numeric literal 不得覆盖声明 tokenPath 与实际值不一致的证据 | P0 | Unit | ✅ |
-| TC-NEW-DES-0078 | semantic policy 仅保留真实组件 identity，StatusPill 四色使用 surface 前景与共享背景 token | P0 | Unit | ✅ |
+| TC-NEW-DES-0078 | semantic policy 仅保留真实组件 identity/variant，StatusPill 使用生产 badge 字号/圆角 alias 与 surface 语义色 | P0 | Unit | ✅ |
 | TC-NEW-DES-0079 | dirty source build 提交相同内容后 final 仍稳定，陈旧/外部修改检测保留 | P0 | Integration | ✅ |
 | TC-NEW-DES-0080 | 32 reviews schema 与 validator 同样要求逐态 semanticGate | P0 | Contract | ✅ |
 | TC-NEW-DES-0081 | build manifest commit/tree/dirty provenance 必须与 trusted session 一致 | P0 | Unit | ✅ |
+| TC-NEW-DES-0082 | accepted state 在 check/accept/final 强制完整 evidence/code/deps，手改残缺状态失败 | P0 | Integration | ✅ |
+| TC-NEW-DES-0083 | page/design-surface 必须包含 default 截图，state 必须绑定矩阵对应状态 | P0 | Contract | ✅ |
+| TC-NEW-DES-0084 | teacher 08/08a/08b 及所有 design-face 的截图/reviewer/vision/semantic/reference/interaction 不得跨 target 复用 | P0 | Contract | ✅ |
+| TC-NEW-DES-0085 | hashVersion 迁移保留原基线，发现 accepted code/deps 或 support/shared/token 漂移时明确失败 | P0 | Integration | ✅ |
+| TC-NEW-DES-0086 | parent/teacher designSha 与 build fingerprint 追踪并 hash 实际引用的 shared SVG/字体等资产 | P0 | Integration | ✅ |
+| TC-NEW-DES-0087 | StatusPill 正例使用生产 component badge 字号/圆角 token 与 alias，parent 解析为 12px | P0 | Unit | ✅ |
+| TC-NEW-DES-0088 | AppButton 仅批准真实 primary/ghost variant，policy variant 必须存在于生产组件源码 | P0 | Contract | ✅ |
+| TC-NEW-DES-0089 | 未知 numeric token alias 必须 fail closed，不得降级走 approved literal fallback | P0 | Unit | ✅ |
 

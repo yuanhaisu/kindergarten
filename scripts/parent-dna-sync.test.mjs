@@ -38,6 +38,7 @@ async function createParentDnaFixture() {
   };
   for (const file of [
     'scripts/parent-dna-sync.mjs',
+    'scripts/design-source-graph.mjs',
     'scripts/design-sync.mjs',
     'scripts/design-evidence.mjs',
     'scripts/design-semantic-gate.mjs',
@@ -432,6 +433,7 @@ test('parent design hash follows every source loaded by the approved entry', asy
       'docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/21-tasks/record.css',
       'docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/22-tasks-detail/states.css',
       'docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/30-messages/task-messages.js',
+      'docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/logo-dna.svg',
     ]) {
       const file = path.join(fixture.root, relative);
       const original = fs.readFileSync(file);
@@ -441,6 +443,25 @@ test('parent design hash follows every source loaded by the approved entry', asy
       assert.match(drifted.stderr, /设计源变了/);
       fs.writeFileSync(file, original);
     }
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('hashVersion migration fails closed instead of washing accepted fingerprint drift', async () => {
+  const fixture = await createParentDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    const lock = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    lock.hashVersion = 2;
+    lock.pages['01-home'] = { ...lock.pages['01-home'], status: 'accepted', codeSha256: 'a'.repeat(64), depsSha: 'b'.repeat(64), reviewedAt: '2026-12-10', reason: 'legacy accepted before migration' };
+    lock.support.sha256 = 'c'.repeat(64);
+    fs.writeFileSync(fixture.lockFile, `${JSON.stringify(lock, null, 2)}\n`);
+    const before = fs.readFileSync(fixture.lockFile, 'utf8');
+    const migrated = fixture.run('sync');
+    assert.equal(migrated.status, 1, migrated.stdout + migrated.stderr);
+    assert.match(migrated.stderr, /迁移|漂移|重新验收/);
+    assert.equal(fs.readFileSync(fixture.lockFile, 'utf8'), before);
   } finally {
     fixture.cleanup();
   }
@@ -577,6 +598,25 @@ test('state accept binds query and evidence instead of reason alone', async () =
     assert.equal(lock.states['09-leave-create:error'].status, 'accepted');
     assert.equal(lock.states['09-leave-create:error'].query, 'state=error');
     assert.equal(lock.states['09-leave-create:error'].evidence.targetType, 'state');
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('accepted states require complete evidence and code fingerprints in check and accept', async () => {
+  const fixture = await createParentDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    const lock = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    const key = '06-notice-index:empty';
+    lock.states[key] = { ...lock.states[key], status: 'accepted', reviewedAt: '2026-12-10', reason: 'manual incomplete acceptance' };
+    fs.writeFileSync(fixture.lockFile, `${JSON.stringify(lock, null, 2)}\n`);
+    const check = fixture.run('check');
+    assert.equal(check.status, 1, check.stdout + check.stderr);
+    assert.match(check.stderr, /evidence|code|deps/);
+    const accept = fixture.run('accept', '--reason', 'must reject incomplete accepted state');
+    assert.equal(accept.status, 1, accept.stdout + accept.stderr);
+    assert.match(accept.stderr, /accepted state|evidence|code|deps/);
   } finally {
     fixture.cleanup();
   }

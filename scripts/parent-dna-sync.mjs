@@ -12,6 +12,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { depsSha, sha256File } from './design-sync.mjs';
+import { collectDesignSources } from './design-source-graph.mjs';
 import {
   buildEvidence,
   defaultEvidenceRoot,
@@ -229,49 +230,20 @@ const B_SHARED_FILES = [
 
 const DESIGN_PAGE_FILES = ['index.html', 'styles.css', 'app.js', 'tokens.css', 'notes.md', 'index.html.artifact.json'];
 
-function localDependencyRefs(file, content) {
-  const text = content.toString('utf8');
-  const refs = [];
-  const patterns = path.extname(file).toLowerCase() === '.html'
-    ? [/<(?:link|script|img|source|use)\b[^>]*?\b(?:href|src)=["']([^"']+)["'][^>]*>/gi]
-    : path.extname(file).toLowerCase() === '.css'
-      ? [/url\(\s*["']?([^"')]+)["']?\s*\)/gi, /@import\s+["']([^"']+)["']/gi]
-      : [/(?:import|export)\s+(?:[^;'"]*?\s+from\s+)?['"]([^'"]+)['"]/g, /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g, /\bnew\s+URL\s*\(\s*['"]([^'"]+)['"]\s*,/g];
-  for (const pattern of patterns) {
-    for (const match of text.matchAll(pattern)) refs.push(match[1]);
-  }
-  return refs;
-}
-
-function collectDesignSources(dir, designRoot) {
-  const visited = new Set();
-  const realDesignRoot = fs.realpathSync(designRoot);
-  const visit = (file) => {
-    const real = resolveRepoSource(path.relative(repoRoot, file));
-    const relative = path.relative(realDesignRoot, real);
-    if (relative.startsWith('..') || path.isAbsolute(relative)) fail(`设计依赖逃逸 design root: ${file}`);
-    if (visited.has(real)) return;
-    visited.add(real);
-    if (!['.html', '.css', '.js', '.mjs'].includes(path.extname(real).toLowerCase())) return;
-    for (const ref of localDependencyRefs(real, fs.readFileSync(real))) {
-      if (/^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(ref)) continue;
-      const clean = ref.split(/[?#]/)[0];
-      if (!clean) continue;
-      visit(path.resolve(path.dirname(real), decodeURIComponent(clean)));
-    }
-  };
-  visit(path.join(dir, 'index.html'));
-  return [...visited];
-}
-
 function designSha(slug) {
   const dir = path.join(chosenRoot, slug);
   for (const name of ['index.html', 'styles.css', 'app.js']) {
     if (!fs.existsSync(path.join(dir, name))) throw new Error(`设计必需文件缺失: ${rel(path.join(dir, name))}`);
   }
+  let linkedSources;
+  try {
+    linkedSources = collectDesignSources({ repoRoot, designRoot, entryFile: path.join(dir, 'index.html') });
+  } catch (error) {
+    fail(error.message);
+  }
   const files = [
     ...DESIGN_PAGE_FILES.map((file) => path.join(dir, file)).filter((file) => fs.existsSync(file)),
-    ...collectDesignSources(dir, designRoot),
+    ...linkedSources,
     ...B_SHARED_FILES,
   ];
   return hashFiles([...new Set(files)]);
@@ -564,6 +536,22 @@ function sortObject(value) {
 function commandSync(entries) {
   const previous = loadLock();
   const hashMigration = previous?.hashVersion !== 3;
+  const currentSupport = supportFingerprint();
+  const currentShared = sharedFingerprint(repoRoot, 'parent');
+  const currentToken = tokenFingerprint(repoRoot, 'parent');
+  if (hashMigration) {
+    const drift = [];
+    if (previous?.support?.sha256 && previous.support.sha256 !== currentSupport.sha256) drift.push('support 基线');
+    if (previous?.shared?.sha256 && previous.shared.sha256 !== currentShared) drift.push('shared 基线');
+    if (previous?.token?.sha256 && previous.token.sha256 !== currentToken) drift.push('token 基线');
+    for (const [slug, saved] of Object.entries(previous?.pages || {})) {
+      if (!['carry-over', 'accepted'].includes(saved.status)) continue;
+      const current = entries.pages[slug];
+      const fingerprint = pageFingerprint(current.route);
+      if (saved.codeSha256 !== fingerprint.sha256 || saved.depsSha !== fingerprint.depsSha) drift.push(`${slug} code/deps`);
+    }
+    if (drift.length) fail(`hashVersion 迁移检测到已验收基线漂移（${drift.join('、')}），拒绝静默更新；请先重新验收后再迁移`);
+  }
   const pages = {};
   for (const [slug, current] of Object.entries(entries.pages)) {
     const saved = previous?.pages?.[slug];
@@ -581,10 +569,6 @@ function commandSync(entries) {
           designState: current.designState,
           wave: preserveLegacyWave2 ? saved.wave : current.wave,
           designSha: current.designSha,
-          ...(hashMigration && ['carry-over', 'accepted'].includes(saved.status) ? {
-            codeSha256: pageFingerprint(current.route).sha256,
-            depsSha: pageFingerprint(current.route).depsSha,
-          } : {}),
           ...(reopen
             ? {
                 status: 'pending',
@@ -624,12 +608,9 @@ function commandSync(entries) {
       : current;
     if (reopen) delete states[key].evidence;
   }
-  const currentSupport = supportFingerprint();
-  const support = !hashMigration && previous?.support?.version === 2 ? previous.support : currentSupport;
-  const currentShared = sharedFingerprint(repoRoot, 'parent');
-  const currentToken = tokenFingerprint(repoRoot, 'parent');
-  const sharedBaseline = !hashMigration && previous?.shared?.sha256 ? previous.shared : { sha256: currentShared };
-  const tokenBaseline = !hashMigration && previous?.token?.sha256 ? previous.token : { sha256: currentToken };
+  const support = previous?.support?.version === 2 ? previous.support : currentSupport;
+  const sharedBaseline = previous?.shared?.sha256 ? previous.shared : { sha256: currentShared };
+  const tokenBaseline = previous?.token?.sha256 ? previous.token : { sha256: currentToken };
   const lock = {
     version: 1,
     hashVersion: 3,
@@ -695,6 +676,21 @@ function stalePageReasons(current, saved) {
   return reasons;
 }
 
+function acceptedStateErrors(current, saved) {
+  if (saved?.status !== 'accepted') return [];
+  const errors = [];
+  if (!saved.reviewedAt || !saved.reason) errors.push('缺少复核日期或理由');
+  if (!saved.evidence || saved.evidence.targetType !== 'state' || saved.evidence.targetId !== current.key || !saved.evidence.manifest || !saved.evidence.sha256) {
+    errors.push('缺少完整 state evidence 绑定');
+  }
+  const fingerprint = pageFingerprint(current.route);
+  if (!saved.codeSha256) errors.push('缺少 code 指纹');
+  if (!saved.depsSha) errors.push('缺少 deps 指纹');
+  if (saved.codeSha256 !== fingerprint.sha256) errors.push('code 指纹与当前源码不匹配');
+  if (saved.depsSha !== fingerprint.depsSha) errors.push('deps 指纹与当前依赖不匹配');
+  return errors;
+}
+
 function commandCheck(entries) {
   const lock = loadLock();
   if (!lock) fail('缺少 parent-dna.lock.json → 运行 npm run design:parent-dna:sync');
@@ -730,9 +726,7 @@ function commandCheck(entries) {
       errors.push(`${key}: 状态映射变了`);
     }
     if (!ALLOWED_STATE_STATUSES.has(saved.status)) errors.push(`${key}: 非法状态 ${saved.status}`);
-    if (saved.status === 'accepted' && (!saved.reviewedAt || !saved.reason)) {
-      errors.push(`${key}: accepted 缺少复核日期或理由`);
-    }
+    for (const reason of acceptedStateErrors(current, saved)) errors.push(`${key}: accepted ${reason}`);
   }
 
   const support = supportFingerprint();
@@ -764,6 +758,11 @@ function commandAccept(entries) {
   if (reopenAffected && !shared) fail('--reopen-affected 只能与 --shared 一起使用');
   const lock = loadLock();
   if (!lock) fail('缺少 parent-dna.lock.json → 先运行 design:parent-dna:sync');
+  const incompleteAcceptedStates = Object.entries(entries.states).flatMap(([key, current]) => {
+    const saved = lock.states?.[key];
+    return acceptedStateErrors(current, saved).map((error) => `${key}: ${error}`);
+  });
+  if (incompleteAcceptedStates.length) fail(`已 accepted state 证据不完整，拒绝继续 accept:\n- ${incompleteAcceptedStates.join('\n- ')}`);
   const support = supportFingerprint();
   const sharedHash = sharedFingerprint(repoRoot, 'parent');
   const tokenHash = tokenFingerprint(repoRoot, 'parent');

@@ -65,7 +65,8 @@
       "shared.typography.fontSize.caption",
       "shared.typography.fontSize.display3",
       "shared.typography.fontSize.display2",
-      "shared.typography.fontSize.display1"
+      "shared.typography.fontSize.display1",
+      "shared.component.badge.fontSize"
     ],
     "radii": [
       "shared.borderRadius.sm",
@@ -75,7 +76,8 @@
       "shared.borderRadius.2xl",
       "shared.borderRadius.dnaCard",
       "shared.borderRadius.dnaLg",
-      "shared.borderRadius.full"
+      "shared.borderRadius.full",
+      "shared.component.badge.radius"
     ],
     "shadows": [
       "shared.shadow.float"
@@ -89,7 +91,7 @@
   "primaryCta": {
     "components": {
       "DnaButton": ["primary"],
-      "AppButton": ["dna-primary"]
+      "AppButton": ["primary"]
     },
     "backgroundTokens": ["shared.color.identity.dna.pine"],
     "foregroundTokens": ["shared.color.identity.dna.bone"]
@@ -97,7 +99,7 @@
   "variants": {
     "DnaButton": ["primary", "secondary", "ghost", "danger"],
     "DnaCard": ["default", "soft", "pine"],
-    "AppButton": ["dna-primary", "dna-secondary", "dna-ghost"],
+    "AppButton": ["primary", "ghost"],
     "StatusPill": ["success", "warning", "danger", "info"]
   },
   "forbiddenBackgroundImage": [],

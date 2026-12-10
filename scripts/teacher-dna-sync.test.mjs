@@ -28,6 +28,7 @@ async function createTeacherDnaFixture() {
   };
   for (const file of [
     'scripts/teacher-dna-sync.mjs',
+    'scripts/design-source-graph.mjs',
     'scripts/design-sync.mjs',
     'scripts/design-evidence.mjs',
     'scripts/design-semantic-gate.mjs',
@@ -42,6 +43,8 @@ async function createTeacherDnaFixture() {
     `${designRel}/_shared/fonts.css`,
     `${designRel}/_shared/teacher-dna.css`,
     `${designRel}/_shared/teacher-dna.js`,
+    `${designRel}/_shared/notice-cover.svg`,
+    `${designRel}/_shared/task-cover-autumn.svg`,
   ]) copyFile(file);
   const fixtureCheckpointFile = path.join(root, 'docs/design-evidence/gate-checkpoint.json');
   const fixtureCheckpoint = JSON.parse(fs.readFileSync(fixtureCheckpointFile, 'utf8'));
@@ -50,6 +53,10 @@ async function createTeacherDnaFixture() {
   fs.cpSync(path.join(repoRoot, 'teacher/src'), path.join(root, 'teacher/src'), { recursive: true });
   fs.cpSync(path.join(repoRoot, 'shared-ui'), path.join(root, 'shared-ui'), { recursive: true });
   fs.cpSync(path.join(repoRoot, `${designRel}/teacher`), path.join(root, `${designRel}/teacher`), { recursive: true });
+  fs.cpSync(path.join(repoRoot, `${designRel}/_shared`), path.join(root, `${designRel}/_shared`), {
+    recursive: true,
+    filter: (source) => !source.endsWith('.png'),
+  });
   fs.mkdirSync(path.join(root, 'docs/design-evidence'), { recursive: true });
   const teacherPolicy = { ...JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/design-evidence/semantic-policy.json'), 'utf8')), surface: 'teacher', synthetic: true };
   fs.writeFileSync(path.join(root, 'docs/design-evidence/semantic-policy-teacher.json'), `${JSON.stringify(teacherPolicy, null, 2)}\n`);
@@ -294,6 +301,28 @@ test('teacher DNA lock reads and writes reject a repo-external directory junctio
   } finally {
     fixture.cleanup();
     fs.rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test('teacher design hash follows shared assets referenced by approved entries', async () => {
+  const fixture = await createTeacherDnaFixture();
+  try {
+    const synced = fixture.run('sync');
+    assert.equal(synced.status, 0, synced.stdout + synced.stderr);
+    for (const relative of [
+      `${designRel}/_shared/notice-cover.svg`,
+      `${designRel}/_shared/task-cover-autumn.svg`,
+    ]) {
+      const file = path.join(fixture.root, relative);
+      const original = fs.readFileSync(file);
+      fs.appendFileSync(file, '\n<!-- synthetic shared asset drift -->\n');
+      const drifted = fixture.run('check');
+      assert.equal(drifted.status, 1, drifted.stdout + drifted.stderr);
+      assert.match(drifted.stderr, /设计源变了/);
+      fs.writeFileSync(file, original);
+    }
+  } finally {
+    fixture.cleanup();
   }
 });
 
