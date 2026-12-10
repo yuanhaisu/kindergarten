@@ -35,8 +35,9 @@ type ModuleAccess struct {
 type EntitlementCache struct {
 	rdb *redis.Client
 
-	bypassMu sync.RWMutex
-	bypassed map[uint64]struct{}
+	bypassMu          sync.RWMutex
+	bypassSequence    uint64
+	bypassGenerations map[uint64]uint64 // 存在即绕过；值用于识别最近一次失效调用
 }
 
 var entitlementInvalidateScript = redis.NewScript(`
@@ -55,7 +56,7 @@ return 1
 `)
 
 func NewEntitlementCache(rdb *redis.Client) *EntitlementCache {
-	return &EntitlementCache{rdb: rdb, bypassed: make(map[uint64]struct{})}
+	return &EntitlementCache{rdb: rdb, bypassGenerations: make(map[uint64]uint64)}
 }
 
 func entitlementCacheKey(kgID uint64) string {
@@ -84,23 +85,29 @@ func itoa(v uint64) string {
 func (c *EntitlementCache) isBypassed(kgID uint64) bool {
 	c.bypassMu.RLock()
 	defer c.bypassMu.RUnlock()
-	_, ok := c.bypassed[kgID]
+	_, ok := c.bypassGenerations[kgID]
 	return ok
 }
 
-func (c *EntitlementCache) markBypassed(kgID uint64) {
+func (c *EntitlementCache) markBypassed(kgID uint64) uint64 {
 	c.bypassMu.Lock()
 	defer c.bypassMu.Unlock()
-	if c.bypassed == nil {
-		c.bypassed = make(map[uint64]struct{})
+	if c.bypassGenerations == nil {
+		c.bypassGenerations = make(map[uint64]uint64)
 	}
-	c.bypassed[kgID] = struct{}{}
+	c.bypassSequence++
+	generation := c.bypassSequence
+	c.bypassGenerations[kgID] = generation
+	return generation
 }
 
-func (c *EntitlementCache) clearBypassed(kgID uint64) {
+func (c *EntitlementCache) clearBypassed(kgID, generation uint64) {
 	c.bypassMu.Lock()
 	defer c.bypassMu.Unlock()
-	delete(c.bypassed, kgID)
+	// 仅最近一次调用可清除：较早的成功响应可能晚于较晚的失败响应。
+	if current, ok := c.bypassGenerations[kgID]; ok && current == generation {
+		delete(c.bypassGenerations, kgID)
+	}
 }
 
 func (c *EntitlementCache) Get(ctx context.Context, kgID uint64) (rawModuleAccess, bool) {
@@ -161,12 +168,12 @@ func (c *EntitlementCache) Invalidate(ctx context.Context, kgID uint64) error {
 	}
 	// 先本地绕过再失效：EVAL 失败时旧 raw 仍可读，后续请求必须回落 DB。
 	// 只有原子 INCR+DEL 成功才清除；CAS 回填成功不能证明在途旧读已经失效。
-	c.markBypassed(kgID)
+	generation := c.markBypassed(kgID)
 	err := entitlementInvalidateScript.Eval(ctx, c.rdb, []string{
 		entitlementGenerationKey(kgID), entitlementCacheKey(kgID),
 	}).Err()
 	if err == nil {
-		c.clearBypassed(kgID)
+		c.clearBypassed(kgID, generation)
 	}
 	return err
 }
