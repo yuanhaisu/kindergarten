@@ -68,14 +68,14 @@
     },
     "teacher/06-growth-detail": {
       "source": "teacher/src/pages/growth/detail.vue",
-      "sha256": "7d71be4e0027368c31a82ecb722560baf94adf21b71d66665ca8dd2f02a7faaa",
-      "depsSha": "a09503c9f26d20897ddab5219659918759c8e209c3959ed2714c9021f8c97fd6",
+      "sha256": "735d4ec643311292eecc0d63c9a0d8a4e297510d4ce1ab3320853fb397171dbd",
+      "depsSha": "7af5f4dded3362c90d4d99369ee2115bd9e5cf1f885b3c5ace9f38e4ce8edbe9",
       "title": "成长记录详情",
       "tabbar": false,
       "status": "pending",
       "reviewedAt": null,
-      "codeCommit": "4050dec7",
-      "reason": "#321 A19 entitlement concurrency; runtime visual evidence remains pending for #325/#326"
+      "codeCommit": "4050dec7-dirty",
+      "reason": "#321 A19 未开通锁定与续费恢复；运行时视觉证据仍待 #325/#326"
     },
     "teacher/07-pickup-index": {
       "source": "teacher/src/pages/pickup/index.vue",

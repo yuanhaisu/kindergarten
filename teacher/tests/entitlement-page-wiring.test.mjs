@@ -405,6 +405,188 @@ test("TC-NEW-ENT-0030 teacher album 四态转换保留 expired 历史并清空 u
   unloadHandler()
 })
 
+test("TC-NEW-ENT-0030 teacher growth detail 四态转换保留 expired 历史并清空 unpurchased 内容", async () => {
+  const calls = []
+  const toasts = []
+  const state = { value: "active" }
+  const boundaryCallback = { value: null }
+  let loadHandler
+  let showHandler
+  let unloadHandler
+  let detailCalls = 0
+  let commentCalls = 0
+  const record = {
+    id: 101,
+    content: "午睡起床后，乐乐第一次自己系好了鞋带。",
+    date: "2026-12-11",
+    created_at: "2026-12-11T01:20:00Z",
+    media: [{ id: 1, file_url: "https://example.com/photo.jpg", thumb_url: "https://example.com/photo.jpg" }]
+  }
+  const noopAsync = async () => ({ data: {} })
+  const bindings = {
+    ...vueBindings,
+    ...time,
+    ...entitlementBindings(state, calls, boundaryCallback),
+    ensureLogin: async () => calls.push(["login"]),
+    fetchTeacherGrowthLog: async () => {
+      detailCalls += 1
+      calls.push(["detail"])
+      return { data: record }
+    },
+    fetchTeacherGrowthComments: async () => {
+      commentCalls += 1
+      calls.push(["comments"])
+      return { data: { list: [{ id: 11, content: "今天晚上他要给爸爸演示。", user: { nickname: "乐乐妈妈" } }], total: 1, root_total: 1, has_more: false } }
+    },
+    createTeacherGrowthComment: noopAsync,
+    fetchGrowthTaggingStatus: noopAsync,
+    reviewMediaSuggestion: noopAsync,
+    confirmHighSuggestions: noopAsync,
+    fetchPresentStudents: noopAsync,
+    applyClassRoster: noopAsync,
+    likeTeacherGrowthComment: noopAsync,
+    unlikeTeacherGrowthComment: noopAsync,
+    fetchTeacherClassStudents: async () => ({ data: { list: [] } }),
+    fetchTeacherAchievements: async () => ({ data: { list: [] } }),
+    grantAchievement: noopAsync,
+    relationLabel: (value) => value || "家长",
+    createMediaErrorHandler: (reload) => reload,
+    PageShell: { render() { return vue.h("main", this.$slots.default?.()) } },
+    onLoad(handler) { loadHandler = handler },
+    onShow(handler) { showHandler = handler },
+    onUnload(handler) { unloadHandler = handler },
+    uni: uniStub(calls, [], toasts)
+  }
+  const { api, source } = loadPage("../src/pages/growth/detail.vue", "teacher-growth-detail-entitlement-transition", bindings)
+
+  loadHandler({ id: "101" })
+  await flush()
+  assert.equal(api.record.value.content, record.content)
+  assert.equal(api.media.value.length, 1)
+  assert.equal(api.comments.value.length, 1)
+  assert.equal(api.hasLoaded.value, true)
+  assert.equal(api.unavailable.value, false)
+
+  state.value = "grace"
+  boundaryCallback.value()
+  assert.equal(api.canWrite.value, true)
+  assert.equal(api.record.value.content, record.content)
+
+  state.value = "expired"
+  boundaryCallback.value()
+  assert.equal(api.readOnly.value, true)
+  assert.equal(api.canWrite.value, false)
+  assert.equal(api.record.value.content, record.content)
+  assert.equal(api.comments.value.length, 1)
+
+  api.previewOpen.value = true
+  api.grantOpen.value = true
+  state.value = "unpurchased"
+  await showHandler()
+  await flush()
+  assert.equal(api.unavailable.value, true)
+  assert.deepEqual(api.record.value, {})
+  assert.deepEqual(api.comments.value, [])
+  assert.deepEqual(api.media.value, [])
+  assert.equal(api.commentTotal.value, 0)
+  assert.equal(api.hasLoaded.value, false)
+  assert.equal(api.loading.value, false)
+  assert.equal(api.previewOpen.value, false)
+  assert.equal(api.grantOpen.value, false)
+  assert.equal(detailCalls, 1, "未开通时不得继续请求受限详情")
+  assert.equal(commentCalls, 1, "未开通时不得继续请求受限评论")
+  assert.match(source, /v-else-if="unavailable"/)
+  assert.match(source, /成长记录未开通/)
+
+  state.value = "active"
+  await showHandler()
+  await flush()
+  assert.equal(api.unavailable.value, false)
+  assert.equal(api.record.value.content, record.content)
+  assert.equal(api.media.value.length, 1)
+  assert.equal(api.comments.value.length, 1)
+  assert.equal(api.hasLoaded.value, true)
+  assert.equal(detailCalls, 2)
+  assert.equal(commentCalls, 2)
+  unloadHandler()
+})
+
+for (const scenario of ["unpurchased", "failure"]) {
+  test(`TC-NEW-ENT-0030 teacher growth detail 首次 ${scenario} 后 onShow 续费恢复可重试`, async () => {
+    const calls = []
+    const state = { value: scenario === "unpurchased" ? "unpurchased" : "active" }
+    const boundaryCallback = { value: null }
+    let loadHandler
+    let showHandler
+    let unloadHandler
+    let detailCalls = 0
+    let commentCalls = 0
+    const record = { id: 101, content: "续费后重新加载的正文", media: [] }
+    const noopAsync = async () => ({ data: {} })
+    const bindings = {
+      ...vueBindings,
+      ...time,
+      ...entitlementBindings(state, calls, boundaryCallback),
+      ensureLogin: async () => calls.push(["login"]),
+      fetchTeacherGrowthLog: async () => {
+        detailCalls += 1
+        calls.push(["detail"])
+        if (scenario === "failure" && detailCalls === 1) throw new Error("first detail request failed")
+        return { data: record }
+      },
+      fetchTeacherGrowthComments: async () => {
+        commentCalls += 1
+        calls.push(["comments"])
+        return { data: { list: [], total: 0, root_total: 0, has_more: false } }
+      },
+      createTeacherGrowthComment: noopAsync,
+      fetchGrowthTaggingStatus: noopAsync,
+      reviewMediaSuggestion: noopAsync,
+      confirmHighSuggestions: noopAsync,
+      fetchPresentStudents: noopAsync,
+      applyClassRoster: noopAsync,
+      likeTeacherGrowthComment: noopAsync,
+      unlikeTeacherGrowthComment: noopAsync,
+      fetchTeacherClassStudents: async () => ({ data: { list: [] } }),
+      fetchTeacherAchievements: async () => ({ data: { list: [] } }),
+      grantAchievement: noopAsync,
+      relationLabel: (value) => value || "家长",
+      createMediaErrorHandler: (reload) => reload,
+      PageShell: { render() { return vue.h("main", this.$slots.default?.()) } },
+      onLoad(handler) { loadHandler = handler },
+      onShow(handler) { showHandler = handler },
+      onUnload(handler) { unloadHandler = handler },
+      uni: uniStub(calls, [], [])
+    }
+    const { api } = loadPage("../src/pages/growth/detail.vue", `teacher-growth-detail-entitlement-retry-${scenario}`, bindings)
+
+    loadHandler({ id: "101" })
+    await flush()
+    assert.equal(api.hasLoaded.value, false)
+    if (scenario === "unpurchased") {
+      assert.equal(api.unavailable.value, true)
+      assert.equal(detailCalls, 0)
+      assert.equal(commentCalls, 0)
+    } else {
+      assert.equal(api.showError.value, true)
+      assert.equal(detailCalls, 1)
+      assert.equal(commentCalls, 1)
+    }
+
+    state.value = "active"
+    await showHandler()
+    await flush()
+    assert.equal(api.unavailable.value, false)
+    assert.equal(api.loadError.value, "")
+    assert.equal(api.hasLoaded.value, true)
+    assert.equal(api.record.value.content, record.content)
+    assert.equal(detailCalls, scenario === "unpurchased" ? 1 : 2)
+    assert.equal(commentCalls, scenario === "unpurchased" ? 1 : 2)
+    assert.equal(calls.filter(([name]) => name === "entitlements").at(-1)[1], true)
+    unloadHandler()
+  })
+}
+
 test("TC-NEW-ENT-0030 teacher growth write pages keep real-time handlers guarded", () => {
   const create = readFileSync(join(HERE, "../src/pages/growth/create.vue"), "utf8")
   const detail = readFileSync(join(HERE, "../src/pages/growth/detail.vue"), "utf8")

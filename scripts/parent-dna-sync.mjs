@@ -789,7 +789,8 @@ function commandReopen(entries) {
   for (const key of uniqueStateTargets) {
     lock.states[key] = reopenedState(lock.states[key], entries.states[key], reason, baselines);
   }
-  if (shared) {
+  // 显式重开全部 accepted 目标时，共享漂移的影响面已被完整覆盖，可以同步全局基线。
+  if (shared || (driftChanged && allAcceptedTargeted)) {
     lock.support = support;
     lock.shared = { sha256: sharedHash };
     lock.token = { sha256: tokenHash };

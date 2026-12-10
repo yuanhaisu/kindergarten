@@ -209,6 +209,36 @@ test('reopen refuses shared drift when only one accepted page is selected', asyn
   }
 });
 
+test('reopen all accepted targets without --shared updates global baselines and stays checkable', async () => {
+  const fixture = await createParentDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    const evidenceRoot = path.join(fixture.root, 'evidence');
+    const pageEvidence = await createParentEvidence(fixture, '01-home');
+    const acceptedPage = fixture.run('accept', '01-home', '--evidence', pageEvidence.manifestFile, '--evidence-root', evidenceRoot, '--reason', 'synthetic page before global drift');
+    assert.equal(acceptedPage.status, 0, acceptedPage.stdout + acceptedPage.stderr);
+    const stateEvidence = await createParentEvidence(fixture, '09-leave-create', '09-leave-create:error');
+    const acceptedState = fixture.run('accept', '09-leave-create:error', '--evidence', stateEvidence.manifestFile, '--evidence-root', evidenceRoot, '--reason', 'synthetic state before global drift');
+    assert.equal(acceptedState.status, 0, acceptedState.stdout + acceptedState.stderr);
+    const before = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    assert.equal(before.pages['01-home'].status, 'accepted');
+    assert.equal(before.states['09-leave-create:error'].status, 'accepted');
+
+    fs.appendFileSync(path.join(fixture.root, 'shared-ui/AppButton.vue'), '\n<!-- global shared drift before explicit all-target reopen -->\n');
+    const reopened = fixture.run('reopen', '01-home', '09-leave-create:error', '--reason', 'explicitly reopen every accepted target after shared drift');
+    assert.equal(reopened.status, 0, reopened.stdout + reopened.stderr);
+    const after = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    assert.equal(after.pages['01-home'].status, 'pending');
+    assert.equal(after.pages['01-home'].evidence, undefined);
+    assert.equal(after.states['09-leave-create:error'].status, 'pending');
+    assert.equal(after.states['09-leave-create:error'].evidence, undefined);
+    assert.notEqual(after.shared.sha256, before.shared.sha256);
+    assert.equal(fixture.run('check').status, 0);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test('Wave 2 carry-over reopen writes checkable pending state and rejects unsupported classifications', async () => {
   const entries = await buildEntries();
   const lock = structuredClone(loadLock());
