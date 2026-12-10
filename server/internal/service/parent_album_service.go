@@ -53,12 +53,6 @@ func parentAlbumScopeArg(args []ParentAlbumScope) (ParentAlbumScope, error) {
 	return scope, nil
 }
 
-// parentClasswideEnabled G1 起班内共享常开。保留函数与响应字段供旧客户端兼容，
-// 存量 false 一律视为开启，不再读取园所设置。
-func (s *ParentPortalService) parentClasswideEnabled(context.Context, uint64) (bool, error) {
-	return true, nil
-}
-
 // albumRepo 与老师端同一做法：AlbumRepo 只是 db 的薄封装，按调用构造，
 // 不改 ParentPortalService 的构造签名（wire_gen 与既有测试调用点都按现签名）。
 func (s *ParentPortalService) albumRepo() *repository.AlbumRepo {

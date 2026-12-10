@@ -1221,11 +1221,18 @@
 | TC-NEW-MEDIA-0006 | 13 DNA B：默认 / filter / month / empty / child-invalid / transfer-history；URL 签名与视频时长来自契约 | P1 | FUNC | ✅ 逻辑 `parent/tests/album-pages.test.mjs`；⏳ DevTools 视觉与真实交互 |
 | TC-NEW-MEDIA-0007 | 15 DNA B：default / empty / expired-readonly；到期读允许、未购买锁定、续费恢复 | P1 | FUNC | ✅ 逻辑 `parent/tests/album-pages.test.mjs`；⏳ DevTools 真实点击与续费恢复 |
 | TC-NEW-MEDIA-0008 | 16 DNA B：default / media-error / signature-refresh；刷新当前照片签名且保留预览索引 | P1 | FUNC | ✅ 逻辑 `parent/tests/album-pages.test.mjs`；⏳ DevTools 真实媒体错误与签名刷新 |
+| TC-NEW-MEDIA-0009 | 旧客户端月度查询与响应字段兼容；回滚不丢数据；窗口期满后执行弃用复核 | P1 | Compatibility | 📋 契约已定义；生产发布后第 90 天执行 |
 
 > 旧客户端兼容：保留 `/parent/growth/album?year&month` 与 `/parent/class-albums` 原响应字段；
 > 新增 `album_summary` / `source` / `album_id` / `duration` 为增量字段。旧客户端在多孩场景省略
 > `student_id` 会收到 422，不得回退首孩。回滚时只需回退页面与 resolver；照片级关联与历史相册查询
 > 不依赖新 schema，可随时关闭聚合读取而不丢失数据。
+>
+> **TC-NEW-MEDIA-0009 步骤与窗口**：
+> 1. 旧客户端携带合法 `student_id` 与 `year` / `month` 请求 `/parent/growth/album`，仍返回 `groups` / `total` / `year` / `month`；`/parent/class-albums` 原字段不变。
+> 2. 多孩旧客户端省略 `student_id` 返回 422；单孩省略仍可自动解析。不得为兼容恢复首孩回退。
+> 3. 回滚家长端页面与 resolver 后，成长记录媒体与班级相册历史查询仍可用；不回滚 schema、不清除照片级关联。
+> 4. 兼容窗口为 A03 生产发布后 90 天，且不早于 2027-04-01；窗口结束仍有旧客户端流量则顺延。移除 `year` / `month` 或旧字段前必须再次发布评审，并至少提前 30 天公告。
 
 ## 班级相册发布通知（ALBMSG）— Phase 2-B
 

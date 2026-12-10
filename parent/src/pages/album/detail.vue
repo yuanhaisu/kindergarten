@@ -5,6 +5,7 @@ import { ensureLogin } from "@/utils/login"
 import { fetchParentClassAlbum } from "@/api/parent-class-album"
 import { fetchStudents } from "@/api/parent-student"
 import { getCurrentStudentId, setCurrentStudentId } from "@/utils/currentStudent"
+import { parseRequestedStudentId, resolveMediaStudentId } from "@/utils/mediaStudent.mjs"
 import { formatDateLabel } from "@/utils/time"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
 import DnaPage from "@/dna/DnaPage.vue"
@@ -12,11 +13,9 @@ import DnaButton from "@/dna/DnaButton.vue"
 import DnaStateBlock from "@/dna/DnaStateBlock.vue"
 
 const ICON = {
-  alert: "\u{eca1}",
   left: "\u{ea64}",
   right: "\u{ea6e}",
-  close: "\u{eb99}",
-  download: "\u{ec54}"
+  close: "\u{eb99}"
 }
 
 const albumId = ref(0)
@@ -51,34 +50,6 @@ const onMediaError = createMediaErrorHandler(async (photo) => {
   await refreshPhotoSignature(photo)
 })
 
-function parseRequestedStudentId(raw) {
-  if (raw === undefined || raw === null) return null
-  const text = String(raw)
-  const id = Number(text)
-  if (!/^[1-9]\d*$/.test(text) || !Number.isSafeInteger(id)) return -1
-  return id
-}
-
-function resolveStudentId() {
-  if (requestedStudentId.value === -1) {
-    childError.value = "无效的孩子信息"
-    return null
-  }
-  if (requestedStudentId.value) {
-    const requested = requestedStudentId.value
-    if (!students.value.some((item) => Number(item.id) === requested)) {
-      childError.value = "无权查看该孩子的媒体"
-      return null
-    }
-    return requested
-  }
-  const localId = Number(getCurrentStudentId())
-  if (localId > 0 && students.value.some((item) => Number(item.id) === localId)) return localId
-  if (students.value.length === 1) return Number(students.value[0].id)
-  childError.value = "请选择孩子后查看相册"
-  return null
-}
-
 async function loadData() {
   const seq = ++loadSeq
   loading.value = true
@@ -96,7 +67,9 @@ async function loadData() {
     const studentsRes = await fetchStudents()
     if (seq !== loadSeq) return
     students.value = Array.isArray(studentsRes.data?.list) ? studentsRes.data.list : []
-    const activeId = resolveStudentId()
+    const resolved = resolveMediaStudentId(requestedStudentId.value, students.value, getCurrentStudentId())
+    if (resolved.error) childError.value = resolved.error
+    const activeId = resolved.id
     if (!activeId) {
       album.value = null
       hasLoaded.value = true
@@ -547,8 +520,8 @@ onLoad((query) => {
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 88rpx;
-  height: 88rpx;
+  width: $component-input-height;
+  height: $component-input-height;
   border-radius: $border-radius-full;
   background: rgba(236, 230, 215, 0.14);
   color: $color-identity-dna-bone;
@@ -598,8 +571,8 @@ onLoad((query) => {
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 88rpx;
-  height: 88rpx;
+  width: $component-input-height;
+  height: $component-input-height;
   border-radius: $border-radius-full;
   background: rgba(236, 230, 215, 0.14);
   color: $color-identity-dna-bone;
@@ -628,6 +601,6 @@ onLoad((query) => {
 }
 
 .viewer-actions .dna-button {
-  width: 320rpx;
+  width: 100%;
 }
 </style>

@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url"
 import { compileScript, compileTemplate, parse } from "@vue/compiler-sfc"
 import * as vue from "vue"
 import { renderToString } from "@vue/server-renderer"
+import { parseRequestedStudentId, resolveMediaStudentId } from "../src/utils/mediaStudent.mjs"
 
 const vueBindings = Object.fromEntries(
   Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
@@ -157,6 +158,8 @@ function createHarness(t, page, overrides = {}) {
     onPullDownRefresh(handler) { handlers.pull = handler },
     onReachBottom(handler) { handlers.bottom = handler },
     onUnload(handler) { handlers.unload = handler },
+    parseRequestedStudentId,
+    resolveMediaStudentId,
     DnaPage,
     DnaCard,
     DnaButton,
@@ -216,6 +219,86 @@ test("13 成长相册迁移 DNA B，聚合摘要、月份分组与照片/视频�
   assert.doesNotMatch(html, /1-thumb\.jpg|3-thumb\.jpg/)
 })
 
+test("13 未购买班级相册时不展示聚合照片，汇总回退到成长媒体", async (t) => {
+  const h = createHarness(t, growthAlbumPage, { modules: ["growth"] })
+  await h.load()
+  const html = await h.render()
+  assert.doesNotMatch(html, /3-thumb\.jpg/)
+  assert.match(html, /乐乐 · 共 1 张照片 · 1 段视频/)
+  assert.match(html, /仅显示成长记录中的照片和视频/)
+  assert.ok(h.calls.some(([name]) => name === "entitlements"))
+})
+
+test("13 查看器媒体错误后重拉签名，同步当前 preview 且保留索引", async (t) => {
+  let calls = 0
+  let resolveRefresh
+  const h = createHarness(t, growthAlbumPage, {
+    fetchers: {
+      fetchGrowthAlbum: async () => {
+        calls += 1
+        if (calls === 1) {
+          return { data: { album_summary: { photos: 1, videos: 1 }, groups: [
+            { date: "2026-11-12", media: [
+              { id: 1, source: "growth", file_type: "image", file_url: "https://cdn.test/1-v1.jpg", thumb_url: "https://cdn.test/1-thumb-v1.jpg" },
+              { id: 2, source: "growth", file_type: "video", file_url: "https://cdn.test/2-v1.mp4", thumb_url: "https://cdn.test/2-thumb-v1.jpg", duration: 18 }
+            ] }
+          ] } }
+        }
+        return new Promise((resolve) => { resolveRefresh = resolve })
+      }
+    }
+  })
+  await h.load()
+  h.api.openPreview(h.api.monthGroups.value[0], 1)
+  const refresh = h.api.onPreviewMediaError()
+  assert.equal(h.api.previewError.value, true)
+  assert.equal(h.api.refreshingMedia.value, true)
+  assert.equal(h.api.preview.value.index, 1)
+  assert.match(await h.render(), /媒体暂时无法加载/)
+  assert.match(h.source, /<video[\s\S]*@error="onPreviewMediaError"/)
+
+  await flush()
+  resolveRefresh({ data: { album_summary: { photos: 1, videos: 1 }, groups: [
+    { date: "2026-11-12", media: [
+      { id: 1, source: "growth", file_type: "image", file_url: "https://cdn.test/1-v2.jpg", thumb_url: "https://cdn.test/1-thumb-v2.jpg" },
+      { id: 2, source: "growth", file_type: "video", file_url: "https://cdn.test/2-v2.mp4", thumb_url: "https://cdn.test/2-thumb-v2.jpg", duration: 18 }
+    ] }
+  ] } })
+  await refresh
+  assert.equal(h.api.preview.value.index, 1)
+  assert.equal(h.api.previewCurrent.value.file_url, "https://cdn.test/2-v2.mp4")
+  assert.equal(h.api.previewError.value, false)
+  assert.equal(h.api.refreshingMedia.value, false)
+})
+
+test("13 查看器刷新失败保留错误态，显式重试可恢复", async (t) => {
+  let calls = 0
+  const h = createHarness(t, growthAlbumPage, {
+    fetchers: {
+      fetchGrowthAlbum: async () => {
+        calls += 1
+        if (calls === 2) throw new Error("SIGNED_URL_EXPIRED")
+        const version = calls === 1 ? 1 : 3
+        return { data: { album_summary: { photos: 1, videos: 0 }, groups: [
+          { date: "2026-11-12", media: [
+            { id: 1, source: "growth", file_type: "image", file_url: `https://cdn.test/1-v${version}.jpg`, thumb_url: `https://cdn.test/1-thumb-v${version}.jpg` }
+          ] }
+        ] } }
+      }
+    }
+  })
+  await h.load()
+  h.api.openPreview(h.api.monthGroups.value[0], 0)
+  await h.api.onPreviewMediaError()
+  assert.equal(h.api.previewError.value, true)
+  assert.equal(h.api.refreshingMedia.value, false)
+  assert.match(await h.render(), /重新加载媒体/)
+
+  await h.api.refreshPreviewMedia(true)
+  assert.equal(h.api.previewCurrent.value.file_url, "https://cdn.test/1-v3.jpg")
+  assert.equal(h.api.previewError.value, false)
+})
+
 test("13 非法/越权/多孩未选孩子时失败关闭，不请求媒体也不渲染旧数据", async (t) => {
   for (const query of [{ student_id: "abc" }, { student_id: "0" }, { student_id: "999" }]) {
     const h = createHarness(t, growthAlbumPage)
@@ -266,13 +349,16 @@ test("15 空态使用 DNA 状态块与回首页单一主动作", async (t) => {
   assert.match(html, /回到首页/)
 })
 
-test("15 到期只读仍加载历史，续费后恢复；未购买才整页锁定", async (t) => {
+test("15 到期只读仍加载历史，提供联系园所入口；续费后恢复，未购买才整页锁定", async (t) => {
   const expired = createHarness(t, albumIndexPage, { moduleState: "expired" })
   await expired.load()
   let html = await expired.render()
   assert.match(html, /到期只读/)
   assert.match(html, /秋日远足/)
+  assert.match(html, /联系园所管理员/)
   assert.ok(expired.calls.some(([name]) => name === "classAlbums"))
+  expired.api.contactKindergarten()
+  assert.deepEqual(expired.navigations.at(-1), ["navigateTo", { url: "/pages/class/index" }])
   expired.setModuleState("active")
   await expired.api.loadAlbums()
   html = await expired.render()

@@ -76,6 +76,8 @@ type ParentPortalService struct {
 	taskClock func() time.Time
 	// pickupClock 用于接送业务日与锁内时间重验，便于确定性覆盖跨午夜。
 	pickupClock func() time.Time
+	// entitlements 用于成长相册聚合班级相册前的逐模块读授权；未注入时班级相册部分失败关闭。
+	entitlements ModuleAuthorizer
 }
 
 func NewParentPortalService(
@@ -89,6 +91,12 @@ func NewParentPortalService(
 	notice *repository.NoticeRepo,
 ) *ParentPortalService {
 	return &ParentPortalService{db: db, parents: parents, roles: roles, students: students, classes: classes, pickup: pickup, calendar: calendar, notice: notice, leave: repository.NewLeaveRepo(db), points: repository.NewPointRepo(db), taskClock: time.Now, pickupClock: time.Now}
+}
+
+// SetModuleAuthorizer 在 HTTP 装配层注入与 ModuleGate 相同的授权判定器。
+// 成长相册跨 growth 与 album 两个模块，不能只依赖路由级 growth 门禁。
+func (s *ParentPortalService) SetModuleAuthorizer(authz ModuleAuthorizer) {
+	s.entitlements = authz
 }
 
 func (s *ParentPortalService) ResolveContext(ctx context.Context, userID, kindergartenID uint64, studentID *uint64) (*ParentPortalContext, error) {
@@ -2706,11 +2714,21 @@ func (s *ParentPortalService) ListGrowthMedia(ctx context.Context, pc *ParentPor
 			albumRanges = append(albumRanges, [2]time.Time{monthStart, monthEnd})
 		}
 	}
-	classAlbumRows, err := s.listClassAlbumMediaForStudent(ctx, pc, albumRanges)
-	if err != nil {
-		return nil, err
+	// /parent/growth/album 的路由门禁只校验 growth；班级相册照片必须再按 album
+	// 的读授权过滤。到期只读仍允许读，未购买或授权判定失败时不得聚合。
+	if s.entitlements != nil {
+		decision, err := s.entitlements.Decide(ctx, pc.KindergartenID, "album", false)
+		if err != nil {
+			return nil, err
+		}
+		if decision.Allowed {
+			classAlbumRows, err := s.listClassAlbumMediaForStudent(ctx, pc, albumRanges)
+			if err != nil {
+				return nil, err
+			}
+			rows = append(rows, classAlbumRows...)
+		}
 	}
-	rows = append(rows, classAlbumRows...)
 
 	summaryRows := rows
 	if hasSemester {
@@ -2827,6 +2845,13 @@ func (s *ParentPortalService) mediaSemesterRange(
 		}
 	}
 	if year == nil {
+		return time.Time{}, time.Time{}, false, nil
+	}
+	// 遗忘更新 IsCurrent 的旧学年不能把当前相册裁成空。允许最近一个学年作为配置
+	// 兜底；再早的学年视为过期配置，回退全量可读，避免按错误学期隐藏全部媒体。
+	var startYear, endYear int
+	if _, scanErr := fmt.Sscanf(strings.TrimSpace(year.Year), "%d-%d", &startYear, &endYear); scanErr == nil &&
+		startYear < now.Year()-1 {
 		return time.Time{}, time.Time{}, false, nil
 	}
 

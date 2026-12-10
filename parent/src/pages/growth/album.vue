@@ -2,9 +2,11 @@
 import { computed, ref } from "vue"
 import { onLoad, onPullDownRefresh } from "@dcloudio/uni-app"
 import { ensureLogin } from "@/utils/login"
+import { hasModule, loadEntitlements } from "@/utils/entitlements"
 import { fetchGrowthAlbum } from "@/api/parent-growth"
 import { fetchStudents } from "@/api/parent-student"
 import { getCurrentStudentId, setCurrentStudentId } from "@/utils/currentStudent"
+import { parseRequestedStudentId, resolveMediaStudentId } from "@/utils/mediaStudent.mjs"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
 import DnaPage from "@/dna/DnaPage.vue"
 import DnaButton from "@/dna/DnaButton.vue"
@@ -13,9 +15,7 @@ import DnaStateBlock from "@/dna/DnaStateBlock.vue"
 const ICON = {
   left: "",
   right: "",
-  close: "",
-  play: "",
-  error: ""
+  play: ""
 }
 
 const FILTERS = [
@@ -36,13 +36,20 @@ const hasLoaded = ref(false)
 const loadError = ref("")
 const childError = ref("")
 const retrying = ref(false)
-const preview = ref({ open: false, items: [], index: 0, label: "" })
+const albumEnabled = ref(true)
+const preview = ref({ open: false, items: [], index: 0, label: "", monthKey: "" })
+const previewError = ref(false)
+const refreshingMedia = ref(false)
 let loadSeq = 0
 let touchStartX = null
+let lastPreviewRefreshAt = 0
 
 const onMediaError = createMediaErrorHandler(() => loadData({ keepView: true }))
 const previewCurrent = computed(() => preview.value.items[preview.value.index] || null)
 const summaryText = computed(() => `${studentName.value} · 共 ${summary.value.photos} 张照片 · ${summary.value.videos} 段视频`)
+const albumNote = computed(() => albumEnabled.value
+  ? `含成长记录照片，以及班级相册中包含${studentName.value}的照片`
+  : "仅显示成长记录中的照片和视频")
 const showError = computed(() => Boolean(childError.value || loadError.value) && !loading.value)
 
 const monthGroups = computed(() => {
@@ -64,34 +71,6 @@ const monthGroups = computed(() => {
   })
 })
 
-function parseRequestedStudentId(raw) {
-  if (raw === undefined || raw === null) return null
-  const text = String(raw)
-  const id = Number(text)
-  if (!/^[1-9]\d*$/.test(text) || !Number.isSafeInteger(id)) return -1
-  return id
-}
-
-function resolveStudentId() {
-  if (requestedStudentId.value === -1) {
-    childError.value = "无效的孩子信息"
-    return null
-  }
-  if (requestedStudentId.value) {
-    const requested = requestedStudentId.value
-    if (!students.value.some((item) => Number(item.id) === requested)) {
-      childError.value = "无权查看该孩子的媒体"
-      return null
-    }
-    return requested
-  }
-  const localId = Number(getCurrentStudentId())
-  if (localId > 0 && students.value.some((item) => Number(item.id) === localId)) return localId
-  if (students.value.length === 1) return Number(students.value[0].id)
-  childError.value = "请选择孩子后查看相册"
-  return null
-}
-
 function summarizeGroups() {
   let photos = 0
   let videos = 0
@@ -106,6 +85,7 @@ function summarizeGroups() {
 
 async function loadData(options = {}) {
   const keepView = Boolean(options.keepView)
+  const preservePreview = Boolean(options.preservePreview)
   const seq = ++loadSeq
   if (!keepView) {
     loading.value = true
@@ -116,16 +96,20 @@ async function loadData(options = {}) {
   childError.value = ""
   try {
     await ensureLogin()
+    await loadEntitlements()
+    albumEnabled.value = hasModule("album")
     const studentsRes = await fetchStudents()
-    if (seq !== loadSeq) return
+    if (seq !== loadSeq) return false
     students.value = Array.isArray(studentsRes.data?.list) ? studentsRes.data.list : []
-    const activeId = resolveStudentId()
+    const resolved = resolveMediaStudentId(requestedStudentId.value, students.value, getCurrentStudentId())
+    if (resolved.error) childError.value = resolved.error
+    const activeId = resolved.id
     if (!activeId) {
       groups.value = []
       summary.value = { photos: 0, videos: 0 }
       closePreview()
       hasLoaded.value = true
-      return
+      return false
     }
     currentStudentId.value = activeId
     setCurrentStudentId(activeId)
@@ -133,10 +117,14 @@ async function loadData(options = {}) {
     studentName.value = selected?.name || "孩子"
 
     const res = await fetchGrowthAlbum({ student_id: activeId })
-    if (seq !== loadSeq) return
+    if (seq !== loadSeq) return false
     const data = res.data || {}
-    groups.value = Array.isArray(data.groups) ? data.groups : []
-    if (data.album_summary && typeof data.album_summary === "object") {
+    const rawGroups = Array.isArray(data.groups) ? data.groups : []
+    groups.value = albumEnabled.value ? rawGroups : rawGroups.map((group) => ({
+      ...group,
+      media: (Array.isArray(group.media) ? group.media : []).filter((media) => media?.source !== "class_album")
+    }))
+    if (albumEnabled.value && data.album_summary && typeof data.album_summary === "object") {
       summary.value = {
         photos: Number(data.album_summary.photos) || 0,
         videos: Number(data.album_summary.videos) || 0
@@ -145,14 +133,18 @@ async function loadData(options = {}) {
       summarizeGroups()
     }
     hasLoaded.value = true
+    return true
   } catch (err) {
-    if (seq !== loadSeq) return
+    if (seq !== loadSeq) return false
     console.warn("[growth-album] load failed:", err?.message || err)
-    groups.value = []
-    summary.value = { photos: 0, videos: 0 }
-    closePreview()
-    loadError.value = "加载相册失败，请稍后再试"
+    if (!preservePreview) {
+      groups.value = []
+      summary.value = { photos: 0, videos: 0 }
+      closePreview()
+      loadError.value = "加载相册失败，请稍后再试"
+    }
     hasLoaded.value = true
+    return false
   } finally {
     if (seq === loadSeq) {
       loading.value = false
@@ -194,27 +186,71 @@ function toneClass(index) {
   return ["is-sage", "is-gold", "is-clay", "is-blue"][index % 4]
 }
 
+function mediaIdentity(media) {
+  return media ? `${media.source || "growth"}:${media.id}` : ""
+}
+
 function openPreview(group, index) {
   if (!group?.media?.length) return
   preview.value = {
     open: true,
     items: group.media,
     index: Math.min(Math.max(index, 0), group.media.length - 1),
-    label: group.label
+    label: group.label,
+    monthKey: group.key
   }
+  previewError.value = false
 }
 
 function closePreview() {
-  preview.value = { open: false, items: [], index: 0, label: "" }
+  preview.value = { open: false, items: [], index: 0, label: "", monthKey: "" }
+  previewError.value = false
+}
+
+function syncPreviewFromGroups() {
+  if (!preview.value.open) return false
+  const current = previewCurrent.value
+  const group = monthGroups.value.find((item) => item.key === preview.value.monthKey)
+  if (!group) return false
+  const identity = mediaIdentity(current)
+  const nextIndex = group.media.findIndex((item) => mediaIdentity(item) === identity)
+  preview.value = {
+    ...preview.value,
+    items: group.media,
+    index: nextIndex >= 0 ? nextIndex : Math.min(preview.value.index, Math.max(0, group.media.length - 1))
+  }
+  return nextIndex >= 0
+}
+
+async function refreshPreviewMedia(force = false) {
+  if (!preview.value.open || refreshingMedia.value) return
+  const now = Date.now()
+  if (!force && now - lastPreviewRefreshAt < 3000) return
+  lastPreviewRefreshAt = now
+  refreshingMedia.value = true
+  previewError.value = true
+  try {
+    const refreshed = await loadData({ keepView: true, preservePreview: true })
+    if (refreshed && syncPreviewFromGroups()) previewError.value = false
+  } finally {
+    refreshingMedia.value = false
+  }
+}
+
+function onPreviewMediaError() {
+  previewError.value = true
+  return refreshPreviewMedia()
 }
 
 function stepPreview(delta) {
+  if (refreshingMedia.value) return
   const total = preview.value.items.length
   if (total < 2) return
   preview.value = {
     ...preview.value,
     index: (preview.value.index + delta + total) % total
   }
+  previewError.value = false
 }
 
 function onStageTouchStart(event) {
@@ -276,7 +312,7 @@ onPullDownRefresh(() => loadData())
       <view class="album-head">
         <text class="album-title">成长相册 · 全部照片</text>
         <text class="album-summary">{{ summaryText }}</text>
-        <text class="album-note">含成长记录照片，以及班级相册中包含{{ studentName }}的照片</text>
+        <text class="album-note">{{ albumNote }}</text>
       </view>
 
       <view class="filter-row" role="group" aria-label="筛选相册内容">
@@ -322,28 +358,42 @@ onPullDownRefresh(() => loadData())
         <view class="preview-grab" />
         <text class="preview-title">{{ preview.label }} · 第 {{ preview.index + 1 }} / {{ preview.items.length }} 项</text>
         <view class="preview-stage" @touchstart="onStageTouchStart" @touchend="onStageTouchEnd">
-          <view class="preview-nav" :class="{ 'is-disabled': preview.items.length < 2 }" @click="stepPreview(-1)">
+          <view class="preview-nav" :class="{ 'is-disabled': preview.items.length < 2 || refreshingMedia }" @click="stepPreview(-1)">
             <text>{{ ICON.left }}</text>
           </view>
           <view class="preview-art">
             <video
-              v-if="previewCurrent && isVideo(previewCurrent)"
+              v-if="previewCurrent && isVideo(previewCurrent) && !previewError"
               class="preview-video"
               :src="previewCurrent.file_url"
               :poster="previewCurrent.thumb_url || ''"
               controls
               autoplay
               object-fit="contain"
+              @error="onPreviewMediaError"
             />
             <image
-              v-else-if="previewCurrent"
+              v-else-if="previewCurrent && !previewError"
               class="preview-image"
               :src="previewCurrent.file_url || previewCurrent.thumb_url"
               mode="aspectFit"
-              @error="onMediaError"
+              @error="onPreviewMediaError"
             />
+            <view v-else class="preview-error" role="status">
+              <text class="preview-error-title">媒体暂时无法加载</text>
+              <DnaButton
+                type="secondary"
+                size="sm"
+                :block="false"
+                pill
+                :disabled="refreshingMedia"
+                @click="refreshPreviewMedia(true)"
+              >
+                {{ refreshingMedia ? "刷新中…" : "重新加载媒体" }}
+              </DnaButton>
+            </view>
           </view>
-          <view class="preview-nav" :class="{ 'is-disabled': preview.items.length < 2 }" @click="stepPreview(1)">
+          <view class="preview-nav" :class="{ 'is-disabled': preview.items.length < 2 || refreshingMedia }" @click="stepPreview(1)">
             <text>{{ ICON.right }}</text>
           </view>
         </view>
@@ -533,21 +583,21 @@ onPullDownRefresh(() => loadData())
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 80rpx;
-  height: 80rpx;
+  width: $component-avatar-sm;
+  height: $component-avatar-sm;
   border-radius: $border-radius-full;
   background: rgba(255, 255, 255, 0.88);
   color: $color-identity-dna-pine;
   font-family: remixicon;
-  font-size: 44rpx;
+  font-size: $typography-font-size-3xl;
   line-height: 1;
 }
 
 .video-duration {
   position: absolute;
-  right: 14rpx;
-  bottom: 14rpx;
-  padding: 4rpx 12rpx;
+  right: $spacing-sm;
+  bottom: $spacing-sm;
+  padding: 0 $spacing-sm;
   border-radius: $border-radius-full;
   background: rgba(13, 32, 20, 0.78);
   color: $color-identity-dna-bone;
@@ -647,6 +697,27 @@ onPullDownRefresh(() => loadData())
   left: 0;
   width: 100%;
   height: 100%;
+}
+
+.preview-error {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: $spacing-lg;
+  padding: $spacing-xl;
+  text-align: center;
+}
+
+.preview-error-title {
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-base;
+  line-height: 1.6;
 }
 
 .preview-foot {

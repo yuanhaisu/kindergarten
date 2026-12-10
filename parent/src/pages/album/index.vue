@@ -6,16 +6,12 @@ import { getModuleAccess, hasModule, loadEntitlements, watchModuleBoundary } fro
 import { fetchParentClassAlbums } from "@/api/parent-class-album"
 import { fetchStudents } from "@/api/parent-student"
 import { getCurrentStudentId, setCurrentStudentId } from "@/utils/currentStudent"
+import { parseRequestedStudentId, resolveMediaStudentId } from "@/utils/mediaStudent.mjs"
 import { formatDateLabel } from "@/utils/time"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
 import DnaPage from "@/dna/DnaPage.vue"
 import DnaButton from "@/dna/DnaButton.vue"
 import DnaStateBlock from "@/dna/DnaStateBlock.vue"
-
-const ICON = {
-  gallery: "\u{eda5}",
-  alert: "\u{eca1}"
-}
 
 const PAGE_SIZE = 20
 const albums = ref([])
@@ -31,6 +27,7 @@ const exhausted = ref(false)
 const retrying = ref(false)
 const requestedStudentId = ref(null)
 const currentStudentId = ref(null)
+const students = ref([])
 const nextPage = ref(2)
 const entVersion = ref(0)
 let loadSeq = 0
@@ -47,36 +44,6 @@ const restAlbums = computed(() => albums.value.slice(1))
 const hasMore = computed(() => hasLoaded.value && !exhausted.value && albums.value.length < total.value)
 const showError = computed(() => Boolean(childError.value || loadError.value) && !loading.value)
 const onMediaError = createMediaErrorHandler(() => loadAlbums({ skeleton: false }))
-
-function parseRequestedStudentId(raw) {
-  if (raw === undefined || raw === null) return null
-  const text = String(raw)
-  const id = Number(text)
-  if (!/^[1-9]\d*$/.test(text) || !Number.isSafeInteger(id)) return -1
-  return id
-}
-
-function resolveStudentId() {
-  if (requestedStudentId.value === -1) {
-    childError.value = "无效的孩子信息"
-    return null
-  }
-  if (requestedStudentId.value) {
-    const requested = requestedStudentId.value
-    if (!students.value.some((item) => Number(item.id) === requested)) {
-      childError.value = "无权查看该孩子的媒体"
-      return null
-    }
-    return requested
-  }
-  const localId = Number(getCurrentStudentId())
-  if (localId > 0 && students.value.some((item) => Number(item.id) === localId)) return localId
-  if (students.value.length === 1) return Number(students.value[0].id)
-  childError.value = "请选择孩子后查看相册"
-  return null
-}
-
-const students = ref([])
 
 function normalizeCount(value) {
   const n = Number(value)
@@ -131,7 +98,9 @@ async function loadAlbums(options = {}) {
     const studentsRes = await fetchStudents()
     if (seq !== loadSeq) return
     students.value = Array.isArray(studentsRes.data?.list) ? studentsRes.data.list : []
-    const activeId = resolveStudentId()
+    const resolved = resolveMediaStudentId(requestedStudentId.value, students.value, getCurrentStudentId())
+    if (resolved.error) childError.value = resolved.error
+    const activeId = resolved.id
     if (!activeId) {
       albums.value = []
       total.value = 0
@@ -181,6 +150,10 @@ function chooseChild() {
 
 function goHome() {
   uni.switchTab({ url: "/pages/index/index" })
+}
+
+function contactKindergarten() {
+  uni.navigateTo({ url: "/pages/class/index" })
 }
 
 async function loadMore() {
@@ -297,6 +270,7 @@ boundaryWatch = watchModuleBoundary("album", () => {
       <view v-if="readOnly" class="readonly-banner" role="status">
         <text class="readonly-title">到期只读</text>
         <text class="readonly-copy">仍可查看历史相册，续费后恢复完整功能</text>
+        <DnaButton type="secondary" size="sm" :block="false" pill @click="contactKindergarten">联系园所管理员</DnaButton>
       </view>
 
       <button v-if="featured" class="feature-card" @click="openAlbum(featured)">
@@ -500,7 +474,7 @@ boundaryWatch = watchModuleBoundary("album", () => {
 
 .feature-title {
   color: $color-identity-dna-bone;
-  font-size: 48rpx;
+  font-size: $typography-font-size-h2;
   line-height: 1.25;
 }
 
