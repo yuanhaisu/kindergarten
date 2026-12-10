@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as teacherDna from './teacher-dna-sync.mjs';
-import { buildFingerprint } from './design-evidence.mjs';
+import { buildFingerprint, sourceFingerprint, stampBuildTarget } from './design-evidence.mjs';
 import { createSyntheticManifest, createSyntheticTarget } from './fixtures/design-evidence-fixture.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -34,6 +34,7 @@ async function createTeacherDnaFixture() {
     'shared-design-tokens/build/css/tokens-teacher.css',
     'shared-design-tokens/build/scss/tokens-teacher.scss',
     `${designRel}/_shared/production-inventory.mjs`,
+    `${designRel}/_shared/production-inventory.contract.json`,
     `${designRel}/_shared/fonts.css`,
     `${designRel}/_shared/teacher-dna.css`,
     `${designRel}/_shared/teacher-dna.js`,
@@ -46,7 +47,7 @@ async function createTeacherDnaFixture() {
   const buildDir = path.join(root, 'teacher/dist/dev/mp-weixin');
   fs.mkdirSync(buildDir, { recursive: true });
   fs.writeFileSync(path.join(buildDir, 'app.js'), '// synthetic teacher build fixture\n');
-  fs.writeFileSync(path.join(buildDir, 'design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'teacher'), commit: 'synthetic-teacher', createdAt: '2026-12-10T00:00:00.000Z' }, null, 2)}\n`);
+  fs.writeFileSync(path.join(buildDir, 'design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'teacher'), commit: 'synthetic-teacher', tree: 'synthetic-tree', dirty: false, sourceSha256: sourceFingerprint(root, 'teacher'), createdAt: '2026-12-10T00:00:00.000Z', targets: {} }, null, 2)}\n`);
   const fixtureScript = path.join(root, 'scripts/teacher-dna-sync.mjs');
   return {
     root,
@@ -69,7 +70,9 @@ async function createTeacherEvidence(fixture, face, tier = 'v1') {
     uri: 'docs/design-evidence/gate-checkpoint.json',
     sha256: crypto.createHash('sha256').update(fs.readFileSync(checkpointFile)).digest('hex'),
   };
-  const current = { ...fixtureModule.faceEvidenceFingerprints(entry.route), designSha256: entry.designSha256 };
+  const unstamped = fixtureModule.faceEvidenceFingerprints(entry.route, { targetId: face, designSha256: entry.designSha256, allowUnstamped: true });
+  stampBuildTarget(fixture.root, 'teacher', face, unstamped);
+  const current = fixtureModule.faceEvidenceFingerprints(entry.route, { targetId: face, designSha256: entry.designSha256 });
   const target = createSyntheticTarget({
     artifactRoot: path.join(fixture.root, 'evidence'),
     target: {
@@ -105,6 +108,17 @@ test('teacher production inventory preserves route and design-face tiers', () =>
   for (const route of teacherDna.inventory.noDnaRoutes) {
     assert.ok(fs.existsSync(path.join(repoRoot, `teacher/src/${route}.vue`)), route);
   }
+});
+
+test('teacher inventory contract rejects same-count route and design-face replacement', () => {
+  const contract = JSON.parse(fs.readFileSync(path.join(repoRoot, `${designRel}/_shared/production-inventory.contract.json`), 'utf8'));
+  assert.deepEqual(teacherDna.validateInventoryContract(teacherDna.inventory, contract), []);
+  const replaced = structuredClone(teacherDna.inventory);
+  replaced.v1Faces[0].route = 'pages/notice/index';
+  assert.ok(teacherDna.validateInventoryContract(replaced, contract).length > 0);
+  const noDnaReplaced = structuredClone(teacherDna.inventory);
+  noDnaReplaced.noDnaRoutes[0] = 'pages/notice/index';
+  assert.ok(teacherDna.validateInventoryContract(noDnaReplaced, contract).length > 0);
 });
 
 test('committed teacher lock is pending and never counts baseline or NO_DNA as DNA', async () => {
@@ -172,6 +186,25 @@ test('teacher v1 evidence accepts while baseline remains functional-only', async
     assert.equal(lock.v1['01-growth-create'].status, 'accepted');
     assert.equal(lock.baseline['03-notice-create'].status, 'functional-pass');
     assert.notEqual(lock.baseline['03-notice-create'].status, 'accepted');
+    assert.equal(fixture.run('check').status, 0);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('teacher no-change sync preserves accepted and functional-pass evidence', async () => {
+  const fixture = await createTeacherDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    const v1 = await createTeacherEvidence(fixture, '01-growth-create');
+    const baseline = await createTeacherEvidence(fixture, '03-notice-create', 'baseline');
+    assert.equal(fixture.run('accept', '01-growth-create', '--evidence', v1.manifestFile, '--evidence-root', path.join(fixture.root, 'evidence'), '--reason', 'synthetic v1 acceptance').status, 0);
+    assert.equal(fixture.run('accept', '03-notice-create', '--functional', '--evidence', baseline.manifestFile, '--evidence-root', path.join(fixture.root, 'evidence'), '--reason', 'synthetic baseline acceptance').status, 0);
+    const before = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    assert.equal(fixture.run('sync').status, 0);
+    const after = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    assert.deepEqual(after.v1['01-growth-create'], before.v1['01-growth-create']);
+    assert.deepEqual(after.baseline['03-notice-create'], before.baseline['03-notice-create']);
     assert.equal(fixture.run('check').status, 0);
   } finally {
     fixture.cleanup();

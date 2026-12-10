@@ -15,6 +15,10 @@ const CURRENT = {
   sharedSha256: HASH,
   tokenSha256: HASH,
   buildSha256: HASH,
+  buildCommit: 'synthetic',
+  buildTree: 'synthetic-tree',
+  buildDirty: false,
+  buildSourceSha256: HASH,
   policySha256: HASH,
 };
 
@@ -67,7 +71,7 @@ function makeTarget({ type, id, surface = 'parent', tier = 'v1', route, source, 
     supportSha256: HASH,
     sharedSha256: HASH,
     tokenSha256: HASH,
-    build: { commit: 'synthetic', sha256: HASH, createdAt: '2026-12-10T10:00:00.000Z' },
+    build: { commit: 'synthetic', tree: 'synthetic-tree', dirty: false, sourceSha256: HASH, sha256: HASH, createdAt: '2026-12-10T10:00:00.000Z' },
     screenshots: states.map((state) => ({ state, uri: `synthetic-${id}-${state}.png`, sha256: HASH, width: 390, height: 844, capturedAt: '2026-12-10T11:00:00.000Z' })),
     reviewer: { verdict: 'PASS', uri: 'review.json', sha256: HASH, findings: [], consoleErrors: 0, overflow: false, reviewedAt: '2026-12-10T11:30:00.000Z' },
     mcpVision: { uri: 'vision.json', sha256: HASH, model: 'synthetic', verdict: 'PASS', generatedAt: '2026-12-10T11:40:00.000Z', screenshotSha256: HASH },
@@ -117,7 +121,7 @@ function parentFixture(withRepo = false) {
   }
   const states = {};
   for (const [key, slug, state, query] of STATES) {
-    states[key] = { key, slug, state, query, route: routeFor(slug), source: `parent/src/${routeFor(slug)}.vue`, status: 'accepted', designSha: HASH, codeSha256: HASH, depsSha: HASH, supportSha256: HASH, sharedSha256: HASH, tokenSha256: HASH, evidence: { targetId: key, targetType: 'state' } };
+    states[key] = { key, slug, state, query, route: routeFor(slug), source: `parent/src/${routeFor(slug)}.vue`, file: `synthetic/${slug}-${state}.html`, status: 'accepted', designSha: HASH, codeSha256: HASH, depsSha: HASH, supportSha256: HASH, sharedSha256: HASH, tokenSha256: HASH, evidence: { targetId: key, targetType: 'state' } };
   }
   const targets = [];
   for (const slug of V1) {
@@ -179,6 +183,7 @@ function teacherFixture(withRepo = false) {
     ...TEACHER_BASELINE.map(([face, route]) => makeTarget({ type: 'design-surface', id: face, surface: 'teacher', tier: 'baseline', route, source: `teacher/src/${route}.vue` })),
   ];
   const context = { now: NOW, current: CURRENT };
+  context.inventoryContract = { schemaVersion: 1, inventorySha256: HASH, expected: structuredClone(inventory.expected), v1Faces: structuredClone(inventory.v1Faces), baselineFaces: structuredClone(inventory.baselineFaces), noDnaRoutes: structuredClone(inventory.noDnaRoutes) };
   if (withRepo) {
     const routes = [...TEACHER_V1, ...TEACHER_BASELINE].map(([, route]) => route);
     context.repoRoot = createFinalRepo('teacher', routes, routes.map((route) => `teacher/src/${route}.vue`));
@@ -206,6 +211,8 @@ test('parent final gate rejects pending, missing guards, null 32 and stale evide
     (fixture) => { fixture.lock.pages['01-home'].route = 'pages/wrong/index'; },
     (fixture) => { fixture.lock.pages['01-home'].codeSha256 = 'b'.repeat(64); },
     (fixture) => { fixture.lock.inventory.sha256 = 'b'.repeat(64); },
+    (fixture) => { fixture.lock.states['09-leave-create:error'].source = 'parent/src/pages/wrong.vue'; },
+    (fixture) => { fixture.lock.states['09-leave-create:error'].query = 'state=wrong'; },
     (fixture) => { const target = fixture.targets.find((item) => item.targetId === '07-notice-detail:signup-guard'); target.query = null; target.source = 'parent/src/pages/notice/detail.vue'; },
   ];
   for (const mutate of cases) {
@@ -230,6 +237,7 @@ test('teacher final gate rejects a missing notice face or baseline/NO_DNA DNA pr
     (fixture) => { fixture.lock.baseline['03-notice-create'].status = 'accepted'; },
     (fixture) => { fixture.lock.noDna['pages/calendar/index'].status = 'accepted'; },
     (fixture) => { fixture.inventory.v1Faces.pop(); },
+    (fixture) => { fixture.inventory.v1Faces[0].route = 'pages/notice/index'; },
     (fixture) => { fixture.lock.v1['01-growth-create'].route = 'pages/wrong/index'; },
     (fixture) => { fixture.lock.v1['01-growth-create'].codeSha256 = 'b'.repeat(64); },
     (fixture) => { fixture.lock.inventorySha256 = 'b'.repeat(64); },

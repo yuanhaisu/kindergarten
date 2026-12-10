@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as parentDna from './parent-dna-sync.mjs';
-import { buildFingerprint } from './design-evidence.mjs';
+import { buildFingerprint, sourceFingerprint, stampBuildTarget } from './design-evidence.mjs';
 import { createSyntheticManifest, createSyntheticTarget } from './fixtures/design-evidence-fixture.mjs';
 
 const {
@@ -49,7 +49,7 @@ async function createParentDnaFixture() {
   const buildDir = path.join(root, 'parent/dist/dev/mp-weixin');
   fs.mkdirSync(buildDir, { recursive: true });
   fs.writeFileSync(path.join(buildDir, 'app.js'), '// synthetic parent build fixture\n');
-  fs.writeFileSync(path.join(buildDir, 'design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'parent'), commit: 'synthetic-parent', createdAt: '2026-12-10T00:00:00.000Z' }, null, 2)}\n`);
+  fs.writeFileSync(path.join(buildDir, 'design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'parent'), commit: 'synthetic-parent', tree: 'synthetic-tree', dirty: false, sourceSha256: sourceFingerprint(root, 'parent'), createdAt: '2026-12-10T00:00:00.000Z', targets: {} }, null, 2)}\n`);
 
   const designRel = 'docs/design-previews/2026-11-13-parent-dna-opendesign';
   const entries = await buildEntries();
@@ -85,10 +85,10 @@ async function createParentEvidence(fixture, slug, stateKey = null) {
     uri: 'docs/design-evidence/gate-checkpoint.json',
     sha256: crypto.createHash('sha256').update(fs.readFileSync(checkpointFile)).digest('hex'),
   };
-  const current = {
-    ...fixtureModule.pageEvidenceFingerprints(entry.route),
-    designSha256: entry.designSha,
-  };
+  const targetId = stateKey || slug;
+  const unstamped = fixtureModule.pageEvidenceFingerprints(entry.route, { targetId, designSha256: entry.designSha, allowUnstamped: true });
+  stampBuildTarget(fixture.root, 'parent', targetId, unstamped);
+  const current = fixtureModule.pageEvidenceFingerprints(entry.route, { targetId, designSha256: entry.designSha });
   const target = createSyntheticTarget({
     artifactRoot: path.join(fixture.root, 'evidence'),
     target: {
@@ -561,6 +561,10 @@ test('32 accept uses an explicit real route and source that exist in pages.json 
     const pages = JSON.parse(fs.readFileSync(pagesFile, 'utf8'));
     pages.pages.push({ path: route, style: { navigationBarTitleText: '暂不可用' } });
     fs.writeFileSync(pagesFile, `${JSON.stringify(pages, null, 2)}\n`);
+    const buildManifestFile = path.join(fixture.root, 'parent/dist/dev/mp-weixin/design-build.json');
+    const buildManifest = JSON.parse(fs.readFileSync(buildManifestFile, 'utf8'));
+    buildManifest.sourceSha256 = sourceFingerprint(fixture.root, 'parent');
+    fs.writeFileSync(buildManifestFile, `${JSON.stringify(buildManifest, null, 2)}\n`);
     const lockPath = fixture.lockFile;
     const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
     lock.routeOverrides = { '32-unavailable': { route, source } };

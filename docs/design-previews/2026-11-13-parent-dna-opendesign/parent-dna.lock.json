@@ -528,7 +528,8 @@
       "status": "pending",
       "designSha": "1aa3aa8e5663a65e4dbcf58ca4be8796c38439618f9b5b848c35df8050a7c69b",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "",
+      "source": "parent/src/pages/notice/index.vue"
     },
     "08-leave-index:empty": {
       "key": "08-leave-index:empty",
@@ -540,7 +541,8 @@
       "status": "pending",
       "designSha": "9a851fa36ff0ceb8714a8630125e356384f9e55cde0f569baf2bb641b8ab6a83",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "",
+      "source": "parent/src/pages/leave/index.vue"
     },
     "09-leave-create:error": {
       "key": "09-leave-create:error",
@@ -552,7 +554,8 @@
       "status": "pending",
       "designSha": "5f56a5918517ecd84bf326ffc9e2a9d7ea7b039be11f1b0b092271ddb97df584",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "",
+      "source": "parent/src/pages/leave/create.vue"
     },
     "10-leave-detail:cancelled": {
       "key": "10-leave-detail:cancelled",
@@ -564,7 +567,8 @@
       "status": "pending",
       "designSha": "e3d84d2d2cf9022a2ec2a0a665c6aa38bb9948a8f010efeaa6cdf5272baba0ce",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "",
+      "source": "parent/src/pages/leave/detail.vue"
     },
     "11-growth:empty": {
       "key": "11-growth:empty",
@@ -576,7 +580,8 @@
       "status": "pending",
       "designSha": "8601f94314614975c01cf9870c2304a6ac1c674cedeaf25e67282f696035c466",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "",
+      "source": "parent/src/pages/growth/index.vue"
     },
     "15-album-index:empty": {
       "key": "15-album-index:empty",
@@ -588,7 +593,8 @@
       "status": "pending",
       "designSha": "5b1d245eebd98ae83b1d1e68dee86ae56a834b37fc3f2c89d9b0d1124f1b2195",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "",
+      "source": "parent/src/pages/album/index.vue"
     },
     "17-pickup:away": {
       "key": "17-pickup:away",
@@ -600,7 +606,8 @@
       "status": "pending",
       "designSha": "363eab13c217faed32723f643babbdc8f85d78f9c955afc7e0acd21046ef5c04",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "",
+      "source": "parent/src/pages/pickup/index.vue"
     },
     "17-pickup:done": {
       "key": "17-pickup:done",
@@ -612,7 +619,8 @@
       "status": "pending",
       "designSha": "363eab13c217faed32723f643babbdc8f85d78f9c955afc7e0acd21046ef5c04",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "",
+      "source": "parent/src/pages/pickup/index.vue"
     },
     "19-pickup-authorized:detail": {
       "key": "19-pickup-authorized:detail",
@@ -624,7 +632,8 @@
       "status": "pending",
       "designSha": "64fc2b7b327adc6588e96df5f3aebf590fbb02c420372aff9f23b3abcc1f7c8e",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "",
+      "source": "parent/src/pages/pickup/authorized.vue"
     },
     "19-pickup-authorized:empty": {
       "key": "19-pickup-authorized:empty",
@@ -636,7 +645,8 @@
       "status": "pending",
       "designSha": "64fc2b7b327adc6588e96df5f3aebf590fbb02c420372aff9f23b3abcc1f7c8e",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "",
+      "source": "parent/src/pages/pickup/authorized.vue"
     },
     "21-tasks:empty": {
       "key": "21-tasks:empty",
@@ -648,7 +658,8 @@
       "status": "pending",
       "designSha": "69fe6e757e350d0ee94b2d90865406f066df85ed48b16a63ca547fc29799e347",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "",
+      "source": "parent/src/pages/tasks/index.vue"
     },
     "30-messages:detail": {
       "key": "30-messages:detail",
@@ -660,7 +671,8 @@
       "status": "pending",
       "designSha": "a20baafee108120b75ed654a05e1454fe8583cc4353dec2e45a632c397a53e4f",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "",
+      "source": "parent/src/pages/messages/index.vue"
     },
     "30-messages:empty": {
       "key": "30-messages:empty",
@@ -672,7 +684,8 @@
       "status": "pending",
       "designSha": "a20baafee108120b75ed654a05e1454fe8583cc4353dec2e45a632c397a53e4f",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "",
+      "source": "parent/src/pages/messages/index.vue"
     }
   }
 }

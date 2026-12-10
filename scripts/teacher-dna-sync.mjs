@@ -20,6 +20,7 @@ import {
   semanticPolicyFingerprint,
   sha256File,
   sha256Text,
+  validateBuildTarget,
   validateGateCheckpoint,
   validateManifestHeader,
   validateTargetEvidence,
@@ -30,6 +31,7 @@ import inventory from '../docs/design-previews/2026-11-19-teacher-dna-validation
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const designRoot = path.join(repoRoot, 'docs/design-previews/2026-11-19-teacher-dna-validation');
 const inventoryFile = path.join(designRoot, '_shared/production-inventory.mjs');
+const contractFile = path.join(designRoot, '_shared/production-inventory.contract.json');
 const lockFile = path.join(designRoot, 'teacher-dna.lock.json');
 const checkpointFile = path.join(repoRoot, 'docs/design-evidence/gate-checkpoint.json');
 const SHARED_DESIGN_FILES = ['_shared/fonts.css', '_shared/teacher-dna.css', '_shared/teacher-dna.js'];
@@ -100,8 +102,29 @@ export function validateInventoryShape(value = inventory) {
   return errors;
 }
 
+export function validateInventoryEntries(value, contract) {
+  const errors = [];
+  if (!contract || contract.schemaVersion !== 1) return ['production inventory contract schemaVersion 不支持'];
+  if (JSON.stringify(value.expected) !== JSON.stringify(contract.expected)) errors.push('production inventory expected 与批准契约不匹配');
+  for (const field of ['v1Faces', 'baselineFaces']) {
+    const actual = [...(value[field] || [])].sort((a, b) => String(a.face).localeCompare(String(b.face)));
+    const approved = [...(contract[field] || [])].sort((a, b) => String(a.face).localeCompare(String(b.face)));
+    if (JSON.stringify(actual) !== JSON.stringify(approved)) errors.push(`production inventory ${field} 身份/route/source/tier/design-face 集合与批准契约不匹配`);
+  }
+  const actualNoDna = [...(value.noDnaRoutes || [])].sort();
+  const approvedNoDna = [...(contract.noDnaRoutes || [])].sort();
+  if (JSON.stringify(actualNoDna) !== JSON.stringify(approvedNoDna)) errors.push('production inventory noDnaRoutes 身份/route/source/tier/design-face 集合与批准契约不匹配');
+  return errors;
+}
+
+export function validateInventoryContract(value = inventory, contract = readJson(contractFile), inventorySha256 = sha256File(inventoryFile)) {
+  const errors = validateInventoryEntries(value, contract);
+  if (inventorySha256 !== contract.inventorySha256) errors.push('production inventory 文件 hash 与批准契约不匹配');
+  return errors;
+}
+
 export function loadInventory() {
-  const errors = validateInventoryShape(inventory);
+  const errors = [...validateInventoryShape(inventory), ...validateInventoryContract()];
   if (errors.length) fail(`生产 inventory 无效: ${errors.join('；')}`);
   return inventory;
 }
@@ -125,21 +148,30 @@ function supportFingerprint() {
   ]);
 }
 
-export function faceEvidenceFingerprints(route) {
+export function faceEvidenceFingerprints(route, { targetId, designSha256, allowUnstamped = false } = {}) {
+  if (!targetId) throw new Error('faceEvidenceFingerprints 必须提供 targetId');
   const source = sourceFor(route);
   const absolute = path.join(repoRoot, source);
   const build = buildEvidence(repoRoot, 'teacher');
-  return {
+  const current = {
     codeSha256: fs.existsSync(absolute) ? sha256File(absolute) : null,
     depsSha: fs.existsSync(absolute) ? depsSha({ surface: 'teacher', path: source }) : null,
+    designSha256,
     supportSha256: supportFingerprint(),
     sharedSha256: sharedFingerprint(repoRoot, 'teacher'),
     tokenSha256: tokenFingerprint(repoRoot, 'teacher'),
+  };
+  if (!allowUnstamped) validateBuildTarget(build, targetId, current);
+  return {
+    ...current,
     policySha256: semanticPolicyFingerprint(repoRoot, 'teacher'),
     surface: 'teacher',
     sourceChangedAt: latestGitTimestamp(repoRoot, [absolute]),
     buildSha256: build.sha256,
     buildCommit: build.commit,
+    buildTree: build.tree,
+    buildDirty: build.dirty,
+    buildSourceSha256: build.sourceSha256,
     buildCreatedAt: build.createdAt,
     commit: build.commit,
   };
@@ -211,11 +243,12 @@ function commandSync(entries) {
   for (const [face, current] of Object.entries(entries.v1)) {
     const saved = previous?.v1?.[face];
     const reopened = saved && (saved.designSha256 !== current.designSha256 || baseChanged) && saved.status === 'accepted';
+    const metadata = { face: current.face, route: current.route, source: current.source, designDir: current.designDir, tier: current.tier, designSha256: current.designSha256 };
     v1[face] = saved ? {
       ...saved,
-      ...current,
+      ...metadata,
       status: reopened ? 'pending' : saved.status,
-      ...(reopened ? { codeSha256: null, depsSha: null, reviewedAt: null, reason: '设计源变化，需重新验收' } : {}),
+      ...(reopened ? { codeSha256: null, depsSha: null, supportSha256: null, sharedSha256: null, tokenSha256: null, reviewedAt: null, reason: '设计源或共享底座变化，需重新验收' } : {}),
     } : current;
     if (reopened) delete v1[face].evidence;
   }
@@ -223,11 +256,12 @@ function commandSync(entries) {
   for (const [face, current] of Object.entries(entries.baseline)) {
     const saved = previous?.baseline?.[face];
     const reopened = saved && (saved.designSha256 !== current.designSha256 || baseChanged) && saved.status === 'functional-pass';
+    const metadata = { face: current.face, route: current.route, source: current.source, designDir: current.designDir, tier: current.tier, designSha256: current.designSha256 };
     baseline[face] = saved ? {
       ...saved,
-      ...current,
+      ...metadata,
       status: reopened ? 'functional-pending' : saved.status,
-      ...(reopened ? { reviewedAt: null, reason: '设计源变化，需重新功能验收' } : {}),
+      ...(reopened ? { codeSha256: null, depsSha: null, supportSha256: null, sharedSha256: null, tokenSha256: null, reviewedAt: null, reason: '设计源或共享底座变化，需重新功能验收' } : {}),
     } : current;
     if (reopened) delete baseline[face].evidence;
   }
@@ -273,9 +307,13 @@ function commandCheck(entries) {
     if (saved.status === 'accepted') {
       if (!saved.codeSha256 || !saved.depsSha) errors.push(`${face}: accepted 缺少 code/deps 指纹`);
       if (!saved.reviewedAt || !saved.reason || !saved.evidence) errors.push(`${face}: accepted 缺少复核或 evidence`);
-      const current = faceEvidenceFingerprints(saved.route);
-      if (saved.codeSha256 !== current.codeSha256) errors.push(`${face}: 页面源码变了`);
-      if (saved.depsSha !== current.depsSha) errors.push(`${face}: 页面依赖变了`);
+      try {
+        const current = faceEvidenceFingerprints(saved.route, { targetId: face, designSha256: saved.designSha256 });
+        if (saved.codeSha256 !== current.codeSha256) errors.push(`${face}: 页面源码变了`);
+        if (saved.depsSha !== current.depsSha) errors.push(`${face}: 页面依赖变了`);
+      } catch (error) {
+        errors.push(`${face}: ${error.message}`);
+      }
     }
   }
   for (const [face, current] of Object.entries(entries.baseline)) {
@@ -311,14 +349,14 @@ function loadAcceptanceEvidence(target, current, evidenceFile, evidenceRoot) {
   }
   const checkpointErrors = validateGateCheckpoint(checkpoint);
   if (checkpointErrors.length) fail(`Gate checkpoint 无效:\n- ${checkpointErrors.join('\n- ')}`);
-  const headerErrors = validateManifestHeader(manifest, checkpointRef());
+  const headerErrors = validateManifestHeader(manifest, checkpointRef(), { now: new Date().toISOString() });
   if (headerErrors.length) fail(`evidence manifest 无效:\n- ${headerErrors.join('\n- ')}`);
   const matches = (manifest.targets || []).filter((item) => item.targetType === target.targetType && item.targetId === target.targetId);
   if (matches.length !== 1) fail(`evidence manifest 必须恰好包含一个目标 ${target.targetType}:${target.targetId}`);
   const errors = validateTargetEvidence(matches[0], { expected: target, current, checkpoint: checkpointRef(), evidenceRoot: root });
   errors.push(...verifyEvidenceFiles(matches[0], root));
   if (errors.length) fail(`evidence 校验失败:\n- ${errors.join('\n- ')}`);
-  return { manifest: rel(path.resolve(repoRoot, evidenceFile)), sha256: sha256File(path.resolve(repoRoot, evidenceFile)), targetType: target.targetType, targetId: target.targetId };
+  return { manifest: rel(path.resolve(repoRoot, evidenceFile)), sha256: sha256File(path.resolve(repoRoot, evidenceFile)), targetType: target.targetType, targetId: target.targetId, surface: target.surface, tier: target.tier, route: target.route, source: target.source, query: target.query };
 }
 
 function commandAccept(entries, options) {
@@ -337,9 +375,9 @@ function commandAccept(entries, options) {
     if (!entry) fail(`未知或不可 accept 的老师设计面: ${target}（NO_DNA 不计 DNA）`);
     if (v1 && functional) fail(`${target}: v1 DNA accept 不能使用 --functional`);
     if (baseline && !functional) fail(`${target}: baseline 只能使用 --functional，不得 accepted/ALIGNED`);
+    if (!evidenceFile) fail('accept 需要 --evidence "<evidence manifest>"');
     const current = {
-      ...faceEvidenceFingerprints(entry.route),
-      designSha256: entry.designSha256,
+      ...faceEvidenceFingerprints(entry.route, { targetId: entry.face, designSha256: entry.designSha256 }),
       designChangedAt: latestGitTimestamp(repoRoot, [path.join(designRoot, entry.designDir), ...SHARED_DESIGN_FILES.map((file) => path.join(designRoot, file))]),
     };
     const evidenceRef = loadAcceptanceEvidence({
@@ -392,4 +430,4 @@ async function main() {
 const invokedDirectly = process.argv[1] && path.resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase();
 if (invokedDirectly) main().catch((error) => fail(error.message, 2));
 
-export { inventory, inventoryFile, lockFile, checkpointFile, designSha, supportFingerprint };
+export { inventory, inventoryFile, contractFile, lockFile, checkpointFile, designSha, supportFingerprint };

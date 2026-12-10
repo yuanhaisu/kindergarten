@@ -98,6 +98,33 @@ export function buildFingerprint(repoRoot, surface) {
   return hashFiles(root, files);
 }
 
+function gitState(repoRoot) {
+  try {
+    const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    const tree = execFileSync('git', ['rev-parse', 'HEAD^{tree}'], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    const dirty = execFileSync('git', ['status', '--porcelain'], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim() !== '';
+    return { commit, tree, dirty };
+  } catch {
+    return null;
+  }
+}
+
+export function sourceFingerprint(repoRoot, surface) {
+  const srcRoot = path.join(repoRoot, surface, 'src');
+  const sharedRoot = path.join(repoRoot, 'shared-ui');
+  if (!fs.existsSync(srcRoot) || !fs.statSync(srcRoot).isDirectory()) throw new Error(`源码目录缺失: ${surface}/src`);
+  if (!fs.existsSync(sharedRoot) || !fs.statSync(sharedRoot).isDirectory()) throw new Error('共享源码目录缺失: shared-ui');
+  const files = [
+    ...walkFiles(srcRoot),
+    ...walkFiles(sharedRoot),
+    path.join(repoRoot, 'shared-design-tokens/tokens.json'),
+    path.join(repoRoot, 'shared-design-tokens/build/css/themes.css'),
+    path.join(repoRoot, `shared-design-tokens/build/css/tokens-${surface}.css`),
+    path.join(repoRoot, `shared-design-tokens/build/scss/tokens-${surface}.scss`),
+  ];
+  return hashFiles(repoRoot, files);
+}
+
 export function buildEvidence(repoRoot, surface) {
   const root = buildRoot(repoRoot, surface);
   const sha256 = buildFingerprint(repoRoot, surface);
@@ -106,10 +133,43 @@ export function buildEvidence(repoRoot, surface) {
   const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
   if (manifest.sha256 !== sha256) throw new Error(`构建证据 manifest hash 不匹配: ${surface}`);
   if (typeof manifest.commit !== 'string' || !manifest.commit.trim()) throw new Error(`构建证据 manifest commit 无效: ${surface}`);
+  if (typeof manifest.tree !== 'string' || !manifest.tree.trim()) throw new Error(`构建证据 manifest tree 无效: ${surface}`);
+  if (typeof manifest.dirty !== 'boolean') throw new Error(`构建证据 manifest dirty 无效: ${surface}`);
+  if (!isHash(manifest.sourceSha256)) throw new Error(`构建证据 manifest sourceSha256 无效: ${surface}`);
+  if (!isObject(manifest.targets)) throw new Error(`构建证据 manifest targets 无效: ${surface}`);
   const buildCreated = parseTime(manifest.createdAt);
   if (buildCreated === null) throw new Error(`构建证据 manifest createdAt 无效: ${surface}`);
-  return { sha256, commit: manifest.commit, createdAt: manifest.createdAt };
+  const currentGit = gitState(repoRoot);
+  if (currentGit && (manifest.commit !== currentGit.commit || manifest.tree !== currentGit.tree || manifest.dirty !== currentGit.dirty)) {
+    throw new Error(`构建证据与当前 HEAD/tree/dirty 状态不匹配: ${surface}`);
+  }
+  if (manifest.sourceSha256 !== sourceFingerprint(repoRoot, surface)) throw new Error(`构建证据与当前 source/shared/token 内容不匹配: ${surface}`);
+  return { ...manifest, sha256 };
 }
+
+export function stampBuildTarget(repoRoot, surface, targetId, fingerprints) {
+  const file = path.join(buildRoot(repoRoot, surface), 'design-build.json');
+  const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+  manifest.targets = manifest.targets || {};
+  manifest.targets[targetId] = {
+    codeSha256: fingerprints.codeSha256,
+    depsSha: fingerprints.depsSha,
+    designSha256: fingerprints.designSha256,
+    supportSha256: fingerprints.supportSha256,
+    sharedSha256: fingerprints.sharedSha256,
+    tokenSha256: fingerprints.tokenSha256,
+  };
+  fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
+}
+
+export function validateBuildTarget(build, targetId, current) {
+  const stamped = build.targets?.[targetId];
+  if (!stamped) throw new Error(`构建证据缺少 target 指纹: ${targetId}`);
+  for (const field of ['codeSha256', 'depsSha', 'designSha256', 'supportSha256', 'sharedSha256', 'tokenSha256']) {
+    if (stamped[field] !== current[field]) throw new Error(`构建证据 target ${field} 与当前值不匹配: ${targetId}`);
+  }
+}
+
 
 export function semanticPolicyFingerprint(repoRoot, surface) {
   const file = path.join(repoRoot, `docs/design-evidence/semantic-policy${surface === 'teacher' ? '-teacher' : ''}.json`);
@@ -125,7 +185,13 @@ export function latestGitTimestamp(repoRoot, files) {
   const relative = existing.map((file) => path.relative(repoRoot, file).split(path.sep).join('/'));
   try {
     const value = execFileSync('git', ['log', '-1', '--format=%cI', '--', ...relative], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-    return parseTime(value) === null ? null : value;
+    const gitTime = parseTime(value);
+    const status = execFileSync('git', ['status', '--porcelain', '--', ...relative], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    if (status) {
+      const latest = Math.max(...existing.map((file) => fs.statSync(file).mtimeMs));
+      return new Date(Math.max(gitTime || 0, latest)).toISOString();
+    }
+    return gitTime === null ? null : value;
   } catch {
     return null;
   }
@@ -204,6 +270,9 @@ export function validateTargetEvidence(target, context = {}) {
     errors.push('build 必须是对象');
   } else {
     requireString(target.build.commit, 'build.commit', errors);
+    requireString(target.build.tree, 'build.tree', errors);
+    requireHash(target.build.sourceSha256, 'build.sourceSha256', errors);
+    if (typeof target.build.dirty !== 'boolean') errors.push('build.dirty 必须是 boolean');
     requireHash(target.build.sha256, 'build.sha256', errors);
     timeErrors(target.build.createdAt, 'build.createdAt', errors);
   }
@@ -285,12 +354,25 @@ export function validateTargetEvidence(target, context = {}) {
     if (generated > now + 5 * 60 * 1000) errors.push('generatedAt 不得晚于当前时间');
     const maxAgeDays = Number.isFinite(context.maxAgeDays) ? context.maxAgeDays : DEFAULT_MAX_AGE_DAYS;
     if (generated < now - maxAgeDays * 24 * 60 * 60 * 1000) errors.push('evidence 已陈旧过期');
+    const componentTimes = [
+      ['build.createdAt', target.build?.createdAt],
+      ...(Array.isArray(target.screenshots) ? target.screenshots : []).map((shot, index) => [`screenshots[${index}].capturedAt`, shot.capturedAt]),
+      ['reviewer.reviewedAt', target.reviewer?.reviewedAt],
+      ['mcpVision.generatedAt', target.mcpVision?.generatedAt],
+      ['semanticGate.measuredAt', target.semanticGate?.measuredAt],
+    ];
+    for (const [label, value] of componentTimes) {
+      const time = parseTime(value);
+      if (time !== null && time < now - maxAgeDays * 24 * 60 * 60 * 1000) errors.push(`${label} 已陈旧过期`);
+    }
     const buildCreated = parseTime(target.build?.createdAt);
     if (buildCreated !== null && generated < buildCreated) errors.push('evidence 不得早于其绑定 build');
+    let latestScreenshot = null;
     for (const [index, shot] of (Array.isArray(target.screenshots) ? target.screenshots : []).entries()) {
       const captured = parseTime(shot.capturedAt);
       if (buildCreated !== null && captured !== null && captured < buildCreated) errors.push(`screenshots[${index}] 早于 build`);
       if (generated !== null && captured !== null && generated < captured) errors.push(`screenshots[${index}] 晚于 evidence`);
+      if (captured !== null) latestScreenshot = latestScreenshot === null ? captured : Math.max(latestScreenshot, captured);
     }
     for (const [label, value] of [
       ['reviewer', target.reviewer?.reviewedAt],
@@ -299,6 +381,7 @@ export function validateTargetEvidence(target, context = {}) {
     ]) {
       const measured = parseTime(value);
       if (generated !== null && measured !== null && generated < measured) errors.push(`${label} 晚于 evidence`);
+      if (latestScreenshot !== null && measured !== null && measured < latestScreenshot) errors.push(`${label} 早于其绑定截图`);
     }
   }
 
@@ -309,6 +392,9 @@ export function validateTargetEvidence(target, context = {}) {
     }
     compareCurrent(target.build?.sha256, context.current.buildSha256, 'build.sha256', errors);
     compareCurrent(target.build?.commit, context.current.buildCommit, 'build.commit', errors);
+    compareCurrent(target.build?.tree, context.current.buildTree, 'build.tree', errors);
+    compareCurrent(target.build?.dirty, context.current.buildDirty, 'build.dirty', errors);
+    compareCurrent(target.build?.sourceSha256, context.current.buildSourceSha256, 'build.sourceSha256', errors);
     compareCurrent(target.build?.createdAt, context.current.buildCreatedAt, 'build.createdAt', errors);
     compareCurrent(target.semanticGate?.policySha256, context.current.policySha256, 'semanticGate.policySha256', errors);
   }
@@ -339,11 +425,17 @@ export function validateTargetEvidence(target, context = {}) {
   return errors;
 }
 
-export function validateManifestHeader(manifest, checkpoint) {
+export function validateManifestHeader(manifest, checkpoint, context = {}) {
   const errors = [];
   if (!isObject(manifest)) return ['evidence manifest 必须是对象'];
   if (manifest.schemaVersion !== EVIDENCE_SCHEMA_VERSION) errors.push(`不支持的 evidence schemaVersion: ${manifest.schemaVersion}`);
-  timeErrors(manifest.generatedAt, 'manifest.generatedAt', errors);
+  const generated = timeErrors(manifest.generatedAt, 'manifest.generatedAt', errors);
+  const now = parseTime(context.now || new Date().toISOString());
+  if (generated !== null && now !== null) {
+    const maxAgeDays = Number.isFinite(context.maxAgeDays) ? context.maxAgeDays : DEFAULT_MAX_AGE_DAYS;
+    if (generated > now + 5 * 60 * 1000) errors.push('manifest.generatedAt 不得晚于当前时间');
+    if (generated < now - maxAgeDays * 24 * 60 * 60 * 1000) errors.push('manifest.generatedAt 已陈旧过期');
+  }
   if (!isObject(manifest.checkpoint)) errors.push('manifest.checkpoint 必须是对象');
   else {
     requireString(manifest.checkpoint.uri, 'manifest.checkpoint.uri', errors);
@@ -357,7 +449,7 @@ export function validateManifestHeader(manifest, checkpoint) {
 
 export function validateEvidenceManifest(manifest, context = {}) {
   if (!isObject(manifest)) return ['evidence manifest 必须是对象'];
-  const errors = validateManifestHeader(manifest, context.checkpoint);
+  const errors = validateManifestHeader(manifest, context.checkpoint, context);
   if (!Array.isArray(manifest.targets) || manifest.targets.length === 0) errors.push('manifest.targets 至少需要一项');
   else {
     const seen = new Set();
@@ -428,7 +520,7 @@ function pngDimensions(file) {
   }
 }
 
-function verifyJsonVerdict(file, label, errors) {
+function verifyJsonVerdict(file, label, expected, errors) {
   if (!file) return;
   try {
     const value = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -436,6 +528,20 @@ function verifyJsonVerdict(file, label, errors) {
     if (label === 'reviewer') {
       if (!Array.isArray(value.findings)) errors.push('reviewer 文件缺少 findings 数组');
       else if (value.findings.some((finding) => ['P0', 'P1'].includes(String(finding?.severity || '').toUpperCase()))) errors.push('reviewer 文件包含 P0/P1 finding');
+      if (value.consoleErrors !== 0) errors.push('reviewer 文件 consoleErrors 必须为 0');
+      if (value.overflow !== false) errors.push('reviewer 文件 overflow 必须为 false');
+      if (value.reviewedAt !== expected?.reviewedAt) errors.push('reviewer 文件 reviewedAt 与 manifest 不匹配');
+    }
+    if (label === 'mcpVision') {
+      if (value.screenshotSha256 !== expected?.screenshotSha256) errors.push('mcpVision 文件 screenshotSha256 与 manifest/截图不匹配');
+      if (value.generatedAt !== expected?.generatedAt) errors.push('mcpVision 文件 generatedAt 与 manifest 不匹配');
+    }
+    if (label === 'semanticGate') {
+      if (value.ok !== true) errors.push('semanticGate 文件真实结论 ok 必须为 true');
+      if (!Array.isArray(value.findings)) errors.push('semanticGate 文件缺少 findings 数组');
+      else if (value.findings.some((finding) => ['BLOCKING', 'P0', 'P1'].includes(String(finding?.severity || '').toUpperCase()))) errors.push('semanticGate 文件包含 blocking/P0/P1 finding');
+      if (value.policySha256 !== expected?.policySha256) errors.push('semanticGate 文件 policySha256 与 manifest 不匹配');
+      if (value.measuredAt !== expected?.measuredAt) errors.push('semanticGate 文件 measuredAt 与 manifest 不匹配');
     }
   } catch (error) {
     errors.push(`${label} 文件不是有效 JSON: ${error.message}`);
@@ -456,9 +562,9 @@ export function verifyEvidenceFiles(target, evidenceRoot) {
   const reviewerFile = verifyFile(evidenceRoot, target.reviewer?.uri, target.reviewer?.sha256, 'reviewer', errors);
   const visionFile = verifyFile(evidenceRoot, target.mcpVision?.uri, target.mcpVision?.sha256, 'mcpVision', errors);
   const semanticFile = verifyFile(evidenceRoot, target.semanticGate?.uri, target.semanticGate?.sha256, 'semanticGate', errors);
-  verifyJsonVerdict(reviewerFile, 'reviewer', errors);
-  verifyJsonVerdict(visionFile, 'mcpVision', errors);
-  verifyJsonVerdict(semanticFile, 'semanticGate', errors);
+  verifyJsonVerdict(reviewerFile, 'reviewer', target.reviewer, errors);
+  verifyJsonVerdict(visionFile, 'mcpVision', target.mcpVision, errors);
+  verifyJsonVerdict(semanticFile, 'semanticGate', target.semanticGate, errors);
   for (const [index, interaction] of (Array.isArray(target.interactions) ? target.interactions : []).entries()) {
     verifyFile(evidenceRoot, interaction.evidenceUri, interaction.sha256, `interactions[${index}]`, errors);
   }
@@ -475,6 +581,10 @@ export function validateGateCheckpoint(checkpoint, context = {}) {
   else {
     requireString(checkpoint.decisionSnapshot.uri, 'decisionSnapshot.uri', errors);
     requireHash(checkpoint.decisionSnapshot.sha256, 'decisionSnapshot.sha256', errors);
+    requireString(checkpoint.decisionSnapshot.content, 'decisionSnapshot.content', errors);
+    if (typeof checkpoint.decisionSnapshot.content === 'string' && sha256Buffer(Buffer.from(checkpoint.decisionSnapshot.content)) !== checkpoint.decisionSnapshot.sha256) {
+      errors.push('decisionSnapshot 内容 hash 不匹配');
+    }
   }
   if (!Array.isArray(checkpoint.gates) || checkpoint.gates.length !== 12) errors.push('checkpoint 必须包含 H01–H12 共 12 项');
   else {

@@ -21,6 +21,7 @@ import {
   sha256File as evidenceSha256File,
   validateGateCheckpoint,
   validateManifestHeader,
+  validateBuildTarget,
   validateTargetEvidence,
   verifyEvidenceFiles,
 } from './design-evidence.mjs';
@@ -225,21 +226,56 @@ function pageFingerprint(route) {
   };
 }
 
-function pageEvidenceFingerprints(route) {
+function pageEvidenceFingerprints(route, { targetId, designSha256, allowUnstamped = false } = {}) {
+  if (!targetId) throw new Error('pageEvidenceFingerprints 必须提供 targetId');
   const fingerprint = pageFingerprint(route);
   const source = `parent/src/${route}.vue`;
   const build = buildEvidence(repoRoot, 'parent');
-  return {
+  const current = {
     codeSha256: fingerprint.sha256,
     depsSha: fingerprint.depsSha,
+    designSha256,
     supportSha256: supportFingerprint().sha256,
     sharedSha256: sharedFingerprint(repoRoot, 'parent'),
     tokenSha256: tokenFingerprint(repoRoot, 'parent'),
+  };
+  if (!allowUnstamped) validateBuildTarget(build, targetId, current);
+  return {
+    ...current,
     policySha256: semanticPolicyFingerprint(repoRoot, 'parent'),
     surface: 'parent',
     sourceChangedAt: latestGitTimestamp(repoRoot, [path.join(repoRoot, source)]),
     buildSha256: build.sha256,
     buildCommit: build.commit,
+    buildTree: build.tree,
+    buildDirty: build.dirty,
+    buildSourceSha256: build.sourceSha256,
+    buildCreatedAt: build.createdAt,
+    commit: build.commit,
+  };
+}
+
+function guardEvidenceFingerprints({ targetId, source, designSha256 }) {
+  const build = buildEvidence(repoRoot, 'parent');
+  const current = {
+    codeSha256: sha256File(path.join(repoRoot, source)),
+    depsSha: depsSha({ surface: 'parent', path: source }),
+    designSha256,
+    supportSha256: supportFingerprint().sha256,
+    sharedSha256: sharedFingerprint(repoRoot, 'parent'),
+    tokenSha256: tokenFingerprint(repoRoot, 'parent'),
+  };
+  validateBuildTarget(build, targetId, current);
+  return {
+    ...current,
+    policySha256: semanticPolicyFingerprint(repoRoot, 'parent'),
+    surface: 'parent',
+    sourceChangedAt: latestGitTimestamp(repoRoot, [path.join(repoRoot, source)]),
+    buildSha256: build.sha256,
+    buildCommit: build.commit,
+    buildTree: build.tree,
+    buildDirty: build.dirty,
+    buildSourceSha256: build.sourceSha256,
     buildCreatedAt: build.createdAt,
     commit: build.commit,
   };
@@ -266,7 +302,7 @@ function loadAcceptanceEvidence(target, current) {
   const checkpointErrors = validateGateCheckpoint(checkpoint);
   if (checkpointErrors.length) fail(`Gate checkpoint 无效:\n- ${checkpointErrors.join('\n- ')}`);
   const ref = checkpointRef();
-  const headerErrors = validateManifestHeader(manifest, ref);
+  const headerErrors = validateManifestHeader(manifest, ref, { now: new Date().toISOString() });
   if (headerErrors.length) fail(`evidence manifest 无效:\n- ${headerErrors.join('\n- ')}`);
   const matches = (manifest.targets || []).filter((item) => item.targetType === target.targetType && item.targetId === target.targetId);
   if (matches.length !== 1) fail(`evidence manifest 必须恰好包含一个目标 ${target.targetType}:${target.targetId}`);
@@ -283,6 +319,11 @@ function loadAcceptanceEvidence(target, current) {
     sha256: evidenceSha256File(path.resolve(repoRoot, evidenceFile)),
     targetType: target.targetType,
     targetId: target.targetId,
+    surface: target.surface,
+    tier: target.tier,
+    route: target.route,
+    source: target.source,
+    query: target.query,
   };
 }
 
@@ -398,6 +439,7 @@ async function buildEntries() {
       slug: item.slug,
       state: item.state,
       route: page.route,
+      source: page.source,
       query,
       file: item.file,
       status: 'pending',
@@ -469,6 +511,7 @@ function commandSync(entries) {
           slug: current.slug,
           state: current.state,
           route: current.route,
+          source: current.source,
           query: current.query,
           file: current.file,
           designSha: current.designSha,
@@ -581,7 +624,7 @@ function commandCheck(entries) {
     const saved = lock.states?.[key];
     if (!saved) continue;
     if (saved.designSha !== current.designSha) errors.push(`${key}: B 设计源变了`);
-    if (saved.route !== current.route || saved.query !== current.query || saved.file !== current.file) {
+    if (saved.route !== current.route || saved.source !== current.source || saved.query !== current.query || saved.file !== current.file) {
       errors.push(`${key}: 状态映射变了`);
     }
     if (!ALLOWED_STATE_STATUSES.has(saved.status)) errors.push(`${key}: 非法状态 ${saved.status}`);
@@ -679,9 +722,9 @@ function commandAccept(entries) {
         lock.routeOverrides[pageEntry.slug] = { route: routeOverride, source: sourceOverride };
       }
       if (!acceptEntry.route || !acceptEntry.source) fail(`${pageEntry.slug}: accepted 页面必须有真实 route/source`);
+      if (!evidenceFile) fail('accept 需要 --evidence "<evidence manifest>"');
       const current = {
-        ...pageEvidenceFingerprints(acceptEntry.route),
-        designSha256: acceptEntry.designSha,
+        ...pageEvidenceFingerprints(acceptEntry.route, { targetId: acceptEntry.slug, designSha256: acceptEntry.designSha }),
         designChangedAt: latestGitTimestamp(repoRoot, [path.join(chosenRoot, acceptEntry.slug), ...B_SHARED_FILES]),
       };
       const evidenceRef = loadAcceptanceEvidence({
@@ -712,9 +755,9 @@ function commandAccept(entries) {
     const stateEntry = Object.values(entries.states).find((state) => state.key === target);
     if (stateEntry) {
       const source = `parent/src/${stateEntry.route}.vue`;
+      if (!evidenceFile) fail('accept 需要 --evidence "<evidence manifest>"');
       const current = {
-        ...pageEvidenceFingerprints(stateEntry.route),
-        designSha256: stateEntry.designSha,
+        ...pageEvidenceFingerprints(stateEntry.route, { targetId: stateEntry.key, designSha256: stateEntry.designSha }),
         designChangedAt: latestGitTimestamp(repoRoot, [path.join(chosenRoot, stateEntry.slug), ...B_SHARED_FILES]),
       };
       const evidenceRef = loadAcceptanceEvidence({
@@ -782,5 +825,6 @@ export {
   supportFingerprint,
   pageFingerprint,
   pageEvidenceFingerprints,
+  guardEvidenceFingerprints,
   stalePageReasons,
 };

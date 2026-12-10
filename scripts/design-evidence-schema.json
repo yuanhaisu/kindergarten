@@ -53,9 +53,12 @@
         "build": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["commit", "sha256", "createdAt"],
+          "required": ["commit", "tree", "dirty", "sourceSha256", "sha256", "createdAt"],
           "properties": {
             "commit": { "type": "string", "minLength": 1 },
+            "tree": { "type": "string", "minLength": 1 },
+            "dirty": { "type": "boolean" },
+            "sourceSha256": { "$ref": "#/$defs/hash" },
             "sha256": { "$ref": "#/$defs/hash" },
             "createdAt": { "type": "string", "format": "date-time" }
           }

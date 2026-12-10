@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import {
   buildFingerprint,
+  buildEvidence,
   directoryFingerprint,
   sharedFingerprint,
   tokenFingerprint,
@@ -61,9 +62,9 @@ function pngBuffer(width = 390, height = 844) {
 function createEvidenceFixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'design-evidence-'));
   const screenshot = pngBuffer();
-  const review = Buffer.from('{"verdict":"PASS","findings":[]}\n');
-  const vision = Buffer.from('{"verdict":"PASS"}\n');
-  const semantic = Buffer.from('{"verdict":"PASS"}\n');
+  const review = Buffer.from('{"verdict":"PASS","findings":[],"consoleErrors":0,"overflow":false,"reviewedAt":"2026-12-10T11:30:00.000Z"}\n');
+  const vision = Buffer.from(`{"verdict":"PASS","screenshotSha256":"${sha256(screenshot)}","generatedAt":"2026-12-10T11:40:00.000Z"}\n`);
+  const semantic = Buffer.from(`{"verdict":"PASS","ok":true,"findings":[],"policySha256":"${HASH}","measuredAt":"2026-12-10T11:50:00.000Z"}\n`);
   const interaction = Buffer.from('{"ok":true}\n');
   for (const [name, content] of Object.entries({ 'shot.png': screenshot, 'review.json': review, 'vision.json': vision, 'semantic.json': semantic, 'interaction.json': interaction })) {
     fs.writeFileSync(path.join(root, name), content);
@@ -83,7 +84,7 @@ function createEvidenceFixture() {
     supportSha256: HASH,
     sharedSha256: HASH,
     tokenSha256: HASH,
-    build: { commit: 'fixture', sha256: HASH, createdAt: '2026-12-10T10:00:00.000Z' },
+    build: { commit: 'fixture', tree: 'fixture-tree', dirty: false, sourceSha256: HASH, sha256: HASH, createdAt: '2026-12-10T10:00:00.000Z' },
     screenshots: [{ state: 'default', uri: 'shot.png', sha256: sha256(screenshot), width: 390, height: 844, capturedAt: '2026-12-10T11:00:00.000Z' }],
     reviewer: { verdict: 'PASS', uri: 'review.json', sha256: sha256(review), findings: [], consoleErrors: 0, overflow: false, reviewedAt: '2026-12-10T11:30:00.000Z' },
     mcpVision: { uri: 'vision.json', sha256: sha256(vision), model: 'fixture-vision', verdict: 'PASS', generatedAt: '2026-12-10T11:40:00.000Z', screenshotSha256: sha256(screenshot) },
@@ -109,6 +110,10 @@ function createEvidenceFixture() {
       sharedSha256: HASH,
       tokenSha256: HASH,
       buildSha256: HASH,
+      buildCommit: 'fixture',
+      buildTree: 'fixture-tree',
+      buildDirty: false,
+      buildSourceSha256: HASH,
       buildCreatedAt: '2026-12-10T10:00:00.000Z',
       surface: 'parent',
       policySha256: HASH,
@@ -166,6 +171,25 @@ test('evidence timestamps cannot be refreshed independently of the current build
     const oldBuild = structuredClone(fixture.target);
     oldBuild.build.createdAt = '2026-12-10T09:00:00.000Z';
     assert.ok(validateTargetEvidence(oldBuild, context).some((error) => /build.*当前|buildCreatedAt|不匹配/.test(error)));
+  } finally {
+    fs.rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test('every bound evidence component expires after maxAge even when generatedAt is today', () => {
+  const fixture = createEvidenceFixture();
+  try {
+    const old = structuredClone(fixture.target);
+    const oldTime = '2026-10-12T12:00:00.000Z';
+    old.build.createdAt = oldTime;
+    old.screenshots[0].capturedAt = oldTime;
+    old.reviewer.reviewedAt = oldTime;
+    old.mcpVision.generatedAt = oldTime;
+    old.semanticGate.measuredAt = oldTime;
+    const errors = validateTargetEvidence(old, { now: NOW, maxAgeDays: 30 });
+    for (const label of ['build.createdAt', 'screenshots[0].capturedAt', 'reviewer.reviewedAt', 'mcpVision.generatedAt', 'semanticGate.measuredAt']) {
+      assert.ok(errors.some((error) => error.includes(label) && /陈旧|过期/.test(error)), `${label}: ${JSON.stringify(errors)}`);
+    }
   } finally {
     fs.rmSync(fixture.root, { recursive: true, force: true });
   }
@@ -270,6 +294,26 @@ test('required evidence bases fail closed when files or directories are missing 
   }
 });
 
+test('build evidence rejects an old dist manifest after source content changes', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'design-build-binding-'));
+  try {
+    for (const dir of ['parent/src/pages', 'shared-ui', 'shared-design-tokens/build/css', 'shared-design-tokens/build/scss', 'parent/dist/dev/mp-weixin']) {
+      fs.mkdirSync(path.join(root, dir), { recursive: true });
+    }
+    fs.writeFileSync(path.join(root, 'parent/src/pages/index.vue'), '<template><view>current source</view></template>\n');
+    fs.writeFileSync(path.join(root, 'shared-ui/AppButton.vue'), '<template><button>current</button></template>\n');
+    fs.writeFileSync(path.join(root, 'shared-design-tokens/tokens.json'), '{}\n');
+    fs.writeFileSync(path.join(root, 'shared-design-tokens/build/css/themes.css'), ':root {}\n');
+    fs.writeFileSync(path.join(root, 'shared-design-tokens/build/css/tokens-parent.css'), ':root {}\n');
+    fs.writeFileSync(path.join(root, 'shared-design-tokens/build/scss/tokens-parent.scss'), '$color: #000;\n');
+    fs.writeFileSync(path.join(root, 'parent/dist/dev/mp-weixin/app.js'), '// old dist\n');
+    fs.writeFileSync(path.join(root, 'parent/dist/dev/mp-weixin/design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'parent'), commit: 'old', tree: 'old-tree', dirty: false, sourceSha256: 'a'.repeat(64), createdAt: '2026-12-10T00:00:00.000Z', targets: {} }, null, 2)}\n`);
+    assert.throws(() => buildEvidence(root, 'parent'), /source|内容/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('evidence file content verdict must match metadata even when hash is updated', () => {
   const fixture = createEvidenceFixture();
   try {
@@ -282,12 +326,34 @@ test('evidence file content verdict must match metadata even when hash is update
   }
 });
 
+test('raw reviewer, vision and semantic conclusions must match evidence metadata', () => {
+  const fixture = createEvidenceFixture();
+  try {
+    const review = Buffer.from('{"verdict":"PASS","findings":[],"consoleErrors":3,"overflow":true}\n');
+    fs.writeFileSync(path.join(fixture.root, 'review.json'), review);
+    fixture.target.reviewer.sha256 = sha256(review);
+    assert.ok(verifyEvidenceFiles(fixture.target, fixture.root).some((error) => /reviewer.*consoleErrors|reviewer.*overflow/.test(error)));
+
+    const vision = Buffer.from('{"verdict":"PASS","screenshotSha256":"' + 'b'.repeat(64) + '"}\n');
+    fs.writeFileSync(path.join(fixture.root, 'vision.json'), vision);
+    fixture.target.mcpVision.sha256 = sha256(vision);
+    assert.ok(verifyEvidenceFiles(fixture.target, fixture.root).some((error) => /mcpVision.*screenshot/.test(error)));
+
+    const semantic = Buffer.from('{"verdict":"PASS","ok":false,"findings":[{"severity":"blocking"}]}\n');
+    fs.writeFileSync(path.join(fixture.root, 'semantic.json'), semantic);
+    fixture.target.semanticGate.sha256 = sha256(semantic);
+    assert.ok(verifyEvidenceFiles(fixture.target, fixture.root).some((error) => /semanticGate.*ok|semanticGate.*结论|blocking/.test(error)));
+  } finally {
+    fs.rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
 test('gate checkpoint requires all twelve closed gates with approval evidence', () => {
   const checkpoint = {
     schemaVersion: 1,
     integrationBranch: 'feat/spec-290-production-closeout',
     verifiedAt: NOW,
-    decisionSnapshot: { uri: 'https://github.com/yuanhaisu/kindergarten/issues/290', sha256: HASH },
+    decisionSnapshot: { uri: 'https://github.com/yuanhaisu/kindergarten/issues/290', sha256: sha256('synthetic approved spec'), content: 'synthetic approved spec' },
     gates: Array.from({ length: 12 }, (_, index) => {
       const issue = 291 + index;
       const content = `## Decision\nsynthetic decision ${index + 1}\n\n## Approval\n- [x] 用户于 2026-12-10 明确选择本决策。\n`;

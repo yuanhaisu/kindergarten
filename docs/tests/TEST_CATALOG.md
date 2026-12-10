@@ -1741,19 +1741,24 @@
 | TC-NEW-DES-0004 | parent page/state accept 必须绑定完整 evidence 与 query | P0 | Integration | ✅ |
 | TC-NEW-DES-0005 | accepted 32 不得保留空 route/source/code/deps | P0 | Unit | ✅ |
 | TC-NEW-DES-0006 | accept --shared 必须显式 --reopen-affected，不能静默保留 accepted | P0 | Integration | ✅ |
-| TC-NEW-DES-0007 | teacher 生产清单固定 6 v1 routes/8 faces、5 baseline routes/7 faces、14 NO_DNA | P0 | Contract | ✅ |
+| TC-NEW-DES-0007 | teacher 生产清单固定 6 v1 routes/8 faces、5 baseline routes/7 faces、14 NO_DNA，并以独立身份契约拒绝同数量替换 | P0 | Contract | ✅ |
 | TC-NEW-DES-0008 | parent final gate 夹具验证 29/4/13/0、32 与 hidden/signup guard 缺失失败 | P0 | Unit | ✅ |
-| TC-NEW-DES-0009 | teacher final gate 夹具验证 08/08a/08b 独立与 baseline/NO_DNA 不误计 | P0 | Unit | ✅ |
+| TC-NEW-DES-0009 | teacher final gate 夹具验证 08/08a/08b 独立、baseline/NO_DNA 不误计与 inventory 身份契约 | P0 | Unit | ✅ |
 | TC-NEW-DES-0010 | semantic gate 拒绝 token alias 解析到 legacy 色 | P0 | Unit | ✅ |
 | TC-NEW-DES-0011 | semantic gate 拒绝动态 inline style 注入 legacy 色 | P0 | Unit | ✅ |
 | TC-NEW-DES-0012 | semantic gate 拒绝共享组件 legacy 默认 gradient/shadow | P0 | Unit | ✅ |
 | TC-NEW-DES-0013 | reference image 同时绑定 designSha 与 screenshot hash | P0 | Unit | ✅ |
 | TC-NEW-DES-0014 | A01 CI 只跑机制/夹具测试，不提前开启真实 strict final gate | P0 | Contract | ✅ |
-| TC-NEW-DES-0015 | evidence 各绑定时间不得早于当前 build/design/source，旧证据不能仅刷新 generatedAt | P0 | Unit | ✅ |
+| TC-NEW-DES-0015 | build/screenshots/reviewer/vision/semantic 逐组件 maxAge 与 build/design/source/dirty 时间绑定，旧证据不能仅刷新 generatedAt | P0 | Unit | ✅ |
 | TC-NEW-DES-0016 | Gate checkpoint 重算 H01–H12 批准内容 hash 并核验用户批准标记 | P0 | Unit | ✅ |
 | TC-NEW-DES-0017 | evidence 必须匹配当前 semantic policy hash 与 surface | P0 | Unit | ✅ |
 | TC-NEW-DES-0018 | 必需 shared/token/build/design 文件缺失或目录为空时指纹计算失败 | P0 | Unit | ✅ |
 | TC-NEW-DES-0019 | evidence:check 与 final gate 按 production inventory/lock 构造 expected 并精确比对 route/source/指纹 | P0 | Unit | ✅ |
 | TC-NEW-DES-0020 | signup-guard 必须绑定 variant=signup query 与真实守卫 source/route | P0 | Unit | ✅ |
 | TC-NEW-DES-0021 | parent shared-ui/components/themes.css/token 漂移纳入 check/accept 与显式 reopen | P0 | Integration | ✅ |
+| TC-NEW-DES-0022 | raw reviewer/vision/semantic 与 manifest 交叉核验 console、overflow、截图、policy 与时间 | P0 | Unit | ✅ |
+| TC-NEW-DES-0023 | build evidence 绑定 HEAD/tree/dirty/source 内容与 target 指纹，拒绝旧 dist 配新源码 | P0 | Unit | ✅ |
+| TC-NEW-DES-0024 | loadTarget 校验 manifest header/generatedAt/targets 唯一性与 lock 头信息 | P0 | Unit | ✅ |
+| TC-NEW-DES-0025 | decisionSnapshot 嵌入批准 spec 并重算 raw SHA256 | P0 | Unit | ✅ |
+| TC-NEW-DES-0026 | parent state lock 的 route/source/query/file 与 inventory 精确同步与校验 | P0 | Unit | ✅ |
 

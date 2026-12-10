@@ -64,21 +64,21 @@ export function createSyntheticTarget({ artifactRoot, target, current, checkpoin
   };
   const reviewer = {
     verdict: 'PASS',
-    ...writeJson('reviewer', { verdict: 'PASS', findings: [], synthetic: true }),
+    ...writeJson('reviewer', { verdict: 'PASS', findings: [], consoleErrors: 0, overflow: false, reviewedAt, synthetic: true }),
     findings: [],
     consoleErrors: 0,
     overflow: false,
     reviewedAt,
   };
   const mcpVision = {
-    ...writeJson('vision', { verdict: 'PASS', synthetic: true }),
+    ...writeJson('vision', { verdict: 'PASS', screenshotSha256: screenshots[0].sha256, generatedAt: visionAt, synthetic: true }),
     model: 'synthetic-fixture-only',
     verdict: 'PASS',
     generatedAt: visionAt,
     screenshotSha256: screenshots[0].sha256,
   };
   const semanticGate = {
-    ...writeJson('semantic', { verdict: 'PASS', synthetic: true }),
+    ...writeJson('semantic', { verdict: 'PASS', ok: true, findings: [], policySha256: current.policySha256 || current.tokenSha256, measuredAt: semanticAt, synthetic: true }),
     policySha256: current.policySha256 || current.tokenSha256,
     verdict: 'PASS',
     measuredAt: semanticAt,
@@ -105,7 +105,14 @@ export function createSyntheticTarget({ artifactRoot, target, current, checkpoin
     supportSha256: current.supportSha256,
     sharedSha256: current.sharedSha256,
     tokenSha256: current.tokenSha256,
-    build: { commit: current.commit || 'synthetic-fixture', sha256: current.buildSha256, createdAt: buildCreatedAt },
+    build: {
+      commit: current.commit || current.buildCommit || 'synthetic-fixture',
+      tree: current.buildTree || 'synthetic-tree',
+      dirty: current.buildDirty ?? false,
+      sourceSha256: current.buildSourceSha256 || current.tokenSha256,
+      sha256: current.buildSha256,
+      createdAt: buildCreatedAt,
+    },
     screenshots,
     reviewer,
     mcpVision,

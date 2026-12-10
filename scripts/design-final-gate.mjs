@@ -13,9 +13,11 @@ import {
   sha256File,
   latestGitTimestamp,
   validateGateCheckpoint,
+  validateManifestHeader,
   validateTargetEvidence,
   verifyEvidenceFiles,
 } from './design-evidence.mjs';
+import { validateInventoryEntries } from './teacher-dna-sync.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -115,6 +117,8 @@ export function validateParentFinal({ inventory, lock, targets, context = {} }) 
     const saved = lock.states[state.key];
     if (!saved) continue;
     if (saved.status !== 'accepted') errors.push(`${state.key}: 必须 accepted，当前 ${saved.status}`);
+    const source = state.source || `parent/src/${state.route}.vue`;
+    if (saved.route !== state.route || saved.source !== source || saved.query !== state.query || saved.file !== state.file) errors.push(`${state.key}: lock route/source/query/file 与 production inventory 不匹配`);
     if (saved.evidence?.targetType !== 'state' || saved.evidence?.targetId !== state.key) errors.push(`${state.key}: 缺少绑定的 state evidence`);
   }
   for (const page of Object.values(lock.pages)) {
@@ -184,6 +188,8 @@ export function validateTeacherFinal({ inventory, lock, targets, context = {} })
   if (noDnaRoutes.length !== 14) errors.push('teacher NO_DNA 必须为 14 routes');
   if (allRoutes.length !== 25 || new Set(allRoutes).size !== 25) errors.push('teacher 生产 route 必须恰好 25 条且不重叠');
   if (inventory?.inventorySha256 && lock?.inventorySha256 !== inventory.inventorySha256) errors.push('teacher inventory hash 与 lock 不匹配');
+  if (context.inventoryContract?.inventorySha256 && inventory?.inventorySha256 !== context.inventoryContract.inventorySha256) errors.push('teacher inventory hash 与批准契约不匹配');
+  if (context.inventoryContract) errors.push(...validateInventoryEntries({ v1Faces, baselineFaces, noDnaRoutes, expected: inventory?.expected }, context.inventoryContract));
   if (!lock?.v1 || !lock?.baseline || !lock?.noDna) return [...errors, 'teacher lock 缺少 v1/baseline/noDna'];
 
   sameKeys(lock.v1, v1Faces.map((item) => item.face), 'teacher v1 faces', errors);
@@ -294,10 +300,19 @@ function loadTarget(ref, checkpoint, evidenceRoot) {
   if (!fs.existsSync(file)) return { error: `evidence manifest 不存在: ${ref.manifest}` };
   if (sha256File(file) !== ref.sha256) return { error: `evidence manifest hash 不匹配: ${ref.manifest}` };
   const manifest = readJson(file);
-  if (manifest.schemaVersion !== 1) return { error: `evidence manifest schemaVersion 不支持: ${ref.manifest}` };
-  if (manifest.checkpoint?.uri !== checkpoint.uri || manifest.checkpoint?.sha256 !== checkpoint.sha256) return { error: `evidence checkpoint 不匹配: ${ref.manifest}` };
+  const headerErrors = validateManifestHeader(manifest, checkpoint);
+  if (headerErrors.length) return { error: `evidence manifest header 无效: ${headerErrors.join('；')}` };
+  if (!Array.isArray(manifest.targets) || manifest.targets.length === 0) return { error: `evidence manifest targets 为空: ${ref.manifest}` };
+  const generated = Date.parse(manifest.generatedAt);
+  const now = Date.now();
+  if (!Number.isFinite(generated) || generated > now + 5 * 60 * 1000 || generated < now - 30 * 24 * 60 * 60 * 1000) return { error: `evidence manifest generatedAt 陈旧或非法: ${ref.manifest}` };
+  const keys = manifest.targets.map((target) => `${target?.targetType}:${target?.targetId}`);
+  if (new Set(keys).size !== keys.length) return { error: `evidence manifest target 重复: ${ref.manifest}` };
   const matches = (manifest.targets || []).filter((target) => target.targetType === ref.targetType && target.targetId === ref.targetId);
   if (matches.length !== 1) return { error: `evidence target 不唯一: ${ref.targetType}:${ref.targetId}` };
+  for (const field of ['surface', 'tier', 'route', 'source', 'query']) {
+    if (ref[field] !== undefined && matches[0][field] !== ref[field]) return { error: `evidence target ${field} 与 lock 不匹配: ${ref.targetType}:${ref.targetId}` };
+  }
   return { target: matches[0] };
 }
 
@@ -315,13 +330,11 @@ function evidenceRoot() {
 
 async function parentContext() {
   const parentDna = await import('./parent-dna-sync.mjs');
-  const { depsSha } = await import('./design-sync.mjs');
   const entries = await parentDna.buildEntries();
   const lock = parentDna.loadLock();
   const checkpoint = checkpointContext();
   const root = evidenceRoot();
   const currentForTarget = (target, expected) => {
-    const base = parentDna.pageEvidenceFingerprints(expected.route);
     const slug = expected.targetType === 'page' ? expected.targetId : expected.targetType === 'state' ? expected.targetId.split(':')[0] : null;
     const entry = expected.targetType === 'page' ? entries.pages[expected.targetId] : expected.targetType === 'state' ? entries.states[expected.targetId] : null;
     const designSha256 = entry?.designSha || target.designSha256;
@@ -330,14 +343,11 @@ async function parentContext() {
       : latestGitTimestamp(repoRoot, [path.join(repoRoot, expected.source)]);
     if (expected.tier === 'guard') {
       return {
-        ...base,
-        codeSha256: sha256File(path.join(repoRoot, expected.source)),
-        depsSha: depsSha({ surface: 'parent', path: expected.source }),
-        sourceChangedAt: latestGitTimestamp(repoRoot, [path.join(repoRoot, expected.source)]),
-        designSha256,
+        ...parentDna.guardEvidenceFingerprints({ targetId: expected.targetId, source: expected.source, designSha256 }),
         designChangedAt,
       };
     }
+    const base = parentDna.pageEvidenceFingerprints(expected.route, { targetId: expected.targetId, designSha256 });
     return { ...base, designSha256, designChangedAt };
   };
   return { entries, lock, checkpoint, context: { now: new Date().toISOString(), repoRoot, evidenceRoot: root, checkpoint: checkpoint.ref, checkpointDocument: checkpoint.document, currentForTarget } };
@@ -349,15 +359,15 @@ async function teacherContext() {
   const lock = teacherDna.loadLock();
   const checkpoint = checkpointContext();
   const root = evidenceRoot();
+  const inventoryContract = readJson(teacherDna.contractFile);
   const currentForTarget = (target, expected) => {
     const entry = entries.v1[expected.targetId] || entries.baseline[expected.targetId];
     return {
-      ...teacherDna.faceEvidenceFingerprints(expected.route),
-      designSha256: entry?.designSha256 || target.designSha256,
+      ...teacherDna.faceEvidenceFingerprints(expected.route, { targetId: expected.targetId, designSha256: entry?.designSha256 || target.designSha256 }),
       designChangedAt: latestGitTimestamp(repoRoot, [path.join(repoRoot, 'docs/design-previews/2026-11-19-teacher-dna-validation', entry?.designDir || ''), path.join(repoRoot, 'docs/design-previews/2026-11-19-teacher-dna-validation/_shared/fonts.css'), path.join(repoRoot, 'docs/design-previews/2026-11-19-teacher-dna-validation/_shared/teacher-dna.css'), path.join(repoRoot, 'docs/design-previews/2026-11-19-teacher-dna-validation/_shared/teacher-dna.js')]),
     };
   };
-  return { entries, lock, checkpoint, context: { now: new Date().toISOString(), repoRoot, evidenceRoot: root, checkpoint: checkpoint.ref, checkpointDocument: checkpoint.document, currentForTarget } };
+  return { entries, lock, checkpoint, context: { now: new Date().toISOString(), repoRoot, evidenceRoot: root, checkpoint: checkpoint.ref, checkpointDocument: checkpoint.document, inventoryContract, currentForTarget } };
 }
 
 function collectLockTargets(lock, groups, checkpoint, root) {
@@ -406,8 +416,8 @@ async function runTeacherFinal() {
   const inventory = {
     inventorySha256: entries.inventorySha256,
     expected: entries.expected,
-    v1Faces: Object.values(entries.v1).map(({ face, route }) => ({ face, route })),
-    baselineFaces: Object.values(entries.baseline).map(({ face, route }) => ({ face, route })),
+    v1Faces: Object.values(entries.v1).map(({ face, route, designDir }) => ({ face, route, designDir })),
+    baselineFaces: Object.values(entries.baseline).map(({ face, route, designDir }) => ({ face, route, designDir })),
     noDnaRoutes: Object.values(entries.noDna).map(({ route }) => route),
   };
   const collected = collectLockTargets(lock, ['v1', 'baseline'], checkpoint.ref, context.evidenceRoot);
