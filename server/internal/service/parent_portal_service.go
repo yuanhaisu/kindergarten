@@ -141,6 +141,74 @@ func (s *ParentPortalService) ResolveContext(ctx context.Context, userID, kinder
 	return pc, nil
 }
 
+// ResolveStudentProfileContext 是幼儿档案链路的严格当前孩子解析。
+//
+// 显式 student_id 必须命中当前家长在当前园所的真实绑定；任何失败都不能回退首孩。
+// 未传 student_id 时仅允许「恰好一个可见孩子」自动解析，多孩家庭必须由调用方明确选择。
+func (s *ParentPortalService) ResolveStudentProfileContext(
+	ctx context.Context, userID, kindergartenID uint64, studentID *uint64,
+) (*ParentPortalContext, error) {
+	if studentID != nil && *studentID == 0 {
+		return nil, ErrParentInvalidParams
+	}
+	ur, err := s.roles.FindParentInKindergarten(ctx, userID, kindergartenID)
+	if err != nil {
+		return nil, err
+	}
+	if ur == nil {
+		return nil, ErrParentContext
+	}
+	spRows, err := s.parents.ListStudentParentsForUsersInKindergarten(ctx, kindergartenID, []uint64{userID})
+	if err != nil {
+		return nil, err
+	}
+
+	students := make([]domain.Student, 0, len(spRows))
+	relations := make(map[uint64]string, len(spRows))
+	for _, sp := range spRows {
+		if sp.Student != nil {
+			students = append(students, *sp.Student)
+		}
+		relations[sp.StudentID] = string(sp.Relation)
+	}
+	if len(students) == 0 {
+		return nil, ErrParentContext
+	}
+
+	currentIndex := 0
+	if studentID != nil {
+		currentIndex = -1
+		for i := range students {
+			if students[i].ID == *studentID {
+				currentIndex = i
+				break
+			}
+		}
+		if currentIndex == -1 {
+			return nil, ErrParentForbidden
+		}
+	} else if len(students) != 1 {
+		return nil, ErrParentInvalidParams
+	}
+
+	current := &students[currentIndex]
+	pc := &ParentPortalContext{
+		UserID:         userID,
+		KindergartenID: kindergartenID,
+		CurrentStudent: current,
+		Students:       students,
+		Relation:       relations[current.ID],
+		Relations:      relations,
+	}
+	if class, err := s.classes.FindByID(ctx, kindergartenID, current.ClassID); err == nil && class != nil {
+		pc.Class = class
+	} else if err != nil {
+		log.L(ctx).Warn("parent student profile: class lookup failed",
+			"user_id", userID, "kindergarten_id", kindergartenID, "student_id", current.ID, "error", err)
+	}
+	return pc, nil
+}
+
 // ResolveContextAllowEmpty 与 ResolveContext 同义，但允许家长暂无孩子。
 // 用于首登后的「我绑了哪些孩子」与加绑入口：零孩子时必须返回空列表，而不是 403。
 func (s *ParentPortalService) ResolveContextAllowEmpty(
@@ -4983,17 +5051,32 @@ func (s *ParentPortalService) GetStudentProfile(ctx context.Context, pc *ParentP
 	}
 
 	// Get parents list
-	var parents []map[string]any
-	var sps []domain.StudentParent
-	s.db.WithContext(ctx).Preload("User").Where("student_id = ?", pc.CurrentStudent.ID).Find(&sps)
-	for _, sp := range sps {
-		p := map[string]any{"id": sp.ID, "relation": string(sp.Relation), "relation_label": RelationLabel(sp.Relation), "is_primary": sp.IsPrimary}
-		if sp.User != nil {
-			p["nickname"] = sp.User.Nickname
-			p["avatar"] = sp.User.Avatar
-			p["phone"] = maskPhone(sp.User.Phone)
+	parents := make([]map[string]any, 0)
+	contactsStatus := "ok"
+	sps, err := s.students.ListParentsWithUser(ctx, pc.CurrentStudent.ID)
+	if err != nil {
+		log.L(ctx).Error("parent student profile: contacts query failed",
+			"user_id", pc.UserID, "kindergarten_id", pc.KindergartenID, "student_id", pc.CurrentStudent.ID, "error", err)
+		contactsStatus = "unavailable"
+	} else {
+		for _, sp := range sps {
+			name := ""
+			if sp.User != nil {
+				name = sp.User.Nickname
+			}
+			p := map[string]any{
+				"id": sp.ID, "name": name, "nickname": name,
+				"relation": string(sp.Relation), "relation_label": RelationLabel(sp.Relation), "is_primary": sp.IsPrimary,
+			}
+			if sp.User != nil {
+				p["avatar"] = sp.User.Avatar
+				p["phone"] = maskPhone(sp.User.Phone)
+			} else {
+				p["avatar"] = ""
+				p["phone"] = ""
+			}
+			parents = append(parents, p)
 		}
-		parents = append(parents, p)
 	}
 
 	return map[string]any{
@@ -5002,7 +5085,7 @@ func (s *ParentPortalService) GetStudentProfile(ctx context.Context, pc *ParentP
 		"student_no": pc.CurrentStudent.StudentNo, "health_note": pc.CurrentStudent.HealthNote,
 		"class_name": cn, "class_id": pc.CurrentStudent.ClassID,
 		"address": pc.CurrentStudent.Address, "enroll_date": parentDateOnly(pc.CurrentStudent.EnrollDate),
-		"parents": parents,
+		"parents": parents, "contacts_status": contactsStatus,
 	}, nil
 }
 
@@ -5223,28 +5306,55 @@ func parentTeacherTitleRank(title domain.TeacherTitle) int {
 
 // ==================== Student Profile ====================
 
-func (s *ParentPortalService) UpdateStudentProfile(ctx context.Context, pc *ParentPortalContext, req map[string]any) error {
-	if pc.CurrentStudent == nil {
-		return ErrParentInvalidParams
+func (s *ParentPortalService) UpdateStudentProfile(ctx context.Context, pc *ParentPortalContext, req map[string]any) (map[string]any, error) {
+	if pc == nil || pc.CurrentStudent == nil {
+		return nil, ErrParentInvalidParams
 	}
 	updates := map[string]any{}
 	if v, ok := req["avatar"]; ok {
-		if str, isString := v.(string); isString {
-			updates["avatar"] = oss.NormalizeRef(str)
-		} else {
-			updates["avatar"] = v
+		str, isString := v.(string)
+		if !isString || len([]rune(str)) > 500 {
+			return nil, ErrParentInvalidParams
 		}
+		updates["avatar"] = oss.NormalizeRef(str)
 	}
 	if v, ok := req["health_note"]; ok {
-		updates["health_note"] = v
+		str, isString := v.(string)
+		if !isString || len([]rune(str)) > 500 {
+			return nil, ErrParentInvalidParams
+		}
+		updates["health_note"] = str
 	}
 	if v, ok := req["address"]; ok {
-		updates["address"] = v
+		str, isString := v.(string)
+		if !isString || len([]rune(str)) > 256 {
+			return nil, ErrParentInvalidParams
+		}
+		updates["address"] = str
 	}
-	if len(updates) == 0 {
-		return nil
+
+	updated := *pc.CurrentStudent
+	if len(updates) > 0 {
+		updates["updated_at"] = time.Now()
+		if err := s.db.WithContext(ctx).Model(&domain.Student{}).
+			Where("id = ? AND kindergarten_id = ?", pc.CurrentStudent.ID, pc.KindergartenID).
+			Updates(updates).Error; err != nil {
+			return nil, err
+		}
+		if err := s.db.WithContext(ctx).
+			Where("id = ? AND kindergarten_id = ?", pc.CurrentStudent.ID, pc.KindergartenID).
+			First(&updated).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil, ErrParentForbidden
+			}
+			return nil, err
+		}
 	}
-	return s.db.WithContext(ctx).Model(pc.CurrentStudent).Updates(updates).Error
+
+	return map[string]any{
+		"id": updated.ID, "avatar": updated.Avatar, "health_note": updated.HealthNote,
+		"updated_at": updated.UpdatedAt.UTC().Format(time.RFC3339),
+	}, nil
 }
 
 // ListClassCalendar 查询当前学生所在班级的日历事件（家长可见视图）：

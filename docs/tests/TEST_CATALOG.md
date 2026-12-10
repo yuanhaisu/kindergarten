@@ -762,6 +762,21 @@
 | TC-NEW-GMP-0010 | 跨记录引用素材被拒 | P0 | Integration | 🔲 |
 | TC-NEW-GMP-0011 | 跨班素材被拒 | P0 | Integration | 🔲 |
 
+### 幼儿档案当前孩子隔离与 DNA B（#307）
+
+> 契约：`backend/api/api-parent/09-student.md`；页面：`parent/src/pages/student/index.vue`。
+> 服务端严格解析只作用于幼儿档案链路，不改变其他 parent 接口的兼容语义。
+
+| TC ID | 名称 | 优先级 | 类型 | 状态 |
+|-------|------|--------|------|------|
+| TC-NEW-STU-0001 | 显式孩子必须属于当前家长/园所；跨孩子、未绑定、软删与跨园均失败关闭，不回退首孩 | P0 | Integration | ✅ `TestResolveStudentProfileContext_ExplicitChildNeverFallsBack`、`TestResolveStudentProfileContext_RejectsMissingRoleAndInvisibleChild` |
+| TC-NEW-STU-0002 | 非法/0/多孩缺省 `student_id` 返回 422；单孩缺省可自动解析 | P0 | Integration | ✅ `TestResolveStudentProfileContext_*`、`TestParentStudentProfile_RejectsMalformedQueryBeforeService` |
+| TC-NEW-STU-0003 | PUT 的 query/body 孩子上下文不一致时返回 422 且不触达写库 | P0 | Integration | ✅ `TestParentUpdateStudentProfile_RejectsQueryBodyDriftBeforeService` |
+| TC-NEW-STU-0004 | 更新 B 孩子健康备注只写 B，A 保持原值；非法备注不落库 | P0 | Integration | ✅ `TestUpdateStudentProfile_ChildBIsolation`、`TestUpdateStudentProfile_RejectsInvalidHealthNoteWithoutWrite`、`TestParentUpdateStudentProfile_BodyChildBUpdatesOnlyB` |
+| TC-NEW-STU-0005 | 紧急联系人只展示当前孩子真实脱敏数据；无数据为中性不可用，无拨号/维护入口 | P0 | Integration / UI | ✅ `TestGetStudentProfile_ReturnsRealMaskedContacts`、`student-page.test.mjs` |
+| TC-NEW-STU-0006 | 路由孩子优先于本地选择；非法/未绑定/多孩无选择失败关闭；保存复用同一孩子上下文 | P0 | UI | ✅ `student-page.test.mjs` |
+| TC-NEW-STU-0007 | 27-student default / health-edit / contact-loading / error 按批准 DNA B 验收 | P1 | UI | 🚧 自动化渲染、contact-loading/error 与 token 守卫通过；微信开发者工具真机交互/截图待复核 |
+
 ## 成就授予（ACH）— 老师端授予徽章
 
 > 对应 OpenSpec 变更 `add-achievement-grant`。产品决策见 `docs/achievement-badge-review.md` §5。

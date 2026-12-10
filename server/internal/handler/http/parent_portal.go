@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"encoding/json"
 	"errors"
 	"strconv"
 	"strings"
@@ -26,6 +27,48 @@ func (h *Handler) parentCtx(c *gin.Context) (*service.ParentPortalContext, bool)
 	pc, err := h.parentPortalSvc.ResolveContext(c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c), sidPtr)
 	if err != nil {
 		response.ErrForbidden(c, "未绑定孩子信息,请联系管理员")
+		return nil, false
+	}
+	return pc, true
+}
+
+// parentStudentProfileCtx 只服务于幼儿档案读写：query/body 同时出现时必须一致，
+// 显式孩子必须通过严格解析，任何失败都不能回退首孩。
+func (h *Handler) parentStudentProfileCtx(c *gin.Context, bodyID *uint64) (*service.ParentPortalContext, bool) {
+	var queryID *uint64
+	if raw := c.Query("student_id"); raw != "" {
+		id, err := strconv.ParseUint(raw, 10, 64)
+		if err != nil || id == 0 {
+			response.ErrValidation(c, "无效的 student_id")
+			return nil, false
+		}
+		queryID = &id
+	}
+	if bodyID != nil && *bodyID == 0 {
+		response.ErrValidation(c, "无效的 student_id")
+		return nil, false
+	}
+	if queryID != nil && bodyID != nil && *queryID != *bodyID {
+		response.ErrValidation(c, "query 与 body 的 student_id 不一致")
+		return nil, false
+	}
+	studentID := bodyID
+	if studentID == nil {
+		studentID = queryID
+	}
+	pc, err := h.parentPortalSvc.ResolveStudentProfileContext(
+		c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c), studentID)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrParentInvalidParams):
+			response.ErrValidation(c, "请选择有效的孩子")
+		case errors.Is(err, service.ErrParentForbidden), errors.Is(err, service.ErrParentContext):
+			response.ErrForbidden(c, "无权访问该孩子的档案")
+		default:
+			log.L(c.Request.Context()).Error("parent student profile context resolve failed",
+				"user_id", middleware.GetUserID(c), "kindergarten_id", middleware.GetKindergartenID(c), "error", err)
+			response.ErrInternal(c, "孩子信息加载失败")
+		}
 		return nil, false
 	}
 	return pc, true
@@ -1291,32 +1334,110 @@ func (h *Handler) ParentHealthRecords(c *gin.Context) {
 // ========== Student ==========
 
 func (h *Handler) ParentStudentProfile(c *gin.Context) {
-	pc, ok := h.parentCtx(c)
+	pc, ok := h.parentStudentProfileCtx(c, nil)
 	if !ok {
 		return
 	}
 	data, err := h.parentPortalSvc.GetStudentProfile(c.Request.Context(), pc)
 	if err != nil {
+		log.L(c.Request.Context()).Error("parent student profile read failed",
+			"user_id", middleware.GetUserID(c), "kindergarten_id", middleware.GetKindergartenID(c), "error", err)
 		response.ErrInternal(c, "获取学生资料失败")
 		return
 	}
 	response.OK(c, data)
 }
-func (h *Handler) ParentUpdateStudentProfile(c *gin.Context) {
-	pc, ok := h.parentCtx(c)
-	if !ok {
-		return
+
+type parentStudentProfileUpdateReq struct {
+	StudentID  json.RawMessage `json:"student_id"`
+	Avatar     json.RawMessage `json:"avatar"`
+	HealthNote json.RawMessage `json:"health_note"`
+	Address    json.RawMessage `json:"address"`
+}
+
+func optionalStudentProfileUint64(raw json.RawMessage) (*uint64, error) {
+	if len(raw) == 0 {
+		return nil, nil
 	}
-	var req map[string]any
+	if strings.TrimSpace(string(raw)) == "null" {
+		return nil, errors.New("null student_id")
+	}
+	var id uint64
+	if err := json.Unmarshal(raw, &id); err != nil || id == 0 {
+		return nil, errors.New("invalid student_id")
+	}
+	return &id, nil
+}
+
+func optionalStudentProfileString(raw json.RawMessage) (*string, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	if strings.TrimSpace(string(raw)) == "null" {
+		return nil, errors.New("null string field")
+	}
+	var value string
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return nil, err
+	}
+	return &value, nil
+}
+
+func (h *Handler) ParentUpdateStudentProfile(c *gin.Context) {
+	var req parentStudentProfileUpdateReq
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.ErrValidation(c, "参数无效")
 		return
 	}
-	if err := h.parentPortalSvc.UpdateStudentProfile(c.Request.Context(), pc, req); err != nil {
-		response.ErrInternal(c, "更新学生资料失败")
+	studentID, err := optionalStudentProfileUint64(req.StudentID)
+	if err != nil {
+		response.ErrValidation(c, "无效的 student_id")
 		return
 	}
-	response.OK(c, gin.H{"id": pc.CurrentStudent.ID})
+	avatar, err := optionalStudentProfileString(req.Avatar)
+	if err != nil {
+		response.ErrValidation(c, "avatar 必须为字符串")
+		return
+	}
+	healthNote, err := optionalStudentProfileString(req.HealthNote)
+	if err != nil {
+		response.ErrValidation(c, "health_note 必须为字符串")
+		return
+	}
+	address, err := optionalStudentProfileString(req.Address)
+	if err != nil {
+		response.ErrValidation(c, "address 必须为字符串")
+		return
+	}
+	pc, ok := h.parentStudentProfileCtx(c, studentID)
+	if !ok {
+		return
+	}
+	updates := make(map[string]any)
+	if avatar != nil {
+		updates["avatar"] = *avatar
+	}
+	if healthNote != nil {
+		updates["health_note"] = *healthNote
+	}
+	if address != nil {
+		updates["address"] = *address
+	}
+	data, err := h.parentPortalSvc.UpdateStudentProfile(c.Request.Context(), pc, updates)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrParentInvalidParams):
+			response.ErrValidation(c, "档案字段无效")
+		case errors.Is(err, service.ErrParentForbidden), errors.Is(err, service.ErrParentContext):
+			response.ErrForbidden(c, "无权更新该孩子的档案")
+		default:
+			log.L(c.Request.Context()).Error("parent student profile update failed",
+				"user_id", middleware.GetUserID(c), "kindergarten_id", middleware.GetKindergartenID(c), "error", err)
+			response.ErrInternal(c, "更新学生资料失败")
+		}
+		return
+	}
+	response.OK(c, data)
 }
 func (h *Handler) ParentListStudents(c *gin.Context) {
 	pc, err := h.parentPortalSvc.ResolveContextAllowEmpty(
