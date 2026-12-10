@@ -84,10 +84,11 @@ export function watchModuleBoundary(code, onChange) {
   let timer = null
   let stopped = false
   const schedule = () => {
-    if (stopped) return
+    if (stopped || timer !== null) return
     const delay = nextModuleBoundaryDelay(readCache(), code)
     if (delay === null) return
     timer = setTimeout(() => {
+      timer = null
       onChange()
       schedule()
     }, Math.min(MAX_TIMER_DELAY_MS, Math.max(50, delay)))
@@ -95,12 +96,14 @@ export function watchModuleBoundary(code, onChange) {
   schedule()
   return {
     restart() {
-      if (timer) clearTimeout(timer)
+      if (timer !== null) clearTimeout(timer)
+      timer = null
       schedule()
     },
     stop() {
       stopped = true
-      if (timer) clearTimeout(timer)
+      if (timer !== null) clearTimeout(timer)
+      timer = null
     }
   }
 }

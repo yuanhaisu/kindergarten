@@ -233,3 +233,30 @@ for (const [label, days] of [["30 天试用", 30], ["半年订阅", 183]]) {
     handle.stop()
   })
 }
+
+test("teacher boundary watcher 在 onChange 内 restart 时只保留一个可清理 timer", () => {
+  const expiresAt = NOW + 24 * 60 * 60 * 1000
+  const data = {
+    modules: ["base", "growth"],
+    module_states: {
+      growth: { state: "active", expires_at: new Date(expiresAt).toISOString(), grace_until: new Date(expiresAt + 15 * 24 * 60 * 60 * 1000).toISOString(), read_only: false }
+    }
+  }
+  const clock = loadBoundaryWatcher(data, NOW)
+  let changes = 0
+  let handle
+  handle = clock.watch("growth", () => {
+    changes += 1
+    handle.restart()
+  })
+
+  assert.equal(clock.timers.length, 1)
+  const fired = clock.timers.shift()
+  clock.advance(fired.delay)
+  fired.callback()
+
+  assert.equal(changes, 1)
+  assert.equal(clock.timers.length, 1, "回调内 restart 后不得遗留第二个 timer")
+  handle.stop()
+  assert.equal(clock.timers.length, 0, "stop 必须清理回调内 restart 排出的 timer")
+})
