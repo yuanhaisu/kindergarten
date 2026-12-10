@@ -11,7 +11,7 @@
       "title": "我的园所",
       "tabbar": false,
       "reviewedAt": "2026-12-11",
-      "codeCommit": "c7470cda-dirty",
+      "codeCommit": "0bd20329c8c3b2be0203a23dc3931912126df6d7",
       "reason": "#314 A12: reload target kindergarten brand after successful switch; 31-profile remains pending",
       "evidence": "docs/design-evidence/a12-kindergarten-switch/manifest.json"
     },
