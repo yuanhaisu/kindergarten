@@ -285,9 +285,21 @@ test("27 页使用批准 DNA B 组件与 token，不保留旧 PageShell/暖阴�
   assert.doesNotMatch(source, /#[0-9a-f]{3,8}\b|rgba?\(/i)
 })
 
-test("更新 API 强制使用页面校验后的 student_id，调用方不能用 body 覆盖", () => {
+test("更新 API 强制使用页面校验后的 student_id，调用方不能用 body 覆盖", async () => {
   const apiSource = readFileSync(join(HERE, "../src/api/parent-student.js"), "utf8")
-  assert.match(apiSource, /data:\s*\{\s*\.\.\.data,\s*student_id:\s*studentId\s*\}/)
+    .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+    .replace(/^export /gm, "")
+  const requests = []
+  const requestWithAuth = async (options) => {
+    requests.push(options)
+    return { data: {} }
+  }
+  const updateStudentProfile = new Function("requestWithAuth", `${apiSource}\nreturn updateStudentProfile`)(requestWithAuth)
+
+  await updateStudentProfile(8, { health_note: "新备注", student_id: 7 })
+
+  assert.equal(requests.length, 1)
+  assert.deepEqual(requests[0].data, { health_note: "新备注", student_id: 8 })
 })
 
 test("ADR-0009 安全例外与学生档案契约引用同一批准口径", () => {

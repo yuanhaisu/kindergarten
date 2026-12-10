@@ -36,7 +36,11 @@ func (h *Handler) parentCtx(c *gin.Context) (*service.ParentPortalContext, bool)
 // 显式孩子必须通过严格解析，任何失败都不能回退首孩。
 func (h *Handler) parentStudentProfileCtx(c *gin.Context, bodyID *uint64) (*service.ParentPortalContext, bool) {
 	var queryID *uint64
-	if raw := c.Query("student_id"); raw != "" {
+	if raw, exists := c.GetQuery("student_id"); exists {
+		if raw == "" {
+			response.ErrValidation(c, "无效的 student_id")
+			return nil, false
+		}
 		id, err := strconv.ParseUint(raw, 10, 64)
 		if err != nil || id == 0 {
 			response.ErrValidation(c, "无效的 student_id")

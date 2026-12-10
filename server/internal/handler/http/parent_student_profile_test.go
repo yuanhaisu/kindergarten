@@ -28,10 +28,18 @@ func TestParentStudentProfile_RejectsMalformedQueryBeforeService(t *testing.T) {
 	r := gin.New()
 	r.GET("/parent/student/profile", h.ParentStudentProfile)
 
-	for _, raw := range []string{"abc", "0", "-1"} {
-		t.Run(raw, func(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		raw  string
+	}{
+		{name: "malformed", raw: "abc"},
+		{name: "zero", raw: "0"},
+		{name: "negative", raw: "-1"},
+		{name: "empty-before-single-child-auto-resolution", raw: ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			w := httptest.NewRecorder()
-			req := httptest.NewRequest(http.MethodGet, "/parent/student/profile?student_id="+raw, nil)
+			req := httptest.NewRequest(http.MethodGet, "/parent/student/profile?student_id="+tc.raw, nil)
 			r.ServeHTTP(w, req)
 
 			require.Equal(t, http.StatusUnprocessableEntity, w.Code)

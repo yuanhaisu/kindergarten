@@ -774,8 +774,8 @@
 | TC-NEW-STU-0003 | PUT 的 query/body 孩子上下文不一致时返回 422 且不触达写库 | P0 | Integration | ✅ `TestParentUpdateStudentProfile_RejectsQueryBodyDriftBeforeService` |
 | TC-NEW-STU-0004 | 更新 B 孩子健康备注只写 B，A 保持原值；非法备注不落库 | P0 | Integration | ✅ `TestUpdateStudentProfile_ChildBIsolation`、`TestUpdateStudentProfile_RejectsInvalidHealthNoteWithoutWrite`、`TestParentUpdateStudentProfile_BodyChildBUpdatesOnlyB` |
 | TC-NEW-STU-0005 | 紧急联系人只展示当前孩子真实脱敏数据；无数据为中性不可用，无拨号/维护入口 | P0 | Integration / UI | ✅ `TestGetStudentProfile_ReturnsRealMaskedContacts`、`student-page.test.mjs` |
-| TC-NEW-STU-0006 | 路由孩子优先于本地选择；非法/未绑定/多孩无选择失败关闭；保存复用同一孩子上下文 | P0 | UI | ✅ `student-page.test.mjs` |
-| TC-NEW-STU-0007 | 27-student default / health-edit / contact-loading / error 按批准 DNA B 验收 | P1 | UI | 🚧 自动化渲染、contact-loading/error 与 token 守卫通过；微信开发者工具真机交互/截图待复核 |
+| TC-NEW-STU-0006 | 路由孩子优先于本地选择；非法/未绑定/多孩无选择失败关闭；保存复用同一孩子上下文 | P0 | Logic / UI | 🚧 逻辑测试通过；UI 真机交互待验收 |
+| TC-NEW-STU-0007 | 27-student default / health-edit / contact-loading / error 按批准 DNA B 验收 | P1 | UI | 🚧 自动化渲染、contact-loading/error 与 token 守卫通过；微信开发者工具真机交互/截图待复核；导航标题统一为「幼儿信息」留 #325 真实验收时处理 |
 
 ## 成就授予（ACH）— 老师端授予徽章
 
