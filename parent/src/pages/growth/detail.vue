@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad } from "@dcloudio/uni-app"
+import { onLoad, onShow } from "@dcloudio/uni-app"
 import {
   fetchGrowthDetail,
   likeGrowth,
@@ -9,6 +9,7 @@ import {
   postGrowthComment
 } from "@/api/parent-growth"
 import { fetchParentHomeOverview } from "@/api/parent-home"
+import { canWriteModule, getModuleAccess, loadEntitlements } from "@/utils/entitlements"
 import { getCurrentStudentId, syncCurrentStudentFromOverview } from "@/utils/currentStudent"
 import { formatCommentTime, formatClock, formatDateLabel, formatDayGroupLabel } from "@/utils/time"
 import { relationLabel } from "@/utils/relation"
@@ -31,6 +32,16 @@ const commentText = ref("")
 const replyTo = ref(null)
 const inputFocused = ref(false)
 const composerOpen = ref(false)
+const entVersion = ref(0)
+const moduleState = computed(() => {
+  entVersion.value
+  return getModuleAccess("growth").state
+})
+const canWrite = computed(() => {
+  entVersion.value
+  return canWriteModule("growth")
+})
+const readOnly = computed(() => moduleState.value === "expired")
 
 // 服务端分页只切顶层（回复随所属顶层返回）：首屏 20 条，加载更多只追加下一页顶层。
 const COMMENT_PAGE_SIZE = 20
@@ -115,7 +126,7 @@ const mediaEmpty = computed(
 // 否则分页后「评论 (20)」会把「其实有 36 条」说成 20 条。
 const commentCount = computed(() => rootCommentTotal.value)
 
-const sendDisabled = computed(() => locked.value || posting.value || !commentText.value.trim())
+const sendDisabled = computed(() => locked.value || !canWrite.value || posting.value || !commentText.value.trim())
 
 // 存储无当前孩子时自愈一次（与首页/成长列表同入口），保证筛选与服务端视角一致
 async function ensureCurrentStudent() {
@@ -134,6 +145,9 @@ async function loadData(id) {
   loading.value = true
   loadError.value = ""
   try {
+    await loadEntitlements(true).finally(() => {
+      entVersion.value += 1
+    })
     await ensureCurrentStudent()
     const [d, c] = await Promise.all([
       fetchGrowthDetail(id, myStudentId.value || undefined),
@@ -259,7 +273,7 @@ async function refreshComments(focusId, focusIsRoot = false) {
 const likePending = ref(false)
 
 async function handleLike() {
-  if (locked.value || likePending.value) return
+  if (locked.value || !canWriteModule("growth") || likePending.value) return
   likePending.value = true
   try {
     const r = detail.value.is_liked
@@ -282,7 +296,7 @@ async function handleLike() {
 }
 
 function focusInput() {
-  if (locked.value) return
+  if (locked.value || !canWriteModule("growth")) return
   composerOpen.value = true
   inputFocused.value = true
 }
@@ -294,7 +308,7 @@ function closeComposer() {
 }
 
 function startReply(comment) {
-  if (locked.value) return
+  if (locked.value || !canWriteModule("growth")) return
   replyTo.value = { id: comment.id, name: comment.user?.nickname || "这条评论" }
   composerOpen.value = true
   inputFocused.value = true
@@ -305,7 +319,7 @@ function cancelReply() {
 }
 
 async function submitComment() {
-  if (sendDisabled.value) return
+  if (!canWriteModule("growth") || sendDisabled.value) return
   const text = commentText.value.trim()
   if (!text) return
   posting.value = true
@@ -392,6 +406,12 @@ onLoad((opts) => {
   logId.value = id
   loadData(id)
 })
+
+onShow(() => {
+  loadEntitlements(true).finally(() => {
+    entVersion.value += 1
+  })
+})
 </script>
 
 <template>
@@ -448,6 +468,10 @@ onLoad((opts) => {
 
     <!-- ===== 正常 ===== -->
     <template v-else>
+      <view v-if="readOnly" class="entitlement-notice">
+        <text class="entitlement-notice-title">成长记录已到期</text>
+        <text class="entitlement-notice-copy">历史内容仍可查看，暂不可点赞或评论，请联系园所管理员续费。</text>
+      </view>
       <view v-if="heroPhoto" class="hero-photo" @click="openPreview(0)">
         <image @error="onMediaError" class="hero-photo-img" :src="heroPhoto.thumb_url || heroPhoto.file_url" mode="aspectFill" />
         <view v-if="recordClock" class="hero-meta">
@@ -575,7 +599,7 @@ onLoad((opts) => {
           state="empty"
           title="还没有评论"
           description="来说说这条记录里你看到的小细节"
-          action-text="写第一条评论"
+          :action-text="canWrite ? '写第一条评论' : ''"
           @action="focusInput"
         />
 
@@ -592,7 +616,7 @@ onLoad((opts) => {
                 <text class="comment-time">{{ formatCommentTime(c.created_at) }}</text>
               </view>
               <text class="comment-text">{{ c.content }}</text>
-              <view class="comment-foot">
+              <view v-if="canWrite" class="comment-foot">
                 <view class="reply-btn" @click="startReply(c)">回复</view>
               </view>
 
@@ -628,7 +652,7 @@ onLoad((opts) => {
     </template>
 
     <!-- 评论底部 Sheet -->
-    <view v-if="composerOpen" class="comment-sheet">
+    <view v-if="composerOpen && canWrite" class="comment-sheet">
       <view class="sheet-scrim" @click="closeComposer" />
       <view class="sheet-panel comment-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="comment-sheet-title">
         <view class="sheet-handle" aria-hidden="true" />
@@ -710,18 +734,18 @@ onLoad((opts) => {
         <button
           class="action"
           :class="{ 'is-liked': detail.is_liked, 'is-pending': likePending }"
-          :disabled="locked || likePending"
+          :disabled="locked || !canWrite || likePending"
           :aria-pressed="detail.is_liked"
           @click="handleLike"
         >
           <image class="action-icon" :src="detail.is_liked ? '/static/icons/dna/icon-heart-fill.svg' : '/static/icons/dna/icon-heart.svg'" mode="aspectFit" />
-          <text class="action-label">{{ detail.is_liked ? "已赞" : "点赞" }}</text>
+          <text class="action-label">{{ readOnly ? "仅可查看" : (detail.is_liked ? "已赞" : "点赞") }}</text>
           <text class="action-count">{{ detail.likes_count || 0 }}</text>
         </button>
         <view class="action-divider" aria-hidden="true" />
-        <button class="action" :disabled="locked" @click="focusInput">
+        <button class="action" :disabled="locked || !canWrite" @click="focusInput">
           <image class="action-icon" src="/static/icons/dna/icon-comment.svg" mode="aspectFit" />
-          <text class="action-label">评论</text>
+          <text class="action-label">{{ readOnly ? "仅可查看" : "评论" }}</text>
           <text class="action-count">{{ commentCount }}</text>
         </button>
       </view>
@@ -734,6 +758,28 @@ onLoad((opts) => {
 // 成长详情 · 一条记录的家庭阅读页
 // 照片优先，正文裸排在 bone 上；pine 只承担主要动作与文字层级。
 // ============================================================
+
+.entitlement-notice {
+  margin-bottom: $spacing-lg;
+  padding: $spacing-md $spacing-lg;
+  border-radius: $border-radius-lg;
+  background: $color-semantic-warning-bg;
+  color: $color-semantic-warning-strong;
+}
+
+.entitlement-notice-title {
+  display: block;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1.5;
+}
+
+.entitlement-notice-copy {
+  display: block;
+  margin-top: 2rpx;
+  font-size: $typography-font-size-sm;
+  line-height: 1.6;
+}
 
 .hero-photo {
   position: relative;

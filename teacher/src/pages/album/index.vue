@@ -1,6 +1,6 @@
 <script setup>
 import { computed, reactive, ref } from "vue"
-import { onLoad } from "@dcloudio/uni-app"
+import { onLoad, onShow } from "@dcloudio/uni-app"
 import {
   createTeacherAlbum,
   deleteTeacherAlbum,
@@ -15,6 +15,8 @@ import {
 import { fetchTeacherClassStudents } from "@/api/teacher-class"
 import { ALBUM_CATEGORIES, ALBUM_FILTERS, albumCategoryLabel, albumTagClass } from "@/utils/albums"
 import { formatDateAnchor, formatDateLabel, formatMonthLabel, monthKeyOf, todayKey } from "@/utils/time"
+import { ensureLogin } from "@/utils/login"
+import { canWriteModule, getModuleAccess, hasModule, loadEntitlements } from "@/utils/entitlements"
 import { pickImages } from "@/utils/media"
 import PageShell from "@/components/PageShell.vue"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
@@ -52,11 +54,24 @@ const loadingMore = ref(false)
 // 首次成功返回前不把空列表当「还没有照片」——错误态必须先于空态判定
 const hasLoaded = ref(false)
 const loadError = ref("")
+const unavailable = ref(false)
+const entitlementReady = ref(false)
+const entVersion = ref(0)
+const moduleState = computed(() => {
+  entVersion.value
+  return getModuleAccess("album").state
+})
+const canWrite = computed(() => {
+  entVersion.value
+  return entitlementReady.value && canWriteModule("album")
+})
+const readOnly = computed(() => moduleState.value === "expired")
 const expandedMonths = ref(new Set())
 const collapsedMonths = ref(new Set())
 let loadSeq = 0
 
 const viewState = computed(() => {
+  if (unavailable.value) return "unavailable"
   if (loading.value && !hasLoaded.value) return "loading"
   if (loadError.value && !hasLoaded.value) return "error"
   if (hasLoaded.value && total.value === 0) {
@@ -137,6 +152,18 @@ async function loadAlbums({ skeleton = true } = {}) {
     loadError.value = ""
   }
   try {
+    await ensureLogin()
+    await loadEntitlements().finally(() => {
+      entVersion.value += 1
+    })
+    if (!hasModule("album")) {
+      unavailable.value = true
+      hasLoaded.value = true
+      albums.value = []
+      total.value = 0
+      return
+    }
+    unavailable.value = false
     const [statsRes, listRes] = await Promise.all([
       fetchTeacherAlbumStats({ silent: true }),
       fetchTeacherAlbums(listParams(1), { silent: true })
@@ -370,7 +397,7 @@ async function requestAlbumAction(id, action) {
 }
 
 async function runViewerAction(action) {
-  if (actionBusy.value) return
+  if (!canWriteModule("album") || actionBusy.value) return
   const album = viewerAlbum.value
   if (!album?.id) return
   const id = album.id
@@ -440,7 +467,7 @@ function onViewerDelete() {
 
 // 编辑复用上传弹层：详情已加载，直接用它预填标题/分类/日期/照片/参与者
 function onViewerEdit() {
-  if (actionBusy.value) return
+  if (!canWriteModule("album") || actionBusy.value) return
   const detail = viewerDetail.value
   if (!detail) return
   openEditForm(detail)
@@ -655,6 +682,10 @@ function resetForm() {
 }
 
 function openUpload() {
+  if (!canWriteModule("album")) {
+    uni.showToast({ title: readOnly.value ? "班级相册已到期，仅可查看历史" : "班级相册未开通", icon: "none" })
+    return
+  }
   if (uploadOpen.value) return
   closeViewer()
   if (isEditing.value) resetForm()
@@ -787,6 +818,11 @@ function uploadOne(tempPath) {
 }
 
 async function pickPhotos() {
+  if (!canWriteModule("album")) {
+    closeUpload()
+    uni.showToast({ title: "班级相册已到期，仅可查看历史", icon: "none" })
+    return
+  }
   const remain = MAX_PHOTOS - mediaList.value.length
   if (remain <= 0) {
     uni.showToast({ title: `最多 ${MAX_PHOTOS} 张照片`, icon: "none" })
@@ -807,6 +843,11 @@ async function pickPhotos() {
 }
 
 function retryPhoto(index) {
+  if (!canWriteModule("album")) {
+    closeUpload()
+    uni.showToast({ title: "班级相册已到期，暂不可上传照片", icon: "none" })
+    return
+  }
   const item = mediaList.value[index]
   if (!item || item.status !== "failed" || !item._temp) return
   item.status = "uploading"
@@ -1007,6 +1048,11 @@ function photoPayload(item) {
 }
 
 async function submitForm() {
+  if (!canWriteModule("album")) {
+    closeUpload()
+    uni.showToast({ title: "班级相册已到期，仅可查看历史", icon: "none" })
+    return
+  }
   if (!canSubmit.value) {
     if (blockReasons.value.length) {
       uni.showToast({ title: blockReasons.value[0], icon: "none" })
@@ -1057,6 +1103,24 @@ async function submitForm() {
 
 function noop() {}
 
+onShow(async () => {
+  try {
+    await ensureLogin()
+    await loadEntitlements(true)
+  } catch (err) {
+    console.warn("[album-index] refresh entitlements failed:", err?.message || err)
+  } finally {
+    entitlementReady.value = true
+    entVersion.value += 1
+    if (!canWriteModule("album")) {
+      closeUpload()
+    } else if (unavailable.value && hasModule("album")) {
+      unavailable.value = false
+      loadAlbums({ skeleton: true })
+    }
+  }
+})
+
 onLoad(() => {
   loadAlbums({ skeleton: true })
 })
@@ -1065,8 +1129,19 @@ onLoad(() => {
 <template>
   <PageShell bottom-space="150rpx" max-width="430px">
     <view class="album-page">
+      <view v-if="readOnly" class="entitlement-notice">
+        <text class="entitlement-notice-title">班级相册已到期</text>
+        <text class="entitlement-notice-copy">历史相册仍可查看，暂不可上传、编辑、发布或删除，请联系园所管理员续费。</text>
+      </view>
+      <!-- 未购买：与到期只读分开 -->
+      <view v-if="viewState === 'unavailable'" class="state-panel">
+        <view class="state-icon"><text class="icon state-glyph">&#xEE4B;</text></view>
+        <text class="state-title">班级相册未开通</text>
+        <text class="state-copy">本园暂未开通班级相册功能，请联系园所管理员。</text>
+      </view>
+
       <!-- 加载：统计 + 胶囊 + 两张卡骨架 -->
-      <view v-if="viewState === 'loading'" class="state-loading">
+      <view v-else-if="viewState === 'loading'" class="state-loading">
         <view class="sk-summary">
           <view v-for="i in 3" :key="'sk-stat-' + i" class="sk-stat">
             <view class="sk sk-avatar" />
@@ -1105,7 +1180,7 @@ onLoad(() => {
         <view class="state-icon"><text class="icon state-glyph">&#xEE4B;</text></view>
         <text class="state-title">还没有照片</text>
         <text class="state-copy">上传后可在这里按分类查看</text>
-        <view class="btn-soft state-action" @click="openUpload">上传照片</view>
+        <view v-if="canWrite" class="btn-soft state-action" @click="openUpload">上传照片</view>
       </view>
 
       <template v-else>
@@ -1219,9 +1294,9 @@ onLoad(() => {
     <!-- 固定底栏：空态也保留 -->
     <template #bottom>
       <view class="actionbar">
-        <view class="btn-upload" aria-label="上传照片" @click="openUpload">
+        <view class="btn-upload" :class="{ 'is-disabled': !canWrite }" aria-label="上传照片" @click="openUpload">
           <text class="icon btn-glyph">&#xEA13;</text>
-          <text class="btn-upload-text">上传照片</text>
+          <text class="btn-upload-text">{{ canWrite ? "上传照片" : "到期只读" }}</text>
         </view>
       </view>
     </template>
@@ -1299,7 +1374,7 @@ onLoad(() => {
         </view>
 
         <!-- 详情加载成功后才给操作入口：未拿到 unauthorized_photo_count 时不能发布 -->
-        <view v-if="viewerDetail && !viewerLoading" class="viewer-actions">
+        <view v-if="viewerDetail && !viewerLoading && canWrite" class="viewer-actions">
           <view
             class="viewer-action viewer-action--neutral"
             :class="{ 'is-busy': actionBusy }"
@@ -1540,6 +1615,28 @@ onLoad(() => {
 
 .album-page {
   padding-bottom: $spacing-lg;
+}
+
+.entitlement-notice {
+  margin-bottom: $spacing-lg;
+  padding: $spacing-md $spacing-lg;
+  border-radius: $border-radius-lg;
+  background: $color-semantic-warning-bg;
+  color: $color-semantic-warning-strong;
+}
+
+.entitlement-notice-title {
+  display: block;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1.5;
+}
+
+.entitlement-notice-copy {
+  display: block;
+  margin-top: 2rpx;
+  font-size: $typography-font-size-sm;
+  line-height: 1.6;
 }
 
 /* ---------- 统计卡 ---------- */
@@ -2198,6 +2295,12 @@ onLoad(() => {
 .btn-upload:active {
   transform: scale(0.985);
   box-shadow: $shadow-sm;
+}
+
+.btn-upload.is-disabled {
+  background: $color-bg-page;
+  color: $color-text-hint;
+  box-shadow: none;
 }
 
 .btn-glyph {

@@ -12,7 +12,7 @@ import (
 	"kindergarten-server/internal/repository"
 )
 
-// TC-NEW-ENT-0023：全部 premium 模块越过宽限期后，仍要返回到期日供两端显示「已到期」提示（#125）。
+// TC-NEW-ENT-0023：全部 premium 模块越过宽限期后仍保留在可读入口，并返回到期日供两端显示「已到期」提示（#125/#321）。
 func TestEntitlementModules_ExpiredFallback(t *testing.T) {
 	db := openPlatformTestDB(t)
 	_, _, entSvc := newBillingFlowServices(t, db)
@@ -40,7 +40,7 @@ func TestEntitlementModules_ExpiredFallback(t *testing.T) {
 
 		modules, expiresAt, err := entSvc.EntitlementModules(ctx, kg.ID)
 		require.NoError(t, err)
-		assert.Equal(t, []string{"base"}, modules, "过期模块不再出现在可用列表")
+		assert.ElementsMatch(t, []string{"base", "growth", "diet", "album"}, modules, "过期模块仍保留在可读入口")
 		require.NotNil(t, expiresAt, "全部越过宽限期仍需返回到期日，否则前端不显示已到期提示")
 		assert.True(t, expiresAt.Before(time.Now()), "兜底到期日必须是过去时间")
 		assert.WithinDuration(t, earliest, *expiresAt, time.Second, "兜底取最早的 expired 到期日，且跳过 base")
@@ -72,7 +72,7 @@ func TestEntitlementModules_ExpiredFallback(t *testing.T) {
 
 		modules, expiresAt, err := entSvc.EntitlementModules(ctx, kg.ID)
 		require.NoError(t, err)
-		assert.ElementsMatch(t, []string{"base", "growth"}, modules)
+		assert.ElementsMatch(t, []string{"base", "growth", "diet"}, modules, "在期与到期只读模块都保留入口")
 		require.NotNil(t, expiresAt)
 		assert.WithinDuration(t, activeExpiry, *expiresAt, time.Second, "有在期模块时不使用过期模块兜底")
 	})

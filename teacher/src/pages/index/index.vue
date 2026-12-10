@@ -3,7 +3,7 @@ import { computed, ref } from "vue"
 import { onLoad, onPullDownRefresh, onShareAppMessage } from "@dcloudio/uni-app"
 import { fetchTeacherHomeOverview, fetchTeacherTodos, updateTeacherTodoAction } from "@/api/teacher-home"
 import { ensureLogin } from "@/utils/login"
-import { entitlementExpiresAt, expiryHintText, hasModule, loadEntitlements } from "@/utils/entitlements"
+import { canWriteModule, entitlementExpiresAt, expiryHintText, hasModule, loadEntitlements } from "@/utils/entitlements"
 import { goTab } from "@/utils/nav"
 import BottomNav from "@/components/BottomNav.vue"
 import PageShell from "@/components/PageShell.vue"
@@ -123,7 +123,12 @@ function getTodoIcon(todo) {
   return { ch: todoIconMap[primaryAction] || "待" }
 }
 
-function goRecord() {
+async function goRecord() {
+  await loadEntitlements(true)
+  if (!canWriteModule("growth")) {
+    uni.showToast({ title: "成长记录已到期或未开通，暂不可发布", icon: "none" })
+    return
+  }
   uni.navigateTo({ url: "/pages/growth/create" })
 }
 

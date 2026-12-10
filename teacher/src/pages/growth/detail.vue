@@ -16,6 +16,7 @@ import {
 import { fetchTeacherClassStudents } from "@/api/teacher-class"
 import { fetchTeacherAchievements, grantAchievement } from "@/api/teacher-achievements"
 import { ensureLogin } from "@/utils/login"
+import { canWriteModule, getModuleAccess, loadEntitlements } from "@/utils/entitlements"
 import { formatCommentTime, formatRecordTime } from "@/utils/time"
 import { relationLabel } from "@/utils/relation"
 import PageShell from "@/components/PageShell.vue"
@@ -32,6 +33,16 @@ const loading = ref(true)
 const hasLoaded = ref(false)
 const loadError = ref("")
 const submitting = ref(false)
+const entVersion = ref(0)
+const moduleState = computed(() => {
+  entVersion.value
+  return getModuleAccess("growth").state
+})
+const canWrite = computed(() => {
+  entVersion.value
+  return canWriteModule("growth")
+})
+const readOnly = computed(() => moduleState.value === "expired")
 
 const isInitialLoading = computed(() => loading.value && !hasLoaded.value)
 const showError = computed(() => Boolean(loadError.value) && !hasLoaded.value)
@@ -163,7 +174,7 @@ function stepPreview(delta) {
 const confirmingHigh = ref(false)
 
 async function confirmAllHigh() {
-  if (confirmingHigh.value) return
+  if (!canWriteModule("growth") || confirmingHigh.value) return
   confirmingHigh.value = true
   try {
     const res = await confirmHighSuggestions(record.value.id)
@@ -186,6 +197,7 @@ async function confirmAllHigh() {
 
 // 本地即时反馈 + 后台落库：确认 → 移入点名；拒绝 → 移除建议。失败则重取。
 async function reviewSuggestion(mediaItem, suggestion, action) {
+  if (!canWriteModule("growth")) return
   try {
     await reviewMediaSuggestion(mediaItem.id, suggestion.student_id, action)
     const target = media.value.find(item => item.id === mediaItem.id)
@@ -222,7 +234,7 @@ async function ensurePresent() {
 }
 
 async function applyRoster(mediaItem) {
-  if (rosterBusyId.value) return
+  if (!canWriteModule("growth") || rosterBusyId.value) return
   rosterBusyId.value = mediaItem.id
   try {
     const res = await applyClassRoster(mediaItem.id)
@@ -321,6 +333,7 @@ function toggleGrantStudent(id) {
 }
 
 async function doGrant() {
+  if (!canWriteModule("growth")) return
   const current = grant.value
   if (!current.achievement_id) {
     uni.showToast({ title: "请先选一枚徽章", icon: "none" })
@@ -357,7 +370,7 @@ const rootCommentTotal = ref(0)
 const loadingMore = ref(false)
 
 const sendDisabled = computed(
-  () => locked.value || submitting.value || !commentText.value.trim()
+  () => locked.value || !canWrite.value || submitting.value || !commentText.value.trim()
 )
 
 // 回复条出现时底栏会变高，页面预留高度同步增加，避免遮住最后一条评论
@@ -381,7 +394,7 @@ function findComment(id) {
 // 评论赞：不做乐观翻转，以服务端返回的 liked / likes_count 为准。
 // 同一条评论在途时忽略后续点击（快速双击会并发两个请求，先返回的提示会误导）。
 async function toggleCommentLike(comment) {
-  if (locked.value || likePending.has(comment.id)) return
+  if (!canWriteModule("growth") || likePending.has(comment.id)) return
   likePending.add(comment.id)
   try {
     const res = comment.liked
@@ -402,7 +415,7 @@ async function toggleCommentLike(comment) {
 }
 
 function startReply(comment) {
-  if (locked.value) return
+  if (locked.value || !canWriteModule("growth")) return
   replyTo.value = { id: comment.id, name: comment.user?.nickname || "这条评论" }
 }
 
@@ -411,7 +424,7 @@ function cancelReply() {
 }
 
 function focusComment() {
-  if (locked.value) return
+  if (locked.value || !canWriteModule("growth")) return
   inputFocused.value = true
 }
 
@@ -493,7 +506,7 @@ async function refreshComments(focusId, focusIsRoot = false) {
 }
 
 async function submitComment() {
-  if (sendDisabled.value) return
+  if (!canWriteModule("growth") || sendDisabled.value) return
   const text = commentText.value.trim()
   if (!text) return
   submitting.value = true
@@ -541,6 +554,9 @@ async function loadDetail(id) {
   loadError.value = ""
   try {
     await ensureLogin()
+    await loadEntitlements(true).finally(() => {
+      entVersion.value += 1
+    })
     const [logRes, commentRes] = await Promise.all([
       fetchTeacherGrowthLog(id),
       fetchTeacherGrowthComments(id, { page: 1, page_size: COMMENT_PAGE_SIZE })
@@ -565,6 +581,7 @@ async function handleRetry() {
 }
 
 function goEdit() {
+  if (!canWriteModule("growth")) return
   uni.navigateTo({ url: `/pages/growth/create?id=${record.value.id}` })
 }
 
@@ -650,6 +667,10 @@ onShow(() => {
             </view>
           </view>
 
+          <view v-if="readOnly" class="readonly-notice">
+            <text>成长记录已到期，历史内容仍可查看，暂不可新增、编辑或互动。</text>
+          </view>
+
           <!-- 表现标签标题 -->
           <text v-if="tags.length" class="record-title">{{ tags.join(" · ") }}</text>
 
@@ -665,7 +686,7 @@ onShow(() => {
               <text class="section-count">{{ media.length }} 张</text>
             </view>
 
-            <view v-if="highSuggestionCount" class="ai-banner">
+            <view v-if="canWrite && highSuggestionCount" class="ai-banner">
               <text class="ai-banner-text"><text class="ai-banner-strong">{{ highSuggestionCount }}</text> 条高置信建议</text>
               <view class="ai-banner-btn" @click="confirmAllHigh">{{ confirmingHigh ? "确认中…" : "全部确认" }}</view>
             </view>
@@ -699,7 +720,7 @@ onShow(() => {
 
             <!-- 大合影 · 一键全班（仅全班记录；名单口径由服务端定） -->
             <view
-              v-for="group in groupPhotos"
+              v-for="group in canWrite ? groupPhotos : []"
               :key="'group-' + group.media.id"
               class="group-photo-btn"
               :class="{ 'is-busy': rosterBusyId === group.media.id }"
@@ -714,7 +735,7 @@ onShow(() => {
             </view>
 
             <!-- AI 识别建议：按张分组 -->
-            <view v-for="group in aiGroups" :key="'ai-' + group.media.id" class="ai-card">
+            <view v-for="group in canWrite ? aiGroups : []" :key="'ai-' + group.media.id" class="ai-card">
               <view class="ai-card-head">
                 <text class="ai-card-title">AI 识别建议</text>
                 <text class="ai-card-ref">第 {{ group.index + 1 }} 张</text>
@@ -762,10 +783,10 @@ onShow(() => {
               <text class="stat">{{ displayCommentTotal }} 条评论</text>
             </view>
             <view class="record-actions">
-              <view class="action-btn" @click="goEdit">编辑</view>
+              <view v-if="canWrite" class="action-btn" @click="goEdit">编辑</view>
               <view class="action-btn" @click="handleShare">分享</view>
               <view
-                v-if="achievements.length"
+                v-if="canWrite && achievements.length"
                 class="action-btn award-trigger"
                 @click="grantOpen = !grantOpen"
               >{{ grantOpen ? "收起" : "授徽章" }}</view>
@@ -774,7 +795,7 @@ onShow(() => {
         </view>
 
         <!-- 授徽章面板 -->
-        <view v-if="grantOpen" class="award-panel">
+        <view v-if="grantOpen && canWrite" class="award-panel">
           <view class="award-head">
             <view class="award-head-copy">
               <text class="award-title">授徽章</text>
@@ -833,7 +854,7 @@ onShow(() => {
               <text class="icon">&#xeb51;</text>
             </view>
             <text class="comment-empty-text">还没有家长评论</text>
-            <view class="empty-cta" @click="focusComment">写第一条评论</view>
+            <view v-if="canWrite" class="empty-cta" @click="focusComment">写第一条评论</view>
           </view>
 
           <view v-else class="comment-list">
@@ -852,7 +873,7 @@ onShow(() => {
                   <text class="comment-time">{{ formatCommentTime(comment.created_at) }}</text>
                 </view>
                 <text class="comment-text">{{ comment.content }}</text>
-                <view class="comment-actions">
+                <view v-if="canWrite" class="comment-actions">
                   <view
                     class="link-btn"
                     :class="{ 'is-on': comment.liked }"
@@ -869,7 +890,7 @@ onShow(() => {
                       <text class="comment-time">{{ formatCommentTime(reply.created_at) }}</text>
                     </view>
                     <text class="reply-text">{{ reply.content }}</text>
-                    <view class="comment-actions">
+                    <view v-if="canWrite" class="comment-actions">
                       <view
                         class="link-btn"
                         :class="{ 'is-on': reply.liked }"
@@ -893,7 +914,7 @@ onShow(() => {
 
     <!-- 固定评论栏 -->
     <template #bottom>
-      <view class="comment-bar" :class="{ 'is-locked': locked }">
+      <view v-if="canWrite" class="comment-bar" :class="{ 'is-locked': locked }">
         <view v-if="replyTo" class="reply-strip">
           <text class="reply-context">回复 {{ replyTo.name }}</text>
           <view class="cancel-reply" @click="cancelReply">取消</view>
@@ -960,6 +981,16 @@ onShow(() => {
   flex-direction: column;
   gap: $spacing-lg;
   padding-bottom: $spacing-xl;
+}
+
+.readonly-notice {
+  margin-top: $spacing-lg;
+  padding: $spacing-sm $spacing-md;
+  border-radius: $border-radius-lg;
+  background: $color-semantic-warning-bg;
+  color: $color-semantic-warning-strong;
+  font-size: $typography-font-size-sm;
+  line-height: 1.6;
 }
 
 /* ---------- 记录主卡 ---------- */

@@ -29,10 +29,10 @@ func (h *Handler) CommonGetEntitlements(c *gin.Context) {
 		response.ErrForbidden(c, "未绑定园所，请重新登录")
 		return
 	}
-	modules, expiresAt, err := h.entSvc.EntitlementModules(c.Request.Context(), kgID)
+	view, err := h.entSvc.Snapshot(c.Request.Context(), kgID)
 	if err != nil {
 		response.ErrInternal(c, "获取功能授权失败")
 		return
 	}
-	response.OK(c, gin.H{"modules": modules, "expires_at": expiresAt})
+	response.OK(c, view)
 }

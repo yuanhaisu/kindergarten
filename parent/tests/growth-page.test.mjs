@@ -172,6 +172,10 @@ function createGrowthHarness(t, overrides = {}) {
     ensureLogin: async () => { calls.push(["ensureLogin"]) },
     loadEntitlements: async () => { calls.push(["entitlements"]); return { modules } },
     hasModule: (code) => modules.includes(code),
+    getModuleAccess: (code) => modules.includes(code)
+      ? { state: overrides.moduleState || "active", read_only: overrides.moduleState === "expired" }
+      : { state: "unpurchased", read_only: true },
+    canWriteModule: () => overrides.canWrite ?? (overrides.moduleState !== "expired"),
     fetchParentHomeOverview: async (requestedSid) => {
       calls.push(["overview", requestedSid])
       return { data: { current_student: { id: sid, name: "乐乐", class_name: "小一班" } } }
@@ -756,4 +760,17 @@ test("迟到刷新不得用旧 is_liked 快照覆盖已完成点赞", async (t) 
   await refreshing
 
   assert.equal(harness.api.feeds.value[0].is_liked, true)
+})
+
+test("TC-NEW-ENT-0028 到期后历史流仍渲染，点赞入口禁用且不发写请求", async (t) => {
+  const harness = createGrowthHarness(t, { moduleState: "expired", canWrite: false })
+  await harness.load()
+  const html = await harness.render()
+
+  assert.match(html, /成长记录已到期/)
+  assert.match(html, /今天第一次自己系好鞋带/)
+  assert.match(html, /仅可查看/)
+  assert.match(html, /disabled/)
+  await harness.api.toggleLike(harness.api.feeds.value[0])
+  assert.equal(harness.calls.some(([name]) => name === "like" || name === "unlike"), false)
 })

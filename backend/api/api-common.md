@@ -865,16 +865,58 @@ Content-Type: multipart/form-data
 
 ### GET `/common/entitlements`
 
-> 读取当前园所的功能模块授权。两端小程序在启动时调用，用于隐藏未购买的模块入口。
+> 读取当前园所的功能模块授权。两端小程序在启动时调用，用于区分「未购买」与「到期只读」，并保留历史入口。
 
 ```json
 // Response
 {
-  "modules": ["attendance", "notice", "pickup", "calendar", "growth"],
-  "expires_at": "2027-05-05"
+  "modules": ["base", "growth", "album", "diet"],
+  "expires_at": "2026-12-01T00:00:00Z",
+  "module_states": {
+    "base": {
+      "state": "active",
+      "expires_at": null,
+      "grace_until": null,
+      "read_only": false
+    },
+    "growth": {
+      "state": "active",
+      "expires_at": "2027-01-31T00:00:00Z",
+      "grace_until": "2027-02-15T00:00:00Z",
+      "read_only": false
+    },
+    "album": {
+      "state": "grace",
+      "expires_at": "2026-12-01T00:00:00Z",
+      "grace_until": "2026-12-16T00:00:00Z",
+      "read_only": false
+    },
+    "diet": {
+      "state": "expired",
+      "expires_at": "2026-11-01T00:00:00Z",
+      "grace_until": "2026-11-16T00:00:00Z",
+      "read_only": true
+    },
+    "growth_report": {
+      "state": "unpurchased",
+      "expires_at": null,
+      "grace_until": null,
+      "read_only": true
+    }
+  }
 }
 ```
 
-> 只返回当前可用的模块；已到期并超过宽限期的 premium 模块不会出现在 `modules` 中。
-> `expires_at` 取所有在期授权中最早的到期日，仅用于展示提醒；为 `null` 表示无在期授权。
-> 客户端隐藏入口**不能替代**服务端校验：直接调用未授权模块的接口仍会被拒绝。
+> `modules` 返回所有已购买且可读的模块（`active` / `grace` / `expired`）；`expired` 仍保留入口供查看历史，`unpurchased` 不进入 `modules`。
+>
+> `module_states` 覆盖全部已注册模块，逐项返回 `state` / `expires_at` / `grace_until` / `read_only`：
+> - `active`：服务期内，可读写；
+> - `grace`：已过服务期但未过 15 天宽限期，可读写；
+> - `expired`：已过宽限期，只可读，写操作由服务端拒绝；
+> - `unpurchased`：未购买，读写均不可用。
+>
+> 已购买模块的 `grace_until = expires_at + 15 天`，`active` 也返回该值，供客户端在本地时钟越过边界时降级；未购买模块的两个时间字段为 `null`。
+>
+> 顶层 `expires_at` 取在期或宽限期模块中最早的到期日；若全部已过宽限期，则取最早的过期到期日，仅用于展示提醒。
+>
+> 服务端缓存原始授权窗口，并按每次请求时刻重算状态；授权变更会失效缓存。客户端仍须按模块时间本地禁用写入口，并在进入写页面时强制刷新授权，不能只依赖 10 分钟缓存。客户端隐藏或禁用入口**不能替代**服务端校验。

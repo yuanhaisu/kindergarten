@@ -2,7 +2,10 @@ import { fetchEntitlements } from "@/api/entitlements"
 import {
   ENTITLEMENT_CACHE_KEY as CACHE_KEY,
   ENTITLEMENT_CACHE_AT_KEY as CACHE_AT_KEY,
-  entitlementCacheEpoch
+  entitlementCacheEpoch,
+  moduleAccess as accessAt,
+  hasModuleAccess,
+  canWriteModuleAccess
 } from "./entitlement-cache.mjs"
 import { EXPIRY_WARNING_DAYS, expiryHintText as baseExpiryHintText } from "./expiry-hint.mjs"
 
@@ -57,11 +60,16 @@ export function getEntitlements() {
   return readCache()
 }
 
+export function getModuleAccess(code, now = Date.now()) {
+  return accessAt(readCache(), code, now)
+}
+
 export function hasModule(code) {
-  if (!code) return true
-  const data = readCache()
-  if (!data || !Array.isArray(data.modules)) return true
-  return data.modules.includes(code)
+  return hasModuleAccess(readCache(), code)
+}
+
+export function canWriteModule(code, now = Date.now()) {
+  return canWriteModuleAccess(readCache(), code, now)
 }
 
 export function entitlementExpiresAt() {

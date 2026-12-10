@@ -258,7 +258,7 @@ func TestBillingContract_SubscriptionFieldSet(t *testing.T) {
 		[]string{"expires_at", "module_code", "module_name", "source", "starts_at", "state"},
 		sortedKeys(modules[0].(map[string]any)))
 
-	// 小程序端点只返回 modules 与 expires_at
+	// 旧小程序调用仍取 modules 与 expires_at；完整逐模块状态由 Snapshot 返回。
 	mods, expiresAt, err := entSvc.EntitlementModules(ctx, kg.ID)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"base", "growth"}, mods)

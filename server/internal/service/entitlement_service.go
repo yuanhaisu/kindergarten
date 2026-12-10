@@ -42,26 +42,57 @@ func NewEntitlementService(
 }
 
 // Resolve 返回园所每个模块的可用性。base 始终可用，不查库。
+// Redis 只缓存原始授权窗口；active/grace/expired 必须按每次请求的时刻重算。
 func (s *EntitlementService) Resolve(ctx context.Context, kindergartenID uint64) (map[string]ModuleAccess, error) {
-	if cached, ok := s.cache.Get(ctx, kindergartenID); ok {
-		return cached, nil
-	}
 	now := s.now()
-	rows, err := s.ents.ListByKindergarten(ctx, kindergartenID)
-	if err != nil {
-		return nil, err
+	raw, ok := s.cache.Get(ctx, kindergartenID)
+	if !ok {
+		rows, err := s.ents.ListByKindergarten(ctx, kindergartenID)
+		if err != nil {
+			return nil, err
+		}
+		raw = make(rawModuleAccess)
+		for _, row := range rows {
+			if row.ModuleCode == "base" {
+				continue
+			}
+			raw[row.ModuleCode] = append(raw[row.ModuleCode], moduleGrant{
+				StartsAt: row.StartsAt, ExpiresAt: row.ExpiresAt,
+			})
+		}
+		s.cache.Set(ctx, kindergartenID, raw)
 	}
-	out := make(map[string]ModuleAccess)
-	for _, row := range rows {
-		state := entitlementState(row.StartsAt, row.ExpiresAt, now, graceDuration)
-		// 同一模块叠加时取最好的状态：active 优于 grace，grace 优于 expired。
-		if prev, ok := out[row.ModuleCode]; ok && stateRank(prev.State) <= stateRank(state) {
+
+	out := map[string]ModuleAccess{
+		"base": {State: "active", ReadOnly: false},
+	}
+	for code, grants := range raw {
+		if code == "base" || len(grants) == 0 {
 			continue
 		}
-		out[row.ModuleCode] = ModuleAccess{State: state, ExpiresAt: row.ExpiresAt}
+		best := moduleAccessAt(grants[0], now)
+		for _, grant := range grants[1:] {
+			candidate := moduleAccessAt(grant, now)
+			if stateRank(candidate.State) < stateRank(best.State) ||
+				(candidate.State == best.State && candidate.ExpiresAt.After(*best.ExpiresAt)) {
+				best = candidate
+			}
+		}
+		out[code] = best
 	}
-	s.cache.Set(ctx, kindergartenID, out)
 	return out, nil
+}
+
+func moduleAccessAt(grant moduleGrant, now time.Time) ModuleAccess {
+	state := entitlementState(grant.StartsAt, grant.ExpiresAt, now, graceDuration)
+	expiresAt := grant.ExpiresAt
+	graceUntil := expiresAt.Add(graceDuration)
+	return ModuleAccess{
+		State:      state,
+		ExpiresAt:  &expiresAt,
+		GraceUntil: &graceUntil,
+		ReadOnly:   state == "expired",
+	}
 }
 
 // Decide 判定一次请求是否可以访问某个模块。
@@ -196,43 +227,67 @@ func (s *EntitlementService) Subscription(ctx context.Context, kindergartenID ui
 	return view, nil
 }
 
-// EntitlementModules 供两端小程序裁剪入口：只返回当前可用模块。
-func (s *EntitlementService) EntitlementModules(ctx context.Context, kindergartenID uint64) ([]string, *time.Time, error) {
+// EntitlementSnapshot 是小程序授权契约：modules 保留可读入口，module_states
+// 给出逐模块读写状态，供客户端在本地时钟越过边界时即时降级。
+type EntitlementSnapshot struct {
+	Modules      []string                `json:"modules"`
+	ExpiresAt    *time.Time              `json:"expires_at"`
+	ModuleStates map[string]ModuleAccess `json:"module_states"`
+}
+
+// Snapshot 返回当前园所的完整模块状态。未购买模块也出现在 module_states 中，
+// 但不会进入 modules，避免把「未开通」与「到期只读」混为一谈。
+func (s *EntitlementService) Snapshot(ctx context.Context, kindergartenID uint64) (*EntitlementSnapshot, error) {
 	access, err := s.Resolve(ctx, kindergartenID)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	// base 始终可用；授权表里也可能有 base 行，用集合去重。
-	seen := map[string]struct{}{"base": {}}
-	modules := []string{"base"}
-	var soonest *time.Time
-	// 全部越过宽限期时没有可用 premium 模块，用最早的过期日兜底，
-	// 保证两端仍能按过去时间显示「已到期」（#125）。base 不参与到期提示。
-	var expiredSoonest *time.Time
-	for code, a := range access {
-		if code == "base" {
+
+	view := &EntitlementSnapshot{
+		Modules:      []string{"base"},
+		ModuleStates: map[string]ModuleAccess{"base": access["base"]},
+	}
+	var soonest, expiredSoonest *time.Time
+	for _, module := range moduleCatalog {
+		if module.Category != "premium" {
+			continue
+		}
+		a, purchased := access[module.Code]
+		if !purchased {
+			view.ModuleStates[module.Code] = ModuleAccess{State: "unpurchased", ReadOnly: true}
+			continue
+		}
+		view.Modules = append(view.Modules, module.Code)
+		view.ModuleStates[module.Code] = a
+		if a.ExpiresAt == nil {
 			continue
 		}
 		if a.State == "expired" {
 			if expiredSoonest == nil || a.ExpiresAt.Before(*expiredSoonest) {
-				t := a.ExpiresAt
+				t := *a.ExpiresAt
 				expiredSoonest = &t
 			}
 			continue
 		}
-		if _, ok := seen[code]; !ok {
-			seen[code] = struct{}{}
-			modules = append(modules, code)
-		}
 		if soonest == nil || a.ExpiresAt.Before(*soonest) {
-			t := a.ExpiresAt
+			t := *a.ExpiresAt
 			soonest = &t
 		}
 	}
 	if soonest == nil {
 		soonest = expiredSoonest
 	}
-	return modules, soonest, nil
+	view.ExpiresAt = soonest
+	return view, nil
+}
+
+// EntitlementModules 供旧调用方裁剪入口：返回可读模块（含到期只读模块）。
+func (s *EntitlementService) EntitlementModules(ctx context.Context, kindergartenID uint64) ([]string, *time.Time, error) {
+	view, err := s.Snapshot(ctx, kindergartenID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return view.Modules, view.ExpiresAt, nil
 }
 
 func stateRank(state string) int {

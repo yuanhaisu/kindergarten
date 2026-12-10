@@ -12,6 +12,8 @@ import { fetchTeacherClassStudents, fetchTeacherClassInfo } from "@/api/teacher-
 import { fetchDict } from "@/api/dict"
 import { fetchTeacherAchievements, grantAchievement } from "@/api/teacher-achievements"
 import { addDays, formatDateAnchor, todayKey } from "@/utils/time"
+import { ensureLogin } from "@/utils/login"
+import { canWriteModule, getModuleAccess, loadEntitlements } from "@/utils/entitlements"
 import { pickImages } from "@/utils/media"
 import PageShell from "@/components/PageShell.vue"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
@@ -23,6 +25,10 @@ const UPLOAD_TIMEOUT_MS = 30000
 
 const submitting = ref(false)
 const submitError = ref("")
+const entitlementReady = ref(false)
+const moduleState = ref("active")
+const readOnly = computed(() => moduleState.value === "expired")
+const unavailable = computed(() => moduleState.value === "unpurchased")
 const students = ref([])
 const className = ref("")
 const classStudentCount = ref(0)
@@ -383,6 +389,10 @@ async function uploadOne(tempPath) {
 }
 
 async function pickPhotos() {
+  if (!canWriteModule("growth")) {
+    uni.showToast({ title: "成长记录已到期，暂不可添加照片", icon: "none" })
+    return
+  }
   const remain = MAX_PHOTOS - form.value.media.length
   if (remain <= 0) {
     uni.showToast({ title: `最多 ${MAX_PHOTOS} 张照片`, icon: "none" })
@@ -403,6 +413,10 @@ async function pickPhotos() {
 }
 
 function retryMedia(index) {
+  if (!canWriteModule("growth")) {
+    uni.showToast({ title: "成长记录已到期，暂不可上传照片", icon: "none" })
+    return
+  }
   const media = form.value.media[index]
   if (!media || media.status !== "failed" || !media._temp) return
   media.status = "uploading"
@@ -538,7 +552,19 @@ async function loadExistingLog(id) {
   }
 }
 
-onLoad(options => {
+async function init(options) {
+  try {
+    await ensureLogin()
+    await loadEntitlements(true)
+    moduleState.value = getModuleAccess("growth").state
+  } catch (err) {
+    // 授权读取失败不伪造可写状态：保留旧缓存或由服务端最终拒绝。
+    console.warn("[growth-create] load entitlements failed:", err?.message || err)
+    moduleState.value = getModuleAccess("growth").state
+  }
+  entitlementReady.value = true
+  if (readOnly.value || unavailable.value) return
+
   const id = options?.id
   if (id) {
     editId.value = id
@@ -548,7 +574,9 @@ onLoad(options => {
   loadClassInfo()
   loadPerformanceTags()
   loadAchievements()
-})
+}
+
+onLoad(init)
 
 // ---- 提交 ----
 const blockReasons = computed(() => {
@@ -561,7 +589,10 @@ const blockReasons = computed(() => {
   if (failedCount.value) reasons.push(`有 ${failedCount.value} 张照片上传失败，请重试或移除`)
   return reasons
 })
-const canSubmit = computed(() => blockReasons.value.length === 0 && !submitting.value)
+const canSubmit = computed(() =>
+  entitlementReady.value && !readOnly.value && !unavailable.value &&
+    blockReasons.value.length === 0 && !submitting.value
+)
 const bottomSpace = computed(() => (submitError.value ? "440rpx" : "300rpx"))
 
 const scopeText = computed(() => {
@@ -594,6 +625,10 @@ function mediaPayload() {
 }
 
 async function submit() {
+  if (!canWriteModule("growth")) {
+    uni.showToast({ title: "成长记录已到期或未开通，暂不可发布", icon: "none" })
+    return
+  }
   if (!canSubmit.value) return
   submitting.value = true
   submitError.value = ""
@@ -652,7 +687,20 @@ async function pickWholeClass() {
 
 <template>
   <PageShell :bottom-space="bottomSpace">
-    <view class="page">
+    <view v-if="!entitlementReady" class="page">
+      <view class="card">
+        <text class="card-title">正在加载功能授权…</text>
+      </view>
+    </view>
+    <view v-else-if="readOnly || unavailable" class="page">
+      <view class="card">
+        <text class="card-title">{{ readOnly ? "成长记录已到期" : "成长记录未开通" }}</text>
+        <text class="fineprint">
+          {{ readOnly ? "历史记录仍可查看，暂不可新增或编辑，请联系园所管理员续费。" : "本园暂未开通成长记录功能，请联系园所管理员。" }}
+        </text>
+      </view>
+    </view>
+    <view v-else class="page">
       <!-- 日期锚点 -->
       <view class="day">
         <view class="day-arrow" :class="{ 'is-disabled': isEdit }" @click="prevDay">
@@ -1020,7 +1068,7 @@ async function pickWholeClass() {
     </view>
 
     <template #bottom>
-      <view class="dock">
+      <view v-if="entitlementReady && !readOnly && !unavailable" class="dock">
         <view v-if="submitError" class="err-strip">
           <text class="err-icon">!</text>
           <text class="err-text">{{ isEdit ? "保存失败" : "发布失败" }}：{{ submitError }}</text>

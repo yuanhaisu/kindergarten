@@ -1630,6 +1630,11 @@
 | TC-NEW-ENT-0021 | 清理递增缓存代数，旧在途响应不得写回 | P1 | Unit / Frontend | ✅ (`teacher/tests/entitlement-cache.test.mjs`「清理一次递增缓存代数」「连续清理按次数递增缓存代数」; `parent/tests/entitlement-cache.test.mjs` 同名。在途响应写回抑制在 `utils/entitlements.js` 的 epoch 校验，为代码审查结论) |
 | TC-NEW-ENT-0022 | 存储异常不阻断清理 | P1 | Unit / Frontend | ✅ (`teacher/tests/entitlement-cache.test.mjs`「存储异常不阻断清理流程且留下告警」; `parent/tests/entitlement-cache.test.mjs` 同名) |
 | TC-NEW-ENT-0023 | 到期提示：全部授权越过宽限期仍返回到期日 | P1 | Unit / Contract | ✅ (`TestEntitlementModules_ExpiredFallback`) |
+| TC-NEW-ENT-0024 | 缓存命中后时钟越过 expiry/grace 边界：写拒绝、读允许 | P0 | Unit / Contract | ✅ (`TestEntitlementCache_RecomputesAcrossBoundaries`) |
+| TC-NEW-ENT-0025 | 授权契约逐模块返回 active/grace/expired/unpurchased 与 read_only | P0 | Contract | ✅ (`TestEntitlementSnapshot_ModuleStatesAndContract`) |
+| TC-NEW-ENT-0026 | 缓存命中后续费失效并立即恢复写入口 | P0 | Unit / Contract | ✅ (`TestEntitlementCache_RenewalRestoresWriteImmediately`) |
+| TC-NEW-ENT-0027 | Redis 读写故障降级到真实授权数据 | P1 | Unit / Contract | ✅ (`TestEntitlementCache_FailureFallsBackToDatabase`) |
+| TC-NEW-ENT-0028 | 两端缓存越界本地降级、历史可读、未购锁定、刷新后恢复 | P0 | Unit / Frontend | ✅ (`teacher/tests/entitlement-state.test.mjs`; `parent/tests/entitlement-state.test.mjs`; 两端成长页只读渲染测试) |
 
 ### 存量 trial 延长 (TNT)
 

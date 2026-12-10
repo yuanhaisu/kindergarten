@@ -97,7 +97,14 @@ func ModuleGate(authz service.ModuleAuthorizer) gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		response.ErrForbidden(c, "该功能未开通或已到期")
+		switch decision.Reason {
+		case "not_purchased":
+			response.ErrForbidden(c, "该功能未开通")
+		case "expired_read_only":
+			response.ErrForbidden(c, "该功能已到期，仅可查看历史内容")
+		default:
+			response.ErrForbidden(c, "该功能未开通或已到期")
+		}
 		c.Abort()
 	}
 }
