@@ -1104,6 +1104,9 @@
 
 ## 家长隐私设置（PPS）— 班内共享 / 园外分享 / 老师端联系方式
 
+> **历史口径**：以下 PPS-0003/0004 的班内共享撤回语义已由 G1（#88/#291）supersede；
+> A03 验收以文末「媒体严格 resolver 与家长相册（MEDIA）」为准。
+
 > 对应 OpenSpec 变更 `class-album-parent-sharing` 的任务 4.1–4.4。
 > 规格见 `openspec/changes/class-album-parent-sharing/specs/parent-privacy-settings/spec.md`；
 > 契约见 `backend/api/api-parent/11-settings.md` 与 `backend/api/api-teacher/09-class-and-tasks.md`。
@@ -1133,6 +1136,9 @@
 - 测试：`cd server && go test ./internal/service/ -run 'TestParentSettings|TestTeacherClassStudentParents' -count=1 -timeout 600s` → ok；夹具 99200000x / 9930xx 全部硬删，0 残留。
 
 ## 家长端班级相册（PCA）— 已发布可见 / 我的孩子 / 班内共享 / 留存
+
+> **历史口径**：PCA-0005/0006 的 opt-out 整张隐藏已由 G1 supersede；A03 验收以文末
+> 「媒体严格 resolver 与家长相册（MEDIA）」为准。
 
 > 对应 OpenSpec 变更 `class-album-parent-sharing` 的任务 5.1–5.6。
 > 规格见 `openspec/changes/class-album-parent-sharing/specs/parent-class-album/spec.md`；
@@ -1171,6 +1177,9 @@
 
 ## 班级相册全班视图（CAW）— Phase 2-A
 
+> **历史口径**：G1 起班内共享常开，旧园所开关与 opt-out 不再限制家长端；A03 验收以文末
+> 「媒体严格 resolver 与家长相册（MEDIA）」为准。
+
 > 对应 OpenSpec 变更 `class-album-classwide` 的任务 1.1–3.4。
 > 规格见 `openspec/changes/class-album-classwide/specs/class-album-classwide/spec.md`；
 > 契约见 `backend/api/api-parent/13-class-albums.md`（`scope` / `classwide_enabled`）与
@@ -1195,6 +1204,28 @@
 > （`TestParentClassAlbumScopeValidationAndIsolation`）、handler 错误映射
 > （`TestWriteParentClassAlbumErrorMapsSentinels`，含 422）、清理后 0 残留
 > （`TestParentClassAlbum_CleanupLeavesNoResidue`）。
+
+## 媒体严格 resolver 与家长相册（MEDIA）— A03 / #305
+
+> 行为来源：#290「当前孩子与媒体隐私」、H01/#291、H12/#302。
+> 后端用例打真实 MySQL；页面逻辑用例走 Vue SFC 编译与 SSR 行为断言。
+> 微信 DevTools 的 390×844 / console / 真实点击证据未采集前，DNA 状态保持 pending，不冒充 accepted。
+
+| TC ID | 名称 | 优先级 | 类型 | 状态 |
+|-------|------|--------|------|------|
+| TC-NEW-MEDIA-0001 | 显式非法 / 0 / 越权 / 跨园 ID 不回退首孩；多孩省略 fail closed；单孩可自动解析 | P0 | Unit + Integration | ✅ `TestResolveMediaContext_ExplicitChildNeverFallsBack`、`TestResolveMediaContext_SingleChildCanOmitID`、`TestParentMediaHandlers_RejectMalformedStudentIDBeforeService` |
+| TC-NEW-MEDIA-0002 | 转班保留历史资源访问；转园 / 解绑 / 退学 / 毕业超窗拒绝 | P0 | Integration | ✅ `TestResolveMediaContext_TransferKeepsResourceHistoryAccess`、`TestResolveMediaContext_LifecycleWindow`、`TestParentClassAlbumTransferKeepsHistoricalResourceAccess`、`TestParentGrowthAlbum_TransferKeepsIndividualHistory` |
+| TC-NEW-MEDIA-0003 | 全班成长记录媒体只在已确认点名当前孩子时进入相册；AI 建议不生效 | P0 | Integration | ✅ `TestParentGrowthAlbum_ClasswideMediaRequiresConfirmedCurrentChild` |
+| TC-NEW-MEDIA-0004 | 成长相册聚合班级相册照片，返回学期 `album_summary`，按文件 URL 去重 | P0 | Integration | ✅ `TestParentGrowthAlbum_AggregatesClassAlbumPhotosAndSemesterSummary`、`TestParentGrowthAlbum_DedupesSharedFileURL`、`TestParentGrowthAlbum_MonthQueryKeepsSemesterSummary`、`TestParentGrowthAlbum_LegacyMonthOutsideCurrentSemesterStillWorks` |
+| TC-NEW-MEDIA-0005 | G1 班内共享常开；旧 `allow_class_share=false` 与园所 `classwide_enabled=false` 均视为开启 | P0 | Integration | ✅ `TestParentClassAlbumLegacyOptOutDoesNotHideSharedPhoto`、`TestParentClassAlbumLegacyClasswideFalseTreatedAsOpen`、`TestParentClassAlbumListClasswideFlag` |
+| TC-NEW-MEDIA-0006 | 13 DNA B：默认 / filter / month / empty / child-invalid / transfer-history；URL 签名与视频时长来自契约 | P1 | FUNC | ✅ 逻辑 `parent/tests/album-pages.test.mjs`；⏳ DevTools 视觉与真实交互 |
+| TC-NEW-MEDIA-0007 | 15 DNA B：default / empty / expired-readonly；到期读允许、未购买锁定、续费恢复 | P1 | FUNC | ✅ 逻辑 `parent/tests/album-pages.test.mjs`；⏳ DevTools 真实点击与续费恢复 |
+| TC-NEW-MEDIA-0008 | 16 DNA B：default / media-error / signature-refresh；刷新当前照片签名且保留预览索引 | P1 | FUNC | ✅ 逻辑 `parent/tests/album-pages.test.mjs`；⏳ DevTools 真实媒体错误与签名刷新 |
+
+> 旧客户端兼容：保留 `/parent/growth/album?year&month` 与 `/parent/class-albums` 原响应字段；
+> 新增 `album_summary` / `source` / `album_id` / `duration` 为增量字段。旧客户端在多孩场景省略
+> `student_id` 会收到 422，不得回退首孩。回滚时只需回退页面与 resolver；照片级关联与历史相册查询
+> 不依赖新 schema，可随时关闭聚合读取而不丢失数据。
 
 ## 班级相册发布通知（ALBMSG）— Phase 2-B
 

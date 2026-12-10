@@ -2,7 +2,7 @@
 
 > 设计：`docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/15-album-index`
 > 契约：`backend/api/api-parent/13-class-albums.md`
-> 状态：P2 成长/相册模块；设计基线 `design-v1.0.2` / `eadbf0bd`
+> 状态：A03/#305 已实现 DNA B 与严格解析；真实运行时证据 pending
 
 ## 1. 页面定位
 
@@ -39,7 +39,7 @@
 | 列表 | 照片数 | `18 张照片` | `visible_photo_count` | 已有 |
 | 列表 | 日期 | `11 月 6 日` | `album_date` | 已有 |
 | 列表 | 分类 | 设计未展示 | `category_label` | 契约有余 |
-| 全班视图 | 切换 | 设计未展示 | `classwide_enabled` | `[TBC]` |
+| 全班视图 | 不展示切换 | G1 起班内共享常开；`scope=all` 仅保留给旧客户端 | 已有 |
 
 ## 5. 状态
 
@@ -47,6 +47,7 @@
 |---|---|---|---|
 | 默认 | `index.html` | 7 个相册；精选 1 + 网格 6 | `evidence/parent-15-album-index/default.json` |
 | 空态 | `?state=empty` | 空态 + 回到首页 | `empty.json` |
+| expired-readonly | 模块到期 | 历史相册仍可打开；显示到期只读提示；续费后恢复 | A03 逻辑测试；⏳ 真实点击 |
 
 ## 6. 交互
 
@@ -63,7 +64,7 @@
 1. **可见范围**：默认 `scope=mine`，只展示当前孩子可见的照片；`cover_urls` 也只取可见照片前 3 张。
 2. **只返回元信息**：列表不返回全量照片；详情才拉照片。
 3. **排序**：`album_date DESC, id DESC`。
-4. **全班视图**：`classwide_enabled=true` 时才显示切换；设计未展示，`[TBC]`。
+4. **全班视图**：G1 起班内共享常开；旧 `classwide_enabled=false` 视为开启。DNA B 页面不展示切换，固定 `scope=mine`。
 5. **A 页面不出现公开/积分/星星/排行**；不出现「老师已阅」。
 
 ## 8. 接口映射与缺口
@@ -73,31 +74,32 @@
 | 相册列表 | `GET /parent/class-albums?page&page_size&student_id&scope` | `id,title,category,category_label,album_date,photo_count,visible_photo_count,cover_urls,total,classwide_enabled` | 已有 |
 | 相册详情 | `GET /parent/class-albums/:id` | `photos[]` 等 | 16 使用 |
 
-**缺口**：
+**已收口**：
 
-- `[GAP]` **精选标记**：设计有「本月精选」，契约无 `featured`/`pinned` 字段；需补或由前端按规则选。
-- `[GAP]` **相册 key**：设计 `album=autumn-hike` 是内容 key；生产用真实 `id`。
-- `[TBC]` **全班视图**：`classwide_enabled` 契约有，设计未展示切换；v1 是否支持需确认。
-- `[TBC]` **分页**：设计 7 个相册一屏；契约 page_size 20，无分页器。
-- `[TBC]` **封面口径**：`cover_urls` 最多 3 张；设计精选只用 1 张封面，需明确取第 1 张。
+- 精选取当前可见列表第一本；生产使用真实 `id`，不使用设计内容 key。
+- 封面只取 `cover_urls[0]`，分页保留「加载更多」。
+- 全班视图不展示切换；G1 共享语义由服务端保证。
+- 严格当前孩子解析与 expired-readonly 已实现。
+
+**待验收**：390×844 视觉、0 console/pageerror、真实点击与续费恢复证据。
 
 ## 9. 验收标准
 
 - [ ] AC1：390×844 渲染，无横向溢出，0 console error / pageerror。
 - [ ] AC2：默认 7 个相册；精选 1 + 网格 6；标题/照片数/日期正确。
-- [ ] AC3：点任意卡 → 16 对应 `album`；返回 11；空态 → 01。
+- [ ] AC3：点任意卡 → 16 对应真实 `id`；返回 11；空态 → 01。
 - [ ] AC4：封面只展示当前孩子可见照片；不出现他人孩子照片。
 - [ ] AC5：无公开/积分/星星/排行；无「老师已阅」。
 
-## 10. 待决 / TBC
+## 10. 已决问题
 
-| 编号 | 问题 | 影响 | 建议 |
-|---|---|---|---|
-| Q1 | 精选标记 | 本月精选 | 契约补 featured/pinned 或明确规则 |
-| Q2 | 真实 id vs key | 详情 | 生产用 `id` |
-| Q3 | 全班视图 | 功能边界 | 明确 v1 是否支持 |
-| Q4 | 分页 | 完整性 | 明确加载更多 |
-| Q5 | 封面取第几张 | 视觉 | 明确 cover_urls[0] |
+| 编号 | 结论 |
+|---|---|
+| Q1 | 精选取当前可见列表第一本 |
+| Q2 | 生产使用真实相册 `id` |
+| Q3 | DNA B 固定 `scope=mine`，不展示全班切换 |
+| Q4 | 保留分页与加载更多 |
+| Q5 | 精选封面取 `cover_urls[0]` |
 
 ## 11. 证据
 

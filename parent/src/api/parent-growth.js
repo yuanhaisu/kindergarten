@@ -50,6 +50,8 @@ export function postGrowthComment(id, data) {
   })
 }
 
+// 省略 year/month 时返回本学期聚合视图；显式传入时保留旧客户端月度查询。
+// student_id 由媒体页面严格解析后传入，服务端不会回退首孩。
 export function fetchGrowthAlbum(params = {}) {
   return requestWithAuth({
     url: "/parent/growth/album",

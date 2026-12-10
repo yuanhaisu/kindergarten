@@ -62,6 +62,10 @@ func cleanSyncFixture(db *gorm.DB) {
 	db.Unscoped().Where("log_id IN ?", logIDs).Delete(&domain.GrowthComment{})
 	db.Unscoped().Where("log_id IN ?", logIDs).Delete(&domain.GrowthLike{})
 	db.Unscoped().Where("log_id IN ?", logIDs).Delete(&domain.GrowthMedia{})
+	db.Unscoped().Where("media_id IN ?", []uint64{
+		testSyncMediaClassOn, testSyncMediaClassOff, testSyncMediaClassB,
+		testSyncMediaIndOnA, testSyncMediaIndOffA, testSyncMediaIndOnC,
+	}).Delete(&domain.GrowthMediaStudent{})
 	db.Unscoped().Where("log_id IN ?", logIDs).Delete(&domain.GrowthLogStudent{})
 	db.Unscoped().Where("id IN ?", logIDs).Delete(&domain.GrowthDailyLog{})
 	studentIDs := []uint64{testSyncStudentA, testSyncStudentB, testSyncStudentC}
@@ -200,6 +204,10 @@ func setupSyncFixture(t *testing.T) (*gorm.DB, *ParentPortalService) {
 	for _, md := range media {
 		require.NoError(t, db.Create(&md).Error)
 	}
+	confirmed := domain.MediaStudentStatusConfirmed
+	require.NoError(t, db.Create(&domain.GrowthMediaStudent{
+		MediaID: testSyncMediaClassOn, StudentID: testSyncStudentA, Status: &confirmed,
+	}).Error)
 
 	svc := NewParentPortalService(db,
 		repository.NewParentRepo(db), repository.NewUserRoleRepo(db),

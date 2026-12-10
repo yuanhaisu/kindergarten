@@ -1,0 +1,337 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { compileScript, compileTemplate, parse } from "@vue/compiler-sfc"
+import * as vue from "vue"
+import { renderToString } from "@vue/server-renderer"
+
+const vueBindings = Object.fromEntries(
+  Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
+)
+const HERE = dirname(fileURLToPath(import.meta.url))
+const flush = () => new Promise((resolve) => setImmediate(resolve))
+
+const DnaPage = {
+  props: ["maxWidth", "bottomSpace", "flushTop"],
+  render() { return vue.h("main", { "data-dna-page": "" }, this.$slots.default?.()) }
+}
+const DnaCard = {
+  props: ["padded", "customClass", "variant"],
+  render() { return vue.h("section", this.$slots.default?.()) }
+}
+const DnaButton = {
+  props: ["type", "size", "block", "disabled", "pill"],
+  emits: ["click"],
+  render() { return vue.h("button", { disabled: this.disabled }, this.$slots.default?.()) }
+}
+const DnaStateBlock = {
+  props: ["state", "title", "description", "actionText"],
+  emits: ["action"],
+  render() {
+    return vue.h("div", { class: `dna-state is-${this.state}` }, [
+      vue.h("p", this.title),
+      this.description ? vue.h("p", this.description) : null,
+      this.actionText ? vue.h("button", this.actionText) : null
+    ])
+  }
+}
+
+function compilePage(relativePath, id) {
+  const filename = join(HERE, "../src/pages", relativePath)
+  const source = readFileSync(filename, "utf8")
+  const { descriptor } = parse(source, { filename })
+  const compiledScript = compileScript(descriptor, { id })
+  const compiledPage = compiledScript.content
+    .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+    .replace("export default", "return")
+  const templateSource = compileTemplate({
+    source: descriptor.template.content,
+    filename,
+    id,
+    compilerOptions: {
+      bindingMetadata: compiledScript.bindings,
+      isCustomElement: (tag) => ["video", "image", "scroll-view"].includes(tag)
+    }
+  }).code
+  const templateBindings = { ...vueBindings }
+  const templateImport = templateSource.match(/^import\s*\{([^}]*)\}\s*from\s+["']vue["']/m)
+  for (const specifier of templateImport?.[1]?.split(",") || []) {
+    const [imported, local] = specifier.trim().split(/\s+as\s+/)
+    if (imported) templateBindings[local || imported] = vueBindings[imported]
+  }
+  const compiledTemplate = templateSource
+    .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+    .replace("export function render", "return function render")
+  return { source, compiledPage, compiledTemplate, templateBindings }
+}
+
+function createHarness(t, page, overrides = {}) {
+  const handlers = {}
+  const calls = []
+  const toasts = []
+  const navigations = []
+  let sid = Object.prototype.hasOwnProperty.call(overrides, "initialSid") ? overrides.initialSid : 7
+  let modules = overrides.modules ?? ["growth", "album"]
+  let moduleState = overrides.moduleState || "active"
+  const previousUni = globalThis.uni
+  globalThis.uni = {
+    showToast(options) { toasts.push(options) },
+    navigateTo(options) { navigations.push(["navigateTo", options]) },
+    switchTab(options) { navigations.push(["switchTab", options]) },
+    reLaunch(options) { navigations.push(["reLaunch", options]) },
+    navigateBack() { navigations.push(["navigateBack"]) },
+    stopPullDownRefresh() {},
+    showLoading() {},
+    hideLoading() {},
+    getSetting(options) { options.success?.({ authSetting: {} }) },
+    downloadFile(options) { options.success?.({ statusCode: 200, tempFilePath: "/tmp/photo.jpg" }) },
+    saveImageToPhotosAlbum(options) { options.success?.({}) },
+    reportAnalytics() {},
+    setNavigationBarTitle() {}
+  }
+  t.after(() => {
+    if (previousUni === undefined) delete globalThis.uni
+    else globalThis.uni = previousUni
+  })
+
+  const students = overrides.students ?? [
+    { id: 7, name: "乐乐", class_name: "小一班" },
+    { id: 8, name: "朵朵", class_name: "小二班" }
+  ]
+  const fetchers = {
+    ensureLogin: async () => { calls.push(["ensureLogin"]) },
+    fetchStudents: async () => { calls.push(["fetchStudents"]); return { data: { list: students } } },
+    getCurrentStudentId: () => sid,
+    setCurrentStudentId: (id) => { sid = Number(id) || null; calls.push(["setCurrentStudentId", sid]) },
+    fetchParentHomeOverview: async () => ({ data: { current_student: students[0] } }),
+    syncCurrentStudentFromOverview: (data) => { sid = Number(data?.current_student?.id) || sid },
+    fetchGrowthAlbum: async (params) => {
+      calls.push(["growthAlbum", params])
+      return { data: overrides.growthAlbum || { year: 0, month: 0, total: 3, album_summary: { photos: 2, videos: 1 }, groups: [
+        { date: "2026-11-12", media: [
+          { id: 1, file_type: "image", file_url: "https://cdn.test/1.jpg", thumb_url: "https://cdn.test/1-thumb.jpg", log_id: 10, duration: 0 },
+          { id: 2, file_type: "video", file_url: "https://cdn.test/2.mp4", thumb_url: "https://cdn.test/2-thumb.jpg", log_id: 10, duration: 18 }
+        ] },
+        { date: "2026-10-24", media: [
+          { id: 3, file_type: "image", file_url: "https://cdn.test/3.jpg", thumb_url: "https://cdn.test/3-thumb.jpg", album_id: 20, source: "class_album", duration: 0 }
+        ] }
+      ] } }
+    },
+    fetchParentClassAlbums: async (params) => {
+      calls.push(["classAlbums", params])
+      return { data: overrides.albumList || { total: 2, page: 1, page_size: 20, classwide_enabled: true, list: [
+        { id: 20, title: "秋日远足", category: "activity", category_label: "活动", album_date: "2026-11-12", photo_count: 2, visible_photo_count: 2, cover_urls: ["https://cdn.test/album-20.jpg"] },
+        { id: 21, title: "手工课", category: "work", category_label: "作品", album_date: "2026-10-24", photo_count: 1, visible_photo_count: 1, cover_urls: ["https://cdn.test/album-21.jpg"] }
+      ] } }
+    },
+    fetchParentClassAlbum: async (id, params) => {
+      calls.push(["classAlbum", id, params])
+      const version = overrides.detailVersion || 1
+      return { data: overrides.albumDetail || { id, title: "秋日远足", album_date: "2026-11-12", visible_photo_count: 2, photos: [
+        { id: 1, file_url: `https://cdn.test/photo-1-v${version}.jpg`, thumb_url: `https://cdn.test/photo-1-thumb-v${version}.jpg` },
+        { id: 2, file_url: `https://cdn.test/photo-2-v${version}.jpg`, thumb_url: `https://cdn.test/photo-2-thumb-v${version}.jpg` }
+      ] } }
+    },
+    loadEntitlements: async () => { calls.push(["entitlements"]); return { modules } },
+    hasModule: (code) => modules.includes(code),
+    getModuleAccess: (code) => modules.includes(code)
+      ? { state: moduleState, read_only: moduleState === "expired" }
+      : { state: "unpurchased", read_only: true },
+    canWriteModule: () => moduleState !== "expired",
+    watchModuleBoundary: () => ({ restart() {}, stop() {} }),
+    createMediaErrorHandler: (reload) => reload,
+    formatDateLabel: (value) => value || "",
+    formatDateOnly: (value) => value || "",
+    formatMonthLabel: (value) => value || "",
+    formatYmd: (value) => value || "",
+    monthKeyOf: (value) => value || "",
+    todayKey: () => "2026-12-11",
+    ...overrides.fetchers
+  }
+  const bindings = {
+    ...vueBindings,
+    onLoad(handler) { handlers.load = handler },
+    onShow(handler) { handlers.show = handler },
+    onPullDownRefresh(handler) { handlers.pull = handler },
+    onReachBottom(handler) { handlers.bottom = handler },
+    onUnload(handler) { handlers.unload = handler },
+    DnaPage,
+    DnaCard,
+    DnaButton,
+    DnaStateBlock,
+    ...fetchers
+  }
+  const component = new Function(...Object.keys(bindings), page.compiledPage)(...Object.values(bindings))
+  const api = component.setup({}, { expose() {} })
+  const renderTemplate = new Function(...Object.keys(page.templateBindings), page.compiledTemplate)(...Object.values(page.templateBindings))
+  const render = async () => {
+    const app = vue.createSSRApp({ setup() { return api }, render: renderTemplate })
+    return renderToString(app)
+  }
+  return {
+    api,
+    calls,
+    toasts,
+    navigations,
+    source: page.source,
+    render,
+    load: async (query = {}) => { handlers.load?.(query); await flush() },
+    show: async () => { handlers.show?.(); await flush() },
+    pull: async () => { handlers.pull?.(); await flush() },
+    bottom: async () => { handlers.bottom?.(); await flush() },
+    unload: () => handlers.unload?.(),
+    setModules: (value) => { modules = value },
+    setModuleState: (value) => { moduleState = value },
+    currentSid: () => sid
+  }
+}
+
+const growthAlbumPage = compilePage("growth/album.vue", "parent-growth-album-test")
+const albumIndexPage = compilePage("album/index.vue", "parent-album-index-test")
+const albumDetailPage = compilePage("album/detail.vue", "parent-album-detail-test")
+
+test("13 成长相册迁移 DNA B，聚合摘要、月份分组与照片/视频筛选可用", async (t) => {
+  const h = createHarness(t, growthAlbumPage)
+  await h.load()
+  let html = await h.render()
+  assert.match(h.source, /import DnaPage from "@\/dna\/DnaPage\.vue"/)
+  assert.match(html, /成长相册/)
+  assert.match(html, /乐乐 · 共 2 张照片 · 1 段视频/)
+  assert.match(html, /11 月/)
+  assert.match(html, /10 月/)
+  assert.match(html, /00:18/)
+  assert.ok(h.calls.some(([name, params]) => name === "growthAlbum" && params.student_id === 7))
+  assert.ok(h.calls.every(([name, params]) => name !== "growthAlbum" || !("month" in params)))
+
+  h.api.activeFilter.value = "photo"
+  html = await h.render()
+  assert.match(html, /1-thumb\.jpg/)
+  assert.doesNotMatch(html, /2\.mp4|00:18/)
+  h.api.activeFilter.value = "video"
+  html = await h.render()
+  assert.match(html, /2-thumb\.jpg/)
+  assert.match(html, /00:18/)
+  assert.doesNotMatch(html, /1-thumb\.jpg|3-thumb\.jpg/)
+})
+
+test("13 非法/越权/多孩未选孩子时失败关闭，不请求媒体也不渲染旧数据", async (t) => {
+  for (const query of [{ student_id: "abc" }, { student_id: "0" }, { student_id: "999" }]) {
+    const h = createHarness(t, growthAlbumPage)
+    await h.load(query)
+    assert.equal(h.calls.some(([name]) => name === "growthAlbum"), false)
+    assert.match(await h.render(), /无权查看该孩子的媒体|无效的孩子信息/)
+  }
+  const h = createHarness(t, growthAlbumPage, { initialSid: null })
+  await h.load()
+  assert.equal(h.calls.some(([name]) => name === "growthAlbum"), false)
+  assert.match(await h.render(), /请选择孩子后查看相册/)
+})
+
+test("13 单孩家庭可自动解析，转班后接口返回的历史月份继续展示", async (t) => {
+  const h = createHarness(t, growthAlbumPage, {
+    initialSid: null,
+    students: [{ id: 7, name: "乐乐", class_name: "小一班" }],
+    growthAlbum: { total: 1, album_summary: { photos: 1, videos: 0 }, groups: [
+      { date: "2026-09-18", media: [{ id: 99, file_type: "image", file_url: "https://cdn.test/history.jpg", thumb_url: "https://cdn.test/history-thumb.jpg", album_id: 88, source: "class_album", duration: 0 }] }
+    ] }
+  })
+  await h.load()
+  assert.ok(h.calls.some(([name, params]) => name === "growthAlbum" && params.student_id === 7))
+  assert.match(await h.render(), /9 月/)
+  assert.match(await h.render(), /history-thumb\.jpg/)
+})
+
+test("15 班级相册迁移 DNA B，默认展示精选与两列相册网格", async (t) => {
+  const h = createHarness(t, albumIndexPage)
+  await h.load()
+  const html = await h.render()
+  assert.match(h.source, /import DnaPage from "@\/dna\/DnaPage\.vue"/)
+  assert.match(html, /班级相册/)
+  assert.match(html, /本月精选/)
+  assert.match(html, /秋日远足/)
+  assert.match(html, /手工课/)
+  assert.match(html, /album-20\.jpg/)
+  assert.match(html, /album-21\.jpg/)
+  assert.ok(h.calls.some(([name, params]) => name === "classAlbums" && params.student_id === 7))
+})
+
+test("15 空态使用 DNA 状态块与回首页单一主动作", async (t) => {
+  const h = createHarness(t, albumIndexPage, { albumList: { total: 0, list: [], classwide_enabled: true } })
+  await h.load()
+  const html = await h.render()
+  assert.match(html, /还没有相册/)
+  assert.match(html, /老师上传照片后会显示在这里/)
+  assert.match(html, /回到首页/)
+})
+
+test("15 到期只读仍加载历史，续费后恢复；未购买才整页锁定", async (t) => {
+  const expired = createHarness(t, albumIndexPage, { moduleState: "expired" })
+  await expired.load()
+  let html = await expired.render()
+  assert.match(html, /到期只读/)
+  assert.match(html, /秋日远足/)
+  assert.ok(expired.calls.some(([name]) => name === "classAlbums"))
+  expired.setModuleState("active")
+  await expired.api.loadAlbums()
+  html = await expired.render()
+  assert.doesNotMatch(html, /到期只读/)
+
+  const unpurchased = createHarness(t, albumIndexPage, { modules: [] })
+  await unpurchased.load()
+  assert.match(await unpurchased.render(), /班级相册未开通/)
+  assert.equal(unpurchased.calls.some(([name]) => name === "classAlbums"), false)
+})
+
+test("15 孩子解析失败时不清空后继续请求，也不展示相册", async (t) => {
+  const h = createHarness(t, albumIndexPage, { initialSid: null })
+  await h.load()
+  assert.equal(h.calls.some(([name]) => name === "classAlbums"), false)
+  assert.match(await h.render(), /请选择孩子后查看相册/)
+})
+
+test("16 相册详情迁移 DNA B，媒体错误只刷新当前照片签名并保留预览索引", async (t) => {
+  let version = 1
+  let requests = 0
+  const h = createHarness(t, albumDetailPage, {
+    fetchers: {
+      fetchParentClassAlbum: async (id, params) => {
+        requests += 1
+        assert.equal(params.student_id, 7)
+        const current = version++
+        return { data: { id, title: "秋日远足", album_date: "2026-11-12", visible_photo_count: 2, photos: [
+          { id: 1, file_url: `https://cdn.test/photo-1-v${current}.jpg`, thumb_url: `https://cdn.test/photo-1-thumb-v${current}.jpg` },
+          { id: 2, file_url: `https://cdn.test/photo-2-v${current}.jpg`, thumb_url: `https://cdn.test/photo-2-thumb-v${current}.jpg` }
+        ] } }
+      }
+    }
+  })
+  await h.load({ id: "20", student_id: "7" })
+  let html = await h.render()
+  assert.match(h.source, /import DnaPage from "@\/dna\/DnaPage\.vue"/)
+  assert.match(html, /秋日远足/)
+  assert.match(html, /photo-1-thumb-v1\.jpg/)
+  assert.doesNotMatch(html, /保存全部|视频|作者/)
+
+  h.api.openPreview(1)
+  const before = h.api.preview.value.index
+  const refresh = h.api.refreshPhotoSignature(h.api.currentPhoto.value)
+  h.api.stepPreview(-1)
+  assert.equal(h.api.preview.value.index, before, "签名刷新期间不得切图串改当前照片")
+  await refresh
+  assert.equal(h.api.preview.value.index, before)
+  assert.match(h.api.currentPhoto.value.file_url, /photo-2-v2\.jpg/)
+  assert.equal(requests, 2)
+})
+
+test("16 非法孩子失败关闭，不请求相册；空相册显示中性空态", async (t) => {
+  const invalid = createHarness(t, albumDetailPage)
+  await invalid.load({ id: "20", student_id: "999" })
+  assert.equal(invalid.calls.some(([name]) => name === "classAlbum"), false)
+  assert.match(await invalid.render(), /无权查看该孩子的媒体|无效的孩子信息/)
+
+  const empty = createHarness(t, albumDetailPage, { albumDetail: { id: 20, title: "空相册", album_date: "2026-11-12", visible_photo_count: 0, photos: [] } })
+  await empty.load({ id: "20", student_id: "7" })
+  assert.match(await empty.render(), /暂时没有可见照片/)
+})

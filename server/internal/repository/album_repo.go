@@ -97,6 +97,74 @@ func (r *AlbumRepo) List(
 	return list, total, err
 }
 
+// studentAlbumScope 家长媒体的相册可见集合：当前班级的全部已发布相册，加上同园内
+// 通过相册级或照片级参与关联明确包含当前孩子的历史相册。转班后旧班级资源因此保留，
+// 未关联的其它班级相册仍不可见。EXISTS 不产生重复行，Count 与分页口径一致。
+func (r *AlbumRepo) studentAlbumScope(
+	ctx context.Context,
+	kindergartenID, classID, studentID uint64,
+) *gorm.DB {
+	return r.db.WithContext(ctx).Model(&domain.Album{}).
+		Where("kindergarten_id = ? AND status = ?", kindergartenID, domain.AlbumStatusPublished).
+		Where(`(class_id = ?
+			OR EXISTS (SELECT 1 FROM album_students ast
+				WHERE ast.album_id = albums.id AND ast.student_id = ? AND ast.kindergarten_id = ? AND ast.deleted_at IS NULL)
+			OR EXISTS (SELECT 1 FROM album_photo_students aps
+				INNER JOIN album_photos ap ON ap.id = aps.photo_id AND ap.deleted_at IS NULL
+				WHERE ap.album_id = albums.id AND aps.student_id = ? AND aps.kindergarten_id = ? AND aps.deleted_at IS NULL))`,
+			classID, studentID, kindergartenID, studentID, kindergartenID)
+}
+
+// ListForStudent 家长端相册分页：当前班级 + 明确关联当前孩子的历史班级相册。
+func (r *AlbumRepo) ListForStudent(
+	ctx context.Context,
+	kindergartenID, classID, studentID uint64,
+	offset, limit int,
+) ([]domain.Album, int64, error) {
+	base := r.studentAlbumScope(ctx, kindergartenID, classID, studentID)
+	var total int64
+	if err := base.Session(&gorm.Session{}).Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	var list []domain.Album
+	err := base.Session(&gorm.Session{}).
+		Order("album_date DESC, id DESC").
+		Offset(offset).Limit(limit).
+		Find(&list).Error
+	return list, total, err
+}
+
+// ListAllForStudent 成长相册聚合用：一次取齐当前孩子可见的已发布相册，不分页。
+func (r *AlbumRepo) ListAllForStudent(
+	ctx context.Context,
+	kindergartenID, classID, studentID uint64,
+) ([]domain.Album, error) {
+	var list []domain.Album
+	err := r.studentAlbumScope(ctx, kindergartenID, classID, studentID).
+		Order("album_date DESC, id DESC").
+		Find(&list).Error
+	return list, err
+}
+
+// FindByIDForStudent 家长端详情：只允许当前班级或明确关联当前孩子的历史相册。
+// 跨园、未关联其它班级、草稿/下架/软删与不存在同样返回 nil。
+func (r *AlbumRepo) FindByIDForStudent(
+	ctx context.Context,
+	kindergartenID, classID, studentID, albumID uint64,
+) (*domain.Album, error) {
+	var album domain.Album
+	err := r.studentAlbumScope(ctx, kindergartenID, classID, studentID).
+		Where("id = ?", albumID).
+		First(&album).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &album, nil
+}
+
 // FindByID 只在本班范围内查找；跨班/跨园与不存在同样返回 (nil, nil)，
 // 由 service 统一映射为 404，不泄露其它班级数据是否存在。
 func (r *AlbumRepo) FindByID(ctx context.Context, kindergartenID, classID, id uint64) (*domain.Album, error) {

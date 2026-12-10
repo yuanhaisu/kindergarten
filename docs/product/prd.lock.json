@@ -477,15 +477,15 @@
         "hash": "531189b559ca860d1caadb96dc46c032a24f1fb3ff6d54971e6a480729a3298d"
       },
       "contracts": {
-        "backend/api/api-parent/04-growth.md": "51b01c3ac6885504a60c07664d979a0048c4c8f0e94f3365c6b3738a8fafa655"
+        "backend/api/api-parent/04-growth.md": "0ac03310894693202e92ffd8f007482ad080c0889c209013349a472b8d34c46d"
       },
       "states": [
         "default",
         "empty",
         "photo"
       ],
-      "reviewedAt": "2026-12-05",
-      "reason": "Head 1a5e44da；parent/11-growth PRD 行为真实点击验收 PASS。"
+      "reviewedAt": "2026-12-10",
+      "reason": "A03/#305 media contract additive update"
     },
     "parent/12-growth-detail": {
       "scope": "v1",
@@ -504,13 +504,13 @@
         "hash": "f0dcf9430d015a68844daa25e1025fc54b26c2174d5cea5c1172b12f2f42aa4b"
       },
       "contracts": {
-        "backend/api/api-parent/04-growth.md": "51b01c3ac6885504a60c07664d979a0048c4c8f0e94f3365c6b3738a8fafa655"
+        "backend/api/api-parent/04-growth.md": "0ac03310894693202e92ffd8f007482ad080c0889c209013349a472b8d34c46d"
       },
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-12-06",
-      "reason": "Parent DNA Wave 2 growth detail id validation real-click acceptance PASS"
+      "reviewedAt": "2026-12-10",
+      "reason": "A03/#305 media contract additive update"
     },
     "parent/13-growth-album": {
       "scope": "v1",
@@ -526,16 +526,16 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-13-growth-album.md",
-        "hash": "6fd2a039685c0d3946652445d1e1e8f79ed57e364ec026ec0215803885956ac8"
+        "hash": "e713bc7ec5a8c486a923074061721aae61467eac2572774f7eee6732eeb49edc"
       },
       "contracts": {
-        "backend/api/api-parent/04-growth.md": "51b01c3ac6885504a60c07664d979a0048c4c8f0e94f3365c6b3738a8fafa655"
+        "backend/api/api-parent/04-growth.md": "0ac03310894693202e92ffd8f007482ad080c0889c209013349a472b8d34c46d"
       },
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-12-02",
-      "reason": "W4-1 sync_to_feed 可见性语义补充（契约注释，非破坏性）"
+      "reviewedAt": "2026-12-10",
+      "reason": "A03/#305 aggregated album and strict resolver implemented; runtime evidence pending"
     },
     "parent/15-album-index": {
       "scope": "v1",
@@ -551,17 +551,17 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-15-album-index.md",
-        "hash": "57992b5dfeca3735be8a9819b828a80a9c3cae88735a2f07ce120d68a54bc508"
+        "hash": "816b992851ff3205f3325b89f722e6f80bcf0e99b22c80c107a4c3327d2cd272"
       },
       "contracts": {
-        "backend/api/api-parent/13-class-albums.md": "a85c1c9cf0590424f5da91516190f3386c7a1b55216b04c3252ff2cb2d9d333b"
+        "backend/api/api-parent/13-class-albums.md": "c655ffcf9b6b67f42a57d75a01436a54381ef24da129f5e9d50d8b3b68f0222f"
       },
       "states": [
         "default",
         "empty"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "P2 growth/album module: design-v1.0.2 / eadbf0bd"
+      "reviewedAt": "2026-12-10",
+      "reason": "A03/#305 H12 contract and DNA B implementation; runtime evidence pending"
     },
     "parent/16-album-detail": {
       "scope": "v1",
@@ -577,16 +577,16 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-16-album-detail.md",
-        "hash": "669fa95bee5973464b2c832e9eddb77d337b4bf692bb33f647552ba637ffb47d"
+        "hash": "fbd7c4aa4c66c15990540461ac7d93b76e236d3da183ae76abdb8e2fa96a97c4"
       },
       "contracts": {
-        "backend/api/api-parent/13-class-albums.md": "a85c1c9cf0590424f5da91516190f3386c7a1b55216b04c3252ff2cb2d9d333b"
+        "backend/api/api-parent/13-class-albums.md": "c655ffcf9b6b67f42a57d75a01436a54381ef24da129f5e9d50d8b3b68f0222f"
       },
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "P2 growth/album module: design-v1.0.2 / eadbf0bd"
+      "reviewedAt": "2026-12-10",
+      "reason": "A03/#305 H12 contract and DNA B implementation; runtime evidence pending"
     },
     "parent/17-pickup": {
       "scope": "v1",

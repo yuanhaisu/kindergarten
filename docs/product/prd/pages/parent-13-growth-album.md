@@ -2,7 +2,7 @@
 
 > 设计：`docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/13-growth-album`
 > 契约：`backend/api/api-parent/04-growth.md`
-> 状态：P2 成长/相册模块；设计基线 `design-v1.0.2` / `eadbf0bd`
+> 状态：A03/#305 已实现聚合与严格解析；DNA B 真实运行时证据 pending
 
 ## 1. 页面定位
 
@@ -29,15 +29,15 @@
 
 | 区域 | 字段 | 设计示例 | 契约来源 | 状态 |
 |---|---|---|---|---|
-| 汇总 | 照片总数 | `48 张照片` | 设计依赖 `album_summary.photos` | `[GAP]` |
-| 汇总 | 视频总数 | `6 段视频` | `album_summary.videos` | `[GAP]` |
+| 汇总 | 照片总数 | `48 张照片` | `album_summary.photos` | 已有（A03） |
+| 汇总 | 视频总数 | `6 段视频` | `album_summary.videos` | 已有（A03） |
 | 汇总 | 孩子 | `乐乐` | 当前孩子 | 已有 |
 | 分组 | 月份 | `11 月` / `10 月` / `9 月` | `groups[].date` 派生 | 已有 |
 | 分组 | 本月计数 | `18 张照片 · 2 段视频` | `groups[].media` 聚合 | 已有 |
 | 媒体 | 类型 | `image` / `video` | `media[].file_type` | 已有 |
 | 媒体 | 时长 | `00:18` | `media[].duration` | 已有 |
 | 媒体 | 缩略图 | 占位图 | `thumb_url` | 已有 |
-| 媒体 | 来源 | 成长记录 + 班级相册 | 设计依赖 `album_summary` | `[GAP]` |
+| 媒体 | 来源 | 成长记录 + 班级相册 | `media[].source` | 已有（A03） |
 
 ## 5. 状态
 
@@ -46,6 +46,10 @@
 | 默认（全部） | `index.html` | 48 照片 / 6 视频；3 个月份分组 | `evidence/parent-13-growth-album/default.json` |
 | 照片 | `?filter=photo` | 只显示照片 tile | 源码 `app.js` |
 | 视频 | `?filter=video` | 只显示视频 tile | 源码 `app.js` |
+| 月份 | 默认聚合视图 | 按月份分组，空组隐藏 | A03 逻辑测试 |
+| 空态 | 无媒体 | 中性空态 + 重新加载 | A03 逻辑测试 |
+| child-invalid | `student_id` 非法 / 越权 / 多孩省略 | 清空媒体、禁止预览、提供选择孩子 | A03 逻辑测试 |
+| transfer-history | 转班后 | 历史个体记录与旧班级相册按资源关联继续显示 | A03 后端测试 |
 
 > 媒体 tile 在当前设计中没有查看器/点击动作；`[GAP]` 生产需大图/播放。
 
@@ -69,18 +73,18 @@
 
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
-| 成长相册（月度） | `GET /parent/growth/album?student_id&year&month` | `groups[].date`、`media[]`、`total` | 部分 |
-| 全量照片汇总 | 设计依赖 `album_summary`（未实现） | `photos,videos` | `[GAP]` |
-| 班级相册照片 | `GET /parent/class-albums/:id` | `photos[]` | 15/16 使用 |
+| 成长相册（聚合 / 月度兼容） | `GET /parent/growth/album?student_id&year&month` | `groups[].date`、`media[]`、`total`、`album_summary` | 已有 |
+| 全量照片汇总 | `GET /parent/growth/album`（省略 `year/month`） | `photos,videos` | 已有（A03） |
+| 班级相册照片 | `GET /parent/growth/album`（同一聚合响应） | `source=class_album`、`album_id` | 已有（A03） |
 
-**缺口**：
+**已收口**：
 
-- `[GAP]` **`album_summary` 未实现**：48 照片 / 6 视频需要成长记录媒体 + 班级相册照片的学期全量聚合；现有 `growth/album` 只覆盖成长媒体。
-- `[GAP]` **班级相册照片并入**：当前接口不返回「包含该孩子的班级相册照片」的合并视图。
-- `[GAP]` **媒体查看器**：设计 tile 不可点；生产需大图/视频播放。
-- `[TBC]` **月份查询**：`growth/album` 按月查询；13 要一次展示 3 个月，需循环请求或聚合接口。
-- `[TBC]` **空态/错误态**：设计未覆盖。
-- `[TBC]` **视频播放**：时长展示已有；播放能力未定义。
+- `album_summary` 与班级相册并入已实现；未配置学期日期时保留全量可读兜底。
+- 严格当前孩子解析已实现；非法 / 越权 / 转园 / 解绑 / 毕业超窗不回退首孩。
+- 大图 / 视频播放已实现；媒体 URL 过期后重拉当前页。
+- 多月一次返回，不再循环请求。
+
+**待验收**：390×844 视觉、0 console/pageerror、真实点击与签名刷新证据。
 
 ## 9. 验收标准
 
@@ -91,15 +95,15 @@
 - [ ] AC5：返回 11。
 - [ ] AC6：无公开/积分/星星/排行；无「老师已阅」。
 
-## 10. 待决 / TBC
+## 10. 已决问题
 
-| 编号 | 问题 | 影响 | 建议 |
-|---|---|---|---|
-| Q1 | album_summary | 总量/合并视图 | 契约补学期全量聚合 |
-| Q2 | 班级相册并入 | 数据完整性 | 明确合并口径与接口 |
-| Q3 | 媒体查看器 | 体验 | 补大图/视频播放 |
-| Q4 | 多月请求 | 性能 | 聚合接口或并行请求 |
-| Q5 | 空/错态 | 健壮性 | 补设计 |
+| 编号 | 结论 |
+|---|---|
+| Q1 | `album_summary` 由聚合接口返回本学期全量统计 |
+| Q2 | 班级相册照片以 `source=class_album` 并入同一响应 |
+| Q3 | 生产提供大图与视频播放 |
+| Q4 | 一次返回多月分组，不再循环请求 |
+| Q5 | 空态 / 错误态 / child-invalid 已实现，待真实运行时证据 |
 
 ## 11. 证据
 

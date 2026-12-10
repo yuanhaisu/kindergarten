@@ -3,108 +3,156 @@ import { computed, ref } from "vue"
 import { onLoad, onPullDownRefresh } from "@dcloudio/uni-app"
 import { ensureLogin } from "@/utils/login"
 import { fetchGrowthAlbum } from "@/api/parent-growth"
-import { fetchParentHomeOverview } from "@/api/parent-home"
-import { getCurrentStudentId, syncCurrentStudentFromOverview } from "@/utils/currentStudent"
-import { formatDateLabel, formatDateRange, formatMonthLabel, formatYmd, monthKeyOf, todayKey } from "@/utils/time"
-import PageShell from "@/components/PageShell.vue"
+import { fetchStudents } from "@/api/parent-student"
+import { getCurrentStudentId, setCurrentStudentId } from "@/utils/currentStudent"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
-const onMediaError = createMediaErrorHandler(() => (loadData()))
+import DnaPage from "@/dna/DnaPage.vue"
+import DnaButton from "@/dna/DnaButton.vue"
+import DnaStateBlock from "@/dna/DnaStateBlock.vue"
 
-// remixicon 字形：小程序 WXML 不允许内联 SVG，字体已在 App.vue 全局注册。
 const ICON = {
-  left: "", // arrow-left-s-line
-  right: "", // arrow-right-s-line
-  close: "", // close-line
-  calendar: "", // calendar-line
-  play: "", // play-circle-line
-  gallery: "\u{eda5}", // gallery-line
-  error: "" // error-warning-line
+  left: "",
+  right: "",
+  close: "",
+  play: "",
+  error: ""
 }
 
-const now = new Date()
-const year = ref(now.getFullYear())
-const month = ref(now.getMonth() + 1)
+const FILTERS = [
+  { key: "all", label: "全部" },
+  { key: "photo", label: "照片" },
+  { key: "video", label: "视频" }
+]
+
+const students = ref([])
+const requestedStudentId = ref(null)
+const currentStudentId = ref(null)
+const studentName = ref("孩子")
 const groups = ref([])
-const total = ref(0)
-const loadedKey = ref("")
-// 首帧先按加载态渲染，避免 onLoad 前的空白闪一下
+const summary = ref({ photos: 0, videos: 0 })
+const activeFilter = ref("all")
 const loading = ref(true)
+const hasLoaded = ref(false)
 const loadError = ref("")
+const childError = ref("")
 const retrying = ref(false)
-const studentId = ref(getCurrentStudentId())
-
-// 每次 loadData 自增，快速连点换月时只让最后一次请求写数据。
+const preview = ref({ open: false, items: [], index: 0, label: "" })
 let loadSeq = 0
+let touchStartX = null
 
-const key = computed(() => monthKeyOf(formatYmd(new Date(year.value, month.value - 1, 1))))
-const monthLabel = computed(() => formatMonthLabel(key.value))
+const onMediaError = createMediaErrorHandler(() => loadData({ keepView: true }))
+const previewCurrent = computed(() => preview.value.items[preview.value.index] || null)
+const summaryText = computed(() => `${studentName.value} · 共 ${summary.value.photos} 张照片 · ${summary.value.videos} 段视频`)
+const showError = computed(() => Boolean(childError.value || loadError.value) && !loading.value)
 
-// 只有「这个月份的数据已经回来」才渲染内容，否则换月失败会把上个月的照片
-// 挂在新月份的标题下面。
-const hasMonthData = computed(() => loadedKey.value === key.value)
-const showError = computed(() => Boolean(loadError.value) && !hasMonthData.value)
-// 2026-10-29 决策：只有月内空态。契约 total 只描述当月，无法判定「从未有过照片」，
-// 不把某个月的空伪装成整页空。
-const showMonthEmpty = computed(
-  () => !showError.value && hasMonthData.value && groups.value.length === 0
-)
-const showList = computed(
-  () => !showError.value && hasMonthData.value && groups.value.length > 0
-)
-
-const locked = computed(() => loading.value || showError.value)
-const prevDisabled = computed(() => locked.value)
-const nextDisabled = computed(() => locked.value || key.value >= monthKeyOf(todayKey()))
-
-const dates = computed(() => groups.value.map(g => g.date).filter(Boolean))
-// groups 由服务端按日期倒序返回；范围文案要升序，翻转后求首尾
-const rangeText = computed(() => formatDateRange([...dates.value].reverse()))
-const showMeta = computed(() => hasMonthData.value && total.value > 0)
-
-function mediaOf(group) {
-  return Array.isArray(group.media) ? group.media : []
-}
-
-function isVideo(m) {
-  return m && m.file_type === "video"
-}
-
-// 存储无当前孩子时自愈一次（与首页/成长列表同入口），再显式传 student_id，
-// 避免多孩家庭把另一个孩子的照片混进相册。
-async function ensureStudent() {
-  if (studentId.value) return
-  try {
-    const res = await fetchParentHomeOverview(null)
-    syncCurrentStudentFromOverview(res.data)
-    studentId.value = getCurrentStudentId()
-  } catch (err) {
-    console.warn("[growth-album] resolve student failed:", err?.message || err)
+const monthGroups = computed(() => {
+  const byMonth = new Map()
+  for (const group of groups.value) {
+    for (const media of Array.isArray(group.media) ? group.media : []) {
+      if (activeFilter.value === "photo" && media.file_type === "video") continue
+      if (activeFilter.value === "video" && media.file_type !== "video") continue
+      const date = String(group.date || "")
+      const key = date.slice(0, 7)
+      if (!key) continue
+      if (!byMonth.has(key)) byMonth.set(key, { key, label: `${Number(key.slice(5, 7))} 月`, media: [] })
+      byMonth.get(key).media.push({ ...media, date })
+    }
   }
+  return [...byMonth.values()].sort((a, b) => b.key.localeCompare(a.key)).map((group) => {
+    const videos = group.media.filter((item) => item.file_type === "video").length
+    return { ...group, photos: group.media.length - videos, videos }
+  })
+})
+
+function parseRequestedStudentId(raw) {
+  if (raw === undefined || raw === null) return null
+  const text = String(raw)
+  const id = Number(text)
+  if (!/^[1-9]\d*$/.test(text) || !Number.isSafeInteger(id)) return -1
+  return id
 }
 
-async function loadData() {
+function resolveStudentId() {
+  if (requestedStudentId.value === -1) {
+    childError.value = "无效的孩子信息"
+    return null
+  }
+  if (requestedStudentId.value) {
+    const requested = requestedStudentId.value
+    if (!students.value.some((item) => Number(item.id) === requested)) {
+      childError.value = "无权查看该孩子的媒体"
+      return null
+    }
+    return requested
+  }
+  const localId = Number(getCurrentStudentId())
+  if (localId > 0 && students.value.some((item) => Number(item.id) === localId)) return localId
+  if (students.value.length === 1) return Number(students.value[0].id)
+  childError.value = "请选择孩子后查看相册"
+  return null
+}
+
+function summarizeGroups() {
+  let photos = 0
+  let videos = 0
+  for (const group of groups.value) {
+    for (const media of Array.isArray(group.media) ? group.media : []) {
+      if (media.file_type === "video") videos += 1
+      else photos += 1
+    }
+  }
+  summary.value = { photos, videos }
+}
+
+async function loadData(options = {}) {
+  const keepView = Boolean(options.keepView)
   const seq = ++loadSeq
-  const requestKey = key.value
-  loading.value = true
+  if (!keepView) {
+    loading.value = true
+    groups.value = []
+    summary.value = { photos: 0, videos: 0 }
+  }
   loadError.value = ""
+  childError.value = ""
   try {
     await ensureLogin()
-    await ensureStudent()
-    const res = await fetchGrowthAlbum({
-      student_id: studentId.value || undefined,
-      year: year.value,
-      month: month.value
-    })
+    const studentsRes = await fetchStudents()
+    if (seq !== loadSeq) return
+    students.value = Array.isArray(studentsRes.data?.list) ? studentsRes.data.list : []
+    const activeId = resolveStudentId()
+    if (!activeId) {
+      groups.value = []
+      summary.value = { photos: 0, videos: 0 }
+      closePreview()
+      hasLoaded.value = true
+      return
+    }
+    currentStudentId.value = activeId
+    setCurrentStudentId(activeId)
+    const selected = students.value.find((item) => Number(item.id) === activeId)
+    studentName.value = selected?.name || "孩子"
+
+    const res = await fetchGrowthAlbum({ student_id: activeId })
     if (seq !== loadSeq) return
     const data = res.data || {}
     groups.value = Array.isArray(data.groups) ? data.groups : []
-    total.value = Number(data.total) || 0
-    loadedKey.value = requestKey
+    if (data.album_summary && typeof data.album_summary === "object") {
+      summary.value = {
+        photos: Number(data.album_summary.photos) || 0,
+        videos: Number(data.album_summary.videos) || 0
+      }
+    } else {
+      summarizeGroups()
+    }
+    hasLoaded.value = true
   } catch (err) {
     if (seq !== loadSeq) return
-    // http.js 已弹过全局 toast，这里只负责页面级错误态
     console.warn("[growth-album] load failed:", err?.message || err)
-    loadError.value = "加载相册失败"
+    groups.value = []
+    summary.value = { photos: 0, videos: 0 }
+    closePreview()
+    loadError.value = "加载相册失败，请稍后再试"
+    hasLoaded.value = true
   } finally {
     if (seq === loadSeq) {
       loading.value = false
@@ -113,441 +161,352 @@ async function loadData() {
   }
 }
 
-function goMonth(delta) {
-  if (locked.value) return
-  const d = new Date(year.value, month.value - 1 + delta, 1)
-  year.value = d.getFullYear()
-  month.value = d.getMonth() + 1
-  loadData()
-}
-
 async function handleRetry() {
-  if (loading.value) return
+  if (retrying.value || loading.value) return
   retrying.value = true
   await loadData()
   retrying.value = false
-  if (loadError.value) {
-    uni.showToast({ title: "仍无法加载，请稍后再试", icon: "none" })
-  } else {
-    uni.showToast({ title: "已重新加载", icon: "none" })
-  }
 }
 
-// 班级相册不是 tabBar 页（tabBar 只有首页/成长/接送/我的），用 navigateTo。
-// 与「成长相册」区分：那是我的孩子的成长记录媒体，班级相册是老师发布的班级照片。
-function goClassAlbum() {
-  uni.navigateTo({ url: "/pages/album/index" })
+function chooseChild() {
+  uni.switchTab({ url: "/pages/profile/index" })
 }
 
-// ---- 预览弹层：作用域是「当天这一组」，与源码的 previewImage 一致 ----
-const preview = ref({ open: false, date: "", items: [], index: 0 })
-let touchStartX = null
+function setFilter(filter) {
+  if (!FILTERS.some((item) => item.key === filter)) return
+  activeFilter.value = filter
+  closePreview()
+  uni.pageScrollTo?.({ scrollTop: 0, duration: 0 })
+}
 
-const previewCurrent = computed(() => preview.value.items[preview.value.index] || null)
+function isVideo(media) {
+  return media?.file_type === "video"
+}
 
-function openPreview(group, idx) {
-  if (locked.value) return
-  const items = mediaOf(group)
-  if (!items.length) return
+function durationText(media) {
+  const seconds = Math.max(0, Number(media?.duration) || 0)
+  const mm = String(Math.floor(seconds / 60)).padStart(2, "0")
+  const ss = String(seconds % 60).padStart(2, "0")
+  return `${mm}:${ss}`
+}
+
+function toneClass(index) {
+  return ["is-sage", "is-gold", "is-clay", "is-blue"][index % 4]
+}
+
+function openPreview(group, index) {
+  if (!group?.media?.length) return
   preview.value = {
     open: true,
-    date: formatDateLabel(group.date),
-    items,
-    index: Math.min(Math.max(idx, 0), items.length - 1)
+    items: group.media,
+    index: Math.min(Math.max(index, 0), group.media.length - 1),
+    label: group.label
   }
 }
 
 function closePreview() {
-  preview.value = { open: false, date: "", items: [], index: 0 }
+  preview.value = { open: false, items: [], index: 0, label: "" }
 }
 
 function stepPreview(delta) {
-  const totalItems = preview.value.items.length
-  if (totalItems < 2) return
+  const total = preview.value.items.length
+  if (total < 2) return
   preview.value = {
     ...preview.value,
-    index: (preview.value.index + delta + totalItems) % totalItems
+    index: (preview.value.index + delta + total) % total
   }
 }
 
-function onStageTouchStart(e) {
-  const touch = e?.touches && e.touches[0]
-  touchStartX = touch ? touch.clientX : null
+function onStageTouchStart(event) {
+  touchStartX = event?.touches?.[0]?.clientX ?? null
 }
 
-function onStageTouchEnd(e) {
+function onStageTouchEnd(event) {
   if (touchStartX === null) return
-  const touch = e?.changedTouches && e.changedTouches[0]
-  const dx = touch ? touch.clientX - touchStartX : 0
+  const currentX = event?.changedTouches?.[0]?.clientX ?? touchStartX
+  const dx = currentX - touchStartX
   touchStartX = null
-  if (Math.abs(dx) < 36) return
-  stepPreview(dx < 0 ? 1 : -1)
+  if (Math.abs(dx) >= 36) stepPreview(dx < 0 ? 1 : -1)
 }
 
-onLoad(() => loadData())
-// pages.json 未对相册页开启下拉刷新；保留处理器，开启后无需改页面代码
-onPullDownRefresh(loadData)
+onLoad((query) => {
+  requestedStudentId.value = parseRequestedStudentId(query?.student_id)
+  if (requestedStudentId.value === -1) {
+    hasLoaded.value = true
+    loading.value = false
+    childError.value = "无效的孩子信息"
+    return
+  }
+  loadData()
+})
+onPullDownRefresh(() => loadData())
 </script>
 
 <template>
-  <PageShell max-width="430px" bottom-space="48rpx">
-    <!-- 月份条始终可用：只有月内空态（2026-10-29 决策），空月也要能翻走 -->
-    <view class="monthbar">
-      <view class="mb-row">
-        <view class="mb-arrow" :class="{ 'is-disabled': prevDisabled }" @click="goMonth(-1)">
-          <text class="mb-icon">{{ ICON.left }}</text>
-        </view>
-        <text class="mb-title">{{ monthLabel }}</text>
-        <view class="mb-arrow" :class="{ 'is-disabled': nextDisabled }" @click="goMonth(1)">
-          <text class="mb-icon">{{ ICON.right }}</text>
-        </view>
-      </view>
-
-      <view v-if="loading" class="mb-meta">
-        <view class="sk sk-line" />
-        <view class="sk sk-line sk-line--wide" />
-      </view>
-      <view v-else-if="showMeta" class="mb-meta">
-        <text class="mb-count">{{ total }} 张照片</text>
-        <text v-if="rangeText" class="mb-dot">·</text>
-        <text v-if="rangeText" class="mb-range">{{ rangeText }}</text>
+  <DnaPage max-width="430px" bottom-space="0rpx" flush-top>
+    <view v-if="loading && !hasLoaded" class="page-skeleton" aria-label="正在加载成长相册">
+      <view class="sk sk-title" />
+      <view class="sk sk-meta" />
+      <view class="sk sk-filters" />
+      <view class="sk sk-month" />
+      <view class="sk-grid">
+        <view v-for="i in 9" :key="i" class="sk sk-photo" />
       </view>
     </view>
 
-    <!-- 班级相册入口：与成长相册同屏但不混淆（班级范围 / 我的孩子） -->
-    <view class="class-entry" hover-class="class-entry--active" @click="goClassAlbum">
-      <view class="class-entry-icon">
-        <text class="class-entry-glyph">{{ ICON.gallery }}</text>
-      </view>
-      <view class="class-entry-copy">
-        <text class="class-entry-title">班级相册</text>
-        <text class="class-entry-desc">老师发布的班级照片，可保存原图</text>
-      </view>
-      <text class="class-entry-arrow">{{ ICON.right }}</text>
-    </view>
+    <DnaStateBlock
+      v-else-if="showError"
+      state="error"
+      :title="childError ? '无法确认当前孩子' : '成长相册加载失败'"
+      :description="childError || loadError"
+      :action-text="childError ? '选择孩子' : '重试'"
+      @action="childError ? chooseChild() : handleRetry()"
+    />
 
-    <!-- 加载：骨架屏保持网格形状，不跳动 -->
-    <view v-if="loading" class="skeleton">
-      <view v-for="i in 2" :key="i" class="sk-day">
-        <view class="sk sk-date" />
-        <view class="sk-grid">
-          <view v-for="j in 9" :key="j" class="sk sk-photo" />
-        </view>
-      </view>
-    </view>
+    <DnaStateBlock
+      v-else-if="hasLoaded && monthGroups.length === 0"
+      state="empty"
+      title="还没有照片"
+      description="老师发布照片或视频后会显示在这里"
+      action-text="重新加载"
+      @action="handleRetry"
+    />
 
-    <!-- 错误：独立卡片 + 重试，不把失败显示成「本月暂无照片」 -->
-    <view v-else-if="showError" class="state state-error">
-      <view class="error-card">
-        <view class="error-orb">
-          <text class="error-icon">{{ ICON.error }}</text>
-        </view>
-        <text class="state-title">加载相册失败</text>
-        <text class="state-copy">网络不太稳定，请稍后再试</text>
-        <view class="btn-primary" :class="{ 'is-busy': retrying }" @click="handleRetry">
-          <text>{{ retrying ? "重试中…" : "重试" }}</text>
-        </view>
+    <view v-else class="album-body">
+      <view class="album-head">
+        <text class="album-title">成长相册 · 全部照片</text>
+        <text class="album-summary">{{ summaryText }}</text>
+        <text class="album-note">含成长记录照片，以及班级相册中包含{{ studentName }}的照片</text>
       </view>
-    </view>
 
-    <!-- 月内空态：这张月历里没有照片，但月份条仍可翻 -->
-    <view v-else-if="showMonthEmpty" class="state state-empty">
-      <view class="empty-art">
-        <text class="empty-icon">{{ ICON.calendar }}</text>
+      <view class="filter-row" role="group" aria-label="筛选相册内容">
+        <button
+          v-for="filter in FILTERS"
+          :key="filter.key"
+          class="filter-chip"
+          :class="{ 'is-active': activeFilter === filter.key }"
+          :aria-pressed="activeFilter === filter.key ? 'true' : 'false'"
+          @click="setFilter(filter.key)"
+        >
+          {{ filter.label }}
+        </button>
       </view>
-      <text class="state-title">本月暂无照片</text>
-      <text class="state-copy">换个月份看看，或等老师上传新的照片</text>
-      <view class="link-btn" @click="goMonth(-1)">
-        <text>看上个月</text>
-      </view>
-    </view>
 
-    <!-- 正常：按记录日期分组，三列网格 -->
-    <view v-else-if="showList" class="months">
-      <view v-for="group in groups" :key="group.date" class="day">
-        <view class="day-head">
-          <text class="day-date">{{ formatDateLabel(group.date) }}</text>
-          <text class="day-count">{{ mediaOf(group).length }} 张</text>
+      <view v-for="group in monthGroups" :key="group.key" class="album-month">
+        <view class="month-head">
+          <text class="month-title">{{ group.label }}</text>
+          <text class="month-meta">{{ group.photos }} 张照片 · {{ group.videos }} 段视频</text>
         </view>
-        <view class="day-grid">
-          <view
-            v-for="(m, idx) in mediaOf(group)"
-            :key="m.id"
-            class="ph"
-            @click="openPreview(group, idx)"
+        <view class="album-grid">
+          <button
+            v-for="(media, index) in group.media"
+            :key="`${media.source || 'growth'}-${media.id}`"
+            class="album-tile"
+            :class="[toneClass(index), { 'is-video': isVideo(media) }]"
+            :aria-label="isVideo(media) ? `打开视频，时长 ${durationText(media)}` : '查看照片'"
+            @click="openPreview(group, index)"
           >
-            <image @error="onMediaError" class="ph-img" :src="m.thumb_url || m.file_url" mode="aspectFill" />
-            <view v-if="isVideo(m)" class="ph-video">
-              <text class="ph-play">{{ ICON.play }}</text>
+            <image class="album-image" :src="media.thumb_url || media.file_url" mode="aspectFill" @error="onMediaError" />
+            <view v-if="isVideo(media)" class="video-mark">
+              <text class="video-play">{{ ICON.play }}</text>
+              <text class="video-duration">{{ durationText(media) }}</text>
             </view>
-          </view>
+          </button>
         </view>
       </view>
     </view>
 
-    <!-- 预览弹层：标题带计数，脚注只说切换方式，不重复总数 -->
-    <view v-if="preview.open" class="pv">
-      <view class="pv-backdrop" @click="closePreview" />
-      <view class="pv-sheet">
-        <view class="pv-grab" />
-        <text class="pv-title">
-          {{ preview.date }} · 第 {{ preview.index + 1 }} / {{ preview.items.length }} 张
-        </text>
-
-        <view class="pv-stage" @touchstart="onStageTouchStart" @touchend="onStageTouchEnd">
-          <view
-            class="pv-nav"
-            :class="{ 'is-disabled': preview.items.length < 2 }"
-            @click="stepPreview(-1)"
-          >
-            <text class="pv-nav-icon">{{ ICON.left }}</text>
+    <view v-if="preview.open" class="preview-layer" @touchmove.stop.prevent>
+      <view class="preview-scrim" @click="closePreview" />
+      <view class="preview-sheet" role="dialog" aria-modal="true" :aria-label="preview.label">
+        <view class="preview-grab" />
+        <text class="preview-title">{{ preview.label }} · 第 {{ preview.index + 1 }} / {{ preview.items.length }} 项</text>
+        <view class="preview-stage" @touchstart="onStageTouchStart" @touchend="onStageTouchEnd">
+          <view class="preview-nav" :class="{ 'is-disabled': preview.items.length < 2 }" @click="stepPreview(-1)">
+            <text>{{ ICON.left }}</text>
           </view>
-
-          <view class="pv-art">
+          <view class="preview-art">
             <video
               v-if="previewCurrent && isVideo(previewCurrent)"
-              class="pv-video"
+              class="preview-video"
               :src="previewCurrent.file_url"
               :poster="previewCurrent.thumb_url || ''"
               controls
               autoplay
               object-fit="contain"
             />
-            <image @error="onMediaError"
+            <image
               v-else-if="previewCurrent"
-              class="pv-img"
+              class="preview-image"
               :src="previewCurrent.file_url || previewCurrent.thumb_url"
               mode="aspectFit"
+              @error="onMediaError"
             />
           </view>
-
-          <view
-            class="pv-nav"
-            :class="{ 'is-disabled': preview.items.length < 2 }"
-            @click="stepPreview(1)"
-          >
-            <text class="pv-nav-icon">{{ ICON.right }}</text>
+          <view class="preview-nav" :class="{ 'is-disabled': preview.items.length < 2 }" @click="stepPreview(1)">
+            <text>{{ ICON.right }}</text>
           </view>
         </view>
-
-        <view class="pv-foot">
-          <text v-if="preview.items.length > 1" class="pv-meta">左右切换查看</text>
-          <view class="pv-close" @click="closePreview">
-            <text class="pv-close-icon">{{ ICON.close }}</text>
-            <text>关闭</text>
-          </view>
+        <view class="preview-foot">
+          <text class="preview-hint">左右切换查看</text>
+          <DnaButton type="secondary" size="sm" :block="false" pill @click="closePreview">关闭</DnaButton>
         </view>
       </view>
     </view>
-  </PageShell>
+  </DnaPage>
 </template>
 
 <style scoped lang="scss">
-// ============================================================
-// 成长相册 · 按月翻看的相册页
-// 月份切换是唯一导航轴；日期分组把照片切成可扫读的段落。
-// ============================================================
-
-// ---- 月份条 ----------------------------------------------------
-.monthbar {
-  padding: $spacing-xs 0 $spacing-sm;
-  text-align: center;
+.page-skeleton {
+  padding-top: $spacing-md;
 }
 
-.mb-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: $spacing-xs;
-}
-
-.mb-arrow {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 88rpx;
-  height: 88rpx;
-  border: 1rpx solid $color-border-subtle;
+.sk {
+  display: block;
+  background: $color-identity-dna-skeleton;
   border-radius: $border-radius-full;
-  background: $color-bg-card;
-  color: $color-text-body;
-  box-shadow: $shadow-sm;
-  transition: transform $animation-duration-fast $animation-easing-default;
-
-  &:active {
-    transform: scale(0.94);
-  }
 }
 
-.mb-arrow.is-disabled {
-  border-color: transparent;
-  background: $color-border-subtle;
-  color: $color-text-hint;
-  box-shadow: none;
-  pointer-events: none;
-}
-
-.mb-icon {
-  font-family: remixicon;
-  font-size: $typography-font-size-2xl;
-  line-height: 1;
-}
-
-.mb-title {
-  min-width: 240rpx;
-  color: $color-text-primary;
-  font-size: $typography-font-size-3xl;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-}
-
-.mb-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: center;
-  gap: $spacing-xs;
-  min-height: 36rpx;
-  margin-top: $spacing-sm;
-  font-size: $typography-font-size-sm;
-  line-height: 1.35;
-}
-
-.mb-count {
-  color: $color-text-body;
-  font-weight: $typography-font-weight-semibold;
-  font-variant-numeric: tabular-nums;
-}
-
-.mb-dot {
-  color: $color-text-hint;
-}
-
-.mb-range {
-  color: $color-text-muted;
-  font-weight: $typography-font-weight-medium;
-  font-variant-numeric: tabular-nums;
-}
-
-// ---- 班级相册入口 ----------------------------------------------
-.class-entry {
-  display: flex;
-  align-items: center;
-  gap: $spacing-lg;
-  margin-top: $spacing-xs;
-  padding: $spacing-lg $spacing-xl;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
-}
-
-.class-entry--active {
-  background: $color-bg-page;
-}
-
-.class-entry-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 72rpx;
+.sk-title {
+  width: 62%;
   height: 72rpx;
-  border-radius: $border-radius-lg;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
 }
 
-.class-entry-glyph {
-  font-family: remixicon;
-  font-size: $typography-font-size-2xl;
-  line-height: 1;
+.sk-meta {
+  width: 72%;
+  height: 28rpx;
+  margin-top: $spacing-md;
 }
 
-.class-entry-copy {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: $spacing-xs;
-  min-width: 0;
+.sk-filters {
+  width: 320rpx;
+  height: 88rpx;
+  margin-top: $spacing-2xl;
 }
 
-.class-entry-title {
-  color: $color-text-primary;
-  font-size: $typography-font-size-md;
-  font-weight: $typography-font-weight-semibold;
+.sk-month {
+  width: 180rpx;
+  height: 32rpx;
+  margin: $spacing-3xl 0 $spacing-lg;
+}
+
+.sk-grid,
+.album-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: $spacing-sm;
+}
+
+.sk-photo {
+  width: 100%;
+  padding-top: 100%;
+}
+
+.album-head {
+  padding-top: $spacing-md;
+}
+
+.album-title,
+.month-title {
+  display: block;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-weight: $typography-font-weight-normal;
+}
+
+.album-title {
+  font-size: $typography-font-size-h1;
   line-height: 1.35;
 }
 
-.class-entry-desc {
-  color: $color-text-muted;
-  font-size: $typography-font-size-sm;
-  line-height: 1.4;
+.album-summary,
+.album-note {
+  display: block;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-base;
+  line-height: 1.6;
 }
 
-.class-entry-arrow {
-  flex: none;
-  color: $color-brand-primary-dark;
-  font-family: remixicon;
-  font-size: $typography-font-size-xl;
+.album-summary {
+  margin-top: $spacing-sm;
+  font-variant-numeric: tabular-nums;
+}
+
+.album-note {
+  margin-top: $spacing-xs;
+}
+
+.filter-row {
+  display: flex;
+  gap: $spacing-md;
+  margin: $spacing-xl 0 $spacing-3xl;
+}
+
+.filter-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 124rpx;
+  height: 88rpx;
+  padding: 0 $spacing-xl;
+  border: 1rpx solid $color-identity-dna-hair-strong;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-medium;
   line-height: 1;
 }
 
-// ---- 日期分组 --------------------------------------------------
-.months {
-  padding-top: $spacing-xs;
+.filter-chip.is-active {
+  border-color: $color-identity-dna-pine;
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-bone;
 }
 
-.day + .day {
-  margin-top: 44rpx;
+.album-month + .album-month {
+  margin-top: $spacing-3xl;
 }
 
-.day-head {
+.month-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: $spacing-lg;
-  margin-bottom: $spacing-xs;
-  padding: 0 4rpx;
+  margin-bottom: $spacing-lg;
 }
 
-.day-date {
-  color: $color-text-primary;
-  font-size: $typography-font-size-md;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.35;
+.month-title {
+  font-size: $typography-font-size-2xl;
+  line-height: 1.25;
+  white-space: nowrap;
 }
 
-.day-count {
-  color: $color-text-muted;
-  font-size: $typography-font-size-xs;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.35;
+.month-meta {
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-caption;
+  line-height: 1.5;
+  text-align: right;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-.day-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: $spacing-xs;
-}
-
-// aspect-ratio 小程序不支持：padding-top 撑正方形 + 图片绝对定位
-.ph {
+.album-tile {
   position: relative;
   width: 100%;
-  padding-top: 100%;
+  padding: 0 0 100%;
   overflow: hidden;
-  border-radius: $border-radius-lg;
-  background: $color-bg-card;
-  transition: transform $animation-duration-fast $animation-easing-default;
-
-  &:active {
-    transform: scale(0.985);
-  }
+  border: 0;
+  border-radius: $border-radius-xl;
+  background: $color-identity-dna-sage;
 }
 
-.ph-img {
+.album-tile.is-gold { background: $color-identity-dna-marigold; }
+.album-tile.is-clay { background: $color-identity-dna-terracotta; }
+.album-tile.is-blue { background: $color-identity-dna-ink-blue; }
+.album-tile.is-video { background: $color-identity-dna-pine; }
+
+.album-image {
   position: absolute;
   top: 0;
   right: 0;
@@ -557,8 +516,7 @@ onPullDownRefresh(loadData)
   height: 100%;
 }
 
-// 视频角标：网格里先看到「这是视频」，点开在弹层里播放
-.ph-video {
+.video-mark {
   position: absolute;
   top: 0;
   right: 0;
@@ -567,189 +525,38 @@ onPullDownRefresh(loadData)
   display: flex;
   align-items: center;
   justify-content: center;
-  // 视频封面上压一层半透明黑，tokens.json 无遮罩色，属允许的单处例外
-  background: rgba(0, 0, 0, 0.28);
+  // 设计稿的视频标记需要半透明白底和深绿底；token 无对应透明度，属本页局部例外。
+  background: rgba(23, 50, 32, 0.2);
 }
 
-.ph-play {
-  color: $color-text-on-brand;
+.video-play {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 80rpx;
+  height: 80rpx;
+  border-radius: $border-radius-full;
+  background: rgba(255, 255, 255, 0.88);
+  color: $color-identity-dna-pine;
   font-family: remixicon;
-  font-size: 56rpx;
+  font-size: 44rpx;
   line-height: 1;
 }
 
-// ---- 加载骨架 --------------------------------------------------
-.skeleton {
-  padding: 20rpx 0 $spacing-xl;
-}
-
-.sk {
-  background: $color-border-subtle;
-  animation: sk-breathe 1.6s $animation-easing-default infinite;
-}
-
-.sk-line {
-  width: 116rpx;
-  height: 16rpx;
+.video-duration {
+  position: absolute;
+  right: 14rpx;
+  bottom: 14rpx;
+  padding: 4rpx 12rpx;
   border-radius: $border-radius-full;
+  background: rgba(13, 32, 20, 0.78);
+  color: $color-identity-dna-bone;
+  font-size: $typography-font-size-caption;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
 }
 
-.sk-line--wide {
-  width: 236rpx;
-}
-
-.sk-day + .sk-day {
-  margin-top: 48rpx;
-}
-
-.sk-date {
-  width: 152rpx;
-  height: 24rpx;
-  margin-bottom: $spacing-xs;
-  border-radius: $border-radius-full;
-}
-
-.sk-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: $spacing-xs;
-}
-
-.sk-photo {
-  width: 100%;
-  height: 216rpx;
-  border-radius: $border-radius-lg;
-}
-
-@keyframes sk-breathe {
-  0%,
-  100% {
-    opacity: 0.5;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-// ---- 空态 / 错误态 ---------------------------------------------
-.state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 60vh;
-  padding: $spacing-xl 0 96rpx;
-  text-align: center;
-}
-
-.empty-art {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 192rpx;
-  height: 192rpx;
-  margin-bottom: $spacing-xl;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
-}
-
-.empty-icon {
-  font-family: remixicon;
-  font-size: 72rpx;
-  line-height: 1;
-}
-
-.state-title {
-  color: $color-text-primary;
-  font-size: $typography-font-size-xl;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.4;
-}
-
-.state-copy {
-  max-width: 560rpx;
-  margin-top: $spacing-md;
-  color: $color-text-muted;
-  font-size: $typography-font-size-base;
-  line-height: 1.7;
-}
-
-.error-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 100%;
-  max-width: 640rpx;
-  padding: 48rpx $spacing-lg;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-md;
-}
-
-.error-orb {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 96rpx;
-  height: 96rpx;
-  margin-bottom: $spacing-lg;
-  border-radius: $border-radius-full;
-  background: $color-semantic-danger-bg;
-  color: $color-semantic-danger;
-}
-
-.error-icon {
-  font-family: remixicon;
-  font-size: $typography-font-size-3xl;
-  line-height: 1;
-}
-
-.btn-primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: $spacing-sm;
-  min-height: $component-input-height;
-  margin-top: 40rpx;
-  padding: 0 40rpx;
-  border-radius: $border-radius-full;
-  background: $gradient-brand;
-  color: $color-text-on-accent;
-  font-size: $typography-font-size-md;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.2;
-  box-shadow: $shadow-md;
-
-  &:active {
-    transform: scale(0.97);
-    box-shadow: $shadow-sm;
-  }
-}
-
-.btn-primary.is-busy {
-  opacity: 0.82;
-}
-
-.link-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 88rpx;
-  margin-top: $spacing-md;
-  padding: 0 $spacing-md;
-  border-radius: $border-radius-full;
-  color: $color-text-primary;
-  font-size: $typography-font-size-base;
-  font-weight: $typography-font-weight-semibold;
-  text-decoration: underline;
-  // 下划线色取 border 语义：token 无 text-decoration-color，透明度过低时可读
-  text-decoration-color: $color-border-hairline;
-  text-underline-offset: 10rpx;
-}
-
-// ---- 预览弹层 --------------------------------------------------
-.pv {
+.preview-layer {
   position: fixed;
   top: 0;
   right: 0;
@@ -759,97 +566,80 @@ onPullDownRefresh(loadData)
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: $spacing-sm $spacing-md calc(16rpx + env(safe-area-inset-bottom));
 }
 
-.pv-backdrop {
+.preview-scrim {
   position: absolute;
   top: 0;
   right: 0;
   bottom: 0;
   left: 0;
-  // 遮罩半透明黑：tokens.json 无遮罩色，属允许的单处例外
-  background: rgba(0, 0, 0, 0.45);
+  background: rgba(13, 32, 20, 0.82);
 }
 
-.pv-sheet {
+.preview-sheet {
   position: relative;
   z-index: 1;
   width: 100%;
   max-width: 750rpx;
   padding: $spacing-xl;
-  border-radius: $border-radius-2xl;
-  background: $color-bg-card;
-  box-shadow: $shadow-lg;
+  border-radius: $border-radius-dna-lg $border-radius-dna-lg 0 0;
+  background: $color-identity-dna-card;
 }
 
-.pv-grab {
+.preview-grab {
   width: 72rpx;
   height: 8rpx;
-  margin: 0 auto $spacing-md;
+  margin: 0 auto $spacing-lg;
   border-radius: $border-radius-full;
-  background: $color-border-subtle;
+  background: $color-identity-dna-hair-strong;
 }
 
-.pv-title {
+.preview-title {
   display: block;
-  color: $color-text-primary;
-  font-size: $typography-font-size-xl;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.35;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-lg;
+  line-height: 1.4;
   text-align: center;
-  font-variant-numeric: tabular-nums;
 }
 
-.pv-stage {
+.preview-stage {
   display: grid;
   grid-template-columns: 88rpx minmax(0, 1fr) 88rpx;
   align-items: center;
   gap: $spacing-md;
-  margin-top: $spacing-lg;
+  margin-top: $spacing-xl;
 }
 
-.pv-nav {
+.preview-nav {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 88rpx;
   height: 88rpx;
-  border: 1rpx solid $color-border-subtle;
   border-radius: $border-radius-full;
-  background: $color-bg-card;
-  color: $color-text-body;
-  box-shadow: $shadow-sm;
-
-  &:active {
-    transform: scale(0.94);
-  }
+  background: $color-identity-dna-bone-cool;
+  color: $color-identity-dna-pine;
+  font-family: remixicon;
+  font-size: $typography-font-size-3xl;
 }
 
-.pv-nav.is-disabled {
-  background: $color-bg-page;
-  color: $color-text-hint;
-  box-shadow: none;
+.preview-nav.is-disabled {
+  opacity: 0.35;
   pointer-events: none;
 }
 
-.pv-nav-icon {
-  font-family: remixicon;
-  font-size: $typography-font-size-2xl;
-  line-height: 1;
-}
-
-.pv-art {
+.preview-art {
   position: relative;
   width: 100%;
   padding-top: 100%;
   overflow: hidden;
-  border-radius: $component-card-radius;
-  background: $color-bg-page;
+  border-radius: $border-radius-xl;
+  background: $color-identity-dna-bone-cool;
 }
 
-.pv-img,
-.pv-video {
+.preview-image,
+.preview-video {
   position: absolute;
   top: 0;
   right: 0;
@@ -859,53 +649,16 @@ onPullDownRefresh(loadData)
   height: 100%;
 }
 
-.pv-foot {
+.preview-foot {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: $spacing-lg;
-  margin-top: $spacing-lg;
+  margin-top: $spacing-xl;
 }
 
-.pv-meta {
-  color: $color-text-muted;
-  font-size: $typography-font-size-sm;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.35;
-}
-
-.pv-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: $spacing-xs;
-  min-height: 88rpx;
-  margin-left: auto;
-  padding: 0 36rpx;
-  border: 1rpx solid $color-border-subtle;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
-  color: $color-text-primary;
+.preview-hint {
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-base;
-  font-weight: $typography-font-weight-semibold;
-  box-shadow: $shadow-sm;
-
-  &:active {
-    transform: scale(0.96);
-  }
-}
-
-.pv-close-icon {
-  font-family: remixicon;
-  font-size: $typography-font-size-md;
-  line-height: 1;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sk {
-    animation: none;
-    opacity: 0.7;
-  }
 }
 </style>

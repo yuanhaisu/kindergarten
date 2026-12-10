@@ -209,6 +209,24 @@ func (s *ParentPortalService) ResolveStudentProfileContext(
 	return pc, nil
 }
 
+// ResolveMediaContext 是成长相册、班级相册与相册详情共用的严格当前孩子解析。
+// 它复用档案链路的「显式 ID 不回退、多孩省略失败关闭」规则，并追加媒体生命周期校验：
+// 转班不影响资源历史访问；转园/解绑/退学/毕业超窗一律拒绝。
+func (s *ParentPortalService) ResolveMediaContext(
+	ctx context.Context,
+	userID, kindergartenID uint64,
+	studentID *uint64,
+) (*ParentPortalContext, error) {
+	pc, err := s.ResolveStudentProfileContext(ctx, userID, kindergartenID, studentID)
+	if err != nil {
+		return nil, err
+	}
+	if !parentAlbumAccessAllowed(pc.CurrentStudent, time.Now()) {
+		return nil, ErrParentForbidden
+	}
+	return pc, nil
+}
+
 // ResolveContextAllowEmpty 与 ResolveContext 同义，但允许家长暂无孩子。
 // 用于首登后的「我绑了哪些孩子」与加绑入口：零孩子时必须返回空列表，而不是 403。
 func (s *ParentPortalService) ResolveContextAllowEmpty(
@@ -2605,39 +2623,141 @@ func (s *ParentPortalService) CreateGrowthComment(ctx context.Context, pc *Paren
 // 相册按「记录所属日期」归月与分组（契约 group.date），而不是上传时刻——
 // 照片补传到几周前的记录上，仍应出现在活动当天，而不是上传当天。
 type albumMediaRow struct {
-	ID       uint64
-	FileURL  string
-	ThumbURL string
-	FileType string
-	LogID    uint64
-	LogDate  time.Time
+	ID         uint64
+	FileURL    string
+	ThumbURL   string
+	FileType   string
+	Duration   int
+	LogID      uint64
+	AlbumID    uint64
+	Source     string
+	TargetType int8
+	LogDate    time.Time
+	CreatedAt  time.Time
 }
 
 func (s *ParentPortalService) ListGrowthMedia(ctx context.Context, pc *ParentPortalContext, year, month int) (map[string]any, error) {
+	if pc == nil || pc.CurrentStudent == nil {
+		return nil, ErrParentForbidden
+	}
+	if (year == 0) != (month == 0) || year < 0 || month < 0 || month > 12 {
+		return nil, ErrParentInvalidParams
+	}
+
+	semesterStart, semesterEnd, hasSemester, err := s.mediaSemesterRange(ctx, pc.KindergartenID, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	explicitMonth := year > 0 && month > 0
+	var monthStart, monthEnd time.Time
+	if explicitMonth {
+		monthStart = time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.Local)
+		monthEnd = monthStart.AddDate(0, 1, 0)
+	}
 	// 可见性按**当前孩子**收缩：多孩家庭的相册不能混入另一个孩子的照片。
-	// ResolveContext 已把 student_id 收敛到该家长的孩子，无值时取默认孩子。
 	visWhere, visArgs := growthLogVisibilityWhere(pc.KindergartenID, nil, pc.CurrentStudent)
 	q := s.db.WithContext(ctx).Table("growth_media").
 		Select("growth_media.id AS id, growth_media.file_url AS file_url, growth_media.thumb_url AS thumb_url, "+
-			"growth_media.file_type AS file_type, growth_media.log_id AS log_id, growth_daily_logs.date AS log_date").
+			"growth_media.file_type AS file_type, growth_media.duration AS duration, growth_media.log_id AS log_id, "+
+			"growth_daily_logs.target_type AS target_type, growth_daily_logs.date AS log_date, growth_media.created_at AS created_at").
 		Joins("JOIN growth_daily_logs ON growth_daily_logs.id = growth_media.log_id").
 		Where("growth_media.deleted_at IS NULL AND growth_daily_logs.deleted_at IS NULL").
 		Where("growth_media.kindergarten_id = ?", pc.KindergartenID).
 		Where(visWhere, visArgs...)
-	if year > 0 && month > 0 {
-		start := time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.Local)
-		end := start.AddDate(0, 1, 0)
-		q = q.Where("growth_daily_logs.date >= ? AND growth_daily_logs.date < ?", start, end)
+	if hasSemester && explicitMonth {
+		// 旧客户端可查询当前学期之外的历史月份；同时保留当前学期全量 summary 所需数据。
+		q = q.Where("(growth_daily_logs.date >= ? AND growth_daily_logs.date < ?) OR "+
+			"(growth_daily_logs.date >= ? AND growth_daily_logs.date < ?)",
+			semesterStart, semesterEnd, monthStart, monthEnd)
+	} else if hasSemester {
+		q = q.Where("growth_daily_logs.date >= ? AND growth_daily_logs.date < ?", semesterStart, semesterEnd)
 	}
-	var rows []albumMediaRow
+	var growthRows []albumMediaRow
 	if err := q.Order("growth_daily_logs.date DESC, growth_media.created_at DESC, growth_media.id DESC").
-		Scan(&rows).Error; err != nil {
+		Scan(&growthRows).Error; err != nil {
 		return nil, err
 	}
 
+	mediaIDs := make([]uint64, 0, len(growthRows))
+	for _, row := range growthRows {
+		mediaIDs = append(mediaIDs, row.ID)
+	}
+	confirmedByMedia, err := s.confirmedMediaStudents(ctx, mediaIDs)
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]albumMediaRow, 0, len(growthRows))
+	for _, row := range growthRows {
+		row.Source = "growth"
+		// 全班记录只在照片已确认点名当前孩子时进入相册；个体记录全部媒体可见。
+		if row.TargetType == 1 && !parentAlbumContainsID(confirmedByMedia[row.ID], pc.CurrentStudent.ID) {
+			continue
+		}
+		if row.TargetType != 1 && row.TargetType != 2 {
+			continue
+		}
+		rows = append(rows, row)
+	}
+
+	albumRanges := make([][2]time.Time, 0, 2)
+	if hasSemester {
+		albumRanges = append(albumRanges, [2]time.Time{semesterStart, semesterEnd})
+		if explicitMonth {
+			albumRanges = append(albumRanges, [2]time.Time{monthStart, monthEnd})
+		}
+	}
+	classAlbumRows, err := s.listClassAlbumMediaForStudent(ctx, pc, albumRanges)
+	if err != nil {
+		return nil, err
+	}
+	rows = append(rows, classAlbumRows...)
+
+	summaryRows := rows
+	if hasSemester {
+		summaryRows = make([]albumMediaRow, 0, len(rows))
+		for _, row := range rows {
+			if !row.LogDate.Before(semesterStart) && row.LogDate.Before(semesterEnd) {
+				summaryRows = append(summaryRows, row)
+			}
+		}
+	}
+	summaryRows = dedupeAlbumMediaRows(summaryRows)
+	summary := map[string]any{"photos": 0, "videos": 0}
+	for _, row := range summaryRows {
+		switch row.FileType {
+		case "video":
+			summary["videos"] = summary["videos"].(int) + 1
+		default:
+			summary["photos"] = summary["photos"].(int) + 1
+		}
+	}
+
+	filtered := rows
+	if explicitMonth {
+		filtered = make([]albumMediaRow, 0, len(rows))
+		for _, row := range rows {
+			if !row.LogDate.Before(monthStart) && row.LogDate.Before(monthEnd) {
+				filtered = append(filtered, row)
+			}
+		}
+	}
+	filtered = dedupeAlbumMediaRows(filtered)
+	sort.SliceStable(filtered, func(i, j int) bool {
+		if !filtered[i].LogDate.Equal(filtered[j].LogDate) {
+			return filtered[i].LogDate.After(filtered[j].LogDate)
+		}
+		if filtered[i].Source != filtered[j].Source {
+			return filtered[i].Source == "growth"
+		}
+		if !filtered[i].CreatedAt.Equal(filtered[j].CreatedAt) {
+			return filtered[i].CreatedAt.After(filtered[j].CreatedAt)
+		}
+		return filtered[i].ID > filtered[j].ID
+	})
+
 	// 契约：groups[].date（YYYY-MM-DD）+ groups[].media[]，组内最新在前。
 	groups := make([]map[string]any, 0)
-	for _, r := range rows {
+	for _, r := range filtered {
 		date := r.LogDate.Format("2006-01-02")
 		var group map[string]any
 		if n := len(groups); n > 0 && groups[n-1]["date"] == date {
@@ -2647,12 +2767,109 @@ func (s *ParentPortalService) ListGrowthMedia(ctx context.Context, pc *ParentPor
 			group = map[string]any{"date": date, "media": make([]map[string]any, 0)}
 			groups = append(groups, group)
 		}
-		group["media"] = append(group["media"].([]map[string]any), map[string]any{
+		item := map[string]any{
 			"id": r.ID, "file_url": r.FileURL, "thumb_url": r.ThumbURL,
-			"file_type": r.FileType, "log_id": r.LogID,
-		})
+			"file_type": r.FileType, "duration": r.Duration, "source": r.Source,
+		}
+		if r.Source == "class_album" {
+			item["album_id"] = r.AlbumID
+		} else {
+			item["log_id"] = r.LogID
+			ids := confirmedByMedia[r.ID]
+			if ids == nil {
+				ids = []uint64{}
+			}
+			item["student_ids"] = ids
+		}
+		group["media"] = append(group["media"].([]map[string]any), item)
 	}
-	return map[string]any{"year": year, "month": month, "groups": groups, "total": len(rows)}, nil
+	return map[string]any{
+		"year": year, "month": month, "groups": groups, "total": len(filtered),
+		"album_summary": summary,
+	}, nil
+}
+
+// dedupeAlbumMediaRows 以文件 URL 去重同一照片在成长记录与班级相册中的重复引用；
+// 空 URL 时退回来源 + ID，避免把不同媒体误合并。成长记录优先于班级相册。
+func dedupeAlbumMediaRows(rows []albumMediaRow) []albumMediaRow {
+	out := make([]albumMediaRow, 0, len(rows))
+	seen := make(map[string]bool, len(rows))
+	for _, row := range rows {
+		key := row.Source + ":" + fmt.Sprintf("%d", row.ID)
+		if url := strings.TrimSpace(row.FileURL); url != "" {
+			key = "url:" + url
+		}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, row)
+	}
+	return out
+}
+
+// mediaSemesterRange 返回当前学年配置的当前学期半开区间。未配置学年或日期不完整时
+// 返回 hasSemester=false，保留旧客户端的全量可读行为；生产配置齐全后自然收窄到本学期。
+func (s *ParentPortalService) mediaSemesterRange(
+	ctx context.Context,
+	kindergartenID uint64,
+	now time.Time,
+) (time.Time, time.Time, bool, error) {
+	years := repository.NewAcademicYearRepo(s.db)
+	year, err := years.FindCurrent(ctx, kindergartenID)
+	if err != nil {
+		return time.Time{}, time.Time{}, false, err
+	}
+	if year == nil {
+		year, err = years.FindLatest(ctx, kindergartenID)
+		if err != nil {
+			return time.Time{}, time.Time{}, false, err
+		}
+	}
+	if year == nil {
+		return time.Time{}, time.Time{}, false, nil
+	}
+
+	semester := ""
+	if setting, err := repository.NewKindergartenAppSettingRepo(s.db).FindByKindergartenID(ctx, kindergartenID); err != nil {
+		return time.Time{}, time.Time{}, false, err
+	} else if setting != nil {
+		semester = strings.TrimSpace(setting.CurrentSemester)
+	}
+	startRaw, endRaw := year.SemesterSpringStart, year.SemesterSpringEnd
+	if semester == "fall" {
+		startRaw, endRaw = year.SemesterFallStart, year.SemesterFallEnd
+	} else if semester != "spring" {
+		switch {
+		case dateInRange(now, year.SemesterFallStart, year.SemesterFallEnd):
+			startRaw, endRaw = year.SemesterFallStart, year.SemesterFallEnd
+		case dateInRange(now, year.SemesterSpringStart, year.SemesterSpringEnd):
+			startRaw, endRaw = year.SemesterSpringStart, year.SemesterSpringEnd
+		case now.Month() >= 8:
+			startRaw, endRaw = year.SemesterFallStart, year.SemesterFallEnd
+		}
+	}
+	start, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(startRaw), time.Local)
+	if err != nil {
+		return time.Time{}, time.Time{}, false, nil
+	}
+	end, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(endRaw), time.Local)
+	if err != nil || !end.After(start) {
+		return time.Time{}, time.Time{}, false, nil
+	}
+	return start, end.AddDate(0, 0, 1), true, nil
+}
+
+func dateInRange(day time.Time, startRaw, endRaw string) bool {
+	start, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(startRaw), time.Local)
+	if err != nil {
+		return false
+	}
+	end, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(endRaw), time.Local)
+	if err != nil {
+		return false
+	}
+	return !day.Before(start) && !day.After(end)
 }
 
 // reportPeriod 是报告统计周期的半开区间 [Start, EndExcl)，按 time.Local 计算。
