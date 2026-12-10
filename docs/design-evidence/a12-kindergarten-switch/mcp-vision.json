@@ -3,8 +3,8 @@
   "tool": "mcp-vision analyze_image",
   "model": "deepseek-flash",
   "verdict": "PASS",
-  "analyzedAt": "2026-12-10T18:18:39Z",
-  "purpose": "Verify that the tracked redacted A12 artifacts retain the evidenced UI states without exposing real account, child, kindergarten, or credential data.",
+  "analyzedAt": "2026-12-10T19:19:12Z",
+  "purpose": "Verify the tracked redacted A12 artifacts retain the evidenced UI states without exposing real account, child, kindergarten, or credential data.",
   "results": [
     {
       "file": "kindergartens-default-redacted.png",
@@ -12,15 +12,15 @@
       "verdict": "PASS",
       "sensitiveDataVisible": false,
       "stateRecognizable": true,
-      "summary": "The current-kindergarten hero, membership list, and selected state are recognizable. Only synthetic A12 fixtures are visible."
+      "summary": "Current and target kindergartens, selected state, and switch action are recognizable; no truncation or overflow."
     },
     {
       "file": "kindergartens-confirm-redacted.png",
-      "sha256": "59fb1ad218b749b2d8427aaeb008bad64dab98609fe9c5de520b2d891bd26fbd",
+      "sha256": "d23b043a5cef25f977d7d3f6eaaf4012ad6d1cc1e732533468a9d06b43f97fcb",
       "verdict": "PASS",
       "sensitiveDataVisible": false,
       "stateRecognizable": true,
-      "summary": "The native switch-confirmation title, synthetic target kindergarten, cancel action, and switch action are recognizable."
+      "summary": "Native switch confirmation with cancel and confirm actions is recognizable."
     },
     {
       "file": "kindergartens-cancel-redacted.png",
@@ -28,7 +28,7 @@
       "verdict": "PASS",
       "sensitiveDataVisible": false,
       "stateRecognizable": true,
-      "summary": "The dialog is gone and the original current-kindergarten selection is unchanged. The image intentionally matches the default state after cancel."
+      "summary": "Dialog is dismissed and the original current-kindergarten selection is unchanged."
     },
     {
       "file": "home-switch-success-redacted.png",
@@ -36,7 +36,7 @@
       "verdict": "PASS",
       "sensitiveDataVisible": false,
       "stateRecognizable": true,
-      "summary": "The mini-program home route and bottom tab bar are recognizable. The temporary fixture has no bound child, so the legitimate bind-child empty state is shown; the interaction log independently records the successful switch API and switchTab route."
+      "summary": "Home route and legitimate bind-child empty state are recognizable; no error is visible."
     },
     {
       "file": "kindergartens-error-redacted.png",
@@ -44,15 +44,15 @@
       "verdict": "PASS",
       "sensitiveDataVisible": false,
       "stateRecognizable": true,
-      "summary": "The injected switch error and return-to-profile action are recognizable. Only synthetic A12 fixtures are visible."
+      "summary": "Injected switch error and return action are visible; current kindergarten remains unchanged."
     },
     {
       "file": "profile-return-redacted.png",
-      "sha256": "cc41349a83f0334c21fa2058199c115960c46e8266393891a080adc656e4a0d1",
+      "sha256": "6967357612968338228bdefd5f14a7cc27a57ca909a6568e024a63105171844b",
       "verdict": "PASS",
       "sensitiveDataVisible": false,
       "stateRecognizable": true,
-      "summary": "The profile page is recognizable and the temporary account metadata is masked. No child or credential data is visible."
+      "summary": "Profile route is recognizable and temporary account metadata is masked."
     },
     {
       "file": "kindergartens-navigation-error-redacted.png",
@@ -60,7 +60,7 @@
       "verdict": "PASS",
       "sensitiveDataVisible": false,
       "stateRecognizable": true,
-      "summary": "The target kindergarten, inline navigation-failure message, and return-home action are recognizable. The exact before/after brand colors are asserted from the interaction log's computed DOM styles rather than visual color guessing."
+      "summary": "Target kindergarten, navigation-failure message, and return-home action are coherent; no stale brand remains."
     },
     {
       "file": "home-return-from-navigation-error-redacted.png",
@@ -68,15 +68,15 @@
       "verdict": "PASS",
       "sensitiveDataVisible": false,
       "stateRecognizable": true,
-      "summary": "The home route is recognizable after the return-home click. The image intentionally matches the successful home state; no sensitive data is visible."
+      "summary": "Home route is recognizable after return-home; no error is visible."
     },
     {
       "file": "profile-default-redacted.png",
-      "sha256": "f852dbacb813cc7db01a5e63c83d810c85e5d94c9e2f4df7d703e6de554db178",
+      "sha256": "b0620916bca137e04733c86d44f9e855c8dae6ff2e30ac007e2ecc46498fa907",
       "verdict": "PASS",
       "sensitiveDataVisible": false,
       "stateRecognizable": true,
-      "summary": "The profile entry is recognizable and temporary account metadata is masked. This is entry evidence only; 31-profile remains pending."
+      "summary": "Profile entry and My Kindergartens entry are recognizable; temporary account metadata is masked."
     }
   ]
 }

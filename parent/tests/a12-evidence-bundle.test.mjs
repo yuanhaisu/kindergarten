@@ -94,13 +94,34 @@ test("A12 evidence bundle hashes and references form a closed chain", () => {
   }
   assert.deepEqual(log.verificationBuild, manifest.verificationBuild, "interaction log verification build")
   assert.deepEqual(reviewer.verificationBuild, manifest.verificationBuild, "reviewer verification build")
-  const session = readJson(join(BUNDLE, "build-session.json"))
-  assert.equal(session.commit, manifest.verificationBuild.commit)
-  assert.equal(session.tree, manifest.verificationBuild.tree)
-  assert.equal(session.dirty, manifest.verificationBuild.dirty)
-  assert.equal(session.sourceSha256, manifest.verificationBuild.sourceSha256)
-  assert.equal(session.designSha256, manifest.verificationBuild.designSourceSha256)
-  assert.equal(session.distSha256, manifest.verificationBuild.sha256)
+
+  assert.ok(manifest.capture.buildSession?.uri, "capture build session reference")
+  assert.ok(manifest.verificationBuild.session?.uri, "verification build session reference")
+  assert.notEqual(manifest.capture.buildSession.uri, manifest.verificationBuild.session.uri, "capture and verification sessions must be distinct files")
+  assertBytes(join(BUNDLE, manifest.capture.buildSession.uri), manifest.capture.buildSession.sha256, "capture build session")
+  assertBytes(join(BUNDLE, manifest.verificationBuild.session.uri), manifest.verificationBuild.session.sha256, "verification build session")
+
+  const captureSession = readJson(join(BUNDLE, manifest.capture.buildSession.uri))
+  assert.equal(captureSession.commit, captureBuild.commit)
+  assert.equal(captureSession.tree, captureBuild.tree)
+  assert.equal(captureSession.dirty, captureBuild.dirty)
+  assert.equal(captureSession.sourceSha256, captureBuild.sourceSha256)
+  assert.equal(captureSession.designSha256, captureBuild.designSourceSha256)
+  assert.equal(captureSession.distSha256, captureBuild.sha256)
+  assert.equal(captureSession.startedAt, captureBuild.startedAt)
+  assert.equal(captureSession.completedAt, captureBuild.completedAt)
+  assert.equal(captureSession.command, captureBuild.command)
+
+  const verificationSession = readJson(join(BUNDLE, manifest.verificationBuild.session.uri))
+  assert.equal(verificationSession.commit, manifest.verificationBuild.commit)
+  assert.equal(verificationSession.tree, manifest.verificationBuild.tree)
+  assert.equal(verificationSession.dirty, manifest.verificationBuild.dirty)
+  assert.equal(verificationSession.sourceSha256, manifest.verificationBuild.sourceSha256)
+  assert.equal(verificationSession.designSha256, manifest.verificationBuild.designSourceSha256)
+  assert.equal(verificationSession.distSha256, manifest.verificationBuild.sha256)
+  assert.equal(verificationSession.startedAt, manifest.verificationBuild.startedAt)
+  assert.equal(verificationSession.completedAt, manifest.verificationBuild.completedAt)
+  assert.equal(verificationSession.command, manifest.verificationBuild.command)
 })
 
 test("A12 interaction chronology is self-consistent", () => {
@@ -129,6 +150,22 @@ test("A12 interaction chronology is self-consistent", () => {
     assert.ok(review, `${step.scenario} reviewer scenario missing`)
     assert.equal(review.timestamp, step.startedAt, `${step.scenario} reviewer start`)
     assert.equal(review.completedAt, step.completedAt, `${step.scenario} reviewer end`)
+  }
+})
+
+test("A12 required interactions retain real click events", () => {
+  const log = readJson(join(BUNDLE, "interaction-log.json"))
+  for (const scenario of REQUIRED_SCENARIOS) {
+    const step = log.steps.find((item) => item.scenario === scenario)
+    assert.ok(step, `${scenario} step missing`)
+    const clicked = step.observed?.clicked
+    assert.ok(clicked, `${scenario} clicked evidence missing`)
+    assert.ok(Number.isFinite(clicked.x) && Number.isFinite(clicked.y), `${scenario} click coordinates`)
+    assert.equal(typeof clicked.text, "string", `${scenario} click text`)
+    assert.ok(clicked.text.length > 0, `${scenario} click text must not be empty`)
+    const clickedAt = Date.parse(clicked.timestamp)
+    assert.ok(Number.isFinite(clickedAt), `${scenario} click timestamp`)
+    assert.ok(clickedAt >= Date.parse(step.startedAt) && clickedAt <= Date.parse(step.completedAt), `${scenario} click outside step`)
   }
 })
 

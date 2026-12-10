@@ -1,29 +1,31 @@
 {
   "ticket": "A12/#314",
-  "capturedAt": "2026-12-10T18:15:22.384Z",
+  "capturedAt": "2026-12-10T19:17:34.609Z",
   "surface": "parent",
   "tool": "WeChat DevTools CDP touch/mouse input + Electron native-dialog DOM",
   "cdpPort": 9222,
   "build": {
-    "commit": "c7470cda45b8f2c9fe31d120dd5cde248d48d9a6",
-    "tree": "8067a8065ec395704bad98a42ae066ece2aea1ea",
+    "commit": "a4cee0d64f971d58df4375e5cfb85b726af0a683",
+    "tree": "8eb5dd32a8e399f851f4d033f907527e41e14ff3",
     "dirty": true,
-    "sourceSha256": "8ced75504e53c5e9eac9bb3c23e41257965c39c597f7ef8c538c0cca55253e2c",
+    "sourceSha256": "7b0055f571db910a42a883089dbc770a99fd48ee76bd7e45546759d1c2d57457",
     "designSourceSha256": "0023a52a2d5a45d7fcab08e5145787ced5d40b8ac49e7114084afd9e32d5285a",
-    "buildSha256": "6fc7b8cfaedfbb2ef61104e56910b03d678f08f6797d6fe0bf3cd14bac0a3992",
-    "startedAt": "2026-12-10T17:29:50.311Z",
-    "completedAt": "2026-12-10T17:30:08.581Z",
+    "sha256": "c659c2a6d5d6050bcffb2bb481990995a7dc9d2618d2045ea6f15d30fc128eda",
+    "buildSha256": "c659c2a6d5d6050bcffb2bb481990995a7dc9d2618d2045ea6f15d30fc128eda",
+    "createdAt": "2026-12-10T19:13:28.451Z",
+    "startedAt": "2026-12-10T19:13:13.566Z",
+    "completedAt": "2026-12-10T19:13:28.451Z",
     "command": "npm run build:mp-weixin"
   },
   "steps": [
     {
       "scenario": "default",
-      "action": "open kindergarten list",
-      "startedAt": "2026-12-10T18:15:22.794Z",
-      "completedAt": "2026-12-10T18:15:25.302Z",
+      "action": "click 我的园所 entry from profile",
+      "startedAt": "2026-12-10T19:17:36.669Z",
+      "completedAt": "2026-12-10T19:17:39.824Z",
       "requests": [
         {
-          "timestamp": "2026-12-10T18:15:22.794Z",
+          "timestamp": "2026-12-10T19:17:36.965Z",
           "method": "GET",
           "url": "/api/v1/common/user/kindergartens",
           "data": {
@@ -50,9 +52,9 @@
           }
         },
         {
-          "timestamp": "2026-12-10T18:15:22.864Z",
+          "timestamp": "2026-12-10T19:17:37.069Z",
           "method": "GET",
-          "url": "/api/v1/public/kindergartens/a1294ae687c-0c3",
+          "url": "/api/v1/public/kindergartens/a12old0000000001",
           "data": {
             "keys": []
           },
@@ -71,6 +73,15 @@
       "modals": [],
       "switchTabs": [],
       "observed": {
+        "clicked": {
+          "x": 195,
+          "y": 506.4375,
+          "n": 7,
+          "idx": 2,
+          "text": "我的园所\nA12验证园-旧",
+          "timestamp": "2026-12-10T19:17:36.705Z",
+          "input": "CDP touch"
+        },
         "route": "pages/kindergartens/index",
         "user": {
           "roles": [
@@ -97,19 +108,19 @@
         "sha256": "9306359f8dec89f89a728219447534ed995714e4b9015bcf6467396c7e4048ad",
         "width": 390,
         "height": 753,
-        "capturedAt": "2026-12-10T18:15:25.302Z",
+        "capturedAt": "2026-12-10T19:17:39.824Z",
         "redactions": []
       }
     },
     {
       "scenario": "confirm",
       "action": "click non-current kindergarten card",
-      "startedAt": "2026-12-10T18:15:25.312Z",
-      "completedAt": "2026-12-10T18:15:25.463Z",
+      "startedAt": "2026-12-10T19:17:39.837Z",
+      "completedAt": "2026-12-10T19:17:39.942Z",
       "requests": [],
       "modals": [
         {
-          "timestamp": "2026-12-10T18:15:25.372Z",
+          "timestamp": "2026-12-10T19:17:39.887Z",
           "title": "切换园所",
           "confirmText": "切换"
         }
@@ -121,26 +132,28 @@
           "y": 346.28125,
           "n": 1,
           "idx": 0,
-          "text": "A\nA12验证园-新\n家长\n切换\n"
+          "text": "A\nA12验证园-新\n家长\n切换\n",
+          "timestamp": "2026-12-10T19:17:39.874Z",
+          "input": "CDP touch"
         },
         "route": "pages/kindergartens/index"
       },
       "artifact": {
         "rawPath": ".claude/runs/spec-290-implementation/a12-evidence-unredacted/kindergartens-confirm.png",
-        "rawSha256": "fe32d3c7d78e15ea6c0ec05d73ec0c078f02b8e20aecb63f1d54313a3fc4fe6d",
+        "rawSha256": "94f5352d4a6ccf1a0682a835e22e6b9637cd3273332b8fa297433390fcc498f0",
         "uri": "kindergartens-confirm-redacted.png",
-        "sha256": "59fb1ad218b749b2d8427aaeb008bad64dab98609fe9c5de520b2d891bd26fbd",
+        "sha256": "d23b043a5cef25f977d7d3f6eaaf4012ad6d1cc1e732533468a9d06b43f97fcb",
         "width": 136,
         "height": 78,
-        "capturedAt": "2026-12-10T18:15:25.463Z",
+        "capturedAt": "2026-12-10T19:17:39.942Z",
         "redactions": []
       }
     },
     {
       "scenario": "cancel",
       "action": "click native confirmation cancel button",
-      "startedAt": "2026-12-10T18:15:25.497Z",
-      "completedAt": "2026-12-10T18:15:27.091Z",
+      "startedAt": "2026-12-10T19:17:39.955Z",
+      "completedAt": "2026-12-10T19:17:41.539Z",
       "requests": [],
       "modals": [],
       "switchTabs": [],
@@ -148,7 +161,9 @@
         "clicked": {
           "x": 97.9900016784668,
           "y": 279.6242218017578,
-          "text": "取消"
+          "text": "取消",
+          "timestamp": "2026-12-10T19:17:39.989Z",
+          "input": "Electron native-dialog DOM"
         },
         "route": "pages/kindergartens/index",
         "user": {
@@ -168,18 +183,18 @@
         "sha256": "9306359f8dec89f89a728219447534ed995714e4b9015bcf6467396c7e4048ad",
         "width": 390,
         "height": 753,
-        "capturedAt": "2026-12-10T18:15:27.091Z",
+        "capturedAt": "2026-12-10T19:17:41.539Z",
         "redactions": []
       }
     },
     {
       "scenario": "success",
       "action": "confirm switch and wait for API success plus switchTab home",
-      "startedAt": "2026-12-10T18:15:27.103Z",
-      "completedAt": "2026-12-10T18:15:29.755Z",
+      "startedAt": "2026-12-10T19:17:41.549Z",
+      "completedAt": "2026-12-10T19:17:44.112Z",
       "requests": [
         {
-          "timestamp": "2026-12-10T18:15:27.221Z",
+          "timestamp": "2026-12-10T19:17:41.632Z",
           "method": "POST",
           "url": "/api/v1/auth/switch-kindergarten",
           "data": {
@@ -208,9 +223,9 @@
           }
         },
         {
-          "timestamp": "2026-12-10T18:15:27.688Z",
+          "timestamp": "2026-12-10T19:17:42.153Z",
           "method": "GET",
-          "url": "/api/v1/public/kindergartens/a127bc8757e-358",
+          "url": "/api/v1/public/kindergartens/a12new0000000001",
           "data": {
             "keys": []
           },
@@ -226,7 +241,7 @@
           }
         },
         {
-          "timestamp": "2026-12-10T18:15:28.542Z",
+          "timestamp": "2026-12-10T19:17:42.978Z",
           "method": "GET",
           "url": "/api/v1/parent/home/overview",
           "data": {
@@ -242,7 +257,7 @@
           }
         },
         {
-          "timestamp": "2026-12-10T18:15:28.608Z",
+          "timestamp": "2026-12-10T19:17:43.053Z",
           "method": "GET",
           "url": "/api/v1/parent/students",
           "data": {
@@ -258,14 +273,14 @@
       ],
       "modals": [
         {
-          "timestamp": "2026-12-10T18:15:27.156Z",
+          "timestamp": "2026-12-10T19:17:41.595Z",
           "title": "切换园所",
           "confirmText": "切换"
         }
       ],
       "switchTabs": [
         {
-          "timestamp": "2026-12-10T18:15:28.308Z",
+          "timestamp": "2026-12-10T19:17:42.762Z",
           "url": "/pages/index/index",
           "injected": false
         }
@@ -274,7 +289,9 @@
         "clicked": {
           "x": 166.00999450683594,
           "y": 279.6242218017578,
-          "text": "切换"
+          "text": "切换",
+          "timestamp": "2026-12-10T19:17:41.615Z",
+          "input": "Electron native-dialog DOM"
         },
         "route": "pages/index/index",
         "user": {
@@ -294,18 +311,18 @@
         "sha256": "eb8f9ce15507f9ce4cfe2a61c48fb7c3d5dcf616a955518743b9ce6bc52a28a2",
         "width": 390,
         "height": 753,
-        "capturedAt": "2026-12-10T18:15:29.755Z",
+        "capturedAt": "2026-12-10T19:17:44.112Z",
         "redactions": []
       }
     },
     {
       "scenario": "error",
       "action": "inject 403 on switch request and observe inline error",
-      "startedAt": "2026-12-10T18:15:31.627Z",
-      "completedAt": "2026-12-10T18:15:32.944Z",
+      "startedAt": "2026-12-10T19:17:46.211Z",
+      "completedAt": "2026-12-10T19:17:47.483Z",
       "requests": [
         {
-          "timestamp": "2026-12-10T18:15:31.730Z",
+          "timestamp": "2026-12-10T19:17:46.292Z",
           "method": "POST",
           "url": "/api/v1/auth/switch-kindergarten",
           "data": {
@@ -316,24 +333,25 @@
             "kindergartenId": 1000121,
             "refreshTokenPresent": true
           },
-          "injected": true,
-          "response": {
-            "statusCode": 403,
-            "code": 40300,
-            "message": "injected switch failure",
-            "injected": true
-          }
+          "injected": true
         }
       ],
       "modals": [
         {
-          "timestamp": "2026-12-10T18:15:31.676Z",
+          "timestamp": "2026-12-10T19:17:46.256Z",
           "title": "切换园所",
           "confirmText": "切换"
         }
       ],
       "switchTabs": [],
       "observed": {
+        "clicked": {
+          "x": 166.00999450683594,
+          "y": 279.6242218017578,
+          "text": "切换",
+          "timestamp": "2026-12-10T19:17:46.277Z",
+          "input": "Electron native-dialog DOM"
+        },
         "route": "pages/kindergartens/index",
         "user": {
           "roles": [
@@ -356,18 +374,18 @@
         "sha256": "c18f7941525b4796c76d92a7983b5257b8fe5ab6eb9f313999c77147ba290323",
         "width": 390,
         "height": 753,
-        "capturedAt": "2026-12-10T18:15:32.944Z",
+        "capturedAt": "2026-12-10T19:17:47.483Z",
         "redactions": []
       }
     },
     {
       "scenario": "return",
       "action": "click 返回我的 after switch error",
-      "startedAt": "2026-12-10T18:15:32.957Z",
-      "completedAt": "2026-12-10T18:15:34.319Z",
+      "startedAt": "2026-12-10T19:17:47.500Z",
+      "completedAt": "2026-12-10T19:17:48.853Z",
       "requests": [
         {
-          "timestamp": "2026-12-10T18:15:33.205Z",
+          "timestamp": "2026-12-10T19:17:47.761Z",
           "method": "GET",
           "url": "/api/v1/common/entitlements",
           "data": {
@@ -381,7 +399,7 @@
           }
         },
         {
-          "timestamp": "2026-12-10T18:15:33.220Z",
+          "timestamp": "2026-12-10T19:17:47.779Z",
           "method": "GET",
           "url": "/api/v1/common/user/profile",
           "data": {
@@ -395,7 +413,7 @@
           }
         },
         {
-          "timestamp": "2026-12-10T18:15:33.220Z",
+          "timestamp": "2026-12-10T19:17:47.780Z",
           "method": "GET",
           "url": "/api/v1/parent/home/overview",
           "data": {
@@ -414,7 +432,7 @@
       "modals": [],
       "switchTabs": [
         {
-          "timestamp": "2026-12-10T18:15:32.990Z",
+          "timestamp": "2026-12-10T19:17:47.547Z",
           "url": "/pages/profile/index",
           "injected": false
         }
@@ -425,7 +443,9 @@
           "y": 250.671875,
           "n": 1,
           "idx": 0,
-          "text": "返回我的"
+          "text": "返回我的",
+          "timestamp": "2026-12-10T19:17:47.531Z",
+          "input": "CDP touch"
         },
         "route": "pages/profile/index",
         "user": {
@@ -439,12 +459,12 @@
       },
       "artifact": {
         "rawPath": ".claude/runs/spec-290-implementation/a12-evidence-unredacted/profile-return.png",
-        "rawSha256": "1a9e5bfa0e1a2702c7f6ca1bb01e62935574b2698a04e407d96a26f122dab682",
+        "rawSha256": "728221d4c00ce2e66742b1184c5a708af2840c13dca8f6ca04dc68fdb0bf8153",
         "uri": "profile-return-redacted.png",
-        "sha256": "cc41349a83f0334c21fa2058199c115960c46e8266393891a080adc656e4a0d1",
+        "sha256": "6967357612968338228bdefd5f14a7cc27a57ca909a6568e024a63105171844b",
         "width": 390,
         "height": 753,
-        "capturedAt": "2026-12-10T18:15:34.319Z",
+        "capturedAt": "2026-12-10T19:17:48.853Z",
         "redactions": [
           {
             "reason": "temporary parent phone/account metadata",
@@ -461,11 +481,11 @@
     {
       "scenario": "navigation-error",
       "action": "switch successfully but inject switchTab failure",
-      "startedAt": "2026-12-10T18:15:36.431Z",
-      "completedAt": "2026-12-10T18:15:38.470Z",
+      "startedAt": "2026-12-10T19:17:50.962Z",
+      "completedAt": "2026-12-10T19:17:53.259Z",
       "requests": [
         {
-          "timestamp": "2026-12-10T18:15:36.519Z",
+          "timestamp": "2026-12-10T19:17:51.072Z",
           "method": "POST",
           "url": "/api/v1/auth/switch-kindergarten",
           "data": {
@@ -494,9 +514,9 @@
           }
         },
         {
-          "timestamp": "2026-12-10T18:15:36.869Z",
+          "timestamp": "2026-12-10T19:17:51.497Z",
           "method": "GET",
-          "url": "/api/v1/public/kindergartens/a1294ae687c-0c3",
+          "url": "/api/v1/public/kindergartens/a12old0000000001",
           "data": {
             "keys": []
           },
@@ -514,19 +534,26 @@
       ],
       "modals": [
         {
-          "timestamp": "2026-12-10T18:15:36.469Z",
+          "timestamp": "2026-12-10T19:17:50.999Z",
           "title": "切换园所",
           "confirmText": "切换"
         }
       ],
       "switchTabs": [
         {
-          "timestamp": "2026-12-10T18:15:37.478Z",
+          "timestamp": "2026-12-10T19:17:52.111Z",
           "url": "/pages/index/index",
           "injected": true
         }
       ],
       "observed": {
+        "clicked": {
+          "x": 166.00999450683594,
+          "y": 279.6242218017578,
+          "text": "切换",
+          "timestamp": "2026-12-10T19:17:51.070Z",
+          "input": "Electron native-dialog DOM"
+        },
         "route": "pages/kindergartens/index",
         "user": {
           "roles": [
@@ -565,18 +592,18 @@
         "sha256": "5b6c8b03a38cca9fa01bee6babed26a39145e8ad6b6263078cbd97a4987c33cc",
         "width": 390,
         "height": 753,
-        "capturedAt": "2026-12-10T18:15:38.470Z",
+        "capturedAt": "2026-12-10T19:17:53.259Z",
         "redactions": []
       }
     },
     {
       "scenario": "return-home",
       "action": "click 返回首页 after navigation failure",
-      "startedAt": "2026-12-10T18:15:38.500Z",
-      "completedAt": "2026-12-10T18:15:39.887Z",
+      "startedAt": "2026-12-10T19:17:53.271Z",
+      "completedAt": "2026-12-10T19:17:54.604Z",
       "requests": [
         {
-          "timestamp": "2026-12-10T18:15:38.744Z",
+          "timestamp": "2026-12-10T19:17:53.528Z",
           "method": "GET",
           "url": "/api/v1/parent/home/overview",
           "data": {
@@ -592,7 +619,7 @@
           }
         },
         {
-          "timestamp": "2026-12-10T18:15:38.764Z",
+          "timestamp": "2026-12-10T19:17:53.591Z",
           "method": "GET",
           "url": "/api/v1/parent/students",
           "data": {
@@ -609,7 +636,7 @@
       "modals": [],
       "switchTabs": [
         {
-          "timestamp": "2026-12-10T18:15:38.537Z",
+          "timestamp": "2026-12-10T19:17:53.320Z",
           "url": "/pages/index/index",
           "injected": false
         }
@@ -620,7 +647,9 @@
           "y": 273.0625,
           "n": 1,
           "idx": 0,
-          "text": "返回首页"
+          "text": "返回首页",
+          "timestamp": "2026-12-10T19:17:53.307Z",
+          "input": "CDP touch"
         },
         "route": "pages/index/index",
         "user": {
@@ -639,18 +668,18 @@
         "sha256": "eb8f9ce15507f9ce4cfe2a61c48fb7c3d5dcf616a955518743b9ce6bc52a28a2",
         "width": 390,
         "height": 753,
-        "capturedAt": "2026-12-10T18:15:39.887Z",
+        "capturedAt": "2026-12-10T19:17:54.604Z",
         "redactions": []
       }
     },
     {
       "scenario": "profile-entry",
-      "action": "open profile entry",
-      "startedAt": "2026-12-10T18:15:40.129Z",
-      "completedAt": "2026-12-10T18:15:41.263Z",
+      "action": "click 我的 tab from home",
+      "startedAt": "2026-12-10T19:17:54.630Z",
+      "completedAt": "2026-12-10T19:17:55.987Z",
       "requests": [
         {
-          "timestamp": "2026-12-10T18:15:40.129Z",
+          "timestamp": "2026-12-10T19:17:54.894Z",
           "method": "GET",
           "url": "/api/v1/common/entitlements",
           "data": {
@@ -664,7 +693,7 @@
           }
         },
         {
-          "timestamp": "2026-12-10T18:15:40.149Z",
+          "timestamp": "2026-12-10T19:17:54.908Z",
           "method": "GET",
           "url": "/api/v1/common/user/profile",
           "data": {
@@ -678,7 +707,7 @@
           }
         },
         {
-          "timestamp": "2026-12-10T18:15:40.150Z",
+          "timestamp": "2026-12-10T19:17:54.909Z",
           "method": "GET",
           "url": "/api/v1/parent/home/overview",
           "data": {
@@ -695,8 +724,23 @@
         }
       ],
       "modals": [],
-      "switchTabs": [],
+      "switchTabs": [
+        {
+          "timestamp": "2026-12-10T19:17:54.673Z",
+          "url": "/pages/profile/index",
+          "injected": false
+        }
+      ],
       "observed": {
+        "clicked": {
+          "x": 329.25,
+          "y": 686.40625,
+          "n": 4,
+          "idx": 3,
+          "text": "我的",
+          "timestamp": "2026-12-10T19:17:54.660Z",
+          "input": "CDP touch"
+        },
         "route": "pages/profile/index",
         "user": {
           "roles": [
@@ -710,12 +754,12 @@
       },
       "artifact": {
         "rawPath": ".claude/runs/spec-290-implementation/a12-evidence-unredacted/profile-default.png",
-        "rawSha256": "42318490da9cc5ad14519c91bd12e546211f8da3a0b79e9e237bc9aca77e5ef0",
+        "rawSha256": "99ac17d54d84d623cfcc0ef7cea06966972af11d666126f39b36bd7b9c475d80",
         "uri": "profile-default-redacted.png",
-        "sha256": "f852dbacb813cc7db01a5e63c83d810c85e5d94c9e2f4df7d703e6de554db178",
+        "sha256": "b0620916bca137e04733c86d44f9e855c8dae6ff2e30ac007e2ecc46498fa907",
         "width": 390,
         "height": 753,
-        "capturedAt": "2026-12-10T18:15:41.263Z",
+        "capturedAt": "2026-12-10T19:17:55.987Z",
         "redactions": [
           {
             "reason": "temporary parent phone/account metadata",
@@ -730,7 +774,7 @@
       }
     }
   ],
-  "completedAt": "2026-12-10T18:15:41.280Z",
+  "completedAt": "2026-12-10T19:17:56.007Z",
   "finalUser": {
     "roles": [
       {
@@ -740,15 +784,20 @@
     ]
   },
   "verificationBuild": {
-    "commit": "64ff2435be13119eb30c519c34d7319775e6e21d",
-    "tree": "acc45d4e281a4b8a8c4dbe0fb60a8c2f08a5b13c",
+    "commit": "a4cee0d64f971d58df4375e5cfb85b726af0a683",
+    "tree": "8eb5dd32a8e399f851f4d033f907527e41e14ff3",
     "dirty": true,
     "sourceSha256": "7b0055f571db910a42a883089dbc770a99fd48ee76bd7e45546759d1c2d57457",
     "designSourceSha256": "0023a52a2d5a45d7fcab08e5145787ced5d40b8ac49e7114084afd9e32d5285a",
-    "sha256": "d5c29603b879b7b5241c40bb9deedec59e5fb1ded4c3a6ffb2309f81f7ecdaef",
-    "createdAt": "2026-12-10T18:42:13.618Z",
-    "startedAt": "2026-12-10T18:41:58.598Z",
-    "completedAt": "2026-12-10T18:42:13.618Z",
-    "command": "npm run build:mp-weixin"
+    "sha256": "c659c2a6d5d6050bcffb2bb481990995a7dc9d2618d2045ea6f15d30fc128eda",
+    "buildSha256": "c659c2a6d5d6050bcffb2bb481990995a7dc9d2618d2045ea6f15d30fc128eda",
+    "createdAt": "2026-12-10T19:19:03.942Z",
+    "startedAt": "2026-12-10T19:18:47.920Z",
+    "completedAt": "2026-12-10T19:19:03.942Z",
+    "command": "npm run build:mp-weixin",
+    "session": {
+      "uri": "verification-build-session.json",
+      "sha256": "ed23c96df418cc8fd6017ad6731f621ad165f6a0f3112bc19f595eccf91e950d"
+    }
   }
 }

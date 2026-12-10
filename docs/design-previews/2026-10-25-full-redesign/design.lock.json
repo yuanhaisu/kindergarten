@@ -12,7 +12,7 @@
       "tabbar": false,
       "reviewedAt": "2026-12-11",
       "codeCommit": "64ff2435",
-      "reason": "#314 A12: non-blocking brand refresh and finalized runtime evidence",
+      "reason": "#314 A12: real click recapture with separate capture/verification build sessions",
       "evidence": "docs/design-evidence/a12-kindergarten-switch/manifest.json"
     },
     "teacher/01-workbench": {
