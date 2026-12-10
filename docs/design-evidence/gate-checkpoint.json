@@ -1,0 +1,203 @@
+{
+  "schemaVersion": 1,
+  "integrationBranch": "feat/spec-290-production-closeout",
+  "verifiedAt": "2026-12-10T03:31:52.901Z",
+  "decisionSnapshot": {
+    "uri": "https://github.com/yuanhaisu/kindergarten/issues/290",
+    "sha256": "53d05d72c47765c1c7a40624526bf6fafddcae7bed1eb39104f9345b9dd693be"
+  },
+  "gates": [
+    {
+      "gate": "G1",
+      "ticket": "H01",
+      "issue": 291,
+      "url": "https://github.com/yuanhaisu/kindergarten/issues/291",
+      "state": "CLOSED",
+      "closedAt": "2026-12-10T03:17:32Z",
+      "title": "decision(G1): 相册领域、#88/#133 优先级与法务",
+      "approvalEvidence": [
+        {
+          "type": "github-issue-content",
+          "uri": "https://github.com/yuanhaisu/kindergarten/issues/291",
+          "sha256": "28fa7b58a5547629ec79881cdf23d15843aaddb738228d4010acceed1f49a6d8"
+        }
+      ]
+    },
+    {
+      "gate": "G2",
+      "ticket": "H02",
+      "issue": 292,
+      "url": "https://github.com/yuanhaisu/kindergarten/issues/292",
+      "state": "CLOSED",
+      "closedAt": "2026-12-10T03:17:37Z",
+      "title": "decision(G2): 政策批准源、可访问性与发布顺序",
+      "approvalEvidence": [
+        {
+          "type": "github-issue-content",
+          "uri": "https://github.com/yuanhaisu/kindergarten/issues/292",
+          "sha256": "77c0f1eb448dae675354da6e2f1a0476aca8ab6829932b75e439d6d8a4958e44"
+        }
+      ]
+    },
+    {
+      "gate": "G3",
+      "ticket": "H03",
+      "issue": 293,
+      "url": "https://github.com/yuanhaisu/kindergarten/issues/293",
+      "state": "CLOSED",
+      "closedAt": "2026-12-10T03:17:42Z",
+      "title": "decision(G3): 老师 DNA token、baseline 晋升与设计回写",
+      "approvalEvidence": [
+        {
+          "type": "github-issue-content",
+          "uri": "https://github.com/yuanhaisu/kindergarten/issues/293",
+          "sha256": "e5ca78fc6cf97289af96a7a64f6fa60bb5dab98715a119a2cc8131cb7b658365"
+        }
+      ]
+    },
+    {
+      "gate": "G4",
+      "ticket": "H04",
+      "issue": 294,
+      "url": "https://github.com/yuanhaisu/kindergarten/issues/294",
+      "state": "CLOSED",
+      "closedAt": "2026-12-10T03:17:48Z",
+      "title": "decision(G4): 成长语音与删除设计差异",
+      "approvalEvidence": [
+        {
+          "type": "github-issue-content",
+          "uri": "https://github.com/yuanhaisu/kindergarten/issues/294",
+          "sha256": "8dbc010e980b11c62307205af16f241deeec9119057d4866fea1699c10ca4b74"
+        }
+      ]
+    },
+    {
+      "gate": "G5",
+      "ticket": "H05",
+      "issue": 295,
+      "url": "https://github.com/yuanhaisu/kindergarten/issues/295",
+      "state": "CLOSED",
+      "closedAt": "2026-12-10T03:17:53Z",
+      "title": "decision(G5): 紧急联系人契约",
+      "approvalEvidence": [
+        {
+          "type": "github-issue-content",
+          "uri": "https://github.com/yuanhaisu/kindergarten/issues/295",
+          "sha256": "c6f78e560842a071a8bfc1202cc2266125d8495d8d7f954dde9f1241825a30b8"
+        }
+      ]
+    },
+    {
+      "gate": "G6",
+      "ticket": "H06",
+      "issue": 296,
+      "url": "https://github.com/yuanhaisu/kindergarten/issues/296",
+      "state": "CLOSED",
+      "closedAt": "2026-12-10T03:17:58Z",
+      "title": "decision(G6): 设置映射与已批准占位",
+      "approvalEvidence": [
+        {
+          "type": "github-issue-content",
+          "uri": "https://github.com/yuanhaisu/kindergarten/issues/296",
+          "sha256": "b5a970668d67b90422efbfeb080544807881c83eec2524435dd7d39626f59296"
+        }
+      ]
+    },
+    {
+      "gate": "G7",
+      "ticket": "H07",
+      "issue": 297,
+      "url": "https://github.com/yuanhaisu/kindergarten/issues/297",
+      "state": "CLOSED",
+      "closedAt": "2026-12-10T03:18:03Z",
+      "title": "decision(G7+#227): 通知生命周期、提醒对象、revoked 与生产接线归属",
+      "approvalEvidence": [
+        {
+          "type": "github-issue-content",
+          "uri": "https://github.com/yuanhaisu/kindergarten/issues/297",
+          "sha256": "b3512bf3275e4140ce9cf30da62ae80e40369f4fd4f752b4b61ec67ea3658ccb"
+        }
+      ]
+    },
+    {
+      "gate": "G8",
+      "ticket": "H08",
+      "issue": 298,
+      "url": "https://github.com/yuanhaisu/kindergarten/issues/298",
+      "state": "CLOSED",
+      "closedAt": "2026-12-10T03:18:09Z",
+      "title": "decision(G8): 晨检异常结论与批量模型",
+      "approvalEvidence": [
+        {
+          "type": "github-issue-content",
+          "uri": "https://github.com/yuanhaisu/kindergarten/issues/298",
+          "sha256": "1bbcc027f55d1d0e0123659a57adad4c0a41b61e6e2ae51488023aef958792d2"
+        }
+      ]
+    },
+    {
+      "gate": "G9",
+      "ticket": "H09",
+      "issue": 299,
+      "url": "https://github.com/yuanhaisu/kindergarten/issues/299",
+      "state": "CLOSED",
+      "closedAt": "2026-12-10T03:18:14Z",
+      "title": "decision(G9): 任务 DNA 09/10/10a 设计差异",
+      "approvalEvidence": [
+        {
+          "type": "github-issue-content",
+          "uri": "https://github.com/yuanhaisu/kindergarten/issues/299",
+          "sha256": "e5a6c5670a0f4614dc7d5b9bcd28786072635e82ceb48996e5064714068ffacc"
+        }
+      ]
+    },
+    {
+      "gate": "G10",
+      "ticket": "H10",
+      "issue": 300,
+      "url": "https://github.com/yuanhaisu/kindergarten/issues/300",
+      "state": "CLOSED",
+      "closedAt": "2026-12-10T03:18:20Z",
+      "title": "decision(G10): 老师接送核验语义",
+      "approvalEvidence": [
+        {
+          "type": "github-issue-content",
+          "uri": "https://github.com/yuanhaisu/kindergarten/issues/300",
+          "sha256": "d7814e518ff83ffd438775cc2af3f9badd8d3da7fac48d9dd0d5dbe07e9e109c"
+        }
+      ]
+    },
+    {
+      "gate": "G11",
+      "ticket": "H11",
+      "issue": 301,
+      "url": "https://github.com/yuanhaisu/kindergarten/issues/301",
+      "state": "CLOSED",
+      "closedAt": "2026-12-10T03:18:26Z",
+      "title": "decision(G11): 家长班级页字段与呼叫契约",
+      "approvalEvidence": [
+        {
+          "type": "github-issue-content",
+          "uri": "https://github.com/yuanhaisu/kindergarten/issues/301",
+          "sha256": "41733286b7fe8caeee26e33dbbdf68f7f1ea3110e7a4e7e239c35617b4096c68"
+        }
+      ]
+    },
+    {
+      "gate": "G12",
+      "ticket": "H12",
+      "issue": 302,
+      "url": "https://github.com/yuanhaisu/kindergarten/issues/302",
+      "state": "CLOSED",
+      "closedAt": "2026-12-10T03:18:31Z",
+      "title": "decision(G12): 媒体 resolver ADR-0009 兼容与转班历史",
+      "approvalEvidence": [
+        {
+          "type": "github-issue-content",
+          "uri": "https://github.com/yuanhaisu/kindergarten/issues/302",
+          "sha256": "7caadda8e915faf94681f0e8b7090f25d5d2a8dd03fb13f0e0c05d5c030a4e25"
+        }
+      ]
+    }
+  ]
+}

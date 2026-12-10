@@ -713,6 +713,9 @@ jobs:
         run: npm run design:parent-dna:check
       - name: Self-test parent DNA lock
         run: npm run design:parent-dna:test
+      - name: Self-test design evidence and final-gate mechanisms
+        run: node --test scripts/design-evidence.test.mjs scripts/design-final-gate.test.mjs scripts/design-semantic-gate.test.mjs scripts/teacher-dna-sync.test.mjs
+      # Strict real final gates stay disabled until #325/#326 provide genuine evidence.
       - name: Check chosen parent design
         run: node docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/check-variants.mjs --chosen
 

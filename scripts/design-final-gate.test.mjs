@@ -1,0 +1,195 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { validateParentFinal, validateTeacherFinal } from './design-final-gate.mjs';
+
+const NOW = '2026-12-10T12:00:00.000Z';
+const HASH = 'a'.repeat(64);
+const CURRENT = {
+  designSha256: HASH,
+  codeSha256: HASH,
+  depsSha: HASH,
+  supportSha256: HASH,
+  sharedSha256: HASH,
+  tokenSha256: HASH,
+  buildSha256: HASH,
+};
+
+const PARENT_PAGES = [
+  '01-home', '02-login', '03-bind', '04-consent', '05-policy', '06-notice-index',
+  '07-notice-detail', '07a-notice-confirm', '08-leave-index', '09-leave-create',
+  '10-leave-detail', '11-growth', '12-growth-detail', '13-growth-album',
+  '14-growth-report', '15-album-index', '16-album-detail', '17-pickup',
+  '18-pickup-qrcode', '19-pickup-authorized', '20-pickup-authorized-create',
+  '21-tasks', '22-tasks-detail', '23-tasks-wall', '24-points', '25-class',
+  '26-calendar', '27-student', '28-feedback', '29-settings', '30-messages',
+  '31-profile', '32-unavailable',
+];
+const HIDDEN = ['14-growth-report', '23-tasks-wall', '24-points', '28-feedback'];
+const V1 = PARENT_PAGES.filter((slug) => !HIDDEN.includes(slug));
+const STATES = [
+  ['06-notice-index:empty', '06-notice-index', 'empty', 'state=empty'],
+  ['08-leave-index:empty', '08-leave-index', 'empty', 'state=empty'],
+  ['09-leave-create:error', '09-leave-create', 'error', 'state=error'],
+  ['10-leave-detail:cancelled', '10-leave-detail', 'cancelled', 'state=cancelled'],
+  ['11-growth:empty', '11-growth', 'empty', 'state=empty'],
+  ['15-album-index:empty', '15-album-index', 'empty', 'state=empty'],
+  ['17-pickup:away', '17-pickup', 'away', 'state=away'],
+  ['17-pickup:done', '17-pickup', 'done', 'state=done'],
+  ['19-pickup-authorized:detail', '19-pickup-authorized', 'detail', 'state=detail'],
+  ['19-pickup-authorized:empty', '19-pickup-authorized', 'empty', 'state=empty'],
+  ['21-tasks:empty', '21-tasks', 'empty', 'fixture=record&state=empty'],
+  ['30-messages:detail', '30-messages', 'detail', 'state=detail'],
+  ['30-messages:empty', '30-messages', 'empty', 'state=empty'],
+];
+
+function routeFor(slug) {
+  if (slug === '32-unavailable') return 'pages/unavailable/index';
+  return `pages/${slug.replace(/^\d+-?/, '')}/index`;
+}
+
+function makeTarget({ type, id, surface = 'parent', tier = 'v1', route, source, query = null, states = ['default'] }) {
+  return {
+    targetType: type,
+    targetId: id,
+    surface,
+    tier,
+    route,
+    source,
+    query,
+    designRef: `synthetic/${id}`,
+    designSha256: HASH,
+    codeSha256: HASH,
+    depsSha: HASH,
+    supportSha256: HASH,
+    sharedSha256: HASH,
+    tokenSha256: HASH,
+    build: { commit: 'synthetic', sha256: HASH, createdAt: '2026-12-10T10:00:00.000Z' },
+    screenshots: states.map((state) => ({ state, uri: `synthetic-${id}-${state}.png`, sha256: HASH, width: 390, height: 844, capturedAt: '2026-12-10T11:00:00.000Z' })),
+    reviewer: { verdict: 'PASS', uri: 'review.json', sha256: HASH, findings: [], consoleErrors: 0, overflow: false, reviewedAt: '2026-12-10T11:30:00.000Z' },
+    mcpVision: { uri: 'vision.json', sha256: HASH, model: 'synthetic', verdict: 'PASS', generatedAt: '2026-12-10T11:40:00.000Z', screenshotSha256: HASH },
+    semanticGate: { policySha256: HASH, verdict: 'PASS', measuredAt: '2026-12-10T11:50:00.000Z', uri: 'semantic.json', sha256: HASH },
+    interactions: [{ action: 'synthetic-click', ok: true, evidenceUri: 'interaction.json', sha256: HASH }],
+    generatedAt: '2026-12-10T11:55:00.000Z',
+  };
+}
+
+function parentFixture() {
+  const inventory = {
+    expected: { pages: 29, hidden: 4, states: 13 },
+    pages: V1,
+    hidden: HIDDEN,
+    states: STATES.map(([key, slug, state, query]) => ({ key, slug, state, query, route: routeFor(slug), file: `synthetic/${slug}-${state}.html` })),
+  };
+  const pages = {};
+  for (const slug of PARENT_PAGES) {
+    const hidden = HIDDEN.includes(slug);
+    pages[slug] = {
+      slug,
+      status: hidden ? 'hidden' : 'accepted',
+      route: routeFor(slug),
+      source: `parent/src/${routeFor(slug)}.vue`,
+      codeSha256: hidden ? null : HASH,
+      depsSha: hidden ? null : HASH,
+      ...(hidden ? {} : { evidence: { targetId: slug, targetType: 'page' } }),
+    };
+  }
+  const states = {};
+  for (const [key, slug, state, query] of STATES) {
+    states[key] = { key, slug, state, query, status: 'accepted', evidence: { targetId: key, targetType: 'state' } };
+  }
+  const targets = [];
+  for (const slug of V1) {
+    targets.push(makeTarget({ type: 'page', id: slug, route: routeFor(slug), source: `parent/src/${routeFor(slug)}.vue`, states: slug === '32-unavailable' ? ['default', 'return-home'] : ['default'] }));
+  }
+  for (const [key, slug, state, query] of STATES) {
+    targets.push(makeTarget({ type: 'state', id: key, route: routeFor(slug), source: `parent/src/${routeFor(slug)}.vue`, query, states: [state] }));
+  }
+  for (const slug of HIDDEN) {
+    targets.push(makeTarget({ type: 'hidden-guard', id: `${slug}:hidden-guard`, tier: 'guard', route: routeFor(slug), source: 'parent/src/App.vue' }));
+  }
+  targets.push(makeTarget({ type: 'signup-guard', id: '07-notice-detail:signup-guard', tier: 'guard', route: routeFor('07-notice-detail'), source: 'parent/src/App.vue' }));
+  return { inventory, lock: { pages, states }, targets, context: { now: NOW, current: CURRENT } };
+}
+
+const TEACHER_V1 = [
+  ['01-growth-create', 'pages/growth/create'],
+  ['02-home-feed', 'pages/index/index'],
+  ['08-notice-index', 'pages/notice/index'],
+  ['08a-notice-detail', 'pages/notice/index'],
+  ['08b-notice-receipts', 'pages/notice/index'],
+  ['09-tasks-index', 'pages/tasks/index'],
+  ['10-tasks-detail', 'pages/tasks/detail'],
+  ['10a-tasks-create', 'pages/tasks/create'],
+];
+const TEACHER_BASELINE = [
+  ['03-notice-create', 'pages/notice/create'],
+  ['03a-notice-preview', 'pages/notice/create'],
+  ['03b-notice-templates', 'pages/notice/create'],
+  ['04-checkin', 'pages/doctor/checkin'],
+  ['05-pickup', 'pages/pickup/index'],
+  ['06-growth-index', 'pages/growth/index'],
+  ['07-growth-detail', 'pages/growth/detail'],
+];
+const TEACHER_NO_DNA = [
+  'pages/calendar/index', 'pages/calendar/create', 'pages/calendar/detail', 'pages/leave/index',
+  'pages/pickup/records', 'pages/class/index', 'pages/album/index', 'pages/messages/index',
+  'pages/more/index', 'pages/profile/index', 'pages/doctor/calendar', 'pages/auth/login',
+  'pages/auth/consent', 'pages/kindergartens/index',
+];
+
+function teacherFixture() {
+  const inventory = {
+    expected: { routes: 25, v1Routes: 6, v1Faces: 8, baselineRoutes: 5, baselineFaces: 7, noDnaRoutes: 14 },
+    v1Faces: TEACHER_V1.map(([face, route]) => ({ face, route })),
+    baselineFaces: TEACHER_BASELINE.map(([face, route]) => ({ face, route })),
+    noDnaRoutes: TEACHER_NO_DNA,
+  };
+  const v1 = Object.fromEntries(TEACHER_V1.map(([face, route]) => [face, { face, route, source: `teacher/src/${route}.vue`, status: 'accepted', codeSha256: HASH, depsSha: HASH, evidence: { targetId: face, targetType: 'design-surface' } }]));
+  const baseline = Object.fromEntries(TEACHER_BASELINE.map(([face, route]) => [face, { face, route, source: `teacher/src/${route}.vue`, status: 'functional-pass', evidence: { targetId: face, targetType: 'design-surface' } }]));
+  const noDna = Object.fromEntries(TEACHER_NO_DNA.map((route) => [route, { route, status: 'follow-up' }]));
+  const targets = [
+    ...TEACHER_V1.map(([face, route]) => makeTarget({ type: 'design-surface', id: face, surface: 'teacher', route, source: `teacher/src/${route}.vue` })),
+    ...TEACHER_BASELINE.map(([face, route]) => makeTarget({ type: 'design-surface', id: face, surface: 'teacher', tier: 'baseline', route, source: `teacher/src/${route}.vue` })),
+  ];
+  return { inventory, lock: { v1, baseline, noDna }, targets, context: { now: NOW, current: CURRENT } };
+}
+
+test('parent final gate accepts a synthetic 29/4/13/0 fixture with all guard evidence', () => {
+  const fixture = parentFixture();
+  assert.deepEqual(validateParentFinal(fixture), []);
+});
+
+test('parent final gate rejects pending, missing guards, null 32 and stale evidence', () => {
+  const cases = [
+    (fixture) => { fixture.lock.pages['05-policy'].status = 'pending'; },
+    (fixture) => { fixture.lock.states['09-leave-create:error'].status = 'pending'; },
+    (fixture) => { fixture.targets = fixture.targets.filter((target) => target.targetId !== '14-growth-report:hidden-guard'); },
+    (fixture) => { fixture.targets = fixture.targets.filter((target) => target.targetId !== '07-notice-detail:signup-guard'); },
+    (fixture) => { fixture.lock.pages['32-unavailable'].route = null; fixture.lock.pages['32-unavailable'].source = null; fixture.targets.find((target) => target.targetId === '32-unavailable').route = null; },
+    (fixture) => { fixture.targets.find((target) => target.targetId === '01-home').codeSha256 = 'b'.repeat(64); },
+  ];
+  for (const mutate of cases) {
+    const fixture = parentFixture();
+    mutate(fixture);
+    assert.ok(validateParentFinal(fixture).length > 0);
+  }
+});
+
+test('teacher final gate accepts eight v1 faces, seven functional baseline faces and fourteen NO_DNA routes', () => {
+  const fixture = teacherFixture();
+  assert.deepEqual(validateTeacherFinal(fixture), []);
+});
+
+test('teacher final gate rejects a missing notice face or baseline/NO_DNA DNA promotion', () => {
+  const cases = [
+    (fixture) => { fixture.targets = fixture.targets.filter((target) => target.targetId !== '08a-notice-detail'); },
+    (fixture) => { fixture.lock.baseline['03-notice-create'].status = 'accepted'; },
+    (fixture) => { fixture.lock.noDna['pages/calendar/index'].status = 'accepted'; },
+    (fixture) => { fixture.inventory.v1Faces.pop(); },
+  ];
+  for (const mutate of cases) {
+    const fixture = teacherFixture();
+    mutate(fixture);
+    assert.ok(validateTeacherFinal(fixture).length > 0);
+  }
+});

@@ -1,0 +1,195 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import * as teacherDna from './teacher-dna-sync.mjs';
+import { createSyntheticManifest, createSyntheticTarget } from './fixtures/design-evidence-fixture.mjs';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const script = path.join(repoRoot, 'scripts/teacher-dna-sync.mjs');
+const designRel = 'docs/design-previews/2026-11-19-teacher-dna-validation';
+
+async function createTeacherDnaFixture() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'teacher-dna-sync-'));
+  const copyFile = (relative) => {
+    const source = path.join(repoRoot, relative);
+    if (!fs.existsSync(source)) return;
+    const target = path.join(root, relative);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.copyFileSync(source, target);
+  };
+  for (const file of [
+    'scripts/teacher-dna-sync.mjs',
+    'scripts/design-sync.mjs',
+    'scripts/design-evidence.mjs',
+    'scripts/build-theme-css.mjs',
+    'docs/design-evidence/gate-checkpoint.json',
+    'shared-design-tokens/tokens.json',
+    'shared-design-tokens/build/css/themes.css',
+    'shared-design-tokens/build/css/tokens-teacher.css',
+    'shared-design-tokens/build/scss/tokens-teacher.scss',
+    `${designRel}/_shared/production-inventory.mjs`,
+    `${designRel}/_shared/fonts.css`,
+    `${designRel}/_shared/teacher-dna.css`,
+    `${designRel}/_shared/teacher-dna.js`,
+  ]) copyFile(file);
+  fs.cpSync(path.join(repoRoot, 'teacher/src'), path.join(root, 'teacher/src'), { recursive: true });
+  fs.cpSync(path.join(repoRoot, 'shared-ui'), path.join(root, 'shared-ui'), { recursive: true });
+  fs.cpSync(path.join(repoRoot, `${designRel}/teacher`), path.join(root, `${designRel}/teacher`), { recursive: true });
+  const buildDir = path.join(root, 'teacher/dist/dev/mp-weixin');
+  fs.mkdirSync(buildDir, { recursive: true });
+  fs.writeFileSync(path.join(buildDir, 'app.js'), '// synthetic teacher build fixture\n');
+  const fixtureScript = path.join(root, 'scripts/teacher-dna-sync.mjs');
+  return {
+    root,
+    lockFile: path.join(root, designRel, 'teacher-dna.lock.json'),
+    run(...args) {
+      return spawnSync(process.execPath, [fixtureScript, ...args], { cwd: root, encoding: 'utf8' });
+    },
+    cleanup() {
+      fs.rmSync(root, { recursive: true, force: true });
+    },
+  };
+}
+
+async function createTeacherEvidence(fixture, face, tier = 'v1') {
+  const fixtureModule = await import(pathToFileURL(path.join(fixture.root, 'scripts/teacher-dna-sync.mjs')).href);
+  const entries = await fixtureModule.buildEntries();
+  const entry = tier === 'v1' ? entries.v1[face] : entries.baseline[face];
+  const checkpointFile = path.join(fixture.root, 'docs/design-evidence/gate-checkpoint.json');
+  const checkpoint = {
+    uri: 'docs/design-evidence/gate-checkpoint.json',
+    sha256: crypto.createHash('sha256').update(fs.readFileSync(checkpointFile)).digest('hex'),
+  };
+  const current = { ...fixtureModule.faceEvidenceFingerprints(entry.route), designSha256: entry.designSha256 };
+  const target = createSyntheticTarget({
+    artifactRoot: path.join(fixture.root, 'evidence'),
+    target: {
+      targetType: 'design-surface',
+      targetId: face,
+      surface: 'teacher',
+      tier,
+      route: entry.route,
+      source: entry.source,
+      query: null,
+      designRef: `${designRel}/${entry.designDir}`,
+    },
+    current,
+    checkpoint,
+  });
+  const manifestFile = path.join(fixture.root, `evidence-${face}.json`);
+  fs.writeFileSync(manifestFile, `${JSON.stringify(createSyntheticManifest([target], checkpoint), null, 2)}\n`);
+  return { manifestFile, target, current };
+}
+
+test('teacher production inventory preserves route and design-face tiers', () => {
+  assert.deepEqual(teacherDna.validateInventoryShape(), []);
+  assert.equal(teacherDna.inventory.v1Faces.length, 8);
+  assert.equal(new Set(teacherDna.inventory.v1Faces.map((item) => item.route)).size, 6);
+  assert.equal(teacherDna.inventory.baselineFaces.length, 7);
+  assert.equal(new Set(teacherDna.inventory.baselineFaces.map((item) => item.route)).size, 5);
+  assert.equal(teacherDna.inventory.noDnaRoutes.length, 14);
+  const noticeFaces = teacherDna.inventory.v1Faces.filter((item) => item.route === 'pages/notice/index');
+  assert.deepEqual(noticeFaces.map((item) => item.face), ['08-notice-index', '08a-notice-detail', '08b-notice-receipts']);
+  for (const item of [...teacherDna.inventory.v1Faces, ...teacherDna.inventory.baselineFaces]) {
+    assert.ok(fs.existsSync(path.join(repoRoot, `teacher/src/${item.route}.vue`)), item.route);
+  }
+  for (const route of teacherDna.inventory.noDnaRoutes) {
+    assert.ok(fs.existsSync(path.join(repoRoot, `teacher/src/${route}.vue`)), route);
+  }
+});
+
+test('committed teacher lock is pending and never counts baseline or NO_DNA as DNA', async () => {
+  const entries = await teacherDna.buildEntries();
+  const lock = teacherDna.loadLock();
+  assert.equal(Object.keys(lock.v1).length, 8);
+  assert.equal(Object.values(lock.v1).filter((item) => item.status === 'accepted').length, 0);
+  assert.equal(Object.keys(lock.baseline).length, 7);
+  assert.ok(Object.values(lock.baseline).every((item) => item.status === 'functional-pending'));
+  assert.equal(Object.keys(lock.noDna).length, 14);
+  assert.ok(Object.values(lock.noDna).every((item) => item.status === 'follow-up'));
+  assert.equal(lock.inventorySha256, entries.inventorySha256);
+  const checked = spawnSync(process.execPath, [script, 'check'], { cwd: repoRoot, encoding: 'utf8' });
+  assert.equal(checked.status, 0, checked.stdout + checked.stderr);
+});
+
+test('teacher sync creates a complete pending production lock in a fixture repository', async () => {
+  const fixture = await createTeacherDnaFixture();
+  try {
+    const synced = fixture.run('sync');
+    assert.equal(synced.status, 0, synced.stdout + synced.stderr);
+    const lock = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    assert.equal(Object.keys(lock.v1).length, 8);
+    assert.equal(Object.keys(lock.baseline).length, 7);
+    assert.equal(Object.keys(lock.noDna).length, 14);
+    assert.equal(fixture.run('check').status, 0);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('teacher accept requires evidence and rejects baseline or NO_DNA DNA acceptance', async () => {
+  const fixture = await createTeacherDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    const noEvidence = fixture.run('accept', '01-growth-create', '--reason', 'synthetic acceptance');
+    assert.equal(noEvidence.status, 1, noEvidence.stdout + noEvidence.stderr);
+    assert.match(noEvidence.stderr, /--evidence/);
+
+    const baseline = fixture.run('accept', '03-notice-create', '--reason', 'synthetic acceptance');
+    assert.equal(baseline.status, 1, baseline.stdout + baseline.stderr);
+    assert.match(baseline.stderr, /--functional/);
+
+    const noDna = fixture.run('accept', 'pages/calendar/index', '--reason', 'synthetic acceptance');
+    assert.equal(noDna.status, 1, noDna.stdout + noDna.stderr);
+    assert.match(noDna.stderr, /NO_DNA|未知/);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('teacher v1 evidence accepts while baseline remains functional-only', async () => {
+  const fixture = await createTeacherDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    const v1 = await createTeacherEvidence(fixture, '01-growth-create');
+    const accepted = fixture.run('accept', '01-growth-create', '--evidence', v1.manifestFile, '--evidence-root', path.join(fixture.root, 'evidence'), '--reason', 'synthetic v1 acceptance');
+    assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
+
+    const baseline = await createTeacherEvidence(fixture, '03-notice-create', 'baseline');
+    const functional = fixture.run('accept', '03-notice-create', '--functional', '--evidence', baseline.manifestFile, '--evidence-root', path.join(fixture.root, 'evidence'), '--reason', 'synthetic functional acceptance');
+    assert.equal(functional.status, 0, functional.stdout + functional.stderr);
+
+    const lock = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    assert.equal(lock.v1['01-growth-create'].status, 'accepted');
+    assert.equal(lock.baseline['03-notice-create'].status, 'functional-pass');
+    assert.notEqual(lock.baseline['03-notice-create'].status, 'accepted');
+    assert.equal(fixture.run('check').status, 0);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('teacher design drift reopens an accepted v1 face', async () => {
+  const fixture = await createTeacherDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    const evidence = await createTeacherEvidence(fixture, '09-tasks-index');
+    assert.equal(fixture.run('accept', '09-tasks-index', '--evidence', evidence.manifestFile, '--evidence-root', path.join(fixture.root, 'evidence'), '--reason', 'synthetic acceptance').status, 0);
+    const style = path.join(fixture.root, designRel, 'teacher/09-tasks-index/styles.css');
+    fs.appendFileSync(style, '\n/* synthetic design drift */\n');
+    const drifted = fixture.run('check');
+    assert.equal(drifted.status, 1, drifted.stdout + drifted.stderr);
+    assert.match(drifted.stderr, /设计源变了/);
+    assert.equal(fixture.run('sync').status, 0);
+    const lock = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    assert.equal(lock.v1['09-tasks-index'].status, 'pending');
+    assert.equal(lock.v1['09-tasks-index'].evidence, undefined);
+  } finally {
+    fixture.cleanup();
+  }
+});

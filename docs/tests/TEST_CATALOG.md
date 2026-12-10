@@ -21,7 +21,7 @@
 | PNT | 积分 | NTC | 通知 |
 | ACH | 成就 | ANN | 公告 |
 | PERM | 权限强制 | TBL | 课表 |
-| ALB | 班级相册 | | |
+| ALB | 班级相册 | DES | 设计验收 |
 | DIE | 膳食管理 | | |
 | DEP | 部署发布 | OPS | 运行运维 |
 
@@ -1728,4 +1728,25 @@
 | TC-NEW-LGR-0009 | 执行后历史手机号被掩码 | P0 | Command | ✅ |
 | TC-NEW-LGR-0010 | 回填可重复执行 | P0 | Command | ✅ |
 | TC-NEW-LGR-0011 | 后台日志列表不展示完整手机号 | P0 | API | 🚧 |
+
+### 设计验收机制 (DES)
+
+> A01 / #303 只交付机制与合成夹具；真实页面证据由 #325/#326 验收。
+
+| TC ID | 名称 | 优先级 | 类型 | 状态 |
+|-------|------|------|------|------|
+| TC-NEW-DES-0001 | Gate checkpoint 必须包含 H01–H12 CLOSED 与批准证据 hash | P0 | Unit | ✅ |
+| TC-NEW-DES-0002 | evidence manifest 拒绝缺字段、陈旧证据与 PASS+P1 | P0 | Unit | ✅ |
+| TC-NEW-DES-0003 | evidence 文件校验拒绝缺失、hash 不匹配、尺寸错误与路径逃逸 | P0 | Unit | ✅ |
+| TC-NEW-DES-0004 | parent page/state accept 必须绑定完整 evidence 与 query | P0 | Integration | ✅ |
+| TC-NEW-DES-0005 | accepted 32 不得保留空 route/source/code/deps | P0 | Unit | ✅ |
+| TC-NEW-DES-0006 | accept --shared 必须显式 --reopen-affected，不能静默保留 accepted | P0 | Integration | ✅ |
+| TC-NEW-DES-0007 | teacher 生产清单固定 6 v1 routes/8 faces、5 baseline routes/7 faces、14 NO_DNA | P0 | Contract | ✅ |
+| TC-NEW-DES-0008 | parent final gate 夹具验证 29/4/13/0、32 与 hidden/signup guard 缺失失败 | P0 | Unit | ✅ |
+| TC-NEW-DES-0009 | teacher final gate 夹具验证 08/08a/08b 独立与 baseline/NO_DNA 不误计 | P0 | Unit | ✅ |
+| TC-NEW-DES-0010 | semantic gate 拒绝 token alias 解析到 legacy 色 | P0 | Unit | ✅ |
+| TC-NEW-DES-0011 | semantic gate 拒绝动态 inline style 注入 legacy 色 | P0 | Unit | ✅ |
+| TC-NEW-DES-0012 | semantic gate 拒绝共享组件 legacy 默认 gradient/shadow | P0 | Unit | ✅ |
+| TC-NEW-DES-0013 | reference image 同时绑定 designSha 与 screenshot hash | P0 | Unit | ✅ |
+| TC-NEW-DES-0014 | A01 CI 只跑机制/夹具测试，不提前开启真实 strict final gate | P0 | Contract | ✅ |
 

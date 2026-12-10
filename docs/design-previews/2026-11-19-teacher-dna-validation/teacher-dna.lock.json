@@ -1,0 +1,283 @@
+{
+  "version": 1,
+  "baseline": {
+    "03-notice-create": {
+      "face": "03-notice-create",
+      "route": "pages/notice/create",
+      "source": "teacher/src/pages/notice/create.vue",
+      "designDir": "teacher/03-notice-create",
+      "tier": "baseline",
+      "status": "functional-pending",
+      "designSha256": "094f6f05bbd6e64cbf5f92e3d3a561274d24a09409996bfa282c79ae1297eeaa",
+      "reviewedAt": null,
+      "reason": ""
+    },
+    "03a-notice-preview": {
+      "face": "03a-notice-preview",
+      "route": "pages/notice/create",
+      "source": "teacher/src/pages/notice/create.vue",
+      "designDir": "teacher/03a-notice-preview",
+      "tier": "baseline",
+      "status": "functional-pending",
+      "designSha256": "e042d5dc7f869784dc5ddc74fce952c9915f4971e1bcbe037e323ca48b4c8c8d",
+      "reviewedAt": null,
+      "reason": ""
+    },
+    "03b-notice-templates": {
+      "face": "03b-notice-templates",
+      "route": "pages/notice/create",
+      "source": "teacher/src/pages/notice/create.vue",
+      "designDir": "teacher/03b-notice-templates",
+      "tier": "baseline",
+      "status": "functional-pending",
+      "designSha256": "238d6cc61a7da5182b8aadcad5f6f1109170c8a1aaa712be6385865045fc5fd6",
+      "reviewedAt": null,
+      "reason": ""
+    },
+    "04-checkin": {
+      "face": "04-checkin",
+      "route": "pages/doctor/checkin",
+      "source": "teacher/src/pages/doctor/checkin.vue",
+      "designDir": "teacher/04-checkin",
+      "tier": "baseline",
+      "status": "functional-pending",
+      "designSha256": "472e236bdec8ab276880cc3165d763f1683a05b72ed205fb6ee7d1de4358500a",
+      "reviewedAt": null,
+      "reason": ""
+    },
+    "05-pickup": {
+      "face": "05-pickup",
+      "route": "pages/pickup/index",
+      "source": "teacher/src/pages/pickup/index.vue",
+      "designDir": "teacher/05-pickup",
+      "tier": "baseline",
+      "status": "functional-pending",
+      "designSha256": "3a8f65fd3300e94423b185eee89a55375fa16835e87f3bba2ff0d324a39f4179",
+      "reviewedAt": null,
+      "reason": ""
+    },
+    "06-growth-index": {
+      "face": "06-growth-index",
+      "route": "pages/growth/index",
+      "source": "teacher/src/pages/growth/index.vue",
+      "designDir": "teacher/06-growth-index",
+      "tier": "baseline",
+      "status": "functional-pending",
+      "designSha256": "cbc5af3ee349465885e19903aa1210ef3b7b277ea8ac9e0d8419b2dda44df6eb",
+      "reviewedAt": null,
+      "reason": ""
+    },
+    "07-growth-detail": {
+      "face": "07-growth-detail",
+      "route": "pages/growth/detail",
+      "source": "teacher/src/pages/growth/detail.vue",
+      "designDir": "teacher/07-growth-detail",
+      "tier": "baseline",
+      "status": "functional-pending",
+      "designSha256": "291df8ed689f3dcd37b848b6554450c2b694297055b6b6ae06eabd7d2d0e5c31",
+      "reviewedAt": null,
+      "reason": ""
+    }
+  },
+  "inventorySha256": "127e2e8de3e9c4e118ad22950a5b0c144023520426d3763bde33af04369e6eb7",
+  "expected": {
+    "routes": 25,
+    "v1Routes": 6,
+    "v1Faces": 8,
+    "baselineRoutes": 5,
+    "baselineFaces": 7,
+    "noDnaRoutes": 14
+  },
+  "v1": {
+    "01-growth-create": {
+      "face": "01-growth-create",
+      "route": "pages/growth/create",
+      "source": "teacher/src/pages/growth/create.vue",
+      "designDir": "teacher/01-growth-create",
+      "tier": "v1",
+      "status": "pending",
+      "designSha256": "14370cae08a925b2f4a8e30e33b440c7f3e36870d0bbb71b1d2e6531322054f3",
+      "codeSha256": null,
+      "depsSha": null,
+      "reviewedAt": null,
+      "reason": ""
+    },
+    "02-home-feed": {
+      "face": "02-home-feed",
+      "route": "pages/index/index",
+      "source": "teacher/src/pages/index/index.vue",
+      "designDir": "teacher/02-home-feed",
+      "tier": "v1",
+      "status": "pending",
+      "designSha256": "b27c0cb98e14e0c87d00bbb9904fe11f1ee78b8d1ddc22126fa076ca8dd71cf1",
+      "codeSha256": null,
+      "depsSha": null,
+      "reviewedAt": null,
+      "reason": ""
+    },
+    "08-notice-index": {
+      "face": "08-notice-index",
+      "route": "pages/notice/index",
+      "source": "teacher/src/pages/notice/index.vue",
+      "designDir": "teacher/08-notice-index",
+      "tier": "v1",
+      "status": "pending",
+      "designSha256": "ad7a44d9a28f68d16f924f545dbbbbcc82f8f8ec6c08dbbc71e0c58455774897",
+      "codeSha256": null,
+      "depsSha": null,
+      "reviewedAt": null,
+      "reason": ""
+    },
+    "08a-notice-detail": {
+      "face": "08a-notice-detail",
+      "route": "pages/notice/index",
+      "source": "teacher/src/pages/notice/index.vue",
+      "designDir": "teacher/08a-notice-detail",
+      "tier": "v1",
+      "status": "pending",
+      "designSha256": "74d2a2725a4fc8359049b02c761441c6a6e6051e0fc4a4bf2b3034f8d19de3a9",
+      "codeSha256": null,
+      "depsSha": null,
+      "reviewedAt": null,
+      "reason": ""
+    },
+    "08b-notice-receipts": {
+      "face": "08b-notice-receipts",
+      "route": "pages/notice/index",
+      "source": "teacher/src/pages/notice/index.vue",
+      "designDir": "teacher/08b-notice-receipts",
+      "tier": "v1",
+      "status": "pending",
+      "designSha256": "e6ec7f86785dc849366c680bdf9aecddd0e60396d109d85fa349f051b708136e",
+      "codeSha256": null,
+      "depsSha": null,
+      "reviewedAt": null,
+      "reason": ""
+    },
+    "09-tasks-index": {
+      "face": "09-tasks-index",
+      "route": "pages/tasks/index",
+      "source": "teacher/src/pages/tasks/index.vue",
+      "designDir": "teacher/09-tasks-index",
+      "tier": "v1",
+      "status": "pending",
+      "designSha256": "b78e535a180f6f7ff6ed400193bb0da35fa5fb5d38b919488b0f73dbaa308531",
+      "codeSha256": null,
+      "depsSha": null,
+      "reviewedAt": null,
+      "reason": ""
+    },
+    "10-tasks-detail": {
+      "face": "10-tasks-detail",
+      "route": "pages/tasks/detail",
+      "source": "teacher/src/pages/tasks/detail.vue",
+      "designDir": "teacher/10-tasks-detail",
+      "tier": "v1",
+      "status": "pending",
+      "designSha256": "4e2c6b932f1606578c532b66a5803e3ad28eb8f3bf961b93cf6332078c659776",
+      "codeSha256": null,
+      "depsSha": null,
+      "reviewedAt": null,
+      "reason": ""
+    },
+    "10a-tasks-create": {
+      "face": "10a-tasks-create",
+      "route": "pages/tasks/create",
+      "source": "teacher/src/pages/tasks/create.vue",
+      "designDir": "teacher/10a-tasks-create",
+      "tier": "v1",
+      "status": "pending",
+      "designSha256": "c4f2419d28d5bb7b4a916aa223484fad39a2233d55c4c235e9c5ef16bed54e70",
+      "codeSha256": null,
+      "depsSha": null,
+      "reviewedAt": null,
+      "reason": ""
+    }
+  },
+  "noDna": {
+    "pages/album/index": {
+      "route": "pages/album/index",
+      "source": "teacher/src/pages/album/index.vue",
+      "tier": "no-dna",
+      "status": "follow-up"
+    },
+    "pages/auth/consent": {
+      "route": "pages/auth/consent",
+      "source": "teacher/src/pages/auth/consent.vue",
+      "tier": "no-dna",
+      "status": "follow-up"
+    },
+    "pages/auth/login": {
+      "route": "pages/auth/login",
+      "source": "teacher/src/pages/auth/login.vue",
+      "tier": "no-dna",
+      "status": "follow-up"
+    },
+    "pages/calendar/create": {
+      "route": "pages/calendar/create",
+      "source": "teacher/src/pages/calendar/create.vue",
+      "tier": "no-dna",
+      "status": "follow-up"
+    },
+    "pages/calendar/detail": {
+      "route": "pages/calendar/detail",
+      "source": "teacher/src/pages/calendar/detail.vue",
+      "tier": "no-dna",
+      "status": "follow-up"
+    },
+    "pages/calendar/index": {
+      "route": "pages/calendar/index",
+      "source": "teacher/src/pages/calendar/index.vue",
+      "tier": "no-dna",
+      "status": "follow-up"
+    },
+    "pages/class/index": {
+      "route": "pages/class/index",
+      "source": "teacher/src/pages/class/index.vue",
+      "tier": "no-dna",
+      "status": "follow-up"
+    },
+    "pages/doctor/calendar": {
+      "route": "pages/doctor/calendar",
+      "source": "teacher/src/pages/doctor/calendar.vue",
+      "tier": "no-dna",
+      "status": "follow-up"
+    },
+    "pages/kindergartens/index": {
+      "route": "pages/kindergartens/index",
+      "source": "teacher/src/pages/kindergartens/index.vue",
+      "tier": "no-dna",
+      "status": "follow-up"
+    },
+    "pages/leave/index": {
+      "route": "pages/leave/index",
+      "source": "teacher/src/pages/leave/index.vue",
+      "tier": "no-dna",
+      "status": "follow-up"
+    },
+    "pages/messages/index": {
+      "route": "pages/messages/index",
+      "source": "teacher/src/pages/messages/index.vue",
+      "tier": "no-dna",
+      "status": "follow-up"
+    },
+    "pages/more/index": {
+      "route": "pages/more/index",
+      "source": "teacher/src/pages/more/index.vue",
+      "tier": "no-dna",
+      "status": "follow-up"
+    },
+    "pages/pickup/records": {
+      "route": "pages/pickup/records",
+      "source": "teacher/src/pages/pickup/records.vue",
+      "tier": "no-dna",
+      "status": "follow-up"
+    },
+    "pages/profile/index": {
+      "route": "pages/profile/index",
+      "source": "teacher/src/pages/profile/index.vue",
+      "tier": "no-dna",
+      "status": "follow-up"
+    }
+  }
+}

@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as parentDna from './parent-dna-sync.mjs';
+import { createSyntheticManifest, createSyntheticTarget } from './fixtures/design-evidence-fixture.mjs';
 
 const {
   WAVE1_SLUGS,
@@ -32,12 +34,17 @@ async function createParentDnaFixture() {
   for (const file of [
     'scripts/parent-dna-sync.mjs',
     'scripts/design-sync.mjs',
+    'scripts/design-evidence.mjs',
     'scripts/build-theme-css.mjs',
+    'docs/design-evidence/gate-checkpoint.json',
     'shared-design-tokens/tokens.json',
     'shared-design-tokens/build/css/tokens-parent.css',
     'shared-design-tokens/build/scss/tokens-parent.scss',
   ]) copyFile(file);
   fs.cpSync(path.join(repoRoot, 'parent/src'), path.join(root, 'parent/src'), { recursive: true });
+  const buildDir = path.join(root, 'parent/dist/dev/mp-weixin');
+  fs.mkdirSync(buildDir, { recursive: true });
+  fs.writeFileSync(path.join(buildDir, 'app.js'), '// synthetic parent build fixture\n');
 
   const designRel = 'docs/design-previews/2026-11-13-parent-dna-opendesign';
   const entries = await buildEntries();
@@ -62,6 +69,40 @@ async function createParentDnaFixture() {
       fs.rmSync(root, { recursive: true, force: true });
     },
   };
+}
+
+async function createParentEvidence(fixture, slug, stateKey = null) {
+  const fixtureModule = await import(pathToFileURL(path.join(fixture.root, 'scripts/parent-dna-sync.mjs')).href);
+  const entries = await fixtureModule.buildEntries();
+  const entry = stateKey ? entries.states[stateKey] : entries.pages[slug];
+  const checkpointFile = path.join(fixture.root, 'docs/design-evidence/gate-checkpoint.json');
+  const checkpoint = {
+    uri: 'docs/design-evidence/gate-checkpoint.json',
+    sha256: crypto.createHash('sha256').update(fs.readFileSync(checkpointFile)).digest('hex'),
+  };
+  const current = {
+    ...fixtureModule.pageEvidenceFingerprints(entry.route),
+    designSha256: entry.designSha,
+  };
+  const target = createSyntheticTarget({
+    artifactRoot: path.join(fixture.root, 'evidence'),
+    target: {
+      targetType: stateKey ? 'state' : 'page',
+      targetId: stateKey || slug,
+      surface: 'parent',
+      tier: 'v1',
+      route: entry.route,
+      source: stateKey ? `parent/src/${entry.route}.vue` : entry.source,
+      query: stateKey ? entry.query : null,
+      designRef: `docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/${slug}`,
+      screenshotStates: stateKey ? [entry.state] : ['default'],
+    },
+    current,
+    checkpoint,
+  });
+  const manifestFile = path.join(fixture.root, 'evidence-manifest.json');
+  fs.writeFileSync(manifestFile, `${JSON.stringify(createSyntheticManifest([target], checkpoint), null, 2)}\n`);
+  return { manifestFile, target, current };
 }
 
 test('parent DNA lock checks the committed B inventory and code mapping', () => {
@@ -319,11 +360,13 @@ test('sync updates changed B design hashes and reopens accepted page and state r
       depsSha: 'fixture-deps',
       reviewedAt: '2026-12-05',
       reason: 'fixture acceptance',
+      evidence: { manifest: 'fixture.json', sha256: 'c'.repeat(64), targetType: 'page', targetId: '09-leave-create' },
     });
     Object.assign(state, {
       status: 'accepted',
       reviewedAt: '2026-12-05',
       reason: 'fixture acceptance',
+      evidence: { manifest: 'fixture.json', sha256: 'c'.repeat(64), targetType: 'state', targetId: '09-leave-create:error' },
     });
     fs.writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
 
@@ -342,10 +385,12 @@ test('sync updates changed B design hashes and reopens accepted page and state r
     assert.equal(converged.pages['09-leave-create'].depsSha, null);
     assert.equal(converged.pages['09-leave-create'].reviewedAt, null);
     assert.equal(converged.pages['09-leave-create'].reason, 'B 设计源变化，待重新复核');
+    assert.equal(converged.pages['09-leave-create'].evidence, undefined);
     assert.equal(converged.states['09-leave-create:error'].designSha, converged.pages['09-leave-create'].designSha);
     assert.equal(converged.states['09-leave-create:error'].status, 'pending');
     assert.equal(converged.states['09-leave-create:error'].reviewedAt, null);
     assert.equal(converged.states['09-leave-create:error'].reason, 'B 设计源变化，待重新复核');
+    assert.equal(converged.states['09-leave-create:error'].evidence, undefined);
 
     const checked = fixture.run('check');
     assert.equal(checked.status, 0, checked.stdout + checked.stderr);
@@ -371,6 +416,114 @@ test('pages.json tabBar drift changes the support fingerprint and fails check', 
   }
 });
 
+test('accept requires evidence for pages and states', async () => {
+  const fixture = await createParentDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    const page = fixture.run('accept', '01-home', '--reason', 'synthetic acceptance');
+    assert.equal(page.status, 1, page.stdout + page.stderr);
+    assert.match(page.stderr, /--evidence/);
+
+    const state = fixture.run('accept', '09-leave-create:error', '--reason', 'synthetic acceptance');
+    assert.equal(state.status, 1, state.stdout + state.stderr);
+    assert.match(state.stderr, /--evidence/);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('accept validates evidence and rejects stale page fingerprints', async () => {
+  const fixture = await createParentDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    const evidence = await createParentEvidence(fixture, '01-home');
+    const accepted = fixture.run('accept', '01-home', '--evidence', evidence.manifestFile, '--evidence-root', path.join(fixture.root, 'evidence'), '--reason', 'synthetic acceptance');
+    assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
+    const lock = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    assert.equal(lock.pages['01-home'].status, 'accepted');
+    assert.equal(lock.pages['01-home'].evidence.targetId, '01-home');
+
+    const stale = await createParentEvidence(fixture, '02-login');
+    stale.current.codeSha256 = 'c'.repeat(64);
+    const staleManifest = JSON.parse(fs.readFileSync(stale.manifestFile, 'utf8'));
+    staleManifest.targets[0].codeSha256 = 'c'.repeat(64);
+    fs.writeFileSync(stale.manifestFile, `${JSON.stringify(staleManifest, null, 2)}\n`);
+    const rejected = fixture.run('accept', '02-login', '--evidence', stale.manifestFile, '--evidence-root', path.join(fixture.root, 'evidence'), '--reason', 'synthetic stale acceptance');
+    assert.equal(rejected.status, 1, rejected.stdout + rejected.stderr);
+    assert.match(rejected.stderr, /codeSha256|不匹配/);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('state accept binds query and evidence instead of reason alone', async () => {
+  const fixture = await createParentDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    const evidence = await createParentEvidence(fixture, '09-leave-create', '09-leave-create:error');
+    const accepted = fixture.run('accept', '09-leave-create:error', '--evidence', evidence.manifestFile, '--evidence-root', path.join(fixture.root, 'evidence'), '--reason', 'synthetic state acceptance');
+    assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
+    const lock = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    assert.equal(lock.states['09-leave-create:error'].status, 'accepted');
+    assert.equal(lock.states['09-leave-create:error'].query, 'state=error');
+    assert.equal(lock.states['09-leave-create:error'].evidence.targetType, 'state');
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('shared acknowledgement cannot preserve accepted targets without explicit reopen', async () => {
+  const fixture = await createParentDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    const lockPath = fixture.lockFile;
+    const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+    lock.pages['01-home'] = {
+      ...lock.pages['01-home'],
+      status: 'accepted',
+      codeSha256: 'a'.repeat(64),
+      depsSha: 'b'.repeat(64),
+      reviewedAt: '2026-12-09',
+      reason: 'legacy accepted fixture',
+      evidence: { manifest: 'legacy.json', sha256: 'c'.repeat(64), targetId: '01-home' },
+    };
+    fs.writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
+    const pagesFile = path.join(fixture.root, 'parent/src/pages.json');
+    const pages = JSON.parse(fs.readFileSync(pagesFile, 'utf8'));
+    pages.tabBar.list[0].text = '共享变更';
+    fs.writeFileSync(pagesFile, `${JSON.stringify(pages, null, 2)}\n`);
+
+    const refused = fixture.run('accept', '--shared', '--reason', 'shared change');
+    assert.equal(refused.status, 1, refused.stdout + refused.stderr);
+    assert.match(refused.stderr, /--reopen-affected/);
+
+    const reopened = fixture.run('accept', '--shared', '--reopen-affected', '--reason', 'shared change');
+    assert.equal(reopened.status, 0, reopened.stdout + reopened.stderr);
+    const after = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+    assert.equal(after.pages['01-home'].status, 'pending');
+    assert.equal(after.pages['01-home'].reviewedAt, null);
+    assert.equal(after.pages['01-home'].evidence, undefined);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('accepted 32 cannot keep null route, source or fingerprints', async () => {
+  const entries = await buildEntries();
+  const current = entries.pages['32-unavailable'];
+  const accepted = {
+    ...current,
+    status: 'accepted',
+    codeSha256: 'a'.repeat(64),
+    depsSha: 'b'.repeat(64),
+    reviewedAt: '2026-12-09',
+    reason: 'invalid accepted 32 fixture',
+  };
+  const reasons = stalePageReasons(current, accepted);
+  assert.ok(reasons.some((reason) => /32-unavailable.*route|route.*32-unavailable/.test(reason)));
+  assert.ok(reasons.some((reason) => /source|源码/.test(reason)));
+});
+
 test('CI keeps parent and teacher token checks plus parent DNA and chosen design gates', () => {
   const workflow = fs.readFileSync(path.join(repoRoot, '.github/workflows/ci.yml'), 'utf8');
   for (const command of [
@@ -381,9 +534,13 @@ test('CI keeps parent and teacher token checks plus parent DNA and chosen design
     'npm run check-tokens:test',
     'npm run design:parent-dna:check',
     'npm run design:parent-dna:test',
+    'node --test scripts/design-evidence.test.mjs scripts/design-final-gate.test.mjs scripts/design-semantic-gate.test.mjs scripts/teacher-dna-sync.test.mjs',
     'node --test scripts/design-sync.test.mjs docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/lib/cdp.test.mjs',
     'node docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/check-variants.mjs --chosen',
   ]) {
     assert.ok(workflow.includes(command), `CI missing gate: ${command}`);
+  }
+  for (const command of ['npm run design:evidence:check', 'npm run design:parent-dna:final:check', 'npm run design:teacher-dna:final:check']) {
+    assert.ok(!workflow.includes(command), `A01 CI must not enable strict real gate yet: ${command}`);
   }
 });

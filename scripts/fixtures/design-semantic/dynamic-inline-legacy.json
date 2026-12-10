@@ -1,0 +1,18 @@
+{
+  "elements": [
+    {
+      "selector": ".synthetic-dynamic-inline",
+      "component": "DnaButton",
+      "variant": "primary",
+      "computed": {
+        "color": "rgb(249, 115, 22)",
+        "backgroundColor": "rgb(255, 255, 255)",
+        "backgroundImage": "none",
+        "boxShadow": "none",
+        "fontSize": "13px",
+        "borderRadius": "8px"
+      },
+      "source": { "origin": "inline", "dynamic": true, "tokenAliases": [] }
+    }
+  ]
+}

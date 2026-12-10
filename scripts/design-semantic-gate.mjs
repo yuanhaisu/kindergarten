@@ -1,0 +1,160 @@
+#!/usr/bin/env node
+/**
+ * Resolved-style semantic gate.
+ *
+ * This module never infers compliance from source colours. It evaluates the
+ * computed-style snapshot produced by a browser/CDP adapter against token paths
+ * and approved component variants. The three legacy bypasses covered here are
+ * token aliases, dynamic inline styles and shared-component default variants.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+function resolveToken(tokens, tokenPath, seen = new Set()) {
+  if (seen.has(tokenPath)) throw new Error(`token alias 循环: ${tokenPath}`);
+  seen.add(tokenPath);
+  let node = tokens;
+  for (const segment of tokenPath.split('.')) node = node?.[segment];
+  if (!node || !Object.prototype.hasOwnProperty.call(node, 'value')) throw new Error(`token 路径不存在: ${tokenPath}`);
+  const value = node.value;
+  if (typeof value === 'string') {
+    const alias = value.match(/^\{([^}]+)\}$/);
+    if (alias) return resolveToken(tokens, alias[1], seen);
+  }
+  return value;
+}
+
+function parseColor(value) {
+  const text = String(value || '').trim().toLowerCase();
+  const hex = text.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/);
+  if (hex) {
+    const digits = hex[1].length === 3 ? hex[1].split('').map((digit) => digit + digit).join('') : hex[1];
+    return { rgb: [parseInt(digits.slice(0, 2), 16), parseInt(digits.slice(2, 4), 16), parseInt(digits.slice(4, 6), 16)], alpha: 1 };
+  }
+  const rgb = text.match(/^rgba?\(([^)]+)\)$/);
+  if (!rgb) return null;
+  const parts = rgb[1].split(/[,\s/]+/).filter(Boolean).map(Number);
+  if (parts.length < 3 || !parts.slice(0, 3).every(Number.isFinite)) return null;
+  return { rgb: parts.slice(0, 3), alpha: parts.length >= 4 ? parts[3] : 1 };
+}
+
+function normalize(value) {
+  return String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function nearColor(rgb, allowed, tolerance) {
+  return allowed.some((candidate) => candidate.rgb.every((channel, index) => Math.abs(channel - rgb[index]) <= tolerance));
+}
+
+function nearNumber(value, allowed, tolerance) {
+  const number = parseFloat(value);
+  return Number.isFinite(number) && allowed.some((candidate) => Math.abs(candidate - number) <= tolerance);
+}
+
+function resolveList(tokens, paths, label, findings) {
+  const values = [];
+  for (const tokenPath of paths || []) {
+    try {
+      values.push(resolveToken(tokens, tokenPath));
+    } catch (error) {
+      findings.push({ rule: 'semantic-policy', severity: 'blocking', message: `${label}: ${error.message}` });
+    }
+  }
+  return values;
+}
+
+export function evaluateResolvedStyles({ elements, policy, tokens }) {
+  const findings = [];
+  if (!policy || policy.schemaVersion !== 1) findings.push({ rule: 'semantic-policy', severity: 'blocking', message: '不支持的 semantic policy schemaVersion' });
+  if (!Array.isArray(elements)) return { ok: false, findings: [...findings, { rule: 'semantic-snapshot', severity: 'blocking', message: 'elements 必须是数组' }] };
+  const rgbTolerance = Number.isFinite(policy?.tolerance?.rgb) ? policy.tolerance.rgb : 1;
+  const pxTolerance = Number.isFinite(policy?.tolerance?.px) ? policy.tolerance.px : 0.5;
+  const colors = resolveList(tokens, policy?.allowlist?.colors, 'colors', findings).map(parseColor).filter((color) => color && color.alpha > 0);
+  const fontSizes = resolveList(tokens, policy?.allowlist?.fontSizes, 'fontSizes', findings).map(Number).filter(Number.isFinite);
+  const radii = resolveList(tokens, policy?.allowlist?.radii, 'radii', findings).map(Number).filter(Number.isFinite);
+  const shadows = resolveList(tokens, policy?.allowlist?.shadows, 'shadows', findings).map(normalize);
+
+  for (const [index, element] of elements.entries()) {
+    const label = `${element?.selector || `elements[${index}]`}`;
+    const add = (property, value, message) => findings.push({
+      rule: 'semantic-resolved-style',
+      severity: 'blocking',
+      element: label,
+      property,
+      value,
+      message: `${label}: ${message}`,
+      source: element?.source,
+    });
+    if (element?.component && policy?.variants?.[element.component]) {
+      if (!policy.variants[element.component].includes(element.variant)) {
+        add('variant', element.variant, `组件 ${element.component} 的 variant ${element.variant} 不在批准清单`);
+      }
+    }
+    const computed = element?.computed || {};
+    for (const property of ['color', 'backgroundColor', 'borderColor']) {
+      const parsed = parseColor(computed[property]);
+      if (!parsed || parsed.alpha === 0) continue;
+      if (!nearColor(parsed.rgb, colors, rgbTolerance)) {
+        const alias = element?.source?.tokenAliases?.length ? `（token alias: ${element.source.tokenAliases.join(', ')}）` : '';
+        const inline = element?.source?.origin === 'inline' && element?.source?.dynamic ? '（dynamic inline style）' : '';
+        add(property, computed[property], `计算样式 ${property} 不在批准 token allowlist${alias}${inline}`);
+      }
+    }
+    const backgroundImage = normalize(computed.backgroundImage);
+    if (backgroundImage && backgroundImage !== 'none') {
+      for (const pattern of policy?.forbiddenBackgroundImage || []) {
+        if (backgroundImage.includes(String(pattern).toLowerCase())) add('backgroundImage', computed.backgroundImage, `禁止的 background-image 模式: ${pattern}`);
+      }
+      for (const match of backgroundImage.matchAll(/rgba?\([^)]+\)/g)) {
+        const parsed = parseColor(match[0]);
+        if (parsed && parsed.alpha > 0 && !nearColor(parsed.rgb, colors, rgbTolerance)) add('backgroundImage', match[0], '背景图包含未批准颜色');
+      }
+    }
+    const boxShadow = normalize(computed.boxShadow);
+    if (boxShadow && boxShadow !== 'none' && !shadows.includes(boxShadow)) add('boxShadow', computed.boxShadow, '阴影不在批准 token allowlist');
+    if (computed.fontSize && !nearNumber(computed.fontSize, fontSizes, pxTolerance)) add('fontSize', computed.fontSize, '字号不在批准 token allowlist');
+    if (computed.borderRadius && !nearNumber(computed.borderRadius, radii, pxTolerance)) add('borderRadius', computed.borderRadius, '圆角不在批准 token allowlist');
+  }
+  return { ok: findings.length === 0, findings };
+}
+
+export function validateReferenceImage(reference, actual) {
+  const errors = [];
+  if (!reference) return ['缺少 reference image'];
+  if (reference.designSha256 !== actual?.designSha256) errors.push('reference image designSha256 不匹配');
+  if (reference.screenshotSha256 !== actual?.screenshotSha256) errors.push('reference image screenshotSha256 不匹配');
+  return errors;
+}
+
+function main() {
+  const argv = process.argv.slice(2);
+  const valueFlag = (name, fallback) => {
+    const index = argv.indexOf(name);
+    return index >= 0 ? argv[index + 1] : fallback;
+  };
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  try {
+    const policy = JSON.parse(fs.readFileSync(path.resolve(repoRoot, valueFlag('--policy', 'docs/design-evidence/semantic-policy.json')), 'utf8'));
+    const tokens = JSON.parse(fs.readFileSync(path.resolve(repoRoot, valueFlag('--tokens', 'shared-design-tokens/tokens.json')), 'utf8'));
+    const snapshot = JSON.parse(fs.readFileSync(path.resolve(repoRoot, valueFlag('--snapshot', 'docs/design-evidence/semantic-snapshot.json')), 'utf8'));
+    const result = evaluateResolvedStyles({ elements: snapshot.elements || snapshot, policy, tokens });
+    if (snapshot.referenceImage) {
+      const errors = validateReferenceImage(snapshot.referenceImage, snapshot);
+      for (const error of errors) result.findings.push({ rule: 'semantic-reference', severity: 'blocking', message: error });
+      result.ok = result.findings.length === 0;
+    }
+    if (!result.ok) {
+      for (const finding of result.findings) console.error(`[design-semantic] ${finding.message}`);
+      process.exitCode = 1;
+      return;
+    }
+    console.log(`[design-semantic] 通过：${(snapshot.elements || snapshot).length} 个 resolved-style 元素`);
+  } catch (error) {
+    console.error(`[design-semantic] ${error.message}`);
+    process.exitCode = 1;
+  }
+}
+
+const invokedDirectly = process.argv[1] && path.resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase();
+if (invokedDirectly) main();

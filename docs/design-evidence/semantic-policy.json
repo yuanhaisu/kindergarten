@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "surface": "parent",
+  "tokenSource": "shared-design-tokens/tokens.json",
+  "teacherPolicyStatus": "pending-#315",
+  "allowlist": {
+    "colors": [
+      "shared.color.text.primary",
+      "shared.color.text.onBrand",
+      "shared.color.text.body",
+      "shared.color.text.muted",
+      "shared.color.text.hint",
+      "shared.color.identity.ink",
+      "shared.color.identity.inkMuted",
+      "shared.color.identity.cream",
+      "shared.color.identity.rule",
+      "shared.color.identity.dna.bone",
+      "shared.color.identity.dna.boneCool",
+      "shared.color.identity.dna.card",
+      "shared.color.identity.dna.cardSoft",
+      "shared.color.identity.dna.skeleton",
+      "shared.color.identity.dna.pine",
+      "shared.color.identity.dna.pineSoft",
+      "shared.color.identity.dna.pineInk",
+      "shared.color.identity.dna.inkMid",
+      "shared.color.identity.dna.inkSoft",
+      "shared.color.identity.dna.inkBone",
+      "shared.color.identity.dna.inkCard",
+      "shared.color.identity.dna.inkBlue",
+      "shared.color.identity.dna.sage",
+      "shared.color.identity.dna.sageDeep",
+      "shared.color.identity.dna.sageSoft",
+      "shared.color.identity.dna.sagePale",
+      "shared.color.identity.dna.marigold",
+      "shared.color.identity.dna.marigoldSoft",
+      "shared.color.identity.dna.terracotta",
+      "shared.color.identity.dna.terracottaText",
+      "shared.color.identity.dna.terracottaSoft",
+      "shared.color.identity.dna.danger",
+      "shared.color.identity.dna.dangerSoft",
+      "shared.color.identity.dna.info",
+      "shared.color.identity.dna.blueSoft",
+      "shared.color.semantic.success",
+      "shared.color.semantic.warning",
+      "shared.color.semantic.danger",
+      "shared.color.semantic.info"
+    ],
+    "fontSizes": [
+      "shared.typography.fontSize.xs",
+      "shared.typography.fontSize.sm",
+      "shared.typography.fontSize.base",
+      "shared.typography.fontSize.md",
+      "shared.typography.fontSize.lg",
+      "shared.typography.fontSize.xl",
+      "shared.typography.fontSize.2xl",
+      "shared.typography.fontSize.3xl",
+      "shared.typography.fontSize.h1",
+      "shared.typography.fontSize.h2",
+      "shared.typography.fontSize.caption",
+      "shared.typography.fontSize.display3",
+      "shared.typography.fontSize.display2",
+      "shared.typography.fontSize.display1"
+    ],
+    "radii": [
+      "shared.borderRadius.sm",
+      "shared.borderRadius.md",
+      "shared.borderRadius.lg",
+      "shared.borderRadius.xl",
+      "shared.borderRadius.2xl",
+      "shared.borderRadius.dnaCard",
+      "shared.borderRadius.dnaLg",
+      "shared.borderRadius.full"
+    ],
+    "shadows": [
+      "shared.shadow.float"
+    ]
+  },
+  "variants": {
+    "DnaButton": ["primary", "secondary", "ghost"],
+    "AppButton": ["dna-primary", "dna-secondary", "dna-ghost"]
+  },
+  "forbiddenBackgroundImage": ["gradient"],
+  "tolerance": {
+    "rgb": 1,
+    "px": 0.5
+  },
+  "referenceImageRequired": true
+}

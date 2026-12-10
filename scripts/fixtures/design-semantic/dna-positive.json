@@ -1,0 +1,18 @@
+{
+  "elements": [
+    {
+      "selector": ".synthetic-dna-button",
+      "component": "DnaButton",
+      "variant": "primary",
+      "computed": {
+        "color": "rgb(23, 50, 32)",
+        "backgroundColor": "rgb(255, 255, 255)",
+        "backgroundImage": "none",
+        "boxShadow": "none",
+        "fontSize": "13px",
+        "borderRadius": "8px"
+      },
+      "source": { "origin": "stylesheet", "dynamic": false, "tokenAliases": ["--color-identity-dna-pine"] }
+    }
+  ]
+}

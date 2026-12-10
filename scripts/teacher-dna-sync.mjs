@@ -1,0 +1,374 @@
+#!/usr/bin/env node
+/**
+ * Teacher production DNA lock (#290 / #303).
+ *
+ * Only the eight approved v1 design faces can become DNA accepted. Baseline
+ * faces are functional-only and NO_DNA routes are follow-up records; neither can
+ * inflate the DNA completion count.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { depsSha } from './design-sync.mjs';
+import {
+  buildFingerprint,
+  directoryFingerprint,
+  sharedFingerprint,
+  tokenFingerprint,
+  sha256File,
+  sha256Text,
+  validateGateCheckpoint,
+  validateManifestHeader,
+  validateTargetEvidence,
+  verifyEvidenceFiles,
+} from './design-evidence.mjs';
+import inventory from '../docs/design-previews/2026-11-19-teacher-dna-validation/_shared/production-inventory.mjs';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const designRoot = path.join(repoRoot, 'docs/design-previews/2026-11-19-teacher-dna-validation');
+const inventoryFile = path.join(designRoot, '_shared/production-inventory.mjs');
+const lockFile = path.join(designRoot, 'teacher-dna.lock.json');
+const checkpointFile = path.join(repoRoot, 'docs/design-evidence/gate-checkpoint.json');
+const SHARED_DESIGN_FILES = ['_shared/fonts.css', '_shared/teacher-dna.css', '_shared/teacher-dna.js'];
+
+function fail(message, code = 1) {
+  console.error(`[teacher-dna] ${message}`);
+  process.exit(code);
+}
+
+function rel(file) {
+  return path.relative(repoRoot, file).split(path.sep).join('/');
+}
+
+function readJson(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    fail(`无法读取 ${rel(file)}: ${error.message}`, 2);
+  }
+}
+
+function writeJson(file, value) {
+  fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
+}
+
+function sortObject(value) {
+  return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)));
+}
+
+function sourceFor(route) {
+  return `teacher/src/${route}.vue`;
+}
+
+function hashPaths(files) {
+  const hash = crypto.createHash('sha256');
+  for (const file of [...new Set(files)].sort()) {
+    if (!fs.existsSync(file)) continue;
+    hash.update(rel(file));
+    hash.update('\0');
+    hash.update(fs.readFileSync(file));
+    hash.update('\n');
+  }
+  return hash.digest('hex');
+}
+
+function walkFiles(dir) {
+  if (!fs.existsSync(dir)) return [];
+  const files = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) files.push(...walkFiles(full));
+    else if (entry.isFile()) files.push(full);
+  }
+  return files;
+}
+
+export function validateInventoryShape(value = inventory) {
+  const errors = [];
+  const v1Routes = new Set(value.v1Faces.map((item) => item.route));
+  const baselineRoutes = new Set(value.baselineFaces.map((item) => item.route));
+  const allRoutes = [...v1Routes, ...baselineRoutes, ...value.noDnaRoutes];
+  if (value.v1Faces.length !== value.expected.v1Faces) errors.push('v1 design-face 数量漂移');
+  if (v1Routes.size !== value.expected.v1Routes) errors.push('v1 route 数量漂移');
+  if (value.baselineFaces.length !== value.expected.baselineFaces) errors.push('baseline design-face 数量漂移');
+  if (baselineRoutes.size !== value.expected.baselineRoutes) errors.push('baseline route 数量漂移');
+  if (value.noDnaRoutes.length !== value.expected.noDnaRoutes) errors.push('NO_DNA route 数量漂移');
+  if (allRoutes.length !== value.expected.routes || new Set(allRoutes).size !== value.expected.routes) errors.push('生产 route 必须恰好 25 条且不重叠');
+  return errors;
+}
+
+export function loadInventory() {
+  const errors = validateInventoryShape(inventory);
+  if (errors.length) fail(`生产 inventory 无效: ${errors.join('；')}`);
+  return inventory;
+}
+
+function designSha(face) {
+  const dir = path.join(designRoot, face.designDir);
+  const shared = SHARED_DESIGN_FILES.map((file) => sha256File(path.join(designRoot, file)));
+  return sha256Text(`${directoryFingerprint(repoRoot, dir)}:${shared.join(':')}`);
+}
+
+function supportFingerprint() {
+  return hashPaths([
+    path.join(repoRoot, 'teacher/src/pages.json'),
+    path.join(repoRoot, 'teacher/src/App.vue'),
+    path.join(repoRoot, 'teacher/src/components/BottomNav.vue'),
+    ...walkFiles(path.join(repoRoot, 'teacher/src/static/icons/dna')),
+  ]);
+}
+
+export function faceEvidenceFingerprints(route) {
+  const source = sourceFor(route);
+  const absolute = path.join(repoRoot, source);
+  let commit = 'unknown';
+  try {
+    commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  } catch {
+    // Fixture repositories intentionally have no .git directory.
+  }
+  return {
+    codeSha256: fs.existsSync(absolute) ? sha256File(absolute) : null,
+    depsSha: fs.existsSync(absolute) ? depsSha({ surface: 'teacher', path: source }) : null,
+    supportSha256: supportFingerprint(),
+    sharedSha256: sharedFingerprint(repoRoot, 'teacher'),
+    tokenSha256: tokenFingerprint(repoRoot, 'teacher'),
+    buildSha256: buildFingerprint(repoRoot, 'teacher'),
+    commit,
+  };
+}
+
+export async function buildEntries() {
+  loadInventory();
+  const v1 = {};
+  for (const face of inventory.v1Faces) {
+    const source = sourceFor(face.route);
+    if (!fs.existsSync(path.join(repoRoot, source))) fail(`v1 源码不存在: ${source}`);
+    v1[face.face] = {
+      face: face.face,
+      route: face.route,
+      source,
+      designDir: face.designDir,
+      tier: 'v1',
+      status: 'pending',
+      designSha256: designSha(face),
+      codeSha256: null,
+      depsSha: null,
+      reviewedAt: null,
+      reason: '',
+    };
+  }
+  const baseline = {};
+  for (const face of inventory.baselineFaces) {
+    const source = sourceFor(face.route);
+    if (!fs.existsSync(path.join(repoRoot, source))) fail(`baseline 源码不存在: ${source}`);
+    baseline[face.face] = {
+      face: face.face,
+      route: face.route,
+      source,
+      designDir: face.designDir,
+      tier: 'baseline',
+      status: 'functional-pending',
+      designSha256: designSha(face),
+      reviewedAt: null,
+      reason: '',
+    };
+  }
+  const noDna = {};
+  for (const route of inventory.noDnaRoutes) {
+    const source = sourceFor(route);
+    if (!fs.existsSync(path.join(repoRoot, source))) fail(`NO_DNA 源码不存在: ${source}`);
+    noDna[route] = { route, source, tier: 'no-dna', status: 'follow-up' };
+  }
+  return {
+    inventorySha256: sha256File(inventoryFile),
+    expected: inventory.expected,
+    v1: sortObject(v1),
+    baseline: sortObject(baseline),
+    noDna: sortObject(noDna),
+  };
+}
+
+export function loadLock() {
+  if (!fs.existsSync(lockFile)) return null;
+  return readJson(lockFile);
+}
+
+function commandSync(entries) {
+  const previous = loadLock();
+  const v1 = {};
+  for (const [face, current] of Object.entries(entries.v1)) {
+    const saved = previous?.v1?.[face];
+    const reopened = saved && saved.designSha256 !== current.designSha256 && saved.status === 'accepted';
+    v1[face] = saved ? {
+      ...saved,
+      ...current,
+      status: reopened ? 'pending' : saved.status,
+      ...(reopened ? { codeSha256: null, depsSha: null, reviewedAt: null, reason: '设计源变化，需重新验收' } : {}),
+    } : current;
+    if (reopened) delete v1[face].evidence;
+  }
+  const baseline = {};
+  for (const [face, current] of Object.entries(entries.baseline)) {
+    const saved = previous?.baseline?.[face];
+    const reopened = saved && saved.designSha256 !== current.designSha256 && saved.status === 'functional-pass';
+    baseline[face] = saved ? {
+      ...saved,
+      ...current,
+      status: reopened ? 'functional-pending' : saved.status,
+      ...(reopened ? { reviewedAt: null, reason: '设计源变化，需重新功能验收' } : {}),
+    } : current;
+    if (reopened) delete baseline[face].evidence;
+  }
+  const noDna = {};
+  for (const [route, current] of Object.entries(entries.noDna)) {
+    noDna[route] = previous?.noDna?.[route] ? { ...previous.noDna[route], ...current } : current;
+  }
+  writeJson(lockFile, {
+    version: 1,
+    baseline: 'teacher DNA v1 production inventory',
+    inventorySha256: entries.inventorySha256,
+    expected: entries.expected,
+    v1: sortObject(v1),
+    baseline: sortObject(baseline),
+    noDna: sortObject(noDna),
+  });
+  console.log('[teacher-dna] 已同步 6 v1 routes / 8 faces + 5 baseline routes / 7 faces + 14 NO_DNA routes');
+}
+
+function commandCheck(entries) {
+  const lock = loadLock();
+  if (!lock) fail('缺少 teacher-dna.lock.json → 运行 npm run design:teacher-dna:sync');
+  const errors = [];
+  if (lock.version !== 1) errors.push('lock version 不支持');
+  if (lock.inventorySha256 !== entries.inventorySha256) errors.push('生产 inventory 变了 → 运行 design:teacher-dna:sync');
+  for (const group of ['v1', 'baseline', 'noDna']) {
+    const expectedKeys = Object.keys(entries[group]).sort();
+    const savedKeys = Object.keys(lock[group] || {}).sort();
+    if (JSON.stringify(expectedKeys) !== JSON.stringify(savedKeys)) errors.push(`${group} 清单不一致`);
+  }
+  for (const [face, current] of Object.entries(entries.v1)) {
+    const saved = lock.v1?.[face];
+    if (!saved) continue;
+    if (saved.designSha256 !== current.designSha256) errors.push(`${face}: 设计源变了`);
+    if (saved.route !== current.route || saved.source !== current.source) errors.push(`${face}: route/source 映射变了`);
+    if (!['pending', 'accepted'].includes(saved.status)) errors.push(`${face}: 非法 DNA 状态 ${saved.status}`);
+    if (saved.status === 'accepted') {
+      if (!saved.codeSha256 || !saved.depsSha) errors.push(`${face}: accepted 缺少 code/deps 指纹`);
+      if (!saved.reviewedAt || !saved.reason || !saved.evidence) errors.push(`${face}: accepted 缺少复核或 evidence`);
+      const current = faceEvidenceFingerprints(saved.route);
+      if (saved.codeSha256 !== current.codeSha256) errors.push(`${face}: 页面源码变了`);
+      if (saved.depsSha !== current.depsSha) errors.push(`${face}: 页面依赖变了`);
+    }
+  }
+  for (const [face, current] of Object.entries(entries.baseline)) {
+    const saved = lock.baseline?.[face];
+    if (!saved) continue;
+    if (saved.designSha256 !== current.designSha256) errors.push(`${face}: baseline 设计源变了`);
+    if (!['functional-pending', 'functional-pass'].includes(saved.status)) errors.push(`${face}: baseline 不得 accepted/ALIGNED`);
+    if (saved.status === 'functional-pass' && (!saved.reviewedAt || !saved.reason || !saved.evidence)) errors.push(`${face}: functional-pass 缺少证据`);
+  }
+  for (const [route, current] of Object.entries(entries.noDna)) {
+    const saved = lock.noDna?.[route];
+    if (!saved) continue;
+    if (saved.status !== 'follow-up') errors.push(`${route}: NO_DNA 不得进入 DNA accepted/count`);
+  }
+  if (errors.length) fail(`检查失败:\n- ${errors.join('\n- ')}`);
+  console.log('[teacher-dna] 通过：6 v1 routes / 8 faces；5 baseline routes / 7 faces；14 NO_DNA routes');
+}
+
+function checkpointRef() {
+  return { uri: rel(checkpointFile), sha256: sha256File(checkpointFile) };
+}
+
+function loadAcceptanceEvidence(target, current, evidenceFile, evidenceRoot) {
+  if (!evidenceFile) fail('accept 需要 --evidence "<evidence manifest>"');
+  const root = path.resolve(repoRoot, evidenceRoot || process.env.DESIGN_EVIDENCE_ROOT || 'docs/design-evidence/artifacts');
+  let checkpoint;
+  let manifest;
+  try {
+    checkpoint = readJson(checkpointFile);
+    manifest = readJson(path.resolve(repoRoot, evidenceFile));
+  } catch (error) {
+    fail(`无法读取 evidence: ${error.message}`, 2);
+  }
+  const checkpointErrors = validateGateCheckpoint(checkpoint);
+  if (checkpointErrors.length) fail(`Gate checkpoint 无效:\n- ${checkpointErrors.join('\n- ')}`);
+  const headerErrors = validateManifestHeader(manifest, checkpointRef());
+  if (headerErrors.length) fail(`evidence manifest 无效:\n- ${headerErrors.join('\n- ')}`);
+  const matches = (manifest.targets || []).filter((item) => item.targetType === target.targetType && item.targetId === target.targetId);
+  if (matches.length !== 1) fail(`evidence manifest 必须恰好包含一个目标 ${target.targetType}:${target.targetId}`);
+  const errors = validateTargetEvidence(matches[0], { expected: target, current, checkpoint: checkpointRef(), evidenceRoot: root });
+  errors.push(...verifyEvidenceFiles(matches[0], root));
+  if (errors.length) fail(`evidence 校验失败:\n- ${errors.join('\n- ')}`);
+  return { manifest: rel(path.resolve(repoRoot, evidenceFile)), sha256: sha256File(path.resolve(repoRoot, evidenceFile)), targetType: target.targetType, targetId: target.targetId };
+}
+
+function commandAccept(entries, options) {
+  const { reason, evidenceFile, evidenceRoot, functional, targets } = options;
+  if (!reason) fail('accept 需要 --reason "<实现 commit / 变更单 / 差异原因>"');
+  if (!targets.length) fail('用法: design:teacher-dna:accept -- <design-face> [--functional] --evidence "..." --reason "..."');
+  const lock = loadLock();
+  if (!lock) fail('缺少 teacher-dna.lock.json → 先运行 design:teacher-dna:sync');
+  for (const target of targets) {
+    const v1 = entries.v1[target];
+    const baseline = entries.baseline[target];
+    const entry = v1 || baseline;
+    if (!entry) fail(`未知或不可 accept 的老师设计面: ${target}（NO_DNA 不计 DNA）`);
+    if (v1 && functional) fail(`${target}: v1 DNA accept 不能使用 --functional`);
+    if (baseline && !functional) fail(`${target}: baseline 只能使用 --functional，不得 accepted/ALIGNED`);
+    const current = { ...faceEvidenceFingerprints(entry.route), designSha256: entry.designSha256 };
+    if (!current.buildSha256) fail(`${target}: 缺少构建产物指纹，请先构建老师端`);
+    const evidenceRef = loadAcceptanceEvidence({
+      targetType: 'design-surface',
+      targetId: entry.face,
+      surface: 'teacher',
+      tier: entry.tier,
+      route: entry.route,
+      source: entry.source,
+      query: null,
+    }, current, evidenceFile, evidenceRoot);
+    if (v1) {
+      lock.v1[target] = { ...lock.v1[target], ...entry, status: 'accepted', codeSha256: current.codeSha256, depsSha: current.depsSha, reviewedAt: new Date().toISOString().slice(0, 10), reason, evidence: evidenceRef };
+    } else {
+      lock.baseline[target] = { ...lock.baseline[target], ...entry, status: 'functional-pass', reviewedAt: new Date().toISOString().slice(0, 10), reason, evidence: evidenceRef };
+    }
+  }
+  writeJson(lockFile, lock);
+  console.log(`[teacher-dna] 已登记 ${targets.length} 个设计面；理由：${reason}`);
+}
+
+async function main() {
+  const argv = process.argv.slice(2);
+  const command = argv[0] || 'check';
+  if (!['sync', 'check', 'accept'].includes(command)) fail(`未知命令: ${command}`, 2);
+  const entries = await buildEntries();
+  if (command === 'sync') return commandSync(entries);
+  if (command === 'check') return commandCheck(entries);
+  const valueFlag = (name) => {
+    const index = argv.indexOf(name);
+    return index >= 0 ? String(argv[index + 1] || '').trim() : '';
+  };
+  const targets = [];
+  for (let index = 1; index < argv.length; index += 1) {
+    if (['--reason', '--evidence', '--evidence-root'].includes(argv[index])) {
+      index += 1;
+      continue;
+    }
+    if (!argv[index].startsWith('--')) targets.push(argv[index]);
+  }
+  commandAccept(entries, {
+    reason: valueFlag('--reason'),
+    evidenceFile: valueFlag('--evidence'),
+    evidenceRoot: valueFlag('--evidence-root'),
+    functional: argv.includes('--functional'),
+    targets,
+  });
+}
+
+const invokedDirectly = process.argv[1] && path.resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase();
+if (invokedDirectly) main().catch((error) => fail(error.message, 2));
+
+export { inventory, inventoryFile, lockFile, checkpointFile, designSha, supportFingerprint };
