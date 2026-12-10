@@ -429,8 +429,9 @@ test('evidence schema covers page, state, design-surface and both guard target t
 test('evidence verification rejects missing files, failed vision and symlink escape', (t) => {
   const fixture = createEvidenceFixture();
   try {
-    fs.rmSync(path.join(fixture.root, 'shot.png'));
-    assert.ok(verifyEvidenceFiles(fixture.target, fixture.root).some((error) => /不存在/.test(error)));
+    const missingFile = structuredClone(fixture.target);
+    missingFile.screenshots[0].uri = 'missing.png';
+    assert.ok(verifyEvidenceFiles(missingFile, fixture.root).some((error) => /不存在/.test(error)));
     const failedVision = structuredClone(fixture.target);
     failedVision.mcpVision.verdict = 'FAIL';
     assert.ok(validateTargetEvidence(failedVision, fixture.context).some((error) => /mcpVision/.test(error)));
@@ -659,6 +660,43 @@ test('git dirty state ignores only canonical generated timestamp changes', () =>
     fs.utimesSync(file, future, future);
     assert.equal(gitState(root).dirty, true);
     assert.ok(Date.parse(latestGitTimestamp(root, [file])) >= future.getTime() - 1000);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('dirty timestamp baseline ignores canonical generated rewrites after build start', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'design-dirty-canonical-'));
+  try {
+    execFileSync('git', ['init'], { cwd: root, stdio: 'ignore' });
+    execFileSync('git', ['config', 'user.email', 'fixture@example.com'], { cwd: root });
+    execFileSync('git', ['config', 'user.name', 'fixture'], { cwd: root });
+    const lockfile = path.join(root, 'package-lock.json');
+    const scss = path.join(root, 'tokens.scss');
+    fs.writeFileSync(lockfile, '{"resolved":"https://mirrors.cloud.tencent.com/npm/pkg/-/pkg-1.0.0.tgz"}\n');
+    fs.writeFileSync(scss, '// Generated on Thu, 01 Jan 2026 00:00:00 GMT\n$color: #173220;\n');
+    execFileSync('git', ['add', '.'], { cwd: root });
+    const committedAt = new Date('2026-01-01T00:00:00.000Z');
+    execFileSync('git', ['commit', '-m', 'fixture'], {
+      cwd: root,
+      stdio: 'ignore',
+      env: { ...process.env, GIT_AUTHOR_DATE: committedAt.toISOString(), GIT_COMMITTER_DATE: committedAt.toISOString() },
+    });
+
+    const normalizedAt = new Date('2026-01-02T00:00:00.000Z');
+    fs.writeFileSync(lockfile, '{"resolved":"https://registry.npmjs.org/pkg/-/pkg-1.0.0.tgz"}\n');
+    fs.utimesSync(lockfile, normalizedAt, normalizedAt);
+    const generatedAt = new Date('2026-01-04T00:00:00.000Z');
+    fs.writeFileSync(scss, '// Generated on Sun, 04 Jan 2026 00:00:00 GMT\n$color: #173220;\n');
+    fs.utimesSync(scss, generatedAt, generatedAt);
+
+    assert.equal(gitState(root).dirty, true);
+    assert.equal(latestGitTimestamp(root, [lockfile, scss]), normalizedAt.toISOString());
+
+    const semanticAt = new Date('2026-01-05T00:00:00.000Z');
+    fs.writeFileSync(scss, '// Generated on Mon, 05 Jan 2026 00:00:00 GMT\n$color: #ffffff;\n');
+    fs.utimesSync(scss, semanticAt, semanticAt);
+    assert.equal(latestGitTimestamp(root, [lockfile, scss]), semanticAt.toISOString());
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
