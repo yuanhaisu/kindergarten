@@ -65,6 +65,11 @@ const canWrite = computed(() => {
   entVersion.value
   return entitlementReady.value && canWriteModule("album")
 })
+// 写入口在真正发请求前必须重新读取授权：computed 会缓存时间判断，
+// boundary watcher 尚未失效时不能依赖 canWrite 的旧值。
+function hasAlbumWriteAccess() {
+  return entitlementReady.value && canWriteModule("album")
+}
 const uploadLabel = computed(() => {
   if (canWrite.value) return "上传照片"
   if (moduleState.value === "expired") return "到期只读"
@@ -390,7 +395,6 @@ async function refreshViewerPhoto() {
   const album = viewerAlbum.value
   if (!album?.id || viewerLoading.value) return
   const seq = viewerSeq
-  const index = viewerIndex.value
   try {
     const res = await fetchTeacherAlbum(album.id, { silent: true })
     if (seq !== viewerSeq || !viewerOpen.value) return
@@ -400,7 +404,8 @@ async function refreshViewerPhoto() {
       : []
     viewerPhotos.value = photos.length ? photos : fallbackPhotos(album)
     const maxIndex = Math.max(0, viewerPhotos.value.length - 1)
-    viewerIndex.value = Math.min(Math.max(0, index), maxIndex)
+    // 刷新期间老师可能已切到另一张；以返回时的最新索引为准，避免弹回旧位置。
+    viewerIndex.value = Math.min(Math.max(0, viewerIndex.value), maxIndex)
     viewerError.value = ""
   } catch (err) {
     if (seq !== viewerSeq) return
@@ -459,7 +464,7 @@ async function requestAlbumAction(id, action) {
 }
 
 async function runViewerAction(action) {
-  if (!canWrite.value || !canWriteModule("album") || actionBusy.value) return
+  if (!hasAlbumWriteAccess() || actionBusy.value) return
   const album = viewerAlbum.value
   if (!album?.id) return
   const id = album.id
@@ -490,7 +495,7 @@ async function runViewerAction(action) {
     if (!ok) return
   }
 
-  if (!canWrite.value) {
+  if (!hasAlbumWriteAccess()) {
     uni.showToast({ title: writeDeniedMessage.value, icon: "none" })
     return
   }
@@ -533,7 +538,7 @@ function onViewerDelete() {
 
 // 编辑复用上传弹层：详情已加载，直接用它预填标题/分类/日期/照片/参与者
 function onViewerEdit() {
-  if (!canWrite.value || !canWriteModule("album") || actionBusy.value) return
+  if (!hasAlbumWriteAccess() || actionBusy.value) return
   const detail = viewerDetail.value
   if (!detail) return
   openEditForm(detail)
@@ -751,7 +756,7 @@ function resetForm() {
 }
 
 function openUpload() {
-  if (!canWrite.value) {
+  if (!hasAlbumWriteAccess()) {
     uni.showToast({ title: writeDeniedMessage.value, icon: "none" })
     return
   }
@@ -887,7 +892,7 @@ function uploadOne(tempPath) {
 }
 
 async function pickPhotos() {
-  if (!canWrite.value) {
+  if (!hasAlbumWriteAccess()) {
     closeUpload()
     uni.showToast({ title: writeDeniedMessage.value, icon: "none" })
     return
@@ -898,7 +903,7 @@ async function pickPhotos() {
     return
   }
   const files = await pickImages({ count: remain })
-  if (!canWrite.value || moduleState.value === "unpurchased") {
+  if (!hasAlbumWriteAccess()) {
     closeUpload()
     return
   }
@@ -916,7 +921,7 @@ async function pickPhotos() {
 }
 
 function retryPhoto(index) {
-  if (!canWrite.value || !canWriteModule("album")) {
+  if (!hasAlbumWriteAccess()) {
     closeUpload()
     uni.showToast({ title: writeDeniedMessage.value, icon: "none" })
     return
@@ -1121,7 +1126,7 @@ function photoPayload(item) {
 }
 
 async function submitForm() {
-  if (!canWrite.value) {
+  if (!hasAlbumWriteAccess()) {
     closeUpload()
     uni.showToast({ title: writeDeniedMessage.value, icon: "none" })
     return

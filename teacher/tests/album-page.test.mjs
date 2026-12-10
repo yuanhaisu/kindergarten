@@ -54,7 +54,13 @@ function detailFixture(overrides = {}) {
   }
 }
 
-function loadAlbumPage({ state = { value: "active" }, list = { value: [] }, detail = { value: null } } = {}) {
+function loadAlbumPage({
+  state = { value: "active" },
+  list = { value: [] },
+  detail = { value: null },
+  showModal,
+  fetchAlbum
+} = {}) {
   const calls = []
   const apiCalls = { create: 0, update: 0, publish: 0, unpublish: 0, delete: 0, upload: 0, pick: 0, list: 0, detail: 0, modal: 0 }
   const boundary = { value: null }
@@ -83,10 +89,10 @@ function loadAlbumPage({ state = { value: "active" }, list = { value: [] }, deta
       apiCalls.list += 1
       return { data: { list: list.value, total: list.value.length } }
     },
-    fetchTeacherAlbum: async () => {
+    fetchTeacherAlbum: fetchAlbum || (async () => {
       apiCalls.detail += 1
       return { data: detail.value }
-    },
+    }),
     fetchTeacherClassStudents: async () => ({ data: { list: [] } }),
     createTeacherAlbum: async () => { apiCalls.create += 1 },
     updateTeacherAlbum: async () => { apiCalls.update += 1 },
@@ -102,7 +108,7 @@ function loadAlbumPage({ state = { value: "active" }, list = { value: [] }, deta
     onUnload(handler) { unloadHandler = handler },
     uni: {
       showToast() {},
-      showModal(options) { apiCalls.modal += 1; options?.success?.({ confirm: false }) },
+      showModal: showModal || (options => { apiCalls.modal += 1; options?.success?.({ confirm: false }) }),
       navigateTo() {},
       stopPullDownRefresh() {},
       setNavigationBarTitle() {}
@@ -224,5 +230,115 @@ test("TC-NEW-ALB-0025 large-image error refreshes the current signed photo and p
   assert.equal(page.api.currentPhoto.value.file_url, "https://example.com/new-2.jpg")
   assert.equal(page.api.viewerError.value, "")
   assert.equal(page.apiCalls.list, listCalls, "大图错误不得退化为刷新整个列表")
+  page.unload()
+})
+
+test("TC-NEW-ALB-0023 album action rechecks expiry after confirm even before boundary invalidation", async () => {
+  const album = albumFixture()
+  const detail = detailFixture({ unauthorized_photo_count: 1 })
+  const state = { value: "active" }
+  let confirm
+  const page = loadAlbumPage({
+    state,
+    detail: { value: detail },
+    showModal(options) { confirm = options.success }
+  })
+
+  await page.load()
+  await settle()
+  await page.show()
+  await settle()
+  await page.api.openViewer(album, 0)
+  await settle()
+  assert.equal(page.api.canWrite.value, true)
+
+  const pending = page.api.runViewerAction("publish")
+  await flush()
+  assert.equal(typeof confirm, "function")
+  state.value = "expired"
+  confirm({ confirm: true })
+  await pending
+
+  assert.equal(page.apiCalls.publish, 0, "到期后确认弹窗不得再发发布请求")
+  page.unload()
+})
+
+test("TC-NEW-ALB-0023 album submit blocks a valid expired form before boundary invalidation", async () => {
+  const state = { value: "active" }
+  const page = loadAlbumPage({ state })
+
+  await page.load()
+  await settle()
+  await page.show()
+  await settle()
+  page.api.openUpload()
+  await settle()
+  page.api.form.value = {
+    title: "秋日郊游",
+    category: "activity",
+    date: "2026-12-11",
+    participants: [1]
+  }
+  page.api.students.value = [{ student_id: 1, name: "幼儿甲" }]
+  page.api.rosterLoaded.value = true
+  page.api.participantsReady.value = true
+  page.api.mediaList.value = [{
+    id: 0,
+    file_id: 101,
+    file_url: "https://example.com/new-1.jpg",
+    thumb_url: "https://example.com/new-1.jpg",
+    width: 390,
+    height: 844,
+    status: "done",
+    student_ids: null
+  }]
+  assert.equal(page.api.canSubmit.value, true, "测试必须使用可通过表单校验的有效数据")
+
+  state.value = "expired"
+  await page.api.submitForm()
+
+  assert.equal(page.apiCalls.create, 0, "到期且 boundary 未触发时也不得创建相册")
+  assert.equal(page.apiCalls.update, 0, "到期且 boundary 未触发时也不得更新相册")
+  page.unload()
+})
+
+test("TC-NEW-ALB-0025 signature refresh preserves an index changed while refresh is pending", async () => {
+  const album = albumFixture()
+  const detail = detailFixture()
+  let resolveRefresh
+  let fetchCount = 0
+  const page = loadAlbumPage({
+    detail: { value: detail },
+    fetchAlbum: async () => {
+      fetchCount += 1
+      if (fetchCount === 1) return { data: detail }
+      return new Promise(resolve => { resolveRefresh = resolve })
+    }
+  })
+
+  await page.load()
+  await settle()
+  await page.api.openViewer(album, 0)
+  await settle()
+  assert.equal(page.api.viewerIndex.value, 0)
+
+  const pending = page.api.onViewerMediaError()
+  await flush()
+  assert.equal(typeof resolveRefresh, "function")
+  page.api.stepViewer(1)
+  assert.equal(page.api.viewerIndex.value, 1)
+
+  resolveRefresh({
+    data: detailFixture({
+      photos: [
+        { id: 11, file_id: 101, file_url: "https://example.com/new-1.jpg", thumb_url: "https://example.com/new-1.jpg" },
+        { id: 12, file_id: 102, file_url: "https://example.com/new-2.jpg", thumb_url: "https://example.com/new-2.jpg" }
+      ]
+    })
+  })
+  await pending
+
+  assert.equal(page.api.viewerIndex.value, 1, "刷新返回不得把用户已切换的索引弹回旧值")
+  assert.equal(page.api.currentPhoto.value.file_url, "https://example.com/new-2.jpg")
   page.unload()
 })
