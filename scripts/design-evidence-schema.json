@@ -137,8 +137,9 @@
             "referenceImage": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["designSha256", "screenshotSha256", "uri", "sha256", "width", "height"],
+              "required": ["designRef", "designSha256", "screenshotSha256", "uri", "sha256", "width", "height"],
               "properties": {
+                "designRef": { "type": "string", "minLength": 1 },
                 "designSha256": { "$ref": "#/$defs/hash" },
                 "screenshotSha256": { "$ref": "#/$defs/hash" },
                 "uri": { "type": "string", "minLength": 1 },
@@ -155,12 +156,17 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["action", "ok", "evidenceUri", "sha256"],
+            "required": ["action", "ok", "evidenceUri", "sha256", "targetId", "route", "buildSha256", "screenshotSha256", "timestamp"],
             "properties": {
               "action": { "type": "string", "minLength": 1 },
               "ok": { "const": true },
               "evidenceUri": { "type": "string", "minLength": 1 },
-              "sha256": { "$ref": "#/$defs/hash" }
+              "sha256": { "$ref": "#/$defs/hash" },
+              "targetId": { "type": "string", "minLength": 1 },
+              "route": { "type": "string", "minLength": 1 },
+              "buildSha256": { "$ref": "#/$defs/hash" },
+              "screenshotSha256": { "$ref": "#/$defs/hash" },
+              "timestamp": { "type": "string", "format": "date-time" }
             }
           }
         },

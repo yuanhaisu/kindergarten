@@ -118,6 +118,19 @@ function rel(file) {
   return path.relative(repoRoot, file).split(path.sep).join('/');
 }
 
+function resolveRepoSource(source) {
+  if (typeof source !== 'string' || !source.trim()) fail('source 必须是非空路径');
+  const full = path.resolve(repoRoot, source);
+  const relative = path.relative(repoRoot, full);
+  if (relative.startsWith('..') || path.isAbsolute(relative)) fail(`source 不得位于 repo 外: ${source}`);
+  if (!fs.existsSync(full)) fail(`source 不存在: ${source}`);
+  const real = fs.realpathSync(full);
+  const realRelative = path.relative(fs.realpathSync(repoRoot), real);
+  if (realRelative.startsWith('..') || path.isAbsolute(realRelative)) fail(`source symlink 逃逸 repo: ${source}`);
+  if (!fs.statSync(real).isFile()) fail(`source 不是普通文件: ${source}`);
+  return real;
+}
+
 function resolveRepoManifest(file) {
   const full = path.resolve(repoRoot, file);
   const relative = path.relative(repoRoot, full);
@@ -235,8 +248,7 @@ function supportFingerprint() {
 function pageFingerprint(route) {
   if (!route) return { sha256: null, depsSha: null };
   const source = `parent/src/${route}.vue`;
-  const absolute = path.join(repoRoot, source);
-  if (!fs.existsSync(absolute)) return { sha256: null, depsSha: null };
+  const absolute = resolveRepoSource(source);
   return {
     sha256: sha256File(absolute),
     depsSha: depsSha({ surface: 'parent', path: source }),
@@ -276,7 +288,7 @@ function pageEvidenceFingerprints(route, { targetId, designSha256, allowUnstampe
 function guardEvidenceFingerprints({ targetId, source, designSha256, allowUnstamped = false }) {
   const build = buildEvidence(repoRoot, 'parent');
   const current = {
-    codeSha256: sha256File(path.join(repoRoot, source)),
+    codeSha256: sha256File(resolveRepoSource(source)),
     depsSha: depsSha({ surface: 'parent', path: source }),
     designSha256,
     supportSha256: supportFingerprint().sha256,
@@ -309,11 +321,11 @@ function checkpointRef() {
 
 function loadAcceptanceEvidence(target, current) {
   if (!evidenceFile) fail('accept 需要 --evidence "<evidence manifest>"');
-  const root = path.resolve(repoRoot, evidenceRoot || process.env.DESIGN_EVIDENCE_ROOT || defaultEvidenceRoot());
+  const root = path.resolve(repoRoot, evidenceRoot || process.env.DESIGN_EVIDENCE_ROOT || defaultEvidenceRoot(repoRoot));
   let checkpoint;
   let manifest;
   try {
-    checkpoint = readJson(checkpointFile);
+    checkpoint = readJson(resolveRepoManifest(rel(checkpointFile)));
     manifest = readJson(resolveRepoManifest(evidenceFile));
   } catch (error) {
     fail(`无法读取 evidence: ${error.message}`, 2);
@@ -321,10 +333,16 @@ function loadAcceptanceEvidence(target, current) {
   const checkpointErrors = validateGateCheckpoint(checkpoint);
   if (checkpointErrors.length) fail(`Gate checkpoint 无效:\n- ${checkpointErrors.join('\n- ')}`);
   const ref = checkpointRef();
-  const headerErrors = validateManifestHeader(manifest, ref, { now: new Date().toISOString() });
+  const headerErrors = validateManifestHeader(manifest, ref, { now: new Date().toISOString(), checkpointDocument: checkpoint });
   if (headerErrors.length) fail(`evidence manifest 无效:\n- ${headerErrors.join('\n- ')}`);
   const matches = (manifest.targets || []).filter((item) => item.targetType === target.targetType && item.targetId === target.targetId);
   if (matches.length !== 1) fail(`evidence manifest 必须恰好包含一个目标 ${target.targetType}:${target.targetId}`);
+  resolveRepoSource(target.source);
+  const targetGenerated = Date.parse(matches[0].generatedAt);
+  const manifestGenerated = Date.parse(manifest.generatedAt);
+  const checkpointVerified = Date.parse(checkpoint.verifiedAt);
+  if (Number.isFinite(targetGenerated) && Number.isFinite(manifestGenerated) && targetGenerated > manifestGenerated) fail('evidence target.generatedAt 晚于 manifest.generatedAt');
+  if (Number.isFinite(targetGenerated) && Number.isFinite(checkpointVerified) && targetGenerated < checkpointVerified) fail('evidence target.generatedAt 早于 checkpoint verifiedAt');
   const errors = validateTargetEvidence(matches[0], {
     expected: target,
     current,
@@ -361,7 +379,7 @@ function validateRouteSource(slug, route, source) {
   if (!route || !source) fail('32-unavailable 必须同时提供 --route 与 --source');
   if (source !== `parent/src/${route}.vue`) fail('32-unavailable source 必须与 route 对应');
   if (!routeExists(route)) fail(`32-unavailable route 不在 parent/src/pages.json: ${route}`);
-  if (!fs.existsSync(path.join(repoRoot, source))) fail(`32-unavailable source 不存在: ${source}`);
+  resolveRepoSource(source);
 }
 
 async function loadInventory() {
@@ -450,6 +468,7 @@ async function buildEntries() {
 
   const bySlug = new Map([...pages, ...hidden].map((page) => [page.slug, page]));
   const states = inventory.states.map((item) => {
+    if (typeof item.file !== 'string' || !item.file.trim()) fail(`B 状态缺少 file 映射: ${item.slug}:${item.state}`);
     const page = bySlug.get(item.slug);
     if (!page) fail(`B 状态缺少页面映射: ${item.slug}`);
     const query = item.slug === '21-tasks' ? `fixture=record&state=${item.state}` : `state=${item.state}`;

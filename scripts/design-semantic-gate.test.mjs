@@ -12,7 +12,7 @@ const policy = {
   surface: 'parent',
   tokenSource: 'shared-design-tokens/tokens.json',
   allowlist: {
-    colors: ['shared.color.identity.dna.pine', 'shared.color.identity.dna.card', 'shared.color.identity.ink'],
+    colors: ['shared.color.identity.dna.pine', 'shared.color.identity.dna.card', 'shared.color.identity.dna.bone', 'shared.color.identity.ink'],
     fontSizes: ['shared.typography.fontSize.base', 'shared.typography.fontSize.lg'],
     radii: ['shared.borderRadius.lg', 'shared.borderRadius.xl'],
     shadows: ['shared.shadow.float'],
@@ -25,6 +25,11 @@ const policy = {
     StatusPill: ['attention'],
     DnaButton: []
   },
+  primaryCta: {
+    components: { DnaButton: ['primary'], AppButton: ['dna-primary'] },
+    backgroundTokens: ['shared.color.identity.dna.pine'],
+    foregroundTokens: ['shared.color.identity.dna.bone'],
+  },
   forbiddenBackgroundImage: ['gradient'],
   tolerance: { rgb: 1, alpha: 0.05, px: 0.5 },
 };
@@ -33,7 +38,7 @@ function element(overrides = {}) {
   return {
     selector: '.synthetic-cta',
     component: 'DnaButton',
-    variant: 'primary',
+    variant: 'secondary',
     computed: {
       color: 'rgb(23, 50, 32)',
       backgroundColor: 'rgb(255, 255, 255)',
@@ -48,6 +53,8 @@ function element(overrides = {}) {
       byProperty: {
         color: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-pine'], tokenPaths: ['shared.color.identity.dna.pine'] },
         backgroundColor: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-card'], tokenPaths: ['shared.color.identity.dna.card'] },
+        fontSize: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--typography-font-size-base'], tokenPaths: ['shared.typography.fontSize.base'] },
+        borderRadius: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--border-radius-lg'], tokenPaths: ['shared.borderRadius.lg'] },
       },
     },
     ...overrides,
@@ -125,6 +132,8 @@ test('approved attention orange is allowed only through its approved token path 
       byProperty: {
         color: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-orange'], tokenPaths: ['shared.color.identity.dna.orange'] },
         backgroundColor: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-card'], tokenPaths: ['shared.color.identity.dna.card'] },
+        fontSize: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--typography-font-size-base'], tokenPaths: ['shared.typography.fontSize.base'] },
+        borderRadius: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--border-radius-lg'], tokenPaths: ['shared.borderRadius.lg'] },
       },
     },
   });
@@ -138,12 +147,12 @@ test('primary CTA cannot use attention orange even with an approved token path',
   const cta = element({
     component: 'DnaButton',
     variant: 'primary',
-    computed: { ...element().computed, backgroundColor: 'rgb(249, 115, 22)' },
+    computed: { ...element().computed, color: 'rgb(236, 230, 215)', backgroundColor: 'rgb(249, 115, 22)' },
     source: {
       origin: 'stylesheet',
       dynamic: false,
       byProperty: {
-        color: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-pine'], tokenPaths: ['shared.color.identity.dna.pine'] },
+        color: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-bone'], tokenPaths: ['shared.color.identity.dna.bone'] },
         backgroundColor: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-orange'], tokenPaths: ['shared.color.identity.dna.orange'] },
       },
     },
@@ -151,6 +160,46 @@ test('primary CTA cannot use attention orange even with an approved token path',
   const result = evaluateResolvedStyles({ elements: [cta], policy, tokens });
   assert.equal(result.ok, false);
   assert.ok(result.findings.some((finding) => /primary CTA|variant/.test(finding.message)));
+});
+
+test('primary CTA background is restricted to approved primary tokens', () => {
+  for (const tokenPath of ['shared.color.identity.dna.terracotta', 'shared.color.semantic.warning']) {
+    const value = tokenPath.includes('terracotta') ? 'rgb(195, 101, 64)' : 'rgb(202, 138, 4)';
+    const cta = element({
+      component: 'DnaButton',
+      variant: 'primary',
+      computed: { ...element().computed, color: 'rgb(236, 230, 215)', backgroundColor: value },
+      source: {
+        origin: 'stylesheet',
+        dynamic: false,
+        byProperty: {
+          color: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-bone'], tokenPaths: ['shared.color.identity.dna.bone'] },
+          backgroundColor: { origin: 'stylesheet', dynamic: false, tokenAliases: [], tokenPaths: [tokenPath] },
+        },
+      },
+    });
+    assert.equal(evaluateResolvedStyles({ elements: [cta], policy, tokens }).ok, false, tokenPath);
+  }
+});
+
+test('primary CTA foreground is fixed to approved bone token', () => {
+  const base = element();
+  const cta = (color, tokenPath, alias) => element({
+    variant: 'primary',
+    computed: { ...base.computed, color, backgroundColor: 'rgb(23, 50, 32)' },
+    source: {
+      ...base.source,
+      byProperty: {
+        ...base.source.byProperty,
+        color: { origin: 'stylesheet', dynamic: false, tokenAliases: [alias], tokenPaths: [tokenPath] },
+        backgroundColor: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-pine'], tokenPaths: ['shared.color.identity.dna.pine'] },
+      },
+    },
+  });
+  assert.equal(evaluateResolvedStyles({ elements: [cta('rgb(236, 230, 215)', 'shared.color.identity.dna.bone', '--color-identity-dna-bone')], policy, tokens }).ok, true);
+  for (const [color, tokenPath, alias] of [['rgb(255, 255, 255)', 'shared.color.identity.dna.card', '--color-identity-dna-card'], ['rgb(236, 230, 215)', 'shared.color.text.onBrand', '--color-text-on-brand']]) {
+    assert.equal(evaluateResolvedStyles({ elements: [cta(color, tokenPath, alias)], policy, tokens }).ok, false, tokenPath);
+  }
 });
 
 test('reference image rejects empty objects and missing hashes', () => {
@@ -200,6 +249,15 @@ test('colour comparison includes alpha tolerance', () => {
   assert.equal(evaluateResolvedStyles({ elements: [alphaMismatch], policy, tokens }).ok, false);
 });
 
+test('radius requires a complete canonical numeric value', () => {
+  for (const borderRadius of ['8px 999px', '8rpx', '8pxfoo', '8']) {
+    const malformed = element({ computed: { ...element().computed, borderRadius } });
+    assert.equal(evaluateResolvedStyles({ elements: [malformed], policy, tokens }).ok, false, borderRadius);
+  }
+  const unitlessFont = element({ computed: { ...element().computed, fontSize: '13' } });
+  assert.equal(evaluateResolvedStyles({ elements: [unitlessFont], policy, tokens }).ok, false);
+});
+
 test('reference image must bind both design and screenshot hashes', () => {
   const reference = { designSha256: 'a'.repeat(64), screenshotSha256: 'b'.repeat(64) };
   assert.deepEqual(validateReferenceImage(reference, { designSha256: 'a'.repeat(64), screenshotSha256: 'b'.repeat(64) }), []);
@@ -210,6 +268,24 @@ test('committed semantic policy and fixture files encode the required positive a
   const committedPolicy = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/design-evidence/semantic-policy.json'), 'utf8'));
   const policyOnly = { ...committedPolicy, referenceImageRequired: false };
   assert.equal(evaluateResolvedStyles({ elements: [element()], policy: policyOnly, tokens }).ok, true);
+  const base = element();
+  const primary = element({
+    variant: 'primary',
+    computed: { ...base.computed, color: 'rgb(236, 230, 215)', backgroundColor: 'rgb(23, 50, 32)' },
+    source: {
+      ...base.source,
+      byProperty: {
+        ...base.source.byProperty,
+        color: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-bone'], tokenPaths: ['shared.color.identity.dna.bone'] },
+        backgroundColor: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-pine'], tokenPaths: ['shared.color.identity.dna.pine'] },
+      },
+    },
+  });
+  assert.equal(evaluateResolvedStyles({ elements: [primary], policy: policyOnly, tokens }).ok, true);
+  const whiteForeground = structuredClone(primary);
+  whiteForeground.computed.color = 'rgb(255, 255, 255)';
+  whiteForeground.source.byProperty.color = { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-card'], tokenPaths: ['shared.color.identity.dna.card'] };
+  assert.equal(evaluateResolvedStyles({ elements: [whiteForeground], policy: policyOnly, tokens }).ok, false);
   const load = (name) => JSON.parse(fs.readFileSync(path.join(repoRoot, 'scripts/fixtures/design-semantic', name), 'utf8')).elements;
   assert.equal(evaluateResolvedStyles({ elements: load('dna-positive.json'), policy: policyOnly, tokens }).ok, true);
   assert.equal(evaluateResolvedStyles({ elements: load('attention-orange-positive.json'), policy: policyOnly, tokens }).ok, true);

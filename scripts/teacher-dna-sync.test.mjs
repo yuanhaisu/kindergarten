@@ -13,6 +13,8 @@ import { createSyntheticManifest, createSyntheticTarget } from './fixtures/desig
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const script = path.join(repoRoot, 'scripts/teacher-dna-sync.mjs');
 const designRel = 'docs/design-previews/2026-11-19-teacher-dna-validation';
+const fixtureNow = new Date().toISOString();
+const fixtureAt = (minutes) => new Date(Date.parse(fixtureNow) + minutes * 60 * 1000).toISOString();
 
 async function createTeacherDnaFixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'teacher-dna-sync-'));
@@ -41,6 +43,10 @@ async function createTeacherDnaFixture() {
     `${designRel}/_shared/teacher-dna.css`,
     `${designRel}/_shared/teacher-dna.js`,
   ]) copyFile(file);
+  const fixtureCheckpointFile = path.join(root, 'docs/design-evidence/gate-checkpoint.json');
+  const fixtureCheckpoint = JSON.parse(fs.readFileSync(fixtureCheckpointFile, 'utf8'));
+  fixtureCheckpoint.verifiedAt = fixtureAt(-60);
+  fs.writeFileSync(fixtureCheckpointFile, `${JSON.stringify(fixtureCheckpoint, null, 2)}\n`);
   fs.cpSync(path.join(repoRoot, 'teacher/src'), path.join(root, 'teacher/src'), { recursive: true });
   fs.cpSync(path.join(repoRoot, 'shared-ui'), path.join(root, 'shared-ui'), { recursive: true });
   fs.cpSync(path.join(repoRoot, `${designRel}/teacher`), path.join(root, `${designRel}/teacher`), { recursive: true });
@@ -49,8 +55,13 @@ async function createTeacherDnaFixture() {
   fs.writeFileSync(path.join(root, 'docs/design-evidence/semantic-policy-teacher.json'), `${JSON.stringify(teacherPolicy, null, 2)}\n`);
   const buildDir = path.join(root, 'teacher/dist/dev/mp-weixin');
   fs.mkdirSync(buildDir, { recursive: true });
-  fs.writeFileSync(path.join(buildDir, 'app.js'), '// synthetic teacher build fixture\n');
-  fs.writeFileSync(path.join(buildDir, 'design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'teacher'), commit: 'synthetic-teacher', tree: 'synthetic-tree', dirty: false, sourceSha256: sourceFingerprint(root, 'teacher'), designSourceSha256: designFingerprint(root, 'teacher'), createdAt: '2026-12-10T00:00:00.000Z', targets: {} }, null, 2)}\n`);
+  const buildStartedAt = fixtureAt(-120);
+  const buildCompletedAt = fixtureAt(-119);
+  const appFile = path.join(buildDir, 'app.js');
+  fs.writeFileSync(appFile, '// synthetic teacher build fixture\n');
+  fs.utimesSync(appFile, new Date(buildStartedAt), new Date(buildCompletedAt));
+  fs.writeFileSync(path.join(buildDir, 'design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'teacher'), commit: 'synthetic-teacher', tree: 'synthetic-tree', dirty: false, sourceSha256: sourceFingerprint(root, 'teacher'), designSourceSha256: designFingerprint(root, 'teacher'), createdAt: buildCompletedAt, targets: {} }, null, 2)}\n`);
+  fs.writeFileSync(path.join(buildDir, 'design-build-session.json'), `${JSON.stringify({ schemaVersion: 1, surface: 'teacher', attestation: 'synthetic-fixture', command: 'synthetic-fixture', startedAt: buildStartedAt, completedAt: buildCompletedAt, commit: 'synthetic-teacher', tree: 'synthetic-tree', dirty: false, sourceSha256: sourceFingerprint(root, 'teacher'), designSha256: designFingerprint(root, 'teacher'), distSha256: buildFingerprint(root, 'teacher') }, null, 2)}\n`);
   const fixtureScript = path.join(root, 'scripts/teacher-dna-sync.mjs');
   return {
     root,
@@ -204,6 +215,10 @@ test('teacher baseline functional-pass does not require a DNA semantic policy', 
     const buildManifest = JSON.parse(fs.readFileSync(buildManifestFile, 'utf8'));
     buildManifest.designSourceSha256 = designFingerprint(fixture.root, 'teacher');
     fs.writeFileSync(buildManifestFile, `${JSON.stringify(buildManifest, null, 2)}\n`);
+    const sessionFile = path.join(fixture.root, 'teacher/dist/dev/mp-weixin/design-build-session.json');
+    const session = JSON.parse(fs.readFileSync(sessionFile, 'utf8'));
+    session.designSha256 = designFingerprint(fixture.root, 'teacher');
+    fs.writeFileSync(sessionFile, `${JSON.stringify(session, null, 2)}\n`);
     const evidence = await createTeacherEvidence(fixture, '03-notice-create', 'baseline');
     const accepted = fixture.run('accept', '03-notice-create', '--functional', '--evidence', evidence.manifestFile, '--evidence-root', path.join(fixture.root, 'evidence'), '--reason', 'synthetic functional acceptance without DNA policy');
     assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);

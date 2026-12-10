@@ -17,7 +17,9 @@
         "dynamic": false,
         "byProperty": {
           "color": { "origin": "stylesheet", "dynamic": false, "tokenAliases": ["--color-identity-dna-orange"], "tokenPaths": ["shared.color.identity.dna.orange"] },
-          "backgroundColor": { "origin": "stylesheet", "dynamic": false, "tokenAliases": ["--color-identity-dna-card"], "tokenPaths": ["shared.color.identity.dna.card"] }
+          "backgroundColor": { "origin": "stylesheet", "dynamic": false, "tokenAliases": ["--color-identity-dna-card"], "tokenPaths": ["shared.color.identity.dna.card"] },
+          "fontSize": { "origin": "stylesheet", "dynamic": false, "tokenAliases": ["--typography-font-size-base"], "tokenPaths": ["shared.typography.fontSize.base"] },
+          "borderRadius": { "origin": "stylesheet", "dynamic": false, "tokenAliases": ["--border-radius-lg"], "tokenPaths": ["shared.borderRadius.lg"] }
         }
       }
     }

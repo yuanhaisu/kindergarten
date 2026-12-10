@@ -8,7 +8,6 @@
  * every referenced artifact still matches the current repository/build.
  */
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
@@ -51,7 +50,12 @@ export function sha256EvidenceFile(file) {
 }
 
 function syntheticFixture(repoRoot) {
-  return fs.existsSync(path.join(repoRoot, '.design-synthetic-fixture'));
+  const marker = path.join(repoRoot, '.design-synthetic-fixture');
+  try {
+    return fs.statSync(marker).isFile();
+  } catch {
+    return false;
+  }
 }
 
 function walkFiles(dir) {
@@ -113,7 +117,7 @@ function buildRoot(repoRoot, surface) {
 export function buildFingerprint(repoRoot, surface) {
   const root = buildRoot(repoRoot, surface);
   if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) throw new Error(`构建产物目录缺失: ${surface}/dist/dev/mp-weixin`);
-  const files = walkFiles(root).filter((file) => path.basename(file) !== 'design-build.json');
+  const files = walkFiles(root).filter((file) => !['design-build.json', 'design-build-session.json'].includes(path.basename(file)));
   if (files.length === 0) throw new Error(`构建产物目录为空: ${surface}/dist/dev/mp-weixin`);
   return hashFiles(root, files);
 }
@@ -143,7 +147,7 @@ export function sourceFingerprint(repoRoot, surface) {
   const files = [
     ...walkFiles(srcRoot),
     ...walkFiles(sharedRoot),
-    ...fs.readdirSync(path.join(repoRoot, surface)).filter((name) => /^(package(?:-lock)?\.json|vite\.config\.|tsconfig\.json|uni\.config\.)/.test(name)).map((name) => path.join(repoRoot, surface, name)),
+    ...fs.readdirSync(path.join(repoRoot, surface)).filter((name) => /^(package(?:-lock)?\.json|vite\.config\.|tsconfig\.json|uni\.config\.|\.env(?:\.|$))/.test(name)).map((name) => path.join(repoRoot, surface, name)),
     path.join(repoRoot, 'shared-design-tokens/tokens.json'),
     path.join(repoRoot, 'shared-design-tokens/build/css/themes.css'),
     path.join(repoRoot, `shared-design-tokens/build/css/tokens-${surface}.css`),
@@ -164,10 +168,77 @@ export function designFingerprint(repoRoot, surface) {
   const policyFiles = surface === 'parent'
     ? [path.join(repoRoot, 'docs/design-evidence/semantic-policy.json'), path.join(repoRoot, 'docs/design-evidence/guard-policy.json')]
     : [path.join(repoRoot, 'docs/design-evidence/semantic-policy-teacher.json')];
-  return hashFiles(repoRoot, [...walkFiles(pageRoot), ...shared.map((file) => path.join(root, file)), ...policyFiles.filter((file) => fs.existsSync(file))]);
+  const requiredPolicyFiles = surface === 'parent' ? policyFiles : policyFiles.filter((file) => fs.existsSync(file));
+  return hashFiles(repoRoot, [...walkFiles(pageRoot), ...shared.map((file) => path.join(root, file)), ...requiredPolicyFiles]);
+}
+
+function buildBaselineFiles(repoRoot, surface) {
+  const designRoot = path.join(repoRoot, surface === 'parent' ? 'docs/design-previews/2026-11-13-parent-dna-opendesign' : 'docs/design-previews/2026-11-19-teacher-dna-validation');
+  const pageRoot = path.join(designRoot, surface === 'parent' ? 'parent-chosen' : 'teacher');
+  const policyFiles = surface === 'parent'
+    ? [path.join(repoRoot, 'docs/design-evidence/semantic-policy.json'), path.join(repoRoot, 'docs/design-evidence/guard-policy.json')]
+    : [path.join(repoRoot, 'docs/design-evidence/semantic-policy-teacher.json')];
+  return [
+    path.join(repoRoot, surface, 'src'),
+    path.join(repoRoot, surface, 'package.json'),
+    path.join(repoRoot, surface, 'package-lock.json'),
+    ...fs.readdirSync(path.join(repoRoot, surface)).filter((name) => /^(vite\.config\.|tsconfig\.json|uni\.config\.|\.env(?:\.|$))/.test(name)).map((name) => path.join(repoRoot, surface, name)),
+    pageRoot,
+    ...policyFiles,
+  ].filter((file) => fs.existsSync(file));
+}
+
+export function validateBuildStart(repoRoot, surface, startedAt, completedAt) {
+  const started = parseTime(startedAt);
+  const completed = parseTime(completedAt);
+  if (started === null || completed === null || completed < started || completed > Date.now() + 5 * 60 * 1000) throw new Error(`build session 时间无效: ${surface}`);
+  const root = buildRoot(repoRoot, surface);
+  const files = walkFiles(root).filter((file) => !['design-build.json', 'design-build-session.json'].includes(path.basename(file)));
+  if (files.length === 0) throw new Error(`构建产物目录为空: ${surface}`);
+  for (const file of files) {
+    const mtime = fs.statSync(file).mtimeMs;
+    if (mtime < started - 2000 || mtime > completed + 5 * 60 * 1000) throw new Error(`build session dist 文件早于 build start 或时间非法，旧产物不得复用: ${surface}`);
+  }
+  const git = gitState(repoRoot);
+  if (git) {
+    const baseline = latestGitTimestamp(repoRoot, buildBaselineFiles(repoRoot, surface));
+    if (baseline && started < Date.parse(baseline)) throw new Error(`build session start 早于当前 source/design/policy，旧产物不得复用: ${surface}`);
+  }
+}
+
+export function validateBuildSession(repoRoot, surface) {
+  const file = path.join(buildRoot(repoRoot, surface), 'design-build-session.json');
+  if (!fs.existsSync(file)) throw new Error(`旧 dist 缺少 build session，必须重建后再 stamp: ${surface}`);
+  const session = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (session.schemaVersion !== 1 || session.surface !== surface) throw new Error(`build session schema/surface 不匹配: ${surface}`);
+  if (session.attestation === 'synthetic-fixture') {
+    if (!syntheticFixture(repoRoot)) throw new Error(`synthetic build session 不得进入生产 evidence: ${surface}`);
+  } else if (session.attestation === 'build-command') {
+    if (session.command !== 'npm run build:mp-weixin') throw new Error(`build session 构建命令无效: ${surface}`);
+    for (const field of ['preSourceSha256', 'postSourceSha256', 'preDesignSha256', 'postDesignSha256']) {
+      if (!isHash(session[field])) throw new Error(`build session ${field} 无效: ${surface}`);
+    }
+    for (const field of ['preCommit', 'commit', 'preTree', 'tree']) {
+      if (typeof session[field] !== 'string' || !session[field].trim()) throw new Error(`build session ${field} 无效: ${surface}`);
+    }
+    if (typeof session.preDirty !== 'boolean' || typeof session.dirty !== 'boolean') throw new Error(`build session dirty 无效: ${surface}`);
+    for (const [pre, post] of [['preSourceSha256', 'postSourceSha256'], ['preDesignSha256', 'postDesignSha256'], ['preCommit', 'commit'], ['preTree', 'tree'], ['preDirty', 'dirty']]) {
+      if (session[pre] === undefined || session[pre] !== session[post]) throw new Error(`build session 构建前后 ${pre}/${post} 不一致: ${surface}`);
+    }
+  } else {
+    throw new Error(`build session 缺少受信构建 attestation: ${surface}`);
+  }
+  if (session.sourceSha256 !== sourceFingerprint(repoRoot, surface)) throw new Error(`build session source 指纹与当前内容不匹配: ${surface}`);
+  if (session.designSha256 !== designFingerprint(repoRoot, surface)) throw new Error(`build session design 指纹与当前内容不匹配: ${surface}`);
+  if (!isHash(session.distSha256) || session.distSha256 !== buildFingerprint(repoRoot, surface)) throw new Error(`build session dist 指纹与当前产物不匹配: ${surface}`);
+  validateBuildStart(repoRoot, surface, session.startedAt, session.completedAt);
+  const git = gitState(repoRoot);
+  if (git && (session.commit !== git.commit || session.tree !== git.tree || session.dirty !== git.dirty)) throw new Error(`build session 与当前 HEAD/tree/dirty 不匹配: ${surface}`);
+  return session;
 }
 
 export function buildEvidence(repoRoot, surface) {
+  const session = validateBuildSession(repoRoot, surface);
   const root = buildRoot(repoRoot, surface);
   const sha256 = buildFingerprint(repoRoot, surface);
   const manifestFile = path.join(root, 'design-build.json');
@@ -182,6 +253,7 @@ export function buildEvidence(repoRoot, surface) {
   if (!isObject(manifest.targets)) throw new Error(`构建证据 manifest targets 无效: ${surface}`);
   const buildCreated = parseTime(manifest.createdAt);
   if (buildCreated === null) throw new Error(`构建证据 manifest createdAt 无效: ${surface}`);
+  if (manifest.createdAt !== session.completedAt) throw new Error(`构建证据 manifest 与 build session 时间不匹配: ${surface}`);
   const currentGit = gitState(repoRoot);
   if (currentGit && (manifest.commit !== currentGit.commit || manifest.tree !== currentGit.tree || manifest.dirty !== currentGit.dirty)) {
     throw new Error(`构建证据与当前 HEAD/tree/dirty 状态不匹配: ${surface}`);
@@ -192,17 +264,17 @@ export function buildEvidence(repoRoot, surface) {
 }
 
 export function ensureBuildManifest(repoRoot, surface) {
+  const session = validateBuildSession(repoRoot, surface);
   const file = path.join(buildRoot(repoRoot, surface), 'design-build.json');
   if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
-  const git = gitState(repoRoot);
   const manifest = {
     sha256: buildFingerprint(repoRoot, surface),
-    commit: git?.commit || 'synthetic-fixture',
-    tree: git?.tree || 'synthetic-tree',
-    dirty: git?.dirty ?? false,
-    sourceSha256: sourceFingerprint(repoRoot, surface),
-    designSourceSha256: designFingerprint(repoRoot, surface),
-    createdAt: new Date().toISOString(),
+    commit: session.commit,
+    tree: session.tree,
+    dirty: session.dirty,
+    sourceSha256: session.sourceSha256,
+    designSourceSha256: session.designSha256,
+    createdAt: session.completedAt,
     targets: {},
   };
   fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
@@ -272,8 +344,8 @@ export function directoryFingerprint(repoRoot, dir) {
   return hashFiles(repoRoot, files);
 }
 
-export function defaultEvidenceRoot() {
-  return path.join(os.tmpdir(), 'nurture-planet-design-evidence');
+export function defaultEvidenceRoot(repoRoot = evidenceRepoRoot) {
+  return path.join(repoRoot, 'node_modules/.cache/design-evidence');
 }
 
 function isHash(value) {
@@ -367,6 +439,10 @@ export function validateTargetEvidence(target, context = {}) {
     }
   }
 
+  const stateName = target.targetType === 'state' ? target.targetId.split(':').slice(1).join(':') : null;
+  const stateShot = stateName && Array.isArray(target.screenshots) ? target.screenshots.find((shot) => shot.state === stateName) : null;
+  if (stateName && !stateShot) errors.push(`state ${stateName} 缺少对应状态截图`);
+
   if (!isObject(target.reviewer)) {
     errors.push('reviewer 必须是对象');
   } else {
@@ -391,44 +467,98 @@ export function validateTargetEvidence(target, context = {}) {
     requireString(target.mcpVision.model, 'mcpVision.model', errors);
     timeErrors(target.mcpVision.generatedAt, 'mcpVision.generatedAt', errors);
     requireHash(target.mcpVision.screenshotSha256, 'mcpVision.screenshotSha256', errors);
-    if (Array.isArray(target.screenshots) && !target.screenshots.some((shot) => shot.sha256 === target.mcpVision.screenshotSha256)) {
-      errors.push('mcpVision 未绑定任一截图 hash');
+    if (stateShot ? target.mcpVision.screenshotSha256 !== stateShot.sha256 : !(Array.isArray(target.screenshots) && target.screenshots.some((shot) => shot.sha256 === target.mcpVision.screenshotSha256))) {
+      errors.push('mcpVision 未绑定对应状态截图 hash');
     }
+  }
+
+  if (target.targetId === '32-unavailable' && Array.isArray(target.screenshots)) {
+    const states = target.screenshots.map((shot) => shot.state);
+    const uris = target.screenshots.map((shot) => shot.uri);
+    const hashes = target.screenshots.map((shot) => shot.sha256);
+    if (states.length !== 2 || new Set(states).size !== 2 || !states.includes('default') || !states.includes('return-home')) errors.push('32-unavailable 截图必须恰好覆盖 default 与 return-home');
+    if (new Set(uris).size !== uris.length) errors.push('32-unavailable 截图 URI 不得跨状态复用');
+    if (new Set(hashes).size !== hashes.length) errors.push('32-unavailable 截图 hash 不得跨状态复用');
   }
 
   if (target.reviews !== undefined) {
     if (!Array.isArray(target.reviews) || target.reviews.length === 0) errors.push('reviews 必须是非空数组');
-    else for (const [index, review] of target.reviews.entries()) {
-      const label = `reviews[${index}]`;
-      if (!isObject(review)) {
-        errors.push(`${label} 必须是对象`);
-        continue;
-      }
-      requireString(review.state, `${label}.state`, errors);
-      requireHash(review.screenshotSha256, `${label}.screenshotSha256`, errors);
-      if (Array.isArray(target.screenshots) && !target.screenshots.some((shot) => shot.state === review.state && shot.sha256 === review.screenshotSha256)) errors.push(`${label} 未绑定对应状态截图`);
-      if (!isObject(review.reviewer) || review.reviewer.verdict !== 'PASS') errors.push(`${label}.reviewer 必须为 PASS`);
-      else {
-        requireHash(review.reviewer.sha256, `${label}.reviewer.sha256`, errors);
-        timeErrors(review.reviewer.reviewedAt, `${label}.reviewer.reviewedAt`, errors);
-      }
-      if (!isObject(review.mcpVision) || review.mcpVision.verdict !== 'PASS') errors.push(`${label}.mcpVision 必须为 PASS`);
-      else {
-        requireHash(review.mcpVision.sha256, `${label}.mcpVision.sha256`, errors);
-        timeErrors(review.mcpVision.generatedAt, `${label}.mcpVision.generatedAt`, errors);
-        if (review.mcpVision.screenshotSha256 !== review.screenshotSha256) errors.push(`${label}.mcpVision 截图 hash 不匹配`);
-      }
+    else {
+      const uniquePaths = ['state', 'screenshotSha256', 'reviewer.uri', 'reviewer.sha256', 'mcpVision.uri', 'mcpVision.sha256', 'semanticGate.uri', 'semanticGate.sha256', 'semanticGate.referenceImage.uri', 'semanticGate.referenceImage.sha256'];
+      const seen = Object.fromEntries(uniquePaths.map((key) => [key, new Set()]));
+      const valueAt = (value, key) => key.split('.').reduce((current, segment) => current?.[segment], value);
       if (target.targetId === '32-unavailable') {
-        if (!isObject(review.semanticGate) || review.semanticGate.verdict !== 'PASS') errors.push(`${label}.semanticGate 必须为 PASS`);
+        const reviewStates = target.reviews.map((review) => review?.state);
+        if (reviewStates.length !== 2 || new Set(reviewStates).size !== 2 || !reviewStates.includes('default') || !reviewStates.includes('return-home')) errors.push('32-unavailable reviews 必须恰好覆盖 default 与 return-home');
+      }
+      for (const [index, review] of target.reviews.entries()) {
+        const label = `reviews[${index}]`;
+        if (!isObject(review)) {
+          errors.push(`${label} 必须是对象`);
+          continue;
+        }
+        if (target.targetId === '32-unavailable') {
+          for (const key of uniquePaths) {
+            const value = valueAt(review, key);
+            if (value === undefined || value === null) continue;
+            const normalized = String(value);
+            if (seen[key].has(normalized)) errors.push(`32-unavailable reviews ${key} 不得跨状态复用`);
+            seen[key].add(normalized);
+          }
+        }
+        requireString(review.state, `${label}.state`, errors);
+        requireHash(review.screenshotSha256, `${label}.screenshotSha256`, errors);
+        if (Array.isArray(target.screenshots) && !target.screenshots.some((shot) => shot.state === review.state && shot.sha256 === review.screenshotSha256)) errors.push(`${label} 未绑定对应状态截图`);
+        if (!isObject(review.reviewer) || review.reviewer.verdict !== 'PASS') errors.push(`${label}.reviewer 必须为 PASS`);
         else {
-          requireHash(review.semanticGate.sha256, `${label}.semanticGate.sha256`, errors);
-          timeErrors(review.semanticGate.measuredAt, `${label}.semanticGate.measuredAt`, errors);
-          if (!Array.isArray(review.semanticGate.elements) || review.semanticGate.elements.length === 0) errors.push(`${label}.semanticGate.elements 不得为空`);
-          if (review.semanticGate.referenceImage?.screenshotSha256 !== review.screenshotSha256) errors.push(`${label}.semanticGate 未绑定该状态截图`);
+          requireString(review.reviewer.uri, `${label}.reviewer.uri`, errors);
+          requireHash(review.reviewer.sha256, `${label}.reviewer.sha256`, errors);
+          timeErrors(review.reviewer.reviewedAt, `${label}.reviewer.reviewedAt`, errors);
+          if (review.reviewer.state !== review.state) errors.push(`${label}.reviewer state 不匹配`);
+          if (review.reviewer.screenshotSha256 !== review.screenshotSha256) errors.push(`${label}.reviewer 未绑定对应截图`);
+          if (review.reviewer.consoleErrors !== 0) errors.push(`${label}.reviewer consoleErrors 必须为 0`);
+          if (review.reviewer.overflow !== false) errors.push(`${label}.reviewer overflow 必须为 false`);
+          if (!Array.isArray(review.reviewer.findings)) errors.push(`${label}.reviewer findings 必须是数组`);
+          else if (review.reviewer.findings.some((finding) => ['P0', 'P1'].includes(String(finding?.severity || '').toUpperCase()))) errors.push(`${label}.reviewer PASS 不得携带 P0/P1 finding`);
+        }
+        if (!isObject(review.mcpVision) || review.mcpVision.verdict !== 'PASS') errors.push(`${label}.mcpVision 必须为 PASS`);
+        else {
+          requireString(review.mcpVision.uri, `${label}.mcpVision.uri`, errors);
+          requireHash(review.mcpVision.sha256, `${label}.mcpVision.sha256`, errors);
+          requireString(review.mcpVision.model, `${label}.mcpVision.model`, errors);
+          timeErrors(review.mcpVision.generatedAt, `${label}.mcpVision.generatedAt`, errors);
+          if (review.mcpVision.screenshotSha256 !== review.screenshotSha256) errors.push(`${label}.mcpVision 截图 hash 不匹配`);
+        }
+        if (target.targetId === '32-unavailable') {
+          if (!isObject(review.semanticGate) || review.semanticGate.verdict !== 'PASS') errors.push(`${label}.semanticGate 必须为 PASS`);
+          else {
+            requireHash(review.semanticGate.policySha256, `${label}.semanticGate.policySha256`, errors);
+            requireString(review.semanticGate.uri, `${label}.semanticGate.uri`, errors);
+            requireHash(review.semanticGate.sha256, `${label}.semanticGate.sha256`, errors);
+            timeErrors(review.semanticGate.measuredAt, `${label}.semanticGate.measuredAt`, errors);
+            if (!Array.isArray(review.semanticGate.elements) || review.semanticGate.elements.length === 0) errors.push(`${label}.semanticGate.elements 不得为空`);
+            const reference = review.semanticGate.referenceImage;
+            if (!isObject(reference)) errors.push(`${label}.semanticGate.referenceImage 必须是对象`);
+            else {
+              requireString(reference.designRef, `${label}.semanticGate.referenceImage.designRef`, errors);
+              requireHash(reference.designSha256, `${label}.semanticGate.referenceImage.designSha256`, errors);
+              requireHash(reference.screenshotSha256, `${label}.semanticGate.referenceImage.screenshotSha256`, errors);
+              requireString(reference.uri, `${label}.semanticGate.referenceImage.uri`, errors);
+              requireHash(reference.sha256, `${label}.semanticGate.referenceImage.sha256`, errors);
+              if (reference.width !== 390 || reference.height !== 844) errors.push(`${label}.semanticGate.referenceImage 尺寸必须为 390×844`);
+              if (reference.screenshotSha256 !== review.screenshotSha256) errors.push(`${label}.semanticGate 未绑定该状态截图`);
+              if (reference.sha256 === review.screenshotSha256) errors.push(`${label}.semanticGate referenceImage 不得复制截图 hash`);
+              if (reference.designSha256 !== target.designSha256) errors.push(`${label}.semanticGate 未绑定目标 design 指纹`);
+              if (reference.designRef !== target.designRef) errors.push(`${label}.semanticGate 未绑定目标 designRef`);
+              if ((target.screenshots || []).some((shot) => shot.uri === reference.uri)) errors.push(`${label}.semanticGate referenceImage 必须与截图不同源`);
+            }
+          }
         }
       }
     }
   }
+
+  if (target.targetId === '32-unavailable' && !Array.isArray(target.reviews)) errors.push('32-unavailable 必须提供逐状态 reviews');
 
   if (!target.semanticGate) {
     if (!(target.surface === 'teacher' && target.tier === 'baseline')) errors.push('缺少 semanticGate');
@@ -441,13 +571,19 @@ export function validateTargetEvidence(target, context = {}) {
     if (!Array.isArray(target.semanticGate.elements) || target.semanticGate.elements.length === 0) errors.push('semanticGate.elements 至少需要一项');
     if (!isObject(target.semanticGate.referenceImage)) errors.push('semanticGate.referenceImage 必须是对象');
     else {
+      requireString(target.semanticGate.referenceImage.designSha256, 'semanticGate.referenceImage.designSha256', errors);
+      requireString(target.semanticGate.referenceImage.designRef, 'semanticGate.referenceImage.designRef', errors);
+      if (target.semanticGate.referenceImage.designRef !== target.designRef) errors.push('semanticGate reference designRef 与 target 不匹配');
       requireHash(target.semanticGate.referenceImage.designSha256, 'semanticGate.referenceImage.designSha256', errors);
       requireHash(target.semanticGate.referenceImage.screenshotSha256, 'semanticGate.referenceImage.screenshotSha256', errors);
       requireString(target.semanticGate.referenceImage.uri, 'semanticGate.referenceImage.uri', errors);
       requireHash(target.semanticGate.referenceImage.sha256, 'semanticGate.referenceImage.sha256', errors);
       if (target.semanticGate.referenceImage.width !== 390 || target.semanticGate.referenceImage.height !== 844) errors.push('semanticGate.referenceImage 尺寸必须为 390×844');
       if (target.semanticGate.referenceImage.designSha256 !== target.designSha256) errors.push('semanticGate reference designSha256 与 target 不匹配');
-      if (Array.isArray(target.screenshots) && !target.screenshots.some((shot) => shot.sha256 === target.semanticGate.referenceImage.screenshotSha256)) errors.push('semanticGate reference screenshotSha256 与 target 截图不匹配');
+      if (stateShot ? target.semanticGate.referenceImage.screenshotSha256 !== stateShot.sha256 : !(Array.isArray(target.screenshots) && target.screenshots.some((shot) => shot.sha256 === target.semanticGate.referenceImage.screenshotSha256))) errors.push('semanticGate reference screenshotSha256 与对应状态截图不匹配');
+      const referenceShot = stateShot || (Array.isArray(target.screenshots) ? target.screenshots : []).find((shot) => shot.sha256 === target.semanticGate.referenceImage.screenshotSha256);
+      if (referenceShot && target.semanticGate.referenceImage.sha256 === referenceShot.sha256) errors.push('semanticGate referenceImage 不得复制截图 hash');
+      if (Array.isArray(target.screenshots) && target.screenshots.some((shot) => shot.uri === target.semanticGate.referenceImage.uri)) errors.push('semanticGate referenceImage 必须与截图不同源');
     }
   }
 
@@ -462,6 +598,11 @@ export function validateTargetEvidence(target, context = {}) {
       requireString(interaction.action, `interactions[${index}].action`, errors);
       requireString(interaction.evidenceUri, `interactions[${index}].evidenceUri`, errors);
       requireHash(interaction.sha256, `interactions[${index}].sha256`, errors);
+      if (interaction.targetId !== target.targetId) errors.push(`interactions[${index}] targetId 不匹配`);
+      if (interaction.route !== target.route) errors.push(`interactions[${index}] route 不匹配`);
+      if (interaction.buildSha256 !== target.build?.sha256) errors.push(`interactions[${index}] build hash 不匹配`);
+      if (!(Array.isArray(target.screenshots) && target.screenshots.some((shot) => shot.sha256 === interaction.screenshotSha256))) errors.push(`interactions[${index}] 未绑定截图`);
+      timeErrors(interaction.timestamp, `interactions[${index}].timestamp`, errors);
       if (interaction.ok !== true) errors.push(`interactions[${index}] 必须 ok=true`);
     }
   }
@@ -479,6 +620,7 @@ export function validateTargetEvidence(target, context = {}) {
       ['mcpVision.generatedAt', target.mcpVision?.generatedAt],
       ['semanticGate.measuredAt', target.semanticGate?.measuredAt],
       ...(Array.isArray(target.reviews) ? target.reviews : []).flatMap((review, index) => [[`reviews[${index}].reviewer.reviewedAt`, review.reviewer?.reviewedAt], [`reviews[${index}].mcpVision.generatedAt`, review.mcpVision?.generatedAt], [`reviews[${index}].semanticGate.measuredAt`, review.semanticGate?.measuredAt]]),
+      ...(Array.isArray(target.interactions) ? target.interactions : []).map((interaction, index) => [`interactions[${index}].timestamp`, interaction.timestamp]),
     ];
     for (const [label, value] of componentTimes) {
       const time = parseTime(value);
@@ -510,6 +652,14 @@ export function validateTargetEvidence(target, context = {}) {
         if (captured !== null && measured !== null && measured < captured) errors.push(`${label} 早于其绑定截图`);
         if (generated !== null && measured !== null && measured > generated) errors.push(`${label} 晚于 evidence`);
       }
+    }
+    for (const [index, interaction] of (Array.isArray(target.interactions) ? target.interactions : []).entries()) {
+      const timestamp = parseTime(interaction.timestamp);
+      const shot = (Array.isArray(target.screenshots) ? target.screenshots : []).find((item) => item.sha256 === interaction.screenshotSha256);
+      const captured = parseTime(shot?.capturedAt);
+      if (generated !== null && timestamp !== null && timestamp > generated) errors.push(`interactions[${index}] 晚于 evidence`);
+      if (captured !== null && timestamp !== null && timestamp < captured) errors.push(`interactions[${index}] 早于其绑定截图`);
+      if (buildCreated !== null && timestamp !== null && timestamp < buildCreated) errors.push(`interactions[${index}] 早于 build`);
     }
   }
 
@@ -545,6 +695,7 @@ export function validateTargetEvidence(target, context = {}) {
         ['semanticGate.measuredAt', target.semanticGate?.measuredAt],
         ['generatedAt', target.generatedAt],
         ...(Array.isArray(target.reviews) ? target.reviews : []).flatMap((review, index) => [[`reviews[${index}].reviewer.reviewedAt`, review.reviewer?.reviewedAt], [`reviews[${index}].mcpVision.generatedAt`, review.mcpVision?.generatedAt], [`reviews[${index}].semanticGate.measuredAt`, review.semanticGate?.measuredAt]]),
+        ...(Array.isArray(target.interactions) ? target.interactions : []).map((interaction, index) => [`interactions[${index}].timestamp`, interaction.timestamp]),
       ];
       for (const [label, value] of checks) {
         const time = parseTime(value);
@@ -566,6 +717,8 @@ export function validateManifestHeader(manifest, checkpoint, context = {}) {
     if (generated > now + 5 * 60 * 1000) errors.push('manifest.generatedAt 不得晚于当前时间');
     if (generated < now - maxAgeDays * 24 * 60 * 60 * 1000) errors.push('manifest.generatedAt 已陈旧过期');
   }
+  const checkpointVerified = parseTime(context.checkpointDocument?.verifiedAt);
+  if (generated !== null && checkpointVerified !== null && generated < checkpointVerified) errors.push('manifest.generatedAt 不得早于 checkpoint verifiedAt');
   if (!isObject(manifest.checkpoint)) errors.push('manifest.checkpoint 必须是对象');
   else {
     requireString(manifest.checkpoint.uri, 'manifest.checkpoint.uri', errors);
@@ -583,10 +736,15 @@ export function validateEvidenceManifest(manifest, context = {}) {
   if (!Array.isArray(manifest.targets) || manifest.targets.length === 0) errors.push('manifest.targets 至少需要一项');
   else {
     const seen = new Set();
+    const manifestGenerated = parseTime(manifest.generatedAt);
+    const checkpointVerified = parseTime(context.checkpointDocument?.verifiedAt);
     for (const [index, target] of manifest.targets.entries()) {
       const key = `${target?.targetType || '?'}:${target?.targetId || '?'}`;
       if (seen.has(key)) errors.push(`重复 evidence target: ${key}`);
       seen.add(key);
+      const targetGenerated = parseTime(target?.generatedAt);
+      if (manifestGenerated !== null && targetGenerated !== null && targetGenerated > manifestGenerated) errors.push(`targets[${index}].generatedAt 晚于 manifest.generatedAt`);
+      if (checkpointVerified !== null && targetGenerated !== null && targetGenerated < checkpointVerified) errors.push(`targets[${index}].generatedAt 早于 checkpoint verifiedAt`);
       errors.push(...validateTargetEvidence(target, context).map((error) => `targets[${index}] ${error}`));
     }
   }
@@ -702,8 +860,20 @@ function verifyReferenceImage(target, evidenceRoot, errors) {
     errors.push('semanticGate.referenceImage 未绑定 target 截图');
     return;
   }
+  if (reference.sha256 === shot.sha256) {
+    errors.push('semanticGate.referenceImage 不得复制截图 hash');
+    return;
+  }
   try {
     const shotFile = evidencePath(evidenceRoot, shot.uri);
+    const referenceStat = fs.statSync(file);
+    const shotStat = fs.statSync(shotFile);
+    const samePath = fs.realpathSync(file) === fs.realpathSync(shotFile);
+    const sameInode = Boolean(referenceStat.ino && shotStat.ino && referenceStat.dev === shotStat.dev && referenceStat.ino === shotStat.ino);
+    if (samePath || sameInode) {
+      errors.push('reference image 与截图是同一文件，必须来自独立来源');
+      return;
+    }
     const actual = decodePng(file);
     const expected = decodePng(shotFile);
     if (actual.width !== expected.width || actual.height !== expected.height) {
@@ -713,8 +883,11 @@ function verifyReferenceImage(target, evidenceRoot, errors) {
     let mismatch = 0;
     const pixels = actual.width * actual.height;
     for (let index = 0; index < pixels; index += 1) {
-      const base = index * actual.channels;
-      if (Math.abs(actual.data[base] - expected.data[base]) > 2 || Math.abs(actual.data[base + 1] - expected.data[base + 1]) > 2 || Math.abs(actual.data[base + 2] - expected.data[base + 2]) > 2) mismatch += 1;
+      const actualBase = index * actual.channels;
+      const expectedBase = index * expected.channels;
+      const actualAlpha = actual.channels === 4 ? actual.data[actualBase + 3] : 255;
+      const expectedAlpha = expected.channels === 4 ? expected.data[expectedBase + 3] : 255;
+      if (Math.abs(actual.data[actualBase] - expected.data[expectedBase]) > 2 || Math.abs(actual.data[actualBase + 1] - expected.data[expectedBase + 1]) > 2 || Math.abs(actual.data[actualBase + 2] - expected.data[expectedBase + 2]) > 2 || Math.abs(actualAlpha - expectedAlpha) > 5) mismatch += 1;
     }
     if (mismatch / pixels > 0.01) errors.push('reference image 像素超容差');
   } catch (error) {
@@ -739,6 +912,7 @@ function verifyJsonVerdict(file, label, expected, errors) {
   if (!file) return;
   try {
     const value = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (value.synthetic === true && !syntheticFixture(evidenceRepoRoot)) errors.push(`${label} synthetic 证据不得进入生产 accept/final`);
     const kind = label.split('.').pop();
     if (value.verdict !== 'PASS') errors.push(`${label} 文件内 verdict 必须为 PASS`);
     if (kind === 'reviewer') {
@@ -750,11 +924,14 @@ function verifyJsonVerdict(file, label, expected, errors) {
       if (value.consoleErrors !== 0) errors.push('reviewer 文件 consoleErrors 必须为 0');
       if (value.overflow !== false) errors.push('reviewer 文件 overflow 必须为 false');
       if (value.reviewedAt !== expected?.reviewedAt) errors.push('reviewer 文件 reviewedAt 与 manifest 不匹配');
+      if (value.state !== expected?.state) errors.push('reviewer 文件 state 与 manifest 不匹配');
+      if (value.screenshotSha256 !== expected?.screenshotSha256) errors.push('reviewer 文件 screenshotSha256 与 manifest 不匹配');
     }
     if (kind === 'mcpVision') {
       if (value.screenshotSha256 !== expected?.screenshotSha256) errors.push('mcpVision 文件 screenshotSha256 与 manifest/截图不匹配');
       if (value.generatedAt !== expected?.generatedAt) errors.push('mcpVision 文件 generatedAt 与 manifest 不匹配');
       if (value.model !== expected?.model) errors.push('mcpVision 文件 model 与 manifest 不匹配');
+      if (value.state !== expected?.state) errors.push('mcpVision 文件 state 与 manifest 不匹配');
     }
     if (kind === 'semanticGate') {
       if (value.ok !== true) errors.push('semanticGate 文件真实结论 ok 必须为 true');
@@ -816,8 +993,12 @@ export function verifyEvidenceFiles(target, evidenceRoot) {
     if (file) {
       try {
         const value = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (value.synthetic === true && !syntheticFixture(evidenceRepoRoot)) errors.push(`interactions[${index}] synthetic 证据不得进入生产 accept/final`);
         if (value.ok !== true) errors.push(`interactions[${index}] raw ok 必须为 true`);
         if (value.action !== interaction.action) errors.push(`interactions[${index}] raw action 与 manifest 不一致`);
+        for (const field of ['targetId', 'route', 'buildSha256', 'screenshotSha256', 'timestamp']) {
+          if (value[field] !== interaction[field]) errors.push(`interactions[${index}] raw ${field} 与 manifest 不一致`);
+        }
       } catch (error) {
         errors.push(`interactions[${index}] raw 不是有效 JSON: ${error.message}`);
       }
@@ -888,13 +1069,16 @@ export function validateGuardContract(contract, root = evidenceRepoRoot) {
   const { contractSha256, ...payload } = contract || {};
   if (!/^[a-f0-9]{64}$/.test(contractSha256 || '') || sha256Text(JSON.stringify(payload)) !== contractSha256) errors.push('guard contract 内容 hash 不匹配');
   try {
-    if (sha256File(path.join(root, contract.designRef)) !== contract.designSha256) errors.push('guard design 文件 hash 不匹配');
+    const designFile = evidencePath(root, contract.designRef);
+    if (sha256File(designFile) !== contract.designSha256) errors.push('guard design 文件 hash 不匹配');
   } catch (error) {
     errors.push(`guard design 文件不可读: ${error.message}`);
   }
   if (!Array.isArray(contract?.guards) || contract.guards.length !== 5) errors.push('guard contract 必须包含 5 个 guard');
   const ids = (contract?.guards || []).map((guard) => guard.targetId);
   if (new Set(ids).size !== ids.length) errors.push('guard contract targetId 重复');
+  const expectedIds = ['14-growth-report:hidden-guard', '23-tasks-wall:hidden-guard', '24-points:hidden-guard', '28-feedback:hidden-guard', '07-notice-detail:signup-guard'].sort();
+  if (JSON.stringify([...ids].sort()) !== JSON.stringify(expectedIds)) errors.push('guard contract 必须完整覆盖 4 hidden + 1 signup 目标集合');
   return errors;
 }
 
@@ -915,10 +1099,12 @@ function main() {
     return index >= 0 ? argv[index + 1] : fallback;
   };
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  const checkpointFile = path.resolve(repoRoot, valueFlag('--checkpoint', 'docs/design-evidence/gate-checkpoint.json'));
-  const manifestFile = path.resolve(repoRoot, valueFlag('--manifest', 'docs/design-evidence/manifest.json'));
-  const evidenceRoot = path.resolve(repoRoot, process.env.DESIGN_EVIDENCE_ROOT || defaultEvidenceRoot());
+  const checkpointRelative = valueFlag('--checkpoint', 'docs/design-evidence/gate-checkpoint.json');
+  const manifestRelative = valueFlag('--manifest', 'docs/design-evidence/manifest.json');
+  const evidenceRoot = path.resolve(repoRoot, process.env.DESIGN_EVIDENCE_ROOT || defaultEvidenceRoot(repoRoot));
   try {
+    const checkpointFile = evidencePath(repoRoot, checkpointRelative);
+    const manifestFile = evidencePath(repoRoot, manifestRelative);
     const checkpoint = readJson(checkpointFile);
     const checkpointErrors = validateGateCheckpoint(checkpoint);
     if (checkpointErrors.length) throw new Error(`Gate checkpoint 无效:\n- ${checkpointErrors.join('\n- ')}`);
@@ -926,6 +1112,7 @@ function main() {
     const errors = validateManifestFiles(manifest, {
       evidenceRoot,
       checkpoint: { uri: path.relative(repoRoot, checkpointFile).split(path.sep).join('/'), sha256: sha256File(checkpointFile) },
+      checkpointDocument: checkpoint,
     });
     if (errors.length) throw new Error(`Evidence 校验失败:\n- ${errors.join('\n- ')}`);
     console.log(`[design-evidence] 通过：${manifest.targets.length} 个 target`);

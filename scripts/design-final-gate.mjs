@@ -127,6 +127,7 @@ export function validateParentFinal({ inventory, lock, targets, context = {} }) 
     const saved = lock.states[state.key];
     if (!saved) continue;
     if (saved.status !== 'accepted') errors.push(`${state.key}: 必须 accepted，当前 ${saved.status}`);
+    if (typeof state.file !== 'string' || !state.file.trim() || typeof saved.file !== 'string' || !saved.file.trim()) errors.push(`${state.key}: state.file 必须是非空映射`);
     const source = state.source || `parent/src/${state.route}.vue`;
     if (saved.route !== state.route || saved.source !== source || saved.query !== state.query || saved.file !== state.file) errors.push(`${state.key}: lock route/source/query/file 与 production inventory 不匹配`);
     if (saved.evidence?.targetType !== 'state' || saved.evidence?.targetId !== state.key) errors.push(`${state.key}: 缺少绑定的 state evidence`);
@@ -162,10 +163,21 @@ export function validateParentFinal({ inventory, lock, targets, context = {} }) 
     });
   }
   const guardDefs = context.guardContract?.guards || [
-    ...hidden.map((slug) => ({ targetId: `${slug}:hidden-guard`, targetType: 'hidden-guard', route: inventory.pageMeta?.[slug]?.route, source: 'parent/src/App.vue', query: null })),
+    ...[...hidden].map((slug) => ({ targetId: `${slug}:hidden-guard`, targetType: 'hidden-guard', route: inventory.pageMeta?.[slug]?.route, source: 'parent/src/App.vue', query: null })),
     { targetId: '07-notice-detail:signup-guard', targetType: 'signup-guard', route: inventory.pageMeta?.['07-notice-detail']?.route, source: 'parent/src/App.vue', query: 'variant=signup' },
   ];
   if (guardDefs.length !== 5) errors.push('guard design contract 必须包含 4 hidden + 1 signup');
+  const inventoryGuardDefs = [
+    ...[...hidden].map((slug) => ({ targetId: `${slug}:hidden-guard`, targetType: 'hidden-guard', route: inventory.pageMeta?.[slug]?.route, source: 'parent/src/App.vue', query: null })),
+    { targetId: '07-notice-detail:signup-guard', targetType: 'signup-guard', route: inventory.pageMeta?.['07-notice-detail']?.route, source: 'parent/src/App.vue', query: 'variant=signup' },
+  ];
+  for (const guard of guardDefs) {
+    const expectedGuard = inventoryGuardDefs.find((item) => item.targetId === guard.targetId);
+    if (!expectedGuard) errors.push(`guard target 不在 inventory: ${guard.targetId}`);
+    else for (const field of ['targetType', 'route', 'source', 'query']) {
+      if (guard[field] !== expectedGuard[field]) errors.push(`guard contract ${field} 与 inventory 不匹配: ${guard.targetId}`);
+    }
+  }
   for (const guard of guardDefs) {
     expected.set(`${guard.targetType}:${guard.targetId}`, {
       targetType: guard.targetType,
@@ -285,7 +297,8 @@ export function validateParentEvidenceCheck({ entries, lock, targets, context = 
       continue;
     }
     const source = `parent/src/${entry.route}.vue`;
-    if (saved.route !== entry.route || saved.source !== source || saved.query !== entry.query) errors.push(`${key}: lock route/source/query 与 production inventory 不匹配`);
+    if (typeof saved.file !== 'string' || !saved.file.trim() || typeof entry.file !== 'string' || !entry.file.trim()) errors.push(`${key}: lock/inventory state.file 必须是非空映射`);
+    if (saved.route !== entry.route || saved.source !== source || saved.query !== entry.query || saved.file !== entry.file) errors.push(`${key}: lock route/source/query/file 与 production inventory 不匹配`);
     expected.set(`state:${key}`, { targetType: 'state', targetId: key, surface: 'parent', tier: 'v1', route: entry.route, source, query: entry.query, designRef: `docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/${entry.slug}` });
   }
   for (const key of expected.keys()) if (!targetMap.has(key)) errors.push(`${key}: 缺少 accepted evidence`);
@@ -334,6 +347,8 @@ export function validateGuardManifest(manifest, checkpoint, context = {}) {
   const keys = (manifest?.targets || []).map((target) => `${target?.targetType}:${target?.targetId}`);
   if (new Set(keys).size !== keys.length) errors.push('guard evidence target 重复');
   if (context.guardContract) {
+    const expectedKeys = (context.guardContract.guards || []).map((guard) => `${guard.targetType}:${guard.targetId}`).sort();
+    if (JSON.stringify([...keys].sort()) !== JSON.stringify(expectedKeys)) errors.push('guard evidence 必须完整覆盖批准契约目标集合');
     for (const target of manifest?.targets || []) {
       const guard = context.guardContract.guards?.find((item) => item.targetId === target.targetId);
       if (!guard) {
@@ -351,6 +366,13 @@ export function validateGuardManifest(manifest, checkpoint, context = {}) {
     const { manifestSha256, ...payload } = manifest;
     if (sha256Text(JSON.stringify(payload)) !== manifestSha256) errors.push('guard evidence manifestSha256 不匹配');
   }
+  const manifestGenerated = Date.parse(manifest?.generatedAt);
+  const checkpointVerified = Date.parse(context.checkpointDocument?.verifiedAt);
+  for (const [index, target] of (manifest?.targets || []).entries()) {
+    const targetGenerated = Date.parse(target?.generatedAt);
+    if (Number.isFinite(manifestGenerated) && Number.isFinite(targetGenerated) && targetGenerated > manifestGenerated) errors.push(`guard targets[${index}].generatedAt 晚于 manifest.generatedAt`);
+    if (Number.isFinite(checkpointVerified) && Number.isFinite(targetGenerated) && targetGenerated < checkpointVerified) errors.push(`guard targets[${index}].generatedAt 早于 checkpoint verifiedAt`);
+  }
   return errors;
 }
 
@@ -358,7 +380,18 @@ function readJson(file) {
   return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
 
-function loadTarget(ref, checkpoint, evidenceRoot) {
+function resolveRepoFile(root, relative, label) {
+  const file = path.resolve(root, relative);
+  const relativeFile = path.relative(root, file);
+  if (relativeFile.startsWith('..') || path.isAbsolute(relativeFile)) throw new Error(`${label} 路径逃逸 repo: ${relative}`);
+  if (!fs.existsSync(file)) throw new Error(`${label} 不存在: ${relative}`);
+  const real = fs.realpathSync(file);
+  const realRelative = path.relative(fs.realpathSync(root), real);
+  if (realRelative.startsWith('..') || path.isAbsolute(realRelative)) throw new Error(`${label} symlink 逃逸 repo: ${relative}`);
+  return real;
+}
+
+function loadTarget(ref, checkpoint, checkpointDocument, evidenceRoot) {
   if (!ref?.manifest) return { error: '缺少 evidence manifest 引用' };
   const file = path.resolve(repoRoot, ref.manifest);
   const relative = path.relative(repoRoot, file);
@@ -371,7 +404,7 @@ function loadTarget(ref, checkpoint, evidenceRoot) {
   if (!fs.existsSync(file)) return { error: `evidence manifest 不存在: ${ref.manifest}` };
   if (sha256EvidenceFile(file) !== ref.sha256) return { error: `evidence manifest hash 不匹配: ${ref.manifest}` };
   const manifest = readJson(file);
-  const headerErrors = validateManifestHeader(manifest, checkpoint);
+  const headerErrors = validateManifestHeader(manifest, checkpoint, { checkpointDocument });
   if (headerErrors.length) return { error: `evidence manifest header 无效: ${headerErrors.join('；')}` };
   if (!Array.isArray(manifest.targets) || manifest.targets.length === 0) return { error: `evidence manifest targets 为空: ${ref.manifest}` };
   const generated = Date.parse(manifest.generatedAt);
@@ -384,11 +417,16 @@ function loadTarget(ref, checkpoint, evidenceRoot) {
   for (const field of ['surface', 'tier', 'route', 'source', 'query']) {
     if (ref[field] !== undefined && matches[0][field] !== ref[field]) return { error: `evidence target ${field} 与 lock 不匹配: ${ref.targetType}:${ref.targetId}` };
   }
+  const targetGenerated = Date.parse(matches[0].generatedAt);
+  const checkpointVerified = Date.parse(checkpointDocument?.verifiedAt);
+  if (Number.isFinite(targetGenerated) && targetGenerated > generated) return { error: `evidence target.generatedAt 晚于 manifest: ${ref.targetType}:${ref.targetId}` };
+  if (Number.isFinite(targetGenerated) && Number.isFinite(checkpointVerified) && targetGenerated < checkpointVerified) return { error: `evidence target.generatedAt 早于 checkpoint: ${ref.targetType}:${ref.targetId}` };
   return { target: matches[0] };
 }
 
 function checkpointContext() {
-  const file = path.join(repoRoot, 'docs/design-evidence/gate-checkpoint.json');
+  const relative = 'docs/design-evidence/gate-checkpoint.json';
+  const file = resolveRepoFile(repoRoot, relative, 'gate checkpoint');
   const document = readJson(file);
   const errors = validateGateCheckpoint(document);
   if (errors.length) throw new Error(`Gate checkpoint 无效:\n- ${errors.join('\n- ')}`);
@@ -396,7 +434,7 @@ function checkpointContext() {
 }
 
 function evidenceRoot() {
-  return path.resolve(repoRoot, process.env.DESIGN_EVIDENCE_ROOT || defaultEvidenceRoot());
+  return path.resolve(repoRoot, process.env.DESIGN_EVIDENCE_ROOT || defaultEvidenceRoot(repoRoot));
 }
 
 async function parentContext() {
@@ -444,7 +482,7 @@ async function teacherContext() {
   return { entries, lock, checkpoint, context: { now: new Date().toISOString(), repoRoot, evidenceRoot: root, checkpoint: checkpoint.ref, checkpointDocument: checkpoint.document, inventoryContract, currentForTarget } };
 }
 
-function collectLockTargets(lock, groups, checkpoint, root) {
+function collectLockTargets(lock, groups, checkpoint, checkpointDocument, root) {
   const targets = [];
   const errors = [];
   for (const group of groups) {
@@ -454,7 +492,7 @@ function collectLockTargets(lock, groups, checkpoint, root) {
         errors.push(`${item.face || item.slug || item.key || item.route}: 缺少 evidence 引用`);
         continue;
       }
-      const loaded = loadTarget(item.evidence, checkpoint, root);
+      const loaded = loadTarget(item.evidence, checkpoint, checkpointDocument, root);
       if (loaded.error) errors.push(`${item.face || item.slug || item.key || item.route}: ${loaded.error}`);
       else targets.push(loaded.target);
     }
@@ -473,13 +511,15 @@ async function runParentFinal() {
     pageMeta: entries.pages,
     states: Object.values(entries.states),
   };
-  const collected = collectLockTargets(lock, ['pages', 'states'], checkpoint.ref, context.evidenceRoot);
-  const guardFile = path.join(repoRoot, 'docs/design-evidence/guard-evidence.json');
-  if (fs.existsSync(guardFile)) {
+  const collected = collectLockTargets(lock, ['pages', 'states'], checkpoint.ref, checkpoint.document, context.evidenceRoot);
+  try {
+    const guardFile = resolveRepoFile(repoRoot, 'docs/design-evidence/guard-evidence.json', 'guard evidence');
     const guardManifest = readJson(guardFile);
-    const guardErrors = validateGuardManifest(guardManifest, checkpoint.ref, { now: context.now });
+    const guardErrors = validateGuardManifest(guardManifest, checkpoint.ref, { now: context.now, checkpointDocument: checkpoint.document, guardContract: context.guardContract });
     if (guardErrors.length) collected.errors.push(`guard evidence 无效: ${guardErrors.join('；')}`);
     else collected.targets.push(...(guardManifest.targets || []));
+  } catch (error) {
+    collected.errors.push(`guard evidence 无法读取: ${error.message}`);
   }
   const errors = [...collected.errors, ...validateParentFinal({ inventory, lock, targets: collected.targets, context })];
   if (errors.length) throw new Error(`Parent final gate 失败:\n- ${errors.join('\n- ')}`);
@@ -495,7 +535,7 @@ async function runTeacherFinal() {
     baselineFaces: Object.values(entries.baseline).map(({ face, route, designDir }) => ({ face, route, designDir })),
     noDnaRoutes: Object.values(entries.noDna).map(({ route }) => route),
   };
-  const collected = collectLockTargets(lock, ['v1', 'baseline'], checkpoint.ref, context.evidenceRoot);
+  const collected = collectLockTargets(lock, ['v1', 'baseline'], checkpoint.ref, checkpoint.document, context.evidenceRoot);
   const errors = [...collected.errors, ...validateTeacherFinal({ inventory, lock, targets: collected.targets, context })];
   if (errors.length) throw new Error(`Teacher final gate 失败:\n- ${errors.join('\n- ')}`);
   console.log('[design-final] teacher 6/8 + 5/7 + 14 分层通过');
@@ -503,7 +543,7 @@ async function runTeacherFinal() {
 
 async function runEvidenceCheck() {
   const { entries, lock, checkpoint, context } = await parentContext();
-  const collected = collectLockTargets(lock, ['pages', 'states'], checkpoint.ref, context.evidenceRoot);
+  const collected = collectLockTargets(lock, ['pages', 'states'], checkpoint.ref, checkpoint.document, context.evidenceRoot);
   const errors = [
     ...collected.errors,
     ...validateParentEvidenceCheck({ entries, lock, targets: collected.targets, context }),

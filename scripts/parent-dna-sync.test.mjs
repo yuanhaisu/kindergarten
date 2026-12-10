@@ -22,6 +22,8 @@ const {
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const script = path.join(repoRoot, 'scripts/parent-dna-sync.mjs');
+const fixtureNow = new Date().toISOString();
+const fixtureAt = (minutes) => new Date(Date.parse(fixtureNow) + minutes * 60 * 1000).toISOString();
 
 async function createParentDnaFixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'parent-dna-sync-'));
@@ -39,6 +41,7 @@ async function createParentDnaFixture() {
     'scripts/design-evidence.mjs',
     'scripts/design-semantic-gate.mjs',
     'scripts/design-build-stamp.mjs',
+    'scripts/design-build-session.mjs',
     'scripts/build-theme-css.mjs',
     'docs/design-evidence/gate-checkpoint.json',
     'docs/design-evidence/semantic-policy.json',
@@ -49,11 +52,19 @@ async function createParentDnaFixture() {
     'shared-design-tokens/build/css/tokens-parent.css',
     'shared-design-tokens/build/scss/tokens-parent.scss',
   ]) copyFile(file);
+  const fixtureCheckpointFile = path.join(root, 'docs/design-evidence/gate-checkpoint.json');
+  const fixtureCheckpoint = JSON.parse(fs.readFileSync(fixtureCheckpointFile, 'utf8'));
+  fixtureCheckpoint.verifiedAt = fixtureAt(-60);
+  fs.writeFileSync(fixtureCheckpointFile, `${JSON.stringify(fixtureCheckpoint, null, 2)}\n`);
   fs.cpSync(path.join(repoRoot, 'shared-ui'), path.join(root, 'shared-ui'), { recursive: true });
   fs.cpSync(path.join(repoRoot, 'parent/src'), path.join(root, 'parent/src'), { recursive: true });
   const buildDir = path.join(root, 'parent/dist/dev/mp-weixin');
   fs.mkdirSync(buildDir, { recursive: true });
-  fs.writeFileSync(path.join(buildDir, 'app.js'), '// synthetic parent build fixture\n');
+  const buildStartedAt = fixtureAt(-120);
+  const buildCompletedAt = fixtureAt(-119);
+  const appFile = path.join(buildDir, 'app.js');
+  fs.writeFileSync(appFile, '// synthetic parent build fixture\n');
+  fs.utimesSync(appFile, new Date(buildStartedAt), new Date(buildCompletedAt));
 
   const designRel = 'docs/design-previews/2026-11-13-parent-dna-opendesign';
   const entries = await buildEntries();
@@ -66,7 +77,8 @@ async function createParentDnaFixture() {
     copyFile(`${designRel}/${file}`);
   }
   copyFile(`${designRel}/_shared/checks-chosen/inventory.mjs`);
-  fs.writeFileSync(path.join(buildDir, 'design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'parent'), commit: 'synthetic-parent', tree: 'synthetic-tree', dirty: false, sourceSha256: sourceFingerprint(root, 'parent'), designSourceSha256: designFingerprint(root, 'parent'), createdAt: '2026-12-10T00:00:00.000Z', targets: {} }, null, 2)}\n`);
+  fs.writeFileSync(path.join(buildDir, 'design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'parent'), commit: 'synthetic-parent', tree: 'synthetic-tree', dirty: false, sourceSha256: sourceFingerprint(root, 'parent'), designSourceSha256: designFingerprint(root, 'parent'), createdAt: buildCompletedAt, targets: {} }, null, 2)}\n`);
+  fs.writeFileSync(path.join(buildDir, 'design-build-session.json'), `${JSON.stringify({ schemaVersion: 1, surface: 'parent', attestation: 'synthetic-fixture', command: 'synthetic-fixture', startedAt: buildStartedAt, completedAt: buildCompletedAt, commit: 'synthetic-parent', tree: 'synthetic-tree', dirty: false, sourceSha256: sourceFingerprint(root, 'parent'), designSha256: designFingerprint(root, 'parent'), distSha256: buildFingerprint(root, 'parent') }, null, 2)}\n`);
 
   const fixtureScript = path.join(root, 'scripts/parent-dna-sync.mjs');
   return {
@@ -574,6 +586,10 @@ test('32 accept uses an explicit real route and source that exist in pages.json 
     const buildManifest = JSON.parse(fs.readFileSync(buildManifestFile, 'utf8'));
     buildManifest.sourceSha256 = sourceFingerprint(fixture.root, 'parent');
     fs.writeFileSync(buildManifestFile, `${JSON.stringify(buildManifest, null, 2)}\n`);
+    const sessionFile = path.join(fixture.root, 'parent/dist/dev/mp-weixin/design-build-session.json');
+    const session = JSON.parse(fs.readFileSync(sessionFile, 'utf8'));
+    session.sourceSha256 = sourceFingerprint(fixture.root, 'parent');
+    fs.writeFileSync(sessionFile, `${JSON.stringify(session, null, 2)}\n`);
     const lockPath = fixture.lockFile;
     const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
     lock.routeOverrides = { '32-unavailable': { route, source } };
@@ -591,21 +607,68 @@ test('32 accept uses an explicit real route and source that exist in pages.json 
   }
 });
 
+test('build session runs the real build command and records pre/post attestation', async () => {
+  const fixture = await createParentDnaFixture();
+  try {
+    const bin = path.join(fixture.root, 'fake-bin');
+    fs.mkdirSync(bin, { recursive: true });
+    fs.writeFileSync(path.join(bin, 'fake-npm.js'), "const fs=require('fs');const path=require('path');const out=path.join(process.cwd(),'dist/build/mp-weixin');fs.mkdirSync(out,{recursive:true});fs.writeFileSync(path.join(out,'app.js'),'rebuilt-by-fake-npm\\n');\n");
+    const npm = path.join(bin, process.platform === 'win32' ? 'npm.cmd' : 'npm');
+    fs.writeFileSync(npm, process.platform === 'win32' ? '@echo off\r\nnode "%~dp0fake-npm.js"\r\n' : '#!/bin/sh\nnode "$(dirname "$0")/fake-npm.js"\n');
+    if (process.platform !== 'win32') fs.chmodSync(npm, 0o755);
+    const sessionScript = path.join(fixture.root, 'scripts/design-build-session.mjs');
+    const result = spawnSync(process.execPath, [sessionScript, '--surface', 'parent'], {
+      cwd: fixture.root,
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH || ''}` },
+    });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    const session = JSON.parse(fs.readFileSync(path.join(fixture.root, 'parent/dist/build/mp-weixin/design-build-session.json'), 'utf8'));
+    assert.equal(session.attestation, 'build-command');
+    assert.equal(session.command, 'npm run build:mp-weixin');
+    assert.equal(session.preSourceSha256, session.postSourceSha256);
+    assert.equal(session.preDesignSha256, session.postDesignSha256);
+    assert.equal(fs.readFileSync(path.join(fixture.root, 'parent/dist/build/mp-weixin/app.js'), 'utf8'), 'rebuilt-by-fake-npm\n');
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test('stamp initializes a manifest from a clean production build output', async () => {
   const fixture = await createParentDnaFixture();
   try {
     assert.equal(fixture.run('sync').status, 0);
     fs.rmSync(path.join(fixture.root, 'parent/dist/dev'), { recursive: true, force: true });
     const production = path.join(fixture.root, 'parent/dist/build/mp-weixin');
+    const startedAt = new Date(Date.now() - 60 * 1000).toISOString();
     fs.mkdirSync(production, { recursive: true });
-    fs.writeFileSync(path.join(production, 'app.js'), '// clean production build fixture\n');
+    const appFile = path.join(production, 'app.js');
+    fs.writeFileSync(appFile, '// clean production build fixture\n');
     const stampScript = path.join(fixture.root, 'scripts/design-build-stamp.mjs');
+    const coldStart = spawnSync(process.execPath, [stampScript, '--surface', 'parent', '--target', '01-home'], { cwd: fixture.root, encoding: 'utf8' });
+    assert.equal(coldStart.status, 1, coldStart.stdout + coldStart.stderr);
+    assert.match(coldStart.stderr, /session|旧|重建/);
+    const sessionScript = path.join(fixture.root, 'scripts/design-build-session.mjs');
+    const old = new Date(Date.now() - 2 * 60 * 1000);
+    fs.utimesSync(appFile, old, old);
+    const staleSession = spawnSync(process.execPath, [sessionScript, '--surface', 'parent', '--record-only', '--started-at', startedAt], { cwd: fixture.root, encoding: 'utf8' });
+    assert.equal(staleSession.status, 1, staleSession.stdout + staleSession.stderr);
+    assert.match(staleSession.stderr, /dist|产物|旧/);
+    fs.utimesSync(appFile, new Date(), new Date());
+    const session = spawnSync(process.execPath, [sessionScript, '--surface', 'parent', '--record-only', '--started-at', startedAt], { cwd: fixture.root, encoding: 'utf8' });
+    assert.equal(session.status, 0, session.stdout + session.stderr);
     const result = spawnSync(process.execPath, [stampScript, '--surface', 'parent', '--target', '01-home'], { cwd: fixture.root, encoding: 'utf8' });
     assert.equal(result.status, 0, result.stdout + result.stderr);
     const manifest = JSON.parse(fs.readFileSync(path.join(production, 'design-build.json'), 'utf8'));
     assert.ok(manifest.targets['01-home']);
     assert.ok(manifest.sourceSha256);
     assert.ok(manifest.designSourceSha256);
+    const development = path.join(fixture.root, 'parent/dist/dev/mp-weixin');
+    fs.mkdirSync(development, { recursive: true });
+    fs.writeFileSync(path.join(development, 'app.js'), '// ambiguous development fixture\n');
+    const ambiguous = spawnSync(process.execPath, [sessionScript, '--surface', 'parent', '--record-only', '--started-at', startedAt], { cwd: fixture.root, encoding: 'utf8' });
+    assert.equal(ambiguous.status, 1, ambiguous.stdout + ambiguous.stderr);
+    assert.match(ambiguous.stderr, /production\/dev|DESIGN_BUILD_ROOT/);
   } finally {
     fixture.cleanup();
   }
@@ -627,6 +690,10 @@ test('build stamp supports guard IDs and both 32 screenshot targets', async () =
     const buildManifest = JSON.parse(fs.readFileSync(buildManifestFile, 'utf8'));
     buildManifest.sourceSha256 = sourceFingerprint(fixture.root, 'parent');
     fs.writeFileSync(buildManifestFile, `${JSON.stringify(buildManifest, null, 2)}\n`);
+    const sessionFile = path.join(fixture.root, 'parent/dist/dev/mp-weixin/design-build-session.json');
+    const session = JSON.parse(fs.readFileSync(sessionFile, 'utf8'));
+    session.sourceSha256 = sourceFingerprint(fixture.root, 'parent');
+    fs.writeFileSync(sessionFile, `${JSON.stringify(session, null, 2)}\n`);
     const stampScript = path.join(fixture.root, 'scripts/design-build-stamp.mjs');
     for (const target of ['14-growth-report:hidden-guard', '32-unavailable:default', '32-unavailable:return-home']) {
       const args = [stampScript, '--surface', 'parent', '--target', target];
@@ -661,9 +728,11 @@ test('accepted 32 cannot keep null route, source or fingerprints', async () => {
 test('repo-internal symlink cannot escape the repository for evidence manifests', async (t) => {
   const fixture = await createParentDnaFixture();
   const outside = path.join(path.dirname(fixture.root), `${path.basename(fixture.root)}-outside.json`);
+  const outsideSource = path.join(path.dirname(fixture.root), `${path.basename(fixture.root)}-outside.vue`);
   try {
     assert.equal(fixture.run('sync').status, 0);
     fs.writeFileSync(outside, '{}\n');
+    fs.writeFileSync(outsideSource, '<template><view>outside</view></template>\n');
     const link = path.join(fixture.root, 'linked-manifest.json');
     try {
       fs.symlinkSync(outside, link);
@@ -677,9 +746,17 @@ test('repo-internal symlink cannot escape the repository for evidence manifests'
     const result = fixture.run('accept', '01-home', '--evidence', 'linked-manifest.json', '--reason', 'must not escape through symlink');
     assert.equal(result.status, 1, result.stdout + result.stderr);
     assert.match(result.stderr, /symlink|repo 外|逃逸/);
+
+    const sourceFile = path.join(fixture.root, 'parent/src/pages/index/index.vue');
+    fs.rmSync(sourceFile, { force: true });
+    fs.symlinkSync(outsideSource, sourceFile);
+    const sourceEscape = fixture.run('check');
+    assert.equal(sourceEscape.status, 1, sourceEscape.stdout + sourceEscape.stderr);
+    assert.match(sourceEscape.stderr, /source.*symlink|逃逸/);
   } finally {
     fixture.cleanup();
     fs.rmSync(outside, { force: true });
+    fs.rmSync(outsideSource, { force: true });
   }
 });
 

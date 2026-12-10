@@ -1775,7 +1775,7 @@
 | TC-NEW-DES-0038 | teacher baseline functional-pass 不依赖未批准的 DNA semantic policy | P0 | Integration | ✅ |
 | TC-NEW-DES-0039 | guard 独立 design/stamp 契约绑定 route/source/query/design hash | P0 | Contract | ✅ |
 | TC-NEW-DES-0040 | source/design/token/policy/checkpoint/inventory 使用 canonical hash，构建配置纳入 dirty 内容 hash | P0 | Unit | ✅ |
-| TC-NEW-DES-0041 | evidence artifacts 默认放 repo 外，accept 拒绝 repo 外 manifest | P0 | Integration | ✅ |
+| TC-NEW-DES-0041 | evidence artifacts 默认放 repo 本地隔离 cache，accept/final 拒绝 repo 外 manifest/source | P0 | Integration | ✅ |
 | TC-NEW-DES-0042 | 条件色 role/variant 与逐属性来源缺失时 fail closed，border/background 格式不可解析拒绝 | P0 | Unit | ✅ |
 | TC-NEW-DES-0043 | raw semantic 按当前 policy/tokens 实际重算，空元素/legacy inline 不得靠 raw PASS 通过 | P0 | Unit | ✅ |
 | TC-NEW-DES-0044 | reference image 校验实物存在、390×844 尺寸与像素容差 | P0 | Unit | ✅ |
@@ -1786,6 +1786,17 @@
 | TC-NEW-DES-0049 | expected 绑定 designRef，CLI 默认 artifacts 与库一致 | P0 | Contract | ✅ |
 | TC-NEW-DES-0050 | interaction raw 解析 action/ok，vision raw 交叉核验 model | P0 | Unit | ✅ |
 | TC-NEW-DES-0051 | manifest/source realpath 校验拒绝 repo 内 symlink 逃逸 | P0 | Unit | ✅ |
-| TC-NEW-DES-0052 | 生产 dist/build/mp-weixin 首次 stamp 自动初始化基础 manifest | P0 | Command | ✅ |
-| TC-NEW-DES-0053 | package-lock 与 semantic/guard policy 纳入 dirty/build source/design 指纹 | P0 | Unit | ✅ |
+| TC-NEW-DES-0052 | 生产 dist/build/mp-weixin 首次 stamp 必须先有有效 build session，再初始化基础 manifest | P0 | Command | ✅ |
+| TC-NEW-DES-0053 | package-lock、.env.* 与 semantic/guard policy 纳入 dirty/build source/design 指纹 | P0 | Unit | ✅ |
+| TC-NEW-DES-0054 | build session 由真实 build 过程生成前后快照 attestation，record-only 仅限机制夹具；旧 dist/production-dev 歧义不得盖章 | P0 | Integration | ✅ |
+| TC-NEW-DES-0055 | primary CTA 背景固定 pine、前景固定 bone，terracotta/warning/白色前景均不可过 | P0 | Unit | ✅ |
+| TC-NEW-DES-0056 | reference image 必须独立 URI/文件/hash，并绑定目标 designRef/design hash 与对应截图 | P0 | Unit | ✅ |
+| TC-NEW-DES-0057 | 32 default/return-home 必须恰好两态，截图/reviewer/vision/semantic/reference URI 与 hash 跨态唯一 | P0 | Unit | ✅ |
+| TC-NEW-DES-0058 | fontSize/borderRadius 仅接受完整 canonical px 数字，shadow 必须精确匹配批准 token 与逐属性来源 | P0 | Unit | ✅ |
+| TC-NEW-DES-0059 | raw synthetic:true 证据在生产 accept/final 拒绝，仅显式机制夹具可用 | P0 | Unit | ✅ |
+| TC-NEW-DES-0060 | interaction 绑定 target/route/build/screenshot/timestamp，并参与 maxAge、notBefore 与先后校验 | P0 | Unit | ✅ |
+| TC-NEW-DES-0061 | checkpoint.verifiedAt ≤ target.generatedAt ≤ manifest.generatedAt，逆向时序 fail closed | P0 | Unit | ✅ |
+| TC-NEW-DES-0062 | guard expected set 从 inventory 独立推导，guard evidence 完整覆盖契约且 realpath 不得逃逸 repo | P0 | Contract | ✅ |
+| TC-NEW-DES-0063 | parent evidence:check 比对非空 state.file，集成测试使用相对时钟避免固定日期过期 | P1 | Integration | ✅ |
+| TC-NEW-DES-0064 | reference 像素比较包含 RGBA alpha 与 RGB/RGBA 分通道索引，超 1% 容差拒绝 | P0 | Unit | ✅ |
 

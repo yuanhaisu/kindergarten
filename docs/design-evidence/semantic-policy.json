@@ -93,6 +93,14 @@
     "StatusPill": ["attention"],
     "DnaButton": []
   },
+  "primaryCta": {
+    "components": {
+      "DnaButton": ["primary"],
+      "AppButton": ["dna-primary"]
+    },
+    "backgroundTokens": ["shared.color.identity.dna.pine"],
+    "foregroundTokens": ["shared.color.identity.dna.bone"]
+  },
   "variants": {
     "DnaButton": ["primary", "secondary", "ghost"],
     "AppButton": ["dna-primary", "dna-secondary", "dna-ghost"],

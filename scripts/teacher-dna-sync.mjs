@@ -48,6 +48,19 @@ function rel(file) {
   return path.relative(repoRoot, file).split(path.sep).join('/');
 }
 
+function resolveRepoSource(source) {
+  if (typeof source !== 'string' || !source.trim()) fail('source 必须是非空路径');
+  const full = path.resolve(repoRoot, source);
+  const relative = path.relative(repoRoot, full);
+  if (relative.startsWith('..') || path.isAbsolute(relative)) fail(`source 不得位于 repo 外: ${source}`);
+  if (!fs.existsSync(full)) fail(`source 不存在: ${source}`);
+  const real = fs.realpathSync(full);
+  const realRelative = path.relative(fs.realpathSync(repoRoot), real);
+  if (realRelative.startsWith('..') || path.isAbsolute(realRelative)) fail(`source symlink 逃逸 repo: ${source}`);
+  if (!fs.statSync(real).isFile()) fail(`source 不是普通文件: ${source}`);
+  return real;
+}
+
 function resolveRepoManifest(file) {
   const full = path.resolve(repoRoot, file);
   const relative = path.relative(repoRoot, full);
@@ -172,11 +185,11 @@ function supportFingerprint() {
 export function faceEvidenceFingerprints(route, { targetId, designSha256, allowUnstamped = false, requireSemanticPolicy = true } = {}) {
   if (!targetId) throw new Error('faceEvidenceFingerprints 必须提供 targetId');
   const source = sourceFor(route);
-  const absolute = path.join(repoRoot, source);
+  const absolute = resolveRepoSource(source);
   const build = buildEvidence(repoRoot, 'teacher');
   const current = {
-    codeSha256: fs.existsSync(absolute) ? sha256File(absolute) : null,
-    depsSha: fs.existsSync(absolute) ? depsSha({ surface: 'teacher', path: source }) : null,
+    codeSha256: sha256File(absolute),
+    depsSha: depsSha({ surface: 'teacher', path: source }),
     designSha256,
     supportSha256: supportFingerprint(),
     sharedSha256: sharedFingerprint(repoRoot, 'teacher'),
@@ -204,7 +217,7 @@ export async function buildEntries() {
   const v1 = {};
   for (const face of inventory.v1Faces) {
     const source = sourceFor(face.route);
-    if (!fs.existsSync(path.join(repoRoot, source))) fail(`v1 源码不存在: ${source}`);
+    resolveRepoSource(source);
     v1[face.face] = {
       face: face.face,
       route: face.route,
@@ -222,7 +235,7 @@ export async function buildEntries() {
   const baseline = {};
   for (const face of inventory.baselineFaces) {
     const source = sourceFor(face.route);
-    if (!fs.existsSync(path.join(repoRoot, source))) fail(`baseline 源码不存在: ${source}`);
+    resolveRepoSource(source);
     baseline[face.face] = {
       face: face.face,
       route: face.route,
@@ -238,7 +251,7 @@ export async function buildEntries() {
   const noDna = {};
   for (const route of inventory.noDnaRoutes) {
     const source = sourceFor(route);
-    if (!fs.existsSync(path.join(repoRoot, source))) fail(`NO_DNA 源码不存在: ${source}`);
+    resolveRepoSource(source);
     noDna[route] = { route, source, tier: 'no-dna', status: 'follow-up' };
   }
   return {
@@ -362,21 +375,27 @@ function checkpointRef() {
 
 function loadAcceptanceEvidence(target, current, evidenceFile, evidenceRoot) {
   if (!evidenceFile) fail('accept 需要 --evidence "<evidence manifest>"');
-  const root = path.resolve(repoRoot, evidenceRoot || process.env.DESIGN_EVIDENCE_ROOT || defaultEvidenceRoot());
+  const root = path.resolve(repoRoot, evidenceRoot || process.env.DESIGN_EVIDENCE_ROOT || defaultEvidenceRoot(repoRoot));
   let checkpoint;
   let manifest;
   try {
-    checkpoint = readJson(checkpointFile);
+    checkpoint = readJson(resolveRepoManifest(rel(checkpointFile)));
     manifest = readJson(resolveRepoManifest(evidenceFile));
   } catch (error) {
     fail(`无法读取 evidence: ${error.message}`, 2);
   }
   const checkpointErrors = validateGateCheckpoint(checkpoint);
   if (checkpointErrors.length) fail(`Gate checkpoint 无效:\n- ${checkpointErrors.join('\n- ')}`);
-  const headerErrors = validateManifestHeader(manifest, checkpointRef(), { now: new Date().toISOString() });
+  const headerErrors = validateManifestHeader(manifest, checkpointRef(), { now: new Date().toISOString(), checkpointDocument: checkpoint });
   if (headerErrors.length) fail(`evidence manifest 无效:\n- ${headerErrors.join('\n- ')}`);
   const matches = (manifest.targets || []).filter((item) => item.targetType === target.targetType && item.targetId === target.targetId);
   if (matches.length !== 1) fail(`evidence manifest 必须恰好包含一个目标 ${target.targetType}:${target.targetId}`);
+  resolveRepoSource(target.source);
+  const targetGenerated = Date.parse(matches[0].generatedAt);
+  const manifestGenerated = Date.parse(manifest.generatedAt);
+  const checkpointVerified = Date.parse(checkpoint.verifiedAt);
+  if (Number.isFinite(targetGenerated) && Number.isFinite(manifestGenerated) && targetGenerated > manifestGenerated) fail('evidence target.generatedAt 晚于 manifest.generatedAt');
+  if (Number.isFinite(targetGenerated) && Number.isFinite(checkpointVerified) && targetGenerated < checkpointVerified) fail('evidence target.generatedAt 早于 checkpoint verifiedAt');
   const errors = validateTargetEvidence(matches[0], { expected: target, current, checkpoint: checkpointRef(), evidenceRoot: root });
   errors.push(...verifyEvidenceFiles(matches[0], root));
   if (errors.length) fail(`evidence 校验失败:\n- ${errors.join('\n- ')}`);
