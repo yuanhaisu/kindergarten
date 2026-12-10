@@ -276,6 +276,54 @@ test("切换请求与成功跳转期间保持锁定，只发起一次切换", as
   assert.equal(harness.api.switching.value, false)
 })
 
+test("切园成功后品牌后台刷新，不阻塞完成态与首页导航", async (t) => {
+  const oldBrand = { logo_url: "https://example.test/old-logo.png", brand_color: "#aa0000" }
+  const newBrand = { logo_url: "https://example.test/new-logo.png", brand_color: "#00aa00" }
+  const pendingBrand = deferred()
+  const brandCalls = []
+  const harness = createKindergartensHarness(t, {
+    fetchers: {
+      switchKindergarten: async () => ({
+        user: { roles: [{ role: "parent", kindergarten_id: 7 }] }
+      }),
+      loadCurrentKindergartenBrand: async (_items, id) => {
+        brandCalls.push(id)
+        return id === 7 ? pendingBrand.promise : oldBrand
+      },
+      normalizeBrandColor: (value) => value,
+      tintBrandColor: (value) => value
+    }
+  })
+  await harness.load()
+  assert.match(await harness.render(), /old-logo\.png/)
+
+  harness.api.confirmSwitch(ITEMS[1])
+  harness.modals[0].success({ confirm: true })
+  await flush()
+
+  assert.equal(harness.api.switchCompleted.value, true)
+  assert.equal(harness.api.brand.value, null)
+  assert.match(harness.toasts.at(-1).title, /已切换到星光幼儿园/)
+  assert.equal(harness.timers.length, 1)
+  assert.equal(harness.timers[0].delay, 600)
+  assert.equal(harness.navigations.length, 0)
+  const pendingHtml = await harness.render()
+  assert.doesNotMatch(pendingHtml, /old-logo\.png/)
+  assert.doesNotMatch(pendingHtml, /#aa0000/)
+
+  pendingBrand.resolve(newBrand)
+  await flush()
+  assert.deepEqual(brandCalls, [4, 7])
+  assert.deepEqual(harness.api.brand.value, newBrand)
+  const brandedHtml = await harness.render()
+  assert.match(brandedHtml, /new-logo\.png/)
+  assert.match(brandedHtml, /#00aa00/)
+
+  await harness.runTimers()
+  assert.equal(harness.navigations.at(-1)[0], "switchTab")
+  assert.equal(harness.navigations.at(-1)[1].url, "/pages/index/index")
+})
+
 test("切园 API 成功但首页跳转失败时更新当前园所与品牌并提供返回首页", async (t) => {
   const oldBrand = { logo_url: "https://example.test/old-logo.png", brand_color: "#aa0000" }
   const newBrand = { logo_url: "https://example.test/new-logo.png", brand_color: "#00aa00" }

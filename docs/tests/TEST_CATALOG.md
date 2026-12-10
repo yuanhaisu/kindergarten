@@ -1859,7 +1859,7 @@
 
 ### 多园手动切园 (KGS)
 
-> A12 / #314：legacy 功能例外，不补入 DNA B inventory，不计 DNA 完成。E2E 使用家长端真实构建与显式 9222/9420；成功路径走真实 `GET /common/user/kindergartens` + `POST /auth/switch-kindergarten`，失败路径使用请求故障注入。
+> A12 / #314：legacy 功能例外，不补入 DNA B inventory，不计 DNA 完成。E2E 使用家长端真实构建与 WeChat DevTools CDP 9222 + Electron native-dialog DOM；成功路径走真实 `GET /common/user/kindergartens` + `POST /auth/switch-kindergarten`，失败路径使用请求故障注入。
 
 | TC ID | 名称 | 优先级 | 类型 | 状态 |
 |---|---|---|---|---|

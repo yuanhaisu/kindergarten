@@ -19,7 +19,7 @@
     {
       "scenario": "default",
       "action": "open kindergarten list",
-      "startedAt": "2026-12-10T18:15:24.435Z",
+      "startedAt": "2026-12-10T18:15:22.794Z",
       "completedAt": "2026-12-10T18:15:25.302Z",
       "requests": [
         {
@@ -537,7 +537,7 @@
           ]
         },
         "heroBefore": {
-          "name": "A12验证园-旧",
+          "name": "A12验证园-新",
           "heroBackground": "rgb(235, 248, 235)",
           "accentBackground": "rgb(0, 170, 0)",
           "logoPresent": false,
@@ -646,7 +646,7 @@
     {
       "scenario": "profile-entry",
       "action": "open profile entry",
-      "startedAt": "2026-12-10T18:15:40.257Z",
+      "startedAt": "2026-12-10T18:15:40.129Z",
       "completedAt": "2026-12-10T18:15:41.263Z",
       "requests": [
         {

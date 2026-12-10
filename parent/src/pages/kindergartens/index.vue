@@ -162,10 +162,20 @@ async function doSwitch(item) {
     const result = await switchKindergarten(item.kindergarten_id)
     // API 层已落盘新会话；页面本地 user 也要同步，否则导航失败时仍把旧园标成“当前使用中”。
     user.value = result?.user || getUser()
-    // 品牌跟随当前园：先清掉旧 logo/颜色，再加载目标园，导航失败时也不会张冠李戴。
+    // 品牌跟随当前园：先清掉旧 logo/颜色，再后台刷新目标园。
+    // 品牌是装饰层，不能阻塞已成功切园的完成态与首页导航。
     brand.value = null
     logoFailed.value = false
-    brand.value = await loadCurrentKindergartenBrand(items.value, item.kindergarten_id)
+    loadCurrentKindergartenBrand(items.value, item.kindergarten_id)
+      .then((nextBrand) => {
+        if (switchCompleted.value && currentKindergartenID.value === item.kindergarten_id) {
+          brand.value = nextBrand
+          logoFailed.value = false
+        }
+      })
+      .catch((err) => {
+        console.warn("[kindergartens] brand refresh failed:", err?.message || err)
+      })
     switchCompleted.value = true
     uni.showToast({ title: `已切换到${item.name}`, icon: "none" })
     // 等 toast 露出再走：switchTab 会销毁当前页，立即跳转会让结果一闪而过。

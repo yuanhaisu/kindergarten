@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "ticket": "A12/#314",
-  "generatedAt": "2026-12-10T18:23:51Z",
+  "generatedAt": "2026-12-10T18:38:44Z",
   "capturedAt": "2026-12-10T18:15:22.384Z",
   "reviewedAt": "2026-12-10T18:20:40Z",
   "capture": {
@@ -51,7 +51,7 @@
   },
   "reviewer": {
     "uri": "reviewer.json",
-    "sha256": "2014ae1eea51fc8e7d38a8b01e3d643c614226d752cfa8b69cf0b676780a07a5",
+    "sha256": "61e82cd01885f9214655586acd988d2e4ce2b4c6d387c9541972b3394d528d10",
     "verdict": "PASS"
   },
   "mcpVision": {
@@ -62,7 +62,7 @@
   "interactionEvidence": {
     "kind": "raw interaction log",
     "uri": "interaction-log.json",
-    "sha256": "9cbccb15491c3aae5573b31669e1761923d9cbcde1b7133a7b301dca907c0407",
+    "sha256": "f5eb38967a8984fe5280192009164498d4438e96308f22304cef22c0a45097df",
     "rawTranscriptRetained": true,
     "attestedScenarios": [
       "default",
@@ -180,12 +180,13 @@
     }
   ],
   "sourceHashes": {
-    "parent/src/pages/kindergartens/index.vue": "f7ce8c0b0a346c36dc98b2ec112c0ea7f7b034cdf6777d5eded5210ad5818331",
-    "parent/tests/kindergartens-page.test.mjs": "7d223c0212eaffb9a57ea5e8d3dc646281bcb83d6e7fce0b81cda129f2edf53f",
+    "parent/src/pages/kindergartens/index.vue": "cd96c5aa3cc58af86f43063142ccb7248563c3fedf3e33a613d987f8f83dccd0",
+    "parent/tests/kindergartens-page.test.mjs": "a6657c0a88e40e0facdf6b9f5c23d6160c00f62156383bd425c8d65625de830d",
     "parent/tests/http-session.test.mjs": "94743cb3d4e3a04a0de41e6f17175fec18c328a2670ae73c75d58db5789a05ec",
     "parent/src/utils/brand.js": "eaf2aba54f82a55799ba9ad61b7222b6edf8d29214d261e87657a4842b790c45",
     "parent/src/utils/kindergartenBrand.mjs": "21c810e49caf6a881e887f9afa1a17831c5e736dba16c17836c17941ec0e83f0",
-    "docs/tests/TEST_CATALOG.md": "5a70e127f7b9c3b63b6f2f601f37faac7735bd999f44f7f76e51621be485d081"
+    "docs/tests/TEST_CATALOG.md": "a19381bb6979acc0fbd54f3a450698b4733822eab7b9cfefb35b92534abb311f",
+    "parent/tests/a12-evidence-bundle.test.mjs": "5ffc6dc6fe7882291e28b87bd34c03aedf261b780add5e3b27a24e6210e657e8"
   },
   "redaction": {
     "method": "Synthetic A12 kindergartens and parent account; local Pillow rectangular mask over profile account metadata; no external image-editing service",
