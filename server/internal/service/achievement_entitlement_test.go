@@ -1,7 +1,10 @@
 package service
 
 import (
+	"bytes"
 	"context"
+	"fmt"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -28,6 +31,11 @@ type achievementGrantFixture struct {
 }
 
 func newAchievementGrantFixture(t *testing.T, state string) *achievementGrantFixture {
+	t.Helper()
+	return newAchievementGrantFixtureWithEnforcement(t, state, true)
+}
+
+func newAchievementGrantFixtureWithEnforcement(t *testing.T, state string, enforce bool) *achievementGrantFixture {
 	t.Helper()
 	db := openPlatformTestDB(t)
 	ctx := context.Background()
@@ -75,7 +83,7 @@ func newAchievementGrantFixture(t *testing.T, state string) *achievementGrantFix
 		repository.NewOrderRepo(db),
 		repository.NewKindergartenRepo(db),
 		NewEntitlementCache(redisServer.Client(t)),
-		true,
+		enforce,
 	)
 	ent.now = func() time.Time { return now }
 	if state != "unpurchased" {
@@ -166,6 +174,28 @@ func TestAchievementGrantRequiresActiveGrowthEntitlement(t *testing.T) {
 			require.ErrorIs(t, err, ErrGrantModuleUnavailable, "%s 园所不得授予徽章", state)
 			assert.Empty(t, granted)
 			assert.Zero(t, fixture.grantCount(t, studentID), "拒绝时不得写入 student_achievements，也不得绑定 log_id")
+		})
+	}
+}
+
+// D11 shadow mode 与 ModuleGate 一致：本应拒绝时记录 would_deny，但不阻断写入。
+func TestAchievementGrantHonorsBillingShadowMode(t *testing.T) {
+	for _, state := range []string{"grace", "expired", "unpurchased"} {
+		t.Run(state, func(t *testing.T) {
+			fixture := newAchievementGrantFixtureWithEnforcement(t, state, false)
+			var logs bytes.Buffer
+			previous := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+			t.Cleanup(func() { slog.SetDefault(previous) })
+
+			studentID := fixture.studentIDs[0]
+			granted, err := fixture.grant([]uint64{studentID})
+			require.NoError(t, err, "enforcement=0 时 shadow mode 必须放行")
+			assert.Equal(t, []uint64{studentID}, granted)
+			assert.Equal(t, int64(1), fixture.grantCount(t, studentID))
+			assert.Contains(t, logs.String(), "achievement grant would deny")
+			assert.Contains(t, logs.String(), fmt.Sprintf("state=%s", state))
+			assert.Contains(t, logs.String(), fmt.Sprintf("kindergarten_id=%d", fixture.kgID))
 		})
 	}
 }

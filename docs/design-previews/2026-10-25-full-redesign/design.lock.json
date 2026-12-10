@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "baae8384c6c917d029e850987ea230c49dabdfbf26af6385589693b680afe298",
+  "supportHash": "709dcbf3a9885e02669a38c2baf6db23fc7f06db7c7627e781e901a34e85ade1",
   "supportReviewedAt": "2026-12-11",
-  "supportReason": "#321 A19 定时器上限与授徽章 active-only 修复；无视觉变更，运行时证据仍待 #325/#326",
+  "supportReason": "#321 A19 loader race fix; runtime visual evidence remains pending for #325/#326",
   "pages": {
     "parent/30-kindergartens": {
       "source": "parent/src/pages/kindergartens/index.vue",
@@ -17,13 +17,13 @@
     "teacher/01-workbench": {
       "source": "teacher/src/pages/index/index.vue",
       "sha256": "56eaa2bc0f54d79e30ec5259b0a8fe9a2e63ac653fc729ded2e0f10dd8f793d6",
-      "depsSha": "3a94faefb8e98733ccc321908892c93598de65d339668324a22f1240a5c5b2b1",
+      "depsSha": "a684fb46fa0188bac81eaa4fcb18798838bf72dbad68cb572288cebddc77f39d",
       "title": "老师工作台",
       "tabbar": true,
       "status": "pending",
       "reviewedAt": null,
       "codeCommit": "31ce7191",
-      "reason": "#321 A19 定时器上限与授徽章 active-only 修复；无视觉变更，运行时证据仍待 #325/#326"
+      "reason": "#321 A19 loader race fix; runtime visual evidence remains pending for #325/#326"
     },
     "teacher/02-login": {
       "source": "teacher/src/pages/auth/login.vue",
@@ -47,35 +47,35 @@
     "teacher/04-growth-index": {
       "source": "teacher/src/pages/growth/index.vue",
       "sha256": "ccf1805f65040f7136f08bde08c65b80fe539e022914f904f832f1859c88472a",
-      "depsSha": "f73b6ac836c89f562b299d043c942cd0190fbb551808eca8ec9dcc790490e97e",
+      "depsSha": "4fc22aac67a025a521a51dc96d095b13d4c31a7a4631a49b9a3396041a80153a",
       "title": "成长记录",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-11",
-      "codeCommit": "348d913d-dirty",
-      "reason": "#321 A19 unpurchased/expired copy fix; runtime evidence pending"
+      "codeCommit": "50229301",
+      "reason": "#321 A19 entitlement loader race fix; reviewed six dependent pages, no template/style change"
     },
     "teacher/05-growth-create": {
       "source": "teacher/src/pages/growth/create.vue",
       "sha256": "bfa11dbb26dcd86786251d9b2a9bfbc04231d40fdfeaafc5e42fed8d9a688950",
-      "depsSha": "b65942c668e758c405fd2f560c89ad1cdab8ac532786655981bb8522a1c62f19",
+      "depsSha": "0b500bc6375b3c9775ee5fa966c78723b46e4c17f69928e3f26967bac6372cb9",
       "title": "添加成长记录",
       "tabbar": false,
       "status": "pending",
       "reviewedAt": null,
-      "codeCommit": "348d913d-dirty",
-      "reason": "#321 A19 定时器上限与授徽章 active-only 修复；无视觉变更，运行时证据仍待 #325/#326"
+      "codeCommit": "4050dec7",
+      "reason": "#321 A19 loader race fix; runtime visual evidence remains pending for #325/#326"
     },
     "teacher/06-growth-detail": {
       "source": "teacher/src/pages/growth/detail.vue",
       "sha256": "7d71be4e0027368c31a82ecb722560baf94adf21b71d66665ca8dd2f02a7faaa",
-      "depsSha": "ff3f8a17ef968c4fa11d073381eccf73ba348fb52c01bfe9921e3d6ce5e81514",
+      "depsSha": "153ae1b049d8ebb6cd04eeb1c17a327c71bab34edf2fea752b547b4c6df42928",
       "title": "成长记录详情",
       "tabbar": false,
       "status": "pending",
       "reviewedAt": null,
-      "codeCommit": "348d913d-dirty",
-      "reason": "#321 A19 定时器上限与授徽章 active-only 修复；无视觉变更，运行时证据仍待 #325/#326"
+      "codeCommit": "4050dec7",
+      "reason": "#321 A19 loader race fix; runtime visual evidence remains pending for #325/#326"
     },
     "teacher/07-pickup-index": {
       "source": "teacher/src/pages/pickup/index.vue",
@@ -174,24 +174,24 @@
     "teacher/16-album-index": {
       "source": "teacher/src/pages/album/index.vue",
       "sha256": "e8446f6d2fa57a471d7c744a1fca0c89f467444bddff8d930683f4f64786aea6",
-      "depsSha": "17ec0f2d69af9e4212d58e6d49d269ee78bc99c254bfb82dcb16d9fe792c6e67",
+      "depsSha": "7766432a43f7ac85d189782f51748ac89ab5b87e53fa60d64a5b4c4634f27c40",
       "title": "班级相册",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-11",
-      "codeCommit": "50229301-dirty",
-      "reason": "#321 A19 album upload handlers wait for entitlement readiness"
+      "codeCommit": "b4d09943",
+      "reason": "#321 A19 entitlement loader race fix; reviewed six dependent pages, no template/style change"
     },
     "teacher/17-more-index": {
       "source": "teacher/src/pages/more/index.vue",
       "sha256": "5c15eea7d2ec162b10216948b4be343010db7e499652d6f021127fa4eae50e73",
-      "depsSha": "65902ab97c3a85cf69c170df8a4acc1949b7ee6d806782d0248fe254665c5161",
+      "depsSha": "a7ade17601599017fadb3cc7e2a2371d6c41af2a25e457d2e696ceb1746e5902",
       "title": "更多功能",
       "tabbar": false,
       "status": "pending",
       "reviewedAt": null,
       "codeCommit": "42a457cb",
-      "reason": "#321 A19 定时器上限与授徽章 active-only 修复；无视觉变更，运行时证据仍待 #325/#326"
+      "reason": "#321 A19 loader race fix; runtime visual evidence remains pending for #325/#326"
     },
     "teacher/18-messages-index": {
       "source": "teacher/src/pages/messages/index.vue",

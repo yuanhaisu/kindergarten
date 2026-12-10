@@ -40,11 +40,13 @@ import (
 	"time"
 
 	mysqldrv "github.com/go-sql-driver/mysql"
+	"github.com/redis/go-redis/v9"
 	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
 
 	"kindergarten-server/internal/config"
+	"kindergarten-server/internal/service"
 )
 
 const (
@@ -119,8 +121,20 @@ func main() {
 		fmt.Printf("目标数据库：%s（配置：%s）\n", dbLabel(dsnCfg), cfgPath)
 	}
 
+	var entitlementCache *service.EntitlementCache
+	if opts.Apply || opts.Revert {
+		if strings.TrimSpace(cfg.Redis.Addr) == "" {
+			log.Fatal("写操作需要配置 [redis] addr：授权变更后必须失效缓存")
+		}
+		rdb := redis.NewClient(&redis.Options{
+			Addr: cfg.Redis.Addr, Password: cfg.Redis.Password, DB: cfg.Redis.DB,
+		})
+		defer func() { _ = rdb.Close() }()
+		entitlementCache = service.NewEntitlementCache(rdb)
+	}
+
 	startedAt := time.Now().In(loc)
-	res, err := run(context.Background(), db, opts)
+	res, err := runWithEntitlementCache(context.Background(), db, opts, entitlementCache)
 	finishedAt := time.Now().In(loc)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "错误:", sanitizeDSN(err, dsnCfg.FormatDSN()))

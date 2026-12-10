@@ -18,9 +18,10 @@ type ModuleAuthorizer interface {
 }
 
 // ModuleAccessResolver 供写服务读取逐模块的实时状态。缓存只保存授权窗口，
-// 实现必须按调用时刻重新计算 active/grace/expired。
+// 实现必须按调用时刻重新计算 active/grace/expired，并暴露与 ModuleGate 一致的强制开关。
 type ModuleAccessResolver interface {
 	Resolve(ctx context.Context, kindergartenID uint64) (map[string]ModuleAccess, error)
+	IsEnforced() bool
 }
 
 type ModuleDecision struct {

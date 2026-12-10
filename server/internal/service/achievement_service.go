@@ -11,6 +11,7 @@ import (
 
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
+	"kindergarten-server/pkg/log"
 	"kindergarten-server/pkg/pagination"
 )
 
@@ -238,8 +239,8 @@ func (s *AchievementService) DeleteAchievement(
 	return nil
 }
 
-// requireActiveGrowth 授予徽章会形成永久见证关联，因此比普通成长写接口更严格：
-// 到期即进入宽限期后也不再授予，只有模块在期内才放行。
+// requireActiveGrowth 在强制拦截开启时只允许在期模块：徽章会形成永久见证关联，
+// 到期即进入宽限期后也不再授予。shadow mode 与 ModuleGate/D11 一致，只记录并放行。
 func (s *AchievementService) requireActiveGrowth(ctx context.Context, kindergartenID uint64) error {
 	if s.entitlements == nil {
 		return ErrGrantModuleUnavailable
@@ -248,9 +249,18 @@ func (s *AchievementService) requireActiveGrowth(ctx context.Context, kindergart
 	if err != nil {
 		return err
 	}
-	if access["growth"].State != "active" {
+	state := access["growth"].State
+	if state == "" {
+		state = "unpurchased"
+	}
+	if state == "active" {
+		return nil
+	}
+	if s.entitlements.IsEnforced() {
 		return ErrGrantModuleUnavailable
 	}
+	log.L(ctx).Warn("achievement grant would deny",
+		"kindergarten_id", kindergartenID, "module", "growth", "state", state, "reason", "growth_not_active")
 	return nil
 }
 

@@ -1653,7 +1653,9 @@
 | TC-NEW-ENT-0029 | 可见页面按最近 expiry/grace 边界唤醒，到期瞬间本地降级 | P0 | Unit / Frontend | ✅ (`teacher/tests/entitlement-state.test.mjs`; `parent/tests/entitlement-state.test.mjs`; 页面 `watchModuleBoundary` 接线) |
 | TC-NEW-ENT-0030 | 老师成长/相册与家长成长页 onShow 强制刷新，续费后写入口恢复 | P0 | Unit / Frontend | ✅ (`teacher/tests/entitlement-page-wiring.test.mjs`; `parent/tests/growth-page.test.mjs`; `parent/tests/growth-detail-page.test.mjs`) |
 | TC-NEW-ENT-0031 | 授权剩余时间超过小程序定时器上限时分段排程，不溢出为 1ms 忙循环 | P1 | Unit / Frontend | ✅ (`teacher/tests/entitlement-state.test.mjs`「teacher 长间隔到期不溢出为 1ms 忙循环」; `parent/tests/entitlement-state.test.mjs`「parent 长间隔到期不溢出为 1ms 忙循环」) |
-| TC-NEW-ENT-0032 | 老师成长发布/详情授徽章入口与调用仅 active 放行，grace/expired/unpurchased 均拒绝 | P0 | Unit / Contract / Frontend | ✅ (`teacher/tests/entitlement-page-wiring.test.mjs`「teacher growth create/detail 授徽章入口与调用仅 active 放行」; `TestAchievementGrantRequiresActiveGrowthEntitlement`; `TestAchievementGrantCacheCannotBypassExpiryBoundaries`) |
+| TC-NEW-ENT-0032 | 老师授徽章入口仅 active；服务 enforcement=1 时 active-only，enforcement=0 时记录 would_deny 并放行 | P0 | Unit / Contract / Frontend | ✅ (`teacher/tests/entitlement-page-wiring.test.mjs`「teacher growth create/detail 授徽章入口与调用仅 active 放行」; `TestAchievementGrantRequiresActiveGrowthEntitlement`; `TestAchievementGrantCacheCannotBypassExpiryBoundaries`; `TestAchievementGrantHonorsBillingShadowMode`) |
+| TC-NEW-ENT-0033 | force refresh 绕过旧 inflight，旧响应不得覆盖续费后的新缓存 | P0 | Unit / Frontend | ✅ (`teacher/tests/entitlement-state.test.mjs`; `parent/tests/entitlement-state.test.mjs`「强制刷新绕过旧 inflight，旧响应不能覆盖续费结果」) |
+| TC-NEW-ENT-0034 | 订单确认/取消提交后缓存失效脱离请求取消；Redis 失效失败显式记日志 | P1 | Unit / Contract | ✅ (`TestOrderEntitlementInvalidationSurvivesCanceledRequestContext`; `TestOrderConfirmLogsEntitlementInvalidationFailure`) |
 
 ### 存量 trial 延长 (TNT)
 
@@ -1694,6 +1696,7 @@
 | TC-NEW-TNT-0030 | revert 不受 apply 后新增订单影响（回滚不参与口径复核） | P0 | Command | ✅ (`TestRunRevertIgnoresNewOrdersAfterApply`) |
 | TC-NEW-TNT-0031 | dry-run 默认拒绝覆盖已存在 manifest，-force 才允许 | P1 | Command | ✅ (`TestRunDryRunRefusesToOverwriteExistingManifest`) |
 | TC-NEW-TNT-0032 | 空计划不落盘时不触发防覆盖（apply 后重跑 dry-run 可用） | P1 | Command | ✅ (`TestRunEmptyPlanIgnoresExistingManifest`) |
+| TC-NEW-TNT-0033 | apply/revert 提交后失效对应园所授权缓存；dry-run 不失效；Redis 失效失败显式报错 | P0 | Command | ✅ (`TestRunWriteInvalidatesEntitlementCacheAfterCommit`; `TestRunDryRunDoesNotInvalidateEntitlementCache`; `TestRunWriteReportsEntitlementCacheInvalidationFailure`) |
 
 ### 分销佣金 (DST)
 

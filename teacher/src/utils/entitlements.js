@@ -23,6 +23,8 @@ const RENEW_HINT = "请提醒园所管理员续费"
 let inflight = null
 // inflight 发起时的缓存代数：代数变了说明会话被清理过（登出/换账号），旧响应不可再复用。
 let inflightEpoch = 0
+// 每次网络请求的代际：强制刷新会绕过旧 inflight，旧响应不得覆盖新响应。
+let requestGeneration = 0
 
 function readCache() {
   try {
@@ -117,14 +119,15 @@ export async function loadEntitlements(force = false) {
   if (!force && isCacheFresh()) return readCache()
 
   const requestEpoch = entitlementCacheEpoch()
-  // 只有同代会话的在途请求才能复用；清理过的旧请求属于上一个会话，必须重新发起。
-  if (inflight && inflightEpoch === requestEpoch) return inflight
+  // 普通加载可复用同代会话的在途请求；强制刷新必须绕过续费前的慢请求。
+  if (!force && inflight && inflightEpoch === requestEpoch) return inflight
 
+  const generation = ++requestGeneration
   const request = fetchEntitlements()
     .then((res) => {
       const data = res?.data || { modules: [], expires_at: null }
-      // 请求在途期间会话被清理：结果只返回给调用方，不写回缓存，避免旧租户数据续命。
-      if (entitlementCacheEpoch() === requestEpoch) writeCache(data)
+      // 请求在途期间会话被清理，或已有更新的强制刷新：结果只返回给调用方，不写回缓存。
+      if (entitlementCacheEpoch() === requestEpoch && requestGeneration === generation) writeCache(data)
       return data
     })
     // 网络失败时退回旧缓存：断网仍能按上次授权展示，不把入口全关掉。

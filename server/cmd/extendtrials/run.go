@@ -6,8 +6,11 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"gorm.io/gorm"
+
+	"kindergarten-server/internal/service"
 )
 
 // allowWriteEnvVar 是写操作的显式确认开关。dry-run 不需要；
@@ -40,6 +43,10 @@ type Result struct {
 //
 // 写操作始终先校验 manifest 版本与 SHA256，任一不匹配即拒绝。
 func run(ctx context.Context, db *gorm.DB, opts Options) (*Result, error) {
+	return runWithEntitlementCache(ctx, db, opts, nil)
+}
+
+func runWithEntitlementCache(ctx context.Context, db *gorm.DB, opts Options, cache *service.EntitlementCache) (*Result, error) {
 	if opts.Apply && opts.Revert {
 		return nil, errors.New("-apply 与 -revert 不能同时使用：延长用 -apply，回滚用 -revert，dry-run 不需要开关")
 	}
@@ -77,6 +84,9 @@ func run(ctx context.Context, db *gorm.DB, opts Options) (*Result, error) {
 			if err != nil {
 				return nil, err
 			}
+			if err := invalidateEntitlementCaches(ctx, cache, manifest.Kindergartens()); err != nil {
+				return nil, err
+			}
 			return &Result{
 				Mode:                  "apply",
 				ManifestPath:          opts.ManifestPath,
@@ -89,6 +99,9 @@ func run(ctx context.Context, db *gorm.DB, opts Options) (*Result, error) {
 		}
 		stats, err := RevertManifest(ctx, db, opts, manifest)
 		if err != nil {
+			return nil, err
+		}
+		if err := invalidateEntitlementCaches(ctx, cache, manifest.Kindergartens()); err != nil {
 			return nil, err
 		}
 		return &Result{
@@ -148,4 +161,23 @@ func requireWriteOptIn() error {
 		return fmt.Errorf("写操作需显式确认：设置环境变量 %s=1（dry-run 不需要该开关）", allowWriteEnvVar)
 	}
 	return nil
+}
+
+const entitlementCacheInvalidationTimeout = 5 * time.Second
+
+// invalidateEntitlementCaches 在写事务成功后清理清单涉及的园所缓存。即使本次幂等重跑
+// 影响 0 行也执行，保证上次提交成功但缓存失效失败后可以安全重试。
+func invalidateEntitlementCaches(ctx context.Context, cache *service.EntitlementCache, kgIDs []uint64) error {
+	if cache == nil || len(kgIDs) == 0 {
+		return nil
+	}
+	invalidateCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), entitlementCacheInvalidationTimeout)
+	defer cancel()
+	var errs []error
+	for _, kgID := range kgIDs {
+		if err := cache.Invalidate(invalidateCtx, kgID); err != nil {
+			errs = append(errs, fmt.Errorf("数据库已提交，但园所 %d 授权缓存失效失败: %w", kgID, err))
+		}
+	}
+	return errors.Join(errs...)
 }

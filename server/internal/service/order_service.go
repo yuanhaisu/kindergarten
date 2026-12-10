@@ -14,6 +14,7 @@ import (
 
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
+	"kindergarten-server/pkg/log"
 )
 
 // ErrOrderHasUnrefundedPayment 表示订单仍有未退款收款，资金未结清时不得取消。
@@ -775,9 +776,17 @@ func parsePayDueAt(raw string) (time.Time, error) {
 	return t, nil
 }
 
+const entitlementInvalidationTimeout = 5 * time.Second
+
 func (s *OrderService) invalidate(ctx context.Context, kgID uint64) {
-	if s.entsCache != nil {
-		_ = s.entsCache.Invalidate(ctx, kgID)
+	if s.entsCache == nil {
+		return
+	}
+	// 数据库已提交：客户端断开不能取消缓存失效；仍设超时，避免 Redis 故障拖住响应。
+	invalidateCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), entitlementInvalidationTimeout)
+	defer cancel()
+	if err := s.entsCache.Invalidate(invalidateCtx, kgID); err != nil {
+		log.L(invalidateCtx).Error("order entitlement cache invalidation failed", "kindergarten_id", kgID, "err", err)
 	}
 }
 

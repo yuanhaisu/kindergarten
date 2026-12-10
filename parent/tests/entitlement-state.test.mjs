@@ -81,6 +81,68 @@ test("TC-NEW-ENT-0029 可见页面按最近 expiry/grace 边界调度刷新", ()
   assert.equal(nextModuleBoundaryDelay(data, "album", NOW), null)
 })
 
+function loadEntitlementLoader(initialCache = null) {
+  const source = readFileSync(new URL("../src/utils/entitlements.js", import.meta.url), "utf8")
+  const cacheStart = source.indexOf("const CACHE_TTL_MS")
+  const cacheEnd = source.indexOf("/**", cacheStart)
+  const loaderStart = source.indexOf("export async function loadEntitlements")
+  const loaderEnd = source.indexOf("\n}", loaderStart) + 2
+  assert.ok(cacheStart >= 0 && cacheEnd > cacheStart)
+  assert.ok(loaderStart >= 0 && loaderEnd > loaderStart)
+
+  const storage = new Map()
+  if (initialCache) {
+    storage.set("entitlement_cache", initialCache)
+    storage.set("entitlement_cache_at", Date.now())
+  }
+  const requests = []
+  const factory = new Function(
+    "uni",
+    "fetchEntitlements",
+    "entitlementCacheEpoch",
+    "CACHE_KEY",
+    "CACHE_AT_KEY",
+    `${source.slice(cacheStart, cacheEnd).replace("export { EXPIRY_WARNING_DAYS }", "")}\n${source.slice(loaderStart, loaderEnd).replace("export async function", "async function")}\nreturn { loadEntitlements, getEntitlements: readCache }`
+  )
+  const loader = factory(
+    {
+      getStorageSync(key) { return storage.get(key) },
+      setStorageSync(key, value) { storage.set(key, value) }
+    },
+    () => {
+      let resolve
+      let reject
+      const promise = new Promise((res, rej) => {
+        resolve = res
+        reject = rej
+      })
+      requests.push({ promise, resolve, reject })
+      return promise
+    },
+    () => 1,
+    "entitlement_cache",
+    "entitlement_cache_at"
+  )
+  return { ...loader, storage, requests }
+}
+
+test("TC-NEW-ENT-0033 parent 强制刷新绕过旧 inflight，旧响应不能覆盖续费结果", async () => {
+  const loader = loadEntitlementLoader()
+  const first = loader.loadEntitlements()
+  const forced = loader.loadEntitlements(true)
+
+  assert.equal(loader.requests.length, 2, "force refresh 必须发起新请求，不能复用续费前的慢请求")
+
+  const renewed = entitlementData("active")
+  const expired = entitlementData("expired")
+  loader.requests[1].resolve({ data: renewed })
+  assert.deepEqual(await forced, renewed)
+
+  loader.requests[0].resolve({ data: expired })
+  assert.deepEqual(await first, expired)
+  assert.deepEqual(loader.getEntitlements(), renewed, "旧请求晚到不得把 expired 写回缓存")
+})
+
 function loadBoundaryWatcher(data, initialNow) {
   const source = readFileSync(new URL("../src/utils/entitlements.js", import.meta.url), "utf8")
   const start = source.indexOf("export function watchModuleBoundary")
