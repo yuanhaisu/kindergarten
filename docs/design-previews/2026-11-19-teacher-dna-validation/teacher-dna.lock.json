@@ -225,7 +225,9 @@
       "route": "pages/album/index",
       "source": "teacher/src/pages/album/index.vue",
       "tier": "no-dna",
-      "status": "follow-up"
+      "status": "follow-up",
+      "reason": "#322 A20: expiry write guards, published edit warning and current-photo signature refresh; no DNA accept",
+      "followUp": "Teacher album DNA v1 design still pending; runtime evidence belongs to #326"
     },
     "pages/auth/consent": {
       "route": "pages/auth/consent",

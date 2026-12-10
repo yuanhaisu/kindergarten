@@ -65,17 +65,22 @@ const canWrite = computed(() => {
   entVersion.value
   return entitlementReady.value && canWriteModule("album")
 })
+// 写入口在真正发请求前必须重新读取授权：computed 会缓存时间判断，
+// boundary watcher 尚未失效时不能依赖 canWrite 的旧值。
+function hasAlbumWriteAccess() {
+  return entitlementReady.value && canWriteModule("album")
+}
 const uploadLabel = computed(() => {
   if (canWrite.value) return "上传照片"
   if (moduleState.value === "expired") return "到期只读"
   if (moduleState.value === "unpurchased") return "未开通"
   return "暂不可写"
 })
-const writeDeniedMessage = computed(() =>
-  moduleState.value === "expired"
+function albumWriteDeniedMessage() {
+  return getModuleAccess("album").state === "expired"
     ? "班级相册已到期，仅可查看历史"
     : "班级相册未开通"
-)
+}
 const readOnly = computed(() => moduleState.value === "expired")
 const boundaryWatch = watchModuleBoundary("album", () => {
   entVersion.value += 1
@@ -386,6 +391,32 @@ function retryViewer() {
   if (viewerAlbum.value) openViewer(viewerAlbum.value, viewerIndex.value)
 }
 
+async function refreshViewerPhoto() {
+  const album = viewerAlbum.value
+  if (!album?.id || viewerLoading.value) return
+  const seq = viewerSeq
+  try {
+    const res = await fetchTeacherAlbum(album.id, { silent: true })
+    if (seq !== viewerSeq || !viewerOpen.value) return
+    viewerDetail.value = res.data || null
+    const photos = Array.isArray(res.data?.photos)
+      ? res.data.photos.filter(photo => photo?.file_url)
+      : []
+    viewerPhotos.value = photos.length ? photos : fallbackPhotos(album)
+    const maxIndex = Math.max(0, viewerPhotos.value.length - 1)
+    // 刷新期间老师可能已切到另一张；以返回时的最新索引为准，避免弹回旧位置。
+    viewerIndex.value = Math.min(Math.max(0, viewerIndex.value), maxIndex)
+    viewerError.value = ""
+  } catch (err) {
+    if (seq !== viewerSeq) return
+    viewerError.value = "照片刷新失败，请重试"
+    console.warn("[album-index] refresh current photo failed:", err?.message || err)
+    throw err
+  }
+}
+
+const onViewerMediaError = createMediaErrorHandler(() => refreshViewerPhoto())
+
 function closeViewer() {
   if (!viewerOpen.value) return
   viewerSeq += 1
@@ -433,7 +464,7 @@ async function requestAlbumAction(id, action) {
 }
 
 async function runViewerAction(action) {
-  if (!canWriteModule("album") || actionBusy.value) return
+  if (!hasAlbumWriteAccess() || actionBusy.value) return
   const album = viewerAlbum.value
   if (!album?.id) return
   const id = album.id
@@ -464,6 +495,10 @@ async function runViewerAction(action) {
     if (!ok) return
   }
 
+  if (!hasAlbumWriteAccess()) {
+    uni.showToast({ title: albumWriteDeniedMessage(), icon: "none" })
+    return
+  }
   actionBusy.value = true
   try {
     await requestAlbumAction(id, action)
@@ -503,7 +538,7 @@ function onViewerDelete() {
 
 // 编辑复用上传弹层：详情已加载，直接用它预填标题/分类/日期/照片/参与者
 function onViewerEdit() {
-  if (!canWriteModule("album") || actionBusy.value) return
+  if (!hasAlbumWriteAccess() || actionBusy.value) return
   const detail = viewerDetail.value
   if (!detail) return
   openEditForm(detail)
@@ -531,6 +566,9 @@ const uploadOpen = ref(false)
 // 非空 = 编辑既有相册（复用同一表单）；空 = 新建草稿
 const editingAlbum = ref(null)
 const isEditing = computed(() => Boolean(editingAlbum.value))
+const editWarning = computed(
+  () => isEditing.value && editingAlbum.value?.status === "published"
+)
 const form = ref({ title: "", category: "", date: todayKey(), participants: [] })
 const mediaList = ref([])
 const submitting = ref(false)
@@ -718,8 +756,8 @@ function resetForm() {
 }
 
 function openUpload() {
-  if (!canWrite.value) {
-    uni.showToast({ title: writeDeniedMessage.value, icon: "none" })
+  if (!hasAlbumWriteAccess()) {
+    uni.showToast({ title: albumWriteDeniedMessage(), icon: "none" })
     return
   }
   if (uploadOpen.value) return
@@ -854,9 +892,9 @@ function uploadOne(tempPath) {
 }
 
 async function pickPhotos() {
-  if (!canWrite.value) {
+  if (!hasAlbumWriteAccess()) {
     closeUpload()
-    uni.showToast({ title: writeDeniedMessage.value, icon: "none" })
+    uni.showToast({ title: albumWriteDeniedMessage(), icon: "none" })
     return
   }
   const remain = MAX_PHOTOS - mediaList.value.length
@@ -865,7 +903,7 @@ async function pickPhotos() {
     return
   }
   const files = await pickImages({ count: remain })
-  if (!canWrite.value || moduleState.value === "unpurchased") {
+  if (!hasAlbumWriteAccess()) {
     closeUpload()
     return
   }
@@ -883,9 +921,9 @@ async function pickPhotos() {
 }
 
 function retryPhoto(index) {
-  if (!canWriteModule("album")) {
+  if (!hasAlbumWriteAccess()) {
     closeUpload()
-    uni.showToast({ title: writeDeniedMessage.value, icon: "none" })
+    uni.showToast({ title: albumWriteDeniedMessage(), icon: "none" })
     return
   }
   const item = mediaList.value[index]
@@ -1088,9 +1126,9 @@ function photoPayload(item) {
 }
 
 async function submitForm() {
-  if (!canWrite.value) {
+  if (!hasAlbumWriteAccess()) {
     closeUpload()
-    uni.showToast({ title: writeDeniedMessage.value, icon: "none" })
+    uni.showToast({ title: albumWriteDeniedMessage(), icon: "none" })
     return
   }
   if (!canSubmit.value) {
@@ -1383,7 +1421,7 @@ onUnload(() => boundaryWatch.stop())
         </view>
 
         <view class="viewer-photo">
-          <image @error="onMediaError"
+          <image @error="onViewerMediaError"
             v-if="currentPhoto && !viewerLoading && !viewerError"
             class="viewer-img"
             :src="currentPhoto.file_url"
@@ -1465,6 +1503,10 @@ onUnload(() => boundaryWatch.stop())
           <view class="sheet-close" :aria-label="isEditing ? '关闭编辑' : '关闭上传'" @click="closeUpload">
             <text class="icon">&#xEB99;</text>
           </view>
+        </view>
+        <view v-if="editWarning" class="edit-warning">
+          <text class="icon">&#xECA1;</text>
+          <text>保存后家长端立即生效</text>
         </view>
 
         <scroll-view scroll-y class="upload-body">
@@ -2672,6 +2714,19 @@ onUnload(() => boundaryWatch.stop())
   font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-semibold;
   color: $color-text-primary;
+}
+
+.edit-warning {
+  display: flex;
+  align-items: center;
+  gap: $spacing-xs;
+  margin-bottom: $spacing-sm;
+  padding: $spacing-sm $spacing-md;
+  border-radius: $border-radius-md;
+  background: $color-semantic-warning-bg;
+  color: $color-semantic-warning-strong;
+  font-size: $typography-font-size-xs;
+  line-height: 1.5;
 }
 
 .sheet-close {

@@ -173,14 +173,14 @@
     },
     "teacher/16-album-index": {
       "source": "teacher/src/pages/album/index.vue",
-      "sha256": "d79058f82f1aac22fed6fb84c97977d2429892718073cb70f3f11b52bc717463",
-      "depsSha": "bd2918449f5fa98e73ab325f9aa6f3ab1731dc9a22318cbce3346748828480c8",
+      "sha256": "85aff7467ae8beaf7f052da81e7d957ad2be708acc2e8aa17b10ce1fa3fb2d3e",
+      "depsSha": "5543703743ad513074b2c89e0c2afabd506d523cb3041f03a7ae432a54aad477",
       "title": "班级相册",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-11",
-      "codeCommit": "42cd7fa7",
-      "reason": "A19: 授权缓存失效并发与边界 watcher 生命周期修复，未改页面视觉"
+      "codeCommit": "fe17915d",
+      "reason": "A20 final review fixes fe17915d"
     },
     "teacher/17-more-index": {
       "source": "teacher/src/pages/more/index.vue",
