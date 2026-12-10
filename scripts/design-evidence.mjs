@@ -138,8 +138,12 @@ function canonicalOnlyWorktreeChange(repoRoot, entry) {
   return canonicalContent(full, fs.readFileSync(full)).equals(canonicalContent(full, head));
 }
 
+function semanticDirtyEntries(repoRoot, pathspec = []) {
+  return gitStatusEntries(repoRoot, pathspec).filter((entry) => !canonicalOnlyWorktreeChange(repoRoot, entry));
+}
+
 function hasSemanticDirty(repoRoot, pathspec = []) {
-  return gitStatusEntries(repoRoot, pathspec).some((entry) => !canonicalOnlyWorktreeChange(repoRoot, entry));
+  return semanticDirtyEntries(repoRoot, pathspec).length > 0;
 }
 
 function gitState(repoRoot, { allowSyntheticFixture = false } = {}) {
@@ -372,8 +376,11 @@ export function latestGitTimestamp(repoRoot, files, { allowSyntheticFixture = fa
   try {
     const value = execFileSync('git', ['log', '-1', '--format=%cI', '--', ...relative], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
     const gitTime = parseTime(value);
-    if (hasSemanticDirty(repoRoot, relative)) {
-      const latest = Math.max(...expanded.map((file) => fs.statSync(file).mtimeMs));
+    const dirtyEntries = semanticDirtyEntries(repoRoot, relative);
+    if (dirtyEntries.length) {
+      // Prebuild may rewrite generated timestamps; only semantic dirty files advance the baseline.
+      const dirtyFiles = dirtyEntries.map((entry) => path.resolve(repoRoot, entry.file)).filter((file) => fs.existsSync(file));
+      const latest = dirtyFiles.length ? Math.max(...dirtyFiles.map((file) => fs.statSync(file).mtimeMs)) : gitTime || 0;
       return new Date(Math.max(gitTime || 0, latest)).toISOString();
     }
     return gitTime === null ? null : value;
