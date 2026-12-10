@@ -304,6 +304,17 @@ test('approved numeric literals never override a mismatched declared token path'
   assert.equal(evaluateResolvedStyles({ elements: [unknownAlias], policy: committedPolicy, tokens }).ok, false);
 });
 
+test('non-array token source declarations fail closed', () => {
+  const committedPolicy = { ...JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/design-evidence/semantic-policy.json'), 'utf8')), referenceImageRequired: false };
+  for (const [field, value] of [['tokenAliases', '--legacy-font-size'], ['tokenPaths', 'shared.typography.fontSize.h1']]) {
+    const invalid = element({ computed: { ...element().computed, fontSize: '17px' } });
+    invalid.source.byProperty.fontSize = { origin: 'stylesheet', dynamic: false, tokenAliases: [], tokenPaths: [], [field]: value };
+    const result = evaluateResolvedStyles({ elements: [invalid], policy: committedPolicy, tokens });
+    assert.equal(result.ok, false, field);
+    assert.ok(result.findings.some((finding) => new RegExp(field).test(finding.message)), field);
+  }
+});
+
 test('committed policy variants map only to real production component identities and variants', () => {
   const committedPolicy = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/design-evidence/semantic-policy.json'), 'utf8'));
   const componentFiles = {

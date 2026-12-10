@@ -111,11 +111,12 @@
         "reviewer": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["verdict", "uri", "sha256", "findings", "consoleErrors", "overflow", "reviewedAt"],
+          "required": ["verdict", "uri", "sha256", "screenshotSha256", "findings", "consoleErrors", "overflow", "reviewedAt"],
           "properties": {
             "verdict": { "const": "PASS" },
             "uri": { "type": "string", "minLength": 1 },
             "sha256": { "$ref": "#/$defs/hash" },
+            "screenshotSha256": { "$ref": "#/$defs/hash" },
             "findings": { "type": "array", "items": { "type": "object" } },
             "consoleErrors": { "const": 0 },
             "overflow": { "const": false },
@@ -145,8 +146,36 @@
             "properties": {
               "state": { "type": "string", "minLength": 1 },
               "screenshotSha256": { "$ref": "#/$defs/hash" },
-              "reviewer": { "type": "object" },
-              "mcpVision": { "type": "object" },
+              "reviewer": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["verdict", "uri", "sha256", "state", "screenshotSha256", "findings", "consoleErrors", "overflow", "reviewedAt"],
+                "properties": {
+                  "verdict": { "const": "PASS" },
+                  "uri": { "type": "string", "minLength": 1 },
+                  "sha256": { "$ref": "#/$defs/hash" },
+                  "state": { "type": "string", "minLength": 1 },
+                  "screenshotSha256": { "$ref": "#/$defs/hash" },
+                  "findings": { "type": "array", "items": { "type": "object" } },
+                  "consoleErrors": { "const": 0 },
+                  "overflow": { "const": false },
+                  "reviewedAt": { "type": "string", "format": "date-time" }
+                }
+              },
+              "mcpVision": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["uri", "sha256", "state", "model", "verdict", "generatedAt", "screenshotSha256"],
+                "properties": {
+                  "uri": { "type": "string", "minLength": 1 },
+                  "sha256": { "$ref": "#/$defs/hash" },
+                  "state": { "type": "string", "minLength": 1 },
+                  "model": { "type": "string", "minLength": 1 },
+                  "verdict": { "const": "PASS" },
+                  "generatedAt": { "type": "string", "format": "date-time" },
+                  "screenshotSha256": { "$ref": "#/$defs/hash" }
+                }
+              },
               "semanticGate": { "$ref": "#/$defs/semanticGate" }
             }
           }

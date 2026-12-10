@@ -125,6 +125,17 @@ export function evaluateResolvedStyles({ elements, policy, tokens, referenceImag
     return paths.includes(entry.tokenPath) || (entry.cssVariables || []).some((variable) => aliases.includes(variable));
   };
   const sourceForProperty = (element, property) => element?.source?.byProperty?.[property] || { origin: 'unknown', dynamic: false, tokenAliases: [], tokenPaths: [] };
+  const tokenSourceTypeErrors = (source, label) => {
+    if (source === undefined) return [];
+    if (!source || typeof source !== 'object' || Array.isArray(source)) return [`${label} 必须是对象`];
+    const errors = [];
+    for (const field of ['tokenAliases', 'tokenPaths']) {
+      if (source[field] === undefined) continue;
+      if (!Array.isArray(source[field])) errors.push(`${label}.${field} 必须是数组`);
+      else if (source[field].some((value) => typeof value !== 'string' || !value.trim())) errors.push(`${label}.${field} 必须是非空字符串数组`);
+    }
+    return errors;
+  };
   const cssVariableForTokenPath = (tokenPath) => `--${tokenPath.replace(/^shared\./, '').replace(/\./g, '-')}`;
   const sourceMatchesColor = (source, color, allowedPaths, comparisonAlphaTolerance = alphaTolerance) => (source?.tokenPaths || []).some((tokenPath) => {
     if (!allowedPaths.includes(tokenPath)) return false;
@@ -186,6 +197,13 @@ export function evaluateResolvedStyles({ elements, policy, tokens, referenceImag
       message: `${label}: ${message}`,
       source: element?.source,
     });
+    const sourceTypeErrors = tokenSourceTypeErrors(element?.source, 'source');
+    if (element?.source?.byProperty !== undefined) {
+      if (!element.source.byProperty || typeof element.source.byProperty !== 'object' || Array.isArray(element.source.byProperty)) sourceTypeErrors.push('source.byProperty 必须是对象');
+      else for (const [property, source] of Object.entries(element.source.byProperty)) sourceTypeErrors.push(...tokenSourceTypeErrors(source, `source.byProperty.${property}`));
+    }
+    for (const message of sourceTypeErrors) add('source', element?.source, message);
+    if (sourceTypeErrors.length) continue;
     if (!element?.component || !element?.variant) {
       add('component', element?.component, 'resolved-style element 缺少 component/variant');
     } else if (!Object.prototype.hasOwnProperty.call(policy?.variants || {}, element.component)) {

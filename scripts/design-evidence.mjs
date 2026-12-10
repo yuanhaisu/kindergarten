@@ -10,10 +10,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { evaluateResolvedStyles } from './design-semantic-gate.mjs';
 import { collectDesignSources } from './design-source-graph.mjs';
+import { requiredScreenshotStates } from './design-state-matrix.mjs';
 
 const evidenceRepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -491,6 +493,17 @@ export function validateTargetEvidence(target, context = {}) {
     if (['page', 'design-surface'].includes(target.targetType) && !target.screenshots.some((shot) => shot?.state === 'default')) {
       errors.push('page/design-surface 必须包含 default 截图证据');
     }
+    if (['page', 'design-surface'].includes(target.targetType)) {
+      const states = target.screenshots.map((shot) => shot?.state);
+      const uris = target.screenshots.map((shot) => shot?.uri);
+      const hashes = target.screenshots.map((shot) => shot?.sha256);
+      if (new Set(states).size !== states.length) errors.push('截图 state 不得重复');
+      if (new Set(uris).size !== uris.length) errors.push('截图 URI 不得复用');
+      if (new Set(hashes).size !== hashes.length) errors.push('截图 hash 不得复用');
+    }
+    for (const state of requiredScreenshotStates(target) || []) {
+      if (!target.screenshots.some((shot) => shot?.state === state)) errors.push(`${target.targetType} ${target.targetId} 缺少关键状态截图 ${state}`);
+    }
     for (const [index, shot] of target.screenshots.entries()) {
       const label = `screenshots[${index}]`;
       if (!isObject(shot)) {
@@ -513,6 +526,9 @@ export function validateTargetEvidence(target, context = {}) {
   }
   const stateShot = stateName && Array.isArray(target.screenshots) ? target.screenshots.find((shot) => shot.state === stateName) : null;
   if (stateName && !stateShot) errors.push(`state ${stateName} 缺少对应状态截图`);
+  const primaryShot = stateShot || (Array.isArray(target.screenshots) ? target.screenshots.find((shot) => shot?.state === 'default') || target.screenshots[0] : null);
+  const multiScreenshot = Array.isArray(target.screenshots) && target.screenshots.length > 1;
+  if (multiScreenshot && !Array.isArray(target.reviews)) errors.push('多状态 target 必须提供逐截图 reviews');
 
   if (!isObject(target.reviewer)) {
     errors.push('reviewer 必须是对象');
@@ -520,6 +536,8 @@ export function validateTargetEvidence(target, context = {}) {
     if (target.reviewer.verdict !== 'PASS') errors.push('reviewer verdict 必须为 PASS');
     requireString(target.reviewer.uri, 'reviewer.uri', errors);
     requireHash(target.reviewer.sha256, 'reviewer.sha256', errors);
+    requireHash(target.reviewer.screenshotSha256, 'reviewer.screenshotSha256', errors);
+    if (!primaryShot || target.reviewer.screenshotSha256 !== primaryShot.sha256) errors.push('reviewer 未绑定 default/主状态截图 hash');
     timeErrors(target.reviewer.reviewedAt, 'reviewer.reviewedAt', errors);
     if (target.reviewer.consoleErrors !== 0) errors.push('reviewer consoleErrors 必须为 0');
     if (target.reviewer.overflow !== false) errors.push('reviewer overflow 必须为 false');
@@ -538,8 +556,8 @@ export function validateTargetEvidence(target, context = {}) {
     requireString(target.mcpVision.model, 'mcpVision.model', errors);
     timeErrors(target.mcpVision.generatedAt, 'mcpVision.generatedAt', errors);
     requireHash(target.mcpVision.screenshotSha256, 'mcpVision.screenshotSha256', errors);
-    if (stateShot ? target.mcpVision.screenshotSha256 !== stateShot.sha256 : !(Array.isArray(target.screenshots) && target.screenshots.some((shot) => shot.sha256 === target.mcpVision.screenshotSha256))) {
-      errors.push('mcpVision 未绑定对应状态截图 hash');
+    if (!primaryShot || target.mcpVision.screenshotSha256 !== primaryShot.sha256) {
+      errors.push('mcpVision 未绑定 default/主状态截图 hash');
     }
   }
 
@@ -558,9 +576,19 @@ export function validateTargetEvidence(target, context = {}) {
       const uniquePaths = ['state', 'screenshotSha256', 'reviewer.uri', 'reviewer.sha256', 'mcpVision.uri', 'mcpVision.sha256', 'semanticGate.uri', 'semanticGate.sha256', 'semanticGate.referenceImage.uri', 'semanticGate.referenceImage.sha256'];
       const seen = Object.fromEntries(uniquePaths.map((key) => [key, new Set()]));
       const valueAt = (value, key) => key.split('.').reduce((current, segment) => current?.[segment], value);
+      const enforceUniqueReviews = multiScreenshot || target.targetId === '32-unavailable';
       if (target.targetId === '32-unavailable') {
         const reviewStates = target.reviews.map((review) => review?.state);
         if (reviewStates.length !== 2 || new Set(reviewStates).size !== 2 || !reviewStates.includes('default') || !reviewStates.includes('return-home')) errors.push('32-unavailable reviews 必须恰好覆盖 default 与 return-home');
+      }
+      if (multiScreenshot) {
+        for (const shot of target.screenshots) {
+          if (!target.reviews.some((review) => review?.state === shot.state && review?.screenshotSha256 === shot.sha256)) errors.push(`reviews 缺少截图 ${shot.state} 的逐图验收`);
+        }
+        const reviewStates = target.reviews.map((review) => review?.state);
+        const reviewHashes = target.reviews.map((review) => review?.screenshotSha256);
+        if (new Set(reviewStates).size !== reviewStates.length) errors.push('reviews state 不得重复');
+        if (new Set(reviewHashes).size !== reviewHashes.length) errors.push('reviews screenshot hash 不得复用');
       }
       for (const [index, review] of target.reviews.entries()) {
         const label = `reviews[${index}]`;
@@ -568,12 +596,12 @@ export function validateTargetEvidence(target, context = {}) {
           errors.push(`${label} 必须是对象`);
           continue;
         }
-        if (target.targetId === '32-unavailable') {
+        if (enforceUniqueReviews) {
           for (const key of uniquePaths) {
             const value = valueAt(review, key);
             if (value === undefined || value === null) continue;
             const normalized = String(value);
-            if (seen[key].has(normalized)) errors.push(`32-unavailable reviews ${key} 不得跨状态复用`);
+            if (seen[key].has(normalized)) errors.push(`reviews ${key} 不得跨状态复用`);
             seen[key].add(normalized);
           }
         }
@@ -600,7 +628,8 @@ export function validateTargetEvidence(target, context = {}) {
           timeErrors(review.mcpVision.generatedAt, `${label}.mcpVision.generatedAt`, errors);
           if (review.mcpVision.screenshotSha256 !== review.screenshotSha256) errors.push(`${label}.mcpVision 截图 hash 不匹配`);
         }
-        if (target.targetId === '32-unavailable') {
+        const reviewSemanticRequired = target.targetId === '32-unavailable' || (!(target.surface === 'teacher' && target.tier === 'baseline') && !guardTarget);
+        if (reviewSemanticRequired) {
           if (!isObject(review.semanticGate) || review.semanticGate.verdict !== 'PASS') errors.push(`${label}.semanticGate 必须为 PASS`);
           else {
             requireHash(review.semanticGate.policySha256, `${label}.semanticGate.policySha256`, errors);
@@ -650,7 +679,7 @@ export function validateTargetEvidence(target, context = {}) {
       requireHash(target.semanticGate.referenceImage.sha256, 'semanticGate.referenceImage.sha256', errors);
       if (target.semanticGate.referenceImage.width !== 390 || target.semanticGate.referenceImage.height !== 844) errors.push('semanticGate.referenceImage 尺寸必须为 390×844');
       if (target.semanticGate.referenceImage.designSha256 !== target.designSha256) errors.push('semanticGate reference designSha256 与 target 不匹配');
-      if (stateShot ? target.semanticGate.referenceImage.screenshotSha256 !== stateShot.sha256 : !(Array.isArray(target.screenshots) && target.screenshots.some((shot) => shot.sha256 === target.semanticGate.referenceImage.screenshotSha256))) errors.push('semanticGate reference screenshotSha256 与对应状态截图不匹配');
+      if (!primaryShot || target.semanticGate.referenceImage.screenshotSha256 !== primaryShot.sha256) errors.push('semanticGate reference screenshotSha256 与 default/主状态截图不匹配');
       if (Array.isArray(target.screenshots) && target.screenshots.some((shot) => shot.uri === target.semanticGate.referenceImage.uri)) errors.push('semanticGate referenceImage 必须与截图不同源');
     }
   }
@@ -820,6 +849,79 @@ export function validateEvidenceManifest(manifest, context = {}) {
   return errors;
 }
 
+function repoEvidencePath(root, uri, label = 'evidence manifest') {
+  if (typeof uri !== 'string' || !uri.trim()) throw new Error(`${label} URI 为空`);
+  if (uri.includes('\0')) throw new Error(`${label} URI 含 NUL`);
+  const normalized = uri.replace(/\\/g, '/');
+  if (path.isAbsolute(uri) || path.win32.isAbsolute(uri) || normalized.startsWith('/') || /^[a-zA-Z]:/.test(normalized)) throw new Error(`${label} 不得为绝对路径`);
+  if (normalized.split('/').includes('..')) throw new Error(`${label} 不得包含 .. 逃逸`);
+  const realRoot = fs.realpathSync(root);
+  const full = path.resolve(root, ...normalized.split('/'));
+  const relative = path.relative(realRoot, full);
+  if (relative.startsWith('..') || path.isAbsolute(relative)) throw new Error(`${label} 路径逃逸 repo`);
+  if (!fs.existsSync(full)) throw new Error(`${label} 不存在: ${uri}`);
+  const real = fs.realpathSync(full);
+  const realRelative = path.relative(realRoot, real);
+  if (realRelative.startsWith('..') || path.isAbsolute(realRelative)) throw new Error(`${label} symlink 逃逸 repo`);
+  if (!fs.statSync(real).isFile()) throw new Error(`${label} 不是普通文件`);
+  return real;
+}
+
+export function validateEvidenceReference({ repoRoot = evidenceRepoRoot, ref, target, current, evidenceRoot = defaultEvidenceRoot(repoRoot), checkpointFile = 'docs/design-evidence/gate-checkpoint.json', now = new Date().toISOString() }) {
+  if (!isObject(ref)) return ['evidence 引用必须是对象'];
+  if (!isObject(target)) return ['evidence 验收目标必须是对象'];
+  if (!isObject(current)) return ['evidence 当前指纹必须是对象'];
+  const errors = [];
+  for (const field of ['manifest', 'sha256', 'targetType', 'targetId', 'surface', 'tier', 'route', 'source']) {
+    if (typeof ref[field] !== 'string' || !ref[field].trim()) errors.push(`evidence 引用缺少 ${field}`);
+  }
+  if (!isHash(ref.sha256)) errors.push('evidence 引用 sha256 非法');
+  for (const field of ['targetType', 'targetId', 'surface', 'tier', 'route', 'source', 'query']) {
+    if (target[field] !== undefined && ref[field] !== target[field]) errors.push(`evidence 引用 ${field} 与验收目标不匹配`);
+  }
+  if (errors.length) return errors;
+
+  let checkpointPath;
+  let checkpoint;
+  try {
+    checkpointPath = repoEvidencePath(repoRoot, checkpointFile, 'gate checkpoint');
+    checkpoint = JSON.parse(fs.readFileSync(checkpointPath, 'utf8'));
+  } catch (error) {
+    return [`gate checkpoint 不可读: ${error.message}`];
+  }
+  errors.push(...validateGateCheckpoint(checkpoint, { now }).map((error) => `gate checkpoint: ${error}`));
+  if (errors.length) return errors;
+  const checkpointRef = { uri: checkpointFile.replace(/\\/g, '/'), sha256: sha256File(checkpointPath) };
+
+  let manifestPath;
+  let manifest;
+  try {
+    manifestPath = repoEvidencePath(repoRoot, ref.manifest, 'evidence manifest');
+    if (sha256EvidenceFile(manifestPath) !== ref.sha256) errors.push(`evidence manifest hash 不匹配: ${ref.manifest}`);
+    manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  } catch (error) {
+    return [...errors, `evidence manifest 不可读: ${error.message}`];
+  }
+  errors.push(...validateManifestHeader(manifest, checkpointRef, { now, checkpointDocument: checkpoint }).map((error) => `evidence manifest: ${error}`));
+  const matches = (Array.isArray(manifest?.targets) ? manifest.targets : []).filter((item) => item?.targetType === ref.targetType && item?.targetId === ref.targetId);
+  if (matches.length !== 1) {
+    errors.push(`evidence manifest 必须恰好包含一个目标 ${ref.targetType}:${ref.targetId}`);
+    return errors;
+  }
+  const match = matches[0];
+  for (const field of ['targetType', 'targetId', 'surface', 'tier', 'route', 'source', 'query', 'designRef', 'designSha256']) {
+    if (target[field] !== undefined && match[field] !== target[field]) errors.push(`evidence target ${field} 与验收目标不匹配`);
+  }
+  const targetGenerated = Date.parse(match.generatedAt);
+  const manifestGenerated = Date.parse(manifest.generatedAt);
+  const checkpointVerified = Date.parse(checkpoint.verifiedAt);
+  if (Number.isFinite(targetGenerated) && Number.isFinite(manifestGenerated) && targetGenerated > manifestGenerated) errors.push('evidence target.generatedAt 晚于 manifest.generatedAt');
+  if (Number.isFinite(targetGenerated) && Number.isFinite(checkpointVerified) && targetGenerated < checkpointVerified) errors.push('evidence target.generatedAt 早于 checkpoint verifiedAt');
+  errors.push(...validateTargetEvidence(match, { expected: target, current, checkpoint: checkpointRef, evidenceRoot, now }).map((error) => `evidence target: ${error}`));
+  errors.push(...verifyEvidenceFiles(match, evidenceRoot).map((error) => `evidence 文件: ${error}`));
+  return errors;
+}
+
 function evidencePath(root, uri) {
   if (typeof uri !== 'string' || !uri.trim()) throw new Error('证据 URI 为空');
   if (uri.includes('\0')) throw new Error('证据 URI 含 NUL');
@@ -879,17 +981,68 @@ function verifyReferenceImage(target, evidenceRoot, errors) {
   // Reference provenance is bound by design/screenshot hashes; pixel identity is reviewed by reviewer/vision evidence.
 }
 
-function pngDimensions(file) {
-  const fd = fs.openSync(file, 'r');
-  try {
-    const header = Buffer.alloc(24);
-    fs.readSync(fd, header, 0, header.length, 0);
-    const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-    if (!header.subarray(0, 8).equals(signature) || header.toString('ascii', 12, 16) !== 'IHDR') return null;
-    return { width: header.readUInt32BE(16), height: header.readUInt32BE(20) };
-  } finally {
-    fs.closeSync(fd);
+function crc32(buffer) {
+  let crc = 0xffffffff;
+  for (const byte of buffer) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
   }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function pngDimensions(file) {
+  const buffer = fs.readFileSync(file);
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  if (buffer.length < 8 || !buffer.subarray(0, 8).equals(signature)) return null;
+  const idat = [];
+  let offset = 8;
+  let width = null;
+  let height = null;
+  let bitDepth = null;
+  let colorType = null;
+  let interlace = null;
+  let sawIend = false;
+  while (offset < buffer.length) {
+    if (offset + 12 > buffer.length) return null;
+    const length = buffer.readUInt32BE(offset);
+    const type = buffer.toString('ascii', offset + 4, offset + 8);
+    const dataStart = offset + 8;
+    const dataEnd = dataStart + length;
+    if (dataEnd + 4 > buffer.length) return null;
+    const expectedCrc = buffer.readUInt32BE(dataEnd);
+    if (crc32(buffer.subarray(offset + 4, dataEnd)) !== expectedCrc) return null;
+    if (width === null) {
+      if (type !== 'IHDR' || length !== 13) return null;
+      width = buffer.readUInt32BE(dataStart);
+      height = buffer.readUInt32BE(dataStart + 4);
+      bitDepth = buffer[dataStart + 8];
+      colorType = buffer[dataStart + 9];
+      interlace = buffer[dataStart + 12];
+      if (buffer[dataStart + 10] !== 0 || buffer[dataStart + 11] !== 0 || !width || !height) return null;
+    } else if (type === 'IHDR') return null;
+    if (type === 'IDAT') idat.push(buffer.subarray(dataStart, dataEnd));
+    if (type === 'IEND') {
+      if (length !== 0 || dataEnd + 4 !== buffer.length) return null;
+      sawIend = true;
+      break;
+    }
+    offset = dataEnd + 4;
+  }
+  if (!sawIend || !idat.length) return null;
+  try {
+    const raw = zlib.inflateSync(Buffer.concat(idat));
+    if (!raw.length) return null;
+    if (interlace === 0) {
+      const channels = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[colorType];
+      if (!channels) return null;
+      const rowBytes = Math.ceil(width * channels * bitDepth / 8);
+      if (raw.length !== height * (rowBytes + 1)) return null;
+      for (let row = 0; row < height; row += 1) if (raw[row * (rowBytes + 1)] > 4) return null;
+    }
+  } catch {
+    return null;
+  }
+  return { width, height };
 }
 
 function verifyJsonVerdict(file, label, expected, errors) {
@@ -1001,9 +1154,14 @@ export function validateGateCheckpoint(checkpoint, context = {}) {
   else {
     requireString(checkpoint.decisionSnapshot.uri, 'decisionSnapshot.uri', errors);
     requireHash(checkpoint.decisionSnapshot.sha256, 'decisionSnapshot.sha256', errors);
+    requireHash(checkpoint.decisionSnapshot.issueBodySha256, 'decisionSnapshot.issueBodySha256', errors);
     requireString(checkpoint.decisionSnapshot.content, 'decisionSnapshot.content', errors);
-    if (typeof checkpoint.decisionSnapshot.content === 'string' && sha256Buffer(Buffer.from(checkpoint.decisionSnapshot.content)) !== checkpoint.decisionSnapshot.sha256) {
-      errors.push('decisionSnapshot 内容 hash 不匹配');
+    if (typeof checkpoint.decisionSnapshot.content === 'string') {
+      const contentHash = sha256Buffer(Buffer.from(checkpoint.decisionSnapshot.content));
+      if (contentHash !== checkpoint.decisionSnapshot.sha256) errors.push('decisionSnapshot 内容 hash 不匹配');
+      if (contentHash !== checkpoint.decisionSnapshot.issueBodySha256) errors.push('decisionSnapshot.issueBodySha256 与嵌入批准内容不匹配');
+      const liveBody = context.liveIssueBody ?? context.issueBody;
+      if (liveBody !== undefined && sha256Buffer(Buffer.from(String(liveBody))) !== checkpoint.decisionSnapshot.issueBodySha256) errors.push('decisionSnapshot.issueBodySha256 与 live 批准内容不匹配');
     }
   }
   if (!Array.isArray(checkpoint.gates) || checkpoint.gates.length !== 12) errors.push('checkpoint 必须包含 H01–H12 共 12 项');

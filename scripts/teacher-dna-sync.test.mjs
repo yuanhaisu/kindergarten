@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as teacherDna from './teacher-dna-sync.mjs';
 import { buildFingerprint, designFingerprint, sourceFingerprint, stampBuildTarget } from './design-evidence.mjs';
 import { createSyntheticManifest, createSyntheticTarget } from './fixtures/design-evidence-fixture.mjs';
+import { requiredScreenshotStates } from './design-state-matrix.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const script = path.join(repoRoot, 'scripts/teacher-dna-sync.mjs');
@@ -29,6 +30,7 @@ async function createTeacherDnaFixture() {
   for (const file of [
     'scripts/teacher-dna-sync.mjs',
     'scripts/design-source-graph.mjs',
+    'scripts/design-state-matrix.mjs',
     'scripts/design-sync.mjs',
     'scripts/design-evidence.mjs',
     'scripts/design-semantic-gate.mjs',
@@ -105,6 +107,7 @@ async function createTeacherEvidence(fixture, face, tier = 'v1') {
       source: entry.source,
       query: null,
       designRef: `${designRel}/${entry.designDir}`,
+      screenshotStates: requiredScreenshotStates({ targetType: 'design-surface', targetId: face, surface: 'teacher', tier }) || ['default'],
     },
     current,
     checkpoint,
@@ -165,7 +168,7 @@ test('teacher sync creates a complete pending production lock in a fixture repos
     assert.equal(Object.keys(lock.v1).length, 8);
     assert.equal(Object.keys(lock.baseline).length, 7);
     assert.equal(Object.keys(lock.noDna).length, 14);
-    assert.equal(fixture.run('check').status, 0);
+    assert.equal(fixture.run('check', '--evidence-root', path.join(fixture.root, 'evidence')).status, 0);
   } finally {
     fixture.cleanup();
   }
@@ -207,7 +210,7 @@ test('teacher v1 evidence accepts while baseline remains functional-only', async
     assert.equal(lock.v1['01-growth-create'].status, 'accepted');
     assert.equal(lock.baseline['03-notice-create'].status, 'functional-pass');
     assert.notEqual(lock.baseline['03-notice-create'].status, 'accepted');
-    assert.equal(fixture.run('check').status, 0);
+    assert.equal(fixture.run('check', '--evidence-root', path.join(fixture.root, 'evidence')).status, 0);
   } finally {
     fixture.cleanup();
   }
@@ -250,7 +253,42 @@ test('teacher no-change sync preserves accepted and functional-pass evidence', a
     const after = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
     assert.deepEqual(after.v1['01-growth-create'], before.v1['01-growth-create']);
     assert.deepEqual(after.baseline['03-notice-create'], before.baseline['03-notice-create']);
-    assert.equal(fixture.run('check').status, 0);
+    assert.equal(fixture.run('check', '--evidence-root', path.join(fixture.root, 'evidence')).status, 0);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('teacher check rejects empty evidence for accepted v1 and functional baseline faces', async () => {
+  const fixture = await createTeacherDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    const lock = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    lock.v1['01-growth-create'] = { ...lock.v1['01-growth-create'], status: 'accepted', codeSha256: 'a'.repeat(64), depsSha: 'b'.repeat(64), reviewedAt: '2026-12-10', reason: 'synthetic empty evidence', evidence: {} };
+    lock.baseline['03-notice-create'] = { ...lock.baseline['03-notice-create'], status: 'functional-pass', codeSha256: 'a'.repeat(64), depsSha: 'b'.repeat(64), reviewedAt: '2026-12-10', reason: 'synthetic empty evidence', evidence: {} };
+    fs.writeFileSync(fixture.lockFile, `${JSON.stringify(lock, null, 2)}\n`);
+    const checked = fixture.run('check');
+    assert.equal(checked.status, 1, checked.stdout + checked.stderr);
+    assert.match(checked.stderr, /01-growth-create:.*evidence/);
+    assert.match(checked.stderr, /03-notice-create:.*evidence/);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('teacher baseline source drift invalidates functional-pass evidence', async () => {
+  const fixture = await createTeacherDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    const evidence = await createTeacherEvidence(fixture, '03-notice-create', 'baseline');
+    const evidenceRoot = path.join(fixture.root, 'evidence');
+    const accepted = fixture.run('accept', '03-notice-create', '--functional', '--evidence', evidence.manifestFile, '--evidence-root', evidenceRoot, '--reason', 'synthetic baseline acceptance');
+    assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
+    assert.equal(fixture.run('check', '--evidence-root', evidenceRoot).status, 0);
+    fs.appendFileSync(path.join(fixture.root, 'teacher/src/pages/notice/create.vue'), '\n<!-- synthetic baseline source drift -->\n');
+    const drifted = fixture.run('check', '--evidence-root', evidenceRoot);
+    assert.equal(drifted.status, 1, drifted.stdout + drifted.stderr);
+    assert.match(drifted.stderr, /codeSha256|depsSha|当前基线|source 指纹/);
   } finally {
     fixture.cleanup();
   }
@@ -268,7 +306,7 @@ test('teacher shared-base drift reopens accepted v1 faces on sync', async () => 
     const lock = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
     assert.equal(lock.v1['02-home-feed'].status, 'pending');
     assert.equal(lock.v1['02-home-feed'].evidence, undefined);
-    assert.equal(fixture.run('check').status, 0);
+    assert.equal(fixture.run('check', '--evidence-root', path.join(fixture.root, 'evidence')).status, 0);
   } finally {
     fixture.cleanup();
   }

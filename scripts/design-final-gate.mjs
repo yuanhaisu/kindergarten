@@ -115,7 +115,8 @@ function validateUniqueTeacherEvidence(targets, errors) {
     ];
     for (const [field, value] of entries) {
       if (typeof value !== 'string' || !value) continue;
-      const key = `${field}:${value}`;
+      const kind = /(?:^|\.)(?:uri|evidenceUri)$/.test(field) ? 'uri' : 'sha256';
+      const key = `${kind}:${value}`;
       const owner = seen.get(key);
       if (owner && owner !== target.targetId) errors.push(`${target.targetId}: ${field} 跨 design-face 复用 ${owner} 的证据`);
       else seen.set(key, target.targetId);

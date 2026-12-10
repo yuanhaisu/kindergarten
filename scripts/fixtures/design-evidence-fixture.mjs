@@ -69,7 +69,8 @@ export function createSyntheticTarget({ artifactRoot, target, current, checkpoin
   };
   const reviewer = {
     verdict: 'PASS',
-    ...writeJson('reviewer', { verdict: 'PASS', findings: [], consoleErrors: 0, overflow: false, reviewedAt, synthetic: true }),
+    ...writeJson('reviewer', { verdict: 'PASS', screenshotSha256: screenshots[0].sha256, findings: [], consoleErrors: 0, overflow: false, reviewedAt, synthetic: true }),
+    screenshotSha256: screenshots[0].sha256,
     findings: [],
     consoleErrors: 0,
     overflow: false,
@@ -119,7 +120,8 @@ export function createSyntheticTarget({ artifactRoot, target, current, checkpoin
     elements: semanticElements,
     referenceImage,
   } : null;
-  const reviews = target.targetId === '32-unavailable' ? screenshots.map((shot, index) => {
+  const reviewSemanticRequired = semanticRequired || target.targetId === '32-unavailable';
+  const reviews = screenshots.length > 1 ? screenshots.map((shot, index) => {
     const state = shot.state;
     const reviewer = {
       verdict: 'PASS',
@@ -143,15 +145,15 @@ export function createSyntheticTarget({ artifactRoot, target, current, checkpoin
     const referenceContent = syntheticPng(390, 844, index + 101);
     fs.writeFileSync(path.join(artifactRoot, referenceUri), referenceContent);
     const stateReference = { designRef: target.designRef, designSha256: current.designSha256, screenshotSha256: shot.sha256, uri: referenceUri, sha256: sha256(referenceContent), width: 390, height: 844 };
-    const stateSemantic = {
+    const stateSemantic = reviewSemanticRequired ? {
       ...writeJson(`semantic-${state}`, { verdict: 'PASS', ok: true, findings: [], policySha256: current.policySha256 || current.tokenSha256, measuredAt: semanticAt, elements: semanticElements, referenceImage: stateReference, synthetic: true }),
       policySha256: current.policySha256 || current.tokenSha256,
       verdict: 'PASS',
       measuredAt: semanticAt,
       elements: semanticElements,
       referenceImage: stateReference,
-    };
-    return { state, screenshotSha256: shot.sha256, reviewer, mcpVision: vision, semanticGate: stateSemantic };
+    } : null;
+    return { state, screenshotSha256: shot.sha256, reviewer, mcpVision: vision, ...(stateSemantic ? { semanticGate: stateSemantic } : {}) };
   }) : undefined;
   const interactionValue = {
     ok: true,

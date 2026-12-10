@@ -10,6 +10,7 @@ import * as parentDna from './parent-dna-sync.mjs';
 import { buildFingerprint, designFingerprint, sourceFingerprint, stampBuildTarget, gitState } from './design-evidence.mjs';
 import { validateParentEvidenceCheck } from './design-final-gate.mjs';
 import { createSyntheticManifest, createSyntheticTarget } from './fixtures/design-evidence-fixture.mjs';
+import { requiredScreenshotStates } from './design-state-matrix.mjs';
 
 const {
   WAVE1_SLUGS,
@@ -39,6 +40,7 @@ async function createParentDnaFixture() {
   for (const file of [
     'scripts/parent-dna-sync.mjs',
     'scripts/design-source-graph.mjs',
+    'scripts/design-state-matrix.mjs',
     'scripts/design-sync.mjs',
     'scripts/design-evidence.mjs',
     'scripts/design-semantic-gate.mjs',
@@ -120,7 +122,7 @@ async function createParentEvidence(fixture, slug, stateKey = null) {
       source: stateKey ? `parent/src/${entry.route}.vue` : entry.source,
       query: stateKey ? entry.query : null,
       designRef: `docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/${slug}`,
-      screenshotStates: stateKey ? [entry.state] : ['default'],
+      screenshotStates: stateKey ? [entry.state] : requiredScreenshotStates({ targetType: 'page', targetId: slug, surface: 'parent', tier: 'v1' }) || ['default'],
     },
     current,
     checkpoint,
@@ -467,6 +469,28 @@ test('hashVersion migration fails closed instead of washing accepted fingerprint
   }
 });
 
+test('hashVersion migration rejects accepted design drift instead of updating designSha', async () => {
+  const fixture = await createParentDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    const evidence = await createParentEvidence(fixture, '01-home');
+    const accepted = fixture.run('accept', '01-home', '--evidence', evidence.manifestFile, '--evidence-root', path.join(fixture.root, 'evidence'), '--reason', 'synthetic pre-migration acceptance');
+    assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
+    const lock = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    lock.hashVersion = 2;
+    fs.writeFileSync(fixture.lockFile, `${JSON.stringify(lock, null, 2)}\n`);
+    const styles = path.join(fixture.root, 'docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/01-home/styles.css');
+    fs.appendFileSync(styles, '\n/* synthetic migration design drift */\n');
+    const before = fs.readFileSync(fixture.lockFile, 'utf8');
+    const migrated = fixture.run('sync');
+    assert.equal(migrated.status, 1, migrated.stdout + migrated.stderr);
+    assert.match(migrated.stderr, /design|漂移|重新验收/);
+    assert.equal(fs.readFileSync(fixture.lockFile, 'utf8'), before);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test('pages.json tabBar drift changes the support fingerprint and fails check', async () => {
   const fixture = await createParentDnaFixture();
   try {
@@ -617,6 +641,50 @@ test('accepted states require complete evidence and code fingerprints in check a
     const accept = fixture.run('accept', '--reason', 'must reject incomplete accepted state');
     assert.equal(accept.status, 1, accept.stdout + accept.stderr);
     assert.match(accept.stderr, /accepted state|evidence|code|deps/);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('accepted state check and accept validate the referenced evidence file, hash and target', async () => {
+  const fixture = await createParentDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    const key = '09-leave-create:error';
+    const evidence = await createParentEvidence(fixture, '09-leave-create', key);
+    const evidenceRoot = path.join(fixture.root, 'evidence');
+    const accepted = fixture.run('accept', key, '--evidence', evidence.manifestFile, '--evidence-root', evidenceRoot, '--reason', 'synthetic state acceptance');
+    assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
+    const valid = fixture.run('check', '--evidence-root', evidenceRoot);
+    assert.equal(valid.status, 0, valid.stdout + valid.stderr);
+
+    const lockFile = fixture.lockFile;
+    const lock = JSON.parse(fs.readFileSync(lockFile, 'utf8'));
+    const original = { ...lock.states[key].evidence };
+    lock.states[key].evidence.manifest = 'missing-evidence.json';
+    lock.states[key].evidence.sha256 = 'd'.repeat(64);
+    fs.writeFileSync(lockFile, `${JSON.stringify(lock, null, 2)}\n`);
+    const missing = fixture.run('check', '--evidence-root', evidenceRoot);
+    assert.equal(missing.status, 1, missing.stdout + missing.stderr);
+    assert.match(missing.stderr, /evidence manifest|不存在/);
+    const refused = fixture.run('accept', '--evidence-root', evidenceRoot, '--reason', 'must reject missing accepted evidence');
+    assert.equal(refused.status, 1, refused.stdout + refused.stderr);
+    assert.match(refused.stderr, /accepted state|evidence/);
+
+    lock.states[key].evidence = { ...original, sha256: 'e'.repeat(64) };
+    fs.writeFileSync(lockFile, `${JSON.stringify(lock, null, 2)}\n`);
+    const wrongHash = fixture.run('check', '--evidence-root', evidenceRoot);
+    assert.equal(wrongHash.status, 1, wrongHash.stdout + wrongHash.stderr);
+    assert.match(wrongHash.stderr, /hash 不匹配/);
+
+    const manifest = JSON.parse(fs.readFileSync(evidence.manifestFile, 'utf8'));
+    manifest.targets[0].query = 'state=wrong';
+    fs.writeFileSync(evidence.manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
+    lock.states[key].evidence = { ...original, sha256: crypto.createHash('sha256').update(fs.readFileSync(evidence.manifestFile)).digest('hex') };
+    fs.writeFileSync(lockFile, `${JSON.stringify(lock, null, 2)}\n`);
+    const wrongTarget = fixture.run('check', '--evidence-root', evidenceRoot);
+    assert.equal(wrongTarget.status, 1, wrongTarget.stdout + wrongTarget.stderr);
+    assert.match(wrongTarget.stderr, /query|验收目标/);
   } finally {
     fixture.cleanup();
   }

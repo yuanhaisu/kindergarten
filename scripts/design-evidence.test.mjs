@@ -112,25 +112,25 @@ function createEvidenceFixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'design-evidence-'));
   const screenshot = pngBuffer();
   const reference = pngBuffer(390, 844, false, false, false, 1);
-  const review = Buffer.from(`{"verdict":"PASS","findings":[],"consoleErrors":0,"overflow":false,"reviewedAt":"${at(-30)}"}\n`);
+  const review = Buffer.from(`{"verdict":"PASS","screenshotSha256":"${sha256(screenshot)}","findings":[],"consoleErrors":0,"overflow":false,"reviewedAt":"${at(-30)}"}\n`);
   const vision = Buffer.from(`{"verdict":"PASS","screenshotSha256":"${sha256(screenshot)}","generatedAt":"${at(-20)}","model":"fixture-vision"}\n`);
   const semanticElements = [{ selector: '.fixture', component: 'DnaButton', variant: 'secondary', computed: { color: 'rgb(23, 50, 32)', backgroundColor: 'rgb(255, 255, 255)', backgroundImage: 'none', boxShadow: 'none', fontSize: '15px', borderRadius: '8px' }, source: { origin: 'stylesheet', dynamic: false, byProperty: { color: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-pine'], tokenPaths: ['shared.color.identity.dna.pine'] }, backgroundColor: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-card'], tokenPaths: ['shared.color.identity.dna.card'] }, fontSize: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--typography-font-size-base'], tokenPaths: ['shared.typography.fontSize.base'] }, borderRadius: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--border-radius-lg'], tokenPaths: ['shared.borderRadius.lg'] } } } }];
-  const referenceImage = { designRef: 'docs/design-previews/parent/01-home', designSha256: HASH, screenshotSha256: sha256(screenshot), uri: 'reference.png', sha256: sha256(reference), width: 390, height: 844 };
+  const referenceImage = { designRef: 'docs/design-previews/parent/fixture-page', designSha256: HASH, screenshotSha256: sha256(screenshot), uri: 'reference.png', sha256: sha256(reference), width: 390, height: 844 };
   const semantic = Buffer.from(`{"verdict":"PASS","ok":true,"findings":[],"policySha256":"${POLICY_HASH}","measuredAt":"${at(-10)}","elements":${JSON.stringify(semanticElements)},"referenceImage":${JSON.stringify(referenceImage)}}\n`);
-  const interactionValue = { ok: true, action: 'open-home', targetId: '01-home', route: 'pages/index/index', buildSha256: HASH, screenshotSha256: sha256(screenshot), timestamp: at(-5) };
+  const interactionValue = { ok: true, action: 'open-home', targetId: 'fixture-page', route: 'pages/index/index', buildSha256: HASH, screenshotSha256: sha256(screenshot), timestamp: at(-5) };
   const interaction = Buffer.from(`${JSON.stringify(interactionValue)}\n`);
   for (const [name, content] of Object.entries({ 'shot.png': screenshot, 'reference.png': reference, 'review.json': review, 'vision.json': vision, 'semantic.json': semantic, 'interaction.json': interaction })) {
     fs.writeFileSync(path.join(root, name), content);
   }
   const target = {
     targetType: 'page',
-    targetId: '01-home',
+    targetId: 'fixture-page',
     surface: 'parent',
     tier: 'v1',
     route: 'pages/index/index',
     source: 'parent/src/pages/index/index.vue',
     query: null,
-    designRef: 'docs/design-previews/parent/01-home',
+    designRef: 'docs/design-previews/parent/fixture-page',
     designSha256: HASH,
     codeSha256: HASH,
     depsSha: HASH,
@@ -139,7 +139,7 @@ function createEvidenceFixture() {
     tokenSha256: HASH,
     build: { commit: 'fixture', tree: 'fixture-tree', dirty: false, sourceSha256: HASH, designSourceSha256: HASH, sha256: HASH, createdAt: at(-120) },
     screenshots: [{ state: 'default', uri: 'shot.png', sha256: sha256(screenshot), width: 390, height: 844, capturedAt: at(-60) }],
-    reviewer: { verdict: 'PASS', uri: 'review.json', sha256: sha256(review), findings: [], consoleErrors: 0, overflow: false, reviewedAt: at(-30) },
+    reviewer: { verdict: 'PASS', uri: 'review.json', sha256: sha256(review), screenshotSha256: sha256(screenshot), findings: [], consoleErrors: 0, overflow: false, reviewedAt: at(-30) },
     mcpVision: { uri: 'vision.json', sha256: sha256(vision), model: 'fixture-vision', verdict: 'PASS', generatedAt: at(-20), screenshotSha256: sha256(screenshot) },
     semanticGate: { policySha256: POLICY_HASH, verdict: 'PASS', measuredAt: at(-10), uri: 'semantic.json', sha256: sha256(semantic), elements: semanticElements, referenceImage },
     interactions: [{ action: 'open-home', ok: true, evidenceUri: 'interaction.json', sha256: sha256(interaction), ...interactionValue }],
@@ -330,11 +330,28 @@ test('evidence file verification rejects hash mismatch, wrong dimensions and pat
   }
 });
 
+test('evidence file verification rejects truncated PNG chunks even when the IHDR header is valid', () => {
+  const fixture = createEvidenceFixture();
+  try {
+    const shotFile = path.join(fixture.root, 'shot.png');
+    const truncated = fs.readFileSync(shotFile).subarray(0, 24);
+    fs.writeFileSync(shotFile, truncated);
+    fixture.target.screenshots[0].sha256 = sha256(truncated);
+    const errors = verifyEvidenceFiles(fixture.target, fixture.root);
+    assert.ok(errors.some((error) => /PNG|IEND|CRC|chunk|结构/.test(error)), JSON.stringify(errors));
+  } finally {
+    fs.rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
 test('evidence schema covers page, state, design-surface and both guard target types', () => {
   const schema = JSON.parse(fs.readFileSync(new URL('./design-evidence-schema.json', import.meta.url), 'utf8'));
   assert.deepEqual(schema.$defs.target.properties.targetType.enum, ['page', 'state', 'design-surface', 'hidden-guard', 'signup-guard']);
   const reviewSchema = schema.$defs.target.properties.reviews.items;
   assert.ok(reviewSchema.required.includes('semanticGate'), '32 per-state reviews must require semanticGate in schema');
+  assert.ok(reviewSchema.properties.reviewer.required.includes('screenshotSha256'), 'per-state reviewer must bind a screenshot hash');
+  assert.ok(reviewSchema.properties.mcpVision.required.includes('state'), 'per-state vision must bind a state');
+  assert.ok(schema.$defs.target.properties.reviewer.required.includes('screenshotSha256'), 'reviewer must bind a screenshot hash');
   assert.equal(reviewSchema.properties.semanticGate.$ref, '#/$defs/semanticGate');
   assert.equal(schema.$defs.target.properties.semanticGate.$ref, '#/$defs/semanticGate');
   const fixture = createEvidenceFixture();
@@ -915,7 +932,7 @@ test('gate checkpoint requires all twelve closed gates with approval evidence', 
     schemaVersion: 1,
     integrationBranch: 'feat/spec-290-production-closeout',
     verifiedAt: NOW,
-    decisionSnapshot: { uri: 'https://github.com/yuanhaisu/kindergarten/issues/290', sha256: sha256('synthetic approved spec'), content: 'synthetic approved spec' },
+    decisionSnapshot: { uri: 'https://github.com/yuanhaisu/kindergarten/issues/290', sha256: sha256('synthetic approved spec'), issueBodySha256: sha256('synthetic approved spec'), content: 'synthetic approved spec' },
     gates: Array.from({ length: 12 }, (_, index) => {
       const issue = 291 + index;
       const content = `## Decision\nsynthetic decision ${index + 1}\n\n## Approval\n- [x] 用户于 2026-12-10 明确选择本决策。\n`;
@@ -931,6 +948,10 @@ test('gate checkpoint requires all twelve closed gates with approval evidence', 
     }),
   };
   assert.deepEqual(validateGateCheckpoint(checkpoint, { now: NOW }), []);
+  const wrongIssueBody = structuredClone(checkpoint);
+  wrongIssueBody.decisionSnapshot.issueBodySha256 = HASH;
+  assert.ok(validateGateCheckpoint(wrongIssueBody, { now: NOW }).some((error) => /issueBodySha256|issue body|批准内容/.test(error)));
+  assert.ok(validateGateCheckpoint(checkpoint, { now: NOW, liveIssueBody: 'different live body' }).some((error) => /live|批准内容|issueBodySha256/.test(error)));
   const arbitrary = structuredClone(checkpoint);
   arbitrary.gates[0].approvalEvidence[0].sha256 = HASH;
   assert.ok(validateGateCheckpoint(arbitrary, { now: NOW }).some((error) => /批准|approval|内容|hash/i.test(error)));

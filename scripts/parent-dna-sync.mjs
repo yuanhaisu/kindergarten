@@ -23,11 +23,8 @@ import {
   semanticPolicyFingerprint,
   sha256File as evidenceSha256File,
   sha256EvidenceFile,
-  validateGateCheckpoint,
-  validateManifestHeader,
   validateBuildTarget,
-  validateTargetEvidence,
-  verifyEvidenceFiles,
+  validateEvidenceReference,
 } from './design-evidence.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -339,48 +336,13 @@ function guardEvidenceFingerprints({ targetId, source, designSha256, allowUnstam
   };
 }
 
-function checkpointRef() {
-  return {
-    uri: rel(checkpointFile),
-    sha256: evidenceSha256File(checkpointFile),
-  };
-}
-
 function loadAcceptanceEvidence(target, current) {
   if (!evidenceFile) fail('accept 需要 --evidence "<evidence manifest>"');
+  const file = resolveRepoManifest(evidenceFile);
   const root = path.resolve(repoRoot, evidenceRoot || process.env.DESIGN_EVIDENCE_ROOT || defaultEvidenceRoot(repoRoot));
-  let checkpoint;
-  let manifest;
-  try {
-    checkpoint = readJson(resolveRepoManifest(rel(checkpointFile)));
-    manifest = readJson(resolveRepoManifest(evidenceFile));
-  } catch (error) {
-    fail(`无法读取 evidence: ${error.message}`, 2);
-  }
-  const checkpointErrors = validateGateCheckpoint(checkpoint);
-  if (checkpointErrors.length) fail(`Gate checkpoint 无效:\n- ${checkpointErrors.join('\n- ')}`);
-  const ref = checkpointRef();
-  const headerErrors = validateManifestHeader(manifest, ref, { now: new Date().toISOString(), checkpointDocument: checkpoint });
-  if (headerErrors.length) fail(`evidence manifest 无效:\n- ${headerErrors.join('\n- ')}`);
-  const matches = (manifest.targets || []).filter((item) => item.targetType === target.targetType && item.targetId === target.targetId);
-  if (matches.length !== 1) fail(`evidence manifest 必须恰好包含一个目标 ${target.targetType}:${target.targetId}`);
-  resolveRepoSource(target.source);
-  const targetGenerated = Date.parse(matches[0].generatedAt);
-  const manifestGenerated = Date.parse(manifest.generatedAt);
-  const checkpointVerified = Date.parse(checkpoint.verifiedAt);
-  if (Number.isFinite(targetGenerated) && Number.isFinite(manifestGenerated) && targetGenerated > manifestGenerated) fail('evidence target.generatedAt 晚于 manifest.generatedAt');
-  if (Number.isFinite(targetGenerated) && Number.isFinite(checkpointVerified) && targetGenerated < checkpointVerified) fail('evidence target.generatedAt 早于 checkpoint verifiedAt');
-  const errors = validateTargetEvidence(matches[0], {
-    expected: target,
-    current,
-    checkpoint: ref,
-    evidenceRoot: root,
-  });
-  errors.push(...verifyEvidenceFiles(matches[0], root));
-  if (errors.length) fail(`evidence 校验失败:\n- ${errors.join('\n- ')}`);
-  return {
-    manifest: rel(resolveRepoManifest(evidenceFile)),
-    sha256: sha256EvidenceFile(resolveRepoManifest(evidenceFile)),
+  const ref = {
+    manifest: rel(file),
+    sha256: sha256EvidenceFile(file),
     targetType: target.targetType,
     targetId: target.targetId,
     surface: target.surface,
@@ -388,7 +350,12 @@ function loadAcceptanceEvidence(target, current) {
     route: target.route,
     source: target.source,
     query: target.query,
+    ...(target.designRef ? { designRef: target.designRef } : {}),
+    ...(target.designSha256 ? { designSha256: target.designSha256 } : {}),
   };
+  const errors = validateEvidenceReference({ repoRoot, ref, target, current, evidenceRoot: root, checkpointFile: rel(checkpointFile) });
+  if (errors.length) fail(`evidence 校验失败:\n- ${errors.join('\n- ')}`);
+  return ref;
 }
 
 function routeExists(route) {
@@ -548,7 +515,13 @@ function commandSync(entries) {
       if (!['carry-over', 'accepted'].includes(saved.status)) continue;
       const current = entries.pages[slug];
       const fingerprint = pageFingerprint(current.route);
+      if (saved.designSha !== current.designSha) drift.push(`${slug} design`);
       if (saved.codeSha256 !== fingerprint.sha256 || saved.depsSha !== fingerprint.depsSha) drift.push(`${slug} code/deps`);
+    }
+    for (const [key, saved] of Object.entries(previous?.states || {})) {
+      if (saved.status !== 'accepted') continue;
+      const current = entries.states[key];
+      if (!current || saved.designSha !== current.designSha) drift.push(`${key} design`);
     }
     if (drift.length) fail(`hashVersion 迁移检测到已验收基线漂移（${drift.join('、')}），拒绝静默更新；请先重新验收后再迁移`);
   }
@@ -688,6 +661,28 @@ function acceptedStateErrors(current, saved) {
   if (!saved.depsSha) errors.push('缺少 deps 指纹');
   if (saved.codeSha256 !== fingerprint.sha256) errors.push('code 指纹与当前源码不匹配');
   if (saved.depsSha !== fingerprint.depsSha) errors.push('deps 指纹与当前依赖不匹配');
+  if (errors.length) return errors;
+  try {
+    const target = {
+      targetType: 'state',
+      targetId: current.key,
+      surface: 'parent',
+      tier: 'v1',
+      route: current.route,
+      source: current.source,
+      query: current.query,
+      designRef: rel(path.join(chosenRoot, current.slug)),
+      designSha256: current.designSha,
+    };
+    const currentFingerprints = pageEvidenceFingerprints(current.route, { targetId: current.key, designSha256: current.designSha });
+    for (const field of ['supportSha256', 'sharedSha256', 'tokenSha256']) {
+      if (saved[field] !== currentFingerprints[field]) errors.push(`${field} 与当前基线不匹配`);
+    }
+    const root = path.resolve(repoRoot, evidenceRoot || process.env.DESIGN_EVIDENCE_ROOT || defaultEvidenceRoot(repoRoot));
+    errors.push(...validateEvidenceReference({ repoRoot, ref: saved.evidence, target, current: currentFingerprints, evidenceRoot: root, checkpointFile: rel(checkpointFile) }));
+  } catch (error) {
+    errors.push(`evidence 校验无法运行: ${error.message}`);
+  }
   return errors;
 }
 
@@ -837,6 +832,8 @@ function commandAccept(entries) {
         route: acceptEntry.route,
         source: acceptEntry.source,
         query: null,
+        designRef: `${rel(path.join(chosenRoot, acceptEntry.slug))}`,
+        designSha256: acceptEntry.designSha,
       }, current);
       lock.pages[acceptEntry.slug] = {
         ...lock.pages[acceptEntry.slug],
@@ -871,6 +868,8 @@ function commandAccept(entries) {
         route: stateEntry.route,
         source,
         query: stateEntry.query,
+        designRef: `${rel(path.join(chosenRoot, stateEntry.slug))}`,
+        designSha256: stateEntry.designSha,
       }, current);
       lock.states[stateEntry.key] = {
         ...lock.states[stateEntry.key],

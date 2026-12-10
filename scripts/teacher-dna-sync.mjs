@@ -25,10 +25,7 @@ import {
   sha256EvidenceFile,
   sha256Text,
   validateBuildTarget,
-  validateGateCheckpoint,
-  validateManifestHeader,
-  validateTargetEvidence,
-  verifyEvidenceFiles,
+  validateEvidenceReference,
 } from './design-evidence.mjs';
 import inventory from '../docs/design-previews/2026-11-19-teacher-dna-validation/_shared/production-inventory.mjs';
 
@@ -343,7 +340,39 @@ function commandSync(entries) {
   console.log('[teacher-dna] 已同步 6 v1 routes / 8 faces + 5 baseline routes / 7 faces + 14 NO_DNA routes');
 }
 
-function commandCheck(entries) {
+function savedEvidenceErrors(saved, current, evidenceRoot) {
+  const errors = [];
+  if (!saved.reviewedAt || !saved.reason) errors.push('缺少复核日期或理由');
+  if (!saved.evidence || saved.evidence.targetType !== 'design-surface' || saved.evidence.targetId !== current.face || !saved.evidence.manifest || !saved.evidence.sha256) {
+    errors.push('缺少完整 design-surface evidence 绑定');
+  }
+  if (!saved.codeSha256 || !saved.depsSha) errors.push('缺少 code/deps 指纹');
+  if (errors.length) return errors;
+  try {
+    const fingerprints = faceEvidenceFingerprints(current.route, { targetId: current.face, designSha256: current.designSha256, requireSemanticPolicy: current.tier !== 'baseline' });
+    for (const field of ['codeSha256', 'depsSha', 'supportSha256', 'sharedSha256', 'tokenSha256']) {
+      if (saved[field] !== fingerprints[field]) errors.push(`${field} 与当前基线不匹配`);
+    }
+    const target = {
+      targetType: 'design-surface',
+      targetId: current.face,
+      surface: 'teacher',
+      tier: current.tier,
+      route: current.route,
+      source: current.source,
+      query: null,
+      designRef: rel(path.join(designRoot, current.designDir)),
+      designSha256: current.designSha256,
+    };
+    const root = path.resolve(repoRoot, evidenceRoot || process.env.DESIGN_EVIDENCE_ROOT || defaultEvidenceRoot(repoRoot));
+    errors.push(...validateEvidenceReference({ repoRoot, ref: saved.evidence, target, current: fingerprints, evidenceRoot: root, checkpointFile: rel(checkpointFile) }));
+  } catch (error) {
+    errors.push(`evidence 校验无法运行: ${error.message}`);
+  }
+  return errors;
+}
+
+function commandCheck(entries, evidenceRoot = '') {
   const lock = loadLock();
   if (!lock) fail('缺少 teacher-dna.lock.json → 运行 npm run design:teacher-dna:sync');
   const errors = [];
@@ -365,15 +394,7 @@ function commandCheck(entries) {
     if (saved.route !== current.route || saved.source !== current.source) errors.push(`${face}: route/source 映射变了`);
     if (!['pending', 'accepted'].includes(saved.status)) errors.push(`${face}: 非法 DNA 状态 ${saved.status}`);
     if (saved.status === 'accepted') {
-      if (!saved.codeSha256 || !saved.depsSha) errors.push(`${face}: accepted 缺少 code/deps 指纹`);
-      if (!saved.reviewedAt || !saved.reason || !saved.evidence) errors.push(`${face}: accepted 缺少复核或 evidence`);
-      try {
-        const current = faceEvidenceFingerprints(saved.route, { targetId: face, designSha256: saved.designSha256 });
-        if (saved.codeSha256 !== current.codeSha256) errors.push(`${face}: 页面源码变了`);
-        if (saved.depsSha !== current.depsSha) errors.push(`${face}: 页面依赖变了`);
-      } catch (error) {
-        errors.push(`${face}: ${error.message}`);
-      }
+      for (const error of savedEvidenceErrors(saved, current, evidenceRoot)) errors.push(`${face}: ${error}`);
     }
   }
   for (const [face, current] of Object.entries(entries.baseline)) {
@@ -381,7 +402,9 @@ function commandCheck(entries) {
     if (!saved) continue;
     if (saved.designSha256 !== current.designSha256) errors.push(`${face}: baseline 设计源变了`);
     if (!['functional-pending', 'functional-pass'].includes(saved.status)) errors.push(`${face}: baseline 不得 accepted/ALIGNED`);
-    if (saved.status === 'functional-pass' && (!saved.reviewedAt || !saved.reason || !saved.evidence)) errors.push(`${face}: functional-pass 缺少证据`);
+    if (saved.status === 'functional-pass') {
+      for (const error of savedEvidenceErrors(saved, current, evidenceRoot)) errors.push(`${face}: ${error}`);
+    }
   }
   for (const [route, current] of Object.entries(entries.noDna)) {
     const saved = lock.noDna?.[route];
@@ -392,37 +415,26 @@ function commandCheck(entries) {
   console.log('[teacher-dna] 通过：6 v1 routes / 8 faces；5 baseline routes / 7 faces；14 NO_DNA routes');
 }
 
-function checkpointRef() {
-  return { uri: rel(checkpointFile), sha256: sha256File(checkpointFile) };
-}
-
 function loadAcceptanceEvidence(target, current, evidenceFile, evidenceRoot) {
   if (!evidenceFile) fail('accept 需要 --evidence "<evidence manifest>"');
+  const file = resolveRepoManifest(evidenceFile);
   const root = path.resolve(repoRoot, evidenceRoot || process.env.DESIGN_EVIDENCE_ROOT || defaultEvidenceRoot(repoRoot));
-  let checkpoint;
-  let manifest;
-  try {
-    checkpoint = readJson(resolveRepoManifest(rel(checkpointFile)));
-    manifest = readJson(resolveRepoManifest(evidenceFile));
-  } catch (error) {
-    fail(`无法读取 evidence: ${error.message}`, 2);
-  }
-  const checkpointErrors = validateGateCheckpoint(checkpoint);
-  if (checkpointErrors.length) fail(`Gate checkpoint 无效:\n- ${checkpointErrors.join('\n- ')}`);
-  const headerErrors = validateManifestHeader(manifest, checkpointRef(), { now: new Date().toISOString(), checkpointDocument: checkpoint });
-  if (headerErrors.length) fail(`evidence manifest 无效:\n- ${headerErrors.join('\n- ')}`);
-  const matches = (manifest.targets || []).filter((item) => item.targetType === target.targetType && item.targetId === target.targetId);
-  if (matches.length !== 1) fail(`evidence manifest 必须恰好包含一个目标 ${target.targetType}:${target.targetId}`);
-  resolveRepoSource(target.source);
-  const targetGenerated = Date.parse(matches[0].generatedAt);
-  const manifestGenerated = Date.parse(manifest.generatedAt);
-  const checkpointVerified = Date.parse(checkpoint.verifiedAt);
-  if (Number.isFinite(targetGenerated) && Number.isFinite(manifestGenerated) && targetGenerated > manifestGenerated) fail('evidence target.generatedAt 晚于 manifest.generatedAt');
-  if (Number.isFinite(targetGenerated) && Number.isFinite(checkpointVerified) && targetGenerated < checkpointVerified) fail('evidence target.generatedAt 早于 checkpoint verifiedAt');
-  const errors = validateTargetEvidence(matches[0], { expected: target, current, checkpoint: checkpointRef(), evidenceRoot: root });
-  errors.push(...verifyEvidenceFiles(matches[0], root));
+  const ref = {
+    manifest: rel(file),
+    sha256: sha256EvidenceFile(file),
+    targetType: target.targetType,
+    targetId: target.targetId,
+    surface: target.surface,
+    tier: target.tier,
+    route: target.route,
+    source: target.source,
+    query: target.query,
+    ...(target.designRef ? { designRef: target.designRef } : {}),
+    ...(target.designSha256 ? { designSha256: target.designSha256 } : {}),
+  };
+  const errors = validateEvidenceReference({ repoRoot, ref, target, current, evidenceRoot: root, checkpointFile: rel(checkpointFile) });
   if (errors.length) fail(`evidence 校验失败:\n- ${errors.join('\n- ')}`);
-  return { manifest: rel(resolveRepoManifest(evidenceFile)), sha256: sha256EvidenceFile(resolveRepoManifest(evidenceFile)), targetType: target.targetType, targetId: target.targetId, surface: target.surface, tier: target.tier, route: target.route, source: target.source, query: target.query };
+  return ref;
 }
 
 function commandAccept(entries, options) {
@@ -454,6 +466,8 @@ function commandAccept(entries, options) {
       route: entry.route,
       source: entry.source,
       query: null,
+      designRef: `${rel(path.join(designRoot, entry.designDir))}`,
+      designSha256: entry.designSha256,
     }, current, evidenceFile, evidenceRoot);
     if (v1) {
       lock.v1[target] = { ...lock.v1[target], ...entry, status: 'accepted', codeSha256: current.codeSha256, depsSha: current.depsSha, supportSha256: current.supportSha256, sharedSha256: current.sharedSha256, tokenSha256: current.tokenSha256, reviewedAt: new Date().toISOString().slice(0, 10), reason, evidence: evidenceRef };
@@ -469,13 +483,14 @@ async function main() {
   const argv = process.argv.slice(2);
   const command = argv[0] || 'check';
   if (!['sync', 'check', 'accept'].includes(command)) fail(`未知命令: ${command}`, 2);
-  const entries = await buildEntries();
-  if (command === 'sync') return commandSync(entries);
-  if (command === 'check') return commandCheck(entries);
   const valueFlag = (name) => {
     const index = argv.indexOf(name);
     return index >= 0 ? String(argv[index + 1] || '').trim() : '';
   };
+  const evidenceRoot = valueFlag('--evidence-root');
+  const entries = await buildEntries();
+  if (command === 'sync') return commandSync(entries);
+  if (command === 'check') return commandCheck(entries, evidenceRoot);
   const targets = [];
   for (let index = 1; index < argv.length; index += 1) {
     if (['--reason', '--evidence', '--evidence-root'].includes(argv[index])) {

@@ -1818,10 +1818,19 @@
 | TC-NEW-DES-0081 | build manifest commit/tree/dirty provenance 必须与 trusted session 一致 | P0 | Unit | ✅ |
 | TC-NEW-DES-0082 | accepted state 在 check/accept/final 强制完整 evidence/code/deps，手改残缺状态失败 | P0 | Integration | ✅ |
 | TC-NEW-DES-0083 | page/design-surface 必须包含 default 截图，state 必须绑定矩阵对应状态 | P0 | Contract | ✅ |
-| TC-NEW-DES-0084 | teacher 08/08a/08b 及所有 design-face 的截图/reviewer/vision/semantic/reference/interaction 不得跨 target 复用 | P0 | Contract | ✅ |
+| TC-NEW-DES-0084 | teacher 08/08a/08b 及所有 design-face 的截图/reviewer/vision/semantic/reference/interaction 不得跨 target 或跨证据角色复用 | P0 | Contract | ✅ |
 | TC-NEW-DES-0085 | hashVersion 迁移保留原基线，发现 accepted code/deps 或 support/shared/token 漂移时明确失败 | P0 | Integration | ✅ |
 | TC-NEW-DES-0086 | parent/teacher designSha 与 build fingerprint 追踪并 hash 实际引用的 shared SVG/字体等资产 | P0 | Integration | ✅ |
 | TC-NEW-DES-0087 | StatusPill 正例使用生产 component badge 字号/圆角 token 与 alias，parent 解析为 12px | P0 | Unit | ✅ |
 | TC-NEW-DES-0088 | AppButton 仅批准真实 primary/ghost variant，policy variant 必须存在于生产组件源码 | P0 | Contract | ✅ |
 | TC-NEW-DES-0089 | 未知 numeric token alias 必须 fail closed，不得降级走 approved literal fallback | P0 | Unit | ✅ |
+| TC-NEW-DES-0090 | accepted state check/accept 实际读取 evidence manifest、校验 hash/陈旧/target/state/query 与文件，缺失或手改即失败 | P0 | Integration | ✅ |
+| TC-NEW-DES-0091 | teacher v1 accepted 与 baseline functional-pass 不接受空 evidence，必须实际验证完整引用与证据文件 | P0 | Integration | ✅ |
+| TC-NEW-DES-0092 | tokenAliases/tokenPaths 非数组或数组元素非字符串时 fail closed，不得降级 literal fallback | P0 | Unit | ✅ |
+| TC-NEW-DES-0093 | parent page 与 teacher v1 design-face 按 #290 矩阵强制 default 与关键状态截图，05-policy 覆盖 loading/error/retry/unavailable | P0 | Contract | ✅ |
+| TC-NEW-DES-0094 | 每张截图包括 default 必须绑定 reviewer/vision/semantic，多状态 target 提供完整逐图 reviews | P0 | Contract | ✅ |
+| TC-NEW-DES-0095 | teacher baseline 源码/code/deps/build 漂移使 functional-pass 检查失败，不得继续保留有效证据 | P0 | Integration | ✅ |
+| TC-NEW-DES-0096 | hashVersion 迁移比较旧/新 designSha，accepted 页或状态设计漂移时拒绝更新 lock | P0 | Integration | ✅ |
+| TC-NEW-DES-0097 | PNG 证据校验完整 chunk/CRC/IEND 并解压 IDAT，24 字节截断头不能通过 | P0 | Unit | ✅ |
+| TC-NEW-DES-0098 | checkpoint issueBodySha256 必须同时匹配嵌入批准内容与可选 live issue body，当前值已修正 | P0 | Contract | ✅ |
 
