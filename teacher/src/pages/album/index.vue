@@ -386,6 +386,32 @@ function retryViewer() {
   if (viewerAlbum.value) openViewer(viewerAlbum.value, viewerIndex.value)
 }
 
+async function refreshViewerPhoto() {
+  const album = viewerAlbum.value
+  if (!album?.id || viewerLoading.value) return
+  const seq = viewerSeq
+  const index = viewerIndex.value
+  try {
+    const res = await fetchTeacherAlbum(album.id, { silent: true })
+    if (seq !== viewerSeq || !viewerOpen.value) return
+    viewerDetail.value = res.data || null
+    const photos = Array.isArray(res.data?.photos)
+      ? res.data.photos.filter(photo => photo?.file_url)
+      : []
+    viewerPhotos.value = photos.length ? photos : fallbackPhotos(album)
+    const maxIndex = Math.max(0, viewerPhotos.value.length - 1)
+    viewerIndex.value = Math.min(Math.max(0, index), maxIndex)
+    viewerError.value = ""
+  } catch (err) {
+    if (seq !== viewerSeq) return
+    viewerError.value = "照片刷新失败，请重试"
+    console.warn("[album-index] refresh current photo failed:", err?.message || err)
+    throw err
+  }
+}
+
+const onViewerMediaError = createMediaErrorHandler(() => refreshViewerPhoto())
+
 function closeViewer() {
   if (!viewerOpen.value) return
   viewerSeq += 1
@@ -433,7 +459,7 @@ async function requestAlbumAction(id, action) {
 }
 
 async function runViewerAction(action) {
-  if (!canWriteModule("album") || actionBusy.value) return
+  if (!canWrite.value || !canWriteModule("album") || actionBusy.value) return
   const album = viewerAlbum.value
   if (!album?.id) return
   const id = album.id
@@ -464,6 +490,10 @@ async function runViewerAction(action) {
     if (!ok) return
   }
 
+  if (!canWrite.value) {
+    uni.showToast({ title: writeDeniedMessage.value, icon: "none" })
+    return
+  }
   actionBusy.value = true
   try {
     await requestAlbumAction(id, action)
@@ -503,7 +533,7 @@ function onViewerDelete() {
 
 // 编辑复用上传弹层：详情已加载，直接用它预填标题/分类/日期/照片/参与者
 function onViewerEdit() {
-  if (!canWriteModule("album") || actionBusy.value) return
+  if (!canWrite.value || !canWriteModule("album") || actionBusy.value) return
   const detail = viewerDetail.value
   if (!detail) return
   openEditForm(detail)
@@ -531,6 +561,9 @@ const uploadOpen = ref(false)
 // 非空 = 编辑既有相册（复用同一表单）；空 = 新建草稿
 const editingAlbum = ref(null)
 const isEditing = computed(() => Boolean(editingAlbum.value))
+const editWarning = computed(
+  () => isEditing.value && editingAlbum.value?.status === "published"
+)
 const form = ref({ title: "", category: "", date: todayKey(), participants: [] })
 const mediaList = ref([])
 const submitting = ref(false)
@@ -883,7 +916,7 @@ async function pickPhotos() {
 }
 
 function retryPhoto(index) {
-  if (!canWriteModule("album")) {
+  if (!canWrite.value || !canWriteModule("album")) {
     closeUpload()
     uni.showToast({ title: writeDeniedMessage.value, icon: "none" })
     return
@@ -1383,7 +1416,7 @@ onUnload(() => boundaryWatch.stop())
         </view>
 
         <view class="viewer-photo">
-          <image @error="onMediaError"
+          <image @error="onViewerMediaError"
             v-if="currentPhoto && !viewerLoading && !viewerError"
             class="viewer-img"
             :src="currentPhoto.file_url"
@@ -1465,6 +1498,10 @@ onUnload(() => boundaryWatch.stop())
           <view class="sheet-close" :aria-label="isEditing ? '关闭编辑' : '关闭上传'" @click="closeUpload">
             <text class="icon">&#xEB99;</text>
           </view>
+        </view>
+        <view v-if="editWarning" class="edit-warning">
+          <text class="icon">&#xECA1;</text>
+          <text>保存后家长端立即生效</text>
         </view>
 
         <scroll-view scroll-y class="upload-body">
@@ -2672,6 +2709,19 @@ onUnload(() => boundaryWatch.stop())
   font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-semibold;
   color: $color-text-primary;
+}
+
+.edit-warning {
+  display: flex;
+  align-items: center;
+  gap: $spacing-xs;
+  margin-bottom: $spacing-sm;
+  padding: $spacing-sm $spacing-md;
+  border-radius: $border-radius-md;
+  background: $color-semantic-warning-bg;
+  color: $color-semantic-warning-strong;
+  font-size: $typography-font-size-xs;
+  line-height: 1.5;
 }
 
 .sheet-close {

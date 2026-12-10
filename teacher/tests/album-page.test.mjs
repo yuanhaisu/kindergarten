@@ -1,0 +1,228 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { compileScript, parse } from "@vue/compiler-sfc"
+import * as vue from "vue"
+
+import * as time from "../src/utils/time.js"
+import * as albums from "../src/utils/albums.js"
+import { createMediaErrorHandler } from "../src/utils/mediaRefresh.js"
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const vueBindings = Object.fromEntries(
+  Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
+)
+const flush = () => new Promise((resolve) => setImmediate(resolve))
+const settle = async () => {
+  for (let i = 0; i < 6; i += 1) await flush()
+}
+
+function loadPage(relative, id, bindings) {
+  const filename = join(HERE, relative)
+  const source = readFileSync(filename, "utf8")
+  const { descriptor } = parse(source, { filename })
+  const compiled = compileScript(descriptor, { id })
+  const script = compiled.content
+    .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+    .replace("export default", "return")
+  const component = new Function(...Object.keys(bindings), script)(...Object.values(bindings))
+  return { source, api: component.setup({}, { expose() {} }) }
+}
+
+function albumFixture(overrides = {}) {
+  return {
+    id: 1,
+    title: "秋日郊游",
+    album_date: "2026-12-11",
+    status: "draft",
+    category: "activity",
+    photo_count: 2,
+    cover_url: "https://example.com/old-1.jpg",
+    ...overrides
+  }
+}
+
+function detailFixture(overrides = {}) {
+  return {
+    ...albumFixture(overrides),
+    photos: overrides.photos || [
+      { id: 11, file_id: 101, file_url: "https://example.com/old-1.jpg", thumb_url: "https://example.com/old-1.jpg" },
+      { id: 12, file_id: 102, file_url: "https://example.com/old-2.jpg", thumb_url: "https://example.com/old-2.jpg" }
+    ]
+  }
+}
+
+function loadAlbumPage({ state = { value: "active" }, list = { value: [] }, detail = { value: null } } = {}) {
+  const calls = []
+  const apiCalls = { create: 0, update: 0, publish: 0, unpublish: 0, delete: 0, upload: 0, pick: 0, list: 0, detail: 0, modal: 0 }
+  const boundary = { value: null }
+  let loadHandler
+  let showHandler
+  let unloadHandler
+  const noopAsync = async () => ({ data: {} })
+  const bindings = {
+    ...vueBindings,
+    ...time,
+    ...albums,
+    loadEntitlements: async (force) => {
+      calls.push(["entitlements", force])
+      return { modules: ["base", "album"] }
+    },
+    hasModule: (code) => code === "base" || code === "album",
+    getModuleAccess: () => ({ state: state.value, read_only: state.value === "expired" }),
+    canWriteModule: () => state.value === "active" || state.value === "grace",
+    watchModuleBoundary: (_code, callback) => {
+      boundary.value = callback
+      return { restart() {}, stop() {} }
+    },
+    ensureLogin: async () => calls.push(["login"]),
+    fetchTeacherAlbumStats: async () => ({ data: { total_photos: 2, monthly_new: 2, album_count: 1 } }),
+    fetchTeacherAlbums: async () => {
+      apiCalls.list += 1
+      return { data: { list: list.value, total: list.value.length } }
+    },
+    fetchTeacherAlbum: async () => {
+      apiCalls.detail += 1
+      return { data: detail.value }
+    },
+    fetchTeacherClassStudents: async () => ({ data: { list: [] } }),
+    createTeacherAlbum: async () => { apiCalls.create += 1 },
+    updateTeacherAlbum: async () => { apiCalls.update += 1 },
+    publishTeacherAlbum: async () => { apiCalls.publish += 1 },
+    unpublishTeacherAlbum: async () => { apiCalls.unpublish += 1 },
+    deleteTeacherAlbum: async () => { apiCalls.delete += 1 },
+    uploadAlbumPhoto: async () => { apiCalls.upload += 1; return { data: {} } },
+    pickImages: async () => { apiCalls.pick += 1; return [] },
+    createMediaErrorHandler: (reload) => createMediaErrorHandler(reload, 0),
+    PageShell: { render() { return vue.h("main", this.$slots.default?.()) } },
+    onLoad(handler) { loadHandler = handler },
+    onShow(handler) { showHandler = handler },
+    onUnload(handler) { unloadHandler = handler },
+    uni: {
+      showToast() {},
+      showModal(options) { apiCalls.modal += 1; options?.success?.({ confirm: false }) },
+      navigateTo() {},
+      stopPullDownRefresh() {},
+      setNavigationBarTitle() {}
+    }
+  }
+  const loaded = loadPage("../src/pages/album/index.vue", "teacher-album-a20", bindings)
+  return {
+    ...loaded,
+    state,
+    list,
+    detail,
+    calls,
+    apiCalls,
+    boundary,
+    load: () => loadHandler(),
+    show: () => showHandler(),
+    unload: () => unloadHandler()
+  }
+}
+
+test("TC-NEW-ALB-0023 album default/empty/expired states keep browsing and block every write entry", async () => {
+  const album = albumFixture()
+  const detail = detailFixture()
+  const state = { value: "active" }
+  const list = { value: [album] }
+  const detailRef = { value: detail }
+  const page = loadAlbumPage({ state, list, detail: detailRef })
+
+  await page.load()
+  await settle()
+  await page.show()
+  await settle()
+  assert.equal(page.api.viewState.value, "normal")
+  assert.equal(page.api.albums.value.length, 1)
+
+  await page.api.openViewer(album, 0)
+  await settle()
+  assert.equal(page.api.viewerOpen.value, true)
+
+  page.api.entitlementReady.value = false
+  await page.api.runViewerAction("publish")
+  page.api.onViewerEdit()
+  assert.equal(page.apiCalls.publish, 0, "授权未 ready 时不得发布")
+  assert.equal(page.api.uploadOpen.value, false, "授权未 ready 时不得进入编辑")
+  page.api.entitlementReady.value = true
+
+  state.value = "expired"
+  page.boundary.value()
+  assert.equal(page.api.canWrite.value, false)
+  assert.equal(page.api.readOnly.value, true)
+  assert.equal(page.api.viewerOpen.value, true, "到期后仍保留大图浏览")
+
+  const before = { ...page.apiCalls }
+  await page.api.runViewerAction("publish")
+  await page.api.runViewerAction("unpublish")
+  await page.api.runViewerAction("delete")
+  page.api.onViewerEdit()
+  page.api.mediaList.value = [{ status: "failed", _temp: "https://example.com/old-1.jpg" }]
+  page.api.retryPhoto(0)
+  await page.api.submitForm()
+  page.api.openUpload()
+  assert.deepEqual(page.apiCalls, before, "到期后所有写入口都必须零调用")
+  assert.equal(page.api.uploadOpen.value, false)
+  assert.equal(page.api.viewerOpen.value, true)
+
+  list.value = []
+  await page.api.loadAlbums({ skeleton: true })
+  await settle()
+  assert.equal(page.api.viewState.value, "empty")
+  page.unload()
+})
+
+test("TC-NEW-ALB-0024 editing a published album keeps the immediate-visibility warning visible", async () => {
+  const album = albumFixture({ status: "published" })
+  const detail = detailFixture({ status: "published" })
+  const page = loadAlbumPage({ list: { value: [album] }, detail: { value: detail } })
+
+  await page.load()
+  await settle()
+  await page.show()
+  await settle()
+  await page.api.openViewer(album, 0)
+  await settle()
+  page.api.onViewerEdit()
+  assert.equal(page.api.uploadOpen.value, true)
+  assert.equal(page.api.editingAlbum.value.status, "published")
+  assert.equal(page.api.editWarning.value, true)
+  assert.match(page.source, /保存后家长端立即生效/)
+
+  page.api.editingAlbum.value = { ...page.api.editingAlbum.value, status: "draft" }
+  assert.equal(page.api.editWarning.value, false)
+  page.unload()
+})
+
+test("TC-NEW-ALB-0025 large-image error refreshes the current signed photo and preserves the index", async () => {
+  const album = albumFixture()
+  const detail = detailFixture()
+  const detailRef = { value: detail }
+  const page = loadAlbumPage({ list: { value: [album] }, detail: detailRef })
+
+  await page.load()
+  await settle()
+  await page.api.openViewer(album, 1)
+  await settle()
+  assert.equal(page.api.viewerIndex.value, 1)
+  assert.equal(page.api.currentPhoto.value.file_url, "https://example.com/old-2.jpg")
+  assert.equal(page.api.viewerLoading.value, false)
+  assert.equal(typeof page.api.refreshViewerPhoto, "function")
+  const listCalls = page.apiCalls.list
+
+  detailRef.value = detailFixture({
+    photos: [
+      { id: 11, file_id: 101, file_url: "https://example.com/new-1.jpg", thumb_url: "https://example.com/new-1.jpg" },
+      { id: 12, file_id: 102, file_url: "https://example.com/new-2.jpg", thumb_url: "https://example.com/new-2.jpg" }
+    ]
+  })
+  await page.api.onViewerMediaError()
+  assert.equal(page.api.viewerIndex.value, 1, "刷新签名必须保留当前大图索引")
+  assert.equal(page.api.currentPhoto.value.file_url, "https://example.com/new-2.jpg")
+  assert.equal(page.api.viewerError.value, "")
+  assert.equal(page.apiCalls.list, listCalls, "大图错误不得退化为刷新整个列表")
+  page.unload()
+})

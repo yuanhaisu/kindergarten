@@ -1071,6 +1071,9 @@
 | TC-NEW-ALB-0020 | 毕业后保留 90 天只读：90 天整在窗口内、超过 1ns 拒绝；窗口起点由状态变更写入 | P0 | Unit | ✅ 读取端 `TestParentClassAlbumGraduationWindow`（OS-ALB-4）；写入端 `TestStudentStatusChangedAtOnStatusUpdate`（1→2 写 now、2→1 清空、2→2 不刷新） |
 | TC-NEW-ALB-0021 | 毕业 >90 天 / 退学转园 / 历史无 `status_changed_at`：列表空、详情 404；退学写入时间 | P0 | Unit | ✅ 读取端 `TestParentClassAlbumRetentionDenied`（OS-ALB-4）；写入端 `TestStudentStatusChangedAtOnLeaveAndHistoricalRows` |
 | TC-NEW-ALB-0022 | 软删相册满 180 天清理：只删到期的，最近软删/未删除保留，关联全删、审计保留、幂等 | P0 | Unit | ✅ `TestAlbumRetentionCleanupExpiresAfter180Days`；守卫 `TestAlbumRetentionDryRunDeletesNothing`、`TestAlbumRetentionCleanupInBatches` |
+| TC-NEW-ALB-0023 | 老师相册 default/empty/expired 状态：到期保留大图浏览，授权未 ready 或到期时上传/编辑/发布/下架/删除/重试/提交零调用 | P0 | Frontend | ✅ `teacher/tests/album-page.test.mjs` |
+| TC-NEW-ALB-0024 | 编辑已发布相册时常驻“保存后家长端立即生效”告警，草稿不显示 | P0 | Frontend | ✅ `teacher/tests/album-page.test.mjs` |
+| TC-NEW-ALB-0025 | 大图签名错误只刷新当前相册详情并保留索引，不退化刷新列表 | P0 | Frontend | ✅ `teacher/tests/album-page.test.mjs` |
 
 ### OS-ALB-2 执行记录（2026-11-01）
 
