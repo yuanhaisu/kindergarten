@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "1e2204bc84500b71550d07e1715a155d05c91f209ebca3f28a84bd7ec690e3e2",
+  "supportHash": "2e490a527445aa89f784bae9eeb886925b6a697c01dd1fb54478d871d5843a35",
   "supportReviewedAt": "2026-12-11",
-  "supportReason": "#321 A19 achievements optional silent loading; behavior-only",
+  "supportReason": "A19: 授权缓存失效并发与边界 watcher 生命周期修复，未改页面视觉",
   "pages": {
     "parent/30-kindergartens": {
       "source": "parent/src/pages/kindergartens/index.vue",
@@ -17,7 +17,7 @@
     "teacher/01-workbench": {
       "source": "teacher/src/pages/index/index.vue",
       "sha256": "56eaa2bc0f54d79e30ec5259b0a8fe9a2e63ac653fc729ded2e0f10dd8f793d6",
-      "depsSha": "67c3344d164e4d0c861c35fbf67d7ade6b69a9a5e0c8285924c529f8df37911e",
+      "depsSha": "174045ec77c6869e9b1edae90f14bebfb0006eeaacf2d5010a462539a567ea81",
       "title": "老师工作台",
       "tabbar": true,
       "status": "pending",
@@ -47,34 +47,34 @@
     "teacher/04-growth-index": {
       "source": "teacher/src/pages/growth/index.vue",
       "sha256": "ccf1805f65040f7136f08bde08c65b80fe539e022914f904f832f1859c88472a",
-      "depsSha": "cb9758ce62190d2f7bce60b5a95510a722e08ce1c29fb8fc9baa10549e6a6c43",
+      "depsSha": "56b7a0af73190cfc6558946460106690c636b29b609c9b99543fa56b9e96096c",
       "title": "成长记录",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-11",
       "codeCommit": "50229301",
-      "reason": "A19 #321 entitlement concurrency and album state transition; no template/style change"
+      "reason": "A19: 授权缓存失效并发与边界 watcher 生命周期修复，未改页面视觉"
     },
     "teacher/05-growth-create": {
       "source": "teacher/src/pages/growth/create.vue",
       "sha256": "69245cfab6f47febea62418bdbbb944ca44a128d85d45f9bfa4c4b2b8672aa37",
-      "depsSha": "5769159d5a1335b75f7cae275c9ed867dc7d41deef12dd55809c2c74fc2e90db",
+      "depsSha": "7f9ff536fed71466211bb18040a7a0606dac44d1f6a13aa40f2edf041c867547",
       "title": "添加成长记录",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-11",
-      "codeCommit": "aae8c57b-dirty",
-      "reason": "#321 A19 v12 entitlement write-sheet guards; behavior-only"
+      "codeCommit": "42cd7fa7",
+      "reason": "A19: 授权缓存失效并发与边界 watcher 生命周期修复，未改页面视觉"
     },
     "teacher/06-growth-detail": {
       "source": "teacher/src/pages/growth/detail.vue",
       "sha256": "76956e92562b1e27326c805888d18ca4ae7e64349a0385b8b26092c425e2c388",
-      "depsSha": "bc5a6fc877617af4a5123a19d79cfd94e42b1eadacbaabdb0ed81acbfda46e15",
+      "depsSha": "87326973dc96c05085f994af238a8df19762eea4b93495c9ec50101fd8e05db4",
       "title": "成长记录详情",
       "tabbar": false,
       "status": "pending",
       "reviewedAt": null,
-      "codeCommit": "3a6c7105-dirty",
+      "codeCommit": "b1f8da7c",
       "reason": "#321 A19 achievements wait for entitlement readiness and renewal recovery; behavior-only"
     },
     "teacher/07-pickup-index": {
@@ -174,18 +174,18 @@
     "teacher/16-album-index": {
       "source": "teacher/src/pages/album/index.vue",
       "sha256": "40e339d1d29cf94969c1d3970f2241f80c13b0097afaba9bdb6619f334b42413",
-      "depsSha": "cdc50ece8cf49050ddb1448a7e3abbe0760d90c8be5af8b5095833e5df2a8733",
+      "depsSha": "9ed7d455e2622e9f06c0727e8fad07089407ef0312a56476e897098fee941a99",
       "title": "班级相册",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-11",
-      "codeCommit": "42cd7fa7-dirty",
-      "reason": "#322 A20 album expiry guards, edit warning and signature refresh; NO_DNA follow-up"
+      "codeCommit": "18b7c377",
+      "reason": "#322 A20 album expiry guards, edit warning and signature refresh; NO_DNA follow-up; rebased on 13d48507"
     },
     "teacher/17-more-index": {
       "source": "teacher/src/pages/more/index.vue",
       "sha256": "5c15eea7d2ec162b10216948b4be343010db7e499652d6f021127fa4eae50e73",
-      "depsSha": "04efeba32814760140edd39c1cd8da0bce7f627bcdeca22e31deb8db130fc5e1",
+      "depsSha": "e1f82f98ab349ace36319440ac7b3a26c43b33379f698ce921771d5e549a4047",
       "title": "更多功能",
       "tabbar": false,
       "status": "pending",
