@@ -16,6 +16,12 @@ type ModuleAuthorizer interface {
 	Decide(ctx context.Context, kindergartenID uint64, module string, isWrite bool) (ModuleDecision, error)
 }
 
+// ModuleAccessResolver 供写服务读取逐模块的实时状态。缓存只保存授权窗口，
+// 实现必须按调用时刻重新计算 active/grace/expired。
+type ModuleAccessResolver interface {
+	Resolve(ctx context.Context, kindergartenID uint64) (map[string]ModuleAccess, error)
+}
+
 type ModuleDecision struct {
 	Allowed bool
 	Reason  string

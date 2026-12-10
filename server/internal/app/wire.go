@@ -42,6 +42,7 @@ func InjectEngine(cfg *config.Config) (*gin.Engine, error) {
 		// NewRouter 的细闸中间件按接口收依赖（middleware.PermissionResolver）
 		wire.Bind(new(middleware.PermissionResolver), new(*service.AdminAuthzService)),
 		wire.Bind(new(service.ModuleAuthorizer), new(*service.EntitlementService)),
+		wire.Bind(new(service.ModuleAccessResolver), new(*service.EntitlementService)),
 		wire.Bind(new(service.KindergartenStatusChecker), new(*service.KindergartenStatusService)),
 		// 微信开放能力接缝：生产实现是 *auth.WeChatClient，测试注入替身。
 		wire.Bind(new(service.WeChatAPI), new(*auth.WeChatClient)),

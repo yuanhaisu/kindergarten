@@ -26,6 +26,8 @@ var (
 	ErrGrantDuplicate = errors.New("GRANT_DUPLICATE")
 	// ErrGrantStudentNotFound 学生不存在
 	ErrGrantStudentNotFound = errors.New("GRANT_STUDENT_NOT_FOUND")
+	// ErrGrantModuleUnavailable 成长模块未购买或已过有效期（含宽限期）
+	ErrGrantModuleUnavailable = errors.New("GRANT_MODULE_UNAVAILABLE")
 )
 
 type AchievementService struct {
@@ -34,10 +36,12 @@ type AchievementService struct {
 	// db 用于授予链路的跨实体校验（徽章+学生+见证记录+去重）。
 	// AchievementRepo 只管 Achievement CRUD，不为一次授予去污染它的职责边界。
 	db *gorm.DB
+	// entitlements 在写入前重新判定成长模块状态，避免授权过期后继续产生永久徽章关联。
+	entitlements ModuleAccessResolver
 }
 
-func NewAchievementService(ach *repository.AchievementRepo, oplog *repository.OperationLogRepo, db *gorm.DB) *AchievementService {
-	return &AchievementService{ach: ach, oplog: oplog, db: db}
+func NewAchievementService(ach *repository.AchievementRepo, oplog *repository.OperationLogRepo, db *gorm.DB, entitlements ModuleAccessResolver) *AchievementService {
+	return &AchievementService{ach: ach, oplog: oplog, db: db, entitlements: entitlements}
 }
 
 func IsAchievementNotFound(err error) bool {
@@ -234,8 +238,24 @@ func (s *AchievementService) DeleteAchievement(
 	return nil
 }
 
+// requireActiveGrowth 授予徽章会形成永久见证关联，因此比普通成长写接口更严格：
+// 到期即进入宽限期后也不再授予，只有模块在期内才放行。
+func (s *AchievementService) requireActiveGrowth(ctx context.Context, kindergartenID uint64) error {
+	if s.entitlements == nil {
+		return ErrGrantModuleUnavailable
+	}
+	access, err := s.entitlements.Resolve(ctx, kindergartenID)
+	if err != nil {
+		return err
+	}
+	if access["growth"].State != "active" {
+		return ErrGrantModuleUnavailable
+	}
+	return nil
+}
+
 // GrantToStudent 把徽章授予学生，可选绑定一条成长记录作为获奖见证。
-// 校验顺序（design D2）：徽章启用 → 跨园所（徽章/学生）→ 见证记录学生可见 → 重复授予。
+// 校验顺序（design D2）：成长模块在期 → 徽章启用 → 跨园所（徽章/学生）→ 见证记录学生可见 → 重复授予。
 // 见证记录必须对该学生可见（全班记录，或包含该学生的个体记录）——否则「见证」是假关联。
 func (s *AchievementService) GrantToStudent(
 	ctx context.Context,
@@ -245,6 +265,9 @@ func (s *AchievementService) GrantToStudent(
 ) ([]uint64, error) {
 	if len(studentIDs) == 0 {
 		return nil, ErrGrantStudentNotFound
+	}
+	if err := s.requireActiveGrowth(ctx, kindergartenID); err != nil {
+		return nil, err
 	}
 
 	// 1) 徽章存在且启用
