@@ -42,9 +42,38 @@ const canWrite = computed(() => {
   return canWriteModule("growth")
 })
 const readOnly = computed(() => moduleState.value === "expired")
-const boundaryWatch = watchModuleBoundary("growth", () => {
+const unavailable = computed(() => moduleState.value === "unpurchased")
+let loadSeq = 0
+
+function clearRestrictedContent() {
+  loadSeq += 1
+  detail.value = {}
+  comments.value = []
+  hasLoaded.value = false
+  loading.value = false
+  loadError.value = ""
+  retrying.value = false
+  posting.value = false
+  commentText.value = ""
+  replyTo.value = null
+  composerOpen.value = false
+  inputFocused.value = false
+  previewOpen.value = false
+  previewIndex.value = 0
+  likePending.value = false
+  commentPage.value = 1
+  hasMoreComments.value = false
+  rootCommentTotal.value = 0
+  loadingMore.value = false
+}
+
+function syncEntitlementView() {
   entVersion.value += 1
-})
+  if (unavailable.value) clearRestrictedContent()
+  boundaryWatch.restart()
+}
+
+const boundaryWatch = watchModuleBoundary("growth", syncEntitlementView)
 
 // 服务端分页只切顶层（回复随所属顶层返回）：首屏 20 条，加载更多只追加下一页顶层。
 const COMMENT_PAGE_SIZE = 20
@@ -67,7 +96,7 @@ function isValidGrowthId(id) {
   return Number.isSafeInteger(id) && id > 0
 }
 const canRetry = computed(() => isValidGrowthId(logId.value))
-const locked = computed(() => isInitialLoading.value || showError.value)
+const locked = computed(() => unavailable.value || isInitialLoading.value || showError.value)
 
 const creatorName = computed(() => detail.value.creator?.nickname || "老师")
 const recordClock = computed(() => formatClock(detail.value.created_at))
@@ -144,37 +173,46 @@ async function ensureCurrentStudent() {
   }
 }
 
-async function loadData(id) {
+async function loadData(id, { refreshEntitlements = true } = {}) {
+  const seq = ++loadSeq
   loading.value = true
   loadError.value = ""
   try {
-    await loadEntitlements(true).finally(() => {
-      entVersion.value += 1
-      boundaryWatch.restart()
-    })
+    if (refreshEntitlements) {
+      await loadEntitlements(true).finally(syncEntitlementView)
+    }
+    if (unavailable.value) {
+      clearRestrictedContent()
+      return
+    }
     await ensureCurrentStudent()
+    if (seq !== loadSeq || unavailable.value) return
     const [d, c] = await Promise.all([
       fetchGrowthDetail(id, myStudentId.value || undefined),
       fetchGrowthComments(id, { page: 1, page_size: COMMENT_PAGE_SIZE })
     ])
+    if (seq !== loadSeq || unavailable.value) return
     detail.value = d.data || {}
     comments.value = applyCommentPage(c.data)
     commentPage.value = 1
     hasLoaded.value = true
   } catch (err) {
+    if (seq !== loadSeq) return
     // http.js 已弹过全局 toast，这里只负责页面级错误态，不重复提示
     console.warn("[growth-detail] load failed:", err?.message || err)
     loadError.value = "这条记录加载失败"
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
 // 签名 URL 过期只重取媒体与作者头像；评论分页和点赞状态保持当前快照。
 async function refreshDetailMedia() {
-  if (!logId.value) return
+  if (!logId.value || unavailable.value) return
+  const seq = loadSeq
   try {
     const res = await fetchGrowthDetail(logId.value, myStudentId.value || undefined)
+    if (seq !== loadSeq || unavailable.value) return
     const next = res.data || {}
     detail.value = {
       ...detail.value,
@@ -209,6 +247,7 @@ function applyCommentPage(data) {
 
 async function loadMoreComments() {
   if (locked.value || loadingMore.value || !hasMoreComments.value) return
+  const seq = loadSeq
   loadingMore.value = true
   try {
     const nextPage = commentPage.value + 1
@@ -216,6 +255,7 @@ async function loadMoreComments() {
       page: nextPage,
       page_size: COMMENT_PAGE_SIZE
     })
+    if (seq !== loadSeq || unavailable.value) return
     // 追加而非替换：已加载的顶层评论不能因为翻页被丢弃。
     comments.value = comments.value.concat(applyCommentPage(res.data))
     commentPage.value = nextPage
@@ -236,6 +276,7 @@ function hasComment(id) {
 // 发评论/回复后重取已加载的每一页再拼接，不能只重置到第 1 页丢掉后续页。
 // 新顶层评论按 created_at ASC 排在末尾：先补到它应落的页，再兜底轮询直到看见。
 async function refreshComments(focusId, focusIsRoot = false) {
+  const seq = loadSeq
   try {
     const pageCount = Math.max(
       1,
@@ -247,6 +288,7 @@ async function refreshComments(focusId, focusIsRoot = false) {
         fetchGrowthComments(logId.value, { page: index + 1, page_size: COMMENT_PAGE_SIZE })
       )
     )
+    if (seq !== loadSeq || unavailable.value) return
     let list = []
     responses.forEach(res => {
       list = list.concat(applyCommentPage(res.data))
@@ -262,6 +304,7 @@ async function refreshComments(focusId, focusIsRoot = false) {
         page,
         page_size: COMMENT_PAGE_SIZE
       })
+      if (seq !== loadSeq || unavailable.value) return
       const next = applyCommentPage(res.data)
       if (!next.length) break
       comments.value = comments.value.concat(next)
@@ -278,11 +321,13 @@ const likePending = ref(false)
 
 async function handleLike() {
   if (locked.value || !canWriteModule("growth") || likePending.value) return
+  const seq = loadSeq
   likePending.value = true
   try {
     const r = detail.value.is_liked
       ? await unlikeGrowth(detail.value.id)
       : await likeGrowth(detail.value.id)
+    if (seq !== loadSeq || unavailable.value) return
     const next = r?.data?.is_liked
     // 缺少布尔值时不静默翻转 —— 宁可报错也不把未知状态当取消点赞。
     if (typeof next !== "boolean") throw new Error("点赞状态未更新")
@@ -326,6 +371,7 @@ async function submitComment() {
   if (!canWriteModule("growth") || sendDisabled.value) return
   const text = commentText.value.trim()
   if (!text) return
+  const seq = loadSeq
   posting.value = true
   try {
     const isRootComment = !replyTo.value
@@ -333,6 +379,7 @@ async function submitComment() {
       content: text,
       parent_id: replyTo.value ? replyTo.value.id : null
     })
+    if (seq !== loadSeq || unavailable.value) return
     commentText.value = ""
     replyTo.value = null
     composerOpen.value = false
@@ -412,9 +459,12 @@ onLoad((opts) => {
 })
 
 onShow(() => {
+  const wasUnavailable = unavailable.value
   loadEntitlements(true).finally(() => {
-    entVersion.value += 1
-    boundaryWatch.restart()
+    syncEntitlementView()
+    if (wasUnavailable && !unavailable.value && logId.value) {
+      loadData(logId.value, { refreshEntitlements: false })
+    }
   })
 })
 
@@ -461,6 +511,15 @@ onUnload(() => boundaryWatch.stop())
         </view>
       </view>
     </view>
+
+    <!-- ===== 未开通：不保留已加载的受限正文、媒体或评论 ===== -->
+    <DnaStateBlock
+      v-else-if="unavailable"
+      class="detail-state"
+      state="empty"
+      title="成长记录未开通"
+      description="本园暂未开通成长记录功能，请联系园所管理员。"
+    />
 
     <!-- ===== 失败：DNA 错误态 + 重试 ===== -->
     <DnaStateBlock
@@ -737,7 +796,7 @@ onUnload(() => boundaryWatch.stop())
 
     <!-- 固定动作条：点赞与评论都沿用服务端权威状态 -->
     <template #bottom>
-      <view v-if="hasLoaded && !showError" class="action-bar">
+      <view v-if="hasLoaded && !showError && !unavailable" class="action-bar">
         <button
           class="action"
           :class="{ 'is-liked': detail.is_liked, 'is-pending': likePending }"

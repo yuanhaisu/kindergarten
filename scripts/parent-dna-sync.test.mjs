@@ -158,6 +158,57 @@ test('reopen clears accepted evidence and records honest current pending baselin
   assert.throws(() => reopenPages(lock, entries, ['14-growth-report'], 'invalid hidden reopen'), /hidden 页不能 reopen/);
 });
 
+test('reopen refuses shared drift when only one accepted page is selected', async () => {
+  const fixture = await createParentDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    const fixtureModule = await import(pathToFileURL(path.join(fixture.root, 'scripts/parent-dna-sync.mjs')).href);
+    const entries = await fixtureModule.buildEntries();
+    const lock = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    for (const slug of ['11-growth', '31-profile']) {
+      const fingerprint = fixtureModule.pageFingerprint(entries.pages[slug].route);
+      lock.pages[slug] = {
+        ...lock.pages[slug],
+        status: 'accepted',
+        codeSha256: fingerprint.sha256,
+        depsSha: fingerprint.depsSha,
+        supportSha256: lock.support.sha256,
+        sharedSha256: lock.shared.sha256,
+        tokenSha256: lock.token.sha256,
+        reviewedAt: '2026-12-11',
+        reason: 'accepted before shared drift',
+      };
+    }
+    fs.writeFileSync(fixture.lockFile, `${JSON.stringify(lock, null, 2)}\n`);
+    assert.equal(fixture.run('check').status, 0);
+
+    fs.appendFileSync(path.join(fixture.root, 'shared-ui/AppButton.vue'), '<!-- shared drift -->\n');
+    const before = fs.readFileSync(fixture.lockFile, 'utf8');
+    const rejected = fixture.run('reopen', '11-growth', '--reason', 'only one page');
+    assert.equal(rejected.status, 1, rejected.stdout + rejected.stderr);
+    assert.match(rejected.stderr, /--shared|reopen-affected/);
+    assert.equal(fs.readFileSync(fixture.lockFile, 'utf8'), before, '拒绝时不得刷新全局基线或改写锁');
+    assert.equal(fixture.run('check').status, 1, '漂移必须继续阻断 check');
+
+    const accepted = fixture.run(
+      'reopen',
+      '11-growth',
+      '--shared',
+      '--reopen-affected',
+      '--reason',
+      'shared drift affects every accepted page',
+    );
+    assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
+    const reopened = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    assert.equal(reopened.pages['11-growth'].status, 'pending');
+    assert.equal(reopened.pages['31-profile'].status, 'pending');
+    assert.notEqual(reopened.shared.sha256, JSON.parse(before).shared.sha256);
+    assert.equal(fixture.run('check').status, 0);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test('Wave 2 carry-over reopen writes checkable pending state and rejects unsupported classifications', async () => {
   const entries = await buildEntries();
   const lock = structuredClone(loadLock());

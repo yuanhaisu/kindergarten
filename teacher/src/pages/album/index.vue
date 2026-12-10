@@ -79,10 +79,33 @@ const writeDeniedMessage = computed(() =>
 const readOnly = computed(() => moduleState.value === "expired")
 const boundaryWatch = watchModuleBoundary("album", () => {
   entVersion.value += 1
+  if (moduleState.value === "unpurchased") clearRestrictedAlbums()
 })
 const expandedMonths = ref(new Set())
 const collapsedMonths = ref(new Set())
 let loadSeq = 0
+
+function clearRestrictedAlbums() {
+  loadSeq += 1
+  unavailable.value = true
+  albums.value = []
+  total.value = 0
+  stats.value = { total_photos: 0, monthly_new: 0, album_count: 0 }
+  hasLoaded.value = false
+  loading.value = false
+  loadingMore.value = false
+  loadError.value = ""
+  closeUpload()
+  closeViewer()
+  resetForm()
+  studentsSeq += 1
+  students.value = []
+  studentsLoading.value = false
+  studentsError.value = ""
+  participantsReady.value = false
+  rosterLoaded.value = false
+  resetMonthState()
+}
 
 const viewState = computed(() => {
   if (unavailable.value) return "unavailable"
@@ -170,11 +193,9 @@ async function loadAlbums({ skeleton = true } = {}) {
     await loadEntitlements().finally(() => {
       entVersion.value += 1
     })
-    if (!hasModule("album")) {
-      unavailable.value = true
-      hasLoaded.value = true
-      albums.value = []
-      total.value = 0
+    if (seq !== loadSeq) return
+    if (!hasModule("album") || moduleState.value === "unpurchased") {
+      clearRestrictedAlbums()
       return
     }
     unavailable.value = false
@@ -843,6 +864,10 @@ async function pickPhotos() {
     return
   }
   const files = await pickImages({ count: remain })
+  if (!canWrite.value || moduleState.value === "unpurchased") {
+    closeUpload()
+    return
+  }
   let rejected = 0
   files.forEach(file => {
     if (file.size > MAX_PHOTO_BYTES) {
@@ -1126,13 +1151,16 @@ onShow(async () => {
   } finally {
     entitlementReady.value = true
     entVersion.value += 1
-    boundaryWatch.restart()
-    if (!canWriteModule("album")) {
-      closeUpload()
-    } else if (unavailable.value && hasModule("album")) {
-      unavailable.value = false
-      loadAlbums({ skeleton: true })
+    if (moduleState.value === "unpurchased" || !hasModule("album")) {
+      clearRestrictedAlbums()
+    } else {
+      if (!canWriteModule("album")) closeUpload()
+      if (unavailable.value) {
+        unavailable.value = false
+        loadAlbums({ skeleton: true })
+      }
     }
+    boundaryWatch.restart()
   }
 })
 

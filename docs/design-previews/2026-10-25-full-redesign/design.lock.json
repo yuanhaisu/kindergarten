@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "709dcbf3a9885e02669a38c2baf6db23fc7f06db7c7627e781e901a34e85ade1",
+  "supportHash": "f08a587860c8edc2d717c8f3fd3bd70622229c7d0d9c3eb9efe402dcdbbab4dd",
   "supportReviewedAt": "2026-12-11",
-  "supportReason": "#321 A19 loader race fix; runtime visual evidence remains pending for #325/#326",
+  "supportReason": "A19 #321 entitlement concurrency and album state transition",
   "pages": {
     "parent/30-kindergartens": {
       "source": "parent/src/pages/kindergartens/index.vue",
@@ -17,13 +17,13 @@
     "teacher/01-workbench": {
       "source": "teacher/src/pages/index/index.vue",
       "sha256": "56eaa2bc0f54d79e30ec5259b0a8fe9a2e63ac653fc729ded2e0f10dd8f793d6",
-      "depsSha": "a684fb46fa0188bac81eaa4fcb18798838bf72dbad68cb572288cebddc77f39d",
+      "depsSha": "67c3344d164e4d0c861c35fbf67d7ade6b69a9a5e0c8285924c529f8df37911e",
       "title": "老师工作台",
       "tabbar": true,
       "status": "pending",
       "reviewedAt": null,
       "codeCommit": "31ce7191",
-      "reason": "#321 A19 loader race fix; runtime visual evidence remains pending for #325/#326"
+      "reason": "#321 A19 entitlement concurrency; runtime visual evidence remains pending for #325/#326"
     },
     "teacher/02-login": {
       "source": "teacher/src/pages/auth/login.vue",
@@ -47,35 +47,35 @@
     "teacher/04-growth-index": {
       "source": "teacher/src/pages/growth/index.vue",
       "sha256": "ccf1805f65040f7136f08bde08c65b80fe539e022914f904f832f1859c88472a",
-      "depsSha": "4fc22aac67a025a521a51dc96d095b13d4c31a7a4631a49b9a3396041a80153a",
+      "depsSha": "cb9758ce62190d2f7bce60b5a95510a722e08ce1c29fb8fc9baa10549e6a6c43",
       "title": "成长记录",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-11",
       "codeCommit": "50229301",
-      "reason": "#321 A19 entitlement loader race fix; reviewed six dependent pages, no template/style change"
+      "reason": "A19 #321 entitlement concurrency and album state transition; no template/style change"
     },
     "teacher/05-growth-create": {
       "source": "teacher/src/pages/growth/create.vue",
       "sha256": "bfa11dbb26dcd86786251d9b2a9bfbc04231d40fdfeaafc5e42fed8d9a688950",
-      "depsSha": "0b500bc6375b3c9775ee5fa966c78723b46e4c17f69928e3f26967bac6372cb9",
+      "depsSha": "83f0f5216cf0d98bd3b0f6ecb39b93b9707e4d45594429ef761bf9843e0368c6",
       "title": "添加成长记录",
       "tabbar": false,
       "status": "pending",
       "reviewedAt": null,
       "codeCommit": "4050dec7",
-      "reason": "#321 A19 loader race fix; runtime visual evidence remains pending for #325/#326"
+      "reason": "#321 A19 entitlement concurrency; runtime visual evidence remains pending for #325/#326"
     },
     "teacher/06-growth-detail": {
       "source": "teacher/src/pages/growth/detail.vue",
       "sha256": "7d71be4e0027368c31a82ecb722560baf94adf21b71d66665ca8dd2f02a7faaa",
-      "depsSha": "153ae1b049d8ebb6cd04eeb1c17a327c71bab34edf2fea752b547b4c6df42928",
+      "depsSha": "a09503c9f26d20897ddab5219659918759c8e209c3959ed2714c9021f8c97fd6",
       "title": "成长记录详情",
       "tabbar": false,
       "status": "pending",
       "reviewedAt": null,
       "codeCommit": "4050dec7",
-      "reason": "#321 A19 loader race fix; runtime visual evidence remains pending for #325/#326"
+      "reason": "#321 A19 entitlement concurrency; runtime visual evidence remains pending for #325/#326"
     },
     "teacher/07-pickup-index": {
       "source": "teacher/src/pages/pickup/index.vue",
@@ -173,25 +173,25 @@
     },
     "teacher/16-album-index": {
       "source": "teacher/src/pages/album/index.vue",
-      "sha256": "e8446f6d2fa57a471d7c744a1fca0c89f467444bddff8d930683f4f64786aea6",
-      "depsSha": "7766432a43f7ac85d189782f51748ac89ab5b87e53fa60d64a5b4c4634f27c40",
+      "sha256": "0c707ce02a7c34de859caa539fa2a8c61b4e203c9b3c036b2b92a93a31aa2196",
+      "depsSha": "c1ec94c8e9e4e8552f611a29497cab5d3030c5565fecb292589972ac3370c084",
       "title": "班级相册",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-11",
-      "codeCommit": "b4d09943",
-      "reason": "#321 A19 entitlement loader race fix; reviewed six dependent pages, no template/style change"
+      "codeCommit": "b4d09943-dirty",
+      "reason": "A19 #321 album unpurchased transition clears restricted state; no template/style change"
     },
     "teacher/17-more-index": {
       "source": "teacher/src/pages/more/index.vue",
       "sha256": "5c15eea7d2ec162b10216948b4be343010db7e499652d6f021127fa4eae50e73",
-      "depsSha": "a7ade17601599017fadb3cc7e2a2371d6c41af2a25e457d2e696ceb1746e5902",
+      "depsSha": "04efeba32814760140edd39c1cd8da0bce7f627bcdeca22e31deb8db130fc5e1",
       "title": "更多功能",
       "tabbar": false,
       "status": "pending",
       "reviewedAt": null,
       "codeCommit": "42a457cb",
-      "reason": "#321 A19 loader race fix; runtime visual evidence remains pending for #325/#326"
+      "reason": "#321 A19 entitlement concurrency; runtime visual evidence remains pending for #325/#326"
     },
     "teacher/18-messages-index": {
       "source": "teacher/src/pages/messages/index.vue",

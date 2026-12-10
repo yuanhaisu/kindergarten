@@ -25,6 +25,8 @@ let inflight = null
 let inflightEpoch = 0
 // 每次网络请求的代际：强制刷新会绕过旧 inflight，旧响应不得覆盖新响应。
 let requestGeneration = 0
+// 最新成功落缓存的代际：更新的请求失败时，较早的成功仍可兜底；已有更新成功则禁止回退。
+let latestSuccessfulGeneration = 0
 
 function readCache() {
   try {
@@ -126,8 +128,12 @@ export async function loadEntitlements(force = false) {
   const request = fetchEntitlements()
     .then((res) => {
       const data = res?.data || { modules: [], expires_at: null }
-      // 请求在途期间会话被清理，或已有更新的强制刷新：结果只返回给调用方，不写回缓存。
-      if (entitlementCacheEpoch() === requestEpoch && requestGeneration === generation) writeCache(data)
+      // 请求在途期间会话被清理则结果只返回给调用方；同一 epoch 内允许较早成功兜底，
+      // 但一旦有更新成功落缓存，较早响应不得再覆盖它。
+      if (entitlementCacheEpoch() === requestEpoch && generation > latestSuccessfulGeneration) {
+        writeCache(data)
+        latestSuccessfulGeneration = generation
+      }
       return data
     })
     // 网络失败时退回旧缓存：断网仍能按上次授权展示，不把入口全关掉。

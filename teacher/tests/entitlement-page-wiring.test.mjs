@@ -266,6 +266,91 @@ test("TC-NEW-ENT-0030 teacher album blocks upload handlers until entitlements ar
   assert.equal(updateCalls, 0)
 })
 
+test("TC-NEW-ENT-0030 teacher album 四态转换保留 expired 历史并清空 unpurchased 列表", async () => {
+  const calls = []
+  const toasts = []
+  const state = { value: "active" }
+  const boundaryCallback = { value: null }
+  let showHandler
+  let loadHandler
+  let unloadHandler
+  const album = {
+    id: 1,
+    title: "秋日郊游",
+    album_date: "2026-12-11",
+    status: "published",
+    category: "activity",
+    photo_count: 1,
+    cover_url: "https://example.com/photo.jpg",
+  }
+  const noopAsync = async () => ({ data: {} })
+  const bindings = {
+    ...vueBindings,
+    ...time,
+    ...albums,
+    ...entitlementBindings(state, calls, boundaryCallback),
+    ensureLogin: async () => calls.push(["login"]),
+    fetchTeacherAlbumStats: async () => ({ data: { total_photos: 1, monthly_new: 1, album_count: 1 } }),
+    fetchTeacherAlbums: async () => ({ data: { list: [album], total: 1 } }),
+    fetchTeacherAlbum: noopAsync,
+    fetchTeacherClassStudents: async () => ({ data: { list: [] } }),
+    createTeacherAlbum: noopAsync,
+    deleteTeacherAlbum: noopAsync,
+    publishTeacherAlbum: noopAsync,
+    unpublishTeacherAlbum: noopAsync,
+    updateTeacherAlbum: noopAsync,
+    uploadAlbumPhoto: noopAsync,
+    pickImages: async () => [],
+    createMediaErrorHandler: (reload) => reload,
+    PageShell: { render() { return vue.h("main", this.$slots.default?.()) } },
+    onLoad(handler) { loadHandler = handler },
+    onShow(handler) { showHandler = handler },
+    onUnload(handler) { unloadHandler = handler },
+    uni: uniStub(calls, [], toasts)
+  }
+  const { api } = loadPage("../src/pages/album/index.vue", "teacher-album-entitlement-transition", bindings)
+
+  loadHandler()
+  await flush()
+  showHandler()
+  await flush()
+  assert.equal(api.albums.value.length, 1)
+  assert.equal(api.unavailable.value, false)
+
+  state.value = "grace"
+  boundaryCallback.value()
+  assert.equal(api.canWrite.value, true)
+  assert.equal(api.albums.value.length, 1)
+
+  state.value = "expired"
+  boundaryCallback.value()
+  assert.equal(api.readOnly.value, true)
+  assert.equal(api.canWrite.value, false)
+  assert.equal(api.albums.value.length, 1)
+
+  api.uploadOpen.value = true
+  api.viewerOpen.value = true
+  state.value = "unpurchased"
+  showHandler()
+  await flush()
+  assert.equal(api.unavailable.value, true)
+  assert.deepEqual(api.albums.value, [])
+  assert.equal(api.total.value, 0)
+  assert.deepEqual(api.stats.value, { total_photos: 0, monthly_new: 0, album_count: 0 })
+  assert.equal(api.hasLoaded.value, false)
+  assert.equal(api.uploadOpen.value, false)
+  assert.equal(api.viewerOpen.value, false)
+  assert.equal(api.uploadLabel.value, "未开通")
+
+  state.value = "active"
+  showHandler()
+  await flush()
+  assert.equal(api.unavailable.value, false)
+  assert.equal(api.albums.value.length, 1)
+  assert.equal(api.canWrite.value, true)
+  unloadHandler()
+})
+
 test("TC-NEW-ENT-0030 teacher growth write pages keep real-time handlers guarded", () => {
   const create = readFileSync(join(HERE, "../src/pages/growth/create.vue"), "utf8")
   const detail = readFileSync(join(HERE, "../src/pages/growth/detail.vue"), "utf8")

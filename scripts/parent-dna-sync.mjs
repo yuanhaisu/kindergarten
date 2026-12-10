@@ -691,6 +691,24 @@ function acceptedStateErrors(current, saved) {
   return errors;
 }
 
+function reopenedState(saved, current, reason, baselines) {
+  const fingerprint = pageFingerprint(current.route);
+  const reopened = {
+    ...saved,
+    ...current,
+    status: 'pending',
+    codeSha256: fingerprint.sha256,
+    depsSha: fingerprint.depsSha,
+    supportSha256: baselines.support.sha256,
+    sharedSha256: baselines.shared,
+    tokenSha256: baselines.token,
+    reviewedAt: null,
+    reason,
+  };
+  delete reopened.evidence;
+  return reopened;
+}
+
 function reopenPages(lock, entries, targets, reason) {
   if (!reason.trim()) throw new Error('reopen 需要 --reason');
   if (reason.length > 200) throw new Error('--reason 最多 200 字');
@@ -708,7 +726,7 @@ function reopenPages(lock, entries, targets, reason) {
       status: 'pending',
       codeSha256: fingerprint.sha256,
       depsSha: fingerprint.depsSha,
-      supportSha256: supportFingerprint(),
+      supportSha256: supportFingerprint().sha256,
       sharedSha256: sharedFingerprint(repoRoot, 'parent'),
       tokenSha256: tokenFingerprint(repoRoot, 'parent'),
       reviewedAt: null,
@@ -726,21 +744,62 @@ function reopenPages(lock, entries, targets, reason) {
 
 function commandReopen(entries) {
   if (!reason) fail('reopen 需要 --reason "<实现 commit / 变更单 / 差异原因>"');
-  const lock = loadLock();
-  if (!lock) fail('缺少 parent-dna.lock.json → 先运行 design:parent-dna:sync');
-  let selected;
+  if (reason.length > 200) fail('--reason 最多 200 字');
+  if (reopenAffected && !shared) fail('--reopen-affected 只能与 --shared 一起使用');
+  const savedLock = loadLock();
+  if (!savedLock) fail('缺少 parent-dna.lock.json → 先运行 design:parent-dna:sync');
+  const lock = structuredClone(savedLock);
+  const support = supportFingerprint();
+  const sharedHash = sharedFingerprint(repoRoot, 'parent');
+  const tokenHash = tokenFingerprint(repoRoot, 'parent');
+  const baselines = { support, shared: sharedHash, token: tokenHash };
+  const driftChanged = lock.support?.sha256 !== support.sha256 || lock.shared?.sha256 !== sharedHash || lock.token?.sha256 !== tokenHash;
+  const acceptedPages = Object.values(lock.pages || {}).filter((page) => page.status === 'accepted');
+  const acceptedStates = Object.entries(lock.states || {}).filter(([, state]) => state.status === 'accepted');
+  const targeted = new Set(positional);
+  const pageTargeted = (page) => targeted.has(page.slug) || targeted.has(page.route);
+  const allAcceptedTargeted = acceptedPages.every(pageTargeted) && acceptedStates.every(([key]) => targeted.has(key));
+
+  if (driftChanged && !shared && !allAcceptedTargeted) {
+    fail('DNA 底座/共享组件/主题 token 已变化；只 reopen 部分目标会绕过其他 accepted 页面/状态的重新验收。\n' +
+      '  请显式运行 design:parent-dna:reopen -- --shared --reopen-affected --reason "..."，或重开全部受影响 accepted 页面/状态。');
+  }
+  if (shared && (acceptedPages.length || acceptedStates.length) && !reopenAffected) {
+    fail('--shared 会影响已 accepted 页面/状态；必须同时显式 --reopen-affected。');
+  }
+
+  const pageTargets = positional.filter((target) => !entries.states[target]);
+  const stateTargets = positional.filter((target) => entries.states[target]);
+  if (shared && reopenAffected) {
+    pageTargets.push(...acceptedPages.map((page) => page.slug));
+    stateTargets.push(...acceptedStates.map(([key]) => key));
+  }
+  const uniquePageTargets = [...new Set(pageTargets)];
+  const uniqueStateTargets = [...new Set(stateTargets)];
+  if (!uniquePageTargets.length && !uniqueStateTargets.length) {
+    fail('用法: design:parent-dna:reopen -- <slug|route|slug:state> [--shared --reopen-affected] --reason "..."');
+  }
+
+  let selectedPages = [];
   try {
-    selected = reopenPages(lock, entries, positional, reason);
+    if (uniquePageTargets.length) selectedPages = reopenPages(lock, entries, uniquePageTargets, reason);
   } catch (error) {
     fail(error.message);
   }
-  lock.support = supportFingerprint();
-  lock.shared = { sha256: sharedFingerprint(repoRoot, 'parent') };
-  lock.token = { sha256: tokenFingerprint(repoRoot, 'parent') };
+  for (const key of uniqueStateTargets) {
+    lock.states[key] = reopenedState(lock.states[key], entries.states[key], reason, baselines);
+  }
+  if (shared) {
+    lock.support = support;
+    lock.shared = { sha256: sharedHash };
+    lock.token = { sha256: tokenHash };
+  }
   lock.pages = sortObject(lock.pages);
+  lock.states = sortObject(lock.states);
   writeJson(lockFile, lock);
-  console.log(`[parent-dna] 已将 ${selected.length} 页标记为 pending，理由：${reason}`);
-  for (const page of selected) console.log(`  - ${page.slug}`);
+  console.log(`[parent-dna] 已将 ${selectedPages.length + uniqueStateTargets.length} 个页面/状态标记为 pending，理由：${reason}`);
+  for (const page of selectedPages) console.log(`  - ${page.slug}`);
+  for (const key of uniqueStateTargets) console.log(`  - ${key}`);
 }
 
 function commandCheck(entries) {

@@ -143,6 +143,22 @@ test("TC-NEW-ENT-0033 teacher 强制刷新绕过旧 inflight，旧响应不能�
   assert.deepEqual(loader.getEntitlements(), renewed, "旧请求晚到不得把 expired 写回缓存")
 })
 
+test("TC-NEW-ENT-0033 teacher A 旧请求成功在 B 强制刷新失败后仍落缓存", async () => {
+  const stale = entitlementData("expired")
+  const renewed = entitlementData("active")
+  const loader = loadEntitlementLoader(stale)
+  const older = loader.loadEntitlements(true)
+  const newer = loader.loadEntitlements(true)
+
+  assert.equal(loader.requests.length, 2)
+  loader.requests[1].reject(new Error("force refresh failed"))
+  assert.deepEqual(await newer, stale)
+
+  loader.requests[0].resolve({ data: renewed })
+  assert.deepEqual(await older, renewed)
+  assert.deepEqual(loader.getEntitlements(), renewed, "新请求失败不能丢掉旧请求刚拿到的续费结果")
+})
+
 function loadBoundaryWatcher(data, initialNow) {
   const source = readFileSync(new URL("../src/utils/entitlements.js", import.meta.url), "utf8")
   const start = source.indexOf("export function watchModuleBoundary")

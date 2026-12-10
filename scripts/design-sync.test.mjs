@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -173,4 +174,85 @@ test('previewIsStale detects both asset and image drift', () => {
   assert.equal(previewIsStale(entry, { pages: { [key]: current } }), false);
   assert.equal(previewIsStale(entry, { pages: { [key]: { ...current, assetsSha: 'x' } } }), true);
   assert.equal(previewIsStale(entry, { pages: { [key]: { ...current, previewSha: 'x' } } }), true);
+});
+
+function createDesignSyncFixture() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'design-sync-reopen-'));
+  const batch = path.join(root, 'docs/design-previews/2026-10-25-full-redesign');
+  const script = path.join(root, 'scripts/design-sync.mjs');
+  const lockFile = path.join(batch, 'design.lock.json');
+  fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
+  fs.copyFileSync(SCRIPT, script);
+  fs.copyFileSync(path.join(repoRoot, 'scripts/build-theme-css.mjs'), path.join(root, 'scripts/build-theme-css.mjs'));
+  fs.mkdirSync(path.join(batch, '_shared'), { recursive: true });
+  fs.writeFileSync(path.join(batch, 'design.config.json'), `${JSON.stringify({
+    teacher: {
+      'pages/growth/index': { n: 1, slug: '04-growth-index', tabbar: false },
+      'pages/growth/detail': { n: 2, slug: '06-growth-detail', tabbar: false },
+    },
+    parent: {},
+  }, null, 2)}\n`);
+  fs.mkdirSync(path.join(root, 'teacher/src/components'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'parent/src'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'teacher/src/pages.json'), `${JSON.stringify({ pages: [
+    { path: 'pages/growth/index', style: { navigationBarTitleText: '成长记录' } },
+    { path: 'pages/growth/detail', style: { navigationBarTitleText: '成长详情' } },
+  ] }, null, 2)}\n`);
+  fs.writeFileSync(path.join(root, 'parent/src/pages.json'), `${JSON.stringify({ pages: [] }, null, 2)}\n`);
+  fs.writeFileSync(path.join(root, 'teacher/src/components/BottomNav.vue'), '<template><view /></template>\n');
+  for (const route of ['pages/growth/index', 'pages/growth/detail']) {
+    const file = path.join(root, `teacher/src/${route}.vue`);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '<template><view /></template>\n');
+  }
+  fs.mkdirSync(path.join(root, 'shared-ui'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'shared-ui/Shared.vue'), '<template><view>shared v1</view></template>\n');
+  fs.writeFileSync(lockFile, `${JSON.stringify({ version: 1, pages: {} }, null, 2)}\n`);
+  return {
+    root,
+    lockFile,
+    run(...args) {
+      return spawnSync(process.execPath, [script, ...args], { cwd: root, encoding: 'utf8' });
+    },
+    cleanup() {
+      fs.rmSync(root, { recursive: true, force: true });
+    },
+  };
+}
+
+test('reopen refuses shared drift when only one accepted page is selected', () => {
+  const fixture = createDesignSyncFixture();
+  try {
+    assert.equal(fixture.run('reopen', 'teacher/04-growth-index', '--reason', 'baseline').status, 0);
+    assert.equal(fixture.run('accept', '--shared', '--reason', 'shared baseline').status, 0);
+    assert.equal(fixture.run('accept', 'teacher/04-growth-index', '--reason', 'accepted one').status, 0);
+    assert.equal(fixture.run('accept', 'teacher/06-growth-detail', '--reason', 'accepted two').status, 0);
+    fs.appendFileSync(path.join(fixture.root, 'shared-ui/Shared.vue'), '<!-- shared v2 -->\n');
+    const before = fs.readFileSync(fixture.lockFile, 'utf8');
+    const beforeLock = JSON.parse(before);
+    assert.equal(beforeLock.pages['teacher/04-growth-index'].status, 'accepted');
+    assert.equal(beforeLock.pages['teacher/06-growth-detail'].status, 'accepted');
+    assert.ok(beforeLock.supportHash, JSON.stringify(beforeLock));
+
+    const rejected = fixture.run('reopen', 'teacher/04-growth-index', '--reason', 'only one page');
+    assert.equal(rejected.status, 1, rejected.stdout + rejected.stderr);
+    assert.match(rejected.stderr, /--shared|reopen-affected/);
+    assert.equal(fs.readFileSync(fixture.lockFile, 'utf8'), before, '拒绝时不得刷新全局基线或改写锁');
+
+    const accepted = fixture.run(
+      'reopen',
+      'teacher/04-growth-index',
+      '--shared',
+      '--reopen-affected',
+      '--reason',
+      'shared drift affects every accepted page',
+    );
+    assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
+    const lock = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    assert.equal(lock.pages['teacher/04-growth-index'].status, 'pending');
+    assert.equal(lock.pages['teacher/06-growth-detail'].status, 'pending');
+    assert.notEqual(lock.supportHash, JSON.parse(before).supportHash);
+  } finally {
+    fixture.cleanup();
+  }
 });

@@ -769,3 +769,58 @@ test("TC-NEW-ENT-0030 parent growth detail onShow force refresh restores write a
   await harness.api.handleLike()
   assert.equal(harness.calls.some(([name]) => name === "like"), true)
 })
+
+test("TC-NEW-ENT-0030 parent growth detail 四态转换保留 expired 历史并清空 unpurchased 内容", async (t) => {
+  let state = "active"
+  let boundaryCallback
+  const harness = createGrowthDetailHarness(t, {
+    fetchers: {
+      loadEntitlements: async () => ({ modules: ["growth"] }),
+      getModuleAccess: () => ({ state, read_only: state === "expired" }),
+      canWriteModule: () => state === "active" || state === "grace",
+      watchModuleBoundary: (_code, callback) => {
+        boundaryCallback = callback
+        return { restart() {}, stop() {} }
+      }
+    }
+  })
+  await harness.load()
+  assert.equal(harness.api.detail.value.content, baseDetail.content)
+  assert.equal(harness.api.comments.value.length, 1)
+
+  state = "grace"
+  boundaryCallback()
+  assert.equal(harness.api.canWrite.value, true)
+  assert.equal(harness.api.detail.value.content, baseDetail.content)
+
+  state = "expired"
+  boundaryCallback()
+  assert.equal(harness.api.readOnly.value, true)
+  assert.equal(harness.api.detail.value.content, baseDetail.content)
+  assert.match(await harness.render(), /成长记录已到期/)
+
+  state = "unpurchased"
+  harness.show()
+  await flush()
+  assert.equal(harness.api.unavailable.value, true)
+  assert.deepEqual(harness.api.detail.value, {})
+  assert.deepEqual(harness.api.comments.value, [])
+  assert.equal(harness.api.hasLoaded.value, false)
+  assert.equal(harness.api.composerOpen.value, false)
+  assert.equal(harness.api.previewOpen.value, false)
+  const unavailableHtml = await harness.render()
+  assert.match(unavailableHtml, /成长记录未开通/)
+  assert.doesNotMatch(unavailableHtml, /午睡起床后|今天晚上他要给爸爸演示/)
+  await harness.api.handleLike()
+  harness.api.focusInput()
+  harness.api.startReply({ id: 11, user: { nickname: "乐乐妈妈" } })
+  assert.equal(harness.calls.some(([name]) => ["like", "unlike", "post"].includes(name)), false)
+
+  state = "active"
+  harness.show()
+  await flush()
+  assert.equal(harness.api.unavailable.value, false)
+  assert.equal(harness.api.detail.value.content, baseDetail.content)
+  assert.equal(harness.api.comments.value.length, 1)
+  assert.equal(harness.api.canWrite.value, true)
+})
