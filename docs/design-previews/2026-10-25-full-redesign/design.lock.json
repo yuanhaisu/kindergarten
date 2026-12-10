@@ -173,14 +173,14 @@
     },
     "teacher/16-album-index": {
       "source": "teacher/src/pages/album/index.vue",
-      "sha256": "b7525773c982eb420593b0c6bee1171819a35800a91881905b949455c464901e",
-      "depsSha": "75c3b13a4b5bfb6aa0141a8bf2adf21dcbf41c7838561039e5b24430d52229a7",
+      "sha256": "85aff7467ae8beaf7f052da81e7d957ad2be708acc2e8aa17b10ce1fa3fb2d3e",
+      "depsSha": "5543703743ad513074b2c89e0c2afabd506d523cb3041f03a7ae432a54aad477",
       "title": "班级相册",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-11",
-      "codeCommit": "5dd76f63",
-      "reason": "A20 review fixes 5dd76f63"
+      "codeCommit": "fe17915d",
+      "reason": "A20 final review fixes fe17915d"
     },
     "teacher/17-more-index": {
       "source": "teacher/src/pages/more/index.vue",
