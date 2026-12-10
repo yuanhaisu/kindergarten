@@ -497,10 +497,10 @@
       "wave": 1,
       "status": "accepted",
       "designSha": "ffab4a14f4c7642716c651d58adf15be813e88613c324eb37d059eb50eadcb75",
-      "codeSha256": "9b8648f04607efa3c7fc99b40bb6de361bfacd7fd136505ff6fe7b9d24d690a3",
-      "depsSha": "c0b40271bd1fede5ce53dbffa5d86be2c93e46ce55cd26ceb1d22c6e79559d92",
-      "reviewedAt": "2026-12-06",
-      "reason": "Head 1a5e44da；Wave 1 五页真实点击验收 PASS（final-acceptance-delta），CI 11/11，代码复审 0 findings。"
+      "codeSha256": "d230df0e19f769de906967fbb12e5a9dca8b75dbdbfbeb08d2568643831f74d4",
+      "depsSha": "2e6c4090601e89c45b9868bf21b5d126eafd92ca414077efc6ffe2cbc547a895",
+      "reviewedAt": "2026-12-10",
+      "reason": "Head 4262ee2c-dirty；#314 恢复多园入口与品牌降噪；真实 DevTools 点击进入/确认/取消/成功/失败/返回 PASS；profile 测试 15/15。"
     },
     "32-unavailable": {
       "slug": "32-unavailable",

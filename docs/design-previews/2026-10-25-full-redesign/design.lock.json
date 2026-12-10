@@ -6,13 +6,13 @@
   "pages": {
     "parent/30-kindergartens": {
       "source": "parent/src/pages/kindergartens/index.vue",
-      "sha256": "90be4e30e8f9c9145eef1c2fbe7b6c254fd86221fdd0d6a5c86a136c95ea4318",
-      "depsSha": "ff4db2ca74479561eb9b6ed832c90c9131764d555b4030455f5382bdc97cef4e",
+      "sha256": "edb502e1f474991d916a458e08beb8d6b867bc9120932b9ca3c41d31748ee304",
+      "depsSha": "db68464b321b84af4fcbf726e2d2fd80a991f943612ed498c393215aeaa3ce39",
       "title": "我的园所",
       "tabbar": false,
-      "reviewedAt": "2026-11-21",
-      "codeCommit": "3e55e1a-dirty",
-      "reason": "#160 L235 当前园品牌：hero 展示 logo 与品牌色，其余 token 兜底"
+      "reviewedAt": "2026-12-10",
+      "codeCommit": "bedd12aa-dirty",
+      "reason": "#314 legacy 多园切园入口收口；真实点击覆盖进入/确认/取消/成功/失败/返回，2026-12-10"
     },
     "teacher/01-workbench": {
       "source": "teacher/src/pages/index/index.vue",
