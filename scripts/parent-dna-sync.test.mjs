@@ -158,6 +158,45 @@ test('reopen clears accepted evidence and records honest current pending baselin
   assert.throws(() => reopenPages(lock, entries, ['14-growth-report'], 'invalid hidden reopen'), /hidden 页不能 reopen/);
 });
 
+test('Wave 2 carry-over reopen writes checkable pending state and rejects unsupported classifications', async () => {
+  const entries = await buildEntries();
+  const lock = structuredClone(loadLock());
+  for (const slug of parentDna.WAVE2_SLUGS) {
+    const fingerprint = parentDna.pageFingerprint(entries.pages[slug].route);
+    lock.pages[slug] = {
+      ...lock.pages[slug],
+      wave: 0,
+      status: 'carry-over',
+      codeSha256: fingerprint.sha256,
+      depsSha: fingerprint.depsSha,
+      reviewedAt: '2026-12-05',
+      reason: 'legacy Wave 0 carry-over fixture',
+    };
+  }
+
+  const selected = reopenPages(lock, entries, [...parentDna.WAVE2_SLUGS], 'Wave 2 implementation pending');
+  assert.deepEqual(selected.map((page) => page.slug).sort(), [...parentDna.WAVE2_SLUGS].sort());
+  for (const slug of parentDna.WAVE2_SLUGS) {
+    const saved = lock.pages[slug];
+    const fingerprint = parentDna.pageFingerprint(entries.pages[slug].route);
+    assert.equal(saved.wave, 2);
+    assert.equal(saved.status, 'pending');
+    assert.equal(saved.reviewedAt, null);
+    assert.equal(saved.codeSha256, fingerprint.sha256);
+    assert.equal(saved.depsSha, fingerprint.depsSha);
+    assert.deepEqual(stalePageReasons(entries.pages[slug], saved), [], slug);
+  }
+
+  const unsupportedEntries = structuredClone(entries);
+  unsupportedEntries.pages['02-login'].wave = 0;
+  const before = structuredClone(lock);
+  assert.throws(
+    () => reopenPages(lock, unsupportedEntries, ['02-login'], 'must not write an invalid lock'),
+    /reopen.*check|check.*reopen/i,
+  );
+  assert.deepEqual(lock, before, '拒绝时不得留下半写的 pending 锁状态');
+});
+
 test('Wave 1 pages are pending or accepted with evidence, and carry-over baselines stay reviewed', async () => {
   const entries = await buildEntries();
   const lock = loadLock();

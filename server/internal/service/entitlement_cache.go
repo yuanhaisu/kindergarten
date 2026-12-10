@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"strconv"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -33,13 +35,32 @@ type EntitlementCache struct {
 	rdb *redis.Client
 }
 
+var entitlementInvalidateScript = redis.NewScript(`
+local generation = redis.call('INCR', KEYS[1])
+redis.call('DEL', KEYS[2])
+return generation
+`)
+
+var entitlementFillScript = redis.NewScript(`
+local current = tonumber(redis.call('GET', KEYS[1]) or '0')
+if current ~= tonumber(ARGV[1]) then
+  return 0
+end
+redis.call('SET', KEYS[2], ARGV[2], 'PX', ARGV[3])
+return 1
+`)
+
 func NewEntitlementCache(rdb *redis.Client) *EntitlementCache {
 	return &EntitlementCache{rdb: rdb}
 }
 
 func entitlementCacheKey(kgID uint64) string {
-	// v2 之前缓存的是已判定状态；换 key 避免升级后误读旧形状。
-	return "ent:v2:" + itoa(kgID)
+	// v3 使用独立代际键；旧版本可能在升级期间无条件写回 v2，必须隔离。
+	return "ent:v3:" + itoa(kgID)
+}
+
+func entitlementGenerationKey(kgID uint64) string {
+	return "ent:gen:v3:" + itoa(kgID)
 }
 
 func itoa(v uint64) string {
@@ -71,20 +92,48 @@ func (c *EntitlementCache) Get(ctx context.Context, kgID uint64) (rawModuleAcces
 	return out, true
 }
 
-func (c *EntitlementCache) Set(ctx context.Context, kgID uint64, value rawModuleAccess) {
+func (c *EntitlementCache) Generation(ctx context.Context, kgID uint64) (uint64, error) {
 	if c == nil || c.rdb == nil {
-		return
+		return 0, nil
+	}
+	raw, err := c.rdb.Get(ctx, entitlementGenerationKey(kgID)).Result()
+	if errors.Is(err, redis.Nil) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	generation, err := strconv.ParseUint(raw, 10, 64)
+	if err != nil {
+		return 0, err
+	}
+	return generation, nil
+}
+
+// SetIfGeneration 只在缓存代际仍与读取 DB 前一致时填充。
+// 失效会递增代际，因此取消/续费等并发写入不会被旧读取覆盖。
+func (c *EntitlementCache) SetIfGeneration(ctx context.Context, kgID uint64, generation uint64, value rawModuleAccess) (bool, error) {
+	if c == nil || c.rdb == nil {
+		return false, nil
 	}
 	raw, err := json.Marshal(value)
 	if err != nil {
-		return
+		return false, err
 	}
-	_ = c.rdb.Set(ctx, entitlementCacheKey(kgID), raw, entitlementCacheTTL).Err()
+	stored, err := entitlementFillScript.Eval(ctx, c.rdb, []string{
+		entitlementGenerationKey(kgID), entitlementCacheKey(kgID),
+	}, generation, raw, entitlementCacheTTL.Milliseconds()).Int()
+	if err != nil {
+		return false, err
+	}
+	return stored == 1, nil
 }
 
 func (c *EntitlementCache) Invalidate(ctx context.Context, kgID uint64) error {
 	if c == nil || c.rdb == nil {
 		return nil
 	}
-	return c.rdb.Del(ctx, entitlementCacheKey(kgID)).Err()
+	return entitlementInvalidateScript.Eval(ctx, c.rdb, []string{
+		entitlementGenerationKey(kgID), entitlementCacheKey(kgID),
+	}).Err()
 }

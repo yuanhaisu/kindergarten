@@ -4,7 +4,7 @@
 // 时是否失败关闭」，不需要外部依赖，也不应污染开发库里真实的会话与黑名单。
 //
 // 只实现测试用到的命令：PING / SET(EX|PX) / GET / GETDEL / DEL / EXISTS /
-// TTL / INCR / EXPIRE。未知命令统一回 +OK，让 go-redis 的连接握手
+// TTL / INCR / EXPIRE / EVAL。未知命令统一回 +OK，让 go-redis 的连接握手
 // （CLIENT SETINFO 等）不至于失败。
 //
 // 未知命令回 +OK 意味着「忘记实现」会静默变成错误语义——新增命令必须补这里。
@@ -171,6 +171,8 @@ func (s *Server) dispatch(conn net.Conn, cmd []string) {
 		s.cmdIncr(conn, cmd)
 	case "EXPIRE":
 		s.cmdExpire(conn, cmd)
+	case "EVAL":
+		s.cmdEval(conn, cmd)
 	default:
 		_, _ = conn.Write([]byte("+OK\r\n"))
 	}
@@ -371,6 +373,87 @@ func (s *Server) cmdExpire(conn net.Conn, cmd []string) {
 	v.expiresAt = time.Now().Add(time.Duration(sec) * time.Second)
 	s.data[cmd[1]] = v
 	_, _ = conn.Write([]byte(":1\r\n"))
+}
+
+// cmdEval 只实现授权缓存用到的两段原子脚本：代际递增+删除，以及同代际填充。
+// 不认识的脚本必须报错，避免未知命令回 +OK 把 CAS 静默变成成功。
+func (s *Server) cmdEval(conn net.Conn, cmd []string) {
+	if len(cmd) < 3 {
+		_, _ = conn.Write([]byte("-ERR wrong number of arguments for 'eval'\r\n"))
+		return
+	}
+	numKeys, err := strconv.Atoi(cmd[2])
+	if err != nil || numKeys < 0 || len(cmd) < 3+numKeys {
+		_, _ = conn.Write([]byte("-ERR invalid eval key count\r\n"))
+		return
+	}
+	script := cmd[1]
+	keys := cmd[3 : 3+numKeys]
+	args := cmd[3+numKeys:]
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.failWrites {
+		_, _ = conn.Write([]byte("-ERR simulated write failure\r\n"))
+		return
+	}
+
+	switch {
+	case strings.Contains(script, "redis.call('INCR'") && strings.Contains(script, "redis.call('DEL'"):
+		if len(keys) != 2 {
+			_, _ = conn.Write([]byte("-ERR unsupported entitlement invalidate script\r\n"))
+			return
+		}
+		generation := int64(0)
+		if current, ok := s.lookupLocked(keys[0]); ok {
+			generation, err = strconv.ParseInt(current.data, 10, 64)
+			if err != nil {
+				_, _ = conn.Write([]byte("-ERR value is not an integer or out of range\r\n"))
+				return
+			}
+		}
+		generation++
+		next := value{data: strconv.FormatInt(generation, 10)}
+		if current, ok := s.data[keys[0]]; ok {
+			next.expiresAt = current.expiresAt
+		}
+		s.data[keys[0]] = next
+		delete(s.data, keys[1])
+		_, _ = fmt.Fprintf(conn, ":%d\r\n", generation)
+
+	case strings.Contains(script, "tonumber(redis.call('GET'") && strings.Contains(script, "redis.call('SET'"):
+		if len(keys) != 2 || len(args) < 3 {
+			_, _ = conn.Write([]byte("-ERR unsupported entitlement fill script\r\n"))
+			return
+		}
+		current := int64(0)
+		if saved, ok := s.lookupLocked(keys[0]); ok {
+			current, err = strconv.ParseInt(saved.data, 10, 64)
+			if err != nil {
+				_, _ = conn.Write([]byte("-ERR value is not an integer or out of range\r\n"))
+				return
+			}
+		}
+		expected, err := strconv.ParseInt(args[0], 10, 64)
+		if err != nil {
+			_, _ = conn.Write([]byte("-ERR invalid generation argument\r\n"))
+			return
+		}
+		if current != expected {
+			_, _ = conn.Write([]byte(":0\r\n"))
+			return
+		}
+		ttlMs, err := strconv.ParseInt(args[2], 10, 64)
+		if err != nil || ttlMs <= 0 {
+			_, _ = conn.Write([]byte("-ERR invalid cache ttl\r\n"))
+			return
+		}
+		s.data[keys[1]] = value{data: args[1], expiresAt: time.Now().Add(time.Duration(ttlMs) * time.Millisecond)}
+		_, _ = conn.Write([]byte(":1\r\n"))
+
+	default:
+		_, _ = conn.Write([]byte("-ERR unsupported eval script\r\n"))
+	}
 }
 
 func readRESPArray(r *bufio.Reader) ([]string, error) {

@@ -8,6 +8,7 @@ import (
 
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
+	"kindergarten-server/pkg/log"
 )
 
 // ModuleAuthorizer 供中间件调用的模块授权判定。放在 service 包里，
@@ -51,22 +52,9 @@ func NewEntitlementService(
 // Redis 只缓存原始授权窗口；active/grace/expired 必须按每次请求的时刻重算。
 func (s *EntitlementService) Resolve(ctx context.Context, kindergartenID uint64) (map[string]ModuleAccess, error) {
 	now := s.now()
-	raw, ok := s.cache.Get(ctx, kindergartenID)
-	if !ok {
-		rows, err := s.ents.ListByKindergarten(ctx, kindergartenID)
-		if err != nil {
-			return nil, err
-		}
-		raw = make(rawModuleAccess)
-		for _, row := range rows {
-			if row.ModuleCode == "base" {
-				continue
-			}
-			raw[row.ModuleCode] = append(raw[row.ModuleCode], moduleGrant{
-				StartsAt: row.StartsAt, ExpiresAt: row.ExpiresAt,
-			})
-		}
-		s.cache.Set(ctx, kindergartenID, raw)
+	raw, err := s.loadRawAccess(ctx, kindergartenID)
+	if err != nil {
+		return nil, err
 	}
 
 	out := map[string]ModuleAccess{
@@ -87,6 +75,56 @@ func (s *EntitlementService) Resolve(ctx context.Context, kindergartenID uint64)
 		out[code] = best
 	}
 	return out, nil
+}
+
+const entitlementCacheFillAttempts = 3
+
+// loadRawAccess 用缓存代际阻止旧 DB 读取覆盖并发失效。CAS 失败说明读取期间
+// 发生了授权变更，必须重新读取；Redis 故障则直接回落 DB，不改变判定结果。
+func (s *EntitlementService) loadRawAccess(ctx context.Context, kindergartenID uint64) (rawModuleAccess, error) {
+	if s.cache == nil || s.cache.rdb == nil {
+		return s.readRawAccess(ctx, kindergartenID)
+	}
+	for attempt := 0; attempt < entitlementCacheFillAttempts; attempt++ {
+		if raw, ok := s.cache.Get(ctx, kindergartenID); ok {
+			return raw, nil
+		}
+		generation, err := s.cache.Generation(ctx, kindergartenID)
+		if err != nil {
+			log.L(ctx).Warn("entitlement cache generation read failed", "kindergarten_id", kindergartenID, "err", err)
+			return s.readRawAccess(ctx, kindergartenID)
+		}
+		raw, err := s.readRawAccess(ctx, kindergartenID)
+		if err != nil {
+			return nil, err
+		}
+		stored, err := s.cache.SetIfGeneration(ctx, kindergartenID, generation, raw)
+		if err != nil {
+			log.L(ctx).Warn("entitlement cache fill failed", "kindergarten_id", kindergartenID, "err", err)
+			return raw, nil
+		}
+		if stored {
+			return raw, nil
+		}
+	}
+	return s.readRawAccess(ctx, kindergartenID)
+}
+
+func (s *EntitlementService) readRawAccess(ctx context.Context, kindergartenID uint64) (rawModuleAccess, error) {
+	rows, err := s.ents.ListByKindergarten(ctx, kindergartenID)
+	if err != nil {
+		return nil, err
+	}
+	raw := make(rawModuleAccess)
+	for _, row := range rows {
+		if row.ModuleCode == "base" {
+			continue
+		}
+		raw[row.ModuleCode] = append(raw[row.ModuleCode], moduleGrant{
+			StartsAt: row.StartsAt, ExpiresAt: row.ExpiresAt,
+		})
+	}
+	return raw, nil
 }
 
 func moduleAccessAt(grant moduleGrant, now time.Time) ModuleAccess {

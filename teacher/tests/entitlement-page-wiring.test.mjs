@@ -85,13 +85,26 @@ test("TC-NEW-ENT-0030 teacher growth index wires force refresh, boundary wakeup 
   assert.equal(calls.filter(([name]) => name === "entitlements").at(-1)[1], true)
   assert.ok(calls.some(([name]) => name === "boundary-restart"))
   assert.equal(api.canWrite.value, true)
+  assert.equal(api.publishLabel.value, "发布")
 
   state.value = "expired"
   boundaryCallback.value()
   assert.equal(api.readOnly.value, true)
   assert.equal(api.canWrite.value, false)
+  assert.equal(api.publishLabel.value, "到期只读")
   api.goCreate()
   assert.equal(navigations.length, 0)
+
+  state.value = "unpurchased"
+  boundaryCallback.value()
+  assert.equal(api.publishLabel.value, "未开通")
+  api.goCreate()
+  assert.match(toasts.at(-1).title, /未开通/)
+
+  state.value = "grace"
+  boundaryCallback.value()
+  assert.equal(api.publishLabel.value, "发布")
+  assert.equal(api.canWrite.value, true)
 
   state.value = "active"
   showHandler()
@@ -143,6 +156,7 @@ test("TC-NEW-ENT-0030 teacher album wires onShow refresh, boundary wakeup and wr
   await flush()
   assert.equal(calls.filter(([name]) => name === "entitlements").at(-1)[1], true)
   assert.equal(api.canWrite.value, true)
+  assert.equal(api.uploadLabel.value, "上传照片")
   api.openUpload()
   assert.equal(api.uploadOpen.value, true)
   api.closeUpload()
@@ -150,9 +164,22 @@ test("TC-NEW-ENT-0030 teacher album wires onShow refresh, boundary wakeup and wr
   state.value = "expired"
   boundaryCallback.value()
   assert.equal(api.canWrite.value, false)
+  assert.equal(api.uploadLabel.value, "到期只读")
   api.openUpload()
   assert.equal(api.uploadOpen.value, false)
   assert.match(toasts.at(-1).title, /已到期/)
+
+  state.value = "unpurchased"
+  boundaryCallback.value()
+  assert.equal(api.uploadLabel.value, "未开通")
+  api.openUpload()
+  assert.equal(api.uploadOpen.value, false)
+  assert.match(toasts.at(-1).title, /未开通/)
+
+  state.value = "grace"
+  boundaryCallback.value()
+  assert.equal(api.uploadLabel.value, "上传照片")
+  assert.equal(api.canWrite.value, true)
 
   state.value = "active"
   showHandler()

@@ -702,7 +702,7 @@ function reopenPages(lock, entries, targets, reason) {
     if (HIDDEN_SLUGS.has(page.slug)) throw new Error(`hidden 页不能 reopen: ${page.slug}`);
     if (!page.route) throw new Error(`${page.slug}: pending 页面必须有真实 route`);
     const fingerprint = pageFingerprint(page.route);
-    lock.pages[page.slug] = {
+    const reopened = {
       ...lock.pages[page.slug],
       ...page,
       status: 'pending',
@@ -714,6 +714,11 @@ function reopenPages(lock, entries, targets, reason) {
       reviewedAt: null,
       reason,
     };
+    const invalid = stalePageReasons(page, reopened);
+    if (invalid.length) {
+      throw new Error(`${page.slug}: reopen 会写出 check 不接受的锁（${invalid.join('；')}）`);
+    }
+    lock.pages[page.slug] = reopened;
     delete lock.pages[page.slug].evidence;
   }
   return selected;

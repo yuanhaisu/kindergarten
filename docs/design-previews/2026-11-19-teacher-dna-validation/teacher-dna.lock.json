@@ -66,9 +66,9 @@
       "status": "functional-pending",
       "designSha256": "471e456197faa28c3868121e7612fc60b0f52ab557a5e17c450ed0b4c1eb72d3",
       "reviewedAt": null,
-      "reason": "#321 A19 runtime evidence pending (#325/#326)",
-      "codeSha256": "012c10047592d0370ba45018c61fd2436d56139c258951c2e5e46cb7f5ec82a6",
-      "depsSha": "33b66983eab0eade00ba4c02f3b28d4b595ab64f31dab44bb1f003b15f0da6af",
+      "reason": "#321 A19 unpurchased/expired copy fix; runtime evidence pending",
+      "codeSha256": "ccf1805f65040f7136f08bde08c65b80fe539e022914f904f832f1859c88472a",
+      "depsSha": "f73b6ac836c89f562b299d043c942cd0190fbb551808eca8ec9dcc790490e97e",
       "supportSha256": "2821f6bf942878e673c63fae32844fc030bc0f1203d78b0d5b36dd1e34c418e5",
       "sharedSha256": "2b270d2f3c627a3032684187f6a65c5ab5f82b77bab246fd66c2e4739a6ba526",
       "tokenSha256": "58757f192631e492313e0238836f6f971f1f657b1149978c65ca6c814adad9d6"

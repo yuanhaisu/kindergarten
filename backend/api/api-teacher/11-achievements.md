@@ -12,6 +12,8 @@
 
 > 授予入口的徽章选择器：只列**本园已启用**的徽章（停用的不出现在选择器里）。
 >
+> **成长模块授权门禁**：本端点归属 `growth` 模块。`active` / `grace` / `expired` 均允许读取；`unpurchased` 返回 `403 40300`（「该功能未开通」）。到期只读不阻断本 GET，但 POST 授予仍只允许 `active`。
+>
 > 不返回 `condition` / `target_value` / `progress` 等后台配置——那是 admin 与 P2 规则引擎的事。
 
 ```json

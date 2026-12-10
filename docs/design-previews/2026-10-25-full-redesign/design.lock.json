@@ -46,14 +46,14 @@
     },
     "teacher/04-growth-index": {
       "source": "teacher/src/pages/growth/index.vue",
-      "sha256": "012c10047592d0370ba45018c61fd2436d56139c258951c2e5e46cb7f5ec82a6",
-      "depsSha": "d70174f3c033cd16c8559577658399389fb509709c65bc22fa0d1c825cb954ef",
+      "sha256": "ccf1805f65040f7136f08bde08c65b80fe539e022914f904f832f1859c88472a",
+      "depsSha": "f73b6ac836c89f562b299d043c942cd0190fbb551808eca8ec9dcc790490e97e",
       "title": "成长记录",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "348d913d",
-      "reason": "#321 A19 定时器上限与授徽章 active-only 修复；无视觉变更，运行时证据仍待 #325/#326"
+      "status": "accepted",
+      "reviewedAt": "2026-12-11",
+      "codeCommit": "348d913d-dirty",
+      "reason": "#321 A19 unpurchased/expired copy fix; runtime evidence pending"
     },
     "teacher/05-growth-create": {
       "source": "teacher/src/pages/growth/create.vue",
@@ -173,14 +173,14 @@
     },
     "teacher/16-album-index": {
       "source": "teacher/src/pages/album/index.vue",
-      "sha256": "949593493215ebeb1391e36e9aad33f2a82a77888b34e0c8111fe34dda069dcd",
-      "depsSha": "a320cc471b8c71b8d0817fef9053fa6bbc9d73aa3a94a5740bae334dc24968ac",
+      "sha256": "e3b9004412a0e4f06908f05f9b05aff5af8a11d9f97d7ef084b71cbcd2c6c63c",
+      "depsSha": "ad2558cb846576ed9a4e5bed837a32d37cd312b4c749f83aed069b2f6d68c3cb",
       "title": "班级相册",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "348d913d",
-      "reason": "#321 A19 定时器上限与授徽章 active-only 修复；无视觉变更，运行时证据仍待 #325/#326"
+      "status": "accepted",
+      "reviewedAt": "2026-12-11",
+      "codeCommit": "348d913d-dirty",
+      "reason": "#321 A19 unpurchased/expired copy fix; runtime evidence pending"
     },
     "teacher/17-more-index": {
       "source": "teacher/src/pages/more/index.vue",

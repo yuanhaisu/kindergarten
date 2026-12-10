@@ -1652,6 +1652,8 @@
 | TC-NEW-ENT-0028 | 两端缓存越界本地降级、历史可读、未购锁定、刷新后恢复 | P0 | Unit / Frontend | ✅ (`teacher/tests/entitlement-state.test.mjs`; `parent/tests/entitlement-state.test.mjs`; 两端成长页只读渲染测试) |
 | TC-NEW-ENT-0029 | 可见页面按最近 expiry/grace 边界唤醒，到期瞬间本地降级 | P0 | Unit / Frontend | ✅ (`teacher/tests/entitlement-state.test.mjs`; `parent/tests/entitlement-state.test.mjs`; 页面 `watchModuleBoundary` 接线) |
 | TC-NEW-ENT-0030 | 老师成长/相册与家长成长页 onShow 强制刷新，续费后写入口恢复 | P0 | Unit / Frontend | ✅ (`teacher/tests/entitlement-page-wiring.test.mjs`; `parent/tests/growth-page.test.mjs`; `parent/tests/growth-detail-page.test.mjs`) |
+| TC-NEW-ENT-0031 | 授权剩余时间超过小程序定时器上限时分段排程，不溢出为 1ms 忙循环 | P1 | Unit / Frontend | ✅ (`teacher/tests/entitlement-state.test.mjs`「teacher 长间隔到期不溢出为 1ms 忙循环」; `parent/tests/entitlement-state.test.mjs`「parent 长间隔到期不溢出为 1ms 忙循环」) |
+| TC-NEW-ENT-0032 | 老师成长发布/详情授徽章入口与调用仅 active 放行，grace/expired/unpurchased 均拒绝 | P0 | Unit / Contract / Frontend | ✅ (`teacher/tests/entitlement-page-wiring.test.mjs`「teacher growth create/detail 授徽章入口与调用仅 active 放行」; `TestAchievementGrantRequiresActiveGrowthEntitlement`; `TestAchievementGrantCacheCannotBypassExpiryBoundaries`) |
 
 ### 存量 trial 延长 (TNT)
 

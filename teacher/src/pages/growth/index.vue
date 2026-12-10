@@ -97,6 +97,12 @@ const canWrite = computed(() => {
   entVersion.value
   return canWriteModule("growth")
 })
+const publishLabel = computed(() => {
+  if (canWrite.value) return "发布"
+  if (moduleState.value === "expired") return "到期只读"
+  if (moduleState.value === "unpurchased") return "未开通"
+  return "暂不可写"
+})
 const readOnly = computed(() => moduleState.value === "expired")
 const boundaryWatch = watchModuleBoundary("growth", () => {
   entVersion.value += 1
@@ -283,7 +289,7 @@ onUnload(() => boundaryWatch.stop())
             @click="goCreate"
           >
             <text class="publish-plus icon">&#xea13;</text>
-            <text>{{ canWrite ? "发布" : "到期只读" }}</text>
+            <text>{{ publishLabel }}</text>
           </view>
         </view>
         <view class="stat-row">

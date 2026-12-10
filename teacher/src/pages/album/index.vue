@@ -65,6 +65,17 @@ const canWrite = computed(() => {
   entVersion.value
   return entitlementReady.value && canWriteModule("album")
 })
+const uploadLabel = computed(() => {
+  if (canWrite.value) return "上传照片"
+  if (moduleState.value === "expired") return "到期只读"
+  if (moduleState.value === "unpurchased") return "未开通"
+  return "暂不可写"
+})
+const writeDeniedMessage = computed(() =>
+  moduleState.value === "expired"
+    ? "班级相册已到期，仅可查看历史"
+    : "班级相册未开通"
+)
 const readOnly = computed(() => moduleState.value === "expired")
 const boundaryWatch = watchModuleBoundary("album", () => {
   entVersion.value += 1
@@ -686,7 +697,7 @@ function resetForm() {
 
 function openUpload() {
   if (!canWriteModule("album")) {
-    uni.showToast({ title: readOnly.value ? "班级相册已到期，仅可查看历史" : "班级相册未开通", icon: "none" })
+    uni.showToast({ title: writeDeniedMessage.value, icon: "none" })
     return
   }
   if (uploadOpen.value) return
@@ -823,7 +834,7 @@ function uploadOne(tempPath) {
 async function pickPhotos() {
   if (!canWriteModule("album")) {
     closeUpload()
-    uni.showToast({ title: "班级相册已到期，仅可查看历史", icon: "none" })
+    uni.showToast({ title: writeDeniedMessage.value, icon: "none" })
     return
   }
   const remain = MAX_PHOTOS - mediaList.value.length
@@ -848,7 +859,7 @@ async function pickPhotos() {
 function retryPhoto(index) {
   if (!canWriteModule("album")) {
     closeUpload()
-    uni.showToast({ title: "班级相册已到期，暂不可上传照片", icon: "none" })
+    uni.showToast({ title: writeDeniedMessage.value, icon: "none" })
     return
   }
   const item = mediaList.value[index]
@@ -1053,7 +1064,7 @@ function photoPayload(item) {
 async function submitForm() {
   if (!canWriteModule("album")) {
     closeUpload()
-    uni.showToast({ title: "班级相册已到期，仅可查看历史", icon: "none" })
+    uni.showToast({ title: writeDeniedMessage.value, icon: "none" })
     return
   }
   if (!canSubmit.value) {
@@ -1302,7 +1313,7 @@ onUnload(() => boundaryWatch.stop())
       <view class="actionbar">
         <view class="btn-upload" :class="{ 'is-disabled': !canWrite }" aria-label="上传照片" @click="openUpload">
           <text class="icon btn-glyph">&#xEA13;</text>
-          <text class="btn-upload-text">{{ canWrite ? "上传照片" : "到期只读" }}</text>
+          <text class="btn-upload-text">{{ uploadLabel }}</text>
         </view>
       </view>
     </template>

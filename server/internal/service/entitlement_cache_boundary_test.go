@@ -3,11 +3,13 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
@@ -209,5 +211,151 @@ func TestEntitlementCache_FailureFallsBackToDatabase(t *testing.T) {
 	decision, err := svc.Decide(ctx, kg.ID, "growth", true)
 	require.NoError(t, err)
 	assert.True(t, decision.Allowed)
+	assert.Equal(t, "active", decision.Reason)
+}
+
+func waitEntitlementCacheSignal(t *testing.T, signal <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-signal:
+	case <-time.After(5 * time.Second):
+		t.Fatal("等待授权缓存交错测试信号超时")
+	}
+}
+
+// P1 回归：miss 已读出旧授权后，取消授权并失效缓存；旧读取不得把旧授权重新写回。
+func TestEntitlementCache_ConcurrentCancelDoesNotResurrectStaleGrant(t *testing.T) {
+	db := openPlatformTestDB(t)
+	ctx := context.Background()
+	cleanupBillingFlow(t, db)
+	t.Cleanup(func() { cleanupBillingFlow(t, db) })
+
+	redisServer := fakeredis.New(t)
+	cache := NewEntitlementCache(redisServer.Client(t))
+	svc := NewEntitlementService(
+		repository.NewEntitlementRepo(db),
+		repository.NewOrderRepo(db),
+		repository.NewKindergartenRepo(db),
+		cache,
+		true,
+	)
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	svc.now = func() time.Time { return now }
+
+	kg := &domain.Kindergarten{Name: "S1B订单测试园缓存取消交错", Status: domain.KindergartenStatusActive}
+	require.NoError(t, repository.NewKindergartenRepo(db).Create(ctx, kg))
+	require.NoError(t, repository.NewEntitlementRepo(db).CreateBatch(ctx, []domain.Entitlement{{
+		KindergartenID: kg.ID,
+		ModuleCode:     "growth",
+		Source:         domain.EntitlementSourceSubscription,
+		StartsAt:       now.Add(-time.Hour),
+		ExpiresAt:      now.Add(time.Hour),
+	}}))
+
+	readDone := make(chan struct{})
+	releaseRead := make(chan struct{})
+	var once sync.Once
+	const callbackName = "test:pause_entitlement_cancel_read"
+	require.NoError(t, db.Callback().Query().After("gorm:query").Register(callbackName, func(tx *gorm.DB) {
+		if tx.Statement.Table == "entitlements" {
+			once.Do(func() {
+				close(readDone)
+				<-releaseRead
+			})
+		}
+	}))
+	t.Cleanup(func() { _ = db.Callback().Query().Remove(callbackName) })
+
+	type decisionResult struct {
+		decision ModuleDecision
+		err      error
+	}
+	done := make(chan decisionResult, 1)
+	go func() {
+		decision, err := svc.Decide(ctx, kg.ID, "growth", true)
+		done <- decisionResult{decision: decision, err: err}
+	}()
+
+	waitEntitlementCacheSignal(t, readDone)
+	require.NoError(t, db.Unscoped().Where("kindergarten_id = ? AND module_code = ?", kg.ID, "growth").Delete(&domain.Entitlement{}).Error)
+	require.NoError(t, svc.Invalidate(ctx, kg.ID))
+	close(releaseRead)
+
+	result := <-done
+	require.NoError(t, result.err)
+	assert.False(t, result.decision.Allowed, "取消授权后，在途旧读取不得继续放行写入")
+	assert.Equal(t, "not_purchased", result.decision.Reason)
+
+	decision, err := svc.Decide(ctx, kg.ID, "growth", true)
+	require.NoError(t, err)
+	assert.False(t, decision.Allowed, "旧读取不得污染后续请求的缓存")
+	assert.Equal(t, "not_purchased", decision.Reason)
+}
+
+// P1 回归：miss 已读出旧到期授权后，续费并失效缓存；旧读取不得把 expired 写回。
+func TestEntitlementCache_ConcurrentRenewDoesNotRestoreStaleExpiry(t *testing.T) {
+	db := openPlatformTestDB(t)
+	ctx := context.Background()
+	cleanupBillingFlow(t, db)
+	t.Cleanup(func() { cleanupBillingFlow(t, db) })
+
+	redisServer := fakeredis.New(t)
+	cache := NewEntitlementCache(redisServer.Client(t))
+	svc := NewEntitlementService(
+		repository.NewEntitlementRepo(db),
+		repository.NewOrderRepo(db),
+		repository.NewKindergartenRepo(db),
+		cache,
+		true,
+	)
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	svc.now = func() time.Time { return now }
+
+	kg := &domain.Kindergarten{Name: "S1B订单测试园缓存续费交错", Status: domain.KindergartenStatusActive}
+	require.NoError(t, repository.NewKindergartenRepo(db).Create(ctx, kg))
+	require.NoError(t, repository.NewEntitlementRepo(db).CreateBatch(ctx, []domain.Entitlement{{
+		KindergartenID: kg.ID,
+		ModuleCode:     "growth",
+		Source:         domain.EntitlementSourceSubscription,
+		StartsAt:       now.Add(-48 * time.Hour),
+		ExpiresAt:      now.Add(-16 * 24 * time.Hour),
+	}}))
+
+	readDone := make(chan struct{})
+	releaseRead := make(chan struct{})
+	var once sync.Once
+	const callbackName = "test:pause_entitlement_renew_read"
+	require.NoError(t, db.Callback().Query().After("gorm:query").Register(callbackName, func(tx *gorm.DB) {
+		if tx.Statement.Table == "entitlements" {
+			once.Do(func() {
+				close(readDone)
+				<-releaseRead
+			})
+		}
+	}))
+	t.Cleanup(func() { _ = db.Callback().Query().Remove(callbackName) })
+
+	type decisionResult struct {
+		decision ModuleDecision
+		err      error
+	}
+	done := make(chan decisionResult, 1)
+	go func() {
+		decision, err := svc.Decide(ctx, kg.ID, "growth", true)
+		done <- decisionResult{decision: decision, err: err}
+	}()
+
+	waitEntitlementCacheSignal(t, readDone)
+	require.NoError(t, svc.Grant(ctx, kg.ID, "growth", now.Add(24*time.Hour)))
+	close(releaseRead)
+
+	result := <-done
+	require.NoError(t, result.err)
+	assert.True(t, result.decision.Allowed, "续费后，在途旧读取不得继续按 expired 拒绝")
+	assert.Equal(t, "active", result.decision.Reason)
+
+	decision, err := svc.Decide(ctx, kg.ID, "growth", true)
+	require.NoError(t, err)
+	assert.True(t, decision.Allowed, "旧读取不得把 expired 写回缓存")
 	assert.Equal(t, "active", decision.Reason)
 }
