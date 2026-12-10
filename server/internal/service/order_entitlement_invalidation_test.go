@@ -93,6 +93,7 @@ func TestOrderConfirmLogsEntitlementInvalidationFailure(t *testing.T) {
 	decision, err = entSvc.Decide(ctx, order.KindergartenID, "growth", true)
 	require.NoError(t, err)
 	assert.True(t, decision.Allowed)
-	cached, _ = redisServer.Exists(entitlementCacheKey(order.KindergartenID))
-	assert.True(t, cached, "缓存恢复后应重新读取并填充授权 raw")
+	raw, ok := cache.Get(ctx, order.KindergartenID)
+	require.True(t, ok, "Redis 恢复后本地绕过必须清除，授权 raw 必须可读")
+	assert.Contains(t, raw, "growth", "恢复后的缓存必须包含重新填充的授权 raw")
 }

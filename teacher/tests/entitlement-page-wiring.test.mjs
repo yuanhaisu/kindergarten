@@ -708,6 +708,10 @@ test("TC-NEW-ENT-0030 teacher growth detail waits for entitlements and reloads a
   assert.deepEqual(achievementCalls[0], { silent: true })
   assert.equal(api.achievements.value[0].name, "成长徽章")
 
+  state.value = "unpurchased"
+  boundaryCallback.value()
+  assert.deepEqual(api.achievements.value, [], "从未开通边界切换时必须清空已加载的 achievements")
+
   failAchievements = true
   state.value = "grace"
   await showHandler()
