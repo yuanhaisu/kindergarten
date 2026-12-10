@@ -73,7 +73,6 @@ function createKindergartensHarness(t, overrides = {}) {
     showModal(options) { modals.push(options) },
     switchTab(options) {
       navigations.push(["switchTab", options])
-      options?.success?.()
     },
     navigateBack(options) {
       navigations.push(["back", options])
@@ -267,6 +266,11 @@ test("切换请求与成功跳转期间保持锁定，只发起一次切换", as
   assert.equal(options.url, "/pages/index/index")
   assert.equal(typeof options.success, "function")
   assert.equal(typeof options.fail, "function")
+  assert.equal(harness.api.switchingID.value, 7)
+  assert.equal(harness.api.switching.value, true)
+
+  options.success()
+  await flush()
   assert.equal(harness.api.switchingID.value, 0)
   assert.equal(harness.api.switching.value, false)
 })
