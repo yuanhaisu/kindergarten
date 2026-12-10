@@ -1761,4 +1761,6 @@
 | TC-NEW-DES-0024 | loadTarget 校验 manifest header/generatedAt/targets 唯一性与 lock 头信息 | P0 | Unit | ✅ |
 | TC-NEW-DES-0025 | decisionSnapshot 嵌入批准 spec 并重算 raw SHA256 | P0 | Unit | ✅ |
 | TC-NEW-DES-0026 | parent state lock 的 route/source/query/file 与 inventory 精确同步与校验 | P0 | Unit | ✅ |
+| TC-NEW-DES-0027 | 批准 attention orange 仅能经批准 token path/alias 放行，同值 legacy inline 仍拒绝 | P0 | Unit | ✅ |
+| TC-NEW-DES-0028 | teacher evidence:check 拒绝 baseline/NO_DNA accepted/ALIGNED，只计 functional-pass/follow-up | P0 | Unit | ✅ |
 

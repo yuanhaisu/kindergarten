@@ -277,6 +277,12 @@ test('evidence check derives teacher expectations from lock and production inven
     const swapped = structuredClone(fixture.targets);
     swapped[0].source = 'teacher/src/pages/wrong.vue';
     assert.ok(validateTeacherEvidenceCheck({ entries, lock: fixture.lock, targets: swapped, context: fixture.context }).length > 0);
+    const baselinePromoted = structuredClone(fixture.lock);
+    baselinePromoted.baseline['03-notice-create'].status = 'accepted';
+    assert.ok(validateTeacherEvidenceCheck({ entries, lock: baselinePromoted, targets: fixture.targets, context: fixture.context }).some((error) => /baseline|functional-pass/.test(error)));
+    const noDnaPromoted = structuredClone(fixture.lock);
+    noDnaPromoted.noDna['pages/calendar/index'].status = 'accepted';
+    assert.ok(validateTeacherEvidenceCheck({ entries, lock: noDnaPromoted, targets: fixture.targets, context: fixture.context }).some((error) => /NO_DNA|follow-up/.test(error)));
   } finally {
     fixture.cleanup();
   }

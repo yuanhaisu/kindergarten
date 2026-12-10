@@ -269,7 +269,11 @@ export function validateTeacherEvidenceCheck({ entries, lock, targets, context =
   const expected = new Map();
   for (const group of ['v1', 'baseline']) {
     for (const [face, saved] of Object.entries(lock?.[group] || {})) {
-      if (!['accepted', 'functional-pass'].includes(saved.status)) continue;
+      if (group === 'v1' && saved.status !== 'accepted') continue;
+      if (group === 'baseline') {
+        if (['accepted', 'ALIGNED', 'aligned'].includes(saved.status)) errors.push(`${face}: baseline 不得 accepted/ALIGNED，只能 functional-pass`);
+        if (saved.status !== 'functional-pass') continue;
+      }
       const entry = entries?.[group]?.[face];
       if (!entry) {
         errors.push(`${face}: production inventory 缺少 ${group} target`);
@@ -278,6 +282,9 @@ export function validateTeacherEvidenceCheck({ entries, lock, targets, context =
       if (saved.route !== entry.route || saved.source !== entry.source) errors.push(`${face}: lock route/source 与 production inventory 不匹配`);
       expected.set(`design-surface:${face}`, { targetType: 'design-surface', targetId: face, surface: 'teacher', tier: group === 'v1' ? 'v1' : 'baseline', route: entry.route, source: entry.source, query: null });
     }
+  }
+  for (const [route, saved] of Object.entries(lock?.noDna || {})) {
+    if (saved.status !== 'follow-up') errors.push(`${route}: NO_DNA 不得 accepted/ALIGNED，只能 follow-up`);
   }
   for (const key of expected.keys()) if (!targetMap.has(key)) errors.push(`${key}: 缺少 accepted evidence`);
   for (const key of targetMap.keys()) if (!expected.has(key)) errors.push(`${key}: 不属于 accepted evidence 清单`);

@@ -75,6 +75,20 @@
       "shared.shadow.float"
     ]
   },
+  "conditionalColors": [
+    {
+      "tokenPath": "shared.color.identity.dna.orange",
+      "cssVariables": ["--color-identity-dna-orange"]
+    },
+    {
+      "tokenPath": "shared.color.identity.dna.orangeSoft",
+      "cssVariables": ["--color-identity-dna-orange-soft"]
+    },
+    {
+      "tokenPath": "shared.color.identity.dna.orangeText",
+      "cssVariables": ["--color-identity-dna-orange-text"]
+    }
+  ],
   "variants": {
     "DnaButton": ["primary", "secondary", "ghost"],
     "AppButton": ["dna-primary", "dna-secondary", "dna-ghost"]

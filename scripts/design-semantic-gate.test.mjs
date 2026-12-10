@@ -18,6 +18,9 @@ const policy = {
     shadows: ['shared.shadow.float'],
   },
   variants: { DnaButton: ['primary', 'secondary', 'ghost'], AppButton: ['dna-primary', 'dna-secondary', 'dna-ghost'] },
+  conditionalColors: [
+    { tokenPath: 'shared.color.identity.dna.orange', cssVariables: ['--color-identity-dna-orange'] }
+  ],
   forbiddenBackgroundImage: ['gradient'],
   tolerance: { rgb: 1, px: 0.5 },
 };
@@ -100,6 +103,19 @@ test('semantic gate rejects empty evidence and enforces required reference image
   assert.equal(accepted.ok, true, JSON.stringify(accepted.findings));
 });
 
+test('approved attention orange is allowed only through its approved token path or alias', () => {
+  const attention = element({
+    component: 'StatusPill',
+    variant: 'attention',
+    computed: { ...element().computed, color: 'rgb(249, 115, 22)' },
+    source: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-orange'], tokenPaths: ['shared.color.identity.dna.orange'] },
+  });
+  assert.equal(evaluateResolvedStyles({ elements: [attention], policy, tokens }).ok, true);
+  const inline = structuredClone(attention);
+  inline.source = { origin: 'inline', dynamic: true, tokenAliases: [], tokenPaths: [] };
+  assert.equal(evaluateResolvedStyles({ elements: [inline], policy, tokens }).ok, false);
+});
+
 test('reference image must bind both design and screenshot hashes', () => {
   const reference = { designSha256: 'a'.repeat(64), screenshotSha256: 'b'.repeat(64) };
   assert.deepEqual(validateReferenceImage(reference, { designSha256: 'a'.repeat(64), screenshotSha256: 'b'.repeat(64) }), []);
@@ -112,6 +128,7 @@ test('committed semantic policy and fixture files encode the required positive a
   assert.equal(evaluateResolvedStyles({ elements: [element()], policy: policyOnly, tokens }).ok, true);
   const load = (name) => JSON.parse(fs.readFileSync(path.join(repoRoot, 'scripts/fixtures/design-semantic', name), 'utf8')).elements;
   assert.equal(evaluateResolvedStyles({ elements: load('dna-positive.json'), policy: policyOnly, tokens }).ok, true);
+  assert.equal(evaluateResolvedStyles({ elements: load('attention-orange-positive.json'), policy: policyOnly, tokens }).ok, true);
   for (const name of ['token-alias-legacy.json', 'dynamic-inline-legacy.json', 'shared-default-legacy.json']) {
     assert.equal(evaluateResolvedStyles({ elements: load(name), policy: policyOnly, tokens }).ok, false, name);
   }
