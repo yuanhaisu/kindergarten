@@ -79,6 +79,7 @@ const writeDeniedMessage = computed(() =>
 const readOnly = computed(() => moduleState.value === "expired")
 const boundaryWatch = watchModuleBoundary("album", () => {
   entVersion.value += 1
+  if (!canWrite.value) closeUpload()
   if (moduleState.value === "unpurchased") clearRestrictedAlbums()
 })
 const expandedMonths = ref(new Set())

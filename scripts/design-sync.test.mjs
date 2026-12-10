@@ -256,3 +256,40 @@ test('reopen refuses shared drift when only one accepted page is selected', () =
     fixture.cleanup();
   }
 });
+
+test('reopen treats legacy reviewed entries as accepted during shared drift', () => {
+  const fixture = createDesignSyncFixture();
+  try {
+    assert.equal(fixture.run('reopen', 'teacher/04-growth-index', '--reason', 'baseline').status, 0);
+    assert.equal(fixture.run('accept', '--shared', '--reason', 'shared baseline').status, 0);
+    assert.equal(fixture.run('accept', 'teacher/04-growth-index', '--reason', 'accepted one').status, 0);
+    assert.equal(fixture.run('accept', 'teacher/06-growth-detail', '--reason', 'accepted two').status, 0);
+    const beforeLock = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    delete beforeLock.pages['teacher/06-growth-detail'].status;
+    fs.writeFileSync(fixture.lockFile, `${JSON.stringify(beforeLock, null, 2)}\n`);
+    fs.appendFileSync(path.join(fixture.root, 'shared-ui/Shared.vue'), '<!-- shared v2 -->\n');
+    const before = fs.readFileSync(fixture.lockFile, 'utf8');
+
+    const rejected = fixture.run('reopen', 'teacher/04-growth-index', '--reason', 'only explicit accepted page');
+    assert.equal(rejected.status, 1, rejected.stdout + rejected.stderr);
+    assert.match(rejected.stderr, /--shared|reopen-affected/);
+    assert.equal(fs.readFileSync(fixture.lockFile, 'utf8'), before, 'legacy accepted 也参与部分重开拦截');
+
+    const accepted = fixture.run(
+      'reopen',
+      '--shared',
+      '--reopen-affected',
+      '--reason',
+      'shared drift affects explicit and legacy accepted pages',
+    );
+    assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
+    const lock = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    for (const key of ['teacher/04-growth-index', 'teacher/06-growth-detail']) {
+      assert.equal(lock.pages[key].status, 'pending');
+      assert.equal(lock.pages[key].reviewedAt, null, `${key} 重开后不得保留 accepted 复核时间`);
+      assert.equal(lock.pages[key].reason, 'shared drift affects explicit and legacy accepted pages');
+    }
+  } finally {
+    fixture.cleanup();
+  }
+});

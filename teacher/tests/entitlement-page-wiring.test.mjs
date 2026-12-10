@@ -171,6 +171,71 @@ test("TC-NEW-ENT-0030 teacher growth create refreshes entitlements on real onSho
   assert.ok(calls.some(([name]) => name === "boundary-stop"))
 })
 
+test("TC-NEW-ENT-0029 teacher growth create closes write sheets when entitlement is lost", async () => {
+  const calls = []
+  const toasts = []
+  const state = { value: "active" }
+  const boundaryCallback = { value: null }
+  let loadHandler
+  let showHandler
+  let unloadHandler
+  const noopAsync = async () => ({ data: {} })
+  const bindings = {
+    ...vueBindings,
+    ...time,
+    ...entitlementBindings(state, calls, boundaryCallback),
+    ensureLogin: async () => calls.push(["login"]),
+    createTeacherGrowthLog: noopAsync,
+    fetchTeacherGrowthLog: noopAsync,
+    updateTeacherGrowthLog: noopAsync,
+    uploadGrowthMedia: noopAsync,
+    fetchPresentStudents: noopAsync,
+    fetchTeacherClassStudents: async () => ({ data: { list: [{ student_id: 11, name: "乐乐" }] } }),
+    fetchTeacherClassInfo: noopAsync,
+    fetchDict: async () => ({ data: { items: [] } }),
+    fetchTeacherAchievements: noopAsync,
+    grantAchievement: noopAsync,
+    pickImages: async () => [],
+    createMediaErrorHandler: (reload) => reload,
+    PageShell: { render() { return vue.h("main", this.$slots.default?.()) } },
+    onLoad(handler) { loadHandler = handler },
+    onShow(handler) { showHandler = handler },
+    onUnload(handler) { unloadHandler = handler },
+    uni: uniStub(calls, [], toasts)
+  }
+  const { api } = loadPage("../src/pages/growth/create.vue", "teacher-growth-create-sheet-lock", bindings)
+
+  await loadHandler({})
+  await flush()
+  api.form.value.media = [{ status: "done", student_ids: [], suggestions: [] }]
+
+  api.openPickSheet()
+  assert.equal(api.sheetOpen.value, true)
+  state.value = "expired"
+  boundaryCallback.value()
+  assert.equal(api.sheetOpen.value, false, "到期边界必须关闭选幼弹层")
+  assert.deepEqual(api.form.value.student_ids, [])
+
+  state.value = "active"
+  boundaryCallback.value()
+  api.openSingleNaming(0)
+  assert.equal(api.sheetOpen.value, true)
+  api.sheetPicked.value = new Set([11])
+  state.value = "expired"
+  api.confirmSheet()
+  assert.equal(api.sheetOpen.value, false, "不可写时确认必须关闭照片点名弹层")
+  assert.deepEqual(api.form.value.media[0].student_ids, [], "不可写时确认不得改写草稿")
+
+  state.value = "active"
+  boundaryCallback.value()
+  api.openPickSheet()
+  state.value = "unpurchased"
+  await showHandler()
+  await flush()
+  assert.equal(api.sheetOpen.value, false, "onShow 刷新为未开通时必须关闭所有写弹层")
+  unloadHandler()
+})
+
 test("TC-NEW-ENT-0030 teacher album wires onShow refresh, boundary wakeup and write guards", async () => {
   const calls = []
   const navigations = []
@@ -248,6 +313,65 @@ test("TC-NEW-ENT-0030 teacher album wires onShow refresh, boundary wakeup and wr
   assert.match(source, /if \(!canWriteModule\("album"\)/)
   unloadHandler()
   assert.ok(calls.some(([name]) => name === "boundary-stop"))
+})
+
+test("TC-NEW-ENT-0029 teacher album closes upload sheet when entitlement is lost", async () => {
+  const calls = []
+  const toasts = []
+  const state = { value: "active" }
+  const boundaryCallback = { value: null }
+  let showHandler
+  let unloadHandler
+  let createCalls = 0
+  const noopAsync = async () => ({ data: {} })
+  const bindings = {
+    ...vueBindings,
+    ...time,
+    ...albums,
+    ...entitlementBindings(state, calls, boundaryCallback),
+    ensureLogin: async () => calls.push(["login"]),
+    fetchTeacherAlbumStats: noopAsync,
+    fetchTeacherAlbums: noopAsync,
+    fetchTeacherAlbum: noopAsync,
+    fetchTeacherClassStudents: async () => ({ data: { list: [] } }),
+    createTeacherAlbum: async () => { createCalls += 1 },
+    deleteTeacherAlbum: noopAsync,
+    publishTeacherAlbum: noopAsync,
+    unpublishTeacherAlbum: noopAsync,
+    updateTeacherAlbum: noopAsync,
+    uploadAlbumPhoto: noopAsync,
+    pickImages: async () => [],
+    createMediaErrorHandler: (reload) => reload,
+    PageShell: { render() { return vue.h("main", this.$slots.default?.()) } },
+    onLoad() {},
+    onShow(handler) { showHandler = handler },
+    onUnload(handler) { unloadHandler = handler },
+    uni: uniStub(calls, [], toasts)
+  }
+  const { api } = loadPage("../src/pages/album/index.vue", "teacher-album-upload-lock", bindings)
+
+  showHandler()
+  await flush()
+  api.openUpload()
+  assert.equal(api.uploadOpen.value, true)
+
+  state.value = "expired"
+  boundaryCallback.value()
+  assert.equal(api.uploadOpen.value, false, "到期边界必须关闭上传弹层")
+
+  api.uploadOpen.value = true
+  await api.submitForm()
+  assert.equal(api.uploadOpen.value, false, "不可写时提交必须关闭残留上传弹层")
+  assert.equal(createCalls, 0, "不可写时提交不得创建相册")
+
+  state.value = "active"
+  boundaryCallback.value()
+  api.openUpload()
+  assert.equal(api.uploadOpen.value, true)
+  state.value = "unpurchased"
+  boundaryCallback.value()
+  assert.equal(api.uploadOpen.value, false, "未开通边界必须关闭上传弹层")
+  unloadHandler()
 })
 
 test("TC-NEW-ENT-0030 teacher album blocks upload handlers until entitlements are ready", async () => {

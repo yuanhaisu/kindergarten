@@ -57,14 +57,14 @@
     },
     "teacher/05-growth-create": {
       "source": "teacher/src/pages/growth/create.vue",
-      "sha256": "1893b2a53b0dd4d47a02014d30e842d020d53f5c2e030f358ff03743cab6b1ee",
-      "depsSha": "5e290fa6d0e92eec021f2b5c690ab93589f7fd303ee9a028e14940e438f721c9",
+      "sha256": "69245cfab6f47febea62418bdbbb944ca44a128d85d45f9bfa4c4b2b8672aa37",
+      "depsSha": "5769159d5a1335b75f7cae275c9ed867dc7d41deef12dd55809c2c74fc2e90db",
       "title": "添加成长记录",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-11",
-      "codeCommit": "4050dec7-dirty",
-      "reason": "A19 #321：growth/create onShow 强制刷新续费结果并补齐初始化；仅脚本生命周期变化，无视觉改动"
+      "codeCommit": "aae8c57b-dirty",
+      "reason": "#321 A19 v12 entitlement write-sheet guards; behavior-only"
     },
     "teacher/06-growth-detail": {
       "source": "teacher/src/pages/growth/detail.vue",
@@ -173,14 +173,14 @@
     },
     "teacher/16-album-index": {
       "source": "teacher/src/pages/album/index.vue",
-      "sha256": "0c707ce02a7c34de859caa539fa2a8c61b4e203c9b3c036b2b92a93a31aa2196",
-      "depsSha": "c1ec94c8e9e4e8552f611a29497cab5d3030c5565fecb292589972ac3370c084",
+      "sha256": "d79058f82f1aac22fed6fb84c97977d2429892718073cb70f3f11b52bc717463",
+      "depsSha": "8db192cc989e3e681dc4651b97de126d2fe92ee5ea8e48e4d3062d1b7e205403",
       "title": "班级相册",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-11",
-      "codeCommit": "b4d09943-dirty",
-      "reason": "A19 #321 album unpurchased transition clears restricted state; no template/style change"
+      "codeCommit": "3f6d8b7d-dirty",
+      "reason": "#321 A19 v12 entitlement upload-sheet guards; behavior-only"
     },
     "teacher/17-more-index": {
       "source": "teacher/src/pages/more/index.vue",

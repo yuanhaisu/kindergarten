@@ -33,6 +33,7 @@ const unavailable = computed(() => moduleState.value === "unpurchased")
 const canGrant = computed(() => moduleState.value === "active")
 const boundaryWatch = watchModuleBoundary("growth", () => {
   moduleState.value = getModuleAccess("growth").state
+  closeWriteSheetsIfDenied()
 })
 const students = ref([])
 const className = ref("")
@@ -257,7 +258,18 @@ function closeSheet() {
   sheetOpen.value = false
 }
 
+function closeWriteSheetsIfDenied() {
+  if (canWriteModule("growth")) return
+  sheetOpen.value = false
+  cancelBatch()
+}
+
 function confirmSheet() {
+  if (!canWriteModule("growth")) {
+    closeSheet()
+    uni.showToast({ title: "成长记录已到期或未开通，暂不可修改", icon: "none" })
+    return
+  }
   const picked = [...sheetPicked.value]
   if (sheetMode.value === "pick") {
     form.value.student_ids = picked
@@ -571,6 +583,7 @@ async function refreshEntitlements() {
     console.warn("[growth-create] load entitlements failed:", err?.message || err)
     moduleState.value = getModuleAccess("growth").state
   }
+  closeWriteSheetsIfDenied()
   boundaryWatch.restart()
   entitlementReady.value = true
 }

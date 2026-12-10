@@ -1656,6 +1656,7 @@
 | TC-NEW-ENT-0032 | 老师授徽章入口仅 active；服务 enforcement=1 时 active-only，enforcement=0 时记录 would_deny 并放行 | P0 | Unit / Contract / Frontend | ✅ (`teacher/tests/entitlement-page-wiring.test.mjs`「teacher growth create/detail 授徽章入口与调用仅 active 放行」; `TestAchievementGrantRequiresActiveGrowthEntitlement`; `TestAchievementGrantCacheCannotBypassExpiryBoundaries`; `TestAchievementGrantHonorsBillingShadowMode`) |
 | TC-NEW-ENT-0033 | force refresh 绕过旧 inflight，旧响应不得覆盖续费后的新缓存 | P0 | Unit / Frontend | ✅ (`teacher/tests/entitlement-state.test.mjs`; `parent/tests/entitlement-state.test.mjs`「强制刷新绕过旧 inflight，旧响应不能覆盖续费结果」) |
 | TC-NEW-ENT-0034 | 订单确认/取消提交后缓存失效脱离请求取消；Redis 失效失败显式记日志 | P1 | Unit / Contract | ✅ (`TestOrderEntitlementInvalidationSurvivesCanceledRequestContext`; `TestOrderConfirmLogsEntitlementInvalidationFailure`) |
+| TC-NEW-ENT-0035 | premium 素材上传在 OSS/files 写入前按 biz_type 做写授权；base 业务不受授权查询阻断 | P0 | Unit / Contract | ✅ (`TestCommonUploadRejectsPremiumBizTypesBeforeStorage`; `TestCommonBatchUploadRejectsPremiumBeforeAnyStorage`; `TestCommonUploadAllowsBaseBizTypesWithoutEntitlementLookup`; `TestCommonUploadAllowsPremiumWithWriteEntitlement`; `TestCommonUploadAuthorizationFailureWritesNothing`) |
 
 ### 存量 trial 延长 (TNT)
 

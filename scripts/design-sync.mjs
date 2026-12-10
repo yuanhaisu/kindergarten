@@ -389,12 +389,16 @@ function reopenLockEntries(lock, entries, targets, reason) {
   return selected;
 }
 
+function isAcceptedLockEntry(saved) {
+  return saved?.status === 'accepted' || (saved?.status == null && Boolean(saved?.reviewedAt));
+}
+
 function staleReasons(entry, saved) {
   if (!saved) return ['未登记'];
   const reasons = [];
   if (saved.status === 'pending') {
     if (!saved.reason) reasons.push('缺少 pending 原因');
-  } else if (!saved.reviewedAt) reasons.push('新页面未复核');
+  } else if (!isAcceptedLockEntry(saved)) reasons.push('新页面未复核');
   if (saved.source !== entry.path) reasons.push(`source 从 ${saved.source} 变为 ${entry.path}`);
   if (saved.sha256 !== sha256File(path.join(repoRoot, entry.path))) reasons.push('页面源码变了');
   if (saved.depsSha === undefined) reasons.push('依赖指纹未登记');
@@ -756,7 +760,7 @@ function commandReopen() {
   const reopenAffected = flags.has('--reopen-affected');
   if (reopenAffected && !shared) fail('--reopen-affected 只能与 --shared 一起使用');
 
-  const accepted = entries.filter((entry) => lock.pages[lockKey(entry)]?.status === 'accepted');
+  const accepted = entries.filter((entry) => isAcceptedLockEntry(lock.pages[lockKey(entry)]));
   const acceptedKeys = accepted.map(lockKey);
   const selectedTargets = new Set(positional);
   const allAcceptedTargeted = accepted.every((entry) => (

@@ -107,7 +107,7 @@ func assertUploadEnvelope(t *testing.T, recorder *httptest.ResponseRecorder, htt
 	assert.Equal(t, code, envelope.Code, recorder.Body.String())
 }
 
-// TC-NEW-ENT-0030：premium 素材上传必须在 OSS 与 files 写入前按 biz_type 做写授权。
+// TC-NEW-ENT-0035：premium 素材上传必须在 OSS 与 files 写入前按 biz_type 做写授权。
 func TestCommonUploadRejectsPremiumBizTypesBeforeStorage(t *testing.T) {
 	for _, bizType := range []string{"growth", "album", "diet", "growth_report"} {
 		for _, reason := range []string{"expired_read_only", "not_purchased"} {
