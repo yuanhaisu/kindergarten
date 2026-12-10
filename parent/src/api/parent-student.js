@@ -11,11 +11,13 @@ export function fetchStudentProfile(studentId) {
   })
 }
 
-export function updateStudentProfile(data) {
+export function updateStudentProfile(studentId, data) {
   return requestWithAuth({
     url: "/parent/student/profile",
     method: "PUT",
-    data
+    data: { ...data, student_id: studentId },
+    // 页面在编辑层内保留错误与重试，避免 http 层再叠一次全局提示。
+    silent: true
   })
 }
 

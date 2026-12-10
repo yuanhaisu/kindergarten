@@ -8,7 +8,7 @@
 
 ### GET `/parent/student/profile`
 
-> 获取孩子信息
+> 获取当前孩子的档案。`student_id` 是孩子上下文的唯一权威来源，服务端不得回退到首孩。
 
 ```json
 // Query: ?student_id=1
@@ -20,26 +20,51 @@
   "avatar": "https://cdn.example.com/avatar/s1.jpg",
   "gender": 1,
   "birthday": "2021-09-15",
-  "age": "4岁半",
+  "age": "4岁",
   "student_no": "2025001",
   "health_note": "对花生过敏",
   "class_name": "小一班",
   "enroll_date": "2025-09-01",
+  "contacts_status": "ok",
   "parents": [
-    { "name": "王明", "relation": "father", "relation_label": "爸爸", "is_primary": true },
-    { "name": "李丽", "relation": "mother", "relation_label": "妈妈", "is_primary": false }
+    {
+      "id": 10,
+      "name": "王明",
+      "nickname": "王明",
+      "relation": "father",
+      "relation_label": "爸爸",
+      "is_primary": true,
+      "avatar": "https://cdn.example.com/avatar/p1.jpg",
+      "phone": "138****6721"
+    },
+    {
+      "id": 11,
+      "name": "李丽",
+      "nickname": "李丽",
+      "relation": "mother",
+      "relation_label": "妈妈",
+      "is_primary": false,
+      "avatar": "",
+      "phone": ""
+    }
   ]
 }
 ```
+
+- `student_id` 为非法格式或 `0` → `422`（`42200`）。
+- 未传 `student_id` 时，仅当家长在当前园所恰好绑定 1 个可见孩子时自动解析；绑定多个孩子时必须显式选择，返回 `422`（`42200`），不得回退首孩。
+- `student_id` 不属于当前家长、不属于当前园所、孩子已软删或绑定关系已失效 → `403`（`40300`），`data` 为 `null`。
+- `parents` 只展示当前孩子已有的真实家长/监护人关系；无数据返回 `[]`。`phone` 为服务端脱敏后的真实手机号，未填写时为空字符串；不提供紧急联系人维护能力。
+- `contacts_status=ok` 表示联系人查询成功；查询失败时返回 `contacts_status=unavailable`、`parents=[]`，档案其余字段仍可读，前端展示中性不可用与重试。
 
 ---
 
 ### PUT `/parent/student/profile`
 
-> 更新孩子信息（家长可修改有限字段）
+> 更新当前孩子的有限档案字段。写操作必须以服务端解析并校验后的孩子为准。
 
 ```json
-// Request
+// Request（student_id 也可放在 query；两者同时出现时必须一致）
 {
   "student_id": 1,
   "avatar": "https://cdn.example.com/uploads/student_new.jpg",
@@ -54,6 +79,13 @@
   "updated_at": "2026-03-19T10:00:00Z"
 }
 ```
+
+- `student_id` 可来自 body 或 query；两者同时提供且不一致 → `422`（`42200`）。两者都未提供时按 GET 的单孩自动解析规则处理，多孩必须显式选择。
+- 非法格式、`0`、多孩缺省 → `422`（`42200`）；跨孩子、未绑定、不可见或写后记录不可读 → `403`（`40300`），`data` 为 `null`。
+- `avatar`、`health_note`、`address` 必须为字符串且分别不超过 500 / 500 / 256 字符；显式 `null` → `422`（`42200`）。`health_note` 空字符串表示清空，不得写成占位文本。
+- 紧急联系人只读；本接口不接受联系人维护字段。
+
+兼容策略（ADR-0009 安全例外）：始终携带合法 `student_id` 的既有客户端行为不变；单孩客户端省略 `student_id` 仍可自动解析。多孩客户端省略 `student_id` 时立即失败关闭（`422`），不再提供可能串孩的首孩回退兼容窗口。该例外由 #290 H12/G12、#302/G12 与 #307 批准，仅适用于孩子上下文安全歧义；不删除路由或响应字段，也不新增最低客户端版本要求。
 
 ---
 

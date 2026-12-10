@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-09",
+  "generatedAt": "2026-12-10",
   "baseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd"
@@ -823,7 +823,7 @@
       },
       "contracts": {
         "backend/api/api-common.md": "44784ee67dccd083930ccfc2cf6f05b66821ee7c39b8975ac02bdcad9dd476bc",
-        "backend/api/api-parent/09-student.md": "68d4c38a86360e8c4347e2b5fc3bcb8505d90661e75684a7be319255b78b40de"
+        "backend/api/api-parent/09-student.md": "faeb6fe1a4115d86790723de090e2abe1ea54ab7b0eb81143aa7f6d5dee20787"
       },
       "states": [
         "default",
@@ -834,8 +834,8 @@
         "notfound",
         "network"
       ],
-      "reviewedAt": "2026-12-07",
-      "reason": "PR #287 final doc P2: align consent routing with pending-route-or-home flow"
+      "reviewedAt": "2026-12-10",
+      "reason": "#307/A05: parent student profile contract and current-child isolation compatibility review"
     },
     "parent/04-consent": {
       "scope": "v1",
@@ -963,15 +963,15 @@
         "hash": "b15190be15d4d984ad04ad0acf73c855286e653f2ad1133ca4bca138c2217594"
       },
       "contracts": {
-        "backend/api/api-parent/09-student.md": "68d4c38a86360e8c4347e2b5fc3bcb8505d90661e75684a7be319255b78b40de"
+        "backend/api/api-parent/09-student.md": "faeb6fe1a4115d86790723de090e2abe1ea54ab7b0eb81143aa7f6d5dee20787"
       },
       "states": [
         "default",
         "edit-sheet",
         "saved"
       ],
-      "reviewedAt": "2026-12-07",
-      "reason": "PR #287 r7: GET /parent/students repository failure now 50000; supervisor runtime PASS"
+      "reviewedAt": "2026-12-10",
+      "reason": "#307/A05: strict current-child profile, read-only contacts, health-note editing and DNA B states"
     },
     "parent/29-settings": {
       "scope": "v1",
@@ -1050,15 +1050,15 @@
       "contracts": {
         "backend/api/api-common.md": "44784ee67dccd083930ccfc2cf6f05b66821ee7c39b8975ac02bdcad9dd476bc",
         "backend/api/api-parent/01-home.md": "6bff6ba86d64077db30620c9afe8628ddc2bcf5e5f95ac71a8a7a6d362ff99f0",
-        "backend/api/api-parent/09-student.md": "68d4c38a86360e8c4347e2b5fc3bcb8505d90661e75684a7be319255b78b40de"
+        "backend/api/api-parent/09-student.md": "faeb6fe1a4115d86790723de090e2abe1ea54ab7b0eb81143aa7f6d5dee20787"
       },
       "states": [
         "default",
         "switch",
         "about"
       ],
-      "reviewedAt": "2026-12-07",
-      "reason": "PR #287 r7: GET /parent/students repository failure contract refresh; supervisor runtime PASS"
+      "reviewedAt": "2026-12-10",
+      "reason": "#307/A05: student profile entry and current-child navigation contract review"
     },
     "parent/32-unavailable": {
       "scope": "v1",
