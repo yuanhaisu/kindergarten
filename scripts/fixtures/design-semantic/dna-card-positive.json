@@ -1,0 +1,79 @@
+{
+  "elements": [
+    {
+      "selector": ".dna-card.is-default",
+      "component": "DnaCard",
+      "variant": "default",
+      "computed": {
+        "color": "rgb(23, 50, 32)",
+        "backgroundColor": "rgb(255, 255, 255)",
+        "borderColor": "rgba(23, 50, 32, 0.10)",
+        "backgroundImage": "none",
+        "boxShadow": "none",
+        "fontSize": "13px",
+        "borderRadius": "20px"
+      },
+      "source": {
+        "origin": "component-default",
+        "dynamic": false,
+        "byProperty": {
+          "color": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--color-identity-dna-pine"], "tokenPaths": ["shared.color.identity.dna.pine"] },
+          "backgroundColor": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--color-identity-dna-card"], "tokenPaths": ["shared.color.identity.dna.card"] },
+          "borderColor": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--color-identity-dna-hair"], "tokenPaths": ["shared.color.identity.dna.hair"] },
+          "fontSize": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--typography-font-size-base"], "tokenPaths": ["shared.typography.fontSize.base"] },
+          "borderRadius": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--border-radius-dna-card"], "tokenPaths": ["shared.borderRadius.dnaCard"] }
+        }
+      }
+    },
+    {
+      "selector": ".dna-card.is-soft",
+      "component": "DnaCard",
+      "variant": "soft",
+      "computed": {
+        "color": "rgb(23, 50, 32)",
+        "backgroundColor": "rgb(252, 250, 244)",
+        "borderColor": "rgba(23, 50, 32, 0.10)",
+        "backgroundImage": "none",
+        "boxShadow": "none",
+        "fontSize": "13px",
+        "borderRadius": "20px"
+      },
+      "source": {
+        "origin": "component-default",
+        "dynamic": false,
+        "byProperty": {
+          "color": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--color-identity-dna-pine"], "tokenPaths": ["shared.color.identity.dna.pine"] },
+          "backgroundColor": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--color-identity-dna-card-soft"], "tokenPaths": ["shared.color.identity.dna.cardSoft"] },
+          "borderColor": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--color-identity-dna-hair"], "tokenPaths": ["shared.color.identity.dna.hair"] },
+          "fontSize": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--typography-font-size-base"], "tokenPaths": ["shared.typography.fontSize.base"] },
+          "borderRadius": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--border-radius-dna-card"], "tokenPaths": ["shared.borderRadius.dnaCard"] }
+        }
+      }
+    },
+    {
+      "selector": ".dna-card.is-pine",
+      "component": "DnaCard",
+      "variant": "pine",
+      "computed": {
+        "color": "rgb(236, 230, 215)",
+        "backgroundColor": "rgb(23, 50, 32)",
+        "borderColor": "rgb(23, 50, 32)",
+        "backgroundImage": "none",
+        "boxShadow": "none",
+        "fontSize": "13px",
+        "borderRadius": "20px"
+      },
+      "source": {
+        "origin": "component-default",
+        "dynamic": false,
+        "byProperty": {
+          "color": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--color-identity-dna-bone"], "tokenPaths": ["shared.color.identity.dna.bone"] },
+          "backgroundColor": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--color-identity-dna-pine"], "tokenPaths": ["shared.color.identity.dna.pine"] },
+          "borderColor": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--color-identity-dna-pine"], "tokenPaths": ["shared.color.identity.dna.pine"] },
+          "fontSize": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--typography-font-size-base"], "tokenPaths": ["shared.typography.fontSize.base"] },
+          "borderRadius": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--border-radius-dna-card"], "tokenPaths": ["shared.borderRadius.dnaCard"] }
+        }
+      }
+    }
+  ]
+}

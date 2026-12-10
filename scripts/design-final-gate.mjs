@@ -361,6 +361,21 @@ export function validateGuardManifest(manifest, checkpoint, context = {}) {
       if (target.designRef !== context.guardContract.designRef || target.designSha256 !== context.guardContract.designSha256) errors.push(`guard design 绑定与批准契约不匹配: ${target.targetId}`);
     }
   }
+  for (const [index, target] of (manifest?.targets || []).entries()) {
+    const guard = context.guardContract?.guards?.find((item) => item.targetId === target?.targetId);
+    const expected = {
+      targetType: guard?.targetType || target?.targetType,
+      targetId: guard?.targetId || target?.targetId,
+      surface: 'parent',
+      tier: 'guard',
+      route: guard?.route ?? target?.route,
+      source: guard?.source ?? target?.source,
+      query: guard?.query ?? target?.query,
+      designRef: context.guardContract?.designRef || target?.designRef,
+      designSha256: context.guardContract?.designSha256 || target?.designSha256,
+    };
+    errors.push(...validateTargetEvidence(target, { ...context, expected, current: context.current }).map((error) => `guard targets[${index}]: ${error}`));
+  }
   if (!/^[a-f0-9]{64}$/.test(manifest?.manifestSha256 || '')) errors.push('guard evidence 缺少 manifestSha256');
   else {
     const { manifestSha256, ...payload } = manifest;

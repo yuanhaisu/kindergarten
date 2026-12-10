@@ -1778,7 +1778,7 @@
 | TC-NEW-DES-0041 | evidence artifacts 默认放 repo 本地隔离 cache，accept/final 拒绝 repo 外 manifest/source | P0 | Integration | ✅ |
 | TC-NEW-DES-0042 | 条件色 role/variant 与逐属性来源缺失时 fail closed，border/background 格式不可解析拒绝 | P0 | Unit | ✅ |
 | TC-NEW-DES-0043 | raw semantic 按当前 policy/tokens 实际重算，空元素/legacy inline 不得靠 raw PASS 通过 | P0 | Unit | ✅ |
-| TC-NEW-DES-0044 | reference image 校验实物存在、390×844 尺寸与像素容差 | P0 | Unit | ✅ |
+| TC-NEW-DES-0044 | reference image 校验实物存在、390×844 尺寸与 artifact hash | P0 | Unit | ✅ |
 | TC-NEW-DES-0045 | guard contract 绑定完整 guards/route/source/query 内容 hash | P0 | Contract | ✅ |
 | TC-NEW-DES-0046 | pending 32 生产 stamp 支持显式真实 route/source，guard/32 均可盖章 | P0 | Command | ✅ |
 | TC-NEW-DES-0047 | 32 每张截图独立 reviewer/vision/semantic，并纳入完整时序校验 | P0 | Unit | ✅ |
@@ -1790,7 +1790,7 @@
 | TC-NEW-DES-0053 | package-lock、.env.* 与 semantic/guard policy 纳入 dirty/build source/design 指纹 | P0 | Unit | ✅ |
 | TC-NEW-DES-0054 | build session 由真实 build 过程生成前后快照 attestation，record-only 仅限机制夹具；旧 dist/production-dev 歧义不得盖章 | P0 | Integration | ✅ |
 | TC-NEW-DES-0055 | primary CTA 背景固定 pine、前景固定 bone，terracotta/warning/白色前景均不可过 | P0 | Unit | ✅ |
-| TC-NEW-DES-0056 | reference image 必须独立 URI/文件/hash，并绑定目标 designRef/design hash 与对应截图 | P0 | Unit | ✅ |
+| TC-NEW-DES-0056 | reference image 使用独立 artifact URI，并绑定目标 designRef/design hash 与对应截图 | P0 | Unit | ✅ |
 | TC-NEW-DES-0057 | 32 default/return-home 必须恰好两态，截图/reviewer/vision/semantic/reference URI 与 hash 跨态唯一 | P0 | Unit | ✅ |
 | TC-NEW-DES-0058 | fontSize/borderRadius 仅接受完整 canonical px 数字，shadow 必须精确匹配批准 token 与逐属性来源 | P0 | Unit | ✅ |
 | TC-NEW-DES-0059 | raw synthetic:true 证据在生产 accept/final 拒绝，仅显式机制夹具可用 | P0 | Unit | ✅ |
@@ -1798,5 +1798,14 @@
 | TC-NEW-DES-0061 | checkpoint.verifiedAt ≤ target.generatedAt ≤ manifest.generatedAt，逆向时序 fail closed | P0 | Unit | ✅ |
 | TC-NEW-DES-0062 | guard expected set 从 inventory 独立推导，guard evidence 完整覆盖契约且 realpath 不得逃逸 repo | P0 | Contract | ✅ |
 | TC-NEW-DES-0063 | parent evidence:check 比对非空 state.file，集成测试使用相对时钟避免固定日期过期 | P1 | Integration | ✅ |
-| TC-NEW-DES-0064 | reference 像素比较包含 RGBA alpha 与 RGB/RGBA 分通道索引，超 1% 容差拒绝 | P0 | Unit | ✅ |
+| TC-NEW-DES-0064 | reference image 校验实物存在、390×844 尺寸、artifact hash 与截图绑定 | P0 | Unit | ✅ |
+| TC-NEW-DES-0065 | prebuild 重写 generated SCSS 时间戳不改变语义 dirty/内容指纹，真实内容变化仍失效 | P0 | Integration | ✅ |
+| TC-NEW-DES-0066 | checkpoint H01–H12 精确映射 issue #291–#302，拒绝重复 issue、future closedAt/verifiedAt | P0 | Unit | ✅ |
+| TC-NEW-DES-0067 | state targetId 必须为 `<slug>:<state>` 且绑定对应状态截图 | P0 | Unit | ✅ |
+| TC-NEW-DES-0068 | parent/teacher DNA lock 读写拒绝 repo 外 symlink/junction 逃逸 | P0 | Integration | ✅ |
+| TC-NEW-DES-0069 | build attestation 在 accept 元数据写入与后续 commit 后仍保持有效 | P0 | Integration | ✅ |
+| TC-NEW-DES-0070 | parent design hash 递归覆盖批准入口加载的 CSS/JS，单文件漂移使 check 失败 | P0 | Integration | ✅ |
+| TC-NEW-DES-0071 | semantic policy 校准 production DNA 的 hair/数值/渐变/DnaCard/danger，并保留 legacy 负例 | P0 | Unit | ✅ |
+| TC-NEW-DES-0072 | guard 证据强制 route/source/query、redirect、截图、reviewer、vision，但不要求 semantic/reference | P0 | Contract | ✅ |
+| TC-NEW-DES-0073 | reference image 以 design/screenshot hash 与独立 URI 绑定，不再要求像素近似或来源 inode 独立 | P1 | Unit | ✅ |
 

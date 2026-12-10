@@ -267,6 +267,36 @@ test('teacher shared-base drift reopens accepted v1 faces on sync', async () => 
   }
 });
 
+test('teacher DNA lock reads and writes reject a repo-external directory junction', async (t) => {
+  const fixture = await createTeacherDnaFixture();
+  const outside = path.join(path.dirname(fixture.root), `${path.basename(fixture.root)}-design-outside`);
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    const designRoot = path.join(fixture.root, designRel);
+    fs.renameSync(designRoot, outside);
+    try {
+      fs.symlinkSync(outside, designRoot, process.platform === 'win32' ? 'junction' : 'dir');
+    } catch (error) {
+      if (['EPERM', 'EACCES'].includes(error.code)) {
+        t.skip('directory junction creation is not permitted on this host');
+        return;
+      }
+      throw error;
+    }
+    const readEscape = fixture.run('check');
+    assert.equal(readEscape.status, 1, readEscape.stdout + readEscape.stderr);
+    assert.match(readEscape.stderr, /symlink|逃逸|repo/);
+    fs.rmSync(path.join(outside, 'teacher-dna.lock.json'), { force: true });
+    const writeEscape = fixture.run('sync');
+    assert.equal(writeEscape.status, 1, writeEscape.stdout + writeEscape.stderr);
+    assert.match(writeEscape.stderr, /symlink|逃逸|repo/);
+    assert.equal(fs.existsSync(path.join(outside, 'teacher-dna.lock.json')), false);
+  } finally {
+    fixture.cleanup();
+    fs.rmSync(outside, { recursive: true, force: true });
+  }
+});
+
 test('teacher design drift reopens an accepted v1 face', async () => {
   const fixture = await createTeacherDnaFixture();
   try {

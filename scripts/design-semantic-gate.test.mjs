@@ -17,12 +17,12 @@ const policy = {
     radii: ['shared.borderRadius.lg', 'shared.borderRadius.xl'],
     shadows: ['shared.shadow.float'],
   },
-  variants: { DnaButton: ['primary', 'secondary', 'ghost'], AppButton: ['dna-primary', 'dna-secondary', 'dna-ghost'], StatusPill: ['attention'] },
+  variants: { DnaButton: ['primary', 'secondary', 'ghost', 'danger'], DnaCard: ['default', 'soft', 'pine'], AppButton: ['dna-primary', 'dna-secondary', 'dna-ghost'], StatusPill: ['success', 'warning', 'danger', 'info'], AttentionBadge: ['badge', 'notice'] },
   conditionalColors: [
     { tokenPath: 'shared.color.identity.dna.orange', cssVariables: ['--color-identity-dna-orange'] }
   ],
   conditionalColorRoles: {
-    StatusPill: ['attention'],
+    AttentionBadge: ['badge', 'notice'],
     DnaButton: []
   },
   primaryCta: {
@@ -123,8 +123,8 @@ test('semantic gate rejects empty evidence and enforces required reference image
 
 test('approved attention orange is allowed only through its approved token path or alias', () => {
   const attention = element({
-    component: 'StatusPill',
-    variant: 'attention',
+    component: 'AttentionBadge',
+    variant: 'badge',
     computed: { ...element().computed, color: 'rgb(249, 115, 22)' },
     source: {
       origin: 'stylesheet',
@@ -217,8 +217,8 @@ test('empty or unparseable computed evidence fails closed', () => {
 
 test('inline token approval is scoped to each CSS property, not the whole element', () => {
   const mixed = element({
-    component: 'StatusPill',
-    variant: 'attention',
+    component: 'AttentionBadge',
+    variant: 'badge',
     computed: { ...element().computed, backgroundColor: 'rgb(249, 115, 22)' },
     source: {
       origin: 'inline',
@@ -264,6 +264,33 @@ test('reference image must bind both design and screenshot hashes', () => {
   assert.ok(validateReferenceImage(reference, { designSha256: 'c'.repeat(64), screenshotSha256: 'b'.repeat(64) }).length > 0);
 });
 
+test('committed policy accepts production DNA numeric literals only from non-dynamic styles', () => {
+  const committedPolicy = { ...JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/design-evidence/semantic-policy.json'), 'utf8')), referenceImageRequired: false };
+  const base = element();
+  for (const [property, value] of [['fontSize', '17px'], ['fontSize', '26px'], ['borderRadius', '16px'], ['borderRadius', '0px']]) {
+    const approved = element({ computed: { ...base.computed, [property]: value } });
+    approved.source.byProperty[property] = { origin: 'stylesheet', dynamic: false, tokenAliases: [], tokenPaths: [] };
+    assert.equal(evaluateResolvedStyles({ elements: [approved], policy: committedPolicy, tokens }).ok, true, `${property}=${value}`);
+    const inline = structuredClone(approved);
+    inline.source.byProperty[property] = { origin: 'inline', dynamic: true, tokenAliases: [], tokenPaths: [] };
+    assert.equal(evaluateResolvedStyles({ elements: [inline], policy: committedPolicy, tokens }).ok, false, `inline ${property}=${value}`);
+  }
+  const unapproved = element({ computed: { ...base.computed, fontSize: '19px' } });
+  unapproved.source.byProperty.fontSize = { origin: 'stylesheet', dynamic: false, tokenAliases: [], tokenPaths: [] };
+  assert.equal(evaluateResolvedStyles({ elements: [unapproved], policy: committedPolicy, tokens }).ok, false);
+});
+
+test('committed policy accepts approved album and task-state gradients but rejects legacy gradient colours', () => {
+  const committedPolicy = { ...JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/design-evidence/semantic-policy.json'), 'utf8')), referenceImageRequired: false };
+  const load = (name) => JSON.parse(fs.readFileSync(path.join(repoRoot, 'scripts/fixtures/design-semantic', name), 'utf8')).elements;
+  for (const name of ['album-feature-card-positive.json', 'task-state-gradient-positive.json']) {
+    assert.equal(evaluateResolvedStyles({ elements: load(name), policy: committedPolicy, tokens }).ok, true, name);
+  }
+  for (const name of ['album-feature-card-legacy.json', 'dna-card-legacy.json']) {
+    assert.equal(evaluateResolvedStyles({ elements: load(name), policy: committedPolicy, tokens }).ok, false, name);
+  }
+});
+
 test('committed semantic policy and fixture files encode the required positive and three negatives', () => {
   const committedPolicy = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/design-evidence/semantic-policy.json'), 'utf8'));
   const policyOnly = { ...committedPolicy, referenceImageRequired: false };
@@ -288,8 +315,11 @@ test('committed semantic policy and fixture files encode the required positive a
   assert.equal(evaluateResolvedStyles({ elements: [whiteForeground], policy: policyOnly, tokens }).ok, false);
   const load = (name) => JSON.parse(fs.readFileSync(path.join(repoRoot, 'scripts/fixtures/design-semantic', name), 'utf8')).elements;
   assert.equal(evaluateResolvedStyles({ elements: load('dna-positive.json'), policy: policyOnly, tokens }).ok, true);
+  assert.equal(evaluateResolvedStyles({ elements: load('dna-card-positive.json'), policy: policyOnly, tokens }).ok, true);
   assert.equal(evaluateResolvedStyles({ elements: load('attention-orange-positive.json'), policy: policyOnly, tokens }).ok, true);
-  for (const name of ['token-alias-legacy.json', 'dynamic-inline-legacy.json', 'shared-default-legacy.json']) {
+  assert.equal(evaluateResolvedStyles({ elements: load('album-feature-card-positive.json'), policy: policyOnly, tokens }).ok, true);
+  assert.equal(evaluateResolvedStyles({ elements: load('task-state-gradient-positive.json'), policy: policyOnly, tokens }).ok, true);
+  for (const name of ['token-alias-legacy.json', 'dynamic-inline-legacy.json', 'shared-default-legacy.json', 'dna-card-legacy.json', 'album-feature-card-legacy.json']) {
     assert.equal(evaluateResolvedStyles({ elements: load(name), policy: policyOnly, tokens }).ok, false, name);
   }
 });

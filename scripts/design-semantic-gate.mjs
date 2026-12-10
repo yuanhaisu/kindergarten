@@ -36,7 +36,13 @@ function parseColor(value) {
     return { rgb: [parseInt(digits.slice(0, 2), 16), parseInt(digits.slice(2, 4), 16), parseInt(digits.slice(4, 6), 16)], alpha: 1 };
   }
   const rgb = text.match(/^rgba?\(([^)]+)\)$/);
-  if (!rgb) return null;
+  if (!rgb) {
+    const srgb = text.match(/^color\(srgb\s+([^)]+)\)$/);
+    if (!srgb) return null;
+    const parts = srgb[1].split(/[\s/]+/).filter(Boolean).map(Number);
+    if (parts.length < 3 || !parts.slice(0, 3).every(Number.isFinite)) return null;
+    return { rgb: parts.slice(0, 3).map((channel) => channel * 255), alpha: parts.length >= 4 ? parts[3] : 1 };
+  }
   const parts = rgb[1].split(/[,\s/]+/).filter(Boolean).map(Number);
   if (parts.length < 3 || !parts.slice(0, 3).every(Number.isFinite)) return null;
   return { rgb: parts.slice(0, 3), alpha: parts.length >= 4 ? parts[3] : 1 };
@@ -98,7 +104,7 @@ export function evaluateResolvedStyles({ elements, policy, tokens, referenceImag
       return null;
     }
   }).filter((entry) => entry?.color);
-  const conditionalFor = (color) => conditionalColors.find((entry) => nearColor(color, [entry.color], rgbTolerance, alphaTolerance));
+  const conditionalFor = (color, comparisonAlphaTolerance = alphaTolerance) => conditionalColors.find((entry) => nearColor(color, [entry.color], rgbTolerance, comparisonAlphaTolerance));
   const approvedConditionalSource = (source, entry) => {
     const paths = Array.isArray(source?.tokenPaths) ? source.tokenPaths : [];
     const aliases = Array.isArray(source?.tokenAliases) ? source.tokenAliases : [];
@@ -106,20 +112,21 @@ export function evaluateResolvedStyles({ elements, policy, tokens, referenceImag
   };
   const sourceForProperty = (element, property) => element?.source?.byProperty?.[property] || { origin: 'unknown', dynamic: false, tokenAliases: [], tokenPaths: [] };
   const cssVariableForTokenPath = (tokenPath) => `--${tokenPath.replace(/^shared\./, '').replace(/\./g, '-')}`;
-  const sourceMatchesColor = (source, color, allowedPaths) => (source?.tokenPaths || []).some((tokenPath) => {
+  const sourceMatchesColor = (source, color, allowedPaths, comparisonAlphaTolerance = alphaTolerance) => (source?.tokenPaths || []).some((tokenPath) => {
     if (!allowedPaths.includes(tokenPath)) return false;
     try {
       const candidate = parseColor(resolveToken(tokens, tokenPath));
-      return candidate && nearColor(color, [candidate], rgbTolerance, alphaTolerance);
+      return candidate && nearColor(color, [candidate], rgbTolerance, comparisonAlphaTolerance);
     } catch {
       return false;
     }
   }) || (source?.tokenAliases || []).some((alias) => {
-    const tokenPath = allowedPaths.find((candidate) => cssVariableForTokenPath(candidate) === alias);
+    const tokenPath = allowedPaths.find((candidate) => cssVariableForTokenPath(candidate) === alias)
+      || (allowedPaths.includes(policy?.colorAliases?.[alias]) ? policy.colorAliases[alias] : null);
     if (!tokenPath) return false;
     try {
       const candidate = parseColor(resolveToken(tokens, tokenPath));
-      return candidate && nearColor(color, [candidate], rgbTolerance, alphaTolerance);
+      return candidate && nearColor(color, [candidate], rgbTolerance, comparisonAlphaTolerance);
     } catch {
       return false;
     }
@@ -132,7 +139,8 @@ export function evaluateResolvedStyles({ elements, policy, tokens, referenceImag
       if (!allowedPaths.includes(tokenPath)) return false;
       try { return Math.abs(Number(resolveToken(tokens, tokenPath)) - number) <= tolerance; } catch { return false; }
     }) || (source?.tokenAliases || []).some((alias) => {
-      const tokenPath = allowedPaths.find((candidate) => cssVariableForTokenPath(candidate) === alias);
+      const tokenPath = allowedPaths.find((candidate) => cssVariableForTokenPath(candidate) === alias)
+        || (allowedPaths.includes(policy?.numericAliases?.[alias]) ? policy.numericAliases[alias] : null);
       if (!tokenPath) return false;
       try { return Math.abs(Number(resolveToken(tokens, tokenPath)) - number) <= tolerance; } catch { return false; }
     });
@@ -141,6 +149,11 @@ export function evaluateResolvedStyles({ elements, policy, tokens, referenceImag
     const tokenPath = allowedPaths.find((candidate) => cssVariableForTokenPath(candidate) === alias);
     return tokenPath && normalize(resolveToken(tokens, tokenPath)) === normalize(value);
   });
+  const approvedNumbersFor = (property) => (policy?.approvedNumericValues?.[property] || []).filter(Number.isFinite);
+  const numberAllowed = (property, value, tokenValues) => nearNumber(value, tokenValues, pxTolerance)
+    || nearNumber(value, approvedNumbersFor(property), pxTolerance);
+  const sourceMatchesNumberEvidence = (source, property, value, allowedPaths) => sourceMatchesNumber(source, value, allowedPaths, pxTolerance)
+    || (['stylesheet', 'component-default'].includes(source?.origin) && source?.dynamic !== true && nearNumber(value, approvedNumbersFor(property), pxTolerance));
 
   for (const [index, element] of elements.entries()) {
     const label = `${element?.selector || `elements[${index}]`}`;
@@ -222,35 +235,37 @@ export function evaluateResolvedStyles({ elements, policy, tokens, referenceImag
     }
     const backgroundImage = normalize(computed.backgroundImage);
     if (backgroundImage && backgroundImage !== 'none') {
-      if (!/rgba?\(/.test(backgroundImage)) {
+      const gradientColors = [...backgroundImage.matchAll(/(?:rgba?\([^)]+\)|color\(srgb[^)]+\))/gi)].map((match) => match[0]);
+      if (gradientColors.length === 0) {
         add('backgroundImage', computed.backgroundImage, 'backgroundImage 格式不可解析');
       } else {
-      for (const pattern of policy?.forbiddenBackgroundImage || []) {
-        if (backgroundImage.includes(String(pattern).toLowerCase())) add('backgroundImage', computed.backgroundImage, `禁止的 background-image 模式: ${pattern}`);
-      }
-      for (const match of backgroundImage.matchAll(/rgba?\([^)]+\)/g)) {
-        const parsed = parseColor(match[0]);
-        if (!parsed || parsed.alpha === 0) continue;
-        const conditional = conditionalFor(parsed);
-        if (conditional) {
-          const roles = policy?.conditionalColorRoles || {};
-          const roleAllowed = Boolean(element?.component && element?.variant && Object.prototype.hasOwnProperty.call(roles, element.component) && (roles[element.component] || []).includes(element.variant));
-          if (!roleAllowed) add('backgroundImage', match[0], `背景图条件色 ${conditional.tokenPath} 缺少批准的组件 role/variant`);
-          else if (!approvedConditionalSource(sourceForProperty(element, 'backgroundImage'), conditional)) add('backgroundImage', match[0], `背景图条件色 ${conditional.tokenPath} 缺少该属性批准 token path/alias`);
-          continue;
+        for (const pattern of policy?.forbiddenBackgroundImage || []) {
+          if (backgroundImage.includes(String(pattern).toLowerCase())) add('backgroundImage', computed.backgroundImage, `禁止的 background-image 模式: ${pattern}`);
         }
-        if (!nearColor(parsed, colors, rgbTolerance, alphaTolerance)) add('backgroundImage', match[0], '背景图包含未批准颜色');
-        else if (!sourceMatchesColor(sourceForProperty(element, 'backgroundImage'), parsed, policy?.allowlist?.colors || [])) add('backgroundImage', match[0], '背景图颜色缺少逐属性批准 token 来源');
-      }
+        const gradientAlphaTolerance = policy?.gradientColorsIgnoreAlpha === true ? 1 : alphaTolerance;
+        for (const gradientColor of gradientColors) {
+          const parsed = parseColor(gradientColor);
+          if (!parsed || parsed.alpha === 0) continue;
+          const conditional = conditionalFor(parsed, gradientAlphaTolerance);
+          if (conditional) {
+            const roles = policy?.conditionalColorRoles || {};
+            const roleAllowed = Boolean(element?.component && element?.variant && Object.prototype.hasOwnProperty.call(roles, element.component) && (roles[element.component] || []).includes(element.variant));
+            if (!roleAllowed) add('backgroundImage', gradientColor, `背景图条件色 ${conditional.tokenPath} 缺少批准的组件 role/variant`);
+            else if (!approvedConditionalSource(sourceForProperty(element, 'backgroundImage'), conditional)) add('backgroundImage', gradientColor, `背景图条件色 ${conditional.tokenPath} 缺少该属性批准 token path/alias`);
+            continue;
+          }
+          if (!nearColor(parsed, colors, rgbTolerance, gradientAlphaTolerance)) add('backgroundImage', gradientColor, '背景图包含未批准颜色');
+          else if (!sourceMatchesColor(sourceForProperty(element, 'backgroundImage'), parsed, policy?.allowlist?.colors || [], gradientAlphaTolerance)) add('backgroundImage', gradientColor, '背景图颜色缺少逐属性批准 token 来源');
+        }
       }
     }
     const boxShadow = normalize(computed.boxShadow);
     if (boxShadow && boxShadow !== 'none' && !shadows.includes(boxShadow)) add('boxShadow', computed.boxShadow, '阴影不在批准 token allowlist');
     else if (boxShadow && boxShadow !== 'none' && !sourceMatchesShadow(sourceForProperty(element, 'boxShadow'), computed.boxShadow, policy?.allowlist?.shadows || [])) add('boxShadow', computed.boxShadow, '阴影缺少逐属性批准 token 来源');
-    if (computed.fontSize && !nearNumber(computed.fontSize, fontSizes, pxTolerance)) add('fontSize', computed.fontSize, '字号不在批准 token allowlist');
-    else if (computed.fontSize && !sourceMatchesNumber(sourceForProperty(element, 'fontSize'), computed.fontSize, policy?.allowlist?.fontSizes || [], pxTolerance)) add('fontSize', computed.fontSize, '字号缺少逐属性批准 token 来源');
-    if (computed.borderRadius && !nearNumber(computed.borderRadius, radii, pxTolerance)) add('borderRadius', computed.borderRadius, '圆角不在批准 token allowlist');
-    else if (computed.borderRadius && !sourceMatchesNumber(sourceForProperty(element, 'borderRadius'), computed.borderRadius, policy?.allowlist?.radii || [], pxTolerance)) add('borderRadius', computed.borderRadius, '圆角缺少逐属性批准 token 来源');
+    if (computed.fontSize && !numberAllowed('fontSize', computed.fontSize, fontSizes)) add('fontSize', computed.fontSize, '字号不在批准 token allowlist');
+    else if (computed.fontSize && !sourceMatchesNumberEvidence(sourceForProperty(element, 'fontSize'), 'fontSize', computed.fontSize, policy?.allowlist?.fontSizes || [])) add('fontSize', computed.fontSize, '字号缺少逐属性批准 token 来源');
+    if (computed.borderRadius && !numberAllowed('borderRadius', computed.borderRadius, radii)) add('borderRadius', computed.borderRadius, '圆角不在批准 token allowlist');
+    else if (computed.borderRadius && !sourceMatchesNumberEvidence(sourceForProperty(element, 'borderRadius'), 'borderRadius', computed.borderRadius, policy?.allowlist?.radii || [])) add('borderRadius', computed.borderRadius, '圆角缺少逐属性批准 token 来源');
   }
   return { ok: findings.length === 0, findings };
 }

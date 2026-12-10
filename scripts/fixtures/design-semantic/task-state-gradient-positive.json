@@ -1,0 +1,30 @@
+{
+  "elements": [
+    {
+      "selector": ".viewer-screen",
+      "component": "TaskViewer",
+      "variant": "empty",
+      "computed": {
+        "color": "rgb(92, 115, 89)",
+        "backgroundColor": "rgb(229, 239, 233)",
+        "borderColor": "rgba(23, 50, 32, 0.10)",
+        "backgroundImage": "radial-gradient(circle at 50% 38%, rgb(229, 239, 233) 0px 28%, rgba(0, 0, 0, 0) 28.5%)",
+        "boxShadow": "none",
+        "fontSize": "13px",
+        "borderRadius": "20px"
+      },
+      "source": {
+        "origin": "stylesheet",
+        "dynamic": false,
+        "byProperty": {
+          "color": { "origin": "stylesheet", "dynamic": false, "tokenAliases": ["--sage-deep"], "tokenPaths": ["shared.color.identity.dna.sageDeep"] },
+          "backgroundColor": { "origin": "stylesheet", "dynamic": false, "tokenAliases": ["--sage-pale"], "tokenPaths": ["shared.color.identity.dna.sagePale"] },
+          "borderColor": { "origin": "stylesheet", "dynamic": false, "tokenAliases": ["--hair"], "tokenPaths": ["shared.color.identity.dna.hair"] },
+          "backgroundImage": { "origin": "stylesheet", "dynamic": false, "tokenAliases": ["--sage-pale"], "tokenPaths": ["shared.color.identity.dna.sagePale"] },
+          "fontSize": { "origin": "stylesheet", "dynamic": false, "tokenAliases": ["--text-small"], "tokenPaths": ["shared.typography.fontSize.base"] },
+          "borderRadius": { "origin": "stylesheet", "dynamic": false, "tokenAliases": ["--radius-card"], "tokenPaths": ["shared.borderRadius.dnaCard"] }
+        }
+      }
+    }
+  ]
+}

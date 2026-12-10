@@ -4,10 +4,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as parentDna from './parent-dna-sync.mjs';
-import { buildFingerprint, designFingerprint, sourceFingerprint, stampBuildTarget } from './design-evidence.mjs';
+import { buildFingerprint, designFingerprint, sourceFingerprint, stampBuildTarget, gitState } from './design-evidence.mjs';
+import { validateParentEvidenceCheck } from './design-final-gate.mjs';
 import { createSyntheticManifest, createSyntheticTarget } from './fixtures/design-evidence-fixture.mjs';
 
 const {
@@ -69,14 +70,15 @@ async function createParentDnaFixture() {
   const designRel = 'docs/design-previews/2026-11-13-parent-dna-opendesign';
   const entries = await buildEntries();
   for (const page of Object.values(entries.pages)) {
-    for (const name of ['index.html', 'styles.css', 'app.js', 'tokens.css', 'notes.md', 'index.html.artifact.json']) {
-      copyFile(`${designRel}/parent-chosen/${page.slug}/${name}`);
-    }
+    fs.cpSync(path.join(repoRoot, designRel, 'parent-chosen', page.slug), path.join(root, designRel, 'parent-chosen', page.slug), {
+      recursive: true,
+      filter: (source) => !source.endsWith('.png'),
+    });
   }
-  for (const file of ['_shared/fonts.css', '_shared/demo-fixtures.js', '_shared/demo-state.js', '_shared/nav.js']) {
-    copyFile(`${designRel}/${file}`);
-  }
-  copyFile(`${designRel}/_shared/checks-chosen/inventory.mjs`);
+  fs.cpSync(path.join(repoRoot, designRel, '_shared'), path.join(root, designRel, '_shared'), {
+    recursive: true,
+    filter: (source) => !source.endsWith('.png'),
+  });
   fs.writeFileSync(path.join(buildDir, 'design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'parent'), commit: 'synthetic-parent', tree: 'synthetic-tree', dirty: false, sourceSha256: sourceFingerprint(root, 'parent'), designSourceSha256: designFingerprint(root, 'parent'), createdAt: buildCompletedAt, targets: {} }, null, 2)}\n`);
   fs.writeFileSync(path.join(buildDir, 'design-build-session.json'), `${JSON.stringify({ schemaVersion: 1, surface: 'parent', attestation: 'synthetic-fixture', command: 'synthetic-fixture', startedAt: buildStartedAt, completedAt: buildCompletedAt, commit: 'synthetic-parent', tree: 'synthetic-tree', dirty: false, sourceSha256: sourceFingerprint(root, 'parent'), designSha256: designFingerprint(root, 'parent'), distSha256: buildFingerprint(root, 'parent') }, null, 2)}\n`);
 
@@ -421,6 +423,29 @@ test('sync updates changed B design hashes and reopens accepted page and state r
   }
 });
 
+test('parent design hash follows every source loaded by the approved entry', async () => {
+  const fixture = await createParentDnaFixture();
+  try {
+    const synced = fixture.run('sync');
+    assert.equal(synced.status, 0, synced.stdout + synced.stderr);
+    for (const relative of [
+      'docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/21-tasks/record.css',
+      'docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/22-tasks-detail/states.css',
+      'docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/30-messages/task-messages.js',
+    ]) {
+      const file = path.join(fixture.root, relative);
+      const original = fs.readFileSync(file);
+      fs.appendFileSync(file, '\n/* synthetic loaded-source drift */\n');
+      const drifted = fixture.run('check');
+      assert.equal(drifted.status, 1, drifted.stdout + drifted.stderr);
+      assert.match(drifted.stderr, /设计源变了/);
+      fs.writeFileSync(file, original);
+    }
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test('pages.json tabBar drift changes the support fingerprint and fails check', async () => {
   const fixture = await createParentDnaFixture();
   try {
@@ -477,6 +502,57 @@ test('accept validates evidence and rejects stale page fingerprints', async () =
     const rejected = fixture.run('accept', '02-login', '--evidence', stale.manifestFile, '--evidence-root', path.join(fixture.root, 'evidence'), '--reason', 'synthetic stale acceptance');
     assert.equal(rejected.status, 1, rejected.stdout + rejected.stderr);
     assert.match(rejected.stderr, /codeSha256|不匹配/);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('build evidence stays valid through accept metadata writes and commit', async () => {
+  const fixture = await createParentDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    fs.writeFileSync(path.join(fixture.root, '.gitignore'), 'parent/dist/\nteacher/dist/\nevidence/\nevidence-manifest.json\n');
+    execFileSync('git', ['init'], { cwd: fixture.root, stdio: 'ignore' });
+    execFileSync('git', ['config', 'user.email', 'fixture@example.com'], { cwd: fixture.root });
+    execFileSync('git', ['config', 'user.name', 'fixture'], { cwd: fixture.root });
+    const baselineDate = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString();
+    execFileSync('git', ['add', '.'], { cwd: fixture.root });
+    execFileSync('git', ['commit', '-m', 'fixture baseline'], { cwd: fixture.root, stdio: 'ignore', env: { ...process.env, GIT_AUTHOR_DATE: baselineDate, GIT_COMMITTER_DATE: baselineDate } });
+    const git = gitState(fixture.root);
+    const startedAt = new Date(Date.now() - 120 * 60 * 1000).toISOString();
+    const completedAt = new Date(Date.now() - 119 * 60 * 1000).toISOString();
+    const appFile = path.join(fixture.root, 'parent/dist/dev/mp-weixin/app.js');
+    fs.utimesSync(appFile, new Date(startedAt), new Date(completedAt));
+    const manifestFile = path.join(fixture.root, 'parent/dist/dev/mp-weixin/design-build.json');
+    const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+    Object.assign(manifest, { commit: git.commit, tree: git.tree, dirty: false, createdAt: completedAt });
+    fs.writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
+    const sessionFile = path.join(fixture.root, 'parent/dist/dev/mp-weixin/design-build-session.json');
+    const session = JSON.parse(fs.readFileSync(sessionFile, 'utf8'));
+    Object.assign(session, { startedAt, completedAt, commit: git.commit, tree: git.tree, dirty: false, preCommit: git.commit, preTree: git.tree, preDirty: false });
+    fs.writeFileSync(sessionFile, `${JSON.stringify(session, null, 2)}\n`);
+
+    const evidence = await createParentEvidence(fixture, '01-home');
+    const accepted = fixture.run('accept', '01-home', '--evidence', evidence.manifestFile, '--evidence-root', path.join(fixture.root, 'evidence'), '--reason', 'stable build attestation regression');
+    assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
+    const fixtureModule = await import(pathToFileURL(path.join(fixture.root, 'scripts/parent-dna-sync.mjs')).href);
+    const checkpointFile = path.join(fixture.root, 'docs/design-evidence/gate-checkpoint.json');
+    const checkpoint = { uri: 'docs/design-evidence/gate-checkpoint.json', sha256: crypto.createHash('sha256').update(fs.readFileSync(checkpointFile)).digest('hex') };
+    const assertFinalEvidence = async () => {
+      const current = fixtureModule.pageEvidenceFingerprints('pages/index/index', { targetId: '01-home', designSha256: evidence.current.designSha256 });
+      const entries = await fixtureModule.buildEntries();
+      const errors = validateParentEvidenceCheck({
+        entries,
+        lock: fixtureModule.loadLock(),
+        targets: [evidence.target],
+        context: { now: new Date().toISOString(), repoRoot: fixture.root, checkpoint, current },
+      });
+      assert.deepEqual(errors, []);
+    };
+    await assertFinalEvidence();
+    execFileSync('git', ['add', '-A'], { cwd: fixture.root });
+    execFileSync('git', ['commit', '-m', 'accept 01-home'], { cwd: fixture.root, stdio: 'ignore' });
+    await assertFinalEvidence();
   } finally {
     fixture.cleanup();
   }
@@ -757,6 +833,36 @@ test('repo-internal symlink cannot escape the repository for evidence manifests'
     fixture.cleanup();
     fs.rmSync(outside, { force: true });
     fs.rmSync(outsideSource, { force: true });
+  }
+});
+
+test('DNA lock reads and writes reject a repo-external directory junction', async (t) => {
+  const fixture = await createParentDnaFixture();
+  const outside = path.join(path.dirname(fixture.root), `${path.basename(fixture.root)}-design-outside`);
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    const designRoot = path.join(fixture.root, 'docs/design-previews/2026-11-13-parent-dna-opendesign');
+    fs.renameSync(designRoot, outside);
+    try {
+      fs.symlinkSync(outside, designRoot, process.platform === 'win32' ? 'junction' : 'dir');
+    } catch (error) {
+      if (['EPERM', 'EACCES'].includes(error.code)) {
+        t.skip('directory junction creation is not permitted on this host');
+        return;
+      }
+      throw error;
+    }
+    const readEscape = fixture.run('check');
+    assert.equal(readEscape.status, 1, readEscape.stdout + readEscape.stderr);
+    assert.match(readEscape.stderr, /symlink|逃逸|repo/);
+    fs.rmSync(path.join(outside, 'parent-dna.lock.json'), { force: true });
+    const writeEscape = fixture.run('sync');
+    assert.equal(writeEscape.status, 1, writeEscape.stdout + writeEscape.stderr);
+    assert.match(writeEscape.stderr, /symlink|逃逸|repo/);
+    assert.equal(fs.existsSync(path.join(outside, 'parent-dna.lock.json')), false);
+  } finally {
+    fixture.cleanup();
+    fs.rmSync(outside, { recursive: true, force: true });
   }
 });
 

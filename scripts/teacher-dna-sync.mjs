@@ -61,15 +61,30 @@ function resolveRepoSource(source) {
   return real;
 }
 
-function resolveRepoManifest(file) {
+function resolveRepoManifest(file, label = 'evidence manifest') {
   const full = path.resolve(repoRoot, file);
   const relative = path.relative(repoRoot, full);
-  if (relative.startsWith('..') || path.isAbsolute(relative)) fail(`evidence manifest 不得位于 repo 外: ${file}`);
-  if (fs.existsSync(full)) {
-    const real = fs.realpathSync(full);
-    const realRelative = path.relative(fs.realpathSync(repoRoot), real);
-    if (realRelative.startsWith('..') || path.isAbsolute(realRelative)) fail(`evidence manifest symlink 逃逸 repo: ${file}`);
+  if (relative.startsWith('..') || path.isAbsolute(relative)) fail(`${label} 不得位于 repo 外: ${file}`);
+  let cursor = full;
+  while (true) {
+    try {
+      fs.lstatSync(cursor);
+      break;
+    } catch (error) {
+      if (error.code !== 'ENOENT') fail(`${label} 路径不可读: ${file}`);
+      const parent = path.dirname(cursor);
+      if (parent === cursor) fail(`${label} 路径不存在: ${file}`);
+      cursor = parent;
+    }
   }
+  let realAncestor;
+  try {
+    realAncestor = fs.realpathSync(cursor);
+  } catch (error) {
+    fail(`${label} symlink 不可解析: ${file}`);
+  }
+  const realRelative = path.relative(fs.realpathSync(repoRoot), realAncestor);
+  if (realRelative.startsWith('..') || path.isAbsolute(realRelative)) fail(`${label} symlink 逃逸 repo: ${file}`);
   return full;
 }
 
@@ -82,7 +97,7 @@ function readJson(file) {
 }
 
 function writeJson(file, value) {
-  fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
+  fs.writeFileSync(resolveRepoManifest(rel(file), 'DNA lock'), `${JSON.stringify(value, null, 2)}\n`);
 }
 
 function sortObject(value) {
@@ -265,7 +280,7 @@ export async function buildEntries() {
 
 export function loadLock() {
   if (!fs.existsSync(lockFile)) return null;
-  return readJson(lockFile);
+  return readJson(resolveRepoManifest(rel(lockFile), 'DNA lock'));
 }
 
 function commandSync(entries) {

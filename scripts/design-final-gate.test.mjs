@@ -6,6 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { validateParentFinal, validateTeacherFinal, validateParentEvidenceCheck, validateTeacherEvidenceCheck, validateGuardManifest, validateGuardContract } from './design-final-gate.mjs';
+import { validateTargetEvidence } from './design-evidence.mjs';
 
 const NOW = new Date().toISOString();
 const at = (minutes) => new Date(Date.parse(NOW) + minutes * 60 * 1000).toISOString();
@@ -61,6 +62,7 @@ function routeFor(slug) {
 }
 
 function makeTarget({ type, id, surface = 'parent', tier = 'v1', route, source, query = null, states = ['default'] }) {
+  const guard = tier === 'guard';
   const semanticElements = [{ selector: `.synthetic-${id}`, component: 'DnaButton', variant: 'secondary', computed: { color: 'rgb(23, 50, 32)', backgroundColor: 'rgb(255, 255, 255)', backgroundImage: 'none', boxShadow: 'none', fontSize: '13px', borderRadius: '8px' }, source: { origin: 'stylesheet', dynamic: false, byProperty: { color: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-pine'], tokenPaths: ['shared.color.identity.dna.pine'] }, backgroundColor: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--color-identity-dna-card'], tokenPaths: ['shared.color.identity.dna.card'] }, fontSize: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--typography-font-size-base'], tokenPaths: ['shared.typography.fontSize.base'] }, borderRadius: { origin: 'stylesheet', dynamic: false, tokenAliases: ['--border-radius-lg'], tokenPaths: ['shared.borderRadius.lg'] } } } }];
   const shotHash = (state) => crypto.createHash('sha256').update(`${id}:${state}`).digest('hex');
   const referenceFor = (state) => ({ designRef: tier === 'guard' ? 'synthetic/guard-policy' : surface === 'parent' ? `docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/${id.split(':')[0]}` : `docs/design-previews/2026-11-19-teacher-dna-validation/teacher/${id}`, designSha256: HASH, screenshotSha256: shotHash(state), uri: `synthetic-${id}-reference-${state}.png`, sha256: crypto.createHash('sha256').update(`reference:${id}:${state}`).digest('hex'), width: 390, height: 844 });
@@ -95,8 +97,8 @@ function makeTarget({ type, id, surface = 'parent', tier = 'v1', route, source, 
       mcpVision: { uri: `vision-${state}.json`, sha256: crypto.createHash('sha256').update(`vision:${id}:${state}`).digest('hex'), model: 'synthetic', verdict: 'PASS', generatedAt: at(-20), screenshotSha256: shotHash(state) },
       semanticGate: { policySha256: HASH, verdict: 'PASS', measuredAt: at(-10), uri: `semantic-${state}.json`, sha256: crypto.createHash('sha256').update(`semantic:${id}:${state}`).digest('hex'), elements: semanticElements, referenceImage: referenceFor(state) },
     })) } : {}),
-    ...(surface === 'teacher' && tier === 'baseline' ? {} : { semanticGate: { policySha256: HASH, verdict: 'PASS', measuredAt: at(-10), uri: 'semantic.json', sha256: HASH, elements: semanticElements, referenceImage } }),
-    interactions: [{ action: 'synthetic-click', ok: true, evidenceUri: 'interaction.json', sha256: HASH, targetId: id, route, buildSha256: HASH, screenshotSha256: shotHash(states[0]), timestamp: at(-5) }],
+    ...(surface === 'teacher' && tier === 'baseline' || guard ? {} : { semanticGate: { policySha256: HASH, verdict: 'PASS', measuredAt: at(-10), uri: 'semantic.json', sha256: HASH, elements: semanticElements, referenceImage } }),
+    interactions: [{ action: guard ? 'redirect' : 'synthetic-click', ok: true, evidenceUri: 'interaction.json', sha256: HASH, targetId: id, route, buildSha256: HASH, screenshotSha256: shotHash(states[0]), timestamp: at(-5) }],
     generatedAt: at(-5),
   };
 }
@@ -230,19 +232,54 @@ test('guard contract binds the complete guard identity payload', () => {
   assert.ok(validateGuardContract(escaped, repoRoot).some((error) => /design|逃逸|不可读/.test(error)));
 });
 
+test('guard evidence requires redirect behavior and visual review without semantic reference evidence', () => {
+  const target = makeTarget({ type: 'hidden-guard', id: '14-growth-report:hidden-guard', tier: 'guard', route: 'pages/growth/report', source: 'parent/src/App.vue' });
+  delete target.semanticGate;
+  target.interactions[0].action = 'redirect';
+  const expected = { targetType: target.targetType, targetId: target.targetId, surface: 'parent', tier: 'guard', route: target.route, source: target.source, query: null, designRef: target.designRef, designSha256: HASH };
+  assert.deepEqual(validateTargetEvidence(target, { expected, current: CURRENT, now: NOW }), []);
+  const mutations = [
+    (value) => { value.screenshots = []; },
+    (value) => { delete value.reviewer; },
+    (value) => { delete value.mcpVision; },
+    (value) => { value.interactions = []; },
+    (value) => { value.interactions[0].action = 'synthetic-click'; },
+    (value) => { value.route = ''; },
+    (value) => { value.source = ''; },
+  ];
+  for (const mutate of mutations) {
+    const changed = structuredClone(target);
+    mutate(changed);
+    assert.ok(validateTargetEvidence(changed, { expected, current: CURRENT, now: NOW }).length > 0);
+  }
+  const signup = makeTarget({ type: 'signup-guard', id: '07-notice-detail:signup-guard', tier: 'guard', route: 'pages/notice/detail', source: 'parent/src/App.vue', query: 'variant=signup' });
+  delete signup.semanticGate;
+  signup.interactions[0].action = 'redirect';
+  const signupExpected = { ...expected, targetType: signup.targetType, targetId: signup.targetId, route: signup.route, query: 'variant=signup' };
+  assert.deepEqual(validateTargetEvidence(signup, { expected: signupExpected, current: CURRENT, now: NOW }), []);
+  signup.query = null;
+  assert.ok(validateTargetEvidence(signup, { expected: signupExpected, current: CURRENT, now: NOW }).some((error) => /query/.test(error)));
+});
+
 test('guard evidence requires a valid header, unique targets and content hash', () => {
   const checkpoint = { uri: 'docs/design-evidence/gate-checkpoint.json', sha256: HASH };
-  const payload = { schemaVersion: 1, generatedAt: NOW, checkpoint, targets: [{ targetType: 'hidden-guard', targetId: '14-growth-report:hidden-guard' }] };
+  const target = makeTarget({ type: 'hidden-guard', id: '14-growth-report:hidden-guard', tier: 'guard', route: 'pages/growth/report', source: 'parent/src/App.vue' });
+  const payload = { schemaVersion: 1, generatedAt: NOW, checkpoint, targets: [target] };
   const manifest = { ...payload, manifestSha256: crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex') };
   assert.deepEqual(validateGuardManifest(manifest, checkpoint, { now: NOW }), []);
   const { manifestSha256, ...withoutHash } = manifest;
   assert.ok(validateGuardManifest(withoutHash, checkpoint, { now: NOW }).some((error) => /manifestSha256/.test(error)));
-  const guardedPayload = { ...payload, targets: [{ ...payload.targets[0], surface: 'parent', tier: 'guard', route: 'pages/growth/report', source: 'parent/src/App.vue', query: null, designRef: 'guard-policy.json', designSha256: HASH }] };
+  const guardedPayload = { ...payload, targets: [{ ...target, surface: 'parent', tier: 'guard', route: 'pages/growth/report', source: 'parent/src/App.vue', query: null, designRef: 'guard-policy.json', designSha256: HASH }] };
   const guarded = { ...guardedPayload, manifestSha256: crypto.createHash('sha256').update(JSON.stringify(guardedPayload)).digest('hex') };
   const contract = { designRef: 'guard-policy.json', designSha256: HASH, guards: [{ ...guarded.targets[0] }] };
   assert.deepEqual(validateGuardManifest(guarded, checkpoint, { now: NOW, guardContract: contract }), []);
   guarded.targets[0].designSha256 = 'b'.repeat(64);
   assert.ok(validateGuardManifest(guarded, checkpoint, { now: NOW, guardContract: contract }).some((error) => /design/.test(error)));
+  const missingReviewer = structuredClone(guarded);
+  delete missingReviewer.targets[0].reviewer;
+  const { manifestSha256: missingReviewerHash, ...missingReviewerPayload } = missingReviewer;
+  missingReviewer.manifestSha256 = crypto.createHash('sha256').update(JSON.stringify(missingReviewerPayload)).digest('hex');
+  assert.ok(validateGuardManifest(missingReviewer, checkpoint, { now: NOW, guardContract: contract }).some((error) => /reviewer/.test(error)));
   const incompleteContract = { ...contract, guards: [...contract.guards, { ...contract.guards[0], targetId: 'other:hidden-guard' }] };
   assert.ok(validateGuardManifest(guarded, checkpoint, { now: NOW, guardContract: incompleteContract }).some((error) => /完整覆盖/.test(error)));
   const lateTarget = structuredClone(guarded);

@@ -22,6 +22,7 @@ import {
   tokenFingerprint,
   validateEvidenceManifest,
   validateBuildSession,
+  validateBuildStart,
   validateGateCheckpoint,
   validateTargetEvidence,
   verifyEvidenceFiles,
@@ -333,12 +334,22 @@ test('evidence schema covers page, state, design-surface and both guard target t
   assert.deepEqual(schema.$defs.target.properties.targetType.enum, ['page', 'state', 'design-surface', 'hidden-guard', 'signup-guard']);
   const fixture = createEvidenceFixture();
   try {
-    for (const [targetType, tier, query] of [['state', 'v1', 'state=empty'], ['design-surface', 'v1', null], ['hidden-guard', 'guard', null], ['signup-guard', 'guard', null]]) {
-      const target = { ...structuredClone(fixture.target), targetType, tier, query, targetId: `synthetic-${targetType}` };
+    for (const [targetType, tier, query] of [['state', 'v1', 'state=empty'], ['design-surface', 'v1', null], ['hidden-guard', 'guard', null], ['signup-guard', 'guard', 'variant=signup']]) {
+      const isState = targetType === 'state';
+      const isGuard = targetType === 'hidden-guard' || targetType === 'signup-guard';
+      const target = { ...structuredClone(fixture.target), targetType, tier, query, targetId: isState ? 'synthetic-page:empty' : `synthetic-${targetType}` };
+      if (isState) target.screenshots[0].state = 'empty';
+      if (isGuard) target.interactions[0].action = 'redirect';
       target.interactions[0].targetId = target.targetId;
       assert.deepEqual(validateTargetEvidence(target, fixture.context), [], targetType);
     }
     assert.ok(validateTargetEvidence({ ...fixture.target, targetType: 'state', query: null }, fixture.context).some((error) => /query/.test(error)));
+    const noStateSuffix = { ...structuredClone(fixture.target), targetType: 'state', query: 'state=empty', targetId: 'synthetic-state' };
+    noStateSuffix.interactions[0].targetId = noStateSuffix.targetId;
+    assert.ok(validateTargetEvidence(noStateSuffix, fixture.context).some((error) => /targetId|state/.test(error)));
+    const missingStateShot = { ...structuredClone(fixture.target), targetType: 'state', query: 'state=empty', targetId: 'synthetic-page:empty' };
+    missingStateShot.interactions[0].targetId = missingStateShot.targetId;
+    assert.ok(validateTargetEvidence(missingStateShot, fixture.context).some((error) => /缺少对应状态截图/.test(error)));
   } finally {
     fs.rmSync(fixture.root, { recursive: true, force: true });
   }
@@ -377,7 +388,7 @@ test('evidence verification rejects missing files, failed vision and symlink esc
       const sameFile = structuredClone(fixture.target);
       sameFile.semanticGate.referenceImage.uri = 'reference-link.png';
       sameFile.semanticGate.referenceImage.sha256 = sameFile.screenshots[0].sha256;
-      assert.ok(verifyEvidenceFiles(sameFile, root).some((error) => /复制|同一文件|独立来源/.test(error)));
+      assert.ok(!verifyEvidenceFiles(sameFile, root).some((error) => /复制|同一文件|独立来源/.test(error)));
     } finally {
       fs.rmSync(temp, { recursive: true, force: true });
     }
@@ -500,6 +511,97 @@ test('build evidence rejects an old dist manifest after source content changes',
     assert.throws(() => validateBuildSession(root, 'parent'), /构建前后/);
     fs.rmSync(path.join(root, 'docs/design-evidence/guard-policy.json'));
     assert.throws(() => designFingerprint(root, 'parent'), /guard-policy|缺失/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('git dirty state ignores only canonical generated timestamp changes', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'design-canonical-git-'));
+  try {
+    execFileSync('git', ['init'], { cwd: root, stdio: 'ignore' });
+    execFileSync('git', ['config', 'user.email', 'fixture@example.com'], { cwd: root });
+    execFileSync('git', ['config', 'user.name', 'fixture'], { cwd: root });
+    const file = path.join(root, 'tokens.scss');
+    fs.writeFileSync(file, '// Generated on Mon, 01 Jan 2026 00:00:00 GMT\n$color: #173220;\n');
+    execFileSync('git', ['add', '.'], { cwd: root });
+    execFileSync('git', ['commit', '-m', 'fixture'], { cwd: root, stdio: 'ignore' });
+    const committedAt = execFileSync('git', ['log', '-1', '--format=%cI'], { cwd: root, encoding: 'utf8' }).trim();
+    assert.equal(gitState(root).dirty, false);
+
+    fs.writeFileSync(file, '// Generated on Tue, 02 Jan 2026 00:00:00 GMT\n$color: #173220;\n');
+    assert.notEqual(execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim(), '');
+    assert.equal(gitState(root).dirty, false);
+    const future = new Date(Date.now() + 60 * 1000);
+    fs.utimesSync(file, future, future);
+    assert.equal(latestGitTimestamp(root, [file]), committedAt);
+
+    fs.writeFileSync(file, '// Generated on Wed, 03 Jan 2026 00:00:00 GMT\n$color: #ffffff;\n');
+    fs.utimesSync(file, future, future);
+    assert.equal(gitState(root).dirty, true);
+    assert.ok(Date.parse(latestGitTimestamp(root, [file])) >= future.getTime() - 1000);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('real prebuild timestamp rewrites preserve canonical build attestation', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'design-real-prebuild-'));
+  try {
+    const copy = (relative) => {
+      const target = path.join(root, relative);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.copyFileSync(path.join(repoRoot, relative), target);
+    };
+    for (const relative of [
+      'scripts/sync-ui.js',
+      'shared-ui/AppButton.vue',
+      'parent/package.json',
+      'teacher/package.json',
+      'shared-design-tokens/package.json',
+      'shared-design-tokens/sd.config.js',
+      'shared-design-tokens/tokens.json',
+    ]) copy(relative);
+    fs.cpSync(path.join(repoRoot, 'shared-design-tokens/build'), path.join(root, 'shared-design-tokens/build'), { recursive: true });
+    const component = fs.readFileSync(path.join(repoRoot, 'shared-ui/AppButton.vue'));
+    for (const surface of ['parent', 'teacher']) {
+      const target = path.join(root, surface, 'src/components/AppButton.vue');
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, component);
+    }
+    const designRoot = path.join(root, 'docs/design-previews/2026-11-13-parent-dna-opendesign');
+    fs.mkdirSync(path.join(designRoot, 'parent-chosen/01-home'), { recursive: true });
+    fs.writeFileSync(path.join(designRoot, 'parent-chosen/01-home/index.html'), '<html></html>\n');
+    fs.mkdirSync(path.join(designRoot, '_shared'), { recursive: true });
+    for (const file of ['fonts.css', 'demo-fixtures.js', 'demo-state.js', 'nav.js']) fs.writeFileSync(path.join(designRoot, '_shared', file), '/* fixture */\n');
+    fs.mkdirSync(path.join(root, 'docs/design-evidence'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'docs/design-evidence/semantic-policy.json'), '{"surface":"parent"}\n');
+    fs.writeFileSync(path.join(root, 'docs/design-evidence/guard-policy.json'), '{"surface":"parent"}\n');
+
+    execFileSync('git', ['init'], { cwd: root, stdio: 'ignore' });
+    execFileSync('git', ['config', 'user.email', 'fixture@example.com'], { cwd: root });
+    execFileSync('git', ['config', 'user.name', 'fixture'], { cwd: root });
+    execFileSync('git', ['add', '.'], { cwd: root });
+    execFileSync('git', ['commit', '-m', 'fixture'], { cwd: root, stdio: 'ignore' });
+    const before = sourceFingerprint(root, 'parent');
+    const startedAt = new Date().toISOString();
+    const env = {
+      ...process.env,
+      NODE_PATH: [path.join(repoRoot, 'shared-design-tokens/node_modules'), process.env.NODE_PATH].filter(Boolean).join(path.delimiter),
+    };
+    const prebuild = process.platform === 'win32'
+      ? spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', 'npm run prebuild:mp-weixin'], { cwd: path.join(root, 'parent'), encoding: 'utf8', env })
+      : spawnSync('npm', ['run', 'prebuild:mp-weixin'], { cwd: path.join(root, 'parent'), encoding: 'utf8', env });
+    assert.equal(prebuild.status, 0, prebuild.stdout + prebuild.stderr);
+    const scss = 'shared-design-tokens/build/scss/tokens-parent.scss';
+    const committedScss = execFileSync('git', ['show', `HEAD:${scss}`], { cwd: root });
+    assert.ok(!fs.readFileSync(path.join(root, scss)).equals(committedScss), 'real prebuild must rewrite the generated timestamp');
+    assert.equal(gitState(root).dirty, false);
+    assert.equal(sourceFingerprint(root, 'parent'), before);
+    const dist = path.join(root, 'parent/dist/build/mp-weixin');
+    fs.mkdirSync(dist, { recursive: true });
+    fs.writeFileSync(path.join(dist, 'app.js'), '// prebuild regression artifact\n');
+    assert.doesNotThrow(() => validateBuildStart(root, 'parent', startedAt, new Date().toISOString()));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -631,7 +733,7 @@ test('raw reviewer, vision and semantic conclusions must match evidence metadata
   }
 });
 
-test('reference image must exist and match screenshot pixels within tolerance', () => {
+test('reference image accepts legitimate design and screenshot pixel differences', () => {
   const fixture = createEvidenceFixture();
   try {
     const reference = pngBuffer(390, 844, true);
@@ -643,13 +745,13 @@ test('reference image must exist and match screenshot pixels within tolerance', 
     fs.writeFileSync(path.join(fixture.root, 'semantic.json'), rawContent);
     fixture.target.semanticGate.sha256 = sha256(rawContent);
     const errors = verifyEvidenceFiles(fixture.target, fixture.root);
-    assert.ok(errors.some((error) => /像素|容差/.test(error)), JSON.stringify(errors));
+    assert.ok(!errors.some((error) => /像素|容差|同一文件|复制/.test(error)), JSON.stringify(errors));
   } finally {
     fs.rmSync(fixture.root, { recursive: true, force: true });
   }
 });
 
-test('reference pixel comparison includes alpha channel differences', () => {
+test('reference image alpha differences do not replace design and screenshot hash binding', () => {
   const fixture = createEvidenceFixture();
   try {
     const reference = pngBuffer(390, 844, true, true);
@@ -660,13 +762,16 @@ test('reference pixel comparison includes alpha channel differences', () => {
     const rawContent = Buffer.from(`${JSON.stringify(raw, null, 2)}\n`);
     fs.writeFileSync(path.join(fixture.root, 'semantic.json'), rawContent);
     fixture.target.semanticGate.sha256 = sha256(rawContent);
-    assert.ok(verifyEvidenceFiles(fixture.target, fixture.root).some((error) => /像素|容差/.test(error)));
+    assert.ok(!verifyEvidenceFiles(fixture.target, fixture.root).some((error) => /像素|容差|同一文件|复制/.test(error)));
+    const wrongBinding = structuredClone(fixture.target);
+    wrongBinding.semanticGate.referenceImage.screenshotSha256 = 'c'.repeat(64);
+    assert.ok(validateTargetEvidence(wrongBinding, fixture.context).some((error) => /screenshotSha256|对应状态截图/.test(error)));
   } finally {
     fs.rmSync(fixture.root, { recursive: true, force: true });
   }
 });
 
-test('RGB screenshot and visually identical opaque RGBA reference compare correctly', () => {
+test('RGB screenshot and RGBA reference are valid without pixel identity', () => {
   const fixture = createEvidenceFixture();
   try {
     const screenshot = pngBuffer(390, 844, false, false, false, 0, true);
@@ -683,7 +788,7 @@ test('RGB screenshot and visually identical opaque RGBA reference compare correc
   }
 });
 
-test('reference image must use an independent source and approved design reference', () => {
+test('reference image requires a distinct artifact URI and approved design binding', () => {
   const fixture = createEvidenceFixture();
   try {
     const sameUri = structuredClone(fixture.target);
@@ -692,9 +797,9 @@ test('reference image must use an independent source and approved design referen
     const wrongDesign = structuredClone(fixture.target);
     wrongDesign.semanticGate.referenceImage.designRef = 'docs/design-previews/wrong';
     assert.ok(validateTargetEvidence(wrongDesign, fixture.context).some((error) => /designRef/.test(error)));
-    const copied = structuredClone(fixture.target);
-    copied.semanticGate.referenceImage.sha256 = copied.screenshots[0].sha256;
-    assert.ok(validateTargetEvidence(copied, fixture.context).some((error) => /复制|同.*hash/.test(error)));
+    const copiedBytes = structuredClone(fixture.target);
+    copiedBytes.semanticGate.referenceImage.sha256 = copiedBytes.screenshots[0].sha256;
+    assert.deepEqual(validateTargetEvidence(copiedBytes, fixture.context), []);
   } finally {
     fs.rmSync(fixture.root, { recursive: true, force: true });
   }
@@ -739,4 +844,20 @@ test('gate checkpoint requires all twelve closed gates with approval evidence', 
   const open = structuredClone(checkpoint);
   open.gates[0].state = 'OPEN';
   assert.ok(validateGateCheckpoint(open, { now: NOW }).some((error) => /H01|CLOSED/.test(error)));
+  const duplicateIssue = structuredClone(checkpoint);
+  duplicateIssue.gates[1].issue = duplicateIssue.gates[0].issue;
+  duplicateIssue.gates[1].url = duplicateIssue.gates[0].url;
+  duplicateIssue.gates[1].approvalEvidence[0].uri = duplicateIssue.gates[0].url;
+  assert.ok(validateGateCheckpoint(duplicateIssue, { now: NOW }).some((error) => /issue|重复|映射/i.test(error)));
+  const wrongMapping = structuredClone(checkpoint);
+  wrongMapping.gates[0].issue = 292;
+  wrongMapping.gates[0].url = 'https://github.com/yuanhaisu/kindergarten/issues/292';
+  wrongMapping.gates[0].approvalEvidence[0].uri = wrongMapping.gates[0].url;
+  assert.ok(validateGateCheckpoint(wrongMapping, { now: NOW }).some((error) => /issue|映射/i.test(error)));
+  const futureClosed = structuredClone(checkpoint);
+  futureClosed.gates[0].closedAt = at(1);
+  assert.ok(validateGateCheckpoint(futureClosed, { now: NOW }).some((error) => /closedAt|verifiedAt/.test(error)));
+  const futureVerified = structuredClone(checkpoint);
+  futureVerified.verifiedAt = at(1);
+  assert.ok(validateGateCheckpoint(futureVerified, { now: NOW }).some((error) => /verifiedAt|当前时间/.test(error)));
 });

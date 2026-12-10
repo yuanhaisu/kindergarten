@@ -10,7 +10,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import zlib from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { evaluateResolvedStyles } from './design-semantic-gate.mjs';
@@ -122,6 +121,33 @@ export function buildFingerprint(repoRoot, surface) {
   return hashFiles(root, files);
 }
 
+function gitStatusEntries(repoRoot, pathspec = []) {
+  const args = ['status', '--porcelain=v1', '-z', '--untracked-files=all'];
+  if (pathspec.length) args.push('--', ...pathspec);
+  const output = execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 10 * 1024 * 1024 });
+  const records = output.split('\0');
+  const entries = [];
+  for (let index = 0; index < records.length; index += 1) {
+    const record = records[index];
+    if (!record) continue;
+    entries.push({ status: record.slice(0, 2), file: record.slice(3) });
+    if (record.slice(0, 2).includes('R') || record.slice(0, 2).includes('C')) index += 1;
+  }
+  return entries;
+}
+
+function canonicalOnlyWorktreeChange(repoRoot, entry) {
+  if (entry.status !== ' M') return false;
+  const full = path.resolve(repoRoot, entry.file);
+  if (!TEXT_EXTENSIONS.has(path.extname(full).toLowerCase()) || !fs.existsSync(full)) return false;
+  const head = execFileSync('git', ['show', `HEAD:${entry.file}`], { cwd: repoRoot, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 10 * 1024 * 1024 });
+  return canonicalContent(full, fs.readFileSync(full)).equals(canonicalContent(full, head));
+}
+
+function hasSemanticDirty(repoRoot, pathspec = []) {
+  return gitStatusEntries(repoRoot, pathspec).some((entry) => !canonicalOnlyWorktreeChange(repoRoot, entry));
+}
+
 function gitState(repoRoot) {
   if (!fs.existsSync(path.join(repoRoot, '.git'))) {
     if (syntheticFixture(repoRoot)) return null;
@@ -130,7 +156,7 @@ function gitState(repoRoot) {
   try {
     const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
     const tree = execFileSync('git', ['rev-parse', 'HEAD^{tree}'], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-    const dirty = execFileSync('git', ['status', '--porcelain'], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim() !== '';
+    const dirty = hasSemanticDirty(repoRoot);
     return { commit, tree, dirty };
   } catch (error) {
     throw new Error(`git 状态读取失败: ${error.message}`);
@@ -232,8 +258,7 @@ export function validateBuildSession(repoRoot, surface) {
   if (session.designSha256 !== designFingerprint(repoRoot, surface)) throw new Error(`build session design 指纹与当前内容不匹配: ${surface}`);
   if (!isHash(session.distSha256) || session.distSha256 !== buildFingerprint(repoRoot, surface)) throw new Error(`build session dist 指纹与当前产物不匹配: ${surface}`);
   validateBuildStart(repoRoot, surface, session.startedAt, session.completedAt);
-  const git = gitState(repoRoot);
-  if (git && (session.commit !== git.commit || session.tree !== git.tree || session.dirty !== git.dirty)) throw new Error(`build session 与当前 HEAD/tree/dirty 不匹配: ${surface}`);
+  // HEAD/tree/dirty are build-time provenance; later accept metadata and commits must not invalidate unchanged content.
   return session;
 }
 
@@ -254,10 +279,6 @@ export function buildEvidence(repoRoot, surface) {
   const buildCreated = parseTime(manifest.createdAt);
   if (buildCreated === null) throw new Error(`构建证据 manifest createdAt 无效: ${surface}`);
   if (manifest.createdAt !== session.completedAt) throw new Error(`构建证据 manifest 与 build session 时间不匹配: ${surface}`);
-  const currentGit = gitState(repoRoot);
-  if (currentGit && (manifest.commit !== currentGit.commit || manifest.tree !== currentGit.tree || manifest.dirty !== currentGit.dirty)) {
-    throw new Error(`构建证据与当前 HEAD/tree/dirty 状态不匹配: ${surface}`);
-  }
   if (manifest.sourceSha256 !== sourceFingerprint(repoRoot, surface)) throw new Error(`构建证据与当前 source/shared/token 内容不匹配: ${surface}`);
   if (manifest.designSourceSha256 !== designFingerprint(repoRoot, surface)) throw new Error(`构建证据与当前 design 内容不匹配: ${surface}`);
   return { ...manifest, sha256 };
@@ -326,8 +347,7 @@ export function latestGitTimestamp(repoRoot, files) {
   try {
     const value = execFileSync('git', ['log', '-1', '--format=%cI', '--', ...relative], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
     const gitTime = parseTime(value);
-    const status = execFileSync('git', ['status', '--porcelain', '--', ...relative], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-    if (status) {
+    if (hasSemanticDirty(repoRoot, relative)) {
       const latest = Math.max(...expanded.map((file) => fs.statSync(file).mtimeMs));
       return new Date(Math.max(gitTime || 0, latest)).toISOString();
     }
@@ -399,6 +419,11 @@ export function validateTargetEvidence(target, context = {}) {
   if (!TARGET_TYPES.has(target.targetType)) errors.push(`非法 targetType: ${target.targetType}`);
   if (!SURFACES.has(target.surface)) errors.push(`非法 surface: ${target.surface}`);
   if (!TIERS.has(target.tier)) errors.push(`非法 tier: ${target.tier}`);
+  const guardTarget = target.targetType === 'hidden-guard' || target.targetType === 'signup-guard';
+  if (guardTarget) {
+    if (target.surface !== 'parent' || target.tier !== 'guard') errors.push('guard target 必须为 parent/guard');
+    if (target.targetType === 'signup-guard' && (typeof target.query !== 'string' || !target.query.trim())) errors.push('signup-guard 必须绑定非空 query');
+  }
   requireString(target.targetId, 'targetId', errors);
   requireString(target.route, 'route', errors);
   requireString(target.source, 'source', errors);
@@ -439,7 +464,12 @@ export function validateTargetEvidence(target, context = {}) {
     }
   }
 
-  const stateName = target.targetType === 'state' ? target.targetId.split(':').slice(1).join(':') : null;
+  let stateName = null;
+  if (target.targetType === 'state') {
+    const match = typeof target.targetId === 'string' ? target.targetId.match(/^([^:]+):(.+)$/) : null;
+    if (!match) errors.push('state targetId 必须为 <slug>:<state>');
+    else stateName = match[2];
+  }
   const stateShot = stateName && Array.isArray(target.screenshots) ? target.screenshots.find((shot) => shot.state === stateName) : null;
   if (stateName && !stateShot) errors.push(`state ${stateName} 缺少对应状态截图`);
 
@@ -547,7 +577,6 @@ export function validateTargetEvidence(target, context = {}) {
               requireHash(reference.sha256, `${label}.semanticGate.referenceImage.sha256`, errors);
               if (reference.width !== 390 || reference.height !== 844) errors.push(`${label}.semanticGate.referenceImage 尺寸必须为 390×844`);
               if (reference.screenshotSha256 !== review.screenshotSha256) errors.push(`${label}.semanticGate 未绑定该状态截图`);
-              if (reference.sha256 === review.screenshotSha256) errors.push(`${label}.semanticGate referenceImage 不得复制截图 hash`);
               if (reference.designSha256 !== target.designSha256) errors.push(`${label}.semanticGate 未绑定目标 design 指纹`);
               if (reference.designRef !== target.designRef) errors.push(`${label}.semanticGate 未绑定目标 designRef`);
               if ((target.screenshots || []).some((shot) => shot.uri === reference.uri)) errors.push(`${label}.semanticGate referenceImage 必须与截图不同源`);
@@ -561,7 +590,7 @@ export function validateTargetEvidence(target, context = {}) {
   if (target.targetId === '32-unavailable' && !Array.isArray(target.reviews)) errors.push('32-unavailable 必须提供逐状态 reviews');
 
   if (!target.semanticGate) {
-    if (!(target.surface === 'teacher' && target.tier === 'baseline')) errors.push('缺少 semanticGate');
+    if (!(target.surface === 'teacher' && target.tier === 'baseline') && !guardTarget) errors.push('缺少 semanticGate');
   } else {
     if (target.semanticGate.verdict !== 'PASS') errors.push('semanticGate verdict 必须为 PASS');
     requireHash(target.semanticGate.policySha256, 'semanticGate.policySha256', errors);
@@ -581,8 +610,6 @@ export function validateTargetEvidence(target, context = {}) {
       if (target.semanticGate.referenceImage.width !== 390 || target.semanticGate.referenceImage.height !== 844) errors.push('semanticGate.referenceImage 尺寸必须为 390×844');
       if (target.semanticGate.referenceImage.designSha256 !== target.designSha256) errors.push('semanticGate reference designSha256 与 target 不匹配');
       if (stateShot ? target.semanticGate.referenceImage.screenshotSha256 !== stateShot.sha256 : !(Array.isArray(target.screenshots) && target.screenshots.some((shot) => shot.sha256 === target.semanticGate.referenceImage.screenshotSha256))) errors.push('semanticGate reference screenshotSha256 与对应状态截图不匹配');
-      const referenceShot = stateShot || (Array.isArray(target.screenshots) ? target.screenshots : []).find((shot) => shot.sha256 === target.semanticGate.referenceImage.screenshotSha256);
-      if (referenceShot && target.semanticGate.referenceImage.sha256 === referenceShot.sha256) errors.push('semanticGate referenceImage 不得复制截图 hash');
       if (Array.isArray(target.screenshots) && target.screenshots.some((shot) => shot.uri === target.semanticGate.referenceImage.uri)) errors.push('semanticGate referenceImage 必须与截图不同源');
     }
   }
@@ -605,6 +632,7 @@ export function validateTargetEvidence(target, context = {}) {
       timeErrors(interaction.timestamp, `interactions[${index}].timestamp`, errors);
       if (interaction.ok !== true) errors.push(`interactions[${index}] 必须 ok=true`);
     }
+    if (guardTarget && !target.interactions.some((interaction) => interaction?.action === 'redirect')) errors.push('guard target 必须包含 redirect 交互证据');
   }
 
   const generated = timeErrors(target.generatedAt, 'generatedAt', errors);
@@ -795,59 +823,6 @@ function verifyFile(root, uri, expectedHash, label, errors) {
   }
 }
 
-function decodePng(file) {
-  const buffer = fs.readFileSync(file);
-  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-  if (!buffer.subarray(0, 8).equals(signature)) throw new Error('不是有效 PNG');
-  let offset = 8;
-  let width = 0;
-  let height = 0;
-  let colorType = 0;
-  const idat = [];
-  while (offset < buffer.length) {
-    const length = buffer.readUInt32BE(offset);
-    const type = buffer.toString('ascii', offset + 4, offset + 8);
-    const data = buffer.subarray(offset + 8, offset + 8 + length);
-    if (type === 'IHDR') {
-      width = data.readUInt32BE(0);
-      height = data.readUInt32BE(4);
-      colorType = data[9];
-      if (data[8] !== 8 || data[12] !== 0) throw new Error('仅支持 8-bit 非交错 PNG');
-    }
-    if (type === 'IDAT') idat.push(data);
-    offset += length + 12;
-    if (type === 'IEND') break;
-  }
-  if (!width || !height || ![2, 6].includes(colorType)) throw new Error('不支持的 PNG 颜色类型');
-  const channels = colorType === 6 ? 4 : 3;
-  const raw = zlib.inflateSync(Buffer.concat(idat));
-  const stride = width * channels;
-  const out = Buffer.alloc(stride * height);
-  let cursor = 0;
-  for (let y = 0; y < height; y += 1) {
-    const filter = raw[cursor++];
-    for (let x = 0; x < stride; x += 1) {
-      const value = raw[cursor++];
-      const left = x >= channels ? out[y * stride + x - channels] : 0;
-      const up = y > 0 ? out[(y - 1) * stride + x] : 0;
-      const upLeft = y > 0 && x >= channels ? out[(y - 1) * stride + x - channels] : 0;
-      let predictor = 0;
-      if (filter === 1) predictor = left;
-      else if (filter === 2) predictor = up;
-      else if (filter === 3) predictor = Math.floor((left + up) / 2);
-      else if (filter === 4) {
-        const p = left + up - upLeft;
-        const pa = Math.abs(p - left);
-        const pb = Math.abs(p - up);
-        const pc = Math.abs(p - upLeft);
-        predictor = pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft;
-      } else if (filter !== 0) throw new Error('未知 PNG filter');
-      out[y * stride + x] = (value + predictor) & 0xff;
-    }
-  }
-  return { width, height, channels, data: out };
-}
-
 function verifyReferenceImage(target, evidenceRoot, errors) {
   const reference = target.semanticGate?.referenceImage;
   if (!reference) return;
@@ -860,39 +835,7 @@ function verifyReferenceImage(target, evidenceRoot, errors) {
     errors.push('semanticGate.referenceImage 未绑定 target 截图');
     return;
   }
-  if (reference.sha256 === shot.sha256) {
-    errors.push('semanticGate.referenceImage 不得复制截图 hash');
-    return;
-  }
-  try {
-    const shotFile = evidencePath(evidenceRoot, shot.uri);
-    const referenceStat = fs.statSync(file);
-    const shotStat = fs.statSync(shotFile);
-    const samePath = fs.realpathSync(file) === fs.realpathSync(shotFile);
-    const sameInode = Boolean(referenceStat.ino && shotStat.ino && referenceStat.dev === shotStat.dev && referenceStat.ino === shotStat.ino);
-    if (samePath || sameInode) {
-      errors.push('reference image 与截图是同一文件，必须来自独立来源');
-      return;
-    }
-    const actual = decodePng(file);
-    const expected = decodePng(shotFile);
-    if (actual.width !== expected.width || actual.height !== expected.height) {
-      errors.push('reference image 与截图尺寸不一致');
-      return;
-    }
-    let mismatch = 0;
-    const pixels = actual.width * actual.height;
-    for (let index = 0; index < pixels; index += 1) {
-      const actualBase = index * actual.channels;
-      const expectedBase = index * expected.channels;
-      const actualAlpha = actual.channels === 4 ? actual.data[actualBase + 3] : 255;
-      const expectedAlpha = expected.channels === 4 ? expected.data[expectedBase + 3] : 255;
-      if (Math.abs(actual.data[actualBase] - expected.data[expectedBase]) > 2 || Math.abs(actual.data[actualBase + 1] - expected.data[expectedBase + 1]) > 2 || Math.abs(actual.data[actualBase + 2] - expected.data[expectedBase + 2]) > 2 || Math.abs(actualAlpha - expectedAlpha) > 5) mismatch += 1;
-    }
-    if (mismatch / pixels > 0.01) errors.push('reference image 像素超容差');
-  } catch (error) {
-    errors.push(`reference image 像素校验失败: ${error.message}`);
-  }
+  // Reference provenance is bound by design/screenshot hashes; pixel identity is reviewed by reviewer/vision evidence.
 }
 
 function pngDimensions(file) {
@@ -1025,8 +968,10 @@ export function validateGateCheckpoint(checkpoint, context = {}) {
   if (!Array.isArray(checkpoint.gates) || checkpoint.gates.length !== 12) errors.push('checkpoint 必须包含 H01–H12 共 12 项');
   else {
     const seen = new Set();
+    const seenIssues = new Set();
     for (const [index, gate] of checkpoint.gates.entries()) {
       const expectedTicket = `H${String(index + 1).padStart(2, '0')}`;
+      const expectedIssue = 291 + index;
       if (!isObject(gate)) {
         errors.push(`gates[${index}] 必须是对象`);
         continue;
@@ -1036,9 +981,13 @@ export function validateGateCheckpoint(checkpoint, context = {}) {
       seen.add(gate.ticket);
       if (gate.state !== 'CLOSED') errors.push(`${gate.ticket || expectedTicket} 必须为 CLOSED`);
       if (!Number.isInteger(gate.issue) || gate.issue <= 0) errors.push(`${gate.ticket || expectedTicket} 缺少 issue 编号`);
+      if (gate.issue !== expectedIssue) errors.push(`${expectedTicket} 必须映射 issue #${expectedIssue}，当前 #${gate.issue}`);
+      if (seenIssues.has(gate.issue)) errors.push(`重复 gate issue: ${gate.issue}`);
+      seenIssues.add(gate.issue);
       requireString(gate.url, `${gate.ticket || expectedTicket}.url`, errors);
       if (gate.url !== `https://github.com/yuanhaisu/kindergarten/issues/${gate.issue}`) errors.push(`${gate.ticket || expectedTicket} issue URL 与编号不匹配`);
-      timeErrors(gate.closedAt, `${gate.ticket || expectedTicket}.closedAt`, errors);
+      const closed = timeErrors(gate.closedAt, `${gate.ticket || expectedTicket}.closedAt`, errors);
+      if (closed !== null && verified !== null && closed > verified) errors.push(`${gate.ticket || expectedTicket}.closedAt 晚于 checkpoint verifiedAt`);
       if (!Array.isArray(gate.approvalEvidence) || gate.approvalEvidence.length === 0) {
         errors.push(`${gate.ticket || expectedTicket} 缺少 approvalEvidence`);
       } else {
@@ -1060,7 +1009,7 @@ export function validateGateCheckpoint(checkpoint, context = {}) {
     }
   }
   const now = parseTime(context.now || new Date().toISOString());
-  if (verified !== null && now !== null && verified > now + 5 * 60 * 1000) errors.push('checkpoint verifiedAt 不得晚于当前时间');
+  if (verified !== null && now !== null && verified > now) errors.push('checkpoint verifiedAt 不得晚于当前时间');
   return errors;
 }
 

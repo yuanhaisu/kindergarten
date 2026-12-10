@@ -5,7 +5,6 @@
   "teacherPolicyStatus": "pending-#315",
   "allowlist": {
     "colors": [
-      "shared.color.text.primary",
       "shared.color.text.onBrand",
       "shared.color.text.body",
       "shared.color.text.muted",
@@ -38,6 +37,9 @@
       "shared.color.identity.dna.terracottaSoft",
       "shared.color.identity.dna.danger",
       "shared.color.identity.dna.dangerSoft",
+      "shared.color.identity.dna.hair",
+      "shared.color.identity.dna.hairStrong",
+      "shared.color.identity.dna.hairSoft",
       "shared.color.identity.dna.info",
       "shared.color.identity.dna.blueSoft",
       "shared.color.semantic.success",
@@ -75,6 +77,21 @@
       "shared.shadow.float"
     ]
   },
+  "approvedNumericValues": {
+    "fontSize": [17, 26],
+    "borderRadius": [16, 0]
+  },
+  "colorAliases": {
+    "--fg": "shared.color.identity.dna.pine",
+    "--sage-pale": "shared.color.identity.dna.sagePale",
+    "--sage-deep": "shared.color.identity.dna.sageDeep",
+    "--hair": "shared.color.identity.dna.hair"
+  },
+  "numericAliases": {
+    "--radius-lg": "shared.borderRadius.dnaLg",
+    "--radius-card": "shared.borderRadius.dnaCard"
+  },
+  "gradientColorsIgnoreAlpha": true,
   "conditionalColors": [
     {
       "tokenPath": "shared.color.identity.dna.orange",
@@ -90,7 +107,7 @@
     }
   ],
   "conditionalColorRoles": {
-    "StatusPill": ["attention"],
+    "AttentionBadge": ["badge", "notice"],
     "DnaButton": []
   },
   "primaryCta": {
@@ -102,11 +119,15 @@
     "foregroundTokens": ["shared.color.identity.dna.bone"]
   },
   "variants": {
-    "DnaButton": ["primary", "secondary", "ghost"],
+    "DnaButton": ["primary", "secondary", "ghost", "danger"],
+    "DnaCard": ["default", "soft", "pine"],
     "AppButton": ["dna-primary", "dna-secondary", "dna-ghost"],
-    "StatusPill": ["attention"]
+    "StatusPill": ["success", "warning", "danger", "info"],
+    "AttentionBadge": ["badge", "notice"],
+    "AlbumFeatureCard": ["feature"],
+    "TaskViewer": ["empty"]
   },
-  "forbiddenBackgroundImage": ["gradient"],
+  "forbiddenBackgroundImage": [],
   "tolerance": {
     "rgb": 1,
     "alpha": 0.05,

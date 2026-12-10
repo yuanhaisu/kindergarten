@@ -131,15 +131,30 @@ function resolveRepoSource(source) {
   return real;
 }
 
-function resolveRepoManifest(file) {
+function resolveRepoManifest(file, label = 'evidence manifest') {
   const full = path.resolve(repoRoot, file);
   const relative = path.relative(repoRoot, full);
-  if (relative.startsWith('..') || path.isAbsolute(relative)) fail(`evidence manifest 不得位于 repo 外: ${file}`);
-  if (fs.existsSync(full)) {
-    const real = fs.realpathSync(full);
-    const realRelative = path.relative(fs.realpathSync(repoRoot), real);
-    if (realRelative.startsWith('..') || path.isAbsolute(realRelative)) fail(`evidence manifest symlink 逃逸 repo: ${file}`);
+  if (relative.startsWith('..') || path.isAbsolute(relative)) fail(`${label} 不得位于 repo 外: ${file}`);
+  let cursor = full;
+  while (true) {
+    try {
+      fs.lstatSync(cursor);
+      break;
+    } catch (error) {
+      if (error.code !== 'ENOENT') fail(`${label} 路径不可读: ${file}`);
+      const parent = path.dirname(cursor);
+      if (parent === cursor) fail(`${label} 路径不存在: ${file}`);
+      cursor = parent;
+    }
   }
+  let realAncestor;
+  try {
+    realAncestor = fs.realpathSync(cursor);
+  } catch (error) {
+    fail(`${label} symlink 不可解析: ${file}`);
+  }
+  const realRelative = path.relative(fs.realpathSync(repoRoot), realAncestor);
+  if (realRelative.startsWith('..') || path.isAbsolute(realRelative)) fail(`${label} symlink 逃逸 repo: ${file}`);
   return full;
 }
 
@@ -170,7 +185,7 @@ function readJson(file) {
 }
 
 function writeJson(file, value) {
-  fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
+  fs.writeFileSync(resolveRepoManifest(rel(file), 'DNA lock'), `${JSON.stringify(value, null, 2)}\n`);
 }
 
 function walkFiles(dir) {
@@ -213,13 +228,52 @@ const B_SHARED_FILES = [
 
 const DESIGN_PAGE_FILES = ['index.html', 'styles.css', 'app.js', 'tokens.css', 'notes.md', 'index.html.artifact.json'];
 
+function localDependencyRefs(file, content) {
+  const text = content.toString('utf8');
+  const refs = [];
+  const patterns = path.extname(file).toLowerCase() === '.html'
+    ? [/<(?:link|script|img|source|use)\b[^>]*?\b(?:href|src)=["']([^"']+)["'][^>]*>/gi]
+    : path.extname(file).toLowerCase() === '.css'
+      ? [/url\(\s*["']?([^"')]+)["']?\s*\)/gi, /@import\s+["']([^"']+)["']/gi]
+      : [/(?:import|export)\s+(?:[^;'"]*?\s+from\s+)?['"]([^'"]+)['"]/g, /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g, /\bnew\s+URL\s*\(\s*['"]([^'"]+)['"]\s*,/g];
+  for (const pattern of patterns) {
+    for (const match of text.matchAll(pattern)) refs.push(match[1]);
+  }
+  return refs;
+}
+
+function collectDesignSources(dir, designRoot) {
+  const visited = new Set();
+  const realDesignRoot = fs.realpathSync(designRoot);
+  const visit = (file) => {
+    const real = resolveRepoSource(path.relative(repoRoot, file));
+    const relative = path.relative(realDesignRoot, real);
+    if (relative.startsWith('..') || path.isAbsolute(relative)) fail(`设计依赖逃逸 design root: ${file}`);
+    if (visited.has(real)) return;
+    visited.add(real);
+    if (!['.html', '.css', '.js', '.mjs'].includes(path.extname(real).toLowerCase())) return;
+    for (const ref of localDependencyRefs(real, fs.readFileSync(real))) {
+      if (/^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(ref)) continue;
+      const clean = ref.split(/[?#]/)[0];
+      if (!clean) continue;
+      visit(path.resolve(path.dirname(real), decodeURIComponent(clean)));
+    }
+  };
+  visit(path.join(dir, 'index.html'));
+  return [...visited];
+}
+
 function designSha(slug) {
   const dir = path.join(chosenRoot, slug);
   for (const name of ['index.html', 'styles.css', 'app.js']) {
     if (!fs.existsSync(path.join(dir, name))) throw new Error(`设计必需文件缺失: ${rel(path.join(dir, name))}`);
   }
-  const files = DESIGN_PAGE_FILES.map((file) => path.join(dir, file)).filter((file) => fs.existsSync(file));
-  return hashFiles([...files, ...B_SHARED_FILES]);
+  const files = [
+    ...DESIGN_PAGE_FILES.map((file) => path.join(dir, file)).filter((file) => fs.existsSync(file)),
+    ...collectDesignSources(dir, designRoot),
+    ...B_SHARED_FILES,
+  ];
+  return hashFiles([...new Set(files)]);
 }
 
 function supportFingerprint() {
@@ -499,7 +553,7 @@ async function buildEntries() {
 
 function loadLock() {
   if (!fs.existsSync(lockFile)) return null;
-  return readJson(lockFile);
+  return readJson(resolveRepoManifest(rel(lockFile), 'DNA lock'));
 }
 
 function sortObject(value) {
@@ -508,7 +562,7 @@ function sortObject(value) {
 
 function commandSync(entries) {
   const previous = loadLock();
-  const hashMigration = previous?.hashVersion !== 2;
+  const hashMigration = previous?.hashVersion !== 3;
   const pages = {};
   for (const [slug, current] of Object.entries(entries.pages)) {
     const saved = previous?.pages?.[slug];
@@ -577,7 +631,7 @@ function commandSync(entries) {
   const tokenBaseline = !hashMigration && previous?.token?.sha256 ? previous.token : { sha256: currentToken };
   const lock = {
     version: 1,
-    hashVersion: 2,
+    hashVersion: 3,
     baseline: 'B parent-chosen DNA v1',
     inventory: entries.inventory,
     support,
@@ -645,7 +699,7 @@ function commandCheck(entries) {
   if (!lock) fail('缺少 parent-dna.lock.json → 运行 npm run design:parent-dna:sync');
   const errors = [];
   if (lock.version !== 1) errors.push(`lock version 不支持: ${lock.version}`);
-  if (lock.hashVersion !== 2) errors.push('lock hashVersion 不支持 → 运行 design:parent-dna:sync 迁移 canonical hash');
+  if (lock.hashVersion !== 3) errors.push('lock hashVersion 不支持 → 运行 design:parent-dna:sync 迁移 canonical hash');
   if (lock.baseline !== 'B parent-chosen DNA v1') errors.push('lock baseline 不是 B parent-chosen DNA v1');
   if (lock.inventory?.sha256 !== entries.inventory.sha256) errors.push('B inventory 变了 → 运行 design:parent-dna:sync');
   if (JSON.stringify(lock.inventory?.expected) !== JSON.stringify(entries.inventory.expected)) {

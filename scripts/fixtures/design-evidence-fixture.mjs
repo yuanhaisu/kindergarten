@@ -82,7 +82,8 @@ export function createSyntheticTarget({ artifactRoot, target, current, checkpoin
     generatedAt: visionAt,
     screenshotSha256: screenshots[0].sha256,
   };
-  const semanticRequired = !(target.surface === 'teacher' && target.tier === 'baseline');
+  const guardTarget = target.targetType === 'hidden-guard' || target.targetType === 'signup-guard';
+  const semanticRequired = !(target.surface === 'teacher' && target.tier === 'baseline') && !guardTarget;
   const semanticElements = [{
     selector: `.synthetic-${safeId}`,
     component: target.component || 'DnaButton',
@@ -154,7 +155,7 @@ export function createSyntheticTarget({ artifactRoot, target, current, checkpoin
   }) : undefined;
   const interactionValue = {
     ok: true,
-    action: `synthetic-${target.targetType}-interaction`,
+    action: guardTarget ? 'redirect' : `synthetic-${target.targetType}-interaction`,
     targetId: target.targetId,
     route: target.route,
     buildSha256: current.buildSha256,
