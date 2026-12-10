@@ -6,6 +6,10 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import {
+  buildFingerprint,
+  directoryFingerprint,
+  sharedFingerprint,
+  tokenFingerprint,
   validateEvidenceManifest,
   validateGateCheckpoint,
   validateTargetEvidence,
@@ -105,6 +109,9 @@ function createEvidenceFixture() {
       sharedSha256: HASH,
       tokenSha256: HASH,
       buildSha256: HASH,
+      buildCreatedAt: '2026-12-10T10:00:00.000Z',
+      surface: 'parent',
+      policySha256: HASH,
     },
   };
   return { root, manifest, target, context };
@@ -134,6 +141,46 @@ test('evidence validator rejects missing fingerprints, stale evidence and PASS w
     const p1 = structuredClone(fixture.manifest);
     p1.targets[0].reviewer.findings = [{ severity: 'P1', message: 'blocking defect' }];
     assert.ok(validateEvidenceManifest(p1, fixture.context).some((error) => /P1|P0/.test(error)));
+  } finally {
+    fs.rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test('evidence timestamps cannot be refreshed independently of the current build and sources', () => {
+  const fixture = createEvidenceFixture();
+  try {
+    const context = {
+      ...fixture.context,
+      current: {
+        ...fixture.context.current,
+        buildCreatedAt: '2026-12-10T10:00:00.000Z',
+        sourceChangedAt: '2026-12-10T10:30:00.000Z',
+        designChangedAt: '2026-12-10T10:45:00.000Z',
+        notBefore: '2026-12-10T11:45:00.000Z',
+      },
+    };
+    const errors = validateTargetEvidence(fixture.target, context);
+    assert.ok(errors.some((error) => /screenshots\[0\].*notBefore|早于|陈旧/.test(error)), JSON.stringify(errors));
+    assert.ok(errors.some((error) => /reviewer|mcpVision|semanticGate/.test(error)), JSON.stringify(errors));
+
+    const oldBuild = structuredClone(fixture.target);
+    oldBuild.build.createdAt = '2026-12-10T09:00:00.000Z';
+    assert.ok(validateTargetEvidence(oldBuild, context).some((error) => /build.*当前|buildCreatedAt|不匹配/.test(error)));
+  } finally {
+    fs.rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test('evidence must match the current semantic policy hash and surface', () => {
+  const fixture = createEvidenceFixture();
+  try {
+    assert.ok(validateTargetEvidence(fixture.target, fixture.context).some((error) => /policySha256/.test(error)) === false);
+    const wrongPolicy = structuredClone(fixture.target);
+    wrongPolicy.semanticGate.policySha256 = 'b'.repeat(64);
+    assert.ok(validateTargetEvidence(wrongPolicy, fixture.context).some((error) => /policySha256/.test(error)));
+    const wrongSurface = structuredClone(fixture.target);
+    wrongSurface.surface = 'teacher';
+    assert.ok(validateTargetEvidence(wrongSurface, fixture.context).some((error) => /surface/.test(error)));
   } finally {
     fs.rmSync(fixture.root, { recursive: true, force: true });
   }
@@ -209,6 +256,20 @@ test('committed gate checkpoint is complete and internally valid', () => {
   assert.deepEqual(validateGateCheckpoint(checkpoint, { now: new Date().toISOString() }), []);
 });
 
+test('required evidence bases fail closed when files or directories are missing or empty', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'design-evidence-base-'));
+  try {
+    assert.throws(() => sharedFingerprint(root, 'parent'), /shared-ui|目录|缺失/);
+    assert.throws(() => tokenFingerprint(root, 'parent'), /tokens\.json|缺失/);
+    assert.throws(() => buildFingerprint(root, 'parent'), /构建|dist|缺失/);
+    assert.throws(() => directoryFingerprint(root, path.join(root, 'missing-design')), /设计|目录|缺失/);
+    fs.mkdirSync(path.join(root, 'parent/dist/dev/mp-weixin'), { recursive: true });
+    assert.throws(() => buildFingerprint(root, 'parent'), /空|构建/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('evidence file content verdict must match metadata even when hash is updated', () => {
   const fixture = createEvidenceFixture();
   try {
@@ -227,17 +288,24 @@ test('gate checkpoint requires all twelve closed gates with approval evidence', 
     integrationBranch: 'feat/spec-290-production-closeout',
     verifiedAt: NOW,
     decisionSnapshot: { uri: 'https://github.com/yuanhaisu/kindergarten/issues/290', sha256: HASH },
-    gates: Array.from({ length: 12 }, (_, index) => ({
-      gate: `G${index + 1}`,
-      ticket: `H${String(index + 1).padStart(2, '0')}`,
-      issue: 291 + index,
-      url: `https://github.com/yuanhaisu/kindergarten/issues/${291 + index}`,
-      state: 'CLOSED',
-      closedAt: NOW,
-      approvalEvidence: [{ uri: `https://github.com/yuanhaisu/kindergarten/issues/${291 + index}`, sha256: HASH }],
-    })),
+    gates: Array.from({ length: 12 }, (_, index) => {
+      const issue = 291 + index;
+      const content = `## Decision\nsynthetic decision ${index + 1}\n\n## Approval\n- [x] 用户于 2026-12-10 明确选择本决策。\n`;
+      return {
+        gate: `G${index + 1}`,
+        ticket: `H${String(index + 1).padStart(2, '0')}`,
+        issue,
+        url: `https://github.com/yuanhaisu/kindergarten/issues/${issue}`,
+        state: 'CLOSED',
+        closedAt: NOW,
+        approvalEvidence: [{ uri: `https://github.com/yuanhaisu/kindergarten/issues/${issue}`, sha256: sha256(content), content }],
+      };
+    }),
   };
   assert.deepEqual(validateGateCheckpoint(checkpoint, { now: NOW }), []);
+  const arbitrary = structuredClone(checkpoint);
+  arbitrary.gates[0].approvalEvidence[0].sha256 = HASH;
+  assert.ok(validateGateCheckpoint(arbitrary, { now: NOW }).some((error) => /批准|approval|内容|hash/i.test(error)));
   const open = structuredClone(checkpoint);
   open.gates[0].state = 'OPEN';
   assert.ok(validateGateCheckpoint(open, { now: NOW }).some((error) => /H01|CLOSED/.test(error)));

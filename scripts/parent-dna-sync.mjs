@@ -10,13 +10,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { depsSha, sha256File } from './design-sync.mjs';
 import {
-  buildFingerprint,
+  buildEvidence,
   sharedFingerprint,
   tokenFingerprint,
+  latestGitTimestamp,
+  semanticPolicyFingerprint,
   sha256File as evidenceSha256File,
   validateGateCheckpoint,
   validateManifestHeader,
@@ -80,10 +81,12 @@ const DESIGN_REOPEN_REASON = 'B 设计源变化，待重新复核';
 
 const argv = process.argv.slice(2);
 const command = argv[0] || 'check';
-const VALUE_FLAGS = new Set(['--reason', '--evidence', '--evidence-root']);
+const VALUE_FLAGS = new Set(['--reason', '--evidence', '--evidence-root', '--route', '--source']);
 let reason = '';
 let evidenceFile = '';
 let evidenceRoot = '';
+let routeOverride = '';
+let sourceOverride = '';
 const shared = argv.includes('--shared');
 const reopenAffected = argv.includes('--reopen-affected');
 const positional = [];
@@ -94,6 +97,8 @@ for (let index = 1; index < argv.length; index += 1) {
     if (arg === '--reason') reason = value;
     if (arg === '--evidence') evidenceFile = value;
     if (arg === '--evidence-root') evidenceRoot = value;
+    if (arg === '--route') routeOverride = value;
+    if (arg === '--source') sourceOverride = value;
     index += 1;
     continue;
   }
@@ -154,7 +159,7 @@ function walkFiles(dir) {
 function hashFiles(files) {
   const hash = crypto.createHash('sha256');
   for (const file of files.sort()) {
-    if (!fs.existsSync(file)) continue;
+    if (!fs.existsSync(file)) throw new Error(`必需文件缺失: ${rel(file)}`);
     hash.update(rel(file));
     hash.update('\0');
     const raw = fs.readFileSync(file);
@@ -179,22 +184,34 @@ const DESIGN_PAGE_FILES = ['index.html', 'styles.css', 'app.js', 'tokens.css', '
 
 function designSha(slug) {
   const dir = path.join(chosenRoot, slug);
+  for (const name of ['index.html', 'styles.css', 'app.js']) {
+    if (!fs.existsSync(path.join(dir, name))) throw new Error(`设计必需文件缺失: ${rel(path.join(dir, name))}`);
+  }
   const files = DESIGN_PAGE_FILES.map((file) => path.join(dir, file)).filter((file) => fs.existsSync(file));
   return hashFiles([...files, ...B_SHARED_FILES]);
 }
 
 function supportFingerprint() {
-  const files = [
+  const required = [
     path.join(repoRoot, 'shared-design-tokens/tokens.json'),
+    path.join(repoRoot, 'shared-design-tokens/build/css/themes.css'),
     path.join(repoRoot, 'shared-design-tokens/build/css/tokens-parent.css'),
     path.join(repoRoot, 'shared-design-tokens/build/scss/tokens-parent.scss'),
     path.join(repoRoot, 'parent/src/pages.json'),
     path.join(repoRoot, 'parent/src/App.vue'),
-    ...walkFiles(path.join(repoRoot, 'parent/src/dna')),
-    ...walkFiles(path.join(repoRoot, 'parent/src/custom-tab-bar')),
-    ...walkFiles(path.join(repoRoot, 'parent/src/static/icons/dna')),
-  ].filter((file) => fs.existsSync(file));
-  return { sha256: hashFiles(files), files: files.length };
+  ];
+  for (const file of required) if (!fs.existsSync(file)) fail(`DNA 底座必需文件缺失: ${rel(file)}`);
+  const dirs = [
+    path.join(repoRoot, 'parent/src/dna'),
+    path.join(repoRoot, 'parent/src/custom-tab-bar'),
+    path.join(repoRoot, 'parent/src/static/icons/dna'),
+  ];
+  for (const dir of dirs) if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) fail(`DNA 底座必需目录缺失: ${rel(dir)}`);
+  const files = [
+    ...required,
+    ...dirs.flatMap((dir) => walkFiles(dir)),
+  ];
+  return { version: 2, sha256: hashFiles(files), files: files.length };
 }
 
 function pageFingerprint(route) {
@@ -210,20 +227,21 @@ function pageFingerprint(route) {
 
 function pageEvidenceFingerprints(route) {
   const fingerprint = pageFingerprint(route);
-  let commit = '';
-  try {
-    commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-  } catch {
-    commit = 'unknown';
-  }
+  const source = `parent/src/${route}.vue`;
+  const build = buildEvidence(repoRoot, 'parent');
   return {
     codeSha256: fingerprint.sha256,
     depsSha: fingerprint.depsSha,
     supportSha256: supportFingerprint().sha256,
     sharedSha256: sharedFingerprint(repoRoot, 'parent'),
     tokenSha256: tokenFingerprint(repoRoot, 'parent'),
-    buildSha256: buildFingerprint(repoRoot, 'parent'),
-    commit,
+    policySha256: semanticPolicyFingerprint(repoRoot, 'parent'),
+    surface: 'parent',
+    sourceChangedAt: latestGitTimestamp(repoRoot, [path.join(repoRoot, source)]),
+    buildSha256: build.sha256,
+    buildCommit: build.commit,
+    buildCreatedAt: build.createdAt,
+    commit: build.commit,
   };
 }
 
@@ -268,6 +286,24 @@ function loadAcceptanceEvidence(target, current) {
   };
 }
 
+function routeExists(route) {
+  const pages = readJson(path.join(repoRoot, 'parent/src/pages.json'));
+  const routes = new Set((pages.pages || []).map((page) => page.path));
+  for (const group of pages.subPackages || pages.subpackages || []) {
+    const root = String(group.root || '').replace(/\/$/, '');
+    for (const page of group.pages || []) routes.add(root ? `${root}/${page.path}` : page.path);
+  }
+  return routes.has(route);
+}
+
+function validateRouteSource(slug, route, source) {
+  if (slug !== '32-unavailable') fail('--route/--source 仅用于 32-unavailable 的真实映射');
+  if (!route || !source) fail('32-unavailable 必须同时提供 --route 与 --source');
+  if (source !== `parent/src/${route}.vue`) fail('32-unavailable source 必须与 route 对应');
+  if (!routeExists(route)) fail(`32-unavailable route 不在 parent/src/pages.json: ${route}`);
+  if (!fs.existsSync(path.join(repoRoot, source))) fail(`32-unavailable source 不存在: ${source}`);
+}
+
 async function loadInventory() {
   let inventory;
   try {
@@ -288,6 +324,8 @@ async function loadInventory() {
 
 async function buildEntries() {
   const inventory = await loadInventory();
+  const previous = loadLock();
+  const routeOverrides = previous?.routeOverrides || {};
   const titleBySlug = new Map();
   const tabBySlug = new Map();
   for (const group of inventory.groups) {
@@ -302,7 +340,9 @@ async function buildEntries() {
   }
 
   const pages = inventory.pages.map((slug) => {
-    const route = ROUTE_BY_SLUG[slug];
+    const override = routeOverrides[slug];
+    if (override) validateRouteSource(slug, override.route, override.source);
+    const route = override?.route ?? ROUTE_BY_SLUG[slug];
     if (route === undefined) fail(`B inventory 页面缺少代码映射: ${slug}`);
     const source = route ? `parent/src/${route}.vue` : null;
     if (source && !fs.existsSync(path.join(repoRoot, source))) fail(`代码页面不存在: ${source}`);
@@ -443,12 +483,18 @@ function commandSync(entries) {
       : current;
     if (reopen) delete states[key].evidence;
   }
-  const support = previous?.support?.sha256 ? previous.support : supportFingerprint();
+  const currentSupport = supportFingerprint();
+  const support = previous?.support?.version === 2 ? previous.support : currentSupport;
+  const sharedBaseline = previous?.shared?.sha256 ? previous.shared : { sha256: sharedFingerprint(repoRoot, 'parent') };
+  const tokenBaseline = previous?.token?.sha256 ? previous.token : { sha256: tokenFingerprint(repoRoot, 'parent') };
   const lock = {
     version: 1,
     baseline: 'B parent-chosen DNA v1',
     inventory: entries.inventory,
     support,
+    shared: sharedBaseline,
+    token: tokenBaseline,
+    ...(previous?.routeOverrides && Object.keys(previous.routeOverrides).length ? { routeOverrides: previous.routeOverrides } : {}),
     pages: sortObject(pages),
     states: sortObject(states),
   };
@@ -545,8 +591,16 @@ function commandCheck(entries) {
   }
 
   const support = supportFingerprint();
+  const shared = sharedFingerprint(repoRoot, 'parent');
+  const token = tokenFingerprint(repoRoot, 'parent');
   if (lock.support?.sha256 !== support.sha256) {
     errors.push('DNA 底座/图标/tabBar 变了 → 运行 design:parent-dna:accept -- --shared --reopen-affected --reason "..."');
+  }
+  if (lock.shared?.sha256 !== shared) {
+    errors.push('共享组件/shared-ui 变了 → 运行 design:parent-dna:accept -- --shared --reopen-affected --reason "..."');
+  }
+  if (lock.token?.sha256 !== token) {
+    errors.push('主题/token 产物变了 → 运行 design:parent-dna:accept -- --shared --reopen-affected --reason "..."');
   }
 
   if (errors.length) {
@@ -566,7 +620,9 @@ function commandAccept(entries) {
   const lock = loadLock();
   if (!lock) fail('缺少 parent-dna.lock.json → 先运行 design:parent-dna:sync');
   const support = supportFingerprint();
-  const supportChanged = lock.support?.sha256 !== support.sha256;
+  const sharedHash = sharedFingerprint(repoRoot, 'parent');
+  const tokenHash = tokenFingerprint(repoRoot, 'parent');
+  const driftChanged = lock.support?.sha256 !== support.sha256 || lock.shared?.sha256 !== sharedHash || lock.token?.sha256 !== tokenHash;
   const acceptedPages = Object.values(lock.pages || {}).filter((page) => page.status === 'accepted');
   const acceptedStates = Object.values(lock.states || {}).filter((state) => state.status === 'accepted');
 
@@ -581,6 +637,9 @@ function commandAccept(entries) {
           status: 'pending',
           codeSha256: null,
           depsSha: null,
+          supportSha256: null,
+          sharedSha256: null,
+          tokenSha256: null,
           reviewedAt: null,
           reason: '共享底座变化，需重新验收',
         });
@@ -589,6 +648,9 @@ function commandAccept(entries) {
       for (const state of acceptedStates) {
         Object.assign(state, {
           status: 'pending',
+          supportSha256: null,
+          sharedSha256: null,
+          tokenSha256: null,
           reviewedAt: null,
           reason: '共享底座变化，需重新验收',
         });
@@ -596,8 +658,10 @@ function commandAccept(entries) {
       }
     }
     lock.support = support;
-  } else if (supportChanged) {
-    fail('DNA 底座已变化；先运行 design:parent-dna:accept -- --shared --reopen-affected --reason "..."');
+    lock.shared = { sha256: sharedHash };
+    lock.token = { sha256: tokenHash };
+  } else if (driftChanged) {
+    fail('DNA 底座/共享组件/主题 token 已变化；先运行 design:parent-dna:accept -- --shared --reopen-affected --reason "..."');
   }
 
   if (!positional.length && !shared) fail('用法: design:parent-dna:accept -- <slug|route|slug:state> [--shared] [--reopen-affected] --evidence "..." --reason "..."');
@@ -607,24 +671,37 @@ function commandAccept(entries) {
     const pageEntry = Object.values(entries.pages).find((page) => page.slug === target || page.route === target);
     if (pageEntry) {
       if (HIDDEN_SLUGS.has(pageEntry.slug)) fail(`hidden 页不能 accept: ${pageEntry.slug}`);
-      if (!pageEntry.route || !pageEntry.source) fail(`${pageEntry.slug}: accepted 页面必须有真实 route/source`);
-      const current = { ...pageEvidenceFingerprints(pageEntry.route), designSha256: pageEntry.designSha };
-      if (!current.buildSha256) fail(`${pageEntry.slug}: 缺少构建产物指纹，请先构建家长端`);
+      let acceptEntry = pageEntry;
+      if (routeOverride || sourceOverride) {
+        validateRouteSource(pageEntry.slug, routeOverride, sourceOverride);
+        acceptEntry = { ...pageEntry, route: routeOverride, source: sourceOverride };
+        lock.routeOverrides = lock.routeOverrides || {};
+        lock.routeOverrides[pageEntry.slug] = { route: routeOverride, source: sourceOverride };
+      }
+      if (!acceptEntry.route || !acceptEntry.source) fail(`${pageEntry.slug}: accepted 页面必须有真实 route/source`);
+      const current = {
+        ...pageEvidenceFingerprints(acceptEntry.route),
+        designSha256: acceptEntry.designSha,
+        designChangedAt: latestGitTimestamp(repoRoot, [path.join(chosenRoot, acceptEntry.slug), ...B_SHARED_FILES]),
+      };
       const evidenceRef = loadAcceptanceEvidence({
         targetType: 'page',
-        targetId: pageEntry.slug,
+        targetId: acceptEntry.slug,
         surface: 'parent',
         tier: 'v1',
-        route: pageEntry.route,
-        source: pageEntry.source,
+        route: acceptEntry.route,
+        source: acceptEntry.source,
         query: null,
       }, current);
-      lock.pages[pageEntry.slug] = {
-        ...lock.pages[pageEntry.slug],
-        ...pageEntry,
+      lock.pages[acceptEntry.slug] = {
+        ...lock.pages[acceptEntry.slug],
+        ...acceptEntry,
         status: 'accepted',
         codeSha256: current.codeSha256,
         depsSha: current.depsSha,
+        supportSha256: current.supportSha256,
+        sharedSha256: current.sharedSha256,
+        tokenSha256: current.tokenSha256,
         reviewedAt: localDate(),
         reason,
         evidence: evidenceRef,
@@ -635,8 +712,11 @@ function commandAccept(entries) {
     const stateEntry = Object.values(entries.states).find((state) => state.key === target);
     if (stateEntry) {
       const source = `parent/src/${stateEntry.route}.vue`;
-      const current = { ...pageEvidenceFingerprints(stateEntry.route), designSha256: stateEntry.designSha };
-      if (!current.buildSha256) fail(`${stateEntry.key}: 缺少构建产物指纹，请先构建家长端`);
+      const current = {
+        ...pageEvidenceFingerprints(stateEntry.route),
+        designSha256: stateEntry.designSha,
+        designChangedAt: latestGitTimestamp(repoRoot, [path.join(chosenRoot, stateEntry.slug), ...B_SHARED_FILES]),
+      };
       const evidenceRef = loadAcceptanceEvidence({
         targetType: 'state',
         targetId: stateEntry.key,
@@ -651,6 +731,11 @@ function commandAccept(entries) {
         ...stateEntry,
         source,
         status: 'accepted',
+        codeSha256: current.codeSha256,
+        depsSha: current.depsSha,
+        supportSha256: current.supportSha256,
+        sharedSha256: current.sharedSha256,
+        tokenSha256: current.tokenSha256,
         reviewedAt: localDate(),
         reason,
         evidence: evidenceRef,
@@ -668,7 +753,7 @@ function commandAccept(entries) {
 
 async function main() {
   if (command === '--help' || command === 'help') {
-    console.log('用法: node scripts/parent-dna-sync.mjs <sync|check|accept> [--shared] [--reopen-affected] [--evidence "<manifest>"] [--evidence-root "<dir>"] [--reason "..."] [slug|route|slug:state]');
+    console.log('用法: node scripts/parent-dna-sync.mjs <sync|check|accept> [--shared] [--reopen-affected] [--evidence "<manifest>"] [--evidence-root "<dir>"] [--route "<route>"] [--source "<source>"] [--reason "..."] [slug|route|slug:state]');
     return;
   }
   if (!['sync', 'check', 'accept'].includes(command)) fail(`未知命令: ${command}`, 2);

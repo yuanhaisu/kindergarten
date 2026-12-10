@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as parentDna from './parent-dna-sync.mjs';
+import { buildFingerprint } from './design-evidence.mjs';
 import { createSyntheticManifest, createSyntheticTarget } from './fixtures/design-evidence-fixture.mjs';
 
 const {
@@ -37,14 +38,18 @@ async function createParentDnaFixture() {
     'scripts/design-evidence.mjs',
     'scripts/build-theme-css.mjs',
     'docs/design-evidence/gate-checkpoint.json',
+    'docs/design-evidence/semantic-policy.json',
     'shared-design-tokens/tokens.json',
+    'shared-design-tokens/build/css/themes.css',
     'shared-design-tokens/build/css/tokens-parent.css',
     'shared-design-tokens/build/scss/tokens-parent.scss',
   ]) copyFile(file);
+  fs.cpSync(path.join(repoRoot, 'shared-ui'), path.join(root, 'shared-ui'), { recursive: true });
   fs.cpSync(path.join(repoRoot, 'parent/src'), path.join(root, 'parent/src'), { recursive: true });
   const buildDir = path.join(root, 'parent/dist/dev/mp-weixin');
   fs.mkdirSync(buildDir, { recursive: true });
   fs.writeFileSync(path.join(buildDir, 'app.js'), '// synthetic parent build fixture\n');
+  fs.writeFileSync(path.join(buildDir, 'design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'parent'), commit: 'synthetic-parent', createdAt: '2026-12-10T00:00:00.000Z' }, null, 2)}\n`);
 
   const designRel = 'docs/design-previews/2026-11-13-parent-dna-opendesign';
   const entries = await buildEntries();
@@ -503,6 +508,71 @@ test('shared acknowledgement cannot preserve accepted targets without explicit r
     assert.equal(after.pages['01-home'].status, 'pending');
     assert.equal(after.pages['01-home'].reviewedAt, null);
     assert.equal(after.pages['01-home'].evidence, undefined);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('shared-ui and theme drift participate in check, accept refusal and explicit reopen', async () => {
+  const fixture = await createParentDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    const lockPath = fixture.lockFile;
+    const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+    lock.pages['01-home'] = {
+      ...lock.pages['01-home'],
+      status: 'accepted',
+      codeSha256: 'a'.repeat(64),
+      depsSha: 'b'.repeat(64),
+      reviewedAt: '2026-12-09',
+      reason: 'legacy accepted fixture',
+    };
+    fs.writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
+
+    fs.appendFileSync(path.join(fixture.root, 'shared-ui/AppButton.vue'), '\n<!-- synthetic shared drift -->\n');
+    const checked = fixture.run('check');
+    assert.equal(checked.status, 1, checked.stdout + checked.stderr);
+    assert.match(checked.stderr, /shared|共享组件/);
+    const ordinary = fixture.run('accept', '02-login', '--reason', 'must not bypass shared drift');
+    assert.equal(ordinary.status, 1, ordinary.stdout + ordinary.stderr);
+    assert.match(ordinary.stderr, /shared|共享/);
+    const reopened = fixture.run('accept', '--shared', '--reopen-affected', '--reason', 'shared drift');
+    assert.equal(reopened.status, 0, reopened.stdout + reopened.stderr);
+    assert.equal(JSON.parse(fs.readFileSync(lockPath, 'utf8')).pages['01-home'].status, 'pending');
+
+    fs.appendFileSync(path.join(fixture.root, 'shared-design-tokens/build/css/themes.css'), '\n/* synthetic theme drift */\n');
+    const tokenDrift = fixture.run('check');
+    assert.equal(tokenDrift.status, 1, tokenDrift.stdout + tokenDrift.stderr);
+    assert.match(tokenDrift.stderr, /token|主题/);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('32 accept uses an explicit real route and source that exist in pages.json and disk', async () => {
+  const fixture = await createParentDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    const route = 'pages/unavailable/index';
+    const source = `parent/src/${route}.vue`;
+    fs.mkdirSync(path.dirname(path.join(fixture.root, source)), { recursive: true });
+    fs.writeFileSync(path.join(fixture.root, source), '<template><view>synthetic unavailable fixture</view></template>\n');
+    const pagesFile = path.join(fixture.root, 'parent/src/pages.json');
+    const pages = JSON.parse(fs.readFileSync(pagesFile, 'utf8'));
+    pages.pages.push({ path: route, style: { navigationBarTitleText: '暂不可用' } });
+    fs.writeFileSync(pagesFile, `${JSON.stringify(pages, null, 2)}\n`);
+    const lockPath = fixture.lockFile;
+    const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+    lock.routeOverrides = { '32-unavailable': { route, source } };
+    fs.writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
+    const evidence = await createParentEvidence(fixture, '32-unavailable');
+    const accepted = fixture.run('accept', '32-unavailable', '--shared', '--route', route, '--source', source, '--evidence', evidence.manifestFile, '--evidence-root', path.join(fixture.root, 'evidence'), '--reason', 'synthetic real route acceptance');
+    assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
+    const after = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+    assert.equal(after.pages['32-unavailable'].route, route);
+    assert.equal(after.pages['32-unavailable'].source, source);
+    assert.equal(after.pages['32-unavailable'].status, 'accepted');
+    assert.equal(fixture.run('check').status, 0);
   } finally {
     fixture.cleanup();
   }

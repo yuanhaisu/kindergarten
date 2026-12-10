@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as teacherDna from './teacher-dna-sync.mjs';
+import { buildFingerprint } from './design-evidence.mjs';
 import { createSyntheticManifest, createSyntheticTarget } from './fixtures/design-evidence-fixture.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -40,9 +41,12 @@ async function createTeacherDnaFixture() {
   fs.cpSync(path.join(repoRoot, 'teacher/src'), path.join(root, 'teacher/src'), { recursive: true });
   fs.cpSync(path.join(repoRoot, 'shared-ui'), path.join(root, 'shared-ui'), { recursive: true });
   fs.cpSync(path.join(repoRoot, `${designRel}/teacher`), path.join(root, `${designRel}/teacher`), { recursive: true });
+  fs.mkdirSync(path.join(root, 'docs/design-evidence'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'docs/design-evidence/semantic-policy-teacher.json'), `${JSON.stringify({ schemaVersion: 1, surface: 'teacher', synthetic: true }, null, 2)}\n`);
   const buildDir = path.join(root, 'teacher/dist/dev/mp-weixin');
   fs.mkdirSync(buildDir, { recursive: true });
   fs.writeFileSync(path.join(buildDir, 'app.js'), '// synthetic teacher build fixture\n');
+  fs.writeFileSync(path.join(buildDir, 'design-build.json'), `${JSON.stringify({ sha256: buildFingerprint(root, 'teacher'), commit: 'synthetic-teacher', createdAt: '2026-12-10T00:00:00.000Z' }, null, 2)}\n`);
   const fixtureScript = path.join(root, 'scripts/teacher-dna-sync.mjs');
   return {
     root,
@@ -168,6 +172,24 @@ test('teacher v1 evidence accepts while baseline remains functional-only', async
     assert.equal(lock.v1['01-growth-create'].status, 'accepted');
     assert.equal(lock.baseline['03-notice-create'].status, 'functional-pass');
     assert.notEqual(lock.baseline['03-notice-create'].status, 'accepted');
+    assert.equal(fixture.run('check').status, 0);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('teacher shared-base drift reopens accepted v1 faces on sync', async () => {
+  const fixture = await createTeacherDnaFixture();
+  try {
+    assert.equal(fixture.run('sync').status, 0);
+    const evidence = await createTeacherEvidence(fixture, '02-home-feed');
+    assert.equal(fixture.run('accept', '02-home-feed', '--evidence', evidence.manifestFile, '--evidence-root', path.join(fixture.root, 'evidence'), '--reason', 'synthetic acceptance').status, 0);
+    fs.appendFileSync(path.join(fixture.root, 'shared-ui/AppButton.vue'), '\n<!-- synthetic teacher shared drift -->\n');
+    assert.equal(fixture.run('check').status, 1);
+    assert.equal(fixture.run('sync').status, 0);
+    const lock = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    assert.equal(lock.v1['02-home-feed'].status, 'pending');
+    assert.equal(lock.v1['02-home-feed'].evidence, undefined);
     assert.equal(fixture.run('check').status, 0);
   } finally {
     fixture.cleanup();

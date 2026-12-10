@@ -9,14 +9,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { depsSha } from './design-sync.mjs';
 import {
-  buildFingerprint,
+  buildEvidence,
   directoryFingerprint,
   sharedFingerprint,
   tokenFingerprint,
+  latestGitTimestamp,
+  semanticPolicyFingerprint,
   sha256File,
   sha256Text,
   validateGateCheckpoint,
@@ -65,7 +66,7 @@ function sourceFor(route) {
 function hashPaths(files) {
   const hash = crypto.createHash('sha256');
   for (const file of [...new Set(files)].sort()) {
-    if (!fs.existsSync(file)) continue;
+    if (!fs.existsSync(file)) throw new Error(`必需文件缺失: ${rel(file)}`);
     hash.update(rel(file));
     hash.update('\0');
     hash.update(fs.readFileSync(file));
@@ -112,10 +113,14 @@ function designSha(face) {
 }
 
 function supportFingerprint() {
-  return hashPaths([
+  const required = [
     path.join(repoRoot, 'teacher/src/pages.json'),
     path.join(repoRoot, 'teacher/src/App.vue'),
     path.join(repoRoot, 'teacher/src/components/BottomNav.vue'),
+  ];
+  for (const file of required) if (!fs.existsSync(file)) fail(`老师 DNA 底座必需文件缺失: ${rel(file)}`);
+  return hashPaths([
+    ...required,
     ...walkFiles(path.join(repoRoot, 'teacher/src/static/icons/dna')),
   ]);
 }
@@ -123,20 +128,20 @@ function supportFingerprint() {
 export function faceEvidenceFingerprints(route) {
   const source = sourceFor(route);
   const absolute = path.join(repoRoot, source);
-  let commit = 'unknown';
-  try {
-    commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-  } catch {
-    // Fixture repositories intentionally have no .git directory.
-  }
+  const build = buildEvidence(repoRoot, 'teacher');
   return {
     codeSha256: fs.existsSync(absolute) ? sha256File(absolute) : null,
     depsSha: fs.existsSync(absolute) ? depsSha({ surface: 'teacher', path: source }) : null,
     supportSha256: supportFingerprint(),
     sharedSha256: sharedFingerprint(repoRoot, 'teacher'),
     tokenSha256: tokenFingerprint(repoRoot, 'teacher'),
-    buildSha256: buildFingerprint(repoRoot, 'teacher'),
-    commit,
+    policySha256: semanticPolicyFingerprint(repoRoot, 'teacher'),
+    surface: 'teacher',
+    sourceChangedAt: latestGitTimestamp(repoRoot, [absolute]),
+    buildSha256: build.sha256,
+    buildCommit: build.commit,
+    buildCreatedAt: build.createdAt,
+    commit: build.commit,
   };
 }
 
@@ -198,10 +203,14 @@ export function loadLock() {
 
 function commandSync(entries) {
   const previous = loadLock();
+  const currentSupport = supportFingerprint();
+  const currentShared = sharedFingerprint(repoRoot, 'teacher');
+  const currentToken = tokenFingerprint(repoRoot, 'teacher');
+  const baseChanged = previous && (previous.support?.sha256 !== currentSupport || previous.shared?.sha256 !== currentShared || previous.token?.sha256 !== currentToken);
   const v1 = {};
   for (const [face, current] of Object.entries(entries.v1)) {
     const saved = previous?.v1?.[face];
-    const reopened = saved && saved.designSha256 !== current.designSha256 && saved.status === 'accepted';
+    const reopened = saved && (saved.designSha256 !== current.designSha256 || baseChanged) && saved.status === 'accepted';
     v1[face] = saved ? {
       ...saved,
       ...current,
@@ -213,7 +222,7 @@ function commandSync(entries) {
   const baseline = {};
   for (const [face, current] of Object.entries(entries.baseline)) {
     const saved = previous?.baseline?.[face];
-    const reopened = saved && saved.designSha256 !== current.designSha256 && saved.status === 'functional-pass';
+    const reopened = saved && (saved.designSha256 !== current.designSha256 || baseChanged) && saved.status === 'functional-pass';
     baseline[face] = saved ? {
       ...saved,
       ...current,
@@ -231,6 +240,9 @@ function commandSync(entries) {
     baseline: 'teacher DNA v1 production inventory',
     inventorySha256: entries.inventorySha256,
     expected: entries.expected,
+    support: { sha256: currentSupport },
+    shared: { sha256: currentShared },
+    token: { sha256: currentToken },
     v1: sortObject(v1),
     baseline: sortObject(baseline),
     noDna: sortObject(noDna),
@@ -244,6 +256,9 @@ function commandCheck(entries) {
   const errors = [];
   if (lock.version !== 1) errors.push('lock version 不支持');
   if (lock.inventorySha256 !== entries.inventorySha256) errors.push('生产 inventory 变了 → 运行 design:teacher-dna:sync');
+  if (lock.support?.sha256 !== supportFingerprint()) errors.push('老师 DNA 底座变了 → 运行 design:teacher-dna:sync');
+  if (lock.shared?.sha256 !== sharedFingerprint(repoRoot, 'teacher')) errors.push('老师共享组件变了 → 运行 design:teacher-dna:sync');
+  if (lock.token?.sha256 !== tokenFingerprint(repoRoot, 'teacher')) errors.push('老师主题/token 变了 → 运行 design:teacher-dna:sync');
   for (const group of ['v1', 'baseline', 'noDna']) {
     const expectedKeys = Object.keys(entries[group]).sort();
     const savedKeys = Object.keys(lock[group] || {}).sort();
@@ -312,6 +327,9 @@ function commandAccept(entries, options) {
   if (!targets.length) fail('用法: design:teacher-dna:accept -- <design-face> [--functional] --evidence "..." --reason "..."');
   const lock = loadLock();
   if (!lock) fail('缺少 teacher-dna.lock.json → 先运行 design:teacher-dna:sync');
+  if (lock.support?.sha256 !== supportFingerprint() || lock.shared?.sha256 !== sharedFingerprint(repoRoot, 'teacher') || lock.token?.sha256 !== tokenFingerprint(repoRoot, 'teacher')) {
+    fail('老师 DNA 底座/共享组件/token 已变化；先运行 design:teacher-dna:sync 重开受影响目标');
+  }
   for (const target of targets) {
     const v1 = entries.v1[target];
     const baseline = entries.baseline[target];
@@ -319,8 +337,11 @@ function commandAccept(entries, options) {
     if (!entry) fail(`未知或不可 accept 的老师设计面: ${target}（NO_DNA 不计 DNA）`);
     if (v1 && functional) fail(`${target}: v1 DNA accept 不能使用 --functional`);
     if (baseline && !functional) fail(`${target}: baseline 只能使用 --functional，不得 accepted/ALIGNED`);
-    const current = { ...faceEvidenceFingerprints(entry.route), designSha256: entry.designSha256 };
-    if (!current.buildSha256) fail(`${target}: 缺少构建产物指纹，请先构建老师端`);
+    const current = {
+      ...faceEvidenceFingerprints(entry.route),
+      designSha256: entry.designSha256,
+      designChangedAt: latestGitTimestamp(repoRoot, [path.join(designRoot, entry.designDir), ...SHARED_DESIGN_FILES.map((file) => path.join(designRoot, file))]),
+    };
     const evidenceRef = loadAcceptanceEvidence({
       targetType: 'design-surface',
       targetId: entry.face,
@@ -331,9 +352,9 @@ function commandAccept(entries, options) {
       query: null,
     }, current, evidenceFile, evidenceRoot);
     if (v1) {
-      lock.v1[target] = { ...lock.v1[target], ...entry, status: 'accepted', codeSha256: current.codeSha256, depsSha: current.depsSha, reviewedAt: new Date().toISOString().slice(0, 10), reason, evidence: evidenceRef };
+      lock.v1[target] = { ...lock.v1[target], ...entry, status: 'accepted', codeSha256: current.codeSha256, depsSha: current.depsSha, supportSha256: current.supportSha256, sharedSha256: current.sharedSha256, tokenSha256: current.tokenSha256, reviewedAt: new Date().toISOString().slice(0, 10), reason, evidence: evidenceRef };
     } else {
-      lock.baseline[target] = { ...lock.baseline[target], ...entry, status: 'functional-pass', reviewedAt: new Date().toISOString().slice(0, 10), reason, evidence: evidenceRef };
+      lock.baseline[target] = { ...lock.baseline[target], ...entry, status: 'functional-pass', codeSha256: current.codeSha256, depsSha: current.depsSha, supportSha256: current.supportSha256, sharedSha256: current.sharedSha256, tokenSha256: current.tokenSha256, reviewedAt: new Date().toISOString().slice(0, 10), reason, evidence: evidenceRef };
     }
   }
   writeJson(lockFile, lock);

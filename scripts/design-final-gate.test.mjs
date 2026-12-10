@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateParentFinal, validateTeacherFinal } from './design-final-gate.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { validateParentFinal, validateTeacherFinal, validateParentEvidenceCheck, validateTeacherEvidenceCheck } from './design-final-gate.mjs';
 
 const NOW = '2026-12-10T12:00:00.000Z';
 const HASH = 'a'.repeat(64);
@@ -12,6 +15,7 @@ const CURRENT = {
   sharedSha256: HASH,
   tokenSha256: HASH,
   buildSha256: HASH,
+  policySha256: HASH,
 };
 
 const PARENT_PAGES = [
@@ -73,11 +77,25 @@ function makeTarget({ type, id, surface = 'parent', tier = 'v1', route, source, 
   };
 }
 
-function parentFixture() {
+function createFinalRepo(surface, routes, sources) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), `design-final-${surface}-`));
+  fs.mkdirSync(path.join(root, surface, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(root, surface, 'src/pages.json'), `${JSON.stringify({ pages: [...new Set(routes)].map((route) => ({ path: route })) }, null, 2)}\n`);
+  for (const source of new Set(sources)) {
+    const file = path.join(root, source);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '<!-- synthetic final-gate source fixture -->\n');
+  }
+  return root;
+}
+
+function parentFixture(withRepo = false) {
   const inventory = {
+    inventorySha256: HASH,
     expected: { pages: 29, hidden: 4, states: 13 },
     pages: V1,
     hidden: HIDDEN,
+    pageMeta: Object.fromEntries(PARENT_PAGES.map((slug) => [slug, { route: routeFor(slug), source: `parent/src/${routeFor(slug)}.vue` }])),
     states: STATES.map(([key, slug, state, query]) => ({ key, slug, state, query, route: routeFor(slug), file: `synthetic/${slug}-${state}.html` })),
   };
   const pages = {};
@@ -90,12 +108,16 @@ function parentFixture() {
       source: `parent/src/${routeFor(slug)}.vue`,
       codeSha256: hidden ? null : HASH,
       depsSha: hidden ? null : HASH,
+      designSha: hidden ? null : HASH,
+      supportSha256: hidden ? null : HASH,
+      sharedSha256: hidden ? null : HASH,
+      tokenSha256: hidden ? null : HASH,
       ...(hidden ? {} : { evidence: { targetId: slug, targetType: 'page' } }),
     };
   }
   const states = {};
   for (const [key, slug, state, query] of STATES) {
-    states[key] = { key, slug, state, query, status: 'accepted', evidence: { targetId: key, targetType: 'state' } };
+    states[key] = { key, slug, state, query, route: routeFor(slug), source: `parent/src/${routeFor(slug)}.vue`, status: 'accepted', designSha: HASH, codeSha256: HASH, depsSha: HASH, supportSha256: HASH, sharedSha256: HASH, tokenSha256: HASH, evidence: { targetId: key, targetType: 'state' } };
   }
   const targets = [];
   for (const slug of V1) {
@@ -107,8 +129,12 @@ function parentFixture() {
   for (const slug of HIDDEN) {
     targets.push(makeTarget({ type: 'hidden-guard', id: `${slug}:hidden-guard`, tier: 'guard', route: routeFor(slug), source: 'parent/src/App.vue' }));
   }
-  targets.push(makeTarget({ type: 'signup-guard', id: '07-notice-detail:signup-guard', tier: 'guard', route: routeFor('07-notice-detail'), source: 'parent/src/App.vue' }));
-  return { inventory, lock: { pages, states }, targets, context: { now: NOW, current: CURRENT } };
+  targets.push(makeTarget({ type: 'signup-guard', id: '07-notice-detail:signup-guard', tier: 'guard', route: routeFor('07-notice-detail'), source: 'parent/src/App.vue', query: 'variant=signup' }));
+  const context = { now: NOW, current: CURRENT };
+  if (withRepo) {
+    context.repoRoot = createFinalRepo('parent', [...V1, ...HIDDEN].map(routeFor), [...Object.values(inventory.pageMeta).map((meta) => meta.source), 'parent/src/App.vue']);
+  }
+  return { inventory, lock: { inventory: { sha256: HASH }, pages, states }, targets, context, cleanup: () => context.repoRoot && fs.rmSync(context.repoRoot, { recursive: true, force: true }) };
 }
 
 const TEACHER_V1 = [
@@ -137,26 +163,36 @@ const TEACHER_NO_DNA = [
   'pages/auth/consent', 'pages/kindergartens/index',
 ];
 
-function teacherFixture() {
+function teacherFixture(withRepo = false) {
   const inventory = {
+    inventorySha256: HASH,
     expected: { routes: 25, v1Routes: 6, v1Faces: 8, baselineRoutes: 5, baselineFaces: 7, noDnaRoutes: 14 },
     v1Faces: TEACHER_V1.map(([face, route]) => ({ face, route })),
     baselineFaces: TEACHER_BASELINE.map(([face, route]) => ({ face, route })),
     noDnaRoutes: TEACHER_NO_DNA,
   };
-  const v1 = Object.fromEntries(TEACHER_V1.map(([face, route]) => [face, { face, route, source: `teacher/src/${route}.vue`, status: 'accepted', codeSha256: HASH, depsSha: HASH, evidence: { targetId: face, targetType: 'design-surface' } }]));
-  const baseline = Object.fromEntries(TEACHER_BASELINE.map(([face, route]) => [face, { face, route, source: `teacher/src/${route}.vue`, status: 'functional-pass', evidence: { targetId: face, targetType: 'design-surface' } }]));
-  const noDna = Object.fromEntries(TEACHER_NO_DNA.map((route) => [route, { route, status: 'follow-up' }]));
+  const v1 = Object.fromEntries(TEACHER_V1.map(([face, route]) => [face, { face, route, source: `teacher/src/${route}.vue`, status: 'accepted', designSha256: HASH, codeSha256: HASH, depsSha: HASH, supportSha256: HASH, sharedSha256: HASH, tokenSha256: HASH, evidence: { targetId: face, targetType: 'design-surface' } }]));
+  const baseline = Object.fromEntries(TEACHER_BASELINE.map(([face, route]) => [face, { face, route, source: `teacher/src/${route}.vue`, status: 'functional-pass', designSha256: HASH, codeSha256: HASH, depsSha: HASH, supportSha256: HASH, sharedSha256: HASH, tokenSha256: HASH, evidence: { targetId: face, targetType: 'design-surface' } }]));
+  const noDna = Object.fromEntries(TEACHER_NO_DNA.map((route) => [route, { route, source: `teacher/src/${route}.vue`, status: 'follow-up' }]));
   const targets = [
     ...TEACHER_V1.map(([face, route]) => makeTarget({ type: 'design-surface', id: face, surface: 'teacher', route, source: `teacher/src/${route}.vue` })),
     ...TEACHER_BASELINE.map(([face, route]) => makeTarget({ type: 'design-surface', id: face, surface: 'teacher', tier: 'baseline', route, source: `teacher/src/${route}.vue` })),
   ];
-  return { inventory, lock: { v1, baseline, noDna }, targets, context: { now: NOW, current: CURRENT } };
+  const context = { now: NOW, current: CURRENT };
+  if (withRepo) {
+    const routes = [...TEACHER_V1, ...TEACHER_BASELINE].map(([, route]) => route);
+    context.repoRoot = createFinalRepo('teacher', routes, routes.map((route) => `teacher/src/${route}.vue`));
+  }
+  return { inventory, lock: { inventorySha256: HASH, v1, baseline, noDna }, targets, context, cleanup: () => context.repoRoot && fs.rmSync(context.repoRoot, { recursive: true, force: true }) };
 }
 
 test('parent final gate accepts a synthetic 29/4/13/0 fixture with all guard evidence', () => {
-  const fixture = parentFixture();
-  assert.deepEqual(validateParentFinal(fixture), []);
+  const fixture = parentFixture(true);
+  try {
+    assert.deepEqual(validateParentFinal(fixture), []);
+  } finally {
+    fixture.cleanup();
+  }
 });
 
 test('parent final gate rejects pending, missing guards, null 32 and stale evidence', () => {
@@ -167,6 +203,10 @@ test('parent final gate rejects pending, missing guards, null 32 and stale evide
     (fixture) => { fixture.targets = fixture.targets.filter((target) => target.targetId !== '07-notice-detail:signup-guard'); },
     (fixture) => { fixture.lock.pages['32-unavailable'].route = null; fixture.lock.pages['32-unavailable'].source = null; fixture.targets.find((target) => target.targetId === '32-unavailable').route = null; },
     (fixture) => { fixture.targets.find((target) => target.targetId === '01-home').codeSha256 = 'b'.repeat(64); },
+    (fixture) => { fixture.lock.pages['01-home'].route = 'pages/wrong/index'; },
+    (fixture) => { fixture.lock.pages['01-home'].codeSha256 = 'b'.repeat(64); },
+    (fixture) => { fixture.lock.inventory.sha256 = 'b'.repeat(64); },
+    (fixture) => { const target = fixture.targets.find((item) => item.targetId === '07-notice-detail:signup-guard'); target.query = null; target.source = 'parent/src/pages/notice/detail.vue'; },
   ];
   for (const mutate of cases) {
     const fixture = parentFixture();
@@ -176,8 +216,12 @@ test('parent final gate rejects pending, missing guards, null 32 and stale evide
 });
 
 test('teacher final gate accepts eight v1 faces, seven functional baseline faces and fourteen NO_DNA routes', () => {
-  const fixture = teacherFixture();
-  assert.deepEqual(validateTeacherFinal(fixture), []);
+  const fixture = teacherFixture(true);
+  try {
+    assert.deepEqual(validateTeacherFinal(fixture), []);
+  } finally {
+    fixture.cleanup();
+  }
 });
 
 test('teacher final gate rejects a missing notice face or baseline/NO_DNA DNA promotion', () => {
@@ -186,10 +230,46 @@ test('teacher final gate rejects a missing notice face or baseline/NO_DNA DNA pr
     (fixture) => { fixture.lock.baseline['03-notice-create'].status = 'accepted'; },
     (fixture) => { fixture.lock.noDna['pages/calendar/index'].status = 'accepted'; },
     (fixture) => { fixture.inventory.v1Faces.pop(); },
+    (fixture) => { fixture.lock.v1['01-growth-create'].route = 'pages/wrong/index'; },
+    (fixture) => { fixture.lock.v1['01-growth-create'].codeSha256 = 'b'.repeat(64); },
+    (fixture) => { fixture.lock.inventorySha256 = 'b'.repeat(64); },
   ];
   for (const mutate of cases) {
     const fixture = teacherFixture();
     mutate(fixture);
     assert.ok(validateTeacherFinal(fixture).length > 0);
+  }
+});
+
+test('evidence check derives parent expectations from lock and production inventory', () => {
+  const fixture = parentFixture(true);
+  try {
+    const entries = {
+      pages: Object.fromEntries(Object.entries(fixture.inventory.pageMeta).map(([slug, meta]) => [slug, { ...meta, designSha: HASH }])),
+      states: Object.fromEntries(fixture.inventory.states.map((state) => [state.key, { ...state, designSha: HASH }])),
+    };
+    const targets = fixture.targets.filter((target) => ['page', 'state'].includes(target.targetType));
+    assert.deepEqual(validateParentEvidenceCheck({ entries, lock: fixture.lock, targets, context: fixture.context }), []);
+    const swapped = structuredClone(targets);
+    swapped[0].route = 'pages/wrong/index';
+    assert.ok(validateParentEvidenceCheck({ entries, lock: fixture.lock, targets: swapped, context: fixture.context }).length > 0);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('evidence check derives teacher expectations from lock and production inventory', () => {
+  const fixture = teacherFixture(true);
+  try {
+    const entries = {
+      v1: Object.fromEntries(fixture.inventory.v1Faces.map((face) => [face.face, { ...face, source: `teacher/src/${face.route}.vue`, designSha256: HASH }])),
+      baseline: Object.fromEntries(fixture.inventory.baselineFaces.map((face) => [face.face, { ...face, source: `teacher/src/${face.route}.vue`, designSha256: HASH }])),
+    };
+    assert.deepEqual(validateTeacherEvidenceCheck({ entries, lock: fixture.lock, targets: fixture.targets, context: fixture.context }), []);
+    const swapped = structuredClone(fixture.targets);
+    swapped[0].source = 'teacher/src/pages/wrong.vue';
+    assert.ok(validateTeacherEvidenceCheck({ entries, lock: fixture.lock, targets: swapped, context: fixture.context }).length > 0);
+  } finally {
+    fixture.cleanup();
   }
 });

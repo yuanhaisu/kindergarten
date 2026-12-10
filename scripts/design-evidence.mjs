@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 export const EVIDENCE_SCHEMA_VERSION = 1;
@@ -46,8 +47,8 @@ function walkFiles(dir) {
 function hashFiles(repoRoot, files) {
   const hash = crypto.createHash('sha256');
   for (const file of [...new Set(files)].sort()) {
-    if (!fs.existsSync(file)) continue;
     const relative = path.relative(repoRoot, file).split(path.sep).join('/');
+    if (!fs.existsSync(file)) throw new Error(`必需文件缺失: ${relative}`);
     let content = fs.readFileSync(file);
     if (file.endsWith('.scss')) {
       content = Buffer.from(content.toString('utf8').replace(/^\/\/ Generated on .*$/m, '// Generated on <stable>'));
@@ -61,9 +62,14 @@ function hashFiles(repoRoot, files) {
 }
 
 export function sharedFingerprint(repoRoot, surface) {
+  const sharedRoot = path.join(repoRoot, 'shared-ui');
+  const componentsRoot = path.join(repoRoot, surface, 'src/components');
+  for (const [label, dir] of [['shared-ui', sharedRoot], [`${surface}/src/components`, componentsRoot]]) {
+    if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory() || walkFiles(dir).length === 0) throw new Error(`必需共享目录缺失或为空: ${label}`);
+  }
   const files = [
-    ...walkFiles(path.join(repoRoot, 'shared-ui')),
-    ...walkFiles(path.join(repoRoot, surface, 'src/components')),
+    ...walkFiles(sharedRoot),
+    ...walkFiles(componentsRoot),
   ];
   return hashFiles(repoRoot, files);
 }
@@ -78,16 +84,58 @@ export function tokenFingerprint(repoRoot, surface) {
   return hashFiles(repoRoot, files);
 }
 
-export function buildFingerprint(repoRoot, surface) {
-  const buildRoot = process.env.DESIGN_BUILD_ROOT
+function buildRoot(repoRoot, surface) {
+  return process.env.DESIGN_BUILD_ROOT
     ? path.resolve(repoRoot, process.env.DESIGN_BUILD_ROOT)
     : path.join(repoRoot, surface, 'dist/dev/mp-weixin');
-  if (!fs.existsSync(buildRoot)) return null;
-  return hashFiles(buildRoot, walkFiles(buildRoot));
+}
+
+export function buildFingerprint(repoRoot, surface) {
+  const root = buildRoot(repoRoot, surface);
+  if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) throw new Error(`构建产物目录缺失: ${surface}/dist/dev/mp-weixin`);
+  const files = walkFiles(root).filter((file) => path.basename(file) !== 'design-build.json');
+  if (files.length === 0) throw new Error(`构建产物目录为空: ${surface}/dist/dev/mp-weixin`);
+  return hashFiles(root, files);
+}
+
+export function buildEvidence(repoRoot, surface) {
+  const root = buildRoot(repoRoot, surface);
+  const sha256 = buildFingerprint(repoRoot, surface);
+  const manifestFile = path.join(root, 'design-build.json');
+  if (!fs.existsSync(manifestFile)) throw new Error(`缺少构建证据 manifest: ${surface}/dist/dev/mp-weixin/design-build.json`);
+  const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+  if (manifest.sha256 !== sha256) throw new Error(`构建证据 manifest hash 不匹配: ${surface}`);
+  if (typeof manifest.commit !== 'string' || !manifest.commit.trim()) throw new Error(`构建证据 manifest commit 无效: ${surface}`);
+  const buildCreated = parseTime(manifest.createdAt);
+  if (buildCreated === null) throw new Error(`构建证据 manifest createdAt 无效: ${surface}`);
+  return { sha256, commit: manifest.commit, createdAt: manifest.createdAt };
+}
+
+export function semanticPolicyFingerprint(repoRoot, surface) {
+  const file = path.join(repoRoot, `docs/design-evidence/semantic-policy${surface === 'teacher' ? '-teacher' : ''}.json`);
+  if (!fs.existsSync(file)) throw new Error(`缺少 ${surface} semantic policy: ${path.relative(repoRoot, file)}`);
+  const policy = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (policy.surface !== surface) throw new Error(`${surface} semantic policy surface 不匹配`);
+  return sha256File(file);
+}
+
+export function latestGitTimestamp(repoRoot, files) {
+  const existing = files.filter((file) => fs.existsSync(file));
+  if (!existing.length) return null;
+  const relative = existing.map((file) => path.relative(repoRoot, file).split(path.sep).join('/'));
+  try {
+    const value = execFileSync('git', ['log', '-1', '--format=%cI', '--', ...relative], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    return parseTime(value) === null ? null : value;
+  } catch {
+    return null;
+  }
 }
 
 export function directoryFingerprint(repoRoot, dir) {
-  return hashFiles(repoRoot, walkFiles(dir));
+  if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) throw new Error(`设计目录缺失: ${path.relative(repoRoot, dir)}`);
+  const files = walkFiles(dir);
+  if (files.length === 0) throw new Error(`设计目录为空: ${path.relative(repoRoot, dir)}`);
+  return hashFiles(repoRoot, files);
 }
 
 function isHash(value) {
@@ -255,10 +303,38 @@ export function validateTargetEvidence(target, context = {}) {
   }
 
   if (context.current) {
+    compareCurrent(target.surface, context.current.surface, 'surface', errors);
     for (const field of ['designSha256', 'codeSha256', 'depsSha', 'supportSha256', 'sharedSha256', 'tokenSha256']) {
       compareCurrent(target[field], context.current[field], field, errors);
     }
     compareCurrent(target.build?.sha256, context.current.buildSha256, 'build.sha256', errors);
+    compareCurrent(target.build?.commit, context.current.buildCommit, 'build.commit', errors);
+    compareCurrent(target.build?.createdAt, context.current.buildCreatedAt, 'build.createdAt', errors);
+    compareCurrent(target.semanticGate?.policySha256, context.current.policySha256, 'semanticGate.policySha256', errors);
+  }
+
+  if (context.current) {
+    const boundTimes = [
+      context.current.sourceChangedAt,
+      context.current.designChangedAt,
+      context.current.buildCreatedAt,
+      context.current.notBefore,
+    ].map(parseTime).filter((time) => time !== null);
+    const notBefore = boundTimes.length ? Math.max(...boundTimes) : null;
+    if (notBefore !== null) {
+      const checks = [
+        ['build.createdAt', target.build?.createdAt],
+        ...(Array.isArray(target.screenshots) ? target.screenshots : []).map((shot, index) => [`screenshots[${index}].capturedAt`, shot.capturedAt]),
+        ['reviewer.reviewedAt', target.reviewer?.reviewedAt],
+        ['mcpVision.generatedAt', target.mcpVision?.generatedAt],
+        ['semanticGate.measuredAt', target.semanticGate?.measuredAt],
+        ['generatedAt', target.generatedAt],
+      ];
+      for (const [label, value] of checks) {
+        const time = parseTime(value);
+        if (time !== null && time < notBefore) errors.push(`${label} 早于当前 build/design/source 绑定基线`);
+      }
+    }
   }
   return errors;
 }
@@ -415,6 +491,7 @@ export function validateGateCheckpoint(checkpoint, context = {}) {
       if (gate.state !== 'CLOSED') errors.push(`${gate.ticket || expectedTicket} 必须为 CLOSED`);
       if (!Number.isInteger(gate.issue) || gate.issue <= 0) errors.push(`${gate.ticket || expectedTicket} 缺少 issue 编号`);
       requireString(gate.url, `${gate.ticket || expectedTicket}.url`, errors);
+      if (gate.url !== `https://github.com/yuanhaisu/kindergarten/issues/${gate.issue}`) errors.push(`${gate.ticket || expectedTicket} issue URL 与编号不匹配`);
       timeErrors(gate.closedAt, `${gate.ticket || expectedTicket}.closedAt`, errors);
       if (!Array.isArray(gate.approvalEvidence) || gate.approvalEvidence.length === 0) {
         errors.push(`${gate.ticket || expectedTicket} 缺少 approvalEvidence`);
@@ -423,7 +500,14 @@ export function validateGateCheckpoint(checkpoint, context = {}) {
           if (!isObject(evidence)) errors.push(`${gate.ticket || expectedTicket} approvalEvidence 必须是对象`);
           else {
             requireString(evidence.uri, `${gate.ticket || expectedTicket} approval uri`, errors);
+            if (evidence.uri !== gate.url) errors.push(`${gate.ticket || expectedTicket} approval URI 与 gate issue 不匹配`);
             requireHash(evidence.sha256, `${gate.ticket || expectedTicket} approval sha256`, errors);
+            requireString(evidence.content, `${gate.ticket || expectedTicket} approval content`, errors);
+            if (typeof evidence.content === 'string') {
+              if (sha256Text(evidence.content) !== evidence.sha256) errors.push(`${gate.ticket || expectedTicket} approval 内容 hash 不匹配`);
+              if (!/^## Decision/m.test(evidence.content) || !/^## Approval/m.test(evidence.content)) errors.push(`${gate.ticket || expectedTicket} approval 缺少 Decision/Approval 内容`);
+              if (!/- \[x\]\s*用户于\s+\d{4}-\d{2}-\d{2}\s+明确选择本决策/.test(evidence.content)) errors.push(`${gate.ticket || expectedTicket} approval 缺少用户批准标记`);
+            }
           }
         }
       }

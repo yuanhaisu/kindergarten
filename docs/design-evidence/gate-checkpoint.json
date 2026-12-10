@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "integrationBranch": "feat/spec-290-production-closeout",
-  "verifiedAt": "2026-12-10T03:31:52.901Z",
+  "verifiedAt": "2026-12-10T04:12:37.522Z",
   "decisionSnapshot": {
     "uri": "https://github.com/yuanhaisu/kindergarten/issues/290",
     "sha256": "53d05d72c47765c1c7a40624526bf6fafddcae7bed1eb39104f9345b9dd693be"
@@ -19,7 +19,8 @@
         {
           "type": "github-issue-content",
           "uri": "https://github.com/yuanhaisu/kindergarten/issues/291",
-          "sha256": "28fa7b58a5547629ec79881cdf23d15843aaddb738228d4010acceed1f49a6d8"
+          "sha256": "ace5fd9a6cfbcf5d7d309567db83ce503b7b3251507295c37e811fa1c12e6f20",
+          "content": "## Parent\n#290\n\n## Decision\n采用 #88：班内共享常开、旧 false 视为开；成长相册聚合班级相册；显式 supersede ADR-0003/#133，完成法务签署并同步政策/GLOSSARY/设计源/官网 checker。\n\n## Approval\n- [x] 用户于 2026-12-10 明确选择本决策。\n- [x] 决策范围、下游 owner 与扩大范围时的重开规则已记录。\n\n## Downstream implementation\n#304 #305 #308 #317\n\n本票仅关闭决策 Gate；SoT、设计源、契约、迁移与页面实现由下游 A 票验收，不在本票冒充已完成。\n"
         }
       ]
     },
@@ -35,7 +36,8 @@
         {
           "type": "github-issue-content",
           "uri": "https://github.com/yuanhaisu/kindergarten/issues/292",
-          "sha256": "77c0f1eb448dae675354da6e2f1a0476aca8ab6829932b75e439d6d8a4958e44"
+          "sha256": "168afd7785001248aa030912f2b081f29f2de0d237fbeb78e77e56c1a1e538b2",
+          "content": "## Parent\n#290\n\n## Decision\n采用版本化唯一正文源 + 人工可审计灰度 runbook：版本+hash+生效日期；小程序/官网同源；双读→灰度→强制；政策内容端点进白名单。\n\n## Approval\n- [x] 用户于 2026-12-10 明确选择本决策。\n- [x] 决策范围、下游 owner 与扩大范围时的重开规则已记录。\n\n## Downstream implementation\n#304 #308 #324\n\n本票仅关闭决策 Gate；SoT、设计源、契约、迁移与页面实现由下游 A 票验收，不在本票冒充已完成。\n"
         }
       ]
     },
@@ -51,7 +53,8 @@
         {
           "type": "github-issue-content",
           "uri": "https://github.com/yuanhaisu/kindergarten/issues/293",
-          "sha256": "e5ca78fc6cf97289af96a7a64f6fa60bb5dab98715a119a2cc8131cb7b658365"
+          "sha256": "c88ee744e499e6472b28254351fa55f243d517ff21e3dd59bf7fab16b8d2bd37",
+          "content": "## Parent\n#290\n\n## Decision\n仅晋升已批准的 8 个老师 DNA v1 设计面；7 个 baseline 保持功能修复；14 个 NO_DNA 另开 follow-up；teacher token/组件变体加法式扩展。\n\n## Approval\n- [x] 用户于 2026-12-10 明确选择本决策。\n- [x] 决策范围、下游 owner 与扩大范围时的重开规则已记录。\n\n## Downstream implementation\n#303 #315–#320 #326\n\n本票仅关闭决策 Gate；SoT、设计源、契约、迁移与页面实现由下游 A 票验收，不在本票冒充已完成。\n"
         }
       ]
     },
@@ -67,7 +70,8 @@
         {
           "type": "github-issue-content",
           "uri": "https://github.com/yuanhaisu/kindergarten/issues/294",
-          "sha256": "8dbc010e980b11c62307205af16f241deeec9119057d4866fea1699c10ca4b74"
+          "sha256": "0d59cc630c05fd698305b10b9f9f5835e1fd6b5b7d1431b67264c7be659a2331",
+          "content": "## Parent\n#290\n\n## Decision\n语音转文字与成长删除入口正式移出 DNA v1；更新 notes/状态/accept；不实现假能力。\n\n## Approval\n- [x] 用户于 2026-12-10 明确选择本决策。\n- [x] 决策范围、下游 owner 与扩大范围时的重开规则已记录。\n\n## Downstream implementation\n#316\n\n本票仅关闭决策 Gate；SoT、设计源、契约、迁移与页面实现由下游 A 票验收，不在本票冒充已完成。\n"
         }
       ]
     },
@@ -83,7 +87,8 @@
         {
           "type": "github-issue-content",
           "uri": "https://github.com/yuanhaisu/kindergarten/issues/295",
-          "sha256": "c6f78e560842a071a8bfc1202cc2266125d8495d8d7f954dde9f1241825a30b8"
+          "sha256": "44d1393f9c0389bd482cb452a1431ad2f2cd3f313bccb5522df37cbb6d8b36d7",
+          "content": "## Parent\n#290\n\n## Decision\nv1 紧急联系人只展示已有家长/监护人真实数据或中性不可用；不新增学生级维护模型/API；维护能力另立 follow-up。\n\n## Approval\n- [x] 用户于 2026-12-10 明确选择本决策。\n- [x] 决策范围、下游 owner 与扩大范围时的重开规则已记录。\n\n## Downstream implementation\n#307\n\n本票仅关闭决策 Gate；SoT、设计源、契约、迁移与页面实现由下游 A 票验收，不在本票冒充已完成。\n"
         }
       ]
     },
@@ -99,7 +104,8 @@
         {
           "type": "github-issue-content",
           "uri": "https://github.com/yuanhaisu/kindergarten/issues/296",
-          "sha256": "b5a970668d67b90422efbfeb080544807881c83eec2524435dd7d39626f59296"
+          "sha256": "8962f7991231d553df590721ed76125752a57768ab983222b83074aa55d68089",
+          "content": "## Parent\n#290\n\n## Decision\n保留 2 个通知总开关+手机号可见性；免打扰/注销显示暂未开放；检查更新真实来源就绪前隐藏；总开关关→全关，开→保留细分偏好，无细分→默认开。\n\n## Approval\n- [x] 用户于 2026-12-10 明确选择本决策。\n- [x] 决策范围、下游 owner 与扩大范围时的重开规则已记录。\n\n## Downstream implementation\n#308\n\n本票仅关闭决策 Gate；SoT、设计源、契约、迁移与页面实现由下游 A 票验收，不在本票冒充已完成。\n"
         }
       ]
     },
@@ -115,7 +121,8 @@
         {
           "type": "github-issue-content",
           "uri": "https://github.com/yuanhaisu/kindergarten/issues/297",
-          "sha256": "b3512bf3275e4140ce9cf30da62ae80e40369f4fd4f752b4b61ec67ea3658ccb"
+          "sha256": "be96daf3a4c51db6f16c8169dd74018b7804b34c4917f78ae6d01a9a11dd9f13",
+          "content": "## Parent\n#290\n\n## Decision\n不做失败/撤回/重发/删除/取消定时；未读提醒+24h 去重；07a 对存量撤回通知只读展示；#227 仅 hidden guard/MCP，移除任务邀请旧 AC；提醒路由归 #317。\n\n## Approval\n- [x] 用户于 2026-12-10 明确选择本决策。\n- [x] 决策范围、下游 owner 与扩大范围时的重开规则已记录。\n\n## Downstream implementation\n#309 #317 #325\n\n本票仅关闭决策 Gate；SoT、设计源、契约、迁移与页面实现由下游 A 票验收，不在本票冒充已完成。\n"
         }
       ]
     },
@@ -131,7 +138,8 @@
         {
           "type": "github-issue-content",
           "uri": "https://github.com/yuanhaisu/kindergarten/issues/298",
-          "sha256": "1bbcc027f55d1d0e0123659a57adad4c0a41b61e6e2ae51488023aef958792d2"
+          "sha256": "dc924ea941a7a89abcc38531f785bc18dff74d174d00efb15e69af6c41382e9e",
+          "content": "## Parent\n#290\n\n## Decision\n晨检批量对象为当日已送入队列，不改 schema；全班正常只标未检；异常由老师逐人选需观察/劝返；按 pickup_record_id 幂等。\n\n## Approval\n- [x] 用户于 2026-12-10 明确选择本决策。\n- [x] 决策范围、下游 owner 与扩大范围时的重开规则已记录。\n\n## Downstream implementation\n#320\n\n本票仅关闭决策 Gate；SoT、设计源、契约、迁移与页面实现由下游 A 票验收，不在本票冒充已完成。\n"
         }
       ]
     },
@@ -147,7 +155,8 @@
         {
           "type": "github-issue-content",
           "uri": "https://github.com/yuanhaisu/kindergarten/issues/299",
-          "sha256": "e5a6c5670a0f4614dc7d5b9bcd28786072635e82ceb48996e5064714068ffacc"
+          "sha256": "07bc07d6869ce50b8a92c87d30e05573f1161283b69643a94d39a1f0b113a709",
+          "content": "## Parent\n#290\n\n## Decision\n从 v1 inventory/gallery/manifest 移除 participants、邀请/提醒、选中批量、部分失败；按 #277 允许配置补交；重锁 09/10/10a。\n\n## Approval\n- [x] 用户于 2026-12-10 明确选择本决策。\n- [x] 决策范围、下游 owner 与扩大范围时的重开规则已记录。\n\n## Downstream implementation\n#318\n\n本票仅关闭决策 Gate；SoT、设计源、契约、迁移与页面实现由下游 A 票验收，不在本票冒充已完成。\n"
         }
       ]
     },
@@ -163,7 +172,8 @@
         {
           "type": "github-issue-content",
           "uri": "https://github.com/yuanhaisu/kindergarten/issues/300",
-          "sha256": "d7814e518ff83ffd438775cc2af3f9badd8d3da7fac48d9dd0d5dbe07e9e109c"
+          "sha256": "e55b0011d9bb135d86fc4f2b5874e78d1757394d925db9991e10e3e6a647024f",
+          "content": "## Parent\n#290\n\n## Decision\n老师接送采用 scan→verify→confirm 两阶段；补 QR 状态机、幂等、取消/回滚与旧客户端兼容；未授权不显示接送人姓名。\n\n## Approval\n- [x] 用户于 2026-12-10 明确选择本决策。\n- [x] 决策范围、下游 owner 与扩大范围时的重开规则已记录。\n\n## Downstream implementation\n#319\n\n本票仅关闭决策 Gate；SoT、设计源、契约、迁移与页面实现由下游 A 票验收，不在本票冒充已完成。\n"
         }
       ]
     },
@@ -179,7 +189,8 @@
         {
           "type": "github-issue-content",
           "uri": "https://github.com/yuanhaisu/kindergarten/issues/301",
-          "sha256": "41733286b7fe8caeee26e33dbbdf68f7f1ea3110e7a4e7e239c35617b4096c68"
+          "sha256": "11c73e335ec4ecaf09a1ab733f290b1c291993d7889ecad6ad53ada20ee3ee9d",
+          "content": "## Parent\n#290\n\n## Decision\n家长班级页只展示现有契约字段；教室/时间/园所名/学科隐藏或中性不可用；电话不可拨，保留联系老师说明；补空错态。\n\n## Approval\n- [x] 用户于 2026-12-10 明确选择本决策。\n- [x] 决策范围、下游 owner 与扩大范围时的重开规则已记录。\n\n## Downstream implementation\n#313\n\n本票仅关闭决策 Gate；SoT、设计源、契约、迁移与页面实现由下游 A 票验收，不在本票冒充已完成。\n"
         }
       ]
     },
@@ -195,7 +206,8 @@
         {
           "type": "github-issue-content",
           "uri": "https://github.com/yuanhaisu/kindergarten/issues/302",
-          "sha256": "7caadda8e915faf94681f0e8b7090f25d5d2a8dd03fb13f0e0c05d5c030a4e25"
+          "sha256": "442664e28ee471ac7219f976f32259400a2fe71a15b8d0b3754b135442143b67",
+          "content": "## Parent\n#290\n\n## Decision\n新媒体严格端点/必填 student_id；旧端点保留但多孩歧义 fail closed；批准 ADR-0009 安全例外；转班历史按资源关联可见，转园/解绑/毕业超窗拒绝。\n\n## Approval\n- [x] 用户于 2026-12-10 明确选择本决策。\n- [x] 决策范围、下游 owner 与扩大范围时的重开规则已记录。\n\n## Downstream implementation\n#305\n\n本票仅关闭决策 Gate；SoT、设计源、契约、迁移与页面实现由下游 A 票验收，不在本票冒充已完成。\n"
         }
       ]
     }

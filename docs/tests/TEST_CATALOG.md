@@ -1749,4 +1749,11 @@
 | TC-NEW-DES-0012 | semantic gate 拒绝共享组件 legacy 默认 gradient/shadow | P0 | Unit | ✅ |
 | TC-NEW-DES-0013 | reference image 同时绑定 designSha 与 screenshot hash | P0 | Unit | ✅ |
 | TC-NEW-DES-0014 | A01 CI 只跑机制/夹具测试，不提前开启真实 strict final gate | P0 | Contract | ✅ |
+| TC-NEW-DES-0015 | evidence 各绑定时间不得早于当前 build/design/source，旧证据不能仅刷新 generatedAt | P0 | Unit | ✅ |
+| TC-NEW-DES-0016 | Gate checkpoint 重算 H01–H12 批准内容 hash 并核验用户批准标记 | P0 | Unit | ✅ |
+| TC-NEW-DES-0017 | evidence 必须匹配当前 semantic policy hash 与 surface | P0 | Unit | ✅ |
+| TC-NEW-DES-0018 | 必需 shared/token/build/design 文件缺失或目录为空时指纹计算失败 | P0 | Unit | ✅ |
+| TC-NEW-DES-0019 | evidence:check 与 final gate 按 production inventory/lock 构造 expected 并精确比对 route/source/指纹 | P0 | Unit | ✅ |
+| TC-NEW-DES-0020 | signup-guard 必须绑定 variant=signup query 与真实守卫 source/route | P0 | Unit | ✅ |
+| TC-NEW-DES-0021 | parent shared-ui/components/themes.css/token 漂移纳入 check/accept 与显式 reopen | P0 | Integration | ✅ |
 

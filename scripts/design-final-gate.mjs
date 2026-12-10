@@ -11,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   sha256File,
+  latestGitTimestamp,
   validateGateCheckpoint,
   validateTargetEvidence,
   verifyEvidenceFiles,
@@ -31,11 +32,46 @@ function indexTargets(targets, errors) {
 function validateTarget(target, expected, context, label, errors) {
   if (!target) {
     errors.push(`${label}: 缺少 evidence target`);
-    return;
+    return null;
   }
-  const current = context.currentForTarget ? context.currentForTarget(target) : context.current;
+  const baseCurrent = context.currentForTarget ? context.currentForTarget(target, expected) : context.current;
+  const current = baseCurrent ? { ...baseCurrent, surface: expected.surface } : baseCurrent;
   errors.push(...validateTargetEvidence(target, { ...context, expected, current }).map((error) => `${label}: ${error}`));
   if (context.evidenceRoot) errors.push(...verifyEvidenceFiles(target, context.evidenceRoot).map((error) => `${label}: ${error}`));
+  if (context.repoRoot) {
+    const root = context.repoRoot;
+    const pagesFile = path.join(root, expected.surface, 'src/pages.json');
+    try {
+      const pages = JSON.parse(fs.readFileSync(pagesFile, 'utf8'));
+      const routes = new Set((pages.pages || []).map((page) => page.path));
+      for (const group of pages.subPackages || pages.subpackages || []) {
+        const prefix = String(group.root || '').replace(/\/$/, '');
+        for (const page of group.pages || []) routes.add(prefix ? `${prefix}/${page.path}` : page.path);
+      }
+      if (!routes.has(expected.route)) errors.push(`${label}: route 不在生产 pages.json: ${expected.route}`);
+      const source = path.resolve(root, expected.source);
+      const relative = path.relative(root, source);
+      if (relative.startsWith('..') || path.isAbsolute(relative) || !fs.existsSync(source)) errors.push(`${label}: source 不存在或逃逸 repo: ${expected.source}`);
+    } catch (error) {
+      errors.push(`${label}: 无法核验生产 route/source: ${error.message}`);
+    }
+  }
+  return current;
+}
+
+function compareLockFingerprints(saved, current, label, errors, designField) {
+  if (!saved || !current) return;
+  const pairs = [
+    [designField, current.designSha256, 'design'],
+    ['codeSha256', current.codeSha256, 'code'],
+    ['depsSha', current.depsSha, 'deps'],
+    ['supportSha256', current.supportSha256, 'support'],
+    ['sharedSha256', current.sharedSha256, 'shared'],
+    ['tokenSha256', current.tokenSha256, 'token'],
+  ];
+  for (const [field, value, name] of pairs) {
+    if (value !== undefined && saved[field] !== value) errors.push(`${label}: lock ${name} 指纹与当前值不匹配`);
+  }
 }
 
 function sameKeys(actual, expected, label, errors) {
@@ -51,6 +87,8 @@ export function validateParentFinal({ inventory, lock, targets, context = {} }) 
   if (!Array.isArray(inventory?.hidden) || inventory.hidden.length !== 4) errors.push('parent hidden 页面必须恰好 4 个');
   if (!Array.isArray(inventory?.states) || inventory.states.length !== 13) errors.push('parent 契约状态必须恰好 13 个');
   if (JSON.stringify(inventory?.expected) !== JSON.stringify({ pages: 29, hidden: 4, states: 13 })) errors.push('parent inventory expected 数量契约漂移');
+  if (inventory?.inventorySha256 && lock?.inventory?.sha256 !== inventory.inventorySha256) errors.push('parent inventory hash 与 lock 不匹配');
+  if (!inventory?.pageMeta || typeof inventory.pageMeta !== 'object') errors.push('parent inventory 缺少 pageMeta route/source');
   if (!lock?.pages || !lock?.states) return [...errors, 'parent lock 缺少 pages/states'];
 
   const hidden = new Set(inventory.hidden || []);
@@ -62,12 +100,16 @@ export function validateParentFinal({ inventory, lock, targets, context = {} }) 
     if (!page) continue;
     if (page.status !== 'accepted') errors.push(`${slug}: 必须 accepted，当前 ${page.status}`);
     if (!page.route || !page.source) errors.push(`${slug}: accepted 必须有真实 route/source`);
+    const meta = inventory.pageMeta?.[slug];
+    if (meta && (page.route !== meta.route || page.source !== meta.source)) errors.push(`${slug}: lock route/source 与 production inventory 不匹配`);
     if (!page.codeSha256 || !page.depsSha) errors.push(`${slug}: accepted 必须有非空 code/deps 指纹`);
     if (page.evidence?.targetType !== 'page' || page.evidence?.targetId !== slug) errors.push(`${slug}: 缺少绑定的 page evidence`);
   }
   for (const slug of hidden) {
     const page = lock.pages[slug];
     if (page && page.status !== 'hidden') errors.push(`${slug}: hidden 页必须保持 hidden`);
+    const meta = inventory.pageMeta?.[slug];
+    if (page && meta && (page.route !== meta.route || page.source !== meta.source)) errors.push(`${slug}: hidden lock route/source 与 production inventory 不匹配`);
   }
   for (const state of inventory.states || []) {
     const saved = lock.states[state.key];
@@ -90,8 +132,8 @@ export function validateParentFinal({ inventory, lock, targets, context = {} }) 
   const targetMap = indexTargets(targets, errors);
   const expected = new Map();
   for (const slug of inventory.pages || []) {
-    const page = lock.pages[slug];
-    expected.set(`page:${slug}`, { targetType: 'page', targetId: slug, surface: 'parent', tier: 'v1', route: page?.route, source: page?.source, query: null });
+    const meta = inventory.pageMeta?.[slug];
+    expected.set(`page:${slug}`, { targetType: 'page', targetId: slug, surface: 'parent', tier: 'v1', route: meta?.route, source: meta?.source, query: null });
   }
   for (const state of inventory.states || []) {
     expected.set(`state:${state.key}`, {
@@ -105,12 +147,16 @@ export function validateParentFinal({ inventory, lock, targets, context = {} }) 
     });
   }
   for (const slug of hidden) {
-    expected.set(`hidden-guard:${slug}:hidden-guard`, { targetType: 'hidden-guard', targetId: `${slug}:hidden-guard`, surface: 'parent', tier: 'guard', route: lock.pages[slug]?.route });
+    expected.set(`hidden-guard:${slug}:hidden-guard`, { targetType: 'hidden-guard', targetId: `${slug}:hidden-guard`, surface: 'parent', tier: 'guard', route: inventory.pageMeta?.[slug]?.route, source: 'parent/src/App.vue', query: null });
   }
-  expected.set('signup-guard:07-notice-detail:signup-guard', { targetType: 'signup-guard', targetId: '07-notice-detail:signup-guard', surface: 'parent', tier: 'guard', route: lock.pages['07-notice-detail']?.route });
+  expected.set('signup-guard:07-notice-detail:signup-guard', { targetType: 'signup-guard', targetId: '07-notice-detail:signup-guard', surface: 'parent', tier: 'guard', route: inventory.pageMeta?.['07-notice-detail']?.route, source: 'parent/src/App.vue', query: 'variant=signup' });
   for (const key of expected.keys()) if (!targetMap.has(key)) errors.push(`${key}: 缺少 final evidence`);
   for (const key of targetMap.keys()) if (!expected.has(key)) errors.push(`${key}: 不属于 parent final 验收清单`);
-  for (const [key, expectation] of expected) validateTarget(targetMap.get(key), expectation, context, key, errors);
+  for (const [key, expectation] of expected) {
+    const current = validateTarget(targetMap.get(key), expectation, context, key, errors);
+    if (key.startsWith('page:')) compareLockFingerprints(lock.pages[expectation.targetId], current, key, errors, 'designSha');
+    if (key.startsWith('state:')) compareLockFingerprints(lock.states[expectation.targetId], current, key, errors, 'designSha');
+  }
 
   const unavailableTarget = targetMap.get('page:32-unavailable');
   if (unavailableTarget) {
@@ -137,6 +183,7 @@ export function validateTeacherFinal({ inventory, lock, targets, context = {} })
   if (baselineFaces.length !== 7 || baselineRoutes.size !== 5) errors.push('teacher baseline 必须为 5 routes / 7 design faces');
   if (noDnaRoutes.length !== 14) errors.push('teacher NO_DNA 必须为 14 routes');
   if (allRoutes.length !== 25 || new Set(allRoutes).size !== 25) errors.push('teacher 生产 route 必须恰好 25 条且不重叠');
+  if (inventory?.inventorySha256 && lock?.inventorySha256 !== inventory.inventorySha256) errors.push('teacher inventory hash 与 lock 不匹配');
   if (!lock?.v1 || !lock?.baseline || !lock?.noDna) return [...errors, 'teacher lock 缺少 v1/baseline/noDna'];
 
   sameKeys(lock.v1, v1Faces.map((item) => item.face), 'teacher v1 faces', errors);
@@ -146,6 +193,7 @@ export function validateTeacherFinal({ inventory, lock, targets, context = {} })
     const saved = lock.v1[face.face];
     if (!saved) continue;
     if (saved.status !== 'accepted') errors.push(`${face.face}: v1 必须 accepted`);
+    if (saved.route !== face.route || saved.source !== `teacher/src/${face.route}.vue`) errors.push(`${face.face}: lock route/source 与 production inventory 不匹配`);
     if (!saved.codeSha256 || !saved.depsSha) errors.push(`${face.face}: v1 accepted 缺少 code/deps`);
     if (saved.evidence?.targetType !== 'design-surface' || saved.evidence?.targetId !== face.face) errors.push(`${face.face}: 缺少绑定的 design-surface evidence`);
   }
@@ -153,11 +201,13 @@ export function validateTeacherFinal({ inventory, lock, targets, context = {} })
     const saved = lock.baseline[face.face];
     if (!saved) continue;
     if (saved.status !== 'functional-pass') errors.push(`${face.face}: baseline 只能 functional-pass，不得 accepted/ALIGNED`);
+    if (saved.route !== face.route || saved.source !== `teacher/src/${face.route}.vue`) errors.push(`${face.face}: baseline lock route/source 与 production inventory 不匹配`);
     if (saved.evidence?.targetType !== 'design-surface' || saved.evidence?.targetId !== face.face) errors.push(`${face.face}: functional-pass 缺少 evidence`);
   }
   for (const route of noDnaRoutes) {
     const saved = lock.noDna[route];
     if (saved && saved.status !== 'follow-up') errors.push(`${route}: NO_DNA 不得进入 DNA accepted/count`);
+    if (saved && (saved.route !== route || saved.source !== `teacher/src/${route}.vue`)) errors.push(`${route}: NO_DNA lock route/source 与 production inventory 不匹配`);
   }
 
   const targetMap = indexTargets(targets, errors);
@@ -166,7 +216,69 @@ export function validateTeacherFinal({ inventory, lock, targets, context = {} })
   for (const face of baselineFaces) expected.set(`design-surface:${face.face}`, { targetType: 'design-surface', targetId: face.face, surface: 'teacher', tier: 'baseline', route: face.route, source: `teacher/src/${face.route}.vue`, query: null });
   for (const key of expected.keys()) if (!targetMap.has(key)) errors.push(`${key}: 缺少 final evidence`);
   for (const key of targetMap.keys()) if (!expected.has(key)) errors.push(`${key}: 不属于 teacher final 验收清单`);
-  for (const [key, expectation] of expected) validateTarget(targetMap.get(key), expectation, context, key, errors);
+  for (const [key, expectation] of expected) {
+    const current = validateTarget(targetMap.get(key), expectation, context, key, errors);
+    compareLockFingerprints(lock.v1[expectation.targetId] || lock.baseline[expectation.targetId], current, key, errors, 'designSha256');
+  }
+  return errors;
+}
+
+export function validateParentEvidenceCheck({ entries, lock, targets, context = {} }) {
+  const errors = [];
+  const targetMap = indexTargets(targets, errors);
+  const expected = new Map();
+  for (const [slug, saved] of Object.entries(lock?.pages || {})) {
+    if (saved.status !== 'accepted') continue;
+    const entry = entries?.pages?.[slug];
+    if (!entry) {
+      errors.push(`${slug}: production inventory 缺少 accepted page`);
+      continue;
+    }
+    if (saved.route !== entry.route || saved.source !== entry.source) errors.push(`${slug}: lock route/source 与 production inventory 不匹配`);
+    expected.set(`page:${slug}`, { targetType: 'page', targetId: slug, surface: 'parent', tier: 'v1', route: entry.route, source: entry.source, query: null });
+  }
+  for (const [key, saved] of Object.entries(lock?.states || {})) {
+    if (saved.status !== 'accepted') continue;
+    const entry = entries?.states?.[key];
+    if (!entry) {
+      errors.push(`${key}: production inventory 缺少 accepted state`);
+      continue;
+    }
+    const source = `parent/src/${entry.route}.vue`;
+    if (saved.route !== entry.route || saved.source !== source || saved.query !== entry.query) errors.push(`${key}: lock route/source/query 与 production inventory 不匹配`);
+    expected.set(`state:${key}`, { targetType: 'state', targetId: key, surface: 'parent', tier: 'v1', route: entry.route, source, query: entry.query });
+  }
+  for (const key of expected.keys()) if (!targetMap.has(key)) errors.push(`${key}: 缺少 accepted evidence`);
+  for (const key of targetMap.keys()) if (!expected.has(key)) errors.push(`${key}: 不属于 accepted evidence 清单`);
+  for (const [key, expectation] of expected) {
+    const current = validateTarget(targetMap.get(key), expectation, context, key, errors);
+    compareLockFingerprints(lock.pages[expectation.targetId] || lock.states[expectation.targetId], current, key, errors, 'designSha');
+  }
+  return errors;
+}
+
+export function validateTeacherEvidenceCheck({ entries, lock, targets, context = {} }) {
+  const errors = [];
+  const targetMap = indexTargets(targets, errors);
+  const expected = new Map();
+  for (const group of ['v1', 'baseline']) {
+    for (const [face, saved] of Object.entries(lock?.[group] || {})) {
+      if (!['accepted', 'functional-pass'].includes(saved.status)) continue;
+      const entry = entries?.[group]?.[face];
+      if (!entry) {
+        errors.push(`${face}: production inventory 缺少 ${group} target`);
+        continue;
+      }
+      if (saved.route !== entry.route || saved.source !== entry.source) errors.push(`${face}: lock route/source 与 production inventory 不匹配`);
+      expected.set(`design-surface:${face}`, { targetType: 'design-surface', targetId: face, surface: 'teacher', tier: group === 'v1' ? 'v1' : 'baseline', route: entry.route, source: entry.source, query: null });
+    }
+  }
+  for (const key of expected.keys()) if (!targetMap.has(key)) errors.push(`${key}: 缺少 accepted evidence`);
+  for (const key of targetMap.keys()) if (!expected.has(key)) errors.push(`${key}: 不属于 accepted evidence 清单`);
+  for (const [key, expectation] of expected) {
+    const current = validateTarget(targetMap.get(key), expectation, context, key, errors);
+    compareLockFingerprints(lock.v1[expectation.targetId] || lock.baseline[expectation.targetId], current, key, errors, 'designSha256');
+  }
   return errors;
 }
 
@@ -203,18 +315,32 @@ function evidenceRoot() {
 
 async function parentContext() {
   const parentDna = await import('./parent-dna-sync.mjs');
+  const { depsSha } = await import('./design-sync.mjs');
   const entries = await parentDna.buildEntries();
   const lock = parentDna.loadLock();
   const checkpoint = checkpointContext();
   const root = evidenceRoot();
-  const currentForTarget = (target) => {
-    const base = parentDna.pageEvidenceFingerprints(target.route);
-    let designSha256 = target.designSha256;
-    if (target.targetType === 'page') designSha256 = entries.pages[target.targetId]?.designSha || designSha256;
-    if (target.targetType === 'state') designSha256 = entries.states[target.targetId]?.designSha || designSha256;
-    return { ...base, designSha256 };
+  const currentForTarget = (target, expected) => {
+    const base = parentDna.pageEvidenceFingerprints(expected.route);
+    const slug = expected.targetType === 'page' ? expected.targetId : expected.targetType === 'state' ? expected.targetId.split(':')[0] : null;
+    const entry = expected.targetType === 'page' ? entries.pages[expected.targetId] : expected.targetType === 'state' ? entries.states[expected.targetId] : null;
+    const designSha256 = entry?.designSha || target.designSha256;
+    const designChangedAt = slug
+      ? latestGitTimestamp(repoRoot, [path.join(repoRoot, 'docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen', slug), path.join(repoRoot, 'docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/fonts.css'), path.join(repoRoot, 'docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/demo-fixtures.js'), path.join(repoRoot, 'docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/demo-state.js'), path.join(repoRoot, 'docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/nav.js')])
+      : latestGitTimestamp(repoRoot, [path.join(repoRoot, expected.source)]);
+    if (expected.tier === 'guard') {
+      return {
+        ...base,
+        codeSha256: sha256File(path.join(repoRoot, expected.source)),
+        depsSha: depsSha({ surface: 'parent', path: expected.source }),
+        sourceChangedAt: latestGitTimestamp(repoRoot, [path.join(repoRoot, expected.source)]),
+        designSha256,
+        designChangedAt,
+      };
+    }
+    return { ...base, designSha256, designChangedAt };
   };
-  return { entries, lock, checkpoint, context: { now: new Date().toISOString(), evidenceRoot: root, checkpoint: checkpoint.ref, checkpointDocument: checkpoint.document, currentForTarget } };
+  return { entries, lock, checkpoint, context: { now: new Date().toISOString(), repoRoot, evidenceRoot: root, checkpoint: checkpoint.ref, checkpointDocument: checkpoint.document, currentForTarget } };
 }
 
 async function teacherContext() {
@@ -223,11 +349,15 @@ async function teacherContext() {
   const lock = teacherDna.loadLock();
   const checkpoint = checkpointContext();
   const root = evidenceRoot();
-  const currentForTarget = (target) => {
-    const entry = entries.v1[target.targetId] || entries.baseline[target.targetId];
-    return { ...teacherDna.faceEvidenceFingerprints(target.route), designSha256: entry?.designSha256 || target.designSha256 };
+  const currentForTarget = (target, expected) => {
+    const entry = entries.v1[expected.targetId] || entries.baseline[expected.targetId];
+    return {
+      ...teacherDna.faceEvidenceFingerprints(expected.route),
+      designSha256: entry?.designSha256 || target.designSha256,
+      designChangedAt: latestGitTimestamp(repoRoot, [path.join(repoRoot, 'docs/design-previews/2026-11-19-teacher-dna-validation', entry?.designDir || ''), path.join(repoRoot, 'docs/design-previews/2026-11-19-teacher-dna-validation/_shared/fonts.css'), path.join(repoRoot, 'docs/design-previews/2026-11-19-teacher-dna-validation/_shared/teacher-dna.css'), path.join(repoRoot, 'docs/design-previews/2026-11-19-teacher-dna-validation/_shared/teacher-dna.js')]),
+    };
   };
-  return { entries, lock, checkpoint, context: { now: new Date().toISOString(), evidenceRoot: root, checkpoint: checkpoint.ref, checkpointDocument: checkpoint.document, currentForTarget } };
+  return { entries, lock, checkpoint, context: { now: new Date().toISOString(), repoRoot, evidenceRoot: root, checkpoint: checkpoint.ref, checkpointDocument: checkpoint.document, currentForTarget } };
 }
 
 function collectLockTargets(lock, groups, checkpoint, root) {
@@ -252,9 +382,11 @@ async function runParentFinal() {
   const { entries, lock, checkpoint, context } = await parentContext();
   const hidden = Object.values(entries.pages).filter((page) => page.status === 'hidden').map((page) => page.slug);
   const inventory = {
+    inventorySha256: entries.inventory.sha256,
     expected: entries.inventory.expected,
     pages: Object.keys(entries.pages).filter((slug) => !hidden.includes(slug)),
     hidden,
+    pageMeta: entries.pages,
     states: Object.values(entries.states),
   };
   const collected = collectLockTargets(lock, ['pages', 'states'], checkpoint.ref, context.evidenceRoot);
@@ -272,6 +404,7 @@ async function runParentFinal() {
 async function runTeacherFinal() {
   const { entries, lock, checkpoint, context } = await teacherContext();
   const inventory = {
+    inventorySha256: entries.inventorySha256,
     expected: entries.expected,
     v1Faces: Object.values(entries.v1).map(({ face, route }) => ({ face, route })),
     baselineFaces: Object.values(entries.baseline).map(({ face, route }) => ({ face, route })),
@@ -286,21 +419,15 @@ async function runTeacherFinal() {
 async function runEvidenceCheck() {
   const { entries, lock, checkpoint, context } = await parentContext();
   const collected = collectLockTargets(lock, ['pages', 'states'], checkpoint.ref, context.evidenceRoot);
-  const errors = [...collected.errors];
-  for (const target of collected.targets) {
-    const expected = target.targetType === 'page'
-      ? { targetType: 'page', targetId: target.targetId, surface: 'parent', tier: 'v1', route: target.route, source: target.source, query: null }
-      : { targetType: 'state', targetId: target.targetId, surface: 'parent', tier: 'v1', route: target.route, source: target.source, query: target.query };
-    validateTarget(target, expected, context, `${target.targetType}:${target.targetId}`, errors);
-  }
+  const errors = [
+    ...collected.errors,
+    ...validateParentEvidenceCheck({ entries, lock, targets: collected.targets, context }),
+  ];
   const accepted = [...Object.values(lock?.pages || {}), ...Object.values(lock?.states || {})].filter((item) => item.status === 'accepted');
   const teacher = await teacherContext();
   const teacherCollected = collectLockTargets(teacher.lock, ['v1', 'baseline'], teacher.checkpoint.ref, teacher.context.evidenceRoot);
   errors.push(...teacherCollected.errors);
-  for (const target of teacherCollected.targets) {
-    const expected = { targetType: 'design-surface', targetId: target.targetId, surface: 'teacher', tier: target.tier, route: target.route, source: target.source, query: null };
-    validateTarget(target, expected, teacher.context, `design-surface:${target.targetId}`, errors);
-  }
+  errors.push(...validateTeacherEvidenceCheck({ entries: teacher.entries, lock: teacher.lock, targets: teacherCollected.targets, context: teacher.context }));
   const teacherAccepted = [...Object.values(teacher.lock?.v1 || {}), ...Object.values(teacher.lock?.baseline || {})].filter((item) => ['accepted', 'functional-pass'].includes(item.status));
   if (accepted.length === 0 && teacherAccepted.length === 0) errors.push('没有 accepted target 可供 evidence 校验');
   if (errors.length) throw new Error(`Evidence check 失败:\n- ${errors.join('\n- ')}`);

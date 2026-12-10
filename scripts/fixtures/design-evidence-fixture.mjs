@@ -44,7 +44,7 @@ export function createSyntheticTarget({ artifactRoot, target, current, checkpoin
   fs.mkdirSync(artifactRoot, { recursive: true });
   const safeId = target.targetId.replace(/[^a-zA-Z0-9_.-]+/g, '-');
   const generated = Date.parse(generatedAt);
-  const buildCreatedAt = new Date(generated - 2 * 60 * 60 * 1000).toISOString();
+  const buildCreatedAt = current.buildCreatedAt || new Date(generated - 2 * 60 * 60 * 1000).toISOString();
   const capturedAt = new Date(generated - 60 * 60 * 1000).toISOString();
   const reviewedAt = new Date(generated - 30 * 60 * 1000).toISOString();
   const visionAt = new Date(generated - 20 * 60 * 1000).toISOString();

@@ -64,10 +64,16 @@ function resolveList(tokens, paths, label, findings) {
   return values;
 }
 
-export function evaluateResolvedStyles({ elements, policy, tokens }) {
+export function evaluateResolvedStyles({ elements, policy, tokens, referenceImage, designSha256, screenshotSha256 }) {
   const findings = [];
   if (!policy || policy.schemaVersion !== 1) findings.push({ rule: 'semantic-policy', severity: 'blocking', message: '不支持的 semantic policy schemaVersion' });
   if (!Array.isArray(elements)) return { ok: false, findings: [...findings, { rule: 'semantic-snapshot', severity: 'blocking', message: 'elements 必须是数组' }] };
+  if (elements.length === 0) findings.push({ rule: 'semantic-snapshot', severity: 'blocking', message: 'resolved-style evidence 不得为空' });
+  if (policy?.referenceImageRequired) {
+    for (const error of validateReferenceImage(referenceImage, { designSha256, screenshotSha256 })) {
+      findings.push({ rule: 'semantic-reference', severity: 'blocking', message: error });
+    }
+  }
   const rgbTolerance = Number.isFinite(policy?.tolerance?.rgb) ? policy.tolerance.rgb : 1;
   const pxTolerance = Number.isFinite(policy?.tolerance?.px) ? policy.tolerance.px : 0.5;
   const colors = resolveList(tokens, policy?.allowlist?.colors, 'colors', findings).map(parseColor).filter((color) => color && color.alpha > 0);
@@ -138,12 +144,14 @@ function main() {
     const policy = JSON.parse(fs.readFileSync(path.resolve(repoRoot, valueFlag('--policy', 'docs/design-evidence/semantic-policy.json')), 'utf8'));
     const tokens = JSON.parse(fs.readFileSync(path.resolve(repoRoot, valueFlag('--tokens', 'shared-design-tokens/tokens.json')), 'utf8'));
     const snapshot = JSON.parse(fs.readFileSync(path.resolve(repoRoot, valueFlag('--snapshot', 'docs/design-evidence/semantic-snapshot.json')), 'utf8'));
-    const result = evaluateResolvedStyles({ elements: snapshot.elements || snapshot, policy, tokens });
-    if (snapshot.referenceImage) {
-      const errors = validateReferenceImage(snapshot.referenceImage, snapshot);
-      for (const error of errors) result.findings.push({ rule: 'semantic-reference', severity: 'blocking', message: error });
-      result.ok = result.findings.length === 0;
-    }
+    const result = evaluateResolvedStyles({
+      elements: snapshot.elements || snapshot,
+      policy,
+      tokens,
+      referenceImage: snapshot.referenceImage,
+      designSha256: snapshot.designSha256,
+      screenshotSha256: snapshot.screenshotSha256,
+    });
     if (!result.ok) {
       for (const finding of result.findings) console.error(`[design-semantic] ${finding.message}`);
       process.exitCode = 1;

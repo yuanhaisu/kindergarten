@@ -91,6 +91,15 @@ test('semantic tolerance allows one RGB step but rejects two', () => {
   assert.equal(far.ok, false);
 });
 
+test('semantic gate rejects empty evidence and enforces required reference image binding', () => {
+  const strictPolicy = { ...policy, referenceImageRequired: true };
+  assert.equal(evaluateResolvedStyles({ elements: [], policy, tokens }).ok, false);
+  assert.equal(evaluateResolvedStyles({ elements: [element()], policy: strictPolicy, tokens }).ok, false);
+  const referenceImage = { designSha256: 'a'.repeat(64), screenshotSha256: 'b'.repeat(64) };
+  const accepted = evaluateResolvedStyles({ elements: [element()], policy: strictPolicy, tokens, referenceImage, designSha256: referenceImage.designSha256, screenshotSha256: referenceImage.screenshotSha256 });
+  assert.equal(accepted.ok, true, JSON.stringify(accepted.findings));
+});
+
 test('reference image must bind both design and screenshot hashes', () => {
   const reference = { designSha256: 'a'.repeat(64), screenshotSha256: 'b'.repeat(64) };
   assert.deepEqual(validateReferenceImage(reference, { designSha256: 'a'.repeat(64), screenshotSha256: 'b'.repeat(64) }), []);
@@ -99,10 +108,11 @@ test('reference image must bind both design and screenshot hashes', () => {
 
 test('committed semantic policy and fixture files encode the required positive and three negatives', () => {
   const committedPolicy = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/design-evidence/semantic-policy.json'), 'utf8'));
-  assert.deepEqual(evaluateResolvedStyles({ elements: [], policy: committedPolicy, tokens }).findings, []);
+  const policyOnly = { ...committedPolicy, referenceImageRequired: false };
+  assert.equal(evaluateResolvedStyles({ elements: [element()], policy: policyOnly, tokens }).ok, true);
   const load = (name) => JSON.parse(fs.readFileSync(path.join(repoRoot, 'scripts/fixtures/design-semantic', name), 'utf8')).elements;
-  assert.equal(evaluateResolvedStyles({ elements: load('dna-positive.json'), policy: committedPolicy, tokens }).ok, true);
+  assert.equal(evaluateResolvedStyles({ elements: load('dna-positive.json'), policy: policyOnly, tokens }).ok, true);
   for (const name of ['token-alias-legacy.json', 'dynamic-inline-legacy.json', 'shared-default-legacy.json']) {
-    assert.equal(evaluateResolvedStyles({ elements: load(name), policy: committedPolicy, tokens }).ok, false, name);
+    assert.equal(evaluateResolvedStyles({ elements: load(name), policy: policyOnly, tokens }).ok, false, name);
   }
 });
