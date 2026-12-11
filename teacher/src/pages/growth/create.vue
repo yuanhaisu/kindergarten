@@ -553,7 +553,7 @@ async function loadAchievements() {
   }
 }
 
-async function grantAfterPublish(logId, snapshot) {
+async function grantAfterPublish(logId, snapshot = capturePublishSnapshot()) {
   if (!canGrant.value || !snapshot?.grant?.achievement_id) return
   const target = snapshot.grantTarget
   if (!target.length) {
