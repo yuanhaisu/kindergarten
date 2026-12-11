@@ -64,13 +64,13 @@ const DnaButton = {
   render() { return vue.h("button", { disabled: this.disabled }, this.$slots.default?.()) }
 }
 const DnaStateBlock = {
-  props: ["state", "title", "description", "actionText"],
+  props: ["state", "title", "description", "actionText", "actionSize"],
   emits: ["action"],
   render() {
     return vue.h("div", { class: `dna-state is-${this.state}` }, [
       vue.h("p", this.title),
       this.description ? vue.h("p", this.description) : null,
-      this.actionText ? vue.h("button", this.actionText) : null
+      this.actionText ? vue.h("button", { "data-action-size": this.actionSize }, this.actionText) : null
     ])
   }
 }
@@ -294,6 +294,29 @@ test("26 页类型标签与颜色消费服务端字段，图例只聚合当月�
   assert.doesNotMatch(source, /TYPE_INFO|TYPE_ORDER|type-dot--activity/)
 })
 
+test("26 页未注册类型在议程、标签与图例统一降级为活动，不泄露内部键", async (t) => {
+  const unknownEvents = [
+    { ...calendarEvents[0], event_type: "open_day", event_type_label: "open_day" },
+    {
+      ...calendarEvents[1],
+      id: 5,
+      event_type: "legacy_type",
+      event_type_label: "",
+      event_date: "2026-11-13",
+      notice_id: null
+    }
+  ]
+  const harness = createCalendarHarness(t, {
+    fetchClassCalendar: async () => ({ data: { list: unknownEvents, total: unknownEvents.length } })
+  })
+  await harness.load()
+  const html = await harness.render()
+
+  assert.match(html, /class="type-highlight"[^>]*>活动<\/text>/)
+  assert.equal((html.match(/class="legend-label">活动<\/text>/g) || []).length, 2)
+  assert.doesNotMatch(html, /open_day|legacy_type/)
+})
+
 test("26 页活动仅在存在真实 notice_id 时打开对应通知详情", async (t) => {
   const harness = createCalendarHarness(t)
   await harness.load()
@@ -326,16 +349,22 @@ test("26 页复用批准 DNA B 组件与 token，不保留 legacy PageShell、�
   assert.doesNotMatch(source, /PageShell|\$color-brand-primary|\$shadow-(sm|md|lg)|remixicon/)
   assert.doesNotMatch(source, /#[0-9a-f]{3,8}\b|rgba?\(/i)
   assert.doesNotMatch(source, /(?:padding|margin(?:-top)?|gap):[^;]*\b(?:8|12|16|24|32)rpx/)
+  const dayDots = source.match(/\.day-dots\s*\{([\s\S]*?)\}/)?.[1] || ""
+  assert.match(dayDots, /gap:\s*\$dna-detail-gap/)
+  assert.doesNotMatch(dayDots, /gap:\s*6rpx/)
 })
 
-test("26 页通知与变更展开命中区不低于 88rpx", () => {
+test("26 页通知、变更展开与议程描述命中区不低于 88rpx", () => {
   const agendaLink = source.match(/\.agenda-link\s*\{([\s\S]*?)\}/)?.[1] || ""
   const changesToggle = source.match(/\.changes-toggle\s*\{([\s\S]*?)\}/)?.[1] || ""
+  const agendaDesc = source.match(/\.agenda-desc\s*\{([\s\S]*?)\}/)?.[1] || ""
 
   assert.match(agendaLink, /min-height:\s*\$component-input-height/)
   assert.match(changesToggle, /min-height:\s*\$component-input-height/)
+  assert.match(agendaDesc, /min-height:\s*\$component-input-height/)
   assert.doesNotMatch(agendaLink, /min-height:\s*72rpx/)
   assert.doesNotMatch(changesToggle, /min-height:\s*72rpx/)
+  assert.doesNotMatch(agendaDesc, /min-height:\s*72rpx/)
 })
 
 test("26 页切到空月后显示动态空态，不沿用旧事件或剩余场次", async (t) => {
@@ -352,6 +381,9 @@ test("26 页切到空月后显示动态空态，不沿用旧事件或剩余场�
   assert.match(html, /2026年10月/)
   assert.match(html, /本月暂无安排/)
   assert.match(html, /切回 2026年11月 查看班级日历。/)
+  const monthAction = source.match(/<DnaButton v-if="!isCurrentMonth"[\s\S]*?<\/DnaButton>/)?.[0] || ""
+  assert.match(monthAction, /size="md"/)
+  assert.doesNotMatch(monthAction, /size="sm"/)
   assert.doesNotMatch(html, /class="agenda"/)
   assert.doesNotMatch(html, /11月12日 周四|这一天没有安排/)
   assert.doesNotMatch(html, /班级生日会|秋季亲子运动会|本月还有/)
@@ -371,6 +403,26 @@ test("26 页无安排日显示中性文案与读屏公告", async (t) => {
   assert.match(html, /已选择 11月15日，周日，无安排/)
 })
 
+test("26 页同月已加载变更跳转后同步更新选择、议程与读屏公告", async (t) => {
+  const changedEvent = { ...calendarEvents[1], change_summary: "时间调整" }
+  const harness = createCalendarHarness(t, {
+    fetchClassCalendar: async () => ({ data: { list: [calendarEvents[0], changedEvent], total: 2 } })
+  })
+  t.after(() => harness.unload())
+  await harness.load()
+  assert.match(harness.api.selectionAnnouncement.value, /11月12日/)
+
+  await harness.api.jumpToChange(changedEvent)
+
+  assert.equal(harness.api.selected.value, "2026-11-14")
+  assert.deepEqual(harness.api.dayEvents.value.map((event) => event.id), [2])
+  assert.match(harness.api.selectionAnnouncement.value, /11月14日，周六，1 个安排/)
+  assert.doesNotMatch(harness.api.selectionAnnouncement.value, /11月12日/)
+  assert.equal(harness.calls.filter(([name]) => name === "fetchClassCalendar").length, 1)
+  assert.equal(harness.api.highlightId.value, "2")
+  await new Promise((resolve) => setTimeout(resolve, 80))
+})
+
 test("26 页加载失败不编造活动，重试成功后恢复真实数据", async (t) => {
   t.mock.method(console, "warn", () => {})
   let attempts = 0
@@ -384,6 +436,7 @@ test("26 页加载失败不编造活动，重试成功后恢复真实数据", as
   await harness.load()
   const errorHtml = await harness.render()
   assert.match(errorHtml, /日历加载失败/)
+  assert.match(errorHtml, /data-action-size="md"/)
   assert.doesNotMatch(errorHtml, /班级生日会|秋季亲子运动会/)
 
   await harness.api.retry()

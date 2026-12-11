@@ -57,16 +57,17 @@ func loadCalendarTypeMeta(ctx context.Context, db *gorm.DB, kindergartenID uint6
 	return meta, nil
 }
 
-// calendarLabel 按字典解析类型标签与颜色；字典缺项时降级为类型键 + 空色。
+// calendarLabel 按字典解析类型标签与颜色；字典缺项或标签误用内部键时降级为中性「活动」。
 func calendarLabel(meta map[string]calendarTypeMeta, t domain.EventType) (string, string) {
+	label := "活动"
+	color := ""
 	if m, ok := meta[string(t)]; ok {
-		label := m.Label
-		if label == "" {
-			label = string(t)
+		if candidate := strings.TrimSpace(m.Label); candidate != "" && candidate != string(t) {
+			label = candidate
 		}
-		return label, m.Color
+		color = strings.TrimSpace(m.Color)
 	}
-	return string(t), ""
+	return label, color
 }
 
 // calendarNormalizeStatus 缺省 published；非法值返回 ok=false（调用方按无效参数处理）。

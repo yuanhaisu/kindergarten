@@ -51,6 +51,35 @@ func TestParentCalendarEventMap_NoticeID(t *testing.T) {
 	require.False(t, hasNoticeID, "没有关联通知时不得编造深链 id")
 }
 
+func TestCalendarLabel_UnknownTypeFallsBackToActivity(t *testing.T) {
+	row := domain.CalendarEvent{
+		EventType: domain.EventType("open_day"),
+		EventDate: time.Date(2026, time.November, 14, 0, 0, 0, 0, time.Local),
+	}
+	now := time.Date(2026, time.November, 12, 10, 20, 0, 0, time.Local)
+	for _, tc := range []struct {
+		name      string
+		meta      map[string]calendarTypeMeta
+		wantLabel string
+		wantColor string
+	}{
+		{name: "字典缺项", wantLabel: "活动"},
+		{name: "字典标签为空但颜色真实", meta: map[string]calendarTypeMeta{"open_day": {Color: "#ABCDEF"}}, wantLabel: "活动", wantColor: "#ABCDEF"},
+		{name: "字典误用内部键作标签", meta: map[string]calendarTypeMeta{"open_day": {Label: "open_day", Color: "#ABCDEF"}}, wantLabel: "活动", wantColor: "#ABCDEF"},
+		{name: "已注册标签与颜色保持真实", meta: map[string]calendarTypeMeta{"open_day": {Label: "开放日", Color: "#ABCDEF"}}, wantLabel: "开放日", wantColor: "#ABCDEF"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			label, color := calendarLabel(tc.meta, row.EventType)
+			require.Equal(t, tc.wantLabel, label)
+			require.Equal(t, tc.wantColor, color)
+
+			mapped := parentCalendarEventMap(&row, tc.meta, now)
+			require.Equal(t, tc.wantLabel, mapped["event_type_label"])
+			require.Equal(t, tc.wantColor, mapped["color"])
+		})
+	}
+}
+
 var calDB *gorm.DB
 
 func openCalTestDB(t *testing.T) *gorm.DB {

@@ -147,6 +147,7 @@ onLoad(() => {
         title="班级信息加载失败"
         :description="loadError"
         :action-text="retrying ? '重试中…' : '重试'"
+        action-size="md"
         @action="handleRetry"
       />
     </template>
@@ -211,7 +212,7 @@ onLoad(() => {
             <text class="teacher-empty-desc">班级老师尚未配置，请稍后重新加载</text>
             <DnaButton
               type="secondary"
-              size="sm"
+              size="md"
               :block="false"
               :disabled="retrying"
               @click="handleRetry"
@@ -560,9 +561,9 @@ $dna-micro-inset: 4rpx;
   width: 144rpx;
   height: 28rpx;
 }
-</style>
 
 .sk-phone {
   width: 208rpx;
   height: 24rpx;
 }
+</style>

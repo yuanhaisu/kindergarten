@@ -44,6 +44,48 @@ const renderButton = async (props = {}) => {
   return renderToString(app);
 };
 
+const stateBlockFile = path.join(dnaRoot, 'DnaStateBlock.vue');
+const { descriptor: stateBlockDescriptor } = parse(read('DnaStateBlock.vue'), { filename: stateBlockFile });
+const compiledStateBlockScript = compileScript(stateBlockDescriptor, { id: 'parent-dna-state-block-test' });
+const StateButtonStub = {
+  props: ['size'],
+  emits: ['click'],
+  render() { return vue.h('button', { 'data-size': this.size }, this.$slots.default?.()); }
+};
+const stateBlockOptions = new Function(
+  'computed',
+  'DnaButton',
+  compiledStateBlockScript.content
+    .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, '')
+    .replace('export default', 'return')
+)(vue.computed, StateButtonStub);
+const compiledStateBlockTemplateSource = compileTemplate({
+  source: stateBlockDescriptor.template.content,
+  filename: stateBlockFile,
+  id: 'parent-dna-state-block-test',
+  compilerOptions: {
+    bindingMetadata: compiledStateBlockScript.bindings,
+    isCustomElement: (tag) => tag === 'image'
+  }
+}).code;
+const stateBlockTemplateBindings = { ...vueBindings };
+const stateBlockTemplateImport = compiledStateBlockTemplateSource.match(/^import\s*\{([^}]*)\}\s+from\s+["']vue["']/m);
+for (const specifier of stateBlockTemplateImport?.[1]?.split(',') || []) {
+  const [imported, local] = specifier.trim().split(/\s+as\s+/);
+  if (imported) stateBlockTemplateBindings[local || imported] = vueBindings[imported];
+}
+const compiledStateBlockTemplate = compiledStateBlockTemplateSource
+  .replace(/^import\s+[\s\S]*?\s+from\s+["']vue["'];?\s*$/gm, '')
+  .replace('export function render', 'return function render');
+const DnaStateBlock = {
+  ...stateBlockOptions,
+  render: new Function(...Object.keys(stateBlockTemplateBindings), compiledStateBlockTemplate)(...Object.values(stateBlockTemplateBindings))
+};
+const renderStateBlock = async (props = {}) => {
+  const app = vue.createSSRApp({ render: () => vue.h(DnaStateBlock, props) });
+  return renderToString(app);
+};
+
 test('parent-private DNA components exist and stay out of shared-ui', () => {
   for (const name of ['DnaPage.vue', 'DnaCard.vue', 'DnaButton.vue', 'DnaStateBlock.vue']) {
     assert.ok(fs.existsSync(path.join(dnaRoot, name)), `missing ${name}`);
@@ -97,6 +139,18 @@ test('DnaButton forwards accessibility attributes to the native button', async (
   assert.match(html, /aria-label="关闭"/);
   assert.match(html, /aria-haspopup="dialog"/);
   assert.match(html, /aria-expanded="false"/);
+});
+
+test('DnaStateBlock 操作按钮可切换为 88rpx，默认保持既有紧凑尺寸', async () => {
+  const defaultHtml = await renderStateBlock({ state: 'error', actionText: '重试' });
+  assert.match(defaultHtml, /data-size="sm"/);
+
+  const accessibleHtml = await renderStateBlock({ state: 'error', actionText: '重试', actionSize: 'md' });
+  assert.match(accessibleHtml, /data-size="md"/);
+  assert.doesNotMatch(accessibleHtml, /data-size="sm"/);
+
+  const buttonMd = read('DnaButton.vue').match(/\.dna-button\.is-md\s*\{([\s\S]*?)\}/)?.[1] || '';
+  assert.match(buttonMd, /height:\s*88rpx/);
 });
 
 test('DnaStateBlock uses static PNG state assets and ordered states', () => {

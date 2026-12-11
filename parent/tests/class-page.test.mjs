@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { compileScript, compileTemplate, parse } from "@vue/compiler-sfc"
+import { compileScript, compileStyle, compileTemplate, parse } from "@vue/compiler-sfc"
 import * as vue from "vue"
 import { renderToString } from "@vue/server-renderer"
 
@@ -12,6 +12,9 @@ const vueBindings = Object.fromEntries(
 )
 const HERE = dirname(fileURLToPath(import.meta.url))
 const PAGE_FILE = join(HERE, "../src/pages/class/index.vue")
+const PAGES_FILE = join(HERE, "../src/pages.json")
+const BUILD_DIR = join(HERE, "../dist/build/mp-weixin")
+const TOKENS_FILE = join(HERE, "../../shared-design-tokens/build/scss/tokens-parent.scss")
 const source = readFileSync(PAGE_FILE, "utf8")
 const { descriptor } = parse(source, { filename: PAGE_FILE })
 const compiledScript = compileScript(descriptor, { id: "parent-class-page-test" })
@@ -53,13 +56,13 @@ const DnaButton = {
   render() { return vue.h("button", { disabled: this.disabled }, this.$slots.default?.()) }
 }
 const DnaStateBlock = {
-  props: ["state", "title", "description", "actionText"],
+  props: ["state", "title", "description", "actionText", "actionSize"],
   emits: ["action"],
   render() {
     return vue.h("div", { class: `dna-state is-${this.state}` }, [
       vue.h("p", this.title),
       this.description ? vue.h("p", this.description) : null,
-      this.actionText ? vue.h("button", this.actionText) : null
+      this.actionText ? vue.h("button", { "data-action-size": this.actionSize }, this.actionText) : null
     ])
   }
 }
@@ -137,6 +140,17 @@ function createClassHarness(t, overrides = {}) {
   }
 }
 
+test("25/26 自绘页头在源码与构建产物均关闭原生导航栏", () => {
+  const pages = JSON.parse(readFileSync(PAGES_FILE, "utf8"))
+  for (const pagePath of ["pages/class/index", "pages/calendar/index"]) {
+    const page = pages.pages.find((item) => item.path === pagePath)
+    assert.equal(page?.style?.navigationStyle, "custom", `${pagePath} source navigationStyle`)
+
+    const built = JSON.parse(readFileSync(join(BUILD_DIR, `${pagePath}.json`), "utf8"))
+    assert.equal(built.navigationStyle, "custom", `${pagePath} built navigationStyle`)
+  }
+})
+
 test("25 页使用 DNA B 真实契约字段，缺口中性不可用且脱敏电话不可拨", async (t) => {
   const harness = createClassHarness(t)
   await harness.load()
@@ -185,6 +199,34 @@ test("25 页复用批准 DNA B 组件与 token，不保留 legacy PageShell、�
   assert.doesNotMatch(source, /#[0-9a-f]{3,8}\b|rgba?\(/i)
 })
 
+test("25 页骨架电话行参与 SFC 样式编译并真实渲染", async (t) => {
+  const style = descriptor.styles[0]
+  assert.ok(style, "班级页必须保留 SFC style 块")
+  assert.match(style.content, /\.sk-phone\s*\{/)
+
+  const compiledStyle = compileStyle({
+    source: `@import "${TOKENS_FILE.replace(/\\/g, "/")}";\n${style.content}`,
+    filename: PAGE_FILE,
+    id: "parent-class-page-test",
+    scoped: true,
+    preprocessLang: "scss"
+  })
+  assert.deepEqual(compiledStyle.errors, [])
+  assert.match(compiledStyle.code, /\.sk-phone\[data-v-parent-class-page-test\]/)
+  assert.match(compiledStyle.code, /width:\s*208rpx/)
+  assert.match(compiledStyle.code, /height:\s*24rpx/)
+
+  let resolveFetch
+  const harness = createClassHarness(t, {
+    fetchClassInfo: () => new Promise((resolve) => { resolveFetch = resolve })
+  })
+  await harness.load()
+  const html = await harness.render()
+  assert.equal((html.match(/class="sk sk-phone"/g) || []).length, 2)
+  resolveFetch({ data: classInfo })
+  await flush()
+})
+
 test("25 页老师为空时显示中性空态，不编造老师或电话", async (t) => {
   const harness = createClassHarness(t, {
     fetchClassInfo: async () => ({ data: { ...classInfo, teachers: [] } })
@@ -217,6 +259,19 @@ test("25 页加载失败显示错误与重试，重试成功后才恢复真实�
   assert.equal(attempts, 2)
   assert.match(html, /小一班/)
   assert.doesNotMatch(html, /班级信息加载失败/)
+})
+
+test("25 页错误与老师空态操作区使用 88rpx DNA 按钮", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createClassHarness(t, {
+    fetchClassInfo: async () => { throw new Error("network") }
+  })
+  await harness.load()
+  assert.match(await harness.render(), /data-action-size="md"/)
+
+  const teacherEmpty = source.match(/<DnaButton\b[\s\S]*?<\/DnaButton>/)?.[0] || ""
+  assert.match(teacherEmpty, /size="md"/)
+  assert.doesNotMatch(teacherEmpty, /size="sm"/)
 })
 
 test("25 页人数缺失或 null 时显示中性不可用，不误报为 0 人", async (t) => {

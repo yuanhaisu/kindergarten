@@ -169,7 +169,8 @@ function typeColorOf(event) {
   return typeof event?.color === "string" ? event.color.trim() : ""
 }
 function typeLabelOf(event) {
-  return event?.event_type_label || "活动"
+  const label = typeof event?.event_type_label === "string" ? event.event_type_label.trim() : ""
+  return label && label !== typeKeyOf(event) ? label : "活动"
 }
 function typeDotStyle(color) {
   return color ? { backgroundColor: color } : {}
@@ -214,6 +215,11 @@ function announceSelection() {
   selectionAnnouncement.value = `已选择 ${formatDateLabel(selected.value)}，${formatWeekday(selected.value)}，${countText}`
 }
 
+function updateSelection(iso) {
+  selected.value = iso
+  announceSelection()
+}
+
 async function loadEvents({ skeleton = true } = {}) {
   const seq = ++loadSeq
   refreshToday()
@@ -256,10 +262,9 @@ function resetTransient() {
 
 function selectDate(iso) {
   if (!iso || iso === selected.value) return
-  selected.value = iso
   expandedMap.value = {}
   clearHighlight()
-  announceSelection()
+  updateSelection(iso)
 }
 
 function onDayClick(cell) {
@@ -280,6 +285,7 @@ function shiftMonth(delta) {
     ? todayKey.value
     : formatYmd(new Date(y, m, Math.min(previousDay, daysInMonth(y, m))))
   resetTransient()
+  updateSelection(selected.value)
   loadEvents()
 }
 
@@ -291,8 +297,8 @@ function goToday() {
   view.value = { ...todayView.value }
   selected.value = todayKey.value
   resetTransient()
+  updateSelection(selected.value)
   if (!sameMonth || !hasLoaded.value || loadError.value) loadEvents()
-  else announceSelection()
 }
 
 function onTodayClick() {
@@ -356,6 +362,7 @@ async function jumpToChange(item) {
   view.value = { y, m }
   selected.value = dateKeyOf(item)
   resetTransient()
+  updateSelection(selected.value)
   if (monthChanged || !loaded) {
     await loadEvents()
     if (loadError.value) return
@@ -470,6 +477,7 @@ onUnload(() => {
       title="日历加载失败"
       :description="loadError"
       action-text="重新加载"
+      action-size="md"
       @action="retry"
     />
 
@@ -539,7 +547,7 @@ onUnload(() => {
       <view v-else class="month-empty">
         <text class="month-empty-title">本月暂无安排</text>
         <text class="month-empty-desc">{{ monthEmptyDescription }}</text>
-        <DnaButton v-if="!isCurrentMonth" type="secondary" size="sm" :block="false" @click="goToday">
+        <DnaButton v-if="!isCurrentMonth" type="secondary" size="md" :block="false" @click="goToday">
           回到今天
         </DnaButton>
       </view>
@@ -789,7 +797,7 @@ $dna-legend-gap: 10rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6rpx;
+  gap: $dna-detail-gap;
   width: 100%;
   height: 8rpx;
 }
@@ -891,6 +899,7 @@ $dna-legend-gap: 10rpx;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+  min-height: $component-input-height;
   overflow: hidden;
   margin-top: $spacing-md;
   color: $color-identity-dna-ink-bone;
