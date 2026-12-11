@@ -272,6 +272,60 @@ test("detail 深链是附加动作：跨孩子路径被拒，正确路径关闭�
   assert.ok(harness.navigations.some(([kind, options]) => kind === "navigate" && options.url === "/pages/tasks/detail?id=1&student_id=7"))
 })
 
+test("单条已读：refresh 先发起、markRead 先完成，陈旧响应不得改回未读", async (t) => {
+  const staleRefresh = deferred()
+  const markDone = deferred()
+  let fetchCount = 0
+  const harness = createHarness(t, {
+    fetchMessages: async (params) => {
+      fetchCount += 1
+      if (fetchCount === 2) return staleRefresh.promise
+      return { data: { context: { kindergarten_id: 3, current_student_id: params.student_id }, list: [scopedMessage(1, 7)], total: 1 } }
+    },
+    fetchers: {
+      markMessageRead: async () => markDone.promise
+    }
+  })
+  await harness.load()
+  const refresh = harness.api.loadFirstPage({ keepView: true })
+  await flush()
+  const marking = harness.api.markRead(harness.api.messages.value.find(item => item.id === 1))
+  await flush()
+  markDone.resolve({ data: { id: 1, is_read: true } })
+  await marking
+  staleRefresh.resolve({ data: { context: { kindergarten_id: 3, current_student_id: 7 }, list: [scopedMessage(1, 7, { is_read: false })], total: 1 } })
+  await refresh
+  assert.equal(harness.api.messages.value.find(item => item.id === 1).is_read, true)
+  assert.equal(harness.api.unread.value, 0)
+})
+
+test("单条已读：markRead 先发起、refresh 先返回，成功后按 ID 标记新对象", async (t) => {
+  const markDone = deferred()
+  let fetchCount = 0
+  const harness = createHarness(t, {
+    fetchMessages: async (params) => {
+      fetchCount += 1
+      const list = fetchCount >= 2
+        ? [scopedMessage(1, 7, { is_read: false, content: "刷新返回的新对象" })]
+        : [scopedMessage(1, 7)]
+      return { data: { context: { kindergarten_id: 3, current_student_id: params.student_id }, list, total: 1 } }
+    },
+    fetchers: {
+      markMessageRead: async () => markDone.promise
+    }
+  })
+  await harness.load()
+  const marking = harness.api.markRead(harness.api.messages.value.find(item => item.id === 1))
+  await flush()
+  await harness.api.loadFirstPage({ keepView: true })
+  assert.equal(harness.api.messages.value.find(item => item.id === 1).is_read, false)
+  markDone.resolve({ data: { id: 1, is_read: true } })
+  await marking
+  assert.equal(harness.api.messages.value.find(item => item.id === 1).is_read, true)
+  assert.equal(harness.api.messages.value.find(item => item.id === 1).content, "刷新返回的新对象")
+  assert.equal(harness.api.unread.value, 0)
+})
+
 test("empty：空态主行动使用 switchTab 回首页", async (t) => {
   const harness = createHarness(t, {
     fetchMessages: async (params) => ({ data: { context: { kindergarten_id: 3, current_student_id: params.student_id }, list: [], total: 0 } })
@@ -426,7 +480,7 @@ test("刷新失败保留旧列表并显示可重试错误", async (t) => {
   assert.match(html, /刷新失败，已保留当前消息/)
 })
 
-test("未读数请求失败保留上次已知值并禁用全部已读", async (t) => {
+test("未读数请求失败保留上次已知值并允许全部已读", async (t) => {
   let failUnread = false
   const harness = createHarness(t, {
     fetchers: {
@@ -445,10 +499,11 @@ test("未读数请求失败保留上次已知值并禁用全部已读", async (t
   assert.equal(harness.api.unreadKnown.value, false)
   const html = await harness.render()
   assert.match(html, /未读数未知/)
-  assert.match(html, /<button disabled[^>]*>全部已读<\/button>/)
-  const before = harness.calls.filter(([name]) => name === "markAllMessagesRead").length
+  const button = html.match(/<button([^>]*)>全部已读<\/button>/)
+  assert.ok(button)
+  assert.doesNotMatch(button[1], /disabled/)
   await harness.api.handleMarkAllRead()
-  assert.equal(harness.calls.filter(([name]) => name === "markAllMessagesRead").length, before)
+  assert.equal(harness.calls.filter(([name]) => name === "markAllMessagesRead").length, 1)
 })
 
 test("API：PUT 已读把 student_id 放 query，不塞进 JSON body", async () => {

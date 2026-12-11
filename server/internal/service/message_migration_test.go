@@ -121,6 +121,12 @@ func TestMessageContextMigrationBackfillAndDown(t *testing.T) {
 		RecognitionRitual: domain.TaskRitualSticker, StarScope: domain.TaskStarScopeTask,
 	}
 	require.NoError(t, db.Create(&task).Error)
+	individualTask := domain.ParentTask{
+		KindergartenID: kg, ClassID: classID, TargetStudentID: childA, CreatorID: teacher, Title: "迁移个体任务",
+		Frequency: domain.TaskFrequencyDaily, StartDate: today, EndDate: today, Status: 1,
+		RecognitionRitual: domain.TaskRitualSticker, StarScope: domain.TaskStarScopeTask,
+	}
+	require.NoError(t, db.Create(&individualTask).Error)
 	response := domain.TaskResponse{
 		KindergartenID: kg, TaskID: task.ID, TeacherID: teacher, Ritual: domain.TaskRitualSticker,
 		StickerKey: "star", Content: "迁移回应", ResponseType: domain.TaskResponseSingle,
@@ -187,6 +193,8 @@ func TestMessageContextMigrationBackfillAndDown(t *testing.T) {
 	insertMessage("system", "晨检提醒：迁移甲", "", check.ID, false)
 	insertMessage("task", "新亲子任务：迁移任务", "/pages/tasks/detail?id="+strconv.FormatUint(task.ID, 10)+"&student_id="+strconv.FormatUint(childA, 10), task.ID, false)
 	insertMessage("task", "新亲子任务：迁移任务（同园别班深链）", "/pages/tasks/detail?id="+strconv.FormatUint(task.ID, 10)+"&student_id="+strconv.FormatUint(childC, 10), task.ID, false)
+	insertMessage("task", "新亲子任务：迁移个体任务", "/pages/tasks/detail?id="+strconv.FormatUint(individualTask.ID, 10)+"&student_id="+strconv.FormatUint(childA, 10), individualTask.ID, false)
+	insertMessage("task", "新亲子任务：迁移个体任务（错配深链）", "/pages/tasks/detail?id="+strconv.FormatUint(individualTask.ID, 10)+"&student_id="+strconv.FormatUint(childB, 10), individualTask.ID, false)
 	insertMessage("task", "老师回应了：迁移任务", "/pages/tasks/detail?id="+strconv.FormatUint(task.ID, 10)+"&student_id="+strconv.FormatUint(childA, 10), response.ID, false)
 	insertMessage("task", "老师回应了：迁移任务（已修改）", "/pages/tasks/detail?id="+strconv.FormatUint(task.ID, 10)+"&student_id="+strconv.FormatUint(childB, 10), modifiedResponse.ID, false)
 	insertMessage("task", "老师回应了：迁移任务（已撤回）", "/pages/tasks/detail?id="+strconv.FormatUint(task.ID, 10)+"&student_id="+strconv.FormatUint(childA, 10), withdrawnResponse.ID, false)
@@ -202,7 +210,7 @@ func TestMessageContextMigrationBackfillAndDown(t *testing.T) {
 		require.True(t, db.Migrator().HasIndex(&domain.Message{}, "idx_messages_scope"))
 		var rows []domain.Message
 		require.NoError(t, db.Unscoped().Order("id ASC").Find(&rows).Error)
-		require.Len(t, rows, 13)
+		require.Len(t, rows, 15)
 		byTitle := make(map[string]domain.Message, len(rows))
 		for _, row := range rows {
 			byTitle[row.Title] = row
@@ -211,6 +219,7 @@ func TestMessageContextMigrationBackfillAndDown(t *testing.T) {
 			"孩子已被接走": domain.MessageContextSourcePickup, "孩子尚未被接走": domain.MessageContextSourcePickup,
 			"晨检提醒：迁移甲":   domain.MessageContextSourceHealthCheck,
 			"新亲子任务：迁移任务": domain.MessageContextSourceTask, "老师回应了：迁移任务": domain.MessageContextSourceTask,
+			"新亲子任务：迁移个体任务":    domain.MessageContextSourceTask,
 			"老师回应了：迁移任务（已撤回）": domain.MessageContextSourceTask,
 			"班级相册已更新":         domain.MessageContextSourceAlbum,
 		} {
@@ -225,7 +234,7 @@ func TestMessageContextMigrationBackfillAndDown(t *testing.T) {
 		require.Equal(t, kg, modifiedRow.KindergartenID)
 		require.Equal(t, childB, modifiedRow.StudentID)
 		require.Equal(t, domain.MessageContextSourceTask, modifiedRow.ContextSource)
-		for _, title := range []string{"未知", "无效任务深链", "新亲子任务：迁移任务（同园别班深链）", "老师回应了：迁移任务（深链无效）", "已删除未知"} {
+		for _, title := range []string{"未知", "无效任务深链", "新亲子任务：迁移任务（同园别班深链）", "新亲子任务：迁移个体任务（错配深链）", "老师回应了：迁移任务（深链无效）", "已删除未知"} {
 			row := byTitle[title]
 			require.Equal(t, domain.MessageContextUnknown, row.Context, title)
 			require.Zero(t, row.KindergartenID, title)

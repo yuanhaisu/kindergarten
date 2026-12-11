@@ -67,6 +67,7 @@ const consentRequired = ref(false)
 const pageNo = ref(1)
 const childSheetOpen = ref(false)
 const switching = ref(false)
+const pendingReadIds = new Set()
 
 const detailOpen = ref(false)
 const detailLoading = ref(false)
@@ -388,13 +389,28 @@ async function handleSwitchStudent(student) {
   switching.value = false
 }
 
-function markRead(item) {
-  if (!item || item.is_read) return
-  item.is_read = true
-  if (unreadKnown.value) unread.value = Math.max(0, unread.value - 1)
-  markMessageRead(item.id, { student_id: currentStudentId.value }).catch(err => {
-    console.warn("[messages] 标记已读失败", err?.message || err)
-  })
+async function markRead(item) {
+  if (!item || item.is_read || pendingReadIds.has(Number(item.id))) return
+  const messageID = Number(item.id)
+  const studentID = Number(currentStudentId.value)
+  const scope = scopeSeq
+  pendingReadIds.add(messageID)
+  try {
+    await markMessageRead(messageID, { student_id: studentID })
+    if (scope !== scopeSeq || studentID !== Number(currentStudentId.value)) return
+    mutationSeq += 1
+    const current = messages.value.find(message => Number(message.id) === messageID)
+    if (current && !current.is_read) {
+      current.is_read = true
+      if (unreadKnown.value) unread.value = Math.max(0, unread.value - 1)
+    }
+  } catch (err) {
+    if (scope === scopeSeq && studentID === Number(currentStudentId.value)) {
+      console.warn("[messages] 标记已读失败", err?.message || err)
+    }
+  } finally {
+    pendingReadIds.delete(messageID)
+  }
 }
 
 function closeDetail() {
@@ -423,7 +439,7 @@ async function openMessage(item) {
       throw { code: "MESSAGE_CONTEXT_MISMATCH" }
     }
     detailItem.value = { ...data, is_read: true }
-    markRead(item)
+    await markRead(item)
   } catch (err) {
     if (seq !== detailSeq) return
     console.warn("[messages] 详情加载失败", err?.message || err)
@@ -465,7 +481,8 @@ function handleDetailAction() {
 }
 
 async function handleMarkAllRead() {
-  if (markingAll.value || !currentStudentId.value || !unreadKnown.value || unread.value === 0) return
+  if (markingAll.value || !currentStudentId.value) return
+  if (unreadKnown.value && unread.value === 0) return
   const studentID = Number(currentStudentId.value)
   const scope = scopeSeq
   markingAll.value = true
@@ -605,7 +622,7 @@ onReachBottom(loadMore)
             type="ghost"
             size="sm"
             :block="false"
-            :disabled="markingAll || !unreadKnown || unread === 0"
+            :disabled="markingAll || (unreadKnown && unread === 0)"
             @click="handleMarkAllRead"
           >{{ markingAll ? "处理中…" : "全部已读" }}</DnaButton>
         </view>
