@@ -99,36 +99,36 @@
     },
     "teacher/09-tasks-index": {
       "source": "teacher/src/pages/tasks/index.vue",
-      "sha256": "453a8411af7e4606d6f06f067714f3f8cb6a226eb746027f1bb53c5601d62d5b",
-      "depsSha": "9464935ed3401be9bb7e201d4f8f6bebe627ea301e7e893d971a24f4fb4818bd",
+      "sha256": "5f7d33b9a937304fc8f0734b6ac738b4c5ad859f5fd7f428e38505d85fb97ae1",
+      "depsSha": "2db7705c677cc5181488d0e27bfd400de3d48159c8dca3ba291c8b7ed2515778",
       "title": "亲子任务",
       "tabbar": false,
       "status": "accepted",
-      "reviewedAt": "2026-12-11",
-      "codeCommit": "06d1ef6c",
-      "reason": "#318 round-one fixes 06d1ef6c; legacy functional lock only, DNA/runtime pending #326"
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "06d1ef6c-dirty",
+      "reason": "318 round2 final functional fix; legacy functional lock only, DNA/runtime pending #326"
     },
     "teacher/10-tasks-detail": {
       "source": "teacher/src/pages/tasks/detail.vue",
-      "sha256": "7cdc2469bfc86de829bb9ce5bc1f0145adf921b94140e4d590371e60c2c4ba72",
-      "depsSha": "2d9599f83225f4f69fcb0221deae864dbd6201366d036dc85eb453476a7766bc",
+      "sha256": "759f54493a716459f76d4526b826fd2edcdced6c360e8e1914045f762604899c",
+      "depsSha": "d89b3fa9331f8bc5451cf7b54378392c25739e881b8fc6977f2d379d8f853a1f",
       "title": "任务回应",
       "tabbar": false,
       "status": "accepted",
-      "reviewedAt": "2026-12-11",
-      "codeCommit": "06d1ef6c",
-      "reason": "#318 round-one fixes 06d1ef6c; legacy functional lock only, DNA/runtime pending #326"
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "06d1ef6c-dirty",
+      "reason": "318 round2 final functional fix; legacy functional lock only, DNA/runtime pending #326"
     },
     "teacher/10a-tasks-create": {
       "source": "teacher/src/pages/tasks/create.vue",
-      "sha256": "8291de552612b7102bf868998c6fe41ef4df900b3d5d604128a6517b67992c8c",
-      "depsSha": "0b89c2545b6bac9e11867789e6af2e39c8e455e8c3031c3279cfd76fb01541ce",
+      "sha256": "accdc3e2a42a5b54721c1cdd73b3d02f967572853c23aed96c1c37edb2126f1e",
+      "depsSha": "0c16f31149d9d217963e8476da7cfee64de9d35aa933ff08fac7eed46f1c7ff6",
       "title": "新建任务",
       "tabbar": false,
       "status": "accepted",
-      "reviewedAt": "2026-12-11",
-      "codeCommit": "06d1ef6c",
-      "reason": "#318 round-one fixes 06d1ef6c; legacy functional lock only, DNA/runtime pending #326"
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "06d1ef6c-dirty",
+      "reason": "318 round2 final functional fix; legacy functional lock only, DNA/runtime pending #326"
     },
     "teacher/11-calendar-index": {
       "source": "teacher/src/pages/calendar/index.vue",

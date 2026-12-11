@@ -556,15 +556,15 @@
     // the teacher forwards, and the teacher "sees" a submission (never "已阅").
     els.shareDeadline.textContent = TaskFixtures.shareDeadlineText(formatShort(task.end_date));
     els.shareSub.textContent = child
-      ? "分享给" + child.name + "家长最快；海报可保存后转发"
-      : "分享到群最快；海报可保存后转发";
+      ? "微信转发仍打开老师端；请让家长扫码打开家长端，或保存海报后转发"
+      : "微信转发卡片仍打开老师端；请让家长扫码打开家长端，或保存海报后转发";
     // An individual task must not offer a group share; the same native sheet
     // is used, but the label names the one parent it is scoped to.
     els.shareNative.textContent = child ? "分享给" + child.name + "家长" : "分享到群";
-    els.shareNative.dataset.shareTitle = task.title + (requirement ? "｜" + requirement : "");
+    els.shareNative.dataset.shareTitle = "扫码打开家长端｜" + task.title + (requirement ? "｜" + requirement : "");
     els.shareNative.dataset.shareImage = "../../_shared/task-cover-autumn.svg";
     els.shareNative.dataset.sharePath =
-      "pages/tasks/detail?task_id=312&from=share" + (child ? "&student_id=" + child.student_id : "");
+      "pages/tasks/detail?id=312&from=share" + (child ? "&student_id=" + child.student_id : "");
     els.shareCard.setAttribute("aria-label", "分享卡片预览：" + task.title);
   }
 

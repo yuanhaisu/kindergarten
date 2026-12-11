@@ -7,7 +7,7 @@ import {
   fetchTeacherTaskDetail,
   fetchTaskShareCard
 } from "@/api/teacher-tasks"
-import { fetchTeacherClassInfo, fetchTeacherClassStudents } from "@/api/teacher-class"
+import { fetchTeacherClassInfo, fetchTeacherClassList, fetchTeacherClassStudents } from "@/api/teacher-class"
 import { addDays, formatDateLabel, shanghaiTodayKey } from "@/utils/time"
 import { FREQ_OPTIONS, freqLabel } from "@/utils/tasks"
 import {
@@ -17,8 +17,11 @@ import {
   taskCreatePayload,
   taskEditPayload
 } from "@/utils/task-record.mjs"
-import { saveTaskShareCard } from "@/utils/task-share.mjs"
+import { prepareTaskSharePoster, saveTaskSharePoster, taskSharePalette } from "@/utils/task-share.mjs"
+import designTokens from "../../../../shared-design-tokens/tokens.json"
 import PageShell from "@/components/PageShell.vue"
+
+const SHARE_PALETTE = taskSharePalette(designTokens)
 
 const editingId = ref(0)
 const fromPage = ref("09")
@@ -29,6 +32,7 @@ const submitError = ref("")
 const succeeded = ref(false)
 const createdId = ref(0)
 const classInfo = ref({})
+const classParentCount = ref(null)
 const students = ref([])
 const studentsError = ref("")
 const studentsLoading = ref(false)
@@ -150,11 +154,51 @@ const successCopy = computed(() => {
   }
   return target ? `已发布到家长端，转发给${target}家长后家长会看到` : "已发布到家长端，转发到班级群后家长会看到"
 })
+const shareSignature = computed(() => JSON.stringify([
+  createdId.value || editingId.value,
+  form.value.title,
+  form.value.description,
+  form.value.requirements,
+  form.value.start_date,
+  form.value.end_date,
+  form.value.frequency,
+  form.value.target_student_id,
+  targetStudentName.value,
+  className.value,
+  classParentCount.value
+]))
+const shareTask = computed(() => ({
+  id: createdId.value || editingId.value,
+  title: form.value.title,
+  description: form.value.description,
+  requirements: String(form.value.requirements || "").split(/\r?\n/).map((item) => item.trim()).filter(Boolean),
+  start_date: form.value.start_date,
+  end_date: form.value.end_date,
+  frequency: form.value.frequency,
+  recognition_ritual: "sticker",
+  target_student_id: Number(form.value.target_student_id || 0),
+  target_student: selectedStudent.value || task.value.target_student || null
+}))
 
 async function loadClassInfo() {
   try {
-    const res = await fetchTeacherClassInfo({ silent: true })
-    classInfo.value = res.data || {}
+    const [infoRes, listRes] = await Promise.all([
+      fetchTeacherClassInfo({ silent: true }),
+      fetchTeacherClassList({ silent: true })
+    ])
+    const info = infoRes.data || {}
+    const data = listRes.data || listRes
+    const list = Array.isArray(data) ? data : (Array.isArray(data?.list) ? data.list : [])
+    classInfo.value = info
+    const current = list.find((item) =>
+      Number(item.class_id) === Number(info.id || 0) ||
+      String(item.class_name || "") === className.value
+    )
+    const count = current?.parent_count
+    classParentCount.value = count === null || count === undefined || count === "" ? null : Number(count)
+    if (classParentCount.value !== null && (!Number.isFinite(classParentCount.value) || classParentCount.value < 0)) {
+      classParentCount.value = null
+    }
   } catch (e) {
     console.warn("[tasks-create] load class failed:", e?.message || e)
   }
@@ -284,6 +328,9 @@ async function submitTask() {
       : await createTeacherTask(payload, { silent: true })
     createdId.value = Number(res.data?.id || editingId.value || 0)
     succeeded.value = true
+    void ensureSharePoster().catch((e) => {
+      console.warn("[tasks-create] prepare share poster failed:", e?.message || e)
+    })
     const failed = Number(res.data?.notify_failed_count || 0)
     uni.showToast({ title: failed ? `已保存，${failed} 位家长未收到通知` : isEditing.value ? "已保存" : "已创建", icon: failed ? "none" : "success" })
   } catch (e) {
@@ -296,8 +343,19 @@ async function submitTask() {
 
 function goBack() {
   const pages = getCurrentPages()
-  if (pages.length > 1) uni.navigateBack()
-  else uni.reLaunch({ url: "/pages/tasks/index" })
+  if (pages.length > 1) {
+    uni.navigateBack()
+    return
+  }
+  if (fromPage.value === "10" && (createdId.value || editingId.value)) {
+    goDetail()
+    return
+  }
+  if (fromPage.value === "09") {
+    uni.reLaunch({ url: "/pages/tasks/index" })
+    return
+  }
+  uni.showToast({ title: "没有上一页", icon: "none" })
 }
 
 function goList() {
@@ -307,8 +365,9 @@ function goList() {
 }
 
 function goDetail() {
-  if (!createdId.value) return
-  uni.redirectTo({ url: `/pages/tasks/detail?from=09&id=${createdId.value}` })
+  const id = createdId.value || editingId.value
+  if (!id) return
+  uni.redirectTo({ url: `/pages/tasks/detail?from=${fromPage.value === "10" ? "10" : "09"}&id=${id}` })
 }
 
 function continueEditing() {
@@ -327,30 +386,69 @@ function createAnother() {
 }
 
 const shareBusy = ref(false)
+const sharePoster = ref(null)
+const sharePosterSignature = ref("")
+let sharePosterPromise = null
+
+async function ensureSharePoster() {
+  const id = createdId.value || editingId.value
+  if (!id) throw new Error("请先保存任务")
+  const signature = shareSignature.value
+  if (sharePoster.value && sharePosterSignature.value === signature) return sharePoster.value
+  if (!sharePosterPromise) {
+    sharePosterPromise = prepareTaskSharePoster({
+      taskId: id,
+      task: shareTask.value,
+      className: className.value,
+      parentCount: classParentCount.value,
+      targetStudentName: targetStudentName.value,
+      canvasId: "task-share-canvas",
+      palette: SHARE_PALETTE,
+      fetchShareCard: fetchTaskShareCard
+    }).then((poster) => {
+      sharePoster.value = poster
+      sharePosterSignature.value = signature
+      uni.showShareMenu?.({ menus: ["shareAppMessage"] })
+      return poster
+    }).finally(() => {
+      sharePosterPromise = null
+    })
+  }
+  return sharePosterPromise
+}
+
 onShareAppMessage(() => {
   const title = form.value.title.trim() || "亲子任务"
   const requirement = form.value.requirements.trim()
+  const id = createdId.value || editingId.value
   return {
-    title: requirement ? `${title}｜${requirement}` : title,
-    path: createdId.value > 0
-      ? `/pages/tasks/detail?id=${createdId.value}&from=share`
-      : editingId.value > 0
-        ? `/pages/tasks/detail?id=${editingId.value}&from=share`
-        : "/pages/tasks/index"
+    title: `扫码打开家长端｜${requirement ? `${title}｜${requirement}` : title}`,
+    path: id > 0 ? `/pages/tasks/detail?id=${id}&from=share` : "/pages/tasks/index",
+    imagePath: sharePoster.value?.filePath || ""
   }
 })
 async function shareCreated() {
-  if (!createdId.value || shareBusy.value) return
+  const id = createdId.value || editingId.value
+  if (!id || shareBusy.value) return
   shareBusy.value = true
   uni.showLoading({ title: "生成海报", mask: true })
   try {
-    await saveTaskShareCard(createdId.value, fetchTaskShareCard)
+    await saveTaskSharePoster({
+      taskId: id,
+      task: shareTask.value,
+      className: className.value,
+      parentCount: classParentCount.value,
+      targetStudentName: targetStudentName.value,
+      canvasId: "task-share-canvas",
+      palette: SHARE_PALETTE,
+      fetchShareCard: fetchTaskShareCard
+    })
     uni.hideLoading()
-    uni.showToast({ title: "海报已保存，可转发给家长", icon: "none" })
+    uni.showToast({ title: "海报已保存，家长扫码打开家长端", icon: "none" })
   } catch (e) {
     console.error("[tasks-create] share failed:", e?.message || e)
     uni.showToast({
-      title: e?.stage === "generate" ? e?.message || "生成小程序码失败" : /auth|deny/i.test(e?.message || "") ? "请允许保存到相册后重试" : "保存到相册失败，请重试",
+      title: e?.stage === "generate" ? e?.message || "生成小程序码失败" : /auth|deny/i.test(e?.message || "") ? "请允许保存到相册后重试" : "保存海报失败，请重试",
       icon: "none"
     })
   } finally {
@@ -362,6 +460,7 @@ async function shareCreated() {
 onLoad((opts) => {
   editingId.value = Number(opts?.id || 0)
   fromPage.value = opts?.from || "09"
+  uni.hideShareMenu?.({ menus: ["shareAppMessage"] })
   loadClassInfo()
   loadStudents()
   if (editingId.value) loadEdit()
@@ -566,8 +665,9 @@ onLoad((opts) => {
             <text class="success-type">记录型</text>
           </view>
           <view class="success-actions">
-            <button class="state-action" open-type="share">分享给家长</button>
+            <button class="state-action" open-type="share" :disabled="!sharePoster">分享给家长</button>
             <view class="state-action is-secondary" @click="shareCreated">保存海报</view>
+            <view v-if="isEditing" class="state-action is-secondary" @click="goDetail">查看任务</view>
           </view>
         </view>
       </template>
@@ -616,6 +716,13 @@ onLoad((opts) => {
         </scroll-view>
       </view>
     </view>
+
+    <!-- 分享海报使用离屏 Canvas；尺寸与 task-share.mjs 的 750px 设计稿一致。 -->
+    <canvas
+      canvas-id="task-share-canvas"
+      id="task-share-canvas"
+      style="position: fixed; left: -2000px; top: 0; width: 750px; height: 1120px;"
+    />
   </PageShell>
 </template>
 

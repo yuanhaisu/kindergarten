@@ -1094,7 +1094,7 @@
       "params": ["from=09", "id=301|302|303|304", "teacher_state"],
       "contract": { "files": ["backend/api/api-teacher/09-class-and-tasks.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": ["TC-NEW-TSK-0216"] },
-      "notes": "4 条任务 301-304；点卡进 10?id&from=09；回应状态写 task.<id>.responded，列表待回应随之减少。家长数当前按中性不可用处理，只显示班级名，不读取不存在的 class/info.parent_count；进行中且无待回应、无未提交时显示「已收齐」，已结束保留未提交总数并单独提示未绑定人数。"
+      "notes": "4 条任务 301-304；点卡进 10?id&from=09；回应状态写 task.<id>.responded，列表待回应随之减少。页头家长数来自 GET /teacher/class/list 的 parent_count，缺失时只显示班级名；已完成/无人参与按 participant_count（含转班历史）判定，当前在读参与数与 transferred_count 分开展示；待回应、未提交与未绑定只读真实字段，缺失或拆分冲突显示「暂不可用」。"
     },
     {
       "id": "teacher/10-tasks-detail",
@@ -1124,10 +1124,10 @@
         "remind-partial", "remind-unbound", "end-confirm", "ended", "withdraw-confirm", "withdrawn"
       ],
       "stateStatus": "notes",
-      "params": ["from=09", "id=301|302|303|304", "checkin=407", "state=...", "teacher_state"],
+      "params": ["from=09|10|share", "id=301|302|303|304", "checkin=407", "state=...", "teacher_state"],
       "contract": { "files": ["backend/api/api-teacher/09-class-and-tasks.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": ["TC-NEW-TSK-0217"] },
-      "notes": "302/303/304 身份由 id 决定，未知 id 回落 301；回应 commit task.<id>.responded；G9 排除的名单、邀请提醒、选中批量、部分失败、语音与手动结束/撤回仅保留归档原型，不进入 v1 页集。"
+      "notes": "302/303/304 身份由 id 决定，未知 id 回落 301；回应 commit task.<id>.responded；主回应后进入 closed 态并提供回应下一条/返回待回应，补充成功显示「补充回应已发送」。分享使用 Canvas 合成海报与家长端二维码；微信原生转发仍打开老师端，标题与 from=share 落地页明确提示「扫码打开家长端」且不调用老师端详情 API。G9 排除的名单、邀请提醒、选中批量、部分失败、语音与手动结束/撤回仅保留归档原型，不进入 v1 页集。"
     },
     {
       "id": "teacher/10a-tasks-create",
@@ -1153,10 +1153,10 @@
         { "id": "late", "query": "state=late", "kind": "v1" }
       ],
       "stateStatus": "notes",
-      "params": ["id=301|302|303", "state=edit|edit-locked|...", "from=09", "teacher_state"],
+      "params": ["id=301|302|303", "state=edit|edit-locked|...", "from=09|10", "teacher_state"],
       "contract": { "files": ["backend/api/api-teacher/09-class-and-tasks.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": ["TC-NEW-TSK-0218"] },
-      "notes": "新建/分享态无查看任务，显示去任务列表；编辑态按 id 打开对应任务（301/302/303）；独立任务创建与编辑均可配置并发送 allow_late_submission，有提交后仍可调整；活动任务由管理端整组维护，单条编辑不得发送补交字段。"
+      "notes": "编辑态按 id 打开对应任务（301/302/303）；编辑成功提供「查看任务」，from=10 有历史返回详情、无历史深链也按 from 回详情；独立任务创建与编辑均可配置并发送 allow_late_submission，有提交后仍可调整；活动任务由管理端整组维护，单条编辑不得发送补交字段。分享使用 Canvas 合成海报与家长端二维码，原生转发文案明确提示扫码打开家长端。"
     },
     {
       "id": "teacher/03-notice-create",

@@ -2,7 +2,7 @@
 import { computed, ref } from "vue"
 import { onLoad, onShow, onPullDownRefresh } from "@dcloudio/uni-app"
 import { fetchTeacherTasks } from "@/api/teacher-tasks"
-import { fetchTeacherClassInfo } from "@/api/teacher-class"
+import { fetchTeacherClassInfo, fetchTeacherClassList } from "@/api/teacher-class"
 import { formatDateLabel, shanghaiTodayKey } from "@/utils/time"
 import { freqLabel } from "@/utils/tasks"
 import { isRecordTask, isTaskActive } from "@/utils/task-record.mjs"
@@ -24,6 +24,7 @@ const loadError = ref("")
 const filter = ref("all")
 const today = ref(shanghaiTodayKey())
 const classInfo = ref({})
+const classList = ref([])
 let loadSeq = 0
 
 const counts = computed(() => ({
@@ -49,15 +50,30 @@ const viewState = computed(() => {
 })
 const showSummary = computed(() => hasLoaded.value && !hardError.value && !isAllEmpty.value)
 const className = computed(() => classInfo.value?.name || "本班")
-const classSubtitle = computed(() => className.value)
+const currentClass = computed(() => classList.value.find((item) =>
+  Number(item.class_id) === Number(classInfo.value?.id || 0) ||
+  String(item.class_name || "") === className.value
+) || null)
+const parentCount = computed(() => validCount(currentClass.value?.parent_count))
+const classSubtitle = computed(() => parentCount.value === null
+  ? className.value
+  : `${className.value} · ${parentCount.value} 位家长`)
 
 async function loadClassInfo() {
-  try {
-    const res = await fetchTeacherClassInfo({ silent: true })
-    classInfo.value = res.data || {}
-  } catch (e) {
-    console.warn("[tasks-index] load class failed:", e?.message || e)
-  }
+  const infoRequest = fetchTeacherClassInfo({ silent: true })
+    .then((res) => { classInfo.value = res.data || {} })
+    .catch((e) => {
+      console.warn("[tasks-index] load class failed:", e?.message || e)
+    })
+  const listRequest = fetchTeacherClassList({ silent: true })
+    .then((res) => {
+      const data = res.data || res
+      classList.value = Array.isArray(data) ? data : (Array.isArray(data?.list) ? data.list : [])
+    })
+    .catch((e) => {
+      console.warn("[tasks-index] load class list failed:", e?.message || e)
+    })
+  await Promise.all([infoRequest, listRequest])
 }
 
 async function loadTasks() {
@@ -111,47 +127,88 @@ function formatRange(task) {
   return `${start || "—"}–${end || "—"}`
 }
 
+function validCount(value) {
+  if (value === null || value === undefined || value === "") return null
+  const count = Number(value)
+  return Number.isFinite(count) && count >= 0 ? count : null
+}
+
+function responseMetrics(task) {
+  const pending = validCount(task?.pending_responses)
+  const missing = validCount(task?.unsubmitted_count)
+  const only = validCount(task?.unsubmitted_only)
+  const unbound = validCount(task?.unbound_count)
+  if (pending === null || missing === null || only === null || unbound === null) return null
+  if (only + unbound !== missing) return null
+  return { pending, missing, only, unbound }
+}
+
 function statusText(task) {
   if (isTaskActive(task, today.value)) return "进行中"
-  if (participantCount(task) > 0 && Number(task.pending_responses) === 0) return "已完成"
+  const participants = validCount(task?.participant_count)
+  const metrics = responseMetrics(task)
+  if (participants === null || !metrics) return "暂不可用"
+  if (participants > 0 && metrics.pending === 0) return "已完成"
   return "已结束"
 }
 
 function participantCount(task) {
-  return Number(task.current_participant_count ?? task.participant_count ?? 0)
+  const current = validCount(task?.current_participant_count)
+  if (current !== null) return current
+  const historical = validCount(task?.participant_count)
+  return historical !== null && validCount(task?.transferred_count) === 0 ? historical : null
+}
+
+function participantDisplay(task) {
+  const count = participantCount(task)
+  return count === null ? "—" : count
 }
 
 function participantPercent(task) {
-  const total = Number(task.student_count || 0)
-  if (total <= 0) return null
-  return Math.min(100, Math.round((participantCount(task) / total) * 100))
+  const count = participantCount(task)
+  const total = validCount(task?.student_count)
+  if (count === null || total === null || total <= 0) return null
+  return Math.min(100, Math.round((count / total) * 100))
 }
 
 function responseStateText(task) {
   const active = isTaskActive(task, today.value)
-  const pending = Number(task.pending_responses || 0)
-  const period = Number(task.pending_period || 0)
-  const missing = Number(task.unsubmitted_count || 0)
-  if (!active && participantCount(task) === 0) return "无人参与"
-  if (pending > 0) return period > 0 && period < pending ? `待回应 ${pending} · 本周期 ${period}` : `待回应 ${pending}`
-  if (!active && participantCount(task) > 0) return missing > 0 ? `已完成 · 未提交 ${missing}` : "已完成"
-  if (missing > 0) return `未提交 ${missing}`
+  const participants = validCount(task?.participant_count)
+  const metrics = responseMetrics(task)
+  if (participants === null || !metrics) return "暂不可用"
+  const period = validCount(task?.pending_period)
+  if (metrics.pending > 0) {
+    return period !== null && period > 0 && period < metrics.pending
+      ? `待回应 ${metrics.pending} · 本周期 ${period}`
+      : `待回应 ${metrics.pending}`
+  }
+  if (!active && participants === 0) return "无人参与"
+  if (!active && participants > 0) {
+    return metrics.missing > 0 ? `已完成 · 未提交 ${metrics.missing}` : "已完成"
+  }
+  if (metrics.missing > 0) return `未提交 ${metrics.missing}`
   return active ? "已收齐" : "已结束"
 }
 
 function unsubmittedLabel(task) {
-  const unbound = Number(task.unbound_count || 0)
-  const only = Number(task.unsubmitted_only ?? task.unsubmitted_count ?? 0)
-  return unbound > 0 ? `未提交 ${only} · 未绑定 ${unbound}` : `未提交 ${Number(task.unsubmitted_count || 0)}`
+  const metrics = responseMetrics(task)
+  if (!metrics) return "统计暂不可用"
+  if (metrics.missing === 0) return ""
+  return metrics.unbound > 0
+    ? `未提交 ${metrics.only} · 未绑定 ${metrics.unbound}`
+    : `未提交 ${metrics.missing}`
 }
 
 function missingLabel(task) {
-  const state = responseStateText(task)
-  if (state.includes("未提交")) {
-    const unbound = Number(task.unbound_count || 0)
-    return !isTaskActive(task, today.value) && unbound > 0 ? `其中未绑定 ${unbound}` : ""
-  }
+  const metrics = responseMetrics(task)
+  if (!metrics) return "统计暂不可用"
+  if (metrics.missing === 0) return ""
   return unsubmittedLabel(task)
+}
+
+function transferLabel(task) {
+  const count = validCount(task?.transferred_count)
+  return count !== null && count > 0 ? `另 ${count} 位已转班` : ""
 }
 
 function goDetail(id) {
@@ -246,8 +303,8 @@ onPullDownRefresh(loadTasks)
           <text v-if="task.description" class="task-desc">{{ task.description }}</text>
           <view class="task-progress">
             <view class="progress-head">
-              <text>已参与 <text class="strong">{{ participantCount(task) }}</text>/{{ Number(task.student_count || 0) }}</text>
-              <text class="progress-pending" :class="{ 'is-zero': !Number(task.pending_responses) }">{{ responseStateText(task) }}</text>
+              <text>已参与 <text class="strong">{{ participantDisplay(task) }}</text>/{{ validCount(task.student_count) ?? "—" }}</text>
+              <text class="progress-pending" :class="{ 'is-zero': responseStateText(task) !== '暂不可用' && !Number(task.pending_responses) }">{{ responseStateText(task) }}</text>
             </view>
             <view v-if="participantPercent(task) !== null" class="progress-track">
               <view
@@ -256,8 +313,8 @@ onPullDownRefresh(loadTasks)
                 :style="{ width: participantPercent(task) + '%' }"
               />
             </view>
-            <text v-if="Number(task.transferred_count) > 0" class="transfer-note">
-              另 {{ Number(task.transferred_count) }} 位已转班
+            <text v-if="transferLabel(task)" class="transfer-note">
+              {{ transferLabel(task) }}
             </text>
           </view>
           <view class="task-foot">

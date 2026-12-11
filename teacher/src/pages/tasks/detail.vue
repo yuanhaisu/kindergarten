@@ -8,7 +8,7 @@ import {
   supplementTeacherResponse,
   fetchTaskShareCard
 } from "@/api/teacher-tasks"
-import { fetchTeacherClassInfo } from "@/api/teacher-class"
+import { fetchTeacherClassInfo, fetchTeacherClassList } from "@/api/teacher-class"
 import {
   formatClock,
   formatCommentTime,
@@ -28,8 +28,11 @@ import {
   recordResponsePayload,
   visibleRecordResponse
 } from "@/utils/task-record.mjs"
-import { saveTaskShareCard } from "@/utils/task-share.mjs"
+import { prepareTaskSharePoster, saveTaskSharePoster, taskSharePalette } from "@/utils/task-share.mjs"
+import designTokens from "../../../../shared-design-tokens/tokens.json"
 import PageShell from "@/components/PageShell.vue"
+
+const SHARE_PALETTE = taskSharePalette(designTokens)
 
 const HISTORY_PAGE_SIZE = 5
 const RECORD_STICKER_KEYS = new Set(["flower", "heart", "thumb", "smile", "clap"])
@@ -42,6 +45,8 @@ const task = ref({})
 const taskError = ref("")
 const legacyBlocked = ref(false)
 const className = ref("")
+const classParentCount = ref(null)
+const shareLanding = ref(false)
 const today = ref(shanghaiTodayKey())
 const stats = ref({})
 const allRows = ref([])
@@ -87,6 +92,19 @@ const taskRange = computed(() => {
   return start || end ? `${start || "—"}–${end || "—"}` : "—"
 })
 const scopeLabel = computed(() => Number(task.value.target_student_id) > 0 ? "个别幼儿" : "全班")
+const targetStudentName = computed(() => task.value.target_student?.name || "")
+const shareSignature = computed(() => JSON.stringify([
+  task.value.id,
+  task.value.title,
+  task.value.requirements,
+  task.value.start_date,
+  task.value.end_date,
+  task.value.frequency,
+  task.value.target_student_id,
+  targetStudentName.value,
+  className.value,
+  classParentCount.value
+]))
 const requirementsText = computed(() => {
   const list = Array.isArray(task.value.requirements) ? task.value.requirements : []
   return list.filter(Boolean).join(" · ")
@@ -151,8 +169,23 @@ async function loadTask() {
 
 async function loadClassInfo() {
   try {
-    const res = await fetchTeacherClassInfo({ silent: true })
-    className.value = res.data?.name || ""
+    const [infoRes, listRes] = await Promise.all([
+      fetchTeacherClassInfo({ silent: true }),
+      fetchTeacherClassList({ silent: true })
+    ])
+    const info = infoRes.data || {}
+    const data = listRes.data || listRes
+    const list = Array.isArray(data) ? data : (Array.isArray(data?.list) ? data.list : [])
+    className.value = info.name || "本班"
+    const current = list.find((item) =>
+      Number(item.class_id) === Number(info.id || 0) ||
+      String(item.class_name || "") === className.value
+    )
+    const count = current?.parent_count
+    classParentCount.value = count === null || count === undefined || count === "" ? null : Number(count)
+    if (classParentCount.value !== null && (!Number.isFinite(classParentCount.value) || classParentCount.value < 0)) {
+      classParentCount.value = null
+    }
   } catch (e) {
     console.warn("[tasks-detail] load class failed:", e?.message || e)
   }
@@ -160,6 +193,12 @@ async function loadClassInfo() {
 
 async function refreshAll() {
   await loadTask()
+  void loadClassInfo().then(() => {
+    if (!shareLanding.value && task.value.id) return ensureSharePoster()
+    return null
+  }).catch((e) => {
+    console.warn("[tasks-detail] prepare share poster failed:", e?.message || e)
+  })
 }
 
 async function retryAll() {
@@ -235,6 +274,8 @@ const selectedSticker = ref("")
 const responseContent = ref("")
 const responseError = ref("")
 const responding = ref(false)
+const closedRow = ref(null)
+const closedSuccess = ref("")
 
 function openComposer(row, mode = "respond") {
   if (responding.value) return
@@ -250,6 +291,19 @@ function closeComposer() {
   if (responding.value) return
   composerOpen.value = false
   composerRow.value = null
+}
+
+function backToPending() {
+  closedRow.value = null
+  closedSuccess.value = ""
+  tab.value = "pending"
+}
+
+function goNextPending() {
+  const next = pendingRows.value[0]
+  if (!next) return
+  backToPending()
+  openComposer(next)
 }
 
 function selectSticker(key) {
@@ -274,17 +328,24 @@ async function submitResponse() {
   responding.value = true
   try {
     const row = composerRow.value
-    const res = composerMode.value === "supplement"
+    const mode = composerMode.value
+    const res = mode === "supplement"
       ? await supplementTeacherResponse(taskId.value, row.id, payload, { silent: true })
       : await respondTeacherTask(taskId.value, row.id, payload, { silent: true })
     const failed = Number(res.data?.notify_failed_count || 0)
+    const successTitle = mode === "supplement" ? "补充回应已发送" : "回应已提交"
     uni.showToast({
-      title: composerMode.value === "supplement" ? "已追加补充回应" : `已回应${failed ? `，${failed} 位家长未收到通知` : ""}`,
+      title: failed ? `${successTitle}，${failed} 位家长未收到通知` : successTitle,
       icon: failed ? "none" : "success"
     })
     composerOpen.value = false
     composerRow.value = null
+    closedRow.value = row
+    closedSuccess.value = successTitle
+    if (mode === "supplement") tab.value = "responded"
     await refreshAll()
+    const updated = allRows.value.find((item) => Number(item.id) === Number(row.id))
+    if (updated) closedRow.value = updated
   } catch (e) {
     console.error("[tasks-detail] submit response failed:", e?.message || e)
     responseError.value = e?.message || "回应失败，请重试"
@@ -356,12 +417,43 @@ function goBack() {
 }
 
 const shareBusy = ref(false)
+const sharePoster = ref(null)
+const sharePosterSignature = ref("")
+let sharePosterPromise = null
+
+async function ensureSharePoster() {
+  if (!taskId.value || shareLanding.value) throw new Error("当前页面没有可分享的任务")
+  const signature = shareSignature.value
+  if (sharePoster.value && sharePosterSignature.value === signature) return sharePoster.value
+  if (!sharePosterPromise) {
+    sharePosterPromise = prepareTaskSharePoster({
+      taskId: taskId.value,
+      task: task.value,
+      className: className.value,
+      parentCount: classParentCount.value,
+      targetStudentName: targetStudentName.value,
+      canvasId: "task-share-canvas",
+      palette: SHARE_PALETTE,
+      fetchShareCard: fetchTaskShareCard
+    }).then((poster) => {
+      sharePoster.value = poster
+      sharePosterSignature.value = signature
+      uni.showShareMenu?.({ menus: ["shareAppMessage"] })
+      return poster
+    }).finally(() => {
+      sharePosterPromise = null
+    })
+  }
+  return sharePosterPromise
+}
+
 onShareAppMessage(() => {
   const title = task.value.title || "亲子任务"
   const requirement = requirementsText.value
   return {
-    title: requirement ? `${title}｜${requirement}` : title,
-    path: taskId.value > 0 ? `/pages/tasks/detail?id=${taskId.value}&from=share` : "/pages/tasks/index"
+    title: `扫码打开家长端｜${requirement ? `${title}｜${requirement}` : title}`,
+    path: taskId.value > 0 ? `/pages/tasks/detail?id=${taskId.value}&from=share` : "/pages/tasks/index",
+    imagePath: sharePoster.value?.filePath || ""
   }
 })
 async function shareTaskCard() {
@@ -369,14 +461,23 @@ async function shareTaskCard() {
   shareBusy.value = true
   uni.showLoading({ title: "生成海报", mask: true })
   try {
-    await saveTaskShareCard(taskId.value, fetchTaskShareCard)
+    await saveTaskSharePoster({
+      taskId: taskId.value,
+      task: task.value,
+      className: className.value,
+      parentCount: classParentCount.value,
+      targetStudentName: targetStudentName.value,
+      canvasId: "task-share-canvas",
+      palette: SHARE_PALETTE,
+      fetchShareCard: fetchTaskShareCard
+    })
     uni.hideLoading()
-    uni.showToast({ title: "海报已保存，可转发给家长", icon: "none" })
+    uni.showToast({ title: "海报已保存，家长扫码打开家长端", icon: "none" })
   } catch (e) {
     console.error("[tasks-detail] share failed:", e?.message || e)
     const message = e?.message || ""
     uni.showToast({
-      title: e?.stage === "generate" ? message || "生成小程序码失败" : /auth|deny/i.test(message) ? "请允许保存到相册后重试" : "保存到相册失败，请重试",
+      title: e?.stage === "generate" ? message || "生成小程序码失败" : /auth|deny/i.test(message) ? "请允许保存到相册后重试" : "保存海报失败，请重试",
       icon: "none"
     })
   } finally {
@@ -393,12 +494,20 @@ onLoad((opts) => {
     loadError.value = "提交记录加载失败"
     return
   }
-  loadClassInfo()
+  if (fromPage.value === "share") {
+    shareLanding.value = true
+    hasLoaded.value = true
+    return
+  }
+  uni.hideShareMenu?.({ menus: ["shareAppMessage"] })
   refreshAll()
 })
 onShow(() => {
+  if (shareLanding.value) return
   if (!taskId.value || (!hasLoaded.value && !loadError.value && !legacyBlocked.value)) return
   today.value = shanghaiTodayKey()
+  closedRow.value = null
+  closedSuccess.value = ""
   refreshAll()
 })
 onPullDownRefresh(refreshAll)
@@ -415,7 +524,13 @@ onPullDownRefresh(refreshAll)
         </view>
       </view>
 
-      <view v-if="isInitialLoading" class="skeleton-view">
+      <view v-if="shareLanding" class="state-panel share-landing">
+        <text class="state-title">扫码打开家长端</text>
+        <text class="state-desc">微信转发卡片只能在老师端小程序打开。请长按识别分享卡片中的二维码，或让老师发送保存的海报。</text>
+        <view class="state-action" @click="goBack">返回</view>
+      </view>
+
+      <view v-else-if="isInitialLoading" class="skeleton-view">
         <view class="skeleton-card">
           <view class="sk sk-title" />
           <view class="sk sk-line" />
@@ -486,6 +601,21 @@ onPullDownRefresh(refreshAll)
           </view>
         </view>
 
+        <view v-if="closedRow" class="closed-card" id="closed-card">
+          <text class="closed-success">{{ closedSuccess }}</text>
+          <text class="closed-copy">本条提交已关闭，家长会在家长端看到你的回应。</text>
+          <view class="response-main">
+            <text class="response-sticker">{{ stickerGlyph(currentResponseOf(closedRow)?.sticker_key) }}</text>
+            <text class="response-text">{{ stickerLabel(currentResponseOf(closedRow)?.sticker_key) }}</text>
+          </view>
+          <text v-if="currentResponseOf(closedRow)?.content" class="response-content">{{ currentResponseOf(closedRow).content }}</text>
+          <view class="closed-actions">
+            <view v-if="pendingRows.length" class="primary-action" id="closed-next" @click="goNextPending">回应下一条</view>
+            <view class="state-action is-secondary" id="closed-back" @click="backToPending">返回待回应</view>
+          </view>
+        </view>
+
+        <template v-else>
         <view class="tabs">
           <view
             v-for="item in [
@@ -509,7 +639,7 @@ onPullDownRefresh(refreshAll)
           <text class="state-title">还没有家长提交</text>
           <text class="state-desc">把任务发给家长，提交后会出现在这里。</text>
           <view class="state-actions">
-            <button class="state-action" open-type="share">转发给家长</button>
+            <button class="state-action" open-type="share" :disabled="!sharePoster">转发给家长</button>
             <view class="state-action is-secondary" @click="shareTaskCard">保存海报</view>
           </view>
         </view>
@@ -540,6 +670,7 @@ onPullDownRefresh(refreshAll)
                         <view class="who-line">
                           <text class="who-name">{{ row.student?.name || `幼儿 ${row.student_id}` }}</text>
                           <text class="trace-tag" :class="traceClass(traceFor(row).key)">{{ traceFor(row).label }}</text>
+                          <text class="trace-tag is-pending">等待回应</text>
                         </view>
                         <text class="when">{{ submitTime(row) }} · 版本 {{ traceFor(row).version }}</text>
                       </view>
@@ -624,6 +755,7 @@ onPullDownRefresh(refreshAll)
             </view>
           </template>
         </template>
+        </template>
 
         <view v-if="task.id" class="settings">
           <view class="settings-cell" @click="goEdit">
@@ -631,9 +763,9 @@ onPullDownRefresh(refreshAll)
             <text class="settings-value">{{ structureLocked ? "有提交，结构已锁定" : "查看任务设置" }}</text>
             <text class="chev">›</text>
           </view>
-          <button class="settings-cell" open-type="share">
+          <button class="settings-cell" open-type="share" :disabled="!sharePoster">
             <text class="settings-label">分享任务</text>
-            <text class="settings-value">转发给家长</text>
+            <text class="settings-value">{{ sharePoster ? "扫码打开家长端" : "海报生成中…" }}</text>
             <text class="chev">›</text>
           </button>
           <view class="settings-cell" @click="shareTaskCard">
@@ -746,6 +878,13 @@ onPullDownRefresh(refreshAll)
         </view>
       </view>
     </view>
+
+    <!-- 分享海报使用离屏 Canvas；尺寸与 task-share.mjs 的 750px 设计稿一致。 -->
+    <canvas
+      canvas-id="task-share-canvas"
+      id="task-share-canvas"
+      style="position: fixed; left: -2000px; top: 0; width: 750px; height: 1120px;"
+    />
   </PageShell>
 </template>
 
@@ -1061,6 +1200,11 @@ onPullDownRefresh(refreshAll)
   color: $color-identity-dna-pine;
 }
 
+.trace-tag.is-pending {
+  background: $color-identity-dna-sage-soft;
+  color: $color-identity-dna-pine;
+}
+
 .trace-tag.is-withdrawn {
   background: $color-identity-dna-danger-soft;
   color: $color-identity-dna-danger;
@@ -1079,7 +1223,7 @@ onPullDownRefresh(refreshAll)
   padding: $spacing-xs $spacing-sm;
   border-radius: $border-radius-lg;
   background: $color-identity-dna-marigold-soft;
-  color: $color-identity-dna-terracotta-text;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-semibold;
 }
@@ -1185,6 +1329,38 @@ onPullDownRefresh(refreshAll)
   background: $color-identity-dna-card-soft;
 }
 
+.closed-card {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-md;
+  padding: $spacing-lg $component-page-padding-x;
+  border: 1rpx solid $color-identity-dna-sage-deep;
+  border-radius: $border-radius-dna-card;
+  background: $color-identity-dna-sage-pale;
+}
+
+.closed-success {
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-xl;
+  font-weight: $typography-font-weight-semibold;
+}
+
+.closed-copy {
+  color: $color-identity-dna-pine-soft;
+  font-size: $typography-font-size-base;
+  line-height: 1.6;
+}
+
+.closed-actions {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-sm;
+}
+
+.share-landing {
+  margin-top: $spacing-xl;
+}
+
 .response-head {
   display: flex;
   align-items: center;
@@ -1203,6 +1379,7 @@ onPullDownRefresh(refreshAll)
 .response-sticker,
 .supplement-sticker {
   color: $color-identity-dna-sage-deep;
+  font-family: remixicon;
   font-size: $typography-font-size-2xl;
 }
 
@@ -1491,10 +1668,11 @@ onPullDownRefresh(refreshAll)
 .sticker-option.is-selected {
   border-color: $color-identity-dna-sage-deep;
   background: $color-identity-dna-sage-soft;
-  color: $color-identity-dna-sage-deep;
+  color: $color-identity-dna-pine;
 }
 
 .sticker-glyph {
+  font-family: remixicon;
   font-size: $typography-font-size-2xl;
 }
 

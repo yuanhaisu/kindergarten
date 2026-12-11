@@ -330,7 +330,7 @@
       ]
     },
     "10-tasks-detail": {
-      "codeHash": "6b128e3491fa4f1231d8b85e7709ac00714b54725b44c20b70604c84e4a8dd0d",
+      "codeHash": "8af17e982ec648a3aa69e02b829be6c32e9faa8e96428c9d03fce32bc7677b43",
       "shots": [
         {
           "file": "preview-closed-next.png",
@@ -340,7 +340,7 @@
         },
         {
           "file": "preview-closed.png",
-          "sha256": "9c6bf351118b505c73ba06ec8ef37825cbc003e920bc9f7ca6cd99fc726f12bf",
+          "sha256": "208241209935881c0de1a689d3a58c3bd839ad760bffc392bda84d0416725fff",
           "width": 390,
           "height": 844
         },
@@ -382,7 +382,7 @@
         },
         {
           "file": "preview-share-card.png",
-          "sha256": "8b0985eb00ccfa92f2760fc766ba1d6751df22549c63319eaa8382355c67e574",
+          "sha256": "1cdc4b1e78f00bf1a740757107eca60559103bbacc2d6d22c9e221f65789ff67",
           "width": 390,
           "height": 844
         },
@@ -431,7 +431,7 @@
       ]
     },
     "10a-tasks-create": {
-      "codeHash": "24f556c3a91c51e8fe44ee9134afeb391b9413e654f523499a88c1cbf955d7aa",
+      "codeHash": "b9f56198d5d53d1fe91a2372704f61cd556c162c88d89a5530eb452744b77cee",
       "shots": [
         {
           "file": "preview-created-individual.png",
@@ -483,13 +483,13 @@
         },
         {
           "file": "preview-share-card-individual.png",
-          "sha256": "562fc3e41bcb2ccf3ee174d0ff3f6fc5f247fced94a814ab09f0dcb6fb66de01",
+          "sha256": "ae0252f1775bf3b4ba00682ee3fa379a6aa25dc9dcc6ffc06b38173daba2d480",
           "width": 390,
           "height": 844
         },
         {
           "file": "preview-share-card.png",
-          "sha256": "fcca7d01766dda9f7c4685a9c0154e6359ec221421349418c66f8e26cecc65bb",
+          "sha256": "ba443f696d43b8ac34e4587d2cd5a0a1ceb72aaa6ba4b7e59b59f31295b6009e",
           "width": 390,
           "height": 844
         },

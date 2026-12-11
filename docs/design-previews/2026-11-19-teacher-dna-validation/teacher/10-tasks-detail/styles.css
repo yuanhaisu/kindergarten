@@ -823,6 +823,11 @@
   height: 18px;
 }
 
+.sticker-glyph-fallback {
+  font-size: 18px;
+  line-height: 1;
+}
+
 .response-copy {
   display: grid;
   gap: 1px;

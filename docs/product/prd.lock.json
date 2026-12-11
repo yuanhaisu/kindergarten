@@ -322,12 +322,12 @@
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail",
-        "hash": "185d8918c2ba443b0a7eeb045358fda0c75e27616f87ded7cf2693b1f6063027",
+        "hash": "f6195eb833003c762b8bb155455748538bae831c8a26b7bbb545206e9c67cd3b",
         "files": {
-          "index.html": "e0d5aa490fc9afe8f8b91e34c15675b47245d0dd8b89aae2c8ebe2190ea0d567",
-          "styles.css": "b8cbb3a9ca2c4647f8817f016786b429c0cb0e141daaba31d339e125c6d9842a",
-          "app.js": "014063a17c9cadf3ce527bb5bb63bb75de71231afee6e09bd50b893c86a5201d",
-          "notes.md": "0e33800ede0b2bcc87cec44bb7775b9cc0f23b421370f23fd8789db48b2d06c6"
+          "index.html": "597675ab9c214d939388131e10ed1be903b72df5c7a0faba664618e0da69773f",
+          "styles.css": "2d7a0d143f54fe81a75e69bbe9c7d72ec197d41e0731de162c56261d036aebb3",
+          "app.js": "2885017621d9516deddd619a12519be94ea28f76ad2e211de207defeff14fd67",
+          "notes.md": "4bcf99603b59d9f4078288d30e15d73d32caa78a874412996b052d717320c9b4"
         }
       },
       "prd": {
@@ -351,18 +351,18 @@
         "share-card"
       ],
       "reviewedAt": "2026-12-11",
-      "reason": "#318 G9 deep links fall back to v1; DNA/runtime evidence remains pending #326"
+      "reason": "318 round2 functional fix; DNA/runtime evidence pending #326"
     },
     "teacher/10a-tasks-create": {
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10a-tasks-create",
-        "hash": "9a8e7411dd821adcf2944ba938dfc307e37f733c6d7be6b102bfac00350cabf6",
+        "hash": "53011a09c0596cceb552c4cced9a83e002bd3dcc111b127099c13fbb5d31757a",
         "files": {
-          "index.html": "124f6e7a21ce0c5cb5f82c03d25955a09af29b5ac7d371d2f233aff9834a2279",
+          "index.html": "a2e41cb4ba0e05472fc5ca08b90fb1e7ddf9ee3b13efeda0289dcdb2165bb947",
           "styles.css": "cc9540a72eee03aaf9e71a68bd3829f4b90439bb5e5d565fd92b90283bb02838",
-          "app.js": "1d6c559da2840281162e92d7755e35ccd436a86599e40cb658543a14aea5666b",
-          "notes.md": "a276e0c65f22bc2f91697c01a6ad5a8047b95109f031ef555a22cee5fdde3143"
+          "app.js": "033c48a204c02e3e558907c8cf650e0cdcee1e17c0b9233da5e95aa9dcd89c54",
+          "notes.md": "2f55cae93061e5b89ddf93736deceddbe0bd32bda8ac552fe2b49cff17f157ba"
         }
       },
       "prd": {
@@ -387,7 +387,7 @@
         "late"
       ],
       "reviewedAt": "2026-12-11",
-      "reason": "#318 final G9 copy/native-share label cleanup; DNA/runtime evidence remains pending #326"
+      "reason": "318 round2 functional fix; DNA/runtime evidence pending #326"
     },
     "teacher/01-growth-create": {
       "scope": "v1",

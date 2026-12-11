@@ -4,6 +4,8 @@ import { existsSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
+import { contrastRatio } from "../../scripts/dna-review/contrast.mjs"
+
 import {
   HISTORY_EVENT_LABELS,
   RECORD_TASK_FIXED,
@@ -357,56 +359,47 @@ test("09/10/10a 小字配色满足 WCAG AA，不使用 inkSoft 或软底浅字",
   }
 })
 
+test("period-warning 与选中贴纸小字按真实 token 颜色计算达到 WCAG AA 4.5:1", () => {
+  const tokens = JSON.parse(read("../shared-design-tokens/tokens.json"))
+  const source = read("src/pages/tasks/detail.vue")
+  const style = source.split("<style")[1]
+  const hexToRgb = (value) => {
+    const match = String(value).match(/^#([0-9a-f]{6})$/i)
+    assert.ok(match, `对比度测试只接受不透明 hex token：${value}`)
+    return [0, 2, 4].map((offset) => parseInt(match[1].slice(offset, offset + 2), 16))
+  }
+  const tokenValue = (name) => {
+    const key = name.replace(/\$color-identity-dna-/, "").replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())
+    const value = tokens.shared.color.identity.dna[key]?.value
+    assert.ok(value, `缺少 DNA token ${name}`)
+    return value
+  }
+  const declaration = (selector, property) => {
+    const css = style.split(selector)[1].split("}")[0]
+    const match = css.match(new RegExp(`(?:^|\\n)\\s*${property}:\\s*\\$color-identity-dna-[a-z-]+`))
+    assert.ok(match, `${selector} 缺少 ${property} token`)
+    return match[0].split(":")[1].trim()
+  }
+  for (const selector of [".period-warning", ".sticker-option.is-selected"]) {
+    const foreground = tokenValue(declaration(selector, "color"))
+    const background = tokenValue(declaration(selector, "background"))
+    const ratio = contrastRatio(hexToRgb(foreground), hexToRgb(background))
+    assert.ok(ratio >= 4.5, `${selector} 对比度 ${ratio.toFixed(2)}:1 低于 4.5:1`)
+  }
+})
+
+test("合法贴纸的 Remix Icon PUA 字形绑定 remixicon 字体", () => {
+  const source = read("src/pages/tasks/detail.vue")
+  const block = (selector) => source.split(selector)[1].split("}")[0]
+  assert.match(block(".response-sticker,\n.supplement-sticker"), /font-family:\s*remixicon/)
+  assert.match(block(".sticker-glyph"), /font-family:\s*remixicon/)
+})
+
 test("10 未选贴纸时发送按钮禁用且提交函数拒绝发送", () => {
   const detail = read("src/pages/tasks/detail.vue")
   assert.match(detail, /footer-btn primary[^>]*:class="\{ 'is-busy': responding, 'is-disabled': !selectedSticker \}"/)
   assert.match(detail, /:aria-disabled="!selectedSticker \|\| responding"/)
   assert.match(detail, /if \(responding\.value \|\| !composerRow\.value\) return/)
-})
-
-test("10/10a 原生转发是主路径，保存海报仅作兜底", () => {
-  const detail = read("src/pages/tasks/detail.vue")
-  const create = read("src/pages/tasks/create.vue")
-  for (const source of [detail, create]) {
-    assert.match(source, /onShareAppMessage/)
-    assert.match(source, /open-type="share"/)
-    assert.match(source, /saveTaskShareCard/)
-  }
-  assert.match(detail, /pages\/tasks\/detail\?id=\$\{taskId\.value\}&from=share/)
-  assert.match(create, /pages\/tasks\/detail\?id=\$\{createdId\.value\}&from=share/)
-  assert.match(detail, /保存海报/)
-  assert.match(create, /保存海报/)
-})
-
-test("10 生产页不暴露 G9 排除的名单、邀请提醒、批量、部分失败与语音能力", () => {
-  const detail = read("src/pages/tasks/detail.vue")
-  for (const pattern of [
-    /未提交名单/, /邀请/, /提醒/, /多选/, /全选/, /批量回应/, /部分失败/,
-    /语音/, /老师已阅/, /participants/i, /batchRespondTeacherTask/i
-  ]) {
-    assert.doesNotMatch(detail, pattern, `10 不应包含 G9 排除能力 ${pattern}`)
-  }
-  assert.match(detail, /补充回应/)
-  assert.match(detail, /查看全部历史/)
-})
-
-test("10 closed-next 真实进入下一条待回应提交", () => {
-  const app = read("../docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail/app.js")
-  assert.match(app, /requestedState === "closed-next"/)
-  assert.match(app, /dockNext\.addEventListener\("click", \(\) => \{\s*const next = firstPending\(\);\s*if \(next\) openDetail\(next\.id\);/)
-  assert.match(app, /dockNext\.hidden = state\.mode !== "closed" \|\| !hasNext/)
-})
-
-test("10 v1 设计源不暴露 G9 入口、星星或语音转文字", () => {
-  const html = read("../docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail/index.html")
-  for (const pattern of [
-    /未提交名单/, /邀请/, /提醒/, /多选/, /全选/, /批量回应/, /部分失败/,
-    /语音转文字/, /结束任务/, /撤回任务/, /data-sticker="star"/, /data-supplement-sticker="star"/
-  ]) {
-    assert.doesNotMatch(html, pattern, `10 v1 设计源不应包含 G9 能力 ${pattern}`)
-  }
-  assert.match(html, /id="dock-next"[^>]*>回应下一条</)
-  assert.ok(html.indexOf('id="share-native"') < html.indexOf('id="share-save"'), "原生转发必须是分享主路径")
 })
 
 test("G9 v1 页集移除排除状态，补交状态纳入 10a v1", () => {

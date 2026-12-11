@@ -15,6 +15,7 @@ import {
   taskEditPayload
 } from "../src/utils/task-record.mjs"
 import { FREQ_OPTIONS, freqLabel } from "../src/utils/tasks.js"
+import { taskSharePalette } from "../src/utils/task-share.mjs"
 import { addDays, formatDateLabel, shanghaiTodayKey } from "../src/utils/time.js"
 
 const vueBindings = Object.fromEntries(
@@ -22,6 +23,7 @@ const vueBindings = Object.fromEntries(
 )
 
 const HERE = dirname(fileURLToPath(import.meta.url))
+const designTokens = JSON.parse(readFileSync(join(HERE, "../../shared-design-tokens/tokens.json"), "utf8"))
 const CREATE_FILE = join(HERE, "../src/pages/tasks/create.vue")
 const { descriptor } = parse(readFileSync(CREATE_FILE, "utf8"), { filename: CREATE_FILE })
 const compiledScript = compileScript(descriptor, { id: "task-create-roster-test" })
@@ -75,17 +77,22 @@ function deferred() {
 
 const flush = () => new Promise((resolve) => setImmediate(resolve))
 
-function createCreateHarness(t, { fetchTeacherClassStudents, createTeacherTask, updateTeacherTask, fetchTeacherTaskDetail }) {
+function createCreateHarness(t, { fetchTeacherClassStudents, createTeacherTask, updateTeacherTask, fetchTeacherTaskDetail, pages = [] }) {
   let loadHandler
+  let shareHandler
+  const navigation = []
   const previousUni = globalThis.uni
+  const previousGetCurrentPages = globalThis.getCurrentPages
+  globalThis.getCurrentPages = () => pages
   globalThis.uni = {
     setNavigationBarTitle() {},
     showToast() {},
     pageScrollTo() {},
     previewImage() {},
-    navigateTo() {},
-    navigateBack() {},
-    reLaunch() {},
+    navigateTo(options) { navigation.push({ method: "navigateTo", ...options }) },
+    navigateBack(options) { navigation.push({ method: "navigateBack", ...options }) },
+    redirectTo(options) { navigation.push({ method: "redirectTo", ...options }) },
+    reLaunch(options) { navigation.push({ method: "reLaunch", ...options }) },
     getStorageSync() { return "" },
     setStorageSync() {},
     removeStorageSync() {}
@@ -93,6 +100,8 @@ function createCreateHarness(t, { fetchTeacherClassStudents, createTeacherTask, 
   t.after(() => {
     if (previousUni === undefined) delete globalThis.uni
     else globalThis.uni = previousUni
+    if (previousGetCurrentPages === undefined) delete globalThis.getCurrentPages
+    else globalThis.getCurrentPages = previousGetCurrentPages
   })
 
   const PageShell = {
@@ -102,8 +111,10 @@ function createCreateHarness(t, { fetchTeacherClassStudents, createTeacherTask, 
   }
   const bindings = {
     ...vueBindings,
+    designTokens,
+    taskSharePalette,
     onLoad(handler) { loadHandler = handler },
-    onShareAppMessage() {},
+    onShareAppMessage(handler) { shareHandler = handler },
     createTeacherTask: createTeacherTask || (async () => ({ data: { id: 123 } })),
     updateTeacherTask: updateTeacherTask || (async () => ({ data: { id: 123 } })),
     fetchTeacherTaskDetail: fetchTeacherTaskDetail || (async () => ({
@@ -111,6 +122,7 @@ function createCreateHarness(t, { fetchTeacherClassStudents, createTeacherTask, 
     })),
     fetchTaskShareCard: async () => ({}),
     fetchTeacherClassInfo: async () => ({ data: { name: "测试班", parent_count: 1 } }),
+    fetchTeacherClassList: async () => ({ data: [{ class_id: 1, class_name: "测试班", parent_count: 28 }] }),
     fetchTeacherClassStudents,
     addDays,
     formatDateLabel,
@@ -122,7 +134,8 @@ function createCreateHarness(t, { fetchTeacherClassStudents, createTeacherTask, 
     lockedFieldsForTask,
     taskCreatePayload,
     taskEditPayload,
-    saveTaskShareCard: async () => ({}),
+    prepareTaskSharePoster: async () => ({ filePath: "/tmp/task-share/task-123-poster.png", width: 750, height: 1000 }),
+    saveTaskSharePoster: async () => "/tmp/task-share/task-123-poster.png",
     PageShell
   }
   const component = new Function(...Object.keys(bindings), compiledCreate)(...Object.values(bindings))
@@ -133,7 +146,7 @@ function createCreateHarness(t, { fetchTeacherClassStudents, createTeacherTask, 
     app.config.warnHandler = () => {}
     return renderToString(app)
   }
-  return { api, load: (options) => loadHandler(options), render }
+  return { api, load: (options) => loadHandler(options), render, navigation, share: () => shareHandler() }
 }
 
 test("学生名单慢加载时显示加载态，不误报历史目标已移除", async (t) => {
@@ -294,4 +307,65 @@ test("有提交的编辑页仍可切换并发送补交安全字段", async (t) =
   assert.equal(payload.allow_late_submission, true)
   assert.equal(Object.hasOwn(payload, "title"), false)
   assert.equal(Object.hasOwn(payload, "frequency"), false)
+})
+
+test("10a 编辑成功提供查看任务，并从 10 深链无历史时回详情", async (t) => {
+  const { api, load, render, navigation } = createCreateHarness(t, {
+    fetchTeacherClassStudents: async () => ({ data: [{ student_id: 9, name: "历史目标" }] }),
+    updateTeacherTask: async () => ({ data: { id: 123 } })
+  })
+  load({ id: "123", from: "10" })
+  await flush()
+  await api.submitTask()
+  assert.match(await render(), /查看任务/)
+  api.goDetail()
+  assert.equal(navigation.at(-1).method, "redirectTo")
+  assert.equal(navigation.at(-1).url, "/pages/tasks/detail?from=10&id=123")
+})
+
+test("10a 返回按 from 与页面历史正确兜底", async (t) => {
+  const withHistory = createCreateHarness(t, {
+    pages: [{}, {}],
+    fetchTeacherClassStudents: async () => ({ data: [] })
+  })
+  withHistory.load({ id: "123", from: "10" })
+  await flush()
+  withHistory.api.goBack()
+  assert.equal(withHistory.navigation.at(-1).method, "navigateBack")
+
+  const deepLink = createCreateHarness(t, {
+    pages: [{}],
+    fetchTeacherClassStudents: async () => ({ data: [] })
+  })
+  deepLink.load({ id: "123", from: "10" })
+  await flush()
+  deepLink.api.goBack()
+  assert.equal(deepLink.navigation.at(-1).method, "redirectTo")
+  assert.equal(deepLink.navigation.at(-1).url, "/pages/tasks/detail?from=10&id=123")
+
+  const listDeepLink = createCreateHarness(t, {
+    pages: [{}],
+    fetchTeacherClassStudents: async () => ({ data: [] })
+  })
+  listDeepLink.load({ from: "09" })
+  await flush()
+  listDeepLink.api.goBack()
+  assert.equal(listDeepLink.navigation.at(-1).method, "reLaunch")
+  assert.equal(listDeepLink.navigation.at(-1).url, "/pages/tasks/index")
+})
+
+test("10a 原生分享 payload 使用合成海报并明确扫码打开家长端", async (t) => {
+  const { api, load, share } = createCreateHarness(t, {
+    fetchTeacherClassStudents: async () => ({ data: [] }),
+    createTeacherTask: async () => ({ data: { id: 123 } })
+  })
+  load({ from: "09" })
+  api.form.value.title = "每日阅读"
+  api.form.value.learning_link = "学习关系"
+  await api.submitTask()
+  const poster = await api.ensureSharePoster()
+  const payload = share()
+  assert.equal(payload.imagePath, poster.filePath)
+  assert.match(payload.title, /扫码打开家长端/)
+  assert.match(payload.path, /from=share/)
 })

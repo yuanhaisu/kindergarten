@@ -6,6 +6,10 @@ export function fetchTeacherClassInfo(options = {}) {
   return requestWithAuth({ url: "/teacher/class/info", method: "GET", ...options })
 }
 
+export function fetchTeacherClassList(options = {}) {
+  return requestWithAuth({ url: "/teacher/class/list", method: "GET", ...options })
+}
+
 export function fetchTeacherClassStudents(params = {}, options = {}) {
   return requestWithAuth({ url: "/teacher/class/students", method: "GET", data: params, ...options })
 }
