@@ -230,6 +230,14 @@
 | TC-NEW-PKU-144 | 今日接送-脏数据不算在园时长 | P1 | Unit | ✅ |
 | TC-NEW-PKU-145 | 放学时刻为空/非法回退 16:00 | P0 | Unit | ✅ |
 | TC-NEW-PKU-150 | 多孩子接送严格 student_id 不回退 | P0 | Unit | ✅ |
+| TC-NEW-PKU-151 | 创建授权人拒绝无效手机号段且不落库 | P1 | DB | 🔲 |
+| TC-NEW-PKU-152 | 编辑授权人拒绝无效手机号且保留原值 | P1 | DB | 🔲 |
+| TC-NEW-PKU-153 | 20 页严格解析当前孩子，失效时不显示首孩姓名 | P1 | UI | ✅ |
+| TC-NEW-PKU-154 | 关闭允许接走提示“暂时不能接走” | P2 | UI | ✅ |
+| TC-NEW-PKU-155 | 20 页说明出示接送码与老师扫码核验 | P2 | UI | ✅ |
+| TC-NEW-PKU-156 | 19 页空态/错误态主操作命中区至少 44px | P1 | UI | ✅ |
+| TC-NEW-PKU-157 | 19 页单页栈返回失败使用 switchTab 回接送 tab | P1 | UI | ✅ |
+| TC-NEW-PKU-158 | 19 页历史 tab 全局加载/错误回到 people 并显示状态 | P1 | UI | ✅ |
 | TC-NEW-PKU-160 | 老师端授权人手机号脱敏 | P0 | Unit | ✅ |
 | TC-NEW-PKU-161 | 老师端选人列表 SQL 过滤过期授权人 | P0 | Unit | ✅ |
 | TC-NEW-PKU-170 | 家长端接送纯逻辑-状态/有效期/提交载荷 | P0 | Unit | ✅ |

@@ -155,6 +155,7 @@ function clearStudentData(message) {
   loadSeq += 1
   loading.value = false
   retrying.value = false
+  activeTab.value = "people"
   persons.value = []
   designationState.value = "none"
   designatedId.value = null
@@ -212,6 +213,7 @@ async function loadData() {
   designationError.value = ""
   nowMs.value = Date.now()
   if (loadedStudentId !== requestedSid) {
+    activeTab.value = "people"
     persons.value = []
     designationState.value = "none"
     designatedId.value = null
@@ -232,6 +234,7 @@ async function loadData() {
     if (seq !== loadSeq) return
     if (!sid) throw new Error("请先选择孩子")
     if (loadedStudentId !== sid) {
+      activeTab.value = "people"
       persons.value = []
       designationState.value = "none"
       designatedId.value = null
@@ -542,7 +545,7 @@ function switchTab(tab) {
 
 function goBack() {
   uni.navigateBack({
-    fail: () => uni.redirectTo({ url: "/pages/pickup/index" })
+    fail: () => uni.switchTab({ url: "/pages/pickup/index" })
   })
 }
 
@@ -694,6 +697,7 @@ onShow(() => {
     <!-- 错误：先于空态判定 -->
     <DnaStateBlock
       v-else-if="showError"
+      class="pickup-state"
       state="error"
       title="授权接送人加载失败"
       :description="loadError || '网络不太稳定，请稍后再试'"
@@ -704,6 +708,7 @@ onShow(() => {
     <!-- 空 -->
     <DnaStateBlock
       v-else-if="showEmpty"
+      class="pickup-state"
       state="empty"
       title="还没有添加其他接送人"
       description="添加后，家人可在园门口凭码接走孩子。"
@@ -963,7 +968,7 @@ onShow(() => {
 
 .manage-tab {
   flex: 1;
-  min-height: 76rpx;
+  min-height: $component-input-height;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1237,7 +1242,7 @@ onShow(() => {
   justify-content: center;
   height: 40rpx;
   max-width: 100%;
-  padding: 0 14rpx;
+  padding: 0 $component-badge-padding-x;
   border-radius: $border-radius-md;
   color: $color-identity-dna-pine;
   font-size: $typography-font-size-xs;
@@ -1408,75 +1413,9 @@ onShow(() => {
   overflow-wrap: anywhere;
 }
 
-// ---- 空态 / 错误态 ------------------------------------------
-.state-panel {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 96rpx 24rpx 32rpx;
-  text-align: center;
-}
-
-.state-icon {
-  width: 112rpx;
-  height: 112rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: $border-radius-full;
-}
-
-.state-icon--empty {
-  background: $color-identity-dna-bone-cool;
-  color: $color-identity-dna-ink-soft;
-}
-
-.state-icon--error {
-  background: $color-identity-dna-danger-soft;
-  color: $color-identity-dna-danger;
-}
-
-.state-title {
-  margin-top: 28rpx;
-  color: $color-identity-dna-pine;
-  font-size: $typography-font-size-xl;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.4;
-}
-
-.state-copy {
-  max-width: 580rpx;
-  margin-top: $spacing-sm;
-  color: $color-identity-dna-ink-bone;
-  font-size: $typography-font-size-base;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-
-.state-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 320rpx;
-  min-height: 88rpx;
-  margin-top: 40rpx;
-  padding: 0 40rpx;
-  border: none;
-  border-radius: $border-radius-full;
-  background: $color-identity-dna-pine;
-  color: $color-identity-dna-bone;
-  font-size: $typography-font-size-md;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.35;
-}
-
-.state-button::after {
-  border: none;
-}
-
-.state-button[disabled] {
-  background: $color-identity-dna-bone-cool;
-  color: $color-identity-dna-ink-bone;
+// 状态态主操作沿用 DNA 视觉层级，但命中区域至少 44px。
+.pickup-state :deep(.dna-button.is-sm) {
+  height: 104rpx;
 }
 
 // ---- 历史记录 ------------------------------------------------
@@ -1806,38 +1745,6 @@ onShow(() => {
   display: flex;
   gap: $spacing-md;
   margin-top: $spacing-xl;
-}
-
-.sheet-btn {
-  flex: 1;
-  min-height: 88rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: $border-radius-full;
-  font-size: $typography-font-size-md;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.35;
-}
-
-.sheet-btn::after {
-  border: none;
-}
-
-.sheet-btn--primary {
-  border: none;
-  background: $color-identity-dna-pine;
-  color: $color-identity-dna-bone;
-}
-
-.sheet-btn--danger {
-  border: 1rpx solid $color-identity-dna-danger;
-  background: transparent;
-  color: $color-identity-dna-danger;
-}
-
-.sheet-btn[disabled] {
-  opacity: 0.55;
 }
 
 // ---- 骨架 ----------------------------------------------------

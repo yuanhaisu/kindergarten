@@ -997,8 +997,9 @@ func (s *ParentPortalService) CreateAuthorizedPerson(ctx context.Context, pc *Pa
 	if pc.CurrentStudent == nil {
 		return nil, ErrParentInvalidParams
 	}
-	// 校验必填: name, phone, relation
-	if req.Name == "" || req.Phone == "" || req.Relation == "" {
+	// 校验必填: name, phone, relation；手机号格式与家长端一致，避免无效联系方式落库。
+	phone := strings.TrimSpace(req.Phone)
+	if req.Name == "" || phone == "" || req.Relation == "" || !phoneReParent.MatchString(phone) {
 		return nil, ErrParentInvalidParams
 	}
 	relation, ok := normalizePickupRelation(req.Relation)
@@ -1057,7 +1058,7 @@ func (s *ParentPortalService) CreateAuthorizedPerson(ctx context.Context, pc *Pa
 	auth := &domain.PickupAuthorization{
 		StudentID:       pc.CurrentStudent.ID,
 		Name:            req.Name,
-		Phone:           req.Phone,
+		Phone:           phone,
 		Relation:        relation,
 		IDCard:          req.IDCardNumber,
 		Avatar:          oss.NormalizeRef(req.Avatar),
@@ -1113,7 +1114,11 @@ func (s *ParentPortalService) UpdateAuthorizedPerson(ctx context.Context, pc *Pa
 		updates["name"] = req.Name
 	}
 	if req.Phone != "" {
-		updates["phone"] = req.Phone
+		phone := strings.TrimSpace(req.Phone)
+		if !phoneReParent.MatchString(phone) {
+			return nil, ErrParentInvalidParams
+		}
+		updates["phone"] = phone
 	}
 	if req.Avatar != "" {
 		avatar := oss.NormalizeRef(req.Avatar)

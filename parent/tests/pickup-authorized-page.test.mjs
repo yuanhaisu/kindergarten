@@ -69,6 +69,7 @@ function createHarness(t, overrides = {}) {
     navigateTo(options) { navigations.push(["navigate", options]) },
     navigateBack(options) { navigations.push(["back", options]) },
     redirectTo(options) { navigations.push(["redirect", options]) },
+    switchTab(options) { navigations.push(["switchTab", options]) },
     setNavigationBarTitle() {}
   }
   t.after(() => {
@@ -170,6 +171,73 @@ test("接送管理页加载当前孩子的授权人、指定与历史记录", as
   assert.match(historyHtml, /12月4日/)
   assert.match(historyHtml, /送入/)
   assert.match(historyHtml, /接走/)
+})
+
+test("单页栈返回失败时使用 switchTab 回接送 tab", async (t) => {
+  const harness = createHarness(t)
+  await harness.load()
+  globalThis.uni.navigateBack = (options) => {
+    harness.navigations.push(["back", options])
+    options.fail?.()
+  }
+
+  harness.api.goBack()
+
+  assert.deepEqual(harness.navigations.map(([kind]) => kind), ["back", "switchTab"])
+  assert.equal(harness.navigations[1][1].url, "/pages/pickup/index")
+})
+
+test("历史 tab 全局 403 自动回 people 并显示错误", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let deny = false
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchAllAuthorizedPersons: async () => {
+        if (deny) throw Object.assign(new Error("当前孩子无权访问"), { statusCode: 403 })
+        return { list: persons, total: persons.length }
+      }
+    }
+  })
+  await harness.load()
+  harness.api.switchTab("history")
+  deny = true
+
+  await harness.api.loadData()
+
+  assert.equal(harness.api.activeTab.value, "people")
+  assert.equal(harness.api.showError.value, true)
+  const html = await harness.render()
+  assert.match(html, /当前孩子无权访问/)
+  assert.match(html, /重试/)
+  assert.doesNotMatch(html, /class="history-section"/)
+})
+
+test("切孩首屏加载自动回 people，历史 tab 不空白", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const pending = deferred()
+  let deferNext = false
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchAllAuthorizedPersons: async () => {
+        if (deferNext) return pending.promise
+        return { list: persons, total: persons.length }
+      }
+    }
+  })
+  await harness.load()
+  harness.api.switchTab("history")
+  harness.setSid(8)
+  deferNext = true
+
+  const loading = harness.api.loadData()
+  await flush()
+
+  assert.equal(harness.api.activeTab.value, "people")
+  assert.equal(harness.api.isFirstLoading.value, true)
+  const html = await harness.render()
+  assert.match(html, /toolbar-skeleton|roster-skeleton/)
+  pending.resolve({ list: [], total: 0 })
+  await loading
 })
 
 test("接送管理页 DNA B 提供可接送人与历史 tabs，手机号独立行展示", async (t) => {
@@ -974,6 +1042,12 @@ test("空名单时今日状态错误与重试仍可见", async (t) => {
   assert.match(html, /今日状态加载失败/)
   assert.match(html, /重试/)
   assert.match(html, /还没有添加其他接送人/)
+})
+
+test("空态与错误态主操作使用至少 44px 命中区", () => {
+  const source = readFileSync(PAGE_FILE, "utf8")
+  assert.match(source, /class="pickup-state"/)
+  assert.match(source, /\.pickup-state\s+:deep\(\.dna-button\.is-sm\)\s*\{[^}]*height:\s*104rpx/s)
 })
 
 test("今日状态重试使用 44px 按钮语义", () => {

@@ -11,7 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -19,13 +19,11 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
-	gormlogger "gorm.io/gorm/logger"
 
-	"kindergarten-server/internal/config"
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
+	"kindergarten-server/internal/testutil/testdb"
 )
 
 // 9904xx 段：避开 9900（接送）、9902（首页 feed）、9903（日历/评论）、9911（晨检）等既有夹具。
@@ -45,19 +43,10 @@ const (
 
 func openB07TestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	cfgPath := filepath.Join("..", "..", "configs", "app.ini")
-	if _, err := os.Stat(cfgPath); err != nil {
-		t.Skipf("跳过：找不到 %s（本地无 DB 配置）", cfgPath)
+	if strings.TrimSpace(os.Getenv(testdb.TestDSNEnv)) == "" {
+		t.Fatalf("必须显式设置 %s 指向独立测试库；B07 接送测试禁止回退开发库", testdb.TestDSNEnv)
 	}
-	cfg, err := config.Load(cfgPath)
-	require.NoError(t, err)
-	if cfg.MySQL.DSN == "" {
-		t.Skip("跳过：MySQL DSN 为空")
-	}
-	db, err := gorm.Open(mysql.Open(cfg.MySQL.DSN), &gorm.Config{
-		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-	})
-	require.NoError(t, err)
+	db := testdb.Open(t)
 	closeServiceTestDB(t, db)
 	return db
 }
@@ -320,6 +309,44 @@ func TestCreateAuthorizedPerson_RejectsUnknownRelation(t *testing.T) {
 	require.NoError(t, db.Model(&domain.PickupAuthorization{}).
 		Where("student_id = ?", testB07StudentA).Count(&after).Error)
 	assert.Equal(t, before, after, "被拒的关系值不得落库")
+}
+
+// TC-NEW-PKU-151 创建授权人拒绝无效手机号段，避免无效联系方式落库。
+func TestCreateAuthorizedPerson_RejectsInvalidPhone(t *testing.T) {
+	db, svc := setupB07Fixture(t)
+	studentA := testB07StudentA
+	pcA := b07ResolveContext(t, svc, &studentA)
+
+	var before int64
+	require.NoError(t, db.Model(&domain.PickupAuthorization{}).
+		Where("student_id = ?", testB07StudentA).Count(&before).Error)
+
+	for _, bad := range []string{"12345678901", "12800000000", "1380000000", "138000000000"} {
+		_, err := svc.CreateAuthorizedPerson(context.Background(), pcA, CreateAuthorizedPersonInput{
+			Name: "非法手机号", Phone: bad, Relation: "father",
+		})
+		assert.ErrorIs(t, err, ErrParentInvalidParams, "无效手机号 %q 必须被拒", bad)
+	}
+
+	var after int64
+	require.NoError(t, db.Model(&domain.PickupAuthorization{}).
+		Where("student_id = ?", testB07StudentA).Count(&after).Error)
+	assert.Equal(t, before, after, "被拒的手机号不得落库")
+}
+
+// TC-NEW-PKU-152 编辑授权人同样拒绝无效手机号，且不改原值。
+func TestUpdateAuthorizedPerson_RejectsInvalidPhone(t *testing.T) {
+	db, svc := setupB07Fixture(t)
+	studentA := testB07StudentA
+	pcA := b07ResolveContext(t, svc, &studentA)
+
+	_, err := svc.UpdateAuthorizedPerson(context.Background(), pcA, testB07AuthA,
+		UpdateAuthorizedPersonInput{Phone: "12345678901"})
+	assert.ErrorIs(t, err, ErrParentInvalidParams)
+
+	var saved domain.PickupAuthorization
+	require.NoError(t, db.First(&saved, testB07AuthA).Error)
+	assert.Equal(t, "13800000001", saved.Phone, "被拒的编辑不得改库")
 }
 
 // TC-B07-005 编辑授权人同样校验关系：新 code 可改，未知值被拒且不改库。

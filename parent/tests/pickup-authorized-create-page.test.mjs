@@ -195,6 +195,55 @@ function fillValidForm(api) {
   api.form.value.relation = "maternal_grandmother"
 }
 
+test("添加授权人拒绝无效手机号段且不提交", async (t) => {
+  const harness = createHarness(t)
+  await harness.load()
+  fillValidForm(harness.api)
+  harness.api.form.value.phone = "12345678901"
+
+  await harness.api.handleSubmit()
+
+  assert.equal(harness.calls.filter(([name]) => name === "create").length, 0)
+  assert.equal(harness.api.phoneError.value, true)
+  assert.match(await harness.render(), /手机号格式不正确/)
+})
+
+test("添加授权人用严格当前孩子解析，失效时不显示首孩姓名", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createHarness(t, {
+    fetchers: {
+      resolvePickupStudentId: async () => { throw new Error("当前孩子已失效，请重新选择") },
+      fetchParentHomeOverview: async () => ({ data: { current_student: { id: 8, name: "朵朵" } } })
+    }
+  })
+
+  await harness.load()
+
+  assert.equal(harness.api.loadError.value, "当前孩子已失效，请重新选择")
+  assert.equal(harness.api.studentName.value, "")
+  assert.doesNotMatch(await harness.render(), /朵朵/)
+})
+
+test("关闭允许接走时提示暂时不能接走", async (t) => {
+  const harness = createHarness(t)
+  await harness.load()
+
+  harness.api.togglePerm("allowPickup")
+
+  assert.equal(harness.api.form.value.allowPickup, false)
+  assert.ok(harness.toasts.some(options => options.title === "暂时不能接走"))
+})
+
+test("添加授权人说明出示接送码与老师扫码核验", async (t) => {
+  const harness = createHarness(t)
+  await harness.load()
+
+  const html = await harness.render()
+
+  assert.match(html, /出示接送码/)
+  assert.match(html, /老师扫码核验/)
+})
+
 test("添加授权人 DNA B 默认态使用组件与 token，手机号独立行展示", async (t) => {
   const harness = createHarness(t)
   await harness.load()

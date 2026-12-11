@@ -143,7 +143,7 @@ export function endOfDayRfc3339(dateKey) {
 }
 
 export function isPhoneNumber(value) {
-  return /^1\d{10}$/.test(String(value || "").trim())
+  return /^1[3-9]\d{9}$/.test(String(value || "").trim())
 }
 
 /**

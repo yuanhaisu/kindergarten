@@ -605,7 +605,7 @@
         "hash": "29d2fef875884d5ceffaa63363034fa58fd8d4c853a58cef7097a383fa825e52"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
+        "backend/api/api-parent/05-pickup.md": "9128701e7e69e338966aac8ab5adfbe2e9f90e02f6128cd1f48d7227f8089d39"
       },
       "states": [
         "default",
@@ -615,8 +615,8 @@
         "undesignated",
         "no-auth"
       ],
-      "reviewedAt": "2026-12-09",
-      "reason": "PR #288 P1/P2: growth hide/unload invalidation"
+      "reviewedAt": "2026-12-11",
+      "reason": "05-pickup contract clarifies phone validation; no 17 behavior change"
     },
     "parent/18-pickup-qrcode": {
       "scope": "v1",
@@ -635,13 +635,13 @@
         "hash": "08c1aaaf4ba4a5bd007d30abc849174bcf647eed95e9796b0e7719c8fa1b9efc"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
+        "backend/api/api-parent/05-pickup.md": "9128701e7e69e338966aac8ab5adfbe2e9f90e02f6128cd1f48d7227f8089d39"
       },
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fix: invalidate QR requests on hide/unload"
+      "reviewedAt": "2026-12-11",
+      "reason": "05-pickup contract clarifies phone validation; no 18 behavior change"
     },
     "parent/19-pickup-authorized": {
       "scope": "v1",
@@ -660,7 +660,7 @@
         "hash": "b056a11e09d79f59c304de359fdae93ebd645e1617e7777b2a221515e514ffac"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
+        "backend/api/api-parent/05-pickup.md": "9128701e7e69e338966aac8ab5adfbe2e9f90e02f6128cd1f48d7227f8089d39"
       },
       "states": [
         "default",
@@ -671,7 +671,7 @@
         "history"
       ],
       "reviewedAt": "2026-12-11",
-      "reason": "#311 DNA B implementation; runtime evidence pending #325"
+      "reason": "#311 review fixes: tabBar fallback, history state, CTA size, phone contract"
     },
     "parent/20-pickup-authorized-create": {
       "scope": "v1",
@@ -690,14 +690,14 @@
         "hash": "35147616b89c71d907cec9afdfaa92b18fdd369ac7065fa6268e512edaa86a07"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
+        "backend/api/api-parent/05-pickup.md": "9128701e7e69e338966aac8ab5adfbe2e9f90e02f6128cd1f48d7227f8089d39"
       },
       "states": [
         "default",
         "edit"
       ],
       "reviewedAt": "2026-12-11",
-      "reason": "#311 DNA B implementation; runtime evidence pending #325"
+      "reason": "#311 review fixes: strict child, phone validation, pickup-code notice"
     },
     "parent/08-leave-index": {
       "scope": "v1",

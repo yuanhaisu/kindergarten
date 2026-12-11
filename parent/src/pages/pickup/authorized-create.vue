@@ -13,7 +13,7 @@ import { computed, ref } from "vue"
 import { onLoad } from "@dcloudio/uni-app"
 import { ensureLogin } from "@/utils/login"
 import { fetchParentHomeOverview } from "@/api/parent-home"
-import { getCurrentStudentId, syncCurrentStudentFromOverview } from "@/utils/currentStudent"
+import { getCurrentStudentId } from "@/utils/currentStudent"
 import { resolvePickupStudentId } from "@/utils/pickupStudent"
 import {
   createAuthorizedPerson,
@@ -190,6 +190,9 @@ function onIdInput(e) {
 function togglePerm(key) {
   if (formLocked.value) return
   form.value[key] = !form.value[key]
+  if (key === "allowPickup" && !form.value.allowPickup) {
+    uni.showToast({ title: "暂时不能接走", icon: "none" })
+  }
 }
 
 function openRelation() {
@@ -318,19 +321,12 @@ async function loadContext() {
   loadError.value = ""
   try {
     await ensureLogin()
-    const res = await fetchParentHomeOverview(getCurrentStudentId() || undefined)
-    const overview = res?.data || {}
-    const students = Array.isArray(overview.students) ? overview.students : []
-    // 多孩且本地没有当前孩子时，overview 会按非严格口径返回默认孩子；
-    // 此时落盘等于静默回退默认孩子，与 19 页口径冲突，也让孩子标识与授权名单错位。
-    let sid = getCurrentStudentId()
-    if (!sid && students.length <= 1) {
-      syncCurrentStudentFromOverview(overview)
-      sid = getCurrentStudentId()
-    }
+    const sid = await resolvePickupStudentId({ validateCurrent: true })
     if (!sid) throw new Error("请先在首页选择孩子")
+    const res = await fetchParentHomeOverview(sid, { silent: true })
+    const overview = res?.data || {}
     const stu = overview.current_student
-    if (stu && stu.name) studentName.value = stu.name
+    if (stu && Number(stu.id) === Number(sid) && stu.name) studentName.value = stu.name
     studentId.value = sid
     if (isEdit.value) await prefillEdit()
   } catch (err) {
@@ -685,6 +681,11 @@ onLoad(options => {
           <view class="switch"><view class="switch-knob" /></view>
         </view>
       </DnaCard>
+
+      <view class="notice">
+        <image class="notice-icon" :src="ICON.check" mode="aspectFit" />
+        <text class="notice-text">接走时由家长出示接送码，老师扫码核验。</text>
+      </view>
 
       <view class="notice">
         <image class="notice-icon" :src="ICON.clock" mode="aspectFit" />
@@ -1244,11 +1245,6 @@ onLoad(options => {
 }
 
 // ---- 权限行与开关 --------------------------------------------
-.perm-card {
-  padding-top: 8rpx;
-  padding-bottom: 8rpx;
-}
-
 .perm-row {
   display: flex;
   align-items: center;
@@ -1354,50 +1350,6 @@ onLoad(options => {
 }
 
 // ---- 加载失败 ------------------------------------------------
-.load-error {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 120rpx 32rpx 80rpx;
-  text-align: center;
-}
-
-.load-error-title {
-  color: $color-identity-dna-pine;
-  font-size: $typography-font-size-xl;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.4;
-}
-
-.load-error-copy {
-  max-width: 560rpx;
-  margin-top: $spacing-sm;
-  color: $color-identity-dna-ink-card;
-  font-size: $typography-font-size-base;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-
-.load-error-btn {
-  min-width: 320rpx;
-  min-height: 88rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-top: 40rpx;
-  border: none;
-  border-radius: $border-radius-full;
-  background: $color-identity-dna-pine;
-  color: $color-identity-dna-bone;
-  font-size: $typography-font-size-md;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.35;
-}
-
-.load-error-btn::after {
-  border: none;
-}
-
 .load-error-back {
   margin-top: 24rpx;
   color: $color-identity-dna-ink-card;
