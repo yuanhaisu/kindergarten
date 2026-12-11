@@ -92,7 +92,19 @@ function uniStub(calls, navigations, toasts) {
   }
 }
 
-function loadGrowthCreate({ state = { value: "active" }, createLog, fetchLog, updateLog, grantAchievement: grantAchievementImpl, students, classInfo } = {}) {
+function loadGrowthCreate({
+  state = { value: "active" },
+  createLog,
+  fetchLog,
+  updateLog,
+  grantAchievement: grantAchievementImpl,
+  students,
+  classInfo,
+  fetchClassInfo: fetchClassInfoImpl,
+  fetchStudents: fetchStudentsImpl,
+  fetchDict: fetchDictImpl,
+  fetchAchievements: fetchAchievementsImpl
+} = {}) {
   const calls = []
   const navigations = []
   const toasts = []
@@ -111,10 +123,10 @@ function loadGrowthCreate({ state = { value: "active" }, createLog, fetchLog, up
     updateTeacherGrowthLog: updateLog || noopAsync,
     uploadGrowthMedia: noopAsync,
     fetchPresentStudents: noopAsync,
-    fetchTeacherClassStudents: async () => ({ data: { list: students || [{ student_id: 11, name: "乐乐" }] } }),
-    fetchTeacherClassInfo: async () => ({ data: classInfo || { name: "小一班", student_count: 1 } }),
-    fetchDict: async () => ({ data: { items: [] } }),
-    fetchTeacherAchievements: noopAsync,
+    fetchTeacherClassStudents: fetchStudentsImpl || (async () => ({ data: { list: students || [{ student_id: 11, name: "乐乐" }] } })),
+    fetchTeacherClassInfo: fetchClassInfoImpl || (async () => ({ data: classInfo || { name: "小一班", student_count: 1 } })),
+    fetchDict: fetchDictImpl || (async () => ({ data: { items: [] } })),
+    fetchTeacherAchievements: fetchAchievementsImpl || noopAsync,
     grantAchievement: grantAchievementImpl || noopAsync,
     pickImages: async () => [],
     createMediaErrorHandler: (reload) => reload,
@@ -455,7 +467,7 @@ test("TC-NEW-TGR-0016 01 编辑态可把已发布全班记录改为仅内部记�
 
   page.api.toggleSyncFeed()
   assert.equal(page.api.form.value.sync_to_feed, false)
-  assert.equal(page.api.scopeText.value, "仅内部记录，不在家长端显示")
+  assert.equal(page.api.scopeText.value, "小一班 · 仅内部记录，不在家长端显示")
   await page.api.submit()
   assert.equal(updates.length, 1)
   assert.equal(updates[0].id, "9")
@@ -632,4 +644,400 @@ test("TC-NEW-TGR-0015 06 baseline 覆盖 default、empty、error、expired-reado
   page.api.goDetail(2)
   assert.deepEqual(page.navigations.at(-1), { url: "/pages/growth/detail?id=2" })
   page.unload()
+})
+
+test("TC-NEW-TGR-0021 01 编辑加载中或失败均禁止提交，重试成功后才激活表单", async () => {
+  const firstLoad = deferred()
+  let fetchCalls = 0
+  let updateCalls = 0
+  const page = loadGrowthCreate({
+    fetchLog: () => {
+      fetchCalls += 1
+      if (fetchCalls === 1) return firstLoad.promise
+      return Promise.resolve({
+        data: {
+          id: 9,
+          date: "2026-12-10",
+          content: "原记录",
+          target_type: 1,
+          sync_to_feed: false,
+          related_students: [],
+          media: []
+        }
+      })
+    },
+    updateLog: async () => {
+      updateCalls += 1
+      return { data: { id: 9 } }
+    }
+  })
+
+  await page.load({ id: "9" })
+  page.api.form.value.content = "加载期间误输入的内容"
+  assert.equal(page.api.existingLoaded.value, false)
+  assert.equal(page.api.existingLoading.value, true)
+  assert.equal(page.api.canSubmit.value, false)
+  const loadingHtml = await page.render()
+  assert.match(loadingHtml, /正在加载记录/)
+  assert.doesNotMatch(loadingHtml, /class="note-input"/)
+  await page.api.submit()
+  assert.equal(updateCalls, 0, "既有记录未加载完成时不得 PUT")
+
+  firstLoad.reject(new Error("detail down"))
+  await settle()
+  assert.equal(page.api.existingLoaded.value, false)
+  assert.equal(page.api.loadError.value, "detail down")
+  assert.equal(page.api.canSubmit.value, false)
+  const errorHtml = await page.render()
+  assert.match(errorHtml, /记录加载失败/)
+  assert.match(errorHtml, /重试/)
+  await page.api.submit()
+  assert.equal(updateCalls, 0, "既有记录加载失败时不得 PUT")
+
+  await page.api.loadExistingLog("9")
+  await settle()
+  assert.equal(page.api.existingLoaded.value, true)
+  assert.equal(page.api.form.value.content, "原记录")
+  assert.equal(page.api.canSubmit.value, true)
+  await page.api.submit()
+  assert.equal(updateCalls, 1)
+  page.unload()
+})
+
+test("TC-NEW-TGR-0022 01 个人改回全班只清个人选择，不隐式重新公开内部记录", async () => {
+  const page = loadGrowthCreate({
+    fetchLog: async () => ({
+      data: {
+        id: 9,
+        date: "2026-12-10",
+        content: "内部记录",
+        target_type: 1,
+        sync_to_feed: false,
+        related_students: [],
+        media: []
+      }
+    })
+  })
+  await page.load({ id: "9" })
+  await settle()
+
+  page.api.openPickSheet()
+  page.api.sheetPicked.value = new Set([11])
+  page.api.confirmSheet()
+  assert.equal(page.api.form.value.target_type, 2)
+  assert.equal(page.api.form.value.sync_to_feed, false)
+
+  page.api.setClassScope()
+  assert.equal(page.api.form.value.target_type, 1)
+  assert.deepEqual(page.api.form.value.student_ids, [])
+  assert.equal(page.api.form.value.sync_to_feed, false)
+  assert.equal(page.api.extraOpen.value, true)
+  assert.match(page.toasts.at(-1).title, /仍仅内部保存/)
+  page.unload()
+})
+
+test("TC-NEW-TGR-0023 01 午睡小时 chip 写入分钟，创建仍携带 date", async () => {
+  const payloads = []
+  const page = loadGrowthCreate({
+    createLog: async (payload) => {
+      payloads.push(payload)
+      return { data: { id: 41 } }
+    }
+  })
+  await page.load()
+  await flush()
+
+  page.api.setNapDuration(60)
+  assert.equal(page.api.form.value.nap_duration, 60)
+  page.api.form.value.content = "午睡一小时"
+  await page.api.submit()
+  assert.equal(payloads.length, 1)
+  assert.equal(payloads[0].nap_duration, 60)
+  assert.equal(payloads[0].date, page.api.form.value.date)
+  page.unload()
+})
+
+test("TC-NEW-TGR-0024 01 编辑 PUT 不包含 date", async () => {
+  const updates = []
+  const page = loadGrowthCreate({
+    fetchLog: async () => ({
+      data: {
+        id: 9,
+        date: "2026-12-10",
+        content: "编辑时不改日期",
+        target_type: 1,
+        sync_to_feed: true,
+        related_students: [],
+        media: []
+      }
+    }),
+    updateLog: async (id, payload) => {
+      updates.push({ id, payload })
+      return { data: { id } }
+    }
+  })
+  await page.load({ id: "9" })
+  await settle()
+
+  await page.api.submit()
+  assert.equal(updates.length, 1)
+  assert.equal(Object.hasOwn(updates[0].payload, "date"), false)
+  assert.equal(page.api.form.value.date, "2026-12-10")
+  page.unload()
+})
+
+test("TC-NEW-TGR-0025 01 发布失败后的范围文案沿用失败载荷快照", async () => {
+  const request = deferred()
+  const page = loadGrowthCreate({
+    students: [{ student_id: 11, name: "乐乐" }, { student_id: 12, name: "朵朵" }],
+    createLog: () => request.promise
+  })
+  await page.load()
+  await flush()
+
+  page.api.form.value.content = "发布给乐乐"
+  page.api.form.value.target_type = 2
+  page.api.form.value.student_ids = [11]
+  const publishing = page.api.submit()
+  page.api.form.value.target_type = 1
+  page.api.form.value.student_ids = [12]
+  request.reject(new Error("network"))
+  await publishing
+
+  assert.equal(page.api.publishState.value, "error")
+  assert.equal(page.api.displayScopeText.value, "乐乐的家长可见")
+  const html = await page.render()
+  assert.match(html, /class="dock-scope">乐乐的家长可见</)
+  assert.doesNotMatch(html, /class="dock-scope">朵朵的家长可见|class="dock-scope">小一班全体家长可见/)
+  page.unload()
+})
+
+test("TC-NEW-TGR-0026 01 到期只读展示照片说明与真实班级，续费后补载标签徽章并可重试班级信息", async () => {
+  const state = { value: "expired" }
+  let classCalls = 0
+  let dictCalls = 0
+  let achievementCalls = 0
+  const page = loadGrowthCreate({
+    state,
+    fetchLog: async () => ({
+      data: {
+        id: 10,
+        date: "2026-12-10",
+        content: "内部全班历史记录",
+        target_type: 1,
+        sync_to_feed: false,
+        related_students: [],
+        media: [{ id: 3, file_id: 8, file_url: "https://example.com/10.jpg", ref_desc: "孩子们在搭积木" }]
+      }
+    }),
+    fetchClassInfo: async () => {
+      classCalls += 1
+      if (classCalls === 1) throw new Error("class down")
+      return { data: { name: "小一班" } }
+    },
+    fetchDict: async () => {
+      dictCalls += 1
+      return { data: { items: [{ item_label: "专注" }] } }
+    },
+    fetchAchievements: async () => {
+      achievementCalls += 1
+      return { data: { list: [{ id: 7, name: "成长徽章" }] } }
+    }
+  })
+  await page.load({ id: "10" })
+  await settle()
+
+  assert.equal(page.api.classError.value, "class down")
+  assert.equal(dictCalls, 0)
+  assert.equal(achievementCalls, 0)
+  const failedHtml = await page.render()
+  assert.match(failedHtml, /孩子们在搭积木/)
+  assert.match(failedHtml, /班级信息加载失败/)
+
+  await page.api.loadClassInfo()
+  await settle()
+  assert.equal(page.api.className.value, "小一班")
+  assert.equal(page.api.classError.value, "")
+  const readonlyHtml = await page.render()
+  assert.match(readonlyHtml, /小一班 · 仅内部记录，不在家长端显示/)
+
+  state.value = "active"
+  await page.show()
+  await settle()
+  assert.equal(dictCalls, 1, "续费恢复 active 后必须补载表现标签")
+  assert.equal(achievementCalls, 1, "续费恢复 active 后必须补载徽章")
+  assert.deepEqual(page.api.performanceOptions.value, ["专注"])
+  assert.equal(page.api.achievements.value[0].name, "成长徽章")
+  page.unload()
+})
+
+test("TC-NEW-TGR-0027 07 评论 POST 成功后刷新失败也清空输入并给出明确重试", async () => {
+  let commentCalls = 0
+  let createCalls = 0
+  let refreshFails = true
+  const page = loadGrowthDetail({
+    fetchLog: async () => ({ data: { id: 1, content: "正文", media: [], comments_count: 1 } }),
+    fetchComments: () => {
+      commentCalls += 1
+      if (commentCalls === 1) {
+        return Promise.resolve({
+          data: { list: [{ id: 1, content: "旧评论", user: { nickname: "家长" }, replies: [] }], total: 1, root_total: 1, has_more: false }
+        })
+      }
+      if (refreshFails) return Promise.reject(new Error("refresh down"))
+      return Promise.resolve({
+        data: { list: [{ id: 20, content: "老师的新评论", user: { nickname: "王老师" }, replies: [] }], total: 1, root_total: 1, has_more: false }
+      })
+    },
+    createComment: async () => {
+      createCalls += 1
+      return { data: { id: 20 } }
+    }
+  })
+  page.load({ id: "1" })
+  await settle()
+
+  page.api.replyTo.value = { id: 1, name: "家长" }
+  page.api.commentText.value = "老师回复"
+  await page.api.submitComment()
+  assert.equal(createCalls, 1)
+  assert.equal(page.api.commentText.value, "")
+  assert.equal(page.api.replyTo.value, null)
+  assert.equal(page.toasts.at(-1).title, "评论成功")
+  assert.match(page.api.commentsError.value, /刷新失败/)
+  page.api.commentText.value = "避免重复发送"
+  assert.ok(page.api.sendDisabled.value)
+
+  refreshFails = false
+  await page.api.retryComments()
+  await settle()
+  assert.equal(page.api.commentsError.value, "")
+  assert.deepEqual(page.api.comments.value.map(comment => comment.id), [20])
+  page.unload()
+})
+
+test("TC-NEW-TGR-0028 07 评论 POST 成功时 loadSeq 变化仍清空输入并刷新当前记录", async () => {
+  const post = deferred()
+  let commentCalls = 0
+  const page = loadGrowthDetail({
+    fetchLog: async () => ({ data: { id: 1, content: "正文", media: [], comments_count: 1 } }),
+    fetchComments: () => {
+      commentCalls += 1
+      if (commentCalls <= 2) {
+        return Promise.resolve({
+          data: { list: [{ id: 1, content: "旧评论", user: { nickname: "家长" }, replies: [] }], total: 1, root_total: 1, has_more: false }
+        })
+      }
+      return Promise.resolve({
+        data: { list: [{ id: 20, content: "发帖后的新评论", user: { nickname: "王老师" }, replies: [] }], total: 1, root_total: 1, has_more: false }
+      })
+    },
+    createComment: () => post.promise
+  })
+  page.load({ id: "1" })
+  await settle()
+
+  page.api.replyTo.value = { id: 1, name: "家长" }
+  page.api.commentText.value = "老师回复"
+  const submitting = page.api.submitComment()
+  await page.api.loadDetail(1, { refreshEntitlements: false })
+  await settle()
+  post.resolve({ data: { id: 20 } })
+  await submitting
+  await settle()
+
+  assert.equal(page.api.commentText.value, "")
+  assert.equal(page.api.replyTo.value, null)
+  assert.equal(page.toasts.at(-1).title, "评论成功")
+  assert.ok(commentCalls >= 3, "POST 成功后必须针对当前代际再刷新评论")
+  assert.deepEqual(page.api.comments.value.map(comment => comment.id), [20])
+  page.unload()
+})
+
+test("TC-NEW-TGR-0029 07 loadMore 与旧 loadComments 竞态结束后不残留 commentsLoading", async () => {
+  const staleFirst = deferred()
+  const nextPage = deferred()
+  let commentCalls = 0
+  const page = loadGrowthDetail({
+    fetchLog: async () => ({ data: { id: 1, content: "正文", media: [], comments_count: 2 } }),
+    fetchComments: () => {
+      commentCalls += 1
+      if (commentCalls === 1) {
+        return Promise.resolve({
+          data: { list: [{ id: 1, content: "第一条", user: { nickname: "家长" }, replies: [] }], total: 2, root_total: 2, has_more: true }
+        })
+      }
+      if (commentCalls === 2) return staleFirst.promise
+      return nextPage.promise
+    }
+  })
+  page.load({ id: "1" })
+  await settle()
+
+  const staleLoad = page.api.loadComments()
+  await flush()
+  const moreLoad = page.api.loadMoreComments()
+  await flush()
+
+  staleFirst.resolve({
+    data: { list: [{ id: 99, content: "过期首屏", user: { nickname: "家长" }, replies: [] }], total: 2, root_total: 2, has_more: true }
+  })
+  await staleLoad
+  nextPage.resolve({
+    data: { list: [{ id: 2, content: "第二条", user: { nickname: "家长" }, replies: [] }], total: 2, root_total: 2, has_more: false }
+  })
+  await moreLoad
+  await settle()
+
+  assert.equal(page.api.commentsLoading.value, false)
+  assert.equal(page.api.loadingMore.value, false)
+  assert.deepEqual(page.api.comments.value.map(comment => comment.id), [1, 2])
+  page.unload()
+})
+
+test("TC-NEW-TGR-0030 06 个体记录不因 sync_to_feed=false 显示待处理或未同步", async () => {
+  const page = loadGrowthIndex({
+    fetchLogs: async () => ({
+      data: {
+        list: [
+          { id: 1, date: "2026-12-11", content: "个体记录", target_type: 2, sync_to_feed: false, related_students_count: 1, media_preview: [] },
+          { id: 2, date: "2026-12-11", content: "内部全班记录", target_type: 1, sync_to_feed: false, media_preview: [] }
+        ]
+      }
+    })
+  })
+  await page.show()
+  await settle()
+
+  assert.equal(page.api.pendingCount.value, 0)
+  const html = await page.render()
+  const cards = html.split('<view class="record-card">').slice(1)
+  assert.match(cards[0], /目标幼儿家长可见/)
+  assert.doesNotMatch(cards[0], /未同步给家长/)
+  assert.match(cards[1], /未同步给家长/)
+  page.unload()
+})
+
+test("TC-NEW-TGR-0031 01 既有 60/120/180 分钟记录正确命中午睡小时 chip", async () => {
+  for (const [minutes, label] of [[60, "1 小时"], [120, "2 小时"], [180, "3 小时"]]) {
+    const page = loadGrowthCreate({
+      fetchLog: async () => ({
+        data: {
+          id: minutes,
+          date: "2026-12-10",
+          content: "午睡记录",
+          target_type: 1,
+          sync_to_feed: true,
+          nap_duration: minutes,
+          related_students: [],
+          media: []
+        }
+      })
+    })
+    await page.load({ id: String(minutes) })
+    await settle()
+    const html = await page.render()
+    assert.match(html, new RegExp(`class="chip is-on"[^>]*>${label}</button>`))
+    page.unload()
+  }
 })

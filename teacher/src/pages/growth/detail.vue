@@ -515,6 +515,7 @@ async function loadMoreComments() {
   if (locked.value || loadingMore.value || !hasMoreComments.value) return
   const seq = loadSeq
   const requestSeq = ++commentSeq
+  commentsLoading.value = true
   loadingMore.value = true
   try {
     const nextPage = commentPage.value + 1
@@ -527,10 +528,14 @@ async function loadMoreComments() {
     comments.value = comments.value.concat(applyCommentPage(res.data))
     commentPage.value = nextPage
   } catch (err) {
-    // http.js 已提示；保留已加载内容与游标，用户可再次点击重试。
+    if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) return
     console.warn("[growth-detail] load more comments failed:", err?.message || err)
+    commentsError.value = "更多评论加载失败，请重试"
   } finally {
-    if (requestSeq === commentSeq) loadingMore.value = false
+    if (requestSeq === commentSeq) {
+      commentsLoading.value = false
+      loadingMore.value = false
+    }
   }
 }
 
@@ -539,8 +544,9 @@ async function loadMoreComments() {
 async function refreshComments(focusId, focusIsRoot = false) {
   const seq = loadSeq
   const requestSeq = ++commentSeq
-  commentsLoading.value = false
+  commentsLoading.value = true
   loadingMore.value = false
+  commentsError.value = ""
   try {
     const pageCount = Math.max(
       1,
@@ -576,7 +582,14 @@ async function refreshComments(focusId, focusIsRoot = false) {
     }
     if (aiGroups.value.length) aiTouched.value = true
   } catch (err) {
+    if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) return
     console.warn("[growth-detail] refresh comments failed:", err?.message || err)
+    commentsError.value = "评论已发布，但列表刷新失败，请重试"
+  } finally {
+    if (requestSeq === commentSeq) {
+      commentsLoading.value = false
+      loadingMore.value = false
+    }
   }
 }
 
@@ -584,19 +597,17 @@ async function submitComment() {
   if (!canWriteModule("growth") || sendDisabled.value) return
   const text = commentText.value.trim()
   if (!text) return
-  const seq = loadSeq
+  const isRootComment = !replyTo.value
+  const parentId = replyTo.value?.id || null
   submitting.value = true
   try {
-    const isRootComment = !replyTo.value
-    const created = await createTeacherGrowthComment(
-      recordId.value,
-      text,
-      replyTo.value ? replyTo.value.id : null
-    )
-    if (seq !== loadSeq || unavailable.value) return
+    const created = await createTeacherGrowthComment(recordId.value, text, parentId)
+    // POST 已落库：即使随后刷新失败或页面代际变化，也必须先收敛输入，避免重复评论。
     commentText.value = ""
     replyTo.value = null
+    inputFocused.value = false
     uni.showToast({ title: "评论成功", icon: "success" })
+    if (unavailable.value || !recordId.value) return
     await refreshComments(created?.data?.id, isRootComment)
   } catch (err) {
     // 失败保留输入内容；http.js 已提示错误
@@ -653,7 +664,10 @@ async function loadComments(seq = loadSeq) {
     console.warn("[growth-detail] load comments failed:", err?.message || err)
     commentsError.value = "评论加载失败，请重试"
   } finally {
-    if (requestSeq === commentSeq) commentsLoading.value = false
+    if (requestSeq === commentSeq) {
+      commentsLoading.value = false
+      loadingMore.value = false
+    }
   }
 }
 

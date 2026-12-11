@@ -28,7 +28,9 @@ const submitError = ref("")
 const extraOpen = ref(false)
 const publishState = ref("editing")
 const publishSnapshot = ref(null)
-const formLocked = computed(() => submitting.value || publishState.value === "publishing")
+const formLocked = computed(() =>
+  submitting.value || publishState.value === "publishing" || (isEdit.value && !existingLoaded.value)
+)
 const publishedRecordId = ref(null)
 const existingLoaded = ref(false)
 const existingLoading = ref(false)
@@ -46,6 +48,8 @@ const boundaryWatch = watchModuleBoundary("growth", () => {
 const students = ref([])
 const recordRelatedStudents = ref([])
 const className = ref("")
+const classLoading = ref(false)
+const classError = ref("")
 
 const form = ref({
   date: todayKey(),
@@ -112,7 +116,11 @@ const ratingOptions = [
   { value: 2, label: "一般" },
   { value: 1, label: "不好" }
 ]
-const sleepOptions = [1, 2, 3]
+const sleepOptions = [
+  { value: 60, label: "1 小时" },
+  { value: 120, label: "2 小时" },
+  { value: 180, label: "3 小时" }
+]
 const qualityOptions = [
   { value: 3, label: "很好" },
   { value: 2, label: "一般" },
@@ -156,6 +164,11 @@ function nextDay() {
 function setRating(field, value) {
   if (formLocked.value) return
   form.value[field] = form.value[field] === value ? 0 : value
+}
+
+function setNapDuration(minutes) {
+  if (formLocked.value) return
+  form.value.nap_duration = form.value.nap_duration === minutes ? 0 : minutes
 }
 
 function toggleTag(tag) {
@@ -229,7 +242,10 @@ function setClassScope() {
   if (formLocked.value || (isEdit.value && form.value.target_type === 1)) return
   form.value.target_type = 1
   form.value.student_ids = []
-  form.value.sync_to_feed = true
+  if (!form.value.sync_to_feed) {
+    extraOpen.value = true
+    uni.showToast({ title: "已改为全班，仍仅内部保存；如需公开请打开「同步到班级动态」", icon: "none" })
+  }
 }
 
 function toggleSyncFeed() {
@@ -584,11 +600,17 @@ async function loadStudents() {
 }
 
 async function loadClassInfo() {
+  classLoading.value = true
+  classError.value = ""
   try {
     const res = await fetchTeacherClassInfo()
     className.value = res.data?.name || ""
   } catch (err) {
+    className.value = ""
+    classError.value = err?.message || "班级信息加载失败"
     console.warn("[growth-create] load class failed:", err?.message || err)
+  } finally {
+    classLoading.value = false
   }
 }
 
@@ -605,6 +627,7 @@ async function loadPerformanceTags() {
 }
 
 async function loadExistingLog(id) {
+  existingLoaded.value = false
   existingLoading.value = true
   loadError.value = ""
   try {
@@ -675,8 +698,7 @@ function loadPageDataIfReady() {
     loadExistingLog(id)
   }
   if (readOnly.value) {
-    if (!pageDataLoaded && isEdit.value) {
-      pageDataLoaded = true
+    if (isEdit.value) {
       loadClassInfo()
       loadStudents()
     }
@@ -708,6 +730,8 @@ onUnload(() => boundaryWatch.stop())
 // ---- 提交 ----
 const blockReasons = computed(() => {
   const reasons = []
+  if (isEdit.value && existingLoading.value) reasons.push("正在加载记录，请稍候")
+  else if (isEdit.value && !existingLoaded.value) reasons.push(loadError.value ? "记录加载失败，请重试" : "记录尚未加载")
   if (form.value.target_type === 2 && form.value.student_ids.length === 0) {
     reasons.push("请先选择至少一位幼儿")
   }
@@ -719,6 +743,7 @@ const blockReasons = computed(() => {
 })
 const canSubmit = computed(() =>
   entitlementReady.value && !readOnly.value && !unavailable.value &&
+    (!isEdit.value || existingLoaded.value) &&
     blockReasons.value.length === 0 && !submitting.value &&
     publishState.value !== "publishing" && publishState.value !== "success"
 )
@@ -736,12 +761,12 @@ const scopeText = computed(() => {
       : "仅选中的幼儿家长可见"
   }
   if (form.value.target_type === 1 && !form.value.sync_to_feed) {
-    return "仅内部记录，不在家长端显示"
+    return `${className.value || "本班"} · 仅内部记录，不在家长端显示`
   }
   return `${className.value || "本班"}全体家长可见`
 })
 const displayScopeText = computed(() => {
-  if ((publishState.value === "publishing" || publishState.value === "success") && publishSnapshot.value) {
+  if (["publishing", "success", "error"].includes(publishState.value) && publishSnapshot.value) {
     return publishSnapshot.value.scopeText
   }
   return scopeText.value
@@ -769,7 +794,7 @@ function mediaPayload() {
 function buildPayload() {
   const f = form.value
   return {
-    date: f.date,
+    ...(isEdit.value ? {} : { date: f.date }),
     breakfast_rating: f.breakfast_rating,
     lunch_rating: f.lunch_rating,
     dinner_rating: f.dinner_rating,
@@ -804,6 +829,7 @@ async function submit() {
     uni.showToast({ title: "成长记录已到期或未开通，暂不可发布", icon: "none" })
     return
   }
+  if (isEdit.value && (!existingLoaded.value || existingLoading.value || loadError.value)) return
   if (!canSubmit.value) return
   sheetOpen.value = false
   cancelBatch()
@@ -930,14 +956,19 @@ async function pickWholeClass() {
           <text v-if="form.performance_tags.length" class="readonly-tags">{{ form.performance_tags.join(" · ") }}</text>
           <text class="readonly-content">{{ form.content }}</text>
           <view v-if="form.media.length" class="readonly-media">
-            <image
+            <view
               v-for="(media, index) in form.media"
               :key="media.id || index"
-              class="readonly-photo"
-              :src="mediaDisplayUrl(media)"
-              mode="aspectFill"
-              @error="onMediaError"
-            />
+              class="readonly-media-item"
+            >
+              <image
+                class="readonly-photo"
+                :src="mediaDisplayUrl(media)"
+                mode="aspectFill"
+                @error="onMediaError"
+              />
+              <text v-if="media.ref_desc" class="readonly-photo-desc">{{ media.ref_desc }}</text>
+            </view>
           </view>
           <view v-if="readonlyObservations.length" class="readonly-observations">
             <text class="block-title">补充观察</text>
@@ -945,6 +976,13 @@ async function pickWholeClass() {
               <text class="readonly-observation-label">{{ item.label }}</text>
               <text class="readonly-observation-value">{{ item.value }}</text>
             </view>
+          </view>
+          <view v-if="classLoading" class="readonly-class-state">
+            <text>正在加载班级信息…</text>
+          </view>
+          <view v-else-if="classError" class="readonly-class-state is-error">
+            <text class="readonly-class-error">班级信息加载失败：{{ classError }}</text>
+            <button class="btn btn-ghost" @click="loadClassInfo">重试</button>
           </view>
           <view class="readonly-scope">
             <text class="block-meta">发布给</text>
@@ -969,6 +1007,22 @@ async function pickWholeClass() {
           </view>
         </view>
 
+        <view v-if="isEdit && existingLoading" class="state-card">
+          <text class="state-title">正在加载记录…</text>
+          <text class="state-copy">加载完成后才能编辑和保存。</text>
+        </view>
+        <view v-else-if="isEdit && loadError" class="state-card">
+          <text class="state-title">记录加载失败</text>
+          <text class="state-copy">{{ loadError }}</text>
+          <button class="btn btn-ghost" @click="loadExistingLog(editId)">重试</button>
+        </view>
+        <view v-else-if="isEdit && !existingLoaded" class="state-card">
+          <text class="state-title">记录尚未加载</text>
+          <text class="state-copy">请稍候或重试加载后再编辑。</text>
+          <button class="btn btn-ghost" @click="loadExistingLog(editId)">重试</button>
+        </view>
+
+        <template v-else>
         <view v-if="publishState === 'success'" class="success-panel">
           <view class="success-strip" role="status">
             <text class="icon success-icon">&#xeb7b;</text>
@@ -1100,12 +1154,12 @@ async function pickWholeClass() {
                 <text class="sub-label">午睡时长</text>
                 <view class="chips">
                   <button
-                    v-for="hours in sleepOptions"
-                    :key="hours"
+                    v-for="option in sleepOptions"
+                    :key="option.value"
                     class="chip" :disabled="formLocked"
-                    :class="{ 'is-on': form.nap_duration === hours }"
-                    @click="form.nap_duration = form.nap_duration === hours ? 0 : hours"
-                  >{{ hours }} 小时</button>
+                    :class="{ 'is-on': form.nap_duration === option.value }"
+                    @click="setNapDuration(option.value)"
+                  >{{ option.label }}</button>
                 </view>
                 <text class="sub-label">睡眠质量</text>
                 <view class="chips">
@@ -1219,6 +1273,7 @@ async function pickWholeClass() {
               </view>
             </view>
           </view>
+        </template>
         </template>
       </template>
     </view>
@@ -1418,6 +1473,38 @@ async function pickWholeClass() {
   width: 100%;
   height: 320rpx;
   border-radius: $border-radius-xl;
+}
+
+.readonly-media-item {
+  min-width: 0;
+}
+
+.readonly-photo-desc {
+  display: block;
+  margin-top: $spacing-xs;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-caption;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.readonly-class-state {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-sm;
+  color: $color-identity-dna-ink-mid;
+  font-size: $typography-font-size-caption;
+  line-height: 1.5;
+}
+
+.readonly-class-state.is-error {
+  color: $color-identity-dna-danger;
+}
+
+.readonly-class-error {
+  flex: 1;
+  min-width: 0;
 }
 
 .readonly-observations {
