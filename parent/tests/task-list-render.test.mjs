@@ -95,7 +95,8 @@ function deferred() {
 
 const flush = () => new Promise((resolve) => setImmediate(resolve))
 
-function createListHarness(t, { fetchTasks }) {
+function createListHarness(t, { fetchTasks, initialSid = 7 }) {
+  let currentSid = initialSid
   let loadHandler
   let reachBottomHandler
   const previousUni = globalThis.uni
@@ -114,6 +115,35 @@ function createListHarness(t, { fetchTasks }) {
       return vue.h("main", this.$slots.default?.())
     }
   }
+  const DnaPage = {
+    render() {
+      return vue.h("main", [this.$slots.default?.(), this.$slots.bottom?.()])
+    }
+  }
+  const DnaCard = {
+    props: ["padded", "variant", "customClass"],
+    render() {
+      return vue.h("section", { class: this.customClass }, this.$slots.default?.())
+    }
+  }
+  const DnaButton = {
+    props: ["type", "size", "block", "disabled", "pill"],
+    emits: ["click"],
+    render() {
+      return vue.h("button", { disabled: this.disabled }, this.$slots.default?.())
+    }
+  }
+  const DnaStateBlock = {
+    props: ["state", "title", "description", "actionText", "actionSize"],
+    emits: ["action"],
+    render() {
+      return vue.h("div", { class: `dna-state is-${this.state}` }, [
+        vue.h("p", this.title),
+        this.description ? vue.h("p", this.description) : null,
+        this.actionText ? vue.h("button", this.actionText) : null
+      ])
+    }
+  }
   const bindings = {
     ...vueBindings,
     onLoad(handler) { loadHandler = handler },
@@ -128,13 +158,17 @@ function createListHarness(t, { fetchTasks }) {
       }
     }),
     fetchTasks,
-    withStudentScope: async (fetcher) => ({ sid: 7, result: await fetcher(7) }),
-    getCurrentStudentId: () => 7,
+    withStudentScope: async (fetcher) => ({ sid: currentSid, result: await fetcher(currentSid) }),
+    getCurrentStudentId: () => currentSid,
     formatClock: time.formatClock,
     formatDateLabel: time.formatDateLabel,
     shiftDateKey: time.shiftDateKey,
     frequencyLabel: tasks.frequencyLabel,
     ...taskRecord,
+    DnaPage,
+    DnaCard,
+    DnaButton,
+    DnaStateBlock,
     PageShell
   }
   const component = new Function(...Object.keys(bindings), compiledIndex)(...Object.values(bindings))
@@ -144,7 +178,7 @@ function createListHarness(t, { fetchTasks }) {
     const app = vue.createSSRApp({ setup() { return api }, render: renderTemplate })
     return renderToString(app)
   }
-  return { api, load: () => loadHandler(), reachBottom: () => reachBottomHandler(), render }
+  return { api, load: () => loadHandler(), reachBottom: () => reachBottomHandler(), render, setSid(value) { currentSid = Number(value) || 0 } }
 }
 
 test("任务列表真实 SFC 渲染进行中与已结束分组时不触发 pageerror", async (t) => {
@@ -180,6 +214,37 @@ test("空任务列表渲染空态且不触发 pageerror", async (t) => {
 
   assert.match(html, /还没有亲子任务/)
   assert.doesNotMatch(html, /task-section|task-row|skeleton-card/)
+})
+
+test("切换当前孩子后重取任务，旧孩子任务与未读不串入新列表", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const requests = []
+  const { api, load, render, setSid } = createListHarness(t, {
+    fetchTasks: async (params) => {
+      requests.push(params.student_id)
+      return {
+        data: {
+          business_date: TODAY,
+          list: [{
+            ...activeTask,
+            id: params.student_id === 7 ? 11 : 21,
+            title: params.student_id === 7 ? "乐乐的任务" : "朵朵的任务",
+            has_unread_response: params.student_id === 7
+          }]
+        }
+      }
+    }
+  })
+
+  await load()
+  setSid(8)
+  await api.loadData({ keepView: true })
+  const html = await render()
+
+  assert.match(html, /朵朵 · 小二班/)
+  assert.match(html, /朵朵的任务/)
+  assert.doesNotMatch(html, /乐乐的任务|1 条新回应/)
+  assert.deepEqual(requests, [7, 8])
 })
 
 test("首次加载失败渲染错误态，重试成功后恢复列表", async (t) => {
@@ -392,6 +457,29 @@ test("第二页空页立即结束，不继续重复请求", async (t) => {
 
   await reachBottom()
   assert.deepEqual(requests.map(({ page }) => page), [1, 2])
+})
+
+test("任务列表使用 DNA B 组件与空态，不保留旧 PageShell 卡片", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const source = readFileSync(INDEX_FILE, "utf8")
+  assert.match(source, /import DnaPage from "@\/dna\/DnaPage\.vue"/)
+  assert.match(source, /import DnaCard from "@\/dna\/DnaCard\.vue"/)
+  assert.match(source, /import DnaStateBlock from "@\/dna\/DnaStateBlock\.vue"/)
+  assert.match(source, /<DnaPage\b/)
+  assert.match(source, /<DnaCard\b/)
+  assert.match(source, /<DnaStateBlock\b/)
+  assert.doesNotMatch(source, /PageShell/)
+  assert.doesNotMatch(source, /box-shadow\s*:|rgba?\(|#(?:ece6d7|173220|ffffff)\b/i)
+
+  const { load, render } = createListHarness(t, {
+    fetchTasks: async () => ({ data: { business_date: TODAY, list: [] } })
+  })
+  await load()
+  const html = await render()
+  assert.match(html, /class="dna-state is-empty"/)
+  assert.match(html, /还没有亲子任务/)
+  assert.match(html, /老师发布后，会出现在这里。/)
+  assert.doesNotMatch(html, /class="state-card"/)
 })
 
 test("触底跨午夜时按新业务日期重取第一页，不混用两个快照", async (t) => {

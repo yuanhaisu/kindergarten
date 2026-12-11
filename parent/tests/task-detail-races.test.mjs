@@ -101,6 +101,10 @@ function createDetailHarness(t, {
 
   const getCurrentStudentId = () => sid
   const setCurrentStudentId = (nextSid) => { sid = Number(nextSid) || 0 }
+  const DnaPage = {}
+  const DnaCard = {}
+  const DnaButton = {}
+  const DnaStateBlock = {}
   const bindings = {
     computed,
     ref,
@@ -137,6 +141,10 @@ function createDetailHarness(t, {
       if (!scopedSid) return null
       return { sid: scopedSid, result: await fetcher(scopedSid) }
     }),
+    DnaPage,
+    DnaCard,
+    DnaButton,
+    DnaStateBlock,
     PageShell: {},
     createMediaErrorHandler: (reload) => reload
   }

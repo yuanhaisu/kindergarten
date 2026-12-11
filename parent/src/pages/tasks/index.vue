@@ -8,16 +8,9 @@ import { getCurrentStudentId } from "@/utils/currentStudent"
 import { formatClock, formatDateLabel, shiftDateKey } from "@/utils/time"
 import { frequencyLabel } from "@/utils/tasks"
 import { businessDateFromTask, childLabelFromOverview, isRecordTask, submissionTimestamp, taskListDisplayState, taskStatus } from "@/utils/taskRecord.mjs"
-import PageShell from "@/components/PageShell.vue"
-
-const ICON = {
-  task: "",
-  chat: "",
-  clock: "",
-  refresh: "",
-  alert: "",
-  chevron: ""
-}
+import DnaPage from "@/dna/DnaPage.vue"
+import DnaCard from "@/dna/DnaCard.vue"
+import DnaStateBlock from "@/dna/DnaStateBlock.vue"
 
 const PAGE_SIZE = 50
 const tasks = ref([])
@@ -60,11 +53,13 @@ const viewTasks = computed(() => recordTasks.value.map((item) => {
   const submittedAt = checkin
     ? [submissionDateLabel(checkin.date), formatClock(submissionTimestamp(checkin))].filter(Boolean).join(" ")
     : ""
+  const status = taskStatus(item, businessDate.value)
   return {
     id: item.id,
     title: item.title,
+    ariaLabel: `${item.title}，${status.label}`,
     ended: Number(item.status) === 0,
-    status: taskStatus(item, businessDate.value),
+    status,
     frequency: frequencyLabel(item.frequency),
     due: due ? `截止 ${due}` : "",
     submittedAt,
@@ -249,96 +244,94 @@ onReachBottom(loadMore)
 </script>
 
 <template>
-  <PageShell bottom-space="48rpx" max-width="430px">
+  <DnaPage bottom-space="48rpx" max-width="430px" class="tasks-page">
     <view class="page-head">
-      <view class="title-row">
-        <text class="page-title">亲子任务</text>
-        <text class="child-label">{{ childLabel }}</text>
-      </view>
+      <text class="page-title">亲子任务</text>
+      <text class="child-label">{{ childLabel }}</text>
       <text class="page-sub">记录型任务 · 提交后等老师看到</text>
     </view>
 
-    <view v-if="viewState.showLoading" class="skeleton-list">
-      <view v-for="item in 3" :key="item" class="skeleton-card">
+    <view v-if="viewState.showLoading" class="skeleton-list" role="status" aria-label="正在加载任务">
+      <DnaCard v-for="item in 3" :key="item" custom-class="skeleton-card">
         <view class="sk sk-title" />
         <view class="sk sk-line" />
         <view class="sk sk-short" />
-      </view>
+      </DnaCard>
     </view>
 
-    <view v-else-if="viewState.showFullError" class="state-card">
-      <view class="state-orb">
-        <text class="state-glyph">{{ ICON.alert }}</text>
-      </view>
-      <text class="state-title">{{ unbound ? "未绑定孩子信息" : "任务加载失败" }}</text>
-      <text class="state-desc">{{ unbound ? "绑定孩子后即可查看和提交任务。" : "网络开了小差，请稍后再试。" }}</text>
-      <button v-if="unbound" class="state-button" @click="goBind">绑定孩子</button>
-      <button v-else class="state-button" :class="{ 'is-busy': retrying }" @click="handleRetry">
-        {{ retrying ? "重试中…" : "重新加载" }}
-      </button>
-    </view>
+    <DnaStateBlock
+      v-else-if="viewState.showFullError"
+      state="error"
+      :title="unbound ? '未绑定孩子信息' : '任务加载失败'"
+      :description="unbound ? '绑定孩子后即可查看和提交任务。' : '网络开了小差，请稍后再试。'"
+      :action-text="unbound ? '绑定孩子' : retrying ? '重试中…' : '重新加载'"
+      action-size="md"
+      @action="unbound ? goBind() : handleRetry()"
+    />
 
     <view v-else>
-      <view v-if="viewState.showInlineError" class="inline-error" @click="handleRetry">
-        <text class="inline-error-glyph">{{ ICON.refresh }}</text>
+      <view v-if="viewState.showInlineError" class="inline-error" role="status" aria-live="polite" @click="handleRetry">
+        <image class="inline-error-icon" src="/static/icons/dna/icon-error.svg" mode="aspectFit" aria-hidden="true" />
         <text class="inline-error-text">{{ retrying ? "正在重试…" : "加载失败，点击重试" }}</text>
       </view>
 
-      <view v-if="viewState.showEmpty" class="state-card">
-        <view class="state-orb">
-          <text class="state-glyph">{{ ICON.task }}</text>
-        </view>
-        <text class="state-title">还没有亲子任务</text>
-        <text class="state-desc">老师发布后，会出现在这里。</text>
-      </view>
+      <DnaStateBlock
+        v-if="viewState.showEmpty"
+        state="empty"
+        title="还没有亲子任务"
+        description="老师发布后，会出现在这里。"
+      />
 
       <template v-else>
-        <view
-          v-for="group in taskSections"
-          :key="group.key"
-          class="task-section"
-        >
-        <view class="section-head">
-          <text class="section-title">{{ group.title }}</text>
-          <text class="section-count">{{ group.rows.length }} 项</text>
-        </view>
-        <view class="task-card">
-          <view
-            v-for="task in group.rows"
-            :key="task.id"
-            class="task-row"
-            :class="{ 'is-ended': task.ended }"
-            @click="goDetail(task.id)"
-          >
-            <view class="task-icon">
-              <text class="task-icon-glyph">{{ task.ended ? ICON.clock : ICON.task }}</text>
-            </view>
-            <view class="task-body">
-              <view class="task-title-line">
-                <text class="task-title">{{ task.title }}</text>
-                <text class="task-status" :class="'status--' + task.status.tone">{{ task.status.label }}</text>
+        <view v-for="group in taskSections" :key="group.key" class="task-section">
+          <view class="section-head">
+            <text class="section-title">{{ group.title }}</text>
+            <text class="section-count">{{ group.rows.length }} 项</text>
+          </view>
+          <DnaCard :padded="false" custom-class="task-card">
+            <button
+              v-for="task in group.rows"
+              :key="task.id"
+              type="button"
+              class="task-row"
+              :class="{ 'is-ended': task.ended }"
+              :aria-label="task.ariaLabel"
+              hover-class="none"
+              @click="goDetail(task.id)"
+            >
+              <view class="task-icon" aria-hidden="true">
+                <image
+                  class="task-icon-image"
+                  :src="task.ended ? '/static/icons/dna/muted/icon-clock.svg' : '/static/icons/dna/icon-sprout.svg'"
+                  mode="aspectFit"
+                />
               </view>
-              <view class="task-meta-line">
-                <text class="task-meta">{{ task.frequency }}</text>
-                <text v-if="task.due" class="task-meta">{{ task.due }}</text>
-                <text v-if="task.submittedAt" class="task-meta">{{ task.submittedAt }} 已提交</text>
-              </view>
-              <view v-if="task.modified || task.withdrawn" class="task-marks">
-                <text v-if="task.modified" class="task-mark">已修改</text>
-                <text v-if="task.withdrawn" class="task-mark task-mark--muted">已撤回</text>
-              </view>
-              <view class="task-foot">
-                <text class="task-teacher">{{ task.teacher }}</text>
-                <view v-if="task.unreadResponse || task.unreadSupplement" class="unread-list">
-                  <text v-if="task.unreadResponse" class="unread-item">1 条新回应</text>
-                  <text v-if="task.unreadSupplement" class="unread-item">补充 1 条未读</text>
+              <view class="task-body">
+                <view class="task-title-line">
+                  <text class="task-title">{{ task.title }}</text>
+                  <text class="task-status" :class="'status--' + task.status.tone">{{ task.status.label }}</text>
+                </view>
+                <view class="task-meta-line">
+                  <text class="task-meta">{{ task.frequency }}</text>
+                  <text v-if="task.due" class="task-meta">{{ task.due }}</text>
+                  <text v-if="task.submittedAt" class="task-meta">{{ task.submittedAt }} 已提交</text>
+                </view>
+                <view v-if="task.modified || task.withdrawn" class="task-marks">
+                  <text v-if="task.modified" class="task-mark">已修改</text>
+                  <text v-if="task.withdrawn" class="task-mark task-mark--muted">已撤回</text>
+                </view>
+                <view class="task-foot">
+                  <text class="task-teacher">{{ task.teacher }}</text>
+                  <view v-if="task.unreadResponse || task.unreadSupplement" class="unread-list">
+                    <text v-if="task.unreadResponse" class="unread-item">1 条新回应</text>
+                    <text v-if="task.unreadSupplement" class="unread-item">补充 1 条未读</text>
+                  </view>
                 </view>
               </view>
-            </view>
-            <text class="task-chevron">{{ ICON.chevron }}</text>
-          </view>
+              <image class="task-chevron" src="/static/icons/dna/icon-chevron-right.svg" mode="aspectFit" aria-hidden="true" />
+            </button>
+          </DnaCard>
         </view>
-      </view>
       </template>
 
       <view v-if="hasLoaded && recordTasks.length > 0" class="list-status">
@@ -350,7 +343,7 @@ onReachBottom(loadMore)
         <text v-else-if="!loadError" class="list-status-text">没有更多了</text>
       </view>
     </view>
-  </PageShell>
+  </DnaPage>
 </template>
 
 <style scoped lang="scss">
@@ -358,24 +351,21 @@ onReachBottom(loadMore)
   margin-bottom: $spacing-xl;
 }
 
-.title-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: $spacing-sm $spacing-md;
-}
-
 .page-title {
-  color: $color-text-primary;
-  font-size: $typography-font-size-2xl;
-  font-weight: $typography-font-weight-semibold;
+  display: block;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h1;
+  font-weight: $typography-font-weight-normal;
   line-height: 1.35;
+  font-synthesis-weight: none;
 }
 
 .child-label {
-  min-width: 0;
-  color: $color-text-muted;
-  font-size: $typography-font-size-sm;
+  display: block;
+  margin-top: $spacing-sm;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-base;
   line-height: 1.5;
   overflow-wrap: break-word;
 }
@@ -383,8 +373,8 @@ onReachBottom(loadMore)
 .page-sub {
   display: block;
   margin-top: $spacing-sm;
-  color: $color-text-body;
-  font-size: $typography-font-size-base;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-sm;
   line-height: 1.6;
 }
 
@@ -401,45 +391,54 @@ onReachBottom(loadMore)
 }
 
 .section-title {
-  color: $color-text-primary;
-  font-size: $typography-font-size-md;
-  font-weight: $typography-font-weight-semibold;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h2;
+  font-weight: $typography-font-weight-normal;
   line-height: 1.4;
 }
 
 .section-count {
   flex: none;
-  color: $color-text-muted;
-  font-size: $typography-font-size-xs;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-caption;
   line-height: 1.5;
 }
 
 .task-card {
   overflow: hidden;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
 }
 
 .task-row {
+  box-sizing: border-box;
   display: flex;
   align-items: flex-start;
   gap: $spacing-md;
   width: 100%;
+  min-height: 176rpx;
+  margin: 0;
   padding: $spacing-lg;
-  background: $color-bg-card;
+  border: 0;
+  border-radius: 0;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-pine;
+  text-align: left;
+
+  &::after {
+    border: 0;
+  }
 
   &:active {
-    background: $color-bg-page;
+    background: $color-identity-dna-card-soft;
   }
 }
 
 .task-row + .task-row {
-  border-top: 1rpx solid $color-border-subtle;
+  border-top: 1rpx solid $color-identity-dna-hair-soft;
 }
 
 .task-row.is-ended {
-  background: $color-bg-page;
+  background: $color-identity-dna-card-soft;
 }
 
 .task-icon {
@@ -449,23 +448,17 @@ onReachBottom(loadMore)
   flex: none;
   width: 72rpx;
   height: 72rpx;
-  border-radius: $border-radius-xl;
-  background: $color-brand-primary-bg;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-sage-pale;
 }
 
 .task-row.is-ended .task-icon {
-  background: $color-border-subtle;
+  background: $color-identity-dna-bone-cool;
 }
 
-.task-icon-glyph {
-  color: $color-brand-primary-dark;
-  font-family: remixicon;
-  font-size: $typography-font-size-xl;
-  line-height: 1;
-}
-
-.task-row.is-ended .task-icon-glyph {
-  color: $color-text-muted;
+.task-icon-image {
+  width: 36rpx;
+  height: 36rpx;
 }
 
 .task-body {
@@ -483,11 +476,15 @@ onReachBottom(loadMore)
 
 .task-title {
   min-width: 0;
-  color: $color-text-primary;
-  font-size: $typography-font-size-md;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.45;
   overflow-wrap: break-word;
+}
+
+.task-row.is-ended .task-title {
+  color: $color-identity-dna-pine-soft;
 }
 
 .task-status {
@@ -497,32 +494,32 @@ onReachBottom(loadMore)
   min-height: 40rpx;
   padding: 0 $component-badge-padding-x;
   border-radius: $component-badge-radius;
-  font-size: $typography-font-size-xs;
+  font-size: $typography-font-size-caption;
   font-weight: $typography-font-weight-medium;
   line-height: 1.3;
 }
 
 .status--todo,
 .status--wait {
-  background: $color-brand-primary-bg;
-  color: $color-text-primary;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
 }
 
 .status--reply {
-  background: $color-semantic-info-bg;
-  color: $color-text-primary;
+  background: $color-identity-dna-blue-soft;
+  color: $color-identity-dna-pine;
 }
 
 .status--late,
 .status--withdrawn {
-  background: $color-semantic-warning-bg;
-  color: $color-semantic-warning-strong;
+  background: $color-identity-dna-orange-soft;
+  color: $color-identity-dna-orange-text;
 }
 
 .status--ended,
 .status--muted {
-  background: $color-border-subtle;
-  color: $color-text-body;
+  background: $color-identity-dna-bone-cool;
+  color: $color-identity-dna-ink-card;
 }
 
 .task-meta-line {
@@ -534,8 +531,8 @@ onReachBottom(loadMore)
 
 .task-meta {
   min-width: 0;
-  color: $color-text-muted;
-  font-size: $typography-font-size-xs;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-caption;
   line-height: 1.5;
   overflow-wrap: break-word;
 }
@@ -548,14 +545,14 @@ onReachBottom(loadMore)
 }
 
 .task-mark {
-  color: $color-brand-primary-dark;
-  font-size: $typography-font-size-xs;
+  color: $color-identity-dna-pine-soft;
+  font-size: $typography-font-size-caption;
   font-weight: $typography-font-weight-medium;
   line-height: 1.5;
 }
 
 .task-mark--muted {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-card;
 }
 
 .task-foot {
@@ -569,8 +566,8 @@ onReachBottom(loadMore)
 
 .task-teacher {
   min-width: 0;
-  color: $color-text-body;
-  font-size: $typography-font-size-xs;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-caption;
   line-height: 1.5;
   overflow-wrap: break-word;
 }
@@ -582,24 +579,28 @@ onReachBottom(loadMore)
 }
 
 .unread-item {
-  color: $color-brand-primary-dark;
-  font-size: $typography-font-size-xs;
+  display: inline-flex;
+  align-items: center;
+  color: $color-identity-dna-orange-text;
+  font-size: $typography-font-size-caption;
   font-weight: $typography-font-weight-medium;
   line-height: 1.5;
 }
 
 .unread-item::before {
-  content: "·";
+  content: "";
+  width: 10rpx;
+  height: 10rpx;
   margin-right: 6rpx;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-orange;
 }
 
 .task-chevron {
   flex: none;
   align-self: center;
-  color: $color-text-hint;
-  font-family: remixicon;
-  font-size: $typography-font-size-lg;
-  line-height: 1;
+  width: 28rpx;
+  height: 28rpx;
 }
 
 .inline-error {
@@ -608,19 +609,19 @@ onReachBottom(loadMore)
   gap: $spacing-sm;
   margin-bottom: $spacing-lg;
   padding: $spacing-md $spacing-lg;
+  border: 1rpx solid $color-identity-dna-hair;
   border-radius: $border-radius-lg;
-  background: $color-semantic-danger-bg;
+  background: $color-identity-dna-danger-soft;
 }
 
-.inline-error-glyph {
+.inline-error-icon {
   flex: none;
-  color: $color-semantic-danger-strong;
-  font-family: remixicon;
-  font-size: $typography-font-size-base;
+  width: 32rpx;
+  height: 32rpx;
 }
 
 .inline-error-text {
-  color: $color-semantic-danger-strong;
+  color: $color-identity-dna-danger;
   font-size: $typography-font-size-sm;
   line-height: 1.5;
 }
@@ -629,12 +630,13 @@ onReachBottom(loadMore)
   display: flex;
   align-items: center;
   justify-content: center;
+  min-height: 88rpx;
   padding: $spacing-lg $spacing-md;
 }
 
 .list-status-text,
 .list-status-action-text {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-sm;
   line-height: 1.5;
   text-align: center;
@@ -642,67 +644,6 @@ onReachBottom(loadMore)
 
 .list-status-action-text:active {
   opacity: 0.7;
-}
-
-.state-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 52vh;
-  padding: $spacing-2xl;
-  text-align: center;
-}
-
-.state-orb {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 112rpx;
-  height: 112rpx;
-  margin-bottom: $spacing-lg;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-}
-
-.state-glyph {
-  color: $color-brand-primary-dark;
-  font-family: remixicon;
-  font-size: $typography-font-size-3xl;
-  line-height: 1;
-}
-
-.state-title {
-  color: $color-text-primary;
-  font-size: $typography-font-size-lg;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.45;
-}
-
-.state-desc {
-  max-width: 520rpx;
-  margin-top: $spacing-sm;
-  color: $color-text-muted;
-  font-size: $typography-font-size-base;
-  line-height: 1.6;
-  overflow-wrap: break-word;
-}
-
-.state-button {
-  min-width: 208rpx;
-  min-height: 88rpx;
-  margin-top: $spacing-xl;
-  padding: 0 $spacing-xl;
-  border-radius: $border-radius-full;
-  background: $gradient-brand;
-  color: $color-text-primary;
-  font-size: $typography-font-size-base;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 88rpx;
-}
-
-.state-button.is-busy {
-  opacity: 0.65;
 }
 
 .skeleton-list {
@@ -716,16 +657,13 @@ onReachBottom(loadMore)
   flex-direction: column;
   gap: $spacing-md;
   padding: $spacing-xl;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
 }
 
 .sk {
   display: block;
   height: 24rpx;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
+  background: $color-identity-dna-skeleton;
   animation: sk-breathe 1.3s $animation-easing-default infinite alternate;
 }
 

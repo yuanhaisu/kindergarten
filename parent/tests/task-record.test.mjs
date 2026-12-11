@@ -148,6 +148,20 @@ test("详情写模式区分普通提交、补交、修改与同周期重交", ()
   assert.equal(submissionMode({ ...baseTask, status: 0 }, TODAY), null)
 })
 
+test("管理端结束是补交与改撤的最终边界", () => {
+  const endedByAdmin = {
+    ...baseTask,
+    status: 0,
+    end_date: "2026-12-03",
+    allow_late_submission: true,
+    submitted_current_period: true,
+    current_checkin: { date: "2026-12-04", withdrawn: false, version: 1 }
+  }
+  assert.equal(submissionMode(endedByAdmin, TODAY), null)
+  assert.equal(canResubmitCheckin({ ...endedByAdmin, current_checkin: { date: TODAY, withdrawn: true, version: 2 } }, TODAY), false)
+  assert.deepEqual(taskStatus(endedByAdmin, TODAY), { label: "已结束·未回应", tone: "ended" })
+})
+
 test("提交时间始终使用首次提交时间而非最近修改时间", () => {
   const checkin = {
     date: "2026-12-01",
@@ -562,7 +576,8 @@ test("任务页面接线使用首次提交时间、服务端业务日期与请�
   assert.match(detail, /isTaskImageMedia\(currentCheckin\)/)
   assert.match(detail, /isTaskImageMedia\(row\)/)
   assert.match(detail, /class="detail-child">\{\{ childLabel \}\}/)
-  assert.match(detail, /stickerGlyph\(historyResponse\(row\).sticker_key\)/)
+  assert.match(detail, /icon-comment\.svg/)
+  assert.doesNotMatch(detail, /stickerGlyph/)
   assert.match(detail, /responseTeacherName\(response\)/)
   assert.match(detail, /async function switchToMessageChild[\s\S]*?invalidateChildRequests\(\)[\s\S]*?await switchStudent/)
   for (const kind of ["history", "upload", "media-picker", "withdraw"]) {
@@ -576,10 +591,11 @@ test("任务页面接线使用首次提交时间、服务端业务日期与请�
 test("A 页面不暴露禁用能力、旧入口或未实现阅读承诺", () => {
   for (const file of ["src/pages/tasks/index.vue", "src/pages/tasks/detail.vue"]) {
     const source = readFileSync(join(ROOT, file), "utf8")
-    assert.doesNotMatch(source, /班级墙|星星|积分|公开|草稿|语音|任务墙|老师已阅|一键完成|打卡/)
-    assert.doesNotMatch(source, /fetchPublicWall|requestPublicCheckin|cancelPublicCheckin|reactResponse|starJar|playVoice/)
+    assert.doesNotMatch(source, /班级墙|星星|积分|草稿|语音|任务墙|老师已阅|一键完成|打卡|participants|邀请|提醒|选中批量/)
+    assert.doesNotMatch(source, /申请公开|公开墙|公开请求|fetchPublicWall|requestPublicCheckin|cancelPublicCheckin|reactResponse|starJar|playVoice/)
   }
   const detail = readFileSync(join(ROOT, "src/pages/tasks/detail.vue"), "utf8")
   assert.match(detail, /maxlength="200"/)
   assert.match(detail, /老师会看到/)
+  assert.match(detail, /仅本班老师可见，不会公开/)
 })

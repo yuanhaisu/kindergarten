@@ -12,14 +12,14 @@
   },
   "support": {
     "version": 2,
-    "sha256": "57fc871cdd747cfa94bfece035417d08e8d014d907e97325e61a5b3846c9ec93",
+    "sha256": "b246b84d5b1419fb34726f2940cdfb15dd5e713d5cbae7510f915ae6676bbba9",
     "files": 73
   },
   "shared": {
     "sha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba"
   },
   "token": {
-    "sha256": "628c0f859c2c81b8ecc64392e3f47f6290380a792515025a87004230313f7b37"
+    "sha256": "0ea17e591a89476b738fdb5c371f126a2b307334e27313e4aa1cb03575b0005d"
   },
   "pages": {
     "01-home": {
@@ -382,10 +382,13 @@
       "wave": null,
       "status": "pending",
       "designSha": "b17adccc5bf381f5c6c764c0575deadb329b44ac6c3435b963c97d10c10ab0be",
-      "codeSha256": null,
-      "depsSha": null,
+      "codeSha256": "0db8615934cef3cfd0108a56d2f9fc8a6432126b8a4b229b616adee00d5030d2",
+      "depsSha": "7d91d2046fb4fcf77cbfe6a8ded5fbdbfa7261985af363d1cc12f86f700eb4b5",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#312 家长任务 DNA 实现；#325 真实 DevTools/读屏/视觉验收未完成，保持 pending",
+      "supportSha256": "b246b84d5b1419fb34726f2940cdfb15dd5e713d5cbae7510f915ae6676bbba9",
+      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
+      "tokenSha256": "0ea17e591a89476b738fdb5c371f126a2b307334e27313e4aa1cb03575b0005d"
     },
     "22-tasks-detail": {
       "slug": "22-tasks-detail",
@@ -397,10 +400,13 @@
       "wave": null,
       "status": "pending",
       "designSha": "098962c8ed6b34f66dc75c43ec88109489140253e0eb0b03ecccd09de5f746f0",
-      "codeSha256": null,
-      "depsSha": null,
+      "codeSha256": "211d2ac01cd35e5991b284f8e6606b73c97e1fb1569bec3a042109786ca30816",
+      "depsSha": "a6715aaa7170cca3fcc2b3b4a4d5a61e491ba2bac108bc206f9399a8e894b2cd",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#312 家长任务 DNA 实现；#325 真实 DevTools/读屏/视觉验收未完成，保持 pending",
+      "supportSha256": "b246b84d5b1419fb34726f2940cdfb15dd5e713d5cbae7510f915ae6676bbba9",
+      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
+      "tokenSha256": "0ea17e591a89476b738fdb5c371f126a2b307334e27313e4aa1cb03575b0005d"
     },
     "23-tasks-wall": {
       "slug": "23-tasks-wall",
@@ -703,8 +709,13 @@
       "status": "pending",
       "designSha": "b17adccc5bf381f5c6c764c0575deadb329b44ac6c3435b963c97d10c10ab0be",
       "reviewedAt": null,
-      "reason": "",
-      "source": "parent/src/pages/tasks/index.vue"
+      "reason": "#312 家长任务 DNA 实现；#325 真实 DevTools/读屏/视觉验收未完成，保持 pending",
+      "source": "parent/src/pages/tasks/index.vue",
+      "codeSha256": "0db8615934cef3cfd0108a56d2f9fc8a6432126b8a4b229b616adee00d5030d2",
+      "depsSha": "7d91d2046fb4fcf77cbfe6a8ded5fbdbfa7261985af363d1cc12f86f700eb4b5",
+      "supportSha256": "b246b84d5b1419fb34726f2940cdfb15dd5e713d5cbae7510f915ae6676bbba9",
+      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
+      "tokenSha256": "0ea17e591a89476b738fdb5c371f126a2b307334e27313e4aa1cb03575b0005d"
     },
     "30-messages:detail": {
       "key": "30-messages:detail",
