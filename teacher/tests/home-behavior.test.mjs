@@ -1,7 +1,10 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { computed, ref } from "vue"
+import { fileURLToPath } from "node:url"
+import * as vue from "vue"
+import { compileScript, compileTemplate, parse } from "@vue/compiler-sfc"
+import { renderToString } from "@vue/server-renderer"
 
 import { loadSfcSetup } from "./helpers/sfc-setup.mjs"
 import {
@@ -18,7 +21,37 @@ import { canWriteModuleAccess, hasModuleAccess, nextModuleBoundaryDelay } from "
 import { expiryHintText } from "../src/utils/expiry-hint.mjs"
 import * as time from "../src/utils/time.js"
 
+const { computed, ref } = vue
 const NOW = Date.parse("2026-12-10T12:00:00Z")
+const HOME_FILE = new URL("../src/pages/index/index.vue", import.meta.url)
+const homeFilename = fileURLToPath(HOME_FILE)
+const { descriptor: homeDescriptor } = parse(readFileSync(HOME_FILE, "utf8"), { filename: homeFilename })
+const compiledHomeScript = compileScript(homeDescriptor, { id: "teacher-home-behavior-test" })
+const compiledHomeTemplate = compileTemplate({
+  source: homeDescriptor.template.content,
+  filename: homeFilename,
+  id: "teacher-home-behavior-test",
+  compilerOptions: { bindingMetadata: compiledHomeScript.bindings }
+}).code
+const homeTemplateBindings = Object.fromEntries(
+  Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
+)
+const homeTemplateImport = compiledHomeTemplate.match(/^import\s*\{([^}]*)\}\s*from\s*["']vue["']/m)
+for (const specifier of homeTemplateImport?.[1].split(",") || []) {
+  const [imported, local] = specifier.trim().split(/\s+as\s+/)
+  if (imported) homeTemplateBindings[local || imported] = vue[imported]
+}
+const homeTemplateSource = compiledHomeTemplate
+  .replace(/^import\s+[\s\S]*?\s+from\s+["']vue["'];?\s*$/gm, "")
+  .replace("export function render", "return function render")
+const homeRender = new Function(...Object.keys(homeTemplateBindings), homeTemplateSource)(...Object.values(homeTemplateBindings))
+
+function renderHome(api) {
+  const app = vue.createSSRApp({ setup() { return api }, render: homeRender })
+  app.config.warnHandler = () => {}
+  return renderToString(app)
+}
+
 const overviewData = {
   date: "2026-12-10",
   teacher_name: "林老师",
@@ -171,8 +204,12 @@ function createHomeHarness({
       homeTodoSub,
       mergeHomeTodos
     },
-    "@/components/BottomNav.vue": { default: {} },
-    "@/components/PageShell.vue": { default: {} }
+    "@/components/BottomNav.vue": {
+      default: { render() { return vue.h("nav") } }
+    },
+    "@/components/PageShell.vue": {
+      default: { render() { return vue.h("main", this.$slots.default?.()) } }
+    }
   }
 
   const uni = {
@@ -193,7 +230,7 @@ function createHomeHarness({
     console: consoleMock
   })
   const state = loaded.setup()
-  return { state, hooks, calls, toasts, warnings, navigations, data }
+  return { state, hooks, calls, toasts, warnings, navigations, data, render: () => renderHome(state) }
 }
 
 const leaveTodo = (id, title = `请假 ${id}`) => ({
@@ -257,8 +294,7 @@ test("TC-NEW-ENT-0029 工作台跨 expiry/grace 边界即时降级，强制刷�
     growthGraceUntil: data.module_states.growth.grace_until,
     now: clock.now,
     watchModuleBoundary: clock.watch,
-    todos: [leaveTodo(1), growthTodo],
-    growthLogs: [{ id: 11, date: "2026-12-10", target_type: 1, content: "今天的作品" }]
+    todos: [leaveTodo(1), growthTodo]
   })
   harness.hooks.onLoad({})
   await harness.hooks.onShow()
@@ -267,6 +303,11 @@ test("TC-NEW-ENT-0029 工作台跨 expiry/grace 边界即时降级，强制刷�
   assert.deepEqual(harness.state.visibleTodos.value.map(todo => todo.id), [1, "growth-pending"])
   assert.equal(harness.state.pendingCount.value, 2)
   assert.match(harness.state.expiryHint.value, /将于 2026-12-10 到期/)
+  const writableHtml = await harness.render()
+  assert.match(writableHtml, /<button[^>]*class="fab"[^>]*aria-label="写成长记录"/)
+  assert.match(writableHtml, /<button[^>]*class="state-btn"[^>]*>写第一条记录<\/button>/)
+  assert.doesNotMatch(writableHtml, /<button[^>]*class="fab"[^>]*disabled/)
+  assert.doesNotMatch(writableHtml, /<button[^>]*class="state-btn"[^>]*disabled/)
 
   clock.advanceTo(expiresAt)
   assert.equal(harness.state.growthWritable.value, true)
@@ -279,7 +320,10 @@ test("TC-NEW-ENT-0029 工作台跨 expiry/grace 边界即时降级，强制刷�
   assert.deepEqual(harness.state.visibleTodos.value.map(todo => todo.id), [1])
   assert.equal(harness.state.pendingCount.value, 1)
   assert.equal(harness.state.showGrowthLink.value, true)
-  assert.equal(harness.state.feedCards.value.length, 1)
+  assert.equal(harness.state.feedCards.value.length, 0)
+  const readOnlyHtml = await harness.render()
+  assert.match(readOnlyHtml, /<button(?=[^>]*class="fab")(?=[^>]*\bdisabled\b)[^>]*aria-label="写成长记录"/)
+  assert.match(readOnlyHtml, /<button(?=[^>]*class="state-btn")(?=[^>]*\bdisabled\b)[^>]*>写第一条记录<\/button>/)
 
   await harness.state.goRecord()
   assert.equal(harness.calls.entitlements.at(-1), true)
@@ -299,6 +343,55 @@ test("TC-NEW-ENT-0029 工作台跨 expiry/grace 边界即时降级，强制刷�
   assert.deepEqual(harness.state.visibleTodos.value.map(todo => todo.id), [1, "growth-pending"])
   assert.equal(harness.state.pendingCount.value, 2)
   assert.deepEqual(harness.navigations, ["/pages/growth/create?from=02"])
+
+  harness.hooks.onUnload()
+  assert.equal(clock.pendingTimers(), 0)
+})
+
+test("TC-NEW-ENT-0029 工作台按 growth/album 最近边界即时刷新全局到期横幅", async () => {
+  const albumExpiresAt = NOW + 60_000
+  const albumGraceUntil = NOW + 120_000
+  const growthExpiresAt = NOW + 180_000
+  const data = {
+    modules: ["base", "growth", "album"],
+    expires_at: new Date(albumExpiresAt).toISOString(),
+    module_states: {
+      base: { state: "active", expires_at: null, grace_until: null },
+      growth: {
+        state: "active",
+        expires_at: new Date(growthExpiresAt).toISOString(),
+        grace_until: new Date(growthExpiresAt + 15 * 24 * 60 * 60 * 1000).toISOString()
+      },
+      album: {
+        state: "active",
+        expires_at: new Date(albumExpiresAt).toISOString(),
+        grace_until: new Date(albumGraceUntil).toISOString()
+      }
+    }
+  }
+  const clock = createBoundaryClock(data, NOW)
+  const harness = createHomeHarness({
+    data,
+    now: clock.now,
+    watchModuleBoundary: clock.watch
+  })
+  harness.hooks.onLoad({})
+  await harness.hooks.onShow()
+
+  assert.match(harness.state.expiryHint.value, /将于 2026-12-10 到期/)
+  assert.equal(harness.state.growthWritable.value, true)
+
+  clock.advanceTo(albumExpiresAt)
+  assert.match(harness.state.expiryHint.value, /已到期/, "album 先到期时横幅必须在边界立即更新")
+  assert.equal(harness.state.growthWritable.value, true, "album 到期不得提前锁死 growth 写入")
+
+  clock.advanceTo(albumGraceUntil)
+  assert.match(harness.state.expiryHint.value, /已到期/)
+  assert.equal(harness.state.growthWritable.value, true)
+
+  clock.advanceTo(growthExpiresAt)
+  assert.match(harness.state.expiryHint.value, /已到期/)
+  assert.equal(harness.state.growthWritable.value, true, "growth 到期后仍处于宽限期")
 
   harness.hooks.onUnload()
   assert.equal(clock.pendingTimers(), 0)

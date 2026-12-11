@@ -79,12 +79,17 @@ export function canWriteModuleAccess(data, code, now = Date.now()) {
   return !moduleAccess(data, code, now).read_only
 }
 
-export function nextModuleBoundaryDelay(data, code, now = Date.now()) {
-  const access = moduleAccess(data, code, now)
-  if (access.state !== "active" && access.state !== "grace") return null
-  const boundaries = [access.expires_at, access.grace_until]
-    .map(timestamp)
-    .filter(value => value !== null && value > now)
-  if (!boundaries.length) return null
-  return Math.min(...boundaries) - now
+export function nextModuleBoundaryDelay(data, moduleCodes, now = Date.now()) {
+  const codes = Array.isArray(moduleCodes) ? moduleCodes : [moduleCodes]
+  const delays = codes.map(moduleCode => {
+    const access = moduleAccess(data, moduleCode, now)
+    if (access.state !== "active" && access.state !== "grace") return null
+    const boundaries = [access.expires_at, access.grace_until]
+      .map(timestamp)
+      .filter(value => value !== null && value > now)
+    if (!boundaries.length) return null
+    return Math.min(...boundaries) - now
+  }).filter(value => value !== null)
+  if (!delays.length) return null
+  return Math.min(...delays)
 }

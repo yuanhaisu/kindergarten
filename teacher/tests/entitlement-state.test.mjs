@@ -81,6 +81,21 @@ test("TC-NEW-ENT-0029 可见页面按最近 expiry/grace 边界调度刷新", ()
   assert.equal(nextModuleBoundaryDelay(data, "album", NOW), null)
 })
 
+test("TC-NEW-ENT-0029 多模块组合按最近 expiry/grace 边界调度", () => {
+  const data = entitlementData()
+  data.module_states.album = {
+    state: "active",
+    expires_at: new Date(NOW + 30_000).toISOString(),
+    grace_until: new Date(NOW + 90_000).toISOString(),
+    read_only: false
+  }
+
+  assert.equal(nextModuleBoundaryDelay(data, ["growth", "album"], NOW), 30_000)
+  assert.equal(nextModuleBoundaryDelay(data, ["album", "growth"], NOW + 30_000), 60_000)
+  assert.equal(nextModuleBoundaryDelay(data, ["growth", "album"], NOW + 90_000), Date.parse(GRACE_UNTIL) - NOW - 90_000)
+  assert.equal(nextModuleBoundaryDelay(data, [], NOW), null)
+})
+
 function loadEntitlementLoader(initialCache = null) {
   const source = readFileSync(new URL("../src/utils/entitlements.js", import.meta.url), "utf8")
   const cacheStart = source.indexOf("const CACHE_TTL_MS")

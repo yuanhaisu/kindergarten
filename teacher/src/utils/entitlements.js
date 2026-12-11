@@ -79,13 +79,13 @@ export function canWriteModule(code, now = Date.now()) {
   return canWriteModuleAccess(readCache(), code, now)
 }
 
-// 页面常驻时按最近状态边界唤醒，避免 canWrite/readOnly 一直缓存到下一次请求。
-export function watchModuleBoundary(code, onChange) {
+// 页面常驻时按一个或多个模块的最近状态边界唤醒，避免 canWrite/readOnly 一直缓存到下一次请求。
+export function watchModuleBoundary(moduleCodes, onChange) {
   let timer = null
   let stopped = false
   const schedule = () => {
     if (stopped || timer !== null) return
-    const delay = nextModuleBoundaryDelay(readCache(), code)
+    const delay = nextModuleBoundaryDelay(readCache(), moduleCodes)
     if (delay === null) return
     timer = setTimeout(() => {
       timer = null

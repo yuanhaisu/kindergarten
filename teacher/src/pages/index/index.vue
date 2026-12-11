@@ -34,7 +34,7 @@ const rosterError = ref("")
 const roster = ref([])
 
 const entVersion = ref(0)
-const boundaryWatch = watchModuleBoundary("growth", () => {
+const boundaryWatch = watchModuleBoundary(["growth", "album"], () => {
   entVersion.value += 1
 })
 const teacherName = computed(() => String(overview.value.teacher_name || "").trim() || "老师")
@@ -484,7 +484,7 @@ onShareAppMessage(res => {
           <view class="state-icon"><text class="icon">&#xee4b;</text></view>
           <text class="state-title">{{ feedFilter === "week" ? "本周还没有作品" : "今天还没有作品" }}</text>
           <text class="state-copy">记录孩子的瞬间，家长就能在这里看到。</text>
-          <button class="state-btn" @click="goRecord">写第一条记录</button>
+          <button class="state-btn" :disabled="!growthWritable" @click="goRecord">写第一条记录</button>
         </view>
 
         <view v-else class="feed-list">
@@ -522,7 +522,7 @@ onShareAppMessage(res => {
       </section>
     </view>
 
-    <button v-if="!activeSheet" class="fab" aria-label="写成长记录" @click="goRecord">
+    <button v-if="!activeSheet" class="fab" aria-label="写成长记录" :disabled="!growthWritable" @click="goRecord">
       <text class="icon">&#xeb31;</text>
     </button>
 
@@ -1186,6 +1186,11 @@ onShareAppMessage(res => {
   box-shadow: $shadow-float;
   color: $color-identity-dna-bone;
   font-size: $typography-font-size-2xl;
+}
+
+.state-btn:disabled,
+.fab:disabled {
+  opacity: 0.55;
 }
 
 .sheet-layer {
