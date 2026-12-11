@@ -230,7 +230,7 @@ function createHarness(t, page, overrides = {}) {
     source: page.source,
     ...uniState,
     load: async (query = {}) => { handlers.load?.(query); await flush() },
-    show: async () => { handlers.show?.(); await flush() },
+    show: async () => { await handlers.show?.(); await flush() },
     pull: async () => { handlers.pull?.(); await flush() }
   }
 }
@@ -252,6 +252,12 @@ test("08/10 复用 DNA B 组件与 token，不使用 legacy PageShell、暖阴�
     assert.doesNotMatch(page.source, /rgba?\(|#[0-9a-f]{3,8}\b/i)
     assert.doesNotMatch(page.source, /box-shadow\s*:|\$gradient-brand/)
   }
+})
+
+test("请假状态标题与列表统一使用已取消", () => {
+  assert.equal(leaveStatusTitle(LEAVE_STATUS.CANCELLED, "已取消"), "已取消")
+  assert.equal(leaveStatusTitle(LEAVE_STATUS.CANCELLED, "已撤销"), "已取消")
+  assert.equal(leaveStatusTitle(LEAVE_STATUS.APPROVED, "已同意"), "已同意")
 })
 
 test("08 默认态展示全量统计、状态筛选、真实日期与请假卡，并覆盖筛选/新建/详情/返回点击", async (t) => {
@@ -324,6 +330,40 @@ test("08 错误态显示 DNA 错误块，重试成功后恢复列表", async (t)
   html = await h.render()
   assert.match(html, /孩子发烧，需要在家观察/)
   assert.equal(attempts, 2)
+})
+
+test("10 缺失或非法 id 显示返回列表动作，不发起无效重试", async (t) => {
+  const cases = [
+    ["缺失", {}],
+    ["零值", { id: "0" }],
+    ["非数字", { id: "abc" }],
+    ["负数", { id: "-1" }],
+    ["小数", { id: "1.5" }],
+    ["超出安全整数", { id: "9007199254740992" }]
+  ]
+  for (const [name, query] of cases) {
+    await t.test(name, async (t) => {
+      let fetches = 0
+      const h = createHarness(t, leaveDetailPage, {
+        fetchers: {
+          fetchLeaveDetail: async () => {
+            fetches += 1
+            return { data: makeDetail() }
+          }
+        }
+      })
+      await h.load(query)
+      const html = await h.render()
+      assert.match(html, /dna-state is-error/)
+      assert.match(html, /返回列表/)
+      assert.doesNotMatch(html, />重试</)
+      assert.equal(fetches, 0)
+
+      h.api.handleErrorAction()
+      assert.deepEqual(h.navigations.at(-1), ["redirectTo", { url: "/pages/leave/index" }])
+      assert.equal(fetches, 0)
+    })
+  }
 })
 
 test("10 默认态使用真实 attachments 渲染缩略图，点开可预览并保存", async (t) => {
@@ -424,6 +464,59 @@ test("10 取消态文案与重提引导一致，日期与状态来自详情接�
   assert.equal(target.pathname, "/pages/leave/create")
   assert.equal(target.searchParams.get("start"), "2026-11-13")
   assert.equal(target.searchParams.get("end"), "2026-11-15")
+})
+
+test("10 详情取消后返回列表，onShow 从同一接口源刷新状态与日期", async (t) => {
+  const serverLeave = makeDetail({
+    start_date: "2026-11-13",
+    end_date: "2026-11-15",
+    days: 3
+  })
+  const fetchers = {
+    fetchLeaves: async () => ({
+      data: {
+        list: [{ ...serverLeave }],
+        stats: { all: 1, pending: serverLeave.status === LEAVE_STATUS.PENDING ? 1 : 0, approved: 0 },
+        total: 1
+      }
+    }),
+    fetchLeaveDetail: async (id) => {
+      assert.equal(id, 101)
+      return { data: { ...serverLeave } }
+    },
+    cancelLeave: async (id) => {
+      assert.equal(id, 101)
+      serverLeave.status = LEAVE_STATUS.CANCELLED
+      serverLeave.status_label = "已取消"
+      return { data: { ...serverLeave } }
+    }
+  }
+  const indexHarness = createHarness(t, leaveIndexPage, { fetchers })
+  const detailHarness = createHarness(t, leaveDetailPage, { fetchers })
+
+  await indexHarness.load()
+  assert.match(await indexHarness.render(), /待审批/)
+  await detailHarness.load({ id: "101" })
+  detailHarness.api.handleCancel()
+  await detailHarness.modals.at(-1).success({ confirm: true })
+  await flush()
+  assert.match(await detailHarness.render(), /已取消/)
+  assert.match(await detailHarness.render(), /11月13日 周五/)
+  assert.match(await detailHarness.render(), /11月15日 周日/)
+
+  detailHarness.api.goBack()
+  assert.deepEqual(detailHarness.navigations.at(-1), ["redirectTo", { url: "/pages/leave/index" }])
+  await indexHarness.show()
+  const listHtml = await indexHarness.render()
+  assert.match(listHtml, /已取消/)
+  assert.match(listHtml, /11月13日 ~ 11月15日 · 3 天/)
+  const listItem = indexHarness.api.leaves.value[0]
+  const detailItem = detailHarness.api.detail.value
+  assert.equal(listItem.status, detailItem.status)
+  assert.equal(listItem.status_label, detailItem.status_label)
+  assert.equal(listItem.start_date, detailItem.start_date)
+  assert.equal(listItem.end_date, detailItem.end_date)
+  assert.equal(listItem.days, detailItem.days)
 })
 
 test("10 待审批撤销成功后本地状态、列表同源标签与重提入口同步更新", async (t) => {

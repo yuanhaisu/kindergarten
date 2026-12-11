@@ -3,26 +3,23 @@ package service
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
-	gormlogger "gorm.io/gorm/logger"
 
 	"kindergarten-server/internal/config"
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
+	"kindergarten-server/internal/testutil/testdb"
 )
 
 // 这些测试打真实 MySQL，覆盖 notice-multitarget spec 的 6 条 Requirement 主路径：
 // 多班发布、非任教班/空目标拒绝、年级快照+混用去重、多孩合并、可见范围、两端已读率一致。
 // 对应 spec: openspec/changes/notice-multitarget/specs/notice-targeting/spec.md
-// ID 落在 9902xx 区间，t.Cleanup 硬删。
+// ID 落在 9902xx 区间，t.Cleanup 硬删。数据库由 testdb 派生并迁移，禁止直连配置库。
 
 const (
 	testNMTKG      uint64 = 990201
@@ -32,35 +29,9 @@ const (
 	testNMTParent2 uint64 = 990211 // 无关班家长
 )
 
-var nmtDB *gorm.DB
-
 func openNMTTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	if nmtDB != nil {
-		return nmtDB
-	}
-	cfgPath := filepath.Join("..", "..", "configs", "app.ini")
-	if _, err := os.Stat(cfgPath); err != nil {
-		t.Skipf("跳过：找不到 %s（本地无 DB 配置）", cfgPath)
-	}
-	cfg, err := config.Load(cfgPath)
-	if err != nil {
-		t.Fatalf("load config: %v", err)
-	}
-	if cfg.MySQL.DSN == "" {
-		t.Skip("跳过：MySQL DSN 为空")
-	}
-	db, err := gorm.Open(mysql.Open(cfg.MySQL.DSN), &gorm.Config{
-		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-	})
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	if err := db.AutoMigrate(&domain.NoticeTarget{}); err != nil {
-		t.Fatalf("auto migrate notice_targets: %v", err)
-	}
-	nmtDB = db
-	return db
+	return testdb.Open(t)
 }
 
 // nmtFixture：老师（任教小一/小二，不教无关班）、管理端、双孩家长（两孩分属两班）、无关班家长。
@@ -81,20 +52,22 @@ type nmtFixture struct {
 func newNMTCleanup(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	ctx := context.Background()
-	del := func(sql string, args ...any) {
-		if err := db.WithContext(ctx).Exec(sql, args...).Error; err != nil {
-			t.Logf("cleanup: %v", err)
-		}
+	del := func(model any, query string, args ...any) {
+		t.Helper()
+		require.NoError(t, db.WithContext(ctx).Unscoped().Where(query, args...).Delete(model).Error,
+			"cleanup %T", model)
 	}
-	del("DELETE FROM notice_read_logs WHERE user_id >= 990200 AND user_id < 990300")
-	del("DELETE FROM notice_targets WHERE kindergarten_id = ?", testNMTKG)
-	del("DELETE FROM notices WHERE kindergarten_id = ?", testNMTKG)
-	// 先删 class_teachers（含 990203 非目标老师），否则外键挡住删班级
-	del("DELETE FROM class_teachers WHERE user_id >= 990200 AND user_id < 990300")
-	del("DELETE FROM student_parents WHERE user_id >= 990200 AND user_id < 990300")
-	del("DELETE FROM students WHERE kindergarten_id = ?", testNMTKG)
-	del("DELETE FROM classes WHERE id >= 990202 AND id < 990210")
-	del("DELETE FROM content_audits WHERE kindergarten_id = ?", testNMTKG)
+	// 子表先删；Unscoped 确保软删行也真正移除，避免唯一索引被下一轮夹具占用。
+	del(&domain.NoticeReadLog{}, "user_id >= ? AND user_id < ?", 990200, 990300)
+	del(&domain.NoticeTarget{}, "kindergarten_id = ?", testNMTKG)
+	del(&domain.Notice{}, "kindergarten_id = ?", testNMTKG)
+	del(&domain.ClassTeacher{}, "user_id >= ? AND user_id < ?", 990200, 990300)
+	del(&domain.StudentParent{}, "user_id >= ? AND user_id < ?", 990200, 990300)
+	del(&domain.Student{}, "kindergarten_id = ?", testNMTKG)
+	del(&domain.Class{}, "kindergarten_id = ?", testNMTKG)
+	del(&domain.ContentAudit{}, "kindergarten_id = ?", testNMTKG)
+	del(&domain.User{}, "id >= ? AND id < ?", 990200, 990300)
+	del(&domain.Kindergarten{}, "id = ?", testNMTKG)
 }
 
 func newNMTFixture(t *testing.T) *nmtFixture {

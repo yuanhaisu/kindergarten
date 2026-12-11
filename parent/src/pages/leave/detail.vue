@@ -45,6 +45,15 @@ const savingAttachment = ref(false)
 let loadSeq = 0
 
 const status = computed(() => Number(detail.value.status))
+const canRetryDetail = computed(() => Number.isSafeInteger(leaveId.value) && leaveId.value > 0)
+const errorActionText = computed(() =>
+  canRetryDetail.value ? (retrying.value ? "重试中…" : "重试") : "返回列表"
+)
+const errorDescription = computed(() =>
+  canRetryDetail.value
+    ? "请检查网络后重试，或返回重新进入"
+    : "请假信息不完整，请返回列表重新进入"
+)
 const statusTone = computed(() => leaveStatusTone(status.value))
 const statusTitle = computed(() =>
   status.value === LEAVE_STATUS.CANCELLED
@@ -138,11 +147,16 @@ async function loadData(id, options = {}) {
 }
 
 async function handleRetry() {
-  if (retrying.value || loading.value || !leaveId.value) return
+  if (retrying.value || loading.value || !canRetryDetail.value) return
   retrying.value = true
   await loadData(leaveId.value, { keepView: true })
   retrying.value = false
   if (!loadError.value) uni.showToast({ title: "请假详情已重新加载", icon: "none" })
+}
+
+function handleErrorAction() {
+  if (canRetryDetail.value) handleRetry()
+  else goBack()
 }
 
 function handleCancel() {
@@ -325,8 +339,10 @@ async function saveCurrentAttachment() {
 }
 
 onLoad(options => {
-  const id = Number(options?.id || 0)
-  if (!id) {
+  leaveId.value = 0
+  const rawID = String(options?.id ?? "").trim()
+  const id = Number(rawID)
+  if (!/^\d+$/.test(rawID) || !Number.isSafeInteger(id) || id <= 0) {
     loading.value = false
     loadError.value = "请假详情加载失败，请检查网络后重试。"
     return
@@ -362,9 +378,9 @@ onLoad(options => {
       v-else-if="loadError"
       state="error"
       title="请假详情加载失败"
-      description="请检查网络后重试，或返回重新进入"
-      :action-text="retrying ? '重试中…' : '重试'"
-      @action="handleRetry"
+      :description="errorDescription"
+      :action-text="errorActionText"
+      @action="handleErrorAction"
     />
 
     <view v-else class="detail-body">
