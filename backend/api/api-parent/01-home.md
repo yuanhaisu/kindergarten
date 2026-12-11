@@ -170,7 +170,6 @@
         "title": "周末作业通知",
         "content_preview": "各位家长您好，本周作业如下...",
         "need_confirm": true,
-        "confirm_deadline": "2026-03-20T18:00:00Z",
         "is_read": false,
         "is_confirmed": false,
         "creator": { "id": 1, "nickname": "李老师", "avatar": "..." }
@@ -184,7 +183,7 @@
 }
 ```
 
-> `confirm_deadline` 仅 `need_confirm=true` 时有值；截止后确认返回 409，详见 `02-notice.md`。
+> 通知确认不设截止；`need_confirm` 默认 `false`，详见 `02-notice.md`。
 
 ---
 

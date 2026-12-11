@@ -317,6 +317,41 @@ func (h *Handler) TeacherCreateNotice(c *gin.Context) {
 	response.Created(c, data)
 }
 
+func (h *Handler) TeacherPreviewNotice(c *gin.Context) {
+	tc, ok := h.teacherPortalContext(c)
+	if !ok {
+		return
+	}
+	var req service.TeacherNoticeInput
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.ErrValidation(c, err.Error())
+		return
+	}
+	data, err := h.teacherPortalSvc.PreviewNotice(c.Request.Context(), tc, req)
+	if err != nil {
+		teacherNoticeErr(c, err, "预览通知失败")
+		return
+	}
+	response.OK(c, data)
+}
+
+func (h *Handler) TeacherRemindNotice(c *gin.Context) {
+	tc, ok := h.teacherPortalContext(c)
+	if !ok {
+		return
+	}
+	id, ok := teacherPortalID(c)
+	if !ok {
+		return
+	}
+	data, err := h.teacherPortalSvc.RemindNotice(c.Request.Context(), tc, id)
+	if err != nil {
+		teacherNoticeErr(c, err, "提醒未读家长失败")
+		return
+	}
+	response.OK(c, data)
+}
+
 func (h *Handler) TeacherGetNotice(c *gin.Context) {
 	tc, ok := h.teacherPortalContext(c)
 	if !ok {
@@ -398,7 +433,7 @@ func (h *Handler) TeacherNoticeReadStatus(c *gin.Context) {
 		return
 	}
 	page, pageSize := teacherPortalPage(c)
-	data, err := h.teacherPortalSvc.NoticeReadStatus(c.Request.Context(), tc, id, c.Query("status"), page, pageSize)
+	data, err := h.teacherPortalSvc.NoticeReadStatus(c.Request.Context(), tc, id, c.Query("status"), page, pageSize, c.Query("q"))
 	if err != nil {
 		teacherNoticeErr(c, err, "获取通知已读状态失败")
 		return

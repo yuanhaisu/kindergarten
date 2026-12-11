@@ -35,6 +35,8 @@ type TeacherPortalService struct {
 	taskClock func() time.Time
 	// pickupClock 用于接送业务日与锁内时间重验，便于确定性覆盖跨午夜。
 	pickupClock func() time.Time
+	// noticeClock 用于通知提醒的滚动 24 小时窗口，测试可注入固定时间。
+	noticeClock func() time.Time
 }
 
 func NewTeacherPortalService(
@@ -49,7 +51,7 @@ func NewTeacherPortalService(
 	// 读记录是只服务本服务的叶子表，从 db 就地构造：不为此扩展 Wire 的构造签名
 	// （provider.go 只负责把表登记进 AutoMigrate）。
 	return &TeacherPortalService{db: db, calendar: calendar, pickup: pickup, msg: msg, notices: notices, queue: queue, faceCfg: faceCfg,
-		reads: repository.NewTeacherMessageReadRepo(db), taskClock: time.Now, pickupClock: time.Now}
+		reads: repository.NewTeacherMessageReadRepo(db), taskClock: time.Now, pickupClock: time.Now, noticeClock: time.Now}
 }
 
 // enqueueRecognition 为一批照片建识别任务（发布路径零等待：仅插入任务行）。
@@ -278,8 +280,13 @@ func (s *TeacherPortalService) HomeOverview(ctx context.Context, tc *TeacherPort
 	if err := db.Model(&domain.LeaveRequest{}).Where("kindergarten_id = ? AND class_id = ? AND status = ?", tc.KindergartenID, tc.ClassID, domain.LeaveStatusPending).Count(&pendingApprovals).Error; err != nil {
 		return nil, err
 	}
-	if err := db.Model(&domain.Notice{}).Where("kindergarten_id = ? AND class_id = ? AND status = ? AND need_confirm = ?", tc.KindergartenID, tc.ClassID, domain.NoticeStatusPublished, true).Count(&unreadNotices).Error; err != nil {
+	unreadNotices, err := s.notices.CountUnreadNoticesForClasses(ctx, tc.KindergartenID, []uint64{tc.ClassID})
+	if err != nil {
 		return nil, err
+	}
+	noticeTodoCount := int64(0)
+	if unreadNotices > 0 {
+		noticeTodoCount = 1
 	}
 	rate := "--"
 	if totalStudents > 0 {
@@ -292,8 +299,14 @@ func (s *TeacherPortalService) HomeOverview(ctx context.Context, tc *TeacherPort
 		"class_info":        map[string]any{"id": tc.ClassID, "name": tc.ClassName, "title": tc.Title, "title_label": tc.TitleLabel},
 		"attendance":        map[string]any{"present": present, "leave": leaveCount},
 		"pending_approvals": pendingApprovals, "unread_notices": unreadNotices,
-		"todo_count": pendingApprovals + unreadNotices,
+		"todo_count": pendingApprovals + noticeTodoCount,
 	}, nil
+}
+
+// homeNoticeReminderTodo 是工作台待办列表的通知口径：
+// 目标班命中 + 已发布 + 目标范围内仍有未读家长。SQL 全量筛选最新一条，不设 50 条上限。
+func (s *TeacherPortalService) homeNoticeReminderTodo(ctx context.Context, tc *TeacherPortalContext) (*domain.Notice, int64, error) {
+	return s.notices.LatestUnreadNoticeForClasses(ctx, tc.KindergartenID, []uint64{tc.ClassID})
 }
 
 func (s *TeacherPortalService) HomeTodos(ctx context.Context, tc *TeacherPortalContext, page, pageSize int) (map[string]any, error) {
@@ -322,15 +335,16 @@ func (s *TeacherPortalService) HomeTodos(ctx context.Context, tc *TeacherPortalC
 			"reference_id": lr.ID, "actions": []string{"approve", "reject"}, "priority": "high", "created_at": lr.CreatedAt.UTC().Format(time.RFC3339),
 		})
 	}
-	var unreadNotices int64
-	if err := s.db.WithContext(ctx).Model(&domain.Notice{}).Where("kindergarten_id = ? AND class_id = ? AND status = ? AND need_confirm = ?", tc.KindergartenID, tc.ClassID, domain.NoticeStatusPublished, true).Count(&unreadNotices).Error; err != nil {
+	notice, unread, err := s.homeNoticeReminderTodo(ctx, tc)
+	if err != nil {
 		return nil, err
 	}
-	if unreadNotices > 0 && len(list) < q.PageSize {
+	if notice != nil && len(list) < q.PageSize {
 		list = append(list, map[string]any{
-			"id": "notice-unread-remind", "type": "notice_unread_remind", "type_name": "通知提醒",
-			"title": "班级通知未读提醒", "description": fmt.Sprintf("还有 %d 条通知需要关注，可转发到微信群提醒家长查看", unreadNotices),
-			"reference_id": nil, "actions": []string{"share"}, "priority": "normal", "created_at": time.Now().UTC().Format(time.RFC3339),
+			"id": notice.ID, "type": "notice_unread_remind", "type_name": "通知提醒",
+			"title":        fmt.Sprintf("「%s」有家长未读", notice.Title),
+			"description":  fmt.Sprintf("还有 %d 位家长未读，可前往回执提醒", unread),
+			"reference_id": notice.ID, "actions": []string{"remind"}, "priority": "normal", "created_at": notice.CreatedAt.UTC().Format(time.RFC3339),
 		})
 	}
 	today := teacherPortalDay(time.Now())
@@ -371,6 +385,9 @@ func (s *TeacherPortalService) TodoAction(ctx context.Context, tc *TeacherPortal
 			return nil, ErrTeacherNotFound
 		}
 		return map[string]any{"id": id, "status": "done", "message": msg}, nil
+	case "remind":
+		// 工作台只负责导航到 08b 未读 tab；兼容动作端点不再发送提醒或伪造成功。
+		return map[string]any{"id": id, "status": "pending", "message": "请前往通知回执提醒未读家长"}, nil
 	case "go_record":
 		return map[string]any{"id": id, "status": "pending", "message": "请前往成长记录发布"}, nil
 	default:
@@ -412,6 +429,27 @@ func (req TeacherNoticeInput) noticeStatus() *int8 {
 	return nil
 }
 
+// validateTeacherNoticeStatusAndSchedule 是创建与预览共用的状态/定时校验：
+// 省略 status 时使用调用方默认值（创建/预览为发布），显式状态优先于旧 schedule_enabled。
+func validateTeacherNoticeStatusAndSchedule(req TeacherNoticeInput, defaultStatus domain.NoticeStatus) (domain.NoticeStatus, *time.Time, error) {
+	status := defaultStatus
+	if override := req.noticeStatus(); override != nil {
+		status = domain.NoticeStatus(*override)
+	}
+	switch status {
+	case domain.NoticeStatusDraft, domain.NoticeStatusPublished:
+		return status, nil, nil
+	case domain.NoticeStatusScheduled:
+		t, err := parseNoticeSchedule(req.ScheduledAt)
+		if err != nil {
+			return domain.NoticeStatusDraft, nil, err
+		}
+		return status, &t, nil
+	default:
+		return domain.NoticeStatusDraft, nil, ErrTeacherInvalidParams
+	}
+}
+
 // normalizeNoticeAttachments 附件入参校验 + 归一：仅图片、最多 9 张、单张 ≤20MB。
 // 任一条不合法整单拒绝（不跳过、不截断），避免用户以为传了 10 张实际只存 9 张。
 func normalizeNoticeAttachments(list []TeacherNoticeAttachmentInput) ([]domain.NoticeAttachment, error) {
@@ -451,10 +489,14 @@ func parseNoticeSchedule(raw string) (time.Time, error) {
 func noticeAttachmentViews(list []domain.NoticeAttachment) []map[string]any {
 	out := make([]map[string]any, 0, len(list))
 	for _, a := range list {
-		out = append(out, map[string]any{
-			"id": a.ID, "file_url": a.FileURL, "file_type": a.FileType,
+		view := map[string]any{
+			"file_url": a.FileURL, "file_type": a.FileType,
 			"file_name": a.FileName, "file_size": a.FileSize,
-		})
+		}
+		if a.ID != 0 {
+			view["id"] = a.ID
+		}
+		out = append(out, view)
 	}
 	return out
 }
@@ -581,7 +623,20 @@ func (s *TeacherPortalService) ListNotices(ctx context.Context, tc *TeacherPorta
 			"attachments_count": attachmentCounts[n.ID], "published_at": formatOptionalTime(n.PublishedAt), "created_at": n.CreatedAt.UTC().Format(time.RFC3339),
 		})
 	}
-	return map[string]any{"list": list, "total": total, "page": q.Page, "page_size": q.PageSize}, nil
+	overview, err := s.notices.NoticeOverviewStatsForClasses(ctx, tc.KindergartenID, taught, tc.UserID)
+	if err != nil {
+		return nil, err
+	}
+	var avgReadRate any
+	if overview.AvgReadRate.Valid {
+		avgReadRate = fmt.Sprintf("%d%%", overview.AvgReadRate.Int64)
+	}
+	return map[string]any{
+		"list": list, "total": total, "page": q.Page, "page_size": q.PageSize,
+		"stats": map[string]any{
+			"total_count": overview.TotalCount, "published_count": overview.PublishedCount, "avg_read_rate": avgReadRate,
+		},
+	}, nil
 }
 
 // teacherNoticeReadCounts 列表 / 详情 / 回执共用的一套计数口径：
@@ -629,20 +684,14 @@ func formatOptionalTime(t *time.Time) any {
 	return t.UTC().Format(time.RFC3339)
 }
 
-func (s *TeacherPortalService) CreateNotice(ctx context.Context, tc *TeacherPortalContext, req TeacherNoticeInput) (map[string]any, error) {
-	title := strings.TrimSpace(req.Title)
-	content := strings.TrimSpace(req.Content)
-	attachments, err := normalizeNoticeAttachments(req.Attachments)
+// PreviewNotice 在发布前返回家长端卡片预览与去重后的接收人数，不写任何业务数据。
+func (s *TeacherPortalService) PreviewNotice(ctx context.Context, tc *TeacherPortalContext, req TeacherNoticeInput) (map[string]any, error) {
+	status, _, err := validateTeacherNoticeStatusAndSchedule(req, domain.NoticeStatusPublished)
 	if err != nil {
 		return nil, err
 	}
-
-	status := domain.NoticeStatusPublished
-	if override := req.noticeStatus(); override != nil {
-		status = domain.NoticeStatus(*override)
-	}
-	// 完整性分档（D2）：草稿只要标题或正文其一；定时/发布必须三项齐全。
-	// 定时时间另行校验，放在 status 分支内，避免草稿误报「时间不合法」。
+	title := strings.TrimSpace(req.Title)
+	content := strings.TrimSpace(req.Content)
 	switch status {
 	case domain.NoticeStatusDraft:
 		if title == "" && content == "" {
@@ -652,8 +701,70 @@ func (s *TeacherPortalService) CreateNotice(ctx context.Context, tc *TeacherPort
 		if title == "" || content == "" || len(req.ClassIDs) == 0 {
 			return nil, ErrTeacherInvalidParams
 		}
-	default:
-		return nil, ErrTeacherInvalidParams
+	}
+	if len(req.ClassIDs) > 0 {
+		if err := s.validateNoticeTargets(ctx, tc, req.ClassIDs); err != nil {
+			return nil, err
+		}
+	}
+	attachments, err := normalizeNoticeAttachments(req.Attachments)
+	if err != nil {
+		return nil, err
+	}
+	classIDs := make([]uint64, 0, len(req.ClassIDs))
+	seen := make(map[uint64]struct{}, len(req.ClassIDs))
+	for _, id := range req.ClassIDs {
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		classIDs = append(classIDs, id)
+	}
+	recipientCount, err := s.notices.CountNoticeRecipientsForClasses(ctx, tc.KindergartenID, classIDs)
+	if err != nil {
+		return nil, err
+	}
+	var classNames []string
+	if err := s.db.WithContext(ctx).Model(&domain.Class{}).
+		Where("kindergarten_id = ? AND id IN ? AND deleted_at IS NULL", tc.KindergartenID, classIDs).
+		Order("id ASC").Pluck("name", &classNames).Error; err != nil {
+		return nil, err
+	}
+	category := domain.NoticeCategory(req.Category)
+	if category == "" {
+		category = domain.NoticeCategoryOther
+	}
+	return map[string]any{
+		"title": title, "content": content, "category": category,
+		"category_label": teacherPortalNoticeCategoryLabel(category),
+		"class_names":    classNames, "class_count": len(classIDs),
+		"recipient_count": recipientCount, "need_confirm": req.NeedConfirm,
+		"attachments": noticeAttachmentViews(attachments),
+	}, nil
+}
+
+func (s *TeacherPortalService) CreateNotice(ctx context.Context, tc *TeacherPortalContext, req TeacherNoticeInput) (map[string]any, error) {
+	status, scheduledAt, err := validateTeacherNoticeStatusAndSchedule(req, domain.NoticeStatusPublished)
+	if err != nil {
+		return nil, err
+	}
+	title := strings.TrimSpace(req.Title)
+	content := strings.TrimSpace(req.Content)
+	attachments, err := normalizeNoticeAttachments(req.Attachments)
+	if err != nil {
+		return nil, err
+	}
+
+	// 完整性分档（D2）：草稿只要标题或正文其一；定时/发布必须三项齐全。
+	switch status {
+	case domain.NoticeStatusDraft:
+		if title == "" && content == "" {
+			return nil, ErrTeacherInvalidParams
+		}
+	case domain.NoticeStatusScheduled, domain.NoticeStatusPublished:
+		if title == "" || content == "" || len(req.ClassIDs) == 0 {
+			return nil, ErrTeacherInvalidParams
+		}
 	}
 	// 草稿允许没有接收范围；给了目标就必须是任教班级。
 	if len(req.ClassIDs) > 0 {
@@ -663,15 +774,8 @@ func (s *TeacherPortalService) CreateNotice(ctx context.Context, tc *TeacherPort
 	}
 
 	now := time.Now()
-	var scheduledAt, publishedAt *time.Time
-	switch status {
-	case domain.NoticeStatusScheduled:
-		t, err := parseNoticeSchedule(req.ScheduledAt)
-		if err != nil {
-			return nil, err
-		}
-		scheduledAt = &t
-	case domain.NoticeStatusPublished:
+	var publishedAt *time.Time
+	if status == domain.NoticeStatusPublished {
 		publishedAt = &now
 	}
 
@@ -765,6 +869,14 @@ func (s *TeacherPortalService) GetNotice(ctx context.Context, tc *TeacherPortalC
 	if err != nil {
 		return nil, err
 	}
+	var creator domain.User
+	if err := s.db.WithContext(ctx).Select("id", "nickname", "avatar").
+		Where("id = ? AND deleted_at IS NULL", n.CreatorID).First(&creator).Error; err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
+	creatorView := map[string]any{
+		"id": n.CreatorID, "nickname": creator.Nickname, "avatar": creator.Avatar,
+	}
 	return map[string]any{
 		"id": n.ID, "category": n.Category, "category_label": teacherPortalNoticeCategoryLabel(n.Category),
 		"title": n.Title, "content": n.Content, "class_names": namesByNotice[n.ID], "need_confirm": n.NeedConfirm,
@@ -776,6 +888,7 @@ func (s *TeacherPortalService) GetNotice(ctx context.Context, tc *TeacherPortalC
 		},
 		"read_count": readUsers, "total_count": parentTotal, "unread_count": unread,
 		"attachments":  noticeAttachmentViews(attachments),
+		"creator":      creatorView,
 		"scheduled_at": formatOptionalTime(n.ScheduledAt),
 		"published_at": formatOptionalTime(n.PublishedAt), "created_at": n.CreatedAt.UTC().Format(time.RFC3339),
 	}, nil
@@ -928,10 +1041,103 @@ func (s *TeacherPortalService) RevokeNotice(ctx context.Context, tc *TeacherPort
 	return nil
 }
 
+// RemindNotice 只向目标范围内尚未打开通知的家长写站内消息。
+// 每个家长的「领取 24h 窗口 + 写消息」在同一事务内完成：写失败会回滚窗口，
+// 并发点击由 notice_reminders 唯一键串行，不会重复投递。
+func (s *TeacherPortalService) RemindNotice(ctx context.Context, tc *TeacherPortalContext, id uint64) (map[string]any, error) {
+	n, err := s.getVisibleNotice(ctx, tc, id)
+	if err != nil {
+		return nil, err
+	}
+	if n.Status != domain.NoticeStatusPublished {
+		return nil, ErrTeacherNoticeState
+	}
+	now := time.Now()
+	if s.noticeClock != nil {
+		now = s.noticeClock()
+	}
+	var reminded, skipped int64
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var locked domain.Notice
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND kindergarten_id = ?", id, tc.KindergartenID).
+			First(&locked).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrTeacherNotFound
+			}
+			return err
+		}
+		if locked.Status != domain.NoticeStatusPublished {
+			return ErrTeacherNoticeState
+		}
+		n = &locked
+		recipientIDs, err := s.notices.ListNoticeRecipientUserIDs(ctx, tx, tc.KindergartenID, id)
+		if err != nil {
+			return err
+		}
+		var readUserIDs []uint64
+		if err := tx.Model(&domain.NoticeReadLog{}).
+			Where("notice_id = ? AND deleted_at IS NULL", id).
+			Pluck("user_id", &readUserIDs).Error; err != nil {
+			return err
+		}
+		readSet := make(map[uint64]struct{}, len(readUserIDs))
+		for _, userID := range readUserIDs {
+			readSet[userID] = struct{}{}
+		}
+		for _, userID := range recipientIDs {
+			if _, ok := readSet[userID]; ok {
+				continue
+			}
+			claimed, err := s.notices.TryMarkNoticeReminded(ctx, tx, id, userID, now)
+			if err != nil {
+				return err
+			}
+			if !claimed {
+				skipped++
+				continue
+			}
+			msg := &domain.Message{
+				UserID: userID, Type: string(domain.MessageTypeNotice),
+				Title: "未读通知提醒", Content: fmt.Sprintf("请查看未读通知「%s」", n.Title),
+				ReferenceID: id, ActionPath: fmt.Sprintf("/pages/notice/detail?id=%d", id),
+			}
+			if err := tx.Create(msg).Error; err != nil {
+				return err
+			}
+			reminded++
+		}
+		return nil
+	})
+	if err != nil {
+		log.L(ctx).Error("teacher notice remind failed", "notice_id", id, "kindergarten_id", tc.KindergartenID, "err", err)
+		return nil, err
+	}
+	statsByNotice, err := s.notices.NoticeReadStatsBatch(ctx, tc.KindergartenID, []uint64{id})
+	if err != nil {
+		return nil, err
+	}
+	readUsers, _, _, parentTotal := teacherNoticeReadCounts(n.NeedConfirm, statsByNotice[id])
+	unread := parentTotal - readUsers
+	if unread < 0 {
+		unread = 0
+	}
+	message := "没有需要提醒的未读家长"
+	if reminded > 0 {
+		message = fmt.Sprintf("已向%d位未读家长发送提醒", reminded)
+	} else if skipped > 0 {
+		message = fmt.Sprintf("%d位未读家长已在24小时内收到提醒", skipped)
+	}
+	return map[string]any{
+		"notice_id": id, "reminded_count": reminded, "skipped_count": skipped,
+		"unread_count": unread, "message": message,
+	}, nil
+}
+
 // NoticeReadStatus 老师端回执名单：每家长一行（多孩去重，取目标范围内最小 student_id）。
 // 四个计数是全量口径，不随 status / page / page_size 变化；need_confirm=false 的确认类状态
 // 直接返回空名单，避免历史脏确认日志把「无需确认」的通知显示成有待确认。
-func (s *TeacherPortalService) NoticeReadStatus(ctx context.Context, tc *TeacherPortalContext, id uint64, status string, page, pageSize int) (map[string]any, error) {
+func (s *TeacherPortalService) NoticeReadStatus(ctx context.Context, tc *TeacherPortalContext, id uint64, status string, page, pageSize int, keywords ...string) (map[string]any, error) {
 	n, err := s.getVisibleNotice(ctx, tc, id)
 	if err != nil {
 		return nil, err
@@ -955,10 +1161,14 @@ func (s *TeacherPortalService) NoticeReadStatus(ctx context.Context, tc *Teacher
 		unread = 0
 	}
 	q := parseTeacherPortalPage(page, pageSize)
+	keyword := ""
+	if len(keywords) > 0 {
+		keyword = strings.TrimSpace(keywords[0])
+	}
 	list := make([]map[string]any, 0)
 	var total int64
 	if n.NeedConfirm || (status != "confirmed" && status != "unconfirmed") {
-		rows, filtered, err := s.notices.ListNoticeReadRoster(ctx, tc.KindergartenID, id, status, q.Offset(), q.PageSize)
+		rows, filtered, err := s.notices.ListNoticeReadRoster(ctx, tc.KindergartenID, id, status, keyword, q.Offset(), q.PageSize)
 		if err != nil {
 			return nil, err
 		}

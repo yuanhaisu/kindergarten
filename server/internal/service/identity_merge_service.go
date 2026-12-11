@@ -144,6 +144,9 @@ func mergeIdentityInTx(tx *gorm.DB, req IdentityMergeRequest) (alreadyMerged boo
 	if err := movePendingIdentities(tx, pending.ID, target.ID); err != nil {
 		return false, err
 	}
+	if err := mergeNoticeReminderWindows(tx, pending.ID, target.ID); err != nil {
+		return false, err
+	}
 	if err := mergeUniqueKeyRows(tx, pending.ID, target.ID); err != nil {
 		return false, err
 	}
@@ -170,6 +173,20 @@ func mergeIdentityInTx(tx *gorm.DB, req IdentityMergeRequest) (alreadyMerged boo
 	return false, nil
 }
 
+// mergeNoticeReminderWindows 在通用去重删除待绑定账号的重复行之前，
+// 把两边最近的提醒时间合并到正式账号。否则较新的 24h 窗口会随重复行一起丢失。
+func mergeNoticeReminderWindows(tx *gorm.DB, pendingID, targetID uint64) error {
+	err := tx.Exec(`
+UPDATE notice_reminders AS t
+INNER JOIN notice_reminders AS p ON p.notice_id = t.notice_id
+SET t.last_reminded_at = GREATEST(t.last_reminded_at, p.last_reminded_at)
+WHERE t.user_id = ? AND p.user_id = ?`, targetID, pendingID).Error
+	if err != nil {
+		return fmt.Errorf("merge notice reminder windows: %w", err)
+	}
+	return nil
+}
+
 // uniqueKeyMerge 描述一张「同一用户 + 同一业务键只能一行」的关联表。
 // 合并时先删掉待绑定账号与预创建账号键重复的行，再迁移其余行。
 //
@@ -181,6 +198,7 @@ var uniqueKeyMergeTables = []struct {
 }{
 	{"user_consents", []string{"policy_version"}},
 	{"notice_read_logs", []string{"notice_id"}},
+	{"notice_reminders", []string{"notice_id"}},
 	{"teacher_message_reads", []string{"message_type", "reference_id"}},
 	{"parent_settings", []string{"kindergarten_id"}},
 	{"growth_likes", []string{"log_id"}},

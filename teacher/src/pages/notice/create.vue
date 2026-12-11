@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue"
 import { onLoad } from "@dcloudio/uni-app"
-import { createTeacherNotice, fetchTeacherNotice, fetchTeacherNoticeTemplates, updateTeacherNotice, uploadNoticeAttachment } from "@/api/teacher-notices"
+import { createTeacherNotice, fetchTeacherNotice, fetchTeacherNoticeTemplates, previewTeacherNotice, updateTeacherNotice, uploadNoticeAttachment } from "@/api/teacher-notices"
 import { requestWithAuth } from "@/api/http"
 import { NOTICE_CATEGORIES, noticeCategoryLabel } from "@/utils/notice"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
@@ -33,7 +33,10 @@ const isEditing = computed(() => editingId.value > 0)
 const attempted = ref(false)
 const showClassSheet = ref(false)
 const showTemplateSheet = ref(false)
-const showConfirm = ref(false)
+const showPreview = ref(false)
+const previewLoading = ref(false)
+const previewError = ref("")
+const previewData = ref<any>(null)
 const classError = ref("")
 const classLoading = ref(false)
 const templatesLoading = ref(false)
@@ -42,7 +45,7 @@ const form = ref({
   category: "homework",
   title: "",
   content: "",
-  need_confirm: true,
+  need_confirm: false,
   scheduled_enabled: false,
   scheduled_at: "",
   attachments: [] as NoticeAttachment[],
@@ -81,23 +84,18 @@ const scheduledDateLabel = computed(() => {
 const scheduleLabel = computed(() => (form.value.scheduled_enabled && form.value.scheduled_at ? form.value.scheduled_at : "立即发送"))
 const showTitleError = computed(() => attempted.value && !form.value.title.trim())
 const showContentError = computed(() => attempted.value && !form.value.content.trim())
-const selectedParentCount = computed(() => {
-  if (form.value.class_ids.length === 0) return null
-  let sum = 0
-  for (const id of form.value.class_ids) {
-    const count = parentCountOf(classList.value.find((c) => c.class_id === id))
-    // 任一班缺人数就不给合计：少算比不显示更误导（跨班同一家长也会重复计数，见文案取舍）。
-    if (count === null) return null
-    sum += count
-  }
-  return sum
+const previewRecipientCount = computed(() => {
+  const value = previewData.value?.recipient_count
+  if (value === null || value === undefined) return null
+  const count = Number(value)
+  return Number.isFinite(count) && count >= 0 ? count : null
 })
 const classFoot = computed(() => {
   if (classError.value) return classError.value
   if (form.value.class_ids.length === 0) return "请选择接收班级"
-  const count = selectedParentCount.value
+  const count = previewRecipientCount.value
   if (count !== null) return `${form.value.class_ids.length} 个班级 · ${count} 位家长`
-  return `${form.value.class_ids.length} 个班级 · 发布后家长会收到微信提醒`
+  return `${form.value.class_ids.length} 个班级 · 发布前可预览接收人数`
 })
 const uploadingCount = computed(() => form.value.attachments.filter((a) => a.status === "uploading").length)
 const failedCount = computed(() => form.value.attachments.filter((a) => a.status === "failed").length)
@@ -129,18 +127,22 @@ const dockSummary = computed(() => {
 })
 const publishLabel = computed(() => {
   if (loadingNotice.value) return "加载中..."
+  if (previewLoading.value) return "预览中..."
   if (submitting.value && submitMode.value === "publish") return form.value.scheduled_enabled ? "定时中..." : "发布中..."
   return form.value.scheduled_enabled ? "定时发送" : "发布"
 })
-const confirmDesc = computed(() => {
-  if (form.value.scheduled_enabled) return `将于 ${scheduleLabel.value} 自动发送给${currentClassLabel.value}。`
-  return `发布后${currentClassLabel.value}会收到微信提醒。`
+const previewDesc = computed(() => {
+  const count = previewRecipientCount.value
+  const audience = count === null ? currentClassLabel.value : `${currentClassLabel.value} · ${count} 位家长`
+  if (form.value.scheduled_enabled) return `将于 ${scheduleLabel.value} 自动发送给${audience}。`
+  return `发布后${audience}可在家长端查看。`
 })
 
 function toggleClass(classId: number) {
   const i = form.value.class_ids.indexOf(classId)
   if (i >= 0) form.value.class_ids.splice(i, 1)
   else form.value.class_ids.push(classId)
+  previewData.value = null
 }
 
 async function loadClassList() {
@@ -179,7 +181,7 @@ async function loadNotice(id: number) {
     form.value.category = notice.category || "homework"
     form.value.title = notice.title || ""
     form.value.content = notice.content || ""
-    form.value.need_confirm = notice.need_confirm !== false
+    form.value.need_confirm = notice.need_confirm === true
     form.value.scheduled_enabled = noticeStatus === 1 && Boolean(notice.scheduled_at)
     form.value.scheduled_at = noticeStatus === 1 ? fromRFC3339ToDisplay(notice.scheduled_at) : ""
     // 详情返回的附件与提交入参同形；回填后编辑可增删（整体替换）。
@@ -433,23 +435,43 @@ function attachmentPayload() {
     }))
 }
 
-function onPublishClick() {
+function noticePayload(mode: "draft" | "publish") {
+  const status = mode === "draft" ? 0 : (form.value.scheduled_enabled ? 1 : 2)
+  return {
+    ...form.value,
+    status,
+    // 只有定时才带时间；其余状态由后端清空，避免草稿残留旧定时。
+    scheduled_at: status === 1 ? toRFC3339(form.value.scheduled_at) : null,
+    attachments: attachmentPayload(),
+  }
+}
+
+async function onPublishClick() {
   attempted.value = true
-  if (loadingNotice.value) {
-    uni.showToast({ title: "通知加载中，请稍候", icon: "none" })
-    return
-  }
-  if (classError.value) {
-    uni.showToast({ title: "班级信息未加载，请先重试", icon: "none" })
-    return
-  }
+  if (loadingNotice.value || previewLoading.value || submitting.value) return
   const msg = validatePublish()
   if (msg) {
     uni.showToast({ title: msg, icon: "none" })
     return
   }
   submitMode.value = "publish"
-  showConfirm.value = true
+  previewLoading.value = true
+  previewError.value = ""
+  try {
+    const res: any = await previewTeacherNotice(noticePayload("publish"))
+    previewData.value = res.data || res || {}
+    showPreview.value = true
+  } catch (e) {
+    previewError.value = e?.message || "预览加载失败，请稍后重试"
+    uni.showToast({ title: previewError.value, icon: "none" })
+  } finally {
+    previewLoading.value = false
+  }
+}
+
+function closePreview() {
+  if (previewLoading.value || submitting.value) return
+  showPreview.value = false
 }
 
 function onSaveDraft() {
@@ -462,8 +484,9 @@ function onSaveDraft() {
   submit("draft")
 }
 
-async function doSubmit() {
-  showConfirm.value = false
+async function confirmPreviewPublish() {
+  if (previewLoading.value || submitting.value) return
+  showPreview.value = false
   await submit("publish")
 }
 
@@ -474,14 +497,8 @@ async function submit(mode: "draft" | "publish") {
   }
   const msg = mode === "draft" ? validateDraft() : validatePublish()
   if (msg) { uni.showToast({ title: msg, icon: "none" }); return }
-  const status = mode === "draft" ? 0 : (form.value.scheduled_enabled ? 1 : 2)
-  const payload = {
-    ...form.value,
-    status,
-    // 只有定时才带时间；其余状态由后端清空，避免草稿残留旧定时
-    scheduled_at: status === 1 ? toRFC3339(form.value.scheduled_at) : null,
-    attachments: attachmentPayload(),
-  }
+  const payload = noticePayload(mode)
+  const status = payload.status
   submitMode.value = mode
   submitting.value = true
   let succeeded = false
@@ -674,7 +691,7 @@ async function submit(mode: "draft" | "publish") {
                   </view>
                 </view>
               </picker>
-              <text class="cell-foot">到点后自动发送，家长会收到微信提醒</text>
+              <text class="cell-foot">到点后自动发送，家长可在小程序查看</text>
             </view>
           </view>
         </view>
@@ -757,27 +774,50 @@ async function submit(mode: "draft" | "publish") {
       </view>
     </view>
 
-    <!-- 发布确认 -->
-    <view v-if="showConfirm" class="layer layer--center">
-      <view class="scrim" @click="showConfirm = false" />
-      <view class="dialog">
-        <view class="dialog-body">
-          <text class="dialog-title">{{ form.scheduled_enabled ? "确认定时发送？" : "确认发布这条通知？" }}</text>
-          <text class="dialog-desc">{{ confirmDesc }}</text>
-          <view class="dialog-meta">
-            <view class="dialog-row">
-              <text class="dialog-key">类型</text>
-              <text class="dialog-val">{{ categoryLabel }}</text>
+    <!-- 发布预览：家长端卡片效果 + 服务端去重人数 -->
+    <view v-if="showPreview" class="layer layer--center">
+      <view class="scrim" @click="closePreview" />
+      <view class="dialog preview-dialog">
+        <scroll-view scroll-y class="preview-scroll">
+          <view class="dialog-body">
+            <text class="dialog-title">发布预览</text>
+            <text class="dialog-desc">{{ previewDesc }}</text>
+            <view class="parent-preview">
+              <view class="preview-tags">
+                <text class="preview-tag">{{ categoryLabel }}</text>
+                <text class="preview-tag preview-tag--muted">{{ form.need_confirm ? "需确认收到" : "无需确认" }}</text>
+              </view>
+              <text class="preview-title">{{ previewData?.title || form.title }}</text>
+              <text class="preview-content">{{ previewData?.content || form.content }}</text>
+              <view v-if="(previewData?.attachments || []).length" class="preview-attachments">
+                <image
+                  v-for="(file, index) in previewData.attachments"
+                  :key="file.file_url || index"
+                  :src="file.file_url"
+                  mode="aspectFill"
+                  class="preview-image"
+                />
+              </view>
+              <text class="preview-meta">
+                {{ (previewData?.class_names || []).join("、") || currentClassLabel }}
+              </text>
             </view>
-            <view class="dialog-row">
-              <text class="dialog-key">发送方式</text>
-              <text class="dialog-val">{{ scheduleLabel }}</text>
+            <view class="dialog-meta">
+              <view class="dialog-row">
+                <text class="dialog-key">接收人数</text>
+                <text class="dialog-val">{{ previewRecipientCount ?? "—" }} 位家长</text>
+              </view>
+              <view class="dialog-row">
+                <text class="dialog-key">发送方式</text>
+                <text class="dialog-val">{{ scheduleLabel }}</text>
+              </view>
             </view>
+            <text v-if="previewError" class="preview-error">{{ previewError }}</text>
           </view>
-        </view>
+        </scroll-view>
         <view class="dialog-actions">
-          <button class="dialog-btn" @click="showConfirm = false">取消</button>
-          <button class="dialog-btn dialog-btn--primary" :disabled="submitting" @click="doSubmit">
+          <button class="dialog-btn" :disabled="previewLoading || submitting" @click="closePreview">返回修改</button>
+          <button class="dialog-btn dialog-btn--primary" :disabled="previewLoading || submitting" @click="confirmPreviewPublish">
             {{ submitting ? "处理中..." : (form.scheduled_enabled ? "确认定时" : "确认发布") }}
           </button>
         </view>
@@ -1578,5 +1618,90 @@ async function submit(mode: "draft" | "publish") {
 
 .dialog-btn::after {
   border: none;
+}
+
+.preview-dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: 82vh;
+}
+
+.preview-scroll {
+  max-height: calc(82vh - 104rpx);
+}
+
+.parent-preview {
+  margin-top: $spacing-xl;
+  padding: $component-card-padding;
+  background: $color-bg-page;
+  border-radius: $component-card-radius;
+  text-align: left;
+}
+
+.preview-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-sm;
+  margin-bottom: $spacing-md;
+}
+
+.preview-tag {
+  padding: $component-badge-padding-x 0;
+  border-radius: $component-badge-radius;
+  background: $color-brand-primary-bg;
+  color: $color-brand-primary-dark;
+  font-size: $typography-font-size-xs;
+  font-weight: 500;
+}
+
+.preview-tag--muted {
+  background: $color-bg-card;
+  color: $color-text-muted;
+}
+
+.preview-title {
+  display: block;
+  color: $color-text-primary;
+  font-size: $typography-font-size-xl;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.preview-content {
+  display: block;
+  margin-top: $spacing-sm;
+  color: $color-text-body;
+  font-size: $typography-font-size-base;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+
+.preview-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-sm;
+  margin-top: $spacing-md;
+}
+
+.preview-image {
+  width: 132rpx;
+  height: 132rpx;
+  border-radius: $border-radius-md;
+}
+
+.preview-meta {
+  display: block;
+  margin-top: $spacing-md;
+  color: $color-text-muted;
+  font-size: $typography-font-size-sm;
+  line-height: 1.5;
+}
+
+.preview-error {
+  display: block;
+  margin-top: $spacing-md;
+  color: $color-semantic-danger;
+  font-size: $typography-font-size-sm;
+  line-height: 1.5;
 }
 </style>
