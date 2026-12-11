@@ -17,14 +17,14 @@
     },
     "teacher/01-workbench": {
       "source": "teacher/src/pages/index/index.vue",
-      "sha256": "56eaa2bc0f54d79e30ec5259b0a8fe9a2e63ac653fc729ded2e0f10dd8f793d6",
-      "depsSha": "174045ec77c6869e9b1edae90f14bebfb0006eeaacf2d5010a462539a567ea81",
+      "sha256": "5e27f720aa27b268cf952c95646b615ffffe3a79d49bef055bc1590642104394",
+      "depsSha": "0463fe5a08a1a7a0c64d426e1dd338d01dbd0a1dc1ce58cc9e02e802366f375c",
       "title": "老师工作台",
       "tabbar": true,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "31ce7191",
-      "reason": "#321 A19 entitlement concurrency; runtime visual evidence remains pending for #325/#326"
+      "status": "accepted",
+      "reviewedAt": "2026-12-11",
+      "codeCommit": "13f181cc-dirty",
+      "reason": "317 r2 functional: home remind navigates to 08b; notice overview/creator/loading states; DNA/runtime pending #326"
     },
     "teacher/02-login": {
       "source": "teacher/src/pages/auth/login.vue",
@@ -38,12 +38,14 @@
     },
     "teacher/03-notice-create": {
       "source": "teacher/src/pages/notice/create.vue",
-      "sha256": "2e195da3e5e09f7330404b3a8c389c4468f5d75583dd376ddbe77e3e72b5b668",
-      "depsSha": "64bdb1474cfef59c91bb5ce66b41c4f9f8961d06e83527230009e64ee97c1bc2",
+      "sha256": "ece7e59197ac62e95ae1914bbab50b09df85a0ad11264662f6cdd407639dc42d",
+      "depsSha": "2aaca2c081457c74d0c2febb7e5e1cd27d3ab93b483245edbf5d8fd703951815",
       "title": "发布通知",
       "tabbar": false,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "dfcb18b"
+      "status": "accepted",
+      "reviewedAt": "2026-12-11",
+      "codeCommit": "175a919b",
+      "reason": "#317 review functional fixes; share BLOCKED; DNA/runtime pending #326"
     },
     "teacher/04-growth-index": {
       "source": "teacher/src/pages/growth/index.vue",
@@ -242,13 +244,14 @@
     },
     "teacher/23-notice-index": {
       "source": "teacher/src/pages/notice/index.vue",
-      "sha256": "0df91617dd5c6974bfd9de2dbdcbb285421e248078089a26d7bb491a39193602",
-      "depsSha": "97534ccab62787c0dfe96ce934b0850d63c50c0bdf5050aeac573891b77985cd",
+      "sha256": "cee2b1c4291833d4df36f32eae1576c6b011396baac9f092bfc7de3a49f39ce4",
+      "depsSha": "4506f6eee078cac5bc99fba6b3808a91e93cd5f968689591e2591285f5ab28fc",
       "title": "通知",
       "tabbar": false,
-      "reviewedAt": "2026-12-02",
-      "codeCommit": "ada59ea1",
-      "reason": "PR 272 review P1/P2：need_confirm=false 已读行状态、切 tab 行状态跟随名单、撤回回执提示（ada59ea1）"
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "cd215fde-dirty",
+      "reason": "#317 final CTA/share copy fixes; runtime pending #326"
     }
   }
 }

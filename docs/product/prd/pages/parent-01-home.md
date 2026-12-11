@@ -164,7 +164,7 @@
 - ✅ **`feeds[].notice.creator` 已解决（2026-12-02）**：动态卡通知作者取 `creator.nickname`，空回退「园所通知」。
 - ✅ **`today_summary.today_task` 已解决（2026-12-02）**：首页今晚卡只读该字段，不再调 `GET /parent/tasks`；对象或 `null`，未提交优先、否则最新已提交。见 `backend/api/api-parent/01-home.md`。
 - `[TBC]` 问候语时段规则与关系称谓映射未定义；`current_student` 无 `relation_label`，需从 `students[]` 匹配。
-- `[TBC]` 契约仍有 `confirm_deadline`，v1 设计明确不做确认截止；接入时不得渲染截止/逾期。
+- 通知确认不设截止；`need_confirm` 默认 `false`，v1 不渲染截止/逾期。
 - `[TBC]` 首页概览其它加载失败（非手机号未绑定）的错误态未设计；`today_task` 查询失败时后端降级为 `null`、`pending_tasks=0`，不阻塞首页。
 - `[TBC]` 手机号绑定的 `public_code` 入口码来自 31/园所入口；01 未设计入口码展示/切换。
 

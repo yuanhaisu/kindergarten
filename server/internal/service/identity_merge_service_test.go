@@ -98,6 +98,7 @@ func (f *mergeFixture) cleanup(t *testing.T) {
 	two("DELETE FROM messages WHERE user_id IN (?, ?)")
 	two("DELETE FROM wechat_push_logs WHERE user_id IN (?, ?)")
 	two("DELETE FROM notice_read_logs WHERE user_id IN (?, ?)")
+	two("DELETE FROM notice_reminders WHERE user_id IN (?, ?)")
 	two("DELETE FROM teacher_message_reads WHERE user_id IN (?, ?)")
 	two("DELETE FROM parent_settings WHERE user_id IN (?, ?)")
 	two("DELETE FROM growth_likes WHERE user_id IN (?, ?)")

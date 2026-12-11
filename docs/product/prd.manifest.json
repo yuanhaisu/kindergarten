@@ -1006,15 +1006,13 @@
         { "id": "filter-empty", "query": "state=filter-empty", "kind": "v1" },
         { "id": "detail-sheet", "query": "state=detail-sheet", "kind": "v1" },
         { "id": "read-status-sheet", "query": "state=read-status-sheet", "kind": "v1" },
-        { "id": "remind-success", "query": "state=remind-success", "kind": "v1" },
-        { "id": "error", "query": "state=error", "kind": "v1" },
-        { "id": "failed-variant", "query": "variant=failed", "kind": "variant" }
+        { "id": "error", "query": "state=error", "kind": "v1" }
       ],
       "stateStatus": "notes",
-      "params": ["from=02", "filter=pending", "id=<notice>", "variant=failed", "teacher_state"],
+      "params": ["from=02", "filter=pending", "id=<notice>", "teacher_state"],
       "contract": { "files": ["backend/api/api-teacher/04-notices.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "发送失败 207 → 08a?id=207；撤回/删除回写 notice.<id>.status；卡片进 08a 带 id。"
+      "notes": "G7：不做失败/撤回/重发/删除/取消定时；存量撤回只读；卡片进 08a 带 id。"
     },
     {
       "id": "teacher/08a-notice-detail",
@@ -1031,18 +1029,14 @@
         { "id": "scheduled", "query": "id=205", "kind": "v1" },
         { "id": "revoked", "query": "id=206", "kind": "v1" },
         { "id": "share", "query": "id=202&state=share", "kind": "v1" },
-        { "id": "revoke-confirm", "query": "id=202&state=revoke-confirm", "kind": "v1" },
-        { "id": "delete-confirm", "query": "id=204&state=delete-confirm", "kind": "v1" },
-        { "id": "cancel-confirm", "query": "id=205&state=cancel-confirm", "kind": "v1" },
         { "id": "attachment", "query": "id=202&state=attachment", "kind": "v1" },
-        { "id": "error", "query": "state=error", "kind": "v1" },
-        { "id": "failed", "query": "id=207", "kind": "variant" }
+        { "id": "error", "query": "state=error", "kind": "v1" }
       ],
       "stateStatus": "notes",
-      "params": ["id=202|204|205|206|207", "state=share|revoke-confirm|delete-confirm|cancel-confirm|attachment|error", "teacher_state"],
+      "params": ["id=202|204|205|206", "state=share|attachment|error", "teacher_state"],
       "contract": { "files": ["backend/api/api-teacher/04-notices.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "撤回/删除 commit notice.<id>.status；返回 08；未知 id 回落 202，未知 state 留默认详情。"
+      "notes": "G7：已发布仅分享阻塞说明/看回执；草稿/定时仅编辑；存量撤回只读看回执；不做撤回/删除/取消定时/重发/失败重试。"
     },
     {
       "id": "teacher/08b-notice-receipts",
@@ -1059,17 +1053,16 @@
         { "id": "confirmed", "query": "id=202&tab=confirmed", "kind": "v1" },
         { "id": "read", "query": "id=202&tab=read", "kind": "v1" },
         { "id": "search-empty", "query": "id=202&q=zzz", "kind": "v1" },
-        { "id": "remind-success", "query": "id=202&tab=unconfirmed&state=remind-success", "kind": "v1" },
+        { "id": "remind-success", "query": "id=202&tab=unread&state=remind-success", "kind": "v1" },
         { "id": "no-confirm", "query": "id=201", "kind": "v1" },
         { "id": "no-stats", "query": "id=204", "kind": "v1" },
-        { "id": "send-failed", "query": "id=207", "kind": "v1" },
         { "id": "error", "query": "state=error", "kind": "v1" }
       ],
       "stateStatus": "notes",
-      "params": ["id=202|201|204|205|207", "tab=unread|unconfirmed|confirmed|read", "q=<name>", "state=remind-success|error", "teacher_state"],
+      "params": ["id=202|201|204|205", "tab=unread|unconfirmed|confirmed|read", "q=<name>", "state=remind-success|error", "teacher_state"],
       "contract": { "files": ["backend/api/api-teacher/04-notices.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "待确认 tab 只分享，不做站内提醒；已读未确认没有站内提醒；未知 tab 回 unread。"
+      "notes": "G7：只提醒未读、24h 去重；分享入口明确 BLOCKED；不做失败/撤回/重发/删除/取消定时。"
     },
     {
       "id": "teacher/09-tasks-index",
@@ -1179,7 +1172,7 @@
       "scope": "baseline",
       "states": [],
       "stateStatus": "frozen",
-      "params": ["id=206&state=resend"],
+      "params": ["id=<draft|scheduled>"],
       "contract": { "files": ["backend/api/api-teacher/04-notices.md"], "status": "baseline-frozen" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "frozen", "ids": [] },
       "notes": "baseline 7 页之一；源码 hash 由 baseline-lock.json 锁定，不计入 8 v1。"
