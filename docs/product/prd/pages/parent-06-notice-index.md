@@ -2,7 +2,7 @@
 
 > 设计：`docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/06-notice-index`
 > 契约：`backend/api/api-parent/02-notice.md`
-> 状态：P2 通知模块；设计基线 `design-v1.0.1` / `520152e`
+> 状态：DNA B 代码已实现；真实 DevTools/读屏/视觉验收待 #325，保持 pending
 
 ## 1. 页面定位
 
@@ -117,6 +117,7 @@
 - [ ] AC10：仅 `need_confirm=true` 的卡片显示「待我确认/已确认」徽标；未读圆点、作者、时间正确；待我确认筛选包含已读未确认。（TC-PRN-NOTI-006）
 - [ ] AC11：`onShow` 返回列表时静默刷新；确认后待确认项从筛选结果消失、计数减 1；不引入轮询或事件总线。（TC-PRN-NOTI-007）
 - [ ] AC12：空态按筛选分流（待我确认/未读/全部）；列表空态提供「回到首页」。
+- [ ] AC13：DNA B 的 bone 画布、松绿标题、发丝线白卡与橙色未读点落地；default/empty/pending/confirmed/error 自动化状态断言通过，真实 DevTools/读屏/视觉验收待 #325。（TC-PRN-NOTI-004、TC-PRN-NOTI-006）
 
 ## 10. 待决 / TBC
 

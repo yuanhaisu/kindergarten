@@ -337,3 +337,109 @@ func TestParentConfirm_WriteFailureReturnsError(t *testing.T) {
 		Where("notice_id = ? AND user_id = ?", id, f.pcMulti.UserID).Count(&logs).Error)
 	assert.Zero(t, logs, "写失败不得留下确认行")
 }
+
+// TC-PRN-NOTI-003/007：确认成功在同一事务内回写该家长的同通知未读消息；
+// 已读消息保留首次 read_at，其他通知/类型/用户不受影响。
+func TestParentConfirm_MarksRelatedNoticeMessagesRead(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	id := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "确认回写消息", Content: "正文", NeedConfirm: true,
+	})
+	oldReadAt := time.Now().Add(-2 * time.Hour).Truncate(time.Millisecond)
+	matching := domain.Message{
+		UserID: testNMTParent, Type: string(domain.MessageTypeNotice), ReferenceID: id,
+		Title: "未读通知提醒", Content: "请查看通知", ActionPath: fmt.Sprintf("/pages/notice/detail?id=%d", id),
+	}
+	alreadyRead := domain.Message{
+		UserID: testNMTParent, Type: string(domain.MessageTypeNotice), ReferenceID: id,
+		Title: "已读提醒", IsRead: true, ReadAt: &oldReadAt,
+	}
+	otherNotice := domain.Message{
+		UserID: testNMTParent, Type: string(domain.MessageTypeNotice), ReferenceID: id + 1,
+		Title: "另一通知",
+	}
+	otherType := domain.Message{
+		UserID: testNMTParent, Type: string(domain.MessageTypeTask), ReferenceID: id,
+		Title: "同 id 的任务消息",
+	}
+	otherUser := domain.Message{
+		UserID: testNMTParent2, Type: string(domain.MessageTypeNotice), ReferenceID: id,
+		Title: "其他家长的消息",
+	}
+	for _, msg := range []*domain.Message{&matching, &alreadyRead, &otherNotice, &otherType, &otherUser} {
+		require.NoError(t, f.db.WithContext(ctx).Create(msg).Error)
+	}
+
+	_, err := f.svcP.ConfirmNotice(ctx, f.pcMulti, id)
+	require.NoError(t, err)
+
+	var got domain.Message
+	require.NoError(t, f.db.WithContext(ctx).First(&got, matching.ID).Error)
+	assert.True(t, got.IsRead, "同通知未读消息应被确认动作标为已读")
+	require.NotNil(t, got.ReadAt)
+	firstReadAt := *got.ReadAt
+
+	require.NoError(t, f.db.WithContext(ctx).First(&got, alreadyRead.ID).Error)
+	require.NotNil(t, got.ReadAt)
+	assert.True(t, got.ReadAt.Equal(oldReadAt), "已读消息不得刷新首次 read_at")
+	for _, msg := range []domain.Message{otherNotice, otherType, otherUser} {
+		require.NoError(t, f.db.WithContext(ctx).First(&got, msg.ID).Error)
+		assert.False(t, got.IsRead, "无关消息不得被标为已读")
+	}
+
+	time.Sleep(5 * time.Millisecond)
+	_, err = f.svcP.ConfirmNotice(ctx, f.pcMulti, id)
+	require.NoError(t, err)
+	require.NoError(t, f.db.WithContext(ctx).First(&got, matching.ID).Error)
+	require.NotNil(t, got.ReadAt)
+	assert.True(t, got.ReadAt.Equal(firstReadAt), "重复确认不得刷新消息 read_at")
+}
+
+type failingNoticeMessageUpdatePool struct {
+	gorm.ConnPool
+	err error
+}
+
+func (p failingNoticeMessageUpdatePool) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	if strings.Contains(strings.ToUpper(query), "UPDATE `MESSAGES`") {
+		return nil, p.err
+	}
+	return p.ConnPool.ExecContext(ctx, query, args...)
+}
+
+// TC-PRN-NOTI-003：消息回写失败时整笔确认回滚，家长可重试且不会留下半成功状态。
+func TestParentConfirm_MessageWriteFailureRollsBackConfirmation(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	id := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "消息回写失败", Content: "正文", NeedConfirm: true,
+	})
+	msg := domain.Message{
+		UserID: testNMTParent, Type: string(domain.MessageTypeNotice), ReferenceID: id,
+		Title: "未读通知提醒",
+	}
+	require.NoError(t, f.db.WithContext(ctx).Create(&msg).Error)
+
+	injected := errors.New("injected notice message update failure")
+	session := f.db.Session(&gorm.Session{Context: ctx})
+	pool := failingNoticeMessageUpdatePool{ConnPool: session.Statement.ConnPool, err: injected}
+	session.ConnPool = pool
+	session.Statement.ConnPool = pool
+	svc := newParentPortalServiceWithDB(session)
+
+	res, err := svc.ConfirmNotice(ctx, f.pcMulti, id)
+	require.ErrorIs(t, err, injected)
+	assert.Nil(t, res)
+
+	var logs int64
+	require.NoError(t, f.db.Unscoped().Model(&domain.NoticeReadLog{}).
+		Where("notice_id = ? AND user_id = ?", id, f.pcMulti.UserID).Count(&logs).Error)
+	assert.Zero(t, logs, "消息回写失败必须回滚确认记录")
+	var got domain.Message
+	require.NoError(t, f.db.WithContext(ctx).First(&got, msg.ID).Error)
+	assert.False(t, got.IsRead, "失败事务不得留下消息已读状态")
+
+	_, err = f.svcP.ConfirmNotice(ctx, f.pcMulti, id)
+	require.NoError(t, err, "回滚后同一确认必须可重试")
+}

@@ -81,6 +81,19 @@ func (r *MessageRepo) MarkRead(ctx context.Context, id, userID uint64) error {
 		Updates(map[string]any{"is_read": true, "read_at": now}).Error
 }
 
+// MarkNoticeReadByReferenceID 将某家长收到的一条通知的所有未读提醒标为已读。
+// 只更新未读行，重复确认保留首次 read_at；调用方须在确认事务内传入同一个 tx。
+func (r *MessageRepo) MarkNoticeReadByReferenceID(ctx context.Context, userID, noticeID uint64) error {
+	if userID == 0 || noticeID == 0 {
+		return nil
+	}
+	return r.db.WithContext(ctx).
+		Model(&domain.Message{}).
+		Where("user_id = ? AND type = ? AND reference_id = ? AND is_read = ?",
+			userID, string(domain.MessageTypeNotice), noticeID, false).
+		Updates(map[string]any{"is_read": true, "read_at": time.Now()}).Error
+}
+
 func (r *MessageRepo) MarkAllRead(ctx context.Context, userID uint64, msgType string) (int64, error) {
 	now := time.Now()
 	q := r.db.WithContext(ctx).

@@ -51,10 +51,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-06-notice-index.md",
-        "hash": "c9f5cfe13ecceacfdbcc0576134ef71d20fd1c7ccbad15a7495f60790f9e4e91"
+        "hash": "0a753ad640062241ecb66fe03741b435415bbe65a63681481e2a40dafed5ddba"
       },
       "contracts": {
-        "backend/api/api-parent/02-notice.md": "5218a600b72709b501f6ed86691642894660c845d6f80d22ceac3a627419c74a"
+        "backend/api/api-parent/02-notice.md": "d63f12d6b68e3569e08e301ce2b17bfdecf345798f1fd7388cbcff1f82a8bdc4"
       },
       "states": [
         "default",
@@ -63,7 +63,7 @@
         "confirmed"
       ],
       "reviewedAt": "2026-12-11",
-      "reason": "317 r2: notice read/confirm linearization, home navigation, preview validation, creator and full-set overview"
+      "reason": "#309 DNA B implementation; runtime acceptance pending #325"
     },
     "parent/07-notice-detail": {
       "scope": "v1",
@@ -79,16 +79,16 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-07-notice-detail.md",
-        "hash": "2dda797db23878810304a939123388b909aa514f6f95840e7dc355c4f085022e"
+        "hash": "e7facc7f53791fb91545f29bbbe54d7c83c5f9860c6d00383380b5807bebdbc5"
       },
       "contracts": {
-        "backend/api/api-parent/02-notice.md": "5218a600b72709b501f6ed86691642894660c845d6f80d22ceac3a627419c74a"
+        "backend/api/api-parent/02-notice.md": "d63f12d6b68e3569e08e301ce2b17bfdecf345798f1fd7388cbcff1f82a8bdc4"
       },
       "states": [
         "default"
       ],
       "reviewedAt": "2026-12-11",
-      "reason": "317 r2: notice read/confirm linearization, home navigation, preview validation, creator and full-set overview"
+      "reason": "#309 attachment/read closure; runtime acceptance pending #325"
     },
     "parent/07a-notice-confirm": {
       "scope": "v1",
@@ -104,10 +104,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-07a-notice-confirm.md",
-        "hash": "3eb5904a4ec45358c441820984daf327da06fdc94471f4ea0b354858fd702ecc"
+        "hash": "538868d6243513dc9d657efe1a50abbfd516398a2d268c846e5e6bf6afe1d332"
       },
       "contracts": {
-        "backend/api/api-parent/02-notice.md": "5218a600b72709b501f6ed86691642894660c845d6f80d22ceac3a627419c74a"
+        "backend/api/api-parent/02-notice.md": "d63f12d6b68e3569e08e301ce2b17bfdecf345798f1fd7388cbcff1f82a8bdc4"
       },
       "states": [
         "default",
@@ -117,7 +117,7 @@
         "revoked"
       ],
       "reviewedAt": "2026-12-11",
-      "reason": "2026-12-12 #317 remove retired confirmation-deadline 409; align v1 contract"
+      "reason": "#309 confirm/message/revoked closure; runtime acceptance pending #325"
     },
     "teacher/08-notice-index": {
       "scope": "v1",

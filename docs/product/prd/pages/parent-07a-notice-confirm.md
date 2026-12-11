@@ -2,7 +2,7 @@
 
 > 设计：`docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/07a-notice-confirm`
 > 契约：`backend/api/api-parent/02-notice.md`
-> 状态：P2 通知模块；设计基线 `design-v1.0.1` / `520152e`
+> 状态：DNA B 代码已实现；真实 DevTools/读屏/视觉验收待 #325，保持 pending
 
 ## 1. 页面定位
 
@@ -75,7 +75,7 @@
 3. **不回执社交化**：家长个人页不显示「N 位家长已读」。
 4. **v1 不做确认截止**：不出现「已截止 / 逾期」；确认只执行一次。
 5. **不占名额/不选项目/无取消报名**：动作只有确认收到。
-6. **撤回后不可确认**：revoked 态无确认栏；老师撤回后家长端不可见（设计以 revoked 深链表达）。
+6. **撤回后不可确认**：revoked 态无确认栏；存量已撤回通知按 G7 结论只读展示撤回前正文与附件，不写读、不写确认。
 7. **A 页面不出现 public/star/points/draft**；不出现「老师已阅」。
 
 ## 8. 接口映射与缺口
@@ -86,12 +86,12 @@
 | 确认 | `PUT /parent/notices/:id/confirm` | 请求 `{}`；响应 `is_confirmed,confirmed_at` | 已有 |
 | 截止校验 | 无 | v1 不设截止 | 不使用 |
 | 错误映射 | 确认接口错误包络 | `40013` → 「该通知当前不可确认」禁重试；`40400` → 已撤回；网络/5xx → 「确认失败，请重试」可重试 | 已有 |
-| 消息回写 | 消息接口 | 30 未读状态 | 设计用 `demo_state` |
+| 消息回写 | `PUT /parent/notices/:id/confirm` 隐式写消息读态 | `type=notice` + `reference_id=notice.id`；已读保留首次 `read_at` | 已有 |
 
 **缺口**：
 
 - ✅ **作者角色（2026-12-02 已解决）**：`creator.role/role_label/class_name`；家长详情本地映射为班主任/配班/生活老师。
-- `[GAP]` **通知 id 与消息关联**：设计用固定 `flu-vaccine` / `wanglaoshi-confirm-flu` key；生产需真实 `notice_id` 与消息 `reference_id`，并定义确认后消息已读的回写方式（W2-5）。
+- ✅ **确认后消息已读（2026-12-12 已解决）**：确认接口在同一事务内把该家长 `type=notice` 且 `reference_id` 等于此通知的未读消息标为已读；已读消息保留首次 `read_at`，失败则整笔确认回滚。
 - `[TBC]` **返回来源**：设计固定回 06；从 30 消息进入时是否应回 30 未定义。
 - ✅ **失败重试（2026-12-02 已解决）**：确认错误按 40013 / 404 / 网络 / 5xx 映射；40013 禁用重试，网络/5xx 保留按钮可重试；成功仅显示 banner，不再叠 toast。
 
@@ -110,13 +110,15 @@
 
 - [ ] AC9：确认中按钮显示「确认中…」并禁用；成功显示 banner 且底栏消失，无重复 toast。（TC-PRN-NOTI-010）
 - [ ] AC10：网络/5xx 在底栏内联「确认失败，请重试」且按钮可重试；40013 内联「该通知当前不可确认」并禁用按钮；404 进入「该通知已撤回，无需确认。」，无底栏；确认时 404 保留已加载正文。（TC-PRN-NOTI-010）
+- [ ] AC11：双击只发一次确认请求；成功只采用服务端 `is_confirmed/confirmed_at`，不伪造 `read_at`；确认后列表待确认项消失、计数减 1，同通知未读消息在同一事务内标为已读。（TC-PRN-NOTI-003、TC-PRN-NOTI-007、TC-PRN-NOTI-010）
+- [ ] AC12：07a 的 default/submitting/confirmed/error/revoked 使用 DNA B；自动化状态断言通过，真实 DevTools/读屏/视觉验收待 #325，保持 pending。（TC-PRN-NOTI-010）
 
 ## 10. 待决 / TBC
 
 | 编号 | 问题 | 影响 | 建议 |
 |---|---|---|---|
 | Q1 | 作者角色/班级 | 作者区 | **已实现（2026-12-02）**：`creator.role/role_label/class_name` |
-| Q2 | 确认后消息已读 | 30 未读准确性 | 明确由确认接口隐式写消息读态，或客户端补 `PUT message/read`（W2-5） |
+| Q2 | 确认后消息已读 | 30 未读准确性 | **已实现（2026-12-12）**：确认事务按 `reference_id` 回写同通知未读消息 |
 | Q3 | 从 30 进入的返回 | 导航 | 支持 `from=30` 回 30 |
 | Q4 | 真实失败/重试 | 体验 | **已实现（2026-12-02）**：40013 禁重试；404 撤回；网络/5xx 可重试 |
 

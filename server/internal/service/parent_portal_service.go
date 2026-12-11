@@ -2183,7 +2183,7 @@ func (s *ParentPortalService) GetNotice(ctx context.Context, pc *ParentPortalCon
 // ConfirmNotice 家长确认通知。
 // 可见性（本园 + 目标班命中 + 已发布）与 need_confirm 都在 notice 行锁内复核，
 // 撤回或改为无需确认后不得写确认记录。写入走 NoticeRepo.RecordConfirmLogInTx 的幂等 upsert
-// （确认隐含已读、重复确认保留首次时间），DB 错误原样上抛。
+// （确认隐含已读、重复确认保留首次时间），并在同一事务内回写该家长的同通知未读消息；DB 错误原样上抛。
 func (s *ParentPortalService) ConfirmNotice(ctx context.Context, pc *ParentPortalContext, id uint64) (map[string]any, error) {
 	classIDs := make([]uint64, len(pc.Students))
 	for i, st := range pc.Students {
@@ -2203,7 +2203,11 @@ func (s *ParentPortalService) ConfirmNotice(ctx context.Context, pc *ParentPorta
 			return ErrParentInvalidParams
 		}
 		confirmedAt, err = s.notice.RecordConfirmLogInTx(ctx, tx, id, pc.UserID)
-		return err
+		if err != nil {
+			return err
+		}
+		// 确认与同通知的站内提醒读态在同一事务内收口，避免列表已确认但消息仍未读。
+		return repository.NewMessageRepo(tx).MarkNoticeReadByReferenceID(ctx, pc.UserID, id)
 	})
 	if err != nil {
 		return nil, err

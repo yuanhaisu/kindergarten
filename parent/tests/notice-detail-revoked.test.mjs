@@ -63,6 +63,12 @@ test("存量撤回通知只读展示，不标记已读也不显示确认栏", as
     markNoticeRead: async () => { markReadCalls += 1 },
     confirmNotice: async () => { confirmCalls += 1 },
     formatCommentTime: () => "",
+    DnaPage: { render() { return null } },
+    DnaCard: { render() { return null } },
+    DnaButton: { render() { return null } },
+    DnaStateBlock: { render() { return null } },
+    navigationBarStyle: () => ({}),
+    readWechatNavigationMetrics: () => ({ top: 0, height: 44, right: 0 }),
     PageShell: { render() { return null } }
   })
 
