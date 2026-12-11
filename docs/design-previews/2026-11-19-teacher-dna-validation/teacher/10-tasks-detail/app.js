@@ -22,11 +22,7 @@
     });
   }
 
-  // 口径来自 A7c 的共享夹具 _shared/task-fixtures.js：09 的卡片与本页的
-  // 统计/名单都从 TaskFixtures.TASK_301 派生，两页不会再出现不同的未提交数。
-  // task_type 是 A0 设计夹具（#186），不是生产字段；light 夹具不进入记录态。
-  // A2a（#188）收口统计/未提交/提醒/结束；A2b（#189）收口待回应/回应/批量/
-  // 内部已阅/编辑撤回/补充。
+  // 统计与待回应样本来自共享任务夹具；本页只展示记录型 v1 状态。
   const TaskFixtures = window.TaskFixtures;
   // P0 任务身份：09 的卡片带 id 进来；旧的 checkin 深链仍作为兜底。
   // 未知 id 回落 301，避免空白详情。
@@ -44,6 +40,7 @@
     periodStart: TASK_SOURCE.startDate,
     periodEnd: TASK_SOURCE.endDate,
     frequency: TASK_SOURCE.frequencyLabel,
+    targetStudentId: TASK_SOURCE.targetStudentId || 0,
     periodDate: TASK_SOURCE.periodDate || "2026-11-20",
     detailState: TASK_SOURCE.detailState || "pending"
   };
@@ -71,8 +68,7 @@
     respondedCount: SHARED_STATS.respondedCount,
     pendingCount: SHARED_STATS.pendingResponses,
     pendingPeriod: SHARED_STATS.pendingPeriod,
-    internalReadCount: SHARED_STATS.internallyRead,
-    unsubmittedCount: SHARED_STATS.unsubmittedTotal ?? TASK_SOURCE.unsubmittedCount ?? 0
+    internalReadCount: SHARED_STATS.internallyRead
   };
 
   // 09 → 10 的回应回写只带「本任务已回应多少条」，没有具体孩子 id。
@@ -87,7 +83,7 @@
   );
 
   // 与 mock-data.json 的 checkins["301"].list 同构；只在本页演示中使用。
-  // A2b 把本周期提交全部纳入样本（3 条），旧周期取 2 条：本页 5 条 / 总待回应 10 条。
+  // 本周期 3 条、旧周期 2 条：本页 5 条 / 总待回应 10 条。
   let CHECKINS = [
     {
       id: 401,
@@ -164,8 +160,8 @@
       supplements: [
         {
           ritual: "sticker",
-          stickerKey: "rainbow",
-          content: "补一朵彩虹贴纸",
+          stickerKey: "smile",
+          content: "补一张笑脸贴纸",
           createdAt: "2026-11-20T20:50:00+08:00"
         }
       ]
@@ -388,7 +384,7 @@
 
   // T12：待回应样本只有 5 条，任务实际仍有 10 条。样本耗尽后用 inline
   // 「查看其余 N 条」把余下 5 条展开在同一个列表里；它们都是旧周期，
-  // 展开后不出现勾选点、不参与全选/批量。
+  // 展开行仍属于普通待回应队列。
   const EXTRA_PENDING = [
     {
       id: 431,
@@ -449,7 +445,7 @@
 
   // #225：家长撤回后，提交离开待回应，旧回应不再有效但保留为历史。
   // 只在 ?state=parent-withdrawn 演示，不放进 CHECKINS：撤回记录不是待办，
-  // 不能被全选/批量/回应下一条或「已回应」计数当成当前提交。
+  // 不能进入回应队列或当前统计。
   const PARENT_WITHDRAWN = {
     id: 404,
     name: "米粒",
@@ -524,6 +520,7 @@
   const supplementCount = $("supplement-count");
   const supplementList = $("supplement-list");
   const supplementEntry = $("supplement-entry");
+  const supplementSuccessBadge = $("supplement-success-badge");
   const closedNote = $("closed-note");
 
   const successTitle = successStrip.querySelector(".success-title");
@@ -534,14 +531,12 @@
     total: $("stat-total"),
     transferred: $("stat-transferred"),
     responded: $("stat-responded"),
-    pending: $("stat-pending"),
-    missing: $("stat-missing")
+    pending: $("stat-pending")
   };
   const pendingCountEl = $("pending-count");
   const periodMeta = $("period-meta");
   const respondedCountEl = $("responded-count");
   const viewResponded = $("view-responded");
-  const missingEntry = $("missing-entry");
   const expandRemainingBtn = $("expand-remaining");
   const pendingList = $("pending-list");
   const sampleEmpty = $("sample-empty");
@@ -744,8 +739,7 @@
     pendingList.dataset.internalReadCount = String(internalReadCount());
   }
 
-  // #225：撤回记录是一段痕迹，不是待办。它不进入待回应队列、不参与全选/批量，
-  // 也不进统计数字；旧回应只以历史样式留在这一块里。
+  // 撤回记录是一段痕迹，不是待办，也不进入当前回应统计。
   function renderParentWithdrawn() {
     const active = state.parentWithdrawn;
     statExclusion.hidden = !active;
@@ -839,7 +833,7 @@
   }
 
   // T12：待回应样本耗尽后 inline 展开真实余量；展开行都是旧周期，
-  // 不出现勾选点、不参与全选/批量。
+  // 展开行仍是普通待回应提交。
   function expandRemaining() {
     if (state.expanded) return;
     EXTRA_PENDING.forEach((item) => {
@@ -859,9 +853,6 @@
     stats.transferred.hidden = noSub || STATS.transferredParticipants === 0;
     stats.responded.textContent = String(respondedTotal());
     stats.pending.textContent = String(pendingTotal());
-    // 未提交只读共享夹具的真实统计，不做 total − participants。
-    stats.missing.textContent = String(noSub ? STATS.totalStudents : STATS.unsubmittedCount);
-    missingEntry.dataset.missingCount = String(noSub ? STATS.totalStudents : STATS.unsubmittedCount);
 
     pendingCountEl.textContent = String(pendingTotal());
     periodMeta.textContent = `本周期 ${pendingPeriod()} 条 · ${fmtShort(TASK.periodDate)}`;
@@ -975,10 +966,15 @@
       return;
     }
 
-    dockScope.textContent = `${current.name} · 回应已完成`;
-    dockHint.textContent = hasNext ? "还有待回应提交" : "本条提交已关闭";
+    dockScope.textContent = state.supplementSent
+      ? `${current.name} · 补充已发送`
+      : `${current.name} · 回应已完成`;
+    dockHint.textContent = state.supplementSent
+      ? "补充已追加，不会单独通知家长"
+      : hasNext ? "还有待回应提交" : "本条提交已关闭";
     dockBack.textContent = "返回待回应";
     dockNext.textContent = "回应下一条";
+    dockNext.hidden = state.mode !== "closed" || state.supplementSent || !hasNext;
   }
 
   function renderDetail() {
@@ -989,8 +985,10 @@
     detailName.textContent = current.name;
     detailDate.textContent = `${fmt(current.createdAt)} · ${periodNote(current)}`;
     detailContent.textContent = current.content;
-    detailStatus.textContent = closed ? "已关闭" : "已提交";
-    detailStatus.className = `status-pill ${closed ? "is-closed" : "is-submitted"}`;
+    detailStatus.textContent = state.supplementSent ? "已补充" : closed ? "已关闭" : "已提交";
+    detailStatus.className = `status-pill ${
+      state.supplementSent ? "is-supplemented" : closed ? "is-closed" : "is-submitted"
+    }`;
     detailCard.dataset.internalRead = state.internalRead.has(current.id) ? "1" : "0";
 
     detailMedia.hidden = !current.media;
@@ -1020,8 +1018,11 @@
     }
     responseBlock.hidden = !closed;
     supplementEntry.hidden = !closed || !current.response;
+    supplementSuccessBadge.hidden = !state.supplementSent;
     closedNote.hidden = !closed;
-    closedNote.textContent = "已关闭 · 这条提交不会再出现在待回应列表";
+    closedNote.textContent = state.supplementSent
+      ? "主回应保持不变 · 补充已追加到同一条回应下"
+      : "已关闭 · 这条提交不会再出现在待回应列表";
 
     if (closed && current.response) {
       responseTime.textContent = fmt(current.response.createdAt);
@@ -1186,8 +1187,10 @@
     const shareCard = $("share-card");
     if (shareCard) shareCard.setAttribute("aria-label", `分享卡片预览：${TASK.title}`);
     if (shareNative) {
-      shareNative.dataset.shareTitle = `扫码打开家长端｜${TASK.title}｜记录一句话，或传一张阅读照片`;
-      shareNative.dataset.sharePath = `pages/tasks/detail?id=${TASK_SOURCE.id}&from=share`;
+      shareNative.dataset.shareTitle = `打开任务分享页｜${TASK.title}｜记录一句话，或传一张阅读照片`;
+      shareNative.dataset.sharePath =
+        `pages/tasks/detail?id=${TASK_SOURCE.id}&from=share` +
+        (TASK.targetStudentId > 0 ? `&target_student_id=${TASK.targetStudentId}` : "");
     }
     document.title = `养成星球 · 老师端 · ${TASK.title}`;
   }

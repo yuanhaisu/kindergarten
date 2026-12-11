@@ -15,7 +15,7 @@ import {
   taskEditPayload
 } from "../src/utils/task-record.mjs"
 import { FREQ_OPTIONS, freqLabel } from "../src/utils/tasks.js"
-import { taskSharePalette } from "../src/utils/task-share.mjs"
+import { buildTaskSharePayload, taskSharePalette } from "../src/utils/task-share.mjs"
 import { addDays, formatDateLabel, shanghaiTodayKey } from "../src/utils/time.js"
 
 const vueBindings = Object.fromEntries(
@@ -77,16 +77,20 @@ function deferred() {
 
 const flush = () => new Promise((resolve) => setImmediate(resolve))
 
-function createCreateHarness(t, { fetchTeacherClassStudents, createTeacherTask, updateTeacherTask, fetchTeacherTaskDetail, pages = [] }) {
+function createCreateHarness(t, { fetchTeacherClassStudents, createTeacherTask, updateTeacherTask, fetchTeacherTaskDetail, pages = [], prepareTaskSharePoster }) {
   let loadHandler
+  let showHandler
   let shareHandler
   const navigation = []
+  const shareMenus = []
   const previousUni = globalThis.uni
   const previousGetCurrentPages = globalThis.getCurrentPages
   globalThis.getCurrentPages = () => pages
   globalThis.uni = {
     setNavigationBarTitle() {},
     showToast() {},
+    showShareMenu(options) { shareMenus.push({ method: "show", ...options }) },
+    hideShareMenu(options) { shareMenus.push({ method: "hide", ...options }) },
     pageScrollTo() {},
     previewImage() {},
     navigateTo(options) { navigation.push({ method: "navigateTo", ...options }) },
@@ -113,7 +117,9 @@ function createCreateHarness(t, { fetchTeacherClassStudents, createTeacherTask, 
     ...vueBindings,
     designTokens,
     taskSharePalette,
+    buildTaskSharePayload,
     onLoad(handler) { loadHandler = handler },
+    onShow(handler) { showHandler = handler },
     onShareAppMessage(handler) { shareHandler = handler },
     createTeacherTask: createTeacherTask || (async () => ({ data: { id: 123 } })),
     updateTeacherTask: updateTeacherTask || (async () => ({ data: { id: 123 } })),
@@ -134,7 +140,7 @@ function createCreateHarness(t, { fetchTeacherClassStudents, createTeacherTask, 
     lockedFieldsForTask,
     taskCreatePayload,
     taskEditPayload,
-    prepareTaskSharePoster: async () => ({ filePath: "/tmp/task-share/task-123-poster.png", width: 750, height: 1000 }),
+    prepareTaskSharePoster: prepareTaskSharePoster || (async () => ({ filePath: "/tmp/task-share/task-123-poster.png", width: 750, height: 1000 })),
     saveTaskSharePoster: async () => "/tmp/task-share/task-123-poster.png",
     PageShell
   }
@@ -146,7 +152,7 @@ function createCreateHarness(t, { fetchTeacherClassStudents, createTeacherTask, 
     app.config.warnHandler = () => {}
     return renderToString(app)
   }
-  return { api, load: (options) => loadHandler(options), render, navigation, share: () => shareHandler() }
+  return { api, load: (options) => loadHandler(options), show: () => showHandler?.(), render, navigation, shareMenus, share: () => shareHandler() }
 }
 
 test("学生名单慢加载时显示加载态，不误报历史目标已移除", async (t) => {
@@ -354,18 +360,81 @@ test("10a 返回按 from 与页面历史正确兜底", async (t) => {
   assert.equal(listDeepLink.navigation.at(-1).url, "/pages/tasks/index")
 })
 
-test("10a 原生分享 payload 使用合成海报并明确扫码打开家长端", async (t) => {
+test("10a 原生分享 payload 使用合成海报并打开老师端分享落地页", async (t) => {
   const { api, load, share } = createCreateHarness(t, {
     fetchTeacherClassStudents: async () => ({ data: [] }),
     createTeacherTask: async () => ({ data: { id: 123 } })
   })
   load({ from: "09" })
+  await flush()
   api.form.value.title = "每日阅读"
   api.form.value.learning_link = "学习关系"
   await api.submitTask()
   const poster = await api.ensureSharePoster()
   const payload = share()
   assert.equal(payload.imagePath, poster.filePath)
-  assert.match(payload.title, /扫码打开家长端/)
-  assert.match(payload.path, /from=share/)
+  assert.deepEqual(payload, {
+    ...buildTaskSharePayload({
+      taskId: 123,
+      title: "每日阅读",
+      requirements: api.form.value.requirements,
+      targetStudentId: 0
+    }),
+    imagePath: poster.filePath
+  })
+})
+
+test("10a 再建一个与继续编辑都会清空旧海报、签名并隐藏分享菜单", async (t) => {
+  const created = createCreateHarness(t, {
+    fetchTeacherClassStudents: async () => ({ data: [] }),
+    createTeacherTask: async () => ({ data: { id: 123 } })
+  })
+  created.load({ from: "09" })
+  await flush()
+  created.api.form.value.title = "旧任务"
+  created.api.form.value.learning_link = "学习关系"
+  await created.api.submitTask()
+  await created.api.ensureSharePoster()
+  assert.ok(created.api.sharePoster.value)
+  created.api.createAnother()
+  assert.equal(created.api.sharePoster.value, null)
+  assert.equal(created.api.sharePosterSignature.value, "")
+  assert.equal(created.shareMenus.at(-1)?.method, "hide")
+  assert.equal(created.share().imagePath, "")
+
+  const editing = createCreateHarness(t, {
+    fetchTeacherClassStudents: async () => ({ data: [] }),
+    updateTeacherTask: async () => ({ data: { id: 123 } })
+  })
+  editing.load({ id: "123", from: "10" })
+  await flush()
+  await editing.api.submitTask()
+  await editing.api.ensureSharePoster()
+  assert.ok(editing.api.sharePoster.value)
+  editing.api.continueEditing()
+  assert.equal(editing.api.sharePoster.value, null)
+  assert.equal(editing.api.sharePosterSignature.value, "")
+  assert.equal(editing.shareMenus.at(-1)?.method, "hide")
+})
+
+test("10a 重置后迟到的旧海报不能回填分享状态", async (t) => {
+  const poster = deferred()
+  const harness = createCreateHarness(t, {
+    fetchTeacherClassStudents: async () => ({ data: [] }),
+    createTeacherTask: async () => ({ data: { id: 123 } }),
+    prepareTaskSharePoster: () => poster.promise
+  })
+  harness.load({ from: "09" })
+  await flush()
+  harness.api.form.value.title = "旧任务"
+  harness.api.form.value.learning_link = "学习关系"
+  await harness.api.submitTask()
+  const pending = harness.api.ensureSharePoster()
+  harness.api.createAnother()
+  poster.resolve({ filePath: "/tmp/old-poster.png", width: 750, height: 1320 })
+  await pending.catch(() => {})
+  await flush()
+  assert.equal(harness.api.sharePoster.value, null)
+  assert.equal(harness.api.sharePosterSignature.value, "")
+  assert.equal(harness.share().imagePath, "")
 })

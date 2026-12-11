@@ -3,11 +3,53 @@ import { freqLabel } from "./tasks.js"
 // 海报使用 750px 设计稿宽度；尺寸是局部排版值，颜色全部来自 design token。
 export const TASK_SHARE_LAYOUT = Object.freeze({
   width: 750,
-  height: 1120,
+  height: 1320,
   margin: 56,
   qrSize: 216,
-  quietZone: 16
+  quietZone: 16,
+  illustrationWidth: 210,
+  illustrationHeight: 112
 })
+
+// 与 parent/src/manifest.json 的 mp-weixin.appid 保持一致。
+export const PARENT_MINI_PROGRAM_APP_ID = "wxdf989efff8796c53"
+export const TASK_SHARE_ILLUSTRATION = "/static/images/task-share-cover.png"
+
+function positiveId(value) {
+  const id = Number(value)
+  return Number.isSafeInteger(id) && id > 0 ? id : 0
+}
+
+export function buildTaskSharePayload({ taskId, title, requirements, targetStudentId = 0 } = {}) {
+  const id = positiveId(taskId)
+  if (!id) throw new Error("分享任务参数不完整")
+  const targetId = positiveId(targetStudentId)
+  const requirementText = Array.isArray(requirements)
+    ? requirements.map((item) => String(item || "").trim()).filter(Boolean).join(" · ")
+    : String(requirements || "").trim()
+  const taskTitle = String(title || "亲子任务").trim() || "亲子任务"
+  const targetQuery = targetId ? `&target_student_id=${targetId}` : ""
+  return {
+    title: `打开任务分享页｜${taskTitle}${requirementText ? `｜${requirementText}` : ""}`,
+    path: `/pages/tasks/detail?id=${id}&from=share${targetQuery}`,
+    imagePath: ""
+  }
+}
+
+export function buildParentTaskNavigation({ taskId, targetStudentId = 0 } = {}) {
+  const id = positiveId(taskId)
+  if (!id) throw new Error("家长端任务参数不完整")
+  const targetId = positiveId(targetStudentId)
+  const targetQuery = targetId ? `&student_id=${targetId}` : ""
+  return { appId: PARENT_MINI_PROGRAM_APP_ID, path: `/pages/tasks/detail?id=${id}${targetQuery}` }
+}
+
+export function taskShareDeadline(task) {
+  const end = String(task?.end_date || "")
+  const match = end.match(/^\d{4}-(\d{2})-(\d{2})$/)
+  const date = match ? `${Number(match[1])}月${Number(match[2])}日` : ""
+  return date ? `截止 ${date} · 老师会看到` : "截止时间暂不可用 · 老师会看到"
+}
 
 export function taskSharePalette(tokens) {
   const dna = tokens?.shared?.color?.identity?.dna
@@ -69,6 +111,14 @@ function shareError(stage, message) {
   return Object.assign(new Error(message), { stage })
 }
 
+// 同一 Canvas 的绘制与导出必须跨调用串行；自动生成与手动保存共用此队列。
+let posterQueue = Promise.resolve()
+function enqueuePoster(operation) {
+  const result = posterQueue.then(operation, operation)
+  posterQueue = result.catch(() => {})
+  return result
+}
+
 function validCount(value) {
   if (value === null || value === undefined || value === "") return null
   const count = Number(value)
@@ -120,7 +170,7 @@ function fillWrapped(ctx, text, x, y, maxWidth, maxLines, lineHeight) {
 function classLine(className, parentCount) {
   const name = String(className || "本班")
   const count = validCount(parentCount)
-  return count === null ? name : `${name} · ${count} 位家长`
+  return count === null ? `${name} · 家长数暂不可用` : `${name} · ${count} 位家长`
 }
 
 function targetLine(task, targetStudentName) {
@@ -130,7 +180,7 @@ function targetLine(task, targetStudentName) {
 }
 
 function drawPoster(ctx, { task, className, parentCount, targetStudentName, qrPath, palette }) {
-  const { width, height, margin, qrSize, quietZone } = TASK_SHARE_LAYOUT
+  const { width, height, margin, qrSize, quietZone, illustrationWidth, illustrationHeight } = TASK_SHARE_LAYOUT
   const contentWidth = width - margin * 2
   ctx.setFillStyle(palette.background)
   ctx.fillRect(0, 0, width, height)
@@ -138,13 +188,21 @@ function drawPoster(ctx, { task, className, parentCount, targetStudentName, qrPa
   ctx.setFillStyle(palette.card)
   ctx.fillRect(32, 32, width - 64, height - 64)
 
+  ctx.drawImage(
+    TASK_SHARE_ILLUSTRATION,
+    width - margin - illustrationWidth,
+    56,
+    illustrationWidth,
+    illustrationHeight
+  )
+
   ctx.setFillStyle(palette.accent)
   ctx.setFontSize(22)
   ctx.fillText("养成星球 · 亲子任务", margin, 92)
 
   ctx.setFillStyle(palette.title)
   ctx.setFontSize(44)
-  let y = fillWrapped(ctx, task.title || "亲子任务", margin, 154, contentWidth, 2, 58)
+  let y = fillWrapped(ctx, task.title || "亲子任务", margin, 154, contentWidth - illustrationWidth - 24, 3, 58)
 
   y += 18
   ctx.setFillStyle(palette.muted)
@@ -155,7 +213,7 @@ function drawPoster(ctx, { task, className, parentCount, targetStudentName, qrPa
   ctx.setFontSize(26)
   const requirements = Array.isArray(task.requirements) && task.requirements.length
     ? task.requirements.join(" · ")
-    : "记录一句话，或传一张照片"
+    : "提交要求暂不可用"
   y = fillWrapped(ctx, requirements, margin, y, contentWidth, 3, 38)
 
   y += 24
@@ -190,10 +248,11 @@ function drawPoster(ctx, { task, className, parentCount, targetStudentName, qrPa
 
   ctx.setFillStyle(palette.muted)
   ctx.setFontSize(20)
+  ctx.fillText(taskShareDeadline(task), margin, height - 112)
   ctx.fillText("完整任务内容以家长端为准", margin, height - 70)
 }
 
-export async function prepareTaskSharePoster({
+async function prepareTaskSharePosterUnlocked({
   taskId,
   task,
   className,
@@ -231,12 +290,18 @@ export async function prepareTaskSharePoster({
   }
 }
 
+export function prepareTaskSharePoster(options) {
+  return enqueuePoster(() => prepareTaskSharePosterUnlocked(options))
+}
+
 export async function saveTaskSharePoster(options) {
-  const poster = await prepareTaskSharePoster(options)
-  try {
-    await withTimeout(saveImageToAlbum(poster.filePath), 15000, "保存到相册超时")
-  } catch (error) {
-    throw shareError("save", error?.message || "保存到相册失败")
-  }
-  return poster.filePath
+  return enqueuePoster(async () => {
+    const poster = await prepareTaskSharePosterUnlocked(options)
+    try {
+      await withTimeout(saveImageToAlbum(poster.filePath), 15000, "保存到相册超时")
+    } catch (error) {
+      throw shareError("save", error?.message || "保存到相册失败")
+    }
+    return poster.filePath
+  })
 }

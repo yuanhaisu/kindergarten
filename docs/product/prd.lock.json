@@ -234,10 +234,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-09-tasks-index.md",
-        "hash": "760b724214e1d4ba94aeb7fe6f03ebf8ef992bc1a55202d5e35fd9c73bcd1255"
+        "hash": "d4116b544629350a05600523e120ed7016b5d29af00bed35cafb44945c25db7b"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "8425c30d11988b45e7432c01f18e285f1f0f49e71b7a135943c2eb88195d2e0a"
+        "backend/api/api-teacher/09-class-and-tasks.md": "0fd2bb300b8140fe4f99ba7aad7c5971753ec0bd5de53adb6f976cf9b8d4f615"
       },
       "states": [
         "default",
@@ -249,7 +249,7 @@
         "light"
       ],
       "reviewedAt": "2026-12-11",
-      "reason": "#318 DNA scope sync only; runtime and visual evidence pending #326"
+      "reason": "#318 final share/state fixes; runtime DNA evidence remains pending #326"
     },
     "parent/21-tasks": {
       "scope": "v1",
@@ -322,20 +322,20 @@
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail",
-        "hash": "f6195eb833003c762b8bb155455748538bae831c8a26b7bbb545206e9c67cd3b",
+        "hash": "9d8f2a41fa0e04f99c924215d79270d2b606399131dee569151831051a787d5e",
         "files": {
-          "index.html": "597675ab9c214d939388131e10ed1be903b72df5c7a0faba664618e0da69773f",
-          "styles.css": "2d7a0d143f54fe81a75e69bbe9c7d72ec197d41e0731de162c56261d036aebb3",
-          "app.js": "2885017621d9516deddd619a12519be94ea28f76ad2e211de207defeff14fd67",
-          "notes.md": "4bcf99603b59d9f4078288d30e15d73d32caa78a874412996b052d717320c9b4"
+          "index.html": "87cd5a827084ff9e13cf27492274c0b056d7af526c688082ab47581bd9289d6c",
+          "styles.css": "c7dba52b21e1107fc66e02760c0f66887f8cd0898d487f0df2e1a7067ecf15a0",
+          "app.js": "8dae289973ff43ea2c0d184d7410b7ef6cf9c66f52ecb325e2998778e3d68546",
+          "notes.md": "000f749ee93aef347926c923b79d7427ad9b38bcfab4af18bb308c1a56094536"
         }
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-10-tasks-detail.md",
-        "hash": "dc9f7b5202098da3f8d3da7c535248c69986d34ca470e33c5e93ad8751265ae5"
+        "hash": "9ecbb15547a3d97730e79dd72e9ac2168f36007c348384b7d8debc0d877a6f78"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "8425c30d11988b45e7432c01f18e285f1f0f49e71b7a135943c2eb88195d2e0a"
+        "backend/api/api-teacher/09-class-and-tasks.md": "0fd2bb300b8140fe4f99ba7aad7c5971753ec0bd5de53adb6f976cf9b8d4f615"
       },
       "states": [
         "pending",
@@ -351,26 +351,26 @@
         "share-card"
       ],
       "reviewedAt": "2026-12-11",
-      "reason": "318 round2 functional fix; DNA/runtime evidence pending #326"
+      "reason": "#318 final share/state fixes; DNA runtime evidence pending #326"
     },
     "teacher/10a-tasks-create": {
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10a-tasks-create",
-        "hash": "53011a09c0596cceb552c4cced9a83e002bd3dcc111b127099c13fbb5d31757a",
+        "hash": "622a60998cbb3c31c3a41356eb023a02e8d6852d55715bf71dd71756842255fc",
         "files": {
-          "index.html": "a2e41cb4ba0e05472fc5ca08b90fb1e7ddf9ee3b13efeda0289dcdb2165bb947",
+          "index.html": "7cf975bbb054f6a051781b0b0f4039c42470ef1cf3fb07b8ba3d6b761cbd3ebd",
           "styles.css": "cc9540a72eee03aaf9e71a68bd3829f4b90439bb5e5d565fd92b90283bb02838",
-          "app.js": "033c48a204c02e3e558907c8cf650e0cdcee1e17c0b9233da5e95aa9dcd89c54",
-          "notes.md": "2f55cae93061e5b89ddf93736deceddbe0bd32bda8ac552fe2b49cff17f157ba"
+          "app.js": "1b4ac03002c2d20b0fffbfcf7e09346a7c125a55cb42824f0dba1734f92d1c6b",
+          "notes.md": "f81a8c6246f39bc6a7f35ac7a3290081d516f8f48cd76e58afe6f00bd9367550"
         }
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-10a-tasks-create.md",
-        "hash": "8748fb4db990b9cf89801d6809ebb667cf923c9c0f2f0bdd2da319ed44e36b09"
+        "hash": "dfd2f62e41e07680d7610b6ceeb31a4868ba8f7abd605ce8906c868c5c26384d"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "8425c30d11988b45e7432c01f18e285f1f0f49e71b7a135943c2eb88195d2e0a"
+        "backend/api/api-teacher/09-class-and-tasks.md": "0fd2bb300b8140fe4f99ba7aad7c5971753ec0bd5de53adb6f976cf9b8d4f615"
       },
       "states": [
         "default",
@@ -387,7 +387,7 @@
         "late"
       ],
       "reviewedAt": "2026-12-11",
-      "reason": "318 round2 functional fix; DNA/runtime evidence pending #326"
+      "reason": "#318 final share/state fixes; runtime DNA evidence remains pending #326"
     },
     "teacher/01-growth-create": {
       "scope": "v1",

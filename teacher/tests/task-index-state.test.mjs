@@ -22,15 +22,17 @@ const compiledIndex = compiledScript.content
   .replace("export default", "return")
 const flush = () => new Promise((resolve) => setImmediate(resolve))
 
-function createIndexHarness(t, { classInfo, classList }) {
+function createIndexHarness(t, { classInfo, classList, tasksResponse }) {
   let loadHandler
+  let pullDownRegistered = false
   const classListCalls = []
+  const navigation = []
   const previousUni = globalThis.uni
   globalThis.uni = {
     showToast() {},
     stopPullDownRefresh() {},
-    navigateTo() {},
-    reLaunch() {}
+    navigateTo(options) { navigation.push({ method: "navigateTo", ...options }) },
+    reLaunch(options) { navigation.push({ method: "reLaunch", ...options }) }
   }
   t.after(() => {
     if (previousUni === undefined) delete globalThis.uni
@@ -40,8 +42,8 @@ function createIndexHarness(t, { classInfo, classList }) {
     ...vueBindings,
     onLoad(handler) { loadHandler = handler },
     onShow() {},
-    onPullDownRefresh() {},
-    fetchTeacherTasks: async () => ({ data: { list: [], stats: {}, business_date: "2026-12-10" } }),
+    onPullDownRefresh() { pullDownRegistered = true },
+    fetchTeacherTasks: async () => tasksResponse || { data: { list: [], stats: {}, business_date: "2026-12-10" } },
     fetchTeacherClassInfo: async () => ({ data: classInfo }),
     fetchTeacherClassList: async () => {
       classListCalls.push(true)
@@ -56,7 +58,7 @@ function createIndexHarness(t, { classInfo, classList }) {
   }
   const component = new Function(...Object.keys(bindings), compiledIndex)(...Object.values(bindings))
   const api = component.setup({}, { expose() {} })
-  return { api, classListCalls, load: (options) => loadHandler(options) }
+  return { api, classListCalls, navigation, load: (options) => loadHandler(options), pullDownRegistered: () => pullDownRegistered }
 }
 
 const activeTask = {
@@ -115,7 +117,7 @@ test("09 未提交必须按真实字段拆分未提交与未绑定", (t) => {
     unsubmitted_only: 8,
     unbound_count: 3
   }
-  assert.equal(api.responseStateText(task), "未提交 11")
+  assert.equal(api.responseStateText(task), "未提交 8")
   assert.equal(api.missingLabel(task), "未提交 8 · 未绑定 3")
 })
 
@@ -170,6 +172,44 @@ test("09 已结束保留未提交总数并单独暴露未绑定人数", (t) => {
     unsubmitted_only: 1,
     unbound_count: 2
   }
-  assert.equal(api.responseStateText(ended), "已完成 · 未提交 3")
+  assert.equal(api.responseStateText(ended), "已完成 · 未提交 1")
   assert.equal(api.missingLabel(ended), "未提交 1 · 未绑定 2")
+})
+
+test("09 未绑定人数不混进进度区，全部未绑定时卡脚只显示未绑定", (t) => {
+  const { api } = createIndexHarness(t, { classInfo: {}, classList: [] })
+  api.today.value = "2026-12-10"
+  const task = { ...activeTask, unsubmitted_count: 3, unsubmitted_only: 0, unbound_count: 3 }
+  assert.equal(api.responseStateText(task), "已收齐")
+  assert.equal(api.missingLabel(task), "未绑定 3")
+})
+
+test("09 v1 不注册下拉刷新，pages.json 也不启用", (t) => {
+  const { pullDownRegistered } = createIndexHarness(t, { classInfo: {}, classList: [] })
+  assert.equal(pullDownRegistered(), false)
+  const pages = JSON.parse(readFileSync(join(HERE, "../src/pages.json"), "utf8"))
+  const index = pages.pages.find((page) => page.path === "pages/tasks/index")
+  assert.notEqual(index.style?.enablePullDownRefresh, true)
+})
+
+test("09 汇总与筛选统计缺失或 null 时不静默显示 0", async (t) => {
+  const { api, load } = createIndexHarness(t, {
+    classInfo: {},
+    classList: [],
+    tasksResponse: { data: { list: [activeTask], stats: { all: null, pending_responses: null }, business_date: "2026-12-10" } }
+  })
+  load()
+  await flush()
+  assert.equal(api.counts.value.all, null)
+  assert.equal(api.summaryPending.value, null)
+})
+
+test("09 任务卡与新建入口使用真实生产导航 URL", (t) => {
+  const { api, navigation } = createIndexHarness(t, { classInfo: {}, classList: [] })
+  api.goDetail(301)
+  api.goCreate()
+  assert.deepEqual(navigation, [
+    { method: "navigateTo", url: "/pages/tasks/detail?from=09&id=301" },
+    { method: "navigateTo", url: "/pages/tasks/create?from=09" }
+  ])
 })

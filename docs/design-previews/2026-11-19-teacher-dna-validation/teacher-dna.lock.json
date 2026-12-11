@@ -100,7 +100,7 @@
     "noDnaRoutes": 14
   },
   "support": {
-    "sha256": "2821f6bf942878e673c63fae32844fc030bc0f1203d78b0d5b36dd1e34c418e5"
+    "sha256": "b3ad373439dd654895f90ef215bf9a192e758d6a625bbddcea12e2dd67b15417"
   },
   "shared": {
     "sha256": "2b270d2f3c627a3032684187f6a65c5ab5f82b77bab246fd66c2e4739a6ba526"
@@ -203,7 +203,7 @@
       "designDir": "teacher/10-tasks-detail",
       "tier": "v1",
       "status": "pending",
-      "designSha256": "99cc702746797e9d58d4898bd26615741abb798f54fabf6145edc394713d177f",
+      "designSha256": "06b6e07310592b5153bebeb2e2a58141969d70095398685155a3b056ce7e868b",
       "codeSha256": "7cdc2469bfc86de829bb9ce5bc1f0145adf921b94140e4d590371e60c2c4ba72",
       "depsSha": "2d9599f83225f4f69fcb0221deae864dbd6201366d036dc85eb453476a7766bc",
       "reviewedAt": null,
@@ -219,7 +219,7 @@
       "designDir": "teacher/10a-tasks-create",
       "tier": "v1",
       "status": "pending",
-      "designSha256": "3696f23c8bfa7fae536cda2ca268810d90d76d8c7625e94c59c316c99127ae3d",
+      "designSha256": "0f6f2a20d529c9484757c34426dadf90c8a249b161e0ae3cead055743529f407",
       "codeSha256": "8291de552612b7102bf868998c6fe41ef4df900b3d5d604128a6517b67992c8c",
       "depsSha": "0b89c2545b6bac9e11867789e6af2e39c8e455e8c3031c3279cfd76fb01541ce",
       "reviewedAt": null,

@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad, onShow, onPullDownRefresh } from "@dcloudio/uni-app"
+import { onLoad, onShow } from "@dcloudio/uni-app"
 import { fetchTeacherTasks } from "@/api/teacher-tasks"
 import { fetchTeacherClassInfo, fetchTeacherClassList } from "@/api/teacher-class"
 import { formatDateLabel, shanghaiTodayKey } from "@/utils/time"
@@ -28,12 +28,13 @@ const classList = ref([])
 let loadSeq = 0
 
 const counts = computed(() => ({
-  all: Number(stats.value?.all || 0),
-  active: Number(stats.value?.active || 0),
-  pending: Number(stats.value?.pending || 0),
-  todo: Number(stats.value?.todo || 0),
-  ended: Number(stats.value?.ended || 0)
+  all: validCount(stats.value?.all),
+  active: validCount(stats.value?.active),
+  pending: validCount(stats.value?.pending),
+  todo: validCount(stats.value?.todo),
+  ended: validCount(stats.value?.ended)
 }))
+const summaryPending = computed(() => validCount(stats.value?.pending_responses))
 const hardError = computed(() => Boolean(loadError.value) && !hasLoaded.value)
 const isInitialLoading = computed(() => !hasLoaded.value && !hardError.value)
 const isAllEmpty = computed(
@@ -96,10 +97,7 @@ async function loadTasks() {
     console.error("[tasks-index] load tasks failed:", e?.message || e)
     loadError.value = "任务加载失败"
   } finally {
-    if (seq === loadSeq) {
-      loading.value = false
-      uni.stopPullDownRefresh()
-    }
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -184,9 +182,9 @@ function responseStateText(task) {
   }
   if (!active && participants === 0) return "无人参与"
   if (!active && participants > 0) {
-    return metrics.missing > 0 ? `已完成 · 未提交 ${metrics.missing}` : "已完成"
+    return metrics.only > 0 ? `已完成 · 未提交 ${metrics.only}` : "已完成"
   }
-  if (metrics.missing > 0) return `未提交 ${metrics.missing}`
+  if (metrics.only > 0) return `未提交 ${metrics.only}`
   return active ? "已收齐" : "已结束"
 }
 
@@ -194,9 +192,10 @@ function unsubmittedLabel(task) {
   const metrics = responseMetrics(task)
   if (!metrics) return "统计暂不可用"
   if (metrics.missing === 0) return ""
+  if (metrics.only === 0) return `未绑定 ${metrics.unbound}`
   return metrics.unbound > 0
     ? `未提交 ${metrics.only} · 未绑定 ${metrics.unbound}`
-    : `未提交 ${metrics.missing}`
+    : `未提交 ${metrics.only}`
 }
 
 function missingLabel(task) {
@@ -221,7 +220,6 @@ function goCreate() {
 
 onLoad(loadClassInfo)
 onShow(loadTasks)
-onPullDownRefresh(loadTasks)
 </script>
 
 <template>
@@ -238,9 +236,9 @@ onPullDownRefresh(loadTasks)
       </view>
 
       <view v-if="showSummary" class="summary">
-        <text>共 {{ counts.all }} 个任务</text>
+        <text>共 {{ counts.all ?? "暂不可用" }} 个任务</text>
         <text class="summary-dot">·</text>
-        <text class="summary-pending">{{ Number(stats.pending_responses || 0) }} 条待回应</text>
+        <text class="summary-pending">{{ summaryPending ?? "暂不可用" }} 条待回应</text>
       </view>
 
       <view v-if="viewState !== 'loading' && viewState !== 'error' && !isAllEmpty" class="filters">
@@ -252,7 +250,7 @@ onPullDownRefresh(loadTasks)
           @click="selectFilter(item.key)"
         >
           <text class="filter-label">{{ item.label }}</text>
-          <text class="filter-count">{{ counts[item.key] }}</text>
+          <text class="filter-count">{{ counts[item.key] ?? "暂不可用" }}</text>
         </view>
       </view>
 

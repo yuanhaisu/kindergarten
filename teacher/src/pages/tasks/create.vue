@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad, onShareAppMessage } from "@dcloudio/uni-app"
+import { onLoad, onShow, onShareAppMessage } from "@dcloudio/uni-app"
 import {
   createTeacherTask,
   updateTeacherTask,
@@ -17,7 +17,12 @@ import {
   taskCreatePayload,
   taskEditPayload
 } from "@/utils/task-record.mjs"
-import { prepareTaskSharePoster, saveTaskSharePoster, taskSharePalette } from "@/utils/task-share.mjs"
+import {
+  buildTaskSharePayload,
+  prepareTaskSharePoster,
+  saveTaskSharePoster,
+  taskSharePalette
+} from "@/utils/task-share.mjs"
 import designTokens from "../../../../shared-design-tokens/tokens.json"
 import PageShell from "@/components/PageShell.vue"
 
@@ -60,10 +65,7 @@ const form = ref(defaultForm())
 
 const isEditing = computed(() => editingId.value > 0)
 const className = computed(() => classInfo.value?.name || "本班")
-const parentCount = computed(() => {
-  const value = Number(classInfo.value?.parent_count)
-  return Number.isFinite(value) && value > 0 ? value : students.value.length
-})
+const parentCount = computed(() => classParentCount.value)
 const submissionHistoryCount = computed(() => Number(stats.value?.submission_history_count || 0))
 const structureLocked = computed(() => submissionHistoryCount.value > 0)
 const activityLocked = computed(() => Boolean(task.value?.activity_id))
@@ -125,8 +127,11 @@ const canSubmit = computed(
   )
 )
 const scopeSummary = computed(() => {
-  const target = Number(form.value.target_student_id) > 0 ? targetStudentName.value : `全班 ${parentCount.value} 人`
-  return `${target} · ${freqLabel(form.value.frequency)}`
+  const target = Number(form.value.target_student_id) > 0 ? targetStudentName.value : "全班"
+  const count = Number(form.value.target_student_id) > 0 || parentCount.value === null
+    ? ""
+    : ` · ${parentCount.value} 位家长`
+  return `${target}${count} · ${freqLabel(form.value.frequency)}`
 })
 const lateLocked = computed(() => activityLocked.value)
 const pageTitle = computed(() => isEditing.value ? "编辑任务" : "新建任务")
@@ -201,6 +206,11 @@ async function loadClassInfo() {
     }
   } catch (e) {
     console.warn("[tasks-create] load class failed:", e?.message || e)
+  }
+  if (succeeded.value) {
+    void ensureSharePoster().catch((error) => {
+      console.warn("[tasks-create] refresh share poster failed:", error?.message || error)
+    })
   }
 }
 
@@ -371,10 +381,12 @@ function goDetail() {
 }
 
 function continueEditing() {
+  resetShareState()
   succeeded.value = false
 }
 
 function createAnother() {
+  resetShareState()
   if (isEditing.value) {
     continueEditing()
     return
@@ -389,42 +401,64 @@ const shareBusy = ref(false)
 const sharePoster = ref(null)
 const sharePosterSignature = ref("")
 let sharePosterPromise = null
+let sharePosterPendingSignature = ""
+let shareGeneration = 0
+
+function resetShareState() {
+  shareGeneration += 1
+  sharePoster.value = null
+  sharePosterSignature.value = ""
+  sharePosterPromise = null
+  sharePosterPendingSignature = ""
+  uni.hideShareMenu?.({ menus: ["shareAppMessage"] })
+}
 
 async function ensureSharePoster() {
   const id = createdId.value || editingId.value
   if (!id) throw new Error("请先保存任务")
   const signature = shareSignature.value
   if (sharePoster.value && sharePosterSignature.value === signature) return sharePoster.value
-  if (!sharePosterPromise) {
-    sharePosterPromise = prepareTaskSharePoster({
-      taskId: id,
-      task: shareTask.value,
-      className: className.value,
-      parentCount: classParentCount.value,
-      targetStudentName: targetStudentName.value,
-      canvasId: "task-share-canvas",
-      palette: SHARE_PALETTE,
-      fetchShareCard: fetchTaskShareCard
-    }).then((poster) => {
-      sharePoster.value = poster
-      sharePosterSignature.value = signature
-      uni.showShareMenu?.({ menus: ["shareAppMessage"] })
-      return poster
-    }).finally(() => {
+  resetShareState()
+  const generation = shareGeneration
+  sharePosterPendingSignature = signature
+  const promise = prepareTaskSharePoster({
+    taskId: id,
+    task: shareTask.value,
+    className: className.value,
+    parentCount: classParentCount.value,
+    targetStudentName: targetStudentName.value,
+    canvasId: "task-share-canvas",
+    palette: SHARE_PALETTE,
+    fetchShareCard: fetchTaskShareCard
+  }).then((poster) => {
+    if (generation !== shareGeneration) throw new Error("分享状态已重置")
+    sharePoster.value = poster
+    sharePosterSignature.value = signature
+    uni.showShareMenu?.({ menus: ["shareAppMessage"] })
+    return poster
+  }).finally(() => {
+    if (sharePosterPromise === promise) {
       sharePosterPromise = null
-    })
-  }
-  return sharePosterPromise
+      sharePosterPendingSignature = ""
+    }
+  })
+  sharePosterPromise = promise
+  return promise
 }
 
 onShareAppMessage(() => {
-  const title = form.value.title.trim() || "亲子任务"
-  const requirement = form.value.requirements.trim()
   const id = createdId.value || editingId.value
+  const payload = id > 0
+    ? buildTaskSharePayload({
+        taskId: id,
+        title: form.value.title,
+        requirements: form.value.requirements,
+        targetStudentId: Number(form.value.target_student_id || 0)
+      })
+    : { title: "亲子任务", path: "/pages/tasks/index", imagePath: "" }
   return {
-    title: `扫码打开家长端｜${requirement ? `${title}｜${requirement}` : title}`,
-    path: id > 0 ? `/pages/tasks/detail?id=${id}&from=share` : "/pages/tasks/index",
-    imagePath: sharePoster.value?.filePath || ""
+    ...payload,
+    imagePath: sharePoster.value && sharePosterSignature.value === shareSignature.value ? sharePoster.value.filePath : ""
   }
 })
 async function shareCreated() {
@@ -460,10 +494,17 @@ async function shareCreated() {
 onLoad((opts) => {
   editingId.value = Number(opts?.id || 0)
   fromPage.value = opts?.from || "09"
-  uni.hideShareMenu?.({ menus: ["shareAppMessage"] })
+  resetShareState()
   loadClassInfo()
   loadStudents()
   if (editingId.value) loadEdit()
+})
+
+onShow(() => {
+  const pendingChanged = sharePosterPromise && sharePosterPendingSignature !== shareSignature.value
+  if (!succeeded.value || pendingChanged || (sharePoster.value && sharePosterSignature.value !== shareSignature.value)) {
+    resetShareState()
+  }
 })
 </script>
 
@@ -721,7 +762,7 @@ onLoad((opts) => {
     <canvas
       canvas-id="task-share-canvas"
       id="task-share-canvas"
-      style="position: fixed; left: -2000px; top: 0; width: 750px; height: 1120px;"
+      style="position: fixed; left: -2000px; top: 0; width: 750px; height: 1320px;"
     />
   </PageShell>
 </template>

@@ -104,7 +104,8 @@
 }
 
 .status-pill.is-active,
-.status-pill.is-submitted {
+.status-pill.is-submitted,
+.status-pill.is-supplemented {
   background: rgba(141, 163, 134, 0.22);
   color: var(--pine);
 }
@@ -851,6 +852,17 @@
   font-size: 12.5px;
   line-height: 1.5;
   color: var(--ink-mid);
+}
+
+.supplement-success-badge {
+  align-self: flex-start;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--sage-deep);
+  color: var(--card);
+  font-size: var(--t-caption);
+  font-weight: 650;
+  line-height: 1.5;
 }
 
 .supplements {

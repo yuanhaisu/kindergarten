@@ -74,9 +74,6 @@
           <p class="stat-note" id="stat-note">待回应 / 已回应按提交条数；同一孩子可多次提交。</p>
           <!-- #225：已撤回的提交不计入待回应 / 已回应；只在 parent-withdrawn 状态显示。 -->
           <p class="stat-exclusion" id="stat-exclusion" hidden><b>已撤回 1 条</b> · 不计入待回应 / 已回应</p>
-          <p class="missing-entry" id="missing-entry" data-missing-count="11" data-missing-source="current-enrolled">
-            <span>未提交 <b id="stat-missing">11</b> 人<small class="missing-base"> · 当前在读</small></span>
-          </p>
         </section>
 
         <section class="checkins" aria-labelledby="list-title">
@@ -168,6 +165,7 @@
             <p class="response-comment" id="response-comment" hidden></p>
             <button class="link-btn supplement-entry" id="supplement-entry" type="button" hidden>补充回应</button>
           </section>
+          <span class="supplement-success-badge" id="supplement-success-badge" hidden>补充 +1</span>
 
           <section class="supplements" id="supplements" hidden>
             <span class="supplement-title" id="supplement-count">补充回应 1 条</span>
@@ -243,7 +241,7 @@
         <header class="sheet-head">
           <div class="sheet-copy">
             <h2 class="sheet-title" id="share-title">分享给家长</h2>
-            <p class="sheet-sub">微信转发卡片仍打开老师端；请让家长扫码打开家长端，或保存海报后转发。</p>
+            <p class="sheet-sub">转发卡片先打开老师端分享页；家长点「打开家长端任务」后，微信确认并跳转。也可保存海报让家长扫码。</p>
           </div>
           <button class="icon-btn sheet-close" id="share-close" type="button" aria-label="关闭分享">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
@@ -277,7 +275,7 @@
         </div>
 
         <button class="btn btn--primary btn--block" id="share-native" type="button"
-          data-share-title="扫码打开家长端｜每日阅读10分钟｜记录一句话，或传一张阅读照片"
+          data-share-title="打开任务分享页｜每日阅读10分钟｜记录一句话，或传一张阅读照片"
           data-share-image="../../_shared/task-cover-autumn.svg"
           data-share-path="pages/tasks/detail?id=301&amp;from=share">分享到群</button>
         <button class="btn btn--ghost btn--block" id="share-save" type="button">保存海报</button>

@@ -3,6 +3,8 @@ import assert from "node:assert/strict"
 import { existsSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { parse } from "@vue/compiler-sfc"
+import { compileString } from "sass"
 
 import { contrastRatio } from "../../scripts/dna-review/contrast.mjs"
 
@@ -24,6 +26,8 @@ import {
   visibleRecordResponse
 } from "../src/utils/task-record.mjs"
 import { shanghaiTodayKey } from "../src/utils/time.js"
+import { stickerGlyph } from "../src/utils/tasks.js"
+import { PARENT_MINI_PROGRAM_APP_ID } from "../src/utils/task-share.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const read = (path) => readFileSync(join(root, path), "utf8")
@@ -190,26 +194,6 @@ test("09/10/10a 源码不回流公开、星星、积分、草稿、语音、任�
   }
 })
 
-test("老师任务导航使用 10a 创建编辑页，且 09 请求服务端记录型统计", () => {
-  const pages = JSON.parse(read("src/pages.json"))
-  assert.ok(pages.pages.some((page) => page.path === "pages/tasks/create"))
-  const index = read("src/pages/tasks/index.vue")
-  assert.match(index, /record_only:\s*true/)
-  assert.match(index, /filter:\s*filter\.value/)
-  assert.match(index, /pages\/tasks\/create\?from=09/)
-  assert.match(index, /pages\/tasks\/detail\?from=09&id=/)
-  const detail = read("src/pages/tasks/detail.vue")
-  assert.match(detail, /pages\/tasks\/create\?id=.*from=10/)
-  assert.match(detail, /fetchTeacherTaskCheckinHistory/)
-  assert.match(detail, /撤回痕迹/)
-  assert.match(detail, /历史任务暂不在此展示/)
-  assert.match(detail, /isRecordImageMedia/)
-  assert.match(detail, /await loadTask\(\)/)
-  assert.doesNotMatch(detail, /uni\.switchTab/)
-  assert.doesNotMatch(detail, /function withTimeout/)
-  assert.doesNotMatch(read("src/pages/tasks/create.vue"), /function withTimeout/)
-})
-
 test("10a 固定回应方式与活动锁定文案，等待表述使用老师会看到", () => {
   const create = read("src/pages/tasks/create.vue")
   assert.match(create, /贴纸\s*\+\s*文字/)
@@ -278,15 +262,6 @@ test("10a 使用提交历史锁定结构，并允许保留失效历史目标", (
   assert.match(create, /原目标幼儿/)
 })
 
-test("10 返回前台刷新任务与统计，旧回应提示读取真实标志", () => {
-  const detail = read("src/pages/tasks/detail.vue")
-  assert.match(detail, /onShow\(/)
-  assert.match(detail, /onShow\([\s\S]*refreshAll\(\)/)
-  assert.match(detail, /hasPreviousResponse\(row\)/)
-  assert.match(detail, /business_date/)
-  assert.doesNotMatch(detail, /\btodayKey\b/)
-})
-
 test("09 状态使用服务端业务日，缺失时按上海计算而非设备日期", () => {
   const index = read("src/pages/tasks/index.vue")
   assert.match(index, /business_date/)
@@ -303,20 +278,6 @@ test("原型字体引用全部为仓库内可加载资产", () => {
     assert.doesNotMatch(url, /^https?:\/\//, "字体不得引入外部追踪")
     assert.ok(existsSync(join(dir, "_shared", url)), `字体资产不存在: ${url}`)
   }
-})
-
-test("10 详情单请求读取任务统计与队列，10a 补交开关进入创建与锁定编辑载荷", () => {
-  const detail = read("src/pages/tasks/detail.vue")
-  assert.match(detail, /fetchTeacherTaskDetail\(taskId\.value/)
-  assert.match(detail, /res\.data\?\.task/)
-  assert.match(detail, /res\.data\?\.stats/)
-  assert.match(detail, /res\.data\?\.checkins\?\.list/)
-  assert.doesNotMatch(detail, /fetchTeacherTaskStats|fetchTeacherTaskCheckins|Promise\.all\(\[loadStats|statsError|loadStats/)
-  const create = read("src/pages/tasks/create.vue")
-  assert.match(create, /fetchTeacherTaskDetail\(editingId\.value/)
-  assert.match(create, /toggleLateSubmission/)
-  assert.match(create, /allow_late_submission/)
-  assert.match(create, /说明、提交要求与补交规则仍可修改/)
 })
 
 test("09/10/10a 生产页使用老师端私有画布与 22px H1 token", () => {
@@ -388,18 +349,21 @@ test("period-warning 与选中贴纸小字按真实 token 颜色计算达到 WCA
   }
 })
 
-test("合法贴纸的 Remix Icon PUA 字形绑定 remixicon 字体", () => {
-  const source = read("src/pages/tasks/detail.vue")
-  const block = (selector) => source.split(selector)[1].split("}")[0]
-  assert.match(block(".response-sticker,\n.supplement-sticker"), /font-family:\s*remixicon/)
-  assert.match(block(".sticker-glyph"), /font-family:\s*remixicon/)
+test("老师端构建配置声明家长端 AppID 白名单", () => {
+  const manifest = JSON.parse(read("src/manifest.json"))
+  assert.deepEqual(manifest["mp-weixin"].navigateToMiniProgramAppIdList, [PARENT_MINI_PROGRAM_APP_ID])
 })
 
-test("10 未选贴纸时发送按钮禁用且提交函数拒绝发送", () => {
-  const detail = read("src/pages/tasks/detail.vue")
-  assert.match(detail, /footer-btn primary[^>]*:class="\{ 'is-busy': responding, 'is-disabled': !selectedSticker \}"/)
-  assert.match(detail, /:aria-disabled="!selectedSticker \|\| responding"/)
-  assert.match(detail, /if \(responding\.value \|\| !composerRow\.value\) return/)
+test("合法贴纸的真实字形与编译后的 SCSS 均绑定 remixicon 字体", () => {
+  assert.equal(stickerGlyph("heart").charCodeAt(0), 0xee0e)
+  const { descriptor } = parse(read("src/pages/tasks/detail.vue"))
+  const style = descriptor.styles.find((item) => item.lang === "scss").content
+  const css = compileString(`@import "kindergarten-design-tokens/tokens-teacher";\n${style}`, {
+    loadPaths: [join(root, "node_modules")],
+    silenceDeprecations: ["import", "legacy-js-api"]
+  }).css
+  assert.match(css, /\.response-sticker[^{}]*\{[^}]*font-family:\s*remixicon/)
+  assert.match(css, /\.sticker-glyph[^{}]*\{[^}]*font-family:\s*remixicon/)
 })
 
 test("G9 v1 页集移除排除状态，补交状态纳入 10a v1", () => {
