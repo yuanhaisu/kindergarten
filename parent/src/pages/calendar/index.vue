@@ -212,15 +212,17 @@ function requestRange() {
   }
 }
 
-function announceSelection() {
+function announceSelection({ pending = false } = {}) {
   const count = dayEvents.value.length
-  const countText = count ? `${count} 个安排` : "无安排"
+  const countText = pending
+    ? "正在加载安排"
+    : count ? `${count} 个安排` : "无安排"
   selectionAnnouncement.value = `已选择 ${formatDateLabel(selected.value)}，${formatWeekday(selected.value)}，${countText}`
 }
 
-function updateSelection(iso) {
+function updateSelection(iso, { pending = false } = {}) {
   selected.value = iso
-  announceSelection()
+  announceSelection({ pending })
 }
 
 async function loadEvents({ skeleton = true } = {}) {
@@ -288,7 +290,7 @@ function shiftMonth(delta) {
     ? todayKey.value
     : formatYmd(new Date(y, m, Math.min(previousDay, daysInMonth(y, m))))
   resetTransient()
-  updateSelection(selected.value)
+  updateSelection(selected.value, { pending: true })
   loadEvents()
 }
 
@@ -297,11 +299,12 @@ function goToday() {
   const sameMonth = isCurrentMonth.value
   const alreadyHere = sameMonth && selected.value === todayKey.value
   if (alreadyHere && !loadError.value) return
+  const shouldLoad = !sameMonth || !hasLoaded.value || Boolean(loadError.value)
   view.value = { ...todayView.value }
   selected.value = todayKey.value
   resetTransient()
-  updateSelection(selected.value)
-  if (!sameMonth || !hasLoaded.value || loadError.value) loadEvents()
+  updateSelection(selected.value, { pending: shouldLoad })
+  if (shouldLoad) loadEvents()
 }
 
 function onTodayClick() {
@@ -362,11 +365,12 @@ async function jumpToChange(item) {
   const m = date.getMonth()
   const monthChanged = y !== view.value.y || m !== view.value.m
   const loaded = events.value.some((event) => String(event.id) === String(item.id))
+  const shouldLoad = monthChanged || !loaded
   view.value = { y, m }
   selected.value = dateKeyOf(item)
   resetTransient()
-  updateSelection(selected.value)
-  if (monthChanged || !loaded) {
+  updateSelection(selected.value, { pending: shouldLoad })
+  if (shouldLoad) {
     await loadEvents()
     if (loadError.value) return
   }

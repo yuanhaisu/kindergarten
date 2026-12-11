@@ -45,6 +45,13 @@ const compiledTemplate = templateSource
   .replace("export function render", "return function render")
 
 const flush = () => new Promise((resolve) => setImmediate(resolve))
+const waitFor = async (predicate, message) => {
+  for (let i = 0; i < 20; i += 1) {
+    if (predicate()) return
+    await flush()
+  }
+  assert.fail(message)
+}
 const WECHAT_390X844 = {
   getWindowInfo: () => ({ windowWidth: 390, statusBarHeight: 47 }),
   getMenuButtonBoundingClientRect: () => ({ top: 53, bottom: 85, height: 32, left: 291, right: 378 })
@@ -466,6 +473,85 @@ test("26 页无安排日显示中性文案与读屏公告", async (t) => {
   assert.match(html, /周日/)
   assert.match(html, /这一天没有安排。/)
   assert.match(html, /已选择 11月15日，周日，无安排/)
+})
+
+test("26 页跨月延迟请求期间不根据旧事件误报无安排", async (t) => {
+  let resolveDecember
+  const decemberEvent = {
+    ...calendarEvents[0],
+    id: 5,
+    title: "十二月班级活动",
+    event_date: "2026-12-12"
+  }
+  const harness = createCalendarHarness(t, {
+    fetchClassCalendar: (params) => {
+      if (params.end.startsWith("2026-12")) {
+        return new Promise((resolve) => { resolveDecember = resolve })
+      }
+      return Promise.resolve({ data: { list: calendarEvents, total: calendarEvents.length } })
+    }
+  })
+  await harness.load()
+
+  harness.api.shiftMonth(1)
+  await flush()
+
+  assert.equal(harness.api.selected.value, "2026-12-12")
+  assert.doesNotMatch(harness.api.selectionAnnouncement.value, /无安排/)
+  assert.match(await harness.render(), /aria-live="polite"/)
+
+  resolveDecember({ data: { list: [decemberEvent], total: 1 } })
+  await waitFor(
+    () => /已选择 12月12日，周六，1 个安排/.test(harness.api.selectionAnnouncement.value),
+    "跨月请求成功后应播报真实安排数"
+  )
+
+  assert.match(harness.api.selectionAnnouncement.value, /已选择 12月12日，周六，1 个安排/)
+})
+
+test("26 页回到今天的延迟请求期间不根据旧月份误报无安排", async (t) => {
+  let resolveNovember
+  let deferNovember = false
+  const decemberEvent = {
+    ...calendarEvents[0],
+    id: 5,
+    title: "十二月班级活动",
+    event_date: "2026-12-12"
+  }
+  const harness = createCalendarHarness(t, {
+    fetchClassCalendar: (params) => {
+      if (params.end.startsWith("2026-12")) {
+        return Promise.resolve({ data: { list: [decemberEvent], total: 1 } })
+      }
+      if (deferNovember) {
+        return new Promise((resolve) => { resolveNovember = resolve })
+      }
+      return Promise.resolve({ data: { list: calendarEvents, total: calendarEvents.length } })
+    }
+  })
+  await harness.load()
+  harness.api.shiftMonth(1)
+  await waitFor(
+    () => /已选择 12月12日，周六，1 个安排/.test(harness.api.selectionAnnouncement.value),
+    "十二月请求成功后应播报真实安排数"
+  )
+  assert.match(harness.api.selectionAnnouncement.value, /已选择 12月12日，周六，1 个安排/)
+
+  deferNovember = true
+  harness.api.goToday()
+  await flush()
+
+  assert.equal(harness.api.selected.value, "2026-11-12")
+  assert.doesNotMatch(harness.api.selectionAnnouncement.value, /无安排/)
+  assert.match(await harness.render(), /aria-live="polite"/)
+
+  resolveNovember({ data: { list: calendarEvents, total: calendarEvents.length } })
+  await waitFor(
+    () => /已选择 11月12日，周四，1 个安排/.test(harness.api.selectionAnnouncement.value),
+    "回到今天请求成功后应播报真实安排数"
+  )
+
+  assert.match(harness.api.selectionAnnouncement.value, /已选择 11月12日，周四，1 个安排/)
 })
 
 test("26 页读屏直播区域在骨架与错误态常驻", async (t) => {
