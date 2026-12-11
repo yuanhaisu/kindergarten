@@ -606,6 +606,75 @@ test("26 页同月已加载变更跳转后同步更新选择、议程与读屏�
   await new Promise((resolve) => setTimeout(resolve, 80))
 })
 
+test("26 页跨月变更跳转延迟请求期间播报加载中，成功后播报真实议程", async (t) => {
+  class MonthBoundaryDate extends Date {
+    constructor(...args) {
+      if (args.length === 0) super(2026, 10, 30, 10, 20, 0, 0)
+      else super(...args)
+    }
+    static now() {
+      return new Date(2026, 10, 30, 10, 20, 0, 0).getTime()
+    }
+  }
+  const novemberEvent = {
+    ...calendarEvents[0],
+    id: 6,
+    title: "十一月最后一天活动",
+    event_date: "2026-11-30",
+    change_summary: "时间调整"
+  }
+  const changedEvent = {
+    ...calendarEvents[0],
+    id: 7,
+    title: "十二月首次活动",
+    event_date: "2026-12-01",
+    change_summary: "日期调整"
+  }
+  const anotherDecemberEvent = {
+    ...calendarEvents[0],
+    id: 8,
+    title: "十二月第二次活动",
+    event_date: "2026-12-01",
+    start_time: "10:00",
+    end_time: "11:00"
+  }
+  let resolveDecember
+  const harness = createCalendarHarness(t, {
+    fetchers: { Date: MonthBoundaryDate },
+    fetchClassCalendar: (params) => {
+      if (params.end === "2026-12-31") {
+        return new Promise((resolve) => { resolveDecember = resolve })
+      }
+      return Promise.resolve({ data: { list: [novemberEvent, changedEvent], total: 2 } })
+    }
+  })
+  t.after(() => harness.unload())
+  await harness.load()
+  assert.equal(harness.api.selected.value, "2026-11-30")
+  assert.deepEqual(harness.api.view.value, { y: 2026, m: 10 })
+  assert.equal(harness.api.events.value.length, 2)
+
+  const jumping = harness.api.jumpToChange(changedEvent)
+  await waitFor(() => Boolean(resolveDecember), "跨月变更跳转应发起延迟请求")
+
+  assert.equal(harness.api.selected.value, "2026-12-01")
+  assert.equal(harness.api.selectionAnnouncement.value, "已选择 12月1日，周二，正在加载安排")
+  const pendingHtml = await harness.render()
+  assert.equal((pendingHtml.match(/aria-live="polite"/g) || []).length, 1)
+  assert.match(pendingHtml, /已选择 12月1日，周二，正在加载安排/)
+
+  resolveDecember({ data: { list: [changedEvent, anotherDecemberEvent], total: 2 } })
+  await jumping
+
+  assert.equal(harness.api.selectionAnnouncement.value, "已选择 12月1日，周二，2 个安排")
+  assert.equal(harness.api.dayEvents.value.length, 2)
+  assert.equal(harness.api.highlightId.value, "7")
+  const loadedHtml = await harness.render()
+  assert.equal((loadedHtml.match(/aria-live="polite"/g) || []).length, 1)
+  assert.match(loadedHtml, /已选择 12月1日，周二，2 个安排/)
+  await new Promise((resolve) => setTimeout(resolve, 80))
+})
+
 test("26 页加载失败不编造活动，重试成功后恢复真实数据", async (t) => {
   t.mock.method(console, "warn", () => {})
   let attempts = 0
