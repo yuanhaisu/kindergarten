@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs"
 
 import {
   canWriteModuleAccess,
+  entitlementModuleCodes,
   hasModuleAccess,
   moduleAccess,
   nextModuleBoundaryDelay
@@ -73,12 +74,66 @@ test("TC-NEW-ENT-0028 缓存缺失时保持旧口径，由服务端最终强校�
   assert.equal(canWriteModuleAccess(null, "growth", NOW), true)
 })
 
+test("TC-NEW-ENT-0029 模块边界集合覆盖 entitlement 中全部模块状态", () => {
+  const data = entitlementData()
+  data.modules.push("diet", "growth_report")
+  data.module_states.diet = { state: "active", expires_at: EXPIRES_AT, grace_until: GRACE_UNTIL }
+  data.module_states.growth_report = { state: "active", expires_at: null, grace_until: null }
+
+  assert.deepEqual(entitlementModuleCodes(data), ["base", "growth", "album", "diet", "growth_report"])
+  assert.deepEqual(entitlementModuleCodes({ modules: ["base", "growth"] }), ["base", "growth"])
+  assert.deepEqual(entitlementModuleCodes(null), [])
+})
+
 test("TC-NEW-ENT-0029 可见页面按最近 expiry/grace 边界调度刷新", () => {
   const data = entitlementData()
   assert.equal(nextModuleBoundaryDelay(data, "growth", NOW - 60_000), 60_000)
   assert.equal(nextModuleBoundaryDelay(data, "growth", NOW), Date.parse(GRACE_UNTIL) - NOW)
   assert.equal(nextModuleBoundaryDelay(data, "growth", Date.parse(GRACE_UNTIL)), null)
   assert.equal(nextModuleBoundaryDelay(data, "album", NOW), null)
+})
+
+test("TC-NEW-ENT-0029 多模块组合按最近 expiry/grace 边界调度", () => {
+  const data = entitlementData()
+  data.module_states.album = {
+    state: "active",
+    expires_at: new Date(NOW + 30_000).toISOString(),
+    grace_until: new Date(NOW + 90_000).toISOString(),
+    read_only: false
+  }
+
+  assert.equal(nextModuleBoundaryDelay(data, ["growth", "album"], NOW), 30_000)
+  assert.equal(nextModuleBoundaryDelay(data, ["album", "growth"], NOW + 30_000), 60_000)
+  assert.equal(nextModuleBoundaryDelay(data, ["growth", "album"], NOW + 90_000), Date.parse(GRACE_UNTIL) - NOW - 90_000)
+  assert.equal(nextModuleBoundaryDelay(data, [], NOW), null)
+})
+
+test("TC-NEW-ENT-0029 boundary restart 重新读取动态模块集合", () => {
+  let data = null
+  const clock = loadBoundaryWatcher(() => data, NOW)
+  const handle = clock.watch(() => entitlementModuleCodes(data), () => {})
+
+  assert.equal(clock.timers.length, 0, "冷缓存没有模块边界时不排程")
+
+  data = {
+    modules: ["base", "diet"],
+    module_states: {
+      base: { state: "active", expires_at: null, grace_until: null },
+      diet: {
+        state: "active",
+        expires_at: new Date(NOW + 60_000).toISOString(),
+        grace_until: new Date(NOW + 120_000).toISOString()
+      }
+    }
+  }
+  handle.restart()
+  assert.equal(clock.timers.length, 1)
+  assert.equal(clock.timers[0].delay, 60_000, "加载授权后必须按新缓存中的最近边界重排")
+
+  data = null
+  handle.restart()
+  assert.equal(clock.timers.length, 0, "清缓存后必须移除旧模块边界 timer")
+  handle.stop()
 })
 
 function loadEntitlementLoader(initialCache = null) {
@@ -160,6 +215,7 @@ test("TC-NEW-ENT-0033 teacher A 旧请求成功在 B 强制刷新失败后仍落
 })
 
 function loadBoundaryWatcher(data, initialNow) {
+  const readData = typeof data === "function" ? data : () => data
   const source = readFileSync(new URL("../src/utils/entitlements.js", import.meta.url), "utf8")
   const start = source.indexOf("export function watchModuleBoundary")
   const end = source.indexOf("\nexport function entitlementExpiresAt", start)
@@ -189,8 +245,8 @@ function loadBoundaryWatcher(data, initialNow) {
     `${watcherSource}\nreturn watchModuleBoundary`
   )
   const watch = factory(
-    () => data,
-    (_data, code) => nextModuleBoundaryDelay(data, code, now),
+    readData,
+    (_data, code) => nextModuleBoundaryDelay(_data, code, now),
     setTimeoutStub,
     clearTimeoutStub,
     maxTimerDelay

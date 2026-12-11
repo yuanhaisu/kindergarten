@@ -386,6 +386,28 @@
 | TC-NEW-NTC-0035 | 08b 分页：`page_size=20`，切 tab 重置第 1 页，触底/「加载更多」追加；overlay 打开时不触发列表 loadMore | P0 | UI | 🚧 |
 | TC-NEW-NTC-0036 | 08b 错误与竞态：首屏失败显示「回执没有加载出来」+ 重试；切 tab 失败保留上一份名单 + toast；快速切 tab 只应用最后一次响应 | P1 | UI | 🚧 |
 
+### 老师通知 v1 共享契约（#317，2026-12-11）
+
+> 契约：`backend/api/api-teacher/04-notices.md`、`backend/api/api-parent/02-notice.md`。
+> 后端实现：`teacher_notice_remind_test.go`、`parent_notice_pending_test.go`、`identity_merge_relations_test.go`；
+> 路由/门禁：`router_notice_test.go`、`module_gate_test.go`；页面：`teacher/tests/notice-lifecycle.test.mjs`。
+> DB-backed 状态 🚧 表示代码已落地、真实 MySQL 验证待隔离测试库；不得据此宣称 DNA/runtime accept。
+
+| TC ID | 名称 | 优先级 | 类型 | 状态 |
+|-------|------|--------|------|------|
+| TC-NEW-NTC-0037 | 发布预览-多班家长按账号去重、need_confirm 默认 false、预览不落通知；status/scheduled_at 校验与 POST 一致 | P0 | Unit | 🚧 |
+| TC-NEW-NTC-0038 | 未读提醒-只发未读、24h 内重复不写消息、满 24h 可再提醒、与家长已读按 notice 行锁线性化 | P0 | Unit | 🚧 |
+| TC-NEW-NTC-0039 | 未读提醒-独立连接并发点击只写一次、跨班同一家长只收一条 | P0 | Unit | 🚧 |
+| TC-NEW-NTC-0040 | 回执搜索-家长昵称/代表幼儿姓名可搜、全量计数不随 q 改变 | P0 | Unit | 🚧 |
+| TC-NEW-NTC-0041 | 通知生命周期-草稿/定时/撤回不提供提醒 | P0 | Unit | 🚧 |
+| TC-NEW-NTC-0042 | 家长撤回只读-详情返回正文、列表不返回、read/confirm 不落记录；撤回与写回执按 notice 行锁线性化 | P0 | Unit | 🚧 |
+| TC-NEW-NTC-0043 | 提醒事务-消息写失败回滚 24h 窗口、同窗口可重试 | P0 | Unit | 🚧 |
+| TC-NEW-NTC-0044 | 路由门禁-preview/remind 已注册、teacher consent 生效、parent 拒绝、通知归 base | P0 | Unit | ✅ |
+| TC-NEW-NTC-0045 | 03/03a-默认无需确认、服务端去重预览、确认后才发布、不承诺微信提醒；DNA/runtime pending #326 | P0 | UI | 🚧 |
+| TC-NEW-NTC-0046 | 08b-搜索/分享入口/只提醒未读可见入口、A 页面无内部提案口径与删除撤回调用；跨小程序分享 BLOCKED，DNA/runtime pending #326 | P0 | UI | 🚧 |
+| TC-NEW-NTC-0047 | 身份合并-notice_reminders 唯一键去重、迁移到正式账号并保留最近 last_reminded_at | P0 | Unit | 🚧 |
+| TC-NEW-NTC-0048 | 工作台通知待办-真实 notice_id + 去提醒导航 08b 未读 tab、不直接调用 remind；unread_notices 按通知全量去重，概览与待办共用目标班/已读口径 | P0 | Unit | 🚧 |
+
 ## 家长请假（对应 OpenSpec 变更 `parent-leave-details`）
 
 > 覆盖 `openspec/changes/parent-leave-details/specs/parent-leave/spec.md` 的 9 个 Scenario，
@@ -402,6 +424,11 @@
 | TC-NEW-LV-0007 | 撤销守卫-已同意请假撤销返回业务错误且状态不变 | P0 | Unit | ✅ |
 | TC-NEW-LV-0008 | 状态标签-已拒绝在列表与详情代码一致、标签为「已拒绝」 | P0 | Unit | ✅ |
 | TC-NEW-LV-0009 | 接送人-创建后详情可回显 | P0 | Unit | ✅ |
+| TC-NEW-LV-0010 | 家长请假列表 DNA B-default/empty/error；筛选、新建、详情与返回点击 | P1 | UI | 🚧 自动化渲染与交互断言通过；真实 DevTools/DNA runtime evidence 待 #325，保持 pending |
+| TC-NEW-LV-0011 | 请假详情真实就医凭证预览、保存、签名刷新与失败重试 | P0 | UI | 🚧 自动化渲染与交互断言通过；真实 DevTools/DNA runtime evidence 待 #325，保持 pending |
+| TC-NEW-LV-0012 | 取消态文案、重提预填与列表/详情日期状态同源 | P1 | UI | 🚧 自动化渲染与交互断言通过；真实 DevTools/DNA runtime evidence 待 #325，保持 pending |
+
+> A06 页面 setup + SSR 已通过；真实微信开发者工具点击、390×844 与 console/pageerror evidence 仍 pending，按批准计划延期到 #325。09-leave-create 因共享 leave helper 变化导致 accepted deps 证据漂移，已诚实重开为 pending，待 #325 重新验收。
 
 ## 成长 (GRW)
 
@@ -553,7 +580,7 @@
 
 | TC ID 前缀 | 模块 | 页面 | 用例数 |
 |-----------|------|------|--------|
-| TC-TCH-HOME | 首页工作台 | `pages/index/index` | 17 |
+| TC-TCH-HOME | 首页工作台 | `pages/index/index` | 23 |
 | TC-TCH-NOTI | 通知管理 | `pages/notice/create` | 36 |
 | TC-TCH-LEAV | 请假审批 | `pages/leave/index` | 15 |
 | TC-TCH-GRWT | 成长记录 | `pages/growth/*` | 39 |
@@ -564,7 +591,7 @@
 | TC-TCH-DOCT | 入园晨检 | `pages/doctor/checkin` | 4 |
 | TC-TCH-MSG | 消息中心 | `pages/messages/index` | 4 |
 | TC-TCH-GLB | 全局通用 | 跨模块 | 17 |
-| **合计** | **10 模块** | **20 页面** | **214** |
+| **合计** | **10 模块** | **20 页面** | **220** |
 
 > 详见 [TEACHER_TEST_CASES.md](./TEACHER_TEST_CASES.md)
 
@@ -699,6 +726,30 @@
 | TC-NEW-TGR-0005 | 同步状态由 sync_to_feed 驱动 | P1 | UI | 🔲 |
 | TC-NEW-TGR-0006 | 编辑提交更新原记录（计数不变） | P0 | Integration | 🔲 |
 | TC-NEW-TGR-0007 | 编辑态载入既有内容 | P0 | UI | 🔲 |
+| TC-NEW-TGR-0008 | 01 默认路径先照片和一句话，补充观察收起且无语音入口 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0009 | 01 publishing/success/error 状态机与重试，成功不自动跳走 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0010 | 01 到期编辑保留历史只读并阻断提交 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0011 | 07 评论加载中不阻塞正文 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0012 | 07 评论失败保留正文且只重试评论 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0013 | 07 正文失败不吞掉已成功评论 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0014 | 07 编辑/评论可用且无删除、语音入口 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0016 | 01 编辑态可把已发布全班记录改为仅内部记录 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0017 | 07 评论 loading 禁发且旧首屏响应不覆盖发帖刷新 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0018 | 01 publishing 冻结提交载荷、范围与徽章快照 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0019 | 01 纯文本可发布且不标 DNA default | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0020 | 01 到期全班编辑展示真实班级名与补充观察 | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0021 | 01 编辑加载中或失败均禁止提交，重试成功后才激活表单 | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0022 | 01 个人改回全班只清个人选择，不隐式重新公开内部记录 | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0023 | 01 午睡小时 chip 写入分钟，创建仍携带 date | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0024 | 01 编辑 PUT 不包含 date | P2 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0025 | 01 发布失败后的范围文案沿用失败载荷快照 | P2 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0026 | 01 到期只读展示照片说明与真实班级，续费后补载标签徽章并可重试班级信息 | P2 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0027 | 07 评论 POST 成功后刷新失败保留已加载分页并可重试失败操作 | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0028 | 07 评论 POST 成功时 loadSeq 变化仍清空输入并刷新当前记录 | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0029 | 07 loadMore 与旧 loadComments 竞态结束后不残留 commentsLoading | P2 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0030 | 06 个体记录不因 sync_to_feed=false 显示待处理或未同步 | P2 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0031 | 01 既有 60/120/180 分钟记录正确命中午睡小时 chip | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0015 | 06 baseline default/empty/error/expired-readonly（non-DNA） | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
 
 ### 老师端成长记录目标学生选择（对应 OpenSpec 变更 `teacher-growth-student-picker`）
 
@@ -1038,6 +1089,9 @@
 | TC-NEW-TSK-0213 | 撤回后编辑冻结与失效目标保存 | P0 | FUNC | ✅ `TestTeacherTaskC5T6BSubmissionHistorySurvivesWithdraw` / `TestTeacherTaskC5T6BInactiveTargetWithoutHistoryAllowsSafeUpdate`：历史计数包含撤回；无历史目标转班可保留原目标改说明，新目标仍校验归属 |
 | TC-NEW-TSK-0214 | 上海业务日与详情返回刷新 | P0 | FUNC | ✅ `teacher/tests/task-record-ui.test.mjs` 覆盖 Asia/Shanghai 午夜边界、服务端 business_date 优先、10 `onShow` 刷新与 10a 失效目标保留 |
 | TC-NEW-TSK-0215 | 旧回应提示与原型字体资产 | P0 | FUNC | ✅ `TestTeacherTaskC5T6BPriorResponseFlagRequiresActualResponse` / UI 测试：回应前修改为 false，旧回应挤出最近三条后仍为 true；字体引用全部为仓库内资产且无外链 |
+| TC-NEW-TSK-0216 | 老师 09 DNA 与 G9 v1 页集门禁 | P1 | FUNC | ✅ #318 静态：09/10/10a 使用批准 DNA token、无 legacy 品牌渐变/暖阴影；10 排除状态不在 v1 manifest/gallery/shots，10a `late` 纳入 v1；runtime / 视觉证据 pending #326，未 accept |
+| TC-NEW-TSK-0217 | 老师 10 DNA 单条/补充/历史 | P1 | FUNC | ✅ #318 静态：10 保留单条回应、补充回应、append-only 分页历史，且无名单、邀请提醒、选中批量、部分失败、语音与手动结束/撤回；真实点击 pending #326 |
+| TC-NEW-TSK-0218 | 老师 10a DNA 补交创建/编辑 | P1 | FUNC | ✅ #318 静态：10a 创建与锁定编辑均发送 `allow_late_submission`，活动任务禁用；`state=late` 为 v1；真实点击与 390×844 视觉 pending #326 |
 
 ### 家长消息作用域与详情（A04 / #306）
 
@@ -1927,3 +1981,19 @@
 | TC-NEW-DES-0105 | evidence schema 按 targetType/tier 条件要求 review.semanticGate，与 baseline/guard runtime 一致 | P0 | Contract | ✅ |
 | TC-NEW-DES-0106 | teacher NO_DNA lock 必须精确匹配 inventory route/source/tier，check/final/evidence-check 均拒绝漂移 | P0 | Contract | ✅ |
 
+### 多园手动切园 (KGS)
+
+> A12 / #314：legacy 功能例外，不补入 DNA B inventory，不计 DNA 完成。E2E 使用家长端真实构建与 WeChat DevTools CDP 9222 + Electron native-dialog DOM；原生弹窗按钮通过 CDP `Input.dispatchMouseEvent` 点击并记录 `isTrusted=true`。成功路径走真实 `GET /common/user/kindergartens` + `POST /auth/switch-kindergarten`，失败路径使用请求故障注入。
+
+| TC ID | 名称 | 优先级 | 类型 | 状态 |
+|---|---|---|---|---|
+| TC-NEW-KGS-0001 | 「我的」展示「我的园所」入口与当前园所名，点击用 navigateTo 进入园所页 | P1 | Unit / E2E | ✅ `parent/tests/profile-page.test.mjs`；DevTools 真实点击 |
+| TC-NEW-KGS-0002 | 园所页覆盖加载、默认、空、无权错误；错误/空态提供重试或返回「我的」，深链返回失败回退 switchTab | P1 | Unit | ✅ `parent/tests/kindergartens-page.test.mjs`；A12 E2E 仅覆盖 default，loading/empty/403 仅 Unit |
+| TC-NEW-KGS-0003 | 切换前弹确认，取消不调用切园 API；确认弹窗打开期间防重复打开 | P1 | Unit / E2E | ✅ `parent/tests/kindergartens-page.test.mjs`；DevTools 原生弹窗取消 |
+| TC-NEW-KGS-0004 | 切园请求与 toast→switchTab 跳转全程保持锁，重复点击只发起一次切换 | P0 | Unit / E2E | ✅ `parent/tests/kindergartens-page.test.mjs` |
+| TC-NEW-KGS-0005 | 确认成功后切园 API 换发双 token、更新当前园所角色并 switchTab 回首页 | P0 | Unit / API / E2E | ✅ `parent/tests/http-session.test.mjs`；DevTools 真实 API + 点击 |
+| TC-NEW-KGS-0006 | 切园失败保留当前页，显示服务端错误与「返回我的」，不误跳首页 | P1 | Unit / E2E | ✅ `parent/tests/kindergartens-page.test.mjs`；DevTools 故障注入 + 点击 |
+| TC-NEW-KGS-0007 | 「我的」页脚仅保留「技术支持：养成星球」小字，不显示平台 logo/版本 | P2 | Unit / E2E | ✅ `parent/tests/profile-page.test.mjs`；DevTools DOM/截图 |
+| TC-NEW-KGS-0008 | 切园 API 成功但 switchTab 失败时更新当前园所，明确提示“已切换、返回首页失败”并提供返回首页 | P1 | Unit | ✅ `parent/tests/kindergartens-page.test.mjs` |
+
+> A12 证据包：[`docs/design-evidence/a12-kindergarten-switch/manifest.json`](../design-evidence/a12-kindergarten-switch/manifest.json)（脱敏截图、reviewer、mcp-vision 复核与 SHA-256）；原始未脱敏截图不入库。

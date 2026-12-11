@@ -200,12 +200,29 @@ test("我的页迁移到 B 的账号、孩子、服务与设置结构，且无�
   assert.match(html, /隐私与协议/)
   assert.match(html, /关于养成星球/)
   assert.match(html, /退出登录/)
-  assert.match(html, /v1\.0\.0/)
+  assert.match(html, /技术支持：养成星球/)
+  assert.doesNotMatch(html, /养成星球 · 家长端 v1\.0\.0/)
   assert.doesNotMatch(html, /累计数据|接送记录|成长记录|\b42\b|\b32\b/)
   assert.doesNotMatch(html, /积分|成长报告|意见反馈|排行|星星|老师已阅/)
   assert.doesNotMatch(source, /PageShell|remixicon|\$dna-[A-Za-z]/)
   assert.doesNotMatch(source, /rgba?\(|#[0-9a-f]{3,8}\b/i)
   assert.doesNotMatch(source, /box-shadow\s*:|\$gradient-brand/)
+})
+
+test("我的页提供多园入口并使用 navigateTo 进入园所列表", async (t) => {
+  const harness = createProfileHarness(t)
+  await harness.load()
+  const html = await harness.render()
+
+  assert.match(html, /我的园所/)
+  assert.match(html, /阳光幼儿园/)
+  assert.doesNotMatch(html, /version-logo/)
+
+  harness.api.handleMenu({ key: "kindergartens", path: "/pages/kindergartens/index" })
+  assert.deepEqual(harness.navigations.at(-1), [
+    "navigate",
+    { url: "/pages/kindergartens/index" }
+  ])
 })
 
 test("打开孩子切换抽屉并选择另一个孩子后，当前孩子、本地选择与服务端同步一起更新", async (t) => {

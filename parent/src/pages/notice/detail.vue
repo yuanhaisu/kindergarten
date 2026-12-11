@@ -28,7 +28,7 @@ const confirming = ref(false)
 const confirmError = ref("")
 // 40013（不可确认）后禁用按钮，避免家长反复点同一个必然失败的请求。
 const confirmLocked = ref(false)
-// 后端没有撤回状态：404 在列表入口语义上就是「已撤回」。
+// 存量撤回通知可由详情接口返回正文；404 仍按不可见处理。
 const revoked = ref(false)
 const readError = ref("")
 const flashingAttId = ref(null)
@@ -185,7 +185,8 @@ async function loadData(id) {
     }
     detail.value = data
     hasLoaded.value = true
-    markRead(id, seq)
+    revoked.value = Number(data.status) === 3
+    if (!revoked.value) markRead(id, seq)
   } catch (err) {
     if (seq !== loadSeq) return
     console.warn("[notice-detail] load failed:", err?.message || err)
@@ -349,7 +350,7 @@ onLoad((options) => {
       <!-- 确认时发现已撤回：保留正文，只收起确认入口 -->
       <view v-if="revoked && detail" class="revoked-note">
         <text class="revoked-note-icon">{{ ICON.alert }}</text>
-        <text class="revoked-note-text">该通知已撤回，无需确认。</text>
+        <text class="revoked-note-text">已撤回 · 以下为撤回前内容，无需确认。</text>
       </view>
     </view>
 

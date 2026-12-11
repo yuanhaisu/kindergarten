@@ -30,13 +30,6 @@
   const aiRow = document.getElementById("ai-row");
   const note = document.getElementById("note");
   const charCount = document.getElementById("char-count");
-  const noteMic = document.getElementById("note-mic");
-  const noteMicLabel = document.getElementById("note-mic-label");
-  const noteRecord = document.getElementById("note-record");
-  const noteRecordTime = document.getElementById("note-record-time");
-  const noteRecordHint = document.getElementById("note-record-hint");
-  const noteRecordCancel = document.getElementById("note-record-cancel");
-  const transcribeNote = document.getElementById("transcribe-note");
   const scopeValue = document.getElementById("scope-value");
   const scopeLink = document.getElementById("scope-link");
   const scopeClass = document.getElementById("scope-class");
@@ -87,82 +80,8 @@
 
   let draftSelected = new Set();
   let parentTrigger = null;
-  let micPhase = "idle";
-  let micSeconds = 0;
-  let recordTimer = null;
-  let tickTimer = null;
-  let transcribeTimer = null;
 
-  const TRANSCRIPT = "今天户外活动时，乐乐主动帮小朋友捡起了掉落的玩具。";
   const toast = window.TeacherDNA.toast;
-
-  // 生产口径：企业主体小程序接 WechatSI 插件（startRecord / onStop / translate）。
-  // 本页只模拟按钮状态和转写结果，不伪造插件调用。
-  function clearMicTimers() {
-    window.clearTimeout(recordTimer);
-    window.clearTimeout(transcribeTimer);
-    window.clearInterval(tickTimer);
-    recordTimer = null;
-    transcribeTimer = null;
-    tickTimer = null;
-  }
-
-  function renderMicPhase() {
-    const recording = micPhase === "recording";
-    const transcribing = micPhase === "transcribing";
-    noteMic.setAttribute("aria-pressed", String(recording));
-    noteMic.disabled = transcribing;
-    noteMicLabel.textContent = recording ? "停止" : transcribing ? "转写中" : "语音转文字";
-    noteRecord.hidden = micPhase === "idle";
-    noteRecord.dataset.phase = transcribing ? "transcribing" : "recording";
-    noteRecordHint.textContent = transcribing ? "正在转成文字…" : "正在听…";
-  }
-
-  function tickRecord() {
-    micSeconds += 1;
-    noteRecordTime.textContent = Math.floor(micSeconds / 60) + ":" + String(micSeconds % 60).padStart(2, "0");
-  }
-
-  function startRecording() {
-    clearMicTimers();
-    micSeconds = 0;
-    noteRecordTime.textContent = "0:00";
-    transcribeNote.hidden = true;
-    micPhase = "recording";
-    renderMicPhase();
-    tickTimer = window.setInterval(tickRecord, 1000);
-    recordTimer = window.setTimeout(stopRecording, 2200);
-  }
-
-  function stopRecording() {
-    if (micPhase !== "recording") return;
-    clearMicTimers();
-    micPhase = "transcribing";
-    renderMicPhase();
-    transcribeTimer = window.setTimeout(() => applyTranscription(TRANSCRIPT), 900);
-  }
-
-  function cancelRecording(restoreFocus) {
-    clearMicTimers();
-    const wasActive = micPhase !== "idle";
-    micPhase = "idle";
-    renderMicPhase();
-    if (restoreFocus && wasActive) noteMic.focus({ preventScroll: true });
-  }
-
-  function applyTranscription(text) {
-    micPhase = "idle";
-    renderMicPhase();
-    const existing = note.value.trim();
-    note.value = (existing ? existing + " " : "") + text;
-    if (note.value.length > note.maxLength) note.value = note.value.slice(0, note.maxLength);
-    updateCount();
-    renderPublish();
-    transcribeNote.hidden = false;
-    note.focus();
-    const end = note.value.length;
-    note.setSelectionRange(end, end);
-  }
 
   function updateCount() {
     charCount.textContent = String(note.value.length);
@@ -209,15 +128,13 @@
     photoTile.hidden = !value;
     aiRow.hidden = !value;
     photoGrid.classList.toggle("is-single", !value);
-    photoCount.textContent = (value ? 1 : 0) + " / 9";
+    photoCount.textContent = (value ? 1 : 0) + " / 20";
     renderScope();
     renderPublish();
   }
 
   function setState(name) {
-    cancelRecording(false);
     closeParentSheet(false);
-    transcribeNote.hidden = true;
     state.mode = "create";
     app.dataset.mode = "create";
     pageTitle.textContent = "写成长记录";
@@ -346,19 +263,7 @@
     toast("已移除照片");
   });
 
-  noteMic.addEventListener("click", () => {
-    if (micPhase === "recording") {
-      stopRecording();
-      return;
-    }
-    if (micPhase === "transcribing") return;
-    startRecording();
-  });
-
-  noteRecordCancel.addEventListener("click", () => cancelRecording(true));
-
   note.addEventListener("input", () => {
-    transcribeNote.hidden = true;
     updateCount();
     renderPublish();
   });
@@ -469,7 +374,7 @@
       state.selected = new Set();
     }
     renderScope();
-    photoCount.textContent = (record.media || 0) + " / 9";
+    photoCount.textContent = (record.media || 0) + " / 20";
     photoName.textContent = record.child || "未标记";
     photoName.hidden = !record.child;
     ensureTagChips(record.tags);
@@ -485,7 +390,6 @@
 
   publish.addEventListener("click", () => {
     if (publish.disabled) return;
-    cancelRecording(false);
     if (state.mode === "edit") {
       window.location.href = detailHref();
       return;
@@ -546,8 +450,6 @@
   document.getElementById("ai-edit").addEventListener("click", (event) => {
     openParentSheet(event.currentTarget);
   });
-
-  window.addEventListener("pagehide", () => cancelRecording(false));
 
   const params = new URLSearchParams(window.location.search);
   const initial = params.get("state");

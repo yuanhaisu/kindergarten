@@ -21,6 +21,7 @@ import {
   defaultEvidenceRoot,
   sharedFingerprint,
   tokenFingerprint,
+  tokenSourceContent,
   validateEvidenceManifest,
   validateBuildSession,
   validateBuildStart,
@@ -508,6 +509,46 @@ test('required evidence bases fail closed when files or directories are missing 
   }
 });
 
+test('parent token fingerprint ignores teacher-only DNA identity overrides', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'design-token-surface-'));
+  try {
+    for (const dir of ['shared-design-tokens/build/css', 'shared-design-tokens/build/scss']) {
+      fs.mkdirSync(path.join(root, dir), { recursive: true });
+    }
+    const base = `{
+  "shared": { "color": { "primary": { "value": "#111111" } } },
+  "teacher": {
+    "color": {
+      "brand": { "value": "#222222" },
+      "preview": { "value": "#333333" }
+    }
+  },
+  "parent": { "color": { "primary": { "value": "#444444" } } }
+}
+`;
+    const withTeacherIdentity = base.replace(
+      '      "brand": { "value": "#222222" },\n',
+      '      "brand": { "value": "#222222" },\n      "identity": {\n        "dna": {\n          "canvasLight": { "value": "#F4F0E7" }\n        }\n      },\n'
+    );
+    fs.writeFileSync(path.join(root, 'shared-design-tokens/tokens.json'), base);
+    fs.writeFileSync(path.join(root, 'shared-design-tokens/build/css/themes.css'), ':root {}\n');
+    fs.writeFileSync(path.join(root, 'shared-design-tokens/build/css/tokens-parent.css'), ':root {}\n');
+    fs.writeFileSync(path.join(root, 'shared-design-tokens/build/css/tokens-teacher.css'), ':root {}\n');
+    fs.writeFileSync(path.join(root, 'shared-design-tokens/build/scss/tokens-parent.scss'), '$color: #111;\n');
+    fs.writeFileSync(path.join(root, 'shared-design-tokens/build/scss/tokens-teacher.scss'), '$color: #222;\n');
+
+    const parentBefore = tokenFingerprint(root, 'parent');
+    const teacherBefore = tokenFingerprint(root, 'teacher');
+    fs.writeFileSync(path.join(root, 'shared-design-tokens/tokens.json'), withTeacherIdentity);
+
+    assert.equal(tokenSourceContent(root, 'parent'), base);
+    assert.equal(tokenFingerprint(root, 'parent'), parentBefore);
+    assert.notEqual(tokenFingerprint(root, 'teacher'), teacherBefore);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('build evidence rejects an old dist manifest after source content changes', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'design-build-binding-'));
   try {
@@ -795,6 +836,36 @@ test('real static assets may retain source mtime while stale and modified artifa
       fs.writeFileSync(stale, '// stale non-static output\n');
       fs.utimesSync(stale, old, old);
       assert.throws(() => validateBuildStart(root, surface, startedAt, completedAt, { allowSyntheticFixture: true }), /dist|旧产物/, `${surface}: stale non-static output`);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+test('custom tab bar copies may retain source mtime only while byte-identical', () => {
+  for (const surface of ['parent', 'teacher']) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), `design-tabbar-copy-${surface}-`));
+    try {
+      const source = path.join(root, surface, 'src/custom-tab-bar/index.js');
+      const dist = path.join(root, surface, 'dist/build/mp-weixin');
+      const copied = path.join(dist, 'custom-tab-bar/index.js');
+      fs.mkdirSync(path.dirname(source), { recursive: true });
+      fs.mkdirSync(path.dirname(copied), { recursive: true });
+      fs.writeFileSync(source, '// custom tab bar\n');
+      fs.copyFileSync(source, copied);
+      const old = new Date(Date.now() - 2 * 60 * 60 * 1000);
+      fs.utimesSync(source, old, old);
+      fs.utimesSync(copied, old, old);
+      const app = path.join(dist, 'app.js');
+      fs.writeFileSync(app, '// fresh build output\n');
+      const startedAt = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+      const completedAt = new Date(Date.now() - 29 * 60 * 1000).toISOString();
+      fs.utimesSync(app, new Date(completedAt), new Date(completedAt));
+      assert.doesNotThrow(() => validateBuildStart(root, surface, startedAt, completedAt, { allowSyntheticFixture: true }), surface);
+
+      fs.appendFileSync(copied, 'modified');
+      fs.utimesSync(copied, old, old);
+      assert.throws(() => validateBuildStart(root, surface, startedAt, completedAt, { allowSyntheticFixture: true }), /dist|旧产物/, `${surface}: modified custom tab bar copy`);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

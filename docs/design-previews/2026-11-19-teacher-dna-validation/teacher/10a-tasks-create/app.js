@@ -393,7 +393,7 @@
     els.notifyLineText.textContent = copy;
     // The created page itself must name the single recipient; the share sheet
     // repeats it, but the teacher should not have to open the sheet to see it.
-    els.createdShareText.textContent = child ? "分享给" + child.name + "家长" : "分享卡片";
+    els.createdShareText.textContent = child ? "分享给" + child.name + "家长" : "分享给家长";
 
     // A0 marker: the created summary is a record-task surface. The state name
     // replaces A0's placeholder with the real A state.
@@ -428,7 +428,7 @@
     els.childPicker.setAttribute("aria-label", locked ? "已锁定，当前 " + (child ? child.name : "未选择") : child ? "更换幼儿，当前 " + child.name : "选择幼儿");
     els.lateHint.textContent = form.allow_late_submission
       ? "截止后家长仍可补交"
-      : "截止后任务自动结束，家长不能再提交；未提交名单保留「未提交」";
+      : "截止后任务自动结束，家长不能再提交";
 
     syncLockedControls();
 
@@ -460,7 +460,7 @@
           ? child.name + " · 编辑任务"
           : "个别幼儿 · 请选择幼儿";
       els.dockHint.textContent = locked
-        ? "已有提交，只保存说明和要求"
+        ? "已有提交，只保存说明、要求和补交规则"
         : enabled
           ? "保存后转发，家长会看到修改"
           : "填写标题和学习关系后可保存";
@@ -556,15 +556,15 @@
     // the teacher forwards, and the teacher "sees" a submission (never "已阅").
     els.shareDeadline.textContent = TaskFixtures.shareDeadlineText(formatShort(task.end_date));
     els.shareSub.textContent = child
-      ? "分享给" + child.name + "家长最快；海报可保存后转发"
-      : "分享到群最快；海报可保存后转发";
+      ? "转发卡片先打开老师端分享页；点「打开家长端任务」后微信确认并跳转，也可保存海报让家长扫码。"
+      : "转发卡片先打开老师端分享页；点「打开家长端任务」后微信确认并跳转，也可保存海报让家长扫码。";
     // An individual task must not offer a group share; the same native sheet
     // is used, but the label names the one parent it is scoped to.
     els.shareNative.textContent = child ? "分享给" + child.name + "家长" : "分享到群";
-    els.shareNative.dataset.shareTitle = task.title + (requirement ? "｜" + requirement : "");
+    els.shareNative.dataset.shareTitle = "打开任务分享页｜" + task.title + (requirement ? "｜" + requirement : "");
     els.shareNative.dataset.shareImage = "../../_shared/task-cover-autumn.svg";
     els.shareNative.dataset.sharePath =
-      "pages/tasks/detail?task_id=312&from=share" + (child ? "&student_id=" + child.student_id : "");
+      "pages/tasks/detail?id=312&from=share" + (child ? "&target_student_id=" + child.student_id : "");
     els.shareCard.setAttribute("aria-label", "分享卡片预览：" + task.title);
   }
 
@@ -890,11 +890,8 @@
     openShareSheet(els.createdShare);
   }
   if (initialState === "picker") openPickerSheet(els.childPicker);
-  // 允许补交是 B/C 参考态：默认表单不出现该字段，深链打开时才显示并打标。
+  // G9：允许补交是 v1 字段；late 深链只滚动到开关，不显示 B/C 横幅。
   if (initialState === "late") {
-    document.getElementById("bc-banner").hidden = false;
-    document.getElementById("late-readonly").hidden = true;
-    document.getElementById("late-field").hidden = false;
     requestAnimationFrame(() => document.getElementById("late-field").scrollIntoView({ block: "center" }));
   }
 })();

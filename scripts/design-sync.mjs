@@ -18,8 +18,8 @@
  *   node scripts/design-sync.mjs accept <slug>        mark one page reviewed
  *   node scripts/design-sync.mjs reopen <slug>        mark changed pages pending with current baselines
  *   node scripts/design-sync.mjs reopen --shared --reopen-affected  reopen every accepted page after support drift
- *   node scripts/design-sync.mjs accept --shared      acknowledge shared-ui changes only
- *   node scripts/design-sync.mjs accept --all         bulk-accept, only when no page content changed
+ *   node scripts/design-sync.mjs accept --shared [--reopen-affected]  登记 shared；有 accepted 页时必须重开
+ *   node scripts/design-sync.mjs accept --all [--shared]  bulk-accept; shared drift requires prior reopen or --force
  *
  * Exit codes: 0 ok / 1 drift or usage error / 2 infrastructure error.
  */
@@ -671,9 +671,9 @@ function commandCheck() {
 
   const support = supportHash();
   if (!lock.supportHash) {
-    warnings.push('支撑代码尚未登记基线：运行 npm run design:accept -- --shared');
+    warnings.push('支撑代码尚未登记基线：运行 npm run design:accept -- --shared（有 accepted 页时加 --reopen-affected）');
   } else if (lock.supportHash !== support.hash) {
-    warnings.push('shared-ui / utils / api / components 已变更：复核影响后运行 npm run design:accept -- --shared');
+    warnings.push('shared-ui / utils / api / components 已变更：复核影响后运行 npm run design:accept -- --shared --reopen-affected');
   }
 
   const previewLock = loadPreviewLock();
@@ -702,13 +702,31 @@ function commandAccept() {
     fail('--reason 最多 200 字，写清楚依据即可');
   }
 
-  // --shared alone只确认共享组件；与 --all 同时出现时走批量分支，避免静默忽略 --all。
+  // --shared 与 --all 同时出现时走批量分支，避免静默忽略 --all。
   if (flags.has('--shared') && !flags.has('--all')) {
+    const accepted = entries.filter((entry) => isAcceptedLockEntry(lock.pages[lockKey(entry)]));
+    const reopenAffected = flags.has('--reopen-affected');
+    if (accepted.length && !reopenAffected) {
+      fail('[design-sync] --shared 会影响已 accepted 页面；必须同时显式 --reopen-affected。\n' +
+        '  请运行 design:accept -- --shared --reopen-affected --reason "...",重开受影响页面后再逐页复核。');
+    }
+    let reopened = [];
+    if (reopenAffected && accepted.length) {
+      try {
+        reopened = reopenLockEntries(lock, entries, accepted.map(lockKey), reason);
+      } catch (error) {
+        fail(error.message);
+      }
+    }
     lock.supportHash = supportHash().hash;
     lock.supportReviewedAt = TODAY;
     lock.supportReason = reason;
     writeLock(lock);
     console.log(`[design-sync] 已登记支撑代码当前状态：${reason}`);
+    if (reopened.length) {
+      console.log(`[design-sync] 已重开 ${reopened.length} 个受影响页面：`);
+      for (const entry of reopened) console.log(`  - ${lockKey(entry)}`);
+    }
     return;
   }
 
@@ -720,10 +738,10 @@ function commandAccept() {
     const support = supportHash();
     const supportChanged = Boolean(lock.supportHash) && lock.supportHash !== support.hash;
     const blockers = changed.map((item) => `- ${lockKey(item.entry)}: ${item.reasons.join('；')}`);
-    if (supportChanged && !flags.has('--shared')) blockers.push('- shared-ui / utils / api / components 已变更');
+    if (supportChanged) blockers.push('- shared-ui / utils / api / components 已变更（--shared 不能跳过受影响页面重新验收）');
     if (blockers.length && !flags.has('--force')) {
       fail('[design-sync] 拒绝 --all：以下内容需要显式确认。\n' + blockers.join('\n') +
-        '\n  页面变化请逐页 accept；只确认 shared-ui 加 --shared；确需覆盖全部加 --force。');
+        '\n  页面变化请逐页 accept；shared support 变化请先 reopen 受影响页面；确需覆盖全部加 --force。');
     }
   }
 

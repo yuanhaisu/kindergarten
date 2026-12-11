@@ -218,6 +218,7 @@ func registerTeacherRoutes(teacherG *gin.RouterGroup, h *handler.Handler) {
 	{
 		notices.GET("", h.TeacherListNotices)
 		notices.POST("", h.TeacherCreateNotice)
+		notices.POST("/preview", h.TeacherPreviewNotice)
 		notices.GET("/templates", h.TeacherListNoticeTemplates)
 		notices.POST("/templates", h.TeacherCreateNoticeTemplate)
 		notices.PUT("/templates/:id", h.TeacherUpdateNoticeTemplate)
@@ -226,6 +227,7 @@ func registerTeacherRoutes(teacherG *gin.RouterGroup, h *handler.Handler) {
 		notices.PUT("/:id", h.TeacherUpdateNotice)
 		notices.DELETE("/:id", h.TeacherDeleteNotice)
 		notices.PUT("/:id/revoke", h.TeacherRevokeNotice)
+		notices.POST("/:id/remind", h.TeacherRemindNotice)
 		notices.GET("/:id/read-status", h.TeacherNoticeReadStatus)
 	}
 

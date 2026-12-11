@@ -18,6 +18,7 @@ function createHttpHarness(t, handleRequest, initialToken = "access-old") {
   const requests = []
   const navigations = []
   const toasts = []
+  const scopedCacheClears = []
   const previousUni = globalThis.uni
   globalThis.uni = {
     request(options) {
@@ -44,7 +45,7 @@ function createHttpHarness(t, handleRequest, initialToken = "access-old") {
       storage.delete("parent_refresh_token")
       storage.delete("parent_user")
     },
-    clearScopedCaches() {},
+    clearScopedCaches() { scopedCacheClears.push(true) },
     getRefreshToken: () => storage.get("parent_refresh_token") || "",
     getToken: () => storage.get("parent_token") || "",
     setRefreshToken: (token) => storage.set("parent_refresh_token", token),
@@ -56,7 +57,7 @@ function createHttpHarness(t, handleRequest, initialToken = "access-old") {
     ...Object.keys(bindings),
     `${compiledHttp}\nreturn { requestWithAuth, rawRequest, switchKindergartenSession, uploadFile }`
   )
-  return { ...factory(...Object.values(bindings)), storage, requests, navigations, toasts }
+  return { ...factory(...Object.values(bindings)), storage, requests, navigations, toasts, scopedCacheClears }
 }
 
 function succeed(options, data = {}) {
@@ -206,4 +207,67 @@ test("deferConsentRedirect 保留 40301 给页面处理且不跳转", async (t) 
   assert.equal(harness.navigations.length, 0)
   assert.equal(harness.requests.filter((request) => request.url.endsWith("/auth/refresh")).length, 0)
   assert.equal(harness.storage.get("parent_token"), "access-old")
+})
+
+test("切园成功落盘新双 token 与用户，并清理跟随园所的缓存", async (t) => {
+  const oldUser = { id: 9, roles: [{ role: "parent", kindergarten_id: 4 }] }
+  const nextUser = { id: 9, roles: [{ role: "parent", kindergarten_id: 7 }] }
+  const nextAccessToken = ["access", "next"].join("-")
+  const harness = createHttpHarness(t, (options) => {
+    assert.equal(options.url, "https://api.example/auth/switch-kindergarten")
+    assert.equal(options.method, "POST")
+    assert.equal(options.header.Authorization, "Bearer access-old")
+    assert.deepEqual(options.data, { kindergarten_id: 7, refresh_token: "refresh-old" })
+    succeed(options, {
+      token: nextAccessToken,
+      refresh_token: "refresh-next",
+      user: nextUser
+    })
+  })
+  harness.storage.set("parent_user", oldUser)
+
+  const result = await harness.switchKindergartenSession(7)
+
+  assert.equal(result.token, nextAccessToken)
+  assert.equal(result.refresh_token, "refresh-next")
+  assert.equal(harness.storage.get("parent_token"), nextAccessToken)
+  assert.equal(harness.storage.get("parent_refresh_token"), "refresh-next")
+  assert.deepEqual(harness.storage.get("parent_user"), nextUser)
+  assert.equal(harness.scopedCacheClears.length, 1)
+  assert.equal(harness.navigations.length, 0)
+})
+
+test("切园失败保留旧会话与用户，不清理跟随园所的缓存", async (t) => {
+  const oldUser = { id: 9, roles: [{ role: "parent", kindergarten_id: 4 }] }
+  const harness = createHttpHarness(t, (options) => {
+    options.success({
+      statusCode: 403,
+      data: { code: 40300, message: "无权切换到该园所", data: null }
+    })
+  })
+  harness.storage.set("parent_user", oldUser)
+
+  await assert.rejects(
+    harness.switchKindergartenSession(7),
+    (error) => error.code === 40300 && error.message === "无权切换到该园所"
+  )
+
+  assert.equal(harness.storage.get("parent_token"), "access-old")
+  assert.equal(harness.storage.get("parent_refresh_token"), "refresh-old")
+  assert.deepEqual(harness.storage.get("parent_user"), oldUser)
+  assert.equal(harness.scopedCacheClears.length, 0)
+  assert.equal(harness.navigations.length, 0)
+})
+
+test("切园 401 清理失效会话并回登录，不误清跟随园所的缓存", async (t) => {
+  const harness = createHttpHarness(t, unauthorized)
+  harness.storage.set("parent_user", { id: 9, roles: [{ role: "parent", kindergarten_id: 4 }] })
+
+  await assert.rejects(harness.switchKindergartenSession(7), (error) => error.code === 40100)
+
+  assert.equal(harness.storage.has("parent_token"), false)
+  assert.equal(harness.storage.has("parent_refresh_token"), false)
+  assert.equal(harness.storage.has("parent_user"), false)
+  assert.equal(harness.scopedCacheClears.length, 0)
+  assert.deepEqual(harness.navigations.map(([, options]) => options.url), ["/pages/auth/login"])
 })

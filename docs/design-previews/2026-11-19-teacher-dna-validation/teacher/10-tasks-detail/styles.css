@@ -104,7 +104,8 @@
 }
 
 .status-pill.is-active,
-.status-pill.is-submitted {
+.status-pill.is-submitted,
+.status-pill.is-supplemented {
   background: rgba(141, 163, 134, 0.22);
   color: var(--pine);
 }
@@ -367,16 +368,6 @@
   gap: 10px;
 }
 
-.select-toggle,
-.select-all {
-  color: var(--sage-deep);
-  font-size: 11.5px;
-  font-weight: 600;
-}
-
-.select-toggle[aria-pressed="true"],
-.select-all[aria-pressed="true"] { color: var(--terracotta-deep); }
-
 .count { font-variant-numeric: tabular-nums; }
 .count.is-attn { color: var(--terracotta-deep); }
 
@@ -409,9 +400,6 @@
 
 .period-group[data-period-group="old"] b { color: var(--ink-soft-card); }
 
-/* Batch only closes current-period submissions; old rows stay one-by-one. */
-.checkin-list.is-selecting .checkin-row[data-period="old"] .row-check { display: none; }
-
 .checkin-row {
   display: flex;
   align-items: center;
@@ -429,28 +417,6 @@
 .checkin-row + .checkin-row { border-top: 1px solid var(--hair-soft); }
 
 .checkin-row:active { background: var(--card-soft); }
-
-.checkin-row.is-selected { background: rgba(141, 163, 134, 0.16); }
-
-.row-check {
-  display: none;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  flex: 0 0 auto;
-  border: 1.5px solid var(--hair-strong);
-  border-radius: 50%;
-  background: var(--card);
-  color: transparent;
-}
-
-.checkin-list.is-selecting .row-check { display: grid; }
-
-.checkin-row.is-selected .row-check {
-  border-color: var(--sage-deep);
-  background: var(--sage-deep);
-  color: var(--card);
-}
 
 .row-avatar {
   display: grid;
@@ -577,8 +543,6 @@
   color: var(--ink-soft-text);
   text-align: right;
 }
-
-.checkin-row.is-batch-failed .row-note { color: var(--terracotta-deep); }
 
 /* ---------- parent-withdrawn trace (#225) ---------- */
 
@@ -823,6 +787,11 @@
   height: 18px;
 }
 
+.sticker-glyph-fallback {
+  font-size: 18px;
+  line-height: 1;
+}
+
 .response-copy {
   display: grid;
   gap: 1px;
@@ -846,6 +815,17 @@
   font-size: 12.5px;
   line-height: 1.5;
   color: var(--ink-mid);
+}
+
+.supplement-success-badge {
+  align-self: flex-start;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--sage-deep);
+  color: var(--card);
+  font-size: var(--t-caption);
+  font-weight: 650;
+  line-height: 1.5;
 }
 
 .supplements {
@@ -911,242 +891,13 @@
   color: var(--ink-soft-text);
 }
 
-/* ---------- dock: selection / next ---------- */
+/* ---------- dock ---------- */
 
-.dock-default,
-.dock-select { display: block; }
+.dock-default { display: block; }
 
-.dock-select .dock-actions { margin-top: 0; }
-
-.select-cancel {
-  color: var(--ink-soft-text);
-  font-size: 11.5px;
-}
-
-/* ---------- missing list / withdraw confirmation ---------- */
-
-.missing-summary {
-  display: flex;
-  gap: 6px;
-  margin: 0 0 10px;
-}
-
-.missing-sum-item {
-  flex: 1;
-  display: grid;
-  place-items: center;
-  gap: 1px;
-  padding: 6px 4px;
-  border-radius: var(--r-xs);
-  background: var(--card-soft);
-  color: var(--ink-mid);
-  font-size: var(--t-caption);
-  line-height: 1.25;
-  text-align: center;
-}
-
-.missing-sum-item b {
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.2;
-  color: var(--pine);
-  font-variant-numeric: tabular-nums;
-}
-
-.missing-sum-item.is-attn b { color: var(--terracotta-deep); }
-
-.missing-list {
-  display: grid;
-  gap: 0;
-  max-height: 300px;
-  margin: 0 0 8px;
-  padding: 0;
-  overflow-y: auto;
-  border: 1px solid var(--hair-soft);
-  border-radius: var(--r-sm);
-  list-style: none;
-  scrollbar-width: none;
-}
-
-.missing-list::-webkit-scrollbar { display: none; }
-
-.missing-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 52px;
-  padding: 7px 12px;
-}
-
-.missing-item + .missing-item { border-top: 1px solid var(--hair-soft); }
-
-.missing-avatar {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: var(--bone-cool);
-  color: var(--ink-mid);
-  font-family: var(--sans);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.missing-copy {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  gap: 1px;
-}
-
-.missing-name {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--pine);
-}
-
-.missing-sub {
-  font-size: var(--t-caption);
-  line-height: 1.3;
-  color: var(--ink-soft-text);
-}
-
-.missing-tag {
-  flex: 0 0 auto;
-  font-size: 11.5px;
-  color: var(--ink-mid);
-}
-
-.missing-tag--unbound { color: var(--ink-mid); }
-.missing-tag--muted { color: var(--ink-soft-text); }
-
-.missing-scroll-hint {
-  margin: 0 0 8px;
-  text-align: center;
-  font-size: 11.5px;
-  line-height: 1.4;
-  color: var(--ink-mid);
-}
-
-.missing-note {
-  margin: 0 2px 10px;
-  font-size: var(--t-caption);
-  line-height: 1.4;
-  color: var(--ink-soft-text);
-}
-
-.missing-invite-btn { margin-bottom: 8px; }
-
-/* 邀请名单替换未提交视图，sheet 本身不再滚动；长名单在列表内滚动。 */
-.missing-roster-view .roster-list {
-  max-height: 392px;
-  overflow-y: auto;
-  scrollbar-width: none;
-  /* 内滚区域截断在一行中间时，用淡出提示下面还有内容。 */
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);
-}
-
-.missing-roster-view .roster-list::-webkit-scrollbar { display: none; }
-
-.missing-roster-view .missing-scroll-hint { margin: 6px 0 0; }
-
-.missing-roster-view .sheet-foot { margin-top: 10px; }
-
-/* ---------- reminder states ---------- */
-
-.remind-lead {
-  margin: 2px 2px 8px;
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.35;
-  color: var(--pine);
-}
-
-.remind-copy {
-  margin: 0 0 16px;
-  padding: 12px;
-  border-radius: var(--r-sm);
-  background: var(--card-soft);
-  color: var(--ink-mid);
-  font-size: 12.5px;
-  line-height: 1.55;
-}
-
-#remind-primary { margin-bottom: 8px; }
-
-.withdraw-copy {
-  margin: 2px 2px 16px;
-  padding: 12px;
-  border-radius: var(--r-sm);
-  background: var(--card-soft);
-  color: var(--ink-mid);
-  font-size: 12.5px;
-  line-height: 1.55;
-}
-
-#batch-confirm { margin-top: 12px; }
-
-#withdraw-confirm { margin-bottom: 8px; }
+/* ---------- supplement confirmation ---------- */
 
 #supplement-confirm { margin-top: 12px; }
-
-/* ---------- batch period scope + outcome ---------- */
-
-.batch-period-hint {
-  margin: 0 2px 10px;
-  padding: 8px 10px;
-  border-radius: var(--r-sm);
-  background: var(--card-soft);
-  color: var(--ink-mid);
-  font-size: 11.5px;
-  line-height: 1.45;
-}
-
-#batch-result .remind-lead { margin-top: 0; }
-
-.outcome-list {
-  display: grid;
-  gap: 0;
-  margin: 0 0 14px;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--hair-soft);
-  border-radius: var(--r-sm);
-  list-style: none;
-}
-
-.outcome-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 44px;
-  padding: 8px 12px;
-  background: var(--card);
-  font-size: 12.5px;
-  line-height: 1.35;
-}
-
-.outcome-item + .outcome-item { border-top: 1px solid var(--hair-soft); }
-
-.outcome-name {
-  min-width: 0;
-  color: var(--pine);
-  font-weight: 500;
-}
-
-.outcome-status {
-  flex: 0 0 auto;
-  color: var(--sage-deep);
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
-}
-
-.outcome-item[data-outcome="failed"] .outcome-status { color: var(--terracotta-deep); }
-
-#batch-result-primary { margin-bottom: 8px; }
 
 /* ---------- supplement ---------- */
 

@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"sync"
 	"testing"
 	"time"
 
@@ -15,7 +14,7 @@ import (
 )
 
 // OS-ALB-3：老师端班级学生详情的家长联系方式（TC-NEW-PPS-0006..0008）。
-// 打真实 MySQL（本地 configs/app.ini），固定 9930xx 夹具，t.Cleanup 硬删 0 残留。
+// 显式 KDG_TEST_MYSQL_DSN 独立测试库（testdb.Open），固定 9930xx 夹具，t.Cleanup 硬删 0 残留。
 //
 // 手机号按每个家长各自在当前园所的 show_phone_to_teacher 过滤；
 // 关闭时键缺省而不是空串，无设置行按默认开启，无 User 行的绑定直接跳过。
@@ -41,8 +40,6 @@ const (
 	ttcParentGhost   uint64 = 993044 // StudentParent 有绑定但 users 表无此行
 	ttcParentNoBind  uint64 = 993045 // 仅用于他园设置行，不绑定任何幼儿
 )
-
-var ttcMigrateOnce sync.Once
 
 func cleanupTTC(t *testing.T, db *gorm.DB) {
 	t.Helper()
@@ -75,12 +72,6 @@ func cleanupTTC(t *testing.T, db *gorm.DB) {
 func newTTCFixture(t *testing.T) (*TeacherPortalService, *TeacherPortalContext, *gorm.DB) {
 	t.Helper()
 	db := openCLPTestDB(t)
-	ttcMigrateOnce.Do(func() {
-		require.NoError(t, db.AutoMigrate(
-			&domain.Kindergarten{}, &domain.Class{}, &domain.User{}, &domain.UserRole{},
-			&domain.Student{}, &domain.StudentParent{}, &domain.ParentSetting{},
-		))
-	})
 	cleanupTTC(t, db)
 	t.Cleanup(func() { cleanupTTC(t, db) })
 

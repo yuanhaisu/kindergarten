@@ -34,14 +34,14 @@ export function leaveTypeLabel(item) {
   return item?.leave_type_label || TYPE_LABELS[item?.leave_type] || "其他"
 }
 
-/** 状态标签；已取消在列表仍叫「已取消」，详情页由 leaveStatusTitle 改写为「已撤销」 */
+/** 状态标签；列表与详情统一使用接口标签，取消态固定为「已取消」 */
 export function leaveStatusLabel(status, label) {
   return label || STATUS_LABELS[Number(status)] || "未知"
 }
 
-/** 详情页状态名：已取消（3）显示为「已撤销」 */
+/** 详情页状态名：与列表一致，取消态不改为「已撤销」 */
 export function leaveStatusTitle(status, label) {
-  if (Number(status) === LEAVE_STATUS.CANCELLED) return "已撤销"
+  if (Number(status) === LEAVE_STATUS.CANCELLED) return "已取消"
   return leaveStatusLabel(status, label)
 }
 

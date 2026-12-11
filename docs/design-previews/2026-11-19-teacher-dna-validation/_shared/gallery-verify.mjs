@@ -18,6 +18,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import inventory from "./inventory.mjs";
+import { isV1TaskDetailShot } from "./task-shot-scope.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
@@ -57,6 +58,8 @@ check(
 );
 
 // ---- 2. v1 截图齐全 + 尺寸 ----
+const manifestFile = path.join(here, "shots-manifest.json");
+const manifest = fs.existsSync(manifestFile) ? JSON.parse(fs.readFileSync(manifestFile, "utf8")) : { pages: {} };
 let shotCount = 0;
 for (const page of inventory.v1) {
   const dir = path.join(root, "teacher", page.dir);
@@ -65,7 +68,9 @@ for (const page of inventory.v1) {
     check(`${page.dir} 默认截图`, false, "缺少 preview.png");
     continue;
   }
-  const pngs = fs.readdirSync(dir).filter((file) => file.endsWith(".png"));
+  // 只数 manifest 中的 v1 截图；目录里保留的 G9 归档 PNG 不得抬高通过数。
+  const recorded = new Set((manifest.pages?.[page.dir]?.shots || []).map((shot) => shot.file));
+  const pngs = fs.readdirSync(dir).filter((file) => file.endsWith(".png") && recorded.has(file));
   shotCount += pngs.length;
   for (const name of pngs) {
     const shot = pngSize(fs.readFileSync(path.join(dir, name)));
@@ -74,6 +79,12 @@ for (const page of inventory.v1) {
     }
   }
 }
+const detailDir = path.join(root, "teacher", "10-tasks-detail");
+const detailRecorded = new Set((manifest.pages?.["10-tasks-detail"]?.shots || []).map((shot) => shot.file));
+const detailScopeErrors = fs.readdirSync(detailDir)
+  .filter((file) => file.endsWith(".png"))
+  .filter((file) => detailRecorded.has(file) !== isV1TaskDetailShot(file));
+check("10 v1/归档截图范围与 manifest 一致", detailScopeErrors.length === 0, detailScopeErrors.slice(0, 8).join(" / "));
 check("v1 页面数", inventory.v1.length === 8, `inventory 声明 ${inventory.v1.length} 页`);
 check("baseline 页面数", inventory.baseline.length === 7, `inventory 声明 ${inventory.baseline.length} 页`);
 check("v1 截图总数", shotCount >= inventory.v1.length, `只有 ${shotCount} 张`);

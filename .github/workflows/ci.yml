@@ -184,23 +184,29 @@ jobs:
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM payments LIKE 'idempotency_key'" | grep -q idempotency_key
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM commission_ledger LIKE 'reversed_amount_cents'" | grep -q reversed_amount_cents
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM parent_tasks LIKE 'allow_late_submission'" | grep -q allow_late_submission
-      - name: Message/C5 migration rollback and reapply
+      - name: Message/notice/C5 migration rollback and reapply
         working-directory: server
         run: |
-          # 00018 Down：消息四列与作用域索引移除，00017 的历史表/字段仍保留。
+          # 00019 Down：消息四列与作用域索引移除，00018 通知提醒表仍保留。
           go run ./cmd/migrate down
           for column in context kindergarten_id student_id context_source; do
             if go run ./cmd/dbcheck --query "SHOW COLUMNS FROM messages LIKE '$column'" | grep -q "$column"; then
-              echo "::error::00018 Down 后 messages.$column 仍存在"
+              echo "::error::00019 Down 后 messages.$column 仍存在"
               exit 1
             fi
           done
           if go run ./cmd/dbcheck --query "SHOW INDEX FROM messages WHERE Key_name = 'idx_messages_scope'" | grep -q idx_messages_scope; then
-            echo "::error::00018 Down 后 idx_messages_scope 仍存在"
+            echo "::error::00019 Down 后 idx_messages_scope 仍存在"
             exit 1
           fi
-          if ! go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'task_checkin_revisions'" | grep -q task_checkin_revisions; then
-            echo "::error::00018 Down 不应移除 00017 的 task_checkin_revisions"
+          if ! go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'notice_reminders'" | grep -q notice_reminders; then
+            echo "::error::00019 Down 不应移除 00018 的 notice_reminders"
+            exit 1
+          fi
+          # 00018 Down：通知提醒去重表移除。
+          go run ./cmd/migrate down
+          if go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'notice_reminders'" | grep -q notice_reminders; then
+            echo "::error::00018 Down 后 notice_reminders 仍存在"
             exit 1
           fi
           # 00017 Down：历史表、版本/撤回字段与 append-only 触发器移除。
@@ -224,22 +230,24 @@ jobs:
             exit 1
           fi
           go run ./cmd/migrate up
-          go run ./cmd/dbcheck --query "SHOW COLUMNS FROM parent_tasks LIKE 'allow_late_submission'" | grep -q allow_late_submission
-          go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'task_checkin_revisions'" | grep -q task_checkin_revisions
-          go run ./cmd/dbcheck --query "SHOW COLUMNS FROM task_check_ins LIKE 'version'" | grep -q version
-          go run ./cmd/dbcheck --query "SHOW COLUMNS FROM task_check_ins LIKE 'withdrawn_at'" | grep -q withdrawn_at
+          go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'notice_reminders'" | grep -q notice_reminders
+          go run ./cmd/dbcheck notice_reminders
           go run ./cmd/dbcheck messages
           message_columns=$(go run ./cmd/dbcheck --query "SHOW COLUMNS FROM messages")
           for column in context kindergarten_id student_id context_source; do
             if ! printf '%s\n' "$message_columns" | grep -q "$column"; then
-              echo "::error::00018 Up 后 messages.$column 缺失"
+              echo "::error::00019 Up 后 messages.$column 缺失"
               exit 1
             fi
           done
           if ! go run ./cmd/dbcheck --query "SHOW INDEX FROM messages WHERE Key_name = 'idx_messages_scope'" | grep -q idx_messages_scope; then
-            echo "::error::00018 Up 后 idx_messages_scope 缺失"
+            echo "::error::00019 Up 后 idx_messages_scope 缺失"
             exit 1
           fi
+          go run ./cmd/dbcheck --query "SHOW COLUMNS FROM parent_tasks LIKE 'allow_late_submission'" | grep -q allow_late_submission
+          go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'task_checkin_revisions'" | grep -q task_checkin_revisions
+          go run ./cmd/dbcheck --query "SHOW COLUMNS FROM task_check_ins LIKE 'version'" | grep -q version
+          go run ./cmd/dbcheck --query "SHOW COLUMNS FROM task_check_ins LIKE 'withdrawn_at'" | grep -q withdrawn_at
       # DB-backed 商业/开通测试 + 家长绑定回归（订单确认、收款、授权、平台开通、加绑孩子）
       # 只在有真实库时才有意义。复用上面已迁移到最新的干净库，不引入第二套流水线。
       # 这里按测试名选取用例：仓库里另有一批历史用例假设开发库存在 kg 4 / class 6
@@ -381,7 +389,7 @@ jobs:
         run: |
           set -o pipefail
           go test -json ./internal/service -count=1 -timeout 300s -p 1 \
-            -run '^(TestKindergartenStatusService_SuspendedReadsDB|TestKindergartenEntryFieldsDefaultToSharedChannel|TestKindergartenFindByPublicCodeReturnsActiveOnly|TestGeneratePublicCode\w*|TestBackfillPublicCodesFillsMissingOnly|TestSetPublicCodeIfEmpty\w*|TestEntryServiceFindByPublicCode|TestParentClassInfo_\w+|TestParentStudentProfile_\w+|TestParentClassProfile_\w+|TestPlatformService_\w+|TestPlatformOnboard_\w+|TestGrowthSyncToFeed_\w+|TestGrowthMediaSigning_FeedDetailAlbum|TestMessageService\w*|TestMessageWriter\w*|TestMessageContextMigrationBackfillAndDown)$' \
+            -run '^(TestKindergartenStatusService_SuspendedReadsDB|TestKindergartenEntryFieldsDefaultToSharedChannel|TestKindergartenFindByPublicCodeReturnsActiveOnly|TestGeneratePublicCode\w*|TestBackfillPublicCodesFillsMissingOnly|TestSetPublicCodeIfEmpty\w*|TestEntryServiceFindByPublicCode|TestParentClassInfo_\w+|TestParentStudentProfile_\w+|TestParentClassProfile_\w+|TestPlatformService_\w+|TestPlatformOnboard_\w+|TestGrowthSyncToFeed_\w+|TestGrowthMediaSigning_FeedDetailAlbum|TestMessageService\w*|TestMessageWriter\w*|TestMessageContextMigrationBackfillAndDown|TestTeacherClassStudents_IncludesInviteRosterFields)$' \
             | tee /tmp/service-batch.json
           if grep -q '"Action":"skip"' /tmp/service-batch.json; then
             echo "::error::service 首批出现 skip：CI 不允许静默跳过（检查 KDG_TEST_MYSQL_DSN 与 MySQL service）"
@@ -419,6 +427,80 @@ jobs:
             TestMessageContextMigrationBackfillAndDown; do
             if ! grep -q "\"Action\":\"pass\".*\"Test\":\"$name\"" /tmp/service-batch.json; then
               echo "::error::消息作用域回归未执行或未通过：$name"
+              exit 1
+            fi
+          done
+          if ! grep -q '"Action":"pass".*"Test":"TestTeacherClassStudents_IncludesInviteRosterFields"' /tmp/service-batch.json; then
+            echo "::error::老师邀请名单真实 MySQL 回归未执行或未通过：TestTeacherClassStudents_IncludesInviteRosterFields"
+            exit 1
+          fi
+
+      - name: Run notice backend batch (fail closed, no skips)
+        working-directory: server
+        env:
+          KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
+        run: |
+          set -o pipefail
+          go test -json ./internal/service -count=1 -timeout 600s -p 1 \
+            -run '^(TestTeacherNoticeStatusAndScheduleValidation|TestTeacherNoticePreview_|TestTeacherNoticeDetail_|TestTeacherNoticeList_|TestTeacherNoticeRemind_|TestTeacherNoticeHomeTodo_|TestTeacherNoticeReceipt_SearchesParentAndStudent|TestParentNoticeRevoked_DetailReadOnly|TestParentNoticeRevokeVs|TestIdentityMerge_DedupesPerTableUniqueKeys)' \
+            | tee /tmp/notice-backend.json
+          if grep -q '"Action":"skip"' /tmp/notice-backend.json; then
+            echo "::error::notice backend 出现 skip：CI 不允许静默跳过"
+            grep -E '"Action":"skip"' /tmp/notice-backend.json | tail -20
+            exit 1
+          fi
+          for name in \
+            TestTeacherNoticeStatusAndScheduleValidation \
+            TestTeacherNoticePreview_DedupesParentsAndDefaultsToReadOnly \
+            TestTeacherNoticePreview_RejectsSameInvalidStatusAndScheduleAsCreate \
+            TestTeacherNoticeDetail_CreatorContainsOnlyDisplayFields \
+            TestTeacherNoticeList_OverviewStatsUseFullPublishedSet \
+            TestTeacherNoticeRemind_OnlyUnreadAndPersistent24hDedupe \
+            TestTeacherNoticeRemind_ConcurrentCallsAreIdempotent \
+            TestTeacherNoticeRemind_MessageFailureRollsBackWindow \
+            TestTeacherNoticeReceipt_SearchesParentAndStudent \
+            TestTeacherNoticeRemind_RejectsUnpublished \
+            TestTeacherNoticeHomeTodo_RemindActionUsesUnreadRoute \
+            TestTeacherNoticeHomeTodo_OverviewUsesTargetScopeAndReadStats \
+            TestTeacherNoticeHomeTodo_OverviewCountsBeyondLatest50 \
+            TestTeacherNoticeRemind_IdentityMergeKeepsLatestWindow \
+            TestTeacherNoticeRemind_ReadSerializesOnNoticeRowLock \
+            TestParentNoticeRevoked_DetailReadOnly \
+            TestParentNoticeRevokeVsRead_SerializesBeforeWrite \
+            TestParentNoticeRevokeVsConfirm_SerializesBeforeWrite \
+            TestIdentityMerge_DedupesPerTableUniqueKeys; do
+            if ! grep -q '"Action":"pass".*"Test":"'"$name"'"' /tmp/notice-backend.json; then
+              echo "::error::notice backend 关键用例 $name 未执行或未通过"
+              exit 1
+            fi
+          done
+
+      - name: Run calendar semantics tests (fail closed, no skips)
+        working-directory: server
+        env:
+          KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
+        run: |
+          set -o pipefail
+          go test -json ./internal/service -count=1 -timeout 600s -p 1 \
+            -run '^(TestCalendar_|TestCalendarLabel_|TestParentCalendarEventMap_|TestTeacherCalendarEventMap_)' | tee /tmp/calendar-tests.json
+          if grep -q '"Action":"skip"' /tmp/calendar-tests.json; then
+            echo "::error::日历语义测试出现 skip：CI 不允许静默跳过（检查 KDG_TEST_MYSQL_DSN 与 MySQL service）"
+            grep -E '"Action":"skip"' /tmp/calendar-tests.json | tail -20
+            exit 1
+          fi
+          for name in \
+            TestParentCalendarEventMap_NoticeID \
+            TestCalendarLabel_UnknownTypeFallsBackToActivity \
+            TestTeacherCalendarEventMap_UnknownTypeKeepsInternalKey \
+            TestCalendar_GardenEvent_FullVisibility_TeacherReadOnly \
+            TestCalendar_DraftVisibility_Toggles \
+            TestCalendar_Notify_CreatesNotice_OrNot \
+            TestCalendar_ChangeSummary_And_Window \
+            TestCalendar_CrossClassInvisible \
+            TestCalendar_DictExposure_ViaTeacherDictPath \
+            TestCalendar_ExplicitStudentNeverFallsBack; do
+            if ! grep -q "\"Action\":\"pass\".*\"Test\":\"$name\"" /tmp/calendar-tests.json; then
+              echo "::error::日历语义关键用例 $name 未执行或未通过"
               exit 1
             fi
           done

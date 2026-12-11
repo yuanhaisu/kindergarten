@@ -63,12 +63,76 @@ function walkFiles(dir) {
   return files.sort();
 }
 
-function hashFiles(repoRoot, files) {
+function matchingObjectEnd(raw, open) {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let index = open; index < raw.length; index += 1) {
+    const char = raw[index];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === '\\') escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') inString = true;
+    else if (char === '{') depth += 1;
+    else if (char === '}') {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
+  }
+  return -1;
+}
+
+function findObjectProperty(raw, objectStart, key) {
+  const pattern = new RegExp(`"${key}"\\s*:\\s*\\{`, 'g');
+  pattern.lastIndex = objectStart;
+  const match = pattern.exec(raw);
+  if (!match) return null;
+  return {
+    keyStart: match.index,
+    valueStart: match.index + match[0].lastIndexOf('{'),
+  };
+}
+
+// parent 的 token/DNA 指纹不应随 teacher 专属 identity 覆盖变化。
+// 保留原始 JSON 文本（仅移除 teacher.color.identity 属性），确保未引入该覆盖时
+// 与历史指纹逐字节一致；teacher 仍使用完整 token 源。
+export function tokenSourceContent(repoRoot, surface) {
+  const file = path.join(repoRoot, 'shared-design-tokens/tokens.json');
+  const raw = fs.readFileSync(file, 'utf8');
+  if (surface !== 'parent') return raw;
+  const teacher = findObjectProperty(raw, 0, 'teacher');
+  if (!teacher) return raw;
+  const color = findObjectProperty(raw, teacher.valueStart, 'color');
+  if (!color) return raw;
+  const identity = findObjectProperty(raw, color.valueStart, 'identity');
+  if (!identity) return raw;
+  const close = matchingObjectEnd(raw, identity.valueStart);
+  if (close < 0) throw new Error('tokens.json teacher.color.identity 对象未闭合');
+  const lineStart = raw.lastIndexOf('\n', identity.keyStart) + 1;
+  let end = close + 1;
+  if (raw[end] === ',') end += 1;
+  else {
+    const before = raw.slice(0, lineStart);
+    const comma = before.lastIndexOf(',');
+    if (comma >= 0) return raw.slice(0, comma) + raw.slice(end);
+  }
+  if (raw[end] === '\r') end += 1;
+  if (raw[end] === '\n') end += 1;
+  return raw.slice(0, lineStart) + raw.slice(end);
+}
+
+function hashFiles(repoRoot, files, contentOverrides = new Map()) {
   const hash = crypto.createHash('sha256');
   for (const file of [...new Set(files)].sort()) {
     const relative = path.relative(repoRoot, file).split(path.sep).join('/');
     if (!fs.existsSync(file)) throw new Error(`必需文件缺失: ${relative}`);
-    let content = canonicalContent(file, fs.readFileSync(file));
+    const raw = contentOverrides.has(file)
+      ? Buffer.from(contentOverrides.get(file))
+      : fs.readFileSync(file);
+    let content = canonicalContent(file, raw);
     hash.update(relative);
     hash.update('\0');
     hash.update(content);
@@ -91,13 +155,14 @@ export function sharedFingerprint(repoRoot, surface) {
 }
 
 export function tokenFingerprint(repoRoot, surface) {
+  const tokenFile = path.join(repoRoot, 'shared-design-tokens/tokens.json');
   const files = [
-    path.join(repoRoot, 'shared-design-tokens/tokens.json'),
+    tokenFile,
     path.join(repoRoot, 'shared-design-tokens/build/css/themes.css'),
     path.join(repoRoot, `shared-design-tokens/build/css/tokens-${surface}.css`),
     path.join(repoRoot, `shared-design-tokens/build/scss/tokens-${surface}.scss`),
   ];
-  return hashFiles(repoRoot, files);
+  return hashFiles(repoRoot, files, new Map([[tokenFile, tokenSourceContent(repoRoot, surface)]]));
 }
 
 function buildRoot(repoRoot, surface) {
@@ -168,16 +233,17 @@ export function sourceFingerprint(repoRoot, surface) {
   const sharedRoot = path.join(repoRoot, 'shared-ui');
   if (!fs.existsSync(srcRoot) || !fs.statSync(srcRoot).isDirectory() || walkFiles(srcRoot).length === 0) throw new Error(`源码目录缺失或为空: ${surface}/src`);
   if (!fs.existsSync(sharedRoot) || !fs.statSync(sharedRoot).isDirectory() || walkFiles(sharedRoot).length === 0) throw new Error('共享源码目录缺失或为空: shared-ui');
+  const tokenFile = path.join(repoRoot, 'shared-design-tokens/tokens.json');
   const files = [
     ...walkFiles(srcRoot),
     ...walkFiles(sharedRoot),
     ...fs.readdirSync(path.join(repoRoot, surface)).filter((name) => /^(package(?:-lock)?\.json|vite\.config\.|tsconfig\.json|uni\.config\.|\.env(?:\.|$))/.test(name)).map((name) => path.join(repoRoot, surface, name)),
-    path.join(repoRoot, 'shared-design-tokens/tokens.json'),
+    tokenFile,
     path.join(repoRoot, 'shared-design-tokens/build/css/themes.css'),
     path.join(repoRoot, `shared-design-tokens/build/css/tokens-${surface}.css`),
     path.join(repoRoot, `shared-design-tokens/build/scss/tokens-${surface}.scss`),
   ];
-  return hashFiles(repoRoot, files);
+  return hashFiles(repoRoot, files, new Map([[tokenFile, tokenSourceContent(repoRoot, surface)]]));
 }
 
 export function designFingerprint(repoRoot, surface) {
@@ -217,7 +283,7 @@ function buildBaselineFiles(repoRoot, surface) {
 
 function preservedStaticCopy(repoRoot, surface, buildRoot, file) {
   const relative = path.relative(buildRoot, file).split(path.sep).join('/');
-  if (!relative.startsWith('static/')) return false;
+  if (!relative.startsWith('static/') && !relative.startsWith('custom-tab-bar/')) return false;
   const source = path.join(repoRoot, surface, 'src', ...relative.split('/'));
   if (!fs.existsSync(source)) return false;
   try {

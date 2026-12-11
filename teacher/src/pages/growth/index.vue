@@ -36,10 +36,7 @@ const scopeNote = computed(() =>
 
 const todayCount = computed(() => logs.value.filter(item => item.date === todayKey()).length)
 const pendingCount = computed(() =>
-  logs.value.filter(item =>
-    (item.pending_suggestions_count || 0) > 0 ||
-    (!isClassRecord(item) && item.sync_to_feed === false)
-  ).length
+  logs.value.filter(item => (item.pending_suggestions_count || 0) > 0).length
 )
 const statToday = computed(() => (locked.value ? "—" : todayCount.value))
 const statPending = computed(() => (locked.value ? "—" : pendingCount.value))
@@ -134,6 +131,13 @@ const listFootText = computed(() => {
 function isClassRecord(item) {
   // target_type: 1=全班, 2=指定幼儿；兼容旧数据（0/undefined）视为全班
   return item.target_type !== 2
+}
+
+function syncBadge(item) {
+  if (!isClassRecord(item)) return { tone: "badge-success", text: "目标幼儿家长可见" }
+  return item.sync_to_feed
+    ? { tone: "badge-success", text: "已同步给家长" }
+    : { tone: "badge-warning", text: "未同步给家长" }
 }
 
 function mediaOf(item) {
@@ -464,13 +468,13 @@ onUnload(() => boundaryWatch.stop())
                       v-if="!isClassRecordSafe(item) && item.related_students_count"
                       class="related-text"
                     >相关 {{ item.related_students_count }} 位小朋友</text>
-                    <!-- 决策：全班记录只显示同步状态；related_students_count 对全班恒 0，不伪造人数 -->
+                    <!-- 全班记录显示同步状态；个体记录按目标幼儿家长可见，不受 sync_to_feed 影响 -->
                     <view
                       class="badge"
-                      :class="item.sync_to_feed ? 'badge-success' : 'badge-warning'"
+                      :class="syncBadge(item).tone"
                     >
                       <view class="badge-dot" />
-                      <text>{{ item.sync_to_feed ? "已同步给家长" : "未同步给家长" }}</text>
+                      <text>{{ syncBadge(item).text }}</text>
                     </view>
                     <view v-if="item.pending_suggestions_count" class="badge badge-info">
                       <view class="badge-dot" />
