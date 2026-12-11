@@ -203,7 +203,7 @@
       "designDir": "teacher/10-tasks-detail",
       "tier": "v1",
       "status": "pending",
-      "designSha256": "06b6e07310592b5153bebeb2e2a58141969d70095398685155a3b056ce7e868b",
+      "designSha256": "12ed68b5240dafafa1c0f0fd624f99cbe55f7d985fc2f5cf2a59aac657bca4d2",
       "codeSha256": "7cdc2469bfc86de829bb9ce5bc1f0145adf921b94140e4d590371e60c2c4ba72",
       "depsSha": "2d9599f83225f4f69fcb0221deae864dbd6201366d036dc85eb453476a7766bc",
       "reviewedAt": null,

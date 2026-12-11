@@ -315,10 +315,10 @@
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail",
-        "hash": "9d8f2a41fa0e04f99c924215d79270d2b606399131dee569151831051a787d5e",
+        "hash": "dd53259a51383c55eb587d39fcd5f43192d2d30d227241148766aac858719760",
         "files": {
           "index.html": "87cd5a827084ff9e13cf27492274c0b056d7af526c688082ab47581bd9289d6c",
-          "styles.css": "c7dba52b21e1107fc66e02760c0f66887f8cd0898d487f0df2e1a7067ecf15a0",
+          "styles.css": "ad17b84b0b2f598c402c9d5298b212751d92be46f64e3284f1383d6002ee606e",
           "app.js": "8dae289973ff43ea2c0d184d7410b7ef6cf9c66f52ecb325e2998778e3d68546",
           "notes.md": "000f749ee93aef347926c923b79d7427ad9b38bcfab4af18bb308c1a56094536"
         }
@@ -344,7 +344,7 @@
         "share-card"
       ],
       "reviewedAt": "2026-12-11",
-      "reason": "#318 final share/state fixes; DNA runtime evidence pending #326"
+      "reason": "#318 remove unreferenced G9 prototype CSS selectors; v1 behavior unchanged"
     },
     "teacher/10a-tasks-create": {
       "scope": "v1",

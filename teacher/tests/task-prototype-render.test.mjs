@@ -7,7 +7,9 @@ import { fileURLToPath } from "node:url"
 import { openSession } from "../../scripts/dna-review/lib.mjs"
 
 const HERE = dirname(fileURLToPath(import.meta.url))
-const prototype = join(HERE, "../../docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail/index.html")
+const prototypeDir = join(HERE, "../../docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail")
+const prototype = join(prototypeDir, "index.html")
+const prototypeStyles = join(prototypeDir, "styles.css")
 
 test("10 v1 原型 closed 使用合法贴纸，不保留未知 rainbow 或星星回退", async (t) => {
   const session = await openSession(prototype, { width: 390, height: 844 })
@@ -59,6 +61,51 @@ test("10 v1 原型说明只保留当前范围与两段式分享口径", () => {
   const notes = readFileSync(join(HERE, "../../docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail/notes.md"), "utf8")
   assert.match(notes, /打开家长端任务/)
   assert.doesNotMatch(notes, /A2a|A2b|rainbow|未提交名单|邀请 3 位|多选|语音转文字|部分失败/)
+})
+
+test("10 v1 原型 CSS 不保留 G9 死选择器，并保留 v1 关键样式", () => {
+  const styles = readFileSync(prototypeStyles, "utf8")
+  const g9Selectors = [
+    ".select-toggle",
+    ".select-all",
+    ".is-selecting",
+    ".is-selected",
+    ".row-check",
+    ".is-batch-failed",
+    ".dock-select",
+    ".select-cancel",
+    ".missing-summary",
+    ".missing-sum-item",
+    ".missing-list",
+    ".missing-item",
+    ".missing-avatar",
+    ".missing-copy",
+    ".missing-name",
+    ".missing-sub",
+    ".missing-tag",
+    ".missing-scroll-hint",
+    ".missing-note",
+    ".missing-invite-btn",
+    ".missing-roster-view",
+    ".remind-lead",
+    ".remind-copy",
+    "#remind-primary",
+    ".withdraw-copy",
+    "#batch-confirm",
+    "#withdraw-confirm",
+    ".batch-period-hint",
+    "#batch-result",
+    ".outcome-list",
+    ".outcome-item",
+    ".outcome-name",
+    ".outcome-status"
+  ]
+  for (const selector of g9Selectors) {
+    assert.equal(styles.includes(selector), false, `G9 死选择器仍在 styles.css: ${selector}`)
+  }
+  for (const selector of [".checkin-row", ".dock-default", "#sheet-confirm", "#supplement-confirm"]) {
+    assert.equal(styles.includes(selector), true, `v1 关键样式被误删: ${selector}`)
+  }
 })
 
 test("10 v1 原型渲染与 G9 深链回落均不暴露名单、邀请提醒、批量、语音、结束或撤回", async (t) => {
