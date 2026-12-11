@@ -987,7 +987,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-29-settings.md",
-        "hash": "2d6bf29ee8fda37c4a1c941cf8437918b8bcf69c27a0b7b2da08f5ee421afc11"
+        "hash": "f09ca17ee4b8a172605654afacb5ba8dfd3f0a00046a8f2b13e4e36db9897c18"
       },
       "contracts": {
         "backend/api/api-parent/11-settings.md": "e3c38ca81d7b0320b5a8f8e205e26d3353a9df07717af948e1a329cc391129e9"
@@ -1000,7 +1000,7 @@
         "phone-hidden"
       ],
       "reviewedAt": "2026-12-11",
-      "reason": "PR #328 G1 P1: settings removes ineffective allow_class_share switch; read-only always-on disclosure matches #291/H01"
+      "reason": "Correct G1 policy follow-up reference from #317 to #304"
     },
     "parent/30-messages": {
       "scope": "v1",
