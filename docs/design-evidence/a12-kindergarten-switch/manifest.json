@@ -294,7 +294,7 @@
     "parent/src/pages/kindergartens/index.vue": "cd96c5aa3cc58af86f43063142ccb7248563c3fedf3e33a613d987f8f83dccd0",
     "parent/src/pages/profile/index.vue": "d230df0e19f769de906967fbb12e5a9dca8b75dbdbfbeb08d2568643831f74d4",
     "parent/tests/kindergartens-page.test.mjs": "a6657c0a88e40e0facdf6b9f5c23d6160c00f62156383bd425c8d65625de830d",
-    "parent/tests/http-session.test.mjs": "94743cb3d4e3a04a0de41e6f17175fec18c328a2670ae73c75d58db5789a05ec",
+    "parent/tests/http-session.test.mjs": "9ca1ce4add048d89b4bdd0adc678032f57d775b1e4b304d4ef3144acb2dec3a9",
     "parent/tests/a12-evidence-bundle.test.mjs": "44ef4e59a256d3aa8d26ef3b44d728b7b6bc5541311ce05a9540692afce06f6c",
     "parent/src/utils/brand.js": "eaf2aba54f82a55799ba9ad61b7222b6edf8d29214d261e87657a4842b790c45",
     "parent/src/utils/kindergartenBrand.mjs": "21c810e49caf6a881e887f9afa1a17831c5e736dba16c17836c17941ec0e83f0",
