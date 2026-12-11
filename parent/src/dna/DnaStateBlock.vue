@@ -14,7 +14,7 @@
       </view>
       <text class="dna-state__title">{{ displayTitle }}</text>
       <text v-if="displayDescription" class="dna-state__description">{{ displayDescription }}</text>
-      <DnaButton v-if="actionText" type="secondary" size="sm" @click="$emit('action')">
+      <DnaButton v-if="actionText" type="secondary" :size="actionSize" @click="$emit('action')">
         {{ actionText }}
       </DnaButton>
     </view>
@@ -25,7 +25,7 @@
       </view>
       <text class="dna-state__title">{{ displayTitle }}</text>
       <text v-if="displayDescription" class="dna-state__description">{{ displayDescription }}</text>
-      <DnaButton v-if="actionText" type="secondary" size="sm" @click="$emit('action')">
+      <DnaButton v-if="actionText" type="secondary" :size="actionSize" @click="$emit('action')">
         {{ actionText }}
       </DnaButton>
     </view>
@@ -40,7 +40,8 @@ const props = defineProps({
   state: { type: String, default: "empty" },
   title: { type: String, default: "" },
   description: { type: String, default: "" },
-  actionText: { type: String, default: "" }
+  actionText: { type: String, default: "" },
+  actionSize: { type: String, default: "sm" }
 })
 defineEmits(["action"])
 

@@ -696,18 +696,16 @@
       "scope": "v1",
       "states": [
         { "id": "default", "query": "", "kind": "default" },
-        {
-          "id": "calling",
-          "query": "",
-          "kind": "review",
-          "actions": [{ "click": "[data-call=\"李老师\"]" }]
-        }
+        { "id": "empty", "query": "state=empty", "kind": "contract" },
+        { "id": "error", "query": "state=error", "kind": "contract" },
+        { "id": "field-unavailable", "query": "state=field-unavailable", "kind": "contract" },
+        { "id": "call-unavailable", "query": "state=call-unavailable", "kind": "contract" }
       ],
       "stateStatus": "notes",
       "params": ["demo_state"],
-      "contract": { "files": ["backend/api/api-parent/08-class.md"], "status": "todo" },
-      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "班级信息与教师展示；呼叫按钮设计只弹 toast，生产需 wx.makePhoneCall，契约手机号为脱敏值。"
+      "contract": { "files": ["backend/api/api-parent/08-class.md"], "status": "done" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": ["TC-PRN-CLS-001"] },
+      "notes": "G11：只展示现有契约字段；教室/时间/园所名/学科中性不可用，脱敏电话不可拨；runtime evidence 待 #325。"
     },
     {
       "id": "parent/26-calendar",
@@ -721,7 +719,7 @@
       "states": [
         { "id": "default", "query": "", "kind": "default" },
         {
-          "id": "sports-day",
+          "id": "event",
           "query": "",
           "kind": "review",
           "actions": [{ "click": "[data-date=\"2026-11-14\"]" }]
@@ -737,13 +735,14 @@
           "query": "",
           "kind": "review",
           "actions": [{ "click": "[data-date=\"2026-11-15\"]" }]
-        }
+        },
+        { "id": "error", "query": "state=error", "kind": "contract" }
       ],
       "stateStatus": "notes",
       "params": ["from=26", "demo_state"],
-      "contract": { "files": ["backend/api/api-parent/08-class.md"], "status": "todo" },
-      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "11/14 运动会议程卡 → 07 时带 from=26，返回 26；月切换与选日为交互态（actions），无独立 URL。"
+      "contract": { "files": ["backend/api/api-parent/08-class.md"], "status": "done" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": ["TC-PRN-CLS-002"] },
+      "notes": "活动仅在真实 notice_id 存在时深链到 07；空月/错态不编造数据；runtime evidence 待 #325。"
     },
     {
       "id": "parent/27-student",
