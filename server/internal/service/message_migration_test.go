@@ -76,17 +76,20 @@ func TestMessageContextMigrationBackfillAndDown(t *testing.T) {
 	require.False(t, db.Migrator().HasColumn(&domain.Message{}, "context"))
 
 	const (
-		kg      uint64 = 997600
-		classID uint64 = 997601
-		parent  uint64 = 997602
-		teacher uint64 = 997603
-		childA  uint64 = 997604
-		childB  uint64 = 997605
+		kg         uint64 = 997600
+		classID    uint64 = 997601
+		parent     uint64 = 997602
+		teacher    uint64 = 997603
+		childA     uint64 = 997604
+		childB     uint64 = 997605
+		otherClass uint64 = 997606
+		childC     uint64 = 997607
 	)
 	now := time.Now().In(shanghaiLoc())
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, shanghaiLoc())
 	require.NoError(t, db.Create(&domain.Kindergarten{BaseModel: domain.BaseModel{ID: kg}, Name: "消息迁移园"}).Error)
 	require.NoError(t, db.Create(&domain.Class{BaseModel: domain.BaseModel{ID: classID}, KindergartenID: kg, Name: "迁移班", Grade: "小班", Status: 1}).Error)
+	require.NoError(t, db.Create(&domain.Class{BaseModel: domain.BaseModel{ID: otherClass}, KindergartenID: kg, Name: "同园别班", Grade: "小班", Status: 1}).Error)
 	for _, user := range []domain.User{
 		{BaseModel: domain.BaseModel{ID: parent}, Nickname: "迁移家长", Phone: "13800099760"},
 		{BaseModel: domain.BaseModel{ID: teacher}, Nickname: "迁移老师", Phone: "13800099761"},
@@ -96,6 +99,7 @@ func TestMessageContextMigrationBackfillAndDown(t *testing.T) {
 	for _, student := range []domain.Student{
 		{SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: childA}}, KindergartenID: kg, ClassID: classID, Name: "迁移甲", Status: 1, Birthday: today.AddDate(-4, 0, 0), EnrollDate: today.AddDate(-1, 0, 0)},
 		{SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: childB}}, KindergartenID: kg, ClassID: classID, Name: "迁移乙", Status: 1, Birthday: today.AddDate(-4, 0, 0), EnrollDate: today.AddDate(-1, 0, 0)},
+		{SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: childC}}, KindergartenID: kg, ClassID: otherClass, Name: "同园别班孩子", Status: 1, Birthday: today.AddDate(-4, 0, 0), EnrollDate: today.AddDate(-1, 0, 0)},
 	} {
 		require.NoError(t, db.Create(&student).Error)
 		require.NoError(t, db.Create(&domain.StudentParent{StudentID: student.ID, UserID: parent, Relation: domain.RelationFather}).Error)
@@ -182,6 +186,7 @@ func TestMessageContextMigrationBackfillAndDown(t *testing.T) {
 	insertMessage("pickup", "孩子尚未被接走", "", childA, false)
 	insertMessage("system", "晨检提醒：迁移甲", "", check.ID, false)
 	insertMessage("task", "新亲子任务：迁移任务", "/pages/tasks/detail?id="+strconv.FormatUint(task.ID, 10)+"&student_id="+strconv.FormatUint(childA, 10), task.ID, false)
+	insertMessage("task", "新亲子任务：迁移任务（同园别班深链）", "/pages/tasks/detail?id="+strconv.FormatUint(task.ID, 10)+"&student_id="+strconv.FormatUint(childC, 10), task.ID, false)
 	insertMessage("task", "老师回应了：迁移任务", "/pages/tasks/detail?id="+strconv.FormatUint(task.ID, 10)+"&student_id="+strconv.FormatUint(childA, 10), response.ID, false)
 	insertMessage("task", "老师回应了：迁移任务（已修改）", "/pages/tasks/detail?id="+strconv.FormatUint(task.ID, 10)+"&student_id="+strconv.FormatUint(childB, 10), modifiedResponse.ID, false)
 	insertMessage("task", "老师回应了：迁移任务（已撤回）", "/pages/tasks/detail?id="+strconv.FormatUint(task.ID, 10)+"&student_id="+strconv.FormatUint(childA, 10), withdrawnResponse.ID, false)
@@ -197,7 +202,7 @@ func TestMessageContextMigrationBackfillAndDown(t *testing.T) {
 		require.True(t, db.Migrator().HasIndex(&domain.Message{}, "idx_messages_scope"))
 		var rows []domain.Message
 		require.NoError(t, db.Unscoped().Order("id ASC").Find(&rows).Error)
-		require.Len(t, rows, 12)
+		require.Len(t, rows, 13)
 		byTitle := make(map[string]domain.Message, len(rows))
 		for _, row := range rows {
 			byTitle[row.Title] = row
@@ -220,7 +225,7 @@ func TestMessageContextMigrationBackfillAndDown(t *testing.T) {
 		require.Equal(t, kg, modifiedRow.KindergartenID)
 		require.Equal(t, childB, modifiedRow.StudentID)
 		require.Equal(t, domain.MessageContextSourceTask, modifiedRow.ContextSource)
-		for _, title := range []string{"未知", "无效任务深链", "老师回应了：迁移任务（深链无效）", "已删除未知"} {
+		for _, title := range []string{"未知", "无效任务深链", "新亲子任务：迁移任务（同园别班深链）", "老师回应了：迁移任务（深链无效）", "已删除未知"} {
 			row := byTitle[title]
 			require.Equal(t, domain.MessageContextUnknown, row.Context, title)
 			require.Zero(t, row.KindergartenID, title)

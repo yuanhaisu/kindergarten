@@ -74,6 +74,7 @@ const detailItem = ref(null)
 const detailSource = ref(null)
 
 let loadSeq = 0
+let scopeSeq = 0
 let detailSeq = 0
 
 const currentStudent = computed(() =>
@@ -178,6 +179,7 @@ function activateStudent(studentID) {
 
 function clearInbox() {
   loadSeq += 1
+  scopeSeq += 1
   messages.value = []
   total.value = 0
   unread.value = 0
@@ -448,16 +450,16 @@ function handleDetailAction() {
 async function handleMarkAllRead() {
   if (markingAll.value || !currentStudentId.value || unread.value === 0) return
   const studentID = Number(currentStudentId.value)
-  const seq = loadSeq
+  const scope = scopeSeq
   markingAll.value = true
   try {
     await markAllMessagesRead({ student_id: studentID }, { scope: "all" })
-    if (seq !== loadSeq || studentID !== Number(currentStudentId.value)) return
+    if (scope !== scopeSeq || studentID !== Number(currentStudentId.value)) return
     messages.value.forEach(item => { item.is_read = true })
     unread.value = 0
     uni.showToast({ title: "已全部标记为已读", icon: "none" })
   } catch (err) {
-    if (seq !== loadSeq || studentID !== Number(currentStudentId.value)) return
+    if (scope !== scopeSeq || studentID !== Number(currentStudentId.value)) return
     console.warn("[messages] 全部已读失败", err?.message || err)
     if (isConsentError(err)) {
       consentRequired.value = true

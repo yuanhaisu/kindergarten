@@ -322,6 +322,38 @@ test("mark-all：请求在途切孩后不得修改新孩子本地已读状态", 
   assert.equal(harness.api.unread.value, 1)
 })
 
+test("mark-all：同孩刷新在途时成功响应仍更新本地已读", async (t) => {
+  const markDone = deferred()
+  const refreshDone = deferred()
+  let marked = false
+  let refreshing = false
+  const harness = createHarness(t, {
+    fetchMessages: async (params) => {
+      if (refreshing) return refreshDone.promise
+      return { data: { context: { kindergarten_id: 3, current_student_id: params.student_id }, list: [scopedMessage(1, 7)], total: 1 } }
+    },
+    fetchers: {
+      fetchUnreadCount: async (params) => ({ data: { context: { kindergarten_id: 3, current_student_id: params.student_id }, total: marked ? 0 : 1 } }),
+      markAllMessagesRead: async () => {
+        marked = true
+        return markDone.promise
+      }
+    }
+  })
+  await harness.load()
+  const marking = harness.api.handleMarkAllRead()
+  await flush()
+  refreshing = true
+  const refresh = harness.api.loadFirstPage({ keepView: true })
+  await flush()
+  markDone.resolve({ data: { marked_count: 1 } })
+  await marking
+  assert.equal(harness.api.messages.value.find(item => item.id === 1).is_read, true)
+  assert.equal(harness.api.unread.value, 0)
+  refreshDone.resolve({ data: { context: { kindergarten_id: 3, current_student_id: 7 }, list: [scopedMessage(1, 7, { is_read: true })], total: 1 } })
+  await refresh
+})
+
 test("unknown-context：多孩无当前孩子时仍可选择孩子恢复", async (t) => {
   const harness = createHarness(t, { initialSid: null })
   await harness.load()

@@ -253,10 +253,11 @@ func TestMessageWriterRejectsMissingOrUnknownContext(t *testing.T) {
 		[]messageRecipient{
 			{UserID: testMessageScopeParent},
 			{UserID: testMessageScopeParent, Context: domain.MessageContextUnknown},
+			{UserID: testMessageScopeParent, Context: domain.MessageContext("typo")},
 		},
 		domain.MessageTypeNotice, "缺少权威上下文", "不得落库", 0, false)
 	require.Zero(t, sent)
-	require.Equal(t, 2, failed)
+	require.Equal(t, 3, failed)
 	var count int64
 	require.NoError(t, f.db.Model(&domain.Message{}).Where("user_id = ?", testMessageScopeParent).Count(&count).Error)
 	require.Zero(t, count)

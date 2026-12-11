@@ -54,8 +54,8 @@ func sendMessageToRecipients(
 			continue
 		}
 		messageContext := rc.Context
-		if messageContext == "" || messageContext == domain.MessageContextUnknown {
-			slog.Default().Error("notify: rejected missing message context",
+		if messageContext != domain.MessageContextGlobal && messageContext != domain.MessageContextChild {
+			slog.Default().Error("notify: rejected invalid message context",
 				"type", msgType, "user_id", rc.UserID, "context", messageContext,
 				"kindergarten_id", rc.KindergartenID, "student_id", rc.StudentID)
 			failed++

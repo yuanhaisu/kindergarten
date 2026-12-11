@@ -68,6 +68,7 @@ WHERE m.deleted_at IS NULL
   AND m.title LIKE '新亲子任务：%'
   AND st.deleted_at IS NULL
   AND st.kindergarten_id = t.kindergarten_id
+  AND (t.target_student_id > 0 OR st.class_id = t.class_id)
   AND m.context = 'unknown'
   AND m.kindergarten_id = 0
   AND m.student_id = 0
