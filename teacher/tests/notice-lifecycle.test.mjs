@@ -217,8 +217,39 @@ test("08b 搜索把 q 发给服务端，搜索空态可清除并恢复", async (
   assert.equal(api.receiptList.value.length, 1)
 })
 
-test("08b 只提醒未读，待确认仅分享；分享路径落到家长通知详情", async (t) => {
-  const { api, calls, load, share } = await receiptHarness(t)
+test("08b 搜索失败恢复上次成功关键词，不把旧名单标成新搜索结果", async (t) => {
+  const { api, load } = await receiptHarness(t, {
+    fetchTeacherNoticeReadStatus: async (_id, params) => {
+      if (params.q === "missing") throw new Error("搜索失败")
+      return { data: {
+        list: [{ user_id: 10, parent_name: "乐乐妈妈", student_name: "乐乐", relation: "mother", is_read: false }],
+        total: 1,
+        read_count: 1,
+        unread_count: 1,
+        confirmed_count: 0,
+        unconfirmed_count: 1,
+        total_count: 2
+      } }
+    }
+  })
+  load()
+  await flush()
+  await api.openDetail({ id: 202 })
+  api.openReceipts("unread")
+  await flush()
+  assert.equal(api.receiptList.value.length, 1)
+
+  api.receiptKeyword.value = "missing"
+  api.searchReceipts()
+  await flush()
+
+  assert.equal(api.receiptKeyword.value, "")
+  assert.equal(api.receiptList.value.length, 1)
+  assert.equal(api.receiptList.value[0].parent_name, "乐乐妈妈")
+})
+
+test("08b 只提醒未读，待确认仅分享；跨小程序分享明确阻塞", async (t) => {
+  const { api, calls, load } = await receiptHarness(t)
   load()
   await flush()
   await api.openDetail({ id: 202 })
@@ -239,7 +270,89 @@ test("08b 只提醒未读，待确认仅分享；分享路径落到家长通知�
 
   api.openShare()
   assert.equal(api.shareVisible.value, true)
-  assert.equal(share().path, "/pages/notice/detail?id=202")
+})
+
+test("08b 提醒成功后保留「已提醒」按钮与结果", async (t) => {
+  const { api, load } = await receiptHarness(t)
+  load()
+  await flush()
+  await api.openDetail({ id: 202 })
+  api.openReceipts("unread")
+  await flush()
+
+  await api.remindUnread()
+
+  assert.equal(api.remindResult.value.message, "已向1位未读家长发送提醒")
+  assert.equal(api.showReceiptRemindButton.value, true)
+  assert.equal(api.receiptRemindLabel.value, "已提醒")
+  assert.equal(api.showReceiptRemind.value, false, "成功后不能再次触发提醒")
+})
+
+test("08b 切 tab 清除提醒结果与错误，已确认/已读不显示动作条", async (t) => {
+  for (const tab of ["confirmed", "read"]) {
+    const { api, load } = await receiptHarness(t, {
+      remindTeacherNotice: async () => { throw new Error("提醒失败") }
+    })
+    load()
+    await flush()
+    await api.openDetail({ id: 202 })
+    api.openReceipts("unread")
+    await flush()
+
+    await api.remindUnread()
+    assert.equal(api.remindError.value, "提醒失败")
+    api.changeReceiptTab(tab)
+    await flush()
+
+    assert.equal(api.remindResult.value, null)
+    assert.equal(api.remindError.value, "")
+    assert.equal(api.showReceiptActions.value, false, `${tab} 页不能残留提醒动作条`)
+  }
+})
+
+test("08b 提醒请求返回前切 tab，迟到结果不能落到已确认/已读页", async (t) => {
+  let resolveRemind
+  const { api, load } = await receiptHarness(t, {
+    remindTeacherNotice: () => new Promise((resolve) => { resolveRemind = resolve })
+  })
+  load()
+  await flush()
+  await api.openDetail({ id: 202 })
+  api.openReceipts("unread")
+  await flush()
+
+  const pending = api.remindUnread()
+  api.changeReceiptTab("confirmed")
+  resolveRemind({ data: { reminded_count: 1, message: "已向1位未读家长发送提醒" } })
+  await pending
+  await flush()
+
+  assert.equal(api.remindResult.value, null)
+  assert.equal(api.remindError.value, "")
+  assert.equal(api.showReceiptActions.value, false)
+})
+
+test("08b 回执搜索重载不取消在途提醒结果", async (t) => {
+  let resolveRemind
+  const { api, load } = await receiptHarness(t, {
+    remindTeacherNotice: () => new Promise((resolve) => { resolveRemind = resolve })
+  })
+  load()
+  await flush()
+  await api.openDetail({ id: 202 })
+  api.openReceipts("unread")
+  await flush()
+
+  const pending = api.remindUnread()
+  api.searchReceipts()
+  await flush()
+  resolveRemind({ data: { reminded_count: 1, message: "已向1位未读家长发送提醒" } })
+  await pending
+  await flush()
+
+  assert.equal(api.remindLoading.value, false)
+  assert.equal(api.remindResult.value.message, "已向1位未读家长发送提醒")
+  assert.equal(api.receiptRemindLabel.value, "已提醒")
 })
 
 test("A 页面不出现内部提案口径，也不调用通知删除/撤回", () => {
@@ -256,6 +369,51 @@ test("A 页面不出现内部提案口径，也不调用通知删除/撤回", ()
   assert.doesNotMatch(visibleSource(createSource), /微信提醒/)
   assert.match(indexSource, /class="receipt-search-input"/)
   assert.match(indexSource, /@click="remindUnread"/)
-  assert.match(indexSource, /open-type="share"/)
+  assert.doesNotMatch(indexSource, /open-type="share"/)
   assert.match(indexSource, /@click="openShare"/)
+})
+
+async function homeHarness(t) {
+  let loaded
+  installUni(t)
+  const bindings = {
+    ...vueBindings,
+    onLoad(handler) { loaded = handler },
+    onPullDownRefresh() {},
+    onShareAppMessage() {},
+    fetchTeacherHomeOverview: async () => ({ data: {} }),
+    fetchTeacherTodos: async () => ({ data: { list: [] } }),
+    updateTeacherTodoAction: async () => ({ data: {} }),
+    ensureLogin: async () => {},
+    loadEntitlements: async () => {},
+    hasModule: () => true,
+    canWriteModule: () => true,
+    entitlementExpiresAt: () => null,
+    expiryHintText: () => "",
+    goTab() {},
+    BottomNav: { render() { return null } },
+    PageShell: { render() { return null } },
+    AppIcon: { render() { return null } }
+  }
+  const api = await loadSetup("src/pages/index/index.vue", bindings)
+  return { api, load: () => loaded?.() }
+}
+
+test("工作台 remind todo 动作文案为站内提醒，不回退处理", async (t) => {
+  const { api } = await homeHarness(t)
+  assert.equal(api.todoActionLabel("remind"), "站内提醒")
+  assert.equal(api.todoActionLabel("approve"), "同意")
+  assert.equal(api.todoActionLabel("unknown"), "处理")
+})
+
+test("老师端没有家长通知详情路由时不伪造跨小程序分享目标", () => {
+  const teacherPages = JSON.parse(readFileSync(join(ROOT, "src/pages.json"), "utf8"))
+  const parentPages = JSON.parse(readFileSync(join(ROOT, "../parent/src/pages.json"), "utf8"))
+  assert.equal(teacherPages.pages.some((page) => page.path === "pages/notice/detail"), false)
+  assert.equal(parentPages.pages.some((page) => page.path === "pages/notice/detail"), true)
+
+  const source = readFileSync(join(ROOT, "src/pages/notice/index.vue"), "utf8")
+  assert.doesNotMatch(source, /pages\/notice\/detail/)
+  assert.doesNotMatch(source, /open-type="share"/)
+  assert.match(source, /跨小程序分享尚未接入/)
 })

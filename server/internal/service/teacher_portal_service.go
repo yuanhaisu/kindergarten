@@ -280,8 +280,12 @@ func (s *TeacherPortalService) HomeOverview(ctx context.Context, tc *TeacherPort
 	if err := db.Model(&domain.LeaveRequest{}).Where("kindergarten_id = ? AND class_id = ? AND status = ?", tc.KindergartenID, tc.ClassID, domain.LeaveStatusPending).Count(&pendingApprovals).Error; err != nil {
 		return nil, err
 	}
-	if err := db.Model(&domain.Notice{}).Where("kindergarten_id = ? AND class_id = ? AND status = ? AND need_confirm = ?", tc.KindergartenID, tc.ClassID, domain.NoticeStatusPublished, true).Count(&unreadNotices).Error; err != nil {
+	notice, _, err := s.homeNoticeReminderTodo(ctx, tc)
+	if err != nil {
 		return nil, err
+	}
+	if notice != nil {
+		unreadNotices = 1
 	}
 	rate := "--"
 	if totalStudents > 0 {
@@ -296,6 +300,36 @@ func (s *TeacherPortalService) HomeOverview(ctx context.Context, tc *TeacherPort
 		"pending_approvals": pendingApprovals, "unread_notices": unreadNotices,
 		"todo_count": pendingApprovals + unreadNotices,
 	}, nil
+}
+
+// homeNoticeReminderTodo 是工作台概览与待办列表的唯一通知口径：
+// 目标班命中 + 已发布 + NoticeReadStatsBatch 的全量已读统计。
+func (s *TeacherPortalService) homeNoticeReminderTodo(ctx context.Context, tc *TeacherPortalContext) (*domain.Notice, int64, error) {
+	var candidates []domain.Notice
+	if err := s.notices.FilterByTargetHit(s.db.WithContext(ctx).Model(&domain.Notice{}).
+		Where("kindergarten_id = ? AND status = ?", tc.KindergartenID, domain.NoticeStatusPublished), []uint64{tc.ClassID}).
+		Order("published_at DESC").Limit(50).Find(&candidates).Error; err != nil {
+		return nil, 0, err
+	}
+	if len(candidates) == 0 {
+		return nil, 0, nil
+	}
+	ids := make([]uint64, len(candidates))
+	for i := range candidates {
+		ids[i] = candidates[i].ID
+	}
+	stats, err := s.notices.NoticeReadStatsBatch(ctx, tc.KindergartenID, ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	for i := range candidates {
+		row := stats[candidates[i].ID]
+		unread := row.ParentTotal - row.ReadUsers
+		if unread > 0 {
+			return &candidates[i], unread, nil
+		}
+	}
+	return nil, 0, nil
 }
 
 func (s *TeacherPortalService) HomeTodos(ctx context.Context, tc *TeacherPortalContext, page, pageSize int) (map[string]any, error) {
@@ -324,35 +358,17 @@ func (s *TeacherPortalService) HomeTodos(ctx context.Context, tc *TeacherPortalC
 			"reference_id": lr.ID, "actions": []string{"approve", "reject"}, "priority": "high", "created_at": lr.CreatedAt.UTC().Format(time.RFC3339),
 		})
 	}
-	var noticeCandidates []domain.Notice
-	if err := s.notices.FilterByTargetHit(s.db.WithContext(ctx).Model(&domain.Notice{}).
-		Where("kindergarten_id = ? AND status = ?", tc.KindergartenID, domain.NoticeStatusPublished), []uint64{tc.ClassID}).
-		Order("published_at DESC").Limit(50).Find(&noticeCandidates).Error; err != nil {
+	notice, unread, err := s.homeNoticeReminderTodo(ctx, tc)
+	if err != nil {
 		return nil, err
 	}
-	if len(noticeCandidates) > 0 && len(list) < q.PageSize {
-		ids := make([]uint64, 0, len(noticeCandidates))
-		for _, n := range noticeCandidates {
-			ids = append(ids, n.ID)
-		}
-		stats, err := s.notices.NoticeReadStatsBatch(ctx, tc.KindergartenID, ids)
-		if err != nil {
-			return nil, err
-		}
-		for _, n := range noticeCandidates {
-			row := stats[n.ID]
-			unread := row.ParentTotal - row.ReadUsers
-			if unread <= 0 {
-				continue
-			}
-			list = append(list, map[string]any{
-				"id": n.ID, "type": "notice_unread_remind", "type_name": "通知提醒",
-				"title":        fmt.Sprintf("「%s」有家长未读", n.Title),
-				"description":  fmt.Sprintf("还有 %d 位家长未读，可站内提醒", unread),
-				"reference_id": n.ID, "actions": []string{"remind"}, "priority": "normal", "created_at": n.CreatedAt.UTC().Format(time.RFC3339),
-			})
-			break
-		}
+	if notice != nil && len(list) < q.PageSize {
+		list = append(list, map[string]any{
+			"id": notice.ID, "type": "notice_unread_remind", "type_name": "通知提醒",
+			"title":        fmt.Sprintf("「%s」有家长未读", notice.Title),
+			"description":  fmt.Sprintf("还有 %d 位家长未读，可站内提醒", unread),
+			"reference_id": notice.ID, "actions": []string{"remind"}, "priority": "normal", "created_at": notice.CreatedAt.UTC().Format(time.RFC3339),
+		})
 	}
 	today := teacherPortalDay(time.Now())
 	var growthToday int64

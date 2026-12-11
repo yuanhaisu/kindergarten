@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad, onShow, onPullDownRefresh, onReachBottom, onShareAppMessage } from "@dcloudio/uni-app"
+import { onLoad, onShow, onPullDownRefresh, onReachBottom } from "@dcloudio/uni-app"
 import StateBlock from "@/components/StateBlock.vue"
 import {
   fetchTeacherNotices,
@@ -236,12 +236,14 @@ const receiptLoaded = ref(false)
 const receiptError = ref("")
 const receiptCounts = ref({ read: 0, unread: 0, confirmed: 0, unconfirmed: 0 })
 const receiptKeyword = ref("")
+const receiptLoadedKeyword = ref("")
 let receiptSearchTimer = null
 const remindLoading = ref(false)
 const remindResult = ref(null)
 const remindError = ref("")
 const shareVisible = ref(false)
 let receiptSeq = 0
+let remindSeq = 0
 
 const receiptHasMore = computed(() => receiptList.value.length < receiptTotal.value)
 // 已撤回通知的回执是冻结数据，overlay 覆盖详情 sheet 后仍需保留该提示（PR 272 P2）。
@@ -252,6 +254,21 @@ const showReceiptRemind = computed(() => (
   receiptCounts.value.unread > 0 &&
   !remindLoading.value &&
   !remindResult.value
+))
+const showReceiptRemindButton = computed(() => (
+  receiptActiveTab.value === "unread" &&
+  (showReceiptRemind.value || Boolean(remindResult.value))
+))
+const receiptRemindLabel = computed(() => {
+  if (remindLoading.value) return "提醒中..."
+  if (remindResult.value) return "已提醒"
+  return "站内提醒未读"
+})
+const showReceiptActions = computed(() => (
+  showReceiptShare.value ||
+  showReceiptRemindButton.value ||
+  Boolean(remindResult.value) ||
+  Boolean(remindError.value)
 ))
 const showReceiptShare = computed(() => (
   Number(detail.value?.status) === 2 &&
@@ -324,6 +341,7 @@ const receiptEmpty = computed(() => {
 
 function resetReceiptState() {
   receiptSeq += 1
+  remindSeq += 1
   if (receiptSearchTimer) clearTimeout(receiptSearchTimer)
   receiptSearchTimer = null
   receiptVisible.value = false
@@ -336,6 +354,7 @@ function resetReceiptState() {
   receiptLoaded.value = false
   receiptError.value = ""
   receiptKeyword.value = ""
+  receiptLoadedKeyword.value = ""
   remindLoading.value = false
   remindResult.value = null
   remindError.value = ""
@@ -344,6 +363,7 @@ function resetReceiptState() {
 
 function openReceipts(tab = "unread") {
   if (!detail.value?.id) return
+  remindSeq += 1
   receiptVisible.value = true
   receiptActiveTab.value = detail.value.need_confirm ? tab : "unread"
   receiptLoadedTab.value = ""
@@ -353,6 +373,7 @@ function openReceipts(tab = "unread") {
   receiptLoaded.value = false
   receiptError.value = ""
   receiptKeyword.value = ""
+  receiptLoadedKeyword.value = ""
   remindResult.value = null
   remindError.value = ""
   shareVisible.value = false
@@ -367,6 +388,7 @@ function openReceipts(tab = "unread") {
 
 function closeReceipts() {
   receiptSeq += 1
+  remindSeq += 1
   if (receiptSearchTimer) clearTimeout(receiptSearchTimer)
   receiptSearchTimer = null
   receiptVisible.value = false
@@ -374,13 +396,20 @@ function closeReceipts() {
   receiptTotal.value = 0
   receiptError.value = ""
   receiptLoading.value = false
+  remindLoading.value = false
+  remindResult.value = null
+  remindError.value = ""
   shareVisible.value = false
 }
 
 function changeReceiptTab(key) {
   if (receiptActiveTab.value === key) return
   if (!detail.value?.need_confirm && (key === "unconfirmed" || key === "confirmed")) return
+  remindSeq += 1
   receiptActiveTab.value = key
+  remindLoading.value = false
+  remindResult.value = null
+  remindError.value = ""
   loadReceipts(true)
 }
 
@@ -421,11 +450,13 @@ async function loadReceipts(reset = true) {
     }
     receiptLoaded.value = true
     receiptLoadedTab.value = tab
+    receiptLoadedKeyword.value = keyword
   } catch (err) {
     if (seq !== receiptSeq || !receiptVisible.value) return
     if (reset && receiptLoaded.value && receiptLoadedTab.value) {
       // 切 tab 失败：回到上一份可用名单，避免 tab 与列表错位。
       receiptActiveTab.value = receiptLoadedTab.value
+      receiptKeyword.value = receiptLoadedKeyword.value
       // reset 在发请求前已把 page 置 1，这里按保留下来的名单还原页码；
       // 否则「加载更多」会重拉已加载页并 append 出重复行。
       receiptPage.value = lastLoadedReceiptPage(receiptList.value.length)
@@ -467,15 +498,18 @@ function clearReceiptSearch() {
 
 async function remindUnread() {
   if (!showReceiptRemind.value || !detail.value?.id) return
+  const seq = remindSeq
   remindLoading.value = true
   remindError.value = ""
   try {
     const res = await remindTeacherNotice(detail.value.id)
+    if (seq !== remindSeq || !receiptVisible.value || receiptActiveTab.value !== "unread") return
     remindResult.value = res.data || res || {}
   } catch (err) {
+    if (seq !== remindSeq || !receiptVisible.value || receiptActiveTab.value !== "unread") return
     remindError.value = err?.message || "提醒未完成，请检查网络后再试"
   } finally {
-    remindLoading.value = false
+    if (seq === remindSeq) remindLoading.value = false
   }
 }
 
@@ -486,14 +520,6 @@ function openShare() {
 
 function closeShare() {
   shareVisible.value = false
-}
-
-function noticeSharePayload() {
-  const id = detail.value?.id
-  return {
-    title: detail.value?.title || "通知",
-    path: id ? `/pages/notice/detail?id=${id}` : "/pages/notice/index"
-  }
 }
 
 function loadMoreReceipts() {
@@ -586,7 +612,6 @@ function previewAttachment(file) {
 
 let firstShow = true
 
-onShareAppMessage(noticeSharePayload)
 onLoad(() => loadNotices(true))
 onShow(() => {
   // 从「发布通知」返回时刷新列表；首次 onShow 与 onLoad 同时触发，跳过避免重复请求。
@@ -897,7 +922,7 @@ onReachBottom(loadMore)
       </view>
 
       <view
-        v-if="!receiptError && (showReceiptShare || showReceiptRemind || remindResult || remindError)"
+        v-if="!receiptError && showReceiptActions"
         class="receipt-actions"
       >
         <view class="receipt-action-buttons">
@@ -905,12 +930,12 @@ onReachBottom(loadMore)
             <text>分享到班级群</text>
           </view>
           <view
-            v-if="showReceiptRemind"
+            v-if="showReceiptRemindButton"
             class="receipt-action"
-            :class="{ 'is-disabled': remindLoading }"
+            :class="{ 'is-disabled': remindLoading || remindResult }"
             @click="remindUnread"
           >
-            <text>{{ remindLoading ? "提醒中..." : "站内提醒未读" }}</text>
+            <text>{{ receiptRemindLabel }}</text>
           </view>
         </view>
         <text v-if="remindResult" class="receipt-action-note">{{ remindResult.message }}</text>
@@ -984,7 +1009,7 @@ onReachBottom(loadMore)
     <view v-if="shareVisible" class="share-mask" @click="closeShare">
       <view class="share-sheet" @click.stop>
         <view class="share-handle" />
-        <text class="share-title">分享到班级群</text>
+        <text class="share-title">分享暂不可用</text>
         <view class="share-card">
           <text class="share-card-tag">{{ categoryLabel(detail) }} · {{ shareClasses }}</text>
           <text class="share-card-title">{{ detail?.title || "通知" }}</text>
@@ -994,9 +1019,8 @@ onReachBottom(loadMore)
         <text v-if="classNameList(detail).length > 1" class="share-multi">
           本通知覆盖 {{ classNameList(detail).length }} 个班级群，请分别转发到对应班级群。
         </text>
-        <text class="share-truth">卡片转发到群后无法撤回；群转发不计入已读。</text>
-        <button open-type="share" class="share-native">分享到班级群</button>
-        <view class="share-cancel" @click="closeShare"><text>取消</text></view>
+        <text class="share-truth">跨小程序分享尚未接入，暂不能分享到家长端。</text>
+        <view class="share-cancel" @click="closeShare"><text>知道了</text></view>
       </view>
     </view>
   </view>
@@ -2056,30 +2080,20 @@ onReachBottom(loadMore)
   text-align: center;
 }
 
-.share-native,
-.share-cancel {
-  width: 100%;
-  min-height: 88rpx;
-  margin-top: $spacing-md;
-  border-radius: $border-radius-full;
-  font-size: $typography-font-size-base;
-  font-weight: 600;
-}
-
-.share-native {
-  background: $color-brand-primary-dark;
-  color: $color-text-on-brand;
-}
-
 .share-cancel {
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 100%;
+  min-height: 88rpx;
+  margin-top: $spacing-md;
+  border-radius: $border-radius-full;
   background: $color-bg-page;
   color: $color-text-body;
+  font-size: $typography-font-size-base;
+  font-weight: 600;
 }
 
-.share-native::after,
 .share-cancel::after {
   border: none;
 }

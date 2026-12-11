@@ -164,7 +164,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08a-notice-detail.md",
-        "hash": "eb0d0bc0d3e94bc951979632329f8405aa390c9be4b6d9daf8e1de50d81d1830"
+        "hash": "0bb8139af9aa4d1845d39aef8bf5749fca5ec8a2800c9c793624eee671485019"
       },
       "contracts": {
         "backend/api/api-teacher/04-notices.md": "154947f351f45c7ebd2ec9ff0ab51c9b0ebab706cc142e66431fca9cbc105213"
@@ -179,7 +179,7 @@
         "error"
       ],
       "reviewedAt": "2026-12-11",
-      "reason": "#317 G7 notice alignment - DNA runtime pending #326"
+      "reason": "#317 review: cross-app share BLOCKED; DNA/runtime pending #326"
     },
     "teacher/08b-notice-receipts": {
       "scope": "v1",
@@ -195,7 +195,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08b-notice-receipts.md",
-        "hash": "9d876174ef508c035579bce5dd0d879dd50bfb0fa2e8e33737d5ae8c2de33b9e"
+        "hash": "32eaad56a202e6527366ffcbb2f48b05908f3b70ee781d341a567975a6f90443"
       },
       "contracts": {
         "backend/api/api-teacher/04-notices.md": "154947f351f45c7ebd2ec9ff0ab51c9b0ebab706cc142e66431fca9cbc105213"
@@ -213,7 +213,7 @@
         "error"
       ],
       "reviewedAt": "2026-12-11",
-      "reason": "#317 G7 notice alignment - DNA runtime pending #326"
+      "reason": "#317 review: remind state/search fixes; share BLOCKED; DNA/runtime pending #326"
     },
     "teacher/09-tasks-index": {
       "scope": "v1",

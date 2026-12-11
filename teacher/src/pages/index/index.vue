@@ -99,7 +99,7 @@ function navigateTo(path) {
 }
 
 function todoActionLabel(action) {
-  const labels = { approve: "同意", reject: "拒绝", share: "转发", go_record: "去记录" }
+  const labels = { approve: "同意", reject: "拒绝", share: "转发", go_record: "去记录", remind: "站内提醒" }
   return labels[action] || "处理"
 }
 

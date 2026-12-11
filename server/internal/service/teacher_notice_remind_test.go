@@ -169,6 +169,69 @@ func TestTeacherNoticeRemind_ConcurrentCallsAreIdempotent(t *testing.T) {
 	assert.Len(t, teacherNoticeMessages(t, f, nmtParentUnread2), 1)
 }
 
+// TC-NEW-NTC-0038：老师提醒与家长已读通过 notice 行锁线性化。
+// 老师先拿到锁时，家长必须等待提醒事务完成；不能出现「已读后才写提醒」。
+func TestTeacherNoticeRemind_ReadSerializesOnNoticeRowLock(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	id := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "提醒与已读并发", Content: "正文",
+	})
+
+	teacherDB := openIndependentConfirmDB(t, f.db)
+	teacherSvc := NewTeacherPortalService(teacherDB, nil, repository.NewPickupRepo(teacherDB),
+		repository.NewMessageRepo(teacherDB), repository.NewNoticeRepo(teacherDB), nil, config.FaceConfig{})
+	parentSvc := newParentPortalServiceWithDB(openIndependentConfirmDB(t, f.db))
+
+	teacherLocked := make(chan struct{})
+	releaseTeacher := make(chan struct{})
+	var lockOnce, releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(releaseTeacher) }) }
+	const callbackName = "test:notice_remind_read_row_lock"
+	require.NoError(t, teacherDB.Callback().Query().After("gorm:query").Register(callbackName, func(tx *gorm.DB) {
+		if tx.Statement.Table == "notices" && strings.Contains(strings.ToUpper(tx.Statement.SQL.String()), "FOR UPDATE") {
+			lockOnce.Do(func() {
+				close(teacherLocked)
+				<-releaseTeacher
+			})
+		}
+	}))
+	t.Cleanup(func() {
+		release()
+		_ = teacherDB.Callback().Query().Remove(callbackName)
+	})
+
+	teacherDone := make(chan error, 1)
+	go func() {
+		_, err := teacherSvc.RemindNotice(ctx, f.tc, id)
+		teacherDone <- err
+	}()
+	select {
+	case <-teacherLocked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("老师提醒事务未取得 notice 行锁")
+	}
+
+	parentDone := make(chan error, 1)
+	go func() { parentDone <- parentSvc.MarkNoticeRead(ctx, f.pcMulti, id) }()
+	parentCompletedEarly := false
+	var parentErr error
+	select {
+	case parentErr = <-parentDone:
+		parentCompletedEarly = true
+	case <-time.After(300 * time.Millisecond):
+	}
+
+	release()
+	require.NoError(t, <-teacherDone)
+	if !parentCompletedEarly {
+		parentErr = <-parentDone
+	}
+	require.NoError(t, parentErr)
+	assert.False(t, parentCompletedEarly, "家长已读不能绕过老师持有的 notice 行锁")
+	assert.Len(t, teacherNoticeMessages(t, f, testNMTParent), 1, "线性化后只写一次提醒")
+}
+
 // TC-NEW-NTC-0043：消息写失败回滚提醒窗口；同一 24h 窗口内重试仍可成功。
 func TestTeacherNoticeRemind_MessageFailureRollsBackWindow(t *testing.T) {
 	f := newNMTFixture(t)
@@ -217,6 +280,40 @@ func TestTeacherNoticeHomeTodo_RemindActionUsesUnreadRoute(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "done", result["status"])
 	assert.Len(t, teacherNoticeMessages(t, f, testNMTParent), 1)
+}
+
+// TC-NEW-NTC-0048：工作台概览与待办共用目标班 + 已读统计口径；
+// 不再依赖 need_confirm 或废弃的 notices.class_id。
+func TestTeacherNoticeHomeTodo_OverviewUsesTargetScopeAndReadStats(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	id := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "多班工作台提醒", Content: "正文", NeedConfirm: false,
+		ClassIDs: []uint64{f.classB, f.classA},
+	})
+
+	overview, err := f.svcT.HomeOverview(ctx, f.tc)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, overview["unread_notices"], "目标班命中且有未读家长时只产生一个通知待办")
+	assert.EqualValues(t, 1, overview["todo_count"])
+
+	todos, err := f.svcT.HomeTodos(ctx, f.tc, 1, 20)
+	require.NoError(t, err)
+	var found bool
+	for _, item := range todos["list"].([]map[string]any) {
+		if item["type"] == "notice_unread_remind" {
+			found = true
+			assert.EqualValues(t, id, item["id"])
+			assert.Equal(t, []string{"remind"}, item["actions"])
+		}
+	}
+	assert.True(t, found, "概览与待办必须看到同一条通知")
+
+	insertNoticeReadLog(t, f, id, testNMTParent, time.Now(), nil)
+	overview, err = f.svcT.HomeOverview(ctx, f.tc)
+	require.NoError(t, err)
+	assert.EqualValues(t, 0, overview["unread_notices"], "目标家长全部已读后不能继续显示提醒待办")
+	assert.EqualValues(t, 0, overview["todo_count"])
 }
 
 // TC-NEW-NTC-0040：回执搜索同时匹配家长昵称与代表幼儿姓名。

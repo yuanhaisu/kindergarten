@@ -2,7 +2,7 @@
 
 > 设计：`docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08b-notice-receipts`
 > 契约：`backend/api/api-teacher/04-notices.md`
-> 状态：P2 通知模块；G7/#317 收口（只提醒未读、24h 去重、无失败/撤回/重发/删除/取消定时）
+> 状态：P2 通知模块；G7/#317 收口（只提醒未读、24h 去重、无失败/撤回/重发/删除/取消定时）；跨小程序分享 BLOCKED（缺 URL Link/Short Link），DNA/runtime pending #326
 
 ## 1. 页面定位
 
@@ -16,7 +16,7 @@
 | 入口 | 08 待确认筛选卡 | `id=<notice>&tab=unconfirmed` | 待确认名单 |
 | 入口 | 02 待确认通知待办 | `from=02&id=<notice>&tab=unconfirmed` | 返回 02 |
 | 出口 | 返回键 | `from=02` → 02；否则 08a?id | 保留来源 |
-| 出口 | 分享到班级群 | — | 分享 sheet，本页内 |
+| 出口 | 分享到班级群 | — | 打开分享阻塞说明，本页内 |
 | 出口 | 站内提醒未读 | — | `POST /teacher/notices/:id/remind` |
 | 出口 | 无回执「返回通知详情」 | — | → 08a?id |
 
@@ -28,7 +28,7 @@
 - Tab 提示（本版实现）：待确认「已读但还没有点确认的家长。」；已读「已读 21 = 待确认 3 + 已确认 18」；未读/已确认无提示，`need_confirm=false` 时全部不显示。设计稿的未读「N 位家长未读」与待确认提示中的「暂时不能站内提醒；先分享到班级群」随动作条一并未实现（见 §8 GAP）。
 - 名单：头像、家长名、关系、幼儿 + 班级、状态 + 时间；未读「尚未打开」；`need_confirm=false` 的已读行显示「已读」。
 - 已撤回：概览上方显示「已撤回 · 以下为撤回前数据」，回执为撤回前冻结数据。
-- 动作条：未读 tab → 分享 + 站内提醒未读；待确认 → 仅分享；已确认/已读 → 无动作条。
+- 动作条：未读 tab → 分享（明确阻塞）+ 站内提醒未读；待确认 → 仅分享（明确阻塞）；已确认/已读 → 无动作条。
 - 搜索：按家长名/幼儿名即时过滤；0 条「没有找到匹配的家长」+ 清除搜索。
 - 无回执：草稿/定时「还没有回执」。
 - 错误：`回执没有加载出来` + 重试。
@@ -49,7 +49,7 @@
 | 名单 | 状态 | `未读` / `待确认` / `已确认` / `已读`（`need_confirm=false`） | `is_read` / `is_confirmed` | 已有 |
 | 名单 | 时间 | `11月18日 09:23` / `尚未打开` | `read_at` / `confirmed_at` | 已有 |
 | 动作 | 站内提醒 | `站内提醒未读` → `已提醒` | `POST /teacher/notices/:id/remind` | 已有；24h 去重 |
-| 动作 | 分享 | `分享到班级群` | 微信原生分享 | 已有 |
+| 动作 | 分享 | `分享到班级群` | 阻塞说明；无跨小程序链接能力 | BLOCKED |
 | 无回执 | 标题/说明 | `还没有回执` / `通知尚未发出，暂无回执` | 详情 `status` | 部分；仅草稿/定时 |
 
 ## 5. 状态
@@ -76,7 +76,7 @@
 | 切 tab | 只切当前名单与动作条，不改概览 | 本页 |
 | 搜索 | 按家长名/幼儿名即时过滤当前 tab；0 条搜索空态 | 本页；`?q=` 仅原型直链 |
 | 站内提醒未读 | 只提醒未读；24h 内重复/并发点击不重复写消息 | `POST /teacher/notices/:id/remind` |
-| 分享到班级群 | 分享 sheet；群卡片不可撤回说明 | 本页 |
+| 分享到班级群 | 分享 sheet；显示跨小程序分享阻塞说明 | 本页 |
 | 点返回 | `from=02` → 02；否则 08a?id | 保留来源 |
 | 无回执返回 | 返回通知详情 | 08a?id |
 
@@ -97,14 +97,15 @@
 | 回执名单 | `GET /teacher/notices/:id/read-status?status=read\|unread\|unconfirmed\|confirmed&q&page&page_size` | `user_id,parent_name,student_name,relation,is_read,read_at,is_confirmed,confirmed_at,read_count,unread_count,confirmed_count,unconfirmed_count,total,total_count` | 已有（W2-2 + #317 q） |
 | 站内提醒 | `POST /teacher/notices/:id/remind` | `reminded_count/skipped_count/unread_count` | 已有；24h 去重 |
 | 通知详情 | `GET /teacher/notices/:id` | `title,class_names,need_confirm,status,read_stats` | 已有 |
-| 分享 | 微信原生 `onShareAppMessage` | `title` / `path` | 已有 |
+| 分享 | 无（缺跨小程序 URL Link/Short Link） | — | BLOCKED；仅展示阻塞说明 |
 
 **缺口**：
 
 - **已关闭（W2-2 / W2-4）**：待确认 tab — 契约已支持 `status=unconfirmed`，服务端分页；`need_confirm=false` 时返回空名单。
 - **已关闭（#317）**：搜索 — `read-status` 新增 `q`，按家长昵称/代表幼儿姓名搜索，四个全量计数不变。
 - **已关闭（#317）**：站内提醒 — 路由已注册；只发未读，持久化 24h 去重，并发幂等。
-- **已关闭（#317）**：分享 — 使用微信原生转发；群转发不计入已读/送达。
+- **BLOCKED（#317 review）**：跨小程序分享 — 当前仅有家长端小程序码能力，没有 URL Link/Short Link；老师端原生分享只能留在老师端 AppID，不能伪造 `pages/notice/detail` 路由。待跨应用链接基础设施补齐后重新验收。
+- **已关闭（#317）**：分享入口的失败口径 — 不再返回家长端路由；点击后明确显示「跨小程序分享尚未接入，暂不能分享到家长端。」。
 - `[TBC]` **无回执状态**：草稿/定时/已撤回的 `read-status` 返回什么未定义；设计只覆盖草稿/定时，已撤回未覆盖。
 - **已关闭（W2-4）**：分页 — 回执 overlay 固定 `page_size=20`，滚动触底或「加载更多」翻页；切 tab 重置到第 1 页。
 - **已关闭（W2-2）**：已读 tab 语义 — 契约 `status=read` 包含已确认（`read` = `unconfirmed` + `confirmed`）。
@@ -116,7 +117,7 @@
 
 - [ ] AC1：390×844 渲染，无横向溢出，0 console error / pageerror。
 - [x] AC2：202 概览 21/7/18；tabs 未读 7、待确认 3、已确认 18、已读 21；四个计数来自服务端全量口径，切 tab / 翻页不变。
-- [ ] AC3：未读 tab 动作条 = 分享 + 站内提醒；待确认 = 仅分享；已确认/已读无动作条。
+- [ ] AC3：未读 tab 动作条 = 分享（明确阻塞）+ 站内提醒；待确认 = 仅分享（明确阻塞）；已确认/已读无动作条。
 - [x] AC4：待确认文案「已读但还没有点确认的家长。」；已读文案「21 = 3 + 18」。
 - [ ] AC5：搜索 `zzz` 显示「没有找到匹配的家长」+ 清除搜索；清除后恢复名单。
 - [ ] AC6：站内提醒成功 → 按钮「已提醒」+「已提醒 7 位未读家长」；24h 内重复点击不重复写消息；不改变已读/已确认统计。

@@ -392,7 +392,7 @@ jobs:
         run: |
           set -o pipefail
           go test -json ./internal/service -count=1 -timeout 600s -p 1 \
-            -run '^(TestTeacherNoticePreview_|TestTeacherNoticeRemind_|TestTeacherNoticeHomeTodo_|TestTeacherNoticeReceipt_SearchesParentAndStudent|TestParentNoticeRevoked_DetailReadOnly)' \
+            -run '^(TestTeacherNoticePreview_|TestTeacherNoticeRemind_|TestTeacherNoticeHomeTodo_|TestTeacherNoticeReceipt_SearchesParentAndStudent|TestParentNoticeRevoked_DetailReadOnly|TestIdentityMerge_DedupesPerTableUniqueKeys)' \
             | tee /tmp/notice-backend.json
           if grep -q '"Action":"skip"' /tmp/notice-backend.json; then
             echo "::error::notice backend 出现 skip：CI 不允许静默跳过"
@@ -407,6 +407,10 @@ jobs:
             TestTeacherNoticeReceipt_SearchesParentAndStudent \
             TestTeacherNoticeRemind_RejectsUnpublished \
             TestTeacherNoticeHomeTodo_RemindActionUsesUnreadRoute \
+            TestTeacherNoticeHomeTodo_OverviewUsesTargetScopeAndReadStats \
+            TestTeacherNoticeRemind_IdentityMergeKeepsLatestWindow \
+            TestTeacherNoticeRemind_ReadSerializesOnNoticeRowLock \
+            TestIdentityMerge_DedupesPerTableUniqueKeys \
             TestParentNoticeRevoked_DetailReadOnly; do
             if ! grep -q '"Action":"pass".*"Test":"'"$name"'"' /tmp/notice-backend.json; then
               echo "::error::notice backend 关键用例 $name 未执行或未通过"

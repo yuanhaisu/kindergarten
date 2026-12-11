@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"kindergarten-server/internal/domain"
 )
@@ -577,16 +578,31 @@ func (r *NoticeRepo) DeleteAttachmentsByNoticeID(ctx context.Context, noticeID u
 		Delete(&domain.NoticeAttachment{}).Error
 }
 
+// lockNoticeRow 与老师提醒事务共用同一行锁，线性化「先提醒」与「先已读」。
+func lockNoticeRow(tx *gorm.DB, noticeID uint64) error {
+	var notice domain.Notice
+	return tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").First(&notice, noticeID).Error
+}
+
 // RecordReadLog 写入通知已读记录。
 // 幂等：已存在的未删记录不刷新 read_at（首次阅读时间才是展示口径）；
 // 软删记录会被复活（软删行仍占用 (notice_id, user_id) 唯一索引，直接插入会撞键）。
 func (r *NoticeRepo) RecordReadLog(ctx context.Context, noticeID, userID uint64) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockNoticeRow(tx, noticeID); err != nil {
+			return err
+		}
+		return r.recordReadLog(ctx, tx, noticeID, userID)
+	})
+}
+
+func (r *NoticeRepo) recordReadLog(ctx context.Context, db *gorm.DB, noticeID, userID uint64) error {
 	var log domain.NoticeReadLog
-	err := r.db.WithContext(ctx).Unscoped().
+	err := db.WithContext(ctx).Unscoped().
 		Where("notice_id = ? AND user_id = ?", noticeID, userID).
 		First(&log).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return r.db.WithContext(ctx).Create(&domain.NoticeReadLog{
+		return db.WithContext(ctx).Create(&domain.NoticeReadLog{
 			NoticeID: noticeID, UserID: userID, ReadAt: time.Now(),
 		}).Error
 	}
@@ -596,7 +612,7 @@ func (r *NoticeRepo) RecordReadLog(ctx context.Context, noticeID, userID uint64)
 	if !log.DeletedAt.Valid {
 		return nil
 	}
-	return r.db.WithContext(ctx).Unscoped().Model(&domain.NoticeReadLog{}).
+	return db.WithContext(ctx).Unscoped().Model(&domain.NoticeReadLog{}).
 		Where("id = ?", log.ID).
 		Updates(map[string]any{"deleted_at": nil, "read_at": time.Now()}).Error
 }
@@ -612,8 +628,24 @@ func (r *NoticeRepo) RecordReadLog(ctx context.Context, noticeID, userID uint64)
 // 更新子句按 MySQL 从左到右求值，用 deleted_at 旧值区分「复活」与「幂等」，
 // 因此 deleted_at = NULL 必须放在最后。写失败原样上抛，由调用方返回 500。
 func (r *NoticeRepo) RecordConfirmLog(ctx context.Context, noticeID, userID uint64) (time.Time, error) {
+	var confirmedAt time.Time
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockNoticeRow(tx, noticeID); err != nil {
+			return err
+		}
+		var err error
+		confirmedAt, err = r.recordConfirmLog(ctx, tx, noticeID, userID)
+		return err
+	})
+	if err != nil {
+		return time.Time{}, err
+	}
+	return confirmedAt, nil
+}
+
+func (r *NoticeRepo) recordConfirmLog(ctx context.Context, db *gorm.DB, noticeID, userID uint64) (time.Time, error) {
 	now := time.Now()
-	err := r.db.WithContext(ctx).Exec(`
+	err := db.WithContext(ctx).Exec(`
 INSERT INTO notice_read_logs (notice_id, user_id, read_at, confirmed_at, deleted_at, created_at, updated_at)
 VALUES (?, ?, ?, ?, NULL, ?, ?)
 ON DUPLICATE KEY UPDATE
@@ -626,7 +658,7 @@ ON DUPLICATE KEY UPDATE
 		return time.Time{}, err
 	}
 	var log domain.NoticeReadLog
-	if err := r.db.WithContext(ctx).
+	if err := db.WithContext(ctx).
 		Where("notice_id = ? AND user_id = ?", noticeID, userID).
 		First(&log).Error; err != nil {
 		return time.Time{}, err
