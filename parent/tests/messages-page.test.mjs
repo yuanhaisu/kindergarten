@@ -326,6 +326,99 @@ test("单条已读：markRead 先发起、refresh 先返回，成功后按 ID �
   assert.equal(harness.api.unread.value, 0)
 })
 
+test("单条已读：加载更多在途时成功不得永久阻塞分页", async (t) => {
+  const stalePage = deferred()
+  const pageStarted = deferred()
+  let page2Calls = 0
+  const harness = createHarness(t, {
+    fetchMessages: async (params) => {
+      if (params.page === 2) {
+        page2Calls += 1
+        if (page2Calls === 1) {
+          pageStarted.resolve()
+          return stalePage.promise
+        }
+        return { data: { context: { kindergarten_id: 3, current_student_id: 7 }, list: [scopedMessage(2, 7)], total: 2 } }
+      }
+      return { data: { context: { kindergarten_id: 3, current_student_id: 7 }, list: [scopedMessage(1, 7)], total: 2 } }
+    }
+  })
+  await harness.load()
+
+  const loadingMore = harness.api.loadMore()
+  await pageStarted.promise
+  assert.equal(harness.api.loadingMore.value, true)
+  await harness.api.markRead(harness.api.messages.value.find(item => item.id === 1))
+  stalePage.resolve({ data: { context: { kindergarten_id: 3, current_student_id: 7 }, list: [scopedMessage(2, 7)], total: 2 } })
+  await loadingMore
+
+  assert.equal(harness.api.loadingMore.value, false)
+  await harness.api.loadMore()
+  assert.equal(page2Calls, 2)
+  assert.equal(harness.api.messages.value.length, 2)
+})
+
+test("单条已读：首屏刷新在途时成功不得永久保留 loading", async (t) => {
+  const staleRefresh = deferred()
+  const refreshStarted = deferred()
+  let fetchCount = 0
+  const harness = createHarness(t, {
+    fetchMessages: async () => {
+      fetchCount += 1
+      if (fetchCount === 2) {
+        refreshStarted.resolve()
+        return staleRefresh.promise
+      }
+      return { data: { context: { kindergarten_id: 3, current_student_id: 7 }, list: [scopedMessage(1, 7)], total: 1 } }
+    }
+  })
+  await harness.load()
+
+  const refresh = harness.api.loadFirstPage({ keepView: false })
+  await refreshStarted.promise
+  assert.equal(harness.api.loading.value, true)
+  await harness.api.markRead(harness.api.messages.value.find(item => item.id === 1))
+  staleRefresh.resolve({ data: { context: { kindergarten_id: 3, current_student_id: 7 }, list: [scopedMessage(1, 7)], total: 1 } })
+  await refresh
+
+  assert.equal(harness.api.loading.value, false)
+})
+
+test("单条已读：切孩后同一条 global 消息使用独立 pending 作用域", async (t) => {
+  const firstRead = deferred()
+  const secondRead = deferred()
+  let readCalls = 0
+  const globalMessage = scopedMessage(9, 0, { context: "global", title: "园所消息", content: "园所正文" })
+  const harness = createHarness(t, {
+    fetchMessages: async (params) => ({
+      data: { context: { kindergarten_id: 3, current_student_id: params.student_id }, list: [globalMessage], total: 1 }
+    }),
+    fetchers: {
+      markMessageRead: async () => {
+        readCalls += 1
+        return readCalls === 1 ? firstRead.promise : secondRead.promise
+      }
+    }
+  })
+  await harness.load()
+
+  const markingFirst = harness.api.markRead(harness.api.messages.value.find(item => item.id === 9))
+  await flush()
+  assert.equal(readCalls, 1)
+
+  await harness.api.handleSwitchStudent(STUDENTS[1])
+  const markingSecond = harness.api.markRead(harness.api.messages.value.find(item => item.id === 9))
+  await flush()
+  assert.equal(readCalls, 2)
+
+  secondRead.resolve({ data: { id: 9, is_read: true } })
+  await markingSecond
+  assert.equal(harness.api.messages.value.find(item => item.id === 9).is_read, true)
+  firstRead.resolve({ data: { id: 9, is_read: true } })
+  await markingFirst
+  assert.equal(harness.api.messages.value.find(item => item.id === 9).is_read, true)
+})
+
 test("empty：空态主行动使用 switchTab 回首页", async (t) => {
   const harness = createHarness(t, {
     fetchMessages: async (params) => ({ data: { context: { kindergarten_id: 3, current_student_id: params.student_id }, list: [], total: 0 } })

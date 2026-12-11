@@ -67,7 +67,7 @@ const consentRequired = ref(false)
 const pageNo = ref(1)
 const childSheetOpen = ref(false)
 const switching = ref(false)
-const pendingReadIds = new Set()
+const pendingReadKeys = new Set()
 
 const detailOpen = ref(false)
 const detailLoading = ref(false)
@@ -285,7 +285,7 @@ async function loadFirstPage(options = {}) {
     hasLoaded.value = true
     return false
   } finally {
-    if (seq === loadSeq && mutation === mutationSeq) {
+    if (seq === loadSeq) {
       loading.value = false
       uni.stopPullDownRefresh()
     }
@@ -318,7 +318,7 @@ async function loadMore() {
     if (seq !== loadSeq || mutation !== mutationSeq) return
     console.warn("[messages] 加载更多失败", err?.message || err)
   } finally {
-    if (seq === loadSeq && mutation === mutationSeq) loadingMore.value = false
+    if (seq === loadSeq) loadingMore.value = false
   }
 }
 
@@ -390,11 +390,13 @@ async function handleSwitchStudent(student) {
 }
 
 async function markRead(item) {
-  if (!item || item.is_read || pendingReadIds.has(Number(item.id))) return
+  if (!item || item.is_read) return
   const messageID = Number(item.id)
   const studentID = Number(currentStudentId.value)
   const scope = scopeSeq
-  pendingReadIds.add(messageID)
+  const pendingKey = `${scope}:${messageID}`
+  if (pendingReadKeys.has(pendingKey)) return
+  pendingReadKeys.add(pendingKey)
   try {
     await markMessageRead(messageID, { student_id: studentID })
     if (scope !== scopeSeq || studentID !== Number(currentStudentId.value)) return
@@ -409,7 +411,7 @@ async function markRead(item) {
       console.warn("[messages] 标记已读失败", err?.message || err)
     }
   } finally {
-    pendingReadIds.delete(messageID)
+    pendingReadKeys.delete(pendingKey)
   }
 }
 
