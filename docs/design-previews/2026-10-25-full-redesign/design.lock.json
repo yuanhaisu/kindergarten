@@ -17,14 +17,14 @@
     },
     "teacher/01-workbench": {
       "source": "teacher/src/pages/index/index.vue",
-      "sha256": "b0585eea4c2d7e039b9e780d6f7b160d392294adbada1180b4d150ce295f6bf7",
-      "depsSha": "eb8bc46d09ff66f4c45e5bcf5d49e94d9a0d54ca07751ae6caf0c0affb1e8dbc",
+      "sha256": "dcbbb0303905119d214a1f6424c8af7d1ca8a5db1bbe080f0db644e1ad3af455",
+      "depsSha": "ea12b8de9a63a197c481f880791ab3d60609c48dacccccf12326b4216605de7c",
       "title": "老师工作台",
       "tabbar": true,
       "status": "pending",
       "reviewedAt": null,
-      "codeCommit": "a6169825-dirty",
-      "reason": "#315 review r3 boundary wakeup; DNA/runtime evidence pending #326"
+      "codeCommit": "5d8ffbfc",
+      "reason": "5d8ffbfc #315 functional accept: shared growth/album boundary scheduling; DNA/runtime pending #326"
     },
     "teacher/02-login": {
       "source": "teacher/src/pages/auth/login.vue",
@@ -48,35 +48,35 @@
     "teacher/04-growth-index": {
       "source": "teacher/src/pages/growth/index.vue",
       "sha256": "ccf1805f65040f7136f08bde08c65b80fe539e022914f904f832f1859c88472a",
-      "depsSha": "56b7a0af73190cfc6558946460106690c636b29b609c9b99543fa56b9e96096c",
+      "depsSha": "be4f5f7ec92c53331ce7cbb0302d10365bd97fee20324ac7f7c9275a6d47fc3c",
       "title": "成长记录",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-11",
       "codeCommit": "50229301",
-      "reason": "A19: 授权缓存失效并发与边界 watcher 生命周期修复，未改页面视觉"
+      "reason": "5d8ffbfc #315 functional accept: shared growth/album boundary scheduling; DNA/runtime pending #326"
     },
     "teacher/05-growth-create": {
       "source": "teacher/src/pages/growth/create.vue",
       "sha256": "69245cfab6f47febea62418bdbbb944ca44a128d85d45f9bfa4c4b2b8672aa37",
-      "depsSha": "7f9ff536fed71466211bb18040a7a0606dac44d1f6a13aa40f2edf041c867547",
+      "depsSha": "7a40150f30b404dd455a8c70dcbe8fad042f949c19e5a8bfb44bc96995fd2515",
       "title": "添加成长记录",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-11",
       "codeCommit": "42cd7fa7",
-      "reason": "A19: 授权缓存失效并发与边界 watcher 生命周期修复，未改页面视觉"
+      "reason": "5d8ffbfc #315 functional accept: shared growth/album boundary scheduling; DNA/runtime pending #326"
     },
     "teacher/06-growth-detail": {
       "source": "teacher/src/pages/growth/detail.vue",
       "sha256": "76956e92562b1e27326c805888d18ca4ae7e64349a0385b8b26092c425e2c388",
-      "depsSha": "87326973dc96c05085f994af238a8df19762eea4b93495c9ec50101fd8e05db4",
+      "depsSha": "908e8fd7852a2743087935f95106b1660969af30dd878beaac799b2d6da6c3a0",
       "title": "成长记录详情",
       "tabbar": false,
       "status": "pending",
       "reviewedAt": null,
       "codeCommit": "b1f8da7c",
-      "reason": "#321 A19 achievements wait for entitlement readiness and renewal recovery; behavior-only"
+      "reason": "5d8ffbfc #315 functional accept: shared growth/album boundary scheduling; DNA/runtime pending #326"
     },
     "teacher/07-pickup-index": {
       "source": "teacher/src/pages/pickup/index.vue",
@@ -175,24 +175,24 @@
     "teacher/16-album-index": {
       "source": "teacher/src/pages/album/index.vue",
       "sha256": "85aff7467ae8beaf7f052da81e7d957ad2be708acc2e8aa17b10ce1fa3fb2d3e",
-      "depsSha": "5543703743ad513074b2c89e0c2afabd506d523cb3041f03a7ae432a54aad477",
+      "depsSha": "adb90c5e5d84a7615968028096b59cba81c219f6b25fa0a269cc6c714a6eebd2",
       "title": "班级相册",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-11",
       "codeCommit": "fe17915d",
-      "reason": "A20 final review fixes fe17915d"
+      "reason": "5d8ffbfc #315 functional accept: shared growth/album boundary scheduling; DNA/runtime pending #326"
     },
     "teacher/17-more-index": {
       "source": "teacher/src/pages/more/index.vue",
       "sha256": "5c15eea7d2ec162b10216948b4be343010db7e499652d6f021127fa4eae50e73",
-      "depsSha": "e1f82f98ab349ace36319440ac7b3a26c43b33379f698ce921771d5e549a4047",
+      "depsSha": "97aaae48b238dda337f16df97f0e78ea51b7cbf915f6234ce5ac6163eac9e31b",
       "title": "更多功能",
       "tabbar": false,
       "status": "pending",
       "reviewedAt": null,
       "codeCommit": "42a457cb",
-      "reason": "#321 A19 entitlement concurrency; runtime visual evidence remains pending for #325/#326"
+      "reason": "5d8ffbfc #315 functional accept: shared growth/album boundary scheduling; DNA/runtime pending #326"
     },
     "teacher/18-messages-index": {
       "source": "teacher/src/pages/messages/index.vue",
