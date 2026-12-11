@@ -1099,6 +1099,8 @@ func (s *TeacherPortalService) RemindNotice(ctx context.Context, tc *TeacherPort
 			}
 			msg := &domain.Message{
 				UserID: userID, Type: string(domain.MessageTypeNotice),
+				Context: domain.MessageContextGlobal, KindergartenID: tc.KindergartenID,
+				ContextSource: domain.MessageContextSourceExplicit,
 				Title: "未读通知提醒", Content: fmt.Sprintf("请查看未读通知「%s」", n.Title),
 				ReferenceID: id, ActionPath: fmt.Sprintf("/pages/notice/detail?id=%d", id),
 			}

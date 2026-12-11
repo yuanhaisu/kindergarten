@@ -23,7 +23,8 @@ import (
 
 func teacherNoticeMessages(t *testing.T, f *nmtFixture, userID uint64) []domain.Message {
 	t.Helper()
-	list, total, err := repository.NewMessageRepo(f.db).List(context.Background(), userID, "notice", nil, 1, 100)
+	list, total, err := repository.NewMessageRepo(f.db).List(context.Background(), userID,
+		domain.MessageScope{KindergartenID: testNMTKG}, "notice", nil, 1, 100)
 	require.NoError(t, err)
 	assert.Equal(t, int64(len(list)), total)
 	return list

@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "50bcb329a3067b7771e56232d02f18988ad26dd7b6ff0a31861766f6f60438d4",
-  "supportReviewedAt": "2026-12-12",
-  "supportReason": "A04/#306 final：消息页/API/utils 与 integration 共享资产变更，重开受影响页面；runtime evidence 仍 pending #325",
+  "supportHash": "2e490a527445aa89f784bae9eeb886925b6a697c01dd1fb54478d871d5843a35",
+  "supportReviewedAt": "2026-12-11",
+  "supportReason": "A19: 授权缓存失效并发与边界 watcher 生命周期修复，未改页面视觉",
   "pages": {
     "parent/30-kindergartens": {
       "source": "parent/src/pages/kindergartens/index.vue",
@@ -10,10 +10,10 @@
       "depsSha": "2d62d144c86a68acd031fd963ce467335240e3bca9efb3d829e05f2b32640bfe",
       "title": "我的园所",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "bedd12aa-dirty",
-      "reason": "A04/#306 final：消息页/API/utils 与 integration 共享资产变更，重开受影响页面；runtime evidence 仍 pending #325"
+      "reviewedAt": "2026-12-11",
+      "codeCommit": "64ff2435",
+      "reason": "#314 A12: real click recapture with separate capture/verification build sessions",
+      "evidence": "docs/design-evidence/a12-kindergarten-switch/manifest.json"
     },
     "teacher/01-workbench": {
       "source": "teacher/src/pages/index/index.vue",
@@ -21,10 +21,10 @@
       "depsSha": "ae3ff8820aabd1c098c1d50b87c33c6dcadb77a3f31e97eb5ade512187b54a30",
       "title": "老师工作台",
       "tabbar": true,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "31ce7191-dirty",
-      "reason": "A04/#306 final：消息页/API/utils 与 integration 共享资产变更，重开受影响页面；runtime evidence 仍 pending #325"
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "465c3697",
+      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
     },
     "teacher/02-login": {
       "source": "teacher/src/pages/auth/login.vue",
@@ -32,10 +32,9 @@
       "depsSha": "cea3e98e04c5b58ba450d63c8dc13e36c8b05dea931cdfdb87fc43f5a6f3803e",
       "title": "老师登录",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "bedd12aa",
-      "reason": "A04/#306 final：消息页/API/utils 与 integration 共享资产变更，重开受影响页面；runtime evidence 仍 pending #325"
+      "reviewedAt": "2026-11-21",
+      "codeCommit": "0f0d09e",
+      "reason": "#168 登录页接入邀请码绑定：待绑定 token 不进工作台，绑定成功后进入园所"
     },
     "teacher/03-notice-create": {
       "source": "teacher/src/pages/notice/create.vue",
@@ -43,10 +42,10 @@
       "depsSha": "2aaca2c081457c74d0c2febb7e5e1cd27d3ab93b483245edbf5d8fd703951815",
       "title": "发布通知",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "dfcb18bc-dirty",
-      "reason": "A04/#306 final：消息页/API/utils 与 integration 共享资产变更，重开受影响页面；runtime evidence 仍 pending #325"
+      "status": "accepted",
+      "reviewedAt": "2026-12-11",
+      "codeCommit": "175a919b",
+      "reason": "#317 review functional fixes; share BLOCKED; DNA/runtime pending #326"
     },
     "teacher/04-growth-index": {
       "source": "teacher/src/pages/growth/index.vue",
@@ -87,10 +86,9 @@
       "depsSha": "c0c66bf0b5651f47d415e86842e4659a50d99e42109dc4c5e26ed67ac8015ce0",
       "title": "接送管理",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "4821eae1",
-      "reason": "A04/#306 final：消息页/API/utils 与 integration 共享资产变更，重开受影响页面；runtime evidence 仍 pending #325"
+      "reviewedAt": "2026-12-02",
+      "codeCommit": "523113c5",
+      "reason": "W3-4 P1：无人入园空态保留概览与筛选，修复「全部」→「入园」登记路径不可达；有意偏离原型空态隐藏筛选"
     },
     "teacher/08-pickup-records": {
       "source": "teacher/src/pages/pickup/records.vue",
@@ -98,10 +96,8 @@
       "depsSha": "6a5f691dc7b70e029fca6d6617e2fbfc984e986a395fc715ff7e7e8cd3dc0f59",
       "title": "接送记录",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "b808659b",
-      "reason": "A04/#306 final：消息页/API/utils 与 integration 共享资产变更，重开受影响页面；runtime evidence 仍 pending #325"
+      "reviewedAt": "2026-11-06",
+      "codeCommit": "b808659"
     },
     "teacher/09-tasks-index": {
       "source": "teacher/src/pages/tasks/index.vue",
@@ -109,10 +105,10 @@
       "depsSha": "c94c1e0f269907b85df1b9b510a0020604404ae435eb52783e45f0e62a00a416",
       "title": "亲子任务",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "c88903a5-dirty",
-      "reason": "A04/#306 final：消息页/API/utils 与 integration 共享资产变更，重开受影响页面；runtime evidence 仍 pending #325"
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "40c79241-dirty",
+      "reason": "#318 behavior-only share/stat fixes; DNA runtime evidence pending #326"
     },
     "teacher/10-tasks-detail": {
       "source": "teacher/src/pages/tasks/detail.vue",
@@ -120,10 +116,10 @@
       "depsSha": "e4f58ff07ebe0f9ba1295e713d357ac853cd10214d2d20092701b31f073b210d",
       "title": "任务回应",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "8f77e037-dirty",
-      "reason": "A04/#306 final：消息页/API/utils 与 integration 共享资产变更，重开受影响页面；runtime evidence 仍 pending #325"
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "40c79241-dirty",
+      "reason": "#318 behavior-only share/state fixes; DNA runtime evidence pending #326"
     },
     "teacher/10a-tasks-create": {
       "source": "teacher/src/pages/tasks/create.vue",
@@ -131,10 +127,10 @@
       "depsSha": "66a0061cd597d702be0ec0c219a1e80d305dced238f6396a9925c2bf5dde930f",
       "title": "新建任务",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "8f77e037-dirty",
-      "reason": "A04/#306 final：消息页/API/utils 与 integration 共享资产变更，重开受影响页面；runtime evidence 仍 pending #325"
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "40c79241-dirty",
+      "reason": "#318 behavior-only share/reset fixes; DNA runtime evidence pending #326"
     },
     "teacher/11-calendar-index": {
       "source": "teacher/src/pages/calendar/index.vue",
@@ -142,10 +138,8 @@
       "depsSha": "7d199667999c2009dd695d342edbb3580b112771183f3874c82b1e05e37235ce",
       "title": "班级日历",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "1e5a38c8",
-      "reason": "A04/#306 final：消息页/API/utils 与 integration 共享资产变更，重开受影响页面；runtime evidence 仍 pending #325"
+      "reviewedAt": "2026-11-06",
+      "codeCommit": "1e5a38c"
     },
     "teacher/12-calendar-create": {
       "source": "teacher/src/pages/calendar/create.vue",
@@ -153,10 +147,8 @@
       "depsSha": "c546cb0d5e87b9757c55063ff594ece6804c59888ed5cf551174540dcff41a2f",
       "title": "添加活动",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "1e5a38c8",
-      "reason": "A04/#306 final：消息页/API/utils 与 integration 共享资产变更，重开受影响页面；runtime evidence 仍 pending #325"
+      "reviewedAt": "2026-11-06",
+      "codeCommit": "1e5a38c"
     },
     "teacher/13-calendar-detail": {
       "source": "teacher/src/pages/calendar/detail.vue",
@@ -164,10 +156,8 @@
       "depsSha": "180842d1cb894ecf1dc6b13b7bfa4fa35a595b6f5fb4075d1af5bd1efe7564f3",
       "title": "活动详情",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "8087ae33",
-      "reason": "A04/#306 final：消息页/API/utils 与 integration 共享资产变更，重开受影响页面；runtime evidence 仍 pending #325"
+      "reviewedAt": "2026-11-06",
+      "codeCommit": "8087ae3"
     },
     "teacher/14-leave-index": {
       "source": "teacher/src/pages/leave/index.vue",
@@ -175,10 +165,8 @@
       "depsSha": "f13fe8ada0a079e6b0625d4c0e67aed5307d430b9c375ab5d379f982dc59f992",
       "title": "请假审批",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "f0fbda40",
-      "reason": "A04/#306 final：消息页/API/utils 与 integration 共享资产变更，重开受影响页面；runtime evidence 仍 pending #325"
+      "reviewedAt": "2026-11-06",
+      "codeCommit": "f0fbda4"
     },
     "teacher/15-class-index": {
       "source": "teacher/src/pages/class/index.vue",
@@ -186,10 +174,8 @@
       "depsSha": "4e0f0ac5682b64197a1b2a9d521c12df8d94d7c82d9d769ba2a336d052a177d1",
       "title": "我的班级",
       "tabbar": true,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "f4785d7c",
-      "reason": "A04/#306 final：消息页/API/utils 与 integration 共享资产变更，重开受影响页面；runtime evidence 仍 pending #325"
+      "reviewedAt": "2026-11-06",
+      "codeCommit": "f4785d7"
     },
     "teacher/16-album-index": {
       "source": "teacher/src/pages/album/index.vue",
@@ -197,10 +183,10 @@
       "depsSha": "4b6bde1ce78200a70d5f9d90be303b40eaf03466f17045192bc6166ef58320f0",
       "title": "班级相册",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
       "codeCommit": "fe17915d",
-      "reason": "A04/#306 final：消息页/API/utils 与 integration 共享资产变更，重开受影响页面；runtime evidence 仍 pending #325"
+      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
     },
     "teacher/17-more-index": {
       "source": "teacher/src/pages/more/index.vue",
@@ -208,10 +194,10 @@
       "depsSha": "6f1cc9529508b77990bb1943681bb1c1a83894672a18904236ca93e093e99588",
       "title": "更多功能",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
       "codeCommit": "42a457cb",
-      "reason": "A04/#306 final：消息页/API/utils 与 integration 共享资产变更，重开受影响页面；runtime evidence 仍 pending #325"
+      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
     },
     "teacher/18-messages-index": {
       "source": "teacher/src/pages/messages/index.vue",
@@ -219,10 +205,8 @@
       "depsSha": "56d1cb445e6d36e75d24761546e10713b75d19829bf794a063e06cb66738c0a9",
       "title": "消息",
       "tabbar": true,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "01e83657",
-      "reason": "A04/#306 final：消息页/API/utils 与 integration 共享资产变更，重开受影响页面；runtime evidence 仍 pending #325"
+      "reviewedAt": "2026-11-06",
+      "codeCommit": "01e8365"
     },
     "teacher/19-profile-index": {
       "source": "teacher/src/pages/profile/index.vue",
@@ -230,10 +214,8 @@
       "depsSha": "217a94c0a3c80c3789f903ab825dd9820471ff55a107ae9f4498e2d097fd4b0a",
       "title": "我的",
       "tabbar": true,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "01e83657",
-      "reason": "A04/#306 final：消息页/API/utils 与 integration 共享资产变更，重开受影响页面；runtime evidence 仍 pending #325"
+      "reviewedAt": "2026-11-06",
+      "codeCommit": "01e8365"
     },
     "teacher/20-doctor-checkin": {
       "source": "teacher/src/pages/doctor/checkin.vue",
@@ -241,10 +223,8 @@
       "depsSha": "2668e9cb7805679dc1c73073102576d8651e5675447a3f1efd065aa259acc833",
       "title": "入园晨检",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "dfcb18bc",
-      "reason": "A04/#306 final：消息页/API/utils 与 integration 共享资产变更，重开受影响页面；runtime evidence 仍 pending #325"
+      "reviewedAt": "2026-11-06",
+      "codeCommit": "dfcb18b"
     },
     "teacher/21-doctor-calendar": {
       "source": "teacher/src/pages/doctor/calendar.vue",
@@ -252,10 +232,8 @@
       "depsSha": "66f860f85673a78d6e2f9b47583975cb42927149e216e655799f6ad375ddd2b8",
       "title": "园级事件",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "decf16be",
-      "reason": "A04/#306 final：消息页/API/utils 与 integration 共享资产变更，重开受影响页面；runtime evidence 仍 pending #325"
+      "reviewedAt": "2026-11-06",
+      "codeCommit": "decf16b"
     },
     "teacher/22-kindergartens": {
       "source": "teacher/src/pages/kindergartens/index.vue",
@@ -263,10 +241,9 @@
       "depsSha": "362df15c4a010831fc8e03b2bb9ec820f62eb1748f87a3788d8a7af373b92275",
       "title": "我的园所",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "bedd12aa",
-      "reason": "A04/#306 final：消息页/API/utils 与 integration 共享资产变更，重开受影响页面；runtime evidence 仍 pending #325"
+      "reviewedAt": "2026-11-21",
+      "codeCommit": "3e55e1a-dirty",
+      "reason": "#160 L235 当前园品牌：hero 展示 logo 与品牌色，其余 token 兜底"
     },
     "teacher/23-notice-index": {
       "source": "teacher/src/pages/notice/index.vue",
@@ -274,10 +251,10 @@
       "depsSha": "bccaca1c5e0cdc89196e1160855b4644d2a4c962e379a4d87f59d57d73f6a14d",
       "title": "通知",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "30a2beee-dirty",
-      "reason": "A04/#306 final：消息页/API/utils 与 integration 共享资产变更，重开受影响页面；runtime evidence 仍 pending #325"
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "a6169825-dirty",
+      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
     }
   }
 }
