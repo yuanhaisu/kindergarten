@@ -46,6 +46,7 @@ const failureText = ref("")
 let lastAttempt = null
 
 const confirmVisible = ref(false)
+const confirmMode = ref("notify")
 const confirmLines = ref([])
 const confirmNotify = ref(true)
 
@@ -358,6 +359,11 @@ function submitDraft() {
   if (locked.value || done.value) return
   touched.value = true
   if (missingTitle.value || missingDate.value) return
+  if (editId.value && original.value?.status === "published") {
+    confirmMode.value = "draft"
+    confirmVisible.value = true
+    return
+  }
   persist("draft", false)
 }
 
@@ -373,6 +379,7 @@ function submitPublish() {
     }
     confirmLines.value = changeLines.value
     confirmNotify.value = substantiveChange.value
+    confirmMode.value = "notify"
     confirmVisible.value = true
     return
   }
@@ -390,6 +397,10 @@ function cancelConfirm() {
 function saveConfirm() {
   if (busy.value) return
   confirmVisible.value = false
+  if (confirmMode.value === "draft") {
+    persist("draft", false)
+    return
+  }
   persist("published", confirmNotify.value)
 }
 
@@ -672,31 +683,40 @@ onLoad((options) => {
       <view class="sheet confirm-sheet">
         <view class="sheet-grab" />
         <view class="confirm-head">
-          <text class="confirm-title">通知家长？</text>
-          <text class="confirm-sub">将通知本班全体家长</text>
+          <text class="confirm-title">{{ confirmMode === "draft" ? "转为草稿？" : "通知家长？" }}</text>
+          <text class="confirm-sub">{{ confirmMode === "draft" ? "该活动当前已发布" : "将通知本班全体家长" }}</text>
         </view>
-        <text class="change-caption">本次变更</text>
-        <view class="change-list">
-          <view v-for="(line, i) in confirmLines" :key="i" class="change-row">
-            <view class="change-bullet" />
-            <text class="change-label">{{ line.label }}</text>
-            <text v-if="line.value" class="change-value">{{ line.value }}</text>
+        <template v-if="confirmMode === 'notify'">
+          <text class="change-caption">本次变更</text>
+          <view class="change-list">
+            <view v-for="(line, i) in confirmLines" :key="i" class="change-row">
+              <view class="change-bullet" />
+              <text class="change-label">{{ line.label }}</text>
+              <text v-if="line.value" class="change-value">{{ line.value }}</text>
+            </view>
           </view>
-        </view>
-        <view class="switch-row confirm-notify" @click="confirmNotify = !confirmNotify">
-          <view class="switch-copy">
-            <text class="switch-title">发布变更通知</text>
-            <text class="switch-hint">家长端会在日历顶部看到此变更</text>
+          <view class="switch-row confirm-notify" @click="confirmNotify = !confirmNotify">
+            <view class="switch-copy">
+              <text class="switch-title">发布变更通知</text>
+              <text class="switch-hint">家长端会在日历顶部看到此变更</text>
+            </view>
+            <view class="switch-control" :class="{ 'is-on': confirmNotify }" aria-label="发布变更通知">
+              <view class="switch-track" />
+            </view>
           </view>
-          <view class="switch-control" :class="{ 'is-on': confirmNotify }" aria-label="发布变更通知">
-            <view class="switch-track" />
-          </view>
+        </template>
+        <view v-else class="confirm-warning">
+          <text>转为草稿后家长端立即不可见</text>
         </view>
         <view class="confirm-actions">
           <view class="btn-draft" @click="cancelConfirm"><text class="btn-text">取消</text></view>
-          <view class="btn-publish" :class="{ 'is-loading': busy === 'publish' }" @click="saveConfirm">
-            <view v-if="busy === 'publish'" class="spinner" />
-            <text class="btn-text">保存</text>
+          <view
+            class="btn-publish"
+            :class="{ 'is-loading': busy === (confirmMode === 'draft' ? 'draft' : 'publish') }"
+            @click="saveConfirm"
+          >
+            <view v-if="busy === (confirmMode === 'draft' ? 'draft' : 'publish')" class="spinner" />
+            <text class="btn-text">{{ confirmMode === "draft" ? "转为草稿" : "保存" }}</text>
           </view>
         </view>
       </view>
@@ -1259,6 +1279,16 @@ onLoad((options) => {
   font-size: $typography-font-size-base;
   line-height: 1.5;
   color: $color-text-muted;
+}
+.confirm-warning {
+  margin: 0 32rpx;
+  padding: $spacing-md;
+  border-radius: $border-radius-xl;
+  background: $color-semantic-warning-bg;
+  font-size: $typography-font-size-base;
+  font-weight: 500;
+  line-height: 1.6;
+  color: $color-text-body;
 }
 .change-caption {
   display: block;
