@@ -217,7 +217,7 @@ test("08 工作台深链直接打开指定通知的未读回执", async (t) => {
 })
 
 for (const [label, status] of [["草稿", 0], ["定时", 1]]) {
-  test(`08b ${label}深链显示无回执态且不请求目标家长名单`, async (t) => {
+  test(`08b ${label}深链无回执 CTA 回详情、页头返回回 02，且不请求目标家长名单`, async (t) => {
     const { api, calls, load } = await receiptHarness(t, {
       fetchTeacherNotice: async () => ({ data: {
         id: 204,
@@ -240,7 +240,17 @@ for (const [label, status] of [["草稿", 0], ["定时", 1]]) {
 
     api.closeReceipts()
     assert.equal(api.receiptVisible.value, false)
-    assert.deepEqual(calls.back, ["back"], "from=02 的无回执深链也必须返回工作台")
+    assert.equal(api.detailVisible.value, true, "无回执 CTA 必须留在通知详情")
+    assert.deepEqual(calls.back, [], "无回执 CTA 只关闭 overlay，保留通知详情")
+
+    api.openReceipts("unread")
+    api.handleReceiptBack()
+    assert.equal(api.receiptVisible.value, false)
+    assert.deepEqual(calls.back, ["back"], "页头返回仍按 from=02 回到工作台")
+
+    const source = readFileSync(join(ROOT, "src/pages/notice/index.vue"), "utf8")
+    assert.match(source, /class="receipt-back" @click="handleReceiptBack"/)
+    assert.match(source, /@click="closeReceipts"\s*>\s*<text>返回通知详情<\/text>/)
   })
 }
 
@@ -507,6 +517,31 @@ test("08b 只提醒未读，待确认仅分享；跨小程序分享明确阻塞"
 
   api.openShare()
   assert.equal(api.shareVisible.value, true)
+})
+
+test("08b 待确认动作说明与证据一致，只说明站内提醒缺失和分享阻塞", async (t) => {
+  const { api, load } = await receiptHarness(t)
+  load()
+  await flush()
+  await api.openDetail({ id: 202 })
+  api.openReceipts("unread")
+  await flush()
+
+  api.changeReceiptTab("unconfirmed")
+  await flush()
+
+  const expected = "已读未确认的家长没有站内提醒；跨小程序分享尚未接入，暂不能分享到家长端。"
+  assert.equal(api.receiptUnconfirmedNote.value, expected)
+  assert.doesNotMatch(api.receiptUnconfirmedNote.value, /请通过班级群提醒打开通知/)
+  const evidence = JSON.parse(readFileSync(
+    join(ROOT, "../docs/product/evidence/teacher-08b-notice-receipts/unconfirmed.json"),
+    "utf8"
+  ))
+  assert.ok(evidence.bodyText.includes(expected), "生产文案必须与既有待确认证据一致")
+
+  const source = readFileSync(join(ROOT, "src/pages/notice/index.vue"), "utf8")
+  assert.doesNotMatch(source, /已读未确认的家长请通过班级群提醒打开通知/)
+  assert.match(source, /class="receipt-action-note">\s*\{\{ receiptUnconfirmedNote \}\}/)
 })
 
 test("08b 提醒成功后保留「已提醒」按钮与结果", async (t) => {

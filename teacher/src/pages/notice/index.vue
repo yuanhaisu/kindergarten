@@ -326,6 +326,9 @@ const shareBlockedCopy = computed(() => {
   const scope = classCount > 1 ? `本通知覆盖 ${classCount} 个班级。` : ""
   return `${scope}跨小程序分享尚未接入，暂不能分享到家长端。`
 })
+const receiptUnconfirmedNote = computed(() => (
+  `已读未确认的家长没有站内提醒；${shareBlockedCopy.value}`
+))
 
 const receiptTabs = computed(() => {
   const counts = receiptCounts.value
@@ -439,7 +442,6 @@ function openReceipts(tab = "unread") {
 }
 
 function closeReceipts() {
-  const returnToHome = receiptFrom.value === "02"
   receiptSeq += 1
   remindSeq += 1
   if (receiptSearchTimer) clearTimeout(receiptSearchTimer)
@@ -453,6 +455,11 @@ function closeReceipts() {
   remindResult.value = null
   remindError.value = ""
   shareVisible.value = false
+}
+
+function handleReceiptBack() {
+  const returnToHome = receiptFrom.value === "02"
+  closeReceipts()
   if (returnToHome) uni.navigateBack()
 }
 
@@ -942,7 +949,7 @@ onReachBottom(loadMore)
     <!-- 回执（08b）：同页全屏 overlay，不新增路由 -->
     <view v-if="receiptVisible" class="receipt-page">
       <view class="receipt-head">
-        <view class="receipt-back" @click="closeReceipts">
+        <view class="receipt-back" @click="handleReceiptBack">
           <text>‹</text>
         </view>
         <view class="receipt-head-body">
@@ -1029,7 +1036,7 @@ onReachBottom(loadMore)
         <text v-if="remindResult" class="receipt-action-note">{{ remindResult.message }}</text>
         <text v-if="remindError" class="receipt-action-error">{{ remindError }}</text>
         <text v-if="receiptActiveTab === 'unconfirmed'" class="receipt-action-note">
-          已读未确认的家长请通过班级群提醒打开通知。
+          {{ receiptUnconfirmedNote }}
         </text>
       </view>
 

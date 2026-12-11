@@ -244,14 +244,14 @@
     },
     "teacher/23-notice-index": {
       "source": "teacher/src/pages/notice/index.vue",
-      "sha256": "69c62ce05f49e996a3e8e89cea9f210dd4b5821e4731955205fa25fee218270f",
-      "depsSha": "37f4b5f5d358513c17dd56d06d62e5f89ae84881fdb669e35dbccd8cf1c7a9f7",
+      "sha256": "cee2b1c4291833d4df36f32eae1576c6b011396baac9f092bfc7de3a49f39ce4",
+      "depsSha": "4506f6eee078cac5bc99fba6b3808a91e93cd5f968689591e2591285f5ab28fc",
       "title": "通知",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-12",
-      "codeCommit": "44673da5-dirty",
-      "reason": "2026-12-12 #317 page-local empty-state actions; runtime pending #326"
+      "codeCommit": "cd215fde-dirty",
+      "reason": "#317 final CTA/share copy fixes; runtime pending #326"
     }
   }
 }
