@@ -2,12 +2,12 @@
 /**
  * 设置（家长端子页）
  *
- * 8 个可见开关（6 通知 + 2 隐私；allow_external_share 存储但不渲染）真实读写 GET/PUT /parent/settings；切换采用乐观更新，
+ * 7 个可见开关（6 通知 + 手机号可见性）真实读写 GET/PUT /parent/settings；切换采用乐观更新，
  * 行内「同步中…」期间禁点，PUT 失败回滚并 toast。退出登录只在本页：先调
  * POST /auth/logout，再清本地并 reLaunch 登录页，失败也清本地并提示。
  *
- * 隐私区 Phase 1 只呈现「班内共享」：园外分享（allow_external_share）尚未接入
- * 展示路径，契约里有值但页面不渲染，避免家长误以为已经生效（design D6）。
+ * G1 起班内共享常开：allow_class_share 仅保留为后端兼容字段，页面只读披露、
+ * 不提供关闭入口；园外分享（allow_external_share）尚未接入展示路径。
  */
 import { computed, ref } from "vue"
 import { onLoad } from "@dcloudio/uni-app"
@@ -35,12 +35,7 @@ const NOTIFICATION_ROWS = [
 ]
 
 const PRIVACY_ROWS = [
-  { key: "show_phone_to_teacher", label: "向老师展示手机号" },
-  {
-    key: "allow_class_share",
-    label: "班内共享",
-    desc: "允许孩子的照片出现在本班其他家长可见的班级相册；可随时关闭"
-  }
+  { key: "show_phone_to_teacher", label: "向老师展示手机号" }
 ]
 
 // 归一化由 parent-settings.js 的 SETTINGS_DEFAULTS 统一负责：缺键按契约默认值
@@ -259,8 +254,19 @@ onLoad(loadData)
                 />
               </view>
             </view>
+            <view class="switch-row class-share-row">
+              <view class="row-copy">
+                <text class="row-label">班内共享</text>
+                <text class="row-desc">
+                  孩子的照片会出现在本班其他家长可见的班级相册中；班内共享常开，不提供关闭入口。
+                </text>
+              </view>
+              <view class="row-tail">
+                <text class="row-status">常开</text>
+              </view>
+            </view>
           </view>
-          <text class="group-note">仅影响老师和同班家长看到的信息。</text>
+          <text class="group-note">手机号开关仅影响老师查看；班级相册对同班家长可见。</text>
         </view>
       </template>
 
@@ -362,7 +368,8 @@ onLoad(loadData)
   gap: $spacing-md;
 }
 
-.row-sync {
+.row-sync,
+.row-status {
   color: $color-text-muted;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;

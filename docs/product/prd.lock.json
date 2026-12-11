@@ -987,7 +987,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-29-settings.md",
-        "hash": "c86915d14461cb207de73e502fb616a3ec3f4f7e5e953d74b31da4b1f8f42598"
+        "hash": "f09ca17ee4b8a172605654afacb5ba8dfd3f0a00046a8f2b13e4e36db9897c18"
       },
       "contracts": {
         "backend/api/api-parent/11-settings.md": "e3c38ca81d7b0320b5a8f8e205e26d3353a9df07717af948e1a329cc391129e9"
@@ -999,8 +999,8 @@
         "logout-sheet",
         "phone-hidden"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "P2 档案与设置：按 design-v1.0.2 完成设置 PRD（29）"
+      "reviewedAt": "2026-12-11",
+      "reason": "Correct G1 policy follow-up reference from #317 to #304"
     },
     "parent/30-messages": {
       "scope": "v1",
