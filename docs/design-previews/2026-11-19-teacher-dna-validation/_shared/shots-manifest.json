@@ -82,7 +82,7 @@
       ]
     },
     "08-notice-index": {
-      "codeHash": "71263a157c5a631592e3bc2422fa9c3daababf46d598b3f6b0515eef8736af03",
+      "codeHash": "fc59b5dad31a357e7e57a7e8366efe8a7ad464c74e2e5d93f8c0d831bd773275",
       "shots": [
         {
           "file": "preview-empty.png",
@@ -129,7 +129,7 @@
       ]
     },
     "08a-notice-detail": {
-      "codeHash": "9a4a2bc05bfa66c9ba16f7b08d21fb5a5fba3d5ec601dcec83e0df0a7c83521d",
+      "codeHash": "6f2fbc0b6c94a39d2eb585d8c90e46f0ccd07cf8daa93df9641cc097a8de0297",
       "shots": [
         {
           "file": "preview-attachment.png",
@@ -200,7 +200,7 @@
       ]
     },
     "08b-notice-receipts": {
-      "codeHash": "b2b7ab656442bfe10f2db383632f08857d2f9a7259c2a19a3a41a429b48f2ebb",
+      "codeHash": "2963c36044aece7f10cab7ebed825544c8bc76206e7c73b055f45f5cef84ef86",
       "shots": [
         {
           "file": "preview-all-confirmed.png",
