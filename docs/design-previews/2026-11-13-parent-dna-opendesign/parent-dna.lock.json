@@ -427,7 +427,7 @@
       "codeSha256": null,
       "depsSha": null,
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#313 DNA B 代码已实现；真实 DevTools/runtime evidence 待 #325，保持 pending"
     },
     "26-calendar": {
       "slug": "26-calendar",
@@ -442,7 +442,7 @@
       "codeSha256": null,
       "depsSha": null,
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#313 DNA B 代码已实现；真实 DevTools/runtime evidence 待 #325，保持 pending"
     },
     "27-student": {
       "slug": "27-student",

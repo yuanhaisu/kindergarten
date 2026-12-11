@@ -34,6 +34,24 @@ const (
 	testCalStudentB uint64 = 990332
 )
 
+func TestParentCalendarEventMap_NoticeID(t *testing.T) {
+	noticeID := uint64(990399)
+	row := domain.CalendarEvent{
+		Title:     "春季出游活动",
+		EventType: domain.EventTypeActivity,
+		EventDate: time.Date(2026, time.November, 14, 0, 0, 0, 0, time.Local),
+		NoticeID:  &noticeID,
+	}
+
+	got := parentCalendarEventMap(&row, nil, time.Date(2026, time.November, 12, 10, 20, 0, 0, time.Local))
+	require.Equal(t, noticeID, got["notice_id"], "活动深链必须返回真实关联通知 id")
+
+	row.NoticeID = nil
+	got = parentCalendarEventMap(&row, nil, time.Date(2026, time.November, 12, 10, 20, 0, 0, time.Local))
+	_, hasNoticeID := got["notice_id"]
+	require.False(t, hasNoticeID, "没有关联通知时不得编造深链 id")
+}
+
 var calDB *gorm.DB
 
 func openCalTestDB(t *testing.T) *gorm.DB {
@@ -336,6 +354,12 @@ func TestCalendar_Notify_CreatesNotice_OrNot(t *testing.T) {
 	require.True(t, row.IsPublished, "推送成功后应回写 is_published")
 	require.NotNil(t, row.NoticeID, "推送成功后应回写 notice_id")
 
+	pOut, err := f.svcP.ListClassCalendar(ctx, f.pcA, "", "")
+	require.NoError(t, err)
+	notified := findCalEvent(calList(t, pOut), id)
+	require.NotNil(t, notified, "推送通知的事件家长端应可见")
+	require.Equal(t, notice.ID, notified["notice_id"], "活动深链必须返回真实关联通知 id")
+
 	// 不通知：事件发布生效（家长端可见），无通知生成（TC-NEW-CAL-0011）
 	out2, err := f.svcT.CreateCalendarEvent(ctx, f.tcA, TeacherCalendarInput{
 		Title: "不通知的活动", EventType: "activity", EventDate: date,
@@ -347,9 +371,12 @@ func TestCalendar_Notify_CreatesNotice_OrNot(t *testing.T) {
 	require.NoError(t, f.db.WithContext(ctx).Model(&domain.Notice{}).
 		Where("kindergarten_id = ? AND title = ?", testCalKG, "不通知的活动").Count(&c2).Error)
 	require.EqualValues(t, 0, c2, "未确认通知不应生成通知")
-	pOut, err := f.svcP.ListClassCalendar(ctx, f.pcA, "", "")
+	pOut, err = f.svcP.ListClassCalendar(ctx, f.pcA, "", "")
 	require.NoError(t, err)
-	require.NotNil(t, findCalEvent(calList(t, pOut), id2), "不通知但已发布的事件家长端应可见")
+	unnotified := findCalEvent(calList(t, pOut), id2)
+	require.NotNil(t, unnotified, "不通知但已发布的事件家长端应可见")
+	_, hasNoticeID := unnotified["notice_id"]
+	require.False(t, hasNoticeID, "没有关联通知时不得编造深链 id")
 }
 
 // TC-NEW-CAL-0013/0014/0015：变更保存时确认通知 → 变更通知 + 变更要旨；家长端提示窗口内非空、无变更为空。

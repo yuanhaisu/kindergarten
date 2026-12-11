@@ -125,6 +125,9 @@ func parentCalendarEventMap(row *domain.CalendarEvent, meta map[string]calendarT
 		"location": row.Location, "is_all_day": row.IsAllDay, "color": color,
 		"change_summary": nil,
 	}
+	if row.NoticeID != nil {
+		m["notice_id"] = *row.NoticeID
+	}
 	// 「尚未发生」按日期字符串比较（event_date 为 DATE 列，跨时区解析安全）：今天及以后算未发生。
 	if row.RevisedAt != nil && strings.TrimSpace(row.ChangeSummary) != "" &&
 		row.RevisedAt.After(now.Add(-calendarChangeWindow)) &&

@@ -1,0 +1,340 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { compileScript, compileTemplate, parse } from "@vue/compiler-sfc"
+import * as vue from "vue"
+import { renderToString } from "@vue/server-renderer"
+
+import * as time from "../src/utils/time.js"
+
+const vueBindings = Object.fromEntries(
+  Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
+)
+const HERE = dirname(fileURLToPath(import.meta.url))
+const PAGE_FILE = join(HERE, "../src/pages/calendar/index.vue")
+const source = readFileSync(PAGE_FILE, "utf8")
+const { descriptor } = parse(source, { filename: PAGE_FILE })
+const compiledScript = compileScript(descriptor, { id: "parent-calendar-page-test" })
+const compiledPage = compiledScript.content
+  .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+  .replace("export default", "return")
+const templateSource = compileTemplate({
+  source: descriptor.template.content,
+  filename: PAGE_FILE,
+  id: "parent-calendar-page-test",
+  compilerOptions: {
+    bindingMetadata: compiledScript.bindings,
+    isCustomElement: (tag) => ["image", "video", "scroll-view"].includes(tag)
+  }
+}).code
+const templateBindings = { ...vueBindings }
+const templateImport = templateSource.match(/^import\s*\{([^}]*)\}\s+from\s+["']vue["']/m)
+for (const specifier of templateImport?.[1]?.split(",") || []) {
+  const [imported, local] = specifier.trim().split(/\s+as\s+/)
+  if (imported) templateBindings[local || imported] = vueBindings[imported]
+}
+const compiledTemplate = templateSource
+  .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+  .replace("export function render", "return function render")
+
+const flush = () => new Promise((resolve) => setImmediate(resolve))
+class FixedDate extends Date {
+  constructor(...args) {
+    if (args.length === 0) super(2026, 10, 12, 10, 20, 0, 0)
+    else super(...args)
+  }
+  static now() {
+    return new Date(2026, 10, 12, 10, 20, 0, 0).getTime()
+  }
+}
+
+const DnaPage = {
+  props: ["bottomSpace", "maxWidth", "flushTop"],
+  render() { return vue.h("main", { "data-dna-page": "" }, this.$slots.default?.()) }
+}
+const DnaCard = {
+  props: ["padded", "customClass", "variant"],
+  render() { return vue.h("section", { class: this.customClass }, this.$slots.default?.()) }
+}
+const DnaButton = {
+  props: ["type", "size", "block", "disabled", "pill"],
+  emits: ["click"],
+  render() { return vue.h("button", { disabled: this.disabled }, this.$slots.default?.()) }
+}
+const DnaStateBlock = {
+  props: ["state", "title", "description", "actionText"],
+  emits: ["action"],
+  render() {
+    return vue.h("div", { class: `dna-state is-${this.state}` }, [
+      vue.h("p", this.title),
+      this.description ? vue.h("p", this.description) : null,
+      this.actionText ? vue.h("button", this.actionText) : null
+    ])
+  }
+}
+
+const calendarEvents = [
+  {
+    id: 1,
+    title: "班级生日会",
+    description: "一起庆祝十一月生日",
+    event_type: "activity",
+    event_type_label: "班级活动",
+    event_date: "2026-11-12",
+    start_time: "15:30",
+    end_time: "16:30",
+    location: "小一班教室",
+    is_all_day: false,
+    change_summary: null
+  },
+  {
+    id: 2,
+    title: "秋季亲子运动会",
+    description: "请家长按时到操场集合",
+    event_type: "activity",
+    event_type_label: "亲子活动",
+    event_date: "2026-11-14",
+    start_time: "09:00",
+    end_time: "11:30",
+    location: "幼儿园操场",
+    is_all_day: false,
+    change_summary: null,
+    notice_id: 201
+  },
+  {
+    id: 3,
+    title: "秋季家长会",
+    description: "",
+    event_type: "meeting",
+    event_type_label: "家长会",
+    event_date: "2026-11-18",
+    start_time: "19:00",
+    end_time: "20:00",
+    location: "小一班教室",
+    is_all_day: false,
+    change_summary: null
+  },
+  {
+    id: 4,
+    title: "秋日假期",
+    description: "",
+    event_type: "holiday",
+    event_type_label: "假期",
+    event_date: "2026-11-06",
+    start_time: "",
+    end_time: "",
+    location: "",
+    is_all_day: true,
+    change_summary: null
+  }
+]
+
+function createCalendarHarness(t, overrides = {}) {
+  let loadHandler
+  let showHandler
+  let unloadHandler
+  const calls = []
+  const toasts = []
+  const navigations = []
+  const previousUni = globalThis.uni
+  globalThis.uni = {
+    showToast(options) { toasts.push(options) },
+    navigateBack(options) {
+      navigations.push(["navigateBack", options])
+      options?.fail?.()
+    },
+    switchTab(options) { navigations.push(["switchTab", options]) },
+    navigateTo(options) { navigations.push(["navigateTo", options]) },
+    createSelectorQuery() {
+      return {
+        select() { return this },
+        boundingClientRect() { return this },
+        selectViewport() { return this },
+        scrollOffset() { return this },
+        exec(callback) { callback([null, null]) }
+      }
+    },
+    pageScrollTo() {},
+    ...overrides.uni
+  }
+  t.after(() => {
+    if (previousUni === undefined) delete globalThis.uni
+    else globalThis.uni = previousUni
+  })
+
+  const fetchers = {
+    Date: FixedDate,
+    ensureLogin: async () => { calls.push(["ensureLogin"]) },
+    fetchClassCalendar: async (params) => {
+      calls.push(["fetchClassCalendar", params])
+      if (overrides.fetchClassCalendar) return overrides.fetchClassCalendar(params)
+      return { data: { list: calendarEvents, total: calendarEvents.length } }
+    },
+    withStudentScope: async (fetcher) => ({ sid: 7, result: await fetcher(7) }),
+    ...time,
+    PageShell: { render() { return vue.h("main", this.$slots.default?.()) } },
+    DnaPage,
+    DnaCard,
+    DnaButton,
+    DnaStateBlock,
+    ...overrides.fetchers
+  }
+  const bindings = {
+    ...vueBindings,
+    onLoad(handler) { loadHandler = handler },
+    onShow(handler) { showHandler = handler },
+    onUnload(handler) { unloadHandler = handler },
+    ...fetchers
+  }
+  const component = new Function(...Object.keys(bindings), compiledPage)(...Object.values(bindings))
+  const api = component.setup({}, { expose() {} })
+  const renderTemplate = new Function(...Object.keys(templateBindings), compiledTemplate)(...Object.values(templateBindings))
+  const render = async () => {
+    const app = vue.createSSRApp({ setup() { return api }, render: renderTemplate })
+    return renderToString(app)
+  }
+  return {
+    api,
+    calls,
+    toasts,
+    navigations,
+    render,
+    load: async (query = {}) => { loadHandler?.(query); await flush() },
+    show: async () => { await showHandler?.(); await flush() },
+    unload: () => unloadHandler?.()
+  }
+}
+
+test("26 页 DNA B 默认展示周一启动日历与当日真实议程", async (t) => {
+  const harness = createCalendarHarness(t)
+  await harness.load()
+  const html = await harness.render()
+
+  assert.match(html, /2026年11月/)
+  assert.ok(html.indexOf("周一") < html.indexOf("周二"))
+  assert.ok(html.indexOf("周二") < html.indexOf("周三"))
+  assert.ok(html.indexOf("周六") < html.indexOf("周日"))
+  assert.match(html, /班级生日会/)
+  assert.match(html, /15:30–16:30/)
+  assert.match(html, /小一班教室/)
+  assert.match(html, /班级活动/)
+  assert.doesNotMatch(html, /秋季亲子运动会/)
+})
+
+test("26 页活动仅在存在真实 notice_id 时打开对应通知详情", async (t) => {
+  const harness = createCalendarHarness(t)
+  await harness.load()
+  harness.api.selectDate("2026-11-14")
+  const html = await harness.render()
+
+  assert.match(html, /秋季亲子运动会/)
+  assert.match(html, /09:00–11:30/)
+  assert.match(html, /幼儿园操场/)
+  assert.match(html, /查看通知/)
+
+  harness.api.openNotice(harness.api.dayEvents.value[0])
+  assert.ok(harness.navigations.some(([name, options]) =>
+    name === "navigateTo" && options.url === "/pages/notice/detail?id=201&from=26"
+  ))
+
+  harness.api.selectDate("2026-11-12")
+  assert.doesNotMatch(await harness.render(), /查看通知/)
+})
+
+test("26 页复用批准 DNA B 组件与 token，不保留 legacy PageShell、暖阴影或原型色值", () => {
+  assert.match(source, /import DnaPage from "@\/dna\/DnaPage\.vue"/)
+  assert.match(source, /import DnaCard from "@\/dna\/DnaCard\.vue"/)
+  assert.match(source, /import DnaButton from "@\/dna\/DnaButton\.vue"/)
+  assert.match(source, /import DnaStateBlock from "@\/dna\/DnaStateBlock\.vue"/)
+  assert.match(source, /<DnaPage\b/)
+  assert.match(source, /<DnaCard\b/)
+  assert.match(source, /<DnaButton\b/)
+  assert.match(source, /<DnaStateBlock\b/)
+  assert.doesNotMatch(source, /PageShell|\$color-brand-primary|\$shadow-(sm|md|lg)|remixicon/)
+  assert.doesNotMatch(source, /#[0-9a-f]{3,8}\b|rgba?\(/i)
+})
+
+test("26 页切到空月后显示动态空态，不沿用旧事件或剩余场次", async (t) => {
+  const harness = createCalendarHarness(t, {
+    fetchClassCalendar: async (params) => ({
+      data: { list: params.start.startsWith("2026-11") ? calendarEvents : [], total: 0 }
+    })
+  })
+  await harness.load()
+  harness.api.shiftMonth(-1)
+  await flush()
+  const html = await harness.render()
+
+  assert.match(html, /2026年10月/)
+  assert.match(html, /本月暂无安排/)
+  assert.match(html, /切回 2026年11月 查看班级日历。/)
+  assert.doesNotMatch(html, /班级生日会|秋季亲子运动会|本月还有/)
+  assert.ok(harness.calls.some(([name, params]) =>
+    name === "fetchClassCalendar" && params.student_id === 7 && params.start === "2026-10-01"
+  ))
+})
+
+test("26 页无安排日显示中性文案与读屏公告", async (t) => {
+  const harness = createCalendarHarness(t)
+  await harness.load()
+  harness.api.selectDate("2026-11-15")
+  const html = await harness.render()
+
+  assert.match(html, /周日/)
+  assert.match(html, /这一天没有安排。/)
+  assert.match(html, /已选择 11月15日，周日，无安排/)
+})
+
+test("26 页加载失败不编造活动，重试成功后恢复真实数据", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let attempts = 0
+  const harness = createCalendarHarness(t, {
+    fetchClassCalendar: async () => {
+      attempts += 1
+      if (attempts === 1) throw new Error("network")
+      return { data: { list: calendarEvents, total: calendarEvents.length } }
+    }
+  })
+  await harness.load()
+  const errorHtml = await harness.render()
+  assert.match(errorHtml, /日历加载失败/)
+  assert.doesNotMatch(errorHtml, /班级生日会|秋季亲子运动会/)
+
+  await harness.api.retry()
+  const html = await harness.render()
+  assert.equal(attempts, 2)
+  assert.match(html, /班级生日会/)
+  assert.doesNotMatch(html, /日历加载失败/)
+})
+
+test("26 页今天与返回按钮使用真实导航，不依赖原型路由", async (t) => {
+  const harness = createCalendarHarness(t)
+  await harness.load()
+  harness.api.shiftMonth(1)
+  await flush()
+  assert.match(await harness.render(), /2026年12月/)
+
+  harness.api.goToday()
+  await flush()
+  assert.match(await harness.render(), /2026年11月/)
+  assert.match(await harness.render(), /班级生日会/)
+
+  harness.api.goBack()
+  assert.ok(harness.navigations.some(([name]) => name === "navigateBack"))
+  assert.ok(harness.navigations.some(([name, options]) =>
+    name === "switchTab" && options.url === "/pages/index/index"
+  ))
+})
+
+test("26 页全天事件与剩余场次只按真实日期计算", async (t) => {
+  const harness = createCalendarHarness(t)
+  await harness.load()
+  assert.match(await harness.render(), /本月还有 2 场活动/)
+
+  harness.api.selectDate("2026-11-06")
+  const html = await harness.render()
+  assert.match(html, /秋日假期/)
+  assert.match(html, /全天/)
+})

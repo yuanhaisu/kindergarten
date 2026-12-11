@@ -52,7 +52,8 @@
       "location": "城市公园",
       "is_all_day": false,
       "color": "#10B981",
-      "change_summary": null
+      "change_summary": null,
+      "notice_id": 301
     },
     {
       "id": 2,
@@ -77,4 +78,5 @@
 > - 仅返回**已发布**（`status = published`）且受众命中的事件：本班事件 + 园级事件；草稿一律不出现。
 > - `change_summary` 仅在事件处于**变更提示窗口内**（近 7 天内被修订、且尚未发生）时非空，家长端据此在日历顶部显示变更提示；其余情况为 `null`。
 > - `event_type_label` 与 `color` 由服务端按园所字典 `calendar_event_type` 解析下发（家长端无 dicts 接口）。
-> - 内部字段（`kindergarten_id`、`creator_id`、`is_published`、`notice_id` 等）不出现在响应中。
+> - `notice_id` 仅在该活动已关联通知时下发，供家长端打开 `/parent/notices/:id` 详情；没有关联通知时省略该字段，客户端不得编造深链。通知详情接口仍负责最终可见性校验。
+> - 内部字段（`kindergarten_id`、`creator_id`、`is_published` 等）不出现在响应中。
