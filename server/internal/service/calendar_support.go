@@ -57,17 +57,26 @@ func loadCalendarTypeMeta(ctx context.Context, db *gorm.DB, kindergartenID uint6
 	return meta, nil
 }
 
-// calendarLabel 按字典解析类型标签与颜色；字典缺项或标签误用内部键时降级为中性「活动」。
+// calendarLabel 按字典解析类型标签与颜色；字典缺项时降级为类型键 + 空色。
 func calendarLabel(meta map[string]calendarTypeMeta, t domain.EventType) (string, string) {
-	label := "活动"
-	color := ""
 	if m, ok := meta[string(t)]; ok {
-		if candidate := strings.TrimSpace(m.Label); candidate != "" && candidate != string(t) {
-			label = candidate
+		label := m.Label
+		if label == "" {
+			label = string(t)
 		}
-		color = strings.TrimSpace(m.Color)
+		return label, m.Color
 	}
-	return label, color
+	return string(t), ""
+}
+
+// parentCalendarLabel 仅家长端将缺失/内部键标签中性降级为「活动」，真实颜色保持不变。
+func parentCalendarLabel(meta map[string]calendarTypeMeta, t domain.EventType) (string, string) {
+	label, color := calendarLabel(meta, t)
+	label = strings.TrimSpace(label)
+	if label == "" || label == string(t) {
+		label = "活动"
+	}
+	return label, strings.TrimSpace(color)
 }
 
 // calendarNormalizeStatus 缺省 published；非法值返回 ok=false（调用方按无效参数处理）。
@@ -117,7 +126,7 @@ const calendarChangeWindow = 7 * 24 * time.Hour
 
 // parentCalendarEventMap 家长端事件响应：仅展示所需字段 + 窗口内变更要旨。
 func parentCalendarEventMap(row *domain.CalendarEvent, meta map[string]calendarTypeMeta, now time.Time) map[string]any {
-	label, color := calendarLabel(meta, row.EventType)
+	label, color := parentCalendarLabel(meta, row.EventType)
 	m := map[string]any{
 		"id": row.ID, "title": row.Title, "description": row.Description,
 		"event_type": row.EventType, "event_type_label": label,

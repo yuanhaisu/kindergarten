@@ -25,6 +25,9 @@ import DnaPage from "@/dna/DnaPage.vue"
 import DnaCard from "@/dna/DnaCard.vue"
 import DnaButton from "@/dna/DnaButton.vue"
 import DnaStateBlock from "@/dna/DnaStateBlock.vue"
+import { navigationBarStyle, readWechatNavigationMetrics } from "@/dna/navigationLayout"
+
+const pageBarStyle = navigationBarStyle(readWechatNavigationMetrics(), { reserveCapsule: true })
 
 const WEEK_DAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
 const HIGHLIGHT_MS = 2400
@@ -405,14 +408,14 @@ onUnload(() => {
 
 <template>
   <DnaPage max-width="430px" bottom-space="0rpx" flush-top>
-    <view class="page-bar">
+    <view class="page-bar" :style="pageBarStyle">
       <view class="back-button" aria-label="返回" @click="goBack">
         <text class="back-glyph">‹</text>
       </view>
       <text class="page-bar-title">班级日历</text>
       <DnaButton
         type="ghost"
-        size="sm"
+        size="md"
         :block="false"
         :disabled="todayDisabled"
         class="today-button"
@@ -602,19 +605,20 @@ onUnload(() => {
       </view>
 
       <text v-if="monthFooterText" class="month-footer">{{ monthFooterText }}</text>
-      <text class="sr-only" aria-live="polite">{{ selectionAnnouncement }}</text>
     </template>
+
+    <text class="sr-only" aria-live="polite">{{ selectionAnnouncement }}</text>
   </DnaPage>
 </template>
 
 <style scoped lang="scss">
-// DNA B 的 2/4/6/10rpx 微对齐值没有对应 token；仅用于基线、细节与图例间距。
+// DNA B 的 2/4/10rpx 微对齐值没有对应 token；仅用于基线、细节与图例间距。
 $dna-baseline-nudge: 2rpx;
 $dna-micro-inset: 4rpx;
-$dna-detail-gap: 6rpx;
 $dna-legend-gap: 10rpx;
 
 .page-bar {
+  box-sizing: border-box;
   display: grid;
   grid-template-columns: $component-input-height minmax(0, 1fr) $component-input-height;
   align-items: center;
@@ -797,7 +801,7 @@ $dna-legend-gap: 10rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: $dna-detail-gap;
+  gap: $component-calendar-detail-gap;
   width: 100%;
   height: 8rpx;
 }
@@ -881,7 +885,7 @@ $dna-legend-gap: 10rpx;
 }
 
 .agenda-detail {
-  margin-top: $dna-detail-gap;
+  margin-top: $component-calendar-detail-gap;
   color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-sm;
   line-height: 1.6;
@@ -889,7 +893,7 @@ $dna-legend-gap: 10rpx;
 }
 
 .type-highlight {
-  padding: 0 $dna-detail-gap;
+  padding: 0 $component-calendar-detail-gap;
   border-radius: $border-radius-sm;
   background: $color-identity-dna-bone-cool;
   color: $color-identity-dna-pine;
@@ -937,7 +941,7 @@ $dna-legend-gap: 10rpx;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.4;
   text-decoration: underline;
-  text-underline-offset: $dna-detail-gap;
+  text-underline-offset: $component-calendar-detail-gap;
 }
 
 .agenda-row.is-flash {

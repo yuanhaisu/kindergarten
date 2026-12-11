@@ -12,14 +12,14 @@
   },
   "support": {
     "version": 2,
-    "sha256": "7ec44d086ce0d92ab1653f568c5941da63a033f38e0e677bec46ce25a1458be4",
-    "files": 72
+    "sha256": "57fc871cdd747cfa94bfece035417d08e8d014d907e97325e61a5b3846c9ec93",
+    "files": 73
   },
   "shared": {
     "sha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba"
   },
   "token": {
-    "sha256": "5813d7e72faad2dd01655412fea6723dbf687d4db5bb6ddbbe952041f9232079"
+    "sha256": "628c0f859c2c81b8ecc64392e3f47f6290380a792515025a87004230313f7b37"
   },
   "pages": {
     "01-home": {
@@ -30,12 +30,15 @@
       "tab": true,
       "designState": null,
       "wave": 1,
-      "status": "accepted",
+      "status": "pending",
       "designSha": "870585aff36bbe14c46c703964f827bb3d469f3900e7e18acdd5228d2391a99c",
       "codeSha256": "234e48839dc50a95d6b8a750da82108750ac3b00b470adc7316cc0d177fbdc65",
       "depsSha": "52db4cc417fe64fcc9a2676df1ca85996d47ca0b2134663a9b83f9e1d3185748",
-      "reviewedAt": "2026-12-07",
-      "reason": "PR #287 r6: home 40300 student disambiguation and consent padding token; fresh supervisor runtime PASS"
+      "reviewedAt": null,
+      "reason": "#313 r3 safe-nav/live-region/touch/token fixes; runtime evidence pending #325",
+      "supportSha256": "57fc871cdd747cfa94bfece035417d08e8d014d907e97325e61a5b3846c9ec93",
+      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
+      "tokenSha256": "628c0f859c2c81b8ecc64392e3f47f6290380a792515025a87004230313f7b37"
     },
     "02-login": {
       "slug": "02-login",
@@ -45,12 +48,15 @@
       "tab": false,
       "designState": null,
       "wave": 2,
-      "status": "accepted",
+      "status": "pending",
       "designSha": "231316831c968d35a35382e6e116a4df4fd7aad179a1baa2e7499604275b2128",
       "codeSha256": "bf5463e1b9b4c4415be1112a5bdc794c131896574fef14adf8a59fc7bbee3db7",
       "depsSha": "d7998a7d4ef1c23ed244232120b9f582bdbf0a82b586cfab860670528f627340",
-      "reviewedAt": "2026-12-06",
-      "reason": "Parent DNA Wave 2 login migrated to B; production auth routing preserved"
+      "reviewedAt": null,
+      "reason": "#313 r3 safe-nav/live-region/touch/token fixes; runtime evidence pending #325",
+      "supportSha256": "57fc871cdd747cfa94bfece035417d08e8d014d907e97325e61a5b3846c9ec93",
+      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
+      "tokenSha256": "628c0f859c2c81b8ecc64392e3f47f6290380a792515025a87004230313f7b37"
     },
     "03-bind": {
       "slug": "03-bind",
@@ -60,12 +66,15 @@
       "tab": false,
       "designState": null,
       "wave": 3,
-      "status": "accepted",
+      "status": "pending",
       "designSha": "79f2aa01aafda42f48ffb21589ddb4d7149b0818c2b91c539e7a607535c77343",
       "codeSha256": "1907929addf772ce822d18d4fa63f2f33968ad74f17eb44380dbbf876d5eb126",
       "depsSha": "168a75d8ec7069a0077f6d63b9c9c8b1c1cf266f76dd5ce6420d0b6f7b271355",
-      "reviewedAt": "2026-12-07",
-      "reason": "PR #287 r7: bind entry-login error copy and retry; fresh supervisor runtime PASS"
+      "reviewedAt": null,
+      "reason": "#313 r3 safe-nav/live-region/touch/token fixes; runtime evidence pending #325",
+      "supportSha256": "57fc871cdd747cfa94bfece035417d08e8d014d907e97325e61a5b3846c9ec93",
+      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
+      "tokenSha256": "628c0f859c2c81b8ecc64392e3f47f6290380a792515025a87004230313f7b37"
     },
     "04-consent": {
       "slug": "04-consent",
@@ -75,12 +84,15 @@
       "tab": false,
       "designState": null,
       "wave": 3,
-      "status": "accepted",
+      "status": "pending",
       "designSha": "24530bd16f54568bd91e57970733a078f92d8a6facd1ca05ec5231a0ba31ff8e",
       "codeSha256": "ca5d0c150c44dd4f8ed3e2654d12d9e25a7fd2b062cea08031f9e83cec25d01d",
       "depsSha": "da65653a3d0a3033ae3d56cac6ebfe8f545dbc3358baae911f1e10d0aa3645fd",
-      "reviewedAt": "2026-12-07",
-      "reason": "PR #287 r6: home 40300 student disambiguation and consent padding token; fresh supervisor runtime PASS"
+      "reviewedAt": null,
+      "reason": "#313 r3 safe-nav/live-region/touch/token fixes; runtime evidence pending #325",
+      "supportSha256": "57fc871cdd747cfa94bfece035417d08e8d014d907e97325e61a5b3846c9ec93",
+      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
+      "tokenSha256": "628c0f859c2c81b8ecc64392e3f47f6290380a792515025a87004230313f7b37"
     },
     "05-policy": {
       "slug": "05-policy",
@@ -302,12 +314,15 @@
       "tab": true,
       "designState": null,
       "wave": 1,
-      "status": "accepted",
+      "status": "pending",
       "designSha": "0b5b6ea24a1b09729a234a85903e3a9c9ce5e0e8a30b5b68c5cfe9b9351f4ac7",
       "codeSha256": "34beded1a6302839e23c9ad59092e1a3a4cb26027b34a715ef286cc9fbcce74c",
       "depsSha": "e9aa8548812641bd5c590ac8f57a3f7b042e3093593b47e81c6bfb1e61e1069b",
-      "reviewedAt": "2026-12-09",
-      "reason": "PR #288 P1/P2: lock-based review reset and growth lifecycle invalidation"
+      "reviewedAt": null,
+      "reason": "#313 r3 safe-nav/live-region/touch/token fixes; runtime evidence pending #325",
+      "supportSha256": "57fc871cdd747cfa94bfece035417d08e8d014d907e97325e61a5b3846c9ec93",
+      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
+      "tokenSha256": "628c0f859c2c81b8ecc64392e3f47f6290380a792515025a87004230313f7b37"
     },
     "18-pickup-qrcode": {
       "slug": "18-pickup-qrcode",
@@ -317,12 +332,15 @@
       "tab": false,
       "designState": null,
       "wave": null,
-      "status": "accepted",
+      "status": "pending",
       "designSha": "06fa3620655cf804bbe7c61f0833b02b2a7904458d4a08a821d3c9405f240d13",
       "codeSha256": "0d25631a1568c1ccedfc95c0aaba494f5664f4fcda43b1efc080bbaf0cab7ce7",
       "depsSha": "a2e383e241c5ce719deec8cd0a841e8a551766de7d89da727d5fe8d6c607f97b",
-      "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fix: invalidate requests on hide/unload"
+      "reviewedAt": null,
+      "reason": "#313 r3 safe-nav/live-region/touch/token fixes; runtime evidence pending #325",
+      "supportSha256": "57fc871cdd747cfa94bfece035417d08e8d014d907e97325e61a5b3846c9ec93",
+      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
+      "tokenSha256": "628c0f859c2c81b8ecc64392e3f47f6290380a792515025a87004230313f7b37"
     },
     "19-pickup-authorized": {
       "slug": "19-pickup-authorized",
@@ -424,10 +442,13 @@
       "wave": null,
       "status": "pending",
       "designSha": "0db0737b73d0d58aa8a4a2727409d229c14471d7c1ad17359bf4607a4a13d929",
-      "codeSha256": "1e04e7e117373db9cfca3dcf74442d1038dd7729eab38eaf9b92ddd88f55b66f",
-      "depsSha": "bb1441c85e4f3a06cc6066eea171dc8f8632beabb072b31fe15b0f5c67328b69",
+      "codeSha256": "bf33eb70398c4b4f2e035ef9fb62953fe1f9d8f314643617160a3c506937a95a",
+      "depsSha": "3af2c3474b0ed84b1deeabce40d6b1e78ec03c2c3fcfc819abb4093afc32f552",
       "reviewedAt": null,
-      "reason": "#313 DNA B 代码已实现；真实 DevTools/runtime evidence 待 #325，保持 pending"
+      "reason": "#313 r3 code fixes complete; runtime evidence pending #325",
+      "supportSha256": "57fc871cdd747cfa94bfece035417d08e8d014d907e97325e61a5b3846c9ec93",
+      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
+      "tokenSha256": "628c0f859c2c81b8ecc64392e3f47f6290380a792515025a87004230313f7b37"
     },
     "26-calendar": {
       "slug": "26-calendar",
@@ -439,10 +460,13 @@
       "wave": null,
       "status": "pending",
       "designSha": "c92fce6edefdd65136f40fe1865b2e7b089b6603bd055ea0d2fa20bbff288fd6",
-      "codeSha256": "53c1ec52c7ce1df350d55d388c66efd897b7ff1b5c123dec906760e7fbbd86b6",
-      "depsSha": "cbe3066ce5303fd4808a6c4ff91dcb836add361265c19121ee4ea36166356836",
+      "codeSha256": "49489e5e8bdf9cdf42cc348130fd0cdff51dcb7554a25c1a6b72b5318846f820",
+      "depsSha": "63eab77bfbd107580326b1ae92ff13bd01e3d3657e93a0774ca21c4c15353bc0",
       "reviewedAt": null,
-      "reason": "#313 DNA B 代码已实现；真实 DevTools/runtime evidence 待 #325，保持 pending"
+      "reason": "#313 r3 code fixes complete; runtime evidence pending #325",
+      "supportSha256": "57fc871cdd747cfa94bfece035417d08e8d014d907e97325e61a5b3846c9ec93",
+      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
+      "tokenSha256": "628c0f859c2c81b8ecc64392e3f47f6290380a792515025a87004230313f7b37"
     },
     "27-student": {
       "slug": "27-student",

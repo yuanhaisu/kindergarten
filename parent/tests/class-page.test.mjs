@@ -7,6 +7,8 @@ import { compileScript, compileStyle, compileTemplate, parse } from "@vue/compil
 import * as vue from "vue"
 import { renderToString } from "@vue/server-renderer"
 
+import { navigationBarStyle, readWechatNavigationMetrics } from "../src/dna/navigationLayout.js"
+
 const vueBindings = Object.fromEntries(
   Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
 )
@@ -41,6 +43,10 @@ const compiledTemplate = templateSource
   .replace("export function render", "return function render")
 
 const flush = () => new Promise((resolve) => setImmediate(resolve))
+const WECHAT_390X844 = {
+  getWindowInfo: () => ({ windowWidth: 390, statusBarHeight: 47 }),
+  getMenuButtonBoundingClientRect: () => ({ top: 53, bottom: 85, height: 32, left: 291, right: 378 })
+}
 
 const DnaPage = {
   props: ["bottomSpace", "maxWidth", "flushTop"],
@@ -116,6 +122,8 @@ function createClassHarness(t, overrides = {}) {
     DnaCard,
     DnaButton,
     DnaStateBlock,
+    navigationBarStyle,
+    readWechatNavigationMetrics,
     ...overrides.fetchers
   }
   const bindings = {
@@ -149,6 +157,16 @@ test("25/26 自绘页头在源码与构建产物均关闭原生导航栏", () =>
     const built = JSON.parse(readFileSync(join(BUILD_DIR, `${pagePath}.json`), "utf8"))
     assert.equal(built.navigationStyle, "custom", `${pagePath} built navigationStyle`)
   }
+})
+
+test("25 页自绘页头在 390×844 窗口避让状态栏", async (t) => {
+  const harness = createClassHarness(t, { uni: WECHAT_390X844 })
+  await harness.load()
+  const html = await harness.render()
+
+  assert.match(html, /class="page-bar"[^>]*style="[^"]*padding-top:47px/)
+  assert.match(html, /class="page-bar"[^>]*style="[^"]*min-height:91px/)
+  assert.doesNotMatch(html, /class="page-bar"[^>]*style="[^"]*padding-top:0px/)
 })
 
 test("25 页使用 DNA B 真实契约字段，缺口中性不可用且脱敏电话不可拨", async (t) => {

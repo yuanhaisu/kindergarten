@@ -384,7 +384,7 @@ jobs:
         run: |
           set -o pipefail
           go test -json ./internal/service -count=1 -timeout 600s -p 1 \
-            -run '^(TestCalendar_|TestParentCalendarEventMap_)' | tee /tmp/calendar-tests.json
+            -run '^(TestCalendar_|TestCalendarLabel_|TestParentCalendarEventMap_|TestTeacherCalendarEventMap_)' | tee /tmp/calendar-tests.json
           if grep -q '"Action":"skip"' /tmp/calendar-tests.json; then
             echo "::error::日历语义测试出现 skip：CI 不允许静默跳过（检查 KDG_TEST_MYSQL_DSN 与 MySQL service）"
             grep -E '"Action":"skip"' /tmp/calendar-tests.json | tail -20
@@ -392,6 +392,8 @@ jobs:
           fi
           for name in \
             TestParentCalendarEventMap_NoticeID \
+            TestCalendarLabel_UnknownTypeFallsBackToActivity \
+            TestTeacherCalendarEventMap_UnknownTypeKeepsInternalKey \
             TestCalendar_GardenEvent_FullVisibility_TeacherReadOnly \
             TestCalendar_DraftVisibility_Toggles \
             TestCalendar_Notify_CreatesNotice_OrNot \

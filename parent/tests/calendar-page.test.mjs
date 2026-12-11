@@ -3,9 +3,11 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { compileScript, compileTemplate, parse } from "@vue/compiler-sfc"
+import { compileScript, compileStyle, compileTemplate, parse } from "@vue/compiler-sfc"
 import * as vue from "vue"
 import { renderToString } from "@vue/server-renderer"
+
+import { navigationBarStyle, readWechatNavigationMetrics } from "../src/dna/navigationLayout.js"
 
 import * as time from "../src/utils/time.js"
 
@@ -14,6 +16,9 @@ const vueBindings = Object.fromEntries(
 )
 const HERE = dirname(fileURLToPath(import.meta.url))
 const PAGE_FILE = join(HERE, "../src/pages/calendar/index.vue")
+const TOKENS_FILE = join(HERE, "../../shared-design-tokens/build/scss/tokens-parent.scss")
+const TOKENS_SOURCE_FILE = join(HERE, "../../shared-design-tokens/tokens.json")
+const DNA_BUTTON_FILE = join(HERE, "../src/dna/DnaButton.vue")
 const source = readFileSync(PAGE_FILE, "utf8")
 const { descriptor } = parse(source, { filename: PAGE_FILE })
 const compiledScript = compileScript(descriptor, { id: "parent-calendar-page-test" })
@@ -40,6 +45,10 @@ const compiledTemplate = templateSource
   .replace("export function render", "return function render")
 
 const flush = () => new Promise((resolve) => setImmediate(resolve))
+const WECHAT_390X844 = {
+  getWindowInfo: () => ({ windowWidth: 390, statusBarHeight: 47 }),
+  getMenuButtonBoundingClientRect: () => ({ top: 53, bottom: 85, height: 32, left: 291, right: 378 })
+}
 class FixedDate extends Date {
   constructor(...args) {
     if (args.length === 0) super(2026, 10, 12, 10, 20, 0, 0)
@@ -61,7 +70,12 @@ const DnaCard = {
 const DnaButton = {
   props: ["type", "size", "block", "disabled", "pill"],
   emits: ["click"],
-  render() { return vue.h("button", { disabled: this.disabled }, this.$slots.default?.()) }
+  render() {
+    return vue.h("button", {
+      class: ["dna-button", `is-${this.type}`, `is-${this.size}`],
+      disabled: this.disabled
+    }, this.$slots.default?.())
+  }
 }
 const DnaStateBlock = {
   props: ["state", "title", "description", "actionText", "actionSize"],
@@ -180,6 +194,8 @@ function createCalendarHarness(t, overrides = {}) {
     DnaCard,
     DnaButton,
     DnaStateBlock,
+    navigationBarStyle,
+    readWechatNavigationMetrics,
     ...overrides.fetchers
   }
   const bindings = {
@@ -207,6 +223,16 @@ function createCalendarHarness(t, overrides = {}) {
     unload: () => unloadHandler?.()
   }
 }
+
+test("26 页自绘页头在 390×844 窗口避让状态栏与微信胶囊", async (t) => {
+  const harness = createCalendarHarness(t, { uni: WECHAT_390X844 })
+  await harness.load()
+  const html = await harness.render()
+
+  assert.match(html, /class="page-bar"[^>]*style="[^"]*padding-top:47px/)
+  assert.match(html, /class="page-bar"[^>]*style="[^"]*min-height:91px/)
+  assert.match(html, /class="page-bar"[^>]*style="[^"]*padding-right:99px/)
+})
 
 test("26 页本地孩子缺失时不请求接口回退首孩", async (t) => {
   const harness = createCalendarHarness(t, {
@@ -349,9 +375,13 @@ test("26 页复用批准 DNA B 组件与 token，不保留 legacy PageShell、�
   assert.doesNotMatch(source, /PageShell|\$color-brand-primary|\$shadow-(sm|md|lg)|remixicon/)
   assert.doesNotMatch(source, /#[0-9a-f]{3,8}\b|rgba?\(/i)
   assert.doesNotMatch(source, /(?:padding|margin(?:-top)?|gap):[^;]*\b(?:8|12|16|24|32)rpx/)
+  const tokens = JSON.parse(readFileSync(TOKENS_SOURCE_FILE, "utf8"))
+  const generatedTokens = readFileSync(TOKENS_FILE, "utf8")
   const dayDots = source.match(/\.day-dots\s*\{([\s\S]*?)\}/)?.[1] || ""
-  assert.match(dayDots, /gap:\s*\$dna-detail-gap/)
-  assert.doesNotMatch(dayDots, /gap:\s*6rpx/)
+  assert.equal(tokens.shared.component.calendar?.detailGap?.value, 3)
+  assert.match(generatedTokens, /\$component-calendar-detail-gap:\s*6rpx/)
+  assert.match(dayDots, /gap:\s*\$component-calendar-detail-gap/)
+  assert.doesNotMatch(dayDots, /\$dna-detail-gap|gap:\s*6rpx/)
 })
 
 test("26 页通知、变更展开与议程描述命中区不低于 88rpx", () => {
@@ -365,6 +395,41 @@ test("26 页通知、变更展开与议程描述命中区不低于 88rpx", () =>
   assert.doesNotMatch(agendaLink, /min-height:\s*72rpx/)
   assert.doesNotMatch(changesToggle, /min-height:\s*72rpx/)
   assert.doesNotMatch(agendaDesc, /min-height:\s*72rpx/)
+})
+
+test("26 页今天按钮命中 88rpx 可触尺寸，不被 is-sm 覆盖", async (t) => {
+  const harness = createCalendarHarness(t)
+  await harness.load()
+  harness.api.shiftMonth(1)
+  await flush()
+  const html = await harness.render()
+  assert.match(html, /class="dna-button is-ghost is-md today-button"/)
+
+  const buttonSource = readFileSync(DNA_BUTTON_FILE, "utf8")
+  const { descriptor: buttonDescriptor } = parse(buttonSource, { filename: DNA_BUTTON_FILE })
+  const tokenImport = `@import "${TOKENS_FILE.replace(/\\/g, "/")}";\n`
+  const buttonCss = compileStyle({
+    source: `${tokenImport}${buttonDescriptor.styles[0].content}`,
+    filename: DNA_BUTTON_FILE,
+    id: "parent-calendar-button-test",
+    scoped: true,
+    preprocessLang: "scss"
+  }).code
+  const pageCss = compileStyle({
+    source: `${tokenImport}${descriptor.styles[0].content}`,
+    filename: PAGE_FILE,
+    id: "parent-calendar-page-test",
+    scoped: true,
+    preprocessLang: "scss"
+  }).code
+  const buttonRule = buttonCss.match(/\.dna-button\.is-md\[data-v-[^\]]+\]\s*\{([^}]*)\}/)?.[1] || ""
+  const todayRule = pageCss.match(/\.today-button\[data-v-[^\]]+\]\s*\{([^}]*)\}/)?.[1] || ""
+  const buttonHeight = Number(buttonRule.match(/height:\s*(\d+)rpx/)?.[1])
+  const todayHeight = Number(todayRule.match(/height:\s*(\d+)rpx/)?.[1])
+
+  assert.equal(buttonHeight, 88)
+  assert.equal(todayHeight, 88)
+  assert.ok(buttonHeight * 390 / 750 >= 44, "390px 宽下今天按钮命中高度必须至少 44px")
 })
 
 test("26 页切到空月后显示动态空态，不沿用旧事件或剩余场次", async (t) => {
@@ -401,6 +466,38 @@ test("26 页无安排日显示中性文案与读屏公告", async (t) => {
   assert.match(html, /周日/)
   assert.match(html, /这一天没有安排。/)
   assert.match(html, /已选择 11月15日，周日，无安排/)
+})
+
+test("26 页读屏直播区域在骨架与错误态常驻", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let rejectFetch
+  const harness = createCalendarHarness(t, {
+    fetchClassCalendar: () => new Promise((resolve, reject) => { rejectFetch = reject })
+  })
+  await harness.load()
+  const loadingHtml = await harness.render()
+  assert.match(loadingHtml, /aria-live="polite"/)
+  assert.match(loadingHtml, /calendar-skeleton/)
+
+  rejectFetch(new Error("network"))
+  await flush()
+  const errorHtml = await harness.render()
+  assert.match(errorHtml, /aria-live="polite"/)
+  assert.match(errorHtml, /日历加载失败/)
+
+  function findLiveRegion(node, conditional = false) {
+    if (!node || typeof node !== "object") return null
+    const inBranch = conditional || (node.props || []).some((prop) => ["if", "else-if", "else"].includes(prop.name))
+    if ((node.props || []).some((prop) => prop.name === "aria-live")) return { node, inBranch }
+    for (const child of node.children || []) {
+      const found = findLiveRegion(child, inBranch)
+      if (found) return found
+    }
+    return null
+  }
+  const live = findLiveRegion(descriptor.template.ast)
+  assert.ok(live, "日历必须包含读屏直播区域")
+  assert.equal(live.inBranch, false, "直播区域不能随骨架/错误分支卸载")
 })
 
 test("26 页同月已加载变更跳转后同步更新选择、议程与读屏公告", async (t) => {
@@ -487,7 +584,7 @@ test("26 页跨日跨月返回时重算今天，今天按钮回到新月份", as
   const requests = harness.calls.filter(([name]) => name === "fetchClassCalendar")
   assert.equal(requests.at(-1)[1].end, "2026-12-08")
   assert.match(await harness.render(), /2026年11月/)
-  assert.doesNotMatch(await harness.render(), /<button disabled class="today-button">/)
+  assert.doesNotMatch(await harness.render(), /<button disabled class="[^"]*today-button"/)
 
   harness.api.goToday()
   await flush()

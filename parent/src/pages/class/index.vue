@@ -15,6 +15,9 @@ import DnaPage from "@/dna/DnaPage.vue"
 import DnaCard from "@/dna/DnaCard.vue"
 import DnaButton from "@/dna/DnaButton.vue"
 import DnaStateBlock from "@/dna/DnaStateBlock.vue"
+import { navigationBarStyle, readWechatNavigationMetrics } from "@/dna/navigationLayout"
+
+const pageBarStyle = navigationBarStyle(readWechatNavigationMetrics())
 
 const info = ref({})
 const loading = ref(false)
@@ -108,7 +111,7 @@ onLoad(() => {
 
 <template>
   <DnaPage max-width="430px" bottom-space="0rpx" flush-top>
-    <view class="page-bar">
+    <view class="page-bar" :style="pageBarStyle">
       <view class="back-button" aria-label="返回" @click="goBack">
         <text class="back-glyph">‹</text>
       </view>
@@ -233,6 +236,7 @@ onLoad(() => {
 $dna-micro-inset: 4rpx;
 
 .page-bar {
+  box-sizing: border-box;
   display: grid;
   grid-template-columns: $component-input-height minmax(0, 1fr) $component-input-height;
   align-items: center;
