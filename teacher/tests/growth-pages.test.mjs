@@ -1076,6 +1076,100 @@ test("#316 07 首条评论发布成功但刷新失败不显示零条空态", asy
   page.unload()
 })
 
+test("#316 07 首条评论刷新与重试在途保留已发布状态且不显示零条空态", async () => {
+  const createdComment = { id: 100, content: "老师的第一条评论", user: { nickname: "王老师" }, replies: [] }
+  const firstRefresh = deferred()
+  const retryRefresh = deferred()
+  let commentCalls = 0
+  const page = loadGrowthDetail({
+    fetchLog: async () => ({ data: { id: 1, content: "正文", media: [], comments_count: 0 } }),
+    fetchComments: () => {
+      commentCalls += 1
+      if (commentCalls === 1) {
+        return Promise.resolve({ data: { list: [], total: 0, root_total: 0, has_more: false } })
+      }
+      if (commentCalls === 2) return firstRefresh.promise
+      if (commentCalls === 3) return retryRefresh.promise
+      return Promise.resolve({ data: { list: [createdComment], total: 1, root_total: 1, has_more: false } })
+    },
+    createComment: async () => ({ data: { id: 100 } })
+  })
+  page.load({ id: "1" })
+  await settle()
+
+  page.api.commentText.value = "老师的第一条评论"
+  const submitting = page.api.submitComment()
+  await settle()
+
+  assert.equal(page.api.commentsLoading.value, true)
+  assert.equal(page.api.commentsError.value, "")
+  assert.equal(page.api.comments.value.length, 0)
+  assert.equal(page.api.displayCommentTotal.value, 1)
+  const refreshingHtml = await page.render()
+  assert.match(refreshingHtml, /评论已发布，正在刷新/)
+  assert.doesNotMatch(refreshingHtml, /还没有家长评论|写第一条评论/)
+
+  firstRefresh.reject(new Error("refresh down"))
+  await submitting
+  assert.match(page.api.commentsError.value, /刷新失败/)
+
+  const retrying = page.api.retryComments()
+  await flush()
+  assert.equal(page.api.commentsLoading.value, true)
+  assert.equal(page.api.commentsError.value, "")
+  assert.equal(page.api.comments.value.length, 0)
+  assert.equal(page.api.displayCommentTotal.value, 1)
+  const retryingHtml = await page.render()
+  assert.match(retryingHtml, /评论已发布，正在刷新/)
+  assert.doesNotMatch(retryingHtml, /还没有家长评论|写第一条评论/)
+
+  retryRefresh.resolve({ data: { list: [createdComment], total: 1, root_total: 1, has_more: false } })
+  await retrying
+  await settle()
+  assert.deepEqual(page.api.comments.value.map(comment => comment.id), [100])
+  assert.equal(page.api.displayCommentTotal.value, 1)
+  page.unload()
+})
+
+test("#316 07 并发评论加载已包含新评论时 POST 成功不重复计数", async () => {
+  const post = deferred()
+  const oldComment = { id: 1, content: "旧评论", user: { nickname: "家长" }, replies: [] }
+  const createdComment = { id: 20, content: "老师的新评论", user: { nickname: "王老师" }, replies: [] }
+  let commentCalls = 0
+  const page = loadGrowthDetail({
+    fetchLog: async () => ({ data: { id: 1, content: "正文", media: [], comments_count: 1 } }),
+    fetchComments: () => {
+      commentCalls += 1
+      if (commentCalls === 1) {
+        return Promise.resolve({ data: { list: [oldComment], total: 1, root_total: 1, has_more: false } })
+      }
+      if (commentCalls === 2) {
+        return Promise.resolve({ data: { list: [oldComment, createdComment], total: 2, root_total: 2, has_more: false } })
+      }
+      return Promise.reject(new Error("refresh down"))
+    },
+    createComment: () => post.promise
+  })
+  page.load({ id: "1" })
+  await settle()
+
+  page.api.commentText.value = "老师的新评论"
+  const submitting = page.api.submitComment()
+  await flush()
+  await page.api.loadComments()
+  await settle()
+  assert.equal(page.api.commentTotal.value, 2, "并发 GET 已返回服务端提交后的新评论")
+
+  post.resolve({ data: { id: 20 } })
+  await submitting
+
+  assert.equal(commentCalls, 3)
+  assert.equal(page.api.commentTotal.value, 2, "POST 成功不得把 GET 已包含的新评论再计一次")
+  assert.equal(page.api.displayCommentTotal.value, 2)
+  assert.match(page.api.commentsError.value, /刷新失败/)
+  page.unload()
+})
+
 test("TC-NEW-TGR-0028 07 评论 POST 成功时 loadSeq 变化仍清空输入并刷新当前记录", async () => {
   const post = deferred()
   let commentCalls = 0

@@ -30,6 +30,7 @@ const commentTotal = ref(0)
 const commentsLoading = ref(false)
 const commentsLoaded = ref(false)
 const commentsError = ref("")
+const publishedCommentPending = ref(false)
 const commentText = ref("")
 const replyTo = ref(null)
 const inputFocused = ref(false)
@@ -66,6 +67,7 @@ function clearRestrictedContent() {
   commentsLoading.value = false
   commentsLoaded.value = false
   commentsError.value = ""
+  publishedCommentPending.value = false
   commentText.value = ""
   replyTo.value = null
   inputFocused.value = false
@@ -108,6 +110,9 @@ const showCommentsError = computed(
 )
 const showCommentsRefreshError = computed(
   () => !unavailable.value && Boolean(commentsError.value) && commentsLoaded.value
+)
+const showCommentsPendingRefresh = computed(
+  () => !unavailable.value && publishedCommentPending.value && commentsLoading.value && !comments.value.length
 )
 const locked = computed(() => unavailable.value || isInitialLoading.value || showError.value)
 
@@ -447,7 +452,7 @@ const bottomSpace = computed(() => (replyTo.value ? "240rpx" : "180rpx"))
 
 // 列表为空且没有已成功发布的待刷新评论时显示 0；POST 成功后的刷新失败必须保留已知计数。
 const displayCommentTotal = computed(() =>
-  comments.value.length || commentsError.value ? commentTotal.value : 0
+  comments.value.length || commentsError.value || publishedCommentPending.value ? commentTotal.value : 0
 )
 
 const likePending = new Set()
@@ -516,6 +521,7 @@ function applyComments(res) {
   commentPage.value = 1
   commentsLoaded.value = true
   commentsError.value = ""
+  publishedCommentPending.value = false
   if (aiGroups.value.length) aiTouched.value = true
 }
 
@@ -601,6 +607,7 @@ async function refreshComments(focusId, focusIsRoot = false) {
       commentPage.value = page
     }
     if (pendingCommentRefresh === context) pendingCommentRefresh = null
+    publishedCommentPending.value = false
     if (aiGroups.value.length) aiTouched.value = true
   } catch (err) {
     if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) return
@@ -620,6 +627,7 @@ async function submitComment() {
   if (!text) return
   const isRootComment = !replyTo.value
   const parentId = replyTo.value?.id || null
+  const knownCommentTotal = commentTotal.value
   submitting.value = true
   try {
     const created = await createTeacherGrowthComment(recordId.value, text, parentId)
@@ -628,7 +636,11 @@ async function submitComment() {
     replyTo.value = null
     inputFocused.value = false
     uni.showToast({ title: "评论成功", icon: "success" })
-    if (!unavailable.value && recordId.value) commentTotal.value += 1
+    if (!unavailable.value && recordId.value) {
+      // 并发 GET 可能已经返回这条新评论；取安全上界，避免 POST 响应再次累加。
+      commentTotal.value = Math.max(commentTotal.value, knownCommentTotal + 1)
+      publishedCommentPending.value = true
+    }
     if (unavailable.value || !recordId.value) return
     await refreshComments(created?.data?.id, isRootComment)
   } catch (err) {
@@ -1085,6 +1097,10 @@ onShow(async () => {
               :class="{ 'is-busy': loadingMore }"
               @click="loadMoreComments()"
             >{{ loadingMore ? "加载中…" : "加载更多评论" }}</view>
+          </view>
+          <view v-else-if="showCommentsPendingRefresh" class="comment-state">
+            <view class="comment-state-spinner" />
+            <text>评论已发布，正在刷新…</text>
           </view>
           <view v-else-if="!commentsError" class="comment-empty">
             <view class="comment-empty-icon">

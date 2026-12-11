@@ -1285,7 +1285,7 @@
       "stateStatus": "notes",
       "params": [],
       "contract": { "files": ["backend/api/api-teacher/06-growth.md"], "status": "baseline-frozen" },
-      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "in-progress", "ids": ["TC-NEW-TGR-0011", "TC-NEW-TGR-0012", "TC-NEW-TGR-0013", "TC-NEW-TGR-0014", "TC-NEW-TGR-0027", "TC-NEW-TGR-0028", "TC-NEW-TGR-0029"] },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "in-progress", "ids": ["TC-NEW-TGR-0011", "TC-NEW-TGR-0012", "TC-NEW-TGR-0013", "TC-NEW-TGR-0014", "TC-NEW-TGR-0017", "TC-NEW-TGR-0027", "TC-NEW-TGR-0028", "TC-NEW-TGR-0029"] },
       "notes": "baseline 7 页之一；#316 仅补正文/评论独立加载与编辑/评论功能回归，G4 移出删除和语音，不计 DNA；runtime evidence pending #326。"
     }
   ]

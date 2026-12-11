@@ -82,12 +82,12 @@
       "status": "functional-pending",
       "designSha256": "4aedcd4ed340e9264fe829f7b807bb09be44a304be904a2a096571361cbdc7d3",
       "reviewedAt": null,
-      "reason": "#316 r3 bounded P2 comment retry/render fixes, DNA/runtime evidence pending #326",
-      "codeSha256": "b7f63a474dfa9c1df6898c0ead7a84849049e1697e22dc7665f7a76756b6c66e",
-      "depsSha": "44effa870965c6dab272fe5f94f991729691bc628a23396ef316d51e0c9af37f",
+      "reason": "#316 final P2 comment state/count fixes; DNA/runtime evidence pending #326",
+      "codeSha256": "ce69ef198e195bd33a54c3cf0e48dfb25f76c03b4165b6c6fb5f20a8786756b1",
+      "depsSha": "eec283e63f7f2a68c32c46085f7c2015ed67cd49516bbf2767a8ecbb546a8d6f",
       "supportSha256": "2821f6bf942878e673c63fae32844fc030bc0f1203d78b0d5b36dd1e34c418e5",
       "sharedSha256": "2b270d2f3c627a3032684187f6a65c5ab5f82b77bab246fd66c2e4739a6ba526",
-      "tokenSha256": "58757f192631e492313e0238836f6f971f1f657b1149978c65ca6c814adad9d6"
+      "tokenSha256": "a1c1f6a79bb683b9136097579322833f97c48c3b09c58d79166a7f9dc41133f9"
     }
   },
   "inventorySha256": "127e2e8de3e9c4e118ad22950a5b0c144023520426d3763bde33af04369e6eb7",
