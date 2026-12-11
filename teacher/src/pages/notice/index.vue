@@ -47,6 +47,15 @@ const loadError = ref("")
 const hasMore = computed(() => notices.value.length < total.value)
 const overviewTotal = computed(() => Number(overviewStats.value.total_count || 0))
 const overviewPublished = computed(() => Number(overviewStats.value.published_count || 0))
+const hasListFilter = computed(() => activeStatus.value !== "all" || activeCategory.value !== "all")
+const showListOverview = computed(() => !loadError.value)
+const showListFilters = computed(() => !loadError.value)
+const listCountText = computed(() => (
+  hasListFilter.value
+    ? `${total.value} 条 / 共 ${overviewTotal.value} 条`
+    : `共 ${total.value} 条`
+))
+const listEmptyText = computed(() => hasListFilter.value ? "没有符合条件的通知" : "暂无通知")
 const avgReadRate = computed(() => {
   const raw = String(overviewStats.value.avg_read_rate ?? "").replace("%", "").trim()
   if (!raw) return null
@@ -252,6 +261,7 @@ let receiptSeq = 0
 let remindSeq = 0
 
 const receiptHasMore = computed(() => receiptList.value.length < receiptTotal.value)
+const receiptUnavailable = computed(() => [0, 1].includes(Number(detail.value?.status)))
 // 已撤回通知的回执是冻结数据，overlay 覆盖详情 sheet 后仍需保留该提示（PR 272 P2）。
 const receiptRevoked = computed(() => Number(detail.value?.status) === 3)
 const showReceiptRemind = computed(() => (
@@ -285,6 +295,12 @@ const shareExcerpt = computed(() => {
   const content = String(detail.value?.content || "").replace(/\s+/g, " ").trim()
   return content.length > 42 ? `${content.slice(0, 42)}…` : content
 })
+const shareCover = computed(() => (
+  detailAttachments.value.find((file) => file?.file_type === "image" && file?.file_url)?.file_url || ""
+))
+const sharePublishedAt = computed(() => (
+  detail.value?.published_at ? `${formatTime(detail.value.published_at)} 发布` : ""
+))
 
 const receiptTabs = computed(() => {
   const counts = receiptCounts.value
@@ -383,6 +399,11 @@ function openReceipts(tab = "unread") {
   remindResult.value = null
   remindError.value = ""
   shareVisible.value = false
+  if (receiptUnavailable.value) {
+    receiptSeq += 1
+    receiptCounts.value = { read: 0, unread: 0, confirmed: 0, unconfirmed: 0 }
+    return
+  }
   receiptCounts.value = {
     read: detailStats.value.read,
     unread: detailStats.value.unread,
@@ -407,7 +428,7 @@ function closeReceipts() {
   remindResult.value = null
   remindError.value = ""
   shareVisible.value = false
-  if (returnToHome) uni.navigateBack()
+  if (returnToHome && !receiptUnavailable.value) uni.navigateBack()
 }
 
 function changeReceiptTab(key) {
@@ -659,7 +680,7 @@ onReachBottom(loadMore)
           <text>发布通知</text>
         </view>
       </view>
-      <view class="hero-stats">
+      <view v-if="showListOverview" class="hero-stats">
         <view class="hero-stat">
           <text class="hero-num">{{ overviewTotal }}</text>
           <text class="hero-label">通知数</text>
@@ -676,7 +697,7 @@ onReachBottom(loadMore)
     </view>
 
     <!-- 筛选 -->
-    <view class="filters">
+    <view v-if="showListFilters" class="filters">
       <view class="status-row">
         <view
           v-for="tab in statusTabs"
@@ -701,8 +722,8 @@ onReachBottom(loadMore)
       </view>
     </view>
 
-    <view class="list-head">
-      <text class="list-count">共 {{ total }} 条</text>
+    <view v-if="!loadError" class="list-head">
+      <text class="list-count">{{ listCountText }}</text>
       <text v-if="loading && notices.length" class="list-loading">加载中...</text>
     </view>
 
@@ -719,7 +740,7 @@ onReachBottom(loadMore)
     />
     <StateBlock
       v-else-if="!loading && notices.length === 0"
-      empty-text="暂无通知"
+      :empty-text="listEmptyText"
     />
 
     <!-- 列表 -->
@@ -903,6 +924,14 @@ onReachBottom(loadMore)
         </view>
       </view>
 
+      <view v-if="receiptUnavailable" class="receipt-state">
+        <text class="receipt-state-title">还没有回执</text>
+        <text class="receipt-state-copy">通知尚未发出，暂无回执。</text>
+        <view class="receipt-retry" @click="closeReceipts">
+          <text>返回通知详情</text>
+        </view>
+      </view>
+      <template v-else>
       <text v-if="receiptRevoked && !receiptError" class="receipt-revoked">
         已撤回 · 以下为撤回前数据
       </text>
@@ -1035,17 +1064,25 @@ onReachBottom(loadMore)
           <text>没有更多了</text>
         </view>
       </scroll-view>
+      </template>
     </view>
 
-    <!-- 分享卡片：使用微信原生转发，不把群转发计为已读或送达。 -->
+    <!-- 分享预览：跨小程序分享 BLOCKED，只展示卡片与阻塞说明。 -->
     <view v-if="shareVisible" class="share-mask" @click="closeShare">
       <view class="share-sheet" @click.stop>
         <view class="share-handle" />
         <text class="share-title">分享暂不可用</text>
         <view class="share-card">
+          <view class="share-cover">
+            <image v-if="shareCover" class="share-cover-image" :src="shareCover" mode="aspectFill" />
+            <view v-else class="share-cover-fallback">
+              <text>{{ categoryLabel(detail) }}</text>
+            </view>
+          </view>
           <text class="share-card-tag">{{ categoryLabel(detail) }} · {{ shareClasses }}</text>
           <text class="share-card-title">{{ detail?.title || "通知" }}</text>
           <text class="share-card-excerpt">{{ shareExcerpt }}</text>
+          <text class="share-card-time">{{ sharePublishedAt }}</text>
           <text class="share-card-foot">养成星球 · {{ detail?.need_confirm ? "需确认收到" : "无需确认" }}</text>
         </view>
         <text v-if="classNameList(detail).length > 1" class="share-multi">
@@ -2100,6 +2137,33 @@ onReachBottom(loadMore)
   box-shadow: $shadow-sm;
 }
 
+.share-cover {
+  height: 240rpx;
+  margin: -$component-card-padding -$component-card-padding $spacing-md;
+  border-radius: $component-card-radius $component-card-radius 0 0;
+  overflow: hidden;
+  background: $gradient-brand-soft;
+}
+
+.share-cover-image {
+  width: 100%;
+  height: 100%;
+}
+
+.share-cover-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+
+  text {
+    font-size: $typography-font-size-2xl;
+    font-weight: 700;
+    color: $color-brand-primary-dark;
+  }
+}
+
 .share-card-tag,
 .share-card-foot {
   display: block;
@@ -2123,6 +2187,14 @@ onReachBottom(loadMore)
   font-size: $typography-font-size-base;
   line-height: 1.7;
   color: $color-text-body;
+}
+
+.share-card-time {
+  display: block;
+  margin-top: $spacing-sm;
+  font-size: $typography-font-size-xs;
+  line-height: 1.5;
+  color: $color-text-hint;
 }
 
 .share-card-foot {

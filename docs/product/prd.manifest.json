@@ -1056,13 +1056,12 @@
         { "id": "read", "query": "id=202&tab=read", "kind": "v1" },
         { "id": "search-empty", "query": "id=202&q=zzz", "kind": "v1" },
         { "id": "remind-success", "query": "id=202&tab=unread&state=remind-success", "kind": "v1" },
-        { "id": "remind-duplicate", "query": "id=202&tab=unread&state=remind-duplicate", "kind": "v1" },
         { "id": "no-confirm", "query": "id=201", "kind": "v1" },
         { "id": "no-stats", "query": "id=204", "kind": "v1" },
         { "id": "error", "query": "state=error", "kind": "v1" }
       ],
       "stateStatus": "notes",
-      "params": ["id=202|201|204|205", "tab=unread|unconfirmed|confirmed|read", "q=<name>", "state=remind-success|remind-duplicate|error", "teacher_state"],
+      "params": ["id=202|201|204|205", "tab=unread|unconfirmed|confirmed|read", "q=<name>", "state=remind-success|error", "teacher_state"],
       "contract": { "files": ["backend/api/api-teacher/04-notices.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
       "notes": "G7：只提醒未读、24h 去重；待确认仅分享；不做失败/撤回/重发/删除/取消定时。"

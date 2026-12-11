@@ -93,10 +93,10 @@
   "overflowX": false,
   "scrollWidth": 390,
   "scrollHeight": 844,
-  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08b-notice-receipts/index.html?id=202&tab=unconfirmed&state=remind-success",
+  "url": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08b-notice-receipts/index.html?id=202&tab=unread&state=remind-success",
   "state": {
     "id": "remind-success",
-    "query": "id=202&tab=unconfirmed&state=remind-success",
+    "query": "id=202&tab=unread&state=remind-success",
     "kind": "v1"
   },
   "screenshot": "docs/product/evidence/teacher-08b-notice-receipts/remind-success.png",

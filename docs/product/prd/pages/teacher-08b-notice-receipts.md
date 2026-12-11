@@ -50,7 +50,7 @@
 | 名单 | 时间 | `11月18日 09:23` / `尚未打开` | `read_at` / `confirmed_at` | 已有 |
 | 动作 | 站内提醒 | `站内提醒未读` → `已提醒` | `POST /teacher/notices/:id/remind` | 已有；24h 去重 |
 | 动作 | 分享 | `分享到班级群` | 阻塞说明；无跨小程序链接能力 | BLOCKED |
-| 无回执 | 标题/说明 | `还没有回执` / `通知尚未发出，暂无回执` | 详情 `status` | 部分；仅草稿/定时 |
+| 无回执 | 标题/说明 | `还没有回执` / `通知尚未发出，暂无回执` | 详情 `status` | 已有；草稿/定时 |
 
 ## 5. 状态
 
@@ -62,7 +62,6 @@
 | 已读家长 | `?id=202&tab=read` | 21 行；`21 = 3 + 18` 说明 | `read.json` |
 | 搜索空 | `?id=202&q=zzz` | `没有找到匹配的家长` + 清除搜索 | `search-empty.json` |
 | 提醒成功 | `?id=202&tab=unread&state=remind-success` | 按钮「已提醒」+ `已提醒 7 位未读家长` | `remind-success.json` |
-| 提醒去重 | `?id=202&tab=unread&state=remind-duplicate` | `7 位未读家长已在24小时内收到提醒` | `remind-duplicate.json` |
 | 无需确认 | `?id=201` | 只有未读/已读；28 位未读；可提醒 | `no-confirm.json` |
 | 无回执（草稿/定时） | `?id=204` | `还没有回执` + 返回详情 | `no-stats.json` |
 | 错误 | `?state=error` | 错误块 + 重试 | `error.json` |
@@ -106,7 +105,7 @@
 - **已关闭（#317）**：站内提醒 — 路由已注册；只发未读，持久化 24h 去重，并发幂等。
 - **BLOCKED（#317 review）**：跨小程序分享 — 当前仅有家长端小程序码能力，没有 URL Link/Short Link；老师端原生分享只能留在老师端 AppID，不能伪造 `pages/notice/detail` 路由。待跨应用链接基础设施补齐后重新验收。
 - **已关闭（#317）**：分享入口的失败口径 — 不再返回家长端路由；点击后明确显示「跨小程序分享尚未接入，暂不能分享到家长端。」。
-- `[TBC]` **无回执状态**：草稿/定时/已撤回的 `read-status` 返回什么未定义；设计只覆盖草稿/定时，已撤回未覆盖。
+- **已关闭（#317 r3）**：无回执状态 — 草稿/定时深链不请求、不展示目标家长回执名单，统一显示「还没有回执」；已撤回仍展示撤回前数据。
 - **已关闭（W2-4）**：分页 — 回执 overlay 固定 `page_size=20`，滚动触底或「加载更多」翻页；切 tab 重置到第 1 页。
 - **已关闭（W2-2）**：已读 tab 语义 — 契约 `status=read` 包含已确认（`read` = `unconfirmed` + `confirmed`）。
 - **已关闭（W2-2）**：`total_count` — read-status 响应已提供 `total_count` 作为去重家长分母；`total` 为当前筛选行数。
@@ -132,13 +131,13 @@
 |---|---|---|---|
 | Q1 | 待确认 filter | 分页正确性 | **已关闭（W2-2 / W2-4）**：契约已支持 `status=unconfirmed` |
 | Q2 | 搜索参数 | 全量搜索 | **已关闭（#317）**：契约新增 `q` |
-| Q3 | 无回执状态 | 草稿/定时/已撤回 | 明确各状态返回与文案 |
+| Q3 | 无回执状态 | 草稿/定时/已撤回 | **已关闭（#317 r3）**：草稿/定时显示无回执态；已撤回保留撤回前数据 |
 | Q4 | 分页 | 28+ 家长 | **已关闭（W2-4）**：page_size=20 + 加载更多 |
 | Q5 | 已读 tab 语义 | 契约 filter | **已关闭（W2-2）**：`status=read` 含 confirmed |
 
 ## 11. 证据
 
-- DOM/状态：`docs/product/evidence/teacher-08b-notice-receipts/{unread,unconfirmed,confirmed,read,search-empty,remind-success,remind-duplicate,no-confirm,no-stats,error}.json`
+- DOM/状态：`docs/product/evidence/teacher-08b-notice-receipts/{unread,unconfirmed,confirmed,read,search-empty,remind-success,no-confirm,no-stats,error}.json`
 - 截图：同目录 `*.png`
 - 源码：`teacher/08b-notice-receipts/{app.js,index.html,notes.md}`、`_shared/notice-mock.js`、`_shared/teacher-demo-state.js`
 - 契约：`backend/api/api-teacher/04-notices.md`

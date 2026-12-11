@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { compileScript, parse } from "@vue/compiler-sfc"
@@ -209,6 +209,30 @@ test("08 工作台深链直接打开指定通知的未读回执", async (t) => {
   assert.equal(calls.receipts.at(-1).params.status, "unread")
 })
 
+for (const [label, status] of [["草稿", 0], ["定时", 1]]) {
+  test(`08b ${label}深链显示无回执态且不请求目标家长名单`, async (t) => {
+    const { api, calls, load } = await receiptHarness(t, {
+      fetchTeacherNotice: async () => ({ data: {
+        id: 204,
+        title: "下周食谱",
+        content: "正文",
+        status,
+        need_confirm: true,
+        class_names: ["小一班"],
+        read_stats: { read_count: 1, unread_count: 1, confirmed_count: 0, unconfirmed_count: 1, total_count: 2, read_rate: "50%" },
+        attachments: []
+      } })
+    })
+    load({ id: "204", tab: "unread" })
+    await flush()
+    await flush()
+
+    assert.equal(api.receiptVisible.value, true)
+    assert.equal(api.receiptUnavailable.value, true)
+    assert.equal(calls.receipts.length, 0, "草稿/定时不得把目标家长名单当回执展示")
+  })
+}
+
 test("08 概览使用服务端完整通知集，撤回通知不进入平均已读", async (t) => {
   const { api, load } = await receiptHarness(t, {
     fetchTeacherNotices: async () => ({ data: {
@@ -223,6 +247,52 @@ test("08 概览使用服务端完整通知集，撤回通知不进入平均已�
   assert.equal(api.overviewTotal.value, 6)
   assert.equal(api.overviewPublished.value, 3)
   assert.equal(api.avgReadRate.value, 56)
+})
+
+test("08 筛选加载失败后隐藏概览与筛选，不保留旧结果", async (t) => {
+  let requestCount = 0
+  const { api, load } = await receiptHarness(t, {
+    fetchTeacherNotices: async () => {
+      requestCount += 1
+      if (requestCount > 1) throw new Error("筛选失败")
+      return { data: {
+        list: [{ id: 202, status: 2, title: "旧结果" }],
+        total: 1,
+        stats: { total_count: 6, published_count: 3, avg_read_rate: "56%" }
+      } }
+    }
+  })
+  load()
+  await flush()
+  assert.equal(api.showListOverview.value, true)
+  assert.equal(api.showListFilters.value, true)
+
+  api.changeStatus("2")
+  await flush()
+  await flush()
+
+  assert.equal(api.loadError.value, "筛选失败")
+  assert.equal(api.notices.value.length, 0)
+  assert.equal(api.showListOverview.value, false)
+  assert.equal(api.showListFilters.value, false)
+})
+
+test("08 筛选空态列表头显示当前条数与完整总数", async (t) => {
+  const { api, load } = await receiptHarness(t, {
+    fetchTeacherNotices: async (params) => ({ data: {
+      list: params.category === "homework" ? [] : [{ id: 202, status: 2, title: "秋季运动会通知" }],
+      total: params.category === "homework" ? 0 : 1,
+      stats: { total_count: 6, published_count: 3, avg_read_rate: "56%" }
+    } })
+  })
+  load()
+  await flush()
+
+  api.changeCategory("homework")
+  await flush()
+  await flush()
+
+  assert.equal(api.listCountText.value, "0 条 / 共 6 条")
 })
 
 test("08a 详情按契约展示作者昵称与头像", async (t) => {
@@ -245,6 +315,37 @@ test("08a 详情按契约展示作者昵称与头像", async (t) => {
 
   assert.equal(api.detailCreatorName.value, "王老师")
   assert.equal(api.detailCreatorAvatar.value, "https://example.com/avatar.png")
+})
+
+test("08a 分享阻塞预览补齐封面与发布时间", async (t) => {
+  const { api, load } = await receiptHarness(t, {
+    fetchTeacherNotice: async () => ({ data: {
+      id: 202,
+      title: "秋季运动会通知",
+      content: "正文",
+      status: 2,
+      need_confirm: true,
+      class_names: ["小一班"],
+      published_at: "2026-11-18T09:00:00",
+      read_stats: { read_count: 1, unread_count: 1, confirmed_count: 0, unconfirmed_count: 1, total_count: 2, read_rate: "50%" },
+      attachments: [{
+        id: 1,
+        file_url: "https://example.com/notice-cover.jpg",
+        file_type: "image",
+        file_name: "运动会流程.jpg"
+      }]
+    } })
+  })
+  load()
+  await flush()
+  await api.openDetail({ id: 202 })
+  api.openShare()
+
+  assert.equal(api.shareCover.value, "https://example.com/notice-cover.jpg")
+  assert.equal(api.sharePublishedAt.value, "11月18日 09:00 发布")
+  const source = readFileSync(join(ROOT, "src/pages/notice/index.vue"), "utf8")
+  assert.match(source, /class="share-cover"/)
+  assert.match(source, /\{\{ sharePublishedAt \}\}/)
 })
 
 test("08b 搜索把 q 发给服务端，搜索空态可清除并恢复", async (t) => {
@@ -453,6 +554,70 @@ test("A 页面不出现内部提案口径，也不调用通知删除/撤回", ()
   assert.match(indexSource, /@click="remindUnread"/)
   assert.doesNotMatch(indexSource, /open-type="share"/)
   assert.match(indexSource, /@click="openShare"/)
+})
+
+function evidenceRefs(source) {
+  const refs = []
+  for (const match of source.matchAll(/docs\/product\/evidence\/[^`\s]+/g)) {
+    const ref = match[0].replace(/[.,;：）)]$/, "")
+    const braced = ref.match(/^(.*)\{([^}]+)\}(.*)$/)
+    if (!braced) {
+      refs.push(ref)
+      continue
+    }
+    for (const name of braced[2].split(",")) refs.push(`${braced[1]}${name}${braced[3]}`)
+  }
+  return refs
+}
+
+function testCaseSection(source, id) {
+  const start = source.indexOf(`| ${id} |`)
+  assert.notEqual(start, -1, `missing ${id}`)
+  const next = source.indexOf("\n| TC-", start + 1)
+  return source.slice(start, next === -1 ? undefined : next)
+}
+
+test("老师测试用例的未读通知口径与 API/PRD 一致", () => {
+  const source = readFileSync(join(ROOT, "../docs/tests/TEACHER_TEST_CASES.md"), "utf8")
+  assert.doesNotMatch(source, /need_confirm 通知数/)
+
+  const home = testCaseSection(source, "TC-TCH-HOME-001")
+  assert.match(home, /unread_notices[\s\S]*目标班[\s\S]*已发布[\s\S]*至少有一位目标家长未读/)
+
+  const needConfirm = testCaseSection(source, "TC-TCH-NOTI-009")
+  assert.match(needConfirm, /need_confirm=true 不代表一定计入[\s\S]*已发布[\s\S]*目标班[\s\S]*至少有一位目标家长未读/)
+
+  const noConfirm = testCaseSection(source, "TC-TCH-NOTI-010")
+  assert.match(noConfirm, /need_confirm=false 不排除计入[\s\S]*已发布[\s\S]*目标班[\s\S]*至少有一位目标家长未读/)
+  assert.doesNotMatch(noConfirm, /首页待办未读通知统计不包含此通知/)
+})
+
+test("08a/08b 证据清单只引用真实文件且分享保持 BLOCKED", () => {
+  const repoRoot = join(ROOT, "..")
+  const share = JSON.parse(readFileSync(join(repoRoot, "docs/product/evidence/teacher-08a-notice-detail/share.json"), "utf8"))
+  const shareText = JSON.stringify(share)
+  assert.doesNotMatch(shareText, /分享到群最快|保存海报|已生成分享卡片/)
+  assert.equal(share.buttons.some((button) => button.text === "分享到群" || button.text === "保存海报"), false)
+  assert.match(share.bodyText, /跨小程序分享尚未接入，暂不能分享到家长端。/)
+
+  const remindSuccess = JSON.parse(readFileSync(join(repoRoot, "docs/product/evidence/teacher-08b-notice-receipts/remind-success.json"), "utf8"))
+  assert.match(remindSuccess.url, /tab=unread&state=remind-success/)
+  assert.doesNotMatch(remindSuccess.url, /tab=unconfirmed/)
+
+  for (const file of [
+    "docs/product/prd/pages/teacher-08a-notice-detail.md",
+    "docs/product/prd/pages/teacher-08b-notice-receipts.md"
+  ]) {
+    const source = readFileSync(join(repoRoot, file), "utf8")
+    assert.doesNotMatch(source, /remind-duplicate\.json/)
+    for (const ref of evidenceRefs(source)) {
+      assert.ok(existsSync(join(repoRoot, ref)), `${file} 引用了不存在的证据：${ref}`)
+    }
+  }
+
+  const manifest = JSON.parse(readFileSync(join(repoRoot, "docs/product/prd.manifest.json"), "utf8"))
+  const receiptsPage = manifest.pages.find((page) => page.id === "teacher/08b-notice-receipts")
+  assert.equal(receiptsPage.states.some((state) => state.id === "remind-duplicate"), false)
 })
 
 async function homeHarness(t, overrides = {}) {

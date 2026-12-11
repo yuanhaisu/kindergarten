@@ -195,7 +195,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08b-notice-receipts.md",
-        "hash": "32eaad56a202e6527366ffcbb2f48b05908f3b70ee781d341a567975a6f90443"
+        "hash": "a5e0398c31a8d665f117f17b3ad95e1249cb19ec0322788853aac9fa49641ef7"
       },
       "contracts": {
         "backend/api/api-teacher/04-notices.md": "49fbf9a4776875ef0641345691b9af51a4d9d070b2bd20c2385b8b880a208cd8"
@@ -207,13 +207,12 @@
         "read",
         "search-empty",
         "remind-success",
-        "remind-duplicate",
         "no-confirm",
         "no-stats",
         "error"
       ],
       "reviewedAt": "2026-12-11",
-      "reason": "317 r2: notice read/confirm linearization, home navigation, preview validation, creator and full-set overview"
+      "reason": "317 r3: no-receipt deep-link state and evidence cleanup"
     },
     "teacher/09-tasks-index": {
       "scope": "v1",
