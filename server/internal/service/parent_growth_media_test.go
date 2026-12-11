@@ -73,6 +73,7 @@ func cleanAlbumFixture(db *gorm.DB) {
 
 type staticParentModuleAuthorizer struct {
 	allowed bool
+	reason  string
 	calls   int
 	module  string
 }
@@ -80,7 +81,11 @@ type staticParentModuleAuthorizer struct {
 func (a *staticParentModuleAuthorizer) Decide(_ context.Context, _ uint64, module string, _ bool) (ModuleDecision, error) {
 	a.calls += 1
 	a.module = module
-	return ModuleDecision{Allowed: a.allowed, Reason: "test"}, nil
+	reason := a.reason
+	if reason == "" {
+		reason = "test"
+	}
+	return ModuleDecision{Allowed: a.allowed, Reason: reason}, nil
 }
 
 func setupAlbumFixture(t *testing.T) (*gorm.DB, *ParentPortalService) {
@@ -343,6 +348,9 @@ func TestParentGrowthAlbum_TransferKeepsIndividualHistory(t *testing.T) {
 func TestParentGrowthAlbum_LegacyMonthOutsideCurrentSemesterStillWorks(t *testing.T) {
 	db, svc := setupAlbumFixture(t)
 	ctx := context.Background()
+	svc.mediaClock = func() time.Time {
+		return time.Date(2026, 12, 11, 12, 0, 0, 0, time.Local)
+	}
 	require.NoError(t, db.Create(&domain.AcademicYear{
 		BaseModel: domain.BaseModel{ID: testAlbumYear}, KindergartenID: testAlbumKG, Year: "2026-2027",
 		SemesterSpringStart: "2027-03-01", SemesterSpringEnd: "2027-06-30",
@@ -373,10 +381,83 @@ func TestParentGrowthAlbum_LegacyMonthOutsideCurrentSemesterStillWorks(t *testin
 	assert.Equal(t, map[string]any{"photos": 0, "videos": 0}, current["album_summary"])
 }
 
+// 上一学年即使仍标记 is_current，也不能在 2026-12-11 被当成当前学期。
+func TestParentGrowthAlbum_PreviousAcademicYearMarkedCurrentIsNotCurrentSemester(t *testing.T) {
+	db, svc := setupAlbumFixture(t)
+	ctx := context.Background()
+	svc.mediaClock = func() time.Time {
+		return time.Date(2026, 12, 11, 12, 0, 0, 0, time.Local)
+	}
+	require.NoError(t, db.Model(&domain.GrowthDailyLog{}).
+		Where("id IN ?", []uint64{testAlbumLogA, testAlbumLogAInd}).
+		Update("date", time.Date(2026, 11, 18, 0, 0, 0, 0, time.Local)).Error)
+	require.NoError(t, db.Create(&domain.AcademicYear{
+		BaseModel: domain.BaseModel{ID: testAlbumYear}, KindergartenID: testAlbumKG, Year: "2025-2026",
+		SemesterSpringStart: "2026-03-01", SemesterSpringEnd: "2026-06-30",
+		SemesterFallStart: "2025-09-01", SemesterFallEnd: "2026-01-31", IsCurrent: true,
+	}).Error)
+	require.NoError(t, db.Create(&domain.KindergartenAppSetting{
+		BaseModel: domain.BaseModel{ID: testAlbumSetting}, KindergartenID: testAlbumKG, CurrentSemester: "fall",
+		ExtraConfig: defaultExtraConfigJSON(),
+	}).Error)
+	confirmed := domain.MediaStudentStatusConfirmed
+	for _, mediaID := range []uint64{testAlbumMediaA1, testAlbumMediaA2} {
+		require.NoError(t, db.Create(&domain.GrowthMediaStudent{
+			MediaID: mediaID, StudentID: testAlbumStudentA, Status: &confirmed,
+		}).Error)
+	}
+
+	pc, err := svc.ResolveContext(ctx, testAlbumParent, testAlbumKG, ptrU64(testAlbumStudentA))
+	require.NoError(t, err)
+	data, err := svc.ListGrowthMedia(ctx, pc, 0, 0)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []uint64{testAlbumMediaA1, testAlbumMediaA2, testAlbumMediaAInd},
+		albumMediaIDs(t, albumGroups(t, data)),
+		"上一学年不覆盖当前日期时应回退全量可读，不能按 2025 秋季过滤 2026-11 媒体")
+}
+
+// 学期结束日按整天包含；不能用午夜时刻把结束日中午的媒体排除。
+func TestParentGrowthAlbum_SemesterEndDateIncludesWholeDay(t *testing.T) {
+	db, svc := setupAlbumFixture(t)
+	ctx := context.Background()
+	svc.mediaClock = func() time.Time {
+		return time.Date(2026, 12, 11, 12, 0, 0, 0, time.Local)
+	}
+	require.NoError(t, db.Model(&domain.GrowthDailyLog{}).
+		Where("id = ?", testAlbumLogA).
+		Update("date", time.Date(2026, 12, 11, 0, 0, 0, 0, time.Local)).Error)
+	require.NoError(t, db.Create(&domain.AcademicYear{
+		BaseModel: domain.BaseModel{ID: testAlbumYear}, KindergartenID: testAlbumKG, Year: "2026-2027",
+		SemesterSpringStart: "2027-03-01", SemesterSpringEnd: "2027-06-30",
+		SemesterFallStart: "2026-09-01", SemesterFallEnd: "2026-12-11", IsCurrent: true,
+	}).Error)
+	require.NoError(t, db.Create(&domain.KindergartenAppSetting{
+		BaseModel: domain.BaseModel{ID: testAlbumSetting}, KindergartenID: testAlbumKG, CurrentSemester: "fall",
+		ExtraConfig: defaultExtraConfigJSON(),
+	}).Error)
+	confirmed := domain.MediaStudentStatusConfirmed
+	for _, mediaID := range []uint64{testAlbumMediaA1, testAlbumMediaA2} {
+		require.NoError(t, db.Create(&domain.GrowthMediaStudent{
+			MediaID: mediaID, StudentID: testAlbumStudentA, Status: &confirmed,
+		}).Error)
+	}
+
+	pc, err := svc.ResolveContext(ctx, testAlbumParent, testAlbumKG, ptrU64(testAlbumStudentA))
+	require.NoError(t, err)
+	data, err := svc.ListGrowthMedia(ctx, pc, 0, 0)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []uint64{testAlbumMediaA1, testAlbumMediaA2},
+		albumMediaIDs(t, albumGroups(t, data)),
+		"结束日中午仍属于本学期；学期外的三月个体媒体不得被带回")
+}
+
 // 过期学年配置不是“当前学期”；未明确配置当前学期时保留全量可读，避免把媒体全部隐藏。
 func TestParentGrowthAlbum_StaleAcademicYearDoesNotHideAllMedia(t *testing.T) {
 	db, svc := setupAlbumFixture(t)
 	ctx := context.Background()
+	svc.mediaClock = func() time.Time {
+		return time.Date(2026, 12, 11, 12, 0, 0, 0, time.Local)
+	}
 	require.NoError(t, db.Create(&domain.AcademicYear{
 		BaseModel: domain.BaseModel{ID: testAlbumYear}, KindergartenID: testAlbumKG, Year: "2020-2021",
 		SemesterSpringStart: "2021-03-01", SemesterSpringEnd: "2021-06-30",
@@ -401,6 +482,9 @@ func TestParentGrowthAlbum_StaleAcademicYearDoesNotHideAllMedia(t *testing.T) {
 func TestParentGrowthAlbum_MonthQueryKeepsSemesterSummary(t *testing.T) {
 	db, svc := setupAlbumFixture(t)
 	ctx := context.Background()
+	svc.mediaClock = func() time.Time {
+		return time.Date(2026, 4, 18, 12, 0, 0, 0, time.Local)
+	}
 	require.NoError(t, db.Create(&domain.AcademicYear{
 		BaseModel: domain.BaseModel{ID: testAlbumYear}, KindergartenID: testAlbumKG, Year: "2025-2026",
 		SemesterSpringStart: "2026-03-01", SemesterSpringEnd: "2026-06-30",

@@ -76,6 +76,8 @@ type ParentPortalService struct {
 	taskClock func() time.Time
 	// pickupClock 用于接送业务日与锁内时间重验，便于确定性覆盖跨午夜。
 	pickupClock func() time.Time
+	// mediaClock 用于成长相册的学期边界，避免测试依赖真实日期。
+	mediaClock func() time.Time
 	// entitlements 用于成长相册聚合班级相册前的逐模块读授权；未注入时班级相册部分失败关闭。
 	entitlements ModuleAuthorizer
 }
@@ -90,7 +92,7 @@ func NewParentPortalService(
 	calendar *repository.CalendarRepo,
 	notice *repository.NoticeRepo,
 ) *ParentPortalService {
-	return &ParentPortalService{db: db, parents: parents, roles: roles, students: students, classes: classes, pickup: pickup, calendar: calendar, notice: notice, leave: repository.NewLeaveRepo(db), points: repository.NewPointRepo(db), taskClock: time.Now, pickupClock: time.Now}
+	return &ParentPortalService{db: db, parents: parents, roles: roles, students: students, classes: classes, pickup: pickup, calendar: calendar, notice: notice, leave: repository.NewLeaveRepo(db), points: repository.NewPointRepo(db), taskClock: time.Now, pickupClock: time.Now, mediaClock: time.Now}
 }
 
 // SetModuleAuthorizer 在 HTTP 装配层注入与 ModuleGate 相同的授权判定器。
@@ -2652,7 +2654,11 @@ func (s *ParentPortalService) ListGrowthMedia(ctx context.Context, pc *ParentPor
 		return nil, ErrParentInvalidParams
 	}
 
-	semesterStart, semesterEnd, hasSemester, err := s.mediaSemesterRange(ctx, pc.KindergartenID, time.Now())
+	now := time.Now()
+	if s.mediaClock != nil {
+		now = s.mediaClock()
+	}
+	semesterStart, semesterEnd, hasSemester, err := s.mediaSemesterRange(ctx, pc.KindergartenID, now)
 	if err != nil {
 		return nil, err
 	}
@@ -2826,32 +2832,19 @@ func dedupeAlbumMediaRows(rows []albumMediaRow) []albumMediaRow {
 	return out
 }
 
-// mediaSemesterRange 返回当前学年配置的当前学期半开区间。未配置学年或日期不完整时
-// 返回 hasSemester=false，保留旧客户端的全量可读行为；生产配置齐全后自然收窄到本学期。
+// mediaSemesterRange 返回覆盖当前日期的学期半开区间。学年是否 is_current 只是排序 hint，
+// 不能覆盖日期事实：上一学年忘记取消标记时，仍须回退全量可读，避免把当前媒体裁成空。
+// 未配置学年或没有任何学期覆盖当前日期时返回 hasSemester=false。
 func (s *ParentPortalService) mediaSemesterRange(
 	ctx context.Context,
 	kindergartenID uint64,
 	now time.Time,
 ) (time.Time, time.Time, bool, error) {
-	years := repository.NewAcademicYearRepo(s.db)
-	year, err := years.FindCurrent(ctx, kindergartenID)
+	years, err := repository.NewAcademicYearRepo(s.db).ListByKindergarten(ctx, kindergartenID)
 	if err != nil {
 		return time.Time{}, time.Time{}, false, err
 	}
-	if year == nil {
-		year, err = years.FindLatest(ctx, kindergartenID)
-		if err != nil {
-			return time.Time{}, time.Time{}, false, err
-		}
-	}
-	if year == nil {
-		return time.Time{}, time.Time{}, false, nil
-	}
-	// 遗忘更新 IsCurrent 的旧学年不能把当前相册裁成空。允许最近一个学年作为配置
-	// 兜底；再早的学年视为过期配置，回退全量可读，避免按错误学期隐藏全部媒体。
-	var startYear, endYear int
-	if _, scanErr := fmt.Sscanf(strings.TrimSpace(year.Year), "%d-%d", &startYear, &endYear); scanErr == nil &&
-		startYear < now.Year()-1 {
+	if len(years) == 0 {
 		return time.Time{}, time.Time{}, false, nil
 	}
 
@@ -2861,40 +2854,40 @@ func (s *ParentPortalService) mediaSemesterRange(
 	} else if setting != nil {
 		semester = strings.TrimSpace(setting.CurrentSemester)
 	}
-	startRaw, endRaw := year.SemesterSpringStart, year.SemesterSpringEnd
-	if semester == "fall" {
-		startRaw, endRaw = year.SemesterFallStart, year.SemesterFallEnd
-	} else if semester != "spring" {
+
+	for i := range years {
+		year := &years[i]
+		fallStart, fallEnd, fallOK := parseMediaSemesterRange(year.SemesterFallStart, year.SemesterFallEnd)
+		springStart, springEnd, springOK := parseMediaSemesterRange(year.SemesterSpringStart, year.SemesterSpringEnd)
+		fallContainsNow := fallOK && !now.Before(fallStart) && now.Before(fallEnd.AddDate(0, 0, 1))
+		springContainsNow := springOK && !now.Before(springStart) && now.Before(springEnd.AddDate(0, 0, 1))
+		if !fallContainsNow && !springContainsNow {
+			continue
+		}
 		switch {
-		case dateInRange(now, year.SemesterFallStart, year.SemesterFallEnd):
-			startRaw, endRaw = year.SemesterFallStart, year.SemesterFallEnd
-		case dateInRange(now, year.SemesterSpringStart, year.SemesterSpringEnd):
-			startRaw, endRaw = year.SemesterSpringStart, year.SemesterSpringEnd
-		case now.Month() >= 8:
-			startRaw, endRaw = year.SemesterFallStart, year.SemesterFallEnd
+		case semester == "fall" && fallContainsNow:
+			return fallStart, fallEnd.AddDate(0, 0, 1), true, nil
+		case semester == "spring" && springContainsNow:
+			return springStart, springEnd.AddDate(0, 0, 1), true, nil
+		case fallContainsNow:
+			return fallStart, fallEnd.AddDate(0, 0, 1), true, nil
+		case springContainsNow:
+			return springStart, springEnd.AddDate(0, 0, 1), true, nil
 		}
 	}
+	return time.Time{}, time.Time{}, false, nil
+}
+
+func parseMediaSemesterRange(startRaw, endRaw string) (time.Time, time.Time, bool) {
 	start, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(startRaw), time.Local)
 	if err != nil {
-		return time.Time{}, time.Time{}, false, nil
+		return time.Time{}, time.Time{}, false
 	}
 	end, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(endRaw), time.Local)
 	if err != nil || !end.After(start) {
-		return time.Time{}, time.Time{}, false, nil
+		return time.Time{}, time.Time{}, false
 	}
-	return start, end.AddDate(0, 0, 1), true, nil
-}
-
-func dateInRange(day time.Time, startRaw, endRaw string) bool {
-	start, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(startRaw), time.Local)
-	if err != nil {
-		return false
-	}
-	end, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(endRaw), time.Local)
-	if err != nil {
-		return false
-	}
-	return !day.Before(start) && !day.After(end)
+	return start, end, true
 }
 
 // reportPeriod 是报告统计周期的半开区间 [Start, EndExcl)，按 time.Local 计算。

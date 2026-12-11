@@ -110,6 +110,9 @@ func (s *ParentPortalService) ListClassAlbums(
 	if err != nil {
 		return nil, err
 	}
+	if err := s.requireAlbumReadAccess(ctx, pc.KindergartenID); err != nil {
+		return nil, err
+	}
 	q := parseTeacherPortalPage(page, pageSize)
 	if q.PageSize > teacherAlbumPageSizeMax {
 		q.PageSize = teacherAlbumPageSizeMax
@@ -174,6 +177,9 @@ func (s *ParentPortalService) GetClassAlbum(
 	if err != nil {
 		return nil, err
 	}
+	if err := s.requireAlbumReadAccess(ctx, pc.KindergartenID); err != nil {
+		return nil, err
+	}
 	if pc.CurrentStudent.ClassID == 0 || !parentAlbumAccessAllowed(pc.CurrentStudent, time.Now()) {
 		return nil, ErrParentNotFound
 	}
@@ -225,6 +231,22 @@ func (s *ParentPortalService) GetClassAlbum(
 		VisiblePhotoCount: len(visible),
 	})
 	return out, nil
+}
+
+// requireAlbumReadAccess 是直接班级相册接口的防御纵深：即使绕过路由门禁，
+// 服务层仍按 album 读授权失败关闭；到期只读决策由 ModuleAuthorizer 放行。
+func (s *ParentPortalService) requireAlbumReadAccess(ctx context.Context, kindergartenID uint64) error {
+	if s.entitlements == nil {
+		return ErrParentForbidden
+	}
+	decision, err := s.entitlements.Decide(ctx, kindergartenID, "album", false)
+	if err != nil {
+		return err
+	}
+	if !decision.Allowed {
+		return ErrParentForbidden
+	}
+	return nil
 }
 
 // parentAlbumPhotoSources 一次取齐整页相册的可见性判断输入（3 条批量查询）。

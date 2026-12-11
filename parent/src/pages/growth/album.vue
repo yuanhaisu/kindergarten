@@ -407,6 +407,9 @@ onPullDownRefresh(() => loadData())
 </template>
 
 <style scoped lang="scss">
+// 成长相册页发丝线是局部视觉常量，未达到跨页 token 粒度。
+$growth-album-hairline: 1rpx;
+
 .page-skeleton {
   padding-top: $spacing-md;
 }
@@ -419,24 +422,28 @@ onPullDownRefresh(() => loadData())
 
 .sk-title {
   width: 62%;
+  // 成长相册骨架标题高度由该页文字行高固定。
   height: 72rpx;
 }
 
 .sk-meta {
   width: 72%;
+  // 成长相册骨架元信息高度由该页辅助文字行高固定。
   height: 28rpx;
   margin-top: $spacing-md;
 }
 
 .sk-filters {
+  // 骨架筛选条是单页特殊比例，不对应通用间距 token。
   width: 320rpx;
-  height: 88rpx;
+  height: $component-input-height;
   margin-top: $spacing-2xl;
 }
 
 .sk-month {
+  // 骨架月份标题宽度由该页标题长度固定。
   width: 180rpx;
-  height: 32rpx;
+  height: $spacing-xl;
   margin: $spacing-3xl 0 $spacing-lg;
 }
 
@@ -496,10 +503,11 @@ onPullDownRefresh(() => loadData())
   display: flex;
   align-items: center;
   justify-content: center;
+  // 单页筛选 chip 的最窄宽度由 390px 设计稿固定。
   min-width: 124rpx;
-  height: 88rpx;
+  height: $component-input-height;
   padding: 0 $spacing-xl;
-  border: 1rpx solid $color-identity-dna-hair-strong;
+  border: $growth-album-hairline solid $color-identity-dna-hair-strong;
   border-radius: $border-radius-full;
   background: $color-identity-dna-card;
   color: $color-identity-dna-pine;
@@ -631,6 +639,7 @@ onPullDownRefresh(() => loadData())
   position: relative;
   z-index: 1;
   width: 100%;
+  // 750rpx 是设计稿的满屏 sheet 上限，属于局部布局常量。
   max-width: 750rpx;
   padding: $spacing-xl;
   border-radius: $border-radius-dna-lg $border-radius-dna-lg 0 0;
@@ -638,8 +647,9 @@ onPullDownRefresh(() => loadData())
 }
 
 .preview-grab {
+  // 抓手宽度是 sheet 的局部视觉常量，高度走间距 token。
   width: 72rpx;
-  height: 8rpx;
+  height: $spacing-xs;
   margin: 0 auto $spacing-lg;
   border-radius: $border-radius-full;
   background: $color-identity-dna-hair-strong;
@@ -655,7 +665,7 @@ onPullDownRefresh(() => loadData())
 
 .preview-stage {
   display: grid;
-  grid-template-columns: 88rpx minmax(0, 1fr) 88rpx;
+  grid-template-columns: $component-input-height minmax(0, 1fr) $component-input-height;
   align-items: center;
   gap: $spacing-md;
   margin-top: $spacing-xl;
@@ -665,8 +675,8 @@ onPullDownRefresh(() => loadData())
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 88rpx;
-  height: 88rpx;
+  width: $component-input-height;
+  height: $component-input-height;
   border-radius: $border-radius-full;
   background: $color-identity-dna-bone-cool;
   color: $color-identity-dna-pine;

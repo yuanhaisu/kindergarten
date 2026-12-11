@@ -40,7 +40,7 @@
 
 ## GET `/parent/class-albums`
 
-> 当前孩子所在班级的已发布相册，按 `album_date DESC, id DESC` 排序。
+> 当前孩子所在班级的已发布相册，加上同园内通过相册级或照片级参与关联明确包含当前孩子的历史班级相册，按 `album_date DESC, id DESC` 排序。
 > 只返回相册元信息与可见张数，**不返回全量照片**。
 
 ```json
@@ -81,7 +81,7 @@
 | `album_date` | string | 相册日期 `YYYY-MM-DD`（上海时区） |
 | `photo_count` | int | 相册总照片数（老师端写入时的冗余值） |
 | `visible_photo_count` | int | 当前 `scope` 下可见的照片数（由详情同一套过滤聚合） |
-| `cover_urls` | string[] | 封面 URL，最多 3 个，**只取当前 `scope` 可见照片的前 3 张**；无可见照片时为 `[]` |
+| `cover_urls` | string[] | 封面短期签名绝对 URL，最多 3 个，**只取当前 `scope` 可见照片的前 3 张**；无可见照片时为 `[]` |
 | `total` | int64 | 符合条件的相册总数 |
 | `page` / `page_size` | int | 分页回显；`page_size` 上限 50 |
 | `classwide_enabled` | bool | 兼容字段，G1 起恒为 `true`；旧园所 `false` 视为开启 |

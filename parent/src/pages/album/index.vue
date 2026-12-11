@@ -312,6 +312,9 @@ boundaryWatch = watchModuleBoundary("album", () => {
 </template>
 
 <style scoped lang="scss">
+// 相册页发丝线是局部视觉常量，未达到跨页 token 粒度。
+$album-hairline: 1rpx;
+
 .page-skeleton {
   padding-top: $spacing-md;
 }
@@ -324,25 +327,29 @@ boundaryWatch = watchModuleBoundary("album", () => {
 
 .sk-title {
   width: 56%;
+  // 列表页骨架标题高度由该页文字行高固定。
   height: 72rpx;
 }
 
 .sk-meta {
   width: 64%;
+  // 列表页骨架元信息高度由该页辅助文字行高固定。
   height: 28rpx;
   margin-top: $spacing-md;
 }
 
 .sk-feature {
   width: 100%;
+  // 精选相册骨架高度由该页 2:1 卡片比例固定。
   height: 400rpx;
   margin-top: $spacing-xl;
   border-radius: $border-radius-dna-lg;
 }
 
 .sk-section {
+  // 骨架分区标题宽度由该页标题长度固定。
   width: 180rpx;
-  height: 32rpx;
+  height: $spacing-xl;
   margin: $spacing-3xl 0 $spacing-lg;
 }
 
@@ -354,6 +361,7 @@ boundaryWatch = watchModuleBoundary("album", () => {
 
 .sk-card {
   width: 100%;
+  // 普通相册骨架高度由该页双列卡片比例固定。
   height: 360rpx;
   border-radius: $border-radius-dna-lg;
 }
@@ -394,7 +402,7 @@ boundaryWatch = watchModuleBoundary("album", () => {
   gap: $spacing-xs;
   margin-top: $spacing-xl;
   padding: $spacing-lg $spacing-xl;
-  border: 1rpx solid $color-identity-dna-hair;
+  border: $album-hairline solid $color-identity-dna-hair;
   border-radius: $border-radius-xl;
   background: $color-identity-dna-card-soft;
 }
@@ -415,11 +423,12 @@ boundaryWatch = watchModuleBoundary("album", () => {
   position: relative;
   display: block;
   width: 100%;
+  // 精选相册高度由该页 2:1 卡片比例固定。
   height: 400rpx;
   margin-top: $spacing-xl;
   padding: 0;
   overflow: hidden;
-  border: 1rpx solid $color-identity-dna-hair;
+  border: $album-hairline solid $color-identity-dna-hair;
   border-radius: $border-radius-dna-lg;
   background: $color-identity-dna-marigold;
   text-align: left;
@@ -496,7 +505,7 @@ boundaryWatch = watchModuleBoundary("album", () => {
   display: block;
   width: 100%;
   padding: $spacing-md $spacing-md $spacing-lg;
-  border: 1rpx solid $color-identity-dna-hair;
+  border: $album-hairline solid $color-identity-dna-hair;
   border-radius: $border-radius-dna-lg;
   background: $color-identity-dna-bone-cool;
   text-align: left;

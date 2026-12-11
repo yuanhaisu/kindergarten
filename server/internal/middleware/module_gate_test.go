@@ -22,6 +22,15 @@ func TestModuleForRouteTeacherAchievementsUseGrowth(t *testing.T) {
 	}
 }
 
+func TestModuleForRouteParentClassAlbumsUseAlbum(t *testing.T) {
+	for _, path := range []string{
+		"/api/v1/parent/class-albums",
+		"/api/v1/parent/class-albums/25",
+	} {
+		assert.Equal(t, "album", ModuleForRoute("GET", path), path)
+	}
+}
+
 func TestModuleForRouteAdminAchievementsStayBase(t *testing.T) {
 	for _, path := range []string{
 		"/api/v1/admin/achievements",
@@ -43,6 +52,46 @@ func (a *recordingModuleAuthorizer) Decide(_ context.Context, _ uint64, module s
 	a.module = module
 	a.isWrite = isWrite
 	return a.decision, nil
+}
+
+func TestModuleGateParentClassAlbumListUsesAlbum(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	authz := &recordingModuleAuthorizer{decision: service.ModuleDecision{Allowed: false, Reason: "not_purchased"}}
+	engine := gin.New()
+	group := engine.Group("/api/v1")
+	group.Use(func(c *gin.Context) {
+		c.Set(CtxClaimsKey, &auth.AccessClaims{UserID: "1", KindergartenID: 7})
+		c.Next()
+	})
+	group.Use(ModuleGate(authz))
+	group.GET("/parent/class-albums", func(c *gin.Context) { c.Status(http.StatusNoContent) })
+
+	w := httptest.NewRecorder()
+	engine.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/parent/class-albums", nil))
+	assert.Equal(t, http.StatusForbidden, w.Code)
+	assert.Equal(t, 1, authz.calls)
+	assert.Equal(t, "album", authz.module)
+	assert.False(t, authz.isWrite)
+}
+
+func TestModuleGateParentClassAlbumExpiredReadOnlyAllowed(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	authz := &recordingModuleAuthorizer{decision: service.ModuleDecision{Allowed: true, Reason: "read_only"}}
+	engine := gin.New()
+	group := engine.Group("/api/v1")
+	group.Use(func(c *gin.Context) {
+		c.Set(CtxClaimsKey, &auth.AccessClaims{UserID: "1", KindergartenID: 7})
+		c.Next()
+	})
+	group.Use(ModuleGate(authz))
+	group.GET("/parent/class-albums", func(c *gin.Context) { c.Status(http.StatusNoContent) })
+
+	w := httptest.NewRecorder()
+	engine.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/parent/class-albums", nil))
+	assert.Equal(t, http.StatusNoContent, w.Code)
+	assert.Equal(t, 1, authz.calls)
+	assert.Equal(t, "album", authz.module)
+	assert.False(t, authz.isWrite)
 }
 
 func TestModuleGateTeacherAchievementGrantUsesGrowth(t *testing.T) {

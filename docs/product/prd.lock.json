@@ -554,14 +554,14 @@
         "hash": "39b1d5c6656fb4ded475827b20dccc817d9926b60d7624e8c4077654647a99ae"
       },
       "contracts": {
-        "backend/api/api-parent/13-class-albums.md": "c655ffcf9b6b67f42a57d75a01436a54381ef24da129f5e9d50d8b3b68f0222f"
+        "backend/api/api-parent/13-class-albums.md": "81e04e48744783dbcf251f66875b5a52d6c9f098b9599804454138d5113247b6"
       },
       "states": [
         "default",
         "empty"
       ],
       "reviewedAt": "2026-12-10",
-      "reason": "A03/#305 review fix: expired-readonly contact CTA; runtime evidence pending"
+      "reason": "A03/#305 final review: class-album contract summary and signed cover_urls; DNA evidence remains pending"
     },
     "parent/16-album-detail": {
       "scope": "v1",
@@ -580,13 +580,13 @@
         "hash": "fbd7c4aa4c66c15990540461ac7d93b76e236d3da183ae76abdb8e2fa96a97c4"
       },
       "contracts": {
-        "backend/api/api-parent/13-class-albums.md": "c655ffcf9b6b67f42a57d75a01436a54381ef24da129f5e9d50d8b3b68f0222f"
+        "backend/api/api-parent/13-class-albums.md": "81e04e48744783dbcf251f66875b5a52d6c9f098b9599804454138d5113247b6"
       },
       "states": [
         "default"
       ],
       "reviewedAt": "2026-12-10",
-      "reason": "A03/#305 H12 contract and DNA B implementation; runtime evidence pending"
+      "reason": "A03/#305 final review: class-album contract summary and signed cover_urls; DNA evidence remains pending"
     },
     "parent/17-pickup": {
       "scope": "v1",

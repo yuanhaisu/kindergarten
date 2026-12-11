@@ -354,9 +354,11 @@ func newPCALFixture(t *testing.T) *pcalFixture {
 	f := byID[testPCALStudentF]
 	multiChild := []domain.Student{*a, *f}
 
+	svc := newParentPortalServiceWithDB(db)
+	svc.SetModuleAuthorizer(&staticParentModuleAuthorizer{allowed: true})
 	return &pcalFixture{
 		db:  db,
-		svc: newParentPortalServiceWithDB(db),
+		svc: svc,
 		pcA: ctxFor(testPCALParentA, a, multiChild),
 		pcB: ctxFor(testPCALParentB, byID[testPCALStudentB], []domain.Student{*byID[testPCALStudentB]}),
 		pcC: ctxFor(testPCALParentC, byID[testPCALStudentC], []domain.Student{*byID[testPCALStudentC]}),
@@ -735,25 +737,70 @@ func TestParentClassAlbumMultiChildUsesCurrentChild(t *testing.T) {
 	require.ErrorIs(t, err, ErrParentNotFound)
 }
 
-// 守卫：列表查询次数固定 6，不随相册/照片数量增长（无 N+1）。
+// 守卫：直接访问班级相册接口也必须经过 album 读授权，不能只靠路由门禁。
+func TestParentClassAlbumRequiresAlbumReadEntitlement(t *testing.T) {
+	f := newPCALFixture(t)
+	ctx := context.Background()
+	authz := &staticParentModuleAuthorizer{allowed: false}
+	f.svc.SetModuleAuthorizer(authz)
+
+	_, err := f.svc.ListClassAlbums(ctx, f.pcA, 1, 20, ParentAlbumScopeMine)
+	require.ErrorIs(t, err, ErrParentForbidden)
+	_, err = f.svc.GetClassAlbum(ctx, f.pcA, testPCALAlbumMain, ParentAlbumScopeMine)
+	require.ErrorIs(t, err, ErrParentForbidden)
+	assert.Equal(t, 2, authz.calls)
+	assert.Equal(t, "album", authz.module)
+}
+
+// 守卫：album 到期只读仍允许直接访问列表与详情。
+func TestParentClassAlbumExpiredReadOnlyStillAllowed(t *testing.T) {
+	f := newPCALFixture(t)
+	ctx := context.Background()
+	f.svc.SetModuleAuthorizer(&staticParentModuleAuthorizer{allowed: true, reason: "read_only"})
+
+	_, err := f.svc.ListClassAlbums(ctx, f.pcA, 1, 20, ParentAlbumScopeMine)
+	require.NoError(t, err)
+	_, err = f.svc.GetClassAlbum(ctx, f.pcA, testPCALAlbumMain, ParentAlbumScopeMine)
+	require.NoError(t, err)
+}
+
+// 守卫：未注入授权判定器时直接相册接口失败关闭。
+func TestParentClassAlbumWithoutAuthorizerFailsClosed(t *testing.T) {
+	f := newPCALFixture(t)
+	ctx := context.Background()
+	f.svc.SetModuleAuthorizer(nil)
+
+	_, err := f.svc.ListClassAlbums(ctx, f.pcA, 1, 20, ParentAlbumScopeMine)
+	require.ErrorIs(t, err, ErrParentForbidden)
+	_, err = f.svc.GetClassAlbum(ctx, f.pcA, testPCALAlbumMain, ParentAlbumScopeMine)
+	require.ErrorIs(t, err, ErrParentForbidden)
+}
+
+// 守卫：列表最多 5 条、详情最多 4 条查询，不随相册/照片数量增长（无 N+1）。
 func TestParentClassAlbumList_NoNPlusOne(t *testing.T) {
 	f := newPCALFixture(t)
 	ctx := context.Background()
 
 	counter := &noticeQueryCounter{} // SQL 计数器在 parent_notice_fields_test.go 中定义，同包复用
 	svc := newParentPortalServiceWithDB(f.db.Session(&gorm.Session{Logger: counter}))
+	svc.SetModuleAuthorizer(&staticParentModuleAuthorizer{allowed: true})
 
 	_, err := svc.ListClassAlbums(ctx, f.pcA, 1, 20, ParentAlbumScopeMine)
 	require.NoError(t, err)
 	fullPage := counter.value()
 	t.Logf("整页查询数：%d", fullPage)
-	assert.LessOrEqual(t, fullPage, int64(7),
-		"Count/相册/照片/照片级关联/相册级参与者/opt-out/园所开关 各一次")
+	assert.LessOrEqual(t, fullPage, int64(5),
+		"Count/相册/照片/照片级关联/相册级参与者 各一次")
 
 	counter.reset()
 	_, err = svc.ListClassAlbums(ctx, f.pcA, 1, 1, ParentAlbumScopeMine)
 	require.NoError(t, err)
 	assert.Equal(t, fullPage, counter.value(), "整页与单条查询数相同 —— 没有逐相册查询")
+
+	counter.reset()
+	_, err = svc.GetClassAlbum(ctx, f.pcA, testPCALAlbumMain, ParentAlbumScopeMine)
+	require.NoError(t, err)
+	assert.LessOrEqual(t, counter.value(), int64(4), "相册/照片/照片级关联/相册级参与者 各一次")
 }
 
 // 守卫：清理后 9971xx 夹具 0 残留。

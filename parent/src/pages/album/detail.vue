@@ -397,11 +397,13 @@ onLoad((query) => {
 
 .sk-title {
   width: 52%;
+  // 详情页骨架标题高度由该页文字行高固定。
   height: 72rpx;
 }
 
 .sk-meta {
   width: 46%;
+  // 详情页骨架元信息高度由该页辅助文字行高固定。
   height: 28rpx;
   margin-top: $spacing-md;
 }
