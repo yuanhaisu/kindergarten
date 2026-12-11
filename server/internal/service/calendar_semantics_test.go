@@ -3,18 +3,17 @@ package service
 import (
 	"context"
 	"os"
-	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
-	gormlogger "gorm.io/gorm/logger"
 
 	"kindergarten-server/internal/config"
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
+	"kindergarten-server/internal/testutil/testdb"
 )
 
 // 这些测试打真实 MySQL，覆盖 align-class-calendar 的 class-calendar spec 场景：
@@ -59,25 +58,11 @@ func openCalTestDB(t *testing.T) *gorm.DB {
 	if calDB != nil {
 		return calDB
 	}
-	cfgPath := filepath.Join("..", "..", "configs", "app.ini")
-	if _, err := os.Stat(cfgPath); err != nil {
-		t.Skipf("跳过：找不到 %s（本地无 DB 配置）", cfgPath)
+	if strings.TrimSpace(os.Getenv(testdb.TestDSNEnv)) == "" {
+		t.Fatalf("%s 必须显式设置为独立测试库；日历测试不允许回退开发库", testdb.TestDSNEnv)
 	}
-	cfg, err := config.Load(cfgPath)
-	if err != nil {
-		t.Fatalf("load config: %v", err)
-	}
-	if cfg.MySQL.DSN == "" {
-		t.Skip("跳过：MySQL DSN 为空")
-	}
-	db, err := gorm.Open(mysql.Open(cfg.MySQL.DSN), &gorm.Config{
-		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-	})
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	calDB = db
-	return db
+	calDB = testdb.Open(t)
+	return calDB
 }
 
 func newCalCleanup(t *testing.T, db *gorm.DB) {
@@ -245,6 +230,21 @@ func findCalEvent(list []map[string]any, id uint64) map[string]any {
 		}
 	}
 	return nil
+}
+
+func TestCalendar_ExplicitStudentNeverFallsBack(t *testing.T) {
+	f := newCalFixture(t)
+	ctx := context.Background()
+	studentA := testCalStudentA
+	studentB := testCalStudentB
+
+	pc, err := f.svcP.ResolveStudentProfileContext(ctx, testCalParentA, testCalKG, &studentA)
+	require.NoError(t, err)
+	require.NotNil(t, pc.CurrentStudent)
+	require.Equal(t, testCalStudentA, pc.CurrentStudent.ID)
+
+	_, err = f.svcP.ResolveStudentProfileContext(ctx, testCalParentA, testCalKG, &studentB)
+	require.ErrorIs(t, err, ErrParentForbidden, "显式孩子不属于当前家长时不得回退首孩")
 }
 
 // TC-NEW-CAL-0004 + 0006：园级事件全园（两班老师与家长）可见；老师对园级事件只读。

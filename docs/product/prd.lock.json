@@ -909,7 +909,7 @@
         "hash": "4463a952f2242586103165ed47ca2ef9e74cff30941f951906e5319cf85f83fd"
       },
       "contracts": {
-        "backend/api/api-parent/08-class.md": "599dce4c1d6d05d8f49847dd5b652e20d73400ee37febc142c12194c67a03ad4"
+        "backend/api/api-parent/08-class.md": "fc41dda73526bc973ba7ba8e381c1a4a9ebed007944d6355a686c06330614310"
       },
       "states": [
         "default",
@@ -919,7 +919,7 @@
         "call-unavailable"
       ],
       "reviewedAt": "2026-12-11",
-      "reason": "#313 G11 实现与 PRD 收敛；runtime/DNA evidence 待 #325，保持 pending"
+      "reason": "#313 review fixes: require explicit student_id without first-child fallback; runtime/DNA evidence remains pending #325"
     },
     "parent/26-calendar": {
       "scope": "v1",
@@ -938,7 +938,7 @@
         "hash": "32dab0b4744e1c7e8aebd9cfbc75c4791c8cdc802a148c1b594a0c60043f75b1"
       },
       "contracts": {
-        "backend/api/api-parent/08-class.md": "599dce4c1d6d05d8f49847dd5b652e20d73400ee37febc142c12194c67a03ad4"
+        "backend/api/api-parent/08-class.md": "fc41dda73526bc973ba7ba8e381c1a4a9ebed007944d6355a686c06330614310"
       },
       "states": [
         "default",
@@ -948,7 +948,7 @@
         "error"
       ],
       "reviewedAt": "2026-12-11",
-      "reason": "#313 日历 DNA 与 notice_id 深链实现；runtime/DNA evidence 待 #325，保持 pending"
+      "reason": "#313 review fixes: require explicit student_id without first-child fallback; runtime/DNA evidence remains pending #325"
     },
     "parent/27-student": {
       "scope": "v1",

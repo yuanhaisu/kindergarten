@@ -3,6 +3,8 @@
 > 基础路径：`/api/v1/parent` | 鉴权：`Authorization: Bearer <token>`（角色 `parent`）
 >
 > Response 均为 `data` 部分，省略外层 `{ "code": 0, "message": "success" }` 包装。
+>
+> 班级信息与班级日历均要求显式 `student_id`：缺失或非法返回 `42200`，不属于当前家长的孩子返回 `40300`；任何失败都不得回退到首个孩子。
 
 ---
 

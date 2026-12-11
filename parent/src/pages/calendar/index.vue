@@ -9,7 +9,7 @@ import { computed, nextTick, ref } from "vue"
 import { onLoad, onShow, onUnload } from "@dcloudio/uni-app"
 import { ensureLogin } from "@/utils/login"
 import { fetchClassCalendar } from "@/api/parent-class"
-import { withStudentScope } from "@/api/parent-task"
+import { getCurrentStudentId } from "@/utils/currentStudent"
 import {
   formatDateLabel,
   formatMonthDayWeekday,
@@ -26,14 +26,6 @@ import DnaCard from "@/dna/DnaCard.vue"
 import DnaButton from "@/dna/DnaButton.vue"
 import DnaStateBlock from "@/dna/DnaStateBlock.vue"
 
-const TYPE_INFO = {
-  activity: { label: "活动" },
-  meeting: { label: "家长会" },
-  holiday: { label: "假期" },
-  checkup: { label: "体检" },
-  notice: { label: "通知" }
-}
-const TYPE_ORDER = ["activity", "meeting", "holiday", "checkup", "notice"]
 const WEEK_DAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
 const HIGHLIGHT_MS = 2400
 const CHANGE_PREVIEW = 3
@@ -41,12 +33,12 @@ const CHANGE_PREVIEW = 3
 const daysInMonth = (y, m) => new Date(y, m + 1, 0).getDate()
 const dateKeyOf = (event) => String(event?.event_date || "").slice(0, 10)
 
-const now = new Date()
-const todayKey = localDateKey(now)
-const todayView = { y: now.getFullYear(), m: now.getMonth() }
+const now = ref(new Date())
+const todayKey = computed(() => localDateKey(now.value))
+const todayView = computed(() => ({ y: now.value.getFullYear(), m: now.value.getMonth() }))
 
-const view = ref({ ...todayView })
-const selected = ref(todayKey)
+const view = ref({ ...todayView.value })
+const selected = ref(todayKey.value)
 const events = ref([])
 const loading = ref(false)
 const hasLoaded = ref(false)
@@ -91,15 +83,15 @@ const showChanges = computed(
 )
 
 const isCurrentMonth = computed(
-  () => view.value.y === todayView.y && view.value.m === todayView.m
+  () => view.value.y === todayView.value.y && view.value.m === todayView.value.m
 )
 const monthTitle = computed(() => formatMonthTitle(view.value.y, view.value.m))
-const todayDisabled = computed(() => isCurrentMonth.value && selected.value === todayKey)
+const todayDisabled = computed(() => isCurrentMonth.value && selected.value === todayKey.value)
 const selectedDateLabel = computed(
   () => formatMonthDayWeekday(selected.value) || formatDateLabel(selected.value)
 )
 const agendaTitle = computed(() => {
-  if (selected.value === todayKey) return "今天"
+  if (selected.value === todayKey.value) return "今天"
   return formatWeekday(selected.value) || formatDateLabel(selected.value)
 })
 const dayCountText = computed(() => {
@@ -115,18 +107,25 @@ const dayEmpty = computed(
 )
 const monthEmptyDescription = computed(() => {
   if (isCurrentMonth.value) return "园所还没发布这个月的安排"
-  return `切回 ${formatMonthTitle(todayView.y, todayView.m)} 查看班级日历。`
+  return `切回 ${formatMonthTitle(todayView.value.y, todayView.value.m)} 查看班级日历。`
 })
 const remainingCount = computed(() => {
   if (!isCurrentMonth.value) return 0
-  return monthEvents.value.filter((event) => dateKeyOf(event) > todayKey).length
+  return monthEvents.value.filter((event) => dateKeyOf(event) > todayKey.value).length
 })
 const monthFooterText = computed(() =>
   remainingCount.value > 0 ? `本月还有 ${remainingCount.value} 场活动` : ""
 )
-const legendTypes = computed(() =>
-  TYPE_ORDER.filter((type) => monthEvents.value.some((event) => event.event_type === type))
-)
+const legendItems = computed(() => {
+  const byType = new Map()
+  for (const event of monthEvents.value) {
+    const key = typeKeyOf(event)
+    if (!byType.has(key)) {
+      byType.set(key, { key, label: typeLabelOf(event), color: typeColorOf(event) })
+    }
+  }
+  return Array.from(byType.values())
+})
 
 // 固定 6 行 × 7 列，周一为一周起点；翻月时整块高度稳定。
 const gridCells = computed(() => {
@@ -137,7 +136,10 @@ const gridCells = computed(() => {
   for (const event of monthEvents.value) {
     const key = dateKeyOf(event)
     if (!dotsByDate[key]) dotsByDate[key] = []
-    if (dotsByDate[key].length < 3) dotsByDate[key].push(typeKeyOf(event))
+    const type = typeKeyOf(event)
+    if (dotsByDate[key].length < 3 && !dotsByDate[key].some((dot) => dot.key === type)) {
+      dotsByDate[key].push({ key: type, color: typeColorOf(event) })
+    }
   }
   const cells = []
   for (let i = 0; i < 42; i += 1) {
@@ -152,7 +154,7 @@ const gridCells = computed(() => {
       iso,
       day: cd,
       inMonth,
-      isToday: inMonth && iso === todayKey,
+      isToday: inMonth && iso === todayKey.value,
       isSelected: inMonth && iso === selected.value,
       dots: inMonth ? dotsByDate[iso] || [] : []
     })
@@ -161,17 +163,27 @@ const gridCells = computed(() => {
 })
 
 function typeKeyOf(event) {
-  return TYPE_INFO[event?.event_type] ? event.event_type : "other"
+  return String(event?.event_type || "other")
+}
+function typeColorOf(event) {
+  return typeof event?.color === "string" ? event.color.trim() : ""
 }
 function typeLabelOf(event) {
-  return event?.event_type_label || TYPE_INFO[event?.event_type]?.label || "活动"
+  return event?.event_type_label || "活动"
+}
+function typeDotStyle(color) {
+  return color ? { backgroundColor: color } : {}
+}
+function typeTextStyle(event) {
+  const color = typeColorOf(event)
+  return color ? { color } : {}
 }
 function timeLabelOf(event) {
-  if (event?.is_all_day) return "全天"
+  if (event?.is_all_day === true) return "全天"
   const start = event?.start_time || ""
   const end = event?.end_time || ""
   if (start && end) return `${start}–${end}`
-  return start || end || "全天"
+  return start || end || "时间未提供"
 }
 function hasNotice(event) {
   const id = Number(event?.notice_id)
@@ -181,13 +193,17 @@ function isExpanded(id) {
   return expandedMap.value[String(id)] === true
 }
 
+function refreshToday() {
+  now.value = new Date()
+}
+
 function requestRange() {
   const { y, m } = view.value
   const monthStart = formatYmd(new Date(y, m, 1))
   const monthEnd = formatYmd(new Date(y, m, daysInMonth(y, m)))
-  const todayPlusWeek = shiftDateKey(todayKey, 7) || todayKey
+  const todayPlusWeek = shiftDateKey(todayKey.value, 7) || todayKey.value
   return {
-    start: monthStart < todayKey ? monthStart : todayKey,
+    start: monthStart < todayKey.value ? monthStart : todayKey.value,
     end: monthEnd > todayPlusWeek ? monthEnd : todayPlusWeek
   }
 }
@@ -200,28 +216,33 @@ function announceSelection() {
 
 async function loadEvents({ skeleton = true } = {}) {
   const seq = ++loadSeq
+  refreshToday()
   if (skeleton) loading.value = true
   loadError.value = ""
   try {
     await ensureLogin()
-    const { start, end } = requestRange()
-    const scoped = await withStudentScope((studentId) =>
-      fetchClassCalendar({ student_id: studentId, start, end })
-    )
-    if (seq !== loadSeq) return
-    if (!scoped) {
+    const studentId = getCurrentStudentId()
+    if (!studentId) {
       events.value = []
-      loadError.value = "未绑定孩子信息"
+      hasLoaded.value = false
+      loadError.value = "未选择孩子信息"
       return
     }
-    const list = scoped.result?.data?.list
+    const { start, end } = requestRange()
+    const result = await fetchClassCalendar({ student_id: studentId, start, end })
+    if (seq !== loadSeq) return
+    const list = result?.data?.list
     events.value = Array.isArray(list) ? list : []
     hasLoaded.value = true
     announceSelection()
   } catch (err) {
     if (seq !== loadSeq) return
     console.warn("[calendar-index] load failed:", err?.message || err)
-    loadError.value = "网络异常，未获取到本月活动"
+    events.value = []
+    hasLoaded.value = false
+    loadError.value = err?.code === 40300
+      ? "当前孩子信息已失效，请重新选择"
+      : "网络异常，未获取到本月活动"
   } finally {
     if (seq === loadSeq) loading.value = false
   }
@@ -248,25 +269,27 @@ function onDayClick(cell) {
 
 function shiftMonth(delta) {
   if (loading.value) return
+  refreshToday()
   const first = new Date(view.value.y, view.value.m + delta, 1)
   const y = first.getFullYear()
   const m = first.getMonth()
   const previousDay = parseDateOnly(selected.value)?.getDate() || 1
   view.value = { y, m }
-  const current = y === todayView.y && m === todayView.m
+  const current = y === todayView.value.y && m === todayView.value.m
   selected.value = current
-    ? todayKey
+    ? todayKey.value
     : formatYmd(new Date(y, m, Math.min(previousDay, daysInMonth(y, m))))
   resetTransient()
   loadEvents()
 }
 
 function goToday() {
+  refreshToday()
   const sameMonth = isCurrentMonth.value
-  const alreadyHere = sameMonth && selected.value === todayKey
+  const alreadyHere = sameMonth && selected.value === todayKey.value
   if (alreadyHere && !loadError.value) return
-  view.value = { ...todayView }
-  selected.value = todayKey
+  view.value = { ...todayView.value }
+  selected.value = todayKey.value
   resetTransient()
   if (!sameMonth || !hasLoaded.value || loadError.value) loadEvents()
   else announceSelection()
@@ -503,10 +526,10 @@ onUnload(() => {
             <text class="day-num">{{ cell.day }}</text>
             <view class="day-dots">
               <view
-                v-for="(type, index) in cell.dots"
-                :key="index"
+                v-for="(dot, index) in cell.dots"
+                :key="`${dot.key}-${index}`"
                 class="type-dot"
-                :class="`type-dot--${type}`"
+                :style="typeDotStyle(dot.color)"
               />
             </view>
           </view>
@@ -521,7 +544,7 @@ onUnload(() => {
         </DnaButton>
       </view>
 
-      <view class="agenda">
+      <view v-if="!monthEmpty" class="agenda">
         <view class="section-head">
           <text class="section-title">{{ agendaTitle }}</text>
           <text class="section-meta">{{ selectedDateLabel }} · {{ dayCountText }}</text>
@@ -540,7 +563,7 @@ onUnload(() => {
               <text class="agenda-event">{{ item.title }}</text>
               <view class="agenda-detail">
                 <text v-if="item.location" class="agenda-location">{{ item.location }} · </text>
-                <text class="type-highlight" :class="`is-${typeKeyOf(item)}`">{{ typeLabelOf(item) }}</text>
+                <text class="type-highlight" :style="typeTextStyle(item)">{{ typeLabelOf(item) }}</text>
               </view>
               <text
                 v-if="item.description"
@@ -563,10 +586,10 @@ onUnload(() => {
         </DnaCard>
       </view>
 
-      <view v-if="!monthEmpty && legendTypes.length" class="legend" aria-label="日历图例">
-        <view v-for="type in legendTypes" :key="type" class="legend-item">
-          <view class="type-dot" :class="`type-dot--${type}`" />
-          <text class="legend-label">{{ TYPE_INFO[type].label }}</text>
+      <view v-if="!monthEmpty && legendItems.length" class="legend" aria-label="日历图例">
+        <view v-for="item in legendItems" :key="item.key" class="legend-item">
+          <view class="type-dot" :style="typeDotStyle(item.color)" />
+          <text class="legend-label">{{ item.label }}</text>
         </view>
       </view>
 
@@ -577,6 +600,12 @@ onUnload(() => {
 </template>
 
 <style scoped lang="scss">
+// DNA B 的 2/4/6/10rpx 微对齐值没有对应 token；仅用于基线、细节与图例间距。
+$dna-baseline-nudge: 2rpx;
+$dna-micro-inset: 4rpx;
+$dna-detail-gap: 6rpx;
+$dna-legend-gap: 10rpx;
+
 .page-bar {
   display: grid;
   grid-template-columns: $component-input-height minmax(0, 1fr) $component-input-height;
@@ -675,7 +704,7 @@ onUnload(() => {
 
 .calendar-card,
 .calendar-skeleton {
-  padding: $spacing-lg 16rpx;
+  padding: $spacing-lg $spacing-md;
   overflow: hidden;
 }
 
@@ -711,7 +740,7 @@ onUnload(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4rpx;
+  gap: $dna-micro-inset;
   min-width: 0;
   min-height: 88rpx;
   border-radius: $border-radius-sm;
@@ -770,27 +799,7 @@ onUnload(() => {
   height: 8rpx;
   flex: none;
   border-radius: $border-radius-full;
-}
-
-.type-dot--activity {
-  background: $color-identity-dna-marigold;
-}
-
-.type-dot--meeting {
-  background: $color-identity-dna-sage-deep;
-}
-
-.type-dot--holiday {
-  background: $color-identity-dna-terracotta;
-}
-
-.type-dot--checkup {
-  background: $color-identity-dna-danger;
-}
-
-.type-dot--notice,
-.type-dot--other {
-  background: $color-identity-dna-ink-blue;
+  background: $color-identity-dna-ink-card;
 }
 
 .agenda {
@@ -803,7 +812,7 @@ onUnload(() => {
   justify-content: space-between;
   gap: $spacing-md;
   margin-bottom: $spacing-md;
-  padding: 0 4rpx;
+  padding: 0 $dna-micro-inset;
 }
 
 .section-title {
@@ -833,7 +842,7 @@ onUnload(() => {
   grid-template-columns: 88rpx minmax(0, 1fr);
   column-gap: $spacing-md;
   align-items: start;
-  padding: 28rpx 32rpx;
+  padding: $component-page-padding-x $spacing-xl;
 }
 
 .agenda-row + .agenda-row,
@@ -842,7 +851,7 @@ onUnload(() => {
 }
 
 .agenda-time {
-  padding-top: 2rpx;
+  padding-top: $dna-baseline-nudge;
   color: $color-identity-dna-pine;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-semibold;
@@ -864,7 +873,7 @@ onUnload(() => {
 }
 
 .agenda-detail {
-  margin-top: 6rpx;
+  margin-top: $dna-detail-gap;
   color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-sm;
   line-height: 1.6;
@@ -872,21 +881,10 @@ onUnload(() => {
 }
 
 .type-highlight {
-  padding: 0 6rpx;
+  padding: 0 $dna-detail-gap;
   border-radius: $border-radius-sm;
+  background: $color-identity-dna-bone-cool;
   color: $color-identity-dna-pine;
-}
-
-.type-highlight.is-activity {
-  background: $color-identity-dna-marigold-soft;
-}
-
-.type-highlight.is-meeting {
-  background: $color-identity-dna-sage-pale;
-}
-
-.type-highlight.is-holiday {
-  background: $color-identity-dna-terracotta-soft;
 }
 
 .agenda-desc {
@@ -894,7 +892,7 @@ onUnload(() => {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  margin-top: 16rpx;
+  margin-top: $spacing-md;
   color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-sm;
   line-height: 1.65;
@@ -908,7 +906,7 @@ onUnload(() => {
 
 .agenda-change {
   display: block;
-  margin-top: 16rpx;
+  margin-top: $spacing-md;
   padding: $spacing-sm $spacing-md;
   border-radius: $border-radius-sm;
   background: $color-identity-dna-orange-soft;
@@ -920,8 +918,8 @@ onUnload(() => {
 .agenda-link {
   display: inline-flex;
   align-items: center;
-  min-height: 72rpx;
-  margin-top: 8rpx;
+  min-height: $component-input-height;
+  margin-top: $spacing-xs;
   padding: 0;
   border: 0;
   background: transparent;
@@ -930,7 +928,7 @@ onUnload(() => {
   font-weight: $typography-font-weight-semibold;
   line-height: 1.4;
   text-decoration: underline;
-  text-underline-offset: 6rpx;
+  text-underline-offset: $dna-detail-gap;
 }
 
 .agenda-row.is-flash {
@@ -971,9 +969,9 @@ onUnload(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10rpx $spacing-lg;
+  gap: $dna-legend-gap $spacing-lg;
   margin-top: $spacing-xl;
-  padding: 0 4rpx;
+  padding: 0 $dna-micro-inset;
 }
 
 .legend-item {
@@ -991,7 +989,7 @@ onUnload(() => {
 .month-footer {
   display: block;
   margin-top: $spacing-xl;
-  padding: $spacing-lg 4rpx 0;
+  padding: $spacing-lg $dna-micro-inset 0;
   border-top: 1rpx solid $color-identity-dna-hair;
   color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-caption;
@@ -1035,7 +1033,7 @@ onUnload(() => {
 .change-copy {
   display: flex;
   flex-direction: column;
-  gap: 2rpx;
+  gap: $dna-baseline-nudge;
   min-width: 0;
 }
 
@@ -1053,7 +1051,10 @@ onUnload(() => {
 }
 
 .changes-toggle {
-  min-height: 72rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: $component-input-height;
   padding-top: $spacing-sm;
   border-top: 1rpx solid $color-identity-dna-hair-soft;
   color: $color-identity-dna-sage-deep;

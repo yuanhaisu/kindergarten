@@ -160,6 +160,20 @@ test("25 页使用 DNA B 真实契约字段，缺口中性不可用且脱敏电�
   assert.doesNotMatch(html, /13800001234|13900005678/)
 })
 
+test("25 页本地孩子缺失时不请求接口回退首孩", async (t) => {
+  const harness = createClassHarness(t, {
+    fetchers: { getCurrentStudentId: () => null }
+  })
+  await harness.load()
+  const html = await harness.render()
+
+  assert.equal(harness.calls.some(([name]) => name === "fetchClassInfo"), false)
+  assert.deepEqual(harness.api.info.value, {})
+  assert.match(html, /班级信息加载失败/)
+  assert.match(html, /未选择孩子信息/)
+  assert.doesNotMatch(html, /小一班|李老师/)
+})
+
 test("25 页复用批准 DNA B 组件与 token，不保留 legacy PageShell、暖阴影或原型色值", () => {
   assert.match(source, /import DnaPage from "@\/dna\/DnaPage\.vue"/)
   assert.match(source, /import DnaCard from "@\/dna\/DnaCard\.vue"/)

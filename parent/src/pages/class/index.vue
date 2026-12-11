@@ -63,12 +63,21 @@ async function loadData(options = {}) {
   }
   try {
     await ensureLogin()
-    const res = await fetchClassInfo(getCurrentStudentId() || undefined)
+    const studentId = getCurrentStudentId()
+    if (!studentId) {
+      info.value = {}
+      hasLoaded.value = false
+      loadError.value = "未选择孩子信息"
+      return
+    }
+    const res = await fetchClassInfo(studentId)
     info.value = res?.data || {}
     hasLoaded.value = true
     loadError.value = ""
   } catch (err) {
     console.warn("[class-index] load failed:", err?.message || err)
+    info.value = {}
+    hasLoaded.value = false
     loadError.value = "班级信息加载失败"
   } finally {
     loading.value = false
@@ -136,7 +145,7 @@ onLoad(() => {
       <DnaStateBlock
         state="error"
         title="班级信息加载失败"
-        description="网络不太稳定，请稍后再试"
+        :description="loadError"
         :action-text="retrying ? '重试中…' : '重试'"
         @action="handleRetry"
       />
@@ -219,6 +228,9 @@ onLoad(() => {
 </template>
 
 <style scoped lang="scss">
+// DNA B 的 4rpx 微对齐值没有对应 token；仅用于副文与标题的视觉对齐。
+$dna-micro-inset: 4rpx;
+
 .page-bar {
   display: grid;
   grid-template-columns: $component-input-height minmax(0, 1fr) $component-input-height;
@@ -289,7 +301,7 @@ onLoad(() => {
 }
 
 .page-submeta {
-  margin-top: 4rpx;
+  margin-top: $dna-micro-inset;
   color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-caption;
 }
@@ -341,7 +353,7 @@ onLoad(() => {
   justify-content: space-between;
   gap: $spacing-md;
   margin-bottom: $spacing-md;
-  padding: 0 4rpx;
+  padding: 0 $dna-micro-inset;
 }
 
 .section-title {
@@ -462,7 +474,7 @@ onLoad(() => {
 .page-footer {
   display: block;
   margin-top: $spacing-2xl;
-  padding: 0 4rpx;
+  padding: 0 $dna-micro-inset;
   color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-caption;
   line-height: 1.6;
