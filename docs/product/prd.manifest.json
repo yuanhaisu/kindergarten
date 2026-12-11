@@ -39,7 +39,7 @@
     "teacher": {
       "v1": "01-growth-create / 02-home-feed / 08-notice-index / 08a-notice-detail / 08b-notice-receipts / 09-tasks-index / 10-tasks-detail / 10a-tasks-create，共 8 页。",
       "baseline": "03-notice-create / 03a-notice-preview / 03b-notice-templates / 04-checkin / 05-pickup / 06-growth-index / 07-growth-detail，共 7 页；源码 hash 由 baseline-lock.json 锁定，不计入 v1 通过数。",
-      "bc": "10 与 10a 的 B/C 深链状态只作参考，不进入 v1 验收；状态条目 kind=bc。"
+      "bc": "10 的未提交名单、邀请/提醒、选中批量、部分失败、语音、手动结束/撤回，以及 10a 的旧补交 B/C 口径均已退出 v1；仅保留归档原型。10a 的 allow_late_submission 是 v1 字段，state=late 为 v1 验证态。"
     }
   },
   "copyRules": {
@@ -1093,7 +1093,7 @@
       "stateStatus": "notes",
       "params": ["from=09", "id=301|302|303|304", "teacher_state"],
       "contract": { "files": ["backend/api/api-teacher/09-class-and-tasks.md"], "status": "todo" },
-      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": ["TC-NEW-TSK-0216"] },
       "notes": "4 条任务 301-304；点卡进 10?id&from=09；回应状态写 task.<id>.responded，列表待回应随之减少。"
     },
     {
@@ -1108,37 +1108,26 @@
       "states": [
         { "id": "pending", "query": "", "kind": "default" },
         { "id": "parent-withdrawn", "query": "state=parent-withdrawn", "kind": "v1" },
-        { "id": "select", "query": "state=select", "kind": "v1" },
-        { "id": "batch-sticker", "query": "state=batch-sticker", "kind": "v1" },
-        { "id": "batch-result", "query": "state=batch-result", "kind": "v1" },
-        { "id": "batch-partial", "query": "state=batch-partial", "kind": "v1" },
         { "id": "submitted", "query": "state=submitted", "kind": "v1" },
         { "id": "modified", "query": "state=submitted&checkin=407", "kind": "v1" },
         { "id": "sheet", "query": "state=sheet", "kind": "v1" },
-        { "id": "voice-text", "query": "state=voice-text", "kind": "v1" },
         { "id": "closed", "query": "state=closed", "kind": "v1" },
         { "id": "closed-next", "query": "state=closed-next", "kind": "v1" },
         { "id": "supplement", "query": "state=supplement", "kind": "v1" },
         { "id": "supplement-sent", "query": "state=supplement-sent", "kind": "v1" },
-        { "id": "missing", "query": "state=missing", "kind": "v1" },
-        { "id": "invite-roster", "query": "state=invite-roster", "kind": "v1" },
         { "id": "no-submissions", "query": "state=no-submissions", "kind": "v1" },
-        { "id": "share-card", "query": "state=share-card", "kind": "v1" },
-        { "id": "remind-confirm", "query": "state=remind-confirm", "kind": "bc" },
-        { "id": "remind-sending", "query": "state=remind-sending", "kind": "bc" },
-        { "id": "remind-success", "query": "state=remind-success", "kind": "bc" },
-        { "id": "remind-partial", "query": "state=remind-partial", "kind": "bc" },
-        { "id": "remind-unbound", "query": "state=remind-unbound", "kind": "bc" },
-        { "id": "end-confirm", "query": "state=end-confirm", "kind": "bc" },
-        { "id": "ended", "query": "state=ended", "kind": "bc" },
-        { "id": "withdraw-confirm", "query": "state=withdraw-confirm", "kind": "bc" },
-        { "id": "withdrawn", "query": "state=withdrawn", "kind": "bc" }
+        { "id": "share-card", "query": "state=share-card", "kind": "v1" }
+      ],
+      "nonV1States": [
+        "select", "batch-sticker", "batch-result", "batch-partial", "voice-text",
+        "missing", "invite-roster", "remind-confirm", "remind-sending", "remind-success",
+        "remind-partial", "remind-unbound", "end-confirm", "ended", "withdraw-confirm", "withdrawn"
       ],
       "stateStatus": "notes",
       "params": ["from=09", "id=301|302|303|304", "checkin=407", "state=...", "teacher_state"],
       "contract": { "files": ["backend/api/api-teacher/09-class-and-tasks.md"], "status": "todo" },
-      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "302/303/304 身份由 id 决定，未知 id 回落 301；回应 commit task.<id>.responded；B/C 状态只作参考。"
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": ["TC-NEW-TSK-0217"] },
+      "notes": "302/303/304 身份由 id 决定，未知 id 回落 301；回应 commit task.<id>.responded；G9 排除的名单、邀请提醒、选中批量、部分失败、语音与手动结束/撤回仅保留归档原型，不进入 v1 页集。"
     },
     {
       "id": "teacher/10a-tasks-create",
@@ -1161,13 +1150,13 @@
         { "id": "share-card", "query": "state=share-card", "kind": "v1" },
         { "id": "share-card-individual", "query": "state=share-card-individual", "kind": "v1" },
         { "id": "error", "query": "state=error", "kind": "v1" },
-        { "id": "late", "query": "state=late", "kind": "bc" }
+        { "id": "late", "query": "state=late", "kind": "v1" }
       ],
       "stateStatus": "notes",
       "params": ["id=301|302|303", "state=edit|edit-locked|...", "from=09", "teacher_state"],
       "contract": { "files": ["backend/api/api-teacher/09-class-and-tasks.md"], "status": "todo" },
-      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "新建/分享态无查看任务，显示去任务列表；编辑态按 id 打开对应任务（301/302/303）；B/C 仅参考。"
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": ["TC-NEW-TSK-0218"] },
+      "notes": "新建/分享态无查看任务，显示去任务列表；编辑态按 id 打开对应任务（301/302/303）；补交开关在创建与编辑均可配置，活动任务由管理端整组维护。"
     },
     {
       "id": "teacher/03-notice-create",

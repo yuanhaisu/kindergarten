@@ -2,11 +2,13 @@
 
 > 设计：`docs/design-previews/2026-11-19-teacher-dna-validation/teacher/09-tasks-index`
 > 契约：`backend/api/api-teacher/09-class-and-tasks.md`（§8 亲子任务、§9 记录型任务 P0 增量）
-> 状态：P1 试点页；设计基线 `design-v1.0.1` / `520152e`
+> 状态：P1 试点页；设计基线 `design-v1.0.1` / `520152e`；#318 DNA 代码已迁移，runtime / 视觉证据 pending #326，未 accept
 
 ## 1. 页面定位
 
 老师查看当前班级亲子任务的列表页。v1 只展示**记录型任务**；目标是让老师一眼判断每个任务的参与、待回应、未提交，并能进入详情回应或新建任务。不是任务墙、不是活动列表，不展示星星/公开/积分/草稿。
+
+#318 按已批准 DNA v1 迁移为骨白画布、松墨衬线页标题、发丝线卡片与 3+2 筛选网格；G9（#299）排除的未提交名单、邀请/提醒、选中批量、部分失败与语音能力不进入 09/10/10a 的 v1 页集。补交配置属于 10a v1。
 
 演示时钟固定为 **2026-11-20（周五）**；`进行中 / 已结束` 的日期判定以它为「今天」。
 
@@ -30,11 +32,11 @@
 1. 状态栏：`10:20`。
 2. 页头：返回键、标题「亲子任务」、副行「小一班 · 28 位家长」、右上「+ 新建任务」。
 3. 汇总：`共 4 个任务` + `15 条待回应`。
-4. 筛选 chips：全部 4 / 进行中 2 / 待回应 2 / 待提交 2 / 已结束 2。
+4. 筛选 chips：全部 4 / 进行中 2 / 待回应 2 / 待提交 2 / 已结束 2；DNA v1 使用 3+2 网格，已结束不单独占一行。
 5. 任务卡列表：
    - 标题 + 状态 pill（进行中/已完成/已结束）
    - 元信息：频率 · 日期区间 · 范围（全班/个别幼儿）
-   - 说明
+   - 说明（单行省略）
    - 进度：`已参与 17/28` + `另 1 位已转班`；右侧 `待回应 10 · 本周期 3`
    - 卡脚：`未提交 8 · 未绑定 3` + `查看回应 ›`
 6. 空态：`＋ 还没有亲子任务 / 创建一个任务，家长就能和孩子一起完成。 / 新建任务`。
@@ -94,11 +96,11 @@
 
 | 动作 | 结果 | 目标 / 参数 | 状态保持 |
 |---|---|---|---|
-| 点 chip | 客户端筛选当前任务集；chip 高亮；不改 URL | — | 否 |
-| 点任务卡（含「查看回应」） | 打开任务详情 | `10-tasks-detail?from=09&id=<task_id>` | `TeacherState.href` |
-| 点「+」/ 空态「新建任务」 | 打开创建页 | `10a-tasks-create?from=09` | `TeacherState.href` |
-| 点返回 | 有历史则 back，无历史 toast | — | — |
-| 10 回应后返回 | 待回应数按 `task.<id>.responded` 扣减；`pendingPeriod` 不超过 `pendingResponses` | — | `teacher_state` |
+| 点 chip | 调用服务端 `filter` 重新拉取记录型任务；chip 高亮；`stats` 始终为班级总量 | — | 否 |
+| 点任务卡（含「查看回应」） | 打开任务详情 | `10-tasks-detail?from=09&id=<task_id>` | — |
+| 点「+」/ 空态「新建任务」 | 打开创建页 | `10a-tasks-create?from=09` | — |
+| 点返回 | 有历史则 back，无历史回任务列表 | — | — |
+| 10 回应后返回 | `onShow` 重新拉取列表与 `stats`；待回应数使用服务端快照，不用页面内减法 | — | — |
 
 > 任务卡是 `<button>`，键盘可聚焦、回车打开；卡内文字全部用 `<span>`，避免 button 嵌套。
 
@@ -155,9 +157,11 @@
 - [ ] AC9：`?fixture=light` 只显示 901，隐藏待回应/待提交 chip，不出现记录态。
 - [ ] AC10：`?state=done` 与未知值回落「全部」。
 - [ ] AC11：无星星/公开/积分/草稿；无「老师已阅」。
-- [ ] AC12：10 回应后返回，对应任务待回应按 `task.<id>.responded` 扣减，且 `本周期` 不超过总数。
+- [ ] AC12：10 回应后返回，`onShow` 重新拉取列表与 `stats`，对应任务待回应使用服务端快照。
 - [ ] AC13：任务卡键盘可聚焦、回车打开；chip 触控高度 ≥44px。
 - [x] AC14：后端列表与详情统计排除撤回，撤回孩子计入未提交；修改只计一条参与并回到待回应。
+- [ ] AC15：#318 静态门禁已通过（09 使用批准 DNA token、无 legacy 品牌渐变/暖阴影，G9 排除状态不在 v1 manifest/gallery/shots）；runtime / 视觉证据 pending #326。
+- [ ] AC16：390×844 DNA 视觉与真实点击证据 pending #326；未完成前不得 accept。
 
 ## 10. 待决 / TBC
 
@@ -176,4 +180,5 @@
 - 截图：同目录 `*.png`
 - 行为源码：`teacher/09-tasks-index/app.js`、`_shared/task-fixtures.js`、`_shared/teacher-demo-state.js`
 - 页面说明：`teacher/09-tasks-index/notes.md`
+- #318 静态证据：`teacher/tests/task-record-ui.test.mjs` 覆盖 09 DNA token 与 G9 v1 页集；runtime / 视觉证据 pending #326。
 - 契约：`backend/api/api-teacher/09-class-and-tasks.md` §8、§9

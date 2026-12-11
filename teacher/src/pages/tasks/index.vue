@@ -49,6 +49,11 @@ const viewState = computed(() => {
 })
 const showSummary = computed(() => hasLoaded.value && !hardError.value && !isAllEmpty.value)
 const className = computed(() => classInfo.value?.name || "本班")
+const parentCount = computed(() => {
+  const value = Number(classInfo.value?.parent_count)
+  return Number.isFinite(value) && value > 0 ? value : 0
+})
+const classSubtitle = computed(() => parentCount.value > 0 ? `${className.value} · ${parentCount.value} 位家长` : className.value)
 
 async function loadClassInfo() {
   try {
@@ -112,7 +117,7 @@ function formatRange(task) {
 
 function statusText(task) {
   if (isTaskActive(task, today.value)) return "进行中"
-  if (Number(task.participant_count) > 0 && Number(task.pending_responses) === 0) return "已完成"
+  if (participantCount(task) > 0 && Number(task.pending_responses) === 0) return "已完成"
   return "已结束"
 }
 
@@ -126,16 +131,27 @@ function participantPercent(task) {
   return Math.min(100, Math.round((participantCount(task) / total) * 100))
 }
 
-function pendingLabel(task) {
-  const total = Number(task.pending_responses || 0)
+function responseStateText(task) {
+  const active = isTaskActive(task, today.value)
+  const pending = Number(task.pending_responses || 0)
   const period = Number(task.pending_period || 0)
-  return period > 0 && period < total ? `待回应 ${total} · 本周期 ${period}` : `待回应 ${total}`
+  const missing = Number(task.unsubmitted_count || 0)
+  if (!active && participantCount(task) === 0) return "无人参与"
+  if (pending > 0) return period > 0 && period < pending ? `待回应 ${pending} · 本周期 ${period}` : `待回应 ${pending}`
+  if (!active && participantCount(task) > 0) return missing > 0 ? `已完成 · 未提交 ${missing}` : "已完成"
+  if (missing > 0) return `未提交 ${missing}`
+  return active ? "待家长提交" : "已结束"
 }
 
 function unsubmittedLabel(task) {
   const unbound = Number(task.unbound_count || 0)
   const only = Number(task.unsubmitted_only ?? task.unsubmitted_count ?? 0)
   return unbound > 0 ? `未提交 ${only} · 未绑定 ${unbound}` : `未提交 ${Number(task.unsubmitted_count || 0)}`
+}
+
+function missingLabel(task) {
+  if (responseStateText(task).includes("未提交")) return ""
+  return unsubmittedLabel(task)
 }
 
 function goDetail(id) {
@@ -152,17 +168,16 @@ onPullDownRefresh(loadTasks)
 </script>
 
 <template>
-  <PageShell>
+  <PageShell background="var(--color-identity-dna-bone)">
     <view class="page">
       <view class="page-head">
         <view class="head-copy">
-          <text class="class-name">{{ className }}</text>
-          <text class="head-sub">记录型亲子任务</text>
+          <text class="page-title">亲子任务</text>
+          <text class="head-sub">{{ classSubtitle }}</text>
         </view>
-        <view class="create-btn" @click="goCreate">
+        <button class="create-btn" aria-label="新建任务" @click="goCreate">
           <text class="plus">＋</text>
-          <text>新建任务</text>
-        </view>
+        </button>
       </view>
 
       <view v-if="showSummary" class="summary">
@@ -232,7 +247,7 @@ onPullDownRefresh(loadTasks)
           <view class="task-progress">
             <view class="progress-head">
               <text>已参与 <text class="strong">{{ participantCount(task) }}</text>/{{ Number(task.student_count || 0) }}</text>
-              <text v-if="participantPercent(task) !== null" class="progress-pct">{{ participantPercent(task) }}%</text>
+              <text class="progress-pending" :class="{ 'is-zero': !Number(task.pending_responses) }">{{ responseStateText(task) }}</text>
             </view>
             <view v-if="participantPercent(task) !== null" class="progress-track">
               <view
@@ -246,10 +261,7 @@ onPullDownRefresh(loadTasks)
             </text>
           </view>
           <view class="task-foot">
-            <text class="pending-badge" :class="{ 'is-zero': !Number(task.pending_responses) }">
-              {{ pendingLabel(task) }}
-            </text>
-            <text class="foot-copy">{{ unsubmittedLabel(task) }}</text>
+            <text v-if="missingLabel(task)" class="foot-copy">{{ missingLabel(task) }}</text>
             <text class="task-link">查看回应 <text class="chev">›</text></text>
           </view>
         </button>
@@ -267,8 +279,8 @@ onPullDownRefresh(loadTasks)
 .page {
   display: flex;
   flex-direction: column;
-  gap: $spacing-lg;
-  padding-bottom: $spacing-xl;
+  gap: $spacing-xl;
+  padding-bottom: $spacing-2xl;
 }
 
 .page-head {
@@ -285,33 +297,32 @@ onPullDownRefresh(loadTasks)
   gap: $spacing-xs;
 }
 
-.class-name {
-  color: $color-text-primary;
-  font-size: $typography-font-size-xl;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.3;
+.page-title {
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h1;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.25;
 }
 
 .head-sub {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-sm;
   line-height: 1.4;
 }
 
 .create-btn {
   flex: none;
-  min-height: $component-input-height;
-  padding: 0 $spacing-lg;
+  width: $component-input-height;
+  height: $component-input-height;
+  padding: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: $spacing-xs;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
-  color: $color-text-primary;
-  font-size: $typography-font-size-base;
-  font-weight: $typography-font-weight-semibold;
-  box-shadow: $shadow-sm;
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-bone;
+  box-shadow: none;
 }
 
 .plus {
@@ -324,31 +335,32 @@ onPullDownRefresh(loadTasks)
   align-items: center;
   flex-wrap: wrap;
   gap: $spacing-xs;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-base;
   line-height: 1.5;
 }
 
 .summary-dot {
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-soft;
 }
 
 .summary-pending {
-  color: $color-semantic-warning-strong;
+  color: $color-identity-dna-terracotta-text;
   font-weight: $typography-font-weight-semibold;
 }
 
 .filters {
-  display: flex;
-  gap: $spacing-xs;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: $spacing-sm $spacing-xs;
   padding: $spacing-xs;
-  border: 1rpx solid $color-border-subtle;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: $border-radius-dna-card;
+  background: $color-identity-dna-card;
 }
 
 .filter {
-  flex: 1;
+  grid-column: span 2;
   min-width: 0;
   min-height: $component-input-height;
   display: flex;
@@ -356,15 +368,23 @@ onPullDownRefresh(loadTasks)
   justify-content: center;
   gap: $spacing-xs;
   border-radius: $border-radius-full;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-medium;
   line-height: 1.2;
 }
 
+.filter:nth-child(4) {
+  grid-column: 2 / span 2;
+}
+
+.filter:nth-child(5) {
+  grid-column: 4 / span 2;
+}
+
 .filter.is-active {
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-soft;
+  color: $color-identity-dna-pine;
   font-weight: $typography-font-weight-semibold;
 }
 
@@ -373,22 +393,22 @@ onPullDownRefresh(loadTasks)
   min-width: 32rpx;
   padding: 0 $spacing-xs;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
+  background: $color-identity-dna-bone-cool;
   font-size: $typography-font-size-xs;
   line-height: 1.5;
   text-align: center;
 }
 
 .filter.is-active .filter-count {
-  background: $color-brand-primary;
-  color: $color-text-on-brand;
+  background: $color-identity-dna-sage-deep;
+  color: $color-identity-dna-bone;
 }
 
 .task-list,
 .skeleton-list {
   display: flex;
   flex-direction: column;
-  gap: $spacing-lg;
+  gap: $spacing-md;
 }
 
 .task-card,
@@ -396,14 +416,14 @@ onPullDownRefresh(loadTasks)
   width: 100%;
   box-sizing: border-box;
   margin: 0;
-  padding: $spacing-lg;
+  padding: $spacing-sm $component-page-padding-x;
   display: flex;
   flex-direction: column;
-  gap: $spacing-md;
-  border: 1rpx solid $color-border-subtle;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
+  gap: $spacing-sm;
+  border: 1rpx solid $color-identity-dna-hair-soft;
+  border-radius: $border-radius-dna-card;
+  background: $color-identity-dna-card;
+  box-shadow: none;
   text-align: left;
   line-height: 1.5;
 }
@@ -427,7 +447,7 @@ onPullDownRefresh(loadTasks)
 
 .task-title {
   min-width: 0;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.35;
@@ -446,13 +466,13 @@ onPullDownRefresh(loadTasks)
 }
 
 .status-pill.is-live {
-  background: $color-semantic-success-bg;
-  color: $color-semantic-success-strong;
+  background: $color-identity-dna-sage-soft;
+  color: $color-identity-dna-pine;
 }
 
 .status-pill.is-ended {
-  background: $color-bg-page;
-  color: $color-text-muted;
+  background: $color-identity-dna-bone-cool;
+  color: $color-identity-dna-ink-mid;
 }
 
 .task-meta {
@@ -460,20 +480,22 @@ onPullDownRefresh(loadTasks)
   align-items: center;
   flex-wrap: wrap;
   gap: $spacing-xs;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-sm;
   line-height: 1.5;
 }
 
 .meta-dot {
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-soft;
 }
 
 .task-desc {
-  color: $color-text-body;
+  overflow: hidden;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-base;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .task-progress {
@@ -487,41 +509,46 @@ onPullDownRefresh(loadTasks)
   align-items: center;
   justify-content: space-between;
   gap: $spacing-md;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-sm;
   line-height: 1.5;
 }
 
 .strong {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-weight: $typography-font-weight-semibold;
 }
 
-.progress-pct {
-  color: $color-text-body;
-  font-weight: $typography-font-weight-semibold;
+.progress-pending {
+  flex: none;
+  color: $color-identity-dna-ink-mid;
+  font-weight: $typography-font-weight-medium;
+}
+
+.progress-pending.is-zero {
+  color: $color-identity-dna-ink-soft;
 }
 
 .progress-track {
   // 6px 进度条是局部视觉值，tokens 暂无对应项。
   height: 12rpx;
   border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
+  background: $color-identity-dna-hair-soft;
   overflow: hidden;
 }
 
 .progress-fill {
   height: 100%;
   border-radius: $border-radius-full;
-  background: $color-brand-primary;
+  background: $color-identity-dna-sage-deep;
 }
 
 .progress-fill.is-ended {
-  background: $color-text-muted;
+  background: $color-identity-dna-ink-mid;
 }
 
 .transfer-note {
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-soft;
   font-size: $typography-font-size-xs;
   line-height: 1.5;
 }
@@ -529,44 +556,30 @@ onPullDownRefresh(loadTasks)
 .task-foot {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: $spacing-sm $spacing-md;
-  padding-top: $spacing-md;
-  border-top: 1rpx dashed $color-border-subtle;
-}
-
-.pending-badge {
-  // 徽标最小高度为局部排版值。
-  min-height: 48rpx;
-  padding: 0 $spacing-sm;
-  display: inline-flex;
-  align-items: center;
-  border-radius: $border-radius-full;
-  background: $color-semantic-warning-bg;
-  color: $color-semantic-warning-strong;
-  font-size: $typography-font-size-xs;
-  font-weight: $typography-font-weight-semibold;
-}
-
-.pending-badge.is-zero {
-  background: $color-bg-page;
-  color: $color-text-muted;
+  justify-content: space-between;
+  gap: $spacing-sm;
+  padding-top: $spacing-sm;
+  border-top: 1rpx solid $color-identity-dna-hair-soft;
 }
 
 .foot-copy {
-  color: $color-text-muted;
+  min-width: 0;
+  overflow: hidden;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
-  line-height: 1.5;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .task-link {
-  margin-left: auto;
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: $spacing-xs;
-  color: $color-brand-primary-dark;
-  font-size: $typography-font-size-sm;
-  font-weight: $typography-font-weight-semibold;
+  color: $color-identity-dna-sage-deep;
+  font-size: $typography-font-size-xs;
+  font-weight: $typography-font-weight-medium;
 }
 
 .chev {
@@ -581,21 +594,21 @@ onPullDownRefresh(loadTasks)
   align-items: center;
   gap: $spacing-md;
   padding: $spacing-xl $spacing-lg;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
+  border: 1rpx solid $color-identity-dna-hair-soft;
+  border-radius: $border-radius-dna-card;
+  background: $color-identity-dna-card;
   text-align: center;
 }
 
 .state-title {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xl;
   font-weight: $typography-font-weight-semibold;
 }
 
 .state-desc,
 .filter-empty {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-base;
   line-height: 1.6;
 }
@@ -608,8 +621,8 @@ onPullDownRefresh(loadTasks)
   align-items: center;
   justify-content: center;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
-  color: $color-text-primary;
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-bone;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
 }
@@ -618,7 +631,7 @@ onPullDownRefresh(loadTasks)
   min-height: $component-input-height;
   display: flex;
   align-items: center;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-semibold;
 }
@@ -626,8 +639,8 @@ onPullDownRefresh(loadTasks)
 .error-strip {
   padding: $spacing-md $spacing-lg;
   border-radius: $border-radius-lg;
-  background: $color-semantic-danger-bg;
-  color: $color-semantic-danger-strong;
+  background: $color-identity-dna-danger-soft;
+  color: $color-identity-dna-danger;
   font-size: $typography-font-size-sm;
   line-height: 1.5;
 }
@@ -636,7 +649,7 @@ onPullDownRefresh(loadTasks)
   display: block;
   height: $spacing-lg;
   border-radius: $border-radius-full;
-  background: $color-border-subtle;
+  background: $color-identity-dna-hair;
   animation: sk-pulse 1.3s $animation-easing-default infinite;
 }
 

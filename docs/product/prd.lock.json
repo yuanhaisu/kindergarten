@@ -234,7 +234,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-09-tasks-index.md",
-        "hash": "3d121c4869005cf7f8e1c6b2925e185585ca1cc851ef3bcfdb5eff14df6a36f0"
+        "hash": "760b724214e1d4ba94aeb7fe6f03ebf8ef992bc1a55202d5e35fd9c73bcd1255"
       },
       "contracts": {
         "backend/api/api-teacher/09-class-and-tasks.md": "8425c30d11988b45e7432c01f18e285f1f0f49e71b7a135943c2eb88195d2e0a"
@@ -248,8 +248,8 @@
         "empty",
         "light"
       ],
-      "reviewedAt": "2026-12-05",
-      "reason": "C5 final review fix: 老师任务契约新增 combined detail 与补交字段说明"
+      "reviewedAt": "2026-12-11",
+      "reason": "#318 DNA scope sync only; runtime and visual evidence pending #326"
     },
     "parent/21-tasks": {
       "scope": "v1",
@@ -322,17 +322,17 @@
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail",
-        "hash": "7e72a596ef3f3cf6fdae645ca2312624c1e009e79e54ce9acd74f3a09abf79e3",
+        "hash": "ad8c797af0a7674b6be9a11a219e30a499d2114e340b9ad2a8950b8b4321c840",
         "files": {
           "index.html": "8599905354048f4ddf9e0492317a319de0f77954e85a9dd5f1758a31668ce5d9",
           "styles.css": "b8cbb3a9ca2c4647f8817f016786b429c0cb0e141daaba31d339e125c6d9842a",
           "app.js": "e6b427b1d908d7fdba9d963b970f348a4373b89732942dd56886972cb7321cb6",
-          "notes.md": "0e224f57b50d5072e33ced3e8438d283011358373d84de7b9ededf261cfd987b"
+          "notes.md": "0e33800ede0b2bcc87cec44bb7775b9cc0f23b421370f23fd8789db48b2d06c6"
         }
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-10-tasks-detail.md",
-        "hash": "3f3e843c00c48252fcb8d8eaa3ebfde82f7c2aceeebed53130ecd173672777cf"
+        "hash": "dc9f7b5202098da3f8d3da7c535248c69986d34ca470e33c5e93ad8751265ae5"
       },
       "contracts": {
         "backend/api/api-teacher/09-class-and-tasks.md": "8425c30d11988b45e7432c01f18e285f1f0f49e71b7a135943c2eb88195d2e0a"
@@ -340,50 +340,34 @@
       "states": [
         "pending",
         "parent-withdrawn",
-        "select",
-        "batch-sticker",
-        "batch-result",
-        "batch-partial",
         "submitted",
         "modified",
         "sheet",
-        "voice-text",
         "closed",
         "closed-next",
         "supplement",
         "supplement-sent",
-        "missing",
-        "invite-roster",
         "no-submissions",
-        "share-card",
-        "remind-confirm",
-        "remind-sending",
-        "remind-success",
-        "remind-partial",
-        "remind-unbound",
-        "end-confirm",
-        "ended",
-        "withdraw-confirm",
-        "withdrawn"
+        "share-card"
       ],
-      "reviewedAt": "2026-12-05",
-      "reason": "C5 final review fix: 标记批量回应 Out of Scope 并使用 combined detail 同一 RR 快照"
+      "reviewedAt": "2026-12-11",
+      "reason": "#318 G9 scope sync only; runtime and visual evidence pending #326"
     },
     "teacher/10a-tasks-create": {
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10a-tasks-create",
-        "hash": "4d7e255b037fdeac0ed7d4dcccddeae8ad50e0cd11ce807d473ac9f22afa851c",
+        "hash": "cae2749a1ca24cb2b76783f63c6f340200246d9fa3c3e50eaf3097874ea9a956",
         "files": {
-          "index.html": "140eaaa7e2ea937f34ecb2ba0a9af5ac73e7b98d382433243f866e01631a8029",
-          "styles.css": "beabd44c708d5080c1d05912f5c90d35446b12528aba1812e999aa2103fb1846",
-          "app.js": "68700d549e599e3e387fc6154be64ff6109861f4ec2cf6eee1736c2a5f2cf2fb",
-          "notes.md": "6718ad52440e0d314635c521671917de5c78e48731bb777011e73bc099cff6f6"
+          "index.html": "d8873fc859a811c17f3c0744ff4f1e2d31d8d9c57f2810685a4f53dfbb9f2571",
+          "styles.css": "cc9540a72eee03aaf9e71a68bd3829f4b90439bb5e5d565fd92b90283bb02838",
+          "app.js": "a123e83de802c9ca10e5de5fd07fcf3ccc4bac6bafd4c06dfb5d8bd00984ad6a",
+          "notes.md": "a276e0c65f22bc2f91697c01a6ad5a8047b95109f031ef555a22cee5fdde3143"
         }
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-10a-tasks-create.md",
-        "hash": "f4820d60fb202d8447dc8325587c0d171a8b017c6afcab0ca399d380b7811a84"
+        "hash": "8748fb4db990b9cf89801d6809ebb667cf923c9c0f2f0bdd2da319ed44e36b09"
       },
       "contracts": {
         "backend/api/api-teacher/09-class-and-tasks.md": "8425c30d11988b45e7432c01f18e285f1f0f49e71b7a135943c2eb88195d2e0a"
@@ -402,8 +386,8 @@
         "error",
         "late"
       ],
-      "reviewedAt": "2026-12-05",
-      "reason": "C5 final review fix: 10a 创建/编辑补交开关与 combined detail 对齐 #277/#278"
+      "reviewedAt": "2026-12-11",
+      "reason": "#318 late-submission v1 scope sync only; runtime evidence pending #326"
     },
     "teacher/01-growth-create": {
       "scope": "v1",

@@ -2,11 +2,13 @@
 
 > 设计：`docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10a-tasks-create`
 > 契约：`backend/api/api-teacher/09-class-and-tasks.md`（§8 亲子任务、§9 记录型任务 P0 增量）
-> 状态：P2 任务模块；设计基线 `design-v1.0.2` / `eadbf0bd`
+> 状态：P2 任务模块；设计基线 `design-v1.0.2` / `eadbf0bd`；#318 DNA 代码已迁移，runtime / 视觉证据 pending #326，未 accept
 
 ## 1. 页面定位
 
 老师创建或编辑**记录型**亲子任务。v1 只采集记录型字段；公开申请、星星罐、回应仪式、积分、草稿、语音回应全部移除。回应方式固定为「贴纸 + 文字」。编辑态与创建态复用同一页面。
+
+#318 按已批准 DNA v1 迁移为骨白画布、松墨衬线页标题、发丝线表单卡与鼠尾草状态色；G9（#299）将 `allow_late_submission` 纳入 v1，创建与编辑均可配置，活动任务仍由管理端整组维护。runtime / 视觉证据 pending #326。
 
 ## 2. 入口与出口
 
@@ -61,7 +63,7 @@
 | 分享卡（班级） | `?state=share-card` | 原生转发 / 保存海报 |
 | 分享卡（个别） | `?state=share-card-individual` | 仅发送给乐乐家长 |
 | 创建失败 | `?state=error` | 红条 + 重试；保留已填内容 |
-| 补交 B/C | `?state=late` | 页级 B/C 横幅；补交开关已并入默认表单，此深链仅保留视觉参考 |
+| v1 | 允许补交 | `?state=late` | 补交开关选「允许」；创建与编辑均发送 `allow_late_submission=true` |
 
 > 未知 state 回落 default；已移除的 `public` / `star` / `validation` 不再存在。
 
@@ -125,14 +127,16 @@
 - [ ] AC7：错误态保留内容 + 重试；返回按 `from` 正确。
 - [ ] AC8：补交开关在创建与编辑态均可用；有提交后切换仍发送 `allow_late_submission`；活动任务禁用。
 - [ ] AC9：无 public/star/points/draft/语音/积分；无「老师已阅」。
+- [ ] AC10：#318 静态门禁已通过（10a 使用批准 DNA token、无 legacy 品牌渐变/暖阴影，`state=late` 属于 v1 manifest/gallery/shots）；runtime / 视觉证据 pending #326。
+- [ ] AC11：390×844 DNA 视觉与真实点击（补交开/关、创建、编辑锁定）证据 pending #326；未完成前不得 accept。
 
 ## 10. 待决 / TBC
 
 | 编号 | 问题 | 影响 | 建议 |
 |---|---|---|---|
-| Q1 | 编辑冻结 | 数据一致性 | **已决定（C5-T1）**：后端已冻结五项，UI 锁定态后续切片 |
-| Q2 | 提交数 | 锁定条 | 明确 `submission_count` 来源 |
-| Q3 | allow_late | v1 边界 | **已决定（C5-T1 / 最终 review fix）**：10a 采集并在创建/编辑发送，有提交后仍可改 |
+| Q1 | 编辑冻结 | 数据一致性 | **已实现**：有提交冻结五项，说明/要求/补交仍可改 |
+| Q2 | 提交数 | 锁定条 | 使用 `submission_history_count`（含撤回、排除软删） |
+| Q3 | allow_late | v1 边界 | **已决定（C5-T1 / G9）**：10a 创建与编辑均采集并发送，有提交后仍可改 |
 | Q4 | 分享卡字段 | 分享 | 对齐 share-card |
 | Q5 | 编辑失败态 | 健壮性 | 补错误/重试设计 |
 | Q6 | 幼儿选择 | 规模 | 全量 + 搜索/分页策略 |
@@ -140,6 +144,7 @@
 ## 11. 证据
 
 - C5-T1 后端：`TestTaskC5T1AllowLateSubmissionRoundTrip`、`TestTaskC5T1TeacherEditFreeze`、`TestTaskC5T1TeacherUpdateMinimalSafeFields`、`TestTaskC5T1TeacherMinimalUpdateAllowsInactiveHistoricalTarget`、`TestTaskC5T1TeacherOmittedTitleAndLinkPreserveHistoricalWhitespace`、`TestTaskC5T1TeacherUpdateMapsLockConflict`、`TestTaskC5T1TeacherStructuralEditRacesFirstSubmission`、`TestTaskC5T1AdminEditFreeze`、`TestTaskC5T1AdminRequirementsPointerSemantics`、`TestTaskC5T1AdminCreateRequirementsAndLateSubmission`、`TestTaskC5T1ActivityRequirementsRoundTrip`、`TestTaskC5T1ActivityEndIgnoresUnchangedStructure`、`TestTaskC5T1AdminHistoricalWhitespaceDoesNotLockSafeUpdates`、`TestTaskC5T1AdminEndIndividualLateTaskWithInactiveTarget`；管理端锁定态、整组状态与请求体契约 `lockedFieldsForTask` / `activityFormStateFromDetails` / `ACTIVITY_STATUS_MIXED_MESSAGE` / `taskUpdateBody.test.ts`，新建/编辑/锁定态均携带 `requirements` 与 `allow_late_submission`（TC-NEW-TSK-0147/0149/0150/0151/0153/0154/0155/0156/0157/0160/0161/0162/0163/0164/0165/0166/0167）。
+- #318 静态证据：`teacher/tests/task-record-ui.test.mjs` 覆盖 09/10/10a DNA token、G9 v1 页集与 10a late v1；runtime / 视觉证据 pending #326。
 
 - DOM/状态：`docs/product/evidence/teacher-10a-tasks-create/*.json`（12 态）
 - 截图：同目录 `*.png`

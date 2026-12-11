@@ -1043,6 +1043,9 @@
 | TC-NEW-TSK-0213 | 撤回后编辑冻结与失效目标保存 | P0 | FUNC | ✅ `TestTeacherTaskC5T6BSubmissionHistorySurvivesWithdraw` / `TestTeacherTaskC5T6BInactiveTargetWithoutHistoryAllowsSafeUpdate`：历史计数包含撤回；无历史目标转班可保留原目标改说明，新目标仍校验归属 |
 | TC-NEW-TSK-0214 | 上海业务日与详情返回刷新 | P0 | FUNC | ✅ `teacher/tests/task-record-ui.test.mjs` 覆盖 Asia/Shanghai 午夜边界、服务端 business_date 优先、10 `onShow` 刷新与 10a 失效目标保留 |
 | TC-NEW-TSK-0215 | 旧回应提示与原型字体资产 | P0 | FUNC | ✅ `TestTeacherTaskC5T6BPriorResponseFlagRequiresActualResponse` / UI 测试：回应前修改为 false，旧回应挤出最近三条后仍为 true；字体引用全部为仓库内资产且无外链 |
+| TC-NEW-TSK-0216 | 老师 09 DNA 与 G9 v1 页集门禁 | P1 | FUNC | ✅ #318 静态：09/10/10a 使用批准 DNA token、无 legacy 品牌渐变/暖阴影；10 排除状态不在 v1 manifest/gallery/shots，10a `late` 纳入 v1；runtime / 视觉证据 pending #326，未 accept |
+| TC-NEW-TSK-0217 | 老师 10 DNA 单条/补充/历史 | P1 | FUNC | ✅ #318 静态：10 保留单条回应、补充回应、append-only 分页历史，且无名单、邀请提醒、选中批量、部分失败、语音与手动结束/撤回；真实点击 pending #326 |
+| TC-NEW-TSK-0218 | 老师 10a DNA 补交创建/编辑 | P1 | FUNC | ✅ #318 静态：10a 创建与锁定编辑均发送 `allow_late_submission`，活动任务禁用；`state=late` 为 v1；真实点击与 390×844 视觉 pending #326 |
 
 ## 班级相册（ALB）— 老师端班级相册
 

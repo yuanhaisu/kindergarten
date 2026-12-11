@@ -393,8 +393,16 @@ onPullDownRefresh(refreshAll)
 </script>
 
 <template>
-  <PageShell>
+  <PageShell background="var(--color-identity-dna-bone)">
     <view class="page">
+      <view class="page-head">
+        <view class="back" @click="goBack">‹</view>
+        <view class="head-copy">
+          <text class="page-title">亲子任务</text>
+          <text class="head-sub">{{ className || "本班" }}{{ task.title ? ` · ${task.title}` : "" }}</text>
+        </view>
+      </view>
+
       <view v-if="isInitialLoading" class="skeleton-view">
         <view class="skeleton-card">
           <view class="sk sk-title" />
@@ -723,8 +731,48 @@ onPullDownRefresh(refreshAll)
 .page {
   display: flex;
   flex-direction: column;
-  gap: $spacing-lg;
+  gap: $spacing-md;
   padding-bottom: $spacing-xl;
+}
+
+.page-head {
+  display: flex;
+  align-items: center;
+  gap: $spacing-md;
+}
+
+.back {
+  width: $component-input-height;
+  height: $component-input-height;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-3xl;
+  line-height: 1;
+}
+
+.head-copy {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-xs;
+}
+
+.page-title {
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h1;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.25;
+}
+
+.head-sub {
+  color: $color-identity-dna-ink-mid;
+  font-size: $typography-font-size-sm;
+  line-height: 1.4;
 }
 
 .hero,
@@ -733,10 +781,11 @@ onPullDownRefresh(refreshAll)
 .settings,
 .state-panel,
 .skeleton-card {
-  padding: $spacing-lg;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
+  padding: $spacing-md $component-page-padding-x;
+  border: 1rpx solid $color-identity-dna-hair-soft;
+  border-radius: $border-radius-dna-card;
+  background: $color-identity-dna-card;
+  box-shadow: none;
 }
 
 .hero-chips,
@@ -755,31 +804,31 @@ onPullDownRefresh(refreshAll)
   display: inline-flex;
   align-items: center;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
-  color: $color-text-muted;
+  background: $color-identity-dna-card-soft;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-semibold;
 }
 
 .chip-live {
-  background: $color-semantic-success-bg;
-  color: $color-semantic-success-strong;
+  background: $color-identity-dna-sage-soft;
+  color: $color-identity-dna-pine;
 }
 
 .chip-ended {
-  background: $color-bg-page;
-  color: $color-text-muted;
+  background: $color-identity-dna-card-soft;
+  color: $color-identity-dna-ink-mid;
 }
 
 .chip-frequency {
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-soft;
+  color: $color-identity-dna-sage-deep;
 }
 
 .hero-title {
   display: block;
   margin-top: $spacing-md;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-2xl;
   font-weight: $typography-font-weight-bold;
   line-height: 1.35;
@@ -788,19 +837,19 @@ onPullDownRefresh(refreshAll)
 
 .hero-meta {
   margin-top: $spacing-sm;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
   line-height: 1.5;
 }
 
 .meta-dot {
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-soft;
 }
 
 .hero-desc {
   display: block;
   margin-top: $spacing-md;
-  color: $color-text-body;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-base;
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -810,7 +859,7 @@ onPullDownRefresh(refreshAll)
 .hero-requirements {
   align-items: flex-start;
   margin-top: $spacing-md;
-  color: $color-text-body;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-sm;
   line-height: 1.55;
 }
@@ -819,8 +868,8 @@ onPullDownRefresh(refreshAll)
   flex: none;
   padding: 0 $spacing-xs;
   border-radius: $border-radius-sm;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-soft;
+  color: $color-identity-dna-sage-deep;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-semibold;
 }
@@ -845,14 +894,14 @@ onPullDownRefresh(refreshAll)
 }
 
 .stat-num {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-2xl;
   font-weight: $typography-font-weight-bold;
   line-height: 1.2;
 }
 
 .stat-label {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
 }
 
@@ -864,8 +913,8 @@ onPullDownRefresh(refreshAll)
   flex-wrap: wrap;
   gap: $spacing-sm;
   padding-top: $spacing-md;
-  border-top: 1rpx solid $color-bg-page;
-  color: $color-text-muted;
+  border-top: 1rpx solid $color-identity-dna-hair-soft;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
   line-height: 1.5;
 }
@@ -874,8 +923,9 @@ onPullDownRefresh(refreshAll)
   display: flex;
   gap: $spacing-xs;
   padding: $spacing-xs;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
+  border: 1rpx solid $color-identity-dna-hair-soft;
+  border-radius: $border-radius-dna-card;
+  background: $color-identity-dna-card;
 }
 
 .tab {
@@ -887,14 +937,14 @@ onPullDownRefresh(refreshAll)
   justify-content: center;
   gap: $spacing-xs;
   border-radius: $border-radius-full;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
 }
 
 .tab.is-active {
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-soft;
+  color: $color-identity-dna-sage-deep;
   font-weight: $typography-font-weight-semibold;
 }
 
@@ -903,7 +953,7 @@ onPullDownRefresh(refreshAll)
   min-width: 32rpx;
   padding: 0 $spacing-xs;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
+  background: $color-identity-dna-card-soft;
   font-size: $typography-font-size-xs;
   line-height: 1.5;
   text-align: center;
@@ -922,19 +972,19 @@ onPullDownRefresh(refreshAll)
   align-items: center;
   justify-content: space-between;
   margin-bottom: $spacing-sm;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-sm;
 }
 
 .group-title {
-  color: $color-text-body;
+  color: $color-identity-dna-pine-soft;
   font-weight: $typography-font-weight-semibold;
 }
 
 .checkin {
   display: flex;
   flex-direction: column;
-  gap: $spacing-md;
+  gap: $spacing-sm;
 }
 
 .checkin-head {
@@ -951,8 +1001,8 @@ onPullDownRefresh(refreshAll)
   align-items: center;
   justify-content: center;
   border-radius: $border-radius-full;
-  background: $gradient-brand-soft;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-soft;
+  color: $color-identity-dna-sage-deep;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
 }
@@ -970,7 +1020,7 @@ onPullDownRefresh(refreshAll)
 }
 
 .who-name {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-semibold;
 }
@@ -978,26 +1028,26 @@ onPullDownRefresh(refreshAll)
 .trace-tag {
   padding: 0 $spacing-xs;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
-  color: $color-text-muted;
+  background: $color-identity-dna-card-soft;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
   line-height: 1.6;
 }
 
 .trace-tag.is-modified {
-  background: $color-semantic-warning-bg;
-  color: $color-semantic-warning-strong;
+  background: $color-identity-dna-marigold-soft;
+  color: $color-identity-dna-terracotta-text;
 }
 
 .trace-tag.is-withdrawn {
-  background: $color-semantic-danger-bg;
-  color: $color-semantic-danger-strong;
+  background: $color-identity-dna-danger-soft;
+  color: $color-identity-dna-danger;
 }
 
 .when {
   display: block;
   margin-top: $spacing-xs;
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-soft;
   font-size: $typography-font-size-xs;
   line-height: 1.5;
 }
@@ -1006,21 +1056,21 @@ onPullDownRefresh(refreshAll)
   align-self: flex-start;
   padding: $spacing-xs $spacing-sm;
   border-radius: $border-radius-lg;
-  background: $color-semantic-warning-bg;
-  color: $color-semantic-warning-strong;
+  background: $color-identity-dna-marigold-soft;
+  color: $color-identity-dna-terracotta-text;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-semibold;
 }
 
 .checkin-text {
-  color: $color-text-body;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-md;
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
 
 .checkin-text.is-empty {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-base;
 }
 
@@ -1030,7 +1080,7 @@ onPullDownRefresh(refreshAll)
   width: 240rpx;
   height: 240rpx;
   border-radius: $component-card-radius;
-  background: $color-bg-page;
+  background: $color-identity-dna-card-soft;
 }
 
 .trace-box {
@@ -1039,21 +1089,21 @@ onPullDownRefresh(refreshAll)
   gap: $spacing-sm;
   padding: $spacing-md;
   border-radius: $border-radius-lg;
-  background: $color-bg-page;
+  background: $color-identity-dna-card-soft;
 }
 
 .trace-box.is-modified {
-  background: $color-semantic-warning-bg;
+  background: $color-identity-dna-marigold-soft;
 }
 
 .trace-box.is-withdrawn {
-  background: $color-semantic-danger-bg;
+  background: $color-identity-dna-danger-soft;
 }
 
 .trace-title,
 .trace-time,
 .trace-event {
-  color: $color-text-body;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-sm;
   line-height: 1.5;
 }
@@ -1066,7 +1116,7 @@ onPullDownRefresh(refreshAll)
   display: flex;
   flex-direction: column;
   gap: $spacing-xs;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
 }
 
@@ -1086,8 +1136,8 @@ onPullDownRefresh(refreshAll)
   align-items: center;
   justify-content: center;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
-  color: $color-text-primary;
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-bone;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-semibold;
 }
@@ -1096,7 +1146,7 @@ onPullDownRefresh(refreshAll)
   min-height: $component-input-height;
   display: flex;
   align-items: center;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-sage-deep;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-semibold;
 }
@@ -1107,7 +1157,7 @@ onPullDownRefresh(refreshAll)
   gap: $spacing-md;
   padding: $spacing-md;
   border-radius: $border-radius-lg;
-  background: $color-bg-page;
+  background: $color-identity-dna-card-soft;
 }
 
 .response-head {
@@ -1115,7 +1165,7 @@ onPullDownRefresh(refreshAll)
   align-items: center;
   justify-content: space-between;
   gap: $spacing-md;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
 }
 
@@ -1127,14 +1177,14 @@ onPullDownRefresh(refreshAll)
 
 .response-sticker,
 .supplement-sticker {
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-sage-deep;
   font-size: $typography-font-size-2xl;
 }
 
 .response-text,
 .response-content,
 .supplement-content {
-  color: $color-text-body;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-base;
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -1151,7 +1201,7 @@ onPullDownRefresh(refreshAll)
 }
 
 .supplement-title {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
 }
 
@@ -1167,7 +1217,7 @@ onPullDownRefresh(refreshAll)
 }
 
 .neutral-note {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-sm;
 }
 
@@ -1183,7 +1233,7 @@ onPullDownRefresh(refreshAll)
   display: flex;
   align-items: center;
   gap: $spacing-md;
-  border-bottom: 1rpx solid $color-bg-page;
+  border-bottom: 1rpx solid $color-identity-dna-hair-soft;
 }
 
 .settings-cell:last-child {
@@ -1191,21 +1241,21 @@ onPullDownRefresh(refreshAll)
 }
 
 .settings-label {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-medium;
 }
 
 .settings-value {
   margin-left: auto;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
   text-align: right;
 }
 
 .chev {
   flex: none;
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-soft;
   font-size: $typography-font-size-lg;
 }
 
@@ -1218,13 +1268,13 @@ onPullDownRefresh(refreshAll)
 }
 
 .state-title {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xl;
   font-weight: $typography-font-weight-semibold;
 }
 
 .state-desc {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-base;
   line-height: 1.6;
 }
@@ -1237,16 +1287,16 @@ onPullDownRefresh(refreshAll)
 }
 
 .state-action.is-secondary {
-  border: 1rpx solid $color-border-hairline;
-  background: $color-bg-card;
-  color: $color-text-body;
+  border: 1rpx solid $color-identity-dna-hair;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-pine-soft;
 }
 
 .text-link {
   min-height: $component-input-height;
   display: flex;
   align-items: center;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-sage-deep;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-semibold;
 }
@@ -1254,8 +1304,8 @@ onPullDownRefresh(refreshAll)
 .error-strip {
   padding: $spacing-md $spacing-lg;
   border-radius: $border-radius-lg;
-  background: $color-semantic-danger-bg;
-  color: $color-semantic-danger-strong;
+  background: $color-identity-dna-danger-soft;
+  color: $color-identity-dna-danger;
   font-size: $typography-font-size-sm;
   line-height: 1.5;
 }
@@ -1275,7 +1325,7 @@ onPullDownRefresh(refreshAll)
   display: block;
   height: $spacing-lg;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
+  background: $color-identity-dna-card-soft;
   animation: sk-pulse 1.3s $animation-easing-default infinite;
 }
 
@@ -1283,7 +1333,7 @@ onPullDownRefresh(refreshAll)
   flex: 1;
   // 统计骨架高度为局部布局值。
   height: 120rpx;
-  background: $color-bg-card;
+  background: $color-identity-dna-card;
 }
 
 .sk-title {
@@ -1314,7 +1364,7 @@ onPullDownRefresh(refreshAll)
   right: 0;
   bottom: 0;
   left: 0;
-  background: $color-text-primary;
+  background: $color-identity-dna-pine;
   // 遮罩透明度为局部视觉值。
   opacity: 0.44;
 }
@@ -1326,8 +1376,8 @@ onPullDownRefresh(refreshAll)
   display: flex;
   flex-direction: column;
   border-radius: $border-radius-2xl $border-radius-2xl 0 0;
-  background: $color-bg-card;
-  box-shadow: $shadow-lg;
+  background: $color-identity-dna-card;
+  box-shadow: none;
 }
 
 .sheet.is-history {
@@ -1340,7 +1390,7 @@ onPullDownRefresh(refreshAll)
   height: 8rpx;
   margin: $spacing-md auto 0;
   border-radius: $border-radius-full;
-  background: $color-border-hairline;
+  background: $color-identity-dna-hair;
 }
 
 .sheet-head {
@@ -1349,12 +1399,12 @@ onPullDownRefresh(refreshAll)
   justify-content: space-between;
   gap: $spacing-md;
   padding: $spacing-md $spacing-lg;
-  border-bottom: 1rpx solid $color-bg-page;
+  border-bottom: 1rpx solid $color-identity-dna-hair-soft;
 }
 
 .sheet-title {
   display: block;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xl;
   font-weight: $typography-font-weight-semibold;
 }
@@ -1362,7 +1412,7 @@ onPullDownRefresh(refreshAll)
 .sheet-sub {
   display: block;
   margin-top: $spacing-xs;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-sm;
   line-height: 1.5;
 }
@@ -1374,7 +1424,7 @@ onPullDownRefresh(refreshAll)
   display: flex;
   align-items: center;
   justify-content: center;
-  color: $color-text-body;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-2xl;
 }
 
@@ -1396,16 +1446,16 @@ onPullDownRefresh(refreshAll)
   align-items: center;
   justify-content: center;
   gap: $spacing-xs;
-  border: 1rpx solid $color-border-subtle;
+  border: 1rpx solid $color-identity-dna-hair;
   border-radius: $border-radius-lg;
-  background: $color-bg-page;
-  color: $color-text-body;
+  background: $color-identity-dna-card-soft;
+  color: $color-identity-dna-pine-soft;
 }
 
 .sticker-option.is-selected {
-  border-color: $color-brand-primary;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  border-color: $color-identity-dna-sage-deep;
+  background: $color-identity-dna-sage-soft;
+  color: $color-identity-dna-sage-deep;
 }
 
 .sticker-glyph {
@@ -1423,10 +1473,10 @@ onPullDownRefresh(refreshAll)
   min-height: 180rpx;
   margin-top: $spacing-lg;
   padding: $spacing-md;
-  border: 1rpx solid $color-border-hairline;
+  border: 1rpx solid $color-identity-dna-hair;
   border-radius: $border-radius-lg;
-  background: $color-bg-page;
-  color: $color-text-primary;
+  background: $color-identity-dna-card-soft;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
   line-height: 1.6;
 }
@@ -1437,23 +1487,23 @@ onPullDownRefresh(refreshAll)
   justify-content: space-between;
   gap: $spacing-md;
   margin-top: $spacing-sm;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
 }
 
 .form-error {
-  color: $color-semantic-danger;
+  color: $color-identity-dna-danger;
 }
 
 .form-hint {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
 }
 
 .sheet-footer {
   display: flex;
   gap: $spacing-md;
   padding: $spacing-md $spacing-lg calc(#{$spacing-lg} + env(safe-area-inset-bottom));
-  border-top: 1rpx solid $color-border-subtle;
+  border-top: 1rpx solid $color-identity-dna-hair;
 }
 
 .footer-btn {
@@ -1468,14 +1518,14 @@ onPullDownRefresh(refreshAll)
 }
 
 .footer-btn.primary {
-  background: $gradient-brand;
-  color: $color-text-primary;
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-bone;
 }
 
 .footer-btn.secondary {
-  border: 1rpx solid $color-border-hairline;
-  background: $color-bg-card;
-  color: $color-text-body;
+  border: 1rpx solid $color-identity-dna-hair;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-pine-soft;
 }
 
 .footer-btn.is-busy {
@@ -1492,13 +1542,13 @@ onPullDownRefresh(refreshAll)
 
 .history-state {
   padding: $spacing-xl 0;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-base;
   text-align: center;
 }
 
 .history-state.is-error {
-  color: $color-semantic-danger;
+  color: $color-identity-dna-danger;
 }
 
 .history-item {
@@ -1508,7 +1558,7 @@ onPullDownRefresh(refreshAll)
   padding: $spacing-md;
   margin-bottom: $spacing-md;
   border-radius: $border-radius-lg;
-  background: $color-bg-page;
+  background: $color-identity-dna-card-soft;
 }
 
 .history-head {
@@ -1519,7 +1569,7 @@ onPullDownRefresh(refreshAll)
 }
 
 .history-version {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-semibold;
 }
@@ -1527,19 +1577,19 @@ onPullDownRefresh(refreshAll)
 .history-event {
   padding: 0 $spacing-xs;
   border-radius: $border-radius-full;
-  background: $color-bg-card;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-sage-deep;
   font-size: $typography-font-size-xs;
 }
 
 .history-meta {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
   line-height: 1.5;
 }
 
 .history-content {
-  color: $color-text-body;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-base;
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -1550,11 +1600,11 @@ onPullDownRefresh(refreshAll)
   flex-direction: column;
   gap: $spacing-sm;
   padding-top: $spacing-sm;
-  border-top: 1rpx solid $color-border-subtle;
+  border-top: 1rpx solid $color-identity-dna-hair;
 }
 
 .history-response-label {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
 }
 
@@ -1564,8 +1614,8 @@ onPullDownRefresh(refreshAll)
   justify-content: space-between;
   gap: $spacing-md;
   padding: $spacing-md $spacing-lg calc(#{$spacing-md} + env(safe-area-inset-bottom));
-  border-top: 1rpx solid $color-border-subtle;
-  color: $color-text-muted;
+  border-top: 1rpx solid $color-identity-dna-hair;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-sm;
 }
 
@@ -1576,12 +1626,12 @@ onPullDownRefresh(refreshAll)
   align-items: center;
   justify-content: center;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
-  color: $color-text-body;
+  background: $color-identity-dna-card-soft;
+  color: $color-identity-dna-pine-soft;
 }
 
 .pager-btn.is-disabled {
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-soft;
 }
 
 @keyframes sk-pulse {

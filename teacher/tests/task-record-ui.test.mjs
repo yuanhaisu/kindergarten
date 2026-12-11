@@ -316,3 +316,70 @@ test("10 详情单请求读取任务统计与队列，10a 补交开关进入创�
   assert.match(create, /allow_late_submission/)
   assert.match(create, /说明、提交要求与补交规则仍可修改/)
 })
+
+test("09/10/10a 生产页使用批准 DNA token，不混回 legacy 橙色与暖阴影", () => {
+  const required = [
+    /\$color-identity-dna-bone/,
+    /\$color-identity-dna-pine/,
+    /\$color-identity-dna-hair/,
+    /\$border-radius-dna-card/,
+    /\$typography-font-family-serif/
+  ]
+  for (const path of ["src/pages/tasks/index.vue", "src/pages/tasks/detail.vue", "src/pages/tasks/create.vue"]) {
+    const source = read(path)
+    for (const pattern of required) assert.match(source, pattern, `${path} 缺少 DNA token ${pattern}`)
+    assert.doesNotMatch(source, /\$color-brand-primary|\$gradient-brand|\$shadow-(?:sm|md|lg)/, `${path} 不应混用 legacy 品牌/阴影`)
+  }
+})
+
+test("10 生产页不暴露 G9 排除的名单、邀请提醒、批量、部分失败与语音能力", () => {
+  const detail = read("src/pages/tasks/detail.vue")
+  for (const pattern of [
+    /未提交名单/, /邀请/, /提醒/, /多选/, /全选/, /批量回应/, /部分失败/,
+    /语音/, /老师已阅/, /participants/i, /batchRespondTeacherTask/i
+  ]) {
+    assert.doesNotMatch(detail, pattern, `10 不应包含 G9 排除能力 ${pattern}`)
+  }
+  assert.match(detail, /补充回应/)
+  assert.match(detail, /查看全部历史/)
+})
+
+test("G9 v1 页集移除排除状态，补交状态纳入 10a v1", () => {
+  const manifest = JSON.parse(read("../docs/product/prd.manifest.json"))
+  const detail = manifest.pages.find((page) => page.id === "teacher/10-tasks-detail")
+  const excluded = new Set([
+    "select", "batch-sticker", "batch-result", "batch-partial", "voice-text",
+    "missing", "invite-roster", "remind-confirm", "remind-sending", "remind-success",
+    "remind-partial", "remind-unbound", "end-confirm", "ended", "withdraw-confirm", "withdrawn"
+  ])
+  for (const state of detail.states) assert.equal(excluded.has(state.id), false, `${state.id} 不应进入 10 v1 页集`)
+  for (const required of ["parent-withdrawn", "submitted", "modified", "closed", "supplement", "no-submissions"]) {
+    assert.ok(detail.states.some((state) => state.id === required), `10 v1 缺少 ${required}`)
+  }
+  const create = manifest.pages.find((page) => page.id === "teacher/10a-tasks-create")
+  assert.equal(create.states.find((state) => state.id === "late")?.kind, "v1")
+
+  const gallery = read("../docs/design-previews/2026-11-19-teacher-dna-validation/index.html")
+  const detailSection = gallery.split('id="page-10-tasks-detail"')[1].split("</section>")[0]
+  for (const pattern of [/state=select/, /state=batch-/, /state=voice-text/, /state=missing/, /state=invite-roster/, /state=remind-/, /state=end-confirm/, /state=withdraw-/]) {
+    assert.doesNotMatch(detailSection, pattern, `10 画廊不应引用排除状态 ${pattern}`)
+  }
+  const createSection = gallery.split('id="page-10a-tasks-create"')[1].split("</section>")[0]
+  assert.match(createSection, /state=late/)
+
+  const shots = JSON.parse(read("../docs/design-previews/2026-11-19-teacher-dna-validation/_shared/shots-manifest.json"))
+  const detailShots = shots.pages["10-tasks-detail"].shots.map((shot) => shot.file)
+  for (const pattern of [/^preview-select/, /^preview-batch-/, /^preview-voice-text/, /^preview-missing/, /^preview-invite-roster/, /^preview-remind-/, /^preview-end-confirm/, /^preview-withdraw-/]) {
+    assert.equal(detailShots.some((name) => pattern.test(name)), false, `10 截图 manifest 不应记录排除状态 ${pattern}`)
+  }
+  assert.ok(shots.pages["10a-tasks-create"].shots.some((shot) => shot.file === "preview-late.png"))
+
+  const createPrototype = read("../docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10a-tasks-create/index.html")
+  assert.doesNotMatch(createPrototype, /bc-banner|B\/C 参考/)
+  assert.match(createPrototype, /id="late-field"[^>]*>/)
+  assert.doesNotMatch(createPrototype, /id="late-field"[^>]*hidden/)
+  assert.doesNotMatch(
+    read("../docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10a-tasks-create/app.js"),
+    /bc-banner|late-readonly/
+  )
+})

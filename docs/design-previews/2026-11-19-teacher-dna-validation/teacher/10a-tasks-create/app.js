@@ -460,7 +460,7 @@
           ? child.name + " · 编辑任务"
           : "个别幼儿 · 请选择幼儿";
       els.dockHint.textContent = locked
-        ? "已有提交，只保存说明和要求"
+        ? "已有提交，只保存说明、要求和补交规则"
         : enabled
           ? "保存后转发，家长会看到修改"
           : "填写标题和学习关系后可保存";
@@ -890,11 +890,8 @@
     openShareSheet(els.createdShare);
   }
   if (initialState === "picker") openPickerSheet(els.childPicker);
-  // 允许补交是 B/C 参考态：默认表单不出现该字段，深链打开时才显示并打标。
+  // G9：允许补交是 v1 字段；late 深链只滚动到开关，不显示 B/C 横幅。
   if (initialState === "late") {
-    document.getElementById("bc-banner").hidden = false;
-    document.getElementById("late-readonly").hidden = true;
-    document.getElementById("late-field").hidden = false;
     requestAnimationFrame(() => document.getElementById("late-field").scrollIntoView({ block: "center" }));
   }
 })();

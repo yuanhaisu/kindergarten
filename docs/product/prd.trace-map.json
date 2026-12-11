@@ -455,7 +455,8 @@
         "TC-NEW-TSK-0208",
         "TC-NEW-TSK-0209",
         "TC-NEW-TSK-0210",
-        "TC-NEW-TSK-0211"
+        "TC-NEW-TSK-0211",
+        "TC-NEW-TSK-0216"
       ]
     },
     "teacher/10-tasks-detail": {
@@ -495,7 +496,8 @@
         "TC-NEW-TSK-0204",
         "TC-NEW-TSK-0205",
         "TC-NEW-TSK-0206",
-        "TC-NEW-TSK-0211"
+        "TC-NEW-TSK-0211",
+        "TC-NEW-TSK-0217"
       ]
     },
     "teacher/10a-tasks-create": {
@@ -527,7 +529,8 @@
         "TC-NEW-TSK-0167",
         "TC-NEW-TSK-0198",
         "TC-NEW-TSK-0210",
-        "TC-NEW-TSK-0211"
+        "TC-NEW-TSK-0211",
+        "TC-NEW-TSK-0218"
       ]
     }
   },
