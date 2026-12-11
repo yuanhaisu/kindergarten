@@ -1,3 +1,12 @@
+// 老师 DNA 画布只属于老师端；放进 shared tokens.json 会改变 parent 的 token 指纹。
+export const TEACHER_DNA_CANVAS_LIGHT = "#F4F0E7"
+
+function numericValue(value) {
+  if (value === null || value === undefined || value === "") return null
+  const count = Number(value)
+  return Number.isFinite(count) ? count : null
+}
+
 function formatClock(value) {
   const date = value ? new Date(value) : null
   if (!date || Number.isNaN(date.getTime())) return ""
@@ -42,10 +51,8 @@ export function filterHomeGrowth(logs = [], range = "today", businessDate = "") 
 
 export function homeInviteRow(student = {}) {
   const studentNo = String(student.student_no || "").trim()
-  const count = Number(student.bound_parent_count)
-  const boundText = Number.isFinite(count) && student.bound_parent_count !== null && student.bound_parent_count !== undefined
-    ? `已绑定 ${count} 位家长`
-    : "绑定信息暂不可用"
+  const count = numericValue(student.bound_parent_count)
+  const boundText = count === null ? "绑定信息暂不可用" : `已绑定 ${count} 位家长`
   const relation = String(student.primary_parent?.relation_label || "").trim()
   const parentName = String(student.primary_parent?.name || "").trim()
   return {
@@ -53,18 +60,23 @@ export function homeInviteRow(student = {}) {
     name: String(student.name || "").trim() || "孩子",
     studentNo,
     boundText,
-    primaryText: [relation, parentName].filter(Boolean).join(" ") || "暂无主家长",
+    primaryText: [relation, parentName].filter(Boolean).join(" ") || "主家长暂不可用",
     canCopy: Boolean(studentNo)
   }
 }
 
 export function homeGrowthCard(log = {}, className = "", businessDate = "") {
-  const count = Number(log.related_students_count)
-  let title = "全班"
-  if (log.target_type === 2) {
-    title = Number.isFinite(count) && log.related_students_count !== null && log.related_students_count !== undefined
-      ? `${count} 位孩子`
-      : "个别记录"
+  const targetType = Number(log.target_type)
+  const count = numericValue(log.related_students_count)
+  const comments = numericValue(log.comments_count)
+  let title = "范围暂不可用"
+  let tag = "成长记录"
+  if (targetType === 1) {
+    title = "全班"
+    tag = "班级记录"
+  } else if (targetType === 2) {
+    title = count === null ? "个别记录" : `${count} 位孩子`
+    tag = "个体记录"
   }
   const recordDate = String(log.date || log.created_at || "").slice(0, 10)
   const clock = formatClock(log.created_at)
@@ -74,9 +86,36 @@ export function homeGrowthCard(log = {}, className = "", businessDate = "") {
     id: log.id,
     title,
     meta: [String(className || "").trim() || "本班", [dateText, clock].filter(Boolean).join(" ")].filter(Boolean).join(" · "),
-    tag: String(log.performance_tags?.[0] || "").trim() || (log.target_type === 2 ? "个体记录" : "班级记录"),
-    commentsText: `${Number(log.comments_count) || 0} 条评论`,
+    tag: String(log.performance_tags?.[0] || "").trim() || tag,
+    commentsText: comments === null ? "评论暂不可用" : `${comments} 条评论`,
     content: String(log.content || "").trim(),
     media
   }
+}
+
+export function homeFeedSub({ loading = false, loaded = false, error = "", filter = "today", count = 0 } = {}) {
+  if (loading && !loaded) return "作品加载中"
+  if (error && !loaded) return "作品暂不可用"
+  return `${filter === "week" ? "本周" : "今天"} ${count} 条作品`
+}
+
+export function homeTodoSub({ loading = false, loaded = false, error = "", pendingCount = 0 } = {}) {
+  if (loading && !loaded) return "待处理事项加载中"
+  if (error && !loaded) return "待处理事项暂不可用"
+  return `${pendingCount} 件 · 今天要处理的班级事务`
+}
+
+export function homeTodoKey(todo) {
+  return String(todo?.id || todo?.reference_id || todo?.title || "")
+}
+
+export function mergeHomeTodos(todos = [], processed = {}) {
+  const merged = new Map()
+  for (const todo of Array.isArray(todos) ? todos : []) {
+    merged.set(homeTodoKey(todo), todo)
+  }
+  for (const [key, result] of Object.entries(processed || {})) {
+    if (result?.todo && !merged.has(key)) merged.set(key, result.todo)
+  }
+  return Array.from(merged.values())
 }

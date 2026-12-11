@@ -8,17 +8,21 @@ import { ensureLogin } from "@/utils/login"
 import { canWriteModule, entitlementExpiresAt, expiryHintText, hasModule, loadEntitlements } from "@/utils/entitlements"
 import { goTab } from "@/utils/nav"
 import { formatClock, formatDateLabel, formatWeekdayShort, shanghaiTodayKey } from "@/utils/time"
-import { filterHomeGrowth, homeClassLine, homeGrowthCard, homeInviteRow } from "@/utils/teacher-home.mjs"
+import { filterHomeGrowth, homeClassLine, homeFeedSub, homeGrowthCard, homeInviteRow, homeTodoKey, homeTodoSub, mergeHomeTodos, TEACHER_DNA_CANVAS_LIGHT } from "@/utils/teacher-home.mjs"
 import BottomNav from "@/components/BottomNav.vue"
 import PageShell from "@/components/PageShell.vue"
 
-const loading = ref(true)
-const hasLoaded = ref(false)
-const loadError = ref("")
+const homeLoading = ref(true)
+const homeLoaded = ref(false)
+const homeError = ref("")
+const feedLoading = ref(true)
+const feedLoaded = ref(false)
+const feedError = ref("")
 const overview = ref({})
 const todos = ref([])
 const logs = ref([])
 const processed = ref({})
+const todoPending = ref({})
 const feedFilter = ref("today")
 const activeSheet = ref("")
 const pageQuery = ref({})
@@ -39,7 +43,7 @@ const todayLabel = computed(() => `今天 · ${formatDateLabel(businessDate.valu
 const unreadCount = computed(() => Number(overview.value.unread_notices || 0))
 
 function metricValue(value) {
-  if (!hasLoaded.value) return loading.value ? "" : "—"
+  if (!homeLoaded.value) return homeLoading.value ? "" : "—"
   if (value === null || value === undefined || value === "") return "—"
   const count = Number(value)
   return Number.isFinite(count) ? count : "—"
@@ -48,15 +52,25 @@ function metricValue(value) {
 const presentCount = computed(() => metricValue(overview.value.attendance?.present ?? overview.value.present_count))
 const leaveCount = computed(() => metricValue(overview.value.attendance?.leave ?? overview.value.leave_count))
 
-function todoKey(todo) {
-  return String(todo?.id || todo?.reference_id || todo?.title || "")
-}
-
-const openTodos = computed(() => todos.value.filter(todo => !processed.value[todoKey(todo)]))
+const todoKey = homeTodoKey
+const visibleTodos = computed(() => mergeHomeTodos(todos.value, processed.value))
+const openTodos = computed(() => visibleTodos.value.filter(todo => !processed.value[todoKey(todo)]))
 const pendingCount = computed(() => metricValue(openTodos.value.length))
 const filteredLogs = computed(() => filterHomeGrowth(logs.value, feedFilter.value, businessDate.value))
 const feedCards = computed(() => filteredLogs.value.map(log => homeGrowthCard(log, className.value, businessDate.value)))
-const feedSub = computed(() => `${feedFilter.value === "week" ? "本周" : "今天"} ${feedCards.value.length} 条作品`)
+const feedSub = computed(() => homeFeedSub({
+  loading: feedLoading.value,
+  loaded: feedLoaded.value,
+  error: feedError.value,
+  filter: feedFilter.value,
+  count: feedCards.value.length
+}))
+const todoSheetSub = computed(() => homeTodoSub({
+  loading: homeLoading.value,
+  loaded: homeLoaded.value,
+  error: homeError.value,
+  pendingCount: openTodos.value.length
+}))
 const rosterRows = computed(() => roster.value.map(homeInviteRow))
 
 const quickActions = [
@@ -97,41 +111,71 @@ function todoActionLabel(action) {
 }
 
 function isProcessed(todo) {
-  return Boolean(processed.value[todoKey(todo)])
+  return Boolean(processed.value[todoKey(todo)]?.action)
+}
+
+function isTodoPending(todo) {
+  return Boolean(todoPending.value[todoKey(todo)])
 }
 
 function processedLabel(todo) {
-  const action = processed.value[todoKey(todo)]
-  if (action === "approve") return "已通过 · 已从待处理移除"
-  if (action === "reject") return "已驳回 · 已从待处理移除"
-  return "已处理 · 已从待处理移除"
+  const action = processed.value[todoKey(todo)]?.action
+  if (action === "approve") return "已通过"
+  if (action === "reject") return "已驳回"
+  return "已处理"
+}
+
+async function loadHomeSummary() {
+  homeLoading.value = true
+  homeError.value = ""
+  try {
+    const [overviewRes, todosRes] = await Promise.all([
+      fetchTeacherHomeOverview(),
+      fetchTeacherTodos({ page: 1, page_size: 20 })
+    ])
+    overview.value = overviewRes.data || {}
+    const todoList = todosRes.data?.list ?? todosRes.data
+    todos.value = Array.isArray(todoList) ? todoList : []
+    homeLoaded.value = true
+  } catch (err) {
+    console.warn("[home] load summary failed:", err?.message || err)
+    homeError.value = err?.message || "首页数据加载失败"
+    if (homeLoaded.value) uni.showToast({ title: "刷新失败，请重试", icon: "none" })
+  } finally {
+    homeLoading.value = false
+  }
+}
+
+async function loadFeed() {
+  feedLoading.value = true
+  feedError.value = ""
+  try {
+    const res = await fetchTeacherGrowthLogs({ page: 1, page_size: 20 })
+    logs.value = Array.isArray(res.data?.list) ? res.data.list : []
+    feedLoaded.value = true
+  } catch (err) {
+    console.warn("[home] load feed failed:", err?.message || err)
+    feedError.value = err?.message || "作品加载失败"
+    if (feedLoaded.value) uni.showToast({ title: "作品刷新失败，请重试", icon: "none" })
+  } finally {
+    feedLoading.value = false
+  }
 }
 
 async function loadHome() {
-  loading.value = true
-  loadError.value = ""
   try {
     await ensureLogin()
     await loadEntitlements().finally(() => {
       entVersion.value += 1
     })
-    const [overviewRes, todosRes, logsRes] = await Promise.all([
-      fetchTeacherHomeOverview(),
-      fetchTeacherTodos({ page: 1, page_size: 20 }),
-      fetchTeacherGrowthLogs({ page: 1, page_size: 20 })
-    ])
-    overview.value = overviewRes.data || {}
-    const todoList = todosRes.data?.list ?? todosRes.data
-    todos.value = Array.isArray(todoList) ? todoList : []
-    logs.value = Array.isArray(logsRes.data?.list) ? logsRes.data.list : []
-    processed.value = {}
-    hasLoaded.value = true
+    await Promise.all([loadHomeSummary(), loadFeed()])
   } catch (err) {
     console.warn("[home] load failed:", err?.message || err)
-    loadError.value = err?.message || "首页数据加载失败"
-    if (hasLoaded.value) uni.showToast({ title: "刷新失败，请重试", icon: "none" })
+    homeError.value = err?.message || "首页数据加载失败"
+    feedError.value = err?.message || "作品加载失败"
+    homeLoading.value = false
+    feedLoading.value = false
   } finally {
-    loading.value = false
     uni.stopPullDownRefresh()
   }
 }
@@ -214,22 +258,27 @@ async function handleTodoAction(todo, action) {
   }
   if (action === "share") return
 
-  let remark = ""
-  if (action === "reject") {
-    remark = await askRejectReason()
-    if (!remark.trim()) {
-      uni.showToast({ title: "请填写驳回原因", icon: "none" })
-      return
-    }
-  }
-
+  const key = todoKey(todo)
+  if (todoPending.value[key]) return
+  todoPending.value[key] = true
   try {
+    let remark = ""
+    if (action === "reject") {
+      remark = await askRejectReason()
+      if (!remark.trim()) {
+        uni.showToast({ title: "请填写驳回原因", icon: "none" })
+        return
+      }
+    }
+
     const res = await updateTeacherTodoAction(todo.reference_id || todo.id, action, remark)
-    processed.value[todoKey(todo)] = action
+    processed.value[key] = { action, todo }
     uni.showToast({ title: res.data?.message || "处理成功", icon: "none" })
-    await loadHome()
+    await loadHomeSummary()
   } catch (err) {
     uni.showToast({ title: err?.message || "处理失败", icon: "none" })
+  } finally {
+    delete todoPending.value[key]
   }
 }
 
@@ -282,7 +331,8 @@ onShareAppMessage(res => {
     bottom-space="220rpx"
     max-width="430px"
     flush-top
-    :background="'var(--color-identity-dna-canvas-light)'"
+    :background="TEACHER_DNA_CANVAS_LIGHT"
+    :style="{ '--teacher-dna-canvas-light': TEACHER_DNA_CANVAS_LIGHT }"
   >
     <view class="home-content" :class="{ 'is-inert': activeSheet }" :aria-hidden="activeSheet ? 'true' : 'false'">
       <header class="home-head">
@@ -312,7 +362,11 @@ onShareAppMessage(res => {
           <text>{{ todayLabel }}</text>
           <text class="today-link">查看 <text class="icon">&#xea6e;</text></text>
         </view>
-        <view class="today-main">
+        <view v-if="homeError && !homeLoaded" class="today-error" role="alert">
+          <text class="today-error-title">首页数据加载失败</text>
+          <text class="today-error-copy">{{ homeError }}，点击查看后重试。</text>
+        </view>
+        <view v-else class="today-main">
           <view class="today-stat">
             <text v-if="presentCount !== ''" class="today-number">{{ presentCount }}</text>
             <view v-else class="sk sk-number" />
@@ -384,7 +438,7 @@ onShareAppMessage(res => {
           >本周</button>
         </view>
 
-        <view v-if="loading && !hasLoaded" class="feed-list">
+        <view v-if="feedLoading && !feedLoaded" class="feed-list">
           <view v-for="item in 2" :key="item" class="post card post--skeleton">
             <view class="sk sk-avatar" />
             <view class="sk sk-line" />
@@ -393,11 +447,11 @@ onShareAppMessage(res => {
           </view>
         </view>
 
-        <view v-else-if="loadError && !hasLoaded" class="feed-state card" role="alert">
+        <view v-else-if="feedError && !feedLoaded" class="feed-state card" role="alert">
           <view class="state-icon state-icon--error"><text class="icon">&#xeca1;</text></view>
-          <text class="state-title">首页数据加载失败</text>
-          <text class="state-copy">{{ loadError }}</text>
-          <button class="state-btn" @click="loadHome">重试</button>
+          <text class="state-title">作品加载失败</text>
+          <text class="state-copy">{{ feedError }}</text>
+          <button class="state-btn" @click="loadFeed">重试</button>
         </view>
 
         <view v-else-if="feedCards.length === 0" class="feed-state card">
@@ -460,7 +514,7 @@ onShareAppMessage(res => {
           <view class="sheet-copy">
             <text class="sheet-title">{{ activeSheet === "todos" ? "今日待处理" : "邀请家长绑定" }}</text>
             <text class="sheet-sub">
-              {{ activeSheet === "todos" ? `${openTodos.length} 件 · 今天要处理的班级事务` : "复制孩子的学号发给家长，家长在绑定页输入学号即可。" }}
+              {{ activeSheet === "todos" ? todoSheetSub : "复制孩子的学号发给家长，家长在绑定页输入学号即可。" }}
             </text>
           </view>
           <button class="icon-btn sheet-close" aria-label="关闭" @click="closeSheet"><text class="icon">&#xeb99;</text></button>
@@ -468,16 +522,22 @@ onShareAppMessage(res => {
 
         <scroll-view scroll-y class="sheet-body">
           <template v-if="activeSheet === 'todos'">
-            <view v-if="loading && !hasLoaded" class="sheet-loading">
+            <view v-if="homeLoading && !homeLoaded" class="sheet-loading">
               <view v-for="item in 3" :key="item" class="sk sk-todo" />
             </view>
-            <view v-else-if="openTodos.length === 0" class="sheet-state">
+            <view v-else-if="homeError && !homeLoaded" class="sheet-state" role="alert">
+              <view class="state-icon state-icon--error"><text class="icon">&#xeca1;</text></view>
+              <text class="state-title">待处理事项加载失败</text>
+              <text class="state-copy">{{ homeError }}</text>
+              <button class="state-btn" @click="loadHomeSummary">重试</button>
+            </view>
+            <view v-else-if="visibleTodos.length === 0" class="sheet-state">
               <view class="state-icon"><text class="icon">&#xeb7b;</text></view>
               <text class="state-title">今天没有待处理事项</text>
               <text class="state-copy">可以轻松安排接下来的工作。</text>
             </view>
             <view v-else class="todo-list">
-              <view v-for="todo in openTodos" :key="todoKey(todo)" class="todo-item">
+              <view v-for="todo in visibleTodos" :key="todoKey(todo)" class="todo-item">
                 <view class="todo-top">
                   <text class="todo-tag">{{ todoLabel(todo) }}</text>
                   <text v-if="todo.created_at" class="todo-time">{{ formatClock(todo.created_at) }}</text>
@@ -491,13 +551,15 @@ onShareAppMessage(res => {
                       v-if="action === 'share'"
                       class="todo-btn"
                       open-type="share"
-                    >{{ todoActionLabel(action) }}</button>
+                      :disabled="isTodoPending(todo)"
+                    >{{ isTodoPending(todo) ? "处理中…" : todoActionLabel(action) }}</button>
                     <button
                       v-else
                       class="todo-btn"
                       :class="{ 'todo-btn--primary': action === 'approve', 'todo-btn--danger': action === 'reject' }"
+                      :disabled="isTodoPending(todo)"
                       @click="handleTodoAction(todo, action)"
-                    >{{ todoActionLabel(action) }}</button>
+                    >{{ isTodoPending(todo) ? "处理中…" : todoActionLabel(action) }}</button>
                   </template>
                 </view>
               </view>
@@ -552,7 +614,7 @@ onShareAppMessage(res => {
 
 <style scoped lang="scss">
 .home-content {
-  padding: $spacing-md $component-page-padding-x $spacing-3xl;
+  padding: $spacing-md 0 $spacing-3xl;
 }
 
 .home-content.is-inert,
@@ -651,7 +713,7 @@ onShareAppMessage(res => {
   right: $spacing-sm;
   width: $spacing-xs;
   height: $spacing-xs;
-  border: 2rpx solid $color-identity-dna-canvas-light;
+  border: 2rpx solid var(--teacher-dna-canvas-light);
   border-radius: $border-radius-full;
   background: $color-identity-dna-orange;
 }
@@ -703,6 +765,24 @@ onShareAppMessage(res => {
   align-items: baseline;
   gap: $spacing-lg;
   margin-top: $spacing-md;
+}
+
+.today-error {
+  display: grid;
+  gap: $spacing-xs;
+  margin-top: $spacing-md;
+}
+
+.today-error-title {
+  color: $color-identity-dna-bone;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-semibold;
+}
+
+.today-error-copy {
+  color: $color-identity-dna-sage-soft;
+  font-size: $typography-font-size-sm;
+  line-height: 1.5;
 }
 
 .today-stat {
@@ -1227,6 +1307,10 @@ onShareAppMessage(res => {
   font-weight: $typography-font-weight-semibold;
 }
 
+.todo-btn:disabled {
+  opacity: 0.55;
+}
+
 .todo-btn--primary {
   border-color: $color-identity-dna-pine;
   background: $color-identity-dna-pine;
@@ -1373,7 +1457,7 @@ onShareAppMessage(res => {
 
 :deep(.bottom-nav) {
   border-top: 1rpx solid $color-identity-dna-hair;
-  background: $color-identity-dna-canvas-light;
+  background: var(--teacher-dna-canvas-light);
   box-shadow: none;
 }
 
