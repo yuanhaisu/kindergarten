@@ -12,14 +12,14 @@
   },
   "support": {
     "version": 2,
-    "sha256": "57fc871cdd747cfa94bfece035417d08e8d014d907e97325e61a5b3846c9ec93",
+    "sha256": "b246b84d5b1419fb34726f2940cdfb15dd5e713d5cbae7510f915ae6676bbba9",
     "files": 73
   },
   "shared": {
     "sha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba"
   },
   "token": {
-    "sha256": "628c0f859c2c81b8ecc64392e3f47f6290380a792515025a87004230313f7b37"
+    "sha256": "0ea17e591a89476b738fdb5c371f126a2b307334e27313e4aa1cb03575b0005d"
   },
   "pages": {
     "01-home": {
