@@ -1,11 +1,11 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad, onShow, onPullDownRefresh, onShareAppMessage } from "@dcloudio/uni-app"
+import { onLoad, onShow, onUnload, onPullDownRefresh, onShareAppMessage } from "@dcloudio/uni-app"
 import { fetchTeacherHomeOverview, fetchTeacherTodos, updateTeacherTodoAction } from "@/api/teacher-home"
 import { fetchTeacherClassStudents } from "@/api/teacher-class"
 import { fetchTeacherGrowthLogs } from "@/api/teacher-growth"
 import { ensureLogin } from "@/utils/login"
-import { canWriteModule, entitlementExpiresAt, expiryHintText, hasModule, loadEntitlements } from "@/utils/entitlements"
+import { canWriteModule, entitlementExpiresAt, expiryHintText, hasModule, loadEntitlements, watchModuleBoundary } from "@/utils/entitlements"
 import { goTab } from "@/utils/nav"
 import { formatClock, formatDateLabel, formatWeekdayShort, shanghaiTodayKey } from "@/utils/time"
 import { filterHomeGrowth, homeClassLine, homeFeedSub, homeGrowthCard, homeInviteRow, homeTodoKey, homeTodoSub, mergeHomeTodos } from "@/utils/teacher-home.mjs"
@@ -34,6 +34,9 @@ const rosterError = ref("")
 const roster = ref([])
 
 const entVersion = ref(0)
+const boundaryWatch = watchModuleBoundary("growth", () => {
+  entVersion.value += 1
+})
 const teacherName = computed(() => String(overview.value.teacher_name || "").trim() || "老师")
 const teacherInitial = computed(() => Array.from(teacherName.value)[0] || "师")
 const className = computed(() => String(overview.value.class_info?.name || overview.value.class_name || "").trim())
@@ -179,6 +182,7 @@ async function loadHome() {
     await ensureLogin()
     await loadEntitlements().finally(() => {
       entVersion.value += 1
+      boundaryWatch.restart()
     })
     await Promise.all([loadHomeSummary(), loadFeed()])
   } catch (err) {
@@ -226,7 +230,10 @@ function openPath(path) {
 }
 
 async function goRecord() {
-  await loadEntitlements(true)
+  await loadEntitlements(true).finally(() => {
+    entVersion.value += 1
+    boundaryWatch.restart()
+  })
   if (!canWriteModule("growth")) {
     uni.showToast({ title: "成长记录已到期或未开通，暂不可发布", icon: "none" })
     return
@@ -329,6 +336,8 @@ onShow(async () => {
 })
 
 onPullDownRefresh(loadHome)
+
+onUnload(() => boundaryWatch.stop())
 
 onShareAppMessage(res => {
   if (res.from === "button") {

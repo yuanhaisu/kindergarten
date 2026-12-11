@@ -1,5 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import { computed, ref } from "vue"
 
 import { loadSfcSetup } from "./helpers/sfc-setup.mjs"
@@ -13,7 +14,8 @@ import {
   homeTodoSub,
   mergeHomeTodos
 } from "../src/utils/teacher-home.mjs"
-import { canWriteModuleAccess, hasModuleAccess } from "../src/utils/entitlement-cache.mjs"
+import { canWriteModuleAccess, hasModuleAccess, nextModuleBoundaryDelay } from "../src/utils/entitlement-cache.mjs"
+import { expiryHintText } from "../src/utils/expiry-hint.mjs"
 import * as time from "../src/utils/time.js"
 
 const NOW = Date.parse("2026-12-10T12:00:00Z")
@@ -25,37 +27,97 @@ const overviewData = {
   unread_notices: 1
 }
 
-function entitlementData(growthState) {
+function entitlementData(growthState, { expiresAt = null, graceUntil = null } = {}) {
   return {
     modules: ["base", "growth"],
-    expires_at: null,
+    expires_at: expiresAt,
     module_states: {
       base: { state: "active", expires_at: null, grace_until: null },
-      growth: { state: growthState, expires_at: null, grace_until: null }
+      growth: { state: growthState, expires_at: expiresAt, grace_until: graceUntil }
     }
   }
 }
 
+function createBoundaryClock(data, initialNow) {
+  const source = readFileSync(new URL("../src/utils/entitlements.js", import.meta.url), "utf8")
+  const start = source.indexOf("export function watchModuleBoundary")
+  const end = source.indexOf("\nexport function entitlementExpiresAt", start)
+  assert.ok(start >= 0 && end > start)
+  const watcherSource = source.slice(start, end).replace("export function", "function")
+  const maxDelaySource = source.match(/const MAX_TIMER_DELAY_MS = ([^\n]+)/)?.[1]
+  assert.ok(maxDelaySource)
+  const maxTimerDelay = new Function(`return (${maxDelaySource})`)()
+  let now = initialNow
+  let nextTimerId = 1
+  const timers = new Map()
+  const setTimeoutStub = (callback, delay) => {
+    const id = nextTimerId++
+    timers.set(id, { callback, dueAt: now + delay })
+    return id
+  }
+  const clearTimeoutStub = id => timers.delete(id)
+  const factory = new Function(
+    "readCache",
+    "nextModuleBoundaryDelay",
+    "setTimeout",
+    "clearTimeout",
+    "MAX_TIMER_DELAY_MS",
+    `${watcherSource}\nreturn watchModuleBoundary`
+  )
+  const watch = factory(
+    () => data,
+    (_data, code) => nextModuleBoundaryDelay(_data, code, now),
+    setTimeoutStub,
+    clearTimeoutStub,
+    maxTimerDelay
+  )
+  return {
+    watch,
+    now: () => now,
+    advanceTo(target) {
+      assert.ok(target >= now)
+      while (true) {
+        const next = [...timers.entries()]
+          .filter(([, timer]) => timer.dueAt <= target)
+          .sort(([, left], [, right]) => left.dueAt - right.dueAt)[0]
+        if (!next) break
+        const [id, timer] = next
+        now = timer.dueAt
+        timers.delete(id)
+        timer.callback()
+      }
+      now = target
+    },
+    pendingTimers: () => timers.size
+  }
+}
+
 function createHomeHarness({
+  data: initialData = null,
   growthState = "active",
+  growthExpiresAt = null,
+  growthGraceUntil = null,
   growthLogs = [],
   growthError = "",
   todos = [],
   updateAction,
-  clipboard = options => options.success()
+  clipboard = options => options.success(),
+  now = () => NOW,
+  watchModuleBoundary = () => ({ restart() {}, stop() {} })
 } = {}) {
   const hooks = {}
-  const calls = { growth: 0, overview: 0, todos: 0, update: [] }
+  const calls = { growth: 0, overview: 0, todos: 0, update: [], entitlements: [] }
   const toasts = []
   const warnings = []
   const navigations = []
-  const data = entitlementData(growthState)
+  const data = initialData || entitlementData(growthState, { expiresAt: growthExpiresAt, graceUntil: growthGraceUntil })
 
   const imports = {
     vue: { computed, ref },
     "@dcloudio/uni-app": {
       onLoad: fn => { hooks.onLoad = fn },
       onShow: fn => { hooks.onShow = fn },
+      onUnload: fn => { hooks.onUnload = fn },
       onPullDownRefresh: fn => { hooks.onPullDownRefresh = fn },
       onShareAppMessage: fn => { hooks.onShareAppMessage = fn }
     },
@@ -87,11 +149,15 @@ function createHomeHarness({
     },
     "@/utils/login": { ensureLogin: async () => {} },
     "@/utils/entitlements": {
-      canWriteModule: code => canWriteModuleAccess(data, code, NOW),
+      canWriteModule: code => canWriteModuleAccess(data, code, now()),
       entitlementExpiresAt: () => data.expires_at,
-      expiryHintText: () => "",
-      hasModule: code => hasModuleAccess(data, code, NOW),
-      loadEntitlements: async () => data
+      expiryHintText: expiresAt => expiryHintText(expiresAt, now(), "请提醒园所管理员续费"),
+      hasModule: code => hasModuleAccess(data, code, now()),
+      loadEntitlements: async force => {
+        calls.entitlements.push(force)
+        return data
+      },
+      watchModuleBoundary
     },
     "@/utils/nav": { goTab: path => navigations.push(path) },
     "@/utils/time": time,
@@ -127,7 +193,7 @@ function createHomeHarness({
     console: consoleMock
   })
   const state = loaded.setup()
-  return { state, hooks, calls, toasts, warnings, navigations }
+  return { state, hooks, calls, toasts, warnings, navigations, data }
 }
 
 const leaveTodo = (id, title = `请假 ${id}`) => ({
@@ -175,6 +241,67 @@ test("growth 到期只读仍加载历史作品，但过滤写待办", async () =
   assert.equal(harness.state.feedCards.value.length, 1)
   assert.equal(harness.state.showGrowthLink.value, true)
   assert.deepEqual(harness.state.visibleTodos.value.map(todo => todo.id), [1])
+})
+
+test("TC-NEW-ENT-0029 工作台跨 expiry/grace 边界即时降级，强制刷新后续费恢复", async () => {
+  const expiresAt = NOW + 60_000
+  const graceUntil = NOW + 120_000
+  const data = entitlementData("active", {
+    expiresAt: new Date(expiresAt).toISOString(),
+    graceUntil: new Date(graceUntil).toISOString()
+  })
+  const clock = createBoundaryClock(data, NOW)
+  const harness = createHomeHarness({
+    data,
+    growthExpiresAt: data.expires_at,
+    growthGraceUntil: data.module_states.growth.grace_until,
+    now: clock.now,
+    watchModuleBoundary: clock.watch,
+    todos: [leaveTodo(1), growthTodo],
+    growthLogs: [{ id: 11, date: "2026-12-10", target_type: 1, content: "今天的作品" }]
+  })
+  harness.hooks.onLoad({})
+  await harness.hooks.onShow()
+
+  assert.equal(harness.state.growthWritable.value, true)
+  assert.deepEqual(harness.state.visibleTodos.value.map(todo => todo.id), [1, "growth-pending"])
+  assert.equal(harness.state.pendingCount.value, 2)
+  assert.match(harness.state.expiryHint.value, /将于 2026-12-10 到期/)
+
+  clock.advanceTo(expiresAt)
+  assert.equal(harness.state.growthWritable.value, true)
+  assert.deepEqual(harness.state.visibleTodos.value.map(todo => todo.id), [1, "growth-pending"])
+  assert.equal(harness.state.pendingCount.value, 2)
+  assert.match(harness.state.expiryHint.value, /已到期/)
+
+  clock.advanceTo(graceUntil)
+  assert.equal(harness.state.growthWritable.value, false)
+  assert.deepEqual(harness.state.visibleTodos.value.map(todo => todo.id), [1])
+  assert.equal(harness.state.pendingCount.value, 1)
+  assert.equal(harness.state.showGrowthLink.value, true)
+  assert.equal(harness.state.feedCards.value.length, 1)
+
+  await harness.state.goRecord()
+  assert.equal(harness.calls.entitlements.at(-1), true)
+  assert.deepEqual(harness.navigations, [])
+  assert.match(harness.toasts.at(-1).title, /暂不可发布/)
+
+  const renewedExpiresAt = NOW + 40 * 24 * 60 * 60 * 1000
+  data.expires_at = new Date(renewedExpiresAt).toISOString()
+  data.module_states.growth = {
+    state: "active",
+    expires_at: data.expires_at,
+    grace_until: new Date(renewedExpiresAt + 15 * 24 * 60 * 60 * 1000).toISOString()
+  }
+  await harness.state.goRecord()
+  assert.equal(harness.calls.entitlements.at(-1), true)
+  assert.equal(harness.state.growthWritable.value, true)
+  assert.deepEqual(harness.state.visibleTodos.value.map(todo => todo.id), [1, "growth-pending"])
+  assert.equal(harness.state.pendingCount.value, 2)
+  assert.deepEqual(harness.navigations, ["/pages/growth/create?from=02"])
+
+  harness.hooks.onUnload()
+  assert.equal(clock.pendingTimers(), 0)
 })
 
 test("成长请求失败不污染首页概览与待办", async () => {
