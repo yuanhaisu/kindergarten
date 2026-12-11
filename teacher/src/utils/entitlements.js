@@ -3,6 +3,7 @@ import {
   ENTITLEMENT_CACHE_KEY as CACHE_KEY,
   ENTITLEMENT_CACHE_AT_KEY as CACHE_AT_KEY,
   entitlementCacheEpoch,
+  entitlementModuleCodes as moduleCodesAt,
   moduleAccess as accessAt,
   hasModuleAccess,
   canWriteModuleAccess,
@@ -65,6 +66,10 @@ function writeCache(data) {
  */
 export function getEntitlements() {
   return readCache()
+}
+
+export function entitlementModuleCodes() {
+  return moduleCodesAt(readCache())
 }
 
 export function getModuleAccess(code, now = Date.now()) {

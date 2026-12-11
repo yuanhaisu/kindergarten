@@ -34,6 +34,17 @@ function timestamp(value) {
   return Number.isFinite(ms) ? ms : null
 }
 
+export function entitlementModuleCodes(data) {
+  const states = data?.module_states
+  const codes = states && typeof states === "object" && !Array.isArray(states)
+    ? Object.keys(states)
+    : []
+  for (const code of Array.isArray(data?.modules) ? data.modules : []) {
+    if (typeof code === "string" && code && !codes.includes(code)) codes.push(code)
+  }
+  return codes
+}
+
 /**
  * 按当前时刻重算缓存中的模块状态。服务端缓存可能仍是 active，但本地时钟
  * 已越过 expires_at / grace_until；写入口必须立即降级，不能等下一次 TTL 刷新。

@@ -17,14 +17,14 @@
     },
     "teacher/01-workbench": {
       "source": "teacher/src/pages/index/index.vue",
-      "sha256": "dcbbb0303905119d214a1f6424c8af7d1ca8a5db1bbe080f0db644e1ad3af455",
-      "depsSha": "ea12b8de9a63a197c481f880791ab3d60609c48dacccccf12326b4216605de7c",
+      "sha256": "a46644ae5b547f05ca013891deb63af0260040203061c2cbd805b984eb4efad7",
+      "depsSha": "77ed6effb21d803cecdeeb8235d738562b9d9b6f53214a535d22a552d268d866",
       "title": "老师工作台",
       "tabbar": true,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "5d8ffbfc",
-      "reason": "5d8ffbfc #315 functional accept: shared growth/album boundary scheduling; DNA/runtime pending #326"
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "5d8ffbfc-dirty",
+      "reason": "#315 renewal boundary final: functional tests cover real-click refresh and all-module expiry; DNA/runtime evidence remains pending #326"
     },
     "teacher/02-login": {
       "source": "teacher/src/pages/auth/login.vue",
@@ -48,35 +48,35 @@
     "teacher/04-growth-index": {
       "source": "teacher/src/pages/growth/index.vue",
       "sha256": "ccf1805f65040f7136f08bde08c65b80fe539e022914f904f832f1859c88472a",
-      "depsSha": "be4f5f7ec92c53331ce7cbb0302d10365bd97fee20324ac7f7c9275a6d47fc3c",
+      "depsSha": "ed91981fcb9cd1254eafa3b2e520e287a5cd0885c4a54c942f3aaf9d745ce454",
       "title": "成长记录",
       "tabbar": false,
       "status": "accepted",
-      "reviewedAt": "2026-12-11",
+      "reviewedAt": "2026-12-12",
       "codeCommit": "50229301",
-      "reason": "5d8ffbfc #315 functional accept: shared growth/album boundary scheduling; DNA/runtime pending #326"
+      "reason": "#315 renewal boundary final: functional tests cover real-click refresh and all-module expiry; DNA/runtime evidence remains pending #326"
     },
     "teacher/05-growth-create": {
       "source": "teacher/src/pages/growth/create.vue",
       "sha256": "69245cfab6f47febea62418bdbbb944ca44a128d85d45f9bfa4c4b2b8672aa37",
-      "depsSha": "7a40150f30b404dd455a8c70dcbe8fad042f949c19e5a8bfb44bc96995fd2515",
+      "depsSha": "41c432021973c3373cfcc60d12749e92895a14ba326461497f8738da2ecb8cf0",
       "title": "添加成长记录",
       "tabbar": false,
       "status": "accepted",
-      "reviewedAt": "2026-12-11",
+      "reviewedAt": "2026-12-12",
       "codeCommit": "42cd7fa7",
-      "reason": "5d8ffbfc #315 functional accept: shared growth/album boundary scheduling; DNA/runtime pending #326"
+      "reason": "#315 renewal boundary final: functional tests cover real-click refresh and all-module expiry; DNA/runtime evidence remains pending #326"
     },
     "teacher/06-growth-detail": {
       "source": "teacher/src/pages/growth/detail.vue",
       "sha256": "76956e92562b1e27326c805888d18ca4ae7e64349a0385b8b26092c425e2c388",
-      "depsSha": "908e8fd7852a2743087935f95106b1660969af30dd878beaac799b2d6da6c3a0",
+      "depsSha": "952b6a4b024bb605aea845429d6f7df717465953933c5d6c5ebe67bf0097496e",
       "title": "成长记录详情",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
       "codeCommit": "b1f8da7c",
-      "reason": "5d8ffbfc #315 functional accept: shared growth/album boundary scheduling; DNA/runtime pending #326"
+      "reason": "#315 renewal boundary final: functional tests cover real-click refresh and all-module expiry; DNA/runtime evidence remains pending #326"
     },
     "teacher/07-pickup-index": {
       "source": "teacher/src/pages/pickup/index.vue",
@@ -175,24 +175,24 @@
     "teacher/16-album-index": {
       "source": "teacher/src/pages/album/index.vue",
       "sha256": "85aff7467ae8beaf7f052da81e7d957ad2be708acc2e8aa17b10ce1fa3fb2d3e",
-      "depsSha": "adb90c5e5d84a7615968028096b59cba81c219f6b25fa0a269cc6c714a6eebd2",
+      "depsSha": "c0c44492b8ae0c529767c725e7a427a17a111c85cc6274719eb03b10cfa41127",
       "title": "班级相册",
       "tabbar": false,
       "status": "accepted",
-      "reviewedAt": "2026-12-11",
+      "reviewedAt": "2026-12-12",
       "codeCommit": "fe17915d",
-      "reason": "5d8ffbfc #315 functional accept: shared growth/album boundary scheduling; DNA/runtime pending #326"
+      "reason": "#315 renewal boundary final: functional tests cover real-click refresh and all-module expiry; DNA/runtime evidence remains pending #326"
     },
     "teacher/17-more-index": {
       "source": "teacher/src/pages/more/index.vue",
       "sha256": "5c15eea7d2ec162b10216948b4be343010db7e499652d6f021127fa4eae50e73",
-      "depsSha": "97aaae48b238dda337f16df97f0e78ea51b7cbf915f6234ce5ac6163eac9e31b",
+      "depsSha": "95256360b02530506269ae6d63b62255e777c4f25a02fadbb31b879be28e1333",
       "title": "更多功能",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
       "codeCommit": "42a457cb",
-      "reason": "5d8ffbfc #315 functional accept: shared growth/album boundary scheduling; DNA/runtime pending #326"
+      "reason": "#315 renewal boundary final: functional tests cover real-click refresh and all-module expiry; DNA/runtime evidence remains pending #326"
     },
     "teacher/18-messages-index": {
       "source": "teacher/src/pages/messages/index.vue",

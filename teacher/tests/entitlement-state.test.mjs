@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs"
 
 import {
   canWriteModuleAccess,
+  entitlementModuleCodes,
   hasModuleAccess,
   moduleAccess,
   nextModuleBoundaryDelay
@@ -71,6 +72,17 @@ test("TC-NEW-ENT-0028 旧契约按 modules 兼容，不误锁历史", () => {
 test("TC-NEW-ENT-0028 缓存缺失时保持旧口径，由服务端最终强校验", () => {
   assert.equal(hasModuleAccess(null, "growth", NOW), true)
   assert.equal(canWriteModuleAccess(null, "growth", NOW), true)
+})
+
+test("TC-NEW-ENT-0029 模块边界集合覆盖 entitlement 中全部模块状态", () => {
+  const data = entitlementData()
+  data.modules.push("diet", "growth_report")
+  data.module_states.diet = { state: "active", expires_at: EXPIRES_AT, grace_until: GRACE_UNTIL }
+  data.module_states.growth_report = { state: "active", expires_at: null, grace_until: null }
+
+  assert.deepEqual(entitlementModuleCodes(data), ["base", "growth", "album", "diet", "growth_report"])
+  assert.deepEqual(entitlementModuleCodes({ modules: ["base", "growth"] }), ["base", "growth"])
+  assert.deepEqual(entitlementModuleCodes(null), [])
 })
 
 test("TC-NEW-ENT-0029 可见页面按最近 expiry/grace 边界调度刷新", () => {

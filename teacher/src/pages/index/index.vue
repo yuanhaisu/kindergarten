@@ -5,7 +5,7 @@ import { fetchTeacherHomeOverview, fetchTeacherTodos, updateTeacherTodoAction } 
 import { fetchTeacherClassStudents } from "@/api/teacher-class"
 import { fetchTeacherGrowthLogs } from "@/api/teacher-growth"
 import { ensureLogin } from "@/utils/login"
-import { canWriteModule, entitlementExpiresAt, expiryHintText, hasModule, loadEntitlements, watchModuleBoundary } from "@/utils/entitlements"
+import { canWriteModule, entitlementExpiresAt, entitlementModuleCodes, expiryHintText, hasModule, loadEntitlements, watchModuleBoundary } from "@/utils/entitlements"
 import { goTab } from "@/utils/nav"
 import { formatClock, formatDateLabel, formatWeekdayShort, shanghaiTodayKey } from "@/utils/time"
 import { filterHomeGrowth, homeClassLine, homeFeedSub, homeGrowthCard, homeInviteRow, homeTodoKey, homeTodoSub, mergeHomeTodos } from "@/utils/teacher-home.mjs"
@@ -34,7 +34,7 @@ const rosterError = ref("")
 const roster = ref([])
 
 const entVersion = ref(0)
-const boundaryWatch = watchModuleBoundary(["growth", "album"], () => {
+const boundaryWatch = watchModuleBoundary(entitlementModuleCodes(), () => {
   entVersion.value += 1
 })
 const teacherName = computed(() => String(overview.value.teacher_name || "").trim() || "老师")
@@ -484,7 +484,7 @@ onShareAppMessage(res => {
           <view class="state-icon"><text class="icon">&#xee4b;</text></view>
           <text class="state-title">{{ feedFilter === "week" ? "本周还没有作品" : "今天还没有作品" }}</text>
           <text class="state-copy">记录孩子的瞬间，家长就能在这里看到。</text>
-          <button class="state-btn" :disabled="!growthWritable" @click="goRecord">写第一条记录</button>
+          <button class="state-btn" :class="{ 'is-disabled': !growthWritable }" :aria-disabled="!growthWritable" @click="goRecord">写第一条记录</button>
         </view>
 
         <view v-else class="feed-list">
@@ -522,7 +522,7 @@ onShareAppMessage(res => {
       </section>
     </view>
 
-    <button v-if="!activeSheet" class="fab" aria-label="写成长记录" :disabled="!growthWritable" @click="goRecord">
+    <button v-if="!activeSheet" class="fab" :class="{ 'is-disabled': !growthWritable }" aria-label="写成长记录" :aria-disabled="!growthWritable" @click="goRecord">
       <text class="icon">&#xeb31;</text>
     </button>
 
@@ -1188,8 +1188,8 @@ onShareAppMessage(res => {
   font-size: $typography-font-size-2xl;
 }
 
-.state-btn:disabled,
-.fab:disabled {
+.state-btn.is-disabled,
+.fab.is-disabled {
   opacity: 0.55;
 }
 

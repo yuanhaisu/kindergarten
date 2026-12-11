@@ -17,7 +17,7 @@ import {
   homeTodoSub,
   mergeHomeTodos
 } from "../src/utils/teacher-home.mjs"
-import { canWriteModuleAccess, hasModuleAccess, nextModuleBoundaryDelay } from "../src/utils/entitlement-cache.mjs"
+import { canWriteModuleAccess, entitlementModuleCodes, hasModuleAccess, nextModuleBoundaryDelay } from "../src/utils/entitlement-cache.mjs"
 import { expiryHintText } from "../src/utils/expiry-hint.mjs"
 import * as time from "../src/utils/time.js"
 
@@ -50,6 +50,44 @@ function renderHome(api) {
   const app = vue.createSSRApp({ setup() { return api }, render: homeRender })
   app.config.warnHandler = () => {}
   return renderToString(app)
+}
+
+function findVNode(node, predicate) {
+  if (!node) return null
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findVNode(child, predicate)
+      if (found) return found
+    }
+    return null
+  }
+  if (predicate(node)) return node
+  const children = node.children && !Array.isArray(node.children) && typeof node.children === "object"
+    ? Object.values(node.children).map(slot => typeof slot === "function" ? slot() : slot)
+    : node.children
+  return findVNode(children, predicate)
+}
+
+async function renderHomeVNode(api) {
+  let root
+  const app = vue.createSSRApp({
+    setup() { return api },
+    render(...args) {
+      root = homeRender(...args)
+      return root
+    }
+  })
+  app.config.warnHandler = () => {}
+  await renderToString(app)
+  return root
+}
+
+async function clickHomeButton(api, className) {
+  const vnode = await renderHomeVNode(api)
+  const button = findVNode(vnode, node => node.type === "button" && String(node.props?.class || "").split(/\s+/).includes(className))
+  assert.ok(button, `${className} 按钮必须渲染`)
+  assert.equal(typeof button.props.onClick, "function", `${className} 按钮必须保留真实点击处理器`)
+  await button.props.onClick()
 }
 
 const overviewData = {
@@ -184,6 +222,7 @@ function createHomeHarness({
     "@/utils/entitlements": {
       canWriteModule: code => canWriteModuleAccess(data, code, now()),
       entitlementExpiresAt: () => data.expires_at,
+      entitlementModuleCodes: () => entitlementModuleCodes(data),
       expiryHintText: expiresAt => expiryHintText(expiresAt, now(), "请提醒园所管理员续费"),
       hasModule: code => hasModuleAccess(data, code, now()),
       loadEntitlements: async force => {
@@ -280,7 +319,7 @@ test("growth 到期只读仍加载历史作品，但过滤写待办", async () =
   assert.deepEqual(harness.state.visibleTodos.value.map(todo => todo.id), [1])
 })
 
-test("TC-NEW-ENT-0029 工作台跨 expiry/grace 边界即时降级，强制刷新后续费恢复", async () => {
+test("TC-NEW-ENT-0029 工作台跨 expiry/grace 边界即时降级，真实按钮点击强制刷新后续费恢复", async () => {
   const expiresAt = NOW + 60_000
   const graceUntil = NOW + 120_000
   const data = entitlementData("active", {
@@ -306,8 +345,8 @@ test("TC-NEW-ENT-0029 工作台跨 expiry/grace 边界即时降级，强制刷�
   const writableHtml = await harness.render()
   assert.match(writableHtml, /<button[^>]*class="fab"[^>]*aria-label="写成长记录"/)
   assert.match(writableHtml, /<button[^>]*class="state-btn"[^>]*>写第一条记录<\/button>/)
-  assert.doesNotMatch(writableHtml, /<button[^>]*class="fab"[^>]*disabled/)
-  assert.doesNotMatch(writableHtml, /<button[^>]*class="state-btn"[^>]*disabled/)
+  assert.doesNotMatch(writableHtml, /<button[^>]*class="fab"[^>]*\sdisabled(?=[\s>])/)
+  assert.doesNotMatch(writableHtml, /<button[^>]*class="state-btn"[^>]*\sdisabled(?=[\s>])/)
 
   clock.advanceTo(expiresAt)
   assert.equal(harness.state.growthWritable.value, true)
@@ -322,10 +361,16 @@ test("TC-NEW-ENT-0029 工作台跨 expiry/grace 边界即时降级，强制刷�
   assert.equal(harness.state.showGrowthLink.value, true)
   assert.equal(harness.state.feedCards.value.length, 0)
   const readOnlyHtml = await harness.render()
-  assert.match(readOnlyHtml, /<button(?=[^>]*class="fab")(?=[^>]*\bdisabled\b)[^>]*aria-label="写成长记录"/)
-  assert.match(readOnlyHtml, /<button(?=[^>]*class="state-btn")(?=[^>]*\bdisabled\b)[^>]*>写第一条记录<\/button>/)
+  assert.match(readOnlyHtml, /<button(?=[^>]*class="fab(?: [^"]*)?")(?=[^>]*aria-disabled="true")(?=[^>]*is-disabled)(?=[^>]*aria-label="写成长记录")[^>]*>/)
+  assert.match(readOnlyHtml, /<button(?=[^>]*class="state-btn(?: [^"]*)?")(?=[^>]*aria-disabled="true")(?=[^>]*is-disabled)[^>]*>写第一条记录<\/button>/)
+  assert.doesNotMatch(readOnlyHtml, /<button[^>]*\sdisabled(?=[\s>])/)
 
-  await harness.state.goRecord()
+  await clickHomeButton(harness.state, "fab")
+  assert.equal(harness.calls.entitlements.at(-1), true)
+  assert.deepEqual(harness.navigations, [])
+  assert.match(harness.toasts.at(-1).title, /暂不可发布/)
+
+  await clickHomeButton(harness.state, "state-btn")
   assert.equal(harness.calls.entitlements.at(-1), true)
   assert.deepEqual(harness.navigations, [])
   assert.match(harness.toasts.at(-1).title, /暂不可发布/)
@@ -337,12 +382,15 @@ test("TC-NEW-ENT-0029 工作台跨 expiry/grace 边界即时降级，强制刷�
     expires_at: data.expires_at,
     grace_until: new Date(renewedExpiresAt + 15 * 24 * 60 * 60 * 1000).toISOString()
   }
-  await harness.state.goRecord()
+  await clickHomeButton(harness.state, "fab")
   assert.equal(harness.calls.entitlements.at(-1), true)
   assert.equal(harness.state.growthWritable.value, true)
   assert.deepEqual(harness.state.visibleTodos.value.map(todo => todo.id), [1, "growth-pending"])
   assert.equal(harness.state.pendingCount.value, 2)
   assert.deepEqual(harness.navigations, ["/pages/growth/create?from=02"])
+
+  await clickHomeButton(harness.state, "state-btn")
+  assert.deepEqual(harness.navigations, ["/pages/growth/create?from=02", "/pages/growth/create?from=02"])
 
   harness.hooks.onUnload()
   assert.equal(clock.pendingTimers(), 0)
@@ -392,6 +440,51 @@ test("TC-NEW-ENT-0029 工作台按 growth/album 最近边界即时刷新全局�
   clock.advanceTo(growthExpiresAt)
   assert.match(harness.state.expiryHint.value, /已到期/)
   assert.equal(harness.state.growthWritable.value, true, "growth 到期后仍处于宽限期")
+
+  harness.hooks.onUnload()
+  assert.equal(clock.pendingTimers(), 0)
+})
+
+test("TC-NEW-ENT-0029 工作台按 diet 等全部模块的最近边界刷新全局到期横幅", async () => {
+  const dietExpiresAt = NOW + 60_000
+  const dietGraceUntil = NOW + 120_000
+  const growthExpiresAt = NOW + 180_000
+  const data = {
+    modules: ["base", "growth", "diet"],
+    expires_at: new Date(dietExpiresAt).toISOString(),
+    module_states: {
+      base: { state: "active", expires_at: null, grace_until: null },
+      growth: {
+        state: "active",
+        expires_at: new Date(growthExpiresAt).toISOString(),
+        grace_until: new Date(growthExpiresAt + 15 * 24 * 60 * 60 * 1000).toISOString()
+      },
+      diet: {
+        state: "active",
+        expires_at: new Date(dietExpiresAt).toISOString(),
+        grace_until: new Date(dietGraceUntil).toISOString()
+      }
+    }
+  }
+  const clock = createBoundaryClock(data, NOW)
+  const harness = createHomeHarness({
+    data,
+    now: clock.now,
+    watchModuleBoundary: clock.watch
+  })
+  harness.hooks.onLoad({})
+  await harness.hooks.onShow()
+
+  assert.match(harness.state.expiryHint.value, /将于 2026-12-10 到期/)
+  assert.equal(harness.state.growthWritable.value, true)
+
+  clock.advanceTo(dietExpiresAt)
+  assert.match(harness.state.expiryHint.value, /已到期/, "diet 先到期时横幅必须在边界立即更新")
+  assert.equal(harness.state.growthWritable.value, true, "diet 到期不得提前锁死 growth 写入")
+
+  clock.advanceTo(dietGraceUntil)
+  assert.match(harness.state.expiryHint.value, /已到期/)
+  assert.equal(harness.state.growthWritable.value, true)
 
   harness.hooks.onUnload()
   assert.equal(clock.pendingTimers(), 0)
