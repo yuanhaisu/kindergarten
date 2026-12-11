@@ -1,32 +1,34 @@
 <script setup>
 /**
- * 请假详情 · 一次审批的完整经过
+ * 请假详情 · DNA B
  *
- * 状态头只给结论，提交/审批时间只由时间线承担一次；
- * 审批卡只放审批意见正文，避免同一段话在首屏出现两次。
+ * 状态、审批进度、请假信息与就医凭证都消费详情接口；附件预览失败时只刷新
+ * 当前凭证签名，不重建整页或丢失当前图片索引。
  */
 import { computed, ref } from "vue"
 import { onLoad } from "@dcloudio/uni-app"
 import { fetchLeaveDetail, cancelLeave } from "@/api/parent-leave"
-import { formatCommentTime, formatMonthDayWeekday, inclusiveDays } from "@/utils/time"
-import { LEAVE_STATUS, leaveStatusTitle, leaveStatusTone } from "@/utils/leave"
-import PageShell from "@/components/PageShell.vue"
-
-// remixicon 字形：小程序 WXML 不允许内联 SVG。
-const ICON = {
-  check: "", // check-line
-  close: "", // close-line
-  time: "", // time-line
-  undo: "", // arrow-go-back-line
-  lock: "", // lock-line
-  alert: "" // error-warning-line
-}
+import {
+  formatCommentTime,
+  formatMonthDayWeekday,
+  inclusiveDays
+} from "@/utils/time"
+import {
+  LEAVE_STATUS,
+  leaveStatusLabel,
+  leaveStatusTone,
+  leaveTypeLabel
+} from "@/utils/leave"
+import DnaPage from "@/dna/DnaPage.vue"
+import DnaCard from "@/dna/DnaCard.vue"
+import DnaButton from "@/dna/DnaButton.vue"
+import DnaStateBlock from "@/dna/DnaStateBlock.vue"
 
 const STATUS_ICON = {
-  pending: ICON.time,
-  approved: ICON.check,
-  rejected: ICON.close,
-  cancelled: ICON.undo
+  pending: "/static/icons/dna/pine/icon-clock.svg",
+  approved: "/static/icons/dna/pine/icon-check.svg",
+  rejected: "/static/icons/dna/pine/icon-error.svg",
+  cancelled: "/static/icons/dna/muted/icon-clock.svg"
 }
 
 const leaveId = ref(0)
@@ -35,15 +37,42 @@ const loading = ref(true)
 const loadError = ref("")
 const retrying = ref(false)
 const cancelling = ref(false)
+const previewOpen = ref(false)
+const previewIndex = ref(0)
+const previewError = ref(false)
+const refreshingAttachment = ref(false)
+const savingAttachment = ref(false)
+let loadSeq = 0
 
 const status = computed(() => Number(detail.value.status))
 const statusTone = computed(() => leaveStatusTone(status.value))
-const statusTitle = computed(() => leaveStatusTitle(status.value, detail.value.status_label))
-const statusIcon = computed(() => STATUS_ICON[statusTone.value] || ICON.time)
+const statusTitle = computed(() =>
+  status.value === LEAVE_STATUS.CANCELLED
+    ? "已取消"
+    : leaveStatusLabel(status.value, detail.value.status_label)
+)
+const statusIcon = computed(() => STATUS_ICON[statusTone.value] || STATUS_ICON.pending)
 const statusMeta = computed(() => {
   if (status.value === LEAVE_STATUS.PENDING) return "申请已提交，正在等待老师处理"
-  if (status.value === LEAVE_STATUS.CANCELLED) return "你已撤回这次请假申请"
+  if (status.value === LEAVE_STATUS.APPROVED) return "老师已同意这次请假。"
+  if (status.value === LEAVE_STATUS.REJECTED) return "老师未通过这次请假。"
+  if (status.value === LEAVE_STATUS.CANCELLED) return "你已撤回这次请假，如需请假请重新提交。"
   return ""
+})
+
+const studentLabel = computed(() => {
+  const student = detail.value.student
+  return [student?.name, student?.class_name].filter(Boolean).join(" · ") || "当前孩子"
+})
+const recordHeading = computed(() => {
+  const reason = String(detail.value.reason || "").trim()
+  if (!reason) return "请假申请"
+  const firstSentence = reason.split(/[。！？!?；;\n]/)[0].trim()
+  return Array.from(firstSentence || reason).slice(0, 42).join("")
+})
+const dateTypeOverline = computed(() => {
+  const date = formatMonthDayWeekday(detail.value.start_date)
+  return [date, leaveTypeLabel(detail.value)].filter(Boolean).join(" · ")
 })
 
 const reviewerName = computed(() => detail.value.reviewer?.nickname || "老师")
@@ -53,35 +82,16 @@ const reviewedTime = computed(() =>
     ? formatCommentTime(detail.value.reviewed_at)
     : ""
 )
-
-// 审批人与时间只在这里出现一次。
 const approvalNodeText = computed(() => {
   if (status.value === LEAVE_STATUS.APPROVED) return `${reviewerName.value}已同意`
-  if (status.value === LEAVE_STATUS.REJECTED) return `${reviewerName.value}已拒绝`
+  if (status.value === LEAVE_STATUS.REJECTED) return `${reviewerName.value}未通过`
   if (status.value === LEAVE_STATUS.PENDING) return `等待${reviewerName.value}审批`
-  return "审批已终止"
+  return "申请已取消"
 })
-const firstDotTone = computed(() =>
-  status.value === LEAVE_STATUS.APPROVED ? "success" : "done"
-)
-const secondDotTone = computed(() => {
-  if (status.value === LEAVE_STATUS.APPROVED) return "success"
-  if (status.value === LEAVE_STATUS.REJECTED) return "danger"
-  if (status.value === LEAVE_STATUS.PENDING) return "waiting"
-  return "stopped"
-})
-const timelineDone = computed(() => status.value === LEAVE_STATUS.APPROVED)
-
-const studentInitial = computed(() => {
-  const name = String(detail.value.student?.name || "")
-  return name ? Array.from(name)[0] : "?"
-})
-
-const dateRangeText = computed(() => {
-  const start = formatMonthDayWeekday(detail.value.start_date)
-  if (!start) return ""
-  if (!detail.value.end_date || detail.value.start_date === detail.value.end_date) return start
-  return `${start} → ${formatMonthDayWeekday(detail.value.end_date)}`
+const approvalNodeMeta = computed(() => {
+  if (status.value === LEAVE_STATUS.PENDING) return "通常 4 小时内回复"
+  if (status.value === LEAVE_STATUS.CANCELLED) return "你已撤回这次请假，可重新提交"
+  return "审批完成"
 })
 
 const daysValue = computed(() => {
@@ -89,36 +99,46 @@ const daysValue = computed(() => {
   if (fromApi > 0) return fromApi
   return inclusiveDays(detail.value.start_date, detail.value.end_date)
 })
-const daysText = computed(() => `${daysValue.value} 天`)
-
+const daysText = computed(() => `共 ${daysValue.value} 天`)
 const contactName = computed(() => String(detail.value.emergency_contact?.name || ""))
 const contactPhone = computed(() => String(detail.value.emergency_contact?.phone || ""))
 const hasContact = computed(() => Boolean(contactName.value || contactPhone.value))
-
 const approvalText = computed(() => detail.value.review_remark || "—")
 const canRevoke = computed(() => status.value === LEAVE_STATUS.PENDING)
 
+const attachments = computed(() =>
+  (Array.isArray(detail.value.attachments) ? detail.value.attachments : []).filter(
+    item => item && String(item.file_url || "").trim()
+  )
+)
+const currentAttachment = computed(() => attachments.value[previewIndex.value] || null)
+const canPrev = computed(() => previewIndex.value > 0)
+const canNext = computed(() => previewIndex.value < attachments.value.length - 1)
+
 async function loadData(id, options = {}) {
   const keepView = Boolean(options.keepView)
+  const seq = ++loadSeq
   if (!keepView) {
     loading.value = true
     loadError.value = ""
   }
   try {
     const res = await fetchLeaveDetail(id)
+    if (seq !== loadSeq) return
     detail.value = res.data || {}
     loadError.value = ""
   } catch (err) {
+    if (seq !== loadSeq) return
     console.warn("[leave-detail] load failed:", err?.message || err)
     detail.value = {}
     loadError.value = "请假详情加载失败，请检查网络后重试。"
   } finally {
-    if (!keepView) loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
 async function handleRetry() {
-  if (retrying.value) return
+  if (retrying.value || loading.value || !leaveId.value) return
   retrying.value = true
   await loadData(leaveId.value, { keepView: true })
   retrying.value = false
@@ -128,16 +148,18 @@ async function handleRetry() {
 function handleCancel() {
   if (cancelling.value || !canRevoke.value) return
   uni.showModal({
-    title: "确认撤销",
-    content: "确定要撤销此请假申请吗？",
+    title: "确认撤回",
+    content: "撤回后审批会立即终止，如需请假要重新提交。",
+    confirmText: "确认撤回",
+    cancelText: "暂不撤回",
     success: async res => {
       if (!res.confirm) return
       cancelling.value = true
       try {
         await cancelLeave(leaveId.value)
-        // 只改本地状态：接口未返回 reviewer 快照，这里也不需要伪造审批信息。
+        // 接口未返回 reviewer 快照，这里也不需要伪造审批信息。
         detail.value = { ...detail.value, status: LEAVE_STATUS.CANCELLED, status_label: "已取消" }
-        uni.showToast({ title: "已撤销", icon: "success" })
+        uni.showToast({ title: "已取消", icon: "success" })
       } catch (err) {
         // 失败保持待审批；http 层已把后端原因 toast 出来，按钮恢复可点。
         console.warn("[leave-detail] cancel failed:", err?.message || err)
@@ -162,8 +184,148 @@ function handleResubmit() {
   uni.navigateTo({ url: `/pages/leave/create?${query}` })
 }
 
-onLoad(opts => {
-  const id = Number(opts?.id || 0)
+function goBack() {
+  uni.navigateBack({
+    fail: () => uni.redirectTo({ url: "/pages/leave/index" })
+  })
+}
+
+function openPreview(index) {
+  if (!attachments.value.length) return
+  previewIndex.value = Math.min(Math.max(Number(index) || 0, 0), attachments.value.length - 1)
+  previewOpen.value = true
+  previewError.value = false
+}
+
+function closePreview() {
+  previewOpen.value = false
+  previewIndex.value = 0
+  previewError.value = false
+}
+
+function stepPreview(delta) {
+  if (!previewOpen.value || refreshingAttachment.value) return
+  const next = previewIndex.value + delta
+  if (next < 0 || next >= attachments.value.length) return
+  previewIndex.value = next
+  previewError.value = false
+}
+
+function onAttachmentError() {
+  if (!previewOpen.value) return
+  previewError.value = true
+}
+
+async function refreshAttachmentSignature() {
+  const attachment = currentAttachment.value
+  if (!attachment?.id || !leaveId.value || refreshingAttachment.value) return
+  refreshingAttachment.value = true
+  try {
+    const res = await fetchLeaveDetail(leaveId.value)
+    const fresh = (Array.isArray(res.data?.attachments) ? res.data.attachments : []).find(
+      item => Number(item.id) === Number(attachment.id)
+    )
+    if (!fresh?.file_url) throw new Error("ATTACHMENT_NO_LONGER_VISIBLE")
+    const nextAttachments = attachments.value.map(item =>
+      Number(item.id) === Number(attachment.id) ? { ...item, ...fresh } : item
+    )
+    detail.value = { ...detail.value, attachments: nextAttachments }
+    previewError.value = false
+  } catch (err) {
+    console.warn("[leave-detail] attachment refresh failed:", err?.message || err)
+    previewError.value = true
+  } finally {
+    refreshingAttachment.value = false
+  }
+}
+
+function getSaveAuth() {
+  return new Promise(resolve => {
+    uni.getSetting({
+      success(res) {
+        resolve(res?.authSetting?.["scope.writePhotosAlbum"] !== false)
+      },
+      fail() {
+        resolve(true)
+      }
+    })
+  })
+}
+
+function promptOpenSetting() {
+  uni.showModal({
+    title: "需要相册权限",
+    content: "保存凭证需要允许写入相册，请在设置中开启后重试。",
+    confirmText: "去设置",
+    success(res) {
+      if (res.confirm) uni.openSetting({})
+    }
+  })
+}
+
+function downloadImage(url) {
+  return new Promise((resolve, reject) => {
+    uni.downloadFile({
+      url,
+      success(res) {
+        if (res.statusCode === 200 && res.tempFilePath) resolve(res.tempFilePath)
+        else reject({ code: "download" })
+      },
+      fail() {
+        reject({ code: "download" })
+      }
+    })
+  })
+}
+
+function saveToAlbum(filePath) {
+  return new Promise((resolve, reject) => {
+    uni.saveImageToPhotosAlbum({
+      filePath,
+      success: resolve,
+      fail(err) {
+        const message = String(err?.errMsg || "")
+        if (message.includes("cancel")) reject({ code: "cancel" })
+        else if (/auth|deny|denied|permission/i.test(message)) reject({ code: "auth" })
+        else reject({ code: "save" })
+      }
+    })
+  })
+}
+
+async function saveCurrentAttachment() {
+  const attachment = currentAttachment.value
+  if (!attachment || savingAttachment.value || previewError.value) return
+  const url = String(attachment.file_url || "").trim()
+  if (!url) {
+    uni.showToast({ title: "图片地址无效", icon: "none" })
+    return
+  }
+  savingAttachment.value = true
+  uni.showLoading({ title: "保存中…", mask: true })
+  try {
+    if (!(await getSaveAuth())) {
+      uni.hideLoading()
+      promptOpenSetting()
+      return
+    }
+    const filePath = await downloadImage(url)
+    await saveToAlbum(filePath)
+    uni.hideLoading()
+    uni.showToast({ title: "已保存到相册", icon: "success" })
+  } catch (err) {
+    uni.hideLoading()
+    if (err?.code === "auth") promptOpenSetting()
+    else if (err?.code === "cancel") uni.showToast({ title: "已取消保存", icon: "none" })
+    else if (err?.code === "download") uni.showToast({ title: "下载失败，请检查网络", icon: "none" })
+    else uni.showToast({ title: "保存失败，请稍后再试", icon: "none" })
+  } finally {
+    savingAttachment.value = false
+  }
+}
+
+onLoad(options => {
+  const id = Number(options?.id || 0)
   if (!id) {
     loading.value = false
     loadError.value = "请假详情加载失败，请检查网络后重试。"
@@ -175,308 +337,439 @@ onLoad(opts => {
 </script>
 
 <template>
-  <PageShell bottom-space="48rpx" max-width="430px">
-    <!-- ===== 加载骨架 ===== -->
-    <view v-if="loading" class="skeleton-card">
-      <view class="skeleton-row">
-        <view class="skeleton-dot" />
-        <view class="sk skeleton-line skeleton-line--wide" />
+  <DnaPage bottom-space="48rpx" max-width="430px">
+    <view class="leave-head">
+      <view class="page-bar">
+        <view class="back-button" aria-label="返回" @click="goBack">
+          <image class="back-icon" src="/static/icons/dna/icon-chevron-left.svg" mode="aspectFit" />
+        </view>
+        <text class="page-bar-title">{{ studentLabel }}</text>
+        <view class="page-bar-side" />
       </view>
-      <view class="skeleton-row">
-        <view class="sk skeleton-line skeleton-line--label" />
-        <view class="sk skeleton-line" />
-      </view>
-      <view class="skeleton-row">
-        <view class="sk skeleton-line skeleton-line--label" />
-        <view class="sk skeleton-line skeleton-line--medium" />
-      </view>
+      <text class="page-title">请假详情</text>
     </view>
 
-    <!-- ===== 加载失败 ===== -->
-    <view v-else-if="loadError" class="error-card">
-      <view class="error-orb">
-        <text class="error-icon">{{ ICON.alert }}</text>
-      </view>
-      <text class="error-text">{{ loadError }}</text>
-      <view class="retry-btn" :class="{ 'is-busy': retrying }" @click="handleRetry">
-        <text>{{ retrying ? "重试中…" : "重试" }}</text>
-      </view>
-    </view>
+    <DnaCard v-if="loading" :padded="false" custom-class="skeleton-card">
+      <view class="sk sk-heading" />
+      <view class="sk sk-status" />
+      <view class="sk sk-timeline" />
+      <view class="sk sk-info" />
+      <view class="sk sk-reason" />
+      <view class="sk sk-receipt" />
+    </DnaCard>
 
-    <view v-else class="page-detail">
-      <!-- ===== 状态头 + 审批时间线 ===== -->
-      <view class="status-card">
+    <DnaStateBlock
+      v-else-if="loadError"
+      state="error"
+      title="请假详情加载失败"
+      description="请检查网络后重试，或返回重新进入"
+      :action-text="retrying ? '重试中…' : '重试'"
+      @action="handleRetry"
+    />
+
+    <view v-else class="detail-body">
+      <text class="record-heading">{{ recordHeading }}</text>
+
+      <DnaCard :padded="false" custom-class="status-card" :class="'status--' + statusTone">
         <view class="status-head">
-          <view class="status-orb" :class="'orb--' + statusTone">
-            <text class="status-orb-icon">{{ statusIcon }}</text>
-          </view>
-          <view class="status-copy">
-            <text class="status-title">{{ statusTitle }}</text>
-            <text v-if="statusMeta" class="status-meta">{{ statusMeta }}</text>
+          <text class="status-overline">{{ dateTypeOverline }}</text>
+          <view class="status-icon">
+            <image class="status-icon-image" :src="statusIcon" mode="aspectFit" />
           </view>
         </view>
+        <text class="status-title">{{ statusTitle }}</text>
+        <text v-if="statusMeta" class="status-description">{{ statusMeta }}</text>
+      </DnaCard>
 
-        <view class="timeline" :class="{ 'timeline--success': timelineDone }">
-          <view class="timeline-step timeline-step--first">
-            <view class="timeline-dot" :class="'dot--' + firstDotTone" />
+      <DnaCard custom-class="approval-card">
+        <text class="card-title">审批进度</text>
+        <view class="timeline">
+          <view class="timeline-item timeline-item--first">
+            <view class="timeline-marker marker--done" />
             <view class="timeline-copy">
               <text class="timeline-title">提交申请</text>
               <text v-if="submittedTime" class="timeline-meta">{{ submittedTime }}</text>
             </view>
           </view>
-          <view class="timeline-step timeline-step--last">
-            <view class="timeline-dot" :class="'dot--' + secondDotTone" />
+          <view class="timeline-item timeline-item--last">
+            <view class="timeline-marker" :class="'marker--' + statusTone" />
             <view class="timeline-copy">
-              <text class="timeline-title" :class="{ 'is-muted': status === 0 || status === 3 }">{{ approvalNodeText }}<text v-if="reviewedTime" class="timeline-time"> · {{ reviewedTime }}</text></text>
+              <text class="timeline-title">{{ approvalNodeText }}</text>
+              <text class="timeline-meta">
+                {{ approvalNodeMeta }}<text v-if="reviewedTime"> · {{ reviewedTime }}</text>
+              </text>
             </view>
           </view>
         </view>
+        <view
+          v-if="(status === LEAVE_STATUS.APPROVED || status === LEAVE_STATUS.REJECTED) && detail.review_remark"
+          class="approval-note"
+          :class="{ 'approval-note--danger': status === LEAVE_STATUS.REJECTED }"
+        >
+          <text class="approval-note-label">审批意见</text>
+          <text class="approval-note-text">{{ approvalText }}</text>
+        </view>
+      </DnaCard>
+
+      <DnaCard :padded="false" custom-class="info-card">
+        <view class="info-row">
+          <text class="info-label">类型</text>
+          <text class="info-value">{{ leaveTypeLabel(detail) }}</text>
+        </view>
+        <view class="info-row">
+          <text class="info-label">开始</text>
+          <text class="info-value">{{ formatMonthDayWeekday(detail.start_date) }}</text>
+        </view>
+        <view class="info-row">
+          <text class="info-label">结束</text>
+          <text class="info-value">{{ formatMonthDayWeekday(detail.end_date) }}</text>
+        </view>
+        <view class="info-row">
+          <text class="info-label">天数</text>
+          <text class="info-value">{{ daysText }}</text>
+        </view>
+        <view v-if="hasContact" class="info-row">
+          <text class="info-label">接送人</text>
+          <view class="info-value info-value--stack">
+            <text v-if="contactName">{{ contactName }}</text>
+            <text v-if="contactPhone" class="info-sub">{{ contactPhone }}</text>
+          </view>
+        </view>
+      </DnaCard>
+
+      <DnaCard custom-class="reason-card">
+        <text class="overline">请假事由</text>
+        <text class="reason-copy">{{ detail.reason }}</text>
+      </DnaCard>
+
+      <DnaCard v-if="attachments.length" custom-class="receipt-card">
+        <view class="receipt-head">
+          <text class="overline">就医凭证</text>
+          <text class="receipt-count">{{ attachments.length }} 张</text>
+        </view>
+        <view class="receipt-grid">
+          <view
+            v-for="(attachment, index) in attachments"
+            :key="attachment.id"
+            class="receipt-thumb"
+            :aria-label="`查看就医凭证 ${index + 1}`"
+            @click="openPreview(index)"
+          >
+            <image class="receipt-image" :src="attachment.file_url" mode="aspectFill" />
+          </view>
+        </view>
+      </DnaCard>
+
+      <view v-if="canRevoke" class="action-section">
+        <DnaButton
+          type="ghost"
+          size="md"
+          :block="false"
+          class="withdraw-button"
+          :class="{ 'is-busy': cancelling }"
+          :disabled="cancelling"
+          @click="handleCancel"
+        >
+          {{ cancelling ? "撤回中…" : "撤回申请" }}
+        </DnaButton>
+        <text class="action-note">撤回后审批会立即终止，如需请假要重新提交</text>
       </view>
 
-      <!-- ===== 请假信息 ===== -->
-      <view class="sheet-card">
-        <text class="sheet-title">请假信息</text>
-        <view class="info-list">
-          <view class="info-row">
-            <text class="info-label">学生</text>
-            <view class="info-value student-line">
-              <view class="mini-avatar">
-                <text>{{ studentInitial }}</text>
-              </view>
-              <text class="student-name">{{ detail.student?.name || "孩子" }}</text>
-              <text v-if="detail.student?.class_name" class="student-sep">·</text>
-              <text v-if="detail.student?.class_name" class="student-class">{{ detail.student.class_name }}</text>
-            </view>
-          </view>
-          <view class="info-row">
-            <text class="info-label">日期</text>
-            <view class="info-value"><text>{{ dateRangeText }}</text></view>
-          </view>
-          <view class="info-row">
-            <text class="info-label">天数</text>
-            <text class="info-value info-em">{{ daysText }}</text>
-          </view>
-          <view v-if="hasContact" class="info-row">
-            <text class="info-label">接送人</text>
-            <view class="info-value value-stack">
-              <text v-if="contactName">{{ contactName }}</text>
-              <text v-if="contactPhone" class="value-sub">{{ contactPhone }}</text>
-            </view>
-          </view>
-          <view class="info-row">
-            <text class="info-label">事由</text>
-            <text class="info-value reason-text">{{ detail.reason || "" }}</text>
-          </view>
-        </view>
+      <view v-else-if="status === LEAVE_STATUS.CANCELLED" class="action-section">
+        <DnaButton type="primary" size="lg" pill class="resubmit-button" @click="handleResubmit">
+          重新提交
+        </DnaButton>
+        <text class="action-note action-note--center">会带出原请假信息，可修改后再提交</text>
       </view>
 
-      <!-- ===== 审批信息：只放意见正文，审批人/时间只出现一次 ===== -->
-      <view class="sheet-card">
-        <text class="sheet-title">审批信息</text>
-        <view v-if="status === 0" class="approval-empty">
-          <view class="empty-orb">
-            <text class="empty-icon">{{ ICON.time }}</text>
-          </view>
-          <text class="empty-title">尚未审批</text>
-        </view>
-        <view v-else-if="status === 3" class="approval-empty">
-          <view class="empty-orb">
-            <text class="empty-icon">{{ ICON.undo }}</text>
-          </view>
-          <text class="empty-title">无审批记录</text>
-        </view>
-        <view v-else class="note" :class="{ 'note--danger': status === 2 }">
-          <view class="note-label">
-            <view class="note-dot" :class="{ 'note-dot--danger': status === 2 }" />
-            <text>审批意见</text>
-          </view>
-          <text class="note-text">{{ approvalText }}</text>
-        </view>
-      </view>
-
-      <!-- ===== 撤销：仅待审批 ===== -->
-      <view v-if="canRevoke" class="revoke-block">
-        <view class="revoke-btn" :class="{ 'is-busy': cancelling }" @click="handleCancel">
-          <text class="revoke-icon">{{ ICON.undo }}</text>
-          <text class="revoke-label">{{ cancelling ? "撤销中…" : "撤销申请" }}</text>
-        </view>
-        <text class="revoke-hint">撤销后审批将同时终止，且无法恢复</text>
-      </view>
-
-      <!-- ===== 取消后重提：仅已取消 ===== -->
-      <view v-else-if="status === 3" class="resubmit-block">
-        <view class="resubmit-btn" @click="handleResubmit">
-          <text class="resubmit-icon">{{ ICON.undo }}</text>
-          <text class="resubmit-label">重新提交</text>
-        </view>
-        <text class="resubmit-hint">会带出原请假信息，可修改后再提交</text>
-      </view>
-
-      <!-- ===== 终态说明 ===== -->
       <view v-else class="terminal-note">
-        <text class="terminal-icon">{{ ICON.lock }}</text>
+        <image class="terminal-icon" src="/static/icons/dna/muted/icon-clock.svg" mode="aspectFit" />
         <text class="terminal-text">已结束的申请不可撤销，如需再次请假请重新提交</text>
       </view>
     </view>
-  </PageShell>
+
+    <view v-if="previewOpen" class="viewer" @touchmove.stop.prevent>
+      <view class="viewer-scrim" @click="closePreview" />
+      <view class="viewer-top">
+        <text class="viewer-title">就医凭证</text>
+        <view class="viewer-close" aria-label="关闭大图" @click="closePreview">
+          <image class="viewer-close-icon" src="/static/icons/dna/icon-close.svg" mode="aspectFit" />
+        </view>
+      </view>
+
+      <view class="viewer-stage">
+        <image
+          v-if="currentAttachment && !previewError"
+          class="viewer-image"
+          :src="currentAttachment.file_url"
+          mode="aspectFit"
+          @error="onAttachmentError"
+        />
+        <view v-else class="viewer-error">
+          <text class="viewer-error-title">图片暂时无法加载</text>
+          <DnaButton
+            type="secondary"
+            size="sm"
+            :block="false"
+            pill
+            :disabled="refreshingAttachment"
+            @click="refreshAttachmentSignature"
+          >
+            {{ refreshingAttachment ? "刷新中…" : "重新加载" }}
+          </DnaButton>
+        </view>
+      </view>
+
+      <view class="viewer-nav-row">
+        <view
+          class="viewer-nav"
+          :class="{ 'is-disabled': !canPrev || refreshingAttachment }"
+          aria-label="上一张"
+          @click="stepPreview(-1)"
+        >
+          <image class="viewer-nav-icon" src="/static/icons/dna/icon-chevron-left.svg" mode="aspectFit" />
+        </view>
+        <text class="viewer-count">第 {{ previewIndex + 1 }} / {{ attachments.length }} 张</text>
+        <view
+          class="viewer-nav"
+          :class="{ 'is-disabled': !canNext || refreshingAttachment }"
+          aria-label="下一张"
+          @click="stepPreview(1)"
+        >
+          <image class="viewer-nav-icon" src="/static/icons/dna/icon-chevron-right.svg" mode="aspectFit" />
+        </view>
+      </view>
+
+      <view class="viewer-actions">
+        <DnaButton
+          type="primary"
+          size="lg"
+          pill
+          :disabled="savingAttachment || previewError"
+          @click="saveCurrentAttachment"
+        >
+          {{ savingAttachment ? "保存中…" : "保存原图" }}
+        </DnaButton>
+      </view>
+    </view>
+  </DnaPage>
 </template>
 
 <style scoped lang="scss">
-// ============================================================
-// 请假详情 · 状态与经过在头部交代，下面是信息与意见。
-// ============================================================
-
-.page-detail {
-  padding-top: $spacing-lg;
+.leave-head {
+  margin-bottom: $spacing-xl;
 }
 
-// ---- 状态头 ---------------------------------------------------
-.status-card {
-  padding: $spacing-xl;
-  margin-bottom: $spacing-lg;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-md;
-}
-
-.status-head {
-  display: flex;
+.page-bar {
+  display: grid;
+  grid-template-columns: $component-input-height minmax(0, 1fr) $component-input-height;
   align-items: center;
-  gap: $spacing-lg;
-  min-width: 0;
+  min-height: $component-input-height;
 }
 
-.status-orb {
-  flex: none;
+.back-button {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 88rpx;
-  height: 88rpx;
+  width: $component-input-height;
+  height: $component-input-height;
   border-radius: $border-radius-full;
-  box-shadow: $shadow-sm;
+  color: $color-identity-dna-pine;
+
+  &:active {
+    background: $color-identity-dna-hair-soft;
+  }
 }
 
-.orb--pending {
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+.back-icon {
+  width: $spacing-xl;
+  height: $spacing-xl;
 }
 
-.orb--approved {
-  background: $color-semantic-success-bg;
-  color: $color-semantic-success-strong;
-}
-
-.orb--rejected {
-  background: $color-semantic-danger-bg;
-  color: $color-semantic-danger-strong;
-}
-
-.orb--cancelled {
-  background: $color-bg-page;
-  color: $color-text-muted;
-  box-shadow: none;
-}
-
-.status-orb-icon {
-  font-family: remixicon;
-  font-size: 44rpx;
-  line-height: 1;
-}
-
-.status-copy {
-  flex: 1;
+.page-bar-title {
   min-width: 0;
+  overflow: hidden;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-sm;
+  font-weight: $typography-font-weight-medium;
+  line-height: 1.4;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-bar-side {
+  width: $component-input-height;
+  height: $component-input-height;
+}
+
+.page-title {
+  display: block;
+  margin-top: $spacing-xs;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h1;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.35;
+}
+
+.detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-lg;
+}
+
+.record-heading {
+  display: block;
+  margin: $spacing-xs 0 $spacing-xs;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h2;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.4;
+  overflow-wrap: break-word;
+}
+
+.status-card {
+  padding: $spacing-lg $spacing-xl $spacing-xl;
+  background: $color-identity-dna-card-soft;
+}
+
+.status-head {
+  position: relative;
+  min-height: 100rpx;
+  padding-right: 116rpx;
+}
+
+.status-overline {
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-xs;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1.4;
+  letter-spacing: 0.12em;
+}
+
+.status-icon {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100rpx;
+  height: 100rpx;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-orange-soft;
+}
+
+.status--approved .status-icon {
+  background: $color-identity-dna-sage-pale;
+}
+
+.status--rejected .status-icon {
+  background: $color-identity-dna-danger-soft;
+}
+
+.status--cancelled .status-icon {
+  background: $color-identity-dna-bone-cool;
+}
+
+.status-icon-image {
+  width: $spacing-xl;
+  height: $spacing-xl;
 }
 
 .status-title {
   display: block;
-  color: $color-text-primary;
-  font-size: $typography-font-size-3xl;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.4;
+  margin-top: $spacing-sm;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h1;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.25;
 }
 
-.status-meta {
+.status-description {
   display: block;
-  margin-top: $spacing-xs;
-  color: $color-text-muted;
-  font-size: $typography-font-size-sm;
+  margin-top: $spacing-sm;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-base;
   line-height: 1.6;
 }
 
-// ---- 审批时间线 -----------------------------------------------
+.approval-card,
+.reason-card,
+.receipt-card {
+  padding: $spacing-lg $spacing-xl $spacing-xl;
+}
+
+.card-title {
+  display: block;
+  margin-bottom: $spacing-xl;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-2xl;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.4;
+}
+
 .timeline {
-  margin-top: $spacing-lg;
-  padding-top: $spacing-lg;
-  border-top: 1rpx solid $color-border-subtle;
+  display: flex;
+  flex-direction: column;
 }
 
-.timeline-step {
+.timeline-item {
   position: relative;
-  padding-left: 48rpx;
-  padding-bottom: $spacing-lg;
+  display: grid;
+  grid-template-columns: 20rpx minmax(0, 1fr);
+  column-gap: $spacing-lg;
+  padding-bottom: $spacing-xl;
 }
 
-// 两个节点之间只连一条线；第一节点带 --first，避免依赖 :not() 选择器。
-.timeline-step--first::after {
-  content: "";
-  position: absolute;
-  top: 30rpx;
-  bottom: 0;
-  left: 11rpx;
-  width: 2rpx;
-  background: $color-border-subtle;
-}
-
-.timeline-step--last {
+.timeline-item--last {
   padding-bottom: 0;
 }
 
-.timeline--success .timeline-step--first::after {
-  background: $color-semantic-success;
-}
-
-.timeline-dot {
+.timeline-item--first::after {
+  content: "";
   position: absolute;
-  top: 10rpx;
-  left: 0;
+  top: 28rpx;
+  bottom: 0;
+  left: 9rpx;
+  width: 2rpx;
+  background: $color-identity-dna-hair-strong;
+}
+
+.timeline-marker {
+  position: relative;
   z-index: 1;
-  width: 24rpx;
-  height: 24rpx;
-  border: 4rpx solid $color-border-hairline;
+  display: block;
+  width: 20rpx;
+  height: 20rpx;
+  margin-top: $spacing-xs;
   border-radius: $border-radius-full;
-  background: $color-bg-card;
 }
 
-.dot--done {
-  border-color: $color-text-body;
-  background: $color-text-body;
-  box-shadow: 0 0 0 6rpx $color-bg-page;
+.marker--done {
+  background: $color-identity-dna-pine;
 }
 
-.dot--success {
-  border-color: $color-semantic-success;
-  background: $color-semantic-success;
-  box-shadow: 0 0 0 6rpx $color-semantic-success-bg;
+.marker--pending {
+  border: 4rpx solid $color-identity-dna-orange;
+  background: $color-identity-dna-card;
 }
 
-.dot--waiting {
-  border-color: $color-brand-primary;
-  background: $color-bg-card;
-  box-shadow: 0 0 0 6rpx $color-brand-primary-bg;
+.marker--approved {
+  background: $color-identity-dna-sage-deep;
 }
 
-.dot--danger {
-  border-color: $color-semantic-danger;
-  background: $color-semantic-danger;
-  box-shadow: 0 0 0 6rpx $color-semantic-danger-bg;
+.marker--rejected {
+  background: $color-identity-dna-danger;
 }
 
-.dot--stopped {
-  border-color: $color-text-muted;
-  background: $color-bg-card;
-  box-shadow: 0 0 0 6rpx $color-bg-page;
+.marker--cancelled {
+  border: 3rpx solid $color-identity-dna-ink-soft;
+  background: transparent;
 }
 
 .timeline-copy {
@@ -484,461 +777,379 @@ onLoad(opts => {
 }
 
 .timeline-title {
-  color: $color-text-primary;
+  display: block;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-medium;
-  line-height: 1.6;
-  overflow-wrap: break-word;
-}
-
-.timeline-title.is-muted {
-  color: $color-text-muted;
-}
-
-.timeline-time {
-  color: $color-text-muted;
-  font-size: $typography-font-size-sm;
-  font-weight: $typography-font-weight-normal;
+  line-height: 1.4;
 }
 
 .timeline-meta {
   display: block;
-  margin-top: 2rpx;
-  color: $color-text-muted;
-  font-size: $typography-font-size-sm;
+  margin-top: $spacing-xs;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-caption;
   line-height: 1.5;
 }
 
-// ---- 信息卡 ---------------------------------------------------
-.sheet-card {
-  padding: $spacing-xl;
-  margin-bottom: $spacing-lg;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-md;
+.approval-note {
+  margin-top: $spacing-xl;
+  padding: $spacing-lg;
+  border-radius: $border-radius-xl;
+  background: $color-identity-dna-card-soft;
 }
 
-.sheet-title {
+.approval-note--danger {
+  background: $color-identity-dna-danger-soft;
+}
+
+.approval-note-label {
   display: block;
-  margin-bottom: $spacing-lg;
-  color: $color-text-primary;
-  font-size: $typography-font-size-xl;
-  font-weight: $typography-font-weight-semibold;
+  margin-bottom: $spacing-xs;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-caption;
+  font-weight: $typography-font-weight-medium;
   line-height: 1.4;
 }
 
-.info-list {
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-lg;
+.approval-note-text {
+  display: block;
+  color: $color-identity-dna-pine-soft;
+  font-size: $typography-font-size-base;
+  line-height: 1.6;
+  overflow-wrap: break-word;
+}
+
+.info-card {
+  padding: $spacing-xs $spacing-xl;
 }
 
 .info-row {
   display: grid;
-  grid-template-columns: 96rpx minmax(0, 1fr);
-  column-gap: $spacing-lg;
-  align-items: start;
-  min-width: 0;
+  grid-template-columns: 128rpx minmax(0, 1fr);
+  align-items: center;
+  column-gap: $spacing-xl;
+  min-height: 100rpx;
+  padding: $spacing-md 0;
+  border-bottom: 1rpx solid $color-identity-dna-hair-soft;
+}
+
+.info-row:last-child {
+  border-bottom: 0;
 }
 
 .info-label {
-  padding-top: 2rpx;
-  color: $color-text-muted;
-  font-size: $typography-font-size-sm;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.6;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-base;
+  line-height: 1.5;
 }
 
 .info-value {
   min-width: 0;
-  color: $color-text-body;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-base;
-  line-height: 1.6;
-  overflow-wrap: break-word;
-}
-
-.student-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4rpx 10rpx;
-}
-
-.mini-avatar {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: $component-avatar-sm;
-  height: $component-avatar-sm;
-  margin-right: 4rpx;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
-  font-size: $typography-font-size-lg;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1;
-}
-
-.student-name {
-  color: $color-text-primary;
-  font-size: $typography-font-size-md;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.6;
-}
-
-.student-sep {
-  color: $color-text-hint;
-}
-
-.student-class {
-  display: inline-block;
-  padding: 0 $component-badge-padding-x;
-  border-radius: $component-badge-radius;
-  background: $color-bg-page;
-  color: $color-text-body;
-  font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-medium;
-  line-height: 1.8;
-}
-
-.info-em {
-  color: $color-text-primary;
-  font-weight: $typography-font-weight-semibold;
-}
-
-.value-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 2rpx;
-}
-
-.value-sub {
-  color: $color-text-muted;
-  font-size: $typography-font-size-sm;
+  line-height: 1.4;
+  text-align: right;
+  overflow-wrap: break-word;
   font-variant-numeric: tabular-nums;
 }
 
-.reason-text {
-  color: $color-text-primary;
-}
-
-// ---- 审批信息 -------------------------------------------------
-.approval-empty {
+.info-value--stack {
   display: flex;
-  align-items: center;
-  gap: $spacing-md;
-  padding: $spacing-md $spacing-lg;
-  border-radius: $border-radius-lg;
-  background: $color-bg-page;
+  flex-direction: column;
+  gap: $spacing-xs;
 }
 
-.empty-orb {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 60rpx;
-  height: 60rpx;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
-  color: $color-text-muted;
-  box-shadow: $shadow-sm;
+.info-sub {
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-caption;
+  font-weight: $typography-font-weight-normal;
 }
 
-.empty-icon {
-  font-family: remixicon;
-  font-size: $typography-font-size-2xl;
-  line-height: 1;
-}
-
-.empty-title {
-  color: $color-text-primary;
-  font-size: $typography-font-size-base;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.4;
-}
-
-.note {
-  padding: $spacing-md $spacing-lg;
-  border-radius: $border-radius-lg;
-  background: $color-bg-page;
-}
-
-.note--danger {
-  background: $color-semantic-danger-bg;
-}
-
-.note-label {
-  display: flex;
-  align-items: center;
-  gap: $spacing-sm;
-  margin-bottom: 8rpx;
-  color: $color-text-body;
+.overline {
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-xs;
-  font-weight: $typography-font-weight-medium;
+  font-weight: $typography-font-weight-semibold;
   line-height: 1.4;
+  letter-spacing: 0.12em;
 }
 
-.note-dot {
-  width: 10rpx;
-  height: 10rpx;
-  border-radius: $border-radius-full;
-  background: $color-semantic-success;
-}
-
-.note-dot--danger {
-  background: $color-semantic-danger;
-}
-
-.note-text {
+.reason-copy {
   display: block;
-  color: $color-text-body;
+  margin-top: $spacing-md;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-base;
-  line-height: 1.6;
+  line-height: 1.65;
   overflow-wrap: break-word;
+  white-space: pre-wrap;
 }
 
-// ---- 撤销与终态说明 -------------------------------------------
-.revoke-block {
-  margin-top: $spacing-xs;
-}
-
-.revoke-btn {
+.receipt-head {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: $spacing-md;
-  width: 100%;
-  min-height: $component-input-height;
-  padding: 20rpx $spacing-xl;
-  border: 2rpx solid $color-semantic-danger;
-  border-radius: $border-radius-full;
-  background: $color-semantic-danger-bg;
-  color: $color-text-primary;
-  font-size: $typography-font-size-md;
-  font-weight: $typography-font-weight-medium;
-  box-shadow: $shadow-sm;
-  transition: transform $animation-duration-fast $animation-easing-default;
+  justify-content: space-between;
+  gap: $spacing-xl;
+}
+
+.receipt-count {
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-sm;
+  line-height: 1.4;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.receipt-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-lg;
+  margin-top: $spacing-lg;
+}
+
+.receipt-thumb {
+  flex: 0 0 168rpx;
+  width: 168rpx;
+  height: 168rpx;
+  overflow: hidden;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: $border-radius-xl;
+  background: $color-identity-dna-bone-cool;
 
   &:active {
-    transform: scale(0.985);
+    border-color: $color-identity-dna-hair-strong;
   }
 }
 
-.revoke-btn.is-busy {
-  opacity: 0.7;
-}
-
-.revoke-icon {
-  color: $color-semantic-danger-strong;
-  font-family: remixicon;
-  font-size: $typography-font-size-xl;
-  line-height: 1;
-}
-
-.revoke-hint {
-  display: block;
-  margin-top: $spacing-md;
-  color: $color-text-muted;
-  font-size: $typography-font-size-sm;
-  line-height: 1.5;
-  text-align: center;
-}
-
-.resubmit-block {
-  margin-top: $spacing-xs;
-}
-
-.resubmit-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: $spacing-md;
+.receipt-image {
   width: 100%;
+  height: 100%;
+}
+
+.action-section {
+  margin-top: $spacing-lg;
+  padding-top: $spacing-xl;
+  border-top: 1rpx solid $color-identity-dna-hair;
+}
+
+.withdraw-button {
   min-height: $component-input-height;
-  padding: 20rpx $spacing-xl;
-  border: 2rpx solid $color-brand-primary;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
-  font-size: $typography-font-size-md;
+  padding: 0;
+  color: $color-identity-dna-danger;
   font-weight: $typography-font-weight-medium;
-  box-shadow: $shadow-sm;
-  transition: transform $animation-duration-fast $animation-easing-default;
-
-  &:active {
-    transform: scale(0.985);
-  }
 }
 
-.resubmit-icon {
-  font-family: remixicon;
-  font-size: $typography-font-size-xl;
-  line-height: 1;
+.withdraw-button.is-busy {
+  opacity: 0.55;
 }
 
-.resubmit-hint {
+.resubmit-button {
+  border-radius: $border-radius-full;
+}
+
+.action-note {
   display: block;
-  margin-top: $spacing-md;
-  color: $color-text-muted;
-  font-size: $typography-font-size-sm;
-  line-height: 1.5;
+  margin-top: $spacing-sm;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-caption;
+  line-height: 1.65;
+}
+
+.action-note--center {
   text-align: center;
 }
 
 .terminal-note {
   display: flex;
   align-items: flex-start;
-  gap: $spacing-sm;
-  margin: 0 4rpx;
-  color: $color-text-muted;
-  font-size: $typography-font-size-sm;
-  line-height: 1.6;
+  gap: $spacing-md;
+  margin-top: $spacing-lg;
+  padding-top: $spacing-xl;
+  border-top: 1rpx solid $color-identity-dna-hair;
 }
 
 .terminal-icon {
   flex: none;
-  margin-top: 2rpx;
-  color: $color-text-hint;
-  font-family: remixicon;
-  font-size: $typography-font-size-lg;
-  line-height: 1;
+  width: $spacing-xl;
+  height: $spacing-xl;
 }
 
 .terminal-text {
   min-width: 0;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-caption;
+  line-height: 1.65;
 }
 
-// ---- 加载骨架 -------------------------------------------------
 .skeleton-card {
-  padding: $spacing-xl;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-md;
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-xl;
+  padding: $spacing-xl $spacing-lg;
 }
 
-.skeleton-row {
-  display: grid;
-  grid-template-columns: 64rpx minmax(0, 1fr);
-  gap: $spacing-lg;
-  align-items: center;
-  min-height: 48rpx;
-
-  & + & {
-    margin-top: $spacing-xl;
-  }
-}
-
-.skeleton-dot,
-.skeleton-line {
+.sk {
   display: block;
-  border-radius: $border-radius-full;
-  background: $color-border-subtle;
-  animation: skeleton-pulse 1.5s $animation-easing-default infinite;
-}
-
-.skeleton-dot {
-  width: 64rpx;
-  height: 64rpx;
-}
-
-.skeleton-line {
   width: 100%;
-  height: 20rpx;
+  border-radius: $border-radius-xl;
+  background: $color-identity-dna-skeleton;
 }
 
-.skeleton-line--label {
-  width: 92rpx;
-}
-
-.skeleton-line--wide {
-  width: 78%;
-}
-
-.skeleton-line--medium {
+.sk-heading {
   width: 58%;
+  height: 60rpx;
 }
 
-// ---- 加载失败 -------------------------------------------------
-.error-card {
-  padding: 64rpx $spacing-xl;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-md;
-  text-align: center;
+.sk-status {
+  height: 220rpx;
 }
 
-.error-orb {
+.sk-timeline {
+  height: 260rpx;
+}
+
+.sk-info {
+  height: 420rpx;
+}
+
+.sk-reason {
+  height: 200rpx;
+}
+
+.sk-receipt {
+  width: 70%;
+  height: 260rpx;
+}
+
+.viewer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  padding: $spacing-xl $spacing-xl calc(#{$spacing-xl} + env(safe-area-inset-bottom));
+  background: $color-identity-dna-pine;
+}
+
+.viewer-scrim {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+.viewer-top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-xl;
+}
+
+.viewer-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: $color-identity-dna-bone;
+  font-size: $typography-font-size-lg;
+  line-height: 1.4;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.viewer-close {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 96rpx;
-  height: 96rpx;
-  margin: 0 auto;
+  width: $component-input-height;
+  height: $component-input-height;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
 }
 
-.error-icon {
-  color: $color-text-muted;
-  font-family: remixicon;
-  font-size: 48rpx;
-  line-height: 1;
+.viewer-close-icon {
+  width: $spacing-xl;
+  height: $spacing-xl;
 }
 
-.error-text {
-  display: block;
-  max-width: 460rpx;
-  margin: $spacing-lg auto $spacing-xl;
-  color: $color-text-body;
-  font-size: $typography-font-size-md;
-  line-height: 1.6;
-}
-
-.retry-btn {
-  display: inline-flex;
+.viewer-stage {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1 1 auto;
   align-items: center;
   justify-content: center;
-  min-width: 224rpx;
-  min-height: $component-input-height;
-  padding: 0 $spacing-xl;
-  border-radius: $border-radius-full;
-  background: $gradient-brand;
-  color: $color-text-on-accent;
-  font-size: $typography-font-size-md;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1;
-  box-shadow: $shadow-md;
-
-  &:active {
-    transform: scale(0.97);
-  }
+  min-height: 0;
+  padding: $spacing-xl 0;
 }
 
-.retry-btn.is-busy {
-  opacity: 0.55;
+.viewer-image {
+  width: 100%;
+  height: 100%;
+}
+
+.viewer-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: $spacing-xl;
+}
+
+.viewer-error-title {
+  color: $color-identity-dna-bone;
+  font-size: $typography-font-size-base;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.viewer-nav-row {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-xl;
+}
+
+.viewer-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: $component-input-height;
+  height: $component-input-height;
+  border-radius: $border-radius-full;
+}
+
+.viewer-nav.is-disabled {
+  opacity: 0.3;
   pointer-events: none;
 }
 
-@keyframes skeleton-pulse {
-  0%,
-  100% {
-    opacity: 0.32;
-  }
-  50% {
-    opacity: 0.62;
-  }
+.viewer-nav-icon {
+  width: $spacing-xl;
+  height: $spacing-xl;
+}
+
+.viewer-count {
+  color: $color-identity-dna-bone;
+  font-size: $typography-font-size-sm;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.viewer-actions {
+  position: relative;
+  z-index: 1;
+  margin-top: $spacing-xl;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .skeleton-dot,
-  .skeleton-line {
-    animation: none;
-  }
-
-  .revoke-btn,
-  .retry-btn {
+  .receipt-thumb,
+  .back-button {
     transition: none;
   }
 }

@@ -402,6 +402,11 @@
 | TC-NEW-LV-0007 | 撤销守卫-已同意请假撤销返回业务错误且状态不变 | P0 | Unit | ✅ |
 | TC-NEW-LV-0008 | 状态标签-已拒绝在列表与详情代码一致、标签为「已拒绝」 | P0 | Unit | ✅ |
 | TC-NEW-LV-0009 | 接送人-创建后详情可回显 | P0 | Unit | ✅ |
+| TC-NEW-LV-0010 | 家长请假列表 DNA B-default/empty/error；筛选、新建、详情与返回点击 | P1 | UI | 🚧 |
+| TC-NEW-LV-0011 | 请假详情真实就医凭证预览、保存、签名刷新与失败重试 | P0 | UI | 🚧 |
+| TC-NEW-LV-0012 | 取消态文案、重提预填与列表/详情日期状态同源 | P1 | UI | 🚧 |
+
+> A06 页面 setup + SSR 已通过；真实微信开发者工具点击、390×844 与 console/pageerror evidence 仍 pending。
 
 ## 成长 (GRW)
 
@@ -1910,4 +1915,3 @@
 | TC-NEW-DES-0104 | Adam7 PNG 逐 pass 校验解压长度与 filter 结构，截断数据不得通过 | P0 | Unit | ✅ |
 | TC-NEW-DES-0105 | evidence schema 按 targetType/tier 条件要求 review.semanticGate，与 baseline/guard runtime 一致 | P0 | Contract | ✅ |
 | TC-NEW-DES-0106 | teacher NO_DNA lock 必须精确匹配 inventory route/source/tier，check/final/evidence-check 均拒绝漂移 | P0 | Contract | ✅ |
-

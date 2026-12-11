@@ -713,7 +713,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-08-leave-index.md",
-        "hash": "8c41eb7da347cff2c335f80638b96ec3c4749778537dfdf010547ecc6070f095"
+        "hash": "596440f9386e6752039221581515ca1415aeff6b74ced8b168b582eb225c4d91"
       },
       "contracts": {
         "backend/api/api-parent/03-leave.md": "dbefce3920891c22850ad44604587b3226573cd36378a48e6820dec992a5f8f7"
@@ -722,8 +722,8 @@
         "default",
         "empty"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "P2 leave module: design-v1.0.2 / eadbf0bd"
+      "reviewedAt": "2026-12-11",
+      "reason": "A06/#310 请假列表 DNA B 实现与 PRD 收口；runtime evidence pending"
     },
     "parent/09-leave-create": {
       "scope": "v1",
@@ -765,7 +765,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-10-leave-detail.md",
-        "hash": "f7e9f7c963d8e3ec8837dd31e66c3345616ecdea85ffeca75b30ccac92672c4f"
+        "hash": "0a708b465f5485d52a3ab8581293d9b93a725f5a2657d254afce564499fb8a13"
       },
       "contracts": {
         "backend/api/api-parent/03-leave.md": "dbefce3920891c22850ad44604587b3226573cd36378a48e6820dec992a5f8f7"
@@ -776,8 +776,8 @@
         "approved",
         "rejected"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "P2 leave module: design-v1.0.2 / eadbf0bd"
+      "reviewedAt": "2026-12-11",
+      "reason": "A06/#310 请假详情 DNA B 与真实就医凭证实现；runtime evidence pending"
     },
     "parent/02-login": {
       "scope": "v1",
