@@ -409,6 +409,10 @@ test("TC-NEW-TGR-0013 07 正文失败不吞掉已成功加载的评论", async (
   assert.equal(page.api.commentsLoaded.value, true)
   assert.equal(page.api.comments.value.length, 1)
   assert.equal(page.api.commentsError.value, "")
+  const html = await page.render()
+  assert.match(html, /加载失败，请重试/)
+  assert.match(html, /家长评论/)
+  assert.match(html, /评论独立成功/)
   page.unload()
 })
 
@@ -871,48 +875,76 @@ test("TC-NEW-TGR-0026 01 到期只读展示照片说明与真实班级，续费�
   page.unload()
 })
 
-test("TC-NEW-TGR-0027 07 评论 POST 成功后刷新失败也清空输入并给出明确重试", async () => {
+test("TC-NEW-TGR-0027 07 评论 POST 成功后刷新失败保留已加载分页并可重试失败操作", async () => {
+  const firstPage = Array.from({ length: 20 }, (_, index) => ({
+    id: index + 1,
+    content: `第 ${index + 1} 条评论`,
+    user: { nickname: "家长" },
+    replies: []
+  }))
+  const secondPageComment = { id: 21, content: "已加载的第二页评论", user: { nickname: "家长" }, replies: [] }
+  const createdComment = { id: 100, content: "老师的新评论", user: { nickname: "王老师" }, replies: [] }
+  const requestedPages = []
   let commentCalls = 0
   let createCalls = 0
-  let refreshFails = true
   const page = loadGrowthDetail({
-    fetchLog: async () => ({ data: { id: 1, content: "正文", media: [], comments_count: 1 } }),
-    fetchComments: () => {
+    fetchLog: async () => ({ data: { id: 1, content: "正文", media: [], comments_count: 21 } }),
+    fetchComments: (_id, options = {}) => {
       commentCalls += 1
+      requestedPages.push(options.page)
       if (commentCalls === 1) {
-        return Promise.resolve({
-          data: { list: [{ id: 1, content: "旧评论", user: { nickname: "家长" }, replies: [] }], total: 1, root_total: 1, has_more: false }
-        })
+        return Promise.resolve({ data: { list: firstPage, total: 21, root_total: 21, has_more: true } })
       }
-      if (refreshFails) return Promise.reject(new Error("refresh down"))
-      return Promise.resolve({
-        data: { list: [{ id: 20, content: "老师的新评论", user: { nickname: "王老师" }, replies: [] }], total: 1, root_total: 1, has_more: false }
-      })
+      if (commentCalls === 2) {
+        return Promise.resolve({ data: { list: [secondPageComment], total: 21, root_total: 21, has_more: false } })
+      }
+      if (commentCalls === 3) {
+        return Promise.resolve({ data: { list: firstPage, total: 22, root_total: 22, has_more: true } })
+      }
+      if (commentCalls === 4) return Promise.reject(new Error("refresh down"))
+      if (commentCalls === 5) {
+        return Promise.resolve({ data: { list: firstPage, total: 22, root_total: 22, has_more: true } })
+      }
+      return Promise.resolve({ data: { list: [secondPageComment, createdComment], total: 22, root_total: 22, has_more: false } })
     },
     createComment: async () => {
       createCalls += 1
-      return { data: { id: 20 } }
+      return { data: { id: 100 } }
     }
   })
   page.load({ id: "1" })
   await settle()
+  await page.api.loadMoreComments()
+  await settle()
+  assert.equal(page.api.commentPage.value, 2)
+  assert.equal(page.api.comments.value.length, 21)
 
-  page.api.replyTo.value = { id: 1, name: "家长" }
-  page.api.commentText.value = "老师回复"
+  page.api.commentText.value = "老师的新评论"
   await page.api.submitComment()
   assert.equal(createCalls, 1)
   assert.equal(page.api.commentText.value, "")
-  assert.equal(page.api.replyTo.value, null)
   assert.equal(page.toasts.at(-1).title, "评论成功")
   assert.match(page.api.commentsError.value, /刷新失败/)
+  assert.equal(page.api.commentPage.value, 2)
+  assert.deepEqual(page.api.comments.value.map(comment => comment.id), [...firstPage.map(comment => comment.id), 21])
   page.api.commentText.value = "避免重复发送"
   assert.ok(page.api.sendDisabled.value)
 
-  refreshFails = false
+  const failedHtml = await page.render()
+  assert.match(failedHtml, /评论已发布，但列表刷新失败，请重试/)
+  assert.match(failedHtml, /已加载的第二页评论/, "刷新失败不得用错误态遮住已加载评论")
+  assert.deepEqual(requestedPages, [1, 2, 1, 2])
+
   await page.api.retryComments()
   await settle()
   assert.equal(page.api.commentsError.value, "")
-  assert.deepEqual(page.api.comments.value.map(comment => comment.id), [20])
+  assert.equal(page.api.commentPage.value, 2)
+  assert.deepEqual(page.api.comments.value.map(comment => comment.id), [
+    ...firstPage.map(comment => comment.id),
+    21,
+    100
+  ])
+  assert.deepEqual(requestedPages, [1, 2, 1, 2, 1, 2], "重试必须刷新失败操作涉及的已加载页")
   page.unload()
 })
 

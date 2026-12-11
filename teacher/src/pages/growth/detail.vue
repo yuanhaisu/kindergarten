@@ -54,10 +54,12 @@ const canGrant = computed(() => moduleState.value === "active")
 const achievementsAvailable = computed(() => moduleState.value === "active" || moduleState.value === "grace")
 let loadSeq = 0
 let commentSeq = 0
+let pendingCommentRefresh = null
 
 function clearRestrictedContent() {
   loadSeq += 1
   commentSeq += 1
+  pendingCommentRefresh = null
   record.value = {}
   comments.value = []
   commentTotal.value = 0
@@ -101,7 +103,12 @@ const showError = computed(() => !unavailable.value && Boolean(loadError.value) 
 const showCommentsLoading = computed(() =>
   !unavailable.value && commentsLoading.value && !commentsLoaded.value
 )
-const showCommentsError = computed(() => !unavailable.value && Boolean(commentsError.value))
+const showCommentsError = computed(
+  () => !unavailable.value && Boolean(commentsError.value) && !commentsLoaded.value
+)
+const showCommentsRefreshError = computed(
+  () => !unavailable.value && Boolean(commentsError.value) && commentsLoaded.value
+)
 const locked = computed(() => unavailable.value || isInitialLoading.value || showError.value)
 
 const creatorName = computed(() => record.value.creator?.nickname || "老师")
@@ -544,6 +551,8 @@ async function loadMoreComments() {
 async function refreshComments(focusId, focusIsRoot = false) {
   const seq = loadSeq
   const requestSeq = ++commentSeq
+  const context = { focusId, focusIsRoot }
+  pendingCommentRefresh = context
   commentsLoading.value = true
   loadingMore.value = false
   commentsError.value = ""
@@ -558,7 +567,10 @@ async function refreshComments(focusId, focusIsRoot = false) {
         fetchTeacherGrowthComments(recordId.value, { page: index + 1, page_size: COMMENT_PAGE_SIZE })
       )
     )
-    if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) return
+    if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) {
+      if (pendingCommentRefresh === context) pendingCommentRefresh = null
+      return
+    }
     let list = []
     responses.forEach(res => {
       list = list.concat(applyCommentPage(res.data))
@@ -574,12 +586,16 @@ async function refreshComments(focusId, focusIsRoot = false) {
         page,
         page_size: COMMENT_PAGE_SIZE
       })
-      if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) return
+      if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) {
+        if (pendingCommentRefresh === context) pendingCommentRefresh = null
+        return
+      }
       const next = applyCommentPage(res.data)
       if (!next.length) break
       comments.value = comments.value.concat(next)
       commentPage.value = page
     }
+    if (pendingCommentRefresh === context) pendingCommentRefresh = null
     if (aiGroups.value.length) aiTouched.value = true
   } catch (err) {
     if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) return
@@ -649,6 +665,7 @@ async function loadAchievements() {
 async function loadComments(seq = loadSeq) {
   if (!recordId.value || unavailable.value) return
   const requestSeq = ++commentSeq
+  pendingCommentRefresh = null
   commentsLoading.value = true
   loadingMore.value = false
   commentsError.value = ""
@@ -673,6 +690,11 @@ async function loadComments(seq = loadSeq) {
 
 async function retryComments() {
   if (commentsLoading.value) return
+  if (pendingCommentRefresh) {
+    const { focusId, focusIsRoot } = pendingCommentRefresh
+    await refreshComments(focusId, focusIsRoot)
+    return
+  }
   await loadComments(loadSeq)
 }
 
@@ -989,13 +1011,18 @@ onShow(async () => {
             <text class="section-title">家长评论<text class="section-count">（{{ displayCommentTotal }}条）</text></text>
           </view>
 
+          <view v-if="showCommentsRefreshError" class="comment-state is-error">
+            <text class="comment-state-title">{{ commentsError }}</text>
+            <text class="comment-state-copy">已保留已加载的评论，请重试刷新。</text>
+            <view class="comment-state-retry" @click="retryComments">重试</view>
+          </view>
           <view v-if="showCommentsLoading" class="comment-state">
             <view class="comment-state-spinner" />
             <text>评论加载中…</text>
           </view>
           <view v-else-if="showCommentsError" class="comment-state is-error">
-            <text class="comment-state-title">评论加载失败</text>
-            <text class="comment-state-copy">正文仍可查看，请重试加载评论。</text>
+            <text class="comment-state-title">{{ commentsError }}</text>
+            <text class="comment-state-copy">评论暂不可用，请重试加载。</text>
             <view class="comment-state-retry" @click="retryComments">重试</view>
           </view>
           <view v-else-if="!comments.length" class="comment-empty">
