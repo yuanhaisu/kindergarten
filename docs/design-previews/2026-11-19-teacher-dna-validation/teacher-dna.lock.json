@@ -82,9 +82,9 @@
       "status": "functional-pending",
       "designSha256": "4aedcd4ed340e9264fe829f7b807bb09be44a304be904a2a096571361cbdc7d3",
       "reviewedAt": null,
-      "reason": "#316 round 2 review fixes; DNA/runtime evidence pending #326",
-      "codeSha256": "7384de321d48ee0374bf4bdae1e9f59a6156a954a44ca8036671f58d9da1fff3",
-      "depsSha": "d2da4568835918a56a97c85184647d9e42cccef72c5f0dc05129c24df5a714cc",
+      "reason": "#316 r3 bounded P2 comment retry/render fixes, DNA/runtime evidence pending #326",
+      "codeSha256": "b7f63a474dfa9c1df6898c0ead7a84849049e1697e22dc7665f7a76756b6c66e",
+      "depsSha": "44effa870965c6dab272fe5f94f991729691bc628a23396ef316d51e0c9af37f",
       "supportSha256": "2821f6bf942878e673c63fae32844fc030bc0f1203d78b0d5b36dd1e34c418e5",
       "sharedSha256": "2b270d2f3c627a3032684187f6a65c5ab5f82b77bab246fd66c2e4739a6ba526",
       "tokenSha256": "58757f192631e492313e0238836f6f971f1f657b1149978c65ca6c814adad9d6"

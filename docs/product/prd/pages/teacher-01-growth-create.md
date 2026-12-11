@@ -128,6 +128,7 @@ G4/H04 已批准：语音转文字与成长删除入口正式移出 DNA v1。本
 ## 11. 证据
 
 - 自动化：`teacher/tests/growth-pages.test.mjs`（TC-NEW-TGR-0008..0010、0016、0018..0020）。
+- 本轮回归：`teacher/tests/growth-pages.test.mjs`（TC-NEW-TGR-0021、TC-NEW-TGR-0022、TC-NEW-TGR-0023、TC-NEW-TGR-0024、TC-NEW-TGR-0025、TC-NEW-TGR-0026、TC-NEW-TGR-0027、TC-NEW-TGR-0028、TC-NEW-TGR-0029、TC-NEW-TGR-0030、TC-NEW-TGR-0031）；其中 0027..0029 覆盖详情评论竞态、分页重试与评论区独立渲染。
 - 既有授权回归：`teacher/tests/entitlement-page-wiring.test.mjs`。
 - 构建：`npm --prefix teacher run build:mp-weixin`。
 - DNA/runtime：真实构建、390×844、交互故障矩阵、reviewer 与 mcp-vision 证据 pending #326；本票未执行 DNA accept。
