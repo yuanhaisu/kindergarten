@@ -963,6 +963,7 @@
       "states": [
         { "id": "default", "query": "", "kind": "default" },
         { "id": "photo-text", "query": "", "kind": "v1" },
+        { "id": "text", "query": "", "kind": "contract" },
         { "id": "publishing", "query": "", "kind": "v1" },
         { "id": "success", "query": "", "kind": "v1" },
         { "id": "error", "query": "", "kind": "v1" },

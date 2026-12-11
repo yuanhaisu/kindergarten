@@ -360,7 +360,11 @@
         "TC-TCH-GRWT-036",
         "TC-NEW-TGR-0008",
         "TC-NEW-TGR-0009",
-        "TC-NEW-TGR-0010"
+        "TC-NEW-TGR-0010",
+        "TC-NEW-TGR-0016",
+        "TC-NEW-TGR-0018",
+        "TC-NEW-TGR-0019",
+        "TC-NEW-TGR-0020"
       ]
     },
     "teacher/02-home-feed": {

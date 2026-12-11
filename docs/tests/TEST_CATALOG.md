@@ -711,6 +711,11 @@
 | TC-NEW-TGR-0012 | 07 评论失败保留正文且只重试评论 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
 | TC-NEW-TGR-0013 | 07 正文失败不吞掉已成功评论 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
 | TC-NEW-TGR-0014 | 07 编辑/评论可用且无删除、语音入口 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0016 | 01 编辑态可把已发布全班记录改为仅内部记录 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0017 | 07 评论 loading 禁发且旧首屏响应不覆盖发帖刷新 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0018 | 01 publishing 冻结提交载荷、范围与徽章快照 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0019 | 01 纯文本可发布且不标 DNA default | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0020 | 01 到期全班编辑展示真实班级名与补充观察 | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
 | TC-NEW-TGR-0015 | 06 baseline default/empty/error/expired-readonly（non-DNA） | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
 
 ### 老师端成长记录目标学生选择（对应 OpenSpec 变更 `teacher-growth-student-picker`）

@@ -53,9 +53,11 @@ const unavailable = computed(() => moduleState.value === "unpurchased")
 const canGrant = computed(() => moduleState.value === "active")
 const achievementsAvailable = computed(() => moduleState.value === "active" || moduleState.value === "grace")
 let loadSeq = 0
+let commentSeq = 0
 
 function clearRestrictedContent() {
   loadSeq += 1
+  commentSeq += 1
   record.value = {}
   comments.value = []
   commentTotal.value = 0
@@ -430,7 +432,7 @@ const rootCommentTotal = ref(0)
 const loadingMore = ref(false)
 
 const sendDisabled = computed(
-  () => locked.value || !canWrite.value || submitting.value || commentsError.value || !commentText.value.trim()
+  () => locked.value || !canWrite.value || submitting.value || commentsLoading.value || commentsError.value || !commentText.value.trim()
 )
 
 // 回复条出现时底栏会变高，页面预留高度同步增加，避免遮住最后一条评论
@@ -512,6 +514,7 @@ function applyComments(res) {
 async function loadMoreComments() {
   if (locked.value || loadingMore.value || !hasMoreComments.value) return
   const seq = loadSeq
+  const requestSeq = ++commentSeq
   loadingMore.value = true
   try {
     const nextPage = commentPage.value + 1
@@ -519,7 +522,7 @@ async function loadMoreComments() {
       page: nextPage,
       page_size: COMMENT_PAGE_SIZE
     })
-    if (seq !== loadSeq || unavailable.value) return
+    if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) return
     // 追加而非替换：已加载的顶层评论不能因为翻页被丢弃。
     comments.value = comments.value.concat(applyCommentPage(res.data))
     commentPage.value = nextPage
@@ -527,7 +530,7 @@ async function loadMoreComments() {
     // http.js 已提示；保留已加载内容与游标，用户可再次点击重试。
     console.warn("[growth-detail] load more comments failed:", err?.message || err)
   } finally {
-    loadingMore.value = false
+    if (requestSeq === commentSeq) loadingMore.value = false
   }
 }
 
@@ -535,6 +538,9 @@ async function loadMoreComments() {
 // 新顶层评论按 created_at ASC 排在末尾：先补到它应落的页，再兜底轮询直到看见。
 async function refreshComments(focusId, focusIsRoot = false) {
   const seq = loadSeq
+  const requestSeq = ++commentSeq
+  commentsLoading.value = false
+  loadingMore.value = false
   try {
     const pageCount = Math.max(
       1,
@@ -546,7 +552,7 @@ async function refreshComments(focusId, focusIsRoot = false) {
         fetchTeacherGrowthComments(recordId.value, { page: index + 1, page_size: COMMENT_PAGE_SIZE })
       )
     )
-    if (seq !== loadSeq || unavailable.value) return
+    if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) return
     let list = []
     responses.forEach(res => {
       list = list.concat(applyCommentPage(res.data))
@@ -562,7 +568,7 @@ async function refreshComments(focusId, focusIsRoot = false) {
         page,
         page_size: COMMENT_PAGE_SIZE
       })
-      if (seq !== loadSeq || unavailable.value) return
+      if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) return
       const next = applyCommentPage(res.data)
       if (!next.length) break
       comments.value = comments.value.concat(next)
@@ -631,21 +637,23 @@ async function loadAchievements() {
 
 async function loadComments(seq = loadSeq) {
   if (!recordId.value || unavailable.value) return
+  const requestSeq = ++commentSeq
   commentsLoading.value = true
+  loadingMore.value = false
   commentsError.value = ""
   try {
     const res = await fetchTeacherGrowthComments(recordId.value, {
       page: 1,
       page_size: COMMENT_PAGE_SIZE
     })
-    if (seq !== loadSeq || unavailable.value) return
+    if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) return
     applyComments(res)
   } catch (err) {
-    if (seq !== loadSeq || unavailable.value) return
+    if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) return
     console.warn("[growth-detail] load comments failed:", err?.message || err)
     commentsError.value = "评论加载失败，请重试"
   } finally {
-    if (seq === loadSeq) commentsLoading.value = false
+    if (requestSeq === commentSeq) commentsLoading.value = false
   }
 }
 

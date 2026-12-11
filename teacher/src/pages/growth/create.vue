@@ -27,6 +27,8 @@ const submitting = ref(false)
 const submitError = ref("")
 const extraOpen = ref(false)
 const publishState = ref("editing")
+const publishSnapshot = ref(null)
+const formLocked = computed(() => submitting.value || publishState.value === "publishing")
 const publishedRecordId = ref(null)
 const existingLoaded = ref(false)
 const existingLoading = ref(false)
@@ -42,8 +44,8 @@ const boundaryWatch = watchModuleBoundary("growth", () => {
   closeWriteSheetsIfDenied()
 })
 const students = ref([])
+const recordRelatedStudents = ref([])
 const className = ref("")
-const classStudentCount = ref(0)
 
 const form = ref({
   date: todayKey(),
@@ -66,8 +68,6 @@ const editId = ref(null)
 const isEdit = computed(() => editId.value != null)
 const dateAnchor = computed(() => formatDateAnchor(form.value.date))
 const nextDisabled = computed(() => isEdit.value || form.value.date >= todayKey())
-const nextDayHint = computed(() => (nextDisabled.value ? "" : "后一天"))
-const childCount = computed(() => classStudentCount.value || students.value.length)
 const contentLength = computed(() => String(form.value.content || "").length)
 const dnaState = computed(() => {
   if (unavailable.value) return "unavailable"
@@ -76,13 +76,16 @@ const dnaState = computed(() => {
   if (publishState.value === "success") return "success"
   if (publishState.value === "error") return "error"
   if (isEdit.value) return "edit"
-  return form.value.media.length && form.value.content.trim() ? "photo-text" : "default"
+  if (form.value.content.trim()) {
+    return form.value.media.length ? "photo-text" : "text"
+  }
+  return "default"
 })
 const successTitle = computed(() => (isEdit.value ? "已保存" : "已发布"))
 
 const pickedStudents = computed(() =>
   form.value.student_ids
-    .map(id => students.value.find(s => s.student_id === id))
+    .map(id => students.value.find(s => s.student_id === id) || recordRelatedStudents.value.find(s => s.id === id))
     .filter(Boolean)
 )
 const pickedPreview = computed(() => pickedStudents.value.slice(0, 3))
@@ -115,36 +118,48 @@ const qualityOptions = [
   { value: 2, label: "一般" },
   { value: 1, label: "不好" }
 ]
+const ratingLabels = { 3: "好", 2: "一般", 1: "不好" }
+const readonlyObservations = computed(() => {
+  const rows = []
+  const mealParts = meals
+    .filter(meal => form.value[meal.field])
+    .map(meal => `${meal.label} ${ratingLabels[form.value[meal.field]] || ""}`.trim())
+  if (mealParts.length) rows.push({ label: "进餐", value: mealParts.join(" · ") })
+
+  const napParts = []
+  if (form.value.nap_duration) napParts.push(`午睡 ${form.value.nap_duration} 分钟`)
+  if (form.value.sleep_quality) {
+    napParts.push(`质量 ${qualityOptions.find(option => option.value === form.value.sleep_quality)?.label || ""}`)
+  }
+  if (napParts.length) rows.push({ label: "午睡", value: napParts.join(" · ") })
+
+  const moodParts = moods
+    .filter(mood => form.value[mood.field])
+    .map(mood => `${mood.label} ${ratingLabels[form.value[mood.field]] || ""}`.trim())
+  if (moodParts.length) rows.push({ label: "情绪", value: moodParts.join(" · ") })
+  return rows
+})
 
 const performanceOptions = ref([])
 
 function prevDay() {
-  if (isEdit.value) return
+  if (formLocked.value || isEdit.value) return
   form.value.date = addDays(form.value.date, -1)
 }
 
 function nextDay() {
-  if (isEdit.value) return
+  if (formLocked.value || isEdit.value) return
   const next = addDays(form.value.date, 1)
   if (next <= todayKey()) form.value.date = next
 }
 
-function setMode(mode) {
-  if (isEdit.value || form.value.target_type === mode) return
-  form.value.target_type = mode
-  if (mode === 1) {
-    form.value.student_ids = []
-    form.value.sync_to_feed = true
-  } else {
-    form.value.sync_to_feed = false
-  }
-}
-
 function setRating(field, value) {
+  if (formLocked.value) return
   form.value[field] = form.value[field] === value ? 0 : value
 }
 
 function toggleTag(tag) {
+  if (formLocked.value) return
   const list = form.value.performance_tags
   const index = list.indexOf(tag)
   if (index >= 0) list.splice(index, 1)
@@ -206,17 +221,24 @@ function reloadSheetPicked(next) {
 }
 
 function toggleExtra() {
+  if (formLocked.value) return
   extraOpen.value = !extraOpen.value
 }
 
 function setClassScope() {
-  if (isEdit.value && form.value.target_type === 1) return
+  if (formLocked.value || (isEdit.value && form.value.target_type === 1)) return
   form.value.target_type = 1
   form.value.student_ids = []
   form.value.sync_to_feed = true
 }
 
+function toggleSyncFeed() {
+  if (formLocked.value || !canWriteModule("growth") || form.value.target_type !== 1) return
+  form.value.sync_to_feed = !form.value.sync_to_feed
+}
+
 function openPickSheet() {
+  if (formLocked.value) return
   sheetMode.value = "pick"
   sheetQuery.value = ""
   reloadSheetPicked(new Set(form.value.student_ids))
@@ -224,6 +246,7 @@ function openPickSheet() {
 }
 
 function openSingleNaming(index) {
+  if (formLocked.value) return
   if (batchMode.value) {
     toggleBatchSelect(index)
     return
@@ -243,6 +266,7 @@ function openSingleNaming(index) {
 }
 
 function openBatchNaming() {
+  if (formLocked.value) return
   const targets = [...batchSelected.value].sort((a, b) => a - b)
   if (!targets.length) {
     uni.showToast({ title: "请先选择照片", icon: "none" })
@@ -256,6 +280,7 @@ function openBatchNaming() {
 }
 
 function toggleSheetStudent(id) {
+  if (formLocked.value) return
   if (sheetBatchExisting.value.has(id)) {
     uni.showToast({ title: "该孩子已在照片上（批量只做追加）", icon: "none" })
     return
@@ -267,6 +292,7 @@ function toggleSheetStudent(id) {
 }
 
 function toggleSelectAllSheet() {
+  if (formLocked.value) return
   if (allSheetSelected.value) {
     const keep = new Set()
     sheetCandidates.value.forEach(s => {
@@ -293,6 +319,7 @@ function closeWriteSheetsIfDenied() {
 }
 
 function confirmSheet() {
+  if (formLocked.value) return
   if (!canWriteModule("growth")) {
     closeSheet()
     uni.showToast({ title: "成长记录已到期或未开通，暂不可修改", icon: "none" })
@@ -351,6 +378,7 @@ const uploadingCount = computed(() => form.value.media.filter(media => media.sta
 const failedCount = computed(() => form.value.media.filter(media => media.status === "failed").length)
 
 function startBatch() {
+  if (formLocked.value) return
   if (!form.value.media.length) {
     uni.showToast({ title: "先添加照片，再点名", icon: "none" })
     return
@@ -369,6 +397,7 @@ function cancelBatch() {
 }
 
 function toggleBatchSelect(index) {
+  if (formLocked.value) return
   const media = form.value.media[index]
   if (!media || media.status !== "done") return
   const next = new Set(batchSelected.value)
@@ -378,6 +407,7 @@ function toggleBatchSelect(index) {
 }
 
 function toggleSelectAllPhotos() {
+  if (formLocked.value) return
   batchSelected.value = allPhotosSelected.value ? new Set() : new Set(doneMediaIndexes.value)
 }
 
@@ -440,6 +470,7 @@ async function uploadOne(tempPath) {
 }
 
 async function pickPhotos() {
+  if (formLocked.value) return
   if (!canWriteModule("growth")) {
     uni.showToast({ title: "成长记录已到期，暂不可添加照片", icon: "none" })
     return
@@ -464,6 +495,7 @@ async function pickPhotos() {
 }
 
 function retryMedia(index) {
+  if (formLocked.value) return
   if (!canWriteModule("growth")) {
     uni.showToast({ title: "成长记录已到期，暂不可上传照片", icon: "none" })
     return
@@ -485,6 +517,7 @@ function retryMedia(index) {
 }
 
 function removeMedia(index) {
+  if (formLocked.value) return
   form.value.media.splice(index, 1)
 }
 
@@ -493,14 +526,21 @@ const achievements = ref([])
 const grant = ref({ achievement_id: null, student_ids: [], as_witness: true })
 
 function selectAchievement(id) {
+  if (formLocked.value) return
   grant.value.achievement_id = grant.value.achievement_id === id ? null : id
 }
 
 function toggleGrantStudent(id) {
+  if (formLocked.value) return
   const list = grant.value.student_ids
   const index = list.indexOf(id)
   if (index >= 0) list.splice(index, 1)
   else list.push(id)
+}
+
+function toggleWitness() {
+  if (formLocked.value) return
+  grant.value.as_witness = !grant.value.as_witness
 }
 
 async function loadAchievements() {
@@ -513,19 +553,17 @@ async function loadAchievements() {
   }
 }
 
-async function grantAfterPublish(logId) {
-  if (!canGrant.value) return
-  const current = grant.value
-  if (!current.achievement_id) return
-  const target = current.student_ids.length ? current.student_ids : form.value.student_ids
+async function grantAfterPublish(logId, snapshot) {
+  if (!canGrant.value || !snapshot?.grant?.achievement_id) return
+  const target = snapshot.grantTarget
   if (!target.length) {
     uni.showToast({ title: "请选择要授予的学生", icon: "none" })
     return
   }
   try {
-    await grantAchievement(current.achievement_id, {
-      student_ids: target,
-      log_id: current.as_witness ? logId : undefined
+    await grantAchievement(snapshot.grant.achievement_id, {
+      student_ids: [...target],
+      log_id: snapshot.grant.as_witness ? logId : undefined
     })
     uni.showToast({ title: "已授予徽章", icon: "success" })
   } catch (err) {
@@ -549,7 +587,6 @@ async function loadClassInfo() {
   try {
     const res = await fetchTeacherClassInfo()
     className.value = res.data?.name || ""
-    classStudentCount.value = Number(res.data?.student_count || 0)
   } catch (err) {
     console.warn("[growth-create] load class failed:", err?.message || err)
   }
@@ -586,7 +623,8 @@ async function loadExistingLog(id) {
     f.target_type = record.target_type === 2 ? 2 : 1
     f.sync_to_feed = record.sync_to_feed !== false
     if (record.date) f.date = String(record.date).slice(0, 10)
-    f.student_ids = (record.related_students || []).map(s => s.id)
+    recordRelatedStudents.value = Array.isArray(record.related_students) ? [...record.related_students] : []
+    f.student_ids = recordRelatedStudents.value.map(s => s.id)
     // 既有照片回显（编辑态）：保留 media.id 供服务端识别「保留项」，ref_desc 可继续编辑
     f.media = (record.media || []).map(media => ({
       id: media.id || 0,
@@ -636,7 +674,15 @@ function loadPageDataIfReady() {
     editId.value = id
     loadExistingLog(id)
   }
-  if (readOnly.value || pageDataLoaded) return
+  if (readOnly.value) {
+    if (!pageDataLoaded && isEdit.value) {
+      pageDataLoaded = true
+      loadClassInfo()
+      loadStudents()
+    }
+    return
+  }
+  if (pageDataLoaded) return
   pageDataLoaded = true
   loadStudents()
   loadClassInfo()
@@ -694,6 +740,12 @@ const scopeText = computed(() => {
   }
   return `${className.value || "本班"}全体家长可见`
 })
+const displayScopeText = computed(() => {
+  if ((publishState.value === "publishing" || publishState.value === "success") && publishSnapshot.value) {
+    return publishSnapshot.value.scopeText
+  }
+  return scopeText.value
+})
 const scopeActionLabel = computed(() => (form.value.target_type === 2 ? "修改" : "改为个人"))
 
 const publishLabel = computed(() => {
@@ -709,9 +761,42 @@ const publishLabel = computed(() => {
 function mediaPayload() {
   return form.value.media.map(media => {
     const item = { id: media.id || 0, file_id: media.file_id, ref_desc: media.ref_desc || "" }
-    if (media._named) item.student_ids = media.student_ids || []
+    if (media._named) item.student_ids = [...(media.student_ids || [])]
     return item
   })
+}
+
+function buildPayload() {
+  const f = form.value
+  return {
+    date: f.date,
+    breakfast_rating: f.breakfast_rating,
+    lunch_rating: f.lunch_rating,
+    dinner_rating: f.dinner_rating,
+    nap_duration: f.nap_duration,
+    sleep_quality: f.sleep_quality,
+    morning_mood: f.morning_mood,
+    afternoon_mood: f.afternoon_mood,
+    performance_tags: [...f.performance_tags],
+    content: f.content,
+    media: mediaPayload(),
+    sync_to_feed: f.sync_to_feed,
+    target_type: f.target_type,
+    student_ids: [...f.student_ids]
+  }
+}
+
+function capturePublishSnapshot() {
+  const grantSnapshot = {
+    achievement_id: grant.value.achievement_id,
+    student_ids: [...grant.value.student_ids],
+    as_witness: grant.value.as_witness
+  }
+  return {
+    scopeText: scopeText.value,
+    grant: grantSnapshot,
+    grantTarget: grantSnapshot.student_ids.length ? [...grantSnapshot.student_ids] : [...form.value.student_ids]
+  }
 }
 
 async function submit() {
@@ -720,11 +805,15 @@ async function submit() {
     return
   }
   if (!canSubmit.value) return
+  sheetOpen.value = false
+  cancelBatch()
+  const payload = buildPayload()
+  const snapshot = capturePublishSnapshot()
+  publishSnapshot.value = snapshot
   submitting.value = true
   submitError.value = ""
   publishState.value = "publishing"
   try {
-    const payload = { ...form.value, media: mediaPayload() }
     if (isEdit.value) {
       await updateTeacherGrowthLog(editId.value, payload, { silent: true })
       uni.showToast({ title: "已保存", icon: "success" })
@@ -734,7 +823,7 @@ async function submit() {
     const created = await createTeacherGrowthLog(payload, { silent: true })
     publishedRecordId.value = created?.data?.id || null
     publishState.value = "success"
-    await grantAfterPublish(publishedRecordId.value)
+    await grantAfterPublish(publishedRecordId.value, snapshot)
   } catch (err) {
     publishState.value = "error"
     submitError.value = err?.message || (isEdit.value ? "保存失败" : "发布失败")
@@ -761,6 +850,8 @@ function resetAfterSuccess() {
     student_ids: []
   }
   grant.value = { achievement_id: null, student_ids: [], as_witness: true }
+  publishSnapshot.value = null
+  recordRelatedStudents.value = []
   publishedRecordId.value = null
   submitError.value = ""
   publishState.value = "editing"
@@ -783,7 +874,7 @@ async function fetchRosterList() {
 // 课堂点名面板里的「全班（当日到场）」快捷入口：填入后仍可逐人增减。
 const rosterLoading = ref(false)
 async function pickWholeClass() {
-  if (rosterLoading.value) return
+  if (formLocked.value || rosterLoading.value) return
   rosterLoading.value = true
   try {
     const present = await fetchRosterList()
@@ -848,6 +939,13 @@ async function pickWholeClass() {
               @error="onMediaError"
             />
           </view>
+          <view v-if="readonlyObservations.length" class="readonly-observations">
+            <text class="block-title">补充观察</text>
+            <view v-for="item in readonlyObservations" :key="item.label" class="readonly-observation">
+              <text class="readonly-observation-label">{{ item.label }}</text>
+              <text class="readonly-observation-value">{{ item.value }}</text>
+            </view>
+          </view>
           <view class="readonly-scope">
             <text class="block-meta">发布给</text>
             <text class="readonly-scope-value">{{ scopeText }}</text>
@@ -864,9 +962,9 @@ async function pickWholeClass() {
           <view class="head-copy">
             <text class="page-title">{{ isEdit ? "编辑成长记录" : "写成长记录" }}</text>
             <view class="date-row">
-              <button class="date-arrow" :disabled="isEdit" @click="prevDay" aria-label="前一天"><text class="icon">&#xea64;</text></button>
+              <button class="date-arrow" :disabled="formLocked || isEdit" @click="prevDay" aria-label="前一天"><text class="icon">&#xea64;</text></button>
               <text class="date-label">{{ dateAnchor.main }} · {{ dateAnchor.sub }}</text>
-              <button class="date-arrow" :disabled="nextDisabled" @click="nextDay" aria-label="后一天"><text class="icon">&#xea6e;</text></button>
+              <button class="date-arrow" :disabled="formLocked || nextDisabled" @click="nextDay" aria-label="后一天"><text class="icon">&#xea6e;</text></button>
             </view>
           </view>
         </view>
@@ -876,13 +974,13 @@ async function pickWholeClass() {
             <text class="icon success-icon">&#xeb7b;</text>
             <view class="success-copy">
               <text class="success-title">{{ successTitle }}</text>
-              <text class="success-sub">{{ scopeText }}</text>
+              <text class="success-sub">{{ displayScopeText }}</text>
             </view>
             <button class="success-link" @click="resetAfterSuccess">再写一条</button>
           </view>
           <view class="card success-summary">
             <text class="block-title">发布范围</text>
-            <text class="success-scope">{{ scopeText }}</text>
+            <text class="success-scope">{{ displayScopeText }}</text>
             <text class="success-hint">记录已保存，可在成长记录中查看。</text>
           </view>
         </view>
@@ -920,14 +1018,14 @@ async function pickWholeClass() {
                   <view v-if="media.status === 'done'" class="photo-badge" @click.stop="openSingleNaming(index)">
                     {{ mediaBadgeText(media) }}
                   </view>
-                  <button class="photo-remove" :disabled="submitting" @click.stop="removeMedia(index)" aria-label="移除照片"><text class="icon">&#xeb99;</text></button>
+                  <button class="photo-remove" :disabled="formLocked" @click.stop="removeMedia(index)" aria-label="移除照片"><text class="icon">&#xeb99;</text></button>
                 </template>
                 <view v-else class="photo-check" :class="{ 'is-on': batchSelected.has(index) }"><text class="icon">&#xeb7b;</text></view>
               </view>
               <button
                 v-if="form.media.length < MAX_PHOTOS"
                 class="photo-add"
-                :disabled="submitting"
+                :disabled="formLocked"
                 @click="pickPhotos"
               >
                 <view class="photo-add-icon"><text class="icon">&#xea13;</text></view>
@@ -939,12 +1037,12 @@ async function pickWholeClass() {
               <text class="media-tip">已点名 {{ namedPhotoCount }} 张</text>
               <template v-if="batchMode">
                 <view class="batch-tools">
-                  <button class="mini-btn" @click="toggleSelectAllPhotos">{{ allPhotosSelected ? "取消全选" : "全选" }}</button>
-                  <button class="mini-btn primary" @click="openBatchNaming">选择学生</button>
-                  <button class="mini-btn" @click="cancelBatch">取消</button>
+                  <button class="mini-btn" :disabled="formLocked" @click="toggleSelectAllPhotos">{{ allPhotosSelected ? "取消全选" : "全选" }}</button>
+                  <button class="mini-btn primary" :disabled="formLocked" @click="openBatchNaming">选择学生</button>
+                  <button class="mini-btn" :disabled="formLocked" @click="cancelBatch">取消</button>
                 </view>
               </template>
-              <button v-else class="mini-btn" @click="startBatch">批量点名</button>
+              <button v-else class="mini-btn" :disabled="formLocked" @click="startBatch">批量点名</button>
             </view>
             <text class="photo-hint">最多 {{ MAX_PHOTOS }} 张，单张不超过 20MB</text>
           </section>
@@ -958,7 +1056,7 @@ async function pickWholeClass() {
               v-model="form.content"
               class="note-input"
               :maxlength="200"
-              :disabled="submitting"
+              :disabled="formLocked"
               placeholder="今天有什么值得记住的？"
               placeholder-style="color: #728173"
             />
@@ -967,12 +1065,12 @@ async function pickWholeClass() {
           <view class="scope-row card">
             <text class="scope-label">发布给</text>
             <text class="scope-value">{{ scopeText }}</text>
-            <button class="link-btn" :disabled="submitting" @click="openPickSheet">{{ scopeActionLabel }}</button>
-            <button v-if="form.target_type === 2" class="link-btn" :disabled="submitting" @click="setClassScope">改为全班</button>
+            <button class="link-btn" :disabled="formLocked" @click="openPickSheet">{{ scopeActionLabel }}</button>
+            <button v-if="form.target_type === 2" class="link-btn" :disabled="formLocked" @click="setClassScope">改为全班</button>
           </view>
 
           <view class="extra card">
-            <button class="extra-head" :disabled="submitting" :aria-expanded="extraOpen" @click="toggleExtra">
+            <button class="extra-head" :disabled="formLocked" :aria-expanded="extraOpen" @click="toggleExtra">
               <text class="extra-title">补充观察</text>
               <text class="extra-meta">餐点 · 午睡 · 情绪 · 标签</text>
               <text class="icon extra-chevron" :class="{ 'is-open': extraOpen }">&#xea4e;</text>
@@ -989,6 +1087,7 @@ async function pickWholeClass() {
                         :key="option.value"
                         class="rate"
                         :class="{ 'is-on': form[meal.field] === option.value }"
+                        :disabled="formLocked"
                         @click="setRating(meal.field, option.value)"
                       >{{ option.label }}</button>
                     </view>
@@ -1003,7 +1102,7 @@ async function pickWholeClass() {
                   <button
                     v-for="hours in sleepOptions"
                     :key="hours"
-                    class="chip"
+                    class="chip" :disabled="formLocked"
                     :class="{ 'is-on': form.nap_duration === hours }"
                     @click="form.nap_duration = form.nap_duration === hours ? 0 : hours"
                   >{{ hours }} 小时</button>
@@ -1013,7 +1112,7 @@ async function pickWholeClass() {
                   <button
                     v-for="option in qualityOptions"
                     :key="option.value"
-                    class="chip"
+                    class="chip" :disabled="formLocked"
                     :class="{ 'is-on': form.sleep_quality === option.value }"
                     @click="form.sleep_quality = form.sleep_quality === option.value ? 0 : option.value"
                   >{{ option.label }}</button>
@@ -1044,7 +1143,7 @@ async function pickWholeClass() {
                   <button
                     v-for="tag in performanceOptions"
                     :key="tag"
-                    class="chip"
+                    class="chip" :disabled="formLocked"
                     :class="{ 'is-on': form.performance_tags.includes(tag) }"
                     @click="toggleTag(tag)"
                   >{{ tag }}</button>
@@ -1060,6 +1159,7 @@ async function pickWholeClass() {
                       v-model="media.ref_desc"
                       class="desc-input"
                       type="text"
+                      :disabled="formLocked"
                       placeholder="为这张照片写句说明（可选）"
                       placeholder-style="color: #728173"
                     />
@@ -1067,14 +1167,21 @@ async function pickWholeClass() {
                 </view>
               </view>
 
-              <view v-if="!isEdit && form.target_type === 1" class="extra-group sync-row">
+              <view v-if="form.target_type === 1" class="extra-group sync-row">
                 <view>
                   <text class="extra-label">同步到班级动态</text>
                   <text class="sync-hint">关闭后仅保存为内部记录，不在家长端显示</text>
                 </view>
-                <view class="sw" :class="{ 'is-on': form.sync_to_feed }" @click="form.sync_to_feed = !form.sync_to_feed">
+                <button
+                  class="sw"
+                  :class="{ 'is-on': form.sync_to_feed }"
+                  role="switch"
+                  :aria-checked="form.sync_to_feed"
+                  :disabled="formLocked"
+                  @click="toggleSyncFeed"
+                >
                   <view class="sw-knob" />
-                </view>
+                </button>
               </view>
 
               <view v-if="!isEdit && canGrant && achievements.length" class="extra-group">
@@ -1085,6 +1192,7 @@ async function pickWholeClass() {
                     :key="achievement.id"
                     class="badge-chip"
                     :class="{ 'is-on': grant.achievement_id === achievement.id }"
+                    :disabled="formLocked"
                     @click="selectAchievement(achievement.id)"
                   >
                     <image v-if="achievement.icon" class="badge-icon" :src="achievement.icon" mode="aspectFit" @error="onMediaError" />
@@ -1097,13 +1205,13 @@ async function pickWholeClass() {
                     <button
                       v-for="student in students"
                       :key="student.student_id"
-                      class="chip"
+                      class="chip" :disabled="formLocked"
                       :class="{ 'is-on': grant.student_ids.includes(student.student_id) }"
                       @click="toggleGrantStudent(student.student_id)"
                     >{{ student.name }}</button>
                   </view>
                   <text v-else class="grant-hint">不选则默认授予给本记录的目标学生</text>
-                  <view class="check-row" @click="grant.as_witness = !grant.as_witness">
+                  <view class="check-row" @click="toggleWitness">
                     <view class="box" :class="{ 'is-on': grant.as_witness }"><text class="icon">&#xeb7b;</text></view>
                     <text>本记录作为获奖见证</text>
                   </view>
@@ -1119,9 +1227,9 @@ async function pickWholeClass() {
       <view class="scrim" @click="closeSheet" />
       <view class="sheet">
         <view class="sheet-head">
-          <button class="sheet-cancel" @click="closeSheet">取消</button>
+          <button class="sheet-cancel" :disabled="formLocked" @click="closeSheet">取消</button>
           <text class="sheet-title">{{ sheetTitle }}</text>
-          <button class="sheet-all" @click="toggleSelectAllSheet">{{ allSheetSelected ? "取消全选" : "全选" }}</button>
+          <button class="sheet-all" :disabled="formLocked" @click="toggleSelectAllSheet">{{ allSheetSelected ? "取消全选" : "全选" }}</button>
         </view>
         <text class="sheet-desc">{{ sheetDesc }}</text>
         <view
@@ -1134,7 +1242,7 @@ async function pickWholeClass() {
           <text class="roster-hint">按当日到场填入，可再增减</text>
         </view>
         <view class="search">
-          <input v-model="sheetQuery" class="search-input" type="text" placeholder="搜索幼儿姓名" placeholder-style="color: #728173" />
+          <input v-model="sheetQuery" class="search-input" type="text" :disabled="formLocked" placeholder="搜索幼儿姓名" placeholder-style="color: #728173" />
         </view>
         <scroll-view scroll-y class="sheet-list">
           <view
@@ -1153,7 +1261,7 @@ async function pickWholeClass() {
         <view class="sheet-foot">
           <button
             class="publish"
-            :disabled="sheetMode === 'pick' && sheetSelectedCount === 0"
+            :disabled="formLocked || (sheetMode === 'pick' && sheetSelectedCount === 0)"
             @click="confirmSheet"
           >确定（已选 {{ sheetSelectedCount }} 人）</button>
         </view>
@@ -1164,7 +1272,7 @@ async function pickWholeClass() {
       <view v-if="entitlementReady && !readOnly && !unavailable" class="dock">
         <template v-if="publishState === 'success'">
           <view class="dock-meta">
-            <text class="dock-scope">{{ scopeText }}</text>
+            <text class="dock-scope">{{ displayScopeText }}</text>
             <text class="dock-hint">已发布 · 刚刚</text>
           </view>
           <button class="btn btn-primary btn-block" @click="viewPublishedRecord">查看记录</button>
@@ -1175,7 +1283,7 @@ async function pickWholeClass() {
             <button class="err-retry" @click="submit">重试</button>
           </view>
           <view class="dock-meta">
-            <text class="dock-scope">{{ scopeText }}</text>
+            <text class="dock-scope">{{ displayScopeText }}</text>
             <text class="dock-hint">
               {{ publishState === 'publishing' ? "正在发布，请稍候" : publishState === 'error' ? "请检查网络后重试" : isEdit ? "保存后家长端同步更新" : "写一句即可发布" }}
             </text>
@@ -1310,6 +1418,32 @@ async function pickWholeClass() {
   width: 100%;
   height: 320rpx;
   border-radius: $border-radius-xl;
+}
+
+.readonly-observations {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-sm;
+  padding-top: $spacing-lg;
+  border-top: 1rpx solid $color-identity-dna-hair-soft;
+}
+
+.readonly-observation {
+  display: flex;
+  flex-direction: column;
+  gap: 2rpx;
+}
+
+.readonly-observation-label {
+  color: $color-identity-dna-ink-mid;
+  font-size: $typography-font-size-caption;
+  font-weight: $typography-font-weight-medium;
+}
+
+.readonly-observation-value {
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-md;
+  line-height: 1.6;
 }
 
 .readonly-scope {
@@ -1870,8 +2004,14 @@ async function pickWholeClass() {
   flex: none;
   width: 88rpx;
   height: 52rpx;
+  padding: 0;
+  border: 0;
   border-radius: $border-radius-full;
   background: $color-identity-dna-hair-strong;
+}
+
+.sw:disabled {
+  opacity: 0.55;
 }
 
 .sw.is-on {

@@ -17,7 +17,7 @@
 
 `?state=append` 不再是状态：该深链回落到默认 `empty`，页面标题「写成长记录」。
 
-生产页状态映射：`empty→default`、`ready→photo-text`，另有 `publishing / success / error / expired-readonly`；原型 `published` 对应生产 `success`。照片上限以契约 20 张为准。
+生产页状态映射：`empty→default`、`ready→photo-text`，纯文字已有内容为 `text`，另有 `publishing / success / error / expired-readonly`；原型 `published` 对应生产 `success`。照片上限以契约 20 张为准。
 
 交互态另存：`preview-scope-sheet.png`（选择家长面板）；`preview-voice.png` 为 G4 前历史归档。
 
@@ -25,9 +25,9 @@
 
 1. **照片** → 选中后出现真实上传进度与失败重试；只有已确认点名显示孩子标签，未确认建议不自动写入 `student_ids`。移除照片会从本次附件清单移除。
 2. **选择家长** → 个体范围下点「修改」开底部面板：本班在读幼儿、多选、每行 ≥44px；0 选时「确定」禁用，确认后范围文案、dock 与成功条同步；「改为全班」随时退回。
-3. **发布** → 门槛满足才可用；publishing 禁重复提交；成功条只显示 `已发布 / 给谁`，不出现「已读」；失败保留输入并可重试；「再写一条」清空照片 / 文字 / 范围。
+3. **发布** → 门槛满足才可用；publishing 冻结提交载荷、范围与徽章快照并禁重复提交；成功条只显示 `已发布 / 给谁`，与真实提交一致，不出现「已读」；失败保留输入并可重试；「再写一条」清空照片 / 文字 / 范围。
 4. 面板：X / 遮罩 / Escape 关闭，焦点回到「修改」；打开时主区不滚动，Tab 在面板内循环。
-5. **编辑** → 从 07 的「编辑」带 `?id=<id>&state=edit` 进入：正文、照片、范围、家长、标签全部预填；标题变「编辑成长记录」，主按钮变「保存修改」，dock 提示「保存后家长端同步更新」。日期行锁定，点按只提示「已发布记录不能改日期」。保存与返回都回 07。
+5. **编辑** → 从 07 的「编辑」带 `?id=<id>&state=edit` 进入：正文、照片、范围、幼儿、标签全部预填；标题变「编辑成长记录」，主按钮变「保存修改」，dock 提示「保存后家长端同步更新」。日期行锁定，点按只提示「已发布记录不能改日期」。全班记录可关闭 `sync_to_feed` 改为仅内部；保存与返回都回 07。
 
 ## API 对齐
 
@@ -60,5 +60,5 @@
 ## 验证
 
 - **历史原型验证（G4 前，不作为当前生产验收）**：`.claude/runs/teacher-dna/01-growth-create/check.mjs` 曾通过 **270 项** DOM / 交互检查；其中语音录音 → 转写 → 计时器清理已在 G4/H04 后移出 v1。
-- #316 生产回归：`teacher/tests/growth-pages.test.mjs` 的 `TC-NEW-TGR-0008..0010` 覆盖最短路径、补充观察收起、publishing/success/error、到期编辑只读与 G4 负向约束；真实构建、390×844、交互故障矩阵、reviewer 与 mcp-vision 证据 pending #326，未执行 DNA accept。
+- #316 生产回归：`teacher/tests/growth-pages.test.mjs` 的 `TC-NEW-TGR-0008..0010、0016、0018..0020` 覆盖最短路径、补充观察收起、publishing 快照、编辑同步开关、纯文本状态、到期只读与 G4 负向约束；真实构建、390×844、交互故障矩阵、reviewer 与 mcp-vision 证据 pending #326，未执行 DNA accept。
 - 历史截图：`preview.png`、`preview-ready.png`、`preview-published.png`、`preview-scope-sheet.png`、`preview-edit.png`；`preview-voice.png` 仅为 G4 前归档。

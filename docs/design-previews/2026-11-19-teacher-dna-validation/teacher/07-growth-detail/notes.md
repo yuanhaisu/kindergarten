@@ -1,6 +1,6 @@
 # 07 成长记录详情 · 原型说明
 
-> baseline 功能页，不计 DNA v1。G4/H04 已批准移出语音转文字与成长删除入口。#316 已实现正文/评论独立加载与 comments-loading/comments-error；真实交互与视觉证据 pending #326，未标记 functional-pass。
+> baseline 功能页，不计 DNA v1。G4/H04 已批准移出语音转文字与成长删除入口。#316 已实现正文/评论独立加载、comments-loading 禁发、独立评论代次与 comments-error；真实交互与视觉证据 pending #326，未标记 functional-pass。
 
 ## 这一页验证什么
 
@@ -19,7 +19,6 @@
 | `comments-blocked`（别名 `no-permission`） | `preview-comments-blocked.png` | 正文仍可读；评论区换成 `评论暂不可见`，评论列表不渲染、`写一句` 隐藏（保留编辑） |
 | `expired` | `preview-expired.png` | 顶部 `成长记录授权已到期`；`写一句`、编辑全部禁用；详情卡后保留只读说明；历史评论仍可读，赞 / 回复禁用 |
 | `error` | `preview-error.png` | 正文失败显示错误卡与重试；已成功加载的评论仍独立呈现 |
-| `deleted` | `preview-delete-done.png` | **历史原型态，G4/H04 后不再是 v1 验收项**；生产页不提供删除入口或终态 |
 | `photo` | `preview-photo.png` | 记录 101 照片预览：1 张图，孩子「乐乐 · 已确认」 |
 | `photo-suggestions` | `preview-photo-suggestions.png`、`preview-photo-suggestions-done.png` | 记录 104：果果已确认 + 淘淘 72% / 多多 68% / 米粒 91%（高置信）待确认；处理后全部转为已确认并显示「建议已处理」 |
 | `photo-class` | `preview-photo-class.png`、`preview-photo-class-done.png` | 记录 103：3 张班级照片、无逐人建议；空态给「一键全班（28 人）」，点击后显示「已点名 28 人」+ 最终名单 chips |
@@ -47,9 +46,7 @@
 7. **编辑** → 跳 `../01-growth-create/index.html?id=<id>&state=edit`，由 01 预填原正文 /
    照片 / 标签 / 范围 / 家长；标题「编辑成长记录」、主按钮「保存修改」，日期锁定，保存后
    回到本页。编辑只用于纠错，不用于追加内容。评论与点赞不回填到 01，也不因编辑被重置。
-8. **删除** → G4/H04 已正式移出 DNA v1；生产页不提供删除入口、确认或终态，也不调用存量 `DELETE`。历史原型截图仅作归档，不作为验收证据。
-   评论会归档」；取消 / 遮罩 / Escape 关闭并把焦点还给「删除」，确认后进入 `deleted`
-   终态，dock 隐藏，焦点回到 `返回成长记录`。到期或无权限（评论不可见）时删除禁用。
+8. **G4/H04**：本页不提供成长删除入口、确认层或删除终态，也不调用存量 `DELETE`。历史截图仅作归档，不作为验收证据。
 9. **返回** → 来自 06（`from=06` 或 referrer 命中 `/06-growth-index/`）时真实回到
    `../06-growth-index/index.html`；其它入口只 toast。
    **更多 / 重新加载评论 / 联系园长** 仍只 toast。
@@ -97,7 +94,7 @@
 1. **「评论无权限」是设计假设。** 契约没有「老师可见记录但不可见评论」的独立错误码。#316 已将正文与评论请求解耦：评论 loading/error 只影响评论区，正文保持可读；评论重试不重新请求正文。具体权限错误码仍按现有接口契约处理。
 2. **`expired` 只用于原型。** 历史原型无法表达到期；生产 entitlements 已返回 active/grace/expired/unpurchased 与 read_only，成长详情按「停写保读」渲染。
 3. **编辑原型不落库。** 跳 01 并预填，保存后只回 07，刷新即回到初始 mock。多图记录在 01 只画一个照片 tile，但计数显示真实 `media / 9`，这是原型简化。
-4. **删除只走前端状态。** 历史原型含删除确认与 `deleted` 终态；G4/H04 后这些内容仅作归档，生产页不实现、不验收。
+4. **删除已移出 v1。** G4/H04 后原型与生产页均不提供删除入口、确认层或终态；存量契约/路由按 ADR-0009 保留，废弃另票处理。
 5. **不做点赞名单。** `GET /logs/:id/likes` 有契约，但 mock 没有点赞列表，且该接口不区分家长 / 教师；为了不编造姓名与头像，原型不展开。
 6. **`comment-sending` / `likes-loading` 不单独做深链。** 静态原型是同步渲染；生产需要发送中禁按钮、加载中骨架，这两点留给接入时补。
 7. **评论分页不做。** mock 的 `has_more` 全为 `false`，页面没有「加载更多」；生产有游标分页，接入要补。
@@ -129,5 +126,5 @@
 
 - **历史原型验证（G4 前，不作为当前生产验收）**：`.claude/runs/teacher-dna/07-growth-detail/check.mjs` 曾通过 **835 项 DOM 检查**；其中语音转写、删除确认与删除终态已在 G4/H04 后移出 v1。
 - 历史截图：`preview.png`、`preview-comments.png`、`preview-comment-sheet.png`、`preview-comments-empty.png`、`preview-comments-blocked.png`、`preview-expired.png`、`preview-error.png`、`preview-photo.png`、`preview-photo-suggestions.png`、`preview-photo-suggestions-done.png`、`preview-photo-class.png`、`preview-photo-class-done.png`；`preview-comment-voice.png`、`preview-delete-confirm.png`、`preview-delete-done.png` 仅为 G4 前归档。
-- #316 baseline 回归：`teacher/tests/growth-pages.test.mjs` 的 `TC-NEW-TGR-0011..0014` 覆盖正文/评论独立加载、comments-loading/comments-error、编辑/评论与 G4 负向约束；真实交互、截图与 reviewer/mcp-vision 证据 pending #326，本页保持 `functional-pending`，不计 DNA。
+- #316 baseline 回归：`teacher/tests/growth-pages.test.mjs` 的 `TC-NEW-TGR-0011..0014、0017` 覆盖正文/评论独立加载、comments-loading 禁发、旧评论响应隔离、comments-error、编辑/评论与 G4 负向约束；真实交互、截图与 reviewer/mcp-vision 证据 pending #326，本页保持 `functional-pending`，不计 DNA。
 - **AI 视觉 / 设计评审**：T01b #136 夹具已合入 `cfac008`（`scripts/dna-review/` 在 HEAD）；本轮只做回归 check，未单独重跑本页视觉评审，不冒充通过。
