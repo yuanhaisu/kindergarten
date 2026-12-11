@@ -445,9 +445,10 @@ const sendDisabled = computed(
 // 回复条出现时底栏会变高，页面预留高度同步增加，避免遮住最后一条评论
 const bottomSpace = computed(() => (replyTo.value ? "240rpx" : "180rpx"))
 
-// 空评论态必须与计数同口径：列表为空时标题与互动条都显示 0，
-// 否则会出现「还没有家长评论」旁边写着「5 条评论」的矛盾。
-const displayCommentTotal = computed(() => (comments.value.length ? commentTotal.value : 0))
+// 列表为空且没有已成功发布的待刷新评论时显示 0；POST 成功后的刷新失败必须保留已知计数。
+const displayCommentTotal = computed(() =>
+  comments.value.length || commentsError.value ? commentTotal.value : 0
+)
 
 const likePending = new Set()
 
@@ -518,14 +519,15 @@ function applyComments(res) {
   if (aiGroups.value.length) aiTouched.value = true
 }
 
-async function loadMoreComments() {
+async function loadMoreComments(requestedPage) {
   if (locked.value || loadingMore.value || !hasMoreComments.value) return
+  if (commentsError.value && pendingCommentRefresh?.type !== "more") return
   const seq = loadSeq
   const requestSeq = ++commentSeq
+  const nextPage = Number.isInteger(requestedPage) ? requestedPage : commentPage.value + 1
   commentsLoading.value = true
   loadingMore.value = true
   try {
-    const nextPage = commentPage.value + 1
     const res = await fetchTeacherGrowthComments(recordId.value, {
       page: nextPage,
       page_size: COMMENT_PAGE_SIZE
@@ -534,10 +536,13 @@ async function loadMoreComments() {
     // 追加而非替换：已加载的顶层评论不能因为翻页被丢弃。
     comments.value = comments.value.concat(applyCommentPage(res.data))
     commentPage.value = nextPage
+    commentsError.value = ""
+    pendingCommentRefresh = null
   } catch (err) {
     if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) return
     console.warn("[growth-detail] load more comments failed:", err?.message || err)
     commentsError.value = "更多评论加载失败，请重试"
+    pendingCommentRefresh = { type: "more", page: nextPage }
   } finally {
     if (requestSeq === commentSeq) {
       commentsLoading.value = false
@@ -551,7 +556,7 @@ async function loadMoreComments() {
 async function refreshComments(focusId, focusIsRoot = false) {
   const seq = loadSeq
   const requestSeq = ++commentSeq
-  const context = { focusId, focusIsRoot }
+  const context = { type: "refresh", focusId, focusIsRoot }
   pendingCommentRefresh = context
   commentsLoading.value = true
   loadingMore.value = false
@@ -623,6 +628,7 @@ async function submitComment() {
     replyTo.value = null
     inputFocused.value = false
     uni.showToast({ title: "评论成功", icon: "success" })
+    if (!unavailable.value && recordId.value) commentTotal.value += 1
     if (unavailable.value || !recordId.value) return
     await refreshComments(created?.data?.id, isRootComment)
   } catch (err) {
@@ -690,9 +696,13 @@ async function loadComments(seq = loadSeq) {
 
 async function retryComments() {
   if (commentsLoading.value) return
-  if (pendingCommentRefresh) {
-    const { focusId, focusIsRoot } = pendingCommentRefresh
-    await refreshComments(focusId, focusIsRoot)
+  const pending = pendingCommentRefresh
+  if (pending?.type === "more") {
+    await loadMoreComments(pending.page)
+    return
+  }
+  if (pending?.type === "refresh") {
+    await refreshComments(pending.focusId, pending.focusIsRoot)
     return
   }
   await loadComments(loadSeq)
@@ -1025,15 +1035,7 @@ onShow(async () => {
             <text class="comment-state-copy">评论暂不可用，请重试加载。</text>
             <view class="comment-state-retry" @click="retryComments">重试</view>
           </view>
-          <view v-else-if="!comments.length" class="comment-empty">
-            <view class="comment-empty-icon">
-              <text class="icon">&#xeb51;</text>
-            </view>
-            <text class="comment-empty-text">还没有家长评论</text>
-            <view v-if="canWrite" class="empty-cta" @click="focusComment">写第一条评论</view>
-          </view>
-
-          <view v-else class="comment-list">
+          <view v-else-if="comments.length" class="comment-list">
             <view v-for="comment in comments" :key="comment.id" class="comment">
               <image @error="onMediaError"
                 v-if="comment.user?.avatar"
@@ -1081,8 +1083,15 @@ onShow(async () => {
               v-if="hasMoreComments"
               class="comment-more"
               :class="{ 'is-busy': loadingMore }"
-              @click="loadMoreComments"
+              @click="loadMoreComments()"
             >{{ loadingMore ? "加载中…" : "加载更多评论" }}</view>
+          </view>
+          <view v-else-if="!commentsError" class="comment-empty">
+            <view class="comment-empty-icon">
+              <text class="icon">&#xeb51;</text>
+            </view>
+            <text class="comment-empty-text">还没有家长评论</text>
+            <view v-if="canWrite" class="empty-cta" @click="focusComment">写第一条评论</view>
           </view>
         </view>
       </template>
