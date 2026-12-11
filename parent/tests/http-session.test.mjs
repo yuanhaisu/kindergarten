@@ -195,13 +195,14 @@ test("并发 40301 只跳同意页一次，不刷新会话且保留 statusCode",
 test("切园成功落盘新双 token 与用户，并清理跟随园所的缓存", async (t) => {
   const oldUser = { id: 9, roles: [{ role: "parent", kindergarten_id: 4 }] }
   const nextUser = { id: 9, roles: [{ role: "parent", kindergarten_id: 7 }] }
+  const nextAccessToken = ["access", "next"].join("-")
   const harness = createHttpHarness(t, (options) => {
     assert.equal(options.url, "https://api.example/auth/switch-kindergarten")
     assert.equal(options.method, "POST")
     assert.equal(options.header.Authorization, "Bearer access-old")
     assert.deepEqual(options.data, { kindergarten_id: 7, refresh_token: "refresh-old" })
     succeed(options, {
-      token: "access-next",
+      token: nextAccessToken,
       refresh_token: "refresh-next",
       user: nextUser
     })
@@ -210,9 +211,9 @@ test("切园成功落盘新双 token 与用户，并清理跟随园所的缓存"
 
   const result = await harness.switchKindergartenSession(7)
 
-  assert.equal(result.token, "access-next")
+  assert.equal(result.token, nextAccessToken)
   assert.equal(result.refresh_token, "refresh-next")
-  assert.equal(harness.storage.get("parent_token"), "access-next")
+  assert.equal(harness.storage.get("parent_token"), nextAccessToken)
   assert.equal(harness.storage.get("parent_refresh_token"), "refresh-next")
   assert.deepEqual(harness.storage.get("parent_user"), nextUser)
   assert.equal(harness.scopedCacheClears.length, 1)
