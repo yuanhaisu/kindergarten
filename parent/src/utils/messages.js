@@ -30,6 +30,15 @@ export function messageTypeLabel(type) {
   return messageTypeMeta(type).label || "消息"
 }
 
+// 任务消息没有独立 state 字段；服务端仅用这两个固定标题前缀区分发布与主回应。
+// 未知标题不猜状态，避免把普通任务提示伪装成 pending/responded。
+export function taskMessageState(item) {
+  if (item?.type !== "task" || typeof item.title !== "string") return ""
+  if (item.title.startsWith("新亲子任务：")) return "pending"
+  if (item.title.startsWith("老师回应了：")) return "responded"
+  return ""
+}
+
 function yesterdayKey(now) {
   // 用本地日期构造而不是减 86400000：跨夏令时也不会偏一天。
   return localDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))

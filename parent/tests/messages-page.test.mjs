@@ -103,8 +103,8 @@ function createHarness(t, overrides = {}) {
     rememberPendingRoute: (path) => calls.push(["rememberPendingRoute", path]),
     getCurrentStudentId: () => currentSid,
     setCurrentStudentId: (id) => { currentSid = Number(id) || null; calls.push(["setCurrentStudentId", currentSid]) },
-    fetchStudents: async () => { calls.push(["fetchStudents"]); return { data: { list: overrides.students || STUDENTS } } },
-    switchStudent: async (id) => { calls.push(["switchStudent", id]); return { data: { current_student: STUDENTS.find((item) => item.id === id) } } },
+    fetchStudents: async (options) => { calls.push(["fetchStudents", options]); return { data: { list: overrides.students || STUDENTS } } },
+    switchStudent: async (id, options) => { calls.push(["switchStudent", id, options]); return { data: { current_student: STUDENTS.find((item) => item.id === id) } } },
     fetchMessages: async (params) => {
       calls.push(["fetchMessages", params])
       if (overrides.fetchMessages) return overrides.fetchMessages(params)
@@ -179,6 +179,35 @@ test("default：列表与未读请求都带当前孩子，unknown 不渲染", as
   assert.doesNotMatch(html, /未知消息不得出现/)
 })
 
+test("task-state：只按服务端固定标题前缀渲染 pending/responded，未知任务不默认补状态", async (t) => {
+  assert.equal(messageUtils.taskMessageState({ type: "task", title: "新亲子任务：收集叶子" }), "pending")
+  assert.equal(messageUtils.taskMessageState({ type: "task", title: "老师回应了：收集叶子" }), "responded")
+  assert.equal(messageUtils.taskMessageState({ type: "task", title: "其他任务消息" }), "")
+  assert.equal(messageUtils.taskMessageState({ type: "notice", title: "新亲子任务：不是任务" }), "")
+
+  const harness = createHarness(t, {
+    fetchMessages: async (params) => ({
+      data: {
+        context: { kindergarten_id: 3, current_student_id: params.student_id },
+        list: [
+          scopedMessage(1, 7, { type: "task", title: "新亲子任务：收集叶子" }),
+          scopedMessage(2, 7, { type: "task", title: "老师回应了：收集叶子" }),
+          scopedMessage(3, 7, { type: "task", title: "其他任务消息" })
+        ],
+        total: 3
+      }
+    })
+  })
+  await harness.load()
+  const html = await harness.render()
+  assert.match(html, /待完成/)
+  assert.match(html, /已回应/)
+  const unknownRow = html.slice(html.indexOf("其他任务消息"))
+  const unknownRowEnd = unknownRow.indexOf('class="msg-chevron"')
+  assert.ok(unknownRowEnd > 0)
+  assert.doesNotMatch(unknownRow.slice(0, unknownRowEnd), /待完成|已回应/)
+})
+
 test("child-switch：切换后清空旧列表并用目标孩子重载", async (t) => {
   const harness = createHarness(t)
   await harness.load()
@@ -189,6 +218,68 @@ test("child-switch：切换后清空旧列表并用目标孩子重载", async (t
   assert.match(html, /朵朵/)
   assert.match(html, /孩子 8 的消息 2/)
   assert.doesNotMatch(html, /孩子 7 的消息 1/)
+})
+
+test("child-switch：切孩接口失败时回滚本地并重新同步原孩子", async (t) => {
+  const switchCalls = []
+  const harness = createHarness(t, {
+    fetchers: {
+      switchStudent: async (id) => {
+        switchCalls.push(id)
+        if (id === 8) throw new Error("network")
+        return { data: { current_student: STUDENTS.find((item) => item.id === id) } }
+      }
+    }
+  })
+  await harness.load()
+  await harness.api.handleSwitchStudent(STUDENTS[1])
+  assert.deepEqual(switchCalls, [8, 7])
+  assert.equal(harness.currentSid(), 7)
+  assert.equal(harness.calls.some(([name, params]) => name === "fetchMessages" && params.student_id === 8), false)
+  assert.match(await harness.render(), /孩子 7 的消息 1/)
+  assert.doesNotMatch(await harness.render(), /孩子 8 的消息 2/)
+})
+
+test("child-switch：目标孩子加载失败时回滚并同步服务端原孩子", async (t) => {
+  const switchCalls = []
+  const harness = createHarness(t, {
+    fetchMessages: async (params) => {
+      if (params.student_id === 8) throw new Error("network")
+      return { data: { context: { kindergarten_id: 3, current_student_id: 7 }, list: [scopedMessage(1, 7)], total: 1 } }
+    },
+    fetchers: {
+      switchStudent: async (id) => {
+        switchCalls.push(id)
+        return { data: { current_student: STUDENTS.find((item) => item.id === id) } }
+      }
+    }
+  })
+  await harness.load()
+  await harness.api.handleSwitchStudent(STUDENTS[1])
+  assert.deepEqual(switchCalls, [8, 7])
+  assert.equal(harness.currentSid(), 7)
+  assert.equal(harness.api.messages.value.some((item) => item.student_id === 8), false)
+  assert.match(await harness.render(), /孩子 7 的消息 1/)
+})
+
+test("consent-required：显式切孩返回 40301 时回滚选择并阻断页面", async (t) => {
+  const switchCalls = []
+  const harness = createHarness(t, {
+    fetchers: {
+      switchStudent: async (id) => {
+        switchCalls.push(id)
+        throw { code: 40301, statusCode: 403, message: "请先阅读并同意隐私政策" }
+      }
+    }
+  })
+  await harness.load()
+  await harness.api.handleSwitchStudent(STUDENTS[1])
+  assert.deepEqual(switchCalls, [8])
+  assert.equal(harness.currentSid(), 7)
+  assert.equal(harness.api.consentRequired.value, true)
+  assert.equal(harness.navigations.length, 0)
+  assert.equal(harness.calls.some(([name, params]) => name === "fetchMessages" && params.student_id === 8), false)
+  assert.match(await harness.render(), /请先同意隐私政策/)
 })
 
 test("onShow 发现外部切孩：重载前先清空旧孩子内容", async (t) => {
@@ -231,6 +322,39 @@ test("consent-required：40301 显示同意阻断态且不渲染消息内容", a
   const html = await harness.render()
   assert.match(html, /请先同意隐私政策/)
   assert.doesNotMatch(html, /孩子 7 的消息|园所正文/)
+})
+
+test("consent-required：加载更多返回 40301 时清空内容并保留页面阻断态", async (t) => {
+  const harness = createHarness(t, {
+    fetchMessages: async (params) => {
+      if (params.page === 2) throw { code: 40301, statusCode: 403, message: "请先阅读并同意隐私政策" }
+      return { data: { context: { kindergarten_id: 3, current_student_id: 7 }, list: [scopedMessage(1, 7)], total: 2 } }
+    }
+  })
+  await harness.load()
+  await harness.api.loadMore()
+  assert.equal(harness.api.consentRequired.value, true)
+  assert.deepEqual(harness.api.messages.value, [])
+  assert.equal(harness.api.unreadKnown.value, false)
+  assert.equal(harness.navigations.length, 0)
+  const html = await harness.render()
+  assert.match(html, /请先同意隐私政策/)
+  assert.doesNotMatch(html, /孩子 7 的消息 1/)
+})
+
+test("consent-required：单条已读返回 40301 时进入同一阻断态", async (t) => {
+  const harness = createHarness(t, {
+    fetchers: {
+      markMessageRead: async () => { throw { code: 40301, statusCode: 403, message: "请先阅读并同意隐私政策" } }
+    }
+  })
+  await harness.load()
+  await harness.api.markRead(harness.api.messages.value[0])
+  assert.equal(harness.api.consentRequired.value, true)
+  assert.deepEqual(harness.api.messages.value, [])
+  assert.equal(harness.api.unreadKnown.value, false)
+  assert.equal(harness.navigations.length, 0)
+  assert.match(await harness.render(), /请先同意隐私政策/)
 })
 
 test("detail：无 action_path 也读取完整正文并在成功后标记已读", async (t) => {
@@ -414,9 +538,11 @@ test("单条已读：切孩后同一条 global 消息使用独立 pending 作用
   secondRead.resolve({ data: { id: 9, is_read: true } })
   await markingSecond
   assert.equal(harness.api.messages.value.find(item => item.id === 9).is_read, true)
+  assert.equal(harness.api.unread.value, 0)
   firstRead.resolve({ data: { id: 9, is_read: true } })
   await markingFirst
   assert.equal(harness.api.messages.value.find(item => item.id === 9).is_read, true)
+  assert.equal(harness.api.unread.value, 0)
 })
 
 test("单条已读：隐式切到唯一剩余孩子后 global pending 独立", async (t) => {
@@ -452,6 +578,46 @@ test("单条已读：隐式切到唯一剩余孩子后 global pending 独立", a
   firstRead.resolve({ data: { id: 9, is_read: true } })
   await markingFirst
   assert.equal(harness.api.messages.value.find(item => item.id === 9).is_read, true)
+})
+
+test("单条已读：旧 scope 的 global 成功对账新孩子副本与未读数且幂等", async (t) => {
+  const firstRead = deferred()
+  let serverGlobalRead = false
+  let unreadCalls = 0
+  const harness = createHarness(t, {
+    fetchMessages: async (params) => ({
+      data: {
+        context: { kindergarten_id: 3, current_student_id: params.student_id },
+        list: [scopedMessage(9, 0, { context: "global", title: "园所消息", content: "园所正文" })],
+        total: 1
+      }
+    }),
+    fetchers: {
+      fetchUnreadCount: async (params) => {
+        unreadCalls += 1
+        return { data: { context: { kindergarten_id: 3, current_student_id: params.student_id }, total: serverGlobalRead ? 0 : 1 } }
+      },
+      markMessageRead: async () => firstRead.promise
+    }
+  })
+  await harness.load()
+  const markingFirst = harness.api.markRead(harness.api.messages.value.find(item => item.id === 9))
+  await flush()
+  await harness.api.handleSwitchStudent(STUDENTS[1])
+  assert.equal(harness.api.messages.value.find(item => item.id === 9).is_read, false)
+  assert.equal(harness.api.unread.value, 1)
+
+  serverGlobalRead = true
+  firstRead.resolve({ data: { id: 9, is_read: true } })
+  await markingFirst
+
+  assert.equal(harness.currentSid(), 8)
+  assert.equal(harness.api.messages.value.find(item => item.id === 9).is_read, true)
+  assert.equal(harness.api.unread.value, 0)
+  assert.equal(harness.api.unreadKnown.value, true)
+  const callsAfterReconcile = unreadCalls
+  await flush()
+  assert.equal(unreadCalls, callsAfterReconcile)
 })
 
 test("empty：空态主行动使用 switchTab 回首页", async (t) => {
@@ -627,6 +793,44 @@ test("mark-all：mark-all 先到、陈旧 refresh 后到，不得覆盖已读成
   assert.equal(harness.api.unread.value, 0)
 })
 
+test("mark-all：成功后刷新失败回滚旧未读并显示明确重试", async (t) => {
+  let failRefresh = false
+  let serverMarked = false
+  const harness = createHarness(t, {
+    fetchMessages: async (params) => {
+      if (failRefresh) throw new Error("network")
+      const list = serverMarked
+        ? [scopedMessage(1, 7, { is_read: true })]
+        : [scopedMessage(1, 7)]
+      return { data: { context: { kindergarten_id: 3, current_student_id: params.student_id }, list, total: list.length } }
+    },
+    fetchers: {
+      fetchUnreadCount: async (params) => ({ data: { context: { kindergarten_id: 3, current_student_id: params.student_id }, total: serverMarked ? 0 : 1 } }),
+      markAllMessagesRead: async () => {
+        serverMarked = true
+        return { data: { marked_count: 1, global_marked_count: 0, child_marked_count: 1 } }
+      }
+    }
+  })
+  await harness.load()
+  failRefresh = true
+  await harness.api.handleMarkAllRead()
+  assert.equal(harness.api.messages.value.find(item => item.id === 1).is_read, false)
+  assert.equal(harness.api.unread.value, 1)
+  assert.equal(harness.api.unreadKnown.value, true)
+  assert.match(harness.api.markAllError.value, /已标记为已读，但刷新失败/)
+  assert.equal(harness.toasts.some(options => options.title === "已全部标记为已读"), false)
+  const failedHtml = await harness.render()
+  assert.match(failedHtml, /已标记为已读，但刷新失败/)
+  assert.match(failedHtml, /重试/)
+
+  failRefresh = false
+  await harness.api.handleMarkAllRead()
+  assert.equal(harness.api.messages.value.find(item => item.id === 1).is_read, true)
+  assert.equal(harness.api.unread.value, 0)
+  assert.equal(harness.api.markAllError.value, "")
+})
+
 test("unknown-context：多孩无当前孩子时仍可选择孩子恢复", async (t) => {
   const harness = createHarness(t, { initialSid: null })
   await harness.load()
@@ -766,6 +970,16 @@ test("API：消息端点延迟同意跳转，read-all 仅 student_id 进 query",
       data: { type: "task", scope: "all" },
       deferConsentRedirect: true
     })
+    const studentApiSource = readFileSync(join(HERE, "../src/api/parent-student.js"), "utf8")
+      .replace('import { requestWithAuth } from "@/api/http"', "const requestWithAuth = globalThis.__messageApiRequest")
+    const studentApi = await import(`data:text/javascript;base64,${Buffer.from(studentApiSource).toString("base64")}`)
+    await studentApi.fetchStudents({ deferConsentRedirect: true })
+    const homeApiSource = readFileSync(join(HERE, "../src/api/parent-home.js"), "utf8")
+      .replace('import { requestWithAuth } from "@/api/http"', "const requestWithAuth = globalThis.__messageApiRequest")
+    const homeApi = await import(`data:text/javascript;base64,${Buffer.from(homeApiSource).toString("base64")}`)
+    await homeApi.switchStudent(8, { deferConsentRedirect: true })
+    assert.equal(requests[5].deferConsentRedirect, true)
+    assert.equal(requests[6].deferConsentRedirect, true)
   } finally {
     if (previous === undefined) delete globalThis.__messageApiRequest
     else globalThis.__messageApiRequest = previous

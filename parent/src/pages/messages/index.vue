@@ -24,7 +24,8 @@ import {
   groupMessagesByDay,
   messageTimeText,
   messageTypeLabel,
-  messageTypeMeta
+  messageTypeMeta,
+  taskMessageState
 } from "@/utils/messages"
 import DnaPage from "@/dna/DnaPage.vue"
 import DnaCard from "@/dna/DnaCard.vue"
@@ -63,11 +64,14 @@ const loadingMore = ref(false)
 const markingAll = ref(false)
 const hasLoaded = ref(false)
 const loadError = ref("")
+const markAllError = ref("")
 const consentRequired = ref(false)
 const pageNo = ref(1)
 const childSheetOpen = ref(false)
 const switching = ref(false)
 const pendingReadKeys = new Set()
+const globalReadIds = new Set()
+const globalReadScopes = new Map()
 
 const detailOpen = ref(false)
 const detailLoading = ref(false)
@@ -79,6 +83,8 @@ let loadSeq = 0
 let scopeSeq = 0
 let mutationSeq = 0
 let detailSeq = 0
+let unreadSeq = 0
+let loadedKindergartenId = 0
 
 const currentStudent = computed(() =>
   students.value.find(item => Number(item.id) === Number(currentStudentId.value)) || null
@@ -113,6 +119,7 @@ const showSkeleton = computed(() => loading.value && !hasLoaded.value && !consen
 const showError = computed(() => Boolean(loadError.value) && !loading.value && !consentRequired.value)
 const showBlockingError = computed(() => showError.value && messages.value.length === 0)
 const showInlineError = computed(() => showError.value && messages.value.length > 0)
+const showMarkAllError = computed(() => Boolean(markAllError.value) && !consentRequired.value)
 const errorActionText = computed(() =>
   retrying.value ? "重试中…" : needsChildSelection.value ? "选择孩子" : "重试"
 )
@@ -129,6 +136,28 @@ function isConsentError(err) {
   return Number(err?.statusCode) === 403 || Number(err?.code) === 40301
 }
 
+function enterConsentRequired() {
+  loadSeq += 1
+  scopeSeq += 1
+  unreadSeq += 1
+  consentRequired.value = true
+  messages.value = []
+  total.value = 0
+  unread.value = 0
+  unreadKnown.value = false
+  loadError.value = ""
+  loading.value = false
+  loadingMore.value = false
+  markingAll.value = false
+  retrying.value = false
+  refreshingEmpty.value = false
+  switching.value = false
+  childSheetOpen.value = false
+  hasLoaded.value = true
+  closeDetail()
+  uni.stopPullDownRefresh()
+}
+
 function isInternalPath(path) {
   return typeof path === "string" &&
     path.indexOf("/pages/") === 0 &&
@@ -141,6 +170,17 @@ function typeMetaOf(item) {
 
 function typeLabelOf(item) {
   return messageTypeLabel(item && item.type)
+}
+
+function taskStateOf(item) {
+  return taskMessageState(item)
+}
+
+function taskStateLabelOf(item) {
+  const state = taskStateOf(item)
+  if (state === "pending") return "待完成"
+  if (state === "responded") return "已回应"
+  return ""
 }
 
 function messageInScope(item, studentID, kindergartenID) {
@@ -197,8 +237,60 @@ function clearInboxData() {
 function clearInbox() {
   loadSeq += 1
   scopeSeq += 1
+  unreadSeq += 1
   clearInboxData()
   loadError.value = ""
+  markAllError.value = ""
+}
+
+function applyGlobalReadState(list) {
+  let changed = 0
+  for (const item of list) {
+    if (item?.context === "global" && globalReadIds.has(Number(item.id)) && !item.is_read) {
+      item.is_read = true
+      changed += 1
+    }
+  }
+  return changed
+}
+
+function markGlobalReadScope(messageID, studentID) {
+  const key = `${loadedKindergartenId}:${studentID}`
+  const scopes = globalReadScopes.get(messageID) || new Set()
+  if (scopes.has(key)) return false
+  scopes.add(key)
+  globalReadScopes.set(messageID, scopes)
+  return true
+}
+
+async function refreshUnreadCount(studentID, scope, load) {
+  const request = ++unreadSeq
+  try {
+    const res = await fetchUnreadCount({ student_id: studentID })
+    if (request !== unreadSeq || scope !== scopeSeq || load !== loadSeq ||
+        studentID !== Number(currentStudentId.value) || consentRequired.value) return
+    const data = res?.data || {}
+    const raw = data.total
+    const next = Number(raw)
+    if (raw === undefined || raw === null ||
+        (data.context?.current_student_id && Number(data.context.current_student_id) !== studentID) ||
+        !Number.isFinite(next) || next < 0) {
+      console.warn("[messages] 未读对账响应不可用")
+      unreadKnown.value = false
+      return
+    }
+    unread.value = next
+    unreadKnown.value = true
+  } catch (err) {
+    if (request !== unreadSeq || scope !== scopeSeq || load !== loadSeq ||
+        studentID !== Number(currentStudentId.value)) return
+    if (isConsentError(err)) {
+      enterConsentRequired()
+      return
+    }
+    console.warn("[messages] 未读对账失败", err?.message || err)
+    unreadKnown.value = false
+  }
 }
 
 async function loadFirstPage(options = {}) {
@@ -214,7 +306,7 @@ async function loadFirstPage(options = {}) {
   }
   try {
     await ensureLogin()
-    const studentsRes = await fetchStudents()
+    const studentsRes = await fetchStudents({ deferConsentRedirect: true })
     if (seq !== loadSeq || (!ignoreMutation && mutation !== mutationSeq)) return false
     students.value = Array.isArray(studentsRes?.data?.list) ? studentsRes.data.list : []
 
@@ -232,6 +324,7 @@ async function loadFirstPage(options = {}) {
     }
     activateStudent(activeID)
     const params = { student_id: activeID }
+    const unreadRequest = ++unreadSeq
     const [messageRes, unreadRes] = await Promise.all([
       fetchMessages({ ...params, page: 1, page_size: PAGE_SIZE }),
       fetchUnreadCount(params).catch(err => {
@@ -249,21 +342,27 @@ async function loadFirstPage(options = {}) {
     }
     const kindergartenID = Number(context.kindergarten_id) || 0
     const list = Array.isArray(data.list) ? data.list : []
-    messages.value = list.filter(item => messageInScope(item, activeID, kindergartenID))
+    loadedKindergartenId = kindergartenID
+    messages.value = list
+      .filter(item => messageInScope(item, activeID, kindergartenID))
+      .map(item => ({ ...item }))
+    applyGlobalReadState(messages.value)
     pageNo.value = 1
     const nextTotal = Number(data.total)
     total.value = Number.isFinite(nextTotal) ? Math.max(nextTotal, messages.value.length) : messages.value.length
-    const unreadContext = unreadRes?.data?.context
-    const rawUnread = unreadRes?.data?.total
-    const nextUnread = Number(rawUnread)
-    if (!unreadRes || rawUnread === undefined || rawUnread === null ||
-        (unreadContext?.current_student_id && Number(unreadContext.current_student_id) !== activeID) ||
-        !Number.isFinite(nextUnread) || nextUnread < 0) {
-      console.warn("[messages] 未读响应不可用，保留上次已知值")
-      unreadKnown.value = false
-    } else {
-      unread.value = nextUnread
-      unreadKnown.value = true
+    if (unreadRequest === unreadSeq) {
+      const unreadContext = unreadRes?.data?.context
+      const rawUnread = unreadRes?.data?.total
+      const nextUnread = Number(rawUnread)
+      if (!unreadRes || rawUnread === undefined || rawUnread === null ||
+          (unreadContext?.current_student_id && Number(unreadContext.current_student_id) !== activeID) ||
+          !Number.isFinite(nextUnread) || nextUnread < 0) {
+        console.warn("[messages] 未读响应不可用，保留上次已知值")
+        unreadKnown.value = false
+      } else {
+        unread.value = nextUnread
+        unreadKnown.value = true
+      }
     }
     loadedStudentId.value = activeID
     hasLoaded.value = true
@@ -273,12 +372,7 @@ async function loadFirstPage(options = {}) {
     if (seq !== loadSeq || (!ignoreMutation && mutation !== mutationSeq)) return false
     console.warn("[messages] 加载失败", err?.message || err)
     if (isConsentError(err)) {
-      consentRequired.value = true
-      messages.value = []
-      total.value = 0
-      unread.value = 0
-      unreadKnown.value = false
-      loadError.value = ""
+      enterConsentRequired()
     } else if (err?.code === "MESSAGE_CONTEXT_MISMATCH") {
       loadError.value = "消息上下文不匹配，请重新选择孩子"
       messages.value = []
@@ -319,9 +413,11 @@ async function loadMore() {
     const list = Array.isArray(data.list) ? data.list : []
     const seen = new Set(messages.value.map(item => item.id))
     const kindergartenID = Number(data.context?.kindergarten_id) || 0
-    messages.value = messages.value.concat(list.filter(item =>
-      !seen.has(item.id) && messageInScope(item, studentID, kindergartenID)
-    ))
+    const added = list
+      .filter(item => !seen.has(item.id) && messageInScope(item, studentID, kindergartenID))
+      .map(item => ({ ...item }))
+    applyGlobalReadState(added)
+    messages.value = messages.value.concat(added)
     pageNo.value = next
     const nextTotal = Number(data.total)
     if (list.length === 0) total.value = messages.value.length
@@ -329,6 +425,7 @@ async function loadMore() {
   } catch (err) {
     if (seq !== loadSeq || mutation !== mutationSeq) return
     console.warn("[messages] 加载更多失败", err?.message || err)
+    if (isConsentError(err)) enterConsentRequired()
   } finally {
     if (seq === loadSeq) loadingMore.value = false
   }
@@ -370,6 +467,41 @@ function closeChildSheet() {
   if (!switching.value) childSheetOpen.value = false
 }
 
+function applyServerStudent(data, expectedID) {
+  const returned = data?.current_student
+  if (!returned || Number(returned.id) !== Number(expectedID)) return false
+  const selected = students.value.find(item => Number(item.id) === Number(expectedID))
+  currentStudentId.value = Number(expectedID)
+  childInfo.value = {
+    name: returned.name || selected?.name || "",
+    class_name: returned.class_name || selected?.class_name || ""
+  }
+  setCurrentStudentId(expectedID)
+  return true
+}
+
+async function rollbackStudentSwitch(previousID, previousStudent) {
+  requestedStudentId.value = previousID || null
+  clearInbox()
+  activateStudent(previousID)
+  childInfo.value = previousStudent
+  if (previousID) {
+    try {
+      const res = await switchStudent(previousID, { deferConsentRedirect: true })
+      if (!applyServerStudent(res?.data, previousID)) {
+        console.warn("[messages] rollback switch-student returned a mismatched child")
+      }
+    } catch (err) {
+      if (isConsentError(err)) {
+        enterConsentRequired()
+        return
+      }
+      console.warn("[messages] rollback switch-student failed", err?.message || err)
+    }
+  }
+  if (!consentRequired.value) await loadFirstPage({ keepView: true })
+}
+
 async function handleSwitchStudent(student) {
   const targetID = Number(student?.id)
   if (switching.value || !targetID || targetID === Number(currentStudentId.value)) {
@@ -384,21 +516,35 @@ async function handleSwitchStudent(student) {
   clearInbox()
   activateStudent(targetID)
   try {
-    await switchStudent(targetID)
-  } catch (err) {
-    console.warn("[messages] switch-student failed", err?.message || err)
-  }
-  const ok = await loadFirstPage({ keepView: true })
-  if (!ok && !consentRequired.value) {
-    requestedStudentId.value = previousID || null
-    activateStudent(previousID)
-    childInfo.value = previousStudent
-    await loadFirstPage({ keepView: true })
-    uni.showToast({ title: "切换孩子失败，请重试", icon: "none" })
-  } else {
+    try {
+      const res = await switchStudent(targetID, { deferConsentRedirect: true })
+      if (!applyServerStudent(res?.data, targetID)) {
+        throw { code: "MESSAGE_CONTEXT_MISMATCH" }
+      }
+    } catch (err) {
+      if (isConsentError(err)) {
+        activateStudent(previousID)
+        childInfo.value = previousStudent
+        enterConsentRequired()
+        return
+      }
+      console.warn("[messages] switch-student failed", err?.message || err)
+      await rollbackStudentSwitch(previousID, previousStudent)
+      uni.showToast({ title: "切换孩子失败，请重试", icon: "none" })
+      return
+    }
+
+    const ok = await loadFirstPage({ keepView: true })
+    if (consentRequired.value) return
+    if (!ok) {
+      await rollbackStudentSwitch(previousID, previousStudent)
+      uni.showToast({ title: "切换孩子失败，请重试", icon: "none" })
+      return
+    }
     uni.showToast({ title: `已切换到 ${student.name || "该孩子"}`, icon: "none" })
+  } finally {
+    switching.value = false
   }
-  switching.value = false
 }
 
 async function markRead(item) {
@@ -406,20 +552,39 @@ async function markRead(item) {
   const messageID = Number(item.id)
   const studentID = Number(currentStudentId.value)
   const scope = scopeSeq
+  const isGlobal = item.context === "global"
   const pendingKey = `${scope}:${messageID}`
   if (pendingReadKeys.has(pendingKey)) return
   pendingReadKeys.add(pendingKey)
   try {
     await markMessageRead(messageID, { student_id: studentID })
-    if (scope !== scopeSeq || studentID !== Number(currentStudentId.value)) return
+    if (isGlobal) globalReadIds.add(messageID)
+    const sameScope = scope === scopeSeq && studentID === Number(currentStudentId.value)
+    if (!sameScope) {
+      if (isGlobal && currentStudentId.value && !consentRequired.value) {
+        const changed = applyGlobalReadState(messages.value)
+        if (markGlobalReadScope(messageID, Number(currentStudentId.value))) {
+          if (unreadKnown.value && changed > 0) unread.value = Math.max(0, unread.value - changed)
+          await refreshUnreadCount(Number(currentStudentId.value), scopeSeq, loadSeq)
+        }
+      }
+      return
+    }
     mutationSeq += 1
     const current = messages.value.find(message => Number(message.id) === messageID)
     if (current && !current.is_read) {
       current.is_read = true
+      if (isGlobal) markGlobalReadScope(messageID, studentID)
       if (unreadKnown.value) unread.value = Math.max(0, unread.value - 1)
+    } else if (isGlobal) {
+      const firstScopeRead = markGlobalReadScope(messageID, studentID)
+      if (firstScopeRead && unreadKnown.value) unread.value = Math.max(0, unread.value - 1)
+      if (firstScopeRead && !unreadKnown.value) await refreshUnreadCount(studentID, scopeSeq, loadSeq)
     }
   } catch (err) {
-    if (scope === scopeSeq && studentID === Number(currentStudentId.value)) {
+    if (isConsentError(err)) {
+      enterConsentRequired()
+    } else if (scope === scopeSeq && studentID === Number(currentStudentId.value)) {
       console.warn("[messages] 标记已读失败", err?.message || err)
     }
   } finally {
@@ -458,12 +623,7 @@ async function openMessage(item) {
     if (seq !== detailSeq) return
     console.warn("[messages] 详情加载失败", err?.message || err)
     if (isConsentError(err)) {
-      closeDetail()
-      consentRequired.value = true
-      messages.value = []
-      total.value = 0
-      unread.value = 0
-      unreadKnown.value = false
+      enterConsentRequired()
     } else if (err?.code === "MESSAGE_CONTEXT_MISMATCH") {
       detailError.value = "消息上下文不匹配，请关闭后重新选择孩子"
     } else {
@@ -500,22 +660,48 @@ async function handleMarkAllRead() {
   const studentID = Number(currentStudentId.value)
   const scope = scopeSeq
   markingAll.value = true
+  markAllError.value = ""
   try {
     await markAllMessagesRead({ student_id: studentID }, { scope: "all" })
     if (scope !== scopeSeq || studentID !== Number(currentStudentId.value)) return
     mutationSeq += 1
+    const snapshot = {
+      messages: messages.value.map(item => ({ ...item })),
+      total: total.value,
+      unread: unread.value,
+      unreadKnown: unreadKnown.value,
+      pageNo: pageNo.value,
+      hasLoaded: hasLoaded.value,
+      loadedStudentId: loadedStudentId.value
+    }
+    messages.value = messages.value.map(item => ({ ...item, is_read: true }))
+    unread.value = 0
+    unreadKnown.value = true
+    const expectedLoadSeq = loadSeq + 1
     const ok = await loadFirstPage({ keepView: true, ignoreMutation: true })
     if (scope !== scopeSeq || studentID !== Number(currentStudentId.value)) return
-    if (ok) uni.showToast({ title: "已全部标记为已读", icon: "none" })
+    if (consentRequired.value) return
+    if (loadSeq !== expectedLoadSeq) return
+    if (!ok) {
+      messages.value = snapshot.messages
+      total.value = snapshot.total
+      unread.value = snapshot.unread
+      unreadKnown.value = snapshot.unreadKnown
+      pageNo.value = snapshot.pageNo
+      hasLoaded.value = snapshot.hasLoaded
+      loadedStudentId.value = snapshot.loadedStudentId
+      loadError.value = ""
+      markAllError.value = "已标记为已读，但刷新失败，请重试"
+      return
+    }
+    uni.showToast({ title: "已全部标记为已读", icon: "none" })
   } catch (err) {
     if (scope !== scopeSeq || studentID !== Number(currentStudentId.value)) return
     console.warn("[messages] 全部已读失败", err?.message || err)
     if (isConsentError(err)) {
-      consentRequired.value = true
-      messages.value = []
-      total.value = 0
-      unread.value = 0
-      unreadKnown.value = false
+      enterConsentRequired()
+    } else {
+      markAllError.value = "全部已读失败，请重试"
     }
   } finally {
     markingAll.value = false
@@ -618,6 +804,15 @@ onReachBottom(loadMore)
           @action="handleErrorAction"
         />
       </DnaCard>
+      <DnaCard v-if="showMarkAllError" :padded="false" custom-class="state-card">
+        <DnaStateBlock
+          state="error"
+          title="全部已读未完成"
+          :description="markAllError"
+          action-text="重试"
+          @action="handleMarkAllRead"
+        />
+      </DnaCard>
       <view v-if="showSummary" class="inbox-rule" />
       <view v-if="showGroups" class="filter-block">
         <view class="seg" role="group" aria-label="筛选消息">
@@ -665,6 +860,11 @@ onReachBottom(loadMore)
               <view class="msg-head">
                 <text class="msg-title">{{ item.title }}</text>
                 <text class="context-badge">{{ item.context === "global" ? "园所" : "孩子" }}</text>
+                <text
+                  v-if="taskStateOf(item)"
+                  class="context-badge"
+                  :class="'task-state-' + taskStateOf(item)"
+                >{{ taskStateLabelOf(item) }}</text>
                 <view v-if="!item.is_read" class="unread-dot" />
               </view>
               <text class="msg-summary">{{ item.content }}</text>
@@ -970,6 +1170,16 @@ onReachBottom(loadMore)
   color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-xs;
   line-height: 1.4;
+}
+
+.context-badge.task-state-pending {
+  background: $color-semantic-warning-bg;
+  color: $color-semantic-warning;
+}
+
+.context-badge.task-state-responded {
+  background: $color-semantic-info-bg;
+  color: $color-semantic-info;
 }
 
 .unread-dot {
