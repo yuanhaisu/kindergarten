@@ -983,14 +983,17 @@
       "scope": "v1",
       "states": [
         { "id": "default", "query": "", "kind": "default" },
+        { "id": "loading", "query": "state=loading", "kind": "v1" },
+        { "id": "error", "query": "state=error", "kind": "v1" },
+        { "id": "empty", "query": "state=empty", "kind": "v1" },
         { "id": "todos", "query": "sheet=todos", "kind": "v1" },
-        { "id": "roster", "query": "sheet=roster", "kind": "v1" }
+        { "id": "invite", "query": "sheet=roster", "kind": "v1" }
       ],
       "stateStatus": "notes",
-      "params": ["sheet=todos|roster", "teacher_state"],
-      "contract": { "files": ["backend/api/api-teacher/03-home.md"], "status": "todo" },
+      "params": ["sheet=todos|roster", "state=loading|error|empty", "from=02", "id=<record>"],
+      "contract": { "files": ["backend/api/api-teacher/03-home.md", "backend/api/api-teacher/06-growth.md", "backend/api/api-teacher/09-class-and-tasks.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "3 件待处理；两种通知口径；下钻 08 filter=pending / 08b tab=unconfirmed / 01 from=02。"
+      "notes": "真实 home/todos/growth/class students；通知聚合 todo 不伪造 ID；DNA/runtime evidence pending #326。"
     },
     {
       "id": "teacher/08-notice-index",

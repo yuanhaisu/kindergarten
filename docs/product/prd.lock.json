@@ -237,7 +237,7 @@
         "hash": "3d121c4869005cf7f8e1c6b2925e185585ca1cc851ef3bcfdb5eff14df6a36f0"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "8425c30d11988b45e7432c01f18e285f1f0f49e71b7a135943c2eb88195d2e0a"
+        "backend/api/api-teacher/09-class-and-tasks.md": "00a2d91fbd592b84f8755ea2a1efeeeb7756abc4fd539d016a12f7c020865d2e"
       },
       "states": [
         "default",
@@ -335,7 +335,7 @@
         "hash": "3f3e843c00c48252fcb8d8eaa3ebfde82f7c2aceeebed53130ecd173672777cf"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "8425c30d11988b45e7432c01f18e285f1f0f49e71b7a135943c2eb88195d2e0a"
+        "backend/api/api-teacher/09-class-and-tasks.md": "00a2d91fbd592b84f8755ea2a1efeeeb7756abc4fd539d016a12f7c020865d2e"
       },
       "states": [
         "pending",
@@ -386,7 +386,7 @@
         "hash": "f4820d60fb202d8447dc8325587c0d171a8b017c6afcab0ca399d380b7811a84"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "8425c30d11988b45e7432c01f18e285f1f0f49e71b7a135943c2eb88195d2e0a"
+        "backend/api/api-teacher/09-class-and-tasks.md": "00a2d91fbd592b84f8755ea2a1efeeeb7756abc4fd539d016a12f7c020865d2e"
       },
       "states": [
         "default",
@@ -447,18 +447,23 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-02-home-feed.md",
-        "hash": "333f11fa99ddfd4806e4375a04b4710971fb2a3ba68daf44241dcb7c702b3ea6"
+        "hash": "18f646d74e4d08bf0de6b4bbaa548d55de178eb43d7230cc5953fd408ddec266"
       },
       "contracts": {
-        "backend/api/api-teacher/03-home.md": "bdb984fc4c7e841ba1cc12e733598578ce0e0a85de15f2155b188ef6e018765d"
+        "backend/api/api-teacher/03-home.md": "b884e45c63344b52289ae89110f1be0791e48a0bcff9cfac238e56c33d658d7e",
+        "backend/api/api-teacher/06-growth.md": "362f9bfc6567ac24015b3097f268aa7a57f53d1581b3bf51530cbed5a30997fa",
+        "backend/api/api-teacher/09-class-and-tasks.md": "00a2d91fbd592b84f8755ea2a1efeeeb7756abc4fd539d016a12f7c020865d2e"
       },
       "states": [
         "default",
+        "loading",
+        "error",
+        "empty",
         "todos",
-        "roster"
+        "invite"
       ],
       "reviewedAt": "2026-11-29",
-      "reason": "P2 teacher closeout: design-v1.0.2 / eadbf0bd"
+      "reason": "#315 production implementation; DNA/runtime evidence remains pending #326"
     },
     "parent/11-growth": {
       "scope": "v1",

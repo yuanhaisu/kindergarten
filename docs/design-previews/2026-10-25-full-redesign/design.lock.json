@@ -17,14 +17,14 @@
     },
     "teacher/01-workbench": {
       "source": "teacher/src/pages/index/index.vue",
-      "sha256": "56eaa2bc0f54d79e30ec5259b0a8fe9a2e63ac653fc729ded2e0f10dd8f793d6",
-      "depsSha": "174045ec77c6869e9b1edae90f14bebfb0006eeaacf2d5010a462539a567ea81",
+      "sha256": "4632b11d5de05af789e05139790c92f6e9187608a81546624bd47bf7d1b9a586",
+      "depsSha": "e0cbda1f18fd1020007e0f077d148f842974de0249a23723814ab10fa92cc95a",
       "title": "老师工作台",
       "tabbar": true,
       "status": "pending",
       "reviewedAt": null,
-      "codeCommit": "31ce7191",
-      "reason": "#321 A19 entitlement concurrency; runtime visual evidence remains pending for #325/#326"
+      "codeCommit": "060e16d8-dirty",
+      "reason": "#315 teacher workbench DNA; runtime evidence pending #326"
     },
     "teacher/02-login": {
       "source": "teacher/src/pages/auth/login.vue",

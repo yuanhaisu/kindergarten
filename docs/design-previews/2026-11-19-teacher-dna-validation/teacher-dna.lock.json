@@ -106,7 +106,7 @@
     "sha256": "2b270d2f3c627a3032684187f6a65c5ab5f82b77bab246fd66c2e4739a6ba526"
   },
   "token": {
-    "sha256": "58757f192631e492313e0238836f6f971f1f657b1149978c65ca6c814adad9d6"
+    "sha256": "4037530fd503fd0075e7064e2489e593f54f855becae5a9bb51aab7e3f317e0f"
   },
   "v1": {
     "01-growth-create": {
@@ -133,10 +133,10 @@
       "tier": "v1",
       "status": "pending",
       "designSha256": "6356d920009416b0bf551ea778091e280fc8a8c8c16ef8d8257b67298219a9fd",
-      "codeSha256": "56eaa2bc0f54d79e30ec5259b0a8fe9a2e63ac653fc729ded2e0f10dd8f793d6",
-      "depsSha": "91b52134bdad67c0892ac65f6afa82bd36e14a5b7c08fa2da5b5e89a59d25db2",
+      "codeSha256": "4632b11d5de05af789e05139790c92f6e9187608a81546624bd47bf7d1b9a586",
+      "depsSha": "e0cbda1f18fd1020007e0f077d148f842974de0249a23723814ab10fa92cc95a",
       "reviewedAt": null,
-      "reason": "#321 A19 runtime evidence pending (#325/#326)",
+      "reason": "#315 workbench DNA implemented; runtime evidence pending #326",
       "supportSha256": "2821f6bf942878e673c63fae32844fc030bc0f1203d78b0d5b36dd1e34c418e5",
       "sharedSha256": "2b270d2f3c627a3032684187f6a65c5ab5f82b77bab246fd66c2e4739a6ba526",
       "tokenSha256": "58757f192631e492313e0238836f6f971f1f657b1149978c65ca6c814adad9d6"
