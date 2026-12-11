@@ -1762,7 +1762,7 @@
           "action": "老师呼叫",
           "api": [],
           "status": "gap",
-          "note": "`[GAP]` 脱敏",
+          "note": "不支持，中性降级",
           "ac": []
         }
       ],
@@ -1772,7 +1772,8 @@
           "AC2",
           "AC3",
           "AC4",
-          "AC5"
+          "AC5",
+          "AC6"
         ],
         "tc": [
           "TC-PRN-CLS-001"
@@ -1794,26 +1795,20 @@
         },
         {
           "id": "I-26-calendar-02",
-          "action": "事件字段",
-          "api": [],
-          "status": "gap",
-          "note": "部分",
+          "action": "活动深链",
+          "api": [
+            "GET /parent/notices/:id"
+          ],
+          "status": "mapped",
+          "note": "已补",
           "ac": []
         },
         {
           "id": "I-26-calendar-03",
-          "action": "关联通知",
-          "api": [],
-          "status": "gap",
-          "note": "`[GAP]`",
-          "ac": []
-        },
-        {
-          "id": "I-26-calendar-04",
           "action": "剩余场次",
           "api": [],
-          "status": "gap",
-          "note": "`[GAP]`",
+          "status": "ui",
+          "note": "已有",
           "ac": []
         }
       ],
@@ -1826,7 +1821,8 @@
           "AC5",
           "AC6",
           "AC7",
-          "AC8"
+          "AC8",
+          "AC9"
         ],
         "tc": [
           "TC-PRN-CLS-002"
