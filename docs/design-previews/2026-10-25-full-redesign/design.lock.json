@@ -143,12 +143,13 @@
     },
     "teacher/12-calendar-create": {
       "source": "teacher/src/pages/calendar/create.vue",
-      "sha256": "68b88062104c3153944a669ce1f365f60bafaad508af0694124ef1667428a80c",
-      "depsSha": "c546cb0d5e87b9757c55063ff594ece6804c59888ed5cf551174540dcff41a2f",
+      "sha256": "e646940044761a4d6ebec65da71e3d2134eff5d8a0808e0c266f0c95fe9aa983",
+      "depsSha": "26a2d3a5f35d3de72bc360bcbc882427a6148e580942e76e004e95efcb34d51f",
       "title": "添加活动",
       "tabbar": false,
       "reviewedAt": "2026-11-06",
-      "codeCommit": "1e5a38c"
+      "codeCommit": "bf72e827",
+      "reason": "#323 已发布转草稿后果确认；legacy functional lock only，不计 DNA accept，日历视觉设计继续 follow-up"
     },
     "teacher/13-calendar-detail": {
       "source": "teacher/src/pages/calendar/detail.vue",
