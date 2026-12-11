@@ -4,25 +4,26 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
-	gormlogger "gorm.io/gorm/logger"
 
 	"kindergarten-server/internal/config"
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
+	"kindergarten-server/internal/testutil/testdb"
 )
 
 // 这些测试打真实 MySQL，覆盖 notice-multitarget spec 的 6 条 Requirement 主路径：
 // 多班发布、非任教班/空目标拒绝、年级快照+混用去重、多孩合并、可见范围、两端已读率一致。
 // 对应 spec: openspec/changes/notice-multitarget/specs/notice-targeting/spec.md
-// ID 落在 9902xx 区间，t.Cleanup 硬删。
+// ID 落在 9902xx 区间，t.Cleanup 硬删。数据库由 testdb 派生并迁移，禁止直连配置库。
 
 const (
 	testNMTKG      uint64 = 990201
@@ -32,35 +33,61 @@ const (
 	testNMTParent2 uint64 = 990211 // 无关班家长
 )
 
-var nmtDB *gorm.DB
+func requireNMTTestDSN(t *testing.T) {
+	t.Helper()
+	if strings.TrimSpace(os.Getenv(testdb.TestDSNEnv)) == "" {
+		t.Fatalf("%s 必须显式设置；NMT 测试禁止回退 configs/app.ini 开发库", testdb.TestDSNEnv)
+	}
+}
 
 func openNMTTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	if nmtDB != nil {
-		return nmtDB
+	requireNMTTestDSN(t)
+	return testdb.Open(t)
+}
+
+// TestNMTTestHelpers_RequireExplicitDSN 用子进程观测 t.Fatalf，避免测试进程被 helper 终止。
+// 子进程脱离仓库 cwd，且临时配置故意写畸形 DSN：即使护栏回归也不会连接任何数据库。
+func TestNMTTestHelpers_RequireExplicitDSN(t *testing.T) {
+	const childEnv = "KDG_NMT_TEST_HELPER_CHILD"
+	if helper := os.Getenv(childEnv); helper != "" {
+		switch helper {
+		case "fixture":
+			openNMTTestDB(t)
+		case "independent":
+			openIndependentConfirmDB(t, nil)
+		default:
+			t.Fatalf("unknown helper %q", helper)
+		}
+		t.Fatal("helper 在缺少显式测试 DSN 时仍然返回")
 	}
-	cfgPath := filepath.Join("..", "..", "configs", "app.ini")
-	if _, err := os.Stat(cfgPath); err != nil {
-		t.Skipf("跳过：找不到 %s（本地无 DB 配置）", cfgPath)
+
+	for _, helper := range []string{"fixture", "independent"} {
+		t.Run(helper, func(t *testing.T) {
+			cfgPath := filepath.Join(t.TempDir(), "invalid.ini")
+			require.NoError(t, os.WriteFile(cfgPath, []byte("[mysql]\ndsn = not-a-valid-dsn\n"), 0o600))
+
+			exe, err := os.Executable()
+			require.NoError(t, err)
+			cmd := exec.Command(exe, "-test.run=^TestNMTTestHelpers_RequireExplicitDSN$")
+			// 脱离仓库 cwd：即使护栏回归，旧 helper 也无法按相对路径读到 configs/app.ini。
+			cmd.Dir = t.TempDir()
+			for _, entry := range os.Environ() {
+				if strings.HasPrefix(entry, testdb.TestDSNEnv+"=") ||
+					strings.HasPrefix(entry, testdb.RequireDBEnv+"=") ||
+					strings.HasPrefix(entry, "CONFIG_PATH=") ||
+					strings.HasPrefix(entry, childEnv+"=") {
+					continue
+				}
+				cmd.Env = append(cmd.Env, entry)
+			}
+			cmd.Env = append(cmd.Env, childEnv+"="+helper, "CONFIG_PATH="+cfgPath)
+			output, err := cmd.CombinedOutput()
+			require.Error(t, err, "缺少显式测试 DSN 时必须失败关闭")
+			assert.Contains(t, string(output), testdb.TestDSNEnv, "错误应明确指出缺失的环境变量")
+			assert.NotContains(t, string(output), "连接开发库失败", "不得尝试连接配置库")
+		})
 	}
-	cfg, err := config.Load(cfgPath)
-	if err != nil {
-		t.Fatalf("load config: %v", err)
-	}
-	if cfg.MySQL.DSN == "" {
-		t.Skip("跳过：MySQL DSN 为空")
-	}
-	db, err := gorm.Open(mysql.Open(cfg.MySQL.DSN), &gorm.Config{
-		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-	})
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	if err := db.AutoMigrate(&domain.NoticeTarget{}); err != nil {
-		t.Fatalf("auto migrate notice_targets: %v", err)
-	}
-	nmtDB = db
-	return db
 }
 
 // nmtFixture：老师（任教小一/小二，不教无关班）、管理端、双孩家长（两孩分属两班）、无关班家长。
@@ -81,20 +108,23 @@ type nmtFixture struct {
 func newNMTCleanup(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	ctx := context.Background()
-	del := func(sql string, args ...any) {
-		if err := db.WithContext(ctx).Exec(sql, args...).Error; err != nil {
-			t.Logf("cleanup: %v", err)
-		}
+	del := func(model any, query string, args ...any) {
+		t.Helper()
+		require.NoError(t, db.WithContext(ctx).Unscoped().Where(query, args...).Delete(model).Error,
+			"cleanup %T", model)
 	}
-	del("DELETE FROM notice_read_logs WHERE user_id >= 990200 AND user_id < 990300")
-	del("DELETE FROM notice_targets WHERE kindergarten_id = ?", testNMTKG)
-	del("DELETE FROM notices WHERE kindergarten_id = ?", testNMTKG)
-	// 先删 class_teachers（含 990203 非目标老师），否则外键挡住删班级
-	del("DELETE FROM class_teachers WHERE user_id >= 990200 AND user_id < 990300")
-	del("DELETE FROM student_parents WHERE user_id >= 990200 AND user_id < 990300")
-	del("DELETE FROM students WHERE kindergarten_id = ?", testNMTKG)
-	del("DELETE FROM classes WHERE id >= 990202 AND id < 990210")
-	del("DELETE FROM content_audits WHERE kindergarten_id = ?", testNMTKG)
+	// 子表先删；Unscoped 确保软删行也真正移除，避免唯一索引被下一轮夹具占用。
+	del(&domain.NoticeReadLog{}, "user_id >= ? AND user_id < ?", 990200, 990300)
+	del(&domain.NoticeTarget{}, "kindergarten_id = ?", testNMTKG)
+	del(&domain.Notice{}, "kindergarten_id = ?", testNMTKG)
+	del(&domain.ClassTeacher{}, "user_id >= ? AND user_id < ?", 990200, 990300)
+	del(&domain.StudentParent{}, "user_id >= ? AND user_id < ?", 990200, 990300)
+	del(&domain.Student{}, "kindergarten_id = ?", testNMTKG)
+	del(&domain.Class{}, "kindergarten_id = ?", testNMTKG)
+	del(&domain.ContentAudit{}, "kindergarten_id = ?", testNMTKG)
+	del(&domain.OperationLog{}, "kindergarten_id = ?", testNMTKG)
+	del(&domain.User{}, "id >= ? AND id < ?", 990200, 990300)
+	del(&domain.Kindergarten{}, "id = ?", testNMTKG)
 }
 
 func newNMTFixture(t *testing.T) *nmtFixture {

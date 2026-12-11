@@ -67,7 +67,9 @@
         "TC-PRN-LEAV-004",
         "TC-PRN-LEAV-005",
         "TC-PRN-LEAV-006",
-        "TC-PRN-LEAV-007"
+        "TC-PRN-LEAV-007",
+        "TC-NEW-LV-0010",
+        "TC-NEW-LV-0012"
       ]
     },
     "parent/09-leave-create": {
@@ -89,7 +91,9 @@
         "TC-PRN-LEAV-004",
         "TC-PRN-LEAV-005",
         "TC-PRN-LEAV-006",
-        "TC-PRN-LEAV-007"
+        "TC-PRN-LEAV-007",
+        "TC-NEW-LV-0011",
+        "TC-NEW-LV-0012"
       ]
     },
     "parent/11-growth": {
