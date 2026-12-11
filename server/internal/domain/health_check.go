@@ -50,6 +50,21 @@ type MorningHealthCheck struct {
 
 func (MorningHealthCheck) TableName() string { return "morning_health_checks" }
 
+// HealthCheckBatch 保存老师端一次批量晨检请求的幂等结果。
+// 队列模型仍以 pickup_record_id 为唯一事实；本表只用于重放同一批次响应。
+type HealthCheckBatch struct {
+	BaseModel
+	KindergartenID uint64  `gorm:"not null;index;uniqueIndex:uk_health_batch_operator_key;column:kindergarten_id" json:"kindergarten_id"`
+	OperatorID     uint64  `gorm:"not null;index;uniqueIndex:uk_health_batch_operator_key;column:operator_id" json:"operator_id"`
+	Date           string  `gorm:"type:date;not null;index;column:date" json:"date"`
+	ClassID        *uint64 `gorm:"column:class_id" json:"class_id,omitempty"`
+	IdempotencyKey string  `gorm:"size:64;not null;uniqueIndex:uk_health_batch_operator_key;column:idempotency_key" json:"idempotency_key"`
+	RequestHash    string  `gorm:"size:64;not null;column:request_hash" json:"request_hash"`
+	ResponseJSON   string  `gorm:"type:json;not null;column:response_json" json:"-"`
+}
+
+func (HealthCheckBatch) TableName() string { return "health_check_batches" }
+
 // HealthCheckMedia 晨检异常照片
 //
 // 文件本体在 files 表；本表是引用层，按 media-assets 的统一引用契约承载

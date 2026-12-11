@@ -553,6 +553,14 @@
 | TC-NEW-HTH-0020 | 已完成记录重复提交被拒 | P0 | Unit / E2E | ✅ |
 | TC-NEW-HTH-0021 | 劝返不自动标记接送异常 | P0 | Unit | ✅ |
 | TC-NEW-HTH-0022 | 健康与需观察不标记接送异常 | P1 | Unit | ✅ |
+| TC-NEW-HTH-0023 | 送入队列 LEFT JOIN 虚拟行、统计同口径与脏数据隔离 | P0 | Integration | ✅ `TestGetQueueWithPolicy_LeftJoinIncludesDropOffWithoutHealthCheck`、`TestGetQueueWithPolicy_ExcludesPickUpAndDirtyTenantLinks`、`TestGetStats_IncludesDropOffWithoutHealthCheck` |
+| TC-NEW-HTH-0024 | 全班正常只完成待检且不伪造 pickup | P0 | Integration | ✅ `TestHealthCheckBatch_AllNormalOnlyCompletesPendingAndDoesNotFakePickup` |
+| TC-NEW-HTH-0025 | 批量异常按 H08 触达家长且健康不通知 | P0 | Integration | ✅ `TestHealthCheckBatch_ExceptionNotifiesParentsAndHealthyDoesNot` |
+| TC-NEW-HTH-0026 | 批量部分失败只重试失败项 | P0 | Integration | ✅ `TestHealthCheckBatch_PartialFailureRetriesOnlyFailedItems` |
+| TC-NEW-HTH-0027 | 批量幂等键重放不重复通知/落库 | P0 | Integration | ✅ `TestHealthCheckBatch_DuplicateSubmitReplaysResultWithoutDuplicateMessages`、`TestHealthCheckBatch_IdempotencyKeyConflictAndDuplicateItemsAreRejected` |
+| TC-NEW-HTH-0028 | 批量脏数据预检与跨园隔离 | P0 | Integration | ✅ `TestHealthCheckBatch_DirtyDataAndCrossTenantAreIsolated` |
+| TC-NEW-HTH-0029 | null 队列行前向创建晨检且幂等 | P0 | Integration | ✅ `TestHealthCheckEnsure_NullQueueRowCreatesIdempotentPendingCheck` |
+| TC-NEW-HTH-0030 | default/all-normal/exception/partial-failure/retry/duplicate-submit 页面验收 | P0 | Frontend | ✅ `teacher/tests/health-batch-workflow.test.mjs`（8 项） |
 
 ## 体温策略 (HTP)
 

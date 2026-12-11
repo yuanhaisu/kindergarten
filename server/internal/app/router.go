@@ -793,6 +793,8 @@ func registerDoctorRoutes(dg *gin.RouterGroup, h *handler.Handler) {
 		health.GET("/queue", h.DoctorGetQueue)
 		health.GET("/check/:id", h.DoctorGetCheckDetail)
 		health.PUT("/check/:id", h.DoctorSubmitCheck)
+		health.POST("/check/ensure", h.DoctorEnsureCheck)
+		health.POST("/checks/batch", h.DoctorSubmitCheckBatch)
 		health.POST("/check/:id/media", h.DoctorAddMedia)
 		health.GET("/today/stats", h.DoctorTodayStats)
 	}

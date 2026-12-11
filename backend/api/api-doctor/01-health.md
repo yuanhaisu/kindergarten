@@ -42,6 +42,8 @@
 `overall_status`：`0` 健康 / `1` 需观察 / `2` 劝返就医
 `policy`：当前园所的体温策略。`temperature_required=true` 时提交必须带体温（`skip` 豁免）；`fever_threshold` 用于发烧判定与前端提示。
 
+队列以当日 `pickup_records.type=1`（送入）为事实源，`LEFT JOIN morning_health_checks`。尚无晨检行的队列项返回 `id=0`，提交时由服务端按 `pickup_record_id` 前向创建；客户端不得自行伪造 `id` 或接送记录。接走记录、跨园关联、软删及班级/幼儿关联不一致的脏数据不进入队列。
+
 ---
 
 ### GET `/doctor/health/check/:id`
@@ -124,6 +126,100 @@
 
 ---
 
+### POST `/doctor/health/check/ensure`
+
+> 为队列中 `id=0` 的送入项前向创建 pending 晨检行，供“先传异常照片、后提交结论”使用。按 `pickup_record_id` 幂等，重复调用返回同一 `check_id`，不创建或修改接送记录。
+
+```json
+// Request
+{
+  "date": "2026-10-18",
+  "pickup_record_id": 5001
+}
+
+// Response
+{
+  "id": 101,
+  "pickup_record_id": 5001,
+  "check_status": 0
+}
+```
+
+- 送入项不存在、跨园或脏关联 → `404`；晨检行与队列事实冲突 → `409`。
+
+---
+
+### POST `/doctor/health/checks/batch`
+
+> 老师晨检“全班正常 → 点异常 → 提交”的批量入口。只处理当前日期/班级的送入队列；全班正常只覆盖待检项，已完成异常、已跳过或脏数据不会被覆盖。逐人执行，单条失败不阻断其余项。
+
+```json
+// Request
+{
+  "date": "2026-10-18",
+  "class_id": 3,
+  "idempotency_key": "c69f...",
+  "items": [
+    { "pickup_record_id": 5001, "overall_status": 0 },
+    {
+      "pickup_record_id": 5002,
+      "overall_status": 1,
+      "temperature": 37.6,
+      "throat_status": 2,
+      "hand_status": 0,
+      "mouth_status": 0,
+      "eye_status": 0,
+      "skin_status": 0,
+      "is_isolated": false,
+      "remark": "喉咙红肿，建议多喝水"
+    }
+  ]
+}
+```
+
+```json
+// Response：即使部分失败仍为 200，逐人结果如实返回
+{
+  "idempotency_key": "c69f...",
+  "deduplicated": false,
+  "results": [
+    {
+      "pickup_record_id": 5001,
+      "check_id": 101,
+      "success": true,
+      "overall_status": 0,
+      "notified_count": 0,
+      "notify_failed_count": 0
+    },
+    {
+      "pickup_record_id": 5002,
+      "check_id": 102,
+      "success": true,
+      "overall_status": 1,
+      "notified_count": 2,
+      "notify_failed_count": 0
+    }
+  ],
+  "success_count": 2,
+  "failure_count": 0,
+  "failed_pickup_record_ids": []
+}
+```
+
+失败项形如 `{"pickup_record_id":5003,"check_id":0,"success":false,"error_code":"HEALTH_CHECK_TEMPERATURE_REQUIRED","message":"..."}`。
+
+幂等与重试：
+
+- `idempotency_key` 必填，1–64 字符；同一 `(kindergarten_id, operator_id, idempotency_key)` 相同内容重复提交返回首次结果并置 `deduplicated=true`，不重复写晨检或通知。
+- 同键不同内容 → `409 HEALTH_CHECK_BATCH_KEY_CONFLICT`；`items` 为空、超过 200 条或 `pickup_record_id` 重复 → `422`。
+- 部分失败后，客户端只把 `failed_pickup_record_ids` 对应项放入新请求，并生成**新的** `idempotency_key`；原键重放只返回首次失败结果。
+- 已完成且结论相同的项返回 `success=true, already_completed=true`；已完成但结论不同返回 `HEALTH_CHECK_ALREADY_COMPLETED`，保留原结论。
+- 异常结论 `1/2` 的家长触达规则与单条提交一致；通知失败计入该项 `notify_failed_count`，不回滚晨检结论。
+- 批量入口不支持 `skip=true`；未到园仍走单条 `PUT /doctor/health/check/:id`。
+- 任何结论都不得创建、修改或伪造 `pickup_records`。
+
+---
+
 ### POST `/doctor/health/check/:id/media`
 
 > 为异常部位关联照片。文件必须先经统一上传通道上传。
@@ -160,7 +256,7 @@
 
 ### GET `/doctor/health/today/stats`
 
-> 当日晨检统计（分班 + 症状分布）
+> 当日晨检统计（分班 + 症状分布），总人数/待检口径与 `/doctor/health/queue` 一致（当日送入队列）
 
 ```json
 // Query: ?date=2026-10-18
