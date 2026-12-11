@@ -2079,7 +2079,7 @@
             "POST /teacher/growth/logs"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已接",
           "ac": []
         },
         {
@@ -2089,7 +2089,7 @@
             "PUT /teacher/growth/logs/:id"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已接",
           "ac": []
         },
         {
@@ -2099,7 +2099,7 @@
             "POST /common/upload"
           ],
           "status": "mapped",
-          "note": "已有",
+          "note": "已接",
           "ac": []
         },
         {
@@ -2109,17 +2109,18 @@
             "GET /teacher/growth/logs/:id"
           ],
           "status": "mapped",
-          "note": "已有",
+          "note": "已接",
           "ac": []
         },
         {
           "id": "I-01-growth-create-05",
           "action": "照片点名",
           "api": [
-            "PUT /teacher/growth/media/:id/students/:sid"
+            "POST /teacher/growth/logs",
+            "PUT /teacher/growth/logs/:id"
           ],
           "status": "mapped",
-          "note": "设计未接",
+          "note": "已接",
           "ac": []
         }
       ],
@@ -2150,7 +2151,21 @@
           "TC-TCH-GRWT-013",
           "TC-TCH-GRWT-014",
           "TC-TCH-GRWT-035",
-          "TC-TCH-GRWT-036"
+          "TC-TCH-GRWT-036",
+          "TC-NEW-TGR-0008",
+          "TC-NEW-TGR-0009",
+          "TC-NEW-TGR-0010",
+          "TC-NEW-TGR-0016",
+          "TC-NEW-TGR-0018",
+          "TC-NEW-TGR-0019",
+          "TC-NEW-TGR-0020",
+          "TC-NEW-TGR-0021",
+          "TC-NEW-TGR-0022",
+          "TC-NEW-TGR-0023",
+          "TC-NEW-TGR-0024",
+          "TC-NEW-TGR-0025",
+          "TC-NEW-TGR-0026",
+          "TC-NEW-TGR-0031"
         ]
       }
     },

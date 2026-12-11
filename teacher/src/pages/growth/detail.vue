@@ -27,6 +27,10 @@ const onMediaError = createMediaErrorHandler(() => (recordId.value ? loadDetail(
 const record = ref({})
 const comments = ref([])
 const commentTotal = ref(0)
+const commentsLoading = ref(false)
+const commentsLoaded = ref(false)
+const commentsError = ref("")
+const publishedCommentPending = ref(false)
 const commentText = ref("")
 const replyTo = ref(null)
 const inputFocused = ref(false)
@@ -50,12 +54,20 @@ const unavailable = computed(() => moduleState.value === "unpurchased")
 const canGrant = computed(() => moduleState.value === "active")
 const achievementsAvailable = computed(() => moduleState.value === "active" || moduleState.value === "grace")
 let loadSeq = 0
+let commentSeq = 0
+let pendingCommentRefresh = null
 
 function clearRestrictedContent() {
   loadSeq += 1
+  commentSeq += 1
+  pendingCommentRefresh = null
   record.value = {}
   comments.value = []
   commentTotal.value = 0
+  commentsLoading.value = false
+  commentsLoaded.value = false
+  commentsError.value = ""
+  publishedCommentPending.value = false
   commentText.value = ""
   replyTo.value = null
   inputFocused.value = false
@@ -90,6 +102,18 @@ const boundaryWatch = watchModuleBoundary("growth", syncEntitlementView)
 
 const isInitialLoading = computed(() => !unavailable.value && loading.value && !hasLoaded.value)
 const showError = computed(() => !unavailable.value && Boolean(loadError.value) && !hasLoaded.value)
+const showCommentsLoading = computed(() =>
+  !unavailable.value && commentsLoading.value && !commentsLoaded.value
+)
+const showCommentsError = computed(
+  () => !unavailable.value && Boolean(commentsError.value) && !commentsLoaded.value
+)
+const showCommentsRefreshError = computed(
+  () => !unavailable.value && Boolean(commentsError.value) && commentsLoaded.value
+)
+const showCommentsPendingRefresh = computed(
+  () => !unavailable.value && publishedCommentPending.value && commentsLoading.value && !comments.value.length
+)
 const locked = computed(() => unavailable.value || isInitialLoading.value || showError.value)
 
 const creatorName = computed(() => record.value.creator?.nickname || "老师")
@@ -420,15 +444,16 @@ const rootCommentTotal = ref(0)
 const loadingMore = ref(false)
 
 const sendDisabled = computed(
-  () => locked.value || !canWrite.value || submitting.value || !commentText.value.trim()
+  () => locked.value || !canWrite.value || submitting.value || commentsLoading.value || commentsError.value || !commentText.value.trim()
 )
 
 // 回复条出现时底栏会变高，页面预留高度同步增加，避免遮住最后一条评论
 const bottomSpace = computed(() => (replyTo.value ? "240rpx" : "180rpx"))
 
-// 空评论态必须与计数同口径：列表为空时标题与互动条都显示 0，
-// 否则会出现「还没有家长评论」旁边写着「5 条评论」的矛盾。
-const displayCommentTotal = computed(() => (comments.value.length ? commentTotal.value : 0))
+// 列表为空且没有已成功发布的待刷新评论时显示 0；POST 成功后的刷新失败必须保留已知计数。
+const displayCommentTotal = computed(() =>
+  comments.value.length || commentsError.value || publishedCommentPending.value ? commentTotal.value : 0
+)
 
 const likePending = new Set()
 
@@ -494,28 +519,41 @@ function applyCommentPage(data) {
 function applyComments(res) {
   comments.value = applyCommentPage(res.data)
   commentPage.value = 1
+  commentsLoaded.value = true
+  commentsError.value = ""
+  publishedCommentPending.value = false
   if (aiGroups.value.length) aiTouched.value = true
 }
 
-async function loadMoreComments() {
+async function loadMoreComments(requestedPage) {
   if (locked.value || loadingMore.value || !hasMoreComments.value) return
+  if (commentsError.value && pendingCommentRefresh?.type !== "more") return
   const seq = loadSeq
+  const requestSeq = ++commentSeq
+  const nextPage = Number.isInteger(requestedPage) ? requestedPage : commentPage.value + 1
+  commentsLoading.value = true
   loadingMore.value = true
   try {
-    const nextPage = commentPage.value + 1
     const res = await fetchTeacherGrowthComments(recordId.value, {
       page: nextPage,
       page_size: COMMENT_PAGE_SIZE
     })
-    if (seq !== loadSeq || unavailable.value) return
+    if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) return
     // 追加而非替换：已加载的顶层评论不能因为翻页被丢弃。
     comments.value = comments.value.concat(applyCommentPage(res.data))
     commentPage.value = nextPage
+    commentsError.value = ""
+    pendingCommentRefresh = null
   } catch (err) {
-    // http.js 已提示；保留已加载内容与游标，用户可再次点击重试。
+    if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) return
     console.warn("[growth-detail] load more comments failed:", err?.message || err)
+    commentsError.value = "更多评论加载失败，请重试"
+    pendingCommentRefresh = { type: "more", page: nextPage }
   } finally {
-    loadingMore.value = false
+    if (requestSeq === commentSeq) {
+      commentsLoading.value = false
+      loadingMore.value = false
+    }
   }
 }
 
@@ -523,6 +561,12 @@ async function loadMoreComments() {
 // 新顶层评论按 created_at ASC 排在末尾：先补到它应落的页，再兜底轮询直到看见。
 async function refreshComments(focusId, focusIsRoot = false) {
   const seq = loadSeq
+  const requestSeq = ++commentSeq
+  const context = { type: "refresh", focusId, focusIsRoot }
+  pendingCommentRefresh = context
+  commentsLoading.value = true
+  loadingMore.value = false
+  commentsError.value = ""
   try {
     const pageCount = Math.max(
       1,
@@ -534,7 +578,10 @@ async function refreshComments(focusId, focusIsRoot = false) {
         fetchTeacherGrowthComments(recordId.value, { page: index + 1, page_size: COMMENT_PAGE_SIZE })
       )
     )
-    if (seq !== loadSeq || unavailable.value) return
+    if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) {
+      if (pendingCommentRefresh === context) pendingCommentRefresh = null
+      return
+    }
     let list = []
     responses.forEach(res => {
       list = list.concat(applyCommentPage(res.data))
@@ -550,15 +597,27 @@ async function refreshComments(focusId, focusIsRoot = false) {
         page,
         page_size: COMMENT_PAGE_SIZE
       })
-      if (seq !== loadSeq || unavailable.value) return
+      if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) {
+        if (pendingCommentRefresh === context) pendingCommentRefresh = null
+        return
+      }
       const next = applyCommentPage(res.data)
       if (!next.length) break
       comments.value = comments.value.concat(next)
       commentPage.value = page
     }
+    if (pendingCommentRefresh === context) pendingCommentRefresh = null
+    publishedCommentPending.value = false
     if (aiGroups.value.length) aiTouched.value = true
   } catch (err) {
+    if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) return
     console.warn("[growth-detail] refresh comments failed:", err?.message || err)
+    commentsError.value = "评论已发布，但列表刷新失败，请重试"
+  } finally {
+    if (requestSeq === commentSeq) {
+      commentsLoading.value = false
+      loadingMore.value = false
+    }
   }
 }
 
@@ -566,19 +625,23 @@ async function submitComment() {
   if (!canWriteModule("growth") || sendDisabled.value) return
   const text = commentText.value.trim()
   if (!text) return
-  const seq = loadSeq
+  const isRootComment = !replyTo.value
+  const parentId = replyTo.value?.id || null
+  const knownCommentTotal = commentTotal.value
   submitting.value = true
   try {
-    const isRootComment = !replyTo.value
-    const created = await createTeacherGrowthComment(
-      recordId.value,
-      text,
-      replyTo.value ? replyTo.value.id : null
-    )
-    if (seq !== loadSeq || unavailable.value) return
+    const created = await createTeacherGrowthComment(recordId.value, text, parentId)
+    // POST 已落库：即使随后刷新失败或页面代际变化，也必须先收敛输入，避免重复评论。
     commentText.value = ""
     replyTo.value = null
+    inputFocused.value = false
     uni.showToast({ title: "评论成功", icon: "success" })
+    if (!unavailable.value && recordId.value) {
+      // 并发 GET 可能已经返回这条新评论；取安全上界，避免 POST 响应再次累加。
+      commentTotal.value = Math.max(commentTotal.value, knownCommentTotal + 1)
+      publishedCommentPending.value = true
+    }
+    if (unavailable.value || !recordId.value) return
     await refreshComments(created?.data?.id, isRootComment)
   } catch (err) {
     // 失败保留输入内容；http.js 已提示错误
@@ -617,6 +680,46 @@ async function loadAchievements() {
   }
 }
 
+async function loadComments(seq = loadSeq) {
+  if (!recordId.value || unavailable.value) return
+  const requestSeq = ++commentSeq
+  pendingCommentRefresh = null
+  commentsLoading.value = true
+  loadingMore.value = false
+  commentsError.value = ""
+  try {
+    const res = await fetchTeacherGrowthComments(recordId.value, {
+      page: 1,
+      page_size: COMMENT_PAGE_SIZE
+    })
+    if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) return
+    applyComments(res)
+  } catch (err) {
+    if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) return
+    console.warn("[growth-detail] load comments failed:", err?.message || err)
+    commentsError.value = "评论加载失败，请重试"
+  } finally {
+    if (requestSeq === commentSeq) {
+      commentsLoading.value = false
+      loadingMore.value = false
+    }
+  }
+}
+
+async function retryComments() {
+  if (commentsLoading.value) return
+  const pending = pendingCommentRefresh
+  if (pending?.type === "more") {
+    await loadMoreComments(pending.page)
+    return
+  }
+  if (pending?.type === "refresh") {
+    await refreshComments(pending.focusId, pending.focusIsRoot)
+    return
+  }
+  await loadComments(loadSeq)
+}
+
 async function loadDetail(id, { refreshEntitlements = true } = {}) {
   const seq = ++loadSeq
   loading.value = true
@@ -630,13 +733,10 @@ async function loadDetail(id, { refreshEntitlements = true } = {}) {
       })
     }
     if (seq !== loadSeq || unavailable.value) return
-    const [logRes, commentRes] = await Promise.all([
-      fetchTeacherGrowthLog(id),
-      fetchTeacherGrowthComments(id, { page: 1, page_size: COMMENT_PAGE_SIZE })
-    ])
+    loadComments(seq)
+    const logRes = await fetchTeacherGrowthLog(id)
     if (seq !== loadSeq || unavailable.value) return
     record.value = logRes.data || {}
-    applyComments(commentRes)
     hasLoaded.value = true
     failedMedia.value = new Set()
     refreshTaggingStatus()
@@ -727,15 +827,13 @@ onShow(async () => {
         <text class="unavailable-text">本园暂未开通成长记录功能，请联系园所管理员。</text>
       </view>
 
-      <!-- 失败：整页错误 + 重试 -->
-      <view v-else-if="showError" class="error-view">
-        <view class="error-icon"><text>!</text></view>
-        <text class="error-text">加载失败，请重试</text>
-        <view class="retry-load-btn" @click="handleRetry">重试</view>
-      </view>
-
       <template v-else>
-        <view class="record-card">
+        <view v-if="showError" class="error-view">
+          <view class="error-icon"><text>!</text></view>
+          <text class="error-text">加载失败，请重试</text>
+          <view class="retry-load-btn" @click="handleRetry">重试</view>
+        </view>
+        <view v-else class="record-card">
           <!-- 作者行 -->
           <view class="record-author">
             <view class="avatar">
@@ -935,15 +1033,21 @@ onShow(async () => {
             <text class="section-title">家长评论<text class="section-count">（{{ displayCommentTotal }}条）</text></text>
           </view>
 
-          <view v-if="!comments.length" class="comment-empty">
-            <view class="comment-empty-icon">
-              <text class="icon">&#xeb51;</text>
-            </view>
-            <text class="comment-empty-text">还没有家长评论</text>
-            <view v-if="canWrite" class="empty-cta" @click="focusComment">写第一条评论</view>
+          <view v-if="showCommentsRefreshError" class="comment-state is-error">
+            <text class="comment-state-title">{{ commentsError }}</text>
+            <text class="comment-state-copy">已保留已加载的评论，请重试刷新。</text>
+            <view class="comment-state-retry" @click="retryComments">重试</view>
           </view>
-
-          <view v-else class="comment-list">
+          <view v-if="showCommentsLoading" class="comment-state">
+            <view class="comment-state-spinner" />
+            <text>评论加载中…</text>
+          </view>
+          <view v-else-if="showCommentsError" class="comment-state is-error">
+            <text class="comment-state-title">{{ commentsError }}</text>
+            <text class="comment-state-copy">评论暂不可用，请重试加载。</text>
+            <view class="comment-state-retry" @click="retryComments">重试</view>
+          </view>
+          <view v-else-if="comments.length" class="comment-list">
             <view v-for="comment in comments" :key="comment.id" class="comment">
               <image @error="onMediaError"
                 v-if="comment.user?.avatar"
@@ -991,8 +1095,19 @@ onShow(async () => {
               v-if="hasMoreComments"
               class="comment-more"
               :class="{ 'is-busy': loadingMore }"
-              @click="loadMoreComments"
+              @click="loadMoreComments()"
             >{{ loadingMore ? "加载中…" : "加载更多评论" }}</view>
+          </view>
+          <view v-else-if="showCommentsPendingRefresh" class="comment-state">
+            <view class="comment-state-spinner" />
+            <text>评论已发布，正在刷新…</text>
+          </view>
+          <view v-else-if="!commentsError" class="comment-empty">
+            <view class="comment-empty-icon">
+              <text class="icon">&#xeb51;</text>
+            </view>
+            <text class="comment-empty-text">还没有家长评论</text>
+            <view v-if="canWrite" class="empty-cta" @click="focusComment">写第一条评论</view>
           </view>
         </view>
       </template>
@@ -1911,6 +2026,50 @@ onShow(async () => {
   overflow-wrap: anywhere;
 }
 
+.comment-state {
+  min-height: 160rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: $spacing-sm;
+  color: $color-text-muted;
+  font-size: $typography-font-size-base;
+}
+
+.comment-state-spinner {
+  width: 40rpx;
+  height: 40rpx;
+  border: 6rpx solid $color-border-subtle;
+  border-top-color: $color-brand-primary-dark;
+  border-radius: $border-radius-full;
+  animation: comment-spin 900ms linear infinite;
+}
+
+.comment-state.is-error {
+  color: $color-semantic-danger;
+}
+
+.comment-state-title {
+  font-weight: $typography-font-weight-semibold;
+}
+
+.comment-state-copy {
+  color: $color-text-muted;
+  font-size: $typography-font-size-sm;
+}
+
+.comment-state-retry {
+  min-height: 72rpx;
+  padding: 0 $spacing-xl;
+  display: inline-flex;
+  align-items: center;
+  border: 1rpx solid $color-semantic-danger;
+  border-radius: $border-radius-full;
+  color: $color-semantic-danger;
+  font-size: $typography-font-size-base;
+}
+
 .comment-empty {
   display: flex;
   flex-direction: column;
@@ -2268,6 +2427,12 @@ onShow(async () => {
 
 .preview-nav-btn.is-disabled {
   color: $color-text-hint;
+}
+
+@keyframes comment-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @keyframes sk-pulse {

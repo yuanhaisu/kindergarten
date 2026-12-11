@@ -121,20 +121,12 @@
         <p class="state-copy">网络不稳定，或这条记录已经不可见。稍后再试一次。</p>
         <button class="btn btn--ghost" id="retry" type="button">重试</button>
       </section>
-
-      <section class="state-block" id="deleted-block" hidden>
-        <span class="state-mark" aria-hidden="true">×</span>
-        <p class="state-title">这条记录已被删除</p>
-        <p class="state-copy">删除后家长端也不再显示，历史评论一并归档。</p>
-        <button class="btn btn--ghost" id="back-list" type="button">返回成长记录</button>
-      </section>
     </main>
 
     <div class="dock dock--light" id="dock">
       <div class="dock-actions dock-actions--detail">
         <button class="btn btn--primary write-btn" id="write-action" type="button" aria-label="写一句回应，共 3 条评论">写一句 · 3</button>
         <button class="btn btn--ghost" id="edit-action" type="button">编辑</button>
-        <button class="btn btn--ghost dock-delete" id="delete-action" type="button">删除</button>
       </div>
     </div>
 
@@ -187,19 +179,6 @@
       </section>
     </div>
 
-    <div class="delete-layer" id="delete-layer" hidden>
-      <div class="delete-scrim" id="delete-scrim" aria-hidden="true"></div>
-      <section class="delete-sheet" role="dialog" aria-modal="true" aria-labelledby="delete-title">
-        <span class="sheet-grip" aria-hidden="true"></span>
-        <h2 class="delete-title" id="delete-title">删除这条成长记录？</h2>
-        <p class="delete-copy" id="delete-copy">家长端不再显示，评论会归档。</p>
-        <div class="delete-actions">
-          <button class="btn btn--ghost" id="delete-cancel" type="button">取消</button>
-          <button class="btn btn--danger" id="delete-confirm" type="button">删除</button>
-        </div>
-      </section>
-    </div>
-
     <div class="comment-layer" id="comment-layer" hidden>
       <div class="comment-scrim" id="comment-scrim" aria-hidden="true"></div>
       <section class="comment-sheet" role="dialog" aria-modal="true" aria-labelledby="comment-sheet-title">
@@ -207,10 +186,6 @@
         <header class="comment-sheet-head">
           <h2 class="comment-sheet-title" id="comment-sheet-title">写一句回应</h2>
           <div class="comment-sheet-tools">
-            <button class="mic-btn" id="comment-mic" type="button" aria-pressed="false">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>
-              <span id="comment-mic-label">语音转文字</span>
-            </button>
             <button class="icon-btn comment-sheet-close" id="comment-close" type="button" aria-label="关闭回应">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
             </button>
@@ -222,16 +197,8 @@
           <button class="link-btn" id="cancel-reply" type="button">取消</button>
         </div>
 
-        <div class="comment-record" id="comment-record" data-phase="recording" hidden>
-          <span class="comment-record-dot" aria-hidden="true"></span>
-          <span class="comment-record-time" id="comment-record-time">0:00</span>
-          <span class="comment-record-hint" id="comment-record-hint">正在听…</span>
-          <button class="link-btn comment-record-cancel" id="comment-record-cancel" type="button">取消</button>
-        </div>
-
         <label class="sr-only" for="comment-input">写一句回应</label>
         <textarea class="comment-input" id="comment-input" rows="3" maxlength="120" placeholder="写一句回应…"></textarea>
-        <p class="comment-voice-note" id="comment-voice-note" aria-live="polite" hidden>语音已转成文字，可修改</p>
         <div class="comment-sheet-foot">
           <span class="comment-sheet-count" id="comment-count">0/120</span>
           <button class="btn btn--primary send-btn" id="send-comment" type="button" disabled>发送</button>

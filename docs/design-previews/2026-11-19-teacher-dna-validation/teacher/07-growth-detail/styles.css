@@ -1,4 +1,4 @@
-/* 老师端 · 成长记录详情 — 验证「看记录 → 回应家长 → 编辑 / 删除」
+/* 老师端 · 成长记录详情 — 验证「看记录 → 回应家长 → 编辑」
    Shared tokens and components live in ../../_shared/teacher-dna.css. */
 
 /* ---------- expired banner ---------- */
@@ -476,12 +476,6 @@
   font-size: 13px;
 }
 
-/* 删除是破坏动作：留在同一行，但用赤陶色降权。 */
-.dock-actions--detail .dock-delete {
-  flex: 0.62;
-  color: var(--terracotta-deep);
-}
-
 /* ---------- write sheet ---------- */
 
 .comment-layer {
@@ -539,56 +533,6 @@
   flex: 0 0 auto;
 }
 
-/* 与 01-growth-create 的 .mic-btn 同款；页面各用一次，暂留页面本地。
-   44px 本体保证命中区；视觉胶囊由 ::before 收成 30px，避免撑高标题栏。 */
-.mic-btn {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 44px;
-  margin: -7px 0;
-  padding: 0 10px;
-  border: 0;
-  background: transparent;
-  color: var(--pine);
-  font-family: var(--sans);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.mic-btn::before {
-  content: "";
-  position: absolute;
-  inset: 7px 0;
-  border: 1px solid var(--hair-strong);
-  border-radius: var(--r-pill);
-  background: var(--card);
-  pointer-events: none;
-}
-
-.mic-btn > * {
-  position: relative;
-}
-
-.mic-btn svg {
-  width: 14px;
-  height: 14px;
-}
-
-.mic-btn[aria-pressed="true"]::before {
-  border-color: rgba(195, 101, 64, 0.42);
-  background: rgba(195, 101, 64, 0.12);
-  color: var(--terracotta-deep);
-}
-
-.mic-btn:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
 /* 44px real hit target; the shared icon button is only 36. */
 .comment-sheet-close {
   width: 44px;
@@ -613,55 +557,6 @@
   font-weight: 600;
 }
 
-.comment-record {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 10px;
-  border-radius: var(--r-sm);
-  background: rgba(195, 101, 64, 0.1);
-  font-size: 11.5px;
-  line-height: 1.3;
-}
-
-.comment-record-dot {
-  width: 7px;
-  height: 7px;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: var(--terracotta);
-  animation: comment-pulse 1s ease-in-out infinite;
-}
-
-.comment-record[data-phase="transcribing"] .comment-record-dot {
-  animation: none;
-  background: var(--sage-deep);
-}
-
-.comment-record-time {
-  flex: 0 0 auto;
-  font-weight: 600;
-  color: var(--terracotta-deep);
-  font-variant-numeric: tabular-nums;
-}
-
-.comment-record-hint {
-  flex: 1;
-  min-width: 0;
-  color: var(--ink-mid);
-}
-
-.comment-record-cancel {
-  flex: 0 0 auto;
-  color: var(--terracotta-deep);
-  font-size: 11.5px;
-}
-
-@keyframes comment-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
-}
-
 .comment-input {
   display: block;
   width: 100%;
@@ -682,13 +577,6 @@
 .comment-input:focus {
   border-color: var(--hair-strong);
   outline-offset: 1px;
-}
-
-.comment-voice-note {
-  margin: -2px 2px 0;
-  font-size: 11.5px;
-  line-height: 1.4;
-  color: var(--sage-deep);
 }
 
 .comment-sheet-foot {
@@ -1050,68 +938,4 @@
   font-size: 12px;
   font-weight: 600;
   line-height: 1.4;
-}
-
-/* ---------- delete confirmation ---------- */
-
-.delete-layer {
-  position: absolute;
-  inset: 0;
-  z-index: 34;
-}
-
-.delete-scrim {
-  position: absolute;
-  inset: 0;
-  /* One-off modal mask; no shared scrim token exists yet. */
-  background: rgba(23, 50, 32, 0.45);
-}
-
-.delete-sheet {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: grid;
-  gap: 6px;
-  padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
-  border-radius: 24px 24px 0 0;
-  background: var(--card);
-  /* One-off sheet lift; the shared shadow tokens are tuned for cards. */
-  box-shadow: 0 -18px 40px -24px rgba(0, 0, 0, 0.45);
-}
-
-.delete-sheet .sheet-grip {
-  margin: 0 auto 6px;
-}
-
-.delete-title {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--pine);
-}
-
-.delete-copy {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--ink-mid);
-}
-
-.delete-actions {
-  display: flex;
-  gap: 10px;
-  margin-top: 8px;
-}
-
-.delete-actions .btn {
-  flex: 1;
-  height: 44px;
-}
-
-.btn--danger {
-  background: var(--terracotta-deep);
-  color: var(--bone);
 }
