@@ -17,14 +17,14 @@
     },
     "teacher/01-workbench": {
       "source": "teacher/src/pages/index/index.vue",
-      "sha256": "a46644ae5b547f05ca013891deb63af0260040203061c2cbd805b984eb4efad7",
-      "depsSha": "77ed6effb21d803cecdeeb8235d738562b9d9b6f53214a535d22a552d268d866",
+      "sha256": "d75ed873dee155ac2e82f993aa6e294fddfc39faadf3a3871525b92c801efde5",
+      "depsSha": "ae3ff8820aabd1c098c1d50b87c33c6dcadb77a3f31e97eb5ade512187b54a30",
       "title": "老师工作台",
       "tabbar": true,
       "status": "accepted",
       "reviewedAt": "2026-12-12",
-      "codeCommit": "5d8ffbfc-dirty",
-      "reason": "#315 renewal boundary final: functional tests cover real-click refresh and all-module expiry; DNA/runtime evidence remains pending #326"
+      "codeCommit": "da37052c-dirty",
+      "reason": "#315 动态模块边界修复：仅授权缓存读取逻辑变化，页面结构、样式与交互不变；teacher test/build 与边界行为回归通过。"
     },
     "teacher/02-login": {
       "source": "teacher/src/pages/auth/login.vue",
@@ -48,35 +48,35 @@
     "teacher/04-growth-index": {
       "source": "teacher/src/pages/growth/index.vue",
       "sha256": "ccf1805f65040f7136f08bde08c65b80fe539e022914f904f832f1859c88472a",
-      "depsSha": "ed91981fcb9cd1254eafa3b2e520e287a5cd0885c4a54c942f3aaf9d745ce454",
+      "depsSha": "b447e038bee1c22cf1d89fbfffa1daba1d444474184b8521bfab4b0ca305e67c",
       "title": "成长记录",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-12",
       "codeCommit": "50229301",
-      "reason": "#315 renewal boundary final: functional tests cover real-click refresh and all-module expiry; DNA/runtime evidence remains pending #326"
+      "reason": "#315 动态模块边界修复：仅授权缓存读取逻辑变化，页面结构、样式与交互不变；teacher test/build 与边界行为回归通过。"
     },
     "teacher/05-growth-create": {
       "source": "teacher/src/pages/growth/create.vue",
       "sha256": "69245cfab6f47febea62418bdbbb944ca44a128d85d45f9bfa4c4b2b8672aa37",
-      "depsSha": "41c432021973c3373cfcc60d12749e92895a14ba326461497f8738da2ecb8cf0",
+      "depsSha": "a24dfb3c2b5eff01a16ecf5a778fe1e3149e8c76a05ada4b8a002aa8721bd827",
       "title": "添加成长记录",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-12",
       "codeCommit": "42cd7fa7",
-      "reason": "#315 renewal boundary final: functional tests cover real-click refresh and all-module expiry; DNA/runtime evidence remains pending #326"
+      "reason": "#315 动态模块边界修复：仅授权缓存读取逻辑变化，页面结构、样式与交互不变；teacher test/build 与边界行为回归通过。"
     },
     "teacher/06-growth-detail": {
       "source": "teacher/src/pages/growth/detail.vue",
       "sha256": "76956e92562b1e27326c805888d18ca4ae7e64349a0385b8b26092c425e2c388",
-      "depsSha": "952b6a4b024bb605aea845429d6f7df717465953933c5d6c5ebe67bf0097496e",
+      "depsSha": "cebeb2731bc008b3c6f54383821f211084714fd3e2d1a60d7cf86da70d00c920",
       "title": "成长记录详情",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-12",
       "codeCommit": "b1f8da7c",
-      "reason": "#315 renewal boundary final: functional tests cover real-click refresh and all-module expiry; DNA/runtime evidence remains pending #326"
+      "reason": "#315 动态模块边界修复：仅授权缓存读取逻辑变化，页面结构、样式与交互不变；teacher test/build 与边界行为回归通过。"
     },
     "teacher/07-pickup-index": {
       "source": "teacher/src/pages/pickup/index.vue",
@@ -175,24 +175,24 @@
     "teacher/16-album-index": {
       "source": "teacher/src/pages/album/index.vue",
       "sha256": "85aff7467ae8beaf7f052da81e7d957ad2be708acc2e8aa17b10ce1fa3fb2d3e",
-      "depsSha": "c0c44492b8ae0c529767c725e7a427a17a111c85cc6274719eb03b10cfa41127",
+      "depsSha": "4b6bde1ce78200a70d5f9d90be303b40eaf03466f17045192bc6166ef58320f0",
       "title": "班级相册",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-12",
       "codeCommit": "fe17915d",
-      "reason": "#315 renewal boundary final: functional tests cover real-click refresh and all-module expiry; DNA/runtime evidence remains pending #326"
+      "reason": "#315 动态模块边界修复：仅授权缓存读取逻辑变化，页面结构、样式与交互不变；teacher test/build 与边界行为回归通过。"
     },
     "teacher/17-more-index": {
       "source": "teacher/src/pages/more/index.vue",
       "sha256": "5c15eea7d2ec162b10216948b4be343010db7e499652d6f021127fa4eae50e73",
-      "depsSha": "95256360b02530506269ae6d63b62255e777c4f25a02fadbb31b879be28e1333",
+      "depsSha": "6f1cc9529508b77990bb1943681bb1c1a83894672a18904236ca93e093e99588",
       "title": "更多功能",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-12",
       "codeCommit": "42a457cb",
-      "reason": "#315 renewal boundary final: functional tests cover real-click refresh and all-module expiry; DNA/runtime evidence remains pending #326"
+      "reason": "#315 动态模块边界修复：仅授权缓存读取逻辑变化，页面结构、样式与交互不变；teacher test/build 与边界行为回归通过。"
     },
     "teacher/18-messages-index": {
       "source": "teacher/src/pages/messages/index.vue",

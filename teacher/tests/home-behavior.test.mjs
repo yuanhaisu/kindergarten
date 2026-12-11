@@ -110,6 +110,7 @@ function entitlementData(growthState, { expiresAt = null, graceUntil = null } = 
 }
 
 function createBoundaryClock(data, initialNow) {
+  const readData = typeof data === "function" ? data : () => data
   const source = readFileSync(new URL("../src/utils/entitlements.js", import.meta.url), "utf8")
   const start = source.indexOf("export function watchModuleBoundary")
   const end = source.indexOf("\nexport function entitlementExpiresAt", start)
@@ -136,7 +137,7 @@ function createBoundaryClock(data, initialNow) {
     `${watcherSource}\nreturn watchModuleBoundary`
   )
   const watch = factory(
-    () => data,
+    readData,
     (_data, code) => nextModuleBoundaryDelay(_data, code, now),
     setTimeoutStub,
     clearTimeoutStub,
@@ -145,6 +146,10 @@ function createBoundaryClock(data, initialNow) {
   return {
     watch,
     now: () => now,
+    nextDelay() {
+      const delays = [...timers.values()].map(timer => timer.dueAt - now)
+      return delays.length ? Math.min(...delays) : null
+    },
     advanceTo(target) {
       assert.ok(target >= now)
       while (true) {
@@ -164,7 +169,7 @@ function createBoundaryClock(data, initialNow) {
 }
 
 function createHomeHarness({
-  data: initialData = null,
+  data: initialData,
   growthState = "active",
   growthExpiresAt = null,
   growthGraceUntil = null,
@@ -174,6 +179,7 @@ function createHomeHarness({
   updateAction,
   clipboard = options => options.success(),
   now = () => NOW,
+  onEntitlementsLoaded,
   watchModuleBoundary = () => ({ restart() {}, stop() {} })
 } = {}) {
   const hooks = {}
@@ -181,7 +187,7 @@ function createHomeHarness({
   const toasts = []
   const warnings = []
   const navigations = []
-  const data = initialData || entitlementData(growthState, { expiresAt: growthExpiresAt, graceUntil: growthGraceUntil })
+  let data = initialData === undefined ? entitlementData(growthState, { expiresAt: growthExpiresAt, graceUntil: growthGraceUntil }) : initialData
 
   const imports = {
     vue: { computed, ref },
@@ -227,6 +233,7 @@ function createHomeHarness({
       hasModule: code => hasModuleAccess(data, code, now()),
       loadEntitlements: async force => {
         calls.entitlements.push(force)
+        if (onEntitlementsLoaded) data = onEntitlementsLoaded(force) ?? data
         return data
       },
       watchModuleBoundary
@@ -269,7 +276,17 @@ function createHomeHarness({
     console: consoleMock
   })
   const state = loaded.setup()
-  return { state, hooks, calls, toasts, warnings, navigations, data, render: () => renderHome(state) }
+  return {
+    state,
+    hooks,
+    calls,
+    toasts,
+    warnings,
+    navigations,
+    data,
+    setData(next) { data = next },
+    render: () => renderHome(state)
+  }
 }
 
 const leaveTodo = (id, title = `请假 ${id}`) => ({
@@ -483,6 +500,129 @@ test("TC-NEW-ENT-0029 工作台按 diet 等全部模块的最近边界刷新全�
   assert.equal(harness.state.growthWritable.value, true, "diet 到期不得提前锁死 growth 写入")
 
   clock.advanceTo(dietGraceUntil)
+  assert.match(harness.state.expiryHint.value, /已到期/)
+  assert.equal(harness.state.growthWritable.value, true)
+
+  harness.hooks.onUnload()
+  assert.equal(clock.pendingTimers(), 0)
+})
+
+test("TC-NEW-ENT-0029 工作台冷缓存 onShow 加载后按 diet 最近边界重排 timer", async () => {
+  const dietExpiresAt = NOW + 60_000
+  const growthExpiresAt = NOW + 180_000
+  const loadedData = {
+    modules: ["base", "growth", "album", "diet"],
+    expires_at: new Date(dietExpiresAt).toISOString(),
+    module_states: {
+      base: { state: "active", expires_at: null, grace_until: null },
+      growth: {
+        state: "active",
+        expires_at: new Date(growthExpiresAt).toISOString(),
+        grace_until: new Date(growthExpiresAt + 15 * 24 * 60 * 60 * 1000).toISOString()
+      },
+      album: {
+        state: "active",
+        expires_at: new Date(NOW + 120_000).toISOString(),
+        grace_until: new Date(NOW + 240_000).toISOString()
+      },
+      diet: {
+        state: "active",
+        expires_at: new Date(dietExpiresAt).toISOString(),
+        grace_until: new Date(NOW + 120_000).toISOString()
+      }
+    }
+  }
+  let currentData = null
+  const clock = createBoundaryClock(() => currentData, NOW)
+  const harness = createHomeHarness({
+    data: null,
+    now: clock.now,
+    watchModuleBoundary: clock.watch,
+    onEntitlementsLoaded: () => {
+      currentData = loadedData
+      return loadedData
+    }
+  })
+
+  assert.equal(clock.pendingTimers(), 0, "setup 时冷缓存没有可调度的模块边界")
+  harness.hooks.onLoad({})
+  await harness.hooks.onShow()
+
+  assert.equal(clock.nextDelay(), 60_000, "onShow 加载授权后必须按新缓存中的 diet 最近边界重排")
+  clock.advanceTo(dietExpiresAt)
+  assert.match(harness.state.expiryHint.value, /已到期/)
+  assert.equal(harness.state.growthWritable.value, true, "diet 到期不得提前锁死 growth 写入")
+
+  harness.hooks.onUnload()
+  assert.equal(clock.pendingTimers(), 0)
+})
+
+test("TC-NEW-ENT-0029 工作台清缓存后移除旧模块边界 timer", async () => {
+  const data = entitlementData("active", {
+    expiresAt: new Date(NOW + 60_000).toISOString(),
+    graceUntil: new Date(NOW + 120_000).toISOString()
+  })
+  let currentData = data
+  const clock = createBoundaryClock(() => currentData, NOW)
+  const harness = createHomeHarness({ data, now: clock.now, watchModuleBoundary: clock.watch })
+
+  harness.hooks.onLoad({})
+  await harness.hooks.onShow()
+  assert.equal(clock.nextDelay(), 60_000)
+
+  currentData = null
+  harness.setData(null)
+  await harness.hooks.onShow()
+  assert.equal(clock.pendingTimers(), 0, "清缓存后 restart 不得保留旧园所模块边界")
+
+  harness.hooks.onUnload()
+})
+
+test("TC-NEW-ENT-0029 工作台切园后按新模块集合重排最近边界", async () => {
+  const firstData = {
+    modules: ["base", "growth", "album"],
+    expires_at: new Date(NOW + 60_000).toISOString(),
+    module_states: {
+      base: { state: "active", expires_at: null, grace_until: null },
+      growth: {
+        state: "active",
+        expires_at: new Date(NOW + 180_000).toISOString(),
+        grace_until: new Date(NOW + 360_000).toISOString()
+      },
+      album: {
+        state: "active",
+        expires_at: new Date(NOW + 60_000).toISOString(),
+        grace_until: new Date(NOW + 120_000).toISOString()
+      }
+    }
+  }
+  const dietExpiresAt = NOW + 30_000
+  const secondData = {
+    modules: ["base", "growth", "album", "diet"],
+    expires_at: new Date(dietExpiresAt).toISOString(),
+    module_states: {
+      ...firstData.module_states,
+      diet: {
+        state: "active",
+        expires_at: new Date(dietExpiresAt).toISOString(),
+        grace_until: new Date(NOW + 90_000).toISOString()
+      }
+    }
+  }
+  let currentData = firstData
+  const clock = createBoundaryClock(() => currentData, NOW)
+  const harness = createHomeHarness({ data: firstData, now: clock.now, watchModuleBoundary: clock.watch })
+
+  harness.hooks.onLoad({})
+  await harness.hooks.onShow()
+  assert.equal(clock.nextDelay(), 60_000)
+
+  currentData = secondData
+  harness.setData(secondData)
+  await harness.hooks.onShow()
+  assert.equal(clock.nextDelay(), 30_000, "切园后新增 diet 必须参与最近边界计算")
+
+  clock.advanceTo(dietExpiresAt)
   assert.match(harness.state.expiryHint.value, /已到期/)
   assert.equal(harness.state.growthWritable.value, true)
 

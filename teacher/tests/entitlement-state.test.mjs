@@ -108,6 +108,34 @@ test("TC-NEW-ENT-0029 多模块组合按最近 expiry/grace 边界调度", () =>
   assert.equal(nextModuleBoundaryDelay(data, [], NOW), null)
 })
 
+test("TC-NEW-ENT-0029 boundary restart 重新读取动态模块集合", () => {
+  let data = null
+  const clock = loadBoundaryWatcher(() => data, NOW)
+  const handle = clock.watch(() => entitlementModuleCodes(data), () => {})
+
+  assert.equal(clock.timers.length, 0, "冷缓存没有模块边界时不排程")
+
+  data = {
+    modules: ["base", "diet"],
+    module_states: {
+      base: { state: "active", expires_at: null, grace_until: null },
+      diet: {
+        state: "active",
+        expires_at: new Date(NOW + 60_000).toISOString(),
+        grace_until: new Date(NOW + 120_000).toISOString()
+      }
+    }
+  }
+  handle.restart()
+  assert.equal(clock.timers.length, 1)
+  assert.equal(clock.timers[0].delay, 60_000, "加载授权后必须按新缓存中的最近边界重排")
+
+  data = null
+  handle.restart()
+  assert.equal(clock.timers.length, 0, "清缓存后必须移除旧模块边界 timer")
+  handle.stop()
+})
+
 function loadEntitlementLoader(initialCache = null) {
   const source = readFileSync(new URL("../src/utils/entitlements.js", import.meta.url), "utf8")
   const cacheStart = source.indexOf("const CACHE_TTL_MS")
@@ -187,6 +215,7 @@ test("TC-NEW-ENT-0033 teacher A 旧请求成功在 B 强制刷新失败后仍落
 })
 
 function loadBoundaryWatcher(data, initialNow) {
+  const readData = typeof data === "function" ? data : () => data
   const source = readFileSync(new URL("../src/utils/entitlements.js", import.meta.url), "utf8")
   const start = source.indexOf("export function watchModuleBoundary")
   const end = source.indexOf("\nexport function entitlementExpiresAt", start)
@@ -216,8 +245,8 @@ function loadBoundaryWatcher(data, initialNow) {
     `${watcherSource}\nreturn watchModuleBoundary`
   )
   const watch = factory(
-    () => data,
-    (_data, code) => nextModuleBoundaryDelay(data, code, now),
+    readData,
+    (_data, code) => nextModuleBoundaryDelay(_data, code, now),
     setTimeoutStub,
     clearTimeoutStub,
     maxTimerDelay

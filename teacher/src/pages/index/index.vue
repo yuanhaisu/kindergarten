@@ -34,7 +34,7 @@ const rosterError = ref("")
 const roster = ref([])
 
 const entVersion = ref(0)
-const boundaryWatch = watchModuleBoundary(entitlementModuleCodes(), () => {
+const boundaryWatch = watchModuleBoundary(entitlementModuleCodes, () => {
   entVersion.value += 1
 })
 const teacherName = computed(() => String(overview.value.teacher_name || "").trim() || "老师")
