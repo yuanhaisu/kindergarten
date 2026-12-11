@@ -1281,12 +1281,12 @@ onLoad((options) => {
   color: $color-text-muted;
 }
 .confirm-warning {
-  margin: 0 32rpx;
+  margin: 0 $spacing-3xl;
   padding: $spacing-md;
   border-radius: $border-radius-xl;
   background: $color-semantic-warning-bg;
   font-size: $typography-font-size-base;
-  font-weight: 500;
+  font-weight: $typography-font-weight-medium;
   line-height: 1.6;
   color: $color-text-body;
 }

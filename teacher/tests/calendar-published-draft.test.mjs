@@ -3,9 +3,10 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { compileScript, parse } from "@vue/compiler-sfc"
+import { compileScript, compileTemplate, parse } from "@vue/compiler-sfc"
 import { transformWithEsbuild } from "vite"
 import * as vue from "vue"
+import { renderToString } from "@vue/server-renderer"
 
 import * as calendar from "../src/utils/calendar.js"
 
@@ -19,16 +20,47 @@ const settle = async () => {
   for (let i = 0; i < 6; i += 1) await flush()
 }
 
+function findVNode(node, predicate) {
+  if (!node) return null
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findVNode(child, predicate)
+      if (found) return found
+    }
+    return null
+  }
+  if (predicate(node)) return node
+  const children = node.children && !Array.isArray(node.children) && typeof node.children === "object"
+    ? Object.values(node.children).map(slot => typeof slot === "function" ? slot() : slot)
+    : node.children
+  return findVNode(children, predicate)
+}
+
+function hasClass(node, className) {
+  return String(node.props?.class || "").split(/\s+/).includes(className)
+}
+
+async function clickRendered(page, targetClass, containerClass) {
+  const { root } = await page.render()
+  const container = containerClass ? findVNode(root, node => hasClass(node, containerClass)) : root
+  assert.ok(container, `${containerClass} 必须渲染`)
+  const target = findVNode(container, node => hasClass(node, targetClass))
+  assert.ok(target, `${targetClass} 必须渲染`)
+  assert.equal(typeof target.props.onClick, "function", `${targetClass} 必须绑定真实点击处理器`)
+  await target.props.onClick()
+  await settle()
+}
+
 async function loadSetup(relativeFile, bindings) {
   const filename = join(ROOT, relativeFile)
   const { descriptor } = parse(readFileSync(filename, "utf8"), { filename })
-  const compiled = compileScript(descriptor, { id: `calendar-test-${relativeFile}` }).content
-  const transformed = await transformWithEsbuild(compiled, filename, {
+  const compiledScript = compileScript(descriptor, { id: `calendar-test-${relativeFile}` })
+  const compiled = await transformWithEsbuild(compiledScript.content, filename, {
     loader: "js",
     target: "es2020",
     format: "esm"
   })
-  const javascript = transformed.code
+  const javascript = compiled.code
     .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
     .replace(/export\s*\{\s*(\w+)\s+as\s+default\s*\};?/, "return $1")
     .replace("export default", "return")
@@ -36,7 +68,26 @@ async function loadSetup(relativeFile, bindings) {
     ...Object.keys({ _defineComponent: vue.defineComponent, ...bindings }),
     javascript
   )(...Object.values({ _defineComponent: vue.defineComponent, ...bindings }))
-  return component.setup({}, { expose() {} })
+  const template = compileTemplate({
+    source: descriptor.template.content,
+    filename,
+    id: `calendar-test-${relativeFile}`,
+    compilerOptions: { bindingMetadata: compiledScript.bindings }
+  }).code
+  const templateBindings = { ...vueBindings }
+  const templateImport = template.match(/^import\s*\{([^}]*)\}\s*from\s*["']vue["']/m)
+  for (const specifier of templateImport?.[1].split(",") || []) {
+    const [imported, local] = specifier.trim().split(/\s+as\s+/)
+    if (imported) templateBindings[local || imported] = vueBindings[imported]
+  }
+  const executableTemplate = template
+    .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+    .replace("export function render", "return function render")
+  const renderTemplate = new Function(...Object.keys(templateBindings), executableTemplate)(...Object.values(templateBindings))
+  return {
+    api: component.setup({}, { expose() {} }),
+    renderTemplate
+  }
 }
 
 function publishedEvent(overrides = {}) {
@@ -90,13 +141,29 @@ async function createHarness(t, { event = publishedEvent(), update, create } = {
       calls.update.push({ id, payload })
       return { data: { id } }
     }),
-    PageShell: { render() { return null } }
+    PageShell: {
+      render() {
+        return vue.h("main", [this.$slots.default?.(), this.$slots.bottom?.()])
+      }
+    }
   }
-  const source = readFileSync(join(ROOT, "src/pages/calendar/create.vue"), "utf8")
-  const api = await loadSetup("src/pages/calendar/create.vue", bindings)
+  const { api, renderTemplate } = await loadSetup("src/pages/calendar/create.vue", bindings)
+  const render = async () => {
+    let root
+    const app = vue.createSSRApp({
+      setup() { return api },
+      render(...args) {
+        root = renderTemplate(...args)
+        return root
+      }
+    })
+    app.config.warnHandler = () => {}
+    const html = await renderToString(app)
+    return { html, root }
+  }
   return {
     api,
-    source,
+    render,
     calls,
     toasts,
     load: (options = {}) => loaded?.(options)
@@ -145,13 +212,15 @@ test("TC-TCH-CAL-026 published-to-draft-confirm: 已发布活动转草稿先确�
   assert.equal(page.api.confirmVisible.value, true)
   assert.equal(page.api.confirmMode.value, "draft")
   assert.equal(page.calls.update.length, 0)
-  assert.match(page.source, /转为草稿后家长端立即不可见/)
+  const { html } = await page.render()
+  assert.match(html, /class="[^"]*\bconfirm-sheet\b/)
+  assert.match(html, /class="confirm-warning"[^>]*><text>转为草稿后家长端立即不可见<\/text>/)
 
-  page.api.cancelConfirm()
-  await settle()
+  await clickRendered(page, "btn-draft", "confirm-sheet")
 
   assert.equal(page.api.confirmVisible.value, false)
   assert.equal(page.calls.update.length, 0)
+  assert.doesNotMatch((await page.render()).html, /class="confirm-warning"/)
 })
 
 test("TC-TCH-CAL-026 published-to-draft-confirm: 确认后才提交草稿", async (t) => {
@@ -166,8 +235,7 @@ test("TC-TCH-CAL-026 published-to-draft-confirm: 确认后才提交草稿", asyn
   assert.equal(page.api.confirmMode.value, "draft")
   assert.equal(page.calls.update.length, 0)
 
-  page.api.saveConfirm()
-  await settle()
+  await clickRendered(page, "btn-publish", "confirm-sheet")
 
   assert.equal(page.calls.update.length, 1)
   assert.equal(page.calls.update[0].id, 9)
@@ -196,21 +264,33 @@ test("TC-TCH-CAL-026 error: 确认失败保留表单并可重试成功", async (
   assert.equal(page.api.confirmVisible.value, true)
   assert.equal(page.api.confirmMode.value, "draft")
   assert.equal(attempts, 0)
+  assert.match((await page.render()).html, /转为草稿后家长端立即不可见/)
 
-  page.api.saveConfirm()
-  await settle()
+  await clickRendered(page, "btn-publish", "confirm-sheet")
 
   assert.equal(attempts, 1)
   assert.equal(page.api.confirmVisible.value, false)
   assert.match(page.api.failureText.value, /保存失败：网络异常，请重试/)
   assert.equal(page.api.form.value.title, "春游活动")
+  assert.match((await page.render()).html, /class="failure-retry"/)
 
-  page.api.retrySubmit()
-  await settle()
+  await clickRendered(page, "failure-retry")
 
   assert.equal(attempts, 2)
   assert.equal(page.calls.update.length, 1)
   assert.equal(page.calls.update[0].payload.status, "draft")
   assert.equal(page.api.failureText.value, "")
   assert.equal(page.api.done.value, true)
+})
+
+test("TC-TCH-CAL-026 token: 转草稿确认警示使用共享间距与字重 token", () => {
+  const source = readFileSync(join(ROOT, "src/pages/calendar/create.vue"), "utf8")
+  const warningStyle = source.match(/\.confirm-warning\s*\{([^}]*)\}/s)?.[1]
+  assert.ok(warningStyle, ".confirm-warning 样式必须存在")
+  assert.match(warningStyle, /margin:\s*0\s+\$spacing-3xl;/)
+  assert.match(warningStyle, /font-weight:\s*\$typography-font-weight-medium;/)
+
+  const tokens = JSON.parse(readFileSync(join(ROOT, "../shared-design-tokens/tokens.json"), "utf8"))
+  assert.equal(tokens.shared.spacing["3xl"].value, 32)
+  assert.equal(tokens.shared.typography.fontWeight.medium.value, "500")
 })
