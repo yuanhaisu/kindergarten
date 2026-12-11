@@ -3,6 +3,7 @@ import {
   ENTITLEMENT_CACHE_KEY as CACHE_KEY,
   ENTITLEMENT_CACHE_AT_KEY as CACHE_AT_KEY,
   entitlementCacheEpoch,
+  entitlementModuleCodes as moduleCodesAt,
   moduleAccess as accessAt,
   hasModuleAccess,
   canWriteModuleAccess,
@@ -67,6 +68,10 @@ export function getEntitlements() {
   return readCache()
 }
 
+export function entitlementModuleCodes() {
+  return moduleCodesAt(readCache())
+}
+
 export function getModuleAccess(code, now = Date.now()) {
   return accessAt(readCache(), code, now)
 }
@@ -79,13 +84,15 @@ export function canWriteModule(code, now = Date.now()) {
   return canWriteModuleAccess(readCache(), code, now)
 }
 
-// 页面常驻时按最近状态边界唤醒，避免 canWrite/readOnly 一直缓存到下一次请求。
-export function watchModuleBoundary(code, onChange) {
+// 页面常驻时按一个或多个模块的最近状态边界唤醒，避免 canWrite/readOnly 一直缓存到下一次请求。
+// moduleCodes 可为 getter：授权缓存加载、清空或切园后，restart 必须读取最新模块集合。
+export function watchModuleBoundary(moduleCodes, onChange) {
   let timer = null
   let stopped = false
+  const currentModuleCodes = () => typeof moduleCodes === "function" ? moduleCodes() : moduleCodes
   const schedule = () => {
     if (stopped || timer !== null) return
-    const delay = nextModuleBoundaryDelay(readCache(), code)
+    const delay = nextModuleBoundaryDelay(readCache(), currentModuleCodes())
     if (delay === null) return
     timer = setTimeout(() => {
       timer = null

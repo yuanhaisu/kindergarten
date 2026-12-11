@@ -194,7 +194,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08b-notice-receipts.md",
-        "hash": "27427eeb33dd0abb0be046fbe8b32fe1d888e0579496b428034cd3d7996a8610"
+        "hash": "c179c80c9c8db8e98f1d3a036d8cddc27a1ce7a5856be36dc125a9d5804cdc8c"
       },
       "contracts": {
         "backend/api/api-teacher/04-notices.md": "49fbf9a4776875ef0641345691b9af51a4d9d070b2bd20c2385b8b880a208cd8"
@@ -211,7 +211,7 @@
         "error"
       ],
       "reviewedAt": "2026-12-11",
-      "reason": "2026-12-12 #317 honest BLOCKED share copy and remind evidence; runtime pending #326"
+      "reason": "#315 动态模块边界修复合并 #317：吸收最新通知/家庭接口契约与 PRD 语义，行为与验收未扩大。"
     },
     "teacher/09-tasks-index": {
       "scope": "v1",
@@ -230,7 +230,7 @@
         "hash": "d4116b544629350a05600523e120ed7016b5d29af00bed35cafb44945c25db7b"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "0fd2bb300b8140fe4f99ba7aad7c5971753ec0bd5de53adb6f976cf9b8d4f615"
+        "backend/api/api-teacher/09-class-and-tasks.md": "b5f73805f10e40f696498da6ca59a10d24287d935a20eb615492b24e26249400"
       },
       "states": [
         "default",
@@ -328,7 +328,7 @@
         "hash": "9ecbb15547a3d97730e79dd72e9ac2168f36007c348384b7d8debc0d877a6f78"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "0fd2bb300b8140fe4f99ba7aad7c5971753ec0bd5de53adb6f976cf9b8d4f615"
+        "backend/api/api-teacher/09-class-and-tasks.md": "b5f73805f10e40f696498da6ca59a10d24287d935a20eb615492b24e26249400"
       },
       "states": [
         "pending",
@@ -363,7 +363,7 @@
         "hash": "dfd2f62e41e07680d7610b6ceeb31a4868ba8f7abd605ce8906c868c5c26384d"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "0fd2bb300b8140fe4f99ba7aad7c5971753ec0bd5de53adb6f976cf9b8d4f615"
+        "backend/api/api-teacher/09-class-and-tasks.md": "b5f73805f10e40f696498da6ca59a10d24287d935a20eb615492b24e26249400"
       },
       "states": [
         "default",
@@ -424,10 +424,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-02-home-feed.md",
-        "hash": "333f11fa99ddfd4806e4375a04b4710971fb2a3ba68daf44241dcb7c702b3ea6"
+        "hash": "9e51b989c9a78f7beb7652b43aee40d456303b026f16555c2657059fc3bff92a"
       },
       "contracts": {
-        "backend/api/api-teacher/03-home.md": "6109cf0eb6750ef5f29285d24c8f81348b831362c49264f7077070bc1b5c5579"
+        "backend/api/api-teacher/03-home.md": "268178a7e70d0493037e7e69d2bcbc18e341457107daf9a5af745e79253c35e0"
       },
       "states": [
         "default",
@@ -435,7 +435,7 @@
         "roster"
       ],
       "reviewedAt": "2026-12-11",
-      "reason": "317 r2: notice read/confirm linearization, home navigation, preview validation, creator and full-set overview"
+      "reason": "#315 动态模块边界修复合并 #317：吸收最新通知/家庭接口契约与 PRD 语义，行为与验收未扩大。"
     },
     "parent/11-growth": {
       "scope": "v1",

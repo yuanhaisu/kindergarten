@@ -120,7 +120,14 @@
     {
       "student_id": 1,
       "name": "王小明",
+      "student_no": "2025001",
       "avatar": "https://cdn.example.com/avatar/s1.jpg",
+      "bound_parent_count": 2,
+      "primary_parent": {
+        "name": "李丽",
+        "relation": "mother",
+        "relation_label": "妈妈"
+      },
       "authorized_persons": "爷爷、奶奶",
       "arrive_time": "08:15",
       "pickup_status": "not_picked_up",
@@ -135,6 +142,13 @@
 ```
 
 > 说明：响应为接送页专用形状（字段以 `student_id` 而非 `id` 为主键）；成长记录创建页只消费 `student_id` / `name` / `avatar` 三个字段。
+>
+> 工作台「邀请家长绑定」sheet 复用本端点，额外消费：
+> - `student_no`：学号；为空时客户端显示「学号暂不可用」并禁用复制，不得编造。
+> - `bound_parent_count`：该生当前有效绑定且 User 存在的家长数；无绑定为 `0`，不是 `null`。
+> - `primary_parent`：按 `is_primary DESC, id ASC` 取的第一个有效家长摘要；无绑定为 `null`。
+>
+> 三个字段按本班名单一次批量查询，不逐学生请求 `GET /teacher/class/students/:id`。
 
 ---
 

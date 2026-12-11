@@ -580,7 +580,7 @@
 
 | TC ID 前缀 | 模块 | 页面 | 用例数 |
 |-----------|------|------|--------|
-| TC-TCH-HOME | 首页工作台 | `pages/index/index` | 17 |
+| TC-TCH-HOME | 首页工作台 | `pages/index/index` | 23 |
 | TC-TCH-NOTI | 通知管理 | `pages/notice/create` | 36 |
 | TC-TCH-LEAV | 请假审批 | `pages/leave/index` | 15 |
 | TC-TCH-GRWT | 成长记录 | `pages/growth/*` | 39 |
@@ -591,7 +591,7 @@
 | TC-TCH-DOCT | 入园晨检 | `pages/doctor/checkin` | 4 |
 | TC-TCH-MSG | 消息中心 | `pages/messages/index` | 4 |
 | TC-TCH-GLB | 全局通用 | 跨模块 | 17 |
-| **合计** | **10 模块** | **20 页面** | **214** |
+| **合计** | **10 模块** | **20 页面** | **220** |
 
 > 详见 [TEACHER_TEST_CASES.md](./TEACHER_TEST_CASES.md)
 

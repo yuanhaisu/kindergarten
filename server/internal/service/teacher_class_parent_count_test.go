@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -12,17 +11,17 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
 
 	"kindergarten-server/internal/config"
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
+	"kindergarten-server/internal/testutil/testdb"
 )
 
 // B02：GET /teacher/class/list 的 parent_count（班级潜在触达家长数）口径。
-// 打真实 MySQL（本地 configs/app.ini），固定 9940xx 夹具，t.Cleanup 硬删 0 残留。
+// 显式 KDG_TEST_MYSQL_DSN 独立测试库（testdb.Open），固定 9940xx 夹具，t.Cleanup 硬删 0 残留。
 //
 // 覆盖 TC-NEW-CLS-0001–0005：多班批量、同家长去重、空班为 0、
 // 非在读/软删排除、班级与租户隔离；另有一条查询次数守卫防 N+1。
@@ -44,25 +43,11 @@ func openCLPTestDB(t *testing.T) *gorm.DB {
 	if clpTestDB != nil {
 		return clpTestDB
 	}
-	cfgPath := filepath.Join("..", "..", "configs", "app.ini")
-	if _, err := os.Stat(cfgPath); err != nil {
-		t.Skipf("跳过：找不到 %s（本地无 DB 配置）", cfgPath)
+	if strings.TrimSpace(os.Getenv(testdb.TestDSNEnv)) == "" {
+		t.Fatalf("必须显式设置 %s 指向独立测试库；CLP 测试禁止回退开发库", testdb.TestDSNEnv)
 	}
-	cfg, err := config.Load(cfgPath)
-	if err != nil {
-		t.Fatalf("load config: %v", err)
-	}
-	if cfg.MySQL.DSN == "" {
-		t.Skip("跳过：MySQL DSN 为空")
-	}
-	db, err := gorm.Open(mysql.Open(cfg.MySQL.DSN), &gorm.Config{
-		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-	})
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	clpTestDB = db
-	return db
+	clpTestDB = testdb.Open(t)
+	return clpTestDB
 }
 
 // clpSQLLogger 记录每次执行的 SQL，用来证明列表级只有一条聚合查询。
