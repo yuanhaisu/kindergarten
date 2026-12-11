@@ -44,6 +44,7 @@ function createDetailHarness(t, fetchTeacherTaskDetail) {
     onLoad(handler) { loadHandler = handler },
     onShow() {},
     onPullDownRefresh() {},
+    onShareAppMessage() {},
     fetchTeacherTaskDetail,
     fetchTeacherTaskCheckinHistory: async () => ({ data: { list: [], total: 0 } }),
     respondTeacherTask: async () => ({}),
@@ -56,7 +57,7 @@ function createDetailHarness(t, fetchTeacherTaskDetail) {
     formatRecordTime: time.formatRecordTime,
     shanghaiTodayKey: time.shanghaiTodayKey,
     freqLabel: tasks.freqLabel,
-    stickerGlyph: tasks.stickerGlyph,
+    legacyStickerGlyph: tasks.stickerGlyph,
     ...taskRecord,
     saveTaskShareCard: async () => ({}),
     PageShell: { render() { return null } }
@@ -65,6 +66,14 @@ function createDetailHarness(t, fetchTeacherTaskDetail) {
   const api = component.setup({}, { expose() {} })
   return { api, load: (options) => loadHandler(options) }
 }
+
+test("老师详情不把存量 star 或未知贴纸渲染成星星", async (t) => {
+  const { api } = createDetailHarness(t, async () => ({ data: {} }))
+  assert.equal(api.stickerGlyph("star"), "•")
+  assert.equal(api.stickerGlyph("future-sticker"), "•")
+  assert.equal(api.stickerGlyph("heart"), "")
+  assert.equal(api.stickerGlyph("flower"), "")
+})
 
 test("老师详情只发一次 combined 请求并同时落任务统计与队列", async (t) => {
   const calls = []

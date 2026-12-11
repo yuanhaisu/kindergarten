@@ -322,11 +322,11 @@
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail",
-        "hash": "ad8c797af0a7674b6be9a11a219e30a499d2114e340b9ad2a8950b8b4321c840",
+        "hash": "185d8918c2ba443b0a7eeb045358fda0c75e27616f87ded7cf2693b1f6063027",
         "files": {
-          "index.html": "8599905354048f4ddf9e0492317a319de0f77954e85a9dd5f1758a31668ce5d9",
+          "index.html": "e0d5aa490fc9afe8f8b91e34c15675b47245d0dd8b89aae2c8ebe2190ea0d567",
           "styles.css": "b8cbb3a9ca2c4647f8817f016786b429c0cb0e141daaba31d339e125c6d9842a",
-          "app.js": "e6b427b1d908d7fdba9d963b970f348a4373b89732942dd56886972cb7321cb6",
+          "app.js": "014063a17c9cadf3ce527bb5bb63bb75de71231afee6e09bd50b893c86a5201d",
           "notes.md": "0e33800ede0b2bcc87cec44bb7775b9cc0f23b421370f23fd8789db48b2d06c6"
         }
       },
@@ -351,17 +351,17 @@
         "share-card"
       ],
       "reviewedAt": "2026-12-11",
-      "reason": "#318 G9 scope sync only; runtime and visual evidence pending #326"
+      "reason": "#318 G9 deep links fall back to v1; DNA/runtime evidence remains pending #326"
     },
     "teacher/10a-tasks-create": {
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10a-tasks-create",
-        "hash": "cae2749a1ca24cb2b76783f63c6f340200246d9fa3c3e50eaf3097874ea9a956",
+        "hash": "9a8e7411dd821adcf2944ba938dfc307e37f733c6d7be6b102bfac00350cabf6",
         "files": {
-          "index.html": "d8873fc859a811c17f3c0744ff4f1e2d31d8d9c57f2810685a4f53dfbb9f2571",
+          "index.html": "124f6e7a21ce0c5cb5f82c03d25955a09af29b5ac7d371d2f233aff9834a2279",
           "styles.css": "cc9540a72eee03aaf9e71a68bd3829f4b90439bb5e5d565fd92b90283bb02838",
-          "app.js": "a123e83de802c9ca10e5de5fd07fcf3ccc4bac6bafd4c06dfb5d8bd00984ad6a",
+          "app.js": "1d6c559da2840281162e92d7755e35ccd436a86599e40cb658543a14aea5666b",
           "notes.md": "a276e0c65f22bc2f91697c01a6ad5a8047b95109f031ef555a22cee5fdde3143"
         }
       },
@@ -387,7 +387,7 @@
         "late"
       ],
       "reviewedAt": "2026-12-11",
-      "reason": "#318 late-submission v1 scope sync only; runtime evidence pending #326"
+      "reason": "#318 final G9 copy/native-share label cleanup; DNA/runtime evidence remains pending #326"
     },
     "teacher/01-growth-create": {
       "scope": "v1",

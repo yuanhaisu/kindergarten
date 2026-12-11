@@ -125,7 +125,7 @@ test("创建请求采集补交开关，回应方式固定贴纸加文字", () =>
   })
 })
 
-test("编辑请求始终发送补交开关，结构锁定时也保留该安全字段", () => {
+test("独立任务编辑始终发送补交开关，结构锁定时也保留该安全字段", () => {
   const form = {
     title: "标题", description: "说明", requirements: "要求", learning_link: "学习关系",
     target_student_id: 0, frequency: "daily", start_date: "2026-12-04", end_date: "2026-12-10",
@@ -317,19 +317,65 @@ test("10 详情单请求读取任务统计与队列，10a 补交开关进入创�
   assert.match(create, /说明、提交要求与补交规则仍可修改/)
 })
 
-test("09/10/10a 生产页使用批准 DNA token，不混回 legacy 橙色与暖阴影", () => {
+test("09/10/10a 生产页使用老师端私有画布与 22px H1 token", () => {
+  const tokens = JSON.parse(read("../shared-design-tokens/tokens.json"))
+  assert.equal(tokens.teacher.color.identity.canvasLight.value, "#F4F0E7")
+  assert.equal(tokens.teacher.typography.fontSize.h1.value, 22)
+  assert.equal(tokens.shared.color.identity.dna.canvasLight, undefined)
   const required = [
-    /\$color-identity-dna-bone/,
+    /var\(--color-identity-canvas-light\)/,
     /\$color-identity-dna-pine/,
     /\$color-identity-dna-hair/,
     /\$border-radius-dna-card/,
-    /\$typography-font-family-serif/
+    /\$typography-font-family-serif/,
+    /\$typography-font-size-h1/
   ]
   for (const path of ["src/pages/tasks/index.vue", "src/pages/tasks/detail.vue", "src/pages/tasks/create.vue"]) {
     const source = read(path)
     for (const pattern of required) assert.match(source, pattern, `${path} 缺少 DNA token ${pattern}`)
-    assert.doesNotMatch(source, /\$color-brand-primary|\$gradient-brand|\$shadow-(?:sm|md|lg)/, `${path} 不应混用 legacy 品牌/阴影`)
+    assert.doesNotMatch(source, /var\(--color-identity-dna-bone\)|\$color-brand-primary|\$gradient-brand|\$shadow-(?:sm|md|lg)/, `${path} 不应混用 legacy 品牌/阴影或旧画布`)
   }
+})
+
+test("09/10/10a 小字配色满足 WCAG AA，不使用 inkSoft 或软底浅字", () => {
+  const paths = ["src/pages/tasks/index.vue", "src/pages/tasks/detail.vue", "src/pages/tasks/create.vue"]
+  for (const path of paths) {
+    const source = read(path)
+    assert.doesNotMatch(source, /color:\s*\$color-identity-dna-ink-soft/, `${path} 小字不得使用对比度不足的 inkSoft`)
+  }
+  const block = (source, selector) => source.split(selector)[1].split("}")[0]
+  const index = read(paths[0])
+  assert.match(block(index, ".filter.is-active .filter-count"), /color:\s*\$color-identity-dna-card/)
+  const detail = read(paths[1])
+  for (const selector of [".chip-frequency", ".hero-learning-label", ".tab.is-active", ".avatar"]) {
+    assert.match(block(detail, selector), /color:\s*\$color-identity-dna-pine/, `${selector} 软底小字应使用 pine`)
+  }
+  assert.match(block(detail, ".trace-tag.is-modified"), /color:\s*\$color-identity-dna-pine/)
+  const create = read(paths[2])
+  for (const selector of [".success-type", ".picker-avatar"]) {
+    assert.match(block(create, selector), /color:\s*\$color-identity-dna-pine/, `${selector} 软底小字应使用 pine`)
+  }
+})
+
+test("10 未选贴纸时发送按钮禁用且提交函数拒绝发送", () => {
+  const detail = read("src/pages/tasks/detail.vue")
+  assert.match(detail, /footer-btn primary[^>]*:class="\{ 'is-busy': responding, 'is-disabled': !selectedSticker \}"/)
+  assert.match(detail, /:aria-disabled="!selectedSticker \|\| responding"/)
+  assert.match(detail, /if \(responding\.value \|\| !composerRow\.value\) return/)
+})
+
+test("10/10a 原生转发是主路径，保存海报仅作兜底", () => {
+  const detail = read("src/pages/tasks/detail.vue")
+  const create = read("src/pages/tasks/create.vue")
+  for (const source of [detail, create]) {
+    assert.match(source, /onShareAppMessage/)
+    assert.match(source, /open-type="share"/)
+    assert.match(source, /saveTaskShareCard/)
+  }
+  assert.match(detail, /pages\/tasks\/detail\?id=\$\{taskId\.value\}&from=share/)
+  assert.match(create, /pages\/tasks\/detail\?id=\$\{createdId\.value\}&from=share/)
+  assert.match(detail, /保存海报/)
+  assert.match(create, /保存海报/)
 })
 
 test("10 生产页不暴露 G9 排除的名单、邀请提醒、批量、部分失败与语音能力", () => {
@@ -342,6 +388,25 @@ test("10 生产页不暴露 G9 排除的名单、邀请提醒、批量、部分�
   }
   assert.match(detail, /补充回应/)
   assert.match(detail, /查看全部历史/)
+})
+
+test("10 closed-next 真实进入下一条待回应提交", () => {
+  const app = read("../docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail/app.js")
+  assert.match(app, /requestedState === "closed-next"/)
+  assert.match(app, /dockNext\.addEventListener\("click", \(\) => \{\s*const next = firstPending\(\);\s*if \(next\) openDetail\(next\.id\);/)
+  assert.match(app, /dockNext\.hidden = state\.mode !== "closed" \|\| !hasNext/)
+})
+
+test("10 v1 设计源不暴露 G9 入口、星星或语音转文字", () => {
+  const html = read("../docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail/index.html")
+  for (const pattern of [
+    /未提交名单/, /邀请/, /提醒/, /多选/, /全选/, /批量回应/, /部分失败/,
+    /语音转文字/, /结束任务/, /撤回任务/, /data-sticker="star"/, /data-supplement-sticker="star"/
+  ]) {
+    assert.doesNotMatch(html, pattern, `10 v1 设计源不应包含 G9 能力 ${pattern}`)
+  }
+  assert.match(html, /id="dock-next"[^>]*>回应下一条</)
+  assert.ok(html.indexOf('id="share-native"') < html.indexOf('id="share-save"'), "原生转发必须是分享主路径")
 })
 
 test("G9 v1 页集移除排除状态，补交状态纳入 10a v1", () => {
@@ -361,7 +426,7 @@ test("G9 v1 页集移除排除状态，补交状态纳入 10a v1", () => {
 
   const gallery = read("../docs/design-previews/2026-11-19-teacher-dna-validation/index.html")
   const detailSection = gallery.split('id="page-10-tasks-detail"')[1].split("</section>")[0]
-  for (const pattern of [/state=select/, /state=batch-/, /state=voice-text/, /state=missing/, /state=invite-roster/, /state=remind-/, /state=end-confirm/, /state=withdraw-/]) {
+  for (const pattern of [/state=select/, /state=batch-/, /state=voice-text/, /state=missing/, /state=invite-roster/, /state=remind-/, /state=end-confirm/, /state=ended/, /state=withdraw-/]) {
     assert.doesNotMatch(detailSection, pattern, `10 画廊不应引用排除状态 ${pattern}`)
   }
   const createSection = gallery.split('id="page-10a-tasks-create"')[1].split("</section>")[0]
@@ -369,17 +434,18 @@ test("G9 v1 页集移除排除状态，补交状态纳入 10a v1", () => {
 
   const shots = JSON.parse(read("../docs/design-previews/2026-11-19-teacher-dna-validation/_shared/shots-manifest.json"))
   const detailShots = shots.pages["10-tasks-detail"].shots.map((shot) => shot.file)
-  for (const pattern of [/^preview-select/, /^preview-batch-/, /^preview-voice-text/, /^preview-missing/, /^preview-invite-roster/, /^preview-remind-/, /^preview-end-confirm/, /^preview-withdraw-/]) {
+  for (const pattern of [/^preview-select/, /^preview-batch-/, /^preview-voice-text/, /^preview-missing/, /^preview-invite-roster/, /^preview-remind-/, /^preview-end-confirm/, /^preview-ended\.png$/, /^preview-withdraw/]) {
     assert.equal(detailShots.some((name) => pattern.test(name)), false, `10 截图 manifest 不应记录排除状态 ${pattern}`)
   }
   assert.ok(shots.pages["10a-tasks-create"].shots.some((shot) => shot.file === "preview-late.png"))
 
   const createPrototype = read("../docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10a-tasks-create/index.html")
   assert.doesNotMatch(createPrototype, /bc-banner|B\/C 参考/)
-  assert.match(createPrototype, /id="late-field"[^>]*>/)
-  assert.doesNotMatch(createPrototype, /id="late-field"[^>]*hidden/)
+  assert.doesNotMatch(createPrototype, /未提交名单/)
   assert.doesNotMatch(
     read("../docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10a-tasks-create/app.js"),
-    /bc-banner|late-readonly/
+    /bc-banner|late-readonly|未提交名单/
   )
+  assert.match(createPrototype, /id="late-field"[^>]*>/)
+  assert.doesNotMatch(createPrototype, /id="late-field"[^>]*hidden/)
 })

@@ -393,7 +393,7 @@
     els.notifyLineText.textContent = copy;
     // The created page itself must name the single recipient; the share sheet
     // repeats it, but the teacher should not have to open the sheet to see it.
-    els.createdShareText.textContent = child ? "分享给" + child.name + "家长" : "分享卡片";
+    els.createdShareText.textContent = child ? "分享给" + child.name + "家长" : "分享给家长";
 
     // A0 marker: the created summary is a record-task surface. The state name
     // replaces A0's placeholder with the real A state.
@@ -428,7 +428,7 @@
     els.childPicker.setAttribute("aria-label", locked ? "已锁定，当前 " + (child ? child.name : "未选择") : child ? "更换幼儿，当前 " + child.name : "选择幼儿");
     els.lateHint.textContent = form.allow_late_submission
       ? "截止后家长仍可补交"
-      : "截止后任务自动结束，家长不能再提交；未提交名单保留「未提交」";
+      : "截止后任务自动结束，家长不能再提交";
 
     syncLockedControls();
 

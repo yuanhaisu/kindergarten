@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "generatedAt": "2026-11-29",
-  "updatedAt": "2026-11-30",
+  "updatedAt": "2026-12-11",
   "status": "P4-trace",
   "designBaseline": {
     "tag": "design-v1.0.2",
@@ -1094,7 +1094,7 @@
       "params": ["from=09", "id=301|302|303|304", "teacher_state"],
       "contract": { "files": ["backend/api/api-teacher/09-class-and-tasks.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": ["TC-NEW-TSK-0216"] },
-      "notes": "4 条任务 301-304；点卡进 10?id&from=09；回应状态写 task.<id>.responded，列表待回应随之减少。"
+      "notes": "4 条任务 301-304；点卡进 10?id&from=09；回应状态写 task.<id>.responded，列表待回应随之减少。家长数当前按中性不可用处理，只显示班级名，不读取不存在的 class/info.parent_count；进行中且无待回应、无未提交时显示「已收齐」，已结束保留未提交总数并单独提示未绑定人数。"
     },
     {
       "id": "teacher/10-tasks-detail",
@@ -1156,7 +1156,7 @@
       "params": ["id=301|302|303", "state=edit|edit-locked|...", "from=09", "teacher_state"],
       "contract": { "files": ["backend/api/api-teacher/09-class-and-tasks.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": ["TC-NEW-TSK-0218"] },
-      "notes": "新建/分享态无查看任务，显示去任务列表；编辑态按 id 打开对应任务（301/302/303）；补交开关在创建与编辑均可配置，活动任务由管理端整组维护。"
+      "notes": "新建/分享态无查看任务，显示去任务列表；编辑态按 id 打开对应任务（301/302/303）；独立任务创建与编辑均可配置并发送 allow_late_submission，有提交后仍可调整；活动任务由管理端整组维护，单条编辑不得发送补交字段。"
     },
     {
       "id": "teacher/03-notice-create",

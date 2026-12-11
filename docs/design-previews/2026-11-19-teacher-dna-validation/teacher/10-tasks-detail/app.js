@@ -156,7 +156,7 @@
       wasPending: false,
       response: {
         ritual: "sticker",
-        stickerKey: "star",
+        stickerKey: "heart",
         content: "",
         createdAt: "2026-11-20T20:45:00+08:00"
       },
@@ -212,7 +212,7 @@
       wasPending: false,
       response: {
         ritual: "sticker",
-        stickerKey: "star",
+        stickerKey: "heart",
         content: "",
         createdAt: "2026-11-20T18:20:00+08:00"
       },
@@ -272,7 +272,7 @@
       wasPending: false,
       response: {
         ritual: "sticker",
-        stickerKey: "star",
+        stickerKey: "heart",
         content: "明天试着讲讲颜色混在一起会怎样。",
         createdAt: "2026-11-19T18:30:00+08:00"
       },
@@ -317,7 +317,7 @@
       wasPending: false,
       response: {
         ritual: "sticker",
-        stickerKey: "star",
+        stickerKey: "heart",
         content: "",
         createdAt: "2026-11-18T19:30:00+08:00"
       },
@@ -362,7 +362,7 @@
       wasPending: false,
       response: {
         ritual: "sticker",
-        stickerKey: "star",
+        stickerKey: "heart",
         content: "",
         createdAt: "2026-11-17T19:55:00+08:00"
       },
@@ -470,7 +470,6 @@
   const INTERNAL_READ_BASE = new Set(TASK_SOURCE.id === 301 ? [401, 403] : []);
 
   const STICKER_LABELS = {
-    star: "鼓励",
     heart: "小红心",
     thumb: "大拇指",
     flower: "小红花",
@@ -479,8 +478,6 @@
   };
 
   const GLYPHS = {
-    star:
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="m12 3.6 2.5 5.1 5.6.8-4 4 1 5.6-5-2.7-5 2.7 1-5.6-4-4 5.6-.8L12 3.6Z"/></svg>',
     heart:
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.2A4.1 4.1 0 0 1 12 8a4.1 4.1 0 0 1 7 2.8C19 15.6 12 20 12 20Z"/></svg>',
     flower:
@@ -1028,9 +1025,11 @@
       .filter((row) => !row.hidden && row.dataset.period === "current")
       .map((row) => Number(row.dataset.checkin));
     const allSelected = visibleIds.length > 0 && visibleIds.every((id) => state.selected.has(id));
-    selectAll.hidden = !state.selecting || visibleIds.length === 0;
-    selectAll.textContent = allSelected ? "全不选" : "全选";
-    selectAll.setAttribute("aria-pressed", String(allSelected));
+    if (selectAll) {
+      selectAll.hidden = !state.selecting || visibleIds.length === 0;
+      selectAll.textContent = allSelected ? "全不选" : "全选";
+      selectAll.setAttribute("aria-pressed", String(allSelected));
+    }
   }
 
   function renderPending() {
@@ -1053,8 +1052,11 @@
     syncRowSelection();
 
     pendingList.classList.toggle("is-selecting", state.selecting);
-    selectToggle.setAttribute("aria-pressed", state.selecting ? "true" : "false");
-    selectToggle.textContent = state.selecting ? "完成" : "选择";
+    if (selectToggle) {
+      selectToggle.setAttribute("aria-pressed", state.selecting ? "true" : "false");
+      selectToggle.textContent = state.selecting ? "完成" : "选择";
+      selectToggle.hidden = exhausted || noSub || state.withdrawn;
+    }
 
     taskStatus.textContent = state.withdrawn
       ? "已撤回"
@@ -1081,7 +1083,6 @@
     const exhausted = visibleRows === 0;
     pendingList.hidden = exhausted || state.withdrawn;
     sampleEmpty.hidden = state.withdrawn ? true : !exhausted;
-    selectToggle.hidden = exhausted || noSub || state.withdrawn;
     if (exhausted && state.selecting) {
       state.selecting = false;
       state.selected.clear();
@@ -1125,7 +1126,7 @@
       TASK_SOURCE.id !== 301 || noSub || state.withdrawn || respondedTotal() === 0;
     statsCard.hidden = state.withdrawn;
     checkinsSection.hidden = state.withdrawn;
-    withdrawnBlock.hidden = !state.withdrawn;
+    if (withdrawnBlock) withdrawnBlock.hidden = !state.withdrawn;
     taskTools.hidden = state.withdrawn;
     renderParentWithdrawn();
 
@@ -1140,7 +1141,7 @@
     dock.hidden = state.withdrawn;
     const selecting = state.selecting && state.mode === "pending";
     dockDefault.hidden = selecting;
-    dockSelect.hidden = !selecting;
+    if (dockSelect) dockSelect.hidden = !selecting;
 
     if (selecting) {
       const count = state.selected.size;
@@ -1263,16 +1264,16 @@
   // `data-state` 既要表达页面模式，也要表达叠加层，截图脚本据此判定场景。
   function syncDataset() {
     let next = state.mode;
-    if (!endLayer.hidden) next = "end-confirm";
-    else if (!withdrawLayer.hidden) next = "withdraw-confirm";
+    if (endLayer && !endLayer.hidden) next = "end-confirm";
+    else if (withdrawLayer && !withdrawLayer.hidden) next = "withdraw-confirm";
     else if (!respondedLayer.hidden) next = "responded-sheet";
-    else if (!missingLayer.hidden)
+    else if (missingLayer && !missingLayer.hidden)
       next = state.missingRoster
         ? "missing-roster"
         : state.remindPhase === "list"
           ? "missing"
           : `remind-${state.remindPhase}`;
-    else if (!batchLayer.hidden)
+    else if (batchLayer && !batchLayer.hidden)
       next = state.batchResult ? (state.batchResult.failed.length ? "batch-partial" : "batch-result") : "batch-sticker";
     else if (!supplementLayer.hidden) next = "supplement";
     else if (!shareLayer.hidden) next = "share-card";
@@ -1354,7 +1355,7 @@
   function resetSheet() {
     cancelNoteRecording();
     responseNote.value = "";
-    transcribeNote.hidden = true;
+    if (transcribeNote) transcribeNote.hidden = true;
     selectedSticker = "";
     stickerOpts.forEach((option) => {
       option.setAttribute("aria-pressed", "false");
@@ -1368,7 +1369,7 @@
       option.setAttribute("aria-pressed", String(option.dataset.sticker === selectedSticker));
     });
     responseNote.value = draft.note;
-    transcribeNote.hidden = !draft.transcribed;
+    if (transcribeNote) transcribeNote.hidden = !draft.transcribed;
     updateConfirm();
   }
 
@@ -1377,7 +1378,7 @@
       checkinId: state.currentId,
       sticker: selectedSticker,
       note: responseNote.value,
-      transcribed: !transcribeNote.hidden
+      transcribed: transcribeNote ? !transcribeNote.hidden : false
     };
   }
 
@@ -1429,10 +1430,12 @@
     noteAutoStop = null;
     noteTranscribe = null;
     noteRec = "idle";
-    noteRecord.hidden = true;
-    noteMic.disabled = false;
-    noteMic.setAttribute("aria-pressed", "false");
-    noteMicLabel.textContent = "语音转文字";
+    if (noteRecord) noteRecord.hidden = true;
+    if (noteMic) {
+      noteMic.disabled = false;
+      noteMic.setAttribute("aria-pressed", "false");
+      noteMicLabel.textContent = "语音转文字";
+    }
     updateConfirm();
   }
 
@@ -1694,6 +1697,7 @@
   }
 
   function renderMissingList() {
+    if (!missingLayer) return;
     if (!state.missingRoster) missingTitle.textContent = "未提交名单";
     missingList.innerHTML = missingStudents
       .map((item) => {
@@ -2171,7 +2175,9 @@
     dockReview.focus({ preventScroll: true });
   });
 
-  selectToggle.addEventListener("click", () => setSelecting(!state.selecting));
+  // G9 归档交互只有在归档 DOM 存在时才绑定；v1 页面不注册这些入口。
+  if (selectToggle && missingLayer && batchLayer) {
+    selectToggle.addEventListener("click", () => setSelecting(!state.selecting));
   selectAll.addEventListener("click", toggleSelectAll);
   selectCancel.addEventListener("click", () => setSelecting(false));
 
@@ -2227,6 +2233,7 @@
   batchResultSecondary.addEventListener("click", finishBatchResult);
   batchClose.addEventListener("click", () => closeBatchSheet(true));
   batchBackdrop.addEventListener("click", () => closeBatchSheet(true));
+  }
 
   supplementEntry.addEventListener("click", () => openSupplementSheet(supplementEntry));
   supplementOpts.forEach((opt) => {
@@ -2242,15 +2249,17 @@
   supplementClose.addEventListener("click", () => closeSupplementSheet(true));
   supplementBackdrop.addEventListener("click", () => closeSupplementSheet(true));
 
-  withdrawConfirm.addEventListener("click", confirmWithdraw);
-  withdrawClose.addEventListener("click", () => closeWithdrawSheet(true));
-  withdrawCancel.addEventListener("click", () => closeWithdrawSheet(true));
-  withdrawBackdrop.addEventListener("click", () => closeWithdrawSheet(true));
+  if (withdrawLayer && endLayer) {
+    withdrawConfirm.addEventListener("click", confirmWithdraw);
+    withdrawClose.addEventListener("click", () => closeWithdrawSheet(true));
+    withdrawCancel.addEventListener("click", () => closeWithdrawSheet(true));
+    withdrawBackdrop.addEventListener("click", () => closeWithdrawSheet(true));
 
-  endConfirm.addEventListener("click", confirmEnd);
-  endClose.addEventListener("click", () => closeEndSheet(true));
-  endCancel.addEventListener("click", () => closeEndSheet(true));
-  endBackdrop.addEventListener("click", () => closeEndSheet(true));
+    endConfirm.addEventListener("click", confirmEnd);
+    endClose.addEventListener("click", () => closeEndSheet(true));
+    endCancel.addEventListener("click", () => closeEndSheet(true));
+    endBackdrop.addEventListener("click", () => closeEndSheet(true));
+  }
 
   stickerOpts.forEach((option) => {
     option.addEventListener("click", () => {
@@ -2262,11 +2271,13 @@
     });
   });
 
-  noteMic.addEventListener("click", () => {
-    if (noteRec === "recording") stopNoteRecording();
-    else if (noteRec === "idle") startNoteRecording();
-  });
-  noteRecordCancel.addEventListener("click", () => cancelNoteRecording());
+  if (noteMic) {
+    noteMic.addEventListener("click", () => {
+      if (noteRec === "recording") stopNoteRecording();
+      else if (noteRec === "idle") startNoteRecording();
+    });
+    noteRecordCancel.addEventListener("click", () => cancelNoteRecording());
+  }
   responseNote.addEventListener("input", updateConfirm);
 
   sheetConfirm.addEventListener("click", submitResponse);
@@ -2288,19 +2299,19 @@
   }
 
   function activeModal() {
-    if (!endLayer.hidden) return { layer: endLayer, close: () => closeEndSheet(true) };
-    if (!withdrawLayer.hidden) return { layer: withdrawLayer, close: () => closeWithdrawSheet(true) };
+    if (endLayer && !endLayer.hidden) return { layer: endLayer, close: () => closeEndSheet(true) };
+    if (withdrawLayer && !withdrawLayer.hidden) return { layer: withdrawLayer, close: () => closeWithdrawSheet(true) };
     if (!respondedLayer.hidden) return { layer: respondedLayer, close: () => closeRespondedSheet(true) };
     if (!sheetLayer.hidden) return { layer: sheetLayer, close: () => closeSheet(true) };
     if (!supplementLayer.hidden) return { layer: supplementLayer, close: () => closeSupplementSheet(true) };
     if (!shareLayer.hidden) return { layer: shareLayer, close: () => closeShareSheet(true) };
-    if (!missingLayer.hidden) {
+    if (missingLayer && !missingLayer.hidden) {
       return {
         layer: missingLayer,
         close: () => (state.missingRoster ? closeMissingRoster() : closeMissingSheet(true)),
       };
     }
-    if (!batchLayer.hidden) return { layer: batchLayer, close: () => closeBatchSheet(true) };
+    if (batchLayer && !batchLayer.hidden) return { layer: batchLayer, close: () => closeBatchSheet(true) };
     return null;
   }
 
@@ -2362,19 +2373,21 @@
     TeacherDNA.backOrToast("返回上一页");
   });
 
-  moreBtn.addEventListener("click", () => {
-    if (state.withdrawn) {
-      toast("任务已撤回");
-      return;
-    }
-    if (state.ended) {
-      toast("任务已结束");
-      return;
-    }
-    if (state.mode !== "pending") return;
-    if (state.noSubmissions) openWithdrawSheet(moreBtn);
-    else openEndSheet(moreBtn);
-  });
+  if (moreBtn) {
+    moreBtn.addEventListener("click", () => {
+      if (state.withdrawn) {
+        toast("任务已撤回");
+        return;
+      }
+      if (state.ended) {
+        toast("任务已结束");
+        return;
+      }
+      if (state.mode !== "pending") return;
+      if (state.noSubmissions) openWithdrawSheet(moreBtn);
+      else openEndSheet(moreBtn);
+    });
+  }
 
   function applyNoSubmissions() {
     state.noSubmissions = true;
@@ -2409,8 +2422,15 @@
   }
 
   const params = pageQuery;
-  const requestedState = params.get("state");
   const requestedId = Number(params.get("checkin"));
+  const G9_STATES = new Set([
+    "select", "batch-sticker", "batch-result", "batch-partial", "voice-text",
+    "missing", "invite-roster", "remind-confirm", "remind-sending", "remind-success",
+    "remind-partial", "remind-unbound", "end-confirm", "ended", "withdraw-confirm", "withdrawn"
+  ]);
+  const rawState = params.get("state");
+  // G9 归档深链在 v1 页面一律回落普通待回应态，不能进入已移除的 DOM 分支。
+  const requestedState = G9_STATES.has(rawState) ? null : rawState;
 
   // v1 只做到期结束：结束 / 撤回 / 提醒未提交只保留为 B/C 参考深链，
   // 打开这些状态时整页打标；默认态不出现任何相关入口。
@@ -2423,8 +2443,9 @@
     "remind-unbound"
   ];
   bcReference = END_WITHDRAW_STATES.includes(requestedState) || REMIND_STATES.includes(requestedState);
-  if (bcReference) $("bc-banner").hidden = false;
-  if (END_WITHDRAW_STATES.includes(requestedState)) moreBtn.hidden = false;
+  const bcBanner = $("bc-banner");
+  if (bcReference && bcBanner) bcBanner.hidden = false;
+  if (END_WITHDRAW_STATES.includes(requestedState) && moreBtn) moreBtn.hidden = false;
 
   applyTaskIdentity();
   renderMissingList();
@@ -2440,7 +2461,7 @@
     if (!first.response) {
       first.response = {
         ritual: "sticker",
-        stickerKey: "star",
+        stickerKey: "heart",
         content: "",
         createdAt: RESPONSE_TIME
       };
@@ -2537,7 +2558,7 @@
     CHECKINS.filter((checkin) => checkin.wasPending).forEach((checkin) => {
       checkin.response = {
         ritual: "sticker",
-        stickerKey: "star",
+        stickerKey: "heart",
         content: "",
         createdAt: RESPONSE_TIME
       };

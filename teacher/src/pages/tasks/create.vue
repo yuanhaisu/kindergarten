@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad } from "@dcloudio/uni-app"
+import { onLoad, onShareAppMessage } from "@dcloudio/uni-app"
 import {
   createTeacherTask,
   updateTeacherTask,
@@ -278,6 +278,7 @@ async function submitTask() {
     const payload = isEditing.value
       ? taskEditPayload(form.value, { lockedFields: lockedFields.value })
       : taskCreatePayload(form.value)
+    if (isEditing.value && activityLocked.value) delete payload.allow_late_submission
     const res = isEditing.value
       ? await updateTeacherTask(editingId.value, payload, { silent: true })
       : await createTeacherTask(payload, { silent: true })
@@ -326,14 +327,26 @@ function createAnother() {
 }
 
 const shareBusy = ref(false)
+onShareAppMessage(() => {
+  const title = form.value.title.trim() || "亲子任务"
+  const requirement = form.value.requirements.trim()
+  return {
+    title: requirement ? `${title}｜${requirement}` : title,
+    path: createdId.value > 0
+      ? `/pages/tasks/detail?id=${createdId.value}&from=share`
+      : editingId.value > 0
+        ? `/pages/tasks/detail?id=${editingId.value}&from=share`
+        : "/pages/tasks/index"
+  }
+})
 async function shareCreated() {
   if (!createdId.value || shareBusy.value) return
   shareBusy.value = true
-  uni.showLoading({ title: "生成小程序码", mask: true })
+  uni.showLoading({ title: "生成海报", mask: true })
   try {
     await saveTaskShareCard(createdId.value, fetchTaskShareCard)
     uni.hideLoading()
-    uni.showToast({ title: "已保存，可转发给家长", icon: "none" })
+    uni.showToast({ title: "海报已保存，可转发给家长", icon: "none" })
   } catch (e) {
     console.error("[tasks-create] share failed:", e?.message || e)
     uni.showToast({
@@ -357,7 +370,7 @@ onLoad((opts) => {
 
 <template>
   <!-- 底部双行操作区为局部布局值，tokens 暂无对应项。 -->
-  <PageShell background="var(--color-identity-dna-bone)" bottom-space="190rpx">
+  <PageShell background="var(--color-identity-canvas-light)" bottom-space="190rpx">
     <view class="page">
       <view class="page-head">
         <view class="back" @click="goBack">‹</view>
@@ -553,10 +566,8 @@ onLoad((opts) => {
             <text class="success-type">记录型</text>
           </view>
           <view class="success-actions">
-            <view class="state-action" @click="shareCreated">分享卡片</view>
-            <view class="state-action is-secondary" @click="isEditing ? goDetail() : goList()">
-              {{ isEditing ? "查看任务" : "去任务列表" }}
-            </view>
+            <button class="state-action" open-type="share">分享给家长</button>
+            <view class="state-action is-secondary" @click="shareCreated">保存海报</view>
           </view>
         </view>
       </template>
@@ -566,7 +577,7 @@ onLoad((opts) => {
       <view v-if="!loading && !loadError" class="dock">
         <view class="dock-copy">
           <text class="dock-summary">{{ succeeded ? (isEditing ? "修改已保存" : "任务已创建") : scopeSummary }}</text>
-          <text class="dock-hint">{{ succeeded ? "分享卡片给家长" : dockHint }}</text>
+          <text class="dock-hint">{{ succeeded ? "转发给家长，或保存海报" : dockHint }}</text>
         </view>
         <view v-if="!succeeded" class="dock-btn" :class="{ 'is-disabled': !canSubmit }" @click="submitTask">
           {{ submitLabel }}
@@ -857,7 +868,7 @@ onLoad((opts) => {
 
 .chev {
   flex: none;
-  color: $color-identity-dna-ink-soft;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-xl;
 }
 
@@ -949,7 +960,7 @@ onLoad((opts) => {
   padding: 0 $spacing-sm;
   border-radius: $border-radius-full;
   background: $color-identity-dna-sage-soft;
-  color: $color-identity-dna-sage-deep;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xs;
   line-height: 1.8;
 }
@@ -965,11 +976,18 @@ onLoad((opts) => {
   display: flex;
   align-items: center;
   justify-content: center;
+  border: 0;
   border-radius: $border-radius-full;
   background: $color-identity-dna-pine;
   color: $color-identity-dna-bone;
+  font-family: inherit;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
+  line-height: 1.5;
+}
+
+.state-action::after {
+  border: none;
 }
 
 .state-action.is-secondary {
@@ -1039,7 +1057,7 @@ onLoad((opts) => {
 
 .dock-btn.is-disabled {
   background: $color-identity-dna-hair;
-  color: $color-identity-dna-ink-soft;
+  color: $color-identity-dna-ink-bone;
   box-shadow: none;
 }
 
@@ -1149,7 +1167,7 @@ onLoad((opts) => {
   justify-content: center;
   border-radius: $border-radius-full;
   background: $color-identity-dna-sage-soft;
-  color: $color-identity-dna-sage-deep;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
 }

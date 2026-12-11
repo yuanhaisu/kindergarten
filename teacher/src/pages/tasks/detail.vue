@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad, onShow, onPullDownRefresh } from "@dcloudio/uni-app"
+import { onLoad, onShow, onPullDownRefresh, onShareAppMessage } from "@dcloudio/uni-app"
 import {
   fetchTeacherTaskDetail,
   fetchTeacherTaskCheckinHistory,
@@ -16,7 +16,7 @@ import {
   formatRecordTime,
   shanghaiTodayKey
 } from "@/utils/time"
-import { freqLabel, stickerGlyph } from "@/utils/tasks"
+import { freqLabel, stickerGlyph as legacyStickerGlyph } from "@/utils/tasks"
 import {
   SUPPLEMENT_STICKERS,
   checkinTrace,
@@ -32,6 +32,10 @@ import { saveTaskShareCard } from "@/utils/task-share.mjs"
 import PageShell from "@/components/PageShell.vue"
 
 const HISTORY_PAGE_SIZE = 5
+const RECORD_STICKER_KEYS = new Set(["flower", "heart", "thumb", "smile", "clap"])
+function stickerGlyph(key) {
+  return RECORD_STICKER_KEYS.has(key) ? legacyStickerGlyph(key) : "•"
+}
 const taskId = ref(0)
 const fromPage = ref("09")
 const task = ref({})
@@ -352,14 +356,22 @@ function goBack() {
 }
 
 const shareBusy = ref(false)
+onShareAppMessage(() => {
+  const title = task.value.title || "亲子任务"
+  const requirement = requirementsText.value
+  return {
+    title: requirement ? `${title}｜${requirement}` : title,
+    path: taskId.value > 0 ? `/pages/tasks/detail?id=${taskId.value}&from=share` : "/pages/tasks/index"
+  }
+})
 async function shareTaskCard() {
   if (!taskId.value || shareBusy.value) return
   shareBusy.value = true
-  uni.showLoading({ title: "生成小程序码", mask: true })
+  uni.showLoading({ title: "生成海报", mask: true })
   try {
     await saveTaskShareCard(taskId.value, fetchTaskShareCard)
     uni.hideLoading()
-    uni.showToast({ title: "已保存，可转发班级群", icon: "none" })
+    uni.showToast({ title: "海报已保存，可转发给家长", icon: "none" })
   } catch (e) {
     console.error("[tasks-detail] share failed:", e?.message || e)
     const message = e?.message || ""
@@ -393,7 +405,7 @@ onPullDownRefresh(refreshAll)
 </script>
 
 <template>
-  <PageShell background="var(--color-identity-dna-bone)">
+  <PageShell background="var(--color-identity-canvas-light)">
     <view class="page">
       <view class="page-head">
         <view class="back" @click="goBack">‹</view>
@@ -497,8 +509,8 @@ onPullDownRefresh(refreshAll)
           <text class="state-title">还没有家长提交</text>
           <text class="state-desc">把任务发给家长，提交后会出现在这里。</text>
           <view class="state-actions">
-            <view class="state-action" @click="shareTaskCard">生成小程序码</view>
-            <view class="state-action is-secondary" @click="retryAll">刷新</view>
+            <button class="state-action" open-type="share">转发给家长</button>
+            <view class="state-action is-secondary" @click="shareTaskCard">保存海报</view>
           </view>
         </view>
 
@@ -619,9 +631,14 @@ onPullDownRefresh(refreshAll)
             <text class="settings-value">{{ structureLocked ? "有提交，结构已锁定" : "查看任务设置" }}</text>
             <text class="chev">›</text>
           </view>
+          <button class="settings-cell" open-type="share">
+            <text class="settings-label">分享任务</text>
+            <text class="settings-value">转发给家长</text>
+            <text class="chev">›</text>
+          </button>
           <view class="settings-cell" @click="shareTaskCard">
-            <text class="settings-label">生成小程序码</text>
-            <text class="settings-value">{{ shareBusy ? "生成中…" : "转发班级群" }}</text>
+            <text class="settings-label">保存海报</text>
+            <text class="settings-value">{{ shareBusy ? "生成中…" : "转发兜底" }}</text>
             <text class="chev">›</text>
           </view>
         </view>
@@ -667,7 +684,12 @@ onPullDownRefresh(refreshAll)
         </view>
         <view class="sheet-footer">
           <view class="footer-btn secondary" @click="closeComposer">取消</view>
-          <view class="footer-btn primary" :class="{ 'is-busy': responding }" @click="submitResponse">
+          <view
+            class="footer-btn primary"
+            :class="{ 'is-busy': responding, 'is-disabled': !selectedSticker }"
+            :aria-disabled="!selectedSticker || responding"
+            @click="submitResponse"
+          >
             {{ responding ? "发送中…" : "发送回应" }}
           </view>
         </view>
@@ -822,7 +844,7 @@ onPullDownRefresh(refreshAll)
 
 .chip-frequency {
   background: $color-identity-dna-sage-soft;
-  color: $color-identity-dna-sage-deep;
+  color: $color-identity-dna-pine;
 }
 
 .hero-title {
@@ -843,7 +865,7 @@ onPullDownRefresh(refreshAll)
 }
 
 .meta-dot {
-  color: $color-identity-dna-ink-soft;
+  color: $color-identity-dna-ink-bone;
 }
 
 .hero-desc {
@@ -869,7 +891,7 @@ onPullDownRefresh(refreshAll)
   padding: 0 $spacing-xs;
   border-radius: $border-radius-sm;
   background: $color-identity-dna-sage-soft;
-  color: $color-identity-dna-sage-deep;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-semibold;
 }
@@ -944,7 +966,7 @@ onPullDownRefresh(refreshAll)
 
 .tab.is-active {
   background: $color-identity-dna-sage-soft;
-  color: $color-identity-dna-sage-deep;
+  color: $color-identity-dna-pine;
   font-weight: $typography-font-weight-semibold;
 }
 
@@ -1002,7 +1024,7 @@ onPullDownRefresh(refreshAll)
   justify-content: center;
   border-radius: $border-radius-full;
   background: $color-identity-dna-sage-soft;
-  color: $color-identity-dna-sage-deep;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
 }
@@ -1036,7 +1058,7 @@ onPullDownRefresh(refreshAll)
 
 .trace-tag.is-modified {
   background: $color-identity-dna-marigold-soft;
-  color: $color-identity-dna-terracotta-text;
+  color: $color-identity-dna-pine;
 }
 
 .trace-tag.is-withdrawn {
@@ -1047,7 +1069,7 @@ onPullDownRefresh(refreshAll)
 .when {
   display: block;
   margin-top: $spacing-xs;
-  color: $color-identity-dna-ink-soft;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-xs;
   line-height: 1.5;
 }
@@ -1135,11 +1157,14 @@ onPullDownRefresh(refreshAll)
   display: flex;
   align-items: center;
   justify-content: center;
+  border: 0;
   border-radius: $border-radius-full;
   background: $color-identity-dna-pine;
   color: $color-identity-dna-bone;
+  font-family: inherit;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-semibold;
+  line-height: 1.5;
 }
 
 .text-action {
@@ -1228,12 +1253,23 @@ onPullDownRefresh(refreshAll)
 
 .settings-cell {
   // 设置行高度为局部排版值。
+  width: 100%;
   min-height: 104rpx;
   padding: $spacing-md $spacing-lg;
   display: flex;
   align-items: center;
   gap: $spacing-md;
+  border: 0;
   border-bottom: 1rpx solid $color-identity-dna-hair-soft;
+  background: transparent;
+  font-family: inherit;
+  line-height: 1.5;
+  text-align: left;
+}
+
+.settings-cell::after,
+.state-action::after {
+  border: none;
 }
 
 .settings-cell:last-child {
@@ -1255,7 +1291,7 @@ onPullDownRefresh(refreshAll)
 
 .chev {
   flex: none;
-  color: $color-identity-dna-ink-soft;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-lg;
 }
 
@@ -1533,6 +1569,11 @@ onPullDownRefresh(refreshAll)
   opacity: 0.6;
 }
 
+.footer-btn.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
 .history-body {
   flex: 1;
   min-height: 0;
@@ -1631,7 +1672,7 @@ onPullDownRefresh(refreshAll)
 }
 
 .pager-btn.is-disabled {
-  color: $color-identity-dna-ink-soft;
+  color: $color-identity-dna-ink-bone;
 }
 
 @keyframes sk-pulse {

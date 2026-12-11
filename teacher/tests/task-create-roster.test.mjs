@@ -103,6 +103,7 @@ function createCreateHarness(t, { fetchTeacherClassStudents, createTeacherTask, 
   const bindings = {
     ...vueBindings,
     onLoad(handler) { loadHandler = handler },
+    onShareAppMessage() {},
     createTeacherTask: createTeacherTask || (async () => ({ data: { id: 123 } })),
     updateTeacherTask: updateTeacherTask || (async () => ({ data: { id: 123 } })),
     fetchTeacherTaskDetail: fetchTeacherTaskDetail || (async () => ({
@@ -248,6 +249,29 @@ test("创建页补交开关进入真实提交载荷", async (t) => {
   assert.equal(api.form.value.allow_late_submission, true)
   await api.submitTask()
   assert.equal(payload.allow_late_submission, true)
+})
+
+test("活动任务编辑不得把补交开关放进真实更新载荷", async (t) => {
+  let payload
+  const activityTask = { ...structuredClone(recordTask), activity_id: "act-1" }
+  const { api, load } = createCreateHarness(t, {
+    fetchTeacherClassStudents: async () => ({ data: { list: [{ student_id: 9, name: "历史目标" }] } }),
+    fetchTeacherTaskDetail: async () => ({
+      data: { task: activityTask, stats: { submission_history_count: 0 }, checkins: { list: [] } }
+    }),
+    updateTeacherTask: async (_id, data) => {
+      payload = data
+      return { data: { id: 123 } }
+    }
+  })
+  load({ id: "123", from: "10" })
+  await flush()
+  assert.equal(api.lateLocked.value, true)
+  api.form.value.allow_late_submission = true
+  await api.submitTask()
+  assert.equal(Object.hasOwn(payload, "allow_late_submission"), false)
+  assert.equal(Object.hasOwn(payload, "frequency"), false)
+  assert.equal(Object.hasOwn(payload, "start_date"), false)
 })
 
 test("有提交的编辑页仍可切换并发送补交安全字段", async (t) => {

@@ -49,11 +49,7 @@ const viewState = computed(() => {
 })
 const showSummary = computed(() => hasLoaded.value && !hardError.value && !isAllEmpty.value)
 const className = computed(() => classInfo.value?.name || "本班")
-const parentCount = computed(() => {
-  const value = Number(classInfo.value?.parent_count)
-  return Number.isFinite(value) && value > 0 ? value : 0
-})
-const classSubtitle = computed(() => parentCount.value > 0 ? `${className.value} · ${parentCount.value} 位家长` : className.value)
+const classSubtitle = computed(() => className.value)
 
 async function loadClassInfo() {
   try {
@@ -140,7 +136,7 @@ function responseStateText(task) {
   if (pending > 0) return period > 0 && period < pending ? `待回应 ${pending} · 本周期 ${period}` : `待回应 ${pending}`
   if (!active && participantCount(task) > 0) return missing > 0 ? `已完成 · 未提交 ${missing}` : "已完成"
   if (missing > 0) return `未提交 ${missing}`
-  return active ? "待家长提交" : "已结束"
+  return active ? "已收齐" : "已结束"
 }
 
 function unsubmittedLabel(task) {
@@ -150,7 +146,11 @@ function unsubmittedLabel(task) {
 }
 
 function missingLabel(task) {
-  if (responseStateText(task).includes("未提交")) return ""
+  const state = responseStateText(task)
+  if (state.includes("未提交")) {
+    const unbound = Number(task.unbound_count || 0)
+    return !isTaskActive(task, today.value) && unbound > 0 ? `其中未绑定 ${unbound}` : ""
+  }
   return unsubmittedLabel(task)
 }
 
@@ -168,7 +168,7 @@ onPullDownRefresh(loadTasks)
 </script>
 
 <template>
-  <PageShell background="var(--color-identity-dna-bone)">
+  <PageShell background="var(--color-identity-canvas-light)">
     <view class="page">
       <view class="page-head">
         <view class="head-copy">
@@ -341,7 +341,7 @@ onPullDownRefresh(loadTasks)
 }
 
 .summary-dot {
-  color: $color-identity-dna-ink-soft;
+  color: $color-identity-dna-ink-bone;
 }
 
 .summary-pending {
@@ -401,7 +401,7 @@ onPullDownRefresh(loadTasks)
 
 .filter.is-active .filter-count {
   background: $color-identity-dna-sage-deep;
-  color: $color-identity-dna-bone;
+  color: $color-identity-dna-card;
 }
 
 .task-list,
@@ -486,7 +486,7 @@ onPullDownRefresh(loadTasks)
 }
 
 .meta-dot {
-  color: $color-identity-dna-ink-soft;
+  color: $color-identity-dna-ink-bone;
 }
 
 .task-desc {
@@ -526,7 +526,7 @@ onPullDownRefresh(loadTasks)
 }
 
 .progress-pending.is-zero {
-  color: $color-identity-dna-ink-soft;
+  color: $color-identity-dna-ink-bone;
 }
 
 .progress-track {
@@ -548,7 +548,7 @@ onPullDownRefresh(loadTasks)
 }
 
 .transfer-note {
-  color: $color-identity-dna-ink-soft;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-xs;
   line-height: 1.5;
 }
