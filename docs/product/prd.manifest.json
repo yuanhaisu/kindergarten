@@ -1007,7 +1007,6 @@
         { "id": "filter-empty", "query": "state=filter-empty", "kind": "v1" },
         { "id": "detail-sheet", "query": "state=detail-sheet", "kind": "v1" },
         { "id": "read-status-sheet", "query": "state=read-status-sheet", "kind": "v1" },
-        { "id": "remind-success", "query": "state=remind-success", "kind": "v1" },
         { "id": "error", "query": "state=error", "kind": "v1" }
       ],
       "stateStatus": "notes",
@@ -1038,7 +1037,7 @@
       "params": ["id=202|204|205|206", "state=share|attachment|error", "teacher_state"],
       "contract": { "files": ["backend/api/api-teacher/04-notices.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "G7：已发布仅分享/看回执；草稿/定时仅编辑；存量撤回只读看回执；不做撤回/删除/取消定时/重发/失败重试。"
+      "notes": "G7：已发布仅分享阻塞说明/看回执；草稿/定时仅编辑；存量撤回只读看回执；不做撤回/删除/取消定时/重发/失败重试。"
     },
     {
       "id": "teacher/08b-notice-receipts",
@@ -1064,7 +1063,7 @@
       "params": ["id=202|201|204|205", "tab=unread|unconfirmed|confirmed|read", "q=<name>", "state=remind-success|error", "teacher_state"],
       "contract": { "files": ["backend/api/api-teacher/04-notices.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "G7：只提醒未读、24h 去重；待确认仅分享；不做失败/撤回/重发/删除/取消定时。"
+      "notes": "G7：只提醒未读、24h 去重；分享入口明确 BLOCKED；不做失败/撤回/重发/删除/取消定时。"
     },
     {
       "id": "teacher/09-tasks-index",

@@ -36,13 +36,6 @@
         <button class="link-btn" id="retry" type="button">重试</button>
       </div>
 
-      <div class="state-block" id="deleted-block" hidden>
-        <span class="state-mark" aria-hidden="true">删</span>
-        <p class="state-title">通知已删除</p>
-        <p class="state-copy">这条通知不会再出现在列表里，家长端也不会看到。</p>
-        <button class="link-btn" id="deleted-back" type="button">返回通知列表</button>
-      </div>
-
       <div id="detail-body">
         <article class="detail-card card" id="detail-card">
           <header class="detail-head">
@@ -94,37 +87,11 @@
     <div class="dock dock--light" id="dock" hidden>
       <div class="dock-meta">
         <span class="dock-scope" id="dock-scope">已发布 · 小一班</span>
-        <span class="dock-links">
-          <button class="link-btn dock-revoke" id="revoke-btn" type="button">撤回</button>
-          <button class="link-btn dock-delete" id="delete-btn" type="button">删除</button>
-        </span>
       </div>
       <div class="dock-actions">
         <button class="btn btn--ghost" id="secondary" type="button">查看回执</button>
         <button class="btn btn--primary" id="primary" type="button">分享到班级群</button>
       </div>
-    </div>
-
-    <div class="sheet-layer" id="confirm-layer" hidden>
-      <div class="sheet-scrim" id="confirm-scrim" aria-hidden="true"></div>
-      <section class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
-        <span class="sheet-grip" aria-hidden="true"></span>
-        <header class="sheet-head">
-          <div class="sheet-heading">
-            <h2 class="sheet-title" id="confirm-title">撤回这条通知？</h2>
-            <p class="sheet-sub" id="confirm-sub">撤回后不可恢复</p>
-          </div>
-          <button class="icon-btn sheet-close" id="confirm-close" type="button" aria-label="关闭确认">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
-          </button>
-        </header>
-        <p class="confirm-copy" id="confirm-copy"></p>
-        <ul class="confirm-list" id="confirm-list"></ul>
-        <div class="sheet-actions">
-          <button class="btn btn--ghost" id="confirm-cancel" type="button">再想想</button>
-          <button class="btn btn--danger" id="confirm-submit" type="button">确认撤回</button>
-        </div>
-      </section>
     </div>
 
     <div class="sheet-layer" id="share-layer" hidden>
@@ -134,8 +101,8 @@
           <div class="sheet-grip" aria-hidden="true"></div>
           <header class="sheet-head">
             <div class="sheet-copy">
-              <h2 class="sheet-title" id="share-sheet-title">分享到班级群</h2>
-              <p class="sheet-sub">分享到群最快；海报可保存后转发</p>
+              <h2 class="sheet-title" id="share-sheet-title">分享暂不可用</h2>
+              <p class="sheet-sub">跨小程序分享尚未接入</p>
             </div>
             <button class="icon-btn sheet-close" id="share-close" type="button" aria-label="关闭分享">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
@@ -155,29 +122,16 @@
               <p class="share-card-requirement" id="share-excerpt"></p>
               <p class="share-card-meta" id="share-time"></p>
               <p class="share-card-deadline" id="share-requirement" hidden>需家长确认</p>
-              <div class="share-card-bottom">
-                <div class="share-card-qr-block" aria-hidden="true">
-                  <div class="share-card-qr"><span class="share-card-qr-grid"></span></div>
-                  <span class="share-card-qr-mark">示例码</span>
-                </div>
-                <span class="share-card-scan">
-                  <span class="share-card-scan-title">长按识别</span>
-                  <span class="share-card-scan-note">家长端小程序 · 查看通知</span>
-                </span>
-              </div>
-              <p class="share-card-footer" id="share-footer">养成星球 · 小一班</p>
+              <p class="share-card-footer" id="share-footer">养成星球 · 需确认收到</p>
             </div>
           </div>
         </div>
 
         <div class="share-sheet-dock">
-          <p class="sheet-foot share-multi" id="share-multi" hidden></p>
-          <p class="sheet-foot sheet-foot--caution">卡片转发到群后无法撤回；撤回通知不会收回群里的卡片。</p>
+          <p class="sheet-foot sheet-foot--caution" id="share-blocked">跨小程序分享尚未接入，暂不能分享到家长端。</p>
           <div class="share-actions">
-            <button class="btn btn--primary" id="share-native" type="button">分享到群</button>
-            <button class="btn btn--ghost" id="share-save" type="button">保存海报</button>
+            <button class="btn btn--primary" id="share-dismiss" type="button">知道了</button>
           </div>
-          <p class="sheet-foot sheet-foot--generated">已生成分享卡片，转发到班级群后家长可见</p>
         </div>
       </section>
     </div>

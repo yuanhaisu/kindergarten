@@ -33,6 +33,16 @@ async function loadSetup(bindings) {
   return component.setup({}, { expose() {} })
 }
 
+test("家长确认 PRD 与 v1 契约一致，不保留截止 409 分支", () => {
+  const repoRoot = join(HERE, "../..")
+  const prd = readFileSync(join(repoRoot, "docs/product/prd/pages/parent-07a-notice-confirm.md"), "utf8")
+  const api = readFileSync(join(repoRoot, "backend/api/api-parent/02-notice.md"), "utf8")
+  assert.doesNotMatch(prd, /409 截止|契约有截止 409|确认接口忽略截止|后端保证不触发/)
+  assert.match(prd, /v1 不做确认截止/)
+  assert.match(api, /v1 不设确认截止/)
+  assert.doesNotMatch(api, /确认.*409|409.*确认截止/)
+})
+
 test("存量撤回通知只读展示，不标记已读也不显示确认栏", async () => {
   let loadHandler
   let markReadCalls = 0

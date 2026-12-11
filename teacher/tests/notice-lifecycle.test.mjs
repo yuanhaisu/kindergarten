@@ -142,7 +142,11 @@ async function receiptHarness(t, overrides = {}) {
   let loaded
   let shareHandler
   installUni(t)
-  const calls = { receipts: [], remind: [] }
+  const calls = { receipts: [], remind: [], lists: [], nav: [], back: [] }
+  installUni(t, {
+    navigateTo(url) { calls.nav.push(url) },
+    navigateBack() { calls.back.push("back") }
+  })
   const bindings = {
     ...vueBindings,
     onLoad(handler) { loaded = handler },
@@ -151,7 +155,10 @@ async function receiptHarness(t, overrides = {}) {
     onReachBottom() {},
     onShareAppMessage(handler) { shareHandler = handler },
     StateBlock: { render() { return null } },
-    fetchTeacherNotices: async () => ({ data: { list: [], total: 0 } }),
+    fetchTeacherNotices: async (params) => {
+      calls.lists.push(params)
+      return { data: { list: [], total: 0 } }
+    },
     fetchTeacherNotice: async () => ({ data: {
       id: 202,
       title: "秋季运动会通知",
@@ -223,13 +230,17 @@ for (const [label, status] of [["草稿", 0], ["定时", 1]]) {
         attachments: []
       } })
     })
-    load({ id: "204", tab: "unread" })
+    load({ id: "204", tab: "unread", from: "02" })
     await flush()
     await flush()
 
     assert.equal(api.receiptVisible.value, true)
     assert.equal(api.receiptUnavailable.value, true)
     assert.equal(calls.receipts.length, 0, "草稿/定时不得把目标家长名单当回执展示")
+
+    api.closeReceipts()
+    assert.equal(api.receiptVisible.value, false)
+    assert.deepEqual(calls.back, ["back"], "from=02 的无回执深链也必须返回工作台")
   })
 }
 
@@ -295,6 +306,55 @@ test("08 筛选空态列表头显示当前条数与完整总数", async (t) => {
   assert.equal(api.listCountText.value, "0 条 / 共 6 条")
 })
 
+test("08 全量空态说明与发通知按钮恢复新建行为", async (t) => {
+  const { api, calls, load } = await receiptHarness(t)
+  load()
+  await flush()
+
+  assert.deepEqual(api.listEmptyCopy.value, {
+    title: "还没有通知",
+    description: "发一条通知，家长在小程序里就能查看。",
+    actionText: "发通知"
+  })
+  api.handleListEmptyAction()
+  assert.deepEqual(calls.nav, [{ url: "/pages/notice/create" }])
+  const source = readFileSync(join(ROOT, "src/pages/notice/index.vue"), "utf8")
+  assert.match(source, /class="list-empty-action" @click="handleListEmptyAction"/)
+})
+
+test("08 筛选空态清除状态与类型筛选并恢复完整列表", async (t) => {
+  const { api, calls, load } = await receiptHarness(t, {
+    fetchTeacherNotices: async (params) => {
+      calls.lists.push(params)
+      const filtered = params.status === 2 || params.category === "homework"
+      return { data: {
+        list: filtered ? [] : [{ id: 202, status: 2, title: "秋季运动会通知" }],
+        total: filtered ? 0 : 1,
+        stats: { total_count: 6, published_count: 3, avg_read_rate: "56%" }
+      } }
+    }
+  })
+  load()
+  await flush()
+
+  api.activeStatus.value = "2"
+  api.activeCategory.value = "homework"
+  await api.loadNotices(true)
+  assert.equal(api.listCountText.value, "0 条 / 共 6 条")
+  assert.deepEqual(api.listEmptyCopy.value, {
+    title: "没有符合条件的通知",
+    description: "换个状态或类型，或者清除筛选看全部。",
+    actionText: "清除筛选"
+  })
+
+  api.handleListEmptyAction()
+  await flush()
+  assert.equal(api.activeStatus.value, "all")
+  assert.equal(api.activeCategory.value, "all")
+  assert.deepEqual(calls.lists.at(-1), { page: 1, page_size: 20 })
+  assert.equal(api.notices.value[0].id, 202)
+})
+
 test("08a 详情按契约展示作者昵称与头像", async (t) => {
   const { api, load } = await receiptHarness(t, {
     fetchTeacherNotice: async () => ({ data: {
@@ -346,6 +406,31 @@ test("08a 分享阻塞预览补齐封面与发布时间", async (t) => {
   const source = readFileSync(join(ROOT, "src/pages/notice/index.vue"), "utf8")
   assert.match(source, /class="share-cover"/)
   assert.match(source, /\{\{ sharePublishedAt \}\}/)
+})
+
+test("08a 多班分享预览只说明阻塞，不暗示可分别转发", async (t) => {
+  const { api, load } = await receiptHarness(t, {
+    fetchTeacherNotice: async () => ({ data: {
+      id: 202,
+      title: "秋季运动会通知",
+      content: "正文",
+      status: 2,
+      need_confirm: true,
+      class_names: ["小一班", "小二班"],
+      published_at: "2026-11-18T09:00:00",
+      read_stats: { read_count: 1, unread_count: 1, confirmed_count: 0, unconfirmed_count: 1, total_count: 2, read_rate: "50%" },
+      attachments: []
+    } })
+  })
+  load()
+  await flush()
+  await api.openDetail({ id: 202 })
+  api.openShare()
+
+  assert.equal(api.shareBlockedCopy.value, "本通知覆盖 2 个班级。跨小程序分享尚未接入，暂不能分享到家长端。")
+  assert.doesNotMatch(api.shareBlockedCopy.value, /转发|分别/)
+  const source = readFileSync(join(ROOT, "src/pages/notice/index.vue"), "utf8")
+  assert.doesNotMatch(source, /请分别转发到对应班级群/)
 })
 
 test("08b 搜索把 q 发给服务端，搜索空态可清除并恢复", async (t) => {
@@ -592,32 +677,66 @@ test("老师测试用例的未读通知口径与 API/PRD 一致", () => {
   assert.doesNotMatch(noConfirm, /首页待办未读通知统计不包含此通知/)
 })
 
-test("08a/08b 证据清单只引用真实文件且分享保持 BLOCKED", () => {
+test("08/08a/08b 证据只保留 v1 行为且引用文件真实存在", () => {
   const repoRoot = join(ROOT, "..")
+  const manifest = JSON.parse(readFileSync(join(repoRoot, "docs/product/prd.manifest.json"), "utf8"))
+  const pageIds = [
+    "teacher/08-notice-index",
+    "teacher/08a-notice-detail",
+    "teacher/08b-notice-receipts"
+  ]
+  const forbiddenDetailActions = new Set(["撤回", "删除", "取消定时", "重发这条", "重试发送"])
+
+  for (const pageId of pageIds) {
+    const page = manifest.pages.find((item) => item.id === pageId)
+    assert.ok(page, `manifest 缺少 ${pageId}`)
+    for (const state of page.states) {
+      const dir = join(repoRoot, "docs/product/evidence", pageId.replace("/", "-"))
+      const jsonFile = join(dir, `${state.id}.json`)
+      const pngFile = join(dir, `${state.id}.png`)
+      assert.ok(existsSync(jsonFile), `${pageId}/${state.id} 缺少 JSON 证据`)
+      assert.ok(existsSync(pngFile), `${pageId}/${state.id} 缺少 PNG 证据`)
+      const evidence = JSON.parse(readFileSync(jsonFile, "utf8"))
+      const text = JSON.stringify(evidence)
+      if (pageId === "teacher/08a-notice-detail") {
+        assert.equal(evidence.buttons.some((button) => forbiddenDetailActions.has(button.text)), false,
+          `${pageId}/${state.id} 仍展示退役动作`)
+        assert.doesNotMatch(text, /重发这条|请分别转发到对应班级群/)
+      }
+      if (pageId === "teacher/08-notice-index") {
+        assert.doesNotMatch(text, /再次提醒/)
+      }
+      if (pageId === "teacher/08b-notice-receipts") {
+        assert.doesNotMatch(text, /只能分享到班级群|转发班级群可以再提醒一次|请分别转发到对应班级群/)
+      }
+    }
+  }
+
+  const indexPage = manifest.pages.find((page) => page.id === "teacher/08-notice-index")
+  assert.equal(indexPage.states.some((state) => state.id === "remind-success"), false,
+    "08 列表/详情不得保留再次提醒证据")
+
   const share = JSON.parse(readFileSync(join(repoRoot, "docs/product/evidence/teacher-08a-notice-detail/share.json"), "utf8"))
-  const shareText = JSON.stringify(share)
-  assert.doesNotMatch(shareText, /分享到群最快|保存海报|已生成分享卡片/)
-  assert.equal(share.buttons.some((button) => button.text === "分享到群" || button.text === "保存海报"), false)
+  assert.doesNotMatch(JSON.stringify(share), /分享到群最快|保存海报|已生成分享卡片|请分别转发/)
+  assert.match(share.bodyText, /分享暂不可用/)
   assert.match(share.bodyText, /跨小程序分享尚未接入，暂不能分享到家长端。/)
 
   const remindSuccess = JSON.parse(readFileSync(join(repoRoot, "docs/product/evidence/teacher-08b-notice-receipts/remind-success.json"), "utf8"))
   assert.match(remindSuccess.url, /tab=unread&state=remind-success/)
-  assert.doesNotMatch(remindSuccess.url, /tab=unconfirmed/)
+  assert.match(remindSuccess.bodyText, /已提醒 7 位未读家长/)
+  assert.doesNotMatch(remindSuccess.bodyText, /转发班级群可以再提醒一次/)
 
   for (const file of [
+    "docs/product/prd/pages/teacher-08-notice-index.md",
     "docs/product/prd/pages/teacher-08a-notice-detail.md",
     "docs/product/prd/pages/teacher-08b-notice-receipts.md"
   ]) {
     const source = readFileSync(join(repoRoot, file), "utf8")
-    assert.doesNotMatch(source, /remind-duplicate\.json/)
+    assert.doesNotMatch(source, /remind-duplicate\.json|只能分享到班级群|转发班级群可以再提醒一次|请分别转发到对应班级群/)
     for (const ref of evidenceRefs(source)) {
       assert.ok(existsSync(join(repoRoot, ref)), `${file} 引用了不存在的证据：${ref}`)
     }
   }
-
-  const manifest = JSON.parse(readFileSync(join(repoRoot, "docs/product/prd.manifest.json"), "utf8"))
-  const receiptsPage = manifest.pages.find((page) => page.id === "teacher/08b-notice-receipts")
-  assert.equal(receiptsPage.states.some((state) => state.id === "remind-duplicate"), false)
 })
 
 async function homeHarness(t, overrides = {}) {

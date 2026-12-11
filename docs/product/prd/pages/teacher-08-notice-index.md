@@ -60,7 +60,6 @@
 | 筛选空态 | `?state=filter-empty` | 已发布 + 作业 0 条；`0 条 / 共 6 条` + 清除筛选 | `filter-empty.json` |
 | 详情 sheet | `?state=detail-sheet` | 202 详情 sheet；回执 21/7/18；75%；1 附件 | `detail-sheet.json` |
 | 未读名单 sheet | `?state=read-status-sheet` | 202 详情 + 未读名单展开 | `read-status-sheet.json` |
-| 提醒成功 | `?state=remind-success` | 202 详情；按钮「已提醒 · 刚刚」+ 内联说明 | `remind-success.json` |
 | 错误 | `?state=error` | 概览/筛选隐藏；错误块 + 重试 | `error.json` |
 
 > 存量撤回通知只读展示；v1 不提供撤回、删除、重发、取消定时或失败重试动作。
@@ -135,7 +134,7 @@
 
 ## 11. 证据
 
-- DOM/状态：`docs/product/evidence/teacher-08-notice-index/{default,empty,filter-empty,detail-sheet,read-status-sheet,remind-success,error}.json`
+- DOM/状态：`docs/product/evidence/teacher-08-notice-index/{default,empty,filter-empty,detail-sheet,read-status-sheet,error}.json`
 - 截图：同目录 `*.png`
 - 源码：`teacher/08-notice-index/{app.js,index.html,notes.md}`、`_shared/notice-mock.js`、`_shared/teacher-demo-state.js`
 - 契约：`backend/api/api-teacher/04-notices.md`

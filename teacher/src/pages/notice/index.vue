@@ -55,7 +55,17 @@ const listCountText = computed(() => (
     ? `${total.value} 条 / 共 ${overviewTotal.value} 条`
     : `共 ${total.value} 条`
 ))
-const listEmptyText = computed(() => hasListFilter.value ? "没有符合条件的通知" : "暂无通知")
+const listEmptyCopy = computed(() => hasListFilter.value
+  ? {
+      title: "没有符合条件的通知",
+      description: "换个状态或类型，或者清除筛选看全部。",
+      actionText: "清除筛选"
+    }
+  : {
+      title: "还没有通知",
+      description: "发一条通知，家长在小程序里就能查看。",
+      actionText: "发通知"
+    })
 const avgReadRate = computed(() => {
   const raw = String(overviewStats.value.avg_read_rate ?? "").replace("%", "").trim()
   if (!raw) return null
@@ -183,6 +193,16 @@ function goCreate() {
   uni.navigateTo({ url: "/pages/notice/create" })
 }
 
+function handleListEmptyAction() {
+  if (!hasListFilter.value) {
+    goCreate()
+    return
+  }
+  activeStatus.value = "all"
+  activeCategory.value = "all"
+  loadNotices(true)
+}
+
 // ---- 详情弹层 ----
 
 const detailVisible = ref(false)
@@ -301,6 +321,11 @@ const shareCover = computed(() => (
 const sharePublishedAt = computed(() => (
   detail.value?.published_at ? `${formatTime(detail.value.published_at)} 发布` : ""
 ))
+const shareBlockedCopy = computed(() => {
+  const classCount = classNameList(detail.value).length
+  const scope = classCount > 1 ? `本通知覆盖 ${classCount} 个班级。` : ""
+  return `${scope}跨小程序分享尚未接入，暂不能分享到家长端。`
+})
 
 const receiptTabs = computed(() => {
   const counts = receiptCounts.value
@@ -428,7 +453,7 @@ function closeReceipts() {
   remindResult.value = null
   remindError.value = ""
   shareVisible.value = false
-  if (returnToHome && !receiptUnavailable.value) uni.navigateBack()
+  if (returnToHome) uni.navigateBack()
 }
 
 function changeReceiptTab(key) {
@@ -738,10 +763,12 @@ onReachBottom(loadMore)
       :error="loadError"
       @retry="loadNotices(true)"
     />
-    <StateBlock
-      v-else-if="!loading && notices.length === 0"
-      :empty-text="listEmptyText"
-    />
+    <view v-else-if="!loading && notices.length === 0" class="list-empty-state">
+      <view class="list-empty-mark" aria-hidden="true">·</view>
+      <text class="list-empty-title">{{ listEmptyCopy.title }}</text>
+      <text class="list-empty-copy">{{ listEmptyCopy.description }}</text>
+      <view class="list-empty-action" @click="handleListEmptyAction">{{ listEmptyCopy.actionText }}</view>
+    </view>
 
     <!-- 列表 -->
     <view v-else class="notice-list">
@@ -1085,10 +1112,7 @@ onReachBottom(loadMore)
           <text class="share-card-time">{{ sharePublishedAt }}</text>
           <text class="share-card-foot">养成星球 · {{ detail?.need_confirm ? "需确认收到" : "无需确认" }}</text>
         </view>
-        <text v-if="classNameList(detail).length > 1" class="share-multi">
-          本通知覆盖 {{ classNameList(detail).length }} 个班级群，请分别转发到对应班级群。
-        </text>
-        <text class="share-truth">跨小程序分享尚未接入，暂不能分享到家长端。</text>
+        <text class="share-truth">{{ shareBlockedCopy }}</text>
         <view class="share-cancel" @click="closeShare"><text>知道了</text></view>
       </view>
     </view>
@@ -1270,6 +1294,48 @@ onReachBottom(loadMore)
 .list-loading {
   font-size: $typography-font-size-xs;
   color: $color-text-hint;
+}
+
+.list-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: $spacing-md;
+  padding: $spacing-xl;
+  text-align: center;
+}
+
+.list-empty-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: $component-avatar-sm;
+  height: $component-avatar-sm;
+  border-radius: $border-radius-full;
+  background: $color-bg-card;
+  color: $color-text-hint;
+  font-size: $typography-font-size-3xl;
+  font-weight: 700;
+}
+
+.list-empty-title {
+  font-size: $typography-font-size-md;
+  color: $color-text-hint;
+}
+
+.list-empty-copy {
+  max-width: 100%;
+  font-size: $typography-font-size-sm;
+  color: $color-text-muted;
+  line-height: 1.5;
+}
+
+.list-empty-action {
+  padding: $spacing-sm $spacing-xl;
+  border-radius: $border-radius-full;
+  background: $color-brand-primary;
+  color: $color-text-on-accent;
+  font-size: $typography-font-size-base;
 }
 
 /* ===== 列表 ===== */
@@ -2201,7 +2267,6 @@ onReachBottom(loadMore)
   margin-top: $spacing-lg;
 }
 
-.share-multi,
 .share-truth {
   display: block;
   margin-top: $spacing-md;
