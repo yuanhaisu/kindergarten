@@ -69,6 +69,16 @@ func calendarLabel(meta map[string]calendarTypeMeta, t domain.EventType) (string
 	return string(t), ""
 }
 
+// parentCalendarLabel 仅家长端将缺失/内部键标签中性降级为「活动」，真实颜色保持不变。
+func parentCalendarLabel(meta map[string]calendarTypeMeta, t domain.EventType) (string, string) {
+	label, color := calendarLabel(meta, t)
+	label = strings.TrimSpace(label)
+	if label == "" || label == string(t) {
+		label = "活动"
+	}
+	return label, strings.TrimSpace(color)
+}
+
 // calendarNormalizeStatus 缺省 published；非法值返回 ok=false（调用方按无效参数处理）。
 func calendarNormalizeStatus(s string) (string, bool) {
 	switch strings.TrimSpace(s) {
@@ -116,7 +126,7 @@ const calendarChangeWindow = 7 * 24 * time.Hour
 
 // parentCalendarEventMap 家长端事件响应：仅展示所需字段 + 窗口内变更要旨。
 func parentCalendarEventMap(row *domain.CalendarEvent, meta map[string]calendarTypeMeta, now time.Time) map[string]any {
-	label, color := calendarLabel(meta, row.EventType)
+	label, color := parentCalendarLabel(meta, row.EventType)
 	m := map[string]any{
 		"id": row.ID, "title": row.Title, "description": row.Description,
 		"event_type": row.EventType, "event_type_label": label,
@@ -124,6 +134,9 @@ func parentCalendarEventMap(row *domain.CalendarEvent, meta map[string]calendarT
 		"start_time": calendarNullString(row.StartTime), "end_time": calendarNullString(row.EndTime),
 		"location": row.Location, "is_all_day": row.IsAllDay, "color": color,
 		"change_summary": nil,
+	}
+	if row.NoticeID != nil {
+		m["notice_id"] = *row.NoticeID
 	}
 	// 「尚未发生」按日期字符串比较（event_date 为 DATE 列，跨时区解析安全）：今天及以后算未发生。
 	if row.RevisedAt != nil && strings.TrimSpace(row.ChangeSummary) != "" &&

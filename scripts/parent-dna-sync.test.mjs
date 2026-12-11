@@ -381,15 +381,31 @@ test('accepted Wave 3 pages require wave 3 and fresh evidence', async () => {
 });
 
 test('sync changes only Wave 3 classification and preserves accepted entries and support', async () => {
-  const before = loadLock();
-  const acceptedSlugs = [...WAVE1_SLUGS, ...parentDna.WAVE2_SLUGS].filter((slug) => before.pages[slug].status === 'accepted');
-  assert.ok(acceptedSlugs.length > 0);
+  const entries = await buildEntries();
   const fixture = await createParentDnaFixture();
   try {
     fs.copyFileSync(
       path.join(repoRoot, 'docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json'),
       fixture.lockFile,
     );
+    const before = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    const acceptedSlugs = [...WAVE1_SLUGS, ...parentDna.WAVE2_SLUGS];
+    // 生产 lock 可以诚实处于全 pending；用临时 accepted 夹具验证 sync 的保持行为。
+    for (const slug of acceptedSlugs) {
+      const current = entries.pages[slug];
+      const fingerprint = parentDna.pageFingerprint(current.route);
+      before.pages[slug] = {
+        ...before.pages[slug],
+        wave: current.wave,
+        status: 'accepted',
+        codeSha256: fingerprint.sha256,
+        depsSha: fingerprint.depsSha,
+        reviewedAt: '2026-12-06',
+        reason: 'sync preservation fixture',
+      };
+    }
+    fs.writeFileSync(fixture.lockFile, `${JSON.stringify(before, null, 2)}\n`);
+
     const synced = fixture.run('sync');
     assert.equal(synced.status, 0, synced.stdout + synced.stderr);
 
@@ -491,8 +507,16 @@ test('all 13 contract states keep their design query and production route', asyn
 
 test('page lock rejects design and code drift instead of silently accepting it', async () => {
   const entries = await buildEntries();
-  const saved = loadLock().pages['02-login'];
   const current = entries.pages['02-login'];
+  const fingerprint = parentDna.pageFingerprint(current.route);
+  const saved = {
+    ...loadLock().pages['02-login'],
+    status: 'accepted',
+    codeSha256: fingerprint.sha256,
+    depsSha: fingerprint.depsSha,
+    reviewedAt: '2026-12-06',
+    reason: 'accepted drift fixture',
+  };
   assert.deepEqual(stalePageReasons(current, saved), []);
   assert.ok(stalePageReasons(current, { ...saved, designSha: 'changed' }).includes('B 设计源变了'));
   assert.ok(stalePageReasons(current, { ...saved, codeSha256: 'changed' }).includes('页面源码变了'));
