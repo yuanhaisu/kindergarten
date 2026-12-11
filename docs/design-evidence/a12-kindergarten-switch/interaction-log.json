@@ -79,10 +79,10 @@
           "n": 7,
           "idx": 2,
           "text": "我的园所\nA12验证园-旧",
-          "timestamp": "2026-12-11T04:11:28.405Z",
           "input": "CDP mouse",
           "selector": ".menu-row",
-          "nth": 2
+          "nth": 2,
+          "observedAt": "2026-12-11T04:11:28.405Z"
         },
         "route": "pages/kindergartens/index",
         "user": {
@@ -134,10 +134,10 @@
           "n": 2,
           "idx": 1,
           "text": "A12验证园-新",
-          "timestamp": "2026-12-11T04:11:30.876Z",
           "input": "CDP mouse",
           "selector": ".kg-list .kg-card .kg-name",
-          "nth": 1
+          "nth": 1,
+          "observedAt": "2026-12-11T04:11:30.876Z"
         },
         "route": "pages/kindergartens/index"
       },
@@ -174,8 +174,8 @@
           "x": 523.9199981689453,
           "y": 518.5179748535156,
           "text": "取消",
-          "timestamp": "2026-12-11T04:11:31.428Z",
-          "input": "Electron native-dialog DOM"
+          "input": "Electron native-dialog DOM",
+          "observedAt": "2026-12-11T04:11:31.428Z"
         },
         "route": "pages/kindergartens/index",
         "user": {
@@ -301,8 +301,8 @@
           "x": 658.0800170898438,
           "y": 518.5179748535156,
           "text": "切换",
-          "timestamp": "2026-12-11T04:11:32.792Z",
-          "input": "Electron native-dialog DOM"
+          "input": "Electron native-dialog DOM",
+          "observedAt": "2026-12-11T04:11:32.792Z"
         },
         "route": "pages/index/index",
         "user": {
@@ -359,8 +359,8 @@
           "x": 658.0800170898438,
           "y": 518.5179748535156,
           "text": "切换",
-          "timestamp": "2026-12-11T04:11:38.126Z",
-          "input": "Electron native-dialog DOM"
+          "input": "Electron native-dialog DOM",
+          "observedAt": "2026-12-11T04:11:38.126Z"
         },
         "route": "pages/kindergartens/index",
         "user": {
@@ -453,10 +453,10 @@
           "n": 1,
           "idx": 0,
           "text": "返回我的",
-          "timestamp": "2026-12-11T04:11:38.561Z",
           "input": "CDP mouse",
           "selector": ".kg-switch-error .state-btn--ghost",
-          "nth": 0
+          "nth": 0,
+          "observedAt": "2026-12-11T04:11:38.561Z"
         },
         "route": "pages/profile/index",
         "user": {
@@ -561,8 +561,8 @@
           "x": 658.0800170898438,
           "y": 518.5179748535156,
           "text": "切换",
-          "timestamp": "2026-12-11T04:11:42.567Z",
-          "input": "Electron native-dialog DOM"
+          "input": "Electron native-dialog DOM",
+          "observedAt": "2026-12-11T04:11:42.567Z"
         },
         "route": "pages/kindergartens/index",
         "user": {
@@ -657,10 +657,10 @@
           "n": 1,
           "idx": 0,
           "text": "返回首页",
-          "timestamp": "2026-12-11T04:11:44.135Z",
           "input": "CDP mouse",
           "selector": ".kg-switch-error .state-btn",
-          "nth": 0
+          "nth": 0,
+          "observedAt": "2026-12-11T04:11:44.135Z"
         },
         "route": "pages/index/index",
         "user": {
@@ -748,10 +748,10 @@
           "n": 4,
           "idx": 3,
           "text": "我的",
-          "timestamp": "2026-12-11T04:11:44.862Z",
           "input": "CDP mouse",
           "selector": ".ctb__item",
-          "nth": 3
+          "nth": 3,
+          "observedAt": "2026-12-11T04:11:44.862Z"
         },
         "route": "pages/profile/index",
         "user": {
@@ -793,6 +793,566 @@
         "kindergarten_id": 1000121
       }
     ]
+  },
+  "clickEvidenceSemantics": "clicked.observedAt is recorded after the CDP or Electron input dispatch sequence returns; inputDispatchedAt was not retained for the original nine-step capture.",
+  "nativeInputVerification": {
+    "ticket": "A12/#314",
+    "verdict": "PASS",
+    "capturedAt": "2026-12-11T04:53:12.729Z",
+    "tool": "Chromium CDP Input.dispatchMouseEvent with click event isTrusted=true; Windows OS input attempted but unavailable",
+    "build": {
+      "commit": "e0ded3c601beec0e3ff2c0d99a53ac0433665c50",
+      "tree": "e17b88d97c136107f7decec81f9b6638d26ce02c",
+      "dirty": true,
+      "sourceSha256": "7b0055f571db910a42a883089dbc770a99fd48ee76bd7e45546759d1c2d57457",
+      "designSourceSha256": "0023a52a2d5a45d7fcab08e5145787ced5d40b8ac49e7114084afd9e32d5285a",
+      "distSha256": "c659c2a6d5d6050bcffb2bb481990995a7dc9d2618d2045ea6f15d30fc128eda",
+      "startedAt": "2026-12-11T04:18:37.041Z",
+      "completedAt": "2026-12-11T04:19:23.286Z",
+      "command": "npm run build:mp-weixin"
+    },
+    "entries": [
+      {
+        "scenario": "native-cancel",
+        "startedAt": "2026-12-11T04:53:14.978Z",
+        "completedAt": "2026-12-11T04:53:16.088Z",
+        "input": {
+          "inputDispatchedAt": "2026-12-11T04:53:15.050Z",
+          "inputDispatchCompletedAt": "2026-12-11T04:53:15.338Z",
+          "method": "Chromium CDP Input.dispatchMouseEvent; click event isTrusted=true observed",
+          "osInputAttempt": {
+            "method": "Windows Win32 SetCursorPos + SendInput mouse left down/up",
+            "result": "unavailable",
+            "reason": "interactive desktop foreground was unavailable and OS input did not yield a trusted click; trusted CDP input used instead"
+          },
+          "coordinates": {
+            "page": {
+              "x": 523.9199981689453,
+              "y": 518.5179748535156
+            },
+            "screen": {
+              "x": 523,
+              "y": 518
+            },
+            "deviceScaleFactor": 1.0
+          },
+          "foregroundWindow": {
+            "hwnd": 0,
+            "title": ""
+          },
+          "trustedEvent": {
+            "timestamp": "2026-12-11T04:53:15.249Z",
+            "isTrusted": true,
+            "clientX": 523,
+            "clientY": 518,
+            "screenX": 523,
+            "screenY": 518,
+            "button": 0,
+            "path": [
+              "weui-dialog__btn weui-dialog__btn_default auto_test_btn_default",
+              "weui-dialog__ft",
+              "weui-dialog",
+              "ui-animate-fadeIn"
+            ]
+          }
+        },
+        "button": {
+          "x": 523.9199981689453,
+          "y": 518.5179748535156,
+          "text": "取消",
+          "selector": ".weui-dialog__btn_default",
+          "deviceScaleFactor": 1
+        },
+        "beforeArtifact": {
+          "uri": "native-cancel-before-redacted.png",
+          "sha256": "b7025d9730c02122a528d9d263513d5e0a42648ec64d73df6e294aa78cc10cc8",
+          "width": 268,
+          "height": 178,
+          "capturedAt": "2026-12-11T04:53:14.978Z",
+          "scenario": "native-cancel",
+          "redactions": [],
+          "supplemental": true,
+          "kind": "native-input-before"
+        },
+        "afterArtifact": {
+          "uri": "native-cancel-after-redacted.png",
+          "sha256": "72e6c86f75175735c39f2b92d7ddbeac9c58fd903955dbad62522a7985563a5d",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-11T04:53:16.001Z",
+          "scenario": "native-cancel",
+          "redactions": [],
+          "supplemental": true,
+          "kind": "native-input-after"
+        },
+        "route": "pages/kindergartens/index",
+        "user": {
+          "roles": [
+            {
+              "role": "parent",
+              "kindergarten_id": 1000121
+            }
+          ]
+        },
+        "requests": [],
+        "modals": [
+          {
+            "timestamp": "2026-12-11T04:53:14.879Z",
+            "title": "切换园所",
+            "confirmText": "切换"
+          }
+        ],
+        "switchTabs": []
+      },
+      {
+        "scenario": "native-confirm",
+        "startedAt": "2026-12-11T04:53:16.466Z",
+        "completedAt": "2026-12-11T04:53:18.606Z",
+        "input": {
+          "inputDispatchedAt": "2026-12-11T04:53:16.521Z",
+          "inputDispatchCompletedAt": "2026-12-11T04:53:16.809Z",
+          "method": "Chromium CDP Input.dispatchMouseEvent; click event isTrusted=true observed",
+          "osInputAttempt": {
+            "method": "Windows Win32 SetCursorPos + SendInput mouse left down/up",
+            "result": "unavailable",
+            "reason": "interactive desktop foreground was unavailable and OS input did not yield a trusted click; trusted CDP input used instead"
+          },
+          "coordinates": {
+            "page": {
+              "x": 658.0800170898438,
+              "y": 518.5179748535156
+            },
+            "screen": {
+              "x": 658,
+              "y": 518
+            },
+            "deviceScaleFactor": 1.0
+          },
+          "foregroundWindow": {
+            "hwnd": 0,
+            "title": ""
+          },
+          "trustedEvent": {
+            "timestamp": "2026-12-11T04:53:16.720Z",
+            "isTrusted": true,
+            "clientX": 658,
+            "clientY": 518,
+            "screenX": 658,
+            "screenY": 518,
+            "button": 0,
+            "path": [
+              "weui-dialog__btn weui-dialog__btn_primary auto_test_btn_primary",
+              "weui-dialog__ft",
+              "weui-dialog",
+              "ui-animate-fadeIn"
+            ]
+          }
+        },
+        "button": {
+          "x": 658.0800170898438,
+          "y": 518.5179748535156,
+          "text": "切换",
+          "selector": ".weui-dialog__btn_primary",
+          "deviceScaleFactor": 1
+        },
+        "beforeArtifact": {
+          "uri": "native-confirm-before-redacted.png",
+          "sha256": "697eae0d8ad726e9a8cbaeb2da2336d08f8cd476259d75457f2209e2d07cebaa",
+          "width": 268,
+          "height": 178,
+          "capturedAt": "2026-12-11T04:53:16.466Z",
+          "scenario": "native-confirm",
+          "redactions": [],
+          "supplemental": true,
+          "kind": "native-input-before"
+        },
+        "afterArtifact": {
+          "uri": "native-confirm-after-redacted.png",
+          "sha256": "3608ca37d05a3f6c734cc1e68645630b12c668f392441df58aaeda1d60312597",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-11T04:53:18.523Z",
+          "scenario": "native-confirm",
+          "redactions": [],
+          "supplemental": true,
+          "kind": "native-input-after"
+        },
+        "route": "pages/index/index",
+        "user": {
+          "roles": [
+            {
+              "role": "parent",
+              "kindergarten_id": 1000122
+            }
+          ]
+        },
+        "requests": [
+          {
+            "timestamp": "2026-12-11T04:53:16.727Z",
+            "method": "POST",
+            "url": "/api/v1/auth/switch-kindergarten",
+            "data": {
+              "keys": [
+                "kindergarten_id",
+                "refresh_token"
+              ],
+              "kindergartenId": 1000122,
+              "refreshTokenPresent": true
+            },
+            "injected": false,
+            "response": {
+              "statusCode": 200,
+              "code": 0,
+              "message": "success",
+              "data": {
+                "tokenPresent": true,
+                "refreshTokenPresent": true,
+                "roles": [
+                  {
+                    "role": "parent",
+                    "kindergartenId": 1000122
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "timestamp": "2026-12-11T04:53:17.208Z",
+            "method": "GET",
+            "url": "/api/v1/public/kindergartens/a12new0000000001",
+            "data": {
+              "keys": []
+            },
+            "injected": false,
+            "response": {
+              "statusCode": 200,
+              "code": 0,
+              "message": "success",
+              "data": {
+                "brandColor": "#00AA00",
+                "logoPresent": false
+              }
+            }
+          },
+          {
+            "timestamp": "2026-12-11T04:53:18.032Z",
+            "method": "GET",
+            "url": "/api/v1/parent/home/overview",
+            "data": {
+              "keys": [
+                "student_id"
+              ]
+            },
+            "injected": false,
+            "response": {
+              "statusCode": 403,
+              "code": 40300,
+              "message": "request failed"
+            }
+          },
+          {
+            "timestamp": "2026-12-11T04:53:18.103Z",
+            "method": "GET",
+            "url": "/api/v1/parent/students",
+            "data": {
+              "keys": []
+            },
+            "injected": false,
+            "response": {
+              "statusCode": 200,
+              "code": 0,
+              "message": "success"
+            }
+          }
+        ],
+        "modals": [
+          {
+            "timestamp": "2026-12-11T04:53:16.380Z",
+            "title": "切换园所",
+            "confirmText": "切换"
+          }
+        ],
+        "switchTabs": [
+          {
+            "timestamp": "2026-12-11T04:53:17.818Z",
+            "url": "/pages/index/index",
+            "injected": false
+          }
+        ]
+      },
+      {
+        "scenario": "native-error",
+        "startedAt": "2026-12-11T04:53:20.782Z",
+        "completedAt": "2026-12-11T04:53:21.918Z",
+        "input": {
+          "inputDispatchedAt": "2026-12-11T04:53:20.857Z",
+          "inputDispatchCompletedAt": "2026-12-11T04:53:21.144Z",
+          "method": "Chromium CDP Input.dispatchMouseEvent; click event isTrusted=true observed",
+          "osInputAttempt": {
+            "method": "Windows Win32 SetCursorPos + SendInput mouse left down/up",
+            "result": "unavailable",
+            "reason": "interactive desktop foreground was unavailable and OS input did not yield a trusted click; trusted CDP input used instead"
+          },
+          "coordinates": {
+            "page": {
+              "x": 658.0800170898438,
+              "y": 518.5179748535156
+            },
+            "screen": {
+              "x": 658,
+              "y": 518
+            },
+            "deviceScaleFactor": 1.0
+          },
+          "foregroundWindow": {
+            "hwnd": 0,
+            "title": ""
+          },
+          "trustedEvent": {
+            "timestamp": "2026-12-11T04:53:21.054Z",
+            "isTrusted": true,
+            "clientX": 658,
+            "clientY": 518,
+            "screenX": 658,
+            "screenY": 518,
+            "button": 0,
+            "path": [
+              "weui-dialog__btn weui-dialog__btn_primary auto_test_btn_primary",
+              "weui-dialog__ft",
+              "weui-dialog",
+              "ui-animate-fadeIn"
+            ]
+          }
+        },
+        "button": {
+          "x": 658.0800170898438,
+          "y": 518.5179748535156,
+          "text": "切换",
+          "selector": ".weui-dialog__btn_primary",
+          "deviceScaleFactor": 1
+        },
+        "beforeArtifact": {
+          "uri": "native-error-before-redacted.png",
+          "sha256": "d2246757a479fae01e6773c931b35abee9775af020eb0eda4103d9cfa0b44ef5",
+          "width": 268,
+          "height": 178,
+          "capturedAt": "2026-12-11T04:53:20.782Z",
+          "scenario": "native-error",
+          "redactions": [],
+          "supplemental": true,
+          "kind": "native-input-before"
+        },
+        "afterArtifact": {
+          "uri": "native-error-after-redacted.png",
+          "sha256": "6c58db1e197fdd64b250c505f0279515effa1e351ca207c206a6dffce86d3dbe",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-11T04:53:21.843Z",
+          "scenario": "native-error",
+          "redactions": [],
+          "supplemental": true,
+          "kind": "native-input-after"
+        },
+        "route": "pages/kindergartens/index",
+        "user": {
+          "roles": [
+            {
+              "role": "parent",
+              "kindergarten_id": 1000122
+            }
+          ]
+        },
+        "requests": [
+          {
+            "timestamp": "2026-12-11T04:53:21.061Z",
+            "method": "POST",
+            "url": "/api/v1/auth/switch-kindergarten",
+            "data": {
+              "keys": [
+                "kindergarten_id",
+                "refresh_token"
+              ],
+              "kindergartenId": 1000121,
+              "refreshTokenPresent": true
+            },
+            "injected": true
+          }
+        ],
+        "modals": [
+          {
+            "timestamp": "2026-12-11T04:53:20.685Z",
+            "title": "切换园所",
+            "confirmText": "切换"
+          }
+        ],
+        "switchTabs": [],
+        "injected": {
+          "kind": "request fault injection",
+          "statusCode": 403,
+          "code": 40300
+        }
+      },
+      {
+        "scenario": "native-navigation-error",
+        "startedAt": "2026-12-11T04:53:24.096Z",
+        "completedAt": "2026-12-11T04:53:25.954Z",
+        "input": {
+          "inputDispatchedAt": "2026-12-11T04:53:24.138Z",
+          "inputDispatchCompletedAt": "2026-12-11T04:53:24.419Z",
+          "method": "Chromium CDP Input.dispatchMouseEvent; click event isTrusted=true observed",
+          "osInputAttempt": {
+            "method": "Windows Win32 SetCursorPos + SendInput mouse left down/up",
+            "result": "unavailable",
+            "reason": "interactive desktop foreground was unavailable and OS input did not yield a trusted click; trusted CDP input used instead"
+          },
+          "coordinates": {
+            "page": {
+              "x": 658.0800170898438,
+              "y": 518.5179748535156
+            },
+            "screen": {
+              "x": 658,
+              "y": 518
+            },
+            "deviceScaleFactor": 1.0
+          },
+          "foregroundWindow": {
+            "hwnd": 0,
+            "title": ""
+          },
+          "trustedEvent": {
+            "timestamp": "2026-12-11T04:53:24.328Z",
+            "isTrusted": true,
+            "clientX": 658,
+            "clientY": 518,
+            "screenX": 658,
+            "screenY": 518,
+            "button": 0,
+            "path": [
+              "weui-dialog__btn weui-dialog__btn_primary auto_test_btn_primary",
+              "weui-dialog__ft",
+              "weui-dialog",
+              "ui-animate-fadeIn"
+            ]
+          }
+        },
+        "button": {
+          "x": 658.0800170898438,
+          "y": 518.5179748535156,
+          "text": "切换",
+          "selector": ".weui-dialog__btn_primary",
+          "deviceScaleFactor": 1
+        },
+        "beforeArtifact": {
+          "uri": "native-navigation-error-before-redacted.png",
+          "sha256": "a1e49aed5e43f1c41d45e0ac476a6563893a97fe4f2620bf8a6af14862990b76",
+          "width": 268,
+          "height": 178,
+          "capturedAt": "2026-12-11T04:53:24.096Z",
+          "scenario": "native-navigation-error",
+          "redactions": [],
+          "supplemental": true,
+          "kind": "native-input-before"
+        },
+        "afterArtifact": {
+          "uri": "native-navigation-error-after-redacted.png",
+          "sha256": "c444615b834f639fa1eff259f5aca7d7ef684d0d6b8e410fd21d066ba25a1fa9",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-11T04:53:25.880Z",
+          "scenario": "native-navigation-error",
+          "redactions": [],
+          "supplemental": true,
+          "kind": "native-input-after"
+        },
+        "route": "pages/kindergartens/index",
+        "user": {
+          "roles": [
+            {
+              "role": "parent",
+              "kindergarten_id": 1000121
+            }
+          ]
+        },
+        "requests": [
+          {
+            "timestamp": "2026-12-11T04:53:24.335Z",
+            "method": "POST",
+            "url": "/api/v1/auth/switch-kindergarten",
+            "data": {
+              "keys": [
+                "kindergarten_id",
+                "refresh_token"
+              ],
+              "kindergartenId": 1000121,
+              "refreshTokenPresent": true
+            },
+            "injected": false,
+            "response": {
+              "statusCode": 200,
+              "code": 0,
+              "message": "success",
+              "data": {
+                "tokenPresent": true,
+                "refreshTokenPresent": true,
+                "roles": [
+                  {
+                    "role": "parent",
+                    "kindergartenId": 1000121
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "timestamp": "2026-12-11T04:53:24.756Z",
+            "method": "GET",
+            "url": "/api/v1/public/kindergartens/a12old0000000001",
+            "data": {
+              "keys": []
+            },
+            "injected": false,
+            "response": {
+              "statusCode": 200,
+              "code": 0,
+              "message": "success",
+              "data": {
+                "brandColor": "#AA0000",
+                "logoPresent": false
+              }
+            }
+          }
+        ],
+        "modals": [
+          {
+            "timestamp": "2026-12-11T04:53:23.970Z",
+            "title": "切换园所",
+            "confirmText": "切换"
+          }
+        ],
+        "switchTabs": [
+          {
+            "timestamp": "2026-12-11T04:53:25.366Z",
+            "url": "/pages/index/index",
+            "injected": true
+          }
+        ],
+        "injected": {
+          "kind": "navigation fault injection",
+          "api": "real",
+          "switchTab": "fail"
+        }
+      }
+    ],
+    "completedAt": "2026-12-11T04:53:26.006Z",
+    "finalUser": {
+      "roles": [
+        {
+          "role": "parent",
+          "kindergarten_id": 1000121
+        }
+      ]
+    }
   },
   "verificationBuild": {
     "commit": "e0ded3c601beec0e3ff2c0d99a53ac0433665c50",

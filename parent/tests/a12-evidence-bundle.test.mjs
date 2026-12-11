@@ -76,6 +76,10 @@ test("A12 evidence bundle hashes and references form a closed chain", () => {
     runtimeRef.uri
   ].sort()
   assert.deepEqual(jsonUris, ownedJsonUris, "every JSON metadata file must be owned by the manifest")
+  assert.equal(manifest.interactionEvidence.interactionLogRetained, true, "interaction log retention claim")
+  assert.equal(manifest.interactionEvidence.rawTranscriptRetained, undefined, "ambiguous raw transcript claim removed")
+  assert.equal(manifest.redaction.originalsInTrackedBundle, false, "unredacted originals are not tracked")
+  assert.match(manifest.redaction.note, /not part of the closed chain/, "redaction note matches tracked files")
 
   const mainArtifacts = manifest.artifacts.filter((item) => item.supplemental !== true)
   for (const artifact of mainArtifacts) {
@@ -185,6 +189,14 @@ test("A12 evidence bundle hashes and references form a closed chain", () => {
   }
 })
 
+test("A12 artifact reuse limitation matches the captured hashes", () => {
+  const manifest = readJson(join(BUNDLE, "manifest.json"))
+  const artifacts = new Map(manifest.artifacts.map((item) => [item.scenario, item]))
+  assert.equal(artifacts.get("default").sha256, artifacts.get("cancel").sha256, "default and cancel share the unchanged list state")
+  assert.notEqual(artifacts.get("success").sha256, artifacts.get("return-home").sha256, "home success and return are distinct captures")
+  assert.match(manifest.limitations.join("\n"), /home-success and home-return are distinct captures/, "limitation describes actual artifact reuse")
+})
+
 test("A12 runtime checks prove the 390x844 viewport is clean", () => {
   const manifest = readJson(join(BUNDLE, "manifest.json"))
   const runtime = readJson(join(BUNDLE, manifest.runtimeChecks.uri))
@@ -198,6 +210,54 @@ test("A12 runtime checks prove the 390x844 viewport is clean", () => {
     assert.equal(check.pageExceptions, 0, `${route} page exceptions`)
     assert.equal(check.horizontalOverflow, false, `${route} horizontal overflow`)
     assert.deepEqual(check.events, [], `${route} raw runtime events`)
+  }
+})
+
+test("A12 runtime checks bind the reviewed interaction log and build sessions", () => {
+  const manifest = readJson(join(BUNDLE, "manifest.json"))
+  const runtime = readJson(join(BUNDLE, manifest.runtimeChecks.uri))
+  const log = readJson(join(BUNDLE, "interaction-log.json"))
+  const captureSession = readJson(join(BUNDLE, manifest.capture.buildSession.uri))
+  const verificationSession = readJson(join(BUNDLE, manifest.verificationBuild.session.uri))
+
+  assert.equal(runtime.rawInteractionLogSha256, sha256Raw(join(BUNDLE, "interaction-log.json")), "runtime interaction log byte hash")
+  assert.equal(runtime.rawInteractionLogSha256, manifest.interactionEvidence.sha256, "runtime and manifest interaction log hash")
+
+  const bindings = [
+    ["captureBuildSession", manifest.capture.buildSession, captureSession, manifest.capture.build],
+    ["verificationBuildSession", manifest.verificationBuild.session, verificationSession, manifest.verificationBuild]
+  ]
+  for (const [name, ref, session, build] of bindings) {
+    const binding = runtime.buildBindings?.[name]
+    assert.ok(binding, `${name} runtime binding missing`)
+    assert.equal(binding.uri, ref.uri, `${name} URI`)
+    assert.equal(binding.sha256, ref.sha256, `${name} session hash`)
+    assert.equal(binding.commit, session.commit, `${name} commit`)
+    assert.equal(binding.tree, session.tree, `${name} tree`)
+    assert.equal(binding.dirty, session.dirty, `${name} dirty flag`)
+    assert.equal(binding.sourceSha256, session.sourceSha256, `${name} source fingerprint`)
+    assert.equal(binding.designSha256, session.designSha256, `${name} design fingerprint`)
+    assert.equal(binding.distSha256, session.distSha256, `${name} dist fingerprint`)
+    assert.equal(binding.startedAt, session.startedAt, `${name} start`)
+    assert.equal(binding.completedAt, session.completedAt, `${name} completion`)
+    assert.equal(binding.command, session.command, `${name} command`)
+    assert.equal(binding.commit, build.commit, `${name} manifest commit`)
+    assert.equal(binding.tree, build.tree, `${name} manifest tree`)
+    assert.equal(binding.sourceSha256, build.sourceSha256, `${name} manifest source fingerprint`)
+    assert.equal(binding.designSha256, build.designSourceSha256, `${name} manifest design fingerprint`)
+    assert.equal(binding.distSha256, build.sha256, `${name} manifest dist fingerprint`)
+  }
+  assert.equal(runtime.buildBindings.captureBuildSession.distSha256, runtime.buildBindings.verificationBuildSession.distSha256, "capture and verification dist fingerprints")
+  assert.ok(Date.parse(captureSession.completedAt) <= Date.parse(runtime.generatedAt), "runtime checks follow capture build")
+  assert.ok(Date.parse(runtime.generatedAt) <= Date.parse(verificationSession.startedAt), "verification rebuild follows runtime checks")
+
+  const runtimeClicks = new Map(runtime.clickEvidence.map((item) => [item.scenario, item]))
+  assert.deepEqual([...runtimeClicks.keys()].sort(), [...REQUIRED_SCENARIOS].sort(), "runtime click scenarios")
+  for (const step of log.steps) {
+    const evidence = runtimeClicks.get(step.scenario)
+    assert.ok(evidence, `${step.scenario} runtime click evidence missing`)
+    assert.deepEqual(evidence.clicked, step.observed.clicked, `${step.scenario} clicked evidence`)
+    assert.equal(evidence.route, step.observed.route, `${step.scenario} clicked route`)
   }
 })
 
@@ -230,7 +290,7 @@ test("A12 interaction chronology is self-consistent", () => {
   }
 })
 
-test("A12 required interactions retain real click events", () => {
+test("A12 required interactions retain real input observations", () => {
   const log = readJson(join(BUNDLE, "interaction-log.json"))
   for (const scenario of REQUIRED_SCENARIOS) {
     const step = log.steps.find((item) => item.scenario === scenario)
@@ -240,9 +300,46 @@ test("A12 required interactions retain real click events", () => {
     assert.ok(Number.isFinite(clicked.x) && Number.isFinite(clicked.y), `${scenario} click coordinates`)
     assert.equal(typeof clicked.text, "string", `${scenario} click text`)
     assert.ok(clicked.text.length > 0, `${scenario} click text must not be empty`)
-    const clickedAt = Date.parse(clicked.timestamp)
-    assert.ok(Number.isFinite(clickedAt), `${scenario} click timestamp`)
-    assert.ok(clickedAt >= Date.parse(step.startedAt) && clickedAt <= Date.parse(step.completedAt), `${scenario} click outside step`)
+    assert.equal(clicked.timestamp, undefined, `${scenario} misleading click timestamp`)
+    assert.equal(clicked.inputDispatchedAt, undefined, `${scenario} unrecorded input dispatch timestamp`)
+    const observedAt = Date.parse(clicked.observedAt)
+    assert.ok(Number.isFinite(observedAt), `${scenario} observedAt timestamp`)
+    assert.ok(observedAt >= Date.parse(step.startedAt) && observedAt <= Date.parse(step.completedAt), `${scenario} observation outside step`)
+  }
+})
+
+test("A12 native dialog inputs retain trusted click proof", () => {
+  const manifest = readJson(join(BUNDLE, "manifest.json"))
+  const log = readJson(join(BUNDLE, "interaction-log.json"))
+  const verification = log.nativeInputVerification
+  assert.equal(verification?.verdict, "PASS", "native input verification verdict")
+  assert.deepEqual(verification.entries.map((item) => item.scenario).sort(), [
+    "native-cancel",
+    "native-confirm",
+    "native-error",
+    "native-navigation-error"
+  ].sort(), "native input scenarios")
+  const artifacts = new Map(manifest.artifacts.map((item) => [item.uri, item]))
+  for (const entry of verification.entries) {
+    const input = entry.input
+    assert.ok(Date.parse(input.inputDispatchedAt) <= Date.parse(input.trustedEvent.timestamp), `${entry.scenario} dispatch precedes trusted event`)
+    assert.ok(Date.parse(input.trustedEvent.timestamp) <= Date.parse(entry.completedAt), `${entry.scenario} trusted event inside capture`)
+    assert.equal(input.trustedEvent.isTrusted, true, `${entry.scenario} trusted event`)
+    assert.ok(Date.parse(entry.beforeArtifact.capturedAt) <= Date.parse(input.inputDispatchedAt), `${entry.scenario} before capture precedes input`)
+    assert.ok(Date.parse(input.inputDispatchCompletedAt) <= Date.parse(entry.afterArtifact.capturedAt), `${entry.scenario} after capture follows input`)
+    assert.match(input.method, /Input\.dispatchMouseEvent|SendInput/, `${entry.scenario} input method`)
+    if (input.osInputAttempt.result === "dispatched") {
+      assert.match(input.method, /SendInput/, `${entry.scenario} dispatched OS input method`)
+    } else {
+      assert.match(input.method, /Input\.dispatchMouseEvent/, `${entry.scenario} trusted CDP fallback method`)
+    }
+    for (const [kind, artifact] of [["before", entry.beforeArtifact], ["after", entry.afterArtifact]]) {
+      const owned = artifacts.get(artifact.uri)
+      assert.ok(owned, `${entry.scenario} ${kind} artifact missing from manifest`)
+      assert.equal(owned.sha256, artifact.sha256, `${entry.scenario} ${kind} artifact hash`)
+      assert.equal(owned.supplemental, true, `${entry.scenario} ${kind} artifact supplemental`)
+      assertBytes(join(BUNDLE, artifact.uri), artifact.sha256, `${entry.scenario} ${kind} artifact`)
+    }
   }
 })
 
@@ -271,6 +368,10 @@ test("A12 toolchain declaration matches the captured runtime", () => {
   assert.match(kgsSection, /CDP 9222/)
   assert.match(kgsSection, /Electron native-dialog DOM/)
   assert.doesNotMatch(kgsSection, /9222\/9420/)
+  const kgs0002 = kgsSection.split("\n").find((line) => line.includes("TC-NEW-KGS-0002"))
+  assert.ok(kgs0002, "KGS-0002 catalog row")
+  assert.match(kgs0002, /\| Unit \|/, "KGS-0002 E2E claim downgraded to Unit")
+  assert.match(kgs0002, /loading\/empty\/403 仅 Unit/, "KGS-0002 uncovered runtime states disclosed")
 })
 
 test("A12 evidence does not accept 31-profile", () => {

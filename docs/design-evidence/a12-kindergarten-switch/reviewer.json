@@ -1,7 +1,7 @@
 {
   "ticket": "A12/#314",
   "verdict": "PASS",
-  "reviewedAt": "2026-12-11T04:21:54.693Z",
+  "reviewedAt": "2026-12-11T04:54:26.313Z",
   "scope": [
     "click 我的园所 entry from profile",
     "click non-current kindergarten card",
@@ -45,7 +45,7 @@
   },
   "interactionLog": {
     "uri": "interaction-log.json",
-    "sha256": "eab36babc169343e3a0ca4f000add421d2b5e695a3ada5aa46a406baf52d4d06"
+    "sha256": "ceb6ce88f61264e2fd37935169e9b17a8ea8e230ddae635ba12c6fbecf61614d"
   },
   "scenarios": [
     {
@@ -110,10 +110,10 @@
           "n": 7,
           "idx": 2,
           "text": "我的园所\nA12验证园-旧",
-          "timestamp": "2026-12-11T04:11:28.405Z",
           "input": "CDP mouse",
           "selector": ".menu-row",
-          "nth": 2
+          "nth": 2,
+          "observedAt": "2026-12-11T04:11:28.405Z"
         },
         "route": "pages/kindergartens/index",
         "user": {
@@ -167,10 +167,10 @@
           "n": 2,
           "idx": 1,
           "text": "A12验证园-新",
-          "timestamp": "2026-12-11T04:11:30.876Z",
           "input": "CDP mouse",
           "selector": ".kg-list .kg-card .kg-name",
-          "nth": 1
+          "nth": 1,
+          "observedAt": "2026-12-11T04:11:30.876Z"
         },
         "route": "pages/kindergartens/index"
       },
@@ -199,8 +199,8 @@
           "x": 523.9199981689453,
           "y": 518.5179748535156,
           "text": "取消",
-          "timestamp": "2026-12-11T04:11:31.428Z",
-          "input": "Electron native-dialog DOM"
+          "input": "Electron native-dialog DOM",
+          "observedAt": "2026-12-11T04:11:31.428Z"
         },
         "route": "pages/kindergartens/index",
         "user": {
@@ -328,8 +328,8 @@
           "x": 658.0800170898438,
           "y": 518.5179748535156,
           "text": "切换",
-          "timestamp": "2026-12-11T04:11:32.792Z",
-          "input": "Electron native-dialog DOM"
+          "input": "Electron native-dialog DOM",
+          "observedAt": "2026-12-11T04:11:32.792Z"
         },
         "route": "pages/index/index",
         "user": {
@@ -388,8 +388,8 @@
           "x": 658.0800170898438,
           "y": 518.5179748535156,
           "text": "切换",
-          "timestamp": "2026-12-11T04:11:38.126Z",
-          "input": "Electron native-dialog DOM"
+          "input": "Electron native-dialog DOM",
+          "observedAt": "2026-12-11T04:11:38.126Z"
         },
         "route": "pages/kindergartens/index",
         "user": {
@@ -483,10 +483,10 @@
           "n": 1,
           "idx": 0,
           "text": "返回我的",
-          "timestamp": "2026-12-11T04:11:38.561Z",
           "input": "CDP mouse",
           "selector": ".kg-switch-error .state-btn--ghost",
-          "nth": 0
+          "nth": 0,
+          "observedAt": "2026-12-11T04:11:38.561Z"
         },
         "route": "pages/profile/index",
         "user": {
@@ -593,8 +593,8 @@
           "x": 658.0800170898438,
           "y": 518.5179748535156,
           "text": "切换",
-          "timestamp": "2026-12-11T04:11:42.567Z",
-          "input": "Electron native-dialog DOM"
+          "input": "Electron native-dialog DOM",
+          "observedAt": "2026-12-11T04:11:42.567Z"
         },
         "route": "pages/kindergartens/index",
         "user": {
@@ -690,10 +690,10 @@
           "n": 1,
           "idx": 0,
           "text": "返回首页",
-          "timestamp": "2026-12-11T04:11:44.135Z",
           "input": "CDP mouse",
           "selector": ".kg-switch-error .state-btn",
-          "nth": 0
+          "nth": 0,
+          "observedAt": "2026-12-11T04:11:44.135Z"
         },
         "route": "pages/index/index",
         "user": {
@@ -783,10 +783,10 @@
           "n": 4,
           "idx": 3,
           "text": "我的",
-          "timestamp": "2026-12-11T04:11:44.862Z",
           "input": "CDP mouse",
           "selector": ".ctb__item",
-          "nth": 3
+          "nth": 3,
+          "observedAt": "2026-12-11T04:11:44.862Z"
         },
         "route": "pages/profile/index",
         "user": {
@@ -823,6 +823,94 @@
   ],
   "supplementalArtifacts": [
     {
+      "uri": "native-cancel-before-redacted.png",
+      "sha256": "b7025d9730c02122a528d9d263513d5e0a42648ec64d73df6e294aa78cc10cc8",
+      "width": 268,
+      "height": 178,
+      "capturedAt": "2026-12-11T04:53:14.978Z",
+      "scenario": "native-cancel",
+      "redactions": [],
+      "supplemental": true,
+      "kind": "native-input-before"
+    },
+    {
+      "uri": "native-cancel-after-redacted.png",
+      "sha256": "72e6c86f75175735c39f2b92d7ddbeac9c58fd903955dbad62522a7985563a5d",
+      "width": 390,
+      "height": 844,
+      "capturedAt": "2026-12-11T04:53:16.001Z",
+      "scenario": "native-cancel",
+      "redactions": [],
+      "supplemental": true,
+      "kind": "native-input-after"
+    },
+    {
+      "uri": "native-confirm-before-redacted.png",
+      "sha256": "697eae0d8ad726e9a8cbaeb2da2336d08f8cd476259d75457f2209e2d07cebaa",
+      "width": 268,
+      "height": 178,
+      "capturedAt": "2026-12-11T04:53:16.466Z",
+      "scenario": "native-confirm",
+      "redactions": [],
+      "supplemental": true,
+      "kind": "native-input-before"
+    },
+    {
+      "uri": "native-confirm-after-redacted.png",
+      "sha256": "3608ca37d05a3f6c734cc1e68645630b12c668f392441df58aaeda1d60312597",
+      "width": 390,
+      "height": 844,
+      "capturedAt": "2026-12-11T04:53:18.523Z",
+      "scenario": "native-confirm",
+      "redactions": [],
+      "supplemental": true,
+      "kind": "native-input-after"
+    },
+    {
+      "uri": "native-error-before-redacted.png",
+      "sha256": "d2246757a479fae01e6773c931b35abee9775af020eb0eda4103d9cfa0b44ef5",
+      "width": 268,
+      "height": 178,
+      "capturedAt": "2026-12-11T04:53:20.782Z",
+      "scenario": "native-error",
+      "redactions": [],
+      "supplemental": true,
+      "kind": "native-input-before"
+    },
+    {
+      "uri": "native-error-after-redacted.png",
+      "sha256": "6c58db1e197fdd64b250c505f0279515effa1e351ca207c206a6dffce86d3dbe",
+      "width": 390,
+      "height": 844,
+      "capturedAt": "2026-12-11T04:53:21.843Z",
+      "scenario": "native-error",
+      "redactions": [],
+      "supplemental": true,
+      "kind": "native-input-after"
+    },
+    {
+      "uri": "native-navigation-error-before-redacted.png",
+      "sha256": "a1e49aed5e43f1c41d45e0ac476a6563893a97fe4f2620bf8a6af14862990b76",
+      "width": 268,
+      "height": 178,
+      "capturedAt": "2026-12-11T04:53:24.096Z",
+      "scenario": "native-navigation-error",
+      "redactions": [],
+      "supplemental": true,
+      "kind": "native-input-before"
+    },
+    {
+      "uri": "native-navigation-error-after-redacted.png",
+      "sha256": "c444615b834f639fa1eff259f5aca7d7ef684d0d6b8e410fd21d066ba25a1fa9",
+      "width": 390,
+      "height": 844,
+      "capturedAt": "2026-12-11T04:53:25.880Z",
+      "scenario": "native-navigation-error",
+      "redactions": [],
+      "supplemental": true,
+      "kind": "native-input-after"
+    },
+    {
       "uri": "kindergartens-confirm-redacted.png",
       "sha256": "4c68f75ff91b31277b84a85d23b90fbccce35d7bedb7d536684e0604578a16df",
       "width": 268,
@@ -833,6 +921,124 @@
       "supplemental": true
     }
   ],
+  "nativeInputVerification": {
+    "verdict": "PASS",
+    "tool": "Chromium CDP Input.dispatchMouseEvent with click event isTrusted=true; Windows OS input attempted but unavailable",
+    "entries": [
+      {
+        "scenario": "native-cancel",
+        "inputDispatchedAt": "2026-12-11T04:53:15.050Z",
+        "method": "Chromium CDP Input.dispatchMouseEvent; click event isTrusted=true observed",
+        "isTrusted": true,
+        "beforeArtifact": {
+          "uri": "native-cancel-before-redacted.png",
+          "sha256": "b7025d9730c02122a528d9d263513d5e0a42648ec64d73df6e294aa78cc10cc8",
+          "width": 268,
+          "height": 178,
+          "capturedAt": "2026-12-11T04:53:14.978Z",
+          "scenario": "native-cancel",
+          "redactions": [],
+          "supplemental": true,
+          "kind": "native-input-before"
+        },
+        "afterArtifact": {
+          "uri": "native-cancel-after-redacted.png",
+          "sha256": "72e6c86f75175735c39f2b92d7ddbeac9c58fd903955dbad62522a7985563a5d",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-11T04:53:16.001Z",
+          "scenario": "native-cancel",
+          "redactions": [],
+          "supplemental": true,
+          "kind": "native-input-after"
+        }
+      },
+      {
+        "scenario": "native-confirm",
+        "inputDispatchedAt": "2026-12-11T04:53:16.521Z",
+        "method": "Chromium CDP Input.dispatchMouseEvent; click event isTrusted=true observed",
+        "isTrusted": true,
+        "beforeArtifact": {
+          "uri": "native-confirm-before-redacted.png",
+          "sha256": "697eae0d8ad726e9a8cbaeb2da2336d08f8cd476259d75457f2209e2d07cebaa",
+          "width": 268,
+          "height": 178,
+          "capturedAt": "2026-12-11T04:53:16.466Z",
+          "scenario": "native-confirm",
+          "redactions": [],
+          "supplemental": true,
+          "kind": "native-input-before"
+        },
+        "afterArtifact": {
+          "uri": "native-confirm-after-redacted.png",
+          "sha256": "3608ca37d05a3f6c734cc1e68645630b12c668f392441df58aaeda1d60312597",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-11T04:53:18.523Z",
+          "scenario": "native-confirm",
+          "redactions": [],
+          "supplemental": true,
+          "kind": "native-input-after"
+        }
+      },
+      {
+        "scenario": "native-error",
+        "inputDispatchedAt": "2026-12-11T04:53:20.857Z",
+        "method": "Chromium CDP Input.dispatchMouseEvent; click event isTrusted=true observed",
+        "isTrusted": true,
+        "beforeArtifact": {
+          "uri": "native-error-before-redacted.png",
+          "sha256": "d2246757a479fae01e6773c931b35abee9775af020eb0eda4103d9cfa0b44ef5",
+          "width": 268,
+          "height": 178,
+          "capturedAt": "2026-12-11T04:53:20.782Z",
+          "scenario": "native-error",
+          "redactions": [],
+          "supplemental": true,
+          "kind": "native-input-before"
+        },
+        "afterArtifact": {
+          "uri": "native-error-after-redacted.png",
+          "sha256": "6c58db1e197fdd64b250c505f0279515effa1e351ca207c206a6dffce86d3dbe",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-11T04:53:21.843Z",
+          "scenario": "native-error",
+          "redactions": [],
+          "supplemental": true,
+          "kind": "native-input-after"
+        }
+      },
+      {
+        "scenario": "native-navigation-error",
+        "inputDispatchedAt": "2026-12-11T04:53:24.138Z",
+        "method": "Chromium CDP Input.dispatchMouseEvent; click event isTrusted=true observed",
+        "isTrusted": true,
+        "beforeArtifact": {
+          "uri": "native-navigation-error-before-redacted.png",
+          "sha256": "a1e49aed5e43f1c41d45e0ac476a6563893a97fe4f2620bf8a6af14862990b76",
+          "width": 268,
+          "height": 178,
+          "capturedAt": "2026-12-11T04:53:24.096Z",
+          "scenario": "native-navigation-error",
+          "redactions": [],
+          "supplemental": true,
+          "kind": "native-input-before"
+        },
+        "afterArtifact": {
+          "uri": "native-navigation-error-after-redacted.png",
+          "sha256": "c444615b834f639fa1eff259f5aca7d7ef684d0d6b8e410fd21d066ba25a1fa9",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-11T04:53:25.880Z",
+          "scenario": "native-navigation-error",
+          "redactions": [],
+          "supplemental": true,
+          "kind": "native-input-after"
+        }
+      }
+    ]
+  },
   "findings": [],
   "pageExceptions": 0,
   "consoleErrors": 0,
@@ -867,8 +1073,8 @@
   ],
   "metadataNotes": [
     "Capture and verification use separate real build-command sessions; both bind the final A12 implementation commit and content fingerprints.",
-    "Every scenario has a 390x844 main artifact; the native confirmation crop is supplemental only.",
-    "Default, profile-entry, error, and navigation-error retain real click coordinates, text, input source, and timestamps.",
+    "Every scenario has a 390x844 main artifact; native input before/after captures and the native confirmation crop are supplemental only.",
+    "Original clicked timestamps are honestly labeled observedAt; native dialog button clicks retain inputDispatchedAt and isTrusted=true event proof.",
     "Runtime checks record zero console errors, zero page exceptions, and no horizontal overflow at 390x844.",
     "Temporary parent, role, identity, consent, refresh sessions, and synthetic kindergartens were removed after capture.",
     "31-profile remains pending; profile screenshots are entry/return evidence only."

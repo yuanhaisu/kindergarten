@@ -3,7 +3,7 @@
   "tool": "mcp-vision analyze_image",
   "model": "deepseek-flash",
   "verdict": "PASS",
-  "analyzedAt": "2026-12-11T04:21:54.693Z",
+  "analyzedAt": "2026-12-11T04:54:26.313Z",
   "purpose": "Verify the tracked redacted A12 artifacts retain the evidenced UI states without exposing real account, child, kindergarten, or credential data.",
   "results": [
     {
@@ -77,6 +77,70 @@
       "sensitiveDataVisible": false,
       "stateRecognizable": true,
       "summary": "Profile page and My Kindergartens entry are recognizable; account metadata is redacted/masked, no real phone, account, child, credential, or private data is visible, and synthetic A12 names are acceptable."
+    },
+    {
+      "file": "native-cancel-before-redacted.png",
+      "sha256": "b7025d9730c02122a528d9d263513d5e0a42648ec64d73df6e294aa78cc10cc8",
+      "verdict": "PASS",
+      "sensitiveDataVisible": false,
+      "stateRecognizable": true,
+      "summary": "The native confirmation dialog is recognizable with distinct cancel and switch choices; only synthetic A12 verification data is visible."
+    },
+    {
+      "file": "native-cancel-after-redacted.png",
+      "sha256": "72e6c86f75175735c39f2b92d7ddbeac9c58fd903955dbad62522a7985563a5d",
+      "verdict": "PASS",
+      "sensitiveDataVisible": false,
+      "stateRecognizable": true,
+      "summary": "The post-cancel kindergarten list is recognizable; only synthetic A12 verification names are visible and no real account, child, credential, or private data is exposed."
+    },
+    {
+      "file": "native-confirm-before-redacted.png",
+      "sha256": "697eae0d8ad726e9a8cbaeb2da2336d08f8cd476259d75457f2209e2d07cebaa",
+      "verdict": "PASS",
+      "sensitiveDataVisible": false,
+      "stateRecognizable": true,
+      "summary": "The native confirmation dialog is recognizable with distinct cancel and switch choices; only synthetic A12 verification data is visible."
+    },
+    {
+      "file": "native-confirm-after-redacted.png",
+      "sha256": "3608ca37d05a3f6c734cc1e68645630b12c668f392441df58aaeda1d60312597",
+      "verdict": "PASS",
+      "sensitiveDataVisible": false,
+      "stateRecognizable": true,
+      "summary": "The post-confirm home state is recognizable; no real phone, account, child, credential, or private data is visible."
+    },
+    {
+      "file": "native-error-before-redacted.png",
+      "sha256": "d2246757a479fae01e6773c931b35abee9775af020eb0eda4103d9cfa0b44ef5",
+      "verdict": "PASS",
+      "sensitiveDataVisible": false,
+      "stateRecognizable": true,
+      "summary": "The native confirmation dialog is recognizable with distinct cancel and switch choices; only synthetic A12 verification data is visible."
+    },
+    {
+      "file": "native-error-after-redacted.png",
+      "sha256": "6c58db1e197fdd64b250c505f0279515effa1e351ca207c206a6dffce86d3dbe",
+      "verdict": "PASS",
+      "sensitiveDataVisible": false,
+      "stateRecognizable": true,
+      "summary": "The inline switch failure and return action are recognizable; only synthetic A12 verification names are visible and no sensitive data is exposed."
+    },
+    {
+      "file": "native-navigation-error-before-redacted.png",
+      "sha256": "a1e49aed5e43f1c41d45e0ac476a6563893a97fe4f2620bf8a6af14862990b76",
+      "verdict": "PASS",
+      "sensitiveDataVisible": false,
+      "stateRecognizable": true,
+      "summary": "The native confirmation dialog is recognizable with distinct cancel and switch choices; only synthetic A12 verification data is visible."
+    },
+    {
+      "file": "native-navigation-error-after-redacted.png",
+      "sha256": "c444615b834f639fa1eff259f5aca7d7ef684d0d6b8e410fd21d066ba25a1fa9",
+      "verdict": "PASS",
+      "sensitiveDataVisible": false,
+      "stateRecognizable": true,
+      "summary": "The switched-current hero and inline return-home failure are recognizable; only synthetic A12 verification names are visible and no sensitive data is exposed."
     },
     {
       "file": "kindergartens-confirm-redacted.png",

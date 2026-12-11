@@ -97,10 +97,10 @@
         "n": 7,
         "idx": 2,
         "text": "我的园所\nA12验证园-旧",
-        "timestamp": "2026-12-11T04:11:28.405Z",
         "input": "CDP mouse",
         "selector": ".menu-row",
-        "nth": 2
+        "nth": 2,
+        "observedAt": "2026-12-11T04:11:28.405Z"
       },
       "route": "pages/kindergartens/index"
     },
@@ -112,10 +112,10 @@
         "n": 2,
         "idx": 1,
         "text": "A12验证园-新",
-        "timestamp": "2026-12-11T04:11:30.876Z",
         "input": "CDP mouse",
         "selector": ".kg-list .kg-card .kg-name",
-        "nth": 1
+        "nth": 1,
+        "observedAt": "2026-12-11T04:11:30.876Z"
       },
       "route": "pages/kindergartens/index"
     },
@@ -125,8 +125,8 @@
         "x": 523.9199981689453,
         "y": 518.5179748535156,
         "text": "取消",
-        "timestamp": "2026-12-11T04:11:31.428Z",
-        "input": "Electron native-dialog DOM"
+        "input": "Electron native-dialog DOM",
+        "observedAt": "2026-12-11T04:11:31.428Z"
       },
       "route": "pages/kindergartens/index"
     },
@@ -136,8 +136,8 @@
         "x": 658.0800170898438,
         "y": 518.5179748535156,
         "text": "切换",
-        "timestamp": "2026-12-11T04:11:32.792Z",
-        "input": "Electron native-dialog DOM"
+        "input": "Electron native-dialog DOM",
+        "observedAt": "2026-12-11T04:11:32.792Z"
       },
       "route": "pages/index/index"
     },
@@ -147,8 +147,8 @@
         "x": 658.0800170898438,
         "y": 518.5179748535156,
         "text": "切换",
-        "timestamp": "2026-12-11T04:11:38.126Z",
-        "input": "Electron native-dialog DOM"
+        "input": "Electron native-dialog DOM",
+        "observedAt": "2026-12-11T04:11:38.126Z"
       },
       "route": "pages/kindergartens/index"
     },
@@ -160,10 +160,10 @@
         "n": 1,
         "idx": 0,
         "text": "返回我的",
-        "timestamp": "2026-12-11T04:11:38.561Z",
         "input": "CDP mouse",
         "selector": ".kg-switch-error .state-btn--ghost",
-        "nth": 0
+        "nth": 0,
+        "observedAt": "2026-12-11T04:11:38.561Z"
       },
       "route": "pages/profile/index"
     },
@@ -173,8 +173,8 @@
         "x": 658.0800170898438,
         "y": 518.5179748535156,
         "text": "切换",
-        "timestamp": "2026-12-11T04:11:42.567Z",
-        "input": "Electron native-dialog DOM"
+        "input": "Electron native-dialog DOM",
+        "observedAt": "2026-12-11T04:11:42.567Z"
       },
       "route": "pages/kindergartens/index"
     },
@@ -186,10 +186,10 @@
         "n": 1,
         "idx": 0,
         "text": "返回首页",
-        "timestamp": "2026-12-11T04:11:44.135Z",
         "input": "CDP mouse",
         "selector": ".kg-switch-error .state-btn",
-        "nth": 0
+        "nth": 0,
+        "observedAt": "2026-12-11T04:11:44.135Z"
       },
       "route": "pages/index/index"
     },
@@ -201,13 +201,53 @@
         "n": 4,
         "idx": 3,
         "text": "我的",
-        "timestamp": "2026-12-11T04:11:44.862Z",
         "input": "CDP mouse",
         "selector": ".ctb__item",
-        "nth": 3
+        "nth": 3,
+        "observedAt": "2026-12-11T04:11:44.862Z"
       },
       "route": "pages/profile/index"
     }
   ],
-  "rawInteractionLogSha256": "f73830b2a31e4fd1ae3b274324620cfb77bae3da245f4bc938be1cd4003efacc"
+  "rawInteractionLogSha256": "ceb6ce88f61264e2fd37935169e9b17a8ea8e230ddae635ba12c6fbecf61614d",
+  "clickEvidenceSemantics": "clicked.observedAt is recorded after the CDP or Electron input dispatch sequence returns; inputDispatchedAt was not retained for the original nine-step capture.",
+  "buildBindings": {
+    "captureBuildSession": {
+      "uri": "capture-build-session.json",
+      "sha256": "58e0e128681419d1695d45314312ab31c88d7c02a8eea18b73287f34fb497339",
+      "commit": "e0ded3c601beec0e3ff2c0d99a53ac0433665c50",
+      "tree": "e17b88d97c136107f7decec81f9b6638d26ce02c",
+      "dirty": true,
+      "sourceSha256": "7b0055f571db910a42a883089dbc770a99fd48ee76bd7e45546759d1c2d57457",
+      "designSha256": "0023a52a2d5a45d7fcab08e5145787ced5d40b8ac49e7114084afd9e32d5285a",
+      "distSha256": "c659c2a6d5d6050bcffb2bb481990995a7dc9d2618d2045ea6f15d30fc128eda",
+      "startedAt": "2026-12-11T03:31:43.091Z",
+      "completedAt": "2026-12-11T03:32:01.423Z",
+      "command": "npm run build:mp-weixin"
+    },
+    "verificationBuildSession": {
+      "uri": "verification-build-session.json",
+      "sha256": "c3eb241d785a0f7a9d7a300906bafd18cf9465c36bf9447970c7199cfd2384d4",
+      "commit": "e0ded3c601beec0e3ff2c0d99a53ac0433665c50",
+      "tree": "e17b88d97c136107f7decec81f9b6638d26ce02c",
+      "dirty": true,
+      "sourceSha256": "7b0055f571db910a42a883089dbc770a99fd48ee76bd7e45546759d1c2d57457",
+      "designSha256": "0023a52a2d5a45d7fcab08e5145787ced5d40b8ac49e7114084afd9e32d5285a",
+      "distSha256": "c659c2a6d5d6050bcffb2bb481990995a7dc9d2618d2045ea6f15d30fc128eda",
+      "startedAt": "2026-12-11T04:18:37.041Z",
+      "completedAt": "2026-12-11T04:19:23.286Z",
+      "command": "npm run build:mp-weixin"
+    }
+  },
+  "buildBindingNote": "Runtime checks ran against the capture build; the later verification build revalidated the identical dist/source/design/commit/tree fingerprints.",
+  "nativeInputVerification": {
+    "verdict": "PASS",
+    "scenarios": [
+      "native-cancel",
+      "native-confirm",
+      "native-error",
+      "native-navigation-error"
+    ],
+    "interactionLogSha256": "ceb6ce88f61264e2fd37935169e9b17a8ea8e230ddae635ba12c6fbecf61614d"
+  }
 }
