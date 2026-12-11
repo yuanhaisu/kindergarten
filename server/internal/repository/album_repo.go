@@ -729,33 +729,6 @@ func (r *AlbumRepo) ListGrowthLogStudentsByLogIDs(
 	return out, nil
 }
 
-// ListOptOutStudentIDs 这些幼儿中至少一位监护人明确关闭了班内共享的集合。
-// 没有 parent_settings 行按默认开启处理（design D6），因此只查显式 false 的行。
-func (r *AlbumRepo) ListOptOutStudentIDs(
-	ctx context.Context,
-	kindergartenID uint64,
-	studentIDs []uint64,
-) (map[uint64]bool, error) {
-	out := make(map[uint64]bool, len(studentIDs))
-	if len(studentIDs) == 0 {
-		return out, nil
-	}
-	var ids []uint64
-	err := r.db.WithContext(ctx).Table("student_parents AS sp").
-		Select("DISTINCT sp.student_id").
-		Joins(`INNER JOIN parent_settings ps ON ps.user_id = sp.user_id
-			AND ps.kindergarten_id = ? AND ps.deleted_at IS NULL AND ps.allow_class_share = 0`, kindergartenID).
-		Where("sp.student_id IN ? AND sp.deleted_at IS NULL", studentIDs).
-		Pluck("sp.student_id", &ids).Error
-	if err != nil {
-		return nil, err
-	}
-	for _, id := range ids {
-		out[id] = true
-	}
-	return out, nil
-}
-
 func insertAlbumPhotos(tx *gorm.DB, albumID uint64, photos []domain.AlbumPhoto) ([]uint64, error) {
 	ids := make([]uint64, 0, len(photos))
 	if len(photos) == 0 {

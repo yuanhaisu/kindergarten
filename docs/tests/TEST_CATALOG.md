@@ -1061,7 +1061,7 @@
 | TC-NEW-ALB-0010 | 发布草稿落库 published_at/by 并对家长视图可见；重复发布与无照片发布 422 | P0 | Unit | ✅ `TestTeacherAlbumPublish` |
 | TC-NEW-ALB-0011 | 下架后家长视图立即不可见；非法转换 422；可重新上架 | P0 | Unit | ✅ `TestTeacherAlbumUnpublishAndInvalidTransitions` |
 | TC-NEW-ALB-0012 | 同班任一老师可发布/编辑并写审计（操作人、动作、标题与状态） | P0 | Unit | ✅ `TestTeacherAlbumAnyTeacherCanOperateAndAudit` |
-| TC-NEW-ALB-0013 | 未授权照片计数：opt-out 幼儿计入、无 opt-out 为 0、相册级兜底 | P0 | Unit | ✅ `TestTeacherAlbumUnauthorizedPhotoCount` |
+| TC-NEW-ALB-0013 | G1 班内共享常开：旧 opt-out 与相册级兜底均不再产生未授权照片计数，兼容字段恒为 0 | P0 | Unit | ✅ `TestTeacherAlbumUnauthorizedPhotoCountStaysZeroForLegacyOptOut`、`TestTeacherAlbumUnauthorizedCountIgnoresLegacyGuardianOptOut` |
 | TC-NEW-ALB-0014 | 编辑已发布相册立即生效：照片 ID 保留、未提交照片硬删、photo_count/cover_url 重算、幂等 | P0 | Unit | ✅ `TestTeacherAlbumEditRecalculatesAndKeepsPhotoIDs` |
 | TC-NEW-ALB-0015 | 软删后老师详情 404、家长视图不可见、统计清零；重复删除 404 | P0 | Unit | ✅ `TestTeacherAlbumSoftDeleteHidesEverywhere` |
 | TC-NEW-ALB-0016 | 从成长记录选图自动带出关联幼儿并回填 file_id | P0 | Unit | ✅ `TestTeacherAlbumGrowthMediaAutoLinksStudents` |
@@ -1157,7 +1157,7 @@
 | TC-NEW-PCA-0004 | 未逐张标记的照片按相册级参与者兜底 | P0 | Unit | ✅ `TestParentClassAlbumAlbumLevelFallback` |
 | TC-NEW-PCA-0005 | G1 班内共享常开：存量 `allow_class_share=false` 不隐藏含其他孩子的合影 | P0 | Unit | ✅ `TestParentClassAlbumLegacyOptOutDoesNotHideSharedPhoto`、`TestParentClassAlbumLegacyOptOutKeepsGroupPhotos` |
 | TC-NEW-PCA-0006 | 关闭共享的幼儿自己的家长仍只看到包含自己孩子的照片 | P0 | Unit | ✅ `TestParentClassAlbumOptOutOwnParentStillSees` |
-| TC-NEW-PCA-0007 | 跨班/跨园相册 404，列表按当前孩子班级收敛 | P0 | Unit | ✅ `TestParentClassAlbumIsolation` |
+| TC-NEW-PCA-0007 | 跨园/未关联班级相册 404；列表包含当前班级与明确关联当前孩子的历史班级相册 | P0 | Unit | ✅ `TestParentClassAlbumIsolation`、`TestParentClassAlbumTransferKeepsHistoricalResourceAccess` |
 | TC-NEW-PCA-0008 | 12 张里 5 张可见，过滤后保持老师创建顺序 | P0 | Unit | ✅ `TestParentClassAlbumDetailKeepsOrder` |
 | TC-NEW-PCA-0009 | 毕业 90 天内只读可访问；90 天整在窗口内、超过 1ns 立即拒绝 | P0 | Unit | ✅ `TestParentClassAlbumGraduationWindow` |
 | TC-NEW-PCA-0010 | 毕业 >90 天、退学/转园、无 `status_changed_at`：列表空、详情 404 | P0 | Unit | ✅ `TestParentClassAlbumRetentionDenied` |
@@ -1201,7 +1201,7 @@
 | TC-NEW-CAW-0008 | 有权限管理员仍可读取/更新兼容开关，但家长端 G1 行为不随其关闭 | P0 | E2E | ✅ 后端 + 管理端构建；⏳ 真实管理端交互（无管理员凭据） |
 | TC-NEW-CAW-0009 | 无设置权限的管理员不能修改开关 | P1 | Integration | ⏳ 复用现有 RBAC（`PUT /admin/settings` → `system:kindergarten`），无独立自动化 |
 | TC-NEW-CAW-0010 | G1 起全班切换不再受园所开关控制 | P0 | DevTools | ⏳ 待 DevTools 真实点击（逻辑由 `TestParentClassAlbumListClasswideFlag` 覆盖） |
-| TC-NEW-CAW-0011 | 开关开启时家长端可切换并按 `scope=all` 重取 | P0 | DevTools + Unit | ✅ 列表 flag 单测 `TestParentClassAlbumListClasswideFlag`；⏳ 端上切换待真实后端 E2E |
+| TC-NEW-CAW-0011 | G1 起全班切换不受兼容开关影响，按 `scope=all` 重取 | P0 | DevTools + Unit | ✅ 列表 flag 单测 `TestParentClassAlbumListClasswideFlag`；⏳ 端上切换待真实后端 E2E |
 
 > 守卫用例（不单列 TC）：非法 scope 拒绝与跨班隔离
 > （`TestParentClassAlbumScopeValidationAndIsolation`）、handler 错误映射
@@ -1248,7 +1248,7 @@
 |-------|------|--------|------|------|
 | TC-NEW-ALBMSG-0001 | 发布成功后参与者家长收到一条 `type=album` 消息，reference_id 为相册 ID | P0 | Unit + E2E | ✅ `TestAlbumPublishNotifiesEligibleGuardians` + 真实后端 |
 | TC-NEW-ALBMSG-0002 | 消息仓库未接线/写入失败时发布仍成功 | P0 | Unit | ✅ `TestAlbumPublishWithoutMessageRepoStillSucceeds` |
-| TC-NEW-ALBMSG-0003 | 本人关闭班内共享的监护人不收消息 | P0 | Unit + E2E | ✅ 单测 + 真实 opt-out 相册（user 28/61） |
+| TC-NEW-ALBMSG-0003 | G1 班内共享常开：旧 `allow_class_share=false` 的参与者监护人仍收消息 | P0 | Unit + E2E | ✅ `TestAlbumPublishNotifiesEligibleGuardians`；⏳ 真实后端重验 |
 | TC-NEW-ALBMSG-0004 | 同一孩子另一位监护人照收；一个家长多个参与孩子只收一条 | P0 | Unit | ✅ `TestAlbumPublishNotifiesEligibleGuardians` |
 | TC-NEW-ALBMSG-0005 | 非参与者家庭不收 | P0 | Unit | ✅ `TestAlbumPublishNotifiesEligibleGuardians` |
 | TC-NEW-ALBMSG-0006 | 下架后重新发布不重复发 | P0 | Unit + E2E | ✅ `TestAlbumRepublishDoesNotDuplicateMessage` + 真实后端 |

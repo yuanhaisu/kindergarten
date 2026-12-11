@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-10",
+  "generatedAt": "2026-12-11",
   "baseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd"
@@ -23,7 +23,7 @@
         "hash": "549f7e812fcd889cf1312e55ffc7590b6c5cf3b2b472d499e638b13986e88f64"
       },
       "contracts": {
-        "backend/api/api-common.md": "4bf7389814973d39fc75e887588718dd5795c4da17fa9c0ee0295ef0234c6bcf",
+        "backend/api/api-common.md": "31c486bc012ff5f3d376f499cbae3dcc49533390ac317f9da3356be0fa7eb806",
         "backend/api/api-parent/01-home.md": "6bff6ba86d64077db30620c9afe8628ddc2bcf5e5f95ac71a8a7a6d362ff99f0"
       },
       "states": [
@@ -34,8 +34,8 @@
         "phone-error",
         "child-required"
       ],
-      "reviewedAt": "2026-12-10",
-      "reason": "A19 #321：common/upload 增加 premium 写授权门禁与 403 零写入契约"
+      "reviewedAt": "2026-12-11",
+      "reason": "A19 #321 common/upload gate; A03/#305 G1 album notification contract refresh"
     },
     "parent/06-notice-index": {
       "scope": "v1",
@@ -484,7 +484,7 @@
         "empty",
         "photo"
       ],
-      "reviewedAt": "2026-12-10",
+      "reviewedAt": "2026-12-11",
       "reason": "A03/#305 review fix: growth album contract clarifies aggregated total and album entitlement; runtime evidence pending"
     },
     "parent/12-growth-detail": {
@@ -509,7 +509,7 @@
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-12-10",
+      "reviewedAt": "2026-12-11",
       "reason": "A03/#305 review fix: shared growth contract hash refresh; runtime evidence pending"
     },
     "parent/13-growth-album": {
@@ -534,7 +534,7 @@
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-12-10",
+      "reviewedAt": "2026-12-11",
       "reason": "A03/#305 review fix: album entitlement and viewer signature refresh; runtime evidence pending"
     },
     "parent/15-album-index": {
@@ -560,7 +560,7 @@
         "default",
         "empty"
       ],
-      "reviewedAt": "2026-12-10",
+      "reviewedAt": "2026-12-11",
       "reason": "A03/#305 final review: class-album contract summary and signed cover_urls; DNA evidence remains pending"
     },
     "parent/16-album-detail": {
@@ -585,7 +585,7 @@
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-12-10",
+      "reviewedAt": "2026-12-11",
       "reason": "A03/#305 final review: class-album contract summary and signed cover_urls; DNA evidence remains pending"
     },
     "parent/17-pickup": {
@@ -796,14 +796,14 @@
         "hash": "887240d32b000d72cec3b8fae746e4732146390b1dd7d04b29fc19f898cbbbd8"
       },
       "contracts": {
-        "backend/api/api-common.md": "4bf7389814973d39fc75e887588718dd5795c4da17fa9c0ee0295ef0234c6bcf"
+        "backend/api/api-common.md": "31c486bc012ff5f3d376f499cbae3dcc49533390ac317f9da3356be0fa7eb806"
       },
       "states": [
         "default",
         "need-consent"
       ],
-      "reviewedAt": "2026-12-10",
-      "reason": "A19 #321：common/upload 增加 premium 写授权门禁与 403 零写入契约"
+      "reviewedAt": "2026-12-11",
+      "reason": "A19 #321 common/upload gate; A03/#305 G1 album notification contract refresh"
     },
     "parent/03-bind": {
       "scope": "v1",
@@ -822,7 +822,7 @@
         "hash": "8fa19a48e990d69a28efc6430c574e76a173549f61e579b5b99b4b457e9251b2"
       },
       "contracts": {
-        "backend/api/api-common.md": "4bf7389814973d39fc75e887588718dd5795c4da17fa9c0ee0295ef0234c6bcf",
+        "backend/api/api-common.md": "31c486bc012ff5f3d376f499cbae3dcc49533390ac317f9da3356be0fa7eb806",
         "backend/api/api-parent/09-student.md": "faeb6fe1a4115d86790723de090e2abe1ea54ab7b0eb81143aa7f6d5dee20787"
       },
       "states": [
@@ -834,8 +834,8 @@
         "notfound",
         "network"
       ],
-      "reviewedAt": "2026-12-10",
-      "reason": "A19 #321：common/upload 增加 premium 写授权门禁与 403 零写入契约"
+      "reviewedAt": "2026-12-11",
+      "reason": "A19 #321 common/upload gate; A03/#305 G1 album notification contract refresh"
     },
     "parent/04-consent": {
       "scope": "v1",
@@ -854,7 +854,7 @@
         "hash": "7680f8a380495e9c7b41a0b08f89ca2535a99b56172033aafdd2d005eb5806f5"
       },
       "contracts": {
-        "backend/api/api-common.md": "4bf7389814973d39fc75e887588718dd5795c4da17fa9c0ee0295ef0234c6bcf"
+        "backend/api/api-common.md": "31c486bc012ff5f3d376f499cbae3dcc49533390ac317f9da3356be0fa7eb806"
       },
       "states": [
         "default",
@@ -862,8 +862,8 @@
         "all",
         "decline"
       ],
-      "reviewedAt": "2026-12-10",
-      "reason": "A19 #321：common/upload 增加 premium 写授权门禁与 403 零写入契约"
+      "reviewedAt": "2026-12-11",
+      "reason": "A19 #321 common/upload gate; A03/#305 G1 album notification contract refresh"
     },
     "parent/05-policy": {
       "scope": "v1",
@@ -882,15 +882,15 @@
         "hash": "5dd0e915cfa2b6e275abcb0a236e27fd864727d61eb556726fc5545db8067092"
       },
       "contracts": {
-        "backend/api/api-common.md": "4bf7389814973d39fc75e887588718dd5795c4da17fa9c0ee0295ef0234c6bcf"
+        "backend/api/api-common.md": "31c486bc012ff5f3d376f499cbae3dcc49533390ac317f9da3356be0fa7eb806"
       },
       "states": [
         "default",
         "doc-minor",
         "doc-terms"
       ],
-      "reviewedAt": "2026-12-10",
-      "reason": "A19 #321：common/upload 增加 premium 写授权门禁与 403 零写入契约"
+      "reviewedAt": "2026-12-11",
+      "reason": "A19 #321 common/upload gate; A03/#305 G1 album notification contract refresh"
     },
     "parent/25-class": {
       "scope": "v1",
@@ -1019,7 +1019,7 @@
         "hash": "cde97ccadf6ec460c9076392040da18a4a44a5686d6c33bb5905f72674b1c173"
       },
       "contracts": {
-        "backend/api/api-common.md": "4bf7389814973d39fc75e887588718dd5795c4da17fa9c0ee0295ef0234c6bcf",
+        "backend/api/api-common.md": "31c486bc012ff5f3d376f499cbae3dcc49533390ac317f9da3356be0fa7eb806",
         "backend/api/api-parent/01-home.md": "6bff6ba86d64077db30620c9afe8628ddc2bcf5e5f95ac71a8a7a6d362ff99f0"
       },
       "states": [
@@ -1028,8 +1028,8 @@
         "detail",
         "duoduo"
       ],
-      "reviewedAt": "2026-12-10",
-      "reason": "A19 #321：common/upload 增加 premium 写授权门禁与 403 零写入契约"
+      "reviewedAt": "2026-12-11",
+      "reason": "A19 #321 common/upload gate; A03/#305 G1 album notification contract refresh"
     },
     "parent/31-profile": {
       "scope": "v1",
@@ -1048,7 +1048,7 @@
         "hash": "58dcdbee685b2b6abf511c0b729031854aa96d54c1c93d147fe6bbf61359cf5b"
       },
       "contracts": {
-        "backend/api/api-common.md": "4bf7389814973d39fc75e887588718dd5795c4da17fa9c0ee0295ef0234c6bcf",
+        "backend/api/api-common.md": "31c486bc012ff5f3d376f499cbae3dcc49533390ac317f9da3356be0fa7eb806",
         "backend/api/api-parent/01-home.md": "6bff6ba86d64077db30620c9afe8628ddc2bcf5e5f95ac71a8a7a6d362ff99f0",
         "backend/api/api-parent/09-student.md": "faeb6fe1a4115d86790723de090e2abe1ea54ab7b0eb81143aa7f6d5dee20787"
       },
@@ -1057,8 +1057,8 @@
         "switch",
         "about"
       ],
-      "reviewedAt": "2026-12-10",
-      "reason": "A19 #321：common/upload 增加 premium 写授权门禁与 403 零写入契约"
+      "reviewedAt": "2026-12-11",
+      "reason": "A19 #321 common/upload gate; A03/#305 G1 album notification contract refresh"
     },
     "parent/32-unavailable": {
       "scope": "v1",

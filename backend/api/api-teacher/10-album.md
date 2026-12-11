@@ -194,7 +194,7 @@ draft --publish--> published --unpublish--> unpublished
 | `photos[].file_url` / `thumb_url` | string | 原图/缩略图 URL |
 | `photos[].width` / `height` | int | 像素尺寸；未知时为 0 |
 | `photos[].students` | object[] | 照片级关联幼儿；**无逐张关联时为 `[]`**（家长端可见性按相册级 `album_students` 兜底） |
-| `unauthorized_photo_count` | int | 发布预览用：含未开启班内共享幼儿的照片数；照片无逐张关联时按 `album_students` 判断 |
+| `unauthorized_photo_count` | int | 兼容字段，G1 起恒为 `0`；班内共享常开，旧 `allow_class_share=false` 不再影响家长可见性 |
 
 不存在、已删除、跨班或跨园：`404`。
 
@@ -311,8 +311,8 @@ draft --publish--> published --unpublish--> unpublished
 > （`module=albums`、`action=publish`、`target=album`、`detail` 含标题与状态）。
 >
 > 发布成功后向相册参与者的家长写站内消息（`type=album`，见 `api-common.md`）：
-> 只通知参与者监护人，监护人本人关闭班内共享时不投递；同一相册对同一家长只发一条，
-> 下架后重新发布不重复发。通知写入失败不影响发布结果，也不改变响应。
+> G1 起班内共享常开，所有参与者监护人均投递，旧 `allow_class_share=false` 不再拦截；
+> 同一相册对同一家长只发一条，下架后重新发布不重复发。通知写入失败不影响发布结果，也不改变响应。
 >
 > 发布校验：至少 1 张照片；标题 1–30 字、分类为四值之一、相册日期非零。
 
@@ -389,7 +389,7 @@ draft --publish--> published --unpublish--> unpublished
 | `photos[].students`（请求名 `student_ids`） | design D2/D3（照片级幼儿关联；成长记录自动带出、显式覆盖） |
 | `photos[].file_id` | design D1（media-assets 引用统一字段；可空，兼容历史 URL） |
 | `source_media_id` | design D2/D3（从成长记录选图复用文件行，新建相册引用） |
-| `unauthorized_photo_count` | design D4（发布预览提示未授权合影） |
+| `unauthorized_photo_count` | G1 兼容字段，恒为 0；不再按 opt-out 统计 |
 
 ## 本期不支持
 
