@@ -426,6 +426,31 @@ test("刷新失败保留旧列表并显示可重试错误", async (t) => {
   assert.match(html, /刷新失败，已保留当前消息/)
 })
 
+test("未读数请求失败保留上次已知值并禁用全部已读", async (t) => {
+  let failUnread = false
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchUnreadCount: async (params) => {
+        if (failUnread) throw new Error("network")
+        return { data: { context: { kindergarten_id: 3, current_student_id: params.student_id }, total: 1 } }
+      }
+    }
+  })
+  await harness.load()
+  assert.equal(harness.api.unread.value, 1)
+  assert.equal(harness.api.unreadKnown.value, true)
+  failUnread = true
+  await harness.api.loadFirstPage({ keepView: true })
+  assert.equal(harness.api.unread.value, 1)
+  assert.equal(harness.api.unreadKnown.value, false)
+  const html = await harness.render()
+  assert.match(html, /未读数未知/)
+  assert.match(html, /<button disabled[^>]*>全部已读<\/button>/)
+  const before = harness.calls.filter(([name]) => name === "markAllMessagesRead").length
+  await harness.api.handleMarkAllRead()
+  assert.equal(harness.calls.filter(([name]) => name === "markAllMessagesRead").length, before)
+})
+
 test("API：PUT 已读把 student_id 放 query，不塞进 JSON body", async () => {
   const requests = []
   const previous = globalThis.__messageApiRequest

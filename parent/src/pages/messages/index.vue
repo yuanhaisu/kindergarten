@@ -54,6 +54,7 @@ const loadedStudentId = ref(null)
 const childInfo = ref({ name: "", class_name: "" })
 const total = ref(0)
 const unread = ref(0)
+const unreadKnown = ref(false)
 const activeFilter = ref("all")
 const loading = ref(false)
 const retrying = ref(false)
@@ -101,7 +102,10 @@ const visibleUnread = computed(() =>
   filteredMessages.value.filter(item => !item.is_read).length
 )
 const hasMore = computed(() => messages.value.length < total.value)
-const unreadText = computed(() => unread.value > 0 ? `${unread.value} 条未读` : "没有未读消息")
+const unreadText = computed(() => {
+  if (!unreadKnown.value) return "未读数未知"
+  return unread.value > 0 ? `${unread.value} 条未读` : "没有未读消息"
+})
 const totalText = computed(() => `共 ${total.value} 条`)
 const showSummary = computed(() => messages.value.length > 0 && !consentRequired.value)
 const showSkeleton = computed(() => loading.value && !hasLoaded.value && !consentRequired.value)
@@ -184,6 +188,7 @@ function clearInbox() {
   messages.value = []
   total.value = 0
   unread.value = 0
+  unreadKnown.value = false
   pageNo.value = 1
   hasLoaded.value = false
   loadError.value = ""
@@ -235,12 +240,17 @@ async function loadFirstPage(options = {}) {
     pageNo.value = 1
     const nextTotal = Number(data.total)
     total.value = Number.isFinite(nextTotal) ? Math.max(nextTotal, messages.value.length) : messages.value.length
-    if (unreadRes?.data?.context?.current_student_id &&
-        Number(unreadRes.data.context.current_student_id) !== activeID) {
-      console.warn("[messages] 未读响应孩子上下文不匹配")
-      unread.value = 0
+    const unreadContext = unreadRes?.data?.context
+    const rawUnread = unreadRes?.data?.total
+    const nextUnread = Number(rawUnread)
+    if (!unreadRes || rawUnread === undefined || rawUnread === null ||
+        (unreadContext?.current_student_id && Number(unreadContext.current_student_id) !== activeID) ||
+        !Number.isFinite(nextUnread) || nextUnread < 0) {
+      console.warn("[messages] 未读响应不可用，保留上次已知值")
+      unreadKnown.value = false
     } else {
-      unread.value = Number(unreadRes?.data?.total) || 0
+      unread.value = nextUnread
+      unreadKnown.value = true
     }
     loadedStudentId.value = activeID
     hasLoaded.value = true
@@ -254,18 +264,21 @@ async function loadFirstPage(options = {}) {
       messages.value = []
       total.value = 0
       unread.value = 0
+      unreadKnown.value = false
       loadError.value = ""
     } else if (err?.code === "MESSAGE_CONTEXT_MISMATCH") {
       loadError.value = "消息上下文不匹配，请重新选择孩子"
       messages.value = []
       total.value = 0
       unread.value = 0
+      unreadKnown.value = false
     } else {
       loadError.value = "消息加载失败"
       if (!keepView || messages.value.length === 0) {
         messages.value = []
         total.value = 0
         unread.value = 0
+        unreadKnown.value = false
       }
     }
     hasLoaded.value = true
@@ -378,7 +391,7 @@ async function handleSwitchStudent(student) {
 function markRead(item) {
   if (!item || item.is_read) return
   item.is_read = true
-  unread.value = Math.max(0, unread.value - 1)
+  if (unreadKnown.value) unread.value = Math.max(0, unread.value - 1)
   markMessageRead(item.id, { student_id: currentStudentId.value }).catch(err => {
     console.warn("[messages] 标记已读失败", err?.message || err)
   })
@@ -420,6 +433,7 @@ async function openMessage(item) {
       messages.value = []
       total.value = 0
       unread.value = 0
+      unreadKnown.value = false
     } else if (err?.code === "MESSAGE_CONTEXT_MISMATCH") {
       detailError.value = "消息上下文不匹配，请关闭后重新选择孩子"
     } else {
@@ -451,7 +465,7 @@ function handleDetailAction() {
 }
 
 async function handleMarkAllRead() {
-  if (markingAll.value || !currentStudentId.value || unread.value === 0) return
+  if (markingAll.value || !currentStudentId.value || !unreadKnown.value || unread.value === 0) return
   const studentID = Number(currentStudentId.value)
   const scope = scopeSeq
   markingAll.value = true
@@ -470,6 +484,7 @@ async function handleMarkAllRead() {
       messages.value = []
       total.value = 0
       unread.value = 0
+      unreadKnown.value = false
     }
   } finally {
     markingAll.value = false
@@ -590,7 +605,7 @@ onReachBottom(loadMore)
             type="ghost"
             size="sm"
             :block="false"
-            :disabled="markingAll || unread === 0"
+            :disabled="markingAll || !unreadKnown || unread === 0"
             @click="handleMarkAllRead"
           >{{ markingAll ? "处理中…" : "全部已读" }}</DnaButton>
         </view>
