@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -59,14 +60,24 @@ func TestTeacherClassStudents_IncludesInviteRosterFields(t *testing.T) {
 	for i := range users {
 		require.NoError(t, db.Create(&users[i]).Error)
 	}
+	validDate := time.Date(2021, 6, 1, 0, 0, 0, 0, time.UTC)
 	students := []domain.Student{
-		{SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: studentID}}, KindergartenID: kgID, ClassID: classID, Name: "朵朵", StudentNo: "2025001", Status: 1},
-		{SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: unboundID}}, KindergartenID: kgID, ClassID: classID, Name: "果果", StudentNo: "2025002", Status: 1},
-		{SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: otherStudent}}, KindergartenID: otherKGID, ClassID: otherClassID, Name: "他园孩子", StudentNo: "2025003", Status: 1},
+		{SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: studentID}}, KindergartenID: kgID, ClassID: classID, Name: "朵朵", StudentNo: "2025001", Status: 1, Birthday: validDate, EnrollDate: validDate},
+		{SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: unboundID}}, KindergartenID: kgID, ClassID: classID, Name: "果果", StudentNo: "2025002", Status: 1, Birthday: validDate, EnrollDate: validDate},
+		{SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: otherStudent}}, KindergartenID: otherKGID, ClassID: otherClassID, Name: "他园孩子", StudentNo: "2025003", Status: 1, Birthday: validDate, EnrollDate: validDate},
 	}
 	for i := range students {
+		require.False(t, students[i].Birthday.IsZero(), "学生 fixture 必须提供合法生日")
+		require.False(t, students[i].EnrollDate.IsZero(), "学生 fixture 必须提供合法入园日期")
 		require.NoError(t, db.Create(&students[i]).Error)
 	}
+	var persistedDates struct {
+		Birthday   time.Time `gorm:"column:birthday"`
+		EnrollDate time.Time `gorm:"column:enroll_date"`
+	}
+	require.NoError(t, db.Raw("SELECT birthday, enroll_date FROM students WHERE id = ?", studentID).Scan(&persistedDates).Error)
+	assert.False(t, persistedDates.Birthday.IsZero(), "落库生日不得为零日期")
+	assert.False(t, persistedDates.EnrollDate.IsZero(), "落库入园日期不得为零日期")
 	binds := []domain.StudentParent{
 		{StudentID: studentID, UserID: fatherID, Relation: domain.RelationFather, IsPrimary: true},
 		{StudentID: studentID, UserID: motherID, Relation: domain.RelationMother},
