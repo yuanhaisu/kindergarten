@@ -209,7 +209,6 @@
       "route": "pages/profile/index"
     }
   ],
-  "rawInteractionLogSha256": "ceb6ce88f61264e2fd37935169e9b17a8ea8e230ddae635ba12c6fbecf61614d",
   "clickEvidenceSemantics": "clicked.observedAt is recorded after the CDP or Electron input dispatch sequence returns; inputDispatchedAt was not retained for the original nine-step capture.",
   "buildBindings": {
     "captureBuildSession": {
@@ -249,5 +248,6 @@
       "native-navigation-error"
     ],
     "interactionLogSha256": "ceb6ce88f61264e2fd37935169e9b17a8ea8e230ddae635ba12c6fbecf61614d"
-  }
+  },
+  "interactionLogSha256": "ceb6ce88f61264e2fd37935169e9b17a8ea8e230ddae635ba12c6fbecf61614d"
 }

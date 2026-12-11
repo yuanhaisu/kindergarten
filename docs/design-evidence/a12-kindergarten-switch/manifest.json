@@ -62,7 +62,7 @@
     "verdict": "PASS"
   },
   "interactionEvidence": {
-    "kind": "raw interaction log",
+    "kind": "redacted structured interaction log",
     "uri": "interaction-log.json",
     "sha256": "ceb6ce88f61264e2fd37935169e9b17a8ea8e230ddae635ba12c6fbecf61614d",
     "interactionLogRetained": true,
@@ -86,7 +86,7 @@
   },
   "runtimeChecks": {
     "uri": "runtime-checks.json",
-    "sha256": "ca30c9bd50d78a89458d6bd95befcdbb6cc423d0418439273e485963f5d15f70",
+    "sha256": "a5be9d817ff61813acc1b39f79eefe62a21c7d373a97c99d86ea2f352a26965d",
     "verdict": "PASS"
   },
   "artifacts": [
@@ -295,7 +295,7 @@
     "parent/src/pages/profile/index.vue": "d230df0e19f769de906967fbb12e5a9dca8b75dbdbfbeb08d2568643831f74d4",
     "parent/tests/kindergartens-page.test.mjs": "a6657c0a88e40e0facdf6b9f5c23d6160c00f62156383bd425c8d65625de830d",
     "parent/tests/http-session.test.mjs": "94743cb3d4e3a04a0de41e6f17175fec18c328a2670ae73c75d58db5789a05ec",
-    "parent/tests/a12-evidence-bundle.test.mjs": "f3abb0cb4cc14b08cd347e4f4685abd7848da7f0983df9ed03ff2f2329461a9b",
+    "parent/tests/a12-evidence-bundle.test.mjs": "44f83afe7e75c0210e2fe405ae33df7a65641df46f3a4a88288295b0cf22d529",
     "parent/src/utils/brand.js": "eaf2aba54f82a55799ba9ad61b7222b6edf8d29214d261e87657a4842b790c45",
     "parent/src/utils/kindergartenBrand.mjs": "21c810e49caf6a881e887f9afa1a17831c5e736dba16c17836c17941ec0e83f0",
     "docs/tests/TEST_CATALOG.md": "d93284ba44bdd78d7330863d454a96123de6d6be7e2fd4323ac6027d145c4f35",

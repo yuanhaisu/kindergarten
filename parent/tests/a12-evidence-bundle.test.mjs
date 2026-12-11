@@ -76,6 +76,7 @@ test("A12 evidence bundle hashes and references form a closed chain", () => {
     runtimeRef.uri
   ].sort()
   assert.deepEqual(jsonUris, ownedJsonUris, "every JSON metadata file must be owned by the manifest")
+  assert.equal(manifest.interactionEvidence.kind, "redacted structured interaction log", "interaction evidence kind")
   assert.equal(manifest.interactionEvidence.interactionLogRetained, true, "interaction log retention claim")
   assert.equal(manifest.interactionEvidence.rawTranscriptRetained, undefined, "ambiguous raw transcript claim removed")
   assert.equal(manifest.redaction.originalsInTrackedBundle, false, "unredacted originals are not tracked")
@@ -220,8 +221,9 @@ test("A12 runtime checks bind the reviewed interaction log and build sessions", 
   const captureSession = readJson(join(BUNDLE, manifest.capture.buildSession.uri))
   const verificationSession = readJson(join(BUNDLE, manifest.verificationBuild.session.uri))
 
-  assert.equal(runtime.rawInteractionLogSha256, sha256Raw(join(BUNDLE, "interaction-log.json")), "runtime interaction log byte hash")
-  assert.equal(runtime.rawInteractionLogSha256, manifest.interactionEvidence.sha256, "runtime and manifest interaction log hash")
+  assert.equal(runtime.rawInteractionLogSha256, undefined, "ambiguous raw interaction log field removed")
+  assert.equal(runtime.interactionLogSha256, sha256Raw(join(BUNDLE, "interaction-log.json")), "runtime interaction log byte hash")
+  assert.equal(runtime.interactionLogSha256, manifest.interactionEvidence.sha256, "runtime and manifest interaction log hash")
 
   const bindings = [
     ["captureBuildSession", manifest.capture.buildSession, captureSession, manifest.capture.build],
