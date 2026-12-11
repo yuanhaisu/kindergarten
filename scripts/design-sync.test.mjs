@@ -244,6 +244,29 @@ test('accept refuses shared baseline refresh while accepted pages exist', () => 
   }
 });
 
+test('accept --all --shared refuses shared drift without force and leaves the lock unchanged', () => {
+  const fixture = createDesignSyncFixture();
+  try {
+    assert.equal(fixture.run('accept', '--shared', '--reason', 'shared baseline').status, 0);
+    assert.equal(fixture.run('accept', 'teacher/04-growth-index', '--reason', 'accepted one').status, 0);
+    assert.equal(fixture.run('accept', 'teacher/06-growth-detail', '--reason', 'accepted two').status, 0);
+    fs.appendFileSync(path.join(fixture.root, 'shared-ui/Shared.vue'), '<!-- shared v2 -->\n');
+    const before = fs.readFileSync(fixture.lockFile, 'utf8');
+    const beforeLock = JSON.parse(before);
+    assert.ok(beforeLock.supportHash);
+    assert.equal(beforeLock.pages['teacher/04-growth-index'].status, 'accepted');
+    assert.equal(beforeLock.pages['teacher/06-growth-detail'].status, 'accepted');
+
+    const rejected = fixture.run('accept', '--all', '--shared', '--reason', 'bulk accept despite shared drift');
+    assert.equal(rejected.status, 1, rejected.stdout + rejected.stderr);
+    assert.match(rejected.stderr, /--force/);
+    assert.match(rejected.stderr, /reopen/);
+    assert.equal(fs.readFileSync(fixture.lockFile, 'utf8'), before, '拒绝时不得刷新 supportHash、接受页面或改写锁');
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test('accept --shared --reopen-affected reopens accepted pages before refreshing the baseline', () => {
   const fixture = createDesignSyncFixture();
   try {

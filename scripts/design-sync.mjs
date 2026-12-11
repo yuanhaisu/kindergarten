@@ -19,7 +19,7 @@
  *   node scripts/design-sync.mjs reopen <slug>        mark changed pages pending with current baselines
  *   node scripts/design-sync.mjs reopen --shared --reopen-affected  reopen every accepted page after support drift
  *   node scripts/design-sync.mjs accept --shared [--reopen-affected]  登记 shared；有 accepted 页时必须重开
- *   node scripts/design-sync.mjs accept --all         bulk-accept, only when no page content changed
+ *   node scripts/design-sync.mjs accept --all [--shared]  bulk-accept; shared drift requires prior reopen or --force
  *
  * Exit codes: 0 ok / 1 drift or usage error / 2 infrastructure error.
  */
@@ -738,10 +738,10 @@ function commandAccept() {
     const support = supportHash();
     const supportChanged = Boolean(lock.supportHash) && lock.supportHash !== support.hash;
     const blockers = changed.map((item) => `- ${lockKey(item.entry)}: ${item.reasons.join('；')}`);
-    if (supportChanged && !flags.has('--shared')) blockers.push('- shared-ui / utils / api / components 已变更');
+    if (supportChanged) blockers.push('- shared-ui / utils / api / components 已变更（--shared 不能跳过受影响页面重新验收）');
     if (blockers.length && !flags.has('--force')) {
       fail('[design-sync] 拒绝 --all：以下内容需要显式确认。\n' + blockers.join('\n') +
-        '\n  页面变化请逐页 accept；只确认 shared-ui 加 --shared；确需覆盖全部加 --force。');
+        '\n  页面变化请逐页 accept；shared support 变化请先 reopen 受影响页面；确需覆盖全部加 --force。');
     }
   }
 
