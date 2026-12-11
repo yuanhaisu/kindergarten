@@ -220,6 +220,61 @@ function createDesignSyncFixture() {
   };
 }
 
+test('accept refuses shared baseline refresh while accepted pages exist', () => {
+  const fixture = createDesignSyncFixture();
+  try {
+    assert.equal(fixture.run('accept', '--shared', '--reason', 'shared baseline').status, 0);
+    assert.equal(fixture.run('accept', 'teacher/04-growth-index', '--reason', 'accepted one').status, 0);
+    assert.equal(fixture.run('accept', 'teacher/06-growth-detail', '--reason', 'accepted two').status, 0);
+    const beforeDrift = fs.readFileSync(fixture.lockFile, 'utf8');
+    const rejectedWithoutDrift = fixture.run('accept', '--shared', '--reason', 'no shared drift');
+    assert.equal(rejectedWithoutDrift.status, 1, rejectedWithoutDrift.stdout + rejectedWithoutDrift.stderr);
+    assert.match(rejectedWithoutDrift.stderr, /--reopen-affected/);
+    assert.equal(fs.readFileSync(fixture.lockFile, 'utf8'), beforeDrift, '存在 accepted 页时即使无 drift 也不得刷新基线');
+
+    fs.appendFileSync(path.join(fixture.root, 'shared-ui/Shared.vue'), '<!-- shared v2 -->\n');
+    const before = fs.readFileSync(fixture.lockFile, 'utf8');
+
+    const rejected = fixture.run('accept', '--shared', '--reason', 'shared drift');
+    assert.equal(rejected.status, 1, rejected.stdout + rejected.stderr);
+    assert.match(rejected.stderr, /--reopen-affected/);
+    assert.equal(fs.readFileSync(fixture.lockFile, 'utf8'), before, '拒绝时不得刷新全局基线或改写锁');
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('accept --shared --reopen-affected reopens accepted pages before refreshing the baseline', () => {
+  const fixture = createDesignSyncFixture();
+  try {
+    assert.equal(fixture.run('accept', '--shared', '--reason', 'shared baseline').status, 0);
+    assert.equal(fixture.run('accept', 'teacher/04-growth-index', '--reason', 'accepted one').status, 0);
+    assert.equal(fixture.run('accept', 'teacher/06-growth-detail', '--reason', 'accepted two').status, 0);
+    const beforeLock = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    delete beforeLock.pages['teacher/06-growth-detail'].status;
+    fs.writeFileSync(fixture.lockFile, `${JSON.stringify(beforeLock, null, 2)}\n`);
+    fs.appendFileSync(path.join(fixture.root, 'shared-ui/Shared.vue'), '<!-- shared v2 -->\n');
+
+    const accepted = fixture.run(
+      'accept',
+      '--shared',
+      '--reopen-affected',
+      '--reason',
+      'shared drift affects explicit and legacy accepted pages',
+    );
+    assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
+    const lock = JSON.parse(fs.readFileSync(fixture.lockFile, 'utf8'));
+    for (const key of ['teacher/04-growth-index', 'teacher/06-growth-detail']) {
+      assert.equal(lock.pages[key].status, 'pending');
+      assert.equal(lock.pages[key].reviewedAt, null, `${key} 重开后不得保留 accepted 复核时间`);
+      assert.equal(lock.pages[key].reason, 'shared drift affects explicit and legacy accepted pages');
+    }
+    assert.notEqual(lock.supportHash, beforeLock.supportHash);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test('reopen refuses shared drift when only one accepted page is selected', () => {
   const fixture = createDesignSyncFixture();
   try {
