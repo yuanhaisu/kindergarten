@@ -1987,23 +1987,26 @@ type ParentNoticeListFilter struct {
 }
 
 // MarkNoticeRead 标记通知已读。
-// 先按详情同一口径（本园 + 已发布 + 目标班命中）校验可见性：不存在/不可见返回
-// ErrParentNotFound 且不写读记录，避免任意 notice_id 污染已读率分母。
+// 在事务内锁定 notice 行后，按详情同一口径（本园 + 已发布 + 目标班命中）校验可见性；
+// 撤回与已读因此线性化，不存在校验通过后撤回仍落读记录的窗口。
 func (s *ParentPortalService) MarkNoticeRead(ctx context.Context, pc *ParentPortalContext, noticeID uint64) error {
 	classIDs := make([]uint64, len(pc.Students))
 	for i, st := range pc.Students {
 		classIDs[i] = st.ClassID
 	}
-	var n domain.Notice
-	q := s.notice.FilterByTargetHit(s.db.WithContext(ctx).
-		Where("id = ? AND kindergarten_id = ? AND status = ?", noticeID, pc.KindergartenID, domain.NoticeStatusPublished), classIDs)
-	if err := q.First(&n).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		n, err := s.notice.LockVisibleNoticeForParent(tx, pc.KindergartenID, noticeID, classIDs)
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrParentNotFound
+			}
+			return err
+		}
+		if n.Status != domain.NoticeStatusPublished {
 			return ErrParentNotFound
 		}
-		return err
-	}
-	return s.notice.RecordReadLog(ctx, noticeID, pc.UserID)
+		return s.notice.RecordReadLogInTx(ctx, tx, noticeID, pc.UserID)
+	})
 }
 
 // ListNotices 保留原签名，等价于不带 is_read 过滤（既有调用方无需改动）。
@@ -2119,7 +2122,7 @@ func (s *ParentPortalService) GetNotice(ctx context.Context, pc *ParentPortalCon
 	}
 	var n domain.Notice
 	q := s.notice.FilterByTargetHit(s.db.WithContext(ctx).
-		Where("id = ? AND kindergarten_id = ? AND status = ?", id, pc.KindergartenID, domain.NoticeStatusPublished), classIDs)
+		Where("id = ? AND kindergarten_id = ? AND status IN ?", id, pc.KindergartenID, []domain.NoticeStatus{domain.NoticeStatusPublished, domain.NoticeStatusRevoked}), classIDs)
 	if err := q.First(&n).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrParentNotFound
@@ -2183,33 +2186,30 @@ func (s *ParentPortalService) GetNotice(ctx context.Context, pc *ParentPortalCon
 }
 
 // ConfirmNotice 家长确认通知。
-// 可见性（本园 + 目标班命中 + 已发布）之后还要校验 need_confirm：
-// 无需确认的通知即使被直接调用也不能写确认记录，否则回执计数会被无入口的通知污染。
-// 写入走 NoticeRepo.RecordConfirmLog 的幂等 upsert（确认隐含已读、重复确认保留首次时间），
-// DB 错误原样上抛——写失败必须让客户端看到失败，不能返回假的 is_confirmed=true。
+// 可见性（本园 + 目标班命中 + 已发布）与 need_confirm 都在 notice 行锁内复核，
+// 撤回或改为无需确认后不得写确认记录。写入走 NoticeRepo.RecordConfirmLogInTx 的幂等 upsert
+// （确认隐含已读、重复确认保留首次时间），DB 错误原样上抛。
 func (s *ParentPortalService) ConfirmNotice(ctx context.Context, pc *ParentPortalContext, id uint64) (map[string]any, error) {
 	classIDs := make([]uint64, len(pc.Students))
 	for i, st := range pc.Students {
 		classIDs[i] = st.ClassID
 	}
-	var n domain.Notice
-	// 可见性以目标集判定：非目标家长不可确认（确认按用户一次，对全部孩子生效）
-	q := s.notice.FilterByTargetHit(s.db.WithContext(ctx).
-		Where("id = ? AND kindergarten_id = ?", id, pc.KindergartenID), classIDs)
-	if err := q.First(&n).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, ErrParentNotFound
+	var confirmedAt time.Time
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		n, err := s.notice.LockVisibleNoticeForParent(tx, pc.KindergartenID, id, classIDs)
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrParentNotFound
+			}
+			return err
 		}
-		return nil, err
-	}
-	// 只有已发布（status=2）的通知可确认：草稿、定时未发、已撤回都不该产生确认记录。
-	if n.Status != domain.NoticeStatusPublished {
-		return nil, ErrParentInvalidParams
-	}
-	if !n.NeedConfirm {
-		return nil, ErrParentInvalidParams
-	}
-	confirmedAt, err := s.notice.RecordConfirmLog(ctx, id, pc.UserID)
+		// 状态与确认要求必须在 notice 行锁内复核：撤回/改为无需确认后不得落记录。
+		if n.Status != domain.NoticeStatusPublished || !n.NeedConfirm {
+			return ErrParentInvalidParams
+		}
+		confirmedAt, err = s.notice.RecordConfirmLogInTx(ctx, tx, id, pc.UserID)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}

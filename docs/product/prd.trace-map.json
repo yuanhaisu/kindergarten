@@ -47,7 +47,8 @@
         "TC-PRN-NOTI-003",
         "TC-PRN-NOTI-004",
         "TC-PRN-NOTI-008",
-        "TC-PRN-NOTI-009"
+        "TC-PRN-NOTI-009",
+        "TC-NEW-NTC-0042"
       ]
     },
     "parent/07a-notice-confirm": {
@@ -56,7 +57,8 @@
         "TC-PRN-NOTI-002",
         "TC-PRN-NOTI-003",
         "TC-PRN-NOTI-004",
-        "TC-PRN-NOTI-010"
+        "TC-PRN-NOTI-010",
+        "TC-NEW-NTC-0042"
       ]
     },
     "parent/08-leave-index": {
@@ -363,7 +365,21 @@
         "TC-TCH-GRWT-013",
         "TC-TCH-GRWT-014",
         "TC-TCH-GRWT-035",
-        "TC-TCH-GRWT-036"
+        "TC-TCH-GRWT-036",
+        "TC-NEW-TGR-0008",
+        "TC-NEW-TGR-0009",
+        "TC-NEW-TGR-0010",
+        "TC-NEW-TGR-0016",
+        "TC-NEW-TGR-0018",
+        "TC-NEW-TGR-0019",
+        "TC-NEW-TGR-0020",
+        "TC-NEW-TGR-0021",
+        "TC-NEW-TGR-0022",
+        "TC-NEW-TGR-0023",
+        "TC-NEW-TGR-0024",
+        "TC-NEW-TGR-0025",
+        "TC-NEW-TGR-0026",
+        "TC-NEW-TGR-0031"
       ]
     },
     "teacher/02-home-feed": {
@@ -384,7 +400,13 @@
         "TC-TCH-HOME-014",
         "TC-TCH-HOME-015",
         "TC-TCH-HOME-016",
-        "TC-TCH-HOME-017"
+        "TC-TCH-HOME-017",
+        "TC-TCH-HOME-018",
+        "TC-TCH-HOME-019",
+        "TC-TCH-HOME-020",
+        "TC-TCH-HOME-021",
+        "TC-TCH-HOME-022",
+        "TC-TCH-HOME-023"
       ]
     },
     "teacher/08-notice-index": {
@@ -401,20 +423,12 @@
         "TC-NEW-NTC-0022",
         "TC-NEW-NTC-0030",
         "TC-NEW-NTC-0031",
-        "TC-NEW-NTC-0035"
+        "TC-NEW-NTC-0035",
+        "TC-NEW-NTC-0045"
       ]
     },
     "teacher/08a-notice-detail": {
       "tc": [
-        "TC-TCH-NOTI-011",
-        "TC-TCH-NOTI-012",
-        "TC-TCH-NOTI-013",
-        "TC-TCH-NOTI-014",
-        "TC-TCH-NOTI-015",
-        "TC-TCH-NOTI-016",
-        "TC-TCH-NOTI-017",
-        "TC-TCH-NOTI-018",
-        "TC-TCH-NOTI-019",
         "TC-TCH-NOTI-026",
         "TC-TCH-NOTI-027",
         "TC-NEW-NTC-0021",
@@ -422,7 +436,8 @@
         "TC-NEW-NTC-0026",
         "TC-NEW-NTC-0027",
         "TC-NEW-NTC-0032",
-        "TC-NEW-NTC-0033"
+        "TC-NEW-NTC-0033",
+        "TC-NEW-NTC-0046"
       ]
     },
     "teacher/08b-notice-receipts": {
@@ -437,7 +452,12 @@
         "TC-NEW-NTC-0027",
         "TC-NEW-NTC-0034",
         "TC-NEW-NTC-0035",
-        "TC-NEW-NTC-0036"
+        "TC-NEW-NTC-0036",
+        "TC-NEW-NTC-0038",
+        "TC-NEW-NTC-0039",
+        "TC-NEW-NTC-0040",
+        "TC-NEW-NTC-0043",
+        "TC-NEW-NTC-0046"
       ]
     },
     "teacher/09-tasks-index": {
@@ -461,7 +481,8 @@
         "TC-NEW-TSK-0208",
         "TC-NEW-TSK-0209",
         "TC-NEW-TSK-0210",
-        "TC-NEW-TSK-0211"
+        "TC-NEW-TSK-0211",
+        "TC-NEW-TSK-0216"
       ]
     },
     "teacher/10-tasks-detail": {
@@ -501,7 +522,8 @@
         "TC-NEW-TSK-0204",
         "TC-NEW-TSK-0205",
         "TC-NEW-TSK-0206",
-        "TC-NEW-TSK-0211"
+        "TC-NEW-TSK-0211",
+        "TC-NEW-TSK-0217"
       ]
     },
     "teacher/10a-tasks-create": {
@@ -533,7 +555,8 @@
         "TC-NEW-TSK-0167",
         "TC-NEW-TSK-0198",
         "TC-NEW-TSK-0210",
-        "TC-NEW-TSK-0211"
+        "TC-NEW-TSK-0211",
+        "TC-NEW-TSK-0218"
       ]
     }
   },

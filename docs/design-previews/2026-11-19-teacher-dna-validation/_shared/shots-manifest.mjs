@@ -13,6 +13,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import inventory from "./inventory.mjs";
+import { isV1TaskDetailShot } from "./task-shot-scope.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
@@ -20,6 +21,12 @@ const TEACHER_ROOT = path.join(root, "teacher");
 const MANIFEST = path.join(here, "shots-manifest.json");
 const CLOCK = "2026-11-20";
 const checkOnly = process.argv.includes("--check");
+
+// G9（#299/#318）：这些截图仍是归档原型资产，但不属于 10 的 v1 页集。
+// 保留 PNG 文件本身，只从 v1 截图 manifest 中过滤，避免画廊/验收重新引用。
+const SHOT_SCOPE = {
+  "10-tasks-detail": isV1TaskDetailShot
+};
 
 const sha256 = (buffer) => crypto.createHash("sha256").update(buffer).digest("hex");
 
@@ -52,9 +59,11 @@ const pngSize = (buffer) => {
 
 const shotsOf = (dir) => {
   const pageDir = path.join(TEACHER_ROOT, dir);
+  const inV1Scope = SHOT_SCOPE[dir];
   return fs
     .readdirSync(pageDir)
     .filter((name) => name.endsWith(".png"))
+    .filter((name) => !inV1Scope || inV1Scope(name))
     .sort()
     .map((name) => {
       const buffer = fs.readFileSync(path.join(pageDir, name));

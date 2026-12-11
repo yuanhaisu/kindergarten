@@ -18,6 +18,7 @@ import {
   defaultEvidenceRoot,
   sharedFingerprint,
   tokenFingerprint,
+  tokenSourceContent,
   latestGitTimestamp,
   stableChangedAt,
   semanticPolicyFingerprint,
@@ -200,13 +201,15 @@ function walkFiles(dir) {
   return out.sort();
 }
 
-function hashFiles(files) {
+function hashFiles(files, contentOverrides = new Map()) {
   const hash = crypto.createHash('sha256');
   for (const file of files.sort()) {
     if (!fs.existsSync(file)) throw new Error(`必需文件缺失: ${rel(file)}`);
     hash.update(rel(file));
     hash.update('\0');
-    const raw = fs.readFileSync(file);
+    const raw = contentOverrides.has(file)
+      ? Buffer.from(contentOverrides.get(file))
+      : fs.readFileSync(file);
     let content = raw;
     if (TEXT_EXTENSIONS.has(path.extname(file).toLowerCase())) {
       let text = raw.toString('utf8').replace(/\r\n/g, '\n');
@@ -248,8 +251,9 @@ function designSha(slug) {
 }
 
 function supportFingerprint() {
+  const tokenFile = path.join(repoRoot, 'shared-design-tokens/tokens.json');
   const required = [
-    path.join(repoRoot, 'shared-design-tokens/tokens.json'),
+    tokenFile,
     path.join(repoRoot, 'shared-design-tokens/build/css/themes.css'),
     path.join(repoRoot, 'shared-design-tokens/build/css/tokens-parent.css'),
     path.join(repoRoot, 'shared-design-tokens/build/scss/tokens-parent.scss'),
@@ -267,7 +271,7 @@ function supportFingerprint() {
     ...required,
     ...dirs.flatMap((dir) => walkFiles(dir)),
   ];
-  return { version: 2, sha256: hashFiles(files), files: files.length };
+  return { version: 2, sha256: hashFiles(files, new Map([[tokenFile, tokenSourceContent(repoRoot, 'parent')]])), files: files.length };
 }
 
 function pageFingerprint(route) {

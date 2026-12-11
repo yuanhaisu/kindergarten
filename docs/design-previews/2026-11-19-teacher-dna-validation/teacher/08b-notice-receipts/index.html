@@ -69,7 +69,7 @@
           <button class="receipt-tab" type="button" data-tab="read" role="tab" aria-selected="false" id="tab-read">已读家长 <span class="tab-count" id="count-read">21</span></button>
         </section>
 
-        <p class="tab-hint" id="tab-hint" hidden>已读但还没有点确认的家长，暂时不能站内提醒；先分享到班级群。</p>
+        <p class="tab-hint" id="tab-hint" hidden>已读但还没有点确认的家长。</p>
 
         <div class="search-wrap">
           <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg>
@@ -87,7 +87,7 @@
             <button class="btn btn--primary remind-btn" id="share-open" type="button">分享到班级群</button>
             <button class="btn btn--ghost remind-btn" id="remind" type="button" hidden>站内提醒未读</button>
           </div>
-          <p class="remind-why" id="remind-why">站内提醒会通知还没打开通知的家长；转发班级群可以再提醒一次。</p>
+          <p class="remind-why" id="remind-why">站内提醒只通知未读家长；跨小程序分享尚未接入，暂不能分享到家长端。</p>
           <p class="remind-error" id="remind-error" hidden>
             <span id="remind-error-text">提醒没有发出去，家长还没收到。检查网络后再试一次。</span>
             <button class="link-btn" id="remind-retry" type="button">重试</button>
@@ -118,8 +118,8 @@
           <div class="sheet-grip" aria-hidden="true"></div>
           <header class="sheet-head">
             <div class="sheet-copy">
-              <h2 class="sheet-title" id="share-sheet-title">分享到班级群</h2>
-              <p class="sheet-sub">分享到群最快；海报可保存后转发</p>
+              <h2 class="sheet-title" id="share-sheet-title">分享暂不可用</h2>
+              <p class="sheet-sub">跨小程序分享尚未接入</p>
             </div>
             <button class="icon-btn sheet-close" id="share-close" type="button" aria-label="关闭分享">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
@@ -139,29 +139,16 @@
               <p class="share-card-requirement" id="share-excerpt"></p>
               <p class="share-card-meta" id="share-time"></p>
               <p class="share-card-deadline" id="share-requirement" hidden>需家长确认</p>
-              <div class="share-card-bottom">
-                <div class="share-card-qr-block" aria-hidden="true">
-                  <div class="share-card-qr"><span class="share-card-qr-grid"></span></div>
-                  <span class="share-card-qr-mark">示例码</span>
-                </div>
-                <span class="share-card-scan">
-                  <span class="share-card-scan-title">长按识别</span>
-                  <span class="share-card-scan-note">家长端小程序 · 查看通知</span>
-                </span>
-              </div>
-              <p class="share-card-footer" id="share-footer">养成星球 · 小一班</p>
+              <p class="share-card-footer" id="share-footer">养成星球 · 需确认收到</p>
             </div>
           </div>
         </div>
 
         <div class="share-sheet-dock">
-          <p class="sheet-foot share-multi" id="share-multi" hidden></p>
-          <p class="sheet-foot sheet-foot--caution">卡片转发到群后无法撤回；撤回通知不会收回群里的卡片。</p>
+          <p class="sheet-foot sheet-foot--caution" id="share-blocked">跨小程序分享尚未接入，暂不能分享到家长端。</p>
           <div class="share-actions">
-            <button class="btn btn--primary" id="share-native" type="button">分享到群</button>
-            <button class="btn btn--ghost" id="share-save" type="button">保存海报</button>
+            <button class="btn btn--primary" id="share-dismiss" type="button">知道了</button>
           </div>
-          <p class="sheet-foot sheet-foot--generated">已生成分享卡片，转发到班级群后家长可见</p>
         </div>
       </section>
     </div>

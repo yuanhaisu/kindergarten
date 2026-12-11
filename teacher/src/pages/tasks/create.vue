@@ -1,13 +1,13 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad } from "@dcloudio/uni-app"
+import { onLoad, onShow, onShareAppMessage } from "@dcloudio/uni-app"
 import {
   createTeacherTask,
   updateTeacherTask,
   fetchTeacherTaskDetail,
   fetchTaskShareCard
 } from "@/api/teacher-tasks"
-import { fetchTeacherClassInfo, fetchTeacherClassStudents } from "@/api/teacher-class"
+import { fetchTeacherClassInfo, fetchTeacherClassList, fetchTeacherClassStudents } from "@/api/teacher-class"
 import { addDays, formatDateLabel, shanghaiTodayKey } from "@/utils/time"
 import { FREQ_OPTIONS, freqLabel } from "@/utils/tasks"
 import {
@@ -17,8 +17,16 @@ import {
   taskCreatePayload,
   taskEditPayload
 } from "@/utils/task-record.mjs"
-import { saveTaskShareCard } from "@/utils/task-share.mjs"
+import {
+  buildTaskSharePayload,
+  prepareTaskSharePoster,
+  saveTaskSharePoster,
+  taskSharePalette
+} from "@/utils/task-share.mjs"
+import designTokens from "../../../../shared-design-tokens/tokens.json"
 import PageShell from "@/components/PageShell.vue"
+
+const SHARE_PALETTE = taskSharePalette(designTokens)
 
 const editingId = ref(0)
 const fromPage = ref("09")
@@ -29,6 +37,7 @@ const submitError = ref("")
 const succeeded = ref(false)
 const createdId = ref(0)
 const classInfo = ref({})
+const classParentCount = ref(null)
 const students = ref([])
 const studentsError = ref("")
 const studentsLoading = ref(false)
@@ -56,10 +65,7 @@ const form = ref(defaultForm())
 
 const isEditing = computed(() => editingId.value > 0)
 const className = computed(() => classInfo.value?.name || "本班")
-const parentCount = computed(() => {
-  const value = Number(classInfo.value?.parent_count)
-  return Number.isFinite(value) && value > 0 ? value : students.value.length
-})
+const parentCount = computed(() => classParentCount.value)
 const submissionHistoryCount = computed(() => Number(stats.value?.submission_history_count || 0))
 const structureLocked = computed(() => submissionHistoryCount.value > 0)
 const activityLocked = computed(() => Boolean(task.value?.activity_id))
@@ -121,8 +127,11 @@ const canSubmit = computed(
   )
 )
 const scopeSummary = computed(() => {
-  const target = Number(form.value.target_student_id) > 0 ? targetStudentName.value : `全班 ${parentCount.value} 人`
-  return `${target} · ${freqLabel(form.value.frequency)}`
+  const target = Number(form.value.target_student_id) > 0 ? targetStudentName.value : "全班"
+  const count = Number(form.value.target_student_id) > 0 || parentCount.value === null
+    ? ""
+    : ` · ${parentCount.value} 位家长`
+  return `${target}${count} · ${freqLabel(form.value.frequency)}`
 })
 const lateLocked = computed(() => activityLocked.value)
 const pageTitle = computed(() => isEditing.value ? "编辑任务" : "新建任务")
@@ -150,13 +159,58 @@ const successCopy = computed(() => {
   }
   return target ? `已发布到家长端，转发给${target}家长后家长会看到` : "已发布到家长端，转发到班级群后家长会看到"
 })
+const shareSignature = computed(() => JSON.stringify([
+  createdId.value || editingId.value,
+  form.value.title,
+  form.value.description,
+  form.value.requirements,
+  form.value.start_date,
+  form.value.end_date,
+  form.value.frequency,
+  form.value.target_student_id,
+  targetStudentName.value,
+  className.value,
+  classParentCount.value
+]))
+const shareTask = computed(() => ({
+  id: createdId.value || editingId.value,
+  title: form.value.title,
+  description: form.value.description,
+  requirements: String(form.value.requirements || "").split(/\r?\n/).map((item) => item.trim()).filter(Boolean),
+  start_date: form.value.start_date,
+  end_date: form.value.end_date,
+  frequency: form.value.frequency,
+  recognition_ritual: "sticker",
+  target_student_id: Number(form.value.target_student_id || 0),
+  target_student: selectedStudent.value || task.value.target_student || null
+}))
 
 async function loadClassInfo() {
   try {
-    const res = await fetchTeacherClassInfo({ silent: true })
-    classInfo.value = res.data || {}
+    const [infoRes, listRes] = await Promise.all([
+      fetchTeacherClassInfo({ silent: true }),
+      fetchTeacherClassList({ silent: true })
+    ])
+    const info = infoRes.data || {}
+    const data = listRes.data || listRes
+    const list = Array.isArray(data) ? data : (Array.isArray(data?.list) ? data.list : [])
+    classInfo.value = info
+    const current = list.find((item) =>
+      Number(item.class_id) === Number(info.id || 0) ||
+      String(item.class_name || "") === className.value
+    )
+    const count = current?.parent_count
+    classParentCount.value = count === null || count === undefined || count === "" ? null : Number(count)
+    if (classParentCount.value !== null && (!Number.isFinite(classParentCount.value) || classParentCount.value < 0)) {
+      classParentCount.value = null
+    }
   } catch (e) {
     console.warn("[tasks-create] load class failed:", e?.message || e)
+  }
+  if (succeeded.value) {
+    void ensureSharePoster().catch((error) => {
+      console.warn("[tasks-create] refresh share poster failed:", error?.message || error)
+    })
   }
 }
 
@@ -241,12 +295,12 @@ function selectFrequency(value) {
   form.value.frequency = value
 }
 
-function toggleLateSubmission() {
+function toggleLateSubmission(value) {
   if (lateLocked.value) {
     uni.showToast({ title: "活动任务由管理端整组维护", icon: "none" })
     return
   }
-  form.value.allow_late_submission = !form.value.allow_late_submission
+  form.value.allow_late_submission = typeof value === "boolean" ? value : !form.value.allow_late_submission
 }
 
 function onStartDate(e) {
@@ -278,11 +332,15 @@ async function submitTask() {
     const payload = isEditing.value
       ? taskEditPayload(form.value, { lockedFields: lockedFields.value })
       : taskCreatePayload(form.value)
+    if (isEditing.value && activityLocked.value) delete payload.allow_late_submission
     const res = isEditing.value
       ? await updateTeacherTask(editingId.value, payload, { silent: true })
       : await createTeacherTask(payload, { silent: true })
     createdId.value = Number(res.data?.id || editingId.value || 0)
     succeeded.value = true
+    void ensureSharePoster().catch((e) => {
+      console.warn("[tasks-create] prepare share poster failed:", e?.message || e)
+    })
     const failed = Number(res.data?.notify_failed_count || 0)
     uni.showToast({ title: failed ? `已保存，${failed} 位家长未收到通知` : isEditing.value ? "已保存" : "已创建", icon: failed ? "none" : "success" })
   } catch (e) {
@@ -295,8 +353,19 @@ async function submitTask() {
 
 function goBack() {
   const pages = getCurrentPages()
-  if (pages.length > 1) uni.navigateBack()
-  else uni.reLaunch({ url: "/pages/tasks/index" })
+  if (pages.length > 1) {
+    uni.navigateBack()
+    return
+  }
+  if (fromPage.value === "10" && (createdId.value || editingId.value)) {
+    goDetail()
+    return
+  }
+  if (fromPage.value === "09") {
+    uni.reLaunch({ url: "/pages/tasks/index" })
+    return
+  }
+  uni.showToast({ title: "没有上一页", icon: "none" })
 }
 
 function goList() {
@@ -306,15 +375,18 @@ function goList() {
 }
 
 function goDetail() {
-  if (!createdId.value) return
-  uni.redirectTo({ url: `/pages/tasks/detail?from=09&id=${createdId.value}` })
+  const id = createdId.value || editingId.value
+  if (!id) return
+  uni.redirectTo({ url: `/pages/tasks/detail?from=${fromPage.value === "10" ? "10" : "09"}&id=${id}` })
 }
 
 function continueEditing() {
+  resetShareState()
   succeeded.value = false
 }
 
 function createAnother() {
+  resetShareState()
   if (isEditing.value) {
     continueEditing()
     return
@@ -326,18 +398,91 @@ function createAnother() {
 }
 
 const shareBusy = ref(false)
+const sharePoster = ref(null)
+const sharePosterSignature = ref("")
+let sharePosterPromise = null
+let sharePosterPendingSignature = ""
+let shareGeneration = 0
+
+function resetShareState() {
+  shareGeneration += 1
+  sharePoster.value = null
+  sharePosterSignature.value = ""
+  sharePosterPromise = null
+  sharePosterPendingSignature = ""
+  uni.hideShareMenu?.({ menus: ["shareAppMessage"] })
+}
+
+async function ensureSharePoster() {
+  const id = createdId.value || editingId.value
+  if (!id) throw new Error("请先保存任务")
+  const signature = shareSignature.value
+  if (sharePoster.value && sharePosterSignature.value === signature) return sharePoster.value
+  resetShareState()
+  const generation = shareGeneration
+  sharePosterPendingSignature = signature
+  const promise = prepareTaskSharePoster({
+    taskId: id,
+    task: shareTask.value,
+    className: className.value,
+    parentCount: classParentCount.value,
+    targetStudentName: targetStudentName.value,
+    canvasId: "task-share-canvas",
+    palette: SHARE_PALETTE,
+    fetchShareCard: fetchTaskShareCard
+  }).then((poster) => {
+    if (generation !== shareGeneration) throw new Error("分享状态已重置")
+    sharePoster.value = poster
+    sharePosterSignature.value = signature
+    uni.showShareMenu?.({ menus: ["shareAppMessage"] })
+    return poster
+  }).finally(() => {
+    if (sharePosterPromise === promise) {
+      sharePosterPromise = null
+      sharePosterPendingSignature = ""
+    }
+  })
+  sharePosterPromise = promise
+  return promise
+}
+
+onShareAppMessage(() => {
+  const id = createdId.value || editingId.value
+  const payload = id > 0
+    ? buildTaskSharePayload({
+        taskId: id,
+        title: form.value.title,
+        requirements: form.value.requirements,
+        targetStudentId: Number(form.value.target_student_id || 0)
+      })
+    : { title: "亲子任务", path: "/pages/tasks/index", imagePath: "" }
+  return {
+    ...payload,
+    imagePath: sharePoster.value && sharePosterSignature.value === shareSignature.value ? sharePoster.value.filePath : ""
+  }
+})
 async function shareCreated() {
-  if (!createdId.value || shareBusy.value) return
+  const id = createdId.value || editingId.value
+  if (!id || shareBusy.value) return
   shareBusy.value = true
-  uni.showLoading({ title: "生成小程序码", mask: true })
+  uni.showLoading({ title: "生成海报", mask: true })
   try {
-    await saveTaskShareCard(createdId.value, fetchTaskShareCard)
+    await saveTaskSharePoster({
+      taskId: id,
+      task: shareTask.value,
+      className: className.value,
+      parentCount: classParentCount.value,
+      targetStudentName: targetStudentName.value,
+      canvasId: "task-share-canvas",
+      palette: SHARE_PALETTE,
+      fetchShareCard: fetchTaskShareCard
+    })
     uni.hideLoading()
-    uni.showToast({ title: "已保存，可转发给家长", icon: "none" })
+    uni.showToast({ title: "海报已保存，家长扫码打开家长端", icon: "none" })
   } catch (e) {
     console.error("[tasks-create] share failed:", e?.message || e)
     uni.showToast({
-      title: e?.stage === "generate" ? e?.message || "生成小程序码失败" : /auth|deny/i.test(e?.message || "") ? "请允许保存到相册后重试" : "保存到相册失败，请重试",
+      title: e?.stage === "generate" ? e?.message || "生成小程序码失败" : /auth|deny/i.test(e?.message || "") ? "请允许保存到相册后重试" : "保存海报失败，请重试",
       icon: "none"
     })
   } finally {
@@ -349,15 +494,23 @@ async function shareCreated() {
 onLoad((opts) => {
   editingId.value = Number(opts?.id || 0)
   fromPage.value = opts?.from || "09"
+  resetShareState()
   loadClassInfo()
   loadStudents()
   if (editingId.value) loadEdit()
+})
+
+onShow(() => {
+  const pendingChanged = sharePosterPromise && sharePosterPendingSignature !== shareSignature.value
+  if (!succeeded.value || pendingChanged || (sharePoster.value && sharePosterSignature.value !== shareSignature.value)) {
+    resetShareState()
+  }
 })
 </script>
 
 <template>
   <!-- 底部双行操作区为局部布局值，tokens 暂无对应项。 -->
-  <PageShell bottom-space="190rpx">
+  <PageShell background="var(--color-identity-canvas-light)" bottom-space="190rpx">
     <view class="page">
       <view class="page-head">
         <view class="back" @click="goBack">‹</view>
@@ -513,17 +666,20 @@ onLoad((opts) => {
 
           <view class="late-row">
             <view class="late-copy">
-              <text class="field-label">截止规则</text>
-              <text class="fixed-note">{{ form.allow_late_submission ? "允许截止后补交，直到管理端结束任务" : "截止后不可补交" }}</text>
+              <text class="field-label">截止后允许补交</text>
+              <text class="fixed-note">{{ form.allow_late_submission ? "截止后家长仍可补交，直到管理端结束任务" : "截止后不可补交，任务到期自动结束" }}</text>
             </view>
-            <view
-              class="late-switch"
-              :class="{ 'is-on': form.allow_late_submission, 'is-disabled': lateLocked }"
-              role="switch"
-              :aria-checked="form.allow_late_submission"
-              @click="toggleLateSubmission"
-            >
-              <view class="late-thumb" />
+            <view class="segment late-segment" :class="{ 'is-disabled': lateLocked }">
+              <view
+                class="seg"
+                :class="{ 'is-on': !form.allow_late_submission }"
+                @click="toggleLateSubmission(false)"
+              >不允许</view>
+              <view
+                class="seg"
+                :class="{ 'is-on': form.allow_late_submission }"
+                @click="toggleLateSubmission(true)"
+              >允许</view>
             </view>
           </view>
 
@@ -550,10 +706,9 @@ onLoad((opts) => {
             <text class="success-type">记录型</text>
           </view>
           <view class="success-actions">
-            <view class="state-action" @click="shareCreated">分享卡片</view>
-            <view class="state-action is-secondary" @click="isEditing ? goDetail() : goList()">
-              {{ isEditing ? "查看任务" : "去任务列表" }}
-            </view>
+            <button class="state-action" open-type="share" :disabled="!sharePoster">分享给家长</button>
+            <view class="state-action is-secondary" @click="shareCreated">保存海报</view>
+            <view v-if="isEditing" class="state-action is-secondary" @click="goDetail">查看任务</view>
           </view>
         </view>
       </template>
@@ -563,7 +718,7 @@ onLoad((opts) => {
       <view v-if="!loading && !loadError" class="dock">
         <view class="dock-copy">
           <text class="dock-summary">{{ succeeded ? (isEditing ? "修改已保存" : "任务已创建") : scopeSummary }}</text>
-          <text class="dock-hint">{{ succeeded ? "分享卡片给家长" : dockHint }}</text>
+          <text class="dock-hint">{{ succeeded ? "转发给家长，或保存海报" : dockHint }}</text>
         </view>
         <view v-if="!succeeded" class="dock-btn" :class="{ 'is-disabled': !canSubmit }" @click="submitTask">
           {{ submitLabel }}
@@ -602,6 +757,13 @@ onLoad((opts) => {
         </scroll-view>
       </view>
     </view>
+
+    <!-- 分享海报使用离屏 Canvas；尺寸与 task-share.mjs 的 750px 设计稿一致。 -->
+    <canvas
+      canvas-id="task-share-canvas"
+      id="task-share-canvas"
+      style="position: fixed; left: -2000px; top: 0; width: 750px; height: 1320px;"
+    />
   </PageShell>
 </template>
 
@@ -629,7 +791,7 @@ onLoad((opts) => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-3xl;
   line-height: 1;
 }
@@ -643,14 +805,15 @@ onLoad((opts) => {
 }
 
 .page-title {
-  color: $color-text-primary;
-  font-size: $typography-font-size-2xl;
-  font-weight: $typography-font-weight-bold;
-  line-height: 1.3;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h1;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.25;
 }
 
 .head-sub {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-sm;
   line-height: 1.5;
 }
@@ -659,19 +822,20 @@ onLoad((opts) => {
   display: flex;
   flex-direction: column;
   gap: $spacing-sm;
-  padding: $spacing-md $spacing-lg;
-  border-radius: $border-radius-lg;
-  background: $color-semantic-warning-bg;
+  padding: $spacing-sm $spacing-md;
+  border: 1rpx solid $color-identity-dna-hair-strong;
+  border-radius: $border-radius-dna-card;
+  background: $color-identity-dna-bone-cool;
 }
 
 .lock-title {
-  color: $color-semantic-warning-strong;
+  color: $color-identity-dna-terracotta-text;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-semibold;
 }
 
 .lock-copy {
-  color: $color-text-body;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-sm;
   line-height: 1.6;
 }
@@ -681,15 +845,16 @@ onLoad((opts) => {
 .state-panel {
   display: flex;
   flex-direction: column;
-  gap: $spacing-lg;
-  padding: $spacing-lg;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
+  gap: $spacing-md;
+  padding: $spacing-sm $component-page-padding-x;
+  border: 1rpx solid $color-identity-dna-hair-soft;
+  border-radius: $border-radius-dna-card;
+  background: $color-identity-dna-card;
+  box-shadow: none;
 }
 
 .card-title {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-semibold;
 }
@@ -713,7 +878,7 @@ onLoad((opts) => {
 }
 
 .field-label {
-  color: $color-text-body;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.4;
@@ -721,7 +886,7 @@ onLoad((opts) => {
 
 .required {
   margin-left: $spacing-xs;
-  color: $color-semantic-danger;
+  color: $color-identity-dna-danger;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-medium;
 }
@@ -729,7 +894,7 @@ onLoad((opts) => {
 .counter,
 .lock-tag {
   flex: none;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
   line-height: 1.5;
 }
@@ -737,17 +902,17 @@ onLoad((opts) => {
 .lock-tag {
   padding: 0 $spacing-xs;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
+  background: $color-identity-dna-card-soft;
 }
 
 .text-input,
 .text-area {
   width: 100%;
   box-sizing: border-box;
-  border: 1rpx solid $color-border-hairline;
-  border-radius: $border-radius-xl;
-  background: $color-bg-page;
-  color: $color-text-primary;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: $component-input-radius;
+  background: $color-identity-dna-card-soft;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
 }
 
@@ -769,16 +934,17 @@ onLoad((opts) => {
 
 .text-input[disabled],
 .text-area[disabled] {
-  background: $color-bg-card;
-  color: $color-text-muted;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-ink-mid;
 }
 
 .segment {
   display: flex;
   gap: $spacing-xs;
   padding: $spacing-xs;
-  border-radius: $border-radius-full;
-  background: $color-bg-page;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: $border-radius-lg;
+  background: $color-identity-dna-card-soft;
 }
 
 .seg {
@@ -789,30 +955,29 @@ onLoad((opts) => {
   align-items: center;
   justify-content: center;
   border-radius: $border-radius-full;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-medium;
 }
 
 .seg.is-on {
-  background: $color-bg-card;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-soft;
+  color: $color-identity-dna-pine;
   font-weight: $typography-font-weight-semibold;
-  box-shadow: $shadow-sm;
+  box-shadow: none;
 }
 
 .student-trigger,
-.fixed-row,
-.late-row {
+.fixed-row {
   min-height: $component-input-height;
   padding: $spacing-sm $spacing-md;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: $spacing-md;
-  border: 1rpx solid $color-border-hairline;
-  border-radius: $border-radius-xl;
-  background: $color-bg-page;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: $component-input-radius;
+  background: $color-identity-dna-card-soft;
 }
 
 .student-copy,
@@ -826,58 +991,37 @@ onLoad((opts) => {
 
 .student-name,
 .fixed-value {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
 }
 
 .student-note,
 .fixed-note {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
   line-height: 1.5;
 }
 
-.late-switch {
-  // 开关尺寸是局部控件几何值，颜色与圆角仍走 token。
-  flex: none;
-  width: 96rpx;
-  height: 56rpx;
-  padding: 6rpx;
-  border-radius: $border-radius-full;
-  background: $color-border-hairline;
-  transition: background $animation-duration-fast;
+.late-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: $spacing-sm;
 }
 
-.late-switch.is-on {
-  background: $color-brand-primary;
-}
-
-.late-switch.is-disabled {
+.late-segment.is-disabled {
   opacity: 0.6;
-}
-
-.late-thumb {
-  width: 44rpx;
-  height: 44rpx;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
-  transition: transform $animation-duration-fast;
-}
-
-.late-switch.is-on .late-thumb {
-  transform: translateX(40rpx);
 }
 
 .chev {
   flex: none;
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-xl;
 }
 
 .inline-error {
-  color: $color-semantic-danger;
+  color: $color-identity-dna-danger;
   font-size: $typography-font-size-xs;
   line-height: 1.5;
 }
@@ -900,18 +1044,18 @@ onLoad((opts) => {
   flex-direction: column;
   justify-content: center;
   gap: $spacing-xs;
-  border: 1rpx solid $color-border-hairline;
-  border-radius: $border-radius-xl;
-  background: $color-bg-page;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: $component-input-radius;
+  background: $color-identity-dna-card-soft;
 }
 
 .date-cap {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
 }
 
 .date-value {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-semibold;
 }
@@ -919,20 +1063,20 @@ onLoad((opts) => {
 .error-strip {
   padding: $spacing-md $spacing-lg;
   border-radius: $border-radius-lg;
-  background: $color-semantic-danger-bg;
-  color: $color-semantic-danger-strong;
+  background: $color-identity-dna-danger-soft;
+  color: $color-identity-dna-danger;
   font-size: $typography-font-size-sm;
   line-height: 1.5;
 }
 
 .success-title {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-2xl;
   font-weight: $typography-font-weight-bold;
 }
 
 .success-copy {
-  color: $color-text-body;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-base;
   line-height: 1.6;
 }
@@ -943,18 +1087,18 @@ onLoad((opts) => {
   gap: $spacing-sm;
   padding: $spacing-md;
   border-radius: $border-radius-lg;
-  background: $color-bg-page;
+  background: $color-identity-dna-card-soft;
 }
 
 .success-task-title {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-semibold;
 }
 
 .success-meta,
 .success-desc {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-sm;
   line-height: 1.6;
 }
@@ -963,8 +1107,8 @@ onLoad((opts) => {
   align-self: flex-start;
   padding: 0 $spacing-sm;
   border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-soft;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xs;
   line-height: 1.8;
 }
@@ -980,27 +1124,34 @@ onLoad((opts) => {
   display: flex;
   align-items: center;
   justify-content: center;
+  border: 0;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
-  color: $color-text-primary;
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-bone;
+  font-family: inherit;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
+  line-height: 1.5;
+}
+
+.state-action::after {
+  border: none;
 }
 
 .state-action.is-secondary {
-  border: 1rpx solid $color-border-hairline;
-  background: $color-bg-card;
-  color: $color-text-body;
+  border: 1rpx solid $color-identity-dna-hair;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-pine-soft;
 }
 
 .state-title {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xl;
   font-weight: $typography-font-weight-semibold;
 }
 
 .state-desc {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-base;
   line-height: 1.6;
 }
@@ -1011,8 +1162,8 @@ onLoad((opts) => {
   display: flex;
   align-items: center;
   gap: $spacing-md;
-  border-top: 1rpx solid $color-border-subtle;
-  background: $color-bg-card;
+  border-top: 1rpx solid $color-identity-dna-hair;
+  background: $color-identity-dna-card;
 }
 
 .dock-copy {
@@ -1024,14 +1175,14 @@ onLoad((opts) => {
 }
 
 .dock-summary {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.4;
 }
 
 .dock-hint {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
   line-height: 1.4;
 }
@@ -1046,15 +1197,15 @@ onLoad((opts) => {
   align-items: center;
   justify-content: center;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
-  color: $color-text-primary;
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-bone;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
 }
 
 .dock-btn.is-disabled {
-  background: $color-border-subtle;
-  color: $color-text-hint;
+  background: $color-identity-dna-hair;
+  color: $color-identity-dna-ink-bone;
   box-shadow: none;
 }
 
@@ -1076,7 +1227,7 @@ onLoad((opts) => {
   right: 0;
   bottom: 0;
   left: 0;
-  background: $color-text-primary;
+  background: $color-identity-dna-pine;
   // 遮罩透明度为局部视觉值。
   opacity: 0.44;
 }
@@ -1088,8 +1239,8 @@ onLoad((opts) => {
   display: flex;
   flex-direction: column;
   border-radius: $border-radius-2xl $border-radius-2xl 0 0;
-  background: $color-bg-card;
-  box-shadow: $shadow-lg;
+  background: $color-identity-dna-card;
+  box-shadow: none;
 }
 
 .sheet-grab {
@@ -1098,7 +1249,7 @@ onLoad((opts) => {
   height: 8rpx;
   margin: $spacing-md auto 0;
   border-radius: $border-radius-full;
-  background: $color-border-hairline;
+  background: $color-identity-dna-hair;
 }
 
 .sheet-head {
@@ -1107,12 +1258,12 @@ onLoad((opts) => {
   justify-content: space-between;
   gap: $spacing-md;
   padding: $spacing-md $spacing-lg;
-  border-bottom: 1rpx solid $color-bg-page;
+  border-bottom: 1rpx solid $color-identity-dna-card-soft;
 }
 
 .sheet-title {
   display: block;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xl;
   font-weight: $typography-font-weight-semibold;
 }
@@ -1120,7 +1271,7 @@ onLoad((opts) => {
 .sheet-sub {
   display: block;
   margin-top: $spacing-xs;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-sm;
 }
 
@@ -1130,7 +1281,7 @@ onLoad((opts) => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: $color-text-body;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-2xl;
 }
 
@@ -1149,11 +1300,11 @@ onLoad((opts) => {
   display: flex;
   align-items: center;
   gap: $spacing-md;
-  border-bottom: 1rpx solid $color-bg-page;
+  border-bottom: 1rpx solid $color-identity-dna-card-soft;
 }
 
 .picker-option.is-selected {
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-sage-deep;
 }
 
 .picker-avatar {
@@ -1163,26 +1314,26 @@ onLoad((opts) => {
   align-items: center;
   justify-content: center;
   border-radius: $border-radius-full;
-  background: $gradient-brand-soft;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-soft;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
 }
 
 .picker-name {
   flex: 1;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
 }
 
 .picker-check {
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-sage-deep;
   font-size: $typography-font-size-lg;
 }
 
 .picker-empty {
   padding: $spacing-xl 0;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-base;
   text-align: center;
 }

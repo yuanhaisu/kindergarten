@@ -152,8 +152,8 @@
 
 | TC ID | 名称 | P | 类型 | 状态 |
 |-------|------|---|------|------|
-| TC-PRN-CLS-001 | 班级信息-老师/学生 | P1 | FUNC | 🔲 |
-| TC-PRN-CLS-002 | 班级日历-查看事件 | P1 | FUNC | 🔲 |
+| TC-PRN-CLS-001 | 班级信息 DNA B-真实字段、field/call-unavailable、空错态与返回 | P1 | UI | 🚧 自动化渲染与交互断言通过；真实 DevTools/DNA runtime evidence 待 #325，保持 pending |
+| TC-PRN-CLS-002 | 班级日历 DNA B-default/empty-month/event、月份切换、通知深链与错误重试 | P1 | UI | 🚧 自动化渲染与交互断言通过；真实 DevTools/DNA runtime evidence 待 #325，保持 pending |
 
 ---
 

@@ -11,7 +11,7 @@
       "status": "functional-pending",
       "designSha256": "aaba3dcc210296f207b0878214d04572de5bc32735f457cac4ab23314f8d1908",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#317 baseline functional code implemented; runtime evidence pending #326"
     },
     "03a-notice-preview": {
       "face": "03a-notice-preview",
@@ -22,7 +22,7 @@
       "status": "functional-pending",
       "designSha256": "4f816ea1710d30556943eb3b50fbe3bdc447773f0d474ae649d1ebe837d9443c",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#317 baseline functional code implemented; runtime evidence pending #326"
     },
     "03b-notice-templates": {
       "face": "03b-notice-templates",
@@ -33,7 +33,7 @@
       "status": "functional-pending",
       "designSha256": "df4116fd1689baff4068fcba50977431eef269680c96c3beda55e05de8170e63",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#317 baseline functional code implemented; runtime evidence pending #326"
     },
     "04-checkin": {
       "face": "04-checkin",
@@ -64,11 +64,11 @@
       "designDir": "teacher/06-growth-index",
       "tier": "baseline",
       "status": "functional-pending",
-      "designSha256": "471e456197faa28c3868121e7612fc60b0f52ab557a5e17c450ed0b4c1eb72d3",
+      "designSha256": "0bd299d0c1a30fb82f9e7e4a58aa8206ed912290efdf2fdca610504caa5862c6",
       "reviewedAt": null,
-      "reason": "#321 A19 unpurchased/expired copy fix; runtime evidence pending",
-      "codeSha256": "ccf1805f65040f7136f08bde08c65b80fe539e022914f904f832f1859c88472a",
-      "depsSha": "f73b6ac836c89f562b299d043c942cd0190fbb551808eca8ec9dcc790490e97e",
+      "reason": "#316 round 2 review fixes; DNA/runtime evidence pending #326",
+      "codeSha256": "59e35f857c3fe21c23fdc2621e9843fcbea1f8c88e01b8fac8f9dee1a77443ff",
+      "depsSha": "acd772bd4d69962aacd4e5a6e1a28f75204f018319b3f10089297ea1a20bd732",
       "supportSha256": "2821f6bf942878e673c63fae32844fc030bc0f1203d78b0d5b36dd1e34c418e5",
       "sharedSha256": "2b270d2f3c627a3032684187f6a65c5ab5f82b77bab246fd66c2e4739a6ba526",
       "tokenSha256": "58757f192631e492313e0238836f6f971f1f657b1149978c65ca6c814adad9d6"
@@ -80,14 +80,14 @@
       "designDir": "teacher/07-growth-detail",
       "tier": "baseline",
       "status": "functional-pending",
-      "designSha256": "5ddc721513f811040db449ee4639316d6ca4a5eab6a6c62d6671f4ad687e03d7",
+      "designSha256": "4aedcd4ed340e9264fe829f7b807bb09be44a304be904a2a096571361cbdc7d3",
       "reviewedAt": null,
-      "reason": "#321 A19 runtime evidence pending (#325/#326)",
-      "codeSha256": "a48442580626f507c5f76f4cb98d815d59fac0ab2d4bbcc7c628f883cc5115f1",
-      "depsSha": "58427c2171d11f3a40438541a4f56d18f7b3d1d389815d988907f82c7ea035f9",
+      "reason": "#316 final P2 comment state/count fixes; DNA/runtime evidence pending #326",
+      "codeSha256": "ce69ef198e195bd33a54c3cf0e48dfb25f76c03b4165b6c6fb5f20a8786756b1",
+      "depsSha": "eec283e63f7f2a68c32c46085f7c2015ed67cd49516bbf2767a8ecbb546a8d6f",
       "supportSha256": "2821f6bf942878e673c63fae32844fc030bc0f1203d78b0d5b36dd1e34c418e5",
       "sharedSha256": "2b270d2f3c627a3032684187f6a65c5ab5f82b77bab246fd66c2e4739a6ba526",
-      "tokenSha256": "58757f192631e492313e0238836f6f971f1f657b1149978c65ca6c814adad9d6"
+      "tokenSha256": "a1c1f6a79bb683b9136097579322833f97c48c3b09c58d79166a7f9dc41133f9"
     }
   },
   "inventorySha256": "127e2e8de3e9c4e118ad22950a5b0c144023520426d3763bde33af04369e6eb7",
@@ -100,13 +100,13 @@
     "noDnaRoutes": 14
   },
   "support": {
-    "sha256": "2821f6bf942878e673c63fae32844fc030bc0f1203d78b0d5b36dd1e34c418e5"
+    "sha256": "b3ad373439dd654895f90ef215bf9a192e758d6a625bbddcea12e2dd67b15417"
   },
   "shared": {
     "sha256": "2b270d2f3c627a3032684187f6a65c5ab5f82b77bab246fd66c2e4739a6ba526"
   },
   "token": {
-    "sha256": "58757f192631e492313e0238836f6f971f1f657b1149978c65ca6c814adad9d6"
+    "sha256": "4cfca52cce87f5a6ef3c637ed86f5c292358eedea780794ecb6e0e87dddfd301"
   },
   "v1": {
     "01-growth-create": {
@@ -116,11 +116,11 @@
       "designDir": "teacher/01-growth-create",
       "tier": "v1",
       "status": "pending",
-      "designSha256": "6b97f2165ea88b40342da31a6ba59bf949d140b04b5046d4ca9f9b37e93fede2",
-      "codeSha256": "ab8ff16f7a5e95a3bcec8a1a94dde1e351fd0a8fe7d54470decef3241989e4bf",
-      "depsSha": "a951c9eaab706382c493affad2f5ad097eb383cf4e79e7666a26853a89a8dffc",
+      "designSha256": "1acff49e1fb8f758267dc5fa074ad6271f94276e2be63abced061b16e94cfacd",
+      "codeSha256": "adda4ca5ee2834fdb106a01ef9d8bc3ff6e37e6b2fac0388c99dd270a032cc38",
+      "depsSha": "28e36c59709984ce13df8727a8e8dd916eae5cef0f0b589f6070346b81890557",
       "reviewedAt": null,
-      "reason": "#321 A19 runtime evidence pending (#325/#326)",
+      "reason": "#316 round 2 review fixes; DNA/runtime evidence pending #326",
       "supportSha256": "2821f6bf942878e673c63fae32844fc030bc0f1203d78b0d5b36dd1e34c418e5",
       "sharedSha256": "2b270d2f3c627a3032684187f6a65c5ab5f82b77bab246fd66c2e4739a6ba526",
       "tokenSha256": "58757f192631e492313e0238836f6f971f1f657b1149978c65ca6c814adad9d6"
@@ -148,11 +148,11 @@
       "designDir": "teacher/08-notice-index",
       "tier": "v1",
       "status": "pending",
-      "designSha256": "dfdecca1c603b19dd72f689f32a73f0a803093040419ac25c6c8a266c5ea69ad",
+      "designSha256": "a20826d7493d46de6cf17014dc2ef098f8e3857909f94d9be706837a3c3ff17c",
       "codeSha256": null,
       "depsSha": null,
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#317 G7 code implemented; DNA accept pending semantic policy and runtime evidence #326"
     },
     "08a-notice-detail": {
       "face": "08a-notice-detail",
@@ -161,11 +161,11 @@
       "designDir": "teacher/08a-notice-detail",
       "tier": "v1",
       "status": "pending",
-      "designSha256": "af4e794677353e67d1c25a91413c6ddb4e709022652a307aadeabd4ef2978907",
+      "designSha256": "ff65eea019a2818774cf2546ec1dc5db64bed6c9bc28ad228860599f48c79fb3",
       "codeSha256": null,
       "depsSha": null,
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#317 G7 code implemented; DNA accept pending semantic policy and runtime evidence #326"
     },
     "08b-notice-receipts": {
       "face": "08b-notice-receipts",
@@ -174,11 +174,11 @@
       "designDir": "teacher/08b-notice-receipts",
       "tier": "v1",
       "status": "pending",
-      "designSha256": "dd48bc0e60df5a7628d9c52c62bfa6be632f110c5421750bb827201f149156c5",
+      "designSha256": "425027b2bb4f3303b1d489891a8908f1f79243d8a94d8f02985803d27885a7b4",
       "codeSha256": null,
       "depsSha": null,
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#317 G7 code implemented; DNA accept pending semantic policy and runtime evidence #326"
     },
     "09-tasks-index": {
       "face": "09-tasks-index",
@@ -188,10 +188,13 @@
       "tier": "v1",
       "status": "pending",
       "designSha256": "c6e4c919c0d8e681f28b994fbf769bfc2165131d4fe72bbb6ccc7667f1e27a89",
-      "codeSha256": null,
-      "depsSha": null,
+      "codeSha256": "453a8411af7e4606d6f06f067714f3f8cb6a226eb746027f1bb53c5601d62d5b",
+      "depsSha": "9464935ed3401be9bb7e201d4f8f6bebe627ea301e7e893d971a24f4fb4818bd",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#318 spec/standards review fixes; DNA/runtime evidence pending #326; not accepted",
+      "supportSha256": "2821f6bf942878e673c63fae32844fc030bc0f1203d78b0d5b36dd1e34c418e5",
+      "sharedSha256": "2b270d2f3c627a3032684187f6a65c5ab5f82b77bab246fd66c2e4739a6ba526",
+      "tokenSha256": "02418615390d9321dbc3cd712a1a270ec4f9475ebcc8be017787e5d83e706bb0"
     },
     "10-tasks-detail": {
       "face": "10-tasks-detail",
@@ -200,11 +203,14 @@
       "designDir": "teacher/10-tasks-detail",
       "tier": "v1",
       "status": "pending",
-      "designSha256": "d425b7c2a55ba5188a1fd4df17255029ec3378955971a892336dbdfd4db72902",
-      "codeSha256": null,
-      "depsSha": null,
+      "designSha256": "12ed68b5240dafafa1c0f0fd624f99cbe55f7d985fc2f5cf2a59aac657bca4d2",
+      "codeSha256": "7cdc2469bfc86de829bb9ce5bc1f0145adf921b94140e4d590371e60c2c4ba72",
+      "depsSha": "2d9599f83225f4f69fcb0221deae864dbd6201366d036dc85eb453476a7766bc",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#318 spec/standards review fixes; DNA/runtime evidence pending #326; not accepted",
+      "supportSha256": "2821f6bf942878e673c63fae32844fc030bc0f1203d78b0d5b36dd1e34c418e5",
+      "sharedSha256": "2b270d2f3c627a3032684187f6a65c5ab5f82b77bab246fd66c2e4739a6ba526",
+      "tokenSha256": "02418615390d9321dbc3cd712a1a270ec4f9475ebcc8be017787e5d83e706bb0"
     },
     "10a-tasks-create": {
       "face": "10a-tasks-create",
@@ -213,11 +219,14 @@
       "designDir": "teacher/10a-tasks-create",
       "tier": "v1",
       "status": "pending",
-      "designSha256": "a86d597dece582dd2c08d321197b845bf54b98fa09aff02ce95cc9928ab71bfa",
-      "codeSha256": null,
-      "depsSha": null,
+      "designSha256": "0f6f2a20d529c9484757c34426dadf90c8a249b161e0ae3cead055743529f407",
+      "codeSha256": "8291de552612b7102bf868998c6fe41ef4df900b3d5d604128a6517b67992c8c",
+      "depsSha": "0b89c2545b6bac9e11867789e6af2e39c8e455e8c3031c3279cfd76fb01541ce",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#318 spec/standards review fixes; DNA/runtime evidence pending #326; not accepted",
+      "supportSha256": "2821f6bf942878e673c63fae32844fc030bc0f1203d78b0d5b36dd1e34c418e5",
+      "sharedSha256": "2b270d2f3c627a3032684187f6a65c5ab5f82b77bab246fd66c2e4739a6ba526",
+      "tokenSha256": "02418615390d9321dbc3cd712a1a270ec4f9475ebcc8be017787e5d83e706bb0"
     }
   },
   "noDna": {

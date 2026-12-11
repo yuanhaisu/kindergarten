@@ -77,7 +77,7 @@
 1. **待我确认** = `need_confirm=true` 且 `is_confirmed=false`；包含未读和已读未确认。
 2. **已确认** = `is_confirmed=true`；确认后从未读/待确认语义中移除。
 3. **未读** = `is_read=false`；打开通知即已读，读态与确认态分离。
-4. **v1 不做确认截止**：不渲染 `confirm_deadline`、不出现「已截止 / 逾期」。
+4. **v1 不做确认截止**：不出现「已截止 / 逾期」。
 5. **v1 不做报名**：普通通知卡只读；`07?variant=signup` 是 B/C 深链，不进 v1。
 6. **不展示回执统计**：家长列表不显示「N 位家长已读/已确认」。
 7. **A 页面不出现 public/star/points/draft**；不出现「老师已阅」。
@@ -86,7 +86,7 @@
 
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
-| 通知列表 | `GET /parent/notices?pending&is_read&page&page_size` | `id,category,category_label,title,content_preview,need_confirm,confirm_deadline,is_read,is_confirmed,attachments_count,creator.{nickname,role,role_label,class_name},published_at`；响应含家庭级 `pending_count` / `unread_count` | 已有 |
+| 通知列表 | `GET /parent/notices?pending&is_read&page&page_size` | `id,category,category_label,title,content_preview,need_confirm,is_read,is_confirmed,attachments_count,creator.{nickname,role,role_label,class_name},published_at`；响应含家庭级 `pending_count` / `unread_count` | 已有 |
 | 通知详情 | `GET /parent/notices/:id` | 同上 + `content,read_at,attachments` | 07 使用 |
 | 确认 | `PUT /parent/notices/:id/confirm` | `is_confirmed,confirmed_at` | 07a 使用 |
 | 首页概览 | `GET /parent/home/overview` | 当前孩子 | 页头使用 |
@@ -95,7 +95,7 @@
 
 - ✅ **待我确认筛选（2026-12-02 已解决）**：契约支持 `pending=true`（`need_confirm=true && is_confirmed=false`）；列表改为服务端过滤，分页 `total` 为筛选后总数。
 - ✅ **待确认 / 未读计数（2026-12-02 已解决）**：列表响应返回家庭级、按通知去重的 `pending_count` / `unread_count`，chip 直接消费；计数不随筛选变化。
-- `[TBC]` `confirm_deadline` 契约存在但 v1 不渲染；接入时不得显示截止/逾期。
+- 通知确认不设截止；接入时不得显示截止/逾期。
 - `[TBC]` 通知卡 `notice=parent-meeting` / `weekly-menu` 是设计内容 key，生产应使用真实 `id`。
 - `[TBC]` 分页：设计只展示 4 条，无分页器；生产 `page_size=20` 时是否加载更多需定义。
 - ✅ **徽标规则（2026-12-02 已解决）**：仅 `need_confirm=true` 渲染「待我确认/已确认」徽标；`need_confirm=false` 不渲染，设计稿「已确认」按数据集特例处理。

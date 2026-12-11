@@ -68,8 +68,7 @@
     {
       "path": "pages/tasks/index",
       "style": {
-        "navigationBarTitleText": "亲子任务",
-        "enablePullDownRefresh": true
+        "navigationBarTitleText": "亲子任务"
       }
     },
     {
