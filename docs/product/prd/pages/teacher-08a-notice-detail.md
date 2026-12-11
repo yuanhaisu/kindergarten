@@ -82,7 +82,7 @@
 
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
-| 通知详情 | `GET /teacher/notices/:id` | `status,status_label,read_stats`（含 `unconfirmed_count`）、`attachments,creator,class_names,scheduled_at,published_at,created_at` | 部分 |
+| 通知详情 | `GET /teacher/notices/:id` | `status,status_label,read_stats`（含 `unconfirmed_count`）、`attachments,creator,class_names,scheduled_at,published_at,created_at` | 已有 |
 | 新建/编辑 | `POST /teacher/notices` / `PUT /teacher/notices/:id` | 通知字段 + `status` | 03 使用 |
 | 回执 | `GET /teacher/notices/:id/read-status` | 名单 + 统计 | 08b 使用 |
 | 分享 | 无（缺跨小程序 URL Link/Short Link） | — | BLOCKED；仅展示阻塞说明 |

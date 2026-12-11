@@ -395,18 +395,18 @@
 
 | TC ID | 名称 | 优先级 | 类型 | 状态 |
 |-------|------|--------|------|------|
-| TC-NEW-NTC-0037 | 发布预览-多班家长按账号去重、need_confirm 默认 false、预览不落通知 | P0 | Unit | 🚧 |
+| TC-NEW-NTC-0037 | 发布预览-多班家长按账号去重、need_confirm 默认 false、预览不落通知；status/scheduled_at 校验与 POST 一致 | P0 | Unit | 🚧 |
 | TC-NEW-NTC-0038 | 未读提醒-只发未读、24h 内重复不写消息、满 24h 可再提醒、与家长已读按 notice 行锁线性化 | P0 | Unit | 🚧 |
 | TC-NEW-NTC-0039 | 未读提醒-独立连接并发点击只写一次、跨班同一家长只收一条 | P0 | Unit | 🚧 |
 | TC-NEW-NTC-0040 | 回执搜索-家长昵称/代表幼儿姓名可搜、全量计数不随 q 改变 | P0 | Unit | 🚧 |
 | TC-NEW-NTC-0041 | 通知生命周期-草稿/定时/撤回不提供提醒 | P0 | Unit | 🚧 |
-| TC-NEW-NTC-0042 | 家长撤回只读-详情返回正文、列表不返回、read/confirm 不落记录 | P0 | Unit | 🚧 |
+| TC-NEW-NTC-0042 | 家长撤回只读-详情返回正文、列表不返回、read/confirm 不落记录；撤回与写回执按 notice 行锁线性化 | P0 | Unit | 🚧 |
 | TC-NEW-NTC-0043 | 提醒事务-消息写失败回滚 24h 窗口、同窗口可重试 | P0 | Unit | 🚧 |
 | TC-NEW-NTC-0044 | 路由门禁-preview/remind 已注册、teacher consent 生效、parent 拒绝、通知归 base | P0 | Unit | ✅ |
 | TC-NEW-NTC-0045 | 03/03a-默认无需确认、服务端去重预览、确认后才发布、不承诺微信提醒；DNA/runtime pending #326 | P0 | UI | 🚧 |
 | TC-NEW-NTC-0046 | 08b-搜索/分享入口/只提醒未读可见入口、A 页面无内部提案口径与删除撤回调用；跨小程序分享 BLOCKED，DNA/runtime pending #326 | P0 | UI | 🚧 |
 | TC-NEW-NTC-0047 | 身份合并-notice_reminders 唯一键去重、迁移到正式账号并保留最近 last_reminded_at | P0 | Unit | 🚧 |
-| TC-NEW-NTC-0048 | 工作台通知待办-真实 notice_id + remind 动作只提醒未读；概览与待办共用目标班/已读统计口径 | P0 | Unit | 🚧 |
+| TC-NEW-NTC-0048 | 工作台通知待办-真实 notice_id + 去提醒导航 08b 未读 tab、不直接调用 remind；unread_notices 按通知全量去重，概览与待办共用目标班/已读口径 | P0 | Unit | 🚧 |
 
 ## 家长请假（对应 OpenSpec 变更 `parent-leave-details`）
 

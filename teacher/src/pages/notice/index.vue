@@ -38,20 +38,20 @@ const activeStatus = ref("all")
 const activeCategory = ref("all")
 const notices = ref([])
 const total = ref(0)
+const overviewStats = ref({ total_count: 0, published_count: 0, avg_read_rate: null })
 const page = ref(1)
 const pageSize = 20
 const loading = ref(false)
 const loadError = ref("")
 
 const hasMore = computed(() => notices.value.length < total.value)
+const overviewTotal = computed(() => Number(overviewStats.value.total_count || 0))
+const overviewPublished = computed(() => Number(overviewStats.value.published_count || 0))
 const avgReadRate = computed(() => {
-  const published = notices.value.filter((item) => {
-    const status = Number(item.status)
-    return (status === 2 || status === 3) && Number(item.total_count) > 0
-  })
-  if (!published.length) return null
-  const sum = published.reduce((acc, item) => acc + readRate(item), 0)
-  return Math.round(sum / published.length)
+  const raw = String(overviewStats.value.avg_read_rate ?? "").replace("%", "").trim()
+  if (!raw) return null
+  const value = Number(raw)
+  return Number.isNaN(value) ? null : Math.max(0, Math.min(100, value))
 })
 
 function pad(value) {
@@ -134,10 +134,12 @@ async function loadNotices(reset = true) {
 
     notices.value = reset ? list : notices.value.concat(list)
     total.value = Number(data.total ?? notices.value.length)
+    overviewStats.value = data.stats || { total_count: 0, published_count: 0, avg_read_rate: null }
   } catch (err) {
     if (reset) {
       notices.value = []
       total.value = 0
+      overviewStats.value = { total_count: 0, published_count: 0, avg_read_rate: null }
       loadError.value = err?.message || "通知加载失败"
     } else {
       page.value = Math.max(1, page.value - 1)
@@ -203,6 +205,9 @@ const detailRate = computed(() => {
 
 const detailStatus = computed(() => statusMeta(detail.value))
 const detailClasses = computed(() => classNameList(detail.value).join("、") || "未指定班级")
+const detailCreator = computed(() => detail.value?.creator || {})
+const detailCreatorName = computed(() => String(detailCreator.value.nickname || "老师"))
+const detailCreatorAvatar = computed(() => String(detailCreator.value.avatar || ""))
 const detailTime = computed(() => formatTime(detail.value?.published_at || detail.value?.created_at))
 const detailAttachments = computed(() => Array.isArray(detail.value?.attachments) ? detail.value.attachments : [])
 const detailNote = computed(() => {
@@ -226,6 +231,7 @@ const isScheduled = computed(() => Number(detail.value?.status) === 1)
 // ---- 08b 回执 overlay ----
 
 const receiptVisible = ref(false)
+const receiptFrom = ref("")
 const receiptActiveTab = ref("unread")
 const receiptLoadedTab = ref("")
 const receiptList = ref([])
@@ -257,7 +263,7 @@ const showReceiptRemind = computed(() => (
 ))
 const showReceiptRemindButton = computed(() => (
   receiptActiveTab.value === "unread" &&
-  (showReceiptRemind.value || Boolean(remindResult.value))
+  (showReceiptRemind.value || remindLoading.value || Boolean(remindResult.value))
 ))
 const receiptRemindLabel = computed(() => {
   if (remindLoading.value) return "提醒中..."
@@ -387,6 +393,7 @@ function openReceipts(tab = "unread") {
 }
 
 function closeReceipts() {
+  const returnToHome = receiptFrom.value === "02"
   receiptSeq += 1
   remindSeq += 1
   if (receiptSearchTimer) clearTimeout(receiptSearchTimer)
@@ -400,6 +407,7 @@ function closeReceipts() {
   remindResult.value = null
   remindError.value = ""
   shareVisible.value = false
+  if (returnToHome) uni.navigateBack()
 }
 
 function changeReceiptTab(key) {
@@ -497,7 +505,7 @@ function clearReceiptSearch() {
 }
 
 async function remindUnread() {
-  if (!showReceiptRemind.value || !detail.value?.id) return
+  if (remindLoading.value || !showReceiptRemind.value || !detail.value?.id) return
   const seq = remindSeq
   remindLoading.value = true
   remindError.value = ""
@@ -612,7 +620,20 @@ function previewAttachment(file) {
 
 let firstShow = true
 
-onLoad(() => loadNotices(true))
+async function openNoticeDeepLink(options) {
+  const id = Number(options?.id)
+  if (!Number.isSafeInteger(id) || id <= 0) return
+  receiptFrom.value = options?.from === "02" ? "02" : ""
+  await openDetail({ id })
+  if (detailError.value || Number(detail.value?.id) !== id) return
+  const tab = options?.tab === "unconfirmed" && detail.value.need_confirm ? "unconfirmed" : "unread"
+  openReceipts(tab)
+}
+
+onLoad((options) => {
+  loadNotices(true)
+  openNoticeDeepLink(options)
+})
 onShow(() => {
   // 从「发布通知」返回时刷新列表；首次 onShow 与 onLoad 同时触发，跳过避免重复请求。
   if (firstShow) {
@@ -640,12 +661,12 @@ onReachBottom(loadMore)
       </view>
       <view class="hero-stats">
         <view class="hero-stat">
-          <text class="hero-num">{{ total }}</text>
+          <text class="hero-num">{{ overviewTotal }}</text>
           <text class="hero-label">通知数</text>
         </view>
         <view class="hero-stat">
-          <text class="hero-num">{{ notices.length }}</text>
-          <text class="hero-label">已加载</text>
+          <text class="hero-num">{{ overviewPublished }}</text>
+          <text class="hero-label">已发布</text>
         </view>
         <view class="hero-stat">
           <text class="hero-num">{{ avgReadRate === null ? "—" : avgReadRate + "%" }}</text>
@@ -779,7 +800,18 @@ onReachBottom(loadMore)
               </view>
             </view>
             <text class="sheet-title">{{ detail?.title || "通知详情" }}</text>
-            <text class="sheet-meta">{{ detailClasses }} · {{ detailTime }}</text>
+            <view class="sheet-byline">
+              <image
+                v-if="detailCreatorAvatar"
+                class="sheet-creator-avatar"
+                :src="detailCreatorAvatar"
+                mode="aspectFill"
+              />
+              <view v-else class="sheet-creator-avatar sheet-creator-fallback">
+                <text>{{ detailCreatorName[0] }}</text>
+              </view>
+              <text class="sheet-meta">{{ detailClasses }} · {{ detailCreatorName }} · {{ detailTime }}</text>
+            </view>
           </view>
 
           <view v-if="detailLoading" class="sheet-state">
@@ -1460,6 +1492,33 @@ onReachBottom(loadMore)
   font-weight: 700;
   line-height: 1.4;
   color: $color-text-primary;
+}
+
+.sheet-byline {
+  display: flex;
+  align-items: center;
+  gap: $spacing-sm;
+  margin-top: $spacing-xs;
+}
+
+.sheet-creator-avatar {
+  flex: none;
+  width: $component-avatar-sm;
+  height: $component-avatar-sm;
+  border-radius: $border-radius-full;
+  background: $color-brand-primary-bg;
+}
+
+.sheet-creator-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  text {
+    font-size: $typography-font-size-sm;
+    font-weight: 600;
+    color: $color-brand-primary-dark;
+  }
 }
 
 .sheet-meta {

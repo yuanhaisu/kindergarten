@@ -6,13 +6,17 @@ package service
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
+	"kindergarten-server/internal/config"
 	"kindergarten-server/internal/domain"
+	"kindergarten-server/internal/repository"
 )
 
 func parentNoticeReadLogs(t *testing.T, f *nmtFixture, noticeID uint64) int64 {
@@ -330,4 +334,77 @@ func TestParentNoticeRevoked_DetailReadOnly(t *testing.T) {
 	_, err = f.svcP.ConfirmNotice(ctx, f.pcMulti, id)
 	assert.ErrorIs(t, err, ErrParentInvalidParams)
 	assert.Zero(t, parentNoticeReadLogs(t, f, id), "只读详情与拒绝动作均不得写读日志")
+}
+
+func runParentNoticeRevokeRace(t *testing.T, confirm bool) {
+	t.Helper()
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	id := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "撤回与写回执并发", Content: "正文", NeedConfirm: true,
+	})
+
+	parentDB := openIndependentConfirmDB(t, f.db)
+	parentSvc := newParentPortalServiceWithDB(parentDB)
+	teacherDB := openIndependentConfirmDB(t, f.db)
+	teacherSvc := NewTeacherPortalService(teacherDB, nil, nil, nil, repository.NewNoticeRepo(teacherDB), nil, config.FaceConfig{})
+
+	parentLocked := make(chan struct{})
+	releaseParent := make(chan struct{})
+	var lockOnce, releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(releaseParent) }) }
+	const callbackName = "test:parent_notice_revoke_race"
+	require.NoError(t, parentDB.Callback().Query().After("gorm:query").Register(callbackName, func(tx *gorm.DB) {
+		if tx.Statement.Table != "notices" {
+			return
+		}
+		lockOnce.Do(func() {
+			close(parentLocked)
+			<-releaseParent
+		})
+	}))
+	t.Cleanup(func() {
+		release()
+		_ = parentDB.Callback().Query().Remove(callbackName)
+	})
+
+	parentDone := make(chan error, 1)
+	go func() {
+		if confirm {
+			_, err := parentSvc.ConfirmNotice(ctx, f.pcMulti, id)
+			parentDone <- err
+			return
+		}
+		parentDone <- parentSvc.MarkNoticeRead(ctx, f.pcMulti, id)
+	}()
+	select {
+	case <-parentLocked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("家长写回执未进入 notice 校验/锁阶段")
+	}
+
+	revokeDone := make(chan error, 1)
+	go func() { revokeDone <- teacherSvc.RevokeNotice(ctx, f.tc, id) }()
+	select {
+	case err := <-revokeDone:
+		release()
+		parentErr := <-parentDone
+		require.NoError(t, err)
+		assert.Error(t, parentErr, "撤回先提交时，家长写回执必须失败")
+		assert.Zero(t, parentNoticeReadLogs(t, f, id), "撤回后不得写读/确认记录")
+	case <-time.After(2 * time.Second):
+		// 新实现持有 notice FOR UPDATE：撤回必须等待家长写回执提交。
+		release()
+		require.NoError(t, <-parentDone)
+		require.NoError(t, <-revokeDone)
+		assert.EqualValues(t, 1, parentNoticeReadLogs(t, f, id), "家长先线性化时允许写一条回执")
+	}
+}
+
+func TestParentNoticeRevokeVsRead_SerializesBeforeWrite(t *testing.T) {
+	runParentNoticeRevokeRace(t, false)
+}
+
+func TestParentNoticeRevokeVsConfirm_SerializesBeforeWrite(t *testing.T) {
+	runParentNoticeRevokeRace(t, true)
 }

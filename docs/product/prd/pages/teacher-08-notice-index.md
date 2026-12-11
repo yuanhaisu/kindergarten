@@ -36,9 +36,9 @@
 
 | 区域 | 字段 | 设计示例 | 契约来源 | 状态 |
 |---|---|---|---|---|
-| 概览 | 通知总数 | `6` | 列表 `total` / `list.length` | 部分；分页时需 stats |
-| 概览 | 已发布数 | `3` | 列表按 `status=2` 计数 | 部分；需聚合 |
-| 概览 | 平均已读 | `56%` | 无聚合字段；按 `read_rate` 平均 | `[GAP]` |
+| 概览 | 通知总数 | `6` | `stats.total_count` | 已有 |
+| 概览 | 已发布数 | `3` | `stats.published_count` | 已有 |
+| 概览 | 平均已读 | `56%` | `stats.avg_read_rate` | 已有 |
 | 卡片 | 分类 | `带物` / `活动` / `健康` | `category_label` | 已有 |
 | 卡片 | 状态 | `已发布` / `定时待发` / `草稿` / `存量已撤回` | `status_label` / `status` | 已有 |
 | 卡片 | 时间 | `11月20日 08:00` | `published_at` / `created_at` / `scheduled_at` | 已有 |
@@ -90,13 +90,14 @@
 6. **已撤回保留撤回前数据**：`已读 12/28 · 43%` +「已撤回 · 家长已不可见」。
 7. **不做发送失败**：不新增失败状态、失败卡或重试入口；存量撤回通知只读展示。
 8. **v1 不做确认截止**：不显示「已截止」。
-9. **A 页面不出现星星/公开/积分/草稿入口**（草稿是通知状态，不是任务草稿）；不出现「老师已阅」。
+9. **概览口径**：`stats` 基于完整可见通知集，不随状态/类型筛选或分页变化；平均已读只统计已发布且目标家长数大于 0 的通知，撤回通知不参与。
+10. **A 页面不出现星星/公开/积分/草稿入口**（草稿是通知状态，不是任务草稿）；不出现「老师已阅」。
 
 ## 8. 接口映射与缺口
 
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
-| 通知列表 | `GET /teacher/notices?status&category&page&page_size` | `id,category,category_label,title,content,class_names,need_confirm,status,status_label,read_count,total_count,read_rate,attachments_count,published_at,created_at,confirmed_count,unconfirmed_count` | 部分 |
+| 通知列表 | `GET /teacher/notices?status&category&page&page_size` | `id,category,category_label,title,content,class_names,need_confirm,status,status_label,read_count,total_count,read_rate,attachments_count,published_at,created_at,confirmed_count,unconfirmed_count,stats` | 已有 |
 | 通知详情 | `GET /teacher/notices/:id` | 同上 + `read_stats`（含 `unconfirmed_count`）+ `creator` + `scheduled_at` | 08a 使用 |
 | 回执名单 | `GET /teacher/notices/:id/read-status?status=read\|unread\|unconfirmed\|confirmed&page&page_size` | `read_count,unread_count,confirmed_count,unconfirmed_count,list[]` | 08b 使用 |
 | 提醒 | `POST /teacher/notices/:id/remind` | `reminded_count/skipped_count/unread_count` | 已有；只在 08b 未读 tab 使用 |
@@ -106,7 +107,7 @@
 
 - **已关闭（W2-2 / W2-4）**：待确认人数 — 列表已补 `confirmed_count` / `unconfirmed_count`；卡片仅在 `need_confirm=true`、已发布、`unconfirmed_count > 0` 时显示「N 位待确认」。
 - **已关闭（W2-2 / W2-4）**：待确认筛选 — 列表接口支持 `status=unconfirmed` 服务端派生筛选；前端以字符串传参（不转数字，避免 `NaN`），分页在服务端完成。
-- `[GAP]` **概览 3 已发布 / 56% 平均已读**：契约无班级级聚合；需 `stats` 或专门 overview 接口。
+- **已关闭（#317 r2）**：概览聚合 — 列表响应新增 `stats.total_count` / `published_count` / `avg_read_rate`，基于完整通知集；撤回通知不进入平均已读。
 - `[TBC]` **分页**：设计 6 条无分页器；契约 page_size=20。生产是否加载更多/无限滚动未定义。
 - `[TBC]` **筛选计数**：chip 不带数字；若后续要显示计数，需服务端 stats。
 - `[TBC]` **附件/详情 sheet**：sheet 数据来自详情接口；生产是否每次点开都请求详情需定义。
@@ -128,7 +129,7 @@
 
 | 编号 | 问题 | 影响 | 建议 |
 |---|---|---|---|
-| Q4 | 概览聚合 | 头部数字 | 契约补 stats/overview |
+| Q4 | 概览聚合 | 头部数字 | **已关闭（#317 r2）**：列表 `stats` 提供完整通知集聚合 |
 | Q5 | 分页 | 列表完整性 | 明确加载更多/无限滚动 |
 | Q6 | 详情 sheet 请求策略 | 性能/一致性 | 点开请求详情或列表带详情 |
 

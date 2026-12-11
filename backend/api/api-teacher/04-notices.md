@@ -95,11 +95,19 @@
       "created_at": "2026-03-19T08:50:00Z"
     }
   ],
-  "total": 36,
+  "total": 6,
   "page": 1,
-  "page_size": 20
+  "page_size": 20,
+  "stats": {
+    "total_count": 6,
+    "published_count": 3,
+    "avg_read_rate": "56%"
+  }
 }
 ```
+
+> `stats` 基于老师可见的**完整通知集**，不随 `status` / `category` / `page` / `page_size` 变化；
+> `avg_read_rate` 只平均已发布且目标家长数大于 0 的通知，撤回通知不参与。无符合条件通知时为 `null`。
 
 ---
 
@@ -265,6 +273,8 @@
 ```
 
 > 同一家长多个孩子在目标范围内只计一人；预览不写 `notices` / `notice_targets` / 附件。
+> `status` 与 `scheduled_at` 校验和 `POST /teacher/notices` 完全一致：省略 `status` 才按发布校验；
+> 非法状态、定时通知缺少/使用过期 `scheduled_at` 均返回相同的 `400` / `40014`。
 
 ---
 

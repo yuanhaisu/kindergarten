@@ -2283,7 +2283,7 @@
             "GET /teacher/notices"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已有",
           "ac": []
         },
         {
@@ -2369,7 +2369,7 @@
             "GET /teacher/notices/:id"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已有",
           "ac": [
             "AC2"
           ]

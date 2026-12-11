@@ -17,14 +17,14 @@
     },
     "teacher/01-workbench": {
       "source": "teacher/src/pages/index/index.vue",
-      "sha256": "8765c5bcd6e6f900c9b0218ba88e385dd4c84ea6ee07e62a948847c62606c006",
-      "depsSha": "2bf777d1a0f731e49a665ee32eef0693e225cfffcd742b50b474a2dd49bb28e1",
+      "sha256": "5e27f720aa27b268cf952c95646b615ffffe3a79d49bef055bc1590642104394",
+      "depsSha": "0463fe5a08a1a7a0c64d426e1dd338d01dbd0a1dc1ce58cc9e02e802366f375c",
       "title": "老师工作台",
       "tabbar": true,
       "status": "accepted",
       "reviewedAt": "2026-12-11",
-      "codeCommit": "31ce7191-dirty",
-      "reason": "#317 review functional fixes; share BLOCKED; DNA/runtime pending #326"
+      "codeCommit": "13f181cc-dirty",
+      "reason": "317 r2 functional: home remind navigates to 08b; notice overview/creator/loading states; DNA/runtime pending #326"
     },
     "teacher/02-login": {
       "source": "teacher/src/pages/auth/login.vue",
@@ -244,14 +244,14 @@
     },
     "teacher/23-notice-index": {
       "source": "teacher/src/pages/notice/index.vue",
-      "sha256": "81bab0561f28e8be4dc2801ecca60e69e57746363fd6cacf20dd8c7ae88bec4b",
-      "depsSha": "72f1d20d86a13c484d7ec4412656fd217efca6f89258450f87cc4a69d2f5f941",
+      "sha256": "4ff7a80501273dfbfa3239e5f1d3f5fca160a7f800800c73f35ae87c91141d58",
+      "depsSha": "fcdba295c808edf62c0e4e1e886c7b06603b93a0f71c1c4cc5229ce34dba68ad",
       "title": "通知",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-11",
-      "codeCommit": "175a919b-dirty",
-      "reason": "#317 review final remind/search state fixes; share BLOCKED; DNA/runtime pending #326"
+      "codeCommit": "13f181cc-dirty",
+      "reason": "317 r2 functional: home remind navigates to 08b; notice overview/creator/loading states; DNA/runtime pending #326"
     }
   }
 }

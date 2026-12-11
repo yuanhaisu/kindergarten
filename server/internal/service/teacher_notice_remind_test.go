@@ -66,6 +66,57 @@ func TestTeacherNoticePreview_DedupesParentsAndDefaultsToReadOnly(t *testing.T) 
 	assert.Equal(t, before["total"], after["total"], "预览不得创建通知")
 }
 
+func TestTeacherNoticePreview_RejectsSameInvalidStatusAndScheduleAsCreate(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	base := TeacherNoticeInput{
+		Category: "activity", Title: "秋季运动会", Content: "请家长按安排到场。",
+		ClassIDs: []uint64{f.classA},
+	}
+	cases := []struct {
+		name   string
+		mutate func(*TeacherNoticeInput)
+	}{
+		{name: "非法状态", mutate: func(req *TeacherNoticeInput) { req.Status = noticeStatusPtr(99) }},
+		{name: "定时缺少时间", mutate: func(req *TeacherNoticeInput) { req.Status = noticeStatusPtr(1) }},
+		{name: "定时时间已过期", mutate: func(req *TeacherNoticeInput) {
+			req.Status = noticeStatusPtr(1)
+			req.ScheduledAt = time.Now().Add(-time.Hour).Format(time.RFC3339)
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := base
+			tc.mutate(&req)
+			_, previewErr := f.svcT.PreviewNotice(ctx, f.tc, req)
+			_, createErr := f.svcT.CreateNotice(ctx, f.tc, req)
+			assert.ErrorIs(t, previewErr, ErrTeacherInvalidParams)
+			assert.ErrorIs(t, createErr, ErrTeacherInvalidParams)
+		})
+	}
+}
+
+func TestTeacherNoticeDetail_CreatorContainsOnlyDisplayFields(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	const avatar = "https://example.com/teacher-avatar.png"
+	require.NoError(t, f.db.Model(&domain.User{}).Where("id = ?", testNMTTeacher).
+		Update("avatar", avatar).Error)
+	id := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "作者展示", Content: "正文",
+	})
+
+	detail, err := f.svcT.GetNotice(ctx, f.tc, id)
+	require.NoError(t, err)
+	creator, ok := detail["creator"].(map[string]any)
+	require.True(t, ok)
+	assert.EqualValues(t, testNMTTeacher, creator["id"])
+	assert.Equal(t, "测试多班老师", creator["nickname"])
+	assert.Equal(t, avatar, creator["avatar"])
+	assert.NotContains(t, creator, "phone")
+	assert.NotContains(t, creator, "phone_active")
+}
+
 // TC-NEW-NTC-0038：提醒只发未读家长；同一家长 24 小时内重复点击不重复写消息；
 // 满 24 小时后可再次提醒。
 func TestTeacherNoticeRemind_OnlyUnreadAndPersistent24hDedupe(t *testing.T) {
@@ -256,7 +307,8 @@ func TestTeacherNoticeRemind_MessageFailureRollsBackWindow(t *testing.T) {
 	assert.Len(t, teacherNoticeMessages(t, f, testNMTParent), 1)
 }
 
-// TC-NEW-NTC-0048：工作台通知待办返回真实 notice_id 与 remind 动作，可直接调用提醒。
+// TC-NEW-NTC-0048：工作台通知待办只负责导航到 08b 未读 tab；
+// 兼容动作端点不得再发送提醒或伪造成功，真正提醒只发生在 08b。
 func TestTeacherNoticeHomeTodo_RemindActionUsesUnreadRoute(t *testing.T) {
 	f := newNMTFixture(t)
 	ctx := context.Background()
@@ -278,8 +330,9 @@ func TestTeacherNoticeHomeTodo_RemindActionUsesUnreadRoute(t *testing.T) {
 
 	result, err := f.svcT.TodoAction(ctx, f.tc, id, "remind", "")
 	require.NoError(t, err)
-	assert.Equal(t, "done", result["status"])
-	assert.Len(t, teacherNoticeMessages(t, f, testNMTParent), 1)
+	assert.Equal(t, "pending", result["status"])
+	assert.Equal(t, "请前往通知回执提醒未读家长", result["message"])
+	assert.Empty(t, teacherNoticeMessages(t, f, testNMTParent), "工作台动作不得直接发送站内提醒")
 }
 
 // TC-NEW-NTC-0048：工作台概览与待办共用目标班 + 已读统计口径；
@@ -316,6 +369,74 @@ func TestTeacherNoticeHomeTodo_OverviewUsesTargetScopeAndReadStats(t *testing.T)
 	assert.EqualValues(t, 0, overview["todo_count"])
 }
 
+func TestTeacherNoticeHomeTodo_OverviewCountsBeyondLatest50(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	base := time.Now().Add(-3 * time.Hour)
+	ids := make([]uint64, 0, 52)
+	for i := 0; i < 52; i++ {
+		id := createParentNotice(t, f, TeacherNoticeInput{
+			Category: "other", Title: "完整未读统计", Content: "正文",
+		})
+		setNoticePublishedAt(t, f, id, base.Add(time.Duration(i)*time.Minute))
+		ids = append(ids, id)
+	}
+	for _, id := range ids[2:] {
+		insertNoticeReadLog(t, f, id, testNMTParent, time.Now(), nil)
+	}
+
+	overview, err := f.svcT.HomeOverview(ctx, f.tc)
+	require.NoError(t, err)
+	assert.EqualValues(t, 2, overview["unread_notices"], "最新 50 条之外的两条未读通知也必须计数")
+	assert.EqualValues(t, 1, overview["todo_count"], "通知待办仍只产生一条")
+
+	todos, err := f.svcT.HomeTodos(ctx, f.tc, 1, 20)
+	require.NoError(t, err)
+	var noticeTodo map[string]any
+	for _, item := range todos["list"].([]map[string]any) {
+		if item["type"] == "notice_unread_remind" {
+			noticeTodo = item
+			break
+		}
+	}
+	require.NotNil(t, noticeTodo, "最新 50 条之外存在未读通知时仍须生成待办")
+	assert.EqualValues(t, ids[1], noticeTodo["id"], "待办取最新的一条未读通知")
+}
+
+func TestTeacherNoticeList_OverviewStatsUseFullPublishedSet(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	published := make([]uint64, 0, 3)
+	for i := 0; i < 3; i++ {
+		id := createParentNotice(t, f, TeacherNoticeInput{
+			Category: "other", Title: "已发布统计", Content: "正文",
+		})
+		published = append(published, id)
+	}
+	insertNoticeReadLog(t, f, published[0], testNMTParent, time.Now(), nil)
+	revoked := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "撤回统计", Content: "正文",
+	})
+	insertNoticeReadLog(t, f, revoked, testNMTParent, time.Now(), nil)
+	require.NoError(t, f.svcT.RevokeNotice(ctx, f.tc, revoked))
+	createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "草稿统计", Content: "正文", Status: noticeStatusPtr(0),
+	})
+	createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "定时统计", Content: "正文", Status: noticeStatusPtr(1),
+		ScheduledAt: time.Now().Add(time.Hour).Format(time.RFC3339),
+	})
+
+	result, err := f.svcT.ListNotices(ctx, f.tc, TeacherNoticeListFilter{Status: noticeStatusPtr(3)}, 1, 1)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), result["total"], "列表 total 仍是当前筛选总数")
+	stats, ok := result["stats"].(map[string]any)
+	require.True(t, ok)
+	assert.EqualValues(t, 6, stats["total_count"], "概览基于完整可见通知集，不随筛选/分页变化")
+	assert.EqualValues(t, 3, stats["published_count"])
+	assert.Equal(t, "33%", stats["avg_read_rate"], "撤回通知即使 100% 已读也不得混入平均已读")
+}
+
 // TC-NEW-NTC-0040：回执搜索同时匹配家长昵称与代表幼儿姓名。
 func TestTeacherNoticeReceipt_SearchesParentAndStudent(t *testing.T) {
 	f := newNMTFixture(t)
@@ -349,4 +470,35 @@ func TestTeacherNoticeRemind_RejectsUnpublished(t *testing.T) {
 	})
 	_, err := f.svcT.RemindNotice(ctx, f.tc, draft)
 	assert.ErrorIs(t, err, ErrTeacherNoticeState)
+}
+
+func TestTeacherNoticeStatusAndScheduleValidation(t *testing.T) {
+	future := time.Now().Add(2 * time.Hour).Format(time.RFC3339)
+	past := time.Now().Add(-2 * time.Hour).Format(time.RFC3339)
+	cases := []struct {
+		name       string
+		req        TeacherNoticeInput
+		wantStatus domain.NoticeStatus
+		wantErr    bool
+	}{
+		{name: "省略状态按发布", req: TeacherNoticeInput{}, wantStatus: domain.NoticeStatusPublished},
+		{name: "草稿忽略定时时间", req: TeacherNoticeInput{Status: noticeStatusPtr(0), ScheduledAt: past}, wantStatus: domain.NoticeStatusDraft},
+		{name: "发布忽略定时时间", req: TeacherNoticeInput{Status: noticeStatusPtr(2), ScheduledAt: past}, wantStatus: domain.NoticeStatusPublished},
+		{name: "定时要求未来时间", req: TeacherNoticeInput{Status: noticeStatusPtr(1), ScheduledAt: future}, wantStatus: domain.NoticeStatusScheduled},
+		{name: "定时拒绝缺失时间", req: TeacherNoticeInput{Status: noticeStatusPtr(1)}, wantErr: true},
+		{name: "定时拒绝过期时间", req: TeacherNoticeInput{Status: noticeStatusPtr(1), ScheduledAt: past}, wantErr: true},
+		{name: "拒绝非法状态", req: TeacherNoticeInput{Status: noticeStatusPtr(99)}, wantErr: true},
+		{name: "拒绝撤回状态", req: TeacherNoticeInput{Status: noticeStatusPtr(3)}, wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			status, _, err := validateTeacherNoticeStatusAndSchedule(tc.req, domain.NoticeStatusPublished)
+			if tc.wantErr {
+				assert.ErrorIs(t, err, ErrTeacherInvalidParams)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantStatus, status)
+		})
+	}
 }

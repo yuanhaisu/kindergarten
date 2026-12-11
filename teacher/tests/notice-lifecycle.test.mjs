@@ -193,8 +193,59 @@ async function receiptHarness(t, overrides = {}) {
     ...overrides
   }
   const api = await loadSetup("src/pages/notice/index.vue", bindings)
-  return { api, calls, load: () => loaded?.(), share: () => shareHandler?.() }
+  return { api, calls, load: (options) => loaded?.(options), share: () => shareHandler?.() }
 }
+
+test("08 工作台深链直接打开指定通知的未读回执", async (t) => {
+  const { api, calls, load } = await receiptHarness(t)
+  load({ id: "202", tab: "unread", from: "02" })
+  await flush()
+  await flush()
+
+  assert.equal(api.detail.value.id, 202)
+  assert.equal(api.receiptVisible.value, true)
+  assert.equal(api.receiptActiveTab.value, "unread")
+  assert.equal(calls.receipts.at(-1).id, 202)
+  assert.equal(calls.receipts.at(-1).params.status, "unread")
+})
+
+test("08 概览使用服务端完整通知集，撤回通知不进入平均已读", async (t) => {
+  const { api, load } = await receiptHarness(t, {
+    fetchTeacherNotices: async () => ({ data: {
+      list: [{ id: 206, status: 3, read_rate: "100%", read_count: 1, total_count: 1 }],
+      total: 1,
+      stats: { total_count: 6, published_count: 3, avg_read_rate: "56%" }
+    } })
+  })
+  load()
+  await flush()
+
+  assert.equal(api.overviewTotal.value, 6)
+  assert.equal(api.overviewPublished.value, 3)
+  assert.equal(api.avgReadRate.value, 56)
+})
+
+test("08a 详情按契约展示作者昵称与头像", async (t) => {
+  const { api, load } = await receiptHarness(t, {
+    fetchTeacherNotice: async () => ({ data: {
+      id: 202,
+      title: "秋季运动会通知",
+      content: "正文",
+      status: 2,
+      need_confirm: true,
+      class_names: ["小一班"],
+      creator: { id: 1, nickname: "王老师", avatar: "https://example.com/avatar.png" },
+      read_stats: { read_count: 1, unread_count: 1, confirmed_count: 0, unconfirmed_count: 1, total_count: 2, read_rate: "50%" },
+      attachments: []
+    } })
+  })
+  load()
+  await flush()
+  await api.openDetail({ id: 202 })
+
+  assert.equal(api.detailCreatorName.value, "王老师")
+  assert.equal(api.detailCreatorAvatar.value, "https://example.com/avatar.png")
+})
 
 test("08b 搜索把 q 发给服务端，搜索空态可清除并恢复", async (t) => {
   const { api, calls, load } = await receiptHarness(t)
@@ -288,6 +339,37 @@ test("08b 提醒成功后保留「已提醒」按钮与结果", async (t) => {
   assert.equal(api.showReceiptRemind.value, false, "成功后不能再次触发提醒")
 })
 
+test("08b 提醒请求进行中按钮保持可见、禁用且不能重复提交", async (t) => {
+  let resolveRemind
+  const { api, calls, load } = await receiptHarness(t, {
+    remindTeacherNotice: (id) => {
+      calls.remind.push(id)
+      return new Promise((resolve) => { resolveRemind = resolve })
+    }
+  })
+  load()
+  await flush()
+  await api.openDetail({ id: 202 })
+  api.openReceipts("unread")
+  await flush()
+
+  const pending = api.remindUnread()
+  await flush()
+  assert.equal(api.remindLoading.value, true)
+  assert.equal(api.showReceiptRemindButton.value, true, "请求进行中不能隐藏按钮")
+  assert.equal(api.receiptRemindLabel.value, "提醒中...")
+
+  await api.remindUnread()
+  assert.equal(calls.remind.length, 1, "进行中不能重复提交")
+
+  resolveRemind({ data: { reminded_count: 1, message: "已向1位未读家长发送提醒" } })
+  await pending
+  await flush()
+  assert.equal(api.remindLoading.value, false)
+  assert.equal(api.showReceiptRemindButton.value, true)
+  assert.equal(api.receiptRemindLabel.value, "已提醒")
+})
+
 test("08b 切 tab 清除提醒结果与错误，已确认/已读不显示动作条", async (t) => {
   for (const tab of ["confirmed", "read"]) {
     const { api, load } = await receiptHarness(t, {
@@ -373,9 +455,13 @@ test("A 页面不出现内部提案口径，也不调用通知删除/撤回", ()
   assert.match(indexSource, /@click="openShare"/)
 })
 
-async function homeHarness(t) {
+async function homeHarness(t, overrides = {}) {
   let loaded
-  installUni(t)
+  const calls = { actions: [], nav: [] }
+  installUni(t, {
+    navigateTo(url) { calls.nav.push(url) },
+    ...overrides.uni
+  })
   const bindings = {
     ...vueBindings,
     onLoad(handler) { loaded = handler },
@@ -383,7 +469,10 @@ async function homeHarness(t) {
     onShareAppMessage() {},
     fetchTeacherHomeOverview: async () => ({ data: {} }),
     fetchTeacherTodos: async () => ({ data: { list: [] } }),
-    updateTeacherTodoAction: async () => ({ data: {} }),
+    updateTeacherTodoAction: async (...args) => {
+      calls.actions.push(args)
+      return { data: {} }
+    },
     ensureLogin: async () => {},
     loadEntitlements: async () => {},
     hasModule: () => true,
@@ -393,15 +482,28 @@ async function homeHarness(t) {
     goTab() {},
     BottomNav: { render() { return null } },
     PageShell: { render() { return null } },
-    AppIcon: { render() { return null } }
+    AppIcon: { render() { return null } },
+    ...overrides.api
   }
   const api = await loadSetup("src/pages/index/index.vue", bindings)
-  return { api, load: () => loaded?.() }
+  return { api, calls, load: () => loaded?.() }
 }
 
-test("工作台 remind todo 动作文案为站内提醒，不回退处理", async (t) => {
+test("工作台通知待办导航到 08b 未读 tab，不调用提醒端点", async (t) => {
+  const { api, calls } = await homeHarness(t)
+  const todo = { id: 201, reference_id: 201, type: "notice_unread_remind", actions: ["remind"] }
+  api.todos.value = [todo]
+
+  await api.handleTodoAction(todo, "remind")
+
+  assert.equal(api.todoActionLabel("remind"), "去提醒")
+  assert.deepEqual(calls.nav, [{ url: "/pages/notice/index?id=201&tab=unread&from=02" }])
+  assert.deepEqual(calls.actions, [], "工作台不得直接调用提醒动作")
+})
+
+test("工作台 remind todo 动作文案为去提醒，不回退处理", async (t) => {
   const { api } = await homeHarness(t)
-  assert.equal(api.todoActionLabel("remind"), "站内提醒")
+  assert.equal(api.todoActionLabel("remind"), "去提醒")
   assert.equal(api.todoActionLabel("approve"), "同意")
   assert.equal(api.todoActionLabel("unknown"), "处理")
 })
