@@ -2,7 +2,7 @@
 
 > 设计：`docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/19-pickup-authorized`
 > 契约：`backend/api/api-parent/05-pickup.md`
-> 状态：P2 接送模块；设计基线 `design-v1.0.2` / `eadbf0bd`
+> 状态：P2 接送模块；设计基线 `design-v1.0.2` / `eadbf0bd`；DNA B 实现完成，runtime/DNA 真实证据 pending #325
 
 ## 1. 页面定位
 
@@ -22,8 +22,8 @@
 ## 3. 布局
 
 - 状态栏 `10:20`；页头返回键 + 标题「接送管理」+ 副行「可接送人与历史记录，都在这里」。
-- 可接送人列表与历史记录区同页展示；历史记录区不替代授权人列表。
-- 可接送人列表：头像、姓名、状态标签（已通过/待审核/已拒绝）、关系 · 授权类型 · 脱敏手机号。
+- 可接送人与历史记录通过页内 tabs 切换；历史记录区不替代授权人列表。
+- 可接送人列表：头像、姓名、状态标签（已通过/待审核/已拒绝）、关系 · 授权类型、脱敏手机号独立行。
 - 「添加授权人」按钮 + 说明「名单有变更时会通知班级老师；新添加的家人需审核通过后才能接走孩子。」
 - 历史记录区：从 17 页移入；按日分组展示最近 50 条送入/接走记录，加载失败独立重试，不阻断授权人名单。
 - 详情 sheet：姓名/关系/手机号/授权类型/状态 + 编辑资料/删除（按状态）。
@@ -39,7 +39,7 @@
 | 列表 | 状态 | `已通过` / `待审核` / `已拒绝` | `review_status_label` | 已有 |
 | 列表 | 关系 | `妈妈` / `爸爸` / `外婆` / `叔叔` | `relation` + 映射 | 已有 |
 | 列表 | 授权类型 | `长期授权` | `auth_type_label` | 已有 |
-| 列表 | 手机号 | `138****6721` | `phone`（脱敏） | 已有 |
+| 列表 | 手机号 | `138****6721` | `phone`（脱敏、独立行） | 已有 |
 | 详情 | 姓名/关系/手机 | 同上 | 列表字段 | 已有 |
 | 详情 | 授权类型/状态 | 长期授权 / 已通过 | `auth_type_label` / `review_status_label` | 已有 |
 | 详情 | 操作 | 编辑资料/删除；待审核删除；已拒绝重新提交/删除 | 设计 | 部分 |
@@ -143,4 +143,6 @@
 - DOM/状态：`docs/product/evidence/parent-19-pickup-authorized/{default,empty,detail,detail-pending,detail-rejected,history}.json`
 - 截图：同目录 `*.png`
 - 源码：`parent-chosen/19-pickup-authorized/{app.js,index.html}`、`_shared/nav.js`
+- 实现回归：`parent/tests/pickup-authorized-page.test.mjs`（41 项；tabs、详情分支、删除、越权关闭、历史重试）
+- runtime/DNA 真实证据：pending #325（本轮不 accept、不伪造截图/DOM 证据）
 - 契约：`backend/api/api-parent/05-pickup.md`

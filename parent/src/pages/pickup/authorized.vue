@@ -32,21 +32,20 @@ import {
 import { relationLabel } from "@/utils/relation"
 import { groupPickupHistory } from "@/utils/pickupHistory.mjs"
 import { cacheAuthorizedPersonSnapshot } from "@/utils/pickup-cache"
-import PageShell from "@/components/PageShell.vue"
+import DnaPage from "@/dna/DnaPage.vue"
+import DnaCard from "@/dna/DnaCard.vue"
+import DnaButton from "@/dna/DnaButton.vue"
+import DnaStateBlock from "@/dna/DnaStateBlock.vue"
 
-// remixicon 字形（App.vue 已全局注册字体）；小程序 WXML 不允许内联 SVG。
 const ICON = {
-  shield: "", // shield-check-line
-  add: "", // add-line
-  check: "", // check-line
-  alert: "", // error-warning-line（复用为提醒三角）
-  info: "", // information-line
-  userAdd: "", // user-add-line
-  error: "" // error-warning-line
+  check: "/static/icons/dna/pine/icon-check.svg",
+  alert: "/static/icons/dna/muted/icon-error.svg",
+  info: "/static/icons/dna/muted/icon-clock.svg"
 }
 
 const persons = ref([])
 const studentId = ref(null)
+const activeTab = ref("people")
 const loading = ref(false)
 const retrying = ref(false)
 const hasLoaded = ref(false)
@@ -536,6 +535,17 @@ async function handleRetry() {
   }
 }
 
+function switchTab(tab) {
+  if (tab !== "people" && tab !== "history") return
+  activeTab.value = tab
+}
+
+function goBack() {
+  uni.navigateBack({
+    fail: () => uni.redirectTo({ url: "/pages/pickup/index" })
+  })
+}
+
 function goAdd() {
   uni.navigateTo({ url: "/pages/pickup/authorized-create" })
 }
@@ -554,38 +564,71 @@ onShow(() => {
 </script>
 
 <template>
-  <PageShell bottom-space="56rpx" max-width="430px">
-    <!-- 安全提示：白卡 + 浅黄图标块，正文用正文色保证可读 -->
-    <view class="safety-card">
-      <view class="safety-icon"><text class="safety-glyph">{{ ICON.shield }}</text></view>
+  <DnaPage bottom-space="48rpx" max-width="430px">
+    <view class="page-head">
+      <view class="page-bar">
+        <view class="back-button" aria-label="返回接送页" @click="goBack">
+          <image class="back-icon" src="/static/icons/dna/icon-chevron-left.svg" mode="aspectFit" />
+        </view>
+        <text class="page-bar-title">接送</text>
+        <view class="page-bar-side" />
+      </view>
+      <text class="page-title">接送管理</text>
+      <text class="page-subtitle">可接送人与历史记录，都在这里</text>
+    </view>
+
+    <view class="manage-tabs" role="tablist" aria-label="接送管理">
+      <button
+        class="manage-tab"
+        :class="{ 'is-active': activeTab === 'people' }"
+        type="button"
+        role="tab"
+        :aria-selected="activeTab === 'people'"
+        data-tab="people"
+        @click="switchTab('people')"
+      >可接送人</button>
+      <button
+        class="manage-tab"
+        :class="{ 'is-active': activeTab === 'history' }"
+        type="button"
+        role="tab"
+        :aria-selected="activeTab === 'history'"
+        data-tab="history"
+        @click="switchTab('history')"
+      >历史记录</button>
+    </view>
+
+    <view v-if="activeTab === 'people'" class="people-panel">
+    <!-- 安全提示：白卡 + 发丝线，正文用骨色次级文字保证可读 -->
+    <DnaCard custom-class="safety-card">
+      <image class="safety-icon" :src="ICON.info" mode="aspectFit" />
       <view class="safety-copy">
         <text class="safety-title">安全提示</text>
         <text class="safety-text">授权接送人信息仅供门卫核验身份，请确保信息真实有效。</text>
       </view>
-    </view>
+    </DnaCard>
 
     <!-- 工具行：失败态不谎报数量，空态整行隐藏（空态自带添加入口） -->
     <view v-if="!showEmpty" class="toolbar">
       <view v-if="isFirstLoading" class="toolbar-skeleton" />
       <text v-else-if="!showError" class="toolbar-count">{{ cards.length }} 位授权接送人</text>
-      <view class="add-button" @click="goAdd">
-        <text class="add-icon">{{ ICON.add }}</text>
-        <text>添加</text>
-      </view>
+      <DnaButton type="primary" size="sm" :block="false" pill class="add-button" @click="goAdd">
+        添加授权人
+      </DnaButton>
     </view>
 
     <!-- 今日接走人：已接走终态 / 查询失败 / 授权失效 / 已指定 / 未指定 -->
     <view v-if="isFirstLoading" class="banner-skeleton" />
     <template v-else-if="!isFirstLoading && !showError">
       <view v-if="todayState === 'picked_up'" class="banner banner--unassigned">
-        <text class="banner-icon">{{ ICON.check }}</text>
+        <image class="banner-icon" :src="ICON.check" mode="aspectFit" />
         <view class="banner-copy">
           <text class="banner-main">今日接送已完成</text>
           <text class="banner-sub">已接走是终态，不能再更改今日接走人。</text>
         </view>
       </view>
       <view v-else-if="todayError" class="banner banner--unassigned">
-        <text class="banner-icon">{{ ICON.alert }}</text>
+        <image class="banner-icon" :src="ICON.alert" mode="aspectFit" />
         <view class="banner-copy">
           <text class="banner-main">今日状态加载失败</text>
           <text class="banner-sub">重试成功后再指定或更换今日接走人</text>
@@ -593,7 +636,7 @@ onShow(() => {
         <button type="button" class="banner-action" @click="refreshToday">重试</button>
       </view>
       <view v-else-if="designationError" class="banner banner--unassigned">
-        <text class="banner-icon">{{ ICON.alert }}</text>
+        <image class="banner-icon" :src="ICON.alert" mode="aspectFit" />
         <view class="banner-copy">
           <text class="banner-main">今日接走人加载失败</text>
           <text class="banner-sub">当前指定状态未知，重试成功后再指定</text>
@@ -601,28 +644,28 @@ onShow(() => {
         <text class="banner-action" @click="loadData">重试</text>
       </view>
       <view v-else-if="!designationState" class="banner banner--unassigned">
-        <text class="banner-icon">{{ ICON.info }}</text>
+        <image class="banner-icon" :src="ICON.info" mode="aspectFit" />
         <view class="banner-copy">
           <text class="banner-main">正在确认今日接走人</text>
           <text class="banner-sub">确认后再指定或更换，避免误作废已生成的接送码</text>
         </view>
       </view>
       <view v-else-if="designationState === 'auth_invalid'" class="banner banner--unassigned">
-        <text class="banner-icon">{{ ICON.alert }}</text>
+        <image class="banner-icon" :src="ICON.alert" mode="aspectFit" />
         <view class="banner-copy">
           <text class="banner-main">今日接走人授权已失效</text>
           <text class="banner-sub">请重新指定一位有效授权人，接送码暂不可用</text>
         </view>
       </view>
       <view v-else-if="designationState === 'active'" class="banner banner--assigned">
-        <text class="banner-icon">{{ ICON.check }}</text>
+        <image class="banner-icon" :src="ICON.check" mode="aspectFit" />
         <view class="banner-copy">
           <text class="banner-kicker">今日接走人</text>
           <text class="banner-name">{{ designatedDisplayName }}</text>
         </view>
       </view>
       <view v-else class="banner banner--unassigned">
-        <text class="banner-icon">{{ ICON.alert }}</text>
+        <image class="banner-icon" :src="ICON.alert" mode="aspectFit" />
         <view class="banner-copy">
           <text class="banner-main">今日尚未指定接走人</text>
           <text class="banner-sub">指定后才能获取接送二维码</text>
@@ -649,22 +692,24 @@ onShow(() => {
     </view>
 
     <!-- 错误：先于空态判定 -->
-    <view v-else-if="showError" class="state-panel">
-      <view class="state-icon state-icon--error"><text class="state-glyph">{{ ICON.error }}</text></view>
-      <text class="state-title">授权接送人加载失败</text>
-      <text class="state-copy">{{ loadError || "网络不太稳定，请稍后再试" }}</text>
-      <button class="state-button" :disabled="retrying" @click="handleRetry">
-        {{ retrying ? "重试中…" : "重试" }}
-      </button>
-    </view>
+    <DnaStateBlock
+      v-else-if="showError"
+      state="error"
+      title="授权接送人加载失败"
+      :description="loadError || '网络不太稳定，请稍后再试'"
+      :action-text="retrying ? '重试中…' : '重试'"
+      @action="handleRetry"
+    />
 
     <!-- 空 -->
-    <view v-else-if="showEmpty" class="state-panel">
-      <view class="state-icon state-icon--empty"><text class="state-glyph">{{ ICON.userAdd }}</text></view>
-      <text class="state-title">还没有授权接送人</text>
-      <text class="state-copy">添加家人后，才能指定今日接走人并获取接送二维码</text>
-      <button class="state-button" @click="goAdd">添加接送人</button>
-    </view>
+    <DnaStateBlock
+      v-else-if="showEmpty"
+      state="empty"
+      title="还没有添加其他接送人"
+      description="添加后，家人可在园门口凭码接走孩子。"
+      action-text="添加授权人"
+      @action="goAdd"
+    />
 
     <!-- 名单 -->
     <view v-else class="roster">
@@ -692,7 +737,8 @@ onShow(() => {
             <text v-if="card.badge" class="badge" :class="'badge--' + card.badge.tone">{{ card.badge.label }}</text>
             <text v-if="card.designated" class="badge badge--today">今日接走人</text>
           </view>
-          <text class="person-meta">{{ card.relation }} · {{ card.phone }}</text>
+          <text class="person-meta">{{ card.relation }} · {{ card.authTypeLabel }}</text>
+          <text class="person-meta person-phone">{{ card.phone }}</text>
           <text class="person-meta person-meta--expiry" :class="{ 'is-expired': card.badge?.key === 'expired' }">
             {{ card.expiryText }}
           </text>
@@ -714,17 +760,20 @@ onShow(() => {
             <view class="detail-button" @click.stop="openDetail(card)">详情</view>
           </view>
         </view>
+        <image class="person-chevron" src="/static/icons/dna/icon-chevron-right.svg" mode="aspectFit" />
       </view>
     </view>
 
     <!-- 页脚说明：加载/正常保留，空态与错误态隐藏 -->
     <view v-if="!showEmpty && !showError" class="footer-note">
-      <text class="footer-icon">{{ ICON.info }}</text>
+      <image class="footer-icon" :src="ICON.info" mode="aspectFit" />
       <text class="footer-text">新添加的接送人需园所审核通过，才能指定为今日接走人；临时授权到期后自动失效。</text>
     </view>
 
+    </view>
+
     <!-- 历史记录：从今日接送页移出，按当前孩子独立加载 -->
-    <view v-if="!isFirstLoading && !showError" class="history-section">
+    <view v-if="activeTab === 'history' && !isFirstLoading && !showError" class="history-section">
       <view class="history-heading">
         <text class="history-title">历史记录</text>
         <text class="history-meta">{{ recordsLoading ? "加载中…" : "最近 50 条" }}</text>
@@ -771,12 +820,16 @@ onShow(() => {
           </view>
           <view class="sheet-head-copy">
             <text class="sheet-name">{{ detailCard.name }}</text>
-            <text class="sheet-meta">{{ detailCard.relation }} · {{ detailCard.phone }}</text>
+            <text class="sheet-meta">{{ detailCard.relation }}</text>
           </view>
-          <text class="sheet-close" @click="closeDetail">×</text>
+          <image class="sheet-close" src="/static/icons/dna/icon-close.svg" mode="aspectFit" @click="closeDetail" />
         </view>
 
         <view class="sheet-rows">
+          <view class="sheet-row">
+            <text class="sheet-label">手机号</text>
+            <text class="sheet-value">{{ detailCard.phone }}</text>
+          </view>
           <view class="sheet-row">
             <text class="sheet-label">授权类型</text>
             <text class="sheet-value">{{ detailCard.authTypeLabel }}</text>
@@ -807,23 +860,130 @@ onShow(() => {
         <text v-if="detailHint" class="sheet-hint">{{ detailHint }}</text>
 
         <view class="sheet-actions">
-          <button v-if="detailCard.canEdit" class="sheet-btn sheet-btn--primary" @click="goEdit(detailCard)">
+          <DnaButton v-if="detailCard.canEdit" type="primary" size="md" pill @click="goEdit(detailCard)">
             {{ detailCard.editLabel }}
-          </button>
-          <button class="sheet-btn sheet-btn--danger" :disabled="actingId === detailCard.id" @click="handleDelete(detailCard)">
+          </DnaButton>
+          <DnaButton
+            type="danger"
+            size="md"
+            pill
+            :disabled="actingId === detailCard.id"
+            @click="handleDelete(detailCard)"
+          >
             {{ actingId === detailCard.id ? "处理中…" : "删除" }}
-          </button>
+          </DnaButton>
         </view>
       </view>
     </view>
-  </PageShell>
+  </DnaPage>
 </template>
 
 <style scoped lang="scss">
 // ============================================================
-// 授权接送人 · 可信名单
-// 橙色只落在「可操作」与「被选中」上，危险色只出现在删除确认里。
+// 接送管理 · DNA B
+// bone 画布、pine 主色、发丝线分层；卡片不用阴影或渐变。
 // ============================================================
+
+:deep(.dna-button)::after {
+  border: none;
+}
+
+.page-head {
+  margin-bottom: $spacing-xl;
+}
+
+.page-bar {
+  display: grid;
+  grid-template-columns: $component-input-height minmax(0, 1fr) $component-input-height;
+  align-items: center;
+  min-height: $component-input-height;
+}
+
+.back-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: $component-input-height;
+  height: $component-input-height;
+  border-radius: $border-radius-full;
+
+  &:active {
+    background: $color-identity-dna-hair-soft;
+  }
+}
+
+.back-icon {
+  width: $typography-font-size-xl;
+  height: $typography-font-size-xl;
+}
+
+.page-bar-title {
+  min-width: 0;
+  overflow: hidden;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-sm;
+  font-weight: $typography-font-weight-medium;
+  line-height: 1.4;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-bar-side {
+  width: $component-input-height;
+  height: $component-input-height;
+}
+
+.page-title {
+  display: block;
+  margin-top: $spacing-xs;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h1;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.35;
+}
+
+.page-subtitle {
+  display: block;
+  margin-top: $spacing-sm;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-base;
+  line-height: 1.6;
+}
+
+.manage-tabs {
+  display: flex;
+  gap: $spacing-xs;
+  margin-bottom: $spacing-lg;
+  padding: $spacing-xs;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-bone-cool;
+}
+
+.manage-tab {
+  flex: 1;
+  min-height: 76rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1rpx solid transparent;
+  border-radius: $border-radius-full;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-medium;
+  line-height: 1;
+}
+
+.manage-tab.is-active {
+  border-color: $color-identity-dna-hair;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-pine;
+}
+
+.people-panel {
+  min-width: 0;
+}
 
 // ---- 安全提示 ------------------------------------------------
 .safety-card {
@@ -832,27 +992,15 @@ onShow(() => {
   gap: 20rpx;
   margin-bottom: $spacing-lg;
   padding: $spacing-lg 28rpx;
-  border: 1rpx solid $color-border-hairline;
+  border: 1rpx solid $color-identity-dna-hair;
   border-radius: $component-card-radius;
-  background: $color-bg-card;
+  background: $color-identity-dna-card;
 }
 
 .safety-icon {
   flex: none;
-  width: 60rpx;
-  height: 60rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: $border-radius-full;
-  background: $color-semantic-warning-bg;
-  color: $color-semantic-warning;
-}
-
-.safety-glyph {
-  font-family: remixicon;
-  font-size: $typography-font-size-xl;
-  line-height: 1;
+  width: 40rpx;
+  height: 40rpx;
 }
 
 .safety-copy {
@@ -861,7 +1009,7 @@ onShow(() => {
 
 .safety-title {
   display: block;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.4;
@@ -871,7 +1019,7 @@ onShow(() => {
 .safety-text {
   display: block;
   margin-top: 4rpx;
-  color: $color-text-body;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-base;
   line-height: 1.55;
   overflow-wrap: anywhere;
@@ -889,7 +1037,7 @@ onShow(() => {
 
 .toolbar-count {
   min-width: 0;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-medium;
   line-height: 1.4;
@@ -900,8 +1048,7 @@ onShow(() => {
   height: 28rpx;
   flex: none;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
-  animation: authorized-sk 1.4s $animation-easing-default infinite alternate;
+  background: $color-identity-dna-bone-cool;
 }
 
 .add-button {
@@ -913,17 +1060,10 @@ onShow(() => {
   padding: 0 32rpx;
   margin-left: auto;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
-  color: $color-text-on-brand;
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-bone;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-semibold;
-  line-height: 1;
-  box-shadow: $shadow-sm;
-}
-
-.add-icon {
-  font-family: remixicon;
-  font-size: $typography-font-size-md;
   line-height: 1;
 }
 
@@ -938,20 +1078,19 @@ onShow(() => {
 }
 
 .banner--assigned {
-  background: $color-semantic-success-bg;
-  color: $color-semantic-success;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-sage-deep;
 }
 
 .banner--unassigned {
-  background: $color-semantic-warning-bg;
-  color: $color-semantic-warning;
+  background: $color-identity-dna-orange-soft;
+  color: $color-identity-dna-orange;
 }
 
 .banner-icon {
   flex: none;
-  font-family: remixicon;
-  font-size: $typography-font-size-2xl;
-  line-height: 1;
+  width: 40rpx;
+  height: 40rpx;
 }
 
 .banner-copy {
@@ -960,7 +1099,7 @@ onShow(() => {
 
 .banner-kicker {
   display: block;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-medium;
   line-height: 1.4;
@@ -969,7 +1108,7 @@ onShow(() => {
 .banner-name {
   display: block;
   margin-top: 2rpx;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.35;
@@ -978,7 +1117,7 @@ onShow(() => {
 
 .banner-main {
   display: block;
-  color: $color-text-body;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.4;
@@ -988,7 +1127,7 @@ onShow(() => {
 .banner-sub {
   display: block;
   margin-top: 2rpx;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-sm;
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -1005,7 +1144,7 @@ onShow(() => {
   justify-content: flex-end;
   background: transparent;
   border: 0;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.4;
@@ -1018,24 +1157,33 @@ onShow(() => {
 
 // ---- 人员卡 --------------------------------------------------
 .roster {
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-lg;
+  overflow: hidden;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: $border-radius-dna-card;
+  background: $color-identity-dna-card;
 }
 
 .person-card {
   display: grid;
-  grid-template-columns: 80rpx minmax(0, 1fr);
-  align-items: start;
+  grid-template-columns: 88rpx minmax(0, 1fr) 32rpx;
+  align-items: center;
   gap: $spacing-lg;
   padding: 28rpx 32rpx;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
+  background: $color-identity-dna-card;
+}
+
+.person-card + .person-card {
+  border-top: 1rpx solid $color-identity-dna-hair-soft;
 }
 
 .person-card.is-designated {
-  box-shadow: inset 0 0 0 2rpx $color-brand-primary, $shadow-md;
+  outline: 2rpx solid $color-identity-dna-pine;
+  outline-offset: -2rpx;
+}
+
+.person-chevron {
+  width: 32rpx;
+  height: 32rpx;
 }
 
 .person-avatar {
@@ -1045,8 +1193,8 @@ onShow(() => {
   align-items: center;
   justify-content: center;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
-  color: $color-text-body;
+  background: $color-identity-dna-bone-cool;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-semibold;
   line-height: 1;
@@ -1054,8 +1202,8 @@ onShow(() => {
 }
 
 .person-avatar.is-designated {
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
 }
 
 .person-avatar-img {
@@ -1076,7 +1224,7 @@ onShow(() => {
 }
 
 .person-name {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.4;
@@ -1089,52 +1237,53 @@ onShow(() => {
   justify-content: center;
   height: 40rpx;
   max-width: 100%;
-  padding: 0 16rpx;
-  border-radius: $border-radius-full;
+  padding: 0 14rpx;
+  border-radius: $border-radius-md;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-medium;
   line-height: 1;
 }
 
 .badge--type {
-  background: $color-bg-page;
-  color: $color-text-body;
+  background: $color-identity-dna-bone-cool;
+  color: $color-identity-dna-pine-soft;
 }
 
 .badge--pending,
 .badge--warning {
-  background: $color-semantic-warning-bg;
-  color: $color-semantic-warning;
+  background: $color-identity-dna-orange-soft;
+  color: $color-identity-dna-pine;
 }
 
 .badge--rejected,
 .badge--danger {
-  background: $color-semantic-danger-bg;
-  color: $color-semantic-danger;
+  background: $color-identity-dna-terracotta-soft;
+  color: $color-identity-dna-pine;
 }
 
 .badge--revoked,
 .badge--expired,
 .badge--muted {
-  background: $color-bg-page;
-  color: $color-text-muted;
+  background: $color-identity-dna-bone-cool;
+  color: $color-identity-dna-ink-bone;
 }
 
 .badge--today {
-  background: $color-brand-primary-dark;
-  color: $color-text-on-brand;
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-bone;
 }
 
 .badge--success {
-  background: $color-semantic-success-bg;
-  color: $color-semantic-success;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-sage-deep;
 }
 
 // 关系/脱敏手机号是需要被门卫核对的正文，用 13px 而非 12px（设计审查 P2-5）
 .person-meta {
   display: block;
   margin-top: 10rpx;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-base;
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -1145,8 +1294,13 @@ onShow(() => {
   font-size: $typography-font-size-sm;
 }
 
+.person-phone {
+  color: $color-identity-dna-pine-soft;
+  font-variant-numeric: tabular-nums;
+}
+
 .person-meta--expiry.is-expired {
-  color: $color-semantic-danger;
+  color: $color-identity-dna-danger;
 }
 
 .permission-tags {
@@ -1170,18 +1324,18 @@ onShow(() => {
 }
 
 .permission-tag--pickup {
-  background: $color-semantic-success-bg;
-  color: $color-semantic-success;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-sage-deep;
 }
 
 .permission-tag--record {
-  background: $color-semantic-info-bg;
-  color: $color-semantic-info;
+  background: $color-identity-dna-blue-soft;
+  color: $color-identity-dna-info;
 }
 
 .permission-tag--growth {
-  background: $color-bg-page;
-  color: $color-text-body;
+  background: $color-identity-dna-bone-cool;
+  color: $color-identity-dna-pine-soft;
 }
 
 .card-actions {
@@ -1192,7 +1346,7 @@ onShow(() => {
   gap: $spacing-sm;
   margin-top: $spacing-lg;
   padding-top: $spacing-md;
-  border-top: 1rpx solid $color-border-subtle;
+  border-top: 1rpx solid $color-identity-dna-hair-soft;
 }
 
 .designate-button {
@@ -1201,10 +1355,10 @@ onShow(() => {
   justify-content: center;
   min-height: 88rpx;
   padding: 0 32rpx;
-  border: 1rpx solid $color-brand-primary;
+  border: 1rpx solid $color-identity-dna-pine;
   border-radius: $border-radius-full;
   background: transparent;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-medium;
   line-height: 1.35;
@@ -1212,8 +1366,8 @@ onShow(() => {
 
 .designate-button.is-unavailable {
   border-color: transparent;
-  background: $color-bg-page;
-  color: $color-text-hint;
+  background: $color-identity-dna-bone-cool;
+  color: $color-identity-dna-ink-soft;
 }
 
 .detail-button {
@@ -1223,8 +1377,8 @@ onShow(() => {
   min-height: 88rpx;
   padding: 0 24rpx;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
-  color: $color-text-body;
+  background: $color-identity-dna-bone-cool;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-medium;
   line-height: 1.35;
@@ -1237,17 +1391,16 @@ onShow(() => {
   gap: $spacing-sm;
   margin-top: $spacing-sm;
   padding: 0 4rpx;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-base;
   line-height: 1.55;
 }
 
 .footer-icon {
   flex: none;
+  width: 32rpx;
+  height: 32rpx;
   margin-top: 2rpx;
-  font-family: remixicon;
-  font-size: $typography-font-size-base;
-  line-height: 1;
 }
 
 .footer-text {
@@ -1274,24 +1427,18 @@ onShow(() => {
 }
 
 .state-icon--empty {
-  background: $color-bg-page;
-  color: $color-text-hint;
+  background: $color-identity-dna-bone-cool;
+  color: $color-identity-dna-ink-soft;
 }
 
 .state-icon--error {
-  background: $color-semantic-danger-bg;
-  color: $color-semantic-danger;
-}
-
-.state-glyph {
-  font-family: remixicon;
-  font-size: 52rpx;
-  line-height: 1;
+  background: $color-identity-dna-danger-soft;
+  color: $color-identity-dna-danger;
 }
 
 .state-title {
   margin-top: 28rpx;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xl;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.4;
@@ -1300,7 +1447,7 @@ onShow(() => {
 .state-copy {
   max-width: 580rpx;
   margin-top: $spacing-sm;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-base;
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -1316,12 +1463,11 @@ onShow(() => {
   padding: 0 40rpx;
   border: none;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
-  color: $color-text-on-brand;
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-bone;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.35;
-  box-shadow: $shadow-sm;
 }
 
 .state-button::after {
@@ -1329,9 +1475,8 @@ onShow(() => {
 }
 
 .state-button[disabled] {
-  background: $color-bg-page;
-  color: $color-text-muted;
-  box-shadow: none;
+  background: $color-identity-dna-bone-cool;
+  color: $color-identity-dna-ink-bone;
 }
 
 // ---- 历史记录 ------------------------------------------------
@@ -1348,7 +1493,7 @@ onShow(() => {
 }
 
 .history-title {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xl;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.4;
@@ -1356,7 +1501,7 @@ onShow(() => {
 
 .history-meta,
 .history-empty {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-sm;
   line-height: 1.5;
 }
@@ -1368,13 +1513,13 @@ onShow(() => {
 
 .history-list {
   overflow: hidden;
-  border: 1rpx solid $color-border-hairline;
+  border: 1rpx solid $color-identity-dna-hair;
   border-radius: $component-card-radius;
-  background: $color-bg-card;
+  background: $color-identity-dna-card;
 }
 
 .history-day + .history-day {
-  border-top: 1rpx solid $color-border-hairline;
+  border-top: 1rpx solid $color-identity-dna-hair;
 }
 
 .history-day-head {
@@ -1383,11 +1528,11 @@ onShow(() => {
   gap: $spacing-sm;
   min-height: 88rpx;
   padding: $spacing-xs $spacing-lg;
-  background: $color-bg-page;
+  background: $color-identity-dna-bone-cool;
 }
 
 .history-day-title {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.4;
@@ -1396,8 +1541,8 @@ onShow(() => {
 .history-day-week {
   padding: 4rpx $spacing-sm;
   border-radius: $border-radius-full;
-  background: $color-bg-card;
-  color: $color-text-muted;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-xs;
   line-height: 1.4;
 }
@@ -1408,23 +1553,23 @@ onShow(() => {
   gap: $spacing-md;
   min-height: 104rpx;
   padding: $spacing-sm $spacing-lg;
-  border-top: 1rpx solid $color-border-subtle;
+  border-top: 1rpx solid $color-identity-dna-hair-soft;
 }
 
 .history-type {
   flex: none;
   padding: 6rpx $spacing-md;
   border-radius: $border-radius-full;
-  background: $color-semantic-success-bg;
-  color: $color-semantic-success;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-sage-deep;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-medium;
   line-height: 1.2;
 }
 
 .history-type--out {
-  background: $color-semantic-warning-bg;
-  color: $color-semantic-warning;
+  background: $color-identity-dna-orange-soft;
+  color: $color-identity-dna-orange;
 }
 
 .history-person {
@@ -1436,7 +1581,7 @@ onShow(() => {
 }
 
 .history-name {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-medium;
   line-height: 1.4;
@@ -1444,11 +1589,11 @@ onShow(() => {
 }
 
 .history-name.is-missing {
-  color: $color-semantic-danger;
+  color: $color-identity-dna-danger;
 }
 
 .history-relation {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-xs;
   line-height: 1.4;
 }
@@ -1457,15 +1602,15 @@ onShow(() => {
   flex: none;
   padding: 2rpx $spacing-sm;
   border-radius: $border-radius-full;
-  background: $color-semantic-danger-bg;
-  color: $color-semantic-danger;
+  background: $color-identity-dna-danger-soft;
+  color: $color-identity-dna-danger;
   font-size: $typography-font-size-xs;
   line-height: 1.4;
 }
 
 .history-time {
   flex: none;
-  color: $color-text-body;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
   line-height: 1.4;
@@ -1477,14 +1622,14 @@ onShow(() => {
   justify-content: space-between;
   gap: $spacing-md;
   padding: $spacing-sm $spacing-lg;
-  border: 1rpx solid $color-border-hairline;
+  border: 1rpx solid $color-identity-dna-hair;
   border-radius: $component-card-radius;
-  background: $color-bg-card;
+  background: $color-identity-dna-card;
 }
 
 .history-error-copy {
   min-width: 0;
-  color: $color-semantic-danger;
+  color: $color-identity-dna-danger;
   font-size: $typography-font-size-sm;
   line-height: 1.5;
 }
@@ -1498,10 +1643,10 @@ onShow(() => {
   min-width: 128rpx;
   min-height: 88rpx;
   padding: 0 $spacing-lg;
-  border: 1rpx solid $color-brand-primary;
+  border: 1rpx solid $color-identity-dna-pine;
   border-radius: $border-radius-full;
   background: transparent;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-medium;
   line-height: 1.4;
@@ -1512,8 +1657,6 @@ onShow(() => {
 }
 
 // ---- 详情面板 ------------------------------------------------
-// 遮罩色在 tokens.json 的 platform 分组里有 overlay，但未生成到 parent SCSS；
-// 仅此一处使用，按 token 同值硬编码。
 .sheet-mask {
   position: fixed;
   top: 0;
@@ -1524,17 +1667,25 @@ onShow(() => {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  background: rgba(16, 24, 40, 0.5);
+}
+
+.sheet-mask::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: $color-identity-dna-pine;
+  opacity: 0.55;
 }
 
 .sheet {
+  position: relative;
+  z-index: 1;
   width: 100%;
   max-width: 430px;
   max-height: 82vh;
   padding: $spacing-xl $component-page-padding-x calc($spacing-xl + env(safe-area-inset-bottom));
-  border-radius: $border-radius-xl $border-radius-xl 0 0;
-  background: $color-bg-card;
-  box-shadow: $shadow-lg;
+  border-radius: $border-radius-2xl $border-radius-2xl 0 0;
+  background: $color-identity-dna-card;
 }
 
 .sheet-head {
@@ -1551,8 +1702,8 @@ onShow(() => {
   align-items: center;
   justify-content: center;
   border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-2xl;
   font-weight: $typography-font-weight-semibold;
   line-height: 1;
@@ -1566,7 +1717,7 @@ onShow(() => {
 
 .sheet-name {
   display: block;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xl;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.4;
@@ -1576,7 +1727,7 @@ onShow(() => {
 .sheet-meta {
   display: block;
   margin-top: 4rpx;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-base;
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -1589,14 +1740,14 @@ onShow(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-soft;
   font-size: 44rpx;
   line-height: 1;
 }
 
 .sheet-rows {
   margin-top: $spacing-lg;
-  border-top: 1rpx solid $color-border-subtle;
+  border-top: 1rpx solid $color-identity-dna-hair-soft;
 }
 
 .sheet-row {
@@ -1605,12 +1756,12 @@ onShow(() => {
   justify-content: space-between;
   gap: $spacing-lg;
   padding: 20rpx 0;
-  border-bottom: 1rpx solid $color-border-subtle;
+  border-bottom: 1rpx solid $color-identity-dna-hair-soft;
 }
 
 .sheet-label {
   flex: none;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-base;
   line-height: 1.5;
 }
@@ -1618,7 +1769,7 @@ onShow(() => {
 .sheet-value {
   flex: 1;
   min-width: 0;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-medium;
   line-height: 1.5;
@@ -1627,7 +1778,7 @@ onShow(() => {
 }
 
 .sheet-value.is-expired {
-  color: $color-semantic-danger;
+  color: $color-identity-dna-danger;
 }
 
 .sheet-tags {
@@ -1644,8 +1795,8 @@ onShow(() => {
   margin-top: $spacing-lg;
   padding: 20rpx 24rpx;
   border-radius: $border-radius-lg;
-  background: $color-bg-page;
-  color: $color-text-body;
+  background: $color-identity-dna-bone-cool;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-sm;
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -1675,15 +1826,14 @@ onShow(() => {
 
 .sheet-btn--primary {
   border: none;
-  background: $gradient-brand;
-  color: $color-text-on-brand;
-  box-shadow: $shadow-sm;
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-bone;
 }
 
 .sheet-btn--danger {
-  border: 1rpx solid $color-semantic-danger;
+  border: 1rpx solid $color-identity-dna-danger;
   background: transparent;
-  color: $color-semantic-danger;
+  color: $color-identity-dna-danger;
 }
 
 .sheet-btn[disabled] {
@@ -1698,9 +1848,8 @@ onShow(() => {
 }
 
 .sk-line {
-  background: $color-bg-page;
+  background: $color-identity-dna-bone-cool;
   border-radius: $border-radius-full;
-  animation: authorized-sk 1.4s $animation-easing-default infinite alternate;
 }
 
 .banner-skeleton {
@@ -1710,7 +1859,7 @@ onShow(() => {
   margin-bottom: $spacing-lg;
   padding: $spacing-lg 28rpx;
   border-radius: $component-card-radius;
-  background: $color-bg-card;
+  background: $color-identity-dna-card;
 }
 
 .banner-skeleton::after {
@@ -1719,8 +1868,7 @@ onShow(() => {
   width: 58%;
   height: 28rpx;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
-  animation: authorized-sk 1.4s $animation-easing-default infinite alternate;
+  background: $color-identity-dna-bone-cool;
 }
 
 .roster-skeleton {
@@ -1735,13 +1883,11 @@ onShow(() => {
   gap: $spacing-lg;
   padding: 28rpx 32rpx;
   border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
+  background: $color-identity-dna-card;
 }
 
 .skeleton-card .sk-avatar {
-  background: $color-bg-page;
-  animation: authorized-sk 1.4s $animation-easing-default infinite alternate;
+  background: $color-identity-dna-bone-cool;
 }
 
 .skeleton-body {
@@ -1769,8 +1915,7 @@ onShow(() => {
   width: 92rpx;
   height: 40rpx;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
-  animation: authorized-sk 1.4s $animation-easing-default infinite alternate;
+  background: $color-identity-dna-bone-cool;
 }
 
 .skeleton-action {
@@ -1778,7 +1923,7 @@ onShow(() => {
   justify-content: flex-end;
   margin-top: $spacing-lg;
   padding-top: $spacing-md;
-  border-top: 1rpx solid $color-border-subtle;
+  border-top: 1rpx solid $color-identity-dna-hair-soft;
 }
 
 .sk-line--action {
@@ -1786,23 +1931,4 @@ onShow(() => {
   height: 32rpx;
 }
 
-@keyframes authorized-sk {
-  0% {
-    opacity: 0.45;
-  }
-  100% {
-    opacity: 0.95;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sk-line,
-  .sk-avatar,
-  .sk-tag,
-  .toolbar-skeleton,
-  .banner-skeleton::after {
-    animation: none;
-    opacity: 0.7;
-  }
-}
 </style>

@@ -200,6 +200,12 @@
 | TC-NEW-PKU-218 | 指定成功同步服务端最新姓名到横幅与名单卡片 | P1 | Unit | ✅ |
 | TC-NEW-PKU-219 | 教师审核 CAS 冲突返回 PICKUP_AUTH_NOT_PENDING/40040 | P1 | Unit | ✅ |
 | TC-NEW-PKU-220 | 正常送入空接送人使用中性色不标危险异常 | P1 | Unit | ✅ |
+| TC-NEW-PKU-221 | 19 接送管理 DNA B tabs/default/empty/detail 与历史可达 | P1 | Unit | ✅ `parent/tests/pickup-authorized-page.test.mjs`；runtime pending #325 |
+| TC-NEW-PKU-222 | 19 详情按已通过/待审核/已拒绝/已撤销展示操作并携带 id 编辑 | P0 | Unit | ✅ `parent/tests/pickup-authorized-page.test.mjs` |
+| TC-NEW-PKU-223 | 19 删除携带 student_id，成功刷新且 403 清空数据并关闭详情 | P0 | Unit / SEC | ✅ `parent/tests/pickup-authorized-page.test.mjs` |
+| TC-NEW-PKU-224 | 20 添加授权人 DNA B default/validation/error/submitting | P1 | Unit | ✅ `parent/tests/pickup-authorized-create-page.test.mjs`；runtime pending #325 |
+| TC-NEW-PKU-225 | 20 编辑保留脱敏手机号提示，不把掩码写回并按实质变更重审 | P0 | Unit / SEC | ✅ `parent/tests/pickup-authorized-create-page.test.mjs` |
+| TC-NEW-PKU-226 | 20 提交失败保留表单可重试，上下文失败可重试 | P1 | Unit | ✅ `parent/tests/pickup-authorized-create-page.test.mjs` |
 | TC-NEW-PKU-090 | 老师看到本班滞留名单 | P0 | Unit | ✅ |
 | TC-NEW-PKU-091 | 管理员看到全园滞留名单 | P0 | Unit | ✅ |
 | TC-NEW-PKU-100 | 一键通知成功投递 | P0 | Unit | ✅ |

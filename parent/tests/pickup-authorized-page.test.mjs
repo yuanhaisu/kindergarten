@@ -61,11 +61,15 @@ function createHarness(t, overrides = {}) {
   const calls = []
   const modals = []
   const toasts = []
+  const navigations = []
   const previousUni = globalThis.uni
   globalThis.uni = {
     showToast(options) { toasts.push(options) },
     showModal(options) { modals.push(options) },
-    navigateTo() {}
+    navigateTo(options) { navigations.push(["navigate", options]) },
+    navigateBack(options) { navigations.push(["back", options]) },
+    redirectTo(options) { navigations.push(["redirect", options]) },
+    setNavigationBarTitle() {}
   }
   t.after(() => {
     if (previousUni === undefined) delete globalThis.uni
@@ -104,6 +108,27 @@ function createHarness(t, overrides = {}) {
     groupPickupHistory,
     cacheAuthorizedPersonSnapshot() {},
     PageShell: { render() { return vue.h("main", this.$slots.default?.()) } },
+    DnaPage: { render() { return vue.h("main", this.$slots.default?.()) } },
+    DnaCard: {
+      props: ["padded", "customClass"],
+      render() { return vue.h("section", { class: this.customClass }, this.$slots.default?.()) }
+    },
+    DnaButton: {
+      props: ["type", "size", "block", "disabled", "pill"],
+      emits: ["click"],
+      render() { return vue.h("button", { disabled: this.disabled }, this.$slots.default?.()) }
+    },
+    DnaStateBlock: {
+      props: ["state", "title", "description", "actionText"],
+      emits: ["action"],
+      render() {
+        return vue.h("div", { class: `dna-state is-${this.state}` }, [
+          vue.h("p", this.title),
+          this.description ? vue.h("p", this.description) : null,
+          this.actionText ? vue.h("button", this.actionText) : null
+        ])
+      }
+    },
     ...overrides.bindings,
     ...fetchers
   }
@@ -119,6 +144,7 @@ function createHarness(t, overrides = {}) {
     calls,
     modals,
     toasts,
+    navigations,
     setSid(value) { sid = value },
     render,
     load: async () => {
@@ -138,10 +164,91 @@ test("接送管理页加载当前孩子的授权人、指定与历史记录", as
   assert.deepEqual(harness.calls.map(([name]) => name), ["persons", "designation", "today", "records"])
   for (const [, studentId] of harness.calls) assert.equal(studentId, 7)
   assert.match(html, /王磊/)
-  assert.match(html, /class="history-section"/)
-  assert.match(html, /12月4日/)
-  assert.match(html, /送入/)
-  assert.match(html, /接走/)
+  harness.api.switchTab("history")
+  const historyHtml = await harness.render()
+  assert.match(historyHtml, /class="history-section"/)
+  assert.match(historyHtml, /12月4日/)
+  assert.match(historyHtml, /送入/)
+  assert.match(historyHtml, /接走/)
+})
+
+test("接送管理页 DNA B 提供可接送人与历史 tabs，手机号独立行展示", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createHarness(t)
+
+  await harness.load()
+  const peopleHtml = await harness.render()
+
+  assert.match(peopleHtml, /class="manage-tabs"/)
+  assert.match(peopleHtml, /data-tab="people"/)
+  assert.match(peopleHtml, /data-tab="history"/)
+  assert.match(peopleHtml, /class="[^"]*\bperson-phone\b/)
+  assert.match(peopleHtml, /139\*\*\*\*0000/)
+  assert.doesNotMatch(peopleHtml, /爸爸 · 139\*\*\*\*0000/)
+
+  harness.api.switchTab("history")
+  const historyHtml = await harness.render()
+  assert.match(historyHtml, /class="history-section"/)
+  assert.doesNotMatch(historyHtml, /class="roster"/)
+})
+
+for (const [label, person, expected, forbidden] of [
+  ["已通过", { status: 1, review_status: 1, review_status_label: "已通过" }, ["编辑信息", "删除"], ["重新提交"]],
+  ["待审核", { status: 1, review_status: 0, review_status_label: "待审核" }, ["删除"], ["编辑信息", "重新提交"]],
+  ["已拒绝", { status: 1, review_status: 2, review_status_label: "已拒绝" }, ["重新提交", "删除"], ["编辑信息"]],
+  ["已撤销", { status: 0, review_status: 1, review_status_label: "已通过" }, ["删除"], ["编辑信息", "重新提交"]]
+]) {
+  test(`接送管理页${label}详情只展示允许的操作`, async (t) => {
+    t.mock.method(console, "warn", () => {})
+    const harness = createHarness(t, {
+      fetchers: {
+        fetchAllAuthorizedPersons: async () => ({ list: [{ ...persons[0], ...person }], total: 1 }),
+        fetchDesignatedPerson: async () => ({ data: { state: "none" } })
+      }
+    })
+    await harness.load()
+    harness.api.openDetail(harness.api.cards.value[0])
+    const html = await harness.render()
+
+    for (const text of expected) assert.match(html, new RegExp(text))
+    for (const text of forbidden) assert.doesNotMatch(html, new RegExp(text))
+  })
+}
+
+test("已通过详情进入编辑页并携带授权人 id", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createHarness(t, {
+    fetchers: { fetchDesignatedPerson: async () => ({ data: { state: "none" } }) }
+  })
+  await harness.load()
+  harness.api.openDetail(harness.api.cards.value[0])
+  harness.api.goEdit(harness.api.detailCard.value)
+
+  assert.deepEqual(harness.navigations.at(-1), [
+    "navigate",
+    { url: "/pages/pickup/authorized-create?mode=edit&id=11" }
+  ])
+})
+
+test("删除授权人携带当前孩子 id，成功后关闭详情并刷新名单", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const deletions = []
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchDesignatedPerson: async () => ({ data: { state: "none" } }),
+      deleteAuthorizedPerson: async (id, studentId) => { deletions.push([id, studentId]) }
+    }
+  })
+  await harness.load()
+  harness.api.openDetail(harness.api.cards.value[0])
+  const pending = harness.api.handleDelete(harness.api.detailCard.value)
+  await flush()
+  await harness.modals[0].success({ confirm: true })
+  await pending
+
+  assert.deepEqual(deletions, [[11, 7]])
+  assert.equal(harness.api.detailId.value, null)
+  assert.equal(harness.toasts.at(-1).title, "已删除")
 })
 
 // TC-NEW-PKU-220 正常送入不记录送托人，空接送人必须使用中性色而非危险异常色。
@@ -167,6 +274,7 @@ test("正常送入记录的空接送人使用中性色，不标危险异常", as
   })
 
   await harness.load()
+  harness.api.switchTab("history")
   const html = await harness.render()
 
   assert.match(html, /class="history-name">接送人未记录/)
@@ -734,13 +842,15 @@ test("删除授权人返回 403 时清空旧孩数据", async (t) => {
   })
 
   await harness.load()
-  const pending = harness.api.handleDelete(harness.api.cards.value[0])
+  harness.api.openDetail(harness.api.cards.value[0])
+  const pending = harness.api.handleDelete(harness.api.detailCard.value)
   await flush()
   await harness.modals[0].success({ confirm: true })
   await pending
   const html = await harness.render()
 
   assert.equal(harness.api.showError.value, true)
+  assert.equal(harness.api.detailId.value, null)
   assert.deepEqual(harness.api.persons.value, [])
   assert.match(html, /当前孩子无权访问/)
 })
@@ -863,7 +973,7 @@ test("空名单时今日状态错误与重试仍可见", async (t) => {
 
   assert.match(html, /今日状态加载失败/)
   assert.match(html, /重试/)
-  assert.match(html, /还没有授权接送人/)
+  assert.match(html, /还没有添加其他接送人/)
 })
 
 test("今日状态重试使用 44px 按钮语义", () => {
@@ -917,8 +1027,8 @@ test("历史记录失败不阻断授权人名单，并提供独立重试", async
   })
 
   await harness.load()
+  harness.api.switchTab("history")
   const failedHtml = await harness.render()
-  assert.match(failedHtml, /王磊/)
   assert.match(failedHtml, /历史记录加载失败/)
   assert.match(failedHtml, /重试/)
 

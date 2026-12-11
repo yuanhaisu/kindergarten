@@ -1,0 +1,356 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { compileScript, compileTemplate, parse } from "@vue/compiler-sfc"
+import * as vue from "vue"
+import { renderToString } from "@vue/server-renderer"
+
+import { RELATION_OPTIONS, relationCode, relationLabel } from "../src/utils/relation.js"
+import * as pickup from "../src/utils/pickup.mjs"
+import { todayKey } from "../src/utils/time.js"
+
+const vueBindings = Object.fromEntries(
+  Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
+)
+const HERE = dirname(fileURLToPath(import.meta.url))
+const PAGE_FILE = join(HERE, "../src/pages/pickup/authorized-create.vue")
+const source = readFileSync(PAGE_FILE, "utf8")
+const { descriptor } = parse(source, { filename: PAGE_FILE })
+const compiledScript = compileScript(descriptor, { id: "parent-pickup-authorized-create-test" })
+const compiledPage = compiledScript.content
+  .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+  .replace("export default", "return")
+const templateSource = compileTemplate({
+  source: descriptor.template.content,
+  filename: PAGE_FILE,
+  id: "parent-pickup-authorized-create-test",
+  compilerOptions: { bindingMetadata: compiledScript.bindings }
+}).code
+const templateBindings = { ...vueBindings }
+const templateImport = templateSource.match(/^import\s*\{([^}]*)\}\s*from\s*["']vue["']/m)
+for (const specifier of templateImport?.[1].split(",") || []) {
+  const [imported, local] = specifier.trim().split(/\s+as\s+/)
+  if (imported) templateBindings[local || imported] = vueBindings[imported]
+}
+const compiledTemplate = templateSource
+  .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+  .replace("export function render", "return function render")
+
+const flush = () => new Promise((resolve) => setImmediate(resolve))
+function deferred() {
+  let resolve
+  let reject
+  const promise = new Promise((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+const DnaPage = {
+  props: ["bottomSpace", "maxWidth"],
+  render() { return vue.h("main", [this.$slots.default?.(), this.$slots.bottom?.()]) }
+}
+const DnaCard = {
+  props: ["padded", "customClass"],
+  render() { return vue.h("section", { class: this.customClass }, this.$slots.default?.()) }
+}
+const DnaButton = {
+  props: ["type", "size", "block", "disabled", "pill"],
+  emits: ["click"],
+  render() { return vue.h("button", { disabled: this.disabled }, this.$slots.default?.()) }
+}
+const DnaStateBlock = {
+  props: ["state", "title", "description", "actionText"],
+  emits: ["action"],
+  render() {
+    return vue.h("div", { class: `dna-state is-${this.state}` }, [
+      vue.h("p", this.title),
+      this.description ? vue.h("p", this.description) : null,
+      this.actionText ? vue.h("button", this.actionText) : null
+    ])
+  }
+}
+
+function createHarness(t, overrides = {}) {
+  let loadHandler
+  let sid = 7
+  const calls = []
+  const toasts = []
+  const navigations = []
+  const timers = []
+  let chooseOptions = null
+  const previousUni = globalThis.uni
+  globalThis.uni = {
+    showToast(options) { toasts.push(options) },
+    setNavigationBarTitle(options) { calls.push(["title", options.title]) },
+    navigateBack(options) { navigations.push(["back", options]) },
+    redirectTo(options) { navigations.push(["redirect", options]) },
+    hideKeyboard() {},
+    chooseImage(options) { chooseOptions = options }
+  }
+  t.mock.method(globalThis, "setTimeout", (handler, delay) => {
+    timers.push({ handler, delay })
+    return timers.length
+  })
+  t.after(() => {
+    if (previousUni === undefined) delete globalThis.uni
+    else globalThis.uni = previousUni
+  })
+
+  const person = {
+    id: 2,
+    name: "王磊",
+    relation: "father",
+    phone: "139****2035",
+    status: 1,
+    review_status: 1,
+    review_status_label: "已通过",
+    auth_type: "permanent",
+    auth_type_label: "长期授权",
+    expire_at: null,
+    avatar: "",
+    allow_pickup: true,
+    allow_view_record: false,
+    allow_view_status: false,
+    allow_growth_view: false,
+    notify_on_pickup: true
+  }
+  const fetchers = {
+    ensureLogin: async () => {},
+    getCurrentStudentId: () => sid,
+    syncCurrentStudentFromOverview() {},
+    resolvePickupStudentId: async () => sid,
+    fetchParentHomeOverview: async () => ({
+      data: { current_student: { id: sid, name: "乐乐", class_name: "小一班" } }
+    }),
+    fetchAllAuthorizedPersons: async () => ({ list: [person], total: 1 }),
+    createAuthorizedPerson: async (payload, studentId) => {
+      calls.push(["create", payload, studentId])
+      return { data: { id: 99, review_status: 0, review_status_label: "待审核" } }
+    },
+    updateAuthorizedPerson: async (id, payload, studentId) => {
+      calls.push(["update", id, payload, studentId])
+      return { data: { id, review_status: 0, review_status_label: "待审核" } }
+    },
+    uploadFile: async (options) => {
+      calls.push(["upload", options])
+      return { data: { file_url: "https://cdn.example.com/pickup/person.jpg" } }
+    },
+    readAuthorizedPersonSnapshot: () => null,
+    clearAuthorizedPersonSnapshot() {},
+    ...overrides.fetchers
+  }
+  const bindings = {
+    ...vueBindings,
+    onLoad(handler) { loadHandler = handler },
+    getCurrentPages: () => [{}, {}],
+    RELATION_OPTIONS,
+    relationCode,
+    relationLabel,
+    ...pickup,
+    todayKey,
+    config: { uploadURL: "/common/upload" },
+    PageShell: {
+      props: ["bottomSpace", "maxWidth"],
+      render() { return vue.h("main", [this.$slots.default?.(), this.$slots.bottom?.()]) }
+    },
+    DnaPage,
+    DnaCard,
+    DnaButton,
+    DnaStateBlock,
+    ...fetchers
+  }
+  const component = new Function(...Object.keys(bindings), compiledPage)(...Object.values(bindings))
+  const api = component.setup({}, { expose() {} })
+  const renderTemplate = new Function(...Object.keys(templateBindings), compiledTemplate)(...Object.values(templateBindings))
+  const render = async () => {
+    const app = vue.createSSRApp({ setup() { return api }, render: renderTemplate })
+    return renderToString(app)
+  }
+  return {
+    api,
+    calls,
+    toasts,
+    navigations,
+    timers,
+    render,
+    load: async (options = {}) => {
+      await loadHandler?.(options)
+      await flush()
+    },
+    choose: async (path = "wxfile://tmp/pickup.jpg") => {
+      assert.ok(chooseOptions, "chooseImage must be opened first")
+      chooseOptions.success({ tempFilePaths: [path], tempFiles: [{ path }] })
+      await flush()
+    }
+  }
+}
+
+function fillValidForm(api) {
+  api.form.value.name = "陈秀兰"
+  api.form.value.phone = "13700004418"
+  api.form.value.relation = "maternal_grandmother"
+}
+
+test("添加授权人 DNA B 默认态使用组件与 token，手机号独立行展示", async (t) => {
+  const harness = createHarness(t)
+  await harness.load()
+  const html = await harness.render()
+
+  assert.match(source, /import DnaPage from "@\/dna\/DnaPage\.vue"/)
+  assert.match(source, /import DnaCard from "@\/dna\/DnaCard\.vue"/)
+  assert.match(source, /import DnaButton from "@\/dna\/DnaButton\.vue"/)
+  assert.match(source, /import DnaStateBlock from "@\/dna\/DnaStateBlock\.vue"/)
+  assert.match(html, /class="page-title">添加授权人/)
+  assert.match(html, /data-field="phone"/)
+  assert.match(html, /短信验证即将开放/)
+  assert.match(html, /提交审核/)
+  assert.doesNotMatch(source, /PageShell|\$gradient-brand|box-shadow\s*:|remixicon/)
+})
+
+test("必填校验就地显示错误，不创建授权人也不弹 toast", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createHarness(t)
+  await harness.load()
+
+  await harness.api.handleSubmit()
+  const html = await harness.render()
+
+  assert.equal(harness.api.submitAttempted.value, true)
+  assert.match(html, /请填写姓名/)
+  assert.match(html, /请填写 11 位手机号/)
+  assert.match(html, /还需填写：姓名、手机号/)
+  assert.equal(harness.calls.some(([name]) => name === "create"), false)
+  assert.equal(harness.toasts.length, 0)
+})
+
+test("提交失败保留表单并提供重试，重试成功后返回列表", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let attempts = 0
+  const harness = createHarness(t, {
+    fetchers: {
+      createAuthorizedPerson: async (payload, studentId) => {
+        attempts += 1
+        harness.calls.push(["create", payload, studentId])
+        if (attempts === 1) throw new Error("网络不太稳定")
+        return { data: { id: 99, review_status: 0, review_status_label: "待审核" } }
+      }
+    }
+  })
+  await harness.load()
+  fillValidForm(harness.api)
+
+  await harness.api.handleSubmit()
+  const failedHtml = await harness.render()
+  assert.match(failedHtml, /网络不太稳定/)
+  assert.equal(harness.api.form.value.name, "陈秀兰")
+  assert.equal(harness.api.form.value.phone, "13700004418")
+  assert.equal(harness.api.submitting.value, false)
+
+  await harness.api.handleSubmit()
+  assert.equal(attempts, 2)
+  assert.equal(harness.api.submitted.value, true)
+  assert.equal(harness.toasts.at(-1).title, "已提交，待园所审核")
+  harness.timers.at(-1).handler()
+  assert.equal(harness.navigations.at(-1)[0], "back")
+})
+
+test("提交中显示提交中并拒绝重复提交", async (t) => {
+  const pending = deferred()
+  let createCalls = 0
+  const harness = createHarness(t, {
+    fetchers: {
+      createAuthorizedPerson: async () => {
+        createCalls += 1
+        return pending.promise
+      }
+    }
+  })
+  await harness.load()
+  fillValidForm(harness.api)
+
+  const submitting = harness.api.handleSubmit()
+  await flush()
+  const html = await harness.render()
+  assert.equal(harness.api.submitting.value, true)
+  assert.match(html, /提交中…/)
+
+  await harness.api.handleSubmit()
+  assert.equal(createCalls, 1)
+
+  pending.resolve({ data: { id: 99, review_status: 0, review_status_label: "待审核" } })
+  await submitting
+  assert.equal(harness.api.submitting.value, false)
+})
+
+test("编辑预填保留脱敏手机号提示，提交不把掩码写回", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const person = {
+    id: 2,
+    name: "王磊",
+    relation: "father",
+    phone: "139****2035",
+    status: 1,
+    review_status: 1,
+    review_status_label: "已通过",
+    auth_type: "permanent",
+    auth_type_label: "长期授权",
+    expire_at: null,
+    avatar: "",
+    allow_pickup: true,
+    allow_view_record: false,
+    allow_view_status: false,
+    allow_growth_view: false,
+    notify_on_pickup: true
+  }
+  const harness = createHarness(t, {
+    fetchers: {
+      readAuthorizedPersonSnapshot: () => person
+    }
+  })
+  await harness.load({ mode: "edit", id: "2" })
+  const defaultHtml = await harness.render()
+
+  assert.match(defaultHtml, /class="page-title">编辑授权人/)
+  assert.match(defaultHtml, /原手机号 139\*\*\*\*2035；留空表示不修改/)
+  assert.equal(harness.api.form.value.phone, "")
+  assert.equal(harness.api.isEdit.value, true)
+
+  harness.api.form.value.name = "王磊（更新）"
+  await harness.api.handleSubmit()
+  const updateCall = harness.calls.find(([name]) => name === "update")
+  assert.ok(updateCall)
+  assert.equal(updateCall[1], "2")
+  assert.equal(updateCall[3], 7)
+  assert.equal(updateCall[2].name, "王磊（更新）")
+  assert.equal(Object.hasOwn(updateCall[2], "phone"), false)
+  assert.doesNotMatch(JSON.stringify(updateCall[2]), /139\*\*\*\*2035/)
+  assert.equal(harness.toasts.at(-1).title, "已保存，修改需重新审核")
+})
+
+test("上下文加载失败显示 DNA 错误态并可重试", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let attempts = 0
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchParentHomeOverview: async () => {
+        attempts += 1
+        if (attempts === 1) throw new Error("当前孩子无权访问")
+        return { data: { current_student: { id: 7, name: "乐乐", class_name: "小一班" } } }
+      }
+    }
+  })
+  await harness.load()
+  const failedHtml = await harness.render()
+  assert.match(failedHtml, /页面加载失败/)
+  assert.match(failedHtml, /当前孩子无权访问/)
+  assert.match(failedHtml, /重试/)
+
+  await harness.api.handleRetryLoad()
+  assert.equal(attempts, 2)
+  assert.equal(harness.api.loadError.value, "")
+  assert.match(await harness.render(), /添加授权人/)
+})

@@ -334,10 +334,13 @@
       "wave": null,
       "status": "pending",
       "designSha": "b8297d59075a8b80e01f22ec16087df75a628b546fe419355bbd45f011a3226e",
-      "codeSha256": null,
-      "depsSha": null,
+      "codeSha256": "e64bd8a7fb7d1a5adbbb09f4eb3adf82e5e1e5dc0381045bc14d327abf7a76f7",
+      "depsSha": "b3d1628a9f52b6b839b09f03afdc69210ef2b8902f25b50558786e0e25811fb4",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#311 DNA B implementation complete; runtime evidence pending #325",
+      "supportSha256": "4927de5800031ae9716650bd02975fdc3b0fec97be2057f329d352700c2887f0",
+      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
+      "tokenSha256": "5813d7e72faad2dd01655412fea6723dbf687d4db5bb6ddbbe952041f9232079"
     },
     "20-pickup-authorized-create": {
       "slug": "20-pickup-authorized-create",
@@ -349,10 +352,13 @@
       "wave": null,
       "status": "pending",
       "designSha": "89eeb02f14d4da9455079fa5501c5da17a970868029ba0a3f9e57142bb85cbe4",
-      "codeSha256": null,
-      "depsSha": null,
+      "codeSha256": "f5f1c900594211598988b3461c64f4e133448aea63f4b8897d683d2ebacb0f81",
+      "depsSha": "280f83f93f2a2de8f3d2984a0d80e44283ce747251e4329643b8de814fdc101f",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#311 DNA B implementation complete; runtime evidence pending #325",
+      "supportSha256": "4927de5800031ae9716650bd02975fdc3b0fec97be2057f329d352700c2887f0",
+      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
+      "tokenSha256": "5813d7e72faad2dd01655412fea6723dbf687d4db5bb6ddbbe952041f9232079"
     },
     "21-tasks": {
       "slug": "21-tasks",
@@ -653,8 +659,13 @@
       "status": "pending",
       "designSha": "b8297d59075a8b80e01f22ec16087df75a628b546fe419355bbd45f011a3226e",
       "reviewedAt": null,
-      "reason": "",
-      "source": "parent/src/pages/pickup/authorized.vue"
+      "reason": "#311 DNA B implementation complete; runtime evidence pending #325",
+      "source": "parent/src/pages/pickup/authorized.vue",
+      "codeSha256": "e64bd8a7fb7d1a5adbbb09f4eb3adf82e5e1e5dc0381045bc14d327abf7a76f7",
+      "depsSha": "b3d1628a9f52b6b839b09f03afdc69210ef2b8902f25b50558786e0e25811fb4",
+      "supportSha256": "4927de5800031ae9716650bd02975fdc3b0fec97be2057f329d352700c2887f0",
+      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
+      "tokenSha256": "5813d7e72faad2dd01655412fea6723dbf687d4db5bb6ddbbe952041f9232079"
     },
     "19-pickup-authorized:empty": {
       "key": "19-pickup-authorized:empty",
@@ -666,8 +677,13 @@
       "status": "pending",
       "designSha": "b8297d59075a8b80e01f22ec16087df75a628b546fe419355bbd45f011a3226e",
       "reviewedAt": null,
-      "reason": "",
-      "source": "parent/src/pages/pickup/authorized.vue"
+      "reason": "#311 DNA B implementation complete; runtime evidence pending #325",
+      "source": "parent/src/pages/pickup/authorized.vue",
+      "codeSha256": "e64bd8a7fb7d1a5adbbb09f4eb3adf82e5e1e5dc0381045bc14d327abf7a76f7",
+      "depsSha": "b3d1628a9f52b6b839b09f03afdc69210ef2b8902f25b50558786e0e25811fb4",
+      "supportSha256": "4927de5800031ae9716650bd02975fdc3b0fec97be2057f329d352700c2887f0",
+      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
+      "tokenSha256": "5813d7e72faad2dd01655412fea6723dbf687d4db5bb6ddbbe952041f9232079"
     },
     "21-tasks:empty": {
       "key": "21-tasks:empty",

@@ -657,7 +657,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-19-pickup-authorized.md",
-        "hash": "00d2b45148d57b22ae68531d765108b93791183ff92854b192da0760a5436c78"
+        "hash": "b056a11e09d79f59c304de359fdae93ebd645e1617e7777b2a221515e514ffac"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
@@ -670,8 +670,8 @@
         "detail-rejected",
         "history"
       ],
-      "reviewedAt": "2026-12-09",
-      "reason": "PR #288 P2: teacher audit error mapping and neutral drop-off history"
+      "reviewedAt": "2026-12-11",
+      "reason": "#311 DNA B implementation; runtime evidence pending #325"
     },
     "parent/20-pickup-authorized-create": {
       "scope": "v1",
@@ -687,7 +687,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-20-pickup-authorized-create.md",
-        "hash": "55e18d6452dc74a45a0c75dc76a85a3cecd748a2c7f9c34a1478464a7e2ba897"
+        "hash": "35147616b89c71d907cec9afdfaa92b18fdd369ac7065fa6268e512edaa86a07"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
@@ -696,8 +696,8 @@
         "default",
         "edit"
       ],
-      "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fix: shared pickup contract day-end 409 semantics"
+      "reviewedAt": "2026-12-11",
+      "reason": "#311 DNA B implementation; runtime evidence pending #325"
     },
     "parent/08-leave-index": {
       "scope": "v1",
