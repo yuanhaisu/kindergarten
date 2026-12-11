@@ -1,0 +1,255 @@
+package service
+
+// #317 老师通知共享契约：发布预览、未读提醒与回执搜索。
+// TC-NEW-NTC-0037..0048。夹具复用 notice_multitarget_test.go（园所 990201）。
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+
+	"kindergarten-server/internal/config"
+	"kindergarten-server/internal/domain"
+	"kindergarten-server/internal/repository"
+)
+
+func teacherNoticeMessages(t *testing.T, f *nmtFixture, userID uint64) []domain.Message {
+	t.Helper()
+	list, total, err := repository.NewMessageRepo(f.db).List(context.Background(), userID, "notice", nil, 1, 100)
+	require.NoError(t, err)
+	assert.Equal(t, int64(len(list)), total)
+	return list
+}
+
+type failingNoticeMessagePool struct {
+	gorm.ConnPool
+	err error
+}
+
+func (p failingNoticeMessagePool) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	if strings.Contains(strings.ToUpper(query), "INSERT INTO `MESSAGES`") {
+		return nil, p.err
+	}
+	return p.ConnPool.ExecContext(ctx, query, args...)
+}
+
+// TC-NEW-NTC-0037：预览按服务端目标范围去重家长；need_confirm 省略时为 false；
+// 预览不落通知。
+func TestTeacherNoticePreview_DedupesParentsAndDefaultsToReadOnly(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+
+	before, err := f.svcT.ListNotices(ctx, f.tc, TeacherNoticeListFilter{}, 1, 20)
+	require.NoError(t, err)
+
+	preview, err := f.svcT.PreviewNotice(ctx, f.tc, TeacherNoticeInput{
+		Category: "activity", Title: "秋季运动会", Content: "请家长按安排到场。",
+		ClassIDs: []uint64{f.classA, f.classB},
+	})
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, preview["recipient_count"], "同一家长两个孩子在目标班只计一人")
+	assert.EqualValues(t, 2, preview["class_count"])
+	assert.Equal(t, []string{"测试小一班", "测试小二班"}, preview["class_names"])
+	assert.Equal(t, false, preview["need_confirm"])
+	assert.Equal(t, "秋季运动会", preview["title"])
+
+	after, err := f.svcT.ListNotices(ctx, f.tc, TeacherNoticeListFilter{}, 1, 20)
+	require.NoError(t, err)
+	assert.Equal(t, before["total"], after["total"], "预览不得创建通知")
+}
+
+// TC-NEW-NTC-0038：提醒只发未读家长；同一家长 24 小时内重复点击不重复写消息；
+// 满 24 小时后可再次提醒。
+func TestTeacherNoticeRemind_OnlyUnreadAndPersistent24hDedupe(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	teacherReceiptRoster(t, f)
+	id := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "未读提醒", Content: "正文", NeedConfirm: true,
+	})
+	readAt := time.Date(2026, 12, 11, 8, 0, 0, 0, time.UTC)
+	confirmAt := readAt.Add(time.Minute)
+	insertNoticeReadLog(t, f, id, nmtParentReadOnly, readAt, nil)
+	insertNoticeReadLog(t, f, id, nmtParentConfirmed, readAt, &confirmAt)
+
+	now := readAt.Add(10 * time.Minute)
+	f.svcT.noticeClock = func() time.Time { return now }
+
+	first, err := f.svcT.RemindNotice(ctx, f.tc, id)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, first["reminded_count"])
+	assert.EqualValues(t, 0, first["skipped_count"])
+	assert.EqualValues(t, 1, first["unread_count"])
+	assert.Len(t, teacherNoticeMessages(t, f, testNMTParent), 1)
+	assert.Empty(t, teacherNoticeMessages(t, f, nmtParentReadOnly), "已读未确认家长不在提醒范围")
+	assert.Empty(t, teacherNoticeMessages(t, f, nmtParentConfirmed), "已确认家长不在提醒范围")
+
+	repeat, err := f.svcT.RemindNotice(ctx, f.tc, id)
+	require.NoError(t, err)
+	assert.EqualValues(t, 0, repeat["reminded_count"])
+	assert.EqualValues(t, 1, repeat["skipped_count"])
+	assert.Len(t, teacherNoticeMessages(t, f, testNMTParent), 1, "24h 内重复点击不得重复写消息")
+
+	now = now.Add(24*time.Hour + time.Second)
+	afterWindow, err := f.svcT.RemindNotice(ctx, f.tc, id)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, afterWindow["reminded_count"])
+	assert.EqualValues(t, 0, afterWindow["skipped_count"])
+	assert.Len(t, teacherNoticeMessages(t, f, testNMTParent), 2, "满 24h 后允许再次提醒")
+}
+
+// TC-NEW-NTC-0039：并发提醒由持久化唯一键串行化，所有响应合计只写一次消息。
+func TestTeacherNoticeRemind_ConcurrentCallsAreIdempotent(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	addNMTExtraParent(t, f, nmtParentUnread2, nmtStudentUnread2, f.classA, "第二位未读家长", "mother")
+	id := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "并发提醒", Content: "正文",
+		ClassIDs: []uint64{f.classA, f.classB},
+	})
+	now := time.Date(2026, 12, 11, 8, 0, 0, 0, time.UTC)
+	const callers = 8
+	services := make([]*TeacherPortalService, callers)
+	for i := range services {
+		db := openIndependentConfirmDB(t, f.db)
+		services[i] = NewTeacherPortalService(db, nil, repository.NewPickupRepo(db), repository.NewMessageRepo(db), repository.NewNoticeRepo(db), nil, config.FaceConfig{})
+		services[i].noticeClock = func() time.Time { return now }
+	}
+
+	start := make(chan struct{})
+	results := make(chan struct {
+		reminded int64
+		skipped  int64
+		err      error
+	}, callers)
+	var wg sync.WaitGroup
+	for i := 0; i < callers; i++ {
+		wg.Add(1)
+		svc := services[i]
+		go func() {
+			defer wg.Done()
+			<-start
+			res, err := svc.RemindNotice(ctx, f.tc, id)
+			if err != nil {
+				results <- struct {
+					reminded int64
+					skipped  int64
+					err      error
+				}{err: err}
+				return
+			}
+			results <- struct {
+				reminded int64
+				skipped  int64
+				err      error
+			}{reminded: res["reminded_count"].(int64), skipped: res["skipped_count"].(int64)}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(results)
+
+	var reminded, skipped int64
+	for result := range results {
+		require.NoError(t, result.err)
+		reminded += result.reminded
+		skipped += result.skipped
+	}
+	assert.EqualValues(t, 2, reminded, "两名未读家长各只写一次")
+	assert.EqualValues(t, (callers-1)*2, skipped)
+	assert.Len(t, teacherNoticeMessages(t, f, testNMTParent), 1)
+	assert.Len(t, teacherNoticeMessages(t, f, nmtParentUnread2), 1)
+}
+
+// TC-NEW-NTC-0043：消息写失败回滚提醒窗口；同一 24h 窗口内重试仍可成功。
+func TestTeacherNoticeRemind_MessageFailureRollsBackWindow(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	id := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "失败回滚", Content: "正文",
+	})
+	injected := errors.New("injected notice message write failure")
+	session := f.db.Session(&gorm.Session{Context: ctx})
+	pool := failingNoticeMessagePool{ConnPool: session.Statement.ConnPool, err: injected}
+	session.ConnPool = pool
+	session.Statement.ConnPool = pool
+	svc := NewTeacherPortalService(session, nil, repository.NewPickupRepo(session), repository.NewMessageRepo(session), repository.NewNoticeRepo(session), nil, config.FaceConfig{})
+
+	_, err := svc.RemindNotice(ctx, f.tc, id)
+	require.ErrorIs(t, err, injected)
+	assert.Empty(t, teacherNoticeMessages(t, f, testNMTParent), "写失败不得留下消息")
+
+	retry, err := f.svcT.RemindNotice(ctx, f.tc, id)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, retry["reminded_count"], "回滚后的提醒窗口必须可重试")
+	assert.Len(t, teacherNoticeMessages(t, f, testNMTParent), 1)
+}
+
+// TC-NEW-NTC-0048：工作台通知待办返回真实 notice_id 与 remind 动作，可直接调用提醒。
+func TestTeacherNoticeHomeTodo_RemindActionUsesUnreadRoute(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	id := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "工作台提醒", Content: "正文",
+	})
+	todos, err := f.svcT.HomeTodos(ctx, f.tc, 1, 20)
+	require.NoError(t, err)
+	var noticeTodo map[string]any
+	for _, item := range todos["list"].([]map[string]any) {
+		if item["type"] == "notice_unread_remind" {
+			noticeTodo = item
+			break
+		}
+	}
+	require.NotNil(t, noticeTodo)
+	assert.EqualValues(t, id, noticeTodo["id"])
+	assert.Equal(t, []string{"remind"}, noticeTodo["actions"])
+
+	result, err := f.svcT.TodoAction(ctx, f.tc, id, "remind", "")
+	require.NoError(t, err)
+	assert.Equal(t, "done", result["status"])
+	assert.Len(t, teacherNoticeMessages(t, f, testNMTParent), 1)
+}
+
+// TC-NEW-NTC-0040：回执搜索同时匹配家长昵称与代表幼儿姓名。
+func TestTeacherNoticeReceipt_SearchesParentAndStudent(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	teacherReceiptRoster(t, f)
+	id := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "回执搜索", Content: "正文", NeedConfirm: true,
+	})
+	readAt := time.Now()
+	confirmAt := readAt.Add(time.Minute)
+	insertNoticeReadLog(t, f, id, nmtParentReadOnly, readAt, nil)
+	insertNoticeReadLog(t, f, id, nmtParentConfirmed, readAt, &confirmAt)
+
+	byParent, err := f.svcT.NoticeReadStatus(ctx, f.tc, id, "confirmed", 1, 20, "已确认家长")
+	require.NoError(t, err)
+	require.Len(t, byParent["list"].([]map[string]any), 1)
+	assert.EqualValues(t, nmtParentConfirmed, byParent["list"].([]map[string]any)[0]["user_id"])
+
+	byStudent, err := f.svcT.NoticeReadStatus(ctx, f.tc, id, "unconfirmed", 1, 20, "测试学生990224")
+	require.NoError(t, err)
+	require.Len(t, byStudent["list"].([]map[string]any), 1)
+	assert.EqualValues(t, nmtParentReadOnly, byStudent["list"].([]map[string]any)[0]["user_id"])
+}
+
+// TC-NEW-NTC-0041：v1 不为草稿/定时通知提供提醒入口。
+func TestTeacherNoticeRemind_RejectsUnpublished(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	draft := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "草稿", Content: "正文", Status: noticeStatusPtr(0),
+	})
+	_, err := f.svcT.RemindNotice(ctx, f.tc, draft)
+	assert.ErrorIs(t, err, ErrTeacherNoticeState)
+}

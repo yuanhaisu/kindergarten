@@ -20,11 +20,11 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-01-home.md",
-        "hash": "549f7e812fcd889cf1312e55ffc7590b6c5cf3b2b472d499e638b13986e88f64"
+        "hash": "0d889c74bb2b9d7ce822b4dbbcbc5ca34b8e665f0e71e7b8f3eb3bf09e2a0d8b"
       },
       "contracts": {
         "backend/api/api-common.md": "31c486bc012ff5f3d376f499cbae3dcc49533390ac317f9da3356be0fa7eb806",
-        "backend/api/api-parent/01-home.md": "6bff6ba86d64077db30620c9afe8628ddc2bcf5e5f95ac71a8a7a6d362ff99f0"
+        "backend/api/api-parent/01-home.md": "eac36f8a75e7d777d94b355b6392a6c2aff1b7c26ac16206d6b663737a557c92"
       },
       "states": [
         "default",
@@ -35,7 +35,7 @@
         "child-required"
       ],
       "reviewedAt": "2026-12-11",
-      "reason": "A19 #321 common/upload gate; A03/#305 G1 album notification contract refresh"
+      "reason": "#317 G7 notice alignment - DNA runtime pending #326"
     },
     "parent/06-notice-index": {
       "scope": "v1",
@@ -51,10 +51,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-06-notice-index.md",
-        "hash": "c9f953b320607d98df2488d72ddf217327900113c858ed805128f9f189548b7e"
+        "hash": "c9f5cfe13ecceacfdbcc0576134ef71d20fd1c7ccbad15a7495f60790f9e4e91"
       },
       "contracts": {
-        "backend/api/api-parent/02-notice.md": "a580f96b608cf4b02f4de4c7c605ed35061aa313eac8c5b29746e2c278265b0b"
+        "backend/api/api-parent/02-notice.md": "fc0adb6debcf396dec2c0fbb45226aa03bfdb935ce80a802b2f7660f431b9541"
       },
       "states": [
         "default",
@@ -62,8 +62,8 @@
         "filter-pending",
         "confirmed"
       ],
-      "reviewedAt": "2026-12-01",
-      "reason": "W2-2b P2 收口：AC 格式统一 + 读/确认写读措辞（#269/#270 P2）"
+      "reviewedAt": "2026-12-11",
+      "reason": "#317 G7 notice alignment - DNA runtime pending #326"
     },
     "parent/07-notice-detail": {
       "scope": "v1",
@@ -79,16 +79,16 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-07-notice-detail.md",
-        "hash": "58060a4fd1305740538e652986846037c1b3e361c136af3c32bf096ce0010612"
+        "hash": "2dda797db23878810304a939123388b909aa514f6f95840e7dc355c4f085022e"
       },
       "contracts": {
-        "backend/api/api-parent/02-notice.md": "a580f96b608cf4b02f4de4c7c605ed35061aa313eac8c5b29746e2c278265b0b"
+        "backend/api/api-parent/02-notice.md": "fc0adb6debcf396dec2c0fbb45226aa03bfdb935ce80a802b2f7660f431b9541"
       },
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-12-01",
-      "reason": "W2-2b P2 收口：AC 格式统一 + 读/确认写读措辞（#269/#270 P2）"
+      "reviewedAt": "2026-12-11",
+      "reason": "#317 G7 notice alignment - DNA runtime pending #326"
     },
     "parent/07a-notice-confirm": {
       "scope": "v1",
@@ -104,10 +104,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-07a-notice-confirm.md",
-        "hash": "33782ce0bbeb283b504f24b3d2cde25b340349a69ff9a2d9468494a84b553e2d"
+        "hash": "b301d08940b11130b5194d97c4ed432ab54a2750db5c86a92debd5888d8c4a66"
       },
       "contracts": {
-        "backend/api/api-parent/02-notice.md": "a580f96b608cf4b02f4de4c7c605ed35061aa313eac8c5b29746e2c278265b0b"
+        "backend/api/api-parent/02-notice.md": "fc0adb6debcf396dec2c0fbb45226aa03bfdb935ce80a802b2f7660f431b9541"
       },
       "states": [
         "default",
@@ -116,8 +116,8 @@
         "error",
         "revoked"
       ],
-      "reviewedAt": "2026-12-01",
-      "reason": "W2-2b P2 收口：AC 格式统一 + 读/确认写读措辞（#269/#270 P2）"
+      "reviewedAt": "2026-12-11",
+      "reason": "#317 G7 notice alignment - DNA runtime pending #326"
     },
     "teacher/08-notice-index": {
       "scope": "v1",
@@ -133,10 +133,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08-notice-index.md",
-        "hash": "822a663eead4a6d36d3a756c6108cb64695675cf654d820160e7671ff363d50a"
+        "hash": "51b500f051bb4e9fa1aa39fbb3f25792d9597994aff800ecca04c535316aa8a2"
       },
       "contracts": {
-        "backend/api/api-teacher/04-notices.md": "554f2258373c911231ed72ee77001ed8b87b729ce25fa6db4358b121774c7116"
+        "backend/api/api-teacher/04-notices.md": "154947f351f45c7ebd2ec9ff0ab51c9b0ebab706cc142e66431fca9cbc105213"
       },
       "states": [
         "default",
@@ -145,11 +145,10 @@
         "detail-sheet",
         "read-status-sheet",
         "remind-success",
-        "error",
-        "failed-variant"
+        "error"
       ],
-      "reviewedAt": "2026-12-01",
-      "reason": "PR 272 review P2：待确认筛选下的卡对齐实现（先开详情）"
+      "reviewedAt": "2026-12-11",
+      "reason": "#317 G7 notice contract/PRD alignment; DNA runtime evidence pending #326"
     },
     "teacher/08a-notice-detail": {
       "scope": "v1",
@@ -165,10 +164,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08a-notice-detail.md",
-        "hash": "718556ed31fef471fcbe2ebf8a2f707b734c6d8e8e9b3591bcc1207c8bb5dda7"
+        "hash": "eb0d0bc0d3e94bc951979632329f8405aa390c9be4b6d9daf8e1de50d81d1830"
       },
       "contracts": {
-        "backend/api/api-teacher/04-notices.md": "554f2258373c911231ed72ee77001ed8b87b729ce25fa6db4358b121774c7116"
+        "backend/api/api-teacher/04-notices.md": "154947f351f45c7ebd2ec9ff0ab51c9b0ebab706cc142e66431fca9cbc105213"
       },
       "states": [
         "published",
@@ -176,15 +175,11 @@
         "scheduled",
         "revoked",
         "share",
-        "revoke-confirm",
-        "delete-confirm",
-        "cancel-confirm",
         "attachment",
-        "error",
-        "failed"
+        "error"
       ],
-      "reviewedAt": "2026-12-01",
-      "reason": "PR 272 review P2：撤回前数据对齐 W2-2 已关闭"
+      "reviewedAt": "2026-12-11",
+      "reason": "#317 G7 notice alignment - DNA runtime pending #326"
     },
     "teacher/08b-notice-receipts": {
       "scope": "v1",
@@ -200,10 +195,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08b-notice-receipts.md",
-        "hash": "381dd09218b980a80d3bf75f2be922167e5c0d9ed23e52516ec9203a1b740022"
+        "hash": "9d876174ef508c035579bce5dd0d879dd50bfb0fa2e8e33737d5ae8c2de33b9e"
       },
       "contracts": {
-        "backend/api/api-teacher/04-notices.md": "554f2258373c911231ed72ee77001ed8b87b729ce25fa6db4358b121774c7116"
+        "backend/api/api-teacher/04-notices.md": "154947f351f45c7ebd2ec9ff0ab51c9b0ebab706cc142e66431fca9cbc105213"
       },
       "states": [
         "unread",
@@ -212,13 +207,13 @@
         "read",
         "search-empty",
         "remind-success",
+        "remind-duplicate",
         "no-confirm",
         "no-stats",
-        "send-failed",
         "error"
       ],
-      "reviewedAt": "2026-12-01",
-      "reason": "PR 272 review：need_confirm=false 已读行与已撤回回执提示对齐实现（ada59ea1）"
+      "reviewedAt": "2026-12-11",
+      "reason": "#317 G7 notice alignment - DNA runtime pending #326"
     },
     "teacher/09-tasks-index": {
       "scope": "v1",
@@ -1020,7 +1015,7 @@
       },
       "contracts": {
         "backend/api/api-common.md": "31c486bc012ff5f3d376f499cbae3dcc49533390ac317f9da3356be0fa7eb806",
-        "backend/api/api-parent/01-home.md": "6bff6ba86d64077db30620c9afe8628ddc2bcf5e5f95ac71a8a7a6d362ff99f0"
+        "backend/api/api-parent/01-home.md": "eac36f8a75e7d777d94b355b6392a6c2aff1b7c26ac16206d6b663737a557c92"
       },
       "states": [
         "default",
@@ -1029,7 +1024,7 @@
         "duoduo"
       ],
       "reviewedAt": "2026-12-11",
-      "reason": "A19 #321 common/upload gate; A03/#305 G1 album notification contract refresh"
+      "reason": "#317 shared notice contract alignment - DNA runtime pending #326"
     },
     "parent/31-profile": {
       "scope": "v1",
@@ -1049,7 +1044,7 @@
       },
       "contracts": {
         "backend/api/api-common.md": "31c486bc012ff5f3d376f499cbae3dcc49533390ac317f9da3356be0fa7eb806",
-        "backend/api/api-parent/01-home.md": "6bff6ba86d64077db30620c9afe8628ddc2bcf5e5f95ac71a8a7a6d362ff99f0",
+        "backend/api/api-parent/01-home.md": "eac36f8a75e7d777d94b355b6392a6c2aff1b7c26ac16206d6b663737a557c92",
         "backend/api/api-parent/09-student.md": "faeb6fe1a4115d86790723de090e2abe1ea54ab7b0eb81143aa7f6d5dee20787"
       },
       "states": [
@@ -1058,7 +1053,7 @@
         "about"
       ],
       "reviewedAt": "2026-12-11",
-      "reason": "A19 #321 common/upload gate; A03/#305 G1 album notification contract refresh"
+      "reason": "#317 shared notice contract alignment - DNA runtime pending #326"
     },
     "parent/32-unavailable": {
       "scope": "v1",

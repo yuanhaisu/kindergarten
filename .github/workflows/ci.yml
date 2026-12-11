@@ -187,6 +187,12 @@ jobs:
       - name: C5 migration rollback and reapply
         working-directory: server
         run: |
+          # 00019 Down：通知提醒去重表移除。
+          go run ./cmd/migrate down
+          if go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'notice_reminders'" | grep -q notice_reminders; then
+            echo "::error::00019 Down 后 notice_reminders 仍存在"
+            exit 1
+          fi
           # 00017 Down：历史表、版本/撤回字段与 append-only 触发器移除。
           go run ./cmd/migrate down
           if go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'task_checkin_revisions'" | grep -q task_checkin_revisions; then
@@ -204,6 +210,8 @@ jobs:
             exit 1
           fi
           go run ./cmd/migrate up
+          go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'notice_reminders'" | grep -q notice_reminders
+          go run ./cmd/dbcheck notice_reminders
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM parent_tasks LIKE 'allow_late_submission'" | grep -q allow_late_submission
           go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'task_checkin_revisions'" | grep -q task_checkin_revisions
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM task_check_ins LIKE 'version'" | grep -q version
@@ -373,6 +381,35 @@ jobs:
             TestGrowthMediaSigning_FeedDetailAlbum; do
             if ! grep -q "\"Action\":\"pass\".*\"Test\":\"$name\"" /tmp/service-batch.json; then
               echo "::error::成长可见性回归未执行或未通过：$name"
+              exit 1
+            fi
+          done
+
+      - name: Run notice backend batch (fail closed, no skips)
+        working-directory: server
+        env:
+          KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
+        run: |
+          set -o pipefail
+          go test -json ./internal/service -count=1 -timeout 600s -p 1 \
+            -run '^(TestTeacherNoticePreview_|TestTeacherNoticeRemind_|TestTeacherNoticeHomeTodo_|TestTeacherNoticeReceipt_SearchesParentAndStudent|TestParentNoticeRevoked_DetailReadOnly)' \
+            | tee /tmp/notice-backend.json
+          if grep -q '"Action":"skip"' /tmp/notice-backend.json; then
+            echo "::error::notice backend 出现 skip：CI 不允许静默跳过"
+            grep -E '"Action":"skip"' /tmp/notice-backend.json | tail -20
+            exit 1
+          fi
+          for name in \
+            TestTeacherNoticePreview_DedupesParentsAndDefaultsToReadOnly \
+            TestTeacherNoticeRemind_OnlyUnreadAndPersistent24hDedupe \
+            TestTeacherNoticeRemind_ConcurrentCallsAreIdempotent \
+            TestTeacherNoticeRemind_MessageFailureRollsBackWindow \
+            TestTeacherNoticeReceipt_SearchesParentAndStudent \
+            TestTeacherNoticeRemind_RejectsUnpublished \
+            TestTeacherNoticeHomeTodo_RemindActionUsesUnreadRoute \
+            TestParentNoticeRevoked_DetailReadOnly; do
+            if ! grep -q '"Action":"pass".*"Test":"'"$name"'"' /tmp/notice-backend.json; then
+              echo "::error::notice backend 关键用例 $name 未执行或未通过"
               exit 1
             fi
           done

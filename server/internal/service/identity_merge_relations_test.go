@@ -86,6 +86,27 @@ func TestIdentityMerge_DedupesPerTableUniqueKeys(t *testing.T) {
 			"待绑定账号独有的已读记录应迁移")
 	})
 
+	t.Run("notice_reminders 含软删重复行", func(t *testing.T) {
+		f := newMergeFixture(t)
+		execSQL(t, f.DB, "INSERT INTO notice_reminders (notice_id, user_id, last_reminded_at, deleted_at) VALUES (?,?,NOW(),NOW())",
+			9001, f.Target.ID)
+		execSQL(t, f.DB, "INSERT INTO notice_reminders (notice_id, user_id, last_reminded_at) VALUES (?,?,NOW())",
+			9001, f.Pending.ID)
+		execSQL(t, f.DB, "INSERT INTO notice_reminders (notice_id, user_id, last_reminded_at) VALUES (?,?,NOW())",
+			9002, f.Pending.ID)
+
+		_, err := f.merge(t)
+		require.NoError(t, err)
+
+		assert.Equal(t, int64(1), countSQL(t, f.DB,
+			"SELECT COUNT(*) FROM notice_reminders WHERE notice_id = 9001"), "同一通知只保留一行")
+		assert.Equal(t, int64(0), countSQL(t, f.DB,
+			"SELECT COUNT(*) FROM notice_reminders WHERE notice_id = 9001 AND user_id = ?", f.Pending.ID))
+		assert.Equal(t, int64(1), countSQL(t, f.DB,
+			"SELECT COUNT(*) FROM notice_reminders WHERE notice_id = 9002 AND user_id = ?", f.Target.ID),
+			"待绑定账号独有的提醒窗口应迁移")
+	})
+
 	t.Run("teacher_message_reads", func(t *testing.T) {
 		f := newMergeFixture(t)
 		execSQL(t, f.DB, "INSERT INTO teacher_message_reads (user_id, message_type, reference_id) VALUES (?,?,?)",

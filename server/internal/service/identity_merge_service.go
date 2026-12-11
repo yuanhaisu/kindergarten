@@ -181,6 +181,7 @@ var uniqueKeyMergeTables = []struct {
 }{
 	{"user_consents", []string{"policy_version"}},
 	{"notice_read_logs", []string{"notice_id"}},
+	{"notice_reminders", []string{"notice_id"}},
 	{"teacher_message_reads", []string{"message_type", "reference_id"}},
 	{"parent_settings", []string{"kindergarten_id"}},
 	{"growth_likes", []string{"log_id"}},

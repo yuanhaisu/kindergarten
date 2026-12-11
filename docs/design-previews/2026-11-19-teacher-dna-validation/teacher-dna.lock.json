@@ -11,7 +11,7 @@
       "status": "functional-pending",
       "designSha256": "aaba3dcc210296f207b0878214d04572de5bc32735f457cac4ab23314f8d1908",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#317 baseline functional code implemented; runtime evidence pending #326"
     },
     "03a-notice-preview": {
       "face": "03a-notice-preview",
@@ -22,7 +22,7 @@
       "status": "functional-pending",
       "designSha256": "4f816ea1710d30556943eb3b50fbe3bdc447773f0d474ae649d1ebe837d9443c",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#317 baseline functional code implemented; runtime evidence pending #326"
     },
     "03b-notice-templates": {
       "face": "03b-notice-templates",
@@ -33,7 +33,7 @@
       "status": "functional-pending",
       "designSha256": "df4116fd1689baff4068fcba50977431eef269680c96c3beda55e05de8170e63",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#317 baseline functional code implemented; runtime evidence pending #326"
     },
     "04-checkin": {
       "face": "04-checkin",
@@ -152,7 +152,7 @@
       "codeSha256": null,
       "depsSha": null,
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#317 G7 code implemented; DNA accept pending semantic policy and runtime evidence #326"
     },
     "08a-notice-detail": {
       "face": "08a-notice-detail",
@@ -165,7 +165,7 @@
       "codeSha256": null,
       "depsSha": null,
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#317 G7 code implemented; DNA accept pending semantic policy and runtime evidence #326"
     },
     "08b-notice-receipts": {
       "face": "08b-notice-receipts",
@@ -178,7 +178,7 @@
       "codeSha256": null,
       "depsSha": null,
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#317 G7 code implemented; DNA accept pending semantic policy and runtime evidence #326"
     },
     "09-tasks-index": {
       "face": "09-tasks-index",

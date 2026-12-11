@@ -795,7 +795,8 @@
           "TC-PRN-NOTI-003",
           "TC-PRN-NOTI-004",
           "TC-PRN-NOTI-008",
-          "TC-PRN-NOTI-009"
+          "TC-PRN-NOTI-009",
+          "TC-NEW-NTC-0042"
         ]
       }
     },
@@ -827,7 +828,7 @@
           "action": "截止校验",
           "api": [],
           "status": "gap",
-          "note": "v1 不使用",
+          "note": "不使用",
           "ac": []
         },
         {
@@ -865,7 +866,8 @@
           "TC-PRN-NOTI-002",
           "TC-PRN-NOTI-003",
           "TC-PRN-NOTI-004",
-          "TC-PRN-NOTI-010"
+          "TC-PRN-NOTI-010",
+          "TC-NEW-NTC-0042"
         ]
       }
     },
@@ -2311,7 +2313,7 @@
             "POST /teacher/notices/:id/remind"
           ],
           "status": "mapped",
-          "note": "路由未注册；本版 UI 不提供",
+          "note": "已有；只在 08b 未读 tab 使用",
           "ac": []
         },
         {
@@ -2352,7 +2354,8 @@
           "TC-NEW-NTC-0022",
           "TC-NEW-NTC-0030",
           "TC-NEW-NTC-0031",
-          "TC-NEW-NTC-0035"
+          "TC-NEW-NTC-0035",
+          "TC-NEW-NTC-0045"
         ]
       }
     },
@@ -2373,55 +2376,35 @@
         },
         {
           "id": "I-08a-notice-detail-02",
-          "action": "撤回",
-          "api": [
-            "PUT /teacher/notices/:id/revoke"
-          ],
-          "status": "mapped",
-          "note": "已有",
-          "ac": [
-            "AC7"
-          ]
-        },
-        {
-          "id": "I-08a-notice-detail-03",
-          "action": "删除",
-          "api": [
-            "DELETE /teacher/notices/:id"
-          ],
-          "status": "mapped",
-          "note": "已有",
-          "ac": [
-            "AC3"
-          ]
-        },
-        {
-          "id": "I-08a-notice-detail-04",
-          "action": "新建/编辑/发布",
+          "action": "新建/编辑",
           "api": [
             "POST /teacher/notices",
             "PUT /teacher/notices/:id"
           ],
           "status": "mapped",
           "note": "03 使用",
-          "ac": []
+          "ac": [
+            "AC7"
+          ]
         },
         {
-          "id": "I-08a-notice-detail-05",
+          "id": "I-08a-notice-detail-03",
           "action": "回执",
           "api": [
             "GET /teacher/notices/:id/read-status"
           ],
           "status": "mapped",
           "note": "08b 使用",
-          "ac": []
+          "ac": [
+            "AC3"
+          ]
         },
         {
-          "id": "I-08a-notice-detail-06",
-          "action": "分享卡",
+          "id": "I-08a-notice-detail-04",
+          "action": "分享",
           "api": [],
           "status": "gap",
-          "note": "`[GAP]` 通知无分享卡端点",
+          "note": "已有",
           "ac": []
         }
       ],
@@ -2435,20 +2418,10 @@
           "AC6",
           "AC7",
           "AC8",
-          "AC9",
           "AC10",
           "AC11"
         ],
         "tc": [
-          "TC-TCH-NOTI-011",
-          "TC-TCH-NOTI-012",
-          "TC-TCH-NOTI-013",
-          "TC-TCH-NOTI-014",
-          "TC-TCH-NOTI-015",
-          "TC-TCH-NOTI-016",
-          "TC-TCH-NOTI-017",
-          "TC-TCH-NOTI-018",
-          "TC-TCH-NOTI-019",
           "TC-TCH-NOTI-026",
           "TC-TCH-NOTI-027",
           "TC-NEW-NTC-0021",
@@ -2456,7 +2429,8 @@
           "TC-NEW-NTC-0026",
           "TC-NEW-NTC-0027",
           "TC-NEW-NTC-0032",
-          "TC-NEW-NTC-0033"
+          "TC-NEW-NTC-0033",
+          "TC-NEW-NTC-0046"
         ]
       }
     },
@@ -2470,7 +2444,7 @@
             "GET /teacher/notices/:id/read-status"
           ],
           "status": "mapped",
-          "note": "已有（W2-2）",
+          "note": "已有（W2-2 + #317 q）",
           "ac": []
         },
         {
@@ -2480,7 +2454,7 @@
             "POST /teacher/notices/:id/remind"
           ],
           "status": "mapped",
-          "note": "`[GAP]` 路由未注册；本版不提供",
+          "note": "已有；24h 去重",
           "ac": []
         },
         {
@@ -2495,10 +2469,10 @@
         },
         {
           "id": "I-08b-notice-receipts-04",
-          "action": "分享卡",
+          "action": "分享",
           "api": [],
           "status": "gap",
-          "note": "`[GAP]` 通知无分享卡端点",
+          "note": "已有",
           "ac": []
         }
       ],
@@ -2522,7 +2496,12 @@
           "TC-NEW-NTC-0027",
           "TC-NEW-NTC-0034",
           "TC-NEW-NTC-0035",
-          "TC-NEW-NTC-0036"
+          "TC-NEW-NTC-0036",
+          "TC-NEW-NTC-0038",
+          "TC-NEW-NTC-0039",
+          "TC-NEW-NTC-0040",
+          "TC-NEW-NTC-0043",
+          "TC-NEW-NTC-0046"
         ]
       }
     },

@@ -73,7 +73,7 @@
 1. **只有 `need_confirm=true` 才展示确认栏**；普通通知走 07。
 2. **读态与确认态分离**：打开即已读（`read_at`），确认写 `confirmed_at`；确认不改变正文。
 3. **不回执社交化**：家长个人页不显示「N 位家长已读」。
-4. **v1 不做确认截止**：不出现 `confirm_deadline`、不出现「已截止 / 逾期」；契约 409 截止分支在 v1 不触发。
+4. **v1 不做确认截止**：不出现「已截止 / 逾期」；确认只执行一次。
 5. **不占名额/不选项目/无取消报名**：动作只有确认收到。
 6. **撤回后不可确认**：revoked 态无确认栏；老师撤回后家长端不可见（设计以 revoked 深链表达）。
 7. **A 页面不出现 public/star/points/draft**；不出现「老师已阅」。
@@ -84,7 +84,7 @@
 |---|---|---|---|
 | 通知详情 | `GET /parent/notices/:id` | `need_confirm,is_confirmed,confirmed_at,read_at,content,attachments,creator.{nickname,role,role_label,class_name}` | 已有 |
 | 确认 | `PUT /parent/notices/:id/confirm` | 请求 `{}`；响应 `is_confirmed,confirmed_at` | 已有 |
-| 截止校验 | 同上 | `confirm_deadline`；过期 409/40900 | v1 不使用 |
+| 截止校验 | 无 | v1 不设截止 | 不使用 |
 | 错误映射 | 确认接口错误包络 | `40013` → 「该通知当前不可确认」禁重试；`40400` → 已撤回；网络/5xx → 「确认失败，请重试」可重试 | 已有 |
 | 消息回写 | 消息接口 | 30 未读状态 | 设计用 `demo_state` |
 

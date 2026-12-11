@@ -2,7 +2,7 @@
 
 > 设计：`docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08b-notice-receipts`
 > 契约：`backend/api/api-teacher/04-notices.md`
-> 状态：P2 通知模块；设计基线 `design-v1.0.2` / `eadbf0bd`（含 08b 207 文案修复）
+> 状态：P2 通知模块；G7/#317 收口（只提醒未读、24h 去重、无失败/撤回/重发/删除/取消定时）
 
 ## 1. 页面定位
 
@@ -30,7 +30,7 @@
 - 已撤回：概览上方显示「已撤回 · 以下为撤回前数据」，回执为撤回前冻结数据。
 - 动作条：未读 tab → 分享 + 站内提醒未读；待确认 → 仅分享；已确认/已读 → 无动作条。
 - 搜索：按家长名/幼儿名即时过滤；0 条「没有找到匹配的家长」+ 清除搜索。
-- 无回执：草稿/定时「还没有回执」；发送失败「通知尚未发出，暂无回执」（设计意图）。
+- 无回执：草稿/定时「还没有回执」。
 - 错误：`回执没有加载出来` + 重试。
 
 ## 4. 字段
@@ -48,9 +48,9 @@
 | 名单 | 幼儿/班级 | `乐乐 · 小一班` | `student_name` + 班级 | 部分；班级来自 detail |
 | 名单 | 状态 | `未读` / `待确认` / `已确认` / `已读`（`need_confirm=false`） | `is_read` / `is_confirmed` | 已有 |
 | 名单 | 时间 | `11月18日 09:23` / `尚未打开` | `read_at` / `confirmed_at` | 已有 |
-| 动作 | 站内提醒 | `站内提醒未读` → `已提醒` | `POST remind` | `[GAP]` 路由未注册；本版不提供 |
-| 动作 | 分享 | `分享到班级群` | 分享卡 | `[GAP]` 通知无分享卡端点 |
-| 无回执 | 标题/说明 | `还没有回执` / `通知尚未发出，暂无回执` | 详情 `status` | 部分；207 bug |
+| 动作 | 站内提醒 | `站内提醒未读` → `已提醒` | `POST /teacher/notices/:id/remind` | 已有；24h 去重 |
+| 动作 | 分享 | `分享到班级群` | 微信原生分享 | 已有 |
+| 无回执 | 标题/说明 | `还没有回执` / `通知尚未发出，暂无回执` | 详情 `status` | 部分；仅草稿/定时 |
 
 ## 5. 状态
 
@@ -62,9 +62,9 @@
 | 已读家长 | `?id=202&tab=read` | 21 行；`21 = 3 + 18` 说明 | `read.json` |
 | 搜索空 | `?id=202&q=zzz` | `没有找到匹配的家长` + 清除搜索 | `search-empty.json` |
 | 提醒成功 | `?id=202&tab=unread&state=remind-success` | 按钮「已提醒」+ `已提醒 7 位未读家长` | `remind-success.json` |
+| 提醒去重 | `?id=202&tab=unread&state=remind-duplicate` | `7 位未读家长已在24小时内收到提醒` | `remind-duplicate.json` |
 | 无需确认 | `?id=201` | 只有未读/已读；28 位未读；可提醒 | `no-confirm.json` |
 | 无回执（草稿/定时） | `?id=204` | `还没有回执` + 返回详情 | `no-stats.json` |
-| 发送失败 | `?id=207` | 「通知尚未发出，暂无回执」+「定时发送失败，重试发送后才会开始统计已读。」 | `send-failed.json`（2026-11-29 已修复） |
 | 错误 | `?state=error` | 错误块 + 重试 | `error.json` |
 
 > 未知 `id` 回落 202；未知 `tab` 回落 unread；`tab=unconfirmed|confirmed` 只在 `need_confirm=true` 时存在。`from=02` 时返回 02，否则回 08a。
@@ -75,7 +75,7 @@
 |---|---|---|
 | 切 tab | 只切当前名单与动作条，不改概览 | 本页 |
 | 搜索 | 按家长名/幼儿名即时过滤当前 tab；0 条搜索空态 | 本页；`?q=` 仅原型直链 |
-| 站内提醒未读 | 只提醒未读；按钮变「已提醒」+ 内联说明 | `POST /teacher/notices/:id/remind` |
+| 站内提醒未读 | 只提醒未读；24h 内重复/并发点击不重复写消息 | `POST /teacher/notices/:id/remind` |
 | 分享到班级群 | 分享 sheet；群卡片不可撤回说明 | 本页 |
 | 点返回 | `from=02` → 02；否则 08a?id | 保留来源 |
 | 无回执返回 | 返回通知详情 | 08a?id |
@@ -94,18 +94,17 @@
 
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
-| 回执名单 | `GET /teacher/notices/:id/read-status?status=read\|unread\|unconfirmed\|confirmed&page&page_size` | `user_id,parent_name,student_name,relation,is_read,read_at,is_confirmed,confirmed_at,read_count,unread_count,confirmed_count,unconfirmed_count,total,total_count` | 已有（W2-2） |
-| 站内提醒 | `POST /teacher/notices/:id/remind` | `reminded_count` | `[GAP]` 路由未注册；本版不提供 |
+| 回执名单 | `GET /teacher/notices/:id/read-status?status=read\|unread\|unconfirmed\|confirmed&q&page&page_size` | `user_id,parent_name,student_name,relation,is_read,read_at,is_confirmed,confirmed_at,read_count,unread_count,confirmed_count,unconfirmed_count,total,total_count` | 已有（W2-2 + #317 q） |
+| 站内提醒 | `POST /teacher/notices/:id/remind` | `reminded_count/skipped_count/unread_count` | 已有；24h 去重 |
 | 通知详情 | `GET /teacher/notices/:id` | `title,class_names,need_confirm,status,read_stats` | 已有 |
-| 分享卡 | 无（任务分享卡不适用通知） | — | `[GAP]` 通知无分享卡端点 |
+| 分享 | 微信原生 `onShareAppMessage` | `title` / `path` | 已有 |
 
 **缺口**：
 
 - **已关闭（W2-2 / W2-4）**：待确认 tab — 契约已支持 `status=unconfirmed`，服务端分页；`need_confirm=false` 时返回空名单。
-- `[GAP]` **搜索没有契约参数**：契约无 `q`；设计 `?q=` 只用于原型直链。生产若搜索全量名单，需要 `q` 或客户端仅筛当前页。
-- `[GAP]` **站内提醒路由未注册**：契约文档有 `POST /teacher/notices/:id/remind`，但 `server/internal/app/router.go` 尚未注册；本版回执 overlay 不提供提醒与分享动作。
-- `[GAP]` **Tab 提示文案**：设计稿的未读「N 位家长未读」与待确认提示「暂时不能站内提醒；先分享到班级群」未实现；本版只显示待确认「已读但还没有点确认的家长。」与已读「已读 N = 待确认 X + 已确认 Y」，随动作条一并不做，待提醒/分享切片补齐。
-- **已修复（2026-11-29，design-v1.0.2）**：207 的 `summary` 不在 `NOTICES`，原 `failed = summary && summary.status === 4` 为 false，页面显示通用「还没有回执 / 通知发布后才开始统计已读…」；修复为 `(summary && summary.status === 4) || (detail && detail.status === 4)`。`send-failed` 证据已重出，显示「通知尚未发出，暂无回执」+「定时发送失败，重试发送后才会开始统计已读。」。
+- **已关闭（#317）**：搜索 — `read-status` 新增 `q`，按家长昵称/代表幼儿姓名搜索，四个全量计数不变。
+- **已关闭（#317）**：站内提醒 — 路由已注册；只发未读，持久化 24h 去重，并发幂等。
+- **已关闭（#317）**：分享 — 使用微信原生转发；群转发不计入已读/送达。
 - `[TBC]` **无回执状态**：草稿/定时/已撤回的 `read-status` 返回什么未定义；设计只覆盖草稿/定时，已撤回未覆盖。
 - **已关闭（W2-4）**：分页 — 回执 overlay 固定 `page_size=20`，滚动触底或「加载更多」翻页；切 tab 重置到第 1 页。
 - **已关闭（W2-2）**：已读 tab 语义 — 契约 `status=read` 包含已确认（`read` = `unconfirmed` + `confirmed`）。
@@ -117,12 +116,12 @@
 
 - [ ] AC1：390×844 渲染，无横向溢出，0 console error / pageerror。
 - [x] AC2：202 概览 21/7/18；tabs 未读 7、待确认 3、已确认 18、已读 21；四个计数来自服务端全量口径，切 tab / 翻页不变。
-- [ ] AC3：未读 tab 动作条 = 分享 + 站内提醒；待确认 = 仅分享；已确认/已读无动作条。（本版不含分享/站内提醒动作条）
+- [ ] AC3：未读 tab 动作条 = 分享 + 站内提醒；待确认 = 仅分享；已确认/已读无动作条。
 - [x] AC4：待确认文案「已读但还没有点确认的家长。」；已读文案「21 = 3 + 18」。
-- [ ] AC5：搜索 `zzz` 显示「没有找到匹配的家长」+ 清除搜索；清除后恢复名单。（本版不含搜索）
-- [ ] AC6：站内提醒成功 → 按钮「已提醒」+「已提醒 7 位未读家长」；不改变已读/已确认统计。（提醒路由未注册）
+- [ ] AC5：搜索 `zzz` 显示「没有找到匹配的家长」+ 清除搜索；清除后恢复名单。
+- [ ] AC6：站内提醒成功 → 按钮「已提醒」+「已提醒 7 位未读家长」；24h 内重复点击不重复写消息；不改变已读/已确认统计。
 - [x] AC7：`?id=201` 只保留未读/已读两个 tab；28 位未读。
-- [ ] AC8：`?id=204` 显示「还没有回执」+ 返回详情；`?id=207` 显示「通知尚未发出，暂无回执」+「定时发送失败，重试发送后才会开始统计已读。」。（生产入口仅在 `status=2/3` 且有回执时出现）
+- [ ] AC8：`?id=204` 显示「还没有回执」+ 返回详情；不做发送失败态。
 - [ ] AC9：`from=02` 返回 02；否则返回 08a?id；保留 `teacher_state`。（本版为同页 overlay，无独立路由）
 - [x] AC10：名单不显示手机号；无截止/逾期；无星星/公开/积分/老师已阅。
 
@@ -131,15 +130,14 @@
 | 编号 | 问题 | 影响 | 建议 |
 |---|---|---|---|
 | Q1 | 待确认 filter | 分页正确性 | **已关闭（W2-2 / W2-4）**：契约已支持 `status=unconfirmed` |
-| Q2 | 搜索参数 | 全量搜索 | 契约加 `q`，或明确只筛当前页 |
-| Q3 | 207 文案 bug | 失败态 | **已修复（2026-11-29）**：`failed` 同时判断 `detail.status === 4` |
-| Q4 | 无回执状态 | 草稿/定时/已撤回 | 明确各状态返回与文案 |
-| Q5 | 分页 | 28+ 家长 | **已关闭（W2-4）**：page_size=20 + 加载更多 |
-| Q6 | 已读 tab 语义 | 契约 filter | **已关闭（W2-2）**：`status=read` 含 confirmed |
+| Q2 | 搜索参数 | 全量搜索 | **已关闭（#317）**：契约新增 `q` |
+| Q3 | 无回执状态 | 草稿/定时/已撤回 | 明确各状态返回与文案 |
+| Q4 | 分页 | 28+ 家长 | **已关闭（W2-4）**：page_size=20 + 加载更多 |
+| Q5 | 已读 tab 语义 | 契约 filter | **已关闭（W2-2）**：`status=read` 含 confirmed |
 
 ## 11. 证据
 
-- DOM/状态：`docs/product/evidence/teacher-08b-notice-receipts/{unread,unconfirmed,confirmed,read,search-empty,remind-success,no-confirm,no-stats,send-failed,error}.json`
+- DOM/状态：`docs/product/evidence/teacher-08b-notice-receipts/{unread,unconfirmed,confirmed,read,search-empty,remind-success,remind-duplicate,no-confirm,no-stats,error}.json`
 - 截图：同目录 `*.png`
 - 源码：`teacher/08b-notice-receipts/{app.js,index.html,notes.md}`、`_shared/notice-mock.js`、`_shared/teacher-demo-state.js`
 - 契约：`backend/api/api-teacher/04-notices.md`

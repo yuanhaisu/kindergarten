@@ -398,6 +398,34 @@ GROUP BY t.notice_id
 	return out, nil
 }
 
+// CountNoticeRecipientsForClasses 预览阶段的家长分母：与 noticeTargetParentTotalSQL 同源，
+// 同一家长多个孩子/多个目标班只计一人。
+func (r *NoticeRepo) CountNoticeRecipientsForClasses(ctx context.Context, kindergartenID uint64, classIDs []uint64) (int64, error) {
+	if len(classIDs) == 0 {
+		return 0, nil
+	}
+	var total int64
+	err := r.db.WithContext(ctx).Raw(`SELECT COUNT(DISTINCT sp.user_id)
+		FROM students s
+		INNER JOIN student_parents sp ON sp.student_id = s.id AND sp.deleted_at IS NULL
+		WHERE s.kindergarten_id = ? AND s.class_id IN ? AND s.deleted_at IS NULL`,
+		kindergartenID, classIDs).Scan(&total).Error
+	return total, err
+}
+
+// ListNoticeRecipientUserIDs 返回通知目标范围内的去重家长账号，供未读提醒全量投递。
+// db 由调用方传入，确保提醒事务内的目标范围与读日志使用同一快照。
+func (r *NoticeRepo) ListNoticeRecipientUserIDs(ctx context.Context, db *gorm.DB, kindergartenID, noticeID uint64) ([]uint64, error) {
+	var ids []uint64
+	err := db.WithContext(ctx).Raw(`SELECT DISTINCT sp.user_id
+		FROM notice_targets t
+		INNER JOIN students s ON s.class_id = t.class_id AND s.kindergarten_id = t.kindergarten_id AND s.deleted_at IS NULL
+		INNER JOIN student_parents sp ON sp.student_id = s.id AND sp.deleted_at IS NULL
+		WHERE t.notice_id = ? AND t.kindergarten_id = ? AND t.deleted_at IS NULL
+		ORDER BY sp.user_id ASC`, noticeID, kindergartenID).Scan(&ids).Error
+	return ids, err
+}
+
 // NoticeReadStats 某通知的已读人数、确认人数、目标范围去重家长数（分母，多孩只计一人）。
 // 老师端/管理端共用这一处，保证两端 read_rate 一致；单条查询委托批量聚合，避免两套口径漂移。
 func (r *NoticeRepo) NoticeReadStats(ctx context.Context, kindergartenID, noticeID uint64) (readUsers, confirmed, parentTotal int64, err error) {
@@ -609,6 +637,22 @@ ON DUPLICATE KEY UPDATE
 	return *log.ConfirmedAt, nil
 }
 
+// TryMarkNoticeReminded 原子领取一次提醒机会：同一家长 24 小时内只有第一个调用返回 true。
+// 唯一键让并发请求在 MySQL 行锁上串行；条件更新未命中时 RowsAffected=0，调用方不得写消息。
+func (r *NoticeRepo) TryMarkNoticeReminded(ctx context.Context, tx *gorm.DB, noticeID, userID uint64, now time.Time) (bool, error) {
+	res := tx.WithContext(ctx).Exec(`
+INSERT INTO notice_reminders (notice_id, user_id, last_reminded_at, deleted_at, created_at, updated_at)
+VALUES (?, ?, ?, NULL, ?, ?)
+ON DUPLICATE KEY UPDATE
+  updated_at = IF(last_reminded_at <= VALUES(last_reminded_at) - INTERVAL 24 HOUR, VALUES(updated_at), updated_at),
+  last_reminded_at = IF(last_reminded_at <= VALUES(last_reminded_at) - INTERVAL 24 HOUR, VALUES(last_reminded_at), last_reminded_at)`,
+		noticeID, userID, now, now, now)
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected > 0, nil
+}
+
 // NoticeReadRosterRow 回执名单一行：按家长去重，代表幼儿取目标范围内最小的 student_id。
 type NoticeReadRosterRow struct {
 	UserID      uint64     `gorm:"column:user_id"`
@@ -656,21 +700,32 @@ func noticeReadRosterWhere(status string) (string, bool) {
 }
 
 // ListNoticeReadRoster 分页取回执名单（每家长一行）与筛选后的行数。
-// offset/limit 由服务层按统一分页规则算好；排序按 user_id 升序，保证翻页稳定。
+// keyword 同时匹配家长昵称与代表幼儿姓名；offset/limit 由服务层按统一分页规则算好，
+// 排序按 user_id 升序，保证翻页稳定。
 func (r *NoticeRepo) ListNoticeReadRoster(
 	ctx context.Context,
 	kindergartenID, noticeID uint64,
-	status string,
+	status, keyword string,
 	offset, limit int,
 ) ([]NoticeReadRosterRow, int64, error) {
 	where, ok := noticeReadRosterWhere(status)
 	if !ok {
 		return nil, 0, fmt.Errorf("INVALID_NOTICE_READ_STATUS: %s", status)
 	}
+	args := []any{noticeID, kindergartenID, noticeID}
+	if kw := strings.TrimSpace(keyword); kw != "" {
+		if where == "" {
+			where = " WHERE "
+		} else {
+			where += " AND "
+		}
+		where += "(u.nickname LIKE ? OR st.name LIKE ?)"
+		args = append(args, "%"+kw+"%", "%"+kw+"%")
+	}
 	var total int64
 	if err := r.db.WithContext(ctx).Raw(
 		"SELECT COUNT(*) "+noticeReadRosterFromSQL+where,
-		noticeID, kindergartenID, noticeID,
+		args...,
 	).Scan(&total).Error; err != nil {
 		return nil, 0, err
 	}
@@ -680,6 +735,7 @@ func (r *NoticeRepo) ListNoticeReadRoster(
 	if offset < 0 {
 		offset = 0
 	}
+	queryArgs := append(append([]any{}, args...), limit, offset)
 	var rows []NoticeReadRosterRow
 	err := r.db.WithContext(ctx).Raw(`SELECT pick.user_id,
 		COALESCE(u.nickname, '') AS parent_name,
@@ -690,7 +746,7 @@ func (r *NoticeRepo) ListNoticeReadRoster(
 		rl.confirmed_at AS confirmed_at `+noticeReadRosterFromSQL+where+`
 		ORDER BY pick.user_id ASC
 		LIMIT ? OFFSET ?`,
-		noticeID, kindergartenID, noticeID, limit, offset,
+		queryArgs...,
 	).Scan(&rows).Error
 	if err != nil {
 		return nil, 0, err

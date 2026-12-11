@@ -2114,7 +2114,7 @@ func (s *ParentPortalService) GetNotice(ctx context.Context, pc *ParentPortalCon
 	}
 	var n domain.Notice
 	q := s.notice.FilterByTargetHit(s.db.WithContext(ctx).
-		Where("id = ? AND kindergarten_id = ? AND status = ?", id, pc.KindergartenID, domain.NoticeStatusPublished), classIDs)
+		Where("id = ? AND kindergarten_id = ? AND status IN ?", id, pc.KindergartenID, []domain.NoticeStatus{domain.NoticeStatusPublished, domain.NoticeStatusRevoked}), classIDs)
 	if err := q.First(&n).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrParentNotFound

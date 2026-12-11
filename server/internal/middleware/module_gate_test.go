@@ -94,6 +94,27 @@ func TestModuleGateParentClassAlbumExpiredReadOnlyAllowed(t *testing.T) {
 	assert.False(t, authz.isWrite)
 }
 
+func TestModuleGateTeacherNoticePreviewAndRemindStayBase(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	authz := &recordingModuleAuthorizer{decision: service.ModuleDecision{Allowed: false, Reason: "not_purchased"}}
+	engine := gin.New()
+	group := engine.Group("/api/v1")
+	group.Use(func(c *gin.Context) {
+		c.Set(CtxClaimsKey, &auth.AccessClaims{UserID: "1", KindergartenID: 7})
+		c.Next()
+	})
+	group.Use(ModuleGate(authz))
+	group.POST("/teacher/notices/preview", func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	group.POST("/teacher/notices/:id/remind", func(c *gin.Context) { c.Status(http.StatusNoContent) })
+
+	for _, path := range []string{"/api/v1/teacher/notices/preview", "/api/v1/teacher/notices/202/remind"} {
+		w := httptest.NewRecorder()
+		engine.ServeHTTP(w, httptest.NewRequest(http.MethodPost, path, nil))
+		assert.Equal(t, http.StatusNoContent, w.Code, path)
+	}
+	assert.Zero(t, authz.calls, "通知归 base，不得调用 premium module authorizer")
+}
+
 func TestModuleGateTeacherAchievementGrantUsesGrowth(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	authz := &recordingModuleAuthorizer{decision: service.ModuleDecision{Allowed: false, Reason: "not_purchased"}}

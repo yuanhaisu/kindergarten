@@ -306,3 +306,28 @@ func TestParentNoticeReadStats_IgnoresOutOfTargetReadLogs(t *testing.T) {
 	assert.EqualValues(t, 1, readUsers, "非目标范围内的读日志不得计入已读人数")
 	assert.EqualValues(t, 1, parentTotal, "分母（目标范围家长数）仍为 1")
 }
+
+// TC-NEW-NTC-0042：G7 存量撤回通知只读展示；列表不返回，读/确认仍拒绝。
+func TestParentNoticeRevoked_DetailReadOnly(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	id := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "撤回只读", Content: "撤回前正文", NeedConfirm: true,
+	})
+	require.NoError(t, f.svcT.RevokeNotice(ctx, f.tc, id))
+
+	detail, err := f.svcP.GetNotice(ctx, f.pcMulti, id)
+	require.NoError(t, err)
+	assert.EqualValues(t, domain.NoticeStatusRevoked, detail["status"])
+	assert.Equal(t, "撤回前正文", detail["content"])
+	assert.False(t, detail["is_read"].(bool))
+	assert.False(t, detail["is_confirmed"].(bool))
+
+	list, err := f.svcP.ListNotices(ctx, f.pcMulti, "", 1, 20)
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), list["total"], "撤回通知不进入家长通知列表")
+	assert.ErrorIs(t, f.svcP.MarkNoticeRead(ctx, f.pcMulti, id), ErrParentNotFound)
+	_, err = f.svcP.ConfirmNotice(ctx, f.pcMulti, id)
+	assert.ErrorIs(t, err, ErrParentInvalidParams)
+	assert.Zero(t, parentNoticeReadLogs(t, f, id), "只读详情与拒绝动作均不得写读日志")
+}

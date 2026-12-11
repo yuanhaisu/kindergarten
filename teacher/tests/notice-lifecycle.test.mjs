@@ -1,0 +1,261 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { compileScript, parse } from "@vue/compiler-sfc"
+import { transformWithEsbuild } from "vite"
+import * as vue from "vue"
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const ROOT = join(HERE, "..")
+const vueBindings = Object.fromEntries(
+  Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
+)
+
+const flush = () => new Promise((resolve) => setImmediate(resolve))
+
+async function loadSetup(relativeFile, bindings) {
+  const filename = join(ROOT, relativeFile)
+  const { descriptor } = parse(readFileSync(filename, "utf8"), { filename })
+  const compiled = compileScript(descriptor, { id: `notice-test-${relativeFile}` }).content
+  const transformed = await transformWithEsbuild(compiled, filename, {
+    loader: descriptor.scriptSetup?.lang === "ts" ? "ts" : "js",
+    target: "es2020",
+    format: "esm"
+  })
+  const javascript = transformed.code
+    .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+    .replace(/export\s*\{\s*(\w+)\s+as\s+default\s*\};?/, "return $1")
+    .replace("export default", "return")
+  const component = new Function(
+    ...Object.keys({ _defineComponent: vue.defineComponent, ...bindings }),
+    javascript
+  )(...Object.values({ _defineComponent: vue.defineComponent, ...bindings }))
+  return component.setup({}, { expose() {} })
+}
+
+function installUni(t, overrides = {}) {
+  const previous = globalThis.uni
+  const previousPages = globalThis.getCurrentPages
+  globalThis.getCurrentPages = () => []
+  globalThis.uni = {
+    setNavigationBarTitle() {},
+    showToast() {},
+    pageScrollTo() {},
+    previewImage() {},
+    navigateTo() {},
+    navigateBack() {},
+    reLaunch() {},
+    getStorageSync() { return "" },
+    setStorageSync() {},
+    removeStorageSync() {},
+    stopPullDownRefresh() {},
+    ...overrides
+  }
+  t.after(() => {
+    if (previous === undefined) delete globalThis.uni
+    else globalThis.uni = previous
+    if (previousPages === undefined) delete globalThis.getCurrentPages
+    else globalThis.getCurrentPages = previousPages
+  })
+}
+
+async function createHarness(t, overrides = {}) {
+  let mounted
+  let loaded
+  installUni(t)
+  const calls = { preview: [], create: [], update: [] }
+  const bindings = {
+    ...vueBindings,
+    onLoad(handler) { loaded = handler },
+    onMounted(handler) { mounted = handler },
+    createTeacherNotice: async (payload) => {
+      calls.create.push(payload)
+      return { data: { id: 301 } }
+    },
+    updateTeacherNotice: async (id, payload) => {
+      calls.update.push({ id, payload })
+      return { data: { id } }
+    },
+    previewTeacherNotice: async (payload) => {
+      calls.preview.push(payload)
+      return { data: { recipient_count: 1, class_count: 2, class_names: ["小一班", "小二班"] } }
+    },
+    fetchTeacherNotice: async () => ({ data: {} }),
+    fetchTeacherNoticeTemplates: async () => ({ data: { list: [] } }),
+    uploadNoticeAttachment: async () => ({ data: {} }),
+    requestWithAuth: async () => ({ data: { list: [
+      { class_id: 1, class_name: "小一班", parent_count: 1 },
+      { class_id: 2, class_name: "小二班", parent_count: 1 }
+    ] } }),
+    NOTICE_CATEGORIES: [{ key: "homework", label: "作业" }, { key: "activity", label: "活动" }],
+    noticeCategoryLabel: (key) => key === "activity" ? "活动" : "作业",
+    createMediaErrorHandler: () => () => {},
+    ...overrides
+  }
+  const api = await loadSetup("src/pages/notice/create.vue", bindings)
+  return { api, calls, mount: () => mounted?.(), load: (options) => loaded?.(options) }
+}
+
+test("03 默认无需家长确认，预览使用服务端去重人数且不直接发布", async (t) => {
+  const { api, calls, mount } = await createHarness(t)
+  await mount()
+  assert.equal(api.form.value.need_confirm, false)
+
+  api.form.value.title = "秋季运动会"
+  api.form.value.content = "请家长按安排到场。"
+  api.form.value.class_ids = [1, 2]
+  await api.onPublishClick()
+  await flush()
+
+  assert.equal(calls.preview.length, 1)
+  assert.equal(calls.create.length, 0)
+  assert.equal(calls.preview[0].need_confirm, false)
+  assert.equal(api.previewData.value.recipient_count, 1)
+  assert.equal(api.showPreview.value, true)
+
+  await api.confirmPreviewPublish()
+  assert.equal(calls.create.length, 1)
+  assert.equal(calls.create[0].need_confirm, false)
+  await new Promise((resolve) => setTimeout(resolve, 650))
+})
+
+test("03 编辑历史通知时缺失 need_confirm 回退为关闭", async (t) => {
+  const { api, mount, load } = await createHarness(t, {
+    fetchTeacherNotice: async () => ({ data: {
+      id: 9,
+      status: 0,
+      title: "旧草稿",
+      content: "正文",
+      class_names: ["小一班"],
+      attachments: []
+    } })
+  })
+  load({ id: "9" })
+  await mount()
+  await flush()
+  assert.equal(api.form.value.need_confirm, false)
+})
+
+async function receiptHarness(t, overrides = {}) {
+  let loaded
+  let shareHandler
+  installUni(t)
+  const calls = { receipts: [], remind: [] }
+  const bindings = {
+    ...vueBindings,
+    onLoad(handler) { loaded = handler },
+    onShow() {},
+    onPullDownRefresh() {},
+    onReachBottom() {},
+    onShareAppMessage(handler) { shareHandler = handler },
+    StateBlock: { render() { return null } },
+    fetchTeacherNotices: async () => ({ data: { list: [], total: 0 } }),
+    fetchTeacherNotice: async () => ({ data: {
+      id: 202,
+      title: "秋季运动会通知",
+      content: "正文",
+      status: 2,
+      need_confirm: true,
+      class_names: ["小一班"],
+      read_stats: { read_count: 1, unread_count: 1, confirmed_count: 0, unconfirmed_count: 1, total_count: 2, read_rate: "50%" },
+      attachments: []
+    } }),
+    fetchTeacherNoticeReadStatus: async (id, params) => {
+      calls.receipts.push({ id, params })
+      return { data: {
+        list: params.q ? [] : [{ user_id: 10, parent_name: "乐乐妈妈", student_name: "乐乐", relation: "mother", is_read: false }],
+        total: params.q ? 0 : 1,
+        page: params.page,
+        page_size: params.page_size,
+        read_count: 1,
+        unread_count: 1,
+        confirmed_count: 0,
+        unconfirmed_count: 1,
+        total_count: 2
+      } }
+    },
+    remindTeacherNotice: async (id) => {
+      calls.remind.push(id)
+      return { data: { reminded_count: 1, skipped_count: 0, unread_count: 1, message: "已向1位未读家长发送提醒" } }
+    },
+    relationLabel: (value) => value === "mother" ? "妈妈" : value,
+    NOTICE_CATEGORIES: [{ key: "homework", label: "作业" }, { key: "activity", label: "活动" }],
+    noticeCategoryLabel: (key) => key === "activity" ? "活动" : "作业",
+    RECEIPT_PAGE_SIZE: 20,
+    lastLoadedReceiptPage: (count) => Math.max(1, Math.ceil(count / 20)),
+    receiptRowState: (_tab, _needConfirm, row, format) => ({
+      label: row.is_read ? "已读" : "未读",
+      tone: row.is_read ? "read" : "unread",
+      time: row.read_at ? format(row.read_at) : "尚未打开"
+    }),
+    ...overrides
+  }
+  const api = await loadSetup("src/pages/notice/index.vue", bindings)
+  return { api, calls, load: () => loaded?.(), share: () => shareHandler?.() }
+}
+
+test("08b 搜索把 q 发给服务端，搜索空态可清除并恢复", async (t) => {
+  const { api, calls, load } = await receiptHarness(t)
+  load()
+  await flush()
+  await api.openDetail({ id: 202 })
+  api.openReceipts("unread")
+  await flush()
+
+  api.receiptKeyword.value = "乐乐"
+  api.searchReceipts()
+  await flush()
+  assert.equal(calls.receipts.at(-1).params.q, "乐乐")
+  assert.equal(api.receiptList.value.length, 0)
+  assert.equal(api.receiptEmpty.value.title, "没有找到匹配的家长")
+
+  api.clearReceiptSearch()
+  await flush()
+  assert.equal(calls.receipts.at(-1).params.q, undefined)
+  assert.equal(api.receiptList.value.length, 1)
+})
+
+test("08b 只提醒未读，待确认仅分享；分享路径落到家长通知详情", async (t) => {
+  const { api, calls, load, share } = await receiptHarness(t)
+  load()
+  await flush()
+  await api.openDetail({ id: 202 })
+  api.openReceipts("unread")
+  await flush()
+
+  assert.equal(api.showReceiptRemind.value, true)
+  assert.equal(api.showReceiptShare.value, true)
+  await api.remindUnread()
+  assert.deepEqual(calls.remind, [202])
+  assert.equal(api.remindResult.value.reminded_count, 1)
+  assert.equal(api.showReceiptRemind.value, false)
+
+  api.changeReceiptTab("unconfirmed")
+  await flush()
+  assert.equal(api.showReceiptRemind.value, false)
+  assert.equal(api.showReceiptShare.value, true)
+
+  api.openShare()
+  assert.equal(api.shareVisible.value, true)
+  assert.equal(share().path, "/pages/notice/detail?id=202")
+})
+
+test("A 页面不出现内部提案口径，也不调用通知删除/撤回", () => {
+  const createSource = readFileSync(join(ROOT, "src/pages/notice/create.vue"), "utf8")
+  const indexSource = readFileSync(join(ROOT, "src/pages/notice/index.vue"), "utf8")
+  const visibleSource = (source) => source
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/^\s*\/\/.*$/gm, "")
+    .replace(/<!--[\s\S]*?-->/g, "")
+  for (const source of [createSource, indexSource]) {
+    assert.doesNotMatch(visibleSource(source), /原型|提案|接口|老师已阅/)
+    assert.doesNotMatch(visibleSource(source), /deleteTeacherNotice|revokeTeacherNotice/)
+  }
+  assert.doesNotMatch(visibleSource(createSource), /微信提醒/)
+  assert.match(indexSource, /class="receipt-search-input"/)
+  assert.match(indexSource, /@click="remindUnread"/)
+  assert.match(indexSource, /open-type="share"/)
+  assert.match(indexSource, /@click="openShare"/)
+})
