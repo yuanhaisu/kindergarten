@@ -190,3 +190,20 @@ test("并发 40301 只跳同意页一次，不刷新会话且保留 statusCode",
   assert.deepEqual(harness.navigations.map(([, options]) => options.url), ["/pages/auth/consent"])
   assert.equal(harness.storage.get("parent_token"), "access-old")
 })
+
+test("deferConsentRedirect 保留 40301 给页面处理且不跳转", async (t) => {
+  const harness = createHttpHarness(t, (options) => {
+    options.success({ statusCode: 403, data: { code: 40301, message: "请先同意当前政策" } })
+  })
+
+  const [result] = await Promise.allSettled([
+    harness.requestWithAuth({ url: "/common/messages", method: "GET", deferConsentRedirect: true })
+  ])
+
+  assert.equal(result.status, "rejected")
+  assert.equal(result.reason.statusCode, 403)
+  assert.equal(result.reason.code, 40301)
+  assert.equal(harness.navigations.length, 0)
+  assert.equal(harness.requests.filter((request) => request.url.endsWith("/auth/refresh")).length, 0)
+  assert.equal(harness.storage.get("parent_token"), "access-old")
+})

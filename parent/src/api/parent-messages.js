@@ -11,7 +11,8 @@ export function fetchMessages(params = {}) {
   return requestWithAuth({
     url: "/common/messages",
     method: "GET",
-    data: params
+    data: params,
+    deferConsentRedirect: true
   })
 }
 
@@ -19,7 +20,8 @@ export function fetchMessage(id, params = {}) {
   return requestWithAuth({
     url: `/common/messages/${id}`,
     method: "GET",
-    data: params
+    data: params,
+    deferConsentRedirect: true
   })
 }
 
@@ -29,7 +31,8 @@ export function markMessageRead(id, params = {}) {
     url: `/common/messages/${id}/read${scopeQuery(params)}`,
     method: "PUT",
     data: {},
-    silent: true
+    silent: true,
+    deferConsentRedirect: true
   })
 }
 
@@ -37,14 +40,17 @@ export function fetchUnreadCount(params = {}) {
   return requestWithAuth({
     url: "/common/messages/unread-count",
     method: "GET",
-    data: params
+    data: params,
+    deferConsentRedirect: true
   })
 }
 
 export function markAllMessagesRead(params = {}, body = {}) {
+  const { student_id, ...filters } = params
   return requestWithAuth({
-    url: `/common/messages/read-all${scopeQuery(params)}`,
+    url: `/common/messages/read-all${scopeQuery({ student_id })}`,
     method: "PUT",
-    data: body
+    data: { ...filters, ...body },
+    deferConsentRedirect: true
   })
 }

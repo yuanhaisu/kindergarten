@@ -419,6 +419,41 @@ test("单条已读：切孩后同一条 global 消息使用独立 pending 作用
   assert.equal(harness.api.messages.value.find(item => item.id === 9).is_read, true)
 })
 
+test("单条已读：隐式切到唯一剩余孩子后 global pending 独立", async (t) => {
+  const firstRead = deferred()
+  const secondRead = deferred()
+  let readCalls = 0
+  let students = STUDENTS
+  const globalMessage = scopedMessage(9, 0, { context: "global", title: "园所消息", content: "园所正文" })
+  const harness = createHarness(t, {
+    fetchMessages: async (params) => ({
+      data: { context: { kindergarten_id: 3, current_student_id: params.student_id }, list: [globalMessage], total: 1 }
+    }),
+    fetchers: {
+      fetchStudents: async () => ({ data: { list: students } }),
+      markMessageRead: async () => {
+        readCalls += 1
+        return readCalls === 1 ? firstRead.promise : secondRead.promise
+      }
+    }
+  })
+  await harness.load()
+
+  const markingFirst = harness.api.markRead(harness.api.messages.value.find(item => item.id === 9))
+  await flush()
+  students = [STUDENTS[1]]
+  await harness.api.loadFirstPage({ keepView: true })
+  const markingSecond = harness.api.markRead(harness.api.messages.value.find(item => item.id === 9))
+  await flush()
+  assert.equal(readCalls, 2)
+
+  secondRead.resolve({ data: { id: 9, is_read: true } })
+  await markingSecond
+  firstRead.resolve({ data: { id: 9, is_read: true } })
+  await markingFirst
+  assert.equal(harness.api.messages.value.find(item => item.id === 9).is_read, true)
+})
+
 test("empty：空态主行动使用 switchTab 回首页", async (t) => {
   const harness = createHarness(t, {
     fetchMessages: async (params) => ({ data: { context: { kindergarten_id: 3, current_student_id: params.student_id }, list: [], total: 0 } })
@@ -450,6 +485,58 @@ test("child-switch：切孩在途请求不得写回旧孩子消息", async (t) =
   switchDone.resolve({ data: { current_student: STUDENTS[1] } })
   await switching
   assert.match(await harness.render(), /孩子 8 的消息 2/)
+})
+
+test("mark-all：重拉期间单条已读成功不得丢弃全部已读结果", async (t) => {
+  const refreshStarted = deferred()
+  const refreshDone = deferred()
+  const markAllDone = deferred()
+  let fetchCount = 0
+  let serverMarked = false
+  const first = scopedMessage(1, 7)
+  const second = scopedMessage(2, 7)
+  const harness = createHarness(t, {
+    fetchMessages: async () => {
+      fetchCount += 1
+      if (fetchCount === 2) {
+        refreshStarted.resolve()
+        return refreshDone.promise
+      }
+      const list = serverMarked
+        ? [scopedMessage(1, 7, { is_read: true }), scopedMessage(2, 7, { is_read: true })]
+        : [first, second]
+      return { data: { context: { kindergarten_id: 3, current_student_id: 7 }, list, total: 2 } }
+    },
+    fetchers: {
+      fetchUnreadCount: async () => ({ data: { context: { kindergarten_id: 3, current_student_id: 7 }, total: serverMarked ? 0 : 2 } }),
+      markAllMessagesRead: async () => {
+        serverMarked = true
+        return markAllDone.promise
+      },
+      markMessageRead: async () => ({ data: { id: 1, is_read: true } })
+    }
+  })
+  await harness.load()
+
+  const marking = harness.api.handleMarkAllRead()
+  await flush()
+  markAllDone.resolve({ data: { marked_count: 2, global_marked_count: 0, child_marked_count: 2 } })
+  await refreshStarted.promise
+  await harness.api.markRead(harness.api.messages.value.find(item => item.id === 1))
+  refreshDone.resolve({
+    data: {
+      context: { kindergarten_id: 3, current_student_id: 7 },
+      list: [scopedMessage(1, 7, { is_read: true }), scopedMessage(2, 7, { is_read: true })],
+      total: 2
+    }
+  })
+  await marking
+
+  assert.equal(harness.api.messages.value.find(item => item.id === 1).is_read, true)
+  assert.equal(harness.api.messages.value.find(item => item.id === 2).is_read, true)
+  assert.equal(harness.api.unread.value, 0)
+  assert.equal(harness.api.unreadKnown.value, true)
+  assert.ok(harness.toasts.some(options => options.title === "已全部标记为已读"))
 })
 
 test("mark-all：请求在途切孩后不得修改新孩子本地已读状态", async (t) => {
@@ -557,6 +644,56 @@ test("onShow 不得清除显式非法 student_id 并回退缓存孩子", async (
   assert.match(await harness.render(), /无权查看该孩子的消息/)
 })
 
+test("刷新解析到新孩子后请求失败不得残留旧孩子内容", async (t) => {
+  let students = STUDENTS
+  const harness = createHarness(t, {
+    fetchMessages: async (params) => {
+      if (params.student_id === 8) throw new Error("network")
+      return { data: { context: { kindergarten_id: 3, current_student_id: 7 }, list: [scopedMessage(1, 7)], total: 1 } }
+    },
+    fetchers: {
+      fetchStudents: async () => ({ data: { list: students } })
+    }
+  })
+  await harness.load()
+  students = [STUDENTS[1]]
+
+  const ok = await harness.api.loadFirstPage({ keepView: true })
+
+  assert.equal(ok, false)
+  assert.equal(harness.api.currentStudentId.value, 8)
+  assert.deepEqual(harness.api.messages.value, [])
+  assert.equal(harness.api.total.value, 0)
+  assert.equal(harness.api.unread.value, 0)
+  assert.equal(harness.api.unreadKnown.value, false)
+  const html = await harness.render()
+  assert.doesNotMatch(html, /孩子 7 的消息|孩子 7 的完整正文/)
+  assert.match(html, /消息加载失败/)
+})
+
+test("显式旧孩子解绑后刷新不得继续展示旧孩子内容", async (t) => {
+  let students = STUDENTS
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchStudents: async () => ({ data: { list: students } })
+    }
+  })
+  await harness.load()
+  students = [STUDENTS[1]]
+  harness.api.requestedStudentId.value = 7
+
+  const ok = await harness.api.loadFirstPage({ keepView: true })
+
+  assert.equal(ok, false)
+  assert.deepEqual(harness.api.messages.value, [])
+  assert.equal(harness.api.total.value, 0)
+  assert.equal(harness.api.unread.value, 0)
+  assert.equal(harness.api.unreadKnown.value, false)
+  const html = await harness.render()
+  assert.doesNotMatch(html, /孩子 7 的消息|孩子 7 的完整正文/)
+  assert.match(html, /无权查看该孩子的消息/)
+})
+
 test("刷新失败保留旧列表并显示可重试错误", async (t) => {
   let fail = false
   const harness = createHarness(t, {
@@ -599,7 +736,7 @@ test("未读数请求失败保留上次已知值并允许全部已读", async (t
   assert.equal(harness.calls.filter(([name]) => name === "markAllMessagesRead").length, 1)
 })
 
-test("API：PUT 已读把 student_id 放 query，不塞进 JSON body", async () => {
+test("API：消息端点延迟同意跳转，read-all 仅 student_id 进 query", async () => {
   const requests = []
   const previous = globalThis.__messageApiRequest
   globalThis.__messageApiRequest = async (options) => {
@@ -610,18 +747,24 @@ test("API：PUT 已读把 student_id 放 query，不塞进 JSON body", async () 
     const apiSource = readFileSync(join(HERE, "../src/api/parent-messages.js"), "utf8")
       .replace('import { requestWithAuth } from "@/api/http"', "const requestWithAuth = globalThis.__messageApiRequest")
     const api = await import(`data:text/javascript;base64,${Buffer.from(apiSource).toString("base64")}`)
+    await api.fetchMessages({ student_id: 7 })
+    await api.fetchMessage(9, { student_id: 7 })
     await api.markMessageRead(9, { student_id: 7 })
+    await api.fetchUnreadCount({ student_id: 7 })
     await api.markAllMessagesRead({ student_id: 7, type: "task" }, { scope: "all" })
-    assert.deepEqual(requests[0], {
+    assert.ok(requests.every(options => options.deferConsentRedirect === true))
+    assert.deepEqual(requests[2], {
       url: "/common/messages/9/read?student_id=7",
       method: "PUT",
       data: {},
-      silent: true
+      silent: true,
+      deferConsentRedirect: true
     })
-    assert.deepEqual(requests[1], {
-      url: "/common/messages/read-all?student_id=7&type=task",
+    assert.deepEqual(requests[4], {
+      url: "/common/messages/read-all?student_id=7",
       method: "PUT",
-      data: { scope: "all" }
+      data: { type: "task", scope: "all" },
+      deferConsentRedirect: true
     })
   } finally {
     if (previous === undefined) delete globalThis.__messageApiRequest

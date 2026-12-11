@@ -183,22 +183,27 @@ function activateStudent(studentID) {
   setCurrentStudentId(studentID)
 }
 
-function clearInbox() {
-  loadSeq += 1
-  scopeSeq += 1
+function clearInboxData() {
   messages.value = []
   total.value = 0
   unread.value = 0
   unreadKnown.value = false
   pageNo.value = 1
   hasLoaded.value = false
-  loadError.value = ""
   consentRequired.value = false
   closeDetail()
 }
 
+function clearInbox() {
+  loadSeq += 1
+  scopeSeq += 1
+  clearInboxData()
+  loadError.value = ""
+}
+
 async function loadFirstPage(options = {}) {
   const keepView = Boolean(options.keepView)
+  const ignoreMutation = Boolean(options.ignoreMutation)
   const seq = ++loadSeq
   const mutation = mutationSeq
   loadingMore.value = false
@@ -210,13 +215,20 @@ async function loadFirstPage(options = {}) {
   try {
     await ensureLogin()
     const studentsRes = await fetchStudents()
-    if (seq !== loadSeq || mutation !== mutationSeq) return false
+    if (seq !== loadSeq || (!ignoreMutation && mutation !== mutationSeq)) return false
     students.value = Array.isArray(studentsRes?.data?.list) ? studentsRes.data.list : []
 
     const activeID = resolveActiveStudent()
     if (!activeID) {
+      scopeSeq += 1
+      clearInboxData()
       hasLoaded.value = true
       return false
+    }
+    if (Number(activeID) !== Number(loadedStudentId.value)) {
+      scopeSeq += 1
+      clearInboxData()
+      loadError.value = ""
     }
     activateStudent(activeID)
     const params = { student_id: activeID }
@@ -228,7 +240,7 @@ async function loadFirstPage(options = {}) {
         return null
       })
     ])
-    if (seq !== loadSeq || mutation !== mutationSeq || Number(activeID) !== Number(currentStudentId.value)) return false
+    if (seq !== loadSeq || (!ignoreMutation && mutation !== mutationSeq) || Number(activeID) !== Number(currentStudentId.value)) return false
 
     const data = messageRes?.data || {}
     const context = data.context || {}
@@ -258,7 +270,7 @@ async function loadFirstPage(options = {}) {
     loadError.value = ""
     return true
   } catch (err) {
-    if (seq !== loadSeq || mutation !== mutationSeq) return false
+    if (seq !== loadSeq || (!ignoreMutation && mutation !== mutationSeq)) return false
     console.warn("[messages] 加载失败", err?.message || err)
     if (isConsentError(err)) {
       consentRequired.value = true
@@ -492,7 +504,7 @@ async function handleMarkAllRead() {
     await markAllMessagesRead({ student_id: studentID }, { scope: "all" })
     if (scope !== scopeSeq || studentID !== Number(currentStudentId.value)) return
     mutationSeq += 1
-    const ok = await loadFirstPage({ keepView: true })
+    const ok = await loadFirstPage({ keepView: true, ignoreMutation: true })
     if (scope !== scopeSeq || studentID !== Number(currentStudentId.value)) return
     if (ok) uni.showToast({ title: "已全部标记为已读", icon: "none" })
   } catch (err) {
