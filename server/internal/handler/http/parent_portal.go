@@ -78,6 +78,37 @@ func (h *Handler) parentStudentProfileCtx(c *gin.Context, bodyID *uint64) (*serv
 	return pc, true
 }
 
+// parentClassCtx 只服务于班级信息与班级日历：student_id 必须显式且通过严格解析，
+// 任何缺失、非法或不属于当前家长的孩子都不能回退首孩。
+func (h *Handler) parentClassCtx(c *gin.Context) (*service.ParentPortalContext, bool) {
+	raw, exists := c.GetQuery("student_id")
+	if !exists || raw == "" {
+		response.ErrValidation(c, "无效的 student_id")
+		return nil, false
+	}
+	id, err := strconv.ParseUint(raw, 10, 64)
+	if err != nil || id == 0 {
+		response.ErrValidation(c, "无效的 student_id")
+		return nil, false
+	}
+	pc, err := h.parentPortalSvc.ResolveStudentProfileContext(
+		c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c), &id)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrParentInvalidParams):
+			response.ErrValidation(c, "请选择有效的孩子")
+		case errors.Is(err, service.ErrParentForbidden), errors.Is(err, service.ErrParentContext):
+			response.ErrForbidden(c, "无权访问该孩子的班级信息")
+		default:
+			log.L(c.Request.Context()).Error("parent class context resolve failed",
+				"user_id", middleware.GetUserID(c), "kindergarten_id", middleware.GetKindergartenID(c), "error", err)
+			response.ErrInternal(c, "孩子信息加载失败")
+		}
+		return nil, false
+	}
+	return pc, true
+}
+
 // parentMediaCtx 只服务于成长相册、班级相册与相册详情：显式 ID 必须严格解析，
 // 任何失败都不能回退首孩；多孩家庭省略 ID 时由 service 拒绝。
 func (h *Handler) parentMediaCtx(c *gin.Context) (*service.ParentPortalContext, bool) {
@@ -1255,7 +1286,7 @@ func (h *Handler) ParentAchievements(c *gin.Context) {
 // ========== Class ==========
 
 func (h *Handler) ParentClassInfo(c *gin.Context) {
-	pc, ok := h.parentCtx(c)
+	pc, ok := h.parentClassCtx(c)
 	if !ok {
 		return
 	}
@@ -1271,7 +1302,7 @@ func (h *Handler) ParentClassInfo(c *gin.Context) {
 	response.OK(c, data)
 }
 func (h *Handler) ParentClassCalendar(c *gin.Context) {
-	pc, ok := h.parentCtx(c)
+	pc, ok := h.parentClassCtx(c)
 	if !ok {
 		return
 	}

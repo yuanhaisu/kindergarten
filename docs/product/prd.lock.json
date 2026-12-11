@@ -906,17 +906,20 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-25-class.md",
-        "hash": "01a7796932c800402911f6bf77236fc9a022f7c5fed4c161ffe80d65bd8c3608"
+        "hash": "4463a952f2242586103165ed47ca2ef9e74cff30941f951906e5319cf85f83fd"
       },
       "contracts": {
-        "backend/api/api-parent/08-class.md": "7a9728d13a6d647a818728858e92895adfb67cd31877debf39d4e47984a9987a"
+        "backend/api/api-parent/08-class.md": "fc41dda73526bc973ba7ba8e381c1a4a9ebed007944d6355a686c06330614310"
       },
       "states": [
         "default",
-        "calling"
+        "empty",
+        "error",
+        "field-unavailable",
+        "call-unavailable"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "P2 班级模块：按 design-v1.0.2 完成班级信息 PRD（25）"
+      "reviewedAt": "2026-12-11",
+      "reason": "#313 review fixes: require explicit student_id without first-child fallback; runtime/DNA evidence remains pending #325"
     },
     "parent/26-calendar": {
       "scope": "v1",
@@ -932,19 +935,20 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-26-calendar.md",
-        "hash": "b4a83bf3790f3a051abd125ce4c58d507b1287a620a7db94ddba7b6c22a549d8"
+        "hash": "32dab0b4744e1c7e8aebd9cfbc75c4791c8cdc802a148c1b594a0c60043f75b1"
       },
       "contracts": {
-        "backend/api/api-parent/08-class.md": "7a9728d13a6d647a818728858e92895adfb67cd31877debf39d4e47984a9987a"
+        "backend/api/api-parent/08-class.md": "fc41dda73526bc973ba7ba8e381c1a4a9ebed007944d6355a686c06330614310"
       },
       "states": [
         "default",
-        "sports-day",
+        "event",
         "empty-month",
-        "no-plan-day"
+        "no-plan-day",
+        "error"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "P2 班级模块：按 design-v1.0.2 完成班级日历 PRD（26）"
+      "reviewedAt": "2026-12-11",
+      "reason": "#313 review fixes: require explicit student_id without first-child fallback; runtime/DNA evidence remains pending #325"
     },
     "parent/27-student": {
       "scope": "v1",
