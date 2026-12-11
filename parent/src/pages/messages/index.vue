@@ -75,6 +75,7 @@ const detailSource = ref(null)
 
 let loadSeq = 0
 let scopeSeq = 0
+let mutationSeq = 0
 let detailSeq = 0
 
 const currentStudent = computed(() =>
@@ -193,6 +194,7 @@ function clearInbox() {
 async function loadFirstPage(options = {}) {
   const keepView = Boolean(options.keepView)
   const seq = ++loadSeq
+  const mutation = mutationSeq
   loadingMore.value = false
   if (!keepView) {
     loading.value = true
@@ -202,7 +204,7 @@ async function loadFirstPage(options = {}) {
   try {
     await ensureLogin()
     const studentsRes = await fetchStudents()
-    if (seq !== loadSeq) return false
+    if (seq !== loadSeq || mutation !== mutationSeq) return false
     students.value = Array.isArray(studentsRes?.data?.list) ? studentsRes.data.list : []
 
     const activeID = resolveActiveStudent()
@@ -220,7 +222,7 @@ async function loadFirstPage(options = {}) {
         return null
       })
     ])
-    if (seq !== loadSeq || Number(activeID) !== Number(currentStudentId.value)) return false
+    if (seq !== loadSeq || mutation !== mutationSeq || Number(activeID) !== Number(currentStudentId.value)) return false
 
     const data = messageRes?.data || {}
     const context = data.context || {}
@@ -245,7 +247,7 @@ async function loadFirstPage(options = {}) {
     loadError.value = ""
     return true
   } catch (err) {
-    if (seq !== loadSeq) return false
+    if (seq !== loadSeq || mutation !== mutationSeq) return false
     console.warn("[messages] 加载失败", err?.message || err)
     if (isConsentError(err)) {
       consentRequired.value = true
@@ -269,7 +271,7 @@ async function loadFirstPage(options = {}) {
     hasLoaded.value = true
     return false
   } finally {
-    if (seq === loadSeq) {
+    if (seq === loadSeq && mutation === mutationSeq) {
       loading.value = false
       uni.stopPullDownRefresh()
     }
@@ -280,12 +282,13 @@ async function loadMore() {
   if (!hasLoaded.value || loading.value || loadingMore.value || retrying.value || consentRequired.value) return
   if (loadError.value || !hasMore.value) return
   const seq = loadSeq
+  const mutation = mutationSeq
   const studentID = currentStudentId.value
   loadingMore.value = true
   try {
     const next = pageNo.value + 1
     const res = await fetchMessages({ student_id: studentID, page: next, page_size: PAGE_SIZE })
-    if (seq !== loadSeq || studentID !== currentStudentId.value) return
+    if (seq !== loadSeq || mutation !== mutationSeq || studentID !== currentStudentId.value) return
     const data = res?.data || {}
     const list = Array.isArray(data.list) ? data.list : []
     const seen = new Set(messages.value.map(item => item.id))
@@ -298,10 +301,10 @@ async function loadMore() {
     if (list.length === 0) total.value = messages.value.length
     else if (Number.isFinite(nextTotal)) total.value = Math.max(nextTotal, messages.value.length)
   } catch (err) {
-    if (seq !== loadSeq) return
+    if (seq !== loadSeq || mutation !== mutationSeq) return
     console.warn("[messages] 加载更多失败", err?.message || err)
   } finally {
-    if (seq === loadSeq) loadingMore.value = false
+    if (seq === loadSeq && mutation === mutationSeq) loadingMore.value = false
   }
 }
 
@@ -455,9 +458,10 @@ async function handleMarkAllRead() {
   try {
     await markAllMessagesRead({ student_id: studentID }, { scope: "all" })
     if (scope !== scopeSeq || studentID !== Number(currentStudentId.value)) return
-    messages.value.forEach(item => { item.is_read = true })
-    unread.value = 0
-    uni.showToast({ title: "已全部标记为已读", icon: "none" })
+    mutationSeq += 1
+    const ok = await loadFirstPage({ keepView: true })
+    if (scope !== scopeSeq || studentID !== Number(currentStudentId.value)) return
+    if (ok) uni.showToast({ title: "已全部标记为已读", icon: "none" })
   } catch (err) {
     if (scope !== scopeSeq || studentID !== Number(currentStudentId.value)) return
     console.warn("[messages] 全部已读失败", err?.message || err)

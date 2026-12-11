@@ -322,36 +322,75 @@ test("mark-all：请求在途切孩后不得修改新孩子本地已读状态", 
   assert.equal(harness.api.unread.value, 1)
 })
 
-test("mark-all：同孩刷新在途时成功响应仍更新本地已读", async (t) => {
+test("mark-all：新未读消息先到、mark-all 后到，重拉后不得伪标已读", async (t) => {
   const markDone = deferred()
-  const refreshDone = deferred()
-  let marked = false
-  let refreshing = false
+  let refreshed = false
+  let serverMarked = false
+  const newMessage = scopedMessage(2, 7, { title: "刚到达的新消息", content: "新消息正文" })
   const harness = createHarness(t, {
     fetchMessages: async (params) => {
-      if (refreshing) return refreshDone.promise
-      return { data: { context: { kindergarten_id: 3, current_student_id: params.student_id }, list: [scopedMessage(1, 7)], total: 1 } }
+      const list = serverMarked
+        ? [scopedMessage(1, 7, { is_read: true }), newMessage]
+        : refreshed
+          ? [scopedMessage(1, 7), newMessage]
+          : [scopedMessage(1, 7)]
+      return { data: { context: { kindergarten_id: 3, current_student_id: params.student_id }, list, total: list.length } }
     },
     fetchers: {
-      fetchUnreadCount: async (params) => ({ data: { context: { kindergarten_id: 3, current_student_id: params.student_id }, total: marked ? 0 : 1 } }),
+      fetchUnreadCount: async (params) => ({ data: { context: { kindergarten_id: 3, current_student_id: params.student_id }, total: 1 } }),
       markAllMessagesRead: async () => {
-        marked = true
+        serverMarked = true
         return markDone.promise
       }
     }
   })
   await harness.load()
+  refreshed = true
+  await harness.api.loadFirstPage({ keepView: true })
+  assert.equal(harness.api.messages.value.find(item => item.id === 2).is_read, false)
   const marking = harness.api.handleMarkAllRead()
   await flush()
-  refreshing = true
+  markDone.resolve({ data: { marked_count: 1 } })
+  await marking
+  assert.equal(harness.api.messages.value.find(item => item.id === 2).is_read, false)
+  assert.equal(harness.api.unread.value, 1)
+})
+
+test("mark-all：mark-all 先到、陈旧 refresh 后到，不得覆盖已读成功", async (t) => {
+  const staleRefresh = deferred()
+  const markDone = deferred()
+  let fetchCount = 0
+  let serverMarked = false
+  const harness = createHarness(t, {
+    fetchMessages: async (params) => {
+      fetchCount += 1
+      if (fetchCount === 2) return staleRefresh.promise
+      const list = serverMarked
+        ? [scopedMessage(1, 7, { is_read: true })]
+        : [scopedMessage(1, 7)]
+      return { data: { context: { kindergarten_id: 3, current_student_id: params.student_id }, list, total: list.length } }
+    },
+    fetchers: {
+      fetchUnreadCount: async (params) => ({ data: { context: { kindergarten_id: 3, current_student_id: params.student_id }, total: serverMarked ? 0 : 1 } }),
+      markAllMessagesRead: async () => {
+        serverMarked = true
+        return markDone.promise
+      }
+    }
+  })
+  await harness.load()
   const refresh = harness.api.loadFirstPage({ keepView: true })
+  await flush()
+  const marking = harness.api.handleMarkAllRead()
   await flush()
   markDone.resolve({ data: { marked_count: 1 } })
   await marking
   assert.equal(harness.api.messages.value.find(item => item.id === 1).is_read, true)
   assert.equal(harness.api.unread.value, 0)
-  refreshDone.resolve({ data: { context: { kindergarten_id: 3, current_student_id: 7 }, list: [scopedMessage(1, 7, { is_read: true })], total: 1 } })
+  staleRefresh.resolve({ data: { context: { kindergarten_id: 3, current_student_id: 7 }, list: [scopedMessage(1, 7, { is_read: false })], total: 1 } })
   await refresh
+  assert.equal(harness.api.messages.value.find(item => item.id === 1).is_read, true)
+  assert.equal(harness.api.unread.value, 0)
 })
 
 test("unknown-context：多孩无当前孩子时仍可选择孩子恢复", async (t) => {
