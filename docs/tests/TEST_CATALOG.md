@@ -726,6 +726,30 @@
 | TC-NEW-TGR-0005 | 同步状态由 sync_to_feed 驱动 | P1 | UI | 🔲 |
 | TC-NEW-TGR-0006 | 编辑提交更新原记录（计数不变） | P0 | Integration | 🔲 |
 | TC-NEW-TGR-0007 | 编辑态载入既有内容 | P0 | UI | 🔲 |
+| TC-NEW-TGR-0008 | 01 默认路径先照片和一句话，补充观察收起且无语音入口 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0009 | 01 publishing/success/error 状态机与重试，成功不自动跳走 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0010 | 01 到期编辑保留历史只读并阻断提交 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0011 | 07 评论加载中不阻塞正文 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0012 | 07 评论失败保留正文且只重试评论 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0013 | 07 正文失败不吞掉已成功评论 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0014 | 07 编辑/评论可用且无删除、语音入口 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0016 | 01 编辑态可把已发布全班记录改为仅内部记录 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0017 | 07 评论 loading 禁发且旧首屏响应不覆盖发帖刷新 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0018 | 01 publishing 冻结提交载荷、范围与徽章快照 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0019 | 01 纯文本可发布且不标 DNA default | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0020 | 01 到期全班编辑展示真实班级名与补充观察 | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0021 | 01 编辑加载中或失败均禁止提交，重试成功后才激活表单 | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0022 | 01 个人改回全班只清个人选择，不隐式重新公开内部记录 | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0023 | 01 午睡小时 chip 写入分钟，创建仍携带 date | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0024 | 01 编辑 PUT 不包含 date | P2 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0025 | 01 发布失败后的范围文案沿用失败载荷快照 | P2 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0026 | 01 到期只读展示照片说明与真实班级，续费后补载标签徽章并可重试班级信息 | P2 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0027 | 07 评论 POST 成功后刷新失败保留已加载分页并可重试失败操作 | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0028 | 07 评论 POST 成功时 loadSeq 变化仍清空输入并刷新当前记录 | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0029 | 07 loadMore 与旧 loadComments 竞态结束后不残留 commentsLoading | P2 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0030 | 06 个体记录不因 sync_to_feed=false 显示待处理或未同步 | P2 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0031 | 01 既有 60/120/180 分钟记录正确命中午睡小时 chip | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0015 | 06 baseline default/empty/error/expired-readonly（non-DNA） | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
 
 ### 老师端成长记录目标学生选择（对应 OpenSpec 变更 `teacher-growth-student-picker`）
 

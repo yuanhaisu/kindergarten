@@ -1,5 +1,7 @@
 # 06 成长记录列表 · 原型说明
 
+> baseline 功能页，不计 DNA v1。#316 已补 default/empty/error/expired-readonly 自动化回归；真实交互与视觉证据 pending #326，未标记 functional-pass。
+
 ## 这一页验证什么
 
 把「翻记录」做成可收窄的时间线：按日期分组，日期和幼儿可叠加筛；每条卡片一眼能判断
@@ -13,6 +15,7 @@
 | --- | --- | --- |
 | `default`（无参数） | `preview.png` | 8 条记录 / 6 个日期组，日期与幼儿均未筛选 |
 | `empty` | `preview-empty.png` | 列表 0 条；筛选条隐藏；文案「点右下角，写下第一条。」，页内不再放按钮 |
+| `error` | 生产页状态 | 首次加载失败显示错误卡与重试；已有内容的刷新失败保留原列表 |
 | `filter-date` | `preview-filter-date.png` | 日期=今天（11-20），剩 3 条；日期 chip 激活 |
 | `filter-child` | `preview-filter-child.png` | 幼儿=乐乐，剩 1 条；幼儿 chip 激活 |
 | `noresult` | `preview-noresult.png` | 日期=11-18 + 幼儿=乐乐 → 0 条；显示清除筛选 |
@@ -59,8 +62,7 @@
   `101→乐乐 / 102→朵朵 / 104→果果 / 106→安安 / 108→悦悦` 是
   `_shared/mock-data.json` 叙事里的 **prototype-only 映射**，不是列表字段。接入时要么补
   `related_students` 的 id/姓名，要么在详情页补查；不要把这份映射当成契约。
-- **到期只读**：entitlements 目前无法表达「到期但可读」，`expired` 是原型态；后端需要
-  暴露模块到期状态并只拦写接口，读接口保持可用（ADR-0015）。
+- **到期只读**：`GET /common/entitlements` 已按模块返回 active/grace/expired/unpurchased 与 read_only；生产页消费同一状态，到期保留列表与详情阅读，只禁新增/编辑。原型 `expired` 仍保留作视觉对照。
 - **缩略图**：契约给短时效签名 `thumb_url`；原型统一用 `.photo-sample`「示例照片」占位，
   多图用 `+N` 表达，不假装已加载真实图片。
 - **班级口径**：`小一班 · 28 名幼儿`、`共 8 条` 取自 mock 的 class / growth.total；顶部
@@ -68,8 +70,7 @@
 
 ## 刻意不做 / 已知差异
 
-- 不做 loading / error / load-more 三态。契约索引列了它们，但 #138 的验收只要求
-  默认 / 空 / 筛选 / 到期；接真实网络时再补。
+- 原型不做 load-more；生产已实现首屏 loading、首次 error/retry 与刷新失败保留已加载内容。load-more 仍不在本票范围。
 - 不接真实网络、上传、鉴权、推送；无暗色模式、无桌面断点。卡片跳转只带 `id`、
   `from=06`，有待确认建议时再加 `state=photo-suggestions`，不带详情数据；07 自行从
   mock 取记录。
@@ -91,3 +92,4 @@
   （骨白/松绿、Geist + Instrument Serif、44px 胶囊），属 README 已登记的已知误报，不据此改动。
   人工复核未发现 P0/P1；待 Wave 1 接分页时需把日期面板改成日期选择器/后端日期面，否则只能筛已加载记录。
 - AI 视觉复核：T01b #136 夹具已合入 `cfac008`（`scripts/dna-review/` 在 HEAD）；本轮只做回归 check，未单独重跑本页视觉评审，不冒充通过。
+- #316 baseline 回归：`teacher/tests/growth-pages.test.mjs` 的 `TC-NEW-TGR-0015` 覆盖 default/empty/error/expired-readonly；真实交互、截图与 reviewer/mcp-vision 证据 pending #326，本页保持 `functional-pending`，不计 DNA。

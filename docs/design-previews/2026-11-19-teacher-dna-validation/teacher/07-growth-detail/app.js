@@ -45,30 +45,16 @@
   const replyStrip = $("reply-strip");
   const replyName = $("reply-name");
   const cancelReply = $("cancel-reply");
-  const commentMic = $("comment-mic");
-  const commentMicLabel = $("comment-mic-label");
-  const commentRecord = $("comment-record");
-  const commentRecordTime = $("comment-record-time");
-  const commentRecordHint = $("comment-record-hint");
-  const commentRecordCancel = $("comment-record-cancel");
   const commentInput = $("comment-input");
   const commentCount = $("comment-count");
-  const commentVoiceNote = $("comment-voice-note");
   const sendButton = $("send-comment");
 
   const errorBlock = $("error-block");
   const retry = $("retry");
-  const deletedBlock = $("deleted-block");
-  const backList = $("back-list");
 
   const dock = $("dock");
   const writeAction = $("write-action");
   const editAction = $("edit-action");
-  const deleteAction = $("delete-action");
-  const deleteLayer = $("delete-layer");
-  const deleteScrim = $("delete-scrim");
-  const deleteCancel = $("delete-cancel");
-  const deleteConfirm = $("delete-confirm");
 
   const photoLayer = $("photo-layer");
   const photoScrim = $("photo-scrim");
@@ -316,7 +302,6 @@
     "comments-blocked": { record: "101" },
     expired: { record: "101" },
     error: { record: "101" },
-    deleted: { record: "101" },
     photo: { record: "101" },
     "photo-suggestions": { record: "104" },
     "photo-class": { record: "103" }
@@ -338,87 +323,6 @@
   };
 
   let model = { record: RECORDS["101"], recordId: 101, likes: 0, comments: [] };
-
-  const COMMENT_TRANSCRIPT = "谢谢您的反馈，我们会继续关注孩子的表现。";
-  let voicePhase = "idle";
-  let voiceSeconds = 0;
-  let voiceTickTimer = null;
-  let voiceRecordTimer = null;
-  let voiceTranscribeTimer = null;
-
-  // 生产口径：企业主体小程序接 WechatSI 插件（startRecord / onStop / translate）。
-  // 本页只模拟录音与转写结果，不发起网络或插件调用。
-  function clearVoiceTimers() {
-    window.clearInterval(voiceTickTimer);
-    window.clearTimeout(voiceRecordTimer);
-    window.clearTimeout(voiceTranscribeTimer);
-    voiceTickTimer = null;
-    voiceRecordTimer = null;
-    voiceTranscribeTimer = null;
-  }
-
-  function renderVoicePhase() {
-    const recording = voicePhase === "recording";
-    const transcribing = voicePhase === "transcribing";
-    commentMic.setAttribute("aria-pressed", String(recording));
-    commentMic.disabled = transcribing;
-    commentMicLabel.textContent = recording ? "停止" : transcribing ? "转写中" : "语音转文字";
-    commentRecord.hidden = voicePhase === "idle";
-    commentRecord.dataset.phase = transcribing ? "transcribing" : "recording";
-    commentRecordHint.textContent = transcribing ? "正在转成文字…" : "正在听…";
-  }
-
-  function tickVoice() {
-    voiceSeconds += 1;
-    commentRecordTime.textContent =
-      Math.floor(voiceSeconds / 60) + ":" + String(voiceSeconds % 60).padStart(2, "0");
-  }
-
-  function startVoice() {
-    clearVoiceTimers();
-    voiceSeconds = 0;
-    commentRecordTime.textContent = "0:00";
-    commentVoiceNote.hidden = true;
-    voicePhase = "recording";
-    renderVoicePhase();
-    voiceTickTimer = window.setInterval(tickVoice, 1000);
-    voiceRecordTimer = window.setTimeout(stopVoice, 2200);
-  }
-
-  function stopVoice() {
-    if (voicePhase !== "recording") return;
-    clearVoiceTimers();
-    voicePhase = "transcribing";
-    renderVoicePhase();
-    voiceTranscribeTimer = window.setTimeout(() => applyVoiceTranscript(COMMENT_TRANSCRIPT), 900);
-  }
-
-  function resetVoice() {
-    clearVoiceTimers();
-    voicePhase = "idle";
-    voiceSeconds = 0;
-    commentRecordTime.textContent = "0:00";
-    commentVoiceNote.hidden = true;
-    renderVoicePhase();
-  }
-
-  function cancelVoice(restoreFocus) {
-    const wasActive = voicePhase !== "idle";
-    resetVoice();
-    if (restoreFocus && wasActive) commentMic.focus({ preventScroll: true });
-  }
-
-  function applyVoiceTranscript(text) {
-    voicePhase = "idle";
-    renderVoicePhase();
-    const existing = commentInput.value.trim();
-    commentInput.value = (existing ? existing + " " : "") + text;
-    updateSendState();
-    commentVoiceNote.hidden = false;
-    commentInput.focus({ preventScroll: true });
-    const end = commentInput.value.length;
-    commentInput.setSelectionRange(end, end);
-  }
 
   function escapeHtml(value) {
     return String(value == null ? "" : value)
@@ -611,7 +515,6 @@
 
   function openCommentSheet(replyId, name) {
     if (ui.commentsLocked || ui.state === "comments-blocked") return;
-    resetVoice();
     resetComposer();
     if (replyId != null) {
       ui.replyTarget = replyId;
@@ -629,7 +532,6 @@
     commentLayer.hidden = true;
     app.classList.remove("is-sheet-open");
     document.removeEventListener("keydown", onCommentKeydown);
-    resetVoice();
     resetComposer();
     if (returnFocus) writeAction.focus({ preventScroll: true });
   }
@@ -892,7 +794,7 @@
       comments: clone(COMMENTS[String(record.id)] || [])
     };
     ui.commentsLocked = state === "expired";
-    ui.emptyAllowed = state !== "comments-blocked" && state !== "expired" && state !== "error" && state !== "deleted";
+    ui.emptyAllowed = state !== "comments-blocked" && state !== "expired" && state !== "error";
     resetComposer();
     renderComments();
     // 无权限时不把读到的评论留在 DOM 里，避免「暂不可见」旁边还挂着评论正文。
@@ -903,8 +805,7 @@
     syncCounters();
 
     const isError = state === "error";
-    const isDeleted = state === "deleted";
-    const hasContent = !isError && !isDeleted;
+    const hasContent = !isError;
 
     recordCard.hidden = !hasContent;
     commentsCard.hidden = !hasContent;
@@ -913,14 +814,11 @@
     composerNote.hidden = state !== "expired";
     dock.hidden = !hasContent;
     errorBlock.hidden = !isError;
-    deletedBlock.hidden = !isDeleted;
     blockedBlock.hidden = state !== "comments-blocked";
 
     writeAction.hidden = state === "comments-blocked";
     writeAction.disabled = state === "expired";
     editAction.disabled = state === "expired";
-    // 删除需要记录级权限；原型用「评论不可见 / 已到期」代表不可删。
-    deleteAction.disabled = state === "expired" || state === "comments-blocked";
 
     if (main) main.scrollTop = 0;
 
@@ -963,21 +861,7 @@
     }
   });
 
-  commentInput.addEventListener("input", () => {
-    commentVoiceNote.hidden = true;
-    updateSendState();
-  });
-
-  commentMic.addEventListener("click", () => {
-    if (voicePhase === "recording") {
-      stopVoice();
-      return;
-    }
-    if (voicePhase === "transcribing") return;
-    startVoice();
-  });
-
-  commentRecordCancel.addEventListener("click", () => cancelVoice(true));
+  commentInput.addEventListener("input", updateSendState);
 
   sendButton.addEventListener("click", submitComment);
 
@@ -1045,55 +929,6 @@
     photoClose.focus({ preventScroll: true });
   });
 
-  function openDeleteSheet() {
-    if (deleteAction.disabled || deleteLayer.hidden === false) return;
-    closePhoto(false);
-    closeCommentSheet(false);
-    deleteLayer.hidden = false;
-    app.classList.add("is-sheet-open");
-    document.addEventListener("keydown", onDeleteKeydown);
-    requestAnimationFrame(() => deleteCancel.focus({ preventScroll: true }));
-  }
-
-  function closeDeleteSheet(returnFocus) {
-    if (deleteLayer.hidden) return;
-    deleteLayer.hidden = true;
-    app.classList.remove("is-sheet-open");
-    document.removeEventListener("keydown", onDeleteKeydown);
-    if (returnFocus) deleteAction.focus({ preventScroll: true });
-  }
-
-  function onDeleteKeydown(event) {
-    if (deleteLayer.hidden) return;
-    if (event.key === "Escape") {
-      event.preventDefault();
-      closeDeleteSheet(true);
-      return;
-    }
-    if (event.key !== "Tab") return;
-    const focusables = Array.from(deleteLayer.querySelectorAll("button"))
-      .filter((element) => !element.disabled && element.offsetParent !== null);
-    if (!focusables.length) return;
-    const first = focusables[0];
-    const last = focusables[focusables.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  }
-
-  deleteAction.addEventListener("click", openDeleteSheet);
-  deleteScrim.addEventListener("click", () => closeDeleteSheet(true));
-  deleteCancel.addEventListener("click", () => closeDeleteSheet(true));
-  deleteConfirm.addEventListener("click", () => {
-    closeDeleteSheet(false);
-    applyState("deleted", false);
-    toast("已删除");
-  });
-
   retry.addEventListener("click", () => {
     applyState("default", true);
   });
@@ -1111,14 +946,6 @@
     toast("返回成长记录列表");
   }
 
-  // 删除后记录已不存在，返回列表是唯一有意义的去向（不再依赖 from）。
-  backList.addEventListener("click", () => {
-    if (ui.state === "deleted") {
-      window.location.href = "../06-growth-index/index.html";
-      return;
-    }
-    goBack();
-  });
   document.getElementById("back").addEventListener("click", goBack);
 
   document.getElementById("more").addEventListener("click", () => {
@@ -1129,6 +956,4 @@
   const requestedId = params.get("id") && RECORDS[params.get("id")] ? params.get("id") : null;
   const initialState = params.get("state") || "default";
   applyState(initialState, false);
-  // 画廊深链：直接打开删除二次确认（与 08a 的 confirm 深链同口径）。
-  if (initialState === "delete-confirm") openDeleteSheet();
 })();

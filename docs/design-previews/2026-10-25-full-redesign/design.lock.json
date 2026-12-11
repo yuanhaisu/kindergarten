@@ -49,36 +49,36 @@
     },
     "teacher/04-growth-index": {
       "source": "teacher/src/pages/growth/index.vue",
-      "sha256": "ccf1805f65040f7136f08bde08c65b80fe539e022914f904f832f1859c88472a",
-      "depsSha": "b447e038bee1c22cf1d89fbfffa1daba1d444474184b8521bfab4b0ca305e67c",
+      "sha256": "59e35f857c3fe21c23fdc2621e9843fcbea1f8c88e01b8fac8f9dee1a77443ff",
+      "depsSha": "f602f0365bc75c2729128f42c94be1194e7cc80c94e15185e1158e5569f36190",
       "title": "成长记录",
       "tabbar": false,
-      "status": "accepted",
-      "reviewedAt": "2026-12-12",
-      "codeCommit": "50229301",
-      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
+      "status": "pending",
+      "reviewedAt": null,
+      "codeCommit": "bf8df0e0",
+      "reason": "#316 merged growth functional fixes; design/DNA/runtime review pending #326"
     },
     "teacher/05-growth-create": {
       "source": "teacher/src/pages/growth/create.vue",
-      "sha256": "69245cfab6f47febea62418bdbbb944ca44a128d85d45f9bfa4c4b2b8672aa37",
-      "depsSha": "a24dfb3c2b5eff01a16ecf5a778fe1e3149e8c76a05ada4b8a002aa8721bd827",
+      "sha256": "adda4ca5ee2834fdb106a01ef9d8bc3ff6e37e6b2fac0388c99dd270a032cc38",
+      "depsSha": "af80a641fee705727ae51f41e13c874b5561f37b1c9f5a15033901cb057d7c93",
       "title": "添加成长记录",
       "tabbar": false,
-      "status": "accepted",
-      "reviewedAt": "2026-12-12",
-      "codeCommit": "42cd7fa7",
-      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
+      "status": "pending",
+      "reviewedAt": null,
+      "codeCommit": "bf8df0e0",
+      "reason": "#316 merged growth functional fixes; design/DNA/runtime review pending #326"
     },
     "teacher/06-growth-detail": {
       "source": "teacher/src/pages/growth/detail.vue",
-      "sha256": "76956e92562b1e27326c805888d18ca4ae7e64349a0385b8b26092c425e2c388",
-      "depsSha": "cebeb2731bc008b3c6f54383821f211084714fd3e2d1a60d7cf86da70d00c920",
+      "sha256": "ce69ef198e195bd33a54c3cf0e48dfb25f76c03b4165b6c6fb5f20a8786756b1",
+      "depsSha": "eec283e63f7f2a68c32c46085f7c2015ed67cd49516bbf2767a8ecbb546a8d6f",
       "title": "成长记录详情",
       "tabbar": false,
-      "status": "accepted",
-      "reviewedAt": "2026-12-12",
-      "codeCommit": "b1f8da7c",
-      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
+      "status": "pending",
+      "reviewedAt": null,
+      "codeCommit": "41ee3c58-dirty",
+      "reason": "#316 merged growth functional fixes; design/DNA/runtime review pending #326"
     },
     "teacher/07-pickup-index": {
       "source": "teacher/src/pages/pickup/index.vue",
