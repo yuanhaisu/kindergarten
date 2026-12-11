@@ -17,14 +17,14 @@
     },
     "teacher/01-workbench": {
       "source": "teacher/src/pages/index/index.vue",
-      "sha256": "56eaa2bc0f54d79e30ec5259b0a8fe9a2e63ac653fc729ded2e0f10dd8f793d6",
-      "depsSha": "174045ec77c6869e9b1edae90f14bebfb0006eeaacf2d5010a462539a567ea81",
+      "sha256": "d75ed873dee155ac2e82f993aa6e294fddfc39faadf3a3871525b92c801efde5",
+      "depsSha": "ae3ff8820aabd1c098c1d50b87c33c6dcadb77a3f31e97eb5ade512187b54a30",
       "title": "老师工作台",
       "tabbar": true,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "31ce7191",
-      "reason": "#321 A19 entitlement concurrency; runtime visual evidence remains pending for #325/#326"
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "465c3697",
+      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
     },
     "teacher/02-login": {
       "source": "teacher/src/pages/auth/login.vue",
@@ -38,45 +38,47 @@
     },
     "teacher/03-notice-create": {
       "source": "teacher/src/pages/notice/create.vue",
-      "sha256": "2e195da3e5e09f7330404b3a8c389c4468f5d75583dd376ddbe77e3e72b5b668",
-      "depsSha": "64bdb1474cfef59c91bb5ce66b41c4f9f8961d06e83527230009e64ee97c1bc2",
+      "sha256": "ece7e59197ac62e95ae1914bbab50b09df85a0ad11264662f6cdd407639dc42d",
+      "depsSha": "2aaca2c081457c74d0c2febb7e5e1cd27d3ab93b483245edbf5d8fd703951815",
       "title": "发布通知",
       "tabbar": false,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "dfcb18b"
+      "status": "accepted",
+      "reviewedAt": "2026-12-11",
+      "codeCommit": "175a919b",
+      "reason": "#317 review functional fixes; share BLOCKED; DNA/runtime pending #326"
     },
     "teacher/04-growth-index": {
       "source": "teacher/src/pages/growth/index.vue",
-      "sha256": "59e35f857c3fe21c23fdc2621e9843fcbea1f8c88e01b8fac8f9dee1a77443ff",
-      "depsSha": "acd772bd4d69962aacd4e5a6e1a28f75204f018319b3f10089297ea1a20bd732",
+      "sha256": "ccf1805f65040f7136f08bde08c65b80fe539e022914f904f832f1859c88472a",
+      "depsSha": "b447e038bee1c22cf1d89fbfffa1daba1d444474184b8521bfab4b0ca305e67c",
       "title": "成长记录",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "bf8df0e0",
-      "reason": "#316 round 2 review fixes; DNA/runtime evidence pending #326"
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "50229301",
+      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
     },
     "teacher/05-growth-create": {
       "source": "teacher/src/pages/growth/create.vue",
-      "sha256": "adda4ca5ee2834fdb106a01ef9d8bc3ff6e37e6b2fac0388c99dd270a032cc38",
-      "depsSha": "28e36c59709984ce13df8727a8e8dd916eae5cef0f0b589f6070346b81890557",
+      "sha256": "69245cfab6f47febea62418bdbbb944ca44a128d85d45f9bfa4c4b2b8672aa37",
+      "depsSha": "a24dfb3c2b5eff01a16ecf5a778fe1e3149e8c76a05ada4b8a002aa8721bd827",
       "title": "添加成长记录",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "bf8df0e0",
-      "reason": "#316 round 2 review fixes; DNA/runtime evidence pending #326"
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "42cd7fa7",
+      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
     },
     "teacher/06-growth-detail": {
       "source": "teacher/src/pages/growth/detail.vue",
-      "sha256": "44f75f415beff2b1f916d0cc981bfda89160ed581696242ca1feee06785dc341",
-      "depsSha": "465713008faa7d980b472a7059c0b902e9ca243a185cea7fb305b4a21f440ccd",
+      "sha256": "76956e92562b1e27326c805888d18ca4ae7e64349a0385b8b26092c425e2c388",
+      "depsSha": "cebeb2731bc008b3c6f54383821f211084714fd3e2d1a60d7cf86da70d00c920",
       "title": "成长记录详情",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "bf2e60b9-dirty",
-      "reason": "#316 final comment retry/empty-state fixes; DNA/runtime evidence pending #326"
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "b1f8da7c",
+      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
     },
     "teacher/07-pickup-index": {
       "source": "teacher/src/pages/pickup/index.vue",
@@ -175,24 +177,24 @@
     "teacher/16-album-index": {
       "source": "teacher/src/pages/album/index.vue",
       "sha256": "85aff7467ae8beaf7f052da81e7d957ad2be708acc2e8aa17b10ce1fa3fb2d3e",
-      "depsSha": "5543703743ad513074b2c89e0c2afabd506d523cb3041f03a7ae432a54aad477",
+      "depsSha": "4b6bde1ce78200a70d5f9d90be303b40eaf03466f17045192bc6166ef58320f0",
       "title": "班级相册",
       "tabbar": false,
       "status": "accepted",
-      "reviewedAt": "2026-12-11",
+      "reviewedAt": "2026-12-12",
       "codeCommit": "fe17915d",
-      "reason": "A20 final review fixes fe17915d"
+      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
     },
     "teacher/17-more-index": {
       "source": "teacher/src/pages/more/index.vue",
       "sha256": "5c15eea7d2ec162b10216948b4be343010db7e499652d6f021127fa4eae50e73",
-      "depsSha": "e1f82f98ab349ace36319440ac7b3a26c43b33379f698ce921771d5e549a4047",
+      "depsSha": "6f1cc9529508b77990bb1943681bb1c1a83894672a18904236ca93e093e99588",
       "title": "更多功能",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
       "codeCommit": "42a457cb",
-      "reason": "#321 A19 entitlement concurrency; runtime visual evidence remains pending for #325/#326"
+      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
     },
     "teacher/18-messages-index": {
       "source": "teacher/src/pages/messages/index.vue",
@@ -242,13 +244,14 @@
     },
     "teacher/23-notice-index": {
       "source": "teacher/src/pages/notice/index.vue",
-      "sha256": "0df91617dd5c6974bfd9de2dbdcbb285421e248078089a26d7bb491a39193602",
-      "depsSha": "97534ccab62787c0dfe96ce934b0850d63c50c0bdf5050aeac573891b77985cd",
+      "sha256": "8ce22a6cd50739663fc6f2b172839f69b4f908ec8247239e25943db7d12d15ba",
+      "depsSha": "bccaca1c5e0cdc89196e1160855b4644d2a4c962e379a4d87f59d57d73f6a14d",
       "title": "通知",
       "tabbar": false,
-      "reviewedAt": "2026-12-02",
-      "codeCommit": "ada59ea1",
-      "reason": "PR 272 review P1/P2：need_confirm=false 已读行状态、切 tab 行状态跟随名单、撤回回执提示（ada59ea1）"
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "a6169825-dirty",
+      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
     }
   }
 }

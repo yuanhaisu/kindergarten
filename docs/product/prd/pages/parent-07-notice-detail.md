@@ -73,7 +73,7 @@
 
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
-| 通知详情 | `GET /parent/notices/:id` | `id,category,category_label,title,content,need_confirm,confirm_deadline,is_read,read_at,is_confirmed,confirmed_at,attachments[],creator.{nickname,role,role_label,class_name},published_at` | 已有 |
+| 通知详情 | `GET /parent/notices/:id` | `id,category,category_label,title,content,need_confirm,status,is_read,read_at,is_confirmed,confirmed_at,attachments[],creator.{nickname,role,role_label,class_name},published_at` | 已有 |
 | 标记已读 | `PUT /parent/notices/:id/read` | 请求 `{}`；详情 `GET` 不写读；成功后前端回填 `is_read/read_at` | 已有 |
 | 附件 | 详情 `attachments[]` | `file_url,file_type,file_name,file_size` | 已有 |
 | 确认 | `PUT /parent/notices/:id/confirm` | `is_confirmed,confirmed_at` | 07a 使用 |
@@ -82,7 +82,7 @@
 
 - ✅ **作者角色（2026-12-02 已解决）**：详情 `creator` 返回 `role/role_label/class_name`；家长详情本地映射 `head→班主任 / assistant→配班 / nursery→生活老师`，未知回退 `role_label`。
 - ✅ **已读写入口径（2026-12-02 已解决）**：详情 `GET` 不写读；加载成功后恰好调用一次 `PUT /parent/notices/:id/read`。失败不阻塞正文、内联提示且不回填 `is_read`。
-- `[TBC]` `confirm_deadline` 契约存在但 v1 不显示；接入时不得渲染「已截止」。
+- 通知确认不设截止；接入时不得渲染「已截止」。
 - `[TBC]` `notice=parent-meeting|weekly-menu` 是设计内容 key，生产用真实 id；`state=normal|confirm|confirmed` / `variant=signup` 不属 v1。
 - `[TBC]` 附件查看器未在设计中展开；v1 仅展示文件名/类型/大小，预览仍不开放。
 

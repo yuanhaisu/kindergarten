@@ -5,7 +5,8 @@ import StateBlock from "@/components/StateBlock.vue"
 import {
   fetchTeacherNotices,
   fetchTeacherNotice,
-  fetchTeacherNoticeReadStatus
+  fetchTeacherNoticeReadStatus,
+  remindTeacherNotice
 } from "@/api/teacher-notices"
 import { relationLabel as baseRelationLabel } from "@/utils/relation"
 import { NOTICE_CATEGORIES, noticeCategoryLabel } from "@/utils/notice"
@@ -37,20 +38,39 @@ const activeStatus = ref("all")
 const activeCategory = ref("all")
 const notices = ref([])
 const total = ref(0)
+const overviewStats = ref({ total_count: 0, published_count: 0, avg_read_rate: null })
 const page = ref(1)
 const pageSize = 20
 const loading = ref(false)
 const loadError = ref("")
 
 const hasMore = computed(() => notices.value.length < total.value)
+const overviewTotal = computed(() => Number(overviewStats.value.total_count || 0))
+const overviewPublished = computed(() => Number(overviewStats.value.published_count || 0))
+const hasListFilter = computed(() => activeStatus.value !== "all" || activeCategory.value !== "all")
+const showListOverview = computed(() => !loadError.value)
+const showListFilters = computed(() => !loadError.value)
+const listCountText = computed(() => (
+  hasListFilter.value
+    ? `${total.value} 条 / 共 ${overviewTotal.value} 条`
+    : `共 ${total.value} 条`
+))
+const listEmptyCopy = computed(() => hasListFilter.value
+  ? {
+      title: "没有符合条件的通知",
+      description: "换个状态或类型，或者清除筛选看全部。",
+      actionText: "清除筛选"
+    }
+  : {
+      title: "还没有通知",
+      description: "发一条通知，家长在小程序里就能查看。",
+      actionText: "发通知"
+    })
 const avgReadRate = computed(() => {
-  const published = notices.value.filter((item) => {
-    const status = Number(item.status)
-    return (status === 2 || status === 3) && Number(item.total_count) > 0
-  })
-  if (!published.length) return null
-  const sum = published.reduce((acc, item) => acc + readRate(item), 0)
-  return Math.round(sum / published.length)
+  const raw = String(overviewStats.value.avg_read_rate ?? "").replace("%", "").trim()
+  if (!raw) return null
+  const value = Number(raw)
+  return Number.isNaN(value) ? null : Math.max(0, Math.min(100, value))
 })
 
 function pad(value) {
@@ -104,7 +124,7 @@ function statusNote(item) {
   const status = Number(item?.status)
   if (status === 0) return "仅自己可见 · 发布后开始统计已读"
   if (status === 1) return "定时发送 · 到点后开始统计已读"
-  if (status === 3) return "家长已不可见"
+  if (status === 3) return "已撤回 · 家长端仅可只读查看"
   return ""
 }
 
@@ -133,10 +153,12 @@ async function loadNotices(reset = true) {
 
     notices.value = reset ? list : notices.value.concat(list)
     total.value = Number(data.total ?? notices.value.length)
+    overviewStats.value = data.stats || { total_count: 0, published_count: 0, avg_read_rate: null }
   } catch (err) {
     if (reset) {
       notices.value = []
       total.value = 0
+      overviewStats.value = { total_count: 0, published_count: 0, avg_read_rate: null }
       loadError.value = err?.message || "通知加载失败"
     } else {
       page.value = Math.max(1, page.value - 1)
@@ -171,6 +193,16 @@ function goCreate() {
   uni.navigateTo({ url: "/pages/notice/create" })
 }
 
+function handleListEmptyAction() {
+  if (!hasListFilter.value) {
+    goCreate()
+    return
+  }
+  activeStatus.value = "all"
+  activeCategory.value = "all"
+  loadNotices(true)
+}
+
 // ---- 详情弹层 ----
 
 const detailVisible = ref(false)
@@ -202,13 +234,16 @@ const detailRate = computed(() => {
 
 const detailStatus = computed(() => statusMeta(detail.value))
 const detailClasses = computed(() => classNameList(detail.value).join("、") || "未指定班级")
+const detailCreator = computed(() => detail.value?.creator || {})
+const detailCreatorName = computed(() => String(detailCreator.value.nickname || "老师"))
+const detailCreatorAvatar = computed(() => String(detailCreator.value.avatar || ""))
 const detailTime = computed(() => formatTime(detail.value?.published_at || detail.value?.created_at))
 const detailAttachments = computed(() => Array.isArray(detail.value?.attachments) ? detail.value.attachments : [])
 const detailNote = computed(() => {
   const status = Number(detail.value?.status)
   if (status === 0) return "草稿仅自己可见，发布后开始统计已读。"
   if (status === 1) return `定时发送：${formatTime(detail.value?.scheduled_at)} 自动发送，发送后开始统计已读。`
-  if (status === 3) return "已撤回：家长端不再展示，以上为撤回前数据。"
+  if (status === 3) return "已撤回 · 以下为撤回前数据；家长端仅可只读查看。"
   return ""
 })
 const showDetailStats = computed(() => {
@@ -225,6 +260,7 @@ const isScheduled = computed(() => Number(detail.value?.status) === 1)
 // ---- 08b 回执 overlay ----
 
 const receiptVisible = ref(false)
+const receiptFrom = ref("")
 const receiptActiveTab = ref("unread")
 const receiptLoadedTab = ref("")
 const receiptList = ref([])
@@ -234,11 +270,65 @@ const receiptLoading = ref(false)
 const receiptLoaded = ref(false)
 const receiptError = ref("")
 const receiptCounts = ref({ read: 0, unread: 0, confirmed: 0, unconfirmed: 0 })
+const receiptKeyword = ref("")
+const receiptLoadedKeyword = ref("")
+let receiptSearchTimer = null
+const remindLoading = ref(false)
+const remindResult = ref(null)
+const remindError = ref("")
+const shareVisible = ref(false)
 let receiptSeq = 0
+let remindSeq = 0
 
 const receiptHasMore = computed(() => receiptList.value.length < receiptTotal.value)
+const receiptUnavailable = computed(() => [0, 1].includes(Number(detail.value?.status)))
 // 已撤回通知的回执是冻结数据，overlay 覆盖详情 sheet 后仍需保留该提示（PR 272 P2）。
 const receiptRevoked = computed(() => Number(detail.value?.status) === 3)
+const showReceiptRemind = computed(() => (
+  Number(detail.value?.status) === 2 &&
+  receiptActiveTab.value === "unread" &&
+  receiptCounts.value.unread > 0 &&
+  !remindLoading.value &&
+  !remindResult.value
+))
+const showReceiptRemindButton = computed(() => (
+  receiptActiveTab.value === "unread" &&
+  (showReceiptRemind.value || remindLoading.value || Boolean(remindResult.value))
+))
+const receiptRemindLabel = computed(() => {
+  if (remindLoading.value) return "提醒中..."
+  if (remindResult.value) return "已提醒"
+  return "站内提醒未读"
+})
+const showReceiptActions = computed(() => (
+  showReceiptShare.value ||
+  showReceiptRemindButton.value ||
+  Boolean(remindResult.value) ||
+  Boolean(remindError.value)
+))
+const showReceiptShare = computed(() => (
+  Number(detail.value?.status) === 2 &&
+  (receiptActiveTab.value === "unread" || receiptActiveTab.value === "unconfirmed")
+))
+const shareClasses = computed(() => classNameList(detail.value).join("、") || "本班")
+const shareExcerpt = computed(() => {
+  const content = String(detail.value?.content || "").replace(/\s+/g, " ").trim()
+  return content.length > 42 ? `${content.slice(0, 42)}…` : content
+})
+const shareCover = computed(() => (
+  detailAttachments.value.find((file) => file?.file_type === "image" && file?.file_url)?.file_url || ""
+))
+const sharePublishedAt = computed(() => (
+  detail.value?.published_at ? `${formatTime(detail.value.published_at)} 发布` : ""
+))
+const shareBlockedCopy = computed(() => {
+  const classCount = classNameList(detail.value).length
+  const scope = classCount > 1 ? `本通知覆盖 ${classCount} 个班级。` : ""
+  return `${scope}跨小程序分享尚未接入，暂不能分享到家长端。`
+})
+const receiptUnconfirmedNote = computed(() => (
+  `已读未确认的家长没有站内提醒；${shareBlockedCopy.value}`
+))
 
 const receiptTabs = computed(() => {
   const counts = receiptCounts.value
@@ -265,6 +355,13 @@ const receiptHint = computed(() => {
 
 const receiptEmpty = computed(() => {
   if (receiptLoading.value || receiptList.value.length) return null
+  if (receiptKeyword.value.trim()) {
+    return {
+      title: "没有找到匹配的家长",
+      copy: "换个家长名或幼儿名试试，或清除搜索查看全部。",
+      search: true
+    }
+  }
   if (receiptActiveTab.value === "unread") {
     return {
       title: "全部已读",
@@ -294,6 +391,9 @@ const receiptEmpty = computed(() => {
 
 function resetReceiptState() {
   receiptSeq += 1
+  remindSeq += 1
+  if (receiptSearchTimer) clearTimeout(receiptSearchTimer)
+  receiptSearchTimer = null
   receiptVisible.value = false
   receiptActiveTab.value = "unread"
   receiptLoadedTab.value = ""
@@ -303,10 +403,17 @@ function resetReceiptState() {
   receiptLoading.value = false
   receiptLoaded.value = false
   receiptError.value = ""
+  receiptKeyword.value = ""
+  receiptLoadedKeyword.value = ""
+  remindLoading.value = false
+  remindResult.value = null
+  remindError.value = ""
+  shareVisible.value = false
 }
 
 function openReceipts(tab = "unread") {
   if (!detail.value?.id) return
+  remindSeq += 1
   receiptVisible.value = true
   receiptActiveTab.value = detail.value.need_confirm ? tab : "unread"
   receiptLoadedTab.value = ""
@@ -315,6 +422,16 @@ function openReceipts(tab = "unread") {
   receiptPage.value = 1
   receiptLoaded.value = false
   receiptError.value = ""
+  receiptKeyword.value = ""
+  receiptLoadedKeyword.value = ""
+  remindResult.value = null
+  remindError.value = ""
+  shareVisible.value = false
+  if (receiptUnavailable.value) {
+    receiptSeq += 1
+    receiptCounts.value = { read: 0, unread: 0, confirmed: 0, unconfirmed: 0 }
+    return
+  }
   receiptCounts.value = {
     read: detailStats.value.read,
     unread: detailStats.value.unread,
@@ -326,17 +443,34 @@ function openReceipts(tab = "unread") {
 
 function closeReceipts() {
   receiptSeq += 1
+  remindSeq += 1
+  if (receiptSearchTimer) clearTimeout(receiptSearchTimer)
+  receiptSearchTimer = null
   receiptVisible.value = false
   receiptList.value = []
   receiptTotal.value = 0
   receiptError.value = ""
   receiptLoading.value = false
+  remindLoading.value = false
+  remindResult.value = null
+  remindError.value = ""
+  shareVisible.value = false
+}
+
+function handleReceiptBack() {
+  const returnToHome = receiptFrom.value === "02"
+  closeReceipts()
+  if (returnToHome) uni.navigateBack()
 }
 
 function changeReceiptTab(key) {
   if (receiptActiveTab.value === key) return
   if (!detail.value?.need_confirm && (key === "unconfirmed" || key === "confirmed")) return
+  remindSeq += 1
   receiptActiveTab.value = key
+  remindLoading.value = false
+  remindResult.value = null
+  remindError.value = ""
   loadReceipts(true)
 }
 
@@ -353,11 +487,14 @@ async function loadReceipts(reset = true) {
   receiptLoading.value = true
 
   try {
-    const res = await fetchTeacherNoticeReadStatus(id, {
+    const params = {
       status: tab,
       page: receiptPage.value,
       page_size: RECEIPT_PAGE_SIZE
-    })
+    }
+    const keyword = receiptKeyword.value.trim()
+    if (keyword) params.q = keyword
+    const res = await fetchTeacherNoticeReadStatus(id, params)
     // 快速切 tab 时只应用最后一次响应。
     if (seq !== receiptSeq || !receiptVisible.value) return
     const data = res.data || res || {}
@@ -374,11 +511,13 @@ async function loadReceipts(reset = true) {
     }
     receiptLoaded.value = true
     receiptLoadedTab.value = tab
+    receiptLoadedKeyword.value = keyword
   } catch (err) {
     if (seq !== receiptSeq || !receiptVisible.value) return
     if (reset && receiptLoaded.value && receiptLoadedTab.value) {
       // 切 tab 失败：回到上一份可用名单，避免 tab 与列表错位。
       receiptActiveTab.value = receiptLoadedTab.value
+      receiptKeyword.value = receiptLoadedKeyword.value
       // reset 在发请求前已把 page 置 1，这里按保留下来的名单还原页码；
       // 否则「加载更多」会重拉已加载页并 append 出重复行。
       receiptPage.value = lastLoadedReceiptPage(receiptList.value.length)
@@ -397,6 +536,51 @@ async function loadReceipts(reset = true) {
 
 function reloadReceipts() {
   loadReceipts(true)
+}
+
+function searchReceipts() {
+  if (receiptSearchTimer) clearTimeout(receiptSearchTimer)
+  receiptSearchTimer = null
+  loadReceipts(true)
+}
+
+function onReceiptSearchInput() {
+  if (receiptSearchTimer) clearTimeout(receiptSearchTimer)
+  receiptSearchTimer = setTimeout(() => {
+    receiptSearchTimer = null
+    searchReceipts()
+  }, 250)
+}
+
+function clearReceiptSearch() {
+  receiptKeyword.value = ""
+  searchReceipts()
+}
+
+async function remindUnread() {
+  if (remindLoading.value || !showReceiptRemind.value || !detail.value?.id) return
+  const seq = remindSeq
+  remindLoading.value = true
+  remindError.value = ""
+  try {
+    const res = await remindTeacherNotice(detail.value.id)
+    if (seq !== remindSeq || !receiptVisible.value || receiptActiveTab.value !== "unread") return
+    remindResult.value = res.data || res || {}
+  } catch (err) {
+    if (seq !== remindSeq || !receiptVisible.value || receiptActiveTab.value !== "unread") return
+    remindError.value = err?.message || "提醒未完成，请检查网络后再试"
+  } finally {
+    if (seq === remindSeq) remindLoading.value = false
+  }
+}
+
+function openShare() {
+  if (Number(detail.value?.status) !== 2) return
+  shareVisible.value = true
+}
+
+function closeShare() {
+  shareVisible.value = false
 }
 
 function loadMoreReceipts() {
@@ -474,9 +658,35 @@ function relationLabel(value) {
   return /^[A-Za-z_]+$/.test(label) ? "" : label
 }
 
+function formatFileSize(value) {
+  const bytes = Number(value || 0)
+  if (bytes <= 0) return ""
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function previewAttachment(file) {
+  const url = file?.file_url
+  if (!url) return
+  uni.previewImage({ urls: [url], current: url })
+}
+
 let firstShow = true
 
-onLoad(() => loadNotices(true))
+async function openNoticeDeepLink(options) {
+  const id = Number(options?.id)
+  if (!Number.isSafeInteger(id) || id <= 0) return
+  receiptFrom.value = options?.from === "02" ? "02" : ""
+  await openDetail({ id })
+  if (detailError.value || Number(detail.value?.id) !== id) return
+  const tab = options?.tab === "unconfirmed" && detail.value.need_confirm ? "unconfirmed" : "unread"
+  openReceipts(tab)
+}
+
+onLoad(async (options) => {
+  await loadNotices(true)
+  await openNoticeDeepLink(options)
+})
 onShow(() => {
   // 从「发布通知」返回时刷新列表；首次 onShow 与 onLoad 同时触发，跳过避免重复请求。
   if (firstShow) {
@@ -502,14 +712,14 @@ onReachBottom(loadMore)
           <text>发布通知</text>
         </view>
       </view>
-      <view class="hero-stats">
+      <view v-if="showListOverview" class="hero-stats">
         <view class="hero-stat">
-          <text class="hero-num">{{ total }}</text>
+          <text class="hero-num">{{ overviewTotal }}</text>
           <text class="hero-label">通知数</text>
         </view>
         <view class="hero-stat">
-          <text class="hero-num">{{ notices.length }}</text>
-          <text class="hero-label">已加载</text>
+          <text class="hero-num">{{ overviewPublished }}</text>
+          <text class="hero-label">已发布</text>
         </view>
         <view class="hero-stat">
           <text class="hero-num">{{ avgReadRate === null ? "—" : avgReadRate + "%" }}</text>
@@ -519,7 +729,7 @@ onReachBottom(loadMore)
     </view>
 
     <!-- 筛选 -->
-    <view class="filters">
+    <view v-if="showListFilters" class="filters">
       <view class="status-row">
         <view
           v-for="tab in statusTabs"
@@ -544,8 +754,8 @@ onReachBottom(loadMore)
       </view>
     </view>
 
-    <view class="list-head">
-      <text class="list-count">共 {{ total }} 条</text>
+    <view v-if="!loadError" class="list-head">
+      <text class="list-count">{{ listCountText }}</text>
       <text v-if="loading && notices.length" class="list-loading">加载中...</text>
     </view>
 
@@ -560,10 +770,12 @@ onReachBottom(loadMore)
       :error="loadError"
       @retry="loadNotices(true)"
     />
-    <StateBlock
-      v-else-if="!loading && notices.length === 0"
-      empty-text="暂无通知"
-    />
+    <view v-else-if="!loading && notices.length === 0" class="list-empty-state">
+      <view class="list-empty-mark" aria-hidden="true">·</view>
+      <text class="list-empty-title">{{ listEmptyCopy.title }}</text>
+      <text class="list-empty-copy">{{ listEmptyCopy.description }}</text>
+      <view class="list-empty-action" @click="handleListEmptyAction">{{ listEmptyCopy.actionText }}</view>
+    </view>
 
     <!-- 列表 -->
     <view v-else class="notice-list">
@@ -643,7 +855,18 @@ onReachBottom(loadMore)
               </view>
             </view>
             <text class="sheet-title">{{ detail?.title || "通知详情" }}</text>
-            <text class="sheet-meta">{{ detailClasses }} · {{ detailTime }}</text>
+            <view class="sheet-byline">
+              <image
+                v-if="detailCreatorAvatar"
+                class="sheet-creator-avatar"
+                :src="detailCreatorAvatar"
+                mode="aspectFill"
+              />
+              <view v-else class="sheet-creator-avatar sheet-creator-fallback">
+                <text>{{ detailCreatorName[0] }}</text>
+              </view>
+              <text class="sheet-meta">{{ detailClasses }} · {{ detailCreatorName }} · {{ detailTime }}</text>
+            </view>
           </view>
 
           <view v-if="detailLoading" class="sheet-state">
@@ -690,9 +913,12 @@ onReachBottom(loadMore)
                 v-for="file in detailAttachments"
                 :key="file.id || file.file_url"
                 class="attachment-item"
+                @click="previewAttachment(file)"
               >
                 <text class="attachment-icon">附</text>
                 <text class="attachment-name">{{ file.file_name || "附件" }}</text>
+                <text v-if="formatFileSize(file.file_size)" class="attachment-size">{{ formatFileSize(file.file_size) }}</text>
+                <text class="attachment-open">查看</text>
               </view>
             </view>
 
@@ -702,6 +928,9 @@ onReachBottom(loadMore)
               </view>
               <view v-if="isScheduled" class="sheet-btn is-primary" @click="editNotice">
                 <text>编辑定时</text>
+              </view>
+              <view v-if="Number(detail?.status) === 2" class="sheet-btn is-primary" @click="openShare">
+                <text>分享到班级群</text>
               </view>
               <view v-if="canReadStatus" class="sheet-btn is-soft" @click="openReceipts('unread')">
                 <text>查看全部回执</text>
@@ -720,7 +949,7 @@ onReachBottom(loadMore)
     <!-- 回执（08b）：同页全屏 overlay，不新增路由 -->
     <view v-if="receiptVisible" class="receipt-page">
       <view class="receipt-head">
-        <view class="receipt-back" @click="closeReceipts">
+        <view class="receipt-back" @click="handleReceiptBack">
           <text>‹</text>
         </view>
         <view class="receipt-head-body">
@@ -729,6 +958,14 @@ onReachBottom(loadMore)
         </view>
       </view>
 
+      <view v-if="receiptUnavailable" class="receipt-state">
+        <text class="receipt-state-title">还没有回执</text>
+        <text class="receipt-state-copy">通知尚未发出，暂无回执。</text>
+        <view class="receipt-retry" @click="closeReceipts">
+          <text>返回通知详情</text>
+        </view>
+      </view>
+      <template v-else>
       <text v-if="receiptRevoked && !receiptError" class="receipt-revoked">
         已撤回 · 以下为撤回前数据
       </text>
@@ -765,6 +1002,44 @@ onReachBottom(loadMore)
       </view>
       <text v-if="receiptHint && !receiptError" class="receipt-hint">{{ receiptHint }}</text>
 
+      <view v-if="!receiptError" class="receipt-search">
+        <text class="receipt-search-icon">⌕</text>
+        <input
+          v-model="receiptKeyword"
+          class="receipt-search-input"
+          placeholder="搜索家长或幼儿姓名"
+          placeholder-class="receipt-search-placeholder"
+          confirm-type="search"
+          @input="onReceiptSearchInput"
+          @confirm="searchReceipts"
+        />
+        <text v-if="receiptKeyword" class="receipt-search-clear" @click="clearReceiptSearch">清除</text>
+      </view>
+
+      <view
+        v-if="!receiptError && showReceiptActions"
+        class="receipt-actions"
+      >
+        <view class="receipt-action-buttons">
+          <view v-if="showReceiptShare" class="receipt-action is-primary" @click="openShare">
+            <text>分享到班级群</text>
+          </view>
+          <view
+            v-if="showReceiptRemindButton"
+            class="receipt-action"
+            :class="{ 'is-disabled': remindLoading || remindResult }"
+            @click="remindUnread"
+          >
+            <text>{{ receiptRemindLabel }}</text>
+          </view>
+        </view>
+        <text v-if="remindResult" class="receipt-action-note">{{ remindResult.message }}</text>
+        <text v-if="remindError" class="receipt-action-error">{{ remindError }}</text>
+        <text v-if="receiptActiveTab === 'unconfirmed'" class="receipt-action-note">
+          {{ receiptUnconfirmedNote }}
+        </text>
+      </view>
+
       <view v-if="receiptError" class="receipt-state">
         <text class="receipt-state-title">回执没有加载出来</text>
         <text class="receipt-state-copy">{{ receiptError }}</text>
@@ -778,6 +1053,9 @@ onReachBottom(loadMore)
       <view v-else-if="receiptEmpty" class="receipt-state">
         <text class="receipt-state-title">{{ receiptEmpty.title }}</text>
         <text class="receipt-state-copy">{{ receiptEmpty.copy }}</text>
+        <view v-if="receiptEmpty.search" class="receipt-retry" @click="clearReceiptSearch">
+          <text>清除搜索</text>
+        </view>
       </view>
       <scroll-view
         v-else
@@ -820,6 +1098,30 @@ onReachBottom(loadMore)
           <text>没有更多了</text>
         </view>
       </scroll-view>
+      </template>
+    </view>
+
+    <!-- 分享预览：跨小程序分享 BLOCKED，只展示卡片与阻塞说明。 -->
+    <view v-if="shareVisible" class="share-mask" @click="closeShare">
+      <view class="share-sheet" @click.stop>
+        <view class="share-handle" />
+        <text class="share-title">分享暂不可用</text>
+        <view class="share-card">
+          <view class="share-cover">
+            <image v-if="shareCover" class="share-cover-image" :src="shareCover" mode="aspectFill" />
+            <view v-else class="share-cover-fallback">
+              <text>{{ categoryLabel(detail) }}</text>
+            </view>
+          </view>
+          <text class="share-card-tag">{{ categoryLabel(detail) }} · {{ shareClasses }}</text>
+          <text class="share-card-title">{{ detail?.title || "通知" }}</text>
+          <text class="share-card-excerpt">{{ shareExcerpt }}</text>
+          <text class="share-card-time">{{ sharePublishedAt }}</text>
+          <text class="share-card-foot">养成星球 · {{ detail?.need_confirm ? "需确认收到" : "无需确认" }}</text>
+        </view>
+        <text class="share-truth">{{ shareBlockedCopy }}</text>
+        <view class="share-cancel" @click="closeShare"><text>知道了</text></view>
+      </view>
     </view>
   </view>
 </template>
@@ -999,6 +1301,48 @@ onReachBottom(loadMore)
 .list-loading {
   font-size: $typography-font-size-xs;
   color: $color-text-hint;
+}
+
+.list-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: $spacing-md;
+  padding: $spacing-xl;
+  text-align: center;
+}
+
+.list-empty-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: $component-avatar-sm;
+  height: $component-avatar-sm;
+  border-radius: $border-radius-full;
+  background: $color-bg-card;
+  color: $color-text-hint;
+  font-size: $typography-font-size-3xl;
+  font-weight: 700;
+}
+
+.list-empty-title {
+  font-size: $typography-font-size-md;
+  color: $color-text-hint;
+}
+
+.list-empty-copy {
+  max-width: 100%;
+  font-size: $typography-font-size-sm;
+  color: $color-text-muted;
+  line-height: 1.5;
+}
+
+.list-empty-action {
+  padding: $spacing-sm $spacing-xl;
+  border-radius: $border-radius-full;
+  background: $color-brand-primary;
+  color: $color-text-on-accent;
+  font-size: $typography-font-size-base;
 }
 
 /* ===== 列表 ===== */
@@ -1258,6 +1602,33 @@ onReachBottom(loadMore)
   font-weight: 700;
   line-height: 1.4;
   color: $color-text-primary;
+}
+
+.sheet-byline {
+  display: flex;
+  align-items: center;
+  gap: $spacing-sm;
+  margin-top: $spacing-xs;
+}
+
+.sheet-creator-avatar {
+  flex: none;
+  width: $component-avatar-sm;
+  height: $component-avatar-sm;
+  border-radius: $border-radius-full;
+  background: $color-brand-primary-bg;
+}
+
+.sheet-creator-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  text {
+    font-size: $typography-font-size-sm;
+    font-weight: 600;
+    color: $color-brand-primary-dark;
+  }
 }
 
 .sheet-meta {
@@ -1693,6 +2064,241 @@ onReachBottom(loadMore)
     font-size: $typography-font-size-sm;
     color: $color-brand-primary-dark;
   }
+}
+
+.attachment-size {
+  flex: none;
+  font-size: $typography-font-size-xs;
+  color: $color-text-hint;
+}
+
+.attachment-open {
+  flex: none;
+  font-size: $typography-font-size-xs;
+  font-weight: 600;
+  color: $color-brand-primary-dark;
+}
+
+.receipt-search {
+  display: flex;
+  align-items: center;
+  gap: $spacing-sm;
+  margin-top: $spacing-md;
+  padding: 0 $spacing-md;
+  min-height: $component-input-height;
+  border-radius: $component-input-radius;
+  background: $color-bg-card;
+  box-shadow: $shadow-sm;
+}
+
+.receipt-search-icon {
+  font-size: $typography-font-size-xl;
+  line-height: 1;
+  color: $color-text-hint;
+}
+
+.receipt-search-input {
+  flex: 1;
+  min-width: 0;
+  height: $component-input-height;
+  font-size: $typography-font-size-base;
+  color: $color-text-primary;
+}
+
+.receipt-search-placeholder {
+  color: $color-text-hint;
+}
+
+.receipt-search-clear {
+  flex: none;
+  padding: $spacing-xs $spacing-sm;
+  font-size: $typography-font-size-xs;
+  color: $color-brand-primary-dark;
+}
+
+.receipt-actions {
+  margin-top: $spacing-md;
+  padding: $spacing-md;
+  border-radius: $border-radius-lg;
+  background: $color-bg-card;
+  box-shadow: $shadow-sm;
+}
+
+.receipt-action-buttons {
+  display: flex;
+  gap: $spacing-sm;
+}
+
+.receipt-action {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 80rpx;
+  padding: 0 $spacing-sm;
+  border-radius: $border-radius-full;
+  background: $color-brand-primary-bg;
+
+  text {
+    font-size: $typography-font-size-sm;
+    font-weight: 600;
+    color: $color-brand-primary-dark;
+  }
+
+  &.is-primary {
+    background: $color-brand-primary-dark;
+    text { color: $color-text-on-brand; }
+  }
+
+  &.is-disabled {
+    opacity: 0.55;
+  }
+}
+
+.receipt-action-note,
+.receipt-action-error {
+  display: block;
+  margin-top: $spacing-sm;
+  font-size: $typography-font-size-xs;
+  line-height: 1.5;
+  color: $color-text-muted;
+}
+
+.receipt-action-error {
+  color: $color-semantic-danger;
+}
+
+.share-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  align-items: flex-end;
+  background: rgba($color-text-primary, 0.45);
+}
+
+.share-sheet {
+  width: 100%;
+  padding: $spacing-lg $component-page-padding-x calc($spacing-lg + env(safe-area-inset-bottom));
+  border-radius: $border-radius-2xl $border-radius-2xl 0 0;
+  background: $color-bg-card;
+  box-shadow: $shadow-lg;
+  box-sizing: border-box;
+}
+
+.share-handle {
+  width: 72rpx;
+  height: 8rpx;
+  margin: 0 auto $spacing-md;
+  border-radius: $border-radius-full;
+  background: $color-border-hairline;
+}
+
+.share-title {
+  display: block;
+  margin-bottom: $spacing-md;
+  font-size: $typography-font-size-xl;
+  font-weight: 600;
+  color: $color-text-primary;
+  text-align: center;
+}
+
+.share-card {
+  padding: $component-card-padding;
+  border-radius: $component-card-radius;
+  background: $color-bg-page;
+  box-shadow: $shadow-sm;
+}
+
+.share-cover {
+  height: 240rpx;
+  margin: -$component-card-padding -$component-card-padding $spacing-md;
+  border-radius: $component-card-radius $component-card-radius 0 0;
+  overflow: hidden;
+  background: $gradient-brand-soft;
+}
+
+.share-cover-image {
+  width: 100%;
+  height: 100%;
+}
+
+.share-cover-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+
+  text {
+    font-size: $typography-font-size-2xl;
+    font-weight: 700;
+    color: $color-brand-primary-dark;
+  }
+}
+
+.share-card-tag,
+.share-card-foot {
+  display: block;
+  font-size: $typography-font-size-xs;
+  line-height: 1.5;
+  color: $color-text-muted;
+}
+
+.share-card-title {
+  display: block;
+  margin-top: $spacing-sm;
+  font-size: $typography-font-size-xl;
+  font-weight: 600;
+  line-height: 1.5;
+  color: $color-text-primary;
+}
+
+.share-card-excerpt {
+  display: block;
+  margin-top: $spacing-sm;
+  font-size: $typography-font-size-base;
+  line-height: 1.7;
+  color: $color-text-body;
+}
+
+.share-card-time {
+  display: block;
+  margin-top: $spacing-sm;
+  font-size: $typography-font-size-xs;
+  line-height: 1.5;
+  color: $color-text-hint;
+}
+
+.share-card-foot {
+  margin-top: $spacing-lg;
+}
+
+.share-truth {
+  display: block;
+  margin-top: $spacing-md;
+  font-size: $typography-font-size-xs;
+  line-height: 1.5;
+  color: $color-semantic-warning-strong;
+  text-align: center;
+}
+
+.share-cancel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 88rpx;
+  margin-top: $spacing-md;
+  border-radius: $border-radius-full;
+  background: $color-bg-page;
+  color: $color-text-body;
+  font-size: $typography-font-size-base;
+  font-weight: 600;
+}
+
+.share-cancel::after {
+  border: none;
 }
 
 .sheet-note {

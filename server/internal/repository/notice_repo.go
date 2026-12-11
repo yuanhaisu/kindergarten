@@ -2,12 +2,14 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"kindergarten-server/internal/domain"
 )
@@ -398,6 +400,147 @@ GROUP BY t.notice_id
 	return out, nil
 }
 
+// NoticeOverviewStats 是老师端 08 页头部概览：完整可见通知集中的总数、已发布数、
+// 已发布通知平均已读率。平均只纳入有目标家长的已发布通知，撤回通知不参与。
+type NoticeOverviewStats struct {
+	TotalCount     int64
+	PublishedCount int64
+	AvgReadRate    sql.NullInt64
+}
+
+// noticeReadUsersSQL 与 NoticeReadStatsBatch 同口径，限定在本园目标班家长内。
+const noticeReadUsersSQL = `(SELECT COUNT(DISTINCT rl.user_id)
+	FROM notice_targets t
+	INNER JOIN students s ON s.class_id = t.class_id AND s.kindergarten_id = t.kindergarten_id AND s.deleted_at IS NULL
+	INNER JOIN student_parents sp ON sp.student_id = s.id AND sp.deleted_at IS NULL
+	INNER JOIN notice_read_logs rl ON rl.notice_id = t.notice_id AND rl.user_id = sp.user_id AND rl.deleted_at IS NULL
+	WHERE t.notice_id = n.id AND t.kindergarten_id = ? AND t.deleted_at IS NULL)`
+
+// NoticeOverviewStatsForClasses 基于完整可见通知集聚合，不受列表 status/category/page 影响。
+func (r *NoticeRepo) NoticeOverviewStatsForClasses(ctx context.Context, kindergartenID uint64, classIDs []uint64, userID uint64) (NoticeOverviewStats, error) {
+	var out NoticeOverviewStats
+	visibility := "(n.status = ? AND n.creator_id = ?)"
+	args := []any{domain.NoticeStatusPublished, domain.NoticeStatusPublished, kindergartenID, kindergartenID}
+	if len(classIDs) > 0 {
+		visibility = `((EXISTS (SELECT 1 FROM notice_targets t
+			WHERE t.notice_id = n.id AND t.deleted_at IS NULL AND t.class_id IN ?)
+			AND (n.status <> ? OR n.creator_id = ?))
+			OR (n.status = ? AND n.creator_id = ?))`
+		args = append(args, classIDs, domain.NoticeStatusDraft, userID, domain.NoticeStatusDraft, userID)
+	} else {
+		args = append(args, domain.NoticeStatusDraft, userID)
+	}
+	err := r.db.WithContext(ctx).Raw(`
+SELECT COUNT(*) AS total_count,
+       COALESCE(SUM(CASE WHEN status = ? THEN 1 ELSE 0 END), 0) AS published_count,
+       ROUND(AVG(CASE WHEN status = ? AND parent_total > 0
+           THEN FLOOR(read_users * 100 / parent_total) END)) AS avg_read_rate
+FROM (
+    SELECT n.id, n.status,
+           `+noticeTargetParentTotalSQL+` AS parent_total,
+           `+noticeReadUsersSQL+` AS read_users
+    FROM notices n
+    WHERE n.kindergarten_id = ? AND n.deleted_at IS NULL AND `+visibility+`
+) visible`, args...).Scan(&out).Error
+	return out, err
+}
+
+// noticeHasUnreadParentSQL 与 NoticeReadStatsBatch 同口径：目标范围内至少一位家长没有读记录。
+// 外层查询使用 notices AS n；通知是否可见由调用方再叠加目标班条件。
+const noticeHasUnreadParentSQL = `EXISTS (
+	SELECT 1 FROM notice_targets t
+	INNER JOIN students s ON s.class_id = t.class_id AND s.kindergarten_id = t.kindergarten_id AND s.deleted_at IS NULL
+	INNER JOIN student_parents sp ON sp.student_id = s.id AND sp.deleted_at IS NULL
+	WHERE t.notice_id = n.id AND t.kindergarten_id = ? AND t.deleted_at IS NULL
+	  AND NOT EXISTS (
+		SELECT 1 FROM notice_read_logs rl
+		WHERE rl.notice_id = n.id AND rl.user_id = sp.user_id AND rl.deleted_at IS NULL
+	  )
+)`
+
+const noticeUnreadParentCountSQL = `(SELECT COUNT(DISTINCT sp.user_id)
+	FROM notice_targets t
+	INNER JOIN students s ON s.class_id = t.class_id AND s.kindergarten_id = t.kindergarten_id AND s.deleted_at IS NULL
+	INNER JOIN student_parents sp ON sp.student_id = s.id AND sp.deleted_at IS NULL
+	WHERE t.notice_id = n.id AND t.kindergarten_id = ? AND t.deleted_at IS NULL
+	  AND NOT EXISTS (
+		SELECT 1 FROM notice_read_logs rl
+		WHERE rl.notice_id = n.id AND rl.user_id = sp.user_id AND rl.deleted_at IS NULL
+	  )
+)`
+
+// CountUnreadNoticesForClasses 统计目标班命中的已发布通知条数：同一通知多班/多孩只计一次，
+// 不设 Limit，供工作台概览使用。它与 LatestUnreadNoticeForClasses 共享同一可见性与未读口径。
+func (r *NoticeRepo) CountUnreadNoticesForClasses(ctx context.Context, kindergartenID uint64, classIDs []uint64) (int64, error) {
+	var count int64
+	if len(classIDs) == 0 {
+		return count, nil
+	}
+	err := r.db.WithContext(ctx).Table("notices AS n").
+		Where("n.kindergarten_id = ? AND n.status = ? AND n.deleted_at IS NULL", kindergartenID, domain.NoticeStatusPublished).
+		Where(`EXISTS (SELECT 1 FROM notice_targets t
+			WHERE t.notice_id = n.id AND t.deleted_at IS NULL AND t.class_id IN ?)`, classIDs).
+		Where(noticeHasUnreadParentSQL, kindergartenID).
+		Count(&count).Error
+	return count, err
+}
+
+// LatestUnreadNoticeForClasses 返回目标班命中的最新一条仍有未读家长的已发布通知，
+// 以及该通知未读家长数。SQL 直接完成全量筛选，避免先 Limit(50) 再在内存漏掉更早的未读通知。
+func (r *NoticeRepo) LatestUnreadNoticeForClasses(ctx context.Context, kindergartenID uint64, classIDs []uint64) (*domain.Notice, int64, error) {
+	if len(classIDs) == 0 {
+		return nil, 0, nil
+	}
+	var row struct {
+		domain.Notice
+		UnreadParents int64 `gorm:"column:unread_parents"`
+	}
+	err := r.db.WithContext(ctx).Table("notices AS n").
+		Select("n.*, "+noticeUnreadParentCountSQL+" AS unread_parents", kindergartenID).
+		Where("n.kindergarten_id = ? AND n.status = ? AND n.deleted_at IS NULL", kindergartenID, domain.NoticeStatusPublished).
+		Where(`EXISTS (SELECT 1 FROM notice_targets t
+			WHERE t.notice_id = n.id AND t.deleted_at IS NULL AND t.class_id IN ?)`, classIDs).
+		Where(noticeHasUnreadParentSQL, kindergartenID).
+		Order("n.published_at DESC, n.created_at DESC, n.id DESC").
+		Limit(1).
+		Take(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, 0, nil
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	return &row.Notice, row.UnreadParents, nil
+}
+
+// CountNoticeRecipientsForClasses 预览阶段的家长分母：与 noticeTargetParentTotalSQL 同源，
+// 同一家长多个孩子/多个目标班只计一人。
+func (r *NoticeRepo) CountNoticeRecipientsForClasses(ctx context.Context, kindergartenID uint64, classIDs []uint64) (int64, error) {
+	if len(classIDs) == 0 {
+		return 0, nil
+	}
+	var total int64
+	err := r.db.WithContext(ctx).Raw(`SELECT COUNT(DISTINCT sp.user_id)
+		FROM students s
+		INNER JOIN student_parents sp ON sp.student_id = s.id AND sp.deleted_at IS NULL
+		WHERE s.kindergarten_id = ? AND s.class_id IN ? AND s.deleted_at IS NULL`,
+		kindergartenID, classIDs).Scan(&total).Error
+	return total, err
+}
+
+// ListNoticeRecipientUserIDs 返回通知目标范围内的去重家长账号，供未读提醒全量投递。
+// db 由调用方传入，确保提醒事务内的目标范围与读日志使用同一快照。
+func (r *NoticeRepo) ListNoticeRecipientUserIDs(ctx context.Context, db *gorm.DB, kindergartenID, noticeID uint64) ([]uint64, error) {
+	var ids []uint64
+	err := db.WithContext(ctx).Raw(`SELECT DISTINCT sp.user_id
+		FROM notice_targets t
+		INNER JOIN students s ON s.class_id = t.class_id AND s.kindergarten_id = t.kindergarten_id AND s.deleted_at IS NULL
+		INNER JOIN student_parents sp ON sp.student_id = s.id AND sp.deleted_at IS NULL
+		WHERE t.notice_id = ? AND t.kindergarten_id = ? AND t.deleted_at IS NULL
+		ORDER BY sp.user_id ASC`, noticeID, kindergartenID).Scan(&ids).Error
+	return ids, err
+}
+
 // NoticeReadStats 某通知的已读人数、确认人数、目标范围去重家长数（分母，多孩只计一人）。
 // 老师端/管理端共用这一处，保证两端 read_rate 一致；单条查询委托批量聚合，避免两套口径漂移。
 func (r *NoticeRepo) NoticeReadStats(ctx context.Context, kindergartenID, noticeID uint64) (readUsers, confirmed, parentTotal int64, err error) {
@@ -549,16 +692,51 @@ func (r *NoticeRepo) DeleteAttachmentsByNoticeID(ctx context.Context, noticeID u
 		Delete(&domain.NoticeAttachment{}).Error
 }
 
+// lockNoticeRow 与老师提醒事务共用同一行锁，线性化「先提醒」与「先已读」。
+func lockNoticeRow(tx *gorm.DB, noticeID uint64) error {
+	var notice domain.Notice
+	return tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").First(&notice, noticeID).Error
+}
+
+// LockVisibleNoticeForParent 在调用方事务内锁定通知行，同时校验园所与目标班可见性。
+// 状态与 need_confirm 必须由调用方在拿到锁后、同一事务内复核，不能退回事务外预检。
+func (r *NoticeRepo) LockVisibleNoticeForParent(tx *gorm.DB, kindergartenID, noticeID uint64, classIDs []uint64) (*domain.Notice, error) {
+	if len(classIDs) == 0 {
+		return nil, gorm.ErrRecordNotFound
+	}
+	var notice domain.Notice
+	q := r.FilterByTargetHit(tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("id = ? AND kindergarten_id = ? AND deleted_at IS NULL", noticeID, kindergartenID), classIDs)
+	if err := q.First(&notice).Error; err != nil {
+		return nil, err
+	}
+	return &notice, nil
+}
+
 // RecordReadLog 写入通知已读记录。
 // 幂等：已存在的未删记录不刷新 read_at（首次阅读时间才是展示口径）；
 // 软删记录会被复活（软删行仍占用 (notice_id, user_id) 唯一索引，直接插入会撞键）。
 func (r *NoticeRepo) RecordReadLog(ctx context.Context, noticeID, userID uint64) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockNoticeRow(tx, noticeID); err != nil {
+			return err
+		}
+		return r.RecordReadLogInTx(ctx, tx, noticeID, userID)
+	})
+}
+
+// RecordReadLogInTx 在已锁定 notice 行的事务内写入已读记录。
+func (r *NoticeRepo) RecordReadLogInTx(ctx context.Context, tx *gorm.DB, noticeID, userID uint64) error {
+	return r.recordReadLog(ctx, tx, noticeID, userID)
+}
+
+func (r *NoticeRepo) recordReadLog(ctx context.Context, db *gorm.DB, noticeID, userID uint64) error {
 	var log domain.NoticeReadLog
-	err := r.db.WithContext(ctx).Unscoped().
+	err := db.WithContext(ctx).Unscoped().
 		Where("notice_id = ? AND user_id = ?", noticeID, userID).
 		First(&log).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return r.db.WithContext(ctx).Create(&domain.NoticeReadLog{
+		return db.WithContext(ctx).Create(&domain.NoticeReadLog{
 			NoticeID: noticeID, UserID: userID, ReadAt: time.Now(),
 		}).Error
 	}
@@ -568,7 +746,7 @@ func (r *NoticeRepo) RecordReadLog(ctx context.Context, noticeID, userID uint64)
 	if !log.DeletedAt.Valid {
 		return nil
 	}
-	return r.db.WithContext(ctx).Unscoped().Model(&domain.NoticeReadLog{}).
+	return db.WithContext(ctx).Unscoped().Model(&domain.NoticeReadLog{}).
 		Where("id = ?", log.ID).
 		Updates(map[string]any{"deleted_at": nil, "read_at": time.Now()}).Error
 }
@@ -584,8 +762,29 @@ func (r *NoticeRepo) RecordReadLog(ctx context.Context, noticeID, userID uint64)
 // 更新子句按 MySQL 从左到右求值，用 deleted_at 旧值区分「复活」与「幂等」，
 // 因此 deleted_at = NULL 必须放在最后。写失败原样上抛，由调用方返回 500。
 func (r *NoticeRepo) RecordConfirmLog(ctx context.Context, noticeID, userID uint64) (time.Time, error) {
+	var confirmedAt time.Time
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockNoticeRow(tx, noticeID); err != nil {
+			return err
+		}
+		var err error
+		confirmedAt, err = r.RecordConfirmLogInTx(ctx, tx, noticeID, userID)
+		return err
+	})
+	if err != nil {
+		return time.Time{}, err
+	}
+	return confirmedAt, nil
+}
+
+// RecordConfirmLogInTx 在已锁定 notice 行的事务内幂等写入确认记录。
+func (r *NoticeRepo) RecordConfirmLogInTx(ctx context.Context, tx *gorm.DB, noticeID, userID uint64) (time.Time, error) {
+	return r.recordConfirmLog(ctx, tx, noticeID, userID)
+}
+
+func (r *NoticeRepo) recordConfirmLog(ctx context.Context, db *gorm.DB, noticeID, userID uint64) (time.Time, error) {
 	now := time.Now()
-	err := r.db.WithContext(ctx).Exec(`
+	err := db.WithContext(ctx).Exec(`
 INSERT INTO notice_read_logs (notice_id, user_id, read_at, confirmed_at, deleted_at, created_at, updated_at)
 VALUES (?, ?, ?, ?, NULL, ?, ?)
 ON DUPLICATE KEY UPDATE
@@ -598,7 +797,7 @@ ON DUPLICATE KEY UPDATE
 		return time.Time{}, err
 	}
 	var log domain.NoticeReadLog
-	if err := r.db.WithContext(ctx).
+	if err := db.WithContext(ctx).
 		Where("notice_id = ? AND user_id = ?", noticeID, userID).
 		First(&log).Error; err != nil {
 		return time.Time{}, err
@@ -607,6 +806,22 @@ ON DUPLICATE KEY UPDATE
 		return time.Time{}, errors.New("NOTICE_CONFIRM_LOG_NOT_PERSISTED")
 	}
 	return *log.ConfirmedAt, nil
+}
+
+// TryMarkNoticeReminded 原子领取一次提醒机会：同一家长 24 小时内只有第一个调用返回 true。
+// 唯一键让并发请求在 MySQL 行锁上串行；条件更新未命中时 RowsAffected=0，调用方不得写消息。
+func (r *NoticeRepo) TryMarkNoticeReminded(ctx context.Context, tx *gorm.DB, noticeID, userID uint64, now time.Time) (bool, error) {
+	res := tx.WithContext(ctx).Exec(`
+INSERT INTO notice_reminders (notice_id, user_id, last_reminded_at, deleted_at, created_at, updated_at)
+VALUES (?, ?, ?, NULL, ?, ?)
+ON DUPLICATE KEY UPDATE
+  updated_at = IF(last_reminded_at <= VALUES(last_reminded_at) - INTERVAL 24 HOUR, VALUES(updated_at), updated_at),
+  last_reminded_at = IF(last_reminded_at <= VALUES(last_reminded_at) - INTERVAL 24 HOUR, VALUES(last_reminded_at), last_reminded_at)`,
+		noticeID, userID, now, now, now)
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected > 0, nil
 }
 
 // NoticeReadRosterRow 回执名单一行：按家长去重，代表幼儿取目标范围内最小的 student_id。
@@ -656,21 +871,32 @@ func noticeReadRosterWhere(status string) (string, bool) {
 }
 
 // ListNoticeReadRoster 分页取回执名单（每家长一行）与筛选后的行数。
-// offset/limit 由服务层按统一分页规则算好；排序按 user_id 升序，保证翻页稳定。
+// keyword 同时匹配家长昵称与代表幼儿姓名；offset/limit 由服务层按统一分页规则算好，
+// 排序按 user_id 升序，保证翻页稳定。
 func (r *NoticeRepo) ListNoticeReadRoster(
 	ctx context.Context,
 	kindergartenID, noticeID uint64,
-	status string,
+	status, keyword string,
 	offset, limit int,
 ) ([]NoticeReadRosterRow, int64, error) {
 	where, ok := noticeReadRosterWhere(status)
 	if !ok {
 		return nil, 0, fmt.Errorf("INVALID_NOTICE_READ_STATUS: %s", status)
 	}
+	args := []any{noticeID, kindergartenID, noticeID}
+	if kw := strings.TrimSpace(keyword); kw != "" {
+		if where == "" {
+			where = " WHERE "
+		} else {
+			where += " AND "
+		}
+		where += "(u.nickname LIKE ? OR st.name LIKE ?)"
+		args = append(args, "%"+kw+"%", "%"+kw+"%")
+	}
 	var total int64
 	if err := r.db.WithContext(ctx).Raw(
 		"SELECT COUNT(*) "+noticeReadRosterFromSQL+where,
-		noticeID, kindergartenID, noticeID,
+		args...,
 	).Scan(&total).Error; err != nil {
 		return nil, 0, err
 	}
@@ -680,6 +906,7 @@ func (r *NoticeRepo) ListNoticeReadRoster(
 	if offset < 0 {
 		offset = 0
 	}
+	queryArgs := append(append([]any{}, args...), limit, offset)
 	var rows []NoticeReadRosterRow
 	err := r.db.WithContext(ctx).Raw(`SELECT pick.user_id,
 		COALESCE(u.nickname, '') AS parent_name,
@@ -690,7 +917,7 @@ func (r *NoticeRepo) ListNoticeReadRoster(
 		rl.confirmed_at AS confirmed_at `+noticeReadRosterFromSQL+where+`
 		ORDER BY pick.user_id ASC
 		LIMIT ? OFFSET ?`,
-		noticeID, kindergartenID, noticeID, limit, offset,
+		queryArgs...,
 	).Scan(&rows).Error
 	if err != nil {
 		return nil, 0, err

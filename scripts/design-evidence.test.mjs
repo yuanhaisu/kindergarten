@@ -21,6 +21,7 @@ import {
   defaultEvidenceRoot,
   sharedFingerprint,
   tokenFingerprint,
+  tokenSourceContent,
   validateEvidenceManifest,
   validateBuildSession,
   validateBuildStart,
@@ -503,6 +504,46 @@ test('required evidence bases fail closed when files or directories are missing 
     assert.throws(() => directoryFingerprint(root, path.join(root, 'missing-design')), /设计|目录|缺失/);
     fs.mkdirSync(path.join(root, 'parent/dist/dev/mp-weixin'), { recursive: true });
     assert.throws(() => buildFingerprint(root, 'parent'), /空|构建/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('parent token fingerprint ignores teacher-only DNA identity overrides', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'design-token-surface-'));
+  try {
+    for (const dir of ['shared-design-tokens/build/css', 'shared-design-tokens/build/scss']) {
+      fs.mkdirSync(path.join(root, dir), { recursive: true });
+    }
+    const base = `{
+  "shared": { "color": { "primary": { "value": "#111111" } } },
+  "teacher": {
+    "color": {
+      "brand": { "value": "#222222" },
+      "preview": { "value": "#333333" }
+    }
+  },
+  "parent": { "color": { "primary": { "value": "#444444" } } }
+}
+`;
+    const withTeacherIdentity = base.replace(
+      '      "brand": { "value": "#222222" },\n',
+      '      "brand": { "value": "#222222" },\n      "identity": {\n        "dna": {\n          "canvasLight": { "value": "#F4F0E7" }\n        }\n      },\n'
+    );
+    fs.writeFileSync(path.join(root, 'shared-design-tokens/tokens.json'), base);
+    fs.writeFileSync(path.join(root, 'shared-design-tokens/build/css/themes.css'), ':root {}\n');
+    fs.writeFileSync(path.join(root, 'shared-design-tokens/build/css/tokens-parent.css'), ':root {}\n');
+    fs.writeFileSync(path.join(root, 'shared-design-tokens/build/css/tokens-teacher.css'), ':root {}\n');
+    fs.writeFileSync(path.join(root, 'shared-design-tokens/build/scss/tokens-parent.scss'), '$color: #111;\n');
+    fs.writeFileSync(path.join(root, 'shared-design-tokens/build/scss/tokens-teacher.scss'), '$color: #222;\n');
+
+    const parentBefore = tokenFingerprint(root, 'parent');
+    const teacherBefore = tokenFingerprint(root, 'teacher');
+    fs.writeFileSync(path.join(root, 'shared-design-tokens/tokens.json'), withTeacherIdentity);
+
+    assert.equal(tokenSourceContent(root, 'parent'), base);
+    assert.equal(tokenFingerprint(root, 'parent'), parentBefore);
+    assert.notEqual(tokenFingerprint(root, 'teacher'), teacherBefore);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

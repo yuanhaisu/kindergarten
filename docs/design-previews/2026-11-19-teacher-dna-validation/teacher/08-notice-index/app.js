@@ -40,7 +40,6 @@
     "filter-empty",
     "detail-sheet",
     "read-status-sheet",
-    "remind-success",
     "error",
   ]);
 
@@ -99,7 +98,6 @@
 
   let openId = null;
   let unreadOpen = false;
-  let reminded = false;
   let lastTrigger = null;
   let closeTimer = null;
 
@@ -144,8 +142,6 @@
   const viewReceipts = $("view-receipts");
   const toggleUnread = $("toggle-unread");
   const editDraft = $("edit-draft");
-  const remind = $("remind");
-  const remindNote = $("remind-note");
   const unreadPanel = $("unread-panel");
   const unreadTitle = $("unread-title");
   const unreadList = $("unread-list");
@@ -328,7 +324,7 @@
     const data = sheetData();
     if (!data) return;
     const { item, detail, read, total, unread, confirmed, rate } = data;
-    const canRemind = item.status === 2;
+    const canViewUnread = item.status === 2;
 
     sheetCat.textContent = item.category_label;
     sheetStatus.textContent = item.status_label;
@@ -391,17 +387,14 @@
     // 撤回后仍可看撤回前数据，但不再有编辑或提醒。
     sheetActions.hidden = false;
     viewReceipts.hidden = item.status !== 2 && item.status !== 3;
-    toggleUnread.hidden = !canRemind;
+    toggleUnread.hidden = !canViewUnread;
     editDraft.hidden = item.status !== 0 && item.status !== 1 && item.status !== 4;
     editDraft.textContent =
       item.status === 1 ? "编辑定时" : item.status === 4 ? "编辑" : "继续编辑";
-    remind.hidden = !canRemind || unread === 0;
     toggleUnread.textContent = unreadOpen ? "收起未读家长" : "查看未读家长";
     toggleUnread.setAttribute("aria-expanded", String(unreadOpen));
-    remind.textContent = reminded ? "已提醒 · 刚刚" : "再次提醒";
-    remindNote.hidden = !(reminded && canRemind && unread > 0);
 
-    const panelVisible = canRemind && unreadOpen;
+    const panelVisible = canViewUnread && unreadOpen;
     unreadPanel.hidden = !panelVisible;
     if (panelVisible) {
       unreadTitle.textContent = `未读家长（${unread}）`;
@@ -435,7 +428,6 @@
     lastTrigger = trigger || null;
     openId = id;
     unreadOpen = !!opts.unread;
-    reminded = !!opts.reminded;
     renderSheet();
     clearTimeout(closeTimer);
     sheetLayer.hidden = false;
@@ -455,7 +447,6 @@
       if (openId) return;
       sheetLayer.hidden = true;
       unreadOpen = false;
-      reminded = false;
     }, 240);
     if (trigger && document.contains(trigger)) trigger.focus({ preventScroll: true });
   }
@@ -531,12 +522,6 @@
     renderSheet();
   });
 
-  remind.addEventListener("click", () => {
-    if (!openId) return;
-    reminded = true;
-    renderSheet();
-  });
-
   // 撤回 / 删除写在地址栏的 teacher_state 要跟着进详情，否则 08a 会按
   // mock 的「已发布」重新渲染，老师以为撤回没生效。
   fullDetail.addEventListener("click", () => {
@@ -586,7 +571,4 @@
 
   if (mode === "detail-sheet") openSheet(202, null);
   else if (mode === "read-status-sheet") openSheet(202, null, { unread: true });
-  else if (mode === "remind-success") {
-    openSheet(202, null, { unread: true, reminded: true });
-  }
 })();

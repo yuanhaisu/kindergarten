@@ -24,6 +24,10 @@ export function createTeacherNotice(data) {
   return requestWithAuth({ url: "/teacher/notices", method: "POST", data })
 }
 
+export function previewTeacherNotice(data) {
+  return requestWithAuth({ url: "/teacher/notices/preview", method: "POST", data })
+}
+
 export function updateTeacherNotice(id, data) {
   return requestWithAuth({ url: `/teacher/notices/${id}`, method: "PUT", data })
 }
