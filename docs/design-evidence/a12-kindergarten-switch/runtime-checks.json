@@ -1,0 +1,213 @@
+{
+  "ticket": "A12/#314",
+  "verdict": "PASS",
+  "generatedAt": "2026-12-11T04:14:25.174Z",
+  "tool": "WeChat DevTools CDP Runtime + Electron simulator DOM",
+  "projectPath": "parent/dist/build/mp-weixin",
+  "cdpPort": 9222,
+  "automatorPort": 9420,
+  "viewport": {
+    "width": 390,
+    "height": 844,
+    "deviceScaleFactor": 1
+  },
+  "routes": [
+    {
+      "route": "pages/kindergartens/index",
+      "checkedAt": "2026-12-11T04:14:19.115Z",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "deviceScaleFactor": 1
+      },
+      "pageViewport": {
+        "width": 390,
+        "height": 753,
+        "deviceScaleFactor": 1
+      },
+      "consoleErrors": 0,
+      "pageExceptions": 0,
+      "horizontalOverflow": false,
+      "metrics": {
+        "innerWidth": 390,
+        "innerHeight": 753,
+        "documentScrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "horizontalOverflow": false
+      },
+      "events": []
+    },
+    {
+      "route": "pages/index/index",
+      "checkedAt": "2026-12-11T04:14:22.144Z",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "deviceScaleFactor": 1
+      },
+      "pageViewport": {
+        "width": 390,
+        "height": 753,
+        "deviceScaleFactor": 1
+      },
+      "consoleErrors": 0,
+      "pageExceptions": 0,
+      "horizontalOverflow": false,
+      "metrics": {
+        "innerWidth": 390,
+        "innerHeight": 753,
+        "documentScrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "horizontalOverflow": false
+      },
+      "events": []
+    },
+    {
+      "route": "pages/profile/index",
+      "checkedAt": "2026-12-11T04:14:25.173Z",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "deviceScaleFactor": 1
+      },
+      "pageViewport": {
+        "width": 390,
+        "height": 753,
+        "deviceScaleFactor": 1
+      },
+      "consoleErrors": 0,
+      "pageExceptions": 0,
+      "horizontalOverflow": false,
+      "metrics": {
+        "innerWidth": 390,
+        "innerHeight": 753,
+        "documentScrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "horizontalOverflow": false
+      },
+      "events": []
+    }
+  ],
+  "clickEvidence": [
+    {
+      "scenario": "default",
+      "clicked": {
+        "x": 195,
+        "y": 506.4375,
+        "n": 7,
+        "idx": 2,
+        "text": "我的园所\nA12验证园-旧",
+        "timestamp": "2026-12-11T04:11:28.405Z",
+        "input": "CDP mouse",
+        "selector": ".menu-row",
+        "nth": 2
+      },
+      "route": "pages/kindergartens/index"
+    },
+    {
+      "scenario": "confirm",
+      "clicked": {
+        "x": 199.5,
+        "y": 335.28125,
+        "n": 2,
+        "idx": 1,
+        "text": "A12验证园-新",
+        "timestamp": "2026-12-11T04:11:30.876Z",
+        "input": "CDP mouse",
+        "selector": ".kg-list .kg-card .kg-name",
+        "nth": 1
+      },
+      "route": "pages/kindergartens/index"
+    },
+    {
+      "scenario": "cancel",
+      "clicked": {
+        "x": 523.9199981689453,
+        "y": 518.5179748535156,
+        "text": "取消",
+        "timestamp": "2026-12-11T04:11:31.428Z",
+        "input": "Electron native-dialog DOM"
+      },
+      "route": "pages/kindergartens/index"
+    },
+    {
+      "scenario": "success",
+      "clicked": {
+        "x": 658.0800170898438,
+        "y": 518.5179748535156,
+        "text": "切换",
+        "timestamp": "2026-12-11T04:11:32.792Z",
+        "input": "Electron native-dialog DOM"
+      },
+      "route": "pages/index/index"
+    },
+    {
+      "scenario": "error",
+      "clicked": {
+        "x": 658.0800170898438,
+        "y": 518.5179748535156,
+        "text": "切换",
+        "timestamp": "2026-12-11T04:11:38.126Z",
+        "input": "Electron native-dialog DOM"
+      },
+      "route": "pages/kindergartens/index"
+    },
+    {
+      "scenario": "return",
+      "clicked": {
+        "x": 195,
+        "y": 250.671875,
+        "n": 1,
+        "idx": 0,
+        "text": "返回我的",
+        "timestamp": "2026-12-11T04:11:38.561Z",
+        "input": "CDP mouse",
+        "selector": ".kg-switch-error .state-btn--ghost",
+        "nth": 0
+      },
+      "route": "pages/profile/index"
+    },
+    {
+      "scenario": "navigation-error",
+      "clicked": {
+        "x": 658.0800170898438,
+        "y": 518.5179748535156,
+        "text": "切换",
+        "timestamp": "2026-12-11T04:11:42.567Z",
+        "input": "Electron native-dialog DOM"
+      },
+      "route": "pages/kindergartens/index"
+    },
+    {
+      "scenario": "return-home",
+      "clicked": {
+        "x": 195,
+        "y": 273.0625,
+        "n": 1,
+        "idx": 0,
+        "text": "返回首页",
+        "timestamp": "2026-12-11T04:11:44.135Z",
+        "input": "CDP mouse",
+        "selector": ".kg-switch-error .state-btn",
+        "nth": 0
+      },
+      "route": "pages/index/index"
+    },
+    {
+      "scenario": "profile-entry",
+      "clicked": {
+        "x": 329.25,
+        "y": 686.40625,
+        "n": 4,
+        "idx": 3,
+        "text": "我的",
+        "timestamp": "2026-12-11T04:11:44.862Z",
+        "input": "CDP mouse",
+        "selector": ".ctb__item",
+        "nth": 3
+      },
+      "route": "pages/profile/index"
+    }
+  ],
+  "rawInteractionLogSha256": "f73830b2a31e4fd1ae3b274324620cfb77bae3da245f4bc938be1cd4003efacc"
+}

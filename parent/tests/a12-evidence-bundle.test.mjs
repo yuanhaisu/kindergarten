@@ -41,12 +41,17 @@ test("A12 evidence bundle hashes and references form a closed chain", () => {
   const reviewer = readJson(join(BUNDLE, "reviewer.json"))
   const vision = readJson(join(BUNDLE, "mcp-vision.json"))
   const log = readJson(join(BUNDLE, "interaction-log.json"))
+  const runtimeRef = manifest.runtimeChecks
+  assert.ok(runtimeRef?.uri, "runtime checks reference")
+  assertBytes(join(BUNDLE, runtimeRef.uri), runtimeRef.sha256, "runtime checks")
 
   for (const ref of [
     manifest.capture.buildSession,
+    manifest.verificationBuild.session,
     manifest.reviewer,
     manifest.mcpVision,
-    manifest.interactionEvidence
+    manifest.interactionEvidence,
+    runtimeRef
   ]) {
     assertBytes(join(BUNDLE, ref.uri), ref.sha256, ref.uri)
   }
@@ -59,6 +64,29 @@ test("A12 evidence bundle hashes and references form a closed chain", () => {
     .sort()
   assert.deepEqual([...artifactUris].sort(), pngUris, "every PNG must be owned by the manifest")
 
+  const jsonUris = readdirSync(BUNDLE)
+    .filter((name) => name.endsWith(".json") && name !== "manifest.json")
+    .sort()
+  const ownedJsonUris = [
+    manifest.capture.buildSession.uri,
+    manifest.verificationBuild.session.uri,
+    manifest.reviewer.uri,
+    manifest.mcpVision.uri,
+    manifest.interactionEvidence.uri,
+    runtimeRef.uri
+  ].sort()
+  assert.deepEqual(jsonUris, ownedJsonUris, "every JSON metadata file must be owned by the manifest")
+
+  const mainArtifacts = manifest.artifacts.filter((item) => item.supplemental !== true)
+  for (const artifact of mainArtifacts) {
+    assert.equal(artifact.width, 390, `${artifact.uri} viewport width`)
+    assert.equal(artifact.height, 844, `${artifact.uri} viewport height`)
+  }
+  const confirmMain = mainArtifacts.find((item) => item.scenario === "confirm")
+  assert.ok(confirmMain, "confirm scenario requires a 390x844 main artifact")
+  const confirmCrop = manifest.artifacts.find((item) => item.uri === "kindergartens-confirm-redacted.png")
+  assert.equal(confirmCrop?.supplemental, true, "native dialog crop must be supplemental")
+
   for (const artifact of manifest.artifacts) {
     assertBytes(join(BUNDLE, artifact.uri), artifact.sha256, artifact.uri)
     const visionResult = vision.results.find((item) => item.file === artifact.uri)
@@ -67,13 +95,29 @@ test("A12 evidence bundle hashes and references form a closed chain", () => {
     assert.equal(visionResult.verdict, "PASS", `${artifact.uri} vision verdict`)
   }
   assert.equal(vision.results.length, manifest.artifacts.length, "vision must cover exactly the manifest artifacts")
+  assert.equal(reviewer.verdict, "PASS", "reviewer verdict")
+  assert.equal(vision.verdict, "PASS", "vision verdict")
+  for (const scenario of reviewer.scenarios) {
+    assert.equal(scenario.verdict, "PASS", `${scenario.scenario} reviewer verdict`)
+  }
+  for (const result of vision.results) {
+    assert.equal(result.sensitiveDataVisible, false, `${result.file} sensitive data`)
+    assert.equal(result.stateRecognizable, true, `${result.file} state recognizable`)
+  }
 
   const reviewerArtifacts = reviewer.scenarios.map((item) => item.resultArtifact.uri).sort()
-  assert.deepEqual(reviewerArtifacts, [...artifactUris].sort(), "reviewer must cover exactly the manifest artifacts")
+  assert.deepEqual(reviewerArtifacts, mainArtifacts.map((item) => item.uri).sort(), "reviewer must cover exactly the main artifacts")
   for (const scenario of reviewer.scenarios) {
-    const artifact = manifest.artifacts.find((item) => item.uri === scenario.resultArtifact.uri)
+    const artifact = mainArtifacts.find((item) => item.uri === scenario.resultArtifact.uri)
     assert.ok(artifact, `${scenario.scenario} artifact missing from manifest`)
     assert.equal(scenario.resultArtifact.sha256, artifact.sha256, `${scenario.scenario} artifact hash`)
+    assert.equal(scenario.resultArtifact.capturedAt, artifact.capturedAt, `${scenario.scenario} artifact capture time`)
+  }
+  for (const supplemental of manifest.artifacts.filter((item) => item.supplemental === true)) {
+    const reference = reviewer.supplementalArtifacts?.find((item) => item.uri === supplemental.uri)
+    assert.ok(reference, `${supplemental.uri} missing reviewer supplemental reference`)
+    assert.equal(reference.scenario, supplemental.scenario, `${supplemental.uri} supplemental scenario`)
+    assert.equal(reference.sha256, supplemental.sha256, `${supplemental.uri} supplemental hash`)
   }
 
   for (const [name, expected] of Object.entries(manifest.sourceHashes)) {
@@ -122,6 +166,39 @@ test("A12 evidence bundle hashes and references form a closed chain", () => {
   assert.equal(verificationSession.startedAt, manifest.verificationBuild.startedAt)
   assert.equal(verificationSession.completedAt, manifest.verificationBuild.completedAt)
   assert.equal(verificationSession.command, manifest.verificationBuild.command)
+
+  const runtime = readJson(join(BUNDLE, runtimeRef.uri))
+  const captureCompleted = Date.parse(captureBuild.completedAt)
+  const captureStarted = Date.parse(log.capturedAt)
+  const captureFinished = Date.parse(log.completedAt)
+  const verificationStarted = Date.parse(manifest.verificationBuild.startedAt)
+  const verificationCompleted = Date.parse(manifest.verificationBuild.completedAt)
+  assert.ok(captureCompleted <= captureStarted, "capture starts after capture build")
+  assert.ok(captureStarted <= captureFinished, "capture log start/end order")
+  assert.ok(captureFinished <= verificationStarted, "verification build starts after capture")
+  assert.ok(verificationCompleted <= Date.parse(reviewer.reviewedAt), "review follows verification build")
+  assert.ok(verificationCompleted <= Date.parse(vision.analyzedAt), "vision follows verification build")
+  assert.ok(captureFinished <= Date.parse(runtime.generatedAt), "runtime checks follow capture")
+  assert.ok(Date.parse(runtime.generatedAt) <= Date.parse(reviewer.reviewedAt), "review follows runtime checks")
+  for (const step of log.steps) {
+    assert.equal(step.artifact.capturedAt, step.completedAt, `${step.scenario} artifact capture time`)
+  }
+})
+
+test("A12 runtime checks prove the 390x844 viewport is clean", () => {
+  const manifest = readJson(join(BUNDLE, "manifest.json"))
+  const runtime = readJson(join(BUNDLE, manifest.runtimeChecks.uri))
+  assert.equal(runtime.verdict, "PASS")
+  assert.deepEqual(runtime.viewport, { width: 390, height: 844, deviceScaleFactor: 1 })
+  const routes = new Map(runtime.routes.map((item) => [item.route, item]))
+  for (const route of ["pages/kindergartens/index", "pages/index/index", "pages/profile/index"]) {
+    const check = routes.get(route)
+    assert.ok(check, `${route} runtime check missing`)
+    assert.equal(check.consoleErrors, 0, `${route} console errors`)
+    assert.equal(check.pageExceptions, 0, `${route} page exceptions`)
+    assert.equal(check.horizontalOverflow, false, `${route} horizontal overflow`)
+    assert.deepEqual(check.events, [], `${route} raw runtime events`)
+  }
 })
 
 test("A12 interaction chronology is self-consistent", () => {

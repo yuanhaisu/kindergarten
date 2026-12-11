@@ -1,35 +1,35 @@
 {
   "schemaVersion": 1,
   "ticket": "A12/#314",
-  "generatedAt": "2026-12-10T19:19:12Z",
-  "capturedAt": "2026-12-10T19:17:34.609Z",
-  "reviewedAt": "2026-12-10T19:19:12Z",
+  "generatedAt": "2026-12-11T04:21:54.693Z",
+  "capturedAt": "2026-12-11T04:11:25.976Z",
+  "reviewedAt": "2026-12-11T04:21:54.693Z",
   "capture": {
     "surface": "parent",
-    "tool": "WeChat DevTools CDP touch/mouse input + Electron native-dialog DOM",
+    "tool": "WeChat DevTools CDP mouse input + Electron native-dialog DOM",
     "cdpPort": 9222,
     "buildPath": "parent/dist/build/mp-weixin",
     "buildSession": {
       "uri": "capture-build-session.json",
-      "sha256": "3c13c306c1cf7e88a89926956a3b32874efe6fc07e27275507823fe4b3a5e074"
+      "sha256": "58e0e128681419d1695d45314312ab31c88d7c02a8eea18b73287f34fb497339"
     },
     "build": {
-      "commit": "a4cee0d64f971d58df4375e5cfb85b726af0a683",
-      "tree": "8eb5dd32a8e399f851f4d033f907527e41e14ff3",
+      "commit": "e0ded3c601beec0e3ff2c0d99a53ac0433665c50",
+      "tree": "e17b88d97c136107f7decec81f9b6638d26ce02c",
       "dirty": true,
       "sourceSha256": "7b0055f571db910a42a883089dbc770a99fd48ee76bd7e45546759d1c2d57457",
       "designSourceSha256": "0023a52a2d5a45d7fcab08e5145787ced5d40b8ac49e7114084afd9e32d5285a",
       "sha256": "c659c2a6d5d6050bcffb2bb481990995a7dc9d2618d2045ea6f15d30fc128eda",
       "buildSha256": "c659c2a6d5d6050bcffb2bb481990995a7dc9d2618d2045ea6f15d30fc128eda",
-      "createdAt": "2026-12-10T19:13:28.451Z",
-      "startedAt": "2026-12-10T19:13:13.566Z",
-      "completedAt": "2026-12-10T19:13:28.451Z",
+      "createdAt": "2026-12-11T03:32:01.423Z",
+      "startedAt": "2026-12-11T03:31:43.091Z",
+      "completedAt": "2026-12-11T03:32:01.423Z",
       "command": "npm run build:mp-weixin"
     },
     "buildEnvironment": {
       "VITE_API_BASE_URL": "http://127.0.0.1:8080/api/v1",
       "VITE_UPLOAD_URL": "http://127.0.0.1:8080/api/v1/common/upload",
-      "VITE_SITE_URL": "http://127.0.0.1:3000"
+      "VITE_SITE_URL": "http://localhost:3000"
     },
     "runtimeOverrides": {
       "ideAppid": "wxbfb5f81a87f73a61",
@@ -52,18 +52,18 @@
   },
   "reviewer": {
     "uri": "reviewer.json",
-    "sha256": "4589fd05c1968ddb57fcdc60c106a80e0f4d8ac8567e8732c404462b74ab772f",
+    "sha256": "d301c6254d0e501ea9fe12571d50de746c64f52f04707996342c4421df049592",
     "verdict": "PASS"
   },
   "mcpVision": {
     "uri": "mcp-vision.json",
-    "sha256": "e61b98b5d4f770b8ee6dc15e2300646654275ce5fc583fbabf39bc0b9b9f42a6",
+    "sha256": "9291381c50803fd2036b233f90e12b0685b4da5148ea1f3bce16e5c96c1e6b03",
     "verdict": "PASS"
   },
   "interactionEvidence": {
     "kind": "raw interaction log",
     "uri": "interaction-log.json",
-    "sha256": "68b7bc22ff12e49b3327bd11583ea22e9a0afa294d24fa7f7c7d7c28ee6cbd18",
+    "sha256": "eab36babc169343e3a0ca4f000add421d2b5e695a3ada5aa46a406baf52d4d06",
     "rawTranscriptRetained": true,
     "attestedScenarios": [
       "default",
@@ -77,58 +77,63 @@
       "profile-entry"
     ]
   },
+  "runtimeChecks": {
+    "uri": "runtime-checks.json",
+    "sha256": "43eb35a0b5b9569a651781d6cbc6f746871e8868f3e470eb3648ab4e033d3554",
+    "verdict": "PASS"
+  },
   "artifacts": [
     {
       "uri": "kindergartens-default-redacted.png",
-      "sha256": "9306359f8dec89f89a728219447534ed995714e4b9015bcf6467396c7e4048ad",
+      "sha256": "67357c1cbbfe67fcd01b4a708fd5cc976a9596c84a25288578a202fe0d30d3a3",
       "width": 390,
-      "height": 753,
-      "capturedAt": "2026-12-10T19:17:39.824Z",
+      "height": 844,
+      "capturedAt": "2026-12-11T04:11:30.591Z",
       "scenario": "default",
       "redactions": []
     },
     {
-      "uri": "kindergartens-confirm-redacted.png",
-      "sha256": "d23b043a5cef25f977d7d3f6eaaf4012ad6d1cc1e732533468a9d06b43f97fcb",
-      "width": 136,
-      "height": 78,
-      "capturedAt": "2026-12-10T19:17:39.942Z",
+      "uri": "kindergartens-confirm-viewport-redacted.png",
+      "sha256": "ec3657962a76d8d38ecf17dbb91354c51c30490cb9bf574035a14c51c6355769",
+      "width": 390,
+      "height": 844,
+      "capturedAt": "2026-12-11T04:11:31.093Z",
       "scenario": "confirm",
       "redactions": []
     },
     {
       "uri": "kindergartens-cancel-redacted.png",
-      "sha256": "9306359f8dec89f89a728219447534ed995714e4b9015bcf6467396c7e4048ad",
+      "sha256": "67357c1cbbfe67fcd01b4a708fd5cc976a9596c84a25288578a202fe0d30d3a3",
       "width": 390,
-      "height": 753,
-      "capturedAt": "2026-12-10T19:17:41.539Z",
+      "height": 844,
+      "capturedAt": "2026-12-11T04:11:32.182Z",
       "scenario": "cancel",
       "redactions": []
     },
     {
       "uri": "home-switch-success-redacted.png",
-      "sha256": "eb8f9ce15507f9ce4cfe2a61c48fb7c3d5dcf616a955518743b9ce6bc52a28a2",
+      "sha256": "c0f23f8dea8687eb2ff25725c8a6efb2ca0051dbb9332c1e05b7613b0db48c63",
       "width": 390,
-      "height": 753,
-      "capturedAt": "2026-12-10T19:17:44.112Z",
+      "height": 844,
+      "capturedAt": "2026-12-11T04:11:34.577Z",
       "scenario": "success",
       "redactions": []
     },
     {
       "uri": "kindergartens-error-redacted.png",
-      "sha256": "c18f7941525b4796c76d92a7983b5257b8fe5ab6eb9f313999c77147ba290323",
+      "sha256": "fd6d569284a21dfa2611b7b40cb7b22e9358eb7d1b240ad8f918ee32abccbd72",
       "width": 390,
-      "height": 753,
-      "capturedAt": "2026-12-10T19:17:47.483Z",
+      "height": 844,
+      "capturedAt": "2026-12-11T04:11:38.252Z",
       "scenario": "error",
       "redactions": []
     },
     {
       "uri": "profile-return-redacted.png",
-      "sha256": "6967357612968338228bdefd5f14a7cc27a57ca909a6568e024a63105171844b",
+      "sha256": "393be154eaaa4d628da98e84c1d5f1668a07b532a8ed4df7ded40afb0fe1da91",
       "width": 390,
-      "height": 753,
-      "capturedAt": "2026-12-10T19:17:48.853Z",
+      "height": 844,
+      "capturedAt": "2026-12-11T04:11:39.216Z",
       "scenario": "return",
       "redactions": [
         {
@@ -144,28 +149,28 @@
     },
     {
       "uri": "kindergartens-navigation-error-redacted.png",
-      "sha256": "5b6c8b03a38cca9fa01bee6babed26a39145e8ad6b6263078cbd97a4987c33cc",
+      "sha256": "4b3249b8524057f961ca5d61ee771ab0f9e5173c2f2c278c9ee21e2b1834b438",
       "width": 390,
-      "height": 753,
-      "capturedAt": "2026-12-10T19:17:53.259Z",
+      "height": 844,
+      "capturedAt": "2026-12-11T04:11:43.819Z",
       "scenario": "navigation-error",
       "redactions": []
     },
     {
       "uri": "home-return-from-navigation-error-redacted.png",
-      "sha256": "eb8f9ce15507f9ce4cfe2a61c48fb7c3d5dcf616a955518743b9ce6bc52a28a2",
+      "sha256": "40f777854b87c56390d607017fbe62c1094c5ecaa7061733fa03609b992ac94b",
       "width": 390,
-      "height": 753,
-      "capturedAt": "2026-12-10T19:17:54.604Z",
+      "height": 844,
+      "capturedAt": "2026-12-11T04:11:44.557Z",
       "scenario": "return-home",
       "redactions": []
     },
     {
       "uri": "profile-default-redacted.png",
-      "sha256": "b0620916bca137e04733c86d44f9e855c8dae6ff2e30ac007e2ecc46498fa907",
+      "sha256": "103455997ba72c172a50999eb07c4ae8dc6b81b80da1c3e6b008f3d4d8386fd7",
       "width": 390,
-      "height": 753,
-      "capturedAt": "2026-12-10T19:17:55.987Z",
+      "height": 844,
+      "capturedAt": "2026-12-11T04:11:45.594Z",
       "scenario": "profile-entry",
       "redactions": [
         {
@@ -178,6 +183,16 @@
           ]
         }
       ]
+    },
+    {
+      "uri": "kindergartens-confirm-redacted.png",
+      "sha256": "4c68f75ff91b31277b84a85d23b90fbccce35d7bedb7d536684e0604578a16df",
+      "width": 268,
+      "height": 178,
+      "capturedAt": "2026-12-11T04:11:31.093Z",
+      "scenario": "confirm",
+      "redactions": [],
+      "supplemental": true
     }
   ],
   "sourceHashes": {
@@ -185,7 +200,7 @@
     "parent/src/pages/profile/index.vue": "d230df0e19f769de906967fbb12e5a9dca8b75dbdbfbeb08d2568643831f74d4",
     "parent/tests/kindergartens-page.test.mjs": "a6657c0a88e40e0facdf6b9f5c23d6160c00f62156383bd425c8d65625de830d",
     "parent/tests/http-session.test.mjs": "94743cb3d4e3a04a0de41e6f17175fec18c328a2670ae73c75d58db5789a05ec",
-    "parent/tests/a12-evidence-bundle.test.mjs": "99c8fdc1af0dd97c48a3687f2902734e91f241e409e7961300faf67ea7b8366b",
+    "parent/tests/a12-evidence-bundle.test.mjs": "4e3388d02ab42a32a1a0a73fe5f60f6048f11f7f13b5d5c6099af754d8c484c2",
     "parent/src/utils/brand.js": "eaf2aba54f82a55799ba9ad61b7222b6edf8d29214d261e87657a4842b790c45",
     "parent/src/utils/kindergartenBrand.mjs": "21c810e49caf6a881e887f9afa1a17831c5e736dba16c17836c17941ec0e83f0",
     "docs/tests/TEST_CATALOG.md": "a19381bb6979acc0fbd54f3a450698b4733822eab7b9cfefb35b92534abb311f",
@@ -203,26 +218,27 @@
     "31-profile remains pending; profile screenshots are entry/return evidence only.",
     "The temporary parent has no bound child, so the successful home navigation renders the legitimate bind-child empty state. The real switch API response and switchTab route are recorded in interaction-log.json.",
     "Cancel/default and home-success/home-return intentionally share pixel hashes because the resulting UI is unchanged; each interaction still has its own timestamp, click, request/response summary, and result reference.",
+    "The native confirmation crop is supplemental; the confirm scenario also retains a 390x844 main page artifact.",
     "The local build used localhost API URL overrides. The IDE runtime used a locally available reviewer appid with urlCheck disabled; authenticated requests used a temporary parent token for the real parent AppID and no WeChat login request was performed. project.config.json was restored and the verification build revalidated after capture.",
     "Capture and verification are separate real build sessions for the final A12 implementation; no production code changed after capture.",
-    "Evidence metadata is validated by parent/tests/a12-evidence-bundle.test.mjs, including raw-byte hashes, click chronology, artifact ownership, and toolchain declarations."
+    "Evidence metadata is validated by parent/tests/a12-evidence-bundle.test.mjs, including raw-byte hashes, click chronology, artifact ownership, runtime checks, and toolchain declarations."
   ],
   "verificationBuild": {
-    "commit": "a4cee0d64f971d58df4375e5cfb85b726af0a683",
-    "tree": "8eb5dd32a8e399f851f4d033f907527e41e14ff3",
+    "commit": "e0ded3c601beec0e3ff2c0d99a53ac0433665c50",
+    "tree": "e17b88d97c136107f7decec81f9b6638d26ce02c",
     "dirty": true,
     "sourceSha256": "7b0055f571db910a42a883089dbc770a99fd48ee76bd7e45546759d1c2d57457",
     "designSourceSha256": "0023a52a2d5a45d7fcab08e5145787ced5d40b8ac49e7114084afd9e32d5285a",
     "sha256": "c659c2a6d5d6050bcffb2bb481990995a7dc9d2618d2045ea6f15d30fc128eda",
     "buildSha256": "c659c2a6d5d6050bcffb2bb481990995a7dc9d2618d2045ea6f15d30fc128eda",
-    "createdAt": "2026-12-10T19:19:03.942Z",
-    "startedAt": "2026-12-10T19:18:47.920Z",
-    "completedAt": "2026-12-10T19:19:03.942Z",
+    "createdAt": "2026-12-11T04:19:23.286Z",
+    "startedAt": "2026-12-11T04:18:37.041Z",
+    "completedAt": "2026-12-11T04:19:23.286Z",
     "command": "npm run build:mp-weixin",
     "session": {
       "uri": "verification-build-session.json",
-      "sha256": "ed23c96df418cc8fd6017ad6731f621ad165f6a0f3112bc19f595eccf91e950d"
+      "sha256": "c3eb241d785a0f7a9d7a300906bafd18cf9465c36bf9447970c7199cfd2384d4"
     }
   },
-  "metadataReviewedAt": "2026-12-10T19:19:12Z"
+  "metadataReviewedAt": "2026-12-11T04:21:54.693Z"
 }

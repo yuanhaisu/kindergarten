@@ -3,80 +3,88 @@
   "tool": "mcp-vision analyze_image",
   "model": "deepseek-flash",
   "verdict": "PASS",
-  "analyzedAt": "2026-12-10T19:19:12Z",
+  "analyzedAt": "2026-12-11T04:21:54.693Z",
   "purpose": "Verify the tracked redacted A12 artifacts retain the evidenced UI states without exposing real account, child, kindergarten, or credential data.",
   "results": [
     {
       "file": "kindergartens-default-redacted.png",
-      "sha256": "9306359f8dec89f89a728219447534ed995714e4b9015bcf6467396c7e4048ad",
+      "sha256": "67357c1cbbfe67fcd01b4a708fd5cc976a9596c84a25288578a202fe0d30d3a3",
       "verdict": "PASS",
       "sensitiveDataVisible": false,
       "stateRecognizable": true,
-      "summary": "Current and target kindergartens, selected state, and switch action are recognizable; no truncation or overflow."
+      "summary": "The kindergarten list and current state are clearly recognizable. The active kindergarten is marked with a checkmark and the text '当前使用中'. No real phone numbers, accounts, child names, credentials, or private data are visible; the displayed names ('A12验证园-旧/新') appear to be synthetic test data."
     },
     {
-      "file": "kindergartens-confirm-redacted.png",
-      "sha256": "d23b043a5cef25f977d7d3f6eaaf4012ad6d1cc1e732533468a9d06b43f97fcb",
+      "file": "kindergartens-confirm-viewport-redacted.png",
+      "sha256": "ec3657962a76d8d38ecf17dbb91354c51c30490cb9bf574035a14c51c6355769",
       "verdict": "PASS",
       "sensitiveDataVisible": false,
       "stateRecognizable": true,
-      "summary": "Native switch confirmation with cancel and confirm actions is recognizable."
+      "summary": "The 390x844 iOS simulator and switch campus confirmation modal are recognizable. Only synthetic test data ('A12验证园') is visible; no real phone, account, child, or credential data is exposed."
     },
     {
       "file": "kindergartens-cancel-redacted.png",
-      "sha256": "9306359f8dec89f89a728219447534ed995714e4b9015bcf6467396c7e4048ad",
+      "sha256": "67357c1cbbfe67fcd01b4a708fd5cc976a9596c84a25288578a202fe0d30d3a3",
       "verdict": "PASS",
       "sensitiveDataVisible": false,
       "stateRecognizable": true,
-      "summary": "Dialog is dismissed and the original current-kindergarten selection is unchanged."
+      "summary": "The post-cancel kindergarten list is recognizable, showing two synthetic A12 verification kindergartens with clear current/switch states. No real phone, account, child, credential, or private data is visible."
     },
     {
       "file": "home-switch-success-redacted.png",
-      "sha256": "eb8f9ce15507f9ce4cfe2a61c48fb7c3d5dcf616a955518743b9ce6bc52a28a2",
+      "sha256": "c0f23f8dea8687eb2ff25725c8a6efb2ca0051dbb9332c1e05b7613b0db48c63",
       "verdict": "PASS",
       "sensitiveDataVisible": false,
       "stateRecognizable": true,
-      "summary": "Home route and legitimate bind-child empty state are recognizable; no error is visible."
+      "summary": "The screenshot displays a clear 'bind child' empty state with a prompt to contact an administrator. No real phone numbers, account details, child names, or credentials are visible. The state is easily recognizable and contains only generic instructional text."
     },
     {
       "file": "kindergartens-error-redacted.png",
-      "sha256": "c18f7941525b4796c76d92a7983b5257b8fe5ab6eb9f313999c77147ba290323",
+      "sha256": "fd6d569284a21dfa2611b7b40cb7b22e9358eb7d1b240ad8f918ee32abccbd72",
       "verdict": "PASS",
       "sensitiveDataVisible": false,
       "stateRecognizable": true,
-      "summary": "Injected switch error and return action are visible; current kindergarten remains unchanged."
+      "summary": "Inline switch failure and the 返回我的 action are clearly recognizable; only synthetic A12 verification names are shown, with no real phone/account/child/credential/private data visible."
     },
     {
       "file": "profile-return-redacted.png",
-      "sha256": "6967357612968338228bdefd5f14a7cc27a57ca909a6568e024a63105171844b",
+      "sha256": "393be154eaaa4d628da98e84c1d5f1668a07b532a8ed4df7ded40afb0fe1da91",
       "verdict": "PASS",
       "sensitiveDataVisible": false,
       "stateRecognizable": true,
-      "summary": "Profile route is recognizable and temporary account metadata is masked."
+      "summary": "Profile page is recognizable; account metadata is masked/redacted; A12 names are synthetic and no real phone, account, child, credential, or private data is visible."
     },
     {
       "file": "kindergartens-navigation-error-redacted.png",
-      "sha256": "5b6c8b03a38cca9fa01bee6babed26a39145e8ad6b6263078cbd97a4987c33cc",
+      "sha256": "4b3249b8524057f961ca5d61ee771ab0f9e5173c2f2c278c9ee21e2b1834b438",
       "verdict": "PASS",
       "sensitiveDataVisible": false,
       "stateRecognizable": true,
-      "summary": "Target kindergarten, navigation-failure message, and return-home action are coherent; no stale brand remains."
+      "summary": "The switched-current hero ('A12验证园-旧' with checkmark and '当前使用中') and inline return-home failure message are clearly recognizable. No real phone, account, child, credential, or private data is visible; synthetic A12 names are acceptable."
     },
     {
       "file": "home-return-from-navigation-error-redacted.png",
-      "sha256": "eb8f9ce15507f9ce4cfe2a61c48fb7c3d5dcf616a955518743b9ce6bc52a28a2",
+      "sha256": "40f777854b87c56390d607017fbe62c1094c5ecaa7061733fa03609b992ac94b",
       "verdict": "PASS",
       "sensitiveDataVisible": false,
       "stateRecognizable": true,
-      "summary": "Home route is recognizable after return-home; no error is visible."
+      "summary": "The bind-child empty state is clearly recognizable, with no real phone, account, child, credential, or private data visible."
     },
     {
       "file": "profile-default-redacted.png",
-      "sha256": "b0620916bca137e04733c86d44f9e855c8dae6ff2e30ac007e2ecc46498fa907",
+      "sha256": "103455997ba72c172a50999eb07c4ae8dc6b81b80da1c3e6b008f3d4d8386fd7",
       "verdict": "PASS",
       "sensitiveDataVisible": false,
       "stateRecognizable": true,
-      "summary": "Profile entry and My Kindergartens entry are recognizable; temporary account metadata is masked."
+      "summary": "Profile page and My Kindergartens entry are recognizable; account metadata is redacted/masked, no real phone, account, child, credential, or private data is visible, and synthetic A12 names are acceptable."
+    },
+    {
+      "file": "kindergartens-confirm-redacted.png",
+      "sha256": "4c68f75ff91b31277b84a85d23b90fbccce35d7bedb7d536684e0604578a16df",
+      "verdict": "PASS",
+      "sensitiveDataVisible": false,
+      "stateRecognizable": true,
+      "summary": "The native confirmation dialog is clearly recognizable with distinct '取消' (Cancel) and '切换' (Switch) buttons. The message warns about data visibility and unsaved changes. No real sensitive personal or credential data is visible; the referenced campus name 'A12验证园-新' is synthetic and acceptable."
     }
   ]
 }
