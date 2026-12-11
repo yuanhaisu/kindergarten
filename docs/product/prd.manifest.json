@@ -961,16 +961,19 @@
       "design": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/01-growth-create",
       "scope": "v1",
       "states": [
-        { "id": "empty", "query": "", "kind": "default" },
-        { "id": "ready", "query": "state=ready", "kind": "v1" },
-        { "id": "published", "query": "state=published", "kind": "v1" },
-        { "id": "edit", "query": "id=101&state=edit", "kind": "v1" }
+        { "id": "default", "query": "", "kind": "default" },
+        { "id": "photo-text", "query": "", "kind": "v1" },
+        { "id": "publishing", "query": "", "kind": "v1" },
+        { "id": "success", "query": "", "kind": "v1" },
+        { "id": "error", "query": "", "kind": "v1" },
+        { "id": "expired-readonly", "query": "", "kind": "contract" },
+        { "id": "edit", "query": "id=<record>&state=edit", "kind": "v1" }
       ],
       "stateStatus": "notes",
       "params": ["from=02", "id=<record>", "state=edit", "teacher_state"],
-      "contract": { "files": ["backend/api/api-teacher/06-growth.md"], "status": "todo" },
-      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "发布后只显示已发布/给谁，不显示已读；编辑只纠错；append 回落默认。"
+      "contract": { "files": ["backend/api/api-teacher/06-growth.md"], "status": "done" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "in-progress", "ids": ["TC-NEW-TGR-0008", "TC-NEW-TGR-0009", "TC-NEW-TGR-0010"] },
+      "notes": "G4/H04 移出语音与删除；照片→一句话→发布，补充观察默认收起；DNA/runtime evidence pending #326，未 accept。"
     },
     {
       "id": "teacher/02-home-feed",
@@ -1258,12 +1261,17 @@
       "group": "baseline",
       "design": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/06-growth-index",
       "scope": "baseline",
-      "states": [],
-      "stateStatus": "frozen",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" },
+        { "id": "empty", "query": "", "kind": "contract" },
+        { "id": "error", "query": "", "kind": "contract" },
+        { "id": "expired-readonly", "query": "", "kind": "contract" }
+      ],
+      "stateStatus": "notes",
       "params": [],
       "contract": { "files": ["backend/api/api-teacher/06-growth.md"], "status": "baseline-frozen" },
-      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "frozen", "ids": [] },
-      "notes": "baseline 7 页之一。"
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "in-progress", "ids": ["TC-NEW-TGR-0015"] },
+      "notes": "baseline 7 页之一；#316 仅补 default/empty/error/expired-readonly 功能回归，不计 DNA；runtime evidence pending #326。"
     },
     {
       "id": "teacher/07-growth-detail",
@@ -1274,12 +1282,18 @@
       "group": "baseline",
       "design": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/07-growth-detail",
       "scope": "baseline",
-      "states": [],
-      "stateStatus": "frozen",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" },
+        { "id": "comments-loading", "query": "", "kind": "contract" },
+        { "id": "comments-error", "query": "", "kind": "contract" },
+        { "id": "edit", "query": "", "kind": "contract" },
+        { "id": "comment", "query": "", "kind": "contract" }
+      ],
+      "stateStatus": "notes",
       "params": [],
       "contract": { "files": ["backend/api/api-teacher/06-growth.md"], "status": "baseline-frozen" },
-      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "frozen", "ids": [] },
-      "notes": "baseline 7 页之一；旧 PNG 与源码不同步为历史遗留，本轮冻结。"
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "in-progress", "ids": ["TC-NEW-TGR-0011", "TC-NEW-TGR-0012", "TC-NEW-TGR-0013", "TC-NEW-TGR-0014"] },
+      "notes": "baseline 7 页之一；#316 仅补正文/评论独立加载与编辑/评论功能回归，G4 移出删除和语音，不计 DNA；runtime evidence pending #326。"
     }
   ]
 }

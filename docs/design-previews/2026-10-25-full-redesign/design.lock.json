@@ -58,25 +58,25 @@
     },
     "teacher/05-growth-create": {
       "source": "teacher/src/pages/growth/create.vue",
-      "sha256": "69245cfab6f47febea62418bdbbb944ca44a128d85d45f9bfa4c4b2b8672aa37",
-      "depsSha": "7f9ff536fed71466211bb18040a7a0606dac44d1f6a13aa40f2edf041c867547",
+      "sha256": "fb4d97f9113ecd64241d9d5a96c7579f258c876b135ef2e04e84caf356af7fa0",
+      "depsSha": "ec5a129d722ef5d9396979f8c51a8c7a9fa6a21566c6202cf49e4676e0716092",
       "title": "添加成长记录",
       "tabbar": false,
-      "status": "accepted",
-      "reviewedAt": "2026-12-11",
-      "codeCommit": "42cd7fa7",
-      "reason": "A19: 授权缓存失效并发与边界 watcher 生命周期修复，未改页面视觉"
+      "status": "pending",
+      "reviewedAt": null,
+      "codeCommit": "42cd7fa7-dirty",
+      "reason": "#316 implementation; DNA/runtime evidence pending #326"
     },
     "teacher/06-growth-detail": {
       "source": "teacher/src/pages/growth/detail.vue",
-      "sha256": "76956e92562b1e27326c805888d18ca4ae7e64349a0385b8b26092c425e2c388",
-      "depsSha": "87326973dc96c05085f994af238a8df19762eea4b93495c9ec50101fd8e05db4",
+      "sha256": "be53a726dd5e4f1102992ca5f17d18d4b0ecca046ea4a5f13637e0f8deede2a3",
+      "depsSha": "791ae2d94742ced543acd9643165f72d07982f3023a6f67f26b666728dadf928",
       "title": "成长记录详情",
       "tabbar": false,
       "status": "pending",
       "reviewedAt": null,
-      "codeCommit": "b1f8da7c",
-      "reason": "#321 A19 achievements wait for entitlement readiness and renewal recovery; behavior-only"
+      "codeCommit": "b1f8da7c-dirty",
+      "reason": "#316 implementation; DNA/runtime evidence pending #326"
     },
     "teacher/07-pickup-index": {
       "source": "teacher/src/pages/pickup/index.vue",

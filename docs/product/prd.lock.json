@@ -409,29 +409,32 @@
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/01-growth-create",
-        "hash": "58b3d8e415d455ad24219abe93fcca4b317bb10d64f8aee38383e06bb51ae13d",
+        "hash": "2cc8bc986129c6e5d7a17b5ecff34c924b107886d5871a8f40925bd60be87d05",
         "files": {
-          "index.html": "17a274b18812b796f2f2a23b78fdd626bd138166ee112fe0669159bba31522c7",
-          "styles.css": "4090ba44d95427d1ffcfacc42fe2f3bc996aca82ca9213842d15a14f130aa9a0",
-          "app.js": "741a9d02ab18e10c64123a533787381f952a7b05933be15ad166b04b8e4a3742",
-          "notes.md": "f801c65385bebf34c72bb170eedba6b97c1334d470246a956c89e896bac16996"
+          "index.html": "e1f243ce154411a3d1d834bce66408079256bb36940c48b3ac6e089f84246113",
+          "styles.css": "38d6df98f12249b97246c460336e456f08c66ff0c4e5f80ee1b2b659fccc5420",
+          "app.js": "4611ed3930b896eb2d3481056c861ab69b98fed3e27063fda3cde0eb01358b64",
+          "notes.md": "5ab46434d3b493c7c614a8dd261657761c4a705b601bd6988454dcb26643a66a"
         }
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-01-growth-create.md",
-        "hash": "8465f4bd22ec3d95ee3f201e40c23348eed01881968c310d7e2683cfeba37e35"
+        "hash": "5abe64d49df30a2f37dffe8cb7c8097ba2c6303848f9da24c051a132e38f44f4"
       },
       "contracts": {
         "backend/api/api-teacher/06-growth.md": "362f9bfc6567ac24015b3097f268aa7a57f53d1581b3bf51530cbed5a30997fa"
       },
       "states": [
-        "empty",
-        "ready",
-        "published",
+        "default",
+        "photo-text",
+        "publishing",
+        "success",
+        "error",
+        "expired-readonly",
         "edit"
       ],
-      "reviewedAt": "2026-12-09",
-      "reason": "W4-1 sync_to_feed 缺省语义明确与个体可见性回归"
+      "reviewedAt": "2026-12-11",
+      "reason": "#316 implementation hash lock; DNA/runtime evidence pending #326"
     },
     "teacher/02-home-feed": {
       "scope": "v1",

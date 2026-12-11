@@ -27,6 +27,9 @@ const onMediaError = createMediaErrorHandler(() => (recordId.value ? loadDetail(
 const record = ref({})
 const comments = ref([])
 const commentTotal = ref(0)
+const commentsLoading = ref(false)
+const commentsLoaded = ref(false)
+const commentsError = ref("")
 const commentText = ref("")
 const replyTo = ref(null)
 const inputFocused = ref(false)
@@ -56,6 +59,9 @@ function clearRestrictedContent() {
   record.value = {}
   comments.value = []
   commentTotal.value = 0
+  commentsLoading.value = false
+  commentsLoaded.value = false
+  commentsError.value = ""
   commentText.value = ""
   replyTo.value = null
   inputFocused.value = false
@@ -90,6 +96,10 @@ const boundaryWatch = watchModuleBoundary("growth", syncEntitlementView)
 
 const isInitialLoading = computed(() => !unavailable.value && loading.value && !hasLoaded.value)
 const showError = computed(() => !unavailable.value && Boolean(loadError.value) && !hasLoaded.value)
+const showCommentsLoading = computed(() =>
+  !unavailable.value && commentsLoading.value && !commentsLoaded.value
+)
+const showCommentsError = computed(() => !unavailable.value && Boolean(commentsError.value))
 const locked = computed(() => unavailable.value || isInitialLoading.value || showError.value)
 
 const creatorName = computed(() => record.value.creator?.nickname || "老师")
@@ -420,7 +430,7 @@ const rootCommentTotal = ref(0)
 const loadingMore = ref(false)
 
 const sendDisabled = computed(
-  () => locked.value || !canWrite.value || submitting.value || !commentText.value.trim()
+  () => locked.value || !canWrite.value || submitting.value || commentsError.value || !commentText.value.trim()
 )
 
 // 回复条出现时底栏会变高，页面预留高度同步增加，避免遮住最后一条评论
@@ -494,6 +504,8 @@ function applyCommentPage(data) {
 function applyComments(res) {
   comments.value = applyCommentPage(res.data)
   commentPage.value = 1
+  commentsLoaded.value = true
+  commentsError.value = ""
   if (aiGroups.value.length) aiTouched.value = true
 }
 
@@ -617,6 +629,31 @@ async function loadAchievements() {
   }
 }
 
+async function loadComments(seq = loadSeq) {
+  if (!recordId.value || unavailable.value) return
+  commentsLoading.value = true
+  commentsError.value = ""
+  try {
+    const res = await fetchTeacherGrowthComments(recordId.value, {
+      page: 1,
+      page_size: COMMENT_PAGE_SIZE
+    })
+    if (seq !== loadSeq || unavailable.value) return
+    applyComments(res)
+  } catch (err) {
+    if (seq !== loadSeq || unavailable.value) return
+    console.warn("[growth-detail] load comments failed:", err?.message || err)
+    commentsError.value = "评论加载失败，请重试"
+  } finally {
+    if (seq === loadSeq) commentsLoading.value = false
+  }
+}
+
+async function retryComments() {
+  if (commentsLoading.value) return
+  await loadComments(loadSeq)
+}
+
 async function loadDetail(id, { refreshEntitlements = true } = {}) {
   const seq = ++loadSeq
   loading.value = true
@@ -630,13 +667,10 @@ async function loadDetail(id, { refreshEntitlements = true } = {}) {
       })
     }
     if (seq !== loadSeq || unavailable.value) return
-    const [logRes, commentRes] = await Promise.all([
-      fetchTeacherGrowthLog(id),
-      fetchTeacherGrowthComments(id, { page: 1, page_size: COMMENT_PAGE_SIZE })
-    ])
+    loadComments(seq)
+    const logRes = await fetchTeacherGrowthLog(id)
     if (seq !== loadSeq || unavailable.value) return
     record.value = logRes.data || {}
-    applyComments(commentRes)
     hasLoaded.value = true
     failedMedia.value = new Set()
     refreshTaggingStatus()
@@ -727,15 +761,13 @@ onShow(async () => {
         <text class="unavailable-text">本园暂未开通成长记录功能，请联系园所管理员。</text>
       </view>
 
-      <!-- 失败：整页错误 + 重试 -->
-      <view v-else-if="showError" class="error-view">
-        <view class="error-icon"><text>!</text></view>
-        <text class="error-text">加载失败，请重试</text>
-        <view class="retry-load-btn" @click="handleRetry">重试</view>
-      </view>
-
       <template v-else>
-        <view class="record-card">
+        <view v-if="showError" class="error-view">
+          <view class="error-icon"><text>!</text></view>
+          <text class="error-text">加载失败，请重试</text>
+          <view class="retry-load-btn" @click="handleRetry">重试</view>
+        </view>
+        <view v-else class="record-card">
           <!-- 作者行 -->
           <view class="record-author">
             <view class="avatar">
@@ -935,7 +967,16 @@ onShow(async () => {
             <text class="section-title">家长评论<text class="section-count">（{{ displayCommentTotal }}条）</text></text>
           </view>
 
-          <view v-if="!comments.length" class="comment-empty">
+          <view v-if="showCommentsLoading" class="comment-state">
+            <view class="comment-state-spinner" />
+            <text>评论加载中…</text>
+          </view>
+          <view v-else-if="showCommentsError" class="comment-state is-error">
+            <text class="comment-state-title">评论加载失败</text>
+            <text class="comment-state-copy">正文仍可查看，请重试加载评论。</text>
+            <view class="comment-state-retry" @click="retryComments">重试</view>
+          </view>
+          <view v-else-if="!comments.length" class="comment-empty">
             <view class="comment-empty-icon">
               <text class="icon">&#xeb51;</text>
             </view>
@@ -1911,6 +1952,50 @@ onShow(async () => {
   overflow-wrap: anywhere;
 }
 
+.comment-state {
+  min-height: 160rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: $spacing-sm;
+  color: $color-text-muted;
+  font-size: $typography-font-size-base;
+}
+
+.comment-state-spinner {
+  width: 40rpx;
+  height: 40rpx;
+  border: 6rpx solid $color-border-subtle;
+  border-top-color: $color-brand-primary-dark;
+  border-radius: $border-radius-full;
+  animation: comment-spin 900ms linear infinite;
+}
+
+.comment-state.is-error {
+  color: $color-semantic-danger;
+}
+
+.comment-state-title {
+  font-weight: $typography-font-weight-semibold;
+}
+
+.comment-state-copy {
+  color: $color-text-muted;
+  font-size: $typography-font-size-sm;
+}
+
+.comment-state-retry {
+  min-height: 72rpx;
+  padding: 0 $spacing-xl;
+  display: inline-flex;
+  align-items: center;
+  border: 1rpx solid $color-semantic-danger;
+  border-radius: $border-radius-full;
+  color: $color-semantic-danger;
+  font-size: $typography-font-size-base;
+}
+
 .comment-empty {
   display: flex;
   flex-direction: column;
@@ -2268,6 +2353,12 @@ onShow(async () => {
 
 .preview-nav-btn.is-disabled {
   color: $color-text-hint;
+}
+
+@keyframes comment-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @keyframes sk-pulse {

@@ -2081,7 +2081,7 @@
             "POST /teacher/growth/logs"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已接",
           "ac": []
         },
         {
@@ -2091,7 +2091,7 @@
             "PUT /teacher/growth/logs/:id"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已接",
           "ac": []
         },
         {
@@ -2101,7 +2101,7 @@
             "POST /common/upload"
           ],
           "status": "mapped",
-          "note": "已有",
+          "note": "已接",
           "ac": []
         },
         {
@@ -2111,7 +2111,7 @@
             "GET /teacher/growth/logs/:id"
           ],
           "status": "mapped",
-          "note": "已有",
+          "note": "已接",
           "ac": []
         },
         {
@@ -2121,7 +2121,7 @@
             "PUT /teacher/growth/media/:id/students/:sid"
           ],
           "status": "mapped",
-          "note": "设计未接",
+          "note": "已接",
           "ac": []
         }
       ],
@@ -2152,7 +2152,10 @@
           "TC-TCH-GRWT-013",
           "TC-TCH-GRWT-014",
           "TC-TCH-GRWT-035",
-          "TC-TCH-GRWT-036"
+          "TC-TCH-GRWT-036",
+          "TC-NEW-TGR-0008",
+          "TC-NEW-TGR-0009",
+          "TC-NEW-TGR-0010"
         ]
       }
     },

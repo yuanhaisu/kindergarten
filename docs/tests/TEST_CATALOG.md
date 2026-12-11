@@ -704,6 +704,14 @@
 | TC-NEW-TGR-0005 | 同步状态由 sync_to_feed 驱动 | P1 | UI | 🔲 |
 | TC-NEW-TGR-0006 | 编辑提交更新原记录（计数不变） | P0 | Integration | 🔲 |
 | TC-NEW-TGR-0007 | 编辑态载入既有内容 | P0 | UI | 🔲 |
+| TC-NEW-TGR-0008 | 01 默认路径先照片和一句话，补充观察收起且无语音入口 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0009 | 01 publishing/success/error 状态机与重试，成功不自动跳走 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0010 | 01 到期编辑保留历史只读并阻断提交 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0011 | 07 评论加载中不阻塞正文 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0012 | 07 评论失败保留正文且只重试评论 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0013 | 07 正文失败不吞掉已成功评论 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0014 | 07 编辑/评论可用且无删除、语音入口 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0015 | 06 baseline default/empty/error/expired-readonly（non-DNA） | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
 
 ### 老师端成长记录目标学生选择（对应 OpenSpec 变更 `teacher-growth-student-picker`）
 
