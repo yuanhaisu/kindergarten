@@ -1954,10 +1954,12 @@
           "AC3",
           "AC4",
           "AC5",
-          "AC6"
+          "AC6",
+          "AC7"
         ],
         "tc": [
-          "TC-PRN-SET-001"
+          "TC-PRN-SET-001",
+          "TC-PRN-SET-002"
         ]
       }
     },
