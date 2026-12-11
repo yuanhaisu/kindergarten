@@ -47,36 +47,36 @@
     },
     "teacher/04-growth-index": {
       "source": "teacher/src/pages/growth/index.vue",
-      "sha256": "ccf1805f65040f7136f08bde08c65b80fe539e022914f904f832f1859c88472a",
-      "depsSha": "56b7a0af73190cfc6558946460106690c636b29b609c9b99543fa56b9e96096c",
+      "sha256": "59e35f857c3fe21c23fdc2621e9843fcbea1f8c88e01b8fac8f9dee1a77443ff",
+      "depsSha": "acd772bd4d69962aacd4e5a6e1a28f75204f018319b3f10089297ea1a20bd732",
       "title": "成长记录",
       "tabbar": false,
-      "status": "accepted",
-      "reviewedAt": "2026-12-11",
-      "codeCommit": "50229301",
-      "reason": "A19: 授权缓存失效并发与边界 watcher 生命周期修复，未改页面视觉"
+      "status": "pending",
+      "reviewedAt": null,
+      "codeCommit": "bf8df0e0",
+      "reason": "#316 round 2 review fixes; DNA/runtime evidence pending #326"
     },
     "teacher/05-growth-create": {
       "source": "teacher/src/pages/growth/create.vue",
-      "sha256": "9b51dc37dcde89a8c0a378ef6f70ab0553dd83f67b48e28870ad6fe313e81a96",
-      "depsSha": "d6577756b2955addc84f05c18bec80ddc7b1ac76b3d4b97300eea527650c07b8",
+      "sha256": "adda4ca5ee2834fdb106a01ef9d8bc3ff6e37e6b2fac0388c99dd270a032cc38",
+      "depsSha": "28e36c59709984ce13df8727a8e8dd916eae5cef0f0b589f6070346b81890557",
       "title": "添加成长记录",
       "tabbar": false,
       "status": "pending",
       "reviewedAt": null,
-      "codeCommit": "c86a993d",
-      "reason": "#316 round 1 review fixes; DNA/runtime evidence pending #326"
+      "codeCommit": "bf8df0e0",
+      "reason": "#316 round 2 review fixes; DNA/runtime evidence pending #326"
     },
     "teacher/06-growth-detail": {
       "source": "teacher/src/pages/growth/detail.vue",
-      "sha256": "71c0a5661053a6fcb49dff4ab60bf8793422d025b3cfd96cce83ff8b8a5c5db2",
-      "depsSha": "b62b1b454e60e93e075f8c3cc5fdf8770f9968d25d9b7f7723ef5a506f7dd094",
+      "sha256": "7384de321d48ee0374bf4bdae1e9f59a6156a954a44ca8036671f58d9da1fff3",
+      "depsSha": "d2da4568835918a56a97c85184647d9e42cccef72c5f0dc05129c24df5a714cc",
       "title": "成长记录详情",
       "tabbar": false,
       "status": "pending",
       "reviewedAt": null,
-      "codeCommit": "c86a993d",
-      "reason": "#316 round 1 review fixes; DNA/runtime evidence pending #326"
+      "codeCommit": "bf8df0e0",
+      "reason": "#316 round 2 review fixes; DNA/runtime evidence pending #326"
     },
     "teacher/07-pickup-index": {
       "source": "teacher/src/pages/pickup/index.vue",
