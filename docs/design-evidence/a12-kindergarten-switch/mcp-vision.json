@@ -3,7 +3,7 @@
   "tool": "mcp-vision analyze_image",
   "model": "deepseek-flash",
   "verdict": "PASS",
-  "analyzedAt": "2026-12-11T04:54:26.313Z",
+  "analyzedAt": "2026-12-11T05:18:24.227Z",
   "purpose": "Verify the tracked redacted A12 artifacts retain the evidenced UI states without exposing real account, child, kindergarten, or credential data.",
   "results": [
     {
@@ -48,11 +48,11 @@
     },
     {
       "file": "profile-return-redacted.png",
-      "sha256": "393be154eaaa4d628da98e84c1d5f1668a07b532a8ed4df7ded40afb0fe1da91",
+      "sha256": "4a6bd97c1945764b82d25a832b710b6b03e44243b433d95f0afd9d6ee0bb8d57",
       "verdict": "PASS",
       "sensitiveDataVisible": false,
       "stateRecognizable": true,
-      "summary": "Profile page is recognizable; account metadata is masked/redacted; A12 names are synthetic and no real phone, account, child, credential, or private data is visible."
+      "summary": "Profile page is recognizable; the nickname and phone row is fully covered, and no account nickname, phone number, child, credential, or private data is visible."
     },
     {
       "file": "kindergartens-navigation-error-redacted.png",
@@ -72,11 +72,11 @@
     },
     {
       "file": "profile-default-redacted.png",
-      "sha256": "103455997ba72c172a50999eb07c4ae8dc6b81b80da1c3e6b008f3d4d8386fd7",
+      "sha256": "319c63fba3ed4e8c26243004e6fa7fae57e1672289bb2393b86e439adcab7be9",
       "verdict": "PASS",
       "sensitiveDataVisible": false,
       "stateRecognizable": true,
-      "summary": "Profile page and My Kindergartens entry are recognizable; account metadata is redacted/masked, no real phone, account, child, credential, or private data is visible, and synthetic A12 names are acceptable."
+      "summary": "Profile page and My Kindergartens entry are recognizable; the nickname and phone row is fully covered, and no account nickname, phone number, child, credential, or private data is visible."
     },
     {
       "file": "native-cancel-before-redacted.png",

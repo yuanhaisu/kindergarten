@@ -91,6 +91,18 @@ test("A12 evidence bundle hashes and references form a closed chain", () => {
   assert.ok(confirmMain, "confirm scenario requires a 390x844 main artifact")
   const confirmCrop = manifest.artifacts.find((item) => item.uri === "kindergartens-confirm-redacted.png")
   assert.equal(confirmCrop?.supplemental, true, "native dialog crop must be supplemental")
+  const profileRedactions = {
+    "profile-entry": [78, 90, 345, 210],
+    "return": [78, 165, 345, 240]
+  }
+  for (const scenario of ["profile-entry", "return"]) {
+    const profile = mainArtifacts.find((item) => item.scenario === scenario)
+    assert.ok(profile, `${scenario} profile artifact missing`)
+    assert.deepEqual(profile.redactions, [{
+      reason: "temporary parent nickname and phone metadata",
+      box: profileRedactions[scenario]
+    }], `${scenario} account row redaction`)
+  }
 
   for (const artifact of manifest.artifacts) {
     assertBytes(join(BUNDLE, artifact.uri), artifact.sha256, artifact.uri)
