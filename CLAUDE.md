@@ -442,7 +442,7 @@ pkg/
 - `POST /auth/login/wechat|password|sms`, `POST /auth/sms/send`, `POST /auth/refresh`, `POST /auth/logout`
 - `POST /platform/auth/login`；`GET /system/status`、`POST /system/init`（初始化/健康自检）
 - `GET|PUT /common/user/profile`, `POST /common/upload`
-- `GET /common/messages`、`GET /common/messages/unread-count`、`PUT /common/messages/:id/read`、`PUT /common/messages/read-all`
+- `GET /common/messages`、`GET /common/messages/:id`、`GET /common/messages/unread-count`、`PUT /common/messages/:id/read`、`PUT /common/messages/read-all`
 - `/admin/*` — 28 个资源组：billing, dashboard, classes, students, teachers, parents, settings, kindergarten, admins, roles, attendance, leaves, pickup, growth, albums, tasks, task-activities, points, achievements, notices, announcements, audit, export, health, calendar, timetable, diet, dicts；另有单条路由 `GET /admin/logs`（操作日志，不构成组）
 - `/teacher/*` — 12 个资源组：home, notices, leaves, growth, achievements, pickup, calendar, class, albums, messages, tasks, dicts
 - `/parent/*` — 11 个资源组：home, notices, leaves, growth, pickup, tasks, points, class, class-albums, student, health

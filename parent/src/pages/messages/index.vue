@@ -48,6 +48,7 @@ const TAB_PAGES = [
 const messages = ref([])
 const students = ref([])
 const requestedStudentId = ref(null)
+const explicitStudentQuery = ref(false)
 const currentStudentId = ref(getCurrentStudentId())
 const loadedStudentId = ref(null)
 const childInfo = ref({ name: "", class_name: "" })
@@ -82,6 +83,8 @@ const childLabel = computed(() =>
   [childInfo.value.name, childInfo.value.class_name].filter(Boolean).join(" · ") || "孩子"
 )
 const canSwitchChild = computed(() => students.value.length > 1)
+const canChooseChild = computed(() => students.value.length > 0)
+const needsChildSelection = computed(() => canChooseChild.value && !currentStudent.value)
 const filteredMessages = computed(() => {
   if (activeFilter.value === "system") {
     return messages.value.filter(item => item.type === "system")
@@ -101,6 +104,11 @@ const totalText = computed(() => `共 ${total.value} 条`)
 const showSummary = computed(() => messages.value.length > 0 && !consentRequired.value)
 const showSkeleton = computed(() => loading.value && !hasLoaded.value && !consentRequired.value)
 const showError = computed(() => Boolean(loadError.value) && !loading.value && !consentRequired.value)
+const showBlockingError = computed(() => showError.value && messages.value.length === 0)
+const showInlineError = computed(() => showError.value && messages.value.length > 0)
+const errorActionText = computed(() =>
+  retrying.value ? "重试中…" : needsChildSelection.value ? "选择孩子" : "重试"
+)
 const showEmpty = computed(() =>
   hasLoaded.value && !loading.value && !loadError.value && !consentRequired.value && messages.value.length === 0
 )
@@ -169,6 +177,7 @@ function activateStudent(studentID) {
 }
 
 function clearInbox() {
+  loadSeq += 1
   messages.value = []
   total.value = 0
   unread.value = 0
@@ -209,7 +218,7 @@ async function loadFirstPage(options = {}) {
         return null
       })
     ])
-    if (seq !== loadSeq) return false
+    if (seq !== loadSeq || Number(activeID) !== Number(currentStudentId.value)) return false
 
     const data = messageRes?.data || {}
     const context = data.context || {}
@@ -318,7 +327,12 @@ async function handleEmptyRefresh() {
 }
 
 function openChildSheet() {
-  if (!switching.value && canSwitchChild.value) childSheetOpen.value = true
+  if (!switching.value && canChooseChild.value) childSheetOpen.value = true
+}
+
+function handleErrorAction() {
+  if (needsChildSelection.value) openChildSheet()
+  else handleRetry()
 }
 
 function closeChildSheet() {
@@ -433,13 +447,17 @@ function handleDetailAction() {
 
 async function handleMarkAllRead() {
   if (markingAll.value || !currentStudentId.value || unread.value === 0) return
+  const studentID = Number(currentStudentId.value)
+  const seq = loadSeq
   markingAll.value = true
   try {
-    await markAllMessagesRead({ student_id: currentStudentId.value }, { scope: "all" })
+    await markAllMessagesRead({ student_id: studentID }, { scope: "all" })
+    if (seq !== loadSeq || studentID !== Number(currentStudentId.value)) return
     messages.value.forEach(item => { item.is_read = true })
     unread.value = 0
     uni.showToast({ title: "已全部标记为已读", icon: "none" })
   } catch (err) {
+    if (seq !== loadSeq || studentID !== Number(currentStudentId.value)) return
     console.warn("[messages] 全部已读失败", err?.message || err)
     if (isConsentError(err)) {
       consentRequired.value = true
@@ -467,7 +485,8 @@ function goConsent() {
 
 onLoad(query => {
   const raw = query?.student_id
-  if (raw !== undefined && raw !== null && raw !== "") {
+  explicitStudentQuery.value = raw !== undefined && raw !== null && raw !== ""
+  if (explicitStudentQuery.value) {
     const text = String(raw)
     const id = Number(text)
     if (!/^[1-9]\d*$/.test(text) || !Number.isSafeInteger(id)) {
@@ -482,7 +501,7 @@ onLoad(query => {
 })
 
 onShow(() => {
-  if (hasLoaded.value && !loading.value && !retrying.value &&
+  if (!explicitStudentQuery.value && hasLoaded.value && !loading.value && !retrying.value &&
       Number(getCurrentStudentId()) !== Number(loadedStudentId.value)) {
     requestedStudentId.value = null
     clearInbox()
@@ -500,14 +519,16 @@ onReachBottom(loadMore)
       <view class="page-title-group">
         <text class="page-title">消息</text>
         <button
-          v-if="currentStudent"
+          v-if="currentStudent || canChooseChild"
           class="child-chip"
           :aria-expanded="childSheetOpen"
-          :disabled="!canSwitchChild || switching"
+          :disabled="switching"
           @click="openChildSheet"
         >
-          <text class="child-chip-text">{{ childLabel }}</text>
-          <text v-if="canSwitchChild" class="child-chip-action">{{ switching ? "切换中…" : "切换" }}</text>
+          <text class="child-chip-text">{{ currentStudent ? childLabel : "选择孩子" }}</text>
+          <text v-if="switching || canSwitchChild || !currentStudent" class="child-chip-action">
+            {{ switching ? "切换中…" : !currentStudent ? "选择" : "切换" }}
+          </text>
         </button>
       </view>
       <text v-if="showSummary" class="unread-count" aria-live="polite">{{ unreadText }}</text>
@@ -525,17 +546,26 @@ onReachBottom(loadMore)
     <DnaCard v-else-if="showSkeleton" :padded="false" custom-class="state-card">
       <DnaStateBlock state="loading" title="正在加载消息" />
     </DnaCard>
-    <DnaCard v-else-if="showError" :padded="false" custom-class="state-card">
+    <DnaCard v-else-if="showBlockingError" :padded="false" custom-class="state-card">
       <DnaStateBlock
         state="error"
         title="消息加载失败"
         :description="loadError"
-        :action-text="retrying ? '重试中…' : '重试'"
-        @action="handleRetry"
+        :action-text="errorActionText"
+        @action="handleErrorAction"
       />
     </DnaCard>
 
     <template v-else>
+      <DnaCard v-if="showInlineError" :padded="false" custom-class="state-card">
+        <DnaStateBlock
+          state="error"
+          title="刷新失败，已保留当前消息"
+          :description="loadError"
+          :action-text="errorActionText"
+          @action="handleErrorAction"
+        />
+      </DnaCard>
       <view v-if="showSummary" class="inbox-rule" />
       <view v-if="showGroups" class="filter-block">
         <view class="seg" role="group" aria-label="筛选消息">

@@ -388,7 +388,7 @@ func TestSendMessageRejectsExternalActionPath(t *testing.T) {
 	repo := repository.NewMessageRepo(f.db)
 
 	sent, failed := sendMessageToRecipients(context.Background(), repo,
-		[]messageRecipient{{UserID: testB3ParentA, ActionPath: "https://evil.example.com/pages/x"}},
+		[]messageRecipient{{UserID: testB3ParentA, ActionPath: "https://evil.example.com/pages/x", Context: domain.MessageContextChild, KindergartenID: testB3KG, StudentID: testB3StudentA1, ContextSource: domain.MessageContextSourceTask}},
 		domain.MessageTypeTask, "标题", "内容", 900002, false)
 	assert.Zero(t, sent)
 	assert.Equal(t, 1, failed)
@@ -676,14 +676,18 @@ func TestMessageDedupeDistinguishesTaskAndResponseIDs(t *testing.T) {
 
 	require.NoError(t, f.db.Create(&domain.Message{
 		UserID: testB3ParentA, Type: string(domain.MessageTypeTask),
-		Title: "老师回应了：某任务", ReferenceID: ref,
+		Context: domain.MessageContextChild, KindergartenID: testB3KG, StudentID: testB3StudentA1,
+		ContextSource: domain.MessageContextSourceTask,
+		Title:         "老师回应了：某任务", ReferenceID: ref,
 	}).Error)
 
-	exists, err := repo.Exists(context.Background(), testB3ParentA, string(domain.MessageTypeTask), ref, "老师回应了：某任务")
+	exists, err := repo.Exists(context.Background(), testB3ParentA, string(domain.MessageTypeTask), ref, "老师回应了：某任务",
+		domain.MessageContextChild, testB3KG, testB3StudentA1)
 	require.NoError(t, err)
 	assert.True(t, exists, "同一业务文案的重放必须判为已送达")
 
-	exists, err = repo.Exists(context.Background(), testB3ParentA, string(domain.MessageTypeTask), ref, "新亲子任务：某任务")
+	exists, err = repo.Exists(context.Background(), testB3ParentA, string(domain.MessageTypeTask), ref, "新亲子任务：某任务",
+		domain.MessageContextChild, testB3KG, testB3StudentA1)
 	require.NoError(t, err)
 	assert.False(t, exists, "id 撞数但业务类型不同，不能误判为已送达")
 }

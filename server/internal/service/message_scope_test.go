@@ -247,6 +247,51 @@ func TestMessageWriterRejectsChildWithoutAuthoritativeScope(t *testing.T) {
 	require.Zero(t, count)
 }
 
+func TestMessageWriterRejectsMissingOrUnknownContext(t *testing.T) {
+	f := newMessageScopeFixture(t)
+	sent, failed := sendMessageToRecipients(context.Background(), f.repo,
+		[]messageRecipient{
+			{UserID: testMessageScopeParent},
+			{UserID: testMessageScopeParent, Context: domain.MessageContextUnknown},
+		},
+		domain.MessageTypeNotice, "缺少权威上下文", "不得落库", 0, false)
+	require.Zero(t, sent)
+	require.Equal(t, 2, failed)
+	var count int64
+	require.NoError(t, f.db.Model(&domain.Message{}).Where("user_id = ?", testMessageScopeParent).Count(&count).Error)
+	require.Zero(t, count)
+}
+
+func TestMessageServiceDedupeIgnoresUnknownAndOtherChild(t *testing.T) {
+	f := newMessageScopeFixture(t)
+	ctx := context.Background()
+	const referenceID uint64 = 998801
+	f.createMessage(t, &domain.Message{
+		UserID: testMessageScopeParent, Type: string(domain.MessageTypeNotice),
+		Context: domain.MessageContextUnknown, ContextSource: domain.MessageContextSourceUnknown,
+		Title: "同一标题", ReferenceID: referenceID,
+	})
+
+	exists, err := f.repo.Exists(ctx, testMessageScopeParent, string(domain.MessageTypeNotice), referenceID, "同一标题",
+		domain.MessageContextChild, testMessageScopeKG, testMessageScopeChildA)
+	require.NoError(t, err)
+	require.False(t, exists, "unknown 旧行不能阻断新的 child 消息")
+
+	f.createMessage(t, &domain.Message{
+		UserID: testMessageScopeParent, Type: string(domain.MessageTypeNotice),
+		Context: domain.MessageContextChild, KindergartenID: testMessageScopeKG, StudentID: testMessageScopeChildA,
+		ContextSource: domain.MessageContextSourceExplicit, Title: "同一标题", ReferenceID: referenceID,
+	})
+	exists, err = f.repo.Exists(ctx, testMessageScopeParent, string(domain.MessageTypeNotice), referenceID, "同一标题",
+		domain.MessageContextChild, testMessageScopeKG, testMessageScopeChildA)
+	require.NoError(t, err)
+	require.True(t, exists)
+	exists, err = f.repo.Exists(ctx, testMessageScopeParent, string(domain.MessageTypeNotice), referenceID, "同一标题",
+		domain.MessageContextChild, testMessageScopeKG, testMessageScopeChildB)
+	require.NoError(t, err)
+	require.False(t, exists, "另一个孩子的同业务消息不能互相判重")
+}
+
 // TC-NEW-MSG-0002：system 晨检消息只要权威关联到孩子，就必须计入 child 而不是 global。
 func TestMessageServiceSystemHealthCheckCountsAsChild(t *testing.T) {
 	f := newMessageScopeFixture(t)

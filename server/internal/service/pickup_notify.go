@@ -54,8 +54,12 @@ func sendMessageToRecipients(
 			continue
 		}
 		messageContext := rc.Context
-		if messageContext == "" {
-			messageContext = domain.MessageContextUnknown
+		if messageContext == "" || messageContext == domain.MessageContextUnknown {
+			slog.Default().Error("notify: rejected missing message context",
+				"type", msgType, "user_id", rc.UserID, "context", messageContext,
+				"kindergarten_id", rc.KindergartenID, "student_id", rc.StudentID)
+			failed++
+			continue
 		}
 		contextSource := rc.ContextSource
 		if contextSource == "" {
@@ -77,7 +81,8 @@ func sendMessageToRecipients(
 			continue
 		}
 		if dedupe {
-			exists, err := msgRepo.Exists(ctx, rc.UserID, string(msgType), referenceID, title)
+			exists, err := msgRepo.Exists(ctx, rc.UserID, string(msgType), referenceID, title,
+				messageContext, rc.KindergartenID, rc.StudentID)
 			if err != nil {
 				slog.Default().Error("notify: dedupe check failed",
 					"user_id", rc.UserID, "error", err)

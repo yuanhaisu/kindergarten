@@ -1016,7 +1016,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-30-messages.md",
-        "hash": "b6fcbe152684a4e9239ec14adf964e018d19f1b037612e5af5e467de07cee18f"
+        "hash": "416ac6580ed7a70697b14dad4b8ef2b904ee852cec5f54eaa32ea3ca5db22c43"
       },
       "contracts": {
         "backend/api/api-common.md": "af3ec46a128813e03d240ad8ac24ad452e220cf002334ceece5c664d34829393",
@@ -1026,10 +1026,12 @@
         "default",
         "empty",
         "detail",
-        "duoduo"
+        "child-switch",
+        "unknown-context",
+        "consent-required"
       ],
       "reviewedAt": "2026-12-11",
-      "reason": "A04/#306 api-common 消息契约与 30 页 PRD 更新；其余页面仅刷新共享契约指纹"
+      "reason": "A04/#306 六态 runtime evidence pending（default/empty/detail/child-switch/unknown-context/consent-required），最终 #325 验收前不得标 accepted"
     },
     "parent/31-profile": {
       "scope": "v1",

@@ -96,7 +96,7 @@
 - 筛选映射固定为 system / 非 system 两组。
 - 详情直接展示完整 `content`，不为原型多段形态新增冗余字段。
 - 多孩隔离、分页、空态导航、时间格式与未读口径均按第 7 节执行。
-- 真实 DevTools 截图、console/pageerror、点击与 DNA accept evidence 仍 pending，不得以文档或单测替代。
+- 真实 DevTools 截图、console/pageerror、点击与 DNA accept evidence 仍 pending，最终由 #325 验收；不得以文档或单测替代。
 
 ## 9. 验收标准
 
@@ -116,11 +116,11 @@
 
 | 编号 | 问题 | 影响 | 建议 |
 |---|---|---|---|
-| Q1 | 真实 DevTools evidence | 发布验收 | 补 390×844 六态截图、console/pageerror、真实点击与 DNA accept；当前不得冒充完成 |
+| Q1 | 真实 DevTools evidence | 发布验收 | 补 390×844 六态截图、console/pageerror、真实点击与 DNA accept，并在 #325 最终验收前保持 pending |
 
 ## 11. 证据
 
 - 自动化：`parent/tests/messages-page.test.mjs` 覆盖 default/empty/detail/child-switch/unknown-context/consent-required 与请求参数。
-- 真实 DevTools evidence（pending）：`docs/product/evidence/parent-30-messages/` 下六态截图、console/pageerror、真实点击与 DNA accept。
+- 真实 DevTools evidence（pending，最终 #325 验收）：`docs/product/evidence/parent-30-messages/` 下六态截图、console/pageerror、真实点击与 DNA accept。
 - 设计源：`parent-chosen/30-messages/{app.js,index.html,task-messages.js}`、`_shared/nav.js`。
 - 契约：`backend/api/api-common.md`（消息）、`backend/api/api-parent/01-home.md`。

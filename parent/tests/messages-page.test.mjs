@@ -282,11 +282,107 @@ test("empty：空态主行动使用 switchTab 回首页", async (t) => {
   assert.ok(harness.navigations.some(([kind, options]) => kind === "switchTab" && options.url === "/pages/index/index"))
 })
 
-test("API：PUT 已读把 student_id 放 query，不塞进 JSON body", () => {
-  const apiSource = readFileSync(join(HERE, "../src/api/parent-messages.js"), "utf8")
-  assert.match(apiSource, /\/common\/messages\/\$\{id\}\/read\$\{scopeQuery\(params\)\}/)
-  assert.match(apiSource, /\/common\/messages\/read-all\$\{scopeQuery\(params\)\}/)
-  assert.doesNotMatch(apiSource, /query:\s*params/)
+test("child-switch：切孩在途请求不得写回旧孩子消息", async (t) => {
+  const oldMessages = deferred()
+  const switchDone = deferred()
+  const harness = createHarness(t, {
+    fetchers: {
+      switchStudent: async () => switchDone.promise,
+      fetchMessages: async (params) => {
+        if (params.student_id === 7) return oldMessages.promise
+        return { data: { context: { kindergarten_id: 3, current_student_id: 8 }, list: [scopedMessage(2, 8)], total: 1 } }
+      }
+    }
+  })
+  await harness.load()
+  const switching = harness.api.handleSwitchStudent(STUDENTS[1])
+  await flush()
+  oldMessages.resolve({ data: { context: { kindergarten_id: 3, current_student_id: 7 }, list: [scopedMessage(1, 7)], total: 1 } })
+  await flush()
+  assert.doesNotMatch(await harness.render(), /孩子 7 的消息 1/)
+  switchDone.resolve({ data: { current_student: STUDENTS[1] } })
+  await switching
+  assert.match(await harness.render(), /孩子 8 的消息 2/)
+})
+
+test("mark-all：请求在途切孩后不得修改新孩子本地已读状态", async (t) => {
+  const markDone = deferred()
+  const harness = createHarness(t, {
+    fetchers: {
+      markAllMessagesRead: async () => markDone.promise
+    }
+  })
+  await harness.load()
+  const marking = harness.api.handleMarkAllRead()
+  await flush()
+  await harness.api.handleSwitchStudent(STUDENTS[1])
+  markDone.resolve({ data: { marked_count: 1 } })
+  await marking
+  assert.equal(harness.api.messages.value.find(item => item.id === 2).is_read, false)
+  assert.equal(harness.api.unread.value, 1)
+})
+
+test("unknown-context：多孩无当前孩子时仍可选择孩子恢复", async (t) => {
+  const harness = createHarness(t, { initialSid: null })
+  await harness.load()
+  assert.match(await harness.render(), /选择孩子/)
+  harness.api.handleErrorAction()
+  assert.equal(harness.api.childSheetOpen.value, true)
+})
+
+test("onShow 不得清除显式非法 student_id 并回退缓存孩子", async (t) => {
+  const harness = createHarness(t)
+  await harness.load({ student_id: "999" })
+  await harness.show()
+  assert.equal(harness.api.requestedStudentId.value, 999)
+  assert.equal(harness.calls.some(([name]) => name === "fetchMessages"), false)
+  assert.match(await harness.render(), /无权查看该孩子的消息/)
+})
+
+test("刷新失败保留旧列表并显示可重试错误", async (t) => {
+  let fail = false
+  const harness = createHarness(t, {
+    fetchMessages: async (params) => {
+      if (fail) throw new Error("network")
+      return { data: { context: { kindergarten_id: 3, current_student_id: params.student_id }, list: [scopedMessage(1, 7)], total: 1 } }
+    }
+  })
+  await harness.load()
+  fail = true
+  await harness.api.loadFirstPage({ keepView: true })
+  const html = await harness.render()
+  assert.match(html, /孩子 7 的消息 1/)
+  assert.match(html, /刷新失败，已保留当前消息/)
+})
+
+test("API：PUT 已读把 student_id 放 query，不塞进 JSON body", async () => {
+  const requests = []
+  const previous = globalThis.__messageApiRequest
+  globalThis.__messageApiRequest = async (options) => {
+    requests.push(options)
+    return { data: {} }
+  }
+  try {
+    const apiSource = readFileSync(join(HERE, "../src/api/parent-messages.js"), "utf8")
+      .replace('import { requestWithAuth } from "@/api/http"', "const requestWithAuth = globalThis.__messageApiRequest")
+    const api = await import(`data:text/javascript;base64,${Buffer.from(apiSource).toString("base64")}`)
+    await api.markMessageRead(9, { student_id: 7 })
+    await api.markAllMessagesRead({ student_id: 7, type: "task" }, { scope: "all" })
+    assert.deepEqual(requests[0], {
+      url: "/common/messages/9/read?student_id=7",
+      method: "PUT",
+      data: {},
+      silent: true
+    })
+    assert.deepEqual(requests[1], {
+      url: "/common/messages/read-all?student_id=7&type=task",
+      method: "PUT",
+      data: { scope: "all" }
+    })
+  } finally {
+    if (previous === undefined) delete globalThis.__messageApiRequest
+    else globalThis.__messageApiRequest = previous
+  }
 })
 
 test("filter 与全部已读：筛选只影响展示，写操作仍带当前孩子", async (t) => {
