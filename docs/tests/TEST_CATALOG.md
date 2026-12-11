@@ -1915,3 +1915,20 @@
 | TC-NEW-DES-0104 | Adam7 PNG 逐 pass 校验解压长度与 filter 结构，截断数据不得通过 | P0 | Unit | ✅ |
 | TC-NEW-DES-0105 | evidence schema 按 targetType/tier 条件要求 review.semanticGate，与 baseline/guard runtime 一致 | P0 | Contract | ✅ |
 | TC-NEW-DES-0106 | teacher NO_DNA lock 必须精确匹配 inventory route/source/tier，check/final/evidence-check 均拒绝漂移 | P0 | Contract | ✅ |
+
+### 多园手动切园 (KGS)
+
+> A12 / #314：legacy 功能例外，不补入 DNA B inventory，不计 DNA 完成。E2E 使用家长端真实构建与 WeChat DevTools CDP 9222 + Electron native-dialog DOM；原生弹窗按钮通过 CDP `Input.dispatchMouseEvent` 点击并记录 `isTrusted=true`。成功路径走真实 `GET /common/user/kindergartens` + `POST /auth/switch-kindergarten`，失败路径使用请求故障注入。
+
+| TC ID | 名称 | 优先级 | 类型 | 状态 |
+|---|---|---|---|---|
+| TC-NEW-KGS-0001 | 「我的」展示「我的园所」入口与当前园所名，点击用 navigateTo 进入园所页 | P1 | Unit / E2E | ✅ `parent/tests/profile-page.test.mjs`；DevTools 真实点击 |
+| TC-NEW-KGS-0002 | 园所页覆盖加载、默认、空、无权错误；错误/空态提供重试或返回「我的」，深链返回失败回退 switchTab | P1 | Unit | ✅ `parent/tests/kindergartens-page.test.mjs`；A12 E2E 仅覆盖 default，loading/empty/403 仅 Unit |
+| TC-NEW-KGS-0003 | 切换前弹确认，取消不调用切园 API；确认弹窗打开期间防重复打开 | P1 | Unit / E2E | ✅ `parent/tests/kindergartens-page.test.mjs`；DevTools 原生弹窗取消 |
+| TC-NEW-KGS-0004 | 切园请求与 toast→switchTab 跳转全程保持锁，重复点击只发起一次切换 | P0 | Unit / E2E | ✅ `parent/tests/kindergartens-page.test.mjs` |
+| TC-NEW-KGS-0005 | 确认成功后切园 API 换发双 token、更新当前园所角色并 switchTab 回首页 | P0 | Unit / API / E2E | ✅ `parent/tests/http-session.test.mjs`；DevTools 真实 API + 点击 |
+| TC-NEW-KGS-0006 | 切园失败保留当前页，显示服务端错误与「返回我的」，不误跳首页 | P1 | Unit / E2E | ✅ `parent/tests/kindergartens-page.test.mjs`；DevTools 故障注入 + 点击 |
+| TC-NEW-KGS-0007 | 「我的」页脚仅保留「技术支持：养成星球」小字，不显示平台 logo/版本 | P2 | Unit / E2E | ✅ `parent/tests/profile-page.test.mjs`；DevTools DOM/截图 |
+| TC-NEW-KGS-0008 | 切园 API 成功但 switchTab 失败时更新当前园所，明确提示“已切换、返回首页失败”并提供返回首页 | P1 | Unit | ✅ `parent/tests/kindergartens-page.test.mjs` |
+
+> A12 证据包：[`docs/design-evidence/a12-kindergarten-switch/manifest.json`](../design-evidence/a12-kindergarten-switch/manifest.json)（脱敏截图、reviewer、mcp-vision 复核与 SHA-256）；原始未脱敏截图不入库。

@@ -801,6 +801,36 @@ test('real static assets may retain source mtime while stale and modified artifa
   }
 });
 
+test('custom tab bar copies may retain source mtime only while byte-identical', () => {
+  for (const surface of ['parent', 'teacher']) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), `design-tabbar-copy-${surface}-`));
+    try {
+      const source = path.join(root, surface, 'src/custom-tab-bar/index.js');
+      const dist = path.join(root, surface, 'dist/build/mp-weixin');
+      const copied = path.join(dist, 'custom-tab-bar/index.js');
+      fs.mkdirSync(path.dirname(source), { recursive: true });
+      fs.mkdirSync(path.dirname(copied), { recursive: true });
+      fs.writeFileSync(source, '// custom tab bar\n');
+      fs.copyFileSync(source, copied);
+      const old = new Date(Date.now() - 2 * 60 * 60 * 1000);
+      fs.utimesSync(source, old, old);
+      fs.utimesSync(copied, old, old);
+      const app = path.join(dist, 'app.js');
+      fs.writeFileSync(app, '// fresh build output\n');
+      const startedAt = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+      const completedAt = new Date(Date.now() - 29 * 60 * 1000).toISOString();
+      fs.utimesSync(app, new Date(completedAt), new Date(completedAt));
+      assert.doesNotThrow(() => validateBuildStart(root, surface, startedAt, completedAt, { allowSyntheticFixture: true }), surface);
+
+      fs.appendFileSync(copied, 'modified');
+      fs.utimesSync(copied, old, old);
+      assert.throws(() => validateBuildStart(root, surface, startedAt, completedAt, { allowSyntheticFixture: true }), /dist|旧产物/, `${surface}: modified custom tab bar copy`);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
 test('git state and timestamp failures are blocked instead of returning a null baseline', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'design-git-failure-'));
   try {

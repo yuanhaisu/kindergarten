@@ -54,6 +54,7 @@ const menuGroups = [
     key: "settings",
     title: "设置",
     items: [
+      { key: "kindergartens", title: "我的园所", descriptionKey: "kindergarten", path: "/pages/kindergartens/index" },
       { key: "messages", title: "消息", description: "通知、请假与系统消息", path: "/pages/messages/index" },
       { key: "notifications", title: "消息通知", path: "/pages/settings/index" },
       {
@@ -79,7 +80,9 @@ const visibleMenuGroups = computed(() => {
           ...item,
           description: item.descriptionKey === "class"
             ? currentStudent.value?.class_name || "孩子所在的班级"
-            : item.description || ""
+            : item.descriptionKey === "kindergarten"
+              ? displaySchool.value
+              : item.description || ""
         }))
     }))
     .filter(group => group.items.length > 0)
@@ -454,8 +457,7 @@ onShow(() => {
         {{ loggingOut ? "退出中…" : "退出登录" }}
       </DnaButton>
       <view class="version-row">
-        <image class="version-logo" src="/static/logo.png" mode="aspectFit" />
-        <text class="version-text">养成星球 · 家长端 {{ APP_VERSION }}</text>
+        <text class="version-text">技术支持：养成星球</text>
       </view>
     </view>
 
@@ -860,12 +862,6 @@ onShow(() => {
   justify-content: center;
   gap: $spacing-sm;
   margin-top: $spacing-md;
-}
-
-.version-logo {
-  width: 32rpx;
-  height: 32rpx;
-  border-radius: $border-radius-full;
 }
 
 .version-text {

@@ -514,17 +514,10 @@
       "wave": 1,
       "status": "pending",
       "designSha": "ffab4a14f4c7642716c651d58adf15be813e88613c324eb37d059eb50eadcb75",
-      "codeSha256": "9b8648f04607efa3c7fc99b40bb6de361bfacd7fd136505ff6fe7b9d24d690a3",
-      "depsSha": "1230b4e98297877844936890ceb2e3124b99a4f70a33eefb01ad52cba233fbb9",
+      "codeSha256": null,
+      "depsSha": null,
       "reviewedAt": null,
-      "reason": "#321 A19 runtime evidence pending (#325/#326)",
-      "supportSha256": {
-        "version": 2,
-        "sha256": "4927de5800031ae9716650bd02975fdc3b0fec97be2057f329d352700c2887f0",
-        "files": 72
-      },
-      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
-      "tokenSha256": "5813d7e72faad2dd01655412fea6723dbf687d4db5bb6ddbbe952041f9232079"
+      "reason": ""
     },
     "32-unavailable": {
       "slug": "32-unavailable",

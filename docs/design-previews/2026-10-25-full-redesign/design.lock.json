@@ -6,13 +6,14 @@
   "pages": {
     "parent/30-kindergartens": {
       "source": "parent/src/pages/kindergartens/index.vue",
-      "sha256": "90be4e30e8f9c9145eef1c2fbe7b6c254fd86221fdd0d6a5c86a136c95ea4318",
-      "depsSha": "ff4db2ca74479561eb9b6ed832c90c9131764d555b4030455f5382bdc97cef4e",
+      "sha256": "cd96c5aa3cc58af86f43063142ccb7248563c3fedf3e33a613d987f8f83dccd0",
+      "depsSha": "2d62d144c86a68acd031fd963ce467335240e3bca9efb3d829e05f2b32640bfe",
       "title": "我的园所",
       "tabbar": false,
-      "reviewedAt": "2026-11-21",
-      "codeCommit": "3e55e1a-dirty",
-      "reason": "#160 L235 当前园品牌：hero 展示 logo 与品牌色，其余 token 兜底"
+      "reviewedAt": "2026-12-11",
+      "codeCommit": "64ff2435",
+      "reason": "#314 A12: real click recapture with separate capture/verification build sessions",
+      "evidence": "docs/design-evidence/a12-kindergarten-switch/manifest.json"
     },
     "teacher/01-workbench": {
       "source": "teacher/src/pages/index/index.vue",
