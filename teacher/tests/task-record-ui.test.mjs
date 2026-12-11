@@ -1,5 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -405,4 +406,12 @@ test("G9 v1 页集移除排除状态，补交状态纳入 10a v1", () => {
   )
   assert.match(createPrototype, /id="late-field"[^>]*>/)
   assert.doesNotMatch(createPrototype, /id="late-field"[^>]*hidden/)
+})
+
+test("老师端截图 manifest 与任务详情代码保持同步", () => {
+  const result = spawnSync(process.execPath, [
+    join(root, "../docs/design-previews/2026-11-19-teacher-dna-validation/_shared/shots-manifest.mjs"),
+    "--check"
+  ], { cwd: root, encoding: "utf8" })
+  assert.equal(result.status, 0, `${result.stdout || ""}${result.stderr || ""}`)
 })
