@@ -225,6 +225,10 @@ func TestHealthCheckSubmit_ObserveNotifiesParent(t *testing.T) {
 		First(&msg).Error)
 	assert.Contains(t, msg.Title, "需观察")
 	assert.Equal(t, hcTestCheck, msg.ReferenceID)
+	assert.Equal(t, domain.MessageContextChild, msg.Context)
+	assert.Equal(t, hcTestKG, msg.KindergartenID)
+	assert.Equal(t, hcTestStudent, msg.StudentID)
+	assert.Equal(t, domain.MessageContextSourceHealthCheck, msg.ContextSource)
 }
 
 func TestHealthCheckSubmit_HealthyDoesNotNotify(t *testing.T) {

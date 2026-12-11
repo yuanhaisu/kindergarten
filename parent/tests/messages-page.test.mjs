@@ -1,0 +1,311 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { compileScript, compileTemplate, parse } from "@vue/compiler-sfc"
+import * as vue from "vue"
+import { renderToString } from "@vue/server-renderer"
+
+import * as messageUtils from "../src/utils/messages.js"
+
+const vueBindings = Object.fromEntries(
+  Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
+)
+const HERE = dirname(fileURLToPath(import.meta.url))
+const PAGE_FILE = join(HERE, "../src/pages/messages/index.vue")
+const source = readFileSync(PAGE_FILE, "utf8")
+const { descriptor } = parse(source, { filename: PAGE_FILE })
+const compiledScript = compileScript(descriptor, { id: "parent-messages-page-test" })
+const compiledPage = compiledScript.content
+  .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+  .replace("export default", "return")
+const templateSource = compileTemplate({
+  source: descriptor.template.content,
+  filename: PAGE_FILE,
+  id: "parent-messages-page-test",
+  compilerOptions: { bindingMetadata: compiledScript.bindings }
+}).code
+const templateBindings = { ...vueBindings }
+const templateImport = templateSource.match(/^import\s*\{([^}]*)\}\s*from\s+["']vue["']/m)
+for (const specifier of templateImport?.[1]?.split(",") || []) {
+  const [imported, local] = specifier.trim().split(/\s+as\s+/)
+  if (imported) templateBindings[local || imported] = vueBindings[imported]
+}
+const compiledTemplate = templateSource
+  .replace(/^import\s+[\s\S]*?\s+from\s+["']vue["'];?\s*$/gm, "")
+  .replace("export function render", "return function render")
+
+const flush = () => new Promise((resolve) => setImmediate(resolve))
+function deferred() {
+  let resolve
+  let reject
+  const promise = new Promise((res, rej) => { resolve = res; reject = rej })
+  return { promise, resolve, reject }
+}
+const STUDENTS = [
+  { id: 7, name: "乐乐", class_name: "小一班" },
+  { id: 8, name: "朵朵", class_name: "小二班" }
+]
+const scopedMessage = (id, studentId, overrides = {}) => ({
+  id,
+  type: "notice",
+  context: "child",
+  kindergarten_id: 3,
+  student_id: studentId,
+  context_source: "explicit",
+  title: `孩子 ${studentId} 的消息 ${id}`,
+  content: `孩子 ${studentId} 的完整正文 ${id}`,
+  reference_id: id,
+  action_path: "",
+  is_read: false,
+  created_at: "2026-12-11T10:00:00Z",
+  read_at: null,
+  ...overrides
+})
+
+const DnaPage = { props: ["bottomSpace", "maxWidth", "flushTop"], render() { return vue.h("main", this.$slots.default?.()) } }
+const DnaCard = { props: ["padded", "customClass", "variant"], render() { return vue.h("section", { class: this.customClass }, this.$slots.default?.()) } }
+const DnaButton = { props: ["type", "size", "block", "disabled", "pill"], emits: ["click"], render() { return vue.h("button", { disabled: this.disabled }, this.$slots.default?.()) } }
+const DnaStateBlock = {
+  props: ["state", "title", "description", "actionText"],
+  emits: ["action"],
+  render() { return vue.h("div", { class: `dna-state is-${this.state}` }, [vue.h("p", this.title), this.description ? vue.h("p", this.description) : null]) }
+}
+
+function createHarness(t, overrides = {}) {
+  let loadHandler
+  let showHandler
+  let reachBottomHandler
+  let currentSid = Object.prototype.hasOwnProperty.call(overrides, "initialSid") ? overrides.initialSid : 7
+  const calls = []
+  const toasts = []
+  const navigations = []
+  const previousUni = globalThis.uni
+  globalThis.uni = {
+    getStorageSync() { return currentSid || "" },
+    setStorageSync(_key, value) { currentSid = Number(value) || null },
+    removeStorageSync() { currentSid = null },
+    showToast(options) { toasts.push(options) },
+    navigateTo(options) { navigations.push(["navigate", options]) },
+    switchTab(options) { navigations.push(["switchTab", options]) },
+    reLaunch(options) { navigations.push(["reLaunch", options]) },
+    stopPullDownRefresh() { calls.push(["stopPullDownRefresh"]) }
+  }
+  t.after(() => {
+    if (previousUni === undefined) delete globalThis.uni
+    else globalThis.uni = previousUni
+  })
+
+  const fetchers = {
+    ensureLogin: async () => { calls.push(["ensureLogin"]) },
+    getToken: () => "token",
+    rememberPendingRoute: (path) => calls.push(["rememberPendingRoute", path]),
+    getCurrentStudentId: () => currentSid,
+    setCurrentStudentId: (id) => { currentSid = Number(id) || null; calls.push(["setCurrentStudentId", currentSid]) },
+    fetchStudents: async () => { calls.push(["fetchStudents"]); return { data: { list: overrides.students || STUDENTS } } },
+    switchStudent: async (id) => { calls.push(["switchStudent", id]); return { data: { current_student: STUDENTS.find((item) => item.id === id) } } },
+    fetchMessages: async (params) => {
+      calls.push(["fetchMessages", params])
+      if (overrides.fetchMessages) return overrides.fetchMessages(params)
+      const list = params.student_id === 8
+        ? [scopedMessage(2, 8)]
+        : [scopedMessage(1, 7), scopedMessage(3, 0, { context: "global", title: "园所通知", content: "园所正文" })]
+      return { data: { context: { kindergarten_id: 3, current_student_id: params.student_id }, list, total: list.length, page: 1, page_size: 20 } }
+    },
+    fetchUnreadCount: async (params) => {
+      calls.push(["fetchUnreadCount", params])
+      return { data: { context: { kindergarten_id: 3, current_student_id: params.student_id }, total: 1, global_unread: 0, child_unread: 1, by_type: { notice: 1 } } }
+    },
+    fetchMessage: async (id, params) => {
+      calls.push(["fetchMessage", id, params])
+      return { data: scopedMessage(id, params.student_id, { content: "详情接口返回的完整长文，不应被两行摘要截断。" }) }
+    },
+    markMessageRead: async (id, params) => { calls.push(["markMessageRead", id, params]); return { data: { id, is_read: true } } },
+    markAllMessagesRead: async (params, body) => { calls.push(["markAllMessagesRead", params, body]); return { data: { marked_count: 1, global_marked_count: 0, child_marked_count: 1 } } },
+    ...messageUtils,
+    PageShell: DnaPage,
+    DnaPage,
+    DnaCard,
+    DnaButton,
+    DnaStateBlock,
+    ...overrides.fetchers
+  }
+  const bindings = {
+    ...vueBindings,
+    onLoad(handler) { loadHandler = handler },
+    onShow(handler) { showHandler = handler },
+    onPullDownRefresh() {},
+    onReachBottom(handler) { reachBottomHandler = handler },
+    ...fetchers
+  }
+  const component = new Function(...Object.keys(bindings), compiledPage)(...Object.values(bindings))
+  const api = component.setup({}, { expose() {} })
+  const renderTemplate = new Function(...Object.keys(templateBindings), compiledTemplate)(...Object.values(templateBindings))
+  const render = async () => {
+    const app = vue.createSSRApp({ setup() { return api }, render: renderTemplate })
+    return renderToString(app)
+  }
+  return {
+    api,
+    calls,
+    toasts,
+    navigations,
+    render,
+    load: async (query = {}) => { loadHandler?.(query); await flush() },
+    show: async () => { showHandler?.(); await flush() },
+    reachBottom: async () => { reachBottomHandler?.(); await flush() },
+    setSid: (id) => { currentSid = Number(id) || null },
+    currentSid: () => currentSid
+  }
+}
+
+test("default：列表与未读请求都带当前孩子，unknown 不渲染", async (t) => {
+  const harness = createHarness(t, {
+    fetchMessages: async (params) => ({
+      data: {
+        context: { kindergarten_id: 3, current_student_id: params.student_id },
+        list: [scopedMessage(1, 7), scopedMessage(9, 0, { context: "unknown", title: "未知消息不得出现", content: "未知正文" })],
+        total: 2
+      }
+    })
+  })
+  await harness.load()
+  assert.ok(harness.calls.some(([name, params]) => name === "fetchMessages" && params.student_id === 7))
+  assert.ok(harness.calls.some(([name, params]) => name === "fetchUnreadCount" && params.student_id === 7))
+  const html = await harness.render()
+  assert.match(html, /乐乐/)
+  assert.match(html, /孩子 7 的消息 1/)
+  assert.doesNotMatch(html, /未知消息不得出现/)
+})
+
+test("child-switch：切换后清空旧列表并用目标孩子重载", async (t) => {
+  const harness = createHarness(t)
+  await harness.load()
+  await harness.api.handleSwitchStudent(STUDENTS[1])
+  assert.equal(harness.currentSid(), 8)
+  assert.ok(harness.calls.some(([name, params]) => name === "fetchMessages" && params.student_id === 8))
+  const html = await harness.render()
+  assert.match(html, /朵朵/)
+  assert.match(html, /孩子 8 的消息 2/)
+  assert.doesNotMatch(html, /孩子 7 的消息 1/)
+})
+
+test("onShow 发现外部切孩：重载前先清空旧孩子内容", async (t) => {
+  const pending = deferred()
+  let first = true
+  const harness = createHarness(t, {
+    fetchMessages: async (params) => {
+      if (first) {
+        first = false
+        return { data: { context: { kindergarten_id: 3, current_student_id: 7 }, list: [scopedMessage(1, 7)], total: 1 } }
+      }
+      assert.equal(params.student_id, 8)
+      return pending.promise
+    }
+  })
+  await harness.load()
+  harness.setSid(8)
+  harness.show()
+  assert.doesNotMatch(await harness.render(), /孩子 7 的消息 1/)
+  pending.resolve({ data: { context: { kindergarten_id: 3, current_student_id: 8 }, list: [scopedMessage(2, 8)], total: 1 } })
+  await flush()
+  assert.match(await harness.render(), /孩子 8 的消息 2/)
+})
+
+test("unknown-context：本地孩子越权时不请求消息、不回退首孩", async (t) => {
+  const harness = createHarness(t, { initialSid: 999 })
+  await harness.load()
+  assert.equal(harness.calls.some(([name]) => name === "fetchMessages"), false)
+  assert.match(await harness.render(), /无权查看该孩子的消息|请选择孩子/)
+})
+
+test("consent-required：40301 显示同意阻断态且不渲染消息内容", async (t) => {
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchStudents: async () => { throw { code: 40301, statusCode: 403, message: "请先阅读并同意隐私政策" } }
+    }
+  })
+  await harness.load()
+  assert.equal(harness.api.consentRequired.value, true)
+  const html = await harness.render()
+  assert.match(html, /请先同意隐私政策/)
+  assert.doesNotMatch(html, /孩子 7 的消息|园所正文/)
+})
+
+test("detail：无 action_path 也读取完整正文并在成功后标记已读", async (t) => {
+  const harness = createHarness(t)
+  await harness.load()
+  await harness.api.openMessage(harness.api.messages.value.find((item) => item.id === 1))
+  assert.equal(harness.api.detailOpen.value, true)
+  assert.ok(harness.calls.some(([name, id, params]) => name === "fetchMessage" && id === 1 && params.student_id === 7))
+  assert.ok(harness.calls.some(([name, id, params]) => name === "markMessageRead" && id === 1 && params.student_id === 7))
+  assert.equal(harness.calls.filter(([name]) => name === "markMessageRead").length, 1)
+  assert.equal(harness.api.unread.value, 0)
+  const html = await harness.render()
+  assert.match(html, /详情接口返回的完整长文/)
+  assert.equal(harness.navigations.length, 0)
+})
+
+test("detail 深链是附加动作：跨孩子路径被拒，正确路径关闭详情后跳转", async (t) => {
+  const harness = createHarness(t, {
+    fetchMessages: async (params) => ({
+      data: {
+        context: { kindergarten_id: 3, current_student_id: params.student_id },
+        list: [scopedMessage(1, 7, { action_path: "/pages/tasks/detail?id=1&student_id=8" })],
+        total: 1
+      }
+    }),
+    fetchers: {
+      fetchMessage: async (id, params) => ({ data: scopedMessage(id, params.student_id, { action_path: "/pages/tasks/detail?id=1&student_id=8" }) })
+    }
+  })
+  await harness.load()
+  await harness.api.openMessage(harness.api.messages.value[0])
+  assert.equal(harness.navigations.length, 0)
+  harness.api.handleDetailAction()
+  assert.equal(harness.navigations.length, 0)
+  assert.ok(harness.toasts.some((item) => item.title === "消息属于其他孩子"))
+  harness.api.detailItem.value.action_path = "/pages/tasks/detail?id=1&student_id=7"
+  harness.api.handleDetailAction()
+  assert.equal(harness.api.detailOpen.value, false)
+  assert.ok(harness.navigations.some(([kind, options]) => kind === "navigate" && options.url === "/pages/tasks/detail?id=1&student_id=7"))
+})
+
+test("empty：空态主行动使用 switchTab 回首页", async (t) => {
+  const harness = createHarness(t, {
+    fetchMessages: async (params) => ({ data: { context: { kindergarten_id: 3, current_student_id: params.student_id }, list: [], total: 0 } })
+  })
+  await harness.load()
+  assert.match(await harness.render(), /暂时没有新消息/)
+  harness.api.goHome()
+  assert.ok(harness.navigations.some(([kind, options]) => kind === "switchTab" && options.url === "/pages/index/index"))
+})
+
+test("API：PUT 已读把 student_id 放 query，不塞进 JSON body", () => {
+  const apiSource = readFileSync(join(HERE, "../src/api/parent-messages.js"), "utf8")
+  assert.match(apiSource, /\/common\/messages\/\$\{id\}\/read\$\{scopeQuery\(params\)\}/)
+  assert.match(apiSource, /\/common\/messages\/read-all\$\{scopeQuery\(params\)\}/)
+  assert.doesNotMatch(apiSource, /query:\s*params/)
+})
+
+test("filter 与全部已读：筛选只影响展示，写操作仍带当前孩子", async (t) => {
+  const harness = createHarness(t, {
+    fetchMessages: async (params) => ({
+      data: {
+        context: { kindergarten_id: 3, current_student_id: params.student_id },
+        list: [scopedMessage(1, 7), scopedMessage(4, 7, { type: "system", title: "系统消息", content: "系统正文" })],
+        total: 2
+      }
+    })
+  })
+  await harness.load()
+  harness.api.setFilter("system")
+  const filtered = await harness.render()
+  assert.match(filtered, /系统消息/)
+  assert.doesNotMatch(filtered, /孩子 7 的消息 1/)
+  await harness.api.handleMarkAllRead()
+  assert.ok(harness.calls.some(([name, params, body]) =>
+    name === "markAllMessagesRead" && params.student_id === 7 && body.scope === "all"
+  ))
+})

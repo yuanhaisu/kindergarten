@@ -2,7 +2,7 @@
 // 页面只负责加载与交互，视图语义集中在这里，方便对照
 // backend/api/api-common.md「消息」一节的 type 枚举。
 
-import { formatClock, formatDateLabel, localDateKey } from "@/utils/time"
+import { formatClock, formatDateLabel, localDateKey } from "./time.js"
 
 // remixicon 4.9.1 字形（App.vue 已全局注册字体）；WXML 不允许内联 SVG。
 const TYPE_META = {

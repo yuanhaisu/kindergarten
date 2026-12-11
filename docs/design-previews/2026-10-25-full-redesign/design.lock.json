@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "supportHash": "2e490a527445aa89f784bae9eeb886925b6a697c01dd1fb54478d871d5843a35",
+  "supportHash": "6a55edadfdc3db476e0e270f6b6263feccc1d224ac1a03827bd570a89a733d0a",
   "supportReviewedAt": "2026-12-11",
-  "supportReason": "A19: 授权缓存失效并发与边界 watcher 生命周期修复，未改页面视觉",
+  "supportReason": "A04/#306 消息 API 与 messages 展示工具按当前孩子作用域调整",
   "pages": {
     "parent/30-kindergartens": {
       "source": "parent/src/pages/kindergartens/index.vue",

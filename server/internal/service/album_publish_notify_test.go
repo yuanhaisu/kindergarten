@@ -64,6 +64,10 @@ func TestAlbumPublishNotifiesEligibleGuardians(t *testing.T) {
 	assert.Contains(t, msgA.Content, "通知测试相册")
 	assert.False(t, msgA.IsRead)
 	assert.Equal(t, fmt.Sprintf("/pages/album/detail?id=%d&student_id=%d", albumID, testTALStudentA), msgA.ActionPath)
+	assert.Equal(t, domain.MessageContextChild, msgA.Context)
+	assert.Equal(t, testTALKG, msgA.KindergartenID)
+	assert.Equal(t, testTALStudentA, msgA.StudentID)
+	assert.Equal(t, domain.MessageContextSourceAlbum, msgA.ContextSource)
 
 	msgOpt, ok := byUser[testTALParentOpt]
 	require.True(t, ok, "旧 allow_class_share=false 的参与者监护人仍必须收到")

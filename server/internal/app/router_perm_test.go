@@ -72,3 +72,24 @@ func TestRouterPerm_DietConfigRoutesRegistered(t *testing.T) {
 		"GET /api/v1/admin/diet/plans/:id/analysis/export",
 	}, got, "diet 组当前应恰好 31 条路由：4 集体对象 + 2 选项 + 8 食物 + 7 菜谱 + 8 周食谱/模板 + 2 营养分析")
 }
+
+// TC-NEW-MSG-0001：详情路由必须真实注册；NewRouter 同时执行 admin 权限与 premium module
+// 登记自检，因此这里也覆盖 module gate 的注册缺口门禁。
+func TestRouterMessageRoutesRegistered(t *testing.T) {
+	engine, err := NewRouter(&AppHandler{inner: &handler.Handler{}}, nil, JWTSecret("test-secret"), PlatformJWTSecret("test-platform-secret"), nil, nil, nil, nil)
+	require.NoError(t, err)
+
+	var got []string
+	for _, rt := range engine.Routes() {
+		if strings.HasPrefix(rt.Path, "/api/v1/common/messages") {
+			got = append(got, rt.Method+" "+rt.Path)
+		}
+	}
+	assert.ElementsMatch(t, []string{
+		"GET /api/v1/common/messages",
+		"GET /api/v1/common/messages/unread-count",
+		"GET /api/v1/common/messages/:id",
+		"PUT /api/v1/common/messages/:id/read",
+		"PUT /api/v1/common/messages/read-all",
+	}, got)
+}

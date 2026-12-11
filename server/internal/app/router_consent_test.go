@@ -119,3 +119,68 @@ func TestRouterDoctorRoutesRequireConsentForTeacher(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &env))
 	require.Equal(t, 40301, env.Code)
 }
+
+// TC-NEW-MSG-0001：消息含幼儿标题/正文，五个端点都必须在 Casbin 放行后先过 consent。
+// 用空 Handler 还能证明 40301 发生在业务 service 调用之前。
+func TestRouterMessageRoutesRequireConsent(t *testing.T) {
+	_, filename, _, ok := runtime.Caller(0)
+	require.True(t, ok)
+	serverRoot := filepath.Clean(filepath.Join(filepath.Dir(filename), "..", ".."))
+	enforcer, err := rbac.NewEnforcer(&config.CasbinConfig{
+		Enable:     true,
+		ModelPath:  filepath.Join(serverRoot, "configs", "rbac_model.conf"),
+		PolicyPath: filepath.Join(serverRoot, "configs", "rbac_policy.csv"),
+	})
+	require.NoError(t, err)
+
+	engine, err := NewRouter(
+		&AppHandler{
+			inner:        &handler.Handler{},
+			tokenRevoker: allowAllRevoker{},
+			tenantEpochs: zeroTenantEpochs{},
+			consent:      fakeConsentChecker{enforced: true, consented: false},
+		},
+		enforcer,
+		JWTSecret(testJWTSecret),
+		PlatformJWTSecret(testPlatformJWTSecret),
+		nil, nil, nil, nil,
+	)
+	require.NoError(t, err)
+
+	token, err := auth.SignClientAccess(
+		[]byte(testJWTSecret), "7", []string{"parent"}, 1,
+		auth.ClientScope{AppID: "wx_parent_test", Kind: "shared"}, time.Minute,
+	)
+	require.NoError(t, err)
+
+	cases := []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/api/v1/common/messages?student_id=12"},
+		{http.MethodGet, "/api/v1/common/messages/unread-count?student_id=12"},
+		{http.MethodGet, "/api/v1/common/messages/1?student_id=12"},
+		{http.MethodPut, "/api/v1/common/messages/1/read?student_id=12"},
+		{http.MethodPut, "/api/v1/common/messages/read-all?student_id=12"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(`{}`))
+			req.Header.Set("Authorization", "Bearer "+token)
+			req.Header.Set("Content-Type", "application/json")
+			engine.ServeHTTP(w, req)
+
+			require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+			var env struct {
+				Code int             `json:"code"`
+				Data json.RawMessage `json:"data"`
+			}
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &env))
+			require.Equal(t, 40301, env.Code)
+			require.JSONEq(t, `null`, string(env.Data), "consent 拒绝不得携带消息数据")
+			require.NotContains(t, w.Body.String(), "标题")
+			require.NotContains(t, w.Body.String(), "正文")
+		})
+	}
+}

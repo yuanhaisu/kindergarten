@@ -347,7 +347,17 @@ func (s *HealthCheckService) notifyAbnormalParents(ctx context.Context, check *d
 	}
 	content += "请在「我的 → 幼儿档案」查看详情。"
 
-	return sendMessage(ctx, s.msgRepo, parents, domain.MessageTypeSystem, title, content, check.ID, true)
+	recipients := make([]messageRecipient, 0, len(parents))
+	for _, parentID := range parents {
+		recipients = append(recipients, messageRecipient{
+			UserID:         parentID,
+			Context:        domain.MessageContextChild,
+			KindergartenID: check.KindergartenID,
+			StudentID:      check.StudentID,
+			ContextSource:  domain.MessageContextSourceHealthCheck,
+		})
+	}
+	return sendMessageToRecipients(ctx, s.msgRepo, recipients, domain.MessageTypeSystem, title, content, check.ID, true)
 }
 
 func (s *HealthCheckService) GetDetail(ctx context.Context, kgID, checkID uint64) (*HealthCheckDetail, error) {

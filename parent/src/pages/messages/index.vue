@@ -1,41 +1,43 @@
 <script setup>
 /**
- * 消息 · 门口的信箱
+ * 消息 · 家长端 DNA B
  *
- * 口径行的两个数字回答「几条没看、一共几条」；列表按「今天 / 昨天 / 更早」
- * 分堆。未读是刚到的信（品牌色小圆点 + 彩色类型位），读过的整行降灰，
- * 但卡片仍是白底 —— 不铺灰底、不整行染色、不加左边框。
- *
- * 分页：page_size=20，触底加载下一页。「共 N 条」取接口 total，不按已渲染
- * 卡片数算，否则永远停在 20，第 21 条以后的消息会被永久藏掉。
+ * 当前孩子与真正 global 消息共用一个收件箱；unknown 永不渲染。详情是默认能力，
+ * action_path 只在详情关闭后作为附加动作，不能替代完整正文。
  */
 import { computed, ref } from "vue"
 import { onLoad, onShow, onPullDownRefresh, onReachBottom } from "@dcloudio/uni-app"
 import { ensureLogin } from "@/utils/login"
 import { getToken } from "@/utils/auth"
 import { rememberPendingRoute } from "@/utils/pendingRoute"
-import { fetchMessages, fetchUnreadCount, markMessageRead } from "@/api/parent-messages"
+import { getCurrentStudentId, setCurrentStudentId } from "@/utils/currentStudent"
+import { fetchStudents } from "@/api/parent-student"
+import { switchStudent } from "@/api/parent-home"
+import {
+  fetchMessage,
+  fetchMessages,
+  fetchUnreadCount,
+  markAllMessagesRead,
+  markMessageRead
+} from "@/api/parent-messages"
 import {
   groupMessagesByDay,
   messageTimeText,
   messageTypeLabel,
   messageTypeMeta
 } from "@/utils/messages"
-import PageShell from "@/components/PageShell.vue"
+import DnaPage from "@/dna/DnaPage.vue"
+import DnaCard from "@/dna/DnaCard.vue"
+import DnaButton from "@/dna/DnaButton.vue"
+import DnaStateBlock from "@/dna/DnaStateBlock.vue"
 
 const PAGE_SIZE = 20
-// 设计稿要求「重试中…」至少停留 1 秒：请求太快时闪一下反而像没点上。
 const RETRY_MIN_MS = 1000
-
-// remixicon 字形（App.vue 已全局注册字体）；WXML 不允许内联 SVG。
-const ICON = {
-  inbox: "\u{ee4f}", // inbox-line
-  alert: "\u{eca1}", // error-warning-line
-  chevron: "\u{ea6e}" // arrow-right-s-line
-}
-
-// 家长端 tabBar 只有这四页（pages.json → tabBar.list）。跳到 tabBar 页必须 switchTab，
-// navigateTo 会直接失败——这个差异只在真实点击时暴露。
+const FILTERS = [
+  { key: "all", label: "全部" },
+  { key: "system", label: "系统" },
+  { key: "teacher", label: "老师" }
+]
 const TAB_PAGES = [
   "/pages/index/index",
   "/pages/growth/index",
@@ -44,42 +46,74 @@ const TAB_PAGES = [
 ]
 
 const messages = ref([])
+const students = ref([])
+const requestedStudentId = ref(null)
+const currentStudentId = ref(getCurrentStudentId())
+const loadedStudentId = ref(null)
+const childInfo = ref({ name: "", class_name: "" })
 const total = ref(0)
 const unread = ref(0)
+const activeFilter = ref("all")
 const loading = ref(false)
 const retrying = ref(false)
 const refreshingEmpty = ref(false)
 const loadingMore = ref(false)
+const markingAll = ref(false)
 const hasLoaded = ref(false)
 const loadError = ref("")
+const consentRequired = ref(false)
 const pageNo = ref(1)
+const childSheetOpen = ref(false)
+const switching = ref(false)
 
-// 只允许最后一次请求写数据：下拉刷新/重试可能和触底加载并发。
+const detailOpen = ref(false)
+const detailLoading = ref(false)
+const detailError = ref("")
+const detailItem = ref(null)
+const detailSource = ref(null)
+
 let loadSeq = 0
+let detailSeq = 0
 
+const currentStudent = computed(() =>
+  students.value.find(item => Number(item.id) === Number(currentStudentId.value)) || null
+)
+const childLabel = computed(() =>
+  [childInfo.value.name, childInfo.value.class_name].filter(Boolean).join(" · ") || "孩子"
+)
+const canSwitchChild = computed(() => students.value.length > 1)
+const filteredMessages = computed(() => {
+  if (activeFilter.value === "system") {
+    return messages.value.filter(item => item.type === "system")
+  }
+  if (activeFilter.value === "teacher") {
+    return messages.value.filter(item => item.type !== "system")
+  }
+  return messages.value
+})
+const groups = computed(() => groupMessagesByDay(filteredMessages.value))
+const visibleUnread = computed(() =>
+  filteredMessages.value.filter(item => !item.is_read).length
+)
 const hasMore = computed(() => messages.value.length < total.value)
-const groups = computed(() => groupMessagesByDay(messages.value))
-const showSummary = computed(() => messages.value.length > 0)
-const showGroups = computed(() => messages.value.length > 0)
-const showSkeleton = computed(() => loading.value && messages.value.length === 0)
-// 错误卡叠在列表上方：已有列表仍可读可点，不清空也不锁点击。
-// retrying 也算「卡还在」：重试成功时 loadError 立刻清空，但按钮要停留满 1 秒
-// 显示「重试中…」，否则用户看不到任何反馈。
-const showErrorCard = computed(
-  () => (Boolean(loadError.value) || retrying.value) && !loading.value
-)
-const showEmpty = computed(
-  () => hasLoaded.value && !loading.value && !retrying.value &&
-    !loadError.value && messages.value.length === 0
-)
-const showNoMore = computed(() => showGroups.value && !hasMore.value && !loadingMore.value)
-const unreadText = computed(() =>
-  unread.value > 0 ? `${unread.value} 条未读` : "没有未读消息"
-)
+const unreadText = computed(() => unread.value > 0 ? `${unread.value} 条未读` : "没有未读消息")
 const totalText = computed(() => `共 ${total.value} 条`)
+const showSummary = computed(() => messages.value.length > 0 && !consentRequired.value)
+const showSkeleton = computed(() => loading.value && !hasLoaded.value && !consentRequired.value)
+const showError = computed(() => Boolean(loadError.value) && !loading.value && !consentRequired.value)
+const showEmpty = computed(() =>
+  hasLoaded.value && !loading.value && !loadError.value && !consentRequired.value && messages.value.length === 0
+)
+const showGroups = computed(() => messages.value.length > 0 && !consentRequired.value)
+const showNoMore = computed(() => showGroups.value && !hasMore.value && !loadingMore.value)
+const detailContextLabel = computed(() =>
+  detailItem.value?.context === "global" ? "园所消息" : "孩子消息"
+)
 
-// action_path 由服务端写入，只允许小程序内部 `/pages/` 路径。
-// 这里再挡一次 `://`：任何外部 URL 都不该被站内消息点开。
+function isConsentError(err) {
+  return Number(err?.statusCode) === 403 || Number(err?.code) === 40301
+}
+
 function isInternalPath(path) {
   return typeof path === "string" &&
     path.indexOf("/pages/") === 0 &&
@@ -94,50 +128,57 @@ function typeLabelOf(item) {
   return messageTypeLabel(item && item.type)
 }
 
-// 点开即已读：先本地落状态（圆点立刻消失），再发请求；失败只记日志，
-// 不回滚 UI —— 回滚会让刚点过的消息重新亮起来，看起来像点击没生效。
-// 没有 action_path 的消息同样算“读过”，否则这些消息永远无法被标记。
-function markRead(item) {
-  if (!item || item.is_read) return
-  item.is_read = true
-  unread.value = Math.max(0, unread.value - 1)
-  markMessageRead(item.id).catch((err) => {
-    console.warn("[messages] 标记已读失败", err?.message || err)
-  })
-}
-
-function openMessage(item) {
-  if (!item) return
-  const path = item.action_path
-  // 没有 token 时先把目标路径存下来：http.js 的 401 会把当前页（消息页）记成回跳目标，
-  // 那是「从哪掉线回哪恢复」，不是用户想去的任务详情。
-  if (!getToken()) {
-    if (isInternalPath(path)) rememberPendingRoute(path)
-    uni.reLaunch({ url: "/pages/auth/login" })
-    return
+function messageInScope(item, studentID, kindergartenID) {
+  if (!item || !kindergartenID || Number(item.kindergarten_id) !== Number(kindergartenID)) return false
+  if (item.context === "global") return Number(item.student_id) === 0
+  if (item.context === "child") {
+    return Number(item.student_id) === Number(studentID)
   }
-  markRead(item)
-  if (!isInternalPath(path)) return
+  return false
+}
 
-  // 深链失效（任务被删、页面未注册）不能静默：点了没反应会被当成卡死。
-  const fail = () => uni.showToast({ title: "该内容已不存在", icon: "none" })
-  const pathname = path.split("?")[0]
-  if (TAB_PAGES.indexOf(pathname) !== -1) {
-    // tabBar 页不能带 query，switchTab 只认 path。
-    uni.switchTab({ url: pathname, fail })
-    return
+function resolveActiveStudent() {
+  if (requestedStudentId.value === -1) {
+    loadError.value = "无效的孩子信息"
+    return null
   }
-  uni.navigateTo({ url: path, fail })
+  if (students.value.length === 0) {
+    loadError.value = "还没有绑定孩子"
+    return null
+  }
+  if (requestedStudentId.value) {
+    const requested = students.value.find(item => Number(item.id) === Number(requestedStudentId.value))
+    if (!requested) {
+      loadError.value = "无权查看该孩子的消息"
+      return null
+    }
+    return Number(requested.id)
+  }
+  const local = students.value.find(item => Number(item.id) === Number(getCurrentStudentId()))
+  if (local) return Number(local.id)
+  if (students.value.length === 1) return Number(students.value[0].id)
+  loadError.value = "请选择孩子后查看消息"
+  return null
 }
 
-function delay(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms))
+function activateStudent(studentID) {
+  const selected = students.value.find(item => Number(item.id) === Number(studentID))
+  currentStudentId.value = Number(studentID)
+  childInfo.value = selected || { name: "", class_name: "" }
+  setCurrentStudentId(studentID)
 }
 
-/**
- * 拉第一页（重置分页）。keepView=true 时不清错误、不切骨架：
- * 重试按钮要能显示「重试中…」，下拉刷新也不该把正在读的列表换成骨架。
- */
+function clearInbox() {
+  messages.value = []
+  total.value = 0
+  unread.value = 0
+  pageNo.value = 1
+  hasLoaded.value = false
+  loadError.value = ""
+  consentRequired.value = false
+  closeDetail()
+}
+
 async function loadFirstPage(options = {}) {
   const keepView = Boolean(options.keepView)
   const seq = ++loadSeq
@@ -145,40 +186,76 @@ async function loadFirstPage(options = {}) {
   if (!keepView) {
     loading.value = true
     loadError.value = ""
+    consentRequired.value = false
   }
   try {
     await ensureLogin()
+    const studentsRes = await fetchStudents()
+    if (seq !== loadSeq) return false
+    students.value = Array.isArray(studentsRes?.data?.list) ? studentsRes.data.list : []
+
+    const activeID = resolveActiveStudent()
+    if (!activeID) {
+      hasLoaded.value = true
+      return false
+    }
+    activateStudent(activeID)
+    const params = { student_id: activeID }
     const [messageRes, unreadRes] = await Promise.all([
-      fetchMessages({ page: 1, page_size: PAGE_SIZE }),
-      // 未读数只是口径行的增强信息：它失败不该把整个列表一起判死。
-      fetchUnreadCount().catch((err) => {
+      fetchMessages({ ...params, page: 1, page_size: PAGE_SIZE }),
+      fetchUnreadCount(params).catch(err => {
+        if (isConsentError(err)) throw err
         console.warn("[messages] 未读数加载失败", err?.message || err)
         return null
       })
     ])
     if (seq !== loadSeq) return false
-    const list = Array.isArray(messageRes?.data?.list)
-      ? messageRes.data.list
-      : Array.isArray(messageRes?.data)
-        ? messageRes.data
-        : []
-    messages.value = list
+
+    const data = messageRes?.data || {}
+    const context = data.context || {}
+    if (context.current_student_id && Number(context.current_student_id) !== activeID) {
+      throw { code: "MESSAGE_CONTEXT_MISMATCH" }
+    }
+    const kindergartenID = Number(context.kindergarten_id) || 0
+    const list = Array.isArray(data.list) ? data.list : []
+    messages.value = list.filter(item => messageInScope(item, activeID, kindergartenID))
     pageNo.value = 1
-    // total 是接口口径；接口缺字段时才退回当前条数，避免显示 0 条。
-    total.value = Number(messageRes?.data?.total) || list.length
-    if (unreadRes) unread.value = Number(unreadRes?.data?.total) || 0
+    const nextTotal = Number(data.total)
+    total.value = Number.isFinite(nextTotal) ? Math.max(nextTotal, messages.value.length) : messages.value.length
+    if (unreadRes?.data?.context?.current_student_id &&
+        Number(unreadRes.data.context.current_student_id) !== activeID) {
+      console.warn("[messages] 未读响应孩子上下文不匹配")
+      unread.value = 0
+    } else {
+      unread.value = Number(unreadRes?.data?.total) || 0
+    }
+    loadedStudentId.value = activeID
     hasLoaded.value = true
     loadError.value = ""
     return true
   } catch (err) {
     if (seq !== loadSeq) return false
     console.warn("[messages] 加载失败", err?.message || err)
-    // 不清空已有列表：清空会把「刷新失败」伪装成「没有消息」。
-    if (!keepView || messages.value.length === 0) {
+    if (isConsentError(err)) {
+      consentRequired.value = true
       messages.value = []
       total.value = 0
+      unread.value = 0
+      loadError.value = ""
+    } else if (err?.code === "MESSAGE_CONTEXT_MISMATCH") {
+      loadError.value = "消息上下文不匹配，请重新选择孩子"
+      messages.value = []
+      total.value = 0
+      unread.value = 0
+    } else {
+      loadError.value = "消息加载失败"
+      if (!keepView || messages.value.length === 0) {
+        messages.value = []
+        total.value = 0
+        unread.value = 0
+      }
     }
-    loadError.value = "消息加载失败"
+    hasLoaded.value = true
     return false
   } finally {
     if (seq === loadSeq) {
@@ -189,33 +266,36 @@ async function loadFirstPage(options = {}) {
 }
 
 async function loadMore() {
-  if (!hasLoaded.value || loading.value || loadingMore.value || retrying.value) return
+  if (!hasLoaded.value || loading.value || loadingMore.value || retrying.value || consentRequired.value) return
   if (loadError.value || !hasMore.value) return
   const seq = loadSeq
+  const studentID = currentStudentId.value
   loadingMore.value = true
   try {
     const next = pageNo.value + 1
-    const res = await fetchMessages({ page: next, page_size: PAGE_SIZE })
-    if (seq !== loadSeq) return
-    const list = Array.isArray(res?.data?.list) ? res.data.list : []
-    // 翻页期间若有新消息插入，offset 分页会重复返回同一条；按 id 去重。
+    const res = await fetchMessages({ student_id: studentID, page: next, page_size: PAGE_SIZE })
+    if (seq !== loadSeq || studentID !== currentStudentId.value) return
+    const data = res?.data || {}
+    const list = Array.isArray(data.list) ? data.list : []
     const seen = new Set(messages.value.map(item => item.id))
-    messages.value = messages.value.concat(list.filter(item => !seen.has(item.id)))
+    const kindergartenID = Number(data.context?.kindergarten_id) || 0
+    messages.value = messages.value.concat(list.filter(item =>
+      !seen.has(item.id) && messageInScope(item, studentID, kindergartenID)
+    ))
     pageNo.value = next
-    const nextTotal = Number(res?.data?.total)
-    if (list.length === 0) {
-      // 空页 = 已经到底。若此前 total 偏大（消息被删），不能让它触发无限触底。
-      total.value = messages.value.length
-    } else if (!Number.isNaN(nextTotal)) {
-      total.value = Math.max(nextTotal, messages.value.length)
-    }
+    const nextTotal = Number(data.total)
+    if (list.length === 0) total.value = messages.value.length
+    else if (Number.isFinite(nextTotal)) total.value = Math.max(nextTotal, messages.value.length)
   } catch (err) {
     if (seq !== loadSeq) return
-    // http 层已 toast；保留已加载内容，下一次触底还能再试。
     console.warn("[messages] 加载更多失败", err?.message || err)
   } finally {
-    loadingMore.value = false
+    if (seq === loadSeq) loadingMore.value = false
   }
+}
+
+function delay(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms))
 }
 
 async function handleRetry() {
@@ -226,10 +306,7 @@ async function handleRetry() {
   const remain = RETRY_MIN_MS - (Date.now() - startedAt)
   if (remain > 0) await delay(remain)
   retrying.value = false
-  uni.showToast({
-    title: ok ? "已重新加载" : "仍无法加载，请稍后再试",
-    icon: "none"
-  })
+  uni.showToast({ title: ok ? "已重新加载" : "仍无法加载，请稍后再试", icon: "none" })
 }
 
 async function handleEmptyRefresh() {
@@ -237,72 +314,276 @@ async function handleEmptyRefresh() {
   refreshingEmpty.value = true
   const ok = await loadFirstPage({ keepView: true })
   refreshingEmpty.value = false
-  uni.showToast({
-    title: ok ? "已刷新" : "仍无法加载，请稍后再试",
-    icon: "none"
+  uni.showToast({ title: ok ? "已刷新" : "仍无法加载，请稍后再试", icon: "none" })
+}
+
+function openChildSheet() {
+  if (!switching.value && canSwitchChild.value) childSheetOpen.value = true
+}
+
+function closeChildSheet() {
+  if (!switching.value) childSheetOpen.value = false
+}
+
+async function handleSwitchStudent(student) {
+  const targetID = Number(student?.id)
+  if (switching.value || !targetID || targetID === Number(currentStudentId.value)) {
+    closeChildSheet()
+    return
+  }
+  const previousID = currentStudentId.value
+  const previousStudent = childInfo.value
+  switching.value = true
+  childSheetOpen.value = false
+  requestedStudentId.value = targetID
+  clearInbox()
+  activateStudent(targetID)
+  try {
+    await switchStudent(targetID)
+  } catch (err) {
+    console.warn("[messages] switch-student failed", err?.message || err)
+  }
+  const ok = await loadFirstPage({ keepView: true })
+  if (!ok && !consentRequired.value) {
+    requestedStudentId.value = previousID || null
+    activateStudent(previousID)
+    childInfo.value = previousStudent
+    await loadFirstPage({ keepView: true })
+    uni.showToast({ title: "切换孩子失败，请重试", icon: "none" })
+  } else {
+    uni.showToast({ title: `已切换到 ${student.name || "该孩子"}`, icon: "none" })
+  }
+  switching.value = false
+}
+
+function markRead(item) {
+  if (!item || item.is_read) return
+  item.is_read = true
+  unread.value = Math.max(0, unread.value - 1)
+  markMessageRead(item.id, { student_id: currentStudentId.value }).catch(err => {
+    console.warn("[messages] 标记已读失败", err?.message || err)
   })
 }
 
-onLoad(() => {
+function closeDetail() {
+  detailSeq += 1
+  detailOpen.value = false
+  detailLoading.value = false
+  detailError.value = ""
+  detailItem.value = null
+  detailSource.value = null
+}
+
+async function openMessage(item) {
+  if (!item || !currentStudentId.value) return
+  const seq = ++detailSeq
+  detailOpen.value = true
+  detailLoading.value = true
+  detailError.value = ""
+  detailItem.value = null
+  detailSource.value = item
+  try {
+    const res = await fetchMessage(item.id, { student_id: currentStudentId.value })
+    if (seq !== detailSeq) return
+    const data = res?.data || {}
+    const kindergartenID = Number(data.kindergarten_id) || 0
+    if (Number(data.id) !== Number(item.id) || !messageInScope(data, currentStudentId.value, kindergartenID)) {
+      throw { code: "MESSAGE_CONTEXT_MISMATCH" }
+    }
+    detailItem.value = { ...data, is_read: true }
+    markRead(item)
+  } catch (err) {
+    if (seq !== detailSeq) return
+    console.warn("[messages] 详情加载失败", err?.message || err)
+    if (isConsentError(err)) {
+      closeDetail()
+      consentRequired.value = true
+      messages.value = []
+      total.value = 0
+      unread.value = 0
+    } else if (err?.code === "MESSAGE_CONTEXT_MISMATCH") {
+      detailError.value = "消息上下文不匹配，请关闭后重新选择孩子"
+    } else {
+      detailError.value = "详情加载失败，请重试"
+    }
+  } finally {
+    if (seq === detailSeq) detailLoading.value = false
+  }
+}
+
+function handleDetailAction() {
+  const path = detailItem.value?.action_path
+  if (!isInternalPath(path)) return
+  const match = path.match(/[?&]student_id=(\d+)/)
+  if (match && Number(match[1]) !== Number(currentStudentId.value)) {
+    uni.showToast({ title: "消息属于其他孩子", icon: "none" })
+    return
+  }
+  closeDetail()
+  if (!getToken()) {
+    rememberPendingRoute(path)
+    uni.reLaunch({ url: "/pages/auth/login" })
+    return
+  }
+  const pathname = path.split("?")[0]
+  const fail = () => uni.showToast({ title: "该内容已不存在", icon: "none" })
+  if (TAB_PAGES.indexOf(pathname) !== -1) uni.switchTab({ url: pathname, fail })
+  else uni.navigateTo({ url: path, fail })
+}
+
+async function handleMarkAllRead() {
+  if (markingAll.value || !currentStudentId.value || unread.value === 0) return
+  markingAll.value = true
+  try {
+    await markAllMessagesRead({ student_id: currentStudentId.value }, { scope: "all" })
+    messages.value.forEach(item => { item.is_read = true })
+    unread.value = 0
+    uni.showToast({ title: "已全部标记为已读", icon: "none" })
+  } catch (err) {
+    console.warn("[messages] 全部已读失败", err?.message || err)
+    if (isConsentError(err)) {
+      consentRequired.value = true
+      messages.value = []
+      total.value = 0
+      unread.value = 0
+    }
+  } finally {
+    markingAll.value = false
+  }
+}
+
+function setFilter(filter) {
+  if (!FILTERS.some(item => item.key === filter)) return
+  activeFilter.value = filter
+}
+
+function goHome() {
+  uni.switchTab({ url: "/pages/index/index" })
+}
+
+function goConsent() {
+  uni.reLaunch({ url: "/pages/auth/consent" })
+}
+
+onLoad(query => {
+  const raw = query?.student_id
+  if (raw !== undefined && raw !== null && raw !== "") {
+    const text = String(raw)
+    const id = Number(text)
+    if (!/^[1-9]\d*$/.test(text) || !Number.isSafeInteger(id)) {
+      requestedStudentId.value = -1
+      hasLoaded.value = true
+      loadError.value = "无效的孩子信息"
+      return
+    }
+    requestedStudentId.value = id
+  }
   loadFirstPage()
 })
-// 从详情返回后未读数可能变了；onLoad 不会再跑，静默回刷第一页。
+
 onShow(() => {
-  if (hasLoaded.value && !loading.value && !retrying.value) {
+  if (hasLoaded.value && !loading.value && !retrying.value &&
+      Number(getCurrentStudentId()) !== Number(loadedStudentId.value)) {
+    requestedStudentId.value = null
+    clearInbox()
     loadFirstPage({ keepView: true })
   }
 })
-onPullDownRefresh(() => {
-  loadFirstPage({ keepView: true })
-})
+
+onPullDownRefresh(() => loadFirstPage({ keepView: true }))
 onReachBottom(loadMore)
 </script>
 
 <template>
-  <PageShell bottom-space="48rpx" max-width="430px" flush-top>
-    <!-- ===== 口径行：未读 + 总数（total 取接口） ===== -->
-    <view v-if="showSummary" class="inbox-bar">
-      <view class="inbox-unread" :class="{ 'is-clear': unread === 0 }">
-        <view v-if="unread > 0" class="inbox-dot" />
-        <text class="inbox-unread-text">{{ unreadText }}</text>
+  <DnaPage bottom-space="48rpx" max-width="430px" flush-top>
+    <view class="page-head">
+      <view class="page-title-group">
+        <text class="page-title">消息</text>
+        <button
+          v-if="currentStudent"
+          class="child-chip"
+          :aria-expanded="childSheetOpen"
+          :disabled="!canSwitchChild || switching"
+          @click="openChildSheet"
+        >
+          <text class="child-chip-text">{{ childLabel }}</text>
+          <text v-if="canSwitchChild" class="child-chip-action">{{ switching ? "切换中…" : "切换" }}</text>
+        </button>
       </view>
-      <text class="inbox-total">{{ totalText }}</text>
-    </view>
-    <view v-if="showSummary" class="inbox-rule" />
-
-    <!-- ===== 失败：错误卡叠在列表上方，列表照常可点 ===== -->
-    <view v-if="showErrorCard" class="error-card">
-      <view class="error-badge">
-        <text class="error-glyph">{{ ICON.alert }}</text>
-      </view>
-      <view class="error-copy">
-        <text class="error-title">消息加载失败</text>
-        <text class="error-desc">下拉刷新或点击重试</text>
-      </view>
-      <view class="retry-btn" :class="{ 'is-busy': retrying }" @click="handleRetry">
-        <text class="retry-text">{{ retrying ? "重试中…" : "重试" }}</text>
-      </view>
+      <text v-if="showSummary" class="unread-count" aria-live="polite">{{ unreadText }}</text>
     </view>
 
-    <!-- ===== 消息列表：今天 / 昨天 / 更早 ===== -->
-    <view v-if="showGroups" class="inbox-groups">
-      <view v-for="group in groups" :key="group.key" class="msg-group">
-        <text class="group-title">{{ group.label }}</text>
-        <view class="msg-list">
+    <DnaCard v-if="consentRequired" :padded="false" custom-class="state-card">
+      <DnaStateBlock
+        state="error"
+        title="请先同意隐私政策"
+        description="同意后才能查看包含幼儿信息的消息"
+        action-text="去同意"
+        @action="goConsent"
+      />
+    </DnaCard>
+    <DnaCard v-else-if="showSkeleton" :padded="false" custom-class="state-card">
+      <DnaStateBlock state="loading" title="正在加载消息" />
+    </DnaCard>
+    <DnaCard v-else-if="showError" :padded="false" custom-class="state-card">
+      <DnaStateBlock
+        state="error"
+        title="消息加载失败"
+        :description="loadError"
+        :action-text="retrying ? '重试中…' : '重试'"
+        @action="handleRetry"
+      />
+    </DnaCard>
+
+    <template v-else>
+      <view v-if="showSummary" class="inbox-rule" />
+      <view v-if="showGroups" class="filter-block">
+        <view class="seg" role="group" aria-label="筛选消息">
+          <button
+            v-for="filter in FILTERS"
+            :key="filter.key"
+            class="seg-item"
+            :class="{ 'is-active': activeFilter === filter.key }"
+            :aria-pressed="activeFilter === filter.key"
+            @click="setFilter(filter.key)"
+          >{{ filter.label }}</button>
+        </view>
+        <view class="filter-meta">
+          <text class="filter-unread">本组 {{ visibleUnread }} 条未读 · {{ totalText }}</text>
+          <DnaButton
+            type="ghost"
+            size="sm"
+            :block="false"
+            :disabled="markingAll || unread === 0"
+            @click="handleMarkAllRead"
+          >{{ markingAll ? "处理中…" : "全部已读" }}</DnaButton>
+        </view>
+      </view>
+
+      <view v-if="showGroups" class="inbox-groups">
+        <DnaCard
+          v-for="group in groups"
+          :key="group.key"
+          :padded="false"
+          custom-class="message-group"
+        >
+          <text class="group-title">{{ group.label }}</text>
           <view
             v-for="item in group.items"
             :key="item.id"
-            class="msg-card"
+            class="msg-row"
             :class="{ 'is-read': item.is_read }"
+            hover-class="msg-row--active"
             @click="openMessage(item)"
           >
             <view class="msg-tile" :class="'tone-' + typeMetaOf(item).tone">
               <text class="msg-tile-glyph">{{ typeMetaOf(item).icon }}</text>
             </view>
             <view class="msg-body">
-              <view class="msg-heading">
+              <view class="msg-head">
                 <text class="msg-title">{{ item.title }}</text>
-                <view v-if="!item.is_read" class="msg-dot" />
+                <text class="context-badge">{{ item.context === "global" ? "园所" : "孩子" }}</text>
+                <view v-if="!item.is_read" class="unread-dot" />
               </view>
               <text class="msg-summary">{{ item.content }}</text>
               <view class="msg-meta">
@@ -310,152 +591,223 @@ onReachBottom(loadMore)
                 <text class="msg-time">{{ messageTimeText(item.created_at) }}</text>
               </view>
             </view>
-            <view class="msg-tail">
-              <text v-if="isInternalPath(item.action_path)" class="msg-chevron">
-                {{ ICON.chevron }}
-              </text>
-            </view>
+            <text class="msg-chevron" aria-hidden="true">›</text>
           </view>
+        </DnaCard>
+        <view v-if="loadingMore || showNoMore" class="list-foot">
+          <text class="list-foot-text">{{ loadingMore ? "加载中…" : "没有更多了" }}</text>
         </view>
       </view>
 
-      <view v-if="loadingMore || showNoMore" class="list-foot">
-        <text class="list-foot-text">{{ loadingMore ? "加载中…" : "没有更多了" }}</text>
-      </view>
-    </view>
+      <DnaCard v-if="showEmpty" :padded="false" custom-class="state-card">
+        <DnaStateBlock
+          state="empty"
+          title="暂时没有新消息"
+          description="老师和园所的消息会出现在这里"
+          action-text="回到首页"
+          @action="goHome"
+        />
+      </DnaCard>
+    </template>
 
-    <!-- ===== 空态 ===== -->
-    <view v-if="showEmpty" class="empty-card">
-      <view class="empty-badge">
-        <text class="empty-glyph">{{ ICON.inbox }}</text>
-      </view>
-      <text class="empty-title">暂无消息</text>
-      <text class="empty-desc">老师发布通知、审批结果和接送提醒后会出现在这里</text>
-      <view class="refresh-btn" :class="{ 'is-busy': refreshingEmpty }" @click="handleEmptyRefresh">
-        <text class="refresh-btn-text">{{ refreshingEmpty ? "刷新中…" : "刷新" }}</text>
-      </view>
-    </view>
-
-    <!-- ===== 加载：口径行短骨架 + 4 张同构骨架卡 ===== -->
-    <view v-if="showSkeleton" class="skel-wrap">
-      <view class="skel-head">
-        <view class="skel-line skel-summary" />
-      </view>
-      <view class="skel-list">
-        <view v-for="i in 4" :key="i" class="skel-card">
-          <view class="skel-tile" />
-          <view class="skel-lines">
-            <view class="skel-line skel-title" />
-            <view class="skel-line skel-body" />
-            <view class="skel-line skel-meta" />
+    <view v-if="childSheetOpen" class="sheet-layer">
+      <view class="sheet-scrim" @click="closeChildSheet" />
+      <view class="sheet child-sheet" role="dialog" aria-modal="true" aria-label="选择孩子">
+        <view class="sheet-handle" />
+        <view class="sheet-heading">
+          <text class="sheet-title">选择孩子</text>
+          <button class="sheet-close" aria-label="关闭" @click="closeChildSheet">×</button>
+        </view>
+        <button
+          v-for="student in students"
+          :key="student.id"
+          class="child-option"
+          :class="{ 'is-selected': Number(student.id) === Number(currentStudentId) }"
+          :aria-pressed="Number(student.id) === Number(currentStudentId)"
+          :disabled="switching"
+          @click="handleSwitchStudent(student)"
+        >
+          <view class="child-option-copy">
+            <text class="child-option-name">{{ student.name || "孩子" }}</text>
+            <text class="child-option-meta">{{ student.class_name || "未分班" }}</text>
           </view>
+          <text v-if="Number(student.id) === Number(currentStudentId)" class="option-check">✓</text>
+        </button>
+      </view>
+    </view>
+
+    <view v-if="detailOpen" class="sheet-layer">
+      <view class="sheet-scrim" @click="closeDetail" />
+      <view class="sheet detail-sheet" role="dialog" aria-modal="true" aria-label="消息详情">
+        <view class="sheet-handle" />
+        <view class="sheet-heading">
+          <text class="sheet-title">消息详情</text>
+          <button class="sheet-close" aria-label="关闭" @click="closeDetail">×</button>
+        </view>
+        <DnaStateBlock v-if="detailLoading" state="loading" title="正在加载详情" />
+        <view v-else-if="detailError" class="detail-error">
+          <text class="detail-error-text">{{ detailError }}</text>
+          <DnaButton type="secondary" size="sm" @click="openMessage(detailSource)">重试</DnaButton>
+        </view>
+        <view v-else-if="detailItem" class="detail-body">
+          <view class="detail-meta">
+            <text class="detail-context">{{ detailContextLabel }}</text>
+            <text class="detail-time">{{ messageTimeText(detailItem.created_at) }}</text>
+          </view>
+          <text class="detail-title">{{ detailItem.title }}</text>
+          <text class="detail-content">{{ detailItem.content }}</text>
+          <DnaButton
+            v-if="isInternalPath(detailItem.action_path)"
+            type="secondary"
+            size="md"
+            @click="handleDetailAction"
+          >查看相关内容</DnaButton>
         </view>
       </view>
     </view>
-  </PageShell>
+  </DnaPage>
 </template>
 
 <style scoped lang="scss">
-// ============================================================
-// 门口的信箱：白卡 + 冷雾底；暖色只落在未读圆点、成长/任务图标位
-// 与空态主按钮。已读降灰但卡片仍是白底，避免列表出现灰块。
-// ============================================================
-
-// ---- 口径行 -------------------------------------------------
-.inbox-bar {
+.page-head {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: $spacing-md;
-  padding: 26rpx 0 22rpx;
+  padding: $spacing-xs 0 $spacing-lg;
 }
 
-.inbox-unread {
+.page-title-group {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: $spacing-sm;
+  min-width: 0;
+}
+
+.page-title {
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h1;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.35;
+}
+
+.child-chip {
   display: flex;
   align-items: center;
-  gap: 14rpx;
+  gap: $spacing-sm;
   min-width: 0;
-  // 白底上 $color-brand-primary 只有 2.8:1，深一档才过 AA（与通知列表同口径）。
-  color: $color-brand-primary-dark;
-  font-size: $typography-font-size-base;
-  font-weight: $typography-font-weight-semibold;
+  padding: 0;
+  border: 0;
+  background: transparent;
   line-height: 1.4;
+  text-align: left;
 }
 
-.inbox-unread.is-clear {
-  color: $color-text-muted;
-  font-weight: $typography-font-weight-medium;
-}
-
-.inbox-unread-text {
+.child-chip-text {
   min-width: 0;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-sm;
   overflow-wrap: break-word;
 }
 
-.inbox-dot {
+.child-chip-action {
   flex: none;
-  width: 12rpx;
-  height: 12rpx;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary;
+  color: $color-identity-dna-sage-deep;
+  font-size: $typography-font-size-sm;
+  font-weight: $typography-font-weight-semibold;
 }
 
-.inbox-total {
+.unread-count {
   flex: none;
-  color: $color-text-muted;
+  padding-bottom: 6rpx;
+  color: $color-identity-dna-orange-text;
   font-size: $typography-font-size-base;
-  line-height: 1.4;
+  font-weight: $typography-font-weight-semibold;
   font-variant-numeric: tabular-nums;
 }
 
 .inbox-rule {
   height: 1rpx;
-  background: $color-border-hairline;
+  background: $color-identity-dna-hair;
 }
 
-// ---- 日期分组 ------------------------------------------------
-.inbox-groups {
+.filter-block {
+  padding: $spacing-lg 0 $spacing-sm;
+}
+
+.seg {
   display: flex;
-  flex-direction: column;
-  gap: 28rpx;
-  padding-top: $spacing-lg;
+  gap: $spacing-xs;
+  padding: $spacing-xs;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-card-soft;
 }
 
-.group-title {
-  display: block;
-  margin-bottom: 20rpx;
-  // 与卡片正文左缘对齐：卡片内边距 24 + 图标位 80 + 间距 20。
-  padding-left: 124rpx;
-  color: $color-text-muted;
-  font-size: $typography-font-size-xs;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.4;
-  letter-spacing: 0.02em;
+.seg-item {
+  flex: 1;
+  height: 64rpx;
+  padding: 0 $spacing-sm;
+  border: 0;
+  border-radius: $border-radius-full;
+  background: transparent;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-base;
+  line-height: 64rpx;
 }
 
-.msg-list {
+.seg-item.is-active {
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-bone;
+  font-weight: $typography-font-weight-semibold;
+}
+
+.filter-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-sm;
+  min-height: 80rpx;
+}
+
+.filter-unread {
+  min-width: 0;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-sm;
+  line-height: 1.5;
+}
+
+.inbox-groups {
   display: flex;
   flex-direction: column;
   gap: $spacing-md;
 }
 
-// ---- 消息卡 --------------------------------------------------
-.msg-card {
+.message-group {
+  overflow: hidden;
+}
+
+.group-title {
+  display: block;
+  padding: $spacing-sm $spacing-lg $spacing-xs;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-xs;
+  line-height: 1.4;
+}
+
+.msg-row {
   display: flex;
   align-items: flex-start;
-  gap: 20rpx;
+  gap: $spacing-md;
   padding: $spacing-lg;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
-  transition:
-    transform $animation-duration-fast $animation-easing-default,
-    background-color $animation-duration-fast $animation-easing-default;
+  border-top: 1rpx solid $color-identity-dna-hair-soft;
+  transition: background-color $animation-duration-fast $animation-easing-default;
+}
 
-  &:active {
-    transform: scale(0.99);
-    background: $color-bg-page;
-  }
+.msg-row--active {
+  background: $color-identity-dna-card-soft;
 }
 
 .msg-tile {
@@ -465,67 +817,41 @@ onReachBottom(loadMore)
   justify-content: center;
   width: 80rpx;
   height: 80rpx;
-  border-radius: $border-radius-xl;
-  background: $color-bg-page;
-  transition:
-    background-color $animation-duration-base $animation-easing-default,
-    color $animation-duration-base $animation-easing-default;
+  border-radius: $border-radius-dna-card;
+  background: $color-identity-dna-bone-cool;
 }
 
 .msg-tile-glyph {
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-bone;
   font-family: remixicon;
-  font-size: 48rpx;
+  font-size: $typography-font-size-3xl;
   line-height: 1;
-  transition: color $animation-duration-base $animation-easing-default;
 }
 
 .tone-notice {
-  background: $color-semantic-info-bg;
-
-  .msg-tile-glyph {
-    color: $color-semantic-info;
-  }
+  background: $color-identity-dna-sage-pale;
+  .msg-tile-glyph { color: $color-identity-dna-sage-deep; }
 }
 
 .tone-leave {
-  background: $color-semantic-warning-bg;
-
-  .msg-tile-glyph {
-    color: $color-semantic-warning;
-  }
+  background: $color-identity-dna-marigold-soft;
+  .msg-tile-glyph { color: $color-identity-dna-orange-text; }
 }
 
 .tone-pickup {
-  background: $color-semantic-success-bg;
-
-  .msg-tile-glyph {
-    color: $color-semantic-success;
-  }
+  background: $color-identity-dna-sage-pale;
+  .msg-tile-glyph { color: $color-identity-dna-sage-deep; }
 }
 
-.tone-growth {
-  background: $color-brand-primary-bg;
-
-  .msg-tile-glyph {
-    color: $color-brand-primary;
-  }
-}
-
+.tone-growth,
 .tone-task {
-  background: $color-brand-primary-bg;
-
-  .msg-tile-glyph {
-    color: $color-brand-primary-dark;
-  }
+  background: $color-identity-dna-orange-soft;
+  .msg-tile-glyph { color: $color-identity-dna-orange-text; }
 }
 
 .tone-system {
-  background: $color-bg-page;
-
-  .msg-tile-glyph {
-    color: $color-text-muted;
-  }
+  background: $color-identity-dna-bone-cool;
+  .msg-tile-glyph { color: $color-identity-dna-ink-bone; }
 }
 
 .msg-body {
@@ -534,10 +860,9 @@ onReachBottom(loadMore)
   flex-direction: column;
   gap: 6rpx;
   min-width: 0;
-  padding-top: 2rpx;
 }
 
-.msg-heading {
+.msg-head {
   display: flex;
   align-items: flex-start;
   gap: $spacing-sm;
@@ -547,26 +872,37 @@ onReachBottom(loadMore)
 .msg-title {
   flex: 0 1 auto;
   min-width: 0;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.45;
   overflow-wrap: break-word;
 }
 
-.msg-dot {
+.context-badge {
+  flex: none;
+  padding: 2rpx $spacing-xs;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-card-soft;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-xs;
+  line-height: 1.4;
+}
+
+.unread-dot {
   flex: none;
   width: 12rpx;
   height: 12rpx;
   margin-top: 14rpx;
   border-radius: $border-radius-full;
-  background: $color-brand-primary;
+  background: $color-identity-dna-orange-text;
 }
 
 .msg-summary {
   display: -webkit-box;
   overflow: hidden;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-sm;
   line-height: 1.65;
   overflow-wrap: break-word;
@@ -578,15 +914,10 @@ onReachBottom(loadMore)
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: $spacing-md;
-  color: $color-text-muted;
+  gap: $spacing-sm;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-xs;
   line-height: 1.4;
-  letter-spacing: 0.01em;
-}
-
-.msg-type {
-  min-width: 0;
 }
 
 .msg-time {
@@ -594,326 +925,193 @@ onReachBottom(loadMore)
   font-variant-numeric: tabular-nums;
 }
 
-.msg-tail {
-  display: flex;
+.msg-chevron {
   flex: none;
   align-self: center;
-  align-items: center;
-  justify-content: center;
-  width: 32rpx;
-}
-
-.msg-chevron {
-  color: $color-text-hint;
-  font-family: remixicon;
+  color: $color-identity-dna-ink-soft;
   font-size: $typography-font-size-xl;
   line-height: 1;
 }
 
-// 拆过的信：整行降灰，但卡片仍是白底。
-// 摘要保持 muted 而不是 hint：hint 压白底只有 2.57:1，旧消息会几乎读不清
-// （设计审查 P2-3），降灰交给标题字重、图标位与 meta 行承担。
-.msg-card.is-read .msg-title {
-  color: $color-text-muted;
+.msg-row.is-read .msg-title {
+  color: $color-identity-dna-ink-bone;
   font-weight: $typography-font-weight-medium;
 }
 
-.msg-card.is-read .msg-meta {
-  color: $color-text-hint;
+.msg-row.is-read .msg-tile {
+  background: $color-identity-dna-card-soft;
 }
 
-.msg-card.is-read .msg-tile {
-  background: $color-bg-page;
-}
-
-.msg-card.is-read .msg-tile-glyph {
-  color: $color-text-hint;
-}
-
-// ---- 失败卡 --------------------------------------------------
-.error-card {
-  display: flex;
-  align-items: center;
-  gap: 20rpx;
-  margin-top: $spacing-lg;
-  padding: $spacing-lg;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
-}
-
-.error-badge {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 80rpx;
-  height: 80rpx;
-  border-radius: $border-radius-full;
-  background: $color-semantic-danger-bg;
-}
-
-.error-glyph {
-  color: $color-semantic-danger;
-  font-family: remixicon;
-  font-size: $typography-font-size-3xl;
-  line-height: 1;
-}
-
-.error-copy {
-  flex: 1;
-  min-width: 0;
-}
-
-.error-title {
-  display: block;
-  color: $color-text-primary;
-  font-size: $typography-font-size-base;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.4;
-}
-
-.error-desc {
-  display: block;
-  margin-top: 4rpx;
-  color: $color-text-muted;
-  font-size: $typography-font-size-sm;
-  line-height: 1.5;
-}
-
-.retry-btn {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  min-width: 160rpx;
-  height: 88rpx;
-  padding: 0 $spacing-lg;
-  border: 1rpx solid $color-border-hairline;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
-  transition:
-    transform $animation-duration-fast $animation-easing-default,
-    background-color $animation-duration-fast $animation-easing-default;
-
-  &:active {
-    transform: scale(0.98);
-  }
-}
-
-.retry-btn.is-busy {
-  border-color: $color-bg-page;
-  background: $color-bg-page;
-  box-shadow: none;
-
-  &:active {
-    transform: none;
-  }
-}
-
-.retry-text {
-  color: $color-text-primary;
-  font-size: $typography-font-size-base;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1;
-  letter-spacing: 0.02em;
-}
-
-.retry-btn.is-busy .retry-text {
-  color: $color-text-hint;
-  font-weight: $typography-font-weight-medium;
-}
-
-// ---- 空态 ----------------------------------------------------
-.empty-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-top: 40rpx;
-  padding: 56rpx 40rpx 48rpx;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
-  text-align: center;
-}
-
-.empty-badge {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 88rpx;
-  height: 88rpx;
-  border-radius: $border-radius-full;
-  background: $color-bg-page;
-}
-
-.empty-glyph {
-  color: $color-text-hint;
-  font-family: remixicon;
-  font-size: 44rpx;
-  line-height: 1;
-}
-
-.empty-title {
-  margin-top: $spacing-lg;
-  color: $color-text-primary;
-  font-size: $typography-font-size-lg;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.4;
-}
-
-.empty-desc {
-  max-width: 480rpx;
-  margin-top: $spacing-sm;
-  color: $color-text-muted;
-  font-size: $typography-font-size-sm;
-  line-height: 1.75;
-  overflow-wrap: break-word;
-}
-
-.refresh-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 208rpx;
-  height: 88rpx;
-  margin-top: 36rpx;
-  padding: 0 52rpx;
-  border-radius: $border-radius-full;
-  background: $gradient-brand;
-  box-shadow: $shadow-sm;
-  transition:
-    transform $animation-duration-fast $animation-easing-default,
-    box-shadow $animation-duration-fast $animation-easing-default;
-
-  &:active {
-    transform: scale(0.98);
-    box-shadow: $shadow-md;
-  }
-}
-
-.refresh-btn.is-busy {
-  opacity: 0.82;
-}
-
-.refresh-btn-text {
-  // 白字压品牌橙不足 4.5:1；与亲子任务主按钮同口径用深色字。
-  color: $color-text-primary;
-  font-size: $typography-font-size-md;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1;
-  letter-spacing: 0.02em;
-}
-
-// ---- 骨架 ----------------------------------------------------
-.skel-wrap {
-  padding-top: 28rpx;
-}
-
-.skel-head {
-  padding-bottom: $spacing-xl;
-}
-
-.skel-line,
-.skel-tile {
-  background: $color-border-hairline;
-  animation: skel-breathe 1.7s $animation-easing-default infinite;
-}
-
-.skel-line {
-  display: block;
-  border-radius: $border-radius-full;
-}
-
-.skel-summary {
-  width: 192rpx;
-  height: 24rpx;
-}
-
-.skel-list {
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-md;
-}
-
-.skel-card {
-  display: flex;
-  align-items: flex-start;
-  gap: 20rpx;
-  padding: $spacing-lg;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
-}
-
-.skel-tile {
-  flex: none;
-  width: 80rpx;
-  height: 80rpx;
-  // 与真实类型位同形状：圆形→圆角会在加载完成时跳变（设计审查 P2-5）。
-  border-radius: $border-radius-xl;
-}
-
-.skel-lines {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: $spacing-md;
-  min-width: 0;
-  padding-top: 6rpx;
-}
-
-.skel-title {
-  width: 68%;
-  height: 24rpx;
-}
-
-.skel-body {
-  width: 92%;
-  height: 18rpx;
-}
-
-.skel-meta {
-  width: 32%;
-  height: 16rpx;
-}
-
-// ---- 列表脚注 ------------------------------------------------
 .list-foot {
-  padding-top: $spacing-lg;
-  padding-bottom: $spacing-xs;
+  padding: $spacing-lg 0 $spacing-xs;
   text-align: center;
 }
 
 .list-foot-text {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-xs;
-  line-height: 1.5;
 }
 
-@keyframes skel-breathe {
-  0%,
-  100% {
-    opacity: 0.45;
-  }
-  50% {
-    opacity: 0.9;
-  }
+.state-card {
+  margin-top: $spacing-lg;
+}
+
+.sheet-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.sheet-scrim {
+  position: absolute;
+  inset: 0;
+  background: $color-identity-dna-pine-soft;
+}
+
+.sheet {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 430px;
+  max-height: 82vh;
+  overflow-y: auto;
+  padding: $spacing-lg $spacing-xl calc($spacing-xl + env(safe-area-inset-bottom));
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: $border-radius-dna-lg $border-radius-dna-lg 0 0;
+  background: $color-identity-dna-card;
+}
+
+.sheet-handle {
+  width: 72rpx;
+  height: 8rpx;
+  margin: 0 auto $spacing-lg;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-hair-strong;
+}
+
+.sheet-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-md;
+  margin-bottom: $spacing-lg;
+}
+
+.sheet-title {
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h2;
+  font-weight: $typography-font-weight-normal;
+}
+
+.sheet-close {
+  width: 64rpx;
+  height: 64rpx;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-xl;
+  line-height: 64rpx;
+  text-align: center;
+}
+
+.child-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-md;
+  width: 100%;
+  padding: $spacing-lg $spacing-md;
+  border: 0;
+  border-top: 1rpx solid $color-identity-dna-hair-soft;
+  background: transparent;
+  text-align: left;
+}
+
+.child-option.is-selected {
+  background: $color-identity-dna-sage-pale;
+}
+
+.child-option-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: $spacing-xs;
+  min-width: 0;
+}
+
+.child-option-name {
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-md;
+}
+
+.child-option-meta {
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-sm;
+}
+
+.option-check {
+  color: $color-identity-dna-sage-deep;
+  font-size: $typography-font-size-lg;
+}
+
+.detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-lg;
+}
+
+.detail-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-sm;
+}
+
+.detail-context,
+.detail-time {
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-sm;
+}
+
+.detail-title {
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h2;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.45;
+}
+
+.detail-content {
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-base;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.detail-error {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-lg;
+  align-items: center;
+  padding: $spacing-xl 0;
+}
+
+.detail-error-text {
+  color: $color-identity-dna-danger;
+  font-size: $typography-font-size-base;
+  line-height: 1.6;
+  text-align: center;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .skel-line,
-  .skel-tile {
-    animation: none;
-    opacity: 0.6;
-  }
-
-  .msg-card,
-  .msg-tile,
-  .msg-tile-glyph,
-  .retry-btn,
-  .refresh-btn {
+  .msg-row {
     transition: none;
   }
 }

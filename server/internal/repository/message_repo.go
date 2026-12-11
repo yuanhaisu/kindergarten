@@ -17,6 +17,13 @@ func NewMessageRepo(db *gorm.DB) *MessageRepo {
 	return &MessageRepo{db: db}
 }
 
+func messageScopeQuery(db *gorm.DB, userID uint64, scope domain.MessageScope) *gorm.DB {
+	return db.Where("user_id = ?", userID).
+		Where("(context = ? AND kindergarten_id = ?) OR (context = ? AND kindergarten_id = ? AND student_id = ?)",
+			domain.MessageContextGlobal, scope.KindergartenID,
+			domain.MessageContextChild, scope.KindergartenID, scope.StudentID)
+}
+
 // Create 写入一条站内消息。
 //
 // 接送事件首次有了消息写入路径（此前全库无任何 Message 写入点，
@@ -42,8 +49,8 @@ func (r *MessageRepo) Exists(ctx context.Context, userID uint64, msgType string,
 	return n > 0, err
 }
 
-func (r *MessageRepo) List(ctx context.Context, userID uint64, msgType string, isRead *bool, page, pageSize int) ([]domain.Message, int64, error) {
-	q := r.db.WithContext(ctx).Where("user_id = ?", userID)
+func (r *MessageRepo) List(ctx context.Context, userID uint64, scope domain.MessageScope, msgType string, isRead *bool, page, pageSize int) ([]domain.Message, int64, error) {
+	q := messageScopeQuery(r.db.WithContext(ctx), userID, scope)
 	if msgType != "" {
 		q = q.Where("type = ?", msgType)
 	}
@@ -57,54 +64,83 @@ func (r *MessageRepo) List(ctx context.Context, userID uint64, msgType string, i
 	}
 
 	var list []domain.Message
-	err := q.Order("created_at DESC").
+	err := q.Order("created_at DESC").Order("id DESC").
 		Offset((page - 1) * pageSize).
 		Limit(pageSize).
 		Find(&list).Error
 	return list, total, err
 }
 
-func (r *MessageRepo) FindByID(ctx context.Context, id, userID uint64) (*domain.Message, error) {
+func (r *MessageRepo) FindByID(ctx context.Context, id, userID uint64, scope domain.MessageScope) (*domain.Message, error) {
 	var m domain.Message
-	err := r.db.WithContext(ctx).Where("id = ? AND user_id = ?", id, userID).First(&m).Error
+	err := messageScopeQuery(r.db.WithContext(ctx), userID, scope).
+		Where("id = ?", id).First(&m).Error
 	if err == gorm.ErrRecordNotFound {
 		return nil, nil
 	}
 	return &m, err
 }
 
-func (r *MessageRepo) MarkRead(ctx context.Context, id, userID uint64) error {
+func (r *MessageRepo) MarkRead(ctx context.Context, id, userID uint64, scope domain.MessageScope) error {
 	now := time.Now()
-	return r.db.WithContext(ctx).
+	return messageScopeQuery(r.db.WithContext(ctx), userID, scope).
 		Model(&domain.Message{}).
-		Where("id = ? AND user_id = ? AND is_read = ?", id, userID, false).
+		Where("id = ? AND is_read = ?", id, false).
 		Updates(map[string]any{"is_read": true, "read_at": now}).Error
 }
 
-func (r *MessageRepo) MarkAllRead(ctx context.Context, userID uint64, msgType string) (int64, error) {
-	now := time.Now()
-	q := r.db.WithContext(ctx).
-		Model(&domain.Message{}).
-		Where("user_id = ? AND is_read = ?", userID, false)
-	if msgType != "" {
-		q = q.Where("type = ?", msgType)
-	}
-	result := q.Updates(map[string]any{"is_read": true, "read_at": now})
-	return result.RowsAffected, result.Error
+type MarkAllReadCounts struct {
+	Global int64
+	Child  int64
+}
+
+func (r *MessageRepo) MarkAllRead(ctx context.Context, userID uint64, scope domain.MessageScope, msgType string, readScope domain.MessageReadScope) (MarkAllReadCounts, error) {
+	var counts MarkAllReadCounts
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		contexts := []domain.MessageContext{domain.MessageContextGlobal, domain.MessageContextChild}
+		if readScope == domain.MessageReadScopeGlobal {
+			contexts = []domain.MessageContext{domain.MessageContextGlobal}
+		} else if readScope == domain.MessageReadScopeChild {
+			contexts = []domain.MessageContext{domain.MessageContextChild}
+		}
+		for _, messageContext := range contexts {
+			q := tx.Model(&domain.Message{}).
+				Where("user_id = ? AND context = ? AND kindergarten_id = ? AND is_read = ?",
+					userID, messageContext, scope.KindergartenID, false)
+			if messageContext == domain.MessageContextChild {
+				q = q.Where("student_id = ?", scope.StudentID)
+			}
+			if msgType != "" {
+				q = q.Where("type = ?", msgType)
+			}
+			result := q.Updates(map[string]any{"is_read": true, "read_at": time.Now()})
+			if result.Error != nil {
+				return result.Error
+			}
+			if messageContext == domain.MessageContextGlobal {
+				counts.Global += result.RowsAffected
+			} else {
+				counts.Child += result.RowsAffected
+			}
+		}
+		return nil
+	})
+	return counts, err
 }
 
 type UnreadCount struct {
-	Type  string `json:"type"`
-	Count int64  `json:"count"`
+	Context domain.MessageContext `json:"context"`
+	Type    string                `json:"type"`
+	Count   int64                 `json:"count"`
 }
 
-func (r *MessageRepo) UnreadCounts(ctx context.Context, userID uint64) ([]UnreadCount, error) {
+func (r *MessageRepo) UnreadCounts(ctx context.Context, userID uint64, scope domain.MessageScope) ([]UnreadCount, error) {
 	var counts []UnreadCount
-	err := r.db.WithContext(ctx).
+	err := messageScopeQuery(r.db.WithContext(ctx), userID, scope).
 		Model(&domain.Message{}).
-		Select("type, count(*) as count").
-		Where("user_id = ? AND is_read = ?", userID, false).
-		Group("type").
+		Select("context, type, count(*) as count").
+		Where("is_read = ?", false).
+		Group("context, type").
 		Scan(&counts).Error
 	return counts, err
 }

@@ -83,8 +83,12 @@ func (s *TeacherPortalService) notifyAlbumPublished(
 	recipients := make([]messageRecipient, 0, len(userIDs))
 	for _, uid := range userIDs {
 		recipients = append(recipients, messageRecipient{
-			UserID:     uid,
-			ActionPath: fmt.Sprintf("/pages/album/detail?id=%d&student_id=%d", album.ID, childOf[uid]),
+			UserID:         uid,
+			ActionPath:     fmt.Sprintf("/pages/album/detail?id=%d&student_id=%d", album.ID, childOf[uid]),
+			Context:        domain.MessageContextChild,
+			KindergartenID: album.KindergartenID,
+			StudentID:      childOf[uid],
+			ContextSource:  domain.MessageContextSourceAlbum,
 		})
 	}
 	if len(recipients) == 0 {
