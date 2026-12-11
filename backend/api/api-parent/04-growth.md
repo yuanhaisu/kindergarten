@@ -11,6 +11,8 @@
 > ⚠️ **2026-10 增量变更**：列表条目新增 `scope`（`individual` / `class`），由原 `target_type` 派生，供家长端「只看孩子 / 看全部」筛选。纯增量，非破坏性；不是把 `target_type` 重新暴露给客户端。
 >
 > **可见性规则（家长端所有入口一致）**：`target_type=1` 的全班记录仅当 `sync_to_feed=1` 时可见；`target_type=2` 的个体记录不受 `sync_to_feed` 影响，始终对其目标孩子可见。feed / 详情 / 相册共用同一规则；未同步的全班记录不出现在任何入口，直接按其 ID 访问详情也返回 403。
+>
+> **相册额外规则**：全班记录只有在媒体已确认点名当前孩子时才进入相册；个体记录的全部媒体可见。`GET /parent/growth/album` 同时聚合包含当前孩子的班级相册照片，按记录日期 / 相册日期分组。
 
 ---
 
@@ -90,7 +92,7 @@
 | 本学期统计 | 成长流响应 `stats: { records, photos, teacher_notes }` | 本学期累计：记录条数 / 照片张数 / 有老师寄语的记录数；**与分页无关**，上拉加载更多不会改变它（11 顶部卡片即 5 成长记录 / 12 照片 / 3 老师寄语，14 复用同一成长记录口径） |
 | 全量照片视图 | `album_summary: { photos, videos }` | 孩子本学期全部照片 / 视频数，聚合**成长记录所附媒体**与**包含该孩子的班级相册照片**；13「成长相册 · 全部照片」据此显示 48 照片 / 6 视频，不回退到 12 的月度口径 |
 
-> `album_summary` 不等同于现有 `GET /parent/growth/album` 的 `total`：后者只统计成长记录媒体（按月分组），前者是学期全量且包含班级相册照片。
+> `album_summary` 是学期全量统计；`GET /parent/growth/album` 的 `total` 是本次返回的媒体条数（已聚合班级相册照片，并受 `year` / `month` 过滤），两者口径不同。
 
 ---
 
@@ -250,19 +252,23 @@
 
 ### GET `/parent/growth/album`
 
-> 成长相册（按月查询、按**记录日期**分组的照片视频列表）
+> 成长相册：聚合成长记录媒体与包含当前孩子的班级相册照片。
 >
-> ⚠️ 本接口只覆盖成长记录所附媒体；13 的学期全量口径（另含包含该孩子的班级相册照片）见上方「设计依赖」的 `album_summary`，两者不要混用。
->
-> 分组口径：`groups[].date` 取成长记录所属日期（`growth_daily_logs.date`，`YYYY-MM-DD`），**不是**媒体上传时刻；`year` / `month` 只是查询范围。`total` 为本次返回的媒体条数（与 `media` 元素总数一致）。
+> - `student_id` 使用媒体专用严格解析：显式非法 / 0 / 越权 / 转园 / 解绑 / 退学 / 毕业超窗均失败关闭，绝不回退首孩；单孩家庭可省略，多孩家庭省略返回 422。
+> - `year` / `month` 要么同时省略，要么同时传入。同时省略时返回当前学期全量分组与 `album_summary`；同时传入时保留旧客户端月度查询形状，`album_summary` 仍为当前学期全量口径。
+> - 转班后历史个体记录与旧班级相册按资源关联继续可见；未关联当前孩子的其它班级相册不进入结果。
+> - 分组日期：成长媒体取 `growth_daily_logs.date`，班级相册照片取 `albums.album_date`，均为 `YYYY-MM-DD`，不是上传时刻。
+> - 同一文件 URL 同时被成长记录与班级相册引用时只返回一次，成长记录优先。
+> - 班级相册照片仅在园所具有 `album` 模块读授权时聚合；`growth` 已授权但 `album` 未购买时只返回成长记录媒体，`album` 到期只读仍可读取历史照片。
 
 ```json
-// Query: ?student_id=1&year=2026&month=3
+// Query: ?student_id=1
+// 旧客户端月度查询：?student_id=1&year=2026&month=3
 
 // Response
 {
-  "year": 2026,
-  "month": 3,
+  "year": 0,
+  "month": 0,
   "groups": [
     {
       "date": "2026-03-19",
@@ -272,14 +278,44 @@
           "file_url": "https://cdn.example.com/growth/1.jpg",
           "thumb_url": "https://cdn.example.com/growth/1_thumb.jpg",
           "file_type": "image",
-          "log_id": 1
+          "duration": 0,
+          "source": "growth",
+          "log_id": 1,
+          "student_ids": [3]
+        },
+        {
+          "id": 101,
+          "file_url": "https://cdn.example.com/album/1.jpg",
+          "thumb_url": "https://cdn.example.com/album/1_thumb.jpg",
+          "file_type": "image",
+          "duration": 0,
+          "source": "class_album",
+          "album_id": 12
         }
       ]
     }
   ],
-  "total": 28
+  "total": 2,
+  "album_summary": { "photos": 2, "videos": 0 }
 }
 ```
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `year` / `month` | int | 原样回显；省略时为 `0` |
+| `groups[].date` | string | `YYYY-MM-DD`，按日期倒序 |
+| `groups[].media[].id` | uint64 | 媒体身份；URL 过期后以 ID 重新拉取 |
+| `file_url` / `thumb_url` | string | 短期签名 URL；语义见 `api-common.md` §2 |
+| `file_type` | string | `image` / `video` |
+| `duration` | int | 视频时长（秒）；图片为 `0` |
+| `source` | string | `growth` / `class_album` |
+| `log_id` | uint64 | 仅 `source=growth`，所属成长记录 |
+| `album_id` | uint64 | 仅 `source=class_album`，所属班级相册 |
+| `student_ids` | uint64[] | 仅成长媒体，已确认点名孩子；AI 建议不返回 |
+| `total` | int | 本次返回的媒体条数（与 `groups[].media` 元素总数一致） |
+| `album_summary.photos` / `videos` | int | 当前学期全量去重统计，与月份筛选无关 |
+
+> 未配置当前学年 / 学期日期时，服务端保留全量可读行为；配置齐全后自动收窄到当前学期。
 
 ---
 

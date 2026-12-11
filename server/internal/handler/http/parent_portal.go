@@ -78,6 +78,40 @@ func (h *Handler) parentStudentProfileCtx(c *gin.Context, bodyID *uint64) (*serv
 	return pc, true
 }
 
+// parentMediaCtx 只服务于成长相册、班级相册与相册详情：显式 ID 必须严格解析，
+// 任何失败都不能回退首孩；多孩家庭省略 ID 时由 service 拒绝。
+func (h *Handler) parentMediaCtx(c *gin.Context) (*service.ParentPortalContext, bool) {
+	var studentID *uint64
+	if raw, exists := c.GetQuery("student_id"); exists {
+		if raw == "" {
+			response.ErrValidation(c, "无效的 student_id")
+			return nil, false
+		}
+		id, err := strconv.ParseUint(raw, 10, 64)
+		if err != nil || id == 0 {
+			response.ErrValidation(c, "无效的 student_id")
+			return nil, false
+		}
+		studentID = &id
+	}
+	pc, err := h.parentPortalSvc.ResolveMediaContext(
+		c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c), studentID)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrParentInvalidParams):
+			response.ErrValidation(c, "请选择有效的孩子")
+		case errors.Is(err, service.ErrParentForbidden), errors.Is(err, service.ErrParentContext):
+			response.ErrForbidden(c, "无权查看该孩子的媒体")
+		default:
+			log.L(c.Request.Context()).Error("parent media context resolve failed",
+				"user_id", middleware.GetUserID(c), "kindergarten_id", middleware.GetKindergartenID(c), "error", err)
+			response.ErrInternal(c, "孩子信息加载失败")
+		}
+		return nil, false
+	}
+	return pc, true
+}
+
 // parentPickupCtx 接送接口专用：student_id 缺省仅在「家长只有 1 个孩子」时生效；
 // 有多个孩子时必须显式指定，显式指定但非本人孩子 → 403，不回退第一个孩子。
 func (h *Handler) parentPickupCtx(c *gin.Context) (*service.ParentPortalContext, bool) {
@@ -588,18 +622,42 @@ func (h *Handler) ParentCreateGrowthComment(c *gin.Context) {
 	response.Created(c, data)
 }
 func (h *Handler) ParentGrowthAlbum(c *gin.Context) {
-	pc, ok := h.parentCtx(c)
+	year, month, ok := parentAlbumMonthQuery(c)
 	if !ok {
 		return
 	}
-	year, _ := strconv.Atoi(c.DefaultQuery("year", "0"))
-	month, _ := strconv.Atoi(c.DefaultQuery("month", "0"))
+	pc, ok := h.parentMediaCtx(c)
+	if !ok {
+		return
+	}
 	data, err := h.parentPortalSvc.ListGrowthMedia(c.Request.Context(), pc, year, month)
 	if err != nil {
+		if errors.Is(err, service.ErrParentInvalidParams) {
+			response.ErrValidation(c, "year 与 month 必须同时传入且有效")
+			return
+		}
+		log.L(c.Request.Context()).Error("parent growth album list failed",
+			"user_id", middleware.GetUserID(c), "kindergarten_id", middleware.GetKindergartenID(c),
+			"student_id", pc.CurrentStudent.ID, "error", err)
 		response.ErrInternal(c, "获取相册失败")
 		return
 	}
 	response.OK(c, data)
+}
+
+func parentAlbumMonthQuery(c *gin.Context) (int, int, bool) {
+	yearRaw, hasYear := c.GetQuery("year")
+	monthRaw, hasMonth := c.GetQuery("month")
+	if !hasYear && !hasMonth {
+		return 0, 0, true
+	}
+	year, yearErr := strconv.Atoi(yearRaw)
+	month, monthErr := strconv.Atoi(monthRaw)
+	if !hasYear || !hasMonth || yearErr != nil || monthErr != nil || year <= 0 || month < 1 || month > 12 {
+		response.ErrValidation(c, "year 与 month 必须同时传入且有效")
+		return 0, 0, false
+	}
+	return year, month, true
 }
 func (h *Handler) ParentGrowthReport(c *gin.Context) {
 	pc, ok := h.parentCtx(c)
@@ -1229,11 +1287,11 @@ func (h *Handler) ParentClassCalendar(c *gin.Context) {
 
 // ========== Class Albums ==========
 
-// ParentListClassAlbums 家长端班级相册列表（openspec class-album-parent-sharing 5.1/5.2）。
-// 只返回当前孩子班级的已发布相册；visible_photo_count/cover_urls 已按该家长可见范围算好。
-// scope 缺省 mine；all 需要园所开关开启，关闭时 403（openspec class-album-classwide 1.3/1.4）。
+// ParentListClassAlbums 家长端班级相册列表。
+// 只返回当前孩子当前班级或明确关联当前孩子的历史班级相册；visible_photo_count/cover_urls
+// 已按 scope 算好。G1 起班内共享常开，旧园所开关不再限制 scope=all。
 func (h *Handler) ParentListClassAlbums(c *gin.Context) {
-	pc, ok := h.parentCtx(c)
+	pc, ok := h.parentMediaCtx(c)
 	if !ok {
 		return
 	}
@@ -1251,6 +1309,9 @@ func (h *Handler) ParentListClassAlbums(c *gin.Context) {
 		case errors.Is(err, service.ErrParentInvalidParams):
 			response.ErrValidation(c, "scope 仅支持 mine 或 all")
 		default:
+			log.L(c.Request.Context()).Error("parent class album list failed",
+				"user_id", middleware.GetUserID(c), "kindergarten_id", middleware.GetKindergartenID(c),
+				"student_id", pc.CurrentStudent.ID, "error", err)
 			response.ErrInternal(c, "获取班级相册失败")
 		}
 		return
@@ -1259,9 +1320,9 @@ func (h *Handler) ParentListClassAlbums(c *gin.Context) {
 }
 
 // ParentGetClassAlbum 家长端班级相册详情：只返回可见照片。
-// 草稿/下架/软删、跨班跨园与留存过期统一 404，不泄露相册是否存在。
+// 草稿/下架/软删、跨园与未关联其它班级统一 404；严格 resolver 的生命周期拒绝为 403。
 func (h *Handler) ParentGetClassAlbum(c *gin.Context) {
-	pc, ok := h.parentCtx(c)
+	pc, ok := h.parentMediaCtx(c)
 	if !ok {
 		return
 	}
@@ -1283,8 +1344,8 @@ func (h *Handler) ParentGetClassAlbum(c *gin.Context) {
 }
 
 // writeParentClassAlbumError 家长相册详情的唯一错误出口。
-// 不存在、草稿/下架/软删、跨班跨园、留存过期统一 404——不泄露相册存在性；
-// 「未绑定孩子」与「scope=all 但园所开关关闭」都是 403。落到 default 的 500
+// 不存在、草稿/下架/软删、跨园、未关联其它班级统一 404——不泄露相册存在性；
+// 「未绑定孩子」与严格 resolver 的生命周期拒绝都是 403。落到 default 的 500
 // 会被端上当成服务端故障。
 func writeParentClassAlbumError(c *gin.Context, err error) {
 	switch {
@@ -1295,6 +1356,8 @@ func writeParentClassAlbumError(c *gin.Context, err error) {
 	case errors.Is(err, service.ErrParentInvalidParams):
 		response.ErrValidation(c, "scope 仅支持 mine 或 all")
 	default:
+		log.L(c).Error("parent class album detail failed",
+			"user_id", middleware.GetUserID(c), "kindergarten_id", middleware.GetKindergartenID(c), "error", err)
 		response.ErrInternal(c, "获取相册详情失败")
 	}
 }

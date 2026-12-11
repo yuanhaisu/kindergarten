@@ -22,6 +22,7 @@ var premiumRouteRules = []struct {
 	{"/growth/report", "growth_report"},
 	{"/growth", "growth"},
 	{"/teacher/achievements", "growth"},
+	{"/parent/class-albums", "album"},
 	{"/album", "album"},
 	{"/diet", "diet"},
 }

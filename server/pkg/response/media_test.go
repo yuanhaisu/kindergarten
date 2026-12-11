@@ -43,6 +43,23 @@ func TestSignMediaMap(t *testing.T) {
 	assert.False(t, seen["avatar.jpg"])
 }
 
+func TestOKSignsCoverURLs(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	SetMediaSigner(func(ref string, thumb bool) string {
+		assert.False(t, thumb, "封面按原图签名，不使用缩略图签名")
+		return "signed:" + ref
+	})
+	defer SetMediaSigner(nil)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	OK(c, map[string]any{
+		"cover_urls": []string{"album/cover-1.jpg", "album/cover-2.jpg"},
+	})
+
+	assert.Contains(t, w.Body.String(), `"cover_urls":["signed:album/cover-1.jpg","signed:album/cover-2.jpg"]`)
+}
+
 func TestSignMediaStruct(t *testing.T) {
 	SetMediaSigner(func(ref string, thumb bool) string { return "signed:" + ref })
 	defer SetMediaSigner(nil)

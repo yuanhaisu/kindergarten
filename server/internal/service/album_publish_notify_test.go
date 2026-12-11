@@ -44,14 +44,14 @@ func talAlbumMessages(t *testing.T, f *talFixture, albumID uint64) []domain.Mess
 }
 
 // TC-NEW-ALBMSG-0001 / 0003 / 0004 / 0005：
-// 只发给参与者监护人；本人 opt-out 不收；同一孩子另一位监护人照收；
-// 非参与者家庭不收；一个家长关联多个参与孩子只收一条。
+// G1 班内共享常开，参与者监护人均收（含旧 false）；非参与者家庭不收；
+// 一个家长关联多个参与孩子只收一条。
 func TestAlbumPublishNotifiesEligibleGuardians(t *testing.T) {
 	f := newTALFixture(t)
 	albumID := talPublishNotifyAlbum(t, f, f.svc)
 
 	msgs := talAlbumMessages(t, f, albumID)
-	require.Len(t, msgs, 2, "只有 parentA 与 parentOpt2 应收")
+	require.Len(t, msgs, 3, "parentA、parentOpt、parentOpt2 均应收到")
 
 	byUser := map[uint64]domain.Message{}
 	for _, m := range msgs {
@@ -65,12 +65,14 @@ func TestAlbumPublishNotifiesEligibleGuardians(t *testing.T) {
 	assert.False(t, msgA.IsRead)
 	assert.Equal(t, fmt.Sprintf("/pages/album/detail?id=%d&student_id=%d", albumID, testTALStudentA), msgA.ActionPath)
 
+	msgOpt, ok := byUser[testTALParentOpt]
+	require.True(t, ok, "旧 allow_class_share=false 的参与者监护人仍必须收到")
+	assert.Equal(t, fmt.Sprintf("/pages/album/detail?id=%d&student_id=%d", albumID, testTALStudentOpt), msgOpt.ActionPath)
+
 	msgOpt2, ok := byUser[testTALParentOpt2]
-	require.True(t, ok, "同一孩子的另一位监护人（默认允许）必须收到")
+	require.True(t, ok, "同一孩子的另一位监护人必须收到")
 	assert.Equal(t, fmt.Sprintf("/pages/album/detail?id=%d&student_id=%d", albumID, testTALStudentOpt), msgOpt2.ActionPath)
 
-	_, optGot := byUser[testTALParentOpt]
-	assert.False(t, optGot, "本人关闭班内共享不应收到")
 	_, outGot := byUser[testTALParentOut]
 	assert.False(t, outGot, "非参与者家庭不应收到")
 }
@@ -79,7 +81,7 @@ func TestAlbumPublishNotifiesEligibleGuardians(t *testing.T) {
 func TestAlbumRepublishDoesNotDuplicateMessage(t *testing.T) {
 	f := newTALFixture(t)
 	albumID := talPublishNotifyAlbum(t, f, f.svc)
-	require.Len(t, talAlbumMessages(t, f, albumID), 2)
+	require.Len(t, talAlbumMessages(t, f, albumID), 3)
 
 	_, err := f.svc.UnpublishAlbum(context.Background(), f.tcA, albumID)
 	require.NoError(t, err)
@@ -87,7 +89,7 @@ func TestAlbumRepublishDoesNotDuplicateMessage(t *testing.T) {
 	require.NoError(t, err)
 
 	msgs := talAlbumMessages(t, f, albumID)
-	require.Len(t, msgs, 2, "重新发布不能新增消息")
+	require.Len(t, msgs, 3, "重新发布不能新增消息")
 }
 
 // TC-NEW-ALBMSG-0002：消息仓库未接线时发布仍成功。

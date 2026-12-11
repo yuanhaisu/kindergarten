@@ -1061,7 +1061,7 @@
 | TC-NEW-ALB-0010 | 发布草稿落库 published_at/by 并对家长视图可见；重复发布与无照片发布 422 | P0 | Unit | ✅ `TestTeacherAlbumPublish` |
 | TC-NEW-ALB-0011 | 下架后家长视图立即不可见；非法转换 422；可重新上架 | P0 | Unit | ✅ `TestTeacherAlbumUnpublishAndInvalidTransitions` |
 | TC-NEW-ALB-0012 | 同班任一老师可发布/编辑并写审计（操作人、动作、标题与状态） | P0 | Unit | ✅ `TestTeacherAlbumAnyTeacherCanOperateAndAudit` |
-| TC-NEW-ALB-0013 | 未授权照片计数：opt-out 幼儿计入、无 opt-out 为 0、相册级兜底 | P0 | Unit | ✅ `TestTeacherAlbumUnauthorizedPhotoCount` |
+| TC-NEW-ALB-0013 | G1 班内共享常开：旧 opt-out 与相册级兜底均不再产生未授权照片计数，兼容字段恒为 0 | P0 | Unit | ✅ `TestTeacherAlbumUnauthorizedPhotoCountStaysZeroForLegacyOptOut`、`TestTeacherAlbumUnauthorizedCountIgnoresLegacyGuardianOptOut` |
 | TC-NEW-ALB-0014 | 编辑已发布相册立即生效：照片 ID 保留、未提交照片硬删、photo_count/cover_url 重算、幂等 | P0 | Unit | ✅ `TestTeacherAlbumEditRecalculatesAndKeepsPhotoIDs` |
 | TC-NEW-ALB-0015 | 软删后老师详情 404、家长视图不可见、统计清零；重复删除 404 | P0 | Unit | ✅ `TestTeacherAlbumSoftDeleteHidesEverywhere` |
 | TC-NEW-ALB-0016 | 从成长记录选图自动带出关联幼儿并回填 file_id | P0 | Unit | ✅ `TestTeacherAlbumGrowthMediaAutoLinksStudents` |
@@ -1107,6 +1107,9 @@
 
 ## 家长隐私设置（PPS）— 班内共享 / 园外分享 / 老师端联系方式
 
+> **历史口径**：以下 PPS-0003/0004 的班内共享撤回语义已由 G1（#88/#291）supersede；
+> A03 验收以文末「媒体严格 resolver 与家长相册（MEDIA）」为准。
+
 > 对应 OpenSpec 变更 `class-album-parent-sharing` 的任务 4.1–4.4。
 > 规格见 `openspec/changes/class-album-parent-sharing/specs/parent-privacy-settings/spec.md`；
 > 契约见 `backend/api/api-parent/11-settings.md` 与 `backend/api/api-teacher/09-class-and-tasks.md`。
@@ -1116,8 +1119,8 @@
 |-------|------|--------|------|------|
 | TC-NEW-PPS-0001 | 无设置行时班内共享开、园外分享关、向老师展示手机号开 | P0 | Unit | ✅ `TestParentSettings_DefaultBeforeAnyWrite` |
 | TC-NEW-PPS-0002 | 已有设置保留旧 `allow_growth_share` 的值作为班内共享，园外分享不被改成开启 | P0 | Unit | ✅ `TestParentSettings_MigratedLegacyValuePreserved` |
-| TC-NEW-PPS-0003 | 关闭班内共享后，其他家长立即看不到含该幼儿的历史与未来照片 | P0 | Unit | ✅ 后端已验证（`TestParentClassAlbumOptOutHidesWholePhoto`：整张隐藏、同相册其他照片仍可见）；家长端 UI 待 8.3 |
-| TC-NEW-PPS-0004 | 重新开启班内共享后，含该幼儿的照片恢复可见 | P0 | Unit | ✅ 后端已验证（同上用例：重新开启后再查立即恢复可见）；家长端 UI 待 8.3 |
+| TC-NEW-PPS-0003 | 历史：关闭班内共享后其他家长看不到合影（已由 G1 supersede） | P0 | Unit | ✅ 当前语义：存量 `false` 视为开启，`TestParentClassAlbumLegacyOptOutDoesNotHideSharedPhoto` |
+| TC-NEW-PPS-0004 | 历史：重新开启班内共享后照片恢复可见（已由 G1 supersede） | P0 | Unit | ✅ 当前语义：G1 常开，`TestParentClassAlbumLegacyOptOutKeepsGroupPhotos` |
 | TC-NEW-PPS-0005 | Phase 1 设置页只展示班内共享，不出现可用的园外分享开关 | P1 | FUNC | ⏸ 待家长端设置页（8.4） |
 | TC-NEW-PPS-0006 | 家长关闭 `show_phone_to_teacher` 时，老师端详情不返回该家长手机号（键缺省） | P0 | Unit | ✅ `TestTeacherClassStudentParentsPhoneFiltering` |
 | TC-NEW-PPS-0007 | 家长开启时，老师端详情返回脱敏手机号 | P0 | Unit | ✅ `TestTeacherClassStudentParentsPhoneFiltering` |
@@ -1137,6 +1140,9 @@
 
 ## 家长端班级相册（PCA）— 已发布可见 / 我的孩子 / 班内共享 / 留存
 
+> **历史口径**：PCA-0005/0006 的 opt-out 整张隐藏已由 G1 supersede；A03 验收以文末
+> 「媒体严格 resolver 与家长相册（MEDIA）」为准。
+
 > 对应 OpenSpec 变更 `class-album-parent-sharing` 的任务 5.1–5.6。
 > 规格见 `openspec/changes/class-album-parent-sharing/specs/parent-class-album/spec.md`；
 > 契约见 `backend/api/api-parent/13-class-albums.md`（`12` 已被 `12-health.md` 占用，
@@ -1149,30 +1155,33 @@
 | TC-NEW-PCA-0002 | 草稿/下架/软删相册不在列表、详情 404；空相册只给元信息 | P0 | Unit | ✅ `TestParentClassAlbumOnlyPublishedVisible` |
 | TC-NEW-PCA-0003 | 「我的孩子」照片级过滤：不含自己孩子的照片不可见 | P0 | Unit | ✅ `TestParentClassAlbumFiltersByMyChild` |
 | TC-NEW-PCA-0004 | 未逐张标记的照片按相册级参与者兜底 | P0 | Unit | ✅ `TestParentClassAlbumAlbumLevelFallback` |
-| TC-NEW-PCA-0005 | 关闭班内共享后其他家长看不到含该幼儿的合影，同相册其他照片仍可见 | P0 | Unit | ✅ `TestParentClassAlbumOptOutHidesWholePhoto`、`TestParentClassAlbumOptOutHidesPhotoForOtherFamily`（反事实：查看者孩子与照片有直接关联） |
-| TC-NEW-PCA-0006 | 关闭共享的幼儿自己的家长仍能看到这些照片 | P0 | Unit | ✅ `TestParentClassAlbumOptOutOwnParentStillSees` |
-| TC-NEW-PCA-0007 | 跨班/跨园相册 404，列表按当前孩子班级收敛 | P0 | Unit | ✅ `TestParentClassAlbumIsolation` |
+| TC-NEW-PCA-0005 | G1 班内共享常开：存量 `allow_class_share=false` 不隐藏含其他孩子的合影 | P0 | Unit | ✅ `TestParentClassAlbumLegacyOptOutDoesNotHideSharedPhoto`、`TestParentClassAlbumLegacyOptOutKeepsGroupPhotos` |
+| TC-NEW-PCA-0006 | 关闭共享的幼儿自己的家长仍只看到包含自己孩子的照片 | P0 | Unit | ✅ `TestParentClassAlbumOptOutOwnParentStillSees` |
+| TC-NEW-PCA-0007 | 跨园/未关联班级相册 404；列表包含当前班级与明确关联当前孩子的历史班级相册 | P0 | Unit | ✅ `TestParentClassAlbumIsolation`、`TestParentClassAlbumTransferKeepsHistoricalResourceAccess` |
 | TC-NEW-PCA-0008 | 12 张里 5 张可见，过滤后保持老师创建顺序 | P0 | Unit | ✅ `TestParentClassAlbumDetailKeepsOrder` |
 | TC-NEW-PCA-0009 | 毕业 90 天内只读可访问；90 天整在窗口内、超过 1ns 立即拒绝 | P0 | Unit | ✅ `TestParentClassAlbumGraduationWindow` |
 | TC-NEW-PCA-0010 | 毕业 >90 天、退学/转园、无 `status_changed_at`：列表空、详情 404 | P0 | Unit | ✅ `TestParentClassAlbumRetentionDenied` |
 
-> 守卫用例（不单列 TC）：多监护人任一关闭（`TestParentClassAlbumMultiGuardianAnyOptOut`）、
-> 自己的孩子始终可见含同胞场景（`TestParentClassAlbumOwnChildAlwaysVisible`）、
-> 多孩按当前孩子（`TestParentClassAlbumMultiChildUsesCurrentChild`）、
-> 列表查询次数最多 6、无 N+1（`TestParentClassAlbumList_NoNPlusOne`）、
-> 清理后 0 残留（`TestParentClassAlbum_CleanupLeavesNoResidue`）。
+> 守卫用例（不单列 TC）：多监护人存量 `false` 设置不再影响班内共享
+> （`TestParentClassAlbumLegacyMultiGuardianSettingsIgnored`）、自己的孩子仍按当前孩子过滤
+> （`TestParentClassAlbumCurrentChildFilterIndependentOfLegacySettings`）、多孩按当前孩子
+> （`TestParentClassAlbumMultiChildUsesCurrentChild`）、列表查询最多 5 / 详情最多 4、无 N+1
+> （`TestParentClassAlbumList_NoNPlusOne`）、清理后 0 残留（`TestParentClassAlbum_CleanupLeavesNoResidue`）。
 
 ### OS-ALB-4 执行记录（2026-11-01）
 
 - 端点：`GET /parent/class-albums`、`GET /parent/class-albums/:id`；契约 `backend/api/api-parent/13-class-albums.md`。
-- 可见性：只查 `status=published` 且未软删的相册；照片级关联优先、相册级参与者兜底；opt-out 整张照片隐藏、自己的孩子始终可见；多监护人任一关闭由 `ListOptOutStudentIDs` 的 join 表达。`cover_urls` 只取**可见照片**前 3 张，避免列表泄露不可见照片。
+- 可见性：只查 `status=published` 且未软删的相册；照片级关联优先、相册级参与者兜底；G1 起班内共享常开，旧 opt-out 与园所开关均视为开启。`cover_urls` 只取**可见照片**前 3 张，避免列表泄露不可见照片。
 - 留存：毕业按 `status_changed_at` 起算 90 天（`<= 90d` 放行）；无时间戳按已过期（不用 `updated_at` 猜）；`status=3` 立即拒绝。
-- 性能：列表最多 6 条查询、详情最多 5 条；`TestParentClassAlbumList_NoNPlusOne` 实测整页与单条均为 6。
-- 反事实验证：`testPCALAlbumOptOut` 三张照片都把查看者 A 直接关联——`{A,C}`（C 单监护人关闭）、`{A,E}`（E 多监护人中 E2 关闭）、对照 `{A}`。关闭 opt-out 过滤或把「任一关闭」误实现成「全部关闭」，`TestParentClassAlbumOptOutHidesPhotoForOtherFamily` 与 `TestParentClassAlbumMultiGuardianAnyOptOut` 均失败（两次变异均已还原）。
+- 性能：列表最多 5 条查询、详情最多 4 条；`TestParentClassAlbumList_NoNPlusOne` 同时断言整页与单条列表查询数一致。
+- 反事实验证：`testPCALAlbumOptOut` 三张照片都把查看者 A 直接关联——`{A,C}`、`{A,E}`、对照 `{A}`。G1 后 `TestParentClassAlbumLegacyOptOutKeepsGroupPhotos` 与 `TestParentClassAlbumLegacyMultiGuardianSettingsIgnored` 仍要求三张都可见，防止旧 opt-out 过滤回归。
 - 错误映射：`parent_portal.go` 抽出 `writeParentClassAlbumError`，`TestWriteParentClassAlbumErrorMapsSentinels` 覆盖 404/403/500；401 属统一鉴权中间件，不在 handler 层重复测。
-- 测试：`cd server && go test ./internal/service/ -run 'TestParentClassAlbum' -count=1 -timeout 600s` → ok（16 个 Test 函数 = TC 0001–0010 含 TC-0005 双用例 + 5 个守卫）；夹具 9971xx 全部硬删，0 残留。
+- 测试：`cd server && go test ./internal/service/ -run 'TestParentClassAlbum' -count=1 -timeout 600s`；夹具 9971xx 全部硬删，0 残留。
 
 ## 班级相册全班视图（CAW）— Phase 2-A
+
+> **历史口径**：G1 起班内共享常开，旧园所开关与 opt-out 不再限制家长端；A03 验收以文末
+> 「媒体严格 resolver 与家长相册（MEDIA）」为准。
 
 > 对应 OpenSpec 变更 `class-album-classwide` 的任务 1.1–3.4。
 > 规格见 `openspec/changes/class-album-classwide/specs/class-album-classwide/spec.md`；
@@ -1182,22 +1191,51 @@
 
 | TC ID | 名称 | 优先级 | 类型 | 状态 |
 |-------|------|--------|------|------|
-| TC-NEW-CAW-0001 | 未配置园所读取 `album.classwide_enabled=false`，默认行列值 false | P0 | Unit | ✅ `TestSettingsClasswideDefaultsFalse` |
+| TC-NEW-CAW-0001 | 管理端兼容开关未配置时默认 `false`；家长端仍按 G1 视为开启 | P0 | Unit | ✅ `TestSettingsClasswideDefaultsFalse` |
 | TC-NEW-CAW-0002 | 管理员开启/关闭落库并写审计；只改其它块时开关保持 | P0 | Unit | ✅ `TestSettingsClasswideUpdateAndAudit` |
-| TC-NEW-CAW-0003 | 不传 scope 与显式 `mine` 等价；开关关闭时列表返回 false | P0 | Unit | ✅ `TestParentClassAlbumScopeDefaultsToMine` |
-| TC-NEW-CAW-0004 | 开启后 `scope=all` 不做 my-child 过滤，opt-out 仍整张隐藏；mine 不回归 | P0 | Unit | ✅ `TestParentClassAlbumClasswideAll` |
-| TC-NEW-CAW-0005 | 无设置行 / 显式关闭时 `scope=all` 403，`mine` 不受影响 | P0 | Unit | ✅ `TestParentClassAlbumClasswideDisabledForbidden` |
-| TC-NEW-CAW-0006 | 全班视图仍隐藏含 opt-out 幼儿的合影，同相册其他照片可见 | P0 | Unit | ✅ `TestParentClassAlbumClasswideHidesOptOutGroupPhoto` |
-| TC-NEW-CAW-0007 | 自己的孩子关闭共享时，全班视图仍对其家长可见 | P0 | Unit | ✅ `TestParentClassAlbumClasswideOwnChildVisible` |
-| TC-NEW-CAW-0008 | 有权限管理员读取/更新开关，家长端行为随之变化 | P0 | E2E | ✅ 后端 + 管理端构建；⏳ 真实管理端交互（无管理员凭据） |
+| TC-NEW-CAW-0003 | 不传 scope 与显式 `mine` 等价；兼容字段恒为 `true` | P0 | Unit | ✅ `TestParentClassAlbumScopeDefaultsToMine` |
+| TC-NEW-CAW-0004 | `scope=all` 返回当前班级全班照片，不应用存量 opt-out；`mine` 不回归 | P0 | Unit | ✅ `TestParentClassAlbumClasswideAll` |
+| TC-NEW-CAW-0005 | 无设置行 / 显式 `false` 均视为开启，`scope=all` 不返回 403 | P0 | Unit | ✅ `TestParentClassAlbumLegacyClasswideFalseTreatedAsOpen` |
+| TC-NEW-CAW-0006 | 全班视图不应用存量 opt-out，返回相册全部照片 | P0 | Unit | ✅ `TestParentClassAlbumClasswideIgnoresLegacyOptOut` |
+| TC-NEW-CAW-0007 | 自己的孩子关闭共享时，全班视图仍返回全部照片 | P0 | Unit | ✅ `TestParentClassAlbumClasswideOwnChildVisible` |
+| TC-NEW-CAW-0008 | 有权限管理员仍可读取/更新兼容开关，但家长端 G1 行为不随其关闭 | P0 | E2E | ✅ 后端 + 管理端构建；⏳ 真实管理端交互（无管理员凭据） |
 | TC-NEW-CAW-0009 | 无设置权限的管理员不能修改开关 | P1 | Integration | ⏳ 复用现有 RBAC（`PUT /admin/settings` → `system:kindergarten`），无独立自动化 |
-| TC-NEW-CAW-0010 | 开关关闭时家长端不渲染全班切换 | P0 | DevTools | ⏳ 待 DevTools 真实点击（当前后端二进制未更新） |
-| TC-NEW-CAW-0011 | 开关开启时家长端可切换并按 `scope=all` 重取 | P0 | DevTools + Unit | ✅ 列表 flag 单测 `TestParentClassAlbumListClasswideFlag`；⏳ 端上切换待真实后端 E2E |
+| TC-NEW-CAW-0010 | G1 起全班切换不再受园所开关控制 | P0 | DevTools | ⏳ 待 DevTools 真实点击（逻辑由 `TestParentClassAlbumListClasswideFlag` 覆盖） |
+| TC-NEW-CAW-0011 | G1 起全班切换不受兼容开关影响，按 `scope=all` 重取 | P0 | DevTools + Unit | ✅ 列表 flag 单测 `TestParentClassAlbumListClasswideFlag`；⏳ 端上切换待真实后端 E2E |
 
 > 守卫用例（不单列 TC）：非法 scope 拒绝与跨班隔离
 > （`TestParentClassAlbumScopeValidationAndIsolation`）、handler 错误映射
 > （`TestWriteParentClassAlbumErrorMapsSentinels`，含 422）、清理后 0 残留
 > （`TestParentClassAlbum_CleanupLeavesNoResidue`）。
+
+## 媒体严格 resolver 与家长相册（MEDIA）— A03 / #305
+
+> 行为来源：#290「当前孩子与媒体隐私」、H01/#291、H12/#302。
+> 后端用例打真实 MySQL；页面逻辑用例走 Vue SFC 编译与 SSR 行为断言。
+> 微信 DevTools 的 390×844 / console / 真实点击证据未采集前，DNA 状态保持 pending，不冒充 accepted。
+
+| TC ID | 名称 | 优先级 | 类型 | 状态 |
+|-------|------|--------|------|------|
+| TC-NEW-MEDIA-0001 | 显式非法 / 0 / 越权 / 跨园 ID 不回退首孩；多孩省略 fail closed；单孩可自动解析 | P0 | Unit + Integration | ✅ `TestResolveMediaContext_ExplicitChildNeverFallsBack`、`TestResolveMediaContext_SingleChildCanOmitID`、`TestParentMediaHandlers_RejectMalformedStudentIDBeforeService` |
+| TC-NEW-MEDIA-0002 | 转班保留历史资源访问；转园 / 解绑 / 退学 / 毕业超窗拒绝 | P0 | Integration | ✅ `TestResolveMediaContext_TransferKeepsResourceHistoryAccess`、`TestResolveMediaContext_LifecycleWindow`、`TestParentClassAlbumTransferKeepsHistoricalResourceAccess`、`TestParentGrowthAlbum_TransferKeepsIndividualHistory` |
+| TC-NEW-MEDIA-0003 | 全班成长记录媒体只在已确认点名当前孩子时进入相册；AI 建议不生效 | P0 | Integration | ✅ `TestParentGrowthAlbum_ClasswideMediaRequiresConfirmedCurrentChild` |
+| TC-NEW-MEDIA-0004 | 成长相册聚合班级相册照片，返回学期 `album_summary`，按文件 URL 去重 | P0 | Integration | ✅ `TestParentGrowthAlbum_AggregatesClassAlbumPhotosAndSemesterSummary`、`TestParentGrowthAlbum_DedupesSharedFileURL`、`TestParentGrowthAlbum_MonthQueryKeepsSemesterSummary`、`TestParentGrowthAlbum_LegacyMonthOutsideCurrentSemesterStillWorks` |
+| TC-NEW-MEDIA-0005 | G1 班内共享常开；旧 `allow_class_share=false` 与园所 `classwide_enabled=false` 均视为开启 | P0 | Integration | ✅ `TestParentClassAlbumLegacyOptOutDoesNotHideSharedPhoto`、`TestParentClassAlbumLegacyClasswideFalseTreatedAsOpen`、`TestParentClassAlbumListClasswideFlag` |
+| TC-NEW-MEDIA-0006 | 13 DNA B：默认 / filter / month / empty / child-invalid / transfer-history；URL 签名与视频时长来自契约 | P1 | FUNC | ✅ 逻辑 `parent/tests/album-pages.test.mjs`；⏳ DevTools 视觉与真实交互 |
+| TC-NEW-MEDIA-0007 | 15 DNA B：default / empty / expired-readonly；到期读允许、未购买锁定、续费恢复 | P1 | FUNC | ✅ 逻辑 `parent/tests/album-pages.test.mjs`；⏳ DevTools 真实点击与续费恢复 |
+| TC-NEW-MEDIA-0008 | 16 DNA B：default / media-error / signature-refresh；刷新当前照片签名且保留预览索引 | P1 | FUNC | ✅ 逻辑 `parent/tests/album-pages.test.mjs`；⏳ DevTools 真实媒体错误与签名刷新 |
+| TC-NEW-MEDIA-0009 | 旧客户端月度查询与响应字段兼容；回滚不丢数据；窗口期满后执行弃用复核 | P1 | Compatibility | 📋 契约已定义；生产发布后第 90 天执行 |
+
+> 旧客户端兼容：保留 `/parent/growth/album?year&month` 与 `/parent/class-albums` 原响应字段；
+> 新增 `album_summary` / `source` / `album_id` / `duration` 为增量字段。旧客户端在多孩场景省略
+> `student_id` 会收到 422，不得回退首孩。回滚时只需回退页面与 resolver；照片级关联与历史相册查询
+> 不依赖新 schema，可随时关闭聚合读取而不丢失数据。
+>
+> **TC-NEW-MEDIA-0009 步骤与窗口**：
+> 1. 旧客户端携带合法 `student_id` 与 `year` / `month` 请求 `/parent/growth/album`，仍返回 `groups` / `total` / `year` / `month`；`/parent/class-albums` 原字段不变。
+> 2. 多孩旧客户端省略 `student_id` 返回 422；单孩省略仍可自动解析。不得为兼容恢复首孩回退。
+> 3. 回滚家长端页面与 resolver 后，成长记录媒体与班级相册历史查询仍可用；不回滚 schema、不清除照片级关联。
+> 4. 兼容窗口为 A03 生产发布后 90 天，且不早于 2027-04-01；窗口结束仍有旧客户端流量则顺延。移除 `year` / `month` 或旧字段前必须再次发布评审，并至少提前 30 天公告。
 
 ## 班级相册发布通知（ALBMSG）— Phase 2-B
 
@@ -1210,7 +1248,7 @@
 |-------|------|--------|------|------|
 | TC-NEW-ALBMSG-0001 | 发布成功后参与者家长收到一条 `type=album` 消息，reference_id 为相册 ID | P0 | Unit + E2E | ✅ `TestAlbumPublishNotifiesEligibleGuardians` + 真实后端 |
 | TC-NEW-ALBMSG-0002 | 消息仓库未接线/写入失败时发布仍成功 | P0 | Unit | ✅ `TestAlbumPublishWithoutMessageRepoStillSucceeds` |
-| TC-NEW-ALBMSG-0003 | 本人关闭班内共享的监护人不收消息 | P0 | Unit + E2E | ✅ 单测 + 真实 opt-out 相册（user 28/61） |
+| TC-NEW-ALBMSG-0003 | G1 班内共享常开：旧 `allow_class_share=false` 的参与者监护人仍收消息 | P0 | Unit + E2E | ✅ `TestAlbumPublishNotifiesEligibleGuardians`；⏳ 真实后端重验 |
 | TC-NEW-ALBMSG-0004 | 同一孩子另一位监护人照收；一个家长多个参与孩子只收一条 | P0 | Unit | ✅ `TestAlbumPublishNotifiesEligibleGuardians` |
 | TC-NEW-ALBMSG-0005 | 非参与者家庭不收 | P0 | Unit | ✅ `TestAlbumPublishNotifiesEligibleGuardians` |
 | TC-NEW-ALBMSG-0006 | 下架后重新发布不重复发 | P0 | Unit + E2E | ✅ `TestAlbumRepublishDoesNotDuplicateMessage` + 真实后端 |

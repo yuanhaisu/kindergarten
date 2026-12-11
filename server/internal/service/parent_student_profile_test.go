@@ -103,7 +103,7 @@ func cleanStudentProfileFixture(t *testing.T, db *gorm.DB) {
 	clean(&domain.StudentParent{}, "student_id BETWEEN ? AND ?", testStudentProfileChildA, testStudentProfileForeign)
 	clean(&domain.UserRole{}, "user_id IN ?", []uint64{testStudentProfileParent, testStudentProfileOther})
 	clean(&domain.Student{}, "id BETWEEN ? AND ?", testStudentProfileChildA, testStudentProfileForeign)
-	clean(&domain.Class{}, "id = ?", testStudentProfileClass)
+	clean(&domain.Class{}, "id BETWEEN ? AND ?", testStudentProfileClass, testStudentProfileClass+1)
 	clean(&domain.User{}, "id IN ?", []uint64{testStudentProfileParent, testStudentProfileOther})
 	clean(&domain.Kindergarten{}, "id IN ?", []uint64{testStudentProfileKG, testStudentProfileKG + 1})
 }

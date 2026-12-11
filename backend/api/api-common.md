@@ -686,7 +686,7 @@ Content-Type: multipart/form-data
   班级相册发布消息为 `album_id`。
 - `type=album`（班级相册发布）：`action_path` 形如
   `/pages/album/detail?id=<album_id>&student_id=<该家长参与的孩子>`；同一相册对同一家长只发一条，
-  重复发布不重复发；监护人本人关闭班内共享时不投递。
+  重复发布不重复发；G1 起班内共享常开，旧 `allow_class_share=false` 不再拦截投递。
 
 ---
 

@@ -1,7 +1,11 @@
 # 0003 — 班级相册的共享与隐私模型
 
-- Status: Accepted
+- Status: Superseded by #88 / #291（2026-12-10）
 - Date: 2026-11-01
+
+> G1 起班内共享常开，旧 `allow_class_share=false` 视为开启；家长端不再应用 opt-out 整张隐藏。
+> 成长相册聚合包含当前孩子的班级相册照片。法务签署与政策 / GLOSSARY / 设计源 / 官网 checker
+> 同步由 #291 的下游票验收；本 ADR 仅保留历史回溯价值。
 
 ## Context
 

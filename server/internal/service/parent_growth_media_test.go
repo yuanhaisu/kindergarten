@@ -40,6 +40,11 @@ const (
 	testAlbumMediaAInd uint64 = 990315
 	testAlbumMediaBInd uint64 = 990316
 	testAlbumComment   uint64 = 990317
+	testAlbumPhotoA    uint64 = 990318
+	testAlbumPhotoB    uint64 = 990319
+	testAlbumID        uint64 = 990320
+	testAlbumYear      uint64 = 990321
+	testAlbumSetting   uint64 = 990322
 )
 
 // cleanAlbumFixture 按 ID 硬删。软删行会占住唯一索引并污染重跑，一律 Unscoped。
@@ -49,6 +54,14 @@ func cleanAlbumFixture(db *gorm.DB) {
 	db.Unscoped().Where("log_id IN ?", logIDs).Delete(&domain.GrowthMedia{})
 	db.Unscoped().Where("log_id IN ?", logIDs).Delete(&domain.GrowthLogStudent{})
 	db.Unscoped().Where("id IN ?", logIDs).Delete(&domain.GrowthDailyLog{})
+	mediaIDs := []uint64{testAlbumMediaA1, testAlbumMediaA2, testAlbumMediaB1, testAlbumMediaAInd, testAlbumMediaBInd}
+	db.Unscoped().Where("media_id IN ?", mediaIDs).Delete(&domain.GrowthMediaStudent{})
+	db.Unscoped().Where("photo_id IN ?", []uint64{testAlbumPhotoA, testAlbumPhotoB}).Delete(&domain.AlbumPhotoStudent{})
+	db.Unscoped().Where("id IN ?", []uint64{testAlbumPhotoA, testAlbumPhotoB}).Delete(&domain.AlbumPhoto{})
+	db.Unscoped().Where("album_id = ?", testAlbumID).Delete(&domain.AlbumStudent{})
+	db.Unscoped().Where("id = ?", testAlbumID).Delete(&domain.Album{})
+	db.Unscoped().Where("id = ?", testAlbumSetting).Delete(&domain.KindergartenAppSetting{})
+	db.Unscoped().Where("id = ?", testAlbumYear).Delete(&domain.AcademicYear{})
 	studentIDs := []uint64{testAlbumStudentA, testAlbumStudentB}
 	db.Unscoped().Where("student_id IN ?", studentIDs).Delete(&domain.StudentParent{})
 	db.Unscoped().Where("user_id = ? AND kindergarten_id = ?", testAlbumParent, testAlbumKG).Delete(&domain.UserRole{})
@@ -58,9 +71,29 @@ func cleanAlbumFixture(db *gorm.DB) {
 	db.Unscoped().Where("id = ?", testAlbumKG).Delete(&domain.Kindergarten{})
 }
 
+type staticParentModuleAuthorizer struct {
+	allowed bool
+	reason  string
+	calls   int
+	module  string
+}
+
+func (a *staticParentModuleAuthorizer) Decide(_ context.Context, _ uint64, module string, _ bool) (ModuleDecision, error) {
+	a.calls += 1
+	a.module = module
+	reason := a.reason
+	if reason == "" {
+		reason = "test"
+	}
+	return ModuleDecision{Allowed: a.allowed, Reason: reason}, nil
+}
+
 func setupAlbumFixture(t *testing.T) (*gorm.DB, *ParentPortalService) {
 	t.Helper()
 	db := openHomeFeedTestDB(t)
+	require.NoError(t, db.AutoMigrate(
+		&domain.Album{}, &domain.AlbumPhoto{}, &domain.AlbumStudent{}, &domain.AlbumPhotoStudent{},
+	))
 	cleanAlbumFixture(db)
 	t.Cleanup(func() { cleanAlbumFixture(db) })
 
@@ -160,6 +193,7 @@ func setupAlbumFixture(t *testing.T) (*gorm.DB, *ParentPortalService) {
 		repository.NewStudentRepo(db), repository.NewClassRepo(db),
 		repository.NewPickupRepo(db), repository.NewCalendarRepo(db),
 		repository.NewNoticeRepo(db))
+	svc.SetModuleAuthorizer(&staticParentModuleAuthorizer{allowed: true})
 	return db, svc
 }
 
@@ -194,8 +228,17 @@ func albumMediaIDs(t *testing.T, groups []map[string]any) []uint64 {
 
 // 核心回归：切到孩子 A 只看到 A 班全班记录与发给 A 的个体记录，B 的照片不得混入。
 func TestParentGrowthAlbum_GroupsScopedToCurrentStudent(t *testing.T) {
-	_, svc := setupAlbumFixture(t)
+	db, svc := setupAlbumFixture(t)
 	ctx := context.Background()
+	confirmed := domain.MediaStudentStatusConfirmed
+	for _, mediaID := range []uint64{testAlbumMediaA1, testAlbumMediaA2} {
+		require.NoError(t, db.Create(&domain.GrowthMediaStudent{
+			MediaID: mediaID, StudentID: testAlbumStudentA, Status: &confirmed,
+		}).Error)
+	}
+	require.NoError(t, db.Create(&domain.GrowthMediaStudent{
+		MediaID: testAlbumMediaB1, StudentID: testAlbumStudentB, Status: &confirmed,
+	}).Error)
 
 	pcA, err := svc.ResolveContext(ctx, testAlbumParent, testAlbumKG, ptrU64(testAlbumStudentA))
 	require.NoError(t, err)
@@ -257,6 +300,228 @@ func TestParentGrowthAlbum_MonthFilterAndEmptyGroups(t *testing.T) {
 	assert.NotEmpty(t, albumMediaIDs(t, albumGroups(t, march)))
 }
 
+// 同一文件同时出现在成长记录与班级相册时只返回一次，成长记录优先。
+func TestParentGrowthAlbum_DedupesSharedFileURL(t *testing.T) {
+	db, svc := setupAlbumFixture(t)
+	ctx := context.Background()
+	confirmed := domain.MediaStudentStatusConfirmed
+	require.NoError(t, db.Create(&domain.GrowthMediaStudent{
+		MediaID: testAlbumMediaA1, StudentID: testAlbumStudentA, Status: &confirmed,
+	}).Error)
+	require.NoError(t, db.Create(&domain.Album{
+		SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: testAlbumID}},
+		KindergartenID:  testAlbumKG, ClassID: testAlbumClassA, CreatorID: testAlbumTeacher,
+		Title: "同图相册", Category: domain.AlbumCategoryActivity,
+		AlbumDate: time.Date(2026, 3, 18, 0, 0, 0, 0, time.Local), Status: domain.AlbumStatusPublished,
+	}).Error)
+	require.NoError(t, db.Create(&domain.AlbumPhoto{
+		BaseModel: domain.BaseModel{ID: testAlbumPhotoA}, AlbumID: testAlbumID,
+		FileURL: "https://cdn.test/a1.jpg", ThumbURL: "https://cdn.test/a1_thumb.jpg",
+	}).Error)
+	pcalAddParticipants(t, db, testAlbumKG, testAlbumID, testAlbumStudentA)
+
+	pc, err := svc.ResolveContext(ctx, testAlbumParent, testAlbumKG, ptrU64(testAlbumStudentA))
+	require.NoError(t, err)
+	data, err := svc.ListGrowthMedia(ctx, pc, 0, 0)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []uint64{testAlbumMediaA1, testAlbumMediaAInd},
+		albumMediaIDs(t, albumGroups(t, data)), "重复文件只保留成长记录条目")
+	assert.Equal(t, map[string]any{"photos": 2, "videos": 0}, data["album_summary"])
+}
+
+// H12：转班后旧班级的全班记录不再进入当前相册，但明确发给孩子的个体记录保持可见。
+func TestParentGrowthAlbum_TransferKeepsIndividualHistory(t *testing.T) {
+	db, svc := setupAlbumFixture(t)
+	ctx := context.Background()
+	require.NoError(t, db.WithContext(ctx).Model(&domain.Student{}).
+		Where("id = ?", testAlbumStudentA).Update("class_id", testAlbumClassB).Error)
+
+	pc, err := svc.ResolveContext(ctx, testAlbumParent, testAlbumKG, ptrU64(testAlbumStudentA))
+	require.NoError(t, err)
+	data, err := svc.ListGrowthMedia(ctx, pc, 2026, 3)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []uint64{testAlbumMediaAInd}, albumMediaIDs(t, albumGroups(t, data)),
+		"转班后只保留明确关联当前孩子的历史个体记录")
+}
+
+// 旧客户端仍可查询当前学期之外的历史月份；album_summary 保持当前学期口径。
+func TestParentGrowthAlbum_LegacyMonthOutsideCurrentSemesterStillWorks(t *testing.T) {
+	db, svc := setupAlbumFixture(t)
+	ctx := context.Background()
+	svc.mediaClock = func() time.Time {
+		return time.Date(2026, 12, 11, 12, 0, 0, 0, time.Local)
+	}
+	require.NoError(t, db.Create(&domain.AcademicYear{
+		BaseModel: domain.BaseModel{ID: testAlbumYear}, KindergartenID: testAlbumKG, Year: "2026-2027",
+		SemesterSpringStart: "2027-03-01", SemesterSpringEnd: "2027-06-30",
+		SemesterFallStart: "2026-09-01", SemesterFallEnd: "2027-01-31", IsCurrent: true,
+	}).Error)
+	require.NoError(t, db.Create(&domain.KindergartenAppSetting{
+		BaseModel: domain.BaseModel{ID: testAlbumSetting}, KindergartenID: testAlbumKG, CurrentSemester: "fall",
+		ExtraConfig: defaultExtraConfigJSON(),
+	}).Error)
+	confirmed := domain.MediaStudentStatusConfirmed
+	for _, mediaID := range []uint64{testAlbumMediaA1, testAlbumMediaA2} {
+		require.NoError(t, db.Create(&domain.GrowthMediaStudent{
+			MediaID: mediaID, StudentID: testAlbumStudentA, Status: &confirmed,
+		}).Error)
+	}
+
+	pc, err := svc.ResolveContext(ctx, testAlbumParent, testAlbumKG, ptrU64(testAlbumStudentA))
+	require.NoError(t, err)
+	march, err := svc.ListGrowthMedia(ctx, pc, 2026, 3)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []uint64{testAlbumMediaA1, testAlbumMediaA2, testAlbumMediaAInd},
+		albumMediaIDs(t, albumGroups(t, march)), "旧客户端历史月查询不得被当前学期范围截断")
+	assert.Equal(t, map[string]any{"photos": 0, "videos": 0}, march["album_summary"])
+
+	current, err := svc.ListGrowthMedia(ctx, pc, 0, 0)
+	require.NoError(t, err)
+	assert.Empty(t, albumGroups(t, current), "默认聚合仍只返回当前学期")
+	assert.Equal(t, map[string]any{"photos": 0, "videos": 0}, current["album_summary"])
+}
+
+// 上一学年即使仍标记 is_current，也不能在 2026-12-11 被当成当前学期。
+func TestParentGrowthAlbum_PreviousAcademicYearMarkedCurrentIsNotCurrentSemester(t *testing.T) {
+	db, svc := setupAlbumFixture(t)
+	ctx := context.Background()
+	svc.mediaClock = func() time.Time {
+		return time.Date(2026, 12, 11, 12, 0, 0, 0, time.Local)
+	}
+	require.NoError(t, db.Model(&domain.GrowthDailyLog{}).
+		Where("id IN ?", []uint64{testAlbumLogA, testAlbumLogAInd}).
+		Update("date", time.Date(2026, 11, 18, 0, 0, 0, 0, time.Local)).Error)
+	require.NoError(t, db.Create(&domain.AcademicYear{
+		BaseModel: domain.BaseModel{ID: testAlbumYear}, KindergartenID: testAlbumKG, Year: "2025-2026",
+		SemesterSpringStart: "2026-03-01", SemesterSpringEnd: "2026-06-30",
+		SemesterFallStart: "2025-09-01", SemesterFallEnd: "2026-01-31", IsCurrent: true,
+	}).Error)
+	require.NoError(t, db.Create(&domain.KindergartenAppSetting{
+		BaseModel: domain.BaseModel{ID: testAlbumSetting}, KindergartenID: testAlbumKG, CurrentSemester: "fall",
+		ExtraConfig: defaultExtraConfigJSON(),
+	}).Error)
+	confirmed := domain.MediaStudentStatusConfirmed
+	for _, mediaID := range []uint64{testAlbumMediaA1, testAlbumMediaA2} {
+		require.NoError(t, db.Create(&domain.GrowthMediaStudent{
+			MediaID: mediaID, StudentID: testAlbumStudentA, Status: &confirmed,
+		}).Error)
+	}
+
+	pc, err := svc.ResolveContext(ctx, testAlbumParent, testAlbumKG, ptrU64(testAlbumStudentA))
+	require.NoError(t, err)
+	data, err := svc.ListGrowthMedia(ctx, pc, 0, 0)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []uint64{testAlbumMediaA1, testAlbumMediaA2, testAlbumMediaAInd},
+		albumMediaIDs(t, albumGroups(t, data)),
+		"上一学年不覆盖当前日期时应回退全量可读，不能按 2025 秋季过滤 2026-11 媒体")
+}
+
+// 学期结束日按整天包含；不能用午夜时刻把结束日中午的媒体排除。
+func TestParentGrowthAlbum_SemesterEndDateIncludesWholeDay(t *testing.T) {
+	db, svc := setupAlbumFixture(t)
+	ctx := context.Background()
+	svc.mediaClock = func() time.Time {
+		return time.Date(2026, 12, 11, 12, 0, 0, 0, time.Local)
+	}
+	require.NoError(t, db.Model(&domain.GrowthDailyLog{}).
+		Where("id = ?", testAlbumLogA).
+		Update("date", time.Date(2026, 12, 11, 0, 0, 0, 0, time.Local)).Error)
+	require.NoError(t, db.Create(&domain.AcademicYear{
+		BaseModel: domain.BaseModel{ID: testAlbumYear}, KindergartenID: testAlbumKG, Year: "2026-2027",
+		SemesterSpringStart: "2027-03-01", SemesterSpringEnd: "2027-06-30",
+		SemesterFallStart: "2026-09-01", SemesterFallEnd: "2026-12-11", IsCurrent: true,
+	}).Error)
+	require.NoError(t, db.Create(&domain.KindergartenAppSetting{
+		BaseModel: domain.BaseModel{ID: testAlbumSetting}, KindergartenID: testAlbumKG, CurrentSemester: "fall",
+		ExtraConfig: defaultExtraConfigJSON(),
+	}).Error)
+	confirmed := domain.MediaStudentStatusConfirmed
+	for _, mediaID := range []uint64{testAlbumMediaA1, testAlbumMediaA2} {
+		require.NoError(t, db.Create(&domain.GrowthMediaStudent{
+			MediaID: mediaID, StudentID: testAlbumStudentA, Status: &confirmed,
+		}).Error)
+	}
+
+	pc, err := svc.ResolveContext(ctx, testAlbumParent, testAlbumKG, ptrU64(testAlbumStudentA))
+	require.NoError(t, err)
+	data, err := svc.ListGrowthMedia(ctx, pc, 0, 0)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []uint64{testAlbumMediaA1, testAlbumMediaA2},
+		albumMediaIDs(t, albumGroups(t, data)),
+		"结束日中午仍属于本学期；学期外的三月个体媒体不得被带回")
+}
+
+// 过期学年配置不是“当前学期”；未明确配置当前学期时保留全量可读，避免把媒体全部隐藏。
+func TestParentGrowthAlbum_StaleAcademicYearDoesNotHideAllMedia(t *testing.T) {
+	db, svc := setupAlbumFixture(t)
+	ctx := context.Background()
+	svc.mediaClock = func() time.Time {
+		return time.Date(2026, 12, 11, 12, 0, 0, 0, time.Local)
+	}
+	require.NoError(t, db.Create(&domain.AcademicYear{
+		BaseModel: domain.BaseModel{ID: testAlbumYear}, KindergartenID: testAlbumKG, Year: "2020-2021",
+		SemesterSpringStart: "2021-03-01", SemesterSpringEnd: "2021-06-30",
+		SemesterFallStart: "2020-09-01", SemesterFallEnd: "2021-01-31", IsCurrent: true,
+	}).Error)
+	confirmed := domain.MediaStudentStatusConfirmed
+	for _, mediaID := range []uint64{testAlbumMediaA1, testAlbumMediaA2} {
+		require.NoError(t, db.Create(&domain.GrowthMediaStudent{
+			MediaID: mediaID, StudentID: testAlbumStudentA, Status: &confirmed,
+		}).Error)
+	}
+
+	pc, err := svc.ResolveContext(ctx, testAlbumParent, testAlbumKG, ptrU64(testAlbumStudentA))
+	require.NoError(t, err)
+	data, err := svc.ListGrowthMedia(ctx, pc, 0, 0)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []uint64{testAlbumMediaA1, testAlbumMediaA2, testAlbumMediaAInd},
+		albumMediaIDs(t, albumGroups(t, data)), "过期学年不得被猜测为当前学期并隐藏全部媒体")
+}
+
+// 月度兼容查询只过滤 groups，album_summary 仍统计当前学期全量。
+func TestParentGrowthAlbum_MonthQueryKeepsSemesterSummary(t *testing.T) {
+	db, svc := setupAlbumFixture(t)
+	ctx := context.Background()
+	svc.mediaClock = func() time.Time {
+		return time.Date(2026, 4, 18, 12, 0, 0, 0, time.Local)
+	}
+	require.NoError(t, db.Create(&domain.AcademicYear{
+		BaseModel: domain.BaseModel{ID: testAlbumYear}, KindergartenID: testAlbumKG, Year: "2025-2026",
+		SemesterSpringStart: "2026-03-01", SemesterSpringEnd: "2026-06-30",
+		SemesterFallStart: "2025-09-01", SemesterFallEnd: "2026-01-31", IsCurrent: true,
+	}).Error)
+	require.NoError(t, db.Create(&domain.KindergartenAppSetting{
+		BaseModel: domain.BaseModel{ID: testAlbumSetting}, KindergartenID: testAlbumKG, CurrentSemester: "spring",
+		ExtraConfig: defaultExtraConfigJSON(),
+	}).Error)
+	confirmed := domain.MediaStudentStatusConfirmed
+	for _, mediaID := range []uint64{testAlbumMediaA1, testAlbumMediaA2} {
+		require.NoError(t, db.Create(&domain.GrowthMediaStudent{
+			MediaID: mediaID, StudentID: testAlbumStudentA, Status: &confirmed,
+		}).Error)
+	}
+	require.NoError(t, db.Create(&domain.Album{
+		SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: testAlbumID}},
+		KindergartenID:  testAlbumKG, ClassID: testAlbumClassA, CreatorID: testAlbumTeacher,
+		Title: "四月相册", Category: domain.AlbumCategoryActivity,
+		AlbumDate: time.Date(2026, 4, 18, 0, 0, 0, 0, time.Local), Status: domain.AlbumStatusPublished,
+	}).Error)
+	require.NoError(t, db.Create(&domain.AlbumPhoto{
+		BaseModel: domain.BaseModel{ID: testAlbumPhotoA}, AlbumID: testAlbumID,
+		FileURL: "https://cdn.test/april.jpg", ThumbURL: "https://cdn.test/april-thumb.jpg",
+	}).Error)
+	pcalAddParticipants(t, db, testAlbumKG, testAlbumID, testAlbumStudentA)
+
+	pc, err := svc.ResolveContext(ctx, testAlbumParent, testAlbumKG, ptrU64(testAlbumStudentA))
+	require.NoError(t, err)
+	data, err := svc.ListGrowthMedia(ctx, pc, 2026, 3)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []uint64{testAlbumMediaA1, testAlbumMediaA2, testAlbumMediaAInd},
+		albumMediaIDs(t, albumGroups(t, data)), "三月查询不返回四月相册照片")
+	assert.Equal(t, map[string]any{"photos": 4, "videos": 0}, data["album_summary"],
+		"summary 仍包含当前学期四月的班级相册照片")
+}
+
 // 夹具清理证据：按固定 ID 硬删后，各表不得残留（软删行会占唯一索引并污染重跑）。
 func TestParentGrowthFixture_CleanupByIDLeavesNoResidue(t *testing.T) {
 	db, _ := setupAlbumFixture(t)
@@ -299,4 +564,106 @@ func TestParentGrowthFixture_CleanupByIDLeavesNoResidue(t *testing.T) {
 	for table, n := range after {
 		assert.Zero(t, n, "%s 清理后不应残留", table)
 	}
+}
+
+func TestParentGrowthAlbum_ClasswideMediaRequiresConfirmedCurrentChild(t *testing.T) {
+	db, svc := setupAlbumFixture(t)
+	ctx := context.Background()
+	confirmed := domain.MediaStudentStatusConfirmed
+	suggested := domain.MediaStudentStatusSuggested
+	for _, row := range []domain.GrowthMediaStudent{
+		{MediaID: testAlbumMediaA1, StudentID: testAlbumStudentA, Status: &confirmed},
+		{MediaID: testAlbumMediaA2, StudentID: testAlbumStudentB, Status: &confirmed},
+		{MediaID: testAlbumMediaA2, StudentID: testAlbumStudentA, Status: &suggested},
+	} {
+		require.NoError(t, db.Create(&row).Error)
+	}
+
+	pc, err := svc.ResolveContext(ctx, testAlbumParent, testAlbumKG, ptrU64(testAlbumStudentA))
+	require.NoError(t, err)
+	data, err := svc.ListGrowthMedia(ctx, pc, 2026, 3)
+	require.NoError(t, err)
+	ids := albumMediaIDs(t, albumGroups(t, data))
+	assert.ElementsMatch(t, []uint64{testAlbumMediaA1, testAlbumMediaAInd}, ids,
+		"全班记录只返回已确认点名当前孩子的媒体；AI 建议与其他孩子媒体不得进入相册")
+}
+
+func TestParentGrowthAlbum_AggregatesClassAlbumPhotosAndSemesterSummary(t *testing.T) {
+	db, svc := setupAlbumFixture(t)
+	ctx := context.Background()
+	confirmed := domain.MediaStudentStatusConfirmed
+	require.NoError(t, db.Create(&domain.GrowthMediaStudent{
+		MediaID: testAlbumMediaA1, StudentID: testAlbumStudentA, Status: &confirmed,
+	}).Error)
+	require.NoError(t, db.Model(&domain.GrowthMedia{}).Where("id = ?", testAlbumMediaAInd).
+		Update("file_type", "video").Error)
+
+	albumDate := time.Date(2026, 3, 18, 0, 0, 0, 0, time.Local)
+	require.NoError(t, db.Create(&domain.Album{
+		SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: testAlbumID}},
+		KindergartenID:  testAlbumKG, ClassID: testAlbumClassA, CreatorID: testAlbumTeacher,
+		Title: "融合相册", Category: domain.AlbumCategoryActivity, AlbumDate: albumDate,
+		PhotoCount: 2, Status: domain.AlbumStatusPublished,
+	}).Error)
+	for _, row := range []domain.AlbumPhoto{
+		{BaseModel: domain.BaseModel{ID: testAlbumPhotoA}, AlbumID: testAlbumID, FileURL: "https://cdn.test/album-a.jpg", ThumbURL: "https://cdn.test/album-a-thumb.jpg", SortNum: 0},
+		{BaseModel: domain.BaseModel{ID: testAlbumPhotoB}, AlbumID: testAlbumID, FileURL: "https://cdn.test/album-b.jpg", ThumbURL: "https://cdn.test/album-b-thumb.jpg", SortNum: 1},
+	} {
+		require.NoError(t, db.Create(&row).Error)
+	}
+	require.NoError(t, db.Create(&domain.AlbumStudent{
+		KindergartenID: testAlbumKG, AlbumID: testAlbumID, StudentID: testAlbumStudentA,
+	}).Error)
+	require.NoError(t, db.Create(&domain.AlbumPhotoStudent{
+		KindergartenID: testAlbumKG, PhotoID: testAlbumPhotoA, StudentID: testAlbumStudentA,
+	}).Error)
+	require.NoError(t, db.Create(&domain.AlbumPhotoStudent{
+		KindergartenID: testAlbumKG, PhotoID: testAlbumPhotoB, StudentID: testAlbumStudentB,
+	}).Error)
+
+	pc, err := svc.ResolveContext(ctx, testAlbumParent, testAlbumKG, ptrU64(testAlbumStudentA))
+	require.NoError(t, err)
+	data, err := svc.ListGrowthMedia(ctx, pc, 0, 0)
+	require.NoError(t, err)
+	ids := albumMediaIDs(t, albumGroups(t, data))
+	assert.ElementsMatch(t, []uint64{testAlbumMediaA1, testAlbumMediaAInd, testAlbumPhotoA}, ids,
+		"成长相册应聚合成长媒体与包含当前孩子的班级相册照片，并排除其他孩子照片")
+	summary, ok := data["album_summary"].(map[string]any)
+	require.True(t, ok, "响应必须包含 album_summary")
+	assert.Equal(t, 2, summary["photos"])
+	assert.Equal(t, 1, summary["videos"])
+}
+
+func TestParentGrowthAlbum_DoesNotAggregateClassAlbumsWithoutAlbumEntitlement(t *testing.T) {
+	db, svc := setupAlbumFixture(t)
+	ctx := context.Background()
+	confirmed := domain.MediaStudentStatusConfirmed
+	require.NoError(t, db.Create(&domain.GrowthMediaStudent{
+		MediaID: testAlbumMediaA1, StudentID: testAlbumStudentA, Status: &confirmed,
+	}).Error)
+	require.NoError(t, db.Create(&domain.Album{
+		SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: testAlbumID}},
+		KindergartenID:  testAlbumKG, ClassID: testAlbumClassA, CreatorID: testAlbumTeacher,
+		Title: "未授权班级相册", Category: domain.AlbumCategoryActivity,
+		AlbumDate: time.Date(2026, 3, 18, 0, 0, 0, 0, time.Local), Status: domain.AlbumStatusPublished,
+	}).Error)
+	require.NoError(t, db.Create(&domain.AlbumPhoto{
+		BaseModel: domain.BaseModel{ID: testAlbumPhotoA}, AlbumID: testAlbumID,
+		FileURL: "https://cdn.test/unauthorized-album.jpg", ThumbURL: "https://cdn.test/unauthorized-album-thumb.jpg",
+	}).Error)
+	pcalAddParticipants(t, db, testAlbumKG, testAlbumID, testAlbumStudentA)
+	authz := &staticParentModuleAuthorizer{allowed: false}
+	svc.SetModuleAuthorizer(authz)
+
+	pc, err := svc.ResolveContext(ctx, testAlbumParent, testAlbumKG, ptrU64(testAlbumStudentA))
+	require.NoError(t, err)
+	data, err := svc.ListGrowthMedia(ctx, pc, 0, 0)
+	require.NoError(t, err)
+	ids := albumMediaIDs(t, albumGroups(t, data))
+	assert.ElementsMatch(t, []uint64{testAlbumMediaA1, testAlbumMediaAInd}, ids,
+		"仅购 growth 未购 album 时不得通过成长相册聚合读取班级相册照片")
+	assert.NotContains(t, ids, testAlbumPhotoA)
+	assert.Equal(t, map[string]any{"photos": 2, "videos": 0}, data["album_summary"])
+	assert.Equal(t, 1, authz.calls)
+	assert.Equal(t, "album", authz.module)
 }

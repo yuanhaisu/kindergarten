@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-10",
+  "generatedAt": "2026-12-11",
   "baseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd"
@@ -23,7 +23,7 @@
         "hash": "549f7e812fcd889cf1312e55ffc7590b6c5cf3b2b472d499e638b13986e88f64"
       },
       "contracts": {
-        "backend/api/api-common.md": "4bf7389814973d39fc75e887588718dd5795c4da17fa9c0ee0295ef0234c6bcf",
+        "backend/api/api-common.md": "31c486bc012ff5f3d376f499cbae3dcc49533390ac317f9da3356be0fa7eb806",
         "backend/api/api-parent/01-home.md": "6bff6ba86d64077db30620c9afe8628ddc2bcf5e5f95ac71a8a7a6d362ff99f0"
       },
       "states": [
@@ -34,8 +34,8 @@
         "phone-error",
         "child-required"
       ],
-      "reviewedAt": "2026-12-10",
-      "reason": "A19 #321：common/upload 增加 premium 写授权门禁与 403 零写入契约"
+      "reviewedAt": "2026-12-11",
+      "reason": "A19 #321 common/upload gate; A03/#305 G1 album notification contract refresh"
     },
     "parent/06-notice-index": {
       "scope": "v1",
@@ -477,15 +477,15 @@
         "hash": "531189b559ca860d1caadb96dc46c032a24f1fb3ff6d54971e6a480729a3298d"
       },
       "contracts": {
-        "backend/api/api-parent/04-growth.md": "51b01c3ac6885504a60c07664d979a0048c4c8f0e94f3365c6b3738a8fafa655"
+        "backend/api/api-parent/04-growth.md": "e3968067ceeae85bf351a9cc7db0bf3992f34abd67d04d503fbe45fc32776ae6"
       },
       "states": [
         "default",
         "empty",
         "photo"
       ],
-      "reviewedAt": "2026-12-05",
-      "reason": "Head 1a5e44da；parent/11-growth PRD 行为真实点击验收 PASS。"
+      "reviewedAt": "2026-12-11",
+      "reason": "A03/#305 review fix: growth album contract clarifies aggregated total and album entitlement; runtime evidence pending"
     },
     "parent/12-growth-detail": {
       "scope": "v1",
@@ -504,13 +504,13 @@
         "hash": "f0dcf9430d015a68844daa25e1025fc54b26c2174d5cea5c1172b12f2f42aa4b"
       },
       "contracts": {
-        "backend/api/api-parent/04-growth.md": "51b01c3ac6885504a60c07664d979a0048c4c8f0e94f3365c6b3738a8fafa655"
+        "backend/api/api-parent/04-growth.md": "e3968067ceeae85bf351a9cc7db0bf3992f34abd67d04d503fbe45fc32776ae6"
       },
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-12-06",
-      "reason": "Parent DNA Wave 2 growth detail id validation real-click acceptance PASS"
+      "reviewedAt": "2026-12-11",
+      "reason": "A03/#305 review fix: shared growth contract hash refresh; runtime evidence pending"
     },
     "parent/13-growth-album": {
       "scope": "v1",
@@ -526,16 +526,16 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-13-growth-album.md",
-        "hash": "6fd2a039685c0d3946652445d1e1e8f79ed57e364ec026ec0215803885956ac8"
+        "hash": "9a3e7ddc90a284b6c4c1121f0459c222cb54882ba7fa2436bc649cfb9d503c74"
       },
       "contracts": {
-        "backend/api/api-parent/04-growth.md": "51b01c3ac6885504a60c07664d979a0048c4c8f0e94f3365c6b3738a8fafa655"
+        "backend/api/api-parent/04-growth.md": "e3968067ceeae85bf351a9cc7db0bf3992f34abd67d04d503fbe45fc32776ae6"
       },
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-12-02",
-      "reason": "W4-1 sync_to_feed 可见性语义补充（契约注释，非破坏性）"
+      "reviewedAt": "2026-12-11",
+      "reason": "A03/#305 review fix: album entitlement and viewer signature refresh; runtime evidence pending"
     },
     "parent/15-album-index": {
       "scope": "v1",
@@ -551,17 +551,17 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-15-album-index.md",
-        "hash": "57992b5dfeca3735be8a9819b828a80a9c3cae88735a2f07ce120d68a54bc508"
+        "hash": "39b1d5c6656fb4ded475827b20dccc817d9926b60d7624e8c4077654647a99ae"
       },
       "contracts": {
-        "backend/api/api-parent/13-class-albums.md": "a85c1c9cf0590424f5da91516190f3386c7a1b55216b04c3252ff2cb2d9d333b"
+        "backend/api/api-parent/13-class-albums.md": "81e04e48744783dbcf251f66875b5a52d6c9f098b9599804454138d5113247b6"
       },
       "states": [
         "default",
         "empty"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "P2 growth/album module: design-v1.0.2 / eadbf0bd"
+      "reviewedAt": "2026-12-11",
+      "reason": "A03/#305 final review: class-album contract summary and signed cover_urls; DNA evidence remains pending"
     },
     "parent/16-album-detail": {
       "scope": "v1",
@@ -577,16 +577,16 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-16-album-detail.md",
-        "hash": "669fa95bee5973464b2c832e9eddb77d337b4bf692bb33f647552ba637ffb47d"
+        "hash": "fbd7c4aa4c66c15990540461ac7d93b76e236d3da183ae76abdb8e2fa96a97c4"
       },
       "contracts": {
-        "backend/api/api-parent/13-class-albums.md": "a85c1c9cf0590424f5da91516190f3386c7a1b55216b04c3252ff2cb2d9d333b"
+        "backend/api/api-parent/13-class-albums.md": "81e04e48744783dbcf251f66875b5a52d6c9f098b9599804454138d5113247b6"
       },
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "P2 growth/album module: design-v1.0.2 / eadbf0bd"
+      "reviewedAt": "2026-12-11",
+      "reason": "A03/#305 final review: class-album contract summary and signed cover_urls; DNA evidence remains pending"
     },
     "parent/17-pickup": {
       "scope": "v1",
@@ -796,14 +796,14 @@
         "hash": "887240d32b000d72cec3b8fae746e4732146390b1dd7d04b29fc19f898cbbbd8"
       },
       "contracts": {
-        "backend/api/api-common.md": "4bf7389814973d39fc75e887588718dd5795c4da17fa9c0ee0295ef0234c6bcf"
+        "backend/api/api-common.md": "31c486bc012ff5f3d376f499cbae3dcc49533390ac317f9da3356be0fa7eb806"
       },
       "states": [
         "default",
         "need-consent"
       ],
-      "reviewedAt": "2026-12-10",
-      "reason": "A19 #321：common/upload 增加 premium 写授权门禁与 403 零写入契约"
+      "reviewedAt": "2026-12-11",
+      "reason": "A19 #321 common/upload gate; A03/#305 G1 album notification contract refresh"
     },
     "parent/03-bind": {
       "scope": "v1",
@@ -822,7 +822,7 @@
         "hash": "8fa19a48e990d69a28efc6430c574e76a173549f61e579b5b99b4b457e9251b2"
       },
       "contracts": {
-        "backend/api/api-common.md": "4bf7389814973d39fc75e887588718dd5795c4da17fa9c0ee0295ef0234c6bcf",
+        "backend/api/api-common.md": "31c486bc012ff5f3d376f499cbae3dcc49533390ac317f9da3356be0fa7eb806",
         "backend/api/api-parent/09-student.md": "faeb6fe1a4115d86790723de090e2abe1ea54ab7b0eb81143aa7f6d5dee20787"
       },
       "states": [
@@ -834,8 +834,8 @@
         "notfound",
         "network"
       ],
-      "reviewedAt": "2026-12-10",
-      "reason": "A19 #321：common/upload 增加 premium 写授权门禁与 403 零写入契约"
+      "reviewedAt": "2026-12-11",
+      "reason": "A19 #321 common/upload gate; A03/#305 G1 album notification contract refresh"
     },
     "parent/04-consent": {
       "scope": "v1",
@@ -854,7 +854,7 @@
         "hash": "7680f8a380495e9c7b41a0b08f89ca2535a99b56172033aafdd2d005eb5806f5"
       },
       "contracts": {
-        "backend/api/api-common.md": "4bf7389814973d39fc75e887588718dd5795c4da17fa9c0ee0295ef0234c6bcf"
+        "backend/api/api-common.md": "31c486bc012ff5f3d376f499cbae3dcc49533390ac317f9da3356be0fa7eb806"
       },
       "states": [
         "default",
@@ -862,8 +862,8 @@
         "all",
         "decline"
       ],
-      "reviewedAt": "2026-12-10",
-      "reason": "A19 #321：common/upload 增加 premium 写授权门禁与 403 零写入契约"
+      "reviewedAt": "2026-12-11",
+      "reason": "A19 #321 common/upload gate; A03/#305 G1 album notification contract refresh"
     },
     "parent/05-policy": {
       "scope": "v1",
@@ -882,15 +882,15 @@
         "hash": "5dd0e915cfa2b6e275abcb0a236e27fd864727d61eb556726fc5545db8067092"
       },
       "contracts": {
-        "backend/api/api-common.md": "4bf7389814973d39fc75e887588718dd5795c4da17fa9c0ee0295ef0234c6bcf"
+        "backend/api/api-common.md": "31c486bc012ff5f3d376f499cbae3dcc49533390ac317f9da3356be0fa7eb806"
       },
       "states": [
         "default",
         "doc-minor",
         "doc-terms"
       ],
-      "reviewedAt": "2026-12-10",
-      "reason": "A19 #321：common/upload 增加 premium 写授权门禁与 403 零写入契约"
+      "reviewedAt": "2026-12-11",
+      "reason": "A19 #321 common/upload gate; A03/#305 G1 album notification contract refresh"
     },
     "parent/25-class": {
       "scope": "v1",
@@ -1019,7 +1019,7 @@
         "hash": "cde97ccadf6ec460c9076392040da18a4a44a5686d6c33bb5905f72674b1c173"
       },
       "contracts": {
-        "backend/api/api-common.md": "4bf7389814973d39fc75e887588718dd5795c4da17fa9c0ee0295ef0234c6bcf",
+        "backend/api/api-common.md": "31c486bc012ff5f3d376f499cbae3dcc49533390ac317f9da3356be0fa7eb806",
         "backend/api/api-parent/01-home.md": "6bff6ba86d64077db30620c9afe8628ddc2bcf5e5f95ac71a8a7a6d362ff99f0"
       },
       "states": [
@@ -1028,8 +1028,8 @@
         "detail",
         "duoduo"
       ],
-      "reviewedAt": "2026-12-10",
-      "reason": "A19 #321：common/upload 增加 premium 写授权门禁与 403 零写入契约"
+      "reviewedAt": "2026-12-11",
+      "reason": "A19 #321 common/upload gate; A03/#305 G1 album notification contract refresh"
     },
     "parent/31-profile": {
       "scope": "v1",
@@ -1048,7 +1048,7 @@
         "hash": "58dcdbee685b2b6abf511c0b729031854aa96d54c1c93d147fe6bbf61359cf5b"
       },
       "contracts": {
-        "backend/api/api-common.md": "4bf7389814973d39fc75e887588718dd5795c4da17fa9c0ee0295ef0234c6bcf",
+        "backend/api/api-common.md": "31c486bc012ff5f3d376f499cbae3dcc49533390ac317f9da3356be0fa7eb806",
         "backend/api/api-parent/01-home.md": "6bff6ba86d64077db30620c9afe8628ddc2bcf5e5f95ac71a8a7a6d362ff99f0",
         "backend/api/api-parent/09-student.md": "faeb6fe1a4115d86790723de090e2abe1ea54ab7b0eb81143aa7f6d5dee20787"
       },
@@ -1057,8 +1057,8 @@
         "switch",
         "about"
       ],
-      "reviewedAt": "2026-12-10",
-      "reason": "A19 #321：common/upload 增加 premium 写授权门禁与 403 零写入契约"
+      "reviewedAt": "2026-12-11",
+      "reason": "A19 #321 common/upload gate; A03/#305 G1 album notification contract refresh"
     },
     "parent/32-unavailable": {
       "scope": "v1",

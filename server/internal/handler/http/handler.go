@@ -104,6 +104,9 @@ func NewHandler(
 	parentEntryQRSvc *service.ParentEntryQRService,
 	supportSvc *service.IdentitySupportService,
 ) *Handler {
+	if parentPortalSvc != nil && entSvc != nil {
+		parentPortalSvc.SetModuleAuthorizer(entSvc)
+	}
 	return &Handler{
 		authSvc:            authSvc,
 		fileSvc:            fileSvc,
