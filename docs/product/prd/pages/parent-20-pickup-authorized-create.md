@@ -137,6 +137,6 @@
 - DOM/状态：`docs/product/evidence/parent-20-pickup-authorized-create/{default,edit}.json`
 - 截图：同目录 `*.png`
 - 源码：`parent-chosen/20-pickup-authorized-create/{app.js,index.html}`
-- 实现回归：`parent/tests/pickup-authorized-create-page.test.mjs`（6 项；默认、校验、失败重试、提交中、编辑脱敏手机号、上下文重试）
+- 实现回归：`parent/tests/pickup-authorized-create-page.test.mjs`（10 项；默认、校验、失败重试、提交中、编辑脱敏手机号、上下文重试、无效号段、严格当前孩子、关闭允许接走提示、接送码说明）
 - runtime/DNA 真实证据：pending #325（本轮不 accept、不伪造截图/DOM 证据）
 - 契约：`backend/api/api-parent/05-pickup.md`

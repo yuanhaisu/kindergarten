@@ -498,6 +498,25 @@ test("当前孩子失效后清空旧授权人、历史与状态并展示重试",
   assert.doesNotMatch(html, /12月4日/)
 })
 
+test("关闭允许接走后不能指定并提示暂时不能接走", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let designateCalls = 0
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchAllAuthorizedPersons: async () => ({ list: [{ ...persons[0], allow_pickup: false }], total: 1 }),
+      fetchDesignatedPerson: async () => ({ data: { state: "none" } }),
+      designatePickupPerson: async () => { designateCalls += 1 }
+    }
+  })
+  await harness.load()
+
+  await harness.api.handleDesignate(harness.api.cards.value[0])
+
+  assert.equal(designateCalls, 0)
+  assert.ok(harness.toasts.some(options => options.title === "暂时不能接走"))
+  assert.match(await harness.render(), /暂时不能接走/)
+})
+
 test("同孩刷新中的旧指定快照不得覆盖刚成功的更换", async (t) => {
   t.mock.method(console, "warn", () => {})
   const pending = deferred()

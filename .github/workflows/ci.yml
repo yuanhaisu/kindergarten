@@ -377,6 +377,32 @@ jobs:
             fi
           done
 
+      - name: Run pickup authorization DB tests (fail closed, no skips)
+        working-directory: server
+        env:
+          KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
+        run: |
+          set -o pipefail
+          go test -json ./internal/service -count=1 -timeout 300s -p 1 \
+            -run '^(TestCreateAuthorizedPerson_RejectsInvalidPhone|TestUpdateAuthorizedPerson_RejectsInvalidPhone|TestParentPickupListAuthorizedPersons_ValidOnly|TestParentPickupUpdateAuthorizedPerson_DisablePickupClearsDesignation|TestCreatePickupRecord_ScanRejectedWhenPickupDisallowed)$' \
+            | tee /tmp/pickup-authorization-tests.json
+          if grep -q '"Action":"skip"' /tmp/pickup-authorization-tests.json; then
+            echo "::error::接送授权 DB 测试出现 skip：CI 不允许静默跳过"
+            grep -E '"Action":"skip"' /tmp/pickup-authorization-tests.json | tail -20
+            exit 1
+          fi
+          for name in \
+            TestCreateAuthorizedPerson_RejectsInvalidPhone \
+            TestUpdateAuthorizedPerson_RejectsInvalidPhone \
+            TestParentPickupListAuthorizedPersons_ValidOnly \
+            TestParentPickupUpdateAuthorizedPerson_DisablePickupClearsDesignation \
+            TestCreatePickupRecord_ScanRejectedWhenPickupDisallowed; do
+            if ! grep -q "\"Action\":\"pass\".*\"Test\":\"$name\"" /tmp/pickup-authorization-tests.json; then
+              echo "::error::接送授权 DB 用例未执行或未通过：$name"
+              exit 1
+            fi
+          done
+
       - name: Run C5-T1 task field and effective-end tests (fail closed, no skips)
         working-directory: server
         env:

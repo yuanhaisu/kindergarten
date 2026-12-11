@@ -372,6 +372,10 @@ async function handleDesignate(card) {
     return
   }
   const person = card.raw
+  if (person.allow_pickup === false) {
+    uni.showToast({ title: "暂时不能接走", icon: "none" })
+    return
+  }
   // 点按仍给出原因，不让用户靠试探猜「为什么按钮是灰的」
   if (Number(person.status) === 0) {
     uni.showToast({ title: "该接送人授权已撤销", icon: "none" })

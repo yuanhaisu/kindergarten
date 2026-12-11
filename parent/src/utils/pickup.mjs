@@ -63,14 +63,15 @@ export function isAuthorizedPersonExpired(person, nowMs = Date.now()) {
 }
 
 /**
- * 可接走 = 授权未撤销 + 园所已通过 + 未过期。
- * 三者缺一，后端 designate 会拒绝，前端必须先自己拦住。
+ * 可接走 = 授权未撤销 + 园所已通过 + 未过期 + 允许接走。
+ * 四者缺一，后端 designate 会拒绝，前端必须先自己拦住。
  */
 export function isAuthorizedPersonEffective(person, nowMs = Date.now()) {
   if (!person) return false
   return (
     Number(person.status) === 1 &&
     Number(person.review_status) === 1 &&
+    person.allow_pickup !== false &&
     !isAuthorizedPersonExpired(person, nowMs)
   )
 }
@@ -92,6 +93,7 @@ export function authorizedPersonBadge(person, nowMs = Date.now()) {
     return { key: "pending", label: reviewLabel || "待审核", tone: "warning" }
   }
   if (isAuthorizedPersonExpired(person, nowMs)) return { key: "expired", label: "已过期", tone: "muted" }
+  if (person.allow_pickup === false) return { key: "pickup_disabled", label: "暂时不能接走", tone: "muted" }
   return { key: "active", label: reviewLabel || "已通过", tone: "success" }
 }
 

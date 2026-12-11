@@ -47,7 +47,6 @@ func openB07TestDB(t *testing.T) *gorm.DB {
 		t.Fatalf("必须显式设置 %s 指向独立测试库；B07 接送测试禁止回退开发库", testdb.TestDSNEnv)
 	}
 	db := testdb.Open(t)
-	closeServiceTestDB(t, db)
 	return db
 }
 
@@ -450,10 +449,13 @@ func TestParentPickupListAuthorizedPersons_ValidOnly(t *testing.T) {
 	f.pf.makeAuthorization(t, "已撤销爷爷", 1, 0, nil)
 	expired := time.Now().Add(-time.Hour)
 	f.pf.makeAuthorization(t, "已过期叔叔", 1, 1, &expired)
+	disabledID := f.pf.makeAuthorization(t, "暂时不能接走", 1, 1, nil)
+	require.NoError(t, f.pf.svc.db.Model(&domain.PickupAuthorization{}).
+		Where("id = ?", disabledID).Update("allow_pickup", false).Error)
 
 	all, err := f.svc.ListAuthorizedPersons(ctx(), f.pc, false, 1, 20)
 	require.NoError(t, err)
-	assert.Equal(t, int64(4), all["total"], "valid=0 应返回全部未删除授权人")
+	assert.Equal(t, int64(5), all["total"], "valid=0 应返回全部未删除授权人")
 
 	only, err := f.svc.ListAuthorizedPersons(ctx(), f.pc, true, 1, 20)
 	require.NoError(t, err)
@@ -570,6 +572,36 @@ func TestParentPickupUpdateAuthorizedPerson_ExpireToPastClearsDesignation(t *tes
 	var savedQR domain.PickupQRCode
 	require.NoError(t, f.pf.svc.db.Where("code = ?", code).First(&savedQR).Error)
 	assert.False(t, savedQR.IsActive, "授权失效后当日凭证必须作废")
+
+	state, err := f.svc.GetQRCode(ctx(), f.pc)
+	require.NoError(t, err)
+	assert.Equal(t, "not_designated", state["state"])
+}
+
+// TC-NEW-PKU-153 关闭允许接走：今日指定清空、凭证失效，后续取码不得重新签发。
+func TestParentPickupUpdateAuthorizedPerson_DisablePickupClearsDesignation(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	_, err := f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authID})
+	require.NoError(t, err)
+	qr, err := f.svc.GetQRCode(ctx(), f.pc)
+	require.NoError(t, err)
+	require.Equal(t, "active", qr["state"])
+	code := qr["qr_code"].(string)
+
+	allow := false
+	resp, err := f.svc.UpdateAuthorizedPerson(ctx(), f.pc, authID, UpdateAuthorizedPersonInput{AllowPickup: &allow})
+	require.NoError(t, err)
+	assert.Equal(t, int8(1), resp["review_status"], "仅改开关不重新审核")
+
+	var desigCount int64
+	require.NoError(t, f.pf.svc.db.Unscoped().Model(&domain.PickupDailyDesignation{}).
+		Where("student_id = ?", f.studentID).Count(&desigCount).Error)
+	assert.Zero(t, desigCount, "关闭允许接走后今日指定必须清空")
+
+	var savedQR domain.PickupQRCode
+	require.NoError(t, f.pf.svc.db.Where("code = ?", code).First(&savedQR).Error)
+	assert.False(t, savedQR.IsActive, "关闭允许接走后当日凭证必须作废")
 
 	state, err := f.svc.GetQRCode(ctx(), f.pc)
 	require.NoError(t, err)

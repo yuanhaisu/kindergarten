@@ -80,12 +80,13 @@ test("有效期判定只认可解析且早于现在的 expire_at", () => {
   assert.equal(isAuthorizedPersonExpired({ expire_at: "not-a-date" }, NOW), false)
 })
 
-test("可接走必须同时满足未撤销、已通过、未过期", () => {
-  const base = { status: 1, review_status: 1, expire_at: null }
+test("可接走必须同时满足未撤销、已通过、未过期、允许接走", () => {
+  const base = { status: 1, review_status: 1, expire_at: null, allow_pickup: true }
   assert.equal(isAuthorizedPersonEffective(base, NOW), true)
   assert.equal(isAuthorizedPersonEffective({ ...base, status: 0 }, NOW), false)
   assert.equal(isAuthorizedPersonEffective({ ...base, review_status: 0 }, NOW), false)
   assert.equal(isAuthorizedPersonEffective({ ...base, review_status: 2 }, NOW), false)
+  assert.equal(isAuthorizedPersonEffective({ ...base, allow_pickup: false }, NOW), false)
   assert.equal(
     isAuthorizedPersonEffective({ ...base, expire_at: "2026-12-01T00:00:00Z" }, NOW),
     false
@@ -98,6 +99,7 @@ test("徽标优先级：撤销 > 未通过 > 待审核 > 已过期 > 已通过",
   assert.equal(authorizedPersonBadge({ status: 1, review_status: 2, expire_at: expired }, NOW).key, "rejected")
   assert.equal(authorizedPersonBadge({ status: 1, review_status: 0, expire_at: expired }, NOW).key, "pending")
   assert.equal(authorizedPersonBadge({ status: 1, review_status: 1, expire_at: expired }, NOW).key, "expired")
+  assert.equal(authorizedPersonBadge({ status: 1, review_status: 1, expire_at: null, allow_pickup: false }, NOW).key, "pickup_disabled")
   assert.equal(authorizedPersonBadge({ status: 1, review_status: 1, expire_at: null }, NOW).key, "active")
   assert.equal(authorizedPersonBadge(null, NOW), null)
 })

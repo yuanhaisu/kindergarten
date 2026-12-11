@@ -238,6 +238,9 @@
 | TC-NEW-PKU-156 | 19 页空态/错误态主操作命中区至少 44px | P1 | UI | ✅ |
 | TC-NEW-PKU-157 | 19 页单页栈返回失败使用 switchTab 回接送 tab | P1 | UI | ✅ |
 | TC-NEW-PKU-158 | 19 页历史 tab 全局加载/错误回到 people 并显示状态 | P1 | UI | ✅ |
+| TC-NEW-PKU-162 | 关闭允许接走清空今日指定并作废凭证 | P0 | DB | 🔲 |
+| TC-NEW-PKU-163 | 关闭允许接走后教师扫码拒绝且不落接送记录 | P0 | DB | 🔲 |
+| TC-NEW-PKU-164 | valid=1 排除 allow_pickup=false 的授权人 | P1 | DB | 🔲 |
 | TC-NEW-PKU-160 | 老师端授权人手机号脱敏 | P0 | Unit | ✅ |
 | TC-NEW-PKU-161 | 老师端选人列表 SQL 过滤过期授权人 | P0 | Unit | ✅ |
 | TC-NEW-PKU-170 | 家长端接送纯逻辑-状态/有效期/提交载荷 | P0 | Unit | ✅ |

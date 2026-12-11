@@ -120,6 +120,7 @@ func (a *PickupAuthorization) ValidAt(now time.Time) bool {
 	return a != nil &&
 		a.Status == 1 &&
 		a.ReviewStatus == 1 &&
+		a.AllowPickup &&
 		(a.ExpireAt == nil || !a.ExpireAt.Before(now))
 }
 

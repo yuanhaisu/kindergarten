@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -13,16 +12,15 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
-	gormlogger "gorm.io/gorm/logger"
 
 	"kindergarten-server/internal/config"
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
+	"kindergarten-server/internal/testutil/testdb"
 )
 
-// 这些测试打真实 MySQL（本地 configs/app.ini），覆盖 spec/pickup-custody 的
+// 这些测试打显式 KDG_TEST_MYSQL_DSN 派生的独立 MySQL，覆盖 spec/pickup-custody 的
 // 接走登记端到端行为：扫码归因、例外通道、交替序列、重复/提前理由必填。
 // 决策逻辑本身另有纯函数单测（pickup_rules_test.go）；此处验证「决策 + 落库」组合。
 //
@@ -38,31 +36,17 @@ const (
 
 var pickupTestDB *gorm.DB
 
-// openPickupTestDB 打开真实 MySQL。DSN 从 configs/app.ini 读。
+// openPickupTestDB 打开显式配置的独立测试库；缺 DSN 时失败关闭，禁止回退开发库。
 func openPickupTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	if pickupTestDB != nil {
 		return pickupTestDB
 	}
-	cfgPath := filepath.Join("..", "..", "configs", "app.ini")
-	if _, err := os.Stat(cfgPath); err != nil {
-		t.Skipf("跳过：找不到 %s（本地无 DB 配置）", cfgPath)
+	if strings.TrimSpace(os.Getenv(testdb.TestDSNEnv)) == "" {
+		t.Fatalf("必须显式设置 %s 指向独立测试库；接送测试禁止回退开发库", testdb.TestDSNEnv)
 	}
-	cfg, err := config.Load(cfgPath)
-	if err != nil {
-		t.Fatalf("load config: %v", err)
-	}
-	if cfg.MySQL.DSN == "" {
-		t.Skip("跳过：MySQL DSN 为空")
-	}
-	db, err := gorm.Open(mysql.Open(cfg.MySQL.DSN), &gorm.Config{
-		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-	})
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	pickupTestDB = db
-	return db
+	pickupTestDB = testdb.Open(t)
+	return pickupTestDB
 }
 
 // pickupFixture 一次测试所需的班级/学生/老师上下文。
@@ -329,6 +313,24 @@ func TestCreatePickupRecord_ScanRejectedWhenAuthorizationRevoked(t *testing.T) {
 		"授权撤销后扫码必须被拒，不得产生接走记录")
 }
 
+// 场景：关闭允许接走后，已生成凭证不得继续扫码放行。
+func TestCreatePickupRecord_ScanRejectedWhenPickupDisallowed(t *testing.T) {
+	f := newPickupFixture(t, "00:00", testPickupClass)
+	authID := f.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	f.makeQR(t, authID, "QSCANNOPICK", endOfDay(), true)
+	require.NoError(t, f.svc.pickup.UpsertDailyDesignation(ctx(), testPickupKG, f.studentID, authID, time.Now()))
+
+	_, err := f.svc.CreatePickupRecord(ctx(), f.tc, TeacherPickupInput{StudentID: f.studentID, Type: 1}, domain.PickupMethodManual)
+	require.NoError(t, err)
+
+	require.NoError(t, f.svc.db.Model(&domain.PickupAuthorization{}).
+		Where("id = ?", authID).Update("allow_pickup", false).Error)
+
+	_, err = f.svc.CreatePickupRecord(ctx(), f.tc, TeacherPickupInput{QRCode: "QSCANNOPICK"}, domain.PickupMethodScan)
+	assert.ErrorIs(t, err, ErrTeacherAuthorizationInvalid,
+		"关闭允许接走后扫码必须被拒，不得产生接走记录")
+}
+
 // 场景：凭证已失效 / 已过期被拒（TC-NEW-PKU-022）
 func TestCreatePickupRecord_ScanRejectedWhenCodeInvalid(t *testing.T) {
 	f := newPickupFixture(t, "00:00", testPickupClass)
@@ -550,22 +552,18 @@ func TestTeacherPickup_RejectsUnknownHistoricalDirection(t *testing.T) {
 // TC-NEW-PKU-205 教师接送统计的学生查询失败必须上抛，不得返回假成功空班/零统计。
 func TestTeacherPickupStats_PropagateStudentQueryError(t *testing.T) {
 	newPickupFixture(t, "00:00", testPickupClass)
-	cfg, err := config.Load(filepath.Join("..", "..", "configs", "app.ini"))
-	require.NoError(t, err)
-	db, err := gorm.Open(mysql.Open(cfg.MySQL.DSN), &gorm.Config{
-		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-	})
-	require.NoError(t, err)
+	db := openPickupTestDB(t)
 	queryErr := errors.New("student query failed")
 	require.NoError(t, db.Callback().Query().Before("gorm:query").Register("test:fail_student_query", func(tx *gorm.DB) {
 		if tx.Statement.Schema != nil && tx.Statement.Schema.Table == "students" {
 			_ = tx.AddError(queryErr)
 		}
 	}))
+	t.Cleanup(func() { db.Callback().Query().Remove("test:fail_student_query") })
 
 	svc := NewTeacherPortalService(db, nil, repository.NewPickupRepo(db), nil, nil, nil, config.FaceConfig{})
 	tc := &TeacherPortalContext{KindergartenID: testPickupKG, ClassID: testPickupClass}
-	_, err = svc.PickupOverview(ctx(), tc)
+	_, err := svc.PickupOverview(ctx(), tc)
 	assert.ErrorIs(t, err, queryErr, "概览不得把学生查询失败返回成空班统计")
 	_, err = svc.PickupStudents(ctx(), tc, "")
 	assert.ErrorIs(t, err, queryErr, "名单不得把学生查询失败返回成空列表")
@@ -582,22 +580,18 @@ func TestTeacherPickupStudents_PropagateRawQueryErrors(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			newPickupFixture(t, "00:00", testPickupClass)
-			cfg, err := config.Load(filepath.Join("..", "..", "configs", "app.ini"))
-			require.NoError(t, err)
-			db, err := gorm.Open(mysql.Open(cfg.MySQL.DSN), &gorm.Config{
-				Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-			})
-			require.NoError(t, err)
+			db := openPickupTestDB(t)
 			queryErr := errors.New("pickup raw query failed")
 			require.NoError(t, db.Callback().Row().After("gorm:row").Register("test:fail_pickup_raw", func(tx *gorm.DB) {
 				if strings.Contains(strings.ToLower(tx.Statement.SQL.String()), tc.sqlHit) {
 					_ = tx.AddError(queryErr)
 				}
 			}))
+			t.Cleanup(func() { db.Callback().Row().Remove("test:fail_pickup_raw") })
 
 			svc := NewTeacherPortalService(db, nil, repository.NewPickupRepo(db), nil, nil, nil, config.FaceConfig{})
 			teacherCtx := &TeacherPortalContext{KindergartenID: testPickupKG, ClassID: testPickupClass}
-			_, err = svc.PickupStudents(ctx(), teacherCtx, "")
+			_, err := svc.PickupStudents(ctx(), teacherCtx, "")
 			assert.ErrorIs(t, err, queryErr, "Raw 查询失败不得被忽略")
 		})
 	}

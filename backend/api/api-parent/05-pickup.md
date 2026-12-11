@@ -317,7 +317,7 @@
 
 - `student_id`（可选）：指定孩子，须为当前家长已绑定的孩子；缺省规则见「孩子上下文」
 - `valid`（可选）：传 `1` 时只返回「有效授权人」
-  （`status=1` 且 `review_status=1` 且 `expire_at` 为空或 `>= 当前时间`）；
+  （`status=1` 且 `review_status=1` 且 `allow_pickup=true` 且 `expire_at` 为空或 `>= 当前时间`）；
   不传时返回全部未软删记录（含待审核 / 已拒绝 / 已撤销 / 已过期）
 - `page`（可选）：默认 1
 - `page_size`（可选）：默认 20，最大 50
@@ -363,7 +363,7 @@
 - `student_id` / `student_name`：该授权人所属的孩子（授权是孩子级，不是家庭级）
 - `review_status`：`0` 待审核 / `1` 已通过 / `2` 已拒绝（来源 `domain.PickupAuthorization.ReviewStatus`）
 - `status`：`1` 有效 / `0` 已撤销（与 `review_status` 是两套独立状态）
-- 「有效授权人」判定口径 = `status = 1` **且** `review_status = 1` **且未过期**
+- 「有效授权人」判定口径 = `status = 1` **且** `review_status = 1` **且** `allow_pickup = true` **且未过期**
   （`expire_at` 为空或 `>= 当前时间`），且记录未软删；与老师端选人列表、后端二次校验同一口径
 
 ---
