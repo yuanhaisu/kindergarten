@@ -155,7 +155,7 @@
       "codeSha256": null,
       "depsSha": null,
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#310 A06 DNA B implementation complete; real DevTools/DNA runtime evidence deferred to #325 (pending)"
     },
     "09-leave-create": {
       "slug": "09-leave-create",
@@ -165,12 +165,15 @@
       "tab": false,
       "designState": null,
       "wave": 1,
-      "status": "accepted",
+      "status": "pending",
       "designSha": "fb2ba1fc52bc33fedd3a87c491cafaba0c72220c3572abf77c5ee4c04a322549",
       "codeSha256": "ea20ce4f0ab8360363b9154488a6d6616447800cc720a5389cdfc2581a747f4d",
-      "depsSha": "f7f447279c36fef980f352db02b20547012cc9eaecb89fb340e4df3b5c0f8f52",
-      "reviewedAt": "2026-12-06",
-      "reason": "Head 1a5e44da；Wave 1 五页真实点击验收 PASS（final-acceptance-delta），CI 11/11，代码复审 0 findings。"
+      "depsSha": "4d692c753db836fbe563fb3eff78440afc87d5809dfc3ef361221a45f1dd9e6c",
+      "reviewedAt": null,
+      "reason": "#310 A06 shared leave helper corrected; prior accepted deps evidence stale, runtime re-accept deferred to #325",
+      "supportSha256": "4927de5800031ae9716650bd02975fdc3b0fec97be2057f329d352700c2887f0",
+      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
+      "tokenSha256": "5813d7e72faad2dd01655412fea6723dbf687d4db5bb6ddbbe952041f9232079"
     },
     "10-leave-detail": {
       "slug": "10-leave-detail",
@@ -185,7 +188,7 @@
       "codeSha256": null,
       "depsSha": null,
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#310 A06 DNA B implementation complete; real DevTools/DNA runtime evidence deferred to #325 (pending)"
     },
     "11-growth": {
       "slug": "11-growth",
@@ -589,7 +592,7 @@
       "status": "pending",
       "designSha": "087f4e0cd99b31f73583fc5c282929eb911936dd63e9fb056ccc3da37b47b6e4",
       "reviewedAt": null,
-      "reason": "",
+      "reason": "#310 A06 DNA B implementation complete; real DevTools/DNA runtime evidence deferred to #325 (pending)",
       "source": "parent/src/pages/leave/detail.vue"
     },
     "11-growth:empty": {

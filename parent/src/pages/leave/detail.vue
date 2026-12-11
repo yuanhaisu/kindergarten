@@ -15,7 +15,7 @@ import {
 } from "@/utils/time"
 import {
   LEAVE_STATUS,
-  leaveStatusLabel,
+  leaveStatusTitle,
   leaveStatusTone,
   leaveTypeLabel
 } from "@/utils/leave"
@@ -55,11 +55,7 @@ const errorDescription = computed(() =>
     : "请假信息不完整，请返回列表重新进入"
 )
 const statusTone = computed(() => leaveStatusTone(status.value))
-const statusTitle = computed(() =>
-  status.value === LEAVE_STATUS.CANCELLED
-    ? "已取消"
-    : leaveStatusLabel(status.value, detail.value.status_label)
-)
+const statusTitle = computed(() => leaveStatusTitle(status.value, detail.value.status_label))
 const statusIcon = computed(() => STATUS_ICON[statusTone.value] || STATUS_ICON.pending)
 const statusMeta = computed(() => {
   if (status.value === LEAVE_STATUS.PENDING) return "申请已提交，正在等待老师处理"

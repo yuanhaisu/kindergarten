@@ -260,6 +260,26 @@ test("请假状态标题与列表统一使用已取消", () => {
   assert.equal(leaveStatusTitle(LEAVE_STATUS.APPROVED, "已同意"), "已同意")
 })
 
+test("10 详情页调用共享状态标题 helper，取消态忽略旧标签", async (t) => {
+  const calls = []
+  const h = createHarness(t, leaveDetailPage, {
+    fetchers: {
+      fetchLeaveDetail: async () => ({
+        data: makeDetail({ status: LEAVE_STATUS.CANCELLED, status_label: "已撤销" })
+      }),
+      leaveStatusTitle: (...args) => {
+        calls.push(args)
+        return leaveStatusTitle(...args)
+      }
+    }
+  })
+  await h.load({ id: "101" })
+  const html = await h.render()
+  assert.deepEqual(calls.at(-1), [LEAVE_STATUS.CANCELLED, "已撤销"])
+  assert.match(html, /已取消/)
+  assert.doesNotMatch(html, /已撤销/)
+})
+
 test("08 默认态展示全量统计、状态筛选、真实日期与请假卡，并覆盖筛选/新建/详情/返回点击", async (t) => {
   const h = createHarness(t, leaveIndexPage)
   await h.load()

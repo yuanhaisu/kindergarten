@@ -9,8 +9,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -21,7 +19,6 @@ import (
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
 
-	"kindergarten-server/internal/config"
 	"kindergarten-server/internal/domain"
 )
 
@@ -76,22 +73,30 @@ func insertNoticeReadLog(t *testing.T, f *nmtFixture, noticeID, userID uint64, r
 		noticeID, userID, readAt, confirmed, readAt, readAt).Error)
 }
 
-// openIndependentConfirmDB 开一条独立连接：并发用例必须绕开连接池可能复用同一连接
-// 造成的「串行假通过」。
-func openIndependentConfirmDB(t *testing.T) *gorm.DB {
+// openIndependentConfirmDB 从 NMT 夹具已派生的测试 DSN 开一条独立连接：并发用例必须绕开
+// 连接池可能复用同一连接造成的「串行假通过」。helper 本身不读取任何配置文件。
+func openIndependentConfirmDB(t *testing.T, base *gorm.DB) *gorm.DB {
 	t.Helper()
-	cfgPath := filepath.Join("..", "..", "configs", "app.ini")
-	if _, err := os.Stat(cfgPath); err != nil {
-		t.Skipf("跳过：找不到 %s（本地无 DB 配置）", cfgPath)
-	}
-	cfg, err := config.Load(cfgPath)
-	require.NoError(t, err)
-	db, err := gorm.Open(mysql.Open(cfg.MySQL.DSN), &gorm.Config{
+	requireNMTTestDSN(t)
+	require.NotNil(t, base, "独立确认连接必须来自 NMT 测试夹具")
+	dialector, ok := base.Dialector.(*mysql.Dialector)
+	require.True(t, ok, "NMT 测试夹具必须使用 MySQL dialector")
+	db, err := gorm.Open(mysql.Open(dialector.DSN), &gorm.Config{
 		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
 	})
 	require.NoError(t, err)
 	closeServiceTestDB(t, db)
 	return db
+}
+
+func TestOpenIndependentConfirmDB_UsesNMTTestDatabase(t *testing.T) {
+	f := newNMTFixture(t)
+	independent := openIndependentConfirmDB(t, f.db)
+
+	var fixtureDB, independentDB string
+	require.NoError(t, f.db.Raw("SELECT DATABASE()").Scan(&fixtureDB).Error)
+	require.NoError(t, independent.Raw("SELECT DATABASE()").Scan(&independentDB).Error)
+	assert.Equal(t, fixtureDB, independentDB, "并发确认必须使用同一派生测试库")
 }
 
 // TC-NEW-NTC-0014：need_confirm=false 的通知不可确认，且不写任何读/确认行。
@@ -226,8 +231,8 @@ func TestParentConfirm_ConcurrentDoubleClickIdempotent(t *testing.T) {
 	id := createParentNotice(t, f, TeacherNoticeInput{
 		Category: "other", Title: "并发确认", Content: "正文", NeedConfirm: true,
 	})
-	svc1 := newParentPortalServiceWithDB(openIndependentConfirmDB(t))
-	svc2 := newParentPortalServiceWithDB(openIndependentConfirmDB(t))
+	svc1 := newParentPortalServiceWithDB(openIndependentConfirmDB(t, f.db))
+	svc2 := newParentPortalServiceWithDB(openIndependentConfirmDB(t, f.db))
 
 	type confirmResult struct {
 		res map[string]any

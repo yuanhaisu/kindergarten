@@ -3,6 +3,10 @@ package service
 import (
 	"context"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -29,9 +33,61 @@ const (
 	testNMTParent2 uint64 = 990211 // 无关班家长
 )
 
+func requireNMTTestDSN(t *testing.T) {
+	t.Helper()
+	if strings.TrimSpace(os.Getenv(testdb.TestDSNEnv)) == "" {
+		t.Fatalf("%s 必须显式设置；NMT 测试禁止回退 configs/app.ini 开发库", testdb.TestDSNEnv)
+	}
+}
+
 func openNMTTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
+	requireNMTTestDSN(t)
 	return testdb.Open(t)
+}
+
+// TestNMTTestHelpers_RequireExplicitDSN 用子进程观测 t.Fatalf，避免测试进程被 helper 终止。
+// 子进程脱离仓库 cwd，且临时配置故意写畸形 DSN：即使护栏回归也不会连接任何数据库。
+func TestNMTTestHelpers_RequireExplicitDSN(t *testing.T) {
+	const childEnv = "KDG_NMT_TEST_HELPER_CHILD"
+	if helper := os.Getenv(childEnv); helper != "" {
+		switch helper {
+		case "fixture":
+			openNMTTestDB(t)
+		case "independent":
+			openIndependentConfirmDB(t, nil)
+		default:
+			t.Fatalf("unknown helper %q", helper)
+		}
+		t.Fatal("helper 在缺少显式测试 DSN 时仍然返回")
+	}
+
+	for _, helper := range []string{"fixture", "independent"} {
+		t.Run(helper, func(t *testing.T) {
+			cfgPath := filepath.Join(t.TempDir(), "invalid.ini")
+			require.NoError(t, os.WriteFile(cfgPath, []byte("[mysql]\ndsn = not-a-valid-dsn\n"), 0o600))
+
+			exe, err := os.Executable()
+			require.NoError(t, err)
+			cmd := exec.Command(exe, "-test.run=^TestNMTTestHelpers_RequireExplicitDSN$")
+			// 脱离仓库 cwd：即使护栏回归，旧 helper 也无法按相对路径读到 configs/app.ini。
+			cmd.Dir = t.TempDir()
+			for _, entry := range os.Environ() {
+				if strings.HasPrefix(entry, testdb.TestDSNEnv+"=") ||
+					strings.HasPrefix(entry, testdb.RequireDBEnv+"=") ||
+					strings.HasPrefix(entry, "CONFIG_PATH=") ||
+					strings.HasPrefix(entry, childEnv+"=") {
+					continue
+				}
+				cmd.Env = append(cmd.Env, entry)
+			}
+			cmd.Env = append(cmd.Env, childEnv+"="+helper, "CONFIG_PATH="+cfgPath)
+			output, err := cmd.CombinedOutput()
+			require.Error(t, err, "缺少显式测试 DSN 时必须失败关闭")
+			assert.Contains(t, string(output), testdb.TestDSNEnv, "错误应明确指出缺失的环境变量")
+			assert.NotContains(t, string(output), "连接开发库失败", "不得尝试连接配置库")
+		})
+	}
 }
 
 // nmtFixture：老师（任教小一/小二，不教无关班）、管理端、双孩家长（两孩分属两班）、无关班家长。
@@ -66,6 +122,7 @@ func newNMTCleanup(t *testing.T, db *gorm.DB) {
 	del(&domain.Student{}, "kindergarten_id = ?", testNMTKG)
 	del(&domain.Class{}, "kindergarten_id = ?", testNMTKG)
 	del(&domain.ContentAudit{}, "kindergarten_id = ?", testNMTKG)
+	del(&domain.OperationLog{}, "kindergarten_id = ?", testNMTKG)
 	del(&domain.User{}, "id >= ? AND id < ?", 990200, 990300)
 	del(&domain.Kindergarten{}, "id = ?", testNMTKG)
 }

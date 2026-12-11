@@ -440,7 +440,7 @@ func TestParentLeaveList_NoNPlusOne(t *testing.T) {
 	assert.Equal(t, fullPage, singleRow, "整页与单条查询数相同 —— 审批人没有逐条查询")
 }
 
-// 清理证据：硬删后 leave_requests / leave_attachments / kindergartens / users 0 残留（含软删行）。
+// 清理证据：硬删后 leave_requests / leave_attachments / operation_logs / kindergartens / users 0 残留（含软删行）。
 func TestParentLeaveFields_CleanupLeavesNoResidue(t *testing.T) {
 	f := newParentLeaveFixture(t)
 	ctx := context.Background()
@@ -451,6 +451,10 @@ func TestParentLeaveFields_CleanupLeavesNoResidue(t *testing.T) {
 	}
 	id := createParentLeave(t, f, input)
 	require.NoError(t, f.svcP.CancelLeave(ctx, f.pcMulti, id))
+	require.NoError(t, f.db.WithContext(ctx).Create(&domain.OperationLog{
+		BaseModel: domain.BaseModel{ID: 990260}, KindergartenID: testNMTKG, UserID: testNMTTeacher,
+		Module: "leaves", Action: "audit", TargetType: "leave_request", TargetID: id,
+	}).Error, "seed operation log")
 
 	// 与夹具同一套清理：附件先硬删，再硬删请假，最后清理通用夹具的园所与账号。
 	require.NoError(t, f.db.Exec(
@@ -459,17 +463,20 @@ func TestParentLeaveFields_CleanupLeavesNoResidue(t *testing.T) {
 	require.NoError(t, f.db.Exec("DELETE FROM leave_requests WHERE kindergarten_id = ?", testNMTKG).Error)
 	newNMTCleanup(t, f.db)
 
-	var leaves, attachments, kindergartens, users int64
+	var leaves, attachments, operationLogs, kindergartens, users int64
 	require.NoError(t, f.db.Unscoped().Model(&domain.LeaveRequest{}).
 		Where("kindergarten_id = ?", testNMTKG).Count(&leaves).Error)
 	require.NoError(t, f.db.Unscoped().Model(&domain.LeaveAttachment{}).
 		Where("leave_id = ?", id).Count(&attachments).Error)
+	require.NoError(t, f.db.Unscoped().Model(&domain.OperationLog{}).
+		Where("kindergarten_id = ?", testNMTKG).Count(&operationLogs).Error)
 	require.NoError(t, f.db.Unscoped().Model(&domain.Kindergarten{}).
 		Where("id = ?", testNMTKG).Count(&kindergartens).Error)
 	require.NoError(t, f.db.Unscoped().Model(&domain.User{}).
 		Where("id >= ? AND id < ?", 990200, 990300).Count(&users).Error)
 	assert.Zero(t, leaves, "请假应清零")
 	assert.Zero(t, attachments, "附件应清零")
+	assert.Zero(t, operationLogs, "操作日志应清零")
 	assert.Zero(t, kindergartens, "园所应清零")
 	assert.Zero(t, users, "用户应清零")
 }
