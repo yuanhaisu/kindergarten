@@ -194,7 +194,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08b-notice-receipts.md",
-        "hash": "27427eeb33dd0abb0be046fbe8b32fe1d888e0579496b428034cd3d7996a8610"
+        "hash": "c179c80c9c8db8e98f1d3a036d8cddc27a1ce7a5856be36dc125a9d5804cdc8c"
       },
       "contracts": {
         "backend/api/api-teacher/04-notices.md": "49fbf9a4776875ef0641345691b9af51a4d9d070b2bd20c2385b8b880a208cd8"
@@ -211,7 +211,7 @@
         "error"
       ],
       "reviewedAt": "2026-12-11",
-      "reason": "2026-12-12 #317 honest BLOCKED share copy and remind evidence; runtime pending #326"
+      "reason": "#315 动态模块边界修复合并 #317：吸收最新通知/家庭接口契约与 PRD 语义，行为与验收未扩大。"
     },
     "teacher/09-tasks-index": {
       "scope": "v1",
@@ -230,7 +230,7 @@
         "hash": "3d121c4869005cf7f8e1c6b2925e185585ca1cc851ef3bcfdb5eff14df6a36f0"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "8425c30d11988b45e7432c01f18e285f1f0f49e71b7a135943c2eb88195d2e0a"
+        "backend/api/api-teacher/09-class-and-tasks.md": "00a2d91fbd592b84f8755ea2a1efeeeb7756abc4fd539d016a12f7c020865d2e"
       },
       "states": [
         "default",
@@ -241,8 +241,8 @@
         "empty",
         "light"
       ],
-      "reviewedAt": "2026-12-05",
-      "reason": "C5 final review fix: 老师任务契约新增 combined detail 与补交字段说明"
+      "reviewedAt": "2026-12-11",
+      "reason": "#315 动态模块边界修复合并 #317：吸收最新通知/家庭接口契约与 PRD 语义，行为与验收未扩大。"
     },
     "parent/21-tasks": {
       "scope": "v1",
@@ -328,7 +328,7 @@
         "hash": "3f3e843c00c48252fcb8d8eaa3ebfde82f7c2aceeebed53130ecd173672777cf"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "8425c30d11988b45e7432c01f18e285f1f0f49e71b7a135943c2eb88195d2e0a"
+        "backend/api/api-teacher/09-class-and-tasks.md": "00a2d91fbd592b84f8755ea2a1efeeeb7756abc4fd539d016a12f7c020865d2e"
       },
       "states": [
         "pending",
@@ -359,8 +359,8 @@
         "withdraw-confirm",
         "withdrawn"
       ],
-      "reviewedAt": "2026-12-05",
-      "reason": "C5 final review fix: 标记批量回应 Out of Scope 并使用 combined detail 同一 RR 快照"
+      "reviewedAt": "2026-12-11",
+      "reason": "#315 动态模块边界修复合并 #317：吸收最新通知/家庭接口契约与 PRD 语义，行为与验收未扩大。"
     },
     "teacher/10a-tasks-create": {
       "scope": "v1",
@@ -379,7 +379,7 @@
         "hash": "f4820d60fb202d8447dc8325587c0d171a8b017c6afcab0ca399d380b7811a84"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "8425c30d11988b45e7432c01f18e285f1f0f49e71b7a135943c2eb88195d2e0a"
+        "backend/api/api-teacher/09-class-and-tasks.md": "00a2d91fbd592b84f8755ea2a1efeeeb7756abc4fd539d016a12f7c020865d2e"
       },
       "states": [
         "default",
@@ -395,8 +395,8 @@
         "error",
         "late"
       ],
-      "reviewedAt": "2026-12-05",
-      "reason": "C5 final review fix: 10a 创建/编辑补交开关与 combined detail 对齐 #277/#278"
+      "reviewedAt": "2026-12-11",
+      "reason": "#315 动态模块边界修复合并 #317：吸收最新通知/家庭接口契约与 PRD 语义，行为与验收未扩大。"
     },
     "teacher/01-growth-create": {
       "scope": "v1",
@@ -440,10 +440,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-02-home-feed.md",
-        "hash": "333f11fa99ddfd4806e4375a04b4710971fb2a3ba68daf44241dcb7c702b3ea6"
+        "hash": "9e51b989c9a78f7beb7652b43aee40d456303b026f16555c2657059fc3bff92a"
       },
       "contracts": {
-        "backend/api/api-teacher/03-home.md": "6109cf0eb6750ef5f29285d24c8f81348b831362c49264f7077070bc1b5c5579"
+        "backend/api/api-teacher/03-home.md": "268178a7e70d0493037e7e69d2bcbc18e341457107daf9a5af745e79253c35e0"
       },
       "states": [
         "default",
@@ -451,7 +451,7 @@
         "roster"
       ],
       "reviewedAt": "2026-12-11",
-      "reason": "317 r2: notice read/confirm linearization, home navigation, preview validation, creator and full-set overview"
+      "reason": "#315 动态模块边界修复合并 #317：吸收最新通知/家庭接口契约与 PRD 语义，行为与验收未扩大。"
     },
     "parent/11-growth": {
       "scope": "v1",

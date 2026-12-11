@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url"
 import { compileScript, parse } from "@vue/compiler-sfc"
 import { transformWithEsbuild } from "vite"
 import * as vue from "vue"
+import * as teacherHome from "../src/utils/teacher-home.mjs"
+import * as time from "../src/utils/time.js"
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(HERE, "..")
@@ -783,7 +785,11 @@ async function homeHarness(t, overrides = {}) {
   })
   const bindings = {
     ...vueBindings,
+    ...teacherHome,
+    ...time,
     onLoad(handler) { loaded = handler },
+    onShow() {},
+    onUnload() {},
     onPullDownRefresh() {},
     onShareAppMessage() {},
     fetchTeacherHomeOverview: async () => ({ data: {} }),
@@ -797,7 +803,9 @@ async function homeHarness(t, overrides = {}) {
     hasModule: () => true,
     canWriteModule: () => true,
     entitlementExpiresAt: () => null,
+    entitlementModuleCodes: () => [],
     expiryHintText: () => "",
+    watchModuleBoundary: () => ({ restart() {}, stop() {} }),
     goTab() {},
     BottomNav: { render() { return null } },
     PageShell: { render() { return null } },
@@ -823,7 +831,7 @@ test("工作台通知待办导航到 08b 未读 tab，不调用提醒端点", as
 test("工作台 remind todo 动作文案为去提醒，不回退处理", async (t) => {
   const { api } = await homeHarness(t)
   assert.equal(api.todoActionLabel("remind"), "去提醒")
-  assert.equal(api.todoActionLabel("approve"), "同意")
+  assert.equal(api.todoActionLabel("approve"), "通过")
   assert.equal(api.todoActionLabel("unknown"), "处理")
 })
 

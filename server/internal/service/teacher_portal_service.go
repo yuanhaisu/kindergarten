@@ -3782,7 +3782,75 @@ func (s *TeacherPortalService) ClassInfo(ctx context.Context, tc *TeacherPortalC
 }
 
 func (s *TeacherPortalService) ClassStudents(ctx context.Context, tc *TeacherPortalContext) (map[string]any, error) {
-	return s.PickupStudents(ctx, tc, "")
+	data, err := s.PickupStudents(ctx, tc, "")
+	if err != nil {
+		return nil, err
+	}
+	list, _ := data["list"].([]map[string]any)
+	if len(list) == 0 {
+		return data, nil
+	}
+
+	ids := make([]uint64, 0, len(list))
+	for _, item := range list {
+		if id, ok := item["student_id"].(uint64); ok && id > 0 {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return data, nil
+	}
+
+	// 邀请名单只需要学号与绑定摘要；按班一次取齐，避免打开 sheet 后逐人 N+1。
+	var students []domain.Student
+	if err := s.db.WithContext(ctx).
+		Select("id, student_no").
+		Where("id IN ? AND kindergarten_id = ? AND class_id = ? AND status = ?", ids, tc.KindergartenID, tc.ClassID, 1).
+		Find(&students).Error; err != nil {
+		return nil, err
+	}
+	studentNoByID := make(map[uint64]string, len(students))
+	for _, student := range students {
+		studentNoByID[student.ID] = student.StudentNo
+	}
+
+	type parentRow struct {
+		StudentID uint64                `gorm:"column:student_id"`
+		UserID    uint64                `gorm:"column:user_id"`
+		Name      string                `gorm:"column:name"`
+		Relation  domain.ParentRelation `gorm:"column:relation"`
+		IsPrimary bool                  `gorm:"column:is_primary"`
+		BindingID uint64                `gorm:"column:binding_id"`
+	}
+	var parents []parentRow
+	if err := s.db.WithContext(ctx).Table("student_parents AS sp").
+		Select("sp.student_id, sp.user_id, u.nickname AS name, sp.relation, sp.is_primary, sp.id AS binding_id").
+		Joins("INNER JOIN users AS u ON u.id = sp.user_id AND u.deleted_at IS NULL").
+		Where("sp.student_id IN ? AND sp.deleted_at IS NULL", ids).
+		Order("sp.student_id ASC, sp.is_primary DESC, sp.id ASC").
+		Scan(&parents).Error; err != nil {
+		return nil, err
+	}
+	counts := make(map[uint64]int)
+	primaryByID := make(map[uint64]map[string]any)
+	for _, parent := range parents {
+		counts[parent.StudentID]++
+		if _, exists := primaryByID[parent.StudentID]; !exists {
+			primaryByID[parent.StudentID] = map[string]any{
+				"name":           parent.Name,
+				"relation":       string(parent.Relation),
+				"relation_label": RelationLabel(parent.Relation),
+			}
+		}
+	}
+
+	for _, item := range list {
+		id, _ := item["student_id"].(uint64)
+		item["student_no"] = studentNoByID[id]
+		item["bound_parent_count"] = counts[id]
+		item["primary_parent"] = primaryByID[id]
+	}
+	return data, nil
 }
 
 func (s *TeacherPortalService) ClassStudent(ctx context.Context, tc *TeacherPortalContext, id uint64) (map[string]any, error) {

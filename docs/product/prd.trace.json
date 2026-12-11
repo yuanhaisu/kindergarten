@@ -2164,7 +2164,7 @@
             "GET /teacher/home/overview"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已有",
           "ac": []
         },
         {
@@ -2189,50 +2189,30 @@
         },
         {
           "id": "I-02-home-feed-04",
-          "action": "待确认聚合",
-          "api": [],
-          "status": "gap",
-          "note": "`[GAP]`",
-          "ac": []
-        },
-        {
-          "id": "I-02-home-feed-05",
-          "action": "回执",
-          "api": [
-            "GET /teacher/notices/:id/read-status"
-          ],
-          "status": "mapped",
-          "note": "08b 使用",
-          "ac": []
-        },
-        {
-          "id": "I-02-home-feed-06",
-          "action": "提醒",
-          "api": [
-            "POST /teacher/notices/:id/remind"
-          ],
-          "status": "mapped",
-          "note": "08b 使用",
-          "ac": []
-        },
-        {
-          "id": "I-02-home-feed-07",
           "action": "成长流",
           "api": [
             "GET /teacher/growth/logs"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已有",
           "ac": []
         },
         {
-          "id": "I-02-home-feed-08",
+          "id": "I-02-home-feed-05",
           "action": "班级学生",
           "api": [
             "GET /teacher/class/students"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "本票补契约与实现",
+          "ac": []
+        },
+        {
+          "id": "I-02-home-feed-06",
+          "action": "待确认聚合",
+          "api": [],
+          "status": "gap",
+          "note": "`[GAP]`，本页不展示假数字",
           "ac": []
         }
       ],
@@ -2246,7 +2226,8 @@
           "AC6",
           "AC7",
           "AC8",
-          "AC9"
+          "AC9",
+          "AC10"
         ],
         "tc": [
           "TC-TCH-HOME-001",
@@ -2265,7 +2246,13 @@
           "TC-TCH-HOME-014",
           "TC-TCH-HOME-015",
           "TC-TCH-HOME-016",
-          "TC-TCH-HOME-017"
+          "TC-TCH-HOME-017",
+          "TC-TCH-HOME-018",
+          "TC-TCH-HOME-019",
+          "TC-TCH-HOME-020",
+          "TC-TCH-HOME-021",
+          "TC-TCH-HOME-022",
+          "TC-TCH-HOME-023"
         ]
       }
     },

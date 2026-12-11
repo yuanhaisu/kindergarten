@@ -683,9 +683,9 @@ async function openNoticeDeepLink(options) {
   openReceipts(tab)
 }
 
-onLoad((options) => {
-  loadNotices(true)
-  openNoticeDeepLink(options)
+onLoad(async (options) => {
+  await loadNotices(true)
+  await openNoticeDeepLink(options)
 })
 onShow(() => {
   // 从「发布通知」返回时刷新列表；首次 onShow 与 onLoad 同时触发，跳过避免重复请求。
