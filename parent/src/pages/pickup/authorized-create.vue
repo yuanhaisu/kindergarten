@@ -906,7 +906,7 @@ onLoad(options => {
 }
 
 .perm-card {
-  padding: 8rpx 32rpx;
+  padding: $spacing-xs $component-card-padding;
 }
 
 .field + .field {
