@@ -60,11 +60,13 @@
 | 状态 | 深链 / 触发 | 表现 | 证据 |
 |---|---|---|---|
 | 默认 | `index.html` | 今日条、作品流、唯一 FAB；sheet 关闭 | pending #326 |
-| 加载 | 首次请求 | 今日条与作品骨架；不把空数组当空态 | pending #326 |
-| 错误 | 首次请求失败 | 明确错误 + 重试；不展示假数据 | pending #326 |
-| 空 | todos 或作品为空 | 对应区域空态与主行动 | pending #326 |
+| 加载 | 网络拦截：hold overview/todos/growth 请求 | 今日条与作品骨架；不把空数组当空态 | pending #326 |
+| 错误 | 网络拦截：分别 abort overview/todos 与 growth logs | 首页与作品错误边界隔离；明确错误 + 重试；不展示假数据 | pending #326 |
+| 空 | API fixture：todos/growth 返回 `200 {list:[]}` | 对应区域空态与主行动 | pending #326 |
 | 待办 | `?sheet=todos` | 真实待办明细；与邀请 sheet 互斥 | pending #326 |
 | 邀请 | `?sheet=roster` | 真实班级名单；加载/错误/空态齐全 | pending #326 |
+
+> loading/error/empty 不对应 `?state=` 生产深链；取证按上表网络拦截/API fixture 矩阵执行，禁止把默认实时页面当作三种状态。
 
 > 两个 sheet 互斥；打开时主内容与底栏禁用交互，关闭后恢复。小程序无桌面 Esc 语义，提供 X 与遮罩关闭。
 
@@ -94,6 +96,7 @@
 6. **作品范围**：全班记录显示「全班」；个体记录有真实人数显示「N 位孩子」，否则「个别记录」；不虚构孩子姓名。
 7. **缺失班级/角色**使用中性兜底，不出现「小一班/主班老师」等示例值。
 8. **A 页面不出现 public/star/points/draft**；不出现「老师已阅」。
+9. **成长授权**：未开通时不请求作品流、不展示作品区；`growth_pending` 写待办仅在可写时展示。到期只读仍可读取历史作品，但隐藏写待办。
 
 ## 8. 接口映射与缺口
 
@@ -130,5 +133,5 @@
 ## 11. 证据
 
 - DNA/runtime：pending #326；本票不生成、不伪造 accept。
-- 静态与构建：`teacher/tests/home-dna.test.mjs`、teacher build、design/token/PRD gates。
+- 静态与构建：`teacher/tests/home-dna.test.mjs`、`teacher/tests/home-behavior.test.mjs`、teacher build、design/token/PRD gates。
 - 设计源：`docs/design-previews/2026-11-19-teacher-dna-validation/teacher/02-home-feed/`。

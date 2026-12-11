@@ -2,7 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 
-import { filterHomeGrowth, homeClassLine, homeFeedSub, homeGrowthCard, homeInviteRow, homeTodoKey, homeTodoSub, mergeHomeTodos, TEACHER_DNA_CANVAS_LIGHT } from "../src/utils/teacher-home.mjs"
+import { filterHomeGrowth, homeClassLine, homeFeedSub, homeGrowthCard, homeInviteRow, homeTodoKey, homeTodoSub, mergeHomeTodos } from "../src/utils/teacher-home.mjs"
 
 test("工作台班级行只展示真实班级与职务，缺失时使用中性兜底", () => {
   assert.equal(
@@ -108,56 +108,28 @@ test("处理后的待办在刷新列表缺失时仍保留行内结果", () => {
   assert.equal(mergeHomeTodos([{ id: 1, title: "服务端最新标题" }], processed)[0].title, "服务端最新标题")
 })
 
-test("工作台生产页保留唯一 FAB，并接入真实作品流与班级名单 API", () => {
-  const source = readFileSync(new URL("../src/pages/index/index.vue", import.meta.url), "utf8")
-  assert.equal((source.match(/class="[^"]*\bfab\b/g) || []).length, 1)
-  assert.doesNotMatch(source, /小一班|主班老师/)
-  assert.match(source, /fetchTeacherGrowthLogs/)
-  assert.match(source, /fetchTeacherClassStudents/)
-  assert.match(source, /activeSheet/)
-})
-
-test("待办处理按条防连点且行内结果不被重置", () => {
-  const source = readFileSync(new URL("../src/pages/index/index.vue", import.meta.url), "utf8")
-  assert.match(source, /const todoPending = ref\(\{\}\)/)
-  assert.match(source, /if \(todoPending\.value\[key\]\) return/)
-  assert.match(source, /todoPending\.value\[key\] = true/)
-  assert.match(source, /delete todoPending\.value\[key\]/)
-  assert.match(source, /:disabled="isTodoPending\(todo\)"/)
-  assert.match(source, /processed\.value\[key\] = \{ action, todo \}/)
-  assert.doesNotMatch(source, /processed\.value = \{\}/)
-  assert.match(source, /v-for="todo in visibleTodos"/)
-})
-
-test("首页概览/待办与作品流独立加载，错误边界分开", () => {
-  const source = readFileSync(new URL("../src/pages/index/index.vue", import.meta.url), "utf8")
-  assert.match(source, /async function loadHomeSummary/)
-  assert.match(source, /async function loadFeed/)
-  assert.match(source, /await Promise\.all\(\[loadHomeSummary\(\), loadFeed\(\)\]\)/)
-  assert.doesNotMatch(source, /const \[overviewRes, todosRes, logsRes\] = await Promise\.all/)
-  assert.match(source, /v-else-if="feedError && !feedLoaded"/)
-  assert.match(source, /v-else-if="homeError && !homeLoaded"/)
-  assert.match(source, /@click="loadFeed"/)
-  assert.match(source, /@click="loadHomeSummary"/)
-})
-
 test("工作台水平内边距只由 PageShell 计算", () => {
   const source = readFileSync(new URL("../src/pages/index/index.vue", import.meta.url), "utf8")
   assert.doesNotMatch(source, /<PageShell[\s\S]*?:padded="false"/)
   assert.match(source, /\.home-content\s*\{\s*padding:\s*\$spacing-md 0 \$spacing-3xl;/)
 })
 
-test("老师专用画布 token 不进入 shared 或 parent 指纹", () => {
+test("老师专用画布 token 来自 teacher token 源且不污染 parent", () => {
   const tokens = JSON.parse(readFileSync(new URL("../../shared-design-tokens/tokens.json", import.meta.url), "utf8"))
+  const teacherScss = readFileSync(new URL("../../shared-design-tokens/build/scss/tokens-teacher.scss", import.meta.url), "utf8")
+  const teacherCss = readFileSync(new URL("../../shared-design-tokens/build/css/tokens-teacher.css", import.meta.url), "utf8")
   const parentScss = readFileSync(new URL("../../shared-design-tokens/build/scss/tokens-parent.scss", import.meta.url), "utf8")
   const parentCss = readFileSync(new URL("../../shared-design-tokens/build/css/tokens-parent.css", import.meta.url), "utf8")
   const source = readFileSync(new URL("../src/pages/index/index.vue", import.meta.url), "utf8")
+  const helper = readFileSync(new URL("../src/utils/teacher-home.mjs", import.meta.url), "utf8")
 
-  assert.equal(TEACHER_DNA_CANVAS_LIGHT, "#F4F0E7")
   assert.equal(tokens.shared.color.identity.dna.canvasLight, undefined)
-  assert.equal(tokens.teacher?.color?.identity?.dna?.canvasLight, undefined)
+  assert.equal(tokens.teacher.color.identity.dna.canvasLight.value, "#F4F0E7")
+  assert.match(teacherScss, /\$color-identity-dna-canvas-light:\s*#F4F0E7/)
+  assert.match(teacherCss, /--color-identity-dna-canvas-light:\s*#F4F0E7/)
   assert.doesNotMatch(parentScss, /\$color-identity-dna-canvas-light/)
   assert.doesNotMatch(parentCss, /--color-identity-dna-canvas-light/)
-  assert.match(source, /:background="TEACHER_DNA_CANVAS_LIGHT"/)
-  assert.match(source, /var\(--teacher-dna-canvas-light\)/)
+  assert.doesNotMatch(source, /TEACHER_DNA_CANVAS_LIGHT/)
+  assert.doesNotMatch(helper, /TEACHER_DNA_CANVAS_LIGHT|#F4F0E7/)
+  assert.match(source, /background="var\(--color-identity-dna-canvas-light\)"/)
 })

@@ -1,6 +1,3 @@
-// 老师 DNA 画布只属于老师端；放进 shared tokens.json 会改变 parent 的 token 指纹。
-export const TEACHER_DNA_CANVAS_LIGHT = "#F4F0E7"
-
 function numericValue(value) {
   if (value === null || value === undefined || value === "") return null
   const count = Number(value)

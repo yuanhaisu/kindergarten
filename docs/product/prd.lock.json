@@ -133,7 +133,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08-notice-index.md",
-        "hash": "822a663eead4a6d36d3a756c6108cb64695675cf654d820160e7671ff363d50a"
+        "hash": "6ddec04d96055a9bc5b7f4fdb0e1425ae8354b6990b51cb2badac5fa1280d51b"
       },
       "contracts": {
         "backend/api/api-teacher/04-notices.md": "554f2258373c911231ed72ee77001ed8b87b729ce25fa6db4358b121774c7116"
@@ -148,8 +148,8 @@
         "error",
         "failed-variant"
       ],
-      "reviewedAt": "2026-12-01",
-      "reason": "PR 272 review P2：待确认筛选下的卡对齐实现（先开详情）"
+      "reviewedAt": "2026-12-11",
+      "reason": "#315 review r2: 记录真实 remind id/tab/from 深链"
     },
     "teacher/08a-notice-detail": {
       "scope": "v1",
@@ -200,7 +200,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08b-notice-receipts.md",
-        "hash": "381dd09218b980a80d3bf75f2be922167e5c0d9ed23e52516ec9203a1b740022"
+        "hash": "93c648b6613992e1d58acee94cc7845b46d6e8b466799067a22d881ed9991d01"
       },
       "contracts": {
         "backend/api/api-teacher/04-notices.md": "554f2258373c911231ed72ee77001ed8b87b729ce25fa6db4358b121774c7116"
@@ -217,8 +217,8 @@
         "send-failed",
         "error"
       ],
-      "reviewedAt": "2026-12-01",
-      "reason": "PR 272 review：need_confirm=false 已读行与已撤回回执提示对齐实现（ada59ea1）"
+      "reviewedAt": "2026-12-11",
+      "reason": "#315 review r2: 记录工作台未读回执入口与返回语义"
     },
     "teacher/09-tasks-index": {
       "scope": "v1",
@@ -447,7 +447,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-02-home-feed.md",
-        "hash": "18f646d74e4d08bf0de6b4bbaa548d55de178eb43d7230cc5953fd408ddec266"
+        "hash": "9e51b989c9a78f7beb7652b43aee40d456303b026f16555c2657059fc3bff92a"
       },
       "contracts": {
         "backend/api/api-teacher/03-home.md": "b884e45c63344b52289ae89110f1be0791e48a0bcff9cfac238e56c33d658d7e",
@@ -462,8 +462,8 @@
         "todos",
         "invite"
       ],
-      "reviewedAt": "2026-11-29",
-      "reason": "#315 production implementation; DNA/runtime evidence remains pending #326"
+      "reviewedAt": "2026-12-11",
+      "reason": "#315 review r2: 删除假 state 深链并记录网络故障矩阵"
     },
     "parent/11-growth": {
       "scope": "v1",

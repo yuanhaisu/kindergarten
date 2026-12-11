@@ -13,6 +13,7 @@
 | 类型 | 来源 / 目标 | 参数 | 说明 |
 |---|---|---|---|
 | 入口 | 02 工作台通知入口 | `from=02` | 返回 02 |
+| 入口 | 02 工作台真实 `remind` 待办 | `id=<notice>&tab=unread&from=02` | 打开真实通知详情并进入 08b 未读回执 |
 | 入口 | 08a / 08b 返回 | — | 回 08 |
 | 出口 | 通知卡「查看详情」 | `id=<notice>` | → `08a-notice-detail` |
 | 出口 | 待确认筛选下的卡 | `id=<notice>` | 打开详情 sheet，可进 08b 待确认 tab |
@@ -79,6 +80,7 @@
 | 详情 sheet 内「查看全部回执」 | 打开回执 overlay（未读 tab） | 同页 08b；`tab=unread` |
 | 详情 sheet 内「N 位待确认」 | 打开回执 overlay（待确认 tab） | 同页 08b；`tab=unconfirmed` |
 | 点＋发通知 / 空态发通知 | 新建通知 | `03-notice-create` |
+| 真实 `remind` 深链进入 | 按 `id` 拉取详情并打开 `tab` 回执；`from=02` 返回工作台 | 同页 08b overlay |
 | 点草稿/定时/失败「编辑」 | 编辑通知 | `03?id=<notice>&state=edit` |
 | 点失败提示行 | 打开失败详情 | `08a?id=207` |
 | 点返回 | 回工作台 | `02-home-feed` |

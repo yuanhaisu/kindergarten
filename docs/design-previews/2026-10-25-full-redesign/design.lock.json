@@ -17,14 +17,14 @@
     },
     "teacher/01-workbench": {
       "source": "teacher/src/pages/index/index.vue",
-      "sha256": "0ee9ddca933769f436126a7659de61a56a7957b147815e287748dd602d683bed",
-      "depsSha": "d9adfaf89c7f07aa0d43c17c818b44ce55ad55e85114b6d8876d68c9edfcb540",
+      "sha256": "760d718bd870715e051da54455f5b36f8db67353c5c97d58746e8f847f63b686",
+      "depsSha": "4b67c37d9176acf813d4f305765ede9ce4e0989a67528878ec3a2f051a6374c1",
       "title": "老师工作台",
       "tabbar": true,
       "status": "pending",
       "reviewedAt": null,
-      "codeCommit": "755f1e79-dirty",
-      "reason": "#315 review fixes; DNA/runtime evidence pending #326"
+      "codeCommit": "f04b4729-dirty",
+      "reason": "#315 review r2 behavior fixes; DNA/runtime evidence pending #326"
     },
     "teacher/02-login": {
       "source": "teacher/src/pages/auth/login.vue",
@@ -242,13 +242,14 @@
     },
     "teacher/23-notice-index": {
       "source": "teacher/src/pages/notice/index.vue",
-      "sha256": "0df91617dd5c6974bfd9de2dbdcbb285421e248078089a26d7bb491a39193602",
-      "depsSha": "97534ccab62787c0dfe96ce934b0850d63c50c0bdf5050aeac573891b77985cd",
+      "sha256": "ce7ca35ba30ebf87492d33230a07e7082be8f4341a0fed34f572b4e1a50a8e0a",
+      "depsSha": "e692b2c6d634ebd2cb5c04e74c054701583ccaaa3e87bca0ac8e01cb90fa903c",
       "title": "通知",
       "tabbar": false,
-      "reviewedAt": "2026-12-02",
-      "codeCommit": "ada59ea1",
-      "reason": "PR 272 review P1/P2：need_confirm=false 已读行状态、切 tab 行状态跟随名单、撤回回执提示（ada59ea1）"
+      "status": "pending",
+      "reviewedAt": null,
+      "codeCommit": "30a2beee-dirty",
+      "reason": "#315 review r2 behavior fixes; DNA/runtime evidence pending #326"
     }
   }
 }

@@ -349,7 +349,7 @@ jobs:
         run: |
           set -o pipefail
           go test -json ./internal/service -count=1 -timeout 300s -p 1 \
-            -run '^(TestKindergartenStatusService_SuspendedReadsDB|TestKindergartenEntryFieldsDefaultToSharedChannel|TestKindergartenFindByPublicCodeReturnsActiveOnly|TestGeneratePublicCode\w*|TestBackfillPublicCodesFillsMissingOnly|TestSetPublicCodeIfEmpty\w*|TestEntryServiceFindByPublicCode|TestParentClassInfo_\w+|TestParentStudentProfile_\w+|TestParentClassProfile_\w+|TestPlatformService_\w+|TestPlatformOnboard_\w+|TestGrowthSyncToFeed_\w+|TestGrowthMediaSigning_FeedDetailAlbum)$' \
+            -run '^(TestKindergartenStatusService_SuspendedReadsDB|TestKindergartenEntryFieldsDefaultToSharedChannel|TestKindergartenFindByPublicCodeReturnsActiveOnly|TestGeneratePublicCode\w*|TestBackfillPublicCodesFillsMissingOnly|TestSetPublicCodeIfEmpty\w*|TestEntryServiceFindByPublicCode|TestParentClassInfo_\w+|TestParentStudentProfile_\w+|TestParentClassProfile_\w+|TestPlatformService_\w+|TestPlatformOnboard_\w+|TestGrowthSyncToFeed_\w+|TestGrowthMediaSigning_FeedDetailAlbum|TestTeacherClassStudents_IncludesInviteRosterFields)$' \
             | tee /tmp/service-batch.json
           if grep -q '"Action":"skip"' /tmp/service-batch.json; then
             echo "::error::service 首批出现 skip：CI 不允许静默跳过（检查 KDG_TEST_MYSQL_DSN 与 MySQL service）"
@@ -376,6 +376,10 @@ jobs:
               exit 1
             fi
           done
+          if ! grep -q '"Action":"pass".*"Test":"TestTeacherClassStudents_IncludesInviteRosterFields"' /tmp/service-batch.json; then
+            echo "::error::老师邀请名单真实 MySQL 回归未执行或未通过：TestTeacherClassStudents_IncludesInviteRosterFields"
+            exit 1
+          fi
 
       - name: Run C5-T1 task field and effective-end tests (fail closed, no skips)
         working-directory: server

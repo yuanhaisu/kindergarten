@@ -41,6 +41,7 @@ const page = ref(1)
 const pageSize = 20
 const loading = ref(false)
 const loadError = ref("")
+const pageQuery = ref({})
 
 const hasMore = computed(() => notices.value.length < total.value)
 const avgReadRate = computed(() => {
@@ -331,6 +332,11 @@ function closeReceipts() {
   receiptTotal.value = 0
   receiptError.value = ""
   receiptLoading.value = false
+  if (pageQuery.value.from === "02" && Number(pageQuery.value.id) > 0) {
+    uni.navigateBack({
+      fail: () => uni.reLaunch({ url: "/pages/index/index" })
+    })
+  }
 }
 
 function changeReceiptTab(key) {
@@ -434,6 +440,18 @@ async function openDetail(item) {
   }
 }
 
+async function openEntryQuery() {
+  const id = Number(pageQuery.value.id)
+  if (!Number.isInteger(id) || id <= 0) return
+  await openDetail({ id })
+  if (detailError.value || !canReadStatus.value) return
+  const requestedTab = String(pageQuery.value.tab || "unread")
+  const tab = ["unread", "unconfirmed", "confirmed", "read"].includes(requestedTab)
+    ? requestedTab
+    : "unread"
+  openReceipts(tab)
+}
+
 function closeDetail() {
   resetReceiptState()
   detailVisible.value = false
@@ -476,7 +494,11 @@ function relationLabel(value) {
 
 let firstShow = true
 
-onLoad(() => loadNotices(true))
+onLoad(async query => {
+  pageQuery.value = query || {}
+  await loadNotices(true)
+  await openEntryQuery()
+})
 onShow(() => {
   // 从「发布通知」返回时刷新列表；首次 onShow 与 onLoad 同时触发，跳过避免重复请求。
   if (firstShow) {

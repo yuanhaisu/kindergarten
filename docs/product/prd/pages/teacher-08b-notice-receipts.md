@@ -14,6 +14,7 @@
 |---|---|---|---|
 | 入口 | 08a「查看回执」 | `id=<notice>&tab=unread` | 默认未读 |
 | 入口 | 08 待确认筛选卡 | `id=<notice>&tab=unconfirmed` | 待确认名单 |
+| 入口 | 02 真实通知 `remind` 待办 | `from=02&id=<notice>&tab=unread` | 未读名单；返回 02 |
 | 入口 | 02 待确认通知待办 | `from=02&id=<notice>&tab=unconfirmed` | 返回 02 |
 | 出口 | 返回键 | `from=02` → 02；否则 08a?id | 保留来源 |
 | 出口 | 分享到班级群 | — | 分享 sheet，本页内 |

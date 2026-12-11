@@ -8,7 +8,7 @@ import { ensureLogin } from "@/utils/login"
 import { canWriteModule, entitlementExpiresAt, expiryHintText, hasModule, loadEntitlements } from "@/utils/entitlements"
 import { goTab } from "@/utils/nav"
 import { formatClock, formatDateLabel, formatWeekdayShort, shanghaiTodayKey } from "@/utils/time"
-import { filterHomeGrowth, homeClassLine, homeFeedSub, homeGrowthCard, homeInviteRow, homeTodoKey, homeTodoSub, mergeHomeTodos, TEACHER_DNA_CANVAS_LIGHT } from "@/utils/teacher-home.mjs"
+import { filterHomeGrowth, homeClassLine, homeFeedSub, homeGrowthCard, homeInviteRow, homeTodoKey, homeTodoSub, mergeHomeTodos } from "@/utils/teacher-home.mjs"
 import BottomNav from "@/components/BottomNav.vue"
 import PageShell from "@/components/PageShell.vue"
 
@@ -53,7 +53,12 @@ const presentCount = computed(() => metricValue(overview.value.attendance?.prese
 const leaveCount = computed(() => metricValue(overview.value.attendance?.leave ?? overview.value.leave_count))
 
 const todoKey = homeTodoKey
-const visibleTodos = computed(() => mergeHomeTodos(todos.value, processed.value))
+const growthWritable = computed(() => {
+  entVersion.value
+  return canWriteModule("growth")
+})
+const visibleTodos = computed(() => mergeHomeTodos(todos.value, processed.value)
+  .filter(todo => todo.type !== "growth_pending" || growthWritable.value))
 const openTodos = computed(() => visibleTodos.value.filter(todo => !processed.value[todoKey(todo)]))
 const pendingCount = computed(() => metricValue(openTodos.value.length))
 const filteredLogs = computed(() => filterHomeGrowth(logs.value, feedFilter.value, businessDate.value))
@@ -147,6 +152,13 @@ async function loadHomeSummary() {
 }
 
 async function loadFeed() {
+  if (!hasModule("growth")) {
+    logs.value = []
+    feedLoaded.value = true
+    feedLoading.value = false
+    feedError.value = ""
+    return
+  }
   feedLoading.value = true
   feedError.value = ""
   try {
@@ -225,10 +237,12 @@ async function goRecord() {
 
 function goNoticeReceipts(todo) {
   const id = Number(todo.reference_id)
+  if (!Number.isInteger(id) || id <= 0) {
+    uni.showToast({ title: "该提醒暂无具体通知，可转发到班级群", icon: "none" })
+    return
+  }
   closeSheet()
-  openPath(id > 0
-    ? `/pages/notice/index?id=${id}&tab=unread&from=02`
-    : "/pages/notice/index?from=02")
+  openPath(`/pages/notice/index?id=${id}&tab=unread&from=02`)
 }
 
 function askRejectReason() {
@@ -288,6 +302,10 @@ function copyStudentNo(row) {
     data: row.studentNo,
     success() {
       uni.showToast({ title: `已复制 ${row.studentNo}`, icon: "none" })
+    },
+    fail(err) {
+      console.warn("[home] copy student no failed:", err?.message || err)
+      uni.showToast({ title: "复制失败，请长按学号手动复制", icon: "none" })
     }
   })
 }
@@ -331,8 +349,7 @@ onShareAppMessage(res => {
     bottom-space="220rpx"
     max-width="430px"
     flush-top
-    :background="TEACHER_DNA_CANVAS_LIGHT"
-    :style="{ '--teacher-dna-canvas-light': TEACHER_DNA_CANVAS_LIGHT }"
+    background="var(--color-identity-dna-canvas-light)"
   >
     <view class="home-content" :class="{ 'is-inert': activeSheet }" :aria-hidden="activeSheet ? 'true' : 'false'">
       <header class="home-head">
@@ -412,7 +429,7 @@ onShareAppMessage(res => {
         <text class="invite-cta">查看名单</text>
       </button>
 
-      <section class="feed" aria-labelledby="feed-title">
+      <section v-if="showGrowthLink" class="feed" aria-labelledby="feed-title">
         <view class="feed-head">
           <view>
             <text id="feed-title" class="feed-title">班级作品</text>
@@ -713,7 +730,7 @@ onShareAppMessage(res => {
   right: $spacing-sm;
   width: $spacing-xs;
   height: $spacing-xs;
-  border: 2rpx solid var(--teacher-dna-canvas-light);
+  border: 2rpx solid var(--color-identity-dna-canvas-light);
   border-radius: $border-radius-full;
   background: $color-identity-dna-orange;
 }
@@ -1457,7 +1474,7 @@ onShareAppMessage(res => {
 
 :deep(.bottom-nav) {
   border-top: 1rpx solid $color-identity-dna-hair;
-  background: var(--teacher-dna-canvas-light);
+  background: var(--color-identity-dna-canvas-light);
   box-shadow: none;
 }
 

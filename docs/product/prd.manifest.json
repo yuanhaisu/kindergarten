@@ -983,17 +983,17 @@
       "scope": "v1",
       "states": [
         { "id": "default", "query": "", "kind": "default" },
-        { "id": "loading", "query": "state=loading", "kind": "v1" },
-        { "id": "error", "query": "state=error", "kind": "v1" },
-        { "id": "empty", "query": "state=empty", "kind": "v1" },
+        { "id": "loading", "kind": "v1", "capture": "network matrix: hold GET /teacher/home/overview、/teacher/home/todos、/teacher/growth/logs" },
+        { "id": "error", "kind": "v1", "capture": "network matrix: abort overview/todos 验证首页错误；abort growth/logs 验证作品错误隔离" },
+        { "id": "empty", "kind": "v1", "capture": "API fixture: 200 {list:[]} for /teacher/home/todos and /teacher/growth/logs" },
         { "id": "todos", "query": "sheet=todos", "kind": "v1" },
         { "id": "invite", "query": "sheet=roster", "kind": "v1" }
       ],
       "stateStatus": "notes",
-      "params": ["sheet=todos|roster", "state=loading|error|empty", "from=02", "id=<record>"],
+      "params": ["sheet=todos|roster", "from=02", "id=<record>"],
       "contract": { "files": ["backend/api/api-teacher/03-home.md", "backend/api/api-teacher/06-growth.md", "backend/api/api-teacher/09-class-and-tasks.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "真实 home/todos/growth/class students；通知聚合 todo 不伪造 ID；DNA/runtime evidence pending #326。"
+      "notes": "真实 home/todos/growth/class students；loading/error/empty 无 state 深链，按 capture 网络拦截/故障矩阵取证；通知聚合 todo 不伪造 ID；DNA/runtime evidence pending #326。"
     },
     {
       "id": "teacher/08-notice-index",
@@ -1015,10 +1015,10 @@
         { "id": "failed-variant", "query": "variant=failed", "kind": "variant" }
       ],
       "stateStatus": "notes",
-      "params": ["from=02", "filter=pending", "id=<notice>", "variant=failed", "teacher_state"],
+      "params": ["from=02", "filter=pending", "id=<notice>", "tab=unread|unconfirmed|confirmed|read", "variant=failed", "teacher_state"],
       "contract": { "files": ["backend/api/api-teacher/04-notices.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "发送失败 207 → 08a?id=207；撤回/删除回写 notice.<id>.status；卡片进 08a 带 id。"
+      "notes": "发送失败 207 → 08a?id=207；撤回/删除回写 notice.<id>.status；真实 remind 深链按 id/tab 打开 08b，from=02 返回工作台。"
     },
     {
       "id": "teacher/08a-notice-detail",
@@ -1070,10 +1070,10 @@
         { "id": "error", "query": "state=error", "kind": "v1" }
       ],
       "stateStatus": "notes",
-      "params": ["id=202|201|204|205|207", "tab=unread|unconfirmed|confirmed|read", "q=<name>", "state=remind-success|error", "teacher_state"],
+      "params": ["from=02", "id=202|201|204|205|207", "tab=unread|unconfirmed|confirmed|read", "q=<name>", "state=remind-success|error", "teacher_state"],
       "contract": { "files": ["backend/api/api-teacher/04-notices.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "待确认 tab 只分享，不做站内提醒；已读未确认没有站内提醒；未知 tab 回 unread。"
+      "notes": "待确认 tab 只分享，不做站内提醒；已读未确认没有站内提醒；未知 tab 回 unread；from=02 返回工作台。"
     },
     {
       "id": "teacher/09-tasks-index",
