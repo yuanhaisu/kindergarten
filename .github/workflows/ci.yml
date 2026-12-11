@@ -99,6 +99,32 @@ jobs:
           args: ./...
       - name: Unit tests (DB-free packages)
         run: cd server && go test ./internal/app ./internal/config ./internal/middleware ./internal/auth ./internal/testutil/testdb ./internal/handler/http ./pkg/... ./cmd/internal/seedutil ./cmd/setadmin -count=1
+      - name: Pickup authorization rule tests (DB-free, fail closed, no skips)
+        working-directory: server
+        run: |
+          set -o pipefail
+          go test -json ./internal/domain -run '^TestPickupAuthorizationValidAtRequiresAllowPickup$' -count=1 -timeout 60s \
+            | tee /tmp/pickup-domain-rules.json
+          go test -json ./internal/service -run '^TestAuthorizationValid_' -count=1 -timeout 60s \
+            | tee /tmp/pickup-service-rules.json
+          if grep -q '"Action":"skip"' /tmp/pickup-domain-rules.json /tmp/pickup-service-rules.json; then
+            echo "::error::接送授权纯判定测试出现 skip：CI 不允许静默跳过"
+            grep -E '"Action":"skip"' /tmp/pickup-domain-rules.json /tmp/pickup-service-rules.json
+            exit 1
+          fi
+          for name in \
+            TestPickupAuthorizationValidAtRequiresAllowPickup \
+            TestAuthorizationValid_ValidPasses \
+            TestAuthorizationValid_PickupDisallowedRejected \
+            TestAuthorizationValid_NilRejected \
+            TestAuthorizationValid_ReviewStatusGates \
+            TestAuthorizationValid_RevokedRejected \
+            TestAuthorizationValid_ExpiredRejected; do
+            if ! grep -q "\"Action\":\"pass\".*\"Test\":\"$name\"" /tmp/pickup-domain-rules.json /tmp/pickup-service-rules.json; then
+              echo "::error::接送授权纯判定用例未执行或未通过：$name"
+              exit 1
+            fi
+          done
       # handler 包的 409/422 映射是平台确认/套餐错误契约的一部分，纯单测、无 DB；
       # 单独 -run 两个契约测试，避免把整包可能依赖 DB 的用例带进 DB-free 步骤。
       - name: Handler error mapping tests
@@ -384,7 +410,7 @@ jobs:
         run: |
           set -o pipefail
           go test -json ./internal/service -count=1 -timeout 300s -p 1 \
-            -run '^(TestCreateAuthorizedPerson_RejectsInvalidPhone|TestUpdateAuthorizedPerson_RejectsInvalidPhone|TestParentPickupListAuthorizedPersons_ValidOnly|TestParentPickupUpdateAuthorizedPerson_DisablePickupClearsDesignation|TestCreatePickupRecord_ScanRejectedWhenPickupDisallowed)$' \
+            -run '^(TestCreateAuthorizedPerson_RejectsInvalidPhone|TestUpdateAuthorizedPerson_RejectsInvalidPhone|TestParentPickupListAuthorizedPersons_ValidOnly|TestParentPickupUpdateAuthorizedPerson_DisablePickupClearsDesignation|TestCreatePickupRecord_ScanRejectedWhenPickupDisallowed|TestPickupStudents_AuthorizedPersonList|TestStudentAuthorizedPersons_ReturnsValid)$' \
             | tee /tmp/pickup-authorization-tests.json
           if grep -q '"Action":"skip"' /tmp/pickup-authorization-tests.json; then
             echo "::error::接送授权 DB 测试出现 skip：CI 不允许静默跳过"
@@ -396,7 +422,9 @@ jobs:
             TestUpdateAuthorizedPerson_RejectsInvalidPhone \
             TestParentPickupListAuthorizedPersons_ValidOnly \
             TestParentPickupUpdateAuthorizedPerson_DisablePickupClearsDesignation \
-            TestCreatePickupRecord_ScanRejectedWhenPickupDisallowed; do
+            TestCreatePickupRecord_ScanRejectedWhenPickupDisallowed \
+            TestPickupStudents_AuthorizedPersonList \
+            TestStudentAuthorizedPersons_ReturnsValid; do
             if ! grep -q "\"Action\":\"pass\".*\"Test\":\"$name\"" /tmp/pickup-authorization-tests.json; then
               echo "::error::接送授权 DB 用例未执行或未通过：$name"
               exit 1

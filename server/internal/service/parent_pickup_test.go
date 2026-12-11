@@ -441,7 +441,8 @@ func TestParentPickupResolveContext_StrictStudentResolution(t *testing.T) {
 	assert.Equal(t, studentA, pc.CurrentStudent.ID)
 }
 
-// TC-NEW-PKU-130 valid=1 只返回有效授权人；不带 valid 返回全部未删除记录。
+// TC-NEW-PKU-130 / TC-NEW-PKU-164 valid=1 只返回有效授权人，且排除 allow_pickup=false；
+// 不带 valid 返回全部未删除记录。
 func TestParentPickupListAuthorizedPersons_ValidOnly(t *testing.T) {
 	f := newParentPickupFixture(t, "00:00", testPickupClass)
 	validID := f.pf.makeAuthorization(t, "有效奶奶", 1, 1, nil)
@@ -578,7 +579,7 @@ func TestParentPickupUpdateAuthorizedPerson_ExpireToPastClearsDesignation(t *tes
 	assert.Equal(t, "not_designated", state["state"])
 }
 
-// TC-NEW-PKU-153 关闭允许接走：今日指定清空、凭证失效，后续取码不得重新签发。
+// TC-NEW-PKU-162 关闭允许接走：今日指定清空、凭证失效，后续取码不得重新签发。
 func TestParentPickupUpdateAuthorizedPerson_DisablePickupClearsDesignation(t *testing.T) {
 	f := newParentPickupFixture(t, "00:00", testPickupClass)
 	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
@@ -652,7 +653,10 @@ func TestParentPickupUpdateAuthorizedPerson_NoOpReturnsLatestReviewStatus(t *tes
 	readDone := make(chan struct{})
 	releaseRead := make(chan struct{})
 	var once sync.Once
-	require.NoError(t, f.pf.svc.db.Callback().Query().After("gorm:query").Register("test:pause_parent_auth_read", func(tx *gorm.DB) {
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(releaseRead) }) }
+	const callbackName = "test:pause_parent_auth_read"
+	require.NoError(t, f.pf.svc.db.Callback().Query().After("gorm:query").Register(callbackName, func(tx *gorm.DB) {
 		if tx.Statement.Table == "pickup_authorizations" {
 			once.Do(func() {
 				close(readDone)
@@ -660,6 +664,10 @@ func TestParentPickupUpdateAuthorizedPerson_NoOpReturnsLatestReviewStatus(t *tes
 			})
 		}
 	}))
+	t.Cleanup(func() {
+		release()
+		_ = f.pf.svc.db.Callback().Query().Remove(callbackName)
+	})
 
 	type updateResult struct {
 		resp map[string]any
@@ -677,7 +685,7 @@ func TestParentPickupUpdateAuthorizedPerson_NoOpReturnsLatestReviewStatus(t *tes
 		"review_status": int8(domain.PickupReviewPending),
 		"updated_at":    time.Now(),
 	}).Error)
-	close(releaseRead)
+	release()
 
 	result := <-done
 	require.NoError(t, result.err)

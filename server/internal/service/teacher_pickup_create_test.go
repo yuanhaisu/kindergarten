@@ -313,7 +313,7 @@ func TestCreatePickupRecord_ScanRejectedWhenAuthorizationRevoked(t *testing.T) {
 		"授权撤销后扫码必须被拒，不得产生接走记录")
 }
 
-// 场景：关闭允许接走后，已生成凭证不得继续扫码放行。
+// TC-NEW-PKU-163 关闭允许接走后，已生成凭证不得继续扫码放行，且不得落接送记录。
 func TestCreatePickupRecord_ScanRejectedWhenPickupDisallowed(t *testing.T) {
 	f := newPickupFixture(t, "00:00", testPickupClass)
 	authID := f.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
@@ -329,6 +329,12 @@ func TestCreatePickupRecord_ScanRejectedWhenPickupDisallowed(t *testing.T) {
 	_, err = f.svc.CreatePickupRecord(ctx(), f.tc, TeacherPickupInput{QRCode: "QSCANNOPICK"}, domain.PickupMethodScan)
 	assert.ErrorIs(t, err, ErrTeacherAuthorizationInvalid,
 		"关闭允许接走后扫码必须被拒，不得产生接走记录")
+
+	var pickupCount int64
+	require.NoError(t, f.svc.db.Model(&domain.PickupRecord{}).
+		Where("student_id = ? AND type = ?", f.studentID, domain.PickupTypePickUp).
+		Count(&pickupCount).Error)
+	assert.Zero(t, pickupCount, "扫码被拒后不得产生接走记录")
 }
 
 // 场景：凭证已失效 / 已过期被拒（TC-NEW-PKU-022）

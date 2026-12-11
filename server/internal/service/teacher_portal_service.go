@@ -2683,7 +2683,7 @@ func (s *TeacherPortalService) PickupStudents(ctx context.Context, tc *TeacherPo
 			        GROUP_CONCAT(CONCAT_WS('|', name, relation) ORDER BY id ASC SEPARATOR '\n') AS person_pairs
 			 FROM pickup_authorizations
 			 WHERE student_id IN ? AND deleted_at IS NULL AND status = 1 AND review_status = 1
-			   AND (expire_at IS NULL OR expire_at >= ?)
+			   AND allow_pickup = TRUE AND (expire_at IS NULL OR expire_at >= ?)
 			 GROUP BY student_id`, filtered, now).Scan(&authRows).Error; err != nil {
 			return nil, err
 		}
@@ -3112,7 +3112,7 @@ func (s *TeacherPortalService) CreatePickupRecord(ctx context.Context, tc *Teach
 
 // StudentAuthorizedPersons 返回指定学生的有效授权接送人列表（老师端手动登记选人用）。
 //
-// 仅返回有效授权人（status=1, review_status=1, 未过期），
+// 仅返回有效授权人（status=1, review_status=1, allow_pickup=true, 未过期），
 // 与后端 authorizationValid 校验口径一致，确保列表中的人能通过二次校验。
 func (s *TeacherPortalService) StudentAuthorizedPersons(
 	ctx context.Context,
@@ -3142,6 +3142,7 @@ func (s *TeacherPortalService) StudentAuthorizedPersons(
 		a := &domain.PickupAuthorization{
 			Status:       r.Status,
 			ReviewStatus: r.ReviewStatus,
+			AllowPickup:  r.AllowPickup,
 			ExpireAt:     r.ExpireAt,
 		}
 		if !authorizationValid(a, now) {
@@ -3160,7 +3161,7 @@ func (s *TeacherPortalService) StudentAuthorizedPersons(
 }
 
 // authorizationValid 判定授权是否仍在有效集合内（I1）。
-// 口径：status=1 有效、review_status=1 已通过、且未过期。
+// 口径：status=1 有效、review_status=1 已通过、allow_pickup=true 且未过期。
 func authorizationValid(a *domain.PickupAuthorization, now time.Time) bool {
 	return a.ValidAt(now)
 }

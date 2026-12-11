@@ -311,12 +311,38 @@ test("删除授权人携带当前孩子 id，成功后关闭详情并刷新名�
   harness.api.openDetail(harness.api.cards.value[0])
   const pending = harness.api.handleDelete(harness.api.detailCard.value)
   await flush()
-  await harness.modals[0].success({ confirm: true })
+  await harness.api.resolveConfirmation(true)
   await pending
 
   assert.deepEqual(deletions, [[11, 7]])
   assert.equal(harness.api.detailId.value, null)
   assert.equal(harness.toasts.at(-1).title, "已删除")
+})
+
+test("删除确认使用 DNA B 底部 sheet，取消不删除", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const deletions = []
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchDesignatedPerson: async () => ({ data: { state: "none" } }),
+      deleteAuthorizedPerson: async (id, studentId) => { deletions.push([id, studentId]) }
+    }
+  })
+  await harness.load()
+  harness.api.openDetail(harness.api.cards.value[0])
+  const pending = harness.api.handleDelete(harness.api.detailCard.value)
+  await flush()
+  assert.equal(harness.api.confirmation.value?.title, "确认删除")
+  const html = await harness.render()
+
+  assert.equal(harness.modals.length, 0, "删除确认不得再调用居中原生弹窗")
+  assert.match(html, /class="[^"]*\bconfirm-sheet\b/)
+  assert.match(html, /role="dialog"/)
+  assert.match(html, /接送码会失效/)
+
+  harness.api.resolveConfirmation(false)
+  await pending
+  assert.deepEqual(deletions, [])
 })
 
 // TC-NEW-PKU-220 正常送入不记录送托人，空接送人必须使用中性色而非危险异常色。
@@ -517,6 +543,35 @@ test("关闭允许接走后不能指定并提示暂时不能接走", async (t) =
   assert.match(await harness.render(), /暂时不能接走/)
 })
 
+test("关闭允许接走后其他已开放权限仍独立展示", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchAllAuthorizedPersons: async () => ({
+        list: [{
+          ...persons[0],
+          allow_pickup: false,
+          allow_view_record: true,
+          allow_growth_view: true
+        }],
+        total: 1
+      }),
+      fetchDesignatedPerson: async () => ({ data: { state: "none" } })
+    }
+  })
+  await harness.load()
+  const card = harness.api.cards.value[0]
+
+  assert.deepEqual(card.perms.map((perm) => perm.key), ["record", "growth"])
+  assert.match(await harness.render(), /看记录/)
+  harness.api.openDetail(card)
+  const detailHtml = await harness.render()
+  assert.match(detailHtml, /已开放权限/)
+  assert.match(detailHtml, /看记录/)
+  assert.match(detailHtml, /看成长/)
+  assert.doesNotMatch(detailHtml, /permission-tag--pickup/)
+})
+
 test("同孩刷新中的旧指定快照不得覆盖刚成功的更换", async (t) => {
   t.mock.method(console, "warn", () => {})
   const pending = deferred()
@@ -548,7 +603,7 @@ test("同孩刷新中的旧指定快照不得覆盖刚成功的更换", async (t
   assert.equal(harness.api.designatedId.value, persons[0].id)
   const designatePending = harness.api.handleDesignate(harness.api.cards.value.find((card) => card.id === personB.id))
   await flush()
-  await harness.modals[0].success({ confirm: true })
+  await harness.api.resolveConfirmation(true)
   await flush()
 
   deferDesignation = true
@@ -585,7 +640,7 @@ test("指定成功使用服务端返回的最新接走人姓名", async (t) => {
   await harness.load()
   const pending = harness.api.handleDesignate(harness.api.cards.value[0])
   await flush()
-  await harness.modals[0].success({ confirm: true })
+  await harness.api.resolveConfirmation(true)
   await pending
 
   assert.equal(harness.api.designatedName.value, "王磊（新）")
@@ -623,7 +678,7 @@ test("指定成功时已有更新代际在途则再拉一次最新指定", async
 
   const designatePending = harness.api.handleDesignate(harness.api.cards.value.find((card) => card.id === personB.id))
   await flush()
-  await harness.modals[0].success({ confirm: true })
+  await harness.api.resolveConfirmation(true)
   await flush()
 
   const oldReload = harness.api.loadData()
@@ -723,7 +778,7 @@ test("指定前预检 403 时清空旧孩数据并进入整页重试", async (t)
   await harness.load()
   const pending = harness.api.handleDesignate(harness.api.cards.value[0])
   await flush()
-  await harness.modals[0].success({ confirm: true })
+  await harness.api.resolveConfirmation(true)
   await pending
   const html = await harness.render()
 
@@ -750,7 +805,7 @@ test("指定前预检未知状态时显示错误与重试", async (t) => {
   await harness.load()
   const pending = harness.api.handleDesignate(harness.api.cards.value[0])
   await flush()
-  await harness.modals[0].success({ confirm: true })
+  await harness.api.resolveConfirmation(true)
   await pending
   const html = await harness.render()
 
@@ -776,7 +831,7 @@ test("designate 返回 409 后立即显示已接走终态并隐藏指定 CTA", a
   await harness.load()
   const pending = harness.api.handleDesignate(harness.api.cards.value[0])
   await flush()
-  await harness.modals[0].success({ confirm: true })
+  await harness.api.resolveConfirmation(true)
   await pending
   const html = await harness.render()
 
@@ -809,7 +864,7 @@ test("旧 loadData 的 today 响应不得覆盖指定预检发现的已接走终
   await flush()
   const reload = harness.api.loadData()
   await flush()
-  await harness.modals[0].success({ confirm: true })
+  await harness.api.resolveConfirmation(true)
   await designatePending
   assert.equal(harness.api.todayState.value, "picked_up")
 
@@ -838,7 +893,7 @@ test("designate 授权失效 40300 保留名单并显示指定失效", async (t)
   await harness.load()
   const pending = harness.api.handleDesignate(harness.api.cards.value[0])
   await flush()
-  await harness.modals[0].success({ confirm: true })
+  await harness.api.resolveConfirmation(true)
   await pending
   const html = await harness.render()
 
@@ -871,7 +926,7 @@ test("旧孩子指定预检 403 不得清空新孩子数据", async (t) => {
   deferPreflight = true
   const designatePending = harness.api.handleDesignate(harness.api.cards.value[0])
   await flush()
-  harness.modals[0].success({ confirm: true })
+  harness.api.resolveConfirmation(true)
   await flush()
 
   harness.setSid(8)
@@ -908,7 +963,7 @@ test("designate 40300 复核孩子失效时清空旧孩数据", async (t) => {
   await harness.load()
   const pending = harness.api.handleDesignate(harness.api.cards.value[0])
   await flush()
-  await harness.modals[0].success({ confirm: true })
+  await harness.api.resolveConfirmation(true)
   await pending
   const html = await harness.render()
 
@@ -932,7 +987,7 @@ test("删除授权人返回 403 时清空旧孩数据", async (t) => {
   harness.api.openDetail(harness.api.cards.value[0])
   const pending = harness.api.handleDelete(harness.api.detailCard.value)
   await flush()
-  await harness.modals[0].success({ confirm: true })
+  await harness.api.resolveConfirmation(true)
   await pending
   const html = await harness.render()
 
@@ -1095,8 +1150,8 @@ test("提交前重验发现已接走时不再发送指定请求", async (t) => {
   await harness.load()
   const designatePending = harness.api.handleDesignate(harness.api.cards.value[0])
   await flush()
-  assert.equal(harness.modals.length, 1)
-  await harness.modals[0].success({ confirm: true })
+  assert.equal(harness.api.confirmation.value !== null, true)
+  await harness.api.resolveConfirmation(true)
   await designatePending
   await flush()
 

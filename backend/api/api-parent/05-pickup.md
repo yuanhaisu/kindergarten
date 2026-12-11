@@ -433,7 +433,7 @@
 > 任一发生变更 → 重置 `review_status=0`（待审核）、`audited_at=null`、`audit_remark=""`；
 > 仅修改 `allow_*` / `notify_on_pickup` / `auth_type` 不触发重审。
 >
-> **今日指定联动**：若该授权人是该孩的今日指定人，且编辑后变为待审核 / 已撤销 / 已过期，
+> **今日指定联动**：若该授权人是该孩的今日指定人，且编辑后变为待审核 / 已撤销 / 已过期 / `allow_pickup=false`，
 > 则在同一事务内清除今日指定并使该孩当日已生成的接送凭证全部失效。
 
 ```json
@@ -441,7 +441,7 @@
 {
   "name": "二姨（陈梅）",
   "relation": "aunt",
-  "phone": "137****3333",
+  "phone": "13700003333",
   "avatar": "https://cdn.example.com/uploads/pickup/person_new.jpg",
   "expire_at": "2027-01-01T00:00:00+08:00"
 }

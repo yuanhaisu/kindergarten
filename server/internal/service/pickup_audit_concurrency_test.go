@@ -22,7 +22,10 @@ func TestTeacherAuditPickupAuth_ConcurrentEditDoesNotApproveNewSnapshot(t *testi
 	readDone := make(chan struct{})
 	releaseRead := make(chan struct{})
 	var once sync.Once
-	require.NoError(t, f.svc.db.Callback().Query().After("gorm:query").Register("test:pause_teacher_auth_read", func(tx *gorm.DB) {
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(releaseRead) }) }
+	const callbackName = "test:pause_teacher_auth_read"
+	require.NoError(t, f.svc.db.Callback().Query().After("gorm:query").Register(callbackName, func(tx *gorm.DB) {
 		if tx.Statement.Table == "pickup_authorizations" {
 			once.Do(func() {
 				close(readDone)
@@ -30,6 +33,10 @@ func TestTeacherAuditPickupAuth_ConcurrentEditDoesNotApproveNewSnapshot(t *testi
 			})
 		}
 	}))
+	t.Cleanup(func() {
+		release()
+		_ = f.svc.db.Callback().Query().Remove(callbackName)
+	})
 
 	done := make(chan error, 1)
 	go func() {
@@ -43,7 +50,7 @@ func TestTeacherAuditPickupAuth_ConcurrentEditDoesNotApproveNewSnapshot(t *testi
 		"review_status": int8(domain.PickupReviewPending),
 		"updated_at":    original.UpdatedAt,
 	}).Error)
-	close(releaseRead)
+	release()
 
 	assert.ErrorIs(t, <-done, ErrTeacherPickupAuthNotPending, "教师旧审核不得批准读取后发生的新实质编辑")
 	var saved domain.PickupAuthorization
@@ -68,7 +75,10 @@ func TestAuditPickupAuthorization_CaseOnlyChangeDoesNotApproveNewSnapshot(t *tes
 	readDone := make(chan struct{})
 	releaseRead := make(chan struct{})
 	var once sync.Once
-	require.NoError(t, f.svc.db.Callback().Query().After("gorm:query").Register("test:pause_case_auth_read", func(tx *gorm.DB) {
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(releaseRead) }) }
+	const callbackName = "test:pause_case_auth_read"
+	require.NoError(t, f.svc.db.Callback().Query().After("gorm:query").Register(callbackName, func(tx *gorm.DB) {
 		if tx.Statement.Table == "pickup_authorizations" {
 			once.Do(func() {
 				close(readDone)
@@ -76,6 +86,10 @@ func TestAuditPickupAuthorization_CaseOnlyChangeDoesNotApproveNewSnapshot(t *tes
 			})
 		}
 	}))
+	t.Cleanup(func() {
+		release()
+		_ = f.svc.db.Callback().Query().Remove(callbackName)
+	})
 
 	done := make(chan error, 1)
 	go func() {
@@ -89,7 +103,7 @@ func TestAuditPickupAuthorization_CaseOnlyChangeDoesNotApproveNewSnapshot(t *tes
 		"review_status": int8(domain.PickupReviewPending),
 		"updated_at":    original.UpdatedAt,
 	}).Error)
-	close(releaseRead)
+	release()
 
 	assert.ErrorIs(t, <-done, errPickupAuthNotPending, "大小写变化也必须视为新快照")
 	var saved domain.PickupAuthorization
@@ -138,7 +152,10 @@ func TestAuditPickupAuthorization_ConcurrentEditDoesNotApproveNewSnapshot(t *tes
 	readDone := make(chan struct{})
 	releaseRead := make(chan struct{})
 	var once sync.Once
-	require.NoError(t, f.svc.db.Callback().Query().After("gorm:query").Register("test:pause_pickup_auth_read", func(tx *gorm.DB) {
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(releaseRead) }) }
+	const callbackName = "test:pause_pickup_auth_read"
+	require.NoError(t, f.svc.db.Callback().Query().After("gorm:query").Register(callbackName, func(tx *gorm.DB) {
 		if tx.Statement.Table == "pickup_authorizations" {
 			once.Do(func() {
 				close(readDone)
@@ -146,6 +163,10 @@ func TestAuditPickupAuthorization_ConcurrentEditDoesNotApproveNewSnapshot(t *tes
 			})
 		}
 	}))
+	t.Cleanup(func() {
+		release()
+		_ = f.svc.db.Callback().Query().Remove(callbackName)
+	})
 
 	done := make(chan error, 1)
 	go func() {
@@ -159,7 +180,7 @@ func TestAuditPickupAuthorization_ConcurrentEditDoesNotApproveNewSnapshot(t *tes
 		"review_status": int8(domain.PickupReviewPending),
 		"updated_at":    original.UpdatedAt,
 	}).Error)
-	close(releaseRead)
+	release()
 
 	assert.ErrorIs(t, <-done, errPickupAuthNotPending, "旧审核不得批准读取后发生的新实质编辑")
 	var saved domain.PickupAuthorization

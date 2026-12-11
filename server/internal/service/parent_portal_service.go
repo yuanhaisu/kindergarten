@@ -933,7 +933,7 @@ func pickupReviewStatusLabel(status int8) string {
 // 显式 student_id 由 ResolveContext 解析进 CurrentStudent。用全部 pc.Students
 // 取数会把 A 的名单混进 B（多孩串数据）。
 //
-// validOnly=true 时只返回有效授权人（status=1 && review_status=1 && 未过期），
+// validOnly=true 时只返回有效授权人（status=1 && review_status=1 && allow_pickup=true && 未过期），
 // 与老师端选人列表、后端二次校验同一口径。
 func (s *ParentPortalService) ListAuthorizedPersons(ctx context.Context, pc *ParentPortalContext, validOnly bool, page, pageSize int) (map[string]any, error) {
 	if pc.CurrentStudent == nil {

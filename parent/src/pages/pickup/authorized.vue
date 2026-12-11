@@ -5,8 +5,8 @@
  * 导航栏已承担标题，页内不再重复大标题；内容区是「可信名单 + 历史记录」：
  * 安全提示 → 工具行 → 今日接走人横幅 → 人员卡 → 历史记录 → 页脚说明。
  *
- * 有效性 = 未撤销 + 园所已通过 + 未过期（与后端 designate 的校验保持一致），
- * 三者缺一时按钮置灰并给出具体原因，避免用户点出一个 403。
+ * 有效性 = 未撤销 + 园所已通过 + 未过期 + 允许接走（与后端 designate 的校验保持一致），
+ * 四者缺一时按钮置灰并给出具体原因，避免用户点出一个 403。
  * 「编辑」复用 20 页：列表快照经 storage 传给 20，不新增详情接口。
  */
 import { computed, ref } from "vue"
@@ -73,9 +73,10 @@ const actingId = ref(null)
 // 详情面板：只存 id，列表刷新后自动跟随最新数据；人被删掉时面板自动关闭
 const detailId = ref(null)
 const nowMs = ref(Date.now())
+const confirmation = ref(null)
+let confirmationResolve = null
 
 function permissionTags(person) {
-  if (!isAuthorizedPersonEffective(person, nowMs.value)) return []
   const tags = []
   if (person.allow_pickup) tags.push({ key: "pickup", label: "可接送" })
   if (person.allow_view_record) tags.push({ key: "record", label: "看记录" })
@@ -348,10 +349,19 @@ async function refreshToday() {
   }
 }
 
-function confirmModal(title, content) {
+function requestConfirmation(title, content, danger = false) {
+  if (confirmationResolve) confirmationResolve(false)
   return new Promise(resolve => {
-    uni.showModal({ title, content, success: s => resolve(Boolean(s.confirm)), fail: () => resolve(false) })
+    confirmationResolve = resolve
+    confirmation.value = { title, content, danger, confirmText: danger ? "删除" : "确定" }
   })
+}
+
+function resolveConfirmation(confirmed) {
+  const resolve = confirmationResolve
+  confirmationResolve = null
+  confirmation.value = null
+  if (resolve) resolve(Boolean(confirmed))
 }
 
 function openDetail(card) {
@@ -399,7 +409,7 @@ async function handleDesignate(card) {
   const tip = designationState.value === "active"
     ? `换为 ${person.name} 后，今日已生成的接送二维码将全部失效，需要重新获取。确定继续？`
     : `确定指定 ${person.name} 为今日接走人吗？`
-  const ok = await confirmModal("设为今日接走人", tip)
+  const ok = await requestConfirmation("设为今日接走人", tip)
   if (!ok) return
 
   actingId.value = person.id
@@ -496,7 +506,7 @@ async function handleDelete(card) {
   const isDesignated = card.designated
   // 删除今日指定的接走人会让已发给门卫的二维码失效，必须提前说明
   const content = `删除 ${person.name} 后，该授权人将从名单移除；若今日已指定该接走人，接送码会失效。确定删除吗？`
-  const ok = await confirmModal("确认删除", content)
+  const ok = await requestConfirmation("确认删除", content, true)
   if (!ok) return
 
   actingId.value = person.id
@@ -881,6 +891,29 @@ onShow(() => {
           >
             {{ actingId === detailCard.id ? "处理中…" : "删除" }}
           </DnaButton>
+        </view>
+      </view>
+    </view>
+
+    <view v-if="confirmation" class="sheet-mask confirm-mask" @click="resolveConfirmation(false)" @touchmove.stop.prevent>
+      <view
+        class="sheet confirm-sheet"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="confirmation.title"
+        @click.stop
+      >
+        <view class="confirm-handle" />
+        <text class="confirm-title">{{ confirmation.title }}</text>
+        <text class="confirm-copy">{{ confirmation.content }}</text>
+        <view class="confirm-actions">
+          <DnaButton type="secondary" size="md" pill @click="resolveConfirmation(false)">取消</DnaButton>
+          <DnaButton
+            :type="confirmation.danger ? 'danger' : 'primary'"
+            size="md"
+            pill
+            @click="resolveConfirmation(true)"
+          >{{ confirmation.confirmText }}</DnaButton>
         </view>
       </view>
     </view>
@@ -1746,6 +1779,43 @@ onShow(() => {
 }
 
 .sheet-actions {
+  display: flex;
+  gap: $spacing-md;
+  margin-top: $spacing-xl;
+}
+
+// ---- 底部确认 sheet ------------------------------------------
+.confirm-mask {
+  z-index: 80;
+}
+
+.confirm-handle {
+  width: 72rpx;
+  height: 8rpx;
+  margin: 0 auto $spacing-lg;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-hair;
+}
+
+.confirm-title {
+  display: block;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-lg;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.confirm-copy {
+  display: block;
+  margin-top: $spacing-md;
+  color: $color-identity-dna-pine-soft;
+  font-size: $typography-font-size-base;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.confirm-actions {
   display: flex;
   gap: $spacing-md;
   margin-top: $spacing-xl;
