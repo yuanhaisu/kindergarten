@@ -12,7 +12,7 @@
   },
   "support": {
     "version": 2,
-    "sha256": "4927de5800031ae9716650bd02975fdc3b0fec97be2057f329d352700c2887f0",
+    "sha256": "7ec44d086ce0d92ab1653f568c5941da63a033f38e0e677bec46ce25a1458be4",
     "files": 72
   },
   "shared": {
@@ -171,7 +171,7 @@
       "depsSha": "4d692c753db836fbe563fb3eff78440afc87d5809dfc3ef361221a45f1dd9e6c",
       "reviewedAt": null,
       "reason": "#310 A06 shared leave helper corrected; prior accepted deps evidence stale, runtime re-accept deferred to #325",
-      "supportSha256": "4927de5800031ae9716650bd02975fdc3b0fec97be2057f329d352700c2887f0",
+      "supportSha256": "7ec44d086ce0d92ab1653f568c5941da63a033f38e0e677bec46ce25a1458be4",
       "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
       "tokenSha256": "5813d7e72faad2dd01655412fea6723dbf687d4db5bb6ddbbe952041f9232079"
     },
@@ -206,7 +206,7 @@
       "reason": "#321 A19 runtime evidence pending (#325/#326)",
       "supportSha256": {
         "version": 2,
-        "sha256": "4927de5800031ae9716650bd02975fdc3b0fec97be2057f329d352700c2887f0",
+        "sha256": "7ec44d086ce0d92ab1653f568c5941da63a033f38e0e677bec46ce25a1458be4",
         "files": 72
       },
       "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
@@ -228,7 +228,7 @@
       "reason": "#321 A19 runtime evidence pending (#325/#326)",
       "supportSha256": {
         "version": 2,
-        "sha256": "4927de5800031ae9716650bd02975fdc3b0fec97be2057f329d352700c2887f0",
+        "sha256": "7ec44d086ce0d92ab1653f568c5941da63a033f38e0e677bec46ce25a1458be4",
         "files": 72
       },
       "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
@@ -424,8 +424,8 @@
       "wave": null,
       "status": "pending",
       "designSha": "0db0737b73d0d58aa8a4a2727409d229c14471d7c1ad17359bf4607a4a13d929",
-      "codeSha256": null,
-      "depsSha": null,
+      "codeSha256": "1e04e7e117373db9cfca3dcf74442d1038dd7729eab38eaf9b92ddd88f55b66f",
+      "depsSha": "bb1441c85e4f3a06cc6066eea171dc8f8632beabb072b31fe15b0f5c67328b69",
       "reviewedAt": null,
       "reason": "#313 DNA B 代码已实现；真实 DevTools/runtime evidence 待 #325，保持 pending"
     },
@@ -439,8 +439,8 @@
       "wave": null,
       "status": "pending",
       "designSha": "c92fce6edefdd65136f40fe1865b2e7b089b6603bd055ea0d2fa20bbff288fd6",
-      "codeSha256": null,
-      "depsSha": null,
+      "codeSha256": "53c1ec52c7ce1df350d55d388c66efd897b7ff1b5c123dec906760e7fbbd86b6",
+      "depsSha": "cbe3066ce5303fd4808a6c4ff91dcb836add361265c19121ee4ea36166356836",
       "reviewedAt": null,
       "reason": "#313 DNA B 代码已实现；真实 DevTools/runtime evidence 待 #325，保持 pending"
     },
@@ -488,7 +488,7 @@
       "depsSha": "702a678910791b857aeeef70cb0286882e998233a37a043a24cf7ada0902d011",
       "reviewedAt": null,
       "reason": "PR #328 G1 P1: remove ineffective class-share switch; runtime evidence remains pending",
-      "supportSha256": "4927de5800031ae9716650bd02975fdc3b0fec97be2057f329d352700c2887f0",
+      "supportSha256": "7ec44d086ce0d92ab1653f568c5941da63a033f38e0e677bec46ce25a1458be4",
       "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
       "tokenSha256": "5813d7e72faad2dd01655412fea6723dbf687d4db5bb6ddbbe952041f9232079"
     },
