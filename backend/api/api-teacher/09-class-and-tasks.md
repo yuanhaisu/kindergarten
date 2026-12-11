@@ -1104,30 +1104,36 @@
 - 任务有效结束（§9.5）→ **422**「任务已结束，不能提醒」；`allow_late_submission=true` 且已过 `end_date` 但未手动结束的任务仍可提醒。
 - 任务不属于当前老师班级/园所 → **404**；行锁等待超时/死锁 → **503**。
 
-### 9.9 分享卡与原生转发
+### 9.9 分享卡、老师端落地页与原生转发
 
 > `GET /teacher/tasks/:id/share-card` 的形状**不变**：只返回家长端小程序码 `image_base64`，不返回整张海报。
 
 - 小程序码：仍必须用**家长端凭据**生成（见上方端点）；客户端把 `image_base64` 绘制到海报，二维码绘制尺寸 **≥200×200 px**，四周加白色 quiet zone（**≥8 px**），不得拉伸变形。
-- 海报 Canvas：宽度 **≥750 px**（按 750 设计稿）；导出用 `canvasToTempFilePath`，保存相册用 `saveImageToPhotosAlbum`。任务表没有 `cover_url`，v1 封面用客户端预置插画，不新增字段。
+- 海报 Canvas：宽度 **≥750 px**（按 750 设计稿）；导出用 `canvasToTempFilePath`，保存相册用 `saveImageToPhotosAlbum`。任务表没有 `cover_url`，v1 封面用客户端预置插画资产，不新增字段或外部依赖。
+- 同一 Canvas 的自动生成与手动保存必须跨调用串行（互斥锁或串行队列），避免绘制 / 导出竞争。
 - 海报内容取自任务详情与班级列表，不新增接口：
 
   | 元素 | 字段 |
   | --- | --- |
+  | 预置插画 | 客户端本地资产 |
   | 标题 | `title` |
   | 提交要求 | `requirements`（多行展示，过长截断；完整要求以家长端为准） |
   | 日期与频率 | `start_date` / `end_date` / `frequency` |
-  | 回应方式 | `recognition_ritual`（只展示 `sticker` / `class_star`，不展示 `voice`） |
-  | 星星目标 | `star_scope=task` 时用 `star_goal`；`class` 时用班级罐目标或隐藏 |
-  | 班级与家长数 | `GET /teacher/class/list` 的 `class_name` / `parent_count` |
+  | 回应方式 | `recognition_ritual`（记录型任务展示「贴纸 + 文字」） |
+  | 班级与家长数 | `GET /teacher/class/list` 的 `class_name` / `parent_count`；缺失时显示「家长数暂不可用」 |
   | 个别幼儿 | `target_student` 的 `name` 与「仅该家长可见」 |
+  | 截止文案 | `截止 <end_date> · 老师会看到`；日期缺失时显示「截止时间暂不可用 · 老师会看到」 |
 
-- 原生转发用 `onShareAppMessage` 返回：
-  - `title`：任务标题 + 提交要求摘要（如「每日阅读10分钟 · 每天阅读10分钟」）；无要求时只放标题。
-  - `imagePath`：Canvas 合成海报的临时文件路径（建议 5:4，如 750×600 px）。
-  - `path`：`pages/tasks/detail?id=<task_id>`（与小程序码 `scene=t=<task_id>` 指向同一页面；家长端 `onLoad` 在无 `scene` 时回退 query `id`，见上方 share-card）。
+- **原生分享是两段式链路**：微信 `onShareAppMessage` 只能打开当前老师端小程序，不能直接指定家长端 AppID。
+  1. 老师端转发卡片打开老师端分享落地页：`path=/pages/tasks/detail?id=<task_id>&from=share`；个别任务追加 `&target_student_id=<student_id>`。落地页不得调用老师端详情 API 冒充家长端。
+  2. 落地页提供明确「打开家长端任务」按钮；用户点击后调用 `wx.navigateToMiniProgram({ appId: "<家长端 AppID>", path: "/pages/tasks/detail?id=<task_id>" })`，个别任务追加 `&student_id=<student_id>`。老师端 `app.json` 必须通过 `navigateToMiniProgramAppIdList` 声明家长端 AppID；微信会展示确认框，取消或失败时给出提示。
+- `onShareAppMessage` 返回：
+  - `title`：`打开任务分享页｜<任务标题>｜<提交要求摘要>`；无要求时只放任务标题。
+  - `imagePath`：Canvas 合成海报的临时文件路径；海报未生成或已失效时为空。
+  - `path`：老师端分享落地页，不是家长端路径。
 - 个体任务的分享仍是「私发给该家长」的产品约定，但微信原生转发无法限制接收人；服务端必须继续按 `target_student_id` 拦截其他家庭（家长端详情 404）。
 - `share-card` 失败 / 超时 → 分享卡不可用；不要把空白二维码画进海报，客户端给出「重新生成」。
+- 创建 / 编辑成功页提供「再建一个」或「继续编辑」时，必须清空旧 `sharePoster` / 分享签名并隐藏分享菜单；`onShow` 发现任务内容变化时同样先失效旧分享状态，再生成新海报。
 
 ### 9.10 跨端影响（家长端契约后续修改）
 

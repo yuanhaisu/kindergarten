@@ -53,7 +53,7 @@
 - 无独立 URL 的交互态用 `states[].actions` 记录点击路径；evidence 的 `url` 仍是页面默认地址，PRD 写交互路径而非深链。
 - `states[].kind=contract` 与顶层 `contractStates` 对齐，共 13 条；`review` / `bc` / `fixture` 不计入 13。
 - `07-notice-detail?variant=signup` 是 B/C 参考深链，**不是 v1 页面**；`07a` 是独立 v1 页面。
-- 老师端 10 / 10a 的 B/C 状态标 `kind=bc`，不进入 v1 验收。
+- 老师端 10 的 G9 排除态（名单、邀请/提醒、选中批量、部分失败、语音、手动结束/撤回）不进入 `states`；10a 的 `allow_late_submission` / `state=late` 属于 v1。
 - `32-unavailable` 是 v1 兜底页；hidden 4 页直达落到它。
 
 ## 已完成校验

@@ -101,33 +101,36 @@
     },
     "teacher/09-tasks-index": {
       "source": "teacher/src/pages/tasks/index.vue",
-      "sha256": "5ff48de8d2449ba37b2d705e92e2b1a756dc70aba94ced1ab8518ef83e5e02ad",
-      "depsSha": "bc5ca9480b3f9ceaea096dda5e508f73084584f03c6c448fe6c678cfab3a492b",
+      "sha256": "9175cef61e8ab4fa009a50c52932a83fa6c28e593235ee25efb19cdd1d4ba16d",
+      "depsSha": "c94c1e0f269907b85df1b9b510a0020604404ae435eb52783e45f0e62a00a416",
       "title": "亲子任务",
       "tabbar": false,
-      "reviewedAt": "2026-12-04",
-      "codeCommit": "de841d6b-dirty",
-      "reason": "C5-T6b review fix: RR stats snapshot and Shanghai business date"
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "40c79241-dirty",
+      "reason": "#318 behavior-only share/stat fixes; DNA runtime evidence pending #326"
     },
     "teacher/10-tasks-detail": {
       "source": "teacher/src/pages/tasks/detail.vue",
-      "sha256": "f56f2badb516406956cee906848ad853bfa72e005a1df87a8776e374ec661a53",
-      "depsSha": "4e40c9dcdc3b562f24c8caa2feabaca119e91556de3ece920371660eaed3cfb3",
+      "sha256": "2a557fe3156e9684f4edc215d6d209e2f15d8fe3b17807354bab9ebb666129ad",
+      "depsSha": "e4f58ff07ebe0f9ba1295e713d357ac853cd10214d2d20092701b31f073b210d",
       "title": "任务回应",
       "tabbar": false,
-      "reviewedAt": "2026-12-05",
-      "codeCommit": "c88903a5-dirty",
-      "reason": "C5 final review fix: 移除 combined detail 遗留统计重试分支"
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "40c79241-dirty",
+      "reason": "#318 behavior-only share/state fixes; DNA runtime evidence pending #326"
     },
     "teacher/10a-tasks-create": {
       "source": "teacher/src/pages/tasks/create.vue",
-      "sha256": "0ab130509587c40b2aef86247284d68a79418439cbedbe8f9c6c0aa94b5ffbce",
-      "depsSha": "9c8538a33c3d0f50808e14fe6c1f68a329ec024455415b8d97a5ceb170e4d004",
+      "sha256": "ad7d4f6f28ce8ebdbed75a0c8ece1843df31573523d845842436303856a80656",
+      "depsSha": "66a0061cd597d702be0ec0c219a1e80d305dced238f6396a9925c2bf5dde930f",
       "title": "新建任务",
       "tabbar": false,
-      "reviewedAt": "2026-12-05",
-      "codeCommit": "c3237876-dirty",
-      "reason": "C5 final review fix: 创建/编辑补交开关与锁定态安全字段"
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "40c79241-dirty",
+      "reason": "#318 behavior-only share/reset fixes; DNA runtime evidence pending #326"
     },
     "teacher/11-calendar-index": {
       "source": "teacher/src/pages/calendar/index.vue",

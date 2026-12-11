@@ -2569,7 +2569,11 @@
           "AC10",
           "AC11",
           "AC12",
-          "AC13"
+          "AC13",
+          "AC15",
+          "AC16",
+          "AC17",
+          "AC18"
         ],
         "tc": [
           "TC-TCH-TASK-008",
@@ -2591,7 +2595,8 @@
           "TC-NEW-TSK-0208",
           "TC-NEW-TSK-0209",
           "TC-NEW-TSK-0210",
-          "TC-NEW-TSK-0211"
+          "TC-NEW-TSK-0211",
+          "TC-NEW-TSK-0216"
         ]
       }
     },
@@ -2620,26 +2625,16 @@
         },
         {
           "id": "I-10-tasks-detail-03",
-          "action": "未提交名单",
-          "api": [
-            "GET /teacher/tasks/:id/participants"
-          ],
-          "status": "mapped",
-          "note": "部分",
-          "ac": []
-        },
-        {
-          "id": "I-10-tasks-detail-04",
           "action": "待回应/已回应",
           "api": [
             "GET /teacher/tasks/:id/detail"
           ],
           "status": "mapped",
-          "note": "T6b 已实现；撤回不进当前队列",
+          "note": "已实现；撤回不进当前队列",
           "ac": []
         },
         {
-          "id": "I-10-tasks-detail-05",
+          "id": "I-10-tasks-detail-04",
           "action": "单条回应",
           "api": [
             "POST /teacher/tasks/:id/checkins/:checkin_id/response"
@@ -2649,25 +2644,7 @@
           "ac": []
         },
         {
-          "id": "I-10-tasks-detail-06",
-          "action": "Out of Scope",
-          "api": [
-            "POST /teacher/tasks/:id/checkins/batch-response"
-          ],
-          "status": "mapped",
-          "note": "#277 排除；不进 v1",
-          "ac": []
-        },
-        {
-          "id": "I-10-tasks-detail-07",
-          "action": "标记已阅",
-          "api": [],
-          "status": "gap",
-          "note": "#277 排除；生产页无入口",
-          "ac": []
-        },
-        {
-          "id": "I-10-tasks-detail-08",
+          "id": "I-10-tasks-detail-05",
           "action": "补充回应",
           "api": [],
           "status": "gap",
@@ -2675,17 +2652,7 @@
           "ac": []
         },
         {
-          "id": "I-10-tasks-detail-09",
-          "action": "结束任务",
-          "api": [
-            "POST /teacher/tasks/:id/end"
-          ],
-          "status": "mapped",
-          "note": "B/C 不使用",
-          "ac": []
-        },
-        {
-          "id": "I-10-tasks-detail-10",
+          "id": "I-10-tasks-detail-06",
           "action": "分享卡",
           "api": [
             "GET /teacher/tasks/:id/share-card"
@@ -2695,13 +2662,21 @@
           "ac": []
         },
         {
-          "id": "I-10-tasks-detail-11",
+          "id": "I-10-tasks-detail-07",
           "action": "版本历史",
           "api": [
             "GET /teacher/tasks/:id/checkins/:checkin_id/history"
           ],
           "status": "mapped",
-          "note": "T6b UI 已实现分页；跨班/跨园/不可见 404",
+          "note": "已实现分页；跨班/跨园/不可见 404",
+          "ac": []
+        },
+        {
+          "id": "I-10-tasks-detail-08",
+          "action": "G9 排除",
+          "api": [],
+          "status": "gap",
+          "note": "legacy 契约保留；10 v1 不调用、不展示",
           "ac": []
         }
       ],
@@ -2711,6 +2686,7 @@
           "AC2",
           "AC3",
           "AC4",
+          "AC5",
           "AC6",
           "AC7",
           "AC8",
@@ -2718,7 +2694,10 @@
           "AC10",
           "AC11",
           "AC12",
-          "AC13"
+          "AC13",
+          "AC14",
+          "AC15",
+          "AC16"
         ],
         "tc": [
           "TC-TCH-TASK-011",
@@ -2756,7 +2735,8 @@
           "TC-NEW-TSK-0204",
           "TC-NEW-TSK-0205",
           "TC-NEW-TSK-0206",
-          "TC-NEW-TSK-0211"
+          "TC-NEW-TSK-0211",
+          "TC-NEW-TSK-0217"
         ]
       }
     },
@@ -2838,7 +2818,11 @@
           "AC6",
           "AC7",
           "AC8",
-          "AC9"
+          "AC9",
+          "AC10",
+          "AC11",
+          "AC12",
+          "AC13"
         ],
         "tc": [
           "TC-TCH-TASK-001",
@@ -2868,7 +2852,8 @@
           "TC-NEW-TSK-0167",
           "TC-NEW-TSK-0198",
           "TC-NEW-TSK-0210",
-          "TC-NEW-TSK-0211"
+          "TC-NEW-TSK-0211",
+          "TC-NEW-TSK-0218"
         ]
       }
     }
