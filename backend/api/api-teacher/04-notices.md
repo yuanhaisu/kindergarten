@@ -21,10 +21,13 @@
 > - 列表项/详情新增 `class_names`（目标班级名列表）作为「接收范围」展示字段
 > - `read_count` / `total_count` / `read_rate` / `read_stats`：**形状不变，语义变**——分母统一为「目标范围去重家长数」（同一家长多孩只计一人），不再是单班学生数
 
-> ⚠️ **契约变更（notice-confirm-deadline，2026-11-25）**：
-> - 列表项 / 详情 / 创建 / 编辑新增 `confirm_deadline`（带时区 RFC3339）；`need_confirm=true` 且 `status=1/2` 时必填，`status=0` 草稿忽略并置空。
-> - 发送时间定义：`status=1` 以 `scheduled_at` 为准，`status=2` 以当前时间为准；`confirm_deadline` 必须晚于发送时间。
-> - 家长确认：`need_confirm=true` 的通知在 `now >= confirm_deadline` 时不可确认，`PUT /parent/notices/:id/confirm` 返回 409。
+> ⚠️ **契约变更（notice-v1-g7，2026-12-11 / #317）**：
+> - `confirm_deadline` 已弃用；服务端不接收、不返回、不校验该字段，v1 不设确认截止。
+> - `need_confirm` 默认 `false`；只有显式 `true` 才要求家长确认一次。
+> - 新增 `POST /teacher/notices/preview`：发布前返回家长端卡片预览与按家长去重的接收人数。
+> - `POST /teacher/notices/:id/remind` 只提醒未读家长；同一通知同一家长滚动 24 小时内不重复写站内消息，并发点击幂等。
+> - `GET /teacher/notices/:id/read-status` 新增 `q`，按家长昵称或代表幼儿姓名搜索；四个计数仍为全量口径。
+> - 存量 `DELETE /teacher/notices/:id` 与 `PUT /teacher/notices/:id/revoke` 仅保留兼容，v1 页面不暴露。
 
 > ⚠️ **契约变更（notice-drafts-attachments，2026-10-29）**：
 > - `POST` / `PUT` 新增**可选**入参 `status`（0 草稿 / 1 定时 / 2 发布）。`POST` 省略等价 2（保持旧调用兼容），`PUT` 省略表示保持当前状态；`PUT` 显式传 2 = 发布草稿 / 立即发布。`status=3` 只能由撤回接口产生。
@@ -40,6 +43,7 @@
 - `GET /teacher/notices`
 - `GET /teacher/notices/:id`
 - `POST /teacher/notices`
+- `POST /teacher/notices/preview`
 - `PUT /teacher/notices/:id`
 - `DELETE /teacher/notices/:id`
 - `PUT /teacher/notices/:id/revoke`
@@ -79,7 +83,6 @@
       "content": "各位家长您好，本周作业如下：1. 复习本周学过的儿歌...",
       "class_names": ["小一班", "小二班"],
       "need_confirm": true,
-      "confirm_deadline": "2026-03-20T18:00:00Z",
       "status": 2,
       "status_label": "已发布",
       "read_count": 25,
@@ -92,11 +95,19 @@
       "created_at": "2026-03-19T08:50:00Z"
     }
   ],
-  "total": 36,
+  "total": 6,
   "page": 1,
-  "page_size": 20
+  "page_size": 20,
+  "stats": {
+    "total_count": 6,
+    "published_count": 3,
+    "avg_read_rate": "56%"
+  }
 }
 ```
+
+> `stats` 基于老师可见的**完整通知集**，不随 `status` / `category` / `page` / `page_size` 变化；
+> `avg_read_rate` 只平均已发布且目标家长数大于 0 的通知，撤回通知不参与。无符合条件通知时为 `null`。
 
 ---
 
@@ -114,7 +125,6 @@
   "content": "各位家长您好，本周作业如下：1. 复习本周学过的儿歌；2. 完成手工制作《我的家》...",
   "class_names": ["小一班", "小二班"],
   "need_confirm": true,
-  "confirm_deadline": "2026-03-20T18:00:00Z",
   "status": 2,
   "scheduled_at": null,
   "published_at": "2026-03-19T09:00:00Z",
@@ -170,7 +180,6 @@
     }
   ],
   "need_confirm": true,
-  "confirm_deadline": "2026-03-20T18:00:00Z", // need_confirm=true 且 status=1/2 时必填：带时区 RFC3339，且晚于发送时间（status=1 晚于 scheduled_at，status=2 晚于当前时间）；status=0 时忽略并置空
   "scheduled_at": null,           // status=1 必填：带时区 RFC3339 且晚于当前时间；其余状态忽略
   "template_id": null             // 使用的模板 ID，可选
 }
@@ -179,7 +188,7 @@
 // status=0 草稿：标题或正文至少一项非空；class_ids 可为空
 // status=1 定时：标题、正文、class_ids 均非空；scheduled_at 必须是 `2026-11-01T09:00:00+08:00` 形式
 // status=2 发布：标题、正文、class_ids 均非空
-// need_confirm=true 且 status=1/2 时，confirm_deadline 必填且晚于发送时间；need_confirm=false 或 status=0 时忽略并置空
+// need_confirm 默认 false；显式 true 时要求家长确认一次，不设确认截止。
 // 附件校验先于落库：非 image / 超过 9 张 / 单张超 20MB → 400，整单不保存
 
 // Response
@@ -193,7 +202,7 @@
 
 ---
 
-> `confirm_deadline` 仅 `need_confirm=true` 时有值；家长端在截止后不可确认。老师端可用该字段显示「确认截止 / 已截止」。
+> `need_confirm` 默认 `false`。v1 不设确认截止；家长确认只执行一次。
 
 ### PUT `/teacher/notices/:id`
 
@@ -218,11 +227,10 @@
     }
   ],
   "need_confirm": true,
-  "confirm_deadline": "2026-03-20T18:00:00Z", // need_confirm=true 且 status=1/2 时必填：带时区 RFC3339，且晚于发送时间（status=1 晚于 scheduled_at，status=2 晚于当前时间）；status=0 时忽略并置空
   "scheduled_at": null            // status=1 必填：带时区 RFC3339 且晚于当前时间
 }
 
-// 完整性：status=0 要求标题或正文至少一项非空；status=1/2 要求标题、正文、class_ids 均非空；need_confirm=true 且 status=1/2 时 confirm_deadline 必填且晚于发送时间（status=1 晚于 scheduled_at，status=2 晚于当前时间）；need_confirm=false 或 status=0 时忽略并置空。
+// 完整性：status=0 要求标题或正文至少一项非空；status=1/2 要求标题、正文、class_ids 均非空；need_confirm 默认 false，不设确认截止。
 // 发布失败（如正文为空）返回 400 且草稿内容不变。
 
 // Response
@@ -235,9 +243,46 @@
 
 ---
 
+### POST `/teacher/notices/preview`
+
+> 发布前预览家长端卡片；不创建通知。接收人数与发布后的 `read_stats.total_count` 同口径，按家长账号去重。
+
+```json
+// Request：与 POST /teacher/notices 相同，status 省略时按 2 校验
+{
+  "category": "activity",
+  "title": "秋季运动会",
+  "content": "请家长按安排到场。",
+  "class_ids": [1, 2],
+  "need_confirm": false,
+  "attachments": []
+}
+
+// Response
+{
+  "title": "秋季运动会",
+  "content": "请家长按安排到场。",
+  "category": "activity",
+  "category_label": "活动",
+  "class_names": ["小一班", "小二班"],
+  "class_count": 2,
+  "recipient_count": 27,
+  "need_confirm": false,
+  "attachments": []
+}
+```
+
+> 同一家长多个孩子在目标范围内只计一人；预览不写 `notices` / `notice_targets` / 附件。
+> `status` 与 `scheduled_at` 校验和 `POST /teacher/notices` 完全一致：省略 `status` 才按发布校验；
+> 非法状态、定时通知缺少/使用过期 `scheduled_at` 均返回相同的 `400` / `40014`。
+
+---
+
 ### DELETE `/teacher/notices/:id`
 
-> 删除通知（仅草稿可删除；非草稿返回 400 业务错误，需先撤回/等待发送）
+> 删除通知（仅草稿可删除；非草稿返回 400 业务错误，需先撤回/等待发送）。
+>
+> **Legacy compatibility only**：v1 页面不暴露删除入口。
 
 ```json
 // Response
@@ -248,7 +293,9 @@
 
 ### PUT `/teacher/notices/:id/revoke`
 
-> 撤回已发布的通知（仅 `status=2` 可撤回；草稿/定时返回 400 业务错误）
+> 撤回已发布的通知（仅 `status=2` 可撤回；草稿/定时返回 400 业务错误）。
+>
+> **Legacy compatibility only**：v1 页面不暴露撤回入口；存量撤回通知只读展示。
 
 ```json
 // Request
@@ -266,7 +313,9 @@
 
 ### POST `/teacher/notices/:id/remind`
 
-> 一键提醒未读家长
+> 一键提醒未读家长。只写站内消息，不承诺微信订阅消息；已读未确认/已确认家长不在提醒范围。
+>
+> 同一通知同一家长以 `notice_reminders.(notice_id,user_id)` 唯一键实现滚动 24 小时去重；重复或并发点击不会重复写消息。提醒不改变已读/已确认统计。
 
 ```json
 // Request
@@ -274,10 +323,15 @@
 
 // Response
 {
+  "notice_id": 1,
   "reminded_count": 5,
+  "skipped_count": 0,
+  "unread_count": 5,
   "message": "已向5位未读家长发送提醒"
 }
 ```
+
+> `skipped_count` 表示本次因 24 小时窗口已存在而跳过的未读家长数；`unread_count` 是提醒后的当前未读家长数。
 
 ---
 
@@ -286,9 +340,10 @@
 > 已读 / 未读 / 已确认 / 待确认家长名单（每家长一行，多孩去重）
 
 ```json
-// Query: ?status=unread&page=1&page_size=50
+// Query: ?status=unread&q=乐乐&page=1&page_size=50
 // status: unread=未读（无读记录，默认） / unconfirmed=已读未确认 / confirmed=已确认 / read=已读（含已确认）
 //         非法值返回 400（业务码 40014）
+// q: 可选，按家长昵称或代表幼儿姓名模糊搜索；不改变四个全量计数
 // page / page_size: 名单分页，默认 1 / 20，page_size 上限 100
 
 // Response

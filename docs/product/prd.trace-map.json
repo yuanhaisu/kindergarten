@@ -47,7 +47,8 @@
         "TC-PRN-NOTI-003",
         "TC-PRN-NOTI-004",
         "TC-PRN-NOTI-008",
-        "TC-PRN-NOTI-009"
+        "TC-PRN-NOTI-009",
+        "TC-NEW-NTC-0042"
       ]
     },
     "parent/07a-notice-confirm": {
@@ -56,7 +57,8 @@
         "TC-PRN-NOTI-002",
         "TC-PRN-NOTI-003",
         "TC-PRN-NOTI-004",
-        "TC-PRN-NOTI-010"
+        "TC-PRN-NOTI-010",
+        "TC-NEW-NTC-0042"
       ]
     },
     "parent/08-leave-index": {
@@ -401,20 +403,12 @@
         "TC-NEW-NTC-0022",
         "TC-NEW-NTC-0030",
         "TC-NEW-NTC-0031",
-        "TC-NEW-NTC-0035"
+        "TC-NEW-NTC-0035",
+        "TC-NEW-NTC-0045"
       ]
     },
     "teacher/08a-notice-detail": {
       "tc": [
-        "TC-TCH-NOTI-011",
-        "TC-TCH-NOTI-012",
-        "TC-TCH-NOTI-013",
-        "TC-TCH-NOTI-014",
-        "TC-TCH-NOTI-015",
-        "TC-TCH-NOTI-016",
-        "TC-TCH-NOTI-017",
-        "TC-TCH-NOTI-018",
-        "TC-TCH-NOTI-019",
         "TC-TCH-NOTI-026",
         "TC-TCH-NOTI-027",
         "TC-NEW-NTC-0021",
@@ -422,7 +416,8 @@
         "TC-NEW-NTC-0026",
         "TC-NEW-NTC-0027",
         "TC-NEW-NTC-0032",
-        "TC-NEW-NTC-0033"
+        "TC-NEW-NTC-0033",
+        "TC-NEW-NTC-0046"
       ]
     },
     "teacher/08b-notice-receipts": {
@@ -437,7 +432,12 @@
         "TC-NEW-NTC-0027",
         "TC-NEW-NTC-0034",
         "TC-NEW-NTC-0035",
-        "TC-NEW-NTC-0036"
+        "TC-NEW-NTC-0036",
+        "TC-NEW-NTC-0038",
+        "TC-NEW-NTC-0039",
+        "TC-NEW-NTC-0040",
+        "TC-NEW-NTC-0043",
+        "TC-NEW-NTC-0046"
       ]
     },
     "teacher/09-tasks-index": {

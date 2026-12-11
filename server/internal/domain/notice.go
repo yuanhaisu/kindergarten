@@ -81,6 +81,17 @@ type NoticeReadLog struct {
 
 func (NoticeReadLog) TableName() string { return "notice_read_logs" }
 
+// NoticeReminder 记录某家长上次收到某通知的站内提醒时间。
+// (notice_id, user_id) 唯一键把并发点击串行化，last_reminded_at 实现滚动 24 小时去重。
+type NoticeReminder struct {
+	BaseModel
+	NoticeID       uint64    `json:"notice_id" gorm:"not null;uniqueIndex:idx_notice_reminder,priority:1"`
+	UserID         uint64    `json:"user_id" gorm:"not null;uniqueIndex:idx_notice_reminder,priority:2;index"`
+	LastRemindedAt time.Time `json:"last_reminded_at" gorm:"not null;index"`
+}
+
+func (NoticeReminder) TableName() string { return "notice_reminders" }
+
 // NoticeTemplate 通知模板
 type NoticeTemplate struct {
 	SoftDeleteModel

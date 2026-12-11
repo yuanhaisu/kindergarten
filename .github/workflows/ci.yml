@@ -187,6 +187,12 @@ jobs:
       - name: C5 migration rollback and reapply
         working-directory: server
         run: |
+          # 00018 Down：通知提醒去重表移除。
+          go run ./cmd/migrate down
+          if go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'notice_reminders'" | grep -q notice_reminders; then
+            echo "::error::00018 Down 后 notice_reminders 仍存在"
+            exit 1
+          fi
           # 00017 Down：历史表、版本/撤回字段与 append-only 触发器移除。
           go run ./cmd/migrate down
           if go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'task_checkin_revisions'" | grep -q task_checkin_revisions; then
@@ -204,6 +210,8 @@ jobs:
             exit 1
           fi
           go run ./cmd/migrate up
+          go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'notice_reminders'" | grep -q notice_reminders
+          go run ./cmd/dbcheck notice_reminders
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM parent_tasks LIKE 'allow_late_submission'" | grep -q allow_late_submission
           go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'task_checkin_revisions'" | grep -q task_checkin_revisions
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM task_check_ins LIKE 'version'" | grep -q version
@@ -380,6 +388,46 @@ jobs:
             echo "::error::老师邀请名单真实 MySQL 回归未执行或未通过：TestTeacherClassStudents_IncludesInviteRosterFields"
             exit 1
           fi
+
+      - name: Run notice backend batch (fail closed, no skips)
+        working-directory: server
+        env:
+          KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
+        run: |
+          set -o pipefail
+          go test -json ./internal/service -count=1 -timeout 600s -p 1 \
+            -run '^(TestTeacherNoticeStatusAndScheduleValidation|TestTeacherNoticePreview_|TestTeacherNoticeDetail_|TestTeacherNoticeList_|TestTeacherNoticeRemind_|TestTeacherNoticeHomeTodo_|TestTeacherNoticeReceipt_SearchesParentAndStudent|TestParentNoticeRevoked_DetailReadOnly|TestParentNoticeRevokeVs|TestIdentityMerge_DedupesPerTableUniqueKeys)' \
+            | tee /tmp/notice-backend.json
+          if grep -q '"Action":"skip"' /tmp/notice-backend.json; then
+            echo "::error::notice backend 出现 skip：CI 不允许静默跳过"
+            grep -E '"Action":"skip"' /tmp/notice-backend.json | tail -20
+            exit 1
+          fi
+          for name in \
+            TestTeacherNoticeStatusAndScheduleValidation \
+            TestTeacherNoticePreview_DedupesParentsAndDefaultsToReadOnly \
+            TestTeacherNoticePreview_RejectsSameInvalidStatusAndScheduleAsCreate \
+            TestTeacherNoticeDetail_CreatorContainsOnlyDisplayFields \
+            TestTeacherNoticeList_OverviewStatsUseFullPublishedSet \
+            TestTeacherNoticeRemind_OnlyUnreadAndPersistent24hDedupe \
+            TestTeacherNoticeRemind_ConcurrentCallsAreIdempotent \
+            TestTeacherNoticeRemind_MessageFailureRollsBackWindow \
+            TestTeacherNoticeReceipt_SearchesParentAndStudent \
+            TestTeacherNoticeRemind_RejectsUnpublished \
+            TestTeacherNoticeHomeTodo_RemindActionUsesUnreadRoute \
+            TestTeacherNoticeHomeTodo_OverviewUsesTargetScopeAndReadStats \
+            TestTeacherNoticeHomeTodo_OverviewCountsBeyondLatest50 \
+            TestTeacherNoticeRemind_IdentityMergeKeepsLatestWindow \
+            TestTeacherNoticeRemind_ReadSerializesOnNoticeRowLock \
+            TestParentNoticeRevoked_DetailReadOnly \
+            TestParentNoticeRevokeVsRead_SerializesBeforeWrite \
+            TestParentNoticeRevokeVsConfirm_SerializesBeforeWrite \
+            TestIdentityMerge_DedupesPerTableUniqueKeys; do
+            if ! grep -q '"Action":"pass".*"Test":"'"$name"'"' /tmp/notice-backend.json; then
+              echo "::error::notice backend 关键用例 $name 未执行或未通过"
+              exit 1
+            fi
+          done
 
       - name: Run calendar semantics tests (fail closed, no skips)
         working-directory: server

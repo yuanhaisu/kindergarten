@@ -115,6 +115,8 @@ func newNMTCleanup(t *testing.T, db *gorm.DB) {
 	}
 	// 子表先删；Unscoped 确保软删行也真正移除，避免唯一索引被下一轮夹具占用。
 	del(&domain.NoticeReadLog{}, "user_id >= ? AND user_id < ?", 990200, 990300)
+	del(&domain.NoticeReminder{}, "user_id >= ? AND user_id < ?", 990200, 990300)
+	del(&domain.Message{}, "user_id >= ? AND user_id < ?", 990200, 990300)
 	del(&domain.NoticeTarget{}, "kindergarten_id = ?", testNMTKG)
 	del(&domain.Notice{}, "kindergarten_id = ?", testNMTKG)
 	del(&domain.ClassTeacher{}, "user_id >= ? AND user_id < ?", 990200, 990300)

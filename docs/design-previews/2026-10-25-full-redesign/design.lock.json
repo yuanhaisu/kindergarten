@@ -23,8 +23,8 @@
       "tabbar": true,
       "status": "accepted",
       "reviewedAt": "2026-12-12",
-      "codeCommit": "da37052c-dirty",
-      "reason": "#315 动态模块边界修复：仅授权缓存读取逻辑变化，页面结构、样式与交互不变；teacher test/build 与边界行为回归通过。"
+      "codeCommit": "465c3697",
+      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
     },
     "teacher/02-login": {
       "source": "teacher/src/pages/auth/login.vue",
@@ -38,12 +38,14 @@
     },
     "teacher/03-notice-create": {
       "source": "teacher/src/pages/notice/create.vue",
-      "sha256": "2e195da3e5e09f7330404b3a8c389c4468f5d75583dd376ddbe77e3e72b5b668",
-      "depsSha": "64bdb1474cfef59c91bb5ce66b41c4f9f8961d06e83527230009e64ee97c1bc2",
+      "sha256": "ece7e59197ac62e95ae1914bbab50b09df85a0ad11264662f6cdd407639dc42d",
+      "depsSha": "2aaca2c081457c74d0c2febb7e5e1cd27d3ab93b483245edbf5d8fd703951815",
       "title": "发布通知",
       "tabbar": false,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "dfcb18b"
+      "status": "accepted",
+      "reviewedAt": "2026-12-11",
+      "codeCommit": "175a919b",
+      "reason": "#317 review functional fixes; share BLOCKED; DNA/runtime pending #326"
     },
     "teacher/04-growth-index": {
       "source": "teacher/src/pages/growth/index.vue",
@@ -54,7 +56,7 @@
       "status": "accepted",
       "reviewedAt": "2026-12-12",
       "codeCommit": "50229301",
-      "reason": "#315 动态模块边界修复：仅授权缓存读取逻辑变化，页面结构、样式与交互不变；teacher test/build 与边界行为回归通过。"
+      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
     },
     "teacher/05-growth-create": {
       "source": "teacher/src/pages/growth/create.vue",
@@ -65,7 +67,7 @@
       "status": "accepted",
       "reviewedAt": "2026-12-12",
       "codeCommit": "42cd7fa7",
-      "reason": "#315 动态模块边界修复：仅授权缓存读取逻辑变化，页面结构、样式与交互不变；teacher test/build 与边界行为回归通过。"
+      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
     },
     "teacher/06-growth-detail": {
       "source": "teacher/src/pages/growth/detail.vue",
@@ -76,7 +78,7 @@
       "status": "accepted",
       "reviewedAt": "2026-12-12",
       "codeCommit": "b1f8da7c",
-      "reason": "#315 动态模块边界修复：仅授权缓存读取逻辑变化，页面结构、样式与交互不变；teacher test/build 与边界行为回归通过。"
+      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
     },
     "teacher/07-pickup-index": {
       "source": "teacher/src/pages/pickup/index.vue",
@@ -181,7 +183,7 @@
       "status": "accepted",
       "reviewedAt": "2026-12-12",
       "codeCommit": "fe17915d",
-      "reason": "#315 动态模块边界修复：仅授权缓存读取逻辑变化，页面结构、样式与交互不变；teacher test/build 与边界行为回归通过。"
+      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
     },
     "teacher/17-more-index": {
       "source": "teacher/src/pages/more/index.vue",
@@ -192,7 +194,7 @@
       "status": "accepted",
       "reviewedAt": "2026-12-12",
       "codeCommit": "42a457cb",
-      "reason": "#315 动态模块边界修复：仅授权缓存读取逻辑变化，页面结构、样式与交互不变；teacher test/build 与边界行为回归通过。"
+      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
     },
     "teacher/18-messages-index": {
       "source": "teacher/src/pages/messages/index.vue",
@@ -242,14 +244,14 @@
     },
     "teacher/23-notice-index": {
       "source": "teacher/src/pages/notice/index.vue",
-      "sha256": "ce7ca35ba30ebf87492d33230a07e7082be8f4341a0fed34f572b4e1a50a8e0a",
-      "depsSha": "e692b2c6d634ebd2cb5c04e74c054701583ccaaa3e87bca0ac8e01cb90fa903c",
+      "sha256": "8ce22a6cd50739663fc6f2b172839f69b4f908ec8247239e25943db7d12d15ba",
+      "depsSha": "bccaca1c5e0cdc89196e1160855b4644d2a4c962e379a4d87f59d57d73f6a14d",
       "title": "通知",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "30a2beee-dirty",
-      "reason": "#315 review r2 behavior fixes; DNA/runtime evidence pending #326"
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "a6169825-dirty",
+      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
     }
   }
 }

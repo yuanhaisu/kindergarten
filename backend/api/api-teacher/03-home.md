@@ -50,7 +50,7 @@
 - `class_name` / `class_info.title_label`：当前班级与职务；为空时客户端不得编造班级名或「主班老师」。
 - `pending_approvals`：仅请假审批数量；工作台「待处理」总数以 `GET /teacher/home/todos` 返回条数为准。
 - `todo_count`：服务端给出的待处理总数参考值；客户端 sheet 仍以实际 todos 列表渲染。
-- `unread_notices`：需关注的已发布通知**条数**，不是家长人数，不得用于「待确认家长」文案。
+- `unread_notices`：需关注的已发布通知**条数**，不是家长人数，不得用于「待确认家长」文案；目标班命中的已发布通知中至少有一位目标家长未读，同一通知多班/多孩只计一次，统计完整通知集，不受最近 50 条限制。
 
 ---
 
@@ -79,10 +79,10 @@
       "id": "notice-unread-remind",
       "type": "notice_unread_remind",
       "type_name": "通知提醒",
-      "title": "班级通知未读提醒",
-      "description": "还有2条通知需要关注，可转发到微信群提醒家长查看",
-      "reference_id": null,
-      "actions": ["share"],
+      "title": "\"春季出游活动\"通知未读提醒",
+      "description": "还有5位家长未读，可前往回执提醒",
+      "reference_id": 201,
+      "actions": ["remind"],
       "priority": "normal",
       "created_at": "2026-03-19T09:00:00Z"
     },
@@ -102,8 +102,7 @@
 ```
 
 - `type_name` 为服务端中文标签；客户端优先使用，缺失时按 `type` 映射。
-- 通知未读提醒当前是**班级级聚合项**，`reference_id` 为 `null`，动作为客户端原生转发 `share`；不得虚构单条通知 ID 或家长人数。
-- 若后续服务端返回具体通知 `reference_id` 与 `remind` 动作，客户端才可进入该通知回执页。
+- 通知未读提醒携带具体通知 `reference_id` 与 `remind` 动作；客户端进入该通知回执页，不虚构单条通知 ID 或家长人数。
 
 ---
 
@@ -114,7 +113,7 @@
 ```json
 // Request
 {
-  "action": "approve",          // approve | reject | go_record；share 由客户端原生转发，不调用本接口
+  "action": "approve",          // approve | reject | remind | go_record；share 由客户端原生转发，不调用本接口
   "remark": "注意休息"           // 可选，审批备注；reject 时必填
 }
 
@@ -125,3 +124,7 @@
   "message": "已同意请假申请"
 }
 ```
+
+> 工作台通知待办的 `remind` 只表示导航到 08b 未读 tab；兼容动作端点返回
+> `status="pending"` 与导航提示，不发送站内消息、不返回提醒成功。实际提醒只由
+> `POST /teacher/notices/:id/remind` 触发。

@@ -103,7 +103,7 @@ test("通知页消费 id/tab/from 并直接进入真实回执", async () => {
     params: { status: "unread", page: 1, page_size: RECEIPT_PAGE_SIZE }
   }])
 
-  harness.state.closeReceipts()
+  harness.state.handleReceiptBack()
   assert.equal(harness.calls.back, 1, "from=02 的回执返回应回到来源工作台")
 })
 
