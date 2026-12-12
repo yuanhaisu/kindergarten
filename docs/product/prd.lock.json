@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11",
+  "generatedAt": "2026-12-12",
   "baseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd"
@@ -638,7 +638,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-19-pickup-authorized.md",
-        "hash": "628320c038879b94d0e274ff3aab1d465638209ba28e3dcf6cf0e444aa241980"
+        "hash": "de87510bf24bb1933da853950e8694c2fc74c36c1d864a85d8920145ae38ae7c"
       },
       "contracts": {
         "backend/api/api-parent/05-pickup.md": "5c3d377c575987a64ea80ce788a14abdc8f9c86e68647201e75aad3a1739f062"
@@ -651,8 +651,8 @@
         "detail-rejected",
         "history"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "A11/#311 contract correction: valid PUT phone example and allow_pickup=false cascade; runtime evidence remains pending #325"
+      "reviewedAt": "2026-12-12",
+      "reason": "PRD 19 证据行测试项数修正 48→49（#311 spec 复审文档 nit）"
     },
     "parent/20-pickup-authorized-create": {
       "scope": "v1",

@@ -143,6 +143,6 @@
 - DOM/状态：`docs/product/evidence/parent-19-pickup-authorized/{default,empty,detail,detail-pending,detail-rejected,history}.json`
 - 截图：同目录 `*.png`
 - 源码：`parent-chosen/19-pickup-authorized/{app.js,index.html}`、`_shared/nav.js`
-- 实现回归：`parent/tests/pickup-authorized-page.test.mjs`（48 项；tabs、详情分支、删除底部确认 sheet、越权关闭、历史重试、tabBar 回退、全局错误/加载、CTA 命中区、允许接走关闭与其他权限独立展示）
+- 实现回归：`parent/tests/pickup-authorized-page.test.mjs`（49 项；tabs、详情分支、删除底部确认 sheet、越权关闭、历史重试、tabBar 回退、全局错误/加载、CTA 命中区、允许接走关闭与其他权限独立展示）
 - runtime/DNA 真实证据：pending #325（本轮不 accept、不伪造截图/DOM 证据）
 - 契约：`backend/api/api-parent/05-pickup.md`
