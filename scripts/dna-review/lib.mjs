@@ -17,18 +17,57 @@ import { pathToFileURL } from 'node:url';
 import { checkDesignSystem } from './design-system.mjs';
 import { measureContrast } from './contrast.mjs';
 
+// This harness runs on Windows dev machines and on Linux CI, so browser lookup
+// cannot assume one OS. An explicit env var always wins (CI points it at the
+// installed Chrome); then we probe the platform's usual install locations, then
+// PATH. Keep the Windows paths first so existing local behavior is unchanged.
+const CHROME_ENV_VARS = ['CHROME_BIN', 'CHROME_PATH', 'PUPPETEER_EXECUTABLE_PATH'];
+
 const CHROME_CANDIDATES = [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/Applications/Chromium.app/Contents/MacOS/Chromium',
+  '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+  '/usr/bin/google-chrome',
+  '/usr/bin/google-chrome-stable',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+  '/usr/local/bin/google-chrome',
+  '/snap/bin/chromium',
 ];
+
+const CHROME_BIN_NAMES = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'chrome'];
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+function findOnPath(names) {
+  const dirs = (process.env.PATH || '').split(path.delimiter).filter(Boolean);
+  const suffixes = process.platform === 'win32' ? ['', '.exe'] : [''];
+  for (const dir of dirs) {
+    for (const name of names) {
+      for (const suffix of suffixes) {
+        const candidate = path.join(dir, `${name}${suffix}`);
+        if (fs.existsSync(candidate)) return candidate;
+      }
+    }
+  }
+  return null;
+}
+
 function findChrome() {
+  for (const name of CHROME_ENV_VARS) {
+    const fromEnv = process.env[name];
+    if (fromEnv && fs.existsSync(fromEnv)) return fromEnv;
+  }
   const found = CHROME_CANDIDATES.find((p) => fs.existsSync(p));
-  if (!found) throw new Error('headless Chrome/Edge not found');
-  return found;
+  if (found) return found;
+  const fromPath = findOnPath(CHROME_BIN_NAMES);
+  if (fromPath) return fromPath;
+  throw new Error(
+    `headless Chrome/Chromium not found; set CHROME_BIN to the browser executable (tried: ${CHROME_CANDIDATES.join(', ')})`,
+  );
 }
 
 function freePort() {
@@ -170,6 +209,9 @@ export async function openSession(file, { width = 390, height = 844, timeout = 2
       `--remote-debugging-port=${port}`,
       `--user-data-dir=${profile}`,
       `--window-size=${width},${height}`,
+      // CI runs in a container/AppArmor context where the Chrome sandbox cannot
+      // start; these pages are trusted local file:// prototypes only.
+      ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage'] : []),
       '--no-first-run',
       '--no-default-browser-check',
       '--allow-file-access-from-files',
