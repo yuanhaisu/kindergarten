@@ -325,11 +325,17 @@ const artReadme = illustrationGroups.map((group) => {
   ].join('\n');
 }).join('\n\n');
 
+// 批次自带 teacher-dna.css/js 时，README 必须显式声明它们是探索资产而非生产 token；
+// design-sync.test.mjs 会校验这一点，且本脚本每次重建 README 都会覆盖手改内容。
+const teacherDnaNote = ['_shared/teacher-dna.css', '_shared/teacher-dna.js'].some((file) => fs.existsSync(path.join(root, file)))
+  ? '> **探索资产边界**：`_shared/teacher-dna.css` 与 `_shared/teacher-dna.js` 是早期老师端视觉探索资产，包含独立硬编码样式，**不是生产 design token，禁止用于生产验收**。生产样式仍以 `shared-design-tokens/tokens.json` 及已接受页面为准；除非未来明确迁入 token 体系，否则不要把这批 CSS 当作实现基准。\n'
+  : '';
+
 const readme = `# ${M.readmeTitle}
 
 ${M.readmeLead}
 
-- 页面总数：${total}
+${teacherDnaNote}${teacherDnaNote ? '\n' : ''}- 页面总数：${total}
 - 已出稿：${ready}
 ${M.readmeShared}
 - 设计系统：\`${M.designSystem}\`

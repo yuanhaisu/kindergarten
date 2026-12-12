@@ -356,7 +356,10 @@ func (s *HealthCheckService) SubmitBatch(ctx context.Context, kgID, doctorID uin
 	if err := validateHealthBatchReq(req); err != nil {
 		return nil, err
 	}
-	requestHash := healthBatchRequestHash(req)
+	requestHash, err := healthBatchRequestHash(req)
+	if err != nil {
+		return nil, err
+	}
 	if existing, err := s.hc.FindBatchByKey(ctx, kgID, doctorID, req.IdempotencyKey); err != nil {
 		return nil, err
 	} else if existing != nil {
@@ -366,10 +369,6 @@ func (s *HealthCheckService) SubmitBatch(ctx context.Context, kgID, doctorID uin
 		return replayHealthBatch(existing)
 	}
 
-	policy, err := s.policy.GetHealthPolicy(ctx, kgID)
-	if err != nil {
-		return nil, err
-	}
 	queueRows, err := s.hc.ListQueue(ctx, kgID, req.ClassID, req.Date)
 	if err != nil {
 		return nil, err
@@ -390,7 +389,7 @@ func (s *HealthCheckService) SubmitBatch(ctx context.Context, kgID, doctorID uin
 			result.Results = append(result.Results, failedHealthBatchItem(item.PickupRecordID, 0, item.OverallStatus, ErrHealthCheckQueueItemNotFound, "该送入记录不在当前班级/日期队列中"))
 			continue
 		}
-		result.Results = append(result.Results, s.submitBatchItem(ctx, kgID, doctorID, req.Date, row, item, policy))
+		result.Results = append(result.Results, s.submitBatchItem(ctx, kgID, doctorID, req.Date, row, item))
 	}
 	for _, item := range result.Results {
 		if item.Success {
@@ -431,7 +430,7 @@ func (s *HealthCheckService) SubmitBatch(ctx context.Context, kgID, doctorID uin
 	return result, nil
 }
 
-func (s *HealthCheckService) submitBatchItem(ctx context.Context, kgID, doctorID uint64, date string, row repository.HealthCheckQueueRow, item SubmitHealthCheckBatchItem, policy HealthPolicy) HealthCheckBatchItemResult {
+func (s *HealthCheckService) submitBatchItem(ctx context.Context, kgID, doctorID uint64, date string, row repository.HealthCheckQueueRow, item SubmitHealthCheckBatchItem) HealthCheckBatchItemResult {
 	result := HealthCheckBatchItemResult{
 		PickupRecordID: item.PickupRecordID,
 		CheckID:        row.ID,
@@ -545,10 +544,13 @@ func validateHealthBatchReq(req SubmitHealthCheckBatchReq) error {
 	return nil
 }
 
-func healthBatchRequestHash(req SubmitHealthCheckBatchReq) string {
-	payload, _ := json.Marshal(req)
+func healthBatchRequestHash(req SubmitHealthCheckBatchReq) (string, error) {
+	payload, err := json.Marshal(req)
+	if err != nil {
+		return "", fmt.Errorf("encode health batch request hash: %w", err)
+	}
 	sum := sha256.Sum256(payload)
-	return hex.EncodeToString(sum[:])
+	return hex.EncodeToString(sum[:]), nil
 }
 
 func replayHealthBatch(batch *domain.HealthCheckBatch) (*HealthCheckBatchResult, error) {

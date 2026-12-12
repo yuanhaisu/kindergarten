@@ -222,14 +222,14 @@
     },
     "teacher/20-doctor-checkin": {
       "source": "teacher/src/pages/doctor/checkin.vue",
-      "sha256": "4677986bada02039f03291a074b9177c6b7e9109d21c85bc343f6ebd3686d7a3",
-      "depsSha": "0f8927fa8e78a341d24601c4a4cff82ee46a9eb364c031ed19927b54fda182e8",
+      "sha256": "186cd31bb10cec81e9ff5b94117747ae41df2876d31bc76559a2a3a25cb01ecb",
+      "depsSha": "eecaa7c0b92e2d1bfbf920b8571724b93ed24d03a481a772c6145cf067157921",
       "title": "入园晨检",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-12",
-      "codeCommit": "22398d87",
-      "reason": "P2 fixes: symptom-without-conclusion blocks submit, terminal batch failures leave retry state, check_id write-back, 88rpx conclusion chip (review r1)"
+      "codeCommit": "22398d87-dirty",
+      "reason": "PR #328 final gate: chip min-height 改用 $component-input-height（原 88rpx 同值），无视觉变化；teacher-dna 仍 pending #326"
     },
     "teacher/21-doctor-calendar": {
       "source": "teacher/src/pages/doctor/calendar.vue",

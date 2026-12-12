@@ -1428,7 +1428,7 @@ onLoad(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 88rpx;
+  min-height: $component-input-height;
   border: 2rpx solid $color-border-hairline;
   border-radius: $border-radius-full;
   background: $color-bg-card;
