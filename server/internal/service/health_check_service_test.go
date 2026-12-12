@@ -629,7 +629,16 @@ func TestGetQueueAndStats_ExcludeStudentClassAndHealthCheckDirtyLinks(t *testing
 	ctx := context.Background()
 
 	// 脏数据 1：幼儿当前班级与送入记录班级不一致 → 队列与统计都不得纳入。
-	require.NoError(t, f.db.Model(&domain.Student{}).Where("id = ?", hcTestStudent).Update("class_id", hcTestClass+999).Error)
+	// goose 干净库有 fk_students_class，不能写不存在的班级：建一个真实存在的「另一班」，
+	// 既满足外键，又能覆盖「幼儿班级 ≠ 送入班级」的脏关联。
+	dirtyClass := &domain.Class{
+		BaseModel:      domain.BaseModel{ID: hcTestClass + 999},
+		KindergartenID: hcTestKG,
+		Name:           "晨检脏数据班",
+	}
+	require.NoError(t, f.db.Create(dirtyClass).Error)
+	t.Cleanup(func() { f.db.Unscoped().Where("id = ?", dirtyClass.ID).Delete(&domain.Class{}) })
+	require.NoError(t, f.db.Model(&domain.Student{}).Where("id = ?", hcTestStudent).Update("class_id", dirtyClass.ID).Error)
 	queue, err := f.svc.GetQueueWithPolicy(ctx, hcTestKG, nil, day)
 	require.NoError(t, err)
 	assert.Empty(t, queue.List, "幼儿班级与送入班级不一致的脏数据不得进入队列")
