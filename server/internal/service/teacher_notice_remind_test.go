@@ -32,16 +32,66 @@ func teacherNoticeMessages(t *testing.T, f *nmtFixture, userID uint64) []domain.
 	return list
 }
 
+// failingNoticeMessagePool 只让 messages 的 INSERT 失败，其余语句透传。
+// GORM 的 Transaction 只认 TxBeginner / ConnPoolBeginner；只包装 ConnPool 的实现
+// 会让 Begin 直接报 invalid transaction，永远走不到消息写入。因此实现
+// ConnPoolBeginner，并把事务连接再包一层继续拦截消息 INSERT。
 type failingNoticeMessagePool struct {
 	gorm.ConnPool
 	err error
 }
 
 func (p failingNoticeMessagePool) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	if strings.Contains(strings.ToUpper(query), "INSERT INTO `MESSAGES`") {
+	if isNoticeMessageInsert(query) {
 		return nil, p.err
 	}
 	return p.ConnPool.ExecContext(ctx, query, args...)
+}
+
+func (p failingNoticeMessagePool) BeginTx(ctx context.Context, opts *sql.TxOptions) (gorm.ConnPool, error) {
+	beginner, ok := p.ConnPool.(gorm.TxBeginner)
+	if !ok {
+		return nil, gorm.ErrInvalidTransaction
+	}
+	tx, err := beginner.BeginTx(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	return &failingNoticeMessageTxPool{ConnPool: tx, err: p.err}, nil
+}
+
+// failingNoticeMessageTxPool 透传事务的提交/回滚，只在消息 INSERT 上注入失败，
+// 让「消息写失败 → 整个提醒事务回滚」走真实的事务路径。
+type failingNoticeMessageTxPool struct {
+	gorm.ConnPool
+	err error
+}
+
+func (p *failingNoticeMessageTxPool) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	if isNoticeMessageInsert(query) {
+		return nil, p.err
+	}
+	return p.ConnPool.ExecContext(ctx, query, args...)
+}
+
+func (p *failingNoticeMessageTxPool) Commit() error {
+	committer, ok := p.ConnPool.(gorm.TxCommitter)
+	if !ok {
+		return gorm.ErrInvalidTransaction
+	}
+	return committer.Commit()
+}
+
+func (p *failingNoticeMessageTxPool) Rollback() error {
+	committer, ok := p.ConnPool.(gorm.TxCommitter)
+	if !ok {
+		return gorm.ErrInvalidTransaction
+	}
+	return committer.Rollback()
+}
+
+func isNoticeMessageInsert(query string) bool {
+	return strings.Contains(strings.ToUpper(query), "INSERT INTO `MESSAGES`")
 }
 
 // TC-NEW-NTC-0037：预览按服务端目标范围去重家长；need_confirm 省略时为 false；

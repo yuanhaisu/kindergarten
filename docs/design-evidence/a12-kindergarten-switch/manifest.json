@@ -298,10 +298,10 @@
     "parent/tests/a12-evidence-bundle.test.mjs": "44ef4e59a256d3aa8d26ef3b44d728b7b6bc5541311ce05a9540692afce06f6c",
     "parent/src/utils/brand.js": "eaf2aba54f82a55799ba9ad61b7222b6edf8d29214d261e87657a4842b790c45",
     "parent/src/utils/kindergartenBrand.mjs": "21c810e49caf6a881e887f9afa1a17831c5e736dba16c17836c17941ec0e83f0",
-    "docs/tests/TEST_CATALOG.md": "b2e5fbee4da7c463b28f878451a5692c7892133802b3ac568ebc8ee2f74d7f9f",
+    "docs/tests/TEST_CATALOG.md": "ad548672565ed2ebc2193ee5f958fd154acd912fd698118ab6bde8026fdd9b44",
     "scripts/design-evidence.mjs": "4902f8981b5a8f34b1c5d7c042226528184a753b09ed377a3ed1b6390446659c",
     "scripts/design-evidence.test.mjs": "c95fd8f5dd043ca46eb3d9fd0ef8e3b1c1cad017be3131c01a547f68d328e6e0",
-    "docs/design-previews/2026-10-25-full-redesign/design.lock.json": "af8dbdb750e7e37341d57b3af5753b4298806231acdba863a52ef06da926efee"
+    "docs/design-previews/2026-10-25-full-redesign/design.lock.json": "f83f5b8f55530566adbebe97b727a1ab5956f59f191f56efa0a2a9722717111f"
   },
   "redaction": {
     "method": "Synthetic A12 kindergartens and parent account; local Pillow rectangular mask over profile account metadata; no external image-editing service",
