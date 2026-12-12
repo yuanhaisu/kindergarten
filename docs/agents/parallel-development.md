@@ -154,7 +154,7 @@ CI 失败时由主会话另起 fixer 修复；push 后旧 verdict 作废，必�
 
 > 单轮监听不设短超时，但**单轮结束不等于等待结束**：到运行上限就续起下一轮，整体仍等到 `MERGED` / `CLOSED`。起监听时把 PR 号与本轮开始时间（UTC）写进 subagent 提示，避免重起后算错档位。
 
-> PowerShell 不能执行 `~/bin/gh` 的 POSIX wrapper；PowerShell 里用 `& "C:\Program Files\GitHub CLI\gh.exe"`。Bash 里用 `~/bin/gh`。
+> Bash / PowerShell / cmd 统一直接调 `gh`（解析到 `C:\Program Files\GitHub CLI\gh.exe`）。不要执行无扩展名的 `~/bin/gh`——PowerShell 会弹「选取应用」；该 wrapper 已退役，`~/bin/gh.cmd` 仅作显式兜底。
 
 ## 提交与 PR 纪律
 

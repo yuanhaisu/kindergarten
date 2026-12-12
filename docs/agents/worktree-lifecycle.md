@@ -15,7 +15,7 @@ Grok bot 已于 2026-12-01 退役。PR 流程改为两个只读角色（`pr-veri
 | --- | --- |
 | 仓库（主工作树） | `D:\yuanhaisu\personal_projects\kindergarten` |
 | Shell | Windows PowerShell 5.1（`powershell -ExecutionPolicy Bypass`） |
-| gh | `C:\Program Files\GitHub CLI\gh.exe`（脚本会自动探测；Bash 用 `~/bin/gh`） |
+| gh | `C:\Program Files\GitHub CLI\gh.exe`（脚本会自动探测；各 shell 直接 `gh`，兜底 `~/bin/gh.cmd`） |
 | 代理 | `http://127.0.0.1:7890`，通过 `-Proxy` 传入；也可预先设置 `HTTPS_PROXY` |
 | 脚本 | `scripts\worktree-audit.ps1`、`scripts\worktree-clean.ps1` |
 
