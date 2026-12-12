@@ -16,6 +16,16 @@ export function submitCheck(id, body, options = {}) {
   return requestWithAuth({ ...options, url: `/doctor/health/check/${id}`, method: "PUT", data: body })
 }
 
+// 批量结论按 pickup_record_id 幂等；响应含逐人结果与失败项。
+export function submitHealthBatch(body, options = {}) {
+  return requestWithAuth({ ...options, url: "/doctor/health/checks/batch", method: "POST", data: body })
+}
+
+// 队列 id=0 时先前向创建 pending 晨检行，照片才能关联稳定 check_id。
+export function ensureHealthCheck(body, options = {}) {
+  return requestWithAuth({ ...options, url: "/doctor/health/check/ensure", method: "POST", data: body })
+}
+
 // 上传晨检照片，走统一上传通道（素材管理基线：biz_type=health）。
 // 返回 data.id 即关联接口所需的 file_id。
 export function uploadHealthPhoto(filePath, options = {}) {

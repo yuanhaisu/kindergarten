@@ -107,15 +107,28 @@ func TestRouterDoctorRoutesRequireConsentForTeacher(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	w := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/doctor/health/queue?date=2026-12-09", nil)
-	req.Header.Set("Authorization", "Bearer "+token)
-	engine.ServeHTTP(w, req)
+	for _, tc := range []struct {
+		method string
+		path   string
+		body   string
+	}{
+		{http.MethodGet, "/api/v1/doctor/health/queue?date=2026-12-09", ""},
+		{http.MethodPost, "/api/v1/doctor/health/checks/batch", `{"date":"2026-12-09","idempotency_key":"consent-test","items":[]}`},
+		{http.MethodPost, "/api/v1/doctor/health/check/ensure", `{"date":"2026-12-09","pickup_record_id":1}`},
+	} {
+		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+			req.Header.Set("Authorization", "Bearer "+token)
+			req.Header.Set("Content-Type", "application/json")
+			engine.ServeHTTP(w, req)
 
-	require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
-	var env struct {
-		Code int `json:"code"`
+			require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+			var env struct {
+				Code int `json:"code"`
+			}
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &env))
+			require.Equal(t, 40301, env.Code)
+		})
 	}
-	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &env))
-	require.Equal(t, 40301, env.Code)
 }

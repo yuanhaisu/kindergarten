@@ -4,10 +4,19 @@ import { onLoad } from "@dcloudio/uni-app"
 import { ensureLogin } from "@/utils/login"
 import {
   fetchHealthQueue,
-  submitCheck,
+  submitHealthBatch,
+  ensureHealthCheck,
   uploadHealthPhoto,
   addCheckMedia
 } from "@/api/doctor-health"
+import {
+  applyHealthBatchResult,
+  buildHealthBatchRequest,
+  buildHealthBatchRetry,
+  healthBatchCopy,
+  listRetryablePickupIds,
+  listSymptomWithoutConclusion
+} from "@/utils/healthBatch"
 import { formatDateLabel, formatWeekdayShort, todayKey } from "@/utils/time"
 import PageShell from "@/components/PageShell.vue"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
@@ -41,10 +50,12 @@ const completedOpen = ref(true)
 const drafts = reactive({})
 const media = reactive({})
 const uploading = reactive({})
-const submittingId = ref(0)
-const submittingStatus = ref(-1)
-const submitError = reactive({ id: 0, message: "" })
-let lastAttempt = null
+const submittingBatch = ref(false)
+const batchError = ref("")
+const batchInvalid = ref([])
+const batchRetryable = ref(false)
+let lastBatchAttempt = null
+let lastBatchResult = null
 
 const dateLabel = computed(() => formatDateLabel(date.value))
 const weekdayLabel = computed(() => formatWeekdayShort(date.value))
@@ -106,6 +117,48 @@ const pendingHint = computed(() => (pendingList.value.length ? "点开逐项检�
 const emptyAttention = computed(
   () => doneAll.value.filter((row) => Number(row.check_status) === 1 && Number(row.overall_status) !== 0).length
 )
+const exceptionCount = computed(
+  () => pendingList.value.filter((row) => Number(drafts[row.pickup_record_id]?.overall_status || 0) > 0).length
+)
+const retryableFailedIDs = computed(() =>
+  listRetryablePickupIds({ rows: pendingList.value, previousResult: lastBatchResult })
+)
+// 已选症状但结论仍是「健康」的幼儿：不能按健康静默提交（不会通知家长）。
+const unresolvedSymptomIDs = computed(() =>
+  listSymptomWithoutConclusion({ rows: pendingList.value, drafts })
+)
+const unresolvedSymptomText = computed(() => {
+  const names = unresolvedSymptomIDs.value.map((id) => {
+    const row = queue.value.find((entry) => Number(entry.pickup_record_id) === Number(id))
+    return row?.student_name || `幼儿 ${id}`
+  })
+  return names.join("、")
+})
+// 未收到响应的失败（网络/超时）重发原请求即可；已收到响应的失败只重试仍在待检的项。
+const retryActionable = computed(() => {
+  if (!batchRetryable.value) return false
+  if (lastBatchAttempt && !lastBatchAttempt.received) return Boolean(lastBatchAttempt.request)
+  return retryableFailedIDs.value.length > 0
+})
+const batchCopy = computed(() =>
+  healthBatchCopy({
+    classId: selectedClass.value,
+    exceptionCount: exceptionCount.value,
+    unresolvedCount: unresolvedSymptomIDs.value.length
+  })
+)
+const batchButtonText = computed(() => {
+  if (retryableFailedIDs.value.length) return `重试失败项（${retryableFailedIDs.value.length}）`
+  if (batchRetryable.value) return "重试提交"
+  return batchCopy.value.submit
+})
+const invalidBatchText = computed(() => {
+  const names = batchInvalid.value.map((item) => {
+    const row = queue.value.find((entry) => Number(entry.pickup_record_id) === Number(item.pickupRecordId))
+    return row?.student_name || `幼儿 ${item.pickupRecordId}`
+  })
+  return names.join("、")
+})
 
 function draftFor(id) {
   if (!drafts[id]) {
@@ -116,6 +169,7 @@ function draftFor(id) {
       mouth_status: 0,
       eye_status: 0,
       skin_status: 0,
+      overall_status: 0,
       remark: "",
       is_isolated: false
     }
@@ -151,27 +205,33 @@ function remarkLength(id) {
 }
 
 function selectClass(id) {
-  if (submittingId.value) return
+  if (submittingBatch.value || retryActionable.value) return
   selectedClass.value = id
   openId.value = 0
 }
 
 function toggleChild(row) {
-  if (submittingId.value) return
-  if (openId.value === row.id) {
+  if (submittingBatch.value) return
+  const pickupRecordId = Number(row.pickup_record_id)
+  if (openId.value === pickupRecordId) {
     openId.value = 0
     return
   }
-  draftFor(row.id)
-  if (!media[row.id]) media[row.id] = []
-  openId.value = row.id
+  draftFor(pickupRecordId)
+  if (!media[pickupRecordId]) media[pickupRecordId] = []
+  openId.value = pickupRecordId
 }
 
 function selectCheck(id, field, value) {
-  if (submittingId.value === id) return
+  if (submittingBatch.value) return
   const draft = draftFor(id)
   // 再点一次已选中的异常值 = 取消回「正常」；点「正常」始终归零。
   draft[field] = value === 0 ? 0 : draft[field] === value ? 0 : value
+}
+
+function selectConclusion(id, value) {
+  if (submittingBatch.value) return
+  draftFor(id).overall_status = value
 }
 
 function chipClass(id, field, value) {
@@ -196,14 +256,14 @@ function onRemarkInput(id, event) {
 }
 
 function toggleIsolation(id) {
-  if (submittingId.value === id) return
+  if (submittingBatch.value) return
   const draft = draftFor(id)
   draft.is_isolated = !draft.is_isolated
 }
 
-async function capturePhoto(id, category) {
-  if (submittingId.value) return
-  const key = `${id}:${category}`
+async function capturePhoto(pickupRecordId, category) {
+  if (submittingBatch.value) return
+  const key = `${pickupRecordId}:${category}`
   if (uploading[key]) return
   const meta = CHECK_BY_KEY[Object.keys(CHECK_BY_KEY).find((field) => CHECK_BY_KEY[field].category === category)]
   uni.chooseImage({
@@ -217,14 +277,25 @@ async function capturePhoto(id, category) {
         const up = await uploadHealthPhoto(filePath, { silent: true })
         const fileId = up.data && up.data.id
         if (!fileId) throw new Error("上传失败")
+        const row = queue.value.find((item) => Number(item.pickup_record_id) === Number(pickupRecordId))
+        let checkId = Number(row?.id || 0)
+        if (!checkId) {
+          const ensured = await ensureHealthCheck(
+            { date: date.value, pickup_record_id: pickupRecordId },
+            { silent: true }
+          )
+          checkId = Number(ensured.data?.id || 0)
+          if (!checkId) throw new Error("创建晨检记录失败")
+          if (row) row.id = checkId
+        }
         const linked = await addCheckMedia(
-          id,
+          checkId,
           { file_id: fileId, category, ref_desc: `${meta?.label || category}异常` },
           { silent: true }
         )
         if (!linked.data) throw new Error("关联失败")
-        if (!media[id]) media[id] = []
-        media[id].push(linked.data)
+        if (!media[pickupRecordId]) media[pickupRecordId] = []
+        media[pickupRecordId].push(linked.data)
         uni.showToast({ title: "照片已保存", icon: "success" })
       } catch (err) {
         uni.showToast({ title: err?.message || "拍照上传失败", icon: "none" })
@@ -235,78 +306,148 @@ async function capturePhoto(id, category) {
   })
 }
 
-function buildPayload(id, status) {
-  const draft = draftFor(id)
-  const raw = String(draft.temperature || "").trim()
-  if (!raw && policy.value.temperature_required) {
-    uni.showToast({ title: "本园要求录入体温", icon: "none" })
-    return null
-  }
-  if (raw && !Number.isFinite(Number(raw))) {
-    uni.showToast({ title: "请输入正确的体温", icon: "none" })
-    return null
-  }
-  // symptom_tags 由服务端派生；照片已通过 /media 单独关联。
-  return {
-    temperature: raw ? Number(raw) : null,
-    throat_status: draft.throat_status,
-    hand_status: draft.hand_status,
-    mouth_status: draft.mouth_status,
-    eye_status: draft.eye_status,
-    skin_status: draft.skin_status,
-    overall_status: status,
-    is_isolated: draft.is_isolated,
-    remark: String(draft.remark || "").trim()
-  }
+function newBatchKey() {
+  return `health-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
 }
 
-async function submit(id, status) {
-  if (submittingId.value) return
-  const payload = buildPayload(id, status)
-  if (!payload) return
-  submittingId.value = id
-  submittingStatus.value = status
-  submitError.id = 0
-  submitError.message = ""
-  lastAttempt = { id, status }
+function planBatch(rows, idempotencyKey) {
+  return buildHealthBatchRequest({
+    date: date.value,
+    classId: selectedClass.value,
+    rows,
+    drafts,
+    temperatureRequired: policy.value.temperature_required,
+    idempotencyKey
+  })
+}
+
+function clearRetryState() {
+  batchRetryable.value = false
+  lastBatchAttempt = null
+  lastBatchResult = null
+}
+
+async function runBatch(request) {
+  if (submittingBatch.value || !request) return
+  submittingBatch.value = true
+  batchError.value = ""
+  batchInvalid.value = []
+  batchRetryable.value = false
+  lastBatchAttempt = { request, received: false }
   try {
-    const res = await submitCheck(id, payload, { silent: true })
+    const res = await submitHealthBatch(request, { silent: true })
     const data = res.data || {}
-    if (Number(data.notify_failed_count) > 0) {
-      // 通知失败不能静默：保健医需要知道家长没收到。
+    lastBatchResult = data
+    lastBatchAttempt.received = true
+    queue.value = applyHealthBatchResult(queue.value, data)
+    for (const item of data.results || []) {
+      if (!item.success) continue
+      delete drafts[item.pickup_record_id]
+      delete media[item.pickup_record_id]
+    }
+    if (Number(data.failure_count) > 0) {
+      // 终态失败（数据冲突/已完成/离开队列）重发不会成功，不进入重试模式。
+      const retryable = listRetryablePickupIds({ rows: pendingList.value, previousResult: data })
+      batchRetryable.value = retryable.length > 0
+      batchError.value = `成功 ${Number(data.success_count || 0)} 人，失败 ${Number(data.failure_count || 0)} 人`
       uni.showModal({
-        title: "已记录",
-        content: `${data.notify_failed_count} 位家长通知失败，请线下告知`,
+        title: "部分提交失败",
+        content: retryable.length
+          ? `${batchError.value}。请重试失败项，成功结果已保留。`
+          : `${batchError.value}。失败项已完成或与队列冲突，无法原样重试，请刷新后核对。`,
         showCancel: false
       })
     } else {
-      const label = status === 0 ? "健康入园" : status === 1 ? "需观察" : "劝返就医"
-      const extra = Number(data.notified_count) > 0 ? " · 已通知家长" : ""
-      uni.showToast({ title: `${label}${extra}`, icon: "none" })
+      const notified = (data.results || []).reduce((sum, item) => sum + Number(item.notified_count || 0), 0)
+      const notifyFailed = (data.results || []).reduce((sum, item) => sum + Number(item.notify_failed_count || 0), 0)
+      if (notifyFailed > 0) {
+        uni.showModal({
+          title: "已记录",
+          content: `${notifyFailed} 位家长通知失败，请线下告知`,
+          showCancel: false
+        })
+      } else {
+        uni.showToast({ title: notified > 0 ? `提交成功 · 已通知 ${notified} 位家长` : "提交成功", icon: "none" })
+      }
+      clearRetryState()
     }
-    // 先就地移入已完成，队列上下文不闪断；随后后台校准服务端状态。
-    const row = queue.value.find((item) => item.id === id)
-    if (row) {
-      row.check_status = 1
-      row.overall_status = status
-    }
-    openId.value = 0
-    delete drafts[id]
-    delete media[id]
-    // 不 await：后台校准不应延长按钮禁用时间；loadQueue 内部已兜住错误。
     loadQueue({ background: true })
-  } catch {
-    submitError.id = id
-    submitError.message = "提交失败，请重试"
+  } catch (err) {
+    batchRetryable.value = true
+    batchError.value = err?.message || "提交失败，请重试"
   } finally {
-    submittingId.value = 0
-    submittingStatus.value = -1
+    submittingBatch.value = false
   }
 }
 
-function retrySubmit(id) {
-  if (submittingId.value || !lastAttempt || lastAttempt.id !== id) return
-  submit(id, lastAttempt.status)
+async function submitBatch() {
+  if (submittingBatch.value) return
+  // 已勾症状但结论仍为「健康」：按现状提交会把异常幼儿记成健康且不通知家长。
+  if (unresolvedSymptomIDs.value.length) {
+    batchError.value = `${unresolvedSymptomText.value}：已选症状但未选择结论，请先选择「需观察」或「劝返就医」`
+    openId.value = unresolvedSymptomIDs.value[0]
+    return
+  }
+  const { request, invalid } = planBatch(pendingList.value, newBatchKey())
+  batchInvalid.value = invalid
+  if (invalid.length) {
+    batchError.value = `${invalidBatchText.value}：${invalid[0].message}`
+    return
+  }
+  if (!request) {
+    batchError.value = "当前没有可提交的待检幼儿"
+    return
+  }
+  await runBatch(request)
+}
+
+async function retryBatch() {
+  if (submittingBatch.value || !lastBatchAttempt) return
+  if (!lastBatchAttempt.received) {
+    await runBatch(lastBatchAttempt.request)
+    return
+  }
+  // 失败项可能已在其他端完成或离开待检队列：此时必须清掉重试状态并退出重试模式，
+  // 否则会发出空请求，且班级切换被永久锁住。
+  if (!retryableFailedIDs.value.length) {
+    clearRetryState()
+    batchError.value = "失败项已完成、数据冲突或已离开待检列表，无法重试"
+    return
+  }
+  const retryableSet = new Set(retryableFailedIDs.value)
+  const unresolvedRetry = listSymptomWithoutConclusion({
+    rows: pendingList.value.filter((row) => retryableSet.has(Number(row.pickup_record_id))),
+    drafts
+  })
+  if (unresolvedRetry.length) {
+    const names = unresolvedRetry.map((id) => {
+      const row = queue.value.find((entry) => Number(entry.pickup_record_id) === Number(id))
+      return row?.student_name || `幼儿 ${id}`
+    })
+    batchError.value = `${names.join("、")}：已选症状但未选择结论，请先选择结论再重试`
+    openId.value = unresolvedRetry[0]
+    return
+  }
+  const { request, invalid } = buildHealthBatchRetry({
+    date: date.value,
+    classId: selectedClass.value,
+    rows: pendingList.value,
+    drafts,
+    temperatureRequired: policy.value.temperature_required,
+    previousResult: lastBatchResult,
+    idempotencyKey: newBatchKey()
+  })
+  batchInvalid.value = invalid
+  if (invalid.length) {
+    batchError.value = `${invalidBatchText.value}：${invalid[0].message}`
+    return
+  }
+  if (!request) {
+    clearRetryState()
+    batchError.value = "没有可重试的失败项"
+    return
+  }
+  await runBatch(request)
 }
 
 function showCompleted() {
@@ -459,9 +600,9 @@ onLoad(() => {
         <view v-if="pendingList.length" class="child-list">
           <view
             v-for="row in pendingList"
-            :key="row.id"
+            :key="row.pickup_record_id"
             class="child-card"
-            :class="{ 'is-open': openId === row.id }"
+            :class="{ 'is-open': openId === row.pickup_record_id }"
           >
             <view class="child-toggle" @click="toggleChild(row)">
               <image @error="onMediaError" v-if="row.avatar" class="avatar" :src="row.avatar" mode="aspectFill" />
@@ -471,18 +612,18 @@ onLoad(() => {
                 <text class="child-meta">{{ row.class_name }} · {{ row.pickup_time }} 入园</text>
               </view>
               <view class="child-trail">
-                <text class="child-check">{{ openId === row.id ? "检查中" : "待晨检" }}</text>
+                <text class="child-check">{{ openId === row.pickup_record_id ? "检查中" : "待晨检" }}</text>
                 <view class="child-collapse">
-                  <text>{{ openId === row.id ? "收起" : "展开" }}</text>
-                  <text class="icon child-chev" :class="{ 'is-open': openId === row.id }">&#xea4e;</text>
+                  <text>{{ openId === row.pickup_record_id ? "收起" : "展开" }}</text>
+                  <text class="icon child-chev" :class="{ 'is-open': openId === row.pickup_record_id }">&#xea4e;</text>
                 </view>
               </view>
             </view>
 
             <view
-              v-if="openId === row.id && drafts[row.id]"
+              v-if="openId === row.pickup_record_id && drafts[row.pickup_record_id]"
               class="check-panel"
-              :class="{ 'is-locked': submittingId === row.id }"
+              :class="{ 'is-locked': submittingBatch }"
             >
               <view class="field-row">
                 <text class="field-label">
@@ -497,16 +638,16 @@ onLoad(() => {
                     type="digit"
                     maxlength="4"
                     placeholder="36.5"
-                    :value="drafts[row.id].temperature"
-                    :disabled="submittingId === row.id"
-                    @input="onTempInput(row.id, $event)"
+                    :value="drafts[row.pickup_record_id].temperature"
+                    :disabled="submittingBatch"
+                    @input="onTempInput(row.pickup_record_id, $event)"
                   />
                   <text class="temp-unit">°C</text>
                 </view>
               </view>
-              <view v-if="feverText(row.id)" class="temp-hint">
+              <view v-if="feverText(row.pickup_record_id)" class="temp-hint">
                 <view class="temp-hint-dot" />
-                <text>{{ feverText(row.id) }}</text>
+                <text>{{ feverText(row.pickup_record_id) }}</text>
               </view>
 
               <view class="check-list">
@@ -517,16 +658,16 @@ onLoad(() => {
                       v-for="(label, value) in item.options"
                       :key="value"
                       class="check-chip"
-                      :class="chipClass(row.id, item.key, value)"
-                      @click="selectCheck(row.id, item.key, value)"
+                      :class="chipClass(row.pickup_record_id, item.key, value)"
+                      @click="selectCheck(row.pickup_record_id, item.key, value)"
                     >
                       <text class="check-chip-face">{{ label }}</text>
                     </view>
                   </view>
                   <view
-                    v-if="isAbnormal(row.id, item.key)"
+                    v-if="isAbnormal(row.pickup_record_id, item.key)"
                     class="photo-mini"
-                    @click="capturePhoto(row.id, item.category)"
+                    @click="capturePhoto(row.pickup_record_id, item.category)"
                   >
                     <view class="photo-mini-face">
                       <text class="icon photo-icon">&#xeb31;</text>
@@ -541,18 +682,18 @@ onLoad(() => {
                   class="remark-input"
                   maxlength="200"
                   placeholder="异常情况说明（选填）"
-                  :value="drafts[row.id].remark"
-                  :disabled="submittingId === row.id"
-                  @input="onRemarkInput(row.id, $event)"
+                  :value="drafts[row.pickup_record_id].remark"
+                  :disabled="submittingBatch"
+                  @input="onRemarkInput(row.pickup_record_id, $event)"
                 />
-                <view class="remark-foot"><text class="remark-count">{{ remarkLength(row.id) }}/200</text></view>
+                <view class="remark-foot"><text class="remark-count">{{ remarkLength(row.pickup_record_id) }}/200</text></view>
               </view>
 
-              <view v-if="(media[row.id] || []).length" class="photos-block">
+              <view v-if="(media[row.pickup_record_id] || []).length" class="photos-block">
                 <text class="photos-title">异常照片</text>
                 <view class="photo-list">
                   <image @error="onMediaError"
-                    v-for="item in media[row.id]"
+                    v-for="item in media[row.pickup_record_id]"
                     :key="item.id"
                     class="photo-item"
                     :src="item.thumb_url || item.file_url"
@@ -563,44 +704,59 @@ onLoad(() => {
 
               <view
                 class="isolation-row"
-                :class="{ 'is-on': drafts[row.id].is_isolated }"
-                @click="toggleIsolation(row.id)"
+                :class="{ 'is-on': drafts[row.pickup_record_id].is_isolated }"
+                @click="toggleIsolation(row.pickup_record_id)"
               >
                 <text class="isolation-copy">已带到隔离室等待家长</text>
                 <view class="switch-track"><view class="switch-knob" /></view>
               </view>
 
-              <view class="submit-area">
-                <view v-if="submitError.id === row.id" class="submit-error" role="alert">
-                  <text class="submit-error-text">{{ submitError.message }}</text>
-                  <view class="retry-link" @click="retrySubmit(row.id)"><text>重试</text></view>
-                </view>
-                <view class="submit-actions" :class="{ 'is-submitting': submittingId === row.id }">
+              <view class="conclusion-block">
+                <text class="field-label">结论</text>
+                <view class="conclusion-chips">
                   <view
-                    class="submit-btn submit-primary"
-                    :aria-disabled="submittingId === row.id"
-                    @click="submit(row.id, 0)"
+                    class="conclusion-chip is-healthy"
+                    :class="{ 'is-active': drafts[row.pickup_record_id].overall_status === 0 }"
+                    @click="selectConclusion(row.pickup_record_id, 0)"
                   >
-                    <text>{{ submittingId === row.id && submittingStatus === 0 ? "提交中…" : "健康入园" }}</text>
+                    <text>健康</text>
                   </view>
-                  <view class="submit-secondary">
-                    <view
-                      class="submit-btn submit-warn"
-                      :aria-disabled="submittingId === row.id"
-                      @click="submit(row.id, 1)"
-                    >
-                      <text>{{ submittingId === row.id && submittingStatus === 1 ? "提交中…" : "需观察" }}</text>
-                    </view>
-                    <view
-                      class="submit-btn submit-danger"
-                      :aria-disabled="submittingId === row.id"
-                      @click="submit(row.id, 2)"
-                    >
-                      <text>{{ submittingId === row.id && submittingStatus === 2 ? "提交中…" : "劝返就医" }}</text>
-                    </view>
+                  <view
+                    class="conclusion-chip is-observe"
+                    :class="{ 'is-active': drafts[row.pickup_record_id].overall_status === 1 }"
+                    @click="selectConclusion(row.pickup_record_id, 1)"
+                  >
+                    <text>需观察</text>
+                  </view>
+                  <view
+                    class="conclusion-chip is-reject"
+                    :class="{ 'is-active': drafts[row.pickup_record_id].overall_status === 2 }"
+                    @click="selectConclusion(row.pickup_record_id, 2)"
+                  >
+                    <text>劝返就医</text>
                   </view>
                 </view>
               </view>
+            </view>
+          </view>
+        </view>
+
+        <view v-if="pendingList.length" class="batch-dock">
+          <view v-if="batchError" class="batch-error" role="alert">
+            <text class="batch-error-text">{{ batchError }}</text>
+          </view>
+          <view class="batch-action">
+            <view class="batch-copy">
+              <text class="batch-title">{{ batchCopy.title }}</text>
+              <text class="batch-sub">{{ batchCopy.sub }}</text>
+            </view>
+            <view
+              class="batch-submit"
+              :class="{ 'is-submitting': submittingBatch }"
+              :aria-disabled="submittingBatch"
+              @click="batchRetryable ? retryBatch() : submitBatch()"
+            >
+              <text>{{ submittingBatch ? "提交中…" : batchButtonText }}</text>
             </view>
           </view>
         </view>
@@ -1257,77 +1413,107 @@ onLoad(() => {
   transform: translateX(36rpx);
 }
 
-.submit-area {
+.conclusion-block {
   margin-top: 28rpx;
   padding-top: $spacing-lg;
   border-top: 2rpx solid $color-border-subtle;
 }
-.submit-error {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.conclusion-chips {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: $spacing-sm;
-  padding: $spacing-sm $spacing-md;
-  border-radius: $border-radius-lg;
-  background: $color-semantic-danger-bg;
-  color: $color-semantic-danger;
+  margin-top: $spacing-sm;
 }
-.submit-error-text {
-  font-size: $typography-font-size-base;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.3;
-}
-.retry-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 88rpx;
-  padding: 0 $spacing-md;
-  color: $color-semantic-danger;
-  font-size: $typography-font-size-sm;
-  font-weight: $typography-font-weight-semibold;
-}
-.submit-actions {
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-md;
-  margin-top: $spacing-md;
-  transition: opacity $animation-duration-fast $animation-easing-default;
-}
-.submit-actions.is-submitting {
-  opacity: 0.55;
-}
-.submit-btn {
+.conclusion-chip {
   display: flex;
   align-items: center;
   justify-content: center;
   min-height: 88rpx;
+  border: 2rpx solid $color-border-hairline;
   border-radius: $border-radius-full;
+  background: $color-bg-card;
+  color: $color-text-muted;
+  font-size: $typography-font-size-sm;
+  font-weight: $typography-font-weight-semibold;
+}
+.conclusion-chip.is-healthy.is-active {
+  border-color: $color-semantic-success;
+  background: $color-semantic-success-bg;
+  color: $color-semantic-success;
+}
+.conclusion-chip.is-observe.is-active {
+  border-color: $color-semantic-warning;
+  background: $color-semantic-warning-bg;
+  color: $color-semantic-warning;
+}
+.conclusion-chip.is-reject.is-active {
+  border-color: $color-semantic-danger;
+  background: $color-semantic-danger-bg;
+  color: $color-semantic-danger;
+}
+.batch-dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin-top: $spacing-lg;
+  padding: $spacing-md;
+  border: 2rpx solid $color-border-subtle;
+  border-radius: $component-card-radius;
+  background: $color-bg-card;
+  box-shadow: $shadow-lg;
+}
+.batch-error {
+  margin-bottom: $spacing-sm;
+  padding: $spacing-sm $spacing-md;
+  border-radius: $border-radius-md;
+  background: $color-semantic-danger-bg;
+  color: $color-semantic-danger;
+}
+.batch-error-text {
+  font-size: $typography-font-size-sm;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1.4;
+}
+.batch-action {
+  display: flex;
+  align-items: center;
+  gap: $spacing-md;
+}
+.batch-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: $spacing-xs;
+  min-width: 0;
+}
+.batch-title {
+  color: $color-text-primary;
+  font-size: $typography-font-size-md;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1.3;
+}
+.batch-sub {
+  color: $color-text-muted;
+  font-size: $typography-font-size-xs;
+  line-height: 1.35;
+}
+.batch-submit {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-height: 88rpx;
+  padding: 0 $spacing-lg;
+  border-radius: $border-radius-full;
+  background: $gradient-brand;
+  color: $color-text-on-brand;
+  box-shadow: $shadow-md;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.25;
 }
-.submit-btn:active {
-  opacity: 0.86;
-}
-.submit-primary {
-  background: $gradient-brand;
-  color: $color-text-on-brand;
-  box-shadow: $shadow-md;
-}
-.submit-secondary {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: $spacing-md;
-}
-.submit-warn {
-  border: 2rpx solid $color-semantic-warning;
-  background: $color-semantic-warning-bg;
-  color: $color-semantic-warning;
-}
-.submit-danger {
-  border: 2rpx solid $color-semantic-danger;
-  background: $color-semantic-danger-bg;
-  color: $color-semantic-danger;
+.batch-submit.is-submitting {
+  opacity: 0.55;
 }
 
 .quiet-empty {

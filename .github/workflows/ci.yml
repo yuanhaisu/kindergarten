@@ -210,42 +210,60 @@ jobs:
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM payments LIKE 'idempotency_key'" | grep -q idempotency_key
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM commission_ledger LIKE 'reversed_amount_cents'" | grep -q reversed_amount_cents
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM parent_tasks LIKE 'allow_late_submission'" | grep -q allow_late_submission
+          go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'health_check_batches'" | grep -q health_check_batches
       - name: C5 migration rollback and reapply
         working-directory: server
         run: |
-          # 00018 Down：通知提醒去重表移除。
-          go run ./cmd/migrate down
+          # 显式版本目标，不依赖「当前最新版本号」：并行分支还在追加
+          # 00019（#319 pickup_verifications）与 00020（A04 message_context_scope），
+          # 本分支的晨检批量是 00021。down-to N 会回滚所有已执行的 > N 版本，
+          # 因此无论 00019/00020 是否已合入，下面的断言都成立。
+          # 00021 Down：晨检批量幂等表移除。
+          go run ./cmd/migrate down-to 20
+          if go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'health_check_batches'" | grep -q health_check_batches; then
+            echo "::error::down-to 20 后 health_check_batches 仍存在"
+            exit 1
+          fi
+          # 00018 Down：通知提醒去重表移除（若 00019/00020 存在会一并回滚）。
+          go run ./cmd/migrate down-to 17
           if go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'notice_reminders'" | grep -q notice_reminders; then
-            echo "::error::00018 Down 后 notice_reminders 仍存在"
+            echo "::error::down-to 17 后 notice_reminders 仍存在"
             exit 1
           fi
           # 00017 Down：历史表、版本/撤回字段与 append-only 触发器移除。
-          go run ./cmd/migrate down
+          go run ./cmd/migrate down-to 16
           if go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'task_checkin_revisions'" | grep -q task_checkin_revisions; then
-            echo "::error::00017 Down 后 task_checkin_revisions 仍存在"
+            echo "::error::down-to 16 后 task_checkin_revisions 仍存在"
             exit 1
           fi
           if go run ./cmd/dbcheck --query "SHOW COLUMNS FROM task_check_ins LIKE 'version'" | grep -q version; then
-            echo "::error::00017 Down 后 task_check_ins.version 仍存在"
+            echo "::error::down-to 16 后 task_check_ins.version 仍存在"
             exit 1
           fi
-          # 保留 C5-T1 的 00016 rollback assertion：再 down 一次后才检查补交字段。
-          go run ./cmd/migrate down
+          # 00016 Down：补交字段移除。
+          go run ./cmd/migrate down-to 15
           if go run ./cmd/dbcheck --query "SHOW COLUMNS FROM parent_tasks LIKE 'allow_late_submission'" | grep -q allow_late_submission; then
-            echo "::error::00016 Down 后 allow_late_submission 仍存在"
+            echo "::error::down-to 15 后 allow_late_submission 仍存在"
             exit 1
           fi
           go run ./cmd/migrate up
+          go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'health_check_batches'" | grep -q health_check_batches
+          go run ./cmd/dbcheck health_check_batches
           go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'notice_reminders'" | grep -q notice_reminders
           go run ./cmd/dbcheck notice_reminders
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM parent_tasks LIKE 'allow_late_submission'" | grep -q allow_late_submission
           go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'task_checkin_revisions'" | grep -q task_checkin_revisions
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM task_check_ins LIKE 'version'" | grep -q version
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM task_check_ins LIKE 'withdrawn_at'" | grep -q withdrawn_at
-          # 00019 Down / Up：接送核验表与唯一占位可完整回滚和重放。
-          go run ./cmd/migrate down
+          # 00019 Down / Up：显式回滚到 00018，覆盖 00019 与 00021（A04 00020
+          # 合入后也一并回滚），不依赖「最新版本是 00019」的假设。
+          go run ./cmd/migrate down-to 18
           if go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'pickup_verifications'" | grep -q pickup_verifications; then
-            echo "::error::00019 Down 后 pickup_verifications 仍存在"
+            echo "::error::down-to 18 后 pickup_verifications 仍存在"
+            exit 1
+          fi
+          if go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'health_check_batches'" | grep -q health_check_batches; then
+            echo "::error::down-to 18 后 health_check_batches 仍存在"
             exit 1
           fi
           go run ./cmd/migrate up
@@ -805,6 +823,47 @@ jobs:
             TestTeacherTaskC5T6CBusinessDateUsesFirstReadSnapshot/stats; do
             if ! grep -q '"Action":"pass".*"Test":"'"$name"'"' /tmp/c5-t6c-tests.json; then
               echo "::error::C5-T6c 关键用例 $name 未执行或未通过"
+              exit 1
+            fi
+          done
+
+      # #320 晨检批量与送入队列语义：这些用例依赖真实 MySQL，DB-free job 不跑
+      # service 包，若无本步骤会静默留在「本地通过」。选择器覆盖 TestHealthCheck*/
+      # TestGetQueue*/TestGetStats*/TestParentHealthRecords*；出现任何 skip 或零测试
+      # 都判失败，再逐个断言 TC-NEW-HTH-0023..0029/0031 绑定的关键用例真实通过。
+      - name: Run health check batch tests (fail closed, no skips)
+        working-directory: server
+        env:
+          KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
+        run: |
+          set -o pipefail
+          go test -json ./internal/service -count=1 -timeout 600s -p 1 \
+            -run '^(TestHealthCheck|TestGetQueue|TestGetStats|TestParentHealthRecords)' \
+            | tee /tmp/health-batch-tests.json
+          if grep -q '"Action":"skip"' /tmp/health-batch-tests.json; then
+            echo "::error::晨检批量测试出现 skip：CI 不允许静默跳过（检查 KDG_TEST_MYSQL_DSN 与 MySQL service）"
+            grep -E '"Action":"skip"' /tmp/health-batch-tests.json | tail -20
+            exit 1
+          fi
+          if ! grep -q '"Action":"pass".*"Test":' /tmp/health-batch-tests.json; then
+            echo "::error::晨检批量测试没有执行任何测试（-run 选择器与测试名漂移？）"
+            exit 1
+          fi
+          for name in \
+            TestGetQueueWithPolicy_LeftJoinIncludesDropOffWithoutHealthCheck \
+            TestGetQueueWithPolicy_ExcludesPickUpAndDirtyTenantLinks \
+            TestGetQueueAndStats_ExcludeStudentClassAndHealthCheckDirtyLinks \
+            TestGetStats_IncludesDropOffWithoutHealthCheck \
+            TestHealthCheckBatch_AllNormalOnlyCompletesPendingAndDoesNotFakePickup \
+            TestHealthCheckBatch_ExceptionNotifiesParentsAndHealthyDoesNot \
+            TestHealthCheckBatch_PartialFailureRetriesOnlyFailedItems \
+            TestHealthCheckBatch_DuplicateSubmitReplaysResultWithoutDuplicateMessages \
+            TestHealthCheckBatch_IdempotencyKeyConflictAndDuplicateItemsAreRejected \
+            TestHealthCheckBatch_DirtyDataAndCrossTenantAreIsolated \
+            TestHealthCheckEnsure_NullQueueRowCreatesIdempotentPendingCheck \
+            TestHealthCheckBatch_StudentWithoutPickupIsNotQueuedOrSubmitted; do
+            if ! grep -q '"Action":"pass".*"Test":"'"$name"'"' /tmp/health-batch-tests.json; then
+              echo "::error::晨检批量关键用例 $name 未执行或未通过"
               exit 1
             fi
           done

@@ -591,6 +591,15 @@
 | TC-NEW-HTH-0020 | 已完成记录重复提交被拒 | P0 | Unit / E2E | ✅ |
 | TC-NEW-HTH-0021 | 劝返不自动标记接送异常 | P0 | Unit | ✅ |
 | TC-NEW-HTH-0022 | 健康与需观察不标记接送异常 | P1 | Unit | ✅ |
+| TC-NEW-HTH-0023 | 送入队列 LEFT JOIN 虚拟行、统计同口径与脏数据隔离 | P0 | Integration | 🚧 `TestGetQueueWithPolicy_LeftJoinIncludesDropOffWithoutHealthCheck`、`TestGetQueueWithPolicy_ExcludesPickUpAndDirtyTenantLinks`、`TestGetQueueAndStats_ExcludeStudentClassAndHealthCheckDirtyLinks`、`TestGetStats_IncludesDropOffWithoutHealthCheck`（CI authharness selector 已加入，等待 CI 执行） |
+| TC-NEW-HTH-0024 | 全班正常只完成待检且不伪造 pickup | P0 | Integration | 🚧 `TestHealthCheckBatch_AllNormalOnlyCompletesPendingAndDoesNotFakePickup`（CI authharness selector 已加入，等待 CI 执行） |
+| TC-NEW-HTH-0025 | 批量异常按 H08 触达家长且健康不通知 | P0 | Integration | 🚧 `TestHealthCheckBatch_ExceptionNotifiesParentsAndHealthyDoesNot`（CI authharness selector 已加入，等待 CI 执行） |
+| TC-NEW-HTH-0026 | 批量部分失败只重试失败项 | P0 | Integration | 🚧 `TestHealthCheckBatch_PartialFailureRetriesOnlyFailedItems`（CI authharness selector 已加入，等待 CI 执行） |
+| TC-NEW-HTH-0027 | 批量幂等键重放不重复通知/落库 | P0 | Integration | 🚧 `TestHealthCheckBatch_DuplicateSubmitReplaysResultWithoutDuplicateMessages`、`TestHealthCheckBatch_IdempotencyKeyConflictAndDuplicateItemsAreRejected`（CI authharness selector 已加入，等待 CI 执行） |
+| TC-NEW-HTH-0028 | 批量脏数据预检与跨园隔离 | P0 | Integration | 🚧 `TestHealthCheckBatch_DirtyDataAndCrossTenantAreIsolated`（CI authharness selector 已加入，等待 CI 执行） |
+| TC-NEW-HTH-0029 | null 队列行前向创建晨检且幂等 | P0 | Integration | 🚧 `TestHealthCheckEnsure_NullQueueRowCreatesIdempotentPendingCheck`（CI authharness selector 已加入，等待 CI 执行） |
+| TC-NEW-HTH-0030 | default/all-normal/exception/partial-failure/retry/duplicate-submit 页面验收 | P0 | Frontend | 🚧 `teacher/tests/health-batch-workflow.test.mjs`（16 项 node 测试，覆盖请求构造、全部/单班文案、症状未选结论阻断、终态失败退出重试、失败项并发完成后退出重试、check_id 回写与页面接线）；微信开发者工具与真机交互验收待 #326，未在本用例声称已做 |
+| TC-NEW-HTH-0031 | 无 pickup 学生不入队、不可提交且不伪造接送记录 | P0 | Integration | 🚧 `TestHealthCheckBatch_StudentWithoutPickupIsNotQueuedOrSubmitted`（CI authharness selector 已加入，等待 CI 执行） |
 
 ## 体温策略 (HTP)
 
