@@ -136,6 +136,7 @@ func newCalCleanup(t *testing.T, db *gorm.DB) {
 	del("DELETE FROM timetable_overrides WHERE kindergarten_id = ?", testCalKG)
 	del("DELETE FROM kindergarten_app_settings WHERE kindergarten_id = ?", testCalKG)
 	del("DELETE FROM student_parents WHERE user_id >= 990300 AND user_id < 990400")
+	del("DELETE FROM user_roles WHERE user_id >= 990300 AND user_id < 990400")
 	del("DELETE FROM students WHERE kindergarten_id = ?", testCalKG)
 	del("DELETE FROM class_teachers WHERE user_id >= 990300 AND user_id < 990400")
 	del("DELETE FROM classes WHERE id >= 990300 AND id < 990400")
@@ -214,6 +215,14 @@ func newCalFixture(t *testing.T) *calFixture {
 				BaseModel: domain.BaseModel{ID: u.id}, Phone: u.phone, Nickname: u.nick,
 			}).Error)
 		}
+	}
+	// 家长角色行是 ResolveStudentProfileContext 的前置条件：解析器先按
+	// (user_id, parent, kindergarten_id) 找角色，缺失时直接返回 ErrParentContext。
+	kgID := testCalKG
+	for _, parentID := range []uint64{testCalParentA, testCalParentB} {
+		require.NoError(t, db.WithContext(ctx).Create(&domain.UserRole{
+			UserID: parentID, Role: "parent", KindergartenID: &kgID,
+		}).Error)
 	}
 	for _, cl := range []struct {
 		id    uint64
