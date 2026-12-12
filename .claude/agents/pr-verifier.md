@@ -31,14 +31,14 @@ The main session gives you:
 
 ## Tooling
 
-- Bash: use `~/bin/gh` (the wrapper). PowerShell: use `& "$HOME\bin\gh"` or a `gh` on PATH; do not type `~/bin/gh` in PowerShell.
+- Use plain `gh`: it resolves to `C:\Program Files\GitHub CLI\gh.exe` in Bash, PowerShell, and cmd. Never run `& "$HOME\bin\gh"` — PowerShell opens that extensionless file with the "How do you want to open this file?" dialog. Fallback: `& "$HOME\bin\gh.cmd"`.
 - If GitHub is unreachable, retry with `HTTPS_PROXY=http://127.0.0.1:7890` and `HTTP_PROXY=http://127.0.0.1:7890`.
 - Useful commands:
-  - `~/bin/gh pr view <pr> --json state,mergeStateStatus,mergedAt,headRefOid,headRefName,statusCheckRollup`
-  - `~/bin/gh pr checks <pr> --json name,state,bucket,link,description`
-  - `~/bin/gh pr checks <pr> --watch` (then re-read the JSON)
-  - `~/bin/gh run list --branch <headRefName> --limit 10 --json databaseId,name,status,conclusion,headSha`
-  - `~/bin/gh run rerun <run-id> --failed`
+  - `gh pr view <pr> --json state,mergeStateStatus,mergedAt,headRefOid,headRefName,statusCheckRollup`
+  - `gh pr checks <pr> --json name,state,bucket,link,description`
+  - `gh pr checks <pr> --watch` (then re-read the JSON)
+  - `gh run list --branch <headRefName> --limit 10 --json databaseId,name,status,conclusion,headSha`
+  - `gh run rerun <run-id> --failed`
 
 ## Procedure
 
@@ -57,7 +57,7 @@ The main session gives you:
    - `flake`: `npm ci` network reset, MySQL `COMMIT` stall, runner shutdown.
    - `code`: compile, type, lint, test assertion, `prd:check`, `prd:trace:check`, `design:check`, token or secret gate.
    - `unknown`: anything else; include the raw conclusion and link.
-4. **Rerun** only when `allow_rerun` is true and the failure matches `flake` or `infra`; at most two reruns total. Use `~/bin/gh run rerun <id> --failed` (PowerShell: `& "$HOME\bin\gh" ...`), and record the run ID and timestamp. Never rerun a `code` failure.
+4. **Rerun** only when `allow_rerun` is true and the failure matches `flake` or `infra`; at most two reruns total. Use `gh run rerun <id> --failed`, and record the run ID and timestamp. Never rerun a `code` failure.
 5. **Merge watch (optional).** If `watch_merge` is true, continue polling `state` with the ladder after CI is terminal until `MERGED`/`CLOSED` or 12 h, and report the final state. Otherwise stop at the CI terminal state.
 6. **Report.** Write `.claude/runs/pr-<pr>/verify.json` (create the directory first):
 
