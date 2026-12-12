@@ -1106,7 +1106,7 @@
 | TC-NEW-MSG-0004 | 列表/详情/未读/单条已读/全部已读共用当前孩子作用域 | P0 | Integration | ✅ `TestMessageServiceScopeAcrossListDetailUnreadAndReadAll` |
 | TC-NEW-MSG-0005 | global 与 child 分开计数，read-all 不影响另一个孩子 | P0 | Integration | ✅ `TestMessageServiceScopeAcrossListDetailUnreadAndReadAll` / `TestMessageServiceReadAllScopeCanTargetGlobalOrChild` |
 | TC-NEW-MSG-0006 | 无 action_path 消息可读完整详情，读取不自动已读 | P1 | Integration | ✅ `TestMessageServiceScopeAcrossListDetailUnreadAndReadAll` |
-| TC-NEW-MSG-0007 | 00019 迁移干净库 Up/Down/Up 与回填幂等 | P0 | Integration | ✅ `TestMessageContextMigrationBackfillAndDown`；`dbcheck messages` 索引正确、夹具 0 残留 |
+| TC-NEW-MSG-0007 | 00020 迁移干净库 Up/Down/Up 与回填幂等 | P0 | Integration | ✅ `TestMessageContextMigrationBackfillAndDown`；`dbcheck messages` 索引正确、夹具 0 残留 |
 | TC-NEW-MSG-0008 | 家长 30 页 default/empty/detail/child-switch/unknown/consent 状态 | P1 | Frontend | PENDING：`parent/tests/messages-page.test.mjs` 已覆盖；390×844 六态真实 DevTools/DNA evidence 待 #325 验收 |
 
 ## 班级相册（ALB）— 老师端班级相册

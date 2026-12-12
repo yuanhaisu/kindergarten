@@ -23,7 +23,7 @@ import (
 	migrations "kindergarten-server/migrations"
 )
 
-// TC-NEW-MSG-0007：在独立干净库验证 00019 的 Up/Down/Up、权威回填与 unknown 保留。
+// TC-NEW-MSG-0007：在独立干净库验证 00020 的 Up/Down/Up、权威回填与 unknown 保留。
 func TestMessageContextMigrationBackfillAndDown(t *testing.T) {
 	info := testdb.OpenInfo(t)
 	if !info.FromEnv {
@@ -68,7 +68,7 @@ func TestMessageContextMigrationBackfillAndDown(t *testing.T) {
 	goose.SetBaseFS(migrations.FS)
 	require.NoError(t, goose.SetDialect("mysql"))
 	require.NoError(t, goose.UpContext(ctx, sqlDB, "."))
-	require.NoError(t, goose.DownToContext(ctx, sqlDB, ".", 18))
+	require.NoError(t, goose.DownToContext(ctx, sqlDB, ".", 19))
 
 	db, err := gorm.Open(mysql.Open(migrationCfg.FormatDSN()), &gorm.Config{})
 	require.NoError(t, err)
@@ -245,7 +245,7 @@ func TestMessageContextMigrationBackfillAndDown(t *testing.T) {
 
 	require.NoError(t, goose.UpContext(ctx, sqlDB, "."))
 	assertBackfill()
-	require.NoError(t, goose.DownToContext(ctx, sqlDB, ".", 18))
+	require.NoError(t, goose.DownToContext(ctx, sqlDB, ".", 19))
 	require.False(t, db.Migrator().HasColumn(&domain.Message{}, "context"))
 	require.False(t, db.Migrator().HasIndex(&domain.Message{}, "idx_messages_scope"))
 	require.NoError(t, goose.UpContext(ctx, sqlDB, "."))

@@ -187,30 +187,32 @@ jobs:
       - name: Message/notice/C5 migration rollback and reapply
         working-directory: server
         run: |
-          # 00019 Down：消息四列与作用域索引移除，00018 通知提醒表仍保留。
-          go run ./cmd/migrate down
+          # 00020 Down（down-to 19）：消息四列与作用域索引移除，00018 通知提醒表仍保留。
+          # 用显式版本目标而不是裸 down，避免与并行分支的 00019 撞号后回滚错迁移。
+          go run ./cmd/migrate down-to 19
           for column in context kindergarten_id student_id context_source; do
             if go run ./cmd/dbcheck --query "SHOW COLUMNS FROM messages LIKE '$column'" | grep -q "$column"; then
-              echo "::error::00019 Down 后 messages.$column 仍存在"
+              echo "::error::00020 Down 后 messages.$column 仍存在"
               exit 1
             fi
           done
           if go run ./cmd/dbcheck --query "SHOW INDEX FROM messages WHERE Key_name = 'idx_messages_scope'" | grep -q idx_messages_scope; then
-            echo "::error::00019 Down 后 idx_messages_scope 仍存在"
+            echo "::error::00020 Down 后 idx_messages_scope 仍存在"
             exit 1
           fi
           if ! go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'notice_reminders'" | grep -q notice_reminders; then
-            echo "::error::00019 Down 不应移除 00018 的 notice_reminders"
+            echo "::error::00020 Down 不应移除 00018 的 notice_reminders"
             exit 1
           fi
-          # 00018 Down：通知提醒去重表移除。
-          go run ./cmd/migrate down
+          # 00018 Down（down-to 17）：通知提醒去重表移除。
+          # 若 #319 的 00019 已合入，这一步会先回滚它，再回滚 00018。
+          go run ./cmd/migrate down-to 17
           if go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'notice_reminders'" | grep -q notice_reminders; then
             echo "::error::00018 Down 后 notice_reminders 仍存在"
             exit 1
           fi
-          # 00017 Down：历史表、版本/撤回字段与 append-only 触发器移除。
-          go run ./cmd/migrate down
+          # 00017 Down（down-to 16）：历史表、版本/撤回字段与 append-only 触发器移除。
+          go run ./cmd/migrate down-to 16
           if go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'task_checkin_revisions'" | grep -q task_checkin_revisions; then
             echo "::error::00017 Down 后 task_checkin_revisions 仍存在"
             exit 1
@@ -223,8 +225,8 @@ jobs:
             echo "::error::00017 Down 后 task_check_ins.withdrawn_at 仍存在"
             exit 1
           fi
-          # 保留 C5-T1 的 00016 rollback assertion：再 down 一次后才检查补交字段。
-          go run ./cmd/migrate down
+          # 保留 C5-T1 的 00016 rollback assertion：down-to 15 后检查补交字段。
+          go run ./cmd/migrate down-to 15
           if go run ./cmd/dbcheck --query "SHOW COLUMNS FROM parent_tasks LIKE 'allow_late_submission'" | grep -q allow_late_submission; then
             echo "::error::00016 Down 后 allow_late_submission 仍存在"
             exit 1
@@ -236,12 +238,12 @@ jobs:
           message_columns=$(go run ./cmd/dbcheck --query "SHOW COLUMNS FROM messages")
           for column in context kindergarten_id student_id context_source; do
             if ! printf '%s\n' "$message_columns" | grep -q "$column"; then
-              echo "::error::00019 Up 后 messages.$column 缺失"
+              echo "::error::00020 Up 后 messages.$column 缺失"
               exit 1
             fi
           done
           if ! go run ./cmd/dbcheck --query "SHOW INDEX FROM messages WHERE Key_name = 'idx_messages_scope'" | grep -q idx_messages_scope; then
-            echo "::error::00019 Up 后 idx_messages_scope 缺失"
+            echo "::error::00020 Up 后 idx_messages_scope 缺失"
             exit 1
           fi
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM parent_tasks LIKE 'allow_late_submission'" | grep -q allow_late_submission
