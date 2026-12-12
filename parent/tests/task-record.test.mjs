@@ -77,6 +77,7 @@ test("任务状态覆盖提交、回应、结束、撤回与补交", () => {
     [{ ...baseTask, submitted_current_period: true }, "等老师看到", "wait"],
     [{ ...baseTask, submitted_current_period: true, responded: true }, "老师已回应", "reply"],
     [{ ...baseTask, status: 0 }, "已结束·未提交", "ended"],
+    [{ ...baseTask, status: 0, current_checkin: { date: "2026-12-02", withdrawn: true, version: 2 } }, "已结束·未提交", "ended"],
     [{ ...baseTask, status: 0, submitted_current_period: true }, "已结束·未回应", "ended"],
     [{ ...baseTask, status: 0, submitted_current_period: true, responded: true }, "已结束·已回应", "ended"],
     [{ ...baseTask, current_checkin: { withdrawn: true } }, "已撤回", "withdrawn"],
@@ -103,6 +104,37 @@ test("任务状态覆盖提交、回应、结束、撤回与补交", () => {
   for (const [task, label, tone] of cases) {
     assert.deepEqual(taskStatus(task, TODAY), { label, tone })
   }
+})
+
+test("截止后重交按真实版本历史识别补交，不依赖保留的首次日期", () => {
+  const lateResubmitted = {
+    ...baseTask,
+    frequency: "once",
+    end_date: "2026-12-03",
+    allow_late_submission: true,
+    submitted_current_period: true,
+    current_checkin: {
+      date: "2026-12-02",
+      updated_at: "2026-12-04T03:00:00+08:00",
+      version: 3,
+      withdrawn: false
+    },
+    history_summary: [{
+      version: 3,
+      event_type: "resubmitted",
+      event_at: "2026-12-04T03:00:00+08:00"
+    }]
+  }
+  assert.deepEqual(taskStatus(lateResubmitted, TODAY), { label: "已补交·等老师看到", tone: "late" })
+  assert.deepEqual(taskStatus({ ...lateResubmitted, responded: true }, TODAY), { label: "已补交·已回应", tone: "reply" })
+
+  const { history_summary: _history, ...listShape } = lateResubmitted
+  assert.deepEqual(taskStatus(listShape, TODAY), { label: "已补交·等老师看到", tone: "late" })
+  assert.deepEqual(taskStatus({
+    ...listShape,
+    end_date: "2026-12-05",
+    current_checkin: { ...listShape.current_checkin, updated_at: "2026-12-04T03:00:00+08:00" }
+  }, TODAY), { label: "等老师看到", tone: "wait" })
 })
 
 test("同周期重交只复用原提交，跨周期回落普通提交", () => {
@@ -576,7 +608,9 @@ test("任务页面接线使用首次提交时间、服务端业务日期与请�
   assert.match(detail, /isTaskImageMedia\(currentCheckin\)/)
   assert.match(detail, /isTaskImageMedia\(row\)/)
   assert.match(detail, /class="detail-child">\{\{ childLabel \}\}/)
-  assert.match(detail, /icon-comment\.svg/)
+  assert.match(detail, /taskSticker\(responses\[0\]\.sticker_key\)/)
+  assert.match(detail, /taskSticker\(supplement\.sticker_key\)/)
+  assert.match(detail, /taskSticker\(historyResponse\(row\)\.sticker_key\)/)
   assert.doesNotMatch(detail, /stickerGlyph/)
   assert.match(detail, /responseTeacherName\(response\)/)
   assert.match(detail, /async function switchToMessageChild[\s\S]*?invalidateChildRequests\(\)[\s\S]*?await switchStudent/)

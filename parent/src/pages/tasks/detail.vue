@@ -31,6 +31,7 @@ import {
   submissionError,
   submissionMode,
   submissionTimestamp,
+  taskSticker,
   shouldShowHistory,
   taskDetailDisplayState,
   taskDetailLoadErrorDecision,
@@ -127,8 +128,9 @@ const isEnded = computed(() => Number(detail.value.status) === 0)
 const isRecord = computed(() => isRecordTask(detail.value))
 const showCompose = computed(() => Boolean(mode.value) && (mode.value !== "modify" || editing.value))
 const showSubmission = computed(() => Boolean(currentCheckin.value) && !showCompose.value &&
-  (Boolean(detail.value.submitted_current_period) || isEnded.value))
-const showClosedMissing = computed(() => isEnded.value && !currentCheckin.value)
+  Boolean(detail.value.submitted_current_period) && !currentCheckin.value.withdrawn)
+const showClosedMissing = computed(() => isEnded.value &&
+  (!detail.value.submitted_current_period || Boolean(currentCheckin.value?.withdrawn)))
 const showHistory = computed(() => shouldShowHistory(historyTotal.value, detail.value))
 const historyRows = computed(() => historyExpanded.value ? history.value : (detail.value.history_summary || []))
 const historyHasMore = computed(() => historyExpanded.value && history.value.length < historyTotal.value)
@@ -398,7 +400,18 @@ async function uploadMedia(path) {
     studentId: currentSid.value,
     taskId: taskId.value
   })
+  const mediaSnapshot = {
+    formMediaId: formMediaId.value,
+    formMediaPreview: formMediaPreview.value,
+    mediaChanged: mediaChanged.value
+  }
+  const restoreMediaSnapshot = () => {
+    formMediaId.value = mediaSnapshot.formMediaId
+    formMediaPreview.value = mediaSnapshot.formMediaPreview
+    mediaChanged.value = mediaSnapshot.mediaChanged
+  }
   uploading.value = true
+  formMediaPreview.value = path
   try {
     const res = await uploadFile({
       url: config.uploadURL,
@@ -413,12 +426,12 @@ async function uploadMedia(path) {
       mediaChanged.value = formMediaId.value !== originalMediaId.value
       formError.value = ""
     } else {
-      formMediaPreview.value = originalMediaId.value ? String(currentCheckin.value?.media_url || "") : ""
+      restoreMediaSnapshot()
       uni.showToast({ title: "上传失败", icon: "none" })
     }
   } catch (err) {
     if (!isCurrent()) return
-    formMediaPreview.value = originalMediaId.value ? String(currentCheckin.value?.media_url || "") : ""
+    restoreMediaSnapshot()
     const message = typeof err?.code === "number" && err.code !== 0 && err.message ? err.message : "上传失败"
     uni.showToast({ title: message, icon: "none" })
   } finally {
@@ -446,7 +459,6 @@ function chooseMedia() {
         if (!isCurrent()) return
         const path = res.tempFilePaths?.[0]
         if (!path) return
-        formMediaPreview.value = path
         uni.showLoading({ title: "上传中" })
         uploadMedia(path)
       }
@@ -695,8 +707,9 @@ onShow(() => {
       <DnaCard v-if="responses.length" custom-class="response-card" aria-labelledby="response-title">
         <view class="section-head">
           <view class="response-heading">
-            <view class="response-icon" aria-hidden="true">
-              <image class="response-icon-image" src="/static/icons/dna/icon-comment.svg" mode="aspectFit" />
+            <view class="response-icon" role="img" :aria-label="taskSticker(responses[0].sticker_key).label">
+              <text v-if="taskSticker(responses[0].sticker_key).fallback" class="response-icon-fallback">贴纸</text>
+              <text v-else class="response-icon-glyph" aria-hidden="true">{{ taskSticker(responses[0].sticker_key).glyph }}</text>
             </view>
             <view class="response-heading-copy">
               <text id="response-title" class="section-title">{{ feedbackTitle }}</text>
@@ -719,7 +732,10 @@ onShow(() => {
               <text class="supplement-time">{{ formatCommentTime(supplement.created_at) }}</text>
             </view>
             <view class="supplement-body">
-              <image class="supplement-icon" src="/static/icons/dna/icon-comment.svg" mode="aspectFit" aria-hidden="true" />
+              <view class="supplement-sticker" role="img" :aria-label="taskSticker(supplement.sticker_key).label">
+                <text v-if="taskSticker(supplement.sticker_key).fallback" class="supplement-sticker-fallback">贴纸</text>
+                <text v-else class="supplement-sticker-glyph" aria-hidden="true">{{ taskSticker(supplement.sticker_key).glyph }}</text>
+              </view>
               <text v-if="supplement.content" class="supplement-text">{{ supplement.content }}</text>
             </view>
           </view>
@@ -767,6 +783,7 @@ onShow(() => {
         <view class="section-head">
           <text id="closed-title" class="section-title">这次任务已结束</text>
           <text class="subtle-tag">未提交</text>
+          <text v-if="currentCheckin?.withdrawn" class="subtle-tag">已撤回</text>
         </view>
         <text class="helper-text">截止 {{ formatDateLabel(detail.end_date) || "—" }}，未提交。已结束的任务不能再提交。</text>
         <DnaButton class="closed-button" type="secondary" size="md" pill @click="goList">返回任务列表</DnaButton>
@@ -853,12 +870,18 @@ onShow(() => {
           />
           <view v-if="historyResponse(row)" class="history-response">
             <text class="history-response-label">老师的历史回应</text>
-            <image class="history-response-icon" src="/static/icons/dna/icon-comment.svg" mode="aspectFit" aria-hidden="true" />
+            <view class="history-response-sticker" role="img" :aria-label="taskSticker(historyResponse(row).sticker_key).label">
+              <text v-if="taskSticker(historyResponse(row).sticker_key).fallback" class="history-response-sticker-fallback">贴纸</text>
+              <text v-else class="history-response-sticker-glyph" aria-hidden="true">{{ taskSticker(historyResponse(row).sticker_key).glyph }}</text>
+            </view>
             <text v-if="historyResponse(row).content" class="history-response-text">{{ historyResponse(row).content }}</text>
           </view>
           <view v-for="supplement in historySupplements(row)" :key="supplement.id" class="history-response">
             <text class="history-response-label">老师的历史补充</text>
-            <image class="history-response-icon" src="/static/icons/dna/icon-comment.svg" mode="aspectFit" aria-hidden="true" />
+            <view class="history-response-sticker" role="img" :aria-label="taskSticker(supplement.sticker_key).label">
+              <text v-if="taskSticker(supplement.sticker_key).fallback" class="history-response-sticker-fallback">贴纸</text>
+              <text v-else class="history-response-sticker-glyph" aria-hidden="true">{{ taskSticker(supplement.sticker_key).glyph }}</text>
+            </view>
             <text v-if="supplement.content" class="history-response-text">{{ supplement.content }}</text>
           </view>
         </DnaCard>
@@ -912,13 +935,6 @@ onShow(() => {
   overflow-wrap: break-word;
 }
 
-.card {
-  margin-bottom: $spacing-lg;
-  padding: $spacing-xl;
-  border-radius: $border-radius-dna-card;
-  background: $color-identity-dna-card;
-}
-
 .section-head {
   display: flex;
   flex-wrap: wrap;
@@ -962,7 +978,7 @@ onShow(() => {
   align-items: center;
   min-height: 40rpx;
   padding: 0 $component-badge-padding-x;
-  border-radius: $component-badge-radius;
+  border-radius: $border-radius-sm;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-medium;
   line-height: 1.3;
@@ -974,21 +990,29 @@ onShow(() => {
   color: $color-identity-dna-ink-card;
 }
 
-.status--todo,
+.status--todo {
+  background: $color-identity-dna-orange-soft;
+  color: $color-identity-dna-pine;
+}
+
 .status--wait {
-  background: $color-identity-dna-sage-pale;
+  background: $color-identity-dna-orange-soft;
   color: $color-identity-dna-pine;
 }
 
 .status--reply {
-  background: $color-identity-dna-blue-soft;
+  background: $color-identity-dna-sage-pale;
   color: $color-identity-dna-pine;
 }
 
-.status--late,
-.status--withdrawn {
+.status--late {
   background: $color-identity-dna-orange-soft;
   color: $color-identity-dna-orange-text;
+}
+
+.status--withdrawn {
+  background: $color-identity-dna-bone-cool;
+  color: $color-identity-dna-ink-card;
 }
 
 .status--ended,
@@ -1160,9 +1184,27 @@ onShow(() => {
   background: $color-identity-dna-sage-pale;
 }
 
-.response-icon-image {
-  width: 32rpx;
-  height: 32rpx;
+.response-icon-glyph,
+.response-icon-fallback,
+.supplement-sticker-glyph,
+.supplement-sticker-fallback,
+.history-response-sticker-glyph,
+.history-response-sticker-fallback {
+  font-family: remixicon;
+  line-height: 1;
+}
+
+.response-icon-glyph {
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-3xl;
+}
+
+.response-icon-fallback,
+.supplement-sticker-fallback,
+.history-response-sticker-fallback {
+  color: $color-identity-dna-pine-soft;
+  font-family: $typography-font-family-base;
+  font-size: $typography-font-size-xs;
 }
 
 .response {
@@ -1176,22 +1218,6 @@ onShow(() => {
   display: flex;
   align-items: center;
   gap: $spacing-md;
-}
-
-.response-sticker {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: $component-avatar-lg;
-  height: $component-avatar-lg;
-  border-radius: $border-radius-full;
-  background: $color-identity-dna-sage-pale;
-}
-
-.response-sticker-glyph {
-  font-size: $typography-font-size-3xl;
-  line-height: 1;
 }
 
 .response-meta {
@@ -1251,11 +1277,21 @@ onShow(() => {
   margin-top: $spacing-sm;
 }
 
-.supplement-icon {
+.supplement-sticker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   flex: none;
-  width: 28rpx;
-  height: 28rpx;
+  width: 40rpx;
+  height: 40rpx;
   margin-top: 4rpx;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-sage-pale;
+}
+
+.supplement-sticker-glyph {
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-xl;
 }
 
 .supplement-text {
@@ -1322,37 +1358,6 @@ onShow(() => {
   flex-wrap: wrap;
   gap: $spacing-md;
   margin-top: $spacing-lg;
-}
-
-.secondary-button,
-.quiet-button,
-.state-button,
-.history-button,
-.dock-cancel {
-  min-height: 88rpx;
-  padding: 0 $spacing-xl;
-  border-radius: $border-radius-full;
-  font-size: $typography-font-size-base;
-  font-weight: $typography-font-weight-medium;
-  line-height: 88rpx;
-}
-
-.secondary-button,
-.state-button,
-.history-button {
-  background: $color-identity-dna-sage-pale;
-  color: $color-identity-dna-pine;
-}
-
-.quiet-button,
-.dock-cancel {
-  background: $color-identity-dna-card-soft;
-  color: $color-identity-dna-ink-bone;
-}
-
-.quiet-button.is-danger {
-  background: $color-identity-dna-danger-soft;
-  color: $color-identity-dna-danger;
 }
 
 .closed-button {
@@ -1602,10 +1607,20 @@ onShow(() => {
   line-height: 1.5;
 }
 
-.history-response-icon {
-  width: 28rpx;
-  height: 28rpx;
+.history-response-sticker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40rpx;
+  height: 40rpx;
   margin-top: $spacing-xs;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-sage-pale;
+}
+
+.history-response-sticker-glyph {
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-xl;
 }
 
 .history-response-text {
@@ -1627,10 +1642,6 @@ onShow(() => {
 
 .history-button {
   margin-top: $spacing-md;
-}
-
-.history-button.is-busy {
-  opacity: 0.65;
 }
 
 .compose-dock {
@@ -1695,92 +1706,4 @@ onShow(() => {
   line-height: 88rpx;
 }
 
-.state-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 56vh;
-  padding: $spacing-2xl;
-  text-align: center;
-}
-
-.state-orb {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 112rpx;
-  height: 112rpx;
-  margin-bottom: $spacing-lg;
-  border-radius: $border-radius-full;
-  background: $color-identity-dna-sage-pale;
-}
-
-.state-glyph {
-  color: $color-identity-dna-pine-soft;
-  font-family: remixicon;
-  font-size: $typography-font-size-3xl;
-  line-height: 1;
-}
-
-.state-title {
-  color: $color-identity-dna-pine;
-  font-size: $typography-font-size-lg;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.45;
-}
-
-.state-desc {
-  max-width: 520rpx;
-  margin-top: $spacing-sm;
-  color: $color-identity-dna-ink-card;
-  font-size: $typography-font-size-base;
-  line-height: 1.65;
-  overflow-wrap: break-word;
-}
-
-.state-button {
-  margin-top: $spacing-xl;
-}
-
-.state-button.is-busy {
-  opacity: 0.65;
-}
-
-.skeleton-list {
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-lg;
-}
-
-.skeleton-card {
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-md;
-  padding: $spacing-xl;
-  border-radius: $border-radius-dna-card;
-  background: $color-identity-dna-card;
-}
-
-.sk {
-  display: block;
-  height: 24rpx;
-  border-radius: $border-radius-full;
-  background: $color-identity-dna-card-soft;
-  animation: sk-breathe 1.3s $animation-easing-default infinite alternate;
-}
-
-.sk-pill { width: 128rpx; height: 40rpx; }
-.sk-title { width: 62%; height: 36rpx; }
-.sk-line { width: 90%; }
-.sk-short { width: 70%; }
-
-@keyframes sk-breathe {
-  0%, 100% { opacity: 0.55; }
-  50% { opacity: 1; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sk { animation: none; }
-}
 </style>

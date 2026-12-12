@@ -10,6 +10,7 @@ import { frequencyLabel } from "@/utils/tasks"
 import { businessDateFromTask, childLabelFromOverview, isRecordTask, submissionTimestamp, taskListDisplayState, taskStatus } from "@/utils/taskRecord.mjs"
 import DnaPage from "@/dna/DnaPage.vue"
 import DnaCard from "@/dna/DnaCard.vue"
+import DnaButton from "@/dna/DnaButton.vue"
 import DnaStateBlock from "@/dna/DnaStateBlock.vue"
 
 const PAGE_SIZE = 50
@@ -50,7 +51,7 @@ function submissionDateLabel(date) {
 const viewTasks = computed(() => recordTasks.value.map((item) => {
   const checkin = item.current_checkin
   const due = formatDateLabel(item.end_date)
-  const submittedAt = checkin
+  const submittedAt = checkin && !checkin.withdrawn
     ? [submissionDateLabel(checkin.date), formatClock(submissionTimestamp(checkin))].filter(Boolean).join(" ")
     : ""
   const status = taskStatus(item, businessDate.value)
@@ -130,9 +131,12 @@ async function loadData(options = {}) {
     if (seq !== loadSeq) return
     if (!scoped) {
       tasks.value = []
+      childLabel.value = "未绑定孩子"
+      businessDate.value = ""
       page.value = 1
       hasMore.value = false
       unbound.value = true
+      hasLoaded.value = true
       loadError.value = "未绑定孩子信息"
       return
     }
@@ -185,9 +189,12 @@ async function loadMore() {
     if (seq !== loadSeq) return
     if (!scoped) {
       tasks.value = []
+      childLabel.value = "未绑定孩子"
+      businessDate.value = ""
       page.value = 1
       hasMore.value = false
       unbound.value = true
+      hasLoaded.value = true
       loadError.value = "未绑定孩子信息"
       return
     }
@@ -248,7 +255,7 @@ onReachBottom(loadMore)
     <view class="page-head">
       <text class="page-title">亲子任务</text>
       <text class="child-label">{{ childLabel }}</text>
-      <text class="page-sub">记录型任务 · 提交后等老师看到</text>
+      <text class="page-sub">{{ unbound ? "记录型任务 · 绑定孩子后可提交" : "记录型任务 · 提交后等老师看到" }}</text>
     </view>
 
     <view v-if="viewState.showLoading" class="skeleton-list" role="status" aria-label="正在加载任务">
@@ -260,14 +267,23 @@ onReachBottom(loadMore)
     </view>
 
     <DnaStateBlock
-      v-else-if="viewState.showFullError"
+      v-else-if="viewState.showFullError && !unbound"
       state="error"
-      :title="unbound ? '未绑定孩子信息' : '任务加载失败'"
-      :description="unbound ? '绑定孩子后即可查看和提交任务。' : '网络开了小差，请稍后再试。'"
-      :action-text="unbound ? '绑定孩子' : retrying ? '重试中…' : '重新加载'"
+      title="任务加载失败"
+      description="网络开了小差，请稍后再试。"
+      :action-text="retrying ? '重试中…' : '重新加载'"
       action-size="md"
-      @action="unbound ? goBind() : handleRetry()"
+      @action="handleRetry()"
     />
+
+    <DnaCard v-else-if="unbound" custom-class="unbound-card" aria-labelledby="unbound-title">
+      <view class="section-head">
+        <text id="unbound-title" class="section-title">还未绑定孩子</text>
+        <text class="task-status status--todo">未绑定</text>
+      </view>
+      <text class="unbound-copy">绑定孩子后即可查看本班任务、老师和截止时间，并提交记录。</text>
+      <DnaButton class="unbound-button" type="secondary" size="md" :block="false" @click="goBind">绑定孩子</DnaButton>
+    </DnaCard>
 
     <view v-else>
       <view v-if="viewState.showInlineError" class="inline-error" role="status" aria-live="polite" @click="handleRetry">
@@ -336,10 +352,12 @@ onReachBottom(loadMore)
 
       <view v-if="hasLoaded && recordTasks.length > 0" class="list-status">
         <text v-if="loading" class="list-status-text">加载中…</text>
-        <view v-else-if="loadMoreError" class="list-status-action" @click="loadMore">
+        <view v-else-if="loadMoreError" class="list-status-action" role="button" aria-label="加载更多失败，点击重试" @click="loadMore">
           <text class="list-status-action-text">加载更多失败，点击重试</text>
         </view>
-        <text v-else-if="hasMore && !loadError" class="list-status-action-text" @click="loadMore">加载更多</text>
+        <view v-else-if="hasMore && !loadError" class="list-status-action" role="button" aria-label="加载更多" @click="loadMore">
+          <text class="list-status-action-text">加载更多</text>
+        </view>
         <text v-else-if="!loadError" class="list-status-text">没有更多了</text>
       </view>
     </view>
@@ -407,6 +425,22 @@ onReachBottom(loadMore)
 
 .task-card {
   overflow: hidden;
+}
+
+.unbound-card {
+  margin-top: $spacing-lg;
+}
+
+.unbound-copy {
+  display: block;
+  margin-top: $spacing-md;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-base;
+  line-height: 1.65;
+}
+
+.unbound-button {
+  margin-top: $spacing-lg;
 }
 
 .task-row {
@@ -493,27 +527,35 @@ onReachBottom(loadMore)
   flex: none;
   min-height: 40rpx;
   padding: 0 $component-badge-padding-x;
-  border-radius: $component-badge-radius;
+  border-radius: $border-radius-md;
   font-size: $typography-font-size-caption;
   font-weight: $typography-font-weight-medium;
   line-height: 1.3;
 }
 
-.status--todo,
+.status--todo {
+  background: $color-identity-dna-orange-soft;
+  color: $color-identity-dna-pine;
+}
+
 .status--wait {
-  background: $color-identity-dna-sage-pale;
+  background: $color-identity-dna-orange-soft;
   color: $color-identity-dna-pine;
 }
 
 .status--reply {
-  background: $color-identity-dna-blue-soft;
+  background: $color-identity-dna-sage-pale;
   color: $color-identity-dna-pine;
 }
 
-.status--late,
-.status--withdrawn {
+.status--late {
   background: $color-identity-dna-orange-soft;
   color: $color-identity-dna-orange-text;
+}
+
+.status--withdrawn {
+  background: $color-identity-dna-bone-cool;
+  color: $color-identity-dna-ink-card;
 }
 
 .status--ended,
@@ -634,16 +676,24 @@ onReachBottom(loadMore)
   padding: $spacing-lg $spacing-md;
 }
 
+.list-status-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 88rpx;
+}
+
+.list-status-action:active {
+  opacity: 0.7;
+}
+
 .list-status-text,
 .list-status-action-text {
   color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-sm;
   line-height: 1.5;
   text-align: center;
-}
-
-.list-status-action-text:active {
-  opacity: 0.7;
 }
 
 .skeleton-list {

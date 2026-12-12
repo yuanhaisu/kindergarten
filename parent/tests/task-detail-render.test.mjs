@@ -225,7 +225,15 @@ test("任务详情使用 DNA B 组件，并在照片上传前固定显示可见�
   assert.doesNotMatch(source, /PageShell/)
   assert.doesNotMatch(source, /box-shadow\s*:|rgba?\(|#(?:ece6d7|173220|ffffff)\b/i)
   assert.doesNotMatch(source, /stickerGlyph/)
-  assert.match(source, /icon-comment\.svg/)
+  assert.match(source, /taskSticker\(responses\[0\]\.sticker_key\)/)
+  assert.match(source, /taskSticker\(supplement\.sticker_key\)/)
+  assert.match(source, /taskSticker\(historyResponse\(row\)\.sticker_key\)/)
+  assert.match(source, /\.pill,\s*\.status-pill,\s*\.subtle-tag,\s*\.unread-tag\s*\{[^}]*border-radius:\s*\$border-radius-sm/)
+  assert.match(source, /\.status--todo\s*\{[^}]*background:\s*\$color-identity-dna-orange-soft/)
+  assert.match(source, /\.status--wait\s*\{[^}]*background:\s*\$color-identity-dna-orange-soft/)
+  assert.match(source, /\.status--reply\s*\{[^}]*background:\s*\$color-identity-dna-sage-pale/)
+  assert.match(source, /\.status--withdrawn\s*\{[^}]*background:\s*\$color-identity-dna-bone-cool/)
+  assert.doesNotMatch(source, /\.status--todo,\s*\.status--wait\s*\{[^}]*sage-pale/)
 
   const { api, render } = createDetailHarness(t, baseTask)
   await api.loadData(7)
@@ -239,6 +247,29 @@ test("任务详情使用 DNA B 组件，并在照片上传前固定显示可见�
   assert.ok(html.indexOf("仅本班老师可见，不会公开") < html.indexOf("添加照片"))
   assert.doesNotMatch(html, /⭐|🌟|❤️|👍|🌸|😊|👏/)
   assert.doesNotMatch(html, /participants|邀请|提醒|选中批量|积分|草稿|语音|任务墙|老师已阅/)
+})
+
+test("任务详情移除无模板引用的 legacy CSS", () => {
+  const source = readFileSync(DETAIL_FILE, "utf8")
+  for (const selector of [
+    ".card",
+    ".response-sticker",
+    ".secondary-button",
+    ".quiet-button",
+    ".state-card",
+    ".state-orb",
+    ".state-glyph",
+    ".state-title",
+    ".state-desc",
+    ".state-button",
+    ".skeleton-list",
+    ".skeleton-card",
+    ".history-button.is-busy"
+  ]) {
+    assert.equal(source.includes(selector), false, selector)
+  }
+  assert.doesNotMatch(source, /(^|\n)\.sk\s*\{/)
+  assert.doesNotMatch(source, /@keyframes sk-breathe/)
 })
 
 test("补交只按 #277 配置出现，管理端结束后不再开放", async (t) => {
@@ -331,6 +362,35 @@ test("任务详情覆盖等待、回应、修改、撤回、未绑定、不存�
   assert.match(duoduoHtml, /朵朵 · 小二班/)
 })
 
+test("截止后重交保留首次日期仍显示已补交状态", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const { api, render } = createDetailHarness(t, {
+    ...baseTask,
+    frequency: "once",
+    end_date: "2026-12-03",
+    allow_late_submission: true,
+    submitted_current_period: true,
+    current_checkin: {
+      ...submittedCheckin,
+      date: "2026-12-02",
+      updated_at: "2026-12-04T03:00:00+08:00",
+      version: 3
+    },
+    history_total: 3,
+    history_summary: [{
+      id: 3,
+      version: 3,
+      content: submittedCheckin.content,
+      event_type: "resubmitted",
+      event_at: "2026-12-04T03:00:00+08:00"
+    }]
+  })
+  await api.loadData(7)
+  const html = await render()
+  assert.match(html, /已补交·等老师看到/)
+  assert.match(html, /我的提交/)
+})
+
 test("任务详情明确渲染已结束未提交、未回应、已回应三种终态", async (t) => {
   t.mock.method(console, "warn", () => {})
   const cases = [
@@ -352,4 +412,129 @@ test("任务详情明确渲染已结束未提交、未回应、已回应三种�
       assert.doesNotMatch(html, /⭐|🌟/)
     }
   }
+})
+
+test("已结束任务按本周期提交派生三态，旧周期与撤回不伪装成我的提交", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const oldCheckin = { ...submittedCheckin, date: "2026-12-02", content: "旧周期的记录" }
+  const oldPeriod = createDetailHarness(t, {
+    ...baseTask,
+    status: 0,
+    end_date: "2026-12-03",
+    submitted_current_period: false,
+    current_checkin: oldCheckin,
+    history_total: 1,
+    history_summary: [{
+      id: 1,
+      version: 1,
+      content: oldCheckin.content,
+      event_type: "submitted",
+      event_at: "2026-12-02T01:00:00Z"
+    }]
+  })
+  await oldPeriod.api.loadData(7)
+  const oldPeriodHtml = await oldPeriod.render()
+  assert.match(oldPeriodHtml, /已结束·未提交/)
+  assert.match(oldPeriodHtml, /这次任务已结束/)
+  assert.match(oldPeriodHtml, /返回任务列表/)
+  assert.match(oldPeriodHtml, /提交历史/)
+  assert.match(oldPeriodHtml, /旧周期的记录/)
+  assert.doesNotMatch(oldPeriodHtml, /我的提交/)
+
+  const withdrawn = createDetailHarness(t, {
+    ...baseTask,
+    status: 0,
+    end_date: "2026-12-03",
+    submitted_current_period: false,
+    current_checkin: { ...submittedCheckin, withdrawn: true, version: 2 },
+    history_total: 2,
+    history_summary: []
+  })
+  await withdrawn.api.loadData(7)
+  const withdrawnHtml = await withdrawn.render()
+  assert.match(withdrawnHtml, /已结束·未提交/)
+  assert.match(withdrawnHtml, /这次任务已结束/)
+  assert.match(withdrawnHtml, /已撤回/)
+  assert.match(withdrawnHtml, /返回任务列表/)
+  assert.doesNotMatch(withdrawnHtml, /已结束·已撤回|我的提交/)
+})
+
+test("sticker-only 主回应、补充回应与历史快照渲染真实贴纸，未知 key 中性降级", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const heart = String.fromCharCode(0xee0e)
+  const flower = String.fromCharCode(0xf409)
+  const smile = String.fromCharCode(0xec8c)
+  const thumb = String.fromCharCode(0xf206)
+  const star = String.fromCharCode(0xf186)
+
+  const current = createDetailHarness(t, {
+    ...endedAnswered,
+    responses: [{
+      id: 30,
+      ritual: "sticker",
+      sticker_key: "heart",
+      content: "",
+      teacher: { nickname: "王老师" },
+      created_at: "2026-12-04T02:00:00Z",
+      supplements: [{
+        id: 31,
+        ritual: "sticker",
+        sticker_key: "flower",
+        content: "",
+        created_at: "2026-12-04T02:10:00Z"
+      }]
+    }]
+  })
+  await current.api.loadData(7)
+  const currentHtml = await current.render()
+  assert.match(currentHtml, /aria-label="爱心"/)
+  assert.ok(currentHtml.includes(heart))
+  assert.match(currentHtml, /aria-label="小花"/)
+  assert.ok(currentHtml.includes(flower))
+  assert.doesNotMatch(currentHtml, /⭐|🌟/)
+  assert.ok(!currentHtml.includes(star))
+
+  const historical = createDetailHarness(t, {
+    ...baseTask,
+    submitted_current_period: true,
+    current_checkin: { ...submittedCheckin, response_id: 0 },
+    history_total: 2,
+    history_summary: [{
+      id: 1,
+      version: 1,
+      content: "旧周期的记录",
+      event_type: "submitted",
+      event_at: "2026-12-02T01:00:00Z",
+      response_snapshot: { id: 40, ritual: "sticker", sticker_key: "smile", content: "" },
+      supplements_snapshot: [{ id: 41, ritual: "sticker", sticker_key: "thumb", content: "" }]
+    }]
+  })
+  await historical.api.loadData(7)
+  const historyHtml = await historical.render()
+  assert.match(historyHtml, /老师的历史回应/)
+  assert.match(historyHtml, /aria-label="微笑"/)
+  assert.ok(historyHtml.includes(smile))
+  assert.match(historyHtml, /老师的历史补充/)
+  assert.match(historyHtml, /aria-label="点赞"/)
+  assert.ok(historyHtml.includes(thumb))
+
+  const unknown = createDetailHarness(t, {
+    ...endedAnswered,
+    current_checkin: { ...endedAnswered.current_checkin, response_id: 50 },
+    responses: [{
+      id: 50,
+      ritual: "sticker",
+      sticker_key: "future-sticker",
+      content: "",
+      teacher: { nickname: "王老师" },
+      created_at: "2026-12-04T02:00:00Z",
+      supplements: []
+    }]
+  })
+  await unknown.api.loadData(7)
+  const unknownHtml = await unknown.render()
+  assert.match(unknownHtml, /aria-label="贴纸"/)
+  assert.match(unknownHtml, />贴纸</)
+  assert.doesNotMatch(unknownHtml, /⭐|🌟/)
+  assert.ok(!unknownHtml.includes(star))
 })
