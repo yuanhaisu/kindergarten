@@ -572,7 +572,8 @@ jobs:
           KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
         run: |
           set -o pipefail
-          go test -json ./internal/service -count=1 -timeout 600s -p 1 \n            -run '^TestTeacherPickupVerification_' | tee /tmp/pickup-verification-tests.json
+          go test -json ./internal/service -count=1 -timeout 600s -p 1 \
+            -run '^TestTeacherPickupVerification_' | tee /tmp/pickup-verification-tests.json
           if grep -q '"Action":"skip"' /tmp/pickup-verification-tests.json; then
             echo "::error::teacher pickup verification 出现 skip：CI 不允许静默跳过"
             grep -E '"Action":"skip"' /tmp/pickup-verification-tests.json | tail -20
@@ -582,7 +583,23 @@ jobs:
             echo "::error::teacher pickup verification 没有执行任何测试"
             exit 1
           fi
-          for name in \n            TestTeacherPickupVerification_VerifyDoesNotCreateRecord \n            TestTeacherPickupVerification_ConfirmCreatesRecordAndBurnsQR \n            TestTeacherPickupVerification_ConfirmIsIdempotent \n            TestTeacherPickupVerification_CancelReleasesQRAndRejectsConfirm \n            TestTeacherPickupVerification_ExpiredCannotConfirmAndCanReverify \n            TestTeacherPickupVerification_UnauthorizedDoesNotExposePerson \n            TestTeacherPickupVerification_ConfirmRevalidatesAuthorization \n            TestTeacherPickupVerification_RemarkRequiredBeforeConfirm \n            TestTeacherPickupVerification_ConcurrentConfirmCreatesOneRecord \n            TestTeacherPickupVerification_LegacyScanStillCommitsImmediately \n            TestTeacherPickupVerification_CrossTenantIsNotFound \n            TestTeacherPickupVerification_ConfirmFailureRollsBack \n            TestTeacherPickupVerification_RepeatedVerifyReplaysPending \n            TestTeacherPickupVerification_ExpiredOtherTeacherPendingCanBeTakenOver \n            TestTeacherPickupVerification_ConfirmRejectsChangedDesignation \n            TestTeacherPickupVerification_ConcurrentVerifyAndConfirmDoNotDeadlock; do
+          for name in \
+            TestTeacherPickupVerification_VerifyDoesNotCreateRecord \
+            TestTeacherPickupVerification_ConfirmCreatesRecordAndBurnsQR \
+            TestTeacherPickupVerification_ConfirmIsIdempotent \
+            TestTeacherPickupVerification_CancelReleasesQRAndRejectsConfirm \
+            TestTeacherPickupVerification_ExpiredCannotConfirmAndCanReverify \
+            TestTeacherPickupVerification_UnauthorizedDoesNotExposePerson \
+            TestTeacherPickupVerification_ConfirmRevalidatesAuthorization \
+            TestTeacherPickupVerification_RemarkRequiredBeforeConfirm \
+            TestTeacherPickupVerification_ConcurrentConfirmCreatesOneRecord \
+            TestTeacherPickupVerification_LegacyScanStillCommitsImmediately \
+            TestTeacherPickupVerification_CrossTenantIsNotFound \
+            TestTeacherPickupVerification_ConfirmFailureRollsBack \
+            TestTeacherPickupVerification_RepeatedVerifyReplaysPending \
+            TestTeacherPickupVerification_ExpiredOtherTeacherPendingCanBeTakenOver \
+            TestTeacherPickupVerification_ConfirmRejectsChangedDesignation \
+            TestTeacherPickupVerification_ConcurrentVerifyAndConfirmDoNotDeadlock; do
             if ! grep -q "\"Action\":\"pass\".*\"Test\":\"$name\"" /tmp/pickup-verification-tests.json; then
               echo "::error::teacher pickup verification 关键用例 $name 未执行或未通过"
               exit 1
@@ -595,13 +612,23 @@ jobs:
           KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
         run: |
           set -o pipefail
-          go test -json ./internal/service -count=1 -timeout 300s -p 1 \n            -run '^(TestCreateAuthorizedPerson_RejectsInvalidPhone|TestUpdateAuthorizedPerson_RejectsInvalidPhone|TestParentPickupListAuthorizedPersons_ValidOnly|TestParentPickupUpdateAuthorizedPerson_DisablePickupClearsDesignation|TestCreatePickupRecord_ScanRejectedWhenPickupDisallowed|TestPickupStudents_AuthorizedPersonList|TestStudentAuthorizedPersons_ReturnsValid|TestStudentAuthorizedPersons_FiltersPickupDisallowed)$' \n            | tee /tmp/pickup-authorization-tests.json
+          go test -json ./internal/service -count=1 -timeout 300s -p 1 \
+            -run '^(TestCreateAuthorizedPerson_RejectsInvalidPhone|TestUpdateAuthorizedPerson_RejectsInvalidPhone|TestParentPickupListAuthorizedPersons_ValidOnly|TestParentPickupUpdateAuthorizedPerson_DisablePickupClearsDesignation|TestCreatePickupRecord_ScanRejectedWhenPickupDisallowed|TestPickupStudents_AuthorizedPersonList|TestStudentAuthorizedPersons_ReturnsValid|TestStudentAuthorizedPersons_FiltersPickupDisallowed)$' \
+            | tee /tmp/pickup-authorization-tests.json
           if grep -q '"Action":"skip"' /tmp/pickup-authorization-tests.json; then
             echo "::error::接送授权 DB 测试出现 skip：CI 不允许静默跳过"
             grep -E '"Action":"skip"' /tmp/pickup-authorization-tests.json | tail -20
             exit 1
           fi
-          for name in \n            TestCreateAuthorizedPerson_RejectsInvalidPhone \n            TestUpdateAuthorizedPerson_RejectsInvalidPhone \n            TestParentPickupListAuthorizedPersons_ValidOnly \n            TestParentPickupUpdateAuthorizedPerson_DisablePickupClearsDesignation \n            TestCreatePickupRecord_ScanRejectedWhenPickupDisallowed \n            TestPickupStudents_AuthorizedPersonList \n            TestStudentAuthorizedPersons_ReturnsValid \n            TestStudentAuthorizedPersons_FiltersPickupDisallowed; do
+          for name in \
+            TestCreateAuthorizedPerson_RejectsInvalidPhone \
+            TestUpdateAuthorizedPerson_RejectsInvalidPhone \
+            TestParentPickupListAuthorizedPersons_ValidOnly \
+            TestParentPickupUpdateAuthorizedPerson_DisablePickupClearsDesignation \
+            TestCreatePickupRecord_ScanRejectedWhenPickupDisallowed \
+            TestPickupStudents_AuthorizedPersonList \
+            TestStudentAuthorizedPersons_ReturnsValid \
+            TestStudentAuthorizedPersons_FiltersPickupDisallowed; do
             if ! grep -q "\"Action\":\"pass\".*\"Test\":\"$name\"" /tmp/pickup-authorization-tests.json; then
               echo "::error::接送授权 DB 用例未执行或未通过：$name"
               exit 1
