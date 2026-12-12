@@ -3364,8 +3364,10 @@ func pickupVerificationStatusLabel(status domain.PickupVerificationStatus) strin
 	}
 }
 
-// lockPickupDesignationForVerificationTx 按学生 → 二维码 → 授权 → 今日指定的锁顺序，
-// 在拿锁后重验业务日、二维码到期与指定人；跨午夜时重试新一天。
+// lockPickupDesignationForVerificationTx 只锁今日指定行（pickup_daily_designations），
+// 锁内重验业务日、二维码到期与指定人；跨午夜时重试新一天。
+// 调用方必须先拿到学生行锁（真正的串行化点），再锁授权行；二维码在事务内
+// 按 code 普通重读，不加锁 —— 锁序学生 → 授权 → 今日指定，避免与 confirm 反转。
 func (s *TeacherPortalService) lockPickupDesignationForVerificationTx(
 	tx *gorm.DB,
 	studentID uint64,
@@ -3550,20 +3552,22 @@ func (s *TeacherPortalService) VerifyPickup(
 			return err
 		}
 		if err == nil {
-			if existing.CreatedBy != tc.UserID {
+			// 过期占位必须先释放，再判断重放 / 他人冲突。否则其他老师遗留的
+			// 过期 pending 会让该二维码一直返回 40913，锁到二维码当日失效。
+			if !existing.ExpiresAt.After(now) {
+				if err := tx.Model(&domain.PickupVerification{}).
+					Where("id = ? AND status = ?", existing.ID, domain.PickupVerificationPending).
+					Updates(map[string]any{
+						"status":            domain.PickupVerificationExpired,
+						"active_qr_code_id": nil,
+					}).Error; err != nil {
+					return err
+				}
+			} else if existing.CreatedBy != tc.UserID {
 				return ErrTeacherVerificationInProgress
-			}
-			if existing.ExpiresAt.After(now) {
+			} else {
 				verification = &existing
 				return nil
-			}
-			if err := tx.Model(&domain.PickupVerification{}).
-				Where("id = ? AND status = ?", existing.ID, domain.PickupVerificationPending).
-				Updates(map[string]any{
-					"status":            domain.PickupVerificationExpired,
-					"active_qr_code_id": nil,
-				}).Error; err != nil {
-				return err
 			}
 		}
 

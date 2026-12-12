@@ -520,6 +520,45 @@ func TestTeacherPickupVerification_RepeatedVerifyReplaysPending(t *testing.T) {
 	assert.Equal(t, int64(1), verifications)
 }
 
+func TestTeacherPickupVerification_ExpiredOtherTeacherPendingCanBeTakenOver(t *testing.T) {
+	f := newPickupVerificationFixture(t, "09:00")
+	f.makeDropOff(t)
+	authID := f.makeAuthorization(t)
+	f.makeQR(t, authID, "Q-TAKEOVER-001")
+
+	first, err := f.svc.VerifyPickup(context.Background(), f.tc, TeacherPickupVerifyInput{QRCode: "Q-TAKEOVER-001"})
+	require.NoError(t, err)
+	expiredID := first["verification_id"].(uint64)
+
+	// 老师 A 扫码后未确认直接离开；超过 TTL 后老师 B 扫同一二维码。
+	// 过期占位必须一视同仁地释放，否则 B 会拿到 40913，直到二维码当日失效。
+	f.now = f.now.Add(pickupVerificationTTL + time.Second)
+	otherTeacher := &TeacherPortalContext{
+		UserID:         f.dropoffOperatorID,
+		KindergartenID: f.kindergartenID,
+		ClassID:        f.classID,
+		ClassName:      f.tc.ClassName,
+	}
+	taken, err := f.svc.VerifyPickup(context.Background(), otherTeacher, TeacherPickupVerifyInput{QRCode: "Q-TAKEOVER-001"})
+	require.NoError(t, err)
+	assert.NotEqual(t, expiredID, taken["verification_id"])
+
+	var stale domain.PickupVerification
+	require.NoError(t, f.db.Where("id = ?", expiredID).First(&stale).Error)
+	assert.Equal(t, domain.PickupVerificationExpired, stale.Status)
+	assert.Nil(t, stale.ActiveQRCodeID, "过期占位必须释放唯一 active_qr_code_id")
+
+	var fresh domain.PickupVerification
+	require.NoError(t, f.db.Where("id = ?", taken["verification_id"].(uint64)).First(&fresh).Error)
+	assert.Equal(t, domain.PickupVerificationPending, fresh.Status)
+	assert.Equal(t, f.dropoffOperatorID, fresh.CreatedBy)
+	require.NotNil(t, fresh.ActiveQRCodeID)
+
+	confirmed, err := f.svc.ConfirmPickup(context.Background(), otherTeacher, TeacherPickupConfirmInput{VerificationID: fresh.ID})
+	require.NoError(t, err)
+	assert.NotZero(t, confirmed["record_id"])
+}
+
 func TestTeacherPickupVerification_ConfirmRejectsChangedDesignation(t *testing.T) {
 	f := newPickupVerificationFixture(t, "09:00")
 	f.makeDropOff(t)

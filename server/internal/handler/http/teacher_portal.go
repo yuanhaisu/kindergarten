@@ -152,7 +152,9 @@ func teacherPickupVerificationErr(c *gin.Context, err error, fallback string) {
 	case errors.Is(err, service.ErrTeacherInvalidParams):
 		response.ErrValidation(c, "请求参数无效")
 	case errors.Is(err, service.ErrTeacherRemarkRequired):
-		response.ErrValidation(c, "重复接走或提前接走需填写理由")
+		// 理由必填必须与「业务顺序不合法」共用 42200 之外的稳定子码区分，
+		// 端上才能直接切到补填理由态，不解析中文文案。
+		response.Err(c, http.StatusUnprocessableEntity, 42220, "重复接走或提前接走需填写理由")
 	case errors.Is(err, service.ErrTeacherConsecutiveDirection):
 		response.ErrValidation(c, "托管序列必须交替：不可连续送入或连续接走")
 	case errors.Is(err, service.ErrTeacherPickupOrder):

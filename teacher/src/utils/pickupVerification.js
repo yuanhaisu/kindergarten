@@ -10,10 +10,12 @@ export const PICKUP_VERIFICATION_PHASES = Object.freeze({
 const ALLOWED_TRANSITIONS = Object.freeze({
   scan: new Set(["loading", "unauthorized", "error"]),
   loading: new Set(["verified", "unauthorized", "error", "scan"]),
-  verified: new Set(["loading", "confirmed", "unauthorized", "error", "scan"]),
+  // verified/error 允许自转移：确认失败补填理由留在 verified、重试失败仍为 error，
+  // 都是同一状态的刷新，不应被状态机当成非法跳转抛异常。
+  verified: new Set(["verified", "loading", "confirmed", "unauthorized", "error", "scan"]),
   confirmed: new Set(["scan"]),
   unauthorized: new Set(["scan", "loading"]),
-  error: new Set(["scan", "loading", "verified", "confirmed", "unauthorized"])
+  error: new Set(["error", "scan", "loading", "verified", "confirmed", "unauthorized"])
 })
 
 export function canTransitionPickupPhase(from, to) {
@@ -40,6 +42,12 @@ export function canConfirmPickupVerification(result, remark, submitting = false)
 export function pickupUnauthorizedCopy() {
   return {
     title: "未在授权名单",
-    description: "本页不提供在线联系家长，请按园所流程人工核实后再试。"
+    description:
+      "本页不提供在线通知或电话呼叫。请按园所流程人工联系家长，核对接送人身份后再决定是否放行。",
+    guide: [
+      "按园所流程人工联系家长，核对接送人姓名与关系",
+      "家长确认前不要放行",
+      "家长确认后，可请家长在家长端补充授权再重新扫码，或按园所流程手动登记"
+    ]
   }
 }

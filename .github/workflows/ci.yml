@@ -226,6 +226,9 @@ jobs:
           go run ./cmd/dbcheck pickup_verifications
           go run ./cmd/dbcheck --query "SHOW INDEX FROM pickup_verifications WHERE Key_name = 'idx_pickup_verifications_active_qr'" | grep -q active_qr_code_id
           go run ./cmd/dbcheck --query "SHOW INDEX FROM pickup_verifications WHERE Key_name = 'idx_pickup_verifications_record'" | grep -q pickup_record_id
+          # 核验表外键必须与 baseline 的接送表一致使用 ON DELETE RESTRICT（4 条），
+          # 避免未来硬删二维码/接送记录时静默带走审计行。
+          test "$(go run ./cmd/dbcheck --query "SELECT COUNT(*) AS n FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'pickup_verifications' AND DELETE_RULE = 'RESTRICT'" | tail -n 1 | tr -d ' ')" = "4"
       # DB-backed 商业/开通测试 + 家长绑定回归（订单确认、收款、授权、平台开通、加绑孩子）
       # 只在有真实库时才有意义。复用上面已迁移到最新的干净库，不引入第二套流水线。
       # 这里按测试名选取用例：仓库里另有一批历史用例假设开发库存在 kg 4 / class 6
@@ -500,6 +503,7 @@ jobs:
             TestTeacherPickupVerification_CrossTenantIsNotFound \
             TestTeacherPickupVerification_ConfirmFailureRollsBack \
             TestTeacherPickupVerification_RepeatedVerifyReplaysPending \
+            TestTeacherPickupVerification_ExpiredOtherTeacherPendingCanBeTakenOver \
             TestTeacherPickupVerification_ConfirmRejectsChangedDesignation \
             TestTeacherPickupVerification_ConcurrentVerifyAndConfirmDoNotDeadlock; do
             if ! grep -q "\"Action\":\"pass\".*\"Test\":\"$name\"" /tmp/pickup-verification-tests.json; then

@@ -29,10 +29,10 @@ CREATE TABLE pickup_verifications (
     KEY idx_pickup_verifications_authorization_id (authorization_id),
     KEY idx_pickup_verifications_status_expires (status, expires_at),
     KEY idx_pickup_verifications_created_by (created_by),
-    CONSTRAINT fk_pickup_verifications_student FOREIGN KEY (student_id) REFERENCES students (id) ON DELETE CASCADE ON UPDATE RESTRICT,
-    CONSTRAINT fk_pickup_verifications_qr FOREIGN KEY (qr_code_id) REFERENCES pickup_qr_codes (id) ON DELETE CASCADE ON UPDATE RESTRICT,
-    CONSTRAINT fk_pickup_verifications_authorization FOREIGN KEY (authorization_id) REFERENCES pickup_authorizations (id) ON DELETE CASCADE ON UPDATE RESTRICT,
-    CONSTRAINT fk_pickup_verifications_record FOREIGN KEY (pickup_record_id) REFERENCES pickup_records (id) ON DELETE CASCADE ON UPDATE RESTRICT
+    CONSTRAINT fk_pickup_verifications_student FOREIGN KEY (student_id) REFERENCES students (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_pickup_verifications_qr FOREIGN KEY (qr_code_id) REFERENCES pickup_qr_codes (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_pickup_verifications_authorization FOREIGN KEY (authorization_id) REFERENCES pickup_authorizations (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_pickup_verifications_record FOREIGN KEY (pickup_record_id) REFERENCES pickup_records (id) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- +goose Down

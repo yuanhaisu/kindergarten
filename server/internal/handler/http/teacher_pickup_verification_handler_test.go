@@ -30,7 +30,7 @@ func TestTeacherPickupVerificationErrorMapping(t *testing.T) {
 		{name: "in progress", err: service.ErrTeacherVerificationInProgress, status: http.StatusConflict, code: 40913},
 		{name: "not found", err: service.ErrTeacherNotFound, status: http.StatusNotFound, code: 40400},
 		{name: "invalid params", err: service.ErrTeacherInvalidParams, status: http.StatusUnprocessableEntity, code: 42200},
-		{name: "remark required", err: service.ErrTeacherRemarkRequired, status: http.StatusUnprocessableEntity, code: 42200},
+		{name: "remark required", err: service.ErrTeacherRemarkRequired, status: http.StatusUnprocessableEntity, code: 42220},
 		{name: "database", err: errors.New("database unavailable"), status: http.StatusInternalServerError, code: 50000},
 	}
 	for _, tc := range cases {

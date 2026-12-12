@@ -82,14 +82,14 @@
     },
     "teacher/07-pickup-index": {
       "source": "teacher/src/pages/pickup/index.vue",
-      "sha256": "3a98a513dfd530a6097977fa890bde54c5b2b4ad2076d76ceb66686057d9df77",
-      "depsSha": "02ff3e725a256f4e61852096e08c86c88bccff78c70b2c0d604c3fd6a6740a08",
+      "sha256": "307bf61bddb6256c2a3bd66475640f039f06bb85a7afbf71540dd7395d1c202e",
+      "depsSha": "550f3805047772e4a7f68318470ad8fcff72a8c68afa52efef99c840d2513f23",
       "title": "接送管理",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-12",
-      "codeCommit": "4821eae1-dirty",
-      "reason": "#319 功能基线收口：两阶段接送核验与六态连续核验；不计 DNA accept"
+      "codeCommit": "ac3c8b80-dirty",
+      "reason": "#319 复审修复：终态丢弃核验并重新扫码、42220 补填理由、人工联系路径文案与状态机自转移（teacher/tests/pickup-verification.test.mjs 真实页面行为测试）"
     },
     "teacher/08-pickup-records": {
       "source": "teacher/src/pages/pickup/records.vue",

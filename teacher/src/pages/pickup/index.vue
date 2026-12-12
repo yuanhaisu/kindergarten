@@ -84,6 +84,10 @@ let pickerSeq = 0
 let authSeq = 0
 let scanSeq = 0
 
+// 核验进入终态（过期 / 已取消 / 已确认 / 他人接管）后，本地不能保留 verification_id：
+// 「重试」只会反复撞同一个终态。丢弃核验、回到扫码入口重新取证。
+const TERMINAL_VERIFICATION_CODES = new Set([40910, 40911, 40912, 40913])
+
 const todayLabel = computed(() => `${formatDateLabel(today.value)} ${formatWeekdayShort(today.value)}`)
 
 // 四统计口径以 overview 为准；旧页面读的 overview.not_picked 契约里不存在，
@@ -579,9 +583,16 @@ async function confirmPickup() {
       setScanPhase(PICKUP_VERIFICATION_PHASES.UNAUTHORIZED)
       return
     }
-    if (err?.code === 42200 && /理由/.test(scanError.value)) {
+    if (err?.code === 42220) {
+      // 契约用 42220 明确「提前/重复接走缺理由」，端上按业务码切换补填态，不解析中文文案。
       scanResult.value = { ...scanResult.value, remark_required: true }
       setScanPhase(PICKUP_VERIFICATION_PHASES.VERIFIED)
+      return
+    }
+    if (TERMINAL_VERIFICATION_CODES.has(err?.code)) {
+      const message = String(err?.message || "核验已失效，请重新扫码")
+      resetScan()
+      uni.showToast({ title: message, icon: "none" })
       return
     }
     setScanPhase(PICKUP_VERIFICATION_PHASES.ERROR)
@@ -612,9 +623,10 @@ function nextScan() {
 }
 
 function showManualContact() {
+  const steps = unauthorizedCopy.guide.map((line, index) => `${index + 1}. ${line}`).join("\n")
   uni.showModal({
     title: "人工联系路径",
-    content: unauthorizedCopy.description,
+    content: `${unauthorizedCopy.description}\n${steps}`,
     showCancel: false,
     confirmText: "知道了"
   })
