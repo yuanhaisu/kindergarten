@@ -298,7 +298,7 @@
     "parent/tests/a12-evidence-bundle.test.mjs": "44ef4e59a256d3aa8d26ef3b44d728b7b6bc5541311ce05a9540692afce06f6c",
     "parent/src/utils/brand.js": "eaf2aba54f82a55799ba9ad61b7222b6edf8d29214d261e87657a4842b790c45",
     "parent/src/utils/kindergartenBrand.mjs": "21c810e49caf6a881e887f9afa1a17831c5e736dba16c17836c17941ec0e83f0",
-    "docs/tests/TEST_CATALOG.md": "164f07ae8e74ffbd1288f84b4c5d5cc932f2a89cf0584f77f930c3d8e83a58ca",
+    "docs/tests/TEST_CATALOG.md": "fd446c647f24ef42d253ce66ac1104476ec40a008c26e38fb643bc3c9b4a1212",
     "scripts/design-evidence.mjs": "4902f8981b5a8f34b1c5d7c042226528184a753b09ed377a3ed1b6390446659c",
     "scripts/design-evidence.test.mjs": "c95fd8f5dd043ca46eb3d9fd0ef8e3b1c1cad017be3131c01a547f68d328e6e0",
     "docs/design-previews/2026-10-25-full-redesign/design.lock.json": "af8dbdb750e7e37341d57b3af5753b4298806231acdba863a52ef06da926efee"
