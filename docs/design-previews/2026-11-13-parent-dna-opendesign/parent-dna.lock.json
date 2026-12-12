@@ -122,7 +122,7 @@
       "codeSha256": null,
       "depsSha": null,
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#309 DNA B implementation complete; real DevTools/read-screen/visual evidence deferred to #325 (pending)"
     },
     "07-notice-detail": {
       "slug": "07-notice-detail",
@@ -137,7 +137,7 @@
       "codeSha256": null,
       "depsSha": null,
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#309 DNA B implementation complete; real DevTools/read-screen/visual evidence deferred to #325 (pending)"
     },
     "07a-notice-confirm": {
       "slug": "07a-notice-confirm",
@@ -152,7 +152,7 @@
       "codeSha256": null,
       "depsSha": null,
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#309 DNA B implementation complete; real DevTools/read-screen/visual evidence deferred to #325 (pending)"
     },
     "08-leave-index": {
       "slug": "08-leave-index",
@@ -585,7 +585,7 @@
       "status": "pending",
       "designSha": "94e36ac4d71297a77961d4098fc0210c9221e8effc0e0165b260203171df969f",
       "reviewedAt": null,
-      "reason": "",
+      "reason": "#309 DNA B implementation complete; real DevTools/read-screen/visual evidence deferred to #325 (pending)",
       "source": "parent/src/pages/notice/index.vue"
     },
     "08-leave-index:empty": {

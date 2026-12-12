@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11",
+  "generatedAt": "2026-12-12",
   "idScheme": {
     "page": "manifest page.id (P-xx)",
     "interaction": "I-<page-slug>-<NN>",
@@ -722,7 +722,8 @@
           "AC9",
           "AC10",
           "AC11",
-          "AC12"
+          "AC12",
+          "AC13"
         ],
         "tc": [
           "TC-PRN-NOTI-001",
@@ -787,7 +788,9 @@
           "AC6",
           "AC7",
           "AC8",
-          "AC9"
+          "AC9",
+          "AC10",
+          "AC11"
         ],
         "tc": [
           "TC-PRN-NOTI-001",
@@ -842,9 +845,11 @@
         {
           "id": "I-07a-notice-confirm-05",
           "action": "消息回写",
-          "api": [],
-          "status": "gap",
-          "note": "设计用 `demo_state`",
+          "api": [
+            "PUT /parent/notices/:id/confirm"
+          ],
+          "status": "mapped",
+          "note": "已有",
           "ac": []
         }
       ],
@@ -859,13 +864,16 @@
           "AC7",
           "AC8",
           "AC9",
-          "AC10"
+          "AC10",
+          "AC11",
+          "AC12"
         ],
         "tc": [
           "TC-PRN-NOTI-001",
           "TC-PRN-NOTI-002",
           "TC-PRN-NOTI-003",
           "TC-PRN-NOTI-004",
+          "TC-PRN-NOTI-007",
           "TC-PRN-NOTI-010",
           "TC-NEW-NTC-0042"
         ]

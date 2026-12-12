@@ -63,6 +63,12 @@ test("存量撤回通知只读展示，不标记已读也不显示确认栏", as
     markNoticeRead: async () => { markReadCalls += 1 },
     confirmNotice: async () => { confirmCalls += 1 },
     formatCommentTime: () => "",
+    DnaPage: { render() { return null } },
+    DnaCard: { render() { return null } },
+    DnaButton: { render() { return null } },
+    DnaStateBlock: { render() { return null } },
+    navigationBarStyle: () => ({}),
+    readWechatNavigationMetrics: () => ({ top: 0, height: 44, right: 0 }),
     PageShell: { render() { return null } }
   })
 
@@ -72,7 +78,8 @@ test("存量撤回通知只读展示，不标记已读也不显示确认栏", as
   assert.equal(api.revoked.value, true)
   assert.equal(api.detail.value.content, "撤回前正文")
   assert.equal(api.needConfirmBar.value, false)
+  assert.equal(api.showConfirmBanner.value, false)
   assert.equal(markReadCalls, 0)
   assert.equal(confirmCalls, 0)
-  assert.match(readFileSync(FILE, "utf8"), /已撤回 · 以下为撤回前内容，无需确认/)
+  assert.match(readFileSync(FILE, "utf8"), /class="revoked-note-text">该通知已撤回，无需确认。/)
 })
