@@ -60,6 +60,24 @@ make seedbase   # 字典 / 膳食 / 园长角色（幂等）
 | 00018 | 通知未读提醒的家长级 24 小时去重与并发幂等（#317） |
 | 00020 | 消息 global/child/unknown 上下文与分孩读取索引，按接送/晨检/任务/相册权威回填（#306） |
 
+### ⚠️ 00019 / 00020 发布顺序：#319 必须先于 #306
+
+`00020` 只有在 #319 的 `00019_pickup_verifications` **已经应用到目标环境之后**才能执行。
+
+- **原因**：goose 的 `up` 会先检查「低于当前数据库版本的缺失迁移」。若某环境先落 `00020`
+  （`goose_db_version` = 20），之后 `00019` 才随 #319 合入并部署，`goose up` 会直接报
+  `error: found 1 missing migrations before current version 20: version 19`（goose v3
+  `up.go` 的 `findMissingMigrations` 硬失败，`cmd/migrate` 未启用 `allow-missing`），
+  而不是补跑 `00019`。
+- **发布顺序**：先发布含 `00019` 的版本并确认 `goose status` 到 19，再发布含 `00020`
+  的版本；两者的合并 PR 必须同批进入发布窗口，不允许只挑 #306 上线。
+- **已经先落了 00020 的环境**：回滚到 18（`go run ./cmd/migrate down-to 18`），
+  合入 `00019` 后再 `go run ./cmd/migrate up`，让 19、20 按序执行。不要手写
+  `goose_db_version` 伪造顺序。
+- **CI 与测试的覆盖边界**：CI 迁移 job 与 `TestMessageContextMigrationBackfillAndDown`
+  都从**干净库一次性全量 `up`**（两份迁移同时在场时按版本顺序执行），因此**不覆盖**
+  「00020 先于 00019 落地」的跨版本发布顺序；该约束只能靠本节的发布纪律保证。
+
 ### 00012–00015：共用 v1 身份与会话底座（#160）
 
 这四个迁移属于 #160「共用 v1 身份与会话底座」：00012 建立客户端注册表，

@@ -187,6 +187,9 @@ jobs:
       - name: Message/notice/C5 migration rollback and reapply
         working-directory: server
         run: |
+          # 说明：CI 迁移 job 从干净库一次性全量 up（00019 与 00020 同时在场时按版本顺序执行），
+          # 不覆盖「00020 先于 #319 的 00019 落地」的跨版本发布顺序；goose 会因缺失低版本硬失败。
+          # 发布纪律见 server/migrations/README.md「00019 / 00020 发布顺序」一节。
           # 00020 Down（down-to 19）：消息四列与作用域索引移除，00018 通知提醒表仍保留。
           # 用显式版本目标而不是裸 down，避免与并行分支的 00019 撞号后回滚错迁移。
           go run ./cmd/migrate down-to 19

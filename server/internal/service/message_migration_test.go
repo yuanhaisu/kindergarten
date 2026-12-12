@@ -24,6 +24,8 @@ import (
 )
 
 // TC-NEW-MSG-0007：在独立干净库验证 00020 的 Up/Down/Up、权威回填与 unknown 保留。
+// 本测试从干净库全量 Up（00019 与 00020 同时在场时按版本顺序执行），不覆盖
+// 「00020 先于 #319 的 00019 落地」的跨版本发布顺序；该约束见 migrations/README.md。
 func TestMessageContextMigrationBackfillAndDown(t *testing.T) {
 	info := testdb.OpenInfo(t)
 	if !info.FromEnv {
