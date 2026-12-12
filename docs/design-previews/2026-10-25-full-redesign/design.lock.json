@@ -82,13 +82,14 @@
     },
     "teacher/07-pickup-index": {
       "source": "teacher/src/pages/pickup/index.vue",
-      "sha256": "176858b24b3f84cf2c57e34170dc1244730d5ed6b35e0cfaa42924f22b1e5212",
-      "depsSha": "c0c66bf0b5651f47d415e86842e4659a50d99e42109dc4c5e26ed67ac8015ce0",
+      "sha256": "307bf61bddb6256c2a3bd66475640f039f06bb85a7afbf71540dd7395d1c202e",
+      "depsSha": "550f3805047772e4a7f68318470ad8fcff72a8c68afa52efef99c840d2513f23",
       "title": "接送管理",
       "tabbar": false,
-      "reviewedAt": "2026-12-02",
-      "codeCommit": "523113c5",
-      "reason": "W3-4 P1：无人入园空态保留概览与筛选，修复「全部」→「入园」登记路径不可达；有意偏离原型空态隐藏筛选"
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "ac3c8b80-dirty",
+      "reason": "#319 复审修复：终态丢弃核验并重新扫码、42220 补填理由、人工联系路径文案与状态机自转移（teacher/tests/pickup-verification.test.mjs 真实页面行为测试）"
     },
     "teacher/08-pickup-records": {
       "source": "teacher/src/pages/pickup/records.vue",

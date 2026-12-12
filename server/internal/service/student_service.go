@@ -631,6 +631,9 @@ func (s *StudentService) DeleteStudent(ctx context.Context, kindergartenID, user
 	if err := s.students.UnscopedDeleteParentsByStudent(ctx, studentID); err != nil {
 		return err
 	}
+	if err := s.students.UnscopedDeletePickupVerificationsByStudent(ctx, studentID); err != nil {
+		return err
+	}
 	if err := s.students.UnscopedDeletePickupAuthsByStudent(ctx, studentID); err != nil {
 		return err
 	}

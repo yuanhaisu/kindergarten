@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"net/http"
 	"strconv"
 	"strings"
 
@@ -125,6 +126,39 @@ func teacherPortalErr(c *gin.Context, err error, fallback string) {
 		response.ErrValidation(c, "任务已有提交，只能修改说明、提交要求、公开开关与补交开关")
 	case errors.Is(err, service.ErrTaskBusy):
 		response.ErrUnavailable(c, "操作冲突，请稍后重试")
+	default:
+		response.ErrInternal(c, fallback)
+	}
+}
+
+// teacherPickupVerificationErr 只用于新增两阶段核验接口：未授权与无效二维码必须
+// 有不同的业务码，端上才能稳定区分 unauthorized / error，不能靠中文文案猜测。
+func teacherPickupVerificationErr(c *gin.Context, err error, fallback string) {
+	switch {
+	case errors.Is(err, service.ErrTeacherAuthorizationInvalid):
+		response.Err(c, http.StatusForbidden, 40310, "接送人未在有效授权范围内")
+	case errors.Is(err, service.ErrTeacherInvalidQRCode):
+		response.Err(c, http.StatusUnprocessableEntity, 42210, "二维码无效或已过期")
+	case errors.Is(err, service.ErrTeacherVerificationExpired):
+		response.Err(c, http.StatusConflict, 40910, "核验已过期，请重新扫码")
+	case errors.Is(err, service.ErrTeacherVerificationCancelled):
+		response.Err(c, http.StatusConflict, 40911, "核验已取消，请重新扫码")
+	case errors.Is(err, service.ErrTeacherVerificationConfirmed):
+		response.Err(c, http.StatusConflict, 40912, "核验已确认，不能取消")
+	case errors.Is(err, service.ErrTeacherVerificationInProgress):
+		response.Err(c, http.StatusConflict, 40913, "该二维码正在被其他老师核验")
+	case errors.Is(err, service.ErrTeacherNotFound):
+		response.ErrNotFound(c, "数据不存在或无权访问")
+	case errors.Is(err, service.ErrTeacherInvalidParams):
+		response.ErrValidation(c, "请求参数无效")
+	case errors.Is(err, service.ErrTeacherRemarkRequired):
+		// 理由必填必须与「业务顺序不合法」共用 42200 之外的稳定子码区分，
+		// 端上才能直接切到补填理由态，不解析中文文案。
+		response.Err(c, http.StatusUnprocessableEntity, 42220, "重复接走或提前接走需填写理由")
+	case errors.Is(err, service.ErrTeacherConsecutiveDirection):
+		response.ErrValidation(c, "托管序列必须交替：不可连续送入或连续接走")
+	case errors.Is(err, service.ErrTeacherPickupOrder):
+		response.ErrValidation(c, "请先登记入园再登记接走")
 	default:
 		response.ErrInternal(c, fallback)
 	}
@@ -930,6 +964,59 @@ func (h *Handler) TeacherPickupScan(c *gin.Context) {
 
 func (h *Handler) TeacherPickupManual(c *gin.Context) {
 	h.teacherPickupCreate(c, domain.PickupMethodManual)
+}
+
+func (h *Handler) TeacherPickupVerify(c *gin.Context) {
+	tc, ok := h.teacherPortalContext(c)
+	if !ok {
+		return
+	}
+	var req service.TeacherPickupVerifyInput
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.ErrValidation(c, err.Error())
+		return
+	}
+	data, err := h.teacherPortalSvc.VerifyPickup(c.Request.Context(), tc, req)
+	if err != nil {
+		teacherPickupVerificationErr(c, err, "核验接送码失败")
+		return
+	}
+	response.Created(c, data)
+}
+
+func (h *Handler) TeacherPickupConfirm(c *gin.Context) {
+	tc, ok := h.teacherPortalContext(c)
+	if !ok {
+		return
+	}
+	var req service.TeacherPickupConfirmInput
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.ErrValidation(c, err.Error())
+		return
+	}
+	data, err := h.teacherPortalSvc.ConfirmPickup(c.Request.Context(), tc, req)
+	if err != nil {
+		teacherPickupVerificationErr(c, err, "确认接送失败")
+		return
+	}
+	response.OK(c, data)
+}
+
+func (h *Handler) TeacherPickupVerificationCancel(c *gin.Context) {
+	tc, ok := h.teacherPortalContext(c)
+	if !ok {
+		return
+	}
+	id, ok := teacherPortalID(c)
+	if !ok {
+		return
+	}
+	data, err := h.teacherPortalSvc.CancelPickupVerification(c.Request.Context(), tc, id)
+	if err != nil {
+		teacherPickupVerificationErr(c, err, "取消核验失败")
+		return
+	}
+	response.OK(c, data)
 }
 
 func (h *Handler) teacherPickupCreate(c *gin.Context, method domain.PickupMethod) {

@@ -14,11 +14,20 @@ import {
   fetchStudentAuthPersons,
   manualTeacherPickup,
   notifyOverdueParent,
-  scanTeacherPickup
+  verifyTeacherPickup,
+  confirmTeacherPickup,
+  cancelTeacherPickupVerification
 } from "@/api/teacher-pickup"
 import { fetchTeacherClassInfo } from "@/api/teacher-class"
 import { formatClock, formatDateLabel, formatWeekdayShort, todayKey } from "@/utils/time"
 import { personLabel, recordPersonLabel } from "@/utils/relation"
+import {
+  PICKUP_VERIFICATION_PHASES,
+  canConfirmPickupVerification,
+  pickupUnauthorizedCopy,
+  pickupVerificationErrorPhase,
+  transitionPickupPhase
+} from "@/utils/pickupVerification"
 import PageShell from "@/components/PageShell.vue"
 import StateBlock from "@/components/StateBlock.vue"
 import AppButton from "@/components/AppButton.vue"
@@ -63,14 +72,21 @@ const authPersonsError = ref("")
 const submitting = ref(false)
 
 const showScan = ref(false)
-const scanPhase = ref("loading")
+const scanPhase = ref(PICKUP_VERIFICATION_PHASES.SCAN)
 const scanError = ref("")
 const scanResult = ref(null)
+const scanRemark = ref("")
+const scanSubmitting = ref(false)
+const unauthorizedCopy = pickupUnauthorizedCopy()
 
 let loadSeq = 0
 let pickerSeq = 0
 let authSeq = 0
 let scanSeq = 0
+
+// 核验进入终态（过期 / 已取消 / 已确认 / 他人接管）后，本地不能保留 verification_id：
+// 「重试」只会反复撞同一个终态。丢弃核验、回到扫码入口重新取证。
+const TERMINAL_VERIFICATION_CODES = new Set([40910, 40911, 40912, 40913])
 
 const todayLabel = computed(() => `${formatDateLabel(today.value)} ${formatWeekdayShort(today.value)}`)
 
@@ -138,14 +154,19 @@ const canSubmitManual = computed(() => {
 })
 
 const scanStudentName = computed(() => scanResult.value?.student?.name || "")
+const scanStudentClass = computed(() => scanResult.value?.student?.class_name || className.value || "本班")
 const scanTypeLabel = computed(() => scanResult.value?.type_label || "接走")
-const scanTime = computed(() => formatClock(scanResult.value?.recorded_at))
+const scanTime = computed(() => formatClock(scanResult.value?.recorded_at || scanResult.value?.verified_at))
 const scanPerson = computed(() => {
   const person = scanResult.value?.person
   if (!person) return "—"
   // 扫码响应的 person.name 可能已带「（姓名）」括号，不能再追加一次关系。
   return recordPersonLabel(person.name, person.relation) || "—"
 })
+const scanPersonPhone = computed(() => scanResult.value?.person?.phone || "—")
+const canConfirmScan = computed(() =>
+  canConfirmPickupVerification(scanResult.value, scanRemark.value, scanSubmitting.value)
+)
 
 function initialOf(name) {
   return String(name || "").slice(0, 1) || "生"
@@ -449,7 +470,32 @@ function isPermissionMsg(msg) {
   return /auth|permission|deny|denied|forbidden/i.test(msg)
 }
 
-function startScan() {
+function setScanPhase(next) {
+  scanPhase.value = transitionPickupPhase(scanPhase.value, next)
+}
+
+async function cancelCurrentVerification(showFeedback = true) {
+  const verificationId = scanResult.value?.verification_id
+  if (!verificationId) return true
+  try {
+    await cancelTeacherPickupVerification(verificationId, { silent: true })
+    return true
+  } catch (err) {
+    // 已确认 / 已过期 / 已取消都说明没有可回滚的待确认记录。
+    if ([40910, 40911, 40912].includes(err?.code)) return true
+    console.warn("[pickup-index] cancel verification failed:", err?.message || err)
+    if (showFeedback) scanError.value = String(err?.message || "取消核验失败，请重试")
+    return false
+  }
+}
+
+async function startScan() {
+  if (scanSubmitting.value || scanPhase.value === PICKUP_VERIFICATION_PHASES.LOADING) return
+  if (scanResult.value?.verification_id && scanPhase.value !== PICKUP_VERIFICATION_PHASES.CONFIRMED) {
+    if (!(await cancelCurrentVerification(true))) return
+  }
+  resetScan()
+  showScan.value = true
   uni.scanCode({
     success: res => {
       const code = res?.result || res?.scanCode || ""
@@ -475,50 +521,115 @@ function startScan() {
 }
 
 function resetScan() {
-  scanPhase.value = "loading"
+  scanPhase.value = PICKUP_VERIFICATION_PHASES.SCAN
   scanError.value = ""
   scanResult.value = null
+  scanRemark.value = ""
+  scanSubmitting.value = false
 }
 
 async function verifyQr(code) {
   const seq = ++scanSeq
   resetScan()
   showScan.value = true
+  setScanPhase(PICKUP_VERIFICATION_PHASES.LOADING)
   try {
-    const res = await scanTeacherPickup({ qr_code: code }, { silent: true })
+    const res = await verifyTeacherPickup({ qr_code: code }, { silent: true })
     if (seq !== scanSeq) {
-      // 弹层已被关闭或被下一次扫码取代，但登记可能已经落库：
-      // 不抢弹层，只刷新列表并给一条提示，避免「后台已接走、页面还显示在园」。
-      loadPickup()
-      const name = res.data?.student?.name || ""
-      if (!showScan.value) {
-        uni.showToast({ title: name ? `${name} 已登记` : "接送已登记", icon: "none" })
+      // 弹层已关闭或被下一次扫码取代：verify 不落记录，但必须释放迟到创建的占位。
+      if (res.data?.verification_id) {
+        try {
+          await cancelTeacherPickupVerification(res.data.verification_id, { silent: true })
+        } catch (err) {
+          console.warn("[pickup-index] cancel stale verification failed:", err?.message || err)
+        }
       }
       return
     }
     scanResult.value = res.data || null
-    scanPhase.value = "success"
-    await loadPickup()
+    scanRemark.value = ""
+    setScanPhase(PICKUP_VERIFICATION_PHASES.VERIFIED)
   } catch (err) {
     if (seq !== scanSeq) return
+    scanResult.value = null
     scanError.value = String(err?.message || "核验未通过")
-    scanPhase.value = "failure"
+    setScanPhase(pickupVerificationErrorPhase(err))
   }
 }
 
-function closeScan() {
-  // 关闭即放弃本次弹层展示；请求仍可能成功，由 verifyQr 的 seq 分支兜底刷新。
+async function confirmPickup() {
+  if (!canConfirmScan.value) return
+  const seq = ++scanSeq
+  const verificationId = scanResult.value.verification_id
+  scanSubmitting.value = true
+  scanError.value = ""
+  try {
+    const res = await confirmTeacherPickup(
+      { verification_id: verificationId, remark: scanRemark.value.trim() },
+      { silent: true }
+    )
+    if (seq !== scanSeq) {
+      loadPickup()
+      return
+    }
+    scanResult.value = res.data || null
+    setScanPhase(PICKUP_VERIFICATION_PHASES.CONFIRMED)
+    await loadPickup()
+  } catch (err) {
+    if (seq !== scanSeq) return
+    scanError.value = String(err?.message || "确认接送失败")
+    if (err?.code === 40310) {
+      scanResult.value = { verification_id: scanResult.value?.verification_id }
+      setScanPhase(PICKUP_VERIFICATION_PHASES.UNAUTHORIZED)
+      return
+    }
+    if (err?.code === 42220) {
+      // 契约用 42220 明确「提前/重复接走缺理由」，端上按业务码切换补填态，不解析中文文案。
+      scanResult.value = { ...scanResult.value, remark_required: true }
+      setScanPhase(PICKUP_VERIFICATION_PHASES.VERIFIED)
+      return
+    }
+    if (TERMINAL_VERIFICATION_CODES.has(err?.code)) {
+      const message = String(err?.message || "核验已失效，请重新扫码")
+      resetScan()
+      uni.showToast({ title: message, icon: "none" })
+      return
+    }
+    setScanPhase(PICKUP_VERIFICATION_PHASES.ERROR)
+  } finally {
+    scanSubmitting.value = false
+  }
+}
+
+async function closeScan() {
+  if (!(await cancelCurrentVerification(true))) return
   scanSeq += 1
   showScan.value = false
+  resetScan()
 }
 
 function rescan() {
   startScan()
 }
 
-function scanOverride() {
-  showScan.value = false
-  openPicker("override")
+function retryScanError() {
+  if (scanResult.value?.verification_id) confirmPickup()
+  else startScan()
+}
+
+function nextScan() {
+  resetScan()
+  startScan()
+}
+
+function showManualContact() {
+  const steps = unauthorizedCopy.guide.map((line, index) => `${index + 1}. ${line}`).join("\n")
+  uni.showModal({
+    title: "人工联系路径",
+    content: `${unauthorizedCopy.description}\n${steps}`,
+    showCancel: false,
+    confirmText: "知道了"
+  })
 }
 
 function noop() {}
@@ -564,7 +675,7 @@ onPullDownRefresh(loadPickup)
         </view>
       </view>
 
-      <text v-if="showOverview" class="scan-hint">家长出示接送码，扫码即可登记</text>
+      <text v-if="showOverview" class="scan-hint">家长出示接送码，扫码核验并确认后接走</text>
 
       <!-- 四段筛选：每次切换都按真实 status 重新请求 -->
       <view v-if="showOverview" class="filter-bar">
@@ -824,40 +935,88 @@ onPullDownRefresh(loadPickup)
           <view class="sheet-close" @click="closeScan"><text class="icon">&#xeb99;</text></view>
         </view>
         <view class="scan-body">
-          <view v-if="scanPhase === 'loading'" class="scan-state">
+          <view v-if="scanPhase === 'scan'" class="scan-state">
+            <view class="scan-icon"><text class="icon">&#xf041;</text></view>
+            <text class="scan-title">扫描家长接送码</text>
+            <text class="scan-desc">核验通过后，请人工核对孩子与接送人，再确认接走</text>
+            <view class="scan-done">
+              <AppButton type="ghost" block @click="startScan">重新扫码</AppButton>
+            </view>
+          </view>
+
+          <view v-else-if="scanPhase === 'loading'" class="scan-state">
             <view class="spinner" />
             <text class="scan-title">正在核验接送码…</text>
             <text class="scan-desc">请让家长保持二维码清晰可见</text>
           </view>
 
-          <view v-else-if="scanPhase === 'failure'" class="scan-state">
+          <view v-else-if="scanPhase === 'unauthorized'" class="scan-state">
             <view class="scan-icon is-danger"><text class="icon">&#xeb99;</text></view>
-            <text class="scan-title">核验未通过</text>
-            <text class="scan-reason">{{ scanError }}</text>
-            <text class="scan-desc">可改为「标例外」手动登记，并补充理由</text>
+            <text class="scan-title">{{ unauthorizedCopy.title }}</text>
+            <text class="scan-reason">{{ scanError || "接送人未在有效授权范围内" }}</text>
+            <text class="scan-desc">{{ unauthorizedCopy.description }}</text>
             <view class="scan-actions">
-              <view class="scan-action-btn is-primary" @click="scanOverride">标例外登记</view>
-              <view class="scan-action-btn" @click="rescan">重新扫码</view>
+              <view class="scan-action-btn is-primary" @click="showManualContact">人工联系路径</view>
+              <view class="scan-action-btn" @click="closeScan">取消</view>
             </view>
           </view>
 
-          <view v-else class="scan-state">
+          <view v-else-if="scanPhase === 'error'" class="scan-state">
+            <view class="scan-icon is-danger"><text class="icon">&#xeca1;</text></view>
+            <text class="scan-title">{{ scanResult?.verification_id ? "确认未完成" : "核验未通过" }}</text>
+            <text class="scan-reason">{{ scanError }}</text>
+            <text class="scan-desc">可重试当前操作，或取消后重新扫码；本页不会伪造联系或放行记录</text>
+            <view class="scan-actions">
+              <view class="scan-action-btn is-primary" @click="retryScanError">重试</view>
+              <view class="scan-action-btn" @click="closeScan">取消</view>
+            </view>
+          </view>
+
+          <view v-else-if="scanPhase === 'verified'" class="scan-state">
             <view class="scan-icon is-success"><text class="icon">&#xeb81;</text></view>
             <text class="scan-title">核验通过</text>
-            <text class="scan-person">{{ scanStudentName }} · {{ scanTypeLabel }} · {{ scanTime }}</text>
+            <text class="scan-person">{{ scanStudentName }} · {{ scanStudentClass }} · {{ scanTypeLabel }}</text>
             <view class="scan-meta">
               <view class="scan-meta-row">
                 <text class="scan-meta-label">接送人</text>
                 <text class="scan-meta-value">{{ scanPerson }}</text>
               </view>
               <view class="scan-meta-row">
-                <text class="scan-meta-label">核验方式</text>
-                <text class="scan-meta-value">扫码</text>
+                <text class="scan-meta-label">联系电话</text>
+                <text class="scan-meta-value">{{ scanPersonPhone }}</text>
+              </view>
+              <view class="scan-meta-row">
+                <text class="scan-meta-label">核验时间</text>
+                <text class="scan-meta-value">{{ scanTime }}</text>
               </view>
             </view>
-            <view class="scan-done">
-              <AppButton type="ghost" block @click="closeScan">完成</AppButton>
+            <view v-if="scanResult?.remark_required" class="scan-remark">
+              <text class="field-label">理由必填</text>
+              <textarea
+                v-model="scanRemark"
+                class="text-area"
+                maxlength="200"
+                placeholder="提前接走或同日重复接走，请填写理由"
+              />
             </view>
+            <text v-if="scanError" class="scan-reason">{{ scanError }}</text>
+            <view class="scan-actions">
+              <view class="scan-action-btn" @click="rescan">重新扫码</view>
+              <AppButton type="ghost" :disabled="!canConfirmScan" @click="confirmPickup">
+                {{ scanSubmitting ? "确认中..." : "确认接走" }}
+              </AppButton>
+            </view>
+          </view>
+
+          <view v-else-if="scanPhase === 'confirmed'" class="scan-state">
+            <view class="scan-success-bar">
+              <view class="scan-success-main">
+                <text class="scan-success-title">已接走 · {{ scanTime }}</text>
+                <text class="scan-success-desc">{{ scanStudentName }} · {{ scanPerson }}</text>
+              </view>
+              <view class="scan-next" @click="nextScan">下一位</view>
+            </view>
+            <text class="scan-desc">可继续扫描下一位家长的接送码</text>
           </view>
         </view>
       </view>
@@ -1901,6 +2060,60 @@ onPullDownRefresh(loadPickup)
   border-color: transparent;
   background: $color-brand-primary-bg;
   color: $color-brand-primary-dark;
+  font-weight: $typography-font-weight-semibold;
+}
+
+.scan-remark {
+  width: 100%;
+  margin-top: $spacing-md;
+  text-align: left;
+}
+
+.scan-success-bar {
+  width: 100%;
+  padding: $spacing-lg;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-md;
+  border: 1rpx solid $color-semantic-success;
+  border-radius: $border-radius-lg;
+  background: $color-semantic-success-bg;
+  text-align: left;
+}
+
+.scan-success-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-xs;
+}
+
+.scan-success-title {
+  color: $color-text-primary;
+  font-size: $typography-font-size-lg;
+  font-weight: $typography-font-weight-semibold;
+}
+
+.scan-success-desc {
+  color: $color-text-body;
+  font-size: $typography-font-size-sm;
+  overflow-wrap: anywhere;
+}
+
+.scan-next {
+  flex: none;
+  min-height: 88rpx;
+  padding: 0 $spacing-lg;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1rpx solid $color-semantic-success;
+  border-radius: $border-radius-full;
+  color: $color-semantic-success;
+  font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
 }
 
