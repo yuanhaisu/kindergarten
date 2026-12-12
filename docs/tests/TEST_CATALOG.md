@@ -200,6 +200,23 @@
 | TC-NEW-PKU-218 | 指定成功同步服务端最新姓名到横幅与名单卡片 | P1 | Unit | ✅ |
 | TC-NEW-PKU-219 | 教师审核 CAS 冲突返回 PICKUP_AUTH_NOT_PENDING/40040 | P1 | Unit | ✅ |
 | TC-NEW-PKU-220 | 正常送入空接送人使用中性色不标危险异常 | P1 | Unit | ✅ |
+| TC-NEW-PKU-221 | 老师扫码 verify 只创建待确认核验，不落接送记录或作废二维码 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-222 | confirm 原子创建接走记录、作废二维码并关闭核验 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-223 | 同一 verification_id 重复 confirm 返回同一 record_id | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-224 | cancel 释放待确认占位且拒绝 confirm，可重新 verify | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-225 | 待确认核验过期拒绝 confirm，二维码可重新核验 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-226 | 未授权核验不返回接送人姓名、关系、手机号或头像 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-227 | confirm 锁内重验授权，撤销后不落记录或作废二维码 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-228 | 提前或重复接走理由必填，缺理由保留待确认核验 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-229 | 并发 confirm 只创建一条接走记录 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-230 | 旧客户端 /scan 保持扫码立即登记语义 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-231 | 跨园所 confirm/cancel 核验返回 not found | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-232 | confirm 写记录失败时事务回滚核验、二维码与记录 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-233 | 老师端 scan/verified/confirmed/unauthorized/error/next 连续核验 | P0 | Unit / MP | ✅ |
+| TC-NEW-PKU-234 | 未授权联系只提供明确人工路径，不伪造接口或拨号 | P0 | Unit / MP | ✅ |
+| TC-NEW-PKU-235 | 重复 verify 重放同一待确认核验，其他老师核验返回冲突 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-236 | confirm 重验今日指定人，换指定后不落记录 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-237 | 并发 verify / confirm 按学生锁串行化，不死锁 | P0 | Unit / DB | ✅ |
 | TC-NEW-PKU-090 | 老师看到本班滞留名单 | P0 | Unit | ✅ |
 | TC-NEW-PKU-091 | 管理员看到全园滞留名单 | P0 | Unit | ✅ |
 | TC-NEW-PKU-100 | 一键通知成功投递 | P0 | Unit | ✅ |
