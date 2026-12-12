@@ -3,7 +3,7 @@
    数据来自 _shared/notice-mock.js；名单只展示家长名、关系、幼儿与时间，
    契约没有手机号，因此本页不显示电话。
    站内提醒按契约只提醒「未读家长」；已读未确认的家长没有提醒端点，
-   该 tab 只保留分享到班级群。 */
+   跨小程序分享当前 BLOCKED，只展示阻塞说明。 */
 (function () {
   "use strict";
 
@@ -100,9 +100,8 @@
     shareTime: document.getElementById("share-time"),
     shareRequirement: document.getElementById("share-requirement"),
     shareFooter: document.getElementById("share-footer"),
-    shareMulti: document.getElementById("share-multi"),
-    shareNative: document.getElementById("share-native"),
-    shareSave: document.getElementById("share-save"),
+    shareBlocked: document.getElementById("share-blocked"),
+    shareDismiss: document.getElementById("share-dismiss"),
     listTitle: document.getElementById("list-title"),
     listMeta: document.getElementById("list-meta"),
     list: document.getElementById("receipt-list"),
@@ -174,7 +173,7 @@
         : `已读家长 ${read}；这里看全部读过的人。`;
       els.tabHint.hidden = false;
     } else if (activeTab === "unconfirmed") {
-      els.tabHint.textContent = "已读但还没有点确认的家长，暂时不能站内提醒；先分享到班级群。";
+      els.tabHint.textContent = "已读但还没有点确认的家长。";
       els.tabHint.hidden = false;
     } else {
       els.tabHint.hidden = true;
@@ -293,11 +292,11 @@
     if (activeTab === "unread") {
       els.remindTitle.textContent = `${unreadCount} 位家长未读`;
       if (unreadCount === 0) {
-        els.remindWhy.textContent = "没有未读家长，不需要再提醒；仍可分享到班级群。";
+        els.remindWhy.textContent = "没有未读家长，不需要再提醒；跨小程序分享尚未接入，暂不能分享到家长端。";
         return;
       }
       els.remindWhy.textContent =
-        "站内提醒会通知还没打开通知的家长；转发班级群可以再提醒一次。";
+        "站内提醒只通知未读家长；跨小程序分享尚未接入，暂不能分享到家长端。";
       if (remindFailed) {
         els.remindError.hidden = false;
         return;
@@ -317,8 +316,8 @@
     els.remindTitle.textContent = `${pendingCount} 位家长已读待确认`;
     els.remindWhy.textContent =
       pendingCount === 0
-        ? "没有待确认的家长，不需要再提醒；仍可分享到班级群。"
-        : "已读未确认的家长没有站内提醒；分享到班级群，请家长打开通知确认。";
+        ? "没有待确认的家长，不需要再提醒；跨小程序分享尚未接入，暂不能分享到家长端。"
+        : "已读未确认的家长没有站内提醒；跨小程序分享尚未接入，暂不能分享到家长端。";
   }
 
   /* ---------- share card ---------- */
@@ -335,12 +334,11 @@
       ? `${formatDateTime(detail.published_at)} 发布`
       : "发布后家长可见";
     els.shareRequirement.hidden = !needConfirm;
-    els.shareFooter.textContent = `养成星球 · ${classes}`;
-    const multi = summary.class_names.length >= 2;
-    els.shareMulti.hidden = !multi;
-    if (multi) {
-      els.shareMulti.textContent = `本通知覆盖 ${summary.class_names.length} 个班级群，请分别转发到对应班级群。`;
-    }
+    els.shareFooter.textContent = `养成星球 · ${needConfirm ? "需确认收到" : "无需确认"}`;
+    const classCount = summary ? summary.class_names.length : 1;
+    els.shareBlocked.textContent = classCount > 1
+      ? `本通知覆盖 ${classCount} 个班级。跨小程序分享尚未接入，暂不能分享到家长端。`
+      : "跨小程序分享尚未接入，暂不能分享到家长端。";
     els.shareCard.setAttribute("aria-label", `分享卡片预览：${detail.title}`);
     els.shareLayer.hidden = false;
     requestAnimationFrame(() => els.shareLayer.classList.add("is-open"));
@@ -402,6 +400,10 @@
   });
 
   els.noStatsBack.addEventListener("click", () => {
+    if (params.get("from") === "02") {
+      window.location.href = "../02-home-feed/index.html";
+      return;
+    }
     window.location.href = `../08a-notice-detail/index.html?id=${id}`;
   });
 
@@ -445,12 +447,7 @@
 
   els.shareClose.addEventListener("click", closeShare);
   els.shareBackdrop.addEventListener("click", closeShare);
-  els.shareNative.addEventListener("click", () => {
-    window.TeacherDNA.toast("调起微信原生分享");
-  });
-  els.shareSave.addEventListener("click", () => {
-    window.TeacherDNA.toast("已保存到相册");
-  });
+  els.shareDismiss.addEventListener("click", closeShare);
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !els.shareLayer.hidden) closeShare();

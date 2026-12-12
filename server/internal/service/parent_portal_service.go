@@ -76,6 +76,10 @@ type ParentPortalService struct {
 	taskClock func() time.Time
 	// pickupClock 用于接送业务日与锁内时间重验，便于确定性覆盖跨午夜。
 	pickupClock func() time.Time
+	// mediaClock 用于成长相册的学期边界，避免测试依赖真实日期。
+	mediaClock func() time.Time
+	// entitlements 用于成长相册聚合班级相册前的逐模块读授权；未注入时班级相册部分失败关闭。
+	entitlements ModuleAuthorizer
 }
 
 func NewParentPortalService(
@@ -88,7 +92,13 @@ func NewParentPortalService(
 	calendar *repository.CalendarRepo,
 	notice *repository.NoticeRepo,
 ) *ParentPortalService {
-	return &ParentPortalService{db: db, parents: parents, roles: roles, students: students, classes: classes, pickup: pickup, calendar: calendar, notice: notice, leave: repository.NewLeaveRepo(db), points: repository.NewPointRepo(db), taskClock: time.Now, pickupClock: time.Now}
+	return &ParentPortalService{db: db, parents: parents, roles: roles, students: students, classes: classes, pickup: pickup, calendar: calendar, notice: notice, leave: repository.NewLeaveRepo(db), points: repository.NewPointRepo(db), taskClock: time.Now, pickupClock: time.Now, mediaClock: time.Now}
+}
+
+// SetModuleAuthorizer 在 HTTP 装配层注入与 ModuleGate 相同的授权判定器。
+// 成长相册跨 growth 与 album 两个模块，不能只依赖路由级 growth 门禁。
+func (s *ParentPortalService) SetModuleAuthorizer(authz ModuleAuthorizer) {
+	s.entitlements = authz
 }
 
 func (s *ParentPortalService) ResolveContext(ctx context.Context, userID, kindergartenID uint64, studentID *uint64) (*ParentPortalContext, error) {
@@ -137,6 +147,92 @@ func (s *ParentPortalService) ResolveContext(ctx context.Context, userID, kinder
 		if class != nil {
 			pc.Class = class
 		}
+	}
+	return pc, nil
+}
+
+// ResolveStudentProfileContext 是幼儿档案链路的严格当前孩子解析。
+//
+// 显式 student_id 必须命中当前家长在当前园所的真实绑定；任何失败都不能回退首孩。
+// 未传 student_id 时仅允许「恰好一个可见孩子」自动解析，多孩家庭必须由调用方明确选择。
+func (s *ParentPortalService) ResolveStudentProfileContext(
+	ctx context.Context, userID, kindergartenID uint64, studentID *uint64,
+) (*ParentPortalContext, error) {
+	if studentID != nil && *studentID == 0 {
+		return nil, ErrParentInvalidParams
+	}
+	ur, err := s.roles.FindParentInKindergarten(ctx, userID, kindergartenID)
+	if err != nil {
+		return nil, err
+	}
+	if ur == nil {
+		return nil, ErrParentContext
+	}
+	spRows, err := s.parents.ListStudentParentsForUsersInKindergarten(ctx, kindergartenID, []uint64{userID})
+	if err != nil {
+		return nil, err
+	}
+
+	students := make([]domain.Student, 0, len(spRows))
+	relations := make(map[uint64]string, len(spRows))
+	for _, sp := range spRows {
+		if sp.Student != nil {
+			students = append(students, *sp.Student)
+		}
+		relations[sp.StudentID] = string(sp.Relation)
+	}
+	if len(students) == 0 {
+		return nil, ErrParentContext
+	}
+
+	currentIndex := 0
+	if studentID != nil {
+		currentIndex = -1
+		for i := range students {
+			if students[i].ID == *studentID {
+				currentIndex = i
+				break
+			}
+		}
+		if currentIndex == -1 {
+			return nil, ErrParentForbidden
+		}
+	} else if len(students) != 1 {
+		return nil, ErrParentInvalidParams
+	}
+
+	current := &students[currentIndex]
+	pc := &ParentPortalContext{
+		UserID:         userID,
+		KindergartenID: kindergartenID,
+		CurrentStudent: current,
+		Students:       students,
+		Relation:       relations[current.ID],
+		Relations:      relations,
+	}
+	if class, err := s.classes.FindByID(ctx, kindergartenID, current.ClassID); err == nil && class != nil {
+		pc.Class = class
+	} else if err != nil {
+		log.L(ctx).Warn("parent student profile: class lookup failed",
+			"user_id", userID, "kindergarten_id", kindergartenID, "student_id", current.ID, "error", err)
+	}
+	return pc, nil
+}
+
+// ResolveMediaContext 是成长相册、班级相册与相册详情共用的严格当前孩子解析。
+// 它复用档案链路的「显式 ID 不回退、多孩省略失败关闭」规则，并追加媒体生命周期校验：
+// 转班不影响资源历史访问；转园/解绑/退学/毕业超窗一律拒绝。
+func (s *ParentPortalService) ResolveMediaContext(
+	ctx context.Context,
+	userID, kindergartenID uint64,
+	studentID *uint64,
+) (*ParentPortalContext, error) {
+	pc, err := s.ResolveStudentProfileContext(ctx, userID, kindergartenID, studentID)
+	if err != nil {
+		return nil, err
+	}
+	if !parentAlbumAccessAllowed(pc.CurrentStudent, time.Now()) {
+		return nil, ErrParentForbidden
 	}
 	return pc, nil
 }
@@ -837,7 +933,7 @@ func pickupReviewStatusLabel(status int8) string {
 // 显式 student_id 由 ResolveContext 解析进 CurrentStudent。用全部 pc.Students
 // 取数会把 A 的名单混进 B（多孩串数据）。
 //
-// validOnly=true 时只返回有效授权人（status=1 && review_status=1 && 未过期），
+// validOnly=true 时只返回有效授权人（status=1 && review_status=1 && allow_pickup=true && 未过期），
 // 与老师端选人列表、后端二次校验同一口径。
 func (s *ParentPortalService) ListAuthorizedPersons(ctx context.Context, pc *ParentPortalContext, validOnly bool, page, pageSize int) (map[string]any, error) {
 	if pc.CurrentStudent == nil {
@@ -901,8 +997,9 @@ func (s *ParentPortalService) CreateAuthorizedPerson(ctx context.Context, pc *Pa
 	if pc.CurrentStudent == nil {
 		return nil, ErrParentInvalidParams
 	}
-	// 校验必填: name, phone, relation
-	if req.Name == "" || req.Phone == "" || req.Relation == "" {
+	// 校验必填: name, phone, relation；手机号格式与家长端一致，避免无效联系方式落库。
+	phone := strings.TrimSpace(req.Phone)
+	if req.Name == "" || phone == "" || req.Relation == "" || !phoneReParent.MatchString(phone) {
 		return nil, ErrParentInvalidParams
 	}
 	relation, ok := normalizePickupRelation(req.Relation)
@@ -961,7 +1058,7 @@ func (s *ParentPortalService) CreateAuthorizedPerson(ctx context.Context, pc *Pa
 	auth := &domain.PickupAuthorization{
 		StudentID:       pc.CurrentStudent.ID,
 		Name:            req.Name,
-		Phone:           req.Phone,
+		Phone:           phone,
 		Relation:        relation,
 		IDCard:          req.IDCardNumber,
 		Avatar:          oss.NormalizeRef(req.Avatar),
@@ -1017,7 +1114,11 @@ func (s *ParentPortalService) UpdateAuthorizedPerson(ctx context.Context, pc *Pa
 		updates["name"] = req.Name
 	}
 	if req.Phone != "" {
-		updates["phone"] = req.Phone
+		phone := strings.TrimSpace(req.Phone)
+		if !phoneReParent.MatchString(phone) {
+			return nil, ErrParentInvalidParams
+		}
+		updates["phone"] = phone
 	}
 	if req.Avatar != "" {
 		avatar := oss.NormalizeRef(req.Avatar)
@@ -1886,23 +1987,26 @@ type ParentNoticeListFilter struct {
 }
 
 // MarkNoticeRead 标记通知已读。
-// 先按详情同一口径（本园 + 已发布 + 目标班命中）校验可见性：不存在/不可见返回
-// ErrParentNotFound 且不写读记录，避免任意 notice_id 污染已读率分母。
+// 在事务内锁定 notice 行后，按详情同一口径（本园 + 已发布 + 目标班命中）校验可见性；
+// 撤回与已读因此线性化，不存在校验通过后撤回仍落读记录的窗口。
 func (s *ParentPortalService) MarkNoticeRead(ctx context.Context, pc *ParentPortalContext, noticeID uint64) error {
 	classIDs := make([]uint64, len(pc.Students))
 	for i, st := range pc.Students {
 		classIDs[i] = st.ClassID
 	}
-	var n domain.Notice
-	q := s.notice.FilterByTargetHit(s.db.WithContext(ctx).
-		Where("id = ? AND kindergarten_id = ? AND status = ?", noticeID, pc.KindergartenID, domain.NoticeStatusPublished), classIDs)
-	if err := q.First(&n).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		n, err := s.notice.LockVisibleNoticeForParent(tx, pc.KindergartenID, noticeID, classIDs)
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrParentNotFound
+			}
+			return err
+		}
+		if n.Status != domain.NoticeStatusPublished {
 			return ErrParentNotFound
 		}
-		return err
-	}
-	return s.notice.RecordReadLog(ctx, noticeID, pc.UserID)
+		return s.notice.RecordReadLogInTx(ctx, tx, noticeID, pc.UserID)
+	})
 }
 
 // ListNotices 保留原签名，等价于不带 is_read 过滤（既有调用方无需改动）。
@@ -2018,7 +2122,7 @@ func (s *ParentPortalService) GetNotice(ctx context.Context, pc *ParentPortalCon
 	}
 	var n domain.Notice
 	q := s.notice.FilterByTargetHit(s.db.WithContext(ctx).
-		Where("id = ? AND kindergarten_id = ? AND status = ?", id, pc.KindergartenID, domain.NoticeStatusPublished), classIDs)
+		Where("id = ? AND kindergarten_id = ? AND status IN ?", id, pc.KindergartenID, []domain.NoticeStatus{domain.NoticeStatusPublished, domain.NoticeStatusRevoked}), classIDs)
 	if err := q.First(&n).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrParentNotFound
@@ -2082,33 +2186,34 @@ func (s *ParentPortalService) GetNotice(ctx context.Context, pc *ParentPortalCon
 }
 
 // ConfirmNotice 家长确认通知。
-// 可见性（本园 + 目标班命中 + 已发布）之后还要校验 need_confirm：
-// 无需确认的通知即使被直接调用也不能写确认记录，否则回执计数会被无入口的通知污染。
-// 写入走 NoticeRepo.RecordConfirmLog 的幂等 upsert（确认隐含已读、重复确认保留首次时间），
-// DB 错误原样上抛——写失败必须让客户端看到失败，不能返回假的 is_confirmed=true。
+// 可见性（本园 + 目标班命中 + 已发布）与 need_confirm 都在 notice 行锁内复核，
+// 撤回或改为无需确认后不得写确认记录。写入走 NoticeRepo.RecordConfirmLogInTx 的幂等 upsert
+// （确认隐含已读、重复确认保留首次时间），并在同一事务内回写该家长的同通知未读消息；DB 错误原样上抛。
 func (s *ParentPortalService) ConfirmNotice(ctx context.Context, pc *ParentPortalContext, id uint64) (map[string]any, error) {
 	classIDs := make([]uint64, len(pc.Students))
 	for i, st := range pc.Students {
 		classIDs[i] = st.ClassID
 	}
-	var n domain.Notice
-	// 可见性以目标集判定：非目标家长不可确认（确认按用户一次，对全部孩子生效）
-	q := s.notice.FilterByTargetHit(s.db.WithContext(ctx).
-		Where("id = ? AND kindergarten_id = ?", id, pc.KindergartenID), classIDs)
-	if err := q.First(&n).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, ErrParentNotFound
+	var confirmedAt time.Time
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		n, err := s.notice.LockVisibleNoticeForParent(tx, pc.KindergartenID, id, classIDs)
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrParentNotFound
+			}
+			return err
 		}
-		return nil, err
-	}
-	// 只有已发布（status=2）的通知可确认：草稿、定时未发、已撤回都不该产生确认记录。
-	if n.Status != domain.NoticeStatusPublished {
-		return nil, ErrParentInvalidParams
-	}
-	if !n.NeedConfirm {
-		return nil, ErrParentInvalidParams
-	}
-	confirmedAt, err := s.notice.RecordConfirmLog(ctx, id, pc.UserID)
+		// 状态与确认要求必须在 notice 行锁内复核：撤回/改为无需确认后不得落记录。
+		if n.Status != domain.NoticeStatusPublished || !n.NeedConfirm {
+			return ErrParentInvalidParams
+		}
+		confirmedAt, err = s.notice.RecordConfirmLogInTx(ctx, tx, id, pc.UserID)
+		if err != nil {
+			return err
+		}
+		// 确认与同通知的站内提醒读态在同一事务内收口，避免列表已确认但消息仍未读。
+		return repository.NewMessageRepo(tx).MarkNoticeReadByReferenceID(ctx, pc.UserID, id)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -2537,39 +2642,155 @@ func (s *ParentPortalService) CreateGrowthComment(ctx context.Context, pc *Paren
 // 相册按「记录所属日期」归月与分组（契约 group.date），而不是上传时刻——
 // 照片补传到几周前的记录上，仍应出现在活动当天，而不是上传当天。
 type albumMediaRow struct {
-	ID       uint64
-	FileURL  string
-	ThumbURL string
-	FileType string
-	LogID    uint64
-	LogDate  time.Time
+	ID         uint64
+	FileURL    string
+	ThumbURL   string
+	FileType   string
+	Duration   int
+	LogID      uint64
+	AlbumID    uint64
+	Source     string
+	TargetType int8
+	LogDate    time.Time
+	CreatedAt  time.Time
 }
 
 func (s *ParentPortalService) ListGrowthMedia(ctx context.Context, pc *ParentPortalContext, year, month int) (map[string]any, error) {
+	if pc == nil || pc.CurrentStudent == nil {
+		return nil, ErrParentForbidden
+	}
+	if (year == 0) != (month == 0) || year < 0 || month < 0 || month > 12 {
+		return nil, ErrParentInvalidParams
+	}
+
+	now := time.Now()
+	if s.mediaClock != nil {
+		now = s.mediaClock()
+	}
+	semesterStart, semesterEnd, hasSemester, err := s.mediaSemesterRange(ctx, pc.KindergartenID, now)
+	if err != nil {
+		return nil, err
+	}
+	explicitMonth := year > 0 && month > 0
+	var monthStart, monthEnd time.Time
+	if explicitMonth {
+		monthStart = time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.Local)
+		monthEnd = monthStart.AddDate(0, 1, 0)
+	}
 	// 可见性按**当前孩子**收缩：多孩家庭的相册不能混入另一个孩子的照片。
-	// ResolveContext 已把 student_id 收敛到该家长的孩子，无值时取默认孩子。
 	visWhere, visArgs := growthLogVisibilityWhere(pc.KindergartenID, nil, pc.CurrentStudent)
 	q := s.db.WithContext(ctx).Table("growth_media").
 		Select("growth_media.id AS id, growth_media.file_url AS file_url, growth_media.thumb_url AS thumb_url, "+
-			"growth_media.file_type AS file_type, growth_media.log_id AS log_id, growth_daily_logs.date AS log_date").
+			"growth_media.file_type AS file_type, growth_media.duration AS duration, growth_media.log_id AS log_id, "+
+			"growth_daily_logs.target_type AS target_type, growth_daily_logs.date AS log_date, growth_media.created_at AS created_at").
 		Joins("JOIN growth_daily_logs ON growth_daily_logs.id = growth_media.log_id").
 		Where("growth_media.deleted_at IS NULL AND growth_daily_logs.deleted_at IS NULL").
 		Where("growth_media.kindergarten_id = ?", pc.KindergartenID).
 		Where(visWhere, visArgs...)
-	if year > 0 && month > 0 {
-		start := time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.Local)
-		end := start.AddDate(0, 1, 0)
-		q = q.Where("growth_daily_logs.date >= ? AND growth_daily_logs.date < ?", start, end)
+	if hasSemester && explicitMonth {
+		// 旧客户端可查询当前学期之外的历史月份；同时保留当前学期全量 summary 所需数据。
+		q = q.Where("(growth_daily_logs.date >= ? AND growth_daily_logs.date < ?) OR "+
+			"(growth_daily_logs.date >= ? AND growth_daily_logs.date < ?)",
+			semesterStart, semesterEnd, monthStart, monthEnd)
+	} else if hasSemester {
+		q = q.Where("growth_daily_logs.date >= ? AND growth_daily_logs.date < ?", semesterStart, semesterEnd)
 	}
-	var rows []albumMediaRow
+	var growthRows []albumMediaRow
 	if err := q.Order("growth_daily_logs.date DESC, growth_media.created_at DESC, growth_media.id DESC").
-		Scan(&rows).Error; err != nil {
+		Scan(&growthRows).Error; err != nil {
 		return nil, err
 	}
 
+	mediaIDs := make([]uint64, 0, len(growthRows))
+	for _, row := range growthRows {
+		mediaIDs = append(mediaIDs, row.ID)
+	}
+	confirmedByMedia, err := s.confirmedMediaStudents(ctx, mediaIDs)
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]albumMediaRow, 0, len(growthRows))
+	for _, row := range growthRows {
+		row.Source = "growth"
+		// 全班记录只在照片已确认点名当前孩子时进入相册；个体记录全部媒体可见。
+		if row.TargetType == 1 && !parentAlbumContainsID(confirmedByMedia[row.ID], pc.CurrentStudent.ID) {
+			continue
+		}
+		if row.TargetType != 1 && row.TargetType != 2 {
+			continue
+		}
+		rows = append(rows, row)
+	}
+
+	albumRanges := make([][2]time.Time, 0, 2)
+	if hasSemester {
+		albumRanges = append(albumRanges, [2]time.Time{semesterStart, semesterEnd})
+		if explicitMonth {
+			albumRanges = append(albumRanges, [2]time.Time{monthStart, monthEnd})
+		}
+	}
+	// /parent/growth/album 的路由门禁只校验 growth；班级相册照片必须再按 album
+	// 的读授权过滤。到期只读仍允许读，未购买或授权判定失败时不得聚合。
+	if s.entitlements != nil {
+		decision, err := s.entitlements.Decide(ctx, pc.KindergartenID, "album", false)
+		if err != nil {
+			return nil, err
+		}
+		if decision.Allowed {
+			classAlbumRows, err := s.listClassAlbumMediaForStudent(ctx, pc, albumRanges)
+			if err != nil {
+				return nil, err
+			}
+			rows = append(rows, classAlbumRows...)
+		}
+	}
+
+	summaryRows := rows
+	if hasSemester {
+		summaryRows = make([]albumMediaRow, 0, len(rows))
+		for _, row := range rows {
+			if !row.LogDate.Before(semesterStart) && row.LogDate.Before(semesterEnd) {
+				summaryRows = append(summaryRows, row)
+			}
+		}
+	}
+	summaryRows = dedupeAlbumMediaRows(summaryRows)
+	summary := map[string]any{"photos": 0, "videos": 0}
+	for _, row := range summaryRows {
+		switch row.FileType {
+		case "video":
+			summary["videos"] = summary["videos"].(int) + 1
+		default:
+			summary["photos"] = summary["photos"].(int) + 1
+		}
+	}
+
+	filtered := rows
+	if explicitMonth {
+		filtered = make([]albumMediaRow, 0, len(rows))
+		for _, row := range rows {
+			if !row.LogDate.Before(monthStart) && row.LogDate.Before(monthEnd) {
+				filtered = append(filtered, row)
+			}
+		}
+	}
+	filtered = dedupeAlbumMediaRows(filtered)
+	sort.SliceStable(filtered, func(i, j int) bool {
+		if !filtered[i].LogDate.Equal(filtered[j].LogDate) {
+			return filtered[i].LogDate.After(filtered[j].LogDate)
+		}
+		if filtered[i].Source != filtered[j].Source {
+			return filtered[i].Source == "growth"
+		}
+		if !filtered[i].CreatedAt.Equal(filtered[j].CreatedAt) {
+			return filtered[i].CreatedAt.After(filtered[j].CreatedAt)
+		}
+		return filtered[i].ID > filtered[j].ID
+	})
+
 	// 契约：groups[].date（YYYY-MM-DD）+ groups[].media[]，组内最新在前。
 	groups := make([]map[string]any, 0)
-	for _, r := range rows {
+	for _, r := range filtered {
 		date := r.LogDate.Format("2006-01-02")
 		var group map[string]any
 		if n := len(groups); n > 0 && groups[n-1]["date"] == date {
@@ -2579,12 +2800,103 @@ func (s *ParentPortalService) ListGrowthMedia(ctx context.Context, pc *ParentPor
 			group = map[string]any{"date": date, "media": make([]map[string]any, 0)}
 			groups = append(groups, group)
 		}
-		group["media"] = append(group["media"].([]map[string]any), map[string]any{
+		item := map[string]any{
 			"id": r.ID, "file_url": r.FileURL, "thumb_url": r.ThumbURL,
-			"file_type": r.FileType, "log_id": r.LogID,
-		})
+			"file_type": r.FileType, "duration": r.Duration, "source": r.Source,
+		}
+		if r.Source == "class_album" {
+			item["album_id"] = r.AlbumID
+		} else {
+			item["log_id"] = r.LogID
+			ids := confirmedByMedia[r.ID]
+			if ids == nil {
+				ids = []uint64{}
+			}
+			item["student_ids"] = ids
+		}
+		group["media"] = append(group["media"].([]map[string]any), item)
 	}
-	return map[string]any{"year": year, "month": month, "groups": groups, "total": len(rows)}, nil
+	return map[string]any{
+		"year": year, "month": month, "groups": groups, "total": len(filtered),
+		"album_summary": summary,
+	}, nil
+}
+
+// dedupeAlbumMediaRows 以文件 URL 去重同一照片在成长记录与班级相册中的重复引用；
+// 空 URL 时退回来源 + ID，避免把不同媒体误合并。成长记录优先于班级相册。
+func dedupeAlbumMediaRows(rows []albumMediaRow) []albumMediaRow {
+	out := make([]albumMediaRow, 0, len(rows))
+	seen := make(map[string]bool, len(rows))
+	for _, row := range rows {
+		key := row.Source + ":" + fmt.Sprintf("%d", row.ID)
+		if url := strings.TrimSpace(row.FileURL); url != "" {
+			key = "url:" + url
+		}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, row)
+	}
+	return out
+}
+
+// mediaSemesterRange 返回覆盖当前日期的学期半开区间。学年是否 is_current 只是排序 hint，
+// 不能覆盖日期事实：上一学年忘记取消标记时，仍须回退全量可读，避免把当前媒体裁成空。
+// 未配置学年或没有任何学期覆盖当前日期时返回 hasSemester=false。
+func (s *ParentPortalService) mediaSemesterRange(
+	ctx context.Context,
+	kindergartenID uint64,
+	now time.Time,
+) (time.Time, time.Time, bool, error) {
+	years, err := repository.NewAcademicYearRepo(s.db).ListByKindergarten(ctx, kindergartenID)
+	if err != nil {
+		return time.Time{}, time.Time{}, false, err
+	}
+	if len(years) == 0 {
+		return time.Time{}, time.Time{}, false, nil
+	}
+
+	semester := ""
+	if setting, err := repository.NewKindergartenAppSettingRepo(s.db).FindByKindergartenID(ctx, kindergartenID); err != nil {
+		return time.Time{}, time.Time{}, false, err
+	} else if setting != nil {
+		semester = strings.TrimSpace(setting.CurrentSemester)
+	}
+
+	for i := range years {
+		year := &years[i]
+		fallStart, fallEnd, fallOK := parseMediaSemesterRange(year.SemesterFallStart, year.SemesterFallEnd)
+		springStart, springEnd, springOK := parseMediaSemesterRange(year.SemesterSpringStart, year.SemesterSpringEnd)
+		fallContainsNow := fallOK && !now.Before(fallStart) && now.Before(fallEnd.AddDate(0, 0, 1))
+		springContainsNow := springOK && !now.Before(springStart) && now.Before(springEnd.AddDate(0, 0, 1))
+		if !fallContainsNow && !springContainsNow {
+			continue
+		}
+		switch {
+		case semester == "fall" && fallContainsNow:
+			return fallStart, fallEnd.AddDate(0, 0, 1), true, nil
+		case semester == "spring" && springContainsNow:
+			return springStart, springEnd.AddDate(0, 0, 1), true, nil
+		case fallContainsNow:
+			return fallStart, fallEnd.AddDate(0, 0, 1), true, nil
+		case springContainsNow:
+			return springStart, springEnd.AddDate(0, 0, 1), true, nil
+		}
+	}
+	return time.Time{}, time.Time{}, false, nil
+}
+
+func parseMediaSemesterRange(startRaw, endRaw string) (time.Time, time.Time, bool) {
+	start, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(startRaw), time.Local)
+	if err != nil {
+		return time.Time{}, time.Time{}, false
+	}
+	end, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(endRaw), time.Local)
+	if err != nil || !end.After(start) {
+		return time.Time{}, time.Time{}, false
+	}
+	return start, end, true
 }
 
 // reportPeriod 是报告统计周期的半开区间 [Start, EndExcl)，按 time.Local 计算。
@@ -4983,17 +5295,32 @@ func (s *ParentPortalService) GetStudentProfile(ctx context.Context, pc *ParentP
 	}
 
 	// Get parents list
-	var parents []map[string]any
-	var sps []domain.StudentParent
-	s.db.WithContext(ctx).Preload("User").Where("student_id = ?", pc.CurrentStudent.ID).Find(&sps)
-	for _, sp := range sps {
-		p := map[string]any{"id": sp.ID, "relation": string(sp.Relation), "relation_label": RelationLabel(sp.Relation), "is_primary": sp.IsPrimary}
-		if sp.User != nil {
-			p["nickname"] = sp.User.Nickname
-			p["avatar"] = sp.User.Avatar
-			p["phone"] = maskPhone(sp.User.Phone)
+	parents := make([]map[string]any, 0)
+	contactsStatus := "ok"
+	sps, err := s.students.ListParentsWithUser(ctx, pc.CurrentStudent.ID)
+	if err != nil {
+		log.L(ctx).Error("parent student profile: contacts query failed",
+			"user_id", pc.UserID, "kindergarten_id", pc.KindergartenID, "student_id", pc.CurrentStudent.ID, "error", err)
+		contactsStatus = "unavailable"
+	} else {
+		for _, sp := range sps {
+			name := ""
+			if sp.User != nil {
+				name = sp.User.Nickname
+			}
+			p := map[string]any{
+				"id": sp.ID, "name": name, "nickname": name,
+				"relation": string(sp.Relation), "relation_label": RelationLabel(sp.Relation), "is_primary": sp.IsPrimary,
+			}
+			if sp.User != nil {
+				p["avatar"] = sp.User.Avatar
+				p["phone"] = maskPhone(sp.User.Phone)
+			} else {
+				p["avatar"] = ""
+				p["phone"] = ""
+			}
+			parents = append(parents, p)
 		}
-		parents = append(parents, p)
 	}
 
 	return map[string]any{
@@ -5002,7 +5329,7 @@ func (s *ParentPortalService) GetStudentProfile(ctx context.Context, pc *ParentP
 		"student_no": pc.CurrentStudent.StudentNo, "health_note": pc.CurrentStudent.HealthNote,
 		"class_name": cn, "class_id": pc.CurrentStudent.ClassID,
 		"address": pc.CurrentStudent.Address, "enroll_date": parentDateOnly(pc.CurrentStudent.EnrollDate),
-		"parents": parents,
+		"parents": parents, "contacts_status": contactsStatus,
 	}, nil
 }
 
@@ -5223,28 +5550,55 @@ func parentTeacherTitleRank(title domain.TeacherTitle) int {
 
 // ==================== Student Profile ====================
 
-func (s *ParentPortalService) UpdateStudentProfile(ctx context.Context, pc *ParentPortalContext, req map[string]any) error {
-	if pc.CurrentStudent == nil {
-		return ErrParentInvalidParams
+func (s *ParentPortalService) UpdateStudentProfile(ctx context.Context, pc *ParentPortalContext, req map[string]any) (map[string]any, error) {
+	if pc == nil || pc.CurrentStudent == nil {
+		return nil, ErrParentInvalidParams
 	}
 	updates := map[string]any{}
 	if v, ok := req["avatar"]; ok {
-		if str, isString := v.(string); isString {
-			updates["avatar"] = oss.NormalizeRef(str)
-		} else {
-			updates["avatar"] = v
+		str, isString := v.(string)
+		if !isString || len([]rune(str)) > 500 {
+			return nil, ErrParentInvalidParams
 		}
+		updates["avatar"] = oss.NormalizeRef(str)
 	}
 	if v, ok := req["health_note"]; ok {
-		updates["health_note"] = v
+		str, isString := v.(string)
+		if !isString || len([]rune(str)) > 500 {
+			return nil, ErrParentInvalidParams
+		}
+		updates["health_note"] = str
 	}
 	if v, ok := req["address"]; ok {
-		updates["address"] = v
+		str, isString := v.(string)
+		if !isString || len([]rune(str)) > 256 {
+			return nil, ErrParentInvalidParams
+		}
+		updates["address"] = str
 	}
-	if len(updates) == 0 {
-		return nil
+
+	updated := *pc.CurrentStudent
+	if len(updates) > 0 {
+		updates["updated_at"] = time.Now()
+		if err := s.db.WithContext(ctx).Model(&domain.Student{}).
+			Where("id = ? AND kindergarten_id = ?", pc.CurrentStudent.ID, pc.KindergartenID).
+			Updates(updates).Error; err != nil {
+			return nil, err
+		}
+		if err := s.db.WithContext(ctx).
+			Where("id = ? AND kindergarten_id = ?", pc.CurrentStudent.ID, pc.KindergartenID).
+			First(&updated).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil, ErrParentForbidden
+			}
+			return nil, err
+		}
 	}
-	return s.db.WithContext(ctx).Model(pc.CurrentStudent).Updates(updates).Error
+
+	return map[string]any{
+		"id": updated.ID, "avatar": updated.Avatar, "health_note": updated.HealthNote,
+		"updated_at": updated.UpdatedAt.UTC().Format(time.RFC3339),
+	}, nil
 }
 
 // ListClassCalendar 查询当前学生所在班级的日历事件（家长可见视图）：

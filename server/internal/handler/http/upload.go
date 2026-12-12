@@ -1,11 +1,13 @@
 package handler
 
 import (
+	"errors"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
 
 	"kindergarten-server/internal/middleware"
+	"kindergarten-server/internal/service"
 	"kindergarten-server/pkg/response"
 )
 
@@ -29,12 +31,14 @@ func (h *Handler) Upload(c *gin.Context) {
 		return
 	}
 
-	result, err := h.fileSvc.Upload(c.Request.Context(), uid, fh, bizType)
+	result, err := h.fileSvc.Upload(c.Request.Context(), uid, claims.KindergartenID, fh, bizType)
 	if err != nil {
-		switch err.Error() {
-		case "UPLOAD_TOO_LARGE":
+		switch {
+		case errors.Is(err, service.ErrUploadModuleUnavailable):
+			response.ErrForbidden(c, "该功能未开通或已到期，暂不可上传文件")
+		case err.Error() == "UPLOAD_TOO_LARGE":
 			response.ErrBadRequest(c, 42201, "文件大小超过限制")
-		case "UPLOAD_INVALID_TYPE":
+		case err.Error() == "UPLOAD_INVALID_TYPE":
 			response.ErrBadRequest(c, 42202, "不支持的文件类型")
 		default:
 			response.ErrInternal(c, "文件上传失败")
@@ -71,13 +75,16 @@ func (h *Handler) BatchUpload(c *gin.Context) {
 		return
 	}
 
-	result, err := h.fileSvc.BatchUpload(c.Request.Context(), uid, files, bizType)
+	result, err := h.fileSvc.BatchUpload(c.Request.Context(), uid, claims.KindergartenID, files, bizType)
 	if err != nil {
-		if err.Error() == "UPLOAD_BATCH_LIMIT" {
+		switch {
+		case errors.Is(err, service.ErrUploadModuleUnavailable):
+			response.ErrForbidden(c, "该功能未开通或已到期，暂不可上传文件")
+		case err.Error() == "UPLOAD_BATCH_LIMIT":
 			response.ErrBadRequest(c, 42203, "批量上传最多20个文件")
-			return
+		default:
+			response.ErrInternal(c, "批量上传失败")
 		}
-		response.ErrInternal(c, "批量上传失败")
 		return
 	}
 

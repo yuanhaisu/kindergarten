@@ -27,7 +27,6 @@
       "title": "周末作业通知",
       "content_preview": "各位家长您好，本周作业如下：1. 复习本周学过的儿歌...",
       "need_confirm": true,
-      "confirm_deadline": "2026-03-20T18:00:00Z",
       "is_read": false,
       "is_confirmed": false,
       "attachments_count": 2,
@@ -74,7 +73,7 @@
   "title": "周末作业通知",
   "content": "各位家长您好，本周作业如下：1. 复习本周学过的儿歌；2. 完成手工制作《我的家》；3. 请家长和孩子一起阅读绘本30分钟。请于下周一前完成，感谢配合！",
   "need_confirm": true,
-  "confirm_deadline": "2026-03-20T18:00:00Z",
+  "status": 2,
   "is_read": true,
   "read_at": "2026-03-19T09:15:00Z",
   "is_confirmed": false,
@@ -105,7 +104,9 @@
 
 ---
 
-> `confirm_deadline` 仅 `need_confirm=true` 时有值（带时区 RFC3339）。客户端用它与当前时间判断「待确认 / 已截止」；服务端在确认接口做最终校验。
+> 列表只返回已发布通知（`status=2`）。详情可返回存量已撤回通知（`status=3`）供只读查看；
+> 已撤回详情不写已读、不提供确认，客户端显示「已撤回 · 以下为撤回前内容」。
+> v1 不设确认截止，`need_confirm` 默认 `false`。
 
 ### PUT `/parent/notices/:id/read`
 
@@ -122,6 +123,7 @@
 ```
 
 > 通知不存在、非本园或不在当前家长孩子的目标班级内时返回 `404`（不写读记录）。
+> 可见性/状态校验与写记录在同一事务的 `notice` 行锁内完成；撤回先提交时返回 `404`，不得落读记录。
 > 重复调用幂等：已读记录保留首次 `read_at`，不会被刷新。
 
 ### PUT `/parent/notices/:id/confirm`
@@ -140,11 +142,13 @@
 }
 ```
 
-> 当前时间 `>=` `confirm_deadline` 时返回 `409`（业务码 `40900`，`确认已截止`），不得写入 `is_confirmed` / `confirmed_at`；家长端应隐藏确认栏并显示「已截止」。`need_confirm=false` 的通知不展示确认入口。
+> `need_confirm=false` 的通知不展示确认入口。v1 不设确认截止，确认只执行一次。
 >
 > 服务端行为补充：
 > - `need_confirm=false` 的通知不可确认，返回 `400`（业务码 `40013`，`该通知当前不可确认`），且不写入任何读/确认记录。
 > - 通知不存在、不在目标范围、非本园或非 `status=2` 时返回 `404` / `400`，同样不写入任何记录。
+> - 可见性、`status`、`need_confirm` 校验与写记录在同一事务的 `notice` 行锁内完成；撤回先提交时拒绝确认。
 > - 确认隐含已读：没有读记录时同时写入 `read_at` 与 `confirmed_at`；已有读记录时保留首次 `read_at`。
+> - 确认成功后，在同一事务内将该家长 `type=notice` 且 `reference_id` 等于此通知的未读站内消息标为已读；已读消息保留首次 `read_at`。
 > - 重复确认幂等：返回首次写入的 `confirmed_at`，不刷新 `read_at` / `confirmed_at`；并发重复确认同样只保留一行与同一首次时间。
 > - 写库失败如实返回 `500`，不得伪装成确认成功。

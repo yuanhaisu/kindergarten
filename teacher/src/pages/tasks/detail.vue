@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad, onShow, onPullDownRefresh } from "@dcloudio/uni-app"
+import { onLoad, onShow, onPullDownRefresh, onShareAppMessage } from "@dcloudio/uni-app"
 import {
   fetchTeacherTaskDetail,
   fetchTeacherTaskCheckinHistory,
@@ -8,7 +8,7 @@ import {
   supplementTeacherResponse,
   fetchTaskShareCard
 } from "@/api/teacher-tasks"
-import { fetchTeacherClassInfo } from "@/api/teacher-class"
+import { fetchTeacherClassInfo, fetchTeacherClassList } from "@/api/teacher-class"
 import {
   formatClock,
   formatCommentTime,
@@ -16,7 +16,7 @@ import {
   formatRecordTime,
   shanghaiTodayKey
 } from "@/utils/time"
-import { freqLabel, stickerGlyph } from "@/utils/tasks"
+import { freqLabel, stickerGlyph as legacyStickerGlyph } from "@/utils/tasks"
 import {
   SUPPLEMENT_STICKERS,
   checkinTrace,
@@ -28,19 +28,36 @@ import {
   recordResponsePayload,
   visibleRecordResponse
 } from "@/utils/task-record.mjs"
-import { saveTaskShareCard } from "@/utils/task-share.mjs"
+import {
+  buildParentTaskNavigation,
+  buildTaskSharePayload,
+  prepareTaskSharePoster,
+  saveTaskSharePoster,
+  taskSharePalette
+} from "@/utils/task-share.mjs"
+import designTokens from "../../../../shared-design-tokens/tokens.json"
 import PageShell from "@/components/PageShell.vue"
 
+const SHARE_PALETTE = taskSharePalette(designTokens)
+
 const HISTORY_PAGE_SIZE = 5
+const RECORD_STICKER_KEYS = new Set(["flower", "heart", "thumb", "smile", "clap"])
+function stickerGlyph(key) {
+  return RECORD_STICKER_KEYS.has(key) ? legacyStickerGlyph(key) : "•"
+}
 const taskId = ref(0)
 const fromPage = ref("09")
 const task = ref({})
 const taskError = ref("")
 const legacyBlocked = ref(false)
 const className = ref("")
+const classParentCount = ref(null)
+const shareLanding = ref(false)
+const shareLandingTargetId = ref(0)
 const today = ref(shanghaiTodayKey())
 const stats = ref({})
 const allRows = ref([])
+const rowsAvailable = ref(false)
 const hasLoaded = ref(false)
 const loading = ref(false)
 const loadError = ref("")
@@ -83,29 +100,50 @@ const taskRange = computed(() => {
   return start || end ? `${start || "—"}–${end || "—"}` : "—"
 })
 const scopeLabel = computed(() => Number(task.value.target_student_id) > 0 ? "个别幼儿" : "全班")
+const targetStudentName = computed(() => task.value.target_student?.name || "")
+const shareSignature = computed(() => JSON.stringify([
+  task.value.id,
+  task.value.title,
+  task.value.requirements,
+  task.value.start_date,
+  task.value.end_date,
+  task.value.frequency,
+  task.value.target_student_id,
+  targetStudentName.value,
+  className.value,
+  classParentCount.value
+]))
 const requirementsText = computed(() => {
   const list = Array.isArray(task.value.requirements) ? task.value.requirements : []
   return list.filter(Boolean).join(" · ")
 })
 const structureLocked = computed(() => Number(stats.value?.submission_history_count || 0) > 0)
 
-function statCount(key, fallback) {
-  const value = Number(stats.value?.[key])
-  return Number.isFinite(value) ? value : fallback
+function validCount(value) {
+  if (value === null || value === undefined || value === "") return null
+  const count = Number(value)
+  return Number.isFinite(count) && count >= 0 ? count : null
+}
+
+function statCount(key, fallback = null) {
+  return validCount(stats.value?.[key]) ?? fallback
 }
 const participantCount = computed(() => {
-  if (stats.value?.current_participant_count != null) {
-    return Number(stats.value.current_participant_count || 0)
+  const current = validCount(stats.value?.current_participant_count)
+  if (current !== null) return current
+  const historical = validCount(stats.value?.participant_count)
+  if (historical !== null && validCount(stats.value?.transferred_count) === 0) return historical
+  if (rowsAvailable.value) {
+    return new Set(allRows.value.filter((row) => !row.withdrawn_at).map((row) => row.student_id)).size
   }
-  return statCount("participant_count", new Set(
-    allRows.value.filter((row) => !row.withdrawn_at).map((row) => row.student_id)
-  ).size)
+  return null
 })
-const transferredCount = computed(() => statCount("transferred_count", 0))
-const totalStudents = computed(() => statCount("total_students", "—"))
-const pendingCount = computed(() => statCount("pending_count", pendingRows.value.length))
-const respondedCount = computed(() => statCount("responded_count", respondedRows.value.length))
-const unsubmittedCount = computed(() => statCount("unsubmitted_count", "—"))
+const transferredCount = computed(() => statCount("transferred_count"))
+const totalStudents = computed(() => statCount("total_students"))
+const pendingCount = computed(() => statCount("pending_count", rowsAvailable.value ? pendingRows.value.length : null))
+const respondedCount = computed(() => statCount("responded_count", rowsAvailable.value ? respondedRows.value.length : null))
+const unsubmittedCount = computed(() => statCount("unsubmitted_count"))
+const unsubmittedDisplay = computed(() => unsubmittedCount.value === null ? "暂不可用" : `${unsubmittedCount.value} 人`)
 
 async function loadTask() {
   const seq = ++taskSeq
@@ -119,24 +157,32 @@ async function loadTask() {
       task.value = {}
       stats.value = {}
       allRows.value = []
+      rowsAvailable.value = false
       hasLoaded.value = true
       loadError.value = ""
       taskError.value = "历史任务暂不在此展示"
-      return
+      return true
     }
     legacyBlocked.value = false
     today.value = nextTask.business_date || shanghaiTodayKey()
     task.value = nextTask
     stats.value = res.data?.stats || {}
-    allRows.value = Array.isArray(res.data?.checkins?.list) ? res.data.checkins.list : []
+    rowsAvailable.value = Array.isArray(res.data?.checkins?.list)
+    allRows.value = rowsAvailable.value ? res.data.checkins.list : []
     hasLoaded.value = true
     taskError.value = ""
     loadError.value = ""
+    const nextShareSignature = shareSignature.value
+    const posterChanged = sharePoster.value && sharePosterSignature.value !== nextShareSignature
+    const pendingChanged = sharePosterPromise && sharePosterPendingSignature !== nextShareSignature
+    if (posterChanged || pendingChanged) resetShareState()
+    return true
   } catch (e) {
-    if (seq !== taskSeq) return
+    if (seq !== taskSeq) return false
     console.error("[tasks-detail] load task failed:", e?.message || e)
     taskError.value = "任务详情加载失败"
     loadError.value = "任务详情加载失败"
+    return false
   } finally {
     if (seq === taskSeq) {
       loading.value = false
@@ -147,20 +193,45 @@ async function loadTask() {
 
 async function loadClassInfo() {
   try {
-    const res = await fetchTeacherClassInfo({ silent: true })
-    className.value = res.data?.name || ""
+    const [infoRes, listRes] = await Promise.all([
+      fetchTeacherClassInfo({ silent: true }),
+      fetchTeacherClassList({ silent: true })
+    ])
+    const info = infoRes.data || {}
+    const data = listRes.data || listRes
+    const list = Array.isArray(data) ? data : (Array.isArray(data?.list) ? data.list : [])
+    className.value = info.name || "本班"
+    const current = list.find((item) =>
+      Number(item.class_id) === Number(info.id || 0) ||
+      String(item.class_name || "") === className.value
+    )
+    const count = current?.parent_count
+    classParentCount.value = count === null || count === undefined || count === "" ? null : Number(count)
+    if (classParentCount.value !== null && (!Number.isFinite(classParentCount.value) || classParentCount.value < 0)) {
+      classParentCount.value = null
+    }
   } catch (e) {
     console.warn("[tasks-detail] load class failed:", e?.message || e)
   }
 }
 
 async function refreshAll() {
-  await loadTask()
+  const loaded = await loadTask()
+  void loadClassInfo().then(() => {
+    if (!shareLanding.value && task.value.id) return ensureSharePoster()
+    return null
+  }).catch((e) => {
+    console.warn("[tasks-detail] prepare share poster failed:", e?.message || e)
+  })
+  return loaded
 }
 
 async function retryAll() {
   today.value = shanghaiTodayKey()
   await refreshAll()
+  if (closedRow.value) {
+    closedRow.value = allRows.value.find((item) => Number(item.id) === Number(closedRow.value.id)) || closedRow.value
+  }
   if (!loadError.value) uni.showToast({ title: "已重新加载", icon: "none" })
 }
 
@@ -231,6 +302,11 @@ const selectedSticker = ref("")
 const responseContent = ref("")
 const responseError = ref("")
 const responding = ref(false)
+const closedRow = ref(null)
+const closedMode = ref("respond")
+const closedSupplement = ref(null)
+const closedSuccess = ref("")
+const canGoNextPending = computed(() => closedMode.value === "respond" && !loadError.value && pendingRows.value.length > 0)
 
 function openComposer(row, mode = "respond") {
   if (responding.value) return
@@ -246,6 +322,21 @@ function closeComposer() {
   if (responding.value) return
   composerOpen.value = false
   composerRow.value = null
+}
+
+function backToPending() {
+  closedRow.value = null
+  closedMode.value = "respond"
+  closedSupplement.value = null
+  closedSuccess.value = ""
+  tab.value = "pending"
+}
+
+function goNextPending() {
+  const next = pendingRows.value[0]
+  if (!next) return
+  backToPending()
+  openComposer(next)
 }
 
 function selectSticker(key) {
@@ -270,17 +361,39 @@ async function submitResponse() {
   responding.value = true
   try {
     const row = composerRow.value
-    const res = composerMode.value === "supplement"
+    const mode = composerMode.value
+    const res = mode === "supplement"
       ? await supplementTeacherResponse(taskId.value, row.id, payload, { silent: true })
       : await respondTeacherTask(taskId.value, row.id, payload, { silent: true })
+    const responseSnapshot = {
+      id: Number(res.data?.id || 0),
+      ritual: payload.ritual,
+      sticker_key: payload.sticker_key,
+      content: payload.content,
+      created_at: res.data?.created_at || new Date().toISOString()
+    }
     const failed = Number(res.data?.notify_failed_count || 0)
+    const successTitle = mode === "supplement" ? "补充回应已发送" : "回应已提交"
     uni.showToast({
-      title: composerMode.value === "supplement" ? "已追加补充回应" : `已回应${failed ? `，${failed} 位家长未收到通知` : ""}`,
+      title: failed ? `${successTitle}，${failed} 位家长未收到通知` : successTitle,
       icon: failed ? "none" : "success"
     })
     composerOpen.value = false
     composerRow.value = null
+    closedRow.value = row
+    closedMode.value = mode
+    closedSuccess.value = successTitle
+    closedSupplement.value = mode === "supplement" ? responseSnapshot : null
+    if (mode === "supplement") {
+      row.supplements = [...(Array.isArray(row.supplements) ? row.supplements : []), responseSnapshot]
+      tab.value = "responded"
+    } else {
+      row.response_id = responseSnapshot.id || 1
+      row.response = responseSnapshot
+    }
     await refreshAll()
+    const updated = allRows.value.find((item) => Number(item.id) === Number(row.id))
+    if (updated) closedRow.value = updated
   } catch (e) {
     console.error("[tasks-detail] submit response failed:", e?.message || e)
     responseError.value = e?.message || "回应失败，请重试"
@@ -351,20 +464,114 @@ function goBack() {
   else uni.reLaunch({ url: "/pages/tasks/index" })
 }
 
+function openParentTask() {
+  if (shareBusy.value || !taskId.value) return
+  let navigation
+  try {
+    navigation = buildParentTaskNavigation({ taskId: taskId.value, targetStudentId: shareLandingTargetId.value })
+  } catch (e) {
+    console.error("[tasks-detail] build parent navigation failed:", e?.message || e)
+    uni.showToast({ title: "任务链接无效，请返回重试", icon: "none" })
+    return
+  }
+  shareBusy.value = true
+  wx.navigateToMiniProgram({
+    ...navigation,
+    success() {
+      shareBusy.value = false
+    },
+    fail(e) {
+      shareBusy.value = false
+      console.warn("[tasks-detail] open parent task failed:", e?.errMsg || e)
+      uni.showToast({ title: e?.errMsg === "cancel" ? "已取消打开家长端" : "打开家长端失败，请重试", icon: "none" })
+    }
+  })
+}
+
+const sharePoster = ref(null)
+const sharePosterSignature = ref("")
 const shareBusy = ref(false)
+let sharePosterPromise = null
+let sharePosterPendingSignature = ""
+let shareGeneration = 0
+
+function resetShareState() {
+  shareGeneration += 1
+  sharePoster.value = null
+  sharePosterSignature.value = ""
+  sharePosterPromise = null
+  sharePosterPendingSignature = ""
+  uni.hideShareMenu?.({ menus: ["shareAppMessage"] })
+}
+
+async function ensureSharePoster() {
+  if (!taskId.value || shareLanding.value) throw new Error("当前页面没有可分享的任务")
+  const signature = shareSignature.value
+  if (sharePoster.value && sharePosterSignature.value === signature) return sharePoster.value
+  resetShareState()
+  const generation = shareGeneration
+  sharePosterPendingSignature = signature
+  const promise = prepareTaskSharePoster({
+    taskId: taskId.value,
+    task: task.value,
+    className: className.value,
+    parentCount: classParentCount.value,
+    targetStudentName: targetStudentName.value,
+    canvasId: "task-share-canvas",
+    palette: SHARE_PALETTE,
+    fetchShareCard: fetchTaskShareCard
+  }).then((poster) => {
+    if (generation !== shareGeneration) throw new Error("分享状态已重置")
+    sharePoster.value = poster
+    sharePosterSignature.value = signature
+    uni.showShareMenu?.({ menus: ["shareAppMessage"] })
+    return poster
+  }).finally(() => {
+    if (sharePosterPromise === promise) {
+      sharePosterPromise = null
+      sharePosterPendingSignature = ""
+    }
+  })
+  sharePosterPromise = promise
+  return promise
+}
+
+onShareAppMessage(() => {
+  const payload = taskId.value > 0
+    ? buildTaskSharePayload({
+        taskId: taskId.value,
+        title: task.value.title,
+        requirements: requirementsText.value,
+        targetStudentId: Number(task.value.target_student_id || 0)
+      })
+    : { title: "亲子任务", path: "/pages/tasks/index", imagePath: "" }
+  return {
+    ...payload,
+    imagePath: sharePoster.value && sharePosterSignature.value === shareSignature.value ? sharePoster.value.filePath : ""
+  }
+})
 async function shareTaskCard() {
   if (!taskId.value || shareBusy.value) return
   shareBusy.value = true
-  uni.showLoading({ title: "生成小程序码", mask: true })
+  uni.showLoading({ title: "生成海报", mask: true })
   try {
-    await saveTaskShareCard(taskId.value, fetchTaskShareCard)
+    await saveTaskSharePoster({
+      taskId: taskId.value,
+      task: task.value,
+      className: className.value,
+      parentCount: classParentCount.value,
+      targetStudentName: targetStudentName.value,
+      canvasId: "task-share-canvas",
+      palette: SHARE_PALETTE,
+      fetchShareCard: fetchTaskShareCard
+    })
     uni.hideLoading()
-    uni.showToast({ title: "已保存，可转发班级群", icon: "none" })
+    uni.showToast({ title: "海报已保存，家长扫码打开家长端", icon: "none" })
   } catch (e) {
     console.error("[tasks-detail] share failed:", e?.message || e)
     const message = e?.message || ""
     uni.showToast({
-      title: e?.stage === "generate" ? message || "生成小程序码失败" : /auth|deny/i.test(message) ? "请允许保存到相册后重试" : "保存到相册失败，请重试",
+      title: e?.stage === "generate" ? message || "生成小程序码失败" : /auth|deny/i.test(message) ? "请允许保存到相册后重试" : "保存海报失败，请重试",
       icon: "none"
     })
   } finally {
@@ -376,26 +583,53 @@ async function shareTaskCard() {
 onLoad((opts) => {
   taskId.value = Number(opts?.id || 0)
   fromPage.value = opts?.from || "09"
+  shareLandingTargetId.value = Number(opts?.target_student_id || 0)
   today.value = shanghaiTodayKey()
   if (!taskId.value) {
     loadError.value = "提交记录加载失败"
     return
   }
-  loadClassInfo()
+  if (fromPage.value === "share") {
+    shareLanding.value = true
+    hasLoaded.value = true
+    return
+  }
+  uni.hideShareMenu?.({ menus: ["shareAppMessage"] })
   refreshAll()
 })
 onShow(() => {
+  if (shareLanding.value) return
   if (!taskId.value || (!hasLoaded.value && !loadError.value && !legacyBlocked.value)) return
   today.value = shanghaiTodayKey()
+  closedRow.value = null
+  closedMode.value = "respond"
+  closedSupplement.value = null
+  closedSuccess.value = ""
   refreshAll()
 })
 onPullDownRefresh(refreshAll)
 </script>
 
 <template>
-  <PageShell>
+  <PageShell background="var(--color-identity-canvas-light)">
     <view class="page">
-      <view v-if="isInitialLoading" class="skeleton-view">
+      <view class="page-head">
+        <view class="back" @click="goBack">‹</view>
+        <view class="head-copy">
+          <text class="page-title">亲子任务</text>
+          <text class="head-sub">{{ className || "本班" }}{{ task.title ? ` · ${task.title}` : "" }}</text>
+        </view>
+      </view>
+
+      <view v-if="shareLanding" class="state-panel share-landing">
+        <text class="state-title">打开家长端任务</text>
+        <text class="state-desc">微信转发卡片只能在老师端小程序打开。点击下方按钮，微信会确认后打开家长端的同一条任务。</text>
+        <text v-if="!taskId" class="state-desc">任务链接无效，请返回任务列表。</text>
+        <view v-else id="share-open-parent" class="state-action" @click="openParentTask">打开家长端任务</view>
+        <view class="state-action is-secondary" @click="goBack">返回</view>
+      </view>
+
+      <view v-else-if="isInitialLoading" class="skeleton-view">
         <view class="skeleton-card">
           <view class="sk sk-title" />
           <view class="sk sk-line" />
@@ -449,23 +683,50 @@ onPullDownRefresh(refreshAll)
 
         <view class="stats-card">
           <view class="stat">
-            <text class="stat-num">{{ participantCount }}/{{ totalStudents }}</text>
+            <text class="stat-num">{{ participantCount ?? "暂不可用" }}/{{ totalStudents ?? "暂不可用" }}</text>
             <text class="stat-label">参与</text>
           </view>
           <view class="stat">
-            <text class="stat-num">{{ pendingCount }}</text>
+            <text class="stat-num">{{ pendingCount ?? "暂不可用" }}</text>
             <text class="stat-label">待回应</text>
           </view>
           <view class="stat">
-            <text class="stat-num">{{ respondedCount }}</text>
+            <text class="stat-num">{{ respondedCount ?? "暂不可用" }}</text>
             <text class="stat-label">已回应</text>
           </view>
           <view class="stats-foot">
-            <text>未提交 {{ unsubmittedCount }} 人<text v-if="Number(transferredCount) > 0"> · 另 {{ Number(transferredCount) }} 位已转班</text></text>
+            <text>未提交 {{ unsubmittedDisplay }}<text v-if="Number(transferredCount) > 0"> · 另 {{ Number(transferredCount) }} 位已转班</text></text>
             <text>撤回不计入当前统计</text>
           </view>
         </view>
 
+        <view v-if="closedRow" class="closed-card" id="closed-card">
+          <text class="closed-success">{{ closedSuccess }}</text>
+          <template v-if="closedMode === 'supplement'">
+            <text class="closed-copy">家长会在同一条回应下看到这条补充，不会单独收到消息。</text>
+            <text class="supplement-badge">补充 +1</text>
+            <view class="response-main">
+              <text class="response-sticker">{{ stickerGlyph(closedSupplement?.sticker_key) }}</text>
+              <text class="response-text">{{ stickerLabel(closedSupplement?.sticker_key) }}</text>
+            </view>
+            <text v-if="closedSupplement?.content" class="response-content">{{ closedSupplement.content }}</text>
+          </template>
+          <template v-else>
+            <text class="closed-copy">本条提交已关闭，家长会在家长端看到你的回应。</text>
+            <view class="response-main">
+              <text class="response-sticker">{{ stickerGlyph(currentResponseOf(closedRow)?.sticker_key) }}</text>
+              <text class="response-text">{{ stickerLabel(currentResponseOf(closedRow)?.sticker_key) }}</text>
+            </view>
+            <text v-if="currentResponseOf(closedRow)?.content" class="response-content">{{ currentResponseOf(closedRow).content }}</text>
+          </template>
+          <view v-if="loadError" class="error-strip" @click="retryAll">{{ loadError }} · 回应已保存，点击重试刷新</view>
+          <view class="closed-actions">
+            <view v-if="canGoNextPending" class="primary-action" id="closed-next" @click="goNextPending">回应下一条</view>
+            <view class="state-action is-secondary" id="closed-back" @click="backToPending">返回待回应</view>
+          </view>
+        </view>
+
+        <template v-else>
         <view class="tabs">
           <view
             v-for="item in [
@@ -489,8 +750,8 @@ onPullDownRefresh(refreshAll)
           <text class="state-title">还没有家长提交</text>
           <text class="state-desc">把任务发给家长，提交后会出现在这里。</text>
           <view class="state-actions">
-            <view class="state-action" @click="shareTaskCard">生成小程序码</view>
-            <view class="state-action is-secondary" @click="retryAll">刷新</view>
+            <button class="state-action" open-type="share" :disabled="!sharePoster">转发给家长</button>
+            <view class="state-action is-secondary" @click="shareTaskCard">保存海报</view>
           </view>
         </view>
 
@@ -520,6 +781,7 @@ onPullDownRefresh(refreshAll)
                         <view class="who-line">
                           <text class="who-name">{{ row.student?.name || `幼儿 ${row.student_id}` }}</text>
                           <text class="trace-tag" :class="traceClass(traceFor(row).key)">{{ traceFor(row).label }}</text>
+                          <text class="trace-tag is-pending">等待回应</text>
                         </view>
                         <text class="when">{{ submitTime(row) }} · 版本 {{ traceFor(row).version }}</text>
                       </view>
@@ -604,6 +866,7 @@ onPullDownRefresh(refreshAll)
             </view>
           </template>
         </template>
+        </template>
 
         <view v-if="task.id" class="settings">
           <view class="settings-cell" @click="goEdit">
@@ -611,9 +874,14 @@ onPullDownRefresh(refreshAll)
             <text class="settings-value">{{ structureLocked ? "有提交，结构已锁定" : "查看任务设置" }}</text>
             <text class="chev">›</text>
           </view>
+          <button class="settings-cell" open-type="share" :disabled="!sharePoster">
+            <text class="settings-label">分享任务</text>
+            <text class="settings-value">{{ sharePoster ? "扫码打开家长端" : "海报生成中…" }}</text>
+            <text class="chev">›</text>
+          </button>
           <view class="settings-cell" @click="shareTaskCard">
-            <text class="settings-label">生成小程序码</text>
-            <text class="settings-value">{{ shareBusy ? "生成中…" : "转发班级群" }}</text>
+            <text class="settings-label">保存海报</text>
+            <text class="settings-value">{{ shareBusy ? "生成中…" : "转发兜底" }}</text>
             <text class="chev">›</text>
           </view>
         </view>
@@ -659,7 +927,12 @@ onPullDownRefresh(refreshAll)
         </view>
         <view class="sheet-footer">
           <view class="footer-btn secondary" @click="closeComposer">取消</view>
-          <view class="footer-btn primary" :class="{ 'is-busy': responding }" @click="submitResponse">
+          <view
+            class="footer-btn primary"
+            :class="{ 'is-busy': responding, 'is-disabled': !selectedSticker }"
+            :aria-disabled="!selectedSticker || responding"
+            @click="submitResponse"
+          >
             {{ responding ? "发送中…" : "发送回应" }}
           </view>
         </view>
@@ -716,6 +989,13 @@ onPullDownRefresh(refreshAll)
         </view>
       </view>
     </view>
+
+    <!-- 分享海报使用离屏 Canvas；尺寸与 task-share.mjs 的 750px 设计稿一致。 -->
+    <canvas
+      canvas-id="task-share-canvas"
+      id="task-share-canvas"
+      style="position: fixed; left: -2000px; top: 0; width: 750px; height: 1320px;"
+    />
   </PageShell>
 </template>
 
@@ -723,8 +1003,48 @@ onPullDownRefresh(refreshAll)
 .page {
   display: flex;
   flex-direction: column;
-  gap: $spacing-lg;
+  gap: $spacing-md;
   padding-bottom: $spacing-xl;
+}
+
+.page-head {
+  display: flex;
+  align-items: center;
+  gap: $spacing-md;
+}
+
+.back {
+  width: $component-input-height;
+  height: $component-input-height;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-3xl;
+  line-height: 1;
+}
+
+.head-copy {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-xs;
+}
+
+.page-title {
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h1;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.25;
+}
+
+.head-sub {
+  color: $color-identity-dna-ink-mid;
+  font-size: $typography-font-size-sm;
+  line-height: 1.4;
 }
 
 .hero,
@@ -733,10 +1053,11 @@ onPullDownRefresh(refreshAll)
 .settings,
 .state-panel,
 .skeleton-card {
-  padding: $spacing-lg;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
+  padding: $spacing-md $component-page-padding-x;
+  border: 1rpx solid $color-identity-dna-hair-soft;
+  border-radius: $border-radius-dna-card;
+  background: $color-identity-dna-card;
+  box-shadow: none;
 }
 
 .hero-chips,
@@ -755,31 +1076,31 @@ onPullDownRefresh(refreshAll)
   display: inline-flex;
   align-items: center;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
-  color: $color-text-muted;
+  background: $color-identity-dna-card-soft;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-semibold;
 }
 
 .chip-live {
-  background: $color-semantic-success-bg;
-  color: $color-semantic-success-strong;
+  background: $color-identity-dna-sage-soft;
+  color: $color-identity-dna-pine;
 }
 
 .chip-ended {
-  background: $color-bg-page;
-  color: $color-text-muted;
+  background: $color-identity-dna-card-soft;
+  color: $color-identity-dna-ink-mid;
 }
 
 .chip-frequency {
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-soft;
+  color: $color-identity-dna-pine;
 }
 
 .hero-title {
   display: block;
   margin-top: $spacing-md;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-2xl;
   font-weight: $typography-font-weight-bold;
   line-height: 1.35;
@@ -788,19 +1109,19 @@ onPullDownRefresh(refreshAll)
 
 .hero-meta {
   margin-top: $spacing-sm;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
   line-height: 1.5;
 }
 
 .meta-dot {
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-bone;
 }
 
 .hero-desc {
   display: block;
   margin-top: $spacing-md;
-  color: $color-text-body;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-base;
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -810,7 +1131,7 @@ onPullDownRefresh(refreshAll)
 .hero-requirements {
   align-items: flex-start;
   margin-top: $spacing-md;
-  color: $color-text-body;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-sm;
   line-height: 1.55;
 }
@@ -819,8 +1140,8 @@ onPullDownRefresh(refreshAll)
   flex: none;
   padding: 0 $spacing-xs;
   border-radius: $border-radius-sm;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-soft;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-semibold;
 }
@@ -845,14 +1166,14 @@ onPullDownRefresh(refreshAll)
 }
 
 .stat-num {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-2xl;
   font-weight: $typography-font-weight-bold;
   line-height: 1.2;
 }
 
 .stat-label {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
 }
 
@@ -864,8 +1185,8 @@ onPullDownRefresh(refreshAll)
   flex-wrap: wrap;
   gap: $spacing-sm;
   padding-top: $spacing-md;
-  border-top: 1rpx solid $color-bg-page;
-  color: $color-text-muted;
+  border-top: 1rpx solid $color-identity-dna-hair-soft;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
   line-height: 1.5;
 }
@@ -874,8 +1195,9 @@ onPullDownRefresh(refreshAll)
   display: flex;
   gap: $spacing-xs;
   padding: $spacing-xs;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
+  border: 1rpx solid $color-identity-dna-hair-soft;
+  border-radius: $border-radius-dna-card;
+  background: $color-identity-dna-card;
 }
 
 .tab {
@@ -887,14 +1209,14 @@ onPullDownRefresh(refreshAll)
   justify-content: center;
   gap: $spacing-xs;
   border-radius: $border-radius-full;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
 }
 
 .tab.is-active {
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-soft;
+  color: $color-identity-dna-pine;
   font-weight: $typography-font-weight-semibold;
 }
 
@@ -903,7 +1225,7 @@ onPullDownRefresh(refreshAll)
   min-width: 32rpx;
   padding: 0 $spacing-xs;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
+  background: $color-identity-dna-card-soft;
   font-size: $typography-font-size-xs;
   line-height: 1.5;
   text-align: center;
@@ -922,19 +1244,19 @@ onPullDownRefresh(refreshAll)
   align-items: center;
   justify-content: space-between;
   margin-bottom: $spacing-sm;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-sm;
 }
 
 .group-title {
-  color: $color-text-body;
+  color: $color-identity-dna-pine-soft;
   font-weight: $typography-font-weight-semibold;
 }
 
 .checkin {
   display: flex;
   flex-direction: column;
-  gap: $spacing-md;
+  gap: $spacing-sm;
 }
 
 .checkin-head {
@@ -951,8 +1273,8 @@ onPullDownRefresh(refreshAll)
   align-items: center;
   justify-content: center;
   border-radius: $border-radius-full;
-  background: $gradient-brand-soft;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-soft;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
 }
@@ -970,7 +1292,7 @@ onPullDownRefresh(refreshAll)
 }
 
 .who-name {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-semibold;
 }
@@ -978,26 +1300,31 @@ onPullDownRefresh(refreshAll)
 .trace-tag {
   padding: 0 $spacing-xs;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
-  color: $color-text-muted;
+  background: $color-identity-dna-card-soft;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
   line-height: 1.6;
 }
 
 .trace-tag.is-modified {
-  background: $color-semantic-warning-bg;
-  color: $color-semantic-warning-strong;
+  background: $color-identity-dna-marigold-soft;
+  color: $color-identity-dna-pine;
+}
+
+.trace-tag.is-pending {
+  background: $color-identity-dna-sage-soft;
+  color: $color-identity-dna-pine;
 }
 
 .trace-tag.is-withdrawn {
-  background: $color-semantic-danger-bg;
-  color: $color-semantic-danger-strong;
+  background: $color-identity-dna-danger-soft;
+  color: $color-identity-dna-danger;
 }
 
 .when {
   display: block;
   margin-top: $spacing-xs;
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-xs;
   line-height: 1.5;
 }
@@ -1006,21 +1333,21 @@ onPullDownRefresh(refreshAll)
   align-self: flex-start;
   padding: $spacing-xs $spacing-sm;
   border-radius: $border-radius-lg;
-  background: $color-semantic-warning-bg;
-  color: $color-semantic-warning-strong;
+  background: $color-identity-dna-marigold-soft;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-semibold;
 }
 
 .checkin-text {
-  color: $color-text-body;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-md;
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
 
 .checkin-text.is-empty {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-base;
 }
 
@@ -1030,7 +1357,7 @@ onPullDownRefresh(refreshAll)
   width: 240rpx;
   height: 240rpx;
   border-radius: $component-card-radius;
-  background: $color-bg-page;
+  background: $color-identity-dna-card-soft;
 }
 
 .trace-box {
@@ -1039,21 +1366,21 @@ onPullDownRefresh(refreshAll)
   gap: $spacing-sm;
   padding: $spacing-md;
   border-radius: $border-radius-lg;
-  background: $color-bg-page;
+  background: $color-identity-dna-card-soft;
 }
 
 .trace-box.is-modified {
-  background: $color-semantic-warning-bg;
+  background: $color-identity-dna-marigold-soft;
 }
 
 .trace-box.is-withdrawn {
-  background: $color-semantic-danger-bg;
+  background: $color-identity-dna-danger-soft;
 }
 
 .trace-title,
 .trace-time,
 .trace-event {
-  color: $color-text-body;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-sm;
   line-height: 1.5;
 }
@@ -1066,7 +1393,7 @@ onPullDownRefresh(refreshAll)
   display: flex;
   flex-direction: column;
   gap: $spacing-xs;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
 }
 
@@ -1085,18 +1412,21 @@ onPullDownRefresh(refreshAll)
   display: flex;
   align-items: center;
   justify-content: center;
+  border: 0;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
-  color: $color-text-primary;
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-bone;
+  font-family: inherit;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-semibold;
+  line-height: 1.5;
 }
 
 .text-action {
   min-height: $component-input-height;
   display: flex;
   align-items: center;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-sage-deep;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-semibold;
 }
@@ -1107,7 +1437,50 @@ onPullDownRefresh(refreshAll)
   gap: $spacing-md;
   padding: $spacing-md;
   border-radius: $border-radius-lg;
-  background: $color-bg-page;
+  background: $color-identity-dna-card-soft;
+}
+
+.closed-card {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-md;
+  padding: $spacing-lg $component-page-padding-x;
+  border: 1rpx solid $color-identity-dna-sage-deep;
+  border-radius: $border-radius-dna-card;
+  background: $color-identity-dna-sage-pale;
+}
+
+.closed-success {
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-xl;
+  font-weight: $typography-font-weight-semibold;
+}
+
+.supplement-badge {
+  align-self: flex-start;
+  padding: 0 $spacing-sm;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-sage-deep;
+  color: $color-identity-dna-card;
+  font-size: $typography-font-size-xs;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1.8;
+}
+
+.closed-copy {
+  color: $color-identity-dna-pine-soft;
+  font-size: $typography-font-size-base;
+  line-height: 1.6;
+}
+
+.closed-actions {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-sm;
+}
+
+.share-landing {
+  margin-top: $spacing-xl;
 }
 
 .response-head {
@@ -1115,7 +1488,7 @@ onPullDownRefresh(refreshAll)
   align-items: center;
   justify-content: space-between;
   gap: $spacing-md;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
 }
 
@@ -1127,14 +1500,15 @@ onPullDownRefresh(refreshAll)
 
 .response-sticker,
 .supplement-sticker {
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-sage-deep;
+  font-family: remixicon;
   font-size: $typography-font-size-2xl;
 }
 
 .response-text,
 .response-content,
 .supplement-content {
-  color: $color-text-body;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-base;
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -1151,7 +1525,7 @@ onPullDownRefresh(refreshAll)
 }
 
 .supplement-title {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
 }
 
@@ -1167,7 +1541,7 @@ onPullDownRefresh(refreshAll)
 }
 
 .neutral-note {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-sm;
 }
 
@@ -1178,12 +1552,23 @@ onPullDownRefresh(refreshAll)
 
 .settings-cell {
   // 设置行高度为局部排版值。
+  width: 100%;
   min-height: 104rpx;
   padding: $spacing-md $spacing-lg;
   display: flex;
   align-items: center;
   gap: $spacing-md;
-  border-bottom: 1rpx solid $color-bg-page;
+  border: 0;
+  border-bottom: 1rpx solid $color-identity-dna-hair-soft;
+  background: transparent;
+  font-family: inherit;
+  line-height: 1.5;
+  text-align: left;
+}
+
+.settings-cell::after,
+.state-action::after {
+  border: none;
 }
 
 .settings-cell:last-child {
@@ -1191,21 +1576,21 @@ onPullDownRefresh(refreshAll)
 }
 
 .settings-label {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-medium;
 }
 
 .settings-value {
   margin-left: auto;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
   text-align: right;
 }
 
 .chev {
   flex: none;
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-lg;
 }
 
@@ -1218,13 +1603,13 @@ onPullDownRefresh(refreshAll)
 }
 
 .state-title {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xl;
   font-weight: $typography-font-weight-semibold;
 }
 
 .state-desc {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-base;
   line-height: 1.6;
 }
@@ -1237,16 +1622,16 @@ onPullDownRefresh(refreshAll)
 }
 
 .state-action.is-secondary {
-  border: 1rpx solid $color-border-hairline;
-  background: $color-bg-card;
-  color: $color-text-body;
+  border: 1rpx solid $color-identity-dna-hair;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-pine-soft;
 }
 
 .text-link {
   min-height: $component-input-height;
   display: flex;
   align-items: center;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-sage-deep;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-semibold;
 }
@@ -1254,8 +1639,8 @@ onPullDownRefresh(refreshAll)
 .error-strip {
   padding: $spacing-md $spacing-lg;
   border-radius: $border-radius-lg;
-  background: $color-semantic-danger-bg;
-  color: $color-semantic-danger-strong;
+  background: $color-identity-dna-danger-soft;
+  color: $color-identity-dna-danger;
   font-size: $typography-font-size-sm;
   line-height: 1.5;
 }
@@ -1275,7 +1660,7 @@ onPullDownRefresh(refreshAll)
   display: block;
   height: $spacing-lg;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
+  background: $color-identity-dna-card-soft;
   animation: sk-pulse 1.3s $animation-easing-default infinite;
 }
 
@@ -1283,7 +1668,7 @@ onPullDownRefresh(refreshAll)
   flex: 1;
   // 统计骨架高度为局部布局值。
   height: 120rpx;
-  background: $color-bg-card;
+  background: $color-identity-dna-card;
 }
 
 .sk-title {
@@ -1314,7 +1699,7 @@ onPullDownRefresh(refreshAll)
   right: 0;
   bottom: 0;
   left: 0;
-  background: $color-text-primary;
+  background: $color-identity-dna-pine;
   // 遮罩透明度为局部视觉值。
   opacity: 0.44;
 }
@@ -1326,8 +1711,8 @@ onPullDownRefresh(refreshAll)
   display: flex;
   flex-direction: column;
   border-radius: $border-radius-2xl $border-radius-2xl 0 0;
-  background: $color-bg-card;
-  box-shadow: $shadow-lg;
+  background: $color-identity-dna-card;
+  box-shadow: none;
 }
 
 .sheet.is-history {
@@ -1340,7 +1725,7 @@ onPullDownRefresh(refreshAll)
   height: 8rpx;
   margin: $spacing-md auto 0;
   border-radius: $border-radius-full;
-  background: $color-border-hairline;
+  background: $color-identity-dna-hair;
 }
 
 .sheet-head {
@@ -1349,12 +1734,12 @@ onPullDownRefresh(refreshAll)
   justify-content: space-between;
   gap: $spacing-md;
   padding: $spacing-md $spacing-lg;
-  border-bottom: 1rpx solid $color-bg-page;
+  border-bottom: 1rpx solid $color-identity-dna-hair-soft;
 }
 
 .sheet-title {
   display: block;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xl;
   font-weight: $typography-font-weight-semibold;
 }
@@ -1362,7 +1747,7 @@ onPullDownRefresh(refreshAll)
 .sheet-sub {
   display: block;
   margin-top: $spacing-xs;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-sm;
   line-height: 1.5;
 }
@@ -1374,7 +1759,7 @@ onPullDownRefresh(refreshAll)
   display: flex;
   align-items: center;
   justify-content: center;
-  color: $color-text-body;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-2xl;
 }
 
@@ -1396,19 +1781,20 @@ onPullDownRefresh(refreshAll)
   align-items: center;
   justify-content: center;
   gap: $spacing-xs;
-  border: 1rpx solid $color-border-subtle;
+  border: 1rpx solid $color-identity-dna-hair;
   border-radius: $border-radius-lg;
-  background: $color-bg-page;
-  color: $color-text-body;
+  background: $color-identity-dna-card-soft;
+  color: $color-identity-dna-pine-soft;
 }
 
 .sticker-option.is-selected {
-  border-color: $color-brand-primary;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  border-color: $color-identity-dna-sage-deep;
+  background: $color-identity-dna-sage-soft;
+  color: $color-identity-dna-pine;
 }
 
 .sticker-glyph {
+  font-family: remixicon;
   font-size: $typography-font-size-2xl;
 }
 
@@ -1423,10 +1809,10 @@ onPullDownRefresh(refreshAll)
   min-height: 180rpx;
   margin-top: $spacing-lg;
   padding: $spacing-md;
-  border: 1rpx solid $color-border-hairline;
+  border: 1rpx solid $color-identity-dna-hair;
   border-radius: $border-radius-lg;
-  background: $color-bg-page;
-  color: $color-text-primary;
+  background: $color-identity-dna-card-soft;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
   line-height: 1.6;
 }
@@ -1437,23 +1823,23 @@ onPullDownRefresh(refreshAll)
   justify-content: space-between;
   gap: $spacing-md;
   margin-top: $spacing-sm;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
 }
 
 .form-error {
-  color: $color-semantic-danger;
+  color: $color-identity-dna-danger;
 }
 
 .form-hint {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
 }
 
 .sheet-footer {
   display: flex;
   gap: $spacing-md;
   padding: $spacing-md $spacing-lg calc(#{$spacing-lg} + env(safe-area-inset-bottom));
-  border-top: 1rpx solid $color-border-subtle;
+  border-top: 1rpx solid $color-identity-dna-hair;
 }
 
 .footer-btn {
@@ -1468,19 +1854,24 @@ onPullDownRefresh(refreshAll)
 }
 
 .footer-btn.primary {
-  background: $gradient-brand;
-  color: $color-text-primary;
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-bone;
 }
 
 .footer-btn.secondary {
-  border: 1rpx solid $color-border-hairline;
-  background: $color-bg-card;
-  color: $color-text-body;
+  border: 1rpx solid $color-identity-dna-hair;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-pine-soft;
 }
 
 .footer-btn.is-busy {
   // 忙碌态透明度为局部视觉值。
   opacity: 0.6;
+}
+
+.footer-btn.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
 }
 
 .history-body {
@@ -1492,13 +1883,13 @@ onPullDownRefresh(refreshAll)
 
 .history-state {
   padding: $spacing-xl 0;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-base;
   text-align: center;
 }
 
 .history-state.is-error {
-  color: $color-semantic-danger;
+  color: $color-identity-dna-danger;
 }
 
 .history-item {
@@ -1508,7 +1899,7 @@ onPullDownRefresh(refreshAll)
   padding: $spacing-md;
   margin-bottom: $spacing-md;
   border-radius: $border-radius-lg;
-  background: $color-bg-page;
+  background: $color-identity-dna-card-soft;
 }
 
 .history-head {
@@ -1519,7 +1910,7 @@ onPullDownRefresh(refreshAll)
 }
 
 .history-version {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-semibold;
 }
@@ -1527,19 +1918,19 @@ onPullDownRefresh(refreshAll)
 .history-event {
   padding: 0 $spacing-xs;
   border-radius: $border-radius-full;
-  background: $color-bg-card;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-sage-deep;
   font-size: $typography-font-size-xs;
 }
 
 .history-meta {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
   line-height: 1.5;
 }
 
 .history-content {
-  color: $color-text-body;
+  color: $color-identity-dna-pine-soft;
   font-size: $typography-font-size-base;
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -1550,11 +1941,11 @@ onPullDownRefresh(refreshAll)
   flex-direction: column;
   gap: $spacing-sm;
   padding-top: $spacing-sm;
-  border-top: 1rpx solid $color-border-subtle;
+  border-top: 1rpx solid $color-identity-dna-hair;
 }
 
 .history-response-label {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
 }
 
@@ -1564,8 +1955,8 @@ onPullDownRefresh(refreshAll)
   justify-content: space-between;
   gap: $spacing-md;
   padding: $spacing-md $spacing-lg calc(#{$spacing-md} + env(safe-area-inset-bottom));
-  border-top: 1rpx solid $color-border-subtle;
-  color: $color-text-muted;
+  border-top: 1rpx solid $color-identity-dna-hair;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-sm;
 }
 
@@ -1576,12 +1967,12 @@ onPullDownRefresh(refreshAll)
   align-items: center;
   justify-content: center;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
-  color: $color-text-body;
+  background: $color-identity-dna-card-soft;
+  color: $color-identity-dna-pine-soft;
 }
 
 .pager-btn.is-disabled {
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-bone;
 }
 
 @keyframes sk-pulse {

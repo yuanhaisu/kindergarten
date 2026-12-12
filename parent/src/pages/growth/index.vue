@@ -1,8 +1,8 @@
 <script setup>
 import { computed, ref, watch } from "vue"
-import { onShow, onPullDownRefresh, onReachBottom } from "@dcloudio/uni-app"
+import { onShow, onPullDownRefresh, onReachBottom, onUnload } from "@dcloudio/uni-app"
 import { ensureLogin } from "@/utils/login"
-import { hasModule, loadEntitlements } from "@/utils/entitlements"
+import { canWriteModule, getModuleAccess, hasModule, loadEntitlements, watchModuleBoundary } from "@/utils/entitlements"
 import { fetchGrowthFeed, likeGrowth, unlikeGrowth } from "@/api/parent-growth"
 import { fetchParentHomeOverview } from "@/api/parent-home"
 import { getCurrentStudentId, syncCurrentStudentFromOverview } from "@/utils/currentStudent"
@@ -45,6 +45,19 @@ const total = ref(0)
 const activeFilter = ref("all")
 const photoGrid = ref({ open: false, recordId: null })
 const preview = ref({ open: false, index: 0, recordId: null })
+const entVersion = ref(0)
+const moduleState = computed(() => {
+  entVersion.value
+  return getModuleAccess("growth").state
+})
+const canWrite = computed(() => {
+  entVersion.value
+  return canWriteModule("growth")
+})
+const readOnly = computed(() => moduleState.value === "expired")
+const boundaryWatch = watchModuleBoundary("growth", () => {
+  entVersion.value += 1
+})
 
 // 完整刷新与分页共用序号：切孩子或 onShow 重载后，旧分页响应不得回填。
 let loadSeq = 0
@@ -233,7 +246,7 @@ function stepPreview(delta) {
 
 // 与详情页同口径：不做乐观翻转，只接受服务端返回的布尔状态；同一记录在途时忽略连点。
 async function toggleLike(item) {
-  if (pageLocked.value || likePending.value.has(item.id)) return
+  if (pageLocked.value || !canWriteModule("growth") || likePending.value.has(item.id)) return
   likePending.value.add(item.id)
   try {
     const response = item.is_liked ? await unlikeGrowth(item.id) : await likeGrowth(item.id)
@@ -267,7 +280,10 @@ async function loadData() {
   loadMoreError.value = ""
   try {
     await ensureLogin()
-    await loadEntitlements()
+    await loadEntitlements(true).finally(() => {
+      entVersion.value += 1
+      boundaryWatch.restart()
+    })
     if (!hasModule("growth")) {
       locked.value = true
       hasLoaded.value = true
@@ -389,6 +405,7 @@ onShow(() => {
 })
 onPullDownRefresh(loadData)
 onReachBottom(loadMore)
+onUnload(() => boundaryWatch.stop())
 </script>
 
 <template>
@@ -420,6 +437,11 @@ onReachBottom(loadMore)
           </button>
         </view>
       </header>
+
+      <view v-if="readOnly" class="entitlement-notice">
+        <text class="entitlement-notice-title">成长记录已到期</text>
+        <text class="entitlement-notice-copy">历史内容仍可查看，暂不可点赞或评论，请联系园所管理员续费。</text>
+      </view>
 
       <view v-if="isFirstLoading" class="skeleton-list">
         <DnaCard v-for="item in 3" :key="item" custom-class="skel-card">
@@ -542,11 +564,11 @@ onReachBottom(loadMore)
                     :class="{ 'is-liked': item.is_liked, 'is-pending': likePending.has(item.id) }"
                     :aria-pressed="item.is_liked"
                     :aria-busy="likePending.has(item.id)"
-                    :disabled="likePending.has(item.id)"
+                    :disabled="!canWrite || likePending.has(item.id)"
                     @click.stop="toggleLike(item)"
                   >
                     <text class="like-heart">{{ item.is_liked ? "♥" : "♡" }}</text>
-                    <text class="like-label">{{ item.is_liked ? "已点赞" : "点赞" }}</text>
+                    <text class="like-label">{{ readOnly ? "仅可查看" : (item.is_liked ? "已点赞" : "点赞") }}</text>
                   </button>
                 </view>
               </view>
@@ -628,6 +650,28 @@ onReachBottom(loadMore)
 </template>
 
 <style scoped lang="scss">
+.entitlement-notice {
+  margin-bottom: $spacing-lg;
+  padding: $spacing-md $spacing-lg;
+  border-radius: $border-radius-lg;
+  background: $color-semantic-warning-bg;
+  color: $color-semantic-warning-strong;
+}
+
+.entitlement-notice-title {
+  display: block;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1.5;
+}
+
+.entitlement-notice-copy {
+  display: block;
+  margin-top: 2rpx;
+  font-size: $typography-font-size-sm;
+  line-height: 1.6;
+}
+
 .page-head {
   display: flex;
   align-items: flex-end;

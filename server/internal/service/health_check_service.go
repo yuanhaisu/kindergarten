@@ -2,9 +2,13 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -18,6 +22,10 @@ var (
 	ErrHealthCheckInvalidItem         = errors.New("HEALTH_CHECK_INVALID_ITEM")
 	ErrHealthCheckMediaInvalid        = errors.New("HEALTH_CHECK_MEDIA_INVALID")
 	ErrHealthCheckTemperatureRequired = errors.New("HEALTH_CHECK_TEMPERATURE_REQUIRED")
+	ErrHealthCheckBatchInvalid        = errors.New("HEALTH_CHECK_BATCH_INVALID")
+	ErrHealthCheckBatchKeyConflict    = errors.New("HEALTH_CHECK_BATCH_KEY_CONFLICT")
+	ErrHealthCheckQueueItemNotFound   = errors.New("HEALTH_CHECK_QUEUE_ITEM_NOT_FOUND")
+	ErrHealthCheckDataConflict        = errors.New("HEALTH_CHECK_DATA_CONFLICT")
 )
 
 type HealthCheckService struct {
@@ -82,6 +90,60 @@ func (s *HealthCheckService) GetQueueWithPolicy(ctx context.Context, kgID uint64
 		return nil, err
 	}
 	return &HealthCheckQueueResult{List: items, Policy: policy}, nil
+}
+
+// EnsureCheckByPickupRecordID 为 LEFT JOIN 队列中的 null 晨检行前向创建 pending 记录。
+// 照片关联早于结论提交时也需要稳定 check_id，因此按 pickup_record_id 幂等。
+func (s *HealthCheckService) EnsureCheckByPickupRecordID(ctx context.Context, kgID, doctorID uint64, date string, pickupRecordID uint64) (*domain.MorningHealthCheck, error) {
+	if _, err := time.Parse("2006-01-02", date); err != nil || pickupRecordID == 0 {
+		return nil, fmt.Errorf("%w: date 或 pickup_record_id 无效", ErrHealthCheckBatchInvalid)
+	}
+	rows, err := s.hc.ListQueue(ctx, kgID, nil, date)
+	if err != nil {
+		return nil, err
+	}
+	var queueRow *repository.HealthCheckQueueRow
+	for i := range rows {
+		if rows[i].PickupRecordID == pickupRecordID {
+			queueRow = &rows[i]
+			break
+		}
+	}
+	if queueRow == nil {
+		return nil, ErrHealthCheckQueueItemNotFound
+	}
+
+	existing, err := s.hc.FindByPickupRecordIDUnscoped(ctx, pickupRecordID)
+	if err != nil {
+		return nil, err
+	}
+	if existing != nil {
+		if existing.DeletedAt.Valid || existing.KindergartenID != kgID || existing.StudentID != queueRow.StudentID || existing.ClassID != queueRow.ClassID || !healthCheckDateMatches(existing.Date, date) {
+			return nil, ErrHealthCheckDataConflict
+		}
+		return existing, nil
+	}
+
+	created := &domain.MorningHealthCheck{
+		KindergartenID: kgID,
+		ClassID:        queueRow.ClassID,
+		StudentID:      queueRow.StudentID,
+		PickupRecordID: pickupRecordID,
+		Date:           date,
+		CheckStatus:    domain.HealthCheckPending,
+		OperatorID:     &doctorID,
+	}
+	if err := s.hc.Create(ctx, created); err != nil {
+		existing, findErr := s.hc.FindByPickupRecordIDUnscoped(ctx, pickupRecordID)
+		if findErr != nil {
+			return nil, findErr
+		}
+		if existing == nil || existing.DeletedAt.Valid || existing.KindergartenID != kgID || existing.StudentID != queueRow.StudentID || existing.ClassID != queueRow.ClassID || !healthCheckDateMatches(existing.Date, date) {
+			return nil, ErrHealthCheckDataConflict
+		}
+		return existing, nil
+	}
+	return created, nil
 }
 
 // ==================== Submit ====================
@@ -254,6 +316,287 @@ func (s *HealthCheckService) SubmitCheck(ctx context.Context, kgID, doctorID, ch
 	}, nil
 }
 
+// ==================== Batch submit ====================
+
+type SubmitHealthCheckBatchReq struct {
+	Date           string                       `json:"date"`
+	ClassID        *uint64                      `json:"class_id,omitempty"`
+	IdempotencyKey string                       `json:"idempotency_key"`
+	Items          []SubmitHealthCheckBatchItem `json:"items"`
+}
+
+type SubmitHealthCheckBatchItem struct {
+	PickupRecordID uint64 `json:"pickup_record_id"`
+	SubmitHealthCheckReq
+}
+
+type HealthCheckBatchItemResult struct {
+	PickupRecordID    uint64 `json:"pickup_record_id"`
+	CheckID           uint64 `json:"check_id"`
+	Success           bool   `json:"success"`
+	AlreadyCompleted  bool   `json:"already_completed,omitempty"`
+	OverallStatus     int8   `json:"overall_status"`
+	NotifiedCount     int    `json:"notified_count"`
+	NotifyFailedCount int    `json:"notify_failed_count"`
+	ErrorCode         string `json:"error_code,omitempty"`
+	Message           string `json:"message,omitempty"`
+}
+
+type HealthCheckBatchResult struct {
+	IdempotencyKey        string                       `json:"idempotency_key"`
+	Deduplicated          bool                         `json:"deduplicated"`
+	Results               []HealthCheckBatchItemResult `json:"results"`
+	SuccessCount          int                          `json:"success_count"`
+	FailureCount          int                          `json:"failure_count"`
+	FailedPickupRecordIDs []uint64                     `json:"failed_pickup_record_ids"`
+}
+
+func (s *HealthCheckService) SubmitBatch(ctx context.Context, kgID, doctorID uint64, req SubmitHealthCheckBatchReq) (*HealthCheckBatchResult, error) {
+	req.IdempotencyKey = strings.TrimSpace(req.IdempotencyKey)
+	if err := validateHealthBatchReq(req); err != nil {
+		return nil, err
+	}
+	requestHash, err := healthBatchRequestHash(req)
+	if err != nil {
+		return nil, err
+	}
+	if existing, err := s.hc.FindBatchByKey(ctx, kgID, doctorID, req.IdempotencyKey); err != nil {
+		return nil, err
+	} else if existing != nil {
+		if existing.RequestHash != requestHash {
+			return nil, ErrHealthCheckBatchKeyConflict
+		}
+		return replayHealthBatch(existing)
+	}
+
+	queueRows, err := s.hc.ListQueue(ctx, kgID, req.ClassID, req.Date)
+	if err != nil {
+		return nil, err
+	}
+	queueByPickup := make(map[uint64]repository.HealthCheckQueueRow, len(queueRows))
+	for _, row := range queueRows {
+		queueByPickup[row.PickupRecordID] = row
+	}
+
+	result := &HealthCheckBatchResult{
+		IdempotencyKey:        req.IdempotencyKey,
+		Results:               make([]HealthCheckBatchItemResult, 0, len(req.Items)),
+		FailedPickupRecordIDs: make([]uint64, 0),
+	}
+	for _, item := range req.Items {
+		row, ok := queueByPickup[item.PickupRecordID]
+		if !ok {
+			result.Results = append(result.Results, failedHealthBatchItem(item.PickupRecordID, 0, item.OverallStatus, ErrHealthCheckQueueItemNotFound, "该送入记录不在当前班级/日期队列中"))
+			continue
+		}
+		result.Results = append(result.Results, s.submitBatchItem(ctx, kgID, doctorID, req.Date, row, item))
+	}
+	for _, item := range result.Results {
+		if item.Success {
+			result.SuccessCount++
+		} else {
+			result.FailureCount++
+			result.FailedPickupRecordIDs = append(result.FailedPickupRecordIDs, item.PickupRecordID)
+		}
+	}
+
+	payload, err := json.Marshal(result)
+	if err != nil {
+		return nil, fmt.Errorf("encode health batch result: %w", err)
+	}
+	batch := &domain.HealthCheckBatch{
+		KindergartenID: kgID,
+		OperatorID:     doctorID,
+		Date:           req.Date,
+		ClassID:        req.ClassID,
+		IdempotencyKey: req.IdempotencyKey,
+		RequestHash:    requestHash,
+		ResponseJSON:   string(payload),
+	}
+	if err := s.hc.CreateBatch(ctx, batch); err != nil {
+		// 同键并发请求可能都已逐人处理完；唯一键胜者保存的就是可重放结果。
+		existing, findErr := s.hc.FindBatchByKey(ctx, kgID, doctorID, req.IdempotencyKey)
+		if findErr != nil {
+			return nil, findErr
+		}
+		if existing == nil {
+			return nil, err
+		}
+		if existing.RequestHash != requestHash {
+			return nil, ErrHealthCheckBatchKeyConflict
+		}
+		return replayHealthBatch(existing)
+	}
+	return result, nil
+}
+
+func (s *HealthCheckService) submitBatchItem(ctx context.Context, kgID, doctorID uint64, date string, row repository.HealthCheckQueueRow, item SubmitHealthCheckBatchItem) HealthCheckBatchItemResult {
+	result := HealthCheckBatchItemResult{
+		PickupRecordID: item.PickupRecordID,
+		CheckID:        row.ID,
+		OverallStatus:  item.OverallStatus,
+	}
+	if item.Skip != nil && *item.Skip {
+		return failedHealthBatchItem(item.PickupRecordID, row.ID, item.OverallStatus, ErrHealthCheckBatchInvalid, "批量提交不支持跳过，请使用单条晨检接口")
+	}
+
+	existing, err := s.hc.FindByPickupRecordIDUnscoped(ctx, item.PickupRecordID)
+	if err != nil {
+		return failedHealthBatchItem(item.PickupRecordID, row.ID, item.OverallStatus, err, "读取晨检状态失败")
+	}
+	if existing != nil {
+		if existing.DeletedAt.Valid || existing.KindergartenID != kgID || existing.StudentID != row.StudentID || existing.ClassID != row.ClassID || !healthCheckDateMatches(existing.Date, date) {
+			return failedHealthBatchItem(item.PickupRecordID, existing.ID, item.OverallStatus, ErrHealthCheckDataConflict, "晨检脏数据与送入队列不一致，已拒绝覆盖")
+		}
+		result.CheckID = existing.ID
+		if existing.CheckStatus == domain.HealthCheckCompleted {
+			if existing.OverallStatus == domain.HealthCheckOverall(item.OverallStatus) {
+				result.Success = true
+				result.AlreadyCompleted = true
+				result.OverallStatus = int8(existing.OverallStatus)
+				return result
+			}
+			return failedHealthBatchItem(item.PickupRecordID, existing.ID, item.OverallStatus, ErrHealthCheckAlreadyDone, "该学生已完成晨检，未覆盖原结论")
+		}
+		if existing.CheckStatus == domain.HealthCheckSkipped {
+			return failedHealthBatchItem(item.PickupRecordID, existing.ID, item.OverallStatus, ErrHealthCheckAlreadyDone, "该学生已标记未到园，未覆盖原状态")
+		}
+	}
+
+	checkID := row.ID
+	if checkID == 0 {
+		// LEFT JOIN 的 null 行在这里前向修复为真实晨检行；绝不反向伪造 pickup。
+		created := &domain.MorningHealthCheck{
+			KindergartenID: kgID,
+			ClassID:        row.ClassID,
+			StudentID:      row.StudentID,
+			PickupRecordID: row.PickupRecordID,
+			Date:           date,
+			CheckStatus:    domain.HealthCheckPending,
+		}
+		if err := s.hc.Create(ctx, created); err != nil {
+			// 并发同 pickup_record_id 创建时，由唯一键决出胜者，随后复用该行。
+			existing, findErr := s.hc.FindByPickupRecordIDUnscoped(ctx, item.PickupRecordID)
+			if findErr != nil {
+				return failedHealthBatchItem(item.PickupRecordID, 0, item.OverallStatus, findErr, "创建晨检记录失败")
+			}
+			if existing == nil || existing.DeletedAt.Valid || existing.KindergartenID != kgID || existing.StudentID != row.StudentID || existing.ClassID != row.ClassID || !healthCheckDateMatches(existing.Date, date) {
+				return failedHealthBatchItem(item.PickupRecordID, 0, item.OverallStatus, ErrHealthCheckDataConflict, "晨检记录创建冲突，已拒绝覆盖")
+			}
+			checkID = existing.ID
+		} else {
+			checkID = created.ID
+		}
+	}
+	result.CheckID = checkID
+
+	submitted, err := s.SubmitCheck(ctx, kgID, doctorID, checkID, item.SubmitHealthCheckReq)
+	if err != nil {
+		if errors.Is(err, ErrHealthCheckAlreadyDone) {
+			current, findErr := s.hc.FindByID(ctx, kgID, checkID)
+			if findErr != nil {
+				return failedHealthBatchItem(item.PickupRecordID, checkID, item.OverallStatus, findErr, "读取晨检状态失败")
+			}
+			if current != nil && current.OverallStatus == domain.HealthCheckOverall(item.OverallStatus) {
+				result.Success = true
+				result.AlreadyCompleted = true
+				result.OverallStatus = int8(current.OverallStatus)
+				return result
+			}
+			return failedHealthBatchItem(item.PickupRecordID, checkID, item.OverallStatus, ErrHealthCheckAlreadyDone, "该学生已完成晨检，未覆盖原结论")
+		}
+		return failedHealthBatchItem(item.PickupRecordID, checkID, item.OverallStatus, err, healthCheckSubmitMessage(err))
+	}
+	result.Success = true
+	result.OverallStatus = int8(submitted.OverallStatus)
+	result.NotifiedCount = submitted.NotifiedCount
+	result.NotifyFailedCount = submitted.NotifyFailedCount
+	return result
+}
+
+func healthCheckDateMatches(stored, date string) bool {
+	return len(stored) >= len(date) && stored[:len(date)] == date
+}
+
+func validateHealthBatchReq(req SubmitHealthCheckBatchReq) error {
+	if _, err := time.Parse("2006-01-02", req.Date); err != nil {
+		return fmt.Errorf("%w: date 必须为 YYYY-MM-DD", ErrHealthCheckBatchInvalid)
+	}
+	if req.IdempotencyKey == "" || len(req.IdempotencyKey) > 64 {
+		return fmt.Errorf("%w: idempotency_key 必须为 1-64 个字符", ErrHealthCheckBatchInvalid)
+	}
+	if req.ClassID != nil && *req.ClassID == 0 {
+		return fmt.Errorf("%w: class_id 无效", ErrHealthCheckBatchInvalid)
+	}
+	if len(req.Items) == 0 || len(req.Items) > 200 {
+		return fmt.Errorf("%w: items 必须为 1-200 条", ErrHealthCheckBatchInvalid)
+	}
+	seen := make(map[uint64]struct{}, len(req.Items))
+	for _, item := range req.Items {
+		if item.PickupRecordID == 0 {
+			return fmt.Errorf("%w: pickup_record_id 无效", ErrHealthCheckBatchInvalid)
+		}
+		if _, ok := seen[item.PickupRecordID]; ok {
+			return fmt.Errorf("%w: pickup_record_id 重复", ErrHealthCheckBatchInvalid)
+		}
+		seen[item.PickupRecordID] = struct{}{}
+	}
+	return nil
+}
+
+func healthBatchRequestHash(req SubmitHealthCheckBatchReq) (string, error) {
+	payload, err := json.Marshal(req)
+	if err != nil {
+		return "", fmt.Errorf("encode health batch request hash: %w", err)
+	}
+	sum := sha256.Sum256(payload)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+func replayHealthBatch(batch *domain.HealthCheckBatch) (*HealthCheckBatchResult, error) {
+	var result HealthCheckBatchResult
+	if err := json.Unmarshal([]byte(batch.ResponseJSON), &result); err != nil {
+		return nil, fmt.Errorf("decode health batch result: %w", err)
+	}
+	result.Deduplicated = true
+	return &result, nil
+}
+
+func failedHealthBatchItem(pickupRecordID, checkID uint64, overall int8, err error, message string) HealthCheckBatchItemResult {
+	code := "HEALTH_CHECK_SUBMIT_FAILED"
+	switch {
+	case errors.Is(err, ErrHealthCheckQueueItemNotFound):
+		code = "HEALTH_CHECK_QUEUE_ITEM_NOT_FOUND"
+	case errors.Is(err, ErrHealthCheckDataConflict):
+		code = "HEALTH_CHECK_DATA_CONFLICT"
+	case errors.Is(err, ErrHealthCheckAlreadyDone):
+		code = "HEALTH_CHECK_ALREADY_COMPLETED"
+	case errors.Is(err, ErrHealthCheckInvalidItem):
+		code = "HEALTH_CHECK_INVALID_ITEM"
+	case errors.Is(err, ErrHealthCheckTemperatureRequired):
+		code = "HEALTH_CHECK_TEMPERATURE_REQUIRED"
+	case errors.Is(err, ErrHealthCheckBatchInvalid):
+		code = "HEALTH_CHECK_BATCH_INVALID"
+	}
+	return HealthCheckBatchItemResult{
+		PickupRecordID: pickupRecordID,
+		CheckID:        checkID,
+		Success:        false,
+		OverallStatus:  overall,
+		ErrorCode:      code,
+		Message:        message,
+	}
+}
+
+func healthCheckSubmitMessage(err error) string {
+	switch {
+	case errors.Is(err, ErrHealthCheckInvalidItem), errors.Is(err, ErrHealthCheckTemperatureRequired):
+		return err.Error()
+	default:
+		return "提交失败，请重试"
+	}
+}
+
 func validateHealthItems(req SubmitHealthCheckReq) error {
 	items := []struct {
 		name  string
@@ -347,7 +690,17 @@ func (s *HealthCheckService) notifyAbnormalParents(ctx context.Context, check *d
 	}
 	content += "请在「我的 → 幼儿档案」查看详情。"
 
-	return sendMessage(ctx, s.msgRepo, parents, domain.MessageTypeSystem, title, content, check.ID, true)
+	recipients := make([]messageRecipient, 0, len(parents))
+	for _, parentID := range parents {
+		recipients = append(recipients, messageRecipient{
+			UserID:         parentID,
+			Context:        domain.MessageContextChild,
+			KindergartenID: check.KindergartenID,
+			StudentID:      check.StudentID,
+			ContextSource:  domain.MessageContextSourceHealthCheck,
+		})
+	}
+	return sendMessageToRecipients(ctx, s.msgRepo, recipients, domain.MessageTypeSystem, title, content, check.ID, true)
 }
 
 func (s *HealthCheckService) GetDetail(ctx context.Context, kgID, checkID uint64) (*HealthCheckDetail, error) {

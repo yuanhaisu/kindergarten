@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad } from "@dcloudio/uni-app"
+import { onLoad, onShow, onUnload } from "@dcloudio/uni-app"
 import {
   fetchGrowthDetail,
   likeGrowth,
@@ -9,6 +9,7 @@ import {
   postGrowthComment
 } from "@/api/parent-growth"
 import { fetchParentHomeOverview } from "@/api/parent-home"
+import { canWriteModule, getModuleAccess, loadEntitlements, watchModuleBoundary } from "@/utils/entitlements"
 import { getCurrentStudentId, syncCurrentStudentFromOverview } from "@/utils/currentStudent"
 import { formatCommentTime, formatClock, formatDateLabel, formatDayGroupLabel } from "@/utils/time"
 import { relationLabel } from "@/utils/relation"
@@ -31,6 +32,48 @@ const commentText = ref("")
 const replyTo = ref(null)
 const inputFocused = ref(false)
 const composerOpen = ref(false)
+const entVersion = ref(0)
+const moduleState = computed(() => {
+  entVersion.value
+  return getModuleAccess("growth").state
+})
+const canWrite = computed(() => {
+  entVersion.value
+  return canWriteModule("growth")
+})
+const readOnly = computed(() => moduleState.value === "expired")
+const unavailable = computed(() => moduleState.value === "unpurchased")
+let loadSeq = 0
+
+function clearRestrictedContent() {
+  loadSeq += 1
+  detail.value = {}
+  comments.value = []
+  hasLoaded.value = false
+  loading.value = false
+  loadError.value = ""
+  retrying.value = false
+  posting.value = false
+  commentText.value = ""
+  replyTo.value = null
+  composerOpen.value = false
+  inputFocused.value = false
+  previewOpen.value = false
+  previewIndex.value = 0
+  likePending.value = false
+  commentPage.value = 1
+  hasMoreComments.value = false
+  rootCommentTotal.value = 0
+  loadingMore.value = false
+}
+
+function syncEntitlementView() {
+  entVersion.value += 1
+  if (unavailable.value) clearRestrictedContent()
+  boundaryWatch.restart()
+}
+
+const boundaryWatch = watchModuleBoundary("growth", syncEntitlementView)
 
 // 服务端分页只切顶层（回复随所属顶层返回）：首屏 20 条，加载更多只追加下一页顶层。
 const COMMENT_PAGE_SIZE = 20
@@ -53,7 +96,7 @@ function isValidGrowthId(id) {
   return Number.isSafeInteger(id) && id > 0
 }
 const canRetry = computed(() => isValidGrowthId(logId.value))
-const locked = computed(() => isInitialLoading.value || showError.value)
+const locked = computed(() => unavailable.value || isInitialLoading.value || showError.value)
 
 const creatorName = computed(() => detail.value.creator?.nickname || "老师")
 const recordClock = computed(() => formatClock(detail.value.created_at))
@@ -115,7 +158,7 @@ const mediaEmpty = computed(
 // 否则分页后「评论 (20)」会把「其实有 36 条」说成 20 条。
 const commentCount = computed(() => rootCommentTotal.value)
 
-const sendDisabled = computed(() => locked.value || posting.value || !commentText.value.trim())
+const sendDisabled = computed(() => locked.value || !canWrite.value || posting.value || !commentText.value.trim())
 
 // 存储无当前孩子时自愈一次（与首页/成长列表同入口），保证筛选与服务端视角一致
 async function ensureCurrentStudent() {
@@ -130,33 +173,46 @@ async function ensureCurrentStudent() {
   }
 }
 
-async function loadData(id) {
+async function loadData(id, { refreshEntitlements = true } = {}) {
+  const seq = ++loadSeq
   loading.value = true
   loadError.value = ""
   try {
+    if (refreshEntitlements) {
+      await loadEntitlements(true).finally(syncEntitlementView)
+    }
+    if (unavailable.value) {
+      clearRestrictedContent()
+      return
+    }
     await ensureCurrentStudent()
+    if (seq !== loadSeq || unavailable.value) return
     const [d, c] = await Promise.all([
       fetchGrowthDetail(id, myStudentId.value || undefined),
       fetchGrowthComments(id, { page: 1, page_size: COMMENT_PAGE_SIZE })
     ])
+    if (seq !== loadSeq || unavailable.value) return
     detail.value = d.data || {}
     comments.value = applyCommentPage(c.data)
     commentPage.value = 1
     hasLoaded.value = true
   } catch (err) {
+    if (seq !== loadSeq) return
     // http.js 已弹过全局 toast，这里只负责页面级错误态，不重复提示
     console.warn("[growth-detail] load failed:", err?.message || err)
     loadError.value = "这条记录加载失败"
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
 // 签名 URL 过期只重取媒体与作者头像；评论分页和点赞状态保持当前快照。
 async function refreshDetailMedia() {
-  if (!logId.value) return
+  if (!logId.value || unavailable.value) return
+  const seq = loadSeq
   try {
     const res = await fetchGrowthDetail(logId.value, myStudentId.value || undefined)
+    if (seq !== loadSeq || unavailable.value) return
     const next = res.data || {}
     detail.value = {
       ...detail.value,
@@ -191,6 +247,7 @@ function applyCommentPage(data) {
 
 async function loadMoreComments() {
   if (locked.value || loadingMore.value || !hasMoreComments.value) return
+  const seq = loadSeq
   loadingMore.value = true
   try {
     const nextPage = commentPage.value + 1
@@ -198,6 +255,7 @@ async function loadMoreComments() {
       page: nextPage,
       page_size: COMMENT_PAGE_SIZE
     })
+    if (seq !== loadSeq || unavailable.value) return
     // 追加而非替换：已加载的顶层评论不能因为翻页被丢弃。
     comments.value = comments.value.concat(applyCommentPage(res.data))
     commentPage.value = nextPage
@@ -218,6 +276,7 @@ function hasComment(id) {
 // 发评论/回复后重取已加载的每一页再拼接，不能只重置到第 1 页丢掉后续页。
 // 新顶层评论按 created_at ASC 排在末尾：先补到它应落的页，再兜底轮询直到看见。
 async function refreshComments(focusId, focusIsRoot = false) {
+  const seq = loadSeq
   try {
     const pageCount = Math.max(
       1,
@@ -229,6 +288,7 @@ async function refreshComments(focusId, focusIsRoot = false) {
         fetchGrowthComments(logId.value, { page: index + 1, page_size: COMMENT_PAGE_SIZE })
       )
     )
+    if (seq !== loadSeq || unavailable.value) return
     let list = []
     responses.forEach(res => {
       list = list.concat(applyCommentPage(res.data))
@@ -244,6 +304,7 @@ async function refreshComments(focusId, focusIsRoot = false) {
         page,
         page_size: COMMENT_PAGE_SIZE
       })
+      if (seq !== loadSeq || unavailable.value) return
       const next = applyCommentPage(res.data)
       if (!next.length) break
       comments.value = comments.value.concat(next)
@@ -259,12 +320,14 @@ async function refreshComments(focusId, focusIsRoot = false) {
 const likePending = ref(false)
 
 async function handleLike() {
-  if (locked.value || likePending.value) return
+  if (locked.value || !canWriteModule("growth") || likePending.value) return
+  const seq = loadSeq
   likePending.value = true
   try {
     const r = detail.value.is_liked
       ? await unlikeGrowth(detail.value.id)
       : await likeGrowth(detail.value.id)
+    if (seq !== loadSeq || unavailable.value) return
     const next = r?.data?.is_liked
     // 缺少布尔值时不静默翻转 —— 宁可报错也不把未知状态当取消点赞。
     if (typeof next !== "boolean") throw new Error("点赞状态未更新")
@@ -282,7 +345,7 @@ async function handleLike() {
 }
 
 function focusInput() {
-  if (locked.value) return
+  if (locked.value || !canWriteModule("growth")) return
   composerOpen.value = true
   inputFocused.value = true
 }
@@ -294,7 +357,7 @@ function closeComposer() {
 }
 
 function startReply(comment) {
-  if (locked.value) return
+  if (locked.value || !canWriteModule("growth")) return
   replyTo.value = { id: comment.id, name: comment.user?.nickname || "这条评论" }
   composerOpen.value = true
   inputFocused.value = true
@@ -305,9 +368,10 @@ function cancelReply() {
 }
 
 async function submitComment() {
-  if (sendDisabled.value) return
+  if (!canWriteModule("growth") || sendDisabled.value) return
   const text = commentText.value.trim()
   if (!text) return
+  const seq = loadSeq
   posting.value = true
   try {
     const isRootComment = !replyTo.value
@@ -315,6 +379,7 @@ async function submitComment() {
       content: text,
       parent_id: replyTo.value ? replyTo.value.id : null
     })
+    if (seq !== loadSeq || unavailable.value) return
     commentText.value = ""
     replyTo.value = null
     composerOpen.value = false
@@ -392,6 +457,18 @@ onLoad((opts) => {
   logId.value = id
   loadData(id)
 })
+
+onShow(() => {
+  const wasUnavailable = unavailable.value
+  loadEntitlements(true).finally(() => {
+    syncEntitlementView()
+    if (wasUnavailable && !unavailable.value && logId.value) {
+      loadData(logId.value, { refreshEntitlements: false })
+    }
+  })
+})
+
+onUnload(() => boundaryWatch.stop())
 </script>
 
 <template>
@@ -435,6 +512,15 @@ onLoad((opts) => {
       </view>
     </view>
 
+    <!-- ===== 未开通：不保留已加载的受限正文、媒体或评论 ===== -->
+    <DnaStateBlock
+      v-else-if="unavailable"
+      class="detail-state"
+      state="empty"
+      title="成长记录未开通"
+      description="本园暂未开通成长记录功能，请联系园所管理员。"
+    />
+
     <!-- ===== 失败：DNA 错误态 + 重试 ===== -->
     <DnaStateBlock
       v-else-if="showError"
@@ -448,6 +534,10 @@ onLoad((opts) => {
 
     <!-- ===== 正常 ===== -->
     <template v-else>
+      <view v-if="readOnly" class="entitlement-notice">
+        <text class="entitlement-notice-title">成长记录已到期</text>
+        <text class="entitlement-notice-copy">历史内容仍可查看，暂不可点赞或评论，请联系园所管理员续费。</text>
+      </view>
       <view v-if="heroPhoto" class="hero-photo" @click="openPreview(0)">
         <image @error="onMediaError" class="hero-photo-img" :src="heroPhoto.thumb_url || heroPhoto.file_url" mode="aspectFill" />
         <view v-if="recordClock" class="hero-meta">
@@ -575,7 +665,7 @@ onLoad((opts) => {
           state="empty"
           title="还没有评论"
           description="来说说这条记录里你看到的小细节"
-          action-text="写第一条评论"
+          :action-text="canWrite ? '写第一条评论' : ''"
           @action="focusInput"
         />
 
@@ -592,7 +682,7 @@ onLoad((opts) => {
                 <text class="comment-time">{{ formatCommentTime(c.created_at) }}</text>
               </view>
               <text class="comment-text">{{ c.content }}</text>
-              <view class="comment-foot">
+              <view v-if="canWrite" class="comment-foot">
                 <view class="reply-btn" @click="startReply(c)">回复</view>
               </view>
 
@@ -628,7 +718,7 @@ onLoad((opts) => {
     </template>
 
     <!-- 评论底部 Sheet -->
-    <view v-if="composerOpen" class="comment-sheet">
+    <view v-if="composerOpen && canWrite" class="comment-sheet">
       <view class="sheet-scrim" @click="closeComposer" />
       <view class="sheet-panel comment-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="comment-sheet-title">
         <view class="sheet-handle" aria-hidden="true" />
@@ -706,22 +796,22 @@ onLoad((opts) => {
 
     <!-- 固定动作条：点赞与评论都沿用服务端权威状态 -->
     <template #bottom>
-      <view v-if="hasLoaded && !showError" class="action-bar">
+      <view v-if="hasLoaded && !showError && !unavailable" class="action-bar">
         <button
           class="action"
           :class="{ 'is-liked': detail.is_liked, 'is-pending': likePending }"
-          :disabled="locked || likePending"
+          :disabled="locked || !canWrite || likePending"
           :aria-pressed="detail.is_liked"
           @click="handleLike"
         >
           <image class="action-icon" :src="detail.is_liked ? '/static/icons/dna/icon-heart-fill.svg' : '/static/icons/dna/icon-heart.svg'" mode="aspectFit" />
-          <text class="action-label">{{ detail.is_liked ? "已赞" : "点赞" }}</text>
+          <text class="action-label">{{ readOnly ? "仅可查看" : (detail.is_liked ? "已赞" : "点赞") }}</text>
           <text class="action-count">{{ detail.likes_count || 0 }}</text>
         </button>
         <view class="action-divider" aria-hidden="true" />
-        <button class="action" :disabled="locked" @click="focusInput">
+        <button class="action" :disabled="locked || !canWrite" @click="focusInput">
           <image class="action-icon" src="/static/icons/dna/icon-comment.svg" mode="aspectFit" />
-          <text class="action-label">评论</text>
+          <text class="action-label">{{ readOnly ? "仅可查看" : "评论" }}</text>
           <text class="action-count">{{ commentCount }}</text>
         </button>
       </view>
@@ -734,6 +824,28 @@ onLoad((opts) => {
 // 成长详情 · 一条记录的家庭阅读页
 // 照片优先，正文裸排在 bone 上；pine 只承担主要动作与文字层级。
 // ============================================================
+
+.entitlement-notice {
+  margin-bottom: $spacing-lg;
+  padding: $spacing-md $spacing-lg;
+  border-radius: $border-radius-lg;
+  background: $color-semantic-warning-bg;
+  color: $color-semantic-warning-strong;
+}
+
+.entitlement-notice-title {
+  display: block;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1.5;
+}
+
+.entitlement-notice-copy {
+  display: block;
+  margin-top: 2rpx;
+  font-size: $typography-font-size-sm;
+  line-height: 1.6;
+}
 
 .hero-photo {
   position: relative;

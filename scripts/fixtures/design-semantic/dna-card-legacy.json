@@ -1,0 +1,29 @@
+{
+  "elements": [
+    {
+      "selector": ".dna-card.is-default",
+      "component": "DnaCard",
+      "variant": "default",
+      "computed": {
+        "color": "rgb(249, 115, 22)",
+        "backgroundColor": "rgb(249, 115, 22)",
+        "borderColor": "rgb(249, 115, 22)",
+        "backgroundImage": "none",
+        "boxShadow": "none",
+        "fontSize": "15px",
+        "borderRadius": "20px"
+      },
+      "source": {
+        "origin": "inline",
+        "dynamic": true,
+        "byProperty": {
+          "color": { "origin": "inline", "dynamic": true, "tokenAliases": ["--legacy-cta-bg"], "tokenPaths": [] },
+          "backgroundColor": { "origin": "inline", "dynamic": true, "tokenAliases": ["--legacy-cta-bg"], "tokenPaths": [] },
+          "borderColor": { "origin": "inline", "dynamic": true, "tokenAliases": ["--legacy-cta-bg"], "tokenPaths": [] },
+          "fontSize": { "origin": "inline", "dynamic": true, "tokenAliases": [], "tokenPaths": [] },
+          "borderRadius": { "origin": "inline", "dynamic": true, "tokenAliases": [], "tokenPaths": [] }
+        }
+      }
+    }
+  ]
+}

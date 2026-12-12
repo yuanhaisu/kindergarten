@@ -127,6 +127,10 @@ func (r *StudentRepo) UnscopedDeletePickupAuthsByStudent(ctx context.Context, st
 	return r.db.WithContext(ctx).Unscoped().Where("student_id = ?", studentID).Delete(&domain.PickupAuthorization{}).Error
 }
 
+func (r *StudentRepo) UnscopedDeletePickupVerificationsByStudent(ctx context.Context, studentID uint64) error {
+	return r.db.WithContext(ctx).Unscoped().Where("student_id = ?", studentID).Delete(&domain.PickupVerification{}).Error
+}
+
 func (r *StudentRepo) UnscopedDeletePickupQRCodesByStudent(ctx context.Context, studentID uint64) error {
 	return r.db.WithContext(ctx).Unscoped().Where("student_id = ?", studentID).Delete(&domain.PickupQRCode{}).Error
 }

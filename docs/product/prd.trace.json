@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-09",
+  "generatedAt": "2026-12-12",
   "idScheme": {
     "page": "manifest page.id (P-xx)",
     "interaction": "I-<page-slug>-<NN>",
@@ -722,7 +722,8 @@
           "AC9",
           "AC10",
           "AC11",
-          "AC12"
+          "AC12",
+          "AC13"
         ],
         "tc": [
           "TC-PRN-NOTI-001",
@@ -787,7 +788,9 @@
           "AC6",
           "AC7",
           "AC8",
-          "AC9"
+          "AC9",
+          "AC10",
+          "AC11"
         ],
         "tc": [
           "TC-PRN-NOTI-001",
@@ -795,7 +798,8 @@
           "TC-PRN-NOTI-003",
           "TC-PRN-NOTI-004",
           "TC-PRN-NOTI-008",
-          "TC-PRN-NOTI-009"
+          "TC-PRN-NOTI-009",
+          "TC-NEW-NTC-0042"
         ]
       }
     },
@@ -827,7 +831,7 @@
           "action": "截止校验",
           "api": [],
           "status": "gap",
-          "note": "v1 不使用",
+          "note": "不使用",
           "ac": []
         },
         {
@@ -841,9 +845,11 @@
         {
           "id": "I-07a-notice-confirm-05",
           "action": "消息回写",
-          "api": [],
-          "status": "gap",
-          "note": "设计用 `demo_state`",
+          "api": [
+            "PUT /parent/notices/:id/confirm"
+          ],
+          "status": "mapped",
+          "note": "已有",
           "ac": []
         }
       ],
@@ -858,14 +864,18 @@
           "AC7",
           "AC8",
           "AC9",
-          "AC10"
+          "AC10",
+          "AC11",
+          "AC12"
         ],
         "tc": [
           "TC-PRN-NOTI-001",
           "TC-PRN-NOTI-002",
           "TC-PRN-NOTI-003",
           "TC-PRN-NOTI-004",
-          "TC-PRN-NOTI-010"
+          "TC-PRN-NOTI-007",
+          "TC-PRN-NOTI-010",
+          "TC-NEW-NTC-0042"
         ]
       }
     },
@@ -879,15 +889,17 @@
             "GET /parent/leaves"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已有",
           "ac": []
         },
         {
           "id": "I-08-leave-index-02",
           "action": "统计",
-          "api": [],
-          "status": "gap",
-          "note": "部分",
+          "api": [
+            "GET /parent/leaves"
+          ],
+          "status": "mapped",
+          "note": "已有",
           "ac": []
         },
         {
@@ -908,7 +920,8 @@
           "AC3",
           "AC4",
           "AC5",
-          "AC6"
+          "AC6",
+          "AC7"
         ],
         "tc": [
           "TC-PRN-LEAV-001",
@@ -917,7 +930,9 @@
           "TC-PRN-LEAV-004",
           "TC-PRN-LEAV-005",
           "TC-PRN-LEAV-006",
-          "TC-PRN-LEAV-007"
+          "TC-PRN-LEAV-007",
+          "TC-NEW-LV-0010",
+          "TC-NEW-LV-0012"
         ]
       }
     },
@@ -994,7 +1009,7 @@
             "GET /parent/leaves/:id"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已有",
           "ac": []
         },
         {
@@ -1036,7 +1051,9 @@
           "AC4",
           "AC5",
           "AC6",
-          "AC7"
+          "AC7",
+          "AC8",
+          "AC9"
         ],
         "tc": [
           "TC-PRN-LEAV-001",
@@ -1045,7 +1062,9 @@
           "TC-PRN-LEAV-004",
           "TC-PRN-LEAV-005",
           "TC-PRN-LEAV-006",
-          "TC-PRN-LEAV-007"
+          "TC-PRN-LEAV-007",
+          "TC-NEW-LV-0011",
+          "TC-NEW-LV-0012"
         ]
       }
     },
@@ -1136,30 +1155,32 @@
       "interactions": [
         {
           "id": "I-13-growth-album-01",
-          "action": "成长相册（月度）",
+          "action": "成长相册（聚合 / 月度兼容）",
           "api": [
             "GET /parent/growth/album"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已有",
           "ac": []
         },
         {
           "id": "I-13-growth-album-02",
           "action": "全量照片汇总",
-          "api": [],
-          "status": "gap",
-          "note": "`[GAP]`",
+          "api": [
+            "GET /parent/growth/album"
+          ],
+          "status": "mapped",
+          "note": "已有（A03）",
           "ac": []
         },
         {
           "id": "I-13-growth-album-03",
           "action": "班级相册照片",
           "api": [
-            "GET /parent/class-albums/:id"
+            "GET /parent/growth/album"
           ],
           "status": "mapped",
-          "note": "15/16 使用",
+          "note": "已有（A03）",
           "ac": []
         }
       ],
@@ -1207,7 +1228,8 @@
           "AC2",
           "AC3",
           "AC4",
-          "AC5"
+          "AC5",
+          "AC6"
         ],
         "tc": []
       }
@@ -1431,7 +1453,10 @@
           "TC-NEW-PKU-217",
           "TC-NEW-PKU-218",
           "TC-NEW-PKU-219",
-          "TC-NEW-PKU-220"
+          "TC-NEW-PKU-220",
+          "TC-NEW-PKU-238",
+          "TC-NEW-PKU-239",
+          "TC-NEW-PKU-240"
         ]
       }
     },
@@ -1509,7 +1534,10 @@
           "TC-PRN-PKU-005",
           "TC-PRN-PKU-006",
           "TC-PRN-PKU-007",
-          "TC-PRN-PKU-008"
+          "TC-PRN-PKU-008",
+          "TC-NEW-PKU-241",
+          "TC-NEW-PKU-242",
+          "TC-NEW-PKU-243"
         ]
       }
     },
@@ -1750,7 +1778,7 @@
           "action": "老师呼叫",
           "api": [],
           "status": "gap",
-          "note": "`[GAP]` 脱敏",
+          "note": "不支持，中性降级",
           "ac": []
         }
       ],
@@ -1760,7 +1788,8 @@
           "AC2",
           "AC3",
           "AC4",
-          "AC5"
+          "AC5",
+          "AC6"
         ],
         "tc": [
           "TC-PRN-CLS-001"
@@ -1782,26 +1811,20 @@
         },
         {
           "id": "I-26-calendar-02",
-          "action": "事件字段",
-          "api": [],
-          "status": "gap",
-          "note": "部分",
+          "action": "活动深链",
+          "api": [
+            "GET /parent/notices/:id"
+          ],
+          "status": "mapped",
+          "note": "已补",
           "ac": []
         },
         {
           "id": "I-26-calendar-03",
-          "action": "关联通知",
-          "api": [],
-          "status": "gap",
-          "note": "`[GAP]`",
-          "ac": []
-        },
-        {
-          "id": "I-26-calendar-04",
           "action": "剩余场次",
           "api": [],
-          "status": "gap",
-          "note": "`[GAP]`",
+          "status": "ui",
+          "note": "已有",
           "ac": []
         }
       ],
@@ -1814,7 +1837,8 @@
           "AC5",
           "AC6",
           "AC7",
-          "AC8"
+          "AC8",
+          "AC9"
         ],
         "tc": [
           "TC-PRN-CLS-002"
@@ -1942,10 +1966,12 @@
           "AC3",
           "AC4",
           "AC5",
-          "AC6"
+          "AC6",
+          "AC7"
         ],
         "tc": [
-          "TC-PRN-SET-001"
+          "TC-PRN-SET-001",
+          "TC-PRN-SET-002"
         ]
       }
     },
@@ -1959,53 +1985,63 @@
             "GET /common/messages"
           ],
           "status": "mapped",
-          "note": "已有",
+          "note": "A04 契约已补",
           "ac": []
         },
         {
           "id": "I-30-messages-02",
+          "action": "消息详情",
+          "api": [
+            "GET /common/messages/:id"
+          ],
+          "status": "mapped",
+          "note": "A04 契约已补",
+          "ac": []
+        },
+        {
+          "id": "I-30-messages-03",
           "action": "未读数",
           "api": [
             "GET /common/messages/unread-count"
           ],
           "status": "mapped",
-          "note": "已有",
+          "note": "A04 契约已补",
           "ac": []
         },
         {
-          "id": "I-30-messages-03",
+          "id": "I-30-messages-04",
           "action": "单条已读",
           "api": [
             "PUT /common/messages/:id/read"
           ],
           "status": "mapped",
-          "note": "已有",
+          "note": "A04 契约已补",
           "ac": []
         },
         {
-          "id": "I-30-messages-04",
+          "id": "I-30-messages-05",
           "action": "全部已读",
           "api": [
             "PUT /common/messages/read-all"
           ],
           "status": "mapped",
-          "note": "已有",
-          "ac": []
-        },
-        {
-          "id": "I-30-messages-05",
-          "action": "发送人/头像/徽标",
-          "api": [],
-          "status": "gap",
-          "note": "`[GAP]`",
+          "note": "A04 契约已补",
           "ac": []
         },
         {
           "id": "I-30-messages-06",
+          "action": "发送人/头像/徽标",
+          "api": [],
+          "status": "gap",
+          "note": "不新增契约字段；用 type/标题与中性类型位展示",
+          "ac": []
+        },
+        {
+          "id": "I-30-messages-07",
           "action": "详情正文",
           "api": [],
           "status": "gap",
-          "note": "部分",
+          "note": "完整展示，不编造多段字段",
           "ac": []
         }
       ],
@@ -2019,10 +2055,22 @@
           "AC6",
           "AC7",
           "AC8",
-          "AC9"
+          "AC9",
+          "AC10",
+          "AC11",
+          "AC12",
+          "AC13"
         ],
         "tc": [
-          "TC-PRN-MSG-001"
+          "TC-PRN-MSG-001",
+          "TC-NEW-MSG-0001",
+          "TC-NEW-MSG-0002",
+          "TC-NEW-MSG-0003",
+          "TC-NEW-MSG-0004",
+          "TC-NEW-MSG-0005",
+          "TC-NEW-MSG-0006",
+          "TC-NEW-MSG-0007",
+          "TC-NEW-MSG-0008"
         ]
       }
     },
@@ -2067,7 +2115,7 @@
             "POST /teacher/growth/logs"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已接",
           "ac": []
         },
         {
@@ -2077,7 +2125,7 @@
             "PUT /teacher/growth/logs/:id"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已接",
           "ac": []
         },
         {
@@ -2087,7 +2135,7 @@
             "POST /common/upload"
           ],
           "status": "mapped",
-          "note": "已有",
+          "note": "已接",
           "ac": []
         },
         {
@@ -2097,17 +2145,18 @@
             "GET /teacher/growth/logs/:id"
           ],
           "status": "mapped",
-          "note": "已有",
+          "note": "已接",
           "ac": []
         },
         {
           "id": "I-01-growth-create-05",
           "action": "照片点名",
           "api": [
-            "PUT /teacher/growth/media/:id/students/:sid"
+            "POST /teacher/growth/logs",
+            "PUT /teacher/growth/logs/:id"
           ],
           "status": "mapped",
-          "note": "设计未接",
+          "note": "已接",
           "ac": []
         }
       ],
@@ -2138,7 +2187,21 @@
           "TC-TCH-GRWT-013",
           "TC-TCH-GRWT-014",
           "TC-TCH-GRWT-035",
-          "TC-TCH-GRWT-036"
+          "TC-TCH-GRWT-036",
+          "TC-NEW-TGR-0008",
+          "TC-NEW-TGR-0009",
+          "TC-NEW-TGR-0010",
+          "TC-NEW-TGR-0016",
+          "TC-NEW-TGR-0018",
+          "TC-NEW-TGR-0019",
+          "TC-NEW-TGR-0020",
+          "TC-NEW-TGR-0021",
+          "TC-NEW-TGR-0022",
+          "TC-NEW-TGR-0023",
+          "TC-NEW-TGR-0024",
+          "TC-NEW-TGR-0025",
+          "TC-NEW-TGR-0026",
+          "TC-NEW-TGR-0031"
         ]
       }
     },
@@ -2152,7 +2215,7 @@
             "GET /teacher/home/overview"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已有",
           "ac": []
         },
         {
@@ -2177,50 +2240,30 @@
         },
         {
           "id": "I-02-home-feed-04",
-          "action": "待确认聚合",
-          "api": [],
-          "status": "gap",
-          "note": "`[GAP]`",
-          "ac": []
-        },
-        {
-          "id": "I-02-home-feed-05",
-          "action": "回执",
-          "api": [
-            "GET /teacher/notices/:id/read-status"
-          ],
-          "status": "mapped",
-          "note": "08b 使用",
-          "ac": []
-        },
-        {
-          "id": "I-02-home-feed-06",
-          "action": "提醒",
-          "api": [
-            "POST /teacher/notices/:id/remind"
-          ],
-          "status": "mapped",
-          "note": "08b 使用",
-          "ac": []
-        },
-        {
-          "id": "I-02-home-feed-07",
           "action": "成长流",
           "api": [
             "GET /teacher/growth/logs"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已有",
           "ac": []
         },
         {
-          "id": "I-02-home-feed-08",
+          "id": "I-02-home-feed-05",
           "action": "班级学生",
           "api": [
             "GET /teacher/class/students"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "本票补契约与实现",
+          "ac": []
+        },
+        {
+          "id": "I-02-home-feed-06",
+          "action": "待确认聚合",
+          "api": [],
+          "status": "gap",
+          "note": "`[GAP]`，本页不展示假数字",
           "ac": []
         }
       ],
@@ -2234,7 +2277,8 @@
           "AC6",
           "AC7",
           "AC8",
-          "AC9"
+          "AC9",
+          "AC10"
         ],
         "tc": [
           "TC-TCH-HOME-001",
@@ -2253,7 +2297,13 @@
           "TC-TCH-HOME-014",
           "TC-TCH-HOME-015",
           "TC-TCH-HOME-016",
-          "TC-TCH-HOME-017"
+          "TC-TCH-HOME-017",
+          "TC-TCH-HOME-018",
+          "TC-TCH-HOME-019",
+          "TC-TCH-HOME-020",
+          "TC-TCH-HOME-021",
+          "TC-TCH-HOME-022",
+          "TC-TCH-HOME-023"
         ]
       }
     },
@@ -2267,7 +2317,7 @@
             "GET /teacher/notices"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已有",
           "ac": []
         },
         {
@@ -2297,7 +2347,7 @@
             "POST /teacher/notices/:id/remind"
           ],
           "status": "mapped",
-          "note": "路由未注册；本版 UI 不提供",
+          "note": "已有；只在 08b 未读 tab 使用",
           "ac": []
         },
         {
@@ -2338,7 +2388,8 @@
           "TC-NEW-NTC-0022",
           "TC-NEW-NTC-0030",
           "TC-NEW-NTC-0031",
-          "TC-NEW-NTC-0035"
+          "TC-NEW-NTC-0035",
+          "TC-NEW-NTC-0045"
         ]
       }
     },
@@ -2352,62 +2403,42 @@
             "GET /teacher/notices/:id"
           ],
           "status": "mapped",
-          "note": "部分",
+          "note": "已有",
           "ac": [
             "AC2"
           ]
         },
         {
           "id": "I-08a-notice-detail-02",
-          "action": "撤回",
-          "api": [
-            "PUT /teacher/notices/:id/revoke"
-          ],
-          "status": "mapped",
-          "note": "已有",
-          "ac": [
-            "AC7"
-          ]
-        },
-        {
-          "id": "I-08a-notice-detail-03",
-          "action": "删除",
-          "api": [
-            "DELETE /teacher/notices/:id"
-          ],
-          "status": "mapped",
-          "note": "已有",
-          "ac": [
-            "AC3"
-          ]
-        },
-        {
-          "id": "I-08a-notice-detail-04",
-          "action": "新建/编辑/发布",
+          "action": "新建/编辑",
           "api": [
             "POST /teacher/notices",
             "PUT /teacher/notices/:id"
           ],
           "status": "mapped",
           "note": "03 使用",
-          "ac": []
+          "ac": [
+            "AC7"
+          ]
         },
         {
-          "id": "I-08a-notice-detail-05",
+          "id": "I-08a-notice-detail-03",
           "action": "回执",
           "api": [
             "GET /teacher/notices/:id/read-status"
           ],
           "status": "mapped",
           "note": "08b 使用",
-          "ac": []
+          "ac": [
+            "AC3"
+          ]
         },
         {
-          "id": "I-08a-notice-detail-06",
-          "action": "分享卡",
+          "id": "I-08a-notice-detail-04",
+          "action": "分享",
           "api": [],
           "status": "gap",
-          "note": "`[GAP]` 通知无分享卡端点",
+          "note": "BLOCKED；仅展示阻塞说明",
           "ac": []
         }
       ],
@@ -2421,20 +2452,10 @@
           "AC6",
           "AC7",
           "AC8",
-          "AC9",
           "AC10",
           "AC11"
         ],
         "tc": [
-          "TC-TCH-NOTI-011",
-          "TC-TCH-NOTI-012",
-          "TC-TCH-NOTI-013",
-          "TC-TCH-NOTI-014",
-          "TC-TCH-NOTI-015",
-          "TC-TCH-NOTI-016",
-          "TC-TCH-NOTI-017",
-          "TC-TCH-NOTI-018",
-          "TC-TCH-NOTI-019",
           "TC-TCH-NOTI-026",
           "TC-TCH-NOTI-027",
           "TC-NEW-NTC-0021",
@@ -2442,7 +2463,8 @@
           "TC-NEW-NTC-0026",
           "TC-NEW-NTC-0027",
           "TC-NEW-NTC-0032",
-          "TC-NEW-NTC-0033"
+          "TC-NEW-NTC-0033",
+          "TC-NEW-NTC-0046"
         ]
       }
     },
@@ -2456,7 +2478,7 @@
             "GET /teacher/notices/:id/read-status"
           ],
           "status": "mapped",
-          "note": "已有（W2-2）",
+          "note": "已有（W2-2 + #317 q）",
           "ac": []
         },
         {
@@ -2466,7 +2488,7 @@
             "POST /teacher/notices/:id/remind"
           ],
           "status": "mapped",
-          "note": "`[GAP]` 路由未注册；本版不提供",
+          "note": "已有；24h 去重",
           "ac": []
         },
         {
@@ -2481,10 +2503,10 @@
         },
         {
           "id": "I-08b-notice-receipts-04",
-          "action": "分享卡",
+          "action": "分享",
           "api": [],
           "status": "gap",
-          "note": "`[GAP]` 通知无分享卡端点",
+          "note": "BLOCKED；仅展示阻塞说明",
           "ac": []
         }
       ],
@@ -2508,7 +2530,12 @@
           "TC-NEW-NTC-0027",
           "TC-NEW-NTC-0034",
           "TC-NEW-NTC-0035",
-          "TC-NEW-NTC-0036"
+          "TC-NEW-NTC-0036",
+          "TC-NEW-NTC-0038",
+          "TC-NEW-NTC-0039",
+          "TC-NEW-NTC-0040",
+          "TC-NEW-NTC-0043",
+          "TC-NEW-NTC-0046"
         ]
       }
     },
@@ -2578,7 +2605,11 @@
           "AC10",
           "AC11",
           "AC12",
-          "AC13"
+          "AC13",
+          "AC15",
+          "AC16",
+          "AC17",
+          "AC18"
         ],
         "tc": [
           "TC-TCH-TASK-008",
@@ -2600,7 +2631,8 @@
           "TC-NEW-TSK-0208",
           "TC-NEW-TSK-0209",
           "TC-NEW-TSK-0210",
-          "TC-NEW-TSK-0211"
+          "TC-NEW-TSK-0211",
+          "TC-NEW-TSK-0216"
         ]
       }
     },
@@ -2629,26 +2661,16 @@
         },
         {
           "id": "I-10-tasks-detail-03",
-          "action": "未提交名单",
-          "api": [
-            "GET /teacher/tasks/:id/participants"
-          ],
-          "status": "mapped",
-          "note": "部分",
-          "ac": []
-        },
-        {
-          "id": "I-10-tasks-detail-04",
           "action": "待回应/已回应",
           "api": [
             "GET /teacher/tasks/:id/detail"
           ],
           "status": "mapped",
-          "note": "T6b 已实现；撤回不进当前队列",
+          "note": "已实现；撤回不进当前队列",
           "ac": []
         },
         {
-          "id": "I-10-tasks-detail-05",
+          "id": "I-10-tasks-detail-04",
           "action": "单条回应",
           "api": [
             "POST /teacher/tasks/:id/checkins/:checkin_id/response"
@@ -2658,25 +2680,7 @@
           "ac": []
         },
         {
-          "id": "I-10-tasks-detail-06",
-          "action": "Out of Scope",
-          "api": [
-            "POST /teacher/tasks/:id/checkins/batch-response"
-          ],
-          "status": "mapped",
-          "note": "#277 排除；不进 v1",
-          "ac": []
-        },
-        {
-          "id": "I-10-tasks-detail-07",
-          "action": "标记已阅",
-          "api": [],
-          "status": "gap",
-          "note": "#277 排除；生产页无入口",
-          "ac": []
-        },
-        {
-          "id": "I-10-tasks-detail-08",
+          "id": "I-10-tasks-detail-05",
           "action": "补充回应",
           "api": [],
           "status": "gap",
@@ -2684,17 +2688,7 @@
           "ac": []
         },
         {
-          "id": "I-10-tasks-detail-09",
-          "action": "结束任务",
-          "api": [
-            "POST /teacher/tasks/:id/end"
-          ],
-          "status": "mapped",
-          "note": "B/C 不使用",
-          "ac": []
-        },
-        {
-          "id": "I-10-tasks-detail-10",
+          "id": "I-10-tasks-detail-06",
           "action": "分享卡",
           "api": [
             "GET /teacher/tasks/:id/share-card"
@@ -2704,13 +2698,21 @@
           "ac": []
         },
         {
-          "id": "I-10-tasks-detail-11",
+          "id": "I-10-tasks-detail-07",
           "action": "版本历史",
           "api": [
             "GET /teacher/tasks/:id/checkins/:checkin_id/history"
           ],
           "status": "mapped",
-          "note": "T6b UI 已实现分页；跨班/跨园/不可见 404",
+          "note": "已实现分页；跨班/跨园/不可见 404",
+          "ac": []
+        },
+        {
+          "id": "I-10-tasks-detail-08",
+          "action": "G9 排除",
+          "api": [],
+          "status": "gap",
+          "note": "legacy 契约保留；10 v1 不调用、不展示",
           "ac": []
         }
       ],
@@ -2720,6 +2722,7 @@
           "AC2",
           "AC3",
           "AC4",
+          "AC5",
           "AC6",
           "AC7",
           "AC8",
@@ -2727,7 +2730,10 @@
           "AC10",
           "AC11",
           "AC12",
-          "AC13"
+          "AC13",
+          "AC14",
+          "AC15",
+          "AC16"
         ],
         "tc": [
           "TC-TCH-TASK-011",
@@ -2765,7 +2771,8 @@
           "TC-NEW-TSK-0204",
           "TC-NEW-TSK-0205",
           "TC-NEW-TSK-0206",
-          "TC-NEW-TSK-0211"
+          "TC-NEW-TSK-0211",
+          "TC-NEW-TSK-0217"
         ]
       }
     },
@@ -2847,7 +2854,11 @@
           "AC6",
           "AC7",
           "AC8",
-          "AC9"
+          "AC9",
+          "AC10",
+          "AC11",
+          "AC12",
+          "AC13"
         ],
         "tc": [
           "TC-TCH-TASK-001",
@@ -2877,7 +2888,8 @@
           "TC-NEW-TSK-0167",
           "TC-NEW-TSK-0198",
           "TC-NEW-TSK-0210",
-          "TC-NEW-TSK-0211"
+          "TC-NEW-TSK-0211",
+          "TC-NEW-TSK-0218"
         ]
       }
     }

@@ -9,8 +9,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -21,7 +19,6 @@ import (
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
 
-	"kindergarten-server/internal/config"
 	"kindergarten-server/internal/domain"
 )
 
@@ -76,22 +73,30 @@ func insertNoticeReadLog(t *testing.T, f *nmtFixture, noticeID, userID uint64, r
 		noticeID, userID, readAt, confirmed, readAt, readAt).Error)
 }
 
-// openIndependentConfirmDB 开一条独立连接：并发用例必须绕开连接池可能复用同一连接
-// 造成的「串行假通过」。
-func openIndependentConfirmDB(t *testing.T) *gorm.DB {
+// openIndependentConfirmDB 从 NMT 夹具已派生的测试 DSN 开一条独立连接：并发用例必须绕开
+// 连接池可能复用同一连接造成的「串行假通过」。helper 本身不读取任何配置文件。
+func openIndependentConfirmDB(t *testing.T, base *gorm.DB) *gorm.DB {
 	t.Helper()
-	cfgPath := filepath.Join("..", "..", "configs", "app.ini")
-	if _, err := os.Stat(cfgPath); err != nil {
-		t.Skipf("跳过：找不到 %s（本地无 DB 配置）", cfgPath)
-	}
-	cfg, err := config.Load(cfgPath)
-	require.NoError(t, err)
-	db, err := gorm.Open(mysql.Open(cfg.MySQL.DSN), &gorm.Config{
+	requireNMTTestDSN(t)
+	require.NotNil(t, base, "独立确认连接必须来自 NMT 测试夹具")
+	dialector, ok := base.Dialector.(*mysql.Dialector)
+	require.True(t, ok, "NMT 测试夹具必须使用 MySQL dialector")
+	db, err := gorm.Open(mysql.Open(dialector.DSN), &gorm.Config{
 		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
 	})
 	require.NoError(t, err)
 	closeServiceTestDB(t, db)
 	return db
+}
+
+func TestOpenIndependentConfirmDB_UsesNMTTestDatabase(t *testing.T) {
+	f := newNMTFixture(t)
+	independent := openIndependentConfirmDB(t, f.db)
+
+	var fixtureDB, independentDB string
+	require.NoError(t, f.db.Raw("SELECT DATABASE()").Scan(&fixtureDB).Error)
+	require.NoError(t, independent.Raw("SELECT DATABASE()").Scan(&independentDB).Error)
+	assert.Equal(t, fixtureDB, independentDB, "并发确认必须使用同一派生测试库")
 }
 
 // TC-NEW-NTC-0014：need_confirm=false 的通知不可确认，且不写任何读/确认行。
@@ -226,8 +231,8 @@ func TestParentConfirm_ConcurrentDoubleClickIdempotent(t *testing.T) {
 	id := createParentNotice(t, f, TeacherNoticeInput{
 		Category: "other", Title: "并发确认", Content: "正文", NeedConfirm: true,
 	})
-	svc1 := newParentPortalServiceWithDB(openIndependentConfirmDB(t))
-	svc2 := newParentPortalServiceWithDB(openIndependentConfirmDB(t))
+	svc1 := newParentPortalServiceWithDB(openIndependentConfirmDB(t, f.db))
+	svc2 := newParentPortalServiceWithDB(openIndependentConfirmDB(t, f.db))
 
 	type confirmResult struct {
 		res map[string]any
@@ -291,18 +296,56 @@ func TestParentConfirm_VisibilityRegressionsWriteNothing(t *testing.T) {
 	assert.Zero(t, logs, "被拒绝的确认不得写入任何行")
 }
 
-// failingNoticeReadLogPool 只让 notice_read_logs 的 INSERT 失败，读查询透传：
-// 用来证明确认写库失败时 ConfirmNotice 上抛真实错误，而不是返回假的 is_confirmed=true。
-type failingNoticeReadLogPool struct {
+// failingExecPool 在真实连接之上注入 Exec 失败，并保留事务能力。
+// 只嵌 gorm.ConnPool 不满足 TxBeginner/ConnPoolBeginner，gorm.Begin 会直接返回
+// ErrInvalidTransaction，事务根本不会开启，回滚断言也就从未真正执行。
+type failingExecPool struct {
 	gorm.ConnPool
-	err error
+	fail func(upperQuery string) bool
+	err  error
 }
 
-func (p failingNoticeReadLogPool) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	if strings.Contains(strings.ToUpper(query), "INSERT INTO NOTICE_READ_LOGS") {
+func (p failingExecPool) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	if p.fail(strings.ToUpper(query)) {
 		return nil, p.err
 	}
 	return p.ConnPool.ExecContext(ctx, query, args...)
+}
+
+func (p failingExecPool) BeginTx(ctx context.Context, opts *sql.TxOptions) (gorm.ConnPool, error) {
+	beginner, ok := p.ConnPool.(gorm.TxBeginner)
+	if !ok {
+		return nil, fmt.Errorf("test pool: underlying ConnPool %T does not implement gorm.TxBeginner", p.ConnPool)
+	}
+	tx, err := beginner.BeginTx(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	// 必须返回指针：gorm 的 Commit/Rollback 会对 ConnPool 做 reflect IsNil 判断，
+	// 值类型会在提交/回滚时 panic，真实事务无法收尾并泄漏行锁。
+	return &failingExecTx{Tx: tx, fail: p.fail, err: p.err}, nil
+}
+
+type failingExecTx struct {
+	*sql.Tx
+	fail func(upperQuery string) bool
+	err  error
+}
+
+func (t failingExecTx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	if t.fail(strings.ToUpper(query)) {
+		return nil, t.err
+	}
+	return t.Tx.ExecContext(ctx, query, args...)
+}
+
+// failingNoticeReadLogPool 只让 notice_read_logs 的 INSERT 失败，读查询透传：
+// 用来证明确认写库失败时 ConfirmNotice 上抛真实错误，而不是返回假的 is_confirmed=true。
+type failingNoticeReadLogPool = failingExecPool
+
+func noticeReadLogInsertFailure(query string) bool {
+	// 原始 Exec 不经过 GORM 的语句构建，SQL 里没有反引号；统一去掉反引号再比较。
+	return strings.Contains(strings.ReplaceAll(strings.ToUpper(query), "`", ""), "INSERT INTO NOTICE_READ_LOGS")
 }
 
 // TC-NEW-NTC-0029：确认写库失败必须上抛错误，不得返回假成功，也不得落行。
@@ -317,7 +360,11 @@ func TestParentConfirm_WriteFailureReturnsError(t *testing.T) {
 	// Session 持有自己的 Statement：只替换连接池，f.db 不受影响，
 	// 后置断言仍走真实连接核对「确实没落行」。
 	session := f.db.Session(&gorm.Session{Context: ctx})
-	pool := failingNoticeReadLogPool{ConnPool: session.Statement.ConnPool, err: injected}
+	pool := failingNoticeReadLogPool{
+		ConnPool: session.Statement.ConnPool,
+		fail:     noticeReadLogInsertFailure,
+		err:      injected,
+	}
 	session.ConnPool = pool
 	session.Statement.ConnPool = pool
 	svc := newParentPortalServiceWithDB(session)
@@ -331,4 +378,112 @@ func TestParentConfirm_WriteFailureReturnsError(t *testing.T) {
 	require.NoError(t, f.db.Unscoped().Model(&domain.NoticeReadLog{}).
 		Where("notice_id = ? AND user_id = ?", id, f.pcMulti.UserID).Count(&logs).Error)
 	assert.Zero(t, logs, "写失败不得留下确认行")
+}
+
+// TC-PRN-NOTI-003/007：确认成功在同一事务内回写该家长的同通知未读消息；
+// 已读消息保留首次 read_at，其他通知/类型/用户不受影响。
+func TestParentConfirm_MarksRelatedNoticeMessagesRead(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	id := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "确认回写消息", Content: "正文", NeedConfirm: true,
+	})
+	oldReadAt := time.Now().Add(-2 * time.Hour).Truncate(time.Millisecond)
+	matching := domain.Message{
+		UserID: testNMTParent, Type: string(domain.MessageTypeNotice), ReferenceID: id,
+		Title: "未读通知提醒", Content: "请查看通知", ActionPath: fmt.Sprintf("/pages/notice/detail?id=%d", id),
+	}
+	alreadyRead := domain.Message{
+		UserID: testNMTParent, Type: string(domain.MessageTypeNotice), ReferenceID: id,
+		Title: "已读提醒", IsRead: true, ReadAt: &oldReadAt,
+	}
+	otherNotice := domain.Message{
+		UserID: testNMTParent, Type: string(domain.MessageTypeNotice), ReferenceID: id + 1,
+		Title: "另一通知",
+	}
+	otherType := domain.Message{
+		UserID: testNMTParent, Type: string(domain.MessageTypeTask), ReferenceID: id,
+		Title: "同 id 的任务消息",
+	}
+	otherUser := domain.Message{
+		UserID: testNMTParent2, Type: string(domain.MessageTypeNotice), ReferenceID: id,
+		Title: "其他家长的消息",
+	}
+	for _, msg := range []*domain.Message{&matching, &alreadyRead, &otherNotice, &otherType, &otherUser} {
+		require.NoError(t, f.db.WithContext(ctx).Create(msg).Error)
+	}
+
+	_, err := f.svcP.ConfirmNotice(ctx, f.pcMulti, id)
+	require.NoError(t, err)
+
+	var got domain.Message
+	require.NoError(t, f.db.WithContext(ctx).First(&got, matching.ID).Error)
+	assert.True(t, got.IsRead, "同通知未读消息应被确认动作标为已读")
+	require.NotNil(t, got.ReadAt)
+	firstReadAt := *got.ReadAt
+
+	// GORM 会把非零 destination 的主键并入 WHERE；复用 got 前必须清零，否则查的是旧行。
+	got = domain.Message{}
+	require.NoError(t, f.db.WithContext(ctx).First(&got, alreadyRead.ID).Error)
+	require.NotNil(t, got.ReadAt)
+	assert.True(t, got.ReadAt.Equal(oldReadAt), "已读消息不得刷新首次 read_at")
+	for _, msg := range []domain.Message{otherNotice, otherType, otherUser} {
+		got = domain.Message{}
+		require.NoError(t, f.db.WithContext(ctx).First(&got, msg.ID).Error)
+		assert.False(t, got.IsRead, "无关消息不得被标为已读")
+	}
+
+	time.Sleep(5 * time.Millisecond)
+	_, err = f.svcP.ConfirmNotice(ctx, f.pcMulti, id)
+	require.NoError(t, err)
+	got = domain.Message{}
+	require.NoError(t, f.db.WithContext(ctx).First(&got, matching.ID).Error)
+	require.NotNil(t, got.ReadAt)
+	assert.True(t, got.ReadAt.Equal(firstReadAt), "重复确认不得刷新消息 read_at")
+}
+
+type failingNoticeMessageUpdatePool = failingExecPool
+
+func noticeMessageUpdateFailure(query string) bool {
+	return strings.Contains(strings.ReplaceAll(strings.ToUpper(query), "`", ""), "UPDATE MESSAGES")
+}
+
+// TC-PRN-NOTI-003：消息回写失败时整笔确认回滚，家长可重试且不会留下半成功状态。
+func TestParentConfirm_MessageWriteFailureRollsBackConfirmation(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	id := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "消息回写失败", Content: "正文", NeedConfirm: true,
+	})
+	msg := domain.Message{
+		UserID: testNMTParent, Type: string(domain.MessageTypeNotice), ReferenceID: id,
+		Title: "未读通知提醒",
+	}
+	require.NoError(t, f.db.WithContext(ctx).Create(&msg).Error)
+
+	injected := errors.New("injected notice message update failure")
+	session := f.db.Session(&gorm.Session{Context: ctx})
+	pool := failingNoticeMessageUpdatePool{
+		ConnPool: session.Statement.ConnPool,
+		fail:     noticeMessageUpdateFailure,
+		err:      injected,
+	}
+	session.ConnPool = pool
+	session.Statement.ConnPool = pool
+	svc := newParentPortalServiceWithDB(session)
+
+	res, err := svc.ConfirmNotice(ctx, f.pcMulti, id)
+	require.ErrorIs(t, err, injected)
+	assert.Nil(t, res)
+
+	var logs int64
+	require.NoError(t, f.db.Unscoped().Model(&domain.NoticeReadLog{}).
+		Where("notice_id = ? AND user_id = ?", id, f.pcMulti.UserID).Count(&logs).Error)
+	assert.Zero(t, logs, "消息回写失败必须回滚确认记录")
+	var got domain.Message
+	require.NoError(t, f.db.WithContext(ctx).First(&got, msg.ID).Error)
+	assert.False(t, got.IsRead, "失败事务不得留下消息已读状态")
+
+	_, err = f.svcP.ConfirmNotice(ctx, f.pcMulti, id)
+	require.NoError(t, err, "回滚后同一确认必须可重试")
 }

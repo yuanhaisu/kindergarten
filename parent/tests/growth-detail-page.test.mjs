@@ -157,6 +157,7 @@ const commentPages = {
 
 function createGrowthDetailHarness(t, overrides = {}) {
   let loadHandler
+  let showHandler
   let sid = overrides.initialSid === undefined ? 7 : overrides.initialSid
   let detailVersion = 0
   const calls = []
@@ -200,6 +201,10 @@ function createGrowthDetailHarness(t, overrides = {}) {
     },
     getCurrentStudentId: () => sid,
     syncCurrentStudentFromOverview: (data) => { sid = Number(data?.current_student?.id) || sid },
+    loadEntitlements: async () => ({ modules: ["growth"] }),
+    getModuleAccess: () => ({ state: overrides.moduleState || "active", read_only: overrides.moduleState === "expired" }),
+    canWriteModule: () => overrides.canWrite ?? true,
+    watchModuleBoundary: () => ({ restart() {}, stop() {} }),
     createMediaErrorHandler: (reload) => reload,
     ...time,
     relationLabel,
@@ -209,6 +214,8 @@ function createGrowthDetailHarness(t, overrides = {}) {
   const bindings = {
     ...vueBindings,
     onLoad(handler) { loadHandler = handler },
+    onShow(handler) { showHandler = handler },
+    onUnload() {},
     PageShell,
     DnaPage,
     DnaCard,
@@ -230,6 +237,7 @@ function createGrowthDetailHarness(t, overrides = {}) {
     toasts,
     titles,
     render,
+    show: () => showHandler?.(),
     start: (id = 101) => loadHandler?.({ id: String(id) }),
     startWithOptions: (options) => loadHandler?.(options),
     load: async (id = 101) => { loadHandler?.({ id: String(id) }); await flush() },
@@ -711,4 +719,108 @@ test("空评论使用 DNA 空态，正文、标签、徽章、相关孩子与评
   assert.match(source, /\$color-identity-dna-sage-pale/)
   assert.match(source, /\.day-status\s*\{[^}]*border-top:\s*1rpx solid \$color-identity-dna-hair-soft/s)
   assert.doesNotMatch(source, /\.record-card\s*\{[^}]*background:\s*\$color-bg-card/s)
+})
+
+test("TC-NEW-ENT-0028 到期详情保留正文与评论，禁用点赞和评论写入口", async (t) => {
+  const harness = createGrowthDetailHarness(t, { moduleState: "expired", canWrite: false })
+  await harness.load()
+  const html = await harness.render()
+
+  assert.match(html, /成长记录已到期/)
+  assert.match(html, /午睡起床后，乐乐第一次自己系好了鞋带/)
+  assert.match(html, /今天晚上他要给爸爸演示/)
+  assert.match(html, /仅可查看/)
+  await harness.api.handleLike()
+  harness.api.focusInput()
+  harness.api.startReply({ id: 11, user: { nickname: "乐乐妈妈" } })
+  assert.equal(harness.calls.some(([name]) => name === "like" || name === "unlike" || name === "post"), false)
+  assert.equal(harness.api.composerOpen.value, false)
+})
+
+test("TC-NEW-ENT-0030 parent growth detail onShow force refresh restores write after renewal", async (t) => {
+  let state = "active"
+  let boundaryCallback
+  const forced = []
+  const harness = createGrowthDetailHarness(t, {
+    fetchers: {
+      loadEntitlements: async (force) => { forced.push(force); return { modules: ["growth"] } },
+      getModuleAccess: () => ({ state, read_only: state === "expired" }),
+      canWriteModule: () => state === "active",
+      watchModuleBoundary: (_code, callback) => {
+        boundaryCallback = callback
+        return { restart() {}, stop() {} }
+      }
+    }
+  })
+  await harness.load()
+  assert.equal(harness.api.canWrite.value, true)
+
+  state = "expired"
+  boundaryCallback()
+  assert.equal(harness.api.readOnly.value, true)
+  assert.equal(harness.api.canWrite.value, false)
+
+  state = "active"
+  harness.show()
+  await flush()
+  assert.deepEqual(forced, [true, true])
+  assert.equal(harness.api.readOnly.value, false)
+  assert.equal(harness.api.canWrite.value, true)
+  await harness.api.handleLike()
+  assert.equal(harness.calls.some(([name]) => name === "like"), true)
+})
+
+test("TC-NEW-ENT-0030 parent growth detail 四态转换保留 expired 历史并清空 unpurchased 内容", async (t) => {
+  let state = "active"
+  let boundaryCallback
+  const harness = createGrowthDetailHarness(t, {
+    fetchers: {
+      loadEntitlements: async () => ({ modules: ["growth"] }),
+      getModuleAccess: () => ({ state, read_only: state === "expired" }),
+      canWriteModule: () => state === "active" || state === "grace",
+      watchModuleBoundary: (_code, callback) => {
+        boundaryCallback = callback
+        return { restart() {}, stop() {} }
+      }
+    }
+  })
+  await harness.load()
+  assert.equal(harness.api.detail.value.content, baseDetail.content)
+  assert.equal(harness.api.comments.value.length, 1)
+
+  state = "grace"
+  boundaryCallback()
+  assert.equal(harness.api.canWrite.value, true)
+  assert.equal(harness.api.detail.value.content, baseDetail.content)
+
+  state = "expired"
+  boundaryCallback()
+  assert.equal(harness.api.readOnly.value, true)
+  assert.equal(harness.api.detail.value.content, baseDetail.content)
+  assert.match(await harness.render(), /成长记录已到期/)
+
+  state = "unpurchased"
+  harness.show()
+  await flush()
+  assert.equal(harness.api.unavailable.value, true)
+  assert.deepEqual(harness.api.detail.value, {})
+  assert.deepEqual(harness.api.comments.value, [])
+  assert.equal(harness.api.hasLoaded.value, false)
+  assert.equal(harness.api.composerOpen.value, false)
+  assert.equal(harness.api.previewOpen.value, false)
+  const unavailableHtml = await harness.render()
+  assert.match(unavailableHtml, /成长记录未开通/)
+  assert.doesNotMatch(unavailableHtml, /午睡起床后|今天晚上他要给爸爸演示/)
+  await harness.api.handleLike()
+  harness.api.focusInput()
+  harness.api.startReply({ id: 11, user: { nickname: "乐乐妈妈" } })
+  assert.equal(harness.calls.some(([name]) => ["like", "unlike", "post"].includes(name)), false)
+
+  state = "active"
+  harness.show()
+  await flush()
+  assert.equal(harness.api.unavailable.value, false)
+  assert.equal(harness.api.detail.value.content, baseDetail.content)
+  assert.equal(harness.api.comments.value.length, 1)
+  assert.equal(harness.api.canWrite.value, true)
 })

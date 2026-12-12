@@ -1,0 +1,16 @@
+{
+  "elements": [
+    {
+      "selector": ".dna-button.is-danger",
+      "component": "DnaButton",
+      "variant": "danger",
+      "computed": { "color": "rgb(168, 50, 58)", "backgroundColor": "rgba(168, 50, 58, 0.09)", "backgroundImage": "none", "boxShadow": "none", "fontSize": "15px", "borderRadius": "0px" },
+      "source": { "origin": "component-default", "dynamic": false, "byProperty": {
+        "color": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--color-identity-dna-danger"], "tokenPaths": ["shared.color.identity.dna.danger"] },
+        "backgroundColor": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--color-identity-dna-danger-soft"], "tokenPaths": ["shared.color.identity.dna.dangerSoft"] },
+        "fontSize": { "origin": "component-default", "dynamic": false, "tokenAliases": ["--typography-font-size-base"], "tokenPaths": ["shared.typography.fontSize.base"] },
+        "borderRadius": { "origin": "component-default", "dynamic": false, "tokenAliases": [], "tokenPaths": [] }
+      } }
+    }
+  ]
+}

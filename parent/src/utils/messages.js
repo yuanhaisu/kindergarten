@@ -2,7 +2,7 @@
 // 页面只负责加载与交互，视图语义集中在这里，方便对照
 // backend/api/api-common.md「消息」一节的 type 枚举。
 
-import { formatClock, formatDateLabel, localDateKey } from "@/utils/time"
+import { formatClock, formatDateLabel, localDateKey } from "./time.js"
 
 // remixicon 4.9.1 字形（App.vue 已全局注册字体）；WXML 不允许内联 SVG。
 const TYPE_META = {
@@ -28,6 +28,15 @@ export function messageTypeMeta(type) {
 export function messageTypeLabel(type) {
   // 空 type 很少见，但空标签会让 meta 行只剩时间，看起来像渲染缺失。
   return messageTypeMeta(type).label || "消息"
+}
+
+// 任务消息没有独立 state 字段；服务端仅用这两个固定标题前缀区分发布与主回应。
+// 未知标题不猜状态，避免把普通任务提示伪装成 pending/responded。
+export function taskMessageState(item) {
+  if (item?.type !== "task" || typeof item.title !== "string") return ""
+  if (item.title.startsWith("新亲子任务：")) return "pending"
+  if (item.title.startsWith("老师回应了：")) return "responded"
+  return ""
 }
 
 function yesterdayKey(now) {

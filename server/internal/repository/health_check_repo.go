@@ -35,20 +35,24 @@ type HealthCheckQueueRow struct {
 }
 
 func (r *HealthCheckRepo) ListQueue(ctx context.Context, kgID uint64, classID *uint64, date string) ([]HealthCheckQueueRow, error) {
-	base := r.db.WithContext(ctx).Table("morning_health_checks AS hc").
-		Joins("INNER JOIN students AS s ON s.id = hc.student_id AND s.deleted_at IS NULL").
-		Joins("INNER JOIN classes AS c ON c.id = hc.class_id AND c.deleted_at IS NULL").
-		Joins("INNER JOIN pickup_records AS pr ON pr.id = hc.pickup_record_id AND pr.deleted_at IS NULL").
-		Where("hc.kindergarten_id = ? AND hc.date = ? AND hc.deleted_at IS NULL", kgID, date)
+	// 队列的事实源是当日送入记录；晨检行可能尚未创建，因此必须 LEFT JOIN。
+	// 只暴露租户、幼儿、班级都一致的送入行，脏数据不进入可提交队列。
+	base := r.db.WithContext(ctx).Table("pickup_records AS pr").
+		Joins("INNER JOIN students AS s ON s.id = pr.student_id AND s.kindergarten_id = pr.kindergarten_id AND s.class_id = pr.class_id AND s.deleted_at IS NULL").
+		Joins("INNER JOIN classes AS c ON c.id = pr.class_id AND c.kindergarten_id = pr.kindergarten_id AND c.deleted_at IS NULL").
+		Joins("LEFT JOIN morning_health_checks AS hc ON hc.pickup_record_id = pr.id AND hc.kindergarten_id = pr.kindergarten_id AND hc.student_id = pr.student_id AND hc.class_id = pr.class_id AND hc.date = pr.date AND hc.deleted_at IS NULL").
+		Where("pr.kindergarten_id = ? AND pr.date = ? AND pr.type = ? AND pr.deleted_at IS NULL", kgID, date, domain.PickupTypeDropOff)
 	if classID != nil && *classID > 0 {
-		base = base.Where("hc.class_id = ?", *classID)
+		base = base.Where("pr.class_id = ?", *classID)
 	}
 	var rows []HealthCheckQueueRow
-	err := base.Select(`hc.id, hc.pickup_record_id, hc.student_id, s.name AS student_name,
-		c.name AS class_name, c.id AS class_id, hc.check_status, hc.overall_status,
-		COALESCE(s.avatar,'') AS avatar,
-		DATE_FORMAT(pr.created_at, '%H:%i') AS pickup_time`).
-		Order("hc.check_status ASC, pr.created_at ASC").
+	err := base.Select(`COALESCE(hc.id, 0) AS id, pr.id AS pickup_record_id, pr.student_id,
+		s.name AS student_name, c.name AS class_name, pr.class_id,
+		COALESCE(hc.check_status, 0) AS check_status,
+		COALESCE(hc.overall_status, 0) AS overall_status,
+		COALESCE(s.avatar, '') AS avatar,
+		DATE_FORMAT(COALESCE(pr.recorded_at, pr.created_at), '%H:%i') AS pickup_time`).
+		Order("COALESCE(hc.check_status, 0) ASC, COALESCE(pr.recorded_at, pr.created_at) ASC, pr.id ASC").
 		Find(&rows).Error
 	return rows, err
 }
@@ -70,6 +74,31 @@ func (r *HealthCheckRepo) Create(ctx context.Context, row *domain.MorningHealthC
 
 func (r *HealthCheckRepo) Update(ctx context.Context, row *domain.MorningHealthCheck) error {
 	return r.db.WithContext(ctx).Save(row).Error
+}
+
+// FindByPickupRecordIDUnscoped 同时看见软删行，用于提交前识别唯一键冲突与脏数据。
+func (r *HealthCheckRepo) FindByPickupRecordIDUnscoped(ctx context.Context, pickupRecordID uint64) (*domain.MorningHealthCheck, error) {
+	var row domain.MorningHealthCheck
+	err := r.db.WithContext(ctx).Unscoped().Where("pickup_record_id = ?", pickupRecordID).First(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	return &row, err
+}
+
+func (r *HealthCheckRepo) FindBatchByKey(ctx context.Context, kgID, operatorID uint64, key string) (*domain.HealthCheckBatch, error) {
+	var row domain.HealthCheckBatch
+	err := r.db.WithContext(ctx).
+		Where("kindergarten_id = ? AND operator_id = ? AND idempotency_key = ?", kgID, operatorID, key).
+		First(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	return &row, err
+}
+
+func (r *HealthCheckRepo) CreateBatch(ctx context.Context, row *domain.HealthCheckBatch) error {
+	return r.db.WithContext(ctx).Create(row).Error
 }
 
 // ==================== Media ====================
@@ -100,18 +129,20 @@ type HealthCheckStatsRow struct {
 func (r *HealthCheckRepo) StatsByDate(ctx context.Context, kgID uint64, date string) ([]HealthCheckStatsRow, error) {
 	var rows []HealthCheckStatsRow
 	err := r.db.WithContext(ctx).Raw(`
-	SELECT hc.class_id, c.name AS class_name,
+	SELECT pr.class_id, c.name AS class_name,
 		COUNT(*) AS total,
-		SUM(CASE WHEN hc.check_status = 0 THEN 1 ELSE 0 END) AS pending,
+		SUM(CASE WHEN COALESCE(hc.check_status, 0) = 0 THEN 1 ELSE 0 END) AS pending,
 		SUM(CASE WHEN hc.check_status = 1 THEN 1 ELSE 0 END) AS completed,
-		SUM(CASE WHEN hc.overall_status = 0 AND hc.check_status = 1 THEN 1 ELSE 0 END) AS healthy,
-		SUM(CASE WHEN hc.overall_status = 1 THEN 1 ELSE 0 END) AS observe,
-		SUM(CASE WHEN hc.overall_status = 2 THEN 1 ELSE 0 END) AS reject
-	FROM morning_health_checks hc
-	INNER JOIN classes c ON c.id = hc.class_id AND c.deleted_at IS NULL
-	WHERE hc.kindergarten_id = ? AND hc.date = ? AND hc.deleted_at IS NULL
-	GROUP BY hc.class_id, c.name
-	ORDER BY c.name`, kgID, date).Scan(&rows).Error
+		SUM(CASE WHEN hc.check_status = 1 AND hc.overall_status = 0 THEN 1 ELSE 0 END) AS healthy,
+		SUM(CASE WHEN hc.check_status = 1 AND hc.overall_status = 1 THEN 1 ELSE 0 END) AS observe,
+		SUM(CASE WHEN hc.check_status = 1 AND hc.overall_status = 2 THEN 1 ELSE 0 END) AS reject
+	FROM pickup_records pr
+	INNER JOIN students s ON s.id = pr.student_id AND s.kindergarten_id = pr.kindergarten_id AND s.class_id = pr.class_id AND s.deleted_at IS NULL
+	INNER JOIN classes c ON c.id = pr.class_id AND c.kindergarten_id = pr.kindergarten_id AND c.deleted_at IS NULL
+	LEFT JOIN morning_health_checks hc ON hc.pickup_record_id = pr.id AND hc.kindergarten_id = pr.kindergarten_id AND hc.student_id = pr.student_id AND hc.class_id = pr.class_id AND hc.date = pr.date AND hc.deleted_at IS NULL
+	WHERE pr.kindergarten_id = ? AND pr.date = ? AND pr.type = ? AND pr.deleted_at IS NULL
+	GROUP BY pr.class_id, c.name
+	ORDER BY c.name`, kgID, date, domain.PickupTypeDropOff).Scan(&rows).Error
 	return rows, err
 }
 

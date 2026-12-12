@@ -1241,7 +1241,7 @@
     <section class="section" id="page-10-tasks-detail" data-page="10-tasks-detail" data-tier="v1">
       <div class="section-head">
         <h2>10 · 亲子任务详情 <span class="tier-badge tier-badge--v1">v1</span></h2>
-        <p>任务卡 + 3 个统计 + 未提交入口 + 待回应队列；支持全选批量回应、回应下一条与补充回应。任务到期自动结束，不做手动结束 / 撤回。</p>
+        <p>任务卡 + 3 个统计 + 待回应队列；v1 只提供逐条回应、回应下一条与补充回应。任务到期自动结束，不做手动结束 / 撤回；G9 排除的名单、邀请提醒、选中批量、部分失败与语音能力不进入本页集。</p>
       </div>
       <div class="grid grid--two-up">
         <figure>
@@ -1272,33 +1272,6 @@
           </figcaption>
         </figure>
         <figure>
-          <a href="teacher/10-tasks-detail/index.html?state=missing&amp;from=gallery" aria-label="打开未提交名单">
-            <img src="teacher/10-tasks-detail/preview-missing.png" alt="未提交名单" />
-          </a>
-          <figcaption>
-            <b>未提交名单</b>
-            <span>12 行 = 11 位当前在读未提交（含 3 位未绑定）+ 1 位已转班单列；v1 不做任务提醒，未绑定只展示不催。</span>
-          </figcaption>
-        </figure>
-        <figure>
-          <a href="teacher/10-tasks-detail/index.html?state=select&amp;from=gallery" aria-label="打开待回应多选态">
-            <img src="teacher/10-tasks-detail/preview-select.png" alt="待回应多选态" />
-          </a>
-          <figcaption>
-            <b>多选</b>
-            <span>只有本周期行有勾选点；底部换成已选计数 + 批量回应 / 取消，旧周期逐条回应。</span>
-          </figcaption>
-        </figure>
-        <figure>
-          <a href="teacher/10-tasks-detail/index.html?state=select&amp;from=gallery" aria-label="打开待回应全选态">
-            <img src="teacher/10-tasks-detail/preview-select-all.png" alt="待回应全选态" />
-          </a>
-          <figcaption>
-            <b>全选 / 全不选</b>
-            <span>只作用于当前可见的 3 条样本；按钮切换全选/全不选，dock 的已选计数同步。</span>
-          </figcaption>
-        </figure>
-        <figure>
           <a href="teacher/10-tasks-detail/index.html?from=09&amp;id=301" aria-label="打开已回应列表">
             <img src="teacher/10-tasks-detail/preview-responded-sheet.png" alt="已回应列表 sheet" />
           </a>
@@ -1313,25 +1286,7 @@
           </a>
           <figcaption>
             <b>展开其余 5 条</b>
-            <span>本页样本回应完后 inline 展开旧周期队列；旧周期行没有勾选点、不进全选 / 批量，只能逐条回应。</span>
-          </figcaption>
-        </figure>
-        <figure>
-          <a href="teacher/10-tasks-detail/index.html?state=batch-sticker&amp;from=gallery" aria-label="打开批量回应面板">
-            <img src="teacher/10-tasks-detail/preview-batch-sticker.png" alt="批量回应面板" />
-          </a>
-          <figcaption>
-            <b>批量回应</b>
-            <span>同一贴纸 + 可选统一文字；确认后选中的 N 条一起关闭，家长收到同一张贴纸。</span>
-          </figcaption>
-        </figure>
-        <figure>
-          <a href="teacher/10-tasks-detail/index.html?state=batch-partial&amp;from=gallery" aria-label="打开批量回应部分失败">
-            <img src="teacher/10-tasks-detail/preview-batch-partial.png" alt="批量回应部分失败" />
-          </a>
-          <figcaption>
-            <b>批量结果 / 部分失败</b>
-            <span>已回应 1 条 · 1 条失败；失败提交仍待回应，可只重试失败条目。</span>
+            <span>本页样本回应完后 inline 展开旧周期队列；旧周期提交继续逐条回应。</span>
           </figcaption>
         </figure>
         <figure>
@@ -1349,16 +1304,7 @@
           </a>
           <figcaption>
             <b>回应面板</b>
-            <span>贴纸 + 文字；麦克风只做「语音转文字」，未选贴纸时提交禁用。</span>
-          </figcaption>
-        </figure>
-        <figure>
-          <a href="teacher/10-tasks-detail/index.html?state=voice-text&amp;from=gallery" aria-label="打开语音转文字回应态">
-            <img src="teacher/10-tasks-detail/preview-voice-text.png" alt="语音转文字回应态" />
-          </a>
-          <figcaption>
-            <b>语音转文字</b>
-            <span>点麦克风说话，转写填入回应框，仍可编辑；不发送独立语音消息。</span>
+            <span>贴纸 + 文字；未选贴纸时提交禁用。</span>
           </figcaption>
         </figure>
         <figure>
@@ -1430,7 +1376,7 @@
     <section class="section" id="page-10a-tasks-create" data-page="10a-tasks-create" data-tier="v1">
       <div class="section-head">
         <h2>10a · 亲子任务创建 / 编辑 <span class="tier-badge tier-badge--v1">v1</span></h2>
-        <p>标题、学习关系、范围、幼儿、频率、起止日期与提交要求一次填完；截止后固定不可补交。记录型任务固定「贴纸 + 文字」，没有公开 / 星星。</p>
+        <p>标题、学习关系、范围、幼儿、频率、起止日期、提交要求与补交规则一次填完；创建和编辑均可配置 allow_late_submission，活动任务由管理端整组维护。记录型任务固定「贴纸 + 文字」，没有公开 / 星星。</p>
       </div>
       <div class="grid grid--two-up">
         <figure>
@@ -1449,6 +1395,15 @@
           <figcaption>
             <b>已填写</b>
             <span>每日任务；标题与学习关系齐后创建可用，dock 汇总范围。</span>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="teacher/10a-tasks-create/index.html?state=late&amp;from=gallery" aria-label="打开允许截止后补交配置态">
+            <img src="teacher/10a-tasks-create/preview-late.png" alt="允许截止后补交配置态" />
+          </a>
+          <figcaption>
+            <b>允许补交</b>
+            <span>截止规则选择「允许」；创建与编辑均发送 allow_late_submission，有提交后仍可调整，活动任务禁用。</span>
           </figcaption>
         </figure>
         <figure>
@@ -1475,7 +1430,7 @@
           </a>
           <figcaption>
             <b>编辑 · 已有提交</b>
-            <span>标题 / 学习关系 / 周期 / 目标 / 频率冻结，只可改说明与提交要求。</span>
+            <span>标题 / 学习关系 / 周期 / 目标 / 频率冻结，只可改说明、提交要求与补交规则。</span>
           </figcaption>
         </figure>
         <figure>

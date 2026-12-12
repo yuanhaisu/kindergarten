@@ -1,0 +1,215 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { compileScript, parse } from "@vue/compiler-sfc"
+import * as vue from "vue"
+
+import * as time from "../src/utils/time.js"
+import * as tasks from "../src/utils/tasks.js"
+import * as taskRecord from "../src/utils/task-record.mjs"
+
+const vueBindings = Object.fromEntries(
+  Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
+)
+const HERE = dirname(fileURLToPath(import.meta.url))
+const INDEX_FILE = join(HERE, "../src/pages/tasks/index.vue")
+const { descriptor } = parse(readFileSync(INDEX_FILE, "utf8"), { filename: INDEX_FILE })
+const compiledScript = compileScript(descriptor, { id: "teacher-task-index-state-test" })
+const compiledIndex = compiledScript.content
+  .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+  .replace("export default", "return")
+const flush = () => new Promise((resolve) => setImmediate(resolve))
+
+function createIndexHarness(t, { classInfo, classList, tasksResponse }) {
+  let loadHandler
+  let pullDownRegistered = false
+  const classListCalls = []
+  const navigation = []
+  const previousUni = globalThis.uni
+  globalThis.uni = {
+    showToast() {},
+    stopPullDownRefresh() {},
+    navigateTo(options) { navigation.push({ method: "navigateTo", ...options }) },
+    reLaunch(options) { navigation.push({ method: "reLaunch", ...options }) }
+  }
+  t.after(() => {
+    if (previousUni === undefined) delete globalThis.uni
+    else globalThis.uni = previousUni
+  })
+  const bindings = {
+    ...vueBindings,
+    onLoad(handler) { loadHandler = handler },
+    onShow() {},
+    onPullDownRefresh() { pullDownRegistered = true },
+    fetchTeacherTasks: async () => tasksResponse || { data: { list: [], stats: {}, business_date: "2026-12-10" } },
+    fetchTeacherClassInfo: async () => ({ data: classInfo }),
+    fetchTeacherClassList: async () => {
+      classListCalls.push(true)
+      return { data: classList }
+    },
+    formatDateLabel: time.formatDateLabel,
+    shanghaiTodayKey: time.shanghaiTodayKey,
+    freqLabel: tasks.freqLabel,
+    isRecordTask: taskRecord.isRecordTask,
+    isTaskActive: taskRecord.isTaskActive,
+    PageShell: { render() { return null } }
+  }
+  const component = new Function(...Object.keys(bindings), compiledIndex)(...Object.values(bindings))
+  const api = component.setup({}, { expose() {} })
+  return { api, classListCalls, navigation, load: (options) => loadHandler(options), pullDownRegistered: () => pullDownRegistered }
+}
+
+const activeTask = {
+  id: 1,
+  status: 1,
+  end_date: "2026-12-10",
+  allow_late_submission: false,
+  participant_count: 28,
+  current_participant_count: 28,
+  pending_responses: 0,
+  pending_period: 0,
+  unsubmitted_count: 0,
+  unsubmitted_only: 0,
+  unbound_count: 0,
+  student_count: 28
+}
+
+test("09 页头从 class/list 恢复班级名与真实家长数", async (t) => {
+  const { api, classListCalls, load } = createIndexHarness(t, {
+    classInfo: { id: 7, name: "小一班" },
+    classList: [{ class_id: 7, class_name: "小一班", parent_count: 28 }]
+  })
+  load()
+  await flush()
+  assert.equal(classListCalls.length, 1)
+  assert.equal(api.classSubtitle.value, "小一班 · 28 位家长")
+})
+
+test("09 家长数缺失或 null 时只显示中性班级名", async (t) => {
+  for (const parentCount of [undefined, null]) {
+    const { api, load } = createIndexHarness(t, {
+      classInfo: { id: 7, name: "小一班" },
+      classList: [{ class_id: 7, class_name: "小一班", parent_count: parentCount }]
+    })
+    load()
+    await flush()
+    assert.equal(api.classSubtitle.value, "小一班")
+  }
+})
+
+test("09 已收齐只用于字段齐全的进行中、无待回应且无未提交", (t) => {
+  const { api } = createIndexHarness(t, { classInfo: {}, classList: [] })
+  api.today.value = "2026-12-10"
+  assert.equal(api.responseStateText(activeTask), "已收齐")
+  assert.equal(api.responseStateText({ ...activeTask, unsubmitted_count: 2, unsubmitted_only: 2 }), "未提交 2")
+  assert.equal(api.responseStateText({ ...activeTask, pending_responses: 1 }), "待回应 1")
+})
+
+test("09 未提交必须按真实字段拆分未提交与未绑定", (t) => {
+  const { api } = createIndexHarness(t, { classInfo: {}, classList: [] })
+  api.today.value = "2026-12-10"
+  const task = {
+    ...activeTask,
+    pending_responses: 0,
+    unsubmitted_count: 11,
+    unsubmitted_only: 8,
+    unbound_count: 3
+  }
+  assert.equal(api.responseStateText(task), "未提交 8")
+  assert.equal(api.missingLabel(task), "未提交 8 · 未绑定 3")
+})
+
+test("09 待回应或未提交字段缺失、null、拆分冲突时显示暂不可用", (t) => {
+  const { api } = createIndexHarness(t, { classInfo: {}, classList: [] })
+  api.today.value = "2026-12-10"
+  for (const patch of [
+    { pending_responses: undefined },
+    { pending_responses: null },
+    { unsubmitted_count: undefined },
+    { unsubmitted_count: null },
+    { unsubmitted_only: null },
+    { unbound_count: undefined },
+    { unsubmitted_count: 11, unsubmitted_only: 8, unbound_count: 2 }
+  ]) {
+    const task = { ...activeTask, ...patch }
+    assert.equal(api.responseStateText(task), "暂不可用")
+    assert.equal(api.missingLabel(task), "统计暂不可用")
+  }
+})
+
+test("09 已完成与无人参与使用含转班历史的 participant_count", (t) => {
+  const { api } = createIndexHarness(t, { classInfo: {}, classList: [] })
+  api.today.value = "2026-12-10"
+  const transferredOnly = {
+    ...activeTask,
+    status: 0,
+    participant_count: 1,
+    current_participant_count: 0,
+    transferred_count: 1,
+    pending_responses: 0,
+    unsubmitted_count: 0,
+    unsubmitted_only: 0,
+    unbound_count: 0
+  }
+  assert.equal(api.statusText(transferredOnly), "已完成")
+  assert.equal(api.responseStateText(transferredOnly), "已完成")
+  assert.equal(api.participantCount(transferredOnly), 0)
+  assert.equal(api.transferLabel(transferredOnly), "另 1 位已转班")
+  assert.equal(api.statusText({ ...transferredOnly, participant_count: 0, transferred_count: 0 }), "已结束")
+  assert.equal(api.responseStateText({ ...transferredOnly, participant_count: 0, transferred_count: 0 }), "无人参与")
+})
+
+test("09 已结束保留未提交总数并单独暴露未绑定人数", (t) => {
+  const { api } = createIndexHarness(t, { classInfo: {}, classList: [] })
+  api.today.value = "2026-12-10"
+  const ended = {
+    ...activeTask,
+    status: 0,
+    participant_count: 17,
+    unsubmitted_count: 3,
+    unsubmitted_only: 1,
+    unbound_count: 2
+  }
+  assert.equal(api.responseStateText(ended), "已完成 · 未提交 1")
+  assert.equal(api.missingLabel(ended), "未提交 1 · 未绑定 2")
+})
+
+test("09 未绑定人数不混进进度区，全部未绑定时卡脚只显示未绑定", (t) => {
+  const { api } = createIndexHarness(t, { classInfo: {}, classList: [] })
+  api.today.value = "2026-12-10"
+  const task = { ...activeTask, unsubmitted_count: 3, unsubmitted_only: 0, unbound_count: 3 }
+  assert.equal(api.responseStateText(task), "已收齐")
+  assert.equal(api.missingLabel(task), "未绑定 3")
+})
+
+test("09 v1 不注册下拉刷新，pages.json 也不启用", (t) => {
+  const { pullDownRegistered } = createIndexHarness(t, { classInfo: {}, classList: [] })
+  assert.equal(pullDownRegistered(), false)
+  const pages = JSON.parse(readFileSync(join(HERE, "../src/pages.json"), "utf8"))
+  const index = pages.pages.find((page) => page.path === "pages/tasks/index")
+  assert.notEqual(index.style?.enablePullDownRefresh, true)
+})
+
+test("09 汇总与筛选统计缺失或 null 时不静默显示 0", async (t) => {
+  const { api, load } = createIndexHarness(t, {
+    classInfo: {},
+    classList: [],
+    tasksResponse: { data: { list: [activeTask], stats: { all: null, pending_responses: null }, business_date: "2026-12-10" } }
+  })
+  load()
+  await flush()
+  assert.equal(api.counts.value.all, null)
+  assert.equal(api.summaryPending.value, null)
+})
+
+test("09 任务卡与新建入口使用真实生产导航 URL", (t) => {
+  const { api, navigation } = createIndexHarness(t, { classInfo: {}, classList: [] })
+  api.goDetail(301)
+  api.goCreate()
+  assert.deepEqual(navigation, [
+    { method: "navigateTo", url: "/pages/tasks/detail?from=09&id=301" },
+    { method: "navigateTo", url: "/pages/tasks/create?from=09" }
+  ])
+})

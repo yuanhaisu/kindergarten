@@ -1,41 +1,50 @@
 <script setup>
 /**
- * 通知详情 · 一页正式通知
+ * 通知详情 · DNA B（07 只读 / 07a 确认收到）
  *
- * 标题、发布人、正文、附件、已读回执收在同一张纸面里，用一条细分隔线代替
- * 层层嵌套的卡片。暖橙只出现在类型胶囊、头像底色和底部确认按钮三处。
- * 需要回执（need_confirm）与仅告知两类通知共用这一页，底栏按条件出现。
+ * 正文、作者、附件与读态消费真实字段；附件失败只刷新当前签名，不重建页面。
+ * 确认只执行一次，成功只采用服务端返回的 is_confirmed / confirmed_at。
  */
 import { computed, ref } from "vue"
 import { onLoad } from "@dcloudio/uni-app"
 import { fetchNoticeDetail, confirmNotice, markNoticeRead } from "@/api/parent-notice"
 import { formatCommentTime } from "@/utils/time"
-import PageShell from "@/components/PageShell.vue"
+import DnaPage from "@/dna/DnaPage.vue"
+import DnaCard from "@/dna/DnaCard.vue"
+import DnaButton from "@/dna/DnaButton.vue"
+import DnaStateBlock from "@/dna/DnaStateBlock.vue"
+import { navigationBarStyle, readWechatNavigationMetrics } from "@/dna/navigationLayout"
 
-// remixicon 字形（App.vue 已全局注册字体）；小程序 WXML 不允许内联 SVG。
 const ICON = {
   image: "", // image-line
+  file: "", // file-line
   check: "", // check-line
-  alert: "" // error-warning-line
+  alert: "", // error-warning-line
+  download: "", // download-line
+  close: "" // close-line
 }
 
+const pageBarStyle = navigationBarStyle(readWechatNavigationMetrics())
 const detail = ref(null)
-const noticeId = ref("")
+const noticeId = ref(0)
+const from = ref("")
 const loading = ref(true)
+const retrying = ref(false)
 const hasLoaded = ref(false)
 const loadError = ref("")
 const confirming = ref(false)
 const confirmError = ref("")
-// 40013（不可确认）后禁用按钮，避免家长反复点同一个必然失败的请求。
-const confirmLocked = ref(false)
-// 后端没有撤回状态：404 在列表入口语义上就是「已撤回」。
 const revoked = ref(false)
 const readError = ref("")
-const flashingAttId = ref(null)
+const previewOpen = ref(false)
+const previewIndex = ref(0)
+const previewError = ref(false)
+const refreshingAttachment = ref(false)
+const savingAttachment = ref(false)
+const attachmentErrors = ref({})
 
-// 只允许最后一次请求写数据：重试与首次加载可能并发。
 let loadSeq = 0
-let flashTimer = null
+let touchStartX = null
 
 const showSkeleton = computed(
   () => loading.value || (!hasLoaded.value && !loadError.value && !revoked.value)
@@ -46,26 +55,27 @@ const showSheet = computed(
   () => !loading.value && hasLoaded.value && !loadError.value && Boolean(detail.value)
 )
 const needConfirmBar = computed(
-  () =>
-    Boolean(detail.value?.need_confirm) &&
-    !detail.value?.is_confirmed &&
-    !revoked.value
+  () => Boolean(detail.value?.need_confirm) && !detail.value?.is_confirmed && !revoked.value
 )
-// 设计稿：有底栏时正文底部留足空间（提示 + 可能的错误行 + 按钮），无底栏收到 48px。
-const bottomSpace = computed(() => (showSheet.value && needConfirmBar.value ? "320rpx" : "96rpx"))
+const showConfirmBanner = computed(
+  () => Boolean(detail.value?.need_confirm) && Boolean(detail.value?.is_confirmed) && !revoked.value
+)
+const bottomSpace = computed(() => (showSheet.value && needConfirmBar.value ? "260rpx" : "72rpx"))
 
-const paragraphs = computed(() => {
-  const content = String(detail.value?.content || "")
-  // content 是带换行的纯文本：按空行/换行统一拆段，否则长文会挤成一段。
-  return content
+const paragraphs = computed(() =>
+  String(detail.value?.content || "")
     .split(/\n+/)
-    .map(line => line.trim())
+    .map((line) => line.trim())
     .filter(Boolean)
-})
-
-const attachments = computed(() =>
-  Array.isArray(detail.value?.attachments) ? detail.value.attachments : []
 )
+const attachments = computed(() =>
+  (Array.isArray(detail.value?.attachments) ? detail.value.attachments : []).filter(
+    (item) => item && String(item.file_url || "").trim()
+  )
+)
+const currentAttachment = computed(() => attachments.value[previewIndex.value] || null)
+const canPrev = computed(() => previewIndex.value > 0)
+const canNext = computed(() => previewIndex.value < attachments.value.length - 1)
 
 const ATTACHMENT_TYPE_LABELS = {
   image: "图片",
@@ -83,7 +93,6 @@ const ATTACHMENT_TYPE_LABELS = {
 function attachmentTypeLabel(att) {
   const type = String(att?.file_type || "").toLowerCase()
   if (ATTACHMENT_TYPE_LABELS[type]) return ATTACHMENT_TYPE_LABELS[type]
-  // file_type 缺失或未知时按扩展名兜底，避免只剩文件名可读。
   const name = String(att?.file_name || "")
   const ext = name.includes(".") ? name.split(".").pop().toLowerCase() : ""
   return ATTACHMENT_TYPE_LABELS[ext] || "文件"
@@ -101,44 +110,46 @@ function attachmentMeta(att) {
   return [attachmentTypeLabel(att), formatFileSize(att?.file_size)].filter(Boolean).join(" · ")
 }
 
+function isImageAttachment(att) {
+  if (String(att?.file_type || "").toLowerCase() === "image") return true
+  return /\.(?:jpe?g|png|webp|gif)$/i.test(String(att?.file_name || ""))
+}
+
+function attachmentKey(att, index) {
+  return att?.id ? String(att.id) : `attachment-${index}`
+}
+
+function attachmentAriaLabel(att, index) {
+  return `查看附件 ${att?.file_name || index + 1}，${attachmentMeta(att)}`
+}
+
 const categoryText = computed(
   () => detail.value?.category_label || (detail.value?.category === "task" ? "任务" : "通知")
 )
-
-// 角色码在老师端落库，文案只在本地维护；未知角色退回服务端给的 role_label。
 const ROLE_LABELS = {
   head: "班主任",
   assistant: "配班",
   nursery: "生活老师"
 }
-
-const authorName = computed(
-  () => detail.value?.creator?.nickname || "园所通知"
-)
-
+const authorName = computed(() => detail.value?.creator?.nickname || "园所通知")
 const authorRole = computed(() => {
   const creator = detail.value?.creator || {}
   return ROLE_LABELS[creator.role] || creator.role_label || ""
 })
-
 const authorMeta = computed(() =>
   [detail.value?.creator?.class_name, authorRole.value].filter(Boolean).join(" · ")
 )
-
 const authorInitial = computed(() => {
   const name = String(detail.value?.creator?.nickname || "").trim()
   return name ? name.slice(0, 1) : "园"
 })
-
 const publishedLabel = computed(() => formatCommentTime(detail.value?.published_at))
 const readLabel = computed(() => formatCommentTime(detail.value?.read_at))
 const confirmedLabel = computed(() => formatCommentTime(detail.value?.confirmed_at))
-
-// 已读条一行说清两件事；未读时整块不渲染。
 const readLine = computed(() => {
   if (!detail.value?.is_read) return ""
   const parts = [readLabel.value ? `已读 ${readLabel.value}` : "已读"]
-  if (detail.value.is_confirmed) {
+  if (detail.value.is_confirmed && !revoked.value) {
     parts.push(confirmedLabel.value ? `已确认 ${confirmedLabel.value}` : "已确认")
   }
   return parts.join(" · ")
@@ -146,22 +157,21 @@ const readLine = computed(() => {
 
 async function markRead(id, seq) {
   try {
-    // silent：失败由页面内联提示，不能再叠一层全局 toast。
     await markNoticeRead(id, { silent: true })
     if (seq !== loadSeq || !detail.value) return
     readError.value = ""
-    // 打开即已读：读记录时间由服务端落库，这里补到页面上，已读条立刻出现。
-    if (!detail.value.is_read) {
-      detail.value = {
-        ...detail.value,
-        is_read: true,
-        read_at: detail.value.read_at || new Date().toISOString()
-      }
-    }
+    // 接口只返回 id；read_at 留给下次详情刷新，不在这里伪造时间。
+    if (!detail.value.is_read) detail.value = { ...detail.value, is_read: true }
   } catch (err) {
     if (seq !== loadSeq) return
-    // 已读记录失败不影响正文展示，但必须明确告知且不回填 is_read。
     console.warn("[notice-detail] mark read failed:", err?.message || err)
+    // 读取成功但标记已读时已撤回：按撤回只读处理，不留下悬空的确认栏。
+    if (Number(err?.code) === 40400) {
+      revoked.value = true
+      readError.value = ""
+      confirmError.value = ""
+      return
+    }
     readError.value = "已读状态未同步，可稍后重试"
   }
 }
@@ -173,7 +183,9 @@ async function loadData(id) {
   revoked.value = false
   readError.value = ""
   confirmError.value = ""
-  confirmLocked.value = false
+  previewOpen.value = false
+  previewError.value = false
+  attachmentErrors.value = {}
   try {
     const res = await fetchNoticeDetail(id)
     if (seq !== loadSeq) return
@@ -185,99 +197,321 @@ async function loadData(id) {
     }
     detail.value = data
     hasLoaded.value = true
-    markRead(id, seq)
+    revoked.value = Number(data.status) === 3
+    if (!revoked.value) markRead(id, seq)
   } catch (err) {
     if (seq !== loadSeq) return
     console.warn("[notice-detail] load failed:", err?.message || err)
     detail.value = null
-    if (Number(err?.code) === 40400) {
-      // 详情 404 = 通知已撤回/不可见：单独成态，不再提示「网络异常」。
-      revoked.value = true
-    } else {
-      loadError.value = "通知加载失败"
-    }
+    if (Number(err?.code) === 40400) revoked.value = true
+    else loadError.value = "通知加载失败"
   } finally {
     if (seq === loadSeq) loading.value = false
   }
 }
 
 async function handleRetry() {
-  if (loading.value || !noticeId.value) return
+  if (loading.value || retrying.value || !noticeId.value) return
+  retrying.value = true
   await loadData(noticeId.value)
+  retrying.value = false
   if (hasLoaded.value && !loadError.value) uni.showToast({ title: "已重新加载", icon: "none" })
 }
 
 async function handleConfirm() {
-  if (confirming.value || confirmLocked.value || !needConfirmBar.value) return
+  if (confirming.value || !needConfirmBar.value) return
   confirming.value = true
   confirmError.value = ""
   try {
-    // silent：结果由横幅/内联错误表达，成功不再叠 toast。
     const res = await confirmNotice(detail.value.id, { silent: true })
-    const confirmedAt = res?.data?.confirmed_at || new Date().toISOString()
+    const data = res?.data
+    if (!data || data.is_confirmed !== true || !data.confirmed_at) {
+      throw new Error("NOTICE_CONFIRM_RESPONSE_INVALID")
+    }
     detail.value = {
       ...detail.value,
       is_confirmed: true,
-      confirmed_at: confirmedAt,
-      // 确认接口同时落 read_at：未读通知确认后，已读条应与横幅一起出现。
-      is_read: true,
-      read_at: detail.value.read_at || confirmedAt
+      confirmed_at: data.confirmed_at,
+      is_read: true
     }
+    readError.value = ""
   } catch (err) {
     console.warn("[notice-detail] confirm failed:", err?.message || err)
     const code = Number(err?.code)
     if (code === 40400) {
-      // 撤回/不可见：保留已展示的正文，只收起确认入口。
       revoked.value = true
       confirmError.value = ""
       return
     }
     if (code === 40013) {
-      // 草稿/定时/已撤回/过期都是「不可确认」，重试必然再失败，禁用按钮。
-      confirmError.value = "该通知当前不可确认"
-      confirmLocked.value = true
+      // 确认瞬间通知被撤回：直接进入只读撤回态，底栏随 needConfirmBar 一起消失。
+      revoked.value = true
+      confirmError.value = ""
       return
     }
     if (code > 0 && code < 50000) {
       confirmError.value = String(err?.message || "").trim() || "确认失败，请重试"
       return
     }
-    // 网络异常与 5xx：保留按钮，允许重试。
     confirmError.value = "确认失败，请重试"
   } finally {
     confirming.value = false
   }
 }
 
-// 按设计不做原图预览（个人主体/未配置业务域名时 previewImage 会白屏），
-// 只给描边反馈 + 轻提示，明确「这里是附件」。
-function tapAttachment(att) {
-  flashingAttId.value = att.id
-  uni.showToast({ title: "附件预览暂未开放", icon: "none" })
-  if (flashTimer) clearTimeout(flashTimer)
-  flashTimer = setTimeout(() => {
-    if (flashingAttId.value === att.id) flashingAttId.value = null
-    flashTimer = null
-  }, 520)
+function goBack() {
+  uni.navigateBack({
+    fail: () => {
+      if (from.value === "01") uni.switchTab({ url: "/pages/index/index" })
+      else if (from.value === "26") uni.redirectTo({ url: "/pages/calendar/index" })
+      else if (from.value === "30") uni.redirectTo({ url: "/pages/messages/index" })
+      else uni.redirectTo({ url: "/pages/notice/index" })
+    }
+  })
+}
+
+function openPreview(index) {
+  if (!attachments.value.length) return
+  const nextIndex = Math.min(Math.max(Number(index) || 0, 0), attachments.value.length - 1)
+  const attachment = attachments.value[nextIndex]
+  if (!isImageAttachment(attachment)) {
+    uni.showToast({ title: "暂不支持预览该文件", icon: "none" })
+    return
+  }
+  previewIndex.value = nextIndex
+  previewOpen.value = true
+  previewError.value = attachmentErrorReason(attachment, nextIndex) === "load"
+}
+
+function closePreview() {
+  previewOpen.value = false
+  previewIndex.value = 0
+  previewError.value = false
+}
+
+function stepPreview(delta) {
+  if (!previewOpen.value || refreshingAttachment.value) return
+  const next = previewIndex.value + delta
+  if (next < 0 || next >= attachments.value.length) return
+  previewIndex.value = next
+  const attachment = attachments.value[next]
+  previewError.value = attachmentErrorReason(attachment, next) === "load"
+}
+
+function onPreviewTouchStart(event) {
+  touchStartX = event?.touches?.[0]?.clientX ?? null
+}
+
+function onPreviewTouchEnd(event) {
+  if (touchStartX === null) return
+  const currentX = event?.changedTouches?.[0]?.clientX ?? touchStartX
+  const dx = currentX - touchStartX
+  touchStartX = null
+  if (Math.abs(dx) >= 36) stepPreview(dx < 0 ? 1 : -1)
+}
+
+function onAttachmentError(att, index) {
+  if (!att) return
+  // 用列表渲染时的 index 计算 key：att.id 缺失或不在当前列表时会算出 attachment--1，刷新入口就永远对不上。
+  const key = attachmentKey(att, index)
+  attachmentErrors.value = { ...attachmentErrors.value, [key]: "load" }
+  if (previewOpen.value && Number(currentAttachment.value?.id) === Number(att.id)) {
+    previewError.value = true
+  }
+}
+
+function attachmentErrorReason(att, index) {
+  return attachmentErrors.value[attachmentKey(att, index)] || ""
+}
+
+function attachmentErrorText(att, index) {
+  return attachmentErrorReason(att, index) === "save"
+    ? "下载失败，请刷新后重试"
+    : "图片加载失败"
+}
+
+function canSaveAttachment(att) {
+  return Boolean(att) && isImageAttachment(att)
+}
+
+async function fetchFreshAttachment(att) {
+  const res = await fetchNoticeDetail(noticeId.value)
+  const fresh = (Array.isArray(res.data?.attachments) ? res.data.attachments : []).find(
+    (item) => Number(item.id) === Number(att.id)
+  )
+  if (!fresh?.file_url) throw new Error("ATTACHMENT_NO_LONGER_VISIBLE")
+  const nextAttachments = attachments.value.map((item) =>
+    Number(item.id) === Number(att.id) ? { ...item, ...fresh } : item
+  )
+  detail.value = { ...detail.value, attachments: nextAttachments }
+  const index = attachments.value.findIndex((item) => Number(item.id) === Number(fresh.id))
+  const key = attachmentKey(fresh, index)
+  const nextErrors = { ...attachmentErrors.value }
+  delete nextErrors[key]
+  attachmentErrors.value = nextErrors
+  if (Number(currentAttachment.value?.id) === Number(fresh.id)) previewError.value = false
+  return fresh
+}
+
+async function refreshAttachmentSignature(att = currentAttachment.value) {
+  if (!att?.id || !noticeId.value || refreshingAttachment.value) return
+  refreshingAttachment.value = true
+  try {
+    await fetchFreshAttachment(att)
+  } catch (err) {
+    console.warn("[notice-detail] attachment refresh failed:", err?.message || err)
+    const index = attachments.value.findIndex((item) => Number(item.id) === Number(att.id))
+    if (!attachmentErrorReason(att, index)) {
+      attachmentErrors.value = { ...attachmentErrors.value, [attachmentKey(att, index)]: "load" }
+    }
+    if (Number(currentAttachment.value?.id) === Number(att.id)) previewError.value = true
+  } finally {
+    refreshingAttachment.value = false
+  }
+}
+
+function getSaveAuth() {
+  return new Promise((resolve) => {
+    uni.getSetting({
+      success(res) {
+        resolve(res?.authSetting?.["scope.writePhotosAlbum"] !== false)
+      },
+      fail() {
+        resolve(true)
+      }
+    })
+  })
+}
+
+function promptOpenSetting() {
+  uni.showModal({
+    title: "需要相册权限",
+    content: "保存图片需要允许写入相册，请在设置中开启后重试。",
+    confirmText: "去设置",
+    success(res) {
+      if (res.confirm) uni.openSetting({})
+    }
+  })
+}
+
+function downloadImage(url) {
+  return new Promise((resolve, reject) => {
+    uni.downloadFile({
+      url,
+      success(res) {
+        if (res.statusCode === 200 && res.tempFilePath) resolve(res.tempFilePath)
+        else reject({ code: "download" })
+      },
+      fail() {
+        reject({ code: "download" })
+      }
+    })
+  })
+}
+
+function saveToAlbum(filePath) {
+  return new Promise((resolve, reject) => {
+    uni.saveImageToPhotosAlbum({
+      filePath,
+      success: resolve,
+      fail(err) {
+        const message = String(err?.errMsg || "")
+        if (message.includes("cancel")) reject({ code: "cancel" })
+        else if (/auth|deny|denied|permission/i.test(message)) reject({ code: "auth" })
+        else reject({ code: "save" })
+      }
+    })
+  })
+}
+
+async function downloadForSave(att) {
+  try {
+    return await downloadImage(att.file_url)
+  } catch (err) {
+    // 签名 TTL 1 小时：保存时 URL 可能已过期，先刷新当前附件签名再重试一次。
+    let fresh
+    try {
+      fresh = await fetchFreshAttachment(att)
+    } catch (refreshErr) {
+      console.warn("[notice-detail] save refresh failed:", refreshErr?.message || refreshErr)
+      throw { code: "refresh" }
+    }
+    return downloadImage(fresh.file_url)
+  }
+}
+
+async function saveAttachment(att) {
+  if (!att || savingAttachment.value) return
+  if (!canSaveAttachment(att)) {
+    uni.showToast({ title: "暂不支持保存该文件", icon: "none" })
+    return
+  }
+  const url = String(att.file_url || "").trim()
+  if (!url) {
+    uni.showToast({ title: "图片地址无效", icon: "none" })
+    return
+  }
+  savingAttachment.value = true
+  uni.showLoading({ title: "保存中…", mask: true })
+  try {
+    if (!(await getSaveAuth())) {
+      uni.hideLoading()
+      promptOpenSetting()
+      return
+    }
+    const filePath = await downloadForSave(att)
+    await saveToAlbum(filePath)
+    uni.hideLoading()
+    uni.showToast({ title: "已保存到相册", icon: "success" })
+  } catch (err) {
+    uni.hideLoading()
+    if (err?.code === "auth") promptOpenSetting()
+    else if (err?.code === "cancel") uni.showToast({ title: "已取消保存", icon: "none" })
+    else if (err?.code === "download" || err?.code === "refresh") {
+      // 保留附件卡片并落到「刷新」入口：签名刷新后可再次点击保存。
+      const index = attachments.value.findIndex((item) => Number(item.id) === Number(att.id))
+      attachmentErrors.value = {
+        ...attachmentErrors.value,
+        [attachmentKey(att, index)]: "save"
+      }
+      uni.showToast({ title: "下载失败，请刷新后重试", icon: "none" })
+    } else uni.showToast({ title: "保存失败，请稍后再试", icon: "none" })
+  } finally {
+    savingAttachment.value = false
+  }
 }
 
 onLoad((options) => {
-  noticeId.value = options?.id ? String(options.id) : ""
-  if (!noticeId.value) {
+  const rawID = String(options?.id ?? "").trim()
+  const id = Number(rawID)
+  from.value = String(options?.from || "")
+  if (!/^\d+$/.test(rawID) || !Number.isSafeInteger(id) || id <= 0) {
     loading.value = false
     loadError.value = "通知加载失败"
     return
   }
-  loadData(noticeId.value)
+  noticeId.value = id
+  loadData(id)
 })
 </script>
 
 <template>
-  <PageShell :bottom-space="bottomSpace" max-width="430px">
-    <!-- ===== 通知纸面 ===== -->
-    <view v-if="showSheet" class="sheet">
-      <!-- 已回执横幅：仅需确认且已确认时出现 -->
-      <view v-if="detail.need_confirm && detail.is_confirmed" class="confirm-banner">
+  <DnaPage :bottom-space="bottomSpace" max-width="430px" flush-top>
+    <view class="page-bar" :style="pageBarStyle">
+      <view class="back-button" aria-label="返回" @click="goBack">
+        <text class="back-glyph">‹</text>
+      </view>
+      <text class="page-bar-title">通知</text>
+      <view class="page-bar-side" />
+    </view>
+
+    <view v-if="showSheet" class="notice-sheet">
+      <view
+        v-if="showConfirmBanner"
+        class="confirm-banner"
+        role="status"
+        aria-live="polite"
+      >
         <text class="banner-icon">{{ ICON.check }}</text>
         <text class="banner-label">已确认收到</text>
         <text v-if="confirmedLabel" class="banner-time">{{ confirmedLabel }}</text>
@@ -306,109 +540,185 @@ onLoad((options) => {
         <text v-for="(para, index) in paragraphs" :key="index" class="notice-para">{{ para }}</text>
       </view>
 
-      <!-- 附件：有附件才出现 -->
       <view v-if="attachments.length" class="attachments">
         <view class="attachments-head">
           <text class="attachments-label">附件</text>
           <text class="attachments-count">{{ attachments.length }} 个</text>
         </view>
-        <view class="attachments-row">
-          <view v-for="(att, index) in attachments" :key="att.id" class="attachment">
+        <view class="attachments-list">
+          <DnaCard
+            v-for="(att, index) in attachments"
+            :key="attachmentKey(att, index)"
+            custom-class="attachment-card"
+          >
             <view
               class="att-thumb"
-              :class="{ 'is-flash': flashingAttId === att.id }"
-              @click="tapAttachment(att)"
+              :class="{ 'is-error': attachmentErrorReason(att, index) === 'load' }"
+              :aria-label="attachmentAriaLabel(att, index)"
+              @click="openPreview(index)"
             >
-              <text class="att-icon">{{ ICON.image }}</text>
+              <image
+                v-if="isImageAttachment(att) && attachmentErrorReason(att, index) !== 'load'"
+                class="att-image"
+                :src="att.file_url"
+                mode="aspectFill"
+                @error="onAttachmentError(att, index)"
+              />
+              <text v-else class="att-icon">{{ ICON.image }}</text>
             </view>
-            <text class="att-caption">{{ att.file_name || `附件 ${index + 1}` }}</text>
-            <text class="att-meta">{{ attachmentMeta(att) }}</text>
-          </view>
+            <view class="att-copy" @click="openPreview(index)">
+              <text class="att-name">{{ att.file_name || `附件 ${index + 1}` }}</text>
+              <text class="att-meta">{{ attachmentMeta(att) }}</text>
+              <text v-if="attachmentErrorReason(att, index)" class="att-error">
+                {{ attachmentErrorText(att, index) }}
+              </text>
+            </view>
+            <view
+              v-if="attachmentErrorReason(att, index)"
+              class="att-action"
+              :class="{ 'is-busy': refreshingAttachment }"
+              @click="refreshAttachmentSignature(att)"
+            >
+              <text>{{ refreshingAttachment ? "刷新中…" : "刷新" }}</text>
+            </view>
+            <view
+              v-else-if="canSaveAttachment(att)"
+              class="att-action"
+              :class="{ 'is-busy': savingAttachment }"
+              :aria-label="`保存${att.file_name || '附件'}`"
+              @click="saveAttachment(att)"
+            >
+              <text class="att-action-glyph">{{ ICON.download }}</text>
+            </view>
+          </DnaCard>
         </view>
       </view>
 
-      <!-- 无需确认：仅告知类通知，无底栏 -->
       <view v-if="!detail.need_confirm" class="no-confirm-row">
         <text class="read-icon">{{ ICON.check }}</text>
         <text class="no-confirm-text">无需确认</text>
       </view>
 
-      <!-- 已读条：未读整块隐藏；已确认转成功色 -->
       <view
         v-if="detail.is_read"
         class="read-block"
-        :class="{ 'is-confirmed': detail.is_confirmed }"
+        :class="{ 'is-confirmed': detail.is_confirmed && !revoked }"
       >
         <text class="read-icon">{{ ICON.check }}</text>
         <text class="read-line">{{ readLine }}</text>
       </view>
 
-      <!-- 已读回执失败：明确提示，不伪造已读 -->
       <text v-if="readError" class="read-error">{{ readError }}</text>
 
-      <!-- 确认时发现已撤回：保留正文，只收起确认入口 -->
-      <view v-if="revoked && detail" class="revoked-note">
+      <view v-if="revoked && detail" class="revoked-note" role="status">
         <text class="revoked-note-icon">{{ ICON.alert }}</text>
         <text class="revoked-note-text">该通知已撤回，无需确认。</text>
       </view>
     </view>
 
-    <!-- ===== 加载骨架 ===== -->
-    <view v-if="showSkeleton" class="skeleton-card">
-      <view class="sk-row">
-        <view class="sk sk-pill" />
-        <view class="sk sk-stamp" />
+    <view v-else-if="showSkeleton" class="skeleton-card" aria-label="正在加载通知">
+      <view class="sk sk-pill" />
+      <view class="sk sk-title" />
+      <view class="sk sk-author" />
+      <view class="sk sk-line" />
+      <view class="sk sk-line is-short" />
+      <view class="sk sk-attachment" />
+    </view>
+
+    <DnaStateBlock
+      v-else-if="showError"
+      state="error"
+      title="通知加载失败"
+      description="网络异常，请稍后重试"
+      :action-text="retrying ? '重试中…' : '重试'"
+      action-size="md"
+      @action="handleRetry"
+    />
+
+    <DnaStateBlock
+      v-else-if="showRevoked"
+      state="empty"
+      title="通知已撤回"
+      description="该通知已撤回，无需确认。"
+      action-text="返回通知列表"
+      action-size="md"
+      @action="goBack"
+    />
+
+    <view v-if="previewOpen" class="viewer" @touchmove.stop.prevent>
+      <view class="viewer-top">
+        <text class="viewer-title">{{ currentAttachment?.file_name || "通知附件" }}</text>
+        <view class="viewer-close" aria-label="关闭预览" @click="closePreview">
+          <text>{{ ICON.close }}</text>
+        </view>
       </view>
-      <view class="sk-heading">
-        <view class="sk sk-title-line sk-w-86" />
-        <view class="sk sk-title-line sk-w-58" />
+
+      <view class="viewer-stage" @touchstart="onPreviewTouchStart" @touchend="onPreviewTouchEnd">
+        <image
+          v-if="currentAttachment && !previewError"
+          class="viewer-image"
+          :src="currentAttachment.file_url"
+          mode="aspectFit"
+          @error="onAttachmentError(currentAttachment, previewIndex)"
+        />
+        <view v-else class="viewer-error">
+          <text class="viewer-error-title">图片暂时无法加载</text>
+          <DnaButton
+            type="secondary"
+            size="sm"
+            :block="false"
+            pill
+            :disabled="refreshingAttachment"
+            @click="refreshAttachmentSignature()"
+          >
+            {{ refreshingAttachment ? "刷新中…" : "刷新图片" }}
+          </DnaButton>
+        </view>
       </view>
-      <view class="sk-author">
-        <view class="sk sk-avatar" />
-        <view class="sk sk-name" />
+
+      <view class="viewer-nav-row">
+        <view
+          class="viewer-nav"
+          :class="{ 'is-disabled': !canPrev || refreshingAttachment }"
+          aria-label="上一张"
+          @click="stepPreview(-1)"
+        >
+          <text>‹</text>
+        </view>
+        <text class="viewer-count">{{ previewIndex + 1 }} / {{ attachments.length }}</text>
+        <view
+          class="viewer-nav"
+          :class="{ 'is-disabled': !canNext || refreshingAttachment }"
+          aria-label="下一张"
+          @click="stepPreview(1)"
+        >
+          <text>›</text>
+        </view>
       </view>
-      <view class="sk-body">
-        <view class="sk sk-text sk-w-100" />
-        <view class="sk sk-text sk-w-94" />
-        <view class="sk sk-text sk-w-88" />
-        <view class="sk sk-text sk-w-62" />
-      </view>
-      <view class="sk-thumbs">
-        <view class="sk sk-thumb" />
-        <view class="sk sk-thumb" />
+
+      <view class="viewer-actions">
+        <DnaButton
+          type="secondary"
+          size="lg"
+          :disabled="savingAttachment || previewError"
+          pill
+          @click="saveAttachment(currentAttachment)"
+        >
+          {{ savingAttachment ? "保存中…" : "保存原图" }}
+        </DnaButton>
       </view>
     </view>
 
-    <!-- ===== 加载失败 ===== -->
-    <view v-if="showError" class="error-card">
-      <view class="error-orb">
-        <text class="error-icon">{{ ICON.alert }}</text>
-      </view>
-      <text class="error-title">通知加载失败</text>
-      <text class="error-desc">网络异常，请稍后重试</text>
-      <view v-if="noticeId" class="retry-btn" @click="handleRetry">
-        <text>重试</text>
-      </view>
-    </view>
-
-    <!-- ===== 已撤回（详情 404） ===== -->
-    <view v-if="showRevoked" class="error-card">
-      <view class="error-orb revoked-orb">
-        <text class="error-icon revoked-icon">{{ ICON.alert }}</text>
-      </view>
-      <text class="error-title">通知已撤回</text>
-      <text class="error-desc">该通知已撤回，无需确认。</text>
-    </view>
-
-    <!-- ===== 固定确认栏：仅需确认且未回执 ===== -->
     <template #bottom>
       <view v-if="showSheet && needConfirmBar" class="confirm-bar">
-        <text class="confirm-hint">请确认收到，老师会看到</text>
-        <text v-if="confirmError" class="confirm-error">{{ confirmError }}</text>
+        <view class="confirm-copy">
+          <text v-if="!confirmError" class="confirm-hint">请确认收到，老师会看到</text>
+          <text v-else class="confirm-error" role="alert">{{ confirmError }}</text>
+        </view>
         <button
           class="confirm-btn"
           :class="{ 'is-busy': confirming }"
-          :disabled="confirming || confirmLocked"
+          :disabled="confirming"
           @click="handleConfirm"
         >
           <text class="confirm-icon">{{ ICON.check }}</text>
@@ -416,129 +726,142 @@ onLoad((options) => {
         </button>
       </view>
     </template>
-  </PageShell>
+  </DnaPage>
 </template>
 
 <style scoped lang="scss">
-// ============================================================
-// 正式通知纸面：白纸、留白、舒展的正文；暖色只落在三处。
-// ============================================================
-
-// ---- 纸面 --------------------------------------------------
-.sheet {
-  padding: 40rpx 36rpx;
-  background: $color-bg-card;
-  border-radius: $component-card-radius;
-  box-shadow: $shadow-sm;
+.page-bar {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: $component-input-height minmax(0, 1fr) $component-input-height;
+  align-items: center;
+  min-height: $component-input-height;
 }
 
-// ---- 已回执横幅 --------------------------------------------
-.confirm-banner {
+.back-button {
   display: flex;
   align-items: center;
-  gap: $spacing-md;
-  margin: 0 0 36rpx;
-  padding: $spacing-lg 28rpx;
-  border-radius: $border-radius-xl;
-  background: $color-semantic-success-bg;
-  // 深一档的绿：浅绿底上 --success 只有约 3:1（审查 P2-4）。
-  color: $color-semantic-success-strong;
+  justify-content: center;
+  width: $component-input-height;
+  height: $component-input-height;
+  border-radius: $border-radius-full;
+  color: $color-identity-dna-pine;
+
+  &:active {
+    background: $color-identity-dna-hair-soft;
+  }
 }
 
-.banner-icon {
-  flex: none;
-  font-family: remixicon;
-  font-size: $typography-font-size-xl;
+.back-glyph {
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-display3;
   line-height: 1;
 }
 
-.banner-label {
-  font-size: $typography-font-size-md;
+.page-bar-title {
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-medium;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.page-bar-side {
+  width: $component-input-height;
+  height: $component-input-height;
+}
+
+.notice-sheet {
+  padding-top: $spacing-md;
+}
+
+.confirm-banner {
+  display: flex;
+  align-items: center;
+  gap: $spacing-sm;
+  margin-bottom: $spacing-lg;
+  // 设计稿的胶囊内边距，落在 8rpx 梯度之间，故保留裸值。
+  padding: 22rpx 28rpx;
+  border-radius: $border-radius-dna-card;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-medium;
   line-height: 1.4;
 }
 
+.banner-icon {
+  flex: none;
+  color: $color-identity-dna-pine-soft;
+  font-family: remixicon;
+  font-size: $typography-font-size-xl;
+}
+
 .banner-time {
   margin-left: auto;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-sm;
-  line-height: 1.4;
+  font-weight: $typography-font-weight-normal;
   font-variant-numeric: tabular-nums;
 }
 
-// ---- 顶行：类型 + 发布时间 ---------------------------------
 .notice-meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: $spacing-lg;
-  margin-bottom: 28rpx;
 }
 
 .notice-cat {
   flex: none;
-  display: inline-flex;
-  align-items: center;
-  height: 48rpx;
-  padding: 0 $component-badge-padding-x;
+  // 分类胶囊按文字收边，6/18rpx 不在 8rpx 间距梯度上。
+  padding: 6rpx 18rpx;
   border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
-  font-size: $typography-font-size-xs;
+  background: $color-identity-dna-orange-soft;
+  color: $color-identity-dna-orange-text;
+  font-size: $typography-font-size-caption;
   font-weight: $typography-font-weight-medium;
-  line-height: 1;
-  letter-spacing: 0.02em;
+  line-height: 1.4;
 }
 
 .notice-published {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-sm;
   line-height: 1.4;
-  font-variant-numeric: tabular-nums;
   text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
-// ---- 标题 --------------------------------------------------
 .notice-title {
   display: block;
-  max-width: 22em;
-  margin-bottom: 28rpx;
-  color: $color-text-primary;
-  font-size: $typography-font-size-3xl;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.45;
+  margin-top: $spacing-lg;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h1;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.35;
   overflow-wrap: break-word;
 }
 
-// ---- 发布人 ------------------------------------------------
 .notice-author {
   display: flex;
   align-items: center;
   gap: $spacing-md;
+  margin-top: $spacing-lg;
 }
 
 .author-avatar {
-  flex: none;
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  width: 64rpx;
-  height: 64rpx;
+  width: 76rpx;
+  height: 76rpx;
   border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-}
-
-.author-initial {
-  color: $color-brand-primary-dark;
-  font-size: $typography-font-size-base;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1;
-}
-
-.author-name {
-  color: $color-text-body;
-  font-size: $typography-font-size-base;
+  background: $color-identity-dna-terracotta-soft;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-medium;
-  line-height: 1.4;
 }
 
 .author-text {
@@ -548,39 +871,42 @@ onLoad((options) => {
   min-width: 0;
 }
 
-.author-meta {
-  color: $color-text-muted;
-  font-size: $typography-font-size-xs;
+.author-name {
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-semibold;
   line-height: 1.4;
 }
 
-// ---- 分隔线 ------------------------------------------------
-.sheet-rule {
-  height: 1rpx;
-  margin: 36rpx 0;
-  background: $color-border-hairline;
+.author-meta {
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-caption;
+  line-height: 1.4;
 }
 
-// ---- 正文 --------------------------------------------------
+.sheet-rule {
+  height: 1rpx;
+  margin: $spacing-xl 0;
+  background: $color-identity-dna-hair;
+}
+
 .notice-body {
-  max-width: 34em;
-  color: $color-text-body;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-lg;
-  line-height: 1.85;
+  line-height: 1.65;
 }
 
 .notice-para {
   display: block;
   overflow-wrap: break-word;
-
-  & + & {
-    margin-top: 28rpx;
-  }
 }
 
-// ---- 附件 --------------------------------------------------
+.notice-para + .notice-para {
+  margin-top: $spacing-md;
+}
+
 .attachments {
-  margin-top: 44rpx;
+  margin-top: $spacing-2xl;
 }
 
 .attachments-head {
@@ -588,448 +914,362 @@ onLoad((options) => {
   align-items: baseline;
   justify-content: space-between;
   gap: $spacing-md;
-  margin-bottom: 20rpx;
+  margin-bottom: $spacing-md;
 }
 
 .attachments-label {
-  color: $color-text-muted;
-  font-size: $typography-font-size-sm;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-medium;
   line-height: 1.4;
-  letter-spacing: 0.02em;
 }
 
 .attachments-count {
-  color: $color-text-muted;
-  font-size: $typography-font-size-xs;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-caption;
   line-height: 1.4;
-  font-variant-numeric: tabular-nums;
 }
 
-.attachments-row {
+.attachments-list {
   display: flex;
-  flex-wrap: wrap;
-  gap: $spacing-lg;
+  flex-direction: column;
+  gap: $spacing-md;
 }
 
-.attachment {
-  width: 192rpx;
+.attachment-card {
+  display: flex;
+  align-items: center;
+  gap: $spacing-md;
+  padding: $spacing-md;
 }
 
 .att-thumb {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  width: 192rpx;
-  height: 192rpx;
-  border: 1rpx solid $color-border-hairline;
+  width: 104rpx;
+  height: 104rpx;
+  overflow: hidden;
   border-radius: $border-radius-xl;
-  background: $color-bg-page;
-  transition:
-    background-color $animation-duration-fast $animation-easing-default,
-    border-color $animation-duration-fast $animation-easing-default,
-    transform $animation-duration-fast $animation-easing-default;
-
-  &:active {
-    transform: scale(0.99);
-    background: $color-brand-primary-bg;
-    border-color: $color-brand-primary-light;
-  }
+  background: $color-identity-dna-card-soft;
 }
 
-// 点击后的描边反馈：用边框换色而不是 outline，避免小程序不支持 outline。
-.att-thumb.is-flash {
-  border-color: $color-brand-primary;
-  background: $color-brand-primary-bg;
+.att-thumb.is-error {
+  background: $color-identity-dna-danger-soft;
+}
+
+.att-image {
+  width: 100%;
+  height: 100%;
 }
 
 .att-icon {
-  color: $color-text-hint;
+  color: $color-identity-dna-sage-deep;
   font-family: remixicon;
-  font-size: 44rpx;
-  line-height: 1;
+  font-size: 48rpx;
 }
 
-.att-caption {
-  display: block;
-  width: 192rpx;
-  margin-top: 20rpx;
+.att-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 4rpx;
+  min-width: 0;
+}
+
+.att-name {
   overflow: hidden;
-  color: $color-text-muted;
-  font-size: $typography-font-size-xs;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-medium;
   line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .att-meta {
-  display: block;
-  width: 192rpx;
-  margin-top: 6rpx;
-  overflow: hidden;
-  color: $color-text-hint;
-  font-size: $typography-font-size-xs;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-caption;
   line-height: 1.4;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
 }
 
-// ---- 无需确认 ----------------------------------------------
-.no-confirm-row {
+.att-error {
+  color: $color-identity-dna-danger;
+  font-size: $typography-font-size-caption;
+  line-height: 1.4;
+}
+
+.att-action {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 88rpx;
+  height: 88rpx;
+  padding: 0 $spacing-sm;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: $border-radius-full;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-caption;
+  font-weight: $typography-font-weight-medium;
+  line-height: 1.2;
+}
+
+.att-action.is-busy {
+  opacity: 0.55;
+}
+
+.att-action-glyph {
+  font-family: remixicon;
+  font-size: $typography-font-size-xl;
+}
+
+.no-confirm-row,
+.read-block,
+.revoked-note {
   display: flex;
   align-items: center;
-  gap: $spacing-md;
-  margin-top: 40rpx;
-  color: $color-text-muted;
-}
-
-.no-confirm-row + .read-block {
-  margin-top: $spacing-md;
-}
-
-.no-confirm-text {
-  font-size: $typography-font-size-sm;
+  gap: $spacing-sm;
+  margin-top: $spacing-xl;
+  // 状态行沿用设计稿的紧凑内边距，20/28rpx 非 spacing token 组合。
+  padding: 20rpx 28rpx;
+  border-radius: $border-radius-dna-card;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-base;
   line-height: 1.4;
 }
 
-// ---- 已读条 ------------------------------------------------
+.no-confirm-row,
 .read-block {
-  display: flex;
-  align-items: center;
-  gap: $spacing-md;
-  margin-top: 40rpx;
-  padding: $spacing-lg 28rpx;
-  border-radius: $border-radius-xl;
-  background: $color-bg-page;
-  color: $color-text-muted;
+  background: $color-identity-dna-card-soft;
 }
 
 .read-block.is-confirmed {
-  background: $color-semantic-success-bg-subtle;
-  color: $color-semantic-success-strong;
+  background: $color-identity-dna-sage-pale;
+  // sage-deep 在 sage-pale 上仅 4.41:1，改用更深的 pine-soft 达到正文对比度。
+  color: $color-identity-dna-pine-soft;
 }
 
-.read-icon {
+.read-icon,
+.revoked-note-icon {
   flex: none;
   font-family: remixicon;
-  font-size: $typography-font-size-md;
-  line-height: 1;
+  font-size: $typography-font-size-lg;
 }
 
-.read-line {
-  font-size: $typography-font-size-sm;
-  line-height: 1.4;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: break-word;
+.revoked-note {
+  background: $color-identity-dna-orange-soft;
+  color: $color-identity-dna-orange-text;
 }
 
 .read-error {
   display: block;
-  margin-top: $spacing-md;
-  color: $color-semantic-warning;
-  font-size: $typography-font-size-xs;
+  margin-top: $spacing-sm;
+  color: $color-identity-dna-orange-text;
+  font-size: $typography-font-size-caption;
   line-height: 1.4;
 }
 
-// ---- 已撤回提示 --------------------------------------------
-.revoked-note {
+.confirm-bar {
   display: flex;
   align-items: center;
-  gap: $spacing-md;
-  margin-top: $spacing-lg;
-  padding: $spacing-lg 28rpx;
-  border-radius: $border-radius-xl;
-  background: $color-semantic-warning-bg;
-  color: $color-semantic-warning-strong;
+  gap: $spacing-lg;
+  padding: $spacing-lg 40rpx calc(24rpx + env(safe-area-inset-bottom));
+  border-top: 1rpx solid $color-identity-dna-hair;
+  background: $color-identity-dna-card;
 }
 
-.revoked-note-icon {
-  flex: none;
-  font-family: remixicon;
-  font-size: $typography-font-size-md;
-  line-height: 1;
+.confirm-copy {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
-.revoked-note-text {
+.confirm-hint,
+.confirm-error {
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-sm;
   line-height: 1.4;
 }
 
-// ---- 固定确认栏 --------------------------------------------
-.confirm-bar {
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-md;
-  padding: $spacing-lg 28rpx calc(24rpx + env(safe-area-inset-bottom));
-  border-top: 1rpx solid $color-border-hairline;
-  border-radius: $border-radius-xl $border-radius-xl 0 0;
-  background: $color-bg-card;
-  box-shadow: $shadow-lg;
-}
-
-.confirm-hint {
-  color: $color-text-muted;
-  font-size: $typography-font-size-xs;
-  line-height: 1.4;
-  text-align: center;
-}
-
 .confirm-error {
-  color: $color-semantic-warning;
-  font-size: $typography-font-size-xs;
-  line-height: 1.4;
-  text-align: center;
+  color: $color-identity-dna-danger;
+  font-weight: $typography-font-weight-medium;
 }
 
 .confirm-btn {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  gap: $spacing-md;
-  width: 100%;
+  gap: $spacing-sm;
+  min-width: 240rpx;
   height: 96rpx;
-  padding: 0 40rpx;
+  padding: 0 $spacing-xl;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
-  color: $color-text-on-accent;
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-bone;
   font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-semibold;
   line-height: 1;
-  box-shadow: $shadow-md;
-  transition:
-    transform $animation-duration-fast $animation-easing-default,
-    opacity $animation-duration-fast $animation-easing-default;
+}
 
-  &:active {
-    transform: scale(0.99);
-    box-shadow: $shadow-sm;
-  }
-
-  &.is-busy,
-  &[disabled] {
-    opacity: 0.6;
-    box-shadow: none;
-  }
+.confirm-btn[disabled] {
+  opacity: 0.6;
 }
 
 .confirm-icon {
-  flex: none;
   font-family: remixicon;
   font-size: $typography-font-size-xl;
-  line-height: 1;
 }
 
-// ---- 加载骨架 ----------------------------------------------
-.skeleton-card {
-  padding: 40rpx 36rpx;
-  background: $color-bg-card;
-  border-radius: $component-card-radius;
-  box-shadow: $shadow-sm;
+.viewer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  padding: $spacing-xl $spacing-xl calc(#{$spacing-xl} + env(safe-area-inset-bottom));
+  background: $color-identity-dna-pine;
 }
 
-.sk {
-  background: $color-border-hairline;
-  border-radius: $border-radius-md;
-  animation: sk-breathe 1.8s $animation-easing-default infinite;
-}
-
-.sk-row {
+.viewer-top {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: $spacing-lg;
-  margin-bottom: 28rpx;
+  gap: $spacing-xl;
+}
+
+.viewer-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: $color-identity-dna-bone;
+  font-size: $typography-font-size-lg;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.viewer-close,
+.viewer-nav {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: $component-input-height;
+  height: $component-input-height;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-hair-soft;
+  color: $color-identity-dna-bone;
+  font-family: remixicon;
+  font-size: $typography-font-size-2xl;
+}
+
+.viewer-stage {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: $spacing-xl 0;
+}
+
+.viewer-image {
+  width: 100%;
+  height: 100%;
+}
+
+.viewer-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: $spacing-xl;
+}
+
+.viewer-error-title {
+  color: $color-identity-dna-bone;
+  font-size: $typography-font-size-lg;
+}
+
+.viewer-nav-row {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-xl;
+}
+
+.viewer-nav.is-disabled {
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+.viewer-count {
+  color: $color-identity-dna-bone;
+  font-size: $typography-font-size-base;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.viewer-actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  padding-top: $spacing-xl;
+}
+
+.skeleton-card {
+  padding: $spacing-xl 0;
+}
+
+.sk {
+  background: $color-identity-dna-skeleton;
+  border-radius: $border-radius-full;
 }
 
 .sk-pill {
   width: 112rpx;
   height: 48rpx;
-  border-radius: $border-radius-full;
 }
 
-.sk-stamp {
-  width: 136rpx;
-  height: 24rpx;
-  border-radius: $border-radius-sm;
-}
-
-.sk-heading {
-  display: flex;
-  flex-direction: column;
-  gap: 18rpx;
-}
-
-.sk-title-line {
-  height: 40rpx;
-  border-radius: $border-radius-sm;
-}
-
-.sk-w-100 {
-  width: 100%;
-}
-
-.sk-w-94 {
-  width: 94%;
-}
-
-.sk-w-88 {
-  width: 88%;
-}
-
-.sk-w-86 {
+.sk-title {
   width: 86%;
-}
-
-.sk-w-62 {
-  width: 62%;
-}
-
-.sk-w-58 {
-  width: 58%;
+  height: 72rpx;
+  margin-top: $spacing-xl;
 }
 
 .sk-author {
-  display: flex;
-  align-items: center;
-  gap: $spacing-md;
+  width: 48%;
+  height: 76rpx;
   margin-top: $spacing-xl;
 }
 
-.sk-avatar {
-  width: 64rpx;
-  height: 64rpx;
-  border-radius: $border-radius-full;
-}
-
-.sk-name {
-  width: 128rpx;
-  height: 24rpx;
-  border-radius: $border-radius-sm;
-}
-
-.sk-body {
-  display: flex;
-  flex-direction: column;
-  gap: 28rpx;
-  margin-top: 48rpx;
-}
-
-.sk-text {
-  height: 24rpx;
-}
-
-.sk-thumbs {
-  display: flex;
-  gap: $spacing-lg;
-  margin-top: 48rpx;
-}
-
-.sk-thumb {
-  width: 192rpx;
-  height: 192rpx;
-  border-radius: $border-radius-xl;
-}
-
-@keyframes sk-breathe {
-  0%,
-  100% {
-    opacity: 0.45;
-  }
-  50% {
-    opacity: 0.9;
-  }
-}
-
-// ---- 失败态 ------------------------------------------------
-.error-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 70vh;
-  padding: 88rpx 48rpx 80rpx;
-  background: $color-bg-card;
-  border-radius: $component-card-radius;
-  box-shadow: $shadow-sm;
-  text-align: center;
-}
-
-.error-orb {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 112rpx;
-  height: 112rpx;
-  border-radius: $border-radius-full;
-  background: $color-semantic-danger-bg;
-}
-
-.error-icon {
-  color: $color-semantic-danger;
-  font-family: remixicon;
-  font-size: 52rpx;
-  line-height: 1;
-}
-
-.revoked-orb {
-  background: $color-semantic-warning-bg;
-}
-
-.revoked-icon {
-  color: $color-semantic-warning;
-}
-
-.error-title {
+.sk-line {
+  width: 100%;
+  height: 28rpx;
   margin-top: $spacing-xl;
-  color: $color-text-primary;
-  font-size: $typography-font-size-2xl;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1.4;
 }
 
-.error-desc {
+.sk-line.is-short {
+  width: 72%;
   margin-top: $spacing-md;
-  color: $color-text-muted;
-  font-size: $typography-font-size-base;
-  line-height: 1.6;
 }
 
-.retry-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 240rpx;
-  height: $component-input-height;
-  margin-top: 48rpx;
-  padding: 0 48rpx;
-  border: 1rpx solid $color-border-hairline;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
-  color: $color-text-primary;
-  font-size: $typography-font-size-md;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1;
-  transition:
-    background-color $animation-duration-fast $animation-easing-default,
-    transform $animation-duration-fast $animation-easing-default;
-
-  &:active {
-    transform: scale(0.99);
-    background: $color-bg-page;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sk {
-    animation: none;
-    opacity: 0.6;
-  }
-
-  .att-thumb,
-  .confirm-btn,
-  .retry-btn {
-    transition: none;
-  }
+.sk-attachment {
+  width: 100%;
+  height: 168rpx;
+  margin-top: $spacing-2xl;
+  border-radius: $border-radius-dna-card;
 }
 </style>

@@ -139,18 +139,21 @@ func TestPickupStudents_AuthorizedPersonList(t *testing.T) {
 	// 有效：两个不同关系（按 id 升序即创建顺序）
 	f.makeAuthorizationWithRelation(t, "奶奶（张三）", "grandmother", 1, 1, nil)
 	f.makeAuthorizationWithRelation(t, "爸爸（王明）", "father", 1, 1, nil)
-	// 无效：未审核 / 已撤销 / 软删，三种都不得出现在列表里
+	// 无效：未审核 / 已撤销 / 软删 / 关闭允许接走，四种都不得出现在列表里
 	f.makeAuthorizationWithRelation(t, "叔叔（王强）", "uncle", 0, 1, nil)
 	f.makeAuthorizationWithRelation(t, "阿姨（李梅）", "aunt", 1, 0, nil)
 	softDeletedID := f.makeAuthorizationWithRelation(t, "爷爷（王老）", "grandfather", 1, 1, nil)
 	require.NoError(t, repository.NewPickupRepo(f.svc.db).
 		SoftDeleteAuthorization(ctx(), f.studentID, softDeletedID))
+	disabledID := f.makeAuthorizationWithRelation(t, "暂不接走（王芳）", "aunt", 1, 1, nil)
+	require.NoError(t, f.svc.db.Model(&domain.PickupAuthorization{}).
+		Where("id = ?", disabledID).Update("allow_pickup", false).Error)
 
 	item := f.pickupItem(t, "all")
 
 	persons, ok := item["authorized_person_list"].([]pickupAuthorizedPerson)
 	require.True(t, ok, "authorized_person_list 必须是结构化数组")
-	require.Len(t, persons, 2, "未审核/已撤销/软删的授权人都必须被过滤")
+	require.Len(t, persons, 2, "未审核/已撤销/软删/关闭允许接走的授权人都必须被过滤")
 	assert.Equal(t, pickupAuthorizedPerson{Name: "奶奶（张三）", Relation: "grandmother"}, persons[0])
 	assert.Equal(t, pickupAuthorizedPerson{Name: "爸爸（王明）", Relation: "father"}, persons[1])
 

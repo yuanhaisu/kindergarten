@@ -2,24 +2,6 @@
    表单规则对齐 teacher/src/pages/tasks/index.vue 的 defaultForm / createTask。
    Shared tokens and the share card live in ../../_shared/teacher-dna.css. */
 
-/* ---------- B/C 参考横幅（v1 之外的允许补交） ---------- */
-
-.bc-banner {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  margin: 0 0 10px;
-  padding: 8px 12px;
-  border: 1px solid color-mix(in srgb, var(--terracotta) 26%, transparent);
-  border-radius: var(--r-card);
-  background: var(--marigold-soft);
-  color: var(--terracotta-deep);
-  font-size: var(--t-caption);
-  line-height: 1.45;
-}
-
-.bc-banner b { font-weight: 600; }
-
 /* ---------- result strips ---------- */
 
 .success-strip,

@@ -8,7 +8,7 @@ import * as vue from "vue"
 import { renderToString } from "@vue/server-renderer"
 
 import * as time from "../src/utils/time.js"
-import { LEAVE_STATUS, LEAVE_TYPES, leaveStatusTitle, leaveStatusTone } from "../src/utils/leave.js"
+import { LEAVE_STATUS, LEAVE_TYPES, leaveStatusLabel, leaveStatusTitle, leaveStatusTone, leaveTypeLabel } from "../src/utils/leave.js"
 import { createMediaErrorHandler } from "../src/utils/mediaRefresh.js"
 
 const vueBindings = Object.fromEntries(
@@ -264,8 +264,14 @@ function createLeaveDetailHarness(t, overrides = {}) {
     cancelLeave: async () => ({ data: {} }),
     ...time,
     LEAVE_STATUS,
+    leaveStatusLabel,
     leaveStatusTitle,
     leaveStatusTone,
+    leaveTypeLabel,
+    DnaPage,
+    DnaCard,
+    DnaButton,
+    DnaStateBlock,
     PageShell,
     ...overrides.fetchers
   }
@@ -589,7 +595,7 @@ test("待审批、已同意与已拒绝详情保留原行为且不显示重新�
       await harness.load(101)
       const html = await harness.render()
       assert.doesNotMatch(html, /class="resubmit-btn"|会带出原请假信息/)
-      if (status === LEAVE_STATUS.PENDING) assert.match(html, /撤销申请/)
+      if (status === LEAVE_STATUS.PENDING) assert.match(html, /撤回申请/)
       else assert.match(html, /已结束的申请不可撤销，如需再次请假请重新提交/)
     })
   }

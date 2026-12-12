@@ -1,6 +1,6 @@
 # 家长端（Parent Mini-Program）产品测试用例
 
-> 版本: 1.0 | 最后更新: 2026-12-02
+> 版本: 1.0 | 最后更新: 2026-12-11
 > ID 体系: `TC-PRN-{MODULE}-{NNNN}`
 > 状态: 🔲 未执行 | ✅ 已通过 | ❌ 失败
 > 优先级: P0（核心流程）| P1（重要功能）| P2（边缘场景）
@@ -59,14 +59,14 @@
 |-------|------|---|------|------|
 | TC-PRN-NOTI-001 | 通知列表-按学生维度 | P0 | FUNC | 🔲 |
 | TC-PRN-NOTI-002 | 通知详情-查看完整内容 | P0 | FUNC | 🔲 |
-| TC-PRN-NOTI-003 | 确认收到（need_confirm=true） | P0 | FUNC | 🔲 |
-| TC-PRN-NOTI-004 | 通知列表-空数据 | P1 | UX | 🔲 |
-| TC-PRN-NOTI-005 | 通知列表-全部/未读/待我确认服务端筛选与 chip 计数 | P0 | FUNC | 🔲 |
-| TC-PRN-NOTI-006 | 通知列表-确认徽标/已确认态/未读点/作者时间 | P0 | UX | 🔲 |
-| TC-PRN-NOTI-007 | 通知列表-onShow 返回刷新与确认回写 | P0 | FUNC | 🔲 |
-| TC-PRN-NOTI-008 | 通知详情-作者角色/附件类型大小/无需确认 | P0 | FUNC | 🔲 |
-| TC-PRN-NOTI-009 | 通知详情-读态写入时机与失败处理 | P0 | FUNC | 🔲 |
-| TC-PRN-NOTI-010 | 通知详情-确认失败映射（40013/404/网络/5xx）与成功 banner | P0 | FUNC | 🔲 |
+| TC-PRN-NOTI-003 | 确认收到（need_confirm=true） | P0 | FUNC | 🚧 `TestParentConfirm_*` 已纳入 CI 选择器与逐用例 fail-closed 名单（含消息回写/回滚）；真实 MySQL 执行待本 PR CI，#325 DevTools 验收未做 |
+| TC-PRN-NOTI-004 | 通知列表-空数据 | P1 | UX | 🚧 DNA B 空态自动化通过；真实 DevTools/读屏/视觉验收待 #325，保持 pending |
+| TC-PRN-NOTI-005 | 通知列表-全部/未读/待我确认服务端筛选与 chip 计数 | P0 | FUNC | 🚧 服务端参数与家庭计数自动化通过；真实 DevTools 验收待 #325 |
+| TC-PRN-NOTI-006 | 通知列表-确认徽标/已确认态/未读点/作者时间 | P0 | UX | 🚧 confirmed/待确认/无徽标与未读点行为断言通过；真实 DevTools/读屏/视觉验收待 #325，保持 pending |
+| TC-PRN-NOTI-007 | 通知列表-onShow 返回刷新与确认回写 | P0 | FUNC | 🚧 onShow 静默刷新与计数归零自动化通过；真实 DevTools 验收待 #325 |
+| TC-PRN-NOTI-008 | 通知详情-作者角色/附件类型大小/无需确认 | P0 | FUNC | 🚧 真实附件字段、预览、保存失败刷新签名重试、非图片不提供保存自动化通过；真实 DevTools 验收待 #325 |
+| TC-PRN-NOTI-009 | 通知详情-读态写入时机与失败处理 | P0 | FUNC | 🚧 详情只写一次已读且不伪造 read_at 自动化通过；真实 DevTools 验收待 #325 |
+| TC-PRN-NOTI-010 | 通知详情-确认失败映射（40013/404/网络/5xx）与成功 banner | P0 | FUNC | 🚧 提交中/失败/成功/40013 与 404 撤回只读/撤回且曾确认不显示 banner 自动化通过；真实 DevTools 验收待 #325 |
 
 ---
 
@@ -152,8 +152,8 @@
 
 | TC ID | 名称 | P | 类型 | 状态 |
 |-------|------|---|------|------|
-| TC-PRN-CLS-001 | 班级信息-老师/学生 | P1 | FUNC | 🔲 |
-| TC-PRN-CLS-002 | 班级日历-查看事件 | P1 | FUNC | 🔲 |
+| TC-PRN-CLS-001 | 班级信息 DNA B-真实字段、field/call-unavailable、空错态与返回 | P1 | UI | 🚧 自动化渲染与交互断言通过；真实 DevTools/DNA runtime evidence 待 #325，保持 pending |
+| TC-PRN-CLS-002 | 班级日历 DNA B-default/empty-month/event、月份切换、通知深链与错误重试 | P1 | UI | 🚧 自动化渲染与交互断言通过；真实 DevTools/DNA runtime evidence 待 #325，保持 pending |
 
 ---
 
@@ -189,6 +189,7 @@
 | TC ID | 名称 | P | 类型 | 状态 |
 |-------|------|---|------|------|
 | TC-PRN-SET-001 | 个人设置-查看/编辑 | P1 | FUNC | 🔲 |
+| TC-PRN-SET-002 | G1 班内共享只读常开：不渲染开关、不提供关闭入口，设置写入不包含 `allow_class_share`（supersede TC-NEW-PPS-0005 的 Phase 1 UI 待验口径） | P1 | FUNC | ✅ `parent/tests/settings-page.test.mjs` |
 
 ---
 
@@ -233,7 +234,7 @@
 | STD 学生 | 3 | 0 | 3 | 0 |
 | FBK 反馈 | 2 | 0 | 0 | 2 |
 | MSG 消息 | 1 | 0 | 1 | 0 |
-| SET 设置 | 1 | 0 | 1 | 0 |
+| SET 设置 | 2 | 0 | 2 | 0 |
 | PROF 个人中心 | 2 | 0 | 2 | 0 |
 | GLOBAL 全局 | 8 | 1 | 4 | 3 |
-| **合计** | **81** | **33** | **37** | **11** |
+| **合计** | **82** | **33** | **38** | **11** |

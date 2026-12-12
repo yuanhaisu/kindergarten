@@ -2,7 +2,7 @@
 
 > 设计：`docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/06-notice-index`
 > 契约：`backend/api/api-parent/02-notice.md`
-> 状态：P2 通知模块；设计基线 `design-v1.0.1` / `520152e`
+> 状态：DNA B 代码已实现；真实 DevTools/读屏/视觉验收待 #325，保持 pending
 
 ## 1. 页面定位
 
@@ -77,7 +77,7 @@
 1. **待我确认** = `need_confirm=true` 且 `is_confirmed=false`；包含未读和已读未确认。
 2. **已确认** = `is_confirmed=true`；确认后从未读/待确认语义中移除。
 3. **未读** = `is_read=false`；打开通知即已读，读态与确认态分离。
-4. **v1 不做确认截止**：不渲染 `confirm_deadline`、不出现「已截止 / 逾期」。
+4. **v1 不做确认截止**：不出现「已截止 / 逾期」。
 5. **v1 不做报名**：普通通知卡只读；`07?variant=signup` 是 B/C 深链，不进 v1。
 6. **不展示回执统计**：家长列表不显示「N 位家长已读/已确认」。
 7. **A 页面不出现 public/star/points/draft**；不出现「老师已阅」。
@@ -86,7 +86,7 @@
 
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
-| 通知列表 | `GET /parent/notices?pending&is_read&page&page_size` | `id,category,category_label,title,content_preview,need_confirm,confirm_deadline,is_read,is_confirmed,attachments_count,creator.{nickname,role,role_label,class_name},published_at`；响应含家庭级 `pending_count` / `unread_count` | 已有 |
+| 通知列表 | `GET /parent/notices?pending&is_read&page&page_size` | `id,category,category_label,title,content_preview,need_confirm,is_read,is_confirmed,attachments_count,creator.{nickname,role,role_label,class_name},published_at`；响应含家庭级 `pending_count` / `unread_count` | 已有 |
 | 通知详情 | `GET /parent/notices/:id` | 同上 + `content,read_at,attachments` | 07 使用 |
 | 确认 | `PUT /parent/notices/:id/confirm` | `is_confirmed,confirmed_at` | 07a 使用 |
 | 首页概览 | `GET /parent/home/overview` | 当前孩子 | 页头使用 |
@@ -95,7 +95,7 @@
 
 - ✅ **待我确认筛选（2026-12-02 已解决）**：契约支持 `pending=true`（`need_confirm=true && is_confirmed=false`）；列表改为服务端过滤，分页 `total` 为筛选后总数。
 - ✅ **待确认 / 未读计数（2026-12-02 已解决）**：列表响应返回家庭级、按通知去重的 `pending_count` / `unread_count`，chip 直接消费；计数不随筛选变化。
-- `[TBC]` `confirm_deadline` 契约存在但 v1 不渲染；接入时不得显示截止/逾期。
+- 通知确认不设截止；接入时不得显示截止/逾期。
 - `[TBC]` 通知卡 `notice=parent-meeting` / `weekly-menu` 是设计内容 key，生产应使用真实 `id`。
 - `[TBC]` 分页：设计只展示 4 条，无分页器；生产 `page_size=20` 时是否加载更多需定义。
 - ✅ **徽标规则（2026-12-02 已解决）**：仅 `need_confirm=true` 渲染「待我确认/已确认」徽标；`need_confirm=false` 不渲染，设计稿「已确认」按数据集特例处理。
@@ -117,6 +117,7 @@
 - [ ] AC10：仅 `need_confirm=true` 的卡片显示「待我确认/已确认」徽标；未读圆点、作者、时间正确；待我确认筛选包含已读未确认。（TC-PRN-NOTI-006）
 - [ ] AC11：`onShow` 返回列表时静默刷新；确认后待确认项从筛选结果消失、计数减 1；不引入轮询或事件总线。（TC-PRN-NOTI-007）
 - [ ] AC12：空态按筛选分流（待我确认/未读/全部）；列表空态提供「回到首页」。
+- [ ] AC13：DNA B 的 bone 画布、松绿标题、发丝线白卡与橙色未读点落地；default/empty/pending/confirmed/error 自动化状态断言通过，真实 DevTools/读屏/视觉验收待 #325。（TC-PRN-NOTI-004、TC-PRN-NOTI-006）
 
 ## 10. 待决 / TBC
 

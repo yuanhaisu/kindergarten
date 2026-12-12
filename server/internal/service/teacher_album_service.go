@@ -202,11 +202,6 @@ func (s *TeacherPortalService) GetAlbum(ctx context.Context, tc *TeacherPortalCo
 		return nil, err
 	}
 
-	unauthorized, err := s.countUnauthorizedAlbumPhotos(ctx, tc.KindergartenID, photos, photoStudents, participants)
-	if err != nil {
-		return nil, err
-	}
-
 	photoList := make([]map[string]any, 0, len(photos))
 	for _, p := range photos {
 		students := make([]map[string]any, 0, len(photoStudents[p.ID]))
@@ -236,62 +231,8 @@ func (s *TeacherPortalService) GetAlbum(ctx context.Context, tc *TeacherPortalCo
 	out := teacherAlbumListItem(album)
 	out["album_students"] = participantList
 	out["photos"] = photoList
-	out["unauthorized_photo_count"] = unauthorized
+	out["unauthorized_photo_count"] = 0
 	return out, nil
-}
-
-// countUnauthorizedAlbumPhotos 发布预览用：统计「含未开启班内共享幼儿」的照片数。
-// 照片有逐张关联时以逐张为准；没有时按相册级参与者兜底（design D4）。
-func (s *TeacherPortalService) countUnauthorizedAlbumPhotos(
-	ctx context.Context,
-	kindergartenID uint64,
-	photos []domain.AlbumPhoto,
-	photoStudents map[uint64][]repository.AlbumStudentRow,
-	participants []repository.AlbumStudentRow,
-) (int, error) {
-	seen := make(map[uint64]bool)
-	studentIDs := make([]uint64, 0, len(participants))
-	add := func(id uint64) {
-		if id == 0 || seen[id] {
-			return
-		}
-		seen[id] = true
-		studentIDs = append(studentIDs, id)
-	}
-	for _, st := range participants {
-		add(st.StudentID)
-	}
-	for _, rows := range photoStudents {
-		for _, st := range rows {
-			add(st.StudentID)
-		}
-	}
-	if len(studentIDs) == 0 {
-		return 0, nil
-	}
-
-	optOut, err := s.albumRepo().ListOptOutStudentIDs(ctx, kindergartenID, studentIDs)
-	if err != nil {
-		return 0, err
-	}
-	if len(optOut) == 0 {
-		return 0, nil
-	}
-
-	count := 0
-	for _, p := range photos {
-		effective := photoStudents[p.ID]
-		if len(effective) == 0 {
-			effective = participants
-		}
-		for _, st := range effective {
-			if optOut[st.StudentID] {
-				count++
-				break
-			}
-		}
-	}
-	return count, nil
 }
 
 // CreateAlbum 创建相册草稿。整单校验：任一字段非法都不落库。

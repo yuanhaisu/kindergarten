@@ -12,7 +12,7 @@ import (
 //
 // 媒体引用散落在数十个 DTO / map 里，逐个 service 改既容易漏，也会把
 // OSS 依赖扩散到所有业务层。这里在 JSON 序列化前遍历一次 data，把
-// file_url / thumb_url / cover_url / avatar / media_url / face_url
+// file_url / thumb_url / cover_url / cover_urls / avatar / media_url / face_url
 // 统一换成短期签名 URL；非 OSS 来源（微信头像等）原样保留。
 const maxMediaSignDepth = 12
 
@@ -164,12 +164,8 @@ func signedMediaValue(v reflect.Value, signer func(string, bool) string, thumb b
 		if v.IsNil() {
 			return v, false
 		}
-		elem := v.Elem()
-		if elem.Kind() != reflect.String {
-			return v, false
-		}
-		signed := reflect.ValueOf(signer(elem.String(), thumb))
-		if !signed.Type().AssignableTo(v.Type()) {
+		signed, ok := signedMediaValue(v.Elem(), signer, thumb)
+		if !ok || !signed.Type().AssignableTo(v.Type()) {
 			return v, false
 		}
 		out := reflect.New(v.Type()).Elem()
@@ -206,8 +202,8 @@ func jsonFieldName(field reflect.StructField) string {
 
 func isMediaKey(key string) bool {
 	switch strings.ToLower(key) {
-	case "file_url", "thumb_url", "cover_url", "avatar", "media_url", "face_url", "logo_url",
-		"fileurl", "thumburl", "coverurl", "mediaurl", "faceurl", "logourl":
+	case "file_url", "thumb_url", "cover_url", "cover_urls", "avatar", "media_url", "face_url", "logo_url",
+		"fileurl", "thumburl", "coverurl", "coverurls", "mediaurl", "faceurl", "logourl":
 		return true
 	default:
 		return false

@@ -29,7 +29,7 @@ const (
 //
 // 与 PickupAuthorization.Status（1 有效 / 0 已撤销）是两套独立状态：
 // 审核通过不代表未过期。统一的「有效授权人」口径由 PickupAuthorization.ValidAt 定义 ——
-// status=1 && review_status=1 && (expire_at 为空或未过期)。
+// status=1 && review_status=1 && allow_pickup=true && (expire_at 为空或未过期)。
 type PickupReviewStatus int8
 
 const (
@@ -120,6 +120,7 @@ func (a *PickupAuthorization) ValidAt(now time.Time) bool {
 	return a != nil &&
 		a.Status == 1 &&
 		a.ReviewStatus == 1 &&
+		a.AllowPickup &&
 		(a.ExpireAt == nil || !a.ExpireAt.Before(now))
 }
 
@@ -164,3 +165,39 @@ type PickupDailyDesignation struct {
 }
 
 func (PickupDailyDesignation) TableName() string { return "pickup_daily_designations" }
+
+// PickupVerificationStatus 老师门口接送核验状态。
+// pending 不落接送记录；confirm 才创建记录并焚毁二维码。
+type PickupVerificationStatus int8
+
+const (
+	PickupVerificationPending   PickupVerificationStatus = 1
+	PickupVerificationConfirmed PickupVerificationStatus = 2
+	PickupVerificationCancelled PickupVerificationStatus = 3
+	PickupVerificationExpired   PickupVerificationStatus = 4
+)
+
+// PickupVerification 一次扫码后的待确认核验。
+//
+// ActiveQRCodeID 是「同一二维码同时只能有一个待确认核验」的数据库占位：
+// pending 时等于 QRCodeID，confirm/cancel/expire 后置 NULL。二维码本身在 pending
+// 期间仍保持 active，取消或过期后可重新扫码；confirm 才作废二维码并落接送记录。
+type PickupVerification struct {
+	BaseModel
+	KindergartenID  uint64                   `json:"kindergarten_id" gorm:"not null;index"`
+	ClassID         uint64                   `json:"class_id" gorm:"not null;index"`
+	StudentID       uint64                   `json:"student_id" gorm:"not null;index"`
+	QRCodeID        uint64                   `json:"qr_code_id" gorm:"not null;index"`
+	AuthorizationID uint64                   `json:"authorization_id" gorm:"not null;index"`
+	Status          PickupVerificationStatus `json:"status" gorm:"not null;index"`
+	ActiveQRCodeID  *uint64                  `json:"active_qr_code_id,omitempty" gorm:"uniqueIndex:idx_pickup_verifications_active_qr"`
+	ExpiresAt       time.Time                `json:"expires_at" gorm:"not null;index"`
+	VerifiedAt      time.Time                `json:"verified_at" gorm:"not null"`
+	ConfirmedAt     *time.Time               `json:"confirmed_at,omitempty"`
+	CancelledAt     *time.Time               `json:"cancelled_at,omitempty"`
+	PickupRecordID  *uint64                  `json:"pickup_record_id,omitempty" gorm:"uniqueIndex:idx_pickup_verifications_record"`
+	CreatedBy       uint64                   `json:"created_by" gorm:"not null;index"`
+	ConfirmedBy     *uint64                  `json:"confirmed_by,omitempty"`
+}
+
+func (PickupVerification) TableName() string { return "pickup_verifications" }

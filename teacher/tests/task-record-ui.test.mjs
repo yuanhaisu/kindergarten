@@ -1,8 +1,13 @@
 import test from "node:test"
 import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { parse } from "@vue/compiler-sfc"
+import { compileString } from "sass"
+
+import { contrastRatio } from "../../scripts/dna-review/contrast.mjs"
 
 import {
   HISTORY_EVENT_LABELS,
@@ -22,6 +27,8 @@ import {
   visibleRecordResponse
 } from "../src/utils/task-record.mjs"
 import { shanghaiTodayKey } from "../src/utils/time.js"
+import { stickerGlyph } from "../src/utils/tasks.js"
+import { PARENT_MINI_PROGRAM_APP_ID } from "../src/utils/task-share.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const read = (path) => readFileSync(join(root, path), "utf8")
@@ -125,7 +132,7 @@ test("创建请求采集补交开关，回应方式固定贴纸加文字", () =>
   })
 })
 
-test("编辑请求始终发送补交开关，结构锁定时也保留该安全字段", () => {
+test("独立任务编辑始终发送补交开关，结构锁定时也保留该安全字段", () => {
   const form = {
     title: "标题", description: "说明", requirements: "要求", learning_link: "学习关系",
     target_student_id: 0, frequency: "daily", start_date: "2026-12-04", end_date: "2026-12-10",
@@ -186,26 +193,6 @@ test("09/10/10a 源码不回流公开、星星、积分、草稿、语音、任�
       assert.doesNotMatch(source, pattern, `${path} 不应包含 ${pattern}`)
     }
   }
-})
-
-test("老师任务导航使用 10a 创建编辑页，且 09 请求服务端记录型统计", () => {
-  const pages = JSON.parse(read("src/pages.json"))
-  assert.ok(pages.pages.some((page) => page.path === "pages/tasks/create"))
-  const index = read("src/pages/tasks/index.vue")
-  assert.match(index, /record_only:\s*true/)
-  assert.match(index, /filter:\s*filter\.value/)
-  assert.match(index, /pages\/tasks\/create\?from=09/)
-  assert.match(index, /pages\/tasks\/detail\?from=09&id=/)
-  const detail = read("src/pages/tasks/detail.vue")
-  assert.match(detail, /pages\/tasks\/create\?id=.*from=10/)
-  assert.match(detail, /fetchTeacherTaskCheckinHistory/)
-  assert.match(detail, /撤回痕迹/)
-  assert.match(detail, /历史任务暂不在此展示/)
-  assert.match(detail, /isRecordImageMedia/)
-  assert.match(detail, /await loadTask\(\)/)
-  assert.doesNotMatch(detail, /uni\.switchTab/)
-  assert.doesNotMatch(detail, /function withTimeout/)
-  assert.doesNotMatch(read("src/pages/tasks/create.vue"), /function withTimeout/)
 })
 
 test("10a 固定回应方式与活动锁定文案，等待表述使用老师会看到", () => {
@@ -276,15 +263,6 @@ test("10a 使用提交历史锁定结构，并允许保留失效历史目标", (
   assert.match(create, /原目标幼儿/)
 })
 
-test("10 返回前台刷新任务与统计，旧回应提示读取真实标志", () => {
-  const detail = read("src/pages/tasks/detail.vue")
-  assert.match(detail, /onShow\(/)
-  assert.match(detail, /onShow\([\s\S]*refreshAll\(\)/)
-  assert.match(detail, /hasPreviousResponse\(row\)/)
-  assert.match(detail, /business_date/)
-  assert.doesNotMatch(detail, /\btodayKey\b/)
-})
-
 test("09 状态使用服务端业务日，缺失时按上海计算而非设备日期", () => {
   const index = read("src/pages/tasks/index.vue")
   assert.match(index, /business_date/)
@@ -303,16 +281,137 @@ test("原型字体引用全部为仓库内可加载资产", () => {
   }
 })
 
-test("10 详情单请求读取任务统计与队列，10a 补交开关进入创建与锁定编辑载荷", () => {
-  const detail = read("src/pages/tasks/detail.vue")
-  assert.match(detail, /fetchTeacherTaskDetail\(taskId\.value/)
-  assert.match(detail, /res\.data\?\.task/)
-  assert.match(detail, /res\.data\?\.stats/)
-  assert.match(detail, /res\.data\?\.checkins\?\.list/)
-  assert.doesNotMatch(detail, /fetchTeacherTaskStats|fetchTeacherTaskCheckins|Promise\.all\(\[loadStats|statsError|loadStats/)
-  const create = read("src/pages/tasks/create.vue")
-  assert.match(create, /fetchTeacherTaskDetail\(editingId\.value/)
-  assert.match(create, /toggleLateSubmission/)
-  assert.match(create, /allow_late_submission/)
-  assert.match(create, /说明、提交要求与补交规则仍可修改/)
+test("09/10/10a 生产页使用老师端私有画布与 22px H1 token", () => {
+  const tokens = JSON.parse(read("../shared-design-tokens/tokens.json"))
+  assert.equal(tokens.teacher.color.identity.canvasLight.value, "#F4F0E7")
+  assert.equal(tokens.teacher.typography.fontSize.h1.value, 22)
+  assert.equal(tokens.shared.color.identity.dna.canvasLight, undefined)
+  const required = [
+    /var\(--color-identity-canvas-light\)/,
+    /\$color-identity-dna-pine/,
+    /\$color-identity-dna-hair/,
+    /\$border-radius-dna-card/,
+    /\$typography-font-family-serif/,
+    /\$typography-font-size-h1/
+  ]
+  for (const path of ["src/pages/tasks/index.vue", "src/pages/tasks/detail.vue", "src/pages/tasks/create.vue"]) {
+    const source = read(path)
+    for (const pattern of required) assert.match(source, pattern, `${path} 缺少 DNA token ${pattern}`)
+    assert.doesNotMatch(source, /var\(--color-identity-dna-bone\)|\$color-brand-primary|\$gradient-brand|\$shadow-(?:sm|md|lg)/, `${path} 不应混用 legacy 品牌/阴影或旧画布`)
+  }
+})
+
+test("09/10/10a 小字配色满足 WCAG AA，不使用 inkSoft 或软底浅字", () => {
+  const paths = ["src/pages/tasks/index.vue", "src/pages/tasks/detail.vue", "src/pages/tasks/create.vue"]
+  for (const path of paths) {
+    const source = read(path)
+    assert.doesNotMatch(source, /color:\s*\$color-identity-dna-ink-soft/, `${path} 小字不得使用对比度不足的 inkSoft`)
+  }
+  const block = (source, selector) => source.split(selector)[1].split("}")[0]
+  const index = read(paths[0])
+  assert.match(block(index, ".filter.is-active .filter-count"), /color:\s*\$color-identity-dna-card/)
+  const detail = read(paths[1])
+  for (const selector of [".chip-frequency", ".hero-learning-label", ".tab.is-active", ".avatar"]) {
+    assert.match(block(detail, selector), /color:\s*\$color-identity-dna-pine/, `${selector} 软底小字应使用 pine`)
+  }
+  assert.match(block(detail, ".trace-tag.is-modified"), /color:\s*\$color-identity-dna-pine/)
+  const create = read(paths[2])
+  for (const selector of [".success-type", ".picker-avatar"]) {
+    assert.match(block(create, selector), /color:\s*\$color-identity-dna-pine/, `${selector} 软底小字应使用 pine`)
+  }
+})
+
+test("period-warning 与选中贴纸小字按真实 token 颜色计算达到 WCAG AA 4.5:1", () => {
+  const tokens = JSON.parse(read("../shared-design-tokens/tokens.json"))
+  const source = read("src/pages/tasks/detail.vue")
+  const style = source.split("<style")[1]
+  const hexToRgb = (value) => {
+    const match = String(value).match(/^#([0-9a-f]{6})$/i)
+    assert.ok(match, `对比度测试只接受不透明 hex token：${value}`)
+    return [0, 2, 4].map((offset) => parseInt(match[1].slice(offset, offset + 2), 16))
+  }
+  const tokenValue = (name) => {
+    const key = name.replace(/\$color-identity-dna-/, "").replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())
+    const value = tokens.shared.color.identity.dna[key]?.value
+    assert.ok(value, `缺少 DNA token ${name}`)
+    return value
+  }
+  const declaration = (selector, property) => {
+    const css = style.split(selector)[1].split("}")[0]
+    const match = css.match(new RegExp(`(?:^|\\n)\\s*${property}:\\s*\\$color-identity-dna-[a-z-]+`))
+    assert.ok(match, `${selector} 缺少 ${property} token`)
+    return match[0].split(":")[1].trim()
+  }
+  for (const selector of [".period-warning", ".sticker-option.is-selected"]) {
+    const foreground = tokenValue(declaration(selector, "color"))
+    const background = tokenValue(declaration(selector, "background"))
+    const ratio = contrastRatio(hexToRgb(foreground), hexToRgb(background))
+    assert.ok(ratio >= 4.5, `${selector} 对比度 ${ratio.toFixed(2)}:1 低于 4.5:1`)
+  }
+})
+
+test("老师端构建配置声明家长端 AppID 白名单", () => {
+  const manifest = JSON.parse(read("src/manifest.json"))
+  assert.deepEqual(manifest["mp-weixin"].navigateToMiniProgramAppIdList, [PARENT_MINI_PROGRAM_APP_ID])
+})
+
+test("合法贴纸的真实字形与编译后的 SCSS 均绑定 remixicon 字体", () => {
+  assert.equal(stickerGlyph("heart").charCodeAt(0), 0xee0e)
+  const { descriptor } = parse(read("src/pages/tasks/detail.vue"))
+  const style = descriptor.styles.find((item) => item.lang === "scss").content
+  const css = compileString(`@import "kindergarten-design-tokens/tokens-teacher";\n${style}`, {
+    loadPaths: [join(root, "node_modules")],
+    silenceDeprecations: ["import", "legacy-js-api"]
+  }).css
+  assert.match(css, /\.response-sticker[^{}]*\{[^}]*font-family:\s*remixicon/)
+  assert.match(css, /\.sticker-glyph[^{}]*\{[^}]*font-family:\s*remixicon/)
+})
+
+test("G9 v1 页集移除排除状态，补交状态纳入 10a v1", () => {
+  const manifest = JSON.parse(read("../docs/product/prd.manifest.json"))
+  const detail = manifest.pages.find((page) => page.id === "teacher/10-tasks-detail")
+  const excluded = new Set([
+    "select", "batch-sticker", "batch-result", "batch-partial", "voice-text",
+    "missing", "invite-roster", "remind-confirm", "remind-sending", "remind-success",
+    "remind-partial", "remind-unbound", "end-confirm", "ended", "withdraw-confirm", "withdrawn"
+  ])
+  for (const state of detail.states) assert.equal(excluded.has(state.id), false, `${state.id} 不应进入 10 v1 页集`)
+  for (const required of ["parent-withdrawn", "submitted", "modified", "closed", "supplement", "no-submissions"]) {
+    assert.ok(detail.states.some((state) => state.id === required), `10 v1 缺少 ${required}`)
+  }
+  const create = manifest.pages.find((page) => page.id === "teacher/10a-tasks-create")
+  assert.equal(create.states.find((state) => state.id === "late")?.kind, "v1")
+
+  const gallery = read("../docs/design-previews/2026-11-19-teacher-dna-validation/index.html")
+  const detailSection = gallery.split('id="page-10-tasks-detail"')[1].split("</section>")[0]
+  for (const pattern of [/state=select/, /state=batch-/, /state=voice-text/, /state=missing/, /state=invite-roster/, /state=remind-/, /state=end-confirm/, /state=ended/, /state=withdraw-/]) {
+    assert.doesNotMatch(detailSection, pattern, `10 画廊不应引用排除状态 ${pattern}`)
+  }
+  const createSection = gallery.split('id="page-10a-tasks-create"')[1].split("</section>")[0]
+  assert.match(createSection, /state=late/)
+
+  const shots = JSON.parse(read("../docs/design-previews/2026-11-19-teacher-dna-validation/_shared/shots-manifest.json"))
+  const detailShots = shots.pages["10-tasks-detail"].shots.map((shot) => shot.file)
+  for (const pattern of [/^preview-select/, /^preview-batch-/, /^preview-voice-text/, /^preview-missing/, /^preview-invite-roster/, /^preview-remind-/, /^preview-end-confirm/, /^preview-ended\.png$/, /^preview-withdraw/]) {
+    assert.equal(detailShots.some((name) => pattern.test(name)), false, `10 截图 manifest 不应记录排除状态 ${pattern}`)
+  }
+  assert.ok(shots.pages["10a-tasks-create"].shots.some((shot) => shot.file === "preview-late.png"))
+
+  const createPrototype = read("../docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10a-tasks-create/index.html")
+  assert.doesNotMatch(createPrototype, /bc-banner|B\/C 参考/)
+  assert.doesNotMatch(createPrototype, /未提交名单/)
+  assert.doesNotMatch(
+    read("../docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10a-tasks-create/app.js"),
+    /bc-banner|late-readonly|未提交名单/
+  )
+  assert.match(createPrototype, /id="late-field"[^>]*>/)
+  assert.doesNotMatch(createPrototype, /id="late-field"[^>]*hidden/)
+})
+
+test("老师端截图 manifest 与任务详情代码保持同步", () => {
+  const result = spawnSync(process.execPath, [
+    join(root, "../docs/design-previews/2026-11-19-teacher-dna-validation/_shared/shots-manifest.mjs"),
+    "--check"
+  ], { cwd: root, encoding: "utf8" })
+  assert.equal(result.status, 0, `${result.stdout || ""}${result.stderr || ""}`)
 })

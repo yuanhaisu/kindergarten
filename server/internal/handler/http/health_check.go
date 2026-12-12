@@ -88,6 +88,67 @@ func (h *Handler) DoctorSubmitCheck(c *gin.Context) {
 	response.OK(c, data)
 }
 
+func (h *Handler) DoctorSubmitCheckBatch(c *gin.Context) {
+	kgID := middleware.GetKindergartenID(c)
+	if kgID == 0 {
+		response.ErrForbidden(c, "未绑定园所，请重新登录")
+		return
+	}
+	var req service.SubmitHealthCheckBatchReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.ErrValidation(c, "参数不合法")
+		return
+	}
+	data, err := h.healthCheckSvc.SubmitBatch(c.Request.Context(), kgID, middleware.GetUserID(c), req)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrHealthCheckBatchInvalid):
+			response.ErrValidation(c, err.Error())
+		case errors.Is(err, service.ErrHealthCheckBatchKeyConflict):
+			response.ErrConflict(c, "同一幂等键对应不同批量内容")
+		default:
+			response.ErrInternal(c, "批量提交失败")
+		}
+		return
+	}
+	response.OK(c, data)
+}
+
+func (h *Handler) DoctorEnsureCheck(c *gin.Context) {
+	kgID := middleware.GetKindergartenID(c)
+	if kgID == 0 {
+		response.ErrForbidden(c, "未绑定园所，请重新登录")
+		return
+	}
+	var req struct {
+		Date           string `json:"date" binding:"required"`
+		PickupRecordID uint64 `json:"pickup_record_id" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.ErrValidation(c, "参数不合法")
+		return
+	}
+	check, err := h.healthCheckSvc.EnsureCheckByPickupRecordID(c.Request.Context(), kgID, middleware.GetUserID(c), req.Date, req.PickupRecordID)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrHealthCheckQueueItemNotFound):
+			response.ErrNotFound(c, "送入记录不在当前晨检队列中")
+		case errors.Is(err, service.ErrHealthCheckDataConflict):
+			response.ErrConflict(c, "晨检脏数据与送入队列不一致")
+		case errors.Is(err, service.ErrHealthCheckBatchInvalid):
+			response.ErrValidation(c, err.Error())
+		default:
+			response.ErrInternal(c, "创建晨检记录失败")
+		}
+		return
+	}
+	response.OK(c, gin.H{
+		"id":               check.ID,
+		"pickup_record_id": check.PickupRecordID,
+		"check_status":     check.CheckStatus,
+	})
+}
+
 func (h *Handler) DoctorAddMedia(c *gin.Context) {
 	kgID := middleware.GetKindergartenID(c)
 	if kgID == 0 {

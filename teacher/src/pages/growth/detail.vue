@@ -16,15 +16,21 @@ import {
 import { fetchTeacherClassStudents } from "@/api/teacher-class"
 import { fetchTeacherAchievements, grantAchievement } from "@/api/teacher-achievements"
 import { ensureLogin } from "@/utils/login"
+import { canWriteModule, getModuleAccess, loadEntitlements, watchModuleBoundary } from "@/utils/entitlements"
 import { formatCommentTime, formatRecordTime } from "@/utils/time"
 import { relationLabel } from "@/utils/relation"
 import PageShell from "@/components/PageShell.vue"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
-const onMediaError = createMediaErrorHandler(() => ((record.value.id ? loadDetail(record.value.id) : undefined)))
+const recordId = ref(0)
+const onMediaError = createMediaErrorHandler(() => (recordId.value ? loadDetail(recordId.value) : undefined))
 
 const record = ref({})
 const comments = ref([])
 const commentTotal = ref(0)
+const commentsLoading = ref(false)
+const commentsLoaded = ref(false)
+const commentsError = ref("")
+const publishedCommentPending = ref(false)
 const commentText = ref("")
 const replyTo = ref(null)
 const inputFocused = ref(false)
@@ -32,10 +38,83 @@ const loading = ref(true)
 const hasLoaded = ref(false)
 const loadError = ref("")
 const submitting = ref(false)
+const entitlementReady = ref(false)
+const entVersion = ref(0)
+const moduleState = computed(() => {
+  entVersion.value
+  return getModuleAccess("growth").state
+})
+const canWrite = computed(() => {
+  entVersion.value
+  return canWriteModule("growth")
+})
+const readOnly = computed(() => moduleState.value === "expired")
+const unavailable = computed(() => moduleState.value === "unpurchased")
+// 徽章列表在 active/grace 可读；只有 active 能实际授予永久见证关联。
+const canGrant = computed(() => moduleState.value === "active")
+const achievementsAvailable = computed(() => moduleState.value === "active" || moduleState.value === "grace")
+let loadSeq = 0
+let commentSeq = 0
+let pendingCommentRefresh = null
 
-const isInitialLoading = computed(() => loading.value && !hasLoaded.value)
-const showError = computed(() => Boolean(loadError.value) && !hasLoaded.value)
-const locked = computed(() => isInitialLoading.value || showError.value)
+function clearRestrictedContent() {
+  loadSeq += 1
+  commentSeq += 1
+  pendingCommentRefresh = null
+  record.value = {}
+  comments.value = []
+  commentTotal.value = 0
+  commentsLoading.value = false
+  commentsLoaded.value = false
+  commentsError.value = ""
+  publishedCommentPending.value = false
+  commentText.value = ""
+  replyTo.value = null
+  inputFocused.value = false
+  loading.value = false
+  hasLoaded.value = false
+  loadError.value = ""
+  submitting.value = false
+  loadingMore.value = false
+  commentPage.value = 1
+  hasMoreComments.value = false
+  rootCommentTotal.value = 0
+  previewOpen.value = false
+  previewIndex.value = 0
+  grantOpen.value = false
+  achievements.value = []
+  failedMedia.value = new Set()
+  aiTouched.value = false
+  confirmingHigh.value = false
+  rosterBusyId.value = 0
+  taggingInFlight = false
+  stopTaggingPoll()
+}
+
+function syncEntitlementView() {
+  entVersion.value += 1
+  if (unavailable.value) clearRestrictedContent()
+  boundaryWatch.restart()
+  loadAchievementsIfReady()
+}
+
+const boundaryWatch = watchModuleBoundary("growth", syncEntitlementView)
+
+const isInitialLoading = computed(() => !unavailable.value && loading.value && !hasLoaded.value)
+const showError = computed(() => !unavailable.value && Boolean(loadError.value) && !hasLoaded.value)
+const showCommentsLoading = computed(() =>
+  !unavailable.value && commentsLoading.value && !commentsLoaded.value
+)
+const showCommentsError = computed(
+  () => !unavailable.value && Boolean(commentsError.value) && !commentsLoaded.value
+)
+const showCommentsRefreshError = computed(
+  () => !unavailable.value && Boolean(commentsError.value) && commentsLoaded.value
+)
+const showCommentsPendingRefresh = computed(
+  () => !unavailable.value && publishedCommentPending.value && commentsLoading.value && !comments.value.length
+)
+const locked = computed(() => unavailable.value || isInitialLoading.value || showError.value)
 
 const creatorName = computed(() => record.value.creator?.nickname || "老师")
 const creatorInitial = computed(() => String(creatorName.value).slice(0, 1) || "师")
@@ -163,7 +242,7 @@ function stepPreview(delta) {
 const confirmingHigh = ref(false)
 
 async function confirmAllHigh() {
-  if (confirmingHigh.value) return
+  if (!canWriteModule("growth") || confirmingHigh.value) return
   confirmingHigh.value = true
   try {
     const res = await confirmHighSuggestions(record.value.id)
@@ -186,6 +265,7 @@ async function confirmAllHigh() {
 
 // 本地即时反馈 + 后台落库：确认 → 移入点名；拒绝 → 移除建议。失败则重取。
 async function reviewSuggestion(mediaItem, suggestion, action) {
+  if (!canWriteModule("growth")) return
   try {
     await reviewMediaSuggestion(mediaItem.id, suggestion.student_id, action)
     const target = media.value.find(item => item.id === mediaItem.id)
@@ -222,7 +302,7 @@ async function ensurePresent() {
 }
 
 async function applyRoster(mediaItem) {
-  if (rosterBusyId.value) return
+  if (!canWriteModule("growth") || rosterBusyId.value) return
   rosterBusyId.value = mediaItem.id
   try {
     const res = await applyClassRoster(mediaItem.id)
@@ -267,16 +347,19 @@ function scheduleTaggingPoll(delayMs) {
 }
 
 async function refreshTaggingStatus() {
-  if (!record.value.id || taggingInFlight) return
+  const seq = loadSeq
+  if (unavailable.value || !recordId.value || taggingInFlight) return
   stopTaggingPoll()
   taggingInFlight = true
   try {
-    const res = await fetchGrowthTaggingStatus(record.value.id)
+    const res = await fetchGrowthTaggingStatus(recordId.value)
+    if (seq !== loadSeq || unavailable.value) return
     const data = res.data || {}
     taggingFailures = 0
     applyTaggingStatus(data)
     if (data.pending) scheduleTaggingPoll(TAGGING_POLL_MS)
   } catch (err) {
+    if (seq !== loadSeq || unavailable.value) return
     taggingFailures += 1
     const backoff = Math.min(TAGGING_POLL_MS * 2 ** (taggingFailures - 1), TAGGING_RETRY_MAX_MS)
     scheduleTaggingPoll(backoff)
@@ -292,7 +375,10 @@ function stopTaggingPoll() {
   }
 }
 
-onUnload(stopTaggingPoll)
+onUnload(() => {
+  stopTaggingPoll()
+  boundaryWatch.stop()
+})
 
 // ---- 授徽章 ----
 const achievements = ref([])
@@ -321,6 +407,7 @@ function toggleGrantStudent(id) {
 }
 
 async function doGrant() {
+  if (!canGrant.value) return
   const current = grant.value
   if (!current.achievement_id) {
     uni.showToast({ title: "请先选一枚徽章", icon: "none" })
@@ -357,15 +444,16 @@ const rootCommentTotal = ref(0)
 const loadingMore = ref(false)
 
 const sendDisabled = computed(
-  () => locked.value || submitting.value || !commentText.value.trim()
+  () => locked.value || !canWrite.value || submitting.value || commentsLoading.value || commentsError.value || !commentText.value.trim()
 )
 
 // 回复条出现时底栏会变高，页面预留高度同步增加，避免遮住最后一条评论
 const bottomSpace = computed(() => (replyTo.value ? "240rpx" : "180rpx"))
 
-// 空评论态必须与计数同口径：列表为空时标题与互动条都显示 0，
-// 否则会出现「还没有家长评论」旁边写着「5 条评论」的矛盾。
-const displayCommentTotal = computed(() => (comments.value.length ? commentTotal.value : 0))
+// 列表为空且没有已成功发布的待刷新评论时显示 0；POST 成功后的刷新失败必须保留已知计数。
+const displayCommentTotal = computed(() =>
+  comments.value.length || commentsError.value || publishedCommentPending.value ? commentTotal.value : 0
+)
 
 const likePending = new Set()
 
@@ -381,12 +469,14 @@ function findComment(id) {
 // 评论赞：不做乐观翻转，以服务端返回的 liked / likes_count 为准。
 // 同一条评论在途时忽略后续点击（快速双击会并发两个请求，先返回的提示会误导）。
 async function toggleCommentLike(comment) {
-  if (locked.value || likePending.has(comment.id)) return
+  if (!canWriteModule("growth") || likePending.has(comment.id)) return
+  const seq = loadSeq
   likePending.add(comment.id)
   try {
     const res = comment.liked
       ? await unlikeTeacherGrowthComment(comment.id)
       : await likeTeacherGrowthComment(comment.id)
+    if (seq !== loadSeq || unavailable.value) return
     const next = res?.data?.liked
     if (typeof next !== "boolean") throw new Error("点赞状态未更新")
     const target = findComment(comment.id)
@@ -402,7 +492,7 @@ async function toggleCommentLike(comment) {
 }
 
 function startReply(comment) {
-  if (locked.value) return
+  if (locked.value || !canWriteModule("growth")) return
   replyTo.value = { id: comment.id, name: comment.user?.nickname || "这条评论" }
 }
 
@@ -411,7 +501,7 @@ function cancelReply() {
 }
 
 function focusComment() {
-  if (locked.value) return
+  if (locked.value || !canWriteModule("growth")) return
   inputFocused.value = true
 }
 
@@ -429,32 +519,54 @@ function applyCommentPage(data) {
 function applyComments(res) {
   comments.value = applyCommentPage(res.data)
   commentPage.value = 1
+  commentsLoaded.value = true
+  commentsError.value = ""
+  publishedCommentPending.value = false
   if (aiGroups.value.length) aiTouched.value = true
 }
 
-async function loadMoreComments() {
+async function loadMoreComments(requestedPage) {
   if (locked.value || loadingMore.value || !hasMoreComments.value) return
+  if (commentsError.value && pendingCommentRefresh?.type !== "more") return
+  const seq = loadSeq
+  const requestSeq = ++commentSeq
+  const nextPage = Number.isInteger(requestedPage) ? requestedPage : commentPage.value + 1
+  commentsLoading.value = true
   loadingMore.value = true
   try {
-    const nextPage = commentPage.value + 1
-    const res = await fetchTeacherGrowthComments(record.value.id, {
+    const res = await fetchTeacherGrowthComments(recordId.value, {
       page: nextPage,
       page_size: COMMENT_PAGE_SIZE
     })
+    if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) return
     // 追加而非替换：已加载的顶层评论不能因为翻页被丢弃。
     comments.value = comments.value.concat(applyCommentPage(res.data))
     commentPage.value = nextPage
+    commentsError.value = ""
+    pendingCommentRefresh = null
   } catch (err) {
-    // http.js 已提示；保留已加载内容与游标，用户可再次点击重试。
+    if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) return
     console.warn("[growth-detail] load more comments failed:", err?.message || err)
+    commentsError.value = "更多评论加载失败，请重试"
+    pendingCommentRefresh = { type: "more", page: nextPage }
   } finally {
-    loadingMore.value = false
+    if (requestSeq === commentSeq) {
+      commentsLoading.value = false
+      loadingMore.value = false
+    }
   }
 }
 
 // 发评论/回复后重取已加载的每一页再拼接，不能只重置到第 1 页丢掉后续页。
 // 新顶层评论按 created_at ASC 排在末尾：先补到它应落的页，再兜底轮询直到看见。
 async function refreshComments(focusId, focusIsRoot = false) {
+  const seq = loadSeq
+  const requestSeq = ++commentSeq
+  const context = { type: "refresh", focusId, focusIsRoot }
+  pendingCommentRefresh = context
+  commentsLoading.value = true
+  loadingMore.value = false
+  commentsError.value = ""
   try {
     const pageCount = Math.max(
       1,
@@ -463,9 +575,13 @@ async function refreshComments(focusId, focusIsRoot = false) {
     )
     const responses = await Promise.all(
       Array.from({ length: pageCount }, (_, index) =>
-        fetchTeacherGrowthComments(record.value.id, { page: index + 1, page_size: COMMENT_PAGE_SIZE })
+        fetchTeacherGrowthComments(recordId.value, { page: index + 1, page_size: COMMENT_PAGE_SIZE })
       )
     )
+    if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) {
+      if (pendingCommentRefresh === context) pendingCommentRefresh = null
+      return
+    }
     let list = []
     responses.forEach(res => {
       list = list.concat(applyCommentPage(res.data))
@@ -477,36 +593,55 @@ async function refreshComments(focusId, focusIsRoot = false) {
     let page = pageCount
     while (focusId && !findComment(focusId) && hasMoreComments.value) {
       page += 1
-      const res = await fetchTeacherGrowthComments(record.value.id, {
+      const res = await fetchTeacherGrowthComments(recordId.value, {
         page,
         page_size: COMMENT_PAGE_SIZE
       })
+      if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) {
+        if (pendingCommentRefresh === context) pendingCommentRefresh = null
+        return
+      }
       const next = applyCommentPage(res.data)
       if (!next.length) break
       comments.value = comments.value.concat(next)
       commentPage.value = page
     }
+    if (pendingCommentRefresh === context) pendingCommentRefresh = null
+    publishedCommentPending.value = false
     if (aiGroups.value.length) aiTouched.value = true
   } catch (err) {
+    if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) return
     console.warn("[growth-detail] refresh comments failed:", err?.message || err)
+    commentsError.value = "评论已发布，但列表刷新失败，请重试"
+  } finally {
+    if (requestSeq === commentSeq) {
+      commentsLoading.value = false
+      loadingMore.value = false
+    }
   }
 }
 
 async function submitComment() {
-  if (sendDisabled.value) return
+  if (!canWriteModule("growth") || sendDisabled.value) return
   const text = commentText.value.trim()
   if (!text) return
+  const isRootComment = !replyTo.value
+  const parentId = replyTo.value?.id || null
+  const knownCommentTotal = commentTotal.value
   submitting.value = true
   try {
-    const isRootComment = !replyTo.value
-    const created = await createTeacherGrowthComment(
-      record.value.id,
-      text,
-      replyTo.value ? replyTo.value.id : null
-    )
+    const created = await createTeacherGrowthComment(recordId.value, text, parentId)
+    // POST 已落库：即使随后刷新失败或页面代际变化，也必须先收敛输入，避免重复评论。
     commentText.value = ""
     replyTo.value = null
+    inputFocused.value = false
     uni.showToast({ title: "评论成功", icon: "success" })
+    if (!unavailable.value && recordId.value) {
+      // 并发 GET 可能已经返回这条新评论；取安全上界，避免 POST 响应再次累加。
+      commentTotal.value = Math.max(commentTotal.value, knownCommentTotal + 1)
+      publishedCommentPending.value = true
+    }
+    if (unavailable.value || !recordId.value) return
     await refreshComments(created?.data?.id, isRootComment)
   } catch (err) {
     // 失败保留输入内容；http.js 已提示错误
@@ -527,44 +662,102 @@ async function loadStudents() {
   }
 }
 
+async function loadAchievementsIfReady() {
+  if (!entitlementReady.value || !achievementsAvailable.value) return
+  await loadAchievements()
+}
+
 async function loadAchievements() {
+  const version = entVersion.value
   try {
-    const res = await fetchTeacherAchievements()
+    const res = await fetchTeacherAchievements({ silent: true })
+    if (version !== entVersion.value || !achievementsAvailable.value) return
     achievements.value = res.data?.list || []
   } catch (err) {
+    if (version !== entVersion.value || !achievementsAvailable.value) return
+    // 徽章是可选动作；列表失败不阻断成长详情，也不重复弹全局 toast。
     console.warn("[growth-detail] load achievements failed:", err?.message || err)
   }
 }
 
-async function loadDetail(id) {
+async function loadComments(seq = loadSeq) {
+  if (!recordId.value || unavailable.value) return
+  const requestSeq = ++commentSeq
+  pendingCommentRefresh = null
+  commentsLoading.value = true
+  loadingMore.value = false
+  commentsError.value = ""
+  try {
+    const res = await fetchTeacherGrowthComments(recordId.value, {
+      page: 1,
+      page_size: COMMENT_PAGE_SIZE
+    })
+    if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) return
+    applyComments(res)
+  } catch (err) {
+    if (requestSeq !== commentSeq || seq !== loadSeq || unavailable.value) return
+    console.warn("[growth-detail] load comments failed:", err?.message || err)
+    commentsError.value = "评论加载失败，请重试"
+  } finally {
+    if (requestSeq === commentSeq) {
+      commentsLoading.value = false
+      loadingMore.value = false
+    }
+  }
+}
+
+async function retryComments() {
+  if (commentsLoading.value) return
+  const pending = pendingCommentRefresh
+  if (pending?.type === "more") {
+    await loadMoreComments(pending.page)
+    return
+  }
+  if (pending?.type === "refresh") {
+    await refreshComments(pending.focusId, pending.focusIsRoot)
+    return
+  }
+  await loadComments(loadSeq)
+}
+
+async function loadDetail(id, { refreshEntitlements = true } = {}) {
+  const seq = ++loadSeq
   loading.value = true
   loadError.value = ""
   try {
     await ensureLogin()
-    const [logRes, commentRes] = await Promise.all([
-      fetchTeacherGrowthLog(id),
-      fetchTeacherGrowthComments(id, { page: 1, page_size: COMMENT_PAGE_SIZE })
-    ])
+    if (refreshEntitlements) {
+      await loadEntitlements(true).finally(() => {
+        entitlementReady.value = true
+        syncEntitlementView()
+      })
+    }
+    if (seq !== loadSeq || unavailable.value) return
+    loadComments(seq)
+    const logRes = await fetchTeacherGrowthLog(id)
+    if (seq !== loadSeq || unavailable.value) return
     record.value = logRes.data || {}
-    applyComments(commentRes)
     hasLoaded.value = true
     failedMedia.value = new Set()
     refreshTaggingStatus()
   } catch (err) {
+    if (seq !== loadSeq) return
     console.warn("[growth-detail] load failed:", err?.message || err)
     loadError.value = "加载失败，请重试"
   } finally {
-    loading.value = false
+    entitlementReady.value = true
+    if (seq === loadSeq) loading.value = false
   }
 }
 
 async function handleRetry() {
-  if (loading.value) return
-  await loadDetail(record.value.id)
+  if (loading.value || !recordId.value) return
+  await loadDetail(recordId.value)
   if (!loadError.value) uni.showToast({ title: "已重新加载", icon: "none" })
 }
 
 function goEdit() {
+  if (!canWriteModule("growth")) return
   uni.navigateTo({ url: `/pages/growth/create?id=${record.value.id}` })
 }
 
@@ -579,16 +772,19 @@ onLoad(options => {
     loadError.value = "加载失败，请重试"
     return
   }
+  recordId.value = id
   record.value = { id }
   loadDetail(id)
   loadStudents()
-  loadAchievements()
 })
 
-// 从编辑页保存后返回时刷新正文/评论；首次 onShow 在 onLoad 之后触发，
-// hasLoaded=false 时不重复请求。
-onShow(() => {
-  if (hasLoaded.value && record.value.id) loadDetail(record.value.id)
+// 首次 onShow 可能早于 onLoad 的授权校验完成；后续每次前台切换都强制刷新，
+// 未开通或首次加载失败后恢复 active 时，即使 hasLoaded=false 也必须重新取详情与评论。
+onShow(async () => {
+  if (!entitlementReady.value || !recordId.value) return
+  await loadEntitlements(true).finally(syncEntitlementView)
+  if (unavailable.value || loading.value) return
+  await loadDetail(recordId.value, { refreshEntitlements: false })
 })
 </script>
 
@@ -624,15 +820,20 @@ onShow(() => {
         </view>
       </view>
 
-      <!-- 失败：整页错误 + 重试 -->
-      <view v-else-if="showError" class="error-view">
-        <view class="error-icon"><text>!</text></view>
-        <text class="error-text">加载失败，请重试</text>
-        <view class="retry-load-btn" @click="handleRetry">重试</view>
+      <!-- 未开通：不保留已加载的受限正文、媒体或评论 -->
+      <view v-else-if="unavailable" class="unavailable-view">
+        <view class="unavailable-icon"><text class="icon">&#xEE4B;</text></view>
+        <text class="unavailable-title">成长记录未开通</text>
+        <text class="unavailable-text">本园暂未开通成长记录功能，请联系园所管理员。</text>
       </view>
 
       <template v-else>
-        <view class="record-card">
+        <view v-if="showError" class="error-view">
+          <view class="error-icon"><text>!</text></view>
+          <text class="error-text">加载失败，请重试</text>
+          <view class="retry-load-btn" @click="handleRetry">重试</view>
+        </view>
+        <view v-else class="record-card">
           <!-- 作者行 -->
           <view class="record-author">
             <view class="avatar">
@@ -650,6 +851,10 @@ onShow(() => {
             </view>
           </view>
 
+          <view v-if="readOnly" class="readonly-notice">
+            <text>成长记录已到期，历史内容仍可查看，暂不可新增、编辑或互动。</text>
+          </view>
+
           <!-- 表现标签标题 -->
           <text v-if="tags.length" class="record-title">{{ tags.join(" · ") }}</text>
 
@@ -665,7 +870,7 @@ onShow(() => {
               <text class="section-count">{{ media.length }} 张</text>
             </view>
 
-            <view v-if="highSuggestionCount" class="ai-banner">
+            <view v-if="canWrite && highSuggestionCount" class="ai-banner">
               <text class="ai-banner-text"><text class="ai-banner-strong">{{ highSuggestionCount }}</text> 条高置信建议</text>
               <view class="ai-banner-btn" @click="confirmAllHigh">{{ confirmingHigh ? "确认中…" : "全部确认" }}</view>
             </view>
@@ -699,7 +904,7 @@ onShow(() => {
 
             <!-- 大合影 · 一键全班（仅全班记录；名单口径由服务端定） -->
             <view
-              v-for="group in groupPhotos"
+              v-for="group in canWrite ? groupPhotos : []"
               :key="'group-' + group.media.id"
               class="group-photo-btn"
               :class="{ 'is-busy': rosterBusyId === group.media.id }"
@@ -714,7 +919,7 @@ onShow(() => {
             </view>
 
             <!-- AI 识别建议：按张分组 -->
-            <view v-for="group in aiGroups" :key="'ai-' + group.media.id" class="ai-card">
+            <view v-for="group in canWrite ? aiGroups : []" :key="'ai-' + group.media.id" class="ai-card">
               <view class="ai-card-head">
                 <text class="ai-card-title">AI 识别建议</text>
                 <text class="ai-card-ref">第 {{ group.index + 1 }} 张</text>
@@ -762,10 +967,10 @@ onShow(() => {
               <text class="stat">{{ displayCommentTotal }} 条评论</text>
             </view>
             <view class="record-actions">
-              <view class="action-btn" @click="goEdit">编辑</view>
+              <view v-if="canWrite" class="action-btn" @click="goEdit">编辑</view>
               <view class="action-btn" @click="handleShare">分享</view>
               <view
-                v-if="achievements.length"
+                v-if="canGrant && achievements.length"
                 class="action-btn award-trigger"
                 @click="grantOpen = !grantOpen"
               >{{ grantOpen ? "收起" : "授徽章" }}</view>
@@ -774,7 +979,7 @@ onShow(() => {
         </view>
 
         <!-- 授徽章面板 -->
-        <view v-if="grantOpen" class="award-panel">
+        <view v-if="grantOpen && canGrant" class="award-panel">
           <view class="award-head">
             <view class="award-head-copy">
               <text class="award-title">授徽章</text>
@@ -828,15 +1033,21 @@ onShow(() => {
             <text class="section-title">家长评论<text class="section-count">（{{ displayCommentTotal }}条）</text></text>
           </view>
 
-          <view v-if="!comments.length" class="comment-empty">
-            <view class="comment-empty-icon">
-              <text class="icon">&#xeb51;</text>
-            </view>
-            <text class="comment-empty-text">还没有家长评论</text>
-            <view class="empty-cta" @click="focusComment">写第一条评论</view>
+          <view v-if="showCommentsRefreshError" class="comment-state is-error">
+            <text class="comment-state-title">{{ commentsError }}</text>
+            <text class="comment-state-copy">已保留已加载的评论，请重试刷新。</text>
+            <view class="comment-state-retry" @click="retryComments">重试</view>
           </view>
-
-          <view v-else class="comment-list">
+          <view v-if="showCommentsLoading" class="comment-state">
+            <view class="comment-state-spinner" />
+            <text>评论加载中…</text>
+          </view>
+          <view v-else-if="showCommentsError" class="comment-state is-error">
+            <text class="comment-state-title">{{ commentsError }}</text>
+            <text class="comment-state-copy">评论暂不可用，请重试加载。</text>
+            <view class="comment-state-retry" @click="retryComments">重试</view>
+          </view>
+          <view v-else-if="comments.length" class="comment-list">
             <view v-for="comment in comments" :key="comment.id" class="comment">
               <image @error="onMediaError"
                 v-if="comment.user?.avatar"
@@ -852,7 +1063,7 @@ onShow(() => {
                   <text class="comment-time">{{ formatCommentTime(comment.created_at) }}</text>
                 </view>
                 <text class="comment-text">{{ comment.content }}</text>
-                <view class="comment-actions">
+                <view v-if="canWrite" class="comment-actions">
                   <view
                     class="link-btn"
                     :class="{ 'is-on': comment.liked }"
@@ -869,7 +1080,7 @@ onShow(() => {
                       <text class="comment-time">{{ formatCommentTime(reply.created_at) }}</text>
                     </view>
                     <text class="reply-text">{{ reply.content }}</text>
-                    <view class="comment-actions">
+                    <view v-if="canWrite" class="comment-actions">
                       <view
                         class="link-btn"
                         :class="{ 'is-on': reply.liked }"
@@ -884,8 +1095,19 @@ onShow(() => {
               v-if="hasMoreComments"
               class="comment-more"
               :class="{ 'is-busy': loadingMore }"
-              @click="loadMoreComments"
+              @click="loadMoreComments()"
             >{{ loadingMore ? "加载中…" : "加载更多评论" }}</view>
+          </view>
+          <view v-else-if="showCommentsPendingRefresh" class="comment-state">
+            <view class="comment-state-spinner" />
+            <text>评论已发布，正在刷新…</text>
+          </view>
+          <view v-else-if="!commentsError" class="comment-empty">
+            <view class="comment-empty-icon">
+              <text class="icon">&#xeb51;</text>
+            </view>
+            <text class="comment-empty-text">还没有家长评论</text>
+            <view v-if="canWrite" class="empty-cta" @click="focusComment">写第一条评论</view>
           </view>
         </view>
       </template>
@@ -893,7 +1115,7 @@ onShow(() => {
 
     <!-- 固定评论栏 -->
     <template #bottom>
-      <view class="comment-bar" :class="{ 'is-locked': locked }">
+      <view v-if="canWrite" class="comment-bar" :class="{ 'is-locked': locked }">
         <view v-if="replyTo" class="reply-strip">
           <text class="reply-context">回复 {{ replyTo.name }}</text>
           <view class="cancel-reply" @click="cancelReply">取消</view>
@@ -960,6 +1182,16 @@ onShow(() => {
   flex-direction: column;
   gap: $spacing-lg;
   padding-bottom: $spacing-xl;
+}
+
+.readonly-notice {
+  margin-top: $spacing-lg;
+  padding: $spacing-sm $spacing-md;
+  border-radius: $border-radius-lg;
+  background: $color-semantic-warning-bg;
+  color: $color-semantic-warning-strong;
+  font-size: $typography-font-size-sm;
+  line-height: 1.6;
 }
 
 /* ---------- 记录主卡 ---------- */
@@ -1794,6 +2026,50 @@ onShow(() => {
   overflow-wrap: anywhere;
 }
 
+.comment-state {
+  min-height: 160rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: $spacing-sm;
+  color: $color-text-muted;
+  font-size: $typography-font-size-base;
+}
+
+.comment-state-spinner {
+  width: 40rpx;
+  height: 40rpx;
+  border: 6rpx solid $color-border-subtle;
+  border-top-color: $color-brand-primary-dark;
+  border-radius: $border-radius-full;
+  animation: comment-spin 900ms linear infinite;
+}
+
+.comment-state.is-error {
+  color: $color-semantic-danger;
+}
+
+.comment-state-title {
+  font-weight: $typography-font-weight-semibold;
+}
+
+.comment-state-copy {
+  color: $color-text-muted;
+  font-size: $typography-font-size-sm;
+}
+
+.comment-state-retry {
+  min-height: 72rpx;
+  padding: 0 $spacing-xl;
+  display: inline-flex;
+  align-items: center;
+  border: 1rpx solid $color-semantic-danger;
+  border-radius: $border-radius-full;
+  color: $color-semantic-danger;
+  font-size: $typography-font-size-base;
+}
+
 .comment-empty {
   display: flex;
   flex-direction: column;
@@ -1906,6 +2182,40 @@ onShow(() => {
   display: flex;
   gap: $spacing-lg;
   margin-top: $spacing-lg;
+}
+
+/* ---------- 未开通态 ---------- */
+.unavailable-view {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: $spacing-md;
+  padding: 160rpx $spacing-xl;
+  text-align: center;
+}
+
+.unavailable-icon {
+  width: 128rpx;
+  height: 128rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: $border-radius-full;
+  background: $color-semantic-warning-bg;
+  color: $color-semantic-warning-strong;
+  font-size: $typography-font-size-3xl;
+}
+
+.unavailable-title {
+  color: $color-text-primary;
+  font-size: $typography-font-size-lg;
+  font-weight: $typography-font-weight-semibold;
+}
+
+.unavailable-text {
+  color: $color-text-muted;
+  font-size: $typography-font-size-md;
+  line-height: 1.6;
 }
 
 /* ---------- 失败态 ---------- */
@@ -2117,6 +2427,12 @@ onShow(() => {
 
 .preview-nav-btn.is-disabled {
   color: $color-text-hint;
+}
+
+@keyframes comment-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @keyframes sk-pulse {

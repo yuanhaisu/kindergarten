@@ -7,7 +7,7 @@ import { requestWithAuth } from "@/api/http"
  * visible_photo_count / cover_urls / photos；端上不做二次过滤。
  */
 
-// scope 缺省即 mine；all 只在园所开启全班视图时由服务端放行（否则 403）。
+// scope 缺省即 mine；all 保留给旧客户端，G1 起班内共享常开。
 const SCOPES = new Set(["mine", "all"])
 
 function withScope(data, scope) {
@@ -15,7 +15,7 @@ function withScope(data, scope) {
   return data
 }
 
-// student_id 省略时服务端取该家长的第一个孩子；多孩家庭由调用方显式传入。
+// 单孩家庭可省略；多孩家庭必须显式传入。服务端对非法/越权/过期 ID 失败关闭，绝不回退首孩。
 export function fetchParentClassAlbums(params = {}) {
   const data = { page: params.page, page_size: params.page_size }
   if (params.student_id) data.student_id = params.student_id

@@ -196,6 +196,10 @@ func TestPickupNotify_OverrideAlwaysNotifies(t *testing.T) {
 		parentUserID, string(domain.MessageTypePickup)).Find(&msgs).Error)
 	require.Len(t, msgs, 1, "例外接走必须通知（风险信号，不看 NotifyOnPickup）")
 	assert.Contains(t, msgs[0].Content, "授权例外", "消息须体现本次为例外接走")
+	assert.Equal(t, domain.MessageContextChild, msgs[0].Context)
+	assert.Equal(t, f.tc.KindergartenID, msgs[0].KindergartenID)
+	assert.Equal(t, f.studentID, msgs[0].StudentID)
+	assert.Equal(t, domain.MessageContextSourcePickup, msgs[0].ContextSource)
 }
 
 // ==================== Req 11 老师侧一键通知（限本班） ====================

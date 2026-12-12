@@ -2,12 +2,18 @@ import { fetchEntitlements } from "@/api/entitlements"
 import {
   ENTITLEMENT_CACHE_KEY as CACHE_KEY,
   ENTITLEMENT_CACHE_AT_KEY as CACHE_AT_KEY,
-  entitlementCacheEpoch
+  entitlementCacheEpoch,
+  moduleAccess as accessAt,
+  hasModuleAccess,
+  canWriteModuleAccess,
+  nextModuleBoundaryDelay
 } from "./entitlement-cache.mjs"
 import { EXPIRY_WARNING_DAYS, expiryHintText as baseExpiryHintText } from "./expiry-hint.mjs"
 
 // 缓存不是永久真相：园所续费/延长后必须在有限时间内反映到 30 天到期提示。
 const CACHE_TTL_MS = 10 * 60 * 1000
+// 浏览器/小程序把超过 2^31-1ms 的定时器延迟回绕为 1ms；长订阅必须分段排程。
+const MAX_TIMER_DELAY_MS = 2 ** 31 - 1
 
 // ADR-0018 #1：存量园所在到期前 30 天开始提示转付费。
 export { EXPIRY_WARNING_DAYS }
@@ -17,6 +23,10 @@ const RENEW_HINT = "请联系园所管理员续费"
 let inflight = null
 // inflight 发起时的缓存代数：代数变了说明会话被清理过（登出/换账号），旧响应不可再复用。
 let inflightEpoch = 0
+// 每次网络请求的代际：强制刷新会绕过旧 inflight，旧响应不得覆盖新响应。
+let requestGeneration = 0
+// 最新成功落缓存的代际：更新的请求失败时，较早的成功仍可兜底；已有更新成功则禁止回退。
+let latestSuccessfulGeneration = 0
 
 function readCache() {
   try {
@@ -57,11 +67,45 @@ export function getEntitlements() {
   return readCache()
 }
 
+export function getModuleAccess(code, now = Date.now()) {
+  return accessAt(readCache(), code, now)
+}
+
 export function hasModule(code) {
-  if (!code) return true
-  const data = readCache()
-  if (!data || !Array.isArray(data.modules)) return true
-  return data.modules.includes(code)
+  return hasModuleAccess(readCache(), code)
+}
+
+export function canWriteModule(code, now = Date.now()) {
+  return canWriteModuleAccess(readCache(), code, now)
+}
+
+// 页面常驻时按最近状态边界唤醒，避免 canWrite/readOnly 一直缓存到下一次请求。
+export function watchModuleBoundary(code, onChange) {
+  let timer = null
+  let stopped = false
+  const schedule = () => {
+    if (stopped || timer !== null) return
+    const delay = nextModuleBoundaryDelay(readCache(), code)
+    if (delay === null) return
+    timer = setTimeout(() => {
+      timer = null
+      onChange()
+      schedule()
+    }, Math.min(MAX_TIMER_DELAY_MS, Math.max(50, delay)))
+  }
+  schedule()
+  return {
+    restart() {
+      if (timer !== null) clearTimeout(timer)
+      timer = null
+      schedule()
+    },
+    stop() {
+      stopped = true
+      if (timer !== null) clearTimeout(timer)
+      timer = null
+    }
+  }
 }
 
 export function entitlementExpiresAt() {
@@ -80,14 +124,19 @@ export async function loadEntitlements(force = false) {
   if (!force && isCacheFresh()) return readCache()
 
   const requestEpoch = entitlementCacheEpoch()
-  // 只有同代会话的在途请求才能复用；清理过的旧请求属于上一个会话，必须重新发起。
-  if (inflight && inflightEpoch === requestEpoch) return inflight
+  // 普通加载可复用同代会话的在途请求；强制刷新必须绕过续费前的慢请求。
+  if (!force && inflight && inflightEpoch === requestEpoch) return inflight
 
+  const generation = ++requestGeneration
   const request = fetchEntitlements()
     .then((res) => {
       const data = res?.data || { modules: [], expires_at: null }
-      // 请求在途期间会话被清理：结果只返回给调用方，不写回缓存，避免旧租户数据续命。
-      if (entitlementCacheEpoch() === requestEpoch) writeCache(data)
+      // 请求在途期间会话被清理则结果只返回给调用方；同一 epoch 内允许较早成功兜底，
+      // 但一旦有更新成功落缓存，较早响应不得再覆盖它。
+      if (entitlementCacheEpoch() === requestEpoch && generation > latestSuccessfulGeneration) {
+        writeCache(data)
+        latestSuccessfulGeneration = generation
+      }
       return data
     })
     // 网络失败时退回旧缓存：断网仍能按上次授权展示，不把入口全关掉。

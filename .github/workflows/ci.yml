@@ -99,6 +99,32 @@ jobs:
           args: ./...
       - name: Unit tests (DB-free packages)
         run: cd server && go test ./internal/app ./internal/config ./internal/middleware ./internal/auth ./internal/testutil/testdb ./internal/handler/http ./pkg/... ./cmd/internal/seedutil ./cmd/setadmin -count=1
+      - name: Pickup authorization rule tests (DB-free, fail closed, no skips)
+        working-directory: server
+        run: |
+          set -o pipefail
+          go test -json ./internal/domain -run '^TestPickupAuthorizationValidAtRequiresAllowPickup$' -count=1 -timeout 60s \
+            | tee /tmp/pickup-domain-rules.json
+          go test -json ./internal/service -run '^TestAuthorizationValid_' -count=1 -timeout 60s \
+            | tee /tmp/pickup-service-rules.json
+          if grep -q '"Action":"skip"' /tmp/pickup-domain-rules.json /tmp/pickup-service-rules.json; then
+            echo "::error::接送授权纯判定测试出现 skip：CI 不允许静默跳过"
+            grep -E '"Action":"skip"' /tmp/pickup-domain-rules.json /tmp/pickup-service-rules.json
+            exit 1
+          fi
+          for name in \
+            TestPickupAuthorizationValidAtRequiresAllowPickup \
+            TestAuthorizationValid_ValidPasses \
+            TestAuthorizationValid_PickupDisallowedRejected \
+            TestAuthorizationValid_NilRejected \
+            TestAuthorizationValid_ReviewStatusGates \
+            TestAuthorizationValid_RevokedRejected \
+            TestAuthorizationValid_ExpiredRejected; do
+            if ! grep -q "\"Action\":\"pass\".*\"Test\":\"$name\"" /tmp/pickup-domain-rules.json /tmp/pickup-service-rules.json; then
+              echo "::error::接送授权纯判定用例未执行或未通过：$name"
+              exit 1
+            fi
+          done
       # handler 包的 409/422 映射是平台确认/套餐错误契约的一部分，纯单测、无 DB；
       # 单独 -run 两个契约测试，避免把整包可能依赖 DB 的用例带进 DB-free 步骤。
       - name: Handler error mapping tests
@@ -184,30 +210,99 @@ jobs:
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM payments LIKE 'idempotency_key'" | grep -q idempotency_key
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM commission_ledger LIKE 'reversed_amount_cents'" | grep -q reversed_amount_cents
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM parent_tasks LIKE 'allow_late_submission'" | grep -q allow_late_submission
-      - name: C5 migration rollback and reapply
+          go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'health_check_batches'" | grep -q health_check_batches
+      - name: Message/notice/C5 migration rollback and reapply
         working-directory: server
         run: |
-          # 00017 Down：历史表、版本/撤回字段与 append-only 触发器移除。
-          go run ./cmd/migrate down
+          # 说明：CI 迁移 job 从干净库一次性全量 up（00019 与 00020 同时在场时按版本顺序执行），
+          # 不覆盖「00020 先于 #319 的 00019 落地」的跨版本发布顺序；goose 会因缺失低版本硬失败。
+          # 发布纪律见 server/migrations/README.md「00019 / 00020 发布顺序」一节。
+          # 显式版本目标，不依赖「当前最新版本号」：并行分支还在追加
+          # 00019（#319 pickup_verifications）与 00020（A04 message_context_scope），
+          # 本分支的晨检批量是 00021。down-to N 会回滚所有已执行的 > N 版本，
+          # 因此无论 00019/00020 是否已合入，下面的断言都成立。
+          # 00021 Down：晨检批量幂等表移除。
+          go run ./cmd/migrate down-to 20
+          if go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'health_check_batches'" | grep -q health_check_batches; then
+            echo "::error::down-to 20 后 health_check_batches 仍存在"
+            exit 1
+          fi
+          # 00018 Down：通知提醒去重表移除（若 00019/00020 存在会一并回滚）。
+          go run ./cmd/migrate down-to 17
+          if go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'notice_reminders'" | grep -q notice_reminders; then
+            echo "::error::down-to 17 后 notice_reminders 仍存在"
+            exit 1
+          fi
+          # 00020 Down 已随 down-to 17 回滚：消息四列与作用域索引必须移除，00018 通知提醒表不受影响。
+          for column in context kindergarten_id student_id context_source; do
+            if go run ./cmd/dbcheck --query "SHOW COLUMNS FROM messages LIKE '$column'" | grep -q "$column"; then
+              echo "::error::00020 Down 后 messages.$column 仍存在"
+              exit 1
+            fi
+          done
+          if go run ./cmd/dbcheck --query "SHOW INDEX FROM messages WHERE Key_name = 'idx_messages_scope'" | grep -q idx_messages_scope; then
+            echo "::error::00020 Down 后 idx_messages_scope 仍存在"
+            exit 1
+          fi
+          # 00017 Down（down-to 16）：历史表、版本/撤回字段与 append-only 触发器移除。
+          go run ./cmd/migrate down-to 16
           if go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'task_checkin_revisions'" | grep -q task_checkin_revisions; then
-            echo "::error::00017 Down 后 task_checkin_revisions 仍存在"
+            echo "::error::down-to 16 后 task_checkin_revisions 仍存在"
             exit 1
           fi
           if go run ./cmd/dbcheck --query "SHOW COLUMNS FROM task_check_ins LIKE 'version'" | grep -q version; then
-            echo "::error::00017 Down 后 task_check_ins.version 仍存在"
+            echo "::error::down-to 16 后 task_check_ins.version 仍存在"
             exit 1
           fi
-          # 保留 C5-T1 的 00016 rollback assertion：再 down 一次后才检查补交字段。
-          go run ./cmd/migrate down
+          if go run ./cmd/dbcheck --query "SHOW COLUMNS FROM task_check_ins LIKE 'withdrawn_at'" | grep -q withdrawn_at; then
+            echo "::error::down-to 16 后 task_check_ins.withdrawn_at 仍存在"
+            exit 1
+          fi
+          # 保留 C5-T1 的 00016 rollback assertion：down-to 15 后检查补交字段。
+          go run ./cmd/migrate down-to 15
           if go run ./cmd/dbcheck --query "SHOW COLUMNS FROM parent_tasks LIKE 'allow_late_submission'" | grep -q allow_late_submission; then
-            echo "::error::00016 Down 后 allow_late_submission 仍存在"
+            echo "::error::down-to 15 后 allow_late_submission 仍存在"
             exit 1
           fi
           go run ./cmd/migrate up
+          go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'health_check_batches'" | grep -q health_check_batches
+          go run ./cmd/dbcheck health_check_batches
+          go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'notice_reminders'" | grep -q notice_reminders
+          go run ./cmd/dbcheck notice_reminders
+          go run ./cmd/dbcheck messages
+          message_columns=$(go run ./cmd/dbcheck --query "SHOW COLUMNS FROM messages")
+          for column in context kindergarten_id student_id context_source; do
+            if ! printf '%s\n' "$message_columns" | grep -q "$column"; then
+              echo "::error::00020 Up 后 messages.$column 缺失"
+              exit 1
+            fi
+          done
+          if ! go run ./cmd/dbcheck --query "SHOW INDEX FROM messages WHERE Key_name = 'idx_messages_scope'" | grep -q idx_messages_scope; then
+            echo "::error::00020 Up 后 idx_messages_scope 缺失"
+            exit 1
+          fi
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM parent_tasks LIKE 'allow_late_submission'" | grep -q allow_late_submission
           go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'task_checkin_revisions'" | grep -q task_checkin_revisions
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM task_check_ins LIKE 'version'" | grep -q version
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM task_check_ins LIKE 'withdrawn_at'" | grep -q withdrawn_at
+          # 00019 Down / Up：显式回滚到 00018，覆盖 00019 与 00021（A04 00020
+          # 合入后也一并回滚），不依赖「最新版本是 00019」的假设。
+          go run ./cmd/migrate down-to 18
+          if go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'pickup_verifications'" | grep -q pickup_verifications; then
+            echo "::error::down-to 18 后 pickup_verifications 仍存在"
+            exit 1
+          fi
+          if go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'health_check_batches'" | grep -q health_check_batches; then
+            echo "::error::down-to 18 后 health_check_batches 仍存在"
+            exit 1
+          fi
+          go run ./cmd/migrate up
+          go run ./cmd/dbcheck pickup_verifications
+          go run ./cmd/dbcheck --query "SHOW INDEX FROM pickup_verifications WHERE Key_name = 'idx_pickup_verifications_active_qr'" | grep -q active_qr_code_id
+          go run ./cmd/dbcheck --query "SHOW INDEX FROM pickup_verifications WHERE Key_name = 'idx_pickup_verifications_record'" | grep -q pickup_record_id
+          # 核验表外键必须与 baseline 的接送表一致使用 ON DELETE RESTRICT（4 条），
+          # 避免未来硬删二维码/接送记录时静默带走审计行。
+          test "$(go run ./cmd/dbcheck --query "SELECT COUNT(*) AS n FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'pickup_verifications' AND DELETE_RULE = 'RESTRICT'" | tail -n 1 | tr -d ' ')" = "4"
       # DB-backed 商业/开通测试 + 家长绑定回归（订单确认、收款、授权、平台开通、加绑孩子）
       # 只在有真实库时才有意义。复用上面已迁移到最新的干净库，不引入第二套流水线。
       # 这里按测试名选取用例：仓库里另有一批历史用例假设开发库存在 kg 4 / class 6
@@ -349,7 +444,7 @@ jobs:
         run: |
           set -o pipefail
           go test -json ./internal/service -count=1 -timeout 300s -p 1 \
-            -run '^(TestKindergartenStatusService_SuspendedReadsDB|TestKindergartenEntryFieldsDefaultToSharedChannel|TestKindergartenFindByPublicCodeReturnsActiveOnly|TestGeneratePublicCode\w*|TestBackfillPublicCodesFillsMissingOnly|TestSetPublicCodeIfEmpty\w*|TestEntryServiceFindByPublicCode|TestParentClassInfo_\w+|TestParentStudentProfile_\w+|TestParentClassProfile_\w+|TestPlatformService_\w+|TestPlatformOnboard_\w+|TestGrowthSyncToFeed_\w+|TestGrowthMediaSigning_FeedDetailAlbum)$' \
+            -run '^(TestKindergartenStatusService_SuspendedReadsDB|TestKindergartenEntryFieldsDefaultToSharedChannel|TestKindergartenFindByPublicCodeReturnsActiveOnly|TestGeneratePublicCode\w*|TestBackfillPublicCodesFillsMissingOnly|TestSetPublicCodeIfEmpty\w*|TestEntryServiceFindByPublicCode|TestParentClassInfo_\w+|TestParentStudentProfile_\w+|TestParentClassProfile_\w+|TestPlatformService_\w+|TestPlatformOnboard_\w+|TestGrowthSyncToFeed_\w+|TestGrowthMediaSigning_FeedDetailAlbum|TestMessageService\w*|TestMessageWriter\w*|TestMessageContextMigrationBackfillAndDown|TestTeacherClassStudents_IncludesInviteRosterFields)$' \
             | tee /tmp/service-batch.json
           if grep -q '"Action":"skip"' /tmp/service-batch.json; then
             echo "::error::service 首批出现 skip：CI 不允许静默跳过（检查 KDG_TEST_MYSQL_DSN 与 MySQL service）"
@@ -373,6 +468,169 @@ jobs:
             TestGrowthMediaSigning_FeedDetailAlbum; do
             if ! grep -q "\"Action\":\"pass\".*\"Test\":\"$name\"" /tmp/service-batch.json; then
               echo "::error::成长可见性回归未执行或未通过：$name"
+              exit 1
+            fi
+          done
+          for name in \
+            TestMessageServiceListExcludesUnknownLegacyRows \
+            TestMessageServiceScopeAcrossListDetailUnreadAndReadAll \
+            TestMessageServiceReadAllScopeCanTargetGlobalOrChild \
+            TestMessageServiceSystemHealthCheckCountsAsChild \
+            TestMessageWriterRejectsChildWithoutAuthoritativeScope \
+            TestMessageWriterRejectsMissingOrUnknownContext \
+            TestMessageServiceDedupeIgnoresUnknownAndOtherChild \
+            TestMessageContextMigrationBackfillAndDown; do
+            if ! grep -q "\"Action\":\"pass\".*\"Test\":\"$name\"" /tmp/service-batch.json; then
+              echo "::error::消息作用域回归未执行或未通过：$name"
+              exit 1
+            fi
+          done
+          if ! grep -q '"Action":"pass".*"Test":"TestTeacherClassStudents_IncludesInviteRosterFields"' /tmp/service-batch.json; then
+            echo "::error::老师邀请名单真实 MySQL 回归未执行或未通过：TestTeacherClassStudents_IncludesInviteRosterFields"
+            exit 1
+          fi
+
+      - name: Run notice backend batch (fail closed, no skips)
+        working-directory: server
+        env:
+          KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
+        run: |
+          set -o pipefail
+          go test -json ./internal/service -count=1 -timeout 600s -p 1 \
+            -run '^(TestTeacherNoticeStatusAndScheduleValidation|TestTeacherNoticePreview_|TestTeacherNoticeDetail_|TestTeacherNoticeList_|TestTeacherNoticeRemind_|TestTeacherNoticeHomeTodo_|TestTeacherNoticeReceipt_SearchesParentAndStudent|TestParentNoticeRevoked_DetailReadOnly|TestParentNoticeRevokeVs|TestParentConfirm_|TestIdentityMerge_DedupesPerTableUniqueKeys)' \
+            | tee /tmp/notice-backend.json
+          if grep -q '"Action":"skip"' /tmp/notice-backend.json; then
+            echo "::error::notice backend 出现 skip：CI 不允许静默跳过"
+            grep -E '"Action":"skip"' /tmp/notice-backend.json | tail -20
+            exit 1
+          fi
+          for name in \
+            TestTeacherNoticeStatusAndScheduleValidation \
+            TestTeacherNoticePreview_DedupesParentsAndDefaultsToReadOnly \
+            TestTeacherNoticePreview_RejectsSameInvalidStatusAndScheduleAsCreate \
+            TestTeacherNoticeDetail_CreatorContainsOnlyDisplayFields \
+            TestTeacherNoticeList_OverviewStatsUseFullPublishedSet \
+            TestTeacherNoticeRemind_OnlyUnreadAndPersistent24hDedupe \
+            TestTeacherNoticeRemind_ConcurrentCallsAreIdempotent \
+            TestTeacherNoticeRemind_MessageFailureRollsBackWindow \
+            TestTeacherNoticeReceipt_SearchesParentAndStudent \
+            TestTeacherNoticeRemind_RejectsUnpublished \
+            TestTeacherNoticeHomeTodo_RemindActionUsesUnreadRoute \
+            TestTeacherNoticeHomeTodo_OverviewUsesTargetScopeAndReadStats \
+            TestTeacherNoticeHomeTodo_OverviewCountsBeyondLatest50 \
+            TestTeacherNoticeRemind_IdentityMergeKeepsLatestWindow \
+            TestTeacherNoticeRemind_ReadSerializesOnNoticeRowLock \
+            TestParentNoticeRevoked_DetailReadOnly \
+            TestParentNoticeRevokeVsRead_SerializesBeforeWrite \
+            TestParentNoticeRevokeVsConfirm_SerializesBeforeWrite \
+            TestParentConfirm_RejectsNoticeWithoutNeedConfirm \
+            TestParentConfirm_CreatesReadLogImplicitly \
+            TestParentConfirm_RepeatIsIdempotent \
+            TestParentConfirm_ConcurrentDoubleClickIdempotent \
+            TestParentConfirm_MarksRelatedNoticeMessagesRead \
+            TestParentConfirm_MessageWriteFailureRollsBackConfirmation \
+            TestIdentityMerge_DedupesPerTableUniqueKeys; do
+            if ! grep -q '"Action":"pass".*"Test":"'"$name"'"' /tmp/notice-backend.json; then
+              echo "::error::notice backend 关键用例 $name 未执行或未通过"
+              exit 1
+            fi
+          done
+
+      - name: Run calendar semantics tests (fail closed, no skips)
+        working-directory: server
+        env:
+          KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
+        run: |
+          set -o pipefail
+          go test -json ./internal/service -count=1 -timeout 600s -p 1 \
+            -run '^(TestCalendar_|TestCalendarLabel_|TestParentCalendarEventMap_|TestTeacherCalendarEventMap_)' | tee /tmp/calendar-tests.json
+          if grep -q '"Action":"skip"' /tmp/calendar-tests.json; then
+            echo "::error::日历语义测试出现 skip：CI 不允许静默跳过（检查 KDG_TEST_MYSQL_DSN 与 MySQL service）"
+            grep -E '"Action":"skip"' /tmp/calendar-tests.json | tail -20
+            exit 1
+          fi
+          for name in \
+            TestParentCalendarEventMap_NoticeID \
+            TestCalendarLabel_UnknownTypeFallsBackToActivity \
+            TestTeacherCalendarEventMap_UnknownTypeKeepsInternalKey \
+            TestCalendar_GardenEvent_FullVisibility_TeacherReadOnly \
+            TestCalendar_DraftVisibility_Toggles \
+            TestCalendar_Notify_CreatesNotice_OrNot \
+            TestCalendar_ChangeSummary_And_Window \
+            TestCalendar_CrossClassInvisible \
+            TestCalendar_DictExposure_ViaTeacherDictPath \
+            TestCalendar_ExplicitStudentNeverFallsBack; do
+            if ! grep -q "\"Action\":\"pass\".*\"Test\":\"$name\"" /tmp/calendar-tests.json; then
+              echo "::error::日历语义关键用例 $name 未执行或未通过"
+              exit 1
+            fi
+          done
+
+      - name: Run teacher pickup verification tests (fail closed, no skips)
+        working-directory: server
+        env:
+          KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
+        run: |
+          set -o pipefail
+          go test -json ./internal/service -count=1 -timeout 600s -p 1 \
+            -run '^TestTeacherPickupVerification_' | tee /tmp/pickup-verification-tests.json
+          if grep -q '"Action":"skip"' /tmp/pickup-verification-tests.json; then
+            echo "::error::teacher pickup verification 出现 skip：CI 不允许静默跳过"
+            grep -E '"Action":"skip"' /tmp/pickup-verification-tests.json | tail -20
+            exit 1
+          fi
+          if ! grep -q '"Action":"pass".*"Test":' /tmp/pickup-verification-tests.json; then
+            echo "::error::teacher pickup verification 没有执行任何测试"
+            exit 1
+          fi
+          for name in \
+            TestTeacherPickupVerification_VerifyDoesNotCreateRecord \
+            TestTeacherPickupVerification_ConfirmCreatesRecordAndBurnsQR \
+            TestTeacherPickupVerification_ConfirmIsIdempotent \
+            TestTeacherPickupVerification_CancelReleasesQRAndRejectsConfirm \
+            TestTeacherPickupVerification_ExpiredCannotConfirmAndCanReverify \
+            TestTeacherPickupVerification_UnauthorizedDoesNotExposePerson \
+            TestTeacherPickupVerification_ConfirmRevalidatesAuthorization \
+            TestTeacherPickupVerification_RemarkRequiredBeforeConfirm \
+            TestTeacherPickupVerification_ConcurrentConfirmCreatesOneRecord \
+            TestTeacherPickupVerification_LegacyScanStillCommitsImmediately \
+            TestTeacherPickupVerification_CrossTenantIsNotFound \
+            TestTeacherPickupVerification_ConfirmFailureRollsBack \
+            TestTeacherPickupVerification_RepeatedVerifyReplaysPending \
+            TestTeacherPickupVerification_ExpiredOtherTeacherPendingCanBeTakenOver \
+            TestTeacherPickupVerification_ConfirmRejectsChangedDesignation \
+            TestTeacherPickupVerification_ConcurrentVerifyAndConfirmDoNotDeadlock; do
+            if ! grep -q "\"Action\":\"pass\".*\"Test\":\"$name\"" /tmp/pickup-verification-tests.json; then
+              echo "::error::teacher pickup verification 关键用例 $name 未执行或未通过"
+              exit 1
+            fi
+          done
+
+      - name: Run pickup authorization DB tests (fail closed, no skips)
+        working-directory: server
+        env:
+          KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
+        run: |
+          set -o pipefail
+          go test -json ./internal/service -count=1 -timeout 300s -p 1 \
+            -run '^(TestCreateAuthorizedPerson_RejectsInvalidPhone|TestUpdateAuthorizedPerson_RejectsInvalidPhone|TestParentPickupListAuthorizedPersons_ValidOnly|TestParentPickupUpdateAuthorizedPerson_DisablePickupClearsDesignation|TestCreatePickupRecord_ScanRejectedWhenPickupDisallowed|TestPickupStudents_AuthorizedPersonList|TestStudentAuthorizedPersons_ReturnsValid|TestStudentAuthorizedPersons_FiltersPickupDisallowed)$' \
+            | tee /tmp/pickup-authorization-tests.json
+          if grep -q '"Action":"skip"' /tmp/pickup-authorization-tests.json; then
+            echo "::error::接送授权 DB 测试出现 skip：CI 不允许静默跳过"
+            grep -E '"Action":"skip"' /tmp/pickup-authorization-tests.json | tail -20
+            exit 1
+          fi
+          for name in \
+            TestCreateAuthorizedPerson_RejectsInvalidPhone \
+            TestUpdateAuthorizedPerson_RejectsInvalidPhone \
+            TestParentPickupListAuthorizedPersons_ValidOnly \
+            TestParentPickupUpdateAuthorizedPerson_DisablePickupClearsDesignation \
+            TestCreatePickupRecord_ScanRejectedWhenPickupDisallowed \
+            TestPickupStudents_AuthorizedPersonList \
+            TestStudentAuthorizedPersons_ReturnsValid \
+            TestStudentAuthorizedPersons_FiltersPickupDisallowed; do
+            if ! grep -q "\"Action\":\"pass\".*\"Test\":\"$name\"" /tmp/pickup-authorization-tests.json; then
+              echo "::error::接送授权 DB 用例未执行或未通过：$name"
               exit 1
             fi
           done
@@ -640,6 +898,47 @@ jobs:
             fi
           done
 
+      # #320 晨检批量与送入队列语义：这些用例依赖真实 MySQL，DB-free job 不跑
+      # service 包，若无本步骤会静默留在「本地通过」。选择器覆盖 TestHealthCheck*/
+      # TestGetQueue*/TestGetStats*/TestParentHealthRecords*；出现任何 skip 或零测试
+      # 都判失败，再逐个断言 TC-NEW-HTH-0023..0029/0031 绑定的关键用例真实通过。
+      - name: Run health check batch tests (fail closed, no skips)
+        working-directory: server
+        env:
+          KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
+        run: |
+          set -o pipefail
+          go test -json ./internal/service -count=1 -timeout 600s -p 1 \
+            -run '^(TestHealthCheck|TestGetQueue|TestGetStats|TestParentHealthRecords)' \
+            | tee /tmp/health-batch-tests.json
+          if grep -q '"Action":"skip"' /tmp/health-batch-tests.json; then
+            echo "::error::晨检批量测试出现 skip：CI 不允许静默跳过（检查 KDG_TEST_MYSQL_DSN 与 MySQL service）"
+            grep -E '"Action":"skip"' /tmp/health-batch-tests.json | tail -20
+            exit 1
+          fi
+          if ! grep -q '"Action":"pass".*"Test":' /tmp/health-batch-tests.json; then
+            echo "::error::晨检批量测试没有执行任何测试（-run 选择器与测试名漂移？）"
+            exit 1
+          fi
+          for name in \
+            TestGetQueueWithPolicy_LeftJoinIncludesDropOffWithoutHealthCheck \
+            TestGetQueueWithPolicy_ExcludesPickUpAndDirtyTenantLinks \
+            TestGetQueueAndStats_ExcludeStudentClassAndHealthCheckDirtyLinks \
+            TestGetStats_IncludesDropOffWithoutHealthCheck \
+            TestHealthCheckBatch_AllNormalOnlyCompletesPendingAndDoesNotFakePickup \
+            TestHealthCheckBatch_ExceptionNotifiesParentsAndHealthyDoesNot \
+            TestHealthCheckBatch_PartialFailureRetriesOnlyFailedItems \
+            TestHealthCheckBatch_DuplicateSubmitReplaysResultWithoutDuplicateMessages \
+            TestHealthCheckBatch_IdempotencyKeyConflictAndDuplicateItemsAreRejected \
+            TestHealthCheckBatch_DirtyDataAndCrossTenantAreIsolated \
+            TestHealthCheckEnsure_NullQueueRowCreatesIdempotentPendingCheck \
+            TestHealthCheckBatch_StudentWithoutPickupIsNotQueuedOrSubmitted; do
+            if ! grep -q '"Action":"pass".*"Test":"'"$name"'"' /tmp/health-batch-tests.json; then
+              echo "::error::晨检批量关键用例 $name 未执行或未通过"
+              exit 1
+            fi
+          done
+
   admin:
     name: 管理端静态构建
     runs-on: ubuntu-latest
@@ -693,7 +992,16 @@ jobs:
       - name: Install design tokens
         run: cd shared-design-tokens && npm ci && npm run build
       - name: Build ${{ matrix.app }}
-        run: cd ${{ matrix.app }} && npm ci && npm run build:mp-weixin
+        run: cd ${{ matrix.app }} && npm ci && node ../scripts/design-build-session.mjs --surface ${{ matrix.app }}
+      # teacher 的 task-prototype-render 测试会真的用无头浏览器渲染原型；
+      # 不依赖 runner 镜像是否预装 Chrome，显式装一个并由 CHROME_BIN 指向它。
+      - name: Set up headless Chrome for prototype render tests
+        if: matrix.app == 'teacher'
+        id: setup-chrome
+        uses: browser-actions/setup-chrome@v2
+      - name: Point the render harness at the CI browser
+        if: matrix.app == 'teacher'
+        run: echo "CHROME_BIN=${{ steps.setup-chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"
       - name: Test ${{ matrix.app }}
         run: cd ${{ matrix.app }} && npm test
 
@@ -705,6 +1013,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Install design tokens
+        run: cd shared-design-tokens && npm ci && npm run build
       - name: Check tokens / manifest / source lock
         run: node scripts/design-sync.mjs check
       - name: Self-test design-sync
@@ -713,6 +1023,9 @@ jobs:
         run: npm run design:parent-dna:check
       - name: Self-test parent DNA lock
         run: npm run design:parent-dna:test
+      - name: Self-test design evidence and final-gate mechanisms
+        run: node --test scripts/design-evidence.test.mjs scripts/design-final-gate.test.mjs scripts/design-semantic-gate.test.mjs scripts/teacher-dna-sync.test.mjs
+      # Strict real final gates stay disabled until #325/#326 provide genuine evidence.
       - name: Check chosen parent design
         run: node docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/check-variants.mjs --chosen
 

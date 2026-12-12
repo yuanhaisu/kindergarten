@@ -1,12 +1,14 @@
 # 10a 亲子任务创建 / 编辑 · 原型说明
 
+> **G9 范围覆盖（#299/#318，2026-12-11）**：`allow_late_submission` 纳入 v1；默认表单显示截止规则开关（默认关闭），`?state=late` 是 v1「允许补交」验证态，不再显示 B/C 横幅。创建与编辑均发送该字段，活动任务由管理端整组维护。
+>
 > **A3 记录型收口（#185 / #190，2026-11-23）**：本页只创建和编辑**记录型任务**。旧版的「允许家长申请公开」「星星罐（可选）」「回应仪式（贴纸 / 班级星星）」已全部移除；回应方式固定为**贴纸 + 文字**，不提供语音或星星选择。分享文案改为触达口径（已发布到家长端 / 转发后家长会看到），不承诺老师回应，也不写已送达。
 
 ## 这一页验证什么
 
-1. **创建记录型任务**：标题 / 说明 / 提交要求 / 和幼儿园学习的关系 / 范围与目标幼儿 / 频率 / 起止日期 / 截止规则（v1 固定「截止后不可补交」）。
+1. **创建记录型任务**：标题 / 说明 / 提交要求 / 和幼儿园学习的关系 / 范围与目标幼儿 / 频率 / 起止日期 / 截止规则（默认「截止后不可补交」，可切换「允许补交」）。
 2. **必填门槛**：标题和学习关系同时填写才可创建；个别幼儿还必须先选中幼儿。门槛逻辑与生产 `canSubmit` 一致。
-3. **编辑态**：同一页面的显式模式。`?state=edit` 预填任务 301（班级，2026-11-17–11-23），无提交时可改全部字段；`?state=edit-locked` 预填同一个任务、已有 **25 份**家长提交（与 10 详情同源：待回应 10 + 已回应 15），标题 / 学习关系 / 周期 / 目标幼儿 / 频率冻结，只允许改说明 / 提交要求。
+3. **编辑态**：同一页面的显式模式。`?state=edit` 预填任务 301（班级，2026-11-17–11-23），无提交时可改全部字段；`?state=edit-locked` 预填同一个任务、已有 **25 份**家长提交（与 10 详情同源：待回应 10 + 已回应 15），标题 / 学习关系 / 周期 / 目标幼儿 / 频率冻结，只允许改说明 / 提交要求 / 补交规则。
 4. **分享只做触达**：记录型任务没有 public / star；班级分享卡写「已发布到家长端，转发到班级群后家长会看到」，个别幼儿只写该家长；海报截止行写「老师会看到」，不承诺老师回应。
 5. **创建 / 保存成功**：摘要卡标记「记录型」，没有星星或仪式；保存后底部提供「继续编辑」。
 
@@ -14,12 +16,12 @@
 
 | 状态 | 文件 | 说明 |
 | --- | --- | --- |
-| `default`（默认） | `preview.png` | 空表单；提交要求预填示例；全班、一次性、静态「截止后不可补交」；创建禁用 |
+| `default`（默认） | `preview.png` | 空表单；提交要求预填示例；全班、一次性、补交开关默认关闭；创建禁用 |
 | `filled` | `preview-filled.png` | 已填标题 / 说明 / 学习关系；每日；创建可用 |
-| `late` | `preview-late.png` | **B/C 参考**：深链显示补交开关并选「允许」；页级 B/C 横幅。默认页不出现 |
+| `late` | `preview-late.png` | **v1**：补交开关选「允许」；无 B/C 横幅，用于验证创建/编辑载荷携带 `allow_late_submission=true` |
 | `picker` | `preview-picker.png` | 范围=个别幼儿且未选幼儿，打开班级幼儿选择面板 |
 | `edit` | `preview-edit.png` | 编辑态（无提交）：预填任务，全部字段可改，dock 为「保存修改」 |
-| `edit-locked` | `preview-edit-locked.png` | 编辑态（已有 25 份提交）：冻结标题 / 学习关系 / 周期 / 目标幼儿 / 频率，只可改说明 / 提交要求 |
+| `edit-locked` | `preview-edit-locked.png` | 编辑态（已有 25 份提交）：冻结标题 / 学习关系 / 周期 / 目标幼儿 / 频率，只可改说明 / 提交要求 / 补交规则 |
 | `updated` | `preview-updated.png` | 保存修改成功：`任务已更新`、任务摘要、分享 / 查看、dock `继续编辑` |
 | `created` | `preview-created.png` | 创建成功（班级）：`任务已创建`、摘要、分享卡片 |
 | `created-individual` | `preview-created-individual.png` | 创建成功（乐乐 · 1 位家长）：分享主按钮直接写「分享给乐乐家长」 |
@@ -27,7 +29,7 @@
 | `share-card-individual` | `preview-share-card-individual.png` | 个别幼儿分享：`仅发送给乐乐家长` |
 | `error` | `preview-error.png` | 创建失败红条 + `重试`；保留已填内容 |
 
-十二个状态都可深链直达；未知 `state` 回落 `default`。已移除的 `public` / `star` / `validation`（星星目标校验）三个旧状态与对应截图不再存在；批次 gallery 和 README 仍列着旧状态，由 A7（#195）统一更新。
+十二个状态都可深链直达；未知 `state` 回落 `default`。已移除的 `public` / `star` / `validation`（星星目标校验）三个旧状态与对应截图不再存在；G9 后 `late` 已从 B/C 并入 v1。
 
 ## 交互
 
@@ -36,13 +38,13 @@
 3. **幼儿选择**：底部面板沿用 10 页 sheet 几何，搜索框按姓名过滤 6 条 mock（乐乐 / 朵朵 / 果果 / 淘淘 / 安安 / 小宇），空结果提示 `没有找到「…」`；选中后面板关闭、焦点回到选择行，动作变为「更换」。Esc / 关闭 / 遮罩可退出，Tab 焦点锁在面板内。
 4. **频率**：一次性 / 每日 / 每周；dock 摘要同步（`全班 28 人 · 每日`）。
 5. **起止日期**：原生 `date` 输入覆盖自绘日期卡；开始晚于结束时自动把结束拉到同一天；结束早于开始时 toast `结束日期不能早于开始日期` 并撤回。
-6. **截止规则**：v1 默认不出现补交开关，只显示静态 `截止后不可补交` + 说明 `任务到期自动结束，家长不能再提交；未提交名单保留「未提交」`。`?state=late` 是 B/C 参考深链：显示页级 B/C 横幅，隐藏静态行、显示补交开关并选中「允许」；此时副文案才写 `截止后家长仍可补交`；「任务需老师手动结束」不再出现在页面任何状态。
+6. **截止规则**：默认表单显示「截止后允许补交」分段控件，默认「不允许」；选「允许」后副文案写 `截止后家长仍可补交`，任务到期后仍有效，直到管理端将 `status=0`。`?state=late` 是同一 v1 控件的预设深链，不再显示 B/C 横幅；活动任务禁用该控件。
 7. **回应方式（固定）**：用一行静态说明替代旧仪式选择器：`贴纸 + 文字（记录型任务固定）`，副文案 `家长提交文字或照片后，老师查看并回应`。没有公开、星星或语音选项。
 8. **编辑态**：页标题与 `?state=edit` / `?state=edit-locked` 显式模式一致，标题为「编辑任务」，dock 按钮为「保存修改」。
    - 无提交（`edit`）：标题、说明、提交要求、学习关系、范围、目标幼儿、频率、周期全部可改；dock 提示 `保存后转发，家长会看到修改`。
-   - 有提交（`edit-locked`）：页面顶部出现限制条 `已有 25 份家长提交` + `标题、学习关系、周期、目标幼儿和频率已冻结；可修改任务说明和提交要求。`；25 来自共享夹具 `TaskFixtures.TASK_301.submissionCount`（待回应 10 + 已回应 15），与 10 详情同源，不写死 1；页头副标题同步 `小一班 · 已有 25 份提交`。五个冻结控件的 `disabled` 生效并各自显示冻结说明；说明 / 提交要求保持可用。即使脚本对冻结控件派发 `input` / `change` / `click`，页面也忽略改动。
+   - 有提交（`edit-locked`）：页面顶部出现限制条 `已有 25 份家长提交` + `标题、学习关系、周期、目标幼儿和频率已冻结；可修改任务说明、提交要求和补交规则。`；25 来自共享夹具 `TaskFixtures.TASK_301.submissionCount`（待回应 10 + 已回应 15），与 10 详情同源，不写死 1；页头副标题同步 `小一班 · 已有 25 份提交`。五个冻结控件的 `disabled` 生效并各自显示冻结说明；说明 / 提交要求 / 补交规则保持可用。即使脚本对冻结控件派发 `input` / `change` / `click`，页面也忽略改动。
 9. **创建 / 保存**：`创建任务` 只在门槛满足时可用；保存后进入 `created` 或 `updated`。成功条、通知行与摘要使用同一份表单快照。
-10. **分享**：成功态 `分享卡片`（个别幼儿为 `分享给乐乐家长`）打开面板。借 `onShareAppMessage` 三段数据：`title` = 任务名 + 提交要求、`imagePath` = 本地预置插画、`path` = `pages/tasks/detail?task_id=312&from=share`（个别幼儿追加 `&student_id=1`）。面板不提供第三个取消按钮；X / 遮罩 / Esc 关闭并归还焦点。分享卡没有 star / public 行，截止行固定 `截止 11月27日 · 老师会看到`。
+10. **分享**：成功态 `分享卡片`（个别幼儿为 `分享给乐乐家长`）打开面板。借 `onShareAppMessage` 三段数据：`title` = 「打开任务分享页」+ 任务名 + 提交要求、`imagePath` = Canvas 合成海报、`path` = `pages/tasks/detail?id=312&from=share`（个别幼儿追加 `&target_student_id=1`）。微信原生转发仍只能打开老师端，因此卡片先进入老师端分享落地页；落地页提供「打开家长端任务」按钮，点击后由微信确认并调用 `navigateToMiniProgram`。不得伪造跨 AppID 深链。面板不提供第三个取消按钮；X / 遮罩 / Esc 关闭并归还焦点。分享卡没有 star / public 行，截止行固定 `截止 11月27日 · 老师会看到`。
 11. **分享文案（触达口径）**：创建成功 `已发布到家长端，转发到班级群后家长会看到`（个别 `转发给乐乐家长后家长会看到`）；保存修改 `已更新到家长端，转发后家长会看到`。不出现 `老师会回应` / `已送达` / `老师已阅`。
 12. **失败与重试**：`error` 态保留已填内容，红条 + `重试`；重试直接进入 `created`。
 13. **返回**：`?from=09` → 09 列表；`?from=gallery` → 画廊；`?from=10` → 10 任务详情（本页局部处理，不新增共享返回目标）；无 `from` → toast `返回上一页`。
@@ -52,10 +54,10 @@
 
 契约：`backend/api/api-teacher/09-class-and-tasks.md`（`POST /teacher/tasks` 312 行起；`PUT /teacher/tasks/:id` 为编辑）。
 
-- **本页提交字段**：`title`、`description`、`requirements`、`learning_link`、`target_student_id`、`frequency`、`start_date`、`end_date`。v1 不采集 `allow_late_submission`，恒为 `false`；`?state=late` 的 B/C 深链只作设计参考。`requirements` 是字符串数组，表单只有一个输入框，因此提交时包成 `[input]`（空串提交 `[]`）。
+- **本页提交字段**：`title`、`description`、`requirements`、`learning_link`、`target_student_id`、`frequency`、`start_date`、`end_date`、`allow_late_submission`。补交开关默认 `false`，创建与编辑均可切换；活动任务由管理端整组维护。`requirements` 是字符串数组，表单只有一个输入框，因此提交时包成 `[input]`（空串提交 `[]`）。
 - **A 不再使用**：`allow_public`、`recognition_ritual`、`star_scope`、`star_goal`。这些字段仍留在契约和其他流程里，但 10a 的 A 页面不采集、不提交、不展示。
 - **个别幼儿**：依赖 `GET /teacher/class/students`（本班在读学生，一次全量）。原型取 6 条 mock；选中后 `target_student_id` 进入载荷。`target_student_id > 0` 时任务只服务该家长；分享主按钮与分享卡都只指向该家长。
-- **编辑限制是延迟契约差异**：A 期望有提交后标题 / 学习关系 / 周期 / 目标幼儿 / 频率冻结，只允许说明 / 要求；当前 `PUT` 更宽松（允许改标题 / 学习关系）。本原型只表达 A 期望，真实接口按 #185 的 deferred contract deltas 另行核对。
+- **编辑限制已落地**：有提交后标题 / 学习关系 / 周期 / 目标幼儿 / 频率冻结，只允许说明 / 要求 / 补交规则；历史包含已撤回提交，活动任务按管理端整组状态锁定。
 - **分享卡的二维码**仍来自 `GET /teacher/tasks/:id/share-card` 的 `image_base64`（家长端凭据生成）；原型使用 104px 示例码占位，不伪造真实小程序码。任务没有 `cover_url`，v1 由客户端预置插画 + Canvas 合成。
 - **文案口径**：v1 主路径是老师主动转发，不是系统代发通知；客户可见文案不显示 `notified_count` / `notify_failed_count`，也不写「已通知 N 位家长」。`notified_count` 仍保留在响应里供内部诊断。
 - 原型不调接口；不新增生产 API 字段。
@@ -68,7 +70,7 @@
 - **分享卡片只做静态预览**：不生成 base64、不写相册、不调 `saveImageToPhotosAlbum`。
 - **没有图片上传 / points**：契约不接收 `points`，本页也不做附件。
 - **编辑的 record 字段判别是设计夹具**：页面用 `data-task-type="record"` 标记记录型（A0 #186），真实判别字段由产品文档 / 后端字段核对确认。
-- **gallery / README 尚未更新**：批次入口仍引用 `?state=public` / `?state=star` / `?state=validation` 与已删除的截图；A7 统一收口。
+- **gallery / README 已按 G9 更新**：`late` 纳入 v1；不再引用 `public` / `star` / `validation`。
 
 ## 设计取舍
 
@@ -82,7 +84,8 @@
 ## 验证
 
 - `.claude/runs/teacher-dna/10a-tasks-create/check.mjs --shots`：**548 通过，0 失败**，0 console error / 0 exception。覆盖十二态直链、390×844、画布色、无溢出、表单门槛、计数、范围 / 选择 / 频率 / 日期、创建与分享卡、错误重试、edit / edit-locked 冻结、record marker、payload、触控区、字号与对比度；T14 追加 `10 详情 →「编辑」→ 10a edit-locked` 真跳转校验（限制条与页头均带 25）、`from=10` 返回 10 详情，以及禁止 `已有 1 份` 的源码断言。
-- `.claude/runs/teacher-dna/v1-refine/smoke.mjs`：**40 项通过，0 失败**（四页合计；10a 占 8 项）。10a 覆盖：默认 `#late-field` 隐藏且静态行显示 `截止后不可补交`、默认无 B/C 横幅、全文无「任务需老师手动结束」、`?state=late` 显示 B/C 横幅并只显示补交开关、滚到补交设置后横幅仍完整可见（`position: sticky`）、late 态仍无手动结束文案、0 console error。
+- **G9 后验证（#318）**：`teacher/tests/task-record-ui.test.mjs` 静态确认 `late` 属于 v1 manifest/gallery/shots；生产创建/编辑载荷覆盖补交开/关。390×844 视觉与真实点击 pending #326，未 accept。
+- 历史 `.claude/runs/teacher-dna/v1-refine/smoke.mjs` 的「默认隐藏补交开关」断言属于 G9 前口径，不再作为当前验收。
 - A0 共享夹具检查 `_shared/record-fixture-check.mjs`：**43 通过，0 失败**；10a 的 form / created 仍是 record surface。
-- 截图：`--shots` 已重出 12 张；`preview-late.png` 现在带 B/C 横幅，默认 `preview.png` / `preview-filled.png` / `preview-edit*.png` 已反映静态「截止后不可补交」。
+- 截图：G9 后已重出 12 张；`preview-late.png` 显示 v1 补交开关且无 B/C 横幅，默认 / 编辑 / 锁定态截图均使用同一开关组件。
 - mcp-vision / impeccable 的整轮 A 验收见 A7（#195）。

@@ -35,6 +35,8 @@ type TeacherPortalService struct {
 	taskClock func() time.Time
 	// pickupClock 用于接送业务日与锁内时间重验，便于确定性覆盖跨午夜。
 	pickupClock func() time.Time
+	// noticeClock 用于通知提醒的滚动 24 小时窗口，测试可注入固定时间。
+	noticeClock func() time.Time
 }
 
 func NewTeacherPortalService(
@@ -49,7 +51,7 @@ func NewTeacherPortalService(
 	// 读记录是只服务本服务的叶子表，从 db 就地构造：不为此扩展 Wire 的构造签名
 	// （provider.go 只负责把表登记进 AutoMigrate）。
 	return &TeacherPortalService{db: db, calendar: calendar, pickup: pickup, msg: msg, notices: notices, queue: queue, faceCfg: faceCfg,
-		reads: repository.NewTeacherMessageReadRepo(db), taskClock: time.Now, pickupClock: time.Now}
+		reads: repository.NewTeacherMessageReadRepo(db), taskClock: time.Now, pickupClock: time.Now, noticeClock: time.Now}
 }
 
 // enqueueRecognition 为一批照片建识别任务（发布路径零等待：仅插入任务行）。
@@ -94,6 +96,14 @@ var (
 	ErrTeacherRemarkRequired = errors.New("PICKUP_REMARK_REQUIRED")
 	// ErrTeacherAuthorizationInvalid 接走人不在有效授权集合内（未审核/已撤销/已过期）
 	ErrTeacherAuthorizationInvalid = errors.New("PICKUP_AUTHORIZATION_INVALID")
+	// ErrTeacherVerificationExpired 待确认核验已过期
+	ErrTeacherVerificationExpired = errors.New("PICKUP_VERIFICATION_EXPIRED")
+	// ErrTeacherVerificationCancelled 待确认核验已取消
+	ErrTeacherVerificationCancelled = errors.New("PICKUP_VERIFICATION_CANCELLED")
+	// ErrTeacherVerificationConfirmed 已确认核验不允许取消
+	ErrTeacherVerificationConfirmed = errors.New("PICKUP_VERIFICATION_CONFIRMED")
+	// ErrTeacherVerificationInProgress 同一二维码已有其他老师的待确认核验
+	ErrTeacherVerificationInProgress = errors.New("PICKUP_VERIFICATION_IN_PROGRESS")
 	// ErrTeacherOverrideNameRequired 标记授权例外时必须填写来接者姓名
 	ErrTeacherOverrideNameRequired = errors.New("PICKUP_OVERRIDE_NAME_REQUIRED")
 	// ErrTeacherNoticeState 通知当前状态不允许该操作（编辑已发布、删除非草稿、撤回非已发布）
@@ -278,8 +288,13 @@ func (s *TeacherPortalService) HomeOverview(ctx context.Context, tc *TeacherPort
 	if err := db.Model(&domain.LeaveRequest{}).Where("kindergarten_id = ? AND class_id = ? AND status = ?", tc.KindergartenID, tc.ClassID, domain.LeaveStatusPending).Count(&pendingApprovals).Error; err != nil {
 		return nil, err
 	}
-	if err := db.Model(&domain.Notice{}).Where("kindergarten_id = ? AND class_id = ? AND status = ? AND need_confirm = ?", tc.KindergartenID, tc.ClassID, domain.NoticeStatusPublished, true).Count(&unreadNotices).Error; err != nil {
+	unreadNotices, err := s.notices.CountUnreadNoticesForClasses(ctx, tc.KindergartenID, []uint64{tc.ClassID})
+	if err != nil {
 		return nil, err
+	}
+	noticeTodoCount := int64(0)
+	if unreadNotices > 0 {
+		noticeTodoCount = 1
 	}
 	rate := "--"
 	if totalStudents > 0 {
@@ -292,8 +307,14 @@ func (s *TeacherPortalService) HomeOverview(ctx context.Context, tc *TeacherPort
 		"class_info":        map[string]any{"id": tc.ClassID, "name": tc.ClassName, "title": tc.Title, "title_label": tc.TitleLabel},
 		"attendance":        map[string]any{"present": present, "leave": leaveCount},
 		"pending_approvals": pendingApprovals, "unread_notices": unreadNotices,
-		"todo_count": pendingApprovals + unreadNotices,
+		"todo_count": pendingApprovals + noticeTodoCount,
 	}, nil
+}
+
+// homeNoticeReminderTodo 是工作台待办列表的通知口径：
+// 目标班命中 + 已发布 + 目标范围内仍有未读家长。SQL 全量筛选最新一条，不设 50 条上限。
+func (s *TeacherPortalService) homeNoticeReminderTodo(ctx context.Context, tc *TeacherPortalContext) (*domain.Notice, int64, error) {
+	return s.notices.LatestUnreadNoticeForClasses(ctx, tc.KindergartenID, []uint64{tc.ClassID})
 }
 
 func (s *TeacherPortalService) HomeTodos(ctx context.Context, tc *TeacherPortalContext, page, pageSize int) (map[string]any, error) {
@@ -322,15 +343,16 @@ func (s *TeacherPortalService) HomeTodos(ctx context.Context, tc *TeacherPortalC
 			"reference_id": lr.ID, "actions": []string{"approve", "reject"}, "priority": "high", "created_at": lr.CreatedAt.UTC().Format(time.RFC3339),
 		})
 	}
-	var unreadNotices int64
-	if err := s.db.WithContext(ctx).Model(&domain.Notice{}).Where("kindergarten_id = ? AND class_id = ? AND status = ? AND need_confirm = ?", tc.KindergartenID, tc.ClassID, domain.NoticeStatusPublished, true).Count(&unreadNotices).Error; err != nil {
+	notice, unread, err := s.homeNoticeReminderTodo(ctx, tc)
+	if err != nil {
 		return nil, err
 	}
-	if unreadNotices > 0 && len(list) < q.PageSize {
+	if notice != nil && len(list) < q.PageSize {
 		list = append(list, map[string]any{
-			"id": "notice-unread-remind", "type": "notice_unread_remind", "type_name": "通知提醒",
-			"title": "班级通知未读提醒", "description": fmt.Sprintf("还有 %d 条通知需要关注，可转发到微信群提醒家长查看", unreadNotices),
-			"reference_id": nil, "actions": []string{"share"}, "priority": "normal", "created_at": time.Now().UTC().Format(time.RFC3339),
+			"id": notice.ID, "type": "notice_unread_remind", "type_name": "通知提醒",
+			"title":        fmt.Sprintf("「%s」有家长未读", notice.Title),
+			"description":  fmt.Sprintf("还有 %d 位家长未读，可前往回执提醒", unread),
+			"reference_id": notice.ID, "actions": []string{"remind"}, "priority": "normal", "created_at": notice.CreatedAt.UTC().Format(time.RFC3339),
 		})
 	}
 	today := teacherPortalDay(time.Now())
@@ -371,6 +393,9 @@ func (s *TeacherPortalService) TodoAction(ctx context.Context, tc *TeacherPortal
 			return nil, ErrTeacherNotFound
 		}
 		return map[string]any{"id": id, "status": "done", "message": msg}, nil
+	case "remind":
+		// 工作台只负责导航到 08b 未读 tab；兼容动作端点不再发送提醒或伪造成功。
+		return map[string]any{"id": id, "status": "pending", "message": "请前往通知回执提醒未读家长"}, nil
 	case "go_record":
 		return map[string]any{"id": id, "status": "pending", "message": "请前往成长记录发布"}, nil
 	default:
@@ -412,6 +437,27 @@ func (req TeacherNoticeInput) noticeStatus() *int8 {
 	return nil
 }
 
+// validateTeacherNoticeStatusAndSchedule 是创建与预览共用的状态/定时校验：
+// 省略 status 时使用调用方默认值（创建/预览为发布），显式状态优先于旧 schedule_enabled。
+func validateTeacherNoticeStatusAndSchedule(req TeacherNoticeInput, defaultStatus domain.NoticeStatus) (domain.NoticeStatus, *time.Time, error) {
+	status := defaultStatus
+	if override := req.noticeStatus(); override != nil {
+		status = domain.NoticeStatus(*override)
+	}
+	switch status {
+	case domain.NoticeStatusDraft, domain.NoticeStatusPublished:
+		return status, nil, nil
+	case domain.NoticeStatusScheduled:
+		t, err := parseNoticeSchedule(req.ScheduledAt)
+		if err != nil {
+			return domain.NoticeStatusDraft, nil, err
+		}
+		return status, &t, nil
+	default:
+		return domain.NoticeStatusDraft, nil, ErrTeacherInvalidParams
+	}
+}
+
 // normalizeNoticeAttachments 附件入参校验 + 归一：仅图片、最多 9 张、单张 ≤20MB。
 // 任一条不合法整单拒绝（不跳过、不截断），避免用户以为传了 10 张实际只存 9 张。
 func normalizeNoticeAttachments(list []TeacherNoticeAttachmentInput) ([]domain.NoticeAttachment, error) {
@@ -451,10 +497,14 @@ func parseNoticeSchedule(raw string) (time.Time, error) {
 func noticeAttachmentViews(list []domain.NoticeAttachment) []map[string]any {
 	out := make([]map[string]any, 0, len(list))
 	for _, a := range list {
-		out = append(out, map[string]any{
-			"id": a.ID, "file_url": a.FileURL, "file_type": a.FileType,
+		view := map[string]any{
+			"file_url": a.FileURL, "file_type": a.FileType,
 			"file_name": a.FileName, "file_size": a.FileSize,
-		})
+		}
+		if a.ID != 0 {
+			view["id"] = a.ID
+		}
+		out = append(out, view)
 	}
 	return out
 }
@@ -581,7 +631,20 @@ func (s *TeacherPortalService) ListNotices(ctx context.Context, tc *TeacherPorta
 			"attachments_count": attachmentCounts[n.ID], "published_at": formatOptionalTime(n.PublishedAt), "created_at": n.CreatedAt.UTC().Format(time.RFC3339),
 		})
 	}
-	return map[string]any{"list": list, "total": total, "page": q.Page, "page_size": q.PageSize}, nil
+	overview, err := s.notices.NoticeOverviewStatsForClasses(ctx, tc.KindergartenID, taught, tc.UserID)
+	if err != nil {
+		return nil, err
+	}
+	var avgReadRate any
+	if overview.AvgReadRate.Valid {
+		avgReadRate = fmt.Sprintf("%d%%", overview.AvgReadRate.Int64)
+	}
+	return map[string]any{
+		"list": list, "total": total, "page": q.Page, "page_size": q.PageSize,
+		"stats": map[string]any{
+			"total_count": overview.TotalCount, "published_count": overview.PublishedCount, "avg_read_rate": avgReadRate,
+		},
+	}, nil
 }
 
 // teacherNoticeReadCounts 列表 / 详情 / 回执共用的一套计数口径：
@@ -629,20 +692,14 @@ func formatOptionalTime(t *time.Time) any {
 	return t.UTC().Format(time.RFC3339)
 }
 
-func (s *TeacherPortalService) CreateNotice(ctx context.Context, tc *TeacherPortalContext, req TeacherNoticeInput) (map[string]any, error) {
-	title := strings.TrimSpace(req.Title)
-	content := strings.TrimSpace(req.Content)
-	attachments, err := normalizeNoticeAttachments(req.Attachments)
+// PreviewNotice 在发布前返回家长端卡片预览与去重后的接收人数，不写任何业务数据。
+func (s *TeacherPortalService) PreviewNotice(ctx context.Context, tc *TeacherPortalContext, req TeacherNoticeInput) (map[string]any, error) {
+	status, _, err := validateTeacherNoticeStatusAndSchedule(req, domain.NoticeStatusPublished)
 	if err != nil {
 		return nil, err
 	}
-
-	status := domain.NoticeStatusPublished
-	if override := req.noticeStatus(); override != nil {
-		status = domain.NoticeStatus(*override)
-	}
-	// 完整性分档（D2）：草稿只要标题或正文其一；定时/发布必须三项齐全。
-	// 定时时间另行校验，放在 status 分支内，避免草稿误报「时间不合法」。
+	title := strings.TrimSpace(req.Title)
+	content := strings.TrimSpace(req.Content)
 	switch status {
 	case domain.NoticeStatusDraft:
 		if title == "" && content == "" {
@@ -652,8 +709,70 @@ func (s *TeacherPortalService) CreateNotice(ctx context.Context, tc *TeacherPort
 		if title == "" || content == "" || len(req.ClassIDs) == 0 {
 			return nil, ErrTeacherInvalidParams
 		}
-	default:
-		return nil, ErrTeacherInvalidParams
+	}
+	if len(req.ClassIDs) > 0 {
+		if err := s.validateNoticeTargets(ctx, tc, req.ClassIDs); err != nil {
+			return nil, err
+		}
+	}
+	attachments, err := normalizeNoticeAttachments(req.Attachments)
+	if err != nil {
+		return nil, err
+	}
+	classIDs := make([]uint64, 0, len(req.ClassIDs))
+	seen := make(map[uint64]struct{}, len(req.ClassIDs))
+	for _, id := range req.ClassIDs {
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		classIDs = append(classIDs, id)
+	}
+	recipientCount, err := s.notices.CountNoticeRecipientsForClasses(ctx, tc.KindergartenID, classIDs)
+	if err != nil {
+		return nil, err
+	}
+	var classNames []string
+	if err := s.db.WithContext(ctx).Model(&domain.Class{}).
+		Where("kindergarten_id = ? AND id IN ? AND deleted_at IS NULL", tc.KindergartenID, classIDs).
+		Order("id ASC").Pluck("name", &classNames).Error; err != nil {
+		return nil, err
+	}
+	category := domain.NoticeCategory(req.Category)
+	if category == "" {
+		category = domain.NoticeCategoryOther
+	}
+	return map[string]any{
+		"title": title, "content": content, "category": category,
+		"category_label": teacherPortalNoticeCategoryLabel(category),
+		"class_names":    classNames, "class_count": len(classIDs),
+		"recipient_count": recipientCount, "need_confirm": req.NeedConfirm,
+		"attachments": noticeAttachmentViews(attachments),
+	}, nil
+}
+
+func (s *TeacherPortalService) CreateNotice(ctx context.Context, tc *TeacherPortalContext, req TeacherNoticeInput) (map[string]any, error) {
+	status, scheduledAt, err := validateTeacherNoticeStatusAndSchedule(req, domain.NoticeStatusPublished)
+	if err != nil {
+		return nil, err
+	}
+	title := strings.TrimSpace(req.Title)
+	content := strings.TrimSpace(req.Content)
+	attachments, err := normalizeNoticeAttachments(req.Attachments)
+	if err != nil {
+		return nil, err
+	}
+
+	// 完整性分档（D2）：草稿只要标题或正文其一；定时/发布必须三项齐全。
+	switch status {
+	case domain.NoticeStatusDraft:
+		if title == "" && content == "" {
+			return nil, ErrTeacherInvalidParams
+		}
+	case domain.NoticeStatusScheduled, domain.NoticeStatusPublished:
+		if title == "" || content == "" || len(req.ClassIDs) == 0 {
+			return nil, ErrTeacherInvalidParams
+		}
 	}
 	// 草稿允许没有接收范围；给了目标就必须是任教班级。
 	if len(req.ClassIDs) > 0 {
@@ -663,15 +782,8 @@ func (s *TeacherPortalService) CreateNotice(ctx context.Context, tc *TeacherPort
 	}
 
 	now := time.Now()
-	var scheduledAt, publishedAt *time.Time
-	switch status {
-	case domain.NoticeStatusScheduled:
-		t, err := parseNoticeSchedule(req.ScheduledAt)
-		if err != nil {
-			return nil, err
-		}
-		scheduledAt = &t
-	case domain.NoticeStatusPublished:
+	var publishedAt *time.Time
+	if status == domain.NoticeStatusPublished {
 		publishedAt = &now
 	}
 
@@ -765,6 +877,14 @@ func (s *TeacherPortalService) GetNotice(ctx context.Context, tc *TeacherPortalC
 	if err != nil {
 		return nil, err
 	}
+	var creator domain.User
+	if err := s.db.WithContext(ctx).Select("id", "nickname", "avatar").
+		Where("id = ? AND deleted_at IS NULL", n.CreatorID).First(&creator).Error; err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
+	creatorView := map[string]any{
+		"id": n.CreatorID, "nickname": creator.Nickname, "avatar": creator.Avatar,
+	}
 	return map[string]any{
 		"id": n.ID, "category": n.Category, "category_label": teacherPortalNoticeCategoryLabel(n.Category),
 		"title": n.Title, "content": n.Content, "class_names": namesByNotice[n.ID], "need_confirm": n.NeedConfirm,
@@ -776,6 +896,7 @@ func (s *TeacherPortalService) GetNotice(ctx context.Context, tc *TeacherPortalC
 		},
 		"read_count": readUsers, "total_count": parentTotal, "unread_count": unread,
 		"attachments":  noticeAttachmentViews(attachments),
+		"creator":      creatorView,
 		"scheduled_at": formatOptionalTime(n.ScheduledAt),
 		"published_at": formatOptionalTime(n.PublishedAt), "created_at": n.CreatedAt.UTC().Format(time.RFC3339),
 	}, nil
@@ -928,10 +1049,139 @@ func (s *TeacherPortalService) RevokeNotice(ctx context.Context, tc *TeacherPort
 	return nil
 }
 
+// groupNoticeRecipientChildren 把「家长 × 孩子」对按家长分组并逐孩去重，
+// 返回稳定的家长顺序与每个家长在目标班的孩子列表。
+// 同一孩子命中多个目标班（数据异常）只投递一次。
+func groupNoticeRecipientChildren(recipients []repository.NoticeRecipientChild) ([]uint64, map[uint64][]uint64) {
+	order := make([]uint64, 0, len(recipients))
+	childrenByUser := make(map[uint64][]uint64, len(recipients))
+	seen := make(map[[2]uint64]struct{}, len(recipients))
+	for _, rc := range recipients {
+		if _, ok := childrenByUser[rc.UserID]; !ok {
+			order = append(order, rc.UserID)
+		}
+		key := [2]uint64{rc.UserID, rc.StudentID}
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		childrenByUser[rc.UserID] = append(childrenByUser[rc.UserID], rc.StudentID)
+	}
+	return order, childrenByUser
+}
+
+// RemindNotice 只向目标范围内尚未打开通知的家长写站内消息。
+// 消息按「家长在目标班的孩子」逐条写 child 作用域（带 student_id）：
+// global 仅限全园所有孩子的广播，提醒不得占用。
+// 每个家长的「领取 24h 窗口 + 写消息」在同一事务内完成：写失败会回滚窗口，
+// 并发点击由 notice_reminders 唯一键串行，不会重复投递。
+func (s *TeacherPortalService) RemindNotice(ctx context.Context, tc *TeacherPortalContext, id uint64) (map[string]any, error) {
+	n, err := s.getVisibleNotice(ctx, tc, id)
+	if err != nil {
+		return nil, err
+	}
+	if n.Status != domain.NoticeStatusPublished {
+		return nil, ErrTeacherNoticeState
+	}
+	now := time.Now()
+	if s.noticeClock != nil {
+		now = s.noticeClock()
+	}
+	var reminded, skipped int64
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var locked domain.Notice
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND kindergarten_id = ?", id, tc.KindergartenID).
+			First(&locked).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrTeacherNotFound
+			}
+			return err
+		}
+		if locked.Status != domain.NoticeStatusPublished {
+			return ErrTeacherNoticeState
+		}
+		n = &locked
+		recipients, err := s.notices.ListNoticeRecipientChildren(ctx, tx, tc.KindergartenID, id)
+		if err != nil {
+			return err
+		}
+		recipientOrder, childrenByUser := groupNoticeRecipientChildren(recipients)
+		var readUserIDs []uint64
+		if err := tx.Model(&domain.NoticeReadLog{}).
+			Where("notice_id = ? AND deleted_at IS NULL", id).
+			Pluck("user_id", &readUserIDs).Error; err != nil {
+			return err
+		}
+		readSet := make(map[uint64]struct{}, len(readUserIDs))
+		for _, userID := range readUserIDs {
+			readSet[userID] = struct{}{}
+		}
+		for _, userID := range recipientOrder {
+			if _, ok := readSet[userID]; ok {
+				continue
+			}
+			childIDs := childrenByUser[userID]
+			if len(childIDs) == 0 {
+				// 契约：global 仅用于全园所有孩子的消息，unknown 不进入任何收件箱。
+				// 无法确定孩子时宁可不写，也不伪造作用域；不占用 24h 窗口，数据修复后可重试。
+				log.L(ctx).Warn("notice remind recipient has no child in target classes",
+					"notice_id", id, "user_id", userID, "kindergarten_id", tc.KindergartenID)
+				continue
+			}
+			claimed, err := s.notices.TryMarkNoticeReminded(ctx, tx, id, userID, now)
+			if err != nil {
+				return err
+			}
+			if !claimed {
+				skipped++
+				continue
+			}
+			for _, studentID := range childIDs {
+				msg := &domain.Message{
+					UserID: userID, Type: string(domain.MessageTypeNotice),
+					Context: domain.MessageContextChild, KindergartenID: tc.KindergartenID, StudentID: studentID,
+					ContextSource: domain.MessageContextSourceExplicit,
+					Title:         "未读通知提醒", Content: fmt.Sprintf("请查看未读通知「%s」", n.Title),
+					ReferenceID: id, ActionPath: fmt.Sprintf("/pages/notice/detail?id=%d", id),
+				}
+				if err := tx.Create(msg).Error; err != nil {
+					return err
+				}
+			}
+			reminded++
+		}
+		return nil
+	})
+	if err != nil {
+		log.L(ctx).Error("teacher notice remind failed", "notice_id", id, "kindergarten_id", tc.KindergartenID, "err", err)
+		return nil, err
+	}
+	statsByNotice, err := s.notices.NoticeReadStatsBatch(ctx, tc.KindergartenID, []uint64{id})
+	if err != nil {
+		return nil, err
+	}
+	readUsers, _, _, parentTotal := teacherNoticeReadCounts(n.NeedConfirm, statsByNotice[id])
+	unread := parentTotal - readUsers
+	if unread < 0 {
+		unread = 0
+	}
+	message := "没有需要提醒的未读家长"
+	if reminded > 0 {
+		message = fmt.Sprintf("已向%d位未读家长发送提醒", reminded)
+	} else if skipped > 0 {
+		message = fmt.Sprintf("%d位未读家长已在24小时内收到提醒", skipped)
+	}
+	return map[string]any{
+		"notice_id": id, "reminded_count": reminded, "skipped_count": skipped,
+		"unread_count": unread, "message": message,
+	}, nil
+}
+
 // NoticeReadStatus 老师端回执名单：每家长一行（多孩去重，取目标范围内最小 student_id）。
 // 四个计数是全量口径，不随 status / page / page_size 变化；need_confirm=false 的确认类状态
 // 直接返回空名单，避免历史脏确认日志把「无需确认」的通知显示成有待确认。
-func (s *TeacherPortalService) NoticeReadStatus(ctx context.Context, tc *TeacherPortalContext, id uint64, status string, page, pageSize int) (map[string]any, error) {
+func (s *TeacherPortalService) NoticeReadStatus(ctx context.Context, tc *TeacherPortalContext, id uint64, status string, page, pageSize int, keywords ...string) (map[string]any, error) {
 	n, err := s.getVisibleNotice(ctx, tc, id)
 	if err != nil {
 		return nil, err
@@ -955,10 +1205,14 @@ func (s *TeacherPortalService) NoticeReadStatus(ctx context.Context, tc *Teacher
 		unread = 0
 	}
 	q := parseTeacherPortalPage(page, pageSize)
+	keyword := ""
+	if len(keywords) > 0 {
+		keyword = strings.TrimSpace(keywords[0])
+	}
 	list := make([]map[string]any, 0)
 	var total int64
 	if n.NeedConfirm || (status != "confirmed" && status != "unconfirmed") {
-		rows, filtered, err := s.notices.ListNoticeReadRoster(ctx, tc.KindergartenID, id, status, q.Offset(), q.PageSize)
+		rows, filtered, err := s.notices.ListNoticeReadRoster(ctx, tc.KindergartenID, id, status, keyword, q.Offset(), q.PageSize)
 		if err != nil {
 			return nil, err
 		}
@@ -2683,7 +2937,7 @@ func (s *TeacherPortalService) PickupStudents(ctx context.Context, tc *TeacherPo
 			        GROUP_CONCAT(CONCAT_WS('|', name, relation) ORDER BY id ASC SEPARATOR '\n') AS person_pairs
 			 FROM pickup_authorizations
 			 WHERE student_id IN ? AND deleted_at IS NULL AND status = 1 AND review_status = 1
-			   AND (expire_at IS NULL OR expire_at >= ?)
+			   AND allow_pickup = TRUE AND (expire_at IS NULL OR expire_at >= ?)
 			 GROUP BY student_id`, filtered, now).Scan(&authRows).Error; err != nil {
 			return nil, err
 		}
@@ -2771,6 +3025,17 @@ type TeacherPickupInput struct {
 	// OverrideName 例外情形下的来接者姓名
 	OverrideName string `json:"override_name"`
 }
+
+type TeacherPickupVerifyInput struct {
+	QRCode string `json:"qr_code"`
+}
+
+type TeacherPickupConfirmInput struct {
+	VerificationID uint64 `json:"verification_id"`
+	Remark         string `json:"remark"`
+}
+
+const pickupVerificationTTL = 5 * time.Minute
 
 // CreatePickupRecord 登记一次托管转移。
 //
@@ -3110,9 +3375,581 @@ func (s *TeacherPortalService) CreatePickupRecord(ctx context.Context, tc *Teach
 	return resp, nil
 }
 
+// pickupVerificationState 是 verify / confirm 共用的锁内业务校验结果。
+// confirm 不能复用 verify 的快照，必须在确认时刻重新加载这些事实。
+type pickupVerificationState struct {
+	last           *domain.PickupRecord
+	priorPickups   int64
+	deadline       string
+	remarkRequired bool
+	remarkReason   string
+}
+
+func pickupVerificationStatusLabel(status domain.PickupVerificationStatus) string {
+	switch status {
+	case domain.PickupVerificationPending:
+		return "pending"
+	case domain.PickupVerificationConfirmed:
+		return "confirmed"
+	case domain.PickupVerificationCancelled:
+		return "cancelled"
+	case domain.PickupVerificationExpired:
+		return "expired"
+	default:
+		return "unknown"
+	}
+}
+
+// lockPickupDesignationForVerificationTx 只锁今日指定行（pickup_daily_designations），
+// 锁内重验业务日、二维码到期与指定人；跨午夜时重试新一天。
+// 调用方必须先拿到学生行锁（真正的串行化点），再锁授权行；二维码在事务内
+// 按 code 普通重读，不加锁 —— 锁序学生 → 授权 → 今日指定，避免与 confirm 反转。
+func (s *TeacherPortalService) lockPickupDesignationForVerificationTx(
+	tx *gorm.DB,
+	studentID uint64,
+	qr *domain.PickupQRCode,
+) (time.Time, time.Time, error) {
+	for attempt := 0; attempt < 2; attempt++ {
+		day := s.pickupClock()
+		var designation domain.PickupDailyDesignation
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("student_id = ? AND date = ?", studentID, day.Format("2006-01-02")).
+			First(&designation).Error
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return time.Time{}, time.Time{}, ErrTeacherInvalidQRCode
+			}
+			return time.Time{}, time.Time{}, err
+		}
+		lockedAt := s.pickupClock()
+		if lockedAt.Format("2006-01-02") != day.Format("2006-01-02") {
+			continue
+		}
+		if !qr.ExpireAt.After(lockedAt) {
+			return time.Time{}, time.Time{}, ErrTeacherInvalidQRCode
+		}
+		if designation.AuthorizationID != qr.AuthorizationID {
+			return time.Time{}, time.Time{}, ErrTeacherInvalidQRCode
+		}
+		return lockedAt, teacherPortalDay(lockedAt), nil
+	}
+	return time.Time{}, time.Time{}, ErrTeacherInvalidQRCode
+}
+
+// loadPickupVerificationStateTx 重验托管序列、入园前置、旧码复用与理由规则。
+func loadPickupVerificationStateTx(
+	tx *gorm.DB,
+	classID, studentID uint64,
+	qr *domain.PickupQRCode,
+	now, today time.Time,
+) (*pickupVerificationState, error) {
+	if err := validatePickupRecordTypes(tx, []uint64{studentID}, today); err != nil {
+		return nil, err
+	}
+	var last domain.PickupRecord
+	err := tx.Where("student_id = ? AND date = ? AND deleted_at IS NULL",
+		studentID, today.Format("2006-01-02")).
+		Order("recorded_at DESC, id DESC").
+		First(&last).Error
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
+	var lastPtr *domain.PickupRecord
+	if err == nil {
+		lastPtr = &last
+	}
+	if qr != nil {
+		var lastPickup domain.PickupRecord
+		err := tx.Where("student_id = ? AND date = ? AND type = ? AND deleted_at IS NULL",
+			studentID, today.Format("2006-01-02"), domain.PickupTypePickUp).
+			Order("recorded_at DESC, id DESC").
+			First(&lastPickup).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, err
+		}
+		if err == nil && !qr.CreatedAt.After(lastPickup.RecordedAt) {
+			return nil, ErrTeacherInvalidQRCode
+		}
+	}
+	if IsConsecutiveSameDirection(lastPtr, domain.PickupTypePickUp) {
+		return nil, ErrTeacherConsecutiveDirection
+	}
+	if lastPtr == nil {
+		return nil, ErrTeacherPickupOrder
+	}
+	deadline, err := classPickupDeadlineWithDB(tx, classID)
+	if err != nil {
+		return nil, err
+	}
+	var priorPickups int64
+	if err := tx.Model(&domain.PickupRecord{}).
+		Where("student_id = ? AND date = ? AND type = ? AND deleted_at IS NULL",
+			studentID, today.Format("2006-01-02"), domain.PickupTypePickUp).
+		Count(&priorPickups).Error; err != nil {
+		return nil, err
+	}
+	required, _ := NeedsRemarkForPickup(domain.PickupTypePickUp, priorPickups, now, deadline)
+	remarkReason := ""
+	if required {
+		if priorPickups >= 1 {
+			remarkReason = "repeat"
+		} else {
+			remarkReason = "early"
+		}
+	}
+	return &pickupVerificationState{
+		last:           lastPtr,
+		priorPickups:   priorPickups,
+		deadline:       deadline,
+		remarkRequired: required,
+		remarkReason:   remarkReason,
+	}, nil
+}
+
+// VerifyPickup 扫码核验：只创建待确认占位，不写接送记录、不作废二维码、不通知家长。
+func (s *TeacherPortalService) VerifyPickup(
+	ctx context.Context,
+	tc *TeacherPortalContext,
+	req TeacherPickupVerifyInput,
+) (map[string]any, error) {
+	code := strings.TrimSpace(req.QRCode)
+	if code == "" {
+		return nil, ErrTeacherInvalidParams
+	}
+	now := s.pickupClock()
+	qr, err := s.pickup.FindQRCodeByCode(ctx, code)
+	if err != nil {
+		return nil, err
+	}
+	if qr == nil || !qr.IsActive || !qr.ExpireAt.After(now) {
+		return nil, ErrTeacherInvalidQRCode
+	}
+
+	var (
+		st           domain.Student
+		verification *domain.PickupVerification
+		auth         *domain.PickupAuthorization
+		state        *pickupVerificationState
+	)
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Select("id", "name", "avatar").
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND kindergarten_id = ? AND class_id = ?", qr.StudentID, tc.KindergartenID, tc.ClassID).
+			First(&st).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrTeacherNotFound
+			}
+			return err
+		}
+
+		var lockedQR domain.PickupQRCode
+		if err := tx.Where("code = ?", code).First(&lockedQR).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrTeacherInvalidQRCode
+			}
+			return err
+		}
+		if lockedQR.StudentID != st.ID || !lockedQR.IsActive {
+			return ErrTeacherInvalidQRCode
+		}
+
+		var lockedAuth domain.PickupAuthorization
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND student_id = ? AND deleted_at IS NULL", lockedQR.AuthorizationID, st.ID).
+			First(&lockedAuth).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrTeacherAuthorizationInvalid
+			}
+			return err
+		}
+		if !authorizationValid(&lockedAuth, s.pickupClock()) {
+			return ErrTeacherAuthorizationInvalid
+		}
+		auth = &lockedAuth
+
+		now, today, err := s.lockPickupDesignationForVerificationTx(tx, st.ID, &lockedQR)
+		if err != nil {
+			return err
+		}
+		if !authorizationValid(&lockedAuth, now) {
+			return ErrTeacherAuthorizationInvalid
+		}
+		state, err = loadPickupVerificationStateTx(tx, tc.ClassID, st.ID, &lockedQR, now, today)
+		if err != nil {
+			return err
+		}
+
+		var existing domain.PickupVerification
+		err = tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("qr_code_id = ? AND status = ?", lockedQR.ID, domain.PickupVerificationPending).
+			Order("id DESC").
+			First(&existing).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		if err == nil {
+			// 过期占位必须先释放，再判断重放 / 他人冲突。否则其他老师遗留的
+			// 过期 pending 会让该二维码一直返回 40913，锁到二维码当日失效。
+			if !existing.ExpiresAt.After(now) {
+				if err := tx.Model(&domain.PickupVerification{}).
+					Where("id = ? AND status = ?", existing.ID, domain.PickupVerificationPending).
+					Updates(map[string]any{
+						"status":            domain.PickupVerificationExpired,
+						"active_qr_code_id": nil,
+					}).Error; err != nil {
+					return err
+				}
+			} else if existing.CreatedBy != tc.UserID {
+				return ErrTeacherVerificationInProgress
+			} else {
+				verification = &existing
+				return nil
+			}
+		}
+
+		activeQRCodeID := lockedQR.ID
+		verification = &domain.PickupVerification{
+			KindergartenID:  tc.KindergartenID,
+			ClassID:         tc.ClassID,
+			StudentID:       st.ID,
+			QRCodeID:        lockedQR.ID,
+			AuthorizationID: lockedAuth.ID,
+			Status:          domain.PickupVerificationPending,
+			ActiveQRCodeID:  &activeQRCodeID,
+			ExpiresAt:       now.Add(pickupVerificationTTL),
+			VerifiedAt:      now,
+			CreatedBy:       tc.UserID,
+		}
+		return tx.Create(verification).Error
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return map[string]any{
+		"verification_id": verification.ID,
+		"status":          pickupVerificationStatusLabel(verification.Status),
+		"verified_at":     verification.VerifiedAt.UTC().Format(time.RFC3339),
+		"expires_at":      verification.ExpiresAt.UTC().Format(time.RFC3339),
+		"student": map[string]any{
+			"id":         st.ID,
+			"name":       st.Name,
+			"photo":      st.Avatar,
+			"class_name": tc.ClassName,
+		},
+		"person": map[string]any{
+			"id":       auth.ID,
+			"name":     auth.Name,
+			"relation": auth.Relation,
+			"photo":    auth.Avatar,
+			"phone":    maskPhone(auth.Phone),
+		},
+		"type":            int(domain.PickupTypePickUp),
+		"type_label":      pickupTypeLabel(domain.PickupTypePickUp),
+		"is_authorized":   true,
+		"remark_required": state.remarkRequired,
+		"remark_reason":   state.remarkReason,
+	}, nil
+}
+
+// ConfirmPickup 确认接走。verify 的快照只用于定位；所有业务规则在确认事务内重验。
+// 同一核验重复确认返回首次 record_id，不重复创建记录或通知家长。
+func (s *TeacherPortalService) ConfirmPickup(
+	ctx context.Context,
+	tc *TeacherPortalContext,
+	req TeacherPickupConfirmInput,
+) (map[string]any, error) {
+	if req.VerificationID == 0 {
+		return nil, ErrTeacherInvalidParams
+	}
+	var (
+		verification     domain.PickupVerification
+		row              *domain.PickupRecord
+		st               domain.Student
+		auth             *domain.PickupAuthorization
+		alreadyConfirmed bool
+		expired          bool
+	)
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 先无锁定位学生，再按「学生 → 核验」取锁，避免与 verify 的学生 → 核验顺序反转。
+		var located domain.PickupVerification
+		if err := tx.Where("id = ? AND kindergarten_id = ?", req.VerificationID, tc.KindergartenID).
+			First(&located).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrTeacherNotFound
+			}
+			return err
+		}
+		if err := tx.Select("id", "name", "avatar").
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND kindergarten_id = ? AND class_id = ?",
+				located.StudentID, tc.KindergartenID, tc.ClassID).
+			First(&st).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrTeacherNotFound
+			}
+			return err
+		}
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND kindergarten_id = ?", req.VerificationID, tc.KindergartenID).
+			First(&verification).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrTeacherNotFound
+			}
+			return err
+		}
+		if verification.StudentID != located.StudentID || verification.CreatedBy != tc.UserID {
+			return ErrTeacherNotFound
+		}
+
+		if verification.Status == domain.PickupVerificationConfirmed {
+			if verification.PickupRecordID == nil {
+				return errors.New("confirmed pickup verification missing record")
+			}
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+				Where("id = ? AND kindergarten_id = ? AND student_id = ?",
+					*verification.PickupRecordID, tc.KindergartenID, verification.StudentID).
+				First(&row).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return ErrTeacherNotFound
+				}
+				return err
+			}
+			var lockedAuth domain.PickupAuthorization
+			if err := tx.Where("id = ? AND student_id = ?", verification.AuthorizationID, verification.StudentID).
+				First(&lockedAuth).Error; err == nil {
+				auth = &lockedAuth
+			} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+				return err
+			}
+			alreadyConfirmed = true
+			return nil
+		}
+		if verification.Status == domain.PickupVerificationCancelled {
+			return ErrTeacherVerificationCancelled
+		}
+		if verification.Status == domain.PickupVerificationExpired {
+			return ErrTeacherVerificationExpired
+		}
+		if verification.Status != domain.PickupVerificationPending {
+			return ErrTeacherInvalidParams
+		}
+
+		now := s.pickupClock()
+		if !verification.ExpiresAt.After(now) {
+			if err := tx.Model(&domain.PickupVerification{}).
+				Where("id = ? AND status = ?", verification.ID, domain.PickupVerificationPending).
+				Updates(map[string]any{
+					"status":            domain.PickupVerificationExpired,
+					"active_qr_code_id": nil,
+				}).Error; err != nil {
+				return err
+			}
+			expired = true
+			return nil
+		}
+
+		var qr domain.PickupQRCode
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND student_id = ? AND authorization_id = ?",
+				verification.QRCodeID, verification.StudentID, verification.AuthorizationID).
+			First(&qr).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrTeacherInvalidQRCode
+			}
+			return err
+		}
+		if !qr.IsActive {
+			return ErrTeacherInvalidQRCode
+		}
+		var lockedAuth domain.PickupAuthorization
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND student_id = ? AND deleted_at IS NULL", qr.AuthorizationID, st.ID).
+			First(&lockedAuth).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrTeacherAuthorizationInvalid
+			}
+			return err
+		}
+		if !authorizationValid(&lockedAuth, now) {
+			return ErrTeacherAuthorizationInvalid
+		}
+		auth = &lockedAuth
+
+		now, today, err := s.lockPickupDesignationForVerificationTx(tx, st.ID, &qr)
+		if err != nil {
+			return err
+		}
+		if !authorizationValid(&lockedAuth, now) {
+			return ErrTeacherAuthorizationInvalid
+		}
+		if !verification.ExpiresAt.After(now) {
+			if err := tx.Model(&domain.PickupVerification{}).
+				Where("id = ? AND status = ?", verification.ID, domain.PickupVerificationPending).
+				Updates(map[string]any{
+					"status":            domain.PickupVerificationExpired,
+					"active_qr_code_id": nil,
+				}).Error; err != nil {
+				return err
+			}
+			expired = true
+			return nil
+		}
+		state, err := loadPickupVerificationStateTx(tx, tc.ClassID, st.ID, &qr, now, today)
+		if err != nil {
+			return err
+		}
+		if state.remarkRequired && strings.TrimSpace(req.Remark) == "" {
+			return ErrTeacherRemarkRequired
+		}
+
+		row = &domain.PickupRecord{
+			KindergartenID: tc.KindergartenID,
+			ClassID:        tc.ClassID,
+			StudentID:      st.ID,
+			Date:           today,
+			Type:           domain.PickupTypePickUp,
+			Method:         domain.PickupMethodScan,
+			PickupPersonID: &lockedAuth.ID,
+			PickupName:     lockedAuth.Name,
+			PickupRelation: lockedAuth.Relation,
+			OperatorID:     tc.UserID,
+			RecordedAt:     now,
+			Remark:         req.Remark,
+		}
+		if err := tx.Create(row).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&domain.PickupQRCode{}).
+			Where("student_id = ? AND is_active = ?", st.ID, true).
+			Update("is_active", false).Error; err != nil {
+			return err
+		}
+		confirmedAt := now
+		confirmedBy := tc.UserID
+		recordID := row.ID
+		result := tx.Model(&domain.PickupVerification{}).
+			Where("id = ? AND status = ?", verification.ID, domain.PickupVerificationPending).
+			Updates(map[string]any{
+				"status":            domain.PickupVerificationConfirmed,
+				"active_qr_code_id": nil,
+				"confirmed_at":      confirmedAt,
+				"confirmed_by":      confirmedBy,
+				"pickup_record_id":  recordID,
+			})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return errors.New("pickup verification confirmation conflict")
+		}
+		verification.Status = domain.PickupVerificationConfirmed
+		verification.PickupRecordID = &recordID
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if expired {
+		return nil, ErrTeacherVerificationExpired
+	}
+
+	if !alreadyConfirmed {
+		s.notifyPickupParents(ctx, st, row, false, "", &auth.ID)
+	}
+	personPhoto := ""
+	if auth != nil {
+		personPhoto = auth.Avatar
+	}
+	return map[string]any{
+		"verification_id":     verification.ID,
+		"verification_status": "confirmed",
+		"record_id":           row.ID,
+		"student": map[string]any{
+			"id":    st.ID,
+			"name":  st.Name,
+			"photo": st.Avatar,
+		},
+		"person": map[string]any{
+			"name":     row.PickupName,
+			"relation": row.PickupRelation,
+			"photo":    personPhoto,
+		},
+		"type":                   int(row.Type),
+		"type_label":             pickupTypeLabel(row.Type),
+		"is_authorized":          row.PickupPersonID != nil,
+		"is_authorized_override": row.IsAuthorizedOverride,
+		"recorded_at":            row.RecordedAt.UTC().Format(time.RFC3339),
+	}, nil
+}
+
+// CancelPickupVerification 取消待确认核验；不创建也不删除接送记录。
+func (s *TeacherPortalService) CancelPickupVerification(
+	ctx context.Context,
+	tc *TeacherPortalContext,
+	verificationID uint64,
+) (map[string]any, error) {
+	if verificationID == 0 {
+		return nil, ErrTeacherInvalidParams
+	}
+	var verification domain.PickupVerification
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND kindergarten_id = ?", verificationID, tc.KindergartenID).
+			First(&verification).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrTeacherNotFound
+			}
+			return err
+		}
+		if verification.CreatedBy != tc.UserID {
+			return ErrTeacherNotFound
+		}
+		switch verification.Status {
+		case domain.PickupVerificationConfirmed:
+			return ErrTeacherVerificationConfirmed
+		case domain.PickupVerificationCancelled, domain.PickupVerificationExpired:
+			return nil
+		case domain.PickupVerificationPending:
+			now := s.pickupClock()
+			status := domain.PickupVerificationCancelled
+			updates := map[string]any{
+				"status":            status,
+				"active_qr_code_id": nil,
+				"cancelled_at":      now,
+			}
+			if !verification.ExpiresAt.After(now) {
+				status = domain.PickupVerificationExpired
+				updates["status"] = status
+				updates["cancelled_at"] = nil
+			}
+			result := tx.Model(&domain.PickupVerification{}).
+				Where("id = ? AND status = ?", verification.ID, domain.PickupVerificationPending).
+				Updates(updates)
+			if result.Error != nil {
+				return result.Error
+			}
+			if result.RowsAffected == 0 {
+				return errors.New("pickup verification cancel conflict")
+			}
+			verification.Status = status
+			return nil
+		default:
+			return ErrTeacherInvalidParams
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{
+		"verification_id": verification.ID,
+		"status":          pickupVerificationStatusLabel(verification.Status),
+	}, nil
+}
+
 // StudentAuthorizedPersons 返回指定学生的有效授权接送人列表（老师端手动登记选人用）。
 //
-// 仅返回有效授权人（status=1, review_status=1, 未过期），
+// 仅返回有效授权人（status=1, review_status=1, allow_pickup=true, 未过期），
 // 与后端 authorizationValid 校验口径一致，确保列表中的人能通过二次校验。
 func (s *TeacherPortalService) StudentAuthorizedPersons(
 	ctx context.Context,
@@ -3142,6 +3979,7 @@ func (s *TeacherPortalService) StudentAuthorizedPersons(
 		a := &domain.PickupAuthorization{
 			Status:       r.Status,
 			ReviewStatus: r.ReviewStatus,
+			AllowPickup:  r.AllowPickup,
 			ExpireAt:     r.ExpireAt,
 		}
 		if !authorizationValid(a, now) {
@@ -3160,7 +3998,7 @@ func (s *TeacherPortalService) StudentAuthorizedPersons(
 }
 
 // authorizationValid 判定授权是否仍在有效集合内（I1）。
-// 口径：status=1 有效、review_status=1 已通过、且未过期。
+// 口径：status=1 有效、review_status=1 已通过、allow_pickup=true 且未过期。
 func authorizationValid(a *domain.PickupAuthorization, now time.Time) bool {
 	return a.ValidAt(now)
 }
@@ -3572,7 +4410,75 @@ func (s *TeacherPortalService) ClassInfo(ctx context.Context, tc *TeacherPortalC
 }
 
 func (s *TeacherPortalService) ClassStudents(ctx context.Context, tc *TeacherPortalContext) (map[string]any, error) {
-	return s.PickupStudents(ctx, tc, "")
+	data, err := s.PickupStudents(ctx, tc, "")
+	if err != nil {
+		return nil, err
+	}
+	list, _ := data["list"].([]map[string]any)
+	if len(list) == 0 {
+		return data, nil
+	}
+
+	ids := make([]uint64, 0, len(list))
+	for _, item := range list {
+		if id, ok := item["student_id"].(uint64); ok && id > 0 {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return data, nil
+	}
+
+	// 邀请名单只需要学号与绑定摘要；按班一次取齐，避免打开 sheet 后逐人 N+1。
+	var students []domain.Student
+	if err := s.db.WithContext(ctx).
+		Select("id, student_no").
+		Where("id IN ? AND kindergarten_id = ? AND class_id = ? AND status = ?", ids, tc.KindergartenID, tc.ClassID, 1).
+		Find(&students).Error; err != nil {
+		return nil, err
+	}
+	studentNoByID := make(map[uint64]string, len(students))
+	for _, student := range students {
+		studentNoByID[student.ID] = student.StudentNo
+	}
+
+	type parentRow struct {
+		StudentID uint64                `gorm:"column:student_id"`
+		UserID    uint64                `gorm:"column:user_id"`
+		Name      string                `gorm:"column:name"`
+		Relation  domain.ParentRelation `gorm:"column:relation"`
+		IsPrimary bool                  `gorm:"column:is_primary"`
+		BindingID uint64                `gorm:"column:binding_id"`
+	}
+	var parents []parentRow
+	if err := s.db.WithContext(ctx).Table("student_parents AS sp").
+		Select("sp.student_id, sp.user_id, u.nickname AS name, sp.relation, sp.is_primary, sp.id AS binding_id").
+		Joins("INNER JOIN users AS u ON u.id = sp.user_id AND u.deleted_at IS NULL").
+		Where("sp.student_id IN ? AND sp.deleted_at IS NULL", ids).
+		Order("sp.student_id ASC, sp.is_primary DESC, sp.id ASC").
+		Scan(&parents).Error; err != nil {
+		return nil, err
+	}
+	counts := make(map[uint64]int)
+	primaryByID := make(map[uint64]map[string]any)
+	for _, parent := range parents {
+		counts[parent.StudentID]++
+		if _, exists := primaryByID[parent.StudentID]; !exists {
+			primaryByID[parent.StudentID] = map[string]any{
+				"name":           parent.Name,
+				"relation":       string(parent.Relation),
+				"relation_label": RelationLabel(parent.Relation),
+			}
+		}
+	}
+
+	for _, item := range list {
+		id, _ := item["student_id"].(uint64)
+		item["student_no"] = studentNoByID[id]
+		item["bound_parent_count"] = counts[id]
+		item["primary_parent"] = primaryByID[id]
+	}
+	return data, nil
 }
 
 func (s *TeacherPortalService) ClassStudent(ctx context.Context, tc *TeacherPortalContext, id uint64) (map[string]any, error) {

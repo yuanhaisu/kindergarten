@@ -1,0 +1,218 @@
+{
+  "schemaVersion": 1,
+  "integrationBranch": "feat/spec-290-production-closeout",
+  "verifiedAt": "2026-12-10T04:12:37.522Z",
+  "decisionSnapshot": {
+    "uri": "https://github.com/yuanhaisu/kindergarten/issues/290",
+    "sourcePath": ".claude/runs/design-audit-remaining-2026-12-09/spec.md",
+    "sha256": "3c18c2bbb1f7f5e3bd41c91a8f330a1b1fc269b990cce8ea3b5c3cb50b0109c8",
+    "issueBodySha256": "3c18c2bbb1f7f5e3bd41c91a8f330a1b1fc269b990cce8ea3b5c3cb50b0109c8",
+    "content": "## Status\n\n**修订稿 v3.1（2026-12-10），G1–G12 已全部关闭，当前为 `ready-for-agent`。** 本稿已按两轮对抗性审查收口，并记录用户逐项批准的 Gate 决策。实现按 #291–#327 task graph 执行；任何扩大已批准范围的决定必须重开对应 Gate 并同步修订本规格。\n\n## Problem Statement\n\n家长端与老师端已经有不少生产页面，但「页面存在」不等于「按唯一定稿设计完成」。当前用户在实际使用中会遇到三类问题：\n\n1. **隐私与合规风险**：家长端相册在当前孩子解析失败时可能回退到首个孩子，存在跨孩子照片/相册暴露风险；政策页仍会露出「初稿 / 生效日期待定 / 法务复核」；老师端同意页在政策读取失败后仍可提交空版本。\n2. **核心内容不可达或口径不安全**：通知附件只提示「暂未开放」，请假详情不渲染就医凭证；消息长文只能看到两行；隐藏页仍可直接打开；幼儿健康备注不可修改、紧急联系人和设置协议入口缺失；到期模块会从导航消失，无法「停写保读」。\n3. **设计体系断层**：家长端大量 pending 页面仍是旧橙色、暖阴影与旧信息架构；老师端 DNA v1 只完成原型验收，生产页仍是旧体系，工作台、成长、通知、任务、相册、晨检等核心路径未迁移。\n\n结果是：家长可能看不到或看错孩子的信息，老师无法顺畅完成高频工作，已迁移页面与未迁移页面并排时明显像两套产品，也无法用「所有界面均按设计稿完成」作为发布验收。\n\n## Solution\n\n本 issue 是 **umbrella / 验收地图**，不是单张实现票。后续先按四个 workstream 收口，再由 `/to-tickets` 拆为端到端垂直切片；Group A/B 的 P1 先于 Group C/D 的视觉迁移。\n\n### Group A：隐私、合规与数据正确性\n\n- 媒体接口使用专用严格当前孩子解析，禁止跨孩子回退；其他 parent 接口不在本规格中全局严格化。\n- 孩子相关消息强制按当前孩子隔离；无法可靠判定上下文的旧消息不得标成「全部孩子」。\n- 政策、同意、附件、幼儿档案、设置、hidden 路由与多园切换补齐。\n- 到期模块区分「未购买」与「到期只读」，保留历史阅读，只禁用写操作。\n\n### Group B：核心工作流收口\n\n- 修复老师端通知契约漂移、成长详情加载耦合、相册到期停写与签名刷新、晨检批量提交、日历转草稿确认等 P1。\n- 任务严格遵循 #277：允许配置补交；不新增未提交名单、邀请/提醒、选中批量回应或部分失败重试。\n- 通知严格遵循 #211/#216/#229：无确认截止、无发送失败/撤回/重发/删除/取消定时；只保留既有未读提醒、回执查看与分享。提醒路由的实现归属由 #227 或显式子票确认，本规格只定义行为与验收，不重复立项。\n\n### Group C：家长端 DNA B 生产迁移\n\n- 按 chosen DNA B 迁移 19 个 pending 页面条目与 13 个 pending 状态，完成后逐项 accept。\n- 已 accept 的 10 页做回归，不因本轮修改漂移。\n- hidden 路由守卫的生产接线依赖 #227；#290 验收其完成，不重复实现。\n- 园所页本规格列为 **legacy 功能例外**：恢复手动切园入口与基本交互，但不补入 DNA B inventory、不计 DNA 完成；DNA B 设计另开 follow-up。\n\n### Group D：老师端 DNA 生产迁移\n\n- 只迁移已有批准 DNA v1 的 6 条生产路由；通知列表页承载 08/08a/08b 三个设计面。\n- 5 条 baseline 路由只做明确列出的功能修复，未正式晋升前不得判 `ALIGNED`。\n- 14 条 `NO_DNA_V1` 路由不凭空创造设计，登记设计 follow-up，不计入本规格完成。\n- 老师端 token 迁移与共享组件变体必须先经设计批准，禁止复制原型 CSS 或覆盖家长端/C5 依赖的 legacy token。\n\n本 spec 只收口审计已确认的问题，不新增公开、积分、任务墙、反馈、成长报告、报名、确认截止等业务能力，不部署生产。\n\n## Decision Gates\n\n以下门禁关闭前，本 issue 保持 `ready-for-human`，不得进入 `/to-tickets` 或实现。\n\n| Gate | 当前状态 | 必须形成的结论 / 交付 | 影响范围 |\n|---|---|---|---|\n| G1 相册领域、#88/#133 优先级与法务 | 已关闭（2026-12-10） | 对齐 ADR-0002、ADR-0003、#88、#133、GLOSSARY 与政策：成长/班级相册是否聚合、班内共享是否强制、旧 false 是否回填、撤回语义为何，以及 #88 与 #133 的 supersede/优先级。未决前不得改聚合或共享/撤回规则；若决定回填，需另立经批准的迁移切片并更新本规格范围。 | Group A/C 的 13/15/16、设置页、政策、教师发布预览 |\n| G2 政策批准、可访问性与发布顺序 | 已关闭（2026-12-10） | 明确批准人、批准证据、正文唯一源、官网同步、版本更新/重同意、未批准时的中性态；政策读取端点必须覆盖 consent/unbound 白名单；发布按“新增版本/双读→灰度重同意→强制→清理”顺序，避免全体锁死。 | Group A 的政策/同意/设置/官网 |\n| G3 老师 DNA token、baseline 晋升与设计回写 | 已关闭（2026-12-10） | 由设计负责人批准老师端 token 命名/值、legacy 废弃顺序、共享组件变体与生成产物；明确哪些 baseline 页面正式晋升 DNA v1。关闭时必须同步设计源、inventory、lock、画廊、测试与本规格计数。 | Group D、shared-ui、tokens、设计锁 |\n| G4 成长发布/详情能力差异 | 已关闭（2026-12-10） | 确认真实语音转文字能力排期、正式改稿或签署可接受差异；同时决定 DNA 07 的删除入口是正式移出还是另立 supersede。未决前不得用定时器/假文本冒充，也不得新增删除能力，相关页面不得以「隐藏即完成」accept。 | Group B/D 的成长发布/详情 |\n| G5 紧急联系人契约 | 已关闭（2026-12-10） | 明确学生级数据源、可查看/可编辑角色、脱敏规则、租户与孩子校验、API/domain 形状。未决前只允许展示已有真实数据或中性不可用，不得 mock。 | Group A 的 27-student |\n| G6 设置映射与已批准占位 | 已关闭（2026-12-10） | 在 #88 已批准的「两个通知总开关 + 手机号可见性」UI 下，明确总开关到细分推送的关闭/开启/部分开启语义、无细分数据默认值，以及免打扰契约；同时绑定免打扰/注销「暂未开放」占位，决定检查更新的真实来源或正式移除。G6 不得反过来取消已批准占位。 | Group A 的 29-settings、设置 API |\n| G7 通知生命周期、提醒对象与 revoked 可见性 | 已关闭（2026-12-10） | 设计负责人确认发送失败、撤回、重发、删除、取消定时是正式移出/降级还是 supersede；把未读提醒对象、按钮可见性与成功文案纳入设计 delta；决定家长 07a 对存量撤回通知是移除 revoked 还是只读展示。关闭后必须更新 08/08b/07a 设计源再 accept。 | Group B/D 的 08/08a/08b、家长 07a |\n| G8 晨检异常结论与批量对象 | 已关闭（2026-12-10） | 产品负责人确定 `overall_status` 的逐人选择/服务端派生、默认值与家长触达；技术负责人选择批量对象是“当日已送入队列”还是“全体在读名册”。若为名册，必须批准 nullable pickup、学生+日期唯一键、缺勤行为、名册快照/重试与迁移方案。 | Group B 的晨检、api-doctor/domain/migration |\n| G9 任务 DNA 09/10/10a 设计差异 | 已关闭（2026-12-10） | 在 #277 范围内正式修改任务设计源：移除 participants、邀请/提醒、选中批量回应、部分失败重试，并按 #277 允许配置补交；同步 notes、inventory、画廊、检查与锁基线后再 accept。 | Group D 的 09/10/10a |\n| G10 老师接送核验状态与确认语义 | 已关闭（2026-12-10） | 确定保留 scan→verified→confirmed 的轻确认，还是签署 supersede 采用扫码即成功；补齐 unauthorized 警告、取消/联系路径与错误区分。未决前不得静默选择扫码即成功。 | Group B/D 的 05-pickup |\n| G11 家长班级页字段与呼叫契约 | 已关闭（2026-12-10） | 逐项确定教室、在园时间、园所名、学科、电话/呼叫能力与空错态来源；无契约字段必须中性不可用/隐藏，无真实呼叫能力不得放可拨按钮或暴露完整手机号。 | Group A/C 的 25-class |\n| G12 媒体 resolver 的 ADR-0009 兼容与转班历史 | 已关闭（2026-12-10） | 批准“新严格端点/新必填参数 + 旧端点请求形状兼容但歧义 fail closed”的安全方案，或批准 ADR-0009 安全例外；不得把诊断用 `ReleaseVersion` 当调用方版本。resolver 只校验家庭/园所/绑定生命周期，转班历史按资源规则可见，转园/解绑/毕业超窗再拒绝。 | Group A 的媒体解析、契约/客户端发布 |\n\n已在本稿中收敛、无需再决策的事项：\n\n- 任务产品范围按 #277；通知产品范围按 #211/#216/#229；不修改或关闭这些 issue。\n- 多孩消息按孩子隔离；消息读写受 consent 门禁约束；`global | child | unknown` 语义与 read-all 作用域由契约先定。\n- 设置 UI 保留两个通知总开关、手机号可见性与已批准占位，不恢复六个细分开关；映射与契约由 G6 批准。\n- 儿童授权在 v1 只提供说明/联系班主任，不新增自助写能力。\n- 园所页为 legacy 例外；老师 baseline 不自动晋升；`NO_DNA_V1` 不算完成。\n\n### Gate 关闭协议\n\n- 每个 Gate 必须记录决策负责人、候选选项、最终选择、批准证据与受影响 SoT；产品/法务/设计/架构分别由对应负责人签署，实现者不得自签。\n- 关闭 Gate 必须在 issue 评论或批准文档中留下证据，并同步本 spec、`backend/api/`、domain、ADR/GLOSSARY、设计源/lock/inventory/画廊/测试中所有受影响内容。\n- 任何扩大范围的关闭方式都必须先改 spec 并重新做对抗性审查；不得以“实现时再定”关闭 Gate。\n- G1/G3 的关闭必须同时提交设计 delta 与计数修订；G7/G9/G10 的关闭必须重锁受影响设计基线；G8/G12 的关闭必须补迁移/兼容与回滚验收。\n\n### Gate Decisions（2026-12-10，已关闭）\n\n| Gate | 用户批准决策 | 下游实现 owner |\n|---|---|---|\n| G1 | 采用 #88：班内共享常开、旧 false 视为开；成长相册聚合班级相册；显式 supersede ADR-0003/#133，完成法务签署并同步政策/GLOSSARY/设计源/官网 checker。 | #304 #305 #308 #317 |\n| G2 | 版本化唯一正文源 + 人工可审计灰度 runbook：版本+hash+生效日期；小程序/官网同源；双读→灰度→强制；政策内容端点进白名单。 | #304 #308 #324 |\n| G3 | 仅晋升 8 个老师 DNA v1 设计面；7 个 baseline 保持功能修复；14 个 NO_DNA 另开 follow-up；teacher token/组件变体加法式扩展。 | #303 #315–#320 #326 |\n| G4 | 语音转文字与成长删除入口正式移出 DNA v1；更新 notes/状态/accept；不实现假能力。 | #316 |\n| G5 | 紧急联系人只展示已有家长/监护人真实数据或中性不可用；不新增学生级维护模型/API；维护能力另立 follow-up。 | #307 |\n| G6 | 保留 2 个通知总开关+手机号可见性；免打扰/注销显示暂未开放；检查更新真实来源就绪前隐藏；总开关关→全关，开→保留细分偏好，无细分→默认开。 | #308 |\n| G7 | 不做失败/撤回/重发/删除/取消定时；未读提醒+24h 去重；07a 对存量撤回通知只读展示；#227 仅 hidden guard/MCP，移除任务邀请旧 AC；提醒路由归 #317。 | #309 #317 #325 |\n| G8 | 晨检批量对象为当日已送入队列，不改 schema；全班正常只标未检；异常由老师逐人选需观察/劝返；按 pickup_record_id 幂等。 | #320 |\n| G9 | 从 v1 inventory/gallery/manifest 移除 participants、邀请/提醒、选中批量、部分失败；按 #277 允许配置补交；重锁 09/10/10a。 | #318 |\n| G10 | 老师接送采用 scan→verify→confirm 两阶段；补 QR 状态机、幂等、取消/回滚与旧客户端兼容；未授权不显示接送人姓名。 | #319 |\n| G11 | 家长班级页只展示现有契约字段；教室/时间/园所名/学科隐藏或中性不可用；电话不可拨，保留联系老师说明；补空错态。 | #313 |\n| G12 | 新媒体严格端点/必填 student_id；旧端点保留但多孩歧义 fail closed；批准 ADR-0009 安全例外；转班历史按资源关联可见，转园/解绑/毕业超窗拒绝。 | #305 |\n\nH01–H12 已关闭；上述 SoT/设计/契约/迁移/页面实现由下游 A 票验收。任何扩大已批准范围的决定必须重开对应 Gate 并同步修订本规格。\n\n## User Stories\n\n### 当前孩子、媒体与消息隐私\n\n1. As a 家长, I want 打开成长相册、班级相册或相册详情时只看到我当前选择的孩子, so that 我不会把另一个孩子的照片当成自己孩子的。\n2. As a 家长, I want 当前孩子 ID 格式非法、为零、越权、陈旧或不可见时看到明确错误而不是自动回退, so that 系统不会静默展示错误的孩子数据。\n3. As a 多孩家长, I want 未指定孩子且系统无法唯一确定时被要求先选择孩子, so that 照片、相册和媒体范围不会混用。\n4. As a 家长, I want 班级相册只显示包含当前孩子且符合共享授权的照片, so that 其他孩子的隐私不会被破坏。\n5. As a 家长, I want 全班成长记录中的媒体只在明确点名当前孩子时进入我的相册, so that 集体记录不会泄漏未涉及我的照片或视频。\n6. As a 家长, I want 照片/视频筛选和按月分组真实可用, so that 我能快速找到某一时期的照片或视频。\n7. As a 家长, I want 上传任务照片前看到「仅本班老师可见，不会公开」的说明, so that 我知道儿童照片的可见范围。\n8. As a 多孩家长, I want 消息列表只显示当前孩子的孩子相关消息, so that 我不会在同一个收件箱看到另一个孩子的内容。\n9. As a 多孩家长, I want 真正全局的消息与分孩消息分开计数和展示, so that 角标与列表口径不会混用。\n10. As a 家长, I want 旧消息无法可靠判断孩子上下文时不出现在任何孩子收件箱, so that 系统不会把未知消息冒充成「全部孩子」。\n11. As a 家长, I want 所有消息都能打开详情, so that 即使消息没有 action_path 我也能读全文。\n12. As a 家长, I want 消息深链作为详情后的附加动作, so that 我不会因为跳转失败而永远读不到正文。\n\n### 政策、同意与协议\n\n13. As a 家长, I want 在小程序内阅读隐私政策、用户协议和未成年人规则, so that 我不需要离开小程序才能完成知情阅读。\n14. As a 家长, I want 政策读取失败时看到加载/错误/重试而不是空白页, so that 我不会误以为已经阅读。\n15. As a 家长, I want 未正式批准的政策文本不以「初稿 / 生效日期待定 / 法务复核」形式展示, so that 我不会把未定稿内容当成正式法律文本。\n16. As a 老师, I want 政策版本读取失败时无法提交同意, so that 系统不会记录空政策版本。\n17. As a 老师, I want 提交同意期间锁定勾选、提交和暂不同意动作, so that 我不会重复提交或误操作。\n18. As a 家长, I want 政策版本更新后重新完成同意, so that 我不会在不知情的情况下继续使用业务功能。\n19. As a 家长, I want 在设置中访问隐私政策、用户协议、未成年人规则、儿童授权说明与关于, so that 「我的」里承诺的入口真实可达。\n\n### 附件、幼儿档案、设置与园所\n\n20. As a 家长, I want 通知附件以卡片形式展示并可预览或保存, so that 我能阅读知情同意书和活动材料。\n21. As a 家长, I want 请假详情展示我上传的就医凭证, so that 我能核对请假材料是否完整。\n22. As a 家长, I want 附件预览失败时看到明确错误和重试, so that 我不会只得到一个「暂未开放」提示。\n23. As a 多孩家长, I want 修改当前孩子的健康备注, so that 过敏和健康信息能及时更新到正确的孩子档案。\n24. As a 家长, I want 查看紧急联系人, so that 园所能联系到正确的人；在契约批准前不提供虚假的维护入口。\n25. As a 家长, I want 设置页保留已确认的通知总开关、手机号可见性开关，以及免打扰/注销「暂未开放」占位和真实检查更新状态, so that 我不会被未实现的细分开关困扰，也不会看到与已批准设计不一致的缺失入口。\n26. As a 家长, I want 设置页不再显示班内共享开关, so that 页面与 chosen DNA B 的已批准 UI 决策一致；后端共享语义仍受 G1 门禁约束。\n27. As a 多园家长, I want 从「我的」进入园所列表并手动切换, so that 我不只能通过扫码切换园所。\n28. As a 家长, I want 切换园所时看到确认和当前园所状态, so that 我不会误切园所。\n29. As a 家长, I want 打开隐藏功能时统一看到「暂未开放」并可返回首页, so that 历史链接不会打开旧页面或 404。\n\n### 老师端核心工作流\n\n30. As a 老师, I want 工作台首屏看到班级作品、今日待办和唯一写记录入口, so that 我能快速开始一天的工作。\n31. As a 老师, I want 写成长记录先拍照和写一句话, so that 我不会滚过四张观察卡才到文字框。\n32. As a 老师, I want 补充观察默认收起、发布后看到「已发布 / 给谁」, so that 默认路径更短且结果可核实。\n33. As a 老师, I want 成长详情首屏看到家长评论, so that 我不需要翻到最后才知道家庭反馈。\n34. As a 老师, I want 评论加载失败不拖垮正文, so that 我能继续查看记录。\n35. As a 老师, I want 在成长详情编辑和写评论, so that 我能纠错并完成互动闭环；删除不在本规格内。\n36. As a 老师, I want 成长授权到期后停写保读, so that 我仍能查看历史但不能继续新增。\n37. As a 老师, I want 通知发布前预览家长端效果, so that 我不会直接发布未经确认的内容。\n38. As a 老师, I want 需家长确认默认关闭, so that 通知不会无意中进入确认流程。\n39. As a 老师, I want 多班接收人数按家长去重, so that 同一家长多个孩子不会被重复计数。\n40. As a 老师, I want 通知文案不承诺微信推送, so that 我不会误以为站内消息已经触达全部家长。\n41. As a 老师, I want 在回执中查看未读名单并分享到班级群，未读提醒按 24 小时去重, so that 我能从「谁没读」走到实际处理且不会重复打扰家长。\n42. As a 老师, I want 创建任务时选择是否允许截止后补交, so that 任务规则符合 #277 的已确认口径。\n43. As a 老师, I want 任务详情继续支持现有单条与补充回应, so that 记录型任务闭环保持可用；本规格不新增未提交名单、邀请/提醒、选中批量回应或部分失败重试。\n44. As a 老师, I want 接送页按扫码→核验→确认或已批准的直接成功流程走，并明确区分未授权, so that 门口放行既顺畅又可核实。\n45. As a 老师, I want 核验成功后看到成功条和「下一位」, so that 我能连续处理家长；未授权时看到警告和真实可执行的取消/人工联系路径。\n46. As a 老师, I want 班级相册在授权到期后停写保读, so that 历史照片仍可查看但不会进入上传流程。\n47. As a 老师, I want 编辑已发布相册前看到「保存后家长端立即生效」的告警, so that 我不会误改可见范围。\n48. As a 老师, I want 大图签名 URL 过期后重新获取当前照片, so that 重试不会继续破图。\n49. As a 老师, I want 晨检按「全班正常 → 点异常 → 提交」完成, so that 我不需要逐个展开卡片；异常结论与批量对象按 G8 批准口径执行。\n50. As a 老师, I want 晨检批量提交部分失败时保留成功结果并只重试失败项, so that 我不会重复写入已成功学生的检查结果，也不会伪造送入记录。\n51. As a 老师, I want 已发布日历转为草稿前看到后果确认, so that 我知道家长端活动会立即不可见。\n52. As a 老师, I want 到期模块仍能查看历史内容, so that 停写不会变成停读；未购买模块仍按现有规则隐藏或锁定。\n\n### 设计一致性与交付\n\n53. As a 家长, I want 已迁移页面保持同一套骨色、松墨、衬线标题和发丝线, so that 我不会感到页面来自两套产品。\n54. As a 老师, I want 生产页使用批准后的 DNA token 而不是原型 CSS, so that 视觉不会随页面实现分叉。\n55. As a 设计评审者, I want 每个迁移页都有默认态和关键状态证据, so that 我能确认不是只改了颜色。\n56. As a 产品负责人, I want baseline 与 NO_DNA_V1 页面不被算作 DNA 完成, so that 旧基线不会被冒充为定稿交付。\n57. As a 维护者, I want 设计锁、token 产物和页面代码同步更新, so that CI 能发现漂移。\n58. As a 发布负责人, I want 所有 P1 有真实交互证据且 CI 全绿, so that 我能判断是否具备发布条件。\n59. As a 家长, I want 未完成政策重同意时不能读取含幼儿信息的消息正文, so that 合规门禁不会被消息接口绕过。\n60. As a 家长, I want 班级页只展示有真实契约的教室、时间、园所与呼叫能力, so that 我不会看到编造信息或假拨号入口。\n61. As a 家长, I want 模块到期边界后立即停写但历史仍可读, so that 缓存窗口不会让我继续执行已失效的写操作。\n62. As a 设计评审者, I want page/state/设计面的 accept 都能被机器校验源码、构建、截图、reviewer 与 mcp-vision 证据, so that 我不能只凭一句理由验收。\n\n## Implementation Decisions\n\n### 范围、优先级与真相源\n\n- 本 issue 是 umbrella / 验收地图，Group A/B/C/D 是四个 workstream；`/to-tickets` 必须按端到端能力继续拆成垂直切片，不得把本 issue 当作一张实现票。\n- P1 仅限隐私、合规、核心流程阻断与批准基线内的 DNA 迁移。接送记录分页、未知状态兜底、切园锁、成长幼儿筛选等审计 P2 单独排队，不作为本规格 P1 阻塞。\n- 不修改或关闭 #41、#88、#133、#229、#216、#211、#277、#227；本规格只引用其已确认口径。\n- 规格只写行为与验收。接口形状、数据结构、组件名、token 命名与路由注册分别以 `backend/api/`、`server/internal/domain/`、共享组件/设计文档和 token 源为唯一真相源；实现前先在对应 SoT 落地，不在本规格复制第二套形状。\n- 不新增业务能力，不部署生产。\n\n### 当前孩子与媒体隐私\n\n- 仅成长相册、班级相册、相册详情等媒体接口使用专用严格当前孩子解析；不全局修改公共 `ResolveContext`，避免误伤 home/notice/leave/feed/profile 等现有接口。\n- 显式 ID 为非法格式、非数字或 0 时返回参数错误；格式合法但不属于当前家庭、已解绑、转园、退学/毕业超窗或不可见时返回无数据的拒绝响应。任何失败都不得回退首孩。\n- 转班不等于转园：历史个体成长记录与相册仍按资源可见性规则保留，strict resolver 不得因当前班级变化直接拒绝；转园、解绑、退学/毕业超窗再按生命周期拒绝。\n- 未传 ID 时，单孩家庭可自动解析；多孩家庭必须显式选择。\n- 严格解析按 G12 批准的安全方案分阶段发布：优先采用新严格端点/新必填参数，旧端点与旧响应形状在兼容窗口内保留；旧客户端在多孩场景省略 ID 时 fail closed，不得回退首孩。不得把诊断用 `ReleaseVersion` 当调用方版本；若采用版本灰度，必须先补真实版本载体并在契约标注最低版本、弃用时间与灰度口径。\n- 前端解析失败时清空媒体数据、禁止预览/保存/继续操作，并提供重试或选择孩子入口。\n- 全班成长记录媒体必须确认点名当前孩子；个体记录全媒体可见。班级相册继续遵守照片级参与幼儿与授权过滤。\n- 成长相册是否聚合班级相册、班内共享/撤回语义由 G1 门禁决定；未决前不得以本规格名义改聚合或共享规则。\n\n### 政策、同意与设置\n\n- 政策阅读在小程序内完成，支持三份文档切换、加载、错误、重试和返回。\n- 生产环境不展示 `legalDraft`、待定日期或法务复核提示；若正式文本尚未批准，显示中性不可用状态并阻断同意，不展示草稿。\n- 政策正文必须有唯一批准源，小程序与官网从同一批准版本消费；版本更新后触发重同意，未完成重同意不得继续访问业务数据。\n- 政策读取端点必须位于 consent/unbound 白名单内，保证未同意或未绑定用户仍可阅读并完成同意；consent/logout 保持可达。\n- 发布顺序采用“新增版本/双读→灰度重同意→强制→清理”，新读取路径可用前不得强制新版本，避免全体用户锁死。\n- 同意提交必须持有有效政策版本；读取失败、版本为空或提交中时禁用提交与相关动作。\n- 设置 UI 保留两个通知总开关、手机号可见性开关，以及免打扰/注销「暂未开放」占位；不恢复六个细分开关。总开关到细分推送的映射由 G6 批准，未决前不得自行发明。\n- 检查更新必须绑定真实版本来源或在 G6 中正式移除，不得用假状态冒充“已是最新”。\n- `allow_class_share` 控件按 #88 从 UI 移除，但后端共享/撤回语义不得在 G1 未决前擅自改变。\n- 儿童授权在 v1 只提供说明与联系班主任，不新增自助授权写能力。\n\n### 消息、附件与幼儿档案\n\n- 消息详情是默认能力，`action_path` 是附加动作；无深链也能读全文。\n- 消息列表、详情、未读数、单条已读与全部已读必须位于 consent 门禁覆盖范围内；未同意用户不得读取含幼儿信息的标题或正文，consent/logout 仍可达。\n- 消息上下文由契约显式定义为 `global | child | unknown`，并携带可校验的园所/孩子上下文或权威派生依据；`type=system` 不得自动视为全局。\n- 孩子相关消息必须由服务端按当前孩子过滤；真正全局消息可账号级展示，但必须与分孩未读数分开。旧消息无法可靠判定上下文时标为 unknown 并排除出孩子收件箱，不得标成「全部孩子」。\n- 列表、详情、单条已读、全部已读与未读数必须使用同一当前孩子作用域；global 与 child 分开计数，read-all 不得清除另一个孩子的未读。\n- 通知和请假附件使用真实附件字段渲染；支持预览/保存、签名 URL 刷新、失败重试与明确错误。\n- 幼儿健康备注更新必须以服务端解析并校验后的当前孩子为准，不能因 query/body 上下文漂移更新到另一个孩子；跨孩子、未绑定或不可见写操作必须拒绝。\n- 紧急联系人在 G5 关闭前只展示已有真实数据或中性不可用状态，不 mock、不发明编辑权限。\n\n### 通知、任务与晨检\n\n- v1 继续不实现确认截止：`need_confirm` 默认关闭；实现必须消除现行契约、领域模型与页面中的确认截止漂移，具体形状在对应 SoT 修订。\n- 发布主路径增加家长端预览；预览确认后才提交发布。\n- 多班家长数使用服务端去重口径，不在前端累加班级人数。\n- 删除「会收到微信提醒」等未实现承诺，改为小程序内可见/站内消息口径，并明确班级群转发是补充触达。\n- 发送失败、撤回、重发、删除、取消定时不在本规格新增能力内；存量 delete/revoke 端点按 ADR-0009 保留或另行废弃，v1 页面不新增/不暴露，不得为满足“无撤回/删除”直接删路由。\n- 回执只保留既有未读名单、查看与分享；提醒对象以 #229 的未读口径为准，#216 的旧表述由 #229 收紧，本规格不修改 #216。G7 关闭前不得判通知页 `ALIGNED`。\n- 未读提醒必须满足同一通知同一家长 24 小时不重复提醒；重复点击返回稳定幂等结果，不重复写消息。\n- 提醒路由的实现归属由 #227 或显式子票确认；本规格只定义行为与验收，不重复立项。hidden 路由守卫同样依赖 #227，验收其完成前不得关闭 umbrella。\n- 任务严格按 #277：允许老师配置 `allow_late_submission`；有效结束、补交、修改/撤回/重交与历史以 #277 为准。#277 在本规格任务范围内 supersede #211 的旧任务边界，本规格不修改 #211。不新增 participants、邀请/提醒、选中批量回应、部分失败重试或老师手动结束入口。\n- 任务 09/10/10a 的 DNA accept 必须等 G9 关闭并重锁设计基线；不得按旧原型恢复已排除能力。\n- 晨检「全班正常 + 提交 dock」是显式后端切片，不是纯页面迁移。G8 必须先确定异常结论与批量对象：若按当日已送入队列，按 queue/pickup record 批量并定义重复请求返回已完成；若按全体在读名册，必须先批准 nullable pickup、学生+日期唯一键、缺勤行为、名册快照/重试与迁移。两种方案都必须返回逐人成功/失败，客户端只重试失败项；不改变管理端保健医角色与页面。\n\n### 老师接送核验\n\n- G10 关闭前不得静默采用“扫码即成功”。若保留轻确认，必须明确 scan 只完成核验、confirm 才形成放行收口，或批准现有 scan 已落库的兼容解释；若采用扫码即成功，必须签署 supersede 并重锁 baseline。\n- 必须覆盖 scan / verified / confirmed / unauthorized / error 状态；未授权不得显示接送人姓名，联系家长/取消只能使用真实能力或明确人工路径，不得伪造接口。\n\n### 家长班级页\n\n- 班级名、人数、老师姓名/头像等已有契约字段按实时数据展示；教室、在园时间、园所名、学科、电话/呼叫能力由 G11 逐项确定来源。\n- 无契约字段中性不可用或隐藏；脱敏手机号不得直接拨号，无真实呼叫能力不得放可拨按钮，不得为了 accept 暴露完整手机号。\n- 空/错态必须可在 G11 批准后复现，不能用示例教室/时间/园所名填充。\n\n### 到期「停写保读」\n\n- 到期模块必须保留在导航与历史页面中，禁用新增、编辑、发布、下架、删除等写操作，并显示到期说明与续费/联系园长入口。\n- 未购买模块继续按现有规则隐藏或锁定，不能与「到期只读」混为同一状态。\n- 导航、模块缓存与页面写入入口必须消费同一模块状态；仅禁用写操作，不能锁整页或隐藏历史内容。\n- 服务端缓存必须保存原始授权并按请求时刻重算，或把 TTL 截断到最近状态边界；不得让 active/grace 缓存跨越到期边界继续放行写入。\n- 客户端必须按模块到期时间本地降级，不能只依赖 10 分钟缓存；续费/授权变更必须失效缓存并立即恢复写入口。\n- 验收必须覆盖“缓存命中 + 时钟越过 expiry/grace 边界 → 写拒绝、读允许、续费立即恢复”的确定性用例。\n\n### 设计系统、锁与证据\n\n- 家长端复用已批准 DNA B 组件与 token，逐页 accept；不在规格中复制组件实现。\n- 老师端 token 迁移由 G3 批准后单独实施：明确 teacher 作用域、legacy 废弃顺序、共享组件变体与生成产物，禁止覆盖家长端或 C5 任务依赖的 legacy brand/gradient。\n- 共享组件在 2+ 页面重复出现时晋升到共享层；teacher/parent 生成目录禁止手改。\n- 不使用原型 CSS 作为生产 token 来源，不把 baseline 自动晋升为 DNA v1。\n- `accept` 必须绑定真实 route/source、非空 code/deps 指纹、build SHA、截图 hash、reviewer 结论与 mcp-vision 原始结果；`impeccable` 只作辅助，不能替代语义与视觉验收。\n- 必须定义统一、机器可读的 evidence manifest，覆盖 page、state 与老师设计面；至少包含目标类型、route/source、designSha、code/deps 指纹、build SHA、截图 hash、reviewer verdict、mcp-vision 结果 URI/hash 与时间。accept/check 必须拒绝缺失、陈旧或不匹配证据，13 个 state 与老师设计面不得只凭 reason accept。\n- 必须提供并接入 CI 的 final gate：硬断言 29 个非 hidden 页全部 accepted 且有真实 route/source/指纹、4 个 hidden 页有真实直达守卫证据、13 个契约状态全部 accepted、0 pending、32 非空指纹；现行只打印 pending 的 check 不算 final gate。\n- 语义门禁必须基于批准 token/组件变体解析后的计算样式，设置 allowlist 与容差，并覆盖 token alias、动态 inline style、共享组件 legacy 默认值三类负例；参考图必须绑定 designSha 与截图 hash，不能只扫源码颜色。\n\n### 跨端触点清单\n\n| 层 | 模块 | 会改 / 不改 |\n|---|---|---|\n| Go domain | 媒体专用当前孩子解析、消息 global/child/unknown 上下文、同意、幼儿档案、通知确认、模块状态、晨检批量 | 会改（仅补行为所需缺口） |\n| repository/service/handler | parent 媒体/相册/消息/档案/设置；teacher 通知/成长/任务/相册/晨检；entitlement cache | 会改 |\n| Casbin / router / module gate | 消息 consent 覆盖、未读提醒路由归属（#227 或显式子票）、hidden 守卫（#227）、到期只读门禁 | 会改 / 依赖确认 |\n| middleware | consent、unbound、password_change 白名单与政策读取可达性 | 会改 |\n| Wire DI | 新增 repo/service/handler 依赖后 regenerate `wire_gen.go` | 会改（如新增依赖） |\n| database migration | 消息上下文、晨检模型等确需新字段时新增最小迁移；干净库 Up/Down、前向修复与 `dbcheck` 验收 | 可能改，必须验收 |\n| backend/api | api-parent 媒体/消息/档案/设置；api-teacher 通知/任务/相册/晨检；api-common 同意/消息/entitlements；api-doctor health | 会改，契约先行 |\n| TEST_CATALOG | 绑定 TC-NEW-VIS-0016、TC-NEW-HTH-0008 等既有行为并补新 TC | 会改 |\n| 家长端页面 | 政策、通知、请假、成长相册、班级相册、任务、班级、日历、幼儿、设置、消息、园所、32 兜底 | 会改 |\n| 老师端页面 | 工作台、成长、通知、任务、接送、相册、晨检、日历、同意、园所；baseline/NO_DNA 仅做明确列出的功能修复 | 会改 / 受限 |\n| shared-ui | 老师 DNA 变体与共享组件晋升；生成目录不手改 | G3 批准后会改 |\n| shared-design-tokens | 老师 DNA token；家长端复用现有 DNA token | G3 批准后会改 / 复用 |\n| GLOSSARY / ADR | ADR-0002/0003/0009、班内共享、成长相册、到期降级、resolver 安全例外 | G1/G12 关闭后会改 |\n| 设计锁与画廊 | 家长 DNA lock、老师生产 DNA 验收记录、受影响截图与 evidence manifest | 会改 |\n| admin / doctor | 管理后台保健医角色与页面 | 不改 |\n| 官网 | 批准政策正文与展示、`check-content` 班内共享门禁、Website Release 协调 | G1/G2 关闭后会改 |\n\n## Acceptance Matrices\n\n### 家长端 19 个 pending 页面\n\n| Slug | Route | Tier | 必验状态 / 夹具 | 真实交互 + API/service | accept 目标 |\n|---|---|---|---|---|---|\n| 05-policy | `pages/auth/policy` | B | default / loading / error / retry / unavailable | 三文档切换、返回、政策读取失败；政策版本、批准态与白名单可达性 | 05 accepted；G2 关闭后 |\n| 06-notice-index | `pages/notice/index` | B | default / empty / pending / confirmed | 筛选、打开详情；通知列表与确认计数 | 06 + empty accepted |\n| 07-notice-detail | `pages/notice/detail` | B | default / attachment loading / error | 附件预览/保存/重试；附件字段与签名刷新 | 07 accepted |\n| 07a-notice-confirm | `pages/notice/detail` | B | default / submitting / error / confirmed / revoked（仅按 G7 结论） | 确认一次、失败重试；确认 API 与状态回写；存量撤回可见性按 G7 | 07a accepted；G7 关闭后 |\n| 08-leave-index | `pages/leave/index` | B | default / empty | 筛选、新建；请假列表 API | 08 + empty accepted |\n| 10-leave-detail | `pages/leave/detail` | B | default / cancelled / attachment error | 查看就医凭证、取消态返回/重提；请假详情 API | 10 + cancelled accepted |\n| 13-growth-album | `pages/growth/album` | B | default / filter / month / empty / child-invalid / transfer-history | 照片/视频筛选、月分组、看图；严格媒体解析、转班历史与媒体级孩子过滤 | 13 accepted；G1/G12 关闭后 |\n| 15-album-index | `pages/album/index` | B | default / empty / expired-readonly | 打开相册、到期只读；相册 API 与模块状态 | 15 + empty accepted |\n| 16-album-detail | `pages/album/detail` | B | default / media-error / signature-refresh | 大图重试、保存；当前照片签名刷新 | 16 accepted |\n| 19-pickup-authorized | `pages/pickup/authorized` | B | default / empty / detail | 可接送人/历史 tabs、编辑/删除；授权人 API | 19 + empty/detail accepted |\n| 20-pickup-authorized-create | `pages/pickup/authorized-create` | B | default / validation / error / submitting | 表单提交与重试；授权人写 API | 20 accepted |\n| 21-tasks | `pages/tasks/index` | B | default / empty / unbound / duoduo | 打开任务、切换孩子；C5 任务 API | 21 + empty accepted |\n| 22-tasks-detail | `pages/tasks/detail` | B | pending / ready / waiting / responded / edit / ended-* / unbound / missing / duoduo / withdrawn | 提交/修改/撤回/重交；#277 C5 API 与孩子隔离 | 22 accepted；late 仅按 #277 配置出现 |\n| 25-class | `pages/class/index` | B | default / empty / error / field-unavailable / call-unavailable | 班级信息、真实可达动作或中性不可用；班级 API 与 G11 数据源决议 | 25 accepted；G11 关闭后 |\n| 26-calendar | `pages/calendar/index` | B | default / empty-month / event | 月份切换、活动深链；日历 API | 26 accepted |\n| 27-student | `pages/student/index` | B | default / health-edit / contact-loading / error | 更新正确孩子健康备注；档案 API 与 A/B 回归 | 27 accepted；联系人维护受 G5 约束 |\n| 29-settings | `pages/settings/index` | B | default / loading / error / quiet-hours-unavailable / account-delete-unavailable / check-update | 总开关、手机号可见性、协议入口与已批准占位；设置 API 与 G6 映射 | 29 accepted；G6 关闭后 |\n| 30-messages | `pages/messages/index` | B | default / empty / detail / child-switch / unknown-context / consent-required | 详情、已读、深链；consent 门禁、分孩过滤、global/child/unknown 与 read-all 隔离 | 30 + empty/detail accepted |\n| 32-unavailable | 生产路由由实现确定 | guard | default / return-home | 4 hidden 直达与 signup 深链落 32；应用级路由守卫 | 32 accepted，必须有真实 route/source/指纹 |\n\n锁外功能例外：\n\n| Slug | Route | Tier | 必验状态 / 夹具 | 真实交互 + API/service | accept 目标 |\n|---|---|---|---|---|---|\n| kindergartens（锁外） | `pages/kindergartens/index` | legacy | default / loading / error / switching | 从「我的」进入、确认切换、当前园所状态；切园 API | 只做功能验收，不计 DNA B accept；DNA B 设计另开 follow-up |\n\n已 accept 的 10 页必须做回归；其中 09/11/17 的契约状态仍 pending，不能因页面已 accept 而跳过状态验收。\n\n### 已 accept 10 页回归矩阵\n\n| Page | 必验状态 / 夹具 | 真实交互 + 证据 |\n|---|---|---|\n| 01-home | default / student-disambiguation / consent-padding / 40300 | 首屏、孩子歧义、同意边距、错误码；绑定截图/build/reviewer 证据 |\n| 02-login | default / error / consent-row | 静默登录、失败重试、默认未勾选同意 |\n| 03-bind | default / bound / success / error | 重复绑定、成功切孩、错误返回 |\n| 04-consent | default / submitting / error / decline | 三文档、提交锁、暂不同意 blocking 路径 |\n| 09-leave-create | default / error | 校验错误、主按钮层级、提交重试 |\n| 11-growth | default / empty / photo | 成长空态、照片查看、加载更多 |\n| 12-growth-detail | default / invalid-id / media-error | 非法 ID、媒体失败、返回列表 |\n| 17-pickup | default / away / done / unknown | 三态、未知态禁操作、二维码入口 |\n| 18-pickup-qrcode | unspecified / loading / expired / offline | 未指定、加载、过期、断网四态 |\n| 31-profile | default / switch-child | 孩子切换、统计/服务上下文、返回 |\n\n### 家长端 13 个契约状态\n\n| State | Route | 验收要求 |\n|---|---|---|\n| 06-notice-index:empty | `pages/notice/index` | accepted，空态无统计/筛选噪音 |\n| 08-leave-index:empty | `pages/leave/index` | accepted，空态单主动作 |\n| 09-leave-create:error | `pages/leave/create` | accepted，字段错误与可提交主按钮层级正确 |\n| 10-leave-detail:cancelled | `pages/leave/detail` | accepted，取消态与重提引导一致 |\n| 11-growth:empty | `pages/growth/index` | accepted，成长专属空态与主行动 |\n| 15-album-index:empty | `pages/album/index` | accepted，回到首页主行动 |\n| 17-pickup:away | `pages/pickup/index` | accepted，未入园下一步明确 |\n| 17-pickup:done | `pages/pickup/index` | accepted，已接走终态与入口一致 |\n| 19-pickup-authorized:detail | `pages/pickup/authorized` | accepted，详情面板与独立手机号行 |\n| 19-pickup-authorized:empty | `pages/pickup/authorized` | accepted，空态与添加主动作 |\n| 21-tasks:empty | `pages/tasks/index` | accepted，记录型任务空态 |\n| 30-messages:detail | `pages/messages/index` | accepted，长文详情与深链分离 |\n| 30-messages:empty | `pages/messages/index` | accepted，空态与返回主动作 |\n\n### 老师端 25 条生产路由分层与逐页验收\n\n| Route | 设计 tier / 当前结论 | 必验状态 / 夹具 | 真实交互 + API/service | accept 目标 |\n|---|---|---|---|---|\n| `pages/growth/create` | v1 01 / PARTIAL | default / photo-text / publishing / success / error / expired-readonly | 拍照→一句话→发布；补充观察收起；成长发布 API；语音受 G4 | 01 accepted |\n| `pages/index/index` | v1 02 / NOT_MIGRATED | default / loading / error / empty / todos-sheet / invite-sheet | FAB、待办/邀请 sheet、模块入口；home API | 02 accepted |\n| `pages/notice/index` | v1 08/08a/08b / PARTIAL | list / detail / receipts-unread / empty / remind-failed / remind-duplicate / share | 打开详情、未读提醒、24 小时去重、分享；notice API 与 remind 路由；生命周期/提醒对象受 G7 | 08/08a/08b accepted；G7 关闭后 |\n| `pages/tasks/index` | v1 09 / PARTIAL | default / empty / filter / error | 打开任务、筛选；task list API；设计差异受 G9 | 09 accepted；G9 关闭后 |\n| `pages/tasks/detail` | v1 10 / PARTIAL | pending / responded / withdrawn / history / empty / error | 单条/补充回应、查看历史；#277 task API；不测批量/提醒；设计差异受 G9 | 10 accepted；G9 关闭后 |\n| `pages/tasks/create` | v1 10a / PARTIAL | default / validation / error / allow-late-on / allow-late-off | 创建/编辑、补交配置；task write API；设计差异受 G9 | 10a accepted；G9 关闭后 |\n| `pages/notice/create` | baseline 03/03a/03b / NOT_MIGRATED | default / validation / preview / publish / error | 家长端预览、发布、多班去重；notice API；修确认截止漂移 | 功能修复 PASS；不计 DNA |\n| `pages/growth/index` | baseline 06 / PARTIAL | default / empty / error / expired-readonly | 列表、到期只读；growth list API；幼儿筛选为 P2 | 功能修复 PASS；不计 DNA |\n| `pages/growth/detail` | baseline 07 / PARTIAL | default / comments-loading / comments-error / edit / comment | 正文与评论独立加载、编辑/评论；growth API；删除受 G4 | 功能修复 PASS；不计 DNA |\n| `pages/doctor/checkin` | baseline 04 / NOT_MIGRATED | default / all-normal / exception / partial-failure / retry / duplicate-submit | 全班正常→点异常→提交→失败项重试；doctor health 批量对象与模型按 G8 | 功能修复 PASS；G8 关闭后；不计 DNA |\n| `pages/pickup/index` | baseline 05 / NOT_MIGRATED | scan / verified / confirmed / unauthorized / error / next | 扫码核验、轻确认或扫码即成功按 G10、未授权警告、下一位；pickup API | 功能修复 PASS；G10 关闭后；不计 DNA |\n| `pages/calendar/index` | NO_DNA_V1 | default / empty-month / error | 月份切换、活动入口；calendar API | 设计 follow-up；不计 DNA |\n| `pages/calendar/create` | NO_DNA_V1 | default / validation / published-to-draft-confirm / error | 转草稿后果确认、保存；calendar write API | 功能修复 PASS；不计 DNA |\n| `pages/calendar/detail` | NO_DNA_V1 | default / error / unknown-state | 查看活动；calendar detail API；未知状态为 P2 | 设计 follow-up；不计 DNA |\n| `pages/leave/index` | NO_DNA_V1 | default / filter / empty / error | 审批/拒绝；leave API；未知状态为 P2 | 设计 follow-up；不计 DNA |\n| `pages/pickup/records` | NO_DNA_V1 | default / empty / error | 查看记录；pickup records API；分页为 P2 | 设计 follow-up；不计 DNA |\n| `pages/class/index` | NO_DNA_V1 | default / empty / error | 查看花名册；class API；假交互另行排队 | 设计 follow-up；不计 DNA |\n| `pages/album/index` | NO_DNA_V1 | default / empty / expired-readonly / edit-warning / signature-refresh | 上传/编辑/查看、到期停写、当前大图刷新；album API + entitlements | 功能修复 PASS；不计 DNA |\n| `pages/messages/index` | NO_DNA_V1 | default / empty / error | 查看消息列表；message API；老师消息深链不在本规格 | 设计 follow-up；不计 DNA |\n| `pages/more/index` | NO_DNA_V1 | default / error / module-expired | 模块导航与到期降级；module gate | 设计 follow-up；不计 DNA |\n| `pages/profile/index` | NO_DNA_V1 | default / error | 查看账号/班级/退出；profile API | 设计 follow-up；不计 DNA |\n| `pages/doctor/calendar` | NO_DNA_V1 | default / empty-month / error | 月份切换；doctor calendar API | 设计 follow-up；不计 DNA |\n| `pages/auth/login` | NO_DNA_V1 | default / loading / error / retry | 静默登录与重试；auth API | 设计 follow-up；不计 DNA |\n| `pages/auth/consent` | NO_DNA_V1 | default / loading / error / submitting | 空版本阻断、提交中锁定；consent API | 功能修复 PASS；不计 DNA |\n| `pages/kindergartens/index` | NO_DNA_V1 | default / loading / error / switching | 切园确认与状态；kindergarten API；切园锁为 P2 | 设计 follow-up；不计 DNA |\n\n### P1 新增状态 / 故障矩阵\n\n| 触发条件 | 期望行为 | 测试缝 |\n|---|---|---|\n| 媒体 `student_id` malformed / 0 / 越权 / 转园 / 解绑 / 毕业超窗 / 多孩省略 | 严格路径无数据返回；前端清空并阻止预览/保存；不回退首孩；转班历史按资源规则保留 | API/service + 页面故障注入 |\n| 旧客户端多孩省略 `student_id` | 按 G12 批准的请求形状兼容方案执行；歧义时无数据，单孩仍兼容；不得把诊断用 `ReleaseVersion` 当调用方版本 | API/service 兼容测试 + 契约检查 |\n| 政策未批准 / 读取失败 / 版本更新 / 白名单不可达 | 中性不可用、阻断同意；更新后按双读→灰度→强制顺序重同意；consent/unbound 仍可阅读政策 | API/service + 页面故障注入 |\n| 官网与小程序政策版本不一致 / 官网仍显示草稿 | 构建或静态门禁失败；生产输出只能包含同一批准版本，且无初稿/待定/法务复核标记 | 官网构建 + 静态门禁 |\n| 附件签名过期 / 预览失败 | 重新获取当前附件或图片；明确错误与重试 | API/service + 页面故障注入 |\n| 消息未同意 / 上下文未知 / 跨孩子请求 / read-all | 未同意返回 40301 且无标题正文；unknown 排除；跨孩子无数据；global/child 分开计数；read-all 不串孩子 | API/service + 页面 |\n| 模块到期 vs 未购买 / 缓存跨越边界 | 到期只读且历史可达；未购买维持隐藏/锁定；边界后写拒绝、续费立即恢复 | API/service + 页面时钟/响应故障注入 |\n| 晨检批量部分失败 / 重复提交 / 无 pickup 学生 | 按 G8 选定模型处理；成功项保留、失败项可重试、重复请求幂等，不伪造 pickup 记录 | API/service + 页面 |\n| 同意提交中 / 政策读取失败 | 勾选、提交、暂不同意均锁定；不得提交空版本 | 页面真实交互 |\n\n## Testing Decisions\n\n好测试只断言用户可见或可观测行为，不断言私有 helper、CSS 类名或具体 SQL。采用已确认的三条测试缝，不新增第四条；故障注入是页面缝内的能力，不是第四种缝。\n\n### 1. API/service seam（最高）\n\n继续使用真实 MySQL fixture 的 service/handler 测试，覆盖：\n\n- 媒体专用严格解析：单孩省略、多孩显式、malformed/0、越权、转园/解绑/毕业超窗、overview 失败；断言不回退首孩，转班历史按资源规则保留，其他 parent 接口行为不回归。\n- 旧客户端兼容：按 G12 批准的请求形状方案验证多孩省略 ID fail closed、单孩省略可用；不得依赖诊断用 `ReleaseVersion`，并验证最低版本/弃用时间/灰度载体（若采用）。\n- 媒体隐私：全班记录媒体按当前孩子点名过滤、个体记录全媒体、班级相册照片级过滤；聚合仅按 G1 结论验收。\n- 消息：无 action_path 仍可读全文、未同意 40301 且无标题正文、global/child/unknown 分孩隔离、system 晨检消息不误判全局、read-all 不串孩子、跨园无数据。\n- 政策/同意：批准态、唯一批准源、小程序与官网同版本内容、consent/unbound 白名单可达、空版本拒绝、读取失败不可提交、双读→灰度→强制发布顺序、提交中锁定。\n- 附件：通知与请假附件真实字段、签名刷新、失败重试。\n- 幼儿档案：A/B 两孩更新不串号、跨孩子/未绑定拒绝、健康备注权限；紧急联系人按 G5 结论。\n- 通知：`need_confirm` 默认关、无确认截止、多班家长去重、未读提醒对象、24 小时去重与重复点击幂等；存量 delete/revoke 路由不误删；明确不测发送失败/撤回/重发/删除的新能力。\n- 任务：按 #277 验证允许补交、有效结束、修改/撤回/重交/历史；不新增 participants/提醒/选中批量回应。\n- 相册/成长：到期只读、未购买差异、缓存跨越 expiry/grace 边界、续费即时恢复、正文与评论独立失败、当前大图签名刷新。\n- 晨检：按 G8 选定模型验证队列/名册批量、无 pickup 学生、部分失败、幂等与失败项重试；不伪造 pickup 记录。\n- 路由：未读提醒实现归属由 #227 或显式子票确认；hidden 守卫依赖 #227；消息 consent 覆盖、政策白名单与新增/调整路由通过 Casbin、consent、module gate 测试。\n\nPrior art：现有 parent portal、teacher portal、notice、task、album、consent、entitlement、doctor health 的 service/handler 测试与 fixture。\n\n### 2. 生产页面 seam（微信开发者工具真实交互）\n\n实现后必须用 `wechat_automator` 或真机完成关键点击，不能用 `wechat_navigate` 代替交互证据：\n\n- 家长：按「19 页 + 13 状态 + accepted 10 页回归矩阵」逐项点击；重点覆盖政策错误重试/白名单、附件失败、消息 consent/分孩/read-all、幼儿 A/B 更新、班级页字段/呼叫降级、设置已批准占位、hidden 直达 32、园所切换、相册严格解析/转班历史/到期只读。\n- 老师：按「6 条 v1 路由 + baseline 功能修复」清单验收；重点覆盖工作台 FAB、成长发布/评论解耦、通知预览/回执/提醒去重、任务 #277 闭环、相册到期/签名刷新、晨检 G8 批量部分失败、接送 G10 核验态、日历转草稿确认、同意空版本阻断。\n- 页面缝必须支持请求失败、空响应、时钟推进、签名过期等故障注入；不能只测正常路径。\n- 双端关键数据流：老师发布通知/成长/相册后，家长端看到对应内容与隐私范围。\n- 每页 390×844、无横向溢出、0 console/pageerror；真实构建产物与端口显式指定。\n\n### 3. design/token 静态门禁\n\n- 家长端：`design:parent-dna:sync/check/test`、`design:check/test`、`check-tokens:parent`。\n- 必须新增或扩展 final gate 并接入 CI：硬断言 29 accepted / 4 hidden guarded / 13 accepted states / 0 pending；非 hidden accepted 页有真实 route/source 与非空 code/deps 指纹；32 不得空指纹 accept；hidden 与 signup 深链必须有真实守卫证据。现行只打印 pending 的 check 不算 final gate。\n- 老师端：G3 批准后建立生产 DNA 验收门禁，逐页检查批准 token、390×844、默认/关键状态、禁用态、导航与禁用词；legacy `design:check` 不能冒充 DNA 验收。通知页在 G7、任务页在 G9、接送页在 G10 关闭前不得判 `ALIGNED`。\n- 迁移页语义门禁：禁止 legacy brand/gradient/暖阴影混入已批准 DNA 页面；基于批准 token/组件变体解析后的计算样式设置 allowlist 与容差，并覆盖 token alias、动态 inline style、共享组件 legacy 默认值三类负例；参考图绑定 designSha 与截图 hash。\n- token 产物必须新鲜；`themes.css` 时间戳门禁必须通过。\n- 官网政策验收：`website` 生产构建与 `check-content` 必须通过；构建产物中的政策版本/内容 hash 必须与小程序的批准源一致；扫描并阻断「初稿 / 生效日期待定 / 法务复核」等草稿标记；无批准版本时官网与小程序均显示中性不可用，不发布草稿。G1 若改变班内共享语义，必须同步更新官网 checker 与测试。Website Release 协调证据纳入验收。\n- 每页/状态/设计面 accept 必须绑定统一 evidence manifest：源码指纹、build SHA、截图 hash、reviewer verdict、mcp-vision 原始结果 URI/hash 与 designSha；缺失、陈旧、不匹配时 accept/check 必须失败。`impeccable` 仅辅助。\n- 视觉截图交 `mcp-vision` 分析，机械检测不能替代视觉验收。\n\n### 验收命令（按切片执行）\n\n- Go：受影响包的 `go test`，最终集成跑全量测试与 race/vet/lint。\n- 家长端：`npm --prefix parent test`、`npm --prefix parent run build:mp-weixin`。\n- 老师端：`npm --prefix teacher test`、`npm --prefix teacher run build:mp-weixin`。\n- 官网：`npm --prefix website run generate`、`npm --prefix website run check:content -- --production`，并验证政策同版本、草稿隔离与 G1 共享语义一致。\n- 根目录：`design:parent-dna:check/test`、`design:check/test`、check-tokens:parent/teacher`；另必须运行新增/扩展的 final gate 与 evidence manifest 校验，并接入 CI。\n- API/契约：静态断言无 `confirm_deadline` 漂移、remind method/path 与契约一致且具备 24 小时去重语义。\n- 最终：CI 全绿、secret scan、`git diff --check`、真实交互证据归档。\n\n## Out of Scope\n\n- 生产部署、真实支付、生产数据迁移。\n- 公开、星星、积分、任务墙、意见反馈、成长报告、活动报名、确认截止、微信订阅消息。\n- 记录型任务的未提交名单 participants、邀请/提醒、选中批量回应、部分失败重试、老师手动结束入口；这些如确需，另立 post-v1 规格。\n- 通知发送失败、撤回、重发、删除、取消定时的新能力；老师消息深链与系统消息详情；成长记录删除。存量 delete/revoke 端点按 ADR-0009 保留或另行废弃，v1 页面不新增/不暴露。上述新能力若要进入 v1，必须先显式 supersede 对应既有 issue。\n- 成长相册聚合、班内共享强制开启、旧 false 回填与撤回语义变更；在 G1 关闭前不做。\n- 管理端保健医角色调整；doctor 仍只用于管理后台，小程序统一 teacher。\n- 六个通知细分开关、儿童授权自助写能力、紧急联系人 mock 数据。\n- 暗色模式、桌面/平板断点、全站重写。\n- 修改或关闭 #41、#88、#133、#229、#216、#211、#277、#227。\n- 在没有设计基线的页面上凭空创造 DNA v1；老师 baseline 未晋升前不得 accept；14 条 NO_DNA_V1 路由只登记 follow-up。\n- 家长园所页 DNA B 迁移；本规格只做 legacy 功能收口。\n\n## Further Notes\n\n- 审计报告位于 `.claude/runs/design-audit-remaining-2026-12-09/summary.md`；#290 两轮对抗审查位于 `.claude/runs/spec-290-review/summary.md` 与 `.claude/runs/spec-290-review-v2/summary.md`。\n- 当前静态基线：家长 DNA lock 10 accepted / 19 pending / 4 hidden / 13 pending states；老师端 25 个生产页 0 ALIGNED。\n- 本规格的完成定义不是「页面文件存在」或「阻塞已登记」，而是：\n  1. G1–G12 全部关闭并有批准证据，受影响 SoT 已同步；\n  2. Group A/B 的 P1 行为与故障矩阵全部通过；\n  3. 家长端 29 accepted / 4 hidden guarded / 13 accepted states / 0 pending，且无空指纹 accept；\n  4. 老师端 6 条 v1 生产路由完成 DNA accept；5 条 baseline 仅完成明确功能修复且不计 DNA；14 条 NO_DNA_V1 已有 follow-up 且不计完成；\n  5. 真实交互、构建、CI、secret scan 与视觉证据齐全；final gate 与 evidence manifest 校验通过；官网政策构建/check-content 通过，且与小程序同批准版本、无草稿泄漏。\n- 设计阻塞、NO_DNA_V1 与未批准 baseline 只能登记为 follow-up，不能随 umbrella 一起关闭。\n- P2 单独排队：接送记录分页、未知状态兜底、切园锁、成长幼儿筛选、班级页假交互等，不阻塞本规格 P1。\n- 客户可见文案不得出现「原型 / 提案 / 接口 / 老师已阅」；等待文案使用「老师会看到」。\n- 任何新增字段先改 `backend/api/` 与领域模型，再落迁移；优先复用现有字段，确需新表时只加最小表。\n"
+  },
+  "gates": [
+    {
+      "gate": "G1",
+      "ticket": "H01",
+      "issue": 291,
+      "url": "https://github.com/yuanhaisu/kindergarten/issues/291",
+      "state": "CLOSED",
+      "closedAt": "2026-12-10T03:17:32Z",
+      "title": "decision(G1): 相册领域、#88/#133 优先级与法务",
+      "approvalEvidence": [
+        {
+          "type": "github-issue-content",
+          "uri": "https://github.com/yuanhaisu/kindergarten/issues/291",
+          "sha256": "ace5fd9a6cfbcf5d7d309567db83ce503b7b3251507295c37e811fa1c12e6f20",
+          "content": "## Parent\n#290\n\n## Decision\n采用 #88：班内共享常开、旧 false 视为开；成长相册聚合班级相册；显式 supersede ADR-0003/#133，完成法务签署并同步政策/GLOSSARY/设计源/官网 checker。\n\n## Approval\n- [x] 用户于 2026-12-10 明确选择本决策。\n- [x] 决策范围、下游 owner 与扩大范围时的重开规则已记录。\n\n## Downstream implementation\n#304 #305 #308 #317\n\n本票仅关闭决策 Gate；SoT、设计源、契约、迁移与页面实现由下游 A 票验收，不在本票冒充已完成。\n"
+        }
+      ]
+    },
+    {
+      "gate": "G2",
+      "ticket": "H02",
+      "issue": 292,
+      "url": "https://github.com/yuanhaisu/kindergarten/issues/292",
+      "state": "CLOSED",
+      "closedAt": "2026-12-10T03:17:37Z",
+      "title": "decision(G2): 政策批准源、可访问性与发布顺序",
+      "approvalEvidence": [
+        {
+          "type": "github-issue-content",
+          "uri": "https://github.com/yuanhaisu/kindergarten/issues/292",
+          "sha256": "168afd7785001248aa030912f2b081f29f2de0d237fbeb78e77e56c1a1e538b2",
+          "content": "## Parent\n#290\n\n## Decision\n采用版本化唯一正文源 + 人工可审计灰度 runbook：版本+hash+生效日期；小程序/官网同源；双读→灰度→强制；政策内容端点进白名单。\n\n## Approval\n- [x] 用户于 2026-12-10 明确选择本决策。\n- [x] 决策范围、下游 owner 与扩大范围时的重开规则已记录。\n\n## Downstream implementation\n#304 #308 #324\n\n本票仅关闭决策 Gate；SoT、设计源、契约、迁移与页面实现由下游 A 票验收，不在本票冒充已完成。\n"
+        }
+      ]
+    },
+    {
+      "gate": "G3",
+      "ticket": "H03",
+      "issue": 293,
+      "url": "https://github.com/yuanhaisu/kindergarten/issues/293",
+      "state": "CLOSED",
+      "closedAt": "2026-12-10T03:17:42Z",
+      "title": "decision(G3): 老师 DNA token、baseline 晋升与设计回写",
+      "approvalEvidence": [
+        {
+          "type": "github-issue-content",
+          "uri": "https://github.com/yuanhaisu/kindergarten/issues/293",
+          "sha256": "c88ee744e499e6472b28254351fa55f243d517ff21e3dd59bf7fab16b8d2bd37",
+          "content": "## Parent\n#290\n\n## Decision\n仅晋升已批准的 8 个老师 DNA v1 设计面；7 个 baseline 保持功能修复；14 个 NO_DNA 另开 follow-up；teacher token/组件变体加法式扩展。\n\n## Approval\n- [x] 用户于 2026-12-10 明确选择本决策。\n- [x] 决策范围、下游 owner 与扩大范围时的重开规则已记录。\n\n## Downstream implementation\n#303 #315–#320 #326\n\n本票仅关闭决策 Gate；SoT、设计源、契约、迁移与页面实现由下游 A 票验收，不在本票冒充已完成。\n"
+        }
+      ]
+    },
+    {
+      "gate": "G4",
+      "ticket": "H04",
+      "issue": 294,
+      "url": "https://github.com/yuanhaisu/kindergarten/issues/294",
+      "state": "CLOSED",
+      "closedAt": "2026-12-10T03:17:48Z",
+      "title": "decision(G4): 成长语音与删除设计差异",
+      "approvalEvidence": [
+        {
+          "type": "github-issue-content",
+          "uri": "https://github.com/yuanhaisu/kindergarten/issues/294",
+          "sha256": "0d59cc630c05fd698305b10b9f9f5835e1fd6b5b7d1431b67264c7be659a2331",
+          "content": "## Parent\n#290\n\n## Decision\n语音转文字与成长删除入口正式移出 DNA v1；更新 notes/状态/accept；不实现假能力。\n\n## Approval\n- [x] 用户于 2026-12-10 明确选择本决策。\n- [x] 决策范围、下游 owner 与扩大范围时的重开规则已记录。\n\n## Downstream implementation\n#316\n\n本票仅关闭决策 Gate；SoT、设计源、契约、迁移与页面实现由下游 A 票验收，不在本票冒充已完成。\n"
+        }
+      ]
+    },
+    {
+      "gate": "G5",
+      "ticket": "H05",
+      "issue": 295,
+      "url": "https://github.com/yuanhaisu/kindergarten/issues/295",
+      "state": "CLOSED",
+      "closedAt": "2026-12-10T03:17:53Z",
+      "title": "decision(G5): 紧急联系人契约",
+      "approvalEvidence": [
+        {
+          "type": "github-issue-content",
+          "uri": "https://github.com/yuanhaisu/kindergarten/issues/295",
+          "sha256": "44d1393f9c0389bd482cb452a1431ad2f2cd3f313bccb5522df37cbb6d8b36d7",
+          "content": "## Parent\n#290\n\n## Decision\nv1 紧急联系人只展示已有家长/监护人真实数据或中性不可用；不新增学生级维护模型/API；维护能力另立 follow-up。\n\n## Approval\n- [x] 用户于 2026-12-10 明确选择本决策。\n- [x] 决策范围、下游 owner 与扩大范围时的重开规则已记录。\n\n## Downstream implementation\n#307\n\n本票仅关闭决策 Gate；SoT、设计源、契约、迁移与页面实现由下游 A 票验收，不在本票冒充已完成。\n"
+        }
+      ]
+    },
+    {
+      "gate": "G6",
+      "ticket": "H06",
+      "issue": 296,
+      "url": "https://github.com/yuanhaisu/kindergarten/issues/296",
+      "state": "CLOSED",
+      "closedAt": "2026-12-10T03:17:58Z",
+      "title": "decision(G6): 设置映射与已批准占位",
+      "approvalEvidence": [
+        {
+          "type": "github-issue-content",
+          "uri": "https://github.com/yuanhaisu/kindergarten/issues/296",
+          "sha256": "8962f7991231d553df590721ed76125752a57768ab983222b83074aa55d68089",
+          "content": "## Parent\n#290\n\n## Decision\n保留 2 个通知总开关+手机号可见性；免打扰/注销显示暂未开放；检查更新真实来源就绪前隐藏；总开关关→全关，开→保留细分偏好，无细分→默认开。\n\n## Approval\n- [x] 用户于 2026-12-10 明确选择本决策。\n- [x] 决策范围、下游 owner 与扩大范围时的重开规则已记录。\n\n## Downstream implementation\n#308\n\n本票仅关闭决策 Gate；SoT、设计源、契约、迁移与页面实现由下游 A 票验收，不在本票冒充已完成。\n"
+        }
+      ]
+    },
+    {
+      "gate": "G7",
+      "ticket": "H07",
+      "issue": 297,
+      "url": "https://github.com/yuanhaisu/kindergarten/issues/297",
+      "state": "CLOSED",
+      "closedAt": "2026-12-10T03:18:03Z",
+      "title": "decision(G7+#227): 通知生命周期、提醒对象、revoked 与生产接线归属",
+      "approvalEvidence": [
+        {
+          "type": "github-issue-content",
+          "uri": "https://github.com/yuanhaisu/kindergarten/issues/297",
+          "sha256": "be96daf3a4c51db6f16c8169dd74018b7804b34c4917f78ae6d01a9a11dd9f13",
+          "content": "## Parent\n#290\n\n## Decision\n不做失败/撤回/重发/删除/取消定时；未读提醒+24h 去重；07a 对存量撤回通知只读展示；#227 仅 hidden guard/MCP，移除任务邀请旧 AC；提醒路由归 #317。\n\n## Approval\n- [x] 用户于 2026-12-10 明确选择本决策。\n- [x] 决策范围、下游 owner 与扩大范围时的重开规则已记录。\n\n## Downstream implementation\n#309 #317 #325\n\n本票仅关闭决策 Gate；SoT、设计源、契约、迁移与页面实现由下游 A 票验收，不在本票冒充已完成。\n"
+        }
+      ]
+    },
+    {
+      "gate": "G8",
+      "ticket": "H08",
+      "issue": 298,
+      "url": "https://github.com/yuanhaisu/kindergarten/issues/298",
+      "state": "CLOSED",
+      "closedAt": "2026-12-10T03:18:09Z",
+      "title": "decision(G8): 晨检异常结论与批量模型",
+      "approvalEvidence": [
+        {
+          "type": "github-issue-content",
+          "uri": "https://github.com/yuanhaisu/kindergarten/issues/298",
+          "sha256": "dc924ea941a7a89abcc38531f785bc18dff74d174d00efb15e69af6c41382e9e",
+          "content": "## Parent\n#290\n\n## Decision\n晨检批量对象为当日已送入队列，不改 schema；全班正常只标未检；异常由老师逐人选需观察/劝返；按 pickup_record_id 幂等。\n\n## Approval\n- [x] 用户于 2026-12-10 明确选择本决策。\n- [x] 决策范围、下游 owner 与扩大范围时的重开规则已记录。\n\n## Downstream implementation\n#320\n\n本票仅关闭决策 Gate；SoT、设计源、契约、迁移与页面实现由下游 A 票验收，不在本票冒充已完成。\n"
+        }
+      ]
+    },
+    {
+      "gate": "G9",
+      "ticket": "H09",
+      "issue": 299,
+      "url": "https://github.com/yuanhaisu/kindergarten/issues/299",
+      "state": "CLOSED",
+      "closedAt": "2026-12-10T03:18:14Z",
+      "title": "decision(G9): 任务 DNA 09/10/10a 设计差异",
+      "approvalEvidence": [
+        {
+          "type": "github-issue-content",
+          "uri": "https://github.com/yuanhaisu/kindergarten/issues/299",
+          "sha256": "07bc07d6869ce50b8a92c87d30e05573f1161283b69643a94d39a1f0b113a709",
+          "content": "## Parent\n#290\n\n## Decision\n从 v1 inventory/gallery/manifest 移除 participants、邀请/提醒、选中批量、部分失败；按 #277 允许配置补交；重锁 09/10/10a。\n\n## Approval\n- [x] 用户于 2026-12-10 明确选择本决策。\n- [x] 决策范围、下游 owner 与扩大范围时的重开规则已记录。\n\n## Downstream implementation\n#318\n\n本票仅关闭决策 Gate；SoT、设计源、契约、迁移与页面实现由下游 A 票验收，不在本票冒充已完成。\n"
+        }
+      ]
+    },
+    {
+      "gate": "G10",
+      "ticket": "H10",
+      "issue": 300,
+      "url": "https://github.com/yuanhaisu/kindergarten/issues/300",
+      "state": "CLOSED",
+      "closedAt": "2026-12-10T03:18:20Z",
+      "title": "decision(G10): 老师接送核验语义",
+      "approvalEvidence": [
+        {
+          "type": "github-issue-content",
+          "uri": "https://github.com/yuanhaisu/kindergarten/issues/300",
+          "sha256": "e55b0011d9bb135d86fc4f2b5874e78d1757394d925db9991e10e3e6a647024f",
+          "content": "## Parent\n#290\n\n## Decision\n老师接送采用 scan→verify→confirm 两阶段；补 QR 状态机、幂等、取消/回滚与旧客户端兼容；未授权不显示接送人姓名。\n\n## Approval\n- [x] 用户于 2026-12-10 明确选择本决策。\n- [x] 决策范围、下游 owner 与扩大范围时的重开规则已记录。\n\n## Downstream implementation\n#319\n\n本票仅关闭决策 Gate；SoT、设计源、契约、迁移与页面实现由下游 A 票验收，不在本票冒充已完成。\n"
+        }
+      ]
+    },
+    {
+      "gate": "G11",
+      "ticket": "H11",
+      "issue": 301,
+      "url": "https://github.com/yuanhaisu/kindergarten/issues/301",
+      "state": "CLOSED",
+      "closedAt": "2026-12-10T03:18:26Z",
+      "title": "decision(G11): 家长班级页字段与呼叫契约",
+      "approvalEvidence": [
+        {
+          "type": "github-issue-content",
+          "uri": "https://github.com/yuanhaisu/kindergarten/issues/301",
+          "sha256": "11c73e335ec4ecaf09a1ab733f290b1c291993d7889ecad6ad53ada20ee3ee9d",
+          "content": "## Parent\n#290\n\n## Decision\n家长班级页只展示现有契约字段；教室/时间/园所名/学科隐藏或中性不可用；电话不可拨，保留联系老师说明；补空错态。\n\n## Approval\n- [x] 用户于 2026-12-10 明确选择本决策。\n- [x] 决策范围、下游 owner 与扩大范围时的重开规则已记录。\n\n## Downstream implementation\n#313\n\n本票仅关闭决策 Gate；SoT、设计源、契约、迁移与页面实现由下游 A 票验收，不在本票冒充已完成。\n"
+        }
+      ]
+    },
+    {
+      "gate": "G12",
+      "ticket": "H12",
+      "issue": 302,
+      "url": "https://github.com/yuanhaisu/kindergarten/issues/302",
+      "state": "CLOSED",
+      "closedAt": "2026-12-10T03:18:31Z",
+      "title": "decision(G12): 媒体 resolver ADR-0009 兼容与转班历史",
+      "approvalEvidence": [
+        {
+          "type": "github-issue-content",
+          "uri": "https://github.com/yuanhaisu/kindergarten/issues/302",
+          "sha256": "442664e28ee471ac7219f976f32259400a2fe71a15b8d0b3754b135442143b67",
+          "content": "## Parent\n#290\n\n## Decision\n新媒体严格端点/必填 student_id；旧端点保留但多孩歧义 fail closed；批准 ADR-0009 安全例外；转班历史按资源关联可见，转园/解绑/毕业超窗拒绝。\n\n## Approval\n- [x] 用户于 2026-12-10 明确选择本决策。\n- [x] 决策范围、下游 owner 与扩大范围时的重开规则已记录。\n\n## Downstream implementation\n#305\n\n本票仅关闭决策 Gate；SoT、设计源、契约、迁移与页面实现由下游 A 票验收，不在本票冒充已完成。\n"
+        }
+      ]
+    }
+  ]
+}

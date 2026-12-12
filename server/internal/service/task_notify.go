@@ -187,8 +187,12 @@ func notifyTaskPublishedFor(ctx context.Context, db *gorm.DB, msg *repository.Me
 	recipients := make([]messageRecipient, 0, len(targets))
 	for _, t := range targets {
 		recipients = append(recipients, messageRecipient{
-			UserID:     t.UserID,
-			ActionPath: taskActionPath(task.ID, t.StudentID),
+			UserID:         t.UserID,
+			ActionPath:     taskActionPath(task.ID, t.StudentID),
+			Context:        domain.MessageContextChild,
+			KindergartenID: task.KindergartenID,
+			StudentID:      t.StudentID,
+			ContextSource:  domain.MessageContextSourceTask,
 		})
 	}
 	sent, failed = sendMessageToRecipients(ctx, msg, recipients, domain.MessageTypeTask,
@@ -224,8 +228,12 @@ func (s *TeacherPortalService) notifyTaskResponse(
 	recipients := make([]messageRecipient, 0, len(targets))
 	for _, t := range targets {
 		recipients = append(recipients, messageRecipient{
-			UserID:     t.UserID,
-			ActionPath: taskActionPath(task.ID, t.StudentID),
+			UserID:         t.UserID,
+			ActionPath:     taskActionPath(task.ID, t.StudentID),
+			Context:        domain.MessageContextChild,
+			KindergartenID: task.KindergartenID,
+			StudentID:      t.StudentID,
+			ContextSource:  domain.MessageContextSourceTask,
 		})
 	}
 	sent, failed = sendMessageToRecipients(ctx, s.msg, recipients, domain.MessageTypeTask,

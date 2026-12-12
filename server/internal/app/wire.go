@@ -14,6 +14,7 @@ import (
 	"kindergarten-server/internal/rbac"
 	"kindergarten-server/internal/repository"
 	"kindergarten-server/internal/service"
+	ossx "kindergarten-server/internal/storage/oss"
 )
 
 func InjectEngine(cfg *config.Config) (*gin.Engine, error) {
@@ -38,10 +39,13 @@ func InjectEngine(cfg *config.Config) (*gin.Engine, error) {
 		wire.Bind(new(service.GrowthRepository), new(*repository.GrowthRepo)),
 		wire.Bind(new(service.OpLogger), new(*repository.OperationLogRepo)),
 		wire.Bind(new(service.TeacherLookup), new(*repository.UserRoleRepo)),
+		wire.Bind(new(service.FileRepository), new(*repository.FileRepo)),
+		wire.Bind(new(service.FileObjectStore), new(*ossx.Storage)),
 		// face.Provider 由 ProvideFaceProvider 直接返回接口，无需 Bind
 		// NewRouter 的细闸中间件按接口收依赖（middleware.PermissionResolver）
 		wire.Bind(new(middleware.PermissionResolver), new(*service.AdminAuthzService)),
 		wire.Bind(new(service.ModuleAuthorizer), new(*service.EntitlementService)),
+		wire.Bind(new(service.ModuleAccessResolver), new(*service.EntitlementService)),
 		wire.Bind(new(service.KindergartenStatusChecker), new(*service.KindergartenStatusService)),
 		// 微信开放能力接缝：生产实现是 *auth.WeChatClient，测试注入替身。
 		wire.Bind(new(service.WeChatAPI), new(*auth.WeChatClient)),

@@ -1,0 +1,253 @@
+{
+  "ticket": "A12/#314",
+  "verdict": "PASS",
+  "generatedAt": "2026-12-11T04:14:25.174Z",
+  "tool": "WeChat DevTools CDP Runtime + Electron simulator DOM",
+  "projectPath": "parent/dist/build/mp-weixin",
+  "cdpPort": 9222,
+  "automatorPort": 9420,
+  "viewport": {
+    "width": 390,
+    "height": 844,
+    "deviceScaleFactor": 1
+  },
+  "routes": [
+    {
+      "route": "pages/kindergartens/index",
+      "checkedAt": "2026-12-11T04:14:19.115Z",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "deviceScaleFactor": 1
+      },
+      "pageViewport": {
+        "width": 390,
+        "height": 753,
+        "deviceScaleFactor": 1
+      },
+      "consoleErrors": 0,
+      "pageExceptions": 0,
+      "horizontalOverflow": false,
+      "metrics": {
+        "innerWidth": 390,
+        "innerHeight": 753,
+        "documentScrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "horizontalOverflow": false
+      },
+      "events": []
+    },
+    {
+      "route": "pages/index/index",
+      "checkedAt": "2026-12-11T04:14:22.144Z",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "deviceScaleFactor": 1
+      },
+      "pageViewport": {
+        "width": 390,
+        "height": 753,
+        "deviceScaleFactor": 1
+      },
+      "consoleErrors": 0,
+      "pageExceptions": 0,
+      "horizontalOverflow": false,
+      "metrics": {
+        "innerWidth": 390,
+        "innerHeight": 753,
+        "documentScrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "horizontalOverflow": false
+      },
+      "events": []
+    },
+    {
+      "route": "pages/profile/index",
+      "checkedAt": "2026-12-11T04:14:25.173Z",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "deviceScaleFactor": 1
+      },
+      "pageViewport": {
+        "width": 390,
+        "height": 753,
+        "deviceScaleFactor": 1
+      },
+      "consoleErrors": 0,
+      "pageExceptions": 0,
+      "horizontalOverflow": false,
+      "metrics": {
+        "innerWidth": 390,
+        "innerHeight": 753,
+        "documentScrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "horizontalOverflow": false
+      },
+      "events": []
+    }
+  ],
+  "clickEvidence": [
+    {
+      "scenario": "default",
+      "clicked": {
+        "x": 195,
+        "y": 506.4375,
+        "n": 7,
+        "idx": 2,
+        "text": "我的园所\nA12验证园-旧",
+        "input": "CDP mouse",
+        "selector": ".menu-row",
+        "nth": 2,
+        "observedAt": "2026-12-11T04:11:28.405Z"
+      },
+      "route": "pages/kindergartens/index"
+    },
+    {
+      "scenario": "confirm",
+      "clicked": {
+        "x": 199.5,
+        "y": 335.28125,
+        "n": 2,
+        "idx": 1,
+        "text": "A12验证园-新",
+        "input": "CDP mouse",
+        "selector": ".kg-list .kg-card .kg-name",
+        "nth": 1,
+        "observedAt": "2026-12-11T04:11:30.876Z"
+      },
+      "route": "pages/kindergartens/index"
+    },
+    {
+      "scenario": "cancel",
+      "clicked": {
+        "x": 523.9199981689453,
+        "y": 518.5179748535156,
+        "text": "取消",
+        "input": "Electron native-dialog DOM",
+        "observedAt": "2026-12-11T04:11:31.428Z"
+      },
+      "route": "pages/kindergartens/index"
+    },
+    {
+      "scenario": "success",
+      "clicked": {
+        "x": 658.0800170898438,
+        "y": 518.5179748535156,
+        "text": "切换",
+        "input": "Electron native-dialog DOM",
+        "observedAt": "2026-12-11T04:11:32.792Z"
+      },
+      "route": "pages/index/index"
+    },
+    {
+      "scenario": "error",
+      "clicked": {
+        "x": 658.0800170898438,
+        "y": 518.5179748535156,
+        "text": "切换",
+        "input": "Electron native-dialog DOM",
+        "observedAt": "2026-12-11T04:11:38.126Z"
+      },
+      "route": "pages/kindergartens/index"
+    },
+    {
+      "scenario": "return",
+      "clicked": {
+        "x": 195,
+        "y": 250.671875,
+        "n": 1,
+        "idx": 0,
+        "text": "返回我的",
+        "input": "CDP mouse",
+        "selector": ".kg-switch-error .state-btn--ghost",
+        "nth": 0,
+        "observedAt": "2026-12-11T04:11:38.561Z"
+      },
+      "route": "pages/profile/index"
+    },
+    {
+      "scenario": "navigation-error",
+      "clicked": {
+        "x": 658.0800170898438,
+        "y": 518.5179748535156,
+        "text": "切换",
+        "input": "Electron native-dialog DOM",
+        "observedAt": "2026-12-11T04:11:42.567Z"
+      },
+      "route": "pages/kindergartens/index"
+    },
+    {
+      "scenario": "return-home",
+      "clicked": {
+        "x": 195,
+        "y": 273.0625,
+        "n": 1,
+        "idx": 0,
+        "text": "返回首页",
+        "input": "CDP mouse",
+        "selector": ".kg-switch-error .state-btn",
+        "nth": 0,
+        "observedAt": "2026-12-11T04:11:44.135Z"
+      },
+      "route": "pages/index/index"
+    },
+    {
+      "scenario": "profile-entry",
+      "clicked": {
+        "x": 329.25,
+        "y": 686.40625,
+        "n": 4,
+        "idx": 3,
+        "text": "我的",
+        "input": "CDP mouse",
+        "selector": ".ctb__item",
+        "nth": 3,
+        "observedAt": "2026-12-11T04:11:44.862Z"
+      },
+      "route": "pages/profile/index"
+    }
+  ],
+  "clickEvidenceSemantics": "clicked.observedAt is recorded after the CDP or Electron input dispatch sequence returns; inputDispatchedAt was not retained for the original nine-step capture.",
+  "buildBindings": {
+    "captureBuildSession": {
+      "uri": "capture-build-session.json",
+      "sha256": "58e0e128681419d1695d45314312ab31c88d7c02a8eea18b73287f34fb497339",
+      "commit": "e0ded3c601beec0e3ff2c0d99a53ac0433665c50",
+      "tree": "e17b88d97c136107f7decec81f9b6638d26ce02c",
+      "dirty": true,
+      "sourceSha256": "7b0055f571db910a42a883089dbc770a99fd48ee76bd7e45546759d1c2d57457",
+      "designSha256": "0023a52a2d5a45d7fcab08e5145787ced5d40b8ac49e7114084afd9e32d5285a",
+      "distSha256": "c659c2a6d5d6050bcffb2bb481990995a7dc9d2618d2045ea6f15d30fc128eda",
+      "startedAt": "2026-12-11T03:31:43.091Z",
+      "completedAt": "2026-12-11T03:32:01.423Z",
+      "command": "npm run build:mp-weixin"
+    },
+    "verificationBuildSession": {
+      "uri": "verification-build-session.json",
+      "sha256": "c3eb241d785a0f7a9d7a300906bafd18cf9465c36bf9447970c7199cfd2384d4",
+      "commit": "e0ded3c601beec0e3ff2c0d99a53ac0433665c50",
+      "tree": "e17b88d97c136107f7decec81f9b6638d26ce02c",
+      "dirty": true,
+      "sourceSha256": "7b0055f571db910a42a883089dbc770a99fd48ee76bd7e45546759d1c2d57457",
+      "designSha256": "0023a52a2d5a45d7fcab08e5145787ced5d40b8ac49e7114084afd9e32d5285a",
+      "distSha256": "c659c2a6d5d6050bcffb2bb481990995a7dc9d2618d2045ea6f15d30fc128eda",
+      "startedAt": "2026-12-11T04:18:37.041Z",
+      "completedAt": "2026-12-11T04:19:23.286Z",
+      "command": "npm run build:mp-weixin"
+    }
+  },
+  "buildBindingNote": "Runtime checks ran against the capture build; the later verification build revalidated the identical dist/source/design/commit/tree fingerprints.",
+  "nativeInputVerification": {
+    "verdict": "PASS",
+    "scenarios": [
+      "native-cancel",
+      "native-confirm",
+      "native-error",
+      "native-navigation-error"
+    ],
+    "interactionLogSha256": "d1669a990e88cb356d44b5bad755ac9732571b78eee0d8aa7775157a0a8d0349"
+  },
+  "interactionLogSha256": "d1669a990e88cb356d44b5bad755ac9732571b78eee0d8aa7775157a0a8d0349"
+}

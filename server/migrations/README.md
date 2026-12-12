@@ -34,8 +34,14 @@ make seedbase   # 字典 / 膳食 / 园长角色（幂等）
 
 ## 版本清单
 
-当前线性序列共 17 个版本。`00005` 曾与商业化迁移同号，PR #28 已顺延；
-新增迁移前先 `ls server/migrations`，确认版本号线性递增。
+当前分支共 21 个 SQL 版本（00001–00021）。
+#317 的通知提醒迁移占用 00018；#319 的老师接送核验迁移占用 00019；
+#306 的消息上下文迁移占用 00020；#320 的晨检批量幂等迁移占用 00021。
+CI rollback 使用显式版本目标（`down-to 20/18/17/16/15`），不依赖「最新版本号」推断；
+`down-to 19` 不进入 CI，仅用于「已先落 00021」环境的手工回退（见下文发布顺序一节）。
+`00005` 曾与商业化迁移同号，PR #28 已顺延；
+新增迁移前先 `ls server/migrations`，确认版本号未被占用且高于当前最大值（允许为
+并行分支预留的缺号）。
 
 | 版本 | 用途 |
 | --- | --- |
@@ -56,6 +62,33 @@ make seedbase   # 字典 / 膳食 / 园长角色（幂等）
 | 00015 | 退役 `users.open_id` / `users.union_id`（#173） |
 | 00016 | 亲子任务补交开关 `parent_tasks.allow_late_submission`（#278） |
 | 00017 | 提交版本/撤回状态与 append-only `task_checkin_revisions`，含存量回填（#279） |
+| 00018 | 通知未读提醒的家长级 24 小时去重与并发幂等（#317） |
+| 00019 | 老师接送两阶段核验 `pickup_verifications`：扫码发起、老师确认/取消、过期释放与授权人快照（#319） |
+| 00020 | 消息 global/child/unknown 上下文与分孩读取索引，按接送/晨检/任务/相册权威回填（#306） |
+| 00021 | 晨检批量点名幂等 `health_check_batches`：请求哈希去重与批次回写（#320） |
+
+### ⚠️ 00019 / 00020 / 00021 发布顺序：#319 → #306 → #320
+
+`00020` 只有在 #319 的 `00019_pickup_verifications` **已经应用到目标环境之后**才能执行。
+
+- **原因**：goose 的 `up` 会先检查「低于当前数据库版本的缺失迁移」。若某环境先落 `00020`
+  （`goose_db_version` = 20），之后 `00019` 才随 #319 合入并部署，`goose up` 会直接报
+  `error: found 1 missing migrations before current version 20: version 19`（goose v3
+  `up.go` 的 `findMissingMigrations` 硬失败，`cmd/migrate` 未启用 `allow-missing`），
+  而不是补跑 `00019`。
+- **发布顺序**：先发布含 `00019` 的版本并确认 `goose status` 到 19，再发布含 `00020`
+  的版本；两者的合并 PR 必须同批进入发布窗口，不允许只挑 #306 上线。
+- **已经先落了 00020 的环境**：回滚到 18（`go run ./cmd/migrate down-to 18`），
+  合入 `00019` 后再 `go run ./cmd/migrate up`，让 19、20 按序执行。不要手写
+  `goose_db_version` 伪造顺序。
+- **CI 与测试的覆盖边界**：CI 迁移 job 与 `TestMessageContextMigrationBackfillAndDown`
+  都从**干净库一次性全量 `up`**（两份迁移同时在场时按版本顺序执行），因此**不覆盖**
+  「00020 先于 00019 落地」的跨版本发布顺序；该约束只能靠本节的发布纪律保证。
+- **00021（#320）同理**：`00021_health_check_batches` 必须晚于 `00020` 应用；若某环境
+  先落 21 再补 20，`goose up` 会报
+  `found 1 missing migrations before current version 21: version 20` 并硬失败。
+  发布顺序固定为 19 → 20 → 21；已先落 21 的环境回滚到 19（`go run ./cmd/migrate down-to 19`）
+  后按序重放。
 
 ### 00012–00015：共用 v1 身份与会话底座（#160）
 
@@ -68,7 +101,7 @@ make seedbase   # 字典 / 膳食 / 园长角色（幂等）
 
 2026-11-15 曾出现开发库对象已被手工创建、而 `goose_db_version` 只记到 5 的情况，
 当时用手写 `INSERT` 补记 6/7。该步骤只适用于那一批开发库，**对当前迁移链
-（00001–00017）不再适用**：新环境与正常升级都让 `goose up` 按序执行即可。
+（00001–00021）不再适用**：新环境与正常升级都让 `goose up` 按序执行即可。
 若 `migrate status` 与实际 schema 不一致，先确认对象是否存在，再让 `goose up`
 执行对应迁移；不要手写 `goose_db_version`。
 

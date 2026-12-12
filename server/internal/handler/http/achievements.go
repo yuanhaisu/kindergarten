@@ -176,6 +176,8 @@ func (h *Handler) TeacherGrantAchievement(c *gin.Context) {
 			response.ErrBadRequest(c, 40011, "获奖见证记录无效，或该学生对它不可见")
 		case errors.Is(err, service.ErrGrantStudentNotFound):
 			response.ErrBadRequest(c, 40012, "学生不存在或参数为空")
+		case errors.Is(err, service.ErrGrantModuleUnavailable):
+			response.ErrForbidden(c, "成长记录功能未开通或已过有效期，无法授予徽章")
 		case errors.Is(err, service.ErrGrantCrossKindergarten):
 			response.ErrForbidden(c, "只能向自己班级的学生授予本园徽章")
 		case errors.Is(err, service.ErrGrantDuplicate):

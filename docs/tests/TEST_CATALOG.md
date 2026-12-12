@@ -1,4 +1,4 @@
-# 测试用例目录
+﻿# 测试用例目录
 
 > 测试用例 ID 体系: `TC-{MODULE}-{NNNN}`
 > 状态: 🔲 未实现 | 🚧 进行中 | ✅ 已通过 | ❌ 失败 | ⛔ 已退役（用例随功能删除）
@@ -21,7 +21,7 @@
 | PNT | 积分 | NTC | 通知 |
 | ACH | 成就 | ANN | 公告 |
 | PERM | 权限强制 | TBL | 课表 |
-| ALB | 班级相册 | | |
+| ALB | 班级相册 | DES | 设计验收 |
 | DIE | 膳食管理 | | |
 | DEP | 部署发布 | OPS | 运行运维 |
 
@@ -200,6 +200,29 @@
 | TC-NEW-PKU-218 | 指定成功同步服务端最新姓名到横幅与名单卡片 | P1 | Unit | ✅ |
 | TC-NEW-PKU-219 | 教师审核 CAS 冲突返回 PICKUP_AUTH_NOT_PENDING/40040 | P1 | Unit | ✅ |
 | TC-NEW-PKU-220 | 正常送入空接送人使用中性色不标危险异常 | P1 | Unit | ✅ |
+| TC-NEW-PKU-221 | 老师扫码 verify 只创建待确认核验，不落接送记录或作废二维码 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-222 | confirm 原子创建接走记录、作废二维码并关闭核验 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-223 | 同一 verification_id 重复 confirm 返回同一 record_id | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-224 | cancel 释放待确认占位且拒绝 confirm，可重新 verify | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-225 | 待确认核验过期拒绝 confirm，二维码可重新核验 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-226 | 未授权核验不返回接送人姓名、关系、手机号或头像 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-227 | confirm 锁内重验授权，撤销后不落记录或作废二维码 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-228 | 提前或重复接走理由必填，缺理由保留待确认核验 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-229 | 并发 confirm 只创建一条接走记录 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-230 | 旧客户端 /scan 保持扫码立即登记语义 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-231 | 跨园所 confirm/cancel 核验返回 not found | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-232 | confirm 写记录失败时事务回滚核验、二维码与记录 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-233 | 老师端 scan/verified/confirmed/unauthorized/error/next 连续核验 | P0 | Unit / MP | ✅ |
+| TC-NEW-PKU-234 | 未授权联系只提供明确人工路径，不伪造接口或拨号 | P0 | Unit / MP | ✅ |
+| TC-NEW-PKU-235 | 重复 verify 重放同一待确认核验，其他老师核验返回冲突 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-236 | confirm 重验今日指定人，换指定后不落记录 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-237 | 并发 verify / confirm 按学生锁串行化，不死锁 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-238 | 19 接送管理 DNA B tabs/default/empty/detail 与历史可达 | P1 | Unit | ✅ `parent/tests/pickup-authorized-page.test.mjs`；runtime pending #325 |
+| TC-NEW-PKU-239 | 19 详情按已通过/待审核/已拒绝/已撤销展示操作并携带 id 编辑 | P0 | Unit | ✅ `parent/tests/pickup-authorized-page.test.mjs` |
+| TC-NEW-PKU-240 | 19 删除使用 DNA B 底部确认 sheet，携带 student_id，成功刷新且 403 清空数据并关闭详情 | P0 | Unit / SEC | ✅ `parent/tests/pickup-authorized-page.test.mjs` |
+| TC-NEW-PKU-241 | 20 添加授权人 DNA B default/validation/error/submitting | P1 | Unit | ✅ `parent/tests/pickup-authorized-create-page.test.mjs`；runtime pending #325 |
+| TC-NEW-PKU-242 | 20 编辑保留脱敏手机号提示，不把掩码写回并按实质变更重审 | P0 | Unit / SEC | ✅ `parent/tests/pickup-authorized-create-page.test.mjs` |
+| TC-NEW-PKU-243 | 20 提交失败保留表单可重试，上下文失败可重试 | P1 | Unit | ✅ `parent/tests/pickup-authorized-create-page.test.mjs` |
 | TC-NEW-PKU-090 | 老师看到本班滞留名单 | P0 | Unit | ✅ |
 | TC-NEW-PKU-091 | 管理员看到全园滞留名单 | P0 | Unit | ✅ |
 | TC-NEW-PKU-100 | 一键通知成功投递 | P0 | Unit | ✅ |
@@ -224,6 +247,18 @@
 | TC-NEW-PKU-144 | 今日接送-脏数据不算在园时长 | P1 | Unit | ✅ |
 | TC-NEW-PKU-145 | 放学时刻为空/非法回退 16:00 | P0 | Unit | ✅ |
 | TC-NEW-PKU-150 | 多孩子接送严格 student_id 不回退 | P0 | Unit | ✅ |
+| TC-NEW-PKU-151 | 创建授权人拒绝无效手机号段且不落库 | P1 | DB | 🚧 已实现；CI `authharness` job 的 pickup authorization DB step 已 fail-closed 执行；本地 pending（未连隔离测试库） |
+| TC-NEW-PKU-152 | 编辑授权人拒绝无效手机号且保留原值 | P1 | DB | 🚧 已实现；CI `authharness` job 的 pickup authorization DB step 已 fail-closed 执行；本地 pending（未连隔离测试库） |
+| TC-NEW-PKU-153 | 20 页严格解析当前孩子，失效时不显示首孩姓名 | P1 | UI | ✅ `parent/tests/pickup-authorized-create-page.test.mjs` |
+| TC-NEW-PKU-154 | 关闭允许接走提示“暂时不能接走”且其他 allow_* 权限独立展示（含看状态） | P2 | UI | ✅ `parent/tests/pickup-authorized-page.test.mjs`；`parent/tests/pickup-authorized-create-page.test.mjs` |
+| TC-NEW-PKU-155 | 20 页说明出示接送码与老师扫码核验 | P2 | UI | ✅ `parent/tests/pickup-authorized-create-page.test.mjs` |
+| TC-NEW-PKU-156 | 19 页空态/错误态主操作命中区至少 44px | P1 | UI | ✅ `parent/tests/pickup-authorized-page.test.mjs` |
+| TC-NEW-PKU-157 | 19 页单页栈返回失败使用 switchTab 回接送 tab | P1 | UI | ✅ `parent/tests/pickup-authorized-page.test.mjs` |
+| TC-NEW-PKU-158 | 19 页历史 tab 全局加载/错误回到 people 并显示状态 | P1 | UI | ✅ `parent/tests/pickup-authorized-page.test.mjs` |
+| TC-NEW-PKU-162 | 关闭允许接走清空今日指定并作废凭证 | P0 | DB | 🚧 已实现；CI `authharness` job 的 pickup authorization DB step 已 fail-closed 执行；本地 pending（未连隔离测试库） |
+| TC-NEW-PKU-163 | 关闭允许接走后教师扫码拒绝且不落接送记录 | P0 | DB | 🚧 已实现；CI `authharness` job 的 pickup authorization DB step 已 fail-closed 执行；本地 pending（未连隔离测试库） |
+| TC-NEW-PKU-164 | valid=1 排除 allow_pickup=false 的授权人 | P1 | DB | 🚧 已实现；CI `authharness` job 的 pickup authorization DB step 已 fail-closed 执行；本地 pending（未连隔离测试库） |
+| TC-NEW-PKU-244 | 教师选人列表排除 allow_pickup=false 的授权人 | P1 | DB | 🚧 已实现；CI `authharness` job 的 pickup authorization DB step 已 fail-closed 执行；本地 pending（未连隔离测试库） |
 | TC-NEW-PKU-160 | 老师端授权人手机号脱敏 | P0 | Unit | ✅ |
 | TC-NEW-PKU-161 | 老师端选人列表 SQL 过滤过期授权人 | P0 | Unit | ✅ |
 | TC-NEW-PKU-170 | 家长端接送纯逻辑-状态/有效期/提交载荷 | P0 | Unit | ✅ |
@@ -265,6 +300,9 @@
 | TC-NEW-CAL-0016 | 园级发布-园长发布成功（scope=kindergarten、class_id 为 NULL） | P0 | Unit | ✅ |
 | TC-NEW-CAL-0017 | 园级发布-老师路径仅班级级/园级编辑被拒 | P0 | Unit | ✅ |
 | TC-NEW-CAL-0018 | 园级发布-保健医发布体检 | P0 | Unit / E2E | ✅ |
+| TC-TCH-CAL-026 | 已发布转草稿-后果确认/取消零写/失败重试 | P0 | Frontend | ✅ |
+
+> TC-TCH-CAL-026 证据：`teacher/tests/calendar-published-draft.test.mjs`，覆盖 default / validation / published-to-draft-confirm / error。
 
 ## 课表 (TBL)
 
@@ -386,6 +424,28 @@
 | TC-NEW-NTC-0035 | 08b 分页：`page_size=20`，切 tab 重置第 1 页，触底/「加载更多」追加；overlay 打开时不触发列表 loadMore | P0 | UI | 🚧 |
 | TC-NEW-NTC-0036 | 08b 错误与竞态：首屏失败显示「回执没有加载出来」+ 重试；切 tab 失败保留上一份名单 + toast；快速切 tab 只应用最后一次响应 | P1 | UI | 🚧 |
 
+### 老师通知 v1 共享契约（#317，2026-12-11）
+
+> 契约：`backend/api/api-teacher/04-notices.md`、`backend/api/api-parent/02-notice.md`。
+> 后端实现：`teacher_notice_remind_test.go`、`parent_notice_pending_test.go`、`identity_merge_relations_test.go`；
+> 路由/门禁：`router_notice_test.go`、`module_gate_test.go`；页面：`teacher/tests/notice-lifecycle.test.mjs`。
+> DB-backed 状态 🚧 表示代码已落地、真实 MySQL 验证待隔离测试库；不得据此宣称 DNA/runtime accept。
+
+| TC ID | 名称 | 优先级 | 类型 | 状态 |
+|-------|------|--------|------|------|
+| TC-NEW-NTC-0037 | 发布预览-多班家长按账号去重、need_confirm 默认 false、预览不落通知；status/scheduled_at 校验与 POST 一致 | P0 | Unit | 🚧 |
+| TC-NEW-NTC-0038 | 未读提醒-只发未读、24h 内重复不写消息、满 24h 可再提醒、与家长已读按 notice 行锁线性化 | P0 | Unit | 🚧 |
+| TC-NEW-NTC-0039 | 未读提醒-独立连接并发点击只写一次、跨班同一家长只收一条 | P0 | Unit | 🚧 |
+| TC-NEW-NTC-0040 | 回执搜索-家长昵称/代表幼儿姓名可搜、全量计数不随 q 改变 | P0 | Unit | 🚧 |
+| TC-NEW-NTC-0041 | 通知生命周期-草稿/定时/撤回不提供提醒 | P0 | Unit | 🚧 |
+| TC-NEW-NTC-0042 | 家长撤回只读-详情返回正文、列表不返回、read/confirm 不落记录；撤回与写回执按 notice 行锁线性化 | P0 | Unit | 🚧 |
+| TC-NEW-NTC-0043 | 提醒事务-消息写失败回滚 24h 窗口、同窗口可重试 | P0 | Unit | 🚧 |
+| TC-NEW-NTC-0044 | 路由门禁-preview/remind 已注册、teacher consent 生效、parent 拒绝、通知归 base | P0 | Unit | ✅ |
+| TC-NEW-NTC-0045 | 03/03a-默认无需确认、服务端去重预览、确认后才发布、不承诺微信提醒；DNA/runtime pending #326 | P0 | UI | 🚧 |
+| TC-NEW-NTC-0046 | 08b-搜索/分享入口/只提醒未读可见入口、A 页面无内部提案口径与删除撤回调用；跨小程序分享 BLOCKED，DNA/runtime pending #326 | P0 | UI | 🚧 |
+| TC-NEW-NTC-0047 | 身份合并-notice_reminders 唯一键去重、迁移到正式账号并保留最近 last_reminded_at | P0 | Unit | 🚧 |
+| TC-NEW-NTC-0048 | 工作台通知待办-真实 notice_id + 去提醒导航 08b 未读 tab、不直接调用 remind；unread_notices 按通知全量去重，概览与待办共用目标班/已读口径 | P0 | Unit | 🚧 |
+
 ## 家长请假（对应 OpenSpec 变更 `parent-leave-details`）
 
 > 覆盖 `openspec/changes/parent-leave-details/specs/parent-leave/spec.md` 的 9 个 Scenario，
@@ -402,6 +462,11 @@
 | TC-NEW-LV-0007 | 撤销守卫-已同意请假撤销返回业务错误且状态不变 | P0 | Unit | ✅ |
 | TC-NEW-LV-0008 | 状态标签-已拒绝在列表与详情代码一致、标签为「已拒绝」 | P0 | Unit | ✅ |
 | TC-NEW-LV-0009 | 接送人-创建后详情可回显 | P0 | Unit | ✅ |
+| TC-NEW-LV-0010 | 家长请假列表 DNA B-default/empty/error；筛选、新建、详情与返回点击 | P1 | UI | 🚧 自动化渲染与交互断言通过；真实 DevTools/DNA runtime evidence 待 #325，保持 pending |
+| TC-NEW-LV-0011 | 请假详情真实就医凭证预览、保存、签名刷新与失败重试 | P0 | UI | 🚧 自动化渲染与交互断言通过；真实 DevTools/DNA runtime evidence 待 #325，保持 pending |
+| TC-NEW-LV-0012 | 取消态文案、重提预填与列表/详情日期状态同源 | P1 | UI | 🚧 自动化渲染与交互断言通过；真实 DevTools/DNA runtime evidence 待 #325，保持 pending |
+
+> A06 页面 setup + SSR 已通过；真实微信开发者工具点击、390×844 与 console/pageerror evidence 仍 pending，按批准计划延期到 #325。09-leave-create 因共享 leave helper 变化导致 accepted deps 证据漂移，已诚实重开为 pending，待 #325 重新验收。
 
 ## 成长 (GRW)
 
@@ -526,6 +591,15 @@
 | TC-NEW-HTH-0020 | 已完成记录重复提交被拒 | P0 | Unit / E2E | ✅ |
 | TC-NEW-HTH-0021 | 劝返不自动标记接送异常 | P0 | Unit | ✅ |
 | TC-NEW-HTH-0022 | 健康与需观察不标记接送异常 | P1 | Unit | ✅ |
+| TC-NEW-HTH-0023 | 送入队列 LEFT JOIN 虚拟行、统计同口径与脏数据隔离 | P0 | Integration | 🚧 `TestGetQueueWithPolicy_LeftJoinIncludesDropOffWithoutHealthCheck`、`TestGetQueueWithPolicy_ExcludesPickUpAndDirtyTenantLinks`、`TestGetQueueAndStats_ExcludeStudentClassAndHealthCheckDirtyLinks`、`TestGetStats_IncludesDropOffWithoutHealthCheck`（CI authharness selector 已加入，等待 CI 执行） |
+| TC-NEW-HTH-0024 | 全班正常只完成待检且不伪造 pickup | P0 | Integration | 🚧 `TestHealthCheckBatch_AllNormalOnlyCompletesPendingAndDoesNotFakePickup`（CI authharness selector 已加入，等待 CI 执行） |
+| TC-NEW-HTH-0025 | 批量异常按 H08 触达家长且健康不通知 | P0 | Integration | 🚧 `TestHealthCheckBatch_ExceptionNotifiesParentsAndHealthyDoesNot`（CI authharness selector 已加入，等待 CI 执行） |
+| TC-NEW-HTH-0026 | 批量部分失败只重试失败项 | P0 | Integration | 🚧 `TestHealthCheckBatch_PartialFailureRetriesOnlyFailedItems`（CI authharness selector 已加入，等待 CI 执行） |
+| TC-NEW-HTH-0027 | 批量幂等键重放不重复通知/落库 | P0 | Integration | 🚧 `TestHealthCheckBatch_DuplicateSubmitReplaysResultWithoutDuplicateMessages`、`TestHealthCheckBatch_IdempotencyKeyConflictAndDuplicateItemsAreRejected`（CI authharness selector 已加入，等待 CI 执行） |
+| TC-NEW-HTH-0028 | 批量脏数据预检与跨园隔离 | P0 | Integration | 🚧 `TestHealthCheckBatch_DirtyDataAndCrossTenantAreIsolated`（CI authharness selector 已加入，等待 CI 执行） |
+| TC-NEW-HTH-0029 | null 队列行前向创建晨检且幂等 | P0 | Integration | 🚧 `TestHealthCheckEnsure_NullQueueRowCreatesIdempotentPendingCheck`（CI authharness selector 已加入，等待 CI 执行） |
+| TC-NEW-HTH-0030 | default/all-normal/exception/partial-failure/retry/duplicate-submit 页面验收 | P0 | Frontend | 🚧 `teacher/tests/health-batch-workflow.test.mjs`（16 项 node 测试，覆盖请求构造、全部/单班文案、症状未选结论阻断、终态失败退出重试、失败项并发完成后退出重试、check_id 回写与页面接线）；微信开发者工具与真机交互验收待 #326，未在本用例声称已做 |
+| TC-NEW-HTH-0031 | 无 pickup 学生不入队、不可提交且不伪造接送记录 | P0 | Integration | 🚧 `TestHealthCheckBatch_StudentWithoutPickupIsNotQueuedOrSubmitted`（CI authharness selector 已加入，等待 CI 执行） |
 
 ## 体温策略 (HTP)
 
@@ -553,18 +627,18 @@
 
 | TC ID 前缀 | 模块 | 页面 | 用例数 |
 |-----------|------|------|--------|
-| TC-TCH-HOME | 首页工作台 | `pages/index/index` | 17 |
+| TC-TCH-HOME | 首页工作台 | `pages/index/index` | 23 |
 | TC-TCH-NOTI | 通知管理 | `pages/notice/create` | 36 |
 | TC-TCH-LEAV | 请假审批 | `pages/leave/index` | 15 |
 | TC-TCH-GRWT | 成长记录 | `pages/growth/*` | 39 |
 | TC-TCH-PKUT | 接送管理 | `pages/pickup/*` | 34 |
-| TC-TCH-CAL | 班级日历 | `pages/calendar/*` | 25 |
+| TC-TCH-CAL | 班级日历 | `pages/calendar/*` | 26 |
 | TC-TCH-CLAS | 班级管理 | `pages/class/index` | 6 |
 | TC-TCH-TASK | 亲子任务 | `pages/tasks/index` | 17 |
 | TC-TCH-DOCT | 入园晨检 | `pages/doctor/checkin` | 4 |
 | TC-TCH-MSG | 消息中心 | `pages/messages/index` | 4 |
 | TC-TCH-GLB | 全局通用 | 跨模块 | 17 |
-| **合计** | **10 模块** | **20 页面** | **214** |
+| **合计** | **10 模块** | **20 页面** | **221** |
 
 > 详见 [TEACHER_TEST_CASES.md](./TEACHER_TEST_CASES.md)
 
@@ -699,6 +773,30 @@
 | TC-NEW-TGR-0005 | 同步状态由 sync_to_feed 驱动 | P1 | UI | 🔲 |
 | TC-NEW-TGR-0006 | 编辑提交更新原记录（计数不变） | P0 | Integration | 🔲 |
 | TC-NEW-TGR-0007 | 编辑态载入既有内容 | P0 | UI | 🔲 |
+| TC-NEW-TGR-0008 | 01 默认路径先照片和一句话，补充观察收起且无语音入口 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0009 | 01 publishing/success/error 状态机与重试，成功不自动跳走 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0010 | 01 到期编辑保留历史只读并阻断提交 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0011 | 07 评论加载中不阻塞正文 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0012 | 07 评论失败保留正文且只重试评论 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0013 | 07 正文失败不吞掉已成功评论 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0014 | 07 编辑/评论可用且无删除、语音入口 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0016 | 01 编辑态可把已发布全班记录改为仅内部记录 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0017 | 07 评论 loading 禁发且旧首屏响应不覆盖发帖刷新 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0018 | 01 publishing 冻结提交载荷、范围与徽章快照 | P0 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0019 | 01 纯文本可发布且不标 DNA default | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0020 | 01 到期全班编辑展示真实班级名与补充观察 | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0021 | 01 编辑加载中或失败均禁止提交，重试成功后才激活表单 | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0022 | 01 个人改回全班只清个人选择，不隐式重新公开内部记录 | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0023 | 01 午睡小时 chip 写入分钟，创建仍携带 date | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0024 | 01 编辑 PUT 不包含 date | P2 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0025 | 01 发布失败后的范围文案沿用失败载荷快照 | P2 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0026 | 01 到期只读展示照片说明与真实班级，续费后补载标签徽章并可重试班级信息 | P2 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0027 | 07 评论 POST 成功后刷新失败保留已加载分页并可重试失败操作 | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0028 | 07 评论 POST 成功时 loadSeq 变化仍清空输入并刷新当前记录 | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0029 | 07 loadMore 与旧 loadComments 竞态结束后不残留 commentsLoading | P2 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0030 | 06 个体记录不因 sync_to_feed=false 显示待处理或未同步 | P2 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
+| TC-NEW-TGR-0031 | 01 既有 60/120/180 分钟记录正确命中午睡小时 chip | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；DNA/runtime pending #326 |
+| TC-NEW-TGR-0015 | 06 baseline default/empty/error/expired-readonly（non-DNA） | P1 | Frontend | 🚧 `teacher/tests/growth-pages.test.mjs` 通过；runtime pending #326 |
 
 ### 老师端成长记录目标学生选择（对应 OpenSpec 变更 `teacher-growth-student-picker`）
 
@@ -761,6 +859,21 @@
 | TC-NEW-GMP-0009 | 移除照片后从记录中删除 | P0 | Integration | 🔲 |
 | TC-NEW-GMP-0010 | 跨记录引用素材被拒 | P0 | Integration | 🔲 |
 | TC-NEW-GMP-0011 | 跨班素材被拒 | P0 | Integration | 🔲 |
+
+### 幼儿档案当前孩子隔离与 DNA B（#307）
+
+> 契约：`backend/api/api-parent/09-student.md`；页面：`parent/src/pages/student/index.vue`。
+> 服务端严格解析只作用于幼儿档案链路，不改变其他 parent 接口的兼容语义。
+
+| TC ID | 名称 | 优先级 | 类型 | 状态 |
+|-------|------|--------|------|------|
+| TC-NEW-STU-0001 | 显式孩子必须属于当前家长/园所；跨孩子、未绑定、软删与跨园均失败关闭，不回退首孩 | P0 | Integration | ✅ `TestResolveStudentProfileContext_ExplicitChildNeverFallsBack`、`TestResolveStudentProfileContext_RejectsMissingRoleAndInvisibleChild` |
+| TC-NEW-STU-0002 | 非法/0/多孩缺省 `student_id` 返回 422；单孩缺省可自动解析 | P0 | Integration | ✅ `TestResolveStudentProfileContext_*`、`TestParentStudentProfile_RejectsMalformedQueryBeforeService` |
+| TC-NEW-STU-0003 | PUT 的 query/body 孩子上下文不一致时返回 422 且不触达写库 | P0 | Integration | ✅ `TestParentUpdateStudentProfile_RejectsQueryBodyDriftBeforeService` |
+| TC-NEW-STU-0004 | 更新 B 孩子健康备注只写 B，A 保持原值；非法备注不落库 | P0 | Integration | ✅ `TestUpdateStudentProfile_ChildBIsolation`、`TestUpdateStudentProfile_RejectsInvalidHealthNoteWithoutWrite`、`TestParentUpdateStudentProfile_BodyChildBUpdatesOnlyB` |
+| TC-NEW-STU-0005 | 紧急联系人只展示当前孩子真实脱敏数据；无数据为中性不可用，无拨号/维护入口 | P0 | Integration / UI | ✅ `TestGetStudentProfile_ReturnsRealMaskedContacts`、`student-page.test.mjs` |
+| TC-NEW-STU-0006 | 路由孩子优先于本地选择；非法/未绑定/多孩无选择失败关闭；保存复用同一孩子上下文 | P0 | Logic / UI | 🚧 逻辑测试通过；UI 真机交互待验收 |
+| TC-NEW-STU-0007 | 27-student default / health-edit / contact-loading / error 按批准 DNA B 验收 | P1 | UI | 🚧 自动化渲染、contact-loading/error 与 token 守卫通过；微信开发者工具真机交互/截图待复核；导航标题统一为「幼儿信息」留 #325 真实验收时处理 |
 
 ## 成就授予（ACH）— 老师端授予徽章
 
@@ -1023,6 +1136,25 @@
 | TC-NEW-TSK-0213 | 撤回后编辑冻结与失效目标保存 | P0 | FUNC | ✅ `TestTeacherTaskC5T6BSubmissionHistorySurvivesWithdraw` / `TestTeacherTaskC5T6BInactiveTargetWithoutHistoryAllowsSafeUpdate`：历史计数包含撤回；无历史目标转班可保留原目标改说明，新目标仍校验归属 |
 | TC-NEW-TSK-0214 | 上海业务日与详情返回刷新 | P0 | FUNC | ✅ `teacher/tests/task-record-ui.test.mjs` 覆盖 Asia/Shanghai 午夜边界、服务端 business_date 优先、10 `onShow` 刷新与 10a 失效目标保留 |
 | TC-NEW-TSK-0215 | 旧回应提示与原型字体资产 | P0 | FUNC | ✅ `TestTeacherTaskC5T6BPriorResponseFlagRequiresActualResponse` / UI 测试：回应前修改为 false，旧回应挤出最近三条后仍为 true；字体引用全部为仓库内资产且无外链 |
+| TC-NEW-TSK-0216 | 老师 09 DNA 与 G9 v1 页集门禁 | P1 | FUNC | ✅ #318 静态：09/10/10a 使用批准 DNA token、无 legacy 品牌渐变/暖阴影；10 排除状态不在 v1 manifest/gallery/shots，10a `late` 纳入 v1；runtime / 视觉证据 pending #326，未 accept |
+| TC-NEW-TSK-0217 | 老师 10 DNA 单条/补充/历史 | P1 | FUNC | ✅ #318 静态：10 保留单条回应、补充回应、append-only 分页历史，且无名单、邀请提醒、选中批量、部分失败、语音与手动结束/撤回；真实点击 pending #326 |
+| TC-NEW-TSK-0218 | 老师 10a DNA 补交创建/编辑 | P1 | FUNC | ✅ #318 静态：10a 创建与锁定编辑均发送 `allow_late_submission`，活动任务禁用；`state=late` 为 v1；真实点击与 390×844 视觉 pending #326 |
+
+### 家长消息作用域与详情（A04 / #306）
+
+> 行为与验收以 #290 / #306 为准；接口形状见 `backend/api/api-common.md` 消息段。
+> 页面验收绑定既有 `TC-PRN-MSG-001`；晨检通知去重继续绑定 `TC-NEW-HTH-0008`。
+
+| TC ID | 名称 | 优先级 | 类型 | 状态 |
+|-------|------|--------|------|------|
+| TC-NEW-MSG-0001 | 消息五个端点显式经过 consent，未同意 40301 且无标题/正文 | P0 | SEC | ✅ `TestRouterMessageRoutesRequireConsent` / `TestRouterMessageRoutesRegistered` |
+| TC-NEW-MSG-0002 | global / child / unknown 显式契约，system 晨检按 child 回填 | P0 | SEC | ✅ `TestMessageServiceSystemHealthCheckCountsAsChild` / `TestMessageContextMigrationBackfillAndDown` / 既有 writer 回归 |
+| TC-NEW-MSG-0003 | 旧消息只按权威业务记录回填，无法派生保持 unknown 且排除 | P0 | Integration | ✅ `TestMessageServiceListExcludesUnknownLegacyRows` / `TestMessageContextMigrationBackfillAndDown` |
+| TC-NEW-MSG-0004 | 列表/详情/未读/单条已读/全部已读共用当前孩子作用域 | P0 | Integration | ✅ `TestMessageServiceScopeAcrossListDetailUnreadAndReadAll` |
+| TC-NEW-MSG-0005 | global 与 child 分开计数，read-all 不影响另一个孩子 | P0 | Integration | ✅ `TestMessageServiceScopeAcrossListDetailUnreadAndReadAll` / `TestMessageServiceReadAllScopeCanTargetGlobalOrChild` |
+| TC-NEW-MSG-0006 | 无 action_path 消息可读完整详情，读取不自动已读 | P1 | Integration | ✅ `TestMessageServiceScopeAcrossListDetailUnreadAndReadAll` |
+| TC-NEW-MSG-0007 | 00020 迁移干净库 Up/Down/Up 与回填幂等 | P0 | Integration | ✅ `TestMessageContextMigrationBackfillAndDown`；`dbcheck messages` 索引正确、夹具 0 残留 |
+| TC-NEW-MSG-0008 | 家长 30 页 default/empty/detail/child-switch/unknown/consent 状态 | P1 | Frontend | PENDING：`parent/tests/messages-page.test.mjs` 已覆盖；390×844 六态真实 DevTools/DNA evidence 待 #325 验收 |
 
 ## 班级相册（ALB）— 老师端班级相册
 
@@ -1046,7 +1178,7 @@
 | TC-NEW-ALB-0010 | 发布草稿落库 published_at/by 并对家长视图可见；重复发布与无照片发布 422 | P0 | Unit | ✅ `TestTeacherAlbumPublish` |
 | TC-NEW-ALB-0011 | 下架后家长视图立即不可见；非法转换 422；可重新上架 | P0 | Unit | ✅ `TestTeacherAlbumUnpublishAndInvalidTransitions` |
 | TC-NEW-ALB-0012 | 同班任一老师可发布/编辑并写审计（操作人、动作、标题与状态） | P0 | Unit | ✅ `TestTeacherAlbumAnyTeacherCanOperateAndAudit` |
-| TC-NEW-ALB-0013 | 未授权照片计数：opt-out 幼儿计入、无 opt-out 为 0、相册级兜底 | P0 | Unit | ✅ `TestTeacherAlbumUnauthorizedPhotoCount` |
+| TC-NEW-ALB-0013 | G1 班内共享常开：旧 opt-out 与相册级兜底均不再产生未授权照片计数，兼容字段恒为 0 | P0 | Unit | ✅ `TestTeacherAlbumUnauthorizedPhotoCountStaysZeroForLegacyOptOut`、`TestTeacherAlbumUnauthorizedCountIgnoresLegacyGuardianOptOut` |
 | TC-NEW-ALB-0014 | 编辑已发布相册立即生效：照片 ID 保留、未提交照片硬删、photo_count/cover_url 重算、幂等 | P0 | Unit | ✅ `TestTeacherAlbumEditRecalculatesAndKeepsPhotoIDs` |
 | TC-NEW-ALB-0015 | 软删后老师详情 404、家长视图不可见、统计清零；重复删除 404 | P0 | Unit | ✅ `TestTeacherAlbumSoftDeleteHidesEverywhere` |
 | TC-NEW-ALB-0016 | 从成长记录选图自动带出关联幼儿并回填 file_id | P0 | Unit | ✅ `TestTeacherAlbumGrowthMediaAutoLinksStudents` |
@@ -1056,6 +1188,9 @@
 | TC-NEW-ALB-0020 | 毕业后保留 90 天只读：90 天整在窗口内、超过 1ns 拒绝；窗口起点由状态变更写入 | P0 | Unit | ✅ 读取端 `TestParentClassAlbumGraduationWindow`（OS-ALB-4）；写入端 `TestStudentStatusChangedAtOnStatusUpdate`（1→2 写 now、2→1 清空、2→2 不刷新） |
 | TC-NEW-ALB-0021 | 毕业 >90 天 / 退学转园 / 历史无 `status_changed_at`：列表空、详情 404；退学写入时间 | P0 | Unit | ✅ 读取端 `TestParentClassAlbumRetentionDenied`（OS-ALB-4）；写入端 `TestStudentStatusChangedAtOnLeaveAndHistoricalRows` |
 | TC-NEW-ALB-0022 | 软删相册满 180 天清理：只删到期的，最近软删/未删除保留，关联全删、审计保留、幂等 | P0 | Unit | ✅ `TestAlbumRetentionCleanupExpiresAfter180Days`；守卫 `TestAlbumRetentionDryRunDeletesNothing`、`TestAlbumRetentionCleanupInBatches` |
+| TC-NEW-ALB-0023 | 老师相册 default/empty/expired 状态：到期保留大图浏览，授权未 ready 或到期时上传/编辑/发布/下架/删除/重试/提交零调用 | P0 | Frontend | ✅ `teacher/tests/album-page.test.mjs` |
+| TC-NEW-ALB-0024 | 编辑已发布相册时常驻“保存后家长端立即生效”告警，草稿不显示 | P0 | Frontend | ✅ `teacher/tests/album-page.test.mjs` |
+| TC-NEW-ALB-0025 | 大图签名错误只刷新当前相册详情并保留索引，不退化刷新列表 | P0 | Frontend | ✅ `teacher/tests/album-page.test.mjs` |
 
 ### OS-ALB-2 执行记录（2026-11-01）
 
@@ -1089,6 +1224,9 @@
 
 ## 家长隐私设置（PPS）— 班内共享 / 园外分享 / 老师端联系方式
 
+> **历史口径**：以下 PPS-0003/0004 的班内共享撤回语义已由 G1（#88/#291）supersede；
+> A03 验收以文末「媒体严格 resolver 与家长相册（MEDIA）」为准。
+
 > 对应 OpenSpec 变更 `class-album-parent-sharing` 的任务 4.1–4.4。
 > 规格见 `openspec/changes/class-album-parent-sharing/specs/parent-privacy-settings/spec.md`；
 > 契约见 `backend/api/api-parent/11-settings.md` 与 `backend/api/api-teacher/09-class-and-tasks.md`。
@@ -1098,8 +1236,8 @@
 |-------|------|--------|------|------|
 | TC-NEW-PPS-0001 | 无设置行时班内共享开、园外分享关、向老师展示手机号开 | P0 | Unit | ✅ `TestParentSettings_DefaultBeforeAnyWrite` |
 | TC-NEW-PPS-0002 | 已有设置保留旧 `allow_growth_share` 的值作为班内共享，园外分享不被改成开启 | P0 | Unit | ✅ `TestParentSettings_MigratedLegacyValuePreserved` |
-| TC-NEW-PPS-0003 | 关闭班内共享后，其他家长立即看不到含该幼儿的历史与未来照片 | P0 | Unit | ✅ 后端已验证（`TestParentClassAlbumOptOutHidesWholePhoto`：整张隐藏、同相册其他照片仍可见）；家长端 UI 待 8.3 |
-| TC-NEW-PPS-0004 | 重新开启班内共享后，含该幼儿的照片恢复可见 | P0 | Unit | ✅ 后端已验证（同上用例：重新开启后再查立即恢复可见）；家长端 UI 待 8.3 |
+| TC-NEW-PPS-0003 | 历史：关闭班内共享后其他家长看不到合影（已由 G1 supersede） | P0 | Unit | ✅ 当前语义：存量 `false` 视为开启，`TestParentClassAlbumLegacyOptOutDoesNotHideSharedPhoto` |
+| TC-NEW-PPS-0004 | 历史：重新开启班内共享后照片恢复可见（已由 G1 supersede） | P0 | Unit | ✅ 当前语义：G1 常开，`TestParentClassAlbumLegacyOptOutKeepsGroupPhotos` |
 | TC-NEW-PPS-0005 | Phase 1 设置页只展示班内共享，不出现可用的园外分享开关 | P1 | FUNC | ⏸ 待家长端设置页（8.4） |
 | TC-NEW-PPS-0006 | 家长关闭 `show_phone_to_teacher` 时，老师端详情不返回该家长手机号（键缺省） | P0 | Unit | ✅ `TestTeacherClassStudentParentsPhoneFiltering` |
 | TC-NEW-PPS-0007 | 家长开启时，老师端详情返回脱敏手机号 | P0 | Unit | ✅ `TestTeacherClassStudentParentsPhoneFiltering` |
@@ -1119,6 +1257,9 @@
 
 ## 家长端班级相册（PCA）— 已发布可见 / 我的孩子 / 班内共享 / 留存
 
+> **历史口径**：PCA-0005/0006 的 opt-out 整张隐藏已由 G1 supersede；A03 验收以文末
+> 「媒体严格 resolver 与家长相册（MEDIA）」为准。
+
 > 对应 OpenSpec 变更 `class-album-parent-sharing` 的任务 5.1–5.6。
 > 规格见 `openspec/changes/class-album-parent-sharing/specs/parent-class-album/spec.md`；
 > 契约见 `backend/api/api-parent/13-class-albums.md`（`12` 已被 `12-health.md` 占用，
@@ -1131,30 +1272,33 @@
 | TC-NEW-PCA-0002 | 草稿/下架/软删相册不在列表、详情 404；空相册只给元信息 | P0 | Unit | ✅ `TestParentClassAlbumOnlyPublishedVisible` |
 | TC-NEW-PCA-0003 | 「我的孩子」照片级过滤：不含自己孩子的照片不可见 | P0 | Unit | ✅ `TestParentClassAlbumFiltersByMyChild` |
 | TC-NEW-PCA-0004 | 未逐张标记的照片按相册级参与者兜底 | P0 | Unit | ✅ `TestParentClassAlbumAlbumLevelFallback` |
-| TC-NEW-PCA-0005 | 关闭班内共享后其他家长看不到含该幼儿的合影，同相册其他照片仍可见 | P0 | Unit | ✅ `TestParentClassAlbumOptOutHidesWholePhoto`、`TestParentClassAlbumOptOutHidesPhotoForOtherFamily`（反事实：查看者孩子与照片有直接关联） |
-| TC-NEW-PCA-0006 | 关闭共享的幼儿自己的家长仍能看到这些照片 | P0 | Unit | ✅ `TestParentClassAlbumOptOutOwnParentStillSees` |
-| TC-NEW-PCA-0007 | 跨班/跨园相册 404，列表按当前孩子班级收敛 | P0 | Unit | ✅ `TestParentClassAlbumIsolation` |
+| TC-NEW-PCA-0005 | G1 班内共享常开：存量 `allow_class_share=false` 不隐藏含其他孩子的合影 | P0 | Unit | ✅ `TestParentClassAlbumLegacyOptOutDoesNotHideSharedPhoto`、`TestParentClassAlbumLegacyOptOutKeepsGroupPhotos` |
+| TC-NEW-PCA-0006 | 关闭共享的幼儿自己的家长仍只看到包含自己孩子的照片 | P0 | Unit | ✅ `TestParentClassAlbumOptOutOwnParentStillSees` |
+| TC-NEW-PCA-0007 | 跨园/未关联班级相册 404；列表包含当前班级与明确关联当前孩子的历史班级相册 | P0 | Unit | ✅ `TestParentClassAlbumIsolation`、`TestParentClassAlbumTransferKeepsHistoricalResourceAccess` |
 | TC-NEW-PCA-0008 | 12 张里 5 张可见，过滤后保持老师创建顺序 | P0 | Unit | ✅ `TestParentClassAlbumDetailKeepsOrder` |
 | TC-NEW-PCA-0009 | 毕业 90 天内只读可访问；90 天整在窗口内、超过 1ns 立即拒绝 | P0 | Unit | ✅ `TestParentClassAlbumGraduationWindow` |
 | TC-NEW-PCA-0010 | 毕业 >90 天、退学/转园、无 `status_changed_at`：列表空、详情 404 | P0 | Unit | ✅ `TestParentClassAlbumRetentionDenied` |
 
-> 守卫用例（不单列 TC）：多监护人任一关闭（`TestParentClassAlbumMultiGuardianAnyOptOut`）、
-> 自己的孩子始终可见含同胞场景（`TestParentClassAlbumOwnChildAlwaysVisible`）、
-> 多孩按当前孩子（`TestParentClassAlbumMultiChildUsesCurrentChild`）、
-> 列表查询次数最多 6、无 N+1（`TestParentClassAlbumList_NoNPlusOne`）、
-> 清理后 0 残留（`TestParentClassAlbum_CleanupLeavesNoResidue`）。
+> 守卫用例（不单列 TC）：多监护人存量 `false` 设置不再影响班内共享
+> （`TestParentClassAlbumLegacyMultiGuardianSettingsIgnored`）、自己的孩子仍按当前孩子过滤
+> （`TestParentClassAlbumCurrentChildFilterIndependentOfLegacySettings`）、多孩按当前孩子
+> （`TestParentClassAlbumMultiChildUsesCurrentChild`）、列表查询最多 5 / 详情最多 4、无 N+1
+> （`TestParentClassAlbumList_NoNPlusOne`）、清理后 0 残留（`TestParentClassAlbum_CleanupLeavesNoResidue`）。
 
 ### OS-ALB-4 执行记录（2026-11-01）
 
 - 端点：`GET /parent/class-albums`、`GET /parent/class-albums/:id`；契约 `backend/api/api-parent/13-class-albums.md`。
-- 可见性：只查 `status=published` 且未软删的相册；照片级关联优先、相册级参与者兜底；opt-out 整张照片隐藏、自己的孩子始终可见；多监护人任一关闭由 `ListOptOutStudentIDs` 的 join 表达。`cover_urls` 只取**可见照片**前 3 张，避免列表泄露不可见照片。
+- 可见性：只查 `status=published` 且未软删的相册；照片级关联优先、相册级参与者兜底；G1 起班内共享常开，旧 opt-out 与园所开关均视为开启。`cover_urls` 只取**可见照片**前 3 张，避免列表泄露不可见照片。
 - 留存：毕业按 `status_changed_at` 起算 90 天（`<= 90d` 放行）；无时间戳按已过期（不用 `updated_at` 猜）；`status=3` 立即拒绝。
-- 性能：列表最多 6 条查询、详情最多 5 条；`TestParentClassAlbumList_NoNPlusOne` 实测整页与单条均为 6。
-- 反事实验证：`testPCALAlbumOptOut` 三张照片都把查看者 A 直接关联——`{A,C}`（C 单监护人关闭）、`{A,E}`（E 多监护人中 E2 关闭）、对照 `{A}`。关闭 opt-out 过滤或把「任一关闭」误实现成「全部关闭」，`TestParentClassAlbumOptOutHidesPhotoForOtherFamily` 与 `TestParentClassAlbumMultiGuardianAnyOptOut` 均失败（两次变异均已还原）。
+- 性能：列表最多 5 条查询、详情最多 4 条；`TestParentClassAlbumList_NoNPlusOne` 同时断言整页与单条列表查询数一致。
+- 反事实验证：`testPCALAlbumOptOut` 三张照片都把查看者 A 直接关联——`{A,C}`、`{A,E}`、对照 `{A}`。G1 后 `TestParentClassAlbumLegacyOptOutKeepsGroupPhotos` 与 `TestParentClassAlbumLegacyMultiGuardianSettingsIgnored` 仍要求三张都可见，防止旧 opt-out 过滤回归。
 - 错误映射：`parent_portal.go` 抽出 `writeParentClassAlbumError`，`TestWriteParentClassAlbumErrorMapsSentinels` 覆盖 404/403/500；401 属统一鉴权中间件，不在 handler 层重复测。
-- 测试：`cd server && go test ./internal/service/ -run 'TestParentClassAlbum' -count=1 -timeout 600s` → ok（16 个 Test 函数 = TC 0001–0010 含 TC-0005 双用例 + 5 个守卫）；夹具 9971xx 全部硬删，0 残留。
+- 测试：`cd server && go test ./internal/service/ -run 'TestParentClassAlbum' -count=1 -timeout 600s`；夹具 9971xx 全部硬删，0 残留。
 
 ## 班级相册全班视图（CAW）— Phase 2-A
+
+> **历史口径**：G1 起班内共享常开，旧园所开关与 opt-out 不再限制家长端；A03 验收以文末
+> 「媒体严格 resolver 与家长相册（MEDIA）」为准。
 
 > 对应 OpenSpec 变更 `class-album-classwide` 的任务 1.1–3.4。
 > 规格见 `openspec/changes/class-album-classwide/specs/class-album-classwide/spec.md`；
@@ -1164,22 +1308,51 @@
 
 | TC ID | 名称 | 优先级 | 类型 | 状态 |
 |-------|------|--------|------|------|
-| TC-NEW-CAW-0001 | 未配置园所读取 `album.classwide_enabled=false`，默认行列值 false | P0 | Unit | ✅ `TestSettingsClasswideDefaultsFalse` |
+| TC-NEW-CAW-0001 | 管理端兼容开关未配置时默认 `false`；家长端仍按 G1 视为开启 | P0 | Unit | ✅ `TestSettingsClasswideDefaultsFalse` |
 | TC-NEW-CAW-0002 | 管理员开启/关闭落库并写审计；只改其它块时开关保持 | P0 | Unit | ✅ `TestSettingsClasswideUpdateAndAudit` |
-| TC-NEW-CAW-0003 | 不传 scope 与显式 `mine` 等价；开关关闭时列表返回 false | P0 | Unit | ✅ `TestParentClassAlbumScopeDefaultsToMine` |
-| TC-NEW-CAW-0004 | 开启后 `scope=all` 不做 my-child 过滤，opt-out 仍整张隐藏；mine 不回归 | P0 | Unit | ✅ `TestParentClassAlbumClasswideAll` |
-| TC-NEW-CAW-0005 | 无设置行 / 显式关闭时 `scope=all` 403，`mine` 不受影响 | P0 | Unit | ✅ `TestParentClassAlbumClasswideDisabledForbidden` |
-| TC-NEW-CAW-0006 | 全班视图仍隐藏含 opt-out 幼儿的合影，同相册其他照片可见 | P0 | Unit | ✅ `TestParentClassAlbumClasswideHidesOptOutGroupPhoto` |
-| TC-NEW-CAW-0007 | 自己的孩子关闭共享时，全班视图仍对其家长可见 | P0 | Unit | ✅ `TestParentClassAlbumClasswideOwnChildVisible` |
-| TC-NEW-CAW-0008 | 有权限管理员读取/更新开关，家长端行为随之变化 | P0 | E2E | ✅ 后端 + 管理端构建；⏳ 真实管理端交互（无管理员凭据） |
+| TC-NEW-CAW-0003 | 不传 scope 与显式 `mine` 等价；兼容字段恒为 `true` | P0 | Unit | ✅ `TestParentClassAlbumScopeDefaultsToMine` |
+| TC-NEW-CAW-0004 | `scope=all` 返回当前班级全班照片，不应用存量 opt-out；`mine` 不回归 | P0 | Unit | ✅ `TestParentClassAlbumClasswideAll` |
+| TC-NEW-CAW-0005 | 无设置行 / 显式 `false` 均视为开启，`scope=all` 不返回 403 | P0 | Unit | ✅ `TestParentClassAlbumLegacyClasswideFalseTreatedAsOpen` |
+| TC-NEW-CAW-0006 | 全班视图不应用存量 opt-out，返回相册全部照片 | P0 | Unit | ✅ `TestParentClassAlbumClasswideIgnoresLegacyOptOut` |
+| TC-NEW-CAW-0007 | 自己的孩子关闭共享时，全班视图仍返回全部照片 | P0 | Unit | ✅ `TestParentClassAlbumClasswideOwnChildVisible` |
+| TC-NEW-CAW-0008 | 有权限管理员仍可读取/更新兼容开关，但家长端 G1 行为不随其关闭 | P0 | E2E | ✅ 后端 + 管理端构建；⏳ 真实管理端交互（无管理员凭据） |
 | TC-NEW-CAW-0009 | 无设置权限的管理员不能修改开关 | P1 | Integration | ⏳ 复用现有 RBAC（`PUT /admin/settings` → `system:kindergarten`），无独立自动化 |
-| TC-NEW-CAW-0010 | 开关关闭时家长端不渲染全班切换 | P0 | DevTools | ⏳ 待 DevTools 真实点击（当前后端二进制未更新） |
-| TC-NEW-CAW-0011 | 开关开启时家长端可切换并按 `scope=all` 重取 | P0 | DevTools + Unit | ✅ 列表 flag 单测 `TestParentClassAlbumListClasswideFlag`；⏳ 端上切换待真实后端 E2E |
+| TC-NEW-CAW-0010 | G1 起全班切换不再受园所开关控制 | P0 | DevTools | ⏳ 待 DevTools 真实点击（逻辑由 `TestParentClassAlbumListClasswideFlag` 覆盖） |
+| TC-NEW-CAW-0011 | G1 起全班切换不受兼容开关影响，按 `scope=all` 重取 | P0 | DevTools + Unit | ✅ 列表 flag 单测 `TestParentClassAlbumListClasswideFlag`；⏳ 端上切换待真实后端 E2E |
 
 > 守卫用例（不单列 TC）：非法 scope 拒绝与跨班隔离
 > （`TestParentClassAlbumScopeValidationAndIsolation`）、handler 错误映射
 > （`TestWriteParentClassAlbumErrorMapsSentinels`，含 422）、清理后 0 残留
 > （`TestParentClassAlbum_CleanupLeavesNoResidue`）。
+
+## 媒体严格 resolver 与家长相册（MEDIA）— A03 / #305
+
+> 行为来源：#290「当前孩子与媒体隐私」、H01/#291、H12/#302。
+> 后端用例打真实 MySQL；页面逻辑用例走 Vue SFC 编译与 SSR 行为断言。
+> 微信 DevTools 的 390×844 / console / 真实点击证据未采集前，DNA 状态保持 pending，不冒充 accepted。
+
+| TC ID | 名称 | 优先级 | 类型 | 状态 |
+|-------|------|--------|------|------|
+| TC-NEW-MEDIA-0001 | 显式非法 / 0 / 越权 / 跨园 ID 不回退首孩；多孩省略 fail closed；单孩可自动解析 | P0 | Unit + Integration | ✅ `TestResolveMediaContext_ExplicitChildNeverFallsBack`、`TestResolveMediaContext_SingleChildCanOmitID`、`TestParentMediaHandlers_RejectMalformedStudentIDBeforeService` |
+| TC-NEW-MEDIA-0002 | 转班保留历史资源访问；转园 / 解绑 / 退学 / 毕业超窗拒绝 | P0 | Integration | ✅ `TestResolveMediaContext_TransferKeepsResourceHistoryAccess`、`TestResolveMediaContext_LifecycleWindow`、`TestParentClassAlbumTransferKeepsHistoricalResourceAccess`、`TestParentGrowthAlbum_TransferKeepsIndividualHistory` |
+| TC-NEW-MEDIA-0003 | 全班成长记录媒体只在已确认点名当前孩子时进入相册；AI 建议不生效 | P0 | Integration | ✅ `TestParentGrowthAlbum_ClasswideMediaRequiresConfirmedCurrentChild` |
+| TC-NEW-MEDIA-0004 | 成长相册聚合班级相册照片，返回学期 `album_summary`，按文件 URL 去重 | P0 | Integration | ✅ `TestParentGrowthAlbum_AggregatesClassAlbumPhotosAndSemesterSummary`、`TestParentGrowthAlbum_DedupesSharedFileURL`、`TestParentGrowthAlbum_MonthQueryKeepsSemesterSummary`、`TestParentGrowthAlbum_LegacyMonthOutsideCurrentSemesterStillWorks` |
+| TC-NEW-MEDIA-0005 | G1 班内共享常开；旧 `allow_class_share=false` 与园所 `classwide_enabled=false` 均视为开启 | P0 | Integration | ✅ `TestParentClassAlbumLegacyOptOutDoesNotHideSharedPhoto`、`TestParentClassAlbumLegacyClasswideFalseTreatedAsOpen`、`TestParentClassAlbumListClasswideFlag` |
+| TC-NEW-MEDIA-0006 | 13 DNA B：默认 / filter / month / empty / child-invalid / transfer-history；URL 签名与视频时长来自契约 | P1 | FUNC | ✅ 逻辑 `parent/tests/album-pages.test.mjs`；⏳ DevTools 视觉与真实交互 |
+| TC-NEW-MEDIA-0007 | 15 DNA B：default / empty / expired-readonly；到期读允许、未购买锁定、续费恢复 | P1 | FUNC | ✅ 逻辑 `parent/tests/album-pages.test.mjs`；⏳ DevTools 真实点击与续费恢复 |
+| TC-NEW-MEDIA-0008 | 16 DNA B：default / media-error / signature-refresh；刷新当前照片签名且保留预览索引 | P1 | FUNC | ✅ 逻辑 `parent/tests/album-pages.test.mjs`；⏳ DevTools 真实媒体错误与签名刷新 |
+| TC-NEW-MEDIA-0009 | 旧客户端月度查询与响应字段兼容；回滚不丢数据；窗口期满后执行弃用复核 | P1 | Compatibility | 📋 契约已定义；生产发布后第 90 天执行 |
+
+> 旧客户端兼容：保留 `/parent/growth/album?year&month` 与 `/parent/class-albums` 原响应字段；
+> 新增 `album_summary` / `source` / `album_id` / `duration` 为增量字段。旧客户端在多孩场景省略
+> `student_id` 会收到 422，不得回退首孩。回滚时只需回退页面与 resolver；照片级关联与历史相册查询
+> 不依赖新 schema，可随时关闭聚合读取而不丢失数据。
+>
+> **TC-NEW-MEDIA-0009 步骤与窗口**：
+> 1. 旧客户端携带合法 `student_id` 与 `year` / `month` 请求 `/parent/growth/album`，仍返回 `groups` / `total` / `year` / `month`；`/parent/class-albums` 原字段不变。
+> 2. 多孩旧客户端省略 `student_id` 返回 422；单孩省略仍可自动解析。不得为兼容恢复首孩回退。
+> 3. 回滚家长端页面与 resolver 后，成长记录媒体与班级相册历史查询仍可用；不回滚 schema、不清除照片级关联。
+> 4. 兼容窗口为 A03 生产发布后 90 天，且不早于 2027-04-01；窗口结束仍有旧客户端流量则顺延。移除 `year` / `month` 或旧字段前必须再次发布评审，并至少提前 30 天公告。
 
 ## 班级相册发布通知（ALBMSG）— Phase 2-B
 
@@ -1192,7 +1365,7 @@
 |-------|------|--------|------|------|
 | TC-NEW-ALBMSG-0001 | 发布成功后参与者家长收到一条 `type=album` 消息，reference_id 为相册 ID | P0 | Unit + E2E | ✅ `TestAlbumPublishNotifiesEligibleGuardians` + 真实后端 |
 | TC-NEW-ALBMSG-0002 | 消息仓库未接线/写入失败时发布仍成功 | P0 | Unit | ✅ `TestAlbumPublishWithoutMessageRepoStillSucceeds` |
-| TC-NEW-ALBMSG-0003 | 本人关闭班内共享的监护人不收消息 | P0 | Unit + E2E | ✅ 单测 + 真实 opt-out 相册（user 28/61） |
+| TC-NEW-ALBMSG-0003 | G1 班内共享常开：旧 `allow_class_share=false` 的参与者监护人仍收消息 | P0 | Unit + E2E | ✅ `TestAlbumPublishNotifiesEligibleGuardians`；⏳ 真实后端重验 |
 | TC-NEW-ALBMSG-0004 | 同一孩子另一位监护人照收；一个家长多个参与孩子只收一条 | P0 | Unit | ✅ `TestAlbumPublishNotifiesEligibleGuardians` |
 | TC-NEW-ALBMSG-0005 | 非参与者家庭不收 | P0 | Unit | ✅ `TestAlbumPublishNotifiesEligibleGuardians` |
 | TC-NEW-ALBMSG-0006 | 下架后重新发布不重复发 | P0 | Unit + E2E | ✅ `TestAlbumRepublishDoesNotDuplicateMessage` + 真实后端 |
@@ -1630,6 +1803,18 @@
 | TC-NEW-ENT-0021 | 清理递增缓存代数，旧在途响应不得写回 | P1 | Unit / Frontend | ✅ (`teacher/tests/entitlement-cache.test.mjs`「清理一次递增缓存代数」「连续清理按次数递增缓存代数」; `parent/tests/entitlement-cache.test.mjs` 同名。在途响应写回抑制在 `utils/entitlements.js` 的 epoch 校验，为代码审查结论) |
 | TC-NEW-ENT-0022 | 存储异常不阻断清理 | P1 | Unit / Frontend | ✅ (`teacher/tests/entitlement-cache.test.mjs`「存储异常不阻断清理流程且留下告警」; `parent/tests/entitlement-cache.test.mjs` 同名) |
 | TC-NEW-ENT-0023 | 到期提示：全部授权越过宽限期仍返回到期日 | P1 | Unit / Contract | ✅ (`TestEntitlementModules_ExpiredFallback`) |
+| TC-NEW-ENT-0024 | 缓存命中后时钟越过 expiry/grace 边界：写拒绝、读允许 | P0 | Unit / Contract | ✅ (`TestEntitlementCache_RecomputesAcrossBoundaries`) |
+| TC-NEW-ENT-0025 | 授权契约逐模块返回 active/grace/expired/unpurchased 与 read_only | P0 | Contract | ✅ (`TestEntitlementSnapshot_ModuleStatesAndContract`) |
+| TC-NEW-ENT-0026 | 缓存命中后续费失效并立即恢复写入口 | P0 | Unit / Contract | ✅ (`TestEntitlementCache_RenewalRestoresWriteImmediately`) |
+| TC-NEW-ENT-0027 | Redis 读写故障降级到真实授权数据 | P1 | Unit / Contract | ✅ (`TestEntitlementCache_FailureFallsBackToDatabase`) |
+| TC-NEW-ENT-0028 | 两端缓存越界本地降级、历史可读、未购锁定、刷新后恢复 | P0 | Unit / Frontend | ✅ (`teacher/tests/entitlement-state.test.mjs`; `parent/tests/entitlement-state.test.mjs`; 两端成长页只读渲染测试) |
+| TC-NEW-ENT-0029 | 可见页面按最近 expiry/grace 边界唤醒，到期瞬间本地降级 | P0 | Unit / Frontend | ✅ (`teacher/tests/entitlement-state.test.mjs`; `parent/tests/entitlement-state.test.mjs`; 页面 `watchModuleBoundary` 接线) |
+| TC-NEW-ENT-0030 | 老师成长/相册与家长成长页 onShow 强制刷新，续费后写入口恢复 | P0 | Unit / Frontend | ✅ (`teacher/tests/entitlement-page-wiring.test.mjs`; `parent/tests/growth-page.test.mjs`; `parent/tests/growth-detail-page.test.mjs`) |
+| TC-NEW-ENT-0031 | 授权剩余时间超过小程序定时器上限时分段排程，不溢出为 1ms 忙循环 | P1 | Unit / Frontend | ✅ (`teacher/tests/entitlement-state.test.mjs`「teacher 长间隔到期不溢出为 1ms 忙循环」; `parent/tests/entitlement-state.test.mjs`「parent 长间隔到期不溢出为 1ms 忙循环」) |
+| TC-NEW-ENT-0032 | 老师授徽章入口仅 active；服务 enforcement=1 时 active-only，enforcement=0 时记录 would_deny 并放行 | P0 | Unit / Contract / Frontend | ✅ (`teacher/tests/entitlement-page-wiring.test.mjs`「teacher growth create/detail 授徽章入口与调用仅 active 放行」; `TestAchievementGrantRequiresActiveGrowthEntitlement`; `TestAchievementGrantCacheCannotBypassExpiryBoundaries`; `TestAchievementGrantHonorsBillingShadowMode`) |
+| TC-NEW-ENT-0033 | force refresh 绕过旧 inflight，旧响应不得覆盖续费后的新缓存 | P0 | Unit / Frontend | ✅ (`teacher/tests/entitlement-state.test.mjs`; `parent/tests/entitlement-state.test.mjs`「强制刷新绕过旧 inflight，旧响应不能覆盖续费结果」) |
+| TC-NEW-ENT-0034 | 订单确认/取消提交后缓存失效脱离请求取消；Redis 失效失败显式记日志 | P1 | Unit / Contract | ✅ (`TestOrderEntitlementInvalidationSurvivesCanceledRequestContext`; `TestOrderConfirmLogsEntitlementInvalidationFailure`) |
+| TC-NEW-ENT-0035 | premium 素材上传在 OSS/files 写入前按 biz_type 做写授权；base 业务不受授权查询阻断 | P0 | Unit / Contract | ✅ (`TestCommonUploadRejectsPremiumBizTypesBeforeStorage`; `TestCommonBatchUploadRejectsPremiumBeforeAnyStorage`; `TestCommonUploadAllowsBaseBizTypesWithoutEntitlementLookup`; `TestCommonUploadAllowsPremiumWithWriteEntitlement`; `TestCommonUploadAuthorizationFailureWritesNothing`) |
 
 ### 存量 trial 延长 (TNT)
 
@@ -1670,6 +1855,7 @@
 | TC-NEW-TNT-0030 | revert 不受 apply 后新增订单影响（回滚不参与口径复核） | P0 | Command | ✅ (`TestRunRevertIgnoresNewOrdersAfterApply`) |
 | TC-NEW-TNT-0031 | dry-run 默认拒绝覆盖已存在 manifest，-force 才允许 | P1 | Command | ✅ (`TestRunDryRunRefusesToOverwriteExistingManifest`) |
 | TC-NEW-TNT-0032 | 空计划不落盘时不触发防覆盖（apply 后重跑 dry-run 可用） | P1 | Command | ✅ (`TestRunEmptyPlanIgnoresExistingManifest`) |
+| TC-NEW-TNT-0033 | apply/revert 提交后失效对应园所授权缓存；dry-run 不失效；Redis 失效失败显式报错 | P0 | Command | ✅ (`TestRunWriteInvalidatesEntitlementCacheAfterCommit`; `TestRunDryRunDoesNotInvalidateEntitlementCache`; `TestRunWriteReportsEntitlementCacheInvalidationFailure`) |
 
 ### 分销佣金 (DST)
 
@@ -1729,3 +1915,132 @@
 | TC-NEW-LGR-0010 | 回填可重复执行 | P0 | Command | ✅ |
 | TC-NEW-LGR-0011 | 后台日志列表不展示完整手机号 | P0 | API | 🚧 |
 
+### 设计验收机制 (DES)
+
+> A01 / #303 只交付机制与合成夹具；真实页面证据由 #325/#326 验收。
+
+| TC ID | 名称 | 优先级 | 类型 | 状态 |
+|-------|------|------|------|------|
+| TC-NEW-DES-0001 | Gate checkpoint 必须包含 H01–H12 CLOSED 与批准证据 hash | P0 | Unit | ✅ |
+| TC-NEW-DES-0002 | evidence manifest 拒绝缺字段、陈旧证据与 PASS+P1 | P0 | Unit | ✅ |
+| TC-NEW-DES-0003 | evidence 文件校验拒绝缺失、hash 不匹配、尺寸错误与路径逃逸 | P0 | Unit | ✅ |
+| TC-NEW-DES-0004 | parent page/state accept 必须绑定完整 evidence 与 query | P0 | Integration | ✅ |
+| TC-NEW-DES-0005 | accepted 32 不得保留空 route/source/code/deps | P0 | Unit | ✅ |
+| TC-NEW-DES-0006 | accept --shared 必须显式 --reopen-affected，不能静默保留 accepted | P0 | Integration | ✅ |
+| TC-NEW-DES-0007 | teacher 生产清单固定 6 v1 routes/8 faces、5 baseline routes/7 faces、14 NO_DNA，并以独立身份契约拒绝同数量替换 | P0 | Contract | ✅ |
+| TC-NEW-DES-0008 | parent final gate 夹具验证 29/4/13/0、32 与 hidden/signup guard 缺失失败 | P0 | Unit | ✅ |
+| TC-NEW-DES-0009 | teacher final gate 夹具验证 08/08a/08b 独立、baseline/NO_DNA 不误计与 inventory 身份契约 | P0 | Unit | ✅ |
+| TC-NEW-DES-0010 | semantic gate 拒绝 token alias 解析到 legacy 色 | P0 | Unit | ✅ |
+| TC-NEW-DES-0011 | semantic gate 拒绝动态 inline style 注入 legacy 色 | P0 | Unit | ✅ |
+| TC-NEW-DES-0012 | semantic gate 拒绝共享组件 legacy 默认 gradient/shadow | P0 | Unit | ✅ |
+| TC-NEW-DES-0013 | reference image 同时绑定 designSha 与 screenshot hash | P0 | Unit | ✅ |
+| TC-NEW-DES-0014 | A01 CI 只跑机制/夹具测试，不提前开启真实 strict final gate | P0 | Contract | ✅ |
+| TC-NEW-DES-0015 | build/screenshots/reviewer/vision/semantic 逐组件 maxAge 与 build/design/source/dirty 时间绑定，旧证据不能仅刷新 generatedAt | P0 | Unit | ✅ |
+| TC-NEW-DES-0016 | Gate checkpoint 重算 H01–H12 批准内容 hash 并核验用户批准标记 | P0 | Unit | ✅ |
+| TC-NEW-DES-0017 | evidence 必须匹配当前 semantic policy hash 与 surface | P0 | Unit | ✅ |
+| TC-NEW-DES-0018 | 必需 shared/token/build/design 文件缺失或目录为空时指纹计算失败 | P0 | Unit | ✅ |
+| TC-NEW-DES-0019 | evidence:check 与 final gate 按 production inventory/lock 构造 expected 并精确比对 route/source/指纹 | P0 | Unit | ✅ |
+| TC-NEW-DES-0020 | signup-guard 必须绑定 variant=signup query 与真实守卫 source/route | P0 | Unit | ✅ |
+| TC-NEW-DES-0021 | parent shared-ui/components/themes.css/token 漂移纳入 check/accept 与显式 reopen | P0 | Integration | ✅ |
+| TC-NEW-DES-0022 | raw reviewer/vision/semantic 与 manifest 交叉核验 console、overflow、截图、policy 与时间 | P0 | Unit | ✅ |
+| TC-NEW-DES-0023 | build evidence 绑定 HEAD/tree/dirty/source 内容与 target 指纹，拒绝旧 dist 配新源码 | P0 | Unit | ✅ |
+| TC-NEW-DES-0024 | loadTarget 校验 manifest header/generatedAt/targets 唯一性与 lock 头信息 | P0 | Unit | ✅ |
+| TC-NEW-DES-0025 | decisionSnapshot 嵌入批准 spec 并重算 raw SHA256 | P0 | Unit | ✅ |
+| TC-NEW-DES-0026 | parent state lock 的 route/source/query/file 与 inventory 精确同步与校验 | P0 | Unit | ✅ |
+| TC-NEW-DES-0027 | 批准 attention orange 仅能经批准 token path/alias 放行，同值 legacy inline 仍拒绝 | P0 | Unit | ✅ |
+| TC-NEW-DES-0028 | teacher evidence:check 拒绝 baseline/NO_DNA accepted/ALIGNED，只计 functional-pass/follow-up | P0 | Unit | ✅ |
+| TC-NEW-DES-0029 | git 状态/时间读取失败与空源码目录 fail closed，不返回可接受基线 | P0 | Unit | ✅ |
+| TC-NEW-DES-0030 | dirty design 使用目录内文件 mtime 与内容 hash 绑定，目录 mtime 不变也能失效 | P0 | Unit | ✅ |
+| TC-NEW-DES-0031 | referenceImage 空对象/缺 hash 与空/不可解析 computed 必须失败 | P0 | Unit | ✅ |
+| TC-NEW-DES-0032 | 条件色按 CSS 属性来源与组件 role/variant 判定，primary CTA 禁止 orange | P0 | Unit | ✅ |
+| TC-NEW-DES-0033 | raw findings 与 manifest 精确一致，JSON evidence hash 跨 CRLF 稳定 | P0 | Unit | ✅ |
+| TC-NEW-DES-0034 | teacher baseline 仅接受规范 functional-pending/functional-pass，未知/大小写变体失败 | P0 | Unit | ✅ |
+| TC-NEW-DES-0035 | guard evidence 校验 header、target 唯一性与 manifest 内容 hash | P0 | Unit | ✅ |
+| TC-NEW-DES-0036 | design:build:stamp 提供生产 target 指纹盖章入口 | P1 | Command | ✅ |
+| TC-NEW-DES-0037 | raw semantic elements/computed/referenceImage 与 manifest/target 全链一致，32 default/return-home 逐图复核 | P0 | Unit | ✅ |
+| TC-NEW-DES-0038 | teacher baseline functional-pass 不依赖未批准的 DNA semantic policy | P0 | Integration | ✅ |
+| TC-NEW-DES-0039 | guard 独立 design/stamp 契约绑定 route/source/query/design hash | P0 | Contract | ✅ |
+| TC-NEW-DES-0040 | source/design/token/policy/checkpoint/inventory 使用 canonical hash，构建配置纳入 dirty 内容 hash | P0 | Unit | ✅ |
+| TC-NEW-DES-0041 | evidence artifacts 默认放 repo 本地隔离 cache，accept/final 拒绝 repo 外 manifest/source | P0 | Integration | ✅ |
+| TC-NEW-DES-0042 | 条件色 role/variant 与逐属性来源缺失时 fail closed，border/background 格式不可解析拒绝 | P0 | Unit | ✅ |
+| TC-NEW-DES-0043 | raw semantic 按当前 policy/tokens 实际重算，空元素/legacy inline 不得靠 raw PASS 通过 | P0 | Unit | ✅ |
+| TC-NEW-DES-0044 | reference image 校验实物存在、390×844 尺寸与 artifact hash | P0 | Unit | ✅ |
+| TC-NEW-DES-0045 | guard contract 绑定完整 guards/route/source/query 内容 hash | P0 | Contract | ✅ |
+| TC-NEW-DES-0046 | pending 32 生产 stamp 支持显式真实 route/source，guard/32 均可盖章 | P0 | Command | ✅ |
+| TC-NEW-DES-0047 | 32 每张截图独立 reviewer/vision/semantic，并纳入完整时序校验 | P0 | Unit | ✅ |
+| TC-NEW-DES-0048 | 未知/缺 component 或 variant 默认拒绝，颜色比较包含 alpha | P0 | Unit | ✅ |
+| TC-NEW-DES-0049 | expected 绑定 designRef，CLI 默认 artifacts 与库一致 | P0 | Contract | ✅ |
+| TC-NEW-DES-0050 | interaction raw 解析 action/ok，vision raw 交叉核验 model | P0 | Unit | ✅ |
+| TC-NEW-DES-0051 | manifest/source realpath 校验拒绝 repo 内 symlink 逃逸 | P0 | Unit | ✅ |
+| TC-NEW-DES-0052 | 生产 dist/build/mp-weixin 首次 stamp 必须先有有效 build session，再初始化基础 manifest | P0 | Command | ✅ |
+| TC-NEW-DES-0053 | package-lock、.env.* 与 semantic/guard policy 纳入 dirty/build source/design 指纹 | P0 | Unit | ✅ |
+| TC-NEW-DES-0054 | build session 由真实 build 过程生成前后快照 attestation，record-only 仅限机制夹具；旧 dist/production-dev 歧义不得盖章 | P0 | Integration | ✅ |
+| TC-NEW-DES-0055 | primary CTA 背景固定 pine、前景固定 bone，terracotta/warning/白色前景均不可过 | P0 | Unit | ✅ |
+| TC-NEW-DES-0056 | reference image 使用独立 artifact URI，并绑定目标 designRef/design hash 与对应截图 | P0 | Unit | ✅ |
+| TC-NEW-DES-0057 | 32 default/return-home 必须恰好两态，截图/reviewer/vision/semantic/reference URI 与 hash 跨态唯一 | P0 | Unit | ✅ |
+| TC-NEW-DES-0058 | fontSize/borderRadius 仅接受完整 canonical px 数字，shadow 必须精确匹配批准 token 与逐属性来源 | P0 | Unit | ✅ |
+| TC-NEW-DES-0059 | raw synthetic:true 证据在生产 accept/final 拒绝，仅显式机制夹具可用 | P0 | Unit | ✅ |
+| TC-NEW-DES-0060 | interaction 绑定 target/route/build/screenshot/timestamp，并参与 maxAge、notBefore 与先后校验 | P0 | Unit | ✅ |
+| TC-NEW-DES-0061 | checkpoint.verifiedAt ≤ target.generatedAt ≤ manifest.generatedAt，逆向时序 fail closed | P0 | Unit | ✅ |
+| TC-NEW-DES-0062 | guard expected set 从 inventory 独立推导，guard evidence 完整覆盖契约且 realpath 不得逃逸 repo | P0 | Contract | ✅ |
+| TC-NEW-DES-0063 | parent evidence:check 比对非空 state.file，集成测试使用相对时钟避免固定日期过期 | P1 | Integration | ✅ |
+| TC-NEW-DES-0064 | reference image 校验实物存在、390×844 尺寸、artifact hash 与截图绑定 | P0 | Unit | ✅ |
+| TC-NEW-DES-0065 | prebuild 重写 generated SCSS 时间戳不改变语义 dirty/内容指纹，真实内容变化仍失效 | P0 | Integration | ✅ |
+| TC-NEW-DES-0066 | checkpoint H01–H12 精确映射 issue #291–#302，拒绝重复 issue、future closedAt/verifiedAt | P0 | Unit | ✅ |
+| TC-NEW-DES-0067 | state targetId 必须为 `<slug>:<state>` 且绑定对应状态截图 | P0 | Unit | ✅ |
+| TC-NEW-DES-0068 | parent/teacher DNA lock 读写拒绝 repo 外 symlink/junction 逃逸 | P0 | Integration | ✅ |
+| TC-NEW-DES-0069 | build attestation 在 accept 元数据写入与后续 commit 后仍保持有效 | P0 | Integration | ✅ |
+| TC-NEW-DES-0070 | parent design hash 递归覆盖批准入口加载的 CSS/JS，单文件漂移使 check 失败 | P0 | Integration | ✅ |
+| TC-NEW-DES-0071 | semantic policy 校准 production DNA 的 hair/数值/渐变/DnaCard/danger，并保留 legacy 负例 | P0 | Unit | ✅ |
+| TC-NEW-DES-0072 | guard 证据强制 route/source/query、redirect、截图、reviewer、vision，但不要求 semantic/reference | P0 | Contract | ✅ |
+| TC-NEW-DES-0073 | reference image 以 design/screenshot hash 与独立 URI 绑定，不再要求像素近似或来源 inode 独立 | P1 | Unit | ✅ |
+| TC-NEW-DES-0074 | design-sync CI 安装 token 依赖，miniprogram CI 通过真实 build session 执行 uni build | P0 | Contract | ✅ |
+| TC-NEW-DES-0075 | static 副本保留 source mtime 可通过，修改副本与非静态陈旧产物仍失败 | P0 | Integration | ✅ |
+| TC-NEW-DES-0076 | semantic token 按 parent/teacher override 解析，shared-only 旧值不得假阳性通过 | P0 | Unit | ✅ |
+| TC-NEW-DES-0077 | approved numeric literal 不得覆盖声明 tokenPath 与实际值不一致的证据 | P0 | Unit | ✅ |
+| TC-NEW-DES-0078 | semantic policy 仅保留真实组件 identity/variant，StatusPill 使用生产 badge 字号/圆角 alias 与 surface 语义色 | P0 | Unit | ✅ |
+| TC-NEW-DES-0079 | dirty source build 提交相同内容后 final 仍稳定，陈旧/外部修改检测保留 | P0 | Integration | ✅ |
+| TC-NEW-DES-0080 | 32 reviews schema 与 validator 同样要求逐态 semanticGate | P0 | Contract | ✅ |
+| TC-NEW-DES-0081 | build manifest commit/tree/dirty provenance 必须与 trusted session 一致 | P0 | Unit | ✅ |
+| TC-NEW-DES-0082 | accepted state 在 check/accept/final 强制完整 evidence/code/deps，手改残缺状态失败 | P0 | Integration | ✅ |
+| TC-NEW-DES-0083 | page/design-surface 必须包含 default 截图，state 必须绑定矩阵对应状态 | P0 | Contract | ✅ |
+| TC-NEW-DES-0084 | teacher 08/08a/08b 及所有 design-face 的截图/reviewer/vision/semantic/reference/interaction 不得跨 target 或跨证据角色复用 | P0 | Contract | ✅ |
+| TC-NEW-DES-0085 | hashVersion 迁移保留原基线，发现 accepted code/deps 或 support/shared/token 漂移时明确失败 | P0 | Integration | ✅ |
+| TC-NEW-DES-0086 | parent/teacher designSha 与 build fingerprint 追踪并 hash 实际引用的 shared SVG/字体等资产 | P0 | Integration | ✅ |
+| TC-NEW-DES-0087 | StatusPill 正例使用生产 component badge 字号/圆角 token 与 alias，parent 解析为 12px | P0 | Unit | ✅ |
+| TC-NEW-DES-0088 | AppButton 仅批准真实 primary/ghost variant，policy variant 必须存在于生产组件源码 | P0 | Contract | ✅ |
+| TC-NEW-DES-0089 | 未知 numeric token alias 必须 fail closed，不得降级走 approved literal fallback | P0 | Unit | ✅ |
+| TC-NEW-DES-0090 | accepted state check/accept 实际读取 evidence manifest、校验 hash/陈旧/target/state/query 与文件，缺失或手改即失败 | P0 | Integration | ✅ |
+| TC-NEW-DES-0091 | teacher v1 accepted 与 baseline functional-pass 不接受空 evidence，必须实际验证完整引用与证据文件 | P0 | Integration | ✅ |
+| TC-NEW-DES-0092 | tokenAliases/tokenPaths 非数组或数组元素非字符串时 fail closed，不得降级 literal fallback | P0 | Unit | ✅ |
+| TC-NEW-DES-0093 | parent page 与 teacher v1/baseline design-face 按 #290 矩阵强制 default 与关键状态截图，05-policy 覆盖 loading/error/retry/unavailable | P0 | Contract | ✅ |
+| TC-NEW-DES-0094 | 每张截图包括 default 必须绑定 reviewer/vision/semantic，多状态 target 提供完整逐图 reviews；baseline/guard 的 semantic 按条件可选 | P0 | Contract | ✅ |
+| TC-NEW-DES-0095 | teacher baseline 源码/code/deps/build 漂移使 functional-pass 检查失败，不得继续保留有效证据 | P0 | Integration | ✅ |
+| TC-NEW-DES-0096 | hashVersion 迁移比较旧/新 designSha，accepted 页或状态设计漂移时拒绝更新 lock | P0 | Integration | ✅ |
+| TC-NEW-DES-0097 | PNG 证据校验完整 chunk/CRC/IEND 并解压 IDAT，24 字节截断头不能通过 | P0 | Unit | ✅ |
+| TC-NEW-DES-0098 | checkpoint issueBodySha256 必须同时匹配嵌入批准内容与可选 live issue body，当前值已修正 | P0 | Contract | ✅ |
+| TC-NEW-DES-0099 | .design-synthetic-fixture 不再旁路生产保护；synthetic raw/build session 仅可通过显式 test-only API 使用 | P0 | Security | ✅ |
+| TC-NEW-DES-0100 | 目标重新 accept 与 --shared --reopen-affected 先于旧 accepted evidence 全量预检，可恢复失效状态 | P0 | Integration | ✅ |
+| TC-NEW-DES-0101 | teacher baseline 按 #290 强制 validation/preview/publish/error、晨检与接送等关键状态，不得 default-only | P0 | Contract | ✅ |
+| TC-NEW-DES-0102 | teacher 08b 强制 receipts-unread，parent 22-tasks-detail 强制 ended-answered | P0 | Contract | ✅ |
+| TC-NEW-DES-0103 | hashVersion 迁移同时比较 accepted state code/deps，源码漂移时拒绝更新 lock | P0 | Integration | ✅ |
+| TC-NEW-DES-0104 | Adam7 PNG 逐 pass 校验解压长度与 filter 结构，截断数据不得通过 | P0 | Unit | ✅ |
+| TC-NEW-DES-0105 | evidence schema 按 targetType/tier 条件要求 review.semanticGate，与 baseline/guard runtime 一致 | P0 | Contract | ✅ |
+| TC-NEW-DES-0106 | teacher NO_DNA lock 必须精确匹配 inventory route/source/tier，check/final/evidence-check 均拒绝漂移 | P0 | Contract | ✅ |
+
+### 多园手动切园 (KGS)
+
+> A12 / #314：legacy 功能例外，不补入 DNA B inventory，不计 DNA 完成。E2E 使用家长端真实构建与 WeChat DevTools CDP 9222 + Electron native-dialog DOM；原生弹窗按钮通过 CDP `Input.dispatchMouseEvent` 点击并记录 `isTrusted=true`。成功路径走真实 `GET /common/user/kindergartens` + `POST /auth/switch-kindergarten`，失败路径使用请求故障注入。
+
+| TC ID | 名称 | 优先级 | 类型 | 状态 |
+|---|---|---|---|---|
+| TC-NEW-KGS-0001 | 「我的」展示「我的园所」入口与当前园所名，点击用 navigateTo 进入园所页 | P1 | Unit / E2E | ✅ `parent/tests/profile-page.test.mjs`；DevTools 真实点击 |
+| TC-NEW-KGS-0002 | 园所页覆盖加载、默认、空、无权错误；错误/空态提供重试或返回「我的」，深链返回失败回退 switchTab | P1 | Unit | ✅ `parent/tests/kindergartens-page.test.mjs`；A12 E2E 仅覆盖 default，loading/empty/403 仅 Unit |
+| TC-NEW-KGS-0003 | 切换前弹确认，取消不调用切园 API；确认弹窗打开期间防重复打开 | P1 | Unit / E2E | ✅ `parent/tests/kindergartens-page.test.mjs`；DevTools 原生弹窗取消 |
+| TC-NEW-KGS-0004 | 切园请求与 toast→switchTab 跳转全程保持锁，重复点击只发起一次切换 | P0 | Unit / E2E | ✅ `parent/tests/kindergartens-page.test.mjs` |
+| TC-NEW-KGS-0005 | 确认成功后切园 API 换发双 token、更新当前园所角色并 switchTab 回首页 | P0 | Unit / API / E2E | ✅ `parent/tests/http-session.test.mjs`；DevTools 真实 API + 点击 |
+| TC-NEW-KGS-0006 | 切园失败保留当前页，显示服务端错误与「返回我的」，不误跳首页 | P1 | Unit / E2E | ✅ `parent/tests/kindergartens-page.test.mjs`；DevTools 故障注入 + 点击 |
+| TC-NEW-KGS-0007 | 「我的」页脚仅保留「技术支持：养成星球」小字，不显示平台 logo/版本 | P2 | Unit / E2E | ✅ `parent/tests/profile-page.test.mjs`；DevTools DOM/截图 |
+| TC-NEW-KGS-0008 | 切园 API 成功但 switchTab 失败时更新当前园所，明确提示“已切换、返回首页失败”并提供返回首页 | P1 | Unit | ✅ `parent/tests/kindergartens-page.test.mjs` |
+
+> A12 证据包：[`docs/design-evidence/a12-kindergarten-switch/manifest.json`](../design-evidence/a12-kindergarten-switch/manifest.json)（脱敏截图、reviewer、mcp-vision 复核与 SHA-256）；原始未脱敏截图不入库。

@@ -1,9 +1,10 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onShow, onPullDownRefresh } from "@dcloudio/uni-app"
+import { onShow, onPullDownRefresh, onUnload } from "@dcloudio/uni-app"
 import { fetchTeacherGrowthLogs } from "@/api/teacher-growth"
 import { fetchTeacherClassInfo } from "@/api/teacher-class"
 import { ensureLogin } from "@/utils/login"
+import { canWriteModule, getModuleAccess, hasModule, loadEntitlements, watchModuleBoundary } from "@/utils/entitlements"
 import { formatCardTime, formatHeadlineDate, formatMonthLabel, monthKeyOf, todayKey } from "@/utils/time"
 import PageShell from "@/components/PageShell.vue"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
@@ -14,6 +15,7 @@ const loading = ref(false)
 const hasLoaded = ref(false)
 const loadError = ref("")
 const searchQuery = ref("")
+const unavailable = ref(false)
 const className = ref("")
 const timeFilter = ref("all")
 const sheetOpen = ref(false)
@@ -34,10 +36,7 @@ const scopeNote = computed(() =>
 
 const todayCount = computed(() => logs.value.filter(item => item.date === todayKey()).length)
 const pendingCount = computed(() =>
-  logs.value.filter(item =>
-    (item.pending_suggestions_count || 0) > 0 ||
-    (!isClassRecord(item) && item.sync_to_feed === false)
-  ).length
+  logs.value.filter(item => (item.pending_suggestions_count || 0) > 0).length
 )
 const statToday = computed(() => (locked.value ? "—" : todayCount.value))
 const statPending = computed(() => (locked.value ? "—" : pendingCount.value))
@@ -86,7 +85,27 @@ const monthGroups = computed(() => {
 })
 
 const isClassRecordSafe = item => isClassRecord(item)
+const entVersion = ref(0)
+const moduleState = computed(() => {
+  entVersion.value
+  return getModuleAccess("growth").state
+})
+const canWrite = computed(() => {
+  entVersion.value
+  return canWriteModule("growth")
+})
+const publishLabel = computed(() => {
+  if (canWrite.value) return "发布"
+  if (moduleState.value === "expired") return "到期只读"
+  if (moduleState.value === "unpurchased") return "未开通"
+  return "暂不可写"
+})
+const readOnly = computed(() => moduleState.value === "expired")
+const boundaryWatch = watchModuleBoundary("growth", () => {
+  entVersion.value += 1
+})
 const viewState = computed(() => {
+  if (unavailable.value) return "unavailable"
   if (isInitialLoading.value) return "loading"
   if (showError.value) return "error"
   if (!hasLoaded.value) return "normal"
@@ -112,6 +131,13 @@ const listFootText = computed(() => {
 function isClassRecord(item) {
   // target_type: 1=全班, 2=指定幼儿；兼容旧数据（0/undefined）视为全班
   return item.target_type !== 2
+}
+
+function syncBadge(item) {
+  if (!isClassRecord(item)) return { tone: "badge-success", text: "目标幼儿家长可见" }
+  return item.sync_to_feed
+    ? { tone: "badge-success", text: "已同步给家长" }
+    : { tone: "badge-warning", text: "未同步给家长" }
 }
 
 function mediaOf(item) {
@@ -165,6 +191,17 @@ async function loadLogs() {
   loadError.value = ""
   try {
     await ensureLogin()
+    await loadEntitlements(true).finally(() => {
+      entVersion.value += 1
+      boundaryWatch.restart()
+    })
+    if (!hasModule("growth")) {
+      unavailable.value = true
+      hasLoaded.value = true
+      logs.value = []
+      return
+    }
+    unavailable.value = false
     const res = await fetchTeacherGrowthLogs({ page: 1, page_size: 20 })
     logs.value = res.data?.list || []
     hasLoaded.value = true
@@ -196,6 +233,10 @@ async function handleRetry() {
 
 function goCreate() {
   if (locked.value) return
+  if (!canWriteModule("growth")) {
+    uni.showToast({ title: readOnly.value ? "成长记录已到期，仅可查看历史" : "成长记录未开通", icon: "none" })
+    return
+  }
   uni.navigateTo({ url: "/pages/growth/create" })
 }
 
@@ -232,6 +273,7 @@ function runEmptyAction() {
 // 必须用 onShow：create 页 navigateBack 回来后 onLoad 不再触发，刚发布的记录不会出现。
 onShow(loadLogs)
 onPullDownRefresh(loadLogs)
+onUnload(() => boundaryWatch.stop())
 </script>
 
 <template>
@@ -247,11 +289,11 @@ onPullDownRefresh(loadLogs)
           <view
             v-if="viewState !== 'empty'"
             class="publish-btn"
-            :class="{ 'is-disabled': locked }"
+            :class="{ 'is-disabled': locked || !canWrite }"
             @click="goCreate"
           >
             <text class="publish-plus icon">&#xea13;</text>
-            <text>发布</text>
+            <text>{{ publishLabel }}</text>
           </view>
         </view>
         <view class="stat-row">
@@ -266,6 +308,11 @@ onPullDownRefresh(loadLogs)
           </view>
           <text class="stat-scope">{{ scopeNote }}</text>
         </view>
+      </view>
+
+      <view v-if="readOnly" class="entitlement-notice">
+        <text class="entitlement-notice-title">成长记录已到期</text>
+        <text class="entitlement-notice-copy">历史记录仍可查看，暂不可新增或编辑，请联系园所管理员续费。</text>
       </view>
 
       <!-- 工具区：静态班级名（不可点）+ 时间筛选 + 搜索 -->
@@ -299,8 +346,14 @@ onPullDownRefresh(loadLogs)
         </view>
       </view>
 
+      <!-- 未购买：与到期只读分开，不能伪装成空列表 -->
+      <view v-if="viewState === 'unavailable'" class="state-empty">
+        <text class="empty-text">成长记录未开通</text>
+        <text class="empty-hint">本园暂未开通成长记录功能，请联系园所管理员。</text>
+      </view>
+
       <!-- 加载：3 张骨架 -->
-      <view v-if="viewState === 'loading'" class="state-loading">
+      <view v-else-if="viewState === 'loading'" class="state-loading">
         <view class="loading-note">
           <view class="spinner" />
           <text>加载成长记录...</text>
@@ -334,8 +387,8 @@ onPullDownRefresh(loadLogs)
           <view class="empty-star s2" />
           <view class="empty-star s3" />
         </view>
-        <text class="empty-text">还没有成长记录，从今天开始吧</text>
-        <view class="btn-gradient" @click="goCreate">发布第一条</view>
+        <text class="empty-text">{{ readOnly ? "暂无成长记录" : "还没有成长记录，从今天开始吧" }}</text>
+        <view v-if="canWrite" class="btn-gradient" @click="goCreate">发布第一条</view>
       </view>
 
       <!-- 筛选/搜索无结果：保留发布与筛选条，统计不受影响 -->
@@ -415,13 +468,13 @@ onPullDownRefresh(loadLogs)
                       v-if="!isClassRecordSafe(item) && item.related_students_count"
                       class="related-text"
                     >相关 {{ item.related_students_count }} 位小朋友</text>
-                    <!-- 决策：全班记录只显示同步状态；related_students_count 对全班恒 0，不伪造人数 -->
+                    <!-- 全班记录显示同步状态；个体记录按目标幼儿家长可见，不受 sync_to_feed 影响 -->
                     <view
                       class="badge"
-                      :class="item.sync_to_feed ? 'badge-success' : 'badge-warning'"
+                      :class="syncBadge(item).tone"
                     >
                       <view class="badge-dot" />
-                      <text>{{ item.sync_to_feed ? "已同步给家长" : "未同步给家长" }}</text>
+                      <text>{{ syncBadge(item).text }}</text>
                     </view>
                     <view v-if="item.pending_suggestions_count" class="badge badge-info">
                       <view class="badge-dot" />
@@ -490,6 +543,28 @@ onPullDownRefresh(loadLogs)
 /* ---------- 头部 ---------- */
 .page-head {
   padding: 0 2rpx;
+}
+
+.entitlement-notice {
+  margin-top: $spacing-lg;
+  padding: $spacing-md $spacing-lg;
+  border-radius: $border-radius-lg;
+  background: $color-semantic-warning-bg;
+  color: $color-semantic-warning-strong;
+}
+
+.entitlement-notice-title {
+  display: block;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1.5;
+}
+
+.entitlement-notice-copy {
+  display: block;
+  margin-top: 2rpx;
+  font-size: $typography-font-size-sm;
+  line-height: 1.6;
 }
 
 .head-top {

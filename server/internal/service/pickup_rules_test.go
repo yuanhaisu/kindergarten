@@ -151,12 +151,19 @@ func validAuth() *domain.PickupAuthorization {
 	return &domain.PickupAuthorization{
 		Status:       1,
 		ReviewStatus: 1,
+		AllowPickup:  true,
 	}
 }
 
 func TestAuthorizationValid_ValidPasses(t *testing.T) {
 	assert.True(t, authorizationValid(validAuth(), dayTime("17:30")),
-		"有效 + 已审核 + 未过期 必须判为可接")
+		"有效 + 已审核 + 允许接走 + 未过期 必须判为可接")
+}
+
+func TestAuthorizationValid_PickupDisallowedRejected(t *testing.T) {
+	a := validAuth()
+	a.AllowPickup = false
+	assert.False(t, authorizationValid(a, dayTime("17:30")), "关闭允许接走后必须拒绝")
 }
 
 func TestAuthorizationValid_NilRejected(t *testing.T) {

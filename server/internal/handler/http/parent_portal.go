@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"encoding/json"
 	"errors"
 	"strconv"
 	"strings"
@@ -26,6 +27,117 @@ func (h *Handler) parentCtx(c *gin.Context) (*service.ParentPortalContext, bool)
 	pc, err := h.parentPortalSvc.ResolveContext(c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c), sidPtr)
 	if err != nil {
 		response.ErrForbidden(c, "未绑定孩子信息,请联系管理员")
+		return nil, false
+	}
+	return pc, true
+}
+
+// parentStudentProfileCtx 只服务于幼儿档案读写：query/body 同时出现时必须一致，
+// 显式孩子必须通过严格解析，任何失败都不能回退首孩。
+func (h *Handler) parentStudentProfileCtx(c *gin.Context, bodyID *uint64) (*service.ParentPortalContext, bool) {
+	var queryID *uint64
+	if raw, exists := c.GetQuery("student_id"); exists {
+		if raw == "" {
+			response.ErrValidation(c, "无效的 student_id")
+			return nil, false
+		}
+		id, err := strconv.ParseUint(raw, 10, 64)
+		if err != nil || id == 0 {
+			response.ErrValidation(c, "无效的 student_id")
+			return nil, false
+		}
+		queryID = &id
+	}
+	if bodyID != nil && *bodyID == 0 {
+		response.ErrValidation(c, "无效的 student_id")
+		return nil, false
+	}
+	if queryID != nil && bodyID != nil && *queryID != *bodyID {
+		response.ErrValidation(c, "query 与 body 的 student_id 不一致")
+		return nil, false
+	}
+	studentID := bodyID
+	if studentID == nil {
+		studentID = queryID
+	}
+	pc, err := h.parentPortalSvc.ResolveStudentProfileContext(
+		c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c), studentID)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrParentInvalidParams):
+			response.ErrValidation(c, "请选择有效的孩子")
+		case errors.Is(err, service.ErrParentForbidden), errors.Is(err, service.ErrParentContext):
+			response.ErrForbidden(c, "无权访问该孩子的档案")
+		default:
+			log.L(c.Request.Context()).Error("parent student profile context resolve failed",
+				"user_id", middleware.GetUserID(c), "kindergarten_id", middleware.GetKindergartenID(c), "error", err)
+			response.ErrInternal(c, "孩子信息加载失败")
+		}
+		return nil, false
+	}
+	return pc, true
+}
+
+// parentClassCtx 只服务于班级信息与班级日历：student_id 必须显式且通过严格解析，
+// 任何缺失、非法或不属于当前家长的孩子都不能回退首孩。
+func (h *Handler) parentClassCtx(c *gin.Context) (*service.ParentPortalContext, bool) {
+	raw, exists := c.GetQuery("student_id")
+	if !exists || raw == "" {
+		response.ErrValidation(c, "无效的 student_id")
+		return nil, false
+	}
+	id, err := strconv.ParseUint(raw, 10, 64)
+	if err != nil || id == 0 {
+		response.ErrValidation(c, "无效的 student_id")
+		return nil, false
+	}
+	pc, err := h.parentPortalSvc.ResolveStudentProfileContext(
+		c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c), &id)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrParentInvalidParams):
+			response.ErrValidation(c, "请选择有效的孩子")
+		case errors.Is(err, service.ErrParentForbidden), errors.Is(err, service.ErrParentContext):
+			response.ErrForbidden(c, "无权访问该孩子的班级信息")
+		default:
+			log.L(c.Request.Context()).Error("parent class context resolve failed",
+				"user_id", middleware.GetUserID(c), "kindergarten_id", middleware.GetKindergartenID(c), "error", err)
+			response.ErrInternal(c, "孩子信息加载失败")
+		}
+		return nil, false
+	}
+	return pc, true
+}
+
+// parentMediaCtx 只服务于成长相册、班级相册与相册详情：显式 ID 必须严格解析，
+// 任何失败都不能回退首孩；多孩家庭省略 ID 时由 service 拒绝。
+func (h *Handler) parentMediaCtx(c *gin.Context) (*service.ParentPortalContext, bool) {
+	var studentID *uint64
+	if raw, exists := c.GetQuery("student_id"); exists {
+		if raw == "" {
+			response.ErrValidation(c, "无效的 student_id")
+			return nil, false
+		}
+		id, err := strconv.ParseUint(raw, 10, 64)
+		if err != nil || id == 0 {
+			response.ErrValidation(c, "无效的 student_id")
+			return nil, false
+		}
+		studentID = &id
+	}
+	pc, err := h.parentPortalSvc.ResolveMediaContext(
+		c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c), studentID)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrParentInvalidParams):
+			response.ErrValidation(c, "请选择有效的孩子")
+		case errors.Is(err, service.ErrParentForbidden), errors.Is(err, service.ErrParentContext):
+			response.ErrForbidden(c, "无权查看该孩子的媒体")
+		default:
+			log.L(c.Request.Context()).Error("parent media context resolve failed",
+				"user_id", middleware.GetUserID(c), "kindergarten_id", middleware.GetKindergartenID(c), "error", err)
+			response.ErrInternal(c, "孩子信息加载失败")
+		}
 		return nil, false
 	}
 	return pc, true
@@ -541,18 +653,42 @@ func (h *Handler) ParentCreateGrowthComment(c *gin.Context) {
 	response.Created(c, data)
 }
 func (h *Handler) ParentGrowthAlbum(c *gin.Context) {
-	pc, ok := h.parentCtx(c)
+	year, month, ok := parentAlbumMonthQuery(c)
 	if !ok {
 		return
 	}
-	year, _ := strconv.Atoi(c.DefaultQuery("year", "0"))
-	month, _ := strconv.Atoi(c.DefaultQuery("month", "0"))
+	pc, ok := h.parentMediaCtx(c)
+	if !ok {
+		return
+	}
 	data, err := h.parentPortalSvc.ListGrowthMedia(c.Request.Context(), pc, year, month)
 	if err != nil {
+		if errors.Is(err, service.ErrParentInvalidParams) {
+			response.ErrValidation(c, "year 与 month 必须同时传入且有效")
+			return
+		}
+		log.L(c.Request.Context()).Error("parent growth album list failed",
+			"user_id", middleware.GetUserID(c), "kindergarten_id", middleware.GetKindergartenID(c),
+			"student_id", pc.CurrentStudent.ID, "error", err)
 		response.ErrInternal(c, "获取相册失败")
 		return
 	}
 	response.OK(c, data)
+}
+
+func parentAlbumMonthQuery(c *gin.Context) (int, int, bool) {
+	yearRaw, hasYear := c.GetQuery("year")
+	monthRaw, hasMonth := c.GetQuery("month")
+	if !hasYear && !hasMonth {
+		return 0, 0, true
+	}
+	year, yearErr := strconv.Atoi(yearRaw)
+	month, monthErr := strconv.Atoi(monthRaw)
+	if !hasYear || !hasMonth || yearErr != nil || monthErr != nil || year <= 0 || month < 1 || month > 12 {
+		response.ErrValidation(c, "year 与 month 必须同时传入且有效")
+		return 0, 0, false
+	}
+	return year, month, true
 }
 func (h *Handler) ParentGrowthReport(c *gin.Context) {
 	pc, ok := h.parentCtx(c)
@@ -637,7 +773,7 @@ func (h *Handler) ParentAuthorizedPersons(c *gin.Context) {
 		return
 	}
 	page, ps := ppPage(c)
-	// valid=1：只返回有效授权人（status=1 && review_status=1 && 未过期）
+	// valid=1：只返回有效授权人（status=1 && review_status=1 && allow_pickup=true && 未过期）
 	validOnly := c.Query("valid") == "1"
 	data, err := h.parentPortalSvc.ListAuthorizedPersons(c.Request.Context(), pc, validOnly, page, ps)
 	if err != nil {
@@ -1150,7 +1286,7 @@ func (h *Handler) ParentAchievements(c *gin.Context) {
 // ========== Class ==========
 
 func (h *Handler) ParentClassInfo(c *gin.Context) {
-	pc, ok := h.parentCtx(c)
+	pc, ok := h.parentClassCtx(c)
 	if !ok {
 		return
 	}
@@ -1166,7 +1302,7 @@ func (h *Handler) ParentClassInfo(c *gin.Context) {
 	response.OK(c, data)
 }
 func (h *Handler) ParentClassCalendar(c *gin.Context) {
-	pc, ok := h.parentCtx(c)
+	pc, ok := h.parentClassCtx(c)
 	if !ok {
 		return
 	}
@@ -1182,11 +1318,11 @@ func (h *Handler) ParentClassCalendar(c *gin.Context) {
 
 // ========== Class Albums ==========
 
-// ParentListClassAlbums 家长端班级相册列表（openspec class-album-parent-sharing 5.1/5.2）。
-// 只返回当前孩子班级的已发布相册；visible_photo_count/cover_urls 已按该家长可见范围算好。
-// scope 缺省 mine；all 需要园所开关开启，关闭时 403（openspec class-album-classwide 1.3/1.4）。
+// ParentListClassAlbums 家长端班级相册列表。
+// 只返回当前孩子当前班级或明确关联当前孩子的历史班级相册；visible_photo_count/cover_urls
+// 已按 scope 算好。G1 起班内共享常开，旧园所开关不再限制 scope=all。
 func (h *Handler) ParentListClassAlbums(c *gin.Context) {
-	pc, ok := h.parentCtx(c)
+	pc, ok := h.parentMediaCtx(c)
 	if !ok {
 		return
 	}
@@ -1204,6 +1340,9 @@ func (h *Handler) ParentListClassAlbums(c *gin.Context) {
 		case errors.Is(err, service.ErrParentInvalidParams):
 			response.ErrValidation(c, "scope 仅支持 mine 或 all")
 		default:
+			log.L(c.Request.Context()).Error("parent class album list failed",
+				"user_id", middleware.GetUserID(c), "kindergarten_id", middleware.GetKindergartenID(c),
+				"student_id", pc.CurrentStudent.ID, "error", err)
 			response.ErrInternal(c, "获取班级相册失败")
 		}
 		return
@@ -1212,9 +1351,9 @@ func (h *Handler) ParentListClassAlbums(c *gin.Context) {
 }
 
 // ParentGetClassAlbum 家长端班级相册详情：只返回可见照片。
-// 草稿/下架/软删、跨班跨园与留存过期统一 404，不泄露相册是否存在。
+// 草稿/下架/软删、跨园与未关联其它班级统一 404；严格 resolver 的生命周期拒绝为 403。
 func (h *Handler) ParentGetClassAlbum(c *gin.Context) {
-	pc, ok := h.parentCtx(c)
+	pc, ok := h.parentMediaCtx(c)
 	if !ok {
 		return
 	}
@@ -1236,8 +1375,8 @@ func (h *Handler) ParentGetClassAlbum(c *gin.Context) {
 }
 
 // writeParentClassAlbumError 家长相册详情的唯一错误出口。
-// 不存在、草稿/下架/软删、跨班跨园、留存过期统一 404——不泄露相册存在性；
-// 「未绑定孩子」与「scope=all 但园所开关关闭」都是 403。落到 default 的 500
+// 不存在、草稿/下架/软删、跨园、未关联其它班级统一 404——不泄露相册存在性；
+// 「未绑定孩子」与严格 resolver 的生命周期拒绝都是 403。落到 default 的 500
 // 会被端上当成服务端故障。
 func writeParentClassAlbumError(c *gin.Context, err error) {
 	switch {
@@ -1248,6 +1387,8 @@ func writeParentClassAlbumError(c *gin.Context, err error) {
 	case errors.Is(err, service.ErrParentInvalidParams):
 		response.ErrValidation(c, "scope 仅支持 mine 或 all")
 	default:
+		log.L(c).Error("parent class album detail failed",
+			"user_id", middleware.GetUserID(c), "kindergarten_id", middleware.GetKindergartenID(c), "error", err)
 		response.ErrInternal(c, "获取相册详情失败")
 	}
 }
@@ -1291,32 +1432,110 @@ func (h *Handler) ParentHealthRecords(c *gin.Context) {
 // ========== Student ==========
 
 func (h *Handler) ParentStudentProfile(c *gin.Context) {
-	pc, ok := h.parentCtx(c)
+	pc, ok := h.parentStudentProfileCtx(c, nil)
 	if !ok {
 		return
 	}
 	data, err := h.parentPortalSvc.GetStudentProfile(c.Request.Context(), pc)
 	if err != nil {
+		log.L(c.Request.Context()).Error("parent student profile read failed",
+			"user_id", middleware.GetUserID(c), "kindergarten_id", middleware.GetKindergartenID(c), "error", err)
 		response.ErrInternal(c, "获取学生资料失败")
 		return
 	}
 	response.OK(c, data)
 }
-func (h *Handler) ParentUpdateStudentProfile(c *gin.Context) {
-	pc, ok := h.parentCtx(c)
-	if !ok {
-		return
+
+type parentStudentProfileUpdateReq struct {
+	StudentID  json.RawMessage `json:"student_id"`
+	Avatar     json.RawMessage `json:"avatar"`
+	HealthNote json.RawMessage `json:"health_note"`
+	Address    json.RawMessage `json:"address"`
+}
+
+func optionalStudentProfileUint64(raw json.RawMessage) (*uint64, error) {
+	if len(raw) == 0 {
+		return nil, nil
 	}
-	var req map[string]any
+	if strings.TrimSpace(string(raw)) == "null" {
+		return nil, errors.New("null student_id")
+	}
+	var id uint64
+	if err := json.Unmarshal(raw, &id); err != nil || id == 0 {
+		return nil, errors.New("invalid student_id")
+	}
+	return &id, nil
+}
+
+func optionalStudentProfileString(raw json.RawMessage) (*string, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	if strings.TrimSpace(string(raw)) == "null" {
+		return nil, errors.New("null string field")
+	}
+	var value string
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return nil, err
+	}
+	return &value, nil
+}
+
+func (h *Handler) ParentUpdateStudentProfile(c *gin.Context) {
+	var req parentStudentProfileUpdateReq
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.ErrValidation(c, "参数无效")
 		return
 	}
-	if err := h.parentPortalSvc.UpdateStudentProfile(c.Request.Context(), pc, req); err != nil {
-		response.ErrInternal(c, "更新学生资料失败")
+	studentID, err := optionalStudentProfileUint64(req.StudentID)
+	if err != nil {
+		response.ErrValidation(c, "无效的 student_id")
 		return
 	}
-	response.OK(c, gin.H{"id": pc.CurrentStudent.ID})
+	avatar, err := optionalStudentProfileString(req.Avatar)
+	if err != nil {
+		response.ErrValidation(c, "avatar 必须为字符串")
+		return
+	}
+	healthNote, err := optionalStudentProfileString(req.HealthNote)
+	if err != nil {
+		response.ErrValidation(c, "health_note 必须为字符串")
+		return
+	}
+	address, err := optionalStudentProfileString(req.Address)
+	if err != nil {
+		response.ErrValidation(c, "address 必须为字符串")
+		return
+	}
+	pc, ok := h.parentStudentProfileCtx(c, studentID)
+	if !ok {
+		return
+	}
+	updates := make(map[string]any)
+	if avatar != nil {
+		updates["avatar"] = *avatar
+	}
+	if healthNote != nil {
+		updates["health_note"] = *healthNote
+	}
+	if address != nil {
+		updates["address"] = *address
+	}
+	data, err := h.parentPortalSvc.UpdateStudentProfile(c.Request.Context(), pc, updates)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrParentInvalidParams):
+			response.ErrValidation(c, "档案字段无效")
+		case errors.Is(err, service.ErrParentForbidden), errors.Is(err, service.ErrParentContext):
+			response.ErrForbidden(c, "无权更新该孩子的档案")
+		default:
+			log.L(c.Request.Context()).Error("parent student profile update failed",
+				"user_id", middleware.GetUserID(c), "kindergarten_id", middleware.GetKindergartenID(c), "error", err)
+			response.ErrInternal(c, "更新学生资料失败")
+		}
+		return
+	}
+	response.OK(c, data)
 }
 func (h *Handler) ParentListStudents(c *gin.Context) {
 	pc, err := h.parentPortalSvc.ResolveContextAllowEmpty(

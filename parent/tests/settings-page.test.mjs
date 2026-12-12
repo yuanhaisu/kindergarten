@@ -1,0 +1,123 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { compileScript, compileTemplate, parse } from "@vue/compiler-sfc"
+import * as vue from "vue"
+import { renderToString } from "@vue/server-renderer"
+
+const vueBindings = Object.fromEntries(
+  Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
+)
+const HERE = dirname(fileURLToPath(import.meta.url))
+const PAGE_FILE = join(HERE, "../src/pages/settings/index.vue")
+const source = readFileSync(PAGE_FILE, "utf8")
+const { descriptor } = parse(source, { filename: PAGE_FILE })
+const compiledScript = compileScript(descriptor, { id: "parent-settings-page-test" })
+const compiledPage = compiledScript.content
+  .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+  .replace("export default", "return")
+const templateSource = compileTemplate({
+  source: descriptor.template.content,
+  filename: PAGE_FILE,
+  id: "parent-settings-page-test",
+  compilerOptions: { bindingMetadata: compiledScript.bindings }
+}).code
+const templateBindings = { ...vueBindings }
+const templateImport = templateSource.match(/^import\s*\{([^}]*)\}\s+from\s+["']vue["']/m)
+for (const specifier of templateImport?.[1].split(",") || []) {
+  const [imported, local] = specifier.trim().split(/\s+as\s+/)
+  if (imported) templateBindings[local || imported] = vueBindings[imported]
+}
+const compiledTemplate = templateSource
+  .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+  .replace("export function render", "return function render")
+
+const flush = () => new Promise((resolve) => setImmediate(resolve))
+
+const SETTINGS = {
+  notification: {
+    notice_push: true,
+    leave_push: true,
+    pickup_push: true,
+    growth_push: true,
+    task_push: false,
+    announcement_push: true
+  },
+  privacy: {
+    show_phone_to_teacher: true,
+    allow_class_share: false,
+    allow_external_share: false
+  }
+}
+
+function createSettingsHarness(t, overrides = {}) {
+  let loadHandler
+  const updates = []
+  const toasts = []
+  const previousUni = globalThis.uni
+  globalThis.uni = {
+    showToast(options) { toasts.push(options) }
+  }
+  t.after(() => {
+    if (previousUni === undefined) delete globalThis.uni
+    else globalThis.uni = previousUni
+  })
+
+  const PageShell = {
+    props: ["bottomSpace", "maxWidth"],
+    render() { return vue.h("main", this.$slots.default?.()) }
+  }
+  const bindings = {
+    ...vueBindings,
+    onLoad(handler) { loadHandler = handler },
+    ensureLogin: async () => {},
+    clearAuth: () => {},
+    fetchSettings: async () => ({ data: overrides.settings || SETTINGS }),
+    normalizeSettings: (data) => data || SETTINGS,
+    updateSettings: async (payload) => { updates.push(payload) },
+    logout: async () => {},
+    PageShell,
+    ...overrides.bindings
+  }
+  const component = new Function(...Object.keys(bindings), compiledPage)(...Object.values(bindings))
+  const api = component.setup({}, { expose() {} })
+  const renderTemplate = new Function(...Object.keys(templateBindings), compiledTemplate)(...Object.values(templateBindings))
+  const render = async () => {
+    const app = vue.createSSRApp({ setup() { return api }, render: renderTemplate })
+    return renderToString(app)
+  }
+  return {
+    api,
+    updates,
+    toasts,
+    render,
+    load: async () => { loadHandler?.(); await flush() }
+  }
+}
+
+test("设置页把班内共享呈现为只读常开信息，不渲染可关闭开关", async (t) => {
+  const harness = createSettingsHarness(t)
+  await harness.load()
+  const html = await harness.render()
+
+  assert.match(html, /班内共享/)
+  assert.match(html, /常开/)
+  assert.match(html, /不提供关闭入口/)
+  assert.doesNotMatch(html, /可随时关闭/)
+  assert.equal((html.match(/<switch\b/g) || []).length, 7)
+  assert.doesNotMatch(source, /key:\s*["']allow_class_share["']/)
+})
+
+test("设置页写入手机号可见性时只提交该键，不写兼容字段 allow_class_share", async (t) => {
+  const harness = createSettingsHarness(t)
+  await harness.load()
+
+  await harness.api.onSwitchChange("privacy", "show_phone_to_teacher", {
+    detail: { value: false }
+  })
+
+  assert.deepEqual(harness.updates, [{ privacy: { show_phone_to_teacher: false } }])
+  assert.equal(JSON.stringify(harness.updates).includes("allow_class_share"), false)
+})

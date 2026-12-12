@@ -49,7 +49,7 @@
       <section class="photo-block" aria-labelledby="photo-title">
         <div class="block-head">
           <h2 class="block-title" id="photo-title">照片</h2>
-          <span class="block-meta" id="photo-count">0 / 9</span>
+          <span class="block-meta" id="photo-count">0 / 20</span>
         </div>
 
         <div class="photo-grid" id="photo-grid">
@@ -81,24 +81,12 @@
         <div class="block-head">
           <h2 class="block-title" id="note-title">写一句</h2>
           <div class="note-tools">
-            <button class="mic-btn" id="note-mic" type="button" aria-pressed="false">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>
-              <span id="note-mic-label">语音转文字</span>
-            </button>
             <span class="block-meta"><span id="char-count">0</span> / 200</span>
           </div>
         </div>
 
-        <div class="note-record" id="note-record" data-phase="recording" hidden>
-          <span class="note-record-dot" aria-hidden="true"></span>
-          <span class="note-record-time" id="note-record-time">0:00</span>
-          <span class="note-record-hint" id="note-record-hint">正在听…</span>
-          <button class="link-btn note-record-cancel" id="note-record-cancel" type="button">取消</button>
-        </div>
-
         <label class="sr-only" for="note">记录内容</label>
         <textarea class="note-input" id="note" maxlength="200" placeholder="今天有什么值得记住的？"></textarea>
-        <p class="note-hint is-ok" id="transcribe-note" aria-live="polite" hidden>语音已转成文字，可修改</p>
       </section>
 
       <section class="scope-row card" id="scope-row" aria-label="可见范围">

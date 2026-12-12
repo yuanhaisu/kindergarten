@@ -2,7 +2,7 @@
 
 > 设计：`docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/20-pickup-authorized-create`
 > 契约：`backend/api/api-parent/05-pickup.md`
-> 状态：P2 接送模块；设计基线 `design-v1.0.2` / `eadbf0bd`
+> 状态：P2 接送模块；设计基线 `design-v1.0.2` / `eadbf0bd`；DNA B 实现完成，runtime/DNA 真实证据 pending #325
 
 ## 1. 页面定位
 
@@ -55,6 +55,9 @@
 |---|---|---|---|
 | 默认（新增） | `index.html` | 空表单；关系外婆；长期授权；提交审核 | `evidence/parent-20-pickup-authorized-create/default.json` |
 | 编辑 | `?mode=edit`（默认 id=2） | 预填王磊；标题「编辑授权人」；保存修改 | `edit.json` |
+| 校验失败 | 提交必填缺失 | 就地标出姓名/手机号/到期日，不发起创建或编辑请求 | 实现回归 |
+| 提交失败 | 创建/编辑接口失败 | 保留已填内容，失败条可重试 | 实现回归 |
+| 提交中 | 创建/编辑请求在途 | 显示「提交中…」，锁定表单并拒绝重复提交 | 实现回归 |
 
 > `state=edit-1..4` 也支持按 id 预填；未知 id 回落到列表按 id 查找。提交成功/失败态由 W3-2 补齐：成功 toast 后回 19，失败保留内容并可重试。
 
@@ -134,4 +137,6 @@
 - DOM/状态：`docs/product/evidence/parent-20-pickup-authorized-create/{default,edit}.json`
 - 截图：同目录 `*.png`
 - 源码：`parent-chosen/20-pickup-authorized-create/{app.js,index.html}`
+- 实现回归：`parent/tests/pickup-authorized-create-page.test.mjs`（10 项；默认、校验、失败重试、提交中、编辑脱敏手机号、上下文重试、无效号段、严格当前孩子、关闭允许接走提示、接送码说明）
+- runtime/DNA 真实证据：pending #325（本轮不 accept、不伪造截图/DOM 证据）
 - 契约：`backend/api/api-parent/05-pickup.md`

@@ -155,13 +155,15 @@
     {
       "path": "pages/class/index",
       "style": {
-        "navigationBarTitleText": "班级信息"
+        "navigationBarTitleText": "班级信息",
+        "navigationStyle": "custom"
       }
     },
     {
       "path": "pages/calendar/index",
       "style": {
-        "navigationBarTitleText": "班级日历"
+        "navigationBarTitleText": "班级日历",
+        "navigationStyle": "custom"
       }
     },
     {

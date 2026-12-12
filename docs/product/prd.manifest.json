@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "generatedAt": "2026-11-29",
-  "updatedAt": "2026-11-30",
+  "updatedAt": "2026-12-11",
   "status": "P4-trace",
   "designBaseline": {
     "tag": "design-v1.0.2",
@@ -39,7 +39,7 @@
     "teacher": {
       "v1": "01-growth-create / 02-home-feed / 08-notice-index / 08a-notice-detail / 08b-notice-receipts / 09-tasks-index / 10-tasks-detail / 10a-tasks-create，共 8 页。",
       "baseline": "03-notice-create / 03a-notice-preview / 03b-notice-templates / 04-checkin / 05-pickup / 06-growth-index / 07-growth-detail，共 7 页；源码 hash 由 baseline-lock.json 锁定，不计入 v1 通过数。",
-      "bc": "10 与 10a 的 B/C 深链状态只作参考，不进入 v1 验收；状态条目 kind=bc。"
+      "bc": "10 的未提交名单、邀请/提醒、选中批量、部分失败、语音、手动结束/撤回，以及 10a 的旧补交 B/C 口径均已退出 v1；仅保留归档原型。10a 的 allow_late_submission 是 v1 字段，state=late 为 v1 验证态。"
     }
   },
   "copyRules": {
@@ -696,18 +696,16 @@
       "scope": "v1",
       "states": [
         { "id": "default", "query": "", "kind": "default" },
-        {
-          "id": "calling",
-          "query": "",
-          "kind": "review",
-          "actions": [{ "click": "[data-call=\"李老师\"]" }]
-        }
+        { "id": "empty", "query": "state=empty", "kind": "contract" },
+        { "id": "error", "query": "state=error", "kind": "contract" },
+        { "id": "field-unavailable", "query": "state=field-unavailable", "kind": "contract" },
+        { "id": "call-unavailable", "query": "state=call-unavailable", "kind": "contract" }
       ],
       "stateStatus": "notes",
       "params": ["demo_state"],
-      "contract": { "files": ["backend/api/api-parent/08-class.md"], "status": "todo" },
-      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "班级信息与教师展示；呼叫按钮设计只弹 toast，生产需 wx.makePhoneCall，契约手机号为脱敏值。"
+      "contract": { "files": ["backend/api/api-parent/08-class.md"], "status": "done" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": ["TC-PRN-CLS-001"] },
+      "notes": "G11：只展示现有契约字段；教室/时间/园所名/学科中性不可用，脱敏电话不可拨；runtime evidence 待 #325。"
     },
     {
       "id": "parent/26-calendar",
@@ -721,7 +719,7 @@
       "states": [
         { "id": "default", "query": "", "kind": "default" },
         {
-          "id": "sports-day",
+          "id": "event",
           "query": "",
           "kind": "review",
           "actions": [{ "click": "[data-date=\"2026-11-14\"]" }]
@@ -737,13 +735,14 @@
           "query": "",
           "kind": "review",
           "actions": [{ "click": "[data-date=\"2026-11-15\"]" }]
-        }
+        },
+        { "id": "error", "query": "state=error", "kind": "contract" }
       ],
       "stateStatus": "notes",
       "params": ["from=26", "demo_state"],
-      "contract": { "files": ["backend/api/api-parent/08-class.md"], "status": "todo" },
-      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "11/14 运动会议程卡 → 07 时带 from=26，返回 26；月切换与选日为交互态（actions），无独立 URL。"
+      "contract": { "files": ["backend/api/api-parent/08-class.md"], "status": "done" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": ["TC-PRN-CLS-002"] },
+      "notes": "活动仅在真实 notice_id 存在时深链到 07；空月/错态不编造数据；runtime evidence 待 #325。"
     },
     {
       "id": "parent/27-student",
@@ -833,13 +832,15 @@
         { "id": "default", "query": "", "kind": "default" },
         { "id": "empty", "query": "state=empty", "kind": "contract" },
         { "id": "detail", "query": "state=detail", "kind": "contract" },
-        { "id": "duoduo", "query": "child=duoduo", "kind": "review" }
+        { "id": "child-switch", "query": "child=duoduo", "kind": "review" },
+        { "id": "unknown-context", "query": "state=unknown-context", "kind": "runtime-pending" },
+        { "id": "consent-required", "query": "state=consent-required", "kind": "runtime-pending" }
       ],
-      "stateStatus": "notes",
+      "stateStatus": "pending-#325",
       "params": ["task=<id>", "notice=<id>", "demo_state"],
       "contract": { "files": ["backend/api/api-common.md", "backend/api/api-parent/01-home.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "消息详情 sheet；点击先标已读；任务回应卡按 taskId 进 22 对应状态，通知卡进 07/07a；child=duoduo 由 task-messages.js 注入任务卡。"
+      "notes": "六态 runtime evidence 均 pending，最终 #325 验收前不得标 accepted；详情 sheet 与任务深链按服务端 action_path/student_id 执行。"
     },
     {
       "id": "parent/32-unavailable",
@@ -961,16 +962,20 @@
       "design": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/01-growth-create",
       "scope": "v1",
       "states": [
-        { "id": "empty", "query": "", "kind": "default" },
-        { "id": "ready", "query": "state=ready", "kind": "v1" },
-        { "id": "published", "query": "state=published", "kind": "v1" },
-        { "id": "edit", "query": "id=101&state=edit", "kind": "v1" }
+        { "id": "default", "query": "", "kind": "default" },
+        { "id": "photo-text", "query": "", "kind": "v1" },
+        { "id": "text", "query": "", "kind": "contract" },
+        { "id": "publishing", "query": "", "kind": "v1" },
+        { "id": "success", "query": "", "kind": "v1" },
+        { "id": "error", "query": "", "kind": "v1" },
+        { "id": "expired-readonly", "query": "", "kind": "contract" },
+        { "id": "edit", "query": "id=<record>&state=edit", "kind": "v1" }
       ],
       "stateStatus": "notes",
       "params": ["from=02", "id=<record>", "state=edit", "teacher_state"],
-      "contract": { "files": ["backend/api/api-teacher/06-growth.md"], "status": "todo" },
-      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "发布后只显示已发布/给谁，不显示已读；编辑只纠错；append 回落默认。"
+      "contract": { "files": ["backend/api/api-teacher/06-growth.md"], "status": "done" },
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "in-progress", "ids": ["TC-NEW-TGR-0008", "TC-NEW-TGR-0009", "TC-NEW-TGR-0010"] },
+      "notes": "G4/H04 移出语音与删除；照片→一句话→发布，补充观察默认收起；DNA/runtime evidence pending #326，未 accept。"
     },
     {
       "id": "teacher/02-home-feed",
@@ -1007,15 +1012,13 @@
         { "id": "filter-empty", "query": "state=filter-empty", "kind": "v1" },
         { "id": "detail-sheet", "query": "state=detail-sheet", "kind": "v1" },
         { "id": "read-status-sheet", "query": "state=read-status-sheet", "kind": "v1" },
-        { "id": "remind-success", "query": "state=remind-success", "kind": "v1" },
-        { "id": "error", "query": "state=error", "kind": "v1" },
-        { "id": "failed-variant", "query": "variant=failed", "kind": "variant" }
+        { "id": "error", "query": "state=error", "kind": "v1" }
       ],
       "stateStatus": "notes",
-      "params": ["from=02", "filter=pending", "id=<notice>", "variant=failed", "teacher_state"],
+      "params": ["from=02", "filter=pending", "id=<notice>", "teacher_state"],
       "contract": { "files": ["backend/api/api-teacher/04-notices.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "发送失败 207 → 08a?id=207；撤回/删除回写 notice.<id>.status；卡片进 08a 带 id。"
+      "notes": "G7：不做失败/撤回/重发/删除/取消定时；存量撤回只读；卡片进 08a 带 id。"
     },
     {
       "id": "teacher/08a-notice-detail",
@@ -1032,18 +1035,14 @@
         { "id": "scheduled", "query": "id=205", "kind": "v1" },
         { "id": "revoked", "query": "id=206", "kind": "v1" },
         { "id": "share", "query": "id=202&state=share", "kind": "v1" },
-        { "id": "revoke-confirm", "query": "id=202&state=revoke-confirm", "kind": "v1" },
-        { "id": "delete-confirm", "query": "id=204&state=delete-confirm", "kind": "v1" },
-        { "id": "cancel-confirm", "query": "id=205&state=cancel-confirm", "kind": "v1" },
         { "id": "attachment", "query": "id=202&state=attachment", "kind": "v1" },
-        { "id": "error", "query": "state=error", "kind": "v1" },
-        { "id": "failed", "query": "id=207", "kind": "variant" }
+        { "id": "error", "query": "state=error", "kind": "v1" }
       ],
       "stateStatus": "notes",
-      "params": ["id=202|204|205|206|207", "state=share|revoke-confirm|delete-confirm|cancel-confirm|attachment|error", "teacher_state"],
+      "params": ["id=202|204|205|206", "state=share|attachment|error", "teacher_state"],
       "contract": { "files": ["backend/api/api-teacher/04-notices.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "撤回/删除 commit notice.<id>.status；返回 08；未知 id 回落 202，未知 state 留默认详情。"
+      "notes": "G7：已发布仅分享阻塞说明/看回执；草稿/定时仅编辑；存量撤回只读看回执；不做撤回/删除/取消定时/重发/失败重试。"
     },
     {
       "id": "teacher/08b-notice-receipts",
@@ -1060,17 +1059,16 @@
         { "id": "confirmed", "query": "id=202&tab=confirmed", "kind": "v1" },
         { "id": "read", "query": "id=202&tab=read", "kind": "v1" },
         { "id": "search-empty", "query": "id=202&q=zzz", "kind": "v1" },
-        { "id": "remind-success", "query": "id=202&tab=unconfirmed&state=remind-success", "kind": "v1" },
+        { "id": "remind-success", "query": "id=202&tab=unread&state=remind-success", "kind": "v1" },
         { "id": "no-confirm", "query": "id=201", "kind": "v1" },
         { "id": "no-stats", "query": "id=204", "kind": "v1" },
-        { "id": "send-failed", "query": "id=207", "kind": "v1" },
         { "id": "error", "query": "state=error", "kind": "v1" }
       ],
       "stateStatus": "notes",
-      "params": ["id=202|201|204|205|207", "tab=unread|unconfirmed|confirmed|read", "q=<name>", "state=remind-success|error", "teacher_state"],
+      "params": ["id=202|201|204|205", "tab=unread|unconfirmed|confirmed|read", "q=<name>", "state=remind-success|error", "teacher_state"],
       "contract": { "files": ["backend/api/api-teacher/04-notices.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "待确认 tab 只分享，不做站内提醒；已读未确认没有站内提醒；未知 tab 回 unread。"
+      "notes": "G7：只提醒未读、24h 去重；分享入口明确 BLOCKED；不做失败/撤回/重发/删除/取消定时。"
     },
     {
       "id": "teacher/09-tasks-index",
@@ -1093,8 +1091,8 @@
       "stateStatus": "notes",
       "params": ["from=09", "id=301|302|303|304", "teacher_state"],
       "contract": { "files": ["backend/api/api-teacher/09-class-and-tasks.md"], "status": "todo" },
-      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "4 条任务 301-304；点卡进 10?id&from=09；回应状态写 task.<id>.responded，列表待回应随之减少。"
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": ["TC-NEW-TSK-0216"] },
+      "notes": "4 条任务 301-304；点卡进 10?id&from=09；回应状态写 task.<id>.responded，列表待回应随之减少。页头家长数来自 GET /teacher/class/list 的 parent_count，缺失时只显示班级名；已完成/无人参与按 participant_count（含转班历史）判定，当前在读参与数与 transferred_count 分开展示；待回应、未提交与未绑定只读真实字段，缺失或拆分冲突显示「暂不可用」。"
     },
     {
       "id": "teacher/10-tasks-detail",
@@ -1108,37 +1106,26 @@
       "states": [
         { "id": "pending", "query": "", "kind": "default" },
         { "id": "parent-withdrawn", "query": "state=parent-withdrawn", "kind": "v1" },
-        { "id": "select", "query": "state=select", "kind": "v1" },
-        { "id": "batch-sticker", "query": "state=batch-sticker", "kind": "v1" },
-        { "id": "batch-result", "query": "state=batch-result", "kind": "v1" },
-        { "id": "batch-partial", "query": "state=batch-partial", "kind": "v1" },
         { "id": "submitted", "query": "state=submitted", "kind": "v1" },
         { "id": "modified", "query": "state=submitted&checkin=407", "kind": "v1" },
         { "id": "sheet", "query": "state=sheet", "kind": "v1" },
-        { "id": "voice-text", "query": "state=voice-text", "kind": "v1" },
         { "id": "closed", "query": "state=closed", "kind": "v1" },
         { "id": "closed-next", "query": "state=closed-next", "kind": "v1" },
         { "id": "supplement", "query": "state=supplement", "kind": "v1" },
         { "id": "supplement-sent", "query": "state=supplement-sent", "kind": "v1" },
-        { "id": "missing", "query": "state=missing", "kind": "v1" },
-        { "id": "invite-roster", "query": "state=invite-roster", "kind": "v1" },
         { "id": "no-submissions", "query": "state=no-submissions", "kind": "v1" },
-        { "id": "share-card", "query": "state=share-card", "kind": "v1" },
-        { "id": "remind-confirm", "query": "state=remind-confirm", "kind": "bc" },
-        { "id": "remind-sending", "query": "state=remind-sending", "kind": "bc" },
-        { "id": "remind-success", "query": "state=remind-success", "kind": "bc" },
-        { "id": "remind-partial", "query": "state=remind-partial", "kind": "bc" },
-        { "id": "remind-unbound", "query": "state=remind-unbound", "kind": "bc" },
-        { "id": "end-confirm", "query": "state=end-confirm", "kind": "bc" },
-        { "id": "ended", "query": "state=ended", "kind": "bc" },
-        { "id": "withdraw-confirm", "query": "state=withdraw-confirm", "kind": "bc" },
-        { "id": "withdrawn", "query": "state=withdrawn", "kind": "bc" }
+        { "id": "share-card", "query": "state=share-card", "kind": "v1" }
+      ],
+      "nonV1States": [
+        "select", "batch-sticker", "batch-result", "batch-partial", "voice-text",
+        "missing", "invite-roster", "remind-confirm", "remind-sending", "remind-success",
+        "remind-partial", "remind-unbound", "end-confirm", "ended", "withdraw-confirm", "withdrawn"
       ],
       "stateStatus": "notes",
-      "params": ["from=09", "id=301|302|303|304", "checkin=407", "state=...", "teacher_state"],
+      "params": ["from=09|10|share", "id=301|302|303|304", "checkin=407", "state=...", "teacher_state"],
       "contract": { "files": ["backend/api/api-teacher/09-class-and-tasks.md"], "status": "todo" },
-      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "302/303/304 身份由 id 决定，未知 id 回落 301；回应 commit task.<id>.responded；B/C 状态只作参考。"
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": ["TC-NEW-TSK-0217"] },
+      "notes": "302/303/304 身份由 id 决定，未知 id 回落 301；回应 commit task.<id>.responded；主回应后进入 closed 态并提供回应下一条/返回待回应，补充成功显示「补充回应已发送」。分享使用 Canvas 合成海报与家长端二维码；微信原生转发仍打开老师端，标题与 from=share 落地页明确提示「扫码打开家长端」且不调用老师端详情 API。G9 排除的名单、邀请提醒、选中批量、部分失败、语音与手动结束/撤回仅保留归档原型，不进入 v1 页集。"
     },
     {
       "id": "teacher/10a-tasks-create",
@@ -1161,13 +1148,13 @@
         { "id": "share-card", "query": "state=share-card", "kind": "v1" },
         { "id": "share-card-individual", "query": "state=share-card-individual", "kind": "v1" },
         { "id": "error", "query": "state=error", "kind": "v1" },
-        { "id": "late", "query": "state=late", "kind": "bc" }
+        { "id": "late", "query": "state=late", "kind": "v1" }
       ],
       "stateStatus": "notes",
-      "params": ["id=301|302|303", "state=edit|edit-locked|...", "from=09", "teacher_state"],
+      "params": ["id=301|302|303", "state=edit|edit-locked|...", "from=09|10", "teacher_state"],
       "contract": { "files": ["backend/api/api-teacher/09-class-and-tasks.md"], "status": "todo" },
-      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "新建/分享态无查看任务，显示去任务列表；编辑态按 id 打开对应任务（301/302/303）；B/C 仅参考。"
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": ["TC-NEW-TSK-0218"] },
+      "notes": "编辑态按 id 打开对应任务（301/302/303）；编辑成功提供「查看任务」，from=10 有历史返回详情、无历史深链也按 from 回详情；独立任务创建与编辑均可配置并发送 allow_late_submission，有提交后仍可调整；活动任务由管理端整组维护，单条编辑不得发送补交字段。分享使用 Canvas 合成海报与家长端二维码，原生转发文案明确提示扫码打开家长端。"
     },
     {
       "id": "teacher/03-notice-create",
@@ -1180,7 +1167,7 @@
       "scope": "baseline",
       "states": [],
       "stateStatus": "frozen",
-      "params": ["id=206&state=resend"],
+      "params": ["id=<draft|scheduled>"],
       "contract": { "files": ["backend/api/api-teacher/04-notices.md"], "status": "baseline-frozen" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "frozen", "ids": [] },
       "notes": "baseline 7 页之一；源码 hash 由 baseline-lock.json 锁定，不计入 8 v1。"
@@ -1258,12 +1245,17 @@
       "group": "baseline",
       "design": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/06-growth-index",
       "scope": "baseline",
-      "states": [],
-      "stateStatus": "frozen",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" },
+        { "id": "empty", "query": "", "kind": "contract" },
+        { "id": "error", "query": "", "kind": "contract" },
+        { "id": "expired-readonly", "query": "", "kind": "contract" }
+      ],
+      "stateStatus": "notes",
       "params": [],
       "contract": { "files": ["backend/api/api-teacher/06-growth.md"], "status": "baseline-frozen" },
-      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "frozen", "ids": [] },
-      "notes": "baseline 7 页之一。"
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "in-progress", "ids": ["TC-NEW-TGR-0015", "TC-NEW-TGR-0030"] },
+      "notes": "baseline 7 页之一；#316 仅补 default/empty/error/expired-readonly 功能回归，不计 DNA；runtime evidence pending #326。"
     },
     {
       "id": "teacher/07-growth-detail",
@@ -1274,12 +1266,18 @@
       "group": "baseline",
       "design": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/07-growth-detail",
       "scope": "baseline",
-      "states": [],
-      "stateStatus": "frozen",
+      "states": [
+        { "id": "default", "query": "", "kind": "default" },
+        { "id": "comments-loading", "query": "", "kind": "contract" },
+        { "id": "comments-error", "query": "", "kind": "contract" },
+        { "id": "edit", "query": "", "kind": "contract" },
+        { "id": "comment", "query": "", "kind": "contract" }
+      ],
+      "stateStatus": "notes",
       "params": [],
       "contract": { "files": ["backend/api/api-teacher/06-growth.md"], "status": "baseline-frozen" },
-      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "frozen", "ids": [] },
-      "notes": "baseline 7 页之一；旧 PNG 与源码不同步为历史遗留，本轮冻结。"
+      "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "in-progress", "ids": ["TC-NEW-TGR-0011", "TC-NEW-TGR-0012", "TC-NEW-TGR-0013", "TC-NEW-TGR-0014", "TC-NEW-TGR-0017", "TC-NEW-TGR-0027", "TC-NEW-TGR-0028", "TC-NEW-TGR-0029"] },
+      "notes": "baseline 7 页之一；#316 仅补正文/评论独立加载与编辑/评论功能回归，G4 移出删除和语音，不计 DNA；runtime evidence pending #326。"
     }
   ]
 }

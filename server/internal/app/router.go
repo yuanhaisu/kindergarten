@@ -155,15 +155,20 @@ func NewRouter(h *AppHandler, e *casbin.Enforcer, secret JWTSecret, platformSecr
 			authed.GET("/common/consent", h.inner.GetConsent)
 			authed.POST("/common/consent", h.inner.PostConsent)
 
-			// 消息
+			// 消息：五个端点显式经过 consent，未同意不得读取含幼儿信息的标题/正文。
+			consentGate := middleware.RequireConsent(h.consent)
 			authed.GET("/common/entitlements", h.inner.CommonGetEntitlements)
-			authed.GET("/common/messages", h.inner.ListMessages)
-			authed.GET("/common/messages/unread-count", h.inner.UnreadCount)
-			authed.PUT("/common/messages/:id/read", h.inner.MarkMessageRead)
-			authed.PUT("/common/messages/read-all", h.inner.MarkAllRead)
+			messagesG := authed.Group("/common/messages")
+			messagesG.Use(consentGate)
+			{
+				messagesG.GET("", h.inner.ListMessages)
+				messagesG.GET("/unread-count", h.inner.UnreadCount)
+				messagesG.GET("/:id", h.inner.GetMessage)
+				messagesG.PUT("/:id/read", h.inner.MarkMessageRead)
+				messagesG.PUT("/read-all", h.inner.MarkAllRead)
+			}
 
 			// 隐私政策门禁：只拦业务分组；/common/consent、/auth/logout 等仍可访问。
-			consentGate := middleware.RequireConsent(h.consent)
 
 			// 管理端细闸：按路由→权限码登记表强制（AuthJWT/CasbinRBAC 之后）
 			adminG := authed.Group("/admin")
@@ -213,6 +218,7 @@ func registerTeacherRoutes(teacherG *gin.RouterGroup, h *handler.Handler) {
 	{
 		notices.GET("", h.TeacherListNotices)
 		notices.POST("", h.TeacherCreateNotice)
+		notices.POST("/preview", h.TeacherPreviewNotice)
 		notices.GET("/templates", h.TeacherListNoticeTemplates)
 		notices.POST("/templates", h.TeacherCreateNoticeTemplate)
 		notices.PUT("/templates/:id", h.TeacherUpdateNoticeTemplate)
@@ -221,6 +227,7 @@ func registerTeacherRoutes(teacherG *gin.RouterGroup, h *handler.Handler) {
 		notices.PUT("/:id", h.TeacherUpdateNotice)
 		notices.DELETE("/:id", h.TeacherDeleteNotice)
 		notices.PUT("/:id/revoke", h.TeacherRevokeNotice)
+		notices.POST("/:id/remind", h.TeacherRemindNotice)
 		notices.GET("/:id/read-status", h.TeacherNoticeReadStatus)
 	}
 
@@ -268,6 +275,9 @@ func registerTeacherRoutes(teacherG *gin.RouterGroup, h *handler.Handler) {
 		pickup.GET("/students", h.TeacherPickupStudents)
 		pickup.GET("/students/:id/authorized-persons", h.TeacherPickupStudentAuthPersons) // teacher-pickup-auth-picker
 		pickup.POST("/scan", h.TeacherPickupScan)
+		pickup.POST("/verify", h.TeacherPickupVerify)
+		pickup.POST("/confirm", h.TeacherPickupConfirm)
+		pickup.POST("/verifications/:id/cancel", h.TeacherPickupVerificationCancel)
 		pickup.POST("/manual", h.TeacherPickupManual)
 		pickup.GET("/records", h.TeacherPickupRecords)
 		pickup.GET("/records/:id", h.TeacherPickupRecord)
@@ -791,6 +801,8 @@ func registerDoctorRoutes(dg *gin.RouterGroup, h *handler.Handler) {
 		health.GET("/queue", h.DoctorGetQueue)
 		health.GET("/check/:id", h.DoctorGetCheckDetail)
 		health.PUT("/check/:id", h.DoctorSubmitCheck)
+		health.POST("/check/ensure", h.DoctorEnsureCheck)
+		health.POST("/checks/batch", h.DoctorSubmitCheckBatch)
 		health.POST("/check/:id/media", h.DoctorAddMedia)
 		health.GET("/today/stats", h.DoctorTodayStats)
 	}

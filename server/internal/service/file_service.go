@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"mime/multipart"
 	"path/filepath"
 	"strings"
@@ -11,7 +13,6 @@ import (
 	"github.com/google/uuid"
 
 	"kindergarten-server/internal/domain"
-	"kindergarten-server/internal/repository"
 	ossx "kindergarten-server/internal/storage/oss"
 	"kindergarten-server/pkg/log"
 )
@@ -28,14 +29,25 @@ var allowedTypes = map[string]string{
 	".pdf": "document", ".doc": "document", ".docx": "document",
 }
 
-type FileService struct {
-	fileRepo *repository.FileRepo
-	oss      *ossx.Storage
+type FileRepository interface {
+	Create(ctx context.Context, file *domain.File) error
 }
 
-func NewFileService(fileRepo *repository.FileRepo, oss *ossx.Storage) *FileService {
-	return &FileService{fileRepo: fileRepo, oss: oss}
+type FileObjectStore interface {
+	PutObject(objectKey string, reader io.Reader, contentType string) error
 }
+
+type FileService struct {
+	fileRepo     FileRepository
+	oss          FileObjectStore
+	entitlements ModuleAuthorizer
+}
+
+func NewFileService(fileRepo FileRepository, oss FileObjectStore, entitlements ModuleAuthorizer) *FileService {
+	return &FileService{fileRepo: fileRepo, oss: oss, entitlements: entitlements}
+}
+
+var ErrUploadModuleUnavailable = errors.New("UPLOAD_MODULE_UNAVAILABLE")
 
 type UploadResult struct {
 	ID       uint64 `json:"id"`
@@ -53,7 +65,14 @@ type BatchUploadResult struct {
 	FailCount    int            `json:"fail_count"`
 }
 
-func (s *FileService) Upload(ctx context.Context, userID uint64, fh *multipart.FileHeader, bizType string) (*UploadResult, error) {
+func (s *FileService) Upload(ctx context.Context, userID, kindergartenID uint64, fh *multipart.FileHeader, bizType string) (*UploadResult, error) {
+	if err := s.authorizeUpload(ctx, kindergartenID, bizType); err != nil {
+		return nil, err
+	}
+	return s.uploadFile(ctx, userID, fh, bizType)
+}
+
+func (s *FileService) uploadFile(ctx context.Context, userID uint64, fh *multipart.FileHeader, bizType string) (*UploadResult, error) {
 	if fh.Size > maxSingleFileSize {
 		return nil, fmt.Errorf("UPLOAD_TOO_LARGE")
 	}
@@ -106,16 +125,19 @@ func (s *FileService) Upload(ctx context.Context, userID uint64, fh *multipart.F
 	}, nil
 }
 
-func (s *FileService) BatchUpload(ctx context.Context, userID uint64, files []*multipart.FileHeader, bizType string) (*BatchUploadResult, error) {
+func (s *FileService) BatchUpload(ctx context.Context, userID, kindergartenID uint64, files []*multipart.FileHeader, bizType string) (*BatchUploadResult, error) {
 	if len(files) > maxBatchCount {
 		return nil, fmt.Errorf("UPLOAD_BATCH_LIMIT")
+	}
+	if err := s.authorizeUpload(ctx, kindergartenID, bizType); err != nil {
+		return nil, err
 	}
 
 	var results []UploadResult
 	failCount := 0
 
 	for _, fh := range files {
-		result, err := s.Upload(ctx, userID, fh, bizType)
+		result, err := s.uploadFile(ctx, userID, fh, bizType)
 		if err != nil {
 			log.L(ctx).Warn("batch upload single file failed", "file", fh.Filename, "err", err)
 			failCount++
@@ -129,6 +151,43 @@ func (s *FileService) BatchUpload(ctx context.Context, userID uint64, files []*m
 		SuccessCount: len(results),
 		FailCount:    failCount,
 	}, nil
+}
+
+func uploadModuleForBizType(bizType string) string {
+	switch strings.ToLower(strings.TrimSpace(bizType)) {
+	case "growth":
+		return "growth"
+	case "album":
+		return "album"
+	case "diet":
+		return "diet"
+	case "growth_report":
+		return "growth_report"
+	default:
+		return "base"
+	}
+}
+
+func (s *FileService) authorizeUpload(ctx context.Context, kindergartenID uint64, bizType string) error {
+	module := uploadModuleForBizType(bizType)
+	if module == "base" {
+		return nil
+	}
+	if s.entitlements == nil || kindergartenID == 0 {
+		return ErrUploadModuleUnavailable
+	}
+	decision, err := s.entitlements.Decide(ctx, kindergartenID, module, true)
+	if err != nil {
+		log.L(ctx).Error("upload entitlement check failed", "kindergarten_id", kindergartenID, "module", module, "err", err)
+		return err
+	}
+	if !decision.Allowed {
+		return ErrUploadModuleUnavailable
+	}
+	if strings.HasPrefix(decision.Reason, "would_deny:") {
+		log.L(ctx).Warn("upload would deny", "kindergarten_id", kindergartenID, "module", module, "reason", decision.Reason)
+	}
+	return nil
 }
 
 func generateObjectKey(bizType, ext string) string {

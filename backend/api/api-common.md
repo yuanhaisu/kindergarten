@@ -460,6 +460,11 @@
 
 ## 2. 文件上传
 
+> **授权写入门禁**：`biz_type=growth / album / diet / growth_report` 分别映射同名 premium 模块。
+> 服务端在写 OSS 与 `files` 前执行写授权校验；未开通或已过宽限期返回 **HTTP 403 / `code=40300`**，
+> 且不产生 OSS 对象或 `files` 记录。批量上传在首个文件写入前预检，拒绝时整批零写入。
+> 其余 `biz_type` 归 base，不受 premium 授权影响；授权强制开关关闭时按 D11 只记录并放行。
+
 ### POST `/common/upload`
 
 > 通用文件上传（单个文件）
@@ -467,7 +472,7 @@
 ```
 Content-Type: multipart/form-data
 字段: file       — 文件（必填）
-字段: biz_type   — 业务类型（必填）：notice / growth / avatar / leave / task
+字段: biz_type   — 业务类型（必填）：notice / avatar / leave / task / health / face / pickup / logo / growth / album / diet / growth_report
 ```
 
 ```json
@@ -487,6 +492,15 @@ Content-Type: multipart/form-data
 > 不是长期公开地址。客户端应以 `id` / `file_id` 作为媒体身份；URL 过期后重新拉取。
 > 数据库内部保存 object key，响应层统一签名。
 
+```json
+// HTTP 403（premium 模块未开通或已过宽限期；OSS 与 files 均零写入）
+{
+  "code": 40300,
+  "message": "该功能未开通或已到期，暂不可上传文件",
+  "data": null
+}
+```
+
 ---
 
 ### POST `/common/upload/batch`
@@ -496,7 +510,7 @@ Content-Type: multipart/form-data
 ```
 Content-Type: multipart/form-data
 字段: files[]    — 文件数组（必填）
-字段: biz_type   — 业务类型（必填）：growth / notice
+字段: biz_type   — 业务类型（必填，取值同单文件上传）
 ```
 
 ```json
@@ -622,20 +636,51 @@ Content-Type: multipart/form-data
 
 ## 4. 消息
 
+> 以下接口均显式经过隐私同意门禁。未同意时返回 HTTP `403` / `40301`，响应
+> `data` 为 `null`，不得包含任何消息标题、摘要或正文。
+>
+> **孩子作用域**：`kindergarten_id` 始终取当前令牌的园所，不接受客户端覆盖。家长端
+> 还必须传 `student_id`，且该孩子必须属于当前家长与当前园所；显式非法或越权 ID
+> 不得回退到默认孩子。单孩家庭省略时由后端解析唯一孩子，多孩家庭省略返回 `40001`。
+> 列表、详情、未读数、单条已读、全部已读使用同一作用域。
+>
+> 每条消息显式返回：
+>
+> - `context`：`global | child | unknown`。`global` 仅表示该园所真正面向所有孩子的消息；
+> - `kindergarten_id`：权威园所 ID；无法可靠派生的旧消息为 `0`；
+> - `student_id`：孩子消息的孩子 ID；`global/unknown` 为 `0`；
+> - `context_source`：`explicit | pickup | health_check | task | album | unknown`。
+>
+> `type=system` 不表示全局。晨检消息即使类型为 `system`，也因其权威关联到某个孩子而
+> 必须为 `child`。旧消息默认 `unknown`，只在能通过业务记录唯一确定园所与孩子时回填；
+> 无法可靠派生的消息不进入任何孩子收件箱，也不可通过详情接口读取。
+>
+> **写入与回填**：新消息必须由服务端在写入时携带权威上下文，`explicit` 只用于可信的
+> 服务端生产者（园所级广播，或按孩子权威关联的通知提醒），不得由客户端指定。`00020` 迁移按接送记录、晨检记录、任务/主回应
+> 与相册参与关系回填 child；滞留提醒按固定标题 + 学生记录回填。任务与相册还要求深链
+> 中的孩子与业务记录、收件家长绑定关系一致。迁移 Down 删除四个上下文字段与查询索引；
+> Up/Down/Up 必须可重复，无法派生的行保持 `unknown`。
+
 ### GET `/common/messages`
 
-> 站内消息列表
+> 当前孩子与真正全局消息的列表。`unknown` 永远排除。
 
 ```json
-// Query: ?type=notice&is_read=false&page=1&page_size=20
+// Query: ?student_id=12&type=notice&is_read=false&page=1&page_size=20
+// student_id: 家长端必填（单孩家庭可省略）；kindergarten_id 取令牌，不接受 query 覆盖
 // type 可选值: notice / leave / pickup / growth / album / task / system，不传则查全部
 
 // Response
 {
+  "context": { "kindergarten_id": 7, "current_student_id": 12 },
   "list": [
     {
       "id": 1,
       "type": "leave",
+      "context": "child",
+      "kindergarten_id": 7,
+      "student_id": 12,
+      "context_source": "explicit",
       "title": "请假申请已通过",
       "content": "王小明的请假申请（3月19日-3月21日）已被李老师批准",
       "reference_id": 101,
@@ -647,9 +692,13 @@ Content-Type: multipart/form-data
     {
       "id": 2,
       "type": "pickup",
-      "title": "孩子已被接走",
-      "content": "王小明已于17:30被爸爸（王明）接走，门卫李师傅核验",
-      "reference_id": 201,
+      "context": "global",
+      "kindergarten_id": 7,
+      "student_id": 0,
+      "context_source": "explicit",
+      "title": "园所通知",
+      "content": "本周五下午举行家长会",
+      "reference_id": 0,
       "action_path": "",
       "is_read": true,
       "created_at": "2026-03-18T17:30:25Z",
@@ -664,45 +713,66 @@ Content-Type: multipart/form-data
 
 **字段说明（消息列表）**：
 
-- `action_path`：站内跳转路径，**只允许内部 `/pages/` 开头的路径**；空串表示该消息不可跳转。
-  任务发布与主回应消息形如 `/pages/tasks/detail?id=<task_id>&student_id=<student_id>`：
-  `id` 定位任务，`student_id` 指定进入时应选中的孩子（多孩家庭必须带上，否则会落到默认孩子）。
-  客户端必须先按下当前孩子与绑定关系校验再跳转；非 `/pages/` 开头的路径一律忽略，不得当外链打开。
+- `action_path`：站内跳转路径，**只允许内部 `/pages/` 开头的路径**；空串表示没有附加跳转，
+  但仍必须打开消息详情。任务发布与主回应消息形如
+  `/pages/tasks/detail?id=<task_id>&student_id=<student_id>`；班级相册发布消息形如
+  `/pages/album/detail?id=<album_id>&student_id=<student_id>`。客户端必须先按当前孩子与
+  绑定关系校验再跳转；非 `/pages/` 开头的路径一律忽略，不得当外链打开。深链是详情关闭后的
+  附加动作，不能替代正文阅读。
 - `reference_id`：关联业务对象 id。任务发布消息为 `task_id`，主回应消息为 `response_id`，
-  班级相册发布消息为 `album_id`。
-- `type=album`（班级相册发布）：`action_path` 形如
-  `/pages/album/detail?id=<album_id>&student_id=<该家长参与的孩子>`；同一相册对同一家长只发一条，
-  重复发布不重复发；监护人本人关闭班内共享时不投递。
+  班级相册发布消息为 `album_id`，晨检消息为 `morning_health_check_id`。
+
+---
+
+### GET `/common/messages/:id`
+
+> 读取当前作用域内的消息详情。`unknown`、别的孩子、别的园所或非本人消息统一返回
+> HTTP `404` / `40400`，不泄露其存在。读取详情不会自动标记已读。
+
+```json
+// Query: ?student_id=12
+// Response: 与列表元素形状一致，content 为完整正文
+```
 
 ---
 
 ### GET `/common/messages/unread-count`
 
-> 未读消息数量（按类型分组，用于各端底部 tab 红点和首页通知铃铛）
+> 当前孩子未读与真正全局未读分开计数；`unknown` 不计入。
 
 ```json
+// Query: ?student_id=12
 // Response
 {
+  "context": { "kindergarten_id": 7, "current_student_id": 12 },
   "total": 8,
+  "global_unread": 2,
+  "child_unread": 6,
   "by_type": {
     "notice": 2,
     "leave": 1,
     "pickup": 0,
-    "growth": 3,
+    "growth": 1,
     "album": 1,
     "task": 1,
-    "system": 0
-  }
+    "system": 2
+  },
+  "global_by_type": { "notice": 2, "system": 0 },
+  "child_by_type": { "leave": 1, "growth": 1, "album": 1, "task": 1, "system": 2 }
 }
 ```
+
+`total = global_unread + child_unread`。`by_type` 保持为当前作用域内各类型总数，
+`global_by_type` 与 `child_by_type` 只包含非零类型。
 
 ---
 
 ### PUT `/common/messages/:id/read`
 
-> 标记单条消息已读
+> 标记当前作用域内的单条消息已读。查询参数与列表一致；跨作用域消息返回 `40400`。
 
 ```json
+// Query: ?student_id=12
 // Request
 {}
 
@@ -718,17 +788,22 @@ Content-Type: multipart/form-data
 
 ### PUT `/common/messages/read-all`
 
-> 全部标记已读
+> 将当前孩子与真正全局的未读消息标记为已读，绝不影响另一个孩子的未读。
 
 ```json
+// Query: ?student_id=12
 // Request
 {
-  "type": "notice"    // 可选，指定只标记某类型；不传则全部标记
+  "type": "notice",   // 可选，指定只标记某类型
+  "scope": "all"      // 可选: all（默认，global+当前孩子）/ global / child
 }
 
 // Response
 {
-  "marked_count": 5
+  "marked_count": 5,
+  "global_marked_count": 2,
+  "child_marked_count": 3,
+  "context": { "kindergarten_id": 7, "current_student_id": 12 }
 }
 ```
 
@@ -865,16 +940,58 @@ Content-Type: multipart/form-data
 
 ### GET `/common/entitlements`
 
-> 读取当前园所的功能模块授权。两端小程序在启动时调用，用于隐藏未购买的模块入口。
+> 读取当前园所的功能模块授权。两端小程序在启动时调用，用于区分「未购买」与「到期只读」，并保留历史入口。
 
 ```json
 // Response
 {
-  "modules": ["attendance", "notice", "pickup", "calendar", "growth"],
-  "expires_at": "2027-05-05"
+  "modules": ["base", "growth", "album", "diet"],
+  "expires_at": "2026-12-01T00:00:00Z",
+  "module_states": {
+    "base": {
+      "state": "active",
+      "expires_at": null,
+      "grace_until": null,
+      "read_only": false
+    },
+    "growth": {
+      "state": "active",
+      "expires_at": "2027-01-31T00:00:00Z",
+      "grace_until": "2027-02-15T00:00:00Z",
+      "read_only": false
+    },
+    "album": {
+      "state": "grace",
+      "expires_at": "2026-12-01T00:00:00Z",
+      "grace_until": "2026-12-16T00:00:00Z",
+      "read_only": false
+    },
+    "diet": {
+      "state": "expired",
+      "expires_at": "2026-11-01T00:00:00Z",
+      "grace_until": "2026-11-16T00:00:00Z",
+      "read_only": true
+    },
+    "growth_report": {
+      "state": "unpurchased",
+      "expires_at": null,
+      "grace_until": null,
+      "read_only": true
+    }
+  }
 }
 ```
 
-> 只返回当前可用的模块；已到期并超过宽限期的 premium 模块不会出现在 `modules` 中。
-> `expires_at` 取所有在期授权中最早的到期日，仅用于展示提醒；为 `null` 表示无在期授权。
-> 客户端隐藏入口**不能替代**服务端校验：直接调用未授权模块的接口仍会被拒绝。
+> `modules` 返回所有已购买且可读的模块（`active` / `grace` / `expired`）；`expired` 仍保留入口供查看历史，`unpurchased` 不进入 `modules`。
+>
+> `module_states` 覆盖全部已注册模块，逐项返回 `state` / `expires_at` / `grace_until` / `read_only`：
+> - `active`：服务期内，可读写；
+> - `grace`：已过服务期但未过 15 天宽限期，可读写；
+> - `expired`：已过宽限期，只可读，写操作由服务端拒绝；
+> - `unpurchased`：未购买，读写均不可用。
+>
+> 已购买模块的 `grace_until = expires_at + 15 天`，`active` 也返回该值，供客户端在本地时钟越过边界时降级；未购买模块的两个时间字段为 `null`。
+>
+> 顶层 `expires_at` 取在期或宽限期模块中最早的到期日；若全部已过宽限期，则取最早的过期到期日，仅用于展示提醒。
+>
+> 服务端缓存原始授权窗口，并按每次请求时刻重算状态；授权变更会失效缓存。客户端仍须按模块时间本地禁用写入口，并在进入写页面时强制刷新授权，不能只依赖 10 分钟缓存。客户端隐藏或禁用入口**不能替代**服务端校验。

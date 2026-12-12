@@ -1,0 +1,242 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nurtureplanet.cn/schemas/design-evidence-1.json",
+  "title": "Design acceptance evidence manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "generatedAt", "checkpoint", "targets"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "checkpoint": { "$ref": "#/$defs/checkpointRef" },
+    "targets": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/target" }
+    }
+  },
+  "$defs": {
+    "hash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "semanticGate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["policySha256", "verdict", "measuredAt", "uri", "sha256", "elements", "referenceImage"],
+      "properties": {
+        "policySha256": { "$ref": "#/$defs/hash" },
+        "verdict": { "const": "PASS" },
+        "measuredAt": { "type": "string", "format": "date-time" },
+        "uri": { "type": "string", "minLength": 1 },
+        "sha256": { "$ref": "#/$defs/hash" },
+        "elements": { "type": "array", "minItems": 1, "items": { "type": "object" } },
+        "referenceImage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["designRef", "designSha256", "screenshotSha256", "uri", "sha256", "width", "height"],
+          "properties": {
+            "designRef": { "type": "string", "minLength": 1 },
+            "designSha256": { "$ref": "#/$defs/hash" },
+            "screenshotSha256": { "$ref": "#/$defs/hash" },
+            "uri": { "type": "string", "minLength": 1 },
+            "sha256": { "$ref": "#/$defs/hash" },
+            "width": { "const": 390 },
+            "height": { "const": 844 }
+          }
+        }
+      }
+    },
+    "checkpointRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["uri", "sha256"],
+      "properties": {
+        "uri": { "type": "string", "minLength": 1 },
+        "sha256": { "$ref": "#/$defs/hash" }
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "targetType", "targetId", "surface", "tier", "route", "source", "query",
+        "designRef", "designSha256", "codeSha256", "depsSha", "supportSha256",
+        "sharedSha256", "tokenSha256", "build", "screenshots", "reviewer",
+        "mcpVision", "interactions", "generatedAt"
+      ],
+      "properties": {
+        "targetType": { "enum": ["page", "state", "design-surface", "hidden-guard", "signup-guard"] },
+        "targetId": { "type": "string", "minLength": 1 },
+        "surface": { "enum": ["parent", "teacher"] },
+        "tier": { "enum": ["v1", "baseline", "no-dna", "legacy-exception", "guard"] },
+        "route": { "type": "string", "minLength": 1 },
+        "source": { "type": "string", "minLength": 1 },
+        "query": { "type": ["string", "null"] },
+        "designRef": { "type": "string", "minLength": 1 },
+        "designSha256": { "$ref": "#/$defs/hash" },
+        "codeSha256": { "$ref": "#/$defs/hash" },
+        "depsSha": { "$ref": "#/$defs/hash" },
+        "supportSha256": { "$ref": "#/$defs/hash" },
+        "sharedSha256": { "$ref": "#/$defs/hash" },
+        "tokenSha256": { "$ref": "#/$defs/hash" },
+        "build": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["commit", "tree", "dirty", "sourceSha256", "designSourceSha256", "sha256", "createdAt"],
+          "properties": {
+            "commit": { "type": "string", "minLength": 1 },
+            "tree": { "type": "string", "minLength": 1 },
+            "dirty": { "type": "boolean" },
+            "sourceSha256": { "$ref": "#/$defs/hash" },
+            "designSourceSha256": { "$ref": "#/$defs/hash" },
+            "sha256": { "$ref": "#/$defs/hash" },
+            "createdAt": { "type": "string", "format": "date-time" }
+          }
+        },
+        "screenshots": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["state", "uri", "sha256", "width", "height", "capturedAt"],
+            "properties": {
+              "state": { "type": "string", "minLength": 1 },
+              "uri": { "type": "string", "minLength": 1 },
+              "sha256": { "$ref": "#/$defs/hash" },
+              "width": { "const": 390 },
+              "height": { "const": 844 },
+              "capturedAt": { "type": "string", "format": "date-time" }
+            }
+          }
+        },
+        "reviewer": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["verdict", "uri", "sha256", "screenshotSha256", "findings", "consoleErrors", "overflow", "reviewedAt"],
+          "properties": {
+            "verdict": { "const": "PASS" },
+            "uri": { "type": "string", "minLength": 1 },
+            "sha256": { "$ref": "#/$defs/hash" },
+            "screenshotSha256": { "$ref": "#/$defs/hash" },
+            "findings": { "type": "array", "items": { "type": "object" } },
+            "consoleErrors": { "const": 0 },
+            "overflow": { "const": false },
+            "reviewedAt": { "type": "string", "format": "date-time" }
+          }
+        },
+        "mcpVision": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["uri", "sha256", "model", "verdict", "generatedAt", "screenshotSha256"],
+          "properties": {
+            "uri": { "type": "string", "minLength": 1 },
+            "sha256": { "$ref": "#/$defs/hash" },
+            "model": { "type": "string", "minLength": 1 },
+            "verdict": { "const": "PASS" },
+            "generatedAt": { "type": "string", "format": "date-time" },
+            "screenshotSha256": { "$ref": "#/$defs/hash" }
+          }
+        },
+        "reviews": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["state", "screenshotSha256", "reviewer", "mcpVision"],
+            "properties": {
+              "state": { "type": "string", "minLength": 1 },
+              "screenshotSha256": { "$ref": "#/$defs/hash" },
+              "reviewer": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["verdict", "uri", "sha256", "state", "screenshotSha256", "findings", "consoleErrors", "overflow", "reviewedAt"],
+                "properties": {
+                  "verdict": { "const": "PASS" },
+                  "uri": { "type": "string", "minLength": 1 },
+                  "sha256": { "$ref": "#/$defs/hash" },
+                  "state": { "type": "string", "minLength": 1 },
+                  "screenshotSha256": { "$ref": "#/$defs/hash" },
+                  "findings": { "type": "array", "items": { "type": "object" } },
+                  "consoleErrors": { "const": 0 },
+                  "overflow": { "const": false },
+                  "reviewedAt": { "type": "string", "format": "date-time" }
+                }
+              },
+              "mcpVision": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["uri", "sha256", "state", "model", "verdict", "generatedAt", "screenshotSha256"],
+                "properties": {
+                  "uri": { "type": "string", "minLength": 1 },
+                  "sha256": { "$ref": "#/$defs/hash" },
+                  "state": { "type": "string", "minLength": 1 },
+                  "model": { "type": "string", "minLength": 1 },
+                  "verdict": { "const": "PASS" },
+                  "generatedAt": { "type": "string", "format": "date-time" },
+                  "screenshotSha256": { "$ref": "#/$defs/hash" }
+                }
+              },
+              "semanticGate": { "$ref": "#/$defs/semanticGate" }
+            }
+          }
+        },
+        "semanticGate": { "$ref": "#/$defs/semanticGate" },
+        "interactions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["action", "ok", "evidenceUri", "sha256", "targetId", "route", "buildSha256", "screenshotSha256", "timestamp"],
+            "properties": {
+              "action": { "type": "string", "minLength": 1 },
+              "ok": { "const": true },
+              "evidenceUri": { "type": "string", "minLength": 1 },
+              "sha256": { "$ref": "#/$defs/hash" },
+              "targetId": { "type": "string", "minLength": 1 },
+              "route": { "type": "string", "minLength": 1 },
+              "buildSha256": { "$ref": "#/$defs/hash" },
+              "screenshotSha256": { "$ref": "#/$defs/hash" },
+              "timestamp": { "type": "string", "format": "date-time" }
+            }
+          }
+        },
+        "generatedAt": { "type": "string", "format": "date-time" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "anyOf": [
+              {
+                "required": ["targetType"],
+                "properties": { "targetType": { "enum": ["hidden-guard", "signup-guard"] } }
+              },
+              {
+                "required": ["surface", "tier"],
+                "properties": { "surface": { "const": "teacher" }, "tier": { "const": "baseline" } }
+              }
+            ]
+          },
+          "then": {
+            "properties": {
+              "reviews": {
+                "items": {
+                  "required": ["state", "screenshotSha256", "reviewer", "mcpVision"]
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "reviews": {
+                "items": {
+                  "required": ["state", "screenshotSha256", "reviewer", "mcpVision", "semanticGate"]
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

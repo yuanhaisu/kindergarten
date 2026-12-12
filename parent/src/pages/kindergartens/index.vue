@@ -38,11 +38,14 @@ const state = ref("loading") // loading / error / empty / ok
 const items = ref([])
 const user = ref(getUser())
 const switchingID = ref(0)
+const switchLocked = ref(false)
 const loadError = ref("")
+const switchError = ref("")
+const switchCompleted = ref(false)
 const brand = ref(null)
 const logoFailed = ref(false)
 
-const switching = computed(() => switchingID.value > 0)
+const switching = computed(() => switchLocked.value)
 
 // 当前园以本地用户资料里的家长角色为准：登录/切换返回的 roles 已裁剪到当前园。
 const currentKindergartenID = computed(() => {
@@ -117,35 +120,87 @@ function retry() {
   load()
 }
 
+function returnToProfile() {
+  uni.navigateBack({
+    delta: 1,
+    fail() {
+      uni.switchTab({ url: "/pages/profile/index" })
+    }
+  })
+}
+
+function returnHome() {
+  uni.switchTab({ url: "/pages/index/index" })
+}
+
 function confirmSwitch(item) {
   if (switching.value || isCurrent(item)) return
+  switchLocked.value = true
+  switchError.value = ""
+  switchCompleted.value = false
   uni.showModal({
     title: "切换园所",
     content: `切换后将只显示「${item.name}」的数据，未保存的操作会失效。`,
     confirmText: "切换",
     success(result) {
-      if (!result.confirm) return
+      if (!result.confirm) {
+        switchLocked.value = false
+        return
+      }
       doSwitch(item)
+    },
+    fail() {
+      switchLocked.value = false
     }
   })
 }
 
 async function doSwitch(item) {
-  if (switching.value) return
+  if (switchingID.value > 0) return
   switchingID.value = item.kindergarten_id
   try {
-    await switchKindergarten(item.kindergarten_id)
+    const result = await switchKindergarten(item.kindergarten_id)
+    // API 层已落盘新会话；页面本地 user 也要同步，否则导航失败时仍把旧园标成“当前使用中”。
+    user.value = result?.user || getUser()
+    // 品牌跟随当前园：先清掉旧 logo/颜色，再后台刷新目标园。
+    // 品牌是装饰层，不能阻塞已成功切园的完成态与首页导航。
+    brand.value = null
+    logoFailed.value = false
+    loadCurrentKindergartenBrand(items.value, item.kindergarten_id)
+      .then((nextBrand) => {
+        if (switchCompleted.value && currentKindergartenID.value === item.kindergarten_id) {
+          brand.value = nextBrand
+          logoFailed.value = false
+        }
+      })
+      .catch((err) => {
+        console.warn("[kindergartens] brand refresh failed:", err?.message || err)
+      })
+    switchCompleted.value = true
     uni.showToast({ title: `已切换到${item.name}`, icon: "none" })
     // 等 toast 露出再走：switchTab 会销毁当前页，立即跳转会让结果一闪而过。
-    setTimeout(() => {
-      uni.switchTab({ url: "/pages/index/index" })
-    }, 600)
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    try {
+      await new Promise((resolve, reject) => {
+        uni.switchTab({
+          url: "/pages/index/index",
+          success: resolve,
+          fail: reject
+        })
+      })
+    } catch {
+      switchError.value = `已切换到${item.name}，但返回首页失败，请手动返回`
+      uni.showToast({ title: "已切换，返回首页失败", icon: "none" })
+    }
   } catch (err) {
     if (err?.code !== 40100) {
-      uni.showToast({ title: err?.message || "切换失败，请稍后再试", icon: "none" })
+      const message = err?.message || "切换失败，请稍后再试"
+      switchError.value = message
+      uni.showToast({ title: message, icon: "none" })
     }
   } finally {
     switchingID.value = 0
+    switchLocked.value = false
   }
 }
 
@@ -178,6 +233,12 @@ onLoad(load)
         仅展示你在本小程序中已加入的园所。切换后，首页、成长与接送都会按目标园重新加载。
       </text>
 
+      <view v-if="switchError" class="kg-card kg-switch-error" role="alert">
+        <text class="switch-error-text">{{ switchError }}</text>
+        <button v-if="switchCompleted" class="state-btn state-btn--ghost" @click="returnHome">返回首页</button>
+        <button v-else class="state-btn state-btn--ghost" @click="returnToProfile">返回我的</button>
+      </view>
+
       <!-- 加载 -->
       <view v-if="state === 'loading'" class="kg-list">
         <view v-for="i in 2" :key="i" class="kg-card kg-skeleton">
@@ -196,7 +257,10 @@ onLoad(load)
         </view>
         <text class="state-title">园所列表加载失败</text>
         <text class="state-desc">{{ loadError }}</text>
-        <button class="state-btn" @click="retry">重试</button>
+        <view class="state-actions">
+          <button class="state-btn" @click="retry">重试</button>
+          <button class="state-btn state-btn--ghost" @click="returnToProfile">返回我的</button>
+        </view>
       </view>
 
       <!-- 空 -->
@@ -206,6 +270,7 @@ onLoad(load)
         </view>
         <text class="state-title">还没有加入任何园所</text>
         <text class="state-desc">园所由园方邀请加入，开通后重新进入本页即可看到。</text>
+        <button class="state-btn state-btn--ghost" @click="returnToProfile">返回我的</button>
       </view>
 
       <!-- 列表 -->
@@ -322,6 +387,19 @@ onLoad(load)
   font-size: $typography-font-size-sm2;
   line-height: 1.6;
   color: $color-text-muted;
+}
+
+.kg-switch-error {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: $spacing-sm;
+  background: $color-semantic-danger-bg;
+}
+
+.switch-error-text {
+  font-size: $typography-font-size-sm2;
+  line-height: 1.6;
+  color: $color-semantic-danger;
 }
 
 .kg-list {
@@ -564,6 +642,22 @@ onLoad(load)
   color: $color-bg-card;
   background: $color-brand-primary;
   border-radius: $border-radius-full;
+}
+
+.state-actions {
+  display: flex;
+  gap: $spacing-sm;
+  margin-top: $spacing-sm;
+}
+
+.state-actions .state-btn {
+  margin-top: 0;
+}
+
+.state-btn--ghost {
+  color: $color-text-body;
+  background: transparent;
+  border: 1rpx solid $color-border-subtle;
 }
 
 .state-btn::after {

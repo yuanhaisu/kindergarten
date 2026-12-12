@@ -3,7 +3,7 @@ package service
 import (
 	"context"
 	"os"
-	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,9 +13,9 @@ import (
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
 
-	"kindergarten-server/internal/config"
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
+	"kindergarten-server/internal/testutil/testdb"
 )
 
 // 晨检闭环回归：标签服务端派生、越界拒绝、条件更新、家长通知与投递失败可见。
@@ -34,20 +34,17 @@ const (
 
 func openHealthTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	cfgPath := filepath.Join("..", "..", "configs", "app.ini")
-	if _, err := os.Stat(cfgPath); err != nil {
-		t.Skipf("跳过：找不到 %s（本地无 DB 配置）", cfgPath)
+	dsn := strings.TrimSpace(os.Getenv(testdb.TestDSNEnv))
+	if dsn == "" {
+		if testdb.RequireMySQL() {
+			t.Fatalf("晨检 DB 测试必须设置 %s（%s 已设置，缺库必须失败而不是跳过）", testdb.TestDSNEnv, testdb.RequireDBEnv)
+		}
+		t.Skip("pending: 晨检 DB 测试必须显式设置 KDG_TEST_MYSQL_DSN；拒绝回退开发/生产库")
 	}
-	cfg, err := config.Load(cfgPath)
-	require.NoError(t, err)
-	if cfg.MySQL.DSN == "" {
-		t.Skip("跳过：MySQL DSN 为空")
+	if err := testdb.Guard(dsn, ""); err != nil {
+		t.Fatalf("晨检测试库护栏失败: %v", err)
 	}
-	db, err := gorm.Open(mysql.Open(cfg.MySQL.DSN), &gorm.Config{
-		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-	})
-	require.NoError(t, err)
-	closeServiceTestDB(t, db)
+	db := testdb.Open(t)
 	return db
 }
 
@@ -225,6 +222,10 @@ func TestHealthCheckSubmit_ObserveNotifiesParent(t *testing.T) {
 		First(&msg).Error)
 	assert.Contains(t, msg.Title, "需观察")
 	assert.Equal(t, hcTestCheck, msg.ReferenceID)
+	assert.Equal(t, domain.MessageContextChild, msg.Context)
+	assert.Equal(t, hcTestKG, msg.KindergartenID)
+	assert.Equal(t, hcTestStudent, msg.StudentID)
+	assert.Equal(t, domain.MessageContextSourceHealthCheck, msg.ContextSource)
 }
 
 func TestHealthCheckSubmit_HealthyDoesNotNotify(t *testing.T) {
@@ -273,9 +274,9 @@ func TestHealthCheckSubmit_NotifyFailureKeepsConclusion(t *testing.T) {
 	f := newHealthFixture(t)
 
 	// 用一条已关闭的连接构造消息仓储，模拟投递失败；晨检主库仍然可用。
-	cfg, err := config.Load(filepath.Join("..", "..", "configs", "app.ini"))
-	require.NoError(t, err)
-	brokenDB, err := gorm.Open(mysql.Open(cfg.MySQL.DSN), &gorm.Config{
+	dsn := strings.TrimSpace(os.Getenv(testdb.TestDSNEnv))
+	require.NotEmpty(t, dsn)
+	brokenDB, err := gorm.Open(mysql.Open(dsn), &gorm.Config{
 		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
 	})
 	require.NoError(t, err)
@@ -564,4 +565,117 @@ func TestGetQueueWithPolicy_IncludesPolicy(t *testing.T) {
 	require.Len(t, res.List, 1)
 	assert.False(t, res.Policy.TemperatureRequired)
 	assert.InDelta(t, DefaultFeverThreshold, res.Policy.FeverThreshold, 1e-9)
+}
+
+func TestGetStats_IncludesDropOffWithoutHealthCheck(t *testing.T) {
+	f := newHealthFixture(t)
+	require.NoError(t, f.db.Unscoped().Where("id = ?", hcTestCheck).Delete(&domain.MorningHealthCheck{}).Error)
+
+	stats, err := f.svc.GetStats(context.Background(), hcTestKG, time.Now().Format("2006-01-02"))
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), stats.TotalStudents)
+	require.Len(t, stats.ByClass, 1)
+	assert.Equal(t, int64(1), stats.ByClass[0].Total)
+	assert.Equal(t, int64(1), stats.ByClass[0].Pending)
+	assert.Zero(t, stats.ByClass[0].Completed)
+}
+
+func TestGetQueueWithPolicy_LeftJoinIncludesDropOffWithoutHealthCheck(t *testing.T) {
+	f := newHealthFixture(t)
+	require.NoError(t, f.db.Unscoped().Where("id = ?", hcTestCheck).Delete(&domain.MorningHealthCheck{}).Error)
+
+	var pickup domain.PickupRecord
+	require.NoError(t, f.db.Where("id = ?", hcTestPickup).First(&pickup).Error)
+	res, err := f.svc.GetQueueWithPolicy(context.Background(), hcTestKG, nil, pickup.Date.Format("2006-01-02"))
+	require.NoError(t, err)
+	require.Len(t, res.List, 1)
+	assert.Zero(t, res.List[0].ID, "尚无晨检行的送入队列项必须暴露 id=0，由提交路径前向建行")
+	assert.Equal(t, hcTestPickup, res.List[0].PickupRecordID)
+	assert.Equal(t, hcTestStudent, res.List[0].StudentID)
+	assert.Equal(t, int8(domain.HealthCheckPending), res.List[0].CheckStatus)
+}
+
+func TestGetQueueWithPolicy_ExcludesPickUpAndDirtyTenantLinks(t *testing.T) {
+	f := newHealthFixture(t)
+	day := time.Now().Format("2006-01-02")
+
+	require.NoError(t, f.db.Model(&domain.PickupRecord{}).Where("id = ?", hcTestPickup).Update("type", domain.PickupTypePickUp).Error)
+	res, err := f.svc.GetQueueWithPolicy(context.Background(), hcTestKG, nil, day)
+	require.NoError(t, err)
+	assert.Empty(t, res.List, "接走记录不是晨检队列")
+
+	require.NoError(t, f.db.Model(&domain.PickupRecord{}).Where("id = ?", hcTestPickup).Updates(map[string]any{
+		"type":            domain.PickupTypeDropOff,
+		"kindergarten_id": hcTestKG + 999,
+	}).Error)
+	res, err = f.svc.GetQueueWithPolicy(context.Background(), hcTestKG, nil, day)
+	require.NoError(t, err)
+	assert.Empty(t, res.List, "跨园送入记录不得进入队列")
+
+	require.NoError(t, f.db.Model(&domain.PickupRecord{}).Where("id = ?", hcTestPickup).Updates(map[string]any{
+		"kindergarten_id": hcTestKG,
+		"class_id":        hcTestClass + 999,
+	}).Error)
+	res, err = f.svc.GetQueueWithPolicy(context.Background(), hcTestKG, nil, day)
+	require.NoError(t, err)
+	assert.Empty(t, res.List, "班级关联脏数据不得进入可提交队列")
+}
+
+// 队列/统计的 JOIN 必须校验幼儿班级与送入班级一致、晨检行的 student/class 与送入事实一致；
+// api-doctor/01-health.md 承诺「班级/幼儿关联不一致的脏数据不进入队列」。
+func TestGetQueueAndStats_ExcludeStudentClassAndHealthCheckDirtyLinks(t *testing.T) {
+	f := newHealthFixture(t)
+	day := time.Now().Format("2006-01-02")
+	ctx := context.Background()
+
+	// 脏数据 1：幼儿当前班级与送入记录班级不一致 → 队列与统计都不得纳入。
+	// goose 干净库有 fk_students_class，不能写不存在的班级：建一个真实存在的「另一班」，
+	// 既满足外键，又能覆盖「幼儿班级 ≠ 送入班级」的脏关联。
+	dirtyClass := &domain.Class{
+		BaseModel:      domain.BaseModel{ID: hcTestClass + 999},
+		KindergartenID: hcTestKG,
+		Name:           "晨检脏数据班",
+	}
+	require.NoError(t, f.db.Create(dirtyClass).Error)
+	t.Cleanup(func() {
+		// 先恢复幼儿班级再删占位班：fk_students_class 是 RESTRICT，若断言失败提前返回，
+		// 不恢复会让删除被外键静默拒绝、固定 ID 泄漏导致下一轮撞主键。
+		f.db.Unscoped().Model(&domain.Student{}).Where("id = ?", hcTestStudent).Update("class_id", hcTestClass)
+		f.db.Unscoped().Where("id = ?", dirtyClass.ID).Delete(&domain.Class{})
+	})
+	require.NoError(t, f.db.Model(&domain.Student{}).Where("id = ?", hcTestStudent).Update("class_id", dirtyClass.ID).Error)
+	queue, err := f.svc.GetQueueWithPolicy(ctx, hcTestKG, nil, day)
+	require.NoError(t, err)
+	assert.Empty(t, queue.List, "幼儿班级与送入班级不一致的脏数据不得进入队列")
+	stats, err := f.svc.GetStats(ctx, hcTestKG, day)
+	require.NoError(t, err)
+	assert.Zero(t, stats.TotalStudents)
+	assert.Empty(t, stats.ByClass)
+	require.NoError(t, f.db.Model(&domain.Student{}).Where("id = ?", hcTestStudent).Update("class_id", hcTestClass).Error)
+
+	// 脏数据 2：晨检行挂同一 pickup，但 student/class 与送入事实不一致 →
+	// 不得把别的幼儿的结论当成该队列项已完成。
+	require.NoError(t, f.db.Unscoped().Where("id = ?", hcTestCheck).Delete(&domain.MorningHealthCheck{}).Error)
+	require.NoError(t, f.db.Create(&domain.MorningHealthCheck{
+		SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: hcTestCheck}},
+		KindergartenID:  hcTestKG,
+		ClassID:         hcTestClass,
+		StudentID:       hcTestStudent + 1,
+		PickupRecordID:  hcTestPickup,
+		Date:            time.Now().Format("2006-01-02"),
+		CheckStatus:     domain.HealthCheckCompleted,
+		OverallStatus:   domain.HealthOverallReject,
+	}).Error)
+	queue, err = f.svc.GetQueueWithPolicy(ctx, hcTestKG, nil, day)
+	require.NoError(t, err)
+	require.Len(t, queue.List, 1)
+	assert.Zero(t, queue.List[0].ID, "脏晨检行不得被当作该幼儿的已完成记录")
+	assert.Equal(t, int8(domain.HealthCheckPending), queue.List[0].CheckStatus)
+	assert.Equal(t, int8(domain.HealthOverallHealthy), queue.List[0].OverallStatus)
+	stats, err = f.svc.GetStats(ctx, hcTestKG, day)
+	require.NoError(t, err)
+	require.Len(t, stats.ByClass, 1)
+	assert.Equal(t, int64(1), stats.ByClass[0].Total)
+	assert.Equal(t, int64(1), stats.ByClass[0].Pending)
+	assert.Zero(t, stats.ByClass[0].Completed)
 }

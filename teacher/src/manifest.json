@@ -8,6 +8,7 @@
   "app-plus": {},
   "mp-weixin": {
     "appid": "wxdeb4de82650bc2a9",
+    "navigateToMiniProgramAppIdList": ["wxdf989efff8796c53"],
     "setting": {
       "urlCheck": false,
       "es6": true,

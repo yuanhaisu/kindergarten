@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-09",
+  "generatedAt": "2026-12-12",
   "baseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd"
@@ -20,11 +20,11 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-01-home.md",
-        "hash": "549f7e812fcd889cf1312e55ffc7590b6c5cf3b2b472d499e638b13986e88f64"
+        "hash": "0d889c74bb2b9d7ce822b4dbbcbc5ca34b8e665f0e71e7b8f3eb3bf09e2a0d8b"
       },
       "contracts": {
-        "backend/api/api-common.md": "44784ee67dccd083930ccfc2cf6f05b66821ee7c39b8975ac02bdcad9dd476bc",
-        "backend/api/api-parent/01-home.md": "6bff6ba86d64077db30620c9afe8628ddc2bcf5e5f95ac71a8a7a6d362ff99f0"
+        "backend/api/api-common.md": "8550906ed5d30a9fa04974bd4b17856f587a37ef24a05cf10ce8409a9491015a",
+        "backend/api/api-parent/01-home.md": "eac36f8a75e7d777d94b355b6392a6c2aff1b7c26ac16206d6b663737a557c92"
       },
       "states": [
         "default",
@@ -34,8 +34,8 @@
         "phone-error",
         "child-required"
       ],
-      "reviewedAt": "2026-12-07",
-      "reason": "api-common contract hash updated for consent source; no page behavior change"
+      "reviewedAt": "2026-12-12",
+      "reason": "PR #328: api-common.md explicit-context wording only, no behavior/contract-shape change"
     },
     "parent/06-notice-index": {
       "scope": "v1",
@@ -51,10 +51,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-06-notice-index.md",
-        "hash": "c9f953b320607d98df2488d72ddf217327900113c858ed805128f9f189548b7e"
+        "hash": "0a753ad640062241ecb66fe03741b435415bbe65a63681481e2a40dafed5ddba"
       },
       "contracts": {
-        "backend/api/api-parent/02-notice.md": "a580f96b608cf4b02f4de4c7c605ed35061aa313eac8c5b29746e2c278265b0b"
+        "backend/api/api-parent/02-notice.md": "d63f12d6b68e3569e08e301ce2b17bfdecf345798f1fd7388cbcff1f82a8bdc4"
       },
       "states": [
         "default",
@@ -62,8 +62,8 @@
         "filter-pending",
         "confirmed"
       ],
-      "reviewedAt": "2026-12-01",
-      "reason": "W2-2b P2 收口：AC 格式统一 + 读/确认写读措辞（#269/#270 P2）"
+      "reviewedAt": "2026-12-11",
+      "reason": "#309 DNA B implementation; runtime acceptance pending #325"
     },
     "parent/07-notice-detail": {
       "scope": "v1",
@@ -79,16 +79,16 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-07-notice-detail.md",
-        "hash": "58060a4fd1305740538e652986846037c1b3e361c136af3c32bf096ce0010612"
+        "hash": "bbca74c23ff4444ec769115e4f0f9e66f2473bee7e47871b725467ecf97b633a"
       },
       "contracts": {
-        "backend/api/api-parent/02-notice.md": "a580f96b608cf4b02f4de4c7c605ed35061aa313eac8c5b29746e2c278265b0b"
+        "backend/api/api-parent/02-notice.md": "d63f12d6b68e3569e08e301ce2b17bfdecf345798f1fd7388cbcff1f82a8bdc4"
       },
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-12-01",
-      "reason": "W2-2b P2 收口：AC 格式统一 + 读/确认写读措辞（#269/#270 P2）"
+      "reviewedAt": "2026-12-12",
+      "reason": "#309 review r1: AC10/Q3 + 缺口补充保存前自动刷新签名重试一次、仅图片可保存"
     },
     "parent/07a-notice-confirm": {
       "scope": "v1",
@@ -104,10 +104,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-07a-notice-confirm.md",
-        "hash": "33782ce0bbeb283b504f24b3d2cde25b340349a69ff9a2d9468494a84b553e2d"
+        "hash": "4a804641144433b4978d7ad1965e3cff7e9d22feef166845af895b6ac505f454"
       },
       "contracts": {
-        "backend/api/api-parent/02-notice.md": "a580f96b608cf4b02f4de4c7c605ed35061aa313eac8c5b29746e2c278265b0b"
+        "backend/api/api-parent/02-notice.md": "d63f12d6b68e3569e08e301ce2b17bfdecf345798f1fd7388cbcff1f82a8bdc4"
       },
       "states": [
         "default",
@@ -116,27 +116,27 @@
         "error",
         "revoked"
       ],
-      "reviewedAt": "2026-12-01",
-      "reason": "W2-2b P2 收口：AC 格式统一 + 读/确认写读措辞（#269/#270 P2）"
+      "reviewedAt": "2026-12-12",
+      "reason": "#309 review r1: 40013/404 均进入撤回只读态，撤回且曾确认不显示确认 banner"
     },
     "teacher/08-notice-index": {
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08-notice-index",
-        "hash": "4999a56ece9b85e93cd42e21496ea0d38fc20a303b9ea148fae8357282d65425",
+        "hash": "dadbc9fa082eb500492825bb8454a5cb46d9b60ba20241f9737cf6521f585867",
         "files": {
-          "index.html": "fc2bdac858495b7b712b1318fa62cce27cbcf4717c5a1cb080a8d67eec1ca047",
+          "index.html": "b4859e2eeb53a31cb35a894ed93dd4b48cdc8af786e2c8189422a72b0ab7f16f",
           "styles.css": "b46b9a077d9348a52c3deff891444beb72102c81a64c4abbdb76dbc999650b43",
-          "app.js": "be864eac50bbf4e2fef5d3b75ca84d3830c2eb9b920dced647dd6fd0d96c5483",
-          "notes.md": "89cd68e65dd04f6115e8bc4cce8eeda2339e518bdfbc88feae3817b0dae13de4"
+          "app.js": "949cad428dcc5eaa6dc31a85f325e8a194ba6682c97601dc0d4dff7988f254c2",
+          "notes.md": "9618bb3369807ee17f21d85e815e8307b17375beb0a44abad1d45b29c6412c0d"
         }
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08-notice-index.md",
-        "hash": "822a663eead4a6d36d3a756c6108cb64695675cf654d820160e7671ff363d50a"
+        "hash": "acae25f9427330d5626d6d005074aa25b242a92bb124feba40ed2e407c590d3d"
       },
       "contracts": {
-        "backend/api/api-teacher/04-notices.md": "554f2258373c911231ed72ee77001ed8b87b729ce25fa6db4358b121774c7116"
+        "backend/api/api-teacher/04-notices.md": "49fbf9a4776875ef0641345691b9af51a4d9d070b2bd20c2385b8b880a208cd8"
       },
       "states": [
         "default",
@@ -144,31 +144,29 @@
         "filter-empty",
         "detail-sheet",
         "read-status-sheet",
-        "remind-success",
-        "error",
-        "failed-variant"
+        "error"
       ],
-      "reviewedAt": "2026-12-01",
-      "reason": "PR 272 review P2：待确认筛选下的卡对齐实现（先开详情）"
+      "reviewedAt": "2026-12-11",
+      "reason": "2026-12-12 #317 empty-state actions and v1 evidence cleanup; runtime pending #326"
     },
     "teacher/08a-notice-detail": {
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08a-notice-detail",
-        "hash": "91cb553199cf4ec0496188f98a1608e0d547bcc0574838019917501ed4278081",
+        "hash": "ff38fa66e85ad3f17617b6595cb2d23abf7810aea45d399f2ae84b88abb5706f",
         "files": {
-          "index.html": "3e5e527b648c1e13964656e9d670771ea79255438ea177e7e6e6524e5b0fea29",
+          "index.html": "e09ba96ada142a6855d53e37aa60280a808e1c73ef7c48647d8e6011941aa48c",
           "styles.css": "b1ed47ab8dc619445fbd6bb895ca64d1b8a87a967299fda7c29711308e614956",
-          "app.js": "f30baa13fb2d2b1b16f614c85c2a592fe58a76a8efbbfabc54249440cd71e4f9",
-          "notes.md": "a3f729b779e379c36fd9608eb878d8b781645d1855ee67f257fc58638dd1e4c7"
+          "app.js": "a92a69c777ad03ca735df150fe00fc7af16f5277e5d543860d4aacd04233a896",
+          "notes.md": "a0086e3e86a72a1f11eaed088280d20fca4e507baff372c1fca19daececde8f7"
         }
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08a-notice-detail.md",
-        "hash": "718556ed31fef471fcbe2ebf8a2f707b734c6d8e8e9b3591bcc1207c8bb5dda7"
+        "hash": "669c15dcd10196ceb8a22415e546b594edf976ab8c4556fc2877c490d64deb9a"
       },
       "contracts": {
-        "backend/api/api-teacher/04-notices.md": "554f2258373c911231ed72ee77001ed8b87b729ce25fa6db4358b121774c7116"
+        "backend/api/api-teacher/04-notices.md": "49fbf9a4776875ef0641345691b9af51a4d9d070b2bd20c2385b8b880a208cd8"
       },
       "states": [
         "published",
@@ -176,34 +174,30 @@
         "scheduled",
         "revoked",
         "share",
-        "revoke-confirm",
-        "delete-confirm",
-        "cancel-confirm",
         "attachment",
-        "error",
-        "failed"
+        "error"
       ],
-      "reviewedAt": "2026-12-01",
-      "reason": "PR 272 review P2：撤回前数据对齐 W2-2 已关闭"
+      "reviewedAt": "2026-12-11",
+      "reason": "2026-12-12 #317 retired actions removed from evidence; share BLOCKED; runtime pending #326"
     },
     "teacher/08b-notice-receipts": {
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08b-notice-receipts",
-        "hash": "f90d4bb42fcf977211aef1d98216c193668d9b4d9733f715bf231ad20956640b",
+        "hash": "64769c170fa39ce38df7a461cf343058653f0439b83e7c875a74d5af01c4f5ec",
         "files": {
-          "index.html": "a34151501bae77ce17890efc1a439b4544d63f3e0fff12db5c34a13f8f9400d9",
+          "index.html": "e7583191ab9264af2359cce9d117b9725e512cce693e7f0d544ae59c3d5f0d08",
           "styles.css": "dae0cd0aaa5e6669e2695903d811cbb34d2e68b334fd96a6aba9c5374ca6afa3",
-          "app.js": "9d3395fcee85e7e2ad4fd0679b416eb479b1633140d37dc29645cf175003a135",
-          "notes.md": "74b2899288fa761ffe0f6912bbfa3f7acdc792c1eb0b915be7cb696d772689e0"
+          "app.js": "9261ce0a748147120dac8f61d06094a818f692edb3d33c7e1b3d130f5067e1d8",
+          "notes.md": "b9dcaedee19961a0e83f04b73d7924e51a8edf0a088841a40a71cc817865d7ee"
         }
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08b-notice-receipts.md",
-        "hash": "381dd09218b980a80d3bf75f2be922167e5c0d9ed23e52516ec9203a1b740022"
+        "hash": "c179c80c9c8db8e98f1d3a036d8cddc27a1ce7a5856be36dc125a9d5804cdc8c"
       },
       "contracts": {
-        "backend/api/api-teacher/04-notices.md": "554f2258373c911231ed72ee77001ed8b87b729ce25fa6db4358b121774c7116"
+        "backend/api/api-teacher/04-notices.md": "49fbf9a4776875ef0641345691b9af51a4d9d070b2bd20c2385b8b880a208cd8"
       },
       "states": [
         "unread",
@@ -214,11 +208,10 @@
         "remind-success",
         "no-confirm",
         "no-stats",
-        "send-failed",
         "error"
       ],
-      "reviewedAt": "2026-12-01",
-      "reason": "PR 272 review：need_confirm=false 已读行与已撤回回执提示对齐实现（ada59ea1）"
+      "reviewedAt": "2026-12-11",
+      "reason": "#315 动态模块边界修复合并 #317：吸收最新通知/家庭接口契约与 PRD 语义，行为与验收未扩大。"
     },
     "teacher/09-tasks-index": {
       "scope": "v1",
@@ -234,10 +227,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-09-tasks-index.md",
-        "hash": "3d121c4869005cf7f8e1c6b2925e185585ca1cc851ef3bcfdb5eff14df6a36f0"
+        "hash": "d4116b544629350a05600523e120ed7016b5d29af00bed35cafb44945c25db7b"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "8425c30d11988b45e7432c01f18e285f1f0f49e71b7a135943c2eb88195d2e0a"
+        "backend/api/api-teacher/09-class-and-tasks.md": "b5f73805f10e40f696498da6ca59a10d24287d935a20eb615492b24e26249400"
       },
       "states": [
         "default",
@@ -248,8 +241,8 @@
         "empty",
         "light"
       ],
-      "reviewedAt": "2026-12-05",
-      "reason": "C5 final review fix: 老师任务契约新增 combined detail 与补交字段说明"
+      "reviewedAt": "2026-12-11",
+      "reason": "#318 final share/state fixes; runtime DNA evidence remains pending #326"
     },
     "parent/21-tasks": {
       "scope": "v1",
@@ -322,71 +315,55 @@
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail",
-        "hash": "7e72a596ef3f3cf6fdae645ca2312624c1e009e79e54ce9acd74f3a09abf79e3",
+        "hash": "dd53259a51383c55eb587d39fcd5f43192d2d30d227241148766aac858719760",
         "files": {
-          "index.html": "8599905354048f4ddf9e0492317a319de0f77954e85a9dd5f1758a31668ce5d9",
-          "styles.css": "b8cbb3a9ca2c4647f8817f016786b429c0cb0e141daaba31d339e125c6d9842a",
-          "app.js": "e6b427b1d908d7fdba9d963b970f348a4373b89732942dd56886972cb7321cb6",
-          "notes.md": "0e224f57b50d5072e33ced3e8438d283011358373d84de7b9ededf261cfd987b"
+          "index.html": "87cd5a827084ff9e13cf27492274c0b056d7af526c688082ab47581bd9289d6c",
+          "styles.css": "ad17b84b0b2f598c402c9d5298b212751d92be46f64e3284f1383d6002ee606e",
+          "app.js": "8dae289973ff43ea2c0d184d7410b7ef6cf9c66f52ecb325e2998778e3d68546",
+          "notes.md": "000f749ee93aef347926c923b79d7427ad9b38bcfab4af18bb308c1a56094536"
         }
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-10-tasks-detail.md",
-        "hash": "3f3e843c00c48252fcb8d8eaa3ebfde82f7c2aceeebed53130ecd173672777cf"
+        "hash": "9ecbb15547a3d97730e79dd72e9ac2168f36007c348384b7d8debc0d877a6f78"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "8425c30d11988b45e7432c01f18e285f1f0f49e71b7a135943c2eb88195d2e0a"
+        "backend/api/api-teacher/09-class-and-tasks.md": "b5f73805f10e40f696498da6ca59a10d24287d935a20eb615492b24e26249400"
       },
       "states": [
         "pending",
         "parent-withdrawn",
-        "select",
-        "batch-sticker",
-        "batch-result",
-        "batch-partial",
         "submitted",
         "modified",
         "sheet",
-        "voice-text",
         "closed",
         "closed-next",
         "supplement",
         "supplement-sent",
-        "missing",
-        "invite-roster",
         "no-submissions",
-        "share-card",
-        "remind-confirm",
-        "remind-sending",
-        "remind-success",
-        "remind-partial",
-        "remind-unbound",
-        "end-confirm",
-        "ended",
-        "withdraw-confirm",
-        "withdrawn"
+        "share-card"
       ],
-      "reviewedAt": "2026-12-05",
-      "reason": "C5 final review fix: 标记批量回应 Out of Scope 并使用 combined detail 同一 RR 快照"
+      "reviewedAt": "2026-12-11",
+      "reason": "#318 remove unreferenced G9 prototype CSS selectors; v1 behavior unchanged"
     },
     "teacher/10a-tasks-create": {
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10a-tasks-create",
-        "hash": "4d7e255b037fdeac0ed7d4dcccddeae8ad50e0cd11ce807d473ac9f22afa851c",
+        "hash": "622a60998cbb3c31c3a41356eb023a02e8d6852d55715bf71dd71756842255fc",
         "files": {
-          "index.html": "140eaaa7e2ea937f34ecb2ba0a9af5ac73e7b98d382433243f866e01631a8029",
-          "styles.css": "beabd44c708d5080c1d05912f5c90d35446b12528aba1812e999aa2103fb1846",
-          "app.js": "68700d549e599e3e387fc6154be64ff6109861f4ec2cf6eee1736c2a5f2cf2fb",
-          "notes.md": "6718ad52440e0d314635c521671917de5c78e48731bb777011e73bc099cff6f6"
+          "index.html": "7cf975bbb054f6a051781b0b0f4039c42470ef1cf3fb07b8ba3d6b761cbd3ebd",
+          "styles.css": "cc9540a72eee03aaf9e71a68bd3829f4b90439bb5e5d565fd92b90283bb02838",
+          "app.js": "1b4ac03002c2d20b0fffbfcf7e09346a7c125a55cb42824f0dba1734f92d1c6b",
+          "notes.md": "f81a8c6246f39bc6a7f35ac7a3290081d516f8f48cd76e58afe6f00bd9367550"
         }
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-10a-tasks-create.md",
-        "hash": "f4820d60fb202d8447dc8325587c0d171a8b017c6afcab0ca399d380b7811a84"
+        "hash": "dfd2f62e41e07680d7610b6ceeb31a4868ba8f7abd605ce8906c868c5c26384d"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "8425c30d11988b45e7432c01f18e285f1f0f49e71b7a135943c2eb88195d2e0a"
+        "backend/api/api-teacher/09-class-and-tasks.md": "b5f73805f10e40f696498da6ca59a10d24287d935a20eb615492b24e26249400"
       },
       "states": [
         "default",
@@ -402,36 +379,40 @@
         "error",
         "late"
       ],
-      "reviewedAt": "2026-12-05",
-      "reason": "C5 final review fix: 10a 创建/编辑补交开关与 combined detail 对齐 #277/#278"
+      "reviewedAt": "2026-12-11",
+      "reason": "#318 final share/state fixes; runtime DNA evidence remains pending #326"
     },
     "teacher/01-growth-create": {
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/01-growth-create",
-        "hash": "58b3d8e415d455ad24219abe93fcca4b317bb10d64f8aee38383e06bb51ae13d",
+        "hash": "80d31b4787637e140c59f6c56d0da8adfaf71d7cd6ab7af3096006ece43bd995",
         "files": {
-          "index.html": "17a274b18812b796f2f2a23b78fdd626bd138166ee112fe0669159bba31522c7",
-          "styles.css": "4090ba44d95427d1ffcfacc42fe2f3bc996aca82ca9213842d15a14f130aa9a0",
-          "app.js": "741a9d02ab18e10c64123a533787381f952a7b05933be15ad166b04b8e4a3742",
-          "notes.md": "f801c65385bebf34c72bb170eedba6b97c1334d470246a956c89e896bac16996"
+          "index.html": "e1f243ce154411a3d1d834bce66408079256bb36940c48b3ac6e089f84246113",
+          "styles.css": "38d6df98f12249b97246c460336e456f08c66ff0c4e5f80ee1b2b659fccc5420",
+          "app.js": "4611ed3930b896eb2d3481056c861ab69b98fed3e27063fda3cde0eb01358b64",
+          "notes.md": "21a9190e5c28bdb52b481e256d16d6be3ec9ed5a38b99aea098485ea41f51e25"
         }
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-01-growth-create.md",
-        "hash": "8465f4bd22ec3d95ee3f201e40c23348eed01881968c310d7e2683cfeba37e35"
+        "hash": "499b9a20627e4e8aa04d25140572fc0e59c1bad16861acd180389c8dc6d77911"
       },
       "contracts": {
         "backend/api/api-teacher/06-growth.md": "362f9bfc6567ac24015b3097f268aa7a57f53d1581b3bf51530cbed5a30997fa"
       },
       "states": [
-        "empty",
-        "ready",
-        "published",
+        "default",
+        "photo-text",
+        "text",
+        "publishing",
+        "success",
+        "error",
+        "expired-readonly",
         "edit"
       ],
-      "reviewedAt": "2026-12-09",
-      "reason": "W4-1 sync_to_feed 缺省语义明确与个体可见性回归"
+      "reviewedAt": "2026-12-11",
+      "reason": "#316 final: keep 06/07 baseline TCs out of 01 v1 trace; DNA/runtime evidence pending #326"
     },
     "teacher/02-home-feed": {
       "scope": "v1",
@@ -447,18 +428,18 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-02-home-feed.md",
-        "hash": "333f11fa99ddfd4806e4375a04b4710971fb2a3ba68daf44241dcb7c702b3ea6"
+        "hash": "9e51b989c9a78f7beb7652b43aee40d456303b026f16555c2657059fc3bff92a"
       },
       "contracts": {
-        "backend/api/api-teacher/03-home.md": "bdb984fc4c7e841ba1cc12e733598578ce0e0a85de15f2155b188ef6e018765d"
+        "backend/api/api-teacher/03-home.md": "167a0181217d9f3361309a0f54f068b10a486b5a9993ed5d32da5f5be31dbcc9"
       },
       "states": [
         "default",
         "todos",
         "roster"
       ],
-      "reviewedAt": "2026-11-29",
-      "reason": "P2 teacher closeout: design-v1.0.2 / eadbf0bd"
+      "reviewedAt": "2026-12-12",
+      "reason": "PR #328 final review: 03-home.md home-todo example id 由字符串改为数字，与实现/客户端一致，无行为变化"
     },
     "parent/11-growth": {
       "scope": "v1",
@@ -477,15 +458,15 @@
         "hash": "531189b559ca860d1caadb96dc46c032a24f1fb3ff6d54971e6a480729a3298d"
       },
       "contracts": {
-        "backend/api/api-parent/04-growth.md": "51b01c3ac6885504a60c07664d979a0048c4c8f0e94f3365c6b3738a8fafa655"
+        "backend/api/api-parent/04-growth.md": "e3968067ceeae85bf351a9cc7db0bf3992f34abd67d04d503fbe45fc32776ae6"
       },
       "states": [
         "default",
         "empty",
         "photo"
       ],
-      "reviewedAt": "2026-12-05",
-      "reason": "Head 1a5e44da；parent/11-growth PRD 行为真实点击验收 PASS。"
+      "reviewedAt": "2026-12-11",
+      "reason": "A03/#305 review fix: growth album contract clarifies aggregated total and album entitlement; runtime evidence pending"
     },
     "parent/12-growth-detail": {
       "scope": "v1",
@@ -504,13 +485,13 @@
         "hash": "f0dcf9430d015a68844daa25e1025fc54b26c2174d5cea5c1172b12f2f42aa4b"
       },
       "contracts": {
-        "backend/api/api-parent/04-growth.md": "51b01c3ac6885504a60c07664d979a0048c4c8f0e94f3365c6b3738a8fafa655"
+        "backend/api/api-parent/04-growth.md": "e3968067ceeae85bf351a9cc7db0bf3992f34abd67d04d503fbe45fc32776ae6"
       },
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-12-06",
-      "reason": "Parent DNA Wave 2 growth detail id validation real-click acceptance PASS"
+      "reviewedAt": "2026-12-11",
+      "reason": "A03/#305 review fix: shared growth contract hash refresh; runtime evidence pending"
     },
     "parent/13-growth-album": {
       "scope": "v1",
@@ -526,16 +507,16 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-13-growth-album.md",
-        "hash": "6fd2a039685c0d3946652445d1e1e8f79ed57e364ec026ec0215803885956ac8"
+        "hash": "9a3e7ddc90a284b6c4c1121f0459c222cb54882ba7fa2436bc649cfb9d503c74"
       },
       "contracts": {
-        "backend/api/api-parent/04-growth.md": "51b01c3ac6885504a60c07664d979a0048c4c8f0e94f3365c6b3738a8fafa655"
+        "backend/api/api-parent/04-growth.md": "e3968067ceeae85bf351a9cc7db0bf3992f34abd67d04d503fbe45fc32776ae6"
       },
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-12-02",
-      "reason": "W4-1 sync_to_feed 可见性语义补充（契约注释，非破坏性）"
+      "reviewedAt": "2026-12-11",
+      "reason": "A03/#305 review fix: album entitlement and viewer signature refresh; runtime evidence pending"
     },
     "parent/15-album-index": {
       "scope": "v1",
@@ -551,17 +532,17 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-15-album-index.md",
-        "hash": "57992b5dfeca3735be8a9819b828a80a9c3cae88735a2f07ce120d68a54bc508"
+        "hash": "39b1d5c6656fb4ded475827b20dccc817d9926b60d7624e8c4077654647a99ae"
       },
       "contracts": {
-        "backend/api/api-parent/13-class-albums.md": "a85c1c9cf0590424f5da91516190f3386c7a1b55216b04c3252ff2cb2d9d333b"
+        "backend/api/api-parent/13-class-albums.md": "81e04e48744783dbcf251f66875b5a52d6c9f098b9599804454138d5113247b6"
       },
       "states": [
         "default",
         "empty"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "P2 growth/album module: design-v1.0.2 / eadbf0bd"
+      "reviewedAt": "2026-12-11",
+      "reason": "A03/#305 final review: class-album contract summary and signed cover_urls; DNA evidence remains pending"
     },
     "parent/16-album-detail": {
       "scope": "v1",
@@ -577,16 +558,16 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-16-album-detail.md",
-        "hash": "669fa95bee5973464b2c832e9eddb77d337b4bf692bb33f647552ba637ffb47d"
+        "hash": "fbd7c4aa4c66c15990540461ac7d93b76e236d3da183ae76abdb8e2fa96a97c4"
       },
       "contracts": {
-        "backend/api/api-parent/13-class-albums.md": "a85c1c9cf0590424f5da91516190f3386c7a1b55216b04c3252ff2cb2d9d333b"
+        "backend/api/api-parent/13-class-albums.md": "81e04e48744783dbcf251f66875b5a52d6c9f098b9599804454138d5113247b6"
       },
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "P2 growth/album module: design-v1.0.2 / eadbf0bd"
+      "reviewedAt": "2026-12-11",
+      "reason": "A03/#305 final review: class-album contract summary and signed cover_urls; DNA evidence remains pending"
     },
     "parent/17-pickup": {
       "scope": "v1",
@@ -605,7 +586,7 @@
         "hash": "29d2fef875884d5ceffaa63363034fa58fd8d4c853a58cef7097a383fa825e52"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
+        "backend/api/api-parent/05-pickup.md": "5c3d377c575987a64ea80ce788a14abdc8f9c86e68647201e75aad3a1739f062"
       },
       "states": [
         "default",
@@ -615,8 +596,8 @@
         "undesignated",
         "no-auth"
       ],
-      "reviewedAt": "2026-12-09",
-      "reason": "PR #288 P1/P2: growth hide/unload invalidation"
+      "reviewedAt": "2026-12-11",
+      "reason": "A11/#311 contract correction: valid PUT phone example and allow_pickup=false cascade; runtime evidence remains pending #325"
     },
     "parent/18-pickup-qrcode": {
       "scope": "v1",
@@ -635,13 +616,13 @@
         "hash": "08c1aaaf4ba4a5bd007d30abc849174bcf647eed95e9796b0e7719c8fa1b9efc"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
+        "backend/api/api-parent/05-pickup.md": "5c3d377c575987a64ea80ce788a14abdc8f9c86e68647201e75aad3a1739f062"
       },
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fix: invalidate QR requests on hide/unload"
+      "reviewedAt": "2026-12-11",
+      "reason": "A11/#311 contract correction: valid PUT phone example and allow_pickup=false cascade; runtime evidence remains pending #325"
     },
     "parent/19-pickup-authorized": {
       "scope": "v1",
@@ -657,10 +638,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-19-pickup-authorized.md",
-        "hash": "00d2b45148d57b22ae68531d765108b93791183ff92854b192da0760a5436c78"
+        "hash": "de87510bf24bb1933da853950e8694c2fc74c36c1d864a85d8920145ae38ae7c"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
+        "backend/api/api-parent/05-pickup.md": "5c3d377c575987a64ea80ce788a14abdc8f9c86e68647201e75aad3a1739f062"
       },
       "states": [
         "default",
@@ -670,8 +651,8 @@
         "detail-rejected",
         "history"
       ],
-      "reviewedAt": "2026-12-09",
-      "reason": "PR #288 P2: teacher audit error mapping and neutral drop-off history"
+      "reviewedAt": "2026-12-12",
+      "reason": "PRD 19 证据行测试项数修正 48→49（#311 spec 复审文档 nit）"
     },
     "parent/20-pickup-authorized-create": {
       "scope": "v1",
@@ -687,17 +668,17 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-20-pickup-authorized-create.md",
-        "hash": "55e18d6452dc74a45a0c75dc76a85a3cecd748a2c7f9c34a1478464a7e2ba897"
+        "hash": "f3232984cd95cc96d6ee578840e42a91a4093b6961480ddf43675b4fdefbeca9"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
+        "backend/api/api-parent/05-pickup.md": "5c3d377c575987a64ea80ce788a14abdc8f9c86e68647201e75aad3a1739f062"
       },
       "states": [
         "default",
         "edit"
       ],
-      "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fix: shared pickup contract day-end 409 semantics"
+      "reviewedAt": "2026-12-11",
+      "reason": "A11/#311 contract correction: valid PUT phone example and allow_pickup=false cascade; runtime evidence remains pending #325"
     },
     "parent/08-leave-index": {
       "scope": "v1",
@@ -713,7 +694,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-08-leave-index.md",
-        "hash": "8c41eb7da347cff2c335f80638b96ec3c4749778537dfdf010547ecc6070f095"
+        "hash": "596440f9386e6752039221581515ca1415aeff6b74ced8b168b582eb225c4d91"
       },
       "contracts": {
         "backend/api/api-parent/03-leave.md": "dbefce3920891c22850ad44604587b3226573cd36378a48e6820dec992a5f8f7"
@@ -722,8 +703,8 @@
         "default",
         "empty"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "P2 leave module: design-v1.0.2 / eadbf0bd"
+      "reviewedAt": "2026-12-11",
+      "reason": "A06/#310 请假列表 DNA B 实现与 PRD 收口；runtime evidence pending"
     },
     "parent/09-leave-create": {
       "scope": "v1",
@@ -765,7 +746,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-10-leave-detail.md",
-        "hash": "f7e9f7c963d8e3ec8837dd31e66c3345616ecdea85ffeca75b30ccac92672c4f"
+        "hash": "0a708b465f5485d52a3ab8581293d9b93a725f5a2657d254afce564499fb8a13"
       },
       "contracts": {
         "backend/api/api-parent/03-leave.md": "dbefce3920891c22850ad44604587b3226573cd36378a48e6820dec992a5f8f7"
@@ -776,8 +757,8 @@
         "approved",
         "rejected"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "P2 leave module: design-v1.0.2 / eadbf0bd"
+      "reviewedAt": "2026-12-11",
+      "reason": "A06/#310 请假详情 DNA B 与真实就医凭证实现；runtime evidence pending"
     },
     "parent/02-login": {
       "scope": "v1",
@@ -796,14 +777,14 @@
         "hash": "887240d32b000d72cec3b8fae746e4732146390b1dd7d04b29fc19f898cbbbd8"
       },
       "contracts": {
-        "backend/api/api-common.md": "44784ee67dccd083930ccfc2cf6f05b66821ee7c39b8975ac02bdcad9dd476bc"
+        "backend/api/api-common.md": "8550906ed5d30a9fa04974bd4b17856f587a37ef24a05cf10ce8409a9491015a"
       },
       "states": [
         "default",
         "need-consent"
       ],
-      "reviewedAt": "2026-12-07",
-      "reason": "api-common contract hash updated for consent source; no page behavior change"
+      "reviewedAt": "2026-12-12",
+      "reason": "PR #328: api-common.md explicit-context wording only, no behavior/contract-shape change"
     },
     "parent/03-bind": {
       "scope": "v1",
@@ -822,8 +803,8 @@
         "hash": "8fa19a48e990d69a28efc6430c574e76a173549f61e579b5b99b4b457e9251b2"
       },
       "contracts": {
-        "backend/api/api-common.md": "44784ee67dccd083930ccfc2cf6f05b66821ee7c39b8975ac02bdcad9dd476bc",
-        "backend/api/api-parent/09-student.md": "68d4c38a86360e8c4347e2b5fc3bcb8505d90661e75684a7be319255b78b40de"
+        "backend/api/api-common.md": "8550906ed5d30a9fa04974bd4b17856f587a37ef24a05cf10ce8409a9491015a",
+        "backend/api/api-parent/09-student.md": "faeb6fe1a4115d86790723de090e2abe1ea54ab7b0eb81143aa7f6d5dee20787"
       },
       "states": [
         "default",
@@ -834,8 +815,8 @@
         "notfound",
         "network"
       ],
-      "reviewedAt": "2026-12-07",
-      "reason": "PR #287 final doc P2: align consent routing with pending-route-or-home flow"
+      "reviewedAt": "2026-12-12",
+      "reason": "PR #328: api-common.md explicit-context wording only, no behavior/contract-shape change"
     },
     "parent/04-consent": {
       "scope": "v1",
@@ -854,7 +835,7 @@
         "hash": "7680f8a380495e9c7b41a0b08f89ca2535a99b56172033aafdd2d005eb5806f5"
       },
       "contracts": {
-        "backend/api/api-common.md": "44784ee67dccd083930ccfc2cf6f05b66821ee7c39b8975ac02bdcad9dd476bc"
+        "backend/api/api-common.md": "8550906ed5d30a9fa04974bd4b17856f587a37ef24a05cf10ce8409a9491015a"
       },
       "states": [
         "default",
@@ -862,8 +843,8 @@
         "all",
         "decline"
       ],
-      "reviewedAt": "2026-12-07",
-      "reason": "PR #287 review fix; runtime PASS for unbound parent consent, retryable lookup failure, and bind 401 deep link"
+      "reviewedAt": "2026-12-12",
+      "reason": "PR #328: api-common.md explicit-context wording only, no behavior/contract-shape change"
     },
     "parent/05-policy": {
       "scope": "v1",
@@ -882,15 +863,15 @@
         "hash": "5dd0e915cfa2b6e275abcb0a236e27fd864727d61eb556726fc5545db8067092"
       },
       "contracts": {
-        "backend/api/api-common.md": "44784ee67dccd083930ccfc2cf6f05b66821ee7c39b8975ac02bdcad9dd476bc"
+        "backend/api/api-common.md": "8550906ed5d30a9fa04974bd4b17856f587a37ef24a05cf10ce8409a9491015a"
       },
       "states": [
         "default",
         "doc-minor",
         "doc-terms"
       ],
-      "reviewedAt": "2026-12-07",
-      "reason": "api-common contract hash updated for consent source; no page behavior change"
+      "reviewedAt": "2026-12-12",
+      "reason": "PR #328: api-common.md explicit-context wording only, no behavior/contract-shape change"
     },
     "parent/25-class": {
       "scope": "v1",
@@ -906,17 +887,20 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-25-class.md",
-        "hash": "01a7796932c800402911f6bf77236fc9a022f7c5fed4c161ffe80d65bd8c3608"
+        "hash": "4463a952f2242586103165ed47ca2ef9e74cff30941f951906e5319cf85f83fd"
       },
       "contracts": {
-        "backend/api/api-parent/08-class.md": "7a9728d13a6d647a818728858e92895adfb67cd31877debf39d4e47984a9987a"
+        "backend/api/api-parent/08-class.md": "fc41dda73526bc973ba7ba8e381c1a4a9ebed007944d6355a686c06330614310"
       },
       "states": [
         "default",
-        "calling"
+        "empty",
+        "error",
+        "field-unavailable",
+        "call-unavailable"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "P2 班级模块：按 design-v1.0.2 完成班级信息 PRD（25）"
+      "reviewedAt": "2026-12-11",
+      "reason": "#313 review fixes: require explicit student_id without first-child fallback; runtime/DNA evidence remains pending #325"
     },
     "parent/26-calendar": {
       "scope": "v1",
@@ -932,19 +916,20 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-26-calendar.md",
-        "hash": "b4a83bf3790f3a051abd125ce4c58d507b1287a620a7db94ddba7b6c22a549d8"
+        "hash": "32dab0b4744e1c7e8aebd9cfbc75c4791c8cdc802a148c1b594a0c60043f75b1"
       },
       "contracts": {
-        "backend/api/api-parent/08-class.md": "7a9728d13a6d647a818728858e92895adfb67cd31877debf39d4e47984a9987a"
+        "backend/api/api-parent/08-class.md": "fc41dda73526bc973ba7ba8e381c1a4a9ebed007944d6355a686c06330614310"
       },
       "states": [
         "default",
-        "sports-day",
+        "event",
         "empty-month",
-        "no-plan-day"
+        "no-plan-day",
+        "error"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "P2 班级模块：按 design-v1.0.2 完成班级日历 PRD（26）"
+      "reviewedAt": "2026-12-11",
+      "reason": "#313 review fixes: require explicit student_id without first-child fallback; runtime/DNA evidence remains pending #325"
     },
     "parent/27-student": {
       "scope": "v1",
@@ -963,15 +948,15 @@
         "hash": "b15190be15d4d984ad04ad0acf73c855286e653f2ad1133ca4bca138c2217594"
       },
       "contracts": {
-        "backend/api/api-parent/09-student.md": "68d4c38a86360e8c4347e2b5fc3bcb8505d90661e75684a7be319255b78b40de"
+        "backend/api/api-parent/09-student.md": "faeb6fe1a4115d86790723de090e2abe1ea54ab7b0eb81143aa7f6d5dee20787"
       },
       "states": [
         "default",
         "edit-sheet",
         "saved"
       ],
-      "reviewedAt": "2026-12-07",
-      "reason": "PR #287 r7: GET /parent/students repository failure now 50000; supervisor runtime PASS"
+      "reviewedAt": "2026-12-10",
+      "reason": "#307/A05: strict current-child profile, read-only contacts, health-note editing and DNA B states"
     },
     "parent/29-settings": {
       "scope": "v1",
@@ -987,7 +972,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-29-settings.md",
-        "hash": "c86915d14461cb207de73e502fb616a3ec3f4f7e5e953d74b31da4b1f8f42598"
+        "hash": "f09ca17ee4b8a172605654afacb5ba8dfd3f0a00046a8f2b13e4e36db9897c18"
       },
       "contracts": {
         "backend/api/api-parent/11-settings.md": "e3c38ca81d7b0320b5a8f8e205e26d3353a9df07717af948e1a329cc391129e9"
@@ -999,8 +984,8 @@
         "logout-sheet",
         "phone-hidden"
       ],
-      "reviewedAt": "2026-11-30",
-      "reason": "P2 档案与设置：按 design-v1.0.2 完成设置 PRD（29）"
+      "reviewedAt": "2026-12-11",
+      "reason": "Correct G1 policy follow-up reference from #317 to #304"
     },
     "parent/30-messages": {
       "scope": "v1",
@@ -1016,20 +1001,22 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-30-messages.md",
-        "hash": "cde97ccadf6ec460c9076392040da18a4a44a5686d6c33bb5905f72674b1c173"
+        "hash": "629a31066c1bd62c9b6245d441cdc7fb24997a5c5c285842326e35362055300a"
       },
       "contracts": {
-        "backend/api/api-common.md": "44784ee67dccd083930ccfc2cf6f05b66821ee7c39b8975ac02bdcad9dd476bc",
-        "backend/api/api-parent/01-home.md": "6bff6ba86d64077db30620c9afe8628ddc2bcf5e5f95ac71a8a7a6d362ff99f0"
+        "backend/api/api-common.md": "8550906ed5d30a9fa04974bd4b17856f587a37ef24a05cf10ce8409a9491015a",
+        "backend/api/api-parent/01-home.md": "eac36f8a75e7d777d94b355b6392a6c2aff1b7c26ac16206d6b663737a557c92"
       },
       "states": [
         "default",
         "empty",
         "detail",
-        "duoduo"
+        "child-switch",
+        "unknown-context",
+        "consent-required"
       ],
-      "reviewedAt": "2026-12-07",
-      "reason": "api-common contract hash updated for consent source; no page behavior change"
+      "reviewedAt": "2026-12-12",
+      "reason": "PR #328: api-common.md explicit-context wording only, no behavior/contract-shape change"
     },
     "parent/31-profile": {
       "scope": "v1",
@@ -1048,17 +1035,17 @@
         "hash": "58dcdbee685b2b6abf511c0b729031854aa96d54c1c93d147fe6bbf61359cf5b"
       },
       "contracts": {
-        "backend/api/api-common.md": "44784ee67dccd083930ccfc2cf6f05b66821ee7c39b8975ac02bdcad9dd476bc",
-        "backend/api/api-parent/01-home.md": "6bff6ba86d64077db30620c9afe8628ddc2bcf5e5f95ac71a8a7a6d362ff99f0",
-        "backend/api/api-parent/09-student.md": "68d4c38a86360e8c4347e2b5fc3bcb8505d90661e75684a7be319255b78b40de"
+        "backend/api/api-common.md": "8550906ed5d30a9fa04974bd4b17856f587a37ef24a05cf10ce8409a9491015a",
+        "backend/api/api-parent/01-home.md": "eac36f8a75e7d777d94b355b6392a6c2aff1b7c26ac16206d6b663737a557c92",
+        "backend/api/api-parent/09-student.md": "faeb6fe1a4115d86790723de090e2abe1ea54ab7b0eb81143aa7f6d5dee20787"
       },
       "states": [
         "default",
         "switch",
         "about"
       ],
-      "reviewedAt": "2026-12-07",
-      "reason": "PR #287 r7: GET /parent/students repository failure contract refresh; supervisor runtime PASS"
+      "reviewedAt": "2026-12-12",
+      "reason": "PR #328: api-common.md explicit-context wording only, no behavior/contract-shape change"
     },
     "parent/32-unavailable": {
       "scope": "v1",

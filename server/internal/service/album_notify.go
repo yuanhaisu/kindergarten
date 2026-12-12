@@ -15,9 +15,9 @@ const albumNotifyTitle = "班级相册已更新"
 // notifyAlbumPublished 在相册发布成功后向参与者家长投递站内消息。
 //
 // 铁律同 pickup_notify：通知是附带信息，任何失败只记日志，绝不回滚或阻断发布。
-// 收件人按「相册参与者 → 监护人 → 本人 allow_class_share」逐层收敛：
-//   - 只通知参与者家庭，不向全班广播（全班视图是 Phase 2-A 的读取能力）；
-//   - 监护人本人关闭班内共享时不收；无设置行按默认 true；
+// G1 起班内共享常开，收件人按「相册参与者 → 监护人」收敛：
+//   - 只通知参与者家庭，不向非参与者广播；
+//   - 旧 allow_class_share=false 不再拦截通知；
 //   - 同一家长关联多个参与孩子时只发一条，action_path 取第一个孩子。
 func (s *TeacherPortalService) notifyAlbumPublished(
 	ctx context.Context,
@@ -80,28 +80,15 @@ func (s *TeacherPortalService) notifyAlbumPublished(
 		return
 	}
 
-	// 家长设置按 (user_id, kindergarten_id) 唯一；缺失行按 Phase 1 默认 true。
-	var settings []domain.ParentSetting
-	if err := s.db.WithContext(ctx).
-		Where("user_id IN ? AND kindergarten_id = ?", userIDs, tc.KindergartenID).
-		Find(&settings).Error; err != nil {
-		slog.Default().Error("album notify: load parent settings failed",
-			"album_id", album.ID, "error", err)
-		return
-	}
-	allow := make(map[uint64]bool, len(settings))
-	for _, st := range settings {
-		allow[st.UserID] = st.AllowClassShare
-	}
-
 	recipients := make([]messageRecipient, 0, len(userIDs))
 	for _, uid := range userIDs {
-		if v, ok := allow[uid]; ok && !v {
-			continue
-		}
 		recipients = append(recipients, messageRecipient{
-			UserID:     uid,
-			ActionPath: fmt.Sprintf("/pages/album/detail?id=%d&student_id=%d", album.ID, childOf[uid]),
+			UserID:         uid,
+			ActionPath:     fmt.Sprintf("/pages/album/detail?id=%d&student_id=%d", album.ID, childOf[uid]),
+			Context:        domain.MessageContextChild,
+			KindergartenID: album.KindergartenID,
+			StudentID:      childOf[uid],
+			ContextSource:  domain.MessageContextSourceAlbum,
 		})
 	}
 	if len(recipients) == 0 {

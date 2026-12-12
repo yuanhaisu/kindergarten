@@ -16,8 +16,10 @@
  *   node scripts/design-sync.mjs check                fail when tokens / manifest / lock / gallery drift
  *   node scripts/design-sync.mjs check --quick        warn only, for the pre-commit hook
  *   node scripts/design-sync.mjs accept <slug>        mark one page reviewed
- *   node scripts/design-sync.mjs accept --shared      acknowledge shared-ui changes only
- *   node scripts/design-sync.mjs accept --all         bulk-accept, only when no page content changed
+ *   node scripts/design-sync.mjs reopen <slug>        mark changed pages pending with current baselines
+ *   node scripts/design-sync.mjs reopen --shared --reopen-affected  reopen every accepted page after support drift
+ *   node scripts/design-sync.mjs accept --shared [--reopen-affected]  登记 shared；有 accepted 页时必须重开
+ *   node scripts/design-sync.mjs accept --all [--shared]  bulk-accept; shared drift requires prior reopen or --force
  *
  * Exit codes: 0 ok / 1 drift or usage error / 2 infrastructure error.
  */
@@ -354,16 +356,49 @@ function lockEntry(entry, reason) {
     depsSha: depsSha(entry),
     title: entry.title,
     tabbar: entry.tabbar,
+    status: 'accepted',
     reviewedAt: TODAY,
     codeCommit: commit ? (isDirty(entry.path) ? `${commit}-dirty` : commit) : '',
     reason,
   };
 }
 
+function pendingLockEntry(entry, reason) {
+  const commit = sourceCommit(entry.path);
+  return {
+    source: entry.path,
+    sha256: sha256File(path.join(repoRoot, entry.path)),
+    depsSha: depsSha(entry),
+    title: entry.title,
+    tabbar: entry.tabbar,
+    status: 'pending',
+    reviewedAt: null,
+    codeCommit: commit ? (isDirty(entry.path) ? `${commit}-dirty` : commit) : '',
+    reason,
+  };
+}
+
+function reopenLockEntries(lock, entries, targets, reason) {
+  if (!reason.trim()) throw new Error('reopen 需要 --reason');
+  if (reason.length > 200) throw new Error('--reason 最多 200 字');
+  const selected = entries.filter((entry) => targets.includes(lockKey(entry)) || targets.includes(entry.slug));
+  const unknown = targets.filter((target) => !selected.some((entry) => target === lockKey(entry) || target === entry.slug));
+  if (unknown.length) throw new Error(`未知 reopen 目标: ${unknown.join('、')}`);
+  if (!selected.length) throw new Error('用法: design:reopen -- <surface>/<slug> --reason "..."');
+  for (const entry of selected) lock.pages[lockKey(entry)] = pendingLockEntry(entry, reason);
+  return selected;
+}
+
+function isAcceptedLockEntry(saved) {
+  return saved?.status === 'accepted' || (saved?.status == null && Boolean(saved?.reviewedAt));
+}
+
 function staleReasons(entry, saved) {
   if (!saved) return ['未登记'];
   const reasons = [];
-  if (!saved.reviewedAt) reasons.push('新页面未复核');
+  if (saved.status === 'pending') {
+    if (!saved.reason) reasons.push('缺少 pending 原因');
+  } else if (!isAcceptedLockEntry(saved)) reasons.push('新页面未复核');
   if (saved.source !== entry.path) reasons.push(`source 从 ${saved.source} 变为 ${entry.path}`);
   if (saved.sha256 !== sha256File(path.join(repoRoot, entry.path))) reasons.push('页面源码变了');
   if (saved.depsSha === undefined) reasons.push('依赖指纹未登记');
@@ -636,9 +671,9 @@ function commandCheck() {
 
   const support = supportHash();
   if (!lock.supportHash) {
-    warnings.push('支撑代码尚未登记基线：运行 npm run design:accept -- --shared');
+    warnings.push('支撑代码尚未登记基线：运行 npm run design:accept -- --shared（有 accepted 页时加 --reopen-affected）');
   } else if (lock.supportHash !== support.hash) {
-    warnings.push('shared-ui / utils / api / components 已变更：复核影响后运行 npm run design:accept -- --shared');
+    warnings.push('shared-ui / utils / api / components 已变更：复核影响后运行 npm run design:accept -- --shared --reopen-affected');
   }
 
   const previewLock = loadPreviewLock();
@@ -667,13 +702,31 @@ function commandAccept() {
     fail('--reason 最多 200 字，写清楚依据即可');
   }
 
-  // --shared alone只确认共享组件；与 --all 同时出现时走批量分支，避免静默忽略 --all。
+  // --shared 与 --all 同时出现时走批量分支，避免静默忽略 --all。
   if (flags.has('--shared') && !flags.has('--all')) {
+    const accepted = entries.filter((entry) => isAcceptedLockEntry(lock.pages[lockKey(entry)]));
+    const reopenAffected = flags.has('--reopen-affected');
+    if (accepted.length && !reopenAffected) {
+      fail('[design-sync] --shared 会影响已 accepted 页面；必须同时显式 --reopen-affected。\n' +
+        '  请运行 design:accept -- --shared --reopen-affected --reason "...",重开受影响页面后再逐页复核。');
+    }
+    let reopened = [];
+    if (reopenAffected && accepted.length) {
+      try {
+        reopened = reopenLockEntries(lock, entries, accepted.map(lockKey), reason);
+      } catch (error) {
+        fail(error.message);
+      }
+    }
     lock.supportHash = supportHash().hash;
     lock.supportReviewedAt = TODAY;
     lock.supportReason = reason;
     writeLock(lock);
     console.log(`[design-sync] 已登记支撑代码当前状态：${reason}`);
+    if (reopened.length) {
+      console.log(`[design-sync] 已重开 ${reopened.length} 个受影响页面：`);
+      for (const entry of reopened) console.log(`  - ${lockKey(entry)}`);
+    }
     return;
   }
 
@@ -685,10 +738,10 @@ function commandAccept() {
     const support = supportHash();
     const supportChanged = Boolean(lock.supportHash) && lock.supportHash !== support.hash;
     const blockers = changed.map((item) => `- ${lockKey(item.entry)}: ${item.reasons.join('；')}`);
-    if (supportChanged && !flags.has('--shared')) blockers.push('- shared-ui / utils / api / components 已变更');
+    if (supportChanged) blockers.push('- shared-ui / utils / api / components 已变更（--shared 不能跳过受影响页面重新验收）');
     if (blockers.length && !flags.has('--force')) {
       fail('[design-sync] 拒绝 --all：以下内容需要显式确认。\n' + blockers.join('\n') +
-        '\n  页面变化请逐页 accept；只确认 shared-ui 加 --shared；确需覆盖全部加 --force。');
+        '\n  页面变化请逐页 accept；shared support 变化请先 reopen 受影响页面；确需覆盖全部加 --force。');
     }
   }
 
@@ -717,6 +770,49 @@ function commandAccept() {
   }
 }
 
+function commandReopen() {
+  const entries = buildManifest();
+  const lock = loadLock();
+  const reason = REASON.trim();
+  const shared = flags.has('--shared');
+  const reopenAffected = flags.has('--reopen-affected');
+  if (reopenAffected && !shared) fail('--reopen-affected 只能与 --shared 一起使用');
+
+  const accepted = entries.filter((entry) => isAcceptedLockEntry(lock.pages[lockKey(entry)]));
+  const acceptedKeys = accepted.map(lockKey);
+  const selectedTargets = new Set(positional);
+  const allAcceptedTargeted = accepted.every((entry) => (
+    selectedTargets.has(lockKey(entry)) || selectedTargets.has(entry.slug)
+  ));
+  const support = supportHash();
+  const supportChanged = Boolean(lock.supportHash) && lock.supportHash !== support.hash;
+  if (supportChanged && !shared && !allAcceptedTargeted) {
+    fail('[design-sync] shared-ui / utils / api / components 已变更；只 reopen 部分页面会绕过受影响页面的重新验收。\n' +
+      '  请显式运行 design:reopen -- --shared --reopen-affected --reason "..."，或重开全部受影响 accepted 页面。');
+  }
+  if (shared && accepted.length && !reopenAffected) {
+    fail('[design-sync] --shared 会影响已 accepted 页面；必须同时显式 --reopen-affected。');
+  }
+
+  const targets = shared && reopenAffected
+    ? [...new Set([...positional, ...acceptedKeys])]
+    : positional;
+  let selected;
+  try {
+    selected = reopenLockEntries(lock, entries, targets, reason);
+  } catch (error) {
+    fail(error.message);
+  }
+  if (shared) {
+    lock.supportHash = support.hash;
+    lock.supportReviewedAt = TODAY;
+    lock.supportReason = reason;
+  }
+  writeLock(lock);
+  console.log(`[design-sync] 已将 ${selected.length} 页标记为 pending，理由：${reason}`);
+  for (const entry of selected) console.log(`  - ${lockKey(entry)}`);
+}
+
 function main() {
   switch (command) {
     case 'sync':
@@ -728,12 +824,15 @@ function main() {
     case 'accept':
       commandAccept();
       break;
+    case 'reopen':
+      commandReopen();
+      break;
     case '--help':
     case 'help':
-      console.log('用法: node scripts/design-sync.mjs <sync|check|accept> [--quick|--all|--force|--shared] [--reason "..."] [slug]');
+      console.log('用法: node scripts/design-sync.mjs <sync|check|accept|reopen> [--quick|--all|--force|--shared|--reopen-affected] [--reason "..."] [slug]');
       break;
     default:
-      fail(`未知命令: ${command}\n用法: node scripts/design-sync.mjs <sync|check|accept> [--reason "..."]`, 2);
+      fail(`未知命令: ${command}\n用法: node scripts/design-sync.mjs <sync|check|accept|reopen> [--reason "..."]`, 2);
   }
 }
 
@@ -752,6 +851,8 @@ export {
   prototypeTitle,
   codeTabbarRoutes,
   staleReasons,
+  pendingLockEntry,
+  reopenLockEntries,
   loadLock,
   loadPreviewLock,
   prototypeAssetsSha,

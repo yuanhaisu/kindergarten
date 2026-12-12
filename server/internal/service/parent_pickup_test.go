@@ -11,7 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -19,13 +19,11 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
-	gormlogger "gorm.io/gorm/logger"
 
-	"kindergarten-server/internal/config"
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
+	"kindergarten-server/internal/testutil/testdb"
 )
 
 // 9904xx 段：避开 9900（接送）、9902（首页 feed）、9903（日历/评论）、9911（晨检）等既有夹具。
@@ -45,20 +43,10 @@ const (
 
 func openB07TestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	cfgPath := filepath.Join("..", "..", "configs", "app.ini")
-	if _, err := os.Stat(cfgPath); err != nil {
-		t.Skipf("跳过：找不到 %s（本地无 DB 配置）", cfgPath)
+	if strings.TrimSpace(os.Getenv(testdb.TestDSNEnv)) == "" {
+		t.Fatalf("必须显式设置 %s 指向独立测试库；B07 接送测试禁止回退开发库", testdb.TestDSNEnv)
 	}
-	cfg, err := config.Load(cfgPath)
-	require.NoError(t, err)
-	if cfg.MySQL.DSN == "" {
-		t.Skip("跳过：MySQL DSN 为空")
-	}
-	db, err := gorm.Open(mysql.Open(cfg.MySQL.DSN), &gorm.Config{
-		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-	})
-	require.NoError(t, err)
-	closeServiceTestDB(t, db)
+	db := testdb.Open(t)
 	return db
 }
 
@@ -322,6 +310,44 @@ func TestCreateAuthorizedPerson_RejectsUnknownRelation(t *testing.T) {
 	assert.Equal(t, before, after, "被拒的关系值不得落库")
 }
 
+// TC-NEW-PKU-151 创建授权人拒绝无效手机号段，避免无效联系方式落库。
+func TestCreateAuthorizedPerson_RejectsInvalidPhone(t *testing.T) {
+	db, svc := setupB07Fixture(t)
+	studentA := testB07StudentA
+	pcA := b07ResolveContext(t, svc, &studentA)
+
+	var before int64
+	require.NoError(t, db.Model(&domain.PickupAuthorization{}).
+		Where("student_id = ?", testB07StudentA).Count(&before).Error)
+
+	for _, bad := range []string{"12345678901", "12800000000", "1380000000", "138000000000"} {
+		_, err := svc.CreateAuthorizedPerson(context.Background(), pcA, CreateAuthorizedPersonInput{
+			Name: "非法手机号", Phone: bad, Relation: "father",
+		})
+		assert.ErrorIs(t, err, ErrParentInvalidParams, "无效手机号 %q 必须被拒", bad)
+	}
+
+	var after int64
+	require.NoError(t, db.Model(&domain.PickupAuthorization{}).
+		Where("student_id = ?", testB07StudentA).Count(&after).Error)
+	assert.Equal(t, before, after, "被拒的手机号不得落库")
+}
+
+// TC-NEW-PKU-152 编辑授权人同样拒绝无效手机号，且不改原值。
+func TestUpdateAuthorizedPerson_RejectsInvalidPhone(t *testing.T) {
+	db, svc := setupB07Fixture(t)
+	studentA := testB07StudentA
+	pcA := b07ResolveContext(t, svc, &studentA)
+
+	_, err := svc.UpdateAuthorizedPerson(context.Background(), pcA, testB07AuthA,
+		UpdateAuthorizedPersonInput{Phone: "12345678901"})
+	assert.ErrorIs(t, err, ErrParentInvalidParams)
+
+	var saved domain.PickupAuthorization
+	require.NoError(t, db.First(&saved, testB07AuthA).Error)
+	assert.Equal(t, "13800000001", saved.Phone, "被拒的编辑不得改库")
+}
+
 // TC-B07-005 编辑授权人同样校验关系：新 code 可改，未知值被拒且不改库。
 func TestUpdateAuthorizedPerson_RelationValidation(t *testing.T) {
 	db, svc := setupB07Fixture(t)
@@ -415,7 +441,8 @@ func TestParentPickupResolveContext_StrictStudentResolution(t *testing.T) {
 	assert.Equal(t, studentA, pc.CurrentStudent.ID)
 }
 
-// TC-NEW-PKU-130 valid=1 只返回有效授权人；不带 valid 返回全部未删除记录。
+// TC-NEW-PKU-130 / TC-NEW-PKU-164 valid=1 只返回有效授权人，且排除 allow_pickup=false；
+// 不带 valid 返回全部未删除记录。
 func TestParentPickupListAuthorizedPersons_ValidOnly(t *testing.T) {
 	f := newParentPickupFixture(t, "00:00", testPickupClass)
 	validID := f.pf.makeAuthorization(t, "有效奶奶", 1, 1, nil)
@@ -423,10 +450,13 @@ func TestParentPickupListAuthorizedPersons_ValidOnly(t *testing.T) {
 	f.pf.makeAuthorization(t, "已撤销爷爷", 1, 0, nil)
 	expired := time.Now().Add(-time.Hour)
 	f.pf.makeAuthorization(t, "已过期叔叔", 1, 1, &expired)
+	disabledID := f.pf.makeAuthorization(t, "暂时不能接走", 1, 1, nil)
+	require.NoError(t, f.pf.svc.db.Model(&domain.PickupAuthorization{}).
+		Where("id = ?", disabledID).Update("allow_pickup", false).Error)
 
 	all, err := f.svc.ListAuthorizedPersons(ctx(), f.pc, false, 1, 20)
 	require.NoError(t, err)
-	assert.Equal(t, int64(4), all["total"], "valid=0 应返回全部未删除授权人")
+	assert.Equal(t, int64(5), all["total"], "valid=0 应返回全部未删除授权人")
 
 	only, err := f.svc.ListAuthorizedPersons(ctx(), f.pc, true, 1, 20)
 	require.NoError(t, err)
@@ -549,6 +579,36 @@ func TestParentPickupUpdateAuthorizedPerson_ExpireToPastClearsDesignation(t *tes
 	assert.Equal(t, "not_designated", state["state"])
 }
 
+// TC-NEW-PKU-162 关闭允许接走：今日指定清空、凭证失效，后续取码不得重新签发。
+func TestParentPickupUpdateAuthorizedPerson_DisablePickupClearsDesignation(t *testing.T) {
+	f := newParentPickupFixture(t, "00:00", testPickupClass)
+	authID := f.pf.makeAuthorization(t, "奶奶（张三）", 1, 1, nil)
+	_, err := f.svc.DesignatePickupPerson(ctx(), f.pc, DesignatePickupInput{AuthorizationID: authID})
+	require.NoError(t, err)
+	qr, err := f.svc.GetQRCode(ctx(), f.pc)
+	require.NoError(t, err)
+	require.Equal(t, "active", qr["state"])
+	code := qr["qr_code"].(string)
+
+	allow := false
+	resp, err := f.svc.UpdateAuthorizedPerson(ctx(), f.pc, authID, UpdateAuthorizedPersonInput{AllowPickup: &allow})
+	require.NoError(t, err)
+	assert.Equal(t, int8(1), resp["review_status"], "仅改开关不重新审核")
+
+	var desigCount int64
+	require.NoError(t, f.pf.svc.db.Unscoped().Model(&domain.PickupDailyDesignation{}).
+		Where("student_id = ?", f.studentID).Count(&desigCount).Error)
+	assert.Zero(t, desigCount, "关闭允许接走后今日指定必须清空")
+
+	var savedQR domain.PickupQRCode
+	require.NoError(t, f.pf.svc.db.Where("code = ?", code).First(&savedQR).Error)
+	assert.False(t, savedQR.IsActive, "关闭允许接走后当日凭证必须作废")
+
+	state, err := f.svc.GetQRCode(ctx(), f.pc)
+	require.NoError(t, err)
+	assert.Equal(t, "not_designated", state["state"])
+}
+
 // TC-NEW-PKU-077 历史脏数据出现未知 direction 时，今日状态/取码/指定必须报错而非按在园处理。
 func TestPickup_RejectsUnknownHistoricalType(t *testing.T) {
 	f := newParentPickupFixture(t, "00:00", testPickupClass)
@@ -593,7 +653,10 @@ func TestParentPickupUpdateAuthorizedPerson_NoOpReturnsLatestReviewStatus(t *tes
 	readDone := make(chan struct{})
 	releaseRead := make(chan struct{})
 	var once sync.Once
-	require.NoError(t, f.pf.svc.db.Callback().Query().After("gorm:query").Register("test:pause_parent_auth_read", func(tx *gorm.DB) {
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(releaseRead) }) }
+	const callbackName = "test:pause_parent_auth_read"
+	require.NoError(t, f.pf.svc.db.Callback().Query().After("gorm:query").Register(callbackName, func(tx *gorm.DB) {
 		if tx.Statement.Table == "pickup_authorizations" {
 			once.Do(func() {
 				close(readDone)
@@ -601,6 +664,10 @@ func TestParentPickupUpdateAuthorizedPerson_NoOpReturnsLatestReviewStatus(t *tes
 			})
 		}
 	}))
+	t.Cleanup(func() {
+		release()
+		_ = f.pf.svc.db.Callback().Query().Remove(callbackName)
+	})
 
 	type updateResult struct {
 		resp map[string]any
@@ -618,7 +685,7 @@ func TestParentPickupUpdateAuthorizedPerson_NoOpReturnsLatestReviewStatus(t *tes
 		"review_status": int8(domain.PickupReviewPending),
 		"updated_at":    time.Now(),
 	}).Error)
-	close(releaseRead)
+	release()
 
 	result := <-done
 	require.NoError(t, result.err)

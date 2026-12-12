@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"gorm.io/gorm"
 
 	"kindergarten-server/internal/domain"
+	"kindergarten-server/internal/repository"
 	"kindergarten-server/internal/service"
 )
 
@@ -84,6 +86,27 @@ func TestIdentityMerge_DedupesPerTableUniqueKeys(t *testing.T) {
 		assert.Equal(t, int64(1), countSQL(t, f.DB,
 			"SELECT COUNT(*) FROM notice_read_logs WHERE notice_id = 9002 AND user_id = ?", f.Target.ID),
 			"待绑定账号独有的已读记录应迁移")
+	})
+
+	t.Run("notice_reminders 含软删重复行", func(t *testing.T) {
+		f := newMergeFixture(t)
+		execSQL(t, f.DB, "INSERT INTO notice_reminders (notice_id, user_id, last_reminded_at, deleted_at) VALUES (?,?,NOW(),NOW())",
+			9001, f.Target.ID)
+		execSQL(t, f.DB, "INSERT INTO notice_reminders (notice_id, user_id, last_reminded_at) VALUES (?,?,NOW())",
+			9001, f.Pending.ID)
+		execSQL(t, f.DB, "INSERT INTO notice_reminders (notice_id, user_id, last_reminded_at) VALUES (?,?,NOW())",
+			9002, f.Pending.ID)
+
+		_, err := f.merge(t)
+		require.NoError(t, err)
+
+		assert.Equal(t, int64(1), countSQL(t, f.DB,
+			"SELECT COUNT(*) FROM notice_reminders WHERE notice_id = 9001"), "同一通知只保留一行")
+		assert.Equal(t, int64(0), countSQL(t, f.DB,
+			"SELECT COUNT(*) FROM notice_reminders WHERE notice_id = 9001 AND user_id = ?", f.Pending.ID))
+		assert.Equal(t, int64(1), countSQL(t, f.DB,
+			"SELECT COUNT(*) FROM notice_reminders WHERE notice_id = 9002 AND user_id = ?", f.Target.ID),
+			"待绑定账号独有的提醒窗口应迁移")
 	})
 
 	t.Run("teacher_message_reads", func(t *testing.T) {
@@ -190,6 +213,29 @@ func TestIdentityMerge_DedupesPerTableUniqueKeys(t *testing.T) {
 		assert.Equal(t, int64(1), countSQL(t, f.DB,
 			"SELECT COUNT(*) FROM task_response_reactions WHERE response_id = 9502 AND user_id = ?", f.Target.ID))
 	})
+}
+
+// TC-NEW-NTC-0047：合并同通知的提醒窗口时必须保留较新时间。
+// T0 的正式账号与 T0+1h 的待绑定账号合并后，T0+3h 仍在 24h 去重窗口内。
+func TestTeacherNoticeRemind_IdentityMergeKeepsLatestWindow(t *testing.T) {
+	f := newMergeFixture(t)
+	t0 := time.Date(2026, 12, 11, 8, 0, 0, 0, time.UTC)
+	execSQL(t, f.DB, "INSERT INTO notice_reminders (notice_id, user_id, last_reminded_at) VALUES (?,?,?)",
+		9001, f.Target.ID, t0)
+	execSQL(t, f.DB, "INSERT INTO notice_reminders (notice_id, user_id, last_reminded_at) VALUES (?,?,?)",
+		9001, f.Pending.ID, t0.Add(time.Hour))
+
+	_, err := f.merge(t)
+	require.NoError(t, err)
+
+	var reminder domain.NoticeReminder
+	require.NoError(t, f.DB.Where("notice_id = ? AND user_id = ?", 9001, f.Target.ID).First(&reminder).Error)
+	assert.True(t, t0.Add(time.Hour).Equal(reminder.LastRemindedAt), "合并必须保留最近一次提醒时间")
+
+	claimed, err := repository.NewNoticeRepo(f.DB).TryMarkNoticeReminded(
+		context.Background(), f.DB, 9001, f.Target.ID, t0.Add(3*time.Hour))
+	require.NoError(t, err)
+	assert.False(t, claimed, "T0+3h 不得绕过由 T0+1h 建立的 24h 去重窗口")
 }
 
 // 角色、幼儿、教师档案、带班关系属于「不搬、不覆盖」：待绑定账号的行删除，

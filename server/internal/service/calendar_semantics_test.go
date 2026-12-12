@@ -3,18 +3,17 @@ package service
 import (
 	"context"
 	"os"
-	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
-	gormlogger "gorm.io/gorm/logger"
 
 	"kindergarten-server/internal/config"
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
+	"kindergarten-server/internal/testutil/testdb"
 )
 
 // 这些测试打真实 MySQL，覆盖 align-class-calendar 的 class-calendar spec 场景：
@@ -34,6 +33,77 @@ const (
 	testCalStudentB uint64 = 990332
 )
 
+func TestParentCalendarEventMap_NoticeID(t *testing.T) {
+	noticeID := uint64(990399)
+	row := domain.CalendarEvent{
+		Title:     "春季出游活动",
+		EventType: domain.EventTypeActivity,
+		EventDate: time.Date(2026, time.November, 14, 0, 0, 0, 0, time.Local),
+		NoticeID:  &noticeID,
+	}
+
+	got := parentCalendarEventMap(&row, nil, time.Date(2026, time.November, 12, 10, 20, 0, 0, time.Local))
+	require.Equal(t, noticeID, got["notice_id"], "活动深链必须返回真实关联通知 id")
+
+	row.NoticeID = nil
+	got = parentCalendarEventMap(&row, nil, time.Date(2026, time.November, 12, 10, 20, 0, 0, time.Local))
+	_, hasNoticeID := got["notice_id"]
+	require.False(t, hasNoticeID, "没有关联通知时不得编造深链 id")
+}
+
+func TestCalendarLabel_UnknownTypeFallsBackToActivity(t *testing.T) {
+	row := domain.CalendarEvent{
+		EventType: domain.EventType("open_day"),
+		EventDate: time.Date(2026, time.November, 14, 0, 0, 0, 0, time.Local),
+	}
+	now := time.Date(2026, time.November, 12, 10, 20, 0, 0, time.Local)
+	for _, tc := range []struct {
+		name      string
+		meta      map[string]calendarTypeMeta
+		wantLabel string
+		wantColor string
+	}{
+		{name: "字典缺项", wantLabel: "活动"},
+		{name: "字典标签为空但颜色真实", meta: map[string]calendarTypeMeta{"open_day": {Color: "#ABCDEF"}}, wantLabel: "活动", wantColor: "#ABCDEF"},
+		{name: "字典误用内部键作标签", meta: map[string]calendarTypeMeta{"open_day": {Label: "open_day", Color: "#ABCDEF"}}, wantLabel: "活动", wantColor: "#ABCDEF"},
+		{name: "已注册标签与颜色保持真实", meta: map[string]calendarTypeMeta{"open_day": {Label: "开放日", Color: "#ABCDEF"}}, wantLabel: "开放日", wantColor: "#ABCDEF"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			label, color := parentCalendarLabel(tc.meta, row.EventType)
+			require.Equal(t, tc.wantLabel, label)
+			require.Equal(t, tc.wantColor, color)
+
+			mapped := parentCalendarEventMap(&row, tc.meta, now)
+			require.Equal(t, tc.wantLabel, mapped["event_type_label"])
+			require.Equal(t, tc.wantColor, mapped["color"])
+		})
+	}
+}
+
+func TestTeacherCalendarEventMap_UnknownTypeKeepsInternalKey(t *testing.T) {
+	row := domain.CalendarEvent{
+		EventType: domain.EventType("open_day"),
+		EventDate: time.Date(2026, time.November, 14, 0, 0, 0, 0, time.Local),
+	}
+	for _, tc := range []struct {
+		name      string
+		meta      map[string]calendarTypeMeta
+		wantLabel string
+		wantColor string
+	}{
+		{name: "字典缺项", wantLabel: "open_day"},
+		{name: "字典标签为空但颜色真实", meta: map[string]calendarTypeMeta{"open_day": {Color: "#ABCDEF"}}, wantLabel: "open_day", wantColor: "#ABCDEF"},
+		{name: "字典误用内部键作标签", meta: map[string]calendarTypeMeta{"open_day": {Label: "open_day", Color: "#ABCDEF"}}, wantLabel: "open_day", wantColor: "#ABCDEF"},
+		{name: "已注册标签与颜色保持真实", meta: map[string]calendarTypeMeta{"open_day": {Label: "开放日", Color: "#ABCDEF"}}, wantLabel: "开放日", wantColor: "#ABCDEF"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mapped := teacherCalendarEventMap(&row, tc.meta)
+			require.Equal(t, tc.wantLabel, mapped["event_type_label"])
+			require.Equal(t, tc.wantColor, mapped["color"])
+		})
+	}
+}
+
 var calDB *gorm.DB
 
 func openCalTestDB(t *testing.T) *gorm.DB {
@@ -41,25 +111,11 @@ func openCalTestDB(t *testing.T) *gorm.DB {
 	if calDB != nil {
 		return calDB
 	}
-	cfgPath := filepath.Join("..", "..", "configs", "app.ini")
-	if _, err := os.Stat(cfgPath); err != nil {
-		t.Skipf("跳过：找不到 %s（本地无 DB 配置）", cfgPath)
+	if strings.TrimSpace(os.Getenv(testdb.TestDSNEnv)) == "" {
+		t.Fatalf("%s 必须显式设置为独立测试库；日历测试不允许回退开发库", testdb.TestDSNEnv)
 	}
-	cfg, err := config.Load(cfgPath)
-	if err != nil {
-		t.Fatalf("load config: %v", err)
-	}
-	if cfg.MySQL.DSN == "" {
-		t.Skip("跳过：MySQL DSN 为空")
-	}
-	db, err := gorm.Open(mysql.Open(cfg.MySQL.DSN), &gorm.Config{
-		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-	})
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	calDB = db
-	return db
+	calDB = testdb.Open(t)
+	return calDB
 }
 
 func newCalCleanup(t *testing.T, db *gorm.DB) {
@@ -80,6 +136,7 @@ func newCalCleanup(t *testing.T, db *gorm.DB) {
 	del("DELETE FROM timetable_overrides WHERE kindergarten_id = ?", testCalKG)
 	del("DELETE FROM kindergarten_app_settings WHERE kindergarten_id = ?", testCalKG)
 	del("DELETE FROM student_parents WHERE user_id >= 990300 AND user_id < 990400")
+	del("DELETE FROM user_roles WHERE user_id >= 990300 AND user_id < 990400")
 	del("DELETE FROM students WHERE kindergarten_id = ?", testCalKG)
 	del("DELETE FROM class_teachers WHERE user_id >= 990300 AND user_id < 990400")
 	del("DELETE FROM classes WHERE id >= 990300 AND id < 990400")
@@ -159,6 +216,14 @@ func newCalFixture(t *testing.T) *calFixture {
 			}).Error)
 		}
 	}
+	// 家长角色行是 ResolveStudentProfileContext 的前置条件：解析器先按
+	// (user_id, parent, kindergarten_id) 找角色，缺失时直接返回 ErrParentContext。
+	kgID := testCalKG
+	for _, parentID := range []uint64{testCalParentA, testCalParentB} {
+		require.NoError(t, db.WithContext(ctx).Create(&domain.UserRole{
+			UserID: parentID, Role: "parent", KindergartenID: &kgID,
+		}).Error)
+	}
 	for _, cl := range []struct {
 		id    uint64
 		name  string
@@ -227,6 +292,21 @@ func findCalEvent(list []map[string]any, id uint64) map[string]any {
 		}
 	}
 	return nil
+}
+
+func TestCalendar_ExplicitStudentNeverFallsBack(t *testing.T) {
+	f := newCalFixture(t)
+	ctx := context.Background()
+	studentA := testCalStudentA
+	studentB := testCalStudentB
+
+	pc, err := f.svcP.ResolveStudentProfileContext(ctx, testCalParentA, testCalKG, &studentA)
+	require.NoError(t, err)
+	require.NotNil(t, pc.CurrentStudent)
+	require.Equal(t, testCalStudentA, pc.CurrentStudent.ID)
+
+	_, err = f.svcP.ResolveStudentProfileContext(ctx, testCalParentA, testCalKG, &studentB)
+	require.ErrorIs(t, err, ErrParentForbidden, "显式孩子不属于当前家长时不得回退首孩")
 }
 
 // TC-NEW-CAL-0004 + 0006：园级事件全园（两班老师与家长）可见；老师对园级事件只读。
@@ -336,6 +416,12 @@ func TestCalendar_Notify_CreatesNotice_OrNot(t *testing.T) {
 	require.True(t, row.IsPublished, "推送成功后应回写 is_published")
 	require.NotNil(t, row.NoticeID, "推送成功后应回写 notice_id")
 
+	pOut, err := f.svcP.ListClassCalendar(ctx, f.pcA, "", "")
+	require.NoError(t, err)
+	notified := findCalEvent(calList(t, pOut), id)
+	require.NotNil(t, notified, "推送通知的事件家长端应可见")
+	require.Equal(t, notice.ID, notified["notice_id"], "活动深链必须返回真实关联通知 id")
+
 	// 不通知：事件发布生效（家长端可见），无通知生成（TC-NEW-CAL-0011）
 	out2, err := f.svcT.CreateCalendarEvent(ctx, f.tcA, TeacherCalendarInput{
 		Title: "不通知的活动", EventType: "activity", EventDate: date,
@@ -347,9 +433,12 @@ func TestCalendar_Notify_CreatesNotice_OrNot(t *testing.T) {
 	require.NoError(t, f.db.WithContext(ctx).Model(&domain.Notice{}).
 		Where("kindergarten_id = ? AND title = ?", testCalKG, "不通知的活动").Count(&c2).Error)
 	require.EqualValues(t, 0, c2, "未确认通知不应生成通知")
-	pOut, err := f.svcP.ListClassCalendar(ctx, f.pcA, "", "")
+	pOut, err = f.svcP.ListClassCalendar(ctx, f.pcA, "", "")
 	require.NoError(t, err)
-	require.NotNil(t, findCalEvent(calList(t, pOut), id2), "不通知但已发布的事件家长端应可见")
+	unnotified := findCalEvent(calList(t, pOut), id2)
+	require.NotNil(t, unnotified, "不通知但已发布的事件家长端应可见")
+	_, hasNoticeID := unnotified["notice_id"]
+	require.False(t, hasNoticeID, "没有关联通知时不得编造深链 id")
 }
 
 // TC-NEW-CAL-0013/0014/0015：变更保存时确认通知 → 变更通知 + 变更要旨；家长端提示窗口内非空、无变更为空。

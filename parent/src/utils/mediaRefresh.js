@@ -5,11 +5,11 @@
  */
 export function createMediaErrorHandler(reload, cooldownMs = 3000) {
   let refreshing = false
-  return async function onMediaError() {
+  return async function onMediaError(...args) {
     if (refreshing) return
     refreshing = true
     try {
-      await reload()
+      await reload(...args)
     } catch (err) {
       console.warn("[media] reload after image error failed", err)
     } finally {

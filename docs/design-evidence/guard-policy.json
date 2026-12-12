@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "surface": "parent",
+  "guards": [
+    {
+      "targetId": "14-growth-report:hidden-guard",
+      "route": "pages/growth/report",
+      "source": "parent/src/App.vue",
+      "query": null,
+      "behavior": "hidden direct route redirects to the real unavailable page"
+    },
+    {
+      "targetId": "23-tasks-wall:hidden-guard",
+      "route": "pages/tasks/wall",
+      "source": "parent/src/App.vue",
+      "query": null,
+      "behavior": "hidden direct route redirects to the real unavailable page"
+    },
+    {
+      "targetId": "24-points:hidden-guard",
+      "route": "pages/points/index",
+      "source": "parent/src/App.vue",
+      "query": null,
+      "behavior": "hidden direct route redirects to the real unavailable page"
+    },
+    {
+      "targetId": "28-feedback:hidden-guard",
+      "route": "pages/feedback/index",
+      "source": "parent/src/App.vue",
+      "query": null,
+      "behavior": "hidden direct route redirects to the real unavailable page"
+    },
+    {
+      "targetId": "07-notice-detail:signup-guard",
+      "route": "pages/notice/detail",
+      "source": "parent/src/App.vue",
+      "query": "variant=signup",
+      "behavior": "signup deep link redirects to the real unavailable page"
+    }
+  ]
+}

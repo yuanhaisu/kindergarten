@@ -42,6 +42,7 @@ test('DNA v1 tokens are additive and match the frozen B contract', () => {
   assert.equal(tokenAt('shared', 'typography', 'fontSize', 'caption')?.value, 11.5);
   assert.equal(tokenAt('shared', 'borderRadius', 'dnaCard')?.value, 20);
   assert.equal(tokenAt('shared', 'borderRadius', 'dnaLg')?.value, 26);
+  assert.equal(tokenAt('shared', 'component', 'input', 'height')?.value, 44);
   assert.equal(tokenAt('shared', 'shadow', 'float')?.value, '0 10px 30px -14px rgba(23, 50, 32, 0.35)');
   assert.equal(tokenAt('shared', 'animation', 'duration', 'sheetOut')?.value, '200ms');
 });
