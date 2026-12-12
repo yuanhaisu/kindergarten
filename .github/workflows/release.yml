@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  packages: write
 
 concurrency:
   group: release-${{ github.ref }}
@@ -17,7 +18,7 @@ jobs:
     name: 构建镜像与静态包
     runs-on: ubuntu-latest
     env:
-      IMAGE_NAME: ${{ secrets.ACR_REGISTRY }}/${{ secrets.ACR_NAMESPACE }}/kindergarten-server
+      IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/kindergarten-server
       NPM_CONFIG_REGISTRY: https://registry.npmjs.org
     steps:
       - uses: actions/checkout@v4
@@ -37,8 +38,8 @@ jobs:
         run: node scripts/normalize-npm-lockfiles.mjs
       - name: Sanity build
         run: cd server && go build ./...
-      - name: Login ACR
-        run: echo "${{ secrets.ACR_PASSWORD }}" | docker login "${{ secrets.ACR_REGISTRY }}" -u "${{ secrets.ACR_USERNAME }}" --password-stdin
+      - name: Login GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: Build and push image
         run: |
           docker build -t "${IMAGE_NAME}:${GITHUB_REF_NAME}" server

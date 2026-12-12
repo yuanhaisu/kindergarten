@@ -226,7 +226,7 @@ sudo chmod 600 /etc/kindergarten/prod/deploy.env
 
 # 3) Docker Compose
 cd /opt/kindergarten/prod
-# 放入 docker-compose.prod.yml 与 .env（ACR_REGISTRY / ACR_NAMESPACE / IMAGE_TAG / MIGRATE_MYSQL_DSN）
+# 放入 docker-compose.prod.yml 与 .env（ACR_REGISTRY=ghcr.io / ACR_NAMESPACE=<github-owner> / IMAGE_TAG / MIGRATE_MYSQL_DSN）
 
 # 4) Nginx
 sudo envsubst '$DOMAIN' < deploy/nginx/kindergarten.conf.tmpl > /etc/nginx/conf.d/kindergarten.conf
