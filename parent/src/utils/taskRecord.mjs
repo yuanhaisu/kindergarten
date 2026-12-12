@@ -67,8 +67,16 @@ function isLateWindow(task, today) {
 }
 
 function isLateCheckin(task, today) {
-  const submitted = dateKey(task?.current_checkin?.date)
-  return isLateWindow(task, today) && Boolean(submitted) && submitted > dateKey(task.end_date)
+  if (!isLateWindow(task, today)) return false
+  const checkin = task?.current_checkin
+  const version = Number(checkin?.version) || 0
+  const history = Array.isArray(task?.history_summary) ? task.history_summary : []
+  const currentEvent = version ? history.find((item) =>
+    Number(item?.version) === version && ["submitted", "modified", "resubmitted"].includes(item?.event_type)
+  ) : null
+  const submitted = dateKey(currentEvent?.event_at) ||
+    (version > 1 ? dateKey(checkin?.updated_at) : dateKey(checkin?.date))
+  return Boolean(submitted) && submitted > dateKey(task.end_date)
 }
 
 function dayNumber(value) {
@@ -115,8 +123,7 @@ export function submissionMode(task, today = "") {
 export function taskStatus(task, today = "") {
   if (!task) return { label: "任务不存在", tone: "ended" }
   if (Number(task.status) === 0) {
-    if (task.current_checkin?.withdrawn) return { label: "已结束·已撤回", tone: "ended" }
-    if (!task.submitted_current_period) return { label: "已结束·未提交", tone: "ended" }
+    if (!task.submitted_current_period || task.current_checkin?.withdrawn) return { label: "已结束·未提交", tone: "ended" }
     return { label: task.responded ? "已结束·已回应" : "已结束·未回应", tone: "ended" }
   }
   if (!today) {
@@ -216,6 +223,7 @@ export function currentTaskResponses(task, responses) {
 }
 
 export function shouldShowHistory(historyTotal, task) {
+  if (Number(task?.status) === 0 && !task?.submitted_current_period && task?.current_checkin) return true
   return Number(historyTotal) > 1 && !task?.responded
 }
 
@@ -227,6 +235,19 @@ export function childLabelFromOverview(overview, studentId) {
 
 export function responseTeacherName(response) {
   return String(response?.teacher?.nickname || "").trim() || "老师"
+}
+
+const TASK_STICKERS = {
+  heart: { glyph: String.fromCharCode(0xee0e), label: "爱心" },
+  flower: { glyph: String.fromCharCode(0xf409), label: "小花" },
+  thumb: { glyph: String.fromCharCode(0xf206), label: "点赞" },
+  smile: { glyph: String.fromCharCode(0xec8c), label: "微笑" },
+  clap: { glyph: String.fromCharCode(0xedf2), label: "鼓掌" }
+}
+
+export function taskSticker(key) {
+  const sticker = TASK_STICKERS[String(key || "").trim()]
+  return sticker ? { ...sticker, fallback: false } : { glyph: "•", label: "贴纸", fallback: true }
 }
 
 export function submissionTimestamp(checkin) {

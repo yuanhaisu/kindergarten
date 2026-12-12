@@ -69,11 +69,14 @@ function deferred() {
   return { promise, resolve, reject }
 }
 
+const flush = () => new Promise((resolve) => setImmediate(resolve))
+
 function createDetailHarness(t, {
   initialSid = 1,
   fetchTaskDetail,
   uploadFile = async () => ({ data: {} }),
   checkinTask = async () => ({}),
+  chooseImage,
   withStudentScope
 } = {}) {
   let sid = initialSid
@@ -83,7 +86,7 @@ function createDetailHarness(t, {
     hideLoading() {},
     showLoading() {},
     showToast(options) { toasts.push(options) },
-    chooseImage() {},
+    chooseImage: chooseImage || (() => {}),
     pageScrollTo() {},
     previewImage() {},
     navigateTo() {},
@@ -101,6 +104,10 @@ function createDetailHarness(t, {
 
   const getCurrentStudentId = () => sid
   const setCurrentStudentId = (nextSid) => { sid = Number(nextSid) || 0 }
+  const DnaPage = {}
+  const DnaCard = {}
+  const DnaButton = {}
+  const DnaStateBlock = {}
   const bindings = {
     computed,
     ref,
@@ -123,7 +130,6 @@ function createDetailHarness(t, {
     formatDateLabel: (value) => String(value || ""),
     formatRecordTime: (...values) => values.filter(Boolean).join(" "),
     frequencyLabel: () => "每日",
-    stickerGlyph: () => "⭐",
     ...taskRecord,
     checkinTask,
     fetchCheckinRevisions: async () => ({ data: { items: [], total: 0 } }),
@@ -137,6 +143,10 @@ function createDetailHarness(t, {
       if (!scopedSid) return null
       return { sid: scopedSid, result: await fetcher(scopedSid) }
     }),
+    DnaPage,
+    DnaCard,
+    DnaButton,
+    DnaStateBlock,
     PageShell: {},
     createMediaErrorHandler: (reload) => reload
   }
@@ -423,4 +433,56 @@ test("切孩子仍使旧孩子在途上传失效，不污染新孩子表单", as
 
   assert.equal(api.formMediaId.value, 22)
   assert.equal(api.formMediaPreview.value, "https://cdn.example.com/b.jpg")
+})
+
+test("上传失败原子恢复上传前媒体快照，不清空已保留照片", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const { api } = createDetailHarness(t, {
+    fetchTaskDetail: async () => ({ data: taskB }),
+    uploadFile: async () => ({ data: {} }),
+    chooseImage: (options) => options.success({ tempFilePaths: ["second.jpg"] })
+  })
+
+  await api.loadData(7)
+  api.formMediaId.value = 99
+  api.formMediaPreview.value = "first.jpg"
+  api.mediaChanged.value = true
+  api.chooseMedia()
+  await flush()
+
+  assert.equal(api.formMediaId.value, 99)
+  assert.equal(api.formMediaPreview.value, "first.jpg")
+  assert.equal(api.mediaChanged.value, true)
+  assert.equal(api.uploading.value, false)
+  assert.deepEqual(taskRecord.buildVersionedPayload({
+    content: api.formContent.value,
+    mediaFileId: api.formMediaId.value,
+    mediaChanged: api.mediaChanged.value,
+    version: api.currentCheckin.value.version
+  }), {
+    content: "孩子 B 的文字",
+    media_file_id: 99,
+    version: 1
+  })
+})
+
+test("原照片替换失败后版本载荷继续保留原媒体", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const { api } = createDetailHarness(t, {
+    fetchTaskDetail: async () => ({ data: taskB }),
+    uploadFile: async () => { throw new Error("upload failed") }
+  })
+
+  await api.loadData(7)
+  await api.uploadMedia("replacement.jpg")
+
+  assert.equal(api.formMediaId.value, 22)
+  assert.equal(api.formMediaPreview.value, "https://cdn.example.com/b.jpg")
+  assert.equal(api.mediaChanged.value, false)
+  assert.deepEqual(taskRecord.buildVersionedPayload({
+    content: api.formContent.value,
+    mediaFileId: api.formMediaId.value,
+    mediaChanged: api.mediaChanged.value,
+    version: api.currentCheckin.value.version
+  }), { content: "孩子 B 的文字", version: 1 })
 })

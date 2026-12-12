@@ -95,7 +95,8 @@ function deferred() {
 
 const flush = () => new Promise((resolve) => setImmediate(resolve))
 
-function createListHarness(t, { fetchTasks }) {
+function createListHarness(t, { fetchTasks, initialSid = 7, withStudentScope }) {
+  let currentSid = initialSid
   let loadHandler
   let reachBottomHandler
   const previousUni = globalThis.uni
@@ -114,6 +115,35 @@ function createListHarness(t, { fetchTasks }) {
       return vue.h("main", this.$slots.default?.())
     }
   }
+  const DnaPage = {
+    render() {
+      return vue.h("main", [this.$slots.default?.(), this.$slots.bottom?.()])
+    }
+  }
+  const DnaCard = {
+    props: ["padded", "variant", "customClass"],
+    render() {
+      return vue.h("section", { class: this.customClass }, this.$slots.default?.())
+    }
+  }
+  const DnaButton = {
+    props: ["type", "size", "block", "disabled", "pill"],
+    emits: ["click"],
+    render() {
+      return vue.h("button", { disabled: this.disabled }, this.$slots.default?.())
+    }
+  }
+  const DnaStateBlock = {
+    props: ["state", "title", "description", "actionText", "actionSize"],
+    emits: ["action"],
+    render() {
+      return vue.h("div", { class: `dna-state is-${this.state}` }, [
+        vue.h("p", this.title),
+        this.description ? vue.h("p", this.description) : null,
+        this.actionText ? vue.h("button", this.actionText) : null
+      ])
+    }
+  }
   const bindings = {
     ...vueBindings,
     onLoad(handler) { loadHandler = handler },
@@ -128,13 +158,17 @@ function createListHarness(t, { fetchTasks }) {
       }
     }),
     fetchTasks,
-    withStudentScope: async (fetcher) => ({ sid: 7, result: await fetcher(7) }),
-    getCurrentStudentId: () => 7,
+    withStudentScope: withStudentScope || (async (fetcher) => ({ sid: currentSid, result: await fetcher(currentSid) })),
+    getCurrentStudentId: () => currentSid,
     formatClock: time.formatClock,
     formatDateLabel: time.formatDateLabel,
     shiftDateKey: time.shiftDateKey,
     frequencyLabel: tasks.frequencyLabel,
     ...taskRecord,
+    DnaPage,
+    DnaCard,
+    DnaButton,
+    DnaStateBlock,
     PageShell
   }
   const component = new Function(...Object.keys(bindings), compiledIndex)(...Object.values(bindings))
@@ -144,7 +178,7 @@ function createListHarness(t, { fetchTasks }) {
     const app = vue.createSSRApp({ setup() { return api }, render: renderTemplate })
     return renderToString(app)
   }
-  return { api, load: () => loadHandler(), reachBottom: () => reachBottomHandler(), render }
+  return { api, load: () => loadHandler(), reachBottom: () => reachBottomHandler(), render, setSid(value) { currentSid = Number(value) || 0 } }
 }
 
 test("任务列表真实 SFC 渲染进行中与已结束分组时不触发 pageerror", async (t) => {
@@ -169,6 +203,35 @@ test("任务列表真实 SFC 渲染进行中与已结束分组时不触发 pagee
   assert.deepEqual(requests, [{ student_id: 7, page: 1, page_size: 50, scope: "all", record_only: true }])
 })
 
+test("截止后重交任务行按最近版本时间显示已补交", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const { load, render } = createListHarness(t, {
+    fetchTasks: async () => ({
+      data: {
+        business_date: TODAY,
+        list: [{
+          ...activeTask,
+          frequency: "once",
+          end_date: "2026-12-03",
+          allow_late_submission: true,
+          submitted_current_period: true,
+          current_checkin: {
+            id: 21,
+            date: "2026-12-02",
+            created_at: "2026-12-02T01:00:00Z",
+            updated_at: "2026-12-04T03:00:00+08:00",
+            version: 3,
+            withdrawn: false
+          }
+        }]
+      }
+    })
+  })
+  await load()
+  const html = await render()
+  assert.match(html, /已补交·等老师看到/)
+})
+
 test("空任务列表渲染空态且不触发 pageerror", async (t) => {
   t.mock.method(console, "warn", () => {})
   const { load, render } = createListHarness(t, {
@@ -180,6 +243,86 @@ test("空任务列表渲染空态且不触发 pageerror", async (t) => {
 
   assert.match(html, /还没有亲子任务/)
   assert.doesNotMatch(html, /task-section|task-row|skeleton-card/)
+})
+
+test("未绑定孩子渲染真实空态卡片与绑定入口，不伪装成整页加载错误", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let taskRequests = 0
+  const { load, render } = createListHarness(t, {
+    fetchTasks: async () => {
+      taskRequests += 1
+      return { data: { list: [] } }
+    },
+    withStudentScope: async () => null
+  })
+
+  await load()
+  const html = await render()
+  assert.match(html, /未绑定孩子/)
+  assert.match(html, /还未绑定孩子/)
+  assert.match(html, /未绑定/)
+  assert.match(html, /绑定孩子后即可查看本班任务、老师和截止时间，并提交记录。/)
+  assert.match(html, /绑定孩子/)
+  assert.doesNotMatch(html, /任务加载失败|网络开了小差|task-row|skeleton-card/)
+  assert.equal(taskRequests, 0)
+})
+
+test("切换当前孩子后重取任务，旧孩子任务与未读不串入新列表", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const requests = []
+  const { api, load, render, setSid } = createListHarness(t, {
+    fetchTasks: async (params) => {
+      requests.push(params.student_id)
+      return {
+        data: {
+          business_date: TODAY,
+          list: [{
+            ...activeTask,
+            id: params.student_id === 7 ? 11 : 21,
+            title: params.student_id === 7 ? "乐乐的任务" : "朵朵的任务",
+            has_unread_response: params.student_id === 7
+          }]
+        }
+      }
+    }
+  })
+
+  await load()
+  setSid(8)
+  await api.loadData({ keepView: true })
+  const html = await render()
+
+  assert.match(html, /朵朵 · 小二班/)
+  assert.match(html, /朵朵的任务/)
+  assert.doesNotMatch(html, /乐乐的任务|1 条新回应/)
+  assert.deepEqual(requests, [7, 8])
+})
+
+test("已撤回任务行不显示与撤回矛盾的已提交元信息", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const { load, render } = createListHarness(t, {
+    fetchTasks: async () => ({
+      data: {
+        business_date: TODAY,
+        list: [{
+          ...activeTask,
+          submitted_current_period: false,
+          current_checkin: {
+            id: 21,
+            date: TODAY,
+            created_at: "2026-12-04T01:00:00Z",
+            updated_at: "2026-12-04T02:00:00Z",
+            version: 2,
+            withdrawn: true
+          }
+        }]
+      }
+    })
+  })
+  await load()
+  const html = await render()
+  assert.match(html, /已撤回/)
+  assert.doesNotMatch(html, /已提交/)
 })
 
 test("首次加载失败渲染错误态，重试成功后恢复列表", async (t) => {
@@ -392,6 +535,43 @@ test("第二页空页立即结束，不继续重复请求", async (t) => {
 
   await reachBottom()
   assert.deepEqual(requests.map(({ page }) => page), [1, 2])
+})
+
+test("任务列表使用 DNA B 组件与空态，不保留旧 PageShell 卡片", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const source = readFileSync(INDEX_FILE, "utf8")
+  assert.match(source, /import DnaPage from "@\/dna\/DnaPage\.vue"/)
+  assert.match(source, /import DnaCard from "@\/dna\/DnaCard\.vue"/)
+  assert.match(source, /import DnaStateBlock from "@\/dna\/DnaStateBlock\.vue"/)
+  assert.match(source, /<DnaPage\b/)
+  assert.match(source, /<DnaCard\b/)
+  assert.match(source, /<DnaStateBlock\b/)
+  assert.doesNotMatch(source, /PageShell/)
+  assert.doesNotMatch(source, /box-shadow\s*:|rgba?\(|#(?:ece6d7|173220|ffffff)\b/i)
+  assert.match(source, /\.task-status\s*\{[^}]*border-radius:\s*\$border-radius-md/)
+  assert.match(source, /\.status--todo\s*\{[^}]*background:\s*\$color-identity-dna-orange-soft/)
+  assert.match(source, /\.status--wait\s*\{[^}]*background:\s*\$color-identity-dna-orange-soft/)
+  assert.match(source, /\.status--reply\s*\{[^}]*background:\s*\$color-identity-dna-sage-pale/)
+  assert.match(source, /\.status--withdrawn\s*\{[^}]*background:\s*\$color-identity-dna-bone-cool/)
+  assert.doesNotMatch(source, /\.status--todo,\s*\.status--wait\s*\{[^}]*sage-pale/)
+
+  const { load, render } = createListHarness(t, {
+    fetchTasks: async () => ({ data: { business_date: TODAY, list: [] } })
+  })
+  await load()
+  const html = await render()
+  assert.match(html, /class="dna-state is-empty"/)
+  assert.match(html, /还没有亲子任务/)
+  assert.match(html, /老师发布后，会出现在这里。/)
+  assert.doesNotMatch(html, /class="state-card"/)
+})
+
+test("加载更多与失败重试的整个 88rpx 动作容器都可点击", () => {
+  const source = readFileSync(INDEX_FILE, "utf8")
+  const actions = source.match(/class="list-status-action"[^>]*@click="loadMore"/g) || []
+  assert.equal(actions.length, 2)
+  assert.match(source, /\.list-status-action\s*\{[^}]*min-height:\s*88rpx/)
+  assert.match(source, /v-else-if="hasMore && !loadError" class="list-status-action"[^>]*role="button"/)
 })
 
 test("触底跨午夜时按新业务日期重取第一页，不混用两个快照", async (t) => {

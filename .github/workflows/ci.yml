@@ -825,6 +825,15 @@ jobs:
         run: cd shared-design-tokens && npm ci && npm run build
       - name: Build ${{ matrix.app }}
         run: cd ${{ matrix.app }} && npm ci && node ../scripts/design-build-session.mjs --surface ${{ matrix.app }}
+      # teacher 的 task-prototype-render 测试会真的用无头浏览器渲染原型；
+      # 不依赖 runner 镜像是否预装 Chrome，显式装一个并由 CHROME_BIN 指向它。
+      - name: Set up headless Chrome for prototype render tests
+        if: matrix.app == 'teacher'
+        id: setup-chrome
+        uses: browser-actions/setup-chrome@v2
+      - name: Point the render harness at the CI browser
+        if: matrix.app == 'teacher'
+        run: echo "CHROME_BIN=${{ steps.setup-chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"
       - name: Test ${{ matrix.app }}
         run: cd ${{ matrix.app }} && npm test
 
