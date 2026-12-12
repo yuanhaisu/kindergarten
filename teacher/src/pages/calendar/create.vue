@@ -1281,7 +1281,7 @@ onLoad((options) => {
   color: $color-text-muted;
 }
 .confirm-warning {
-  margin: 0 $spacing-3xl;
+  margin: 0 $spacing-xl;
   padding: $spacing-md;
   border-radius: $border-radius-xl;
   background: $color-semantic-warning-bg;

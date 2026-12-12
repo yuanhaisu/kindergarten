@@ -143,14 +143,14 @@
     },
     "teacher/12-calendar-create": {
       "source": "teacher/src/pages/calendar/create.vue",
-      "sha256": "6e5ff3d23015ae7191eba8bf50821edf1681255f8e33b051379951e7bd975155",
-      "depsSha": "b7d5b3f4b9137a76a4201f56619b10151873499beb335108fdec0d2441a295bd",
+      "sha256": "2ca614b9462eae9f83e544d938853ddd523bb55c6862b7976ca61ed058327620",
+      "depsSha": "9fc9f6fa695e8e394acdf7c6b89c4d978bb363d80b842b86c8c6d1c743f74b8f",
       "title": "添加活动",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-12",
-      "codeCommit": "bf72e827-dirty",
-      "reason": "#323 review r1: confirm-warning 改用既有 spacing/weight token，行为与视觉不变"
+      "codeCommit": "5aa5eeeb-dirty",
+      "reason": "#323 修复 .confirm-warning 横向边距由 64rpx 改回 32rpx（spacing-xl），仅 token 修正"
     },
     "teacher/13-calendar-detail": {
       "source": "teacher/src/pages/calendar/detail.vue",

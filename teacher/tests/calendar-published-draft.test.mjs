@@ -5,6 +5,7 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { compileScript, compileTemplate, parse } from "@vue/compiler-sfc"
 import { transformWithEsbuild } from "vite"
+import { compileString } from "sass"
 import * as vue from "vue"
 import { renderToString } from "@vue/server-renderer"
 
@@ -284,13 +285,18 @@ test("TC-TCH-CAL-026 error: 确认失败保留表单并可重试成功", async (
 })
 
 test("TC-TCH-CAL-026 token: 转草稿确认警示使用共享间距与字重 token", () => {
-  const source = readFileSync(join(ROOT, "src/pages/calendar/create.vue"), "utf8")
-  const warningStyle = source.match(/\.confirm-warning\s*\{([^}]*)\}/s)?.[1]
-  assert.ok(warningStyle, ".confirm-warning 样式必须存在")
-  assert.match(warningStyle, /margin:\s*0\s+\$spacing-3xl;/)
-  assert.match(warningStyle, /font-weight:\s*\$typography-font-weight-medium;/)
-
-  const tokens = JSON.parse(readFileSync(join(ROOT, "../shared-design-tokens/tokens.json"), "utf8"))
-  assert.equal(tokens.shared.spacing["3xl"].value, 32)
-  assert.equal(tokens.shared.typography.fontWeight.medium.value, "500")
+  const filename = join(ROOT, "src/pages/calendar/create.vue")
+  const { descriptor } = parse(readFileSync(filename, "utf8"), { filename })
+  const style = descriptor.styles.find((item) => item.lang === "scss")?.content
+  assert.ok(style, "create.vue SCSS 样式必须存在")
+  const css = compileString(`@import "kindergarten-design-tokens/tokens-teacher";\n${style}`, {
+    loadPaths: [join(ROOT, "node_modules")],
+    silenceDeprecations: ["import", "legacy-js-api"]
+  }).css
+  const warningStyle = css.match(/\.confirm-warning\s*\{([^}]*)\}/s)?.[1]
+  assert.ok(warningStyle, ".confirm-warning 编译后样式必须存在")
+  assert.match(warningStyle, /margin:\s*0\s+32rpx;/)
+  assert.match(warningStyle, /font-weight:\s*500;/)
+  assert.match(style, /margin:\s*0\s+\$spacing-xl;/)
+  assert.match(style, /font-weight:\s*\$typography-font-weight-medium;/)
 })
