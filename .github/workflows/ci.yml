@@ -396,7 +396,7 @@ jobs:
         run: |
           set -o pipefail
           go test -json ./internal/service -count=1 -timeout 600s -p 1 \
-            -run '^(TestTeacherNoticeStatusAndScheduleValidation|TestTeacherNoticePreview_|TestTeacherNoticeDetail_|TestTeacherNoticeList_|TestTeacherNoticeRemind_|TestTeacherNoticeHomeTodo_|TestTeacherNoticeReceipt_SearchesParentAndStudent|TestParentNoticeRevoked_DetailReadOnly|TestParentNoticeRevokeVs|TestIdentityMerge_DedupesPerTableUniqueKeys)' \
+            -run '^(TestTeacherNoticeStatusAndScheduleValidation|TestTeacherNoticePreview_|TestTeacherNoticeDetail_|TestTeacherNoticeList_|TestTeacherNoticeRemind_|TestTeacherNoticeHomeTodo_|TestTeacherNoticeReceipt_SearchesParentAndStudent|TestParentNoticeRevoked_DetailReadOnly|TestParentNoticeRevokeVs|TestParentConfirm_|TestIdentityMerge_DedupesPerTableUniqueKeys)' \
             | tee /tmp/notice-backend.json
           if grep -q '"Action":"skip"' /tmp/notice-backend.json; then
             echo "::error::notice backend 出现 skip：CI 不允许静默跳过"
@@ -422,6 +422,12 @@ jobs:
             TestParentNoticeRevoked_DetailReadOnly \
             TestParentNoticeRevokeVsRead_SerializesBeforeWrite \
             TestParentNoticeRevokeVsConfirm_SerializesBeforeWrite \
+            TestParentConfirm_RejectsNoticeWithoutNeedConfirm \
+            TestParentConfirm_CreatesReadLogImplicitly \
+            TestParentConfirm_RepeatIsIdempotent \
+            TestParentConfirm_ConcurrentDoubleClickIdempotent \
+            TestParentConfirm_MarksRelatedNoticeMessagesRead \
+            TestParentConfirm_MessageWriteFailureRollsBackConfirmation \
             TestIdentityMerge_DedupesPerTableUniqueKeys; do
             if ! grep -q '"Action":"pass".*"Test":"'"$name"'"' /tmp/notice-backend.json; then
               echo "::error::notice backend 关键用例 $name 未执行或未通过"

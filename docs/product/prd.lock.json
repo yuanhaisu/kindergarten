@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11",
+  "generatedAt": "2026-12-12",
   "baseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd"
@@ -79,7 +79,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-07-notice-detail.md",
-        "hash": "e7facc7f53791fb91545f29bbbe54d7c83c5f9860c6d00383380b5807bebdbc5"
+        "hash": "bbca74c23ff4444ec769115e4f0f9e66f2473bee7e47871b725467ecf97b633a"
       },
       "contracts": {
         "backend/api/api-parent/02-notice.md": "d63f12d6b68e3569e08e301ce2b17bfdecf345798f1fd7388cbcff1f82a8bdc4"
@@ -87,8 +87,8 @@
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "#309 attachment/read closure; runtime acceptance pending #325"
+      "reviewedAt": "2026-12-12",
+      "reason": "#309 review r1: AC10/Q3 + 缺口补充保存前自动刷新签名重试一次、仅图片可保存"
     },
     "parent/07a-notice-confirm": {
       "scope": "v1",
@@ -104,7 +104,7 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-07a-notice-confirm.md",
-        "hash": "538868d6243513dc9d657efe1a50abbfd516398a2d268c846e5e6bf6afe1d332"
+        "hash": "4a804641144433b4978d7ad1965e3cff7e9d22feef166845af895b6ac505f454"
       },
       "contracts": {
         "backend/api/api-parent/02-notice.md": "d63f12d6b68e3569e08e301ce2b17bfdecf345798f1fd7388cbcff1f82a8bdc4"
@@ -116,8 +116,8 @@
         "error",
         "revoked"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "#309 confirm/message/revoked closure; runtime acceptance pending #325"
+      "reviewedAt": "2026-12-12",
+      "reason": "#309 review r1: 40013/404 均进入撤回只读态，撤回且曾确认不显示确认 banner"
     },
     "teacher/08-notice-index": {
       "scope": "v1",

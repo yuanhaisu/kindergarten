@@ -296,18 +296,53 @@ func TestParentConfirm_VisibilityRegressionsWriteNothing(t *testing.T) {
 	assert.Zero(t, logs, "被拒绝的确认不得写入任何行")
 }
 
-// failingNoticeReadLogPool 只让 notice_read_logs 的 INSERT 失败，读查询透传：
-// 用来证明确认写库失败时 ConfirmNotice 上抛真实错误，而不是返回假的 is_confirmed=true。
-type failingNoticeReadLogPool struct {
+// failingExecPool 在真实连接之上注入 Exec 失败，并保留事务能力。
+// 只嵌 gorm.ConnPool 不满足 TxBeginner/ConnPoolBeginner，gorm.Begin 会直接返回
+// ErrInvalidTransaction，事务根本不会开启，回滚断言也就从未真正执行。
+type failingExecPool struct {
 	gorm.ConnPool
-	err error
+	fail func(upperQuery string) bool
+	err  error
 }
 
-func (p failingNoticeReadLogPool) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	if strings.Contains(strings.ToUpper(query), "INSERT INTO NOTICE_READ_LOGS") {
+func (p failingExecPool) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	if p.fail(strings.ToUpper(query)) {
 		return nil, p.err
 	}
 	return p.ConnPool.ExecContext(ctx, query, args...)
+}
+
+func (p failingExecPool) BeginTx(ctx context.Context, opts *sql.TxOptions) (gorm.ConnPool, error) {
+	beginner, ok := p.ConnPool.(gorm.TxBeginner)
+	if !ok {
+		return nil, fmt.Errorf("test pool: underlying ConnPool %T does not implement gorm.TxBeginner", p.ConnPool)
+	}
+	tx, err := beginner.BeginTx(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	return failingExecTx{Tx: tx, fail: p.fail, err: p.err}, nil
+}
+
+type failingExecTx struct {
+	*sql.Tx
+	fail func(upperQuery string) bool
+	err  error
+}
+
+func (t failingExecTx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	if t.fail(strings.ToUpper(query)) {
+		return nil, t.err
+	}
+	return t.Tx.ExecContext(ctx, query, args...)
+}
+
+// failingNoticeReadLogPool 只让 notice_read_logs 的 INSERT 失败，读查询透传：
+// 用来证明确认写库失败时 ConfirmNotice 上抛真实错误，而不是返回假的 is_confirmed=true。
+type failingNoticeReadLogPool = failingExecPool
+
+func noticeReadLogInsertFailure(query string) bool {
+	return strings.Contains(query, "INSERT INTO `NOTICE_READ_LOGS`")
 }
 
 // TC-NEW-NTC-0029：确认写库失败必须上抛错误，不得返回假成功，也不得落行。
@@ -322,7 +357,11 @@ func TestParentConfirm_WriteFailureReturnsError(t *testing.T) {
 	// Session 持有自己的 Statement：只替换连接池，f.db 不受影响，
 	// 后置断言仍走真实连接核对「确实没落行」。
 	session := f.db.Session(&gorm.Session{Context: ctx})
-	pool := failingNoticeReadLogPool{ConnPool: session.Statement.ConnPool, err: injected}
+	pool := failingNoticeReadLogPool{
+		ConnPool: session.Statement.ConnPool,
+		fail:     noticeReadLogInsertFailure,
+		err:      injected,
+	}
 	session.ConnPool = pool
 	session.Statement.ConnPool = pool
 	svc := newParentPortalServiceWithDB(session)
@@ -396,16 +435,10 @@ func TestParentConfirm_MarksRelatedNoticeMessagesRead(t *testing.T) {
 	assert.True(t, got.ReadAt.Equal(firstReadAt), "重复确认不得刷新消息 read_at")
 }
 
-type failingNoticeMessageUpdatePool struct {
-	gorm.ConnPool
-	err error
-}
+type failingNoticeMessageUpdatePool = failingExecPool
 
-func (p failingNoticeMessageUpdatePool) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	if strings.Contains(strings.ToUpper(query), "UPDATE `MESSAGES`") {
-		return nil, p.err
-	}
-	return p.ConnPool.ExecContext(ctx, query, args...)
+func noticeMessageUpdateFailure(query string) bool {
+	return strings.Contains(query, "UPDATE `MESSAGES`")
 }
 
 // TC-PRN-NOTI-003：消息回写失败时整笔确认回滚，家长可重试且不会留下半成功状态。
@@ -423,7 +456,11 @@ func TestParentConfirm_MessageWriteFailureRollsBackConfirmation(t *testing.T) {
 
 	injected := errors.New("injected notice message update failure")
 	session := f.db.Session(&gorm.Session{Context: ctx})
-	pool := failingNoticeMessageUpdatePool{ConnPool: session.Statement.ConnPool, err: injected}
+	pool := failingNoticeMessageUpdatePool{
+		ConnPool: session.Statement.ConnPool,
+		fail:     noticeMessageUpdateFailure,
+		err:      injected,
+	}
 	session.ConnPool = pool
 	session.Statement.ConnPool = pool
 	svc := newParentPortalServiceWithDB(session)

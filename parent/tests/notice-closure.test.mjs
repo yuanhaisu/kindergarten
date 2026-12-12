@@ -79,6 +79,32 @@ const pendingNotice = {
   published_at: "2026-12-12T08:00:00+08:00"
 }
 
+const confirmedNotice = {
+  id: 202,
+  category: "class",
+  category_label: "班级",
+  title: "本周家长会安排",
+  content_preview: "周五下午三点，一楼多功能厅",
+  need_confirm: true,
+  is_read: true,
+  is_confirmed: true,
+  creator: { nickname: "李老师", role: "head", class_name: "小一班" },
+  published_at: "2026-12-11T09:00:00+08:00"
+}
+
+const plainNotice = {
+  id: 203,
+  category: "school",
+  category_label: "园所",
+  title: "本周食谱已更新",
+  content_preview: "点击查看食谱",
+  need_confirm: false,
+  is_read: true,
+  is_confirmed: false,
+  creator: { nickname: "园务办公室" },
+  published_at: "2026-12-10T17:00:00+08:00"
+}
+
 const detailFixture = {
   id: 201,
   category: "health",
@@ -152,6 +178,50 @@ test("06 使用服务端筛选与家庭计数，打开卡片不重复写已读",
   api.openNotice(pendingNotice)
   assert.equal(navigated, "/pages/notice/detail?id=201")
   assert.equal(markReadCalls, 0, "列表不得抢写已读；详情加载后只写一次")
+})
+
+test("06 列表 confirmed 态显示已确认徽标，未确认态显示待我确认，非确认通知无徽标", async () => {
+  installUni()
+  let showHandler
+  const api = await loadSetup(LIST_FILE, {
+    ...vueBindings,
+    ...dnaBindings(),
+    onShow(handler) { showHandler = handler },
+    onPullDownRefresh() {},
+    ensureLogin: async () => {},
+    fetchNotices: async () => ({
+      data: {
+        list: [pendingNotice, confirmedNotice, plainNotice],
+        total: 3,
+        pending_count: 1,
+        unread_count: 1
+      }
+    }),
+    fetchParentHomeOverview: async () => ({ data: {} }),
+    getCurrentStudentId: () => null,
+    syncCurrentStudentFromOverview() {},
+    formatClock: () => "",
+    formatDateLabel: () => "",
+    localDateKey: () => ""
+  })
+
+  showHandler()
+  await flush()
+
+  assert.equal(api.showConfirmBadge(confirmedNotice), true)
+  assert.equal(api.confirmBadgeLabel(confirmedNotice), "已确认")
+  assert.equal(api.confirmBadgeClass(confirmedNotice), "is-confirmed")
+  assert.equal(api.showUnreadDot(confirmedNotice), false, "已确认的通知不再显示未读点")
+  assert.match(api.noticeAriaLabel(confirmedNotice), /已确认/)
+  assert.doesNotMatch(api.noticeAriaLabel(confirmedNotice), /待我确认|未读/)
+
+  assert.equal(api.showConfirmBadge(pendingNotice), true)
+  assert.equal(api.confirmBadgeLabel(pendingNotice), "待我确认")
+  assert.equal(api.confirmBadgeClass(pendingNotice), "is-pending")
+  assert.equal(api.showUnreadDot(pendingNotice), true)
+
+  assert.equal(api.showConfirmBadge(plainNotice), false, "无需确认的通知不渲染徽标")
+  assert.equal(api.showUnreadDot(plainNotice), false)
 })
 
 test("06 空态按筛选分流，加载失败可重试", async () => {
@@ -293,8 +363,9 @@ test("07 附件预览、签名刷新与保存使用真实 URL", async () => {
   assert.equal(api.previewOpen.value, true)
   assert.equal(api.currentAttachment.value.id, 11)
 
-  api.onAttachmentError(api.currentAttachment.value)
+  api.onAttachmentError(api.currentAttachment.value, 0)
   assert.equal(api.previewError.value, true)
+  assert.equal(api.attachmentErrorReason(api.currentAttachment.value, 0), "load")
   await api.refreshAttachmentSignature()
   assert.equal(api.previewError.value, true, "刷新失败必须保留错误态与重试入口")
   await api.refreshAttachmentSignature()
@@ -304,6 +375,161 @@ test("07 附件预览、签名刷新与保存使用真实 URL", async () => {
   await api.saveAttachment(api.currentAttachment.value)
   assert.deepEqual(downloads, ["https://cdn.example.com/notice-11.jpg?Signature=fresh"])
   assert.deepEqual(saves, ["/tmp/notice-11.jpg"])
+})
+
+test("07 保存时签名过期自动刷新当前附件并重试一次", async () => {
+  const downloads = []
+  const saves = []
+  installUni({
+    getSetting({ success }) { success({ authSetting: {} }) },
+    downloadFile(options) {
+      downloads.push(options.url)
+      // 只让过期签名失败，模拟 1 小时后 TTL 到期；刷新后的新签名必须成功。
+      if (options.url.includes("Signature=old")) {
+        options.fail({ errMsg: "downloadFile:fail" })
+        return
+      }
+      options.success({ statusCode: 200, tempFilePath: "/tmp/notice-11-fresh.jpg" })
+    },
+    saveImageToPhotosAlbum(options) {
+      saves.push(options.filePath)
+      options.success({})
+    }
+  })
+  let loadHandler
+  let detailCalls = 0
+  const api = await loadSetup(DETAIL_FILE, {
+    ...vueBindings,
+    ...dnaBindings(),
+    onLoad(handler) { loadHandler = handler },
+    fetchNoticeDetail: async () => {
+      detailCalls += 1
+      if (detailCalls === 1) return { data: detailFixture }
+      return {
+        data: {
+          ...detailFixture,
+          attachments: [
+            { ...detailFixture.attachments[0], file_url: "https://cdn.example.com/notice-11.jpg?Signature=fresh" },
+            detailFixture.attachments[1]
+          ]
+        }
+      }
+    },
+    markNoticeRead: async () => ({}),
+    confirmNotice: async () => ({}),
+    formatCommentTime: (value) => value || ""
+  })
+
+  loadHandler({ id: "201" })
+  await flush()
+
+  await api.saveAttachment(api.attachments.value[0])
+  assert.deepEqual(
+    downloads,
+    [
+      "https://cdn.example.com/notice-11.jpg?Signature=old",
+      "https://cdn.example.com/notice-11.jpg?Signature=fresh"
+    ],
+    "旧签名下载失败后必须刷新当前附件并用新 URL 重试一次"
+  )
+  assert.deepEqual(saves, ["/tmp/notice-11-fresh.jpg"])
+  assert.equal(api.attachments.value[0].file_url, "https://cdn.example.com/notice-11.jpg?Signature=fresh")
+  assert.equal(api.attachmentErrorReason(api.attachments.value[0], 0), "", "重试成功后不留错误态")
+})
+
+test("07 保存连续失败保留刷新入口，刷新后可再次保存", async () => {
+  const downloads = []
+  const toasts = []
+  let failDownload = true
+  installUni({
+    getSetting({ success }) { success({ authSetting: {} }) },
+    downloadFile(options) {
+      downloads.push(options.url)
+      if (failDownload) {
+        options.fail({ errMsg: "downloadFile:fail" })
+        return
+      }
+      options.success({ statusCode: 200, tempFilePath: "/tmp/notice-11-retry.jpg" })
+    },
+    saveImageToPhotosAlbum(options) { options.success({}) },
+    showToast(options) { toasts.push(options.title) }
+  })
+  let loadHandler
+  let detailCalls = 0
+  const api = await loadSetup(DETAIL_FILE, {
+    ...vueBindings,
+    ...dnaBindings(),
+    onLoad(handler) { loadHandler = handler },
+    fetchNoticeDetail: async () => {
+      detailCalls += 1
+      if (detailCalls === 1) return { data: detailFixture }
+      return {
+        data: {
+          ...detailFixture,
+          attachments: [
+            { ...detailFixture.attachments[0], file_url: "https://cdn.example.com/notice-11.jpg?Signature=fresh" },
+            detailFixture.attachments[1]
+          ]
+        }
+      }
+    },
+    markNoticeRead: async () => ({}),
+    confirmNotice: async () => ({}),
+    formatCommentTime: (value) => value || ""
+  })
+
+  loadHandler({ id: "201" })
+  await flush()
+
+  await api.saveAttachment(api.attachments.value[0])
+  assert.deepEqual(downloads.slice(0, 2), [
+    "https://cdn.example.com/notice-11.jpg?Signature=old",
+    "https://cdn.example.com/notice-11.jpg?Signature=fresh"
+  ])
+  assert.equal(api.attachmentErrorReason(api.attachments.value[0], 0), "save")
+  assert.match(toasts.at(-1), /刷新后重试/)
+
+  await api.refreshAttachmentSignature(api.attachments.value[0])
+  assert.equal(api.attachmentErrorReason(api.attachments.value[0], 0), "", "刷新成功后错误入口消失")
+
+  failDownload = false
+  await api.saveAttachment(api.attachments.value[0])
+  assert.equal(downloads.at(-1), "https://cdn.example.com/notice-11.jpg?Signature=fresh")
+  assert.match(toasts.at(-1), /已保存到相册/)
+})
+
+test("07 非图片附件不提供保存入口", async () => {
+  const downloads = []
+  const toasts = []
+  installUni({
+    downloadFile(options) { downloads.push(options.url) },
+    showToast(options) { toasts.push(options.title) }
+  })
+  const pdf = {
+    id: 21,
+    file_url: "https://cdn.example.com/notice-21.pdf?Signature=old",
+    file_type: "pdf",
+    file_name: "接种须知.pdf",
+    file_size: 102400
+  }
+  let loadHandler
+  const api = await loadSetup(DETAIL_FILE, {
+    ...vueBindings,
+    ...dnaBindings(),
+    onLoad(handler) { loadHandler = handler },
+    fetchNoticeDetail: async () => ({ data: { ...detailFixture, attachments: [pdf] } }),
+    markNoticeRead: async () => ({}),
+    confirmNotice: async () => ({}),
+    formatCommentTime: (value) => value || ""
+  })
+
+  loadHandler({ id: "201" })
+  await flush()
+  assert.equal(api.canSaveAttachment(pdf), false)
+  await api.saveAttachment(pdf)
+  assert.equal(downloads.length, 0, "非图片附件不得走下载相册链路")
+  assert.match(toasts.at(-1), /暂不支持保存/)
+  assert.match(readFileSync(DETAIL_FILE, "utf8"), /v-else-if="canSaveAttachment\(att\)"/)
 })
 
 test("07a 双击确认只发一次，成功只采用响应字段", async () => {
@@ -345,7 +571,7 @@ test("07a 双击确认只发一次，成功只采用响应字段", async () => {
   assert.equal(api.needConfirmBar.value, false)
 })
 
-test("07a 网络失败可重试，40013 禁用，404 进入撤回只读", async () => {
+test("07a 网络失败可重试，40013/404 均进入撤回只读", async () => {
   installUni()
   let loadHandler
   let confirmMode = "network"
@@ -371,16 +597,50 @@ test("07a 网络失败可重试，40013 禁用，404 进入撤回只读", async 
 
   confirmMode = "locked"
   await api.handleConfirm()
-  assert.equal(api.confirmError.value, "该通知当前不可确认")
-  assert.equal(api.confirmLocked.value, true)
+  assert.equal(api.revoked.value, true, "40013 表明通知已撤回，应进入只读撤回态")
+  assert.equal(api.needConfirmBar.value, false, "撤回后确认底栏必须消失，而不是只禁用按钮")
+  assert.equal(api.confirmError.value, "")
+  assert.equal(api.detail.value.content, "第一段\n第二段")
 
   confirmMode = "revoked"
   await api.loadData(201)
   await flush()
+  assert.equal(api.revoked.value, false)
   await api.handleConfirm()
   assert.equal(api.revoked.value, true)
   assert.equal(api.needConfirmBar.value, false)
   assert.equal(api.detail.value.content, "第一段\n第二段")
+})
+
+test("07a 撤回且曾确认过时只保留撤回提示，不再显示已确认收到", async () => {
+  installUni()
+  let loadHandler
+  const api = await loadSetup(DETAIL_FILE, {
+    ...vueBindings,
+    ...dnaBindings(),
+    onLoad(handler) { loadHandler = handler },
+    fetchNoticeDetail: async () => ({
+      data: {
+        ...detailFixture,
+        status: 3,
+        is_read: true,
+        read_at: "2026-12-12T09:00:00+08:00",
+        is_confirmed: true,
+        confirmed_at: "2026-12-12T09:10:00+08:00"
+      }
+    }),
+    markNoticeRead: async () => ({}),
+    confirmNotice: async () => ({}),
+    formatCommentTime: (value) => value || ""
+  })
+
+  loadHandler({ id: "201" })
+  await flush()
+  assert.equal(api.revoked.value, true)
+  assert.equal(api.showConfirmBanner.value, false)
+  assert.equal(api.needConfirmBar.value, false)
+  assert.match(api.readLine.value, /已读/)
+  assert.doesNotMatch(api.readLine.value, /已确认/)
 })
 
 test("06/07/07a 使用 DNA B 组件与 token，不保留附件暂未开放", () => {
@@ -391,8 +651,10 @@ test("06/07/07a 使用 DNA B 组件与 token，不保留附件暂未开放", () 
     assert.match(source, /DnaStateBlock/)
     assert.match(source, /\$color-identity-dna-/)
   }
-  assert.match(listSource, /item\.is_confirmed \? "已确认" : "待我确认"/)
-  assert.match(detailSource, /detail\.need_confirm && detail\.is_confirmed/)
+  assert.match(listSource, /v-if="showConfirmBadge\(item\)"/)
+  assert.match(listSource, /:class="confirmBadgeClass\(item\)"/)
+  assert.match(listSource, /v-if="showUnreadDot\(item\)"/)
+  assert.match(detailSource, /v-if="showConfirmBanner"/)
   assert.doesNotMatch(detailSource, /附件预览暂未开放/)
   assert.doesNotMatch(detailSource, /flashingAttId/)
 })

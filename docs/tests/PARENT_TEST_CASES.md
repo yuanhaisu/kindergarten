@@ -59,14 +59,14 @@
 |-------|------|---|------|------|
 | TC-PRN-NOTI-001 | 通知列表-按学生维度 | P0 | FUNC | 🔲 |
 | TC-PRN-NOTI-002 | 通知详情-查看完整内容 | P0 | FUNC | 🔲 |
-| TC-PRN-NOTI-003 | 确认收到（need_confirm=true） | P0 | FUNC | 🚧 单次执行/成功字段/消息回写自动化通过；真实 MySQL 与 DevTools 待 #325 |
+| TC-PRN-NOTI-003 | 确认收到（need_confirm=true） | P0 | FUNC | 🚧 `TestParentConfirm_*` 已纳入 CI 选择器与逐用例 fail-closed 名单（含消息回写/回滚）；真实 MySQL 执行待本 PR CI，#325 DevTools 验收未做 |
 | TC-PRN-NOTI-004 | 通知列表-空数据 | P1 | UX | 🚧 DNA B 空态自动化通过；真实 DevTools/读屏/视觉验收待 #325，保持 pending |
 | TC-PRN-NOTI-005 | 通知列表-全部/未读/待我确认服务端筛选与 chip 计数 | P0 | FUNC | 🚧 服务端参数与家庭计数自动化通过；真实 DevTools 验收待 #325 |
-| TC-PRN-NOTI-006 | 通知列表-确认徽标/已确认态/未读点/作者时间 | P0 | UX | 🚧 DNA B 状态断言通过；真实 DevTools/读屏/视觉验收待 #325，保持 pending |
+| TC-PRN-NOTI-006 | 通知列表-确认徽标/已确认态/未读点/作者时间 | P0 | UX | 🚧 confirmed/待确认/无徽标与未读点行为断言通过；真实 DevTools/读屏/视觉验收待 #325，保持 pending |
 | TC-PRN-NOTI-007 | 通知列表-onShow 返回刷新与确认回写 | P0 | FUNC | 🚧 onShow 静默刷新与计数归零自动化通过；真实 DevTools 验收待 #325 |
-| TC-PRN-NOTI-008 | 通知详情-作者角色/附件类型大小/无需确认 | P0 | FUNC | 🚧 真实附件字段、预览/保存/签名刷新/失败重试自动化通过；真实 DevTools 验收待 #325 |
+| TC-PRN-NOTI-008 | 通知详情-作者角色/附件类型大小/无需确认 | P0 | FUNC | 🚧 真实附件字段、预览、保存失败刷新签名重试、非图片不提供保存自动化通过；真实 DevTools 验收待 #325 |
 | TC-PRN-NOTI-009 | 通知详情-读态写入时机与失败处理 | P0 | FUNC | 🚧 详情只写一次已读且不伪造 read_at 自动化通过；真实 DevTools 验收待 #325 |
-| TC-PRN-NOTI-010 | 通知详情-确认失败映射（40013/404/网络/5xx）与成功 banner | P0 | FUNC | 🚧 提交中/失败/成功/撤回状态自动化通过；真实 DevTools 验收待 #325 |
+| TC-PRN-NOTI-010 | 通知详情-确认失败映射（40013/404/网络/5xx）与成功 banner | P0 | FUNC | 🚧 提交中/失败/成功/40013 与 404 撤回只读/撤回且曾确认不显示 banner 自动化通过；真实 DevTools 验收待 #325 |
 
 ---
 

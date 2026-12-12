@@ -105,6 +105,23 @@ function noticeAriaLabel(item) {
     .join("，")
 }
 
+// 列表徽标与未读点只由服务端字段驱动；模板与行为测试共用这三个判定。
+function showConfirmBadge(item) {
+  return Boolean(item?.need_confirm)
+}
+
+function confirmBadgeLabel(item) {
+  return item?.is_confirmed ? "已确认" : "待我确认"
+}
+
+function confirmBadgeClass(item) {
+  return item?.is_confirmed ? "is-confirmed" : "is-pending"
+}
+
+function showUnreadDot(item) {
+  return Boolean(item) && !item.is_read
+}
+
 function requestParams() {
   const params = { page: 1, page_size: 50 }
   if (activeTab.value === "pending") {
@@ -201,17 +218,6 @@ async function handleRetry() {
   })
 }
 
-async function handleRefresh() {
-  if (loading.value || retrying.value) return
-  retrying.value = true
-  await loadData({ keepView: true })
-  retrying.value = false
-  uni.showToast({
-    title: loadError.value ? "仍无法加载，请稍后再试" : "已重新加载",
-    icon: "none"
-  })
-}
-
 function openNotice(item) {
   if (pageLocked.value) return
   uni.navigateTo({ url: `/pages/notice/detail?id=${item.id}` })
@@ -268,15 +274,15 @@ onPullDownRefresh(() => {
       >
         <view class="notice-overline">
           <text class="notice-category">{{ categoryLabel(item) }}</text>
-          <view v-if="!item.is_read" class="unread-dot" />
+          <view v-if="showUnreadDot(item)" class="unread-dot" />
         </view>
         <view class="notice-heading">
           <text class="notice-title">{{ item.title }}</text>
           <text
-            v-if="item.need_confirm"
+            v-if="showConfirmBadge(item)"
             class="confirm-badge"
-            :class="item.is_confirmed ? 'is-confirmed' : 'is-pending'"
-          >{{ item.is_confirmed ? "已确认" : "待我确认" }}</text>
+            :class="confirmBadgeClass(item)"
+          >{{ confirmBadgeLabel(item) }}</text>
         </view>
         <text class="notice-preview" :class="{ 'is-placeholder': !previewOf(item) }">
           {{ previewOf(item) || "暂无正文预览" }}
@@ -341,7 +347,7 @@ onPullDownRefresh(() => {
 
 .back-glyph {
   font-family: $typography-font-family-serif;
-  font-size: 56rpx;
+  font-size: $typography-font-size-display3;
   line-height: 1;
 }
 
@@ -433,7 +439,6 @@ onPullDownRefresh(() => {
 }
 
 .notice-card {
-  padding: 36rpx 40rpx;
   transition: background-color $animation-duration-fast $animation-easing-default;
 
   &:active {
@@ -461,7 +466,8 @@ onPullDownRefresh(() => {
   width: 12rpx;
   height: 12rpx;
   border-radius: $border-radius-full;
-  background: $color-identity-dna-orange;
+  // 原 orange 在卡片上仅 2.80:1，不满足非文本对比度；换用更深的 orange-text（6.06:1）。
+  background: $color-identity-dna-orange-text;
 }
 
 .notice-heading {
@@ -484,6 +490,7 @@ onPullDownRefresh(() => {
 
 .confirm-badge {
   flex: none;
+  // 徽标按文字收边，4/14rpx 不在 8rpx 间距梯度上。
   padding: 4rpx 14rpx;
   border-radius: $border-radius-full;
   font-size: $typography-font-size-caption;
@@ -498,7 +505,8 @@ onPullDownRefresh(() => {
 
 .confirm-badge.is-confirmed {
   background: $color-identity-dna-sage-pale;
-  color: $color-identity-dna-sage-deep;
+  // sage-deep 在 sage-pale 上仅 4.41:1，改用更深的 pine-soft 达到正文对比度。
+  color: $color-identity-dna-pine-soft;
 }
 
 .notice-preview {
@@ -531,10 +539,6 @@ onPullDownRefresh(() => {
   flex-direction: column;
   gap: $spacing-md;
   margin-top: $spacing-xl;
-}
-
-.skeleton-card {
-  padding: 36rpx 40rpx;
 }
 
 .sk {

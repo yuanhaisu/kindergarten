@@ -34,7 +34,6 @@ const hasLoaded = ref(false)
 const loadError = ref("")
 const confirming = ref(false)
 const confirmError = ref("")
-const confirmLocked = ref(false)
 const revoked = ref(false)
 const readError = ref("")
 const previewOpen = ref(false)
@@ -57,6 +56,9 @@ const showSheet = computed(
 )
 const needConfirmBar = computed(
   () => Boolean(detail.value?.need_confirm) && !detail.value?.is_confirmed && !revoked.value
+)
+const showConfirmBanner = computed(
+  () => Boolean(detail.value?.need_confirm) && Boolean(detail.value?.is_confirmed) && !revoked.value
 )
 const bottomSpace = computed(() => (showSheet.value && needConfirmBar.value ? "260rpx" : "72rpx"))
 
@@ -147,7 +149,7 @@ const confirmedLabel = computed(() => formatCommentTime(detail.value?.confirmed_
 const readLine = computed(() => {
   if (!detail.value?.is_read) return ""
   const parts = [readLabel.value ? `已读 ${readLabel.value}` : "已读"]
-  if (detail.value.is_confirmed) {
+  if (detail.value.is_confirmed && !revoked.value) {
     parts.push(confirmedLabel.value ? `已确认 ${confirmedLabel.value}` : "已确认")
   }
   return parts.join(" · ")
@@ -163,6 +165,13 @@ async function markRead(id, seq) {
   } catch (err) {
     if (seq !== loadSeq) return
     console.warn("[notice-detail] mark read failed:", err?.message || err)
+    // 读取成功但标记已读时已撤回：按撤回只读处理，不留下悬空的确认栏。
+    if (Number(err?.code) === 40400) {
+      revoked.value = true
+      readError.value = ""
+      confirmError.value = ""
+      return
+    }
     readError.value = "已读状态未同步，可稍后重试"
   }
 }
@@ -174,7 +183,6 @@ async function loadData(id) {
   revoked.value = false
   readError.value = ""
   confirmError.value = ""
-  confirmLocked.value = false
   previewOpen.value = false
   previewError.value = false
   attachmentErrors.value = {}
@@ -211,7 +219,7 @@ async function handleRetry() {
 }
 
 async function handleConfirm() {
-  if (confirming.value || confirmLocked.value || !needConfirmBar.value) return
+  if (confirming.value || !needConfirmBar.value) return
   confirming.value = true
   confirmError.value = ""
   try {
@@ -226,6 +234,7 @@ async function handleConfirm() {
       confirmed_at: data.confirmed_at,
       is_read: true
     }
+    readError.value = ""
   } catch (err) {
     console.warn("[notice-detail] confirm failed:", err?.message || err)
     const code = Number(err?.code)
@@ -235,8 +244,9 @@ async function handleConfirm() {
       return
     }
     if (code === 40013) {
-      confirmError.value = "该通知当前不可确认"
-      confirmLocked.value = true
+      // 确认瞬间通知被撤回：直接进入只读撤回态，底栏随 needConfirmBar 一起消失。
+      revoked.value = true
+      confirmError.value = ""
       return
     }
     if (code > 0 && code < 50000) {
@@ -270,7 +280,7 @@ function openPreview(index) {
   }
   previewIndex.value = nextIndex
   previewOpen.value = true
-  previewError.value = attachmentErrors.value[attachmentKey(attachment, nextIndex)] === true
+  previewError.value = attachmentErrorReason(attachment, nextIndex) === "load"
 }
 
 function closePreview() {
@@ -285,7 +295,7 @@ function stepPreview(delta) {
   if (next < 0 || next >= attachments.value.length) return
   previewIndex.value = next
   const attachment = attachments.value[next]
-  previewError.value = attachmentErrors.value[attachmentKey(attachment, next)] === true
+  previewError.value = attachmentErrorReason(attachment, next) === "load"
 }
 
 function onPreviewTouchStart(event) {
@@ -300,39 +310,60 @@ function onPreviewTouchEnd(event) {
   if (Math.abs(dx) >= 36) stepPreview(dx < 0 ? 1 : -1)
 }
 
-function onAttachmentError(att) {
+function onAttachmentError(att, index) {
   if (!att) return
-  const index = attachments.value.findIndex((item) => Number(item.id) === Number(att.id))
+  // 用列表渲染时的 index 计算 key：att.id 缺失或不在当前列表时会算出 attachment--1，刷新入口就永远对不上。
   const key = attachmentKey(att, index)
-  attachmentErrors.value = { ...attachmentErrors.value, [key]: true }
+  attachmentErrors.value = { ...attachmentErrors.value, [key]: "load" }
   if (previewOpen.value && Number(currentAttachment.value?.id) === Number(att.id)) {
     previewError.value = true
   }
+}
+
+function attachmentErrorReason(att, index) {
+  return attachmentErrors.value[attachmentKey(att, index)] || ""
+}
+
+function attachmentErrorText(att, index) {
+  return attachmentErrorReason(att, index) === "save"
+    ? "下载失败，请刷新后重试"
+    : "图片加载失败"
+}
+
+function canSaveAttachment(att) {
+  return Boolean(att) && isImageAttachment(att)
+}
+
+async function fetchFreshAttachment(att) {
+  const res = await fetchNoticeDetail(noticeId.value)
+  const fresh = (Array.isArray(res.data?.attachments) ? res.data.attachments : []).find(
+    (item) => Number(item.id) === Number(att.id)
+  )
+  if (!fresh?.file_url) throw new Error("ATTACHMENT_NO_LONGER_VISIBLE")
+  const nextAttachments = attachments.value.map((item) =>
+    Number(item.id) === Number(att.id) ? { ...item, ...fresh } : item
+  )
+  detail.value = { ...detail.value, attachments: nextAttachments }
+  const index = attachments.value.findIndex((item) => Number(item.id) === Number(fresh.id))
+  const key = attachmentKey(fresh, index)
+  const nextErrors = { ...attachmentErrors.value }
+  delete nextErrors[key]
+  attachmentErrors.value = nextErrors
+  if (Number(currentAttachment.value?.id) === Number(fresh.id)) previewError.value = false
+  return fresh
 }
 
 async function refreshAttachmentSignature(att = currentAttachment.value) {
   if (!att?.id || !noticeId.value || refreshingAttachment.value) return
   refreshingAttachment.value = true
   try {
-    const res = await fetchNoticeDetail(noticeId.value)
-    const fresh = (Array.isArray(res.data?.attachments) ? res.data.attachments : []).find(
-      (item) => Number(item.id) === Number(att.id)
-    )
-    if (!fresh?.file_url) throw new Error("ATTACHMENT_NO_LONGER_VISIBLE")
-    const nextAttachments = attachments.value.map((item) =>
-      Number(item.id) === Number(att.id) ? { ...item, ...fresh } : item
-    )
-    detail.value = { ...detail.value, attachments: nextAttachments }
-    const key = attachmentKey(
-      fresh,
-      attachments.value.findIndex((item) => Number(item.id) === Number(fresh.id))
-    )
-    const nextErrors = { ...attachmentErrors.value }
-    delete nextErrors[key]
-    attachmentErrors.value = nextErrors
-    if (Number(currentAttachment.value?.id) === Number(fresh.id)) previewError.value = false
+    await fetchFreshAttachment(att)
   } catch (err) {
     console.warn("[notice-detail] attachment refresh failed:", err?.message || err)
+    const index = attachments.value.findIndex((item) => Number(item.id) === Number(att.id))
+    if (!attachmentErrorReason(att, index)) {
+      attachmentErrors.value = { ...attachmentErrors.value, [attachmentKey(att, index)]: "load" }
+    }
     if (Number(currentAttachment.value?.id) === Number(att.id)) previewError.value = true
   } finally {
     refreshingAttachment.value = false
@@ -393,8 +424,28 @@ function saveToAlbum(filePath) {
   })
 }
 
+async function downloadForSave(att) {
+  try {
+    return await downloadImage(att.file_url)
+  } catch (err) {
+    // 签名 TTL 1 小时：保存时 URL 可能已过期，先刷新当前附件签名再重试一次。
+    let fresh
+    try {
+      fresh = await fetchFreshAttachment(att)
+    } catch (refreshErr) {
+      console.warn("[notice-detail] save refresh failed:", refreshErr?.message || refreshErr)
+      throw { code: "refresh" }
+    }
+    return downloadImage(fresh.file_url)
+  }
+}
+
 async function saveAttachment(att) {
   if (!att || savingAttachment.value) return
+  if (!canSaveAttachment(att)) {
+    uni.showToast({ title: "暂不支持保存该文件", icon: "none" })
+    return
+  }
   const url = String(att.file_url || "").trim()
   if (!url) {
     uni.showToast({ title: "图片地址无效", icon: "none" })
@@ -408,7 +459,7 @@ async function saveAttachment(att) {
       promptOpenSetting()
       return
     }
-    const filePath = await downloadImage(url)
+    const filePath = await downloadForSave(att)
     await saveToAlbum(filePath)
     uni.hideLoading()
     uni.showToast({ title: "已保存到相册", icon: "success" })
@@ -416,8 +467,15 @@ async function saveAttachment(att) {
     uni.hideLoading()
     if (err?.code === "auth") promptOpenSetting()
     else if (err?.code === "cancel") uni.showToast({ title: "已取消保存", icon: "none" })
-    else if (err?.code === "download") uni.showToast({ title: "下载失败，请检查网络", icon: "none" })
-    else uni.showToast({ title: "保存失败，请稍后再试", icon: "none" })
+    else if (err?.code === "download" || err?.code === "refresh") {
+      // 保留附件卡片并落到「刷新」入口：签名刷新后可再次点击保存。
+      const index = attachments.value.findIndex((item) => Number(item.id) === Number(att.id))
+      attachmentErrors.value = {
+        ...attachmentErrors.value,
+        [attachmentKey(att, index)]: "save"
+      }
+      uni.showToast({ title: "下载失败，请刷新后重试", icon: "none" })
+    } else uni.showToast({ title: "保存失败，请稍后再试", icon: "none" })
   } finally {
     savingAttachment.value = false
   }
@@ -449,7 +507,7 @@ onLoad((options) => {
 
     <view v-if="showSheet" class="notice-sheet">
       <view
-        v-if="detail.need_confirm && detail.is_confirmed"
+        v-if="showConfirmBanner"
         class="confirm-banner"
         role="status"
         aria-live="polite"
@@ -495,28 +553,28 @@ onLoad((options) => {
           >
             <view
               class="att-thumb"
-              :class="{ 'is-error': attachmentErrors[attachmentKey(att, index)] }"
+              :class="{ 'is-error': attachmentErrorReason(att, index) === 'load' }"
               :aria-label="attachmentAriaLabel(att, index)"
               @click="openPreview(index)"
             >
               <image
-                v-if="isImageAttachment(att) && !attachmentErrors[attachmentKey(att, index)]"
+                v-if="isImageAttachment(att) && attachmentErrorReason(att, index) !== 'load'"
                 class="att-image"
                 :src="att.file_url"
                 mode="aspectFill"
-                @error="onAttachmentError(att)"
+                @error="onAttachmentError(att, index)"
               />
               <text v-else class="att-icon">{{ ICON.image }}</text>
             </view>
             <view class="att-copy" @click="openPreview(index)">
               <text class="att-name">{{ att.file_name || `附件 ${index + 1}` }}</text>
               <text class="att-meta">{{ attachmentMeta(att) }}</text>
-              <text v-if="attachmentErrors[attachmentKey(att, index)]" class="att-error">
-                图片加载失败
+              <text v-if="attachmentErrorReason(att, index)" class="att-error">
+                {{ attachmentErrorText(att, index) }}
               </text>
             </view>
             <view
-              v-if="attachmentErrors[attachmentKey(att, index)]"
+              v-if="attachmentErrorReason(att, index)"
               class="att-action"
               :class="{ 'is-busy': refreshingAttachment }"
               @click="refreshAttachmentSignature(att)"
@@ -524,7 +582,7 @@ onLoad((options) => {
               <text>{{ refreshingAttachment ? "刷新中…" : "刷新" }}</text>
             </view>
             <view
-              v-else
+              v-else-if="canSaveAttachment(att)"
               class="att-action"
               :class="{ 'is-busy': savingAttachment }"
               :aria-label="`保存${att.file_name || '附件'}`"
@@ -544,7 +602,7 @@ onLoad((options) => {
       <view
         v-if="detail.is_read"
         class="read-block"
-        :class="{ 'is-confirmed': detail.is_confirmed }"
+        :class="{ 'is-confirmed': detail.is_confirmed && !revoked }"
       >
         <text class="read-icon">{{ ICON.check }}</text>
         <text class="read-line">{{ readLine }}</text>
@@ -554,7 +612,7 @@ onLoad((options) => {
 
       <view v-if="revoked && detail" class="revoked-note" role="status">
         <text class="revoked-note-icon">{{ ICON.alert }}</text>
-        <text class="revoked-note-text">已撤回 · 以下为撤回前内容，无需确认。</text>
+        <text class="revoked-note-text">该通知已撤回，无需确认。</text>
       </view>
     </view>
 
@@ -601,7 +659,7 @@ onLoad((options) => {
           class="viewer-image"
           :src="currentAttachment.file_url"
           mode="aspectFit"
-          @error="onAttachmentError(currentAttachment)"
+          @error="onAttachmentError(currentAttachment, previewIndex)"
         />
         <view v-else class="viewer-error">
           <text class="viewer-error-title">图片暂时无法加载</text>
@@ -660,7 +718,7 @@ onLoad((options) => {
         <button
           class="confirm-btn"
           :class="{ 'is-busy': confirming }"
-          :disabled="confirming || confirmLocked"
+          :disabled="confirming"
           @click="handleConfirm"
         >
           <text class="confirm-icon">{{ ICON.check }}</text>
@@ -696,7 +754,7 @@ onLoad((options) => {
 
 .back-glyph {
   font-family: $typography-font-family-serif;
-  font-size: 56rpx;
+  font-size: $typography-font-size-display3;
   line-height: 1;
 }
 
@@ -722,6 +780,7 @@ onLoad((options) => {
   align-items: center;
   gap: $spacing-sm;
   margin-bottom: $spacing-lg;
+  // 设计稿的胶囊内边距，落在 8rpx 梯度之间，故保留裸值。
   padding: 22rpx 28rpx;
   border-radius: $border-radius-dna-card;
   background: $color-identity-dna-sage-pale;
@@ -733,7 +792,7 @@ onLoad((options) => {
 
 .banner-icon {
   flex: none;
-  color: $color-identity-dna-sage-deep;
+  color: $color-identity-dna-pine-soft;
   font-family: remixicon;
   font-size: $typography-font-size-xl;
 }
@@ -755,6 +814,7 @@ onLoad((options) => {
 
 .notice-cat {
   flex: none;
+  // 分类胶囊按文字收边，6/18rpx 不在 8rpx 间距梯度上。
   padding: 6rpx 18rpx;
   border-radius: $border-radius-full;
   background: $color-identity-dna-orange-soft;
@@ -972,6 +1032,7 @@ onLoad((options) => {
   align-items: center;
   gap: $spacing-sm;
   margin-top: $spacing-xl;
+  // 状态行沿用设计稿的紧凑内边距，20/28rpx 非 spacing token 组合。
   padding: 20rpx 28rpx;
   border-radius: $border-radius-dna-card;
   color: $color-identity-dna-ink-bone;
@@ -986,7 +1047,8 @@ onLoad((options) => {
 
 .read-block.is-confirmed {
   background: $color-identity-dna-sage-pale;
-  color: $color-identity-dna-sage-deep;
+  // sage-deep 在 sage-pale 上仅 4.41:1，改用更深的 pine-soft 达到正文对比度。
+  color: $color-identity-dna-pine-soft;
 }
 
 .read-icon,
