@@ -1041,7 +1041,30 @@ func (s *TeacherPortalService) RevokeNotice(ctx context.Context, tc *TeacherPort
 	return nil
 }
 
+// groupNoticeRecipientChildren 把「家长 × 孩子」对按家长分组并逐孩去重，
+// 返回稳定的家长顺序与每个家长在目标班的孩子列表。
+// 同一孩子命中多个目标班（数据异常）只投递一次。
+func groupNoticeRecipientChildren(recipients []repository.NoticeRecipientChild) ([]uint64, map[uint64][]uint64) {
+	order := make([]uint64, 0, len(recipients))
+	childrenByUser := make(map[uint64][]uint64, len(recipients))
+	seen := make(map[[2]uint64]struct{}, len(recipients))
+	for _, rc := range recipients {
+		if _, ok := childrenByUser[rc.UserID]; !ok {
+			order = append(order, rc.UserID)
+		}
+		key := [2]uint64{rc.UserID, rc.StudentID}
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		childrenByUser[rc.UserID] = append(childrenByUser[rc.UserID], rc.StudentID)
+	}
+	return order, childrenByUser
+}
+
 // RemindNotice 只向目标范围内尚未打开通知的家长写站内消息。
+// 消息按「家长在目标班的孩子」逐条写 child 作用域（带 student_id）：
+// global 仅限全园所有孩子的广播，提醒不得占用。
 // 每个家长的「领取 24h 窗口 + 写消息」在同一事务内完成：写失败会回滚窗口，
 // 并发点击由 notice_reminders 唯一键串行，不会重复投递。
 func (s *TeacherPortalService) RemindNotice(ctx context.Context, tc *TeacherPortalContext, id uint64) (map[string]any, error) {
@@ -1071,10 +1094,11 @@ func (s *TeacherPortalService) RemindNotice(ctx context.Context, tc *TeacherPort
 			return ErrTeacherNoticeState
 		}
 		n = &locked
-		recipientIDs, err := s.notices.ListNoticeRecipientUserIDs(ctx, tx, tc.KindergartenID, id)
+		recipients, err := s.notices.ListNoticeRecipientChildren(ctx, tx, tc.KindergartenID, id)
 		if err != nil {
 			return err
 		}
+		recipientOrder, childrenByUser := groupNoticeRecipientChildren(recipients)
 		var readUserIDs []uint64
 		if err := tx.Model(&domain.NoticeReadLog{}).
 			Where("notice_id = ? AND deleted_at IS NULL", id).
@@ -1085,8 +1109,16 @@ func (s *TeacherPortalService) RemindNotice(ctx context.Context, tc *TeacherPort
 		for _, userID := range readUserIDs {
 			readSet[userID] = struct{}{}
 		}
-		for _, userID := range recipientIDs {
+		for _, userID := range recipientOrder {
 			if _, ok := readSet[userID]; ok {
+				continue
+			}
+			childIDs := childrenByUser[userID]
+			if len(childIDs) == 0 {
+				// 契约：global 仅用于全园所有孩子的消息，unknown 不进入任何收件箱。
+				// 无法确定孩子时宁可不写，也不伪造作用域；不占用 24h 窗口，数据修复后可重试。
+				log.L(ctx).Warn("notice remind recipient has no child in target classes",
+					"notice_id", id, "user_id", userID, "kindergarten_id", tc.KindergartenID)
 				continue
 			}
 			claimed, err := s.notices.TryMarkNoticeReminded(ctx, tx, id, userID, now)
@@ -1097,15 +1129,17 @@ func (s *TeacherPortalService) RemindNotice(ctx context.Context, tc *TeacherPort
 				skipped++
 				continue
 			}
-			msg := &domain.Message{
-				UserID: userID, Type: string(domain.MessageTypeNotice),
-				Context: domain.MessageContextGlobal, KindergartenID: tc.KindergartenID,
-				ContextSource: domain.MessageContextSourceExplicit,
-				Title: "未读通知提醒", Content: fmt.Sprintf("请查看未读通知「%s」", n.Title),
-				ReferenceID: id, ActionPath: fmt.Sprintf("/pages/notice/detail?id=%d", id),
-			}
-			if err := tx.Create(msg).Error; err != nil {
-				return err
+			for _, studentID := range childIDs {
+				msg := &domain.Message{
+					UserID: userID, Type: string(domain.MessageTypeNotice),
+					Context: domain.MessageContextChild, KindergartenID: tc.KindergartenID, StudentID: studentID,
+					ContextSource: domain.MessageContextSourceExplicit,
+					Title:         "未读通知提醒", Content: fmt.Sprintf("请查看未读通知「%s」", n.Title),
+					ReferenceID: id, ActionPath: fmt.Sprintf("/pages/notice/detail?id=%d", id),
+				}
+				if err := tx.Create(msg).Error; err != nil {
+					return err
+				}
 			}
 			reminded++
 		}

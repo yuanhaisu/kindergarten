@@ -528,17 +528,25 @@ func (r *NoticeRepo) CountNoticeRecipientsForClasses(ctx context.Context, kinder
 	return total, err
 }
 
-// ListNoticeRecipientUserIDs 返回通知目标范围内的去重家长账号，供未读提醒全量投递。
+// NoticeRecipientChild 是通知目标范围内的一对「家长账号 × 孩子」。
+// 未读提醒必须按孩子写 child 作用域消息；global 仅限全园所有孩子的广播。
+type NoticeRecipientChild struct {
+	UserID    uint64 `gorm:"column:user_id"`
+	StudentID uint64 `gorm:"column:student_id"`
+}
+
+// ListNoticeRecipientChildren 返回通知目标范围内去重的家长-孩子对。
+// 同一家长多个孩子在目标班时返回多行，供未读提醒逐孩投递；
 // db 由调用方传入，确保提醒事务内的目标范围与读日志使用同一快照。
-func (r *NoticeRepo) ListNoticeRecipientUserIDs(ctx context.Context, db *gorm.DB, kindergartenID, noticeID uint64) ([]uint64, error) {
-	var ids []uint64
-	err := db.WithContext(ctx).Raw(`SELECT DISTINCT sp.user_id
+func (r *NoticeRepo) ListNoticeRecipientChildren(ctx context.Context, db *gorm.DB, kindergartenID, noticeID uint64) ([]NoticeRecipientChild, error) {
+	var rows []NoticeRecipientChild
+	err := db.WithContext(ctx).Raw(`SELECT DISTINCT sp.user_id, s.id AS student_id
 		FROM notice_targets t
 		INNER JOIN students s ON s.class_id = t.class_id AND s.kindergarten_id = t.kindergarten_id AND s.deleted_at IS NULL
 		INNER JOIN student_parents sp ON sp.student_id = s.id AND sp.deleted_at IS NULL
 		WHERE t.notice_id = ? AND t.kindergarten_id = ? AND t.deleted_at IS NULL
-		ORDER BY sp.user_id ASC`, noticeID, kindergartenID).Scan(&ids).Error
-	return ids, err
+		ORDER BY sp.user_id ASC, s.id ASC`, noticeID, kindergartenID).Scan(&rows).Error
+	return rows, err
 }
 
 // NoticeReadStats 某通知的已读人数、确认人数、目标范围去重家长数（分母，多孩只计一人）。
