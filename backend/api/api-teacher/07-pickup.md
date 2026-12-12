@@ -12,7 +12,10 @@
 
 - `GET /teacher/pickup/overview`
 - `GET /teacher/pickup/students`
-- `POST /teacher/pickup/scan`
+- `POST /teacher/pickup/scan` — 旧客户端兼容：扫码并立即登记
+- `POST /teacher/pickup/verify` — 新客户端：扫码核验，不落接送记录
+- `POST /teacher/pickup/confirm` — 新客户端：确认接走，幂等落库
+- `POST /teacher/pickup/verifications/:id/cancel` — 取消待确认核验
 - `POST /teacher/pickup/manual`
 - `GET /teacher/pickup/records`
 - `GET /teacher/pickup/records/:id`
@@ -174,6 +177,150 @@
 | 提前接走（早于班级放学时刻）未填 `remark` | 校验错，提示需填理由 |
 
 **理由必填规则**：重复接走与提前接走时 `remark` 必填，其余情形可选。
+
+> **旧客户端兼容**：`/scan` 保持「扫码并立即登记」语义，不改为只读核验。仍在线上运行的旧客户端继续调用本接口；新客户端改用下文的 `verify → confirm` 两阶段接口。
+
+---
+
+### POST `/teacher/pickup/verify`
+
+> 扫码核验（H10 轻确认）。只创建待确认核验，不创建 `pickup_records`、不作废二维码、不通知家长。
+> 授权通过后才返回接送人信息；未授权响应不得包含姓名、关系、手机号或头像。
+
+```json
+// Request
+{
+  "qr_code": "a3f9c2e81b0d4f6a7c5e9d2b8a4f1c6e"
+}
+
+// Response
+{
+  "verification_id": 901,
+  "status": "pending",
+  "verified_at": "2026-03-19T17:30:20Z",
+  "expires_at": "2026-03-19T17:35:20Z",
+  "student": {
+    "id": 1,
+    "name": "王小明",
+    "photo": "https://cdn.example.com/student/1.jpg",
+    "class_name": "小一班"
+  },
+  "person": {
+    "id": 3,
+    "name": "奶奶（张三）",
+    "relation": "grandmother",
+    "photo": "https://cdn.example.com/pickup/person/3.jpg",
+    "phone": "138****8888"
+  },
+  "type": 2,
+  "type_label": "接走",
+  "is_authorized": true,
+  "remark_required": false,
+  "remark_reason": ""
+}
+```
+
+**字段说明**：
+
+- `verification_id`：待确认核验 ID；`confirm` / `cancel` 使用该 ID。
+- `expires_at`：待确认状态最长有效 5 分钟；到期后只能重新扫码核验。
+- `person.id`：本次二维码绑定的授权记录 ID，不按姓名匹配接送人。
+- `person.phone`：脱敏手机号，仅授权通过时返回。
+- `remark_required` / `remark_reason`：提前接走或同日重复接走时为 `true`，理由原因取 `early` / `repeat`（同时命中时优先 `repeat`）；其余为空。
+- 重复扫描同一有效二维码且已有同一老师的待确认核验时，返回原 `verification_id`，不重复创建。
+
+**错误**：
+
+| 情形 | HTTP / code | 说明 |
+|---|---|---|
+| 二维码无效、已过期、已使用或不再绑定今日指定人 | 422 / `42210` | 不返回接送人信息 |
+| 接送人未审核、已撤销或已过期 | 403 / `40310` | 未授权；不返回接送人姓名、关系、手机号、头像 |
+| 已有其他老师正在核验该二维码 | 409 / `40913` | 不泄露待确认详情 |
+| 学生不属于本班本园 | 404 / `40400` | 不创建核验 |
+| 未入园、连续同向等业务顺序不合法 | 422 / `42200` | 不创建核验 |
+
+---
+
+### POST `/teacher/pickup/confirm`
+
+> 确认接走。服务端在事务内重新校验学生、二维码、今日指定人、授权、业务顺序与理由，
+> 然后原子创建接送记录、作废该生全部 active 二维码并关闭待确认核验。
+> 同一 `verification_id` 重复调用返回首次成功的同一 `record_id`，不重复落库或通知。
+
+```json
+// Request
+{
+  "verification_id": 901,
+  "remark": ""
+}
+
+// Response
+{
+  "verification_id": 901,
+  "verification_status": "confirmed",
+  "record_id": 301,
+  "student": {
+    "id": 1,
+    "name": "王小明",
+    "photo": "https://cdn.example.com/student/1.jpg"
+  },
+  "person": {
+    "name": "奶奶（张三）",
+    "relation": "grandmother",
+    "photo": "https://cdn.example.com/pickup/person/3.jpg"
+  },
+  "type": 2,
+  "type_label": "接走",
+  "is_authorized": true,
+  "is_authorized_override": false,
+  "recorded_at": "2026-03-19T17:30:25Z"
+}
+```
+
+**错误**：
+
+| 情形 | HTTP / code | 说明 |
+|---|---|---|
+| 核验不存在或不属于当前园所 / 老师 | 404 / `40400` | 不创建记录 |
+| 核验已过期 | 409 / `40910` | 不创建记录；二维码恢复可重新核验 |
+| 核验已取消 | 409 / `40911` | 不创建记录 |
+| 授权在核验后失效 | 403 / `40310` | 不返回接送人信息，不创建记录 |
+| 二维码在核验后失效或今日指定人变化 | 422 / `42210` | 不创建记录 |
+| 提前 / 重复接走缺理由 | 422 / `42220` | 保留待确认核验，端上切到补填理由态，不解析文案 |
+| 业务顺序变化（未入园、连续同向等） | 422 / `42200` | 保留待确认核验，可重新扫码 |
+| 数据库写入失败 | 500 / `50000` | 事务回滚：不创建记录、不作废二维码、不关闭核验 |
+
+---
+
+### POST `/teacher/pickup/verifications/:id/cancel`
+
+> 取消待确认核验。只释放核验占位，不创建或删除接送记录；二维码恢复为可重新核验。
+> 已取消 / 已过期时幂等返回实际状态；已确认的核验不允许取消。
+
+```json
+// Response
+{
+  "verification_id": 901,
+  "status": "cancelled"
+}
+```
+
+**错误**：核验不存在或越权 → `40400`；核验已确认 → `40912`（确认记录不可回滚）。
+
+---
+
+### QR 状态机与旧客户端兼容
+
+```text
+active --verify--> pending_verification --confirm--> confirmed + pickup_record + qr inactive
+                         |
+                         +--cancel/expire--> active（可重新 verify）
+active --legacy /scan-------------------------------> confirmed + pickup_record + qr inactive
+```
+
+- `pending_verification` 不修改 `pickup_qr_codes.is_active`，用唯一占位保证同一二维码同时只有一个待确认核验。
+- `confirm` 必须锁内重验，不能信任 `verify` 的旧快照。
+- `/scan` 的旧契约与立即落库语义保留；新老师端只调用 `verify` / `confirm`。
 
 ---
 

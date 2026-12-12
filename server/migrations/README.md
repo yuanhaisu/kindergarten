@@ -34,9 +34,10 @@ make seedbase   # 字典 / 膳食 / 园长角色（幂等）
 
 ## 版本清单
 
-当前分支共 18 个 SQL 版本（00001–00018，无缺号）。#317 的通知提醒迁移占用 00018；
-A04 后续合入前必须把其 `00018_message_context_scope.sql` 改为 `00019_message_context_scope.sql`，
-并同步该分支的 CI rollback 断言。本分支不修改 A04 文件，也不创建占位迁移。
+当前分支共 19 个 SQL 版本（00001–00019，无缺号）。#317 的通知提醒迁移占用 00018；
+#319 的老师接送核验迁移占用 00019，A04 后续合入前必须把其
+`00018_message_context_scope.sql` 改为 `00020_message_context_scope.sql`，并同步该分支的
+CI rollback 断言。本分支不修改 A04 文件，也不创建占位迁移。
 `00005` 曾与商业化迁移同号，PR #28 已顺延；
 新增迁移前先 `ls server/migrations`，确认版本号线性递增。
 
@@ -60,6 +61,7 @@ A04 后续合入前必须把其 `00018_message_context_scope.sql` 改为 `00019_
 | 00016 | 亲子任务补交开关 `parent_tasks.allow_late_submission`（#278） |
 | 00017 | 提交版本/撤回状态与 append-only `task_checkin_revisions`，含存量回填（#279） |
 | 00018 | 通知未读提醒的家长级 24 小时去重与并发幂等（#317） |
+| 00019 | 老师门口接送两阶段核验：待确认 / 已确认 / 已取消 / 已过期与二维码占位（#319）；外键 `ON DELETE RESTRICT`，与 baseline 的接送表约定一致 |
 
 ### 00012–00015：共用 v1 身份与会话底座（#160）
 
@@ -72,7 +74,7 @@ A04 后续合入前必须把其 `00018_message_context_scope.sql` 改为 `00019_
 
 2026-11-15 曾出现开发库对象已被手工创建、而 `goose_db_version` 只记到 5 的情况，
 当时用手写 `INSERT` 补记 6/7。该步骤只适用于那一批开发库，**对当前迁移链
-（00001–00018）不再适用**：新环境与正常升级都让 `goose up` 按序执行即可。
+（00001–00019）不再适用**：新环境与正常升级都让 `goose up` 按序执行即可。
 若 `migrate status` 与实际 schema 不一致，先确认对象是否存在，再让 `goose up`
 执行对应迁移；不要手写 `goose_db_version`。
 

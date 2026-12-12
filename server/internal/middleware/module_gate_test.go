@@ -22,6 +22,16 @@ func TestModuleForRouteTeacherAchievementsUseGrowth(t *testing.T) {
 	}
 }
 
+func TestModuleForRouteTeacherPickupVerificationStaysBase(t *testing.T) {
+	for _, path := range []string{
+		"/api/v1/teacher/pickup/verify",
+		"/api/v1/teacher/pickup/confirm",
+		"/api/v1/teacher/pickup/verifications/1/cancel",
+	} {
+		assert.Equal(t, "base", ModuleForRoute("POST", path), path)
+	}
+}
+
 func TestModuleForRouteParentClassAlbumsUseAlbum(t *testing.T) {
 	for _, path := range []string{
 		"/api/v1/parent/class-albums",

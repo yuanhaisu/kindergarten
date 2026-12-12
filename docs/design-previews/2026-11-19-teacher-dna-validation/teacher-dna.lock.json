@@ -254,7 +254,8 @@
       "route": "pages/calendar/create",
       "source": "teacher/src/pages/calendar/create.vue",
       "tier": "no-dna",
-      "status": "follow-up"
+      "status": "follow-up",
+      "reason": "#323 已发布转草稿后果确认：仅功能安全修复，不计 DNA accept；日历视觉设计继续 follow-up"
     },
     "pages/calendar/detail": {
       "route": "pages/calendar/detail",

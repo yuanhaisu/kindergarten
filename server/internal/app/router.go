@@ -270,6 +270,9 @@ func registerTeacherRoutes(teacherG *gin.RouterGroup, h *handler.Handler) {
 		pickup.GET("/students", h.TeacherPickupStudents)
 		pickup.GET("/students/:id/authorized-persons", h.TeacherPickupStudentAuthPersons) // teacher-pickup-auth-picker
 		pickup.POST("/scan", h.TeacherPickupScan)
+		pickup.POST("/verify", h.TeacherPickupVerify)
+		pickup.POST("/confirm", h.TeacherPickupConfirm)
+		pickup.POST("/verifications/:id/cancel", h.TeacherPickupVerificationCancel)
 		pickup.POST("/manual", h.TeacherPickupManual)
 		pickup.GET("/records", h.TeacherPickupRecords)
 		pickup.GET("/records/:id", h.TeacherPickupRecord)

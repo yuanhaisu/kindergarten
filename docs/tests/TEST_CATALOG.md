@@ -200,6 +200,23 @@
 | TC-NEW-PKU-218 | 指定成功同步服务端最新姓名到横幅与名单卡片 | P1 | Unit | ✅ |
 | TC-NEW-PKU-219 | 教师审核 CAS 冲突返回 PICKUP_AUTH_NOT_PENDING/40040 | P1 | Unit | ✅ |
 | TC-NEW-PKU-220 | 正常送入空接送人使用中性色不标危险异常 | P1 | Unit | ✅ |
+| TC-NEW-PKU-221 | 老师扫码 verify 只创建待确认核验，不落接送记录或作废二维码 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-222 | confirm 原子创建接走记录、作废二维码并关闭核验 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-223 | 同一 verification_id 重复 confirm 返回同一 record_id | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-224 | cancel 释放待确认占位且拒绝 confirm，可重新 verify | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-225 | 待确认核验过期拒绝 confirm，二维码可重新核验 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-226 | 未授权核验不返回接送人姓名、关系、手机号或头像 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-227 | confirm 锁内重验授权，撤销后不落记录或作废二维码 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-228 | 提前或重复接走理由必填，缺理由保留待确认核验 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-229 | 并发 confirm 只创建一条接走记录 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-230 | 旧客户端 /scan 保持扫码立即登记语义 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-231 | 跨园所 confirm/cancel 核验返回 not found | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-232 | confirm 写记录失败时事务回滚核验、二维码与记录 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-233 | 老师端 scan/verified/confirmed/unauthorized/error/next 连续核验 | P0 | Unit / MP | ✅ |
+| TC-NEW-PKU-234 | 未授权联系只提供明确人工路径，不伪造接口或拨号 | P0 | Unit / MP | ✅ |
+| TC-NEW-PKU-235 | 重复 verify 重放同一待确认核验，其他老师核验返回冲突 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-236 | confirm 重验今日指定人，换指定后不落记录 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-237 | 并发 verify / confirm 按学生锁串行化，不死锁 | P0 | Unit / DB | ✅ |
 | TC-NEW-PKU-090 | 老师看到本班滞留名单 | P0 | Unit | ✅ |
 | TC-NEW-PKU-091 | 管理员看到全园滞留名单 | P0 | Unit | ✅ |
 | TC-NEW-PKU-100 | 一键通知成功投递 | P0 | Unit | ✅ |
@@ -265,6 +282,9 @@
 | TC-NEW-CAL-0016 | 园级发布-园长发布成功（scope=kindergarten、class_id 为 NULL） | P0 | Unit | ✅ |
 | TC-NEW-CAL-0017 | 园级发布-老师路径仅班级级/园级编辑被拒 | P0 | Unit | ✅ |
 | TC-NEW-CAL-0018 | 园级发布-保健医发布体检 | P0 | Unit / E2E | ✅ |
+| TC-TCH-CAL-026 | 已发布转草稿-后果确认/取消零写/失败重试 | P0 | Frontend | ✅ |
+
+> TC-TCH-CAL-026 证据：`teacher/tests/calendar-published-draft.test.mjs`，覆盖 default / validation / published-to-draft-confirm / error。
 
 ## 课表 (TBL)
 
@@ -585,13 +605,13 @@
 | TC-TCH-LEAV | 请假审批 | `pages/leave/index` | 15 |
 | TC-TCH-GRWT | 成长记录 | `pages/growth/*` | 39 |
 | TC-TCH-PKUT | 接送管理 | `pages/pickup/*` | 34 |
-| TC-TCH-CAL | 班级日历 | `pages/calendar/*` | 25 |
+| TC-TCH-CAL | 班级日历 | `pages/calendar/*` | 26 |
 | TC-TCH-CLAS | 班级管理 | `pages/class/index` | 6 |
 | TC-TCH-TASK | 亲子任务 | `pages/tasks/index` | 17 |
 | TC-TCH-DOCT | 入园晨检 | `pages/doctor/checkin` | 4 |
 | TC-TCH-MSG | 消息中心 | `pages/messages/index` | 4 |
 | TC-TCH-GLB | 全局通用 | 跨模块 | 17 |
-| **合计** | **10 模块** | **20 页面** | **220** |
+| **合计** | **10 模块** | **20 页面** | **221** |
 
 > 详见 [TEACHER_TEST_CASES.md](./TEACHER_TEST_CASES.md)
 
