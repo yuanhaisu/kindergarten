@@ -792,6 +792,27 @@ func (r *PickupRepo) FindQRCodeByCode(
 	return &qr, nil
 }
 
+func (r *PickupRepo) CreateVerification(ctx context.Context, verification *domain.PickupVerification) error {
+	return r.db.WithContext(ctx).Create(verification).Error
+}
+
+func (r *PickupRepo) FindVerificationByID(
+	ctx context.Context,
+	kindergartenID, verificationID uint64,
+) (*domain.PickupVerification, error) {
+	var verification domain.PickupVerification
+	err := r.db.WithContext(ctx).
+		Where("id = ? AND kindergarten_id = ?", verificationID, kindergartenID).
+		First(&verification).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &verification, nil
+}
+
 // ==================== PickupDailyDesignation ====================
 
 // DesignateDailyUnlessPickedUp 在串行化边界内完成授权校验、终态校验、指定写入与旧凭证作废。

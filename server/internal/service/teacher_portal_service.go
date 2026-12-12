@@ -96,6 +96,14 @@ var (
 	ErrTeacherRemarkRequired = errors.New("PICKUP_REMARK_REQUIRED")
 	// ErrTeacherAuthorizationInvalid 接走人不在有效授权集合内（未审核/已撤销/已过期）
 	ErrTeacherAuthorizationInvalid = errors.New("PICKUP_AUTHORIZATION_INVALID")
+	// ErrTeacherVerificationExpired 待确认核验已过期
+	ErrTeacherVerificationExpired = errors.New("PICKUP_VERIFICATION_EXPIRED")
+	// ErrTeacherVerificationCancelled 待确认核验已取消
+	ErrTeacherVerificationCancelled = errors.New("PICKUP_VERIFICATION_CANCELLED")
+	// ErrTeacherVerificationConfirmed 已确认核验不允许取消
+	ErrTeacherVerificationConfirmed = errors.New("PICKUP_VERIFICATION_CONFIRMED")
+	// ErrTeacherVerificationInProgress 同一二维码已有其他老师的待确认核验
+	ErrTeacherVerificationInProgress = errors.New("PICKUP_VERIFICATION_IN_PROGRESS")
 	// ErrTeacherOverrideNameRequired 标记授权例外时必须填写来接者姓名
 	ErrTeacherOverrideNameRequired = errors.New("PICKUP_OVERRIDE_NAME_REQUIRED")
 	// ErrTeacherNoticeState 通知当前状态不允许该操作（编辑已发布、删除非草稿、撤回非已发布）
@@ -2982,6 +2990,17 @@ type TeacherPickupInput struct {
 	OverrideName string `json:"override_name"`
 }
 
+type TeacherPickupVerifyInput struct {
+	QRCode string `json:"qr_code"`
+}
+
+type TeacherPickupConfirmInput struct {
+	VerificationID uint64 `json:"verification_id"`
+	Remark         string `json:"remark"`
+}
+
+const pickupVerificationTTL = 5 * time.Minute
+
 // CreatePickupRecord 登记一次托管转移。
 //
 // 校验链顺序（design D1/D5）：
@@ -3318,6 +3337,574 @@ func (s *TeacherPortalService) CreatePickupRecord(ctx context.Context, tc *Teach
 		"recorded_at":            row.RecordedAt.UTC().Format(time.RFC3339),
 	}
 	return resp, nil
+}
+
+// pickupVerificationState 是 verify / confirm 共用的锁内业务校验结果。
+// confirm 不能复用 verify 的快照，必须在确认时刻重新加载这些事实。
+type pickupVerificationState struct {
+	last           *domain.PickupRecord
+	priorPickups   int64
+	deadline       string
+	remarkRequired bool
+	remarkReason   string
+}
+
+func pickupVerificationStatusLabel(status domain.PickupVerificationStatus) string {
+	switch status {
+	case domain.PickupVerificationPending:
+		return "pending"
+	case domain.PickupVerificationConfirmed:
+		return "confirmed"
+	case domain.PickupVerificationCancelled:
+		return "cancelled"
+	case domain.PickupVerificationExpired:
+		return "expired"
+	default:
+		return "unknown"
+	}
+}
+
+// lockPickupDesignationForVerificationTx 按学生 → 二维码 → 授权 → 今日指定的锁顺序，
+// 在拿锁后重验业务日、二维码到期与指定人；跨午夜时重试新一天。
+func (s *TeacherPortalService) lockPickupDesignationForVerificationTx(
+	tx *gorm.DB,
+	studentID uint64,
+	qr *domain.PickupQRCode,
+) (time.Time, time.Time, error) {
+	for attempt := 0; attempt < 2; attempt++ {
+		day := s.pickupClock()
+		var designation domain.PickupDailyDesignation
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("student_id = ? AND date = ?", studentID, day.Format("2006-01-02")).
+			First(&designation).Error
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return time.Time{}, time.Time{}, ErrTeacherInvalidQRCode
+			}
+			return time.Time{}, time.Time{}, err
+		}
+		lockedAt := s.pickupClock()
+		if lockedAt.Format("2006-01-02") != day.Format("2006-01-02") {
+			continue
+		}
+		if !qr.ExpireAt.After(lockedAt) {
+			return time.Time{}, time.Time{}, ErrTeacherInvalidQRCode
+		}
+		if designation.AuthorizationID != qr.AuthorizationID {
+			return time.Time{}, time.Time{}, ErrTeacherInvalidQRCode
+		}
+		return lockedAt, teacherPortalDay(lockedAt), nil
+	}
+	return time.Time{}, time.Time{}, ErrTeacherInvalidQRCode
+}
+
+// loadPickupVerificationStateTx 重验托管序列、入园前置、旧码复用与理由规则。
+func loadPickupVerificationStateTx(
+	tx *gorm.DB,
+	classID, studentID uint64,
+	qr *domain.PickupQRCode,
+	now, today time.Time,
+) (*pickupVerificationState, error) {
+	if err := validatePickupRecordTypes(tx, []uint64{studentID}, today); err != nil {
+		return nil, err
+	}
+	var last domain.PickupRecord
+	err := tx.Where("student_id = ? AND date = ? AND deleted_at IS NULL",
+		studentID, today.Format("2006-01-02")).
+		Order("recorded_at DESC, id DESC").
+		First(&last).Error
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
+	var lastPtr *domain.PickupRecord
+	if err == nil {
+		lastPtr = &last
+	}
+	if qr != nil {
+		var lastPickup domain.PickupRecord
+		err := tx.Where("student_id = ? AND date = ? AND type = ? AND deleted_at IS NULL",
+			studentID, today.Format("2006-01-02"), domain.PickupTypePickUp).
+			Order("recorded_at DESC, id DESC").
+			First(&lastPickup).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, err
+		}
+		if err == nil && !qr.CreatedAt.After(lastPickup.RecordedAt) {
+			return nil, ErrTeacherInvalidQRCode
+		}
+	}
+	if IsConsecutiveSameDirection(lastPtr, domain.PickupTypePickUp) {
+		return nil, ErrTeacherConsecutiveDirection
+	}
+	if lastPtr == nil {
+		return nil, ErrTeacherPickupOrder
+	}
+	deadline, err := classPickupDeadlineWithDB(tx, classID)
+	if err != nil {
+		return nil, err
+	}
+	var priorPickups int64
+	if err := tx.Model(&domain.PickupRecord{}).
+		Where("student_id = ? AND date = ? AND type = ? AND deleted_at IS NULL",
+			studentID, today.Format("2006-01-02"), domain.PickupTypePickUp).
+		Count(&priorPickups).Error; err != nil {
+		return nil, err
+	}
+	required, _ := NeedsRemarkForPickup(domain.PickupTypePickUp, priorPickups, now, deadline)
+	remarkReason := ""
+	if required {
+		if priorPickups >= 1 {
+			remarkReason = "repeat"
+		} else {
+			remarkReason = "early"
+		}
+	}
+	return &pickupVerificationState{
+		last:           lastPtr,
+		priorPickups:   priorPickups,
+		deadline:       deadline,
+		remarkRequired: required,
+		remarkReason:   remarkReason,
+	}, nil
+}
+
+// VerifyPickup 扫码核验：只创建待确认占位，不写接送记录、不作废二维码、不通知家长。
+func (s *TeacherPortalService) VerifyPickup(
+	ctx context.Context,
+	tc *TeacherPortalContext,
+	req TeacherPickupVerifyInput,
+) (map[string]any, error) {
+	code := strings.TrimSpace(req.QRCode)
+	if code == "" {
+		return nil, ErrTeacherInvalidParams
+	}
+	now := s.pickupClock()
+	qr, err := s.pickup.FindQRCodeByCode(ctx, code)
+	if err != nil {
+		return nil, err
+	}
+	if qr == nil || !qr.IsActive || !qr.ExpireAt.After(now) {
+		return nil, ErrTeacherInvalidQRCode
+	}
+
+	var (
+		st           domain.Student
+		verification *domain.PickupVerification
+		auth         *domain.PickupAuthorization
+		state        *pickupVerificationState
+	)
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Select("id", "name", "avatar").
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND kindergarten_id = ? AND class_id = ?", qr.StudentID, tc.KindergartenID, tc.ClassID).
+			First(&st).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrTeacherNotFound
+			}
+			return err
+		}
+
+		var lockedQR domain.PickupQRCode
+		if err := tx.Where("code = ?", code).First(&lockedQR).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrTeacherInvalidQRCode
+			}
+			return err
+		}
+		if lockedQR.StudentID != st.ID || !lockedQR.IsActive {
+			return ErrTeacherInvalidQRCode
+		}
+
+		var lockedAuth domain.PickupAuthorization
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND student_id = ? AND deleted_at IS NULL", lockedQR.AuthorizationID, st.ID).
+			First(&lockedAuth).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrTeacherAuthorizationInvalid
+			}
+			return err
+		}
+		if !authorizationValid(&lockedAuth, s.pickupClock()) {
+			return ErrTeacherAuthorizationInvalid
+		}
+		auth = &lockedAuth
+
+		now, today, err := s.lockPickupDesignationForVerificationTx(tx, st.ID, &lockedQR)
+		if err != nil {
+			return err
+		}
+		if !authorizationValid(&lockedAuth, now) {
+			return ErrTeacherAuthorizationInvalid
+		}
+		state, err = loadPickupVerificationStateTx(tx, tc.ClassID, st.ID, &lockedQR, now, today)
+		if err != nil {
+			return err
+		}
+
+		var existing domain.PickupVerification
+		err = tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("qr_code_id = ? AND status = ?", lockedQR.ID, domain.PickupVerificationPending).
+			Order("id DESC").
+			First(&existing).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		if err == nil {
+			if existing.CreatedBy != tc.UserID {
+				return ErrTeacherVerificationInProgress
+			}
+			if existing.ExpiresAt.After(now) {
+				verification = &existing
+				return nil
+			}
+			if err := tx.Model(&domain.PickupVerification{}).
+				Where("id = ? AND status = ?", existing.ID, domain.PickupVerificationPending).
+				Updates(map[string]any{
+					"status":            domain.PickupVerificationExpired,
+					"active_qr_code_id": nil,
+				}).Error; err != nil {
+				return err
+			}
+		}
+
+		activeQRCodeID := lockedQR.ID
+		verification = &domain.PickupVerification{
+			KindergartenID:  tc.KindergartenID,
+			ClassID:         tc.ClassID,
+			StudentID:       st.ID,
+			QRCodeID:        lockedQR.ID,
+			AuthorizationID: lockedAuth.ID,
+			Status:          domain.PickupVerificationPending,
+			ActiveQRCodeID:  &activeQRCodeID,
+			ExpiresAt:       now.Add(pickupVerificationTTL),
+			VerifiedAt:      now,
+			CreatedBy:       tc.UserID,
+		}
+		return tx.Create(verification).Error
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return map[string]any{
+		"verification_id": verification.ID,
+		"status":          pickupVerificationStatusLabel(verification.Status),
+		"verified_at":     verification.VerifiedAt.UTC().Format(time.RFC3339),
+		"expires_at":      verification.ExpiresAt.UTC().Format(time.RFC3339),
+		"student": map[string]any{
+			"id":         st.ID,
+			"name":       st.Name,
+			"photo":      st.Avatar,
+			"class_name": tc.ClassName,
+		},
+		"person": map[string]any{
+			"id":       auth.ID,
+			"name":     auth.Name,
+			"relation": auth.Relation,
+			"photo":    auth.Avatar,
+			"phone":    maskPhone(auth.Phone),
+		},
+		"type":            int(domain.PickupTypePickUp),
+		"type_label":      pickupTypeLabel(domain.PickupTypePickUp),
+		"is_authorized":   true,
+		"remark_required": state.remarkRequired,
+		"remark_reason":   state.remarkReason,
+	}, nil
+}
+
+// ConfirmPickup 确认接走。verify 的快照只用于定位；所有业务规则在确认事务内重验。
+// 同一核验重复确认返回首次 record_id，不重复创建记录或通知家长。
+func (s *TeacherPortalService) ConfirmPickup(
+	ctx context.Context,
+	tc *TeacherPortalContext,
+	req TeacherPickupConfirmInput,
+) (map[string]any, error) {
+	if req.VerificationID == 0 {
+		return nil, ErrTeacherInvalidParams
+	}
+	var (
+		verification     domain.PickupVerification
+		row              *domain.PickupRecord
+		st               domain.Student
+		auth             *domain.PickupAuthorization
+		alreadyConfirmed bool
+		expired          bool
+	)
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 先无锁定位学生，再按「学生 → 核验」取锁，避免与 verify 的学生 → 核验顺序反转。
+		var located domain.PickupVerification
+		if err := tx.Where("id = ? AND kindergarten_id = ?", req.VerificationID, tc.KindergartenID).
+			First(&located).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrTeacherNotFound
+			}
+			return err
+		}
+		if err := tx.Select("id", "name", "avatar").
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND kindergarten_id = ? AND class_id = ?",
+				located.StudentID, tc.KindergartenID, tc.ClassID).
+			First(&st).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrTeacherNotFound
+			}
+			return err
+		}
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND kindergarten_id = ?", req.VerificationID, tc.KindergartenID).
+			First(&verification).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrTeacherNotFound
+			}
+			return err
+		}
+		if verification.StudentID != located.StudentID || verification.CreatedBy != tc.UserID {
+			return ErrTeacherNotFound
+		}
+
+		if verification.Status == domain.PickupVerificationConfirmed {
+			if verification.PickupRecordID == nil {
+				return errors.New("confirmed pickup verification missing record")
+			}
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+				Where("id = ? AND kindergarten_id = ? AND student_id = ?",
+					*verification.PickupRecordID, tc.KindergartenID, verification.StudentID).
+				First(&row).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return ErrTeacherNotFound
+				}
+				return err
+			}
+			var lockedAuth domain.PickupAuthorization
+			if err := tx.Where("id = ? AND student_id = ?", verification.AuthorizationID, verification.StudentID).
+				First(&lockedAuth).Error; err == nil {
+				auth = &lockedAuth
+			} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+				return err
+			}
+			alreadyConfirmed = true
+			return nil
+		}
+		if verification.Status == domain.PickupVerificationCancelled {
+			return ErrTeacherVerificationCancelled
+		}
+		if verification.Status == domain.PickupVerificationExpired {
+			return ErrTeacherVerificationExpired
+		}
+		if verification.Status != domain.PickupVerificationPending {
+			return ErrTeacherInvalidParams
+		}
+
+		now := s.pickupClock()
+		if !verification.ExpiresAt.After(now) {
+			if err := tx.Model(&domain.PickupVerification{}).
+				Where("id = ? AND status = ?", verification.ID, domain.PickupVerificationPending).
+				Updates(map[string]any{
+					"status":            domain.PickupVerificationExpired,
+					"active_qr_code_id": nil,
+				}).Error; err != nil {
+				return err
+			}
+			expired = true
+			return nil
+		}
+
+		var qr domain.PickupQRCode
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND student_id = ? AND authorization_id = ?",
+				verification.QRCodeID, verification.StudentID, verification.AuthorizationID).
+			First(&qr).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrTeacherInvalidQRCode
+			}
+			return err
+		}
+		if !qr.IsActive {
+			return ErrTeacherInvalidQRCode
+		}
+		var lockedAuth domain.PickupAuthorization
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND student_id = ? AND deleted_at IS NULL", qr.AuthorizationID, st.ID).
+			First(&lockedAuth).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrTeacherAuthorizationInvalid
+			}
+			return err
+		}
+		if !authorizationValid(&lockedAuth, now) {
+			return ErrTeacherAuthorizationInvalid
+		}
+		auth = &lockedAuth
+
+		now, today, err := s.lockPickupDesignationForVerificationTx(tx, st.ID, &qr)
+		if err != nil {
+			return err
+		}
+		if !authorizationValid(&lockedAuth, now) {
+			return ErrTeacherAuthorizationInvalid
+		}
+		if !verification.ExpiresAt.After(now) {
+			if err := tx.Model(&domain.PickupVerification{}).
+				Where("id = ? AND status = ?", verification.ID, domain.PickupVerificationPending).
+				Updates(map[string]any{
+					"status":            domain.PickupVerificationExpired,
+					"active_qr_code_id": nil,
+				}).Error; err != nil {
+				return err
+			}
+			expired = true
+			return nil
+		}
+		state, err := loadPickupVerificationStateTx(tx, tc.ClassID, st.ID, &qr, now, today)
+		if err != nil {
+			return err
+		}
+		if state.remarkRequired && strings.TrimSpace(req.Remark) == "" {
+			return ErrTeacherRemarkRequired
+		}
+
+		row = &domain.PickupRecord{
+			KindergartenID: tc.KindergartenID,
+			ClassID:        tc.ClassID,
+			StudentID:      st.ID,
+			Date:           today,
+			Type:           domain.PickupTypePickUp,
+			Method:         domain.PickupMethodScan,
+			PickupPersonID: &lockedAuth.ID,
+			PickupName:     lockedAuth.Name,
+			PickupRelation: lockedAuth.Relation,
+			OperatorID:     tc.UserID,
+			RecordedAt:     now,
+			Remark:         req.Remark,
+		}
+		if err := tx.Create(row).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&domain.PickupQRCode{}).
+			Where("student_id = ? AND is_active = ?", st.ID, true).
+			Update("is_active", false).Error; err != nil {
+			return err
+		}
+		confirmedAt := now
+		confirmedBy := tc.UserID
+		recordID := row.ID
+		result := tx.Model(&domain.PickupVerification{}).
+			Where("id = ? AND status = ?", verification.ID, domain.PickupVerificationPending).
+			Updates(map[string]any{
+				"status":            domain.PickupVerificationConfirmed,
+				"active_qr_code_id": nil,
+				"confirmed_at":      confirmedAt,
+				"confirmed_by":      confirmedBy,
+				"pickup_record_id":  recordID,
+			})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return errors.New("pickup verification confirmation conflict")
+		}
+		verification.Status = domain.PickupVerificationConfirmed
+		verification.PickupRecordID = &recordID
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if expired {
+		return nil, ErrTeacherVerificationExpired
+	}
+
+	if !alreadyConfirmed {
+		s.notifyPickupParents(ctx, st, row, false, "", &auth.ID)
+	}
+	personPhoto := ""
+	if auth != nil {
+		personPhoto = auth.Avatar
+	}
+	return map[string]any{
+		"verification_id":     verification.ID,
+		"verification_status": "confirmed",
+		"record_id":           row.ID,
+		"student": map[string]any{
+			"id":    st.ID,
+			"name":  st.Name,
+			"photo": st.Avatar,
+		},
+		"person": map[string]any{
+			"name":     row.PickupName,
+			"relation": row.PickupRelation,
+			"photo":    personPhoto,
+		},
+		"type":                   int(row.Type),
+		"type_label":             pickupTypeLabel(row.Type),
+		"is_authorized":          row.PickupPersonID != nil,
+		"is_authorized_override": row.IsAuthorizedOverride,
+		"recorded_at":            row.RecordedAt.UTC().Format(time.RFC3339),
+	}, nil
+}
+
+// CancelPickupVerification 取消待确认核验；不创建也不删除接送记录。
+func (s *TeacherPortalService) CancelPickupVerification(
+	ctx context.Context,
+	tc *TeacherPortalContext,
+	verificationID uint64,
+) (map[string]any, error) {
+	if verificationID == 0 {
+		return nil, ErrTeacherInvalidParams
+	}
+	var verification domain.PickupVerification
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND kindergarten_id = ?", verificationID, tc.KindergartenID).
+			First(&verification).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrTeacherNotFound
+			}
+			return err
+		}
+		if verification.CreatedBy != tc.UserID {
+			return ErrTeacherNotFound
+		}
+		switch verification.Status {
+		case domain.PickupVerificationConfirmed:
+			return ErrTeacherVerificationConfirmed
+		case domain.PickupVerificationCancelled, domain.PickupVerificationExpired:
+			return nil
+		case domain.PickupVerificationPending:
+			now := s.pickupClock()
+			status := domain.PickupVerificationCancelled
+			updates := map[string]any{
+				"status":            status,
+				"active_qr_code_id": nil,
+				"cancelled_at":      now,
+			}
+			if !verification.ExpiresAt.After(now) {
+				status = domain.PickupVerificationExpired
+				updates["status"] = status
+				updates["cancelled_at"] = nil
+			}
+			result := tx.Model(&domain.PickupVerification{}).
+				Where("id = ? AND status = ?", verification.ID, domain.PickupVerificationPending).
+				Updates(updates)
+			if result.Error != nil {
+				return result.Error
+			}
+			if result.RowsAffected == 0 {
+				return errors.New("pickup verification cancel conflict")
+			}
+			verification.Status = status
+			return nil
+		default:
+			return ErrTeacherInvalidParams
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{
+		"verification_id": verification.ID,
+		"status":          pickupVerificationStatusLabel(verification.Status),
+	}, nil
 }
 
 // StudentAuthorizedPersons 返回指定学生的有效授权接送人列表（老师端手动登记选人用）。

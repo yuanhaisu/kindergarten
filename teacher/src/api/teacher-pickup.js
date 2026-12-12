@@ -10,9 +10,28 @@ export function fetchTeacherPickupStudents(params = {}, options = {}) {
   return requestWithAuth({ url: "/teacher/pickup/students", method: "GET", data: params, ...options })
 }
 
-// 扫码只传凭证内容，学生与接走人由后端从码自解释
+// 旧客户端兼容接口：扫码并立即登记。新页面改用 verify / confirm 两阶段。
 export function scanTeacherPickup(data, options = {}) {
   return requestWithAuth({ url: "/teacher/pickup/scan", method: "POST", data, ...options })
+}
+
+// 扫码核验：只创建待确认核验，不落接送记录
+export function verifyTeacherPickup(data, options = {}) {
+  return requestWithAuth({ url: "/teacher/pickup/verify", method: "POST", data, ...options })
+}
+
+// 确认接走：同一 verification_id 幂等
+export function confirmTeacherPickup(data, options = {}) {
+  return requestWithAuth({ url: "/teacher/pickup/confirm", method: "POST", data, ...options })
+}
+
+// 取消待确认核验：不创建或删除接送记录
+export function cancelTeacherPickupVerification(verificationId, options = {}) {
+  return requestWithAuth({
+    url: `/teacher/pickup/verifications/${verificationId}/cancel`,
+    method: "POST",
+    ...options
+  })
 }
 
 // 手动登记：authorization_id 选授权人 或 is_authorized_override+override_name 标例外

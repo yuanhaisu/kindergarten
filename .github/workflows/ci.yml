@@ -216,6 +216,16 @@ jobs:
           go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'task_checkin_revisions'" | grep -q task_checkin_revisions
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM task_check_ins LIKE 'version'" | grep -q version
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM task_check_ins LIKE 'withdrawn_at'" | grep -q withdrawn_at
+          # 00019 Down / Up：接送核验表与唯一占位可完整回滚和重放。
+          go run ./cmd/migrate down
+          if go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'pickup_verifications'" | grep -q pickup_verifications; then
+            echo "::error::00019 Down 后 pickup_verifications 仍存在"
+            exit 1
+          fi
+          go run ./cmd/migrate up
+          go run ./cmd/dbcheck pickup_verifications
+          go run ./cmd/dbcheck --query "SHOW INDEX FROM pickup_verifications WHERE Key_name = 'idx_pickup_verifications_active_qr'" | grep -q active_qr_code_id
+          go run ./cmd/dbcheck --query "SHOW INDEX FROM pickup_verifications WHERE Key_name = 'idx_pickup_verifications_record'" | grep -q pickup_record_id
       # DB-backed 商业/开通测试 + 家长绑定回归（订单确认、收款、授权、平台开通、加绑孩子）
       # 只在有真实库时才有意义。复用上面已迁移到最新的干净库，不引入第二套流水线。
       # 这里按测试名选取用例：仓库里另有一批历史用例假设开发库存在 kg 4 / class 6
@@ -455,6 +465,45 @@ jobs:
             TestCalendar_ExplicitStudentNeverFallsBack; do
             if ! grep -q "\"Action\":\"pass\".*\"Test\":\"$name\"" /tmp/calendar-tests.json; then
               echo "::error::日历语义关键用例 $name 未执行或未通过"
+              exit 1
+            fi
+          done
+
+      - name: Run teacher pickup verification tests (fail closed, no skips)
+        working-directory: server
+        env:
+          KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
+        run: |
+          set -o pipefail
+          go test -json ./internal/service -count=1 -timeout 600s -p 1 \
+            -run '^TestTeacherPickupVerification_' | tee /tmp/pickup-verification-tests.json
+          if grep -q '"Action":"skip"' /tmp/pickup-verification-tests.json; then
+            echo "::error::teacher pickup verification 出现 skip：CI 不允许静默跳过"
+            grep -E '"Action":"skip"' /tmp/pickup-verification-tests.json | tail -20
+            exit 1
+          fi
+          if ! grep -q '"Action":"pass".*"Test":' /tmp/pickup-verification-tests.json; then
+            echo "::error::teacher pickup verification 没有执行任何测试"
+            exit 1
+          fi
+          for name in \
+            TestTeacherPickupVerification_VerifyDoesNotCreateRecord \
+            TestTeacherPickupVerification_ConfirmCreatesRecordAndBurnsQR \
+            TestTeacherPickupVerification_ConfirmIsIdempotent \
+            TestTeacherPickupVerification_CancelReleasesQRAndRejectsConfirm \
+            TestTeacherPickupVerification_ExpiredCannotConfirmAndCanReverify \
+            TestTeacherPickupVerification_UnauthorizedDoesNotExposePerson \
+            TestTeacherPickupVerification_ConfirmRevalidatesAuthorization \
+            TestTeacherPickupVerification_RemarkRequiredBeforeConfirm \
+            TestTeacherPickupVerification_ConcurrentConfirmCreatesOneRecord \
+            TestTeacherPickupVerification_LegacyScanStillCommitsImmediately \
+            TestTeacherPickupVerification_CrossTenantIsNotFound \
+            TestTeacherPickupVerification_ConfirmFailureRollsBack \
+            TestTeacherPickupVerification_RepeatedVerifyReplaysPending \
+            TestTeacherPickupVerification_ConfirmRejectsChangedDesignation \
+            TestTeacherPickupVerification_ConcurrentVerifyAndConfirmDoNotDeadlock; do
+            if ! grep -q "\"Action\":\"pass\".*\"Test\":\"$name\"" /tmp/pickup-verification-tests.json; then
+              echo "::error::teacher pickup verification 关键用例 $name 未执行或未通过"
               exit 1
             fi
           done

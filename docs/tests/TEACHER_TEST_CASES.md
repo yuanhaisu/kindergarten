@@ -1491,6 +1491,40 @@
 
 **预期结果**: 返回 "数据不存在或无权访问"
 
+### 5.8 门口接送核验（H10 轻确认）
+
+| TC ID | 名称 | 优先级 | 类型 | 状态 |
+|-------|------|--------|------|------|
+| TC-NEW-PKU-221 | 扫码 verify 不落记录 | P0 | FUNC / DB | ✅ |
+| TC-NEW-PKU-222 | confirm 原子落库并作废二维码 | P0 | FUNC / DB | ✅ |
+| TC-NEW-PKU-223 | confirm 幂等 | P0 | FUNC / DB | ✅ |
+| TC-NEW-PKU-224 | cancel 释放占位并拒绝 confirm | P0 | FUNC / DB | ✅ |
+| TC-NEW-PKU-225 | 核验过期后重新扫码 | P0 | FUNC / DB | ✅ |
+| TC-NEW-PKU-226 | 未授权不显示接送人信息 | P0 | SEC / DB | ✅ |
+| TC-NEW-PKU-227 | confirm 重验授权 | P0 | SEC / DB | ✅ |
+| TC-NEW-PKU-228 | 提前 / 重复接走理由必填 | P0 | FUNC / DB | ✅ |
+| TC-NEW-PKU-229 | 并发 confirm 只落一条记录 | P0 | FUNC / DB | ✅ |
+| TC-NEW-PKU-230 | 旧客户端 scan 立即登记兼容 | P0 | FUNC / DB | ✅ |
+| TC-NEW-PKU-231 | 跨园所核验隔离 | P0 | SEC / DB | ✅ |
+| TC-NEW-PKU-232 | confirm 失败事务回滚 | P0 | FUNC / DB | ✅ |
+| TC-NEW-PKU-233 | 六态页面与下一位连续核验 | P0 | MP | ✅ |
+| TC-NEW-PKU-234 | 未授权人工联系路径 | P0 | UX / MP | ✅ |
+| TC-NEW-PKU-235 | 重复 verify 重放与老师间冲突 | P0 | FUNC / DB | ✅ |
+| TC-NEW-PKU-236 | confirm 重验今日指定人 | P0 | FUNC / DB | ✅ |
+| TC-NEW-PKU-237 | 并发 verify / confirm 不死锁 | P0 | FUNC / DB | ✅ |
+
+**场景**: 老师扫描家长接送码，人工核对孩子与接送人后确认接走。
+
+**预期结果**:
+- `verify` 只返回待确认核验与授权通过后的接送人信息，不创建接送记录、不作废二维码、不通知家长。
+- `confirm` 在事务内重验二维码、今日指定人、授权、业务顺序与理由；成功后创建记录、作废该生 active 二维码并关闭核验。
+- 同一 `verification_id` 重复确认返回首次 `record_id`；并发确认只落一条记录。
+- `cancel` 只释放待确认占位，不创建或删除记录；已确认核验不可取消。
+- 核验过期后必须重新扫码；取消或过期后二维码可重新核验。
+- 未授权响应不包含接送人姓名、关系、手机号或头像；页面只显示警告、明确人工联系路径与取消。
+- 成功条显示「已接走 · 时间」，「下一位」直接进入下一次扫码。
+- 旧客户端 `/teacher/pickup/scan` 保持扫码立即登记，新页面不再调用该接口。
+
 ---
 
 ## 6. 班级日历（CAL）— `pages/calendar/*`

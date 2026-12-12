@@ -82,13 +82,14 @@
     },
     "teacher/07-pickup-index": {
       "source": "teacher/src/pages/pickup/index.vue",
-      "sha256": "176858b24b3f84cf2c57e34170dc1244730d5ed6b35e0cfaa42924f22b1e5212",
-      "depsSha": "c0c66bf0b5651f47d415e86842e4659a50d99e42109dc4c5e26ed67ac8015ce0",
+      "sha256": "3a98a513dfd530a6097977fa890bde54c5b2b4ad2076d76ceb66686057d9df77",
+      "depsSha": "02ff3e725a256f4e61852096e08c86c88bccff78c70b2c0d604c3fd6a6740a08",
       "title": "接送管理",
       "tabbar": false,
-      "reviewedAt": "2026-12-02",
-      "codeCommit": "523113c5",
-      "reason": "W3-4 P1：无人入园空态保留概览与筛选，修复「全部」→「入园」登记路径不可达；有意偏离原型空态隐藏筛选"
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "4821eae1-dirty",
+      "reason": "#319 功能基线收口：两阶段接送核验与六态连续核验；不计 DNA accept"
     },
     "teacher/08-pickup-records": {
       "source": "teacher/src/pages/pickup/records.vue",
