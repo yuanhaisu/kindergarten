@@ -115,8 +115,9 @@
 - `is_authorized_override`：当日最后一次接走是否走了授权例外通道
 - `authorized_person_list`：有效授权接送人的结构化列表，元素 `{name: string, relation: string}`。
   过滤口径与 `authorized_persons` 完全一致（`status=1` 且 `review_status=1` 且记录未软删，
-  **且未过期**：`expire_at` 为空或 `>= 当前时间`），
-  顺序也与之一致（同一 `ORDER BY id`）；无有效授权人时为 `[]`
+  **且 `allow_pickup=true`**，**且未过期**：`expire_at` 为空或 `>= 当前时间`），
+  顺序也与之一致（同一 `ORDER BY id`）；无有效授权人时为 `[]`。
+  关闭允许接走（`allow_pickup=false`）的授权人即使审核通过且未过期，也不出现在本列表。
 - `relation`：关系 9 码闭集 —— `father` / `mother` / `grandfather` / `grandmother` /
   `maternal_grandfather` / `maternal_grandmother` / `uncle` / `aunt` / `other`。
   **接口只返回码值，中文名由端上映射**；库值为空时原样返回空字符串，接口不编造
@@ -384,7 +385,8 @@
 > 按学生查有效授权接送人（本次契约变更新增，teacher-pickup-auth-picker）
 >
 > 供手动登记弹窗「选授权人」模式使用，懒加载。
-> 仅返回**有效**授权人（status=1 且 review_status=1 且未过期），确保列表与后端校验口径一致。
+> 仅返回**有效**授权人（status=1 且 review_status=1 且 allow_pickup=true 且未过期），确保列表与后端校验口径一致。
+> 关闭允许接走（`allow_pickup=false`）的授权人即使审核通过且未过期，也不出现在列表中（与 `authorized_person_list` 同口径）。
 
 ```json
 // Response

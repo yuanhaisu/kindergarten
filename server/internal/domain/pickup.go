@@ -29,7 +29,7 @@ const (
 //
 // 与 PickupAuthorization.Status（1 有效 / 0 已撤销）是两套独立状态：
 // 审核通过不代表未过期。统一的「有效授权人」口径由 PickupAuthorization.ValidAt 定义 ——
-// status=1 && review_status=1 && (expire_at 为空或未过期)。
+// status=1 && review_status=1 && allow_pickup=true && (expire_at 为空或未过期)。
 type PickupReviewStatus int8
 
 const (

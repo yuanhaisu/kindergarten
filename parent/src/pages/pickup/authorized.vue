@@ -80,6 +80,7 @@ function permissionTags(person) {
   const tags = []
   if (person.allow_pickup) tags.push({ key: "pickup", label: "可接送" })
   if (person.allow_view_record) tags.push({ key: "record", label: "看记录" })
+  if (person.allow_view_status) tags.push({ key: "status", label: "看状态" })
   if (person.allow_growth_view) tags.push({ key: "growth", label: "看成长" })
   return tags
 }
@@ -1373,6 +1374,11 @@ onShow(() => {
 .permission-tag--record {
   background: $color-identity-dna-blue-soft;
   color: $color-identity-dna-info;
+}
+
+.permission-tag--status {
+  background: $color-identity-dna-marigold-soft;
+  color: $color-identity-dna-pine;
 }
 
 .permission-tag--growth {

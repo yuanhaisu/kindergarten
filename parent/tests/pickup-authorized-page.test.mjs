@@ -552,6 +552,7 @@ test("关闭允许接走后其他已开放权限仍独立展示", async (t) => {
           ...persons[0],
           allow_pickup: false,
           allow_view_record: true,
+          allow_view_status: true,
           allow_growth_view: true
         }],
         total: 1
@@ -562,14 +563,54 @@ test("关闭允许接走后其他已开放权限仍独立展示", async (t) => {
   await harness.load()
   const card = harness.api.cards.value[0]
 
-  assert.deepEqual(card.perms.map((perm) => perm.key), ["record", "growth"])
-  assert.match(await harness.render(), /看记录/)
+  assert.deepEqual(card.perms.map((perm) => perm.key), ["record", "status", "growth"])
+  const listHtml = await harness.render()
+  assert.match(listHtml, /看记录/)
+  assert.match(listHtml, /看状态/)
+  assert.match(listHtml, /看成长/)
   harness.api.openDetail(card)
   const detailHtml = await harness.render()
   assert.match(detailHtml, /已开放权限/)
   assert.match(detailHtml, /看记录/)
+  assert.match(detailHtml, /看状态/)
   assert.match(detailHtml, /看成长/)
+  assert.match(detailHtml, /permission-tag--status/)
   assert.doesNotMatch(detailHtml, /permission-tag--pickup/)
+})
+
+// TC-NEW-PKU-154 补充：允许查看在园状态时，列表与详情都必须出现「看状态」标签。
+test("查看在园状态独立生成看状态标签（列表与详情都消费）", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchAllAuthorizedPersons: async () => ({
+        list: [{
+          ...persons[0],
+          allow_pickup: false,
+          allow_view_record: false,
+          allow_view_status: true,
+          allow_growth_view: false
+        }],
+        total: 1
+      }),
+      fetchDesignatedPerson: async () => ({ data: { state: "none" } })
+    }
+  })
+  await harness.load()
+  const card = harness.api.cards.value[0]
+
+  assert.deepEqual(card.perms.map((perm) => perm.key), ["status"])
+  const listHtml = await harness.render()
+  assert.match(listHtml, /class="[^"]*permission-tag--status[^"]*"[^>]*>看状态/)
+  assert.doesNotMatch(listHtml, /看记录/)
+  assert.doesNotMatch(listHtml, /看成长/)
+
+  harness.api.openDetail(card)
+  const detailHtml = await harness.render()
+  assert.match(detailHtml, /已开放权限/)
+  assert.match(detailHtml, /看状态/)
+  assert.doesNotMatch(detailHtml, /看记录/)
+  assert.doesNotMatch(detailHtml, /看成长/)
 })
 
 test("同孩刷新中的旧指定快照不得覆盖刚成功的更换", async (t) => {

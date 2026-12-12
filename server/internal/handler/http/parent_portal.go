@@ -773,7 +773,7 @@ func (h *Handler) ParentAuthorizedPersons(c *gin.Context) {
 		return
 	}
 	page, ps := ppPage(c)
-	// valid=1：只返回有效授权人（status=1 && review_status=1 && 未过期）
+	// valid=1：只返回有效授权人（status=1 && review_status=1 && allow_pickup=true && 未过期）
 	validOnly := c.Query("valid") == "1"
 	data, err := h.parentPortalSvc.ListAuthorizedPersons(c.Request.Context(), pc, validOnly, page, ps)
 	if err != nil {
