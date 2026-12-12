@@ -23,7 +23,7 @@
         "hash": "0d889c74bb2b9d7ce822b4dbbcbc5ca34b8e665f0e71e7b8f3eb3bf09e2a0d8b"
       },
       "contracts": {
-        "backend/api/api-common.md": "31c486bc012ff5f3d376f499cbae3dcc49533390ac317f9da3356be0fa7eb806",
+        "backend/api/api-common.md": "1aad7419d41aafba79f3df1e89659902362d97c7798808456e44c502fda81235",
         "backend/api/api-parent/01-home.md": "eac36f8a75e7d777d94b355b6392a6c2aff1b7c26ac16206d6b663737a557c92"
       },
       "states": [
@@ -34,8 +34,8 @@
         "phone-error",
         "child-required"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "#317 G7 notice alignment - DNA runtime pending #326"
+      "reviewedAt": "2026-12-12",
+      "reason": "00020 message migration renumber（#319 占用 00019）；api-common 仅迁移编号文案变化"
     },
     "parent/06-notice-index": {
       "scope": "v1",
@@ -777,14 +777,14 @@
         "hash": "887240d32b000d72cec3b8fae746e4732146390b1dd7d04b29fc19f898cbbbd8"
       },
       "contracts": {
-        "backend/api/api-common.md": "31c486bc012ff5f3d376f499cbae3dcc49533390ac317f9da3356be0fa7eb806"
+        "backend/api/api-common.md": "1aad7419d41aafba79f3df1e89659902362d97c7798808456e44c502fda81235"
       },
       "states": [
         "default",
         "need-consent"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "A19 #321 common/upload gate; A03/#305 G1 album notification contract refresh"
+      "reviewedAt": "2026-12-12",
+      "reason": "00020 message migration renumber（#319 占用 00019）；api-common 仅迁移编号文案变化"
     },
     "parent/03-bind": {
       "scope": "v1",
@@ -803,7 +803,7 @@
         "hash": "8fa19a48e990d69a28efc6430c574e76a173549f61e579b5b99b4b457e9251b2"
       },
       "contracts": {
-        "backend/api/api-common.md": "31c486bc012ff5f3d376f499cbae3dcc49533390ac317f9da3356be0fa7eb806",
+        "backend/api/api-common.md": "1aad7419d41aafba79f3df1e89659902362d97c7798808456e44c502fda81235",
         "backend/api/api-parent/09-student.md": "faeb6fe1a4115d86790723de090e2abe1ea54ab7b0eb81143aa7f6d5dee20787"
       },
       "states": [
@@ -815,8 +815,8 @@
         "notfound",
         "network"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "A19 #321 common/upload gate; A03/#305 G1 album notification contract refresh"
+      "reviewedAt": "2026-12-12",
+      "reason": "00020 message migration renumber（#319 占用 00019）；api-common 仅迁移编号文案变化"
     },
     "parent/04-consent": {
       "scope": "v1",
@@ -835,7 +835,7 @@
         "hash": "7680f8a380495e9c7b41a0b08f89ca2535a99b56172033aafdd2d005eb5806f5"
       },
       "contracts": {
-        "backend/api/api-common.md": "31c486bc012ff5f3d376f499cbae3dcc49533390ac317f9da3356be0fa7eb806"
+        "backend/api/api-common.md": "1aad7419d41aafba79f3df1e89659902362d97c7798808456e44c502fda81235"
       },
       "states": [
         "default",
@@ -843,8 +843,8 @@
         "all",
         "decline"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "A19 #321 common/upload gate; A03/#305 G1 album notification contract refresh"
+      "reviewedAt": "2026-12-12",
+      "reason": "00020 message migration renumber（#319 占用 00019）；api-common 仅迁移编号文案变化"
     },
     "parent/05-policy": {
       "scope": "v1",
@@ -863,15 +863,15 @@
         "hash": "5dd0e915cfa2b6e275abcb0a236e27fd864727d61eb556726fc5545db8067092"
       },
       "contracts": {
-        "backend/api/api-common.md": "31c486bc012ff5f3d376f499cbae3dcc49533390ac317f9da3356be0fa7eb806"
+        "backend/api/api-common.md": "1aad7419d41aafba79f3df1e89659902362d97c7798808456e44c502fda81235"
       },
       "states": [
         "default",
         "doc-minor",
         "doc-terms"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "A19 #321 common/upload gate; A03/#305 G1 album notification contract refresh"
+      "reviewedAt": "2026-12-12",
+      "reason": "00020 message migration renumber（#319 占用 00019）；api-common 仅迁移编号文案变化"
     },
     "parent/25-class": {
       "scope": "v1",
@@ -1001,20 +1001,22 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-30-messages.md",
-        "hash": "cde97ccadf6ec460c9076392040da18a4a44a5686d6c33bb5905f72674b1c173"
+        "hash": "629a31066c1bd62c9b6245d441cdc7fb24997a5c5c285842326e35362055300a"
       },
       "contracts": {
-        "backend/api/api-common.md": "31c486bc012ff5f3d376f499cbae3dcc49533390ac317f9da3356be0fa7eb806",
+        "backend/api/api-common.md": "1aad7419d41aafba79f3df1e89659902362d97c7798808456e44c502fda81235",
         "backend/api/api-parent/01-home.md": "eac36f8a75e7d777d94b355b6392a6c2aff1b7c26ac16206d6b663737a557c92"
       },
       "states": [
         "default",
         "empty",
         "detail",
-        "duoduo"
+        "child-switch",
+        "unknown-context",
+        "consent-required"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "#317 shared notice contract alignment - DNA runtime pending #326"
+      "reviewedAt": "2026-12-12",
+      "reason": "00020 message migration renumber（#319 占用 00019）；api-common 仅迁移编号文案变化"
     },
     "parent/31-profile": {
       "scope": "v1",
@@ -1033,7 +1035,7 @@
         "hash": "58dcdbee685b2b6abf511c0b729031854aa96d54c1c93d147fe6bbf61359cf5b"
       },
       "contracts": {
-        "backend/api/api-common.md": "31c486bc012ff5f3d376f499cbae3dcc49533390ac317f9da3356be0fa7eb806",
+        "backend/api/api-common.md": "1aad7419d41aafba79f3df1e89659902362d97c7798808456e44c502fda81235",
         "backend/api/api-parent/01-home.md": "eac36f8a75e7d777d94b355b6392a6c2aff1b7c26ac16206d6b663737a557c92",
         "backend/api/api-parent/09-student.md": "faeb6fe1a4115d86790723de090e2abe1ea54ab7b0eb81143aa7f6d5dee20787"
       },
@@ -1042,8 +1044,8 @@
         "switch",
         "about"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "#317 shared notice contract alignment - DNA runtime pending #326"
+      "reviewedAt": "2026-12-12",
+      "reason": "00020 message migration renumber（#319 占用 00019）；api-common 仅迁移编号文案变化"
     },
     "parent/32-unavailable": {
       "scope": "v1",

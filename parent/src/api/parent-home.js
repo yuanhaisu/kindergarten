@@ -11,11 +11,12 @@ export function fetchParentHomeOverview(studentId, options = {}) {
   })
 }
 
-export function switchStudent(studentId) {
+export function switchStudent(studentId, options = {}) {
   return requestWithAuth({
     url: "/parent/home/switch-student",
     method: "PUT",
-    data: { student_id: studentId }
+    data: { student_id: studentId },
+    deferConsentRedirect: Boolean(options.deferConsentRedirect)
   })
 }
 

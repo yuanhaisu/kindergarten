@@ -1985,53 +1985,63 @@
             "GET /common/messages"
           ],
           "status": "mapped",
-          "note": "已有",
+          "note": "A04 契约已补",
           "ac": []
         },
         {
           "id": "I-30-messages-02",
+          "action": "消息详情",
+          "api": [
+            "GET /common/messages/:id"
+          ],
+          "status": "mapped",
+          "note": "A04 契约已补",
+          "ac": []
+        },
+        {
+          "id": "I-30-messages-03",
           "action": "未读数",
           "api": [
             "GET /common/messages/unread-count"
           ],
           "status": "mapped",
-          "note": "已有",
+          "note": "A04 契约已补",
           "ac": []
         },
         {
-          "id": "I-30-messages-03",
+          "id": "I-30-messages-04",
           "action": "单条已读",
           "api": [
             "PUT /common/messages/:id/read"
           ],
           "status": "mapped",
-          "note": "已有",
+          "note": "A04 契约已补",
           "ac": []
         },
         {
-          "id": "I-30-messages-04",
+          "id": "I-30-messages-05",
           "action": "全部已读",
           "api": [
             "PUT /common/messages/read-all"
           ],
           "status": "mapped",
-          "note": "已有",
-          "ac": []
-        },
-        {
-          "id": "I-30-messages-05",
-          "action": "发送人/头像/徽标",
-          "api": [],
-          "status": "gap",
-          "note": "`[GAP]`",
+          "note": "A04 契约已补",
           "ac": []
         },
         {
           "id": "I-30-messages-06",
+          "action": "发送人/头像/徽标",
+          "api": [],
+          "status": "gap",
+          "note": "不新增契约字段；用 type/标题与中性类型位展示",
+          "ac": []
+        },
+        {
+          "id": "I-30-messages-07",
           "action": "详情正文",
           "api": [],
           "status": "gap",
-          "note": "部分",
+          "note": "完整展示，不编造多段字段",
           "ac": []
         }
       ],
@@ -2045,10 +2055,22 @@
           "AC6",
           "AC7",
           "AC8",
-          "AC9"
+          "AC9",
+          "AC10",
+          "AC11",
+          "AC12",
+          "AC13"
         ],
         "tc": [
-          "TC-PRN-MSG-001"
+          "TC-PRN-MSG-001",
+          "TC-NEW-MSG-0001",
+          "TC-NEW-MSG-0002",
+          "TC-NEW-MSG-0003",
+          "TC-NEW-MSG-0004",
+          "TC-NEW-MSG-0005",
+          "TC-NEW-MSG-0006",
+          "TC-NEW-MSG-0007",
+          "TC-NEW-MSG-0008"
         ]
       }
     },

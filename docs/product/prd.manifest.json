@@ -832,13 +832,15 @@
         { "id": "default", "query": "", "kind": "default" },
         { "id": "empty", "query": "state=empty", "kind": "contract" },
         { "id": "detail", "query": "state=detail", "kind": "contract" },
-        { "id": "duoduo", "query": "child=duoduo", "kind": "review" }
+        { "id": "child-switch", "query": "child=duoduo", "kind": "review" },
+        { "id": "unknown-context", "query": "state=unknown-context", "kind": "runtime-pending" },
+        { "id": "consent-required", "query": "state=consent-required", "kind": "runtime-pending" }
       ],
-      "stateStatus": "notes",
+      "stateStatus": "pending-#325",
       "params": ["task=<id>", "notice=<id>", "demo_state"],
       "contract": { "files": ["backend/api/api-common.md", "backend/api/api-parent/01-home.md"], "status": "todo" },
       "acceptance": { "catalog": "docs/tests/TEST_CATALOG.md", "status": "todo", "ids": [] },
-      "notes": "消息详情 sheet；点击先标已读；任务回应卡按 taskId 进 22 对应状态，通知卡进 07/07a；child=duoduo 由 task-messages.js 注入任务卡。"
+      "notes": "六态 runtime evidence 均 pending，最终 #325 验收前不得标 accepted；详情 sheet 与任务深链按服务端 action_path/student_id 执行。"
     },
     {
       "id": "parent/32-unavailable",

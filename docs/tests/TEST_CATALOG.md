@@ -1140,6 +1140,22 @@
 | TC-NEW-TSK-0217 | 老师 10 DNA 单条/补充/历史 | P1 | FUNC | ✅ #318 静态：10 保留单条回应、补充回应、append-only 分页历史，且无名单、邀请提醒、选中批量、部分失败、语音与手动结束/撤回；真实点击 pending #326 |
 | TC-NEW-TSK-0218 | 老师 10a DNA 补交创建/编辑 | P1 | FUNC | ✅ #318 静态：10a 创建与锁定编辑均发送 `allow_late_submission`，活动任务禁用；`state=late` 为 v1；真实点击与 390×844 视觉 pending #326 |
 
+### 家长消息作用域与详情（A04 / #306）
+
+> 行为与验收以 #290 / #306 为准；接口形状见 `backend/api/api-common.md` 消息段。
+> 页面验收绑定既有 `TC-PRN-MSG-001`；晨检通知去重继续绑定 `TC-NEW-HTH-0008`。
+
+| TC ID | 名称 | 优先级 | 类型 | 状态 |
+|-------|------|--------|------|------|
+| TC-NEW-MSG-0001 | 消息五个端点显式经过 consent，未同意 40301 且无标题/正文 | P0 | SEC | ✅ `TestRouterMessageRoutesRequireConsent` / `TestRouterMessageRoutesRegistered` |
+| TC-NEW-MSG-0002 | global / child / unknown 显式契约，system 晨检按 child 回填 | P0 | SEC | ✅ `TestMessageServiceSystemHealthCheckCountsAsChild` / `TestMessageContextMigrationBackfillAndDown` / 既有 writer 回归 |
+| TC-NEW-MSG-0003 | 旧消息只按权威业务记录回填，无法派生保持 unknown 且排除 | P0 | Integration | ✅ `TestMessageServiceListExcludesUnknownLegacyRows` / `TestMessageContextMigrationBackfillAndDown` |
+| TC-NEW-MSG-0004 | 列表/详情/未读/单条已读/全部已读共用当前孩子作用域 | P0 | Integration | ✅ `TestMessageServiceScopeAcrossListDetailUnreadAndReadAll` |
+| TC-NEW-MSG-0005 | global 与 child 分开计数，read-all 不影响另一个孩子 | P0 | Integration | ✅ `TestMessageServiceScopeAcrossListDetailUnreadAndReadAll` / `TestMessageServiceReadAllScopeCanTargetGlobalOrChild` |
+| TC-NEW-MSG-0006 | 无 action_path 消息可读完整详情，读取不自动已读 | P1 | Integration | ✅ `TestMessageServiceScopeAcrossListDetailUnreadAndReadAll` |
+| TC-NEW-MSG-0007 | 00020 迁移干净库 Up/Down/Up 与回填幂等 | P0 | Integration | ✅ `TestMessageContextMigrationBackfillAndDown`；`dbcheck messages` 索引正确、夹具 0 残留 |
+| TC-NEW-MSG-0008 | 家长 30 页 default/empty/detail/child-switch/unknown/consent 状态 | P1 | Frontend | PENDING：`parent/tests/messages-page.test.mjs` 已覆盖；390×844 六态真实 DevTools/DNA evidence 待 #325 验收 |
+
 ## 班级相册（ALB）— 老师端班级相册
 
 > 对应 OpenSpec 变更 `class-album-parent-sharing`（旧 B20 切片 `class-album` 已并入）。

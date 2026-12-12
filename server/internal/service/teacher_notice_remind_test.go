@@ -21,11 +21,14 @@ import (
 	"kindergarten-server/internal/repository"
 )
 
+// teacherNoticeMessages 直接按用户读取全部通知消息，不叠加孩子作用域，
+// 用于断言提醒实际写了几条；作用域可见性由 TestTeacherNoticeRemind_WritesChildContext 单独验证。
 func teacherNoticeMessages(t *testing.T, f *nmtFixture, userID uint64) []domain.Message {
 	t.Helper()
-	list, total, err := repository.NewMessageRepo(f.db).List(context.Background(), userID, "notice", nil, 1, 100)
-	require.NoError(t, err)
-	assert.Equal(t, int64(len(list)), total)
+	var list []domain.Message
+	require.NoError(t, f.db.WithContext(context.Background()).
+		Where("user_id = ? AND type = ?", userID, string(domain.MessageTypeNotice)).
+		Order("id ASC").Find(&list).Error)
 	return list
 }
 
@@ -207,6 +210,87 @@ func TestTeacherNoticeRemind_OnlyUnreadAndPersistent24hDedupe(t *testing.T) {
 	assert.Len(t, teacherNoticeMessages(t, f, testNMTParent), 2, "满 24h 后允许再次提醒")
 }
 
+func TestGroupNoticeRecipientChildren_DedupesPerChild(t *testing.T) {
+	order, children := groupNoticeRecipientChildren([]repository.NoticeRecipientChild{
+		{UserID: 11, StudentID: 101},
+		{UserID: 11, StudentID: 102},
+		{UserID: 11, StudentID: 101}, // 同一孩子重复出现只保留一次
+		{UserID: 12, StudentID: 201},
+	})
+	assert.Equal(t, []uint64{11, 12}, order, "家长顺序按首现顺序稳定")
+	assert.Equal(t, []uint64{101, 102}, children[11], "同一家长多孩子逐孩去重")
+	assert.Equal(t, []uint64{201}, children[12])
+}
+
+// TC-NEW-NTC-0038：提醒消息按「家长在目标班的孩子」写 child 作用域并带 student_id；
+// 多孩家长每孩一条且逐孩去重；global 仅限全园广播，提醒不得占用。
+func TestTeacherNoticeRemind_WritesChildContextPerTargetChild(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 11, 8, 0, 0, 0, time.UTC)
+	f.svcT.noticeClock = func() time.Time { return now }
+
+	// 单班目标：双孩家长只有小一班的孩子在范围内，小二班孩子不提醒。
+	idA := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "单班作用域", Content: "正文", ClassIDs: []uint64{f.classA},
+	})
+	_, err := f.svcT.RemindNotice(ctx, f.tc, idA)
+	require.NoError(t, err)
+	msgsA := teacherNoticeMessages(t, f, testNMTParent)
+	require.Len(t, msgsA, 1, "目标班之外的孩子不应收到提醒")
+	assert.EqualValues(t, 990220, msgsA[0].StudentID)
+	assert.Equal(t, domain.MessageContextChild, msgsA[0].Context)
+	assert.Equal(t, domain.MessageContextSourceExplicit, msgsA[0].ContextSource)
+	assert.EqualValues(t, testNMTKG, msgsA[0].KindergartenID)
+
+	// 双班目标：两名孩子都在范围内，每孩一条。
+	idAB := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "双班作用域", Content: "正文", ClassIDs: []uint64{f.classA, f.classB},
+	})
+	_, err = f.svcT.RemindNotice(ctx, f.tc, idAB)
+	require.NoError(t, err)
+	msgsAB := teacherNoticeMessages(t, f, testNMTParent)
+	require.Len(t, msgsAB, 3, "双孩家长在双班目标下每孩一条")
+	byStudent := map[uint64]domain.Message{}
+	for _, msg := range msgsAB {
+		if msg.ReferenceID != idAB {
+			continue
+		}
+		byStudent[msg.StudentID] = msg
+		assert.Equal(t, domain.MessageContextChild, msg.Context)
+		assert.Equal(t, domain.MessageContextSourceExplicit, msg.ContextSource)
+		assert.EqualValues(t, testNMTKG, msg.KindergartenID)
+	}
+	require.Len(t, byStudent, 2, "同一孩子只写一条")
+	assert.Contains(t, byStudent, uint64(990220))
+	assert.Contains(t, byStudent, uint64(990221))
+
+	// 家长端作用域：每个孩子只看到自己的提醒；global 作用域看不到任何提醒。
+	repo := repository.NewMessageRepo(f.db)
+	for _, studentID := range []uint64{990220, 990221} {
+		list, total, err := repo.List(ctx, testNMTParent,
+			domain.MessageScope{KindergartenID: testNMTKG, StudentID: studentID, RequireChild: true}, "notice", nil, 1, 100)
+		require.NoError(t, err)
+		assert.EqualValues(t, len(list), total)
+		require.NotEmpty(t, list)
+		for _, msg := range list {
+			assert.EqualValues(t, studentID, msg.StudentID)
+		}
+	}
+	globalList, globalTotal, err := repo.List(ctx, testNMTParent,
+		domain.MessageScope{KindergartenID: testNMTKG}, "notice", nil, 1, 100)
+	require.NoError(t, err)
+	assert.Zero(t, globalTotal, "提醒不得写成 global")
+	assert.Empty(t, globalList)
+
+	// 24h 内重复点击：每个孩子都不新增消息。
+	repeat, err := f.svcT.RemindNotice(ctx, f.tc, idAB)
+	require.NoError(t, err)
+	assert.EqualValues(t, 0, repeat["reminded_count"])
+	assert.EqualValues(t, 1, repeat["skipped_count"])
+	assert.Len(t, teacherNoticeMessages(t, f, testNMTParent), 3, "逐孩去重，重复提醒不新增")
+}
+
 // TC-NEW-NTC-0039：并发提醒由持久化唯一键串行化，所有响应合计只写一次消息。
 func TestTeacherNoticeRemind_ConcurrentCallsAreIdempotent(t *testing.T) {
 	f := newNMTFixture(t)
@@ -266,7 +350,7 @@ func TestTeacherNoticeRemind_ConcurrentCallsAreIdempotent(t *testing.T) {
 	}
 	assert.EqualValues(t, 2, reminded, "两名未读家长各只写一次")
 	assert.EqualValues(t, (callers-1)*2, skipped)
-	assert.Len(t, teacherNoticeMessages(t, f, testNMTParent), 1)
+	assert.Len(t, teacherNoticeMessages(t, f, testNMTParent), 2, "双孩家长在目标班有两个孩子，每孩一条")
 	assert.Len(t, teacherNoticeMessages(t, f, nmtParentUnread2), 1)
 }
 

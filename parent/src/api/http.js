@@ -240,9 +240,10 @@ function sendSwitch(kindergartenID) {
 }
 
 // silent: true 时不弹全局 toast，由调用方自己渲染错误（登录页用内联错误态）。
+// deferConsentRedirect: true 时保留 40301 给页面渲染阻断态，不自动 reLaunch。
 // 默认 false，现有调用方行为不变。
 // replay: 已完成一次刷新的重放；重放再 401 不再续期，直接按失败处理，防止循环。
-function request({ url, method = "GET", data, header = {}, auth = false, silent = false }, replay = false) {
+function request({ url, method = "GET", data, header = {}, auth = false, silent = false, deferConsentRedirect = false }, replay = false) {
   return new Promise((resolve, reject) => {
     const token = auth ? getToken() : ""
 
@@ -273,7 +274,7 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
                 const replayData = auth && url === "/auth/logout"
                   ? { ...(data || {}), refresh_token: getRefreshToken() }
                   : data
-                return request({ url, method, data: replayData, header, auth, silent }, true).then(resolve, reject)
+                return request({ url, method, data: replayData, header, auth, silent, deferConsentRedirect }, true).then(resolve, reject)
               },
               reject
             )
@@ -293,9 +294,9 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
           return
         }
 
-        // 未同意当前隐私政策：服务端兜底 403 + 40301，跳阻断页而不是普通错误 toast。
+        // 未同意当前隐私政策：默认跳阻断页；消息页可延迟给页面渲染 consent-required 状态。
         if (res.statusCode === 403 && body.code === 40301) {
-          redirectToConsent()
+          if (!deferConsentRedirect) redirectToConsent()
           // 调用方需要区分“已由请求层处理”的 403，避免页面再次 reLaunch。
           reject({ ...body, statusCode: res.statusCode })
           return

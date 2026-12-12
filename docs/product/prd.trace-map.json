@@ -340,7 +340,15 @@
     },
     "parent/30-messages": {
       "tc": [
-        "TC-PRN-MSG-001"
+        "TC-PRN-MSG-001",
+        "TC-NEW-MSG-0001",
+        "TC-NEW-MSG-0002",
+        "TC-NEW-MSG-0003",
+        "TC-NEW-MSG-0004",
+        "TC-NEW-MSG-0005",
+        "TC-NEW-MSG-0006",
+        "TC-NEW-MSG-0007",
+        "TC-NEW-MSG-0008"
       ]
     },
     "parent/31-profile": {

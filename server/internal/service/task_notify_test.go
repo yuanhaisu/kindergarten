@@ -294,6 +294,10 @@ func TestTaskPublishNotifiesClassFamiliesOncePerParent(t *testing.T) {
 	// action_path 固定取该家长在本班 id 最小的孩子（A1），不能随查询顺序漂移。
 	assert.Equal(t, taskActionPath(task.ID, testB3StudentA1), msgsA[0].ActionPath)
 	assert.Contains(t, msgsA[0].ActionPath, "student_id=992808")
+	assert.Equal(t, domain.MessageContextChild, msgsA[0].Context)
+	assert.Equal(t, testB3KG, msgsA[0].KindergartenID)
+	assert.Equal(t, testB3StudentA1, msgsA[0].StudentID)
+	assert.Equal(t, domain.MessageContextSourceTask, msgsA[0].ContextSource)
 
 	assert.Len(t, f.messagesTo(t, testB3CoParentA), 1)
 	assert.Len(t, f.messagesTo(t, testB3ParentB), 1)
@@ -368,8 +372,8 @@ func TestSendMessagePartialFailureCountsPerRecipient(t *testing.T) {
 
 	sent, failed := sendMessageToRecipients(context.Background(), repo,
 		[]messageRecipient{
-			{UserID: testB3ParentA, ActionPath: taskActionPath(1, testB3StudentA1)},
-			{UserID: testB3ParentB, ActionPath: longPath},
+			{UserID: testB3ParentA, ActionPath: taskActionPath(1, testB3StudentA1), Context: domain.MessageContextChild, KindergartenID: testB3KG, StudentID: testB3StudentA1, ContextSource: domain.MessageContextSourceTask},
+			{UserID: testB3ParentB, ActionPath: longPath, Context: domain.MessageContextChild, KindergartenID: testB3KG, StudentID: testB3StudentB, ContextSource: domain.MessageContextSourceTask},
 		},
 		domain.MessageTypeTask, "部分失败标题", "内容", 900004, false)
 	assert.Equal(t, 1, sent, "成功的收件人必须计入 sent")
@@ -384,7 +388,7 @@ func TestSendMessageRejectsExternalActionPath(t *testing.T) {
 	repo := repository.NewMessageRepo(f.db)
 
 	sent, failed := sendMessageToRecipients(context.Background(), repo,
-		[]messageRecipient{{UserID: testB3ParentA, ActionPath: "https://evil.example.com/pages/x"}},
+		[]messageRecipient{{UserID: testB3ParentA, ActionPath: "https://evil.example.com/pages/x", Context: domain.MessageContextChild, KindergartenID: testB3KG, StudentID: testB3StudentA1, ContextSource: domain.MessageContextSourceTask}},
 		domain.MessageTypeTask, "标题", "内容", 900002, false)
 	assert.Zero(t, sent)
 	assert.Equal(t, 1, failed)
@@ -672,14 +676,18 @@ func TestMessageDedupeDistinguishesTaskAndResponseIDs(t *testing.T) {
 
 	require.NoError(t, f.db.Create(&domain.Message{
 		UserID: testB3ParentA, Type: string(domain.MessageTypeTask),
-		Title: "老师回应了：某任务", ReferenceID: ref,
+		Context: domain.MessageContextChild, KindergartenID: testB3KG, StudentID: testB3StudentA1,
+		ContextSource: domain.MessageContextSourceTask,
+		Title:         "老师回应了：某任务", ReferenceID: ref,
 	}).Error)
 
-	exists, err := repo.Exists(context.Background(), testB3ParentA, string(domain.MessageTypeTask), ref, "老师回应了：某任务")
+	exists, err := repo.Exists(context.Background(), testB3ParentA, string(domain.MessageTypeTask), ref, "老师回应了：某任务",
+		domain.MessageContextChild, testB3KG, testB3StudentA1)
 	require.NoError(t, err)
 	assert.True(t, exists, "同一业务文案的重放必须判为已送达")
 
-	exists, err = repo.Exists(context.Background(), testB3ParentA, string(domain.MessageTypeTask), ref, "新亲子任务：某任务")
+	exists, err = repo.Exists(context.Background(), testB3ParentA, string(domain.MessageTypeTask), ref, "新亲子任务：某任务",
+		domain.MessageContextChild, testB3KG, testB3StudentA1)
 	require.NoError(t, err)
 	assert.False(t, exists, "id 撞数但业务类型不同，不能误判为已送达")
 }

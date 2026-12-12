@@ -155,15 +155,20 @@ func NewRouter(h *AppHandler, e *casbin.Enforcer, secret JWTSecret, platformSecr
 			authed.GET("/common/consent", h.inner.GetConsent)
 			authed.POST("/common/consent", h.inner.PostConsent)
 
-			// 消息
+			// 消息：五个端点显式经过 consent，未同意不得读取含幼儿信息的标题/正文。
+			consentGate := middleware.RequireConsent(h.consent)
 			authed.GET("/common/entitlements", h.inner.CommonGetEntitlements)
-			authed.GET("/common/messages", h.inner.ListMessages)
-			authed.GET("/common/messages/unread-count", h.inner.UnreadCount)
-			authed.PUT("/common/messages/:id/read", h.inner.MarkMessageRead)
-			authed.PUT("/common/messages/read-all", h.inner.MarkAllRead)
+			messagesG := authed.Group("/common/messages")
+			messagesG.Use(consentGate)
+			{
+				messagesG.GET("", h.inner.ListMessages)
+				messagesG.GET("/unread-count", h.inner.UnreadCount)
+				messagesG.GET("/:id", h.inner.GetMessage)
+				messagesG.PUT("/:id/read", h.inner.MarkMessageRead)
+				messagesG.PUT("/read-all", h.inner.MarkAllRead)
+			}
 
 			// 隐私政策门禁：只拦业务分组；/common/consent、/auth/logout 等仍可访问。
-			consentGate := middleware.RequireConsent(h.consent)
 
 			// 管理端细闸：按路由→权限码登记表强制（AuthJWT/CasbinRBAC 之后）
 			adminG := authed.Group("/admin")

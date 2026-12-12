@@ -537,11 +537,19 @@
       "designState": null,
       "wave": null,
       "status": "pending",
+      "pendingStates": [
+        "default",
+        "empty",
+        "detail",
+        "child-switch",
+        "unknown-context",
+        "consent-required"
+      ],
       "designSha": "d0108b03dd7d7e7b003d90dac00a65ddcdcde3dc525774d43c540d1559cc6bf0",
       "codeSha256": null,
       "depsSha": null,
       "reviewedAt": null,
-      "reason": ""
+      "reason": "A04/#306 六态 runtime evidence pending（default/empty/detail/child-switch/unknown-context/consent-required），最终 #325 验收前不得标 accepted"
     },
     "31-profile": {
       "slug": "31-profile",
@@ -743,7 +751,7 @@
       "status": "pending",
       "designSha": "d0108b03dd7d7e7b003d90dac00a65ddcdcde3dc525774d43c540d1559cc6bf0",
       "reviewedAt": null,
-      "reason": "",
+      "reason": "A04/#306 runtime evidence pending；最终 #325 验收",
       "source": "parent/src/pages/messages/index.vue"
     },
     "30-messages:empty": {
@@ -756,7 +764,7 @@
       "status": "pending",
       "designSha": "d0108b03dd7d7e7b003d90dac00a65ddcdcde3dc525774d43c540d1559cc6bf0",
       "reviewedAt": null,
-      "reason": "",
+      "reason": "A04/#306 runtime evidence pending；最终 #325 验收",
       "source": "parent/src/pages/messages/index.vue"
     }
   }

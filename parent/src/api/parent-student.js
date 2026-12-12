@@ -21,11 +21,12 @@ export function updateStudentProfile(studentId, data) {
   })
 }
 
-export function fetchStudents() {
+export function fetchStudents(options = {}) {
   return requestWithAuth({
     url: "/parent/students",
     method: "GET",
-    silent: true
+    silent: true,
+    deferConsentRedirect: Boolean(options.deferConsentRedirect)
   })
 }
 
