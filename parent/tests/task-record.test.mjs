@@ -77,6 +77,7 @@ test("任务状态覆盖提交、回应、结束、撤回与补交", () => {
     [{ ...baseTask, submitted_current_period: true }, "等老师看到", "wait"],
     [{ ...baseTask, submitted_current_period: true, responded: true }, "老师已回应", "reply"],
     [{ ...baseTask, status: 0 }, "已结束·未提交", "ended"],
+    [{ ...baseTask, status: 0, current_checkin: { date: "2026-12-02", withdrawn: true, version: 2 } }, "已结束·未提交", "ended"],
     [{ ...baseTask, status: 0, submitted_current_period: true }, "已结束·未回应", "ended"],
     [{ ...baseTask, status: 0, submitted_current_period: true, responded: true }, "已结束·已回应", "ended"],
     [{ ...baseTask, current_checkin: { withdrawn: true } }, "已撤回", "withdrawn"],
@@ -103,6 +104,37 @@ test("任务状态覆盖提交、回应、结束、撤回与补交", () => {
   for (const [task, label, tone] of cases) {
     assert.deepEqual(taskStatus(task, TODAY), { label, tone })
   }
+})
+
+test("截止后重交按真实版本历史识别补交，不依赖保留的首次日期", () => {
+  const lateResubmitted = {
+    ...baseTask,
+    frequency: "once",
+    end_date: "2026-12-03",
+    allow_late_submission: true,
+    submitted_current_period: true,
+    current_checkin: {
+      date: "2026-12-02",
+      updated_at: "2026-12-04T03:00:00+08:00",
+      version: 3,
+      withdrawn: false
+    },
+    history_summary: [{
+      version: 3,
+      event_type: "resubmitted",
+      event_at: "2026-12-04T03:00:00+08:00"
+    }]
+  }
+  assert.deepEqual(taskStatus(lateResubmitted, TODAY), { label: "已补交·等老师看到", tone: "late" })
+  assert.deepEqual(taskStatus({ ...lateResubmitted, responded: true }, TODAY), { label: "已补交·已回应", tone: "reply" })
+
+  const { history_summary: _history, ...listShape } = lateResubmitted
+  assert.deepEqual(taskStatus(listShape, TODAY), { label: "已补交·等老师看到", tone: "late" })
+  assert.deepEqual(taskStatus({
+    ...listShape,
+    end_date: "2026-12-05",
+    current_checkin: { ...listShape.current_checkin, updated_at: "2026-12-04T03:00:00+08:00" }
+  }, TODAY), { label: "等老师看到", tone: "wait" })
 })
 
 test("同周期重交只复用原提交，跨周期回落普通提交", () => {
@@ -146,6 +178,20 @@ test("详情写模式区分普通提交、补交、修改与同周期重交", ()
     current_checkin: { date: "2026-12-02", withdrawn: true, version: 2 }
   }, TODAY), "late")
   assert.equal(submissionMode({ ...baseTask, status: 0 }, TODAY), null)
+})
+
+test("管理端结束是补交与改撤的最终边界", () => {
+  const endedByAdmin = {
+    ...baseTask,
+    status: 0,
+    end_date: "2026-12-03",
+    allow_late_submission: true,
+    submitted_current_period: true,
+    current_checkin: { date: "2026-12-04", withdrawn: false, version: 1 }
+  }
+  assert.equal(submissionMode(endedByAdmin, TODAY), null)
+  assert.equal(canResubmitCheckin({ ...endedByAdmin, current_checkin: { date: TODAY, withdrawn: true, version: 2 } }, TODAY), false)
+  assert.deepEqual(taskStatus(endedByAdmin, TODAY), { label: "已结束·未回应", tone: "ended" })
 })
 
 test("提交时间始终使用首次提交时间而非最近修改时间", () => {
@@ -562,7 +608,10 @@ test("任务页面接线使用首次提交时间、服务端业务日期与请�
   assert.match(detail, /isTaskImageMedia\(currentCheckin\)/)
   assert.match(detail, /isTaskImageMedia\(row\)/)
   assert.match(detail, /class="detail-child">\{\{ childLabel \}\}/)
-  assert.match(detail, /stickerGlyph\(historyResponse\(row\).sticker_key\)/)
+  assert.match(detail, /taskSticker\(responses\[0\]\.sticker_key\)/)
+  assert.match(detail, /taskSticker\(supplement\.sticker_key\)/)
+  assert.match(detail, /taskSticker\(historyResponse\(row\)\.sticker_key\)/)
+  assert.doesNotMatch(detail, /stickerGlyph/)
   assert.match(detail, /responseTeacherName\(response\)/)
   assert.match(detail, /async function switchToMessageChild[\s\S]*?invalidateChildRequests\(\)[\s\S]*?await switchStudent/)
   for (const kind of ["history", "upload", "media-picker", "withdraw"]) {
@@ -576,10 +625,11 @@ test("任务页面接线使用首次提交时间、服务端业务日期与请�
 test("A 页面不暴露禁用能力、旧入口或未实现阅读承诺", () => {
   for (const file of ["src/pages/tasks/index.vue", "src/pages/tasks/detail.vue"]) {
     const source = readFileSync(join(ROOT, file), "utf8")
-    assert.doesNotMatch(source, /班级墙|星星|积分|公开|草稿|语音|任务墙|老师已阅|一键完成|打卡/)
-    assert.doesNotMatch(source, /fetchPublicWall|requestPublicCheckin|cancelPublicCheckin|reactResponse|starJar|playVoice/)
+    assert.doesNotMatch(source, /班级墙|星星|积分|草稿|语音|任务墙|老师已阅|一键完成|打卡|participants|邀请|提醒|选中批量/)
+    assert.doesNotMatch(source, /申请公开|公开墙|公开请求|fetchPublicWall|requestPublicCheckin|cancelPublicCheckin|reactResponse|starJar|playVoice/)
   }
   const detail = readFileSync(join(ROOT, "src/pages/tasks/detail.vue"), "utf8")
   assert.match(detail, /maxlength="200"/)
   assert.match(detail, /老师会看到/)
+  assert.match(detail, /仅本班老师可见，不会公开/)
 })
