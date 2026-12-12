@@ -225,7 +225,7 @@
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-12",
-      "codeCommit": "6ca38623-dirty",
+      "codeCommit": "f560a40f",
       "reason": "#320 功能修复、不计 DNA 完成"
     },
     "teacher/21-doctor-calendar": {
