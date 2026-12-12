@@ -388,10 +388,13 @@
       "wave": null,
       "status": "pending",
       "designSha": "b17adccc5bf381f5c6c764c0575deadb329b44ac6c3435b963c97d10c10ab0be",
-      "codeSha256": null,
-      "depsSha": null,
+      "codeSha256": "dbe6f506b36f64b2e310b91215d2761acac0c4dc1479624d5b0a9d667bbeb34c",
+      "depsSha": "b794ef209785aebbe6683a2e18fa5a64242908786ce73468a5be6c081673f24c",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#312 家长任务 DNA 实现；#325 真实 DevTools/读屏/视觉验收未完成，保持 pending",
+      "supportSha256": "b246b84d5b1419fb34726f2940cdfb15dd5e713d5cbae7510f915ae6676bbba9",
+      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
+      "tokenSha256": "0ea17e591a89476b738fdb5c371f126a2b307334e27313e4aa1cb03575b0005d"
     },
     "22-tasks-detail": {
       "slug": "22-tasks-detail",
@@ -403,10 +406,13 @@
       "wave": null,
       "status": "pending",
       "designSha": "098962c8ed6b34f66dc75c43ec88109489140253e0eb0b03ecccd09de5f746f0",
-      "codeSha256": null,
-      "depsSha": null,
+      "codeSha256": "c240cda9a8c03d7a83f678a53cc1a0c0ac32ccef69e5e3f8691d2c140987c91c",
+      "depsSha": "ac96e31f75bdd21ad7beeeb88d2eccba8147aa8789176faa96b506c378e7313e",
       "reviewedAt": null,
-      "reason": ""
+      "reason": "#312 家长任务 DNA 实现；#325 真实 DevTools/读屏/视觉验收未完成，保持 pending",
+      "supportSha256": "b246b84d5b1419fb34726f2940cdfb15dd5e713d5cbae7510f915ae6676bbba9",
+      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
+      "tokenSha256": "0ea17e591a89476b738fdb5c371f126a2b307334e27313e4aa1cb03575b0005d"
     },
     "23-tasks-wall": {
       "slug": "23-tasks-wall",
@@ -719,8 +725,13 @@
       "status": "pending",
       "designSha": "b17adccc5bf381f5c6c764c0575deadb329b44ac6c3435b963c97d10c10ab0be",
       "reviewedAt": null,
-      "reason": "",
-      "source": "parent/src/pages/tasks/index.vue"
+      "reason": "#312 家长任务 DNA 实现；#325 真实 DevTools/读屏/视觉验收未完成，保持 pending",
+      "source": "parent/src/pages/tasks/index.vue",
+      "codeSha256": "dbe6f506b36f64b2e310b91215d2761acac0c4dc1479624d5b0a9d667bbeb34c",
+      "depsSha": "b794ef209785aebbe6683a2e18fa5a64242908786ce73468a5be6c081673f24c",
+      "supportSha256": "b246b84d5b1419fb34726f2940cdfb15dd5e713d5cbae7510f915ae6676bbba9",
+      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
+      "tokenSha256": "0ea17e591a89476b738fdb5c371f126a2b307334e27313e4aa1cb03575b0005d"
     },
     "30-messages:detail": {
       "key": "30-messages:detail",
