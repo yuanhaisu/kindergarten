@@ -12,7 +12,10 @@ import {
 import {
   applyHealthBatchResult,
   buildHealthBatchRequest,
-  buildHealthBatchRetry
+  buildHealthBatchRetry,
+  healthBatchCopy,
+  listRetryablePickupIds,
+  listSymptomWithoutConclusion
 } from "@/utils/healthBatch"
 import { formatDateLabel, formatWeekdayShort, todayKey } from "@/utils/time"
 import PageShell from "@/components/PageShell.vue"
@@ -51,7 +54,6 @@ const submittingBatch = ref(false)
 const batchError = ref("")
 const batchInvalid = ref([])
 const batchRetryable = ref(false)
-const failedPickupIDs = ref([])
 let lastBatchAttempt = null
 let lastBatchResult = null
 
@@ -118,11 +120,37 @@ const emptyAttention = computed(
 const exceptionCount = computed(
   () => pendingList.value.filter((row) => Number(drafts[row.pickup_record_id]?.overall_status || 0) > 0).length
 )
+const retryableFailedIDs = computed(() =>
+  listRetryablePickupIds({ rows: pendingList.value, previousResult: lastBatchResult })
+)
+// 已选症状但结论仍是「健康」的幼儿：不能按健康静默提交（不会通知家长）。
+const unresolvedSymptomIDs = computed(() =>
+  listSymptomWithoutConclusion({ rows: pendingList.value, drafts })
+)
+const unresolvedSymptomText = computed(() => {
+  const names = unresolvedSymptomIDs.value.map((id) => {
+    const row = queue.value.find((entry) => Number(entry.pickup_record_id) === Number(id))
+    return row?.student_name || `幼儿 ${id}`
+  })
+  return names.join("、")
+})
+// 未收到响应的失败（网络/超时）重发原请求即可；已收到响应的失败只重试仍在待检的项。
+const retryActionable = computed(() => {
+  if (!batchRetryable.value) return false
+  if (lastBatchAttempt && !lastBatchAttempt.received) return Boolean(lastBatchAttempt.request)
+  return retryableFailedIDs.value.length > 0
+})
+const batchCopy = computed(() =>
+  healthBatchCopy({
+    classId: selectedClass.value,
+    exceptionCount: exceptionCount.value,
+    unresolvedCount: unresolvedSymptomIDs.value.length
+  })
+)
 const batchButtonText = computed(() => {
-  if (failedPickupIDs.value.length) return `重试失败项（${failedPickupIDs.value.length}）`
+  if (retryableFailedIDs.value.length) return `重试失败项（${retryableFailedIDs.value.length}）`
   if (batchRetryable.value) return "重试提交"
-  if (exceptionCount.value) return `提交（${exceptionCount.value} 人异常，其余正常）`
-  return "提交全班正常"
+  return batchCopy.value.submit
 })
 const invalidBatchText = computed(() => {
   const names = batchInvalid.value.map((item) => {
@@ -177,7 +205,7 @@ function remarkLength(id) {
 }
 
 function selectClass(id) {
-  if (submittingBatch.value || batchRetryable.value) return
+  if (submittingBatch.value || retryActionable.value) return
   selectedClass.value = id
   openId.value = 0
 }
@@ -293,6 +321,12 @@ function planBatch(rows, idempotencyKey) {
   })
 }
 
+function clearRetryState() {
+  batchRetryable.value = false
+  lastBatchAttempt = null
+  lastBatchResult = null
+}
+
 async function runBatch(request) {
   if (submittingBatch.value || !request) return
   submittingBatch.value = true
@@ -306,18 +340,21 @@ async function runBatch(request) {
     lastBatchResult = data
     lastBatchAttempt.received = true
     queue.value = applyHealthBatchResult(queue.value, data)
-    failedPickupIDs.value = (data.failed_pickup_record_ids || []).map(Number)
     for (const item of data.results || []) {
       if (!item.success) continue
       delete drafts[item.pickup_record_id]
       delete media[item.pickup_record_id]
     }
     if (Number(data.failure_count) > 0) {
-      batchRetryable.value = true
+      // 终态失败（数据冲突/已完成/离开队列）重发不会成功，不进入重试模式。
+      const retryable = listRetryablePickupIds({ rows: pendingList.value, previousResult: data })
+      batchRetryable.value = retryable.length > 0
       batchError.value = `成功 ${Number(data.success_count || 0)} 人，失败 ${Number(data.failure_count || 0)} 人`
       uni.showModal({
         title: "部分提交失败",
-        content: `${batchError.value}。请重试失败项，成功结果已保留。`,
+        content: retryable.length
+          ? `${batchError.value}。请重试失败项，成功结果已保留。`
+          : `${batchError.value}。失败项已完成或与队列冲突，无法原样重试，请刷新后核对。`,
         showCancel: false
       })
     } else {
@@ -332,9 +369,7 @@ async function runBatch(request) {
       } else {
         uni.showToast({ title: notified > 0 ? `提交成功 · 已通知 ${notified} 位家长` : "提交成功", icon: "none" })
       }
-      failedPickupIDs.value = []
-      lastBatchAttempt = null
-      lastBatchResult = null
+      clearRetryState()
     }
     loadQueue({ background: true })
   } catch (err) {
@@ -347,6 +382,12 @@ async function runBatch(request) {
 
 async function submitBatch() {
   if (submittingBatch.value) return
+  // 已勾症状但结论仍为「健康」：按现状提交会把异常幼儿记成健康且不通知家长。
+  if (unresolvedSymptomIDs.value.length) {
+    batchError.value = `${unresolvedSymptomText.value}：已选症状但未选择结论，请先选择「需观察」或「劝返就医」`
+    openId.value = unresolvedSymptomIDs.value[0]
+    return
+  }
   const { request, invalid } = planBatch(pendingList.value, newBatchKey())
   batchInvalid.value = invalid
   if (invalid.length) {
@@ -366,6 +407,27 @@ async function retryBatch() {
     await runBatch(lastBatchAttempt.request)
     return
   }
+  // 失败项可能已在其他端完成或离开待检队列：此时必须清掉重试状态并退出重试模式，
+  // 否则会发出空请求，且班级切换被永久锁住。
+  if (!retryableFailedIDs.value.length) {
+    clearRetryState()
+    batchError.value = "失败项已完成、数据冲突或已离开待检列表，无法重试"
+    return
+  }
+  const retryableSet = new Set(retryableFailedIDs.value)
+  const unresolvedRetry = listSymptomWithoutConclusion({
+    rows: pendingList.value.filter((row) => retryableSet.has(Number(row.pickup_record_id))),
+    drafts
+  })
+  if (unresolvedRetry.length) {
+    const names = unresolvedRetry.map((id) => {
+      const row = queue.value.find((entry) => Number(entry.pickup_record_id) === Number(id))
+      return row?.student_name || `幼儿 ${id}`
+    })
+    batchError.value = `${names.join("、")}：已选症状但未选择结论，请先选择结论再重试`
+    openId.value = unresolvedRetry[0]
+    return
+  }
   const { request, invalid } = buildHealthBatchRetry({
     date: date.value,
     classId: selectedClass.value,
@@ -381,6 +443,7 @@ async function retryBatch() {
     return
   }
   if (!request) {
+    clearRetryState()
     batchError.value = "没有可重试的失败项"
     return
   }
@@ -684,8 +747,8 @@ onLoad(() => {
           </view>
           <view class="batch-action">
             <view class="batch-copy">
-              <text class="batch-title">{{ exceptionCount ? `${exceptionCount} 人标记异常` : "全班正常" }}</text>
-              <text class="batch-sub">{{ exceptionCount ? "其余待检幼儿将按健康提交" : "仅提交当前待检幼儿，不改已完成结论" }}</text>
+              <text class="batch-title">{{ batchCopy.title }}</text>
+              <text class="batch-sub">{{ batchCopy.sub }}</text>
             </view>
             <view
               class="batch-submit"
@@ -1365,7 +1428,7 @@ onLoad(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 72rpx;
+  min-height: 88rpx;
   border: 2rpx solid $color-border-hairline;
   border-radius: $border-radius-full;
   background: $color-bg-card;

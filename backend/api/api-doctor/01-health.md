@@ -151,7 +151,7 @@
 
 ### POST `/doctor/health/checks/batch`
 
-> 老师晨检“全班正常 → 点异常 → 提交”的批量入口。只处理当前日期/班级的送入队列；全班正常只覆盖待检项，已完成异常、已跳过或脏数据不会被覆盖。逐人执行，单条失败不阻断其余项。
+> 老师晨检“全班正常 → 点异常 → 提交”的批量入口。批量对象是当前日期的送入队列；`class_id` 可选，缺省时为当日全部班级。全班正常只覆盖待检项，已完成异常、已跳过或脏数据不会被覆盖。逐人执行，单条失败不阻断其余项。
 
 ```json
 // Request
@@ -212,6 +212,7 @@
 
 - `idempotency_key` 必填，1–64 字符；同一 `(kindergarten_id, operator_id, idempotency_key)` 相同内容重复提交返回首次结果并置 `deduplicated=true`，不重复写晨检或通知。
 - 同键不同内容 → `409 HEALTH_CHECK_BATCH_KEY_CONFLICT`；`items` 为空、超过 200 条或 `pickup_record_id` 重复 → `422`。
+- 同键并发：两个请求同键但内容不同时，后到者返回上述 `409`。此时同键的另一次请求可能已经完成逐人写入并向家长投递通知，只是本请求看不到结果。客户端收到 `409` 不得换新键重放同一批，应先重新拉取队列/已完成列表核对，再决定是否提交差异项。
 - 部分失败后，客户端只把 `failed_pickup_record_ids` 对应项放入新请求，并生成**新的** `idempotency_key`；原键重放只返回首次失败结果。
 - 已完成且结论相同的项返回 `success=true, already_completed=true`；已完成但结论不同返回 `HEALTH_CHECK_ALREADY_COMPLETED`，保留原结论。
 - 异常结论 `1/2` 的家长触达规则与单条提交一致；通知失败计入该项 `notify_failed_count`，不回滚晨检结论。

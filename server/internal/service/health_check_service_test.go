@@ -36,6 +36,9 @@ func openHealthTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	dsn := strings.TrimSpace(os.Getenv(testdb.TestDSNEnv))
 	if dsn == "" {
+		if testdb.RequireMySQL() {
+			t.Fatalf("晨检 DB 测试必须设置 %s（%s 已设置，缺库必须失败而不是跳过）", testdb.TestDSNEnv, testdb.RequireDBEnv)
+		}
 		t.Skip("pending: 晨检 DB 测试必须显式设置 KDG_TEST_MYSQL_DSN；拒绝回退开发/生产库")
 	}
 	if err := testdb.Guard(dsn, ""); err != nil {
@@ -612,4 +615,49 @@ func TestGetQueueWithPolicy_ExcludesPickUpAndDirtyTenantLinks(t *testing.T) {
 	res, err = f.svc.GetQueueWithPolicy(context.Background(), hcTestKG, nil, day)
 	require.NoError(t, err)
 	assert.Empty(t, res.List, "班级关联脏数据不得进入可提交队列")
+}
+
+// 队列/统计的 JOIN 必须校验幼儿班级与送入班级一致、晨检行的 student/class 与送入事实一致；
+// api-doctor/01-health.md 承诺「班级/幼儿关联不一致的脏数据不进入队列」。
+func TestGetQueueAndStats_ExcludeStudentClassAndHealthCheckDirtyLinks(t *testing.T) {
+	f := newHealthFixture(t)
+	day := time.Now().Format("2006-01-02")
+	ctx := context.Background()
+
+	// 脏数据 1：幼儿当前班级与送入记录班级不一致 → 队列与统计都不得纳入。
+	require.NoError(t, f.db.Model(&domain.Student{}).Where("id = ?", hcTestStudent).Update("class_id", hcTestClass+999).Error)
+	queue, err := f.svc.GetQueueWithPolicy(ctx, hcTestKG, nil, day)
+	require.NoError(t, err)
+	assert.Empty(t, queue.List, "幼儿班级与送入班级不一致的脏数据不得进入队列")
+	stats, err := f.svc.GetStats(ctx, hcTestKG, day)
+	require.NoError(t, err)
+	assert.Zero(t, stats.TotalStudents)
+	assert.Empty(t, stats.ByClass)
+	require.NoError(t, f.db.Model(&domain.Student{}).Where("id = ?", hcTestStudent).Update("class_id", hcTestClass).Error)
+
+	// 脏数据 2：晨检行挂同一 pickup，但 student/class 与送入事实不一致 →
+	// 不得把别的幼儿的结论当成该队列项已完成。
+	require.NoError(t, f.db.Unscoped().Where("id = ?", hcTestCheck).Delete(&domain.MorningHealthCheck{}).Error)
+	require.NoError(t, f.db.Create(&domain.MorningHealthCheck{
+		SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: hcTestCheck}},
+		KindergartenID:  hcTestKG,
+		ClassID:         hcTestClass,
+		StudentID:       hcTestStudent + 1,
+		PickupRecordID:  hcTestPickup,
+		Date:            time.Now().Format("2006-01-02"),
+		CheckStatus:     domain.HealthCheckCompleted,
+		OverallStatus:   domain.HealthOverallReject,
+	}).Error)
+	queue, err = f.svc.GetQueueWithPolicy(ctx, hcTestKG, nil, day)
+	require.NoError(t, err)
+	require.Len(t, queue.List, 1)
+	assert.Zero(t, queue.List[0].ID, "脏晨检行不得被当作该幼儿的已完成记录")
+	assert.Equal(t, int8(domain.HealthCheckPending), queue.List[0].CheckStatus)
+	assert.Equal(t, int8(domain.HealthOverallHealthy), queue.List[0].OverallStatus)
+	stats, err = f.svc.GetStats(ctx, hcTestKG, day)
+	require.NoError(t, err)
+	require.Len(t, stats.ByClass, 1)
+	assert.Equal(t, int64(1), stats.ByClass[0].Total)
+	assert.Equal(t, int64(1), stats.ByClass[0].Pending)
+	assert.Zero(t, stats.ByClass[0].Completed)
 }

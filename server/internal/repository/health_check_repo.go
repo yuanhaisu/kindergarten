@@ -38,9 +38,9 @@ func (r *HealthCheckRepo) ListQueue(ctx context.Context, kgID uint64, classID *u
 	// 队列的事实源是当日送入记录；晨检行可能尚未创建，因此必须 LEFT JOIN。
 	// 只暴露租户、幼儿、班级都一致的送入行，脏数据不进入可提交队列。
 	base := r.db.WithContext(ctx).Table("pickup_records AS pr").
-		Joins("INNER JOIN students AS s ON s.id = pr.student_id AND s.kindergarten_id = pr.kindergarten_id AND s.deleted_at IS NULL").
+		Joins("INNER JOIN students AS s ON s.id = pr.student_id AND s.kindergarten_id = pr.kindergarten_id AND s.class_id = pr.class_id AND s.deleted_at IS NULL").
 		Joins("INNER JOIN classes AS c ON c.id = pr.class_id AND c.kindergarten_id = pr.kindergarten_id AND c.deleted_at IS NULL").
-		Joins("LEFT JOIN morning_health_checks AS hc ON hc.pickup_record_id = pr.id AND hc.kindergarten_id = pr.kindergarten_id AND hc.date = pr.date AND hc.deleted_at IS NULL").
+		Joins("LEFT JOIN morning_health_checks AS hc ON hc.pickup_record_id = pr.id AND hc.kindergarten_id = pr.kindergarten_id AND hc.student_id = pr.student_id AND hc.class_id = pr.class_id AND hc.date = pr.date AND hc.deleted_at IS NULL").
 		Where("pr.kindergarten_id = ? AND pr.date = ? AND pr.type = ? AND pr.deleted_at IS NULL", kgID, date, domain.PickupTypeDropOff)
 	if classID != nil && *classID > 0 {
 		base = base.Where("pr.class_id = ?", *classID)
@@ -137,9 +137,9 @@ func (r *HealthCheckRepo) StatsByDate(ctx context.Context, kgID uint64, date str
 		SUM(CASE WHEN hc.check_status = 1 AND hc.overall_status = 1 THEN 1 ELSE 0 END) AS observe,
 		SUM(CASE WHEN hc.check_status = 1 AND hc.overall_status = 2 THEN 1 ELSE 0 END) AS reject
 	FROM pickup_records pr
-	INNER JOIN students s ON s.id = pr.student_id AND s.kindergarten_id = pr.kindergarten_id AND s.deleted_at IS NULL
+	INNER JOIN students s ON s.id = pr.student_id AND s.kindergarten_id = pr.kindergarten_id AND s.class_id = pr.class_id AND s.deleted_at IS NULL
 	INNER JOIN classes c ON c.id = pr.class_id AND c.kindergarten_id = pr.kindergarten_id AND c.deleted_at IS NULL
-	LEFT JOIN morning_health_checks hc ON hc.pickup_record_id = pr.id AND hc.kindergarten_id = pr.kindergarten_id AND hc.date = pr.date AND hc.deleted_at IS NULL
+	LEFT JOIN morning_health_checks hc ON hc.pickup_record_id = pr.id AND hc.kindergarten_id = pr.kindergarten_id AND hc.student_id = pr.student_id AND hc.class_id = pr.class_id AND hc.date = pr.date AND hc.deleted_at IS NULL
 	WHERE pr.kindergarten_id = ? AND pr.date = ? AND pr.type = ? AND pr.deleted_at IS NULL
 	GROUP BY pr.class_id, c.name
 	ORDER BY c.name`, kgID, date, domain.PickupTypeDropOff).Scan(&rows).Error

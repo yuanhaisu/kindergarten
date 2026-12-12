@@ -5,7 +5,10 @@ import { readFileSync } from "node:fs"
 import {
   applyHealthBatchResult,
   buildHealthBatchRequest,
-  buildHealthBatchRetry
+  buildHealthBatchRetry,
+  healthBatchCopy,
+  listRetryablePickupIds,
+  listSymptomWithoutConclusion
 } from "../src/utils/healthBatch.js"
 
 const rows = [
@@ -123,6 +126,134 @@ test("TC-NEW-HTH-0030 duplicate-submit 同键同内容生成同一请求，新�
   assert.notEqual(retry.idempotency_key, first.idempotency_key)
 })
 
+test("TC-NEW-HTH-0030 全部班级视图使用跨班文案，单班视图对齐原型「全班」文案", () => {
+  assert.deepEqual(healthBatchCopy({ classId: 0, exceptionCount: 0 }), {
+    title: "全部班级正常",
+    sub: "仅提交全部待检幼儿，不改已完成结论",
+    submit: "提交全部班级正常"
+  })
+  assert.deepEqual(healthBatchCopy({ classId: 3, exceptionCount: 0 }), {
+    title: "全班正常",
+    sub: "仅提交当前待检幼儿，不改已完成结论",
+    submit: "提交全班正常"
+  })
+  const exception = healthBatchCopy({ classId: 0, exceptionCount: 2 })
+  assert.equal(exception.title, "2 人标记异常")
+  assert.equal(exception.sub, "其余全部待检幼儿将按健康提交")
+  assert.equal(exception.submit, "提交（2 人异常，其余正常）")
+  const unresolved = healthBatchCopy({ classId: 0, exceptionCount: 2, unresolvedCount: 1 })
+  assert.equal(unresolved.title, "1 人已选症状未选结论")
+  assert.equal(unresolved.submit, "请先选择结论")
+})
+
+test("TC-NEW-HTH-0030 全部班级视图的批量对象是当日队列（G8），不含 class_id 且跨班", () => {
+  const crossClassRows = [
+    { id: 0, pickup_record_id: 601, class_id: 3, student_id: 11, check_status: 0 },
+    { id: 0, pickup_record_id: 602, class_id: 4, student_id: 12, check_status: 0 }
+  ]
+  const { request } = buildHealthBatchRequest({ ...base, classId: 0, rows: crossClassRows })
+  assert.equal(request.class_id, undefined)
+  assert.deepEqual(request.items.map((item) => item.pickup_record_id), [601, 602])
+})
+
+test("TC-NEW-HTH-0030 失败项并发完成或离开待检后不再可重试", () => {
+  const previousResult = {
+    results: [
+      { pickup_record_id: 501, success: true, overall_status: 0 },
+      { pickup_record_id: 503, success: false, error_code: "HEALTH_CHECK_TEMPERATURE_REQUIRED" }
+    ],
+    failed_pickup_record_ids: [503]
+  }
+  const afterResult = applyHealthBatchResult(rows, previousResult)
+  assert.deepEqual(listRetryablePickupIds({ rows: afterResult, previousResult }), [503])
+
+  const concurrentlyCompleted = afterResult.map((row) =>
+    row.pickup_record_id === 503 ? { ...row, check_status: 1, overall_status: 0 } : row
+  )
+  assert.deepEqual(listRetryablePickupIds({ rows: concurrentlyCompleted, previousResult }), [])
+  const retry = buildHealthBatchRetry({
+    ...base,
+    rows: concurrentlyCompleted,
+    previousResult,
+    idempotencyKey: "batch-key-1-retry"
+  })
+  assert.equal(retry.request, null)
+  assert.deepEqual(retry.invalid, [])
+})
+
+test("TC-NEW-HTH-0030 重试只包含仍在待检的失败项", () => {
+  const previousResult = {
+    failed_pickup_record_ids: [501, 503]
+  }
+  const partial = rows.map((row) =>
+    row.pickup_record_id === 501 ? { ...row, check_status: 1, overall_status: 0 } : row
+  )
+  assert.deepEqual(listRetryablePickupIds({ rows: partial, previousResult }), [503])
+  const retry = buildHealthBatchRetry({
+    ...base,
+    rows: partial,
+    previousResult,
+    idempotencyKey: "batch-key-1-retry"
+  })
+  assert.deepEqual(retry.request.items.map((item) => item.pickup_record_id), [503])
+})
+
+test("TC-NEW-HTH-0030 批量成功回写 check_id，避免已完成列表 key=0 重复", () => {
+  const result = {
+    results: [
+      { pickup_record_id: 501, check_id: 701, success: true, overall_status: 0 },
+      { pickup_record_id: 503, check_id: 702, success: true, overall_status: 1 }
+    ],
+    failed_pickup_record_ids: []
+  }
+  const next = applyHealthBatchResult(rows, result)
+  assert.equal(next.find((row) => row.pickup_record_id === 501).id, 701)
+  assert.equal(next.find((row) => row.pickup_record_id === 503).id, 702)
+  const completedKeys = next.filter((row) => row.check_status === 1).map((row) => row.id)
+  assert.equal(new Set(completedKeys).size, completedKeys.length)
+})
+
+test("TC-NEW-HTH-0030 终态失败（数据冲突/已完成/离开队列）不进入重试", () => {
+  const previousResult = {
+    results: [
+      { pickup_record_id: 501, success: false, error_code: "HEALTH_CHECK_DATA_CONFLICT" },
+      { pickup_record_id: 503, success: false, error_code: "HEALTH_CHECK_ALREADY_COMPLETED" },
+      { pickup_record_id: 502, success: false, error_code: "HEALTH_CHECK_TEMPERATURE_REQUIRED" }
+    ],
+    failed_pickup_record_ids: [501, 502, 503]
+  }
+  const pendingRows = [
+    { pickup_record_id: 501, check_status: 0 },
+    { pickup_record_id: 502, check_status: 0 },
+    { pickup_record_id: 503, check_status: 0 }
+  ]
+  assert.deepEqual(listRetryablePickupIds({ rows: pendingRows, previousResult }), [502])
+  const retry = buildHealthBatchRetry({
+    ...base,
+    rows: pendingRows,
+    previousResult,
+    idempotencyKey: "batch-key-1-retry"
+  })
+  assert.deepEqual(retry.request.items.map((item) => item.pickup_record_id), [502])
+})
+
+test("TC-NEW-HTH-0030 已选症状未选结论的幼儿必须阻断健康提交", () => {
+  const pendingRows = [
+    { pickup_record_id: 501, check_status: 0 },
+    { pickup_record_id: 503, check_status: 0 }
+  ]
+  const drafts = {
+    501: { overall_status: 0, throat_status: 2 },
+    503: { overall_status: 1, throat_status: 2 }
+  }
+  assert.deepEqual(listSymptomWithoutConclusion({ rows: pendingRows, drafts }), [501])
+  drafts[501].overall_status = 1
+  assert.deepEqual(listSymptomWithoutConclusion({ rows: pendingRows, drafts }), [])
+  drafts[501].overall_status = 0
+  drafts[501].throat_status = 0
+  assert.deepEqual(listSymptomWithoutConclusion({ rows: pendingRows, drafts }), [])
+})
+
 test("TC-NEW-HTH-0030 页面接线使用批量契约、稳定 pickup_record_id 与防连点守卫", () => {
   const source = readFileSync(
     new URL("../src/pages/doctor/checkin.vue", import.meta.url),
@@ -131,7 +262,23 @@ test("TC-NEW-HTH-0030 页面接线使用批量契约、稳定 pickup_record_id �
   assert.match(source, /submitHealthBatch\(request/)
   assert.match(source, /ensureHealthCheck\(/)
   assert.match(source, /if \(submittingBatch\.value\) return/)
-  assert.match(source, /failed_pickup_record_ids/)
+  assert.match(source, /lastBatchResult = data/)
   assert.match(source, /drafts\[row\.pickup_record_id\]/)
   assert.doesNotMatch(source, /submitCheck\(/)
+})
+
+test("TC-NEW-HTH-0030 页面文案随班级范围切换，重试状态可清理", () => {
+  const source = readFileSync(
+    new URL("../src/pages/doctor/checkin.vue", import.meta.url),
+    "utf8"
+  )
+  assert.match(source, /healthBatchCopy/)
+  assert.match(source, /listRetryablePickupIds/)
+  assert.match(source, /listSymptomWithoutConclusion/)
+  assert.match(source, /unresolvedSymptomIDs/)
+  assert.match(source, /batchCopy\.title/)
+  assert.match(source, /batchCopy\.sub/)
+  assert.match(source, /clearRetryState\(\)/)
+  assert.doesNotMatch(source, /提交全班正常/)
+  assert.doesNotMatch(source, /failedPickupIDs/)
 })
