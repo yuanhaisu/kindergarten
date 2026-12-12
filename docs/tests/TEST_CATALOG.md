@@ -560,7 +560,8 @@
 | TC-NEW-HTH-0027 | 批量幂等键重放不重复通知/落库 | P0 | Integration | ✅ `TestHealthCheckBatch_DuplicateSubmitReplaysResultWithoutDuplicateMessages`、`TestHealthCheckBatch_IdempotencyKeyConflictAndDuplicateItemsAreRejected` |
 | TC-NEW-HTH-0028 | 批量脏数据预检与跨园隔离 | P0 | Integration | ✅ `TestHealthCheckBatch_DirtyDataAndCrossTenantAreIsolated` |
 | TC-NEW-HTH-0029 | null 队列行前向创建晨检且幂等 | P0 | Integration | ✅ `TestHealthCheckEnsure_NullQueueRowCreatesIdempotentPendingCheck` |
-| TC-NEW-HTH-0030 | default/all-normal/exception/partial-failure/retry/duplicate-submit 页面验收 | P0 | Frontend | ✅ `teacher/tests/health-batch-workflow.test.mjs`（8 项） |
+| TC-NEW-HTH-0030 | default/all-normal/exception/partial-failure/retry/duplicate-submit 页面验收 | P0 | Frontend | ✅ `teacher/tests/health-batch-workflow.test.mjs`（8 项）+ 微信开发者工具 mock 实测 exception/partial-failure/retry；duplicate-submit 由服务层重放与页面防连点守卫覆盖 |
+| TC-NEW-HTH-0031 | 无 pickup 学生不入队、不可提交且不伪造接送记录 | P0 | Integration | ✅ `TestHealthCheckBatch_StudentWithoutPickupIsNotQueuedOrSubmitted` |
 
 ## 体温策略 (HTP)
 

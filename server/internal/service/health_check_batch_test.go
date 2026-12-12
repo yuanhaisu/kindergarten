@@ -271,6 +271,37 @@ func TestHealthCheckEnsure_NullQueueRowCreatesIdempotentPendingCheck(t *testing.
 	require.ErrorIs(t, err, ErrHealthCheckQueueItemNotFound)
 }
 
+func TestHealthCheckBatch_StudentWithoutPickupIsNotQueuedOrSubmitted(t *testing.T) {
+	f := newHealthBatchFixture(t)
+	require.NoError(t, f.db.Unscoped().Where("id = ?", healthBatchPickup+2).Delete(&domain.PickupRecord{}).Error)
+
+	queue, err := f.svc.GetQueue(context.Background(), healthBatchKG, nil, f.date)
+	require.NoError(t, err)
+	assert.Len(t, queue, 2)
+	for _, row := range queue {
+		assert.NotEqual(t, healthBatchStudent+2, row.StudentID)
+	}
+
+	result, err := f.svc.SubmitBatch(context.Background(), healthBatchKG, healthBatchDoctor, SubmitHealthCheckBatchReq{
+		Date:           f.date,
+		IdempotencyKey: "batch-no-pickup",
+		Items: []SubmitHealthCheckBatchItem{
+			{PickupRecordID: healthBatchPickup + 2, SubmitHealthCheckReq: SubmitHealthCheckReq{OverallStatus: int8(domain.HealthOverallHealthy)}},
+		},
+	})
+	require.NoError(t, err)
+	require.Len(t, result.Results, 1)
+	assert.False(t, result.Results[0].Success)
+	assert.Equal(t, "HEALTH_CHECK_QUEUE_ITEM_NOT_FOUND", result.Results[0].ErrorCode)
+
+	var pickups int64
+	require.NoError(t, f.db.Model(&domain.PickupRecord{}).Where("kindergarten_id = ?", healthBatchKG).Count(&pickups).Error)
+	assert.Equal(t, int64(2), pickups, "无 pickup 学生不得被伪造送入记录")
+	var checks int64
+	require.NoError(t, f.db.Model(&domain.MorningHealthCheck{}).Where("kindergarten_id = ?", healthBatchKG).Count(&checks).Error)
+	assert.Zero(t, checks)
+}
+
 func TestHealthCheckBatch_ExceptionNotifiesParentsAndHealthyDoesNot(t *testing.T) {
 	f := newHealthBatchFixture(t)
 	temp := 37.6

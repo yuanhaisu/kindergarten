@@ -216,7 +216,7 @@
 - 已完成且结论相同的项返回 `success=true, already_completed=true`；已完成但结论不同返回 `HEALTH_CHECK_ALREADY_COMPLETED`，保留原结论。
 - 异常结论 `1/2` 的家长触达规则与单条提交一致；通知失败计入该项 `notify_failed_count`，不回滚晨检结论。
 - 批量入口不支持 `skip=true`；未到园仍走单条 `PUT /doctor/health/check/:id`。
-- 任何结论都不得创建、修改或伪造 `pickup_records`。
+- 任何结论都不得创建、修改或伪造 `pickup_records`；无 pickup 的学生不在队列中，提交其 `pickup_record_id` 返回逐人失败 `HEALTH_CHECK_QUEUE_ITEM_NOT_FOUND`。
 
 ---
 

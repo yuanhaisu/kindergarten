@@ -219,12 +219,14 @@
     },
     "teacher/20-doctor-checkin": {
       "source": "teacher/src/pages/doctor/checkin.vue",
-      "sha256": "6da90891607ceb541c1a39c86d7f541658bf4c2e858f349dffceb85556e331f8",
-      "depsSha": "2668e9cb7805679dc1c73073102576d8651e5675447a3f1efd065aa259acc833",
+      "sha256": "34150118756139074429cdf2063abc94de98c76f4aa8b32c015a817bcbc76194",
+      "depsSha": "88751cfde90d718c229990970fabe497fee8952821f7af686df22d883c150016",
       "title": "入园晨检",
       "tabbar": false,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "dfcb18b"
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "6ca38623-dirty",
+      "reason": "#320 功能修复、不计 DNA 完成"
     },
     "teacher/21-doctor-calendar": {
       "source": "teacher/src/pages/doctor/calendar.vue",

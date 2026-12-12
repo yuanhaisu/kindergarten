@@ -5,8 +5,7 @@ import { readFileSync } from "node:fs"
 import {
   applyHealthBatchResult,
   buildHealthBatchRequest,
-  buildHealthBatchRetry,
-  canReplayHealthBatchAttempt
+  buildHealthBatchRetry
 } from "../src/utils/healthBatch.js"
 
 const rows = [
@@ -115,12 +114,13 @@ test("TC-NEW-HTH-0030 retry 只重试失败项并生成新幂等键", () => {
   assert.equal(retry.idempotency_key, "batch-key-1-retry")
 })
 
-test("TC-NEW-HTH-0030 duplicate-submit 同键同内容可重放，同键不同内容不可重放", () => {
-  const request = buildHealthBatchRequest(base).request
-  const attempt = { request }
-  assert.equal(canReplayHealthBatchAttempt(attempt, request), true)
-  assert.equal(canReplayHealthBatchAttempt(attempt, { ...request, class_id: 4 }), false)
-  assert.equal(canReplayHealthBatchAttempt(null, request), false)
+test("TC-NEW-HTH-0030 duplicate-submit 同键同内容生成同一请求，新键用于失败项重试", () => {
+  const first = buildHealthBatchRequest(base).request
+  const replay = buildHealthBatchRequest(base).request
+  assert.deepEqual(replay, first)
+  const retry = buildHealthBatchRequest({ ...base, idempotencyKey: "batch-key-1-retry" }).request
+  assert.equal(retry.idempotency_key, "batch-key-1-retry")
+  assert.notEqual(retry.idempotency_key, first.idempotency_key)
 })
 
 test("TC-NEW-HTH-0030 页面接线使用批量契约、稳定 pickup_record_id 与防连点守卫", () => {

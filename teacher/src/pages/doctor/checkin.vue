@@ -12,8 +12,7 @@ import {
 import {
   applyHealthBatchResult,
   buildHealthBatchRequest,
-  buildHealthBatchRetry,
-  canReplayHealthBatchAttempt
+  buildHealthBatchRetry
 } from "@/utils/healthBatch"
 import { formatDateLabel, formatWeekdayShort, todayKey } from "@/utils/time"
 import PageShell from "@/components/PageShell.vue"
@@ -356,10 +355,6 @@ async function submitBatch() {
   }
   if (!request) {
     batchError.value = "当前没有可提交的待检幼儿"
-    return
-  }
-  if (canReplayHealthBatchAttempt(lastBatchAttempt, request)) {
-    await runBatch(request)
     return
   }
   await runBatch(request)

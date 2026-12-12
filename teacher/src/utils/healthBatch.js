@@ -91,11 +91,3 @@ export function buildHealthBatchRetry({ rows = [], previousResult, idempotencyKe
     idempotencyKey
   })
 }
-
-export function canReplayHealthBatchAttempt(attempt, request) {
-  return Boolean(
-    attempt?.request &&
-      request &&
-      JSON.stringify(attempt.request) === JSON.stringify(request)
-  )
-}
