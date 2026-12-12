@@ -265,6 +265,9 @@
 | TC-NEW-CAL-0016 | 园级发布-园长发布成功（scope=kindergarten、class_id 为 NULL） | P0 | Unit | ✅ |
 | TC-NEW-CAL-0017 | 园级发布-老师路径仅班级级/园级编辑被拒 | P0 | Unit | ✅ |
 | TC-NEW-CAL-0018 | 园级发布-保健医发布体检 | P0 | Unit / E2E | ✅ |
+| TC-TCH-CAL-026 | 已发布转草稿-后果确认/取消零写/失败重试 | P0 | Frontend | ✅ |
+
+> TC-TCH-CAL-026 证据：`teacher/tests/calendar-published-draft.test.mjs`，覆盖 default / validation / published-to-draft-confirm / error。
 
 ## 课表 (TBL)
 
@@ -585,13 +588,13 @@
 | TC-TCH-LEAV | 请假审批 | `pages/leave/index` | 15 |
 | TC-TCH-GRWT | 成长记录 | `pages/growth/*` | 39 |
 | TC-TCH-PKUT | 接送管理 | `pages/pickup/*` | 34 |
-| TC-TCH-CAL | 班级日历 | `pages/calendar/*` | 25 |
+| TC-TCH-CAL | 班级日历 | `pages/calendar/*` | 26 |
 | TC-TCH-CLAS | 班级管理 | `pages/class/index` | 6 |
 | TC-TCH-TASK | 亲子任务 | `pages/tasks/index` | 17 |
 | TC-TCH-DOCT | 入园晨检 | `pages/doctor/checkin` | 4 |
 | TC-TCH-MSG | 消息中心 | `pages/messages/index` | 4 |
 | TC-TCH-GLB | 全局通用 | 跨模块 | 17 |
-| **合计** | **10 模块** | **20 页面** | **220** |
+| **合计** | **10 模块** | **20 页面** | **221** |
 
 > 详见 [TEACHER_TEST_CASES.md](./TEACHER_TEST_CASES.md)
 
