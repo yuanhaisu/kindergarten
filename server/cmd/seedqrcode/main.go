@@ -102,7 +102,7 @@ func main() {
 	// 4. 确保至少一个有效授权接送人
 	repo := repository.NewPickupRepo(db)
 	var auth domain.PickupAuthorization
-	err = db.Where("student_id = ? AND status = 1 AND review_status = 1 AND deleted_at IS NULL", seedStudentID).
+	err = db.Where("student_id = ? AND status = 1 AND review_status = 1 AND allow_pickup = TRUE AND deleted_at IS NULL", seedStudentID).
 		First(&auth).Error
 	if err != nil {
 		expire := now.Add(30 * 24 * time.Hour)

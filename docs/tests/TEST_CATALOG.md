@@ -1,4 +1,4 @@
-# 测试用例目录
+﻿# 测试用例目录
 
 > 测试用例 ID 体系: `TC-{MODULE}-{NNNN}`
 > 状态: 🔲 未实现 | 🚧 进行中 | ✅ 已通过 | ❌ 失败 | ⛔ 已退役（用例随功能删除）
@@ -217,6 +217,12 @@
 | TC-NEW-PKU-235 | 重复 verify 重放同一待确认核验，其他老师核验返回冲突 | P0 | Unit / DB | ✅ |
 | TC-NEW-PKU-236 | confirm 重验今日指定人，换指定后不落记录 | P0 | Unit / DB | ✅ |
 | TC-NEW-PKU-237 | 并发 verify / confirm 按学生锁串行化，不死锁 | P0 | Unit / DB | ✅ |
+| TC-NEW-PKU-238 | 19 接送管理 DNA B tabs/default/empty/detail 与历史可达 | P1 | Unit | ✅ `parent/tests/pickup-authorized-page.test.mjs`；runtime pending #325 |
+| TC-NEW-PKU-239 | 19 详情按已通过/待审核/已拒绝/已撤销展示操作并携带 id 编辑 | P0 | Unit | ✅ `parent/tests/pickup-authorized-page.test.mjs` |
+| TC-NEW-PKU-240 | 19 删除使用 DNA B 底部确认 sheet，携带 student_id，成功刷新且 403 清空数据并关闭详情 | P0 | Unit / SEC | ✅ `parent/tests/pickup-authorized-page.test.mjs` |
+| TC-NEW-PKU-241 | 20 添加授权人 DNA B default/validation/error/submitting | P1 | Unit | ✅ `parent/tests/pickup-authorized-create-page.test.mjs`；runtime pending #325 |
+| TC-NEW-PKU-242 | 20 编辑保留脱敏手机号提示，不把掩码写回并按实质变更重审 | P0 | Unit / SEC | ✅ `parent/tests/pickup-authorized-create-page.test.mjs` |
+| TC-NEW-PKU-243 | 20 提交失败保留表单可重试，上下文失败可重试 | P1 | Unit | ✅ `parent/tests/pickup-authorized-create-page.test.mjs` |
 | TC-NEW-PKU-090 | 老师看到本班滞留名单 | P0 | Unit | ✅ |
 | TC-NEW-PKU-091 | 管理员看到全园滞留名单 | P0 | Unit | ✅ |
 | TC-NEW-PKU-100 | 一键通知成功投递 | P0 | Unit | ✅ |
@@ -241,6 +247,18 @@
 | TC-NEW-PKU-144 | 今日接送-脏数据不算在园时长 | P1 | Unit | ✅ |
 | TC-NEW-PKU-145 | 放学时刻为空/非法回退 16:00 | P0 | Unit | ✅ |
 | TC-NEW-PKU-150 | 多孩子接送严格 student_id 不回退 | P0 | Unit | ✅ |
+| TC-NEW-PKU-151 | 创建授权人拒绝无效手机号段且不落库 | P1 | DB | 🚧 已实现；CI `authharness` job 的 pickup authorization DB step 已 fail-closed 执行；本地 pending（未连隔离测试库） |
+| TC-NEW-PKU-152 | 编辑授权人拒绝无效手机号且保留原值 | P1 | DB | 🚧 已实现；CI `authharness` job 的 pickup authorization DB step 已 fail-closed 执行；本地 pending（未连隔离测试库） |
+| TC-NEW-PKU-153 | 20 页严格解析当前孩子，失效时不显示首孩姓名 | P1 | UI | ✅ `parent/tests/pickup-authorized-create-page.test.mjs` |
+| TC-NEW-PKU-154 | 关闭允许接走提示“暂时不能接走”且其他 allow_* 权限独立展示（含看状态） | P2 | UI | ✅ `parent/tests/pickup-authorized-page.test.mjs`；`parent/tests/pickup-authorized-create-page.test.mjs` |
+| TC-NEW-PKU-155 | 20 页说明出示接送码与老师扫码核验 | P2 | UI | ✅ `parent/tests/pickup-authorized-create-page.test.mjs` |
+| TC-NEW-PKU-156 | 19 页空态/错误态主操作命中区至少 44px | P1 | UI | ✅ `parent/tests/pickup-authorized-page.test.mjs` |
+| TC-NEW-PKU-157 | 19 页单页栈返回失败使用 switchTab 回接送 tab | P1 | UI | ✅ `parent/tests/pickup-authorized-page.test.mjs` |
+| TC-NEW-PKU-158 | 19 页历史 tab 全局加载/错误回到 people 并显示状态 | P1 | UI | ✅ `parent/tests/pickup-authorized-page.test.mjs` |
+| TC-NEW-PKU-162 | 关闭允许接走清空今日指定并作废凭证 | P0 | DB | 🚧 已实现；CI `authharness` job 的 pickup authorization DB step 已 fail-closed 执行；本地 pending（未连隔离测试库） |
+| TC-NEW-PKU-163 | 关闭允许接走后教师扫码拒绝且不落接送记录 | P0 | DB | 🚧 已实现；CI `authharness` job 的 pickup authorization DB step 已 fail-closed 执行；本地 pending（未连隔离测试库） |
+| TC-NEW-PKU-164 | valid=1 排除 allow_pickup=false 的授权人 | P1 | DB | 🚧 已实现；CI `authharness` job 的 pickup authorization DB step 已 fail-closed 执行；本地 pending（未连隔离测试库） |
+| TC-NEW-PKU-244 | 教师选人列表排除 allow_pickup=false 的授权人 | P1 | DB | 🚧 已实现；CI `authharness` job 的 pickup authorization DB step 已 fail-closed 执行；本地 pending（未连隔离测试库） |
 | TC-NEW-PKU-160 | 老师端授权人手机号脱敏 | P0 | Unit | ✅ |
 | TC-NEW-PKU-161 | 老师端选人列表 SQL 过滤过期授权人 | P0 | Unit | ✅ |
 | TC-NEW-PKU-170 | 家长端接送纯逻辑-状态/有效期/提交载荷 | P0 | Unit | ✅ |

@@ -1,4 +1,4 @@
-package service
+﻿package service
 
 import (
 	"testing"
@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"kindergarten-server/internal/domain"
 )
 
 // ==================== StudentAuthorizedPersons ====================
@@ -79,6 +81,24 @@ func TestStudentAuthorizedPersons_FiltersInvalid(t *testing.T) {
 	// 只有 1 条有效
 	require.Equal(t, 1, len(list), "只应返回有效授权人")
 	assert.Equal(t, "奶奶（张三）", list[0]["name"])
+	assert.Equal(t, 1, result["total"])
+}
+
+// TC-NEW-PKU-244 关闭允许接走（allow_pickup=false）的授权人即使审核通过且未过期，
+// 也不得进入教师选人列表；与 overview 的 authorized_person_list 同口径。
+func TestStudentAuthorizedPersons_FiltersPickupDisallowed(t *testing.T) {
+	f := newPickupFixture(t, "00:00", testPickupClass)
+	f.makeAuthorization(t, "有效奶奶（张三）", 1, 1, nil)
+	disabledID := f.makeAuthorization(t, "关闭允许接走（王芳）", 1, 1, nil)
+	require.NoError(t, f.svc.db.Model(&domain.PickupAuthorization{}).
+		Where("id = ?", disabledID).Update("allow_pickup", false).Error)
+
+	result, err := f.svc.StudentAuthorizedPersons(ctx(), f.tc, f.studentID)
+	require.NoError(t, err)
+	list := result["list"].([]map[string]any)
+
+	require.Equal(t, 1, len(list), "allow_pickup=false 的授权人必须被排除")
+	assert.Equal(t, "有效奶奶（张三）", list[0]["name"])
 	assert.Equal(t, 1, result["total"])
 }
 

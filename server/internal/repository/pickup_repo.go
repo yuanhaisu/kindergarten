@@ -440,7 +440,7 @@ type AuthorizationListRow struct {
 // ListAuthorizationsByStudentIDs 根据学生 ID 列表分页查询授权接送人（家长端 / 老师端用）。
 //
 // validOnly=true 时按统一「有效授权人」口径过滤：
-// status=1 && review_status=1 && (expire_at IS NULL OR expire_at >= now)，且未软删。
+// status=1 && review_status=1 && allow_pickup=true && (expire_at IS NULL OR expire_at >= now)，且未软删。
 func (r *PickupRepo) ListAuthorizationsByStudentIDs(
 	ctx context.Context,
 	kindergartenID uint64,
@@ -458,7 +458,7 @@ func (r *PickupRepo) ListAuthorizationsByStudentIDs(
 		Where("s.kindergarten_id = ? AND pa.deleted_at IS NULL", kindergartenID).
 		Where("pa.student_id IN ?", studentIDs)
 	if validOnly {
-		base = base.Where("pa.status = ? AND pa.review_status = ?", 1, 1).
+		base = base.Where("pa.status = ? AND pa.review_status = ? AND pa.allow_pickup = ?", 1, 1, true).
 			Where("(pa.expire_at IS NULL OR pa.expire_at >= ?)", now)
 	}
 
@@ -646,6 +646,9 @@ func (r *PickupRepo) UpdateAuthorizationFieldsCascade(
 		next := lockedAuth
 		if v, ok := updates["status"].(int8); ok {
 			next.Status = v
+		}
+		if v, ok := updates["allow_pickup"].(bool); ok {
+			next.AllowPickup = v
 		}
 		if v, ok := updates["review_status"].(int8); ok {
 			next.ReviewStatus = v

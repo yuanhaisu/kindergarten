@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11",
+  "generatedAt": "2026-12-12",
   "baseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd"
@@ -586,7 +586,7 @@
         "hash": "29d2fef875884d5ceffaa63363034fa58fd8d4c853a58cef7097a383fa825e52"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
+        "backend/api/api-parent/05-pickup.md": "5c3d377c575987a64ea80ce788a14abdc8f9c86e68647201e75aad3a1739f062"
       },
       "states": [
         "default",
@@ -596,8 +596,8 @@
         "undesignated",
         "no-auth"
       ],
-      "reviewedAt": "2026-12-09",
-      "reason": "PR #288 P1/P2: growth hide/unload invalidation"
+      "reviewedAt": "2026-12-11",
+      "reason": "A11/#311 contract correction: valid PUT phone example and allow_pickup=false cascade; runtime evidence remains pending #325"
     },
     "parent/18-pickup-qrcode": {
       "scope": "v1",
@@ -616,13 +616,13 @@
         "hash": "08c1aaaf4ba4a5bd007d30abc849174bcf647eed95e9796b0e7719c8fa1b9efc"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
+        "backend/api/api-parent/05-pickup.md": "5c3d377c575987a64ea80ce788a14abdc8f9c86e68647201e75aad3a1739f062"
       },
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fix: invalidate QR requests on hide/unload"
+      "reviewedAt": "2026-12-11",
+      "reason": "A11/#311 contract correction: valid PUT phone example and allow_pickup=false cascade; runtime evidence remains pending #325"
     },
     "parent/19-pickup-authorized": {
       "scope": "v1",
@@ -638,10 +638,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-19-pickup-authorized.md",
-        "hash": "00d2b45148d57b22ae68531d765108b93791183ff92854b192da0760a5436c78"
+        "hash": "de87510bf24bb1933da853950e8694c2fc74c36c1d864a85d8920145ae38ae7c"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
+        "backend/api/api-parent/05-pickup.md": "5c3d377c575987a64ea80ce788a14abdc8f9c86e68647201e75aad3a1739f062"
       },
       "states": [
         "default",
@@ -651,8 +651,8 @@
         "detail-rejected",
         "history"
       ],
-      "reviewedAt": "2026-12-09",
-      "reason": "PR #288 P2: teacher audit error mapping and neutral drop-off history"
+      "reviewedAt": "2026-12-12",
+      "reason": "PRD 19 证据行测试项数修正 48→49（#311 spec 复审文档 nit）"
     },
     "parent/20-pickup-authorized-create": {
       "scope": "v1",
@@ -668,17 +668,17 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-20-pickup-authorized-create.md",
-        "hash": "55e18d6452dc74a45a0c75dc76a85a3cecd748a2c7f9c34a1478464a7e2ba897"
+        "hash": "f3232984cd95cc96d6ee578840e42a91a4093b6961480ddf43675b4fdefbeca9"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "cb1601e5de5493c138e4b89b3a417c8215c9e97dafd57d973c54bc4e5f2cc136"
+        "backend/api/api-parent/05-pickup.md": "5c3d377c575987a64ea80ce788a14abdc8f9c86e68647201e75aad3a1739f062"
       },
       "states": [
         "default",
         "edit"
       ],
-      "reviewedAt": "2026-12-08",
-      "reason": "PR #288 review fix: shared pickup contract day-end 409 semantics"
+      "reviewedAt": "2026-12-11",
+      "reason": "A11/#311 contract correction: valid PUT phone example and allow_pickup=false cascade; runtime evidence remains pending #325"
     },
     "parent/08-leave-index": {
       "scope": "v1",

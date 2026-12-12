@@ -234,7 +234,10 @@
         "TC-NEW-PKU-217",
         "TC-NEW-PKU-218",
         "TC-NEW-PKU-219",
-        "TC-NEW-PKU-220"
+        "TC-NEW-PKU-220",
+        "TC-NEW-PKU-238",
+        "TC-NEW-PKU-239",
+        "TC-NEW-PKU-240"
       ]
     },
     "parent/20-pickup-authorized-create": {
@@ -246,7 +249,10 @@
         "TC-PRN-PKU-005",
         "TC-PRN-PKU-006",
         "TC-PRN-PKU-007",
-        "TC-PRN-PKU-008"
+        "TC-PRN-PKU-008",
+        "TC-NEW-PKU-241",
+        "TC-NEW-PKU-242",
+        "TC-NEW-PKU-243"
       ]
     },
     "parent/21-tasks": {

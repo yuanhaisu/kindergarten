@@ -317,7 +317,7 @@
 
 - `student_id`（可选）：指定孩子，须为当前家长已绑定的孩子；缺省规则见「孩子上下文」
 - `valid`（可选）：传 `1` 时只返回「有效授权人」
-  （`status=1` 且 `review_status=1` 且 `expire_at` 为空或 `>= 当前时间`）；
+  （`status=1` 且 `review_status=1` 且 `allow_pickup=true` 且 `expire_at` 为空或 `>= 当前时间`）；
   不传时返回全部未软删记录（含待审核 / 已拒绝 / 已撤销 / 已过期）
 - `page`（可选）：默认 1
 - `page_size`（可选）：默认 20，最大 50
@@ -363,7 +363,7 @@
 - `student_id` / `student_name`：该授权人所属的孩子（授权是孩子级，不是家庭级）
 - `review_status`：`0` 待审核 / `1` 已通过 / `2` 已拒绝（来源 `domain.PickupAuthorization.ReviewStatus`）
 - `status`：`1` 有效 / `0` 已撤销（与 `review_status` 是两套独立状态）
-- 「有效授权人」判定口径 = `status = 1` **且** `review_status = 1` **且未过期**
+- 「有效授权人」判定口径 = `status = 1` **且** `review_status = 1` **且** `allow_pickup = true` **且未过期**
   （`expire_at` 为空或 `>= 当前时间`），且记录未软删；与老师端选人列表、后端二次校验同一口径
 
 ---
@@ -413,6 +413,7 @@
 **字段说明**：
 
 - 新记录一律 `review_status = 0`（待审核）
+- `phone` 创建时必填、编辑时可留空；提交值必须匹配 `^1[3-9]\d{9}$`，掩码手机号不可提交，非法格式返回校验错
 - 响应里的 `status` / `status_label` 是 `review_status` 的**兼容别名**（同名不同义）：
   创建响应 `status` 表示审核状态，而列表项 `status` 表示有效性（1 有效 / 0 已撤销）。
   新代码请读取 `review_status` / `review_status_label`
@@ -425,13 +426,14 @@
 > 编辑授权接送人（部分更新）
 >
 > `relation` 如提交，校验规则同添加接口（9 个 code，过渡期兼容 9 个中文标签并归一化）。
+> `phone` 如提交必须匹配 `^1[3-9]\d{9}$`，留空表示不修改；掩码或非法格式返回校验错。
 > `expire_at` 如提交必须是合法 RFC3339，非法值返回校验错。
 >
 > **重新审核规则**：实质字段（`name` / `phone` / `relation` / `avatar` / `expire_at`）
 > 任一发生变更 → 重置 `review_status=0`（待审核）、`audited_at=null`、`audit_remark=""`；
 > 仅修改 `allow_*` / `notify_on_pickup` / `auth_type` 不触发重审。
 >
-> **今日指定联动**：若该授权人是该孩的今日指定人，且编辑后变为待审核 / 已撤销 / 已过期，
+> **今日指定联动**：若该授权人是该孩的今日指定人，且编辑后变为待审核 / 已撤销 / 已过期 / `allow_pickup=false`，
 > 则在同一事务内清除今日指定并使该孩当日已生成的接送凭证全部失效。
 
 ```json
@@ -439,7 +441,7 @@
 {
   "name": "二姨（陈梅）",
   "relation": "aunt",
-  "phone": "137****3333",
+  "phone": "13700003333",
   "avatar": "https://cdn.example.com/uploads/pickup/person_new.jpg",
   "expire_at": "2027-01-01T00:00:00+08:00"
 }
