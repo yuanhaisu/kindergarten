@@ -40,7 +40,7 @@ make seedbase   # 字典 / 膳食 / 园长角色（幂等）
 `00018_message_context_scope.sql` 改为 `00020_message_context_scope.sql`；
 合入后按 `goose up` 顺序排在 00021 之前，本分支的
 `00021_health_check_batches.sql` 无需改号。CI rollback 使用显式版本目标
-（`down-to 20/17/16/15`），不依赖「最新版本号」推断。
+（`down-to 20/18/17/16/15`），不依赖「最新版本号」推断。
 本分支不修改其他分支的文件，也不创建占位迁移。
 `00005` 曾与商业化迁移同号，PR #28 已顺延；
 新增迁移前先 `ls server/migrations`，确认版本号未被占用且高于当前最大值（允许为
