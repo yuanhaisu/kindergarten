@@ -321,7 +321,9 @@ func (p failingExecPool) BeginTx(ctx context.Context, opts *sql.TxOptions) (gorm
 	if err != nil {
 		return nil, err
 	}
-	return failingExecTx{Tx: tx, fail: p.fail, err: p.err}, nil
+	// 必须返回指针：gorm 的 Commit/Rollback 会对 ConnPool 做 reflect IsNil 判断，
+	// 值类型会在提交/回滚时 panic，真实事务无法收尾并泄漏行锁。
+	return &failingExecTx{Tx: tx, fail: p.fail, err: p.err}, nil
 }
 
 type failingExecTx struct {
@@ -342,7 +344,8 @@ func (t failingExecTx) ExecContext(ctx context.Context, query string, args ...an
 type failingNoticeReadLogPool = failingExecPool
 
 func noticeReadLogInsertFailure(query string) bool {
-	return strings.Contains(query, "INSERT INTO `NOTICE_READ_LOGS`")
+	// 原始 Exec 不经过 GORM 的语句构建，SQL 里没有反引号；统一去掉反引号再比较。
+	return strings.Contains(strings.ReplaceAll(strings.ToUpper(query), "`", ""), "INSERT INTO NOTICE_READ_LOGS")
 }
 
 // TC-NEW-NTC-0029：确认写库失败必须上抛错误，不得返回假成功，也不得落行。
@@ -419,10 +422,13 @@ func TestParentConfirm_MarksRelatedNoticeMessagesRead(t *testing.T) {
 	require.NotNil(t, got.ReadAt)
 	firstReadAt := *got.ReadAt
 
+	// GORM 会把非零 destination 的主键并入 WHERE；复用 got 前必须清零，否则查的是旧行。
+	got = domain.Message{}
 	require.NoError(t, f.db.WithContext(ctx).First(&got, alreadyRead.ID).Error)
 	require.NotNil(t, got.ReadAt)
 	assert.True(t, got.ReadAt.Equal(oldReadAt), "已读消息不得刷新首次 read_at")
 	for _, msg := range []domain.Message{otherNotice, otherType, otherUser} {
+		got = domain.Message{}
 		require.NoError(t, f.db.WithContext(ctx).First(&got, msg.ID).Error)
 		assert.False(t, got.IsRead, "无关消息不得被标为已读")
 	}
@@ -430,6 +436,7 @@ func TestParentConfirm_MarksRelatedNoticeMessagesRead(t *testing.T) {
 	time.Sleep(5 * time.Millisecond)
 	_, err = f.svcP.ConfirmNotice(ctx, f.pcMulti, id)
 	require.NoError(t, err)
+	got = domain.Message{}
 	require.NoError(t, f.db.WithContext(ctx).First(&got, matching.ID).Error)
 	require.NotNil(t, got.ReadAt)
 	assert.True(t, got.ReadAt.Equal(firstReadAt), "重复确认不得刷新消息 read_at")
@@ -438,7 +445,7 @@ func TestParentConfirm_MarksRelatedNoticeMessagesRead(t *testing.T) {
 type failingNoticeMessageUpdatePool = failingExecPool
 
 func noticeMessageUpdateFailure(query string) bool {
-	return strings.Contains(query, "UPDATE `MESSAGES`")
+	return strings.Contains(strings.ReplaceAll(strings.ToUpper(query), "`", ""), "UPDATE MESSAGES")
 }
 
 // TC-PRN-NOTI-003：消息回写失败时整笔确认回滚，家长可重试且不会留下半成功状态。
