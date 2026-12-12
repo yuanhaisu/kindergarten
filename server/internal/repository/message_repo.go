@@ -116,9 +116,10 @@ func (r *MessageRepo) MarkAllRead(ctx context.Context, userID uint64, scope doma
 	var counts MarkAllReadCounts
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		contexts := []domain.MessageContext{domain.MessageContextGlobal, domain.MessageContextChild}
-		if readScope == domain.MessageReadScopeGlobal {
+		switch readScope {
+		case domain.MessageReadScopeGlobal:
 			contexts = []domain.MessageContext{domain.MessageContextGlobal}
-		} else if readScope == domain.MessageReadScopeChild {
+		case domain.MessageReadScopeChild:
 			contexts = []domain.MessageContext{domain.MessageContextChild}
 		}
 		for _, messageContext := range contexts {

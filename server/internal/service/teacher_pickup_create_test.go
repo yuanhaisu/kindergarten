@@ -565,7 +565,7 @@ func TestTeacherPickupStats_PropagateStudentQueryError(t *testing.T) {
 			_ = tx.AddError(queryErr)
 		}
 	}))
-	t.Cleanup(func() { db.Callback().Query().Remove("test:fail_student_query") })
+	t.Cleanup(func() { _ = db.Callback().Query().Remove("test:fail_student_query") })
 
 	svc := NewTeacherPortalService(db, nil, repository.NewPickupRepo(db), nil, nil, nil, config.FaceConfig{})
 	tc := &TeacherPortalContext{KindergartenID: testPickupKG, ClassID: testPickupClass}
@@ -593,7 +593,7 @@ func TestTeacherPickupStudents_PropagateRawQueryErrors(t *testing.T) {
 					_ = tx.AddError(queryErr)
 				}
 			}))
-			t.Cleanup(func() { db.Callback().Row().Remove("test:fail_pickup_raw") })
+			t.Cleanup(func() { _ = db.Callback().Row().Remove("test:fail_pickup_raw") })
 
 			svc := NewTeacherPortalService(db, nil, repository.NewPickupRepo(db), nil, nil, nil, config.FaceConfig{})
 			teacherCtx := &TeacherPortalContext{KindergartenID: testPickupKG, ClassID: testPickupClass}
