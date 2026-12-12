@@ -637,7 +637,12 @@ func TestGetQueueAndStats_ExcludeStudentClassAndHealthCheckDirtyLinks(t *testing
 		Name:           "晨检脏数据班",
 	}
 	require.NoError(t, f.db.Create(dirtyClass).Error)
-	t.Cleanup(func() { f.db.Unscoped().Where("id = ?", dirtyClass.ID).Delete(&domain.Class{}) })
+	t.Cleanup(func() {
+		// 先恢复幼儿班级再删占位班：fk_students_class 是 RESTRICT，若断言失败提前返回，
+		// 不恢复会让删除被外键静默拒绝、固定 ID 泄漏导致下一轮撞主键。
+		f.db.Unscoped().Model(&domain.Student{}).Where("id = ?", hcTestStudent).Update("class_id", hcTestClass)
+		f.db.Unscoped().Where("id = ?", dirtyClass.ID).Delete(&domain.Class{})
+	})
 	require.NoError(t, f.db.Model(&domain.Student{}).Where("id = ?", hcTestStudent).Update("class_id", dirtyClass.ID).Error)
 	queue, err := f.svc.GetQueueWithPolicy(ctx, hcTestKG, nil, day)
 	require.NoError(t, err)

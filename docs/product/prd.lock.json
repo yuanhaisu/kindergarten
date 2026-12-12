@@ -431,15 +431,15 @@
         "hash": "9e51b989c9a78f7beb7652b43aee40d456303b026f16555c2657059fc3bff92a"
       },
       "contracts": {
-        "backend/api/api-teacher/03-home.md": "268178a7e70d0493037e7e69d2bcbc18e341457107daf9a5af745e79253c35e0"
+        "backend/api/api-teacher/03-home.md": "167a0181217d9f3361309a0f54f068b10a486b5a9993ed5d32da5f5be31dbcc9"
       },
       "states": [
         "default",
         "todos",
         "roster"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "#315 动态模块边界修复合并 #317：吸收最新通知/家庭接口契约与 PRD 语义，行为与验收未扩大。"
+      "reviewedAt": "2026-12-12",
+      "reason": "PR #328 final review: 03-home.md home-todo example id 由字符串改为数字，与实现/客户端一致，无行为变化"
     },
     "parent/11-growth": {
       "scope": "v1",

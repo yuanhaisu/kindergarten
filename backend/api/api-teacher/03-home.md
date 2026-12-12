@@ -76,7 +76,7 @@
       "created_at": "2026-03-19T07:30:00Z"
     },
     {
-      "id": "notice-unread-remind",
+      "id": 201,
       "type": "notice_unread_remind",
       "type_name": "通知提醒",
       "title": "\"春季出游活动\"通知未读提醒",
