@@ -129,12 +129,14 @@ switch_static() {
 }
 
 echo "==> migrate ($env $tag)"
-IMAGE_TAG="$tag" docker compose --profile migrate run --rm migrate
+# deploy.sh 经 SSH stdin 传入（ssh ... < deploy.sh），compose run 默认会转发
+# stdin，若容器/客户端读取就会吞掉脚本剩余部分。重定向 /dev/null 防止截断。
+IMAGE_TAG="$tag" docker compose --profile migrate run --rm migrate < /dev/null
 
 # 幂等基础种子（字典/膳食/园长角色）。复用 api 服务的挂载与 DML 账号，
 # 不另开 compose service；失败即中止，不动旧 api 与静态包。
 echo "==> seedbase ($env $tag)"
-IMAGE_TAG="$tag" docker compose run --rm --entrypoint /app/kindergarten-seedbase api
+IMAGE_TAG="$tag" docker compose run --rm --entrypoint /app/kindergarten-seedbase api < /dev/null
 
 echo "==> deploy api ($env $tag)"
 IMAGE_TAG="$tag" docker compose pull api
