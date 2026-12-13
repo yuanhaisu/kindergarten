@@ -100,6 +100,10 @@ server {
         auth_basic off;
         try_files $uri/index.html =404;
     }
+    location = /minor {
+        auth_basic off;
+        try_files $uri/index.html =404;
+    }
     location = /404.html {
         auth_basic off;
         try_files $uri =404;
@@ -309,6 +313,16 @@ test('test-www /privacy without auth_basic off fails', (t) => {
 
 test('test-www /terms without auth_basic off fails', (t) => {
   const fixture = writeFixture(t, withoutExemption(validTemplate(), '    location = /terms {'))
+
+  const result = run(fixture)
+
+  assert.notEqual(result.status, 0)
+  assert.match(result.stderr, /test-www/)
+  assert.match(result.stderr, /auth_basic off/)
+})
+
+test('test-www /minor without auth_basic off fails', (t) => {
+  const fixture = writeFixture(t, withoutExemption(validTemplate(), '    location = /minor {'))
 
   const result = run(fixture)
 

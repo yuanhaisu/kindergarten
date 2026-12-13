@@ -10,7 +10,7 @@
  * #79 追加：staging 的豁免不是可选项——
  * - test-admin 的 /api/v1/、/health、/ready 必须 auth_basic off，否则管理端
  *   Bearer 请求会被 Basic Auth 覆盖；
- * - test-www 的 /privacy、/terms、/404.html 与静态资源必须 auth_basic off，
+ * - test-www 的 /privacy、/terms、/minor、/404.html 与静态资源必须 auth_basic off，
  *   否则家长端 web-view 打开政策页会 401；
  * - test-www 的 location / 必须同时具备门禁、clean URL rewrite 与目录页 try_files。
  *
@@ -248,7 +248,7 @@ if (testAdmin) {
 if (testWww) {
   const locations = safeLocations(testWww, 'test-www')
   if (locations) {
-    for (const spec of ['= /privacy', '= /terms', '= /404.html']) {
+    for (const spec of ['= /privacy', '= /terms', '= /minor', '= /404.html']) {
       expectOffLocation(locations, 'test-www', spec)
     }
     // ^~ 优先于 ~*：这段实际服务 /_nuxt/* 资源，豁免缺失不会被静态扩展名规则兜住。
