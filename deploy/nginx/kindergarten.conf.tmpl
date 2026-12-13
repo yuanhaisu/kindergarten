@@ -26,6 +26,8 @@ server {
     listen 443 ssl;
     http2 on;
     server_name api.${DOMAIN};
+    # nginx 默认丢弃带下划线的请求头；同意接口依赖 terminal_from 识别来源端。
+    underscores_in_headers on;
 
     ssl_certificate     /etc/nginx/ssl/${DOMAIN}/fullchain.pem;
     ssl_certificate_key /etc/nginx/ssl/${DOMAIN}/privkey.pem;
@@ -58,6 +60,8 @@ server {
     listen 443 ssl;
     http2 on;
     server_name test-api.${DOMAIN};
+    # 同 api：terminal_from 是同意接口的来源端凭据，不能被 nginx 丢弃。
+    underscores_in_headers on;
 
     ssl_certificate     /etc/nginx/ssl/${DOMAIN}/fullchain.pem;
     ssl_certificate_key /etc/nginx/ssl/${DOMAIN}/privkey.pem;
@@ -89,6 +93,8 @@ server {
     listen 443 ssl;
     http2 on;
     server_name admin.${DOMAIN};
+    # 管理端请求带 terminal_from=admin，同样需要保留下划线头。
+    underscores_in_headers on;
     # 生产站点不设访问门禁（#53 只作用于 staging；生产是否加门禁另行决策）。
 
     ssl_certificate     /etc/nginx/ssl/${DOMAIN}/fullchain.pem;
@@ -131,6 +137,8 @@ server {
     listen 443 ssl;
     http2 on;
     server_name test-admin.${DOMAIN};
+    # 同 admin：管理端同意请求依赖 terminal_from=admin。
+    underscores_in_headers on;
 
     ssl_certificate     /etc/nginx/ssl/${DOMAIN}/fullchain.pem;
     ssl_certificate_key /etc/nginx/ssl/${DOMAIN}/privkey.pem;
