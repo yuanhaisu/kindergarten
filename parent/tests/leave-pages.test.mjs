@@ -199,6 +199,7 @@ function createHarness(t, page, overrides = {}) {
       return { data: { id, status: LEAVE_STATUS.CANCELLED, status_label: "已取消" } }
     },
     ...time,
+    readWechatNavigationMetrics: () => ({ height: 91 }),
     LEAVE_STATUS,
     leaveStatusLabel,
     leaveStatusTitle,
@@ -286,6 +287,9 @@ test("08 默认态展示全量统计、状态筛选、真实日期与请假卡�
   let html = await h.render()
   assert.match(html, /乐乐 · 小一班/)
   assert.match(html, /请假/)
+  // 小程序的页面样式无法穿透卡片组件，统计网格必须在页面自己的节点上。
+  assert.match(html, /<view class="summary-card">\s*<view class="summary-metric">/)
+  assert.equal(html.match(/class="summary-metric"/g)?.length, 2)
   assert.match(html, /3/)
   assert.match(html, /2/)
   assert.match(html, /病假/)
@@ -324,6 +328,7 @@ test("08 空态使用 DNA 状态块与单一新建动作", async (t) => {
   assert.match(html, /还没有请假记录/)
   assert.match(html, /需要请假时，提前在这里提交申请/)
   assert.match(html, /新建请假/)
+  assert.equal((html.match(/新建/g) || []).length, 1, "空态仅保留一处新建请假入口")
   h.api.goCreate()
   assert.deepEqual(h.navigations.at(-1), ["navigateTo", { url: "/pages/leave/create" }])
 })
@@ -391,6 +396,8 @@ test("10 默认态使用真实 attachments 渲染缩略图，点开可预览并�
   await h.load({ id: "101" })
   let html = await h.render()
   assert.match(html, /请假详情/)
+  assert.match(html, /<view class="status-card status--pending"/)
+  assert.match(html, /<view class="info-card">/)
   assert.match(html, /待审批/)
   assert.match(html, /11月13日 周五/)
   assert.match(html, /11月15日 周日/)
@@ -404,6 +411,10 @@ test("10 默认态使用真实 attachments 渲染缩略图，点开可预览并�
   html = await h.render()
   assert.match(html, /proof-2\.jpg/)
   assert.match(html, /保存原图/)
+  assert.match(html, /class="viewer" style="top:91px;/)
+  h.api.goBack()
+  assert.equal(h.api.previewOpen.value, false)
+  h.api.openPreview(1)
   await h.api.saveCurrentAttachment()
   assert.ok(h.calls.some(([name, url]) => name === "downloadFile" && url === "https://cdn.test/leave/proof-2.jpg"))
   assert.ok(h.calls.some(([name, path]) => name === "saveImageToPhotosAlbum" && path === "/tmp/leave-proof.jpg"))

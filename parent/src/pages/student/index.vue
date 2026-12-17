@@ -629,6 +629,7 @@ onLoad(query => {
 
 .sk {
   display: block;
+  font-size: $typography-font-size-md;
   background: $color-identity-dna-skeleton;
   border-radius: $border-radius-sm;
 }

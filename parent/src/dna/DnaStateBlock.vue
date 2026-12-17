@@ -14,20 +14,24 @@
       </view>
       <text class="dna-state__title">{{ displayTitle }}</text>
       <text v-if="displayDescription" class="dna-state__description">{{ displayDescription }}</text>
-      <DnaButton v-if="actionText" type="secondary" :size="actionSize" @click="$emit('action')">
-        {{ actionText }}
-      </DnaButton>
+      <view v-if="actionText" class="dna-state__action">
+        <DnaButton type="secondary" :size="actionSize" @click="$emit('action')">
+          {{ actionText }}
+        </DnaButton>
+      </view>
     </view>
 
     <view v-else class="dna-state__body">
-      <view class="dna-state__icon is-empty">
+      <view v-if="!hideEmptyIcon" class="dna-state__icon is-empty">
         <image class="dna-state__image" src="/static/icons/dna/state-empty.png" mode="aspectFit" />
       </view>
       <text class="dna-state__title">{{ displayTitle }}</text>
       <text v-if="displayDescription" class="dna-state__description">{{ displayDescription }}</text>
-      <DnaButton v-if="actionText" type="secondary" :size="actionSize" @click="$emit('action')">
-        {{ actionText }}
-      </DnaButton>
+      <view v-if="actionText" class="dna-state__action">
+        <DnaButton type="secondary" :size="actionSize" @click="$emit('action')">
+          {{ actionText }}
+        </DnaButton>
+      </view>
     </view>
   </view>
 </template>
@@ -38,6 +42,7 @@ import DnaButton from "./DnaButton.vue"
 
 const props = defineProps({
   state: { type: String, default: "empty" },
+  hideEmptyIcon: { type: Boolean, default: false },
   title: { type: String, default: "" },
   description: { type: String, default: "" },
   actionText: { type: String, default: "" },
@@ -110,7 +115,7 @@ const displayDescription = computed(() => props.description)
   line-height: 1.65;
 }
 
-.dna-state__body .dna-button {
+.dna-state__action {
   margin-top: $spacing-xl;
 }
 </style>

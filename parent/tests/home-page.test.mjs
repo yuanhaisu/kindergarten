@@ -330,8 +330,13 @@ test("今晚一件事仅由 today_task 驱动， pending/waiting/submitted 状�
     submitted_at: "2026-12-04T04:10:00Z"
   }
   html = await harness.render()
-  assert.match(html, /已提交 · .* · 乐乐/)
-  assert.match(html, /看看详情/)
+  assert.match(html, /老师已回应/)
+  assert.match(html, /查看回应/)
+  assert.doesNotMatch(html, /等老师看到/)
+  harness.api.todayTask.value = { ...TODAY_TASK, submitted_current_period: false, responded: true }
+  html = await harness.render()
+  assert.match(html, /去提交/)
+  assert.doesNotMatch(html, /老师已回应|查看回应/)
 
   harness.api.goTask(42)
   assert.deepEqual(harness.navigations.at(-1), [
@@ -386,6 +391,8 @@ test("首页用真实 40300 包络区分陈旧家长与零孩子，且不渲染�
   assert.match(childHtml, /bind-card/)
   assert.match(childHtml, /绑定孩子以查看在园信息/)
   assert.match(childHtml, /去绑定孩子/)
+  assert.match(childHtml, /bind-child-action/)
+  assert.doesNotMatch(source, /<DnaButton[^>]*class="bind-phone-btn"/)
   assert.doesNotMatch(childHtml, /微信手机号一键授权|child-card|quick-grid|task-card|feed-section/)
 
   childHarness.api.goBindChild()

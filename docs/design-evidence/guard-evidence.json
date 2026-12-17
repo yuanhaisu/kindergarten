@@ -1,0 +1,571 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-15T21:13:22.035Z",
+  "checkpoint": {
+    "uri": "docs/design-evidence/gate-checkpoint.json",
+    "sha256": "333aa87817fda4b7891a69068d2b9e860f36126697b2def27f48a7d4ef4c44a3"
+  },
+  "targets": [
+    {
+      "targetId": "14-growth-report:hidden-guard",
+      "targetType": "hidden-guard",
+      "surface": "parent",
+      "tier": "guard",
+      "route": "pages/growth/report",
+      "source": "parent/src/App.vue",
+      "query": null,
+      "designRef": "docs/design-evidence/guard-policy.json",
+      "codeSha256": "de27881028b6cab4f4731885f0266e92086c430fb67bedd18d9b1cdc8b819380",
+      "depsSha": "707264f81c2cd91279ccfbb8c9b2abb5864594b8f8d14f7d71e42d6c9090d442",
+      "designSha256": "1eca94e7f4cfebd6864ff992184028fcd03f740ff96b1be25c74abd0839ca78b",
+      "supportSha256": "059eae8889c12a9079cde73a028a79228c0203c2aec3938efd0f6ad5e75f1a95",
+      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
+      "tokenSha256": "9430c11d8b10e5f2c14ca604240f96e982c12ebcc4755179d6d5bf6fae38c167",
+      "build": {
+        "sha256": "3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882",
+        "commit": "fe101079773e64e9fc5b6c982d1272488e72faad",
+        "tree": "b3fe1e3a517a6699ae8e54f223a2362ddf035330",
+        "dirty": true,
+        "sourceSha256": "1d64f982bfe4e6139b455389dbcd40804df2aedc91d660649103345566667daf",
+        "designSourceSha256": "cfe77b5f0cc487bd41fc9e49bc8b115c97e38974130c8ac8bc6374a2e2fd8f98",
+        "createdAt": "2026-12-15T20:30:14.874Z"
+      },
+      "screenshots": [
+        {
+          "state": "redirect",
+          "uri": "guards/3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882/14-growth-report_hidden-guard/shot.png",
+          "sha256": "3dd51b18234e52df4f367a28e45e1179a65e06c3109fd431fb48c9f9d4b64579",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T20:58:17.208Z"
+        }
+      ],
+      "reviewer": {
+        "state": "redirect",
+        "screenshotSha256": "3dd51b18234e52df4f367a28e45e1179a65e06c3109fd431fb48c9f9d4b64579",
+        "verdict": "PASS",
+        "reviewedAt": "2026-12-15T21:13:21.961Z",
+        "consoleErrors": 0,
+        "overflow": false,
+        "findings": [],
+        "uri": "guards/3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882/14-growth-report_hidden-guard/reviewer.json",
+        "sha256": "89531ea7a749dde6f2294e646a103907ab83ef537d2c9da4db2347dce83ca6f1"
+      },
+      "mcpVision": {
+        "state": "redirect",
+        "screenshotSha256": "3dd51b18234e52df4f367a28e45e1179a65e06c3109fd431fb48c9f9d4b64579",
+        "verdict": "PASS",
+        "generatedAt": "2026-12-15T21:11:39.662Z",
+        "model": "deepseek-v4-flash-vision-exp",
+        "uri": "guards/3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882/14-growth-report_hidden-guard/vision.json",
+        "sha256": "da6fb6a9b90e71aa2109e89905b0099649e4ef866e687bd210f7b2fa38e520f9"
+      },
+      "interactions": [
+        {
+          "targetId": "14-growth-report:hidden-guard",
+          "route": "pages/growth/report",
+          "action": "redirect",
+          "buildSha256": "3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882",
+          "screenshotSha256": "3dd51b18234e52df4f367a28e45e1179a65e06c3109fd431fb48c9f9d4b64579",
+          "timestamp": "2026-12-15T20:58:19.113Z",
+          "ok": true,
+          "start": "2026-12-15T20:58:14.381Z",
+          "url": "/pages/growth/report",
+          "redirect": "pages/unavailable/index",
+          "button": "返回首页",
+          "returned": "pages/index/index",
+          "boxes": {
+            ".unavailable": {
+              "left": 0,
+              "top": 0,
+              "width": 390,
+              "height": 844
+            },
+            ".page-bar": {
+              "left": 0,
+              "top": 0,
+              "width": 390,
+              "height": 91
+            },
+            ".content": {
+              "left": 0,
+              "top": 91,
+              "width": 390,
+              "height": 753
+            },
+            ".title": {
+              "left": 90,
+              "top": 417.15625,
+              "width": 210,
+              "height": 40.5
+            },
+            ".description": {
+              "left": 123.5,
+              "top": 467.65625,
+              "width": 143,
+              "height": 44.1875
+            },
+            ".return-home": {
+              "left": 107,
+              "top": 541.84375,
+              "width": 176,
+              "height": 52
+            }
+          },
+          "evidenceUri": "guards/3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882/14-growth-report_hidden-guard/interaction.json",
+          "sha256": "05648239b6592dd9e268f198bf6515f80fb7a154de41b7b1020a4315f8462b60"
+        }
+      ],
+      "generatedAt": "2026-12-15T21:13:21.985Z"
+    },
+    {
+      "targetId": "23-tasks-wall:hidden-guard",
+      "targetType": "hidden-guard",
+      "surface": "parent",
+      "tier": "guard",
+      "route": "pages/tasks/wall",
+      "source": "parent/src/App.vue",
+      "query": null,
+      "designRef": "docs/design-evidence/guard-policy.json",
+      "codeSha256": "de27881028b6cab4f4731885f0266e92086c430fb67bedd18d9b1cdc8b819380",
+      "depsSha": "707264f81c2cd91279ccfbb8c9b2abb5864594b8f8d14f7d71e42d6c9090d442",
+      "designSha256": "1eca94e7f4cfebd6864ff992184028fcd03f740ff96b1be25c74abd0839ca78b",
+      "supportSha256": "059eae8889c12a9079cde73a028a79228c0203c2aec3938efd0f6ad5e75f1a95",
+      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
+      "tokenSha256": "9430c11d8b10e5f2c14ca604240f96e982c12ebcc4755179d6d5bf6fae38c167",
+      "build": {
+        "sha256": "3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882",
+        "commit": "fe101079773e64e9fc5b6c982d1272488e72faad",
+        "tree": "b3fe1e3a517a6699ae8e54f223a2362ddf035330",
+        "dirty": true,
+        "sourceSha256": "1d64f982bfe4e6139b455389dbcd40804df2aedc91d660649103345566667daf",
+        "designSourceSha256": "cfe77b5f0cc487bd41fc9e49bc8b115c97e38974130c8ac8bc6374a2e2fd8f98",
+        "createdAt": "2026-12-15T20:30:14.874Z"
+      },
+      "screenshots": [
+        {
+          "state": "redirect",
+          "uri": "guards/3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882/23-tasks-wall_hidden-guard/shot.png",
+          "sha256": "3dd51b18234e52df4f367a28e45e1179a65e06c3109fd431fb48c9f9d4b64579",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T20:58:21.966Z"
+        }
+      ],
+      "reviewer": {
+        "state": "redirect",
+        "screenshotSha256": "3dd51b18234e52df4f367a28e45e1179a65e06c3109fd431fb48c9f9d4b64579",
+        "verdict": "PASS",
+        "reviewedAt": "2026-12-15T21:13:21.961Z",
+        "consoleErrors": 0,
+        "overflow": false,
+        "findings": [],
+        "uri": "guards/3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882/23-tasks-wall_hidden-guard/reviewer.json",
+        "sha256": "bb5d179c9328a5209b48a04c236061aeb2adeec64b7288edb65dad0663967c17"
+      },
+      "mcpVision": {
+        "state": "redirect",
+        "screenshotSha256": "3dd51b18234e52df4f367a28e45e1179a65e06c3109fd431fb48c9f9d4b64579",
+        "verdict": "PASS",
+        "generatedAt": "2026-12-15T21:11:39.662Z",
+        "model": "deepseek-v4-flash-vision-exp",
+        "uri": "guards/3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882/23-tasks-wall_hidden-guard/vision.json",
+        "sha256": "da6fb6a9b90e71aa2109e89905b0099649e4ef866e687bd210f7b2fa38e520f9"
+      },
+      "interactions": [
+        {
+          "targetId": "23-tasks-wall:hidden-guard",
+          "route": "pages/tasks/wall",
+          "action": "redirect",
+          "buildSha256": "3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882",
+          "screenshotSha256": "3dd51b18234e52df4f367a28e45e1179a65e06c3109fd431fb48c9f9d4b64579",
+          "timestamp": "2026-12-15T20:58:23.846Z",
+          "ok": true,
+          "start": "2026-12-15T20:58:19.119Z",
+          "url": "/pages/tasks/wall",
+          "redirect": "pages/unavailable/index",
+          "button": "返回首页",
+          "returned": "pages/index/index",
+          "boxes": {
+            ".unavailable": {
+              "left": 0,
+              "top": 0,
+              "width": 390,
+              "height": 844
+            },
+            ".page-bar": {
+              "left": 0,
+              "top": 0,
+              "width": 390,
+              "height": 91
+            },
+            ".content": {
+              "left": 0,
+              "top": 91,
+              "width": 390,
+              "height": 753
+            },
+            ".title": {
+              "left": 90,
+              "top": 417.15625,
+              "width": 210,
+              "height": 40.5
+            },
+            ".description": {
+              "left": 123.5,
+              "top": 467.65625,
+              "width": 143,
+              "height": 44.1875
+            },
+            ".return-home": {
+              "left": 107,
+              "top": 541.84375,
+              "width": 176,
+              "height": 52
+            }
+          },
+          "evidenceUri": "guards/3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882/23-tasks-wall_hidden-guard/interaction.json",
+          "sha256": "d1d56298d7e5712b0e72dd5fdfbf5314bb722463dfbece3e7fbffe5f4ae1b79c"
+        }
+      ],
+      "generatedAt": "2026-12-15T21:13:21.997Z"
+    },
+    {
+      "targetId": "24-points:hidden-guard",
+      "targetType": "hidden-guard",
+      "surface": "parent",
+      "tier": "guard",
+      "route": "pages/points/index",
+      "source": "parent/src/App.vue",
+      "query": null,
+      "designRef": "docs/design-evidence/guard-policy.json",
+      "codeSha256": "de27881028b6cab4f4731885f0266e92086c430fb67bedd18d9b1cdc8b819380",
+      "depsSha": "707264f81c2cd91279ccfbb8c9b2abb5864594b8f8d14f7d71e42d6c9090d442",
+      "designSha256": "1eca94e7f4cfebd6864ff992184028fcd03f740ff96b1be25c74abd0839ca78b",
+      "supportSha256": "059eae8889c12a9079cde73a028a79228c0203c2aec3938efd0f6ad5e75f1a95",
+      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
+      "tokenSha256": "9430c11d8b10e5f2c14ca604240f96e982c12ebcc4755179d6d5bf6fae38c167",
+      "build": {
+        "sha256": "3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882",
+        "commit": "fe101079773e64e9fc5b6c982d1272488e72faad",
+        "tree": "b3fe1e3a517a6699ae8e54f223a2362ddf035330",
+        "dirty": true,
+        "sourceSha256": "1d64f982bfe4e6139b455389dbcd40804df2aedc91d660649103345566667daf",
+        "designSourceSha256": "cfe77b5f0cc487bd41fc9e49bc8b115c97e38974130c8ac8bc6374a2e2fd8f98",
+        "createdAt": "2026-12-15T20:30:14.874Z"
+      },
+      "screenshots": [
+        {
+          "state": "redirect",
+          "uri": "guards/3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882/24-points_hidden-guard/shot.png",
+          "sha256": "3dd51b18234e52df4f367a28e45e1179a65e06c3109fd431fb48c9f9d4b64579",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T20:58:26.712Z"
+        }
+      ],
+      "reviewer": {
+        "state": "redirect",
+        "screenshotSha256": "3dd51b18234e52df4f367a28e45e1179a65e06c3109fd431fb48c9f9d4b64579",
+        "verdict": "PASS",
+        "reviewedAt": "2026-12-15T21:13:21.961Z",
+        "consoleErrors": 0,
+        "overflow": false,
+        "findings": [],
+        "uri": "guards/3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882/24-points_hidden-guard/reviewer.json",
+        "sha256": "427b42359b438f0b46efc718bd7b35f101cd494b15483493cb65e7d39542f8c0"
+      },
+      "mcpVision": {
+        "state": "redirect",
+        "screenshotSha256": "3dd51b18234e52df4f367a28e45e1179a65e06c3109fd431fb48c9f9d4b64579",
+        "verdict": "PASS",
+        "generatedAt": "2026-12-15T21:11:39.662Z",
+        "model": "deepseek-v4-flash-vision-exp",
+        "uri": "guards/3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882/24-points_hidden-guard/vision.json",
+        "sha256": "da6fb6a9b90e71aa2109e89905b0099649e4ef866e687bd210f7b2fa38e520f9"
+      },
+      "interactions": [
+        {
+          "targetId": "24-points:hidden-guard",
+          "route": "pages/points/index",
+          "action": "redirect",
+          "buildSha256": "3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882",
+          "screenshotSha256": "3dd51b18234e52df4f367a28e45e1179a65e06c3109fd431fb48c9f9d4b64579",
+          "timestamp": "2026-12-15T20:58:28.593Z",
+          "ok": true,
+          "start": "2026-12-15T20:58:23.852Z",
+          "url": "/pages/points/index",
+          "redirect": "pages/unavailable/index",
+          "button": "返回首页",
+          "returned": "pages/index/index",
+          "boxes": {
+            ".unavailable": {
+              "left": 0,
+              "top": 0,
+              "width": 390,
+              "height": 844
+            },
+            ".page-bar": {
+              "left": 0,
+              "top": 0,
+              "width": 390,
+              "height": 91
+            },
+            ".content": {
+              "left": 0,
+              "top": 91,
+              "width": 390,
+              "height": 753
+            },
+            ".title": {
+              "left": 90,
+              "top": 417.15625,
+              "width": 210,
+              "height": 40.5
+            },
+            ".description": {
+              "left": 123.5,
+              "top": 467.65625,
+              "width": 143,
+              "height": 44.1875
+            },
+            ".return-home": {
+              "left": 107,
+              "top": 541.84375,
+              "width": 176,
+              "height": 52
+            }
+          },
+          "evidenceUri": "guards/3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882/24-points_hidden-guard/interaction.json",
+          "sha256": "774e5758bc27d5c3e676a90699480204f1aff1bb30d87adf76515ab52e7f2bf2"
+        }
+      ],
+      "generatedAt": "2026-12-15T21:13:22.010Z"
+    },
+    {
+      "targetId": "28-feedback:hidden-guard",
+      "targetType": "hidden-guard",
+      "surface": "parent",
+      "tier": "guard",
+      "route": "pages/feedback/index",
+      "source": "parent/src/App.vue",
+      "query": null,
+      "designRef": "docs/design-evidence/guard-policy.json",
+      "codeSha256": "de27881028b6cab4f4731885f0266e92086c430fb67bedd18d9b1cdc8b819380",
+      "depsSha": "707264f81c2cd91279ccfbb8c9b2abb5864594b8f8d14f7d71e42d6c9090d442",
+      "designSha256": "1eca94e7f4cfebd6864ff992184028fcd03f740ff96b1be25c74abd0839ca78b",
+      "supportSha256": "059eae8889c12a9079cde73a028a79228c0203c2aec3938efd0f6ad5e75f1a95",
+      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
+      "tokenSha256": "9430c11d8b10e5f2c14ca604240f96e982c12ebcc4755179d6d5bf6fae38c167",
+      "build": {
+        "sha256": "3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882",
+        "commit": "fe101079773e64e9fc5b6c982d1272488e72faad",
+        "tree": "b3fe1e3a517a6699ae8e54f223a2362ddf035330",
+        "dirty": true,
+        "sourceSha256": "1d64f982bfe4e6139b455389dbcd40804df2aedc91d660649103345566667daf",
+        "designSourceSha256": "cfe77b5f0cc487bd41fc9e49bc8b115c97e38974130c8ac8bc6374a2e2fd8f98",
+        "createdAt": "2026-12-15T20:30:14.874Z"
+      },
+      "screenshots": [
+        {
+          "state": "redirect",
+          "uri": "guards/3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882/28-feedback_hidden-guard/shot.png",
+          "sha256": "3dd51b18234e52df4f367a28e45e1179a65e06c3109fd431fb48c9f9d4b64579",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T20:58:31.499Z"
+        }
+      ],
+      "reviewer": {
+        "state": "redirect",
+        "screenshotSha256": "3dd51b18234e52df4f367a28e45e1179a65e06c3109fd431fb48c9f9d4b64579",
+        "verdict": "PASS",
+        "reviewedAt": "2026-12-15T21:13:21.961Z",
+        "consoleErrors": 0,
+        "overflow": false,
+        "findings": [],
+        "uri": "guards/3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882/28-feedback_hidden-guard/reviewer.json",
+        "sha256": "5be31bec5cc7ad4fefb555f44243aa900f0a1947cd9f44165cbf726a4a14601c"
+      },
+      "mcpVision": {
+        "state": "redirect",
+        "screenshotSha256": "3dd51b18234e52df4f367a28e45e1179a65e06c3109fd431fb48c9f9d4b64579",
+        "verdict": "PASS",
+        "generatedAt": "2026-12-15T21:11:39.662Z",
+        "model": "deepseek-v4-flash-vision-exp",
+        "uri": "guards/3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882/28-feedback_hidden-guard/vision.json",
+        "sha256": "da6fb6a9b90e71aa2109e89905b0099649e4ef866e687bd210f7b2fa38e520f9"
+      },
+      "interactions": [
+        {
+          "targetId": "28-feedback:hidden-guard",
+          "route": "pages/feedback/index",
+          "action": "redirect",
+          "buildSha256": "3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882",
+          "screenshotSha256": "3dd51b18234e52df4f367a28e45e1179a65e06c3109fd431fb48c9f9d4b64579",
+          "timestamp": "2026-12-15T20:58:33.373Z",
+          "ok": true,
+          "start": "2026-12-15T20:58:28.599Z",
+          "url": "/pages/feedback/index",
+          "redirect": "pages/unavailable/index",
+          "button": "返回首页",
+          "returned": "pages/index/index",
+          "boxes": {
+            ".unavailable": {
+              "left": 0,
+              "top": 0,
+              "width": 390,
+              "height": 844
+            },
+            ".page-bar": {
+              "left": 0,
+              "top": 0,
+              "width": 390,
+              "height": 91
+            },
+            ".content": {
+              "left": 0,
+              "top": 91,
+              "width": 390,
+              "height": 753
+            },
+            ".title": {
+              "left": 90,
+              "top": 417.15625,
+              "width": 210,
+              "height": 40.5
+            },
+            ".description": {
+              "left": 123.5,
+              "top": 467.65625,
+              "width": 143,
+              "height": 44.1875
+            },
+            ".return-home": {
+              "left": 107,
+              "top": 541.84375,
+              "width": 176,
+              "height": 52
+            }
+          },
+          "evidenceUri": "guards/3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882/28-feedback_hidden-guard/interaction.json",
+          "sha256": "2b962710fb7b7c6508f7c316c52ca9fee5eccc95371b05c64bc7a4311acfa5b2"
+        }
+      ],
+      "generatedAt": "2026-12-15T21:13:22.022Z"
+    },
+    {
+      "targetId": "07-notice-detail:signup-guard",
+      "targetType": "signup-guard",
+      "surface": "parent",
+      "tier": "guard",
+      "route": "pages/notice/detail",
+      "source": "parent/src/App.vue",
+      "query": "variant=signup",
+      "designRef": "docs/design-evidence/guard-policy.json",
+      "codeSha256": "de27881028b6cab4f4731885f0266e92086c430fb67bedd18d9b1cdc8b819380",
+      "depsSha": "707264f81c2cd91279ccfbb8c9b2abb5864594b8f8d14f7d71e42d6c9090d442",
+      "designSha256": "1eca94e7f4cfebd6864ff992184028fcd03f740ff96b1be25c74abd0839ca78b",
+      "supportSha256": "059eae8889c12a9079cde73a028a79228c0203c2aec3938efd0f6ad5e75f1a95",
+      "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
+      "tokenSha256": "9430c11d8b10e5f2c14ca604240f96e982c12ebcc4755179d6d5bf6fae38c167",
+      "build": {
+        "sha256": "3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882",
+        "commit": "fe101079773e64e9fc5b6c982d1272488e72faad",
+        "tree": "b3fe1e3a517a6699ae8e54f223a2362ddf035330",
+        "dirty": true,
+        "sourceSha256": "1d64f982bfe4e6139b455389dbcd40804df2aedc91d660649103345566667daf",
+        "designSourceSha256": "cfe77b5f0cc487bd41fc9e49bc8b115c97e38974130c8ac8bc6374a2e2fd8f98",
+        "createdAt": "2026-12-15T20:30:14.874Z"
+      },
+      "screenshots": [
+        {
+          "state": "redirect",
+          "uri": "guards/3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882/07-notice-detail_signup-guard/shot.png",
+          "sha256": "3dd51b18234e52df4f367a28e45e1179a65e06c3109fd431fb48c9f9d4b64579",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T20:58:36.328Z"
+        }
+      ],
+      "reviewer": {
+        "state": "redirect",
+        "screenshotSha256": "3dd51b18234e52df4f367a28e45e1179a65e06c3109fd431fb48c9f9d4b64579",
+        "verdict": "PASS",
+        "reviewedAt": "2026-12-15T21:13:21.961Z",
+        "consoleErrors": 0,
+        "overflow": false,
+        "findings": [],
+        "uri": "guards/3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882/07-notice-detail_signup-guard/reviewer.json",
+        "sha256": "c4e70c1418d7b90eb0c256ff9b6e24495fdee8123b2645851790097e4986bb50"
+      },
+      "mcpVision": {
+        "state": "redirect",
+        "screenshotSha256": "3dd51b18234e52df4f367a28e45e1179a65e06c3109fd431fb48c9f9d4b64579",
+        "verdict": "PASS",
+        "generatedAt": "2026-12-15T21:11:39.662Z",
+        "model": "deepseek-v4-flash-vision-exp",
+        "uri": "guards/3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882/07-notice-detail_signup-guard/vision.json",
+        "sha256": "da6fb6a9b90e71aa2109e89905b0099649e4ef866e687bd210f7b2fa38e520f9"
+      },
+      "interactions": [
+        {
+          "targetId": "07-notice-detail:signup-guard",
+          "route": "pages/notice/detail",
+          "action": "redirect",
+          "buildSha256": "3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882",
+          "screenshotSha256": "3dd51b18234e52df4f367a28e45e1179a65e06c3109fd431fb48c9f9d4b64579",
+          "timestamp": "2026-12-15T20:58:38.198Z",
+          "ok": true,
+          "start": "2026-12-15T20:58:33.380Z",
+          "url": "/pages/notice/detail?variant=signup",
+          "redirect": "pages/unavailable/index",
+          "button": "返回首页",
+          "returned": "pages/index/index",
+          "boxes": {
+            ".unavailable": {
+              "left": 0,
+              "top": 0,
+              "width": 390,
+              "height": 844
+            },
+            ".page-bar": {
+              "left": 0,
+              "top": 0,
+              "width": 390,
+              "height": 91
+            },
+            ".content": {
+              "left": 0,
+              "top": 91,
+              "width": 390,
+              "height": 753
+            },
+            ".title": {
+              "left": 90,
+              "top": 417.15625,
+              "width": 210,
+              "height": 40.5
+            },
+            ".description": {
+              "left": 123.5,
+              "top": 467.65625,
+              "width": 143,
+              "height": 44.1875
+            },
+            ".return-home": {
+              "left": 107,
+              "top": 541.84375,
+              "width": 176,
+              "height": 52
+            }
+          },
+          "evidenceUri": "guards/3583da5a15942a7be9be946363af18ccb8a8883ed2cc2ef091f1981db7f85882/07-notice-detail_signup-guard/interaction.json",
+          "sha256": "8161d5da02e4b08a5cb353810a7931549359e68187bd1ae56531e76f8a7fc149"
+        }
+      ],
+      "generatedAt": "2026-12-15T21:13:22.034Z"
+    }
+  ],
+  "manifestSha256": "523075d8e42551c32adf083e50cf10cc6290bbb703372bace682e72d3c24c7d4"
+}

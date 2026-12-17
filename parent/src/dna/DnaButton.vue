@@ -1,7 +1,7 @@
 <template>
   <button
     class="dna-button"
-    :class="['is-' + type, 'is-' + size, { 'is-block': block, 'is-disabled': disabled, 'is-pill': pill }]"
+    :class="['is-' + type, 'is-' + size, { 'is-block': block, 'is-disabled': disabled, 'is-pill': pill, 'is-muted': disabled && mutedDisabled }]"
     :disabled="disabled"
     :aria-label="ariaLabel"
     :aria-haspopup="ariaHaspopup"
@@ -21,6 +21,7 @@ defineProps({
   size: { type: String, default: "md" },
   block: { type: Boolean, default: true },
   disabled: { type: Boolean, default: false },
+  mutedDisabled: { type: Boolean, default: false },
   pill: { type: Boolean, default: false },
   ariaLabel: { type: String, default: undefined },
   ariaHaspopup: { type: String, default: undefined },
@@ -37,6 +38,7 @@ defineEmits(["click"])
   align-items: center;
   justify-content: center;
   border: 1rpx solid transparent;
+  border-radius: $border-radius-lg;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.2;
   transition: opacity $animation-duration-fast $animation-easing-default;
@@ -95,5 +97,11 @@ defineEmits(["click"])
 
 .dna-button:active {
   opacity: 0.75;
+}
+
+.dna-button.is-disabled.is-muted {
+  background: $color-identity-dna-bone-cool;
+  color: $color-identity-dna-pine;
+  opacity: 1;
 }
 </style>

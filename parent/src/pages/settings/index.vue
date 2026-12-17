@@ -15,15 +15,15 @@ import { ensureLogin } from "@/utils/login"
 import { clearAuth } from "@/utils/auth"
 import { fetchSettings, normalizeSettings, updateSettings } from "@/api/parent-settings"
 import { logout } from "@/api/parent-user"
-import PageShell from "@/components/PageShell.vue"
+import DnaPage from "@/dna/DnaPage.vue"
 
 // remixicon 字形（App.vue 已全局注册字体）；小程序 WXML 不允许内联 SVG。
 const ICON = {
   alert: "" // error-warning-line
 }
 
-// 原生 switch 的 color 只能传色值，不认 CSS 变量；对应 $color-brand-primary（parent）。
-const SWITCH_COLOR = "#F97316"
+// 原生 switch 的 color 只能传色值，不认 CSS 变量；对应 $color-identity-dna-pine。
+const SWITCH_COLOR = "#173220"
 
 const NOTIFICATION_ROWS = [
   { key: "notice_push", label: "通知推送" },
@@ -162,11 +162,46 @@ async function handleLogout() {
   })
 }
 
+const disclosure = ref("")
+const updateStatus = ref("")
+let checkStarted = false
+let updateTimer
+
+function toggleDisclosure(name) {
+  disclosure.value = disclosure.value === name ? "" : name
+}
+
+function checkUpdate() {
+  disclosure.value = "update"
+  if (checkStarted) return
+  const unavailable = "暂时无法获取版本信息，请重新进入小程序后再试。"
+  try {
+    const manager = uni.getUpdateManager?.()
+    if (!manager?.onCheckForUpdate) {
+      updateStatus.value = unavailable
+      return
+    }
+    checkStarted = true
+    updateStatus.value = "正在等待微信返回检查结果…"
+    updateTimer = setTimeout(() => { updateStatus.value = unavailable }, 8000)
+    manager.onCheckForUpdate((result) => {
+      clearTimeout(updateTimer)
+      updateStatus.value = result?.hasUpdate === true
+        ? "有新版本，请按微信提示完成更新。"
+        : result?.hasUpdate === false ? "已是最新版本" : unavailable
+    })
+  } catch {
+    clearTimeout(updateTimer)
+    checkStarted = false
+    updateStatus.value = unavailable
+  }
+}
+
 onLoad(loadData)
 </script>
 
 <template>
-  <PageShell bottom-space="48rpx" max-width="430px">
+  <DnaPage bottom-space="48rpx" max-width="430px">
     <view class="settings-page">
       <!-- 加载：组标题条 + 三行骨架，退出卡不渲染（与源码 loading 分支一致） -->
       <view v-if="isFirstLoading" class="loading-state">
@@ -270,6 +305,24 @@ onLoad(loadData)
         </view>
       </template>
 
+      <view v-if="!isFirstLoading && !loadError" class="settings-group">
+        <text class="group-title">其他设置</text>
+        <view class="settings-card">
+          <button class="option-row quiet-option" :aria-expanded="disclosure === 'quiet'" @click="toggleDisclosure('quiet')">
+            <text>免打扰时段</text><text class="row-status">暂不可用</text>
+          </button>
+          <text v-if="disclosure === 'quiet'" class="option-help">暂不支持按时段免打扰。可在上方按消息类型关闭提醒。</text>
+          <button class="option-row delete-option" :aria-expanded="disclosure === 'delete'" @click="toggleDisclosure('delete')">
+            <text>注销账号</text><text class="row-status">暂不可用</text>
+          </button>
+          <text v-if="disclosure === 'delete'" class="option-help">暂不支持在此注销账号。退出登录会保留账号及数据。</text>
+          <button class="option-row update-option" :aria-expanded="disclosure === 'update'" @click="checkUpdate">
+            <text>检查更新</text><text class="row-status">小程序版本</text>
+          </button>
+          <text v-if="disclosure === 'update'" class="option-help" aria-live="polite">{{ updateStatus }}</text>
+        </view>
+      </view>
+
       <!-- 退出登录：加载态不渲染（危险按钮不该悬在骨架后面），错误态保留 -->
       <view v-if="!isFirstLoading" class="logout-wrap">
         <button class="logout-button" :disabled="loggingOut" @click="handleLogout">
@@ -277,13 +330,13 @@ onLoad(loadData)
         </button>
       </view>
     </view>
-  </PageShell>
+  </DnaPage>
 </template>
 
 <style scoped lang="scss">
 // ============================================================
 // 设置 · 安静的开关板
-// 橙色只做「开着」的信号；退出登录单独一张卡，红色文字不抢主视觉。
+// 深绿表示已开启；退出登录单独一张卡，红色文字不抢主视觉。
 // ============================================================
 
 .settings-page {
@@ -298,26 +351,26 @@ onLoad(loadData)
 
 .group-title {
   display: block;
-  padding: 0 $spacing-xl;
-  margin: 0 0 $spacing-md;
-  color: $color-text-muted;
-  font-size: $typography-font-size-sm;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.35;
+  margin-bottom: $spacing-md;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h1;
+  font-weight: $typography-font-weight-normal;
+  line-height: 1.4;
 }
 
 .settings-card {
   overflow: hidden;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-md;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: $border-radius-dna-card;
+  background: $color-identity-dna-card;
 }
 
 .group-note {
   display: block;
   padding: 0 $spacing-xl;
   margin-top: $spacing-md;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   // 说明性正文不低于 13px（设计审查 P2-3）
   font-size: $typography-font-size-base;
   line-height: 1.6;
@@ -330,8 +383,8 @@ onLoad(loadData)
   display: flex;
   align-items: center;
   gap: $spacing-lg;
-  min-height: 112rpx;
-  padding: $spacing-md $spacing-xl;
+  min-height: $component-input-height;
+  padding: $spacing-sm $spacing-xl;
 }
 
 .row-copy {
@@ -344,7 +397,7 @@ onLoad(loadData)
 
 .row-label {
   min-width: 0;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -352,13 +405,13 @@ onLoad(loadData)
 
 // 说明性正文不低于 13px（设计审查 P2-3）
 .row-desc {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-base;
   line-height: 1.6;
 }
 
 .row-label.is-muted {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
 }
 
 .row-tail {
@@ -370,7 +423,7 @@ onLoad(loadData)
 
 .row-sync,
 .row-status {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
   line-height: 1.35;
@@ -387,11 +440,11 @@ onLoad(loadData)
   right: $spacing-xl;
   left: $spacing-xl;
   height: 1rpx;
-  background: $color-border-subtle;
+  background: $color-identity-dna-hair-soft;
 }
 
 .switch-row--active {
-  background: $color-brand-primary-bg;
+  background: $color-identity-dna-sage-pale;
 }
 
 // ---- 退出登录卡 ----------------------------------------------
@@ -408,10 +461,8 @@ onLoad(loadData)
   min-height: 112rpx;
   padding: $spacing-md $spacing-xl;
   border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
-  // 浅红底上的 #EF4444 对比度不足，危险语义由文案承担，文字用更深的红。
-  color: $color-semantic-danger-strong;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-danger;
   font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-medium;
   line-height: 1.35;
@@ -444,14 +495,14 @@ onLoad(loadData)
 }
 
 .error-glyph {
-  color: $color-semantic-danger;
+  color: $color-identity-dna-danger;
   font-family: remixicon;
   font-size: 48rpx;
   line-height: 1;
 }
 
 .error-title {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-2xl;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.35;
@@ -460,7 +511,7 @@ onLoad(loadData)
 .error-desc {
   max-width: 500rpx;
   margin-top: $spacing-sm;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-base;
   line-height: 1.6;
 }
@@ -474,10 +525,8 @@ onLoad(loadData)
   margin-top: 40rpx;
   padding: 0 $spacing-xl;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
-  box-shadow: $shadow-md;
-  // 橙底深字（约 5.4:1），与设计稿一致
-  color: $color-text-primary;
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-bone;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.3;
@@ -492,7 +541,8 @@ onLoad(loadData)
 
 .sk {
   display: block;
-  background: $color-border-subtle;
+  font-size: $typography-font-size-md;
+  background: $color-identity-dna-hair-soft;
   border-radius: $border-radius-full;
   animation: settings-pulse 1.6s $animation-easing-default infinite;
 }
@@ -520,7 +570,7 @@ onLoad(loadData)
   right: $spacing-xl;
   left: $spacing-xl;
   height: 1rpx;
-  background: $color-border-subtle;
+  background: $color-identity-dna-hair-soft;
 }
 
 .skeleton-bar {
@@ -560,5 +610,25 @@ onLoad(loadData)
     animation: none;
     opacity: 0.7;
   }
+}
+.option-row {
+  display: flex;
+  border-radius: $border-radius-sm;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 96rpx;
+  padding: $spacing-md $spacing-xl;
+  background: transparent;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-md;
+  line-height: 1.5;
+}
+.option-row::after { border: 0; }
+.option-help {
+  display: block;
+  padding: 0 $spacing-xl $spacing-md;
+  font-size: $typography-font-size-base;
+  color: $color-identity-dna-ink-bone;
+  line-height: 1.6;
 }
 </style>

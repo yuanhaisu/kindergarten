@@ -624,7 +624,7 @@ $dna-legend-gap: 10rpx;
 .page-bar {
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: $component-input-height minmax(0, 1fr) $component-input-height;
+  grid-template-columns: $component-input-height minmax(0, 1fr) max-content;
   align-items: center;
   min-height: $component-input-height;
 }
@@ -663,9 +663,8 @@ $dna-legend-gap: 10rpx;
 }
 
 .today-button {
-  min-width: 112rpx;
+  white-space: nowrap;
   height: $component-input-height;
-  padding: 0 $spacing-md;
 }
 
 .month-switch {

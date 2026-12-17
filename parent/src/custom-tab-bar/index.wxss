@@ -1,6 +1,6 @@
 /*
  * 原生 custom-tab-bar 被原样复制到 dist，不经过 SCSS 编译，无法引用 $token 变量。
- * App.vue 引入 tokens-parent.css，组件 options.styleIsolation = "apply-shared" 继承其 CSS 变量。
+ * App.vue 通过 apply-shared 在 .ctb 根节点提供设计变量。
  * 不要在本文件里引入 remixicon.css：WXSS 不支持导入 .css，编译期静默失败会让所有 tab 页白屏。
  *
  * 视觉契约：B parent-chosen 的悬浮白胶囊 + pine/sage DNA token。
@@ -10,7 +10,8 @@
   right: 24rpx;
   bottom: calc(8rpx + env(safe-area-inset-bottom));
   left: 24rpx;
-  z-index: 999;
+  /* 悬浮在普通内容之上，保留各 tab 页抽屉和遮罩的 100 层。 */
+  z-index: 50;
   display: flex;
   justify-content: space-around;
   align-items: center;

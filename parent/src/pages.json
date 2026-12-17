@@ -8,6 +8,13 @@
       }
     },
     {
+      "path": "pages/unavailable/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "暂未开放"
+      }
+    },
+    {
       "path": "pages/auth/login",
       "style": {
         "navigationBarTitleText": "家长登录"
@@ -34,6 +41,7 @@
     {
       "path": "pages/notice/index",
       "style": {
+        "navigationStyle": "custom",
         "navigationBarTitleText": "通知公告",
         "enablePullDownRefresh": true
       }
@@ -41,12 +49,14 @@
     {
       "path": "pages/notice/detail",
       "style": {
+        "navigationStyle": "custom",
         "navigationBarTitleText": "通知详情"
       }
     },
     {
       "path": "pages/leave/index",
       "style": {
+        "navigationStyle": "custom",
         "navigationBarTitleText": "请假记录",
         "enablePullDownRefresh": true
       }
@@ -54,12 +64,14 @@
     {
       "path": "pages/leave/create",
       "style": {
+        "navigationStyle": "custom",
         "navigationBarTitleText": "请假申请"
       }
     },
     {
       "path": "pages/leave/detail",
       "style": {
+        "navigationStyle": "custom",
         "navigationBarTitleText": "请假详情"
       }
     },
@@ -117,12 +129,14 @@
     {
       "path": "pages/pickup/authorized",
       "style": {
+        "navigationStyle": "custom",
         "navigationBarTitleText": "授权接送人"
       }
     },
     {
       "path": "pages/pickup/authorized-create",
       "style": {
+        "navigationStyle": "custom",
         "navigationBarTitleText": "添加授权接送人"
       }
     },

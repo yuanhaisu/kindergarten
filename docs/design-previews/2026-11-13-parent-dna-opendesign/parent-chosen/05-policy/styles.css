@@ -231,6 +231,38 @@ body {
 }
 
 /* reading column — text sits directly on the bone canvas */
+.policy-status:not([hidden]) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: var(--card-gap);
+  padding: var(--page-x);
+  text-align: center;
+}
+
+.policy-status:not([hidden]) + .mp-main { display: none; }
+.policy-status h1 {
+  margin: 0;
+  font: var(--weight-regular) var(--text-h2)/var(--leading-h2) var(--font-serif);
+}
+.policy-status p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-body);
+}
+.policy-status button {
+  margin-top: var(--card-gap);
+  padding: 0 var(--page-x);
+  min-height: 44px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--fg);
+  color: var(--bg);
+  font: var(--weight-medium) var(--text-body)/var(--leading-body) var(--font-sans);
+}
+
 .mp-main {
   position: relative;
   flex: 1 1 auto;

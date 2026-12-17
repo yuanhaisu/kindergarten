@@ -10,7 +10,8 @@ function positiveNumber(value) {
   return number !== null && number > 0 ? number : null
 }
 
-export function readWechatNavigationMetrics(api = globalThis.uni) {
+// 微信小程序的 uni 适配层并不总会暴露同步窗口度量。
+export function readWechatNavigationMetrics(api = typeof wx === "undefined" ? globalThis.uni : wx) {
   let windowInfo = {}
   let capsule = {}
   try {

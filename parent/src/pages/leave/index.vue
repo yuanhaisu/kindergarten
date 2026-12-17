@@ -167,7 +167,7 @@ onPullDownRefresh(handleRefresh)
 </script>
 
 <template>
-  <DnaPage bottom-space="48rpx" max-width="430px">
+  <DnaPage bottom-space="48rpx" max-width="430px" custom-header>
     <view class="leave-head">
       <view class="page-bar">
         <view class="back-button" aria-label="返回" @click="goBack">
@@ -179,6 +179,7 @@ onPullDownRefresh(handleRefresh)
       <view class="page-head">
         <text class="page-title">请假</text>
         <DnaButton
+          v-if="!showEmpty"
           type="secondary"
           size="sm"
           :block="false"
@@ -217,20 +218,23 @@ onPullDownRefresh(handleRefresh)
       v-else-if="showEmpty"
       state="empty"
       title="还没有请假记录"
+      action-size="md"
       description="需要请假时，提前在这里提交申请"
       action-text="新建请假"
       @action="goCreate"
     />
 
     <template v-else>
-      <DnaCard :padded="false" custom-class="summary-card">
-        <view class="summary-metric">
-          <text class="summary-value">{{ stats.all }}</text>
-          <text class="summary-label">次 · 请假记录</text>
-        </view>
-        <view class="summary-metric">
-          <text class="summary-value">{{ stats.approved }}</text>
-          <text class="summary-label">次 · 已同意</text>
+      <DnaCard :padded="false" variant="soft">
+        <view class="summary-card">
+          <view class="summary-metric">
+            <text class="summary-value">{{ stats.all }}</text>
+            <text class="summary-label">次 · 请假记录</text>
+          </view>
+          <view class="summary-metric">
+            <text class="summary-value">{{ stats.approved }}</text>
+            <text class="summary-label">次 · 已同意</text>
+          </view>
         </view>
       </DnaCard>
 
@@ -356,7 +360,6 @@ onPullDownRefresh(handleRefresh)
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   padding: $spacing-lg 0;
-  background: $color-identity-dna-card-soft;
 }
 
 .summary-metric {
@@ -374,7 +377,7 @@ onPullDownRefresh(handleRefresh)
 .summary-value {
   color: $color-identity-dna-pine;
   font-family: $typography-font-family-serif;
-  font-size: $typography-font-size-display3;
+  font-size: calc($typography-font-size-display3 / 2rpx * 1px);
   font-weight: $typography-font-weight-normal;
   line-height: 1;
   font-variant-numeric: tabular-nums;

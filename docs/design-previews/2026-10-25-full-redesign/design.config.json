@@ -338,6 +338,10 @@
       "prototype": false,
       "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
     },
+    "pages/unavailable/index": {
+      "prototype": false,
+      "why": "家长端 DNA 32-unavailable 已接管，见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"
+    },
     "pages/auth/policy": {
       "prototype": false,
       "why": "B parent-chosen DNA v1 接管；见 docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"

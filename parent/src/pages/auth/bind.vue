@@ -37,10 +37,9 @@ let refillFocusTimer = null
 
 const codeLength = computed(() => Array.from(inviteCode.value).length)
 const locked = computed(() => !entryReady.value || loading.value || Boolean(successStudent.value))
-const canSubmit = computed(() => !locked.value && normalizeCode(inviteCode.value).length > 0)
+const canSubmit = computed(() => !locked.value && !error.value?.switchChild && normalizeCode(inviteCode.value).length > 0)
 const showCtaHint = computed(() => !locked.value && codeLength.value === 0)
 
-const reportText = computed(() => error.value?.body || "请输入老师提供的学号")
 
 function normalizeCode(value) {
   // 学号允许大小写（契约 ^[A-Za-z0-9_-]{1,32}$），不能像旧邀请码那样统一转大写，
@@ -73,7 +72,10 @@ function toEntryGateError(err) {
 
 function onInput(e) {
   if (locked.value) return
-  inviteCode.value = String(e?.detail?.value ?? "")
+  const next = String(e?.detail?.value ?? "")
+  const unchanged = normalizeCode(next) === normalizeCode(inviteCode.value)
+  inviteCode.value = next
+  if (unchanged && error.value?.switchChild) return
   clearError()
 }
 
@@ -93,6 +95,7 @@ function onBlur() {
 async function submitCode(raw) {
   if (locked.value) return
   const code = normalizeCode(raw)
+  if (error.value?.switchChild && code === normalizeCode(inviteCode.value)) return
   inviteCode.value = code
 
   clearError()
@@ -251,13 +254,12 @@ onUnload(() => {
       <template v-else>
         <text class="bind-intro">孩子的学号由班级老师提供。绑定后，孩子的通知、成长与接送都会出现在这里。同一位孩子可以由多位家长分别绑定。</text>
 
-        <DnaCard :padded="false" custom-class="bind-card">
+        <DnaCard>
           <view v-if="error" class="bind-alert" role="alert">
             <text class="alert-title">{{ error.title }}</text>
             <text class="alert-body">{{ error.body }}</text>
             <view class="alert-actions">
               <text class="alert-action" @click="handleErrorAction">{{ error.action }}</text>
-              <text v-if="error.switchChild" class="alert-action" @click="goSwitchChild">去切换孩子</text>
             </view>
           </view>
 
@@ -269,7 +271,7 @@ onUnload(() => {
 
             <input
               class="invite-input"
-              :class="{ 'is-error': error, 'is-focused': focused }"
+              :class="{ 'is-error': error && !error.switchChild, 'is-focused': focused }"
               :value="inviteCode"
               placeholder="请输入老师提供的学号"
               placeholder-class="invite-placeholder"
@@ -282,14 +284,18 @@ onUnload(() => {
               @confirm="handleSubmit"
             />
 
-            <view class="field-report" :class="{ 'is-error': error }" role="status">
+            <view v-if="!error" class="field-report" role="status">
               <view class="report-dot" aria-hidden="true" />
-              <text class="report-text">{{ reportText }}</text>
+              <text class="report-text">请输入老师提供的学号</text>
             </view>
           </view>
 
           <view class="submit-block">
+            <DnaButton v-if="error && error.switchChild" class="switch-button" type="primary" size="lg" pill @click="goSwitchChild">
+              去切换孩子
+            </DnaButton>
             <DnaButton
+              v-else
               class="submit-button"
               type="primary"
               size="lg"
@@ -440,9 +446,6 @@ onUnload(() => {
   line-height: 1.65;
 }
 
-.bind-card {
-  padding: $spacing-xl $spacing-xl $spacing-lg;
-}
 
 .field-block {
   min-width: 0;
@@ -529,9 +532,6 @@ onUnload(() => {
   line-height: 1.5;
 }
 
-.field-report.is-error {
-  color: $color-identity-dna-danger;
-}
 
 .report-dot {
   flex: none;
@@ -680,6 +680,10 @@ onUnload(() => {
 
 .success-check {
   display: block;
+  box-sizing: border-box;
+  padding: $spacing-sm;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-pine;
   width: 56rpx;
   height: 56rpx;
   margin-bottom: $spacing-lg;
@@ -730,15 +734,13 @@ onUnload(() => {
 
 .success-note {
   display: block;
+  margin-bottom: $spacing-xl;
   margin-top: $spacing-lg;
   color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-sm;
   line-height: 1.6;
 }
 
-.success-button {
-  margin-top: $spacing-xl;
-}
 
 @media (prefers-reduced-motion: reduce) {
   .field-block,

@@ -747,6 +747,21 @@ svg {
   overflow-y: hidden;
 }
 
+.child-choice {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  padding: var(--card-gap) var(--page-x);
+  color: var(--fg);
+  background: var(--surface);
+  border: 0;
+  border-radius: var(--radius-md);
+  text-align: left;
+  font: var(--weight-medium) var(--text-body)/var(--leading-body) var(--font-sans);
+}
+
+.child-choice[aria-pressed="true"] { background: var(--surface-muted); }
+
 .sheet-layer {
   position: absolute;
   inset: 0;

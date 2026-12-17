@@ -10,7 +10,15 @@
   app.dataset.view = isListView ? "list" : "empty";
 
   const filters = Array.from(document.querySelectorAll(".seg__item"));
-  const rows = Array.from(document.querySelectorAll(".msg-row"));
+  const inboxRows = Array.from(document.querySelectorAll(".msg-row"));
+  if (state === "unknown-context" && inboxRows[0]) {
+    inboxRows[0].dataset.context = "unknown";
+  }
+  const rows = inboxRows.filter((row) => {
+    if (row.dataset.context !== "unknown") return true;
+    row.remove();
+    return false;
+  });
   const totalUnreadEl = document.querySelector("[data-unread-count]");
   const groupUnreadEl = document.querySelector("[data-group-unread]");
   const markAllButton = document.querySelector("[data-mark-all]");
@@ -234,6 +242,54 @@
   }
 
   setFilter("all");
+
+  if (state === "consent-required") {
+    app.classList.add("is-empty");
+    document.getElementById("messages-child").remove();
+    document.querySelector(".inbox").remove();
+    document.querySelector(".empty-art").remove();
+    document.getElementById("empty-title").textContent = "请先同意隐私政策";
+    document.querySelector(".empty-desc").textContent = "同意后才能查看包含幼儿信息的消息";
+    const consent = homeButton.cloneNode(false);
+    consent.textContent = "去同意";
+    consent.dataset.action = "consent";
+    consent.addEventListener("click", () => { location.href = "../04-consent/index.html"; });
+    homeButton.replaceWith(consent);
+    return;
+  }
+
+  if (state === "child-switch") {
+    const chooser = sheetLayer.cloneNode(true);
+    chooser.id = "choose-child";
+    chooser.removeAttribute("data-od-id");
+    chooser.removeAttribute("inert");
+    chooser.setAttribute("aria-hidden", "false");
+    chooser.classList.add("is-open");
+    chooser.querySelector(".sheet-meta").remove();
+    const heading = chooser.querySelector(".sheet-title");
+    heading.id = "choose-child-title";
+    heading.textContent = "选择孩子";
+    chooser.querySelector(".sheet").setAttribute("aria-labelledby", heading.id);
+    const close = chooser.querySelector(".sheet-close");
+    close.removeAttribute("data-od-id");
+    close.setAttribute("aria-label", "关闭选择");
+    chooser.querySelectorAll("[data-close-sheet]").forEach((el) => {
+      el.addEventListener("click", () => chooser.remove());
+    });
+    const current = params.get("child") === "duoduo" ? "duoduo" : "lele";
+    for (const id of ["lele", "duoduo"]) {
+      const choice = document.createElement("button");
+      choice.className = "child-choice";
+      choice.type = "button";
+      choice.setAttribute("aria-pressed", String(id === current));
+      choice.textContent = window.DemoFixtures.child(id).label + (id === current ? " · 当前" : "");
+      choice.addEventListener("click", () => { location.search = "?child=" + id; });
+      chooser.querySelector(".sheet-body").appendChild(choice);
+    }
+    app.appendChild(chooser);
+    close.focus();
+    return;
+  }
 
   if (state === "detail") {
     const target = rows.find((row) => !row.dataset.href) || rows[0];

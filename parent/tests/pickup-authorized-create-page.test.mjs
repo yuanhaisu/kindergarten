@@ -158,6 +158,8 @@ function createHarness(t, overrides = {}) {
       render() { return vue.h("main", [this.$slots.default?.(), this.$slots.bottom?.()]) }
     },
     DnaPage,
+    readWechatNavigationMetrics: () => ({ top: 47, contentHeight: 44, height: 91 }),
+    navigationBarStyle: ({ top, height }) => ({ paddingTop: top + "px", minHeight: height + "px" }),
     DnaCard,
     DnaButton,
     DnaStateBlock,
@@ -254,6 +256,9 @@ test("添加授权人 DNA B 默认态使用组件与 token，手机号独立行�
   assert.match(source, /import DnaButton from "@\/dna\/DnaButton\.vue"/)
   assert.match(source, /import DnaStateBlock from "@\/dna\/DnaStateBlock\.vue"/)
   assert.match(html, /class="page-title">添加授权人/)
+  for (const name of ["form-card", "extra-card", "perm-card"]) {
+    assert.ok(html.includes(`<view class="${name}">`), `${name} 应在页面内层应用留白`)
+  }
   assert.match(html, /data-field="phone"/)
   assert.match(html, /短信验证即将开放/)
   assert.match(html, /提交审核/)
@@ -295,6 +300,8 @@ test("提交失败保留表单并提供重试，重试成功后返回列表", as
   await harness.api.handleSubmit()
   const failedHtml = await harness.render()
   assert.match(failedHtml, /网络不太稳定/)
+  assert.match(failedHtml, /重试提交/)
+  assert.doesNotMatch(failedHtml, /class="fail-retry"/)
   assert.equal(harness.api.form.value.name, "陈秀兰")
   assert.equal(harness.api.form.value.phone, "13700004418")
   assert.equal(harness.api.submitting.value, false)

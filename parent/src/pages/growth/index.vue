@@ -428,12 +428,12 @@ onUnload(() => boundaryWatch.stop())
         <view class="head-actions">
           <button class="album-link" :disabled="pageLocked" @click="goGrowthAlbum">成长相册</button>
           <button
-            class="icon-btn"
+            class="album-link"
             aria-label="打开班级相册"
             :disabled="pageLocked"
             @click="goClassAlbum"
           >
-            <text class="album-glyph">册</text>
+            班级相册
           </button>
         </view>
       </header>
@@ -470,6 +470,7 @@ onUnload(() => boundaryWatch.stop())
         v-else-if="showEmpty"
         state="empty"
         title="还没有成长记录"
+        action-size="md"
         description="老师记录下孩子在园的瞬间后，会出现在这里。"
         action-text="看看班级相册"
         @action="goClassAlbum"
@@ -711,13 +712,16 @@ onUnload(() => boundaryWatch.stop())
 }
 
 .album-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
   height: $component-input-height;
   margin: 0;
   padding: 0 $spacing-sm;
-  border: 0;
-  border-bottom: 1rpx solid $color-identity-dna-hair-strong;
-  border-radius: 0;
-  background: transparent;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-card-soft;
   color: $color-identity-dna-pine;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
@@ -725,7 +729,6 @@ onUnload(() => boundaryWatch.stop())
 }
 
 .album-link::after,
-.icon-btn::after,
 .filter-chip::after,
 .photo-tile::after,
 .comment-btn::after,
@@ -736,30 +739,8 @@ onUnload(() => boundaryWatch.stop())
   border: 0;
 }
 
-.album-link[disabled],
-.icon-btn[disabled] {
+.album-link[disabled] {
   opacity: 0.55;
-}
-
-.icon-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: $component-input-height;
-  height: $component-input-height;
-  margin: 0;
-  padding: 0;
-  border: 1rpx solid $color-identity-dna-hair;
-  border-radius: $border-radius-full;
-  background: $color-identity-dna-card-soft;
-  color: $color-identity-dna-pine;
-}
-
-.album-glyph {
-  font-family: $typography-font-family-serif;
-  font-size: $typography-font-size-h2;
-  font-weight: $typography-font-weight-normal;
-  line-height: 1;
 }
 
 .filters-scroll {
@@ -1265,7 +1246,7 @@ onUnload(() => boundaryWatch.stop())
   border-radius: $border-radius-full;
   background: $color-identity-dna-bone-cool;
   color: $color-identity-dna-pine;
-  font-size: $typography-font-size-display2;
+  font-size: calc($typography-font-size-display2 / 2rpx * 1px);
   font-weight: $typography-font-weight-normal;
   line-height: 1;
 }

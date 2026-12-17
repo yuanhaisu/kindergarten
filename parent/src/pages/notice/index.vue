@@ -347,7 +347,7 @@ onPullDownRefresh(() => {
 
 .back-glyph {
   font-family: $typography-font-family-serif;
-  font-size: $typography-font-size-display3;
+  font-size: calc($typography-font-size-display3 / 2rpx * 1px);
   line-height: 1;
 }
 

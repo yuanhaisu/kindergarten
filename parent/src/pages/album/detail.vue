@@ -247,7 +247,7 @@ function reportPhotoSave(photo) {
 
 async function saveCurrent() {
   const photo = currentPhoto.value
-  if (!photo || saving.value || mediaError.value) return
+  if (!photo || refreshing.value || saving.value || mediaError.value) return
   const url = String(photo.file_url || photo.thumb_url || "").trim()
   if (!url) {
     uni.showToast({ title: "图片地址无效", icon: "none" })
@@ -350,8 +350,12 @@ onLoad((query) => {
       </view>
 
       <view class="viewer-stage" @touchstart="onStageTouchStart" @touchend="onStageTouchEnd">
+        <view v-if="refreshing" class="viewer-error" role="status">
+          <view class="viewer-spinner" aria-hidden="true" />
+          <text class="viewer-error-title">正在刷新图片…</text>
+        </view>
         <image
-          v-if="currentPhoto && !mediaError"
+          v-else-if="currentPhoto && !mediaError"
           class="viewer-image"
           :src="currentPhoto.file_url || currentPhoto.thumb_url"
           mode="aspectFit"
@@ -366,17 +370,17 @@ onLoad((query) => {
       </view>
 
       <view class="viewer-nav-row">
-        <view class="viewer-nav" :class="{ 'is-disabled': !canPrev || refreshing }" aria-label="上一张" @click="stepPreview(-1)">
+        <view v-if="photos.length > 1" class="viewer-nav" :class="{ 'is-disabled': !canPrev || refreshing }" aria-label="上一张" @click="stepPreview(-1)">
           <text>{{ ICON.left }}</text>
         </view>
         <text class="viewer-count">第 {{ preview.index + 1 }} / {{ photos.length }} 张</text>
-        <view class="viewer-nav" :class="{ 'is-disabled': !canNext || refreshing }" aria-label="下一张" @click="stepPreview(1)">
+        <view v-if="photos.length > 1" class="viewer-nav" :class="{ 'is-disabled': !canNext || refreshing }" aria-label="下一张" @click="stepPreview(1)">
           <text>{{ ICON.right }}</text>
         </view>
       </view>
 
-      <view class="viewer-actions">
-        <DnaButton type="primary" size="lg" :disabled="saving || Boolean(mediaError)" pill @click="saveCurrent">
+      <view v-if="currentPhoto && !refreshing && !mediaError" class="viewer-actions">
+        <DnaButton type="primary" size="lg" :disabled="saving" pill @click="saveCurrent">
           {{ saving ? "保存中…" : "保存原图" }}
         </DnaButton>
       </view>
@@ -486,7 +490,7 @@ onLoad((query) => {
   display: flex;
   flex-direction: column;
   padding: $spacing-xl $spacing-xl calc(#{$spacing-xl} + env(safe-area-inset-bottom));
-  background: rgba(13, 32, 20, 0.94);
+  background: $color-identity-dna-pine;
 }
 
 .viewer-scrim {
@@ -554,6 +558,18 @@ onLoad((query) => {
   gap: $spacing-xl;
 }
 
+.viewer-spinner {
+  width: $spacing-xl;
+  height: $spacing-xl;
+  border: 4rpx solid $color-identity-dna-sage-soft;
+  border-top-color: $color-identity-dna-bone;
+  border-radius: 50%;
+  animation: album-spin 0.8s linear infinite;
+}
+@keyframes album-spin {
+  to { transform: rotate(360deg); }
+}
+
 .viewer-error-title {
   color: $color-identity-dna-bone;
   font-size: $typography-font-size-lg;
@@ -588,6 +604,7 @@ onLoad((query) => {
 }
 
 .viewer-count {
+  margin: 0 auto;
   color: $color-identity-dna-bone;
   font-size: $typography-font-size-base;
   line-height: 1.4;

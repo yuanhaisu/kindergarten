@@ -72,6 +72,7 @@ function createRequestLayer(uni, auth) {
     clearScopedCaches() {},
     getRefreshToken: auth.getRefreshToken,
     getToken: auth.getToken,
+    getSessionVersion: () => 0,
     setRefreshToken() {},
     setToken() {},
     setUser() {},

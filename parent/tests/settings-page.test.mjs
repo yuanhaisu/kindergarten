@@ -65,7 +65,7 @@ function createSettingsHarness(t, overrides = {}) {
     else globalThis.uni = previousUni
   })
 
-  const PageShell = {
+  const DnaPage = {
     props: ["bottomSpace", "maxWidth"],
     render() { return vue.h("main", this.$slots.default?.()) }
   }
@@ -78,7 +78,7 @@ function createSettingsHarness(t, overrides = {}) {
     normalizeSettings: (data) => data || SETTINGS,
     updateSettings: async (payload) => { updates.push(payload) },
     logout: async () => {},
-    PageShell,
+    DnaPage,
     ...overrides.bindings
   }
   const component = new Function(...Object.keys(bindings), compiledPage)(...Object.values(bindings))
@@ -120,4 +120,26 @@ test("设置页写入手机号可见性时只提交该键，不写兼容字段 a
 
   assert.deepEqual(harness.updates, [{ privacy: { show_phone_to_teacher: false } }])
   assert.equal(JSON.stringify(harness.updates).includes("allow_class_share"), false)
+})
+
+test("设置页只解释未接入能力，版本状态以微信结果为准", async t => {
+  const h = createSettingsHarness(t)
+  await h.load()
+  h.api.toggleDisclosure("quiet")
+  assert.match(await h.render(), /暂不支持按时段免打扰/)
+  h.api.toggleDisclosure("delete")
+  assert.match(await h.render(), /退出登录会保留账号/)
+  h.api.checkUpdate()
+  assert.match(await h.render(), /无法获取版本信息/)
+  const callbacks = []
+  globalThis.uni.getUpdateManager = () => ({ onCheckForUpdate: cb => callbacks.push(cb) })
+  h.api.checkUpdate()
+  h.api.checkUpdate()
+  assert.equal(callbacks.length, 1)
+  assert.match(await h.render(), /正在等待微信/)
+  callbacks[0]({hasUpdate:true})
+  assert.match(await h.render(), /有新版本/)
+  callbacks[0]({hasUpdate:false})
+  assert.match(await h.render(), /已是最新版本/)
+  assert.deepEqual(h.updates, [])
 })

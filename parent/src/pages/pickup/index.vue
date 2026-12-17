@@ -871,7 +871,7 @@ onPullDownRefresh(loadData)
         </view>
       </view>
 
-      <DnaCard custom-class="status-card">
+      <DnaCard class="status-card">
         <text class="card-overline">今天 · {{ todayDateText }}<text v-if="todayWeekday"> {{ todayWeekday }}</text></text>
         <view class="status-headline">
           <text class="status-title">{{ statusMain }}</text>
@@ -899,7 +899,7 @@ onPullDownRefresh(loadData)
         </view>
       </DnaCard>
 
-      <DnaCard v-if="todayState !== 'picked_up'" :padded="false" custom-class="designate-card">
+      <DnaCard v-if="todayState !== 'picked_up'" class="designate-card">
         <view class="designate-head">
           <text class="designate-title">今天谁来接</text>
           <DnaButton
@@ -928,7 +928,7 @@ onPullDownRefresh(loadData)
         <text v-if="designatedState === 'auth_invalid'" class="designate-desc">原接走人的授权已失效，请重新指定。</text>
       </DnaCard>
 
-      <DnaCard custom-class="code-card">
+      <DnaCard class="code-card">
         <view v-if="primaryAction.kind === 'code'" class="code-ready">
           <view class="code-head">
             <text class="code-title">接送码已就绪</text>
@@ -1068,7 +1068,7 @@ onPullDownRefresh(loadData)
 
 .pickup-overline {
   color: $color-identity-dna-ink-bone;
-  font-size: $typography-font-size-xs2;
+  font-size: $typography-font-size-caption;
   font-weight: $typography-font-weight-semibold;
   letter-spacing: 0.14em;
   line-height: 1.4;
@@ -1084,12 +1084,13 @@ onPullDownRefresh(loadData)
 }
 
 .status-card {
+  display: block;
   margin-bottom: $spacing-md;
 }
 
 .card-overline {
   color: $color-identity-dna-ink-card;
-  font-size: $typography-font-size-xs2;
+  font-size: $typography-font-size-caption;
   font-weight: $typography-font-weight-semibold;
   letter-spacing: 0.14em;
   line-height: 1.4;
@@ -1107,7 +1108,7 @@ onPullDownRefresh(loadData)
   min-width: 0;
   color: $color-identity-dna-pine;
   font-family: $typography-font-family-serif;
-  font-size: $typography-font-size-display3;
+  font-size: calc($typography-font-size-display3 / 2rpx * 1px);
   font-weight: $typography-font-weight-normal;
   line-height: 1.22;
 }
@@ -1170,14 +1171,14 @@ onPullDownRefresh(loadData)
 
 .tl-note {
   color: $color-identity-dna-ink-card;
-  font-size: $typography-font-size-xs2;
+  font-size: $typography-font-size-caption;
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
 
 .designate-card {
+  display: block;
   margin-bottom: $spacing-md;
-  padding: $spacing-sm $spacing-lg;
 }
 
 .designate-head {
@@ -1246,11 +1247,12 @@ onPullDownRefresh(loadData)
   display: block;
   margin-top: $spacing-xs;
   color: $color-identity-dna-terracotta-text;
-  font-size: $typography-font-size-xs2;
+  font-size: $typography-font-size-caption;
   line-height: 1.5;
 }
 
 .code-card {
+  display: block;
   margin-bottom: $spacing-md;
 }
 
@@ -1393,7 +1395,7 @@ onPullDownRefresh(loadData)
 
 .manage-sub {
   color: $color-identity-dna-ink-card;
-  font-size: $typography-font-size-xs2;
+  font-size: $typography-font-size-caption;
   line-height: 1.5;
 }
 
@@ -1419,7 +1421,7 @@ onPullDownRefresh(loadData)
   border-radius: $border-radius-full;
   background: $color-identity-dna-terracotta-soft;
   color: $color-identity-dna-pine;
-  font-size: $typography-font-size-xs2;
+  font-size: $typography-font-size-caption;
   font-weight: $typography-font-weight-medium;
   line-height: 1.5;
 }

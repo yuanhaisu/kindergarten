@@ -13,7 +13,7 @@
   "sharedHash": "039eeae5e0b64710889ddf2376aa2015d4c622bb62f761cf3154d3b5471c3b9b",
   "pages": {
     "01-home": {
-      "codeHash": "1967c3f3161eb2d857e7b0e857a1107e54d2ad3075c6e80cdf36c593149e4212",
+      "codeHash": "7b6cba278f4e1ba83590b14841db99d46b5aeabca39f6029428640dffe917054",
       "shots": [
         {
           "file": "preview.png",
@@ -47,7 +47,7 @@
       ]
     },
     "17-pickup": {
-      "codeHash": "8104090b54ede72ca149b38e7e2c0dd5cc01f407bbc4c94e12e11f8cb980ab62",
+      "codeHash": "7fe1122343a093feb95947a77eb90a4ee34c1d82b6985a4b3f2c19fe18964a12",
       "shots": [
         {
           "file": "preview-away.png",
@@ -70,7 +70,7 @@
       ]
     },
     "31-profile": {
-      "codeHash": "0b1483237865510d21ef87fe53be12ebd8fed8fdfa43b829c069bf94a08a3101",
+      "codeHash": "6db2a687e37e192826602421c9f8c89ba22374ac026c4c3c8ac62e8949de9dd2",
       "shots": [
         {
           "file": "preview-switch.png",
@@ -87,7 +87,7 @@
       ]
     },
     "02-login": {
-      "codeHash": "c9ee16305fb6426ef1afc3d2e814c7644e0f3fbab15c4666745804ebc4d540af",
+      "codeHash": "863d4132307a53070aa4a7b148e80bb8288bc627f3f24f90e61250cd97996c84",
       "shots": [
         {
           "file": "preview.png",
@@ -121,18 +121,18 @@
       ]
     },
     "04-consent": {
-      "codeHash": "d4f0465a511c1a61edd6fc828daf9911061acbd0f87feee3306b263393c50160",
+      "codeHash": "658e6c3eba97f3ec5fd38d042cdad943148bc0a331aae77a9497d8e0cb86c961",
       "shots": [
         {
           "file": "preview.png",
-          "sha256": "6dca0da26be8d11428f996b9a1fc7dff387ca970ad4c8e1d9502395c190b66e9",
+          "sha256": "d4188f82ea1f46980c0f3d0ef2265763e0152576fbb339a77499df02a9921bf3",
           "width": 780,
           "height": 1688
         }
       ]
     },
     "05-policy": {
-      "codeHash": "57c881a42eca7c97d2d67b302cc6d9e4c2d34398d41adfde0e66a5908c232664",
+      "codeHash": "4d4d3f788f17e8ff74ccbb0c6869677eaf5897d4df98aea01ef69fdb53e2c802",
       "shots": [
         {
           "file": "preview.png",
@@ -143,7 +143,7 @@
       ]
     },
     "06-notice-index": {
-      "codeHash": "9646468fcc23e1174566863dc90c5ffab77b88122bc8c084a1c6f681152f3977",
+      "codeHash": "ea6710b4568c2e2e0993e34c44f85aa5f74000c6999448d6cb1c19768b908a5e",
       "shots": [
         {
           "file": "preview-confirmed.png",
@@ -172,7 +172,7 @@
       ]
     },
     "07-notice-detail": {
-      "codeHash": "2566f1f170dbea457bde8ab4a2327125f02676491a64e7b4125cb5a69b8e53b4",
+      "codeHash": "2a9c1a367bc67fe5842b3aa553c0abec8ade15f383832b592404646580270d32",
       "shots": [
         {
           "file": "preview-bc-signup.png",
@@ -189,7 +189,7 @@
       ]
     },
     "07a-notice-confirm": {
-      "codeHash": "6b91031b53df24c4af6a89a7a2ee97dcfcfbab97ab028353581b161328bd2fa1",
+      "codeHash": "eb400873015246e94e13f151bf5582b57c7f0aaac996c3ca173457724367aa87",
       "shots": [
         {
           "file": "preview-confirmed.png",
@@ -258,7 +258,7 @@
       ]
     },
     "10-leave-detail": {
-      "codeHash": "00310d5707733860be805feb83baa92ca7b2deb5604824a9258d6c659ec97f78",
+      "codeHash": "2a2dce066e14dbd4e7d0f809f92e3d33f81c42b7bbce1c39b4da2924c1298b21",
       "shots": [
         {
           "file": "preview-cancelled.png",
@@ -275,7 +275,7 @@
       ]
     },
     "12-growth-detail": {
-      "codeHash": "c069836087f16553fd4329f0c3e0923927664b10dd22af23755fde68a23d6a6e",
+      "codeHash": "bda42d03a8f0c35e65c9908c409fb8e237369d3c4bf2548c4bff279f62b3cd39",
       "shots": [
         {
           "file": "preview.png",
@@ -286,7 +286,7 @@
       ]
     },
     "13-growth-album": {
-      "codeHash": "6e2d31e8d6d9df1094595734aa422caba97b40e16a3c8823923f7fc194507211",
+      "codeHash": "53f2badc4ccc53feba844a67a544651c4ae4ca8d6f07bcc4081c40f095359063",
       "shots": [
         {
           "file": "preview.png",
@@ -297,7 +297,7 @@
       ]
     },
     "15-album-index": {
-      "codeHash": "2e638b0524c53796d58ebb4314c36adaa90febf73be1b0e4a3e39f7b193f118f",
+      "codeHash": "493f8dc0eefcf847f6202434ea2e4af8e628909262cd153371827cd7acc46cae",
       "shots": [
         {
           "file": "preview-empty.png",
@@ -314,7 +314,7 @@
       ]
     },
     "16-album-detail": {
-      "codeHash": "0ad995a3e87fb69467a4fd7164d372be63f23969bdd758ae91abacfb652e3cd5",
+      "codeHash": "f49c553261ffdfd04c67000bf38c5c5ffd185178d00d839235eedbf8e10d3850",
       "shots": [
         {
           "file": "preview.png",
@@ -359,7 +359,7 @@
       ]
     },
     "20-pickup-authorized-create": {
-      "codeHash": "cd08ed1828cb5c47c3366a3bfd6fa6add57470e62250a9eb76cc1ba35b619e7c",
+      "codeHash": "b37466c639993968c3b68a585618e1fc811bdbd8933e0d24bdd964dbaa36afb8",
       "shots": [
         {
           "file": "preview.png",
@@ -506,7 +506,7 @@
       ]
     },
     "25-class": {
-      "codeHash": "f6d8590b6d75313805e0687c29fc46fd207076556c85da642d26659f7c2511f5",
+      "codeHash": "f253027be455e5427ee79c785822bd13965ed10c5d6179bfded65fd3afba6968",
       "shots": [
         {
           "file": "preview.png",
@@ -528,7 +528,7 @@
       ]
     },
     "27-student": {
-      "codeHash": "998316f6beb8ac48a7ef1c1706fb4528fa7167e6a5d92eda5f726c4a8c840e5e",
+      "codeHash": "934077870b234799e83fc864c78d901653dd4f7b9f817bd0e39d117eb760ba81",
       "shots": [
         {
           "file": "preview.png",
@@ -539,7 +539,7 @@
       ]
     },
     "29-settings": {
-      "codeHash": "077243bb3ac3893cd75291b69434ade518e888244e351a34c6a77807d8a0939f",
+      "codeHash": "b639fbfafe8f16b5a9bf5ba35c3425d72046808fec550aabd7087c138c7675d2",
       "shots": [
         {
           "file": "preview.png",
@@ -550,7 +550,7 @@
       ]
     },
     "30-messages": {
-      "codeHash": "4f3dddbcdc1b507788e81f3390d980b9647cb46fb7279dec6a75dfcb25975dcc",
+      "codeHash": "446953e7248b73cd3e96f9e9fc467f91ad5bc043c44b2ae3629eeae898199cce",
       "shots": [
         {
           "file": "preview-detail.png",

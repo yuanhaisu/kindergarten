@@ -908,6 +908,7 @@ onShow(() => {
           size="lg"
           pill
           :disabled="!canSubmit"
+          muted-disabled
           :aria-busy="submitting"
           @click="handleSubmit"
         >
@@ -1661,17 +1662,6 @@ onShow(() => {
 .dock-submit {
   flex: 1;
   min-height: 88rpx;
-  border-radius: $border-radius-full;
-  background: $color-identity-dna-pine;
-  color: $color-identity-dna-bone;
-  font-size: $typography-font-size-md;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 88rpx;
-}
-
-.dock-submit.is-disabled {
-  background: $color-identity-dna-hair-soft;
-  color: $color-identity-dna-ink-blue;
 }
 
 .mismatch {

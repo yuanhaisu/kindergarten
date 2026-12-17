@@ -256,15 +256,16 @@ boundaryWatch = watchModuleBoundary("album", () => {
       v-else-if="hasLoaded && albums.length === 0"
       state="empty"
       title="还没有相册"
+      action-size="md"
       description="老师上传照片后会显示在这里"
       action-text="回到首页"
       @action="goHome"
     />
 
     <view v-else class="album-body">
-      <view class="page-head">
-        <text class="page-title">班级相册</text>
-        <text class="page-sub">{{ className }} · 共 {{ total }} 个相册</text>
+      <view class="page-head" aria-label="班级相册">
+        <text class="page-title">{{ className }}</text>
+        <text class="page-sub">共 {{ total }} 个相册</text>
       </view>
 
       <view v-if="readOnly" class="readonly-banner" role="status">
@@ -284,8 +285,8 @@ boundaryWatch = watchModuleBoundary("album", () => {
         </view>
       </button>
 
-      <text class="album-section-title">全部相册</text>
-      <view class="album-grid">
+      <text v-if="restAlbums.length" class="album-section-title">全部相册</text>
+      <view v-if="restAlbums.length" class="album-grid">
         <button
           v-for="(album, index) in restAlbums"
           :key="album.id"
@@ -458,7 +459,7 @@ $album-hairline: 1rpx;
   bottom: 0;
   left: 0;
   // 精选封面压暗渐变是设计稿唯一允许的局部渐变，用于保证白字可读。
-  background: linear-gradient(180deg, transparent 40%, rgba(23, 50, 32, 0.88) 100%);
+  background: linear-gradient(180deg, transparent 25%, rgba($color-identity-dna-pine, 0.76) 68%, rgba($color-identity-dna-pine, 0.9) 100%);
 }
 
 .feature-tag {

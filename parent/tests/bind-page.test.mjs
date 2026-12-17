@@ -489,8 +489,9 @@ test("扫码取消保留表单，权限拒绝只提示且手输仍可提交", as
 })
 
 test("409 渲染 B 已绑定卡，换学号与切换孩子动作可用且不泄露服务端文案", async (t) => {
+  let attempts = 0
   const harness = createBindHarness(t, {
-    bindStudent: async () => { throw { code: 40900, message: "内部绑定细节" } }
+    bindStudent: async () => { attempts++; throw { code: 40900, message: "内部绑定细节" } }
   })
   await harness.load()
   harness.api.onInput({ detail: { value: "AbC_123" } })
@@ -501,6 +502,14 @@ test("409 渲染 B 已绑定卡，换学号与切换孩子动作可用且不泄�
   assert.match(html, /这个孩子已经在你的账号下。可以在「我的」里切换孩子，或向老师索取另一个孩子的学号。/)
   assert.match(html, /换个学号/)
   assert.match(html, /去切换孩子/)
+  assert.doesNotMatch(html, /class="submit-button"/)
+  harness.api.onInput({ detail: { value: " AbC_123 " } })
+  assert.equal(harness.api.canSubmit.value, false)
+  await harness.api.submitCode("AbC_123")
+  assert.equal(attempts, 1)
+  harness.api.onInput({ detail: { value: "AbC_124" } })
+  assert.equal(harness.api.canSubmit.value, true)
+  assert.doesNotMatch(await harness.render(), /去切换孩子/)
   assert.doesNotMatch(html, /内部绑定细节/)
 
   harness.api.goSwitchChild()

@@ -17,6 +17,17 @@ export function toBindError(err) {
     }
   }
 
+  if (code === 40902) {
+    return {
+      kind: "ambiguous",
+      title: "这个学号对应多个孩子",
+      body: "请联系园所核对学号后重新输入。",
+      action: "重新输入",
+      refill: true,
+      switchChild: false
+    }
+  }
+
   if (code === 40900 || code === 409) {
     return {
       kind: "bound",

@@ -9,6 +9,7 @@
  */
 import { computed, nextTick, ref, watch } from "vue"
 import { onLoad, onUnload } from "@dcloudio/uni-app"
+import { isHiddenPage, redirectUnavailable } from "@/utils/unavailable.mjs"
 import { ensureLogin } from "@/utils/login"
 import { fetchFeedbackList, submitFeedback } from "@/api/parent-feedback"
 import { formatMonthDayWeekday, localDateKey } from "@/utils/time"
@@ -244,7 +245,9 @@ watch(content, (value) => {
   }
 })
 
+const hidden = isHiddenPage("pages/feedback/index")
 onLoad(() => {
+  if (hidden) return redirectUnavailable()
   loadList()
 })
 
@@ -255,7 +258,7 @@ onUnload(() => {
 </script>
 
 <template>
-  <PageShell :bottom-space="barSpace" max-width="430px">
+  <PageShell v-if="!hidden" :bottom-space="barSpace" max-width="430px">
     <template v-if="!showSuccess">
       <!-- ===== 反馈便笺 ===== -->
       <view class="note-card" :class="{ 'is-locked': submitting }">

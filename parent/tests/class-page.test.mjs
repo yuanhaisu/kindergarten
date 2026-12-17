@@ -148,9 +148,26 @@ function createClassHarness(t, overrides = {}) {
   }
 }
 
-test("25/26 自绘页头在源码与构建产物均关闭原生导航栏", () => {
+test("微信端即使 uni 没有同步度量也能避让状态栏和胶囊", t => {
+  const previous = globalThis.wx
+  t.after(() => {
+    if (previous === undefined) delete globalThis.wx
+    else globalThis.wx = previous
+  })
+  globalThis.wx = WECHAT_390X844
+  assert.deepEqual(navigationBarStyle(readWechatNavigationMetrics(), { reserveCapsule: true }), {
+    paddingTop: "47px", minHeight: "91px", paddingRight: "99px"
+  })
+})
+
+test("自绘页头在源码与构建产物均关闭原生导航栏", () => {
   const pages = JSON.parse(readFileSync(PAGES_FILE, "utf8"))
-  for (const pagePath of ["pages/class/index", "pages/calendar/index"]) {
+  for (const pagePath of [
+    "pages/class/index", "pages/calendar/index", "pages/unavailable/index",
+    "pages/notice/index", "pages/notice/detail",
+    "pages/leave/index", "pages/leave/create", "pages/leave/detail",
+    "pages/pickup/authorized", "pages/pickup/authorized-create"
+  ]) {
     const page = pages.pages.find((item) => item.path === pagePath)
     assert.equal(page?.style?.navigationStyle, "custom", `${pagePath} source navigationStyle`)
 

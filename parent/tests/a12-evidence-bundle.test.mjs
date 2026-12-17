@@ -4,6 +4,7 @@ import { createHash } from "node:crypto"
 import { readFileSync, readdirSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { pageFingerprint } from "../../scripts/parent-dna-sync.mjs"
 
 const ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))))
 const BUNDLE = join(ROOT, "docs/design-evidence/a12-kindergarten-switch")
@@ -388,9 +389,51 @@ test("A12 toolchain declaration matches the captured runtime", () => {
   assert.match(kgs0002, /loading\/empty\/403 仅 Unit/, "KGS-0002 uncovered runtime states disclosed")
 })
 
-test("A12 evidence does not accept 31-profile", () => {
+test("A12 园所切换不能替代 31-profile 的独立页面验收", () => {
+  const a12 = readJson(join(BUNDLE, "manifest.json"))
+  assert.ok(a12.limitations.includes("31-profile remains pending; profile screenshots are entry/return evidence only."))
   const lock = readJson(join(ROOT, "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"))
-  assert.equal(lock.pages["31-profile"].status, "pending")
-  assert.equal(lock.pages["31-profile"].codeSha256, null)
-  assert.equal(lock.pages["31-profile"].reviewedAt, null)
+  const page = lock.pages["31-profile"]
+  if (page.status === "pending") {
+    // 首次登记为空，reopen 后保留当前指纹。两种情况都不能持有验收证据。
+    if (page.codeSha256 !== null) {
+      assert.equal(page.route, "pages/profile/index")
+      const current = pageFingerprint(page.route)
+      assert.equal(page.codeSha256, current.sha256)
+      assert.equal(page.depsSha, current.depsSha)
+    }
+    assert.equal(page.reviewedAt, null)
+    assert.ok(!page.evidence)
+    return
+  }
+
+  assert.equal(page.status, "accepted")
+  assert.match(page.reviewedAt, /^\d{4}-\d{2}-\d{2}$/)
+  assert.match(page.codeSha256, /^[a-f0-9]{64}$/)
+  assert.equal(page.evidence.manifest, "docs/design-evidence/parent/31-profile.json")
+  const path = join(ROOT, page.evidence.manifest)
+  assertBytes(path, page.evidence.sha256, "独立的个人页验收清单")
+  const targets = readJson(path).targets
+  assert.equal(targets.length, 1)
+  const [target] = targets
+  assert.equal(target.surface, "parent")
+  assert.equal(target.targetType, "page")
+  assert.equal(target.targetId, "31-profile")
+  assert.equal(target.route, "pages/profile/index")
+  assert.equal(target.source, "parent/src/pages/profile/index.vue")
+  assert.equal(target.codeSha256, page.codeSha256)
+  assert.equal(target.designSha256, page.designSha)
+  const historical = new Set(a12.artifacts.map(item => item.sha256))
+  for (const state of ["default", "switch-child"]) {
+    const shot = target.screenshots.find(item => item.state === state)
+    assert.ok(shot && !historical.has(shot.sha256), state)
+    const review = target.reviews.find(item => item.state === state)
+    assert.equal(review.screenshotSha256, shot.sha256)
+    for (const key of ["reviewer", "semanticGate", "mcpVision"]) {
+      assert.equal(review[key].verdict, "PASS", state + " " + key)
+    }
+    assert.ok(target.interactions.some(item => item.state === state && item.ok &&
+      item.targetId === target.targetId && item.buildSha256 === target.build.sha256 &&
+      item.screenshotSha256 === shot.sha256), state)
+  }
 })

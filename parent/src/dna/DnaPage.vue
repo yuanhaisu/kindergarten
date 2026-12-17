@@ -16,10 +16,12 @@
 
 <script setup>
 import { computed } from "vue"
+import { readWechatNavigationMetrics } from "./navigationLayout"
 
 const props = defineProps({
   padded: { type: Boolean, default: true },
   flushTop: { type: Boolean, default: false },
+  customHeader: { type: Boolean, default: false },
   showRule: { type: Boolean, default: false },
   bottomSpace: { type: String, default: "176rpx" },
   safeBottom: { type: Boolean, default: true },
@@ -30,6 +32,7 @@ const rootStyle = computed(() => props.maxWidth ? { maxWidth: props.maxWidth } :
 const bodyStyle = computed(() => {
   const space = props.bottomSpace || "0rpx"
   return {
+    ...(props.customHeader ? { paddingTop: `${readWechatNavigationMetrics().top}px` } : {}),
     paddingBottom: props.safeBottom ? `calc(${space} + env(safe-area-inset-bottom))` : space
   }
 })

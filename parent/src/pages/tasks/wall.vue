@@ -8,6 +8,7 @@
  */
 import { computed, nextTick, ref } from "vue"
 import { onLoad, onPageScroll, onPullDownRefresh, onReachBottom } from "@dcloudio/uni-app"
+import { isHiddenPage, redirectUnavailable } from "@/utils/unavailable.mjs"
 import { ensureLogin } from "@/utils/login"
 import { fetchPublicWall, withStudentScope } from "@/api/parent-task"
 import { formatClock, formatDayGroupLabel } from "@/utils/time"
@@ -245,21 +246,23 @@ async function handleRefresh() {
   await load(true)
 }
 
+const hidden = isHiddenPage("pages/tasks/wall")
 onLoad(() => {
+  if (hidden) return redirectUnavailable()
   load(true)
 })
 onPageScroll((event) => {
   scrollTopPx = Number(event?.scrollTop) || 0
   updateFixedBar()
 })
-onPullDownRefresh(handleRefresh)
+onPullDownRefresh(() => hidden ? uni.stopPullDownRefresh() : handleRefresh())
 onReachBottom(() => {
   if (showFeed.value) load(false)
 })
 </script>
 
 <template>
-  <PageShell ref="shellRef" :padded="false" bottom-space="48rpx" max-width="430px">
+  <PageShell v-if="!hidden" ref="shellRef" :padded="false" bottom-space="48rpx" max-width="430px">
     <!-- ===== 吸顶日期条：行内标题滚出视口后接棒 ===== -->
     <view v-if="showFeed && fixedVisible && fixedGroup" class="datebar-fixed">
       <view class="datebar-bar" />
