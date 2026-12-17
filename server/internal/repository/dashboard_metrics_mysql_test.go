@@ -21,7 +21,7 @@ func TestDashboardMetricsMySQL(t *testing.T) {
 	require.NoError(t, err)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
-	defer sqlDB.Close()
+	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
 	err = db.Connection(func(tx *gorm.DB) error {
 		for _, q := range []string{
 			"CREATE TEMPORARY TABLE leave_requests (kindergarten_id INT,status INT,start_date DATE,leave_type VARCHAR(16),deleted_at DATETIME)",
