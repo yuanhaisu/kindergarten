@@ -43,6 +43,7 @@ const unavailable = computed(() => moduleState.value === "unpurchased")
 const canGrant = computed(() => moduleState.value === "active")
 const boundaryWatch = watchModuleBoundary("growth", () => {
   moduleState.value = getModuleAccess("growth").state
+  updateGrowthTitle()
   closeWriteSheetsIfDenied()
 })
 const students = ref([])
@@ -675,6 +676,20 @@ async function loadExistingLog(id) {
 let pageOptions = {}
 let pageDataLoaded = false
 
+function updateGrowthTitle() {
+  const title = readOnly.value ? "成长记录（只读）" : pageOptions.id ? "编辑成长记录" : "添加成长记录"
+  uni.setNavigationBarTitle?.({ title })
+}
+
+function openGrowthHistory() {
+  const pages = typeof getCurrentPages === "function" ? getCurrentPages() : []
+  if (pages[pages.length - 2]?.route === "pages/growth/index") {
+    uni.navigateBack()
+    return
+  }
+  uni.navigateTo({ url: "/pages/growth/index" })
+}
+
 async function refreshEntitlements() {
   try {
     await ensureLogin()
@@ -685,6 +700,7 @@ async function refreshEntitlements() {
     console.warn("[growth-create] load entitlements failed:", err?.message || err)
     moduleState.value = getModuleAccess("growth").state
   }
+  updateGrowthTitle()
   closeWriteSheetsIfDenied()
   boundaryWatch.restart()
   entitlementReady.value = true
@@ -811,7 +827,7 @@ function buildPayload() {
   }
 }
 
-function capturePublishSnapshot() {
+function capturePublishSnapshot(payload = buildPayload()) {
   const grantSnapshot = {
     achievement_id: grant.value.achievement_id,
     student_ids: [...grant.value.student_ids],
@@ -819,6 +835,8 @@ function capturePublishSnapshot() {
   }
   return {
     scopeText: scopeText.value,
+    content: payload.content,
+    photoCount: payload.media.length,
     grant: grantSnapshot,
     grantTarget: grantSnapshot.student_ids.length ? [...grantSnapshot.student_ids] : [...form.value.student_ids]
   }
@@ -834,7 +852,7 @@ async function submit() {
   sheetOpen.value = false
   cancelBatch()
   const payload = buildPayload()
-  const snapshot = capturePublishSnapshot()
+  const snapshot = capturePublishSnapshot(payload)
   publishSnapshot.value = snapshot
   submitting.value = true
   submitError.value = ""
@@ -940,7 +958,6 @@ async function pickWholeClass() {
       <view v-else-if="readOnly" class="readonly-page">
         <view class="page-head">
           <view class="head-copy">
-            <text class="page-title">{{ isEdit ? "编辑成长记录" : "写成长记录" }}</text>
             <text class="date-label">{{ dateAnchor.main }} · {{ dateAnchor.sub }}</text>
           </view>
         </view>
@@ -992,17 +1009,17 @@ async function pickWholeClass() {
         <view v-else class="state-card">
           <text class="state-title">成长记录已到期</text>
           <text class="state-copy">历史记录仍可查看，暂不可新增或编辑，请联系园所管理员续费。</text>
+          <button class="btn btn-ghost history-link" @click="openGrowthHistory">查看历史记录</button>
         </view>
       </view>
 
       <template v-else>
         <view class="page-head">
           <view class="head-copy">
-            <text class="page-title">{{ isEdit ? "编辑成长记录" : "写成长记录" }}</text>
             <view class="date-row">
-              <button class="date-arrow" :disabled="formLocked || isEdit" @click="prevDay" aria-label="前一天"><text class="icon">&#xea64;</text></button>
+              <button v-if="!formLocked" class="date-arrow" :disabled="isEdit" @click="prevDay" aria-label="前一天"><text class="icon">&#xea64;</text></button>
               <text class="date-label">{{ dateAnchor.main }} · {{ dateAnchor.sub }}</text>
-              <button class="date-arrow" :disabled="formLocked || nextDisabled" @click="nextDay" aria-label="后一天"><text class="icon">&#xea6e;</text></button>
+              <button v-if="!formLocked" class="date-arrow" :disabled="nextDisabled" @click="nextDay" aria-label="后一天"><text class="icon">&#xea6e;</text></button>
             </view>
           </view>
         </view>
@@ -1039,13 +1056,19 @@ async function pickWholeClass() {
           </view>
         </view>
 
+        <view v-else-if="publishState === 'publishing'" class="card success-summary" role="status">
+          <text class="block-title">{{ isEdit ? "正在保存" : "正在发布" }}，暂时无法编辑</text>
+          <text class="success-scope">{{ displayScopeText }}</text>
+          <text class="success-hint">照片 {{ publishSnapshot.photoCount }} 张 · 正文 {{ publishSnapshot.content.length }} 字</text>
+          <text v-if="publishSnapshot.content" class="readonly-content">{{ publishSnapshot.content }}</text>
+        </view>
         <template v-else>
           <section class="photo-block" aria-labelledby="photo-title">
             <view class="block-head">
               <text class="block-title" id="photo-title">照片</text>
               <text class="block-meta">{{ form.media.length }} / {{ MAX_PHOTOS }}</text>
             </view>
-            <view class="media-grid">
+            <view class="media-grid" :class="{ 'is-empty': !form.media.length }">
               <view
                 v-for="(media, index) in form.media"
                 :key="index"
@@ -1335,16 +1358,15 @@ async function pickWholeClass() {
         <template v-else>
           <view v-if="submitError" class="err-strip">
             <text class="err-text">{{ isEdit ? "保存失败" : "发布失败" }}：{{ submitError }}</text>
-            <button class="err-retry" @click="submit">重试</button>
           </view>
           <view class="dock-meta">
             <text class="dock-scope">{{ displayScopeText }}</text>
             <text class="dock-hint">
-              {{ publishState === 'publishing' ? "正在发布，请稍候" : publishState === 'error' ? "请检查网络后重试" : isEdit ? "保存后家长端同步更新" : "写一句即可发布" }}
+              {{ publishState === 'publishing' ? (isEdit ? "正在保存，请稍候" : "正在发布，请稍候") : publishState === 'error' ? "请检查网络后重试" : isEdit ? "保存后家长端同步更新" : "写一句即可发布" }}
             </text>
           </view>
           <text v-if="blockReasons.length" class="dock-reason">{{ blockReasons.join(" · ") }}</text>
-          <button class="btn btn-primary btn-block" :disabled="!canSubmit" @click="submit">{{ publishLabel }}</button>
+          <button class="btn btn-primary btn-block" :class="{ 'is-publishing': publishState === 'publishing' }" :disabled="!canSubmit" @click="submit">{{ publishLabel }}</button>
         </template>
       </view>
     </template>
@@ -1374,15 +1396,6 @@ async function pickWholeClass() {
   min-width: 0;
 }
 
-.page-title {
-  display: block;
-  color: $color-identity-dna-pine;
-  font-family: $typography-font-family-serif;
-  font-size: $typography-font-size-3xl;
-  font-weight: $typography-font-weight-normal;
-  line-height: 1.3;
-}
-
 .date-row {
   display: inline-flex;
   align-items: center;
@@ -1391,8 +1404,9 @@ async function pickWholeClass() {
 }
 
 .date-label {
-  color: $color-identity-dna-ink-bone;
-  font-size: $typography-font-size-caption;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-medium;
   line-height: 1.4;
 }
@@ -1403,7 +1417,7 @@ async function pickWholeClass() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xl;
 }
@@ -1570,7 +1584,7 @@ async function pickWholeClass() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-sage-deep;
   color: $color-identity-dna-bone;
   font-size: $typography-font-size-lg;
@@ -1657,6 +1671,14 @@ async function pickWholeClass() {
   gap: $spacing-md;
 }
 
+.media-grid.is-empty .photo-add {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 252rpx; // 空态拍照区按 126px 设计稿，添加照片后恢复方格。
+  aspect-ratio: auto;
+  background: $color-identity-dna-bone-cool;
+}
+
 .photo-tile,
 .photo-add {
   position: relative;
@@ -1679,6 +1701,7 @@ async function pickWholeClass() {
 
 .photo-add {
   display: flex;
+  font-size: calc($typography-font-size-2xl / 2rpx * 1px);
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -1700,7 +1723,7 @@ async function pickWholeClass() {
   justify-content: center;
   margin-bottom: $spacing-xs;
   border: 1rpx solid $color-identity-dna-hair;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-card;
   color: $color-identity-dna-pine;
   font-size: $typography-font-size-3xl;
@@ -1749,7 +1772,7 @@ async function pickWholeClass() {
   height: 56rpx;
   border: 6rpx solid $color-identity-dna-bone;
   border-top-color: $color-identity-dna-marigold-soft;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   animation: growth-spin 900ms linear infinite;
 }
 
@@ -1759,6 +1782,8 @@ async function pickWholeClass() {
 
 .photo-badge {
   position: absolute;
+  box-sizing: border-box;
+  border: 2rpx solid $color-identity-dna-card;
   left: $spacing-sm;
   bottom: $spacing-sm;
   max-width: calc(100% - #{$spacing-lg});
@@ -1766,9 +1791,9 @@ async function pickWholeClass() {
   padding: 0 $spacing-sm;
   display: inline-flex;
   align-items: center;
-  border-radius: $border-radius-full;
-  background: $color-identity-dna-card;
-  color: $color-identity-dna-pine;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-card;
   font-size: $typography-font-size-caption;
   font-weight: $typography-font-weight-medium;
 }
@@ -1783,7 +1808,7 @@ async function pickWholeClass() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-card;
   color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
@@ -1827,7 +1852,7 @@ async function pickWholeClass() {
   align-items: center;
   justify-content: center;
   border: 1rpx solid $color-identity-dna-hair-strong;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-card;
   color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-caption;
@@ -1901,6 +1926,7 @@ async function pickWholeClass() {
 }
 
 .extra-head {
+  font-size: calc($typography-font-size-2xl / 2rpx * 1px);
   display: flex;
   align-items: center;
   gap: $spacing-sm;
@@ -2022,7 +2048,7 @@ async function pickWholeClass() {
   justify-content: center;
   gap: $spacing-xs;
   border: 1rpx solid $color-identity-dna-hair;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-card-soft;
   color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-caption;
@@ -2087,13 +2113,14 @@ async function pickWholeClass() {
 }
 
 .sw {
+  font-size: calc($typography-font-size-2xl / 2rpx * 1px);
   position: relative;
   flex: none;
   width: 88rpx;
   height: 52rpx;
   padding: 0;
   border: 0;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-hair-strong;
 }
 
@@ -2111,7 +2138,7 @@ async function pickWholeClass() {
   left: 6rpx;
   width: 40rpx;
   height: 40rpx;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-card;
 }
 
@@ -2248,7 +2275,7 @@ async function pickWholeClass() {
   height: 88rpx;
   padding: 0 $spacing-md;
   border: 1rpx solid $color-identity-dna-hair;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-card-soft;
 }
 
@@ -2285,7 +2312,7 @@ async function pickWholeClass() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-sage-pale;
   color: $color-identity-dna-pine;
   font-size: $typography-font-size-sm;
@@ -2305,7 +2332,7 @@ async function pickWholeClass() {
   align-items: center;
   justify-content: center;
   border: 2rpx solid $color-identity-dna-hair-strong;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   color: transparent;
 }
 
@@ -2369,24 +2396,16 @@ async function pickWholeClass() {
   margin-bottom: $spacing-xs;
   padding: $spacing-sm $spacing-md;
   border-radius: $border-radius-lg;
-  background: $color-identity-dna-danger-soft;
+  background: $color-identity-dna-card;
+  border: 1px solid $color-identity-dna-danger;
   color: $color-identity-dna-danger;
-  font-size: $typography-font-size-sm;
+  font-size: $typography-font-size-md;
+  font-weight: $typography-font-weight-semibold;
 }
 
 .err-text {
   flex: 1;
   min-width: 0;
-}
-
-.err-retry {
-  flex: none;
-  min-height: 64rpx;
-  padding: 0 $spacing-sm;
-  border: 1rpx solid $color-identity-dna-danger;
-  border-radius: $border-radius-full;
-  color: $color-identity-dna-danger;
-  font-size: $typography-font-size-caption;
 }
 
 .btn {
@@ -2395,7 +2414,7 @@ async function pickWholeClass() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
 }
@@ -2419,13 +2438,19 @@ async function pickWholeClass() {
   opacity: 0.45;
 }
 
+.btn.btn-primary.is-publishing[disabled] {
+  opacity: 1;
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-bone;
+}
+
 .publish {
   width: 100%;
   min-height: 96rpx;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-pine;
   color: $color-identity-dna-bone;
   font-size: $typography-font-size-md;

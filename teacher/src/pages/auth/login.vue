@@ -163,8 +163,8 @@ onLoad(() => {
   border-radius: $border-radius-full;
   background: radial-gradient(
     circle,
-    rgba($color-brand-primary, 0.16) 0%,
-    rgba($color-brand-primary, 0) 68%
+    rgba($color-identity-dna-pine, 0.16) 0%,
+    rgba($color-identity-dna-pine, 0) 68%
   );
   transform: translate(-50%, -50%);
   pointer-events: none;
@@ -227,7 +227,7 @@ onLoad(() => {
   height: 100rpx; // 设计稿 50px
   padding: 0 $spacing-xl;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
+  background: $color-identity-dna-pine;
   color: $color-text-on-brand;
   font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-bold;
@@ -252,7 +252,7 @@ onLoad(() => {
 }
 
 .login-btn[disabled] {
-  background: $gradient-brand;
+  background: $color-identity-dna-pine;
   color: $color-text-on-brand;
 }
 
@@ -305,8 +305,8 @@ onLoad(() => {
 
 /* 选中态归暖阳橙（Warm-Dominance：选中/激活不走语义蓝） */
 .agree-box.is-checked {
-  border-color: $color-brand-primary;
-  background: $color-brand-primary;
+  border-color: $color-identity-dna-pine;
+  background: $color-identity-dna-pine;
 }
 
 .agree-check {
@@ -334,7 +334,7 @@ onLoad(() => {
 }
 
 .agree-link {
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
   text-decoration: underline;
 }
 

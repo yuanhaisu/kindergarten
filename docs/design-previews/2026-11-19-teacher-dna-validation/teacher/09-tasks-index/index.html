@@ -47,6 +47,12 @@
 
       <div class="task-list" id="task-list"></div>
 
+      <div class="state-block state-block--error" id="task-list-error" hidden role="alert">
+        <span class="state-mark" aria-hidden="true">!</span>
+        <p class="state-title">任务加载失败</p>
+        <p class="state-copy">网络异常，未获取到任务列表</p>
+        <button class="btn btn--primary" id="retry-list" type="button">重试</button>
+      </div>
       <div class="state-block" id="empty-state" hidden>
         <span class="state-mark" aria-hidden="true">＋</span>
         <p class="state-title">还没有亲子任务</p>

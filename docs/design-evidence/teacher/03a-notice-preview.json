@@ -1,0 +1,404 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-15T09:35:00.237Z",
+  "checkpoint": {
+    "uri": "docs/design-evidence/gate-checkpoint.json",
+    "sha256": "333aa87817fda4b7891a69068d2b9e860f36126697b2def27f48a7d4ef4c44a3"
+  },
+  "targets": [
+    {
+      "targetType": "design-surface",
+      "targetId": "03a-notice-preview",
+      "tier": "baseline",
+      "surface": "teacher",
+      "route": "pages/notice/create",
+      "source": "teacher/src/pages/notice/create.vue",
+      "query": null,
+      "designRef": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/03a-notice-preview",
+      "codeSha256": "0b02f81a0c9d32ab08bf9d3af84f60fc2f0a8acef945fbda4bf49bd9f9a203e5",
+      "depsSha": "f34530768af0bd1caa48e57c9e592536ca75d55ee37bb8e76754690953c708f4",
+      "designSha256": "4f816ea1710d30556943eb3b50fbe3bdc447773f0d474ae649d1ebe837d9443c",
+      "supportSha256": "13ad5f0414f5fa64524efb7524d99be0d45de5c176af859d4872a7d7c88f7a85",
+      "sharedSha256": "d9ff45c901c3f4b576c7bd39dbf915d0e718950d8cb04016ee1cf373ed06b06f",
+      "tokenSha256": "4cfca52cce87f5a6ef3c637ed86f5c292358eedea780794ecb6e0e87dddfd301",
+      "build": {
+        "sha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+        "commit": "fe101079773e64e9fc5b6c982d1272488e72faad",
+        "tree": "b3fe1e3a517a6699ae8e54f223a2362ddf035330",
+        "dirty": true,
+        "sourceSha256": "ffeb536e1b234f8e2be6eb86919fa3708193aa0675cd5ea3320f5df1517db673",
+        "designSourceSha256": "278a66a0895978f9c4d2465f7a5d352bd2e9f699ce8071854b1c9711c66594e6",
+        "createdAt": "2026-12-15T09:14:43.602Z"
+      },
+      "screenshots": [
+        {
+          "state": "default",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/03a-notice-preview/default/shot.png",
+          "sha256": "fd6a44f34ea83565396990ef1efd483a4c45c32ff8b1f6c4557eefe00321fd62",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:29:59.887Z"
+        },
+        {
+          "state": "validation",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/03a-notice-preview/validation/shot.png",
+          "sha256": "87b34bae43001e1f0c6089d94094f48cde2288f050a23ae63974281bc144ef79",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:29:06.785Z"
+        },
+        {
+          "state": "preview",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/03a-notice-preview/preview/shot.png",
+          "sha256": "c9ed103d08c94ae477cd04aba1221f7863f0b53d9ab0867610527590360350d6",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:29:17.440Z"
+        },
+        {
+          "state": "publish",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/03a-notice-preview/publish/shot.png",
+          "sha256": "d2097ec228d46bf919b7354ea870529c43008ced80e2197022d29c0507970a27",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:29:27.412Z"
+        },
+        {
+          "state": "error",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/03a-notice-preview/error/shot.png",
+          "sha256": "ed64c2cac25d26c215f4648e337d17d944ec873a7a8cabf01673ecd5890ea249",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:29:49.110Z"
+        }
+      ],
+      "reviews": [
+        {
+          "state": "default",
+          "screenshotSha256": "fd6a44f34ea83565396990ef1efd483a4c45c32ff8b1f6c4557eefe00321fd62",
+          "reviewer": {
+            "state": "default",
+            "screenshotSha256": "fd6a44f34ea83565396990ef1efd483a4c45c32ff8b1f6c4557eefe00321fd62",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:30:57.108Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/03a-notice-preview/default/reviewer.json",
+            "sha256": "01aa8cb26ff995eacaee7f829d563f5862e891c0e2e395171b24ae87646722cf"
+          },
+          "mcpVision": {
+            "state": "default",
+            "screenshotSha256": "fd6a44f34ea83565396990ef1efd483a4c45c32ff8b1f6c4557eefe00321fd62",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:31:23.531Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/03a-notice-preview/default/vision.json",
+            "sha256": "9f261c4cca8bc29e74ebe36942816b1fff04d09b6a9f3df3dce8bcde53f2b030"
+          }
+        },
+        {
+          "state": "validation",
+          "screenshotSha256": "87b34bae43001e1f0c6089d94094f48cde2288f050a23ae63974281bc144ef79",
+          "reviewer": {
+            "state": "validation",
+            "screenshotSha256": "87b34bae43001e1f0c6089d94094f48cde2288f050a23ae63974281bc144ef79",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:30:57.108Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/03a-notice-preview/validation/reviewer.json",
+            "sha256": "2fd431e9c8228d68775c04f11d227147d8d03707b8114c4a799867101d7201a8"
+          },
+          "mcpVision": {
+            "state": "validation",
+            "screenshotSha256": "87b34bae43001e1f0c6089d94094f48cde2288f050a23ae63974281bc144ef79",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:31:37.506Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/03a-notice-preview/validation/vision.json",
+            "sha256": "d12072ead7e602bf33c75e7f9dc4c0d860f7bfc0c49418d6a88c3d9228818d96"
+          }
+        },
+        {
+          "state": "preview",
+          "screenshotSha256": "c9ed103d08c94ae477cd04aba1221f7863f0b53d9ab0867610527590360350d6",
+          "reviewer": {
+            "state": "preview",
+            "screenshotSha256": "c9ed103d08c94ae477cd04aba1221f7863f0b53d9ab0867610527590360350d6",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:30:57.108Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/03a-notice-preview/preview/reviewer.json",
+            "sha256": "7a462e1f08a4f85059023d1112d093d78851d825151bded704da7a076a714024"
+          },
+          "mcpVision": {
+            "state": "preview",
+            "screenshotSha256": "c9ed103d08c94ae477cd04aba1221f7863f0b53d9ab0867610527590360350d6",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:31:46.250Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/03a-notice-preview/preview/vision.json",
+            "sha256": "d760a91748a205eb54d90034b3230b639f3b32381113a1b383b8ba4e678046ce"
+          }
+        },
+        {
+          "state": "publish",
+          "screenshotSha256": "d2097ec228d46bf919b7354ea870529c43008ced80e2197022d29c0507970a27",
+          "reviewer": {
+            "state": "publish",
+            "screenshotSha256": "d2097ec228d46bf919b7354ea870529c43008ced80e2197022d29c0507970a27",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:30:57.108Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/03a-notice-preview/publish/reviewer.json",
+            "sha256": "f88f448bfa05701350945a906666b6235805832e36ca664361c93946e1497af4"
+          },
+          "mcpVision": {
+            "state": "publish",
+            "screenshotSha256": "d2097ec228d46bf919b7354ea870529c43008ced80e2197022d29c0507970a27",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:31:55.327Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/03a-notice-preview/publish/vision.json",
+            "sha256": "233fffbf2978c92e107571444ad1bfb257a25030f2a0cf62ef67e6e70b10a085"
+          }
+        },
+        {
+          "state": "error",
+          "screenshotSha256": "ed64c2cac25d26c215f4648e337d17d944ec873a7a8cabf01673ecd5890ea249",
+          "reviewer": {
+            "state": "error",
+            "screenshotSha256": "ed64c2cac25d26c215f4648e337d17d944ec873a7a8cabf01673ecd5890ea249",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:30:57.108Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/03a-notice-preview/error/reviewer.json",
+            "sha256": "a690d97005a82e6677a0ab21b2f9d0bb7c516a0ffa9fac7eed9a58de45571ca1"
+          },
+          "mcpVision": {
+            "state": "error",
+            "screenshotSha256": "ed64c2cac25d26c215f4648e337d17d944ec873a7a8cabf01673ecd5890ea249",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:32:06.800Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/03a-notice-preview/error/vision.json",
+            "sha256": "06dae4ea80c5b2289382913cad17a249a1639514ec93dc26285ecb02ed822f2c"
+          }
+        }
+      ],
+      "interactions": [
+        {
+          "targetId": "03a-notice-preview",
+          "route": "pages/notice/create",
+          "state": "default",
+          "start": "2026-12-15T09:29:51.363Z",
+          "action": "查看预览并返回检查草稿",
+          "boxes": {
+            ".preview-title": {
+              "left": 31,
+              "top": 100.796875,
+              "width": 328,
+              "height": 24
+            },
+            ".dialog-btn": {
+              "left": 14,
+              "top": 662,
+              "width": 177,
+              "height": 45
+            },
+            ".dialog-btn--primary": {
+              "left": 199,
+              "top": 662,
+              "width": 177,
+              "height": 45
+            }
+          },
+          "fixture": "mockWxMethod request: no network writes",
+          "ok": true,
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "screenshotSha256": "fd6a44f34ea83565396990ef1efd483a4c45c32ff8b1f6c4557eefe00321fd62",
+          "timestamp": "2026-12-15T09:30:00.686Z",
+          "driver": "wechat_automator",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/03a-notice-preview/default/interaction.json",
+          "sha256": "c49d53f90286d028e7790abfb9b05acb7580ecec5491174f99c9299f066ccef4"
+        },
+        {
+          "targetId": "03a-notice-preview",
+          "route": "pages/notice/create",
+          "state": "validation",
+          "start": "2026-12-15T09:28:55.291Z",
+          "action": "必填拦截后恢复标题及正文",
+          "boxes": {
+            ".field-error": {
+              "left": 15,
+              "top": 304,
+              "width": 360,
+              "height": 37.84375
+            },
+            ".publish-btn": {
+              "left": 199,
+              "top": 658,
+              "width": 177,
+              "height": 49
+            }
+          },
+          "fixture": "mockWxMethod request: no network writes",
+          "ok": true,
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "screenshotSha256": "87b34bae43001e1f0c6089d94094f48cde2288f050a23ae63974281bc144ef79",
+          "timestamp": "2026-12-15T09:29:08.250Z",
+          "driver": "wechat_automator",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/03a-notice-preview/validation/interaction.json",
+          "sha256": "9152c5204331abce57cf4b07716b07454920b5251ddfdc0543a88f4cee860092"
+        },
+        {
+          "targetId": "03a-notice-preview",
+          "route": "pages/notice/create",
+          "state": "preview",
+          "start": "2026-12-15T09:29:08.260Z",
+          "action": "查看预览并返回检查草稿",
+          "boxes": {
+            ".preview-title": {
+              "left": 31,
+              "top": 100.796875,
+              "width": 328,
+              "height": 24
+            },
+            ".dialog-btn": {
+              "left": 14,
+              "top": 662,
+              "width": 177,
+              "height": 45
+            },
+            ".dialog-btn--primary": {
+              "left": 199,
+              "top": 662,
+              "width": 177,
+              "height": 45
+            }
+          },
+          "fixture": "mockWxMethod request: no network writes",
+          "ok": true,
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "screenshotSha256": "c9ed103d08c94ae477cd04aba1221f7863f0b53d9ab0867610527590360350d6",
+          "timestamp": "2026-12-15T09:29:18.224Z",
+          "driver": "wechat_automator",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/03a-notice-preview/preview/interaction.json",
+          "sha256": "d5615d094cb9657cf9307fdef8c0127d95eb8fdaea51a0e52c3eab6650c89a51"
+        },
+        {
+          "targetId": "03a-notice-preview",
+          "route": "pages/notice/create",
+          "state": "publish",
+          "start": "2026-12-15T09:29:18.234Z",
+          "action": "全程拦截写请求，检查发布中防重及模拟 503 后保留草稿",
+          "boxes": {
+            ".progress-panel": {
+              "left": 16,
+              "top": 16,
+              "width": 358,
+              "height": 110.09375
+            },
+            ".progress-panel .preview-title": {
+              "left": 32,
+              "top": 32,
+              "width": 326,
+              "height": 24
+            },
+            ".progress-button": {
+              "left": 14,
+              "top": 658,
+              "width": 362,
+              "height": 49
+            },
+            ".progress-spinner": {
+              "left": 153.29652404785156,
+              "top": 672.7183837890625,
+              "width": 14.657745361328125,
+              "height": 14.65771484375
+            }
+          },
+          "fixture": "mockWxMethod request: no network writes",
+          "ok": true,
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "screenshotSha256": "d2097ec228d46bf919b7354ea870529c43008ced80e2197022d29c0507970a27",
+          "timestamp": "2026-12-15T09:29:34.938Z",
+          "driver": "wechat_automator",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/03a-notice-preview/publish/interaction.json",
+          "sha256": "6e2c80dbe21833d15d90e621aade0adaeaed9556db2fe42f6667ec46ff7de0c9"
+        },
+        {
+          "targetId": "03a-notice-preview",
+          "route": "pages/notice/create",
+          "state": "error",
+          "start": "2026-12-15T09:29:34.967Z",
+          "action": "全程拦截写请求，检查发布中防重及模拟 503 后保留草稿",
+          "boxes": {
+            ".publish-btn": {
+              "left": 199,
+              "top": 658,
+              "width": 177,
+              "height": 49
+            },
+            ".dock-summary": {
+              "left": 14,
+              "top": 632,
+              "width": 362,
+              "height": 18
+            },
+            ".add-thumb": {
+              "left": 29,
+              "top": 473.1875,
+              "width": 105.328125,
+              "height": 104
+            },
+            ".dock": {
+              "left": 0,
+              "top": 613,
+              "width": 390,
+              "height": 140
+            }
+          },
+          "fixture": "mockWxMethod request: no network writes",
+          "ok": true,
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "screenshotSha256": "ed64c2cac25d26c215f4648e337d17d944ec873a7a8cabf01673ecd5890ea249",
+          "timestamp": "2026-12-15T09:29:51.352Z",
+          "driver": "wechat_automator",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/03a-notice-preview/error/interaction.json",
+          "sha256": "eb7b9c2c99438c05f3f8c8553edb582d8cea094b7e79d5e68a7d1422224a2ea1"
+        }
+      ],
+      "scope": "non-DNA",
+      "reviewer": {
+        "state": "default",
+        "screenshotSha256": "fd6a44f34ea83565396990ef1efd483a4c45c32ff8b1f6c4557eefe00321fd62",
+        "verdict": "PASS",
+        "reviewedAt": "2026-12-15T09:30:57.108Z",
+        "consoleErrors": 0,
+        "overflow": false,
+        "findings": [],
+        "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/03a-notice-preview/default/reviewer.json",
+        "sha256": "01aa8cb26ff995eacaee7f829d563f5862e891c0e2e395171b24ae87646722cf"
+      },
+      "mcpVision": {
+        "state": "default",
+        "screenshotSha256": "fd6a44f34ea83565396990ef1efd483a4c45c32ff8b1f6c4557eefe00321fd62",
+        "verdict": "PASS",
+        "generatedAt": "2026-12-15T09:31:23.531Z",
+        "model": "deepseek-v4-flash-vision-exp",
+        "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/03a-notice-preview/default/vision.json",
+        "sha256": "9f261c4cca8bc29e74ebe36942816b1fff04d09b6a9f3df3dce8bcde53f2b030"
+      },
+      "generatedAt": "2026-12-15T09:35:00.233Z"
+    }
+  ]
+}

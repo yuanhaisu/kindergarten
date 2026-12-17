@@ -73,10 +73,12 @@ const submitting = ref(false)
 
 const showScan = ref(false)
 const scanPhase = ref(PICKUP_VERIFICATION_PHASES.SCAN)
+const scanComplete = computed(() => scanPhase.value === PICKUP_VERIFICATION_PHASES.CONFIRMED)
 const scanError = ref("")
 const scanResult = ref(null)
 const scanRemark = ref("")
 const scanSubmitting = ref(false)
+const scanning = ref(false)
 const unauthorizedCopy = pickupUnauthorizedCopy()
 
 let loadSeq = 0
@@ -490,14 +492,18 @@ async function cancelCurrentVerification(showFeedback = true) {
 }
 
 async function startScan() {
-  if (scanSubmitting.value || scanPhase.value === PICKUP_VERIFICATION_PHASES.LOADING) return
+  if (scanning.value || scanSubmitting.value || scanPhase.value === PICKUP_VERIFICATION_PHASES.LOADING) return
   if (scanResult.value?.verification_id && scanPhase.value !== PICKUP_VERIFICATION_PHASES.CONFIRMED) {
     if (!(await cancelCurrentVerification(true))) return
   }
   resetScan()
   showScan.value = true
+  const seq = ++scanSeq
+  scanning.value = true
   uni.scanCode({
     success: res => {
+      if (seq !== scanSeq) return
+      scanning.value = false
       const code = res?.result || res?.scanCode || ""
       if (!code) {
         uni.showToast({ title: "二维码识别失败", icon: "none" })
@@ -506,6 +512,8 @@ async function startScan() {
       verifyQr(code)
     },
     fail: err => {
+      if (seq !== scanSeq) return
+      scanning.value = false
       const msg = String(err?.errMsg || err?.message || "")
       if (isCancelMsg(msg)) {
         uni.showToast({ title: "已取消扫码", icon: "none" })
@@ -521,6 +529,7 @@ async function startScan() {
 }
 
 function resetScan() {
+  scanning.value = false
   scanPhase.value = PICKUP_VERIFICATION_PHASES.SCAN
   scanError.value = ""
   scanResult.value = null
@@ -929,18 +938,20 @@ onPullDownRefresh(loadPickup)
         <view class="sheet-grab" />
         <view class="sheet-head">
           <view class="sheet-head-main">
-            <text class="sheet-title">扫码核验</text>
-            <text class="sheet-sub">扫家长出示的接送二维码</text>
+            <text class="sheet-title">{{ scanComplete ? "接送已完成" : "扫码核验" }}</text>
+            <text class="sheet-sub">{{ scanComplete ? "扫码核验通过，已确认接走" : "扫家长出示的接送二维码" }}</text>
           </view>
           <view class="sheet-close" @click="closeScan"><text class="icon">&#xeb99;</text></view>
         </view>
         <view class="scan-body">
           <view v-if="scanPhase === 'scan'" class="scan-state">
-            <view class="scan-icon"><text class="icon">&#xf041;</text></view>
+            <view v-if="scanning" class="spinner" />
+            <view v-else class="scan-icon"><text class="icon">&#xf041;</text></view>
             <text class="scan-title">扫描家长接送码</text>
+            <text v-if="scanning" class="scan-desc">正在等待微信扫码结果…</text>
             <text class="scan-desc">核验通过后，请人工核对孩子与接送人，再确认接走</text>
-            <view class="scan-done">
-              <AppButton type="ghost" block @click="startScan">重新扫码</AppButton>
+            <view v-if="!scanning" class="scan-done">
+              <AppButton type="primary" block @click="startScan">重新扫码</AppButton>
             </view>
           </view>
 
@@ -1002,7 +1013,7 @@ onPullDownRefresh(loadPickup)
             <text v-if="scanError" class="scan-reason">{{ scanError }}</text>
             <view class="scan-actions">
               <view class="scan-action-btn" @click="rescan">重新扫码</view>
-              <AppButton type="ghost" :disabled="!canConfirmScan" @click="confirmPickup">
+              <AppButton type="primary" :disabled="!canConfirmScan" @click="confirmPickup">
                 {{ scanSubmitting ? "确认中..." : "确认接走" }}
               </AppButton>
             </view>
@@ -1016,7 +1027,7 @@ onPullDownRefresh(loadPickup)
               </view>
               <view class="scan-next" @click="nextScan">下一位</view>
             </view>
-            <text class="scan-desc">可继续扫描下一位家长的接送码</text>
+            <text class="scan-desc">如需继续扫码，请点“下一位”</text>
           </view>
         </view>
       </view>
@@ -1086,7 +1097,7 @@ onPullDownRefresh(loadPickup)
   min-width: 64rpx;
   height: 60rpx;
   padding: 0 $spacing-sm;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   font-size: $typography-font-size-3xl;
   font-weight: $typography-font-weight-semibold;
   color: $color-text-primary;
@@ -1094,7 +1105,7 @@ onPullDownRefresh(loadPickup)
 }
 
 .stat-num.is-hot {
-  background: $color-brand-primary-bg;
+  background: $color-identity-dna-sage-pale;
 }
 
 .stat-num.is-danger {
@@ -1157,8 +1168,8 @@ onPullDownRefresh(loadPickup)
   margin-top: $spacing-lg;
   padding: 6rpx;
   border: 1rpx solid $color-border-hairline;
-  border-radius: $border-radius-full;
-  background: $color-bg-page;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-canvas-light;
 }
 
 .filter-btn {
@@ -1168,7 +1179,7 @@ onPullDownRefresh(loadPickup)
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
   color: $color-text-muted;
@@ -1239,7 +1250,7 @@ onPullDownRefresh(loadPickup)
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-semantic-info-bg;
   color: $color-text-primary;
   font-size: $typography-font-size-xl;
@@ -1248,7 +1259,7 @@ onPullDownRefresh(loadPickup)
 }
 
 .student-card.is-done .s-avatar {
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-muted;
 }
 
@@ -1300,7 +1311,7 @@ onPullDownRefresh(loadPickup)
 }
 
 .s-pill.is-pending {
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-body;
   font-weight: $typography-font-weight-medium;
 }
@@ -1363,7 +1374,7 @@ onPullDownRefresh(loadPickup)
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.2;
@@ -1371,8 +1382,8 @@ onPullDownRefresh(loadPickup)
 }
 
 .a-btn.is-primary {
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
 }
 
 .a-btn.is-danger {
@@ -1394,14 +1405,14 @@ onPullDownRefresh(loadPickup)
 
 .a-btn.is-off {
   border: 1rpx solid $color-border-hairline;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-muted;
   font-weight: $typography-font-weight-medium;
 }
 
 .a-btn.is-notified {
   border: 1rpx solid $color-border-hairline;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-muted;
 }
 
@@ -1433,7 +1444,7 @@ onPullDownRefresh(loadPickup)
   flex: none;
   width: $component-avatar-sm;
   height: $component-avatar-sm;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
 }
 
 .sk-lines {
@@ -1462,7 +1473,7 @@ onPullDownRefresh(loadPickup)
   flex: none;
   width: 132rpx;
   height: 88rpx;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   opacity: 0.6;
 }
 
@@ -1484,8 +1495,8 @@ onPullDownRefresh(loadPickup)
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
-  background: $color-bg-page;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-canvas-light;
   color: $color-text-muted;
   font-size: $typography-font-size-3xl;
 }
@@ -1515,9 +1526,9 @@ onPullDownRefresh(loadPickup)
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-semibold;
 }
@@ -1576,8 +1587,8 @@ onPullDownRefresh(loadPickup)
   align-items: center;
   justify-content: center;
   gap: $spacing-sm;
-  border-radius: $border-radius-full;
-  background: $gradient-brand;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-pine;
   color: $color-text-on-brand;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
@@ -1629,7 +1640,7 @@ onPullDownRefresh(loadPickup)
   width: 72rpx;
   height: 8rpx;
   margin: $spacing-md auto 0;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-border-hairline;
   opacity: 0.7;
 }
@@ -1701,7 +1712,7 @@ onPullDownRefresh(loadPickup)
   align-items: center;
   justify-content: center;
   border: 1rpx solid $color-border-hairline;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   color: $color-text-body;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-medium;
@@ -1758,8 +1769,8 @@ onPullDownRefresh(loadPickup)
   gap: 6rpx;
   padding: 6rpx;
   border: 1rpx solid $color-border-hairline;
-  border-radius: $border-radius-full;
-  background: $color-bg-page;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-canvas-light;
 }
 
 .mode-btn {
@@ -1768,7 +1779,7 @@ onPullDownRefresh(loadPickup)
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
   color: $color-text-muted;
@@ -1814,7 +1825,7 @@ onPullDownRefresh(loadPickup)
   padding: 0 $spacing-md;
   display: flex;
   align-items: center;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
   font-weight: $typography-font-weight-semibold;
 }
 
@@ -1870,8 +1881,8 @@ onPullDownRefresh(loadPickup)
 }
 
 .person-card.is-selected {
-  border-color: $color-brand-primary-light;
-  background: $color-brand-primary-bg;
+  border-color: $color-identity-dna-sage-soft;
+  background: $color-identity-dna-sage-pale;
 }
 
 .person-radio {
@@ -1882,18 +1893,18 @@ onPullDownRefresh(loadPickup)
   align-items: center;
   justify-content: center;
   border: 2rpx solid $color-text-hint;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
 }
 
 .person-card.is-selected .person-radio {
-  border-color: $color-brand-primary-dark;
+  border-color: $color-identity-dna-pine;
 }
 
 .person-dot {
   width: 20rpx;
   height: 20rpx;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-dark;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-pine;
 }
 
 .person-avatar {
@@ -1903,8 +1914,8 @@ onPullDownRefresh(loadPickup)
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
-  background: $color-bg-page;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-canvas-light;
   color: $color-text-body;
   font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-semibold;
@@ -1980,7 +1991,7 @@ onPullDownRefresh(loadPickup)
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   font-size: $typography-font-size-3xl;
 }
 
@@ -1998,8 +2009,8 @@ onPullDownRefresh(loadPickup)
   width: 68rpx;
   height: 68rpx;
   border: 6rpx solid $color-border-subtle;
-  border-top-color: $color-brand-primary;
-  border-radius: $border-radius-full;
+  border-top-color: $color-identity-dna-pine;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   animation: spin 0.9s linear infinite;
 }
 
@@ -2009,7 +2020,7 @@ onPullDownRefresh(loadPickup)
   padding: $spacing-sm $spacing-lg;
   box-sizing: border-box;
   border-radius: $border-radius-lg;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 
 .scan-meta-row {
@@ -2050,7 +2061,7 @@ onPullDownRefresh(loadPickup)
   align-items: center;
   justify-content: center;
   border: 1rpx solid $color-border-hairline;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   color: $color-text-body;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-medium;
@@ -2058,8 +2069,8 @@ onPullDownRefresh(loadPickup)
 
 .scan-action-btn.is-primary {
   border-color: transparent;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-weight: $typography-font-weight-semibold;
 }
 
@@ -2111,7 +2122,7 @@ onPullDownRefresh(loadPickup)
   align-items: center;
   justify-content: center;
   border: 1rpx solid $color-semantic-success;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   color: $color-semantic-success;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;

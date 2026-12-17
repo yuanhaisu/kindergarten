@@ -1,6 +1,9 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
+import * as vue from "vue"
+import * as healthBatch from "../src/utils/healthBatch.js"
+import { loadSfcSetup } from "./helpers/sfc-setup.mjs"
 
 import {
   applyHealthBatchResult,
@@ -17,6 +20,54 @@ const rows = [
   { id: 0, pickup_record_id: 503, student_id: 3, check_status: 0, overall_status: 0 },
   { id: 104, pickup_record_id: 504, student_id: 4, check_status: 2, overall_status: 0 }
 ]
+
+test("混合结论先核对，取消、弹窗失败和重复点击均不提交", async () => {
+  const requests = []
+  let decide
+  const uni = {
+    showModal: () => new Promise(resolve => { decide = resolve })
+  }
+  const state = loadSfcSetup(new URL("../src/pages/doctor/checkin.vue", import.meta.url), {
+    imports: {
+      vue,
+      "@dcloudio/uni-app": { onLoad() {} },
+      "@/utils/login": {},
+      "@/api/doctor-health": { submitHealthBatch: async body => { requests.push(body); throw Error("模拟失败") } },
+      "@/utils/healthBatch": healthBatch,
+      "@/utils/time": { todayKey: () => "2026-12-15" },
+      "@/components/PageShell.vue": {},
+      "@/utils/mediaRefresh": { createMediaErrorHandler: () => () => {} }
+    },
+    uni
+  }).setup()
+  state.queue.value = rows.map(row => ({ ...row }))
+  state.policy.value = { temperature_required: false }
+  state.drafts[501] = { overall_status: 1, remark: "验收模拟" }
+  const first = state.submitBatch()
+  assert.equal(state.submittingBatch.value, true)
+  assert.equal(state.batchCopy.value.title, "请核对晨检结果")
+  await state.submitBatch()
+  decide({ confirm: false })
+  await first
+  assert.equal(state.submittingBatch.value, false)
+  uni.showModal = async () => { throw Error("弹窗不可用") }
+  await state.submitBatch()
+  assert.match(state.batchError.value, /尚未提交/)
+  assert.equal(requests.length, 0)
+  uni.showModal = async () => ({ confirm: true })
+  await state.submitBatch()
+  assert.equal(requests.length, 1)
+  assert.equal(state.batchCopy.value.title, "提交未完成")
+  assert.equal(state.batchButtonText.value, "重试提交")
+  const retry = state.retryBatch()
+  assert.deepEqual(state.submittingIds.value, requests[0].items.map(item => item.pickup_record_id))
+  assert.equal(state.batchCopy.value.title, `正在提交 ${requests[0].items.length} 人的晨检记录`)
+  assert.equal(state.pendingHint.value, "暂不可编辑")
+  await state.retryBatch()
+  await retry
+  assert.equal(requests.length, 2)
+  assert.deepEqual(state.submittingIds.value, [])
+})
 
 const base = {
   date: "2026-12-12",
@@ -278,6 +329,9 @@ test("TC-NEW-HTH-0030 页面文案随班级范围切换，重试状态可清理"
   assert.match(source, /unresolvedSymptomIDs/)
   assert.match(source, /batchCopy\.title/)
   assert.match(source, /batchCopy\.sub/)
+  assert.match(source, /仅重试失败项/)
+  assert.match(source, /retryableFailedIDs\.includes\(Number\(row\.pickup_record_id\)\)/)
+  assert.match(source, /提交失败，待重试/)
   assert.match(source, /clearRetryState\(\)/)
   assert.doesNotMatch(source, /提交全班正常/)
   assert.doesNotMatch(source, /failedPickupIDs/)

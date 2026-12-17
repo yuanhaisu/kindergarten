@@ -1,0 +1,918 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-15T09:55:18.384Z",
+  "checkpoint": {
+    "uri": "docs/design-evidence/gate-checkpoint.json",
+    "sha256": "333aa87817fda4b7891a69068d2b9e860f36126697b2def27f48a7d4ef4c44a3"
+  },
+  "targets": [
+    {
+      "targetType": "design-surface",
+      "targetId": "08a-notice-detail",
+      "tier": "v1",
+      "surface": "teacher",
+      "route": "pages/notice/index",
+      "source": "teacher/src/pages/notice/index.vue",
+      "query": null,
+      "designRef": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08a-notice-detail",
+      "codeSha256": "977bd6b3a2dfadfe0659a173078c10c3bc9e3af439794a78c2bbe43231a71c76",
+      "depsSha": "5d06acb1ddbcb55d18d3017ae26f9cc3e7fc2ee5dfda3d76c595a94b19c7a237",
+      "designSha256": "ff65eea019a2818774cf2546ec1dc5db64bed6c9bc28ad228860599f48c79fb3",
+      "supportSha256": "13ad5f0414f5fa64524efb7524d99be0d45de5c176af859d4872a7d7c88f7a85",
+      "sharedSha256": "d9ff45c901c3f4b576c7bd39dbf915d0e718950d8cb04016ee1cf373ed06b06f",
+      "tokenSha256": "4cfca52cce87f5a6ef3c637ed86f5c292358eedea780794ecb6e0e87dddfd301",
+      "build": {
+        "sha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+        "commit": "fe101079773e64e9fc5b6c982d1272488e72faad",
+        "tree": "b3fe1e3a517a6699ae8e54f223a2362ddf035330",
+        "dirty": true,
+        "sourceSha256": "ffeb536e1b234f8e2be6eb86919fa3708193aa0675cd5ea3320f5df1517db673",
+        "designSourceSha256": "278a66a0895978f9c4d2465f7a5d352bd2e9f699ce8071854b1c9711c66594e6",
+        "createdAt": "2026-12-15T09:14:43.602Z"
+      },
+      "screenshots": [
+        {
+          "state": "default",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08a-notice-detail/default/shot.png",
+          "sha256": "2a19b523c492972948f5cd81ef0ab164f0d844b340c86c64dee761e0d9c85770",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:37:45.297Z"
+        },
+        {
+          "state": "error",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08a-notice-detail/error/shot.png",
+          "sha256": "7f2d175c8573f6af85ed4070df76da48ff5d5272a221c5926d3b1243b1ae8e4b",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:37:36.013Z"
+        }
+      ],
+      "reviews": [
+        {
+          "state": "default",
+          "screenshotSha256": "2a19b523c492972948f5cd81ef0ab164f0d844b340c86c64dee761e0d9c85770",
+          "reviewer": {
+            "state": "default",
+            "screenshotSha256": "2a19b523c492972948f5cd81ef0ab164f0d844b340c86c64dee761e0d9c85770",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:53:19.633Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08a-notice-detail/default/reviewer.json",
+            "sha256": "f650290e80bc3475feeb98cd0a07783baa137131b53436621d7d5f466a1702c6"
+          },
+          "mcpVision": {
+            "state": "default",
+            "screenshotSha256": "2a19b523c492972948f5cd81ef0ab164f0d844b340c86c64dee761e0d9c85770",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:53:53.653Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08a-notice-detail/default/vision.json",
+            "sha256": "be8377ce9e152c0b3cdddf19e4242bb1db837732a504ba835ce429c21db65476"
+          },
+          "semanticGate": {
+            "state": "default",
+            "verdict": "PASS",
+            "surface": "teacher",
+            "policySha256": "814f86f8f5debe9da3002074030673cb4bdc5db96861e51a5d4d269d000395d6",
+            "measuredAt": "2026-12-15T09:37:45.738Z",
+            "elements": [
+              {
+                "selector": ".detail-card",
+                "computed": {
+                  "color": "rgb(23, 50, 32)",
+                  "backgroundColor": "rgb(255, 255, 255)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "13px",
+                  "borderTopLeftRadius": "20px",
+                  "borderTopRightRadius": "20px",
+                  "borderBottomRightRadius": "20px",
+                  "borderBottomLeftRadius": "20px",
+                  "borderRadius": "20px"
+                },
+                "component": "DnaCard",
+                "variant": "default",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.base"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.pine"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.card"
+                      ]
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.borderRadius.dnaCard"
+                      ]
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native view; panel and pill mixins"
+                }
+              },
+              {
+                "selector": ".sheet-title",
+                "computed": {
+                  "color": "rgb(23, 50, 32)",
+                  "backgroundColor": "rgba(0, 0, 0, 0)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "20px",
+                  "borderTopLeftRadius": "0px",
+                  "borderTopRightRadius": "0px",
+                  "borderBottomRightRadius": "0px",
+                  "borderBottomLeftRadius": "0px",
+                  "borderRadius": "0px"
+                },
+                "component": "DnaCard",
+                "variant": "default",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.3xl"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.pine"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native view; panel and pill mixins"
+                }
+              },
+              {
+                "selector": ".sheet-meta",
+                "computed": {
+                  "color": "rgb(94, 107, 122)",
+                  "backgroundColor": "rgba(0, 0, 0, 0)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "11.5px",
+                  "borderTopLeftRadius": "0px",
+                  "borderTopRightRadius": "0px",
+                  "borderBottomRightRadius": "0px",
+                  "borderBottomLeftRadius": "0px",
+                  "borderRadius": "0px"
+                },
+                "component": "DnaCard",
+                "variant": "default",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.caption"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.inkCard"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native view; panel and pill mixins"
+                }
+              },
+              {
+                "selector": ".sheet-btn.is-primary",
+                "computed": {
+                  "color": "rgb(236, 230, 215)",
+                  "backgroundColor": "rgb(23, 50, 32)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "13px",
+                  "borderTopLeftRadius": "9999px",
+                  "borderTopRightRadius": "9999px",
+                  "borderBottomRightRadius": "9999px",
+                  "borderBottomLeftRadius": "9999px",
+                  "borderRadius": "9999px"
+                },
+                "component": "DnaButton",
+                "variant": "primary",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.base"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.bone"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.pine"
+                      ]
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.borderRadius.full"
+                      ]
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native view; panel and pill mixins"
+                }
+              },
+              {
+                "selector": ".sheet-btn.is-soft",
+                "computed": {
+                  "color": "rgb(23, 50, 32)",
+                  "backgroundColor": "rgb(255, 255, 255)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "13px",
+                  "borderTopLeftRadius": "9999px",
+                  "borderTopRightRadius": "9999px",
+                  "borderBottomRightRadius": "9999px",
+                  "borderBottomLeftRadius": "9999px",
+                  "borderRadius": "9999px"
+                },
+                "component": "DnaButton",
+                "variant": "secondary",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.base"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.pine"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.card"
+                      ]
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.borderRadius.full"
+                      ]
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native view; panel and pill mixins"
+                }
+              }
+            ],
+            "referenceImage": {
+              "designRef": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08a-notice-detail",
+              "designSha256": "ff65eea019a2818774cf2546ec1dc5db64bed6c9bc28ad228860599f48c79fb3",
+              "screenshotSha256": "2a19b523c492972948f5cd81ef0ab164f0d844b340c86c64dee761e0d9c85770",
+              "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08a-notice-detail/default/reference.png",
+              "sha256": "d12668ff74bf2ccaa86b456fa216d8b69afd80e4c76e296fe08ab49ce2abbee7",
+              "width": 390,
+              "height": 844
+            },
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08a-notice-detail/default/semantic.json",
+            "sha256": "fa8596c18dc2e4871dc27627e137586a11d0a416dc0d701fc147881cfa2ed7ad"
+          }
+        },
+        {
+          "state": "error",
+          "screenshotSha256": "7f2d175c8573f6af85ed4070df76da48ff5d5272a221c5926d3b1243b1ae8e4b",
+          "reviewer": {
+            "state": "error",
+            "screenshotSha256": "7f2d175c8573f6af85ed4070df76da48ff5d5272a221c5926d3b1243b1ae8e4b",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:53:19.633Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08a-notice-detail/error/reviewer.json",
+            "sha256": "41cbb97e7e183055d51690e891bba15e2ea6438034c2512c4b31851bcab2de80"
+          },
+          "mcpVision": {
+            "state": "error",
+            "screenshotSha256": "7f2d175c8573f6af85ed4070df76da48ff5d5272a221c5926d3b1243b1ae8e4b",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:54:08.892Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08a-notice-detail/error/vision.json",
+            "sha256": "20b2c78bda9e84d22246fed70f5fdc67e4c68bdcc7631ab262ea77fc75b81b8b"
+          },
+          "semanticGate": {
+            "state": "error",
+            "verdict": "PASS",
+            "surface": "teacher",
+            "policySha256": "814f86f8f5debe9da3002074030673cb4bdc5db96861e51a5d4d269d000395d6",
+            "measuredAt": "2026-12-15T09:37:36.678Z",
+            "elements": [
+              {
+                "selector": ".detail-card",
+                "computed": {
+                  "color": "rgb(23, 50, 32)",
+                  "backgroundColor": "rgb(255, 255, 255)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "13px",
+                  "borderTopLeftRadius": "20px",
+                  "borderTopRightRadius": "20px",
+                  "borderBottomRightRadius": "20px",
+                  "borderBottomLeftRadius": "20px",
+                  "borderRadius": "20px"
+                },
+                "component": "DnaCard",
+                "variant": "default",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.base"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.pine"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.card"
+                      ]
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.borderRadius.dnaCard"
+                      ]
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native view; panel and pill mixins"
+                }
+              },
+              {
+                "selector": ".sheet-error",
+                "computed": {
+                  "color": "rgb(166, 78, 46)",
+                  "backgroundColor": "rgba(0, 0, 0, 0)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "13px",
+                  "borderTopLeftRadius": "0px",
+                  "borderTopRightRadius": "0px",
+                  "borderBottomRightRadius": "0px",
+                  "borderBottomLeftRadius": "0px",
+                  "borderRadius": "0px"
+                },
+                "component": "DnaCard",
+                "variant": "default",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.base"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.terracottaText"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native view; panel and pill mixins"
+                }
+              },
+              {
+                "selector": ".sheet-error-copy",
+                "computed": {
+                  "color": "rgb(94, 107, 122)",
+                  "backgroundColor": "rgba(0, 0, 0, 0)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "11.5px",
+                  "borderTopLeftRadius": "0px",
+                  "borderTopRightRadius": "0px",
+                  "borderBottomRightRadius": "0px",
+                  "borderBottomLeftRadius": "0px",
+                  "borderRadius": "0px"
+                },
+                "component": "DnaCard",
+                "variant": "default",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.caption"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.inkCard"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native view; panel and pill mixins"
+                }
+              },
+              {
+                "selector": ".sheet-retry",
+                "computed": {
+                  "color": "rgb(23, 50, 32)",
+                  "backgroundColor": "rgb(255, 255, 255)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "13px",
+                  "borderTopLeftRadius": "9999px",
+                  "borderTopRightRadius": "9999px",
+                  "borderBottomRightRadius": "9999px",
+                  "borderBottomLeftRadius": "9999px",
+                  "borderRadius": "9999px"
+                },
+                "component": "DnaButton",
+                "variant": "secondary",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.base"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.pine"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.card"
+                      ]
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.borderRadius.full"
+                      ]
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native view; panel and pill mixins"
+                }
+              }
+            ],
+            "referenceImage": {
+              "designRef": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08a-notice-detail",
+              "designSha256": "ff65eea019a2818774cf2546ec1dc5db64bed6c9bc28ad228860599f48c79fb3",
+              "screenshotSha256": "7f2d175c8573f6af85ed4070df76da48ff5d5272a221c5926d3b1243b1ae8e4b",
+              "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08a-notice-detail/error/reference.png",
+              "sha256": "a8389df3e2d158864a550889890914ca652f3c8795773e9785602c7646ccd7ed",
+              "width": 390,
+              "height": 844
+            },
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08a-notice-detail/error/semantic.json",
+            "sha256": "dee6737c462d1b16ac0578f9683ea5f3e4f090fec8e18af8cd2c2ccb49b4d610"
+          }
+        }
+      ],
+      "interactions": [
+        {
+          "targetId": "08a-notice-detail",
+          "route": "pages/notice/index",
+          "state": "default",
+          "start": "2026-12-15T09:37:41.161Z",
+          "action": "open and return",
+          "ok": true,
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "screenshotSha256": "2a19b523c492972948f5cd81ef0ab164f0d844b340c86c64dee761e0d9c85770",
+          "timestamp": "2026-12-15T09:37:46.889Z",
+          "driver": "wechat_automator",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08a-notice-detail/default/interaction.json",
+          "sha256": "cb844e4259d475a4f20b3bbd4bbfa7ad487ce577af20620d41431e8e17ee6bdf"
+        },
+        {
+          "targetId": "08a-notice-detail",
+          "route": "pages/notice/index",
+          "state": "error",
+          "start": "2026-12-15T09:37:31.300Z",
+          "action": "GET detail failure, retry and return",
+          "ok": true,
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "screenshotSha256": "7f2d175c8573f6af85ed4070df76da48ff5d5272a221c5926d3b1243b1ae8e4b",
+          "timestamp": "2026-12-15T09:37:41.137Z",
+          "driver": "wechat_automator",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08a-notice-detail/error/interaction.json",
+          "sha256": "7e5cdac2672946990c89a94125c29f4a569e0c072dfb5a6056c49bda897c8123"
+        }
+      ],
+      "reviewer": {
+        "state": "default",
+        "screenshotSha256": "2a19b523c492972948f5cd81ef0ab164f0d844b340c86c64dee761e0d9c85770",
+        "verdict": "PASS",
+        "reviewedAt": "2026-12-15T09:53:19.633Z",
+        "consoleErrors": 0,
+        "overflow": false,
+        "findings": [],
+        "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08a-notice-detail/default/reviewer.json",
+        "sha256": "f650290e80bc3475feeb98cd0a07783baa137131b53436621d7d5f466a1702c6"
+      },
+      "mcpVision": {
+        "state": "default",
+        "screenshotSha256": "2a19b523c492972948f5cd81ef0ab164f0d844b340c86c64dee761e0d9c85770",
+        "verdict": "PASS",
+        "generatedAt": "2026-12-15T09:53:53.653Z",
+        "model": "deepseek-v4-flash-vision-exp",
+        "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08a-notice-detail/default/vision.json",
+        "sha256": "be8377ce9e152c0b3cdddf19e4242bb1db837732a504ba835ce429c21db65476"
+      },
+      "semanticGate": {
+        "state": "default",
+        "verdict": "PASS",
+        "surface": "teacher",
+        "policySha256": "814f86f8f5debe9da3002074030673cb4bdc5db96861e51a5d4d269d000395d6",
+        "measuredAt": "2026-12-15T09:37:45.738Z",
+        "elements": [
+          {
+            "selector": ".detail-card",
+            "computed": {
+              "color": "rgb(23, 50, 32)",
+              "backgroundColor": "rgb(255, 255, 255)",
+              "backgroundImage": "none",
+              "boxShadow": "none",
+              "fontSize": "13px",
+              "borderTopLeftRadius": "20px",
+              "borderTopRightRadius": "20px",
+              "borderBottomRightRadius": "20px",
+              "borderBottomLeftRadius": "20px",
+              "borderRadius": "20px"
+            },
+            "component": "DnaCard",
+            "variant": "default",
+            "source": {
+              "origin": "stylesheet",
+              "dynamic": false,
+              "byProperty": {
+                "fontSize": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": [
+                    "shared.typography.fontSize.base"
+                  ]
+                },
+                "color": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": [
+                    "shared.color.identity.dna.pine"
+                  ]
+                },
+                "backgroundColor": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": [
+                    "shared.color.identity.dna.card"
+                  ]
+                },
+                "borderRadius": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": [
+                    "shared.borderRadius.dnaCard"
+                  ]
+                }
+              },
+              "implementation": "teacher/src/pages/notice/index.vue native view; panel and pill mixins"
+            }
+          },
+          {
+            "selector": ".sheet-title",
+            "computed": {
+              "color": "rgb(23, 50, 32)",
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "backgroundImage": "none",
+              "boxShadow": "none",
+              "fontSize": "20px",
+              "borderTopLeftRadius": "0px",
+              "borderTopRightRadius": "0px",
+              "borderBottomRightRadius": "0px",
+              "borderBottomLeftRadius": "0px",
+              "borderRadius": "0px"
+            },
+            "component": "DnaCard",
+            "variant": "default",
+            "source": {
+              "origin": "stylesheet",
+              "dynamic": false,
+              "byProperty": {
+                "fontSize": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": [
+                    "shared.typography.fontSize.3xl"
+                  ]
+                },
+                "color": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": [
+                    "shared.color.identity.dna.pine"
+                  ]
+                },
+                "backgroundColor": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": []
+                },
+                "borderRadius": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": []
+                }
+              },
+              "implementation": "teacher/src/pages/notice/index.vue native view; panel and pill mixins"
+            }
+          },
+          {
+            "selector": ".sheet-meta",
+            "computed": {
+              "color": "rgb(94, 107, 122)",
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "backgroundImage": "none",
+              "boxShadow": "none",
+              "fontSize": "11.5px",
+              "borderTopLeftRadius": "0px",
+              "borderTopRightRadius": "0px",
+              "borderBottomRightRadius": "0px",
+              "borderBottomLeftRadius": "0px",
+              "borderRadius": "0px"
+            },
+            "component": "DnaCard",
+            "variant": "default",
+            "source": {
+              "origin": "stylesheet",
+              "dynamic": false,
+              "byProperty": {
+                "fontSize": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": [
+                    "shared.typography.fontSize.caption"
+                  ]
+                },
+                "color": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": [
+                    "shared.color.identity.dna.inkCard"
+                  ]
+                },
+                "backgroundColor": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": []
+                },
+                "borderRadius": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": []
+                }
+              },
+              "implementation": "teacher/src/pages/notice/index.vue native view; panel and pill mixins"
+            }
+          },
+          {
+            "selector": ".sheet-btn.is-primary",
+            "computed": {
+              "color": "rgb(236, 230, 215)",
+              "backgroundColor": "rgb(23, 50, 32)",
+              "backgroundImage": "none",
+              "boxShadow": "none",
+              "fontSize": "13px",
+              "borderTopLeftRadius": "9999px",
+              "borderTopRightRadius": "9999px",
+              "borderBottomRightRadius": "9999px",
+              "borderBottomLeftRadius": "9999px",
+              "borderRadius": "9999px"
+            },
+            "component": "DnaButton",
+            "variant": "primary",
+            "source": {
+              "origin": "stylesheet",
+              "dynamic": false,
+              "byProperty": {
+                "fontSize": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": [
+                    "shared.typography.fontSize.base"
+                  ]
+                },
+                "color": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": [
+                    "shared.color.identity.dna.bone"
+                  ]
+                },
+                "backgroundColor": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": [
+                    "shared.color.identity.dna.pine"
+                  ]
+                },
+                "borderRadius": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": [
+                    "shared.borderRadius.full"
+                  ]
+                }
+              },
+              "implementation": "teacher/src/pages/notice/index.vue native view; panel and pill mixins"
+            }
+          },
+          {
+            "selector": ".sheet-btn.is-soft",
+            "computed": {
+              "color": "rgb(23, 50, 32)",
+              "backgroundColor": "rgb(255, 255, 255)",
+              "backgroundImage": "none",
+              "boxShadow": "none",
+              "fontSize": "13px",
+              "borderTopLeftRadius": "9999px",
+              "borderTopRightRadius": "9999px",
+              "borderBottomRightRadius": "9999px",
+              "borderBottomLeftRadius": "9999px",
+              "borderRadius": "9999px"
+            },
+            "component": "DnaButton",
+            "variant": "secondary",
+            "source": {
+              "origin": "stylesheet",
+              "dynamic": false,
+              "byProperty": {
+                "fontSize": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": [
+                    "shared.typography.fontSize.base"
+                  ]
+                },
+                "color": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": [
+                    "shared.color.identity.dna.pine"
+                  ]
+                },
+                "backgroundColor": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": [
+                    "shared.color.identity.dna.card"
+                  ]
+                },
+                "borderRadius": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": [
+                    "shared.borderRadius.full"
+                  ]
+                }
+              },
+              "implementation": "teacher/src/pages/notice/index.vue native view; panel and pill mixins"
+            }
+          }
+        ],
+        "referenceImage": {
+          "designRef": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08a-notice-detail",
+          "designSha256": "ff65eea019a2818774cf2546ec1dc5db64bed6c9bc28ad228860599f48c79fb3",
+          "screenshotSha256": "2a19b523c492972948f5cd81ef0ab164f0d844b340c86c64dee761e0d9c85770",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08a-notice-detail/default/reference.png",
+          "sha256": "d12668ff74bf2ccaa86b456fa216d8b69afd80e4c76e296fe08ab49ce2abbee7",
+          "width": 390,
+          "height": 844
+        },
+        "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08a-notice-detail/default/semantic.json",
+        "sha256": "fa8596c18dc2e4871dc27627e137586a11d0a416dc0d701fc147881cfa2ed7ad"
+      },
+      "generatedAt": "2026-12-15T09:55:18.381Z"
+    }
+  ]
+}

@@ -1,0 +1,429 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-15T09:51:51.356Z",
+  "checkpoint": {
+    "uri": "docs/design-evidence/gate-checkpoint.json",
+    "sha256": "333aa87817fda4b7891a69068d2b9e860f36126697b2def27f48a7d4ef4c44a3"
+  },
+  "targets": [
+    {
+      "targetType": "design-surface",
+      "targetId": "04-checkin",
+      "tier": "baseline",
+      "surface": "teacher",
+      "route": "pages/doctor/checkin",
+      "source": "teacher/src/pages/doctor/checkin.vue",
+      "query": null,
+      "designRef": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/04-checkin",
+      "codeSha256": "9e373fa44fd3cf456c74c41282100ef251646b8f700598a4159595a7b9d256e4",
+      "depsSha": "02b01b39636b0ee59c708850328251b61c43286a900af542b1eeb2ad92930947",
+      "designSha256": "d8d4f56ef9392469b66263318ba91196500a407af667e1e9941dbd9049b8ce69",
+      "supportSha256": "13ad5f0414f5fa64524efb7524d99be0d45de5c176af859d4872a7d7c88f7a85",
+      "sharedSha256": "d9ff45c901c3f4b576c7bd39dbf915d0e718950d8cb04016ee1cf373ed06b06f",
+      "tokenSha256": "4cfca52cce87f5a6ef3c637ed86f5c292358eedea780794ecb6e0e87dddfd301",
+      "build": {
+        "sha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+        "commit": "fe101079773e64e9fc5b6c982d1272488e72faad",
+        "tree": "b3fe1e3a517a6699ae8e54f223a2362ddf035330",
+        "dirty": true,
+        "sourceSha256": "ffeb536e1b234f8e2be6eb86919fa3708193aa0675cd5ea3320f5df1517db673",
+        "designSourceSha256": "278a66a0895978f9c4d2465f7a5d352bd2e9f699ce8071854b1c9711c66594e6",
+        "createdAt": "2026-12-15T09:14:43.602Z"
+      },
+      "screenshots": [
+        {
+          "state": "default",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/04-checkin/default/shot.png",
+          "sha256": "ed01dc57c4e3c1cc7aadb1071448518e455485dbb5e506765cd043488c20a744",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:32:19.211Z"
+        },
+        {
+          "state": "all-normal",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/04-checkin/all-normal/shot.png",
+          "sha256": "83f348a5a58790d481e2a6b6b0586feee0fb294b9227cd07c3cc50a3b48cbe04",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:31:17.415Z"
+        },
+        {
+          "state": "exception",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/04-checkin/exception/shot.png",
+          "sha256": "632fb236879d12313a96436b0af8441bd4b8c82e5e1f61d54a02d408d7111e61",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:31:26.677Z"
+        },
+        {
+          "state": "partial-failure",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/04-checkin/partial-failure/shot.png",
+          "sha256": "3665f6c29a7e50616b500eb7e94f7c4be2429f2fccce04f7af9ef9431643fb8f",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:31:35.791Z"
+        },
+        {
+          "state": "retry",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/04-checkin/retry/shot.png",
+          "sha256": "0918e7544f6c2437a15b1e86b5564c77fa6382faa31dbf2b58f3aef2c6f72684",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:31:44.174Z"
+        },
+        {
+          "state": "duplicate-submit",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/04-checkin/duplicate-submit/shot.png",
+          "sha256": "274d8d4934822b2456e9ef904b88d21d074a942f238a47d24bbdd11db07ff366",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:31:52.670Z"
+        }
+      ],
+      "reviews": [
+        {
+          "state": "default",
+          "screenshotSha256": "ed01dc57c4e3c1cc7aadb1071448518e455485dbb5e506765cd043488c20a744",
+          "reviewer": {
+            "state": "default",
+            "screenshotSha256": "ed01dc57c4e3c1cc7aadb1071448518e455485dbb5e506765cd043488c20a744",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:48:52.081Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/04-checkin/default/reviewer.json",
+            "sha256": "e18b22fbeb93c5cb0b3117323095f52209bf795959e87f8b02c03e2e45eed27a"
+          },
+          "mcpVision": {
+            "state": "default",
+            "screenshotSha256": "ed01dc57c4e3c1cc7aadb1071448518e455485dbb5e506765cd043488c20a744",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:49:18.504Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/04-checkin/default/vision.json",
+            "sha256": "9bbf29a62307f603a682142568af0bcc95aaa80351b9ba30e312d6d6eb420ab7"
+          }
+        },
+        {
+          "state": "all-normal",
+          "screenshotSha256": "83f348a5a58790d481e2a6b6b0586feee0fb294b9227cd07c3cc50a3b48cbe04",
+          "reviewer": {
+            "state": "all-normal",
+            "screenshotSha256": "83f348a5a58790d481e2a6b6b0586feee0fb294b9227cd07c3cc50a3b48cbe04",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:48:52.081Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/04-checkin/all-normal/reviewer.json",
+            "sha256": "71a15b0af4bfed3eac87d4b765b849053e1b60f99fe9854b872f42bab6fde653"
+          },
+          "mcpVision": {
+            "state": "all-normal",
+            "screenshotSha256": "83f348a5a58790d481e2a6b6b0586feee0fb294b9227cd07c3cc50a3b48cbe04",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:49:29.384Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/04-checkin/all-normal/vision.json",
+            "sha256": "1c4667177eaf32474333cbe44f0a75ff9b36bb75048248687b701192d017c905"
+          }
+        },
+        {
+          "state": "exception",
+          "screenshotSha256": "632fb236879d12313a96436b0af8441bd4b8c82e5e1f61d54a02d408d7111e61",
+          "reviewer": {
+            "state": "exception",
+            "screenshotSha256": "632fb236879d12313a96436b0af8441bd4b8c82e5e1f61d54a02d408d7111e61",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:48:52.081Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/04-checkin/exception/reviewer.json",
+            "sha256": "36880a2d1761479a20ddbcd0fa53582aa13f76803d4f29964419b37ec2d00ca6"
+          },
+          "mcpVision": {
+            "state": "exception",
+            "screenshotSha256": "632fb236879d12313a96436b0af8441bd4b8c82e5e1f61d54a02d408d7111e61",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:49:49.329Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/04-checkin/exception/vision.json",
+            "sha256": "b027f7f922b8f17c0d6427e369f6aef855acead2c03ce339cc40fc8a0611fc8b"
+          }
+        },
+        {
+          "state": "partial-failure",
+          "screenshotSha256": "3665f6c29a7e50616b500eb7e94f7c4be2429f2fccce04f7af9ef9431643fb8f",
+          "reviewer": {
+            "state": "partial-failure",
+            "screenshotSha256": "3665f6c29a7e50616b500eb7e94f7c4be2429f2fccce04f7af9ef9431643fb8f",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:48:52.081Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/04-checkin/partial-failure/reviewer.json",
+            "sha256": "c3f16377df48301d2e0ed24261491a56d41d5ddd8f1a816dba016b36d487b282"
+          },
+          "mcpVision": {
+            "state": "partial-failure",
+            "screenshotSha256": "3665f6c29a7e50616b500eb7e94f7c4be2429f2fccce04f7af9ef9431643fb8f",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:50:20.531Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/04-checkin/partial-failure/vision.json",
+            "sha256": "bc9ac0950992268c8f51c40e74c27de5585916f594409182ee16773e6a2b3b95"
+          }
+        },
+        {
+          "state": "retry",
+          "screenshotSha256": "0918e7544f6c2437a15b1e86b5564c77fa6382faa31dbf2b58f3aef2c6f72684",
+          "reviewer": {
+            "state": "retry",
+            "screenshotSha256": "0918e7544f6c2437a15b1e86b5564c77fa6382faa31dbf2b58f3aef2c6f72684",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:48:52.081Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/04-checkin/retry/reviewer.json",
+            "sha256": "3e0d9531e7a05afd346018d2efc77a724b8220e4cf76191320c891890f38c652"
+          },
+          "mcpVision": {
+            "state": "retry",
+            "screenshotSha256": "0918e7544f6c2437a15b1e86b5564c77fa6382faa31dbf2b58f3aef2c6f72684",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:50:32.777Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/04-checkin/retry/vision.json",
+            "sha256": "b6b248ac41a76adbea4d1f7cff4963b8fedc438544ac584c7b4d42c247da5e96"
+          }
+        },
+        {
+          "state": "duplicate-submit",
+          "screenshotSha256": "274d8d4934822b2456e9ef904b88d21d074a942f238a47d24bbdd11db07ff366",
+          "reviewer": {
+            "state": "duplicate-submit",
+            "screenshotSha256": "274d8d4934822b2456e9ef904b88d21d074a942f238a47d24bbdd11db07ff366",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:48:52.081Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/04-checkin/duplicate-submit/reviewer.json",
+            "sha256": "3a80c85ff93610048359528d4d2f4ac7d65e8268d004c4676adf9553501e1eef"
+          },
+          "mcpVision": {
+            "state": "duplicate-submit",
+            "screenshotSha256": "274d8d4934822b2456e9ef904b88d21d074a942f238a47d24bbdd11db07ff366",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:50:52.266Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/04-checkin/duplicate-submit/vision.json",
+            "sha256": "61e7274f15de92992d08399582ccebd032056f3994f3e443b4ae8531e0204380"
+          }
+        }
+      ],
+      "interactions": [
+        {
+          "targetId": "04-checkin",
+          "route": "pages/doctor/checkin",
+          "state": "default",
+          "start": "2026-12-15T09:32:14.334Z",
+          "action": "打开待检项后核对默认值",
+          "boxes": {
+            ".child-toggle": {
+              "left": 15,
+              "top": 310.390625,
+              "width": 360,
+              "height": 62
+            },
+            ".batch-submit": {
+              "left": 231,
+              "top": 466.390625,
+              "width": 136,
+              "height": 45
+            }
+          },
+          "fixture": "synthetic queue, isolated requests, simulated results only",
+          "ok": true,
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "screenshotSha256": "ed01dc57c4e3c1cc7aadb1071448518e455485dbb5e506765cd043488c20a744",
+          "timestamp": "2026-12-15T09:32:20.071Z",
+          "driver": "wechat_automator",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/04-checkin/default/interaction.json",
+          "sha256": "a495b73118b611ce54edc8dee1aaf7f75da595ac83ca6ae9b72a5949600b521b"
+        },
+        {
+          "targetId": "04-checkin",
+          "route": "pages/doctor/checkin",
+          "state": "all-normal",
+          "start": "2026-12-15T09:31:11.419Z",
+          "action": "筛选测试班并检查全班正常操作",
+          "boxes": {
+            ".child-toggle": {
+              "left": 15,
+              "top": 310.390625,
+              "width": 360,
+              "height": 62
+            },
+            ".batch-submit": {
+              "left": 259,
+              "top": 466.390625,
+              "width": 108,
+              "height": 45
+            }
+          },
+          "fixture": "synthetic queue, isolated requests, simulated results only",
+          "ok": true,
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "screenshotSha256": "83f348a5a58790d481e2a6b6b0586feee0fb294b9227cd07c3cc50a3b48cbe04",
+          "timestamp": "2026-12-15T09:31:17.587Z",
+          "driver": "wechat_automator",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/04-checkin/all-normal/interaction.json",
+          "sha256": "e78f81b7bd50e708dcb4def2241ce052e1f19ee38815f3652989597bc3ffe941"
+        },
+        {
+          "targetId": "04-checkin",
+          "route": "pages/doctor/checkin",
+          "state": "exception",
+          "start": "2026-12-15T09:31:17.595Z",
+          "action": "选择模拟异常再恢复，不提交",
+          "boxes": {
+            ".conclusion-chip.is-observe.is-active": {
+              "left": 141,
+              "top": 504.390625,
+              "width": 108,
+              "height": 45
+            },
+            ".batch-submit": {
+              "left": 273,
+              "top": 657.390625,
+              "width": 94,
+              "height": 45
+            }
+          },
+          "fixture": "synthetic queue, isolated requests, simulated results only",
+          "ok": true,
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "screenshotSha256": "632fb236879d12313a96436b0af8441bd4b8c82e5e1f61d54a02d408d7111e61",
+          "timestamp": "2026-12-15T09:31:27.646Z",
+          "driver": "wechat_automator",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/04-checkin/exception/interaction.json",
+          "sha256": "f07830bb72dfe1e1a9c612ff69676db5e15b32d473e4c4e12e6d189a103959e4"
+        },
+        {
+          "targetId": "04-checkin",
+          "route": "pages/doctor/checkin",
+          "state": "partial-failure",
+          "start": "2026-12-15T09:31:27.653Z",
+          "action": "请求全部隔离，核对模拟失败反馈",
+          "boxes": {
+            ".batch-error-text": {
+              "left": 31,
+              "top": 404.390625,
+              "width": 113.109375,
+              "height": 16
+            },
+            ".batch-submit": {
+              "left": 236.359375,
+              "top": 433.390625,
+              "width": 130.640625,
+              "height": 45
+            }
+          },
+          "fixture": "synthetic queue, isolated requests, simulated results only",
+          "ok": true,
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "screenshotSha256": "3665f6c29a7e50616b500eb7e94f7c4be2429f2fccce04f7af9ef9431643fb8f",
+          "timestamp": "2026-12-15T09:31:36.057Z",
+          "driver": "wechat_automator",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/04-checkin/partial-failure/interaction.json",
+          "sha256": "72fc4c3e4153c002509cc949c432b23a65afa06c63a97f20fdbd3beb243b4ba9"
+        },
+        {
+          "targetId": "04-checkin",
+          "route": "pages/doctor/checkin",
+          "state": "retry",
+          "start": "2026-12-15T09:31:36.065Z",
+          "action": "模拟失败后点击重试，再次失败仍保留提示",
+          "boxes": {
+            ".batch-error-text": {
+              "left": 31,
+              "top": 476.390625,
+              "width": 144,
+              "height": 16
+            },
+            ".batch-submit": {
+              "left": 287,
+              "top": 505.390625,
+              "width": 80,
+              "height": 45
+            }
+          },
+          "fixture": "synthetic queue, isolated requests, simulated results only",
+          "ok": true,
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "screenshotSha256": "0918e7544f6c2437a15b1e86b5564c77fa6382faa31dbf2b58f3aef2c6f72684",
+          "timestamp": "2026-12-15T09:31:46.235Z",
+          "driver": "wechat_automator",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/04-checkin/retry/interaction.json",
+          "sha256": "3313ff2ae6dc8953f1166f09e599279da5df78b419224cf5378a4b31cf789fd0"
+        },
+        {
+          "targetId": "04-checkin",
+          "route": "pages/doctor/checkin",
+          "state": "duplicate-submit",
+          "start": "2026-12-15T09:31:46.241Z",
+          "action": "模拟延迟请求，二次点击保持锁定",
+          "boxes": {
+            ".batch-submit.is-submitting": {
+              "left": 269.515625,
+              "top": 466.390625,
+              "width": 97.484375,
+              "height": 45
+            },
+            ".batch-submit": {
+              "left": 269.515625,
+              "top": 466.390625,
+              "width": 97.484375,
+              "height": 45
+            }
+          },
+          "fixture": "synthetic queue, isolated requests, simulated results only",
+          "ok": true,
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "screenshotSha256": "274d8d4934822b2456e9ef904b88d21d074a942f238a47d24bbdd11db07ff366",
+          "timestamp": "2026-12-15T09:32:14.328Z",
+          "driver": "wechat_automator",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/04-checkin/duplicate-submit/interaction.json",
+          "sha256": "d622f445c5db8b7d45b61d656901748591efb36e9a7800e3b29db598467816ed"
+        }
+      ],
+      "scope": "non-DNA",
+      "reviewer": {
+        "state": "default",
+        "screenshotSha256": "ed01dc57c4e3c1cc7aadb1071448518e455485dbb5e506765cd043488c20a744",
+        "verdict": "PASS",
+        "reviewedAt": "2026-12-15T09:48:52.081Z",
+        "consoleErrors": 0,
+        "overflow": false,
+        "findings": [],
+        "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/04-checkin/default/reviewer.json",
+        "sha256": "e18b22fbeb93c5cb0b3117323095f52209bf795959e87f8b02c03e2e45eed27a"
+      },
+      "mcpVision": {
+        "state": "default",
+        "screenshotSha256": "ed01dc57c4e3c1cc7aadb1071448518e455485dbb5e506765cd043488c20a744",
+        "verdict": "PASS",
+        "generatedAt": "2026-12-15T09:49:18.504Z",
+        "model": "deepseek-v4-flash-vision-exp",
+        "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/04-checkin/default/vision.json",
+        "sha256": "9bbf29a62307f603a682142568af0bcc95aaa80351b9ba30e312d6d6eb420ab7"
+      },
+      "generatedAt": "2026-12-15T09:51:51.352Z"
+    }
+  ]
+}

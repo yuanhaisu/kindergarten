@@ -11,9 +11,8 @@ import BottomNav from "@/components/BottomNav.vue"
 // 设计稿的线性图标在小程序里改为 remixicon 字形（App.vue 已加载字体）。
 const ICONS = {
   building: "", // building-line
-  ticket: "", // ticket-2-line
-  shield: "", // shield-check-line
-  settings: "", // settings-3-line
+  calendar: "\ueb21",
+  grid: "\uea44",
   logout: "", // logout-box-r-line
   emptyHome: "", // home-4-line
   alert: "" // error-warning-line
@@ -27,9 +26,8 @@ const ROLE_LABELS = {
 }
 
 const FEATURES = [
-  { title: "邀请码", desc: "分享或管理邀请码", icon: ICONS.ticket },
-  { title: "账号安全", desc: "修改手机号、绑定微信", icon: ICONS.shield },
-  { title: "设置", desc: "关于、意见反馈", icon: ICONS.settings }
+  { title: "班级日历", desc: "查看班级活动与安排", icon: ICONS.calendar, path: "/pages/calendar/index" },
+  { title: "全部功能", desc: "通知、接送与班级事务", icon: ICONS.grid, path: "/pages/more/index" }
 ]
 
 const user = ref(getUser() || {})
@@ -94,8 +92,9 @@ const stats = computed(() => ({
   pending: countOf(overview.value?.pending_approvals)
 }))
 const classMetaText = computed(() => {
-  const count = countOf(overview.value?.student_count)
-  return [className.value, `在园 ${count} 人`].filter(Boolean).join(" · ")
+  const total = overview.value?.student_count
+  if (total == null || !/^\d+$/.test(String(total))) return className.value
+  return [className.value, `班级共 ${Number(total)} 人`].filter(Boolean).join(" · ")
 })
 const statsLoading = computed(() => statsState.value === "loading")
 const statsEmpty = computed(() => statsState.value === "empty")
@@ -147,9 +146,8 @@ function refreshProfile() {
   loadProfile()
 }
 
-function onFeature() {
-  // 三个设置入口都没有落地页：用「开发中」胶囊说明真实状态，点击只提示，不置灰
-  uni.showToast({ title: "功能开发中", icon: "none" })
+function openPage(url) {
+  uni.navigateTo({ url })
 }
 
 function openLogoutDialog() {
@@ -196,16 +194,17 @@ onLoad(loadProfile)
 
 <template>
   <view class="profile-root">
-    <PageShell max-width="430px" flush-top bottom-space="180rpx">
+    <PageShell background="var(--color-identity-dna-canvas-light)" max-width="430px" flush-top bottom-space="180rpx">
       <view class="profile-page">
-        <!-- 1. 工牌式身份卡：全页唯一渐变 -->
+        <!-- 教师身份与园所入口 -->
         <view class="id-card">
           <view class="id-avatar"><text>{{ userInitial }}</text></view>
           <view class="id-body">
             <text class="id-name">{{ userName }}</text>
-            <view class="id-org">
+            <view class="id-org" role="button" aria-label="查看我的园所" @click="openPage('/pages/kindergartens/index')">
               <text class="icon id-org-icon">{{ ICONS.building }}</text>
               <text class="id-org-name">{{ kindergartenName }}</text>
+              <text class="org-link">我的园所 ›</text>
             </view>
             <view v-if="showTags" class="id-tags">
               <text v-if="className" class="id-tag">{{ className }}</text>
@@ -264,22 +263,23 @@ onLoad(loadProfile)
           </template>
         </view>
 
-        <!-- 3. 账号与设置 -->
+        <!-- 3. 常用服务 -->
         <view class="settings">
-          <text class="group-title">账号与设置</text>
+          <text class="group-title">常用服务</text>
           <view class="cell-card">
             <view
               v-for="item in FEATURES"
               :key="item.title"
               class="cell"
-              @click="onFeature"
+              role="button"
+              @click="openPage(item.path)"
             >
               <view class="cell-ico"><text class="icon cell-glyph">{{ item.icon }}</text></view>
               <view class="cell-main">
                 <text class="cell-title">{{ item.title }}</text>
                 <text class="cell-desc">{{ item.desc }}</text>
               </view>
-              <text class="cell-badge">开发中</text>
+              <text class="icon cell-arrow" aria-hidden="true">&#xea6e;</text>
             </view>
           </view>
         </view>
@@ -329,7 +329,7 @@ onLoad(loadProfile)
 }
 
 .profile-page {
-  padding-top: $spacing-xs;
+  padding-top: $spacing-lg;
   padding-bottom: $spacing-xl;
 }
 
@@ -337,14 +337,11 @@ onLoad(loadProfile)
 .id-card {
   display: flex;
   align-items: center;
-  padding: $spacing-xl;
-  border: 1rpx solid $color-border-hairline;
-  border-radius: $border-radius-2xl;
-  background: $gradient-brand-soft;
-  box-shadow: $shadow-sm;
+  padding: $spacing-md 0;
 }
 
 .id-avatar {
+  font-family: $typography-font-family-serif;
   display: flex;
   flex: none;
   align-items: center;
@@ -353,8 +350,8 @@ onLoad(loadProfile)
   height: 112rpx;
   margin-right: $spacing-lg;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
-  color: $color-text-on-brand;
+  background: $color-identity-dna-marigold-soft;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-3xl;
   font-weight: $typography-font-weight-semibold;
   line-height: 1;
@@ -366,31 +363,42 @@ onLoad(loadProfile)
 }
 
 .id-name {
+  font-family: $typography-font-family-serif;
   display: block;
   font-size: $typography-font-size-2xl;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.4;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
 }
 
 .id-org {
   display: flex;
   align-items: center;
+  min-height: $component-input-height;
   margin-top: 4rpx;
+}
+
+.org-link {
+  flex: none;
+  margin-left: auto;
+  padding-left: $spacing-sm;
+  font-size: $typography-font-size-sm;
+  font-weight: $typography-font-weight-semibold;
+  color: $color-identity-dna-pine;
 }
 
 .id-org-icon {
   flex: none;
   margin-right: $spacing-xs;
   font-size: $typography-font-size-base;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-card;
 }
 
 .id-org-name {
   min-width: 0;
   font-size: $typography-font-size-base;
   line-height: 1.5;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-card;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -406,13 +414,13 @@ onLoad(loadProfile)
   padding: 6rpx 20rpx;
   margin-right: $spacing-sm;
   margin-bottom: 4rpx;
-  border: 1rpx solid $color-border-hairline;
+  border: 1rpx solid $color-identity-dna-hair-soft;
   border-radius: $border-radius-full;
-  background: $color-bg-card;
+  background: $color-identity-dna-card;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
   line-height: 1.5;
-  color: $color-text-body;
+  color: $color-identity-dna-ink-mid;
 }
 
 /* ---------- 2. 今日班级 ---------- */
@@ -428,17 +436,18 @@ onLoad(loadProfile)
 }
 
 .today-title {
+  font-family: $typography-font-family-serif;
   font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.4;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
 }
 
 .today-meta {
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
   line-height: 1.4;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-card;
 }
 
 .stat-card {
@@ -446,10 +455,9 @@ onLoad(loadProfile)
   grid-template-columns: repeat(3, minmax(0, 1fr));
   margin-top: 4rpx;
   padding: $spacing-lg 0;
-  border: 1rpx solid $color-border-hairline;
+  border: 1rpx solid $color-identity-dna-hair-soft;
   border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
+  background: $color-identity-dna-pine;
 }
 
 .stat {
@@ -467,7 +475,7 @@ onLoad(loadProfile)
   left: 0;
   width: 1rpx;
   height: 52rpx;
-  background: $color-border-subtle;
+  background: rgba($color-identity-dna-card, 0.2);
   transform: translateY(-50%);
 }
 
@@ -479,10 +487,11 @@ onLoad(loadProfile)
 }
 
 .stat-num {
+  font-family: $typography-font-family-serif;
   font-size: $typography-font-size-3xl;
   font-weight: $typography-font-weight-semibold;
   line-height: 1;
-  color: $color-text-primary;
+  color: $color-identity-dna-card;
 }
 
 .stat-num--pill {
@@ -493,15 +502,15 @@ onLoad(loadProfile)
   height: 56rpx;
   padding: 0 20rpx;
   border-radius: $border-radius-full;
-  background: rgba($color-brand-primary, 0.18);
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-marigold-soft;
+  color: $color-identity-dna-pine;
 }
 
 .stat-dash {
   font-size: $typography-font-size-3xl;
   font-weight: $typography-font-weight-medium;
   line-height: 1;
-  color: $color-text-hint;
+  color: $color-identity-dna-card;
 }
 
 .stat-k {
@@ -509,7 +518,7 @@ onLoad(loadProfile)
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
   line-height: 1.4;
-  color: $color-text-muted;
+  color: $color-identity-dna-card;
 }
 
 /* 空态：未绑定园所 */
@@ -518,9 +527,9 @@ onLoad(loadProfile)
   align-items: center;
   margin-top: $spacing-md;
   padding: $spacing-md $spacing-lg;
-  border: 1rpx solid $color-border-hairline;
+  border: 1rpx solid $color-identity-dna-hair-soft;
   border-radius: $component-card-radius;
-  background: $color-bg-card;
+  background: $color-identity-dna-card;
 }
 
 .stat-empty-ico {
@@ -532,8 +541,8 @@ onLoad(loadProfile)
   height: 56rpx;
   margin-right: $spacing-md;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
-  color: $color-text-muted;
+  background: $color-identity-dna-canvas-light;
+  color: $color-identity-dna-ink-card;
 }
 
 .stat-empty-glyph {
@@ -545,7 +554,7 @@ onLoad(loadProfile)
   min-width: 0;
   font-size: $typography-font-size-sm;
   line-height: 1.5;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-card;
 }
 
 /* 失败态 */
@@ -554,10 +563,9 @@ onLoad(loadProfile)
   align-items: center;
   margin-top: 4rpx;
   padding: $spacing-lg;
-  border: 1rpx solid $color-border-hairline;
+  border: 1rpx solid $color-identity-dna-hair-soft;
   border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
+  background: $color-identity-dna-card;
 }
 
 .stat-error-ico {
@@ -583,7 +591,7 @@ onLoad(loadProfile)
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-medium;
   line-height: 1.5;
-  color: $color-text-body;
+  color: $color-identity-dna-ink-mid;
 }
 
 /* 软按钮：accent 浅底 + accent-deep 字（accent-wash 与 surface 同色，需派生一层） */
@@ -595,13 +603,13 @@ onLoad(loadProfile)
   min-height: $component-input-height;
   padding: 0 28rpx;
   margin-left: $spacing-md;
-  border: 1rpx solid rgba($color-brand-primary, 0.3);
+  border: 1rpx solid rgba($color-identity-dna-pine, 0.3);
   border-radius: $border-radius-full;
-  background: rgba($color-brand-primary, 0.18);
+  background: $color-identity-dna-sage-pale;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-semibold;
   line-height: 1;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
 }
 
 .btn-soft:active {
@@ -612,7 +620,7 @@ onLoad(loadProfile)
 .sk {
   display: block;
   border-radius: $border-radius-sm;
-  background: $color-border-subtle;
+  background: $color-identity-dna-hair;
   opacity: 0.45;
   animation: profile-skeleton-pulse 1.6s $animation-easing-default infinite;
 }
@@ -634,26 +642,26 @@ onLoad(loadProfile)
   }
 }
 
-/* ---------- 3. 账号与设置 ---------- */
+/* ---------- 3. 常用服务 ---------- */
 .settings {
   margin-top: $spacing-xl;
 }
 
 .group-title {
+  font-family: $typography-font-family-serif;
   display: block;
   margin: 0 0 $spacing-md $spacing-xs;
-  font-size: $typography-font-size-sm;
+  font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-medium;
   line-height: 1.4;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-card;
 }
 
 .cell-card {
   overflow: hidden;
-  border: 1rpx solid $color-border-hairline;
+  border: 1rpx solid $color-identity-dna-hair-soft;
   border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
+  background: $color-identity-dna-card;
 }
 
 .cell {
@@ -672,12 +680,12 @@ onLoad(loadProfile)
   left: 116rpx;
   right: $spacing-lg;
   height: 1rpx;
-  background: $color-border-hairline;
+  background: $color-identity-dna-hair-soft;
 }
 
 /* 设计稿用 --surface-warm 作按下态，但它与卡片同色 → 改用页面底色才可见 */
 .cell:active {
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 
 .cell-ico {
@@ -689,8 +697,8 @@ onLoad(loadProfile)
   height: 68rpx;
   margin-right: $spacing-lg;
   border-radius: $border-radius-xl;
-  background: rgba($color-brand-primary, 0.18);
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
 }
 
 .cell-glyph {
@@ -708,26 +716,18 @@ onLoad(loadProfile)
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-medium;
   line-height: 1.45;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
 }
 
 .cell-desc {
   font-size: $typography-font-size-sm;
   line-height: 1.45;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-card;
 }
 
-.cell-badge {
-  flex: none;
-  padding: 6rpx 16rpx;
-  margin-left: $spacing-md;
-  border: 1rpx solid rgba($color-text-body, 0.16);
-  border-radius: $border-radius-full;
-  background: rgba($color-text-body, 0.08);
-  font-size: $typography-font-size-sm;
-  font-weight: $typography-font-weight-medium;
-  line-height: 1.4;
-  color: $color-text-muted;
+.cell-arrow {
+  color: $color-identity-dna-ink-mid;
+  font-size: $typography-font-size-base;
 }
 
 /* ---------- 4. 退出登录 ---------- */
@@ -737,17 +737,16 @@ onLoad(loadProfile)
   justify-content: center;
   min-height: 108rpx;
   margin-top: $spacing-xl;
-  border: 1rpx solid $color-border-hairline;
+  border: 1rpx solid $color-identity-dna-hair-soft;
   border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
+  background: $color-identity-dna-card;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-medium;
   color: $color-semantic-danger;
 }
 
 .logout:active {
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   transform: scale(0.99);
 }
 
@@ -768,7 +767,7 @@ onLoad(loadProfile)
   align-items: center;
   justify-content: center;
   padding: 0 56rpx;
-  background: rgba($color-text-primary, 0.38);
+  background: rgba($color-identity-dna-pine, 0.38);
 }
 
 .logout-dialog {
@@ -776,7 +775,7 @@ onLoad(loadProfile)
   max-width: 600rpx;
   padding: $spacing-xl $spacing-xl 0;
   border-radius: $border-radius-xl;
-  background: $color-bg-card;
+  background: $color-identity-dna-card;
   box-shadow: $shadow-lg;
 }
 
@@ -786,7 +785,7 @@ onLoad(loadProfile)
   font-weight: $typography-font-weight-semibold;
   line-height: 1.4;
   text-align: center;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
 }
 
 .dialog-sub {
@@ -795,13 +794,13 @@ onLoad(loadProfile)
   font-size: $typography-font-size-base;
   line-height: 1.6;
   text-align: center;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-card;
 }
 
 .dialog-actions {
   display: flex;
   margin: $spacing-xl (-$spacing-xl) 0;
-  border-top: 1rpx solid $color-border-hairline;
+  border-top: 1rpx solid $color-identity-dna-hair-soft;
 }
 
 .dialog-btn {
@@ -812,11 +811,11 @@ onLoad(loadProfile)
   height: 96rpx;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-medium;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-card;
 }
 
 .dialog-btn + .dialog-btn {
-  border-left: 1rpx solid $color-border-hairline;
+  border-left: 1rpx solid $color-identity-dna-hair-soft;
 }
 
 .dialog-btn--danger {
@@ -825,6 +824,6 @@ onLoad(loadProfile)
 }
 
 .dialog-btn:active {
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 </style>

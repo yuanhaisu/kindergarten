@@ -152,7 +152,7 @@ function copyPolicy(type) {
   flex-direction: column;
   min-height: 100vh;
   padding: 48rpx 40rpx calc(48rpx + env(safe-area-inset-bottom));
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 
 .card {
@@ -185,8 +185,8 @@ function copyPolicy(type) {
   flex: none;
   padding: 4rpx 16rpx;
   border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-medium;
 }
@@ -229,7 +229,7 @@ function copyPolicy(type) {
 
 .link {
   min-height: 80rpx;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
   line-height: 80rpx;
   text-decoration: underline;
@@ -273,8 +273,8 @@ function copyPolicy(type) {
 }
 
 .agree-box.is-checked {
-  border-color: $color-brand-primary-dark;
-  background: $color-brand-primary-dark;
+  border-color: $color-identity-dna-pine;
+  background: $color-identity-dna-pine;
 }
 
 .agree-check {
@@ -303,7 +303,7 @@ function copyPolicy(type) {
   width: 100%;
   height: 96rpx;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
+  background: $color-identity-dna-pine;
   color: $color-text-on-brand;
   font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-bold;
@@ -312,7 +312,7 @@ function copyPolicy(type) {
 
 .btn[disabled] {
   opacity: 0.55;
-  background: $gradient-brand;
+  background: $color-identity-dna-pine;
   color: $color-text-on-brand;
 }
 

@@ -1,0 +1,448 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-15T09:52:19.880Z",
+  "checkpoint": {
+    "uri": "docs/design-evidence/gate-checkpoint.json",
+    "sha256": "333aa87817fda4b7891a69068d2b9e860f36126697b2def27f48a7d4ef4c44a3"
+  },
+  "targets": [
+    {
+      "targetType": "design-surface",
+      "targetId": "05-pickup",
+      "tier": "baseline",
+      "surface": "teacher",
+      "route": "pages/pickup/index",
+      "source": "teacher/src/pages/pickup/index.vue",
+      "query": null,
+      "designRef": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/05-pickup",
+      "codeSha256": "c0415e5e0fc49d2937abec968decf86fd2310a9b92722447e344337e8f163b4a",
+      "depsSha": "17637a016f6247d450854176994a0e26e470fb6a0097aafda170c60acb102367",
+      "designSha256": "5df5efd52ce05cb5cc235bc08ce63769aa796b8a010cc0b2ed9c5dbdf840eade",
+      "supportSha256": "13ad5f0414f5fa64524efb7524d99be0d45de5c176af859d4872a7d7c88f7a85",
+      "sharedSha256": "d9ff45c901c3f4b576c7bd39dbf915d0e718950d8cb04016ee1cf373ed06b06f",
+      "tokenSha256": "4cfca52cce87f5a6ef3c637ed86f5c292358eedea780794ecb6e0e87dddfd301",
+      "build": {
+        "sha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+        "commit": "fe101079773e64e9fc5b6c982d1272488e72faad",
+        "tree": "b3fe1e3a517a6699ae8e54f223a2362ddf035330",
+        "dirty": true,
+        "sourceSha256": "ffeb536e1b234f8e2be6eb86919fa3708193aa0675cd5ea3320f5df1517db673",
+        "designSourceSha256": "278a66a0895978f9c4d2465f7a5d352bd2e9f699ce8071854b1c9711c66594e6",
+        "createdAt": "2026-12-15T09:14:43.602Z"
+      },
+      "screenshots": [
+        {
+          "state": "default",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/default/shot.png",
+          "sha256": "d615660f7b1d70bb8c4f389516636c917c9822fcc241dcde7d23821540221128",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:33:35.382Z"
+        },
+        {
+          "state": "scan",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/scan/shot.png",
+          "sha256": "fde6108399ec2cb39f10594648ae1cae5ce1eb9c28c444a65e43118ec7447440",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:32:30.366Z"
+        },
+        {
+          "state": "verified",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/verified/shot.png",
+          "sha256": "3c42ddfc411c8e9e17881a4ba377b4a8315d17272583db18058ad8e4ba41bd91",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:32:44.932Z"
+        },
+        {
+          "state": "confirmed",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/confirmed/shot.png",
+          "sha256": "90a62546555d309a1b0f85af0d1af7e7f472f712c6463f182099bbcc989af12b",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:32:55.037Z"
+        },
+        {
+          "state": "unauthorized",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/unauthorized/shot.png",
+          "sha256": "6f4a43937ce6b0533a5b1e28a9da9921095888509b8d1984f653da1bad9ac03f",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:33:03.783Z"
+        },
+        {
+          "state": "error",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/error/shot.png",
+          "sha256": "1d929e699dbce752e31937566ba8f368776674bec2acb1d3d35e5ade8d58dceb",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:33:12.047Z"
+        },
+        {
+          "state": "next",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/next/shot.png",
+          "sha256": "fd595b1829d501ee6127aaceb05a75d08d24f61fde400b22c6f607be2f12bc1b",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:33:23.231Z"
+        }
+      ],
+      "reviews": [
+        {
+          "state": "default",
+          "screenshotSha256": "d615660f7b1d70bb8c4f389516636c917c9822fcc241dcde7d23821540221128",
+          "reviewer": {
+            "state": "default",
+            "screenshotSha256": "d615660f7b1d70bb8c4f389516636c917c9822fcc241dcde7d23821540221128",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:48:52.208Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/default/reviewer.json",
+            "sha256": "6624a020ba2fd0527b49600a1953d0c47421668155ac9b65a02f0bf6bec8b6cf"
+          },
+          "mcpVision": {
+            "state": "default",
+            "screenshotSha256": "d615660f7b1d70bb8c4f389516636c917c9822fcc241dcde7d23821540221128",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:49:20.072Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/default/vision.json",
+            "sha256": "845e078ce0ab0de0e10cb5feee344004ed3a92c8dd926281ae803495b8ceeec9"
+          }
+        },
+        {
+          "state": "scan",
+          "screenshotSha256": "fde6108399ec2cb39f10594648ae1cae5ce1eb9c28c444a65e43118ec7447440",
+          "reviewer": {
+            "state": "scan",
+            "screenshotSha256": "fde6108399ec2cb39f10594648ae1cae5ce1eb9c28c444a65e43118ec7447440",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:48:52.208Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/scan/reviewer.json",
+            "sha256": "9abc4ac92af00293374b639b7c5db8b22ed0e2c33098dc8a57d81b17495afd73"
+          },
+          "mcpVision": {
+            "state": "scan",
+            "screenshotSha256": "fde6108399ec2cb39f10594648ae1cae5ce1eb9c28c444a65e43118ec7447440",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:49:30.118Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/scan/vision.json",
+            "sha256": "b6f79fc51604d9d39e2f26a556a70fab81bc5f69c088b324efda6cdf4a3e59d3"
+          }
+        },
+        {
+          "state": "verified",
+          "screenshotSha256": "3c42ddfc411c8e9e17881a4ba377b4a8315d17272583db18058ad8e4ba41bd91",
+          "reviewer": {
+            "state": "verified",
+            "screenshotSha256": "3c42ddfc411c8e9e17881a4ba377b4a8315d17272583db18058ad8e4ba41bd91",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:48:52.208Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/verified/reviewer.json",
+            "sha256": "092f78e3f43d34ac70c70b9902a1e802b6136bc912b3f7aa336aab95e00a20d5"
+          },
+          "mcpVision": {
+            "state": "verified",
+            "screenshotSha256": "3c42ddfc411c8e9e17881a4ba377b4a8315d17272583db18058ad8e4ba41bd91",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:49:40.829Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/verified/vision.json",
+            "sha256": "3763081e8ca5c0ae9544d6ae88c2ec201c165dfa4760136a7e42c61dace033c4"
+          }
+        },
+        {
+          "state": "confirmed",
+          "screenshotSha256": "90a62546555d309a1b0f85af0d1af7e7f472f712c6463f182099bbcc989af12b",
+          "reviewer": {
+            "state": "confirmed",
+            "screenshotSha256": "90a62546555d309a1b0f85af0d1af7e7f472f712c6463f182099bbcc989af12b",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:48:52.208Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/confirmed/reviewer.json",
+            "sha256": "9b5a05f3f264d8088a1f71adb771a2c9f7fb21a56891c0d0b781a4b01587457c"
+          },
+          "mcpVision": {
+            "state": "confirmed",
+            "screenshotSha256": "90a62546555d309a1b0f85af0d1af7e7f472f712c6463f182099bbcc989af12b",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:49:56.358Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/confirmed/vision.json",
+            "sha256": "d742cf7a1c6d2437db0ceecf78e16e7d45a6bfd87ad84ca02c8690653b9e6028"
+          }
+        },
+        {
+          "state": "unauthorized",
+          "screenshotSha256": "6f4a43937ce6b0533a5b1e28a9da9921095888509b8d1984f653da1bad9ac03f",
+          "reviewer": {
+            "state": "unauthorized",
+            "screenshotSha256": "6f4a43937ce6b0533a5b1e28a9da9921095888509b8d1984f653da1bad9ac03f",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:48:52.208Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/unauthorized/reviewer.json",
+            "sha256": "0ec0cc74e6b4fb0b8e54e26ab1cce2d3c7639e94ffcf09e92cb6121c4b9cd6e5"
+          },
+          "mcpVision": {
+            "state": "unauthorized",
+            "screenshotSha256": "6f4a43937ce6b0533a5b1e28a9da9921095888509b8d1984f653da1bad9ac03f",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:50:07.664Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/unauthorized/vision.json",
+            "sha256": "14b1088e74bdc26b3b451cc4c49a18b5e62b801b2552c5419ae5a6a67d870c05"
+          }
+        },
+        {
+          "state": "error",
+          "screenshotSha256": "1d929e699dbce752e31937566ba8f368776674bec2acb1d3d35e5ade8d58dceb",
+          "reviewer": {
+            "state": "error",
+            "screenshotSha256": "1d929e699dbce752e31937566ba8f368776674bec2acb1d3d35e5ade8d58dceb",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:48:52.208Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/error/reviewer.json",
+            "sha256": "90dfec60a585f67daf07fcf6f3e75d5e94ec9444e40ec492dba3fead8e5d11d8"
+          },
+          "mcpVision": {
+            "state": "error",
+            "screenshotSha256": "1d929e699dbce752e31937566ba8f368776674bec2acb1d3d35e5ade8d58dceb",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:50:19.800Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/error/vision.json",
+            "sha256": "bb02f96695af7827f24a79fca0c0ba2a783d7cfa0c10148fc1ff081fc309f986"
+          }
+        },
+        {
+          "state": "next",
+          "screenshotSha256": "fd595b1829d501ee6127aaceb05a75d08d24f61fde400b22c6f607be2f12bc1b",
+          "reviewer": {
+            "state": "next",
+            "screenshotSha256": "fd595b1829d501ee6127aaceb05a75d08d24f61fde400b22c6f607be2f12bc1b",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:48:52.208Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/next/reviewer.json",
+            "sha256": "078bc8ed8e83507a13ab1ec7abcc4ed80f4b03c9dff99c6c41cada31b0ee1878"
+          },
+          "mcpVision": {
+            "state": "next",
+            "screenshotSha256": "fd595b1829d501ee6127aaceb05a75d08d24f61fde400b22c6f607be2f12bc1b",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:50:32.638Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/next/vision.json",
+            "sha256": "e283c0502a7a189b81ee8884e511fb3921536faa1837109e3cbbe8c3ae5fc72d"
+          }
+        }
+      ],
+      "interactions": [
+        {
+          "targetId": "05-pickup",
+          "route": "pages/pickup/index",
+          "state": "default",
+          "start": "2026-12-15T09:33:30.535Z",
+          "action": "点击扫码打开弹层",
+          "boxes": {
+            ".scan-action": {
+              "left": 276,
+              "top": 664,
+              "width": 100,
+              "height": 45
+            }
+          },
+          "fixture": "isolated simulated scan and requests, no network or device verification",
+          "ok": true,
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "screenshotSha256": "d615660f7b1d70bb8c4f389516636c917c9822fcc241dcde7d23821540221128",
+          "timestamp": "2026-12-15T09:33:37.902Z",
+          "driver": "wechat_automator",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/default/interaction.json",
+          "sha256": "7fe97615b7b95d0139901282a7e0771ac200f0eb9b4d9a1476623fecbeadff2c"
+        },
+        {
+          "targetId": "05-pickup",
+          "route": "pages/pickup/index",
+          "state": "scan",
+          "start": "2026-12-15T09:32:23.128Z",
+          "action": "模拟扫码，检查结果并关闭",
+          "boxes": {
+            ".scan-title": {
+              "left": 139,
+              "top": 593.78125,
+              "width": 112,
+              "height": 20.796875
+            }
+          },
+          "fixture": "isolated simulated scan and requests, no network or device verification",
+          "ok": true,
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "screenshotSha256": "fde6108399ec2cb39f10594648ae1cae5ce1eb9c28c444a65e43118ec7447440",
+          "timestamp": "2026-12-15T09:32:37.718Z",
+          "driver": "wechat_automator",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/scan/interaction.json",
+          "sha256": "a3771b720714073ca21c2229ef867b559228022321ec69609a45ad7e04937b99"
+        },
+        {
+          "targetId": "05-pickup",
+          "route": "pages/pickup/index",
+          "state": "verified",
+          "start": "2026-12-15T09:32:37.728Z",
+          "action": "模拟扫码，检查结果并关闭",
+          "boxes": {
+            ".scan-title": {
+              "left": 163,
+              "top": 466.203125,
+              "width": 64,
+              "height": 20.796875
+            }
+          },
+          "fixture": "isolated simulated scan and requests, no network or device verification",
+          "ok": true,
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "screenshotSha256": "3c42ddfc411c8e9e17881a4ba377b4a8315d17272583db18058ad8e4ba41bd91",
+          "timestamp": "2026-12-15T09:32:46.268Z",
+          "driver": "wechat_automator",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/verified/interaction.json",
+          "sha256": "03efe8adf092a2a08bdbd29084032ad4005e7dbeba53c8c8c3e9f9aafe73b862"
+        },
+        {
+          "targetId": "05-pickup",
+          "route": "pages/pickup/index",
+          "state": "confirmed",
+          "start": "2026-12-15T09:32:46.278Z",
+          "action": "本地模拟确认成功后关闭",
+          "boxes": {
+            ".scan-success-title": {
+              "left": 37,
+              "top": 585.21875,
+              "width": 240,
+              "height": 20
+            }
+          },
+          "fixture": "isolated simulated scan and requests, no network or device verification",
+          "ok": true,
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "screenshotSha256": "90a62546555d309a1b0f85af0d1af7e7f472f712c6463f182099bbcc989af12b",
+          "timestamp": "2026-12-15T09:32:56.590Z",
+          "driver": "wechat_automator",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/confirmed/interaction.json",
+          "sha256": "3fe8ff7bcc87060ed92eafc75bef443068762eef1295b97286626f14f9f0236c"
+        },
+        {
+          "targetId": "05-pickup",
+          "route": "pages/pickup/index",
+          "state": "unauthorized",
+          "start": "2026-12-15T09:32:56.615Z",
+          "action": "模拟扫码，检查结果并关闭",
+          "boxes": {
+            ".scan-title": {
+              "left": 147,
+              "top": 496.1875,
+              "width": 96,
+              "height": 20.796875
+            }
+          },
+          "fixture": "isolated simulated scan and requests, no network or device verification",
+          "ok": true,
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "screenshotSha256": "6f4a43937ce6b0533a5b1e28a9da9921095888509b8d1984f653da1bad9ac03f",
+          "timestamp": "2026-12-15T09:33:05.066Z",
+          "driver": "wechat_automator",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/unauthorized/interaction.json",
+          "sha256": "ac9557d52357bcef606fb9ce1bf84dd09fe867f68ca13034ff7f3c1c8cdb6f54"
+        },
+        {
+          "targetId": "05-pickup",
+          "route": "pages/pickup/index",
+          "state": "error",
+          "start": "2026-12-15T09:33:05.076Z",
+          "action": "模拟扫码，检查结果并关闭",
+          "boxes": {
+            ".scan-title": {
+              "left": 155,
+              "top": 516.328125,
+              "width": 80,
+              "height": 20.796875
+            }
+          },
+          "fixture": "isolated simulated scan and requests, no network or device verification",
+          "ok": true,
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "screenshotSha256": "1d929e699dbce752e31937566ba8f368776674bec2acb1d3d35e5ade8d58dceb",
+          "timestamp": "2026-12-15T09:33:13.315Z",
+          "driver": "wechat_automator",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/error/interaction.json",
+          "sha256": "68145621ebb8a15ec0a85c610175ba615363c5b66b079a2b8618c5b4d55d4482"
+        },
+        {
+          "targetId": "05-pickup",
+          "route": "pages/pickup/index",
+          "state": "next",
+          "start": "2026-12-15T09:33:13.324Z",
+          "action": "点击下一位并等待第二次模拟核验",
+          "boxes": {
+            ".scan-title": {
+              "left": 139,
+              "top": 593.78125,
+              "width": 112,
+              "height": 20.796875
+            }
+          },
+          "fixture": "isolated simulated scan and requests, no network or device verification",
+          "ok": true,
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "screenshotSha256": "fd595b1829d501ee6127aaceb05a75d08d24f61fde400b22c6f607be2f12bc1b",
+          "timestamp": "2026-12-15T09:33:30.524Z",
+          "driver": "wechat_automator",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/next/interaction.json",
+          "sha256": "b926bd93697884d40426848e20ba14429ad3315db138d62f39796d06446506b8"
+        }
+      ],
+      "scope": "non-DNA",
+      "reviewer": {
+        "state": "default",
+        "screenshotSha256": "d615660f7b1d70bb8c4f389516636c917c9822fcc241dcde7d23821540221128",
+        "verdict": "PASS",
+        "reviewedAt": "2026-12-15T09:48:52.208Z",
+        "consoleErrors": 0,
+        "overflow": false,
+        "findings": [],
+        "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/default/reviewer.json",
+        "sha256": "6624a020ba2fd0527b49600a1953d0c47421668155ac9b65a02f0bf6bec8b6cf"
+      },
+      "mcpVision": {
+        "state": "default",
+        "screenshotSha256": "d615660f7b1d70bb8c4f389516636c917c9822fcc241dcde7d23821540221128",
+        "verdict": "PASS",
+        "generatedAt": "2026-12-15T09:49:20.072Z",
+        "model": "deepseek-v4-flash-vision-exp",
+        "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/05-pickup/default/vision.json",
+        "sha256": "845e078ce0ab0de0e10cb5feee344004ed3a92c8dd926281ae803495b8ceeec9"
+      },
+      "generatedAt": "2026-12-15T09:52:19.877Z"
+    }
+  ]
+}

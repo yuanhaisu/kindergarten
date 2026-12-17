@@ -88,7 +88,7 @@ function uniStub(calls, navigations, toasts) {
     navigateBack() { navigations.push({ back: true }) },
     showToast(options) { toasts.push(options) },
     stopPullDownRefresh() { calls.push(["stopPullDownRefresh"]) },
-    setNavigationBarTitle() {}
+    setNavigationBarTitle({ title }) { calls.push(["title", title]) }
   }
 }
 
@@ -262,6 +262,10 @@ test("TC-NEW-TGR-0009 01 发布状态机覆盖 publishing、success、error 与�
   assert.equal(page.api.publishState.value, "publishing")
   assert.equal(page.api.dnaState.value, "publishing")
   assert.equal(page.api.canSubmit.value, false)
+  const pending = await page.render()
+  assert.match(pending, /正在发布/)
+  assert.match(pending, /今天第一次自己系好了鞋带。/)
+  assert.doesNotMatch(pending, /class="(?:photo-add|note-input|link-btn|extra-head|date-arrow)"/)
 
   resolveCreate({ data: { id: 41 } })
   await publishing
@@ -287,6 +291,23 @@ test("TC-NEW-TGR-0009 01 发布状态机覆盖 publishing、success、error 与�
   await page.api.submit()
   assert.equal(page.api.publishState.value, "success")
   assert.equal(page.api.publishedRecordId.value, 42)
+  page.unload()
+})
+
+test("01 到期新增页明确只读并可查看历史，续费后恢复新增标题", async () => {
+  const state = { value: "expired" }
+  const page = loadGrowthCreate({ state })
+  await page.load()
+  const lastTitle = () => page.calls.filter(([method]) => method === "title").at(-1)?.[1]
+  assert.equal(lastTitle(), "成长记录（只读）")
+  const html = await page.render()
+  assert.match(html, /查看历史记录/)
+  assert.doesNotMatch(html, /发布班级记录/)
+  page.api.openGrowthHistory()
+  assert.equal(page.navigations.at(-1).url, "/pages/growth/index")
+  state.value = "active"
+  await page.show()
+  assert.equal(lastTitle(), "添加成长记录")
   page.unload()
 })
 
@@ -348,6 +369,10 @@ test("TC-NEW-TGR-0011 07 评论加载中不阻塞正文渲染", async () => {
   assert.equal(page.api.record.value.content, "正文先到")
   assert.equal(page.api.hasLoaded.value, true)
   assert.equal(page.api.commentsLoading.value, true)
+  const initialHtml = await page.render()
+  assert.match(initialHtml, /正文先到/)
+  assert.match(initialHtml, /评论加载中/)
+  assert.doesNotMatch(initialHtml, /0 条评论|（0条）|class="send-btn|class="comment-input/)
   assert.equal(page.api.showError.value, false)
   page.api.commentText.value = "加载期间不应发送"
   assert.equal(page.api.sendDisabled.value, true)
@@ -358,6 +383,7 @@ test("TC-NEW-TGR-0011 07 评论加载中不阻塞正文渲染", async () => {
   await settle()
   assert.equal(page.api.commentsLoading.value, false)
   assert.equal(page.api.commentsLoaded.value, true)
+  assert.match(await page.render(), /class="comment-input/)
   page.unload()
 })
 
@@ -544,6 +570,8 @@ test("TC-NEW-TGR-0018 01 publishing 冻结提交载荷、范围与徽章快照",
   assert.equal(page.api.displayScopeText.value, "乐乐的家长可见")
 
   page.api.form.value.content = " publishing 期间被改写的正文"
+  assert.equal(page.api.publishSnapshot.value.content, submittedPayload.content)
+  assert.equal(page.api.publishSnapshot.value.photoCount, submittedPayload.media.length)
   page.api.form.value.target_type = 1
   page.api.form.value.student_ids.push(12)
   page.api.form.value.performance_tags.push("分享")
@@ -624,6 +652,7 @@ test("TC-NEW-TGR-0015 06 baseline 覆盖 default、empty、error、expired-reado
   await settle()
   assert.equal(page.api.viewState.value, "error")
   assert.equal(page.api.showError.value, true)
+  assert.doesNotMatch(await page.render(), /class="page state-error"/)
 
   failure = null
   await page.api.handleRetry()
@@ -633,6 +662,7 @@ test("TC-NEW-TGR-0015 06 baseline 覆盖 default、empty、error、expired-reado
   list = []
   await page.api.loadLogs()
   assert.equal(page.api.viewState.value, "empty")
+  assert.doesNotMatch(await page.render(), /class="page state-empty"/)
 
   list = [{ id: 2, date: "2026-12-11", content: "历史记录", target_type: 1, media_preview: [] }]
   await page.api.loadLogs()
@@ -643,6 +673,9 @@ test("TC-NEW-TGR-0015 06 baseline 覆盖 default、empty、error、expired-reado
   assert.equal(page.api.readOnly.value, true)
   assert.equal(page.api.canWrite.value, false)
   assert.equal(page.api.publishLabel.value, "到期只读")
+  const expiredHtml = await page.render()
+  assert.match(expiredHtml, /到期只读/)
+  assert.doesNotMatch(expiredHtml, /publish-plus|publish-btn/)
   page.api.goCreate()
   assert.equal(page.navigations.length, 0)
   page.api.goDetail(2)
@@ -982,12 +1015,17 @@ test("#316 07 评论加载更多失败后重试同一页并保留分页", async 
   assert.equal(page.api.comments.value.length, 40)
   assert.equal(page.api.commentsError.value, "更多评论加载失败，请重试")
   assert.ok(page.api.sendDisabled.value)
+  const failedHtml = await page.render()
+  assert.match(failedHtml, /草稿已保留，重试成功后可发送/)
+  assert.doesNotMatch(failedHtml, /class="send-btn/)
 
   failThirdPage = false
   await page.api.retryComments()
   await settle()
 
   assert.deepEqual(requestedPages, [1, 2, 3, 3], "重试必须请求失败的第 3 页，不能回落第 1 页")
+  assert.equal(page.api.commentText.value, "失败后保留的输入")
+  assert.match(await page.render(), /class="send-btn/)
   assert.equal(page.api.commentPage.value, 3)
   assert.equal(page.api.comments.value.length, 60)
   assert.equal(page.api.comments.value.at(-1).id, 60)

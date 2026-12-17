@@ -95,6 +95,7 @@
 
   let filter = "all";
   let emptyMode = false;
+  let failed = false;
   let lightMode = false;
 
   // 有效结束不等于 status=0：allow_late_submission=true 时，过了 endDate
@@ -228,6 +229,13 @@
   }
 
   function render() {
+    if (failed) {
+      app.dataset.state = "error";
+      summaryEl.hidden = filtersEl.hidden = taskList.hidden = emptyState.hidden = true;
+      document.getElementById("task-list-error").hidden = false;
+      return;
+    }
+    document.getElementById("task-list-error").hidden = true;
     app.dataset.state = emptyMode ? "empty" : filter === "all" ? "default" : filter;
     summaryEl.hidden = emptyMode;
     filtersEl.hidden = emptyMode;
@@ -304,6 +312,10 @@
 
   document.getElementById("new-task").addEventListener("click", openCreate);
   emptyCreate.addEventListener("click", openCreate);
+  document.getElementById("retry-list").addEventListener("click", () => {
+    failed = false;
+    render();
+  });
 
   function initFromQuery() {
     const params = new URLSearchParams(window.location.search);
@@ -313,6 +325,7 @@
       lightMode = true;
     }
     const state = params.get("state");
+    failed = !lightMode && state === "error";
     if (state === "empty") {
       emptyMode = true;
       filter = "all";

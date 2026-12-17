@@ -54,7 +54,7 @@ onShow((options) => {
 
 page {
   min-height: 100%;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-primary;
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
 }

@@ -36,6 +36,7 @@ const showTemplateSheet = ref(false)
 const showPreview = ref(false)
 const previewLoading = ref(false)
 const previewError = ref("")
+const publishFailed = ref(false)
 const previewData = ref<any>(null)
 const classError = ref("")
 const classLoading = ref(false)
@@ -81,7 +82,7 @@ const scheduledDateLabel = computed(() => {
   if (!y || !m || !d) return ""
   return `${y}年${Number(m)}月${Number(d)}日`
 })
-const scheduleLabel = computed(() => (form.value.scheduled_enabled && form.value.scheduled_at ? form.value.scheduled_at : "立即发送"))
+const scheduleLabel = computed(() => form.value.scheduled_enabled ? (form.value.scheduled_at || "请选择时间") : "未开启")
 const showTitleError = computed(() => attempted.value && !form.value.title.trim())
 const showContentError = computed(() => attempted.value && !form.value.content.trim())
 const previewRecipientCount = computed(() => {
@@ -113,29 +114,34 @@ const canSaveDraft = computed(() => {
   return Boolean(form.value.title.trim() || form.value.content.trim())
 })
 const dockSummary = computed(() => {
+  if (submitting.value) return submitMode.value === "draft" ? "正在保存草稿，请稍候" : "已确认，正在提交通知，请勿重复操作"
   if (loadingNotice.value) return "通知加载中，请稍候"
   if (classLoading.value) return "正在加载班级信息…"
   if (classError.value) return "班级信息未加载，暂不能发布"
   if (uploadingCount.value > 0) return "图片上传中，完成后可发布"
   if (failedCount.value > 0) return "有图片上传失败，请重试或删除"
-  if (!form.value.title.trim() && !form.value.content.trim()) return "填写标题或正文后可存草稿"
-  if (!form.value.title.trim()) return "还差标题"
-  if (!form.value.content.trim()) return "还差正文"
+  if (!form.value.title.trim() && !form.value.content.trim()) return "发布需填写标题和正文，存草稿只需填一项"
+  if (!form.value.title.trim()) return "请填写标题，补齐必填项后可预览"
+  if (!form.value.content.trim()) return "请填写正文，补齐必填项后可预览"
   if (form.value.class_ids.length === 0) return "还差接收班级"
   if (form.value.scheduled_enabled && !form.value.scheduled_at) return "还差发送时间"
-  return `${currentClassLabel.value} · ${scheduleLabel.value} · ${form.value.need_confirm ? "需家长确认" : "无需确认"}`
+  if (publishFailed.value) return "发布失败，内容已保留。请重新预览并确认"
+  if (previewError.value) return "预览失败，请检查网络后重新预览"
+  return `${currentClassLabel.value} · 预览并确认后提交${form.value.scheduled_enabled ? "定时通知" : ""}`
 })
 const publishLabel = computed(() => {
   if (loadingNotice.value) return "加载中..."
   if (previewLoading.value) return "预览中..."
   if (submitting.value && submitMode.value === "publish") return form.value.scheduled_enabled ? "定时中..." : "发布中..."
-  return form.value.scheduled_enabled ? "定时发送" : "发布"
+  if (!canSubmit.value) return "发布前检查"
+  if (publishFailed.value || previewError.value) return "重新预览"
+  return form.value.scheduled_enabled ? "预览定时通知" : "预览通知"
 })
 const previewDesc = computed(() => {
   const count = previewRecipientCount.value
   const audience = count === null ? currentClassLabel.value : `${currentClassLabel.value} · ${count} 位家长`
-  if (form.value.scheduled_enabled) return `将于 ${scheduleLabel.value} 自动发送给${audience}。`
-  return `发布后${audience}可在家长端查看。`
+  if (form.value.scheduled_enabled) return `计划于 ${scheduleLabel.value} 发给${audience}。如需审核，最早在审核通过后发送。`
+  return `接收范围：${audience}。如园所开启审核，审核通过后家长才能看到通知。`
 })
 
 function toggleClass(classId: number) {
@@ -456,6 +462,7 @@ async function onPublishClick() {
   }
   submitMode.value = "publish"
   previewLoading.value = true
+  publishFailed.value = false
   previewError.value = ""
   try {
     const res: any = await previewTeacherNotice(noticePayload("publish"))
@@ -475,7 +482,7 @@ function closePreview() {
 }
 
 function onSaveDraft() {
-  if (submitting.value) return
+  if (submitting.value || previewLoading.value) return
   const msg = validateDraft()
   if (msg) {
     uni.showToast({ title: msg, icon: "none" })
@@ -485,7 +492,7 @@ function onSaveDraft() {
 }
 
 async function confirmPreviewPublish() {
-  if (previewLoading.value || submitting.value) return
+  if (!showPreview.value || previewLoading.value || submitting.value) return
   showPreview.value = false
   await submit("publish")
 }
@@ -500,15 +507,16 @@ async function submit(mode: "draft" | "publish") {
   const payload = noticePayload(mode)
   const status = payload.status
   submitMode.value = mode
+  publishFailed.value = false
   submitting.value = true
   let succeeded = false
   try {
-    if (isEditing.value) {
-      await updateTeacherNotice(editingId.value, payload)
-    } else {
-      await createTeacherNotice(payload)
-    }
-    const doneText = status === 0 ? "草稿已保存" : (status === 1 ? "已设置定时发送" : "已发布")
+    const result = isEditing.value
+      ? await updateTeacherNotice(editingId.value, payload)
+      : await createTeacherNotice(payload)
+    const savedStatus = Number(result?.data?.status ?? result?.status ?? status)
+    const doneText = savedStatus === 4 ? "已提交审核"
+      : savedStatus === 0 ? "草稿已保存" : (savedStatus === 1 ? "已设置定时发送" : "已发布")
     uni.showToast({ title: doneText, icon: "success" })
     succeeded = true
     setTimeout(() => {
@@ -516,6 +524,7 @@ async function submit(mode: "draft" | "publish") {
         pages.length > 1 ? uni.navigateBack() : uni.reLaunch({ url: "/pages/index/index" })
       }, 600)
   } catch (e) {
+    publishFailed.value = mode === "publish"
     uni.showToast({ title: e?.message || (status === 0 ? "草稿保存失败" : "发布失败"), icon: "none" })
   } finally {
     // 成功后保持“发布中/保存中”直到 600ms 后的返回，避免这段时间内重复提交。
@@ -526,29 +535,13 @@ async function submit(mode: "draft" | "publish") {
 
 <template>
   <view class="page">
-    <scroll-view class="body" scroll-y>
+    <scroll-view v-show="!showPreview && !showTemplateSheet && !submitting" class="body" scroll-y>
       <view class="content">
-        <!-- 通知类型 -->
-        <view class="group">
-          <view class="group-head"><text class="group-title">通知类型</text></view>
-          <view class="card type-card">
-            <view class="chips">
-              <view
-                v-for="c in categories"
-                :key="c.key"
-                class="chip"
-                :class="{ on: form.category === c.key }"
-                @click="selectCategory(c.key)"
-              >{{ c.label }}</view>
-            </view>
-          </view>
-        </view>
-
         <!-- 快捷填写 -->
         <view class="group">
           <view class="group-head"><text class="group-title">快捷填写</text></view>
           <view class="card">
-            <view class="cell cell-tap" @click="openTemplateSheet">
+            <view class="cell cell-tap" role="button" @click="openTemplateSheet">
               <text class="cell-label">常用模板</text>
               <view class="cell-trail">
                 <text v-if="templatesLoading" class="cell-value">加载中…</text>
@@ -558,6 +551,24 @@ async function submit(mode: "draft" | "publish") {
               </view>
             </view>
             <text class="cell-foot">套用模板后可继续修改内容</text>
+          </view>
+        </view>
+
+        <!-- 通知类型 -->
+        <view class="group">
+          <view class="group-head"><text class="group-title">通知类型</text></view>
+          <view class="type-card">
+            <view class="chips">
+              <view
+                v-for="c in categories"
+                :key="c.key"
+                class="chip"
+                role="button"
+                :aria-pressed="form.category === c.key"
+                :class="{ on: form.category === c.key }"
+                @click="selectCategory(c.key)"
+              >{{ c.label }}</view>
+            </view>
           </view>
         </view>
 
@@ -691,29 +702,37 @@ async function submit(mode: "draft" | "publish") {
                   </view>
                 </view>
               </picker>
-              <text class="cell-foot">到点后自动发送，家长可在小程序查看</text>
+              <text class="cell-foot">如需审核，超过定时时间才通过的通知将在通过后发送。</text>
             </view>
           </view>
         </view>
       </view>
     </scroll-view>
 
-    <!-- 底部固定提交栏：主按钮发布/定时，次按钮存草稿 -->
-    <view class="dock">
-      <text class="dock-summary">{{ dockSummary }}</text>
-      <view class="dock-actions">
+    <view v-if="submitting" class="progress-panel" aria-live="polite">
+      <text class="preview-title">{{ submitMode === 'draft' ? '正在保存草稿' : '正在提交通知' }}</text>
+      <text class="preview-content">{{ form.title }}</text>
+      <text class="preview-meta">{{ currentClassLabel }}</text>
+    </view>
+    <view v-if="!showPreview && !showTemplateSheet" class="dock">
+      <text class="dock-summary" :class="{ 'preview-error': publishFailed || previewError }" aria-live="polite">{{ dockSummary }}</text>
+      <button v-if="submitting" class="progress-button" disabled aria-disabled="true">
+        <view class="progress-spinner" aria-hidden="true" />
+        <text>{{ submitMode === "draft" ? "保存中…" : publishLabel }}</text>
+      </button>
+      <view v-else class="dock-actions">
         <button
           class="draft-btn"
-          :class="{ 'is-disabled': !canSaveDraft || submitting || loadingNotice }"
-          :disabled="submitting || loadingNotice"
+          :class="{ 'is-disabled': !canSaveDraft || previewLoading || loadingNotice }"
+          :disabled="!canSaveDraft || previewLoading || loadingNotice"
           @click="onSaveDraft"
         >
-          {{ submitting && submitMode === "draft" ? "保存中..." : "存草稿" }}
+          存草稿
         </button>
         <button
           class="publish-btn"
-          :class="{ 'is-disabled': !canSubmit || submitting || loadingNotice }"
-          :disabled="submitting || loadingNotice"
+          :class="{ 'is-check': !canSubmit }"
+          :disabled="previewLoading || loadingNotice"
           @click="onPublishClick"
         >
           {{ publishLabel }}
@@ -751,76 +770,84 @@ async function submit(mode: "draft" | "publish") {
       </view>
     </view>
 
-    <!-- 常用模板弹层 -->
-    <view v-if="showTemplateSheet" class="layer">
-      <view class="scrim" @click="closeTemplateSheet" />
-      <view class="sheet">
-        <view class="sheet-head">
-          <text class="sheet-btn" @click="closeTemplateSheet">取消</text>
-          <text class="sheet-title">常用模板</text>
-          <text class="sheet-btn" />
-        </view>
-        <view class="sheet-body">
-          <view v-for="t in templates" :key="t.id" class="tpl-row" @click="useTemplate(t)">
-            <view class="tpl-text">
-              <text class="tpl-title">{{ t.title }}</text>
-              <text class="tpl-preview">{{ t.content }}</text>
-            </view>
-            <text class="use-btn">使用</text>
-          </view>
-          <text v-if="templates.length === 0" class="sheet-note">暂无可用模板</text>
-          <text class="sheet-note">选择后会自动填入标题、正文和类型</text>
-        </view>
+    <view v-if="showTemplateSheet" class="subpage" role="dialog" aria-label="常用模板">
+      <view class="subpage-head">
+        <text class="sheet-title">常用模板</text>
+        <button class="sheet-btn" @click="closeTemplateSheet">取消</button>
       </view>
+      <scroll-view scroll-y class="subpage-scroll">
+        <view class="subpage-body">
+          <view v-if="templatesLoading" class="template-state">正在加载模板…</view>
+          <view v-else-if="templatesError" class="template-state" role="alert">
+            <text>{{ templatesError }}</text>
+            <button class="use-btn" @click="loadTemplates">重新加载</button>
+          </view>
+          <view v-else-if="!templates.length" class="template-state">
+            <text class="tpl-title">暂无可用模板</text>
+            <text>可返回表单直接填写通知。</text>
+            <button class="use-btn" @click="closeTemplateSheet">返回填写</button>
+          </view>
+          <template v-else>
+            <text class="tpl-hint">套用后会替换标题、正文和通知类型，接收班级与发送设置保持不变。</text>
+            <view v-for="t in templates" :key="t.id" class="tpl-row" role="button" @click="useTemplate(t)">
+              <view class="tpl-text">
+                <text class="tpl-title">{{ t.title }}</text>
+                <text class="tpl-preview">{{ t.content }}</text>
+              </view>
+              <text class="use-btn">使用</text>
+            </view>
+          </template>
+        </view>
+      </scroll-view>
     </view>
 
-    <!-- 发布预览：家长端卡片效果 + 服务端去重人数 -->
-    <view v-if="showPreview" class="layer layer--center">
-      <view class="scrim" @click="closePreview" />
-      <view class="dialog preview-dialog">
-        <scroll-view scroll-y class="preview-scroll">
-          <view class="dialog-body">
-            <text class="dialog-title">发布预览</text>
-            <text class="dialog-desc">{{ previewDesc }}</text>
-            <view class="parent-preview">
-              <view class="preview-tags">
-                <text class="preview-tag">{{ categoryLabel }}</text>
-                <text class="preview-tag preview-tag--muted">{{ form.need_confirm ? "需确认收到" : "无需确认" }}</text>
-              </view>
-              <text class="preview-title">{{ previewData?.title || form.title }}</text>
-              <text class="preview-content">{{ previewData?.content || form.content }}</text>
-              <view v-if="(previewData?.attachments || []).length" class="preview-attachments">
-                <image
-                  v-for="(file, index) in previewData.attachments"
-                  :key="file.file_url || index"
-                  :src="file.file_url"
-                  mode="aspectFill"
-                  class="preview-image"
-                />
-              </view>
-              <text class="preview-meta">
-                {{ (previewData?.class_names || []).join("、") || currentClassLabel }}
-              </text>
+    <!-- 保留原表单，只有底部确认按钮触发发布。 -->
+    <view v-if="showPreview" class="subpage" role="dialog" aria-label="发布预览">
+      <view class="subpage-head">
+        <text class="sheet-title">发布预览</text>
+        <text class="preview-tag">家长视角</text>
+      </view>
+      <scroll-view scroll-y class="subpage-scroll">
+        <view class="subpage-body">
+          <view class="parent-preview">
+            <view class="preview-tags">
+              <text class="preview-tag">{{ categoryLabel }}</text>
+              <text class="preview-tag preview-tag--muted">{{ form.need_confirm ? "需家长确认收到" : "无需家长回执" }}</text>
             </view>
-            <view class="dialog-meta">
-              <view class="dialog-row">
-                <text class="dialog-key">接收人数</text>
-                <text class="dialog-val">{{ previewRecipientCount ?? "—" }} 位家长</text>
-              </view>
-              <view class="dialog-row">
-                <text class="dialog-key">发送方式</text>
-                <text class="dialog-val">{{ scheduleLabel }}</text>
-              </view>
+            <text class="preview-title">{{ previewData?.title || form.title }}</text>
+            <text class="preview-content">{{ previewData?.content || form.content }}</text>
+            <view v-if="(previewData?.attachments || []).length" class="preview-attachments">
+              <image
+                v-for="(file, index) in previewData.attachments"
+                :key="file.file_url || index"
+                :src="file.file_url"
+                mode="aspectFill"
+                class="preview-image"
+              />
             </view>
-            <text v-if="previewError" class="preview-error">{{ previewError }}</text>
+            <text class="preview-meta">
+              {{ (previewData?.class_names || []).join("、") || currentClassLabel }}
+            </text>
           </view>
-        </scroll-view>
-        <view class="dialog-actions">
-          <button class="dialog-btn" :disabled="previewLoading || submitting" @click="closePreview">返回修改</button>
-          <button class="dialog-btn dialog-btn--primary" :disabled="previewLoading || submitting" @click="confirmPreviewPublish">
-            {{ submitting ? "处理中..." : (form.scheduled_enabled ? "确认定时" : "确认发布") }}
-          </button>
+          <text class="tpl-hint">{{ previewDesc }}</text>
+          <view class="dialog-meta">
+            <view class="dialog-row">
+              <text class="dialog-key">接收人数</text>
+              <text class="dialog-val">{{ previewRecipientCount ?? "—" }} 位家长</text>
+            </view>
+            <view class="dialog-row">
+              <text class="dialog-key">定时发送</text>
+              <text class="dialog-val">{{ scheduleLabel }}</text>
+            </view>
+          </view>
+          <text v-if="previewError" class="preview-error">{{ previewError }}</text>
         </view>
+      </scroll-view>
+      <view class="dialog-actions">
+        <button class="dialog-btn" :disabled="previewLoading || submitting" @click="closePreview">返回修改</button>
+        <button class="dialog-btn dialog-btn--primary" :disabled="previewLoading || submitting" @click="confirmPreviewPublish">
+          {{ submitting ? "处理中..." : (form.scheduled_enabled ? "确认定时" : "确认发布") }}
+        </button>
       </view>
     </view>
   </view>
@@ -832,7 +859,7 @@ async function submit(mode: "draft" | "publish") {
   height: 100vh;
   display: flex;
   flex-direction: column;
-  background: $color-bg-page;
+  background: $color-identity-canvas-light;
 }
 
 .body {
@@ -841,11 +868,11 @@ async function submit(mode: "draft" | "publish") {
 }
 
 .content {
-  padding: $component-page-padding-y $component-page-padding-x calc(224rpx + env(safe-area-inset-bottom));
+  padding: $component-page-padding-y $component-page-padding-x $spacing-xl;
 }
 
 .group {
-  margin-bottom: 36rpx;
+  margin-bottom: $spacing-xl;
 }
 
 .group-head {
@@ -853,36 +880,31 @@ async function submit(mode: "draft" | "publish") {
   align-items: baseline;
   justify-content: space-between;
   gap: $spacing-md;
-  padding: 0 8rpx 16rpx;
+  padding: 0 0 $spacing-sm;
 }
 
 .group-title {
-  font-size: $typography-font-size-sm;
-  font-weight: 600;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-lg;
+  font-weight: $typography-font-weight-normal;
   line-height: 1.4;
-  letter-spacing: 0.04em;
-  color: $color-text-body;
+  color: $color-identity-dna-pine;
 }
 
 .group-note {
   font-size: $typography-font-size-sm;
   font-weight: 500;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
 }
 
 .card {
-  background: $color-bg-card;
-  border: 1rpx solid $color-border-hairline;
-  border-radius: $component-card-radius;
-  box-shadow: $shadow-md;
+  background: $color-identity-dna-card;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: $border-radius-dna-card;
   overflow: hidden;
 }
 
 /* 类型 */
-.type-card {
-  padding: $spacing-lg 28rpx;
-}
-
 .chips {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -896,19 +918,19 @@ async function submit(mode: "draft" | "publish") {
   align-items: center;
   justify-content: center;
   padding: 0 8rpx;
-  border: 1rpx solid $color-border-hairline;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
-  color: $color-text-body;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-base;
   font-weight: 500;
   line-height: 1.3;
 }
 
 .chip.on {
-  background: $color-brand-primary-bg;
-  border-color: $color-brand-primary;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-soft;
+  border-color: $color-identity-dna-sage-soft;
+  color: $color-identity-dna-pine;
   font-weight: 600;
 }
 
@@ -917,9 +939,9 @@ async function submit(mode: "draft" | "publish") {
   display: flex;
   align-items: center;
   gap: $spacing-lg;
-  min-height: 104rpx;
-  padding: 20rpx 28rpx;
-  border-top: 1rpx solid $color-border-hairline;
+  min-height: $component-input-height;
+  padding: $spacing-lg $spacing-xl;
+  border-top: 1rpx solid $color-identity-dna-hair;
   max-width: 100%;
   box-sizing: border-box;
 }
@@ -929,7 +951,7 @@ async function submit(mode: "draft" | "publish") {
 }
 
 .cell-tap:active {
-  background: $color-bg-page;
+  background: $color-identity-canvas-light;
 }
 
 .cell-disabled {
@@ -941,7 +963,7 @@ async function submit(mode: "draft" | "publish") {
   font-size: $typography-font-size-md;
   font-weight: 500;
   line-height: 1.4;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
 }
 
 .cell-text {
@@ -955,7 +977,7 @@ async function submit(mode: "draft" | "publish") {
 .cell-hint {
   font-size: $typography-font-size-sm;
   line-height: 1.45;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
 }
 
 .cell-trail {
@@ -971,14 +993,14 @@ async function submit(mode: "draft" | "publish") {
 .cell-value {
   font-size: $typography-font-size-md;
   line-height: 1.45;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   text-align: right;
   overflow-wrap: anywhere;
 }
 
 .chev {
   flex: none;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-lg;
 }
 
@@ -988,7 +1010,7 @@ async function submit(mode: "draft" | "publish") {
   font-size: $typography-font-size-sm;
   font-weight: 500;
   line-height: 1.5;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
 }
 
 /* 内容 */
@@ -1001,10 +1023,11 @@ async function submit(mode: "draft" | "publish") {
   flex: 1;
   min-width: 0;
   width: 100%;
-  padding: 30rpx 0;
+  height: $component-input-height;
+  padding: 0;
   border: 0;
   background: transparent;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-lg;
   font-weight: 500;
   line-height: 1.5;
@@ -1014,11 +1037,11 @@ async function submit(mode: "draft" | "publish") {
   flex: none;
   font-size: $typography-font-size-sm;
   font-weight: 500;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
 }
 
 .field-placeholder {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-weight: 400;
 }
 
@@ -1048,11 +1071,11 @@ async function submit(mode: "draft" | "publish") {
 .field-textarea {
   display: block;
   width: 100%;
-  min-height: 168rpx;
+  height: 144rpx;
   padding: 0;
   border: 0;
   background: transparent;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
   line-height: 1.75;
   box-sizing: border-box;
@@ -1063,12 +1086,12 @@ async function submit(mode: "draft" | "publish") {
   align-items: center;
   gap: $spacing-xs;
   padding: 18rpx 28rpx;
-  background: $color-semantic-danger-bg;
-  color: $color-semantic-danger;
+  background: $color-identity-dna-danger-soft;
+  color: $color-identity-dna-danger;
   font-size: $typography-font-size-base;
   font-weight: 500;
   line-height: 1.45;
-  border-top: 1rpx solid $color-border-hairline;
+  border-top: 1rpx solid $color-identity-dna-hair;
 }
 
 .attach-cell {
@@ -1087,7 +1110,7 @@ async function submit(mode: "draft" | "publish") {
 .attach-count {
   font-size: $typography-font-size-sm;
   font-weight: 500;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
 }
 
 .thumbs {
@@ -1102,8 +1125,8 @@ async function submit(mode: "draft" | "publish") {
   height: 200rpx;
   border-radius: $border-radius-lg;
   overflow: hidden;
-  border: 1rpx solid $color-border-hairline;
-  background: $color-bg-page;
+  border: 1rpx solid $color-identity-dna-hair;
+  background: $color-identity-canvas-light;
 }
 
 .thumb-img {
@@ -1163,10 +1186,10 @@ async function submit(mode: "draft" | "publish") {
   align-items: center;
   justify-content: center;
   gap: 4rpx;
-  border: 1rpx dashed $color-border-hairline;
+  border: 1rpx dashed $color-identity-dna-hair;
   border-radius: $border-radius-lg;
-  background: $color-bg-page;
-  color: $color-text-muted;
+  background: $color-identity-canvas-light;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-xs;
   font-weight: 500;
 }
@@ -1181,12 +1204,12 @@ async function submit(mode: "draft" | "publish") {
   display: block;
   margin-top: 12rpx;
   font-size: $typography-font-size-xs;
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-mid;
 }
 
 /* 范围 */
 .class-error {
-  color: $color-semantic-danger;
+  color: $color-identity-dna-danger;
   font-size: $typography-font-size-sm;
   font-weight: 500;
   line-height: 1.4;
@@ -1206,14 +1229,14 @@ async function submit(mode: "draft" | "publish") {
   width: 96rpx;
   height: 56rpx;
   border: 1rpx solid transparent;
-  border-radius: $border-radius-full;
-  background: $color-border-hairline;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-hair;
   transition: background $animation-duration-fast;
 }
 
 .switch.on {
-  background: $color-brand-primary;
-  border-color: $color-brand-primary;
+  background: $color-identity-dna-pine;
+  border-color: $color-identity-dna-pine;
 }
 
 .switch-knob {
@@ -1222,9 +1245,8 @@ async function submit(mode: "draft" | "publish") {
   left: 4rpx;
   width: 44rpx;
   height: 44rpx;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-card;
   transition: transform $animation-duration-fast;
 }
 
@@ -1233,12 +1255,12 @@ async function submit(mode: "draft" | "publish") {
 }
 
 .schedule {
-  border-top: 1rpx solid $color-border-hairline;
-  background: $color-brand-primary-bg;
+  border-top: 1rpx solid $color-identity-dna-hair;
+  background: $color-identity-dna-sage-pale;
 }
 
 .schedule .cell {
-  border-top: 1rpx solid $color-border-hairline;
+  border-top: 1rpx solid $color-identity-dna-hair;
 }
 
 .schedule .cell:first-child {
@@ -1246,17 +1268,47 @@ async function submit(mode: "draft" | "publish") {
 }
 
 /* 底部提交栏 */
+.progress-panel {
+  flex: none;
+  margin: $spacing-xl;
+  padding: $spacing-xl;
+  background: $color-identity-dna-card;
+  border-radius: $spacing-xl;
+  overflow-wrap: anywhere;
+}
+.progress-button,
+.progress-button[disabled] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 96rpx;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-pine;
+  color: $color-text-on-brand;
+  font-size: $typography-font-size-lg;
+}
+.progress-spinner {
+  width: 28rpx;
+  height: 28rpx;
+  margin-right: $spacing-md;
+  border: 4rpx solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: progress-spin 0.8s linear infinite;
+}
+@keyframes progress-spin {
+  to { transform: rotate(360deg); }
+}
 .dock {
-  position: fixed;
-  left: 50%;
-  bottom: 0;
-  transform: translateX(-50%);
+  flex: none;
+  margin-top: auto;
+  align-self: center;
   width: 100%;
   max-width: 430px;
   z-index: 30;
   padding: 20rpx 28rpx calc(24rpx + env(safe-area-inset-bottom));
-  background: $color-bg-card;
-  border-top: 1rpx solid $color-border-hairline;
+  background: $color-identity-dna-card;
+  border-top: 1rpx solid $color-identity-dna-hair;
   box-sizing: border-box;
 }
 
@@ -1266,7 +1318,7 @@ async function submit(mode: "draft" | "publish") {
   font-size: $typography-font-size-sm;
   font-weight: 500;
   line-height: 1.45;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   text-align: center;
   overflow-wrap: anywhere;
 }
@@ -1278,15 +1330,15 @@ async function submit(mode: "draft" | "publish") {
 }
 
 .draft-btn {
-  flex: 0 0 216rpx;
+  flex: 1;
   min-height: 96rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1rpx solid $color-brand-primary-light;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  border: 1rpx solid $color-identity-dna-sage-soft;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-lg;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -1300,28 +1352,32 @@ async function submit(mode: "draft" | "publish") {
   align-items: center;
   justify-content: center;
   border: 1rpx solid transparent;
-  border-radius: $border-radius-full;
-  background: $gradient-brand;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-pine;
   color: $color-text-on-brand;
   font-size: $typography-font-size-xl;
   font-weight: 600;
   letter-spacing: 0.02em;
-  box-shadow: $shadow-md;
 }
 
 .draft-btn.is-disabled,
 .draft-btn[disabled] {
-  background: $color-bg-page;
-  border-color: $color-border-hairline;
-  color: $color-text-muted;
+  background: $color-identity-canvas-light;
+  border-color: $color-identity-dna-hair;
+  color: $color-identity-dna-ink-bone;
 }
 
+.publish-btn.is-check {
+  background: $color-identity-dna-card;
+  border-color: $color-identity-dna-pine;
+  color: $color-identity-dna-pine;
+}
 .publish-btn.is-disabled,
 .publish-btn[disabled] {
-  background: $color-bg-card;
-  border-color: $color-border-hairline;
-  color: $color-text-muted;
-  box-shadow: none;
+  background: $color-identity-dna-sage-deep;
+  border-color: transparent;
+  color: $color-identity-dna-card;
+  opacity: 0.7;
 }
 
 /* 弹层 */
@@ -1337,18 +1393,13 @@ async function submit(mode: "draft" | "publish") {
   justify-content: center;
 }
 
-.layer--center {
-  align-items: center;
-  padding: 48rpx;
-}
-
 .scrim {
   position: absolute;
   top: 0;
   right: 0;
   bottom: 0;
   left: 0;
-  background: $color-text-primary;
+  background: $color-identity-dna-pine;
   opacity: 0.42;
 }
 
@@ -1359,9 +1410,8 @@ async function submit(mode: "draft" | "publish") {
   max-height: 82vh;
   display: flex;
   flex-direction: column;
-  background: $color-bg-card;
+  background: $color-identity-dna-card;
   border-radius: $border-radius-2xl $border-radius-2xl 0 0;
-  box-shadow: $shadow-lg;
   padding-bottom: env(safe-area-inset-bottom);
   overflow: hidden;
 }
@@ -1374,7 +1424,7 @@ async function submit(mode: "draft" | "publish") {
   gap: $spacing-xs;
   min-height: 108rpx;
   padding: 0 16rpx;
-  border-bottom: 1rpx solid $color-border-hairline;
+  border-bottom: 1rpx solid $color-identity-dna-hair;
 }
 
 .sheet-title {
@@ -1382,7 +1432,7 @@ async function submit(mode: "draft" | "publish") {
   font-weight: 600;
   line-height: 1.4;
   text-align: center;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
 }
 
 .sheet-btn {
@@ -1393,7 +1443,7 @@ async function submit(mode: "draft" | "publish") {
   align-items: center;
   padding: 0 16rpx;
   background: transparent;
-  color: $color-text-body;
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-lg;
   font-weight: 400;
   line-height: 1;
@@ -1401,7 +1451,7 @@ async function submit(mode: "draft" | "publish") {
 
 .sheet-btn--strong {
   justify-self: end;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
   font-weight: 600;
 }
 
@@ -1415,7 +1465,7 @@ async function submit(mode: "draft" | "publish") {
   padding: 20rpx 32rpx 28rpx;
   font-size: $typography-font-size-sm;
   line-height: 1.5;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
 }
 
 .pick-row {
@@ -1425,7 +1475,7 @@ async function submit(mode: "draft" | "publish") {
   align-items: center;
   gap: 20rpx;
   padding: $spacing-md $spacing-xl;
-  border-top: 1rpx solid $color-border-hairline;
+  border-top: 1rpx solid $color-identity-dna-hair;
   box-sizing: border-box;
 }
 
@@ -1445,12 +1495,12 @@ async function submit(mode: "draft" | "publish") {
   font-size: $typography-font-size-lg;
   font-weight: 500;
   line-height: 1.4;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
 }
 
 .pick-meta {
   font-size: $typography-font-size-sm;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
 }
 
 .check-dot {
@@ -1460,31 +1510,30 @@ async function submit(mode: "draft" | "publish") {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1rpx solid $color-border-hairline;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-card;
   color: $color-text-on-brand;
   font-size: $typography-font-size-sm;
 }
 
 .check-dot.on {
-  background: $color-brand-primary;
-  border-color: $color-brand-primary;
+  background: $color-identity-dna-pine;
+  border-color: $color-identity-dna-pine;
 }
 
 /* 模板 */
 .tpl-row {
   width: 100%;
+  margin-bottom: $spacing-md;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: $border-radius-dna-card;
+  background: $color-identity-dna-card;
   display: flex;
   align-items: center;
   gap: $spacing-lg;
-  padding: 28rpx 32rpx;
-  border-top: 1rpx solid $color-border-hairline;
+  padding: $spacing-lg;
   box-sizing: border-box;
-}
-
-.tpl-row:first-child {
-  border-top: 0;
 }
 
 .tpl-text {
@@ -1497,7 +1546,7 @@ async function submit(mode: "draft" | "publish") {
   font-size: $typography-font-size-md;
   font-weight: 600;
   line-height: 1.4;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   margin-bottom: 6rpx;
 }
 
@@ -1508,7 +1557,7 @@ async function submit(mode: "draft" | "publish") {
   overflow: hidden;
   font-size: $typography-font-size-sm;
   line-height: 1.6;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
 }
 
 .use-btn {
@@ -1518,124 +1567,135 @@ async function submit(mode: "draft" | "publish") {
   align-items: center;
   justify-content: center;
   padding: 0 28rpx;
-  border: 1rpx solid $color-brand-primary-light;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  border: 1rpx solid $color-identity-dna-sage-soft;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-sm;
   font-weight: 600;
   line-height: 1;
 }
 
-/* 确认框 */
-.dialog {
-  position: relative;
-  width: 100%;
-  max-width: 624rpx;
-  background: $color-bg-card;
-  border-radius: $border-radius-xl;
-  box-shadow: $shadow-lg;
-  overflow: hidden;
+.subpage {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  background: $color-identity-canvas-light;
 }
 
-.dialog-body {
-  padding: 44rpx 40rpx 36rpx;
-  text-align: center;
+.subpage-head,
+.dialog-row,
+.dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-md;
 }
 
-.dialog-title {
-  display: block;
-  font-size: $typography-font-size-2xl;
-  font-weight: 600;
-  line-height: 1.4;
-  color: $color-text-primary;
-  margin-bottom: 16rpx;
+.subpage-head {
+  padding: $spacing-md $component-page-padding-x;
+  min-height: $component-input-height;
 }
 
-.dialog-desc {
-  display: block;
-  font-size: $typography-font-size-md;
-  line-height: 1.6;
-  color: $color-text-body;
-  overflow-wrap: anywhere;
+.subpage-head .sheet-title {
+  font-family: $typography-font-family-serif;
+  font-size: calc($typography-font-size-h1 / 2rpx * 1px);
+  font-weight: $typography-font-weight-normal;
 }
 
+.subpage-head .sheet-btn {
+  margin: 0;
+  background: transparent;
+}
+
+.subpage-scroll {
+  flex: 1;
+  min-height: 0;
+  height: 0;
+}
+
+.subpage-body {
+  padding: $spacing-sm $component-page-padding-x calc($spacing-xl + env(safe-area-inset-bottom));
+}
+
+.template-state,
+.parent-preview,
 .dialog-meta {
-  margin-top: 28rpx;
-  padding: 20rpx 24rpx;
-  display: grid;
-  gap: $spacing-sm;
-  background: $color-bg-page;
-  border-radius: $border-radius-lg;
-  text-align: left;
+  padding: $spacing-xl;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: $border-radius-dna-card;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-ink-card;
+}
+
+.template-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: $spacing-md;
+  padding: 96rpx $spacing-xl;
+  font-size: $typography-font-size-base;
+}
+
+.template-state .use-btn {
+  margin-top: $spacing-sm;
+}
+
+.tpl-hint {
+  display: block;
+  margin: $spacing-lg $spacing-sm;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-sm;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 
 .dialog-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: $spacing-lg;
+  font-size: $typography-font-size-base;
+  line-height: 1.6;
+}
+
+.dialog-row + .dialog-row {
+  margin-top: $spacing-md;
 }
 
 .dialog-key {
-  flex: none;
-  font-size: $typography-font-size-sm;
-  font-weight: 500;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-mid;
 }
 
 .dialog-val {
-  font-size: $typography-font-size-base;
-  font-weight: 500;
-  color: $color-text-primary;
-  text-align: right;
-  overflow-wrap: anywhere;
+  color: $color-identity-dna-pine;
+  font-weight: $typography-font-weight-semibold;
 }
 
 .dialog-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-top: 1rpx solid $color-border-hairline;
+  padding: $spacing-lg $component-page-padding-x calc($spacing-lg + env(safe-area-inset-bottom));
+  border-top: 1rpx solid $color-identity-dna-hair;
+  background: $color-identity-dna-card;
 }
 
 .dialog-btn {
-  min-height: 104rpx;
+  flex: 1;
+  margin: 0;
+  min-height: $component-input-height;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 0;
-  background: transparent;
-  color: $color-text-body;
-  font-size: $typography-font-size-xl;
-  font-weight: 500;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  color: $color-identity-dna-pine;
+  background: $color-identity-dna-bone-cool;
+  font-size: $typography-font-size-md;
 }
 
-.dialog-btn + .dialog-btn {
-  border-left: 1rpx solid $color-border-hairline;
-  color: $color-brand-primary-dark;
-  font-weight: 600;
-}
-
-.dialog-btn::after {
-  border: none;
-}
-
-.preview-dialog {
-  display: flex;
-  flex-direction: column;
-  max-height: 82vh;
-}
-
-.preview-scroll {
-  max-height: calc(82vh - 104rpx);
-}
-
-.parent-preview {
-  margin-top: $spacing-xl;
-  padding: $component-card-padding;
-  background: $color-bg-page;
-  border-radius: $component-card-radius;
-  text-align: left;
+.dialog-btn--primary {
+  color: $color-identity-dna-card;
+  background: $color-identity-dna-pine;
+  font-weight: $typography-font-weight-semibold;
 }
 
 .preview-tags {
@@ -1646,22 +1706,23 @@ async function submit(mode: "draft" | "publish") {
 }
 
 .preview-tag {
-  padding: $component-badge-padding-x 0;
+  padding: $spacing-xs $spacing-sm;
   border-radius: $component-badge-radius;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xs;
   font-weight: 500;
 }
 
 .preview-tag--muted {
-  background: $color-bg-card;
-  color: $color-text-muted;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-ink-bone;
 }
 
 .preview-title {
+  font-family: $typography-font-family-serif;
   display: block;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xl;
   font-weight: 600;
   line-height: 1.5;
@@ -1670,7 +1731,7 @@ async function submit(mode: "draft" | "publish") {
 .preview-content {
   display: block;
   margin-top: $spacing-sm;
-  color: $color-text-body;
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-base;
   line-height: 1.7;
   white-space: pre-wrap;
@@ -1692,7 +1753,7 @@ async function submit(mode: "draft" | "publish") {
 .preview-meta {
   display: block;
   margin-top: $spacing-md;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-sm;
   line-height: 1.5;
 }
@@ -1700,7 +1761,7 @@ async function submit(mode: "draft" | "publish") {
 .preview-error {
   display: block;
   margin-top: $spacing-md;
-  color: $color-semantic-danger;
+  color: $color-identity-dna-danger;
   font-size: $typography-font-size-sm;
   line-height: 1.5;
 }

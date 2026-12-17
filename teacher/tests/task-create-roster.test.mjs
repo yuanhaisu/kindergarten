@@ -12,6 +12,7 @@ import {
   isRecordTask,
   lockedFieldsForTask,
   taskCreatePayload,
+  reportTaskRequestFailure,
   taskEditPayload
 } from "../src/utils/task-record.mjs"
 import { FREQ_OPTIONS, freqLabel } from "../src/utils/tasks.js"
@@ -139,6 +140,7 @@ function createCreateHarness(t, { fetchTeacherClassStudents, createTeacherTask, 
     isRecordTask,
     lockedFieldsForTask,
     taskCreatePayload,
+    reportTaskRequestFailure,
     taskEditPayload,
     prepareTaskSharePoster: prepareTaskSharePoster || (async () => ({ filePath: "/tmp/task-share/task-123-poster.png", width: 750, height: 1000 })),
     saveTaskSharePoster: async () => "/tmp/task-share/task-123-poster.png",
@@ -249,6 +251,28 @@ test("名单非空但目标不在其中时，才显示历史目标已移除", as
   const html = await render()
   assert.match(html, /原目标已不在当前名单，保留时仍可保存/)
   assert.doesNotMatch(html, /本班暂无在读幼儿/)
+})
+
+test("创建中断保留草稿和补交选择，提示先核对列表，避免自动重发", async t => {
+  let attempts = 0
+  const { api, load, render } = createCreateHarness(t, {
+    fetchTeacherClassStudents: async () => ({ data: { list: [] } }),
+    createTeacherTask: async () => {
+      attempts++
+      throw { errMsg: "request:fail timeout", message: "网络异常" }
+    }
+  })
+  load({ from: "09" })
+  api.form.value.title = "未完成的草稿"
+  api.form.value.learning_link = "观察"
+  api.toggleLateSubmission(true)
+  await api.submitTask()
+  assert.equal(attempts, 1)
+  assert.equal(api.form.value.title, "未完成的草稿")
+  assert.equal(api.form.value.allow_late_submission, true)
+  assert.equal(api.succeeded.value, false)
+  assert.equal(api.submitting.value, false)
+  assert.match(await render(), /请先检查任务列表，避免重复提交/)
 })
 
 test("创建页补交开关进入真实提交载荷", async (t) => {
@@ -415,6 +439,31 @@ test("10a 再建一个与继续编辑都会清空旧海报、签名并隐藏分�
   assert.equal(editing.api.sharePoster.value, null)
   assert.equal(editing.api.sharePosterSignature.value, "")
   assert.equal(editing.shareMenus.at(-1)?.method, "hide")
+})
+
+test("10a 服务失败后先返回草稿，禁止直接重复创建", async (t) => {
+  let attempts = 0
+  const { api, load } = createCreateHarness(t, {
+    fetchTeacherClassStudents: async () => ({ data: [] }),
+    createTeacherTask: async () => {
+      attempts++
+      throw { code: 50300, message: "服务暂不可用" }
+    }
+  })
+  load({ from: "09" })
+  await flush()
+  api.form.value.title = "验收草稿"
+  api.form.value.learning_link = "观察叶片"
+  await api.submitTask()
+  assert.equal(api.submitError.value, "服务暂不可用")
+  assert.equal(api.canSubmit.value, false)
+  await api.submitTask()
+  assert.equal(attempts, 1)
+  api.dismissSubmitError()
+  assert.equal(api.form.value.title, "验收草稿")
+  assert.equal(api.form.value.learning_link, "观察叶片")
+  assert.equal(api.canSubmit.value, true)
+  assert.equal(attempts, 1)
 })
 
 test("10a 重置后迟到的旧海报不能回填分享状态", async (t) => {

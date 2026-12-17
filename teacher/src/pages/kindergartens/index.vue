@@ -260,7 +260,7 @@ onLoad(load)
   overflow: hidden;
   padding: $spacing-xl;
   border-radius: $component-card-radius;
-  background: $gradient-brand-soft;
+  background: $color-identity-dna-sage-pale;
   box-shadow: $shadow-sm;
 }
 
@@ -287,7 +287,7 @@ onLoad(load)
 .hero-glyph {
   font-family: remixicon;
   font-size: $typography-font-size-2xl;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
 }
 
 .hero-logo {
@@ -349,8 +349,8 @@ onLoad(load)
 }
 
 .kg-card.is-current {
-  border-color: $color-brand-primary-light;
-  background: $color-brand-primary-bg;
+  border-color: $color-identity-dna-sage-soft;
+  background: $color-identity-dna-sage-pale;
 }
 
 .kg-card.is-switching {
@@ -365,13 +365,13 @@ onLoad(load)
   width: $component-avatar-md;
   height: $component-avatar-md;
   border-radius: $border-radius-xl;
-  background: $color-brand-primary-bg;
+  background: $color-identity-dna-sage-pale;
 }
 
 .kg-avatar-text {
   font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-bold;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
 }
 
 .kg-copy {
@@ -407,7 +407,7 @@ onLoad(load)
 
 .current-hint {
   font-size: $typography-font-size-xs;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
 }
 
 .current-mark {
@@ -418,7 +418,7 @@ onLoad(load)
   width: 48rpx;
   height: 48rpx;
   border-radius: $border-radius-full;
-  background: $color-brand-primary;
+  background: $color-identity-dna-pine;
 }
 
 .current-glyph {
@@ -436,13 +436,13 @@ onLoad(load)
 
 .switch-text {
   font-size: $typography-font-size-sm;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
 }
 
 .switch-chevron {
   font-family: remixicon;
   font-size: $typography-font-size-sm;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
 }
 
 .list-foot {
@@ -527,7 +527,7 @@ onLoad(load)
   width: 96rpx;
   height: 96rpx;
   border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
+  background: $color-identity-dna-sage-pale;
 }
 
 .state-badge.is-danger {
@@ -537,7 +537,7 @@ onLoad(load)
 .state-glyph {
   font-family: remixicon;
   font-size: $typography-font-size-xl;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
 }
 
 .state-badge.is-danger .state-glyph {
@@ -562,7 +562,7 @@ onLoad(load)
   font-size: $typography-font-size-sm;
   line-height: 68rpx;
   color: $color-bg-card;
-  background: $color-brand-primary;
+  background: $color-identity-dna-pine;
   border-radius: $border-radius-full;
 }
 

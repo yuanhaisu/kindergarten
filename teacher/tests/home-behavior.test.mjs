@@ -304,6 +304,15 @@ const growthTodo = {
   actions: ["go_record"]
 }
 
+test("工作台快捷入口渲染图标字形，不显示 HTML 实体文本", async () => {
+  const harness = createHomeHarness()
+  harness.hooks.onLoad({})
+  await harness.hooks.onShow()
+  const html = await harness.render()
+  assert.match(html, /quick-icon[^>]*>[\uE000-\uF8FF]<\/text>/)
+  assert.doesNotMatch(html, /&amp;#x[0-9a-f]+;/i)
+})
+
 test("growth 未开通时不请求作品流、不展示故障，并过滤写待办", async () => {
   const harness = createHomeHarness({
     growthState: "unpurchased",

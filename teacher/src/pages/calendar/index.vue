@@ -432,7 +432,7 @@ onPullDownRefresh(() => loadEvents())
   gap: 4rpx;
   padding: 10rpx 16rpx 10rpx 8rpx;
   border-radius: $component-card-radius;
-  background: $gradient-brand-soft;
+  background: $color-identity-dna-sage-pale;
   box-shadow: $shadow-sm;
 }
 .month-nav {
@@ -479,7 +479,7 @@ onPullDownRefresh(() => loadEvents())
   min-height: 88rpx;
   padding: 0 28rpx;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
+  background: $color-identity-dna-pine;
   box-shadow: $shadow-sm;
 }
 .add-btn:active {
@@ -531,7 +531,7 @@ onPullDownRefresh(() => loadEvents())
   border-radius: $border-radius-lg;
 }
 .cell:active {
-  background: $color-brand-primary-bg;
+  background: $color-identity-dna-sage-pale;
 }
 .cell-num {
   box-sizing: border-box;
@@ -574,17 +574,17 @@ onPullDownRefresh(() => loadEvents())
 }
 /* 今天只用品牌色数字；选中才画实心圆——两者同时实心会让用户以为选了两天 */
 .cell.is-today:not(.is-selected) .cell-num {
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
   font-weight: 700;
 }
 .cell.is-selected .cell-num {
-  background: $color-brand-primary-dark;
-  border-color: $color-brand-primary;
+  background: $color-identity-dna-pine;
+  border-color: $color-identity-dna-pine;
   color: $color-text-on-brand;
   font-weight: 700;
 }
 .cell.is-today.is-selected .cell-num {
-  outline: 4rpx solid $color-brand-primary-light;
+  outline: 4rpx solid $color-identity-dna-sage-soft;
   outline-offset: 4rpx;
 }
 .cal-grid.is-empty .cell-dots {
@@ -694,7 +694,7 @@ onPullDownRefresh(() => loadEvents())
   line-height: 1;
 }
 .event-icon.is-unknown {
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-muted;
 }
 .event-body {
@@ -820,7 +820,7 @@ onPullDownRefresh(() => loadEvents())
   padding-left: 28rpx;
   font-size: $typography-font-size-sm;
   font-weight: 500;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
 }
 .event-edit:active {
   opacity: 0.55;
@@ -849,8 +849,8 @@ onPullDownRefresh(() => loadEvents())
   height: 104rpx;
   margin-bottom: 4rpx;
   border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-3xl;
 }
 .empty-title {
@@ -871,7 +871,7 @@ onPullDownRefresh(() => loadEvents())
   margin-top: 8rpx;
   padding: 0 44rpx;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
+  background: $color-identity-dna-pine;
   color: $color-text-on-brand;
   font-size: $typography-font-size-md;
   font-weight: 500;
@@ -890,7 +890,7 @@ onPullDownRefresh(() => loadEvents())
   flex: 1;
   height: 16rpx;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 .sk-grid {
   display: grid;
@@ -900,7 +900,7 @@ onPullDownRefresh(() => loadEvents())
 .sk-cell {
   height: 88rpx;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   animation: sk-pulse 1.6s ease-in-out infinite;
 }
 .sk-legend {
@@ -915,7 +915,7 @@ onPullDownRefresh(() => loadEvents())
   width: 84rpx;
   height: 14rpx;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 .cal-skeleton {
   padding: 28rpx 24rpx;
@@ -937,7 +937,7 @@ onPullDownRefresh(() => loadEvents())
 .sk-bar {
   height: 24rpx;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 .sk-bar.is-title {
   width: 224rpx;
@@ -957,7 +957,7 @@ onPullDownRefresh(() => loadEvents())
 .sk-line {
   height: 20rpx;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   animation: sk-pulse 1.6s ease-in-out infinite;
 }
 .sk-line.w40 {
@@ -1021,7 +1021,7 @@ onPullDownRefresh(() => loadEvents())
   margin-top: 8rpx;
   padding: 0 44rpx;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
+  background: $color-identity-dna-pine;
   color: $color-text-on-brand;
   font-size: $typography-font-size-md;
   font-weight: 500;

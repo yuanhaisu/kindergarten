@@ -1,6 +1,12 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import * as vue from "vue"
+import { readFileSync } from "node:fs"
+
+test("核验通过后确认接走是主操作，仍受可确认状态约束", () => {
+  const source = readFileSync(new URL("../src/pages/pickup/index.vue", import.meta.url), "utf8")
+  assert.match(source, /<AppButton type="primary" :disabled="!canConfirmScan" @click="confirmPickup">/)
+})
 
 import { loadSfcSetup } from "./helpers/sfc-setup.mjs"
 import * as time from "../src/utils/time.js"
@@ -28,7 +34,7 @@ const verifiedData = (overrides = {}) => ({
   ...overrides
 })
 
-function createPickupHarness({ verify, confirm, cancel } = {}) {
+function createPickupHarness({ verify, confirm, cancel, scan } = {}) {
   const hooks = {}
   const calls = {
     verify: [],
@@ -102,6 +108,7 @@ function createPickupHarness({ verify, confirm, cancel } = {}) {
   const uni = {
     scanCode: options => {
       calls.scan += 1
+      if (scan) return scan(options)
       options?.success?.({ result: "QR-TEST-001" })
     },
     showToast: options => calls.toasts.push(options),
@@ -120,6 +127,23 @@ function createPickupHarness({ verify, confirm, cancel } = {}) {
   const loaded = loadSfcSetup(PICKUP_FILE, { imports, uni, console: consoleMock })
   return { state: loaded.setup(), hooks, calls }
 }
+
+test("系统扫码尚未返回时不重复打开，关闭后的旧结果不能触发核验", async () => {
+  let scanner
+  const { state, calls } = createPickupHarness({ scan: options => { scanner = options } })
+  await state.startScan()
+  await state.startScan()
+  assert.equal(calls.scan, 1)
+  assert.equal(state.scanning.value, true)
+  await state.closeScan()
+  scanner.success({ result: "late-test" })
+  assert.equal(state.scanning.value, false)
+  assert.equal(state.showScan.value, false)
+  await state.startScan()
+  scanner.fail({ errMsg: "scanCode:fail cancel" })
+  assert.equal(state.scanning.value, false)
+  assert.equal(calls.scan, 2)
+})
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0))
 
@@ -193,11 +217,13 @@ test("TC-NEW-PKU-233 真实页面：扫码→核验通过→确认接走→下�
   await harness.state.confirmPickup()
   assert.deepEqual(harness.calls.confirm, [{ verification_id: 901, remark: "" }])
   assert.equal(harness.state.scanPhase.value, PICKUP_VERIFICATION_PHASES.CONFIRMED)
+  assert.equal(harness.state.scanComplete.value, true)
   assert.equal(harness.state.scanResult.value.record_id, 555)
 
   await harness.state.nextScan()
   await flush()
   assert.equal(harness.calls.scan, 2, "下一位必须重新拉起扫码")
+  assert.equal(harness.state.scanComplete.value, false)
   assert.equal(harness.state.scanPhase.value, PICKUP_VERIFICATION_PHASES.VERIFIED)
 })
 
