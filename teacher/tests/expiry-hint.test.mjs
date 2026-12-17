@@ -6,6 +6,20 @@ import { expiryHintText, EXPIRY_WARNING_DAYS } from "../src/utils/expiry-hint.mj
 const NOW = Date.parse("2026-11-16T00:00:00Z")
 const RENEW = "请提醒园所管理员续费"
 
+test("混合授权只列出独立在期模块，到期边界不再列出", () => {
+  const data = { module_states: {
+    growth: { state: "active", expires_at: new Date(NOW + 1).toISOString() },
+    album: { state: "active" },
+    diet: { state: "grace" },
+    growth_report: { state: "expired" },
+    base: { state: "active" }
+  } }
+  const expired = new Date(NOW).toISOString()
+  assert.equal(expiryHintText(expired, NOW, RENEW, data), "部分功能已到期，仍可使用：成长记录、班级相册")
+  assert.equal(expiryHintText(expired, NOW + 1, RENEW, data), "部分功能已到期，仍可使用：班级相册")
+  assert.match(expiryHintText(expired, NOW, RENEW, { modules: ["album"] }), /^套餐已到期/)
+})
+
 test("空值与非法日期不显示", () => {
   assert.equal(expiryHintText(null, NOW, RENEW), "")
   assert.equal(expiryHintText("not-a-date", NOW, RENEW), "")

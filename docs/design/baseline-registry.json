@@ -102,6 +102,24 @@
         "kindergarten-admin/growth/index": "免审及待审状态",
         "kindergarten-admin/audit/index": "仅待审成长记录可操作"
       }
+    },
+    {
+      "version": "teacher-stability-1217",
+      "snapshot": "teacher-stability-1217",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-17-dashboard-stability.md",
+      "targets": {
+        "teacher/02-home-feed": "混合授权展示仍在期的附加模块，已验证到期边界"
+      }
+    },
+    {
+      "version": "kindergarten-admin-stability-1217",
+      "snapshot": "kindergarten-admin-stability-1217",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-17-dashboard-stability.md",
+      "targets": {
+        "kindergarten-admin/index": "本月已读率、待回应数与请假次数，组件测试覆盖失败和权限"
+      }
     }
   ]
 }

@@ -9,7 +9,7 @@
         autoresize
       />
       <div v-else style="height: 240px" class="flex items-center justify-center">
-        <span class="text-slate-400 text-sm">暂无数据</span>
+        <span class="text-slate-400 text-sm">近 30 天没有已批准的请假单</span>
       </div>
     </ClientOnly>
 
@@ -28,7 +28,7 @@
           <span class="text-slate-700">{{ item.name }}</span>
         </div>
         <span class="text-slate-500 font-medium tabular-nums">
-          {{ item.value }}人
+          {{ item.value }}次
           <span class="text-slate-400 ml-1">
             ({{ total > 0 ? Math.round((item.value / total) * 100) : 0 }}%)
           </span>
@@ -60,7 +60,7 @@ const chartOption = computed(() => {
   return {
     tooltip: {
       trigger: 'item' as const,
-      formatter: '{b}: {c}人 ({d}%)',
+      formatter: '{b}: {c}次 ({d}%)',
     },
     legend: { show: false },
     series: [

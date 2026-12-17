@@ -20,15 +20,17 @@
         trend-label="今日出勤率"
       />
       <StatCard
-        title="通知已读率"
-        value="暂无统计"
+        v-if="canVisit('/notices')"
+        title="本月通知已读率"
+        :value="noticeRate"
         :icon="Document"
         icon-bg="bg-violet-50"
         icon-color="#8B5CF6"
       />
       <StatCard
-        title="任务完成率"
-        value="暂无统计"
+        v-if="canVisit('/tasks')"
+        title="本月任务待回应"
+        :value="pendingTasks"
         :icon="List"
         icon-bg="bg-amber-50"
         icon-color="#F59E0B"
@@ -38,7 +40,7 @@
     <!-- 图表行：出勤趋势 + 请假原因分布 -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
       <!-- 出勤趋势图 -->
-      <el-card class="lg:col-span-2" shadow="never">
+      <el-card :class="canVisit('/leaves') ? 'lg:col-span-2' : 'lg:col-span-3'" shadow="never">
         <template #header>
           <div class="flex items-center justify-between">
             <span class="text-base font-semibold text-slate-800">出勤趋势</span>
@@ -64,11 +66,16 @@
       </el-card>
 
       <!-- 请假原因分布 -->
-      <el-card shadow="never">
+      <el-card v-if="canVisit('/leaves')" shadow="never">
         <template #header>
           <span class="text-base font-semibold text-slate-800">请假原因分布</span>
+          <p class="mt-1 text-xs text-slate-500">近 30 天 · 按已批准请假单的开始日统计</p>
         </template>
-        <LeaveReasonPieChart :data="leaveReasons" :total="leaveTotal" />
+        <div v-if="leaveStatus !== 'ready'" class="flex h-60 items-center justify-center text-sm text-slate-500" role="status">
+          <span v-if="leaveStatus === 'loading'">加载中…</span>
+          <el-button v-else text type="primary" @click="loadLeaveReasons">加载失败，点击重试</el-button>
+        </div>
+        <LeaveReasonPieChart v-else :data="leaveReasons" :total="leaveTotal" />
       </el-card>
     </div>
 
@@ -114,6 +121,7 @@
 
 <script setup lang="ts">
 import { Document, List, Tickets, UserFilled } from '@element-plus/icons-vue'
+import { getTaskStats } from '~/api/tasks'
 import { dashboardStats } from '~/utils/dashboardStats'
 import { matchMenuByPath } from '~/constants/menus'
 import type {
@@ -129,6 +137,7 @@ import {
   getClassRanking,
   getDashboardOverview,
   getLeaveReasons,
+  getNoticeReadRate,
 } from '~/api/dashboard'
 
 const router = useRouter()
@@ -159,6 +168,26 @@ const visibleTodos = computed<TodoItem[]>(() => pendingCount.value > 0 ? [{
 
 // ---- 统计卡片数据 ----
 const stats = ref(dashboardStats())
+const noticeRate = ref('加载中…')
+const pendingTasks = ref<string | number>('加载中…')
+
+async function loadNoticeRate() {
+  try {
+    const { read_rate } = await getNoticeReadRate()
+    noticeRate.value = read_rate === null ? '暂无统计' : read_rate || '加载失败'
+  } catch {
+    noticeRate.value = '加载失败'
+  }
+}
+
+async function loadPendingTasks() {
+  try {
+    const { pending_count } = await getTaskStats()
+    pendingTasks.value = pending_count ?? '暂无统计'
+  } catch {
+    pendingTasks.value = '加载失败'
+  }
+}
 
 // ---- 出勤趋势 ----
 const trendPeriod = ref<'7d' | '30d'>('30d')
@@ -167,6 +196,7 @@ const trendData = ref<AttendanceTrendPoint[]>([])
 // ---- 请假原因 ----
 const leaveReasons = ref<LeaveReasonItem[]>([])
 const leaveTotal = ref(0)
+const leaveStatus = ref<'loading' | 'ready' | 'error'>('loading')
 
 // ---- 班级活跃度 ----
 const classActivity = ref<ClassActivityItem[]>([])
@@ -181,14 +211,15 @@ async function loadTrend(period: '7d' | '30d') {
 }
 
 async function loadLeaveReasons() {
+  leaveStatus.value = 'loading'
   try {
     const res = await getLeaveReasons('30d')
-    leaveReasons.value = res.reasons || []
-    leaveTotal.value = res.total || 0
+    if (!Array.isArray(res.reasons) || !Number.isInteger(res.total)) throw new Error('无效的请假统计')
+    leaveReasons.value = res.reasons
+    leaveTotal.value = res.total
+    leaveStatus.value = 'ready'
   } catch {
-    // 后端可能暂不支持，使用空数据
-    leaveReasons.value = []
-    leaveTotal.value = 0
+    leaveStatus.value = 'error'
   }
 }
 
@@ -218,7 +249,7 @@ function switchTrendPeriod(period: '7d' | '30d') {
   loadTrend(period)
 }
 
-onMounted(async () => {
+async function loadOverview() {
   try {
     const overview = await getDashboardOverview()
     stats.value = dashboardStats(overview.realtime)
@@ -226,11 +257,14 @@ onMounted(async () => {
   } catch (e: unknown) {
     ElMessage.error(e instanceof Error ? e.message : '加载看板失败')
   }
+}
 
-  await Promise.all([
-    loadTrend(trendPeriod.value),
-    loadLeaveReasons(),
-    loadClassActivity(),
-  ])
+onMounted(() => {
+  void loadOverview()
+  void loadTrend(trendPeriod.value)
+  void loadClassActivity()
+  if (canVisit('/notices')) void loadNoticeRate()
+  if (canVisit('/tasks')) void loadPendingTasks()
+  if (canVisit('/leaves')) void loadLeaveReasons()
 })
 </script>

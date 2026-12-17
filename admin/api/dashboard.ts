@@ -29,6 +29,10 @@ export function getGrowthStats(period = '30d') {
   return useHttp().get<GrowthStatsRes>('/admin/dashboard/growth-stats', { params: { period } })
 }
 
+export function getNoticeReadRate() {
+  return useHttp().get<{ read_rate: string | null }>('/admin/dashboard/notice-read-rate')
+}
+
 export function getLeaveReasons(period: '7d' | '30d' = '30d') {
   return useHttp().get<LeaveReasonRes>('/admin/dashboard/leave-reasons', {
     params: { period },
