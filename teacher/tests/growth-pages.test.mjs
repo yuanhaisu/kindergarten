@@ -1333,3 +1333,21 @@ test("TC-NEW-TGR-0031 01 既有 60/120/180 分钟记录正确命中午睡小时 
     page.unload()
   }
 })
+
+test("成长提交待审时不提示已发布，再写一条后恢复免审结果", async () => {
+  let status = "pending"
+  const page = loadGrowthCreate({ createLog: async () => ({ data: { id: 42, audit_status: status } }) })
+  await page.load()
+  await flush()
+  page.api.form.value.content = "测试园成长审核"
+  await page.api.submit()
+  const html = await page.render()
+  assert.match(html, /已提交审核/)
+  assert.doesNotMatch(html, /已发布/)
+  page.api.resetAfterSuccess()
+  status = "exempt"
+  page.api.form.value.content = "测试园免审"
+  await page.api.submit()
+  assert.match(await page.render(), /已发布/)
+  page.unload()
+})

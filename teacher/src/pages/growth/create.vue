@@ -32,6 +32,7 @@ const formLocked = computed(() =>
   submitting.value || publishState.value === "publishing" || (isEdit.value && !existingLoaded.value)
 )
 const publishedRecordId = ref(null)
+const pendingReview = ref(false)
 const existingLoaded = ref(false)
 const existingLoading = ref(false)
 const loadError = ref("")
@@ -86,7 +87,7 @@ const dnaState = computed(() => {
   }
   return "default"
 })
-const successTitle = computed(() => (isEdit.value ? "已保存" : "已发布"))
+const successTitle = computed(() => (isEdit.value ? "已保存" : pendingReview.value ? "已提交审核" : "已发布"))
 
 const pickedStudents = computed(() =>
   form.value.student_ids
@@ -866,7 +867,12 @@ async function submit() {
     }
     const created = await createTeacherGrowthLog(payload, { silent: true })
     publishedRecordId.value = created?.data?.id || null
+    pendingReview.value = created?.data?.audit_status === "pending"
     publishState.value = "success"
+    if (pendingReview.value && snapshot.grant.achievement_id && snapshot.grant.as_witness) {
+      uni.showToast({ title: "徽章未授予，请在审核通过后授予", icon: "none" })
+      return
+    }
     await grantAfterPublish(publishedRecordId.value, snapshot)
   } catch (err) {
     publishState.value = "error"
@@ -897,6 +903,7 @@ function resetAfterSuccess() {
   publishSnapshot.value = null
   recordRelatedStudents.value = []
   publishedRecordId.value = null
+  pendingReview.value = false
   submitError.value = ""
   publishState.value = "editing"
   extraOpen.value = false
@@ -1045,14 +1052,14 @@ async function pickWholeClass() {
             <text class="icon success-icon">&#xeb7b;</text>
             <view class="success-copy">
               <text class="success-title">{{ successTitle }}</text>
-              <text class="success-sub">{{ displayScopeText }}</text>
+              <text class="success-sub">{{ pendingReview ? "等待园方审核" : displayScopeText }}</text>
             </view>
             <button class="success-link" @click="resetAfterSuccess">再写一条</button>
           </view>
           <view class="card success-summary">
-            <text class="block-title">发布范围</text>
+            <text class="block-title">{{ pendingReview ? "审核通过后的范围" : "发布范围" }}</text>
             <text class="success-scope">{{ displayScopeText }}</text>
-            <text class="success-hint">记录已保存，可在成长记录中查看。</text>
+            <text class="success-hint">{{ pendingReview ? "审核前家长无法查看这条记录。" : "记录已保存，可在成长记录中查看。" }}</text>
           </view>
         </view>
 
@@ -1350,8 +1357,8 @@ async function pickWholeClass() {
       <view v-if="entitlementReady && !readOnly && !unavailable" class="dock">
         <template v-if="publishState === 'success'">
           <view class="dock-meta">
-            <text class="dock-scope">{{ displayScopeText }}</text>
-            <text class="dock-hint">已发布 · 刚刚</text>
+            <text class="dock-scope">{{ pendingReview ? "家长暂不可见" : displayScopeText }}</text>
+            <text class="dock-hint">{{ successTitle }} · 刚刚</text>
           </view>
           <button class="btn btn-primary btn-block" @click="viewPublishedRecord">查看记录</button>
         </template>

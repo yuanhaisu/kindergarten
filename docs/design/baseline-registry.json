@@ -73,6 +73,35 @@
       "targets": {
         "kindergarten-admin/notices/index": "区分发布和创建，管理端构建通过，待联调"
       }
+    },
+    {
+      "version": "kindergarten-admin-task-expiry-1217",
+      "snapshot": "kindergarten-admin-task-expiry-1217",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-17-task-expiry.md",
+      "targets": {
+        "kindergarten-admin/tasks/index": "区分有效状态与手动开关，按补交规则显示",
+        "kindergarten-admin/statistics/index": "按有效状态归类进行中和已结束"
+      }
+    },
+    {
+      "version": "teacher-growth-review-1217",
+      "snapshot": "teacher-growth-review-1217",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-17-growth-review.md",
+      "targets": {
+        "teacher/01-growth-create": "区分提交审核和已发布，待真机复验"
+      }
+    },
+    {
+      "version": "kindergarten-admin-growth-review-1217",
+      "snapshot": "kindergarten-admin-growth-review-1217",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-17-growth-review.md",
+      "targets": {
+        "kindergarten-admin/growth/index": "免审及待审状态",
+        "kindergarten-admin/audit/index": "仅待审成长记录可操作"
+      }
     }
   ]
 }
