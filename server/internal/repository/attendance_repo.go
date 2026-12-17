@@ -88,11 +88,31 @@ type AttendanceRecordJoinRow struct {
 
 // EffectiveRecords overlays approved leave without changing the source punches.
 func (r *AttendanceRepo) EffectiveRecords(ctx context.Context, kg uint64, classID *uint64, from, to time.Time) ([]AttendanceRecordJoinRow, error) {
+	return r.effectiveRecords(ctx, kg, classID, nil, from, to)
+}
+
+// DailyRecords uses the same decisions as the principal's report, scoped before querying.
+func (r *AttendanceRepo) DailyRecords(ctx context.Context, kg uint64, classID, studentID *uint64, day time.Time) (map[uint64]AttendanceRecordJoinRow, error) {
+	rows, err := r.effectiveRecords(ctx, kg, classID, studentID, day, day.AddDate(0, 0, 1))
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[uint64]AttendanceRecordJoinRow, len(rows))
+	for _, row := range rows {
+		result[row.StudentID] = row
+	}
+	return result, nil
+}
+
+func (r *AttendanceRepo) effectiveRecords(ctx context.Context, kg uint64, classID, studentID *uint64, from, to time.Time) ([]AttendanceRecordJoinRow, error) {
 	query := func(table string) *gorm.DB {
 		q := r.db.WithContext(ctx).Table(table+" AS a").
 			Joins("JOIN students s ON s.id=a.student_id AND s.kindergarten_id=a.kindergarten_id AND s.status=1 AND s.deleted_at IS NULL").
 			Joins("JOIN classes c ON c.id=a.class_id AND c.kindergarten_id=a.kindergarten_id AND c.deleted_at IS NULL").
 			Where("a.kindergarten_id=? AND a.deleted_at IS NULL", kg)
+		if studentID != nil {
+			q = q.Where("a.student_id=?", *studentID)
+		}
 		if classID != nil && *classID > 0 {
 			q = q.Where("a.class_id=?", *classID)
 		}

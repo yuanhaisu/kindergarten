@@ -806,8 +806,14 @@ func (s *ParentPortalService) TodayPickupStatus(ctx context.Context, pc *ParentP
 		deadline = ResolvePickupDeadline(pc.Class.PickupDeadline)
 	}
 
+	daily, err := repository.NewAttendanceRepo(s.db).DailyRecords(ctx, pc.KindergartenID, nil, &pc.CurrentStudent.ID, teacherPortalDay(now))
+	if err != nil {
+		return nil, err
+	}
+	attendance := daily[pc.CurrentStudent.ID]
 	resp := map[string]any{
-		"date":            now.Format("2006-01-02"),
+		"on_leave": attendance.Status == domain.AttendanceLeave, "attendance_conflict": attendance.Conflict,
+		"date":            now.In(shanghaiLoc()).Format("2006-01-02"),
 		"student_id":      pc.CurrentStudent.ID,
 		"state":           state,
 		"state_label":     stateLabels[state],
@@ -5097,7 +5103,7 @@ func (s *ParentPortalService) HomeOverview(ctx context.Context, pc *ParentPortal
 	if pc.CurrentStudent == nil {
 		return nil, ErrParentInvalidParams
 	}
-	now := time.Now()
+	now := time.Now().In(shanghaiLoc())
 	today := now.Format("2006-01-02")
 	cn := ""
 	if pc.Class != nil {
@@ -5120,22 +5126,23 @@ func (s *ParentPortalService) HomeOverview(ctx context.Context, pc *ParentPortal
 		}
 	}
 
-	// Today summary
-	var attendance domain.Attendance
-	err := s.db.WithContext(ctx).Where("student_id = ? AND date = ?", pc.CurrentStudent.ID, today).First(&attendance).Error
-	attendanceStatus := "not_arrived"
-	attendanceLabel := "未入园"
-	arriveTime := ""
-	if err == nil {
-		if attendance.Status == domain.AttendancePresent {
-			attendanceStatus = "present"
-			attendanceLabel = "已入园"
-		}
-		if !attendance.CheckInTime.IsZero() {
-			arriveTime = attendance.CheckInTime.Format("15:04")
-		}
+	daily, err := repository.NewAttendanceRepo(s.db).DailyRecords(ctx, pc.KindergartenID, nil, &pc.CurrentStudent.ID, teacherPortalDay(now))
+	if err != nil {
+		return nil, err
 	}
+	attendance := daily[pc.CurrentStudent.ID]
 
+	attendanceStatus, attendanceLabel := "not_arrived", "未入园"
+	switch attendance.Status {
+	case domain.AttendancePresent, domain.AttendanceLate:
+		attendanceStatus, attendanceLabel = "present", "已入园"
+	case domain.AttendanceLeave:
+		attendanceStatus, attendanceLabel = "leave", "已请假"
+	}
+	arriveTime := ""
+	if attendance.CheckInTime != nil && !attendance.CheckInTime.IsZero() {
+		arriveTime = attendance.CheckInTime.In(shanghaiLoc()).Format("15:04")
+	}
 	var summary domain.StudentDailySummary
 	s.db.WithContext(ctx).Where("student_id = ? AND date = ?", pc.CurrentStudent.ID, today).First(&summary)
 
@@ -5175,7 +5182,7 @@ func (s *ParentPortalService) HomeOverview(ctx context.Context, pc *ParentPortal
 
 	var leave domain.LeaveRequest
 	leaveStatus := map[string]any(nil)
-	if err := s.db.WithContext(ctx).Where("student_id = ? AND start_date <= ? AND end_date >= ? AND status = ?", pc.CurrentStudent.ID, now, now, domain.LeaveStatusApproved).First(&leave).Error; err == nil {
+	if err := s.db.WithContext(ctx).Where("kindergarten_id = ? AND student_id = ? AND start_date < ? AND end_date >= ? AND status = ?", pc.KindergartenID, pc.CurrentStudent.ID, teacherPortalDay(now).AddDate(0, 0, 1), teacherPortalDay(now), domain.LeaveStatusApproved).First(&leave).Error; err == nil {
 		leaveStatus = map[string]any{"id": leave.ID, "reason": leave.Reason, "status": leave.Status, "status_label": "已同意"}
 	}
 
@@ -5185,7 +5192,7 @@ func (s *ParentPortalService) HomeOverview(ctx context.Context, pc *ParentPortal
 		"current_student": map[string]any{"id": pc.CurrentStudent.ID, "name": pc.CurrentStudent.Name, "avatar": pc.CurrentStudent.Avatar, "class_name": cn, "class_id": pc.CurrentStudent.ClassID},
 		"students":        studentsList,
 		"today_summary": map[string]any{
-			"attendance_status": attendanceStatus, "attendance_label": attendanceLabel, "arrive_time": arriveTime,
+			"attendance_conflict": attendance.Conflict, "attendance_status": attendanceStatus, "attendance_label": attendanceLabel, "arrive_time": arriveTime,
 			"meal_rating": summary.MealRating, "meal_label": mealRatingLabel(int(summary.MealRating)),
 			"nap_duration": summary.NapDuration, "sleep_quality": summary.SleepQuality,
 			"sleep_label": sleepQualityLabel(int(summary.SleepQuality)),

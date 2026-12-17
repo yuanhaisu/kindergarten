@@ -34,6 +34,13 @@
       </el-table-column>
       <el-table-column prop="read_rate" label="已读率" width="90" />
       <el-table-column prop="status_label" label="状态" width="100" />
+      <el-table-column label="通知时间" width="186">
+        <template #default="{ row }">
+          <span :title="'创建时间 ' + formatDateTime(row.created_at)">
+            {{ Number(row.status) === 2 && row.published_at ? '发布 ' + formatDateTime(row.published_at) : '创建 ' + formatDateTime(row.created_at) }}
+          </span>
+        </template>
+      </el-table-column>
       <el-table-column label="操作" width="260" fixed="right">
         <template #default="{ row }">
           <el-button v-if="row.can_edit ?? Number(row.status) !== 4" link type="primary" @click="openEdit((row as { id: number }).id)">编辑</el-button>
@@ -97,6 +104,7 @@
 </template>
 
 <script setup lang="ts">
+import { formatDateTime } from '~/utils/format'
 import type { ClassItem, NoticeItem } from '~/types/api'
 import { getClasses } from '~/api/classes'
 import {

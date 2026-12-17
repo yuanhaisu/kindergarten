@@ -281,16 +281,22 @@ func (s *TeacherPortalService) HomeOverview(ctx context.Context, tc *TeacherPort
 	if err := db.Model(&domain.Student{}).Where("kindergarten_id = ? AND class_id = ? AND status = ?", tc.KindergartenID, tc.ClassID, 1).Count(&totalStudents).Error; err != nil {
 		return nil, err
 	}
-	if err := db.Model(&domain.Attendance{}).Where("kindergarten_id = ? AND class_id = ? AND date = ? AND status = ?", tc.KindergartenID, tc.ClassID, today, domain.AttendancePresent).Count(&present).Error; err != nil {
+	daily, err := repository.NewAttendanceRepo(s.db).DailyRecords(ctx, tc.KindergartenID, &tc.ClassID, nil, today)
+	if err != nil {
 		return nil, err
 	}
-	if err := db.Model(&domain.LeaveRequest{}).Where("kindergarten_id = ? AND class_id = ? AND start_date <= ? AND end_date >= ? AND status = ?", tc.KindergartenID, tc.ClassID, today, today, domain.LeaveStatusApproved).Count(&leaveCount).Error; err != nil {
-		return nil, err
+	for _, row := range daily {
+		switch row.Status {
+		case domain.AttendancePresent, domain.AttendanceLate:
+			present++
+		case domain.AttendanceLeave:
+			leaveCount++
+		}
 	}
 	if err := db.Model(&domain.LeaveRequest{}).Where("kindergarten_id = ? AND class_id = ? AND status = ?", tc.KindergartenID, tc.ClassID, domain.LeaveStatusPending).Count(&pendingApprovals).Error; err != nil {
 		return nil, err
 	}
-	unreadNotices, err := s.notices.CountUnreadNoticesForClasses(ctx, tc.KindergartenID, []uint64{tc.ClassID})
+	unreadNotices, err = s.notices.CountUnreadNoticesForClasses(ctx, tc.KindergartenID, []uint64{tc.ClassID})
 	if err != nil {
 		return nil, err
 	}
@@ -601,7 +607,7 @@ func (s *TeacherPortalService) ListNotices(ctx context.Context, tc *TeacherPorta
 		return nil, err
 	}
 	var rows []domain.Notice
-	if err := db.Order("created_at DESC").Limit(q.PageSize).Offset(q.Offset()).Find(&rows).Error; err != nil {
+	if err := db.Order("CASE WHEN status=2 THEN COALESCE(published_at,created_at) ELSE created_at END DESC, id DESC").Limit(q.PageSize).Offset(q.Offset()).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	ids := make([]uint64, 0, len(rows))
@@ -2872,6 +2878,10 @@ func (s *TeacherPortalService) PickupStudents(ctx context.Context, tc *TeacherPo
 		return nil, err
 	}
 
+	daily, err := repository.NewAttendanceRepo(s.db).DailyRecords(ctx, tc.KindergartenID, &tc.ClassID, nil, today)
+	if err != nil {
+		return nil, err
+	}
 	lastMap, err := s.pickup.LastRecordsOfDay(ctx, allIDs, today)
 	if err != nil {
 		return nil, err
@@ -3008,6 +3018,8 @@ func (s *TeacherPortalService) PickupStudents(ctx context.Context, tc *TeacherPo
 			"authorized_person_list": persons,
 			"arrive_time":            arriveMap[r.ID],
 			"pickup_status":          ps,
+			"on_leave":               daily[r.ID].Status == domain.AttendanceLeave,
+			"attendance_conflict":    daily[r.ID].Conflict,
 			"is_overdue":             overdue,
 			"pickup_deadline":        ResolvePickupDeadline(deadline),
 			"last_remark":            lastRemark,
@@ -6478,7 +6490,14 @@ func (s *TeacherPortalService) ReviewPublicCheckin(ctx context.Context, tc *Teac
 	return out, nil
 }
 
-// collectTeacherMessages 汇总三类消息并按创建时间倒序。
+func teacherMessageTime(item domain.TeacherMessageItem) time.Time {
+	if published, ok := item.Extra["published_at"].(time.Time); item.Type == domain.TeacherMsgTypeNotice && ok && !published.IsZero() {
+		return published
+	}
+	return item.CreatedAt
+}
+
+// collectTeacherMessages 汇总三类消息并按展示时间倒序。
 // 列表与「全部已读」共用同一可见范围，避免一处看得到、另一处漏掉。
 func (s *TeacherPortalService) collectTeacherMessages(ctx context.Context, tc *TeacherPortalContext) ([]domain.TeacherMessageItem, error) {
 	db := s.db.WithContext(ctx)
@@ -6521,6 +6540,9 @@ func (s *TeacherPortalService) collectTeacherMessages(ctx context.Context, tc *T
 				},
 				CreatedAt: n.CreatedAt,
 			})
+			if n.Status == domain.NoticeStatusPublished && n.PublishedAt != nil && !n.PublishedAt.IsZero() {
+				items[len(items)-1].Extra["published_at"] = *n.PublishedAt
+			}
 		}
 	}
 
@@ -6590,9 +6612,9 @@ func (s *TeacherPortalService) collectTeacherMessages(ctx context.Context, tc *T
 		}
 	}
 
-	// 4) 合并且按 CreatedAt 倒序排序
+	// 4) 合并且按展示时间 倒序排序
 	sort.Slice(items, func(i, j int) bool {
-		return items[i].CreatedAt.After(items[j].CreatedAt)
+		return teacherMessageTime(items[i]).After(teacherMessageTime(items[j]))
 	})
 	return items, nil
 }
