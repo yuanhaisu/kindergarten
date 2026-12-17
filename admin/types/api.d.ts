@@ -539,7 +539,10 @@ export interface TaskItem {
   frequency_label: string
   start_date: string
   end_date: string
+  /** 手动开关，仅用于编辑 */
   status: number
+  /** 含截止日和补交规则的展示状态，兼容旧接口 */
+  effective_status?: number
   allow_public: boolean
   /** 截止后是否允许补交；status=0 始终优先 */
   allow_late_submission: boolean

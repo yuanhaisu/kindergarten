@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"gorm.io/gorm"
+
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
 	"kindergarten-server/pkg/pagination"
@@ -15,16 +17,14 @@ import (
 
 type AuditService struct {
 	audits *repository.AuditRepo
-	app    *repository.KindergartenAppSettingRepo
 	oplog  *repository.OperationLogRepo
 }
 
 func NewAuditService(
 	audits *repository.AuditRepo,
-	app *repository.KindergartenAppSettingRepo,
 	oplog *repository.OperationLogRepo,
 ) *AuditService {
-	return &AuditService{audits: audits, app: app, oplog: oplog}
+	return &AuditService{audits: audits, oplog: oplog}
 }
 
 var errAuditNotFound = errors.New("AUDIT_NOT_FOUND")
@@ -62,18 +62,6 @@ func loadNeedAuditFlags(ctx context.Context, app *repository.KindergartenAppSett
 		growthNeed = p.Growth.NeedAudit
 	}
 	return noticeNeed, growthNeed, nil
-}
-
-func (s *AuditService) syncPendingIfNeeded(ctx context.Context, kindergartenID uint64, typeFilter string) error {
-	tf := strings.TrimSpace(strings.ToLower(typeFilter))
-	if tf != "" && tf != "growth" {
-		return nil
-	}
-	_, growthNeed, err := loadNeedAuditFlags(ctx, s.app, kindergartenID)
-	if err != nil || !growthNeed {
-		return err
-	}
-	return s.audits.EnsureGrowthAudits(ctx, kindergartenID)
 }
 
 func auditTypeLabel(t string) string {
@@ -138,9 +126,6 @@ func (s *AuditService) ListAudits(
 	}
 	pn := pq
 	pn.Normalize()
-	if err := s.syncPendingIfNeeded(ctx, kindergartenID, typeFilter); err != nil {
-		return nil, 0, 0, 0, err
-	}
 	rows, total, err := s.audits.ListAudits(ctx, kindergartenID, typeFilter, statusFilter, pn.Offset(), pn.PageSize)
 	if err != nil {
 		return nil, 0, 0, 0, err
@@ -206,6 +191,9 @@ func (s *AuditService) AuditContent(
 		err = s.audits.DecideNotice(ctx, ca)
 	} else {
 		err = s.audits.UpdateAuditDecision(ctx, kindergartenID, auditID, st, adminUserID, now, reason)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, errAuditNotFound
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -238,9 +226,6 @@ type auditTypeBucket struct {
 func (s *AuditService) GetAuditStats(ctx context.Context, kindergartenID uint64) (map[string]interface{}, error) {
 	if kindergartenID == 0 {
 		return nil, errors.New("NO_KINDERGARTEN")
-	}
-	if err := s.syncPendingIfNeeded(ctx, kindergartenID, ""); err != nil {
-		return nil, err
 	}
 	pending, err := s.audits.CountPending(ctx, kindergartenID)
 	if err != nil {

@@ -19,19 +19,11 @@ func NewAuditRepo(db *gorm.DB) *AuditRepo {
 	return &AuditRepo{db: db}
 }
 
-// Notices enter review on submission. Only growth records still require backfill.
-func (r *AuditRepo) EnsureGrowthAudits(ctx context.Context, kindergartenID uint64) error {
-	q := `
-INSERT INTO content_audits (created_at, updated_at, kindergarten_id, target_type, target_id, submitter_id, status, reject_reason)
-SELECT NOW(3), NOW(3), g.kindergarten_id, ?, g.id, g.creator_id, 0, ''
-FROM growth_daily_logs g
-WHERE g.kindergarten_id = ? AND g.deleted_at IS NULL
-AND NOT EXISTS (
-  SELECT 1 FROM content_audits ca
-  WHERE ca.kindergarten_id = g.kindergarten_id AND ca.target_type = ? AND ca.target_id = g.id AND ca.deleted_at IS NULL
-)`
-	return r.db.WithContext(ctx).Exec(q, string(domain.AuditTargetGrowth), kindergartenID, string(domain.AuditTargetGrowth)).Error
-}
+// GrowthPublishedSQL 与园方详情使用相同的最新审核单。无单表示免审，不能按当前开关追补历史。
+const GrowthPublishedSQL = `COALESCE((SELECT ga.status FROM content_audits ga
+ WHERE ga.kindergarten_id = growth_daily_logs.kindergarten_id
+ AND ga.target_type = 'growth' AND ga.target_id = growth_daily_logs.id
+ AND ga.deleted_at IS NULL ORDER BY ga.id DESC LIMIT 1), 1) = 1`
 
 // AuditListScan 列表查询扫描行。
 type AuditListScan struct {
@@ -128,6 +120,7 @@ func (r *AuditRepo) UpdateAuditDecision(
 ) error {
 	res := r.db.WithContext(ctx).Model(&domain.ContentAudit{}).
 		Where("kindergarten_id = ? AND id = ? AND deleted_at IS NULL", kindergartenID, auditID).
+		Where("(target_type <> ? OR status = ?)", domain.AuditTargetGrowth, domain.AuditStatusPending).
 		Updates(map[string]interface{}{
 			"status":        status,
 			"reviewer_id":   reviewerID,

@@ -299,7 +299,7 @@ func (s *AchievementService) GrantToStudent(
 	if logID != nil && *logID != 0 {
 		var row domain.GrowthDailyLog
 		if err := s.db.WithContext(ctx).
-			Where("id = ? AND kindergarten_id = ?", *logID, kindergartenID).
+			Where(repository.GrowthPublishedSQL).Where("id = ? AND kindergarten_id = ?", *logID, kindergartenID).
 			First(&row).Error; err != nil {
 			return nil, ErrGrantWitnessInvalid
 		}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -401,7 +402,7 @@ func TestTeacherTaskStatsTotalStudentsErrorNotSilent(t *testing.T) {
 	require.Error(t, err, "查询失败必须返回错误，不能静默 0")
 }
 
-// 性能守卫：参与人数列表级只发一条 GROUP BY，stats 只发一条聚合，禁止逐任务查询。
+// 性能守卫：当前页与全班汇总共用一批打卡数据，禁止逐任务查询。
 func TestTeacherTaskListUsesBatchAggregates(t *testing.T) {
 	f := newTKSFixture(t)
 	counter := &clpSQLLogger{Interface: gormlogger.Default.LogMode(gormlogger.Silent)}
@@ -412,10 +413,15 @@ func TestTeacherTaskListUsesBatchAggregates(t *testing.T) {
 	_, _, total := tksList(t, svc, f.tcA, "", 1, 20)
 	require.EqualValues(t, 4, total)
 
-	assert.Equal(t, 1, counter.countContaining("COUNT(DISTINCT student_id)"),
-		"4 个任务的参与人数只能有一条聚合查询")
-	assert.Equal(t, 1, counter.countContaining("THEN 'active' ELSE 'ended'"),
-		"stats 三计数必须一次聚合")
+	assert.Equal(t, 1, counter.countContaining("FROM `task_check_ins`"), "列表和汇总必须共用一次打卡批量查询")
+	// 星数查询也有 c.task_id IN，且 GORM 可能给 WHERE 条件加括号。
+	for _, query := range counter.sqls {
+		if strings.Contains(query, "FROM `task_check_ins`") {
+			assert.Contains(t, query, "task_id IN (", "禁止按单个任务分别加载打卡")
+			assert.Contains(t, query, "withdrawn_at IS NULL", "撤回记录不能参与统计")
+		}
+	}
+	assert.Equal(t, 1, counter.countContaining("AS active FROM"), "全班任务有效状态只读取一次")
 }
 
 // 响应形状：list 每项带 participant_count（0 是数字不是 null），顶层带 stats。

@@ -97,7 +97,7 @@ func InjectEngine(cfg *config.Config) (*gin.Engine, error) {
 	announcementRepo := repository.NewAnnouncementRepo(db)
 	announcementService := service.NewAnnouncementService(announcementRepo, operationLogRepo)
 	auditRepo := repository.NewAuditRepo(db)
-	auditService := service.NewAuditService(auditRepo, kindergartenAppSettingRepo, operationLogRepo)
+	auditService := service.NewAuditService(auditRepo, operationLogRepo)
 	operationLogService := service.NewOperationLogService(operationLogRepo)
 	exportTaskRepo := repository.NewExportTaskRepo(db)
 	exportService := service.NewExportService(exportTaskRepo, attendanceService, studentService, growthService)

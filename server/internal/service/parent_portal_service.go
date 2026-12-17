@@ -2233,7 +2233,7 @@ func (s *ParentPortalService) ConfirmNotice(ctx context.Context, pc *ParentPorta
 
 func (s *ParentPortalService) verifyGrowthAccess(ctx context.Context, pc *ParentPortalContext, logID uint64) (*domain.GrowthDailyLog, error) {
 	var log domain.GrowthDailyLog
-	if err := s.db.WithContext(ctx).Where("id = ? AND kindergarten_id = ?", logID, pc.KindergartenID).First(&log).Error; err != nil {
+	if err := s.db.WithContext(ctx).Where(repository.GrowthPublishedSQL).Where("id = ? AND kindergarten_id = ?", logID, pc.KindergartenID).First(&log).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrParentNotFound
 		}
@@ -2277,7 +2277,7 @@ func studentIDs(students []domain.Student) []uint64 {
 // 纯函数形态是为了让规则本身可被单元测试直接断言。
 func growthLogVisibilityWhere(kgID uint64, students []domain.Student, student *domain.Student) (string, []any) {
 	if student != nil {
-		return "growth_daily_logs.kindergarten_id = ? AND ((growth_daily_logs.target_type = 1 AND growth_daily_logs.class_id = ? AND growth_daily_logs.sync_to_feed = 1) OR (growth_daily_logs.target_type = 2 AND growth_daily_logs.id IN (SELECT log_id FROM growth_log_students WHERE student_id = ? AND deleted_at IS NULL)))",
+		return repository.GrowthPublishedSQL + " AND growth_daily_logs.kindergarten_id = ? AND ((growth_daily_logs.target_type = 1 AND growth_daily_logs.class_id = ? AND growth_daily_logs.sync_to_feed = 1) OR (growth_daily_logs.target_type = 2 AND growth_daily_logs.id IN (SELECT log_id FROM growth_log_students WHERE student_id = ? AND deleted_at IS NULL)))",
 			[]any{kgID, student.ClassID, student.ID}
 	}
 	ids := studentIDs(students)
@@ -2292,7 +2292,7 @@ func growthLogVisibilityWhere(kgID uint64, students []domain.Student, student *d
 			classIDs = append(classIDs, st.ClassID)
 		}
 	}
-	return "growth_daily_logs.kindergarten_id = ? AND ((growth_daily_logs.target_type = 1 AND growth_daily_logs.class_id IN ? AND growth_daily_logs.sync_to_feed = 1) OR (growth_daily_logs.target_type = 2 AND growth_daily_logs.id IN (SELECT log_id FROM growth_log_students WHERE student_id IN ? AND deleted_at IS NULL)))",
+	return repository.GrowthPublishedSQL + " AND growth_daily_logs.kindergarten_id = ? AND ((growth_daily_logs.target_type = 1 AND growth_daily_logs.class_id IN ? AND growth_daily_logs.sync_to_feed = 1) OR (growth_daily_logs.target_type = 2 AND growth_daily_logs.id IN (SELECT log_id FROM growth_log_students WHERE student_id IN ? AND deleted_at IS NULL)))",
 		[]any{kgID, classIDs, ids}
 }
 
@@ -5127,17 +5127,20 @@ func (s *ParentPortalService) HomeOverview(ctx context.Context, pc *ParentPortal
 	}
 
 	daily, err := repository.NewAttendanceRepo(s.db).DailyRecords(ctx, pc.KindergartenID, nil, &pc.CurrentStudent.ID, teacherPortalDay(now))
-	if err != nil {
-		return nil, err
-	}
 	attendance := daily[pc.CurrentStudent.ID]
-
 	attendanceStatus, attendanceLabel := "not_arrived", "未入园"
-	switch attendance.Status {
-	case domain.AttendancePresent, domain.AttendanceLate:
-		attendanceStatus, attendanceLabel = "present", "已入园"
-	case domain.AttendanceLeave:
-		attendanceStatus, attendanceLabel = "leave", "已请假"
+	if err != nil {
+		// 查询失败时不能把未知状态当作未到园，也不能阻断其他首页内容。
+		log.L(ctx).Error("home attendance unavailable", "err", err)
+		attendance = repository.AttendanceRecordJoinRow{}
+		attendanceStatus, attendanceLabel = "unknown", "出勤状态暂不可用"
+	} else {
+		switch attendance.Status {
+		case domain.AttendancePresent, domain.AttendanceLate:
+			attendanceStatus, attendanceLabel = "present", "已入园"
+		case domain.AttendanceLeave:
+			attendanceStatus, attendanceLabel = "leave", "已请假"
+		}
 	}
 	arriveTime := ""
 	if attendance.CheckInTime != nil && !attendance.CheckInTime.IsZero() {

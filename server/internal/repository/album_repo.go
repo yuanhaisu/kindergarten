@@ -689,6 +689,7 @@ func (r *AlbumRepo) FindGrowthMediaInClass(
 ) (*domain.GrowthMedia, error) {
 	var m domain.GrowthMedia
 	err := r.db.WithContext(ctx).
+		Where("log_id IS NULL OR log_id = 0 OR EXISTS (SELECT 1 FROM growth_daily_logs WHERE growth_daily_logs.id = growth_media.log_id AND growth_daily_logs.kindergarten_id = growth_media.kindergarten_id AND growth_daily_logs.deleted_at IS NULL AND "+GrowthPublishedSQL+")").
 		Where("id = ? AND kindergarten_id = ? AND class_id = ?", mediaID, kindergartenID, classID).
 		First(&m).Error
 	if err != nil {

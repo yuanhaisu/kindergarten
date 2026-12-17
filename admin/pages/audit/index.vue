@@ -29,7 +29,7 @@
       <el-table-column prop="status_label" label="状态" width="100" />
       <el-table-column label="操作" width="180" fixed="right">
         <template #default="{ row }">
-          <template v-if="row.type !== 'notice' || row.status === 'pending'">
+          <template v-if="row.type === 'comment' || row.status === 'pending'">
             <el-button link type="primary" :disabled="processing.has(row.id)" @click="doAudit(row.id, 'pass')">通过</el-button>
             <el-button link type="danger" :disabled="processing.has(row.id)" @click="doAudit(row.id, 'reject')">驳回</el-button>
           </template>

@@ -7,14 +7,14 @@ const api = vi.hoisted(() => ({ getAuditList: vi.fn(), auditContent: vi.fn() }))
 vi.mock('~/api/audit', () => api)
 afterEach(() => vi.unstubAllGlobals())
 
-it('只有待审通知显示通过和驳回，审批后刷新并隐藏两项操作', async () => {
+it.each(['notice', 'growth'])('%s 只有待审内容显示通过和驳回，审批后刷新并隐藏两项操作', async (type) => {
   vi.stubGlobal('ref', ref)
   vi.stubGlobal('watch', watch)
   vi.stubGlobal('onMounted', onMounted)
   vi.stubGlobal('useRoute', () => ({ query: {} }))
   vi.stubGlobal('ElMessage', { success: vi.fn(), error: vi.fn() })
   vi.stubGlobal('usePagination', () => ({ page: ref(1), pageSize: ref(20), total: ref(0) }))
-  const data = (status: string) => ({ total: 1, list: [{ id: 4, type: 'notice', status }] })
+  const data = (status: string) => ({ total: 1, list: [{ id: 4, type, status }] })
   api.getAuditList.mockResolvedValueOnce(data('pending')).mockResolvedValue(data('passed'))
   const page = mount(Page, { global: { stubs: {
     ElCard: { template: '<div><slot /></div>' },

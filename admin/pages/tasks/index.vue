@@ -104,8 +104,8 @@
           <el-descriptions-item label="频率">{{ detail.frequency_label }}</el-descriptions-item>
           <el-descriptions-item label="起止日期">{{ detail.start_date }} ~ {{ detail.end_date }}</el-descriptions-item>
           <el-descriptions-item label="状态">
-            <el-tag :type="taskStatusTagType(detail.status)" size="small">
-              {{ taskStatusLabel(detail.status) }}
+            <el-tag :type="taskStatusTagType(detail.effective_status ?? detail.status)" size="small">
+              {{ taskStatusLabel(detail.effective_status ?? detail.status) }}
             </el-tag>
           </el-descriptions-item>
           <el-descriptions-item label="认可仪式">{{ taskRitualLabel(detail.recognition_ritual) }}</el-descriptions-item>
@@ -323,24 +323,24 @@
           <el-switch v-model="form.allow_late_submission" />
           <span class="ml-2 text-xs text-text-hint">截止后仍可提交；任务已结束时始终不可补交</span>
         </el-form-item>
-        <el-form-item v-if="mode === 'edit-task'" label="任务状态">
+        <el-form-item v-if="mode === 'edit-task'" label="任务开关">
           <el-radio-group v-model="taskStatus">
-            <el-radio :value="1">进行中</el-radio>
-            <el-radio :value="0">已结束</el-radio>
+            <el-radio :value="1">启用</el-radio>
+            <el-radio :value="0">手动结束</el-radio>
           </el-radio-group>
           <p class="mt-1 text-xs text-text-hint">
-            结束任务后家长端不再展示；状态不属于结构字段，有提交后仍可改。
+            启用后，截止日当天仍可提交。截止后仅允许补交的任务继续进行。
           </p>
         </el-form-item>
-        <el-form-item v-if="mode === 'edit-activity'" label="活动状态">
+        <el-form-item v-if="mode === 'edit-activity'" label="活动开关">
           <el-radio-group v-model="activityStatus">
-            <el-radio :value="1">进行中</el-radio>
-            <el-radio :value="0">已结束</el-radio>
+            <el-radio :value="1">启用</el-radio>
+            <el-radio :value="0">手动结束</el-radio>
           </el-radio-group>
           <p v-if="activityStatusMixed" class="mt-1 text-xs text-semantic-warning">
             {{ ACTIVITY_STATUS_MIXED_MESSAGE }}
           </p>
-          <p v-else class="mt-1 text-xs text-text-hint">活动只有整组结束这一条路径，单条任务不接受 status 修改。</p>
+          <p v-else class="mt-1 text-xs text-text-hint">开关对整组生效。截止后仅允许补交的任务继续进行。</p>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -1073,7 +1073,7 @@ async function confirmRevokePublic(): Promise<boolean> {  try {
 async function confirmEndTask(scope: string): Promise<boolean> {
   try {
     await ElMessageBox.confirm(
-      `${scope}结束后家长端不再展示，已公开内容也会随任务下线。确定结束？`,
+      `${scope}结束后家长无法再提交或补交，已公开内容也会随任务下线。确定结束？`,
       '结束任务',
       { type: 'warning', confirmButtonText: '结束任务', cancelButtonText: '取消' },
     )

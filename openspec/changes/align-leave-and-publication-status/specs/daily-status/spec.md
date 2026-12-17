@@ -11,6 +11,10 @@ Portals SHALL use effective attendance for the school day without replacing phys
 - **WHEN** an attendance punch overlaps approved leave
 - **THEN** leave takes priority pending principal review and only the decision for that day changes the result
 
+#### Scenario: Attendance query unavailable on the family homepage
+- **WHEN** the attendance query fails for a bound child
+- **THEN** the homepage remains available with attendance status `unknown`, a temporary unavailability label and no arrival time
+
 ### Requirement: Publication clock
 Published notices SHALL use publication time for display and ordering, retaining creation time for audit.
 
