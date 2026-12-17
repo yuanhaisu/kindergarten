@@ -1,0 +1,265 @@
+{
+  "version": 1,
+  "supportHash": "2e490a527445aa89f784bae9eeb886925b6a697c01dd1fb54478d871d5843a35",
+  "supportReviewedAt": "2026-12-11",
+  "supportReason": "A19: 授权缓存失效并发与边界 watcher 生命周期修复，未改页面视觉",
+  "pages": {
+    "parent/30-kindergartens": {
+      "source": "parent/src/pages/kindergartens/index.vue",
+      "sha256": "cd96c5aa3cc58af86f43063142ccb7248563c3fedf3e33a613d987f8f83dccd0",
+      "depsSha": "2d62d144c86a68acd031fd963ce467335240e3bca9efb3d829e05f2b32640bfe",
+      "title": "我的园所",
+      "tabbar": false,
+      "reviewedAt": "2026-12-11",
+      "codeCommit": "64ff2435",
+      "reason": "#314 A12: real click recapture with separate capture/verification build sessions",
+      "evidence": "docs/design-evidence/a12-kindergarten-switch/manifest.json"
+    },
+    "teacher/01-workbench": {
+      "source": "teacher/src/pages/index/index.vue",
+      "sha256": "d75ed873dee155ac2e82f993aa6e294fddfc39faadf3a3871525b92c801efde5",
+      "depsSha": "ae3ff8820aabd1c098c1d50b87c33c6dcadb77a3f31e97eb5ade512187b54a30",
+      "title": "老师工作台",
+      "tabbar": true,
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "465c3697",
+      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
+    },
+    "teacher/02-login": {
+      "source": "teacher/src/pages/auth/login.vue",
+      "sha256": "ed957996cfae56e06d5e8c4e38b3b7658036233a4d610b34b914ddcb26ca473a",
+      "depsSha": "cea3e98e04c5b58ba450d63c8dc13e36c8b05dea931cdfdb87fc43f5a6f3803e",
+      "title": "老师登录",
+      "tabbar": false,
+      "reviewedAt": "2026-11-21",
+      "codeCommit": "0f0d09e",
+      "reason": "#168 登录页接入邀请码绑定：待绑定 token 不进工作台，绑定成功后进入园所"
+    },
+    "teacher/03-notice-create": {
+      "source": "teacher/src/pages/notice/create.vue",
+      "sha256": "ece7e59197ac62e95ae1914bbab50b09df85a0ad11264662f6cdd407639dc42d",
+      "depsSha": "2aaca2c081457c74d0c2febb7e5e1cd27d3ab93b483245edbf5d8fd703951815",
+      "title": "发布通知",
+      "tabbar": false,
+      "status": "accepted",
+      "reviewedAt": "2026-12-11",
+      "codeCommit": "175a919b",
+      "reason": "#317 review functional fixes; share BLOCKED; DNA/runtime pending #326"
+    },
+    "teacher/04-growth-index": {
+      "source": "teacher/src/pages/growth/index.vue",
+      "sha256": "59e35f857c3fe21c23fdc2621e9843fcbea1f8c88e01b8fac8f9dee1a77443ff",
+      "depsSha": "f602f0365bc75c2729128f42c94be1194e7cc80c94e15185e1158e5569f36190",
+      "title": "成长记录",
+      "tabbar": false,
+      "status": "pending",
+      "reviewedAt": null,
+      "codeCommit": "bf8df0e0",
+      "reason": "#316 merged growth functional fixes; design/DNA/runtime review pending #326"
+    },
+    "teacher/05-growth-create": {
+      "source": "teacher/src/pages/growth/create.vue",
+      "sha256": "adda4ca5ee2834fdb106a01ef9d8bc3ff6e37e6b2fac0388c99dd270a032cc38",
+      "depsSha": "af80a641fee705727ae51f41e13c874b5561f37b1c9f5a15033901cb057d7c93",
+      "title": "添加成长记录",
+      "tabbar": false,
+      "status": "pending",
+      "reviewedAt": null,
+      "codeCommit": "bf8df0e0",
+      "reason": "#316 merged growth functional fixes; design/DNA/runtime review pending #326"
+    },
+    "teacher/06-growth-detail": {
+      "source": "teacher/src/pages/growth/detail.vue",
+      "sha256": "ce69ef198e195bd33a54c3cf0e48dfb25f76c03b4165b6c6fb5f20a8786756b1",
+      "depsSha": "eec283e63f7f2a68c32c46085f7c2015ed67cd49516bbf2767a8ecbb546a8d6f",
+      "title": "成长记录详情",
+      "tabbar": false,
+      "status": "pending",
+      "reviewedAt": null,
+      "codeCommit": "41ee3c58-dirty",
+      "reason": "#316 merged growth functional fixes; design/DNA/runtime review pending #326"
+    },
+    "teacher/07-pickup-index": {
+      "source": "teacher/src/pages/pickup/index.vue",
+      "sha256": "307bf61bddb6256c2a3bd66475640f039f06bb85a7afbf71540dd7395d1c202e",
+      "depsSha": "550f3805047772e4a7f68318470ad8fcff72a8c68afa52efef99c840d2513f23",
+      "title": "接送管理",
+      "tabbar": false,
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "ac3c8b80-dirty",
+      "reason": "#319 复审修复：终态丢弃核验并重新扫码、42220 补填理由、人工联系路径文案与状态机自转移（teacher/tests/pickup-verification.test.mjs 真实页面行为测试）"
+    },
+    "teacher/08-pickup-records": {
+      "source": "teacher/src/pages/pickup/records.vue",
+      "sha256": "b6361f6bdd76261a78fa108b3a1d08d7a7aa8fd1e94b5b5a07fbee799ab97cc7",
+      "depsSha": "6a5f691dc7b70e029fca6d6617e2fbfc984e986a395fc715ff7e7e8cd3dc0f59",
+      "title": "接送记录",
+      "tabbar": false,
+      "reviewedAt": "2026-11-06",
+      "codeCommit": "b808659"
+    },
+    "teacher/09-tasks-index": {
+      "source": "teacher/src/pages/tasks/index.vue",
+      "sha256": "9175cef61e8ab4fa009a50c52932a83fa6c28e593235ee25efb19cdd1d4ba16d",
+      "depsSha": "c94c1e0f269907b85df1b9b510a0020604404ae435eb52783e45f0e62a00a416",
+      "title": "亲子任务",
+      "tabbar": false,
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "40c79241-dirty",
+      "reason": "#318 behavior-only share/stat fixes; DNA runtime evidence pending #326"
+    },
+    "teacher/10-tasks-detail": {
+      "source": "teacher/src/pages/tasks/detail.vue",
+      "sha256": "2a557fe3156e9684f4edc215d6d209e2f15d8fe3b17807354bab9ebb666129ad",
+      "depsSha": "e4f58ff07ebe0f9ba1295e713d357ac853cd10214d2d20092701b31f073b210d",
+      "title": "任务回应",
+      "tabbar": false,
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "40c79241-dirty",
+      "reason": "#318 behavior-only share/state fixes; DNA runtime evidence pending #326"
+    },
+    "teacher/10a-tasks-create": {
+      "source": "teacher/src/pages/tasks/create.vue",
+      "sha256": "ad7d4f6f28ce8ebdbed75a0c8ece1843df31573523d845842436303856a80656",
+      "depsSha": "66a0061cd597d702be0ec0c219a1e80d305dced238f6396a9925c2bf5dde930f",
+      "title": "新建任务",
+      "tabbar": false,
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "40c79241-dirty",
+      "reason": "#318 behavior-only share/reset fixes; DNA runtime evidence pending #326"
+    },
+    "teacher/11-calendar-index": {
+      "source": "teacher/src/pages/calendar/index.vue",
+      "sha256": "bc9ef28821408f3dc729bbf7973d9d1478d52111bb0dcb01ea8dc2cdcc177537",
+      "depsSha": "7d199667999c2009dd695d342edbb3580b112771183f3874c82b1e05e37235ce",
+      "title": "班级日历",
+      "tabbar": false,
+      "reviewedAt": "2026-11-06",
+      "codeCommit": "1e5a38c"
+    },
+    "teacher/12-calendar-create": {
+      "source": "teacher/src/pages/calendar/create.vue",
+      "sha256": "2ca614b9462eae9f83e544d938853ddd523bb55c6862b7976ca61ed058327620",
+      "depsSha": "9fc9f6fa695e8e394acdf7c6b89c4d978bb363d80b842b86c8c6d1c743f74b8f",
+      "title": "添加活动",
+      "tabbar": false,
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "5aa5eeeb-dirty",
+      "reason": "#323 修复 .confirm-warning 横向边距由 64rpx 改回 32rpx（spacing-xl），仅 token 修正"
+    },
+    "teacher/13-calendar-detail": {
+      "source": "teacher/src/pages/calendar/detail.vue",
+      "sha256": "4ec5de87809e2ab5a55d2859985f810494f8bcdd487e46033714f9fd831f3424",
+      "depsSha": "180842d1cb894ecf1dc6b13b7bfa4fa35a595b6f5fb4075d1af5bd1efe7564f3",
+      "title": "活动详情",
+      "tabbar": false,
+      "reviewedAt": "2026-11-06",
+      "codeCommit": "8087ae3"
+    },
+    "teacher/14-leave-index": {
+      "source": "teacher/src/pages/leave/index.vue",
+      "sha256": "2a201df103961d1f0c645ef480dc90c64fcd3c31f11d645a55ff11a2a1ab6595",
+      "depsSha": "f13fe8ada0a079e6b0625d4c0e67aed5307d430b9c375ab5d379f982dc59f992",
+      "title": "请假审批",
+      "tabbar": false,
+      "reviewedAt": "2026-11-06",
+      "codeCommit": "f0fbda4"
+    },
+    "teacher/15-class-index": {
+      "source": "teacher/src/pages/class/index.vue",
+      "sha256": "89ee4ecaee315d4c7d5565e0da1ab75790c7e4fe2cb7e3e85f5ef3dd884fe3b9",
+      "depsSha": "4e0f0ac5682b64197a1b2a9d521c12df8d94d7c82d9d769ba2a336d052a177d1",
+      "title": "我的班级",
+      "tabbar": true,
+      "reviewedAt": "2026-11-06",
+      "codeCommit": "f4785d7"
+    },
+    "teacher/16-album-index": {
+      "source": "teacher/src/pages/album/index.vue",
+      "sha256": "85aff7467ae8beaf7f052da81e7d957ad2be708acc2e8aa17b10ce1fa3fb2d3e",
+      "depsSha": "4b6bde1ce78200a70d5f9d90be303b40eaf03466f17045192bc6166ef58320f0",
+      "title": "班级相册",
+      "tabbar": false,
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "fe17915d",
+      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
+    },
+    "teacher/17-more-index": {
+      "source": "teacher/src/pages/more/index.vue",
+      "sha256": "5c15eea7d2ec162b10216948b4be343010db7e499652d6f021127fa4eae50e73",
+      "depsSha": "6f1cc9529508b77990bb1943681bb1c1a83894672a18904236ca93e093e99588",
+      "title": "更多功能",
+      "tabbar": false,
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "42a457cb",
+      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
+    },
+    "teacher/18-messages-index": {
+      "source": "teacher/src/pages/messages/index.vue",
+      "sha256": "99c7156e191d2be532e6371d70d3a314f18db9934430522d296e331886382a6d",
+      "depsSha": "56d1cb445e6d36e75d24761546e10713b75d19829bf794a063e06cb66738c0a9",
+      "title": "消息",
+      "tabbar": true,
+      "reviewedAt": "2026-11-06",
+      "codeCommit": "01e8365"
+    },
+    "teacher/19-profile-index": {
+      "source": "teacher/src/pages/profile/index.vue",
+      "sha256": "99b378bcb63598178151dff2c18f9f258c8980dc21645e4aafac33a5a3a01f1e",
+      "depsSha": "217a94c0a3c80c3789f903ab825dd9820471ff55a107ae9f4498e2d097fd4b0a",
+      "title": "我的",
+      "tabbar": true,
+      "reviewedAt": "2026-11-06",
+      "codeCommit": "01e8365"
+    },
+    "teacher/20-doctor-checkin": {
+      "source": "teacher/src/pages/doctor/checkin.vue",
+      "sha256": "186cd31bb10cec81e9ff5b94117747ae41df2876d31bc76559a2a3a25cb01ecb",
+      "depsSha": "eecaa7c0b92e2d1bfbf920b8571724b93ed24d03a481a772c6145cf067157921",
+      "title": "入园晨检",
+      "tabbar": false,
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "22398d87-dirty",
+      "reason": "PR #328 final gate: chip min-height 改用 $component-input-height（原 88rpx 同值），无视觉变化；teacher-dna 仍 pending #326"
+    },
+    "teacher/21-doctor-calendar": {
+      "source": "teacher/src/pages/doctor/calendar.vue",
+      "sha256": "6ad127fb4ef714015a8e354c73dd8d211d94633cab1207adda62f163e75bc60d",
+      "depsSha": "66f860f85673a78d6e2f9b47583975cb42927149e216e655799f6ad375ddd2b8",
+      "title": "园级事件",
+      "tabbar": false,
+      "reviewedAt": "2026-11-06",
+      "codeCommit": "decf16b"
+    },
+    "teacher/22-kindergartens": {
+      "source": "teacher/src/pages/kindergartens/index.vue",
+      "sha256": "b122cbb18f624ce7227045fc03db2d50ff5db08396f1bf3716818ccf36458e5a",
+      "depsSha": "362df15c4a010831fc8e03b2bb9ec820f62eb1748f87a3788d8a7af373b92275",
+      "title": "我的园所",
+      "tabbar": false,
+      "reviewedAt": "2026-11-21",
+      "codeCommit": "3e55e1a-dirty",
+      "reason": "#160 L235 当前园品牌：hero 展示 logo 与品牌色，其余 token 兜底"
+    },
+    "teacher/23-notice-index": {
+      "source": "teacher/src/pages/notice/index.vue",
+      "sha256": "8ce22a6cd50739663fc6f2b172839f69b4f908ec8247239e25943db7d12d15ba",
+      "depsSha": "bccaca1c5e0cdc89196e1160855b4644d2a4c962e379a4d87f59d57d73f6a14d",
+      "title": "通知",
+      "tabbar": false,
+      "status": "accepted",
+      "reviewedAt": "2026-12-12",
+      "codeCommit": "a6169825-dirty",
+      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
+    }
+  }
+}

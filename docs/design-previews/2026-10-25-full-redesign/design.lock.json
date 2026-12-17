@@ -17,249 +17,267 @@
     },
     "teacher/01-workbench": {
       "source": "teacher/src/pages/index/index.vue",
-      "sha256": "d75ed873dee155ac2e82f993aa6e294fddfc39faadf3a3871525b92c801efde5",
-      "depsSha": "ae3ff8820aabd1c098c1d50b87c33c6dcadb77a3f31e97eb5ade512187b54a30",
+      "sha256": "73dafbc96c5cf24403f0bb90a46e1a863017360f6d3b27a81a2e37dcaccb1437",
+      "depsSha": "48440f4c8061528219803880ef742fb5e700d749f994c900d86e15c8aac71291",
       "title": "老师工作台",
       "tabbar": true,
       "status": "accepted",
-      "reviewedAt": "2026-12-12",
-      "codeCommit": "465c3697",
-      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
+      "reviewedAt": "2026-12-17",
+      "codeCommit": "ca0306fc",
+      "reason": "ca0306fc 四页导航交接及 bottom-nav 测试，核对 R5 页面指纹与本次编译产物。登录改动另验"
     },
     "teacher/02-login": {
       "source": "teacher/src/pages/auth/login.vue",
-      "sha256": "ed957996cfae56e06d5e8c4e38b3b7658036233a4d610b34b914ddcb26ca473a",
-      "depsSha": "cea3e98e04c5b58ba450d63c8dc13e36c8b05dea931cdfdb87fc43f5a6f3803e",
+      "sha256": "24b7639a4049633d391223f18f69def9cf3223546ee715407ccef4417da6c096",
+      "depsSha": "c5d92b6387180ea1f98c4e25dc2bd16d8a5e02f53dc41b24e363c2757f83f5a7",
       "title": "老师登录",
       "tabbar": false,
-      "reviewedAt": "2026-11-21",
-      "codeCommit": "0f0d09e",
-      "reason": "#168 登录页接入邀请码绑定：待绑定 token 不进工作台，绑定成功后进入园所"
+      "status": "accepted",
+      "reviewedAt": "2026-12-17",
+      "codeCommit": "ca0306fc",
+      "reason": "ca0306fc 复核颜色 Token 替换、页面路由及 R5 源码一致性，双端构建和老师端 288 项通过。共享会话仍待真机"
     },
     "teacher/03-notice-create": {
       "source": "teacher/src/pages/notice/create.vue",
-      "sha256": "ece7e59197ac62e95ae1914bbab50b09df85a0ad11264662f6cdd407639dc42d",
-      "depsSha": "2aaca2c081457c74d0c2febb7e5e1cd27d3ab93b483245edbf5d8fd703951815",
+      "sha256": "78d3631e80829bfb9f045d6d3508dd8078c19435761413f0de04df8e83b6f83e",
+      "depsSha": "79f10b8c5a480faedaa72b0a81fc4e102f2c2fdfc4abb59d1a4e191a56d47c39",
       "title": "发布通知",
       "tabbar": false,
       "status": "accepted",
-      "reviewedAt": "2026-12-11",
-      "codeCommit": "175a919b",
-      "reason": "#317 review functional fixes; share BLOCKED; DNA/runtime pending #326"
+      "reviewedAt": "2026-12-17",
+      "codeCommit": "ca0306fc",
+      "reason": "ca0306fc 通知校验与列表、接送、晨检。核对 R5 交接、页面指纹和本轮测试，仅常规同步"
     },
     "teacher/04-growth-index": {
       "source": "teacher/src/pages/growth/index.vue",
-      "sha256": "59e35f857c3fe21c23fdc2621e9843fcbea1f8c88e01b8fac8f9dee1a77443ff",
-      "depsSha": "f602f0365bc75c2729128f42c94be1194e7cc80c94e15185e1158e5569f36190",
+      "sha256": "02b85348ec7da27a744fa12c58b70906e4b88af4da705c387ee057336fd2cc38",
+      "depsSha": "48785898f64e01a85865ff12a1d8b889f0cd8cc68e6d63c0103707b3f4575dc5",
       "title": "成长记录",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "bf8df0e0",
-      "reason": "#316 merged growth functional fixes; design/DNA/runtime review pending #326"
+      "status": "accepted",
+      "reviewedAt": "2026-12-17",
+      "codeCommit": "ca0306fc",
+      "reason": "ca0306fc 核对成长与任务状态、页面指纹、原型渲染和回归测试。正式视觉仍独立复核"
     },
     "teacher/05-growth-create": {
       "source": "teacher/src/pages/growth/create.vue",
-      "sha256": "adda4ca5ee2834fdb106a01ef9d8bc3ff6e37e6b2fac0388c99dd270a032cc38",
-      "depsSha": "af80a641fee705727ae51f41e13c874b5561f37b1c9f5a15033901cb057d7c93",
+      "sha256": "85c86b0481ed2bd68c0792b33d7198e90ab3a4d025985ca442a99da482307d7d",
+      "depsSha": "bf41861961eac803132603f103dba9706ac25c9a888b36b1a4529a9ec1e9caf1",
       "title": "添加成长记录",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "bf8df0e0",
-      "reason": "#316 merged growth functional fixes; design/DNA/runtime review pending #326"
+      "status": "accepted",
+      "reviewedAt": "2026-12-17",
+      "codeCommit": "ca0306fc",
+      "reason": "ca0306fc 核对成长与任务状态、页面指纹、原型渲染和回归测试。正式视觉仍独立复核"
     },
     "teacher/06-growth-detail": {
       "source": "teacher/src/pages/growth/detail.vue",
-      "sha256": "ce69ef198e195bd33a54c3cf0e48dfb25f76c03b4165b6c6fb5f20a8786756b1",
-      "depsSha": "eec283e63f7f2a68c32c46085f7c2015ed67cd49516bbf2767a8ecbb546a8d6f",
+      "sha256": "8d2bba9bf87c3c3b71d8e947ede38e19142f171d618b4b6b3401301ed8012640",
+      "depsSha": "13635200e628bbc271408a658a2c69e8f12292d46a5c1254597b313740cd6c49",
       "title": "成长记录详情",
       "tabbar": false,
-      "status": "pending",
-      "reviewedAt": null,
-      "codeCommit": "41ee3c58-dirty",
-      "reason": "#316 merged growth functional fixes; design/DNA/runtime review pending #326"
+      "status": "accepted",
+      "reviewedAt": "2026-12-17",
+      "codeCommit": "ca0306fc",
+      "reason": "ca0306fc 核对成长与任务状态、页面指纹、原型渲染和回归测试。正式视觉仍独立复核"
     },
     "teacher/07-pickup-index": {
       "source": "teacher/src/pages/pickup/index.vue",
-      "sha256": "307bf61bddb6256c2a3bd66475640f039f06bb85a7afbf71540dd7395d1c202e",
-      "depsSha": "550f3805047772e4a7f68318470ad8fcff72a8c68afa52efef99c840d2513f23",
+      "sha256": "d75c6142ae32bb0c0a2497ae0287974a998b18f3d85d5c6b9ec909a5e47b70e0",
+      "depsSha": "46d89253acbd5d2230385c584479016217a224444709612f9defa01eb4d90ba9",
       "title": "接送管理",
       "tabbar": false,
       "status": "accepted",
-      "reviewedAt": "2026-12-12",
-      "codeCommit": "ac3c8b80-dirty",
-      "reason": "#319 复审修复：终态丢弃核验并重新扫码、42220 补填理由、人工联系路径文案与状态机自转移（teacher/tests/pickup-verification.test.mjs 真实页面行为测试）"
+      "reviewedAt": "2026-12-17",
+      "codeCommit": "ca0306fc",
+      "reason": "ca0306fc 通知校验与列表、接送、晨检。核对 R5 交接、页面指纹和本轮测试，仅常规同步"
     },
     "teacher/08-pickup-records": {
       "source": "teacher/src/pages/pickup/records.vue",
-      "sha256": "b6361f6bdd76261a78fa108b3a1d08d7a7aa8fd1e94b5b5a07fbee799ab97cc7",
-      "depsSha": "6a5f691dc7b70e029fca6d6617e2fbfc984e986a395fc715ff7e7e8cd3dc0f59",
+      "sha256": "3d3a4b7f84901449d5fa426b84b5c88b007c1ee4ed1d205be590f82a5f506474",
+      "depsSha": "cfcd04676678e91e9a00e8444d03118d35069b0f28c9f639f3563aca8f555725",
       "title": "接送记录",
       "tabbar": false,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "b808659"
+      "status": "accepted",
+      "reviewedAt": "2026-12-17",
+      "codeCommit": "ca0306fc",
+      "reason": "ca0306fc 复核颜色 Token 替换、页面路由及 R5 源码一致性，双端构建和老师端 288 项通过。共享会话仍待真机"
     },
     "teacher/09-tasks-index": {
       "source": "teacher/src/pages/tasks/index.vue",
-      "sha256": "9175cef61e8ab4fa009a50c52932a83fa6c28e593235ee25efb19cdd1d4ba16d",
-      "depsSha": "c94c1e0f269907b85df1b9b510a0020604404ae435eb52783e45f0e62a00a416",
+      "sha256": "7b8ed17859df2cee441bfcb16f4a85bce2c1485675b9d6226ae3de68b25418c1",
+      "depsSha": "e5580b95b9b8393aff6dbae85ba681caa57f8d6f4ca89f8863c3163d86b7d595",
       "title": "亲子任务",
       "tabbar": false,
       "status": "accepted",
-      "reviewedAt": "2026-12-12",
-      "codeCommit": "40c79241-dirty",
-      "reason": "#318 behavior-only share/stat fixes; DNA runtime evidence pending #326"
+      "reviewedAt": "2026-12-17",
+      "codeCommit": "ca0306fc",
+      "reason": "ca0306fc 核对成长与任务状态、页面指纹、原型渲染和回归测试。正式视觉仍独立复核"
     },
     "teacher/10-tasks-detail": {
       "source": "teacher/src/pages/tasks/detail.vue",
-      "sha256": "2a557fe3156e9684f4edc215d6d209e2f15d8fe3b17807354bab9ebb666129ad",
-      "depsSha": "e4f58ff07ebe0f9ba1295e713d357ac853cd10214d2d20092701b31f073b210d",
+      "sha256": "d7708419295c88e096fe4f37870e40b688535173f806a798014a1ca7cb804e32",
+      "depsSha": "0dd6563b9dac00a9dc8f7f5e6341d47759bae7b0ea2db08153cc869a093f6dc6",
       "title": "任务回应",
       "tabbar": false,
       "status": "accepted",
-      "reviewedAt": "2026-12-12",
-      "codeCommit": "40c79241-dirty",
-      "reason": "#318 behavior-only share/state fixes; DNA runtime evidence pending #326"
+      "reviewedAt": "2026-12-17",
+      "codeCommit": "ca0306fc",
+      "reason": "ca0306fc 核对成长与任务状态、页面指纹、原型渲染和回归测试。正式视觉仍独立复核"
     },
     "teacher/10a-tasks-create": {
       "source": "teacher/src/pages/tasks/create.vue",
-      "sha256": "ad7d4f6f28ce8ebdbed75a0c8ece1843df31573523d845842436303856a80656",
-      "depsSha": "66a0061cd597d702be0ec0c219a1e80d305dced238f6396a9925c2bf5dde930f",
+      "sha256": "05d6a72b98391a97e2dbf2f8e758ce8047a3e5533c9ebca951c387cc09178510",
+      "depsSha": "b831db811189ff84440b8202d688091a6800c1cb2465b61f215906fc8ac1b7db",
       "title": "新建任务",
       "tabbar": false,
       "status": "accepted",
-      "reviewedAt": "2026-12-12",
-      "codeCommit": "40c79241-dirty",
-      "reason": "#318 behavior-only share/reset fixes; DNA runtime evidence pending #326"
+      "reviewedAt": "2026-12-17",
+      "codeCommit": "ca0306fc",
+      "reason": "ca0306fc 核对成长与任务状态、页面指纹、原型渲染和回归测试。正式视觉仍独立复核"
     },
     "teacher/11-calendar-index": {
       "source": "teacher/src/pages/calendar/index.vue",
-      "sha256": "bc9ef28821408f3dc729bbf7973d9d1478d52111bb0dcb01ea8dc2cdcc177537",
-      "depsSha": "7d199667999c2009dd695d342edbb3580b112771183f3874c82b1e05e37235ce",
+      "sha256": "8fa275077c7e76f03202462d275098227ab55c30595ad22691f0e46969677c8f",
+      "depsSha": "3d2b16f2870cbebe3e2b5434fc83a9c6a47663bd5301b9251507f8d635248557",
       "title": "班级日历",
       "tabbar": false,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "1e5a38c"
+      "status": "accepted",
+      "reviewedAt": "2026-12-17",
+      "codeCommit": "ca0306fc",
+      "reason": "ca0306fc 复核颜色 Token 替换、页面路由及 R5 源码一致性，双端构建和老师端 288 项通过。共享会话仍待真机"
     },
     "teacher/12-calendar-create": {
       "source": "teacher/src/pages/calendar/create.vue",
-      "sha256": "2ca614b9462eae9f83e544d938853ddd523bb55c6862b7976ca61ed058327620",
-      "depsSha": "9fc9f6fa695e8e394acdf7c6b89c4d978bb363d80b842b86c8c6d1c743f74b8f",
+      "sha256": "f2a6882c4018c7af72a00a27d566f7087b2666ad85f0c749a77aec2dc01ee357",
+      "depsSha": "92845eb6ae6bd1396d75f964774e82fa63d356b5818cc61304745d102d42b1bc",
       "title": "添加活动",
       "tabbar": false,
       "status": "accepted",
-      "reviewedAt": "2026-12-12",
-      "codeCommit": "5aa5eeeb-dirty",
-      "reason": "#323 修复 .confirm-warning 横向边距由 64rpx 改回 32rpx（spacing-xl），仅 token 修正"
+      "reviewedAt": "2026-12-17",
+      "codeCommit": "ca0306fc",
+      "reason": "ca0306fc 复核颜色 Token 替换、页面路由及 R5 源码一致性，双端构建和老师端 288 项通过。共享会话仍待真机"
     },
     "teacher/13-calendar-detail": {
       "source": "teacher/src/pages/calendar/detail.vue",
-      "sha256": "4ec5de87809e2ab5a55d2859985f810494f8bcdd487e46033714f9fd831f3424",
-      "depsSha": "180842d1cb894ecf1dc6b13b7bfa4fa35a595b6f5fb4075d1af5bd1efe7564f3",
+      "sha256": "43db8f59ec02b2c6570fe06a41e9bf6b14930cef5d5766ed9c11c62fd3f706c5",
+      "depsSha": "0f73cb8d1f47adbaefa82d0801b1a2155af5ce852c79d715daa651fd59c67242",
       "title": "活动详情",
       "tabbar": false,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "8087ae3"
+      "status": "accepted",
+      "reviewedAt": "2026-12-17",
+      "codeCommit": "ca0306fc",
+      "reason": "ca0306fc 复核颜色 Token 替换、页面路由及 R5 源码一致性，双端构建和老师端 288 项通过。共享会话仍待真机"
     },
     "teacher/14-leave-index": {
       "source": "teacher/src/pages/leave/index.vue",
-      "sha256": "2a201df103961d1f0c645ef480dc90c64fcd3c31f11d645a55ff11a2a1ab6595",
-      "depsSha": "f13fe8ada0a079e6b0625d4c0e67aed5307d430b9c375ab5d379f982dc59f992",
+      "sha256": "5b94fd77c35741b461ea54be4ff26c65d0b142fae984c931a8b004ca632c3527",
+      "depsSha": "afe97d50adf01aff1fa06e265f7dfc71990e900b134cb3d2dadb4b68dc348f7a",
       "title": "请假审批",
       "tabbar": false,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "f0fbda4"
+      "status": "accepted",
+      "reviewedAt": "2026-12-17",
+      "codeCommit": "ca0306fc",
+      "reason": "ca0306fc 复核颜色 Token 替换、页面路由及 R5 源码一致性，双端构建和老师端 288 项通过。共享会话仍待真机"
     },
     "teacher/15-class-index": {
       "source": "teacher/src/pages/class/index.vue",
-      "sha256": "89ee4ecaee315d4c7d5565e0da1ab75790c7e4fe2cb7e3e85f5ef3dd884fe3b9",
-      "depsSha": "4e0f0ac5682b64197a1b2a9d521c12df8d94d7c82d9d769ba2a336d052a177d1",
+      "sha256": "4261c1d812eeb2b8c3dc56563cbfc7731a893e4c2afccee1ae8eed6d7e723013",
+      "depsSha": "ea3f842a549c2ff2a88bcb73ebe6d4255c329029b657d25c9187e3fbdaf46762",
       "title": "我的班级",
       "tabbar": true,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "f4785d7"
+      "status": "accepted",
+      "reviewedAt": "2026-12-17",
+      "codeCommit": "ca0306fc",
+      "reason": "ca0306fc 四页导航交接及 bottom-nav 测试，核对 R5 页面指纹与本次编译产物。登录改动另验"
     },
     "teacher/16-album-index": {
       "source": "teacher/src/pages/album/index.vue",
-      "sha256": "85aff7467ae8beaf7f052da81e7d957ad2be708acc2e8aa17b10ce1fa3fb2d3e",
-      "depsSha": "4b6bde1ce78200a70d5f9d90be303b40eaf03466f17045192bc6166ef58320f0",
+      "sha256": "759780a3975b7e4d01be47d295d18b9f3b9815a31bc133de0067e4d9a6901ec0",
+      "depsSha": "a21a93960e8a4ef26b2fde221cbbe22c730520aa3ebdb6591da145c1c1f450bf",
       "title": "班级相册",
       "tabbar": false,
       "status": "accepted",
-      "reviewedAt": "2026-12-12",
-      "codeCommit": "fe17915d",
-      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
+      "reviewedAt": "2026-12-17",
+      "codeCommit": "ca0306fc",
+      "reason": "ca0306fc 复核颜色 Token 替换、页面路由及 R5 源码一致性，双端构建和老师端 288 项通过。共享会话仍待真机"
     },
     "teacher/17-more-index": {
       "source": "teacher/src/pages/more/index.vue",
-      "sha256": "5c15eea7d2ec162b10216948b4be343010db7e499652d6f021127fa4eae50e73",
-      "depsSha": "6f1cc9529508b77990bb1943681bb1c1a83894672a18904236ca93e093e99588",
+      "sha256": "485e9dcbdb215a8970be8e1df4e26024e456f372c1af2ddee95a2ed10e06ef4e",
+      "depsSha": "c2eb499f1dbef338df691f9787d455d2441270e4a0b58ce2415023556212df06",
       "title": "更多功能",
       "tabbar": false,
       "status": "accepted",
-      "reviewedAt": "2026-12-12",
-      "codeCommit": "42a457cb",
-      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
+      "reviewedAt": "2026-12-17",
+      "codeCommit": "ca0306fc",
+      "reason": "ca0306fc 复核颜色 Token 替换、页面路由及 R5 源码一致性，双端构建和老师端 288 项通过。共享会话仍待真机"
     },
     "teacher/18-messages-index": {
       "source": "teacher/src/pages/messages/index.vue",
-      "sha256": "99c7156e191d2be532e6371d70d3a314f18db9934430522d296e331886382a6d",
-      "depsSha": "56d1cb445e6d36e75d24761546e10713b75d19829bf794a063e06cb66738c0a9",
+      "sha256": "903ac2815f28428530f62096bed417cace4cdbf858049b1940fe3ad4303c2d63",
+      "depsSha": "9e09f78853b1111959a6d2ddb2711452fad4b46a67fc886d19a151d2c9a8fea3",
       "title": "消息",
       "tabbar": true,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "01e8365"
+      "status": "accepted",
+      "reviewedAt": "2026-12-17",
+      "codeCommit": "ca0306fc",
+      "reason": "ca0306fc 四页导航交接及 bottom-nav 测试，核对 R5 页面指纹与本次编译产物。登录改动另验"
     },
     "teacher/19-profile-index": {
       "source": "teacher/src/pages/profile/index.vue",
-      "sha256": "99b378bcb63598178151dff2c18f9f258c8980dc21645e4aafac33a5a3a01f1e",
-      "depsSha": "217a94c0a3c80c3789f903ab825dd9820471ff55a107ae9f4498e2d097fd4b0a",
+      "sha256": "fe74df30c2d04a21553e5305442eca39bdce312094ade28640b0b53203f89fca",
+      "depsSha": "febe8575f0475bf65ed75975e3c5ac38cfedeaa42bb3821e6fc13061388b176c",
       "title": "我的",
       "tabbar": true,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "01e8365"
+      "status": "accepted",
+      "reviewedAt": "2026-12-17",
+      "codeCommit": "ca0306fc",
+      "reason": "ca0306fc 四页导航交接及 bottom-nav 测试，核对 R5 页面指纹与本次编译产物。登录改动另验"
     },
     "teacher/20-doctor-checkin": {
       "source": "teacher/src/pages/doctor/checkin.vue",
-      "sha256": "186cd31bb10cec81e9ff5b94117747ae41df2876d31bc76559a2a3a25cb01ecb",
-      "depsSha": "eecaa7c0b92e2d1bfbf920b8571724b93ed24d03a481a772c6145cf067157921",
+      "sha256": "6955755bd77ac1e2cd69e42c0da7055f267a86bb7d46e1643cc57374649a7553",
+      "depsSha": "3fae800d461e0ac0f3a8aa4140595d17fd0ca487f703ae36d383973bbb53e24e",
       "title": "入园晨检",
       "tabbar": false,
       "status": "accepted",
-      "reviewedAt": "2026-12-12",
-      "codeCommit": "22398d87-dirty",
-      "reason": "PR #328 final gate: chip min-height 改用 $component-input-height（原 88rpx 同值），无视觉变化；teacher-dna 仍 pending #326"
+      "reviewedAt": "2026-12-17",
+      "codeCommit": "ca0306fc",
+      "reason": "ca0306fc 通知校验与列表、接送、晨检。核对 R5 交接、页面指纹和本轮测试，仅常规同步"
     },
     "teacher/21-doctor-calendar": {
       "source": "teacher/src/pages/doctor/calendar.vue",
-      "sha256": "6ad127fb4ef714015a8e354c73dd8d211d94633cab1207adda62f163e75bc60d",
-      "depsSha": "66f860f85673a78d6e2f9b47583975cb42927149e216e655799f6ad375ddd2b8",
+      "sha256": "d1bb8b724450dc666638ac5aa8f7fa0541fb47a1277ff996e538317e41b47391",
+      "depsSha": "f0be25cf4d58a3300560e84960c0bb33eace232059b7b6e7af4bcfdbfabe137b",
       "title": "园级事件",
       "tabbar": false,
-      "reviewedAt": "2026-11-06",
-      "codeCommit": "decf16b"
+      "status": "accepted",
+      "reviewedAt": "2026-12-17",
+      "codeCommit": "ca0306fc",
+      "reason": "ca0306fc 复核颜色 Token 替换、页面路由及 R5 源码一致性，双端构建和老师端 288 项通过。共享会话仍待真机"
     },
     "teacher/22-kindergartens": {
       "source": "teacher/src/pages/kindergartens/index.vue",
-      "sha256": "b122cbb18f624ce7227045fc03db2d50ff5db08396f1bf3716818ccf36458e5a",
-      "depsSha": "362df15c4a010831fc8e03b2bb9ec820f62eb1748f87a3788d8a7af373b92275",
+      "sha256": "5be35c672737e3cb1361f29e0dcc4addaa196d28f5040073fa6c4b6ec636c2e3",
+      "depsSha": "f5cfd187e284d18742915ec732c842eb3e3aa5996c71fe3c6d3b284398cd09c6",
       "title": "我的园所",
       "tabbar": false,
-      "reviewedAt": "2026-11-21",
-      "codeCommit": "3e55e1a-dirty",
-      "reason": "#160 L235 当前园品牌：hero 展示 logo 与品牌色，其余 token 兜底"
+      "status": "accepted",
+      "reviewedAt": "2026-12-17",
+      "codeCommit": "ca0306fc",
+      "reason": "ca0306fc 复核颜色 Token 替换、页面路由及 R5 源码一致性，双端构建和老师端 288 项通过。共享会话仍待真机"
     },
     "teacher/23-notice-index": {
       "source": "teacher/src/pages/notice/index.vue",
-      "sha256": "8ce22a6cd50739663fc6f2b172839f69b4f908ec8247239e25943db7d12d15ba",
-      "depsSha": "bccaca1c5e0cdc89196e1160855b4644d2a4c962e379a4d87f59d57d73f6a14d",
+      "sha256": "e626f82507e17638be1afbf35af98dd1fced986acac1cb62198a6f97291e146e",
+      "depsSha": "9485d332484d5bb6f810491315ebd35b0e1385fbbd05f0344c197a2387ccdccd",
       "title": "通知",
       "tabbar": false,
       "status": "accepted",
-      "reviewedAt": "2026-12-12",
-      "codeCommit": "a6169825-dirty",
-      "reason": "#315 动态模块边界修复合并 #317：仅授权缓存与通知深链加载逻辑变化，页面结构、样式与交互意图不变；teacher 161 tests 通过。"
+      "reviewedAt": "2026-12-17",
+      "codeCommit": "ca0306fc",
+      "reason": "ca0306fc 通知校验与列表、接送、晨检。核对 R5 交接、页面指纹和本轮测试，仅常规同步"
     }
   }
 }

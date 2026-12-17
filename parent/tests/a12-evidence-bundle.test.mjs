@@ -1,3 +1,4 @@
+import { verifyRevision } from "./a12-source-revisions.mjs"
 import test from "node:test"
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
@@ -139,7 +140,9 @@ test("A12 evidence bundle hashes and references form a closed chain", () => {
   }
 
   for (const [name, expected] of Object.entries(manifest.sourceHashes)) {
-    assert.equal(sha256Canonical(join(ROOT, name)), expected, `${name} canonical source hash`)
+    if (!verifyRevision(ROOT, name, expected)) {
+      assert.equal(sha256Canonical(join(ROOT, name)), expected, `${name} canonical source hash`)
+    }
   }
 
   const captureBuild = manifest.capture.build

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-12",
+  "generatedAt": "2026-12-17",
   "baseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd"
@@ -10,9 +10,9 @@
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/01-home",
-        "hash": "34660f746d0882cc62e26bbc9919c5a3b88f126461008212de420ce97bce06ac",
+        "hash": "da6c6fca01b65f24561233aa706d5cfaaed72191d34834c519b1e3f004357e6d",
         "files": {
-          "index.html": "f88aead601e7309229dd6ec272fccb02eb1a98bf50807c000d82b5ff7a519592",
+          "index.html": "a370e73d864ed0998fb5397a5383125e557c8e3492297e40cb0b753637eb5df7",
           "styles.css": "3494872dd8437c5858a03050c38f3b2d5842d916e891b5eff5cb974a07275957",
           "app.js": "01538705d213724d786b0c4bca599a188b6baaf86a76008288521612e5fda267",
           "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
@@ -34,8 +34,8 @@
         "phone-error",
         "child-required"
       ],
-      "reviewedAt": "2026-12-12",
-      "reason": "PR #328: api-common.md explicit-context wording only, no behavior/contract-shape change"
+      "reviewedAt": "2026-12-17",
+      "reason": "377e62b8 复核共享 review-states 条件入口，未指定 state 时不改变默认流程，状态脚本仅用于原型"
     },
     "parent/06-notice-index": {
       "scope": "v1",
@@ -69,9 +69,9 @@
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/07-notice-detail",
-        "hash": "1a87d424eb7aa318aeff090b79842af6480566311b41891adc104a28a2f9ea3d",
+        "hash": "a6fbe17746928ff17483fc25165dc3cb96d1f072160a49363c0df355c8f645eb",
         "files": {
-          "index.html": "2ba0482ebd7382d839c13eb09f9f92fd6472b8e0add0f1ec3f3c2ca7a938d2de",
+          "index.html": "8ee9a9fcbb17e8ebd3351934ea4310d432d608f76b8c398be8bae44921df1386",
           "styles.css": "f0c3f0f0e4f970787d519ef419280ce2ea769f6c01c5b7cf5ed786d486efaac6",
           "app.js": "e15bc3c88086f916ff655a89b411407c9f7c97fbf81bbb240aed7c4d60d515d9",
           "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
@@ -87,16 +87,16 @@
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-12-12",
-      "reason": "#309 review r1: AC10/Q3 + 缺口补充保存前自动刷新签名重试一次、仅图片可保存"
+      "reviewedAt": "2026-12-17",
+      "reason": "377e62b8 复核共享 review-states 条件入口，未指定 state 时不改变默认流程，状态脚本仅用于原型"
     },
     "parent/07a-notice-confirm": {
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/07a-notice-confirm",
-        "hash": "acff75ee1d3e6519e8ca594aa57ebe11bd7267a77e959ff39ee7b4f4439ee53e",
+        "hash": "4c31f2b45d40efca9270918cc4565ba3263605bd318c79da4ecf876ec2ba8eb3",
         "files": {
-          "index.html": "c99e31f5ace2279752779794aef3a9509b4dcf73901b1c13991ed5c8a98fe69f",
+          "index.html": "8a6ff283f2af9abe71be04958046933155d9c60452424300dbde66138848b128",
           "styles.css": "d3fefe9edf1868cc8a73ac492a43bd6006646b6299d17cd8dd3e06d1dfe45181",
           "app.js": "cce131032e7afaf66f3c240e368ffed0cafa3a2a1353b44114dfffc6ecb992f5",
           "notes.md": "4224176dc2df1da32dc5d00bc3bf2b60e571a82519cabea13ec6d076fd5f740f"
@@ -116,8 +116,8 @@
         "error",
         "revoked"
       ],
-      "reviewedAt": "2026-12-12",
-      "reason": "#309 review r1: 40013/404 均进入撤回只读态，撤回且曾确认不显示确认 banner"
+      "reviewedAt": "2026-12-17",
+      "reason": "377e62b8 复核共享 review-states 条件入口，未指定 state 时不改变默认流程，状态脚本仅用于原型"
     },
     "teacher/08-notice-index": {
       "scope": "v1",
@@ -217,12 +217,12 @@
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/09-tasks-index",
-        "hash": "40689966bfabb6dfded1ec967d6aa1856938a4fb1ce3c324aeb009ddbdb8eedc",
+        "hash": "be9a765bebb6140ded93f631e959badc6db1315d9c84909f918ce0a77e6a4174",
         "files": {
-          "index.html": "f8390e6f07fad8c36b29fee76880feac38dea81fb189c46d1485415173b2c1f0",
+          "index.html": "1082ed970a3e141f9327635cfcc88b8a9235657e290beaa4c5c41a4413bc56d3",
           "styles.css": "cb3ad1c5396114fedf6a1c028ad00d1361fcd6fee79bdeceda036bc5795796aa",
-          "app.js": "18a442fcd39cd349d299005a9c013c5a3c3a603043c524e30bcf5ce9257790b7",
-          "notes.md": "4cf028649475e91478a80411b0e7c7c1207b4f14f9998d2535b54775f4f3a43c"
+          "app.js": "2fb6e6d082aecb4834d3007979b527a507a46dded1e8007e89553e51f8c5984c",
+          "notes.md": "c0b9b72ef2b635ff7fff0ac9563c6fc0c4d931da90b327a09c791cd705302751"
         }
       },
       "prd": {
@@ -241,8 +241,8 @@
         "empty",
         "light"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "#318 final share/state fixes; runtime DNA evidence remains pending #326"
+      "reviewedAt": "2026-12-17",
+      "reason": "ca0306fc 记录型任务失败隐藏列表或回应操作，重试恢复。仅登记原型覆盖，不替代真机验收"
     },
     "parent/21-tasks": {
       "scope": "v1",
@@ -315,12 +315,12 @@
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/10-tasks-detail",
-        "hash": "dd53259a51383c55eb587d39fcd5f43192d2d30d227241148766aac858719760",
+        "hash": "a40077b855f0ba967d61d899801e6766619c3d52235d4e75da9a6cf60580b66e",
         "files": {
-          "index.html": "87cd5a827084ff9e13cf27492274c0b056d7af526c688082ab47581bd9289d6c",
+          "index.html": "3838001678000ca634bdb94358dda9ec6cd4ed48e511351f706b0724b051e6bb",
           "styles.css": "ad17b84b0b2f598c402c9d5298b212751d92be46f64e3284f1383d6002ee606e",
-          "app.js": "8dae289973ff43ea2c0d184d7410b7ef6cf9c66f52ecb325e2998778e3d68546",
-          "notes.md": "000f749ee93aef347926c923b79d7427ad9b38bcfab4af18bb308c1a56094536"
+          "app.js": "a7fad2963f5a9abcdb59eb7a256c5970f09726c37174248ec40d7805be9dd62d",
+          "notes.md": "c89f983632f32a01c082e627a67a83a44f38b9af74362ee1842d4e96ef037c5f"
         }
       },
       "prd": {
@@ -343,8 +343,8 @@
         "no-submissions",
         "share-card"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "#318 remove unreferenced G9 prototype CSS selectors; v1 behavior unchanged"
+      "reviewedAt": "2026-12-17",
+      "reason": "ca0306fc 记录型任务失败隐藏列表或回应操作，重试恢复。仅登记原型覆盖，不替代真机验收"
     },
     "teacher/10a-tasks-create": {
       "scope": "v1",
@@ -386,12 +386,12 @@
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/01-growth-create",
-        "hash": "80d31b4787637e140c59f6c56d0da8adfaf71d7cd6ab7af3096006ece43bd995",
+        "hash": "339446156136b3604d68a27f412b98093820af807a22c3e1bbf42ab8dbe7d81f",
         "files": {
-          "index.html": "e1f243ce154411a3d1d834bce66408079256bb36940c48b3ac6e089f84246113",
-          "styles.css": "38d6df98f12249b97246c460336e456f08c66ff0c4e5f80ee1b2b659fccc5420",
-          "app.js": "4611ed3930b896eb2d3481056c861ab69b98fed3e27063fda3cde0eb01358b64",
-          "notes.md": "21a9190e5c28bdb52b481e256d16d6be3ec9ed5a38b99aea098485ea41f51e25"
+          "index.html": "e43047e8bdf49cf99356f676f53a4f8c55408fcfa8aece622721fa8d5e6974d5",
+          "styles.css": "7acd1a7dc8d0810aca059e2ec14e2c17b39d7f9a658cfbe41e06a302be46b2c3",
+          "app.js": "6304a749acee5700f799dbfdcec87f22f5652e39e3768499bb2fcc154f2cf625",
+          "notes.md": "f27f3cdd25695ebb70e376ed0f908ac179787ce8e9ce8d520abf98a44eed5f7c"
         }
       },
       "prd": {
@@ -411,19 +411,19 @@
         "expired-readonly",
         "edit"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "#316 final: keep 06/07 baseline TCs out of 01 v1 trace; DNA/runtime evidence pending #326"
+      "reviewedAt": "2026-12-17",
+      "reason": "ca0306fc 成长记录原型补充提交锁定、失败保留和到期只读，不变更发布权限"
     },
     "teacher/02-home-feed": {
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/02-home-feed",
-        "hash": "c39a1df44619690ae8616a5137a44d6c653f319a313313c4dbe963ddf69e9a66",
+        "hash": "212261bce170f456081dcafcf578024d6995205bf51d20292a95f6235c1a2f73",
         "files": {
-          "index.html": "d8dea3c9179a4c72d8e628dba0add93a4774bb033b9618bfcb6a1d2ef2b4ad69",
-          "styles.css": "1c9c96374ca90ad176a108c2b9a31d762cd2c92c2c455939d5e028f1bbf8a787",
-          "app.js": "ce292f42d87ffa28aa7b91384d759549061625664ee2b4a723ff7bca1ee46304",
-          "notes.md": "881d12faaf00d466c12f10b80cf08657e06c9bef73cee9be2f3c6fc20547e496"
+          "index.html": "3d3b60422bbb62a78aca1a83c5de6ed4e152da63901b9beb54b0caecd9443b04",
+          "styles.css": "526e830e042833515c0ba30a241461567a15ce4cf26da75b6c4d293c373f1299",
+          "app.js": "2939bb5ad2d86b03354f9f7bef0cf7aafda673c252794f6e9e83fa0e18c86da7",
+          "notes.md": "16795ae1d3070d0a96e398d798ae5276eefcbb11d73ee022f6f93227d6663333"
         }
       },
       "prd": {
@@ -438,8 +438,8 @@
         "todos",
         "roster"
       ],
-      "reviewedAt": "2026-12-12",
-      "reason": "PR #328 final review: 03-home.md home-todo example id 由字符串改为数字，与实现/客户端一致，无行为变化"
+      "reviewedAt": "2026-12-17",
+      "reason": "ca0306fc 工作台原型补充班级作品加载、空态与重试"
     },
     "parent/11-growth": {
       "scope": "v1",
@@ -472,9 +472,9 @@
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/12-growth-detail",
-        "hash": "a0b084428eeb0a6f8f3ff56da13184ba9c7ed9e92df4958898b5ab726ffe8998",
+        "hash": "811689746a93dd2550d00b23b045acc72a20848700d8dd5806b4ac859dff28cf",
         "files": {
-          "index.html": "fb81783ccacbae8fd4d8bcb65381c53656d1d4a905c07f60a80688f59b8b9b3a",
+          "index.html": "ac9fe79c8fabdc1e077a2693ae8946d693dc978b4d56c9a3b692ad2a78aca1f9",
           "styles.css": "88c19a8bfc8849f7009ef5767f71414f3ab3bcd0ef3e5a58f33ad678861b81f4",
           "app.js": "653e91fc06419bb05e3cc1cf6ee9b42b89c1496540402614fab608f0398b7414",
           "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
@@ -490,16 +490,16 @@
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "A03/#305 review fix: shared growth contract hash refresh; runtime evidence pending"
+      "reviewedAt": "2026-12-17",
+      "reason": "377e62b8 复核共享 review-states 条件入口，未指定 state 时不改变默认流程，状态脚本仅用于原型"
     },
     "parent/13-growth-album": {
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/13-growth-album",
-        "hash": "f9b3cbb57e1372636f3f66a8e6191d378d382e67f0c2cf46aeeba4c2c0633eaa",
+        "hash": "f11c139edcf41937f754fcb0c35076e649e5d135139f0d82f62fcd19e7454c7f",
         "files": {
-          "index.html": "aa0d88b11989764559d27b1b7c490ddcdc29488b964fb49881bca098de323f33",
+          "index.html": "df33fcb513d841c247229e4fcbc333b42df07dd017fc6f498e5ad25537180fb8",
           "styles.css": "67ab8fe1c19159ba2a4797803b35cc1d7051d09c4d958482abd24d2eff51b66a",
           "app.js": "fba704f8323a8871796841c6dbf1d55bb56c9362fe46531114dff731d37e6546",
           "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
@@ -515,16 +515,16 @@
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "A03/#305 review fix: album entitlement and viewer signature refresh; runtime evidence pending"
+      "reviewedAt": "2026-12-17",
+      "reason": "377e62b8 复核共享 review-states 条件入口，未指定 state 时不改变默认流程，状态脚本仅用于原型"
     },
     "parent/15-album-index": {
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/15-album-index",
-        "hash": "172d2d34678450f1046b55515ad206350f2a44631c847c95b49d06cf6d07f470",
+        "hash": "438045ffb229eed12736c3019726ba9f2bb4b64a42574bb9705ff5ad29b515fe",
         "files": {
-          "index.html": "9936b18f3a20d51eecd117b17176d03e69eea3fc1eaa02ee9fde430986b03a1e",
+          "index.html": "61319a19a3f5bb0b8df3b0315109a35ecf2c06dde1ce7f165d968e248c9b3abd",
           "styles.css": "7b3e0f5ebce5f326b1d0d3bc26518a0b554aa65401bf4da66a204e976400b8e2",
           "app.js": "dd0981d73b1af5f22c841adaa6d3bdb9c019ba5470a0617c01e36c06239df702",
           "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
@@ -541,16 +541,16 @@
         "default",
         "empty"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "A03/#305 final review: class-album contract summary and signed cover_urls; DNA evidence remains pending"
+      "reviewedAt": "2026-12-17",
+      "reason": "377e62b8 复核共享 review-states 条件入口，未指定 state 时不改变默认流程，状态脚本仅用于原型"
     },
     "parent/16-album-detail": {
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/16-album-detail",
-        "hash": "98eff0023a38b3711835825a39ba1e592a6a478b0e76f2dd31a4ca9b493d77d0",
+        "hash": "c840c83a952fef917814db9ef1d1880aa5d5de091caf7c32b424f06aa2d4f543",
         "files": {
-          "index.html": "9f8eadd59424270cd99480e68c8704fee4ea83271b3008e6ace9ff15b07164b9",
+          "index.html": "49d1ba0b882a94f89b0c22f0ac21e33336fd7a3c588f34cdb7a4b810da470ede",
           "styles.css": "ae056ea0aa07e585511b256d14fb29fc2ee62f7fe0fb05ad5f9835d8164ea8d1",
           "app.js": "8df8d989fbdb72659504b88285363848c1271518d7b7f03daefc009647d760f6",
           "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
@@ -566,16 +566,16 @@
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "A03/#305 final review: class-album contract summary and signed cover_urls; DNA evidence remains pending"
+      "reviewedAt": "2026-12-17",
+      "reason": "377e62b8 复核共享 review-states 条件入口，未指定 state 时不改变默认流程，状态脚本仅用于原型"
     },
     "parent/17-pickup": {
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/17-pickup",
-        "hash": "69aa2b2f3ca9a10ef88db0bff524022390972ee811da7e8a878be0481d9b9180",
+        "hash": "838830431132e03fa4a50fd30dee1be916b6c66605060f33b15baca8cf33b7b1",
         "files": {
-          "index.html": "86fc11bcfa3cd7f8e9db70ddde8544b63bd7b8e33ca79173d21dce0a28146332",
+          "index.html": "71238577aa1222f0f244fc88fc25c9e6d9cedaffb24c5195e41b71b2a85f32a4",
           "styles.css": "e3d06042beefced67f9ec138594c72136b74c5e20f584103a7b4e8ca83d0a913",
           "app.js": "f678370b5b827f68ea7c9e9fa2a794e74f63f0449985bcba1bd964671d1bfcef",
           "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
@@ -596,8 +596,8 @@
         "undesignated",
         "no-auth"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "A11/#311 contract correction: valid PUT phone example and allow_pickup=false cascade; runtime evidence remains pending #325"
+      "reviewedAt": "2026-12-17",
+      "reason": "377e62b8 复核共享 review-states 条件入口，未指定 state 时不改变默认流程，状态脚本仅用于原型"
     },
     "parent/18-pickup-qrcode": {
       "scope": "v1",
@@ -658,9 +658,9 @@
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/20-pickup-authorized-create",
-        "hash": "630ace7f15a079f47aa03221920cc3e3da5212c7eed9b1cfd065790fca831538",
+        "hash": "8ed906583074e98da2a5dfb8b760d3c9a89d066136a7f75b4afd67ae731628ce",
         "files": {
-          "index.html": "64e0f006dae4725d2b0c67370fd73836ffddfebf6590eafc5c9832e576aa11ee",
+          "index.html": "8b71f102513bfc9ab46faca7eaaa55dc5c4268d530a0c707e2db4ab46a2861af",
           "styles.css": "c8c3f6498dc99c06500587ea2c3a1d0893f4a60aaadc5c885f3c2ec3792c6d63",
           "app.js": "553c64f71901c636e7f85e38dd9aa4eac07a45b8471dfd9452c2aa4ce819554c",
           "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
@@ -677,8 +677,8 @@
         "default",
         "edit"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "A11/#311 contract correction: valid PUT phone example and allow_pickup=false cascade; runtime evidence remains pending #325"
+      "reviewedAt": "2026-12-17",
+      "reason": "377e62b8 复核共享 review-states 条件入口，未指定 state 时不改变默认流程，状态脚本仅用于原型"
     },
     "parent/08-leave-index": {
       "scope": "v1",
@@ -736,9 +736,9 @@
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/10-leave-detail",
-        "hash": "605fa70644155b092eab8cbacd67ac6c14d96450f9f858a798c76d2a655ac952",
+        "hash": "43bcf619636e51b60575d34bc4133226f508f681ed50acd5629de5d0e5942006",
         "files": {
-          "index.html": "0ee1e34905a40a43e1b3395f775e889f2f406bea553be6799cd306e31dd9a443",
+          "index.html": "9298eb7f5f8d3930bdf61f0fe27d23ead36970965a0603ca908eeb6cbe9203a4",
           "styles.css": "80c084bff467d5b341f3f982b9191fc74281ceec7a46a264b240bbcc9c684c00",
           "app.js": "087b93280b81ad9b0b48be96ae9b8426325ee6aed0745e69fce6aa6d650d79af",
           "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
@@ -757,16 +757,16 @@
         "approved",
         "rejected"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "A06/#310 请假详情 DNA B 与真实就医凭证实现；runtime evidence pending"
+      "reviewedAt": "2026-12-17",
+      "reason": "377e62b8 复核共享 review-states 条件入口，未指定 state 时不改变默认流程，状态脚本仅用于原型"
     },
     "parent/02-login": {
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/02-login",
-        "hash": "ecf30247014f7fca31cb61a27be12605691ad62efb595dc3e9ce5ec807148517",
+        "hash": "3637e1b5707b2d8f86fbdfd5647863310619a929b9c4c6c56f99ed73f3dacca5",
         "files": {
-          "index.html": "0fbe8d864a7ad868679e4cb7ac39f9a3849066780c0ce6b3f865d8daac0e8df7",
+          "index.html": "03fe7eaf5554465deab71d914250ffbfc96303716ad3efb4ce3b94a57db2759e",
           "styles.css": "38024655a5ef42fdebfaecad47fe4cca711f7065f46cd46dcebf8d3ad64c3aa2",
           "app.js": "5301a60f2f146b5d7db8d92b9bb0fb96b96639c64b0716a6092b418dd9af43c0",
           "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
@@ -783,8 +783,8 @@
         "default",
         "need-consent"
       ],
-      "reviewedAt": "2026-12-12",
-      "reason": "PR #328: api-common.md explicit-context wording only, no behavior/contract-shape change"
+      "reviewedAt": "2026-12-17",
+      "reason": "377e62b8 复核共享 review-states 条件入口，未指定 state 时不改变默认流程，状态脚本仅用于原型"
     },
     "parent/03-bind": {
       "scope": "v1",
@@ -822,9 +822,9 @@
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/04-consent",
-        "hash": "da5aa0a3a294a93a495b42cfbf9f3767cd306b0937d34178dd2ffaf79a0cf7a3",
+        "hash": "8657193584c31a7e86937a5a5533af886c7abaf14344d23be7d4b9f25a9049ca",
         "files": {
-          "index.html": "08afe9557c075b7a829bcb31c901896e99136bcf32f24824fe1c7b79d59e40cc",
+          "index.html": "7f97348f516e154c7676bd1bee89bb286f6ef489042e17d2a2b340515c36e2fb",
           "styles.css": "055e0233c783712268ea78681d911740c27d96d925342ce594d526aab4ab2aa0",
           "app.js": "949bb65ed78eb144c701914c0b9087ef5ce7bd4e201d5b215136d301bc681e0b",
           "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
@@ -843,18 +843,18 @@
         "all",
         "decline"
       ],
-      "reviewedAt": "2026-12-12",
-      "reason": "PR #328: api-common.md explicit-context wording only, no behavior/contract-shape change"
+      "reviewedAt": "2026-12-17",
+      "reason": "377e62b8 复核共享 review-states 条件入口，未指定 state 时不改变默认流程，状态脚本仅用于原型"
     },
     "parent/05-policy": {
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/05-policy",
-        "hash": "b34b6c1ecd3da6070a2807a443fc43b690288ea12e1458123f8594651caacfaf",
+        "hash": "e2f9c627d8a009013f02755eae63d4fc3d710ee9548aac6e31a92ad173284a98",
         "files": {
-          "index.html": "466ceb9312a8df81680135f15e966efe13ad26df3ccbe68a0aa2d9847213404c",
-          "styles.css": "d4c3cbb9d9e4207e4bbf8fdce970ddd99560be13f422833e3772ab8d3fcaf8c2",
-          "app.js": "f5453345021494392b7630c633b64ddea96d36594436ed7fe45804cad7e64023",
+          "index.html": "0d4b4e8c45828f5f0ec79484c3fe13a64120467c3699734096dc3722d4ce5593",
+          "styles.css": "7cadc0698fb488e2322156b80a5238c62f137b38b6b804dcacefc06ab3d107ab",
+          "app.js": "b2fde47ab072822179d01d86b84ebf62cfb2a43c47f07c48ebe2dc747e0ebcc2",
           "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
         }
       },
@@ -870,16 +870,16 @@
         "doc-minor",
         "doc-terms"
       ],
-      "reviewedAt": "2026-12-12",
-      "reason": "PR #328: api-common.md explicit-context wording only, no behavior/contract-shape change"
+      "reviewedAt": "2026-12-17",
+      "reason": "377e62b8 政策原型补充加载、重试及失败展示，默认路由与原文不变"
     },
     "parent/25-class": {
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/25-class",
-        "hash": "7e4ef670e91e193fdbf4f6723c4b222637a31264179cf880a23ea46776204b07",
+        "hash": "1aa2abe8a968421e1ddb0faa73798f075bbae57374841a8e3e47853b9ef66b2e",
         "files": {
-          "index.html": "25ec2a178af4af3330b3950bda21f1bf6b53bce3275eae75806d10e061d74756",
+          "index.html": "9067eec4d2a6977623ce5301fedb093362970025e03acde224b582d61d4cf772",
           "styles.css": "2c5af7e768f9bf5854a318a674914ea975c482ec12f38211c510c4d657fe258d",
           "app.js": "7bf360cd96f59d3af00dd2d7df282b88b7738c70562980b81bac9ed449ade8e0",
           "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
@@ -899,8 +899,8 @@
         "field-unavailable",
         "call-unavailable"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "#313 review fixes: require explicit student_id without first-child fallback; runtime/DNA evidence remains pending #325"
+      "reviewedAt": "2026-12-17",
+      "reason": "377e62b8 复核共享 review-states 条件入口，未指定 state 时不改变默认流程，状态脚本仅用于原型"
     },
     "parent/26-calendar": {
       "scope": "v1",
@@ -935,9 +935,9 @@
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/27-student",
-        "hash": "0735730e5898e46e1b47b4803189a14aedeeefd32a4d9d735db4dba28ada5c7f",
+        "hash": "fa1487acb1745a91ca227c8112d7569a3bf4400b724dac5f7749820d4008d5d6",
         "files": {
-          "index.html": "b266ab6c71c5d31fa8e77db5c38358a00dc7312b7b9c6c248893d5f2ad46e079",
+          "index.html": "969699a43cc4cb21f617b6dac24f4720f7e07fad8aa443ddb7190e532d31b9ad",
           "styles.css": "961cf78013f490cc217a3fe9694b115e5ccf3a43bb764dfda2dbb30de4bf3005",
           "app.js": "8abc3ed05a862c6e834ac86e7714df22eca402b5edaaca5ce9768a8e9707424e",
           "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
@@ -955,16 +955,16 @@
         "edit-sheet",
         "saved"
       ],
-      "reviewedAt": "2026-12-10",
-      "reason": "#307/A05: strict current-child profile, read-only contacts, health-note editing and DNA B states"
+      "reviewedAt": "2026-12-17",
+      "reason": "377e62b8 复核共享 review-states 条件入口，未指定 state 时不改变默认流程，状态脚本仅用于原型"
     },
     "parent/29-settings": {
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/29-settings",
-        "hash": "db2ae21bab96da56ad8033825941e77acc43461f35d9d5e27b63a0a4f97b72b6",
+        "hash": "2fddf0db857460d8046684acb37c938a3d974b8a170d5bc2d53aa5f3bbce309e",
         "files": {
-          "index.html": "47be09d654993585999fb6dc96c9c4a2a8f3db7c4fc92bf600974f13c64199fc",
+          "index.html": "080fd0baed42195d8c4a5f411ad3e8139cf96a881c7f5750e41bd772ea1ee38e",
           "styles.css": "8368b5902de2a6360fce15bff735eabc378fecd16a4768c79898898a6f0a1a1d",
           "app.js": "e12f13f100b5434f0d51e3c14f1311232393842b2ff8f98b1cc481620a2d2c71",
           "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
@@ -984,18 +984,18 @@
         "logout-sheet",
         "phone-hidden"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "Correct G1 policy follow-up reference from #317 to #304"
+      "reviewedAt": "2026-12-17",
+      "reason": "377e62b8 复核共享 review-states 条件入口，未指定 state 时不改变默认流程，状态脚本仅用于原型"
     },
     "parent/30-messages": {
       "scope": "v1",
       "design": {
         "path": "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-chosen/30-messages",
-        "hash": "187ce743a2d5fc0c505e8e92a8b0e423d9606879a746345fd3d4f88a6db21870",
+        "hash": "874e65da25bc690ab18b3aeb455cb31506b32a2b3bd9f3a0de79174608aac941",
         "files": {
           "index.html": "0fcaef1098050decc86d63675e36deadae7db80cbc403d3d7bb96af51b2afe43",
-          "styles.css": "17d1d48adb8d362b6a21e6bc40e80ad0db1167a2117e0089af6b9ac8cd11cce2",
-          "app.js": "1474379a1d1dc2ab75274ccc5136aa5efb4c7b9a5a08f05f3e3300ddcb67b112",
+          "styles.css": "6097623b321d37083997442b4635016fd72a0379ec4845003f0437e04f06c3b5",
+          "app.js": "5a1371ccc530b549f9820840eb7f194ab61cdfe73863778d6962678864e7782a",
           "tokens.css": "8268930dd8c02dc3275f73e66f28f5b062fb38d387c30922a2f4641304a12908"
         }
       },
@@ -1015,8 +1015,8 @@
         "unknown-context",
         "consent-required"
       ],
-      "reviewedAt": "2026-12-12",
-      "reason": "PR #328: api-common.md explicit-context wording only, no behavior/contract-shape change"
+      "reviewedAt": "2026-12-17",
+      "reason": "377e62b8 消息预览覆盖未知身份、同意门槛和切换孩子，保持按孩子隔离的产品约束"
     },
     "parent/31-profile": {
       "scope": "v1",
