@@ -26,8 +26,7 @@ function deepMerge(target, source) {
 // ============================================================
 
 // rpx unit conversion (teacher/parent mini-program)
-StyleDictionary.registerTransform({
-  name: 'size/rpx',
+const miniProgramSize = {
   type: 'value',
   matcher: (token) => {
     return token.attributes && token.attributes.unit && typeof token.value === 'number';
@@ -35,6 +34,17 @@ StyleDictionary.registerTransform({
   transformer: (token) => {
     return `${token.value * 2}rpx`;
   },
+};
+StyleDictionary.registerTransform({ ...miniProgramSize, name: 'size/rpx' });
+
+// Parent H1 and pill radii are specified in CSS pixels, independent of viewport width.
+const parentFixedSizes = new Set(['typography.fontSize.h1', 'borderRadius.full', 'component.badge.radius']);
+StyleDictionary.registerTransform({
+  ...miniProgramSize,
+  name: 'size/parent',
+  transformer: (token) => parentFixedSizes.has(token.path.join('.'))
+    ? `${token.value}px`
+    : miniProgramSize.transformer(token),
 });
 
 // px unit conversion (admin web)
@@ -178,7 +188,7 @@ const platforms = {
     ],
   },
   parent: {
-    transforms: ['attribute/cti', 'name/cti/kebab', 'size/rpx', 'fontFamily/css'],
+    transforms: ['attribute/cti', 'name/cti/kebab', 'size/parent', 'fontFamily/css'],
     files: [
       { destination: 'scss/tokens-parent.scss', format: 'scss/variables' },
       { destination: 'css/tokens-parent.css',   format: 'css/custom-properties' },

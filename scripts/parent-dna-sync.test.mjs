@@ -311,7 +311,9 @@ test('Wave 1 pages are pending or accepted with evidence, and carry-over baselin
   for (const slug of HIDDEN_SLUGS) {
     assert.equal(lock.pages[slug].status, 'hidden', slug);
   }
-  assert.equal(lock.pages['32-unavailable'].route, null);
+  assert.equal(lock.pages['32-unavailable'].route, 'pages/unavailable/index');
+  assert.equal(lock.pages['32-unavailable'].source, 'parent/src/pages/unavailable/index.vue');
+  assert.equal(entries.pages['32-unavailable'].route, lock.pages['32-unavailable'].route);
   assert.equal(lock.pages['07a-notice-confirm'].route, 'pages/notice/detail');
   assert.equal(lock.pages['07a-notice-confirm'].designState, 'need_confirm');
 });
@@ -982,8 +984,7 @@ test('32 accept uses an explicit real route and source that exist in pages.json 
     fs.writeFileSync(path.join(fixture.root, source), '<template><view>synthetic unavailable fixture</view></template>\n');
     const pagesFile = path.join(fixture.root, 'parent/src/pages.json');
     const pages = JSON.parse(fs.readFileSync(pagesFile, 'utf8'));
-    pages.pages.push({ path: route, style: { navigationBarTitleText: '暂不可用' } });
-    fs.writeFileSync(pagesFile, `${JSON.stringify(pages, null, 2)}\n`);
+    assert.equal(pages.pages.filter(page => page.path === route).length, 1);
     const buildManifestFile = path.join(fixture.root, 'parent/dist/dev/mp-weixin/design-build.json');
     const buildManifest = JSON.parse(fs.readFileSync(buildManifestFile, 'utf8'));
     buildManifest.sourceSha256 = sourceFingerprint(fixture.root, 'parent');
@@ -1086,8 +1087,7 @@ test('build stamp supports guard IDs and both 32 screenshot targets', async () =
     fs.writeFileSync(path.join(fixture.root, source), '<template><view>synthetic unavailable fixture</view></template>\n');
     const pagesFile = path.join(fixture.root, 'parent/src/pages.json');
     const pages = JSON.parse(fs.readFileSync(pagesFile, 'utf8'));
-    pages.pages.push({ path: route, style: { navigationBarTitleText: '暂不可用' } });
-    fs.writeFileSync(pagesFile, `${JSON.stringify(pages, null, 2)}\n`);
+    assert.equal(pages.pages.filter(page => page.path === route).length, 1);
     const buildManifestFile = path.join(fixture.root, 'parent/dist/dev/mp-weixin/design-build.json');
     const buildManifest = JSON.parse(fs.readFileSync(buildManifestFile, 'utf8'));
     buildManifest.sourceSha256 = sourceFingerprint(fixture.root, 'parent');
@@ -1117,14 +1117,18 @@ test('accepted 32 cannot keep null route, source or fingerprints', async () => {
   const accepted = {
     ...current,
     status: 'accepted',
-    codeSha256: 'a'.repeat(64),
-    depsSha: 'b'.repeat(64),
+    route: null,
+    source: null,
+    codeSha256: null,
+    depsSha: null,
     reviewedAt: '2026-12-09',
     reason: 'invalid accepted 32 fixture',
   };
   const reasons = stalePageReasons(current, accepted);
   assert.ok(reasons.some((reason) => /32-unavailable.*route|route.*32-unavailable/.test(reason)));
-  assert.ok(reasons.some((reason) => /source|源码/.test(reason)));
+  assert.ok(reasons.some((reason) => reason.includes('缺少真实 source')));
+  assert.ok(reasons.some((reason) => reason.includes('缺少 code 指纹')));
+  assert.ok(reasons.some((reason) => reason.includes('缺少 deps 指纹')));
 });
 
 test('repo-internal symlink cannot escape the repository for evidence manifests', async (t) => {
