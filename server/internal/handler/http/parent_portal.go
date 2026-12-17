@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -1589,6 +1590,8 @@ func (h *Handler) ParentBindStudent(c *gin.Context) {
 			response.ErrNotFound(c, "学号无效，请向老师确认孩子的学号后重新输入。")
 		case errors.Is(err, service.ErrParentStudentAlreadyBound):
 			response.ErrConflict(c, "已绑定过该孩子")
+		case errors.Is(err, service.ErrParentStudentAmbiguous):
+			response.Err(c, http.StatusConflict, 40902, "学号重复，请联系园所核对")
 		case errors.Is(err, service.ErrParentInvalidParams):
 			response.ErrValidation(c, "学号格式不正确")
 		default:

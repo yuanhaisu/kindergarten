@@ -34,6 +34,7 @@ var (
 	ErrParentPickupCodeClosed = errors.New("PARENT_PICKUP_CODE_CLOSED")
 	// BindStudent 需要区分「学号不存在」与「已绑定」：前者让家长换码，后者换码也没用。
 	ErrParentStudentNotFound     = errors.New("PARENT_STUDENT_NOT_FOUND")
+	ErrParentStudentAmbiguous    = errors.New("PARENT_STUDENT_AMBIGUOUS")
 	ErrParentStudentAlreadyBound = errors.New("PARENT_STUDENT_ALREADY_BOUND")
 	// ErrParentReportPeriod 专指成长报告的周期参数不可用（非法 type/date，或 term 没有
 	// 覆盖该日期的学年配置）。与 ErrParentInvalidParams 分开，是为了避免 handler 把
@@ -4740,30 +4741,45 @@ func (s *ParentPortalService) BindStudent(ctx context.Context, pc *ParentPortalC
 		return nil, ErrParentInvalidParams
 	}
 	var student domain.Student
-	if err := s.db.WithContext(ctx).
-		Where("student_no = ? AND kindergarten_id = ?", studentNo, pc.KindergartenID).
-		First(&student).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, ErrParentStudentNotFound
+	sp := domain.StudentParent{UserID: pc.UserID, Relation: domain.RelationOther}
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var matches []domain.Student
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("student_no = ? AND kindergarten_id = ?", studentNo, pc.KindergartenID).Limit(2).Find(&matches).Error; err != nil {
+			return err
 		}
-		return nil, err
-	}
-
-	var existing int64
-	if err := s.db.WithContext(ctx).Model(&domain.StudentParent{}).
-		Where("student_id = ? AND user_id = ?", student.ID, pc.UserID).
-		Count(&existing).Error; err != nil {
-		return nil, err
-	}
-	if existing > 0 {
-		return nil, ErrParentStudentAlreadyBound
-	}
-
-	sp := &domain.StudentParent{
-		StudentID: student.ID, UserID: pc.UserID,
-		Relation: domain.RelationOther, IsPrimary: false,
-	}
-	if err := s.db.WithContext(ctx).Create(sp).Error; err != nil {
+		if len(matches) == 0 {
+			return ErrParentStudentNotFound
+		}
+		if len(matches) > 1 {
+			return ErrParentStudentAmbiguous
+		}
+		student = matches[0]
+		sp.StudentID = student.ID
+		var existing domain.StudentParent
+		err := tx.Unscoped().Clauses(clause.Locking{Strength: "UPDATE"}).Where("student_id = ? AND user_id = ?", student.ID, pc.UserID).First(&existing).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return tx.Create(&sp).Error
+		}
+		if err != nil {
+			return err
+		}
+		if !existing.DeletedAt.Valid {
+			return ErrParentStudentAlreadyBound
+		}
+		// 自助重绑不继承原主要监护人标记，保留关系主键和原始创建时间。
+		sp.CreatedAt = existing.CreatedAt
+		res := tx.Unscoped().Model(&existing).Where("deleted_at IS NOT NULL").Updates(map[string]any{
+			"deleted_at": nil, "relation": domain.RelationOther, "is_primary": false,
+		})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return ErrParentStudentAlreadyBound
+		}
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
 
@@ -4781,7 +4797,11 @@ func (s *ParentPortalService) BindStudent(ctx context.Context, pc *ParentPortalC
 }
 
 func (s *ParentPortalService) UnbindStudent(ctx context.Context, pc *ParentPortalContext, id uint64) error {
-	res := s.db.WithContext(ctx).Where("id = ? AND user_id = ?", id, pc.UserID).Delete(&domain.StudentParent{})
+	students := s.db.WithContext(ctx).Model(&domain.Student{}).Select("id").Where("kindergarten_id = ?", pc.KindergartenID)
+	res := s.db.WithContext(ctx).Where("student_id = ? AND user_id = ? AND student_id IN (?)", id, pc.UserID, students).Delete(&domain.StudentParent{})
+	if res.Error != nil {
+		return res.Error
+	}
 	if res.RowsAffected == 0 {
 		return ErrParentNotFound
 	}

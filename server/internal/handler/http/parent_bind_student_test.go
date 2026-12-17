@@ -95,6 +95,19 @@ func performParentEnvelopeRequest(r http.Handler, method, path, body string) *ht
 	return w
 }
 
+func TestParentBindStudent_AmbiguousActualEnvelope(t *testing.T) {
+	r, mock := newParentEnvelopeTestHandler(t)
+	expectParentEnvelopeRole(t, mock, true)
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT .*students.*student_no.*FOR UPDATE").
+		WithArgs("ABC", parentEnvelopeKindergartenID, 2).
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(1).AddRow(2))
+	mock.ExpectRollback()
+	w := performParentEnvelopeRequest(r, http.MethodPost, "/parent/students/bind", `{"student_no":"ABC"}`)
+	require.Equal(t, http.StatusConflict, w.Code)
+	assert.JSONEq(t, `{"code":40902,"message":"学号重复，请联系园所核对","data":null}`, w.Body.String())
+}
+
 func TestParentBindStudent_NoParentRoleReturnsActualEnvelope(t *testing.T) {
 	r, mock := newParentEnvelopeTestHandler(t)
 	expectParentEnvelopeRole(t, mock, false)

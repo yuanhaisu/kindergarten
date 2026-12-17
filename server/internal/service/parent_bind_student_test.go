@@ -147,6 +147,16 @@ func TestParentBindStudent_NoExistingChildren(t *testing.T) {
 		Where("student_id = ? AND user_id = ?", testBindOtherStu, testBindParent).
 		Count(&otherCount).Error)
 	assert.Zero(t, otherCount)
+
+	// 两园同号。解除本园关系后必须能恢复同一行，不能占用另一园的关系。
+	require.ErrorIs(t, svc.UnbindStudent(ctx, pc, testBindOtherStu), ErrParentNotFound)
+	require.NoError(t, svc.UnbindStudent(ctx, pc, testBindStudent))
+	_, err = svc.BindStudent(ctx, pc, "2025001")
+	require.NoError(t, err)
+	var restored domain.StudentParent
+	require.NoError(t, db.Where("student_id = ? AND user_id = ?", testBindStudent, testBindParent).First(&restored).Error)
+	require.Equal(t, sp.ID, restored.ID)
+	require.False(t, restored.IsPrimary)
 }
 
 func TestParentBindStudent_ErrorsAreDistinct(t *testing.T) {
