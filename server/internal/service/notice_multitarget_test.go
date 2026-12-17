@@ -123,6 +123,7 @@ func newNMTCleanup(t *testing.T, db *gorm.DB) {
 	del(&domain.StudentParent{}, "user_id >= ? AND user_id < ?", 990200, 990300)
 	del(&domain.Student{}, "kindergarten_id = ?", testNMTKG)
 	del(&domain.Class{}, "kindergarten_id = ?", testNMTKG)
+	del(&domain.KindergartenAppSetting{}, "kindergarten_id = ?", testNMTKG)
 	del(&domain.ContentAudit{}, "kindergarten_id = ?", testNMTKG)
 	del(&domain.OperationLog{}, "kindergarten_id = ?", testNMTKG)
 	del(&domain.User{}, "id >= ? AND id < ?", 990200, 990300)
@@ -144,6 +145,8 @@ func newNMTFixture(t *testing.T) *nmtFixture {
 			BaseModel: domain.BaseModel{ID: testNMTKG}, Name: "测试园所-通知多目标",
 		}).Error)
 	}
+	// These scenarios exercise direct publication.
+	require.NoError(t, db.Create(&domain.KindergartenAppSetting{KindergartenID: testNMTKG, ExtraConfig: "{\"notice\":{\"need_audit\":false}}"}).Error)
 	for _, u := range []struct {
 		id          uint64
 		phone, nick string
@@ -411,4 +414,27 @@ func TestReadRate_ConsistentAcrossEnds(t *testing.T) {
 	// 小一、小二的学生家长只有双孩家长一位（990223 在无关班），故分母=1
 	assert.Equal(t, int64(1), tStats["total_count"])
 	assert.Equal(t, int64(1), tStats["read_count"])
+}
+
+func TestNoticeReviewParentVisibility(t *testing.T) {
+	f := newNMTFixture(t)
+	ctx := context.Background()
+	send := func() uint64 {
+		result, err := f.svcT.CreateNotice(ctx, f.tc, TeacherNoticeInput{Title: "审核验证", Content: "测试", ClassIDs: []uint64{f.classA}})
+		require.NoError(t, err)
+		return result["id"].(uint64)
+	}
+	old := send()
+	require.NoError(t, f.db.Model(&domain.KindergartenAppSetting{}).Where("kindergarten_id = ?", testNMTKG).Update("extra_config", "{\"notice\":{\"need_audit\":true}}").Error)
+	id := send()
+	_, err := f.svcP.GetNotice(ctx, f.pcMulti, old)
+	require.NoError(t, err)
+	_, err = f.svcP.GetNotice(ctx, f.pcMulti, id)
+	require.Error(t, err)
+	_, err = f.svcAdmin.AuditNotice(ctx, testNMTKG, testNMTAdmin, id, AuditNoticeReq{Action: "pass"}, "", "")
+	require.NoError(t, err)
+	_, err = f.svcP.GetNotice(ctx, f.pcMulti, id)
+	require.NoError(t, err)
+	_, err = f.svcAdmin.AuditNotice(ctx, testNMTKG, testNMTAdmin, id, AuditNoticeReq{Action: "reject"}, "", "")
+	require.Error(t, err)
 }

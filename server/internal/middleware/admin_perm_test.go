@@ -44,6 +44,7 @@ func newPermEngine(resolver PermissionResolver) *gin.Engine {
 		c.Next()
 	})
 	g.Use(RequirePermission(resolver))
+	g.POST("/attendance/resolutions", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
 	g.GET("/dashboard/overview", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
 	g.GET("/diet/group-objects", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
 	g.POST("/diet/group-objects", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
@@ -459,4 +460,12 @@ func TestAdminPermission_DietAnalysisViewAndExportCodes(t *testing.T) {
 		doGet(exportOnly, "/api/v1/admin/diet/plans/1/analysis").Code)
 	assert.Equal(t, http.StatusOK,
 		doGet(exportOnly, "/api/v1/admin/diet/plans/1/analysis/export").Code)
+}
+
+func TestResolvePermission(t *testing.T) {
+	for code, want := range map[string]int{"attendance:view": http.StatusForbidden, "attendance:export": http.StatusForbidden, "attendance:resolve": http.StatusOK} {
+		r := newPermEngine(stubResolver{codes: []string{code}})
+		w := doPost(r, "/api/v1/admin/attendance/resolutions")
+		assert.Equal(t, want, w.Code, code)
+	}
 }

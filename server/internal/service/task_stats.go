@@ -22,13 +22,15 @@ import (
 
 // taskStatsTask 参与统计的任务（含班级/活动归属与目标口径所需字段）。
 type taskStatsTask struct {
-	ID              uint64
-	ClassID         uint64
-	ClassName       string
-	Title           string
-	ActivityID      string
-	TargetStudentID uint64
-	Status          int8
+	ID                  uint64
+	ClassID             uint64
+	ClassName           string
+	Title               string
+	ActivityID          string
+	TargetStudentID     uint64
+	EndDate             time.Time
+	AllowLateSubmission bool
+	Status              int8
 }
 
 // taskStatsCheckin 区间内的一条提交。
@@ -115,6 +117,7 @@ func (s *TaskService) loadTaskStatsInput(
 		in.tasks = append(in.tasks, &taskStatsTask{
 			ID: r.ID, ClassID: r.ClassID, ClassName: r.ClassName, Title: r.Title,
 			ActivityID: r.ActivityID, TargetStudentID: r.TargetStudentID, Status: r.Status,
+			EndDate: r.EndDate, AllowLateSubmission: r.AllowLateSubmission,
 		})
 		taskIDs = append(taskIDs, r.ID)
 		if r.TargetStudentID == 0 {

@@ -3,6 +3,7 @@ import {
   ACTIVITY_STATUS_MIXED_MESSAGE,
   activityFormStateFromDetails,
   buildActivityUpdateBody,
+  buildTaskListRows,
   buildTaskUpdateBody,
   lockedFieldsForTask,
   taskFormSnapshotFromDetail,
@@ -342,4 +343,14 @@ describe('buildTaskUpdateBody', () => {
     expect('requirements' in unchanged).toBe(false)
     expect('allow_late_submission' in unchanged).toBe(false)
   })
+})
+
+it('到期状态用于展示，编辑仍保留手动开关，旧接口回退到原状态', () => {
+  const expired = detail({ status: 1, effective_status: 0 })
+  expect(buildTaskListRows([expired])[0]?.status).toBe(0)
+  expect(taskFormSnapshotFromDetail(expired).status).toBe(1)
+  expect(buildTaskListRows([detail({ status: 1 })])[0]?.status).toBe(1)
+  const group = { ...expired, activity_id: 'a' }
+  expect(buildTaskListRows([group, { ...group, id: 2 }])[0]?.status).toBe(0)
+  expect(buildTaskListRows([group, { ...group, id: 2, effective_status: 1 }])[0]?.status).toBe(1)
 })

@@ -47,7 +47,7 @@ type TaskListRow struct {
 	CreatedAt           time.Time `gorm:"column:created_at"`
 }
 
-func (r *TaskRepo) baseListQuery(kindergartenID uint64, classID *uint64, status *int8) *gorm.DB {
+func (r *TaskRepo) baseListQuery(kindergartenID uint64, classID *uint64, status *int8, today string) *gorm.DB {
 	q := r.db.Table("parent_tasks AS pt").
 		Joins("INNER JOIN classes AS c ON c.id = pt.class_id AND c.deleted_at IS NULL").
 		Joins("INNER JOIN users AS u ON u.id = pt.creator_id AND u.deleted_at IS NULL").
@@ -56,7 +56,14 @@ func (r *TaskRepo) baseListQuery(kindergartenID uint64, classID *uint64, status 
 		q = q.Where("pt.class_id = ?", *classID)
 	}
 	if status != nil {
-		q = q.Where("pt.status = ?", *status)
+		switch *status {
+		case 1:
+			q = q.Where("pt.status = 1 AND (pt.allow_late_submission = 1 OR pt.end_date >= ?)", today)
+		case 0:
+			q = q.Where("(pt.status = 0 OR (pt.allow_late_submission = 0 AND pt.end_date < ?))", today)
+		default:
+			q = q.Where("1 = 0")
+		}
 	}
 	return q
 }
@@ -66,9 +73,9 @@ func (r *TaskRepo) ListTasks(
 	kindergartenID uint64,
 	classID *uint64,
 	status *int8,
-	offset, limit int,
+	today string, offset, limit int,
 ) ([]TaskListRow, int64, error) {
-	base := r.baseListQuery(kindergartenID, classID, status)
+	base := r.baseListQuery(kindergartenID, classID, status, today)
 	var total int64
 	if err := base.Session(&gorm.Session{}).Count(&total).Error; err != nil {
 		return nil, 0, err
@@ -205,13 +212,15 @@ func (r *TaskRepo) UpdateTask(ctx context.Context, kindergartenID, taskID uint64
 
 // TaskOverlapRow 与日期区间有交集的任务（统计用）。
 type TaskOverlapRow struct {
-	ID              uint64 `gorm:"column:id"`
-	ClassID         uint64 `gorm:"column:class_id"`
-	ClassName       string `gorm:"column:class_name"`
-	Title           string `gorm:"column:title"`
-	ActivityID      string `gorm:"column:activity_id"`
-	TargetStudentID uint64 `gorm:"column:target_student_id"`
-	Status          int8   `gorm:"column:status"`
+	ID                  uint64 `gorm:"column:id"`
+	ClassID             uint64 `gorm:"column:class_id"`
+	ClassName           string `gorm:"column:class_name"`
+	Title               string `gorm:"column:title"`
+	ActivityID          string `gorm:"column:activity_id"`
+	TargetStudentID     uint64 `gorm:"column:target_student_id"`
+	EndDate             time.Time
+	AllowLateSubmission bool
+	Status              int8 `gorm:"column:status"`
 }
 
 func (r *TaskRepo) ListTasksOverlappingRange(
@@ -222,7 +231,7 @@ func (r *TaskRepo) ListTasksOverlappingRange(
 	var rows []TaskOverlapRow
 	err := r.db.WithContext(ctx).Table("parent_tasks AS pt").
 		Select(`pt.id, pt.class_id, c.name AS class_name, pt.title, pt.activity_id,
-			pt.target_student_id, pt.status`).
+			pt.target_student_id, pt.end_date, pt.allow_late_submission, pt.status`).
 		Joins("INNER JOIN classes AS c ON c.id = pt.class_id AND c.deleted_at IS NULL").
 		Where("pt.kindergarten_id = ? AND pt.deleted_at IS NULL", kindergartenID).
 		Where("pt.start_date <= ? AND pt.end_date >= ?", rangeEnd, rangeStart).

@@ -467,6 +467,7 @@ func registerAdminRoutes(adminG *gin.RouterGroup, h *handler.Handler) {
 
 	att := adminG.Group("/attendance")
 	{
+		att.POST("/resolutions", h.ResolveAttendanceConflict)
 		att.GET("/overview", h.GetAttendanceOverview)
 		att.GET("/records", h.GetAttendanceRecords)
 		att.GET("/report", h.ExportAttendanceReport)

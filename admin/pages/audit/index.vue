@@ -29,8 +29,11 @@
       <el-table-column prop="status_label" label="状态" width="100" />
       <el-table-column label="操作" width="180" fixed="right">
         <template #default="{ row }">
-          <el-button link type="primary" @click="doAudit((row as { id: number }).id, 'pass')">通过</el-button>
-          <el-button link type="danger" @click="doAudit((row as { id: number }).id, 'reject')">驳回</el-button>
+          <template v-if="row.type === 'comment' || row.status === 'pending'">
+            <el-button link type="primary" :disabled="processing.has(row.id)" @click="doAudit(row.id, 'pass')">通过</el-button>
+            <el-button link type="danger" :disabled="processing.has(row.id)" @click="doAudit(row.id, 'reject')">驳回</el-button>
+          </template>
+          <span v-else>已处理</span>
         </template>
       </el-table-column>
     </DataTable>
@@ -82,13 +85,18 @@ async function load() {
   }
 }
 
+const processing = ref(new Set<number>())
 async function doAudit(id: number, action: 'pass' | 'reject') {
+  if (processing.value.has(id)) return
+  processing.value.add(id)
   try {
     await auditContent(id, { action, remark: action === 'reject' ? '内容不合规' : '' })
     ElMessage.success('已处理')
-    load()
+    await load()
   } catch (e: unknown) {
     ElMessage.error(e instanceof Error ? e.message : '失败')
+  } finally {
+    processing.value.delete(id)
   }
 }
 

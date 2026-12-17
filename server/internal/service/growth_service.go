@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/xuri/excelize/v2"
 
 	"kindergarten-server/internal/domain"
@@ -51,7 +53,7 @@ func IsGrowthNotFound(err error) bool {
 
 func auditStatusString(raw *int8) string {
 	if raw == nil {
-		return "pending"
+		return "exempt"
 	}
 	switch domain.AuditStatus(*raw) {
 	case domain.AuditStatusApproved:
@@ -138,7 +140,10 @@ func (s *GrowthService) GetGrowthLogDetail(ctx context.Context, kindergartenID, 
 			"file_type": m.FileType,
 		})
 	}
-	ca, _ := s.growth.FindLatestAudit(ctx, kindergartenID, logID)
+	ca, err := s.growth.FindLatestAudit(ctx, kindergartenID, logID)
+	if err != nil {
+		return nil, err
+	}
 	var auditRaw *int8
 	if ca != nil {
 		st := int8(ca.Status)
@@ -277,6 +282,9 @@ func (s *GrowthService) AuditGrowthLog(
 		RejectReason:   strings.TrimSpace(req.Remark),
 	}
 	if err := s.growth.SaveContentAudit(ctx, ca); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, errGrowthNotFound
+		}
 		return nil, err
 	}
 	raw := int8(st)

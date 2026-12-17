@@ -239,7 +239,7 @@ func (r *NoticeRepo) ListNotices(
 			n.created_at,
 			(SELECT COUNT(DISTINCT rl.user_id) FROM notice_read_logs rl WHERE rl.notice_id = n.id) AS read_users,
 			` + noticeTargetParentTotalSQL + ` AS parent_total`).
-		Order("n.created_at DESC, n.id DESC").
+		Order("CASE WHEN n.status=2 THEN COALESCE(n.published_at,n.created_at) ELSE n.created_at END DESC, n.id DESC").
 		Offset(offset).Limit(limit)
 	var rows []NoticeListRow
 	if err := sel.Scan(&rows).Error; err != nil {
@@ -501,7 +501,7 @@ func (r *NoticeRepo) LatestUnreadNoticeForClasses(ctx context.Context, kindergar
 		Where(`EXISTS (SELECT 1 FROM notice_targets t
 			WHERE t.notice_id = n.id AND t.deleted_at IS NULL AND t.class_id IN ?)`, classIDs).
 		Where(noticeHasUnreadParentSQL, kindergartenID).
-		Order("n.published_at DESC, n.created_at DESC, n.id DESC").
+		Order("COALESCE(n.published_at,n.created_at) DESC, n.id DESC").
 		Limit(1).
 		Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {

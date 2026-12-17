@@ -233,6 +233,8 @@ func teacherPortalStatusLabel(status int8) string {
 
 func teacherPortalNoticeStatusLabel(status domain.NoticeStatus) string {
 	switch status {
+	case domain.NoticeStatusPending:
+		return "待审核"
 	case domain.NoticeStatusDraft:
 		return "草稿"
 	case domain.NoticeStatusScheduled:
@@ -279,16 +281,22 @@ func (s *TeacherPortalService) HomeOverview(ctx context.Context, tc *TeacherPort
 	if err := db.Model(&domain.Student{}).Where("kindergarten_id = ? AND class_id = ? AND status = ?", tc.KindergartenID, tc.ClassID, 1).Count(&totalStudents).Error; err != nil {
 		return nil, err
 	}
-	if err := db.Model(&domain.Attendance{}).Where("kindergarten_id = ? AND class_id = ? AND date = ? AND status = ?", tc.KindergartenID, tc.ClassID, today, domain.AttendancePresent).Count(&present).Error; err != nil {
+	daily, err := repository.NewAttendanceRepo(s.db).DailyRecords(ctx, tc.KindergartenID, &tc.ClassID, nil, today)
+	if err != nil {
 		return nil, err
 	}
-	if err := db.Model(&domain.LeaveRequest{}).Where("kindergarten_id = ? AND class_id = ? AND start_date <= ? AND end_date >= ? AND status = ?", tc.KindergartenID, tc.ClassID, today, today, domain.LeaveStatusApproved).Count(&leaveCount).Error; err != nil {
-		return nil, err
+	for _, row := range daily {
+		switch row.Status {
+		case domain.AttendancePresent, domain.AttendanceLate:
+			present++
+		case domain.AttendanceLeave:
+			leaveCount++
+		}
 	}
 	if err := db.Model(&domain.LeaveRequest{}).Where("kindergarten_id = ? AND class_id = ? AND status = ?", tc.KindergartenID, tc.ClassID, domain.LeaveStatusPending).Count(&pendingApprovals).Error; err != nil {
 		return nil, err
 	}
-	unreadNotices, err := s.notices.CountUnreadNoticesForClasses(ctx, tc.KindergartenID, []uint64{tc.ClassID})
+	unreadNotices, err = s.notices.CountUnreadNoticesForClasses(ctx, tc.KindergartenID, []uint64{tc.ClassID})
 	if err != nil {
 		return nil, err
 	}
@@ -599,7 +607,7 @@ func (s *TeacherPortalService) ListNotices(ctx context.Context, tc *TeacherPorta
 		return nil, err
 	}
 	var rows []domain.Notice
-	if err := db.Order("created_at DESC").Limit(q.PageSize).Offset(q.Offset()).Find(&rows).Error; err != nil {
+	if err := db.Order("CASE WHEN status=2 THEN COALESCE(published_at,created_at) ELSE created_at END DESC, id DESC").Limit(q.PageSize).Offset(q.Offset()).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	ids := make([]uint64, 0, len(rows))
@@ -795,18 +803,24 @@ func (s *TeacherPortalService) CreateNotice(ctx context.Context, tc *TeacherPort
 	if notice.Category == "" {
 		notice.Category = domain.NoticeCategoryOther
 	}
-	if err := s.db.WithContext(ctx).Create(notice).Error; err != nil {
-		return nil, err
-	}
-	if len(req.ClassIDs) > 0 {
-		if err := s.notices.ReplaceNoticeTargets(ctx, tc.KindergartenID, notice.ID, req.ClassIDs); err != nil {
-			return nil, err
+	_, err = submitNotice(ctx, s.notices, notice, nil, func(tx *repository.NoticeRepo) error {
+		if err := tx.CreateNotice(ctx, notice); err != nil {
+			return err
 		}
-	}
-	for i := range attachments {
-		attachments[i].NoticeID = notice.ID
-	}
-	if err := s.notices.CreateAttachments(ctx, attachments); err != nil {
+		if len(req.ClassIDs) > 0 {
+			if err := tx.ReplaceNoticeTargets(ctx, tc.KindergartenID, notice.ID, req.ClassIDs); err != nil {
+				return err
+			}
+		}
+		for i := range attachments {
+			attachments[i].NoticeID = notice.ID
+		}
+		if err := tx.CreateAttachments(ctx, attachments); err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
 	return map[string]any{"id": notice.ID, "status": notice.Status, "status_label": teacherPortalNoticeStatusLabel(notice.Status), "created_at": notice.CreatedAt.UTC().Format(time.RFC3339)}, nil
@@ -983,24 +997,30 @@ func (s *TeacherPortalService) UpdateNotice(ctx context.Context, tc *TeacherPort
 		updates["published_at"] = now
 		updates["scheduled_at"] = nil
 	}
-	if _, err := s.notices.UpdateNoticeFields(ctx, tc.KindergartenID, id, updates); err != nil {
-		return nil, err
-	}
-	// 目标集与附件都是「以提交列表为准」的整体替换；草稿允许清空目标。
-	if len(req.ClassIDs) > 0 {
-		if err := s.notices.ReplaceNoticeTargets(ctx, tc.KindergartenID, id, req.ClassIDs); err != nil {
-			return nil, err
+	status, err = submitNotice(ctx, s.notices, n, updates, func(tx *repository.NoticeRepo) error {
+		if _, err := tx.UpdateNoticeFields(ctx, tc.KindergartenID, id, updates); err != nil {
+			return err
 		}
-	} else if err := s.notices.ClearNoticeTargets(ctx, id); err != nil {
-		return nil, err
-	}
-	if err := s.notices.DeleteAttachmentsByNoticeID(ctx, id); err != nil {
-		return nil, err
-	}
-	for i := range attachments {
-		attachments[i].NoticeID = id
-	}
-	if err := s.notices.CreateAttachments(ctx, attachments); err != nil {
+		// 目标集与附件都是「以提交列表为准」的整体替换；草稿允许清空目标。
+		if len(req.ClassIDs) > 0 {
+			if err := tx.ReplaceNoticeTargets(ctx, tc.KindergartenID, id, req.ClassIDs); err != nil {
+				return err
+			}
+		} else if err := tx.ClearNoticeTargets(ctx, id); err != nil {
+			return err
+		}
+		if err := tx.DeleteAttachmentsByNoticeID(ctx, id); err != nil {
+			return err
+		}
+		for i := range attachments {
+			attachments[i].NoticeID = id
+		}
+		if err := tx.CreateAttachments(ctx, attachments); err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
 	return map[string]any{
@@ -1653,6 +1673,7 @@ func (s *TeacherPortalService) CreateGrowthLog(ctx context.Context, tc *TeacherP
 	if log.TargetType == 0 {
 		log.TargetType = 1
 	}
+	auditStatus := "exempt"
 	// 点名范围校验（D9）先于任何写入：越界直接拒绝，不留半成品记录
 	scope, err := s.growthStudentScope(ctx, s.db.WithContext(ctx), tc, log.TargetType, req.StudentIDs)
 	if err != nil {
@@ -1664,6 +1685,16 @@ func (s *TeacherPortalService) CreateGrowthLog(ctx context.Context, tc *TeacherP
 	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(log).Error; err != nil {
 			return err
+		}
+		_, need, err := loadNeedAuditFlags(ctx, repository.NewKindergartenAppSettingRepo(tx), tc.KindergartenID)
+		if err != nil {
+			return err
+		}
+		if need {
+			if err := tx.Create(&domain.ContentAudit{KindergartenID: tc.KindergartenID, TargetType: domain.AuditTargetGrowth, TargetID: log.ID, SubmitterID: tc.UserID, Status: domain.AuditStatusPending}).Error; err != nil {
+				return err
+			}
+			auditStatus = "pending"
 		}
 		// SyncToFeed 带 gorm:"default:true"：GORM 会把创建时的零值 false 替换成默认值 true，
 		// 导致「不同步到班级动态」落库后仍为 true。这里显式回写请求值（更新路径用 map
@@ -1695,7 +1726,7 @@ func (s *TeacherPortalService) CreateGrowthLog(ctx context.Context, tc *TeacherP
 	// 识别入队（发布路径零等待：仅插入任务行；识别在后台异步进行，见 design D2/D-异步）
 	// 必须在事务提交后执行，否则队列任务看不到本记录绑定的媒体。
 	s.enqueueRecognitionForLog(ctx, tc, log.ID)
-	return map[string]any{"id": log.ID, "created_at": log.CreatedAt.UTC().Format(time.RFC3339)}, nil
+	return map[string]any{"id": log.ID, "audit_status": auditStatus, "created_at": log.CreatedAt.UTC().Format(time.RFC3339)}, nil
 }
 
 // enqueueRecognitionForLog 把该记录当前绑定的照片全部入识别队列（media_id 唯一，幂等）。
@@ -2858,6 +2889,10 @@ func (s *TeacherPortalService) PickupStudents(ctx context.Context, tc *TeacherPo
 		return nil, err
 	}
 
+	daily, err := repository.NewAttendanceRepo(s.db).DailyRecords(ctx, tc.KindergartenID, &tc.ClassID, nil, today)
+	if err != nil {
+		return nil, err
+	}
 	lastMap, err := s.pickup.LastRecordsOfDay(ctx, allIDs, today)
 	if err != nil {
 		return nil, err
@@ -2994,6 +3029,8 @@ func (s *TeacherPortalService) PickupStudents(ctx context.Context, tc *TeacherPo
 			"authorized_person_list": persons,
 			"arrive_time":            arriveMap[r.ID],
 			"pickup_status":          ps,
+			"on_leave":               daily[r.ID].Status == domain.AttendanceLeave,
+			"attendance_conflict":    daily[r.ID].Conflict,
 			"is_overdue":             overdue,
 			"pickup_deadline":        ResolvePickupDeadline(deadline),
 			"last_remark":            lastRemark,
@@ -4810,12 +4847,8 @@ func (s *TeacherPortalService) ListTasksFiltered(ctx context.Context, tc *Teache
 			log.L(ctx).Error("list tasks star count failed", "err", err)
 			starCounts = nil
 		}
-		metrics, err := teacherTaskListMetrics(ctx, tx, tc.KindergartenID, tc.ClassID, rows)
-		if err != nil {
-			log.L(ctx).Error("list tasks metrics failed", "err", err)
-			return err
-		}
-		stats, err := s.taskListStatsWithDB(ctx, tx, tc, today, onlyRecord)
+		// 汇总已读取全班指标，当前页直接按任务 ID 复用。
+		stats, metrics, err := s.taskListStatsWithDB(ctx, tx, tc, today, onlyRecord)
 		if err != nil {
 			log.L(ctx).Error("list tasks stats failed", "err", err)
 			return err
@@ -4874,10 +4907,11 @@ func (s *TeacherPortalService) ListTasksFiltered(ctx context.Context, tc *Teache
 // taskListStats 与列表项共用 teacherTaskListMetrics，避免筛选页签与卡片使用两套撤回/修改口径。
 // 统计始终覆盖当前班级（可选的记录型子集），不受当前 filter 与分页影响。
 func (s *TeacherPortalService) taskListStats(ctx context.Context, tc *TeacherPortalContext, today string, recordOnly ...bool) (map[string]int64, error) {
-	return s.taskListStatsWithDB(ctx, s.db, tc, today, recordOnly...)
+	stats, _, err := s.taskListStatsWithDB(ctx, s.db, tc, today, recordOnly...)
+	return stats, err
 }
 
-func (s *TeacherPortalService) taskListStatsWithDB(ctx context.Context, db *gorm.DB, tc *TeacherPortalContext, today string, recordOnly ...bool) (map[string]int64, error) {
+func (s *TeacherPortalService) taskListStatsWithDB(ctx context.Context, db *gorm.DB, tc *TeacherPortalContext, today string, recordOnly ...bool) (map[string]int64, map[uint64]teacherTaskListMetric, error) {
 	onlyRecord := len(recordOnly) > 0 && recordOnly[0]
 	query := db.WithContext(ctx).Model(&domain.ParentTask{}).
 		Where("kindergarten_id = ? AND class_id = ?", tc.KindergartenID, tc.ClassID)
@@ -4890,7 +4924,7 @@ func (s *TeacherPortalService) taskListStatsWithDB(ctx context.Context, db *gorm
 	}
 	var rows []taskStatsRow
 	if err := query.Select("*, ("+teacherTaskActiveSQL()+") AS active", int8(1), true, today).Find(&rows).Error; err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	tasks := make([]domain.ParentTask, 0, len(rows))
 	activeByID := make(map[uint64]bool, len(rows))
@@ -4900,7 +4934,7 @@ func (s *TeacherPortalService) taskListStatsWithDB(ctx context.Context, db *gorm
 	}
 	metrics, err := teacherTaskListMetrics(ctx, db, tc.KindergartenID, tc.ClassID, tasks)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	stats := map[string]int64{
 		"all": 0, "active": 0, "pending": 0, "todo": 0, "ended": 0, "completed": 0, "pending_responses": 0,
@@ -4925,7 +4959,7 @@ func (s *TeacherPortalService) taskListStatsWithDB(ctx context.Context, db *gorm
 		}
 		stats["pending_responses"] += m.PendingCount
 	}
-	return stats, nil
+	return stats, metrics, nil
 }
 
 type teacherTaskListMetric struct {
@@ -6464,7 +6498,14 @@ func (s *TeacherPortalService) ReviewPublicCheckin(ctx context.Context, tc *Teac
 	return out, nil
 }
 
-// collectTeacherMessages 汇总三类消息并按创建时间倒序。
+func teacherMessageTime(item domain.TeacherMessageItem) time.Time {
+	if published, ok := item.Extra["published_at"].(time.Time); item.Type == domain.TeacherMsgTypeNotice && ok && !published.IsZero() {
+		return published
+	}
+	return item.CreatedAt
+}
+
+// collectTeacherMessages 汇总三类消息并按展示时间倒序。
 // 列表与「全部已读」共用同一可见范围，避免一处看得到、另一处漏掉。
 func (s *TeacherPortalService) collectTeacherMessages(ctx context.Context, tc *TeacherPortalContext) ([]domain.TeacherMessageItem, error) {
 	db := s.db.WithContext(ctx)
@@ -6507,6 +6548,9 @@ func (s *TeacherPortalService) collectTeacherMessages(ctx context.Context, tc *T
 				},
 				CreatedAt: n.CreatedAt,
 			})
+			if n.Status == domain.NoticeStatusPublished && n.PublishedAt != nil && !n.PublishedAt.IsZero() {
+				items[len(items)-1].Extra["published_at"] = *n.PublishedAt
+			}
 		}
 	}
 
@@ -6576,9 +6620,9 @@ func (s *TeacherPortalService) collectTeacherMessages(ctx context.Context, tc *T
 		}
 	}
 
-	// 4) 合并且按 CreatedAt 倒序排序
+	// 4) 合并且按展示时间 倒序排序
 	sort.Slice(items, func(i, j int) bool {
-		return items[i].CreatedAt.After(items[j].CreatedAt)
+		return teacherMessageTime(items[i]).After(teacherMessageTime(items[j]))
 	})
 	return items, nil
 }

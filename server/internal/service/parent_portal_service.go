@@ -34,6 +34,7 @@ var (
 	ErrParentPickupCodeClosed = errors.New("PARENT_PICKUP_CODE_CLOSED")
 	// BindStudent 需要区分「学号不存在」与「已绑定」：前者让家长换码，后者换码也没用。
 	ErrParentStudentNotFound     = errors.New("PARENT_STUDENT_NOT_FOUND")
+	ErrParentStudentAmbiguous    = errors.New("PARENT_STUDENT_AMBIGUOUS")
 	ErrParentStudentAlreadyBound = errors.New("PARENT_STUDENT_ALREADY_BOUND")
 	// ErrParentReportPeriod 专指成长报告的周期参数不可用（非法 type/date，或 term 没有
 	// 覆盖该日期的学年配置）。与 ErrParentInvalidParams 分开，是为了避免 handler 把
@@ -805,8 +806,14 @@ func (s *ParentPortalService) TodayPickupStatus(ctx context.Context, pc *ParentP
 		deadline = ResolvePickupDeadline(pc.Class.PickupDeadline)
 	}
 
+	daily, err := repository.NewAttendanceRepo(s.db).DailyRecords(ctx, pc.KindergartenID, nil, &pc.CurrentStudent.ID, teacherPortalDay(now))
+	if err != nil {
+		return nil, err
+	}
+	attendance := daily[pc.CurrentStudent.ID]
 	resp := map[string]any{
-		"date":            now.Format("2006-01-02"),
+		"on_leave": attendance.Status == domain.AttendanceLeave, "attendance_conflict": attendance.Conflict,
+		"date":            now.In(shanghaiLoc()).Format("2006-01-02"),
 		"student_id":      pc.CurrentStudent.ID,
 		"state":           state,
 		"state_label":     stateLabels[state],
@@ -2226,7 +2233,7 @@ func (s *ParentPortalService) ConfirmNotice(ctx context.Context, pc *ParentPorta
 
 func (s *ParentPortalService) verifyGrowthAccess(ctx context.Context, pc *ParentPortalContext, logID uint64) (*domain.GrowthDailyLog, error) {
 	var log domain.GrowthDailyLog
-	if err := s.db.WithContext(ctx).Where("id = ? AND kindergarten_id = ?", logID, pc.KindergartenID).First(&log).Error; err != nil {
+	if err := s.db.WithContext(ctx).Where(repository.GrowthPublishedSQL).Where("id = ? AND kindergarten_id = ?", logID, pc.KindergartenID).First(&log).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrParentNotFound
 		}
@@ -2270,7 +2277,7 @@ func studentIDs(students []domain.Student) []uint64 {
 // 纯函数形态是为了让规则本身可被单元测试直接断言。
 func growthLogVisibilityWhere(kgID uint64, students []domain.Student, student *domain.Student) (string, []any) {
 	if student != nil {
-		return "growth_daily_logs.kindergarten_id = ? AND ((growth_daily_logs.target_type = 1 AND growth_daily_logs.class_id = ? AND growth_daily_logs.sync_to_feed = 1) OR (growth_daily_logs.target_type = 2 AND growth_daily_logs.id IN (SELECT log_id FROM growth_log_students WHERE student_id = ? AND deleted_at IS NULL)))",
+		return repository.GrowthPublishedSQL + " AND growth_daily_logs.kindergarten_id = ? AND ((growth_daily_logs.target_type = 1 AND growth_daily_logs.class_id = ? AND growth_daily_logs.sync_to_feed = 1) OR (growth_daily_logs.target_type = 2 AND growth_daily_logs.id IN (SELECT log_id FROM growth_log_students WHERE student_id = ? AND deleted_at IS NULL)))",
 			[]any{kgID, student.ClassID, student.ID}
 	}
 	ids := studentIDs(students)
@@ -2285,7 +2292,7 @@ func growthLogVisibilityWhere(kgID uint64, students []domain.Student, student *d
 			classIDs = append(classIDs, st.ClassID)
 		}
 	}
-	return "growth_daily_logs.kindergarten_id = ? AND ((growth_daily_logs.target_type = 1 AND growth_daily_logs.class_id IN ? AND growth_daily_logs.sync_to_feed = 1) OR (growth_daily_logs.target_type = 2 AND growth_daily_logs.id IN (SELECT log_id FROM growth_log_students WHERE student_id IN ? AND deleted_at IS NULL)))",
+	return repository.GrowthPublishedSQL + " AND growth_daily_logs.kindergarten_id = ? AND ((growth_daily_logs.target_type = 1 AND growth_daily_logs.class_id IN ? AND growth_daily_logs.sync_to_feed = 1) OR (growth_daily_logs.target_type = 2 AND growth_daily_logs.id IN (SELECT log_id FROM growth_log_students WHERE student_id IN ? AND deleted_at IS NULL)))",
 		[]any{kgID, classIDs, ids}
 }
 
@@ -4740,30 +4747,45 @@ func (s *ParentPortalService) BindStudent(ctx context.Context, pc *ParentPortalC
 		return nil, ErrParentInvalidParams
 	}
 	var student domain.Student
-	if err := s.db.WithContext(ctx).
-		Where("student_no = ? AND kindergarten_id = ?", studentNo, pc.KindergartenID).
-		First(&student).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, ErrParentStudentNotFound
+	sp := domain.StudentParent{UserID: pc.UserID, Relation: domain.RelationOther}
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var matches []domain.Student
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("student_no = ? AND kindergarten_id = ?", studentNo, pc.KindergartenID).Limit(2).Find(&matches).Error; err != nil {
+			return err
 		}
-		return nil, err
-	}
-
-	var existing int64
-	if err := s.db.WithContext(ctx).Model(&domain.StudentParent{}).
-		Where("student_id = ? AND user_id = ?", student.ID, pc.UserID).
-		Count(&existing).Error; err != nil {
-		return nil, err
-	}
-	if existing > 0 {
-		return nil, ErrParentStudentAlreadyBound
-	}
-
-	sp := &domain.StudentParent{
-		StudentID: student.ID, UserID: pc.UserID,
-		Relation: domain.RelationOther, IsPrimary: false,
-	}
-	if err := s.db.WithContext(ctx).Create(sp).Error; err != nil {
+		if len(matches) == 0 {
+			return ErrParentStudentNotFound
+		}
+		if len(matches) > 1 {
+			return ErrParentStudentAmbiguous
+		}
+		student = matches[0]
+		sp.StudentID = student.ID
+		var existing domain.StudentParent
+		err := tx.Unscoped().Clauses(clause.Locking{Strength: "UPDATE"}).Where("student_id = ? AND user_id = ?", student.ID, pc.UserID).First(&existing).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return tx.Create(&sp).Error
+		}
+		if err != nil {
+			return err
+		}
+		if !existing.DeletedAt.Valid {
+			return ErrParentStudentAlreadyBound
+		}
+		// 自助重绑不继承原主要监护人标记，保留关系主键和原始创建时间。
+		sp.CreatedAt = existing.CreatedAt
+		res := tx.Unscoped().Model(&existing).Where("deleted_at IS NOT NULL").Updates(map[string]any{
+			"deleted_at": nil, "relation": domain.RelationOther, "is_primary": false,
+		})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return ErrParentStudentAlreadyBound
+		}
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
 
@@ -4781,7 +4803,11 @@ func (s *ParentPortalService) BindStudent(ctx context.Context, pc *ParentPortalC
 }
 
 func (s *ParentPortalService) UnbindStudent(ctx context.Context, pc *ParentPortalContext, id uint64) error {
-	res := s.db.WithContext(ctx).Where("id = ? AND user_id = ?", id, pc.UserID).Delete(&domain.StudentParent{})
+	students := s.db.WithContext(ctx).Model(&domain.Student{}).Select("id").Where("kindergarten_id = ?", pc.KindergartenID)
+	res := s.db.WithContext(ctx).Where("student_id = ? AND user_id = ? AND student_id IN (?)", id, pc.UserID, students).Delete(&domain.StudentParent{})
+	if res.Error != nil {
+		return res.Error
+	}
 	if res.RowsAffected == 0 {
 		return ErrParentNotFound
 	}
@@ -5077,7 +5103,7 @@ func (s *ParentPortalService) HomeOverview(ctx context.Context, pc *ParentPortal
 	if pc.CurrentStudent == nil {
 		return nil, ErrParentInvalidParams
 	}
-	now := time.Now()
+	now := time.Now().In(shanghaiLoc())
 	today := now.Format("2006-01-02")
 	cn := ""
 	if pc.Class != nil {
@@ -5100,22 +5126,26 @@ func (s *ParentPortalService) HomeOverview(ctx context.Context, pc *ParentPortal
 		}
 	}
 
-	// Today summary
-	var attendance domain.Attendance
-	err := s.db.WithContext(ctx).Where("student_id = ? AND date = ?", pc.CurrentStudent.ID, today).First(&attendance).Error
-	attendanceStatus := "not_arrived"
-	attendanceLabel := "未入园"
-	arriveTime := ""
-	if err == nil {
-		if attendance.Status == domain.AttendancePresent {
-			attendanceStatus = "present"
-			attendanceLabel = "已入园"
-		}
-		if !attendance.CheckInTime.IsZero() {
-			arriveTime = attendance.CheckInTime.Format("15:04")
+	daily, err := repository.NewAttendanceRepo(s.db).DailyRecords(ctx, pc.KindergartenID, nil, &pc.CurrentStudent.ID, teacherPortalDay(now))
+	attendance := daily[pc.CurrentStudent.ID]
+	attendanceStatus, attendanceLabel := "not_arrived", "未入园"
+	if err != nil {
+		// 查询失败时不能把未知状态当作未到园，也不能阻断其他首页内容。
+		log.L(ctx).Error("home attendance unavailable", "err", err)
+		attendance = repository.AttendanceRecordJoinRow{}
+		attendanceStatus, attendanceLabel = "unknown", "出勤状态暂不可用"
+	} else {
+		switch attendance.Status {
+		case domain.AttendancePresent, domain.AttendanceLate:
+			attendanceStatus, attendanceLabel = "present", "已入园"
+		case domain.AttendanceLeave:
+			attendanceStatus, attendanceLabel = "leave", "已请假"
 		}
 	}
-
+	arriveTime := ""
+	if attendance.CheckInTime != nil && !attendance.CheckInTime.IsZero() {
+		arriveTime = attendance.CheckInTime.In(shanghaiLoc()).Format("15:04")
+	}
 	var summary domain.StudentDailySummary
 	s.db.WithContext(ctx).Where("student_id = ? AND date = ?", pc.CurrentStudent.ID, today).First(&summary)
 
@@ -5155,7 +5185,7 @@ func (s *ParentPortalService) HomeOverview(ctx context.Context, pc *ParentPortal
 
 	var leave domain.LeaveRequest
 	leaveStatus := map[string]any(nil)
-	if err := s.db.WithContext(ctx).Where("student_id = ? AND start_date <= ? AND end_date >= ? AND status = ?", pc.CurrentStudent.ID, now, now, domain.LeaveStatusApproved).First(&leave).Error; err == nil {
+	if err := s.db.WithContext(ctx).Where("kindergarten_id = ? AND student_id = ? AND start_date < ? AND end_date >= ? AND status = ?", pc.KindergartenID, pc.CurrentStudent.ID, teacherPortalDay(now).AddDate(0, 0, 1), teacherPortalDay(now), domain.LeaveStatusApproved).First(&leave).Error; err == nil {
 		leaveStatus = map[string]any{"id": leave.ID, "reason": leave.Reason, "status": leave.Status, "status_label": "已同意"}
 	}
 
@@ -5165,7 +5195,7 @@ func (s *ParentPortalService) HomeOverview(ctx context.Context, pc *ParentPortal
 		"current_student": map[string]any{"id": pc.CurrentStudent.ID, "name": pc.CurrentStudent.Name, "avatar": pc.CurrentStudent.Avatar, "class_name": cn, "class_id": pc.CurrentStudent.ClassID},
 		"students":        studentsList,
 		"today_summary": map[string]any{
-			"attendance_status": attendanceStatus, "attendance_label": attendanceLabel, "arrive_time": arriveTime,
+			"attendance_conflict": attendance.Conflict, "attendance_status": attendanceStatus, "attendance_label": attendanceLabel, "arrive_time": arriveTime,
 			"meal_rating": summary.MealRating, "meal_label": mealRatingLabel(int(summary.MealRating)),
 			"nap_duration": summary.NapDuration, "sleep_quality": summary.SleepQuality,
 			"sleep_label": sleepQualityLabel(int(summary.SleepQuality)),

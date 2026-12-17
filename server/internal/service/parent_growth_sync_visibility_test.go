@@ -645,3 +645,66 @@ func jsonItemByID(t *testing.T, v any, id uint64) map[string]any {
 	t.Fatalf("JSON 数组缺少 id=%d 的条目", id)
 	return nil
 }
+
+func TestGrowthPublicationReview(t *testing.T) {
+	db, svc := setupSyncFixture(t)
+	pc := syncParentCtx(t, svc)
+	ctx := context.Background()
+	ts := NewTeacherPortalService(db, nil, nil, nil, nil, nil, config.FaceConfig{})
+	tc := &TeacherPortalContext{UserID: testSyncTeacher, KindergartenID: testSyncKG, ClassID: testSyncClassA}
+	settings := domain.KindergartenAppSetting{KindergartenID: testSyncKG, ExtraConfig: `{"growth":{"need_audit":false}}`}
+	require.NoError(t, db.Create(&settings).Error)
+	var ids []uint64
+	t.Cleanup(func() {
+		db.Unscoped().Delete(&settings)
+		if len(ids) > 0 {
+			db.Unscoped().Where("kindergarten_id = ? AND target_type = ? AND target_id IN ?", testSyncKG, "growth", ids).Delete(&domain.ContentAudit{})
+			db.Unscoped().Where("id IN ?", ids).Delete(&domain.GrowthDailyLog{})
+		}
+	})
+	create := func(status string) uint64 {
+		out, err := ts.CreateGrowthLog(ctx, tc, TeacherGrowthInput{Content: "审核测试", SyncToFeed: boolPtr(true), TargetType: 1})
+		require.NoError(t, err)
+		id := out["id"].(uint64)
+		ids = append(ids, id)
+		require.Equal(t, status, out["audit_status"])
+		return id
+	}
+	check := func(id uint64, visible bool) {
+		feed, err := svc.ListGrowthFeed(ctx, pc, ptrU64(testSyncStudentA), 0, 0, 1, 100)
+		require.NoError(t, err)
+		_, err = svc.GrowthFeedDetail(ctx, pc, id)
+		if visible {
+			require.NoError(t, err)
+			assert.Contains(t, syncFeedIDs(t, feed), id)
+		} else {
+			require.ErrorIs(t, err, ErrParentNotFound)
+			assert.NotContains(t, syncFeedIDs(t, feed), id)
+		}
+	}
+	legacy := create("exempt")
+	require.NoError(t, db.Model(&settings).Update("extra_config", `{"growth":{"need_audit":true}}`).Error)
+	pending := create("pending")
+	rejected := create("pending")
+	audits := NewAuditService(repository.NewAuditRepo(db), repository.NewOperationLogRepo(db))
+	_, err := audits.GetAuditStats(ctx, testSyncKG)
+	require.NoError(t, err)
+	check(legacy, true)
+	check(pending, false)
+	require.NoError(t, db.Model(&settings).Update("extra_config", `{"growth":{"need_audit":false}}`).Error)
+	check(create("exempt"), true)
+	check(pending, false)
+	school := NewGrowthService(repository.NewGrowthRepo(db), repository.NewOperationLogRepo(db))
+	_, err = school.AuditGrowthLog(ctx, testSyncKG, testSyncTeacher, rejected, AuditGrowthLogReq{Action: "reject", Remark: "退回"}, "", "")
+	require.NoError(t, err)
+	check(rejected, false)
+	for _, id := range []uint64{rejected, legacy} {
+		_, err = school.AuditGrowthLog(ctx, testSyncKG, testSyncTeacher, id, AuditGrowthLogReq{Action: "pass"}, "", "")
+		require.ErrorIs(t, err, errGrowthNotFound)
+	}
+	check(rejected, false)
+	check(legacy, true)
+	_, err = school.AuditGrowthLog(ctx, testSyncKG, testSyncTeacher, pending, AuditGrowthLogReq{Action: "pass"}, "", "")
+	require.NoError(t, err)
+	check(pending, true)
+}

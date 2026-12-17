@@ -72,6 +72,7 @@ func adminPermissionModules() []permissionModuleResp {
 			Module: "attendance", ModuleLabel: "出勤管理",
 			Items: []permissionItemResp{
 				{Key: "attendance:view", Label: "查看出勤"},
+				{Key: "attendance:resolve", Label: "园长处理出勤冲突"},
 				{Key: "attendance:export", Label: "导出报表"},
 			},
 		},

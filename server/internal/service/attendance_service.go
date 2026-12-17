@@ -58,7 +58,23 @@ type attendanceOverviewClass struct {
 	Rate      string `json:"rate"`
 }
 
+type attendanceConflict struct {
+	AttendanceID uint64 `json:"attendance_id"`
+	StudentID    uint64 `json:"student_id"`
+	Name         string `json:"name"`
+	ClassName    string `json:"class_name"`
+	ArriveTime   string `json:"arrive_time"`
+}
+type attendanceReview struct {
+	Name       string `json:"name"`
+	ClassName  string `json:"class_name"`
+	Decision   string `json:"decision"`
+	Reviewer   string `json:"reviewer"`
+	ResolvedAt string `json:"resolved_at"`
+}
 type attendanceOverviewData struct {
+	Conflicts      []attendanceConflict      `json:"conflicts"`
+	Reviews        []attendanceReview        `json:"reviews"`
 	Date           string                    `json:"date"`
 	TotalStudents  int64                     `json:"total_students"`
 	Present        int64                     `json:"present"`
@@ -98,16 +114,28 @@ func (s *AttendanceService) Overview(ctx context.Context, kindergartenID uint64,
 		return nil, err
 	}
 
-	agg, err := s.att.AggregateByClassStatus(ctx, kindergartenID, start, end)
+	agg, err := s.att.EffectiveRecords(ctx, kindergartenID, nil, start, end)
 	if err != nil {
 		return nil, err
 	}
 	statusByClass := make(map[uint64]map[domain.AttendanceStatus]int64)
+	conflicts := []attendanceConflict{}
+	reviews := []attendanceReview{}
 	for _, row := range agg {
+		if row.ResolvedAt != nil {
+			reviewer := row.ReviewerName
+			if reviewer == "" {
+				reviewer = fmt.Sprintf("管理员 #%d", row.ReviewerID)
+			}
+			reviews = append(reviews, attendanceReview{row.StudentName, row.ClassName, row.Decision, reviewer, row.ResolvedAt.In(loc).Format("2006-01-02 15:04")})
+		}
+		if row.Conflict {
+			conflicts = append(conflicts, attendanceConflict{row.ID, row.StudentID, row.StudentName, row.ClassName, formatTimeHM(row.CheckInTime, loc)})
+		}
 		if statusByClass[row.ClassID] == nil {
 			statusByClass[row.ClassID] = make(map[domain.AttendanceStatus]int64)
 		}
-		statusByClass[row.ClassID][row.Status] += row.Cnt
+		statusByClass[row.ClassID][row.Status]++
 	}
 
 	byClass := make([]attendanceOverviewClass, 0, len(classList))
@@ -145,7 +173,7 @@ func (s *AttendanceService) Overview(ctx context.Context, kindergartenID uint64,
 		topAbsent = 0
 	}
 
-	return &attendanceOverviewData{
+	return &attendanceOverviewData{Conflicts: conflicts, Reviews: reviews,
 		Date:           dateOut,
 		TotalStudents:  totalStudents,
 		Present:        sumPresent,

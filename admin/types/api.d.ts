@@ -429,7 +429,17 @@ export interface UpdateNoticeBody {
   attachments?: NoticeAttachmentInput[] | null
 }
 
+export interface AttendanceConflict {
+  student_id: number
+  attendance_id: number
+  name: string
+  class_name: string
+  arrive_time: string
+}
+
 export interface AttendanceOverview {
+  conflicts?: AttendanceConflict[]
+  reviews?: { name: string; class_name: string; decision: 'present' | 'leave'; reviewer: string; resolved_at: string }[]
   date: string
   total_students: number
   present: number
@@ -529,7 +539,10 @@ export interface TaskItem {
   frequency_label: string
   start_date: string
   end_date: string
+  /** 手动开关，仅用于编辑 */
   status: number
+  /** 含截止日和补交规则的展示状态，兼容旧接口 */
+  effective_status?: number
   allow_public: boolean
   /** 截止后是否允许补交；status=0 始终优先 */
   allow_late_submission: boolean

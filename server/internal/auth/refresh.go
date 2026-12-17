@@ -26,6 +26,8 @@ const RefreshScopeAdminWeb = ClientScopeAdminWeb
 // 账号会被重新推导到错误的园甚至别的角色族。admin_web 的 app_id 为空，裸拼接
 // 会产生歧义，因此不做分隔符拼接。
 type RefreshScope struct {
+	// 小程序续期绑定原身份行，解绑后即使同一客户端重新绑定也不会续上旧会话。
+	IdentityID     uint64 `json:"identity_id,omitempty"`
 	UID            uint64 `json:"uid"`
 	AppID          string `json:"app_id"`
 	ScopeKind      string `json:"scope_kind"`
@@ -120,4 +122,9 @@ func ConsumeRefreshScoped(ctx context.Context, rdb *redis.Client, scope, jti str
 
 func ConsumeRefresh(ctx context.Context, rdb *redis.Client, jti string) (string, error) {
 	return ConsumeRefreshScoped(ctx, rdb, "", jti)
+}
+
+// PeekRefresh 仅用于切园资格预检，不能作为签发依据。签发前必须成功原子消费相同载荷。
+func PeekRefresh(ctx context.Context, rdb *redis.Client, jti string) (string, error) {
+	return rdb.Get(ctx, refreshKey("", jti)).Result()
 }

@@ -60,6 +60,14 @@ func formatPercent(done, total int64) string {
 	return fmt.Sprintf("%d%%", p)
 }
 
+// adminTaskStatus 仅用于展示和统计，编辑仍使用原始 status。
+func adminTaskStatus(status int8, end time.Time, late bool, now time.Time) int {
+	if taskEffectiveEnded(&domain.ParentTask{Status: status, EndDate: end, AllowLateSubmission: late}, now) {
+		return 0
+	}
+	return 1
+}
+
 func (s *TaskService) ListTasks(
 	ctx context.Context,
 	kindergartenID uint64,
@@ -73,7 +81,8 @@ func (s *TaskService) ListTasks(
 	pn := pq
 	pn.Normalize()
 	offset := pn.Offset()
-	rows, total, err := s.tasks.ListTasks(ctx, kindergartenID, classID, status, offset, pn.PageSize)
+	now := time.Now().In(shanghaiLoc())
+	rows, total, err := s.tasks.ListTasks(ctx, kindergartenID, classID, status, now.Format("2006-01-02"), offset, pn.PageSize)
 	if err != nil {
 		return nil, 0, 0, 0, err
 	}
@@ -93,6 +102,7 @@ func (s *TaskService) ListTasks(
 			"start_date":            row.StartDate.In(shanghaiLoc()).Format("2006-01-02"),
 			"end_date":              row.EndDate.In(shanghaiLoc()).Format("2006-01-02"),
 			"status":                int(row.Status),
+			"effective_status":      adminTaskStatus(row.Status, row.EndDate, row.AllowLateSubmission, now),
 			"allow_public":          row.AllowPublic,
 			"allow_late_submission": row.AllowLateSubmission,
 			"recognition_ritual":    row.RecognitionRitual,
@@ -149,6 +159,7 @@ func (s *TaskService) GetTaskDetail(ctx context.Context, kindergartenID, taskID 
 		"start_date":            t.StartDate.In(shanghaiLoc()).Format("2006-01-02"),
 		"end_date":              t.EndDate.In(shanghaiLoc()).Format("2006-01-02"),
 		"status":                int(t.Status),
+		"effective_status":      adminTaskStatus(t.Status, t.EndDate, t.AllowLateSubmission, time.Now()),
 		"allow_public":          t.AllowPublic,
 		"allow_late_submission": t.AllowLateSubmission,
 		"recognition_ritual":    t.RecognitionRitual,
@@ -876,7 +887,7 @@ func (s *TaskService) GetTaskStats(ctx context.Context, kindergartenID uint64, s
 
 	var active, completed int64
 	for _, t := range in.tasks {
-		if t.Status == 1 {
+		if adminTaskStatus(t.Status, t.EndDate, t.AllowLateSubmission, now) == 1 {
 			active++
 		} else {
 			completed++

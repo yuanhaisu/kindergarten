@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"gorm.io/gorm"
+
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
 	"kindergarten-server/pkg/pagination"
@@ -15,16 +17,14 @@ import (
 
 type AuditService struct {
 	audits *repository.AuditRepo
-	app    *repository.KindergartenAppSettingRepo
 	oplog  *repository.OperationLogRepo
 }
 
 func NewAuditService(
 	audits *repository.AuditRepo,
-	app *repository.KindergartenAppSettingRepo,
 	oplog *repository.OperationLogRepo,
 ) *AuditService {
-	return &AuditService{audits: audits, app: app, oplog: oplog}
+	return &AuditService{audits: audits, oplog: oplog}
 }
 
 var errAuditNotFound = errors.New("AUDIT_NOT_FOUND")
@@ -35,16 +35,16 @@ func IsAuditNotFound(err error) bool {
 
 type auditExtraJSON struct {
 	Notice *struct {
-		NeedAudit bool `json:"need_audit"`
+		NeedAudit *bool `json:"need_audit"`
 	} `json:"notice"`
 	Growth *struct {
 		NeedAudit bool `json:"need_audit"`
 	} `json:"growth"`
 }
 
-func (s *AuditService) loadNeedAuditFlags(ctx context.Context, kindergartenID uint64) (noticeNeed, growthNeed bool, err error) {
+func loadNeedAuditFlags(ctx context.Context, app *repository.KindergartenAppSettingRepo, kindergartenID uint64) (noticeNeed, growthNeed bool, err error) {
 	noticeNeed, growthNeed = true, false
-	row, err := s.app.FindByKindergartenID(ctx, kindergartenID)
+	row, err := app.FindByKindergartenID(ctx, kindergartenID)
 	if err != nil {
 		return false, false, err
 	}
@@ -55,27 +55,13 @@ func (s *AuditService) loadNeedAuditFlags(ctx context.Context, kindergartenID ui
 	if e := json.Unmarshal([]byte(row.ExtraConfig), &p); e != nil {
 		return noticeNeed, growthNeed, nil
 	}
-	if p.Notice != nil {
-		noticeNeed = p.Notice.NeedAudit
+	if p.Notice != nil && p.Notice.NeedAudit != nil {
+		noticeNeed = *p.Notice.NeedAudit
 	}
 	if p.Growth != nil {
 		growthNeed = p.Growth.NeedAudit
 	}
 	return noticeNeed, growthNeed, nil
-}
-
-func (s *AuditService) syncPendingIfNeeded(ctx context.Context, kindergartenID uint64, typeFilter string) error {
-	noticeNeed, growthNeed, err := s.loadNeedAuditFlags(ctx, kindergartenID)
-	if err != nil {
-		return err
-	}
-	tf := strings.TrimSpace(strings.ToLower(typeFilter))
-	doNotice := noticeNeed && (tf == "" || tf == "notice")
-	doGrowth := growthNeed && (tf == "" || tf == "growth")
-	if !doNotice && !doGrowth {
-		return nil
-	}
-	return s.audits.EnsurePendingAudits(ctx, kindergartenID, doNotice, doGrowth)
 }
 
 func auditTypeLabel(t string) string {
@@ -140,9 +126,6 @@ func (s *AuditService) ListAudits(
 	}
 	pn := pq
 	pn.Normalize()
-	if err := s.syncPendingIfNeeded(ctx, kindergartenID, typeFilter); err != nil {
-		return nil, 0, 0, 0, err
-	}
 	rows, total, err := s.audits.ListAudits(ctx, kindergartenID, typeFilter, statusFilter, pn.Offset(), pn.PageSize)
 	if err != nil {
 		return nil, 0, 0, 0, err
@@ -203,7 +186,16 @@ func (s *AuditService) AuditContent(
 	}
 	now := time.Now().UTC()
 	reason := strings.TrimSpace(req.Remark)
-	if err := s.audits.UpdateAuditDecision(ctx, kindergartenID, auditID, st, adminUserID, now, reason); err != nil {
+	if ca.TargetType == domain.AuditTargetNotice {
+		ca.Status, ca.ReviewerID, ca.ReviewedAt, ca.RejectReason = st, &adminUserID, &now, reason
+		err = s.audits.DecideNotice(ctx, ca)
+	} else {
+		err = s.audits.UpdateAuditDecision(ctx, kindergartenID, auditID, st, adminUserID, now, reason)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, errAuditNotFound
+		}
+	}
+	if err != nil {
 		return nil, err
 	}
 	stStr, _ := auditStatusLabelFromCode(int8(st))
@@ -234,9 +226,6 @@ type auditTypeBucket struct {
 func (s *AuditService) GetAuditStats(ctx context.Context, kindergartenID uint64) (map[string]interface{}, error) {
 	if kindergartenID == 0 {
 		return nil, errors.New("NO_KINDERGARTEN")
-	}
-	if err := s.syncPendingIfNeeded(ctx, kindergartenID, ""); err != nil {
-		return nil, err
 	}
 	pending, err := s.audits.CountPending(ctx, kindergartenID)
 	if err != nil {
