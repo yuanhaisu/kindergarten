@@ -6,6 +6,10 @@
 
 ## 常用命令
 
+老师端单独复测成长发布成功页、编辑选中态和通知列表时，先按下方环境要求登录微信开发者工具测试项目，保存手头草稿。在仓库根目录运行 `node scripts/dna-run/teacher-interactions.mjs`。测试班需有足够滚动的通知，第一条带照片的成长记录应可编辑且未填写午睡时长。脚本滚动至列表末尾、点选并取消「1 小时」，不保存编辑。成长发布仅在请求已拦截并通过探针后模拟，结束时返回首页。
+
+在 `_verify/dna-run/teacher-interactions/<时间>/` 查看原图与 `results.json`，核对安全区距离、选项颜色和截图哈希。中断批次可能仅有图片。该脚本不发送截图、不改验收锁，不替代正式视觉评审。离线边界用例可运行 `node --test scripts/dna-run/teacher-interactions.test.mjs`。
+
 用 `node scripts/dna-run/captures.mjs` 核对本次构建的原始截图及交互记录。结果写入 `_verify/dna-run/captures.json`，按端、目标及状态区分缺失、无效、交互不匹配和已采集。已采集仅用于安排补测，正式通过情况仍以最终门禁为准。
 
 从仓库根目录执行 `node scripts/dna-run/test-build.mjs teacher` 或 `node scripts/dna-run/test-build.mjs parent`。脚本只为构建子进程传入对应的 `.env.test` 配置，调用原有正式构建会话并检查产物中的测试域名、AppID 与域名校验开关。仅核对已构建产物时追加 `--check-only`。

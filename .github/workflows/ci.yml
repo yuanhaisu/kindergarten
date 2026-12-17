@@ -1015,6 +1015,8 @@ jobs:
           node-version: '24'
       - name: Install design tokens
         run: cd shared-design-tokens && npm ci && npm run build
+      - name: Validate design baseline history and impact rules
+        run: npm run design:baseline:test
       - name: Check tokens / manifest / source lock
         run: node scripts/design-sync.mjs check
       - name: Self-test design-sync

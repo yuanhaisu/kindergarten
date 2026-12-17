@@ -2,7 +2,9 @@
   "scripts": {
     "design:open": "node scripts/ensure-open-design.mjs",
     "design:review": "node scripts/dna-run/index.mjs",
-    "design:review:plan": "node scripts/dna-run/plan.mjs",
+    "design:baseline": "node scripts/design-baseline.mjs",
+    "design:baseline:test": "node --test scripts/design-baseline.test.mjs",
+    "design:review:plan": "node scripts/design-baseline.mjs && node scripts/dna-run/plan.mjs",
     "design:review:test": "node --test scripts/dna-run/*.test.mjs",
     "check-tokens": "node scripts/check-tokens.mjs",
     "check-tokens:teacher": "node scripts/check-tokens.mjs teacher",

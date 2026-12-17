@@ -4,6 +4,8 @@
 
 ## 从上次结果继续
 
+下方清点命令会先执行[四端基线分析](../design/governance.md)。`_verify/dna-run/baselines.json` 说明相对哪个版本发生了什么变化。`plan.json` 说明当前构建的证据缺口。先区分这两项，再决定是否需要改界面。
+
 1. 先查 `npm run design:review:plan`。按端、页面、状态找缺口。recorded 只说明当前构建和已登记文件匹配。缺本地证据时先确认 DESIGN_EVIDENCE_ROOT，默认在 node_modules/.cache/design-evidence，重装依赖前备份。
 2. 执行 `node scripts/dna-run/replay.mjs`。逐项校验锁中清单哈希、当前构建与时间、截图和快照哈希、参考图关联及现行语义规则，统计写入 `_verify/dna-run/replay.json`。只回放 v1 页面及独立状态，不涵盖 guard、老师端功能基线、视觉模型或真机。
 3. 有改动时先按端合并修复和跑相关测试。构建目录被占用出现 EPERM 时先正常关闭对应项目。按 README 执行 test-build 与 stamp，等全部指纹登记完成再连接。新构建需要新证据。不要为重读已有证据重建。
