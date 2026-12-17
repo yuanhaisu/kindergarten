@@ -4,7 +4,7 @@
   "current": {
     "parent/tests/http-session.test.mjs": "13975c360e813019514561b19a1fe8045e72470aef3bbe1f6b45ddd307e15a3d",
     "parent/tests/a12-evidence-bundle.test.mjs": "89a57d765b9bb173617f99bf30810b265b243379a9d1fd2685a33a6efb10da36",
-    "docs/design-previews/2026-10-25-full-redesign/design.lock.json": "60ee1570ad562ac9e873f9b4a936363d9ae87f9aaf05304405a7dd2084e5a7f8"
+    "docs/design-previews/2026-10-25-full-redesign/design.lock.json": "1cea352867572800570bd4c8fa0ad9a633d6efa6e957dd3305338b48b9eef5c2"
   },
   "previousLocks": [
     {
@@ -21,6 +21,18 @@
       "revision": "4b9980c0",
       "nextChanges": [
         "teacher/05-growth-create"
+      ]
+    },
+    {
+      "sha256": "60ee1570ad562ac9e873f9b4a936363d9ae87f9aaf05304405a7dd2084e5a7f8",
+      "revision": "75c99f1a",
+      "nextChanges": [
+        "teacher/01-workbench",
+        "teacher/04-growth-index",
+        "teacher/05-growth-create",
+        "teacher/06-growth-detail",
+        "teacher/16-album-index",
+        "teacher/17-more-index"
       ]
     }
   ]
