@@ -584,10 +584,10 @@ onPullDownRefresh(loadRecords)
   padding: 0 $spacing-sm;
   display: flex;
   align-items: center;
-  border: 1rpx solid $color-brand-primary-light;
+  border: 1rpx solid $color-identity-dna-sage-soft;
   border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-semibold;
   line-height: 1;
@@ -813,8 +813,8 @@ onPullDownRefresh(loadRecords)
   align-items: center;
   justify-content: center;
   border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-semibold;
   line-height: 1;
@@ -1064,8 +1064,8 @@ onPullDownRefresh(loadRecords)
   align-items: center;
   justify-content: center;
   border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-3xl;
 }
 
@@ -1095,7 +1095,7 @@ onPullDownRefresh(loadRecords)
   align-items: center;
   justify-content: center;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
+  background: $color-identity-dna-pine;
   color: $color-text-on-brand;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-semibold;
@@ -1218,7 +1218,7 @@ onPullDownRefresh(loadRecords)
 }
 
 .date-option.is-selected {
-  background: $color-brand-primary-bg;
+  background: $color-identity-dna-sage-pale;
 }
 
 .date-option-main {
@@ -1237,7 +1237,7 @@ onPullDownRefresh(loadRecords)
 }
 
 .date-option.is-selected .date-option-day {
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
 }
 
 .date-option-week {
@@ -1258,7 +1258,7 @@ onPullDownRefresh(loadRecords)
 }
 
 .date-option-check {
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-base;
 }
 
@@ -1278,8 +1278,8 @@ onPullDownRefresh(loadRecords)
   align-items: center;
   justify-content: center;
   border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xl;
   font-weight: $typography-font-weight-semibold;
   line-height: 1;

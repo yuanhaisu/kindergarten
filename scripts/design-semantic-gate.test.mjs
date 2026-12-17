@@ -425,3 +425,27 @@ test('committed semantic policy and fixture files encode the required positive a
     assert.equal(evaluateResolvedStyles({ elements: load(name), policy: policyOnly, tokens }).ok, false, name);
   }
 });
+
+test('teacher policy admits the light canvas and confines orange to the notification dot', () => {
+  const teacher = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/design-evidence/semantic-policy-teacher.json'), 'utf8'));
+  const referenceImage = { designSha256: 'a'.repeat(64), screenshotSha256: 'b'.repeat(64) };
+  const check = e => evaluateResolvedStyles({ elements: [e], policy: teacher, tokens, referenceImage, ...referenceImage });
+  const e = element();
+  e.computed.fontSize = tokens.shared.typography.fontSize.base.value + 'px';
+  const background = (value, tokenPath) => {
+    e.computed.backgroundColor = value;
+    e.source.byProperty.backgroundColor = {origin:'stylesheet', dynamic:false, tokenPaths:[tokenPath]};
+  };
+  background('#F4F0E7', 'teacher.color.identity.dna.canvasLight');
+  assert.deepEqual(check(e).findings, []);
+  background('#F97316', 'shared.color.identity.dna.orange');
+  assert.equal(check(e).ok, false);
+  e.component = 'NotificationBell';
+  e.variant = 'dot';
+  assert.deepEqual(check(e).findings, []);
+  background('#ff8a3d', 'teacher.color.brand.primary');
+  assert.equal(check(e).ok, false);
+  background('#F4F0E7', 'teacher.color.identity.dna.canvasLight');
+  e.computed.backgroundImage = 'linear-gradient(135deg, #ffa866, #ff8a3d)';
+  assert.equal(check(e).ok, false);
+});

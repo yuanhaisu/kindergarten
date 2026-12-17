@@ -1,0 +1,27 @@
+{
+  "scope": "A12 capture unchanged. Review only covers HTTP session stub, dual validator and 24 teacher sync entries. No new runtime acceptance.",
+  "helper": "9f19f425abd7f9cdf5be996198693c1659eb1a9495761ee103eae27a21dc487c",
+  "current": {
+    "parent/tests/http-session.test.mjs": "13975c360e813019514561b19a1fe8045e72470aef3bbe1f6b45ddd307e15a3d",
+    "parent/tests/a12-evidence-bundle.test.mjs": "89a57d765b9bb173617f99bf30810b265b243379a9d1fd2685a33a6efb10da36",
+    "docs/design-previews/2026-10-25-full-redesign/design.lock.json": "60ee1570ad562ac9e873f9b4a936363d9ae87f9aaf05304405a7dd2084e5a7f8"
+  },
+  "previousLocks": [
+    {
+      "sha256": "9e1496e646d3d581706d11b589cb7cd3191b6b9825fd44a2b0fd38bc958337cc",
+      "revision": "77d2c715",
+      "nextChanges": [
+        "teacher/07-pickup-index",
+        "teacher/15-class-index",
+        "teacher/18-messages-index"
+      ]
+    },
+    {
+      "sha256": "3d02e608f7fd5cafca9b0d1487e07b166146f565f2fa9a05bc36a0c128235549",
+      "revision": "4b9980c0",
+      "nextChanges": [
+        "teacher/05-growth-create"
+      ]
+    }
+  ]
+}

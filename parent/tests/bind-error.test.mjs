@@ -15,6 +15,13 @@ test("404 学号不存在：返回 B 没找到态与重新输入动作", () => {
   })
 })
 
+test("重号提示园所核对，不提供切换已绑孩子动作", () => {
+  const state = toBindError({ code: 40902 })
+  assert.equal(state.kind, "ambiguous")
+  assert.equal(state.switchChild, false)
+  assert.match(state.body, /园所/)
+})
+
 test("409 已绑定：返回换学号与切换孩子动作", () => {
   assert.deepEqual(toBindError({ code: 40900, message: "内部绑定细节" }), {
     kind: "bound",

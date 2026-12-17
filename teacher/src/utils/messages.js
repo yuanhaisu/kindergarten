@@ -75,7 +75,7 @@ export function normalizeMessage(raw) {
     content: String(raw?.content || "").trim(),
     extra,
     isRead: raw?.is_read === true,
-    timeText: formatMessageTime(raw?.created_at),
+    timeText: formatMessageTime(type === "notice" && extra.status === 2 && extra.published_at ? extra.published_at : raw?.created_at),
     icon: TYPE_META[type].icon,
     iconTone: iconToneOf(type, extra),
     badge: TYPE_META[type].label,

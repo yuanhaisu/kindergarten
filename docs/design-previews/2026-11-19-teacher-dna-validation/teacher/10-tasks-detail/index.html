@@ -40,6 +40,12 @@
       </section>
 
       <!-- ---------- 待回应 ---------- -->
+      <section class="state-block state-block--error" id="task-detail-error" hidden role="alert">
+        <span class="state-mark" aria-hidden="true">!</span>
+        <p class="state-title">提交记录加载失败</p>
+        <p class="state-copy">网络异常，未获取到提交列表</p>
+        <button class="btn btn--primary" id="retry-detail" type="button">重试</button>
+      </section>
       <section id="panel-pending" aria-labelledby="task-title">
         <article class="task-card card">
           <div class="task-top">

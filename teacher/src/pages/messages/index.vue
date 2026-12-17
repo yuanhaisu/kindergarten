@@ -163,7 +163,7 @@ onLoad(() => loadMessages())
 </script>
 
 <template>
-  <PageShell max-width="430px" :padded="false" :safe-bottom="false">
+  <PageShell background="var(--color-identity-dna-canvas-light)" max-width="430px" flush-top :padded="false" :safe-bottom="false">
     <view class="messages-page">
       <!-- 分段条放在 scroll-view 外：小程序不支持 sticky，外置才真正吸顶 -->
       <view v-if="viewState === 'normal'" class="seg-bar">
@@ -172,11 +172,13 @@ onLoad(() => loadMessages())
             v-for="segment in segments"
             :key="segment.key"
             class="seg-btn"
+            role="tab"
+            :aria-selected="activeSegment === segment.key"
             :class="{ 'is-active': activeSegment === segment.key }"
             @click="switchSegment(segment.key)"
           >
             <text class="seg-label">{{ segment.label }}</text>
-            <text class="seg-count">{{ segment.count }}</text>
+            <text class="seg-count">{{ segment.count > 99 ? "99+" : segment.count }}</text>
           </view>
         </view>
       </view>
@@ -193,11 +195,13 @@ onLoad(() => loadMessages())
             <view class="inbox-meta">
               <text class="inbox-summary">{{ summaryText }}</text>
               <view
+                v-if="canMarkAll"
                 class="mark-all"
-                :class="{ 'is-disabled': !canMarkAll }"
+                role="button"
+                :aria-disabled="markingAll"
                 @click="markAllRead"
               >
-                <text>全部已读</text>
+                <text>{{ markingAll ? "处理中…" : "全部标为已读" }}</text>
               </view>
             </view>
 
@@ -305,18 +309,13 @@ onLoad(() => loadMessages())
 .seg-bar {
   flex: none;
   padding: $spacing-lg $component-page-padding-x $spacing-md;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 
 .segmented {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4rpx;
-  padding: 6rpx;
-  border: 1rpx solid $color-border-subtle;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
+  gap: $spacing-xs;
 }
 
 .seg-btn {
@@ -327,22 +326,21 @@ onLoad(() => loadMessages())
   min-height: $component-input-height;
   padding: 0 8rpx;
   border-radius: $border-radius-full;
-  background: transparent;
-  color: $color-text-muted;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-medium;
   line-height: 1.3;
 }
 
 .seg-btn.is-active {
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-card;
   font-weight: $typography-font-weight-semibold;
-  box-shadow: $shadow-sm;
 }
 
 .seg-count {
-  margin-left: 8rpx;
+  margin-left: 4rpx;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-medium;
   line-height: 1;
@@ -373,7 +371,7 @@ onLoad(() => loadMessages())
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
   line-height: 1.4;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-card;
 }
 
 .mark-all {
@@ -388,38 +386,32 @@ onLoad(() => loadMessages())
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.3;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
 }
 
-.mark-all.is-disabled {
-  color: $color-text-hint;
-  opacity: 0.55;
-  pointer-events: none;
-}
 
 /* ---------- 收件箱 ---------- */
 .inbox-card {
   overflow: hidden;
   border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
+  background: $color-identity-dna-card;
 }
 
 .message-cell + .message-cell {
-  border-top: 1rpx solid $color-border-hairline;
+  border-top: 1rpx solid $color-identity-dna-hair-soft;
 }
 
 .message-row {
   display: grid;
   grid-template-columns: 80rpx minmax(0, 1fr) 24rpx;
   align-items: start;
-  column-gap: $spacing-lg;
+  column-gap: $spacing-md;
   min-height: $component-input-height;
   padding: 28rpx;
 }
 
 .message-row:active {
-  background: $color-brand-primary-bg;
+  background: $color-identity-dna-sage-pale;
 }
 
 .message-icon {
@@ -434,13 +426,13 @@ onLoad(() => loadMessages())
 }
 
 .type-icon--notice {
-  background: $color-semantic-info-bg;
-  color: $color-semantic-info;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
 }
 
 .type-icon--system {
-  background: $color-bg-page;
-  color: $color-text-body;
+  background: $color-identity-dna-canvas-light;
+  color: $color-identity-dna-ink-mid;
 }
 
 .type-icon--pending {
@@ -459,8 +451,8 @@ onLoad(() => loadMessages())
 }
 
 .type-icon--muted {
-  background: $color-bg-page;
-  color: $color-text-muted;
+  background: $color-identity-dna-canvas-light;
+  color: $color-identity-dna-ink-card;
 }
 
 .message-glyph {
@@ -473,9 +465,9 @@ onLoad(() => loadMessages())
   right: -4rpx;
   width: 16rpx;
   height: 16rpx;
-  border: 4rpx solid $color-bg-card;
+  border: 4rpx solid $color-identity-dna-card;
   border-radius: $border-radius-full;
-  background: $color-brand-primary;
+  background: $color-identity-dna-terracotta;
 }
 
 .message-body {
@@ -496,7 +488,7 @@ onLoad(() => loadMessages())
   font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-normal;
   line-height: 1.4;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-card;
   word-break: break-all;
 }
 
@@ -507,7 +499,7 @@ onLoad(() => loadMessages())
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-medium;
   line-height: 1.4;
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-card;
   white-space: nowrap;
 }
 
@@ -517,7 +509,7 @@ onLoad(() => loadMessages())
   overflow: hidden;
   font-size: $typography-font-size-base;
   line-height: 1.55;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-card;
   word-break: break-all;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -525,12 +517,12 @@ onLoad(() => loadMessages())
 
 /* 未读：标题提亮加粗；已读整行降一档灰度，不整行铺底色 */
 .message-row.is-unread .message-title {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-weight: $typography-font-weight-semibold;
 }
 
 .message-row.is-unread .message-summary {
-  color: $color-text-body;
+  color: $color-identity-dna-ink-mid;
 }
 
 .message-row.is-read .message-icon {
@@ -538,7 +530,7 @@ onLoad(() => loadMessages())
 }
 
 .message-row.is-read .type-badge {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-card;
 }
 
 .message-meta {
@@ -555,11 +547,11 @@ onLoad(() => loadMessages())
   min-height: 36rpx;
   padding: 2rpx 14rpx;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-medium;
   line-height: 1.2;
-  color: $color-text-body;
+  color: $color-identity-dna-ink-mid;
 }
 
 .meta-detail {
@@ -568,7 +560,7 @@ onLoad(() => loadMessages())
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-normal;
   line-height: 1.4;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-card;
   word-break: break-all;
 }
 
@@ -589,13 +581,13 @@ onLoad(() => loadMessages())
 }
 
 .status-text--muted {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-card;
 }
 
 .message-chevron {
   align-self: center;
   font-size: $typography-font-size-sm;
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-card;
 }
 
 /* ---------- 分类空态 ---------- */
@@ -607,21 +599,20 @@ onLoad(() => loadMessages())
   min-height: 376rpx;
   padding: $spacing-xl;
   border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
+  background: $color-identity-dna-card;
   text-align: center;
 }
 
 .category-empty-glyph {
   font-size: 48rpx;
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-card;
 }
 
 .category-empty-text {
   margin-top: $spacing-md;
   font-size: $typography-font-size-base;
   line-height: 1.6;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-card;
 }
 
 /* ---------- 空态 / 失败 ---------- */
@@ -645,10 +636,9 @@ onLoad(() => loadMessages())
 }
 
 .state-icon--empty {
-  border: 1rpx solid $color-border-hairline;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
-  color: $color-text-muted;
+  border: 1rpx solid $color-identity-dna-hair-soft;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-ink-card;
 }
 
 .state-icon--error {
@@ -665,7 +655,7 @@ onLoad(() => loadMessages())
   font-size: $typography-font-size-2xl;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.4;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
 }
 
 .state-copy {
@@ -673,7 +663,7 @@ onLoad(() => loadMessages())
   margin-top: $spacing-md;
   font-size: $typography-font-size-base;
   line-height: 1.6;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-card;
 }
 
 .state-btn {
@@ -684,12 +674,11 @@ onLoad(() => loadMessages())
   margin-top: 40rpx;
   padding: 0 44rpx;
   border-radius: $border-radius-full;
-  background: $color-text-primary;
+  background: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.3;
-  color: $color-bg-card;
-  box-shadow: $shadow-sm;
+  color: $color-identity-dna-card;
 }
 
 .state-btn-glyph {
@@ -711,7 +700,6 @@ onLoad(() => loadMessages())
 }
 
 .skeleton-card {
-  box-shadow: $shadow-sm;
 }
 
 .skeleton-row {
@@ -723,14 +711,14 @@ onLoad(() => loadMessages())
 }
 
 .skeleton-row + .skeleton-row {
-  border-top: 1rpx solid $color-border-hairline;
+  border-top: 1rpx solid $color-identity-dna-hair-soft;
 }
 
 .sk-icon {
   width: 80rpx;
   height: 80rpx;
   border-radius: $border-radius-xl;
-  background: $color-border-subtle;
+  background: $color-identity-dna-hair;
   opacity: 0.5;
   animation: messages-skeleton-pulse 1.7s $animation-easing-default infinite;
 }
@@ -744,7 +732,7 @@ onLoad(() => loadMessages())
 .sk-line {
   display: block;
   border-radius: $border-radius-full;
-  background: $color-border-subtle;
+  background: $color-identity-dna-hair;
   opacity: 0.4;
   animation: messages-skeleton-pulse 1.7s $animation-easing-default infinite;
 }

@@ -7,6 +7,7 @@
  */
 import { computed, ref } from "vue"
 import { onLoad } from "@dcloudio/uni-app"
+import { redirectUnavailable } from "@/utils/unavailable.mjs"
 import { fetchNoticeDetail, confirmNotice, markNoticeRead } from "@/api/parent-notice"
 import { formatCommentTime } from "@/utils/time"
 import DnaPage from "@/dna/DnaPage.vue"
@@ -482,6 +483,7 @@ async function saveAttachment(att) {
 }
 
 onLoad((options) => {
+  if (options?.variant === "signup") return redirectUnavailable()
   const rawID = String(options?.id ?? "").trim()
   const id = Number(rawID)
   from.value = String(options?.from || "")
@@ -549,46 +551,48 @@ onLoad((options) => {
           <DnaCard
             v-for="(att, index) in attachments"
             :key="attachmentKey(att, index)"
-            custom-class="attachment-card"
+            :padded="false"
           >
-            <view
-              class="att-thumb"
-              :class="{ 'is-error': attachmentErrorReason(att, index) === 'load' }"
-              :aria-label="attachmentAriaLabel(att, index)"
-              @click="openPreview(index)"
-            >
-              <image
-                v-if="isImageAttachment(att) && attachmentErrorReason(att, index) !== 'load'"
-                class="att-image"
-                :src="att.file_url"
-                mode="aspectFill"
-                @error="onAttachmentError(att, index)"
-              />
-              <text v-else class="att-icon">{{ ICON.image }}</text>
-            </view>
-            <view class="att-copy" @click="openPreview(index)">
-              <text class="att-name">{{ att.file_name || `附件 ${index + 1}` }}</text>
-              <text class="att-meta">{{ attachmentMeta(att) }}</text>
-              <text v-if="attachmentErrorReason(att, index)" class="att-error">
-                {{ attachmentErrorText(att, index) }}
-              </text>
-            </view>
-            <view
-              v-if="attachmentErrorReason(att, index)"
-              class="att-action"
-              :class="{ 'is-busy': refreshingAttachment }"
-              @click="refreshAttachmentSignature(att)"
-            >
-              <text>{{ refreshingAttachment ? "刷新中…" : "刷新" }}</text>
-            </view>
-            <view
-              v-else-if="canSaveAttachment(att)"
-              class="att-action"
-              :class="{ 'is-busy': savingAttachment }"
-              :aria-label="`保存${att.file_name || '附件'}`"
-              @click="saveAttachment(att)"
-            >
-              <text class="att-action-glyph">{{ ICON.download }}</text>
+            <view class="attachment-card">
+              <view
+                class="att-thumb"
+                :class="{ 'is-error': attachmentErrorReason(att, index) === 'load' }"
+                :aria-label="attachmentAriaLabel(att, index)"
+                @click="openPreview(index)"
+              >
+                <image
+                  v-if="isImageAttachment(att) && attachmentErrorReason(att, index) !== 'load'"
+                  class="att-image"
+                  :src="att.file_url"
+                  mode="aspectFill"
+                  @error="onAttachmentError(att, index)"
+                />
+                <text v-else class="att-icon">{{ ICON.image }}</text>
+              </view>
+              <view class="att-copy" @click="openPreview(index)">
+                <text class="att-name">{{ att.file_name || `附件 ${index + 1}` }}</text>
+                <text class="att-meta">{{ attachmentMeta(att) }}</text>
+                <text v-if="attachmentErrorReason(att, index)" class="att-error">
+                  {{ attachmentErrorText(att, index) }}
+                </text>
+              </view>
+              <view
+                v-if="attachmentErrorReason(att, index)"
+                class="att-action"
+                :class="{ 'is-busy': refreshingAttachment }"
+                @click="refreshAttachmentSignature(att)"
+              >
+                <text>{{ refreshingAttachment ? "刷新中…" : "刷新" }}</text>
+              </view>
+              <view
+                v-else-if="canSaveAttachment(att)"
+                class="att-action"
+                :class="{ 'is-busy': savingAttachment }"
+                :aria-label="`保存${att.file_name || '附件'}`"
+                @click="saveAttachment(att)"
+              >
+                <text>{{ savingAttachment ? "保存中…" : "保存" }}</text>
+              </view>
             </view>
           </DnaCard>
         </view>
@@ -754,7 +758,7 @@ onLoad((options) => {
 
 .back-glyph {
   font-family: $typography-font-family-serif;
-  font-size: $typography-font-size-display3;
+  font-size: calc($typography-font-size-display3 / 2rpx * 1px);
   line-height: 1;
 }
 
@@ -817,8 +821,8 @@ onLoad((options) => {
   // 分类胶囊按文字收边，6/18rpx 不在 8rpx 间距梯度上。
   padding: 6rpx 18rpx;
   border-radius: $border-radius-full;
-  background: $color-identity-dna-orange-soft;
-  color: $color-identity-dna-orange-text;
+  background: $color-identity-dna-terracotta-soft;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-caption;
   font-weight: $typography-font-weight-medium;
   line-height: 1.4;
@@ -1017,12 +1021,8 @@ onLoad((options) => {
 }
 
 .att-action.is-busy {
-  opacity: 0.55;
-}
-
-.att-action-glyph {
-  font-family: remixicon;
-  font-size: $typography-font-size-xl;
+  background: $color-identity-dna-sage-pale;
+  pointer-events: none;
 }
 
 .no-confirm-row,
@@ -1059,14 +1059,14 @@ onLoad((options) => {
 }
 
 .revoked-note {
-  background: $color-identity-dna-orange-soft;
-  color: $color-identity-dna-orange-text;
+  background: $color-identity-dna-terracotta-soft;
+  color: $color-identity-dna-pine;
 }
 
 .read-error {
   display: block;
   margin-top: $spacing-sm;
-  color: $color-identity-dna-orange-text;
+  color: $color-identity-dna-danger;
   font-size: $typography-font-size-caption;
   line-height: 1.4;
 }
@@ -1115,8 +1115,10 @@ onLoad((options) => {
   line-height: 1;
 }
 
-.confirm-btn[disabled] {
-  opacity: 0.6;
+// 微信原生 disabled 样式会将“确认中”覆盖为浅灰色。
+.confirm-btn.is-busy[disabled] {
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-bone;
 }
 
 .confirm-icon {

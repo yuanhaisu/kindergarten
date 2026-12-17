@@ -203,165 +203,175 @@ onUnload(() => {
 </script>
 
 <template>
-  <view class="page">
-    <!-- 首屏加载 -->
-    <view v-if="loading" class="pass-card skeleton">
-      <view class="sk-pass-head">
-        <view class="sk sk-kicker" />
-        <view class="sk sk-pill" />
+  <scroll-view scroll-y class="pass-scroll">
+    <view class="page">
+      <!-- 首屏加载 -->
+      <view v-if="loading" class="pass-card skeleton">
+        <view class="sk-pass-head">
+          <view class="sk sk-kicker" />
+          <view class="sk sk-pill" />
+        </view>
+        <view class="sk sk-title" />
+        <view class="sk-persons">
+          <view class="sk sk-avatar" />
+          <view class="sk sk-arrow" />
+          <view class="sk sk-avatar" />
+        </view>
+        <view class="sk sk-qr" />
+        <view class="sk sk-line" />
+        <view class="sk sk-line sk-line--short" />
       </view>
-      <view class="sk sk-title" />
-      <view class="sk-persons">
-        <view class="sk sk-avatar" />
-        <view class="sk sk-arrow" />
-        <view class="sk sk-avatar" />
-      </view>
-      <view class="sk sk-qr" />
-      <view class="sk sk-line" />
-      <view class="sk sk-line sk-line--short" />
-    </view>
 
-    <!-- 网络/业务失败：独立错误态，不伪装成「未指定」 -->
-    <template v-else-if="error">
-      <view class="state-panel">
+      <!-- 网络/业务失败：独立错误态，不伪装成「未指定」 -->
+      <template v-else-if="error">
+        <view class="state-panel">
+          <view class="state-orb state-orb--danger"><text>!</text></view>
+          <text class="state-title">接送码加载失败</text>
+          <text class="state-copy">{{ error }}</text>
+          <button class="primary-btn" @click="loadData(false)">重试</button>
+          <text class="text-btn" @click="goHome">返回接送首页</text>
+        </view>
+        <view class="usage-card">
+          <text class="usage-title">使用说明</text>
+          <view class="usage-row">
+            <text class="usage-num">1</text>
+            <text class="usage-text">接孩子时向老师出示此二维码</text>
+          </view>
+          <view class="usage-row">
+            <text class="usage-num">2</text>
+            <text class="usage-text">老师核验后立即失效，不能重复使用</text>
+          </view>
+          <view class="usage-row">
+            <text class="usage-num">3</text>
+            <text class="usage-text">凭证当日有效，换人后旧码会自动失效</text>
+          </view>
+        </view>
+      </template>
+
+      <!-- 未指定今日接走人 -->
+      <view v-else-if="state === 'not_designated'" class="state-panel">
+        <view class="state-orb"><text>码</text></view>
+        <text class="state-title">{{ stateTitle }}</text>
+        <text class="state-copy">请先指定今日接走人，指定后即可获取接送码</text>
+        <button class="primary-btn" @click="goAuthorized">去指定今日接走人</button>
+      </view>
+
+      <!-- 今日接走人授权失效 -->
+      <view v-else-if="state === 'auth_invalid'" class="state-panel">
         <view class="state-orb state-orb--danger"><text>!</text></view>
-        <text class="state-title">接送码加载失败</text>
-        <text class="state-copy">{{ error }}</text>
-        <button class="primary-btn" @click="loadData(false)">重试</button>
-        <text class="text-btn" @click="goHome">返回接送首页</text>
+        <text class="state-title">{{ stateTitle }}</text>
+        <text class="state-copy">今天的接走人授权已失效，请重新指定一位有效授权人</text>
+        <button class="primary-btn" @click="goAuthorized">去重新指定</button>
       </view>
-      <view class="usage-card">
-        <text class="usage-title">使用说明</text>
-        <view class="usage-row">
-          <text class="usage-num">1</text>
-          <text class="usage-text">接孩子时向老师出示此二维码</text>
-        </view>
-        <view class="usage-row">
-          <text class="usage-num">2</text>
-          <text class="usage-text">老师核验后立即失效，不能重复使用</text>
-        </view>
-        <view class="usage-row">
-          <text class="usage-num">3</text>
-          <text class="usage-text">凭证当日有效，换人后旧码会自动失效</text>
-        </view>
+
+      <!-- 已核验：不展示二维码 -->
+      <view v-else-if="isVerified" class="state-panel">
+        <view class="state-orb state-orb--success"><text>✓</text></view>
+        <text class="state-title">{{ stateTitle }}</text>
+        <text class="state-copy">{{ studentName }} 已被接走，本码已失效</text>
+        <button class="primary-btn" @click="goHome">返回接送首页</button>
       </view>
-    </template>
 
-    <!-- 未指定今日接走人 -->
-    <view v-else-if="state === 'not_designated'" class="state-panel">
-      <view class="state-orb"><text>码</text></view>
-      <text class="state-title">{{ stateTitle }}</text>
-      <text class="state-copy">请先指定今日接走人，指定后即可获取接送码</text>
-      <button class="primary-btn" @click="goAuthorized">去指定今日接走人</button>
-    </view>
+      <!-- 有效凭证 -->
+      <template v-else-if="isActive">
+        <view class="pass-card" :class="{ 'is-expired': isExpired }">
+          <view class="pass-head">
+            <text class="pass-kicker">接送码</text>
+            <text class="status-pill" :class="statusClass">{{ statusLabel }}</text>
+          </view>
+          <text class="pass-title">{{ studentName }}的接送码</text>
 
-    <!-- 今日接走人授权失效 -->
-    <view v-else-if="state === 'auth_invalid'" class="state-panel">
-      <view class="state-orb state-orb--danger"><text>!</text></view>
-      <text class="state-title">{{ stateTitle }}</text>
-      <text class="state-copy">今天的接走人授权已失效，请重新指定一位有效授权人</text>
-      <button class="primary-btn" @click="goAuthorized">去重新指定</button>
-    </view>
-
-    <!-- 已核验：不展示二维码 -->
-    <view v-else-if="isVerified" class="state-panel">
-      <view class="state-orb state-orb--success"><text>✓</text></view>
-      <text class="state-title">{{ stateTitle }}</text>
-      <text class="state-copy">{{ studentName }} 已被接走，本码已失效</text>
-      <button class="primary-btn" @click="goHome">返回接送首页</button>
-    </view>
-
-    <!-- 有效凭证 -->
-    <template v-else-if="isActive">
-      <view class="pass-card" :class="{ 'is-expired': isExpired }">
-        <view class="pass-head">
-          <text class="pass-kicker">接送码</text>
-          <text class="status-pill" :class="statusClass">{{ statusLabel }}</text>
-        </view>
-        <text class="pass-title">{{ studentName }}的接送码</text>
-
-        <view class="person-row">
-          <view class="person-item">
-            <view class="avatar">
-              <image @error="onMediaError" v-if="studentPhoto" :src="studentPhoto" class="avatar-img" mode="aspectFill" />
-              <text v-else>{{ studentInitial }}</text>
+          <view class="person-row">
+            <view class="person-item">
+              <view class="avatar">
+                <image @error="onMediaError" v-if="studentPhoto" :src="studentPhoto" class="avatar-img" mode="aspectFill" />
+                <text v-else>{{ studentInitial }}</text>
+              </view>
+              <text class="person-name">{{ studentName }}</text>
+              <text class="person-tag">孩子</text>
             </view>
-            <text class="person-name">{{ studentName }}</text>
-            <text class="person-tag">孩子</text>
-          </view>
-          <text class="person-arrow">→</text>
-          <view class="person-item">
-            <view class="avatar avatar--person">
-              <image @error="onMediaError" v-if="personPhoto" :src="personPhoto" class="avatar-img" mode="aspectFill" />
-              <text v-else>{{ personInitial }}</text>
+            <text class="person-arrow">→</text>
+            <view class="person-item">
+              <view class="avatar avatar--person">
+                <image @error="onMediaError" v-if="personPhoto" :src="personPhoto" class="avatar-img" mode="aspectFill" />
+                <text v-else>{{ personInitial }}</text>
+              </view>
+              <text class="person-name">{{ personName }}</text>
+              <text class="person-tag">{{ personRelation }}</text>
             </view>
-            <text class="person-name">{{ personName }}</text>
-            <text class="person-tag">{{ personRelation }}</text>
+          </view>
+
+          <view class="tear">
+            <view class="tear-line" />
+            <view class="tear-notch tear-notch--left" />
+            <view class="tear-notch tear-notch--right" />
+          </view>
+
+          <view class="qr-panel">
+            <canvas canvas-id="pickupQr" id="pickupQr" class="qr-canvas" />
+            <view v-if="isExpired" class="qr-mask">
+              <text class="qr-mask-text">已过期 · 刷新后可用</text>
+            </view>
+            <view v-if="refreshing" class="qr-mask qr-mask--refresh">
+              <view class="spinner" />
+            </view>
+          </view>
+
+          <text class="expiry" :class="{ danger: isExpired }">{{ expireLabel }}</text>
+          <text class="pass-tip">请向老师出示此码，核验后一次有效</text>
+        </view>
+
+        <view class="actions">
+          <text v-if="isExpired" class="refresh-hint">刷新后即可继续使用</text>
+          <button class="primary-btn" :disabled="refreshing" @click="refresh">
+            {{ refreshing ? "刷新中…" : "刷新接送码" }}
+          </button>
+          <button class="outline-btn" @click="goAuthorized">更换今日接走人</button>
+        </view>
+
+        <view class="usage-card">
+          <text class="usage-title">使用说明</text>
+          <view class="usage-row">
+            <text class="usage-num">1</text>
+            <text class="usage-text">接孩子时向老师出示此二维码</text>
+          </view>
+          <view class="usage-row">
+            <text class="usage-num">2</text>
+            <text class="usage-text">老师核验后立即失效，不能重复使用</text>
+          </view>
+          <view class="usage-row">
+            <text class="usage-num">3</text>
+            <text class="usage-text">凭证当日有效，换人后旧码会自动失效</text>
           </view>
         </view>
-
-        <view class="tear">
-          <view class="tear-line" />
-          <view class="tear-notch tear-notch--left" />
-          <view class="tear-notch tear-notch--right" />
-        </view>
-
-        <view class="qr-panel">
-          <canvas canvas-id="pickupQr" id="pickupQr" class="qr-canvas" />
-          <view v-if="isExpired" class="qr-mask">
-            <text class="qr-mask-text">已过期 · 刷新后可用</text>
-          </view>
-          <view v-if="refreshing" class="qr-mask qr-mask--refresh">
-            <view class="spinner" />
-          </view>
-        </view>
-
-        <text class="expiry" :class="{ danger: isExpired }">{{ expireLabel }}</text>
-        <text class="pass-tip">请向老师出示此码，核验后一次有效</text>
-      </view>
-
-      <view class="actions">
-        <text v-if="isExpired" class="refresh-hint">刷新后即可继续使用</text>
-        <button class="primary-btn" :disabled="refreshing" @click="refresh">
-          {{ refreshing ? "刷新中…" : "刷新接送码" }}
-        </button>
-        <button class="outline-btn" @click="goAuthorized">更换今日接走人</button>
-      </view>
-
-      <view class="usage-card">
-        <text class="usage-title">使用说明</text>
-        <view class="usage-row">
-          <text class="usage-num">1</text>
-          <text class="usage-text">接孩子时向老师出示此二维码</text>
-        </view>
-        <view class="usage-row">
-          <text class="usage-num">2</text>
-          <text class="usage-text">老师核验后立即失效，不能重复使用</text>
-        </view>
-        <view class="usage-row">
-          <text class="usage-num">3</text>
-          <text class="usage-text">凭证当日有效，换人后旧码会自动失效</text>
-        </view>
-      </view>
-    </template>
-  </view>
+      </template>
+    </view>
+  </scroll-view>
 </template>
 
 <style scoped lang="scss">
+.pass-scroll {
+  height: 100vh;
+  height: calc(100vh - env(safe-area-inset-bottom));
+  background: $color-identity-dna-bone;
+}
+
 .page {
-  min-height: 100vh;
-  padding: $component-page-padding-y $component-page-padding-x calc(56rpx + env(safe-area-inset-bottom));
-  background: $color-bg-page;
+  box-sizing: border-box;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-base;
+  min-height: calc(100vh - env(safe-area-inset-bottom));
+  padding: $component-page-padding-y 40rpx 56rpx;
+  background: $color-identity-dna-bone;
 }
 
 /* 凭证卡 */
 .pass-card {
   position: relative;
   padding: $spacing-xl;
-  border: 1rpx solid $color-border-hairline;
+  border: 1rpx solid $color-identity-dna-hair;
   border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-md;
+  background: $color-identity-dna-card;
   overflow: hidden;
 }
 
@@ -375,7 +385,7 @@ onUnload(() => {
 .pass-kicker {
   font-size: $typography-font-size-sm;
   font-weight: 500;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-card;
 }
 
 .status-pill {
@@ -389,26 +399,27 @@ onUnload(() => {
 }
 
 .status-pill.is-success {
-  background: $color-semantic-success-bg;
-  color: $color-semantic-success;
+  background: $color-identity-dna-sage-soft;
+  color: $color-identity-dna-pine;
 }
 
 .status-pill.is-danger {
-  background: $color-semantic-danger-bg;
-  color: $color-semantic-danger;
+  background: $color-identity-dna-danger-soft;
+  color: $color-identity-dna-danger;
 }
 
 .status-pill.is-info {
-  background: $color-semantic-info-bg;
-  color: $color-semantic-info;
+  background: $color-identity-dna-blue-soft;
+  color: $color-identity-dna-info;
 }
 
 .pass-title {
   display: block;
   margin-top: 16rpx;
-  color: $color-text-primary;
-  font-size: $typography-font-size-xl;
-  font-weight: 600;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h2;
+  font-weight: $typography-font-weight-normal;
   line-height: 1.4;
 }
 
@@ -435,8 +446,8 @@ onUnload(() => {
   align-items: center;
   justify-content: center;
   border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-2xl;
   font-weight: 600;
   line-height: 1;
@@ -444,8 +455,8 @@ onUnload(() => {
 }
 
 .avatar--person {
-  background: $color-semantic-info-bg;
-  color: $color-semantic-info;
+  background: $color-identity-dna-blue-soft;
+  color: $color-identity-dna-info;
 }
 
 .avatar-img {
@@ -458,18 +469,18 @@ onUnload(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-sm;
   font-weight: 600;
 }
 
 .person-tag {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-xs;
 }
 
 .person-arrow {
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-xl;
 }
 
@@ -480,8 +491,8 @@ onUnload(() => {
   margin: 28rpx -32rpx;
   background: repeating-linear-gradient(
     90deg,
-    $color-border-hairline 0,
-    $color-border-hairline 10rpx,
+    $color-identity-dna-hair 0,
+    $color-identity-dna-hair 10rpx,
     transparent 10rpx,
     transparent 20rpx
   );
@@ -493,7 +504,7 @@ onUnload(() => {
   width: 52rpx;
   height: 52rpx;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
+  background: $color-identity-dna-bone;
 }
 
 .tear-notch--left {
@@ -514,9 +525,9 @@ onUnload(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1rpx solid $color-border-hairline;
+  border: 1rpx solid $color-identity-dna-hair;
   border-radius: $border-radius-xl;
-  background: $color-bg-card;
+  background: $color-identity-dna-card;
   overflow: hidden;
 }
 
@@ -544,22 +555,21 @@ onUnload(() => {
 .qr-mask-text {
   padding: $spacing-sm $spacing-lg;
   border-radius: $border-radius-full;
-  background: $color-bg-card;
-  color: $color-semantic-danger;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-danger;
   font-size: $typography-font-size-sm;
   font-weight: 600;
-  box-shadow: $shadow-sm;
 }
 
 .qr-mask--refresh {
-  background: $color-bg-card;
+  background: $color-identity-dna-card;
 }
 
 .spinner {
   width: 40rpx;
   height: 40rpx;
-  border: 4rpx solid $color-border-hairline;
-  border-top-color: $color-brand-primary;
+  border: 4rpx solid $color-identity-dna-hair;
+  border-top-color: $color-identity-dna-pine;
   border-radius: $border-radius-full;
   animation: spin 0.8s linear infinite;
 }
@@ -571,19 +581,19 @@ onUnload(() => {
 .expiry {
   display: block;
   margin-top: 20rpx;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-sm;
   text-align: center;
 }
 
 .expiry.danger {
-  color: $color-semantic-danger;
+  color: $color-identity-dna-danger;
 }
 
 .pass-tip {
   display: block;
   margin-top: 8rpx;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-sm;
   text-align: center;
 }
@@ -596,7 +606,7 @@ onUnload(() => {
 .refresh-hint {
   display: block;
   margin-bottom: 12rpx;
-  color: $color-semantic-danger;
+  color: $color-identity-dna-danger;
   font-size: $typography-font-size-sm;
   text-align: center;
 }
@@ -616,9 +626,8 @@ onUnload(() => {
 
 .primary-btn {
   border: 1rpx solid transparent;
-  background: $gradient-brand;
-  color: $color-text-on-brand;
-  box-shadow: $shadow-md;
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-bone;
 }
 
 .primary-btn[disabled] {
@@ -627,9 +636,9 @@ onUnload(() => {
 
 .outline-btn {
   margin-top: 16rpx;
-  border: 1rpx solid $color-brand-primary;
+  border: 1rpx solid $color-identity-dna-pine;
   background: transparent;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
 }
 
 .primary-btn::after,
@@ -641,16 +650,15 @@ onUnload(() => {
 .usage-card {
   margin-top: 28rpx;
   padding: 28rpx;
-  border: 1rpx solid $color-border-hairline;
+  border: 1rpx solid $color-identity-dna-hair;
   border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
+  background: $color-identity-dna-card;
 }
 
 .usage-title {
   display: block;
   margin-bottom: 20rpx;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
   font-weight: 600;
 }
@@ -670,8 +678,8 @@ onUnload(() => {
   align-items: center;
   justify-content: center;
   border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xs;
   font-weight: 600;
 }
@@ -679,7 +687,7 @@ onUnload(() => {
 .usage-text {
   flex: 1;
   min-width: 0;
-  color: $color-text-body;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-base;
   line-height: 1.6;
 }
@@ -701,40 +709,41 @@ onUnload(() => {
   justify-content: center;
   margin-bottom: 32rpx;
   border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-size: 56rpx;
   font-weight: 600;
 }
 
 .state-orb--danger {
-  background: $color-semantic-danger-bg;
-  color: $color-semantic-danger;
+  background: $color-identity-dna-danger-soft;
+  color: $color-identity-dna-danger;
 }
 
 .state-orb--success {
-  background: $color-semantic-success-bg;
-  color: $color-semantic-success-strong;
+  background: $color-identity-dna-sage-soft;
+  color: $color-identity-dna-pine;
 }
 
 .state-title {
-  color: $color-text-primary;
-  font-size: $typography-font-size-xl;
-  font-weight: 600;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-h2;
+  font-weight: $typography-font-weight-normal;
   line-height: 1.4;
 }
 
 .state-copy {
   max-width: 560rpx;
   margin: $spacing-md 0 40rpx;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-base;
   line-height: 1.6;
 }
 
 .text-btn {
   margin-top: 24rpx;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-base;
 }
 
@@ -752,7 +761,8 @@ onUnload(() => {
 
 .sk {
   display: block;
-  background: $color-border-hairline;
+  font-size: $typography-font-size-md;
+  background: $color-identity-dna-skeleton;
   border-radius: $border-radius-full;
   opacity: 0.45;
   animation: skPulse 1.6s $animation-easing-default infinite;

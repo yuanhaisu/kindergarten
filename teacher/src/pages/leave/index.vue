@@ -698,7 +698,7 @@ onPullDownRefresh(() => {
 }
 
 .stat-num.is-pending {
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
 }
 
 .stat-num.is-approved {
@@ -733,7 +733,7 @@ onPullDownRefresh(() => {
 .filter-sticky {
   margin: 20rpx (-$component-page-padding-x) 0;
   padding: $spacing-sm $component-page-padding-x;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 
 .filter-fixed {
@@ -746,7 +746,7 @@ onPullDownRefresh(() => {
   max-width: 430px;
   margin: 0 auto;
   padding: $spacing-sm $component-page-padding-x;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 
 .filter-fixed .filter-bar {
@@ -779,8 +779,8 @@ onPullDownRefresh(() => {
 }
 
 .filter-btn.is-active {
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-weight: $typography-font-weight-semibold;
   box-shadow: $shadow-sm;
 }
@@ -864,15 +864,15 @@ onPullDownRefresh(() => {
   align-items: center;
   justify-content: center;
   border-radius: $border-radius-full;
-  background: $gradient-brand-soft;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-semibold;
   line-height: 1;
 }
 
 .is-history .avatar {
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-muted;
 }
 
@@ -923,7 +923,7 @@ onPullDownRefresh(() => {
 }
 
 .status-pill.is-rejected {
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-muted;
 }
 
@@ -1011,7 +1011,7 @@ onPullDownRefresh(() => {
 }
 
 .btn-approve {
-  background: $gradient-brand;
+  background: $color-identity-dna-pine;
   color: $color-text-primary;
   box-shadow: $shadow-sm;
 }
@@ -1073,7 +1073,7 @@ onPullDownRefresh(() => {
   gap: $spacing-sm;
   padding: 20rpx $spacing-lg;
   border-radius: $border-radius-lg;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 
 .trace-row {
@@ -1139,9 +1139,9 @@ onPullDownRefresh(() => {
   border-radius: $border-radius-full;
   background-image: linear-gradient(
     90deg,
-    $color-bg-page 0%,
-    $color-brand-primary-bg 50%,
-    $color-bg-page 100%
+    $color-identity-dna-canvas-light 0%,
+    $color-identity-dna-sage-pale 50%,
+    $color-identity-dna-canvas-light 100%
   );
   background-size: 200% 100%;
   animation: leave-shimmer 1.6s linear infinite;
@@ -1226,7 +1226,7 @@ onPullDownRefresh(() => {
   border: 1rpx solid $color-border-hairline;
   border-radius: $border-radius-full;
   background: $color-bg-card;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
   box-shadow: $shadow-sm;
@@ -1296,7 +1296,7 @@ onPullDownRefresh(() => {
   padding: 20rpx $spacing-lg;
   border: 1rpx solid $color-border-hairline;
   border-radius: $border-radius-lg;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-primary;
   font-size: $typography-font-size-base;
   line-height: 1.5;

@@ -1,4 +1,5 @@
-<view class="ctb">
+<view wx:if="{{!sheetOpen}}" class="ctb-inset" aria-hidden="true"></view>
+<view wx:if="{{!sheetOpen}}" class="ctb">
   <view
     wx:for="{{list}}"
     wx:key="pagePath"

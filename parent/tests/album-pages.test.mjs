@@ -333,11 +333,26 @@ test("15 班级相册迁移 DNA B，默认展示精选与两列相册网格", as
   assert.match(h.source, /import DnaPage from "@\/dna\/DnaPage\.vue"/)
   assert.match(html, /班级相册/)
   assert.match(html, /本月精选/)
+  assert.match(html, /全部相册/)
   assert.match(html, /秋日远足/)
   assert.match(html, /手工课/)
   assert.match(html, /album-20\.jpg/)
   assert.match(html, /album-21\.jpg/)
   assert.ok(h.calls.some(([name, params]) => name === "classAlbums" && params.student_id === 7))
+})
+
+test("15 仅一个相册时只展示精选，不留下空网格", async (t) => {
+  const h = createHarness(t, albumIndexPage, {
+    albumList: { total: 1, classwide_enabled: true, list: [
+      { id: 20, title: "秋日远足", album_date: "2026-11-12", visible_photo_count: 1, cover_urls: ["https://cdn.test/album-20.jpg"] }
+    ] }
+  })
+  await h.load()
+  const html = await h.render()
+  assert.match(html, /小一班/)
+  assert.match(html, /共 1 个相册/)
+  assert.match(html, /秋日远足/)
+  assert.doesNotMatch(html, /全部相册|class="album-grid"/)
 })
 
 test("15 空态使用 DNA 状态块与回首页单一主动作", async (t) => {
@@ -380,12 +395,15 @@ test("15 孩子解析失败时不清空后继续请求，也不展示相册", as
 test("16 相册详情迁移 DNA B，媒体错误只刷新当前照片签名并保留预览索引", async (t) => {
   let version = 1
   let requests = 0
+  let release
+  const pending = new Promise(resolve => { release = resolve })
   const h = createHarness(t, albumDetailPage, {
     fetchers: {
       fetchParentClassAlbum: async (id, params) => {
         requests += 1
         assert.equal(params.student_id, 7)
         const current = version++
+        if (current === 2) await pending
         return { data: { id, title: "秋日远足", album_date: "2026-11-12", visible_photo_count: 2, photos: [
           { id: 1, file_url: `https://cdn.test/photo-1-v${current}.jpg`, thumb_url: `https://cdn.test/photo-1-thumb-v${current}.jpg` },
           { id: 2, file_url: `https://cdn.test/photo-2-v${current}.jpg`, thumb_url: `https://cdn.test/photo-2-thumb-v${current}.jpg` }
@@ -405,7 +423,16 @@ test("16 相册详情迁移 DNA B，媒体错误只刷新当前照片签名并�
   const refresh = h.api.refreshPhotoSignature(h.api.currentPhoto.value)
   h.api.stepPreview(-1)
   assert.equal(h.api.preview.value.index, before, "签名刷新期间不得切图串改当前照片")
+  const during = await h.render()
+  assert.match(during, /正在刷新图片/)
+  assert.doesNotMatch(during, /class="viewer-image"/)
+  assert.doesNotMatch(during, /class="viewer-actions"/)
+  await h.api.saveCurrent()
+  assert.equal(h.api.saving.value, false)
+  release()
   await refresh
+  assert.doesNotMatch(await h.render(), /正在刷新图片/)
+  assert.match(await h.render(), /class="viewer-actions"/)
   assert.equal(h.api.preview.value.index, before)
   assert.match(h.api.currentPhoto.value.file_url, /photo-2-v2\.jpg/)
   assert.equal(requests, 2)

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from "vue"
 import { onLoad } from "@dcloudio/uni-app"
+import { isHiddenPage, redirectUnavailable } from "@/utils/unavailable.mjs"
 import { ensureLogin } from "@/utils/login"
 import { hasModule, loadEntitlements } from "@/utils/entitlements"
 import { fetchGrowthReport } from "@/api/parent-growth"
@@ -184,11 +185,13 @@ function dimName(d) {
   return d.name || d.dim_name || ""
 }
 
-onLoad(() => loadData(false))
+const hidden = isHiddenPage("pages/growth/report")
+onLoad(() => hidden ? redirectUnavailable() : loadData(false))
 </script>
 
 <template>
-  <view v-if="locked" class="locked-state">
+  <view v-if="hidden" />
+  <view v-else-if="locked" class="locked-state">
     <text class="locked-title">成长报告未开通</text>
     <text class="locked-desc">本园暂未开通成长报告功能，请联系园所老师。</text>
   </view>

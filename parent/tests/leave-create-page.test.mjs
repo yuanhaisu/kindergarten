@@ -263,6 +263,7 @@ function createLeaveDetailHarness(t, overrides = {}) {
     fetchLeaveDetail: async () => ({ data: cancelledLeave }),
     cancelLeave: async () => ({ data: {} }),
     ...time,
+    readWechatNavigationMetrics: () => ({ height: 91 }),
     LEAVE_STATUS,
     leaveStatusLabel,
     leaveStatusTitle,
@@ -424,6 +425,7 @@ test("附件上传失败后可重试，成功附件按原契约进入提交负�
   await harness.load()
   fillValidForm(harness.api)
 
+  harness.api.optionalOpen.value = true
   harness.api.addPhotos()
   await harness.choose([{ path: "wxfile://proof.jpg", name: "proof.jpg", size: 1024 }])
   assert.equal(harness.api.photos.value[0].status, "failed")
@@ -458,6 +460,7 @@ test("附件遵守 3 张与单张 20MB 上限，20MB 边界可上传", async (t)
   await harness.load()
   const maxBytes = 20 * 1024 * 1024
 
+  harness.api.optionalOpen.value = true
   harness.api.addPhotos()
   await harness.choose([
     { path: "wxfile://one.jpg", name: "one.jpg", size: maxBytes },
@@ -469,6 +472,7 @@ test("附件遵守 3 张与单张 20MB 上限，20MB 边界可上传", async (t)
   assert.equal(harness.api.photos.value.length, 3)
   assert.equal(harness.calls.filter(([name]) => name === "uploadFile").length, 3)
   assert.ok(harness.toasts.some((toast) => /单张图片不能超过 20MB/.test(toast.title)))
+  harness.api.optionalOpen.value = true
   harness.api.addPhotos()
   assert.equal(harness.calls.filter(([name]) => name === "chooseImage").length, 1)
 })
@@ -666,4 +670,23 @@ test("孩子信息加载失败显示 DNA 错误态，重试成功后恢复表单
   assert.match(recoveredHtml, /乐乐 · 小一班/)
   assert.match(recoveredHtml, /新建请假/)
   assert.equal(attempts, 2)
+})
+
+test("请假类型说明默认值，展开选填区不改变必填校验和已填内容", async (t) => {
+  const harness = createLeaveHarness(t)
+  await harness.load()
+  const { api } = harness
+  api.form.value.reason = "事由测试"
+  const collapsed = await harness.render()
+  assert.match(collapsed, /选填，未选按“其他”处理/)
+  assert.match(collapsed, /填写接送人信息或添加附件/)
+  assert.doesNotMatch(collapsed, /contact-grid|upload-row/)
+  const missing = [...api.missing.value]
+  assert.deepEqual(missing, ["开始日期", "结束日期"])
+  api.optionalOpen.value = true
+  const expanded = await harness.render()
+  assert.match(expanded, /contact-grid/)
+  assert.match(expanded, /upload-row/)
+  assert.deepEqual(api.missing.value, missing)
+  assert.equal(api.form.value.reason, "事由测试")
 })

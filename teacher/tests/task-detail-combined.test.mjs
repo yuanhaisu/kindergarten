@@ -442,6 +442,25 @@ test("详情统计缺失或 null 显示暂不可用，真实队列 fallback 仍�
   assert.doesNotMatch(harness.text(), /0\/0/)
 })
 
+test("无提交时只保留一组分享和海报操作，仍可编辑任务", async (t) => {
+  const harness = createDetailHarness(t, {
+    fetchTeacherTaskDetail: async () => ({
+      data: {
+        task: recordTask,
+        stats: { current_participant_count: 0, total_students: 1, unsubmitted_count: 1 },
+        checkins: { list: [], total: 0 }
+      }
+    })
+  })
+  harness.load({ id: "7", from: "09" })
+  await flush()
+  const text = harness.text()
+  assert.match(text, /还没有家长提交/)
+  assert.match(text, /编辑任务/)
+  assert.equal(text.match(/保存海报/g)?.length, 1)
+  assert.equal(text.match(/转发给家长|分享任务/g)?.length, 1)
+})
+
 test("原生分享 payload 使用合成海报并打开老师端分享落地页", async (t) => {
   const harness = createDetailHarness(t, {
     fetchTeacherTaskDetail: async () => ({

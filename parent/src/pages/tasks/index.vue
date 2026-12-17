@@ -253,7 +253,6 @@ onReachBottom(loadMore)
 <template>
   <DnaPage bottom-space="48rpx" max-width="430px" class="tasks-page">
     <view class="page-head">
-      <text class="page-title">亲子任务</text>
       <text class="child-label">{{ childLabel }}</text>
       <text class="page-sub">{{ unbound ? "记录型任务 · 绑定孩子后可提交" : "记录型任务 · 提交后等老师看到" }}</text>
     </view>
@@ -369,22 +368,13 @@ onReachBottom(loadMore)
   margin-bottom: $spacing-xl;
 }
 
-.page-title {
+.child-label {
   display: block;
   color: $color-identity-dna-pine;
   font-family: $typography-font-family-serif;
   font-size: $typography-font-size-h1;
   font-weight: $typography-font-weight-normal;
   line-height: 1.35;
-  font-synthesis-weight: none;
-}
-
-.child-label {
-  display: block;
-  margin-top: $spacing-sm;
-  color: $color-identity-dna-ink-bone;
-  font-size: $typography-font-size-base;
-  line-height: 1.5;
   overflow-wrap: break-word;
 }
 

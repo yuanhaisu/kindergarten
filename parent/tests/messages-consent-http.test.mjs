@@ -29,6 +29,7 @@ test("消息入口 deferConsentRedirect 保留 40301 且不自动跳转", async 
   })
 
   const bindings = {
+    getSessionVersion: () => 0,
     config: { baseURL: "https://api.example" },
     uni: globalThis.uni,
     getCurrentPages() { return [] },

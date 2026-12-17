@@ -35,6 +35,11 @@
         </button>
       </header>
 
+      <section id="expired-notice" hidden>
+        <strong>成长记录已到期</strong>
+        <p>历史记录仍可查看，暂不可新增或编辑，请联系园所管理员续费。</p>
+        <a href="../06-growth-index/index.html" class="btn btn--ghost">查看历史记录</a>
+      </section>
       <section class="success-strip" id="success-strip" aria-live="polite" hidden>
         <span class="success-icon" aria-hidden="true">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.2 4.2L19 7"/></svg>
@@ -148,6 +153,7 @@
     </main>
 
     <div class="dock">
+      <div id="publish-error" role="alert" hidden>发布失败，内容已保留。</div>
       <div class="dock-meta">
         <span class="dock-scope" id="dock-scope">小一班 · 28 位家长可见</span>
         <span class="dock-hint" id="dock-hint">写一句即可发布</span>

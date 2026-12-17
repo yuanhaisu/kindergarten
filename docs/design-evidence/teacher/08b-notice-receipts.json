@@ -1,0 +1,1637 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-15T09:57:08.867Z",
+  "checkpoint": {
+    "uri": "docs/design-evidence/gate-checkpoint.json",
+    "sha256": "333aa87817fda4b7891a69068d2b9e860f36126697b2def27f48a7d4ef4c44a3"
+  },
+  "targets": [
+    {
+      "targetType": "design-surface",
+      "targetId": "08b-notice-receipts",
+      "tier": "v1",
+      "surface": "teacher",
+      "route": "pages/notice/index",
+      "source": "teacher/src/pages/notice/index.vue",
+      "query": null,
+      "designRef": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08b-notice-receipts",
+      "codeSha256": "977bd6b3a2dfadfe0659a173078c10c3bc9e3af439794a78c2bbe43231a71c76",
+      "depsSha": "5d06acb1ddbcb55d18d3017ae26f9cc3e7fc2ee5dfda3d76c595a94b19c7a237",
+      "designSha256": "425027b2bb4f3303b1d489891a8908f1f79243d8a94d8f02985803d27885a7b4",
+      "supportSha256": "13ad5f0414f5fa64524efb7524d99be0d45de5c176af859d4872a7d7c88f7a85",
+      "sharedSha256": "d9ff45c901c3f4b576c7bd39dbf915d0e718950d8cb04016ee1cf373ed06b06f",
+      "tokenSha256": "4cfca52cce87f5a6ef3c637ed86f5c292358eedea780794ecb6e0e87dddfd301",
+      "build": {
+        "sha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+        "commit": "fe101079773e64e9fc5b6c982d1272488e72faad",
+        "tree": "b3fe1e3a517a6699ae8e54f223a2362ddf035330",
+        "dirty": true,
+        "sourceSha256": "ffeb536e1b234f8e2be6eb86919fa3708193aa0675cd5ea3320f5df1517db673",
+        "designSourceSha256": "278a66a0895978f9c4d2465f7a5d352bd2e9f699ce8071854b1c9711c66594e6",
+        "createdAt": "2026-12-15T09:14:43.602Z"
+      },
+      "screenshots": [
+        {
+          "state": "default",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/default/shot.png",
+          "sha256": "c07a48084e6355ec00a4032c47dced24330af09ee320ba6c8ee08ace0077b022",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:42:59.030Z"
+        },
+        {
+          "state": "receipts-unread",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/receipts-unread/shot.png",
+          "sha256": "1c5d924169538fe2499c6b78f8a2bc418bdaf16eeb9116069d671d1c1710a24c",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:41:59.906Z"
+        },
+        {
+          "state": "empty",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/empty/shot.png",
+          "sha256": "6b8670df1ef65b062d55810ef2ecc54d1638af1c93459b87e35df70660c5573c",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:41:47.195Z"
+        },
+        {
+          "state": "remind-failed",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/remind-failed/shot.png",
+          "sha256": "46414e0f068470e1858d4acd657b0f1310849b5b0859ca7139060fc175114020",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:42:15.072Z"
+        },
+        {
+          "state": "remind-duplicate",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/remind-duplicate/shot.png",
+          "sha256": "7fbd054d68aa7accc601575e5646c5848ab4901ba7da1aad4eb207d78a6a8353",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:42:30.455Z"
+        },
+        {
+          "state": "share",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/share/shot.png",
+          "sha256": "28c9b56dca09f82bef7b6a23d344b2d684978c1c63866d60da68911756a1c2cd",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:42:44.276Z"
+        }
+      ],
+      "reviews": [
+        {
+          "state": "default",
+          "screenshotSha256": "c07a48084e6355ec00a4032c47dced24330af09ee320ba6c8ee08ace0077b022",
+          "reviewer": {
+            "state": "default",
+            "screenshotSha256": "c07a48084e6355ec00a4032c47dced24330af09ee320ba6c8ee08ace0077b022",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:53:29.823Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/default/reviewer.json",
+            "sha256": "55e8239112dbba51118d52863f0b4a27b36368dc440c5934e1c06155e376e61f"
+          },
+          "mcpVision": {
+            "state": "default",
+            "screenshotSha256": "c07a48084e6355ec00a4032c47dced24330af09ee320ba6c8ee08ace0077b022",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:53:57.832Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/default/vision.json",
+            "sha256": "11ff3774d8127ec1e502bce42b912de71ea7c6375f0aab96db0d8d980db070a0"
+          },
+          "semanticGate": {
+            "state": "default",
+            "verdict": "PASS",
+            "surface": "teacher",
+            "policySha256": "814f86f8f5debe9da3002074030673cb4bdc5db96861e51a5d4d269d000395d6",
+            "measuredAt": "2026-12-15T09:42:59.374Z",
+            "elements": [
+              {
+                "selector": ".receipt-title",
+                "computed": {
+                  "color": "rgb(23, 50, 32)",
+                  "backgroundColor": "rgba(0, 0, 0, 0)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "20px",
+                  "borderTopLeftRadius": "0px",
+                  "borderTopRightRadius": "0px",
+                  "borderBottomRightRadius": "0px",
+                  "borderBottomLeftRadius": "0px",
+                  "borderRadius": "0px"
+                },
+                "component": "DnaCard",
+                "variant": "default",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.3xl"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.pine"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native elements and styles"
+                }
+              },
+              {
+                "selector": ".receipt-tab.is-active",
+                "computed": {
+                  "color": "rgb(255, 255, 255)",
+                  "backgroundColor": "rgb(23, 50, 32)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "11.5px",
+                  "borderTopLeftRadius": "9999px",
+                  "borderTopRightRadius": "9999px",
+                  "borderBottomRightRadius": "9999px",
+                  "borderBottomLeftRadius": "9999px",
+                  "borderRadius": "9999px"
+                },
+                "component": "DnaButton",
+                "variant": "secondary",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.caption"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.card"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.pine"
+                      ]
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.borderRadius.full"
+                      ]
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native elements and styles"
+                }
+              },
+              {
+                "selector": ".receipt-name",
+                "computed": {
+                  "color": "rgb(23, 50, 32)",
+                  "backgroundColor": "rgba(0, 0, 0, 0)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "13px",
+                  "borderTopLeftRadius": "0px",
+                  "borderTopRightRadius": "0px",
+                  "borderBottomRightRadius": "0px",
+                  "borderBottomLeftRadius": "0px",
+                  "borderRadius": "0px"
+                },
+                "component": "DnaCard",
+                "variant": "default",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.base"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.pine"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native elements and styles"
+                }
+              }
+            ],
+            "referenceImage": {
+              "referencePage": "08b-notice-receipts",
+              "referenceState": "read",
+              "referenceQuery": null,
+              "designRef": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08b-notice-receipts",
+              "designSha256": "425027b2bb4f3303b1d489891a8908f1f79243d8a94d8f02985803d27885a7b4",
+              "screenshotSha256": "c07a48084e6355ec00a4032c47dced24330af09ee320ba6c8ee08ace0077b022",
+              "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/default/reference.png",
+              "sha256": "28e89dddaa20c10d7e421c7b4f8b81187a7b2beb451ff35ff80928a20123111f",
+              "width": 390,
+              "height": 844
+            },
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/default/semantic.json",
+            "sha256": "43b6a3ffd7148b71e59855c4c8d53968762291f572aec1fda3d837bbe2ab6937"
+          }
+        },
+        {
+          "state": "receipts-unread",
+          "screenshotSha256": "1c5d924169538fe2499c6b78f8a2bc418bdaf16eeb9116069d671d1c1710a24c",
+          "reviewer": {
+            "state": "receipts-unread",
+            "screenshotSha256": "1c5d924169538fe2499c6b78f8a2bc418bdaf16eeb9116069d671d1c1710a24c",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:53:29.823Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/receipts-unread/reviewer.json",
+            "sha256": "2e723aec11a9316922b669d86cae6afd94b4c6c6fbb6f7eec1962f0f367a9ae3"
+          },
+          "mcpVision": {
+            "state": "receipts-unread",
+            "screenshotSha256": "1c5d924169538fe2499c6b78f8a2bc418bdaf16eeb9116069d671d1c1710a24c",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:54:08.560Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/receipts-unread/vision.json",
+            "sha256": "bda28a4b230f8b8ec13af5a87e625d785512bb348891d33000667880df4e1b0f"
+          },
+          "semanticGate": {
+            "state": "receipts-unread",
+            "verdict": "PASS",
+            "surface": "teacher",
+            "policySha256": "814f86f8f5debe9da3002074030673cb4bdc5db96861e51a5d4d269d000395d6",
+            "measuredAt": "2026-12-15T09:42:00.227Z",
+            "elements": [
+              {
+                "selector": ".receipt-title",
+                "computed": {
+                  "color": "rgb(23, 50, 32)",
+                  "backgroundColor": "rgba(0, 0, 0, 0)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "20px",
+                  "borderTopLeftRadius": "0px",
+                  "borderTopRightRadius": "0px",
+                  "borderBottomRightRadius": "0px",
+                  "borderBottomLeftRadius": "0px",
+                  "borderRadius": "0px"
+                },
+                "component": "DnaCard",
+                "variant": "default",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.3xl"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.pine"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native elements and styles"
+                }
+              },
+              {
+                "selector": ".receipt-tab.is-active",
+                "computed": {
+                  "color": "rgb(255, 255, 255)",
+                  "backgroundColor": "rgb(23, 50, 32)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "11.5px",
+                  "borderTopLeftRadius": "9999px",
+                  "borderTopRightRadius": "9999px",
+                  "borderBottomRightRadius": "9999px",
+                  "borderBottomLeftRadius": "9999px",
+                  "borderRadius": "9999px"
+                },
+                "component": "DnaButton",
+                "variant": "secondary",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.caption"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.card"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.pine"
+                      ]
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.borderRadius.full"
+                      ]
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native elements and styles"
+                }
+              },
+              {
+                "selector": ".receipt-name",
+                "computed": {
+                  "color": "rgb(23, 50, 32)",
+                  "backgroundColor": "rgba(0, 0, 0, 0)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "13px",
+                  "borderTopLeftRadius": "0px",
+                  "borderTopRightRadius": "0px",
+                  "borderBottomRightRadius": "0px",
+                  "borderBottomLeftRadius": "0px",
+                  "borderRadius": "0px"
+                },
+                "component": "DnaCard",
+                "variant": "default",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.base"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.pine"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native elements and styles"
+                }
+              }
+            ],
+            "referenceImage": {
+              "referencePage": "08b-notice-receipts",
+              "referenceState": "default",
+              "referenceQuery": null,
+              "designRef": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08b-notice-receipts",
+              "designSha256": "425027b2bb4f3303b1d489891a8908f1f79243d8a94d8f02985803d27885a7b4",
+              "screenshotSha256": "1c5d924169538fe2499c6b78f8a2bc418bdaf16eeb9116069d671d1c1710a24c",
+              "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/receipts-unread/reference.png",
+              "sha256": "c8180e6b3b565e7ab8404733ca5a158396955c50f0d77557cdff80712ea847b4",
+              "width": 390,
+              "height": 844
+            },
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/receipts-unread/semantic.json",
+            "sha256": "fd1ae77b104e253a67cbacbb91e6808673b595ce18748c6b1a65673930404b1c"
+          }
+        },
+        {
+          "state": "empty",
+          "screenshotSha256": "6b8670df1ef65b062d55810ef2ecc54d1638af1c93459b87e35df70660c5573c",
+          "reviewer": {
+            "state": "empty",
+            "screenshotSha256": "6b8670df1ef65b062d55810ef2ecc54d1638af1c93459b87e35df70660c5573c",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:53:29.823Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/empty/reviewer.json",
+            "sha256": "dbfbb75bf4b21a82939b6bf669d4bcbc4237c9d689b2233bf0bd0f0caaa5b52e"
+          },
+          "mcpVision": {
+            "state": "empty",
+            "screenshotSha256": "6b8670df1ef65b062d55810ef2ecc54d1638af1c93459b87e35df70660c5573c",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:54:18.600Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/empty/vision.json",
+            "sha256": "5899f6ee027c912a9636fa323a492711009ae3d2b7c6479996bac29ff5479058"
+          },
+          "semanticGate": {
+            "state": "empty",
+            "verdict": "PASS",
+            "surface": "teacher",
+            "policySha256": "814f86f8f5debe9da3002074030673cb4bdc5db96861e51a5d4d269d000395d6",
+            "measuredAt": "2026-12-15T09:41:47.532Z",
+            "elements": [
+              {
+                "selector": ".receipt-title",
+                "computed": {
+                  "color": "rgb(23, 50, 32)",
+                  "backgroundColor": "rgba(0, 0, 0, 0)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "20px",
+                  "borderTopLeftRadius": "0px",
+                  "borderTopRightRadius": "0px",
+                  "borderBottomRightRadius": "0px",
+                  "borderBottomLeftRadius": "0px",
+                  "borderRadius": "0px"
+                },
+                "component": "DnaCard",
+                "variant": "default",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.3xl"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.pine"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native elements and styles"
+                }
+              },
+              {
+                "selector": ".receipt-tab.is-active",
+                "computed": {
+                  "color": "rgb(255, 255, 255)",
+                  "backgroundColor": "rgb(23, 50, 32)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "11.5px",
+                  "borderTopLeftRadius": "9999px",
+                  "borderTopRightRadius": "9999px",
+                  "borderBottomRightRadius": "9999px",
+                  "borderBottomLeftRadius": "9999px",
+                  "borderRadius": "9999px"
+                },
+                "component": "DnaButton",
+                "variant": "secondary",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.caption"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.card"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.pine"
+                      ]
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.borderRadius.full"
+                      ]
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native elements and styles"
+                }
+              },
+              {
+                "selector": ".receipt-state-title",
+                "computed": {
+                  "color": "rgb(23, 50, 32)",
+                  "backgroundColor": "rgba(0, 0, 0, 0)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "13px",
+                  "borderTopLeftRadius": "0px",
+                  "borderTopRightRadius": "0px",
+                  "borderBottomRightRadius": "0px",
+                  "borderBottomLeftRadius": "0px",
+                  "borderRadius": "0px"
+                },
+                "component": "DnaCard",
+                "variant": "default",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.base"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.pine"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native elements and styles"
+                }
+              }
+            ],
+            "referenceImage": {
+              "referencePage": "08b-notice-receipts",
+              "referenceState": "empty",
+              "referenceQuery": null,
+              "designRef": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08b-notice-receipts",
+              "designSha256": "425027b2bb4f3303b1d489891a8908f1f79243d8a94d8f02985803d27885a7b4",
+              "screenshotSha256": "6b8670df1ef65b062d55810ef2ecc54d1638af1c93459b87e35df70660c5573c",
+              "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/empty/reference.png",
+              "sha256": "d0c27bb1bba8edb335d11b8b542773796942d94fe0710c7f9d7ea2af24febaa5",
+              "width": 390,
+              "height": 844
+            },
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/empty/semantic.json",
+            "sha256": "64418ab334710c30cff0f4f35639ebe4ea3b40aff8413fe760e9a0e55ff4e8b0"
+          }
+        },
+        {
+          "state": "remind-failed",
+          "screenshotSha256": "46414e0f068470e1858d4acd657b0f1310849b5b0859ca7139060fc175114020",
+          "reviewer": {
+            "state": "remind-failed",
+            "screenshotSha256": "46414e0f068470e1858d4acd657b0f1310849b5b0859ca7139060fc175114020",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:53:29.823Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/remind-failed/reviewer.json",
+            "sha256": "97685cb5337015cf078a6585841592bf0f046223889e6d34f1bfe4f08974cd0b"
+          },
+          "mcpVision": {
+            "state": "remind-failed",
+            "screenshotSha256": "46414e0f068470e1858d4acd657b0f1310849b5b0859ca7139060fc175114020",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:54:33.135Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/remind-failed/vision.json",
+            "sha256": "0bedb5906018c25303483a1338d8569aa59472fc9220c5e7e2d6dcea6749c96f"
+          },
+          "semanticGate": {
+            "state": "remind-failed",
+            "verdict": "PASS",
+            "surface": "teacher",
+            "policySha256": "814f86f8f5debe9da3002074030673cb4bdc5db96861e51a5d4d269d000395d6",
+            "measuredAt": "2026-12-15T09:42:15.593Z",
+            "elements": [
+              {
+                "selector": ".receipt-title",
+                "computed": {
+                  "color": "rgb(23, 50, 32)",
+                  "backgroundColor": "rgba(0, 0, 0, 0)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "20px",
+                  "borderTopLeftRadius": "0px",
+                  "borderTopRightRadius": "0px",
+                  "borderBottomRightRadius": "0px",
+                  "borderBottomLeftRadius": "0px",
+                  "borderRadius": "0px"
+                },
+                "component": "DnaCard",
+                "variant": "default",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.3xl"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.pine"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native elements and styles"
+                }
+              },
+              {
+                "selector": ".receipt-tab.is-active",
+                "computed": {
+                  "color": "rgb(255, 255, 255)",
+                  "backgroundColor": "rgb(23, 50, 32)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "11.5px",
+                  "borderTopLeftRadius": "9999px",
+                  "borderTopRightRadius": "9999px",
+                  "borderBottomRightRadius": "9999px",
+                  "borderBottomLeftRadius": "9999px",
+                  "borderRadius": "9999px"
+                },
+                "component": "DnaButton",
+                "variant": "secondary",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.caption"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.card"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.pine"
+                      ]
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.borderRadius.full"
+                      ]
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native elements and styles"
+                }
+              },
+              {
+                "selector": ".receipt-name",
+                "computed": {
+                  "color": "rgb(23, 50, 32)",
+                  "backgroundColor": "rgba(0, 0, 0, 0)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "13px",
+                  "borderTopLeftRadius": "0px",
+                  "borderTopRightRadius": "0px",
+                  "borderBottomRightRadius": "0px",
+                  "borderBottomLeftRadius": "0px",
+                  "borderRadius": "0px"
+                },
+                "component": "DnaCard",
+                "variant": "default",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.base"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.pine"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native elements and styles"
+                }
+              },
+              {
+                "selector": ".receipt-action-error",
+                "computed": {
+                  "color": "rgb(168, 50, 58)",
+                  "backgroundColor": "rgba(0, 0, 0, 0)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "13px",
+                  "borderTopLeftRadius": "0px",
+                  "borderTopRightRadius": "0px",
+                  "borderBottomRightRadius": "0px",
+                  "borderBottomLeftRadius": "0px",
+                  "borderRadius": "0px"
+                },
+                "component": "DnaCard",
+                "variant": "default",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.base"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.danger"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native elements and styles"
+                }
+              }
+            ],
+            "referenceImage": {
+              "referencePage": "08b-notice-receipts",
+              "referenceState": "remind-failed",
+              "referenceQuery": null,
+              "designRef": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08b-notice-receipts",
+              "designSha256": "425027b2bb4f3303b1d489891a8908f1f79243d8a94d8f02985803d27885a7b4",
+              "screenshotSha256": "46414e0f068470e1858d4acd657b0f1310849b5b0859ca7139060fc175114020",
+              "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/remind-failed/reference.png",
+              "sha256": "869d24950056fbfd3feee3162ab8fdd8b8bf4e6f477feace5b3b8a44dcafe8f6",
+              "width": 390,
+              "height": 844
+            },
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/remind-failed/semantic.json",
+            "sha256": "2cec7305a5aaa93239594cce3aab539bf846e5dd5884bd599a106e260b8a3391"
+          }
+        },
+        {
+          "state": "remind-duplicate",
+          "screenshotSha256": "7fbd054d68aa7accc601575e5646c5848ab4901ba7da1aad4eb207d78a6a8353",
+          "reviewer": {
+            "state": "remind-duplicate",
+            "screenshotSha256": "7fbd054d68aa7accc601575e5646c5848ab4901ba7da1aad4eb207d78a6a8353",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:53:29.823Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/remind-duplicate/reviewer.json",
+            "sha256": "945a4e5e6e2d8c42420fa709103ceae4030a20e3acfa111e15b05a949331c818"
+          },
+          "mcpVision": {
+            "state": "remind-duplicate",
+            "screenshotSha256": "7fbd054d68aa7accc601575e5646c5848ab4901ba7da1aad4eb207d78a6a8353",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:54:48.053Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/remind-duplicate/vision.json",
+            "sha256": "05ae848feca6b2de36dbcb1a093e3f2e7294ddb5faff728360568a07bca896df"
+          },
+          "semanticGate": {
+            "state": "remind-duplicate",
+            "verdict": "PASS",
+            "surface": "teacher",
+            "policySha256": "814f86f8f5debe9da3002074030673cb4bdc5db96861e51a5d4d269d000395d6",
+            "measuredAt": "2026-12-15T09:42:30.966Z",
+            "elements": [
+              {
+                "selector": ".receipt-title",
+                "computed": {
+                  "color": "rgb(23, 50, 32)",
+                  "backgroundColor": "rgba(0, 0, 0, 0)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "20px",
+                  "borderTopLeftRadius": "0px",
+                  "borderTopRightRadius": "0px",
+                  "borderBottomRightRadius": "0px",
+                  "borderBottomLeftRadius": "0px",
+                  "borderRadius": "0px"
+                },
+                "component": "DnaCard",
+                "variant": "default",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.3xl"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.pine"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native elements and styles"
+                }
+              },
+              {
+                "selector": ".receipt-tab.is-active",
+                "computed": {
+                  "color": "rgb(255, 255, 255)",
+                  "backgroundColor": "rgb(23, 50, 32)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "11.5px",
+                  "borderTopLeftRadius": "9999px",
+                  "borderTopRightRadius": "9999px",
+                  "borderBottomRightRadius": "9999px",
+                  "borderBottomLeftRadius": "9999px",
+                  "borderRadius": "9999px"
+                },
+                "component": "DnaButton",
+                "variant": "secondary",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.caption"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.card"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.pine"
+                      ]
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.borderRadius.full"
+                      ]
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native elements and styles"
+                }
+              },
+              {
+                "selector": ".receipt-name",
+                "computed": {
+                  "color": "rgb(23, 50, 32)",
+                  "backgroundColor": "rgba(0, 0, 0, 0)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "13px",
+                  "borderTopLeftRadius": "0px",
+                  "borderTopRightRadius": "0px",
+                  "borderBottomRightRadius": "0px",
+                  "borderBottomLeftRadius": "0px",
+                  "borderRadius": "0px"
+                },
+                "component": "DnaCard",
+                "variant": "default",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.base"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.pine"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native elements and styles"
+                }
+              },
+              {
+                "selector": ".receipt-action-note",
+                "computed": {
+                  "color": "rgb(94, 107, 122)",
+                  "backgroundColor": "rgba(0, 0, 0, 0)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "11.5px",
+                  "borderTopLeftRadius": "0px",
+                  "borderTopRightRadius": "0px",
+                  "borderBottomRightRadius": "0px",
+                  "borderBottomLeftRadius": "0px",
+                  "borderRadius": "0px"
+                },
+                "component": "DnaCard",
+                "variant": "default",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.caption"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.inkCard"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native elements and styles"
+                }
+              }
+            ],
+            "referenceImage": {
+              "referencePage": "08b-notice-receipts",
+              "referenceState": "remind-success",
+              "referenceQuery": null,
+              "designRef": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08b-notice-receipts",
+              "designSha256": "425027b2bb4f3303b1d489891a8908f1f79243d8a94d8f02985803d27885a7b4",
+              "screenshotSha256": "7fbd054d68aa7accc601575e5646c5848ab4901ba7da1aad4eb207d78a6a8353",
+              "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/remind-duplicate/reference.png",
+              "sha256": "dbaf409135173662e61930b1f08827e87f098aadf4739bbd6598076ffc0c4d5e",
+              "width": 390,
+              "height": 844
+            },
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/remind-duplicate/semantic.json",
+            "sha256": "31a246fcdfd8e84d9d8574162519c1f3664669ab2094340b9de2e89f2b31f7f8"
+          }
+        },
+        {
+          "state": "share",
+          "screenshotSha256": "28c9b56dca09f82bef7b6a23d344b2d684978c1c63866d60da68911756a1c2cd",
+          "reviewer": {
+            "state": "share",
+            "screenshotSha256": "28c9b56dca09f82bef7b6a23d344b2d684978c1c63866d60da68911756a1c2cd",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:53:29.823Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/share/reviewer.json",
+            "sha256": "bfb7d3f76b558d203c60a3d1067519b48daaba4b07032fc841e2995c0fc57295"
+          },
+          "mcpVision": {
+            "state": "share",
+            "screenshotSha256": "28c9b56dca09f82bef7b6a23d344b2d684978c1c63866d60da68911756a1c2cd",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:55:00.062Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/share/vision.json",
+            "sha256": "37413768bc0778dc35fc6ec4ac936860277157f87518b74eeea65d427ec0e344"
+          },
+          "semanticGate": {
+            "state": "share",
+            "verdict": "PASS",
+            "surface": "teacher",
+            "policySha256": "814f86f8f5debe9da3002074030673cb4bdc5db96861e51a5d4d269d000395d6",
+            "measuredAt": "2026-12-15T09:42:44.615Z",
+            "elements": [
+              {
+                "selector": ".share-title",
+                "computed": {
+                  "color": "rgb(23, 50, 32)",
+                  "backgroundColor": "rgba(0, 0, 0, 0)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "16px",
+                  "borderTopLeftRadius": "0px",
+                  "borderTopRightRadius": "0px",
+                  "borderBottomRightRadius": "0px",
+                  "borderBottomLeftRadius": "0px",
+                  "borderRadius": "0px"
+                },
+                "component": "DnaCard",
+                "variant": "default",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.xl"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.pine"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native elements and styles"
+                }
+              },
+              {
+                "selector": ".share-card-title",
+                "computed": {
+                  "color": "rgb(23, 50, 32)",
+                  "backgroundColor": "rgba(0, 0, 0, 0)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "16px",
+                  "borderTopLeftRadius": "0px",
+                  "borderTopRightRadius": "0px",
+                  "borderBottomRightRadius": "0px",
+                  "borderBottomLeftRadius": "0px",
+                  "borderRadius": "0px"
+                },
+                "component": "DnaCard",
+                "variant": "default",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.xl"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.pine"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": []
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native elements and styles"
+                }
+              },
+              {
+                "selector": ".share-cancel",
+                "computed": {
+                  "color": "rgb(23, 50, 32)",
+                  "backgroundColor": "rgb(252, 250, 244)",
+                  "backgroundImage": "none",
+                  "boxShadow": "none",
+                  "fontSize": "13px",
+                  "borderTopLeftRadius": "9999px",
+                  "borderTopRightRadius": "9999px",
+                  "borderBottomRightRadius": "9999px",
+                  "borderBottomLeftRadius": "9999px",
+                  "borderRadius": "9999px"
+                },
+                "component": "DnaButton",
+                "variant": "secondary",
+                "source": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "byProperty": {
+                    "fontSize": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.typography.fontSize.base"
+                      ]
+                    },
+                    "color": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.pine"
+                      ]
+                    },
+                    "backgroundColor": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.color.identity.dna.cardSoft"
+                      ]
+                    },
+                    "borderRadius": {
+                      "origin": "stylesheet",
+                      "dynamic": false,
+                      "tokenPaths": [
+                        "shared.borderRadius.full"
+                      ]
+                    }
+                  },
+                  "implementation": "teacher/src/pages/notice/index.vue native elements and styles"
+                }
+              }
+            ],
+            "referenceImage": {
+              "referencePage": "08b-notice-receipts",
+              "referenceState": "share",
+              "referenceQuery": null,
+              "designRef": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08b-notice-receipts",
+              "designSha256": "425027b2bb4f3303b1d489891a8908f1f79243d8a94d8f02985803d27885a7b4",
+              "screenshotSha256": "28c9b56dca09f82bef7b6a23d344b2d684978c1c63866d60da68911756a1c2cd",
+              "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/share/reference.png",
+              "sha256": "5a2f4e8309159c97339ba3d19377d5e48f5a1fd8da91b82a4e4708e8dd5b9e23",
+              "width": 390,
+              "height": 844
+            },
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/share/semantic.json",
+            "sha256": "b82facde2cec2ca0ab13a7a7859459987cc36a2f3edf33c3844287aadd335a55"
+          }
+        }
+      ],
+      "interactions": [
+        {
+          "targetId": "08b-notice-receipts",
+          "route": "pages/notice/index",
+          "state": "default",
+          "start": "2026-12-15T09:42:47.102Z",
+          "action": "从列表打开详情与回执，验证 default 后返回列表",
+          "fixture": "local isolated receipt and reminder simulation",
+          "ok": true,
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "screenshotSha256": "c07a48084e6355ec00a4032c47dced24330af09ee320ba6c8ee08ace0077b022",
+          "timestamp": "2026-12-15T09:43:01.022Z",
+          "driver": "wechat_automator",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/default/interaction.json",
+          "sha256": "93f5f05d27a36992516f9b48ae548bc8536262f16075c9d40e4806b1c4bb979c"
+        },
+        {
+          "targetId": "08b-notice-receipts",
+          "route": "pages/notice/index",
+          "state": "receipts-unread",
+          "start": "2026-12-15T09:41:49.187Z",
+          "action": "从列表打开详情与回执，验证 receipts-unread 后返回列表",
+          "fixture": "local isolated receipt and reminder simulation",
+          "ok": true,
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "screenshotSha256": "1c5d924169538fe2499c6b78f8a2bc418bdaf16eeb9116069d671d1c1710a24c",
+          "timestamp": "2026-12-15T09:42:01.875Z",
+          "driver": "wechat_automator",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/receipts-unread/interaction.json",
+          "sha256": "6cc9c7ddca5d72a616842ede093e7e047d7bafcb001bf9208249a657ea4883a3"
+        },
+        {
+          "targetId": "08b-notice-receipts",
+          "route": "pages/notice/index",
+          "state": "empty",
+          "start": "2026-12-15T09:41:36.318Z",
+          "action": "从列表打开详情与回执，验证 empty 后返回列表",
+          "fixture": "local isolated receipt and reminder simulation",
+          "ok": true,
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "screenshotSha256": "6b8670df1ef65b062d55810ef2ecc54d1638af1c93459b87e35df70660c5573c",
+          "timestamp": "2026-12-15T09:41:49.184Z",
+          "driver": "wechat_automator",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/empty/interaction.json",
+          "sha256": "47c0c729bd347cfeb5d173d2ce6ca72a86ae9c49865b348ae266a4984b9f61c8"
+        },
+        {
+          "targetId": "08b-notice-receipts",
+          "route": "pages/notice/index",
+          "state": "remind-failed",
+          "start": "2026-12-15T09:42:01.878Z",
+          "action": "从列表打开详情与回执，验证 remind-failed 后返回列表",
+          "fixture": "local isolated receipt and reminder simulation",
+          "ok": true,
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "screenshotSha256": "46414e0f068470e1858d4acd657b0f1310849b5b0859ca7139060fc175114020",
+          "timestamp": "2026-12-15T09:42:17.251Z",
+          "driver": "wechat_automator",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/remind-failed/interaction.json",
+          "sha256": "6eb31e074ed6740f3f60aecfbd4dde561b4bf9728e287762eb23d4dfca6cb5b9"
+        },
+        {
+          "targetId": "08b-notice-receipts",
+          "route": "pages/notice/index",
+          "state": "remind-duplicate",
+          "start": "2026-12-15T09:42:17.254Z",
+          "action": "从列表打开详情与回执，验证 remind-duplicate 后返回列表",
+          "fixture": "local isolated receipt and reminder simulation",
+          "ok": true,
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "screenshotSha256": "7fbd054d68aa7accc601575e5646c5848ab4901ba7da1aad4eb207d78a6a8353",
+          "timestamp": "2026-12-15T09:42:32.619Z",
+          "driver": "wechat_automator",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/remind-duplicate/interaction.json",
+          "sha256": "c49707727a0f6a4f83a9c92338bea461c36fd8036e31df74a4afa3d5e124e44b"
+        },
+        {
+          "targetId": "08b-notice-receipts",
+          "route": "pages/notice/index",
+          "state": "share",
+          "start": "2026-12-15T09:42:32.622Z",
+          "action": "从列表打开详情与回执，验证 share 后返回列表",
+          "fixture": "local isolated receipt and reminder simulation",
+          "ok": true,
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "screenshotSha256": "28c9b56dca09f82bef7b6a23d344b2d684978c1c63866d60da68911756a1c2cd",
+          "timestamp": "2026-12-15T09:42:47.099Z",
+          "driver": "wechat_automator",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/share/interaction.json",
+          "sha256": "8c909010cbc394e0e9f78eedbaf2c7e29245243ceaf4af9cfe009b4db4ec78b1"
+        }
+      ],
+      "reviewer": {
+        "state": "default",
+        "screenshotSha256": "c07a48084e6355ec00a4032c47dced24330af09ee320ba6c8ee08ace0077b022",
+        "verdict": "PASS",
+        "reviewedAt": "2026-12-15T09:53:29.823Z",
+        "consoleErrors": 0,
+        "overflow": false,
+        "findings": [],
+        "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/default/reviewer.json",
+        "sha256": "55e8239112dbba51118d52863f0b4a27b36368dc440c5934e1c06155e376e61f"
+      },
+      "mcpVision": {
+        "state": "default",
+        "screenshotSha256": "c07a48084e6355ec00a4032c47dced24330af09ee320ba6c8ee08ace0077b022",
+        "verdict": "PASS",
+        "generatedAt": "2026-12-15T09:53:57.832Z",
+        "model": "deepseek-v4-flash-vision-exp",
+        "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/default/vision.json",
+        "sha256": "11ff3774d8127ec1e502bce42b912de71ea7c6375f0aab96db0d8d980db070a0"
+      },
+      "semanticGate": {
+        "state": "default",
+        "verdict": "PASS",
+        "surface": "teacher",
+        "policySha256": "814f86f8f5debe9da3002074030673cb4bdc5db96861e51a5d4d269d000395d6",
+        "measuredAt": "2026-12-15T09:42:59.374Z",
+        "elements": [
+          {
+            "selector": ".receipt-title",
+            "computed": {
+              "color": "rgb(23, 50, 32)",
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "backgroundImage": "none",
+              "boxShadow": "none",
+              "fontSize": "20px",
+              "borderTopLeftRadius": "0px",
+              "borderTopRightRadius": "0px",
+              "borderBottomRightRadius": "0px",
+              "borderBottomLeftRadius": "0px",
+              "borderRadius": "0px"
+            },
+            "component": "DnaCard",
+            "variant": "default",
+            "source": {
+              "origin": "stylesheet",
+              "dynamic": false,
+              "byProperty": {
+                "fontSize": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": [
+                    "shared.typography.fontSize.3xl"
+                  ]
+                },
+                "color": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": [
+                    "shared.color.identity.dna.pine"
+                  ]
+                },
+                "backgroundColor": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": []
+                },
+                "borderRadius": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": []
+                }
+              },
+              "implementation": "teacher/src/pages/notice/index.vue native elements and styles"
+            }
+          },
+          {
+            "selector": ".receipt-tab.is-active",
+            "computed": {
+              "color": "rgb(255, 255, 255)",
+              "backgroundColor": "rgb(23, 50, 32)",
+              "backgroundImage": "none",
+              "boxShadow": "none",
+              "fontSize": "11.5px",
+              "borderTopLeftRadius": "9999px",
+              "borderTopRightRadius": "9999px",
+              "borderBottomRightRadius": "9999px",
+              "borderBottomLeftRadius": "9999px",
+              "borderRadius": "9999px"
+            },
+            "component": "DnaButton",
+            "variant": "secondary",
+            "source": {
+              "origin": "stylesheet",
+              "dynamic": false,
+              "byProperty": {
+                "fontSize": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": [
+                    "shared.typography.fontSize.caption"
+                  ]
+                },
+                "color": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": [
+                    "shared.color.identity.dna.card"
+                  ]
+                },
+                "backgroundColor": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": [
+                    "shared.color.identity.dna.pine"
+                  ]
+                },
+                "borderRadius": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": [
+                    "shared.borderRadius.full"
+                  ]
+                }
+              },
+              "implementation": "teacher/src/pages/notice/index.vue native elements and styles"
+            }
+          },
+          {
+            "selector": ".receipt-name",
+            "computed": {
+              "color": "rgb(23, 50, 32)",
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "backgroundImage": "none",
+              "boxShadow": "none",
+              "fontSize": "13px",
+              "borderTopLeftRadius": "0px",
+              "borderTopRightRadius": "0px",
+              "borderBottomRightRadius": "0px",
+              "borderBottomLeftRadius": "0px",
+              "borderRadius": "0px"
+            },
+            "component": "DnaCard",
+            "variant": "default",
+            "source": {
+              "origin": "stylesheet",
+              "dynamic": false,
+              "byProperty": {
+                "fontSize": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": [
+                    "shared.typography.fontSize.base"
+                  ]
+                },
+                "color": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": [
+                    "shared.color.identity.dna.pine"
+                  ]
+                },
+                "backgroundColor": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": []
+                },
+                "borderRadius": {
+                  "origin": "stylesheet",
+                  "dynamic": false,
+                  "tokenPaths": []
+                }
+              },
+              "implementation": "teacher/src/pages/notice/index.vue native elements and styles"
+            }
+          }
+        ],
+        "referenceImage": {
+          "referencePage": "08b-notice-receipts",
+          "referenceState": "read",
+          "referenceQuery": null,
+          "designRef": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/08b-notice-receipts",
+          "designSha256": "425027b2bb4f3303b1d489891a8908f1f79243d8a94d8f02985803d27885a7b4",
+          "screenshotSha256": "c07a48084e6355ec00a4032c47dced24330af09ee320ba6c8ee08ace0077b022",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/default/reference.png",
+          "sha256": "28e89dddaa20c10d7e421c7b4f8b81187a7b2beb451ff35ff80928a20123111f",
+          "width": 390,
+          "height": 844
+        },
+        "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/08b-notice-receipts/default/semantic.json",
+        "sha256": "43b6a3ffd7148b71e59855c4c8d53968762291f572aec1fda3d837bbe2ab6937"
+      },
+      "generatedAt": "2026-12-15T09:57:08.864Z"
+    }
+  ]
+}

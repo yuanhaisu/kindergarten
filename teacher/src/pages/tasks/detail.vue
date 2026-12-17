@@ -26,6 +26,7 @@ import {
   isRecordTask,
   isTaskActive,
   recordResponsePayload,
+  reportTaskRequestFailure,
   visibleRecordResponse
 } from "@/utils/task-record.mjs"
 import {
@@ -179,7 +180,7 @@ async function loadTask() {
     return true
   } catch (e) {
     if (seq !== taskSeq) return false
-    console.error("[tasks-detail] load task failed:", e?.message || e)
+    reportTaskRequestFailure("detail", e)
     taskError.value = "任务详情加载失败"
     loadError.value = "任务详情加载失败"
     return false
@@ -614,10 +615,9 @@ onPullDownRefresh(refreshAll)
   <PageShell background="var(--color-identity-canvas-light)">
     <view class="page">
       <view class="page-head">
-        <view class="back" @click="goBack">‹</view>
+        <view class="back" role="button" aria-label="返回任务" @click="goBack">‹</view>
         <view class="head-copy">
-          <text class="page-title">亲子任务</text>
-          <text class="head-sub">{{ className || "本班" }}{{ task.title ? ` · ${task.title}` : "" }}</text>
+          <text class="head-sub">{{ className || "本班" }}</text>
         </view>
       </view>
 
@@ -874,12 +874,12 @@ onPullDownRefresh(refreshAll)
             <text class="settings-value">{{ structureLocked ? "有提交，结构已锁定" : "查看任务设置" }}</text>
             <text class="chev">›</text>
           </view>
-          <button class="settings-cell" open-type="share" :disabled="!sharePoster">
+          <button v-if="!isEmpty" class="settings-cell" open-type="share" :disabled="!sharePoster">
             <text class="settings-label">分享任务</text>
             <text class="settings-value">{{ sharePoster ? "扫码打开家长端" : "海报生成中…" }}</text>
             <text class="chev">›</text>
           </button>
-          <view class="settings-cell" @click="shareTaskCard">
+          <view v-if="!isEmpty" class="settings-cell" @click="shareTaskCard">
             <text class="settings-label">保存海报</text>
             <text class="settings-value">{{ shareBusy ? "生成中…" : "转发兜底" }}</text>
             <text class="chev">›</text>
@@ -996,10 +996,19 @@ onPullDownRefresh(refreshAll)
       id="task-share-canvas"
       style="position: fixed; left: -2000px; top: 0; width: 750px; height: 1320px;"
     />
+    <template #bottom>
+      <view class="gesture-inset" aria-hidden="true" />
+    </template>
   </PageShell>
 </template>
 
 <style scoped lang="scss">
+.gesture-inset {
+  height: env(safe-area-inset-bottom);
+  background: $color-identity-canvas-light;
+  pointer-events: none;
+}
+
 .page {
   display: flex;
   flex-direction: column;
@@ -1031,14 +1040,6 @@ onPullDownRefresh(refreshAll)
   display: flex;
   flex-direction: column;
   gap: $spacing-xs;
-}
-
-.page-title {
-  color: $color-identity-dna-pine;
-  font-family: $typography-font-family-serif;
-  font-size: $typography-font-size-h1;
-  font-weight: $typography-font-weight-normal;
-  line-height: 1.25;
 }
 
 .head-sub {
@@ -1075,7 +1076,7 @@ onPullDownRefresh(refreshAll)
   padding: 0 $spacing-sm;
   display: inline-flex;
   align-items: center;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-card-soft;
   color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
@@ -1101,8 +1102,9 @@ onPullDownRefresh(refreshAll)
   display: block;
   margin-top: $spacing-md;
   color: $color-identity-dna-pine;
-  font-size: $typography-font-size-2xl;
-  font-weight: $typography-font-weight-bold;
+  font-family: $typography-font-family-serif;
+  font-size: calc($typography-font-size-h1 / 2rpx * 1px);
+  font-weight: $typography-font-weight-normal;
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
@@ -1208,7 +1210,7 @@ onPullDownRefresh(refreshAll)
   align-items: center;
   justify-content: center;
   gap: $spacing-xs;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
@@ -1224,7 +1226,7 @@ onPullDownRefresh(refreshAll)
   // 数字胶囊为局部尺寸，tokens 暂无对应项。
   min-width: 32rpx;
   padding: 0 $spacing-xs;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-card-soft;
   font-size: $typography-font-size-xs;
   line-height: 1.5;
@@ -1272,7 +1274,7 @@ onPullDownRefresh(refreshAll)
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-sage-soft;
   color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
@@ -1299,7 +1301,7 @@ onPullDownRefresh(refreshAll)
 
 .trace-tag {
   padding: 0 $spacing-xs;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-card-soft;
   color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
@@ -1413,7 +1415,7 @@ onPullDownRefresh(refreshAll)
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-pine;
   color: $color-identity-dna-bone;
   font-family: inherit;
@@ -1459,7 +1461,7 @@ onPullDownRefresh(refreshAll)
 .supplement-badge {
   align-self: flex-start;
   padding: 0 $spacing-sm;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-sage-deep;
   color: $color-identity-dna-card;
   font-size: $typography-font-size-xs;
@@ -1551,6 +1553,7 @@ onPullDownRefresh(refreshAll)
 }
 
 .settings-cell {
+  font-size: calc($typography-font-size-2xl / 2rpx * 1px);
   // 设置行高度为局部排版值。
   width: 100%;
   min-height: 104rpx;
@@ -1659,7 +1662,7 @@ onPullDownRefresh(refreshAll)
 .sk {
   display: block;
   height: $spacing-lg;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-card-soft;
   animation: sk-pulse 1.3s $animation-easing-default infinite;
 }
@@ -1724,7 +1727,7 @@ onPullDownRefresh(refreshAll)
   width: 72rpx;
   height: 8rpx;
   margin: $spacing-md auto 0;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-hair;
 }
 
@@ -1848,7 +1851,7 @@ onPullDownRefresh(refreshAll)
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
 }
@@ -1875,10 +1878,15 @@ onPullDownRefresh(refreshAll)
 }
 
 .history-body {
+  box-sizing: border-box;
+  width: 100%;
   flex: 1;
   min-height: 0;
   max-height: 62vh;
-  padding: $spacing-lg;
+}
+
+.history-item:first-child {
+  margin-top: $spacing-lg;
 }
 
 .history-state {
@@ -1893,6 +1901,8 @@ onPullDownRefresh(refreshAll)
 }
 
 .history-item {
+  margin-left: $spacing-lg;
+  margin-right: $spacing-lg;
   display: flex;
   flex-direction: column;
   gap: $spacing-sm;
@@ -1917,7 +1927,7 @@ onPullDownRefresh(refreshAll)
 
 .history-event {
   padding: 0 $spacing-xs;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-card;
   color: $color-identity-dna-sage-deep;
   font-size: $typography-font-size-xs;
@@ -1966,7 +1976,7 @@ onPullDownRefresh(refreshAll)
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-card-soft;
   color: $color-identity-dna-pine-soft;
 }

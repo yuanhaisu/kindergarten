@@ -19,7 +19,7 @@ import { clearPendingEntry, readPendingEntry, resolveEntryAction } from "@/utils
 import { parseSceneTaskId } from "@/utils/taskScene"
 import { hasParentRole, routeAfterPhoneBind } from "@/utils/onboarding.mjs"
 import { toPhoneBindError } from "@/utils/authErrors.mjs"
-import { formatDateLabel, formatClock, formatYmd, localDateKey, todayKey } from "@/utils/time"
+import { formatDateLabel, formatYmd } from "@/utils/time"
 import DnaPage from "@/dna/DnaPage.vue"
 import DnaCard from "@/dna/DnaCard.vue"
 import DnaButton from "@/dna/DnaButton.vue"
@@ -99,6 +99,9 @@ const childMeta = computed(() =>
 )
 const childNote = computed(() => {
   const status = summary.value.attendance_label
+  if (summary.value.attendance_status === "leave") {
+    return summary.value.attendance_conflict ? "今日已请假，签到待园长核对。" : "今日已请假。"
+  }
   if (!status) return ""
   return summary.value.arrive_time
     ? `今天 ${status}，${summary.value.arrive_time} 到园。`
@@ -176,18 +179,13 @@ const tonightStatusText = computed(() => {
     return deadline ? `待提交 · 截止 ${deadline}` : "待提交"
   }
   if (tonightState.value === "waiting") return "等老师看到 · 仅本班老师可见"
-  const clock = formatClock(task.submitted_at)
-  if (!clock) return "已提交"
-  const day =
-    localDateKey(task.submitted_at) === todayKey()
-      ? "今天"
-      : formatDateLabel(localDateKey(task.submitted_at))
-  return ["已提交", [day, clock].filter(Boolean).join(" "), currentStudent.value.name]
-    .filter(Boolean)
-    .join(" · ")
+  return "老师已回应"
 })
 
-const tonightCtaText = computed(() => (tonightState.value === "pending" ? "去提交" : "看看详情"))
+const tonightCtaText = computed(() => {
+  if (tonightState.value === "pending") return "去提交"
+  return tonightState.value === "submitted" ? "查看回应" : "看看详情"
+})
 
 function feedCreator(feed) {
   if (feed.type === "notice") return feed.notice?.creator?.nickname || "园所通知"
@@ -595,9 +593,9 @@ onPullDownRefresh(() => loadHome())
       </view>
       <text class="bind-title">绑定孩子以查看在园信息</text>
       <text class="bind-desc">手机号已验证。请用班级老师提供的学号绑定孩子，绑定后即可查看通知、成长与接送。</text>
-      <DnaButton class="bind-phone-btn" type="primary" size="md" @click="goBindChild">
-        <text>去绑定孩子</text>
-      </DnaButton>
+      <view class="bind-child-action">
+        <DnaButton type="primary" size="md" pill @click="goBindChild">去绑定孩子</DnaButton>
+      </view>
       <text class="bind-help">学号由班级老师提供；遇到问题请联系老师</text>
     </DnaCard>
 
@@ -696,7 +694,9 @@ onPullDownRefresh(() => loadHome())
             <DnaStateBlock
               state="empty"
               title="暂无最新动态"
-              description="老师记录下孩子在园的瞬间后，会出现在这里。"
+              hide-empty-icon
+              action-size="sm"
+              description="老师发布的在园动态会显示在这里。"
               action-text="看看成长时光"
               @action="goGrowth"
             />
@@ -725,10 +725,20 @@ onPullDownRefresh(() => loadHome())
         </view>
       </template>
     </template>
+    <template #bottom>
+      <view class="home-tab-inset" aria-hidden="true" />
+    </template>
   </DnaPage>
 </template>
 
 <style scoped lang="scss">
+// Keep scrolling feed text out of the floating tab bar and gesture area.
+// DnaPage already reserves space at the end of the list.
+.home-tab-inset {
+  height: calc(120rpx + env(safe-area-inset-bottom));
+  background: $color-identity-dna-bone;
+}
+
 .home-head {
   padding-top: 16rpx;
 }
@@ -913,7 +923,7 @@ onPullDownRefresh(() => loadHome())
   border-radius: $border-radius-full;
   background: $color-identity-dna-orange;
   color: $color-identity-dna-pine;
-  font-size: $typography-font-size-xs2;
+  font-size: $typography-font-size-caption;
   font-weight: $typography-font-weight-semibold;
   line-height: 1;
 }
@@ -1206,7 +1216,12 @@ onPullDownRefresh(() => loadHome())
   line-height: 1.6;
 }
 
+.bind-child-action {
+  margin-top: $spacing-xl;
+}
+
 .bind-phone-btn {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;

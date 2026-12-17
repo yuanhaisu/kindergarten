@@ -5,7 +5,7 @@ import { fetchTeacherTasks } from "@/api/teacher-tasks"
 import { fetchTeacherClassInfo, fetchTeacherClassList } from "@/api/teacher-class"
 import { formatDateLabel, shanghaiTodayKey } from "@/utils/time"
 import { freqLabel } from "@/utils/tasks"
-import { isRecordTask, isTaskActive } from "@/utils/task-record.mjs"
+import { isRecordTask, isTaskActive, reportTaskRequestFailure } from "@/utils/task-record.mjs"
 import PageShell from "@/components/PageShell.vue"
 
 const FILTERS = [
@@ -22,6 +22,7 @@ const loading = ref(false)
 const hasLoaded = ref(false)
 const loadError = ref("")
 const filter = ref("all")
+const loadedFilter = ref("")
 const today = ref(shanghaiTodayKey())
 const classInfo = ref({})
 const classList = ref([])
@@ -46,6 +47,7 @@ const isFilteredEmpty = computed(
 const viewState = computed(() => {
   if (isInitialLoading.value) return "loading"
   if (hardError.value) return "error"
+  if (loadedFilter.value !== filter.value) return loading.value ? "loading" : "error"
   if (isAllEmpty.value) return "empty"
   return "normal"
 })
@@ -79,22 +81,25 @@ async function loadClassInfo() {
 
 async function loadTasks() {
   const seq = ++loadSeq
+  const requestedFilter = filter.value
   loading.value = true
   try {
     const res = await fetchTeacherTasks(
-      { page: 1, page_size: 100, filter: filter.value, record_only: true },
+      { page: 1, page_size: 100, filter: requestedFilter, record_only: true },
       { silent: true }
     )
     if (seq !== loadSeq) return
     const list = Array.isArray(res.data?.list) ? res.data.list : []
     taskList.value = list.filter(isRecordTask)
+    loadedFilter.value = requestedFilter
     stats.value = res.data?.stats || {}
     today.value = res.data?.business_date || shanghaiTodayKey()
     hasLoaded.value = true
     loadError.value = ""
+    return true
   } catch (e) {
     if (seq !== loadSeq) return
-    console.error("[tasks-index] load tasks failed:", e?.message || e)
+    reportTaskRequestFailure("list", e)
     loadError.value = "任务加载失败"
   } finally {
     if (seq === loadSeq) loading.value = false
@@ -102,8 +107,8 @@ async function loadTasks() {
 }
 
 async function handleRetry() {
-  await loadTasks()
-  if (!loadError.value) uni.showToast({ title: "已重新加载", icon: "none" })
+  if (loading.value) return
+  if (await loadTasks()) uni.showToast({ title: "已重新加载", icon: "none" })
 }
 
 function selectFilter(key) {
@@ -227,11 +232,10 @@ onShow(loadTasks)
     <view class="page">
       <view class="page-head">
         <view class="head-copy">
-          <text class="page-title">亲子任务</text>
-          <text class="head-sub">{{ classSubtitle }}</text>
+          <text class="page-title">{{ classSubtitle }}</text>
         </view>
         <button class="create-btn" aria-label="新建任务" @click="goCreate">
-          <text class="plus">＋</text>
+          <image class="plus" src="/static/icons/dna/task-add.svg" mode="aspectFit" aria-hidden="true" />
         </button>
       </view>
 
@@ -241,7 +245,7 @@ onShow(loadTasks)
         <text class="summary-pending">{{ summaryPending ?? "暂不可用" }} 条待回应</text>
       </view>
 
-      <view v-if="viewState !== 'loading' && viewState !== 'error' && !isAllEmpty" class="filters">
+      <view v-if="showSummary" class="filters">
         <view
           v-for="item in FILTERS"
           :key="item.key"
@@ -334,7 +338,7 @@ onShow(loadTasks)
 .page {
   display: flex;
   flex-direction: column;
-  gap: $spacing-xl;
+  gap: $spacing-md;
   padding-bottom: $spacing-2xl;
 }
 
@@ -355,18 +359,13 @@ onShow(loadTasks)
 .page-title {
   color: $color-identity-dna-pine;
   font-family: $typography-font-family-serif;
-  font-size: $typography-font-size-h1;
+  font-size: calc($typography-font-size-h1 / 2rpx * 1px);
   font-weight: $typography-font-weight-normal;
   line-height: 1.25;
 }
 
-.head-sub {
-  color: $color-identity-dna-ink-mid;
-  font-size: $typography-font-size-sm;
-  line-height: 1.4;
-}
-
 .create-btn {
+  font-size: calc($typography-font-size-2xl / 2rpx * 1px);
   flex: none;
   width: $component-input-height;
   height: $component-input-height;
@@ -374,15 +373,16 @@ onShow(loadTasks)
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-pine;
   color: $color-identity-dna-bone;
   box-shadow: none;
 }
 
 .plus {
-  font-size: $typography-font-size-lg;
-  line-height: 1;
+  display: block;
+  width: 42rpx;
+  height: 42rpx;
 }
 
 .summary {
@@ -408,13 +408,11 @@ onShow(loadTasks)
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: $spacing-sm $spacing-xs;
-  padding: $spacing-xs;
-  border: 1rpx solid $color-identity-dna-hair;
-  border-radius: $border-radius-dna-card;
-  background: $color-identity-dna-card;
 }
 
 .filter {
+  background: $color-identity-dna-card;
+  border: 1rpx solid $color-identity-dna-hair;
   grid-column: span 2;
   min-width: 0;
   min-height: $component-input-height;
@@ -422,7 +420,7 @@ onShow(loadTasks)
   align-items: center;
   justify-content: center;
   gap: $spacing-xs;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-medium;
@@ -447,7 +445,7 @@ onShow(loadTasks)
   // 计数胶囊是局部尺寸，tokens 暂无对应项。
   min-width: 32rpx;
   padding: 0 $spacing-xs;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-bone-cool;
   font-size: $typography-font-size-xs;
   line-height: 1.5;
@@ -468,6 +466,7 @@ onShow(loadTasks)
 
 .task-card,
 .skeleton-card {
+  font-size: calc($typography-font-size-2xl / 2rpx * 1px);
   width: 100%;
   box-sizing: border-box;
   margin: 0;
@@ -515,7 +514,7 @@ onShow(loadTasks)
   padding: 0 $spacing-sm;
   display: inline-flex;
   align-items: center;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-semibold;
 }
@@ -587,14 +586,14 @@ onShow(loadTasks)
 .progress-track {
   // 6px 进度条是局部视觉值，tokens 暂无对应项。
   height: 12rpx;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-hair-soft;
   overflow: hidden;
 }
 
 .progress-fill {
   height: 100%;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-sage-deep;
 }
 
@@ -675,7 +674,7 @@ onShow(loadTasks)
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-pine;
   color: $color-identity-dna-bone;
   font-size: $typography-font-size-md;
@@ -703,7 +702,7 @@ onShow(loadTasks)
 .sk {
   display: block;
   height: $spacing-lg;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-hair;
   animation: sk-pulse 1.3s $animation-easing-default infinite;
 }

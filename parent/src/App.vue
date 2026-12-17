@@ -78,6 +78,29 @@ onShow((options) => {
 // Remix Icon 字体（在 App.vue 中 @ 别名可被 Vite 正确解析）
 @import "@/static/fonts/remixicon.css";
 
+// 原生 tabBar 独立于页面树，借助 apply-shared 直接在组件根节点提供设计变量。
+// 原生胶囊与系统手势区之间不能露出可点击的列表项。
+.ctb-inset {
+  position: fixed;
+  z-index: 49;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: calc(120rpx + env(safe-area-inset-bottom));
+  background: $color-identity-dna-bone;
+}
+
+.ctb {
+  --color-identity-dna-hair: #{$color-identity-dna-hair};
+  --color-identity-dna-card: #{$color-identity-dna-card};
+  --color-identity-dna-sage-soft: #{$color-identity-dna-sage-soft};
+  --color-identity-dna-ink-soft: #{$color-identity-dna-ink-soft};
+  --color-identity-dna-pine: #{$color-identity-dna-pine};
+  --border-radius-full: #{$border-radius-full};
+  --typography-font-size-caption: #{$typography-font-size-caption};
+  --shadow-float: #{$shadow-float};
+}
+
 page {
   min-height: 100%;
   background: $color-bg-page;

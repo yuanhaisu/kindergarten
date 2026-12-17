@@ -871,7 +871,7 @@ onShow(() => {
   min-height: 56rpx;
   padding: 6rpx $component-badge-padding-x;
   border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
+  background: $color-identity-dna-sage-pale;
   color: $color-text-primary;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-medium;
@@ -880,7 +880,7 @@ onShow(() => {
 .scope-icon {
   flex: none;
   font-size: $typography-font-size-base;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
 }
 .scope-desc {
   margin-top: $spacing-md;
@@ -948,7 +948,7 @@ onShow(() => {
   min-height: 88rpx;
   padding: 0 36rpx;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
+  background: $color-identity-dna-pine;
   color: $color-text-on-brand;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-semibold;
@@ -1009,7 +1009,7 @@ onShow(() => {
   border-radius: $border-radius-xl;
 }
 .day-select:active {
-  background: $color-brand-primary-bg;
+  background: $color-identity-dna-sage-pale;
 }
 .date-badge {
   display: flex;
@@ -1028,13 +1028,13 @@ onShow(() => {
   font-variant-numeric: tabular-nums;
 }
 .date-badge.is-today {
-  border-color: $color-brand-primary-light;
-  color: $color-brand-primary-dark;
+  border-color: $color-identity-dna-sage-soft;
+  color: $color-identity-dna-pine;
   font-weight: $typography-font-weight-bold;
 }
 .agenda-group.is-selected .date-badge {
-  border-color: $color-brand-primary;
-  background: $color-brand-primary-dark;
+  border-color: $color-identity-dna-pine;
+  background: $color-identity-dna-pine;
   color: $color-text-on-brand;
 }
 .day-copy {
@@ -1064,7 +1064,7 @@ onShow(() => {
   border-radius: $border-radius-full;
 }
 .day-toggle:active {
-  background: $color-brand-primary-bg;
+  background: $color-identity-dna-sage-pale;
 }
 .day-chevron {
   font-size: $typography-font-size-xl;
@@ -1131,7 +1131,7 @@ onShow(() => {
 }
 .type-tag {
   flex: none;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-body;
 }
 .draft-tag {
@@ -1224,7 +1224,7 @@ onShow(() => {
   line-height: 1.25;
 }
 .event-action:active {
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 .event-action.is-danger:active {
   background: $color-semantic-danger-bg;
@@ -1357,13 +1357,13 @@ onShow(() => {
   line-height: 1.25;
 }
 .btn-primary {
-  background: $gradient-brand;
+  background: $color-identity-dna-pine;
   color: $color-text-on-brand;
   box-shadow: $shadow-md;
 }
 .btn-ghost {
-  border: 2rpx solid $color-brand-primary-light;
-  background: $color-brand-primary-bg;
+  border: 2rpx solid $color-identity-dna-sage-soft;
+  background: $color-identity-dna-sage-pale;
   color: $color-text-primary;
   box-shadow: $shadow-sm;
 }
@@ -1414,7 +1414,7 @@ onShow(() => {
   height: 112rpx;
   padding-bottom: $spacing-md;
   box-sizing: border-box;
-  border: 2rpx solid $color-brand-primary-light;
+  border: 2rpx solid $color-identity-dna-sage-soft;
   border-radius: $border-radius-lg;
   background: $color-bg-card;
   box-shadow: $shadow-sm;
@@ -1425,10 +1425,10 @@ onShow(() => {
   width: 40rpx;
   height: 6rpx;
   border-radius: $border-radius-full;
-  background: $color-brand-primary-light;
+  background: $color-identity-dna-sage-soft;
 }
 .empty-day {
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xl;
   font-weight: $typography-font-weight-semibold;
   line-height: 1;
@@ -1441,7 +1441,7 @@ onShow(() => {
   width: 16rpx;
   height: 16rpx;
   border-radius: $border-radius-full;
-  background: $color-brand-primary;
+  background: $color-identity-dna-pine;
 }
 
 /* ---------- 底部弹层 ---------- */
@@ -1512,7 +1512,7 @@ onShow(() => {
   font-size: $typography-font-size-xl;
 }
 .sheet-close:active {
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 .sheet-scroll {
   flex: 1;
@@ -1528,7 +1528,7 @@ onShow(() => {
   margin-bottom: $spacing-lg;
   padding: 20rpx $spacing-lg;
   border-radius: $border-radius-xl;
-  background: $color-brand-primary-bg;
+  background: $color-identity-dna-sage-pale;
 }
 .edit-note-mark {
   display: flex;
@@ -1612,7 +1612,7 @@ onShow(() => {
   gap: $spacing-md;
 }
 .input-button:active {
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 .input-button.is-invalid {
   border-color: $color-semantic-danger;
@@ -1649,8 +1649,8 @@ onShow(() => {
   line-height: 1.25;
 }
 .type-option.is-selected {
-  border-color: $color-brand-primary;
-  background: $color-brand-primary-bg;
+  border-color: $color-identity-dna-pine;
+  background: $color-identity-dna-sage-pale;
   color: $color-text-primary;
   font-weight: $typography-font-weight-semibold;
 }
@@ -1665,7 +1665,7 @@ onShow(() => {
   margin-top: $spacing-xl;
   padding: 20rpx $spacing-lg;
   border-radius: $border-radius-xl;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 .switch-copy {
   display: flex;
@@ -1692,7 +1692,7 @@ onShow(() => {
   width: 112rpx;
   height: 88rpx;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 .switch-track {
   display: flex;
@@ -1715,7 +1715,7 @@ onShow(() => {
   transition: transform $animation-duration-base $animation-easing-default;
 }
 .switch.is-on .switch-track {
-  background: $color-brand-primary;
+  background: $color-identity-dna-pine;
 }
 .switch.is-on .switch-thumb {
   transform: translateX(36rpx);
@@ -1773,7 +1773,7 @@ onShow(() => {
   margin-top: $spacing-sm;
   padding: 20rpx $spacing-lg;
   border-radius: $border-radius-xl;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 .change-row {
   display: flex;
@@ -1789,7 +1789,7 @@ onShow(() => {
   height: 10rpx;
   margin-top: 14rpx;
   border-radius: $border-radius-full;
-  background: $color-brand-primary;
+  background: $color-identity-dna-pine;
 }
 .change-label {
   color: $color-text-primary;
@@ -1893,7 +1893,7 @@ onShow(() => {
   border-left: 2rpx solid $color-border-subtle;
 }
 .wx-dialog-button:active {
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 .wx-dialog-button.is-strong {
   color: $color-text-primary;

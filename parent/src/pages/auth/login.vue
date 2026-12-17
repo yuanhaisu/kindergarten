@@ -307,7 +307,7 @@ onLoad(async () => {
   flex: none;
   width: 36rpx;
   height: 36rpx;
-  margin-top: 2rpx;
+  margin-top: 28rpx;
   border: 3rpx solid $color-identity-dna-pine;
   border-radius: $border-radius-sm;
   background: $color-identity-dna-card;

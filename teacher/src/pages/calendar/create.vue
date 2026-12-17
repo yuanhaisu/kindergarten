@@ -784,7 +784,7 @@ onLoad((options) => {
   padding: 0 24rpx;
   border: 2rpx solid $color-border-hairline;
   border-radius: $border-radius-lg;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   font-size: $typography-font-size-lg;
   line-height: 1.4;
   color: $color-text-primary;
@@ -821,8 +821,8 @@ onLoad((options) => {
   color: $color-text-body;
 }
 .type-pill.is-active {
-  border-color: $color-brand-primary;
-  background: $color-brand-primary-bg;
+  border-color: $color-identity-dna-pine;
+  background: $color-identity-dna-sage-pale;
   font-weight: 600;
   color: $color-text-primary;
 }
@@ -864,7 +864,7 @@ onLoad((options) => {
 .field-error.is-cell {
   margin: 0;
   padding: 0 28rpx 20rpx;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 
 .event-cell {
@@ -879,13 +879,13 @@ onLoad((options) => {
   text-align: left;
 }
 .event-cell.is-divided {
-  border-top: 2rpx solid $color-bg-page;
+  border-top: 2rpx solid $color-identity-dna-canvas-light;
 }
 .event-cell:active {
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 .event-cell.is-locked {
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 .cell-label {
   flex: 0 1 auto;
@@ -925,11 +925,11 @@ onLoad((options) => {
   min-height: 40rpx;
   padding: 0 12rpx;
   border-radius: $border-radius-sm;
-  background: $color-brand-primary-bg;
+  background: $color-identity-dna-sage-pale;
   font-size: $typography-font-size-xs;
   font-weight: 500;
   line-height: 1;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
 }
 .cell-chevron {
   font-size: $typography-font-size-base;
@@ -956,7 +956,7 @@ onLoad((options) => {
   padding: 20rpx 28rpx;
 }
 .switch-row.is-divided {
-  border-top: 2rpx solid $color-bg-page;
+  border-top: 2rpx solid $color-identity-dna-canvas-light;
 }
 .switch-copy {
   display: flex;
@@ -988,7 +988,7 @@ onLoad((options) => {
   transition: background 0.2s;
 }
 .switch-control.is-on {
-  background: $color-brand-primary;
+  background: $color-identity-dna-pine;
 }
 .switch-track {
   position: absolute;
@@ -1005,15 +1005,15 @@ onLoad((options) => {
 }
 .field.is-inset {
   padding: 20rpx 28rpx 32rpx;
-  border-top: 2rpx solid $color-bg-page;
+  border-top: 2rpx solid $color-identity-dna-canvas-light;
 }
 .card-note {
   display: flex;
   align-items: flex-start;
   gap: 10rpx;
   padding: 22rpx 28rpx;
-  border-top: 2rpx solid $color-bg-page;
-  background: $color-bg-page;
+  border-top: 2rpx solid $color-identity-dna-canvas-light;
+  background: $color-identity-dna-canvas-light;
   font-size: $typography-font-size-sm;
   line-height: 1.5;
   color: $color-text-muted;
@@ -1118,12 +1118,12 @@ onLoad((options) => {
 }
 .btn-draft {
   border: 2rpx solid $color-border-hairline;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-primary;
   box-shadow: $shadow-sm;
 }
 .btn-publish {
-  background: $gradient-brand;
+  background: $color-identity-dna-pine;
   color: $color-text-on-brand;
   box-shadow: $shadow-md;
 }
@@ -1137,11 +1137,11 @@ onLoad((options) => {
   box-shadow: none;
 }
 .btn-draft.is-disabled {
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-hint;
 }
 .btn-publish.is-disabled {
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-muted;
 }
 .btn-draft.is-loading,
@@ -1208,7 +1208,7 @@ onLoad((options) => {
   align-items: center;
   min-height: 104rpx;
   padding: 0 20rpx;
-  border-bottom: 2rpx solid $color-bg-page;
+  border-bottom: 2rpx solid $color-identity-dna-canvas-light;
 }
 .picker-btn {
   display: flex;
@@ -1306,7 +1306,7 @@ onLoad((options) => {
   margin: 14rpx 32rpx 0;
   padding: 20rpx 24rpx;
   border-radius: $border-radius-xl;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 .change-row {
   display: flex;
@@ -1322,7 +1322,7 @@ onLoad((options) => {
   height: 10rpx;
   margin-top: 16rpx;
   border-radius: $border-radius-full;
-  background: $color-brand-primary;
+  background: $color-identity-dna-pine;
 }
 .change-label {
   color: $color-text-primary;
@@ -1338,7 +1338,7 @@ onLoad((options) => {
 }
 .confirm-notify {
   margin-top: 24rpx;
-  border-top: 2rpx solid $color-bg-page;
+  border-top: 2rpx solid $color-identity-dna-canvas-light;
 }
 .confirm-actions {
   display: grid;
@@ -1351,7 +1351,7 @@ onLoad((options) => {
 .sk {
   display: block;
   border-radius: $border-radius-md;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   animation: sk-pulse 1.1s ease-in-out infinite alternate;
 }
 .sk-label {
@@ -1393,7 +1393,7 @@ onLoad((options) => {
   justify-content: space-between;
   gap: 20rpx;
   height: 104rpx;
-  border-bottom: 2rpx solid $color-bg-page;
+  border-bottom: 2rpx solid $color-identity-dna-canvas-light;
 }
 .sk-row:last-child {
   border-bottom: 0;
@@ -1468,7 +1468,7 @@ onLoad((options) => {
   margin-top: 8rpx;
   padding: 0 44rpx;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
+  background: $color-identity-dna-pine;
   color: $color-text-on-brand;
   font-size: $typography-font-size-md;
   font-weight: 500;

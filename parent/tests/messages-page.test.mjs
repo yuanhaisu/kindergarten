@@ -177,6 +177,30 @@ test("default：列表与未读请求都带当前孩子，unknown 不渲染", as
   assert.match(html, /乐乐/)
   assert.match(html, /孩子 7 的消息 1/)
   assert.doesNotMatch(html, /未知消息不得出现/)
+  assert.match(html, /共 1 条/)
+  assert.equal(harness.api.hasMore.value, false)
+})
+
+test("过滤未知来源后按接口返回的行数翻页，计数只包含可见消息", async (t) => {
+  const harness = createHarness(t, {
+    fetchMessages: async ({ page }) => ({
+      data: {
+        context: { kindergarten_id: 3, current_student_id: 7 },
+        list: page === 1
+          ? [scopedMessage(1, 7), scopedMessage(9, 0, { context: "unknown" })]
+          : [scopedMessage(2, 7)],
+        total: 3
+      }
+    })
+  })
+  await harness.load()
+  assert.equal(harness.api.hasMore.value, true)
+  assert.match(await harness.render(), /已显示 1 条/)
+  await harness.reachBottom()
+  assert.equal(harness.api.hasMore.value, false)
+  assert.match(await harness.render(), /共 2 条/)
+  await harness.reachBottom()
+  assert.equal(harness.calls.filter(([name]) => name === "fetchMessages").length, 2)
 })
 
 test("task-state：只按服务端固定标题前缀渲染 pending/responded，未知任务不默认补状态", async (t) => {

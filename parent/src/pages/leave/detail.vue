@@ -20,10 +20,12 @@ import {
   leaveTypeLabel
 } from "@/utils/leave"
 import DnaPage from "@/dna/DnaPage.vue"
+import { readWechatNavigationMetrics } from "@/dna/navigationLayout"
 import DnaCard from "@/dna/DnaCard.vue"
 import DnaButton from "@/dna/DnaButton.vue"
 import DnaStateBlock from "@/dna/DnaStateBlock.vue"
 
+const viewerTop = readWechatNavigationMetrics().height
 const STATUS_ICON = {
   pending: "/static/icons/dna/pine/icon-clock.svg",
   approved: "/static/icons/dna/pine/icon-check.svg",
@@ -195,6 +197,7 @@ function handleResubmit() {
 }
 
 function goBack() {
+  if (previewOpen.value) return closePreview()
   uni.navigateBack({
     fail: () => uni.redirectTo({ url: "/pages/leave/index" })
   })
@@ -349,7 +352,7 @@ onLoad(options => {
 </script>
 
 <template>
-  <DnaPage bottom-space="48rpx" max-width="430px">
+  <DnaPage bottom-space="48rpx" max-width="430px" custom-header>
     <view class="leave-head">
       <view class="page-bar">
         <view class="back-button" aria-label="返回" @click="goBack">
@@ -382,15 +385,17 @@ onLoad(options => {
     <view v-else class="detail-body">
       <text class="record-heading">{{ recordHeading }}</text>
 
-      <DnaCard :padded="false" custom-class="status-card" :class="'status--' + statusTone">
-        <view class="status-head">
-          <text class="status-overline">{{ dateTypeOverline }}</text>
-          <view class="status-icon">
-            <image class="status-icon-image" :src="statusIcon" mode="aspectFit" />
+      <DnaCard :padded="false" variant="soft">
+        <view class="status-card" :class="'status--' + statusTone">
+          <view class="status-head">
+            <text class="status-overline">{{ dateTypeOverline }}</text>
+            <view class="status-icon">
+              <image class="status-icon-image" :src="statusIcon" mode="aspectFit" />
+            </view>
           </view>
+          <text class="status-title">{{ statusTitle }}</text>
+          <text v-if="statusMeta" class="status-description">{{ statusMeta }}</text>
         </view>
-        <text class="status-title">{{ statusTitle }}</text>
-        <text v-if="statusMeta" class="status-description">{{ statusMeta }}</text>
       </DnaCard>
 
       <DnaCard custom-class="approval-card">
@@ -423,28 +428,30 @@ onLoad(options => {
         </view>
       </DnaCard>
 
-      <DnaCard :padded="false" custom-class="info-card">
-        <view class="info-row">
-          <text class="info-label">类型</text>
-          <text class="info-value">{{ leaveTypeLabel(detail) }}</text>
-        </view>
-        <view class="info-row">
-          <text class="info-label">开始</text>
-          <text class="info-value">{{ formatMonthDayWeekday(detail.start_date) }}</text>
-        </view>
-        <view class="info-row">
-          <text class="info-label">结束</text>
-          <text class="info-value">{{ formatMonthDayWeekday(detail.end_date) }}</text>
-        </view>
-        <view class="info-row">
-          <text class="info-label">天数</text>
-          <text class="info-value">{{ daysText }}</text>
-        </view>
-        <view v-if="hasContact" class="info-row">
-          <text class="info-label">接送人</text>
-          <view class="info-value info-value--stack">
-            <text v-if="contactName">{{ contactName }}</text>
-            <text v-if="contactPhone" class="info-sub">{{ contactPhone }}</text>
+      <DnaCard :padded="false">
+        <view class="info-card">
+          <view class="info-row">
+            <text class="info-label">类型</text>
+            <text class="info-value">{{ leaveTypeLabel(detail) }}</text>
+          </view>
+          <view class="info-row">
+            <text class="info-label">开始</text>
+            <text class="info-value">{{ formatMonthDayWeekday(detail.start_date) }}</text>
+          </view>
+          <view class="info-row">
+            <text class="info-label">结束</text>
+            <text class="info-value">{{ formatMonthDayWeekday(detail.end_date) }}</text>
+          </view>
+          <view class="info-row">
+            <text class="info-label">天数</text>
+            <text class="info-value">{{ daysText }}</text>
+          </view>
+          <view v-if="hasContact" class="info-row">
+            <text class="info-label">接送人</text>
+            <view class="info-value info-value--stack">
+              <text v-if="contactName">{{ contactName }}</text>
+              <text v-if="contactPhone" class="info-sub">{{ contactPhone }}</text>
+            </view>
           </view>
         </view>
       </DnaCard>
@@ -500,12 +507,12 @@ onLoad(options => {
       </view>
     </view>
 
-    <view v-if="previewOpen" class="viewer" @touchmove.stop.prevent>
+    <view v-if="previewOpen" class="viewer" :style="{ top: viewerTop + 'px' }" @touchmove.stop.prevent>
       <view class="viewer-scrim" @click="closePreview" />
       <view class="viewer-top">
         <text class="viewer-title">就医凭证</text>
         <view class="viewer-close" aria-label="关闭大图" @click="closePreview">
-          <image class="viewer-close-icon" src="/static/icons/dna/icon-close.svg" mode="aspectFit" />
+          <text class="viewer-close-icon" aria-hidden="true">×</text>
         </view>
       </view>
 
@@ -539,7 +546,7 @@ onLoad(options => {
           aria-label="上一张"
           @click="stepPreview(-1)"
         >
-          <image class="viewer-nav-icon" src="/static/icons/dna/icon-chevron-left.svg" mode="aspectFit" />
+          <text class="viewer-nav-icon" aria-hidden="true">‹</text>
         </view>
         <text class="viewer-count">第 {{ previewIndex + 1 }} / {{ attachments.length }} 张</text>
         <view
@@ -548,13 +555,13 @@ onLoad(options => {
           aria-label="下一张"
           @click="stepPreview(1)"
         >
-          <image class="viewer-nav-icon" src="/static/icons/dna/icon-chevron-right.svg" mode="aspectFit" />
+          <text class="viewer-nav-icon" aria-hidden="true">›</text>
         </view>
       </view>
 
       <view class="viewer-actions">
         <DnaButton
-          type="primary"
+          type="secondary"
           size="lg"
           pill
           :disabled="savingAttachment || previewError"
@@ -644,7 +651,6 @@ onLoad(options => {
 
 .status-card {
   padding: $spacing-lg $spacing-xl $spacing-xl;
-  background: $color-identity-dna-card-soft;
 }
 
 .status-head {
@@ -1035,7 +1041,6 @@ onLoad(options => {
 
 .viewer {
   position: fixed;
-  top: 0;
   right: 0;
   bottom: 0;
   left: 0;
@@ -1084,8 +1089,9 @@ onLoad(options => {
 }
 
 .viewer-close-icon {
-  width: $spacing-xl;
-  height: $spacing-xl;
+  color: $color-identity-dna-bone;
+  font-size: $typography-font-size-h1;
+  line-height: 1;
 }
 
 .viewer-stage {
@@ -1142,8 +1148,9 @@ onLoad(options => {
 }
 
 .viewer-nav-icon {
-  width: $spacing-xl;
-  height: $spacing-xl;
+  color: $color-identity-dna-bone;
+  font-size: $typography-font-size-h1;
+  line-height: 1;
 }
 
 .viewer-count {

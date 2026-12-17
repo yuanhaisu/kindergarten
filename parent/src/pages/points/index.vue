@@ -10,6 +10,7 @@
  */
 import { computed, ref } from "vue"
 import { onLoad } from "@dcloudio/uni-app"
+import { isHiddenPage, redirectUnavailable } from "@/utils/unavailable.mjs"
 import { ensureLogin } from "@/utils/login"
 import { getCurrentStudentId } from "@/utils/currentStudent"
 import {
@@ -322,13 +323,15 @@ function closeBadge() {
   sheetBadge.value = null
 }
 
+const hidden = isHiddenPage("pages/points/index")
 onLoad(() => {
+  if (hidden) return redirectUnavailable()
   loadData()
 })
 </script>
 
 <template>
-  <PageShell bottom-space="48rpx" max-width="430px">
+  <PageShell v-if="!hidden" bottom-space="48rpx" max-width="430px">
     <!-- ===== 英雄卡：等级 / 总分 / 班级名次 ===== -->
     <view v-if="showHero" class="hero-card">
       <view class="hero-glow" />

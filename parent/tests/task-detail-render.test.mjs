@@ -221,6 +221,8 @@ test("任务详情使用 DNA B 组件，并在照片上传前固定显示可见�
   assert.match(source, /<DnaPage\b/)
   assert.match(source, /<DnaCard\b/)
   assert.match(source, /<DnaButton\b/)
+  assert.match(source, /:disabled="!canSubmit"\s+muted-disabled/)
+  assert.doesNotMatch(source, /\.dock-submit\s*\{[^}]*background:/)
   assert.match(source, /<DnaStateBlock\b/)
   assert.doesNotMatch(source, /PageShell/)
   assert.doesNotMatch(source, /box-shadow\s*:|rgba?\(|#(?:ece6d7|173220|ffffff)\b/i)

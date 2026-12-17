@@ -95,6 +95,10 @@ const showError = computed(() => Boolean(loadError.value) && !hasLoaded.value)
 function isValidGrowthId(id) {
   return Number.isSafeInteger(id) && id > 0
 }
+function returnToGrowth() {
+  uni.switchTab({ url: "/pages/growth/index" })
+}
+
 const canRetry = computed(() => isValidGrowthId(logId.value))
 const locked = computed(() => unavailable.value || isInitialLoading.value || showError.value)
 
@@ -528,8 +532,8 @@ onUnload(() => boundaryWatch.stop())
       state="error"
       title="这条记录加载失败"
       description="网络异常，或老师已删除这条记录"
-      :action-text="canRetry ? (retrying ? '重试中…' : '重试') : ''"
-      @action="handleRetry"
+      :action-text="canRetry ? (retrying ? '重试中…' : '重试') : '返回成长时光'"
+      @action="canRetry ? handleRetry() : returnToGrowth()"
     />
 
     <!-- ===== 正常 ===== -->

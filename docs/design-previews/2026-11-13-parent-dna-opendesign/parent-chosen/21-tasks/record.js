@@ -244,7 +244,12 @@
   record.className = 'record-view';
   record.setAttribute('aria-label', '记录型任务');
 
-  if (variant === 'unbound') {
+  if (variant === 'empty' && lightEmpty) {
+    TaskFixtures.markTask(record, TaskFixtures.FIXTURES.record, 'empty');
+    lightEmpty.hidden = false;
+    record.appendChild(lightEmpty);
+    if (headSub) headSub.textContent = '记录型任务 · 提交后等老师看到';
+  } else if (variant === 'unbound') {
     TaskFixtures.markTask(record, TaskFixtures.FIXTURES.record, 'unbound');
     record.appendChild(buildUnbound());
     if (pageChild) pageChild.textContent = '未绑定孩子';
@@ -262,7 +267,7 @@
     if (headSub) headSub.textContent = '记录型任务 · 提交后等老师看到';
   }
 
-  [lightToday, lightSection, lightNote, lightEmpty].forEach(function (el) {
+  [lightToday, lightSection, lightNote, variant === 'empty' ? null : lightEmpty].forEach(function (el) {
     if (el) el.hidden = true;
   });
 

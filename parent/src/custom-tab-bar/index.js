@@ -20,6 +20,7 @@ Component({
   },
 
   data: {
+    sheetOpen: false,
     selected: 0,
     list: TABS
   },

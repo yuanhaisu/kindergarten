@@ -1457,7 +1457,7 @@
   const V1_STATES = new Set([
     "parent-withdrawn", "submitted", "sheet", "closed", "closed-next",
     "supplement", "supplement-sent", "sample-empty", "no-submissions",
-    "share-card", "expanded"
+    "share-card", "expanded", "error"
   ]);
   const rawState = params.get("state");
   // 未知与已移除的深链一律回落普通待回应态。
@@ -1550,5 +1550,16 @@
     setBackgroundInert(false);
   } else {
     TaskFixtures.markTask(taskCard, TASK, "pending");
+    if (requestedState === "error") {
+      const failure = $("task-detail-error");
+      panelPending.hidden = dock.hidden = true;
+      failure.hidden = false;
+      app.dataset.state = "error";
+      $("retry-detail").addEventListener("click", () => {
+        failure.hidden = true;
+        dock.hidden = false;
+        setMode("pending");
+      });
+    }
   }
 })();

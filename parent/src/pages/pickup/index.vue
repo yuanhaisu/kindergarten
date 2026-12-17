@@ -98,6 +98,7 @@ const statusMain = computed(() => {
   if (todayError.value && !todayInfo.value) return "状态暂不可用"
   if (!todayInfo.value) return todayResolved.value ? "状态暂不可用" : "加载中…"
   if (!todayState.value) return "状态暂不可用"
+  if (todayState.value === "not_arrived" && todayInfo.value.on_leave) return "今日已请假"
   return todayInfo.value.state_label || pickupStateLabel(todayState.value)
 })
 
@@ -116,6 +117,7 @@ const isAbnormal = computed(() => Boolean(todayInfo.value && todayInfo.value.is_
 
 const statusSubText = computed(() => {
   if (!todayInfo.value) return ""
+  if (todayState.value === "not_arrived" && todayInfo.value.on_leave) return "暂无入园登记"
   if (todayState.value === "not_arrived") return `截至 ${nowClock.value || "--:--"} 未入园`
   if (todayState.value === "in_park") {
     const meta = inEntry.value
@@ -133,8 +135,16 @@ const statusSubText = computed(() => {
   return ""
 })
 
+const leaveNote = computed(() => {
+  if (!todayState.value || !todayInfo.value?.on_leave) return ""
+  const parts = []
+  if (todayState.value !== "not_arrived") parts.push("今日已请假")
+  if (todayInfo.value.attendance_conflict) parts.push("签到待园长核对")
+  return parts.join(" · ")
+})
+
 const inMeta = computed(() => {
-  if (!inEntry.value) return "等待送入"
+  if (!inEntry.value) return todayInfo.value?.on_leave ? "未登记" : "等待送入"
   return [formatClock(inEntry.value.recorded_at), inEntry.value.pickup_name || "接送人未记录", inEntry.value.method_label]
     .filter(Boolean)
     .join(" · ")
@@ -146,6 +156,7 @@ const outMeta = computed(() => {
       .join(" · ")
   }
   if (todayState.value === "not_arrived") {
+    if (todayInfo.value?.on_leave) return "暂无接走记录"
     return pickupDeadline.value ? `到园后核验 · ${pickupDeadline.value} 后可接` : "到园后核验"
   }
   return pickupDeadline.value ? `等待接走 · ${pickupDeadline.value} 后可接` : "等待接走"
@@ -871,7 +882,7 @@ onPullDownRefresh(loadData)
         </view>
       </view>
 
-      <DnaCard custom-class="status-card">
+      <DnaCard class="status-card">
         <text class="card-overline">今天 · {{ todayDateText }}<text v-if="todayWeekday"> {{ todayWeekday }}</text></text>
         <view class="status-headline">
           <text class="status-title">{{ statusMain }}</text>
@@ -881,6 +892,7 @@ onPullDownRefresh(loadData)
         <text v-else-if="todayError" class="status-desc status-desc--error">{{ todayError }}</text>
         <text v-else-if="todayUnavailable" class="status-desc status-desc--error">今日状态暂不可用，请稍后重试</text>
 
+        <text v-if="leaveNote" class="status-desc">{{ leaveNote }}</text>
         <view v-if="todayInfo && (todayState !== 'picked_up' || inEntry || outEntry)" class="timeline" aria-label="今日接送进度">
           <view class="tl-step" :class="{ 'is-done': Boolean(inEntry) }">
             <view class="tl-dot" />
@@ -899,7 +911,7 @@ onPullDownRefresh(loadData)
         </view>
       </DnaCard>
 
-      <DnaCard v-if="todayState !== 'picked_up'" :padded="false" custom-class="designate-card">
+      <DnaCard v-if="todayState !== 'picked_up'" class="designate-card">
         <view class="designate-head">
           <text class="designate-title">今天谁来接</text>
           <DnaButton
@@ -928,7 +940,7 @@ onPullDownRefresh(loadData)
         <text v-if="designatedState === 'auth_invalid'" class="designate-desc">原接走人的授权已失效，请重新指定。</text>
       </DnaCard>
 
-      <DnaCard custom-class="code-card">
+      <DnaCard class="code-card">
         <view v-if="primaryAction.kind === 'code'" class="code-ready">
           <view class="code-head">
             <text class="code-title">接送码已就绪</text>
@@ -1068,7 +1080,7 @@ onPullDownRefresh(loadData)
 
 .pickup-overline {
   color: $color-identity-dna-ink-bone;
-  font-size: $typography-font-size-xs2;
+  font-size: $typography-font-size-caption;
   font-weight: $typography-font-weight-semibold;
   letter-spacing: 0.14em;
   line-height: 1.4;
@@ -1084,12 +1096,13 @@ onPullDownRefresh(loadData)
 }
 
 .status-card {
+  display: block;
   margin-bottom: $spacing-md;
 }
 
 .card-overline {
   color: $color-identity-dna-ink-card;
-  font-size: $typography-font-size-xs2;
+  font-size: $typography-font-size-caption;
   font-weight: $typography-font-weight-semibold;
   letter-spacing: 0.14em;
   line-height: 1.4;
@@ -1107,7 +1120,7 @@ onPullDownRefresh(loadData)
   min-width: 0;
   color: $color-identity-dna-pine;
   font-family: $typography-font-family-serif;
-  font-size: $typography-font-size-display3;
+  font-size: calc($typography-font-size-display3 / 2rpx * 1px);
   font-weight: $typography-font-weight-normal;
   line-height: 1.22;
 }
@@ -1170,14 +1183,14 @@ onPullDownRefresh(loadData)
 
 .tl-note {
   color: $color-identity-dna-ink-card;
-  font-size: $typography-font-size-xs2;
+  font-size: $typography-font-size-caption;
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
 
 .designate-card {
+  display: block;
   margin-bottom: $spacing-md;
-  padding: $spacing-sm $spacing-lg;
 }
 
 .designate-head {
@@ -1246,11 +1259,12 @@ onPullDownRefresh(loadData)
   display: block;
   margin-top: $spacing-xs;
   color: $color-identity-dna-terracotta-text;
-  font-size: $typography-font-size-xs2;
+  font-size: $typography-font-size-caption;
   line-height: 1.5;
 }
 
 .code-card {
+  display: block;
   margin-bottom: $spacing-md;
 }
 
@@ -1393,7 +1407,7 @@ onPullDownRefresh(loadData)
 
 .manage-sub {
   color: $color-identity-dna-ink-card;
-  font-size: $typography-font-size-xs2;
+  font-size: $typography-font-size-caption;
   line-height: 1.5;
 }
 
@@ -1419,7 +1433,7 @@ onPullDownRefresh(loadData)
   border-radius: $border-radius-full;
   background: $color-identity-dna-terracotta-soft;
   color: $color-identity-dna-pine;
-  font-size: $typography-font-size-xs2;
+  font-size: $typography-font-size-caption;
   font-weight: $typography-font-weight-medium;
   line-height: 1.5;
 }

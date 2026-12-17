@@ -87,7 +87,11 @@
     本周: (date) => date >= weekStart && date <= weekEnd
   };
 
+  const feedState = document.querySelector(".feed-state");
   function applyFeedFilter(label) {
+    feedState.hidden = true;
+    document.querySelector(".feed-list").hidden = false;
+    delete document.querySelector(".mp-app").dataset.feedState;
     const inRange = FEED_RANGES[label] || FEED_RANGES["今天"];
     let shown = 0;
     posts.forEach((post) => {
@@ -116,6 +120,24 @@
   });
 
   applyFeedFilter("今天");
+  const scene = pageQuery.get("state");
+  const scenes = {
+    loading: ["作品加载中", "正在加载班级作品…", ""],
+    empty: ["今天 0 条作品", "今天还没有作品", "记录孩子的瞬间，家长就能在这里看到。"],
+    error: ["作品暂不可用", "作品加载失败", "请检查网络后重试。"]
+  };
+  if (Object.hasOwn(scenes, scene)) {
+    const [subtitle, title, copy] = scenes[scene];
+    document.querySelector(".mp-app").dataset.feedState = scene;
+    document.querySelector(".feed-list").hidden = true;
+    feedSub.textContent = subtitle;
+    feedState.hidden = false;
+    feedState.querySelector("strong").textContent = title;
+    feedState.querySelector("p").textContent = copy;
+    const retry = feedState.querySelector("button");
+    retry.hidden = scene !== "error";
+    retry.addEventListener("click", () => applyFeedFilter("今天"));
+  }
 
   document.querySelectorAll(".mp-nav a").forEach((link) => {
     link.addEventListener("click", (event) => {

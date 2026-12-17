@@ -34,10 +34,13 @@ import {
 } from "@/utils/pickup-cache"
 import { todayKey } from "@/utils/time"
 import DnaPage from "@/dna/DnaPage.vue"
+import { readWechatNavigationMetrics, navigationBarStyle } from "@/dna/navigationLayout"
 import DnaCard from "@/dna/DnaCard.vue"
 import DnaButton from "@/dna/DnaButton.vue"
 import DnaStateBlock from "@/dna/DnaStateBlock.vue"
 
+const navigation = readWechatNavigationMetrics()
+const barStyle = navigationBarStyle(navigation)
 const ICON = {
   chevron: "/static/icons/dna/icon-chevron-right.svg",
   check: "/static/icons/dna/pine/icon-check.svg",
@@ -148,7 +151,10 @@ const phoneErrorText = computed(() => {
 const avatarPreview = computed(() => pendingAvatarPath.value || form.value.avatar)
 const canRemoveAvatar = computed(() => Boolean(pendingAvatarPath.value || avatarDirty.value))
 const sectionMeta = computed(() => (isEdit.value ? "手机号可留空" : "3 项必填"))
-const submitLabel = computed(() => (isEdit.value ? "保存修改" : "提交审核"))
+const submitLabel = computed(() => {
+  if (submitError.value) return "重试提交"
+  return isEdit.value ? "保存修改" : "提交审核"
+})
 
 const submitNote = computed(() => {
   if (contextLoading.value) return "正在加载…"
@@ -450,9 +456,9 @@ onLoad(options => {
 </script>
 
 <template>
-  <DnaPage :bottom-space="bottomSpace" max-width="430px">
-    <view class="page-head">
-      <view class="page-bar">
+  <DnaPage :bottom-space="bottomSpace" max-width="430px" custom-header>
+    <view class="page-head" :style="{ paddingTop: navigation.contentHeight + 'px' }">
+      <view class="page-bar" :style="barStyle">
         <view class="back-button" aria-label="返回授权人列表" @click="goBack">
           <image class="back-icon" src="/static/icons/dna/icon-chevron-left.svg" mode="aspectFit" />
         </view>
@@ -460,9 +466,6 @@ onLoad(options => {
         <view class="page-bar-side" />
       </view>
       <text class="page-title">{{ isEdit ? "编辑授权人" : "添加授权人" }}</text>
-      <text class="page-subtitle">
-        {{ isEdit ? `修改${studentName || "当前孩子"}的授权信息` : `为${studentName || "当前孩子"}添加一位可接送人` }}
-      </text>
     </view>
 
     <!-- ===== 首屏加载：上下文 + 表单骨架 ===== -->
@@ -508,152 +511,156 @@ onLoad(options => {
         <text class="section-meta">{{ sectionMeta }}</text>
       </view>
 
-      <DnaCard :padded="false" custom-class="form-card">
-        <view class="field" :class="{ 'is-error': nameError }">
-          <text class="field-label">姓名<text class="req">*</text></text>
-          <input
-            v-model="form.name"
-            class="field-input"
-            :class="{ 'is-focus': focusedField === 'name' }"
-            placeholder="请输入姓名"
-            :maxlength="20"
-            :disabled="formLocked"
-            @focus="focusedField = 'name'"
-            @blur="onNameBlur"
-          />
-          <text v-if="nameError" class="field-error">请填写姓名</text>
-        </view>
-
-        <view class="field" data-field="phone" :class="{ 'is-error': phoneError }">
-          <text class="field-label">手机号<text v-if="!isEdit" class="req">*</text></text>
-          <input
-            :value="form.phone"
-            class="field-input"
-            :class="{ 'is-focus': focusedField === 'phone' }"
-            type="number"
-            :maxlength="11"
-            :placeholder="phonePlaceholder"
-            :disabled="formLocked"
-            @input="onPhoneInput"
-            @focus="focusedField = 'phone'"
-            @blur="onPhoneBlur"
-          />
-          <text v-if="phoneError" class="field-error">{{ phoneErrorText }}</text>
-          <text v-else-if="isEdit && editing?.phone && /\*/.test(String(editing.phone))" class="field-hint">
-            原手机号 {{ editing.phone }}；留空表示不修改
-          </text>
-        </view>
-
-        <!-- 短信 GAP #162：入口保留但不发请求、不声称已验证 -->
-        <view class="field">
-          <view class="field-label-row">
-            <text class="field-label">短信验证码</text>
-            <text class="field-optional">即将开放</text>
+      <DnaCard :padded="false">
+        <view class="form-card">
+          <view class="field" :class="{ 'is-error': nameError }">
+            <text class="field-label">姓名<text class="req">*</text></text>
+            <input
+              v-model="form.name"
+              class="field-input"
+              :class="{ 'is-focus': focusedField === 'name' }"
+              placeholder="请输入姓名"
+              :maxlength="20"
+              :disabled="formLocked"
+              @focus="focusedField = 'name'"
+              @blur="onNameBlur"
+            />
+            <text v-if="nameError" class="field-error">请填写姓名</text>
           </view>
-          <view class="sms-row">
-            <view class="sms-input"><text>短信验证即将开放</text></view>
-            <view class="sms-button"><text>获取验证码</text></view>
-          </view>
-          <text class="field-hint">短信通道暂未开放，验证码不参与本次提交。</text>
-        </view>
 
-        <view class="field">
-          <text class="field-label">与孩子关系<text class="req">*</text></text>
-          <view class="relation-row" :class="{ 'is-locked': formLocked }" @click="openRelation">
-            <text class="relation-value">{{ relationLabelText }}</text>
-            <image class="relation-chevron" :src="ICON.chevron" mode="aspectFit" />
+          <view class="field" data-field="phone" :class="{ 'is-error': phoneError }">
+            <text class="field-label">手机号<text v-if="!isEdit" class="req">*</text></text>
+            <input
+              :value="form.phone"
+              class="field-input"
+              :class="{ 'is-focus': focusedField === 'phone' }"
+              type="number"
+              :maxlength="11"
+              :placeholder="phonePlaceholder"
+              :disabled="formLocked"
+              @input="onPhoneInput"
+              @focus="focusedField = 'phone'"
+              @blur="onPhoneBlur"
+            />
+            <text v-if="phoneError" class="field-error">{{ phoneErrorText }}</text>
+            <text v-else-if="isEdit && editing?.phone && /\*/.test(String(editing.phone))" class="field-hint">
+              原手机号 {{ editing.phone }}；留空表示不修改
+            </text>
           </view>
-        </view>
 
-        <view v-if="!isEdit" class="field">
-          <view class="field-label-row">
-            <text class="field-label">身份证号</text>
-            <text class="field-optional">选填</text>
+          <!-- 短信 GAP #162：入口保留但不发请求、不声称已验证 -->
+          <view class="field">
+            <view class="field-label-row">
+              <text class="field-label">短信验证码</text>
+              <text class="field-optional">即将开放</text>
+            </view>
+            <view class="sms-row">
+              <view class="sms-input"><text>短信验证即将开放</text></view>
+              <view class="sms-button"><text>获取验证码</text></view>
+            </view>
+            <text class="field-hint">短信通道暂未开放，验证码不参与本次提交。</text>
           </view>
-          <input
-            :value="form.idCard"
-            class="field-input"
-            :class="{ 'is-focus': focusedField === 'idCard' }"
-            :maxlength="18"
-            placeholder="便于门卫核验"
-            :disabled="formLocked"
-            @input="onIdInput"
-            @focus="focusedField = 'idCard'"
-            @blur="focusedField = ''"
-          />
+
+          <view class="field">
+            <text class="field-label">与孩子关系<text class="req">*</text></text>
+            <view class="relation-row" :class="{ 'is-locked': formLocked }" @click="openRelation">
+              <text class="relation-value">{{ relationLabelText }}</text>
+              <image class="relation-chevron" :src="ICON.chevron" mode="aspectFit" />
+            </view>
+          </view>
         </view>
       </DnaCard>
 
       <view class="section-head">
-        <text class="section-title">有效期与照片</text>
+        <text class="section-title">授权资料</text>
         <view class="section-rule" />
         <text class="section-meta">按需设置</text>
       </view>
 
-      <DnaCard :padded="false" custom-class="extra-card">
-        <view class="field">
-          <text class="field-label">有效期<text class="req">*</text></text>
-          <view class="validity-seg">
-            <view
-              class="validity-option"
-              :class="{ 'is-active': form.authType === 'permanent', 'is-disabled': permanentLocked }"
-              @click="setAuthType('permanent')"
-            >
-              <text>长期授权</text>
+      <DnaCard :padded="false">
+        <view class="extra-card">
+          <view v-if="!isEdit" class="field">
+            <view class="field-label-row">
+              <text class="field-label">身份证号</text>
+              <text class="field-optional">选填</text>
             </view>
-            <view
-              class="validity-option"
-              :class="{ 'is-active': form.authType === 'temporary' }"
-              @click="setAuthType('temporary')"
-            >
-              <text>指定日期</text>
-            </view>
+            <input
+              :value="form.idCard"
+              class="field-input"
+              :class="{ 'is-focus': focusedField === 'idCard' }"
+              :maxlength="18"
+              placeholder="便于门卫核验"
+              :disabled="formLocked"
+              @input="onIdInput"
+              @focus="focusedField = 'idCard'"
+              @blur="focusedField = ''"
+            />
           </view>
-          <text v-if="permanentLocked" class="field-hint">
-            该接送人已设置到期日，如需改为长期，请删除后重新添加。
-          </text>
 
-          <picker
-            v-if="form.authType === 'temporary'"
-            mode="date"
-            :value="form.expireDate || minExpireDate"
-            :start="minExpireDate"
-            :disabled="formLocked"
-            @change="onExpireChange"
-          >
-            <view class="date-row" :class="{ 'is-error': expireError }">
-              <text class="date-value" :class="{ 'is-placeholder': !form.expireDate }">
-                {{ form.expireDate || "请选择到期日" }}
-              </text>
-              <image class="date-chevron" :src="ICON.chevron" mode="aspectFit" />
-            </view>
-          </picker>
-          <text v-if="expireError" class="field-error">请选择到期日</text>
-          <text v-else-if="form.authType === 'temporary'" class="field-hint">到期日当天仍可使用，次日自动失效。</text>
-        </view>
-
-        <view class="field">
-          <text class="field-label">接送人照片</text>
-          <view class="avatar-field">
-            <view v-if="avatarPreview" class="avatar-preview">
-              <image class="avatar-img" :src="avatarPreview" mode="aspectFill" />
-              <view v-if="canRemoveAvatar" class="avatar-remove" @click="removeAvatar">
-                <image class="avatar-remove-icon" src="/static/icons/dna/icon-close.svg" mode="aspectFit" />
+          <view class="field">
+            <text class="field-label">有效期<text class="req">*</text></text>
+            <view class="validity-seg">
+              <view
+                class="validity-option"
+                :class="{ 'is-active': form.authType === 'permanent', 'is-disabled': permanentLocked }"
+                @click="setAuthType('permanent')"
+              >
+                <text>长期授权</text>
+              </view>
+              <view
+                class="validity-option"
+                :class="{ 'is-active': form.authType === 'temporary' }"
+                @click="setAuthType('temporary')"
+              >
+                <text>指定日期</text>
               </view>
             </view>
-            <view v-else class="avatar-add" @click="pickAvatar">
-              <text class="avatar-plus">+</text>
-              <text class="avatar-add-text">上传照片</text>
-            </view>
-            <view class="avatar-copy">
-              <text class="avatar-title">{{ avatarPreview ? "已上传 1 张" : "上传接送人照片" }}</text>
-              <text class="avatar-sub" :class="{ 'is-error': avatarError }">
-                {{ uploadingAvatar ? "上传中…" : avatarError || "便于门卫核对身份，选填" }}
-              </text>
-              <view v-if="avatarPreview && !uploadingAvatar" class="avatar-actions">
-                <text class="avatar-action" @click="pickAvatar">更换</text>
-                <text v-if="avatarError" class="avatar-action" @click="retryAvatar">重试</text>
-                <text v-if="canRemoveAvatar" class="avatar-action avatar-action--danger" @click="removeAvatar">移除</text>
+            <text v-if="permanentLocked" class="field-hint">
+              该接送人已设置到期日，如需改为长期，请删除后重新添加。
+            </text>
+
+            <picker
+              v-if="form.authType === 'temporary'"
+              mode="date"
+              :value="form.expireDate || minExpireDate"
+              :start="minExpireDate"
+              :disabled="formLocked"
+              @change="onExpireChange"
+            >
+              <view class="date-row" :class="{ 'is-error': expireError }">
+                <text class="date-value" :class="{ 'is-placeholder': !form.expireDate }">
+                  {{ form.expireDate || "请选择到期日" }}
+                </text>
+                <image class="date-chevron" :src="ICON.chevron" mode="aspectFit" />
+              </view>
+            </picker>
+            <text v-if="expireError" class="field-error">请选择到期日</text>
+            <text v-else-if="form.authType === 'temporary'" class="field-hint">到期日当天仍可使用，次日自动失效。</text>
+          </view>
+
+          <view class="field">
+            <text class="field-label">接送人照片</text>
+            <view class="avatar-field">
+              <view v-if="avatarPreview" class="avatar-preview">
+                <image class="avatar-img" :src="avatarPreview" mode="aspectFill" />
+                <view v-if="canRemoveAvatar" class="avatar-remove" @click="removeAvatar">
+                  <image class="avatar-remove-icon" src="/static/icons/dna/icon-close.svg" mode="aspectFit" />
+                </view>
+              </view>
+              <view v-else class="avatar-add" @click="pickAvatar">
+                <text class="avatar-plus">+</text>
+                <text class="avatar-add-text">上传照片</text>
+              </view>
+              <view class="avatar-copy">
+                <text class="avatar-title">{{ avatarPreview ? "已上传 1 张" : "上传接送人照片" }}</text>
+                <text class="avatar-sub" :class="{ 'is-error': avatarError }">
+                  {{ uploadingAvatar ? "上传中…" : avatarError || "便于门卫核对身份，选填" }}
+                </text>
+                <view v-if="avatarPreview && !uploadingAvatar" class="avatar-actions">
+                  <text class="avatar-action" @click="pickAvatar">更换</text>
+                  <text v-if="avatarError" class="avatar-action" @click="retryAvatar">重试</text>
+                  <text v-if="canRemoveAvatar" class="avatar-action avatar-action--danger" @click="removeAvatar">移除</text>
+                </view>
               </view>
             </view>
           </view>
@@ -666,19 +673,21 @@ onLoad(options => {
         <text class="section-meta">按需开启</text>
       </view>
 
-      <DnaCard :padded="false" custom-class="perm-card">
-        <view
-          v-for="row in PERM_ROWS"
-          :key="row.key"
-          class="perm-row"
-          :class="{ 'is-on': form[row.key], 'is-locked': formLocked }"
-          @click="togglePerm(row.key)"
-        >
-          <view class="perm-copy">
-            <text class="perm-label">{{ row.label }}</text>
-            <text class="perm-sub">{{ row.sub }}</text>
+      <DnaCard :padded="false">
+        <view class="perm-card">
+          <view
+            v-for="row in PERM_ROWS"
+            :key="row.key"
+            class="perm-row"
+            :class="{ 'is-on': form[row.key], 'is-locked': formLocked }"
+            @click="togglePerm(row.key)"
+          >
+            <view class="perm-copy">
+              <text class="perm-label">{{ row.label }}</text>
+              <text class="perm-sub">{{ row.sub }}</text>
+            </view>
+            <view class="switch"><view class="switch-knob" /></view>
           </view>
-          <view class="switch"><view class="switch-knob" /></view>
         </view>
       </DnaCard>
 
@@ -704,7 +713,6 @@ onLoad(options => {
       <view v-if="!loadError" class="submit-bar">
         <view v-if="submitError" class="fail-bar">
           <text class="fail-text">{{ submitError }}</text>
-          <view class="fail-retry" @click="handleSubmit"><text>重试</text></view>
         </view>
         <text class="submit-note" :class="{ 'is-blocked': submitBlocked }">{{ submitNote }}</text>
         <DnaButton
@@ -712,6 +720,7 @@ onLoad(options => {
           size="lg"
           pill
           class="submit-btn"
+          :disabled="contextLoading || submitting || submitted"
           :class="{ 'is-disabled': (submitBlocked || contextLoading || submitted) && !submitting, 'is-busy': submitting }"
           :aria-disabled="submitBlocked || contextLoading || submitted"
           @click="handleSubmit"
@@ -764,6 +773,14 @@ onLoad(options => {
 }
 
 .page-bar {
+  position: fixed;
+  z-index: 10;
+  top: 0;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  padding-inline: 40rpx;
+  background: $color-identity-dna-bone;
   display: grid;
   grid-template-columns: $component-input-height minmax(0, 1fr) $component-input-height;
   align-items: center;
@@ -815,21 +832,13 @@ onLoad(options => {
   line-height: 1.35;
 }
 
-.page-subtitle {
-  display: block;
-  margin-top: $spacing-sm;
-  color: $color-identity-dna-ink-bone;
-  font-size: $typography-font-size-base;
-  line-height: 1.6;
-}
-
 .form-area {
   transition: opacity $animation-duration-base $animation-easing-default;
 }
 
-// 提交中整块变暗并拒绝输入；底栏不在 form-area 内，保持可读
+// 提交时锁住输入，保留表单内容的可读性
 .form-area.is-busy {
-  opacity: 0.62;
+  opacity: 0.9;
   pointer-events: none;
 }
 
@@ -1414,7 +1423,7 @@ onLoad(options => {
   justify-content: space-between;
   gap: $spacing-md;
   margin-bottom: $spacing-md;
-  padding: 4rpx 4rpx 4rpx 24rpx;
+  padding: $spacing-md $spacing-lg;
   border-radius: $border-radius-xl;
   background: $color-identity-dna-danger-soft;
 }
@@ -1428,17 +1437,6 @@ onLoad(options => {
   overflow-wrap: anywhere;
 }
 
-.fail-retry {
-  flex: none;
-  min-width: 88rpx;
-  height: 88rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: $color-identity-dna-danger;
-  font-size: $typography-font-size-base;
-  font-weight: $typography-font-weight-semibold;
-}
 
 .submit-note {
   display: block;
@@ -1453,40 +1451,13 @@ onLoad(options => {
 }
 
 .submit-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: $spacing-md;
-  box-sizing: border-box;
+  display: block;
   width: 100%;
-  height: 96rpx;
   margin-top: $spacing-md;
-  padding: 0 32rpx;
-  border: none;
-  border-radius: $border-radius-full;
-  background: $color-identity-dna-pine;
-  color: $color-identity-dna-bone;
-  font-size: $typography-font-size-lg;
-  font-weight: $typography-font-weight-semibold;
-  line-height: 1;
-}
-
-.submit-btn::after {
-  border: none;
-}
-
-.submit-btn.is-disabled {
-  border-color: $color-identity-dna-hair;
-  background: $color-identity-dna-bone-cool;
-  color: $color-identity-dna-ink-card;
-}
-
-.submit-btn.is-busy {
-  background: $color-identity-dna-pine;
-  color: $color-identity-dna-bone;
 }
 
 .btn-spinner {
+  margin-right: $spacing-sm;
   width: 32rpx;
   height: 32rpx;
   border: 4rpx solid $color-identity-dna-sage-soft;

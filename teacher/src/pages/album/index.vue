@@ -1767,8 +1767,8 @@ onUnload(() => boundaryWatch.stop())
   width: 56rpx;
   height: 56rpx;
   border-radius: $border-radius-lg;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
 }
 
 .stat-icon--success {
@@ -1816,7 +1816,7 @@ onUnload(() => boundaryWatch.stop())
   padding: $spacing-xs;
   border: 1rpx solid $color-border-subtle;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 
 .status-chip + .status-chip {
@@ -1841,7 +1841,7 @@ onUnload(() => boundaryWatch.stop())
 .status-chip.is-active {
   border-color: $color-border-subtle;
   background: $color-bg-card;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
   font-weight: $typography-font-weight-semibold;
   box-shadow: $shadow-sm;
 }
@@ -1878,9 +1878,9 @@ onUnload(() => boundaryWatch.stop())
 }
 
 .filter-chip.is-active {
-  background: $color-brand-primary-bg;
-  border-color: $color-brand-primary;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  border-color: $color-identity-dna-pine;
+  color: $color-identity-dna-pine;
   font-weight: $typography-font-weight-semibold;
   box-shadow: $shadow-sm;
 }
@@ -1976,7 +1976,7 @@ onUnload(() => boundaryWatch.stop())
   overflow: hidden;
   border: 1rpx solid rgba($color-bg-card, 0.6);
   border-radius: $border-radius-lg;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 
 .cover-img {
@@ -2025,7 +2025,7 @@ onUnload(() => boundaryWatch.stop())
   padding: 4rpx $spacing-md;
   border: 1rpx solid rgba($color-border-hairline, 0.32);
   border-radius: $border-radius-full;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-medium;
   line-height: 1.4;
@@ -2078,8 +2078,8 @@ onUnload(() => boundaryWatch.stop())
 }
 
 .tag--work {
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
 }
 
 .tag--festival {
@@ -2089,7 +2089,7 @@ onUnload(() => boundaryWatch.stop())
 
 /* 发布状态：草稿中性、已发布成功色、已下架警告色 */
 .tag--status-draft {
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-muted;
 }
 
@@ -2127,10 +2127,10 @@ onUnload(() => boundaryWatch.stop())
   justify-content: center;
   min-height: 88rpx;
   padding: 0 $spacing-lg;
-  border: 1rpx solid rgba($color-brand-primary, 0.45);
+  border: 1rpx solid rgba($color-identity-dna-pine, 0.45);
   border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
   box-shadow: $shadow-sm;
@@ -2197,10 +2197,10 @@ onUnload(() => boundaryWatch.stop())
   width: 128rpx;
   height: 128rpx;
   margin-bottom: $spacing-xl;
-  border: 1rpx solid rgba($color-brand-primary, 0.35);
+  border: 1rpx solid rgba($color-identity-dna-pine, 0.35);
   border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
 }
 
 .state-icon.is-danger {
@@ -2375,7 +2375,7 @@ onUnload(() => boundaryWatch.stop())
   width: 100%;
   height: 96rpx;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
+  background: $color-identity-dna-pine;
   color: $color-text-primary;
   box-shadow: $shadow-md;
 }
@@ -2386,7 +2386,7 @@ onUnload(() => boundaryWatch.stop())
 }
 
 .btn-upload.is-disabled {
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-hint;
   box-shadow: none;
 }
@@ -2498,7 +2498,7 @@ onUnload(() => boundaryWatch.stop())
   height: 88rpx;
   border: 1rpx solid rgba($color-border-hairline, 0.5);
   border-radius: $border-radius-full;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-primary;
   font-size: $typography-font-size-xl;
 }
@@ -2511,7 +2511,7 @@ onUnload(() => boundaryWatch.stop())
   height: 514rpx;
   overflow: hidden;
   border-radius: $border-radius-xl;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 
 .viewer-img {
@@ -2537,8 +2537,8 @@ onUnload(() => boundaryWatch.stop())
   margin-top: $spacing-xs;
   padding: $spacing-xs $spacing-lg;
   border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-semibold;
 }
@@ -2546,8 +2546,8 @@ onUnload(() => boundaryWatch.stop())
 .viewer-spinner {
   width: 56rpx;
   height: 56rpx;
-  border: 5rpx solid $color-brand-primary-bg;
-  border-top-color: $color-brand-primary;
+  border: 5rpx solid $color-identity-dna-sage-pale;
+  border-top-color: $color-identity-dna-pine;
   border-radius: $border-radius-full;
   animation: album-spin 0.9s linear infinite;
 }
@@ -2566,16 +2566,16 @@ onUnload(() => boundaryWatch.stop())
   flex: none;
   width: 88rpx;
   height: 88rpx;
-  border: 1rpx solid rgba($color-brand-primary, 0.4);
+  border: 1rpx solid rgba($color-identity-dna-pine, 0.4);
   border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xl;
 }
 
 .viewer-nav--next {
   border-color: transparent;
-  background: $gradient-brand;
+  background: $color-identity-dna-pine;
   color: $color-text-primary;
   box-shadow: $shadow-md;
 }
@@ -2586,7 +2586,7 @@ onUnload(() => boundaryWatch.stop())
 
 .viewer-nav.is-disabled {
   border-color: rgba($color-border-hairline, 0.5);
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-hint;
   box-shadow: none;
   opacity: 0.55;
@@ -2628,9 +2628,9 @@ onUnload(() => boundaryWatch.stop())
 }
 
 .viewer-action--primary {
-  border: 1rpx solid rgba($color-brand-primary, 0.45);
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  border: 1rpx solid rgba($color-identity-dna-pine, 0.45);
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
 }
 
 .viewer-action--danger {
@@ -2641,7 +2641,7 @@ onUnload(() => boundaryWatch.stop())
 
 .viewer-action--neutral {
   border: 1rpx solid rgba($color-border-hairline, 0.5);
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-body;
 }
 
@@ -2736,7 +2736,7 @@ onUnload(() => boundaryWatch.stop())
   width: 72rpx;
   height: 72rpx;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-body;
   font-size: $typography-font-size-lg;
 }
@@ -2784,7 +2784,7 @@ onUnload(() => boundaryWatch.stop())
   height: 88rpx;
   padding: 0 $spacing-lg;
   border-radius: $border-radius-xl;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-primary;
   font-size: $typography-font-size-md;
 }
@@ -2823,16 +2823,16 @@ onUnload(() => boundaryWatch.stop())
   height: 72rpx;
   border: 1rpx solid transparent;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-muted;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
 }
 
 .upload-cat.is-active {
-  border-color: $color-brand-primary;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  border-color: $color-identity-dna-pine;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-weight: $typography-font-weight-semibold;
 }
 
@@ -2843,7 +2843,7 @@ onUnload(() => boundaryWatch.stop())
   height: 88rpx;
   padding: 0 $spacing-lg;
   border-radius: $border-radius-xl;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 
 .field-picker-value {
@@ -2869,7 +2869,7 @@ onUnload(() => boundaryWatch.stop())
   overflow: hidden;
   border: 1rpx solid $color-border-subtle;
   border-radius: $border-radius-lg;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 
 .upload-img {
@@ -2901,7 +2901,7 @@ onUnload(() => boundaryWatch.stop())
   width: 32rpx;
   height: 32rpx;
   border: 4rpx solid $color-text-on-brand;
-  border-top-color: $color-brand-primary;
+  border-top-color: $color-identity-dna-pine;
   border-radius: $border-radius-full;
   animation: album-spin 0.9s linear infinite;
 }
@@ -3004,7 +3004,7 @@ onUnload(() => boundaryWatch.stop())
   height: 96rpx;
   margin-top: $spacing-sm;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
+  background: $color-identity-dna-pine;
   color: $color-text-primary;
   font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-semibold;
@@ -3013,7 +3013,7 @@ onUnload(() => boundaryWatch.stop())
 
 .upload-submit.is-disabled {
   border: 1rpx solid $color-border-hairline;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-hint;
   box-shadow: none;
 }
@@ -3075,7 +3075,7 @@ onUnload(() => boundaryWatch.stop())
 
 .picker-all {
   justify-content: flex-end;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
   font-weight: $typography-font-weight-semibold;
 }
 
@@ -3104,7 +3104,7 @@ onUnload(() => boundaryWatch.stop())
 }
 
 .picker-warn.is-busy {
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-muted;
   opacity: 0.8;
 }
@@ -3137,8 +3137,8 @@ onUnload(() => boundaryWatch.stop())
   height: 72rpx;
   overflow: hidden;
   border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-semibold;
 }
@@ -3193,13 +3193,13 @@ onUnload(() => boundaryWatch.stop())
 }
 
 .picker-row.is-on .picker-avatar {
-  background: $color-brand-primary-dark;
+  background: $color-identity-dna-pine;
   color: $color-text-on-brand;
 }
 
 .picker-row.is-on .picker-check {
-  border-color: $color-brand-primary;
-  background: $color-brand-primary-dark;
+  border-color: $color-identity-dna-pine;
+  background: $color-identity-dna-pine;
   color: $color-text-on-brand;
 }
 
@@ -3226,7 +3226,7 @@ onUnload(() => boundaryWatch.stop())
   padding: 0 $spacing-md;
   border: 1rpx solid rgba($color-border-hairline, 0.5);
   border-radius: $border-radius-full;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-body;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
@@ -3240,7 +3240,7 @@ onUnload(() => boundaryWatch.stop())
   min-width: 0;
   min-height: $component-input-height;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
+  background: $color-identity-dna-pine;
   color: $color-text-primary;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;

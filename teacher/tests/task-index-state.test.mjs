@@ -22,7 +22,7 @@ const compiledIndex = compiledScript.content
   .replace("export default", "return")
 const flush = () => new Promise((resolve) => setImmediate(resolve))
 
-function createIndexHarness(t, { classInfo, classList, tasksResponse }) {
+function createIndexHarness(t, { classInfo, classList, tasksResponse, fetchTasks }) {
   let loadHandler
   let pullDownRegistered = false
   const classListCalls = []
@@ -43,7 +43,8 @@ function createIndexHarness(t, { classInfo, classList, tasksResponse }) {
     onLoad(handler) { loadHandler = handler },
     onShow() {},
     onPullDownRefresh() { pullDownRegistered = true },
-    fetchTeacherTasks: async () => tasksResponse || { data: { list: [], stats: {}, business_date: "2026-12-10" } },
+    fetchTeacherTasks: fetchTasks || (async () => tasksResponse || { data: { list: [], stats: {}, business_date: "2026-12-10" } }),
+    reportTaskRequestFailure: taskRecord.reportTaskRequestFailure,
     fetchTeacherClassInfo: async () => ({ data: classInfo }),
     fetchTeacherClassList: async () => {
       classListCalls.push(true)
@@ -75,6 +76,41 @@ const activeTask = {
   unbound_count: 0,
   student_count: 28
 }
+
+test("09 切换筛选失败不展示其他筛选的记录，重试保留当前筛选", async t => {
+  const calls = []
+  const task = { ...activeTask, ...taskRecord.RECORD_TASK_FIXED }
+  const { api } = createIndexHarness(t, { fetchTasks: async ({ filter }) => {
+    calls.push(filter)
+    if (calls.length === 2 || calls.length === 4) throw { code: 50300, message: "服务暂不可用" }
+    return { data: { list: filter === "all" ? [task, task] : [task], stats: { all: 2, pending: 1 } } }
+  } })
+  await api.loadTasks()
+  api.selectFilter("pending")
+  assert.equal(api.viewState.value, "loading")
+  await flush()
+  assert.equal(api.viewState.value, "error")
+  assert.equal(api.filter.value, "pending")
+  await api.handleRetry()
+  assert.equal(api.viewState.value, "normal")
+  assert.equal(api.taskList.value.length, 1)
+  await api.loadTasks()
+  assert.equal(api.viewState.value, "normal")
+  assert.equal(api.taskList.value.length, 1)
+  assert.ok(api.loadError.value)
+  assert.deepEqual(calls, ["all", "pending", "pending", "pending"])
+})
+
+test("09 已处理的网络异常保留诊断，程序错误仍上报且不输出原始响应", t => {
+  const warn = t.mock.method(console, "warn", () => {})
+  const error = t.mock.method(console, "error", () => {})
+  for (const failure of [{code:50300}, {errMsg:"request:fail timeout"}, new TypeError("private")]) {
+    taskRecord.reportTaskRequestFailure("list", failure)
+  }
+  assert.equal(warn.mock.callCount(), 2)
+  assert.equal(error.mock.callCount(), 1)
+  assert.doesNotMatch(JSON.stringify(error.mock.calls[0].arguments), /private/)
+})
 
 test("09 页头从 class/list 恢复班级名与真实家长数", async (t) => {
   const { api, classListCalls, load } = createIndexHarness(t, {

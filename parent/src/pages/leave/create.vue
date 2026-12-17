@@ -50,6 +50,7 @@ const form = ref({
   end_date: "",
   emergency_contact: { name: "", phone: "" }
 })
+const optionalOpen = ref(false)
 const photos = ref([])
 const attempted = ref(false)
 const submitting = ref(false)
@@ -454,7 +455,7 @@ onLoad(options => {
 </script>
 
 <template>
-  <DnaPage :bottom-space="dockSpace" max-width="430px">
+  <DnaPage :bottom-space="dockSpace" max-width="430px" custom-header>
     <view class="leave-head">
       <view class="page-bar">
         <view class="back-button" aria-label="返回" @click="goBack">
@@ -509,7 +510,10 @@ onLoad(options => {
         :class="{ 'is-submitting': submitting }"
       >
         <view class="leave-field type-field">
-          <text class="field-label">请假类型</text>
+          <view class="field-head">
+            <text class="field-label">请假类型</text>
+            <text class="field-meta">选填，未选按“其他”处理</text>
+          </view>
           <view class="segmented" role="radiogroup" aria-label="请假类型">
             <view
               v-for="item in LEAVE_TYPES"
@@ -589,86 +593,104 @@ onLoad(options => {
           <text v-if="showFieldErrors && fieldErrors.reason" class="field-error">{{ fieldErrors.reason }}</text>
         </view>
 
-        <view class="leave-field contact-field">
-          <view class="field-head">
-            <text class="field-label">接送人信息</text>
-            <text class="field-meta">选填</text>
-          </view>
-          <view class="contact-grid">
-            <view class="stack-field">
-              <text class="stack-label">姓名</text>
-              <input
-                v-model="form.emergency_contact.name"
-                class="text-input"
-                placeholder="接送人姓名"
-                :disabled="submitting"
-              />
-            </view>
-            <view class="stack-field">
-              <text class="stack-label">手机号</text>
-              <input
-                v-model="form.emergency_contact.phone"
-                class="text-input"
-                type="number"
-                placeholder="接送人手机号"
-                :maxlength="11"
-                :disabled="submitting"
-              />
-            </view>
-          </view>
-        </view>
+      </DnaCard>
 
-        <view class="leave-field upload-field">
-          <view class="field-head">
-            <text class="field-label">附件</text>
-            <text class="field-meta">选填</text>
-          </view>
-          <view v-if="photos.length === 0" class="upload-row" @click="addPhotos">
-            <view class="upload-glyph">
-              <view class="camera-icon" />
+      <view class="optional-section">
+        <DnaButton
+          v-if="!optionalOpen"
+          type="secondary"
+          size="md"
+          block
+          :disabled="submitting"
+          @click="optionalOpen = true"
+        >填写接送人信息或添加附件（选填）</DnaButton>
+        <DnaCard
+          v-else
+          :padded="false"
+          custom-class="leave-card"
+          :class="{ 'is-submitting': submitting }"
+        >
+          <view class="leave-field contact-field">
+            <view class="field-head">
+              <text class="field-label">接送人信息</text>
+              <text class="field-meta">选填</text>
             </view>
-            <view class="upload-copy">
-              <text class="upload-title">上传就医凭证</text>
-              <text class="upload-help">最多 3 张图片 · 单张 20MB</text>
-            </view>
-            <text class="upload-plus">+</text>
-          </view>
-          <view v-else class="upload-grid">
-            <view v-for="photo in photos" :key="photo.key" class="photo-cell">
-              <view class="photo-frame">
-                <image
-                  @error="onMediaError"
-                  class="photo-img"
-                  :src="photo.localPath"
-                  mode="aspectFill"
+            <view class="contact-grid">
+              <view class="stack-field">
+                <text class="stack-label">姓名</text>
+                <input
+                  v-model="form.emergency_contact.name"
+                  class="text-input"
+                  placeholder="接送人姓名"
+                  :disabled="submitting"
                 />
-                <view
-                  v-if="photo.status !== 'done'"
-                  class="photo-mask"
-                  :class="{ 'is-failed': photo.status === 'failed' }"
-                  @click="retryPhoto(photo.key)"
-                >
-                  <text class="photo-mask-text">
-                    {{ photo.status === "uploading" ? "上传中…" : "上传失败 · 重试" }}
-                  </text>
+              </view>
+              <view class="stack-field">
+                <text class="stack-label">手机号</text>
+                <input
+                  v-model="form.emergency_contact.phone"
+                  class="text-input"
+                  type="number"
+                  placeholder="接送人手机号"
+                  :maxlength="11"
+                  :disabled="submitting"
+                />
+              </view>
+            </view>
+          </view>
+
+          <view class="leave-field upload-field">
+            <view class="field-head">
+              <text class="field-label">附件</text>
+              <text class="field-meta">选填</text>
+            </view>
+            <view v-if="photos.length === 0" class="upload-row" @click="addPhotos">
+              <view class="upload-glyph">
+                <view class="camera-icon" />
+              </view>
+              <view class="upload-copy">
+                <text class="upload-title">上传就医凭证</text>
+                <text class="upload-help">最多 3 张图片 · 单张 20MB</text>
+              </view>
+              <text class="upload-plus">+</text>
+            </view>
+            <view v-else class="upload-grid">
+              <view v-for="photo in photos" :key="photo.key" class="photo-cell">
+                <view class="photo-frame">
+                  <image
+                    @error="onMediaError"
+                    class="photo-img"
+                    :src="photo.localPath"
+                    mode="aspectFill"
+                  />
+                  <view
+                    v-if="photo.status !== 'done'"
+                    class="photo-mask"
+                    :class="{ 'is-failed': photo.status === 'failed' }"
+                    @click="retryPhoto(photo.key)"
+                  >
+                    <text class="photo-mask-text">
+                      {{ photo.status === "uploading" ? "上传中…" : "上传失败 · 重试" }}
+                    </text>
+                  </view>
+                </view>
+                <view class="remove-photo" @click.stop="removePhoto(photo.key)">
+                  <view class="remove-dot">×</view>
                 </view>
               </view>
-              <view class="remove-photo" @click.stop="removePhoto(photo.key)">
-                <view class="remove-dot">×</view>
+              <view v-if="canAddPhoto" class="add-cell" @click="addPhotos">
+                <view class="add-inner">
+                  <text class="add-icon">+</text>
+                  <text class="add-label">添加照片</text>
+                </view>
               </view>
             </view>
-            <view v-if="canAddPhoto" class="add-cell" @click="addPhotos">
-              <view class="add-inner">
-                <text class="add-icon">+</text>
-                <text class="add-label">添加照片</text>
-              </view>
-            </view>
+            <text v-if="photos.length > 0" class="upload-meta">
+              已选 {{ photos.length }}/3 张 · 单张不超过 20MB
+            </text>
           </view>
-          <text v-if="photos.length > 0" class="upload-meta">
-            已选 {{ photos.length }}/3 张 · 单张不超过 20MB
-          </text>
-        </view>
-      </DnaCard>
+        </DnaCard>
+      </view>
 
       <view class="info-strip">
         <image class="info-icon" src="/static/icons/dna/pine/icon-clock.svg" mode="aspectFit" />
@@ -685,8 +707,9 @@ onLoad(options => {
         </view>
         <text class="submit-hint" :class="{ 'is-blocking': showBlockingHint }">{{ dockHint }}</text>
         <DnaButton
-          type="primary"
+          :type="canSubmit || submitting ? 'primary' : 'secondary'"
           size="lg"
+          pill
           class="submit-button"
           :class="{
             'is-visually-disabled': !canSubmit && !submitting,
@@ -828,6 +851,10 @@ $leave-icon-box: calc(#{$spacing-lg} + #{$spacing-2xl});
   font-size: $typography-font-size-h1;
   font-weight: $typography-font-weight-normal;
   line-height: 1.35;
+}
+
+.optional-section {
+  margin-top: $spacing-lg;
 }
 
 .leave-card {
@@ -1196,7 +1223,7 @@ $leave-icon-box: calc(#{$spacing-lg} + #{$spacing-2xl});
 .upload-title {
   overflow: hidden;
   color: $color-identity-dna-pine;
-  font-size: $typography-font-size-sm2;
+  font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
   line-height: 1.35;
   text-overflow: ellipsis;
@@ -1302,7 +1329,7 @@ $leave-icon-box: calc(#{$spacing-lg} + #{$spacing-2xl});
   border-radius: $border-radius-full;
   background: $color-identity-dna-card;
   color: $color-identity-dna-pine;
-  font-size: $typography-font-size-sm2;
+  font-size: $typography-font-size-sm;
   line-height: 1;
 }
 
@@ -1352,8 +1379,8 @@ $leave-icon-box: calc(#{$spacing-lg} + #{$spacing-2xl});
   display: flex;
   align-items: flex-start;
   gap: $spacing-md;
-  margin-top: $spacing-xl;
-  padding: $spacing-lg;
+  margin-top: $spacing-md;
+  padding: $spacing-sm $spacing-lg;
   border-radius: $border-radius-xl;
   background: $color-identity-dna-sage-pale;
 }

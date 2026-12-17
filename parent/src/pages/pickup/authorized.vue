@@ -582,7 +582,7 @@ onShow(() => {
 </script>
 
 <template>
-  <DnaPage bottom-space="48rpx" max-width="430px">
+  <DnaPage bottom-space="48rpx" max-width="430px" custom-header>
     <view class="page-head">
       <view class="page-bar">
         <view class="back-button" aria-label="返回接送页" @click="goBack">
@@ -793,17 +793,17 @@ onShow(() => {
     </view>
 
     <!-- 历史记录：从今日接送页移出，按当前孩子独立加载 -->
-    <view v-if="activeTab === 'history' && !isFirstLoading && !showError" class="history-section">
+    <view v-if="activeTab === 'history'" class="history-section">
       <view class="history-heading">
         <text class="history-title">历史记录</text>
-        <text class="history-meta">{{ recordsLoading ? "加载中…" : "最近 50 条" }}</text>
+        <text v-if="!showError && !isFirstLoading" class="history-meta">{{ recordsLoading ? "加载中…" : "最近 50 条" }}</text>
       </view>
 
-      <view v-if="recordsError" class="history-error">
-        <text class="history-error-copy">{{ recordsError }}</text>
-        <button type="button" class="history-retry" @click="loadRecords(studentId)">重试</button>
+      <view v-if="showError || recordsError" class="history-error">
+        <text class="history-error-copy">{{ loadError || recordsError }}</text>
+        <button type="button" class="history-retry" @click="showError ? handleRetry() : loadRecords(studentId)">重试</button>
       </view>
-      <view v-else-if="recordsLoading" class="history-empty">正在加载历史记录…</view>
+      <view v-else-if="isFirstLoading || recordsLoading" class="history-empty">正在加载历史记录…</view>
       <view v-else-if="historyGroups.length === 0" class="history-empty">暂无接送记录</view>
       <view v-else class="history-list">
         <view v-for="group in historyGroups" :key="group.key" class="history-day">

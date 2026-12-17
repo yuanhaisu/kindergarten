@@ -51,11 +51,17 @@ const menuGroups = [
     ]
   },
   {
+    key: "school",
+    title: "园所与消息",
+    items: [
+      { key: "kindergartens", title: "我的园所", descriptionKey: "kindergarten", path: "/pages/kindergartens/index" },
+      { key: "messages", title: "消息", description: "通知、请假与系统消息", path: "/pages/messages/index" }
+    ]
+  },
+  {
     key: "settings",
     title: "设置",
     items: [
-      { key: "kindergartens", title: "我的园所", descriptionKey: "kindergarten", path: "/pages/kindergartens/index" },
-      { key: "messages", title: "消息", description: "通知、请假与系统消息", path: "/pages/messages/index" },
       { key: "notifications", title: "消息通知", path: "/pages/settings/index" },
       {
         key: "privacy",
@@ -437,7 +443,7 @@ onShow(() => {
             v-for="item in group.items"
             :key="item.key"
             class="menu-row"
-            :class="{ 'is-service': group.key === 'services' }"
+            :class="{ 'is-service': group.key === 'services', 'is-school': group.key === 'school' }"
             hover-class="menu-row--active"
             @click="handleMenu(item)"
           >
@@ -765,6 +771,10 @@ onShow(() => {
   gap: $spacing-md;
   min-height: 112rpx;
   padding: $spacing-md $spacing-xl;
+}
+
+.menu-row.is-school {
+  min-height: 148rpx;
 }
 
 .menu-row.is-service {

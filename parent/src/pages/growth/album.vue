@@ -641,7 +641,7 @@ $growth-album-hairline: 1rpx;
   width: 100%;
   // 750rpx 是设计稿的满屏 sheet 上限，属于局部布局常量。
   max-width: 750rpx;
-  padding: $spacing-xl;
+  padding: $spacing-xl $spacing-xl calc(#{$spacing-xl} + env(safe-area-inset-bottom));
   border-radius: $border-radius-dna-lg $border-radius-dna-lg 0 0;
   background: $color-identity-dna-card;
 }

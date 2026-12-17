@@ -304,7 +304,7 @@ onShow(() => {
   letter-spacing: 0.02em;
 }
 .type-badge.is-unknown {
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-muted;
 }
 .type-mono {
@@ -429,7 +429,7 @@ onShow(() => {
   margin-top: 24rpx;
   padding: 14rpx 20rpx 14rpx 24rpx;
   border-radius: $border-radius-xl;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 .desc-icon {
   display: flex;
@@ -493,7 +493,7 @@ onShow(() => {
   width: 72rpx;
   height: 72rpx;
   border-radius: $border-radius-xl;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-muted;
   font-size: $typography-font-size-xl;
 }
@@ -532,10 +532,10 @@ onShow(() => {
   width: 100%;
   min-height: 88rpx;
   padding: 0 $spacing-xl;
-  border: 2rpx solid $color-brand-primary-light;
+  border: 2rpx solid $color-identity-dna-sage-soft;
   border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
   font-weight: 500;
   letter-spacing: 0.02em;
@@ -563,7 +563,7 @@ onShow(() => {
   min-height: 96rpx;
   padding: 0 $spacing-lg;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
+  background: $color-identity-dna-pine;
   color: $color-text-on-brand;
   font-size: $typography-font-size-lg;
   font-weight: 600;
@@ -621,7 +621,7 @@ onShow(() => {
   width: 128rpx;
   height: 52rpx;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   animation: sk-pulse 1.6s ease-in-out infinite;
 }
 .sk-chip.is-status {
@@ -631,7 +631,7 @@ onShow(() => {
   display: block;
   height: 20rpx;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   animation: sk-pulse 1.6s ease-in-out infinite;
 }
 .sk-line.is-title {
@@ -672,7 +672,7 @@ onShow(() => {
   width: 72rpx;
   height: 72rpx;
   border-radius: $border-radius-xl;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 .sk-lines {
   display: flex;
@@ -694,7 +694,7 @@ onShow(() => {
   width: 100%;
   height: 88rpx;
   border-radius: $border-radius-full;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   animation: sk-pulse 1.6s ease-in-out infinite;
 }
 @keyframes sk-pulse {
@@ -750,7 +750,7 @@ onShow(() => {
   margin-top: 12rpx;
   padding: 0 48rpx;
   border-radius: $border-radius-full;
-  background: $gradient-brand;
+  background: $color-identity-dna-pine;
   color: $color-text-on-brand;
   font-size: $typography-font-size-md;
   font-weight: 600;
@@ -889,7 +889,7 @@ onShow(() => {
   letter-spacing: 0.02em;
 }
 .dialog-btn.is-cancel {
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-body;
 }
 .dialog-btn.is-danger {

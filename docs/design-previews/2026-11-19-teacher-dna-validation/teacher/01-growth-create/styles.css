@@ -517,3 +517,24 @@
 @media (prefers-reduced-motion: reduce) {
   .note-record-dot { animation: none !important; }
 }
+#expired-notice {
+  padding: 18px;
+  background: var(--card);
+  border: 1px solid var(--hair);
+  border-radius: var(--r-card);
+}
+#expired-notice p {
+  margin: 8px 0 0;
+  color: var(--ink-soft-text);
+  line-height: 1.7;
+}
+#publish-error {
+  margin-bottom: 8px;
+  color: var(--terracotta-deep);
+  font-size: var(--t-body);
+  font-weight: 600;
+}
+
+#expired-notice a {
+  margin-top: 14px;
+}

@@ -609,7 +609,7 @@ function commandSync(entries) {
   console.log(`[parent-dna] 已同步 29 v1 / 4 hidden / 13 states → ${rel(lockFile)}`);
 }
 
-function stalePageReasons(current, saved) {
+function stalePageReasons(current, saved, drift) {
   if (!saved) return ['未登记'];
   const reasons = [];
   if (saved.designSha !== current.designSha) reasons.push('B 设计源变了');
@@ -652,8 +652,8 @@ function stalePageReasons(current, saved) {
     if (saved.status === 'accepted' && !saved.source) reasons.push(`${current.slug}: accepted 页面缺少真实 source`);
     if (saved.status === 'accepted' && !saved.codeSha256) reasons.push(`${current.slug}: accepted 页面缺少 code 指纹`);
     if (saved.status === 'accepted' && !saved.depsSha) reasons.push(`${current.slug}: accepted 页面缺少 deps 指纹`);
-    if (saved.codeSha256 !== fingerprint.sha256) reasons.push('页面源码变了');
-    if (saved.depsSha !== fingerprint.depsSha) reasons.push('页面依赖变了');
+    if (saved.codeSha256 !== fingerprint.sha256) (drift && /^[a-f0-9]{64}$/.test(saved.codeSha256) ? drift : reasons).push('页面源码变了');
+    if (saved.depsSha !== fingerprint.depsSha) (drift && /^[a-f0-9]{64}$/.test(saved.depsSha) ? drift : reasons).push('页面依赖变了');
   }
   return reasons;
 }
@@ -807,7 +807,7 @@ function commandReopen(entries) {
   for (const key of uniqueStateTargets) console.log(`  - ${key}`);
 }
 
-function commandCheck(entries) {
+export function commandCheck(entries, review) {
   const lock = loadLock();
   if (!lock) fail('缺少 parent-dna.lock.json → 运行 npm run design:parent-dna:sync');
   const errors = [];
@@ -825,7 +825,11 @@ function commandCheck(entries) {
     errors.push('页面清单不一致 → 运行 design:parent-dna:sync');
   }
   for (const [slug, current] of Object.entries(entries.pages)) {
-    const reasons = stalePageReasons(current, lock.pages?.[slug]);
+    const saved = lock.pages?.[slug];
+    const drift = [];
+    const reasons = stalePageReasons(current, saved, review && drift);
+    if (drift.length) review.warn('parent/' + slug, drift.join('、'));
+    if (review && saved?.status === 'accepted') review.evidence('parent', 'page', slug, saved, current, lock);
     if (reasons.length) errors.push(`${slug}: ${reasons.join('；')}`);
   }
 
@@ -842,7 +846,11 @@ function commandCheck(entries) {
       errors.push(`${key}: 状态映射变了`);
     }
     if (!ALLOWED_STATE_STATUSES.has(saved.status)) errors.push(`${key}: 非法状态 ${saved.status}`);
-    for (const reason of acceptedStateErrors(current, saved)) errors.push(`${key}: accepted ${reason}`);
+    if (review && saved.status === 'accepted') {
+      review.evidence('parent', 'state', key, saved, current, lock);
+    } else {
+      for (const reason of acceptedStateErrors(current, saved)) errors.push(`${key}: accepted ${reason}`);
+    }
   }
 
   const support = supportFingerprint();
@@ -852,7 +860,8 @@ function commandCheck(entries) {
     errors.push('DNA 底座/图标/tabBar 变了 → 运行 design:parent-dna:accept -- --shared --reopen-affected --reason "..."');
   }
   if (lock.shared?.sha256 !== shared) {
-    errors.push('共享组件/shared-ui 变了 → 运行 design:parent-dna:accept -- --shared --reopen-affected --reason "..."');
+    if (review && /^[a-f0-9]{64}$/.test(lock.shared?.sha256)) review.warn('parent/*', '共享组件变化，复核全端');
+    else errors.push('共享组件/shared-ui 变了 → 运行 design:parent-dna:accept -- --shared --reopen-affected --reason "..."');
   }
   if (lock.token?.sha256 !== token) {
     errors.push('主题/token 产物变了 → 运行 design:parent-dna:accept -- --shared --reopen-affected --reason "..."');
@@ -865,7 +874,7 @@ function commandCheck(entries) {
     acc[page.status] = (acc[page.status] || 0) + 1;
     return acc;
   }, {});
-  console.log(`[parent-dna] 通过：29 v1 / 4 hidden / 13 states；pending=${counts.pending || 0} carry-over=${counts['carry-over'] || 0} accepted=${counts.accepted || 0} hidden=${counts.hidden || 0}`);
+  console.log(review ? "[parent-dna] 历史绑定与页面映射检查通过" : `[parent-dna] 通过：29 v1 / 4 hidden / 13 states；pending=${counts.pending || 0} carry-over=${counts['carry-over'] || 0} accepted=${counts.accepted || 0} hidden=${counts.hidden || 0}`);
 }
 
 function commandAccept(entries) {

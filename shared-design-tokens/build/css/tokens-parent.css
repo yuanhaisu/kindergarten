@@ -84,7 +84,7 @@
   --typography-font-size-xl: 36rpx;
   --typography-font-size-2xl: 40rpx;
   --typography-font-size-3xl: 44rpx;
-  --typography-font-size-h1: 60rpx;
+  --typography-font-size-h1: 30px;
   --typography-font-size-h2: 42rpx;
   --typography-font-size-caption: 23rpx;
   --typography-font-size-display3: 56rpx;
@@ -103,7 +103,7 @@
   --border-radius-2xl: 48rpx;
   --border-radius-dna-card: 40rpx;
   --border-radius-dna-lg: 52rpx;
-  --border-radius-full: 19998rpx;
+  --border-radius-full: 9999px;
   --shadow-sm: 0 1px 2px rgba(120, 53, 15, 0.04), 0 2px 8px rgba(120, 53, 15, 0.04);
   --shadow-md: 0 2px 4px rgba(120, 53, 15, 0.05), 0 6px 16px rgba(120, 53, 15, 0.06);
   --shadow-lg: 0 4px 8px rgba(120, 53, 15, 0.06), 0 16px 32px rgba(120, 53, 15, 0.10);
@@ -135,7 +135,7 @@
   --component-input-height: 88rpx;
   --component-input-radius: 24rpx;
   --component-badge-padding-x: 20rpx;
-  --component-badge-radius: 19998rpx;
+  --component-badge-radius: 9999px;
   --component-badge-font-size: 24rpx;
   --component-consent-row-padding-y: 30rpx;
   --component-calendar-detail-gap: 6rpx;

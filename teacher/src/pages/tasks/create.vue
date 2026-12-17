@@ -15,6 +15,7 @@ import {
   isRecordTask,
   lockedFieldsForTask,
   taskCreatePayload,
+  reportTaskRequestFailure,
   taskEditPayload
 } from "@/utils/task-record.mjs"
 import {
@@ -120,7 +121,7 @@ const filteredStudents = computed(() => {
   return students.value.filter((student) => String(student.name || "").includes(query))
 })
 const canSubmit = computed(
-  () => !loading.value && !submitting.value && !succeeded.value && canSubmitTaskForm(
+  () => !loading.value && !submitting.value && !succeeded.value && !submitError.value && canSubmitTaskForm(
     form.value,
     isFieldLocked("target_student_id") ? true : Boolean(selectedStudent.value),
     { existingTargetID: isEditing.value ? task.value?.target_student_id || 0 : 0 }
@@ -134,7 +135,6 @@ const scopeSummary = computed(() => {
   return `${target}${count} · ${freqLabel(form.value.frequency)}`
 })
 const lateLocked = computed(() => activityLocked.value)
-const pageTitle = computed(() => isEditing.value ? "编辑任务" : "新建任务")
 const headSub = computed(() => {
   if (isEditing.value && structureLocked.value) return `${className.value} · 已有 ${submissionHistoryCount.value} 条提交记录`
   return `${className.value} · 家长提交后，老师会看到`
@@ -226,7 +226,7 @@ async function loadStudents() {
     studentsError.value = ""
     studentsLoaded.value = true
   } catch (e) {
-    console.error("[tasks-create] load students failed:", e?.message || e)
+    reportTaskRequestFailure("roster", e)
     students.value = []
     studentsError.value = "班级学生加载失败"
   } finally {
@@ -320,6 +320,10 @@ function onEndDate(e) {
   form.value.end_date = value
 }
 
+function dismissSubmitError() {
+  submitError.value = ""
+}
+
 async function submitTask() {
   if (!canSubmit.value) return
   if (form.value.end_date < form.value.start_date) {
@@ -344,8 +348,10 @@ async function submitTask() {
     const failed = Number(res.data?.notify_failed_count || 0)
     uni.showToast({ title: failed ? `已保存，${failed} 位家长未收到通知` : isEditing.value ? "已保存" : "已创建", icon: failed ? "none" : "success" })
   } catch (e) {
-    console.error("[tasks-create] submit failed:", e?.message || e)
-    submitError.value = e?.message || "保存失败，请重试"
+    reportTaskRequestFailure("save", e)
+    submitError.value = /^request:fail\b/.test(e?.errMsg || "")
+      ? "网络中断，请先检查任务列表，避免重复提交"
+      : e?.message || "保存失败，请重试"
   } finally {
     submitting.value = false
   }
@@ -513,9 +519,8 @@ onShow(() => {
   <PageShell background="var(--color-identity-canvas-light)" bottom-space="190rpx">
     <view class="page">
       <view class="page-head">
-        <view class="back" @click="goBack">‹</view>
+        <view class="back" role="button" aria-label="返回任务" @click="goBack">‹</view>
         <view class="head-main">
-          <text class="page-title">{{ pageTitle }}</text>
           <text class="head-sub">{{ headSub }}</text>
         </view>
         <view class="head-spacer" />
@@ -694,7 +699,6 @@ onShow(() => {
           </view>
         </view>
 
-        <view v-if="submitError" class="error-strip">{{ submitError }}</view>
 
         <view v-if="succeeded" class="success-card">
           <text class="success-title">{{ isEditing ? "任务已更新" : "任务已创建" }}</text>
@@ -715,7 +719,14 @@ onShow(() => {
     </view>
 
     <template #bottom>
-      <view v-if="!loading && !loadError" class="dock">
+      <view v-if="submitError && !loading && !loadError" class="dock">
+        <view class="dock-copy" role="alert">
+          <text class="error-strip">{{ submitError }}</text>
+          <text class="dock-hint">填写内容已保留，检查后可重新提交</text>
+        </view>
+        <button class="dismiss-error" @click="dismissSubmitError">返回检查</button>
+      </view>
+      <view v-else-if="!loading && !loadError" class="dock">
         <view class="dock-copy">
           <text class="dock-summary">{{ succeeded ? (isEditing ? "修改已保存" : "任务已创建") : scopeSummary }}</text>
           <text class="dock-hint">{{ succeeded ? "转发给家长，或保存海报" : dockHint }}</text>
@@ -804,14 +815,6 @@ onShow(() => {
   gap: $spacing-xs;
 }
 
-.page-title {
-  color: $color-identity-dna-pine;
-  font-family: $typography-font-family-serif;
-  font-size: $typography-font-size-h1;
-  font-weight: $typography-font-weight-normal;
-  line-height: 1.25;
-}
-
 .head-sub {
   color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-sm;
@@ -855,8 +858,9 @@ onShow(() => {
 
 .card-title {
   color: $color-identity-dna-pine;
-  font-size: $typography-font-size-lg;
-  font-weight: $typography-font-weight-semibold;
+  font-family: $typography-font-family-serif;
+  font-size: calc($typography-font-size-h1 / 2rpx * 1px);
+  font-weight: $typography-font-weight-normal;
 }
 
 .field {
@@ -901,7 +905,7 @@ onShow(() => {
 
 .lock-tag {
   padding: 0 $spacing-xs;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-card-soft;
 }
 
@@ -954,7 +958,7 @@ onShow(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-medium;
@@ -1061,12 +1065,28 @@ onShow(() => {
 }
 
 .error-strip {
-  padding: $spacing-md $spacing-lg;
-  border-radius: $border-radius-lg;
-  background: $color-identity-dna-danger-soft;
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: $color-identity-dna-danger;
-  font-size: $typography-font-size-sm;
+  font-size: $typography-font-size-md;
+  font-weight: $typography-font-weight-semibold;
   line-height: 1.5;
+}
+
+.dismiss-error {
+  flex: none;
+  margin: 0;
+  padding: 0 $spacing-lg;
+  line-height: $component-input-height;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-bone;
+  font-weight: $typography-font-weight-semibold;
+  font-size: $typography-font-size-md;
+}
+
+.dismiss-error::after {
+  border: 0;
 }
 
 .success-title {
@@ -1106,7 +1126,7 @@ onShow(() => {
 .success-type {
   align-self: flex-start;
   padding: 0 $spacing-sm;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-sage-soft;
   color: $color-identity-dna-pine;
   font-size: $typography-font-size-xs;
@@ -1125,7 +1145,7 @@ onShow(() => {
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-pine;
   color: $color-identity-dna-bone;
   font-family: inherit;
@@ -1196,7 +1216,7 @@ onShow(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-pine;
   color: $color-identity-dna-bone;
   font-size: $typography-font-size-md;
@@ -1248,7 +1268,7 @@ onShow(() => {
   width: 72rpx;
   height: 8rpx;
   margin: $spacing-md auto 0;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-hair;
 }
 
@@ -1313,7 +1333,7 @@ onShow(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-sage-soft;
   color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;

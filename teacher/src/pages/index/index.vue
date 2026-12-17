@@ -82,10 +82,10 @@ const todoSheetSub = computed(() => homeTodoSub({
 const rosterRows = computed(() => roster.value.map(homeInviteRow))
 
 const quickActions = [
-  { title: "发通知", icon: "&#xef94;", path: "/pages/notice/create" },
-  { title: "接送", icon: "&#xec86;", path: "/pages/pickup/index" },
-  { title: "审批", icon: "&#xeca1;", path: "/pages/leave/index" },
-  { title: "相册", icon: "&#xee4b;", path: "/pages/album/index", module: "album" }
+  { title: "发通知", icon: "\uef94", path: "/pages/notice/create" },
+  { title: "接送", icon: "\uec86", path: "/pages/pickup/index" },
+  { title: "审批", icon: "\ueca1", path: "/pages/leave/index" },
+  { title: "相册", icon: "\uee4b", path: "/pages/album/index", module: "album" }
 ]
 
 const visibleQuickActions = computed(() => {
@@ -423,10 +423,13 @@ onShareAppMessage(res => {
       </view>
 
       <nav class="more-row" aria-label="更多模块">
-        <text class="more-label">更多</text>
+        <text class="more-link more-label" role="button" aria-label="全部功能" @click="openPath('/pages/more/index')">更多 ›</text>
         <text v-if="showGrowthLink" class="more-link" @click="openPath('/pages/growth/index?from=02')">成长记录</text>
         <text class="more-link" @click="openPath('/pages/notice/index?from=02')">全部通知</text>
         <text class="more-link" @click="openPath('/pages/tasks/index?from=02')">亲子任务</text>
+        <button v-if="!activeSheet" class="fab" :class="{ 'is-disabled': !growthWritable }" aria-label="写成长记录" :aria-disabled="!growthWritable" @click="goRecord">
+          <text class="icon">&#xeb31;</text>
+        </button>
       </nav>
 
       <button class="invite-card" aria-haspopup="dialog" @click="openSheet('roster')">
@@ -521,10 +524,6 @@ onShareAppMessage(res => {
         <text v-if="feedFilter === 'week' && feedCards.length" class="feed-footnote">仅统计已加载的最新 20 条作品</text>
       </section>
     </view>
-
-    <button v-if="!activeSheet" class="fab" :class="{ 'is-disabled': !growthWritable }" aria-label="写成长记录" :aria-disabled="!growthWritable" @click="goRecord">
-      <text class="icon">&#xeb31;</text>
-    </button>
 
     <view v-if="activeSheet" class="sheet-layer">
       <view class="sheet-scrim" @click="closeSheet" />
@@ -632,7 +631,7 @@ onShareAppMessage(res => {
 
     <template #bottom>
       <view :class="{ 'is-inert': activeSheet }" :aria-hidden="activeSheet ? 'true' : 'false'">
-        <BottomNav :active="0" :unread-count="unreadCount" />
+        <BottomNav :active="0" />
       </view>
     </template>
   </PageShell>
@@ -668,7 +667,7 @@ onShareAppMessage(res => {
   width: $component-avatar-sm;
   height: $component-avatar-sm;
   border: 1rpx solid $color-identity-dna-hair-strong;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-marigold-soft;
 }
 
@@ -722,7 +721,7 @@ onShareAppMessage(res => {
   width: $component-avatar-sm;
   height: $component-avatar-sm;
   border: 1rpx solid $color-identity-dna-hair;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-card;
   color: $color-identity-dna-pine;
   font-size: $typography-font-size-xl;
@@ -740,7 +739,7 @@ onShareAppMessage(res => {
   width: $spacing-xs;
   height: $spacing-xs;
   border: 2rpx solid var(--color-identity-dna-canvas-light);
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-orange;
 }
 
@@ -758,6 +757,7 @@ onShareAppMessage(res => {
 }
 
 .today-card {
+  font-size: calc($typography-font-size-2xl / 2rpx * 1px);
   display: block;
   width: 100%;
   margin-bottom: $spacing-lg;
@@ -830,7 +830,7 @@ onShareAppMessage(res => {
   gap: $spacing-xs;
   margin-left: auto;
   padding: $spacing-xs $spacing-md;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-marigold-soft;
   color: $color-identity-dna-pine;
   font-size: $typography-font-size-caption;
@@ -841,7 +841,7 @@ onShareAppMessage(res => {
 .tag-dot {
   width: $spacing-xs;
   height: $spacing-xs;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-terracotta;
 }
 
@@ -859,9 +859,10 @@ onShareAppMessage(res => {
   gap: $spacing-xs;
   min-width: 0;
   min-height: $component-input-height;
-  padding: 0 $spacing-sm;
+  padding: 0 $spacing-xs;
+  white-space: nowrap;
   border: 1rpx solid $color-identity-dna-hair;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-card;
   color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-sm;
@@ -875,6 +876,7 @@ onShareAppMessage(res => {
 
 .more-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: $spacing-lg;
   margin: -$spacing-xs 0 $spacing-lg;
@@ -882,8 +884,9 @@ onShareAppMessage(res => {
   font-size: $typography-font-size-caption;
 }
 
-.more-label {
-  color: $color-identity-dna-ink-bone;
+.more-row .more-label {
+  font-weight: $typography-font-weight-semibold;
+  color: $color-identity-dna-pine;
 }
 
 .more-link {
@@ -893,6 +896,7 @@ onShareAppMessage(res => {
 }
 
 .invite-card {
+  font-size: calc($typography-font-size-2xl / 2rpx * 1px);
   display: flex;
   align-items: center;
   gap: $spacing-md;
@@ -913,7 +917,7 @@ onShareAppMessage(res => {
   justify-content: center;
   width: $component-avatar-sm;
   height: $component-avatar-sm;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-bone-cool;
   font-size: $typography-font-size-xl;
 }
@@ -986,19 +990,22 @@ onShareAppMessage(res => {
 }
 
 .chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   min-height: $component-input-height;
   padding: 0 $spacing-xl;
   border: 1rpx solid $color-identity-dna-hair;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-card;
   color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-sm;
 }
 
 .chip.is-on {
-  border-color: $color-identity-dna-pine;
-  background: $color-identity-dna-pine;
-  color: $color-identity-dna-bone;
+  border-color: $color-identity-dna-sage-soft;
+  background: $color-identity-dna-sage-soft;
+  color: $color-identity-dna-pine;
 }
 
 .feed-list {
@@ -1031,7 +1038,7 @@ onShareAppMessage(res => {
   width: $component-avatar-sm;
   height: $component-avatar-sm;
   border: 2rpx solid $color-identity-dna-sage-deep;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-marigold-soft;
   color: $color-identity-dna-pine;
   font-family: $typography-font-family-serif;
@@ -1134,7 +1141,7 @@ onShareAppMessage(res => {
   justify-content: center;
   width: $component-avatar-lg;
   height: $component-avatar-lg;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-bone-cool;
   color: $color-identity-dna-ink-soft;
   font-size: $typography-font-size-2xl;
@@ -1164,7 +1171,7 @@ onShareAppMessage(res => {
   justify-content: center;
   min-height: $component-input-height;
   padding: 0 $spacing-xl;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-pine;
   color: $color-identity-dna-bone;
   font-size: $typography-font-size-base;
@@ -1172,18 +1179,15 @@ onShareAppMessage(res => {
 }
 
 .fab {
-  position: fixed;
-  right: $component-page-padding-x;
-  bottom: calc(160rpx + env(safe-area-inset-bottom));
-  z-index: 30;
+  flex: none;
+  margin-left: auto;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: $component-avatar-lg;
-  height: $component-avatar-lg;
-  border-radius: $border-radius-full;
+  width: $component-input-height;
+  height: $component-input-height;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-pine;
-  box-shadow: $shadow-float;
   color: $color-identity-dna-bone;
   font-size: $typography-font-size-2xl;
 }
@@ -1225,7 +1229,7 @@ onShareAppMessage(res => {
   width: 64rpx;
   height: $spacing-xs;
   margin: 0 auto $spacing-lg;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-hair-strong;
 }
 
@@ -1292,7 +1296,7 @@ onShareAppMessage(res => {
 
 .todo-tag {
   padding: $spacing-xs $spacing-md;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-marigold-soft;
   color: $color-identity-dna-pine;
   font-size: $typography-font-size-caption;
@@ -1331,7 +1335,7 @@ onShareAppMessage(res => {
   min-height: $component-input-height;
   padding: 0 $spacing-xl;
   border: 1rpx solid $color-identity-dna-hair-strong;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-card;
   color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-sm;
@@ -1357,7 +1361,7 @@ onShareAppMessage(res => {
 .todo-result {
   justify-self: start;
   padding: $spacing-sm $spacing-md;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-sage-soft;
   color: $color-identity-dna-sage-deep;
   font-size: $typography-font-size-caption;
@@ -1415,10 +1419,16 @@ onShareAppMessage(res => {
 
 .copy-btn {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  margin: 0;
+  line-height: 1.4;
   min-height: $component-input-height;
   padding: 0 $spacing-lg;
   border: 1rpx solid $color-identity-dna-hair-strong;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-identity-dna-card;
   color: $color-identity-dna-pine;
   font-size: $typography-font-size-caption;
@@ -1445,7 +1455,7 @@ onShareAppMessage(res => {
 .sk-avatar {
   width: $component-avatar-sm;
   height: $component-avatar-sm;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
 }
 
 .sk-line {
@@ -1486,19 +1496,4 @@ onShareAppMessage(res => {
   }
 }
 
-:deep(.bottom-nav) {
-  border-top: 1rpx solid $color-identity-dna-hair;
-  background: var(--color-identity-dna-canvas-light);
-  box-shadow: none;
-}
-
-:deep(.nav-icon),
-:deep(.nav-label) {
-  color: $color-identity-dna-ink-soft;
-}
-
-:deep(.active-icon),
-:deep(.active-label) {
-  color: $color-identity-dna-pine;
-}
 </style>

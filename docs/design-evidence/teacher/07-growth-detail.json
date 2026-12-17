@@ -1,0 +1,389 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-15T09:56:21.102Z",
+  "checkpoint": {
+    "uri": "docs/design-evidence/gate-checkpoint.json",
+    "sha256": "333aa87817fda4b7891a69068d2b9e860f36126697b2def27f48a7d4ef4c44a3"
+  },
+  "targets": [
+    {
+      "targetType": "design-surface",
+      "targetId": "07-growth-detail",
+      "tier": "baseline",
+      "surface": "teacher",
+      "route": "pages/growth/detail",
+      "source": "teacher/src/pages/growth/detail.vue",
+      "query": null,
+      "designRef": "docs/design-previews/2026-11-19-teacher-dna-validation/teacher/07-growth-detail",
+      "codeSha256": "8d2bba9bf87c3c3b71d8e947ede38e19142f171d618b4b6b3401301ed8012640",
+      "depsSha": "13635200e628bbc271408a658a2c69e8f12292d46a5c1254597b313740cd6c49",
+      "designSha256": "4aedcd4ed340e9264fe829f7b807bb09be44a304be904a2a096571361cbdc7d3",
+      "supportSha256": "13ad5f0414f5fa64524efb7524d99be0d45de5c176af859d4872a7d7c88f7a85",
+      "sharedSha256": "d9ff45c901c3f4b576c7bd39dbf915d0e718950d8cb04016ee1cf373ed06b06f",
+      "tokenSha256": "4cfca52cce87f5a6ef3c637ed86f5c292358eedea780794ecb6e0e87dddfd301",
+      "build": {
+        "sha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+        "commit": "fe101079773e64e9fc5b6c982d1272488e72faad",
+        "tree": "b3fe1e3a517a6699ae8e54f223a2362ddf035330",
+        "dirty": true,
+        "sourceSha256": "ffeb536e1b234f8e2be6eb86919fa3708193aa0675cd5ea3320f5df1517db673",
+        "designSourceSha256": "278a66a0895978f9c4d2465f7a5d352bd2e9f699ce8071854b1c9711c66594e6",
+        "createdAt": "2026-12-15T09:14:43.602Z"
+      },
+      "screenshots": [
+        {
+          "state": "default",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/07-growth-detail/default/shot.png",
+          "sha256": "2ff9902c9025799689aeb9ca11c682fd43a98078062eed5f96bd4a8a0f89948f",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:37:53.562Z"
+        },
+        {
+          "state": "comments-loading",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/07-growth-detail/comments-loading/shot.png",
+          "sha256": "68ef7399bbe68e85422265d74877e85474b545d44c6b280fb81d8915ea2ad3cd",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:38:00.431Z"
+        },
+        {
+          "state": "comments-error",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/07-growth-detail/comments-error/shot.png",
+          "sha256": "cbd1274c040899dbc4d5a09695e5832e8a3d35288039ab6411819ad67a2500e5",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:38:17.371Z"
+        },
+        {
+          "state": "edit",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/07-growth-detail/edit/shot.png",
+          "sha256": "36aeb7fed4144648d7788930de415d9dcca8b066987eb482c680f851ffa989c0",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:38:28.007Z"
+        },
+        {
+          "state": "comment",
+          "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/07-growth-detail/comment/shot.png",
+          "sha256": "389922118228723509f7e0572b201e8f1988081c8820a55e6988382eb8f935a1",
+          "width": 390,
+          "height": 844,
+          "capturedAt": "2026-12-15T09:38:34.701Z"
+        }
+      ],
+      "reviews": [
+        {
+          "state": "default",
+          "screenshotSha256": "2ff9902c9025799689aeb9ca11c682fd43a98078062eed5f96bd4a8a0f89948f",
+          "reviewer": {
+            "state": "default",
+            "screenshotSha256": "2ff9902c9025799689aeb9ca11c682fd43a98078062eed5f96bd4a8a0f89948f",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:52:42.489Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/07-growth-detail/default/reviewer.json",
+            "sha256": "8917337a351ae84d79fc13312783c99089b8e906d2eda0817e49afdfc32217f7"
+          },
+          "mcpVision": {
+            "state": "default",
+            "screenshotSha256": "2ff9902c9025799689aeb9ca11c682fd43a98078062eed5f96bd4a8a0f89948f",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:54:18.815Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/07-growth-detail/default/vision.json",
+            "sha256": "4555446151ebdebd887a1340339705564671761c35effc0e89d8d5e387e80ee4"
+          }
+        },
+        {
+          "state": "comments-loading",
+          "screenshotSha256": "68ef7399bbe68e85422265d74877e85474b545d44c6b280fb81d8915ea2ad3cd",
+          "reviewer": {
+            "state": "comments-loading",
+            "screenshotSha256": "68ef7399bbe68e85422265d74877e85474b545d44c6b280fb81d8915ea2ad3cd",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:52:42.489Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/07-growth-detail/comments-loading/reviewer.json",
+            "sha256": "964e4f8470bd6e381b39ce3effc6ff5e4baef0f984e1fc80e19bbe4e37374872"
+          },
+          "mcpVision": {
+            "state": "comments-loading",
+            "screenshotSha256": "68ef7399bbe68e85422265d74877e85474b545d44c6b280fb81d8915ea2ad3cd",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:54:18.815Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/07-growth-detail/comments-loading/vision.json",
+            "sha256": "4e27b0915d778f6fea313b2f8d0173aca339e69c33cf9edb10b0bb2050e06cae"
+          }
+        },
+        {
+          "state": "comments-error",
+          "screenshotSha256": "cbd1274c040899dbc4d5a09695e5832e8a3d35288039ab6411819ad67a2500e5",
+          "reviewer": {
+            "state": "comments-error",
+            "screenshotSha256": "cbd1274c040899dbc4d5a09695e5832e8a3d35288039ab6411819ad67a2500e5",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:52:42.489Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/07-growth-detail/comments-error/reviewer.json",
+            "sha256": "5dd3cbdcee512d9ef399f8481ff90d961e24ce4362131681eeddf35786f8b782"
+          },
+          "mcpVision": {
+            "state": "comments-error",
+            "screenshotSha256": "cbd1274c040899dbc4d5a09695e5832e8a3d35288039ab6411819ad67a2500e5",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:54:18.815Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/07-growth-detail/comments-error/vision.json",
+            "sha256": "cd689dd831cc3068250582efe123bb2ef0ef5573421cd94bcf45ba1e44e27be2"
+          }
+        },
+        {
+          "state": "edit",
+          "screenshotSha256": "36aeb7fed4144648d7788930de415d9dcca8b066987eb482c680f851ffa989c0",
+          "reviewer": {
+            "state": "edit",
+            "screenshotSha256": "36aeb7fed4144648d7788930de415d9dcca8b066987eb482c680f851ffa989c0",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:52:42.489Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/07-growth-detail/edit/reviewer.json",
+            "sha256": "e2db9c52dd0695500cbf00392b7bad392390c5ea303e1b2f84f86ba92560e6de"
+          },
+          "mcpVision": {
+            "state": "edit",
+            "screenshotSha256": "36aeb7fed4144648d7788930de415d9dcca8b066987eb482c680f851ffa989c0",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:54:18.815Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/07-growth-detail/edit/vision.json",
+            "sha256": "60dd2103e4dbdafd0cdfb1308723ba7d2ae189db8c3f112faf96ffed092ee6dd"
+          }
+        },
+        {
+          "state": "comment",
+          "screenshotSha256": "389922118228723509f7e0572b201e8f1988081c8820a55e6988382eb8f935a1",
+          "reviewer": {
+            "state": "comment",
+            "screenshotSha256": "389922118228723509f7e0572b201e8f1988081c8820a55e6988382eb8f935a1",
+            "verdict": "PASS",
+            "reviewedAt": "2026-12-15T09:52:42.489Z",
+            "consoleErrors": 0,
+            "overflow": false,
+            "findings": [],
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/07-growth-detail/comment/reviewer.json",
+            "sha256": "e47746a0156fa7c6a34d98fe7e35347655b7c3efc5cae0596fa0f31cf4c82eea"
+          },
+          "mcpVision": {
+            "state": "comment",
+            "screenshotSha256": "389922118228723509f7e0572b201e8f1988081c8820a55e6988382eb8f935a1",
+            "verdict": "PASS",
+            "generatedAt": "2026-12-15T09:54:18.815Z",
+            "model": "deepseek-v4-flash-vision-exp",
+            "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/07-growth-detail/comment/vision.json",
+            "sha256": "fdb1ed93ce8e68d86debf1c75620bf82038d9e5f033624d770e4a125c98af59c"
+          }
+        }
+      ],
+      "interactions": [
+        {
+          "targetId": "07-growth-detail",
+          "route": "pages/growth/detail",
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "state": "default",
+          "start": "2026-12-15T09:37:48.663Z",
+          "driver": "wechat_automator",
+          "action": "preview-photo",
+          "boxes": {
+            ".record-author": {
+              "left": 27,
+              "top": 25,
+              "width": 336,
+              "height": 49
+            },
+            ".comment-bar": {
+              "left": 0,
+              "top": 657,
+              "width": 390,
+              "height": 96
+            }
+          },
+          "screenshotSha256": "2ff9902c9025799689aeb9ca11c682fd43a98078062eed5f96bd4a8a0f89948f",
+          "ok": true,
+          "actual": "pages/growth/detail",
+          "timestamp": "2026-12-15T09:37:54.500Z",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/07-growth-detail/default/interaction.json",
+          "sha256": "d9ecef0437ce730988862feff012a420f26a3d3a09a82005ba274507dd52153e"
+        },
+        {
+          "targetId": "07-growth-detail",
+          "route": "pages/growth/detail",
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "state": "comments-loading",
+          "start": "2026-12-15T09:37:54.505Z",
+          "driver": "wechat_automator",
+          "faultInjection": "delay comments GET 15s",
+          "action": "load-comments",
+          "boxes": {
+            ".comment-state-spinner": {
+              "left": 183.4153289794922,
+              "top": 415.9153137207031,
+              "width": 23.169342041015625,
+              "height": 23.169342041015625
+            },
+            ".comment-bar": {
+              "left": 0,
+              "top": 674,
+              "width": 390,
+              "height": 79
+            },
+            ".record-author": {
+              "left": 27,
+              "top": 25,
+              "width": 336,
+              "height": 49
+            }
+          },
+          "screenshotSha256": "68ef7399bbe68e85422265d74877e85474b545d44c6b280fb81d8915ea2ad3cd",
+          "ok": true,
+          "actual": "pages/growth/detail",
+          "timestamp": "2026-12-15T09:38:11.836Z",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/07-growth-detail/comments-loading/interaction.json",
+          "sha256": "00a1080bade938b4d3ab2be8a60f5bab807f395e4498322f3c87d9076555228b"
+        },
+        {
+          "targetId": "07-growth-detail",
+          "route": "pages/growth/detail",
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "state": "comments-error",
+          "start": "2026-12-15T09:38:11.840Z",
+          "driver": "wechat_automator",
+          "faultInjection": "503 on comments GET",
+          "action": "retry-comments",
+          "boxes": {
+            ".comment-state-retry": {
+              "left": 165,
+              "top": 443,
+              "width": 60,
+              "height": 37
+            },
+            ".comment-bar": {
+              "left": 0,
+              "top": 665,
+              "width": 390,
+              "height": 88
+            },
+            ".record-author": {
+              "left": 27,
+              "top": 25,
+              "width": 336,
+              "height": 49
+            }
+          },
+          "screenshotSha256": "cbd1274c040899dbc4d5a09695e5832e8a3d35288039ab6411819ad67a2500e5",
+          "ok": true,
+          "actual": "pages/growth/detail",
+          "timestamp": "2026-12-15T09:38:18.321Z",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/07-growth-detail/comments-error/interaction.json",
+          "sha256": "d4e88a3287a95a8384d1cc6dcfa5c6d5f116da97ac95eb04ea39ed7dada6b29e"
+        },
+        {
+          "targetId": "07-growth-detail",
+          "route": "pages/growth/detail",
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "state": "edit",
+          "start": "2026-12-15T09:38:18.325Z",
+          "driver": "wechat_automator",
+          "action": "open-edit",
+          "openedExtra": true,
+          "boxes": {
+            ".note-input": {
+              "left": 14,
+              "top": -458.125,
+              "width": 362,
+              "height": 150
+            },
+            ".extra-head": {
+              "left": 15,
+              "top": -233.125,
+              "width": 360,
+              "height": 54
+            }
+          },
+          "screenshotSha256": "36aeb7fed4144648d7788930de415d9dcca8b066987eb482c680f851ffa989c0",
+          "ok": true,
+          "actual": "pages/growth/create",
+          "timestamp": "2026-12-15T09:38:28.614Z",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/07-growth-detail/edit/interaction.json",
+          "sha256": "44cb58dd042d97a3fd5f5d4e26ebf3d0ffa5d1af402813cd4998aa53a162c4d5"
+        },
+        {
+          "targetId": "07-growth-detail",
+          "route": "pages/growth/detail",
+          "buildSha256": "1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20",
+          "state": "comment",
+          "start": "2026-12-15T09:38:28.622Z",
+          "driver": "wechat_automator",
+          "action": "compose-comment",
+          "boxes": {
+            ".comment-input": {
+              "left": 14,
+              "top": 666,
+              "width": 309,
+              "height": 45
+            },
+            ".comment-bar": {
+              "left": 0,
+              "top": 657,
+              "width": 390,
+              "height": 96
+            },
+            ".record-author": {
+              "left": 27,
+              "top": 25,
+              "width": 336,
+              "height": 49
+            }
+          },
+          "screenshotSha256": "389922118228723509f7e0572b201e8f1988081c8820a55e6988382eb8f935a1",
+          "ok": true,
+          "actual": "pages/growth/detail",
+          "timestamp": "2026-12-15T09:38:35.231Z",
+          "evidenceUri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/07-growth-detail/comment/interaction.json",
+          "sha256": "1a896bc22fe7b63c31afb030bf9c05211372d10ca66181e1855fec8b6b1ac21e"
+        }
+      ],
+      "scope": "non-DNA",
+      "reviewer": {
+        "state": "default",
+        "screenshotSha256": "2ff9902c9025799689aeb9ca11c682fd43a98078062eed5f96bd4a8a0f89948f",
+        "verdict": "PASS",
+        "reviewedAt": "2026-12-15T09:52:42.489Z",
+        "consoleErrors": 0,
+        "overflow": false,
+        "findings": [],
+        "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/07-growth-detail/default/reviewer.json",
+        "sha256": "8917337a351ae84d79fc13312783c99089b8e906d2eda0817e49afdfc32217f7"
+      },
+      "mcpVision": {
+        "state": "default",
+        "screenshotSha256": "2ff9902c9025799689aeb9ca11c682fd43a98078062eed5f96bd4a8a0f89948f",
+        "verdict": "PASS",
+        "generatedAt": "2026-12-15T09:54:18.815Z",
+        "model": "deepseek-v4-flash-vision-exp",
+        "uri": "teacher/1a964d8c9c003d27febd551cc32a59777f956e5ac5e4024de756905846f76d20/07-growth-detail/default/vision.json",
+        "sha256": "4555446151ebdebd887a1340339705564671761c35effc0e89d8d5e387e80ee4"
+      },
+      "generatedAt": "2026-12-15T09:56:21.098Z"
+    }
+  ]
+}

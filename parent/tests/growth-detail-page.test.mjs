@@ -671,6 +671,7 @@ test("首次失败可重试恢复，非法 id 不请求数据且仍显示原生�
   await invalid.api.handleRetry()
   assert.equal(invalid.calls.length, 0, "invalid-id retry must not request detail or comments")
   assert.doesNotMatch(await invalid.render(), /<button>重试<\/button>/)
+  assert.match(await invalid.render(), /返回成长时光/)
 })
 
 test("缺失、非数字、零、负数、小数、NaN 和非安全整数 id 均不请求且不提供重试", async (t) => {

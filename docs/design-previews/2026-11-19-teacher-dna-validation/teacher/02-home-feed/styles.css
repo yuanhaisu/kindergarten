@@ -718,3 +718,21 @@
 
 /* 提亮画布由共享 .mp-app--light 提供；铃铛缺口跟同一 token。 */
 .bell-dot { border-color: var(--canvas-light); }
+.feed-state {
+  margin-top: 12px;
+  padding: 28px 16px;
+  text-align: center;
+  border-radius: var(--r-card);
+  background: var(--card);
+  border: 1px solid var(--hair);
+}
+.feed-state p {
+  color: var(--ink-soft-text);
+  margin: 8px 0 14px;
+  font-size: var(--t-body);
+}
+[data-feed-state="loading"] .feed-state p {
+  height: 64px;
+  background: var(--bone-cool);
+  border-radius: var(--r-card);
+}

@@ -244,6 +244,7 @@ test("成长时光迁移到 B 页头、筛选与时间线，并隐藏契约缺�
   assert.match(html, /成长时光/)
   assert.match(html, /乐乐 · 小一班/)
   assert.match(html, /成长相册/)
+  assert.match(html, />\s*班级相册\s*<\/button>/)
   assert.match(html, /全部/)
   assert.match(html, /本月/)
   assert.match(html, /有照片/)

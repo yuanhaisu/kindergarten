@@ -134,6 +134,7 @@
   }
 
   function setState(name) {
+    document.getElementById("publish-error").hidden = true;
     closeParentSheet(false);
     state.mode = "create";
     app.dataset.mode = "create";
@@ -456,6 +457,23 @@
   state.recordId = params.get("id") || "101";
   const mode = initial === "edit" ? "edit" : "create";
   setState(mode === "create" && (initial === "ready" || initial === "published") ? initial : "empty");
+  if (initial === "expired-readonly") {
+    app.dataset.state = initial;
+    pageTitle.textContent = "成长记录（只读）";
+    main.replaceChildren(main.querySelector(".page-head"), document.getElementById("expired-notice"));
+    document.getElementById("expired-notice").hidden = false;
+    dateRow.disabled = true;
+    document.querySelector(".dock").hidden = true;
+  } else if (initial === "publishing" || initial === "error") {
+    setState("ready");
+    app.dataset.state = initial;
+    const pending = initial === "publishing";
+    main.inert = pending;
+    publish.disabled = pending;
+    publish.textContent = pending ? "发布中…" : "重新发布";
+    dockHint.textContent = pending ? "正在发布，请稍候" : "请检查网络后重试";
+    document.getElementById("publish-error").hidden = pending;
+  }
   if (mode !== "create") {
     applyMode(mode);
     app.dataset.state = mode;

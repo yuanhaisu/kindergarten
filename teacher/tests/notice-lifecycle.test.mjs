@@ -100,6 +100,54 @@ async function createHarness(t, overrides = {}) {
   return { api, calls, mount: () => mounted?.(), load: (options) => loaded?.(options) }
 }
 
+test("03 必填检查与确认发布分离，失败重试必须重新预览", async (t) => {
+  let rejectPublish
+  let writes = 0
+  const { api, calls, mount } = await createHarness(t, {
+    createTeacherNotice: () => new Promise((resolve, reject) => { writes++; rejectPublish = reject })
+  })
+  await mount()
+  assert.equal(api.publishLabel.value, "发布前检查")
+  await api.onPublishClick()
+  assert.equal(api.showContentError.value, true)
+  assert.equal(calls.preview.length, 0)
+  api.form.value.title = "测试"
+  assert.match(api.dockSummary.value, /填写正文.*预览/)
+  assert.equal(api.canSaveDraft.value, true)
+  api.form.value.content = "模拟通知"
+  api.form.value.class_ids = [1]
+  assert.match(api.dockSummary.value, /预览.*确认/)
+  await api.onPublishClick()
+  const pending = api.confirmPreviewPublish()
+  await api.confirmPreviewPublish()
+  api.onSaveDraft()
+  assert.equal(writes, 1)
+  assert.equal(api.submitting.value, true)
+  rejectPublish(new Error("模拟失败"))
+  await pending
+  assert.match(api.dockSummary.value, /发布失败/)
+  assert.equal(api.publishLabel.value, "重新预览")
+  await api.onPublishClick()
+  assert.equal(calls.preview.length, 2)
+  assert.equal(api.showPreview.value, true)
+  assert.equal(writes, 1)
+})
+
+test("03 普通和定时预览都说明审核条件，不承诺提前送达", async (t) => {
+  const { api, mount } = await createHarness(t)
+  await mount()
+  assert.equal(api.scheduleLabel.value, "未开启")
+  assert.match(api.dockSummary.value, /发布需填写标题和正文，存草稿只需填一项/)
+  api.form.value.title = "班级通知"
+  api.form.value.content = "请查看活动安排"
+  api.form.value.class_ids = [1]
+  assert.match(api.dockSummary.value, /预览并确认后提交$/)
+  assert.match(api.previewDesc.value, /审核通过后家长才能看到/)
+  api.form.value.scheduled_enabled = true
+  api.form.value.scheduled_at = "2026-12-18 08:00"
+  assert.match(api.previewDesc.value, /2026-12-18 08:00.*审核通过后发送/)
+})
+
 test("03 默认无需家长确认，预览使用服务端去重人数且不直接发布", async (t) => {
   const { api, calls, mount } = await createHarness(t)
   await mount()
@@ -121,6 +169,51 @@ test("03 默认无需家长确认，预览使用服务端去重人数且不直�
   assert.equal(calls.create.length, 1)
   assert.equal(calls.create[0].need_confirm, false)
   await new Promise((resolve) => setTimeout(resolve, 650))
+})
+
+test("03a 预览返回后保留正文、班级和确认设置，不写入通知", async (t) => {
+  const { api, calls, mount } = await createHarness(t)
+  await mount()
+  Object.assign(api.form.value, { title: "读书日", content: "请带一本书。", class_ids: [1, 2], need_confirm: true })
+  await api.onPublishClick()
+  assert.equal(api.showPreview.value, true)
+  api.closePreview()
+  assert.equal(api.showPreview.value, false)
+  assert.equal(api.form.value.title, "读书日")
+  assert.equal(api.form.value.content, "请带一本书。")
+  assert.deepEqual(api.form.value.class_ids, [1, 2])
+  assert.equal(api.form.value.need_confirm, true)
+  assert.equal(calls.create.length + calls.update.length, 0)
+})
+
+test("03b 模板加载失败可重试，取消保留原稿，套用保留接收设置", async (t) => {
+  let failed = true
+  const template = { id: 9, title: "春游", content: "请带水杯", category: "activity" }
+  const { api, calls } = await createHarness(t, {
+    fetchTeacherNoticeTemplates: async () => {
+      if (failed) throw new Error("offline")
+      return { data: { list: [template] } }
+    }
+  })
+  Object.assign(api.form.value, { title: "原稿", class_ids: [1], need_confirm: true, scheduled_enabled: true })
+  api.openTemplateSheet()
+  await api.loadTemplates()
+  assert.ok(api.templatesError.value)
+  failed = false
+  await api.loadTemplates()
+  assert.equal(api.templatesError.value, "")
+  api.closeTemplateSheet()
+  assert.equal(api.form.value.title, "原稿")
+  api.openTemplateSheet()
+  api.useTemplate(api.templates.value[0])
+  assert.equal(api.showTemplateSheet.value, false)
+  assert.equal(api.form.value.title, template.title)
+  assert.equal(api.form.value.content, template.content)
+  assert.equal(api.form.value.category, template.category)
+  assert.deepEqual(api.form.value.class_ids, [1])
+  assert.equal(api.form.value.need_confirm, true)
+  assert.equal(api.form.value.scheduled_enabled, true)
+  assert.equal(calls.create.length + calls.update.length, 0)
 })
 
 test("03 编辑历史通知时缺失 need_confirm 回退为关闭", async (t) => {
@@ -204,6 +297,38 @@ async function receiptHarness(t, overrides = {}) {
   const api = await loadSetup("src/pages/notice/index.vue", bindings)
   return { api, calls, load: (options) => loaded?.(options), share: () => shareHandler?.() }
 }
+
+test("08a 详情请求失败时隐藏旧摘要，重试加载原通知", async (t) => {
+  const ids = []
+  const { api } = await receiptHarness(t, {
+    fetchTeacherNotice: async id => {
+      ids.push(id)
+      if (ids.length === 1) throw new Error("网络超时")
+      return { data: { id, title: "最新通知" } }
+    }
+  })
+  await api.openDetail({ id: 202, title: "旧摘要" })
+  assert.equal(api.detailError.value, "网络超时")
+  const source = readFileSync(join(ROOT, "src/pages/notice/index.vue"), "utf8")
+  assert.match(source, /v-if="!detailError && !detailLoading" class="sheet-head"/)
+  assert.match(source, /通知没有加载出来/)
+  assert.match(source, /aria-label="重试加载通知" @click="reloadDetail"/)
+  await api.reloadDetail()
+  assert.deepEqual(ids, [202, 202])
+  assert.equal(api.detailError.value, "")
+  assert.equal(api.detail.value.title, "最新通知")
+  assert.equal(api.detailLoading.value, false)
+})
+
+test("班级最新通知进入详情，不自动展开回执", async t => {
+  const { api, calls, load } = await receiptHarness(t)
+  load({ id: "202", view: "detail" })
+  await flush()
+  await flush()
+  assert.equal(api.detail.value.id, 202)
+  assert.equal(api.receiptVisible.value, false)
+  assert.equal(calls.receipts.length, 0)
+})
 
 test("08 工作台深链直接打开指定通知的未读回执", async (t) => {
   const { api, calls, load } = await receiptHarness(t)
@@ -497,6 +622,25 @@ test("08b 搜索失败恢复上次成功关键词，不把旧名单标成新搜�
   assert.equal(api.receiptList.value[0].parent_name, "乐乐妈妈")
 })
 
+test("08b 名单标题跟随当前回执分组，返回仍保留详情", async (t) => {
+  const { api, load } = await receiptHarness(t)
+  load()
+  await flush()
+  await api.openDetail({ id: 202 })
+  api.openReceipts("unread")
+  await flush()
+  for (const [key, label] of [["unread", "未读"], ["unconfirmed", "待确认"], ["confirmed", "已确认"], ["read", "已读"]]) {
+    api.changeReceiptTab(key)
+    await flush()
+    assert.equal(api.receiptGroupLabel.value, label + "家长")
+  }
+  api.handleReceiptBack()
+  assert.equal(api.receiptVisible.value, false)
+  assert.equal(api.detailVisible.value, true)
+  api.closeDetail()
+  assert.equal(api.detailVisible.value, false)
+})
+
 test("08b 只提醒未读，待确认仅分享；跨小程序分享明确阻塞", async (t) => {
   const { api, calls, load } = await receiptHarness(t)
   load()
@@ -507,10 +651,16 @@ test("08b 只提醒未读，待确认仅分享；跨小程序分享明确阻塞"
 
   assert.equal(api.showReceiptRemind.value, true)
   assert.equal(api.showReceiptShare.value, true)
+  assert.equal(api.shareReturnLabel.value, "返回回执，使用站内提醒")
+  api.openShare()
+  api.closeShare()
+  assert.equal(api.receiptVisible.value, true)
+  assert.deepEqual(calls.remind, [])
   await api.remindUnread()
   assert.deepEqual(calls.remind, [202])
   assert.equal(api.remindResult.value.reminded_count, 1)
   assert.equal(api.showReceiptRemind.value, false)
+  assert.equal(api.shareReturnLabel.value, "返回回执")
 
   api.changeReceiptTab("unconfirmed")
   await flush()
@@ -606,6 +756,8 @@ test("08b 切 tab 清除提醒结果与错误，已确认/已读不显示动作�
 
     await api.remindUnread()
     assert.equal(api.remindError.value, "提醒失败")
+    assert.equal(api.receiptRemindLabel.value, "重试站内提醒")
+    assert.equal(api.showReceiptRemind.value, true)
     api.changeReceiptTab(tab)
     await flush()
 

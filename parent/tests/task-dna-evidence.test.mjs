@@ -4,6 +4,7 @@ import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { sha256EvidenceFile, validateEvidenceManifest } from "../../scripts/design-evidence.mjs"
 
 const ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))))
 const LOCK = join(ROOT, "docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json")
@@ -12,26 +13,47 @@ function sha256(path) {
   return createHash("sha256").update(readFileSync(path).toString("utf8").replace(/\r\n/g, "\n")).digest("hex")
 }
 
-test("#312 DNA 实现绑定 #325 但保持 pending，不伪造 reviewedAt", () => {
+function checkAcceptance(entry, id, type) {
+  assert.match(entry.reason, /#325/)
+  assert.equal(entry.codeSha256, sha256(join(ROOT, entry.source)), id)
+  assert.ok(entry.depsSha, id)
+  if (entry.status === "pending") {
+    assert.equal(entry.reviewedAt, null, id)
+    assert.equal(entry.evidence, undefined, id)
+    assert.match(entry.reason, /#312/)
+    if (type === "page") assert.match(entry.reason, /pending|未完成|待验收/)
+    return
+  }
+  assert.equal(entry.status, "accepted", id)
+  const ref = entry.evidence
+  assert.equal(ref.targetId, id)
+  assert.equal(ref.targetType, type)
+  assert.equal(ref.surface, "parent")
+  assert.match(ref.manifest, /^docs\/design-evidence\/parent\/[\w-]+\.json$/)
+  const file = join(ROOT, ref.manifest)
+  assert.equal(sha256EvidenceFile(file), ref.sha256)
+  const manifest = JSON.parse(readFileSync(file, "utf8"))
+  assert.deepEqual(validateEvidenceManifest(manifest), [])
+  const target = manifest.targets.find(row => row.targetId === id && row.targetType === type)
+  assert.ok(target, id)
+  for (const key of ["surface", "tier", "route", "source", "query", "designRef", "designSha256"]) {
+    assert.equal(target[key], ref[key], id + " " + key)
+  }
+  for (const key of ["source", "route", "codeSha256", "depsSha", "supportSha256", "sharedSha256", "tokenSha256"]) {
+    assert.equal(target[key], entry[key], id + " " + key)
+  }
+  assert.equal(target.designSha256, entry.designSha)
+  // parent-dna-sync 写入本地日期，验收记录的精度为天。
+  assert.match(entry.reviewedAt, /^\d{4}-\d{2}-\d{2}$/)
+  const endOfReviewDay = Date.parse(entry.reviewedAt + "T23:59:59.999+08:00")
+  assert.ok(endOfReviewDay >= Date.parse(manifest.generatedAt), id)
+}
+
+test("#312 任务页在 #325 验收前无评审记录，验收后必须绑定完整证据", () => {
   const lock = JSON.parse(readFileSync(LOCK, "utf8"))
   for (const slug of ["21-tasks", "22-tasks-detail"]) {
-    const page = lock.pages[slug]
-    assert.equal(page.status, "pending", `${slug} status`)
-    assert.equal(page.reviewedAt, null, `${slug} reviewedAt`)
-    assert.match(page.reason, /#312/)
-    assert.match(page.reason, /#325/)
-    assert.match(page.reason, /pending|未完成|待验收/)
-    assert.equal(page.codeSha256, sha256(join(ROOT, page.source)), `${slug} code fingerprint`)
-    assert.ok(page.depsSha, `${slug} dependency fingerprint`)
-    assert.equal(page.evidence, undefined, `${slug} must not carry acceptance evidence`)
+    checkAcceptance(lock.pages[slug], slug, "page")
   }
 
-  const empty = lock.states["21-tasks:empty"]
-  assert.equal(empty.status, "pending")
-  assert.equal(empty.reviewedAt, null)
-  assert.match(empty.reason, /#312/)
-  assert.match(empty.reason, /#325/)
-  assert.equal(empty.codeSha256, sha256(join(ROOT, empty.source)), "21 empty code fingerprint")
-  assert.ok(empty.depsSha, "21 empty dependency fingerprint")
-  assert.equal(empty.evidence, undefined, "21 empty must not carry acceptance evidence")
+  checkAcceptance(lock.states["21-tasks:empty"], "21-tasks:empty", "state")
 })

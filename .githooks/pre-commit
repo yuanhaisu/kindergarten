@@ -29,7 +29,7 @@ if git diff --cached --name-only | grep -qE '(^|/)\.env$|(^|/)\.env\.local$|(^|/
   exit 1
 fi
 
-# 设计稿漂移提醒：只提示不阻断，CI 的 design-sync job 会阻断。
+# 设计稿漂移提醒：源码差异交给 PR 增量复核，结构和证据错误仍会阻断。
 # 页面源码改动后复核原型，再 npm run design:accept -- <surface>/<slug>。
 if git diff --cached --name-only | grep -qE '^(parent|teacher)/src/pages/(.*\.vue|pages\.json)$'; then
   node scripts/design-sync.mjs check --quick || true

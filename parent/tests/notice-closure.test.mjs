@@ -6,10 +6,22 @@ import { fileURLToPath } from "node:url"
 import { compileScript, parse } from "@vue/compiler-sfc"
 import { transformWithEsbuild } from "vite"
 import * as vue from "vue"
+import { redirectUnavailable } from "../src/utils/unavailable.mjs"
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const LIST_FILE = join(HERE, "../src/pages/notice/index.vue")
 const DETAIL_FILE = join(HERE, "../src/pages/notice/detail.vue")
+
+test("确认中保留原生禁用并覆盖微信默认浅灰前景和背景", () => {
+  const { descriptor } = parse(readFileSync(DETAIL_FILE, "utf8"))
+  assert.match(descriptor.template.content, /<button\b[^>]*class="confirm-btn"[^>]*:disabled="confirming"/)
+  const busy = descriptor.styles.map(style => style.content).join("\n")
+    .match(/\.confirm-btn\.is-busy\[disabled\]\s*\{([^}]+)\}/)?.[1] || ""
+  assert.match(busy, /color:\s*\$color-identity-dna-bone;/)
+  assert.match(busy, /background:\s*\$color-identity-dna-pine;/)
+  assert.doesNotMatch(busy, /opacity:\s*0?\./)
+})
+
 const vueBindings = Object.fromEntries(
   Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
 )
@@ -293,6 +305,23 @@ test("06 onShow 返回静默刷新，确认后待确认项消失且计数归零"
   assert.equal(calls, 2)
   assert.equal(api.notices.value.length, 0)
   assert.equal(api.counts.value.pending, 0)
+})
+
+test("07 报名深链即使带有效通知 ID 也直接进入暂未开放页，不读取或标记已读", async () => {
+  const events = []
+  installUni({ redirectTo({ url }) { events.push(url) } })
+  let load
+  await loadSetup(DETAIL_FILE, {
+    redirectUnavailable,
+    ...vueBindings,
+    ...dnaBindings(),
+    onLoad(handler) { load = handler },
+    fetchNoticeDetail: async () => { events.push("fetch"); return { data: detailFixture } },
+    markNoticeRead: async () => { events.push("read") }
+  })
+  load({ id: "201", variant: "signup" })
+  await flush()
+  assert.deepEqual(events, ["/pages/unavailable/index"])
 })
 
 test("07 加载后只写一次已读，附件元数据来自真实字段", async () => {

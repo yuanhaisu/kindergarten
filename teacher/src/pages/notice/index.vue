@@ -19,6 +19,7 @@ import {
 const statusTabs = [
   { key: "all", label: "全部" },
   { key: "2", label: "已发布" },
+  { key: "4", label: "待审核" },
   { key: "1", label: "定时" },
   { key: "unconfirmed", label: "待确认" },
   { key: "0", label: "草稿" },
@@ -31,6 +32,7 @@ const STATUS_META = {
   0: { label: "草稿", tone: "draft" },
   1: { label: "定时待发", tone: "scheduled" },
   2: { label: "已发布", tone: "published" },
+  4: { label: "待审核", tone: "scheduled" },
   3: { label: "已撤回", tone: "revoked" }
 }
 
@@ -122,6 +124,7 @@ function pendingCount(item) {
 
 function statusNote(item) {
   const status = Number(item?.status)
+  if (status === 4) return "审核通过后才会发送给家长"
   if (status === 0) return "仅自己可见 · 发布后开始统计已读"
   if (status === 1) return "定时发送 · 到点后开始统计已读"
   if (status === 3) return "已撤回 · 家长端仅可只读查看"
@@ -241,6 +244,7 @@ const detailTime = computed(() => formatTime(detail.value?.published_at || detai
 const detailAttachments = computed(() => Array.isArray(detail.value?.attachments) ? detail.value.attachments : [])
 const detailNote = computed(() => {
   const status = Number(detail.value?.status)
+  if (status === 4) return "审核通过后才会发送给家长"
   if (status === 0) return "草稿仅自己可见，发布后开始统计已读。"
   if (status === 1) return `定时发送：${formatTime(detail.value?.scheduled_at)} 自动发送，发送后开始统计已读。`
   if (status === 3) return "已撤回 · 以下为撤回前数据；家长端仅可只读查看。"
@@ -298,6 +302,7 @@ const showReceiptRemindButton = computed(() => (
 const receiptRemindLabel = computed(() => {
   if (remindLoading.value) return "提醒中..."
   if (remindResult.value) return "已提醒"
+  if (remindError.value) return "重试站内提醒"
   return "站内提醒未读"
 })
 const showReceiptActions = computed(() => (
@@ -342,10 +347,15 @@ const receiptTabs = computed(() => {
   return tabs
 })
 
+const receiptGroupLabel = computed(() => {
+  const tab = receiptTabs.value.find(item => item.key === receiptActiveTab.value)
+  return tab ? tab.label + "家长" : "家长回执"
+})
+
 const receiptHint = computed(() => {
   if (!detail.value?.need_confirm) return ""
   if (receiptActiveTab.value === "unconfirmed") {
-    return "已读但还没有点确认的家长。"
+    return receiptCounts.value.unconfirmed ? "已读但还没有点确认的家长。" : ""
   }
   if (receiptActiveTab.value === "read") {
     return `已读 ${receiptCounts.value.read} = 待确认 ${receiptCounts.value.unconfirmed} + 已确认 ${receiptCounts.value.confirmed}`
@@ -574,6 +584,11 @@ async function remindUnread() {
   }
 }
 
+const shareReturnLabel = computed(() => {
+  if (!receiptVisible.value) return "返回通知详情"
+  return showReceiptRemind.value ? "返回回执，使用站内提醒" : "返回回执"
+})
+
 function openShare() {
   if (Number(detail.value?.status) !== 2) return
   shareVisible.value = true
@@ -678,7 +693,7 @@ async function openNoticeDeepLink(options) {
   if (!Number.isSafeInteger(id) || id <= 0) return
   receiptFrom.value = options?.from === "02" ? "02" : ""
   await openDetail({ id })
-  if (detailError.value || Number(detail.value?.id) !== id) return
+  if (detailError.value || Number(detail.value?.id) !== id || options?.view === "detail") return
   const tab = options?.tab === "unconfirmed" && detail.value.need_confirm ? "unconfirmed" : "unread"
   openReceipts(tab)
 }
@@ -705,17 +720,17 @@ onReachBottom(loadMore)
     <view class="hero">
       <view class="hero-top">
         <view class="hero-copy">
-          <text class="hero-title">通知管理</text>
-          <text class="hero-sub">发布通知，跟进家长已读与确认</text>
+          <text class="hero-title">通知</text>
+          <text class="hero-sub">班级通知与家长回执</text>
         </view>
         <view class="publish-btn" @click="goCreate">
-          <text>发布通知</text>
+          <text>＋ 发通知</text>
         </view>
       </view>
       <view v-if="showListOverview" class="hero-stats">
         <view class="hero-stat">
           <text class="hero-num">{{ overviewTotal }}</text>
-          <text class="hero-label">通知数</text>
+          <text class="hero-label">通知</text>
         </view>
         <view class="hero-stat">
           <text class="hero-num">{{ overviewPublished }}</text>
@@ -755,6 +770,7 @@ onReachBottom(loadMore)
     </view>
 
     <view v-if="!loadError" class="list-head">
+      <text class="list-title">通知列表</text>
       <text class="list-count">{{ listCountText }}</text>
       <text v-if="loading && notices.length" class="list-loading">加载中...</text>
     </view>
@@ -841,11 +857,17 @@ onReachBottom(loadMore)
     </view>
 
     <!-- 详情 -->
-    <view v-if="detailVisible" class="sheet-mask" @click="closeDetail">
-      <view class="sheet" @click.stop>
-        <view class="sheet-grab" />
-        <scroll-view scroll-y class="sheet-body">
-          <view class="sheet-head">
+    <view v-if="detailVisible && !receiptVisible" class="detail-page">
+      <view class="receipt-head">
+        <view class="detail-back" role="button" aria-label="返回通知列表" @click="closeDetail">‹</view>
+        <view class="receipt-head-body">
+          <text class="receipt-title">通知详情</text>
+          <text v-if="detail && !detailError" class="receipt-sub">{{ detailStatus.label }} · {{ detailClasses }}</text>
+        </view>
+      </view>
+      <scroll-view scroll-y class="sheet-body">
+        <view class="detail-card">
+          <view v-if="!detailError && !detailLoading" class="sheet-head">
             <view class="sheet-tags">
               <view class="category-tag" :class="'cat-' + (detail?.category || 'other')">
                 <text>{{ categoryLabel(detail) }}</text>
@@ -872,40 +894,16 @@ onReachBottom(loadMore)
           <view v-if="detailLoading" class="sheet-state">
             <text>加载中...</text>
           </view>
-          <view v-else-if="detailError" class="sheet-state">
-            <text class="sheet-error">{{ detailError }}</text>
-            <view class="sheet-retry" @click="reloadDetail">
+          <view v-else-if="detailError" class="sheet-state" aria-live="polite">
+            <text class="sheet-error-icon" aria-hidden="true">!</text>
+            <text class="sheet-error">通知没有加载出来</text>
+            <text class="sheet-error-copy">检查网络后再试一次，已发布的通知不会丢失。</text>
+            <view class="sheet-retry" role="button" aria-label="重试加载通知" @click="reloadDetail">
               <text>重试</text>
             </view>
           </view>
           <template v-else>
             <text class="sheet-content">{{ detail?.content || "" }}</text>
-
-            <view v-if="showDetailStats" class="sheet-stats">
-              <view class="sheet-stat">
-                <text class="sheet-stat-num">{{ detailStats.read }}</text>
-                <text class="sheet-stat-label">已读</text>
-              </view>
-              <view class="sheet-stat">
-                <text class="sheet-stat-num">{{ detailStats.unread }}</text>
-                <text class="sheet-stat-label">未读</text>
-              </view>
-              <view v-if="detail?.need_confirm" class="sheet-stat">
-                <text class="sheet-stat-num">{{ detailStats.confirmed }}</text>
-                <text class="sheet-stat-label">已确认</text>
-              </view>
-            </view>
-            <view v-if="showDetailStats" class="sheet-progress">
-              <view class="sheet-progress-fill" :style="{ width: detailRate + '%' }" />
-            </view>
-            <view
-              v-if="detail?.need_confirm && detailStats.unconfirmed > 0"
-              class="sheet-pending"
-              @click="openReceipts('unconfirmed')"
-            >
-              <text class="sheet-pending-text">{{ detailStats.unconfirmed }} 位待确认</text>
-              <text class="sheet-pending-arrow">›</text>
-            </view>
 
             <view v-if="detailAttachments.length" class="attachment-list">
               <text class="attachment-title">附件（{{ detailAttachments.length }}）</text>
@@ -922,26 +920,53 @@ onReachBottom(loadMore)
               </view>
             </view>
 
-            <view v-if="isDraft || isScheduled || canReadStatus" class="sheet-actions">
-              <view v-if="isDraft" class="sheet-btn is-primary" @click="editNotice">
-                <text>继续编辑</text>
-              </view>
-              <view v-if="isScheduled" class="sheet-btn is-primary" @click="editNotice">
-                <text>编辑定时</text>
-              </view>
-              <view v-if="Number(detail?.status) === 2" class="sheet-btn is-primary" @click="openShare">
-                <text>分享到班级群</text>
-              </view>
-              <view v-if="canReadStatus" class="sheet-btn is-soft" @click="openReceipts('unread')">
-                <text>查看全部回执</text>
-              </view>
-            </view>
-
             <text v-if="detailNote" class="sheet-note">{{ detailNote }}</text>
           </template>
-        </scroll-view>
-        <view class="sheet-close" @click="closeDetail">
-          <text>关闭</text>
+        </view>
+        <view v-if="showDetailStats && !detailLoading && !detailError" class="detail-card">
+          <text class="list-title">读回执</text>
+          <view class="sheet-stats">
+            <view class="sheet-stat">
+              <text class="sheet-stat-num">{{ detailStats.read }}</text>
+              <text class="sheet-stat-label">已读</text>
+            </view>
+            <view class="sheet-stat">
+              <text class="sheet-stat-num">{{ detailStats.unread }}</text>
+              <text class="sheet-stat-label">未读</text>
+            </view>
+            <view v-if="detail?.need_confirm" class="sheet-stat">
+              <text class="sheet-stat-num">{{ detailStats.confirmed }}</text>
+              <text class="sheet-stat-label">已确认</text>
+            </view>
+          </view>
+          <view class="sheet-progress">
+            <view class="sheet-progress-fill" :style="{ width: detailRate + '%' }" />
+          </view>
+          <view
+            v-if="detail?.need_confirm && detailStats.unconfirmed > 0"
+            class="sheet-pending"
+            @click="openReceipts('unconfirmed')"
+          >
+            <text class="sheet-pending-text">{{ detailStats.unconfirmed }} 位待确认</text>
+            <text class="sheet-pending-arrow">›</text>
+          </view>
+
+          <text class="sheet-note">已读 {{ detailStats.read }}/{{ detailStats.total }} · {{ detailRate }}%</text>
+          <text class="sheet-note">仅统计小程序内已读和确认，班级群转发不计数。</text>
+        </view>
+      </scroll-view>
+      <view v-if="!detailLoading && !detailError && (isDraft || isScheduled || canReadStatus || Number(detail?.status) === 2)" class="sheet-actions">
+        <view v-if="isDraft" class="sheet-btn is-primary" @click="editNotice">
+          <text>继续编辑</text>
+        </view>
+        <view v-if="isScheduled" class="sheet-btn is-primary" @click="editNotice">
+          <text>编辑定时</text>
+        </view>
+        <view v-if="Number(detail?.status) === 2" class="sheet-btn is-primary" @click="openShare">
+          <text>分享到班级群</text>
+        </view>
+        <view v-if="canReadStatus" class="sheet-btn is-soft" @click="openReceipts('unread')">
+          <text>查看回执</text>
         </view>
       </view>
     </view>
@@ -949,7 +974,7 @@ onReachBottom(loadMore)
     <!-- 回执（08b）：同页全屏 overlay，不新增路由 -->
     <view v-if="receiptVisible" class="receipt-page">
       <view class="receipt-head">
-        <view class="receipt-back" @click="handleReceiptBack">
+        <view role="button" aria-label="返回" class="receipt-back" @click="handleReceiptBack">
           <text>‹</text>
         </view>
         <view class="receipt-head-body">
@@ -958,147 +983,152 @@ onReachBottom(loadMore)
         </view>
       </view>
 
-      <view v-if="receiptUnavailable" class="receipt-state">
-        <text class="receipt-state-title">还没有回执</text>
-        <text class="receipt-state-copy">通知尚未发出，暂无回执。</text>
-        <view class="receipt-retry" @click="closeReceipts">
-          <text>返回通知详情</text>
-        </view>
-      </view>
-      <template v-else>
-      <text v-if="receiptRevoked && !receiptError" class="receipt-revoked">
-        已撤回 · 以下为撤回前数据
-      </text>
-
-      <view v-if="!receiptError" class="receipt-overview">
-        <view class="receipt-stat">
-          <text class="receipt-stat-num">{{ receiptCounts.read }}</text>
-          <text class="receipt-stat-label">已读</text>
-        </view>
-        <view class="receipt-stat">
-          <text class="receipt-stat-num">{{ receiptCounts.unread }}</text>
-          <text class="receipt-stat-label">未读</text>
-        </view>
-        <view v-if="detail?.need_confirm" class="receipt-stat">
-          <text class="receipt-stat-num">{{ receiptCounts.confirmed }}</text>
-          <text class="receipt-stat-label">已确认</text>
-        </view>
-        <text class="receipt-denom">{{ receiptCounts.read + receiptCounts.unread }} 位家长账号</text>
-      </view>
-      <text v-if="!receiptError" class="receipt-truth">
-        仅统计小程序内已读/已确认；班级群转发不计数。
-      </text>
-
-      <view v-if="!receiptError" class="receipt-tabs">
-        <view
-          v-for="tab in receiptTabs"
-          :key="tab.key"
-          class="receipt-tab"
-          :class="{ 'is-active': receiptActiveTab === tab.key }"
-          @click="changeReceiptTab(tab.key)"
-        >
-          <text>{{ tab.label }} {{ tab.count }}</text>
-        </view>
-      </view>
-      <text v-if="receiptHint && !receiptError" class="receipt-hint">{{ receiptHint }}</text>
-
-      <view v-if="!receiptError" class="receipt-search">
-        <text class="receipt-search-icon">⌕</text>
-        <input
-          v-model="receiptKeyword"
-          class="receipt-search-input"
-          placeholder="搜索家长或幼儿姓名"
-          placeholder-class="receipt-search-placeholder"
-          confirm-type="search"
-          @input="onReceiptSearchInput"
-          @confirm="searchReceipts"
-        />
-        <text v-if="receiptKeyword" class="receipt-search-clear" @click="clearReceiptSearch">清除</text>
-      </view>
-
-      <view
-        v-if="!receiptError && showReceiptActions"
-        class="receipt-actions"
-      >
-        <view class="receipt-action-buttons">
-          <view v-if="showReceiptShare" class="receipt-action is-primary" @click="openShare">
-            <text>分享到班级群</text>
-          </view>
-          <view
-            v-if="showReceiptRemindButton"
-            class="receipt-action"
-            :class="{ 'is-disabled': remindLoading || remindResult }"
-            @click="remindUnread"
-          >
-            <text>{{ receiptRemindLabel }}</text>
+      <scroll-view scroll-y class="receipt-body" @scrolltolower="loadMoreReceipts">
+        <view v-if="receiptUnavailable" class="receipt-state">
+          <text class="receipt-state-title">还没有回执</text>
+          <text class="receipt-state-copy">通知尚未发出，暂无回执。</text>
+          <view class="receipt-retry" @click="closeReceipts">
+            <text>返回通知详情</text>
           </view>
         </view>
-        <text v-if="remindResult" class="receipt-action-note">{{ remindResult.message }}</text>
-        <text v-if="remindError" class="receipt-action-error">{{ remindError }}</text>
-        <text v-if="receiptActiveTab === 'unconfirmed'" class="receipt-action-note">
-          {{ receiptUnconfirmedNote }}
-        </text>
-      </view>
+        <template v-else>
+          <text v-if="receiptRevoked && !receiptError" class="receipt-revoked">
+            已撤回 · 以下为撤回前数据
+          </text>
 
-      <view v-if="receiptError" class="receipt-state">
-        <text class="receipt-state-title">回执没有加载出来</text>
-        <text class="receipt-state-copy">{{ receiptError }}</text>
-        <view class="receipt-retry" @click="reloadReceipts">
-          <text>重试</text>
-        </view>
-      </view>
-      <view v-else-if="receiptLoading && !receiptList.length" class="receipt-state">
-        <text class="receipt-state-copy">加载中...</text>
-      </view>
-      <view v-else-if="receiptEmpty" class="receipt-state">
-        <text class="receipt-state-title">{{ receiptEmpty.title }}</text>
-        <text class="receipt-state-copy">{{ receiptEmpty.copy }}</text>
-        <view v-if="receiptEmpty.search" class="receipt-retry" @click="clearReceiptSearch">
-          <text>清除搜索</text>
-        </view>
-      </view>
-      <scroll-view
-        v-else
-        scroll-y
-        class="receipt-scroll"
-        @scrolltolower="loadMoreReceipts"
-      >
-        <view
-          v-for="row in receiptList"
-          :key="row.user_id || row.parent_name"
-          class="receipt-row"
-        >
-          <view class="receipt-avatar">
-            <text>{{ (row.parent_name || "家")[0] }}</text>
-          </view>
-          <view class="receipt-row-body">
-            <view class="receipt-row-top">
-              <text class="receipt-name">{{ row.parent_name || "家长" }}</text>
-              <text v-if="relationLabel(row.relation)" class="receipt-relation">
-                {{ relationLabel(row.relation) }}
-              </text>
+          <view v-if="!receiptError" class="receipt-overview">
+            <view class="receipt-stat">
+              <text class="receipt-stat-num">{{ receiptCounts.read }}</text>
+              <text class="receipt-stat-label">已读</text>
             </view>
-            <text class="receipt-student">{{ row.student_name || "幼儿" }}</text>
+            <view class="receipt-stat">
+              <text class="receipt-stat-num">{{ receiptCounts.unread }}</text>
+              <text class="receipt-stat-label">未读</text>
+            </view>
+            <view v-if="detail?.need_confirm" class="receipt-stat">
+              <text class="receipt-stat-num">{{ receiptCounts.confirmed }}</text>
+              <text class="receipt-stat-label">已确认</text>
+            </view>
           </view>
-          <view class="receipt-row-state">
-            <text class="receipt-row-status" :class="'tone-' + receiptRowState(row).tone">
-              {{ receiptRowState(row).label }}
-            </text>
-            <text class="receipt-row-time">{{ receiptRowState(row).time }}</text>
-          </view>
-        </view>
+          <text v-if="!receiptError" class="receipt-truth">
+            {{ receiptCounts.read + receiptCounts.unread }} 位家长账号 · 仅统计小程序内已读和确认，班级群转发不计数。
+          </text>
 
-        <view v-if="receiptLoading" class="receipt-more">
-          <text>加载中...</text>
-        </view>
-        <view v-else-if="receiptHasMore" class="receipt-more" @click="loadMoreReceipts">
-          <text>加载更多</text>
-        </view>
-        <view v-else class="receipt-more">
-          <text>没有更多了</text>
-        </view>
+          <view v-if="!receiptError" class="receipt-tabs">
+            <view
+              v-for="tab in receiptTabs"
+              :key="tab.key"
+              class="receipt-tab"
+              :class="{ 'is-active': receiptActiveTab === tab.key }"
+              @click="changeReceiptTab(tab.key)"
+            >
+              <text>{{ tab.label }} {{ tab.count }}</text>
+            </view>
+          </view>
+          <text v-if="receiptHint && !receiptError" class="receipt-hint">{{ receiptHint }}</text>
+
+          <view v-if="!receiptError" class="receipt-search">
+            <text class="receipt-search-icon">⌕</text>
+            <input
+              v-model="receiptKeyword"
+              class="receipt-search-input"
+              placeholder="搜索家长或幼儿姓名"
+              placeholder-class="receipt-search-placeholder"
+              confirm-type="search"
+              @input="onReceiptSearchInput"
+              @confirm="searchReceipts"
+            />
+            <text v-if="receiptKeyword" class="receipt-search-clear" @click="clearReceiptSearch">清除</text>
+          </view>
+
+          <view
+            v-if="!receiptError && showReceiptActions"
+            class="receipt-actions"
+          >
+            <text class="list-title">{{ receiptActiveTab === "unconfirmed" ? receiptCounts.unconfirmed + " 位家长已读待确认" : receiptCounts.unread + " 位家长未读" }}</text>
+            <view class="receipt-action-buttons">
+              <view v-if="showReceiptShare" class="receipt-action" :class="{ 'is-primary': !remindError }" @click="openShare">
+                <text>分享到班级群</text>
+              </view>
+              <view v-if="showReceiptRemindButton && remindResult" class="receipt-completed" aria-role="status">
+                <text>{{ receiptRemindLabel }}</text>
+              </view>
+              <view
+                v-else-if="showReceiptRemindButton"
+                class="receipt-action"
+                :class="{ 'is-disabled': remindLoading, 'is-primary': !!remindError }"
+                :aria-disabled="remindLoading"
+                @click="remindUnread"
+              >
+                <text>{{ receiptRemindLabel }}</text>
+              </view>
+            </view>
+            <text v-if="remindResult" class="receipt-action-note">{{ remindResult.message }}</text>
+            <text v-if="remindError" class="receipt-action-error">{{ remindError }}</text>
+            <text v-if="receiptActiveTab === 'unconfirmed'" class="receipt-action-note">
+              {{ receiptUnconfirmedNote }}
+            </text>
+          </view>
+
+          <view v-if="!receiptError" class="list-head">
+            <text class="list-title">{{ receiptGroupLabel }}</text>
+            <text class="list-count">{{ receiptLoading ? "加载中…" : "共 " + receiptTotal + " 位" }}</text>
+          </view>
+          <view v-if="receiptError" class="receipt-state">
+            <text class="receipt-state-title">回执没有加载出来</text>
+            <text class="receipt-state-copy">{{ receiptError }}</text>
+            <view class="receipt-retry" @click="reloadReceipts">
+              <text>重试</text>
+            </view>
+          </view>
+          <view v-else-if="receiptLoading && !receiptList.length" class="receipt-state">
+            <text class="receipt-state-copy">加载中...</text>
+          </view>
+          <view v-else-if="receiptEmpty" class="receipt-state">
+            <text class="receipt-state-title">{{ receiptEmpty.title }}</text>
+            <text class="receipt-state-copy">{{ receiptEmpty.copy }}</text>
+            <view v-if="receiptEmpty.search" class="receipt-retry" @click="clearReceiptSearch">
+              <text>清除搜索</text>
+            </view>
+          </view>
+          <view v-else class="receipt-scroll">
+            <view
+              v-for="row in receiptList"
+              :key="row.user_id || row.parent_name"
+              class="receipt-row"
+            >
+              <view class="receipt-avatar">
+                <text>{{ (row.parent_name || "家")[0] }}</text>
+              </view>
+              <view class="receipt-row-body">
+                <view class="receipt-row-top">
+                  <text class="receipt-name">{{ row.parent_name || "家长" }}</text>
+                  <text v-if="relationLabel(row.relation)" class="receipt-relation">
+                    {{ relationLabel(row.relation) }}
+                  </text>
+                </view>
+                <text class="receipt-student">{{ row.student_name || "幼儿" }}</text>
+              </view>
+              <view class="receipt-row-state">
+                <text class="receipt-row-status" :class="'tone-' + receiptRowState(row).tone">
+                  {{ receiptRowState(row).label }}
+                </text>
+                <text class="receipt-row-time">{{ receiptRowState(row).time }}</text>
+              </view>
+            </view>
+
+            <view v-if="receiptLoading" class="receipt-more">
+              <text>加载中...</text>
+            </view>
+            <view v-else-if="receiptHasMore" class="receipt-more" @click="loadMoreReceipts">
+              <text>加载更多</text>
+            </view>
+            <view v-else class="receipt-more">
+              <text>没有更多了</text>
+            </view>
+          </view>
+        </template>
       </scroll-view>
-      </template>
     </view>
 
     <!-- 分享预览：跨小程序分享 BLOCKED，只展示卡片与阻塞说明。 -->
@@ -1120,1052 +1150,341 @@ onReachBottom(loadMore)
           <text class="share-card-foot">养成星球 · {{ detail?.need_confirm ? "需确认收到" : "无需确认" }}</text>
         </view>
         <text class="share-truth">{{ shareBlockedCopy }}</text>
-        <view class="share-cancel" @click="closeShare"><text>知道了</text></view>
+        <view class="share-cancel" role="button" @click="closeShare"><text>{{ shareReturnLabel }}</text></view>
       </view>
     </view>
   </view>
 </template>
 
 <style scoped lang="scss">
-.page {
-  min-height: 100vh;
-  padding: $spacing-lg 28rpx calc(48rpx + env(safe-area-inset-bottom));
-  background: $color-bg-page;
-  box-sizing: border-box;
+$pine: $color-identity-dna-pine;
+$card: $color-identity-dna-card;
+$soft: $color-identity-dna-card-soft;
+$canvas: $color-identity-dna-canvas-light;
+$muted: $color-identity-dna-ink-card;
+$line: $color-identity-dna-hair;
+$warn: $color-identity-dna-terracotta-text;
+
+@mixin panel {
+  background: $card;
+  border: 1rpx solid $line;
+  border-radius: $border-radius-dna-card;
+  padding: 26rpx;
 }
 
-/* ===== 概要 ===== */
-.hero {
-  padding: 28rpx;
-  border-radius: $border-radius-xl;
-  background: $gradient-brand;
-  box-shadow: $shadow-md;
-}
-
-.hero-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: $spacing-lg;
-}
-
-.hero-copy {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.hero-title {
-  font-size: $typography-font-size-3xl;
-  font-weight: 700;
-  line-height: 1.25;
-  color: $color-text-on-brand;
-}
-
-.hero-sub {
-  margin-top: 4rpx;
-  font-size: $typography-font-size-sm;
-  line-height: 1.4;
-  color: rgba($color-text-on-brand, 0.82);
-}
-
-.publish-btn {
-  flex-shrink: 0;
+@mixin pill {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 72rpx;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  border: 1rpx solid $line;
+  background: $card;
+  color: $pine;
   padding: 0 24rpx;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
-
-  text {
-    font-size: $typography-font-size-md;
-    font-weight: 600;
-    color: $color-brand-primary-dark;
-  }
+  min-height: 60rpx;
+  font-size: calc($typography-font-size-base / 2rpx * 1px);
 }
 
-.hero-stats {
-  display: flex;
-  margin-top: 24rpx;
-  padding-top: 20rpx;
-  border-top: 1rpx solid rgba($color-text-on-brand, 0.24);
+.page {
+  min-height: 100vh;
+  background: $canvas;
+  color: $pine;
+  padding: $spacing-lg 30rpx calc($spacing-2xl + env(safe-area-inset-bottom));
+  font-size: calc($typography-font-size-base / 2rpx * 1px);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
-.hero-stat {
-  flex: 1;
+.hero-top, .receipt-head, .card-top, .card-foot, .read-row, .list-head,
+.sheet-tags, .sheet-byline, .attachment-item, .receipt-row, .receipt-row-top,
+.receipt-search, .sheet-pending {
   display: flex;
-  flex-direction: column;
   align-items: center;
+  gap: 14rpx;
+}
+
+.hero-copy, .receipt-head-body, .receipt-row-body, .attachment-name,
+.receipt-search-input, .sheet-meta {
+  flex: 1;
   min-width: 0;
 }
 
-.hero-num {
-  font-size: $typography-font-size-3xl;
-  font-weight: 700;
-  line-height: 1.2;
-  color: $color-text-on-brand;
+.hero-title, .receipt-title, .sheet-title {
+  display: block;
+  font: calc($typography-font-size-3xl / 2rpx * 1px)/1.3 $typography-font-family-serif;
 }
 
-.hero-label {
-  margin-top: 2rpx;
-  font-size: $typography-font-size-xs;
-  color: rgba($color-text-on-brand, 0.78);
+.hero-sub, .receipt-sub, .hero-label, .sheet-stat-label, .receipt-stat-label,
+.sheet-meta, .sheet-note, .list-count, .list-loading, .draft-note, .receipt-truth,
+.receipt-hint, .receipt-action-note, .receipt-student, .receipt-row-time,
+.attachment-size, .list-empty-copy, .receipt-state-copy {
+  display: block;
+  color: $muted;
+  font-size: calc($typography-font-size-caption / 2rpx * 1px);
+  line-height: 1.55;
 }
 
-/* ===== 筛选 ===== */
-.filters {
+.hero-sub, .receipt-sub { margin-top: 6rpx; }
+.publish-btn, .filter-pill, .category-pill { @include pill; }
+.publish-btn { align-self: flex-start; }
+
+.hero-stats, .sheet-stats, .receipt-overview {
+  display: flex;
+  text-align: center;
   margin-top: 22rpx;
 }
 
-.status-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: $spacing-sm;
+.hero-stats, .receipt-overview {
+  @include panel;
+  padding: 22rpx $spacing-sm;
 }
 
-.filter-pill {
+.hero-stat, .sheet-stat, .receipt-stat {
   flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 64rpx;
-  padding: 0 8rpx;
-  border: 1rpx solid $color-border-hairline;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
-
-  text {
-    font-size: $typography-font-size-sm;
-    color: $color-text-muted;
-  }
-
-  &.active {
-    border-color: $color-brand-primary;
-    background: $color-brand-primary-bg;
-
-    text {
-      color: $color-brand-primary-dark;
-      font-weight: 600;
-    }
-  }
+  & + & { border-left: 1rpx solid $line; }
 }
 
-.category-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: $spacing-sm;
-  margin-top: $spacing-sm;
-}
-
-.category-pill {
-  display: flex;
-  align-items: center;
-  min-height: 56rpx;
-  padding: 0 22rpx;
-  border: 1rpx solid $color-border-hairline;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
-
-  text {
-    font-size: $typography-font-size-sm;
-    color: $color-text-body;
-  }
-
-  &.active {
-    border-color: $color-brand-primary;
-    background: $color-brand-primary-bg;
-
-    text {
-      color: $color-brand-primary-dark;
-      font-weight: 600;
-    }
-  }
-}
-
-.list-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 72rpx;
-  margin-top: 4rpx;
-}
-
-.list-count {
-  font-size: $typography-font-size-sm;
-  color: $color-text-muted;
-}
-
-.list-loading {
-  font-size: $typography-font-size-xs;
-  color: $color-text-hint;
-}
-
-.list-empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: $spacing-md;
-  padding: $spacing-xl;
-  text-align: center;
-}
-
-.list-empty-mark {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: $component-avatar-sm;
-  height: $component-avatar-sm;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
-  color: $color-text-hint;
-  font-size: $typography-font-size-3xl;
-  font-weight: 700;
-}
-
-.list-empty-title {
-  font-size: $typography-font-size-md;
-  color: $color-text-hint;
-}
-
-.list-empty-copy {
-  max-width: 100%;
-  font-size: $typography-font-size-sm;
-  color: $color-text-muted;
-  line-height: 1.5;
-}
-
-.list-empty-action {
-  padding: $spacing-sm $spacing-xl;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary;
-  color: $color-text-on-accent;
-  font-size: $typography-font-size-base;
-}
-
-/* ===== 列表 ===== */
-.notice-list {
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-lg;
-}
-
-.notice-card {
-  padding: $spacing-lg;
-  border: 1rpx solid $color-border-hairline;
-  border-radius: $border-radius-xl;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
-}
-
-.card-top {
-  display: flex;
-  align-items: center;
-  gap: $spacing-sm;
-  flex-wrap: wrap;
-}
-
-.category-tag,
-.status-tag {
-  display: flex;
-  align-items: center;
-  min-height: 40rpx;
-  padding: 0 14rpx;
-  border-radius: $border-radius-full;
-
-  text {
-    font-size: $typography-font-size-xs;
-    font-weight: 600;
-    line-height: 1;
-  }
-}
-
-.cat-homework {
-  background: $color-brand-primary-bg;
-  text { color: $color-brand-primary-dark; }
-}
-.cat-bring {
-  background: $color-semantic-info-bg;
-  text { color: $color-semantic-info; }
-}
-.cat-activity {
-  background: $color-semantic-success-bg;
-  text { color: $color-semantic-success; }
-}
-.cat-health {
-  background: $color-semantic-warning-bg;
-  text { color: $color-semantic-warning; }
-}
-.cat-other {
-  background: $color-bg-page;
-  text { color: $color-text-muted; }
-}
-
-.status-published {
-  background: $color-semantic-success-bg;
-  text { color: $color-semantic-success; }
-}
-.status-scheduled {
-  background: $color-semantic-info-bg;
-  text { color: $color-semantic-info; }
-}
-.status-draft {
-  background: $color-bg-page;
-  text { color: $color-text-muted; }
-}
-.status-revoked {
-  background: $color-semantic-danger-bg;
-  text { color: $color-semantic-danger; }
-}
-
-.card-time {
-  margin-left: auto;
-  font-size: $typography-font-size-xs;
-  color: $color-text-hint;
-}
-
-.card-title {
+.hero-num, .sheet-stat-num, .receipt-stat-num {
   display: block;
-  margin-top: 14rpx;
-  font-size: $typography-font-size-lg;
-  font-weight: 600;
-  line-height: 1.4;
-  color: $color-text-primary;
+  font-weight: 700;
+  font-size: calc($typography-font-size-3xl / 2rpx * 1px);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
 }
 
+.filters { margin-top: 26rpx; }
+.status-row, .category-row, .card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14rpx;
+}
+.category-row { margin-top: 16rpx; }
+.filter-pill.active, .category-pill.active, .status-published {
+  background: $color-identity-dna-sage-soft;
+  border-color: transparent;
+}
+.list-head { margin: 22rpx 4rpx 14rpx; }
+.list-title, .attachment-title, .receipt-name, .list-empty-title,
+.receipt-state-title { font-weight: 600; }
+.list-count, .open-link, .card-time, .sheet-pending-arrow { margin-left: auto; }
+.notice-card, .detail-card, .list-empty-state, .receipt-state, .receipt-actions, .receipt-row {
+  @include panel;
+  margin-bottom: 20rpx;
+}
+.category-tag, .status-tag, .confirm-chip, .meta-chip, .receipt-relation {
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  padding: 4rpx 14rpx;
+  font-size: calc($typography-font-size-xs / 2rpx * 1px);
+}
+.category-tag, .meta-chip, .receipt-relation {
+  background: $soft;
+  border: 1rpx solid $line;
+}
+.status-tag { font-weight: 600; }
+.status-scheduled, .confirm-chip { background: $color-identity-dna-marigold-soft; }
+.status-draft, .status-revoked { background: $color-identity-dna-skeleton; }
+.status-revoked, .pending-chip, .tone-pending, .tone-unread { color: $warn; }
+.card-time, .meta-chip, .read-text, .receipt-relation {
+  color: $muted;
+  font-size: calc($typography-font-size-xs / 2rpx * 1px);
+}
+.card-title, .card-preview, .sheet-content, .sheet-title {
+  display: block;
+  margin-top: 12rpx;
+}
+.card-title { font-size: calc($typography-font-size-lg / 2rpx * 1px); font-weight: 600; }
 .card-preview {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  margin-top: 6rpx;
-  font-size: $typography-font-size-sm;
-  line-height: 1.5;
-  color: $color-text-muted;
+  color: $muted;
 }
-
-.card-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: $spacing-sm;
-  margin-top: 12rpx;
-}
-
-.meta-chip {
-  display: flex;
-  align-items: center;
-  min-height: 38rpx;
-  padding: 0 14rpx;
-  border-radius: $border-radius-full;
-  background: $color-bg-page;
-  font-size: $typography-font-size-xs;
-  color: $color-text-body;
-}
-
-.read-row {
-  display: flex;
-  align-items: center;
-  gap: $spacing-sm;
-  margin-top: 14rpx;
-}
-
-.read-bar {
-  flex: 1;
-  height: 10rpx;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
+.card-meta { margin: 14rpx 0; gap: $spacing-xs; }
+.meta-chip { border-radius: $border-radius-md; padding: 2rpx $spacing-sm; }
+.read-bar, .sheet-progress {
+  height: 12rpx;
+  background: $line;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   overflow: hidden;
 }
-
-.read-fill {
+.read-bar { flex: 1; }
+.read-fill, .sheet-progress-fill {
   height: 100%;
-  border-radius: $border-radius-full;
-  background: $color-semantic-success;
+  background: $color-identity-dna-sage-deep;
+  border-radius: inherit;
 }
-
-.read-text {
-  flex-shrink: 0;
-  font-size: $typography-font-size-xs;
-  color: $color-text-muted;
-}
-
-.draft-note {
-  display: block;
-  margin-top: 12rpx;
-  font-size: $typography-font-size-xs;
-  color: $color-text-hint;
-}
-
 .card-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: $spacing-sm;
   margin-top: 14rpx;
-  padding-top: 12rpx;
-  border-top: 1rpx solid $color-border-hairline;
+  padding-top: 14rpx;
+  border-top: 1rpx solid $line;
+  font-size: calc($typography-font-size-caption / 2rpx * 1px);
+}
+.confirm-chip.is-muted { background: transparent; color: $muted; padding-left: 0; }
+.pending-chip { font-size: calc($typography-font-size-xs / 2rpx * 1px); }
+.load-more, .receipt-more, .sheet-state {
+  text-align: center;
+  color: $muted;
+  padding: 22rpx;
+  font-size: calc($typography-font-size-caption / 2rpx * 1px);
+}
+.list-empty-state, .receipt-state {
+  text-align: center;
+  padding: 44rpx 24rpx;
+}
+.list-empty-title, .receipt-state-title { display: block; margin-bottom: 10rpx; }
+.list-empty-mark { font-size: calc($typography-font-size-h1 / 2rpx * 1px); }
+.list-empty-action, .receipt-retry, .sheet-retry {
+  @include pill;
+  width: fit-content;
+  margin: 22rpx auto 0;
 }
 
-.confirm-chip {
-  display: flex;
-  align-items: center;
-  min-height: 38rpx;
-  padding: 0 14rpx;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  font-size: $typography-font-size-xs;
-  color: $color-brand-primary-dark;
-
-  &.is-muted {
-    background: $color-bg-page;
-    color: $color-text-hint;
-  }
-}
-
-.pending-chip {
-  display: flex;
-  align-items: center;
-  min-height: 38rpx;
-  padding: 0 14rpx;
-  border-radius: $border-radius-full;
-  background: $color-semantic-warning-bg;
-  font-size: $typography-font-size-xs;
-  font-weight: 600;
-  color: $color-semantic-warning-strong;
-}
-
-.open-link {
-  font-size: $typography-font-size-xs;
-  color: $color-text-muted;
-}
-
-.load-more {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 72rpx;
-  font-size: $typography-font-size-xs;
-  color: $color-text-hint;
-}
-
-/* ===== 详情弹层 ===== */
-.sheet-mask {
+// 详情和回执复用通知路由，在原生导航栏下独立滚动。
+.detail-page, .receipt-page {
   position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
+  inset: 0;
   z-index: 100;
-  display: flex;
-  align-items: flex-end;
-  background: rgba(15, 23, 42, 0.42);
-}
-
-.sheet {
-  width: 100%;
-  max-height: 86vh;
-  padding: $spacing-sm $spacing-xl calc(24rpx + env(safe-area-inset-bottom));
-  border-radius: 32rpx 32rpx 0 0;
-  background: $color-bg-card;
-  box-sizing: border-box;
-}
-
-.sheet-grab {
-  width: 72rpx;
-  height: 8rpx;
-  margin: 0 auto 18rpx;
-  border-radius: $border-radius-full;
-  background: $color-border-hairline;
-}
-
-.sheet-body {
-  max-height: 62vh;
-}
-
-.sheet-head {
+  background: $canvas;
   display: flex;
   flex-direction: column;
-  gap: 6rpx;
 }
-
-.sheet-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: $spacing-sm;
-}
-
-.sheet-title {
-  margin-top: 8rpx;
-  font-size: $typography-font-size-2xl;
-  font-weight: 700;
-  line-height: 1.4;
-  color: $color-text-primary;
-}
-
-.sheet-byline {
-  display: flex;
-  align-items: center;
-  gap: $spacing-sm;
-  margin-top: $spacing-xs;
-}
-
-.sheet-creator-avatar {
-  flex: none;
-  width: $component-avatar-sm;
-  height: $component-avatar-sm;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-}
-
-.sheet-creator-fallback {
+.receipt-page { z-index: 200; }
+.receipt-head { padding: 18rpx 30rpx 24rpx 10rpx; }
+.detail-back, .receipt-back {
   display: flex;
   align-items: center;
   justify-content: center;
-
-  text {
-    font-size: $typography-font-size-sm;
-    font-weight: 600;
-    color: $color-brand-primary-dark;
-  }
+  width: 70rpx;
+  min-height: 82rpx;
+  font-size: calc($typography-font-size-h1 / 2rpx * 1px);
 }
-
-.sheet-meta {
-  font-size: $typography-font-size-sm;
-  color: $color-text-muted;
-}
-
-.sheet-content {
-  display: block;
-  margin-top: 18rpx;
-  font-size: $typography-font-size-md;
-  line-height: 1.65;
-  color: $color-text-body;
-  white-space: pre-wrap;
-}
-
-.sheet-stats {
-  display: flex;
-  margin-top: 18rpx;
-  padding: 18rpx 8rpx;
-  border-radius: $border-radius-xl;
-  background: $color-brand-primary-bg;
-}
-
-.sheet-stat {
+.receipt-sub { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sheet-body, .receipt-body {
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  min-height: 0;
+  height: 0;
+  width: calc(100% - 60rpx);
+  margin: 0 30rpx;
 }
-
-.sheet-stat-num {
-  font-size: $typography-font-size-xl;
-  font-weight: 700;
-  color: $color-text-primary;
+.detail-card { padding: 30rpx; }
+.sheet-byline { margin-top: 10rpx; }
+.sheet-creator-avatar, .receipt-avatar {
+  height: 50rpx;
+  width: 50rpx;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
-
-.sheet-stat-label {
-  margin-top: 2rpx;
-  font-size: $typography-font-size-xs;
-  color: $color-text-muted;
-}
-
-.sheet-progress {
-  height: 10rpx;
-  margin-top: 10rpx;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  overflow: hidden;
-}
-
-.sheet-progress-fill {
-  height: 100%;
-  border-radius: $border-radius-full;
-  background: $color-semantic-success;
-}
-
-.sheet-pending {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 64rpx;
-  padding: 0 $spacing-md;
-  margin-top: 12rpx;
-  border-radius: $border-radius-lg;
-  background: $color-semantic-warning-bg;
-}
-
-.sheet-pending-text {
-  font-size: $typography-font-size-sm;
-  font-weight: 600;
-  color: $color-semantic-warning-strong;
-}
-
-.sheet-pending-arrow {
-  font-size: $typography-font-size-lg;
-  color: $color-semantic-warning-strong;
-}
-
-.attachment-list {
-  margin-top: 18rpx;
-}
-
-.attachment-title {
-  display: block;
-  margin-bottom: $spacing-sm;
-  font-size: $typography-font-size-sm;
-  font-weight: 600;
-  color: $color-text-primary;
-}
-
-.attachment-item {
-  display: flex;
-  align-items: center;
-  gap: $spacing-sm;
-  min-height: 64rpx;
-  padding: 0 $spacing-md;
-  margin-bottom: $spacing-sm;
-  border-radius: $border-radius-lg;
-  background: $color-bg-page;
-}
-
-.attachment-icon {
+.sheet-creator-fallback, .receipt-avatar {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36rpx;
-  height: 36rpx;
-  border-radius: $border-radius-sm;
-  background: $color-brand-primary-bg;
-  font-size: $typography-font-size-xs;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-soft;
 }
-
-.attachment-name {
-  flex: 1;
-  min-width: 0;
-  font-size: $typography-font-size-sm;
-  color: $color-text-body;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.sheet-content { white-space: pre-wrap; line-height: 1.8; margin-top: 26rpx; }
+.sheet-progress { margin-top: 22rpx; }
+.sheet-pending, .attachment-list {
+  border-top: 1rpx solid $line;
+  margin-top: 24rpx;
+  padding-top: 20rpx;
 }
-
+.sheet-pending { color: $warn; }
+.sheet-note, .receipt-truth, .receipt-hint, .receipt-action-note { margin-top: 14rpx; }
+.attachment-item { border-radius: 22rpx; background: $soft; padding: 18rpx; margin-top: 14rpx; }
+.attachment-icon { padding: 14rpx; border-radius: $border-radius-md; background: $color-identity-dna-sage-soft; }
+.attachment-open { font-size: calc($typography-font-size-caption / 2rpx * 1px); }
+.sheet-actions, .receipt-action-buttons { display: flex; gap: $spacing-md; }
 .sheet-actions {
-  display: flex;
-  gap: $spacing-sm;
-  margin-top: 18rpx;
+  flex-shrink: 0;
+  background: $soft;
+  border-top: 1rpx solid $line;
+  padding: 20rpx 30rpx calc(20rpx + env(safe-area-inset-bottom));
 }
-
-.sheet-btn {
+.sheet-btn, .receipt-action {
+  @include pill;
   flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 80rpx;
-  padding: 0 8rpx;
-  border-radius: $border-radius-full;
-
-  text {
-    font-size: $typography-font-size-md;
-    font-weight: 600;
-    line-height: 1.2;
-    text-align: center;
-  }
-
-  &.is-soft {
-    background: $color-brand-primary-bg;
-    text { color: $color-brand-primary-dark; }
-  }
-
-  &.is-primary {
-    background: $color-brand-primary-dark;
-    text { color: $color-text-on-brand; }
-  }
+  min-height: 86rpx;
+  border-color: $color-identity-dna-hair-strong;
+  font-weight: 600;
+  &.is-primary { background: $pine; color: $color-identity-dna-bone; }
+  &.is-disabled { opacity: 0.6; }
 }
-
-/* ===== 回执 overlay ===== */
-.receipt-page {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 200;
-  display: flex;
-  flex-direction: column;
-  padding: $spacing-lg $component-page-padding-x calc(16rpx + env(safe-area-inset-bottom));
-  background: $color-bg-page;
-  box-sizing: border-box;
-}
-
-.receipt-head {
-  display: flex;
-  align-items: center;
-  gap: $spacing-md;
-}
-
-.receipt-back {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 64rpx;
-  height: 64rpx;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
-
-  text {
-    margin-top: -6rpx;
-    font-size: 48rpx;
-    line-height: 1;
-    color: $color-text-primary;
-  }
-}
-
-.receipt-head-body {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.receipt-title {
-  font-size: $typography-font-size-xl;
-  font-weight: 700;
-  color: $color-text-primary;
-}
-
-.receipt-sub {
-  margin-top: 2rpx;
-  font-size: $typography-font-size-xs;
-  color: $color-text-muted;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* 对齐 08b 设计稿的 sage-soft 撤回横幅；无专用 token，取语义成功浅底作中性档。 */
-.receipt-revoked {
-  display: block;
-  margin-top: $spacing-md;
-  padding: $spacing-md $spacing-lg;
-  border-radius: $border-radius-sm;
-  background: $color-semantic-success-bg-subtle;
-  font-size: $typography-font-size-xs;
-  line-height: 1.5;
-  color: $color-text-body;
-}
-
-.receipt-overview {
-  display: flex;
-  align-items: center;
-  gap: $spacing-md;
-  margin-top: $spacing-lg;
-  padding: 22rpx 8rpx;
-  border-radius: $border-radius-xl;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
-}
-
-.receipt-stat {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.receipt-stat-num {
-  font-size: $typography-font-size-2xl;
-  font-weight: 700;
-  color: $color-text-primary;
-}
-
-.receipt-stat-label {
-  margin-top: 2rpx;
-  font-size: $typography-font-size-xs;
-  color: $color-text-muted;
-}
-
-.receipt-denom {
-  padding-right: $spacing-md;
-  font-size: $typography-font-size-xs;
-  color: $color-text-hint;
-  text-align: right;
-}
-
-.receipt-truth {
-  margin-top: 10rpx;
-  font-size: $typography-font-size-xs;
-  line-height: 1.5;
-  color: $color-text-hint;
-}
-
+.sheet-btn.is-soft { order: -1; }
+.receipt-revoked { display: block; color: $warn; margin-bottom: 16rpx; }
+.receipt-overview { margin: 0; }
 .receipt-tabs {
   display: flex;
-  gap: $spacing-xs;
-  margin-top: $spacing-lg;
+  margin-top: 20rpx;
+  background: $card;
+  border: 1rpx solid $line;
   padding: 6rpx;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
 }
-
 .receipt-tab {
   flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 64rpx;
-  border-radius: $border-radius-full;
-
-  text {
-    font-size: $typography-font-size-sm;
-    color: $color-text-muted;
-  }
-
-  &.is-active {
-    background: $color-brand-primary-dark;
-    text { color: $color-text-on-brand; font-weight: 600; }
-  }
-}
-
-.receipt-hint {
-  margin-top: $spacing-sm;
-  font-size: $typography-font-size-xs;
-  line-height: 1.5;
-  color: $color-semantic-warning-strong;
-}
-
-.receipt-scroll {
-  flex: 1;
-  height: 0;
-  margin-top: $spacing-sm;
-}
-
-.receipt-row {
-  display: flex;
-  align-items: center;
-  gap: $spacing-md;
-  min-height: 120rpx;
-  padding: 14rpx $spacing-md;
-  margin-bottom: $spacing-sm;
-  border-radius: $border-radius-lg;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
-}
-
-.receipt-avatar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 64rpx;
-  height: 64rpx;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  font-size: $typography-font-size-sm;
-  color: $color-brand-primary-dark;
-}
-
-.receipt-row-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.receipt-row-top {
-  display: flex;
-  align-items: center;
-  gap: $spacing-xs;
-}
-
-.receipt-name {
-  font-size: $typography-font-size-md;
-  font-weight: 600;
-  color: $color-text-primary;
-}
-
-.receipt-relation {
-  padding: 0 10rpx;
-  border-radius: $border-radius-full;
-  background: $color-bg-page;
-  font-size: $typography-font-size-xs;
-  color: $color-text-muted;
-}
-
-.receipt-student {
-  margin-top: 4rpx;
-  font-size: $typography-font-size-xs;
-  color: $color-text-muted;
-}
-
-.receipt-row-state {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  flex-shrink: 0;
-}
-
-.receipt-row-status {
-  font-size: $typography-font-size-xs;
-  font-weight: 600;
-
-  &.tone-unread { color: $color-text-hint; }
-  &.tone-pending { color: $color-semantic-warning-strong; }
-  &.tone-confirmed { color: $color-semantic-success; }
-  &.tone-read { color: $color-text-muted; }
-}
-
-.receipt-row-time {
-  margin-top: 4rpx;
-  font-size: $typography-font-size-xs;
-  color: $color-text-hint;
-}
-
-.receipt-more {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 80rpx;
-  font-size: $typography-font-size-xs;
-  color: $color-text-hint;
-}
-
-.receipt-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: $spacing-sm;
-  padding: 120rpx 0;
   text-align: center;
+  line-height: 64rpx;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  font-size: calc($typography-font-size-caption / 2rpx * 1px);
+  &.is-active { background: $pine; color: $card; }
 }
-
-.receipt-state-title {
-  font-size: $typography-font-size-lg;
-  font-weight: 600;
-  color: $color-text-primary;
-}
-
-.receipt-state-copy {
-  font-size: $typography-font-size-sm;
-  line-height: 1.5;
-  color: $color-text-muted;
-}
-
-.receipt-retry {
-  margin-top: $spacing-sm;
-  padding: $spacing-sm 28rpx;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-
-  text {
-    font-size: $typography-font-size-sm;
-    color: $color-brand-primary-dark;
-  }
-}
-
-.attachment-size {
-  flex: none;
-  font-size: $typography-font-size-xs;
-  color: $color-text-hint;
-}
-
-.attachment-open {
-  flex: none;
-  font-size: $typography-font-size-xs;
-  font-weight: 600;
-  color: $color-brand-primary-dark;
-}
-
 .receipt-search {
-  display: flex;
-  align-items: center;
-  gap: $spacing-sm;
-  margin-top: $spacing-md;
-  padding: 0 $spacing-md;
-  min-height: $component-input-height;
-  border-radius: $component-input-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
+  @include panel;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  margin: 20rpx 0;
+  padding: $spacing-sm 22rpx;
+  min-height: 80rpx;
 }
-
-.receipt-search-icon {
-  font-size: $typography-font-size-xl;
-  line-height: 1;
-  color: $color-text-hint;
-}
-
-.receipt-search-input {
-  flex: 1;
-  min-width: 0;
-  height: $component-input-height;
-  font-size: $typography-font-size-base;
-  color: $color-text-primary;
-}
-
-.receipt-search-placeholder {
-  color: $color-text-hint;
-}
-
-.receipt-search-clear {
-  flex: none;
-  padding: $spacing-xs $spacing-sm;
-  font-size: $typography-font-size-xs;
-  color: $color-brand-primary-dark;
-}
-
-.receipt-actions {
-  margin-top: $spacing-md;
-  padding: $spacing-md;
-  border-radius: $border-radius-lg;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
-}
-
-.receipt-action-buttons {
-  display: flex;
-  gap: $spacing-sm;
-}
-
-.receipt-action {
+.receipt-search-icon { font-size: calc($typography-font-size-2xl / 2rpx * 1px); }
+.receipt-search-placeholder { color: $muted; }
+.receipt-search-clear { padding: $spacing-xs; font-size: calc($typography-font-size-caption / 2rpx * 1px); }
+.receipt-action-buttons { margin-top: 18rpx; }
+.receipt-completed {
   flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 80rpx;
-  padding: 0 $spacing-sm;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-
-  text {
-    font-size: $typography-font-size-sm;
-    font-weight: 600;
-    color: $color-brand-primary-dark;
-  }
-
-  &.is-primary {
-    background: $color-brand-primary-dark;
-    text { color: $color-text-on-brand; }
-  }
-
-  &.is-disabled {
-    opacity: 0.55;
-  }
+  background: $color-identity-dna-sage-soft;
+  color: $pine;
+  font-weight: 600;
+  border-radius: $border-radius-md;
 }
-
-.receipt-action-note,
 .receipt-action-error {
   display: block;
   margin-top: $spacing-sm;
-  font-size: $typography-font-size-xs;
-  line-height: 1.5;
-  color: $color-text-muted;
+  color: $color-identity-dna-danger;
+  font-weight: 600;
 }
-
-.receipt-action-error {
-  color: $color-semantic-danger;
+.sheet-error-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 50rpx;
+  height: 50rpx;
+  margin: 0 auto 16rpx;
+  border-radius: 50%;
+  background: $color-identity-dna-danger-soft;
+  color: $warn;
+  font-weight: 600;
+}
+.sheet-error {
+  display: block;
+  color: $warn;
+  font-size: calc($typography-font-size-base / 2rpx * 1px);
+  font-weight: 600;
+}
+.sheet-error-copy {
+  display: block;
+  max-width: 360rpx;
+  margin: 14rpx auto 0;
+  line-height: 1.5;
+}
+.sheet-retry { min-height: 88rpx; }
+.receipt-row-state { text-align: right; }
+.receipt-row-status { font-size: calc($typography-font-size-sm / 2rpx * 1px); font-weight: 600; }
+.receipt-row-top { flex-wrap: wrap; }
+.receipt-scroll, .receipt-state, .sheet-body .detail-card:last-child {
+  margin-bottom: calc(28rpx + env(safe-area-inset-bottom));
 }
 
 .share-mask {
@@ -2174,14 +1493,14 @@ onReachBottom(loadMore)
   z-index: 300;
   display: flex;
   align-items: flex-end;
-  background: rgba($color-text-primary, 0.45);
+  background: rgba($pine, 0.45);
 }
 
 .share-sheet {
   width: 100%;
   padding: $spacing-lg $component-page-padding-x calc($spacing-lg + env(safe-area-inset-bottom));
   border-radius: $border-radius-2xl $border-radius-2xl 0 0;
-  background: $color-bg-card;
+  background: $card;
   box-shadow: $shadow-lg;
   box-sizing: border-box;
 }
@@ -2190,7 +1509,7 @@ onReachBottom(loadMore)
   width: 72rpx;
   height: 8rpx;
   margin: 0 auto $spacing-md;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-border-hairline;
 }
 
@@ -2199,23 +1518,27 @@ onReachBottom(loadMore)
   margin-bottom: $spacing-md;
   font-size: $typography-font-size-xl;
   font-weight: 600;
-  color: $color-text-primary;
+  color: $pine;
   text-align: center;
 }
 
 .share-card {
   padding: $component-card-padding;
   border-radius: $component-card-radius;
-  background: $color-bg-page;
+  background: $soft;
   box-shadow: $shadow-sm;
 }
 
 .share-cover {
   height: 240rpx;
-  margin: -$component-card-padding -$component-card-padding $spacing-md;
+  // Separate declarations prevent Sass from subtracting the two negative margins.
+  margin-top: -$component-card-padding;
+  margin-right: -$component-card-padding;
+  margin-bottom: $spacing-md;
+  margin-left: -$component-card-padding;
   border-radius: $component-card-radius $component-card-radius 0 0;
   overflow: hidden;
-  background: $gradient-brand-soft;
+  background: $color-identity-dna-sage-soft;
 }
 
 .share-cover-image {
@@ -2233,7 +1556,7 @@ onReachBottom(loadMore)
   text {
     font-size: $typography-font-size-2xl;
     font-weight: 700;
-    color: $color-brand-primary-dark;
+    color: $pine;
   }
 }
 
@@ -2242,7 +1565,7 @@ onReachBottom(loadMore)
   display: block;
   font-size: $typography-font-size-xs;
   line-height: 1.5;
-  color: $color-text-muted;
+  color: $muted;
 }
 
 .share-card-title {
@@ -2251,7 +1574,7 @@ onReachBottom(loadMore)
   font-size: $typography-font-size-xl;
   font-weight: 600;
   line-height: 1.5;
-  color: $color-text-primary;
+  color: $pine;
 }
 
 .share-card-excerpt {
@@ -2259,7 +1582,7 @@ onReachBottom(loadMore)
   margin-top: $spacing-sm;
   font-size: $typography-font-size-base;
   line-height: 1.7;
-  color: $color-text-body;
+  color: $pine;
 }
 
 .share-card-time {
@@ -2279,7 +1602,7 @@ onReachBottom(loadMore)
   margin-top: $spacing-md;
   font-size: $typography-font-size-xs;
   line-height: 1.5;
-  color: $color-semantic-warning-strong;
+  color: $warn;
   text-align: center;
 }
 
@@ -2290,9 +1613,9 @@ onReachBottom(loadMore)
   width: 100%;
   min-height: 88rpx;
   margin-top: $spacing-md;
-  border-radius: $border-radius-full;
-  background: $color-bg-page;
-  color: $color-text-body;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $soft;
+  color: $pine;
   font-size: $typography-font-size-base;
   font-weight: 600;
 }
@@ -2301,51 +1624,4 @@ onReachBottom(loadMore)
   border: none;
 }
 
-.sheet-note {
-  display: block;
-  margin-top: 14rpx;
-  font-size: $typography-font-size-xs;
-  line-height: 1.5;
-  color: $color-text-hint;
-}
-
-.sheet-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: $spacing-sm;
-  padding: 48rpx 0;
-  font-size: $typography-font-size-sm;
-  color: $color-text-muted;
-}
-
-.sheet-error {
-  color: $color-semantic-danger;
-}
-
-.sheet-retry {
-  padding: $spacing-sm 28rpx;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-
-  text {
-    font-size: $typography-font-size-sm;
-    color: $color-brand-primary-dark;
-  }
-}
-
-.sheet-close {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 80rpx;
-  margin-top: 12rpx;
-  border: 1rpx solid $color-border-hairline;
-  border-radius: $border-radius-full;
-
-  text {
-    font-size: $typography-font-size-md;
-    color: $color-text-body;
-  }
-}
 </style>

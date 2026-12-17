@@ -193,7 +193,7 @@ onUnload(() => {
       <text class="page-title">开始之前</text>
       <text class="lead">在开始之前，有三份约定需要你确认。它们说明我们会怎样使用你和孩子的信息，以及<text class="hl">哪些授权可以撤回、该联系谁</text>。</text>
 
-      <DnaCard :padded="false" custom-class="consent-card">
+      <DnaCard :padded="false">
         <view v-if="loading" class="status-block" role="status">
           <text class="status-text">正在读取政策状态…</text>
         </view>
@@ -302,10 +302,6 @@ onUnload(() => {
   background: $color-identity-dna-sage-pale;
 }
 
-.consent-card {
-  margin-top: $spacing-2xl;
-  padding: 0 $spacing-md;
-}
 
 .consent-row {
   position: relative;
@@ -313,6 +309,7 @@ onUnload(() => {
   align-items: center;
   gap: $spacing-sm;
   min-height: 140rpx;
+  margin: 0 $spacing-lg;
   padding: $component-consent-row-padding-y 0;
 }
 

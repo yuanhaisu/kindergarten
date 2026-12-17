@@ -51,6 +51,7 @@ const drafts = reactive({})
 const media = reactive({})
 const uploading = reactive({})
 const submittingBatch = ref(false)
+const submittingIds = ref([])
 const batchError = ref("")
 const batchInvalid = ref([])
 const batchRetryable = ref(false)
@@ -113,7 +114,7 @@ const policyText = computed(() =>
     ? `本园要求测温 · ${policy.value.fever_threshold}°C 预警`
     : "按需测温 · 体温选填"
 )
-const pendingHint = computed(() => (pendingList.value.length ? "点开逐项检查" : "本班已全部完成"))
+const pendingHint = computed(() => submittingBatch.value ? "暂不可编辑" : (pendingList.value.length ? "点开逐项检查" : "本班已全部完成"))
 const emptyAttention = computed(
   () => doneAll.value.filter((row) => Number(row.check_status) === 1 && Number(row.overall_status) !== 0).length
 )
@@ -140,16 +141,25 @@ const retryActionable = computed(() => {
   if (lastBatchAttempt && !lastBatchAttempt.received) return Boolean(lastBatchAttempt.request)
   return retryableFailedIDs.value.length > 0
 })
-const batchCopy = computed(() =>
-  healthBatchCopy({
+const batchCopy = computed(() => {
+  if (submittingBatch.value) return submittingIds.value.length
+    ? { title: `正在提交 ${submittingIds.value.length} 人的晨检记录`, sub: "提交完成后可继续操作" }
+    : { title: "请核对晨检结果", sub: "确认后才会提交" }
+  if (batchRetryable.value) {
+    return retryableFailedIDs.value.length
+      ? { title: "仅重试失败项", sub: "已成功的记录不会重复提交" }
+      : { title: "提交未完成", sub: "重试将重新发送原请求" }
+  }
+  return healthBatchCopy({
     classId: selectedClass.value,
     exceptionCount: exceptionCount.value,
     unresolvedCount: unresolvedSymptomIDs.value.length
   })
-)
+})
 const batchButtonText = computed(() => {
   if (retryableFailedIDs.value.length) return `重试失败项（${retryableFailedIDs.value.length}）`
   if (batchRetryable.value) return "重试提交"
+  if (exceptionCount.value > 0) return "核对后提交"
   return batchCopy.value.submit
 })
 const invalidBatchText = computed(() => {
@@ -329,6 +339,7 @@ function clearRetryState() {
 
 async function runBatch(request) {
   if (submittingBatch.value || !request) return
+  submittingIds.value = request.items.map(item => Number(item.pickup_record_id))
   submittingBatch.value = true
   batchError.value = ""
   batchInvalid.value = []
@@ -376,6 +387,7 @@ async function runBatch(request) {
     batchRetryable.value = true
     batchError.value = err?.message || "提交失败，请重试"
   } finally {
+    submittingIds.value = []
     submittingBatch.value = false
   }
 }
@@ -397,6 +409,26 @@ async function submitBatch() {
   if (!request) {
     batchError.value = "当前没有可提交的待检幼儿"
     return
+  }
+  if (exceptionCount.value > 0) {
+    const abnormal = exceptionCount.value
+    const normal = pendingList.value.length - abnormal
+    submittingBatch.value = true
+    let confirmed = false
+    try {
+      const result = await uni.showModal({
+        title: "核对晨检结果",
+        content: `本次将提交 ${abnormal} 人异常、${normal} 人健康。请确认已逐人检查，未检查的请返回核对。`,
+        confirmText: "确认提交",
+        cancelText: "返回核对"
+      })
+      confirmed = result?.confirm === true
+    } catch {
+      batchError.value = "未能打开核对提示，尚未提交，请重试"
+    } finally {
+      submittingBatch.value = false
+    }
+    if (!confirmed) return
   }
   await runBatch(request)
 }
@@ -469,6 +501,7 @@ function showCompleted() {
 }
 
 function goGardenCalendar() {
+  if (submittingBatch.value) return
   uni.navigateTo({ url: "/pages/doctor/calendar" })
 }
 
@@ -503,7 +536,7 @@ onLoad(() => {
 
 <template>
   <PageShell max-width="430px">
-    <view class="checkin-page">
+    <view class="checkin-page" :class="{ 'is-busy': submittingBatch }" :aria-busy="submittingBatch">
       <view class="today-card">
         <view class="today-top">
           <view class="today-date">
@@ -604,7 +637,7 @@ onLoad(() => {
             class="child-card"
             :class="{ 'is-open': openId === row.pickup_record_id }"
           >
-            <view class="child-toggle" @click="toggleChild(row)">
+            <view class="child-toggle" :aria-disabled="submittingBatch" @click="toggleChild(row)">
               <image @error="onMediaError" v-if="row.avatar" class="avatar" :src="row.avatar" mode="aspectFill" />
               <view v-else class="avatar">{{ initialOf(row.student_name) }}</view>
               <view class="child-main">
@@ -612,8 +645,10 @@ onLoad(() => {
                 <text class="child-meta">{{ row.class_name }} · {{ row.pickup_time }} 入园</text>
               </view>
               <view class="child-trail">
-                <text class="child-check">{{ openId === row.pickup_record_id ? "检查中" : "待晨检" }}</text>
-                <view class="child-collapse">
+                <text class="child-check" v-if="submittingIds.includes(Number(row.pickup_record_id))">提交中</text>
+                <text class="child-check" v-else-if="batchRetryable && retryableFailedIDs.includes(Number(row.pickup_record_id))">提交失败，待重试</text>
+                <text class="child-check" v-else>{{ openId === row.pickup_record_id ? "检查中" : "待晨检" }}</text>
+                <view v-if="!submittingBatch" class="child-collapse">
                   <text>{{ openId === row.pickup_record_id ? "收起" : "展开" }}</text>
                   <text class="icon child-chev" :class="{ 'is-open': openId === row.pickup_record_id }">&#xea4e;</text>
                 </view>
@@ -712,7 +747,7 @@ onLoad(() => {
               </view>
 
               <view class="conclusion-block">
-                <text class="field-label">结论</text>
+                <text class="field-label">{{ row.student_name }} · 结论</text>
                 <view class="conclusion-chips">
                   <view
                     class="conclusion-chip is-healthy"
@@ -756,7 +791,8 @@ onLoad(() => {
               :aria-disabled="submittingBatch"
               @click="batchRetryable ? retryBatch() : submitBatch()"
             >
-              <text>{{ submittingBatch ? "提交中…" : batchButtonText }}</text>
+              <view v-if="submittingBatch" class="batch-spinner" aria-hidden="true" />
+              <text>{{ submittingBatch ? (submittingIds.length ? "提交中" : "核对中") : batchButtonText }}</text>
             </view>
           </view>
         </view>
@@ -848,7 +884,7 @@ onLoad(() => {
   max-width: 100%;
   min-height: 52rpx;
   padding: 0 $component-badge-padding-x;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-semantic-info-bg;
   color: $color-semantic-info;
   font-size: $component-badge-font-size;
@@ -863,7 +899,7 @@ onLoad(() => {
   flex: none;
   width: 10rpx;
   height: 10rpx;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-semantic-info;
 }
 .policy-pill.is-required .policy-dot {
@@ -901,7 +937,7 @@ onLoad(() => {
   color: $color-text-primary;
 }
 .stat.is-hot .stat-num {
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
 }
 .stat-label {
   display: block;
@@ -915,7 +951,7 @@ onLoad(() => {
   height: 36rpx;
   margin: 6rpx 0;
   border-radius: $border-radius-sm;
-  background: $color-brand-primary-bg;
+  background: $color-identity-dna-sage-pale;
   animation: sk-pulse 1.4s $animation-easing-default infinite;
 }
 
@@ -984,7 +1020,7 @@ onLoad(() => {
   display: inline-flex;
   align-items: center;
   padding: $spacing-sm 0;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
 }
 .class-chip-face {
   display: inline-flex;
@@ -993,7 +1029,7 @@ onLoad(() => {
   height: 64rpx;
   padding: 0 28rpx;
   border: 2rpx solid $color-border-hairline;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-bg-card;
   color: $color-text-muted;
   font-size: $typography-font-size-sm;
@@ -1001,9 +1037,9 @@ onLoad(() => {
   line-height: 1;
 }
 .class-chip.is-active .class-chip-face {
-  border-color: $color-brand-primary;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  border-color: $color-identity-dna-pine;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
 }
 .class-chip:active .class-chip-face {
   opacity: 0.82;
@@ -1058,7 +1094,7 @@ onLoad(() => {
   box-shadow: $shadow-sm;
 }
 .child-card.is-open {
-  border-color: $color-brand-primary-light;
+  border-color: $color-identity-dna-sage-soft;
   box-shadow: $shadow-md;
 }
 .child-toggle {
@@ -1078,9 +1114,9 @@ onLoad(() => {
   justify-content: center;
   width: $component-avatar-sm;
   height: $component-avatar-sm;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
   line-height: 1;
@@ -1120,9 +1156,9 @@ onLoad(() => {
   justify-content: center;
   height: 56rpx;
   padding: 0 24rpx;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
   line-height: 1;
@@ -1135,7 +1171,7 @@ onLoad(() => {
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
   line-height: 1;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
 }
 .child-chev {
   font-size: $typography-font-size-sm;
@@ -1223,7 +1259,7 @@ onLoad(() => {
   width: 10rpx;
   height: 10rpx;
   margin-top: 8rpx;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-semantic-danger;
 }
 .check-list {
@@ -1256,7 +1292,7 @@ onLoad(() => {
   display: inline-flex;
   align-items: center;
   padding: $spacing-sm 0;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
 }
 .check-chip-face {
   display: inline-flex;
@@ -1265,7 +1301,7 @@ onLoad(() => {
   height: 64rpx;
   padding: 0 $spacing-lg;
   border: 2rpx solid $color-border-hairline;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-bg-card;
   color: $color-text-muted;
   font-size: $typography-font-size-sm;
@@ -1292,7 +1328,7 @@ onLoad(() => {
   justify-content: center;
   width: 88rpx;
   height: 88rpx;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
 }
 .photo-mini-face {
   display: flex;
@@ -1300,9 +1336,9 @@ onLoad(() => {
   justify-content: center;
   width: 56rpx;
   height: 56rpx;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   box-shadow: $shadow-sm;
 }
 .photo-icon {
@@ -1356,7 +1392,7 @@ onLoad(() => {
   width: 104rpx;
   height: 104rpx;
   border-radius: $border-radius-lg;
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 
 .isolation-row {
@@ -1391,7 +1427,7 @@ onLoad(() => {
   flex: none;
   width: 88rpx;
   height: 52rpx;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-border-hairline;
   transition: background $animation-duration-fast $animation-easing-default;
 }
@@ -1401,7 +1437,7 @@ onLoad(() => {
   left: 6rpx;
   width: 40rpx;
   height: 40rpx;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-text-on-brand;
   box-shadow: $shadow-sm;
   transition: transform $animation-duration-fast $animation-easing-default;
@@ -1430,7 +1466,7 @@ onLoad(() => {
   justify-content: center;
   min-height: $component-input-height;
   border: 2rpx solid $color-border-hairline;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-bg-card;
   color: $color-text-muted;
   font-size: $typography-font-size-sm;
@@ -1453,7 +1489,8 @@ onLoad(() => {
 }
 .batch-dock {
   position: sticky;
-  bottom: 0;
+  bottom: $spacing-sm;
+  margin-bottom: $spacing-md;
   z-index: 5;
   margin-top: $spacing-lg;
   padding: $spacing-md;
@@ -1504,8 +1541,8 @@ onLoad(() => {
   justify-content: center;
   min-height: 88rpx;
   padding: 0 $spacing-lg;
-  border-radius: $border-radius-full;
-  background: $gradient-brand;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-pine;
   color: $color-text-on-brand;
   box-shadow: $shadow-md;
   font-size: $typography-font-size-md;
@@ -1513,7 +1550,29 @@ onLoad(() => {
   line-height: 1.25;
 }
 .batch-submit.is-submitting {
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
+  padding: 0 $spacing-xl;
+  white-space: nowrap;
+  box-shadow: none;
+}
+.batch-spinner {
+  width: 24rpx;
+  height: 24rpx;
+  margin-right: $spacing-sm;
+  border: 3rpx solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: batch-spin 0.8s linear infinite;
+}
+@keyframes batch-spin {
+  to { transform: rotate(360deg); }
+}
+.is-busy .event-cell,
+.is-busy .filter-wrap,
+.is-busy .child-toggle {
   opacity: 0.55;
+  pointer-events: none;
 }
 
 .quiet-empty {
@@ -1555,8 +1614,8 @@ onLoad(() => {
   flex: none;
   width: $component-avatar-sm;
   height: $component-avatar-sm;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-sage-pale;
   animation: sk-pulse 1.4s $animation-easing-default infinite;
 }
 .sk-lines {
@@ -1569,7 +1628,7 @@ onLoad(() => {
 .sk-line {
   height: 20rpx;
   border-radius: $border-radius-sm;
-  background: $color-brand-primary-bg;
+  background: $color-identity-dna-sage-pale;
   animation: sk-pulse 1.4s $animation-easing-default infinite;
 }
 .sk-line.is-sub {
@@ -1605,7 +1664,7 @@ onLoad(() => {
   width: 128rpx;
   height: 128rpx;
   margin-bottom: $spacing-lg;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
 }
 .state-icon.is-success {
   background: $color-semantic-success-bg;
@@ -1642,8 +1701,8 @@ onLoad(() => {
   min-height: 88rpx;
   margin-top: $spacing-xl;
   padding: 0 48rpx;
-  border-radius: $border-radius-full;
-  background: $gradient-brand;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-pine;
   color: $color-text-on-brand;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
@@ -1725,7 +1784,7 @@ onLoad(() => {
   gap: $spacing-xs;
   min-height: 44rpx;
   padding: 0 $spacing-md;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-medium;
   line-height: 1.2;
@@ -1734,7 +1793,7 @@ onLoad(() => {
   flex: none;
   width: 8rpx;
   height: 8rpx;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
 }
 .status-tag.is-success {
   background: $color-semantic-success-bg;
@@ -1758,7 +1817,7 @@ onLoad(() => {
   background: $color-semantic-danger;
 }
 .status-tag.is-skip {
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
   color: $color-text-muted;
 }
 .status-tag.is-skip .status-dot {

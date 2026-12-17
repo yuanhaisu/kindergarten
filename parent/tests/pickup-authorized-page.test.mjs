@@ -210,6 +210,12 @@ test("历史 tab 全局 403 自动回 people 并显示错误", async (t) => {
   assert.match(html, /当前孩子无权访问/)
   assert.match(html, /重试/)
   assert.doesNotMatch(html, /class="history-section"/)
+
+  harness.api.switchTab("history")
+  const history = await harness.render()
+  assert.match(history, /当前孩子无权访问/)
+  assert.match(history, /重试/)
+  assert.doesNotMatch(history, /暂无接送记录|class="history-list"/)
 })
 
 test("切孩首屏加载自动回 people，历史 tab 不空白", async (t) => {
@@ -236,6 +242,10 @@ test("切孩首屏加载自动回 people，历史 tab 不空白", async (t) => {
   assert.equal(harness.api.isFirstLoading.value, true)
   const html = await harness.render()
   assert.match(html, /toolbar-skeleton|roster-skeleton/)
+  harness.api.switchTab("history")
+  const history = await harness.render()
+  assert.match(history, /正在加载历史记录/)
+  assert.doesNotMatch(history, /暂无接送记录|class="history-list"/)
   pending.resolve({ list: [], total: 0 })
   await loading
 })

@@ -789,7 +789,7 @@ onShow(async () => {
 </script>
 
 <template>
-  <PageShell :bottom-space="bottomSpace">
+  <PageShell background="var(--color-identity-canvas-light)" :bottom-space="bottomSpace">
     <view class="detail-page">
       <!-- 加载：整页骨架 -->
       <view v-if="isInitialLoading" class="skeleton">
@@ -877,7 +877,7 @@ onShow(async () => {
 
             <view class="media-grid">
               <view v-for="(mediaItem, index) in media" :key="mediaItem.id || index" class="photo-cell">
-                <view v-if="!failedMedia.has(index)" class="photo-open" @click="openPreview(index)">
+                <view v-if="!failedMedia.has(index)" class="photo-open" role="button" :aria-label="'预览第' + (index + 1) + '张照片'" @click="openPreview(index)">
                   <image
                     class="photo-img"
                     :src="mediaItem.thumb_url || mediaItem.file_url"
@@ -964,7 +964,7 @@ onShow(async () => {
           <view class="record-bar">
             <view class="record-stats">
               <text class="stat">{{ record.likes_count || 0 }} 个点赞</text>
-              <text class="stat">{{ displayCommentTotal }} 条评论</text>
+              <text v-if="commentsLoaded" class="stat">{{ displayCommentTotal }} 条评论</text>
             </view>
             <view class="record-actions">
               <view v-if="canWrite" class="action-btn" @click="goEdit">编辑</view>
@@ -1030,7 +1030,7 @@ onShow(async () => {
         <!-- 家长评论 -->
         <view class="comments-card">
           <view class="comments-head">
-            <text class="section-title">家长评论<text class="section-count">（{{ displayCommentTotal }}条）</text></text>
+            <text class="section-title">家长评论<text v-if="commentsLoaded" class="section-count">（{{ displayCommentTotal }}条）</text></text>
           </view>
 
           <view v-if="showCommentsRefreshError" class="comment-state is-error">
@@ -1120,12 +1120,21 @@ onShow(async () => {
           <text class="reply-context">回复 {{ replyTo.name }}</text>
           <view class="cancel-reply" @click="cancelReply">取消</view>
         </view>
-        <view class="composer">
+        <view v-if="commentsError" class="composer-error" role="status">
+          <text>{{ commentText.trim() ? "草稿已保留，重试成功后可发送" : "重试成功后可发表评论" }}</text>
+          <button class="comment-state-retry" :disabled="commentsLoading" @click="retryComments">
+            {{ commentsLoading ? "重试中…" : "重新加载" }}
+          </button>
+        </view>
+        <view v-else-if="commentsLoading" class="composer-pending" role="status">
+          {{ commentText.trim() ? "草稿已保留，加载完成后可发送" : "加载完成后可发表评论" }}
+        </view>
+        <view v-else class="composer">
           <input
             v-model="commentText"
             class="comment-input"
             type="text"
-            :disabled="locked"
+            :disabled="locked || commentsLoading"
             :focus="inputFocused"
             :maxlength="200"
             placeholder="请输入评论..."
@@ -1136,6 +1145,9 @@ onShow(async () => {
           />
           <view
             class="send-btn"
+            role="button"
+            aria-label="发送评论"
+            :aria-disabled="Boolean(sendDisabled)"
             :class="{ 'is-disabled': sendDisabled }"
             @click="submitComment"
           >
@@ -1151,7 +1163,7 @@ onShow(async () => {
       <view class="preview-sheet">
         <view class="preview-head">
           <text class="preview-title">照片预览</text>
-          <view class="preview-close" @click="closePreview">
+          <view class="preview-close" role="button" aria-label="关闭照片预览" @click="closePreview">
             <text class="icon">&#xeb99;</text>
           </view>
         </view>
@@ -1196,10 +1208,10 @@ onShow(async () => {
 
 /* ---------- 记录主卡 ---------- */
 .record-card {
-  padding: $spacing-xl;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-md;
+  padding: $spacing-lg;
+  border-radius: $border-radius-dna-card;
+  background: $color-identity-dna-card;
+  border: 1rpx solid $color-identity-dna-hair;
 }
 
 .record-author {
@@ -1216,9 +1228,9 @@ onShow(async () => {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xl;
   font-weight: $typography-font-weight-semibold;
   line-height: 1;
@@ -1235,7 +1247,7 @@ onShow(async () => {
 
 .author-name {
   display: block;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.4;
@@ -1244,7 +1256,7 @@ onShow(async () => {
 .author-time {
   display: block;
   margin-top: 4rpx;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-sm;
   line-height: 1.4;
 }
@@ -1252,7 +1264,7 @@ onShow(async () => {
 .record-title {
   display: block;
   margin-top: $spacing-lg;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-2xl;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.4;
@@ -1264,7 +1276,7 @@ onShow(async () => {
 
 .record-paragraph {
   display: block;
-  color: $color-text-body;
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-md;
   line-height: 1.75;
   overflow-wrap: anywhere;
@@ -1276,14 +1288,15 @@ onShow(async () => {
 
 /* ---------- 区块标题 ---------- */
 .section-title {
-  color: $color-text-primary;
-  font-size: $typography-font-size-md;
-  font-weight: $typography-font-weight-semibold;
+  color: $color-identity-dna-pine;
+  font-family: $typography-font-family-serif;
+  font-size: $typography-font-size-lg;
+  font-weight: $typography-font-weight-normal;
   line-height: 1.4;
 }
 
 .section-count {
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-normal;
 }
@@ -1329,8 +1342,8 @@ onShow(async () => {
   padding: 0 $spacing-lg;
   display: flex;
   align-items: center;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-card;
   color: $color-semantic-info;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-medium;
@@ -1352,7 +1365,7 @@ onShow(async () => {
   height: 202rpx;
   overflow: hidden;
   border-radius: $border-radius-xl;
-  background: $color-bg-page;
+  background: $color-identity-dna-bone-cool;
 }
 
 .photo-img {
@@ -1367,9 +1380,9 @@ onShow(async () => {
   left: $spacing-xs;
   z-index: 2;
   padding: 2rpx $spacing-xs;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
-  color: $color-brand-primary-dark;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-medium;
   line-height: 1.6;
@@ -1390,20 +1403,20 @@ onShow(async () => {
   align-items: center;
   gap: 2rpx;
   padding: $spacing-xs;
-  background: $color-bg-card;
+  background: $color-identity-dna-card;
 }
 
 .photo-caption-label {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-xs;
 }
 
 .photo-kid {
   max-width: 100%;
   padding: 0 $spacing-xs;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xs;
   line-height: 1.6;
   overflow: hidden;
@@ -1420,10 +1433,10 @@ onShow(async () => {
   width: 100%;
   height: 202rpx;
   padding: $spacing-xs;
-  border: 2rpx dashed $color-border-hairline;
+  border: 2rpx dashed $color-identity-dna-hair;
   border-radius: $border-radius-xl;
-  background: $color-bg-card;
-  color: $color-text-hint;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-ink-mid;
 }
 
 .photo-fail-text {
@@ -1431,7 +1444,7 @@ onShow(async () => {
 }
 
 .photo-fail-retry {
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-medium;
 }
@@ -1444,8 +1457,8 @@ onShow(async () => {
   margin-top: $spacing-md;
   padding: $spacing-md $spacing-lg;
   border-radius: $border-radius-xl;
-  background: $color-semantic-success-bg;
-  color: $color-semantic-success-strong;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-sage-deep;
 }
 
 .group-photo-btn.is-busy {
@@ -1474,9 +1487,9 @@ onShow(async () => {
 .ai-card {
   margin-top: $spacing-md;
   padding: $spacing-lg;
-  border: 1rpx solid $color-border-hairline;
+  border: 1rpx solid $color-identity-dna-hair;
   border-radius: $border-radius-xl;
-  background: $color-bg-card;
+  background: $color-identity-dna-card;
 }
 
 .ai-card-head {
@@ -1488,13 +1501,13 @@ onShow(async () => {
 }
 
 .ai-card-title {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-semibold;
 }
 
 .ai-card-ref {
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
 }
 
@@ -1506,7 +1519,7 @@ onShow(async () => {
   padding: $spacing-xs 0;
 
   & + .ai-row {
-    border-top: 1rpx solid $color-border-subtle;
+    border-top: 1rpx solid $color-identity-dna-hair-soft;
   }
 }
 
@@ -1517,9 +1530,9 @@ onShow(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
-  background: $color-bg-page;
-  color: $color-text-body;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-bone-cool;
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
 }
@@ -1534,25 +1547,25 @@ onShow(async () => {
 }
 
 .ai-name {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-base;
 }
 
 .status {
   padding: 0 $spacing-xs;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   font-size: $typography-font-size-xs;
   line-height: 1.6;
 }
 
 .status-ok {
-  background: $color-semantic-success-bg;
+  background: $color-identity-dna-sage-pale;
   color: $color-semantic-success;
 }
 
 .status-pending {
-  background: $color-bg-page;
-  color: $color-text-muted;
+  background: $color-identity-dna-bone-cool;
+  color: $color-identity-dna-ink-bone;
 }
 
 .ai-actions {
@@ -1568,23 +1581,23 @@ onShow(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1rpx solid $color-border-hairline;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
-  color: $color-text-muted;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-base;
 }
 
 .mini-btn.yes {
   border-color: transparent;
-  background: $color-brand-primary-dark;
+  background: $color-identity-dna-pine;
   color: $color-text-on-brand;
 }
 
 .ai-done {
   display: block;
   margin-top: $spacing-xs;
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-sm;
 }
 
@@ -1607,8 +1620,8 @@ onShow(async () => {
   max-width: 100%;
   min-height: 80rpx;
   padding: 0 $spacing-md 0 $spacing-xs;
-  border-radius: $border-radius-full;
-  background: $color-bg-page;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-bone-cool;
 }
 
 .kid-avatar {
@@ -1618,9 +1631,9 @@ onShow(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-xs;
   font-weight: $typography-font-weight-semibold;
 }
@@ -1629,11 +1642,11 @@ onShow(async () => {
   flex: none;
   width: 56rpx;
   height: 56rpx;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
 }
 
 .kid-name {
-  color: $color-text-body;
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-base;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1641,7 +1654,7 @@ onShow(async () => {
 }
 
 .kid-more {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-base;
 }
 
@@ -1654,7 +1667,7 @@ onShow(async () => {
   gap: $spacing-md;
   margin-top: $spacing-xl;
   padding-top: $spacing-lg;
-  border-top: 1rpx solid $color-border-hairline;
+  border-top: 1rpx solid $color-identity-dna-hair;
 }
 
 .record-stats {
@@ -1665,7 +1678,7 @@ onShow(async () => {
 }
 
 .stat {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-sm;
 }
 
@@ -1680,24 +1693,24 @@ onShow(async () => {
   padding: 0 $spacing-lg;
   display: flex;
   align-items: center;
-  border: 1rpx solid $color-border-hairline;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
-  color: $color-text-body;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-base;
 }
 
 .award-trigger {
   border-color: transparent;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
 }
 
 /* ---------- 授徽章面板 ---------- */
 .award-panel {
   padding: $spacing-xl;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
+  border-radius: $border-radius-dna-card;
+  background: $color-identity-dna-card;
   box-shadow: $shadow-md;
 }
 
@@ -1714,7 +1727,7 @@ onShow(async () => {
 
 .award-title {
   display: block;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-semibold;
 }
@@ -1722,7 +1735,7 @@ onShow(async () => {
 .award-sub {
   display: block;
   margin-top: $spacing-xs;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-sm;
   line-height: 1.6;
 }
@@ -1734,9 +1747,9 @@ onShow(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
-  background: $color-bg-page;
-  color: $color-text-muted;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-bone-cool;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-lg;
 }
 
@@ -1754,17 +1767,17 @@ onShow(async () => {
   display: inline-flex;
   align-items: center;
   gap: $spacing-xs;
-  border: 1rpx solid $color-border-hairline;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
-  color: $color-text-body;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-base;
 }
 
 .badge-choice.is-selected {
-  border-color: $color-brand-primary;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  border-color: $color-identity-dna-pine;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
 }
 
 .badge-choice-icon {
@@ -1783,7 +1796,7 @@ onShow(async () => {
 .field-label {
   display: block;
   margin: $spacing-xl 0 $spacing-xs;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-sm;
 }
 
@@ -1798,24 +1811,24 @@ onShow(async () => {
   padding: 0 $spacing-xl;
   display: inline-flex;
   align-items: center;
-  border: 1rpx solid $color-border-hairline;
-  border-radius: $border-radius-full;
-  background: $color-bg-card;
-  color: $color-text-body;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-base;
 }
 
 .kid-choice.is-on {
-  border-color: $color-brand-primary;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  border-color: $color-identity-dna-pine;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-weight: $typography-font-weight-medium;
 }
 
 .award-hint {
   display: block;
   margin-top: $spacing-md;
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-sm;
 }
 
@@ -1825,7 +1838,7 @@ onShow(async () => {
   gap: $spacing-md;
   min-height: 88rpx;
   margin-top: $spacing-xs;
-  color: $color-text-body;
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-base;
 }
 
@@ -1836,16 +1849,16 @@ onShow(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2rpx solid $color-border-hairline;
+  border: 2rpx solid $color-identity-dna-hair;
   border-radius: $border-radius-sm;
-  background: $color-bg-card;
+  background: $color-identity-dna-card;
   color: transparent;
   font-size: $typography-font-size-xs;
 }
 
 .witness-box.is-on {
-  border-color: $color-brand-primary;
-  background: $color-brand-primary-dark;
+  border-color: $color-identity-dna-pine;
+  background: $color-identity-dna-pine;
   color: $color-text-on-brand;
 }
 
@@ -1856,19 +1869,19 @@ onShow(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
-  background: $gradient-brand;
-  color: $color-text-primary;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-card;
   font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-medium;
 }
 
 /* ---------- 评论 ---------- */
 .comments-card {
-  padding: $spacing-xl;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
-  box-shadow: $shadow-sm;
+  padding: $spacing-lg;
+  border-radius: $border-radius-dna-card;
+  background: $color-identity-dna-card;
+  border: 1rpx solid $color-identity-dna-hair;
 }
 
 .comments-head {
@@ -1891,13 +1904,13 @@ onShow(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
 }
 
 .comment-more.is-busy {
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-mid;
 }
 
 .comment {
@@ -1913,7 +1926,7 @@ onShow(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-semantic-info-bg;
   color: $color-semantic-info;
   font-size: $typography-font-size-md;
@@ -1924,7 +1937,7 @@ onShow(async () => {
   flex: none;
   width: $component-avatar-sm;
   height: $component-avatar-sm;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
 }
 
 .comment-main {
@@ -1942,7 +1955,7 @@ onShow(async () => {
 
 .comment-name {
   max-width: 100%;
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-medium;
   overflow: hidden;
@@ -1951,7 +1964,7 @@ onShow(async () => {
 
 .role-tag {
   padding: 0 $spacing-xs;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-semantic-info-bg;
   color: $color-semantic-info;
   font-size: $typography-font-size-xs;
@@ -1959,14 +1972,14 @@ onShow(async () => {
 }
 
 .comment-time {
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-xs;
 }
 
 .comment-text {
   display: block;
   margin-top: $spacing-xs;
-  color: $color-text-body;
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-md;
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -1982,12 +1995,12 @@ onShow(async () => {
   min-height: 72rpx;
   display: inline-flex;
   align-items: center;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-sm;
 }
 
 .link-btn.is-on {
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
 }
 
 .reply-thread {
@@ -1997,7 +2010,7 @@ onShow(async () => {
 .reply-card {
   padding: $spacing-md $spacing-lg;
   border-radius: $border-radius-lg;
-  background: $color-bg-page;
+  background: $color-identity-dna-bone-cool;
 
   & + .reply-card {
     margin-top: $spacing-xs;
@@ -2012,7 +2025,7 @@ onShow(async () => {
 }
 
 .reply-name {
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
 }
@@ -2020,7 +2033,7 @@ onShow(async () => {
 .reply-text {
   display: block;
   margin-top: $spacing-xs;
-  color: $color-text-body;
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-base;
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -2033,21 +2046,21 @@ onShow(async () => {
   align-items: center;
   justify-content: center;
   gap: $spacing-sm;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-base;
 }
 
 .comment-state-spinner {
   width: 40rpx;
   height: 40rpx;
-  border: 6rpx solid $color-border-subtle;
-  border-top-color: $color-brand-primary-dark;
-  border-radius: $border-radius-full;
+  border: 6rpx solid $color-identity-dna-hair-soft;
+  border-top-color: $color-identity-dna-pine;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   animation: comment-spin 900ms linear infinite;
 }
 
 .comment-state.is-error {
-  color: $color-semantic-danger;
+  color: $color-identity-dna-danger;
 }
 
 .comment-state-title {
@@ -2055,7 +2068,7 @@ onShow(async () => {
 }
 
 .comment-state-copy {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-sm;
 }
 
@@ -2064,9 +2077,9 @@ onShow(async () => {
   padding: 0 $spacing-xl;
   display: inline-flex;
   align-items: center;
-  border: 1rpx solid $color-semantic-danger;
-  border-radius: $border-radius-full;
-  color: $color-semantic-danger;
+  border: 1rpx solid $color-identity-dna-danger;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  color: $color-identity-dna-danger;
   font-size: $typography-font-size-base;
 }
 
@@ -2080,12 +2093,12 @@ onShow(async () => {
 }
 
 .comment-empty-icon {
-  color: $color-border-hairline;
+  color: $color-identity-dna-hair;
   font-size: $typography-font-size-3xl;
 }
 
 .comment-empty-text {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-base;
 }
 
@@ -2095,9 +2108,9 @@ onShow(async () => {
   padding: 0 $spacing-xl;
   display: inline-flex;
   align-items: center;
-  border-radius: $border-radius-full;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-medium;
 }
@@ -2111,14 +2124,14 @@ onShow(async () => {
 
 .sk-card {
   padding: $spacing-xl;
-  border-radius: $component-card-radius;
-  background: $color-bg-card;
+  border-radius: $border-radius-dna-card;
+  background: $color-identity-dna-card;
   box-shadow: $shadow-sm;
 }
 
 .sk {
   display: block;
-  background: $color-bg-page;
+  background: $color-identity-dna-bone-cool;
   border-radius: $border-radius-md;
   animation: sk-pulse 1500ms $animation-easing-default infinite;
 }
@@ -2134,7 +2147,7 @@ onShow(async () => {
   flex: none;
   width: $component-avatar-md;
   height: $component-avatar-md;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
 }
 
 .sk-lines {
@@ -2200,20 +2213,20 @@ onShow(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
   background: $color-semantic-warning-bg;
   color: $color-semantic-warning-strong;
   font-size: $typography-font-size-3xl;
 }
 
 .unavailable-title {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-semibold;
 }
 
 .unavailable-text {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-md;
   line-height: 1.6;
 }
@@ -2234,15 +2247,15 @@ onShow(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
-  background: $color-semantic-danger-bg;
-  color: $color-semantic-danger;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-danger-soft;
+  color: $color-identity-dna-danger;
   font-size: $typography-font-size-3xl;
   font-weight: $typography-font-weight-bold;
 }
 
 .error-text {
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-md;
 }
 
@@ -2251,9 +2264,9 @@ onShow(async () => {
   padding: 0 $spacing-xl;
   display: inline-flex;
   align-items: center;
-  border-radius: $border-radius-full;
-  background: $gradient-brand;
-  color: $color-text-primary;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-card;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-medium;
 }
@@ -2261,13 +2274,33 @@ onShow(async () => {
 /* ---------- 固定评论栏 ---------- */
 .comment-bar {
   padding: $spacing-md $component-page-padding-x calc(#{$spacing-md} + env(safe-area-inset-bottom));
-  background: $color-bg-card;
-  border-top: 1rpx solid $color-border-hairline;
+  background: $color-identity-dna-card;
+  border-top: 1rpx solid $color-identity-dna-hair;
   box-shadow: $shadow-lg;
 }
 
 .comment-bar.is-locked {
   opacity: 0.5;
+}
+
+.composer-pending {
+  padding: $spacing-sm 0;
+  text-align: center;
+  color: $color-identity-dna-ink-card;
+  font-size: $typography-font-size-sm;
+}
+
+.composer-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: $color-identity-dna-ink-bone;
+  font-size: $typography-font-size-sm;
+}
+
+.composer-error .comment-state-retry {
+  flex: none;
+  margin: 0;
 }
 
 .reply-strip {
@@ -2278,18 +2311,18 @@ onShow(async () => {
   margin-bottom: $spacing-xs;
   padding: $spacing-xs $spacing-sm;
   border-radius: $border-radius-lg;
-  background: $color-bg-page;
+  background: $color-identity-dna-bone-cool;
 }
 
 .reply-context {
   min-width: 0;
-  color: $color-text-muted;
+  color: $color-identity-dna-ink-bone;
   font-size: $typography-font-size-sm;
 }
 
 .cancel-reply {
   flex: none;
-  color: $color-brand-primary-dark;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-sm;
   font-weight: $typography-font-weight-medium;
 }
@@ -2305,10 +2338,10 @@ onShow(async () => {
   min-width: 0;
   height: 88rpx;
   padding: 0 $spacing-lg;
-  border: 1rpx solid $color-border-hairline;
-  border-radius: $border-radius-full;
-  background: $color-bg-page;
-  color: $color-text-primary;
+  border: 1rpx solid $color-identity-dna-hair;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-bone-cool;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
 }
 
@@ -2319,15 +2352,15 @@ onShow(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
-  background: $gradient-brand;
-  color: $color-text-primary;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-pine;
+  color: $color-identity-dna-card;
   font-size: $typography-font-size-xl;
 }
 
 .send-btn.is-disabled {
-  background: $color-bg-page;
-  color: $color-text-hint;
+  background: $color-identity-dna-bone-cool;
+  color: $color-identity-dna-ink-mid;
 }
 
 /* ---------- 预览弹层 ---------- */
@@ -2350,7 +2383,7 @@ onShow(async () => {
   right: 0;
   bottom: 0;
   left: 0;
-  background: $color-text-primary;
+  background: $color-identity-dna-pine;
   opacity: 0.45;
 }
 
@@ -2359,7 +2392,7 @@ onShow(async () => {
   z-index: 1;
   width: 100%;
   padding: $spacing-sm $spacing-xl calc(#{$spacing-xl} + env(safe-area-inset-bottom));
-  background: $color-bg-card;
+  background: $color-identity-dna-card;
   border-radius: $border-radius-2xl $border-radius-2xl 0 0;
   box-shadow: $shadow-lg;
 }
@@ -2372,7 +2405,7 @@ onShow(async () => {
 }
 
 .preview-title {
-  color: $color-text-primary;
+  color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
 }
@@ -2383,9 +2416,9 @@ onShow(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: $border-radius-full;
-  background: $color-bg-page;
-  color: $color-text-muted;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-bone-cool;
+  color: $color-identity-dna-ink-bone;
 }
 
 .preview-swiper {
@@ -2402,7 +2435,7 @@ onShow(async () => {
 .preview-meta {
   display: block;
   margin-top: $spacing-sm;
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-mid;
   font-size: $typography-font-size-sm;
   text-align: center;
 }
@@ -2419,14 +2452,14 @@ onShow(async () => {
   padding: 0 $spacing-lg;
   display: flex;
   align-items: center;
-  border-radius: $border-radius-full;
-  background: $color-bg-page;
-  color: $color-text-body;
+  border-radius: calc($border-radius-full / 2rpx * 1px);
+  background: $color-identity-dna-bone-cool;
+  color: $color-identity-dna-ink-card;
   font-size: $typography-font-size-base;
 }
 
 .preview-nav-btn.is-disabled {
-  color: $color-text-hint;
+  color: $color-identity-dna-ink-mid;
 }
 
 @keyframes comment-spin {

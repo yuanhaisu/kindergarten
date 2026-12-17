@@ -1,3 +1,16 @@
+// Only for handled failures with visible feedback. Do not log a response
+// body or the WeChat request URL, which can contain student identifiers.
+export function reportTaskRequestFailure(operation, failure) {
+  const transient = Number.isInteger(failure?.code) && failure.code >= 50000 && failure.code < 60000
+  const transport = /^request:fail\b/.test(failure?.errMsg || "")
+  if (!(failure instanceof Error) && (transient || transport)) {
+    console.warn("[tasks] request interrupted", operation, transient ? failure.code : "network")
+    return
+  }
+  console.error("[tasks] unexpected request failure", operation,
+    Number.isInteger(failure?.code) ? failure.code : failure instanceof Error ? failure.name : "unknown")
+}
+
 export const RECORD_TASK_FIXED = Object.freeze({
   recognition_ritual: "sticker",
   allow_public: false,

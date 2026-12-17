@@ -12,7 +12,6 @@ import { createSyntheticManifest, createSyntheticTarget } from './fixtures/desig
 import { requiredScreenshotStates } from './design-state-matrix.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const script = path.join(repoRoot, 'scripts/teacher-dna-sync.mjs');
 const designRel = 'docs/design-previews/2026-11-19-teacher-dna-validation';
 const fixtureNow = new Date().toISOString();
 const fixtureAt = (minutes) => new Date(Date.parse(fixtureNow) + minutes * 60 * 1000).toISOString();
@@ -165,18 +164,18 @@ test('teacher inventory contract rejects same-count route and design-face replac
   assert.ok(teacherDna.validateInventoryContract(noDnaReplaced, contract).length > 0);
 });
 
-test('committed teacher lock is pending and never counts baseline or NO_DNA as DNA', async () => {
+test('committed teacher lock verifies historical bindings and keeps baseline and NO_DNA separate', async () => {
   const entries = await teacherDna.buildEntries();
   const lock = teacherDna.loadLock();
   assert.equal(Object.keys(lock.v1).length, 8);
-  assert.equal(Object.values(lock.v1).filter((item) => item.status === 'accepted').length, 0);
+  assert.ok(Object.values(lock.v1).every(item => ['pending', 'accepted'].includes(item.status)));
   assert.equal(Object.keys(lock.baseline).length, 7);
-  assert.ok(Object.values(lock.baseline).every((item) => item.status === 'functional-pending'));
+  assert.ok(Object.values(lock.baseline).every(item => ['functional-pending', 'functional-pass'].includes(item.status)));
   assert.equal(Object.keys(lock.noDna).length, 14);
   assert.ok(Object.values(lock.noDna).every((item) => item.status === 'follow-up'));
   assert.equal(lock.inventorySha256, entries.inventorySha256);
-  const checked = spawnSync(process.execPath, [script, 'check'], { cwd: repoRoot, encoding: 'utf8' });
-  assert.equal(checked.status, 0, checked.stdout + checked.stderr);
+  const { createReview } = await import('./design-pr.mjs');
+  teacherDna.commandCheck(entries, '', createReview(() => {}));
 });
 
 test('teacher sync creates a complete pending production lock in a fixture repository', async () => {

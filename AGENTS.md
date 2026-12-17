@@ -19,6 +19,8 @@
 
 四端界面迭代先读[设计基线治理](docs/design/governance.md)，运行 `npm run design:baseline`，按对象查最新批准记录、候选与证据归属。不得只因旧稿差异、构建过期或个人偏好回退优化。发现明确回归要提供复现和影响。候选不能替代批准，增量复查不能豁免正式门禁。收尾追加设计决策，保留原记录。
 
+PR 前运行 `npm run design:pr` 看本次影响与历史差异。实现变化提示需复核，禁止批量改锁消除提示。小程序正式发布前在受控证据机器运行 `npm run design:release`，失败停止发布，保留真机验收要求。
+
 微信小程序 DNA 复核先读[双端排障手册](docs/runbooks/wechat-dna.md)和[命令说明](scripts/dna-run/README.md)。先做离线清点和语义回放，再按缺口取证。区分模拟器、正式门禁和真机结果。外部视觉评审只发送已授权且核对过的测试图，严禁上传真实幼儿数据或凭证。
 
 先读[设计手册第 1、2、7 节](docs/open-design-impeccable-playbook.md)，按风险选择流程。明确用户任务、现状证据和成功标准，优先复用对应端 Design DNA、共享组件和 Token。方向明确时直接改真实代码。视觉审查或打磨按需使用 Impeccable，若技能列表未加载，读取 `.claude/skills/impeccable/SKILL.md` 并使用同目录脚本。行为或契约变更走 OpenSpec。

@@ -77,6 +77,35 @@
 
   selectDoc(initial, false);
 
+  // 仅用于复核政策页面打开前的网络状态。文档内容与默认路由保持一致。
+  var phases = {
+    loading: ["正在加载政策全文"],
+    retry: ["正在重新加载"],
+    error: ["政策全文加载失败", "请检查网络，或稍后再试。"],
+    unavailable: ["当前网络不可用", "连接网络后，请重试。"]
+  };
+  if (Object.prototype.hasOwnProperty.call(phases, state)) {
+    var statusPanel = document.querySelector(".policy-status");
+    var help = document.getElementById("status-help");
+    var retry = document.getElementById("status-retry");
+    var showPhase = function (phase) {
+      var copy = phases[phase];
+      document.getElementById("status-title").textContent = copy[0];
+      help.textContent = copy[1] || "";
+      help.hidden = retry.hidden = !copy[1];
+      statusPanel.hidden = false;
+    };
+    retry.addEventListener("click", function () {
+      showPhase("retry");
+      window.setTimeout(function () {
+        statusPanel.hidden = true;
+        selectDoc(initial, true);
+        scroller.focus();
+      }, 1200);
+    });
+    showPhase(state);
+  }
+
   window.requestAnimationFrame(function () {
     if (state === "end") {
       scroller.scrollTop = scroller.scrollHeight;

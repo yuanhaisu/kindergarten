@@ -244,7 +244,7 @@ onLoad(loadEntries)
 }
 
 .menu-row:active {
-  background: $color-bg-page;
+  background: $color-identity-dna-canvas-light;
 }
 
 .menu-row:active .menu-icon {
@@ -259,8 +259,8 @@ onLoad(loadEntries)
   height: 72rpx;
   border: 1rpx solid $color-border-hairline;
   border-radius: $border-radius-xl;
-  background: $color-brand-primary-bg;
-  color: $color-brand-primary-dark;
+  background: $color-identity-dna-sage-pale;
+  color: $color-identity-dna-pine;
   transition: transform $animation-duration-fast $animation-easing-default;
 }
 

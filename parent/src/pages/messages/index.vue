@@ -54,6 +54,8 @@ const currentStudentId = ref(getCurrentStudentId())
 const loadedStudentId = ref(null)
 const childInfo = ref({ name: "", class_name: "" })
 const total = ref(0)
+// 翻页进度包含已过滤的消息，界面计数只使用当前分组中实际可见的行。
+const receivedCount = ref(0)
 const unread = ref(0)
 const unreadKnown = ref(false)
 const activeFilter = ref("all")
@@ -108,12 +110,12 @@ const groups = computed(() => groupMessagesByDay(filteredMessages.value))
 const visibleUnread = computed(() =>
   filteredMessages.value.filter(item => !item.is_read).length
 )
-const hasMore = computed(() => messages.value.length < total.value)
+const hasMore = computed(() => receivedCount.value < total.value)
 const unreadText = computed(() => {
   if (!unreadKnown.value) return "未读数未知"
   return unread.value > 0 ? `${unread.value} 条未读` : "没有未读消息"
 })
-const totalText = computed(() => `共 ${total.value} 条`)
+const totalText = computed(() => `${hasMore.value ? "已显示" : "共"} ${filteredMessages.value.length} 条`)
 const showSummary = computed(() => messages.value.length > 0 && !consentRequired.value)
 const showSkeleton = computed(() => loading.value && !hasLoaded.value && !consentRequired.value)
 const showError = computed(() => Boolean(loadError.value) && !loading.value && !consentRequired.value)
@@ -142,6 +144,7 @@ function enterConsentRequired() {
   unreadSeq += 1
   consentRequired.value = true
   messages.value = []
+  receivedCount.value = 0
   total.value = 0
   unread.value = 0
   unreadKnown.value = false
@@ -224,6 +227,7 @@ function activateStudent(studentID) {
 }
 
 function clearInboxData() {
+  receivedCount.value = 0
   messages.value = []
   total.value = 0
   unread.value = 0
@@ -347,6 +351,7 @@ async function loadFirstPage(options = {}) {
       .filter(item => messageInScope(item, activeID, kindergartenID))
       .map(item => ({ ...item }))
     applyGlobalReadState(messages.value)
+    receivedCount.value = list.length
     pageNo.value = 1
     const nextTotal = Number(data.total)
     total.value = Number.isFinite(nextTotal) ? Math.max(nextTotal, messages.value.length) : messages.value.length
@@ -376,6 +381,7 @@ async function loadFirstPage(options = {}) {
     } else if (err?.code === "MESSAGE_CONTEXT_MISMATCH") {
       loadError.value = "消息上下文不匹配，请重新选择孩子"
       messages.value = []
+      receivedCount.value = 0
       total.value = 0
       unread.value = 0
       unreadKnown.value = false
@@ -383,6 +389,7 @@ async function loadFirstPage(options = {}) {
       loadError.value = "消息加载失败"
       if (!keepView || messages.value.length === 0) {
         messages.value = []
+        receivedCount.value = 0
         total.value = 0
         unread.value = 0
         unreadKnown.value = false
@@ -418,6 +425,7 @@ async function loadMore() {
       .map(item => ({ ...item }))
     applyGlobalReadState(added)
     messages.value = messages.value.concat(added)
+    receivedCount.value += list.length
     pageNo.value = next
     const nextTotal = Number(data.total)
     if (list.length === 0) total.value = messages.value.length
@@ -668,6 +676,7 @@ async function handleMarkAllRead() {
     const snapshot = {
       messages: messages.value.map(item => ({ ...item })),
       total: total.value,
+      receivedCount: receivedCount.value,
       unread: unread.value,
       unreadKnown: unreadKnown.value,
       pageNo: pageNo.value,
@@ -684,6 +693,7 @@ async function handleMarkAllRead() {
     if (loadSeq !== expectedLoadSeq) return
     if (!ok) {
       messages.value = snapshot.messages
+      receivedCount.value = snapshot.receivedCount
       total.value = snapshot.total
       unread.value = snapshot.unread
       unreadKnown.value = snapshot.unreadKnown
@@ -1302,6 +1312,7 @@ onReachBottom(loadMore)
 .sheet-close {
   width: 64rpx;
   height: 64rpx;
+  border-radius: 0;
   padding: 0;
   border: 0;
   background: transparent;

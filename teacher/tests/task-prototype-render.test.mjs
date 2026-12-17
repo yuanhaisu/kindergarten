@@ -11,6 +11,23 @@ const prototypeDir = join(HERE, "../../docs/design-previews/2026-11-19-teacher-d
 const prototype = join(prototypeDir, "index.html")
 const prototypeStyles = join(prototypeDir, "styles.css")
 
+for (const [page, button, recovered] of [
+  ["09-tasks-index", "retry-list", "default"],
+  ["10-tasks-detail", "retry-detail", "pending"]
+]) {
+  test(page + " 失败态独立展示且可重试", async t => {
+    const session = await openSession(join(prototypeDir, "..", page, "index.html"), { width: 390, height: 844 })
+    t.after(() => session.close())
+    await session.navigate("error")
+    const state = () => session.evaluate(`document.querySelector(".mp-app").dataset.state`)
+    assert.equal(await state(), "error")
+    assert.equal(await session.evaluate(`document.getElementById("${button}").getBoundingClientRect().height > 0`), true)
+    await session.evaluate(`document.getElementById("${button}").click()`)
+    assert.equal(await state(), recovered)
+    assert.equal(await session.evaluate(`document.getElementById("${button}").getBoundingClientRect().height`), 0)
+  })
+}
+
 test("10 v1 原型 closed 使用合法贴纸，不保留未知 rainbow 或星星回退", async (t) => {
   const session = await openSession(prototype, { width: 390, height: 844 })
   t.after(() => session.close())

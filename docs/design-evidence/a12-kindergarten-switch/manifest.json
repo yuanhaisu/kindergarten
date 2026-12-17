@@ -290,12 +290,25 @@
       "supplemental": true
     }
   ],
+  "validatorRevision": {
+    "ticket": "#325",
+    "previousValidatorSha256": "44ef4e59a256d3aa8d26ef3b44d728b7b6bc5541311ce05a9540692afce06f6c",
+    "beforeReopenSupportSha256": "c289eb403bd15c86db1a627a71c926f18e72ef792f8d2f9ec9f003c18ad098a1",
+    "validatorSha256": "ae52179e64dd1fc25942efb5f7c00da60fa53dd60463c18b755b618ede9fa437",
+    "scope": "Reopened pending pages must match the current code and dependency hashes without accepted evidence. Independent 31-profile evidence is required after acceptance. The A12 capture, artifact hashes and original limitations are unchanged."
+  },
+  "profileRevision": {
+    "ticket": "#325",
+    "captureProfileSha256": "d230df0e19f769de906967fbb12e5a9dca8b75dbdbfbeb08d2568643831f74d4",
+    "currentProfileSha256": "94bfc83b8bb0eb7c2278ed5e0509562876ec1b823fc87293f5d17c60ac76bd44",
+    "scope": "Split school and message links from settings for the scrollable profile. A12 predates this change and does not verify the revised layout. Current screenshots and interactions belong to the independent 31-profile review."
+  },
   "sourceHashes": {
     "parent/src/pages/kindergartens/index.vue": "cd96c5aa3cc58af86f43063142ccb7248563c3fedf3e33a613d987f8f83dccd0",
-    "parent/src/pages/profile/index.vue": "d230df0e19f769de906967fbb12e5a9dca8b75dbdbfbeb08d2568643831f74d4",
+    "parent/src/pages/profile/index.vue": "94bfc83b8bb0eb7c2278ed5e0509562876ec1b823fc87293f5d17c60ac76bd44",
     "parent/tests/kindergartens-page.test.mjs": "a6657c0a88e40e0facdf6b9f5c23d6160c00f62156383bd425c8d65625de830d",
     "parent/tests/http-session.test.mjs": "9ca1ce4add048d89b4bdd0adc678032f57d775b1e4b304d4ef3144acb2dec3a9",
-    "parent/tests/a12-evidence-bundle.test.mjs": "44ef4e59a256d3aa8d26ef3b44d728b7b6bc5541311ce05a9540692afce06f6c",
+    "parent/tests/a12-evidence-bundle.test.mjs": "ae52179e64dd1fc25942efb5f7c00da60fa53dd60463c18b755b618ede9fa437",
     "parent/src/utils/brand.js": "eaf2aba54f82a55799ba9ad61b7222b6edf8d29214d261e87657a4842b790c45",
     "parent/src/utils/kindergartenBrand.mjs": "21c810e49caf6a881e887f9afa1a17831c5e736dba16c17836c17941ec0e83f0",
     "docs/tests/TEST_CATALOG.md": "caff84861c119fabcbdd1133704815ff7610715d52a1164441225a97f8d5b38c",
