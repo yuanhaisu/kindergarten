@@ -28,7 +28,12 @@ func TestNoticeReviewGate(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer db.Close()
+			t.Cleanup(func() {
+				mock.ExpectClose()
+				if err := db.Close(); err != nil {
+					t.Errorf("close mock database: %v", err)
+				}
+			})
 			g, err := gorm.Open(mysql.New(mysql.Config{Conn: db, SkipInitializeWithVersion: true}), &gorm.Config{})
 			if err != nil {
 				t.Fatal(err)

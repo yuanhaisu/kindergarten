@@ -19,7 +19,11 @@ import (
 func scopeDB(t *testing.T) (*gorm.DB, sqlmock.Sqlmock) {
 	conn, m, err := sqlmock.New()
 	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, m.ExpectationsWereMet()); conn.Close() })
+	t.Cleanup(func() {
+		m.ExpectClose()
+		require.NoError(t, conn.Close())
+		require.NoError(t, m.ExpectationsWereMet())
+	})
 	db, err := gorm.Open(mysql.New(mysql.Config{Conn: conn, SkipInitializeWithVersion: true}), &gorm.Config{})
 	require.NoError(t, err)
 	return db, m

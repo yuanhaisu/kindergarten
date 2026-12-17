@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-12",
+  "generatedAt": "2026-12-17",
   "baseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd"
@@ -23,7 +23,7 @@
         "hash": "0d889c74bb2b9d7ce822b4dbbcbc5ca34b8e665f0e71e7b8f3eb3bf09e2a0d8b"
       },
       "contracts": {
-        "backend/api/api-common.md": "8550906ed5d30a9fa04974bd4b17856f587a37ef24a05cf10ce8409a9491015a",
+        "backend/api/api-common.md": "3419c85a9e7d157942328d2a888f8db763b6b8c732d37fc3536e7bfe0ecf5685",
         "backend/api/api-parent/01-home.md": "eac36f8a75e7d777d94b355b6392a6c2aff1b7c26ac16206d6b663737a557c92"
       },
       "states": [
@@ -34,8 +34,8 @@
         "phone-error",
         "child-required"
       ],
-      "reviewedAt": "2026-12-12",
-      "reason": "PR #328: api-common.md explicit-context wording only, no behavior/contract-shape change"
+      "reviewedAt": "2026-12-17",
+      "reason": "9386b0bf 核对刷新与切园身份边界，原展示与政策内容不变"
     },
     "parent/06-notice-index": {
       "scope": "v1",
@@ -133,10 +133,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08-notice-index.md",
-        "hash": "acae25f9427330d5626d6d005074aa25b242a92bb124feba40ed2e407c590d3d"
+        "hash": "9136e87af9952dcb64015bbb4ffbb6b2cf4f95a4caa2fcbed8ebfb0b4203a7db"
       },
       "contracts": {
-        "backend/api/api-teacher/04-notices.md": "49fbf9a4776875ef0641345691b9af51a4d9d070b2bd20c2385b8b880a208cd8"
+        "backend/api/api-teacher/04-notices.md": "4b2da590a755c25c99c980f1f5f231695612e3ce77b19ef90f35736ec8488ebe"
       },
       "states": [
         "default",
@@ -146,8 +146,8 @@
         "read-status-sheet",
         "error"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "2026-12-12 #317 empty-state actions and v1 evidence cleanup; runtime pending #326"
+      "reviewedAt": "2026-12-17",
+      "reason": "70e88592 核对状态 4 待审核、定时处理、退回草稿和回执可见性"
     },
     "teacher/08a-notice-detail": {
       "scope": "v1",
@@ -163,10 +163,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08a-notice-detail.md",
-        "hash": "669c15dcd10196ceb8a22415e546b594edf976ab8c4556fc2877c490d64deb9a"
+        "hash": "f060c717063f8ee586fb95b52140b6bdb8b820b847bd162478fb3858e493f6bc"
       },
       "contracts": {
-        "backend/api/api-teacher/04-notices.md": "49fbf9a4776875ef0641345691b9af51a4d9d070b2bd20c2385b8b880a208cd8"
+        "backend/api/api-teacher/04-notices.md": "4b2da590a755c25c99c980f1f5f231695612e3ce77b19ef90f35736ec8488ebe"
       },
       "states": [
         "published",
@@ -177,8 +177,8 @@
         "attachment",
         "error"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "2026-12-12 #317 retired actions removed from evidence; share BLOCKED; runtime pending #326"
+      "reviewedAt": "2026-12-17",
+      "reason": "70e88592 核对状态 4 待审核、定时处理、退回草稿和回执可见性"
     },
     "teacher/08b-notice-receipts": {
       "scope": "v1",
@@ -194,10 +194,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08b-notice-receipts.md",
-        "hash": "c179c80c9c8db8e98f1d3a036d8cddc27a1ce7a5856be36dc125a9d5804cdc8c"
+        "hash": "30cc8455463e21f2d2b1092a884e304daa40128aa6b37997aa1807bb03680a30"
       },
       "contracts": {
-        "backend/api/api-teacher/04-notices.md": "49fbf9a4776875ef0641345691b9af51a4d9d070b2bd20c2385b8b880a208cd8"
+        "backend/api/api-teacher/04-notices.md": "4b2da590a755c25c99c980f1f5f231695612e3ce77b19ef90f35736ec8488ebe"
       },
       "states": [
         "unread",
@@ -210,8 +210,8 @@
         "no-stats",
         "error"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "#315 动态模块边界修复合并 #317：吸收最新通知/家庭接口契约与 PRD 语义，行为与验收未扩大。"
+      "reviewedAt": "2026-12-17",
+      "reason": "70e88592 核对状态 4 待审核、定时处理、退回草稿和回执可见性"
     },
     "teacher/09-tasks-index": {
       "scope": "v1",
@@ -774,17 +774,17 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-02-login.md",
-        "hash": "887240d32b000d72cec3b8fae746e4732146390b1dd7d04b29fc19f898cbbbd8"
+        "hash": "076a345f3e5423f9e2adf4c58f48394477a1c1d9488e1084d2a935819ca2641b"
       },
       "contracts": {
-        "backend/api/api-common.md": "8550906ed5d30a9fa04974bd4b17856f587a37ef24a05cf10ce8409a9491015a"
+        "backend/api/api-common.md": "3419c85a9e7d157942328d2a888f8db763b6b8c732d37fc3536e7bfe0ecf5685"
       },
       "states": [
         "default",
         "need-consent"
       ],
-      "reviewedAt": "2026-12-12",
-      "reason": "PR #328: api-common.md explicit-context wording only, no behavior/contract-shape change"
+      "reviewedAt": "2026-12-17",
+      "reason": "9386b0bf 核对刷新与切园身份边界，原展示与政策内容不变"
     },
     "parent/03-bind": {
       "scope": "v1",
@@ -800,11 +800,11 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-03-bind.md",
-        "hash": "8fa19a48e990d69a28efc6430c574e76a173549f61e579b5b99b4b457e9251b2"
+        "hash": "1a6febce94c77bc4633b7ee13dc82e28ae9f5c5acd09f34dcdc033ed92dc7947"
       },
       "contracts": {
-        "backend/api/api-common.md": "8550906ed5d30a9fa04974bd4b17856f587a37ef24a05cf10ce8409a9491015a",
-        "backend/api/api-parent/09-student.md": "faeb6fe1a4115d86790723de090e2abe1ea54ab7b0eb81143aa7f6d5dee20787"
+        "backend/api/api-common.md": "3419c85a9e7d157942328d2a888f8db763b6b8c732d37fc3536e7bfe0ecf5685",
+        "backend/api/api-parent/09-student.md": "c803930bf7d3a1fa71524e0f3d24098362e0a1af1d53edece23b762748409306"
       },
       "states": [
         "default",
@@ -815,8 +815,8 @@
         "notfound",
         "network"
       ],
-      "reviewedAt": "2026-12-12",
-      "reason": "PR #328: api-common.md explicit-context wording only, no behavior/contract-shape change"
+      "reviewedAt": "2026-12-17",
+      "reason": "9386b0bf 核对园内幼儿 ID、学号冲突、切园与旧会话隔离"
     },
     "parent/04-consent": {
       "scope": "v1",
@@ -835,7 +835,7 @@
         "hash": "7680f8a380495e9c7b41a0b08f89ca2535a99b56172033aafdd2d005eb5806f5"
       },
       "contracts": {
-        "backend/api/api-common.md": "8550906ed5d30a9fa04974bd4b17856f587a37ef24a05cf10ce8409a9491015a"
+        "backend/api/api-common.md": "3419c85a9e7d157942328d2a888f8db763b6b8c732d37fc3536e7bfe0ecf5685"
       },
       "states": [
         "default",
@@ -843,8 +843,8 @@
         "all",
         "decline"
       ],
-      "reviewedAt": "2026-12-12",
-      "reason": "PR #328: api-common.md explicit-context wording only, no behavior/contract-shape change"
+      "reviewedAt": "2026-12-17",
+      "reason": "9386b0bf 核对刷新与切园身份边界，原展示与政策内容不变"
     },
     "parent/05-policy": {
       "scope": "v1",
@@ -863,15 +863,15 @@
         "hash": "5dd0e915cfa2b6e275abcb0a236e27fd864727d61eb556726fc5545db8067092"
       },
       "contracts": {
-        "backend/api/api-common.md": "8550906ed5d30a9fa04974bd4b17856f587a37ef24a05cf10ce8409a9491015a"
+        "backend/api/api-common.md": "3419c85a9e7d157942328d2a888f8db763b6b8c732d37fc3536e7bfe0ecf5685"
       },
       "states": [
         "default",
         "doc-minor",
         "doc-terms"
       ],
-      "reviewedAt": "2026-12-12",
-      "reason": "PR #328: api-common.md explicit-context wording only, no behavior/contract-shape change"
+      "reviewedAt": "2026-12-17",
+      "reason": "9386b0bf 核对刷新与切园身份边界，原展示与政策内容不变"
     },
     "parent/25-class": {
       "scope": "v1",
@@ -948,15 +948,15 @@
         "hash": "b15190be15d4d984ad04ad0acf73c855286e653f2ad1133ca4bca138c2217594"
       },
       "contracts": {
-        "backend/api/api-parent/09-student.md": "faeb6fe1a4115d86790723de090e2abe1ea54ab7b0eb81143aa7f6d5dee20787"
+        "backend/api/api-parent/09-student.md": "c803930bf7d3a1fa71524e0f3d24098362e0a1af1d53edece23b762748409306"
       },
       "states": [
         "default",
         "edit-sheet",
         "saved"
       ],
-      "reviewedAt": "2026-12-10",
-      "reason": "#307/A05: strict current-child profile, read-only contacts, health-note editing and DNA B states"
+      "reviewedAt": "2026-12-17",
+      "reason": "9386b0bf 核对园内幼儿 ID、学号冲突、切园与旧会话隔离"
     },
     "parent/29-settings": {
       "scope": "v1",
@@ -1004,7 +1004,7 @@
         "hash": "629a31066c1bd62c9b6245d441cdc7fb24997a5c5c285842326e35362055300a"
       },
       "contracts": {
-        "backend/api/api-common.md": "8550906ed5d30a9fa04974bd4b17856f587a37ef24a05cf10ce8409a9491015a",
+        "backend/api/api-common.md": "3419c85a9e7d157942328d2a888f8db763b6b8c732d37fc3536e7bfe0ecf5685",
         "backend/api/api-parent/01-home.md": "eac36f8a75e7d777d94b355b6392a6c2aff1b7c26ac16206d6b663737a557c92"
       },
       "states": [
@@ -1015,8 +1015,8 @@
         "unknown-context",
         "consent-required"
       ],
-      "reviewedAt": "2026-12-12",
-      "reason": "PR #328: api-common.md explicit-context wording only, no behavior/contract-shape change"
+      "reviewedAt": "2026-12-17",
+      "reason": "9386b0bf 核对刷新与切园身份边界，原展示与政策内容不变"
     },
     "parent/31-profile": {
       "scope": "v1",
@@ -1032,20 +1032,20 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-31-profile.md",
-        "hash": "58dcdbee685b2b6abf511c0b729031854aa96d54c1c93d147fe6bbf61359cf5b"
+        "hash": "2346c84d6c409654485e95bfcd2cceab0ae78553a71d8e21bbc89006f9b95467"
       },
       "contracts": {
-        "backend/api/api-common.md": "8550906ed5d30a9fa04974bd4b17856f587a37ef24a05cf10ce8409a9491015a",
+        "backend/api/api-common.md": "3419c85a9e7d157942328d2a888f8db763b6b8c732d37fc3536e7bfe0ecf5685",
         "backend/api/api-parent/01-home.md": "eac36f8a75e7d777d94b355b6392a6c2aff1b7c26ac16206d6b663737a557c92",
-        "backend/api/api-parent/09-student.md": "faeb6fe1a4115d86790723de090e2abe1ea54ab7b0eb81143aa7f6d5dee20787"
+        "backend/api/api-parent/09-student.md": "c803930bf7d3a1fa71524e0f3d24098362e0a1af1d53edece23b762748409306"
       },
       "states": [
         "default",
         "switch",
         "about"
       ],
-      "reviewedAt": "2026-12-12",
-      "reason": "PR #328: api-common.md explicit-context wording only, no behavior/contract-shape change"
+      "reviewedAt": "2026-12-17",
+      "reason": "9386b0bf 核对园内幼儿 ID、学号冲突、切园与旧会话隔离"
     },
     "parent/32-unavailable": {
       "scope": "v1",
