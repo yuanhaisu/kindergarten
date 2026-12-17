@@ -107,9 +107,10 @@ var adminRoutePermission = map[string]string{
 	"GET /api/v1/admin/permissions":  "admin:role",
 
 	// attendance
-	"GET /api/v1/admin/attendance/overview": "attendance:view",
-	"GET /api/v1/admin/attendance/records":  "attendance:view",
-	"GET /api/v1/admin/attendance/report":   "attendance:export",
+	"POST /api/v1/admin/attendance/resolutions": "attendance:resolve",
+	"GET /api/v1/admin/attendance/overview":     "attendance:view",
+	"GET /api/v1/admin/attendance/records":      "attendance:view",
+	"GET /api/v1/admin/attendance/report":       "attendance:export",
 
 	// leaves —— 请假无独立码，与出勤共码（proposal 阻塞项）
 	"GET /api/v1/admin/leaves":           "attendance:view",

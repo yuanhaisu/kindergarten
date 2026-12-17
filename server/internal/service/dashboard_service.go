@@ -109,11 +109,7 @@ func (s *DashboardService) Overview(ctx context.Context, kindergartenID uint64) 
 	if err != nil {
 		return nil, err
 	}
-	presentToday, err := s.dash.CountAttendanceByStatus(ctx, kindergartenID, todayStart, todayEnd, domain.AttendancePresent)
-	if err != nil {
-		return nil, err
-	}
-	leaveToday, err := s.dash.CountAttendanceByStatus(ctx, kindergartenID, todayStart, todayEnd, domain.AttendanceLeave)
+	presentToday, leaveToday, _, err := s.dash.AttendanceDayAgg(ctx, kindergartenID, todayStart, todayEnd)
 	if err != nil {
 		return nil, err
 	}

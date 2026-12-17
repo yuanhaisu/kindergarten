@@ -8,9 +8,6 @@
         :icon="UserFilled"
         icon-bg="bg-blue-50"
         icon-color="#3B82F6"
-        :trend="stats.totalStudentsTrend"
-        trend-direction="up"
-        trend-label="较昨日"
       />
       <StatCard
         title="今日出勤"
@@ -18,31 +15,23 @@
         :icon="Tickets"
         icon-bg="bg-emerald-50"
         icon-color="#10B981"
-        :trend="stats.attendanceTrend"
-        :trend-direction="stats.attendanceTrendDir"
-        trend-label="较昨日"
+        :trend="stats.attendanceRate"
+        trend-direction="flat"
+        trend-label="今日出勤率"
       />
       <StatCard
         title="通知已读率"
-        :value="stats.noticeReadRate"
+        value="暂无统计"
         :icon="Document"
         icon-bg="bg-violet-50"
         icon-color="#8B5CF6"
-        :trend="stats.noticeTrend"
-        :trend-direction="stats.noticeTrendDir"
-        trend-label="较上周"
-        format="percent"
       />
       <StatCard
         title="任务完成率"
-        :value="stats.taskCompletionRate"
+        value="暂无统计"
         :icon="List"
         icon-bg="bg-amber-50"
         icon-color="#F59E0B"
-        :trend="stats.taskTrend"
-        :trend-direction="stats.taskTrendDir"
-        trend-label="较昨日"
-        format="percent"
       />
     </div>
 
@@ -101,10 +90,23 @@
         <template #header>
           <div class="flex items-center justify-between">
             <span class="text-base font-semibold text-slate-800">待办事项</span>
-            <el-tag size="small" type="danger" round>{{ visibleTodos.length }}条待处理</el-tag>
+            <el-tag v-if="pendingCount" size="small" type="danger" round>{{ pendingCount }} 条待处理</el-tag>
           </div>
         </template>
-        <TodoList :items="visibleTodos" />
+        <TodoList v-if="pendingCount" :items="visibleTodos" />
+        <p v-else class="text-sm text-slate-500">{{ today ? '暂无待办事项' : '暂无统计' }}</p>
+        <div v-if="activity.length" class="mt-4 border-t border-slate-100 pt-3">
+          <h3 class="text-sm font-medium text-slate-700">今日动态</h3>
+          <div class="mt-1 flex flex-wrap gap-x-4">
+            <button
+              v-for="item in activity"
+              :key="item.path"
+              type="button"
+              class="py-2 text-sm text-blue-600 hover:underline"
+              @click="router.push(item.path)"
+            >{{ item.label }} {{ item.count }} {{ item.unit }}</button>
+          </div>
+        </div>
       </el-card>
     </div>
   </div>
@@ -112,6 +114,7 @@
 
 <script setup lang="ts">
 import { Document, List, Tickets, UserFilled } from '@element-plus/icons-vue'
+import { dashboardStats } from '~/utils/dashboardStats'
 import { matchMenuByPath } from '~/constants/menus'
 import type {
   AttendanceTrendPoint,
@@ -126,35 +129,36 @@ import {
   getClassRanking,
   getDashboardOverview,
   getLeaveReasons,
-  getTodoList,
 } from '~/api/dashboard'
 
 const router = useRouter()
 const perm = usePermissionStore()
 
-/** 待办只展示当前账号可落地处理的项：落点无权限的隐藏，避免点进去被守卫弹回 */
-const visibleTodos = computed(() =>
-  todos.value.filter((t) => {
-    if (!t.target) return true
-    const entry = matchMenuByPath(t.target.split('?')[0])
-    return !entry?.permission || perm.can(entry.permission)
-  }),
-)
+const today = ref<DashboardOverview['today']>()
+
+function canVisit(path: string) {
+  const entry = matchMenuByPath(path)
+  return !entry?.permission || perm.can(entry.permission)
+}
+
+const activity = computed(() => [
+  { label: '新增通知', count: today.value?.new_notices, unit: '条', path: '/notices' },
+  { label: '成长记录', count: today.value?.growth_logs, unit: '条', path: '/growth' },
+  { label: '新增亲子任务', count: today.value?.new_tasks, unit: '个', path: '/tasks' },
+].filter(item => (item.count ?? 0) > 0 && canVisit(item.path)))
+
+const pendingCount = computed(() => canVisit('/leaves') ? today.value?.pending_leaves ?? 0 : 0)
+const visibleTodos = computed<TodoItem[]>(() => pendingCount.value > 0 ? [{
+  id: 2,
+  title: `${pendingCount.value} 条请假申请待审核`,
+  description: '家长提交的请假申请需要及时处理',
+  time_ago: '',
+  action_type: 'audit',
+  target: '/leaves?status=pending',
+}] : [])
 
 // ---- 统计卡片数据 ----
-const stats = reactive({
-  totalStudents: 0,
-  totalStudentsTrend: '+0%',
-  todayAttendance: 0,
-  attendanceTrend: '0%',
-  attendanceTrendDir: 'flat' as 'up' | 'down' | 'flat',
-  noticeReadRate: '0%',
-  noticeTrend: '0%',
-  noticeTrendDir: 'flat' as 'up' | 'down' | 'flat',
-  taskCompletionRate: '0%',
-  taskTrend: '0%',
-  taskTrendDir: 'flat' as 'up' | 'down' | 'flat',
-})
+const stats = ref(dashboardStats())
 
 // ---- 出勤趋势 ----
 const trendPeriod = ref<'7d' | '30d'>('30d')
@@ -166,77 +170,6 @@ const leaveTotal = ref(0)
 
 // ---- 班级活跃度 ----
 const classActivity = ref<ClassActivityItem[]>([])
-
-// ---- 待办事项 ----
-const todos = ref<TodoItem[]>([])
-
-// ---- 数据加载 ----
-function mapStats(overview: DashboardOverview) {
-  const rt = overview.realtime
-  stats.totalStudents = rt.total_student_count || 0
-  // 如果后端的 total_student_count 可用则使用，否则使用出勤+请假数作为估算
-  if (!stats.totalStudents) {
-    stats.totalStudents = (rt.present_count || 0) + (rt.leave_count || 0)
-  }
-  stats.totalStudentsTrend = '+0%' // 需后端支持
-  stats.todayAttendance = rt.present_count || 0
-  stats.attendanceTrend = rt.attendance_rate || '0%'
-  stats.attendanceTrendDir = 'flat'
-  stats.noticeReadRate = '0%' // 需后端支持
-  stats.noticeTrend = '0%'
-  stats.noticeTrendDir = 'flat'
-  stats.taskCompletionRate = '0%' // 需后端支持
-  stats.taskTrend = '0%'
-  stats.taskTrendDir = 'flat'
-}
-
-function mapTodos(overview: DashboardOverview): TodoItem[] {
-  const t = overview.today
-  if (!t) return []
-  const items: TodoItem[] = []
-  if (t.new_notices) {
-    items.push({
-      id: 1,
-      title: `${t.new_notices} 条新通知待查看`,
-      description: '有新的班级通知需要审核和发布',
-      time_ago: '今天',
-      action_type: 'view',
-      target: '/notices',
-    })
-  }
-  if (t.pending_leaves) {
-    items.push({
-      id: 2,
-      title: `${t.pending_leaves} 条请假申请待审核`,
-      description: '家长提交的请假申请需要及时处理',
-      time_ago: '今天',
-      action_type: 'audit',
-      target: '/leaves?status=pending',
-    })
-  }
-  if (t.growth_logs) {
-    items.push({
-      id: 3,
-      title: `${t.growth_logs} 条成长记录待发布`,
-      description: '老师提交的成长记录需要审核',
-      time_ago: '今天',
-      action_type: 'audit',
-      // growth_logs 是「今日新增数」；成长审核（通过/驳回）在 /growth 页，不在内容审核队列
-      target: '/growth',
-    })
-  }
-  if (t.new_tasks) {
-    items.push({
-      id: 4,
-      title: `${t.new_tasks} 个新任务待分配`,
-      description: '亲子任务需要分配给相应班级',
-      time_ago: '今天',
-      action_type: 'view',
-      target: '/tasks',
-    })
-  }
-  return items
-}
 
 async function loadTrend(period: '7d' | '30d') {
   try {
@@ -288,8 +221,8 @@ function switchTrendPeriod(period: '7d' | '30d') {
 onMounted(async () => {
   try {
     const overview = await getDashboardOverview()
-    mapStats(overview)
-    todos.value = mapTodos(overview)
+    stats.value = dashboardStats(overview.realtime)
+    today.value = overview.today
   } catch (e: unknown) {
     ElMessage.error(e instanceof Error ? e.message : '加载看板失败')
   }

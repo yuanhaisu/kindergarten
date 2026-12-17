@@ -1210,3 +1210,32 @@ func TestTaskC5T1ParentRecordOnlyFiltersBeforePagination(t *testing.T) {
 	require.Len(t, filtered["list"], 1)
 	assert.Equal(t, record.ID, filtered["list"].([]map[string]any)[0]["id"], "较旧记录型任务不能因前端丢 legacy 而不可达")
 }
+
+func TestAdminTaskEffectiveStatus(t *testing.T) {
+	f := setupC5T1(t)
+	ctx := context.Background()
+	late := true
+	expired := f.createTeacherTask(t, 0, nil, -3, -1)
+	f.createTeacherTask(t, 0, &late, -3, -1)
+	f.createTeacherTask(t, 0, nil, -3, 0)
+	closed := f.createTeacherTask(t, 0, &late, -3, 1)
+	require.NoError(t, f.db.Model(&closed).Update("status", 0).Error)
+	d, err := f.svcA.GetTaskDetail(ctx, testC5T1KG, expired.ID)
+	require.NoError(t, err)
+	assert.Equal(t, 1, d["status"])
+	assert.Equal(t, 0, d["effective_status"])
+	for _, status := range []int8{0, 1} {
+		rows, total, _, _, err := f.svcA.ListTasks(ctx, testC5T1KG, pagination.Query{Page: 1, PageSize: 20}, nil, &status)
+		require.NoError(t, err)
+		assert.EqualValues(t, 2, total)
+		require.Len(t, rows, 2)
+		for _, row := range rows {
+			assert.Equal(t, int(status), row["effective_status"])
+		}
+	}
+	now := time.Now().In(shanghaiLoc())
+	stats, err := f.svcA.GetTaskStats(ctx, testC5T1KG, now.AddDate(0, 0, -5).Format("2006-01-02"), now.Format("2006-01-02"))
+	require.NoError(t, err)
+	assert.EqualValues(t, 2, stats["active_tasks"])
+	assert.EqualValues(t, 2, stats["completed_tasks"])
+}

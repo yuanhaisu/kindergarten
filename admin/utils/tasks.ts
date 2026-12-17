@@ -147,7 +147,7 @@ function taskRow(t: TaskItem): TaskListRow {
     frequencyLabel: t.frequency_label,
     startDate: t.start_date,
     endDate: t.end_date,
-    status: t.status,
+    status: t.effective_status ?? t.status,
     allowPublic: t.allow_public,
     publicState: t.allow_public ? 'all' : 'none',
     starLabel: starLabelOf(t),
@@ -175,7 +175,7 @@ export function buildTaskListRows(items: TaskItem[]): TaskListRow[] {
       startDate: tasks.reduce((min, t) => (t.start_date < min ? t.start_date : min), tasks[0].start_date),
       endDate: tasks.reduce((max, t) => (t.end_date > max ? t.end_date : max), tasks[0].end_date),
       // 组状态取「任一进行中即进行中」：部分班级已结束不该让整组看起来已结束。
-      status: tasks.some((t) => t.status === 1) ? 1 : 0,
+      status: tasks.some((t) => (t.effective_status ?? t.status) === 1) ? 1 : 0,
       // 公开开关是活动级字段：只有整组都开着才算「已公开」，
       // 组内不一致时单独标「部分公开」，不要压成「不公开」。
       allowPublic: tasks.every((t) => t.allow_public),

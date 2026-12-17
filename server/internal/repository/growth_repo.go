@@ -142,24 +142,16 @@ func (r *GrowthRepo) SoftDeleteLog(ctx context.Context, kindergartenID, logID ui
 	return res.RowsAffected, res.Error
 }
 
-// SaveContentAudit 新建或更新同目标审核记录（单条覆盖）。
+// SaveContentAudit 只允许处理最新的待审单，不为历史免审记录补单。
 func (r *GrowthRepo) SaveContentAudit(ctx context.Context, ca *domain.ContentAudit) error {
-	var existing domain.ContentAudit
-	err := r.db.WithContext(ctx).
-		Where("kindergarten_id = ? AND target_type = ? AND target_id = ? AND deleted_at IS NULL",
-			ca.KindergartenID, ca.TargetType, ca.TargetID).
-		First(&existing).Error
+	current, err := r.FindLatestAudit(ctx, ca.KindergartenID, ca.TargetID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return r.db.WithContext(ctx).Create(ca).Error
-		}
 		return err
 	}
-	existing.ReviewerID = ca.ReviewerID
-	existing.Status = ca.Status
-	existing.ReviewedAt = ca.ReviewedAt
-	existing.RejectReason = ca.RejectReason
-	return r.db.WithContext(ctx).Save(&existing).Error
+	if current == nil || ca.ReviewerID == nil || ca.ReviewedAt == nil {
+		return gorm.ErrRecordNotFound
+	}
+	return NewAuditRepo(r.db).UpdateAuditDecision(ctx, ca.KindergartenID, current.ID, ca.Status, *ca.ReviewerID, *ca.ReviewedAt, ca.RejectReason)
 }
 
 // --- admin stats ---

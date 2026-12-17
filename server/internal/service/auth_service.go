@@ -308,7 +308,7 @@ func (s *AuthService) issueAdminTokens(ctx context.Context, user *domain.User, r
 	if err != nil {
 		return nil, err
 	}
-	return s.issueTokensFor(ctx, user, adminRoles, nil, "")
+	return s.issueTokensFor(ctx, user, adminRoles, nil, nil)
 }
 
 // adminSessionRoles 返回管理端会话可用的角色行：必须恰好属于一个园所。
@@ -341,7 +341,14 @@ func adminSessionRoles(roles []domain.UserRole) ([]domain.UserRole, uint64, erro
 // 角色只来自当前客户端注册表（#175）。openID 一并写进 claims，绑定手机号（#167）
 // 需要用它在 pending 已被硬删的重试里定位身份。
 func (s *AuthService) issueClientTokens(ctx context.Context, user *domain.User, roles []domain.UserRole, client *domain.Client, openID string) (*LoginResult, error) {
-	return s.issueTokensFor(ctx, user, roles, client, openID)
+	identity, err := s.clientIdentity(ctx, user.ID, client.AppID)
+	if err != nil {
+		return nil, err
+	}
+	if identity.OpenID != openID {
+		return nil, ErrIdentityUnbound
+	}
+	return s.issueTokensFor(ctx, user, roles, client, identity)
 }
 
 // IssueClientLogin 为已完成绑定的账号按当前客户端签发凭证（#168）。
@@ -364,33 +371,30 @@ func (s *AuthService) IssueClientLogin(ctx context.Context, userID uint64, clien
 		return nil, err
 	}
 	// 绑定把客户端身份挂到了这个账号，token 要带上 open_id（#167 续签/再绑定依赖）。
-	openID, err := s.clientOpenID(ctx, userID, client)
+	identity, err := s.clientIdentity(ctx, userID, client.AppID)
 	if err != nil {
 		return nil, err
 	}
-	return s.issueClientTokens(ctx, user, filterRolesByFamily(roles, client.Role), client, openID)
+	return s.issueTokensFor(ctx, user, filterRolesByFamily(roles, client.Role), client, identity)
 }
 
-// clientOpenID 取该账号在当前客户端的身份 open_id。续期与切换都要把它
-// 写回 claims；身份缺失不是刷新失败的理由（待绑定用户也有身份，缺失只
-// 会让后续绑定报 IDENTITY_MISSING），但仓储错误必须显式失败。
-func (s *AuthService) clientOpenID(ctx context.Context, userID uint64, client *domain.Client) (string, error) {
-	if s.identities == nil || client == nil || client.AppID == "" {
-		return "", nil
+func (s *AuthService) clientIdentity(ctx context.Context, userID uint64, appID string) (*domain.UserIdentity, error) {
+	if s.identities == nil {
+		return nil, ErrIdentityUnbound
 	}
-	identity, err := s.identities.FindByUserAndApp(ctx, userID, client.AppID)
+	identity, err := s.identities.FindByUserAndApp(ctx, userID, appID)
 	if err != nil {
-		return "", fmt.Errorf("load client identity: %w", err)
+		return nil, err
 	}
-	if identity == nil {
-		return "", nil
+	if identity == nil || identity.ID == 0 || identity.OpenID == "" {
+		return nil, ErrIdentityUnbound
 	}
-	return identity.OpenID, nil
+	return identity, nil
 }
 
-// issueTokensFor 是签发的唯一实现。client 为 nil 时是管理端/刷新路径（无 app_id），
+// issueTokensFor 是签发的唯一实现。client 为 nil 时是管理端登录或续期路径（无 app_id），
 // 非 nil 时必须走 SignClientAccess，否则 token 无法回查客户端作用域。
-func (s *AuthService) issueTokensFor(ctx context.Context, user *domain.User, roles []domain.UserRole, client *domain.Client, openID string) (*LoginResult, error) {
+func (s *AuthService) issueTokensFor(ctx context.Context, user *domain.User, roles []domain.UserRole, client *domain.Client, identity *domain.UserIdentity) (*LoginResult, error) {
 	roleNames := roleNamesFromUserRoles(roles)
 	kgID := kindergartenIDFromUserRoles(roles)
 
@@ -416,7 +420,7 @@ func (s *AuthService) issueTokensFor(ctx context.Context, user *domain.User, rol
 			AppID:  client.AppID,
 			Kind:   client.ScopeKind,
 			ID:     client.ScopeID,
-			OpenID: openID,
+			OpenID: identity.OpenID,
 		}, s.atTTL)
 	case hasAdminRole(roles):
 		// 管理端内建作用域：无 app_id，必须恰好一个园所（#166）。
@@ -431,6 +435,7 @@ func (s *AuthService) issueTokensFor(ctx context.Context, user *domain.User, rol
 	// refresh 存储带上完整作用域（#169）：刷新/切换时按同一客户端与园所续签。
 	refreshScope := auth.RefreshScope{UID: user.ID, KindergartenID: kgID, IssuedAt: time.Now().Unix()}
 	if client != nil {
+		refreshScope.IdentityID = identity.ID
 		refreshScope.AppID = client.AppID
 		refreshScope.ScopeKind = client.ScopeKind
 		refreshScope.ScopeID = client.ScopeID
@@ -732,7 +737,7 @@ func (s *AuthService) SwitchKindergarten(ctx context.Context, userID uint64, cla
 	if claims == nil || claims.AppID == "" {
 		return nil, ErrClientScopeRequired
 	}
-	if s.revoker == nil || s.clients == nil {
+	if s.revoker == nil || s.clients == nil || s.rdb == nil {
 		return nil, fmt.Errorf("%w: auth dependencies not configured", ErrAuthStorageUnavailable)
 	}
 	revoked, err := s.revoker.Revoked(ctx, refreshToken)
@@ -743,8 +748,11 @@ func (s *AuthService) SwitchKindergarten(ctx context.Context, userID uint64, cla
 		return nil, ErrTokenRevoked
 	}
 
-	// 先消费再校验：旧 refresh 一次性使用，校验失败也不允许重放。
-	value, err := auth.ConsumeRefresh(ctx, s.rdb, refreshToken)
+	// 目标园不再可选时，原园仍需续期。仅预读，签发前再原子消费。
+	value, err := auth.PeekRefresh(ctx, s.rdb, refreshToken)
+	if err != nil && !errors.Is(err, redis.Nil) {
+		return nil, fmt.Errorf("%w: %v", ErrAuthStorageUnavailable, err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("invalid refresh token")
 	}
@@ -757,7 +765,7 @@ func (s *AuthService) SwitchKindergarten(ctx context.Context, userID uint64, cla
 		return nil, err
 	}
 	// 凭证必须属于同一个账号、同一个客户端，不能拿别人的 refresh 切自己的会话。
-	if scope.UID != userID || scope.AppID != claims.AppID {
+	if scope.UID != userID || scope.AppID != claims.AppID || scope.KindergartenID != claims.KindergartenID {
 		return nil, fmt.Errorf("invalid refresh token: scope mismatch")
 	}
 
@@ -778,7 +786,8 @@ func (s *AuthService) SwitchKindergarten(ctx context.Context, userID uint64, cla
 		return nil, fmt.Errorf("user not found")
 	}
 	// 解绑（#172）后旧 refresh 不能再换出新凭证。
-	if err := s.ensureSessionIdentityActive(ctx, user.ID, client.AppID); err != nil {
+	identity, err := s.sessionIdentity(ctx, scope)
+	if err != nil {
 		return nil, err
 	}
 
@@ -794,11 +803,14 @@ func (s *AuthService) SwitchKindergarten(ctx context.Context, userID uint64, cla
 	if len(scopedRoles) == 0 {
 		return nil, ErrKindergartenNotMember
 	}
-	openID, err := s.clientOpenID(ctx, user.ID, client)
-	if err != nil {
-		return nil, err
+	consumed, err := auth.ConsumeRefresh(ctx, s.rdb, refreshToken)
+	if err != nil && !errors.Is(err, redis.Nil) {
+		return nil, fmt.Errorf("%w: %v", ErrAuthStorageUnavailable, err)
 	}
-	return s.issueTokensFor(ctx, user, scopedRoles, client, openID)
+	if err != nil || consumed != value {
+		return nil, ErrTokenRevoked
+	}
+	return s.issueTokensFor(ctx, user, scopedRoles, client, identity)
 }
 
 // hasAdminRole 密码登录只服务管理后台（#174）：家长/老师账号即使有密码
@@ -895,7 +907,7 @@ func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string) (*L
 		if scope.KindergartenID != kgID {
 			return nil, fmt.Errorf("invalid refresh token: kindergarten changed")
 		}
-		return s.issueTokensFor(ctx, user, adminRoles, nil, "")
+		return s.issueTokensFor(ctx, user, adminRoles, nil, nil)
 	}
 
 	if s.clients == nil {
@@ -911,7 +923,8 @@ func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string) (*L
 	}
 	// 身份只有在仍然存在且属于该账号时才能续期（#172）。解绑删的是
 	// user_identities 行，若这里不复核，被解绑的微信还能拿旧 refresh 续出新 access。
-	if err := s.ensureSessionIdentityActive(ctx, user.ID, client.AppID); err != nil {
+	identity, err := s.sessionIdentity(ctx, scope)
+	if err != nil {
 		return nil, err
 	}
 
@@ -925,28 +938,22 @@ func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string) (*L
 		return nil, fmt.Errorf("invalid refresh token: membership changed")
 	}
 
-	openID, err := s.clientOpenID(ctx, user.ID, client)
+	return s.issueTokensFor(ctx, user, scopedRoles, client, identity)
+}
+
+// 续期与切园只延续已签发的身份，不接管后来换绑的新身份。
+func (s *AuthService) sessionIdentity(ctx context.Context, scope *auth.RefreshScope) (*domain.UserIdentity, error) {
+	if scope.IdentityID == 0 {
+		return nil, ErrIdentityUnbound
+	}
+	identity, err := s.clientIdentity(ctx, scope.UID, scope.AppID)
 	if err != nil {
 		return nil, err
 	}
-	return s.issueTokensFor(ctx, user, scopedRoles, client, openID)
-}
-
-// ensureSessionIdentityActive 复核会话对应的客户端身份仍存在（#172）。
-// 解绑后身份行已被物理删除，旧 refresh / 切换不能再换出新凭证；
-// 否则「换微信」只对新登录生效，被解绑的微信仍可无限续期。
-func (s *AuthService) ensureSessionIdentityActive(ctx context.Context, userID uint64, appID string) error {
-	if s.identities == nil {
-		return fmt.Errorf("identity store not configured")
+	if identity.ID != scope.IdentityID {
+		return nil, ErrIdentityUnbound
 	}
-	identity, err := s.identities.FindByUserAndApp(ctx, userID, appID)
-	if err != nil {
-		return err
-	}
-	if identity == nil {
-		return ErrIdentityUnbound
-	}
-	return nil
+	return identity, nil
 }
 
 // filterRolesByKindergarten 只保留目标园所的角色行；kgID=0 返回空

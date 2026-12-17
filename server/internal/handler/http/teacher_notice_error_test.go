@@ -72,8 +72,8 @@ func TestTeacherPortalErrMapsPickupAuthNotPendingTo40040(t *testing.T) {
 	assert.Equal(t, 40040, body.Code)
 }
 
-// 通知列表 status 契约（api-teacher/04-notices.md）：只接受 0..3 与 unconfirmed，
-// 4/-1 等非法值必须 400/40014，不能落成 200 空列表。
+// 通知列表 status 契约（api-teacher/04-notices.md）：只接受 0..4 与 unconfirmed，
+// 5/-1 等非法值必须 400/40014，不能落成 200 空列表。
 func TestTeacherNoticeListQueryStatus(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	cases := []struct {
@@ -86,7 +86,8 @@ func TestTeacherNoticeListQueryStatus(t *testing.T) {
 		{"scheduled", "?status=1", true, 1},
 		{"published", "?status=2", true, 2},
 		{"revoked", "?status=3", true, 3},
-		{"send_error", "?status=4", false, 0},
+		{"pending", "?status=4", true, 4},
+		{"invalid", "?status=5", false, 0},
 		{"negative", "?status=-1", false, 0},
 		{"non_numeric", "?status=abc", false, 0},
 	}

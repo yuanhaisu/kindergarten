@@ -151,13 +151,21 @@ func parseDate(s string) (time.Time, error) {
 	return time.ParseInLocation("2006-01-02", s, time.Local)
 }
 
-func nextStudentNo(ctx context.Context, r *repository.StudentRepo, kgID uint64) (string, error) {
-	n, err := r.CountInKindergarten(ctx, kgID)
-	if err != nil {
+// 同园单建与导入先锁同一行。必须在创建事务的首次快照读之前调用，
+// 让排队的事务看到前一笔已提交号码。历史软删号码也保留。
+func nextStudentNo(tx *gorm.DB, kgID uint64, year int) (string, error) {
+	var locked uint64
+	if err := tx.Raw("SELECT id FROM kindergartens WHERE id=? AND deleted_at IS NULL FOR UPDATE", kgID).Row().Scan(&locked); err != nil {
 		return "", err
 	}
-	y := time.Now().Year()
-	return fmt.Sprintf("%d%05d", y, n+1), nil
+	var last uint64
+	if err := tx.Raw("SELECT COALESCE(MAX(CAST(SUBSTRING(student_no,5) AS UNSIGNED)),0) FROM students WHERE kindergarten_id=? AND student_no REGEXP ?", kgID, fmt.Sprintf("^%d[0-9]{5,9}$", year)).Row().Scan(&last); err != nil {
+		return "", err
+	}
+	if last >= 999999999 {
+		return "", fmt.Errorf("STUDENT_NUMBER_EXHAUSTED")
+	}
+	return fmt.Sprintf("%d%05d", year, last+1), nil
 }
 
 // --- list ---
@@ -448,6 +456,11 @@ func (s *StudentService) persistStudentWithParentsInTx(
 	st *domain.Student,
 	parents []createParentItem,
 ) error {
+	number, err := nextStudentNo(tx, kindergartenID, time.Now().Year())
+	if err != nil {
+		return err
+	}
+	st.StudentNo = number
 	if err := tx.Create(st).Error; err != nil {
 		return err
 	}
@@ -463,7 +476,7 @@ func (s *StudentService) persistStudentWithParentsInTx(
 		if err != nil {
 			return err
 		}
-		ur, err := s.roles.FindParentInKindergarten(ctx, u.ID, kindergartenID)
+		ur, err := repository.NewUserRoleRepo(tx).FindParentInKindergarten(ctx, u.ID, kindergartenID)
 		if err != nil {
 			return err
 		}
@@ -519,10 +532,6 @@ func (s *StudentService) CreateStudent(
 	if err != nil {
 		return nil, fmt.Errorf("INVALID_ENROLL_DATE")
 	}
-	studentNo, err := nextStudentNo(ctx, s.students, kindergartenID)
-	if err != nil {
-		return nil, err
-	}
 	kg, err := s.kg.FindByID(ctx, kindergartenID)
 	if err != nil {
 		return nil, err
@@ -536,7 +545,6 @@ func (s *StudentService) CreateStudent(
 		Name:           req.Name,
 		Gender:         req.Gender,
 		Birthday:       bd,
-		StudentNo:      studentNo,
 		IDCardNumber:   req.IDCardNumber,
 		Address:        req.Address,
 		HealthNote:     req.HealthNote,
@@ -886,10 +894,6 @@ func (s *StudentService) ImportStudentsExcel(
 				bd = t
 			}
 		}
-		studentNo, err := nextStudentNo(ctx, s.students, kindergartenID)
-		if err != nil {
-			return nil, err
-		}
 		parentName := name + "家长"
 		st := &domain.Student{
 			KindergartenID: kindergartenID,
@@ -897,7 +901,6 @@ func (s *StudentService) ImportStudentsExcel(
 			Name:           name,
 			Gender:         gender,
 			Birthday:       bd,
-			StudentNo:      studentNo,
 			Status:         1,
 		}
 		if ed, e := parseDate(enrollStr); e == nil {

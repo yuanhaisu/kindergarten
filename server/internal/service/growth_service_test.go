@@ -151,7 +151,7 @@ func TestAuditStatusString(t *testing.T) {
 	assert.Equal(t, "passed", auditStatusString(&approved))
 	assert.Equal(t, "rejected", auditStatusString(&rejected))
 	assert.Equal(t, "pending", auditStatusString(&pending))
-	assert.Equal(t, "pending", auditStatusString(nil))
+	assert.Equal(t, "exempt", auditStatusString(nil))
 }
 
 func TestGrowthContentPreview(t *testing.T) {

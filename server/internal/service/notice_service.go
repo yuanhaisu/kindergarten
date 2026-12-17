@@ -47,6 +47,8 @@ func noticeCategoryLabel(c domain.NoticeCategory) string {
 
 func noticeStatusLabel(st domain.NoticeStatus) string {
 	switch st {
+	case domain.NoticeStatusPending:
+		return "待审核"
 	case domain.NoticeStatusDraft:
 		return "草稿"
 	case domain.NoticeStatusScheduled:
@@ -89,6 +91,10 @@ func (s *NoticeService) ListNotices(
 	if err != nil {
 		return nil, 0, 0, 0, err
 	}
+	needReview, _, err := loadNeedAuditFlags(ctx, s.notices.AppSettings(), kindergartenID)
+	if err != nil {
+		return nil, 0, 0, 0, err
+	}
 	out := make([]map[string]interface{}, 0, len(rows))
 	for _, row := range rows {
 		cat := domain.NoticeCategory(row.Category)
@@ -105,6 +111,7 @@ func (s *NoticeService) ListNotices(
 			},
 			"status":       int(row.Status),
 			"status_label": noticeStatusLabel(st),
+			"can_edit":     st == domain.NoticeStatusDraft || st == domain.NoticeStatusScheduled || (st == domain.NoticeStatusPublished && !needReview),
 			"read_rate":    formatPercent(row.ReadUsers, row.ParentTotal),
 			"created_at":   row.CreatedAt.UTC().Format(time.RFC3339),
 		}
@@ -149,11 +156,16 @@ func (s *NoticeService) GetNoticeDetail(ctx context.Context, kindergartenID, not
 		unread = 0
 	}
 	readRate := formatPercent(readUsers, parentTotal)
-	ca, _ := s.notices.FindLatestAudit(ctx, kindergartenID, noticeID)
-	var auditRaw *int8
-	if ca != nil {
-		st := int8(ca.Status)
-		auditRaw = &st
+	ca, err := s.notices.FindLatestAudit(ctx, kindergartenID, noticeID)
+	if err != nil {
+		return nil, err
+	}
+	auditLabel := "not_required"
+	if n.Status == domain.NoticeStatusPending {
+		auditLabel = "pending"
+	} else if ca != nil && ca.Status != domain.AuditStatusPending {
+		raw := int8(ca.Status)
+		auditLabel = auditStatusString(&raw)
 	}
 	classNames, err := s.notices.ClassNamesByNoticeIDs(ctx, kindergartenID, []uint64{noticeID})
 	if err != nil {
@@ -187,7 +199,7 @@ func (s *NoticeService) GetNoticeDetail(ctx context.Context, kindergartenID, not
 			"nickname": creatorNick,
 			"avatar":   creatorAvatar,
 		},
-		"audit_status": auditStatusString(auditRaw),
+		"audit_status": auditLabel,
 		"created_at":   n.CreatedAt.UTC().Format(time.RFC3339),
 	}
 	if n.PublishedAt != nil {
@@ -288,7 +300,7 @@ func (s *NoticeService) AuditNotice(
 		ReviewedAt:     &now,
 		RejectReason:   strings.TrimSpace(req.Remark),
 	}
-	if err := s.notices.SaveContentAudit(ctx, ca); err != nil {
+	if err := s.notices.DecideNotice(ctx, ca); err != nil {
 		return nil, err
 	}
 	raw := int8(st)
@@ -437,34 +449,40 @@ func (s *NoticeService) CreateNotice(
 		PublishedAt:    publishedAt,
 		Status:         status,
 	}
-	if err := s.notices.CreateNotice(ctx, n); err != nil {
+	_, err = submitNotice(ctx, s.notices, n, nil, func(tx *repository.NoticeRepo) error {
+		if err := tx.CreateNotice(ctx, n); err != nil {
+			return err
+		}
+		if err := tx.ReplaceNoticeTargets(ctx, kindergartenID, n.ID, targets); err != nil {
+			return err
+		}
+		var attRows []domain.NoticeAttachment
+		for i, a := range req.Attachments {
+			url := oss.NormalizeRef(strings.TrimSpace(a.FileURL))
+			if url == "" {
+				continue
+			}
+			ft := strings.TrimSpace(a.FileType)
+			if ft == "" {
+				ft = "image"
+			}
+			attRows = append(attRows, domain.NoticeAttachment{
+				NoticeID: n.ID,
+				FileURL:  url,
+				FileType: ft,
+				FileName: strings.TrimSpace(a.FileName),
+				SortNum:  i,
+			})
+		}
+		if len(attRows) > 0 {
+			if err := tx.CreateAttachments(ctx, attRows); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
 		return nil, err
-	}
-	if err := s.notices.ReplaceNoticeTargets(ctx, kindergartenID, n.ID, targets); err != nil {
-		return nil, err
-	}
-	var attRows []domain.NoticeAttachment
-	for i, a := range req.Attachments {
-		url := oss.NormalizeRef(strings.TrimSpace(a.FileURL))
-		if url == "" {
-			continue
-		}
-		ft := strings.TrimSpace(a.FileType)
-		if ft == "" {
-			ft = "image"
-		}
-		attRows = append(attRows, domain.NoticeAttachment{
-			NoticeID: n.ID,
-			FileURL:  url,
-			FileType: ft,
-			FileName: strings.TrimSpace(a.FileName),
-			SortNum:  i,
-		})
-	}
-	if len(attRows) > 0 {
-		if err := s.notices.CreateAttachments(ctx, attRows); err != nil {
-			return nil, err
-		}
 	}
 	_ = s.oplog.Create(ctx, &domain.OperationLog{
 		KindergartenID: kindergartenID,
@@ -572,6 +590,7 @@ func (s *NoticeService) UpdateNotice(
 			if st == domain.NoticeStatusPublished {
 				now := time.Now().UTC()
 				patch["published_at"] = &now
+				patch["scheduled_at"] = nil
 			}
 		default:
 			return errors.New("BAD_STATUS")
@@ -580,44 +599,50 @@ func (s *NoticeService) UpdateNotice(
 	if len(patch) == 0 && req.Attachments == nil && newTargets == nil {
 		return errors.New("EMPTY_UPDATE")
 	}
-	if len(patch) > 0 {
-		if _, err := s.notices.UpdateNoticeFields(ctx, kindergartenID, noticeID, patch); err != nil {
-			return err
-		}
-	}
-	if newTargets != nil {
-		// 显式重选目标集：整体替换
-		if err := s.notices.ReplaceNoticeTargets(ctx, kindergartenID, noticeID, newTargets); err != nil {
-			return err
-		}
-	}
-	if req.Attachments != nil {
-		if err := s.notices.DeleteAttachmentsByNoticeID(ctx, noticeID); err != nil {
-			return err
-		}
-		var attRows []domain.NoticeAttachment
-		for i, a := range *req.Attachments {
-			url := oss.NormalizeRef(strings.TrimSpace(a.FileURL))
-			if url == "" {
-				continue
-			}
-			ft := strings.TrimSpace(a.FileType)
-			if ft == "" {
-				ft = "image"
-			}
-			attRows = append(attRows, domain.NoticeAttachment{
-				NoticeID: noticeID,
-				FileURL:  url,
-				FileType: ft,
-				FileName: strings.TrimSpace(a.FileName),
-				SortNum:  i,
-			})
-		}
-		if len(attRows) > 0 {
-			if err := s.notices.CreateAttachments(ctx, attRows); err != nil {
+	_, err = submitNotice(ctx, s.notices, n, patch, func(tx *repository.NoticeRepo) error {
+		if len(patch) > 0 {
+			if _, err := tx.UpdateNoticeFields(ctx, kindergartenID, noticeID, patch); err != nil {
 				return err
 			}
 		}
+		if newTargets != nil {
+			// 显式重选目标集：整体替换
+			if err := tx.ReplaceNoticeTargets(ctx, kindergartenID, noticeID, newTargets); err != nil {
+				return err
+			}
+		}
+		if req.Attachments != nil {
+			if err := tx.DeleteAttachmentsByNoticeID(ctx, noticeID); err != nil {
+				return err
+			}
+			var attRows []domain.NoticeAttachment
+			for i, a := range *req.Attachments {
+				url := oss.NormalizeRef(strings.TrimSpace(a.FileURL))
+				if url == "" {
+					continue
+				}
+				ft := strings.TrimSpace(a.FileType)
+				if ft == "" {
+					ft = "image"
+				}
+				attRows = append(attRows, domain.NoticeAttachment{
+					NoticeID: noticeID,
+					FileURL:  url,
+					FileType: ft,
+					FileName: strings.TrimSpace(a.FileName),
+					SortNum:  i,
+				})
+			}
+			if len(attRows) > 0 {
+				if err := tx.CreateAttachments(ctx, attRows); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
 	_ = s.oplog.Create(ctx, &domain.OperationLog{
 		KindergartenID: kindergartenID,

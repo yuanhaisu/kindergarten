@@ -13,3 +13,13 @@ export function getAttendanceRecords(
 export function exportAttendanceReport(params: Record<string, string | undefined>) {
   return useHttp().getBlob('/admin/attendance/report', { params })
 }
+
+export function resolveAttendanceConflict(body: {
+  student_id: number
+  attendance_id: number
+  date: string
+  decision: 'present' | 'leave'
+  reason: string
+}) {
+  return useHttp().post('/admin/attendance/resolutions', body)
+}

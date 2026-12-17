@@ -122,6 +122,7 @@ func TestSwitchRejectsKindergartenOutsideMembershipFilter(t *testing.T) {
 			login := loginWithClient(t, h, appID, openID)
 			resp := switchRequest(t, h, login.Token, target, login.RefreshToken)
 			require.Equal(t, 403, resp.Status, string(resp.Body))
+			refreshOK(t, h, login.RefreshToken)
 		})
 	}
 }

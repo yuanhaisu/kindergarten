@@ -1,7 +1,9 @@
 package handler
 
 import (
+	"errors"
 	"fmt"
+	"kindergarten-server/internal/repository"
 	"net/http"
 	"strings"
 
@@ -156,4 +158,28 @@ func mapAttendanceExportErr(c *gin.Context, err error) bool {
 		response.ErrValidation(c, err.Error())
 	}
 	return true
+}
+
+func (h *Handler) ResolveAttendanceConflict(c *gin.Context) {
+	kg, uid := middleware.GetKindergartenID(c), middleware.GetUserID(c)
+	if kg == 0 || uid == 0 {
+		response.ErrForbidden(c, "未绑定园所，请重新登录")
+		return
+	}
+	var req service.ResolveConflictRequest
+	if c.ShouldBindJSON(&req) != nil {
+		response.ErrValidation(c, "请核对处理信息")
+		return
+	}
+	err := h.attendanceSvc.ResolveConflict(c.Request.Context(), kg, uid, req)
+	switch {
+	case errors.Is(err, service.ErrInvalidResolution):
+		response.ErrValidation(c, "请选择处理结果并填写 1 至 300 字原因")
+	case errors.Is(err, repository.ErrAttendanceConflictChanged):
+		response.Err(c, http.StatusConflict, 40901, "出勤记录已变化或已处理，请刷新后核对")
+	case err != nil:
+		response.ErrInternal(c, "出勤冲突处理失败")
+	default:
+		response.OK(c, gin.H{"decision": req.Decision})
+	}
 }

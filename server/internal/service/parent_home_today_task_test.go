@@ -178,6 +178,9 @@ func TestParentHomeOverview_TodayTaskDegradesOnQueryFailure(t *testing.T) {
 	overview, err := svc.HomeOverview(ctx, f.pcA1)
 	require.NoError(t, err, "待办查询失败不能让整个首页 500")
 	summary := overviewTodaySummary(t, overview)
+	assert.Equal(t, "unknown", summary["attendance_status"])
+	assert.Equal(t, "出勤状态暂不可用", summary["attendance_label"])
+	assert.Empty(t, summary["arrive_time"])
 	assert.EqualValues(t, 0, summary["pending_tasks"], "查询失败时计数降级为 0")
 	_, ok := summary["today_task"]
 	assert.True(t, ok, "降级时 today_task 键仍须存在")

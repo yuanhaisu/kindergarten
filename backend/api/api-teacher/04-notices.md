@@ -1,5 +1,8 @@
 # 模块 4：通知管理 API
 
+> 园所开启通知审核时，提交发布和定时发送会返回状态 4（待审核）。该状态仅可用于列表筛选，不可作为写入参数。通过后按原定时间发送，已到期则立即发布。拒绝后退回草稿。关闭审核时直接按提交的发送时间处理，历史已发布通知继续可见。
+
+
 > 对应开发计划：模块 4：通知管理
 >
 > 基础路径：`/api/v1/teacher`
@@ -64,7 +67,7 @@
 
 ```json
 // Query: ?status=2&category=homework&page=1&page_size=20
-// status: 0=草稿 1=定时待发 2=已发布 3=已撤回 unconfirmed=已读未确认，不传查全部
+// status: 0=草稿 1=定时待发 2=已发布 3=已撤回 4=待审核 unconfirmed=已读未确认，不传查全部
 //   unconfirmed 口径：status=2 且 need_confirm=true 且目标范围内存在「已读未确认」家长
 // category: homework / bring / activity / health / other，不传查全部
 // 可见性：草稿仅创建者可见——不传 status 时排除他人草稿；传 status=0 时只返回自己的草稿
