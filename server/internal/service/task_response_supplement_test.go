@@ -732,8 +732,10 @@ func TestParentGetTask_PeriodResponseNotDuplicated(t *testing.T) {
 	ctx := context.Background()
 
 	yesterday := f.c1.Date.AddDate(0, 0, -1)
+	require.NoError(t, f.db.Model(&f.task).Update("start_date", yesterday).Error)
 	second := domain.TaskCheckIn{
-		TaskID: f.task.ID, StudentID: testB1Student, UserID: testB1Parent,
+		BaseModel: domain.BaseModel{CreatedAt: f.c1.CreatedAt.AddDate(0, 0, -1)},
+		TaskID:    f.task.ID, StudentID: testB1Student, UserID: testB1Parent,
 		Date: yesterday, Content: "前一天的提交",
 	}
 	require.NoError(t, f.db.Create(&second).Error)
@@ -747,7 +749,7 @@ func TestParentGetTask_PeriodResponseNotDuplicated(t *testing.T) {
 	require.NoError(t, f.db.Model(&domain.TaskCheckIn{}).
 		Where("id IN ?", []uint64{f.c1.ID, second.ID}).Update("response_id", resp.ID).Error)
 
-	// 给其中一条提交挂补充回应：若 join 去重失效，supplements 会跟着重复。
+	// 两天共用主回应，但昨天的补充只属于昨天的提交。
 	_, err := f.svcT.SupplementResponse(ctx, f.tc, f.task.ID, second.ID, domain.TaskRitualSticker, "star", "补充一句", 0)
 	require.NoError(t, err)
 
@@ -757,7 +759,20 @@ func TestParentGetTask_PeriodResponseNotDuplicated(t *testing.T) {
 	require.Len(t, respList, 1, "一条 period 回应覆盖 2 条提交也只能返回 1 个元素")
 	assert.Equal(t, resp.ID, respList[0]["id"])
 	spList, _ := respList[0]["supplements"].([]map[string]any)
-	assert.Len(t, spList, 1, "补充回应也不能随 join 重复")
+	assert.Empty(t, spList, "昨天的补充不能出现在今天")
+
+	current, err := f.svcT.SupplementResponse(ctx, f.tc, f.task.ID, f.c1.ID, domain.TaskRitualSticker, "star", "今天的补充", 0)
+	require.NoError(t, err)
+	detail, err = f.svcP.GetTask(ctx, f.pc, f.task.ID)
+	require.NoError(t, err)
+	respList = detail["responses"].([]map[string]any)
+	require.Len(t, respList, 1)
+	assert.Equal(t, resp.ID, respList[0]["id"])
+	spList = respList[0]["supplements"].([]map[string]any)
+	require.Len(t, spList, 1, "补充回应也不能随 join 重复")
+	assert.Equal(t, current["id"], spList[0]["id"])
+	assert.Equal(t, f.c1.ID, spList[0]["checkin_id"])
+	assert.Equal(t, "今天的补充", spList[0]["content"])
 }
 
 // 删除任务：提交/回应软删除（读路径看不到），补充关系与反馈硬删除（不留行）。

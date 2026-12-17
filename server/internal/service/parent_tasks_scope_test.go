@@ -228,7 +228,7 @@ func TestParentTaskDetailTeacherNickname(t *testing.T) {
 	assert.Equal(t, "B15第二老师", supplements[0]["teacher"].(map[string]any)["nickname"])
 }
 
-// 老师昵称一次 IN 查询：回应对数从 1 组涨到 4 组，查询次数不变。
+// 老师昵称一次 IN 查询：当期可见回应从 2 条涨到 8 条，查询次数不变。
 func TestParentTaskDetailTeacherNicknameNoNPlusOne(t *testing.T) {
 	f := setupB3(t)
 	ctx := context.Background()
@@ -241,12 +241,11 @@ func TestParentTaskDetailTeacherNicknameNoNPlusOne(t *testing.T) {
 		f.db.Unscoped().Where("id = ?", testB15Teacher2).Delete(&domain.User{})
 	})
 
-	task := f.rawTask(t, testB3Class, 0, "B15 昵称批量", string(domain.TaskFrequencyDaily), 0, 6)
+	task := f.rawTask(t, testB3Class, 0, "B15 昵称批量", string(domain.TaskFrequencyDaily), -3, 6)
 
-	// 一组：提交 + 主回应 + 补充回应。
-	addResponsePair := func(dayOffset int, teacherID uint64) {
+	addMain := func(dayOffset int, teacherID uint64) (uint64, uint64) {
 		c := b15Checkin(t, f.db, task.ID, testB3StudentA1, testB3ParentA,
-			f.day(dayOffset), time.Now().Add(time.Duration(dayOffset-10)*time.Hour), "提交")
+			f.day(dayOffset), time.Now().AddDate(0, 0, dayOffset), "提交")
 		main := domain.TaskResponse{
 			KindergartenID: testB3KG, TaskID: task.ID, TeacherID: teacherID,
 			Ritual: domain.TaskRitualSticker, StickerKey: "star", Content: "主回应",
@@ -255,17 +254,22 @@ func TestParentTaskDetailTeacherNicknameNoNPlusOne(t *testing.T) {
 		require.NoError(t, f.db.Create(&main).Error)
 		require.NoError(t, f.db.Model(&domain.TaskCheckIn{}).Where("id = ?", c.ID).
 			Update("response_id", main.ID).Error)
+		return c.ID, main.ID
+	}
+	addSupplement := func(checkinID, teacherID uint64) uint64 {
 		sup := domain.TaskResponse{
-			KindergartenID: testB3KG, TaskID: task.ID, TeacherID: testB15Teacher2,
+			KindergartenID: testB3KG, TaskID: task.ID, TeacherID: teacherID,
 			Ritual: domain.TaskRitualSticker, StickerKey: "flower", Content: "补充",
 			ResponseType: domain.TaskResponseSingle,
 		}
 		require.NoError(t, f.db.Create(&sup).Error)
 		require.NoError(t, f.db.Create(&domain.TaskResponseSupplement{
-			KindergartenID: testB3KG, ResponseID: sup.ID, CheckInID: c.ID,
+			KindergartenID: testB3KG, ResponseID: sup.ID, CheckInID: checkinID,
 		}).Error)
+		return sup.ID
 	}
-	addResponsePair(0, testB3Teacher)
+	today, mainID := addMain(0, testB3Teacher)
+	wantIDs := []uint64{addSupplement(today, testB3Teacher)}
 
 	counter := &noticeQueryCounter{}
 	svc := newParentPortalServiceWithDB(f.db.Session(&gorm.Session{Logger: counter}))
@@ -274,15 +278,32 @@ func TestParentTaskDetailTeacherNicknameNoNPlusOne(t *testing.T) {
 	single := counter.value()
 
 	for i := 1; i <= 3; i++ {
-		addResponsePair(-i, testB15Teacher2)
+		// 历史回应不应混入详情，同时增加当期可见的补充回应和老师人数。
+		past, _ := addMain(-i, testB15Teacher2)
+		addSupplement(past, testB15Teacher2)
+		wantIDs = append(wantIDs, addSupplement(today, testB15Teacher2), addSupplement(today, testB15Teacher2))
 	}
 	counter.reset()
 	detail, err := svc.GetTask(ctx, f.pcA1, task.ID)
 	require.NoError(t, err)
 	full := counter.value()
 
-	assert.Len(t, detail["responses"].([]map[string]any), 4)
-	t.Logf("1 组回应查询数：%d；4 组回应查询数：%d", single, full)
+	responses := detail["responses"].([]map[string]any)
+	require.Len(t, responses, 1)
+	assert.Equal(t, mainID, responses[0]["id"])
+	assert.Equal(t, "B3老师", responses[0]["teacher"].(map[string]any)["nickname"])
+	supplements := responses[0]["supplements"].([]map[string]any)
+	require.Len(t, supplements, len(wantIDs))
+	for i, sp := range supplements {
+		assert.Equal(t, today, sp["checkin_id"])
+		assert.Equal(t, wantIDs[i], sp["id"])
+		wantName := "B15第二老师"
+		if i == 0 {
+			wantName = "B3老师"
+		}
+		assert.Equal(t, wantName, sp["teacher"].(map[string]any)["nickname"])
+	}
+	t.Logf("2 条回应查询数：%d；8 条回应查询数：%d", single, full)
 	assert.Equal(t, single, full, "回应条数增长不得增加查询次数（老师昵称必须批量取）")
 	assert.LessOrEqual(t, full, int64(10), "详情查询次数应为常数")
 }
