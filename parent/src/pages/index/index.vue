@@ -99,6 +99,9 @@ const childMeta = computed(() =>
 )
 const childNote = computed(() => {
   const status = summary.value.attendance_label
+  if (summary.value.attendance_status === "leave") {
+    return summary.value.attendance_conflict ? "今日已请假，签到待园长核对。" : "今日已请假。"
+  }
   if (!status) return ""
   return summary.value.arrive_time
     ? `今天 ${status}，${summary.value.arrive_time} 到园。`

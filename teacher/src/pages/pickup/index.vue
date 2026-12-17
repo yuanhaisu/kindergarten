@@ -180,7 +180,8 @@ function isPendingOverdue(student) {
 
 function statusPills(student) {
   const pills = []
-  if (student.pickup_status === "not_arrived") pills.push({ key: "wait", label: "未到园", tone: "wait" })
+  if (student.on_leave) pills.push({ key: "leave", label: "今日已请假", tone: "pending" })
+  else if (student.pickup_status === "not_arrived") pills.push({ key: "wait", label: "未到园", tone: "wait" })
   if (student.pickup_status === "not_picked_up") pills.push({ key: "pending", label: "待接走", tone: "pending" })
   if (student.pickup_status === "picked_up") pills.push({ key: "done", label: "已接走", tone: "done" })
   if (isPendingOverdue(student)) pills.push({ key: "overdue", label: "滞留", tone: "overdue" })
@@ -300,6 +301,16 @@ async function handleDropOff(student) {
   if (busy.value[student.student_id]) return
   busy.value = { ...busy.value, [student.student_id]: true }
   try {
+    if (student.on_leave) {
+      const confirmed = await new Promise(resolve => uni.showModal({
+        title: "确认孩子已到园？",
+        content: student.name + " 今日已请假。本次只登记入园，不会更改请假或考勤。",
+        confirmText: "确认入园",
+        success: result => resolve(result.confirm),
+        fail: () => resolve(false)
+      }))
+      if (!confirmed) return
+    }
     await manualTeacherPickup({ student_id: student.student_id, type: 1 }, { silent: true })
     uni.showToast({ title: `${student.name} 已入园`, icon: "success" })
     await loadPickup()
@@ -757,6 +768,7 @@ onPullDownRefresh(loadPickup)
               >{{ pill.label }}</text>
             </view>
             <text class="s-auth">授权接送人：{{ authText(student) }}</text>
+            <text v-if="student.attendance_conflict" class="s-meta">签到与请假冲突 · 待园长核对</text>
             <text v-if="student.arrive_time" class="s-meta">入园 {{ student.arrive_time }}</text>
             <text v-else-if="student.pickup_status === 'not_arrived'" class="s-meta">今日未登记入园</text>
             <text v-if="isPendingOverdue(student)" class="s-alert">{{ alertText(student) }}</text>

@@ -1516,3 +1516,24 @@ test("本地当前孩子已失效时拒绝 overview 静默回退首孩", async (
   assert.equal(partitionCalls.length, 0)
   assert.match(html, /当前孩子已失效，请重新选择/)
 })
+
+test("请假不覆盖接送事实，只有独立签到冲突提示核对", async t => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createPickupHarness(t, {
+    fetchers: { fetchPickupToday: async () => ({
+      data: { ...todayFixture, state: "not_arrived", state_label: "未入园", on_leave: true, timeline: [] }
+    }) }
+  })
+  await harness.load()
+  const html = await harness.render()
+  assert.match(html, /今日已请假/)
+  assert.doesNotMatch(html, /等待送入|待园长核对|未入园/)
+  assert.equal(harness.api.canDesignate.value, true)
+  harness.api.todayInfo.value = { ...todayFixture, on_leave: true, state: "in_park", state_label: "在园中" }
+  const arrived = await harness.render()
+  assert.match(arrived, /在园中/)
+  assert.match(arrived, /今日已请假/)
+  assert.doesNotMatch(arrived, /待园长核对/)
+  harness.api.todayInfo.value.attendance_conflict = true
+  assert.match(await harness.render(), /签到待园长核对/)
+})

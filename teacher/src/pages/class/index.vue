@@ -139,6 +139,7 @@ function countOf(value) {
 }
 
 function statusText(student) {
+  if (student?.on_leave && student.pickup_status === "not_arrived") return "今日已请假"
   return STATUS_TEXT[student?.pickup_status] || "—"
 }
 
@@ -466,7 +467,7 @@ onPullDownRefresh(loadClass)
               v-for="student in filteredStudents"
               :key="student.student_id"
               class="kid"
-              :class="'kid--' + (student.pickup_status || 'unknown')"
+              :class="'kid--' + (student.on_leave && student.pickup_status === 'not_arrived' ? 'leave' : student.pickup_status || 'unknown')"
               @click="openStudent(student)"
             >
               <view class="kid-av"><text>{{ initialOf(student) }}</text></view>
@@ -498,13 +499,17 @@ onPullDownRefresh(loadClass)
           </view>
         </view>
         <view class="sheet-rows">
+          <view v-if="sheetStudent.on_leave" class="sheet-row">
+            <text class="sheet-label">今日考勤</text>
+            <text class="sheet-value">{{ sheetStudent.attendance_conflict ? "已请假 · 待园长核对" : "今日已请假" }}</text>
+          </view>
           <view class="sheet-row">
             <text class="sheet-label">入园时间</text>
             <text class="sheet-value">{{ arriveText(sheetStudent) }}</text>
           </view>
           <view class="sheet-row">
             <text class="sheet-label">接送状态</text>
-            <text class="sheet-value">{{ statusText(sheetStudent) }}</text>
+            <text class="sheet-value">{{ STATUS_TEXT[sheetStudent.pickup_status] || "—" }}</text>
           </view>
           <view class="sheet-row">
             <text class="sheet-label">授权接送人</text>
@@ -1080,6 +1085,7 @@ onPullDownRefresh(loadClass)
 
 .kid--picked_up .kid-status .dot { background: $color-semantic-info; }
 .kid--not_picked_up .kid-status .dot { background: $color-semantic-warning; }
+.kid--leave .kid-status .dot { background: $color-semantic-info; }
 .kid--not_arrived .kid-status .dot { background: $color-semantic-danger; }
 
 /* ---------- 空结果 / 空名单 / 错误 ---------- */

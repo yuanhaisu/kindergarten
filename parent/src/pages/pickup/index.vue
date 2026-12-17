@@ -98,6 +98,7 @@ const statusMain = computed(() => {
   if (todayError.value && !todayInfo.value) return "状态暂不可用"
   if (!todayInfo.value) return todayResolved.value ? "状态暂不可用" : "加载中…"
   if (!todayState.value) return "状态暂不可用"
+  if (todayState.value === "not_arrived" && todayInfo.value.on_leave) return "今日已请假"
   return todayInfo.value.state_label || pickupStateLabel(todayState.value)
 })
 
@@ -116,6 +117,7 @@ const isAbnormal = computed(() => Boolean(todayInfo.value && todayInfo.value.is_
 
 const statusSubText = computed(() => {
   if (!todayInfo.value) return ""
+  if (todayState.value === "not_arrived" && todayInfo.value.on_leave) return "暂无入园登记"
   if (todayState.value === "not_arrived") return `截至 ${nowClock.value || "--:--"} 未入园`
   if (todayState.value === "in_park") {
     const meta = inEntry.value
@@ -133,8 +135,16 @@ const statusSubText = computed(() => {
   return ""
 })
 
+const leaveNote = computed(() => {
+  if (!todayState.value || !todayInfo.value?.on_leave) return ""
+  const parts = []
+  if (todayState.value !== "not_arrived") parts.push("今日已请假")
+  if (todayInfo.value.attendance_conflict) parts.push("签到待园长核对")
+  return parts.join(" · ")
+})
+
 const inMeta = computed(() => {
-  if (!inEntry.value) return "等待送入"
+  if (!inEntry.value) return todayInfo.value?.on_leave ? "未登记" : "等待送入"
   return [formatClock(inEntry.value.recorded_at), inEntry.value.pickup_name || "接送人未记录", inEntry.value.method_label]
     .filter(Boolean)
     .join(" · ")
@@ -146,6 +156,7 @@ const outMeta = computed(() => {
       .join(" · ")
   }
   if (todayState.value === "not_arrived") {
+    if (todayInfo.value?.on_leave) return "暂无接走记录"
     return pickupDeadline.value ? `到园后核验 · ${pickupDeadline.value} 后可接` : "到园后核验"
   }
   return pickupDeadline.value ? `等待接走 · ${pickupDeadline.value} 后可接` : "等待接走"
@@ -881,6 +892,7 @@ onPullDownRefresh(loadData)
         <text v-else-if="todayError" class="status-desc status-desc--error">{{ todayError }}</text>
         <text v-else-if="todayUnavailable" class="status-desc status-desc--error">今日状态暂不可用，请稍后重试</text>
 
+        <text v-if="leaveNote" class="status-desc">{{ leaveNote }}</text>
         <view v-if="todayInfo && (todayState !== 'picked_up' || inEntry || outEntry)" class="timeline" aria-label="今日接送进度">
           <view class="tl-step" :class="{ 'is-done': Boolean(inEntry) }">
             <view class="tl-dot" />

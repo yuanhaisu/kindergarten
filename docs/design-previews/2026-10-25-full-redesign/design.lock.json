@@ -83,14 +83,14 @@
     },
     "teacher/07-pickup-index": {
       "source": "teacher/src/pages/pickup/index.vue",
-      "sha256": "d75c6142ae32bb0c0a2497ae0287974a998b18f3d85d5c6b9ec909a5e47b70e0",
-      "depsSha": "46d89253acbd5d2230385c584479016217a224444709612f9defa01eb4d90ba9",
+      "sha256": "5306a8294ec01c0d24d151f296981235bf3fb07defae27774b3ab66341b4ffcf",
+      "depsSha": "6eb014ee72884d2938fd42c204fb22e05d8893ea2f0d39650c3d1c467375d9bb",
       "title": "接送管理",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-17",
-      "codeCommit": "ca0306fc",
-      "reason": "ca0306fc 通知校验与列表、接送、晨检。核对 R5 交接、页面指纹和本轮测试，仅常规同步"
+      "codeCommit": "ca0306fc-dirty",
+      "reason": "align-leave-and-publication-status：核对请假与接送独立、取消与重复点击、发布时间回退。仅常规同步，未作正式 DNA 验收。"
     },
     "teacher/08-pickup-records": {
       "source": "teacher/src/pages/pickup/records.vue",
@@ -182,14 +182,14 @@
     },
     "teacher/15-class-index": {
       "source": "teacher/src/pages/class/index.vue",
-      "sha256": "4261c1d812eeb2b8c3dc56563cbfc7731a893e4c2afccee1ae8eed6d7e723013",
-      "depsSha": "ea3f842a549c2ff2a88bcb73ebe6d4255c329029b657d25c9187e3fbdaf46762",
+      "sha256": "477038f791c4ed22aac6272d56a388104fbd47b13ec40b39616e91f54fec95a3",
+      "depsSha": "5557d5ae752b26596b7f9d7bd402d24cc19f41b4232d289659bf5d07fab5435e",
       "title": "我的班级",
       "tabbar": true,
       "status": "accepted",
       "reviewedAt": "2026-12-17",
-      "codeCommit": "ca0306fc",
-      "reason": "ca0306fc 四页导航交接及 bottom-nav 测试，核对 R5 页面指纹与本次编译产物。登录改动另验"
+      "codeCommit": "ca0306fc-dirty",
+      "reason": "align-leave-and-publication-status：核对请假与接送独立、取消与重复点击、发布时间回退。仅常规同步，未作正式 DNA 验收。"
     },
     "teacher/16-album-index": {
       "source": "teacher/src/pages/album/index.vue",
@@ -216,13 +216,13 @@
     "teacher/18-messages-index": {
       "source": "teacher/src/pages/messages/index.vue",
       "sha256": "903ac2815f28428530f62096bed417cace4cdbf858049b1940fe3ad4303c2d63",
-      "depsSha": "9e09f78853b1111959a6d2ddb2711452fad4b46a67fc886d19a151d2c9a8fea3",
+      "depsSha": "6792042072e6923a9eabd24c8086e04d8a637ecc899340da3ce79ab841f2d4c6",
       "title": "消息",
       "tabbar": true,
       "status": "accepted",
       "reviewedAt": "2026-12-17",
       "codeCommit": "ca0306fc",
-      "reason": "ca0306fc 四页导航交接及 bottom-nav 测试，核对 R5 页面指纹与本次编译产物。登录改动另验"
+      "reason": "align-leave-and-publication-status：核对请假与接送独立、取消与重复点击、发布时间回退。仅常规同步，未作正式 DNA 验收。"
     },
     "teacher/19-profile-index": {
       "source": "teacher/src/pages/profile/index.vue",

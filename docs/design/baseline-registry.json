@@ -43,6 +43,36 @@
         "teacher/07-growth-detail": "进入编辑，午睡选中及取消，未保存",
         "teacher/08-notice-index": "第七条完整可见，列表已到底"
       }
+    },
+    {
+      "version": "teacher-daily-1217",
+      "snapshot": "teacher-daily-1217",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-17-daily-status.md",
+      "targets": {
+        "teacher/05-pickup": "请假和接走并存，取消与连续点击验证通过",
+        "teacher/pages/class/index": "未登记时优先提示请假，已到园保留接送状态",
+        "teacher/pages/messages/index": "已发布使用发布时间，定时及旧数据回退验证通过"
+      }
+    },
+    {
+      "version": "parent-daily-1217",
+      "snapshot": "parent-daily-1217",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-17-daily-status.md",
+      "targets": {
+        "parent/01-home": "按有效考勤显示请假，接口同日核对通过，待新包真机复验",
+        "parent/17-pickup": "未登记不催促送入，实际到园及签到冲突分开显示，渲染测试通过"
+      }
+    },
+    {
+      "version": "kindergarten-admin-daily-1217",
+      "snapshot": "kindergarten-admin-daily-1217",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-17-daily-status.md",
+      "targets": {
+        "kindergarten-admin/notices/index": "区分发布和创建，管理端构建通过，待联调"
+      }
     }
   ]
 }
