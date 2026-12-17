@@ -397,7 +397,7 @@ test("任务详情明确渲染已结束未提交、未回应、已回应三种�
   t.mock.method(console, "warn", () => {})
   const cases = [
     [endedMissing, "已结束·未提交", "这次任务已结束"],
-    [endedUnanswered, "已结束·未回应", "老师未回应"],
+    [endedUnanswered, "已结束·老师未回应", "老师未回应"],
     [endedAnswered, "已结束·已回应", "任务已结束，你的提交和老师的回应都已保留。"]
   ]
   for (const [task, label, copy] of cases) {

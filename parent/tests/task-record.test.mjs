@@ -78,7 +78,7 @@ test("任务状态覆盖提交、回应、结束、撤回与补交", () => {
     [{ ...baseTask, submitted_current_period: true, responded: true }, "老师已回应", "reply"],
     [{ ...baseTask, status: 0 }, "已结束·未提交", "ended"],
     [{ ...baseTask, status: 0, current_checkin: { date: "2026-12-02", withdrawn: true, version: 2 } }, "已结束·未提交", "ended"],
-    [{ ...baseTask, status: 0, submitted_current_period: true }, "已结束·未回应", "ended"],
+    [{ ...baseTask, status: 0, submitted_current_period: true }, "已结束·老师未回应", "ended"],
     [{ ...baseTask, status: 0, submitted_current_period: true, responded: true }, "已结束·已回应", "ended"],
     [{ ...baseTask, current_checkin: { withdrawn: true } }, "已撤回", "withdrawn"],
     [{ ...baseTask, current_checkin: { date: "2026-12-03", withdrawn: true } }, "待提交", "todo"],
@@ -191,7 +191,7 @@ test("管理端结束是补交与改撤的最终边界", () => {
   }
   assert.equal(submissionMode(endedByAdmin, TODAY), null)
   assert.equal(canResubmitCheckin({ ...endedByAdmin, current_checkin: { date: TODAY, withdrawn: true, version: 2 } }, TODAY), false)
-  assert.deepEqual(taskStatus(endedByAdmin, TODAY), { label: "已结束·未回应", tone: "ended" })
+  assert.deepEqual(taskStatus(endedByAdmin, TODAY), { label: "已结束·老师未回应", tone: "ended" })
 })
 
 test("提交时间始终使用首次提交时间而非最近修改时间", () => {

@@ -278,7 +278,7 @@ boundaryWatch = watchModuleBoundary("album", () => {
         <image v-if="coverOf(featured)" class="feature-cover" :src="coverOf(featured)" mode="aspectFill" @error="onMediaError" />
         <view v-else class="feature-cover is-gold" />
         <view class="feature-shade" />
-        <text class="feature-tag">本月精选</text>
+        <text class="feature-tag">精选相册</text>
         <view class="feature-body">
           <text class="feature-title">{{ featured.title || "班级相册" }}</text>
           <text class="feature-meta">{{ featured.visible_photo_count }} 张照片 · {{ formatDateLabel(featured.album_date) }}</text>

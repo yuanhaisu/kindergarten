@@ -120,6 +120,18 @@
       "targets": {
         "kindergarten-admin/index": "本月已读率、待回应数与请假次数，组件测试覆盖失败和权限"
       }
+    },
+    {
+      "version": "parent-copy-1217",
+      "snapshot": "parent-copy-1217",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-17-parent-copy.md",
+      "targets": {
+        "parent/21-tasks": "已结束且已交未获回应时明确老师为回应方，状态分支测试通过",
+        "parent/22-tasks-detail": "详情沿用同一状态标签，三种结束状态渲染测试通过",
+        "parent/15-album-index": "首本展示精选相册，不限定月份，单本和多本渲染测试通过",
+        "parent/29-settings": "园所通知独立写入，班内共享保留常开说明，七个开关和单键写入测试通过"
+      }
     }
   ]
 }

@@ -124,7 +124,7 @@ export function taskStatus(task, today = "") {
   if (!task) return { label: "任务不存在", tone: "ended" }
   if (Number(task.status) === 0) {
     if (!task.submitted_current_period || task.current_checkin?.withdrawn) return { label: "已结束·未提交", tone: "ended" }
-    return { label: task.responded ? "已结束·已回应" : "已结束·未回应", tone: "ended" }
+    return { label: task.responded ? "已结束·已回应" : "已结束·老师未回应", tone: "ended" }
   }
   if (!today) {
     if (task.current_checkin?.withdrawn) return { label: "已撤回", tone: "withdrawn" }
