@@ -41,7 +41,7 @@ API contracts live in `backend/api/` (spec-first). Data models live in `server/i
 
 ## Spec Workflow (功能规格化)
 
-**规格化工具：mattpocock-skills**（`/to-spec` + GitHub issues）。实现用 `mattpocock-skills:tdd`，评审用 `mattpocock-skills:code-review`，提 PR 用 `mattpocock-skills:pr`。**2026-11-21 起新开发不再使用 OpenSpec**；`openspec/` 与 `docs/specs/` 仅作历史参考，不再新增 change/spec。
+**规格化工具：mattpocock-skills**（`/to-spec` + GitHub issues）。实现用 `mattpocock-skills:tdd`，评审用 `mattpocock-skills:code-review`，提 PR 用 `mattpocock-skills:pr`。2026-11-21 起一般开发沿用此流程。前端行为及验收契约变更按 AGENTS.md 和设计手册使用 OpenSpec。历史提案不自动恢复。
 
 ### 先判断要不要走规格
 
@@ -546,7 +546,7 @@ All tenant business tables include `kindergarten_id` for multi-tenancy; platform
 
 单一数据源: `shared-design-tokens/tokens.json` → 构建产出三端各自格式的文件。
 
-**前端设计探索与落地流程见 `docs/open-design-impeccable-playbook.md`**（OpenDesign 发散 → 交接卡 → Impeccable 收敛 → 验证归档）。
+**前端设计按 [项目手册](docs/open-design-impeccable-playbook.md) 第 1、2、7 节分级执行。** 方向明确时直接修改真实代码，按需使用 Impeccable。需要探索时运行 `npm run design:open`，采用原型前写交接卡。L2/L3 做对抗性审查，保留适用的强制检查。
 
 ### 决策树
 
@@ -689,6 +689,10 @@ node scripts/check-tokens.mjs teacher  # 只扫描老师端
 在提交代码前运行，确保无 token 违规。
 
 ### 设计稿同步门禁（必读）
+
+并行开发与交付按[Git 交付约定](docs/knowledge/git-delivery.md)隔离分支和工作区。
+
+四端先读[设计基线治理](docs/design/governance.md)，运行 `npm run design:baseline`。代码反映实际实现，最新获批记录决定设计意图。单凭历史参考稿、证据过期或 AI 偏好不得回退。候选、批准和正式构建验收分别记录。增量报告不替代下列门禁。
 
 代码是 UI 的唯一真相源；`docs/design-previews/2026-10-25-full-redesign` 是派生的视觉参考。**不要手改 `tokens.css` 或 `_shared/pages.json`**，它们由脚本生成。
 

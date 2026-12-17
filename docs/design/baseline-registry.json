@@ -1,0 +1,48 @@
+{
+  "comparisons": {
+    "teacher": "teacher-r5",
+    "parent": "parent-20261216",
+    "kindergarten-admin": "kindergarten-admin-20261216",
+    "platform-admin": "platform-admin-20261216"
+  },
+  "revisions": [
+    {
+      "version": "teacher-r4",
+      "status": "historical",
+      "note": "docs/handoffs/2026-12-16-teacher-design-closeout.md",
+      "targets": {
+        "teacher/01-growth-create": "pending",
+        "teacher/02-home-feed": "accepted",
+        "teacher/08-notice-index": "pending",
+        "teacher/08a-notice-detail": "accepted",
+        "teacher/08b-notice-receipts": "accepted",
+        "teacher/09-tasks-index": "accepted",
+        "teacher/10-tasks-detail": "accepted",
+        "teacher/10a-tasks-create": "accepted",
+        "teacher/03-notice-create": "functional-pass",
+        "teacher/03a-notice-preview": "functional-pending",
+        "teacher/03b-notice-templates": "functional-pending",
+        "teacher/04-checkin": "functional-pending",
+        "teacher/05-pickup": "functional-pending",
+        "teacher/06-growth-index": "functional-pass",
+        "teacher/07-growth-detail": "functional-pending"
+      }
+    },
+    {
+      "version": "teacher-r5",
+      "snapshot": "teacher-r5",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-16-teacher-r5.md",
+      "targets": {
+        "teacher/01-growth-create": "模拟成功按钮距底 42 px，安全区 34 px",
+        "teacher/03-notice-create": "新建、校验、预览、发布中和失败恢复",
+        "teacher/03a-notice-preview": "校验后补齐内容可恢复预览",
+        "teacher/03b-notice-templates": "模板缺正文拦截并恢复",
+        "teacher/04-checkin": "连续点击一次请求、部分失败和重试",
+        "teacher/05-pickup": "默认、核验、接走和下一位",
+        "teacher/07-growth-detail": "进入编辑，午睡选中及取消，未保存",
+        "teacher/08-notice-index": "第七条完整可见，列表已到底"
+      }
+    }
+  ]
+}

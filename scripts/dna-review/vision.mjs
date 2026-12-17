@@ -13,6 +13,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { checkpointFor } from '../dna-run/vision-checkpoint.mjs';
+import { hash, save } from '../dna-run/core.mjs';
 
 const args = process.argv.slice(2);
 const getFlag = (name, fallback = null) => {
@@ -22,6 +24,7 @@ const getFlag = (name, fallback = null) => {
 
 const MANIFEST = getFlag('--manifest');
 const OUT = getFlag('--out');
+const RESUME = args.includes('--resume');
 const ONLY = getFlag('--only') ? new Set(getFlag('--only').split(',')) : null;
 const TIMEOUT_MS = Number(getFlag('--timeout', '240000'));
 
@@ -63,12 +66,20 @@ class McpClient {
     if (!env.MCP_OCR_MODEL) env.MCP_OCR_MODEL = 'unknown';
     this.model = env.MCP_OCR_MODEL;
     this.argv = argv;
+    this.reviewer = { model:this.model, argv, config:hash(JSON.stringify(server ?? {})),
+      script:hash(fs.readFileSync(new URL(import.meta.url))) };
+    this.env = env;
+  }
+
+  start() {
+    const { argv, env } = this;
     this.stderr = [];
     this.p = spawn(argv[0], argv.slice(1), {
       stdio: ['pipe', 'pipe', 'pipe'],
       env,
       windowsHide: true,
     });
+    delete this.env;
     this.p.stderr.on('data', (chunk) => {
       this.stderr.push(chunk.toString('utf8'));
       if (this.stderr.length > 200) this.stderr.shift();
@@ -137,6 +148,7 @@ class McpClient {
   }
 
   close() {
+    if (!this.p) return;
     try { this.p.stdin.end(); } catch { /* already closed */ }
     try { this.p.kill(); } catch { /* already dead */ }
   }
@@ -190,10 +202,14 @@ function inferArgs(schema, file, prompt) {
 async function main() {
   const manifest = JSON.parse(fs.readFileSync(MANIFEST, 'utf8'));
   const entries = manifest.filter((entry) => !ONLY || ONLY.has(entry.page.slice(0, 2)));
+  if (!entries.length) throw Error('没有匹配的截图');
   const client = new McpClient();
   const results = [];
   let tools = [];
   try {
+    let tool;
+    async function initialize() {
+    client.start();
     await client.send('initialize', {
       protocolVersion: '2025-06-18',
       capabilities: {},
@@ -202,10 +218,19 @@ async function main() {
     client.notify('notifications/initialized');
     const listed = await client.send('tools/list');
     tools = listed.tools || [];
-    const tool = tools.find((item) => item.name === 'analyze_image');
+    tool = tools.find((item) => item.name === 'analyze_image');
     if (!tool) throw new Error(`analyze_image not offered; tools: ${tools.map((t) => t.name).join(', ')}`);
+    }
 
     for (const entry of entries) {
+      const checkpoint = RESUME ? checkpointFor(OUT,entry,client.reviewer) : null;
+      const previous = checkpoint?.load(parseVerdict);
+      if (previous) {
+        results.push(previous);
+        console.log(`vision: ${entry.page}/${entry.state} 续用 ${previous.verdict}`);
+        continue;
+      }
+      if (!tool) await initialize();
       const file = path.resolve(entry.file);
       const argsForTool = inferArgs(tool, file, entry.prompt);
       if (!argsForTool) throw new Error(`cannot infer analyze_image arguments from schema: ${JSON.stringify(tool.inputSchema)}`);
@@ -227,7 +252,8 @@ async function main() {
         file: entry.file,
         model: client.model,
         duration_ms: Date.now() - started,
-        attempts: tries + 1,
+        reviewed_at: new Date().toISOString(),
+        attempts: Math.min(tries + 1,3),
         verdict: parsed?.verdict || 'unknown',
         blocking: parsed?.blocking || [],
         suggestions: parsed?.suggestions || [],
@@ -235,12 +261,13 @@ async function main() {
         raw,
         parse_ok: Boolean(parsed),
       };
+      checkpoint?.store(record);
       results.push(record);
       console.log(`  -> ${record.verdict}${record.blocking.length ? ` (${record.blocking.length} blocking)` : ''}`);
     }
   } catch (error) {
     console.error(`vision: BLOCKED: ${error.message}`);
-    results.push({ fatal: error.message, stderr: client.stderr.join('').slice(-4000), tools: tools.map((t) => t.name) });
+    results.push({ fatal: error.message, stderr: client.stderr?.join('').slice(-4000), tools: tools.map((t) => t.name) });
   } finally {
     client.close();
   }
@@ -253,12 +280,11 @@ async function main() {
     command: client.argv.join(' '),
     model: client.model,
     tools: tools.map((t) => t.name),
-    ok: !fatal && results.every((entry) => entry.parse_ok && entry.verdict !== 'fail'),
+    ok: !fatal && results.every((entry) => entry.parse_ok && entry.verdict === 'pass' && !entry.blocking.length),
     blocked: Boolean(fatal),
     results,
   };
-  fs.mkdirSync(path.dirname(path.resolve(OUT)), { recursive: true });
-  fs.writeFileSync(OUT, `${JSON.stringify(report, null, 2)}\n`);
+  save(OUT, report);
   console.log(`vision: ${report.blocked ? 'BLOCKED' : report.ok ? 'PASS' : 'FAIL'} -> ${OUT}`);
   process.exit(report.blocked ? 2 : report.ok ? 0 : 1);
 }

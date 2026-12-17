@@ -1,5 +1,7 @@
 # Handoff 文档约定
 
+微信小程序双端当前状态见[验收交接](../status/miniapp-acceptance.md)，其他主题见[项目知识索引](../knowledge/README.md)。
+
 `docs/handoffs/` 记录环境状态、关键路径与下一步操作。它**不是**秘密存储：仓库可能被公开、共享或误推送到别处，所以 handoff 里只写「需要什么信息、去哪里找」，不写信息本身。
 
 ## 硬规则：这些值不写进 handoff
