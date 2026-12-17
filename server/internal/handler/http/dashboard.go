@@ -7,6 +7,43 @@ import (
 	"kindergarten-server/pkg/response"
 )
 
+func (h *Handler) GetDashboardLeaveReasons(c *gin.Context) {
+	kg := middleware.GetKindergartenID(c)
+	if kg == 0 {
+		response.ErrForbidden(c, "未绑定园所，请重新登录")
+		return
+	}
+	days := 30
+	switch c.DefaultQuery("period", "30d") {
+	case "7d":
+		days = 7
+	case "30d":
+	default:
+		response.ErrValidation(c, "统计周期须为 7d 或 30d")
+		return
+	}
+	data, err := h.dashSvc.LeaveReasons(c.Request.Context(), kg, days)
+	if err != nil {
+		response.ErrInternal(c, "加载请假原因失败")
+		return
+	}
+	response.OK(c, data)
+}
+
+func (h *Handler) GetDashboardNoticeReadRate(c *gin.Context) {
+	kg := middleware.GetKindergartenID(c)
+	if kg == 0 {
+		response.ErrForbidden(c, "未绑定园所，请重新登录")
+		return
+	}
+	rate, err := h.dashSvc.NoticeReadRate(c.Request.Context(), kg)
+	if err != nil {
+		response.ErrInternal(c, "加载通知已读率失败")
+		return
+	}
+	response.OK(c, gin.H{"read_rate": rate})
+}
+
 func (h *Handler) GetDashboardOverview(c *gin.Context) {
 	kgID := middleware.GetKindergartenID(c)
 	data, err := h.dashSvc.Overview(c.Request.Context(), kgID)

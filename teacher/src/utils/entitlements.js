@@ -124,7 +124,7 @@ export function entitlementExpiresAt() {
  * 到期提示文案：先按时间戳判断已到期，再按剩余天数决定是否进入 30 天提示窗口。
  */
 export function expiryHintText(expiresAt, now = Date.now()) {
-  return baseExpiryHintText(expiresAt, now, RENEW_HINT)
+  return baseExpiryHintText(expiresAt, now, RENEW_HINT, readCache())
 }
 
 export async function loadEntitlements(force = false) {

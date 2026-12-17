@@ -4,13 +4,21 @@
 >
 > 基础路径：`/api/v1/admin`，需 `Authorization: Bearer <token>`，角色 `admin`。
 >
-> 状态：🚫 4 个接口全部待后端实现。
+> 下列路径以 `/api/v1` 为前缀，园所取自当前登录身份。看板指标独立加载，缺权时不展示，请求失败不可当作零。
+
+## GET `/admin/dashboard/notice-read-rate`
+
+需要 `notice:view`。按上海时间本月的发布时间筛选当前已发布、未删除通知。每条通知在目标班级家长中去重，再将各通知已读人数之和除以应读人数之和。返回数据示例为 `{"read_rate":"33.3%"}`。应读人数为零时返回 `null`，无人已读但有应读对象时返回 `"0.0%"`。
+
+## GET `/admin/dashboard/leave-reasons`
+
+需要 `attendance:view`。查询参数 `period` 可选 `7d` 或默认 `30d`。按上海时间从今天向前计入指定天数，包含今天。只统计开始日在范围内的已批准申请，每单一次。返回数据示例为 `{"total":3,"reasons":[{"name":"病假","value":2},{"name":"其他","value":1}]}`。仅返回非零的病假、事假、其他分类，无记录时返回空数组。不返回原因原文。
 
 ---
 
 ## GET `/admin/dashboard/overview`
 
-> 首页数据概览（对应前端 `getDashboardOverview`，用于 4 个统计卡：在园 / 请假 / 出勤率 / 已接走）
+> 首页使用概览中的学生数和今日出勤。另两张卡片分别使用本月通知已读率和 `GET /admin/tasks/stats` 默认自然月的 `pending_count`，后者需要 `task:view`。
 
 ```json
 // Response

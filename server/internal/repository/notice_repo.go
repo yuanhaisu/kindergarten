@@ -22,6 +22,11 @@ func NewNoticeRepo(db *gorm.DB) *NoticeRepo {
 	return &NoticeRepo{db: db}
 }
 
+// noticeRecipientJoins keeps dashboard and per-notice audiences aligned.
+const noticeRecipientJoins = `INNER JOIN students s ON s.class_id = t.class_id AND s.kindergarten_id = t.kindergarten_id AND s.deleted_at IS NULL
+INNER JOIN student_parents sp ON sp.student_id = s.id AND sp.deleted_at IS NULL
+LEFT JOIN notice_read_logs rl ON rl.notice_id = t.notice_id AND rl.user_id = sp.user_id AND rl.deleted_at IS NULL`
+
 // NoticeListRow 管理端通知列表行。
 // ClassNames 为目标班级名列表（多目标按目标表聚合），不再是单值 class_id/class_name。
 type NoticeListRow struct {
@@ -385,9 +390,7 @@ SELECT t.notice_id,
        COUNT(DISTINCT CASE WHEN rl.id IS NOT NULL THEN sp.user_id END) AS read_users,
        COUNT(DISTINCT CASE WHEN rl.confirmed_at IS NOT NULL THEN sp.user_id END) AS confirmed
 FROM notice_targets t
-INNER JOIN students s ON s.class_id = t.class_id AND s.kindergarten_id = t.kindergarten_id AND s.deleted_at IS NULL
-INNER JOIN student_parents sp ON sp.student_id = s.id AND sp.deleted_at IS NULL
-LEFT JOIN notice_read_logs rl ON rl.notice_id = t.notice_id AND rl.user_id = sp.user_id AND rl.deleted_at IS NULL
+`+noticeRecipientJoins+`
 WHERE t.notice_id IN ? AND t.kindergarten_id = ? AND t.deleted_at IS NULL
 GROUP BY t.notice_id
 `, noticeIDs, kindergartenID).Scan(&rows).Error

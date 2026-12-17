@@ -29,6 +29,8 @@ var adminRoutePermission = map[string]string{
 	"GET /api/v1/admin/billing/subscription": "system:kindergarten",
 
 	// dashboard —— 看板全部只读
+	"GET /api/v1/admin/dashboard/leave-reasons":    "attendance:view",
+	"GET /api/v1/admin/dashboard/notice-read-rate": "notice:view",
 	"GET /api/v1/admin/dashboard/overview":         "dashboard:view",
 	"GET /api/v1/admin/dashboard/attendance-trend": "dashboard:view",
 	"GET /api/v1/admin/dashboard/class-ranking":    "dashboard:view",

@@ -229,7 +229,7 @@ function createHomeHarness({
       canWriteModule: code => canWriteModuleAccess(data, code, now()),
       entitlementExpiresAt: () => data.expires_at,
       entitlementModuleCodes: () => entitlementModuleCodes(data),
-      expiryHintText: expiresAt => expiryHintText(expiresAt, now(), "请提醒园所管理员续费"),
+      expiryHintText: expiresAt => expiryHintText(expiresAt, now(), "请提醒园所管理员续费", data),
       hasModule: code => hasModuleAccess(data, code, now()),
       loadEntitlements: async force => {
         calls.entitlements.push(force)
@@ -456,7 +456,7 @@ test("TC-NEW-ENT-0029 工作台按 growth/album 最近边界即时刷新全局�
   assert.equal(harness.state.growthWritable.value, true)
 
   clock.advanceTo(albumExpiresAt)
-  assert.match(harness.state.expiryHint.value, /已到期/, "album 先到期时横幅必须在边界立即更新")
+  assert.match(harness.state.expiryHint.value, /已到期.*成长记录/, "album 先到期时横幅必须在边界立即更新")
   assert.equal(harness.state.growthWritable.value, true, "album 到期不得提前锁死 growth 写入")
 
   clock.advanceTo(albumGraceUntil)

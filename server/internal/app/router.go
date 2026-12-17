@@ -368,6 +368,8 @@ func registerAdminRoutes(adminG *gin.RouterGroup, h *handler.Handler) {
 	dash := adminG.Group("/dashboard")
 	{
 		dash.GET("/overview", h.GetDashboardOverview)
+		dash.GET("/leave-reasons", h.GetDashboardLeaveReasons)
+		dash.GET("/notice-read-rate", h.GetDashboardNoticeReadRate)
 		dash.GET("/attendance-trend", h.GetDashboardAttendanceTrend)
 		dash.GET("/class-ranking", h.GetDashboardClassRanking)
 		dash.GET("/growth-stats", h.GetDashboardGrowthStats)

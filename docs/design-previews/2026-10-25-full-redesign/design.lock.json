@@ -18,13 +18,13 @@
     "teacher/01-workbench": {
       "source": "teacher/src/pages/index/index.vue",
       "sha256": "73dafbc96c5cf24403f0bb90a46e1a863017360f6d3b27a81a2e37dcaccb1437",
-      "depsSha": "48440f4c8061528219803880ef742fb5e700d749f994c900d86e15c8aac71291",
+      "depsSha": "934aaa8e93dfa60a4e8df8c1f8e8b7d7af5607d2bcb3d9fe4fd83e7c05aa40c1",
       "title": "老师工作台",
       "tabbar": true,
       "status": "accepted",
       "reviewedAt": "2026-12-17",
       "codeCommit": "ca0306fc",
-      "reason": "ca0306fc 四页导航交接及 bottom-nav 测试，核对 R5 页面指纹与本次编译产物。登录改动另验"
+      "reason": "75c99f1a 华为测试首页确认成长记录和班级相册在期提示完整，混合授权与到期边界测试通过。仅常规依赖复核，正式 DNA 另验"
     },
     "teacher/02-login": {
       "source": "teacher/src/pages/auth/login.vue",
@@ -51,35 +51,35 @@
     "teacher/04-growth-index": {
       "source": "teacher/src/pages/growth/index.vue",
       "sha256": "02b85348ec7da27a744fa12c58b70906e4b88af4da705c387ee057336fd2cc38",
-      "depsSha": "48785898f64e01a85865ff12a1d8b889f0cd8cc68e6d63c0103707b3f4575dc5",
+      "depsSha": "8c7ed54a21628161df79c36f6277887197b68972c7b2da0c519785e37faf890a",
       "title": "成长记录",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-17",
       "codeCommit": "ca0306fc",
-      "reason": "ca0306fc 核对成长与任务状态、页面指纹、原型渲染和回归测试。正式视觉仍独立复核"
+      "reason": "75c99f1a 成长列表不调用到期提示，已复核只读浏览和模块权限刷新。仅常规依赖复核，正式 DNA 另验"
     },
     "teacher/05-growth-create": {
       "source": "teacher/src/pages/growth/create.vue",
       "sha256": "c78ca6574afeb07ba2cc5f844a7ae643fa282166a8a01addaf629dab4792f61e",
-      "depsSha": "b0bd22ff8d0efaecf9c7cf90fc38d7e15bfe168d9b8cee6fe540b61266e99b41",
+      "depsSha": "10a2383f55437044eb9f1f4c1a048bfaac2b816d2e9967904735601f6c536531",
       "title": "添加成长记录",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-17",
       "codeCommit": "4b9980c0",
-      "reason": "gate-growth-publication：核对提交待审、免审、再次填写和底栏同步，31 项页面回归通过。仅常规同步，正式 DNA 与新包真机另验。"
+      "reason": "75c99f1a 成长发布不调用到期提示，已复核过期阻断提交与续费恢复测试。仅常规依赖复核，正式 DNA 另验"
     },
     "teacher/06-growth-detail": {
       "source": "teacher/src/pages/growth/detail.vue",
       "sha256": "8d2bba9bf87c3c3b71d8e947ede38e19142f171d618b4b6b3401301ed8012640",
-      "depsSha": "13635200e628bbc271408a658a2c69e8f12292d46a5c1254597b313740cd6c49",
+      "depsSha": "59624b4e50e846a1de385f99c4b727f05989ba253b42867f0406846f938c33ac",
       "title": "成长记录详情",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-17",
       "codeCommit": "ca0306fc",
-      "reason": "ca0306fc 核对成长与任务状态、页面指纹、原型渲染和回归测试。正式视觉仍独立复核"
+      "reason": "75c99f1a 成长详情不调用到期提示，已复核历史浏览和评论交互测试。仅常规依赖复核，正式 DNA 另验"
     },
     "teacher/07-pickup-index": {
       "source": "teacher/src/pages/pickup/index.vue",
@@ -194,24 +194,24 @@
     "teacher/16-album-index": {
       "source": "teacher/src/pages/album/index.vue",
       "sha256": "759780a3975b7e4d01be47d295d18b9f3b9815a31bc133de0067e4d9a6901ec0",
-      "depsSha": "a21a93960e8a4ef26b2fde221cbbe22c730520aa3ebdb6591da145c1c1f450bf",
+      "depsSha": "ba3d038a654d1f90d310688ede4132fc22cd38836cfb510b3df0cbef05ae85d2",
       "title": "班级相册",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-17",
       "codeCommit": "ca0306fc",
-      "reason": "ca0306fc 复核颜色 Token 替换、页面路由及 R5 源码一致性，双端构建和老师端 288 项通过。共享会话仍待真机"
+      "reason": "75c99f1a 相册不调用到期提示，已复核过期浏览与上传限制测试。仅常规依赖复核，正式 DNA 另验"
     },
     "teacher/17-more-index": {
       "source": "teacher/src/pages/more/index.vue",
       "sha256": "485e9dcbdb215a8970be8e1df4e26024e456f372c1af2ddee95a2ed10e06ef4e",
-      "depsSha": "c2eb499f1dbef338df691f9787d455d2441270e4a0b58ce2415023556212df06",
+      "depsSha": "3182c84cec3750ce47fc43228b7cffc0448713a06ece51c8cd7e1fd559406f99",
       "title": "更多功能",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-17",
       "codeCommit": "ca0306fc",
-      "reason": "ca0306fc 复核颜色 Token 替换、页面路由及 R5 源码一致性，双端构建和老师端 288 项通过。共享会话仍待真机"
+      "reason": "75c99f1a 更多页仅使用模块可见性及加载逻辑，已复核入口和权限测试。仅常规依赖复核，正式 DNA 另验"
     },
     "teacher/18-messages-index": {
       "source": "teacher/src/pages/messages/index.vue",
