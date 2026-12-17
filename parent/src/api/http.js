@@ -4,6 +4,7 @@ import {
   clearScopedCaches,
   getRefreshToken,
   getToken,
+  getSessionVersion,
   setRefreshToken,
   setToken,
   setUser
@@ -19,6 +20,13 @@ const AUTH_EXPIRED_MESSAGE = "登录状态已失效，请重新登录"
 // 后到的那次必然失败，还会把刚续上的会话清掉。所以同一时刻只允许一次刷新，
 // 其余请求共享这个 Promise，成功后各自重放一次。
 let refreshPromise = null
+let refreshVersion
+let switchVersion
+
+function sessionChanged() {
+  return { code: "SESSION_CHANGED", message: "会话已切换，请重新确认操作", data: null }
+}
+
 // 切换园所（#169）同样换发 access + refresh，且与续期共用同一枚一次性 refresh。
 // 两个写操作必须串行：切换等待在飞的刷新落盘，续期等待在飞的切换落盘，
 // 否则同一旧 refresh 可能被双方各消费一次（一个成功一个被踢）。
@@ -109,7 +117,9 @@ function failToLogin(err, tokenUsed) {
 
 // 不走 request()：refresh 自身 401 会再次进入续期，形成递归。
 function refreshSession() {
-  if (refreshPromise) return refreshPromise
+  const version = getSessionVersion()
+  if (refreshPromise && refreshVersion === version) return refreshPromise
+  refreshVersion = version
 
   const token = getRefreshToken()
   // 空 refresh token 不发起请求：结果与直接跳登录相同，徒增一次往返。
@@ -126,6 +136,7 @@ function refreshSession() {
         terminal_from: "parent"
       },
       success(res) {
+        if (getSessionVersion() !== version) return reject(sessionChanged())
         const body = normalizeResponse(res.data)
         // 两个 token 缺一不可：只落 access 会留下空 refresh，下次过期就再也续不上。
         if (
@@ -141,34 +152,38 @@ function refreshSession() {
         reject(body)
       },
       fail(err) {
+        if (getSessionVersion() !== version) return reject(sessionChanged())
         reject({ ...err, message: err?.message || "网络异常" })
       }
     })
   }).finally(() => {
-    refreshPromise = null
+    if (refreshVersion === version) refreshPromise = null
   })
 
   return refreshPromise
 }
 
 // 401 后调用：已有请求续过期就直接用新 token 重放，否则发一次刷新并落盘轮换后的 token。
-function recoverSession(tokenUsed) {
+function recoverSession(tokenUsed, version) {
   const current = getToken()
   if (current && current !== tokenUsed) return Promise.resolve()
 
-  // 切换在飞：等它结束再判断。切换成功时 storage 已是新 token，直接重放；
+  // 等待当前切园结束。成功后代次改变，终止原请求；
   // 切换失败（网络/403）才补一次刷新兜底，不能拿同一枚旧 refresh 和它抢。
-  const gate = switchPromise ? switchPromise.catch(() => null) : Promise.resolve()
+  const gate = switchPromise && switchVersion === version ? switchPromise.catch(() => null) : Promise.resolve()
   return gate
     .then(() => {
+      if (getSessionVersion() !== version) throw sessionChanged()
       const now = getToken()
       if (now && now !== tokenUsed) return
       return refreshSession().then((data) => {
-        setToken(data.token)
+        if (getSessionVersion() !== version) throw sessionChanged()
+        setToken(data.token, true)
         setRefreshToken(data.refresh_token)
       })
     })
     .catch((err) => {
+      if (getSessionVersion() !== version) throw sessionChanged()
       throw failToLogin(err, tokenUsed)
     })
 }
@@ -176,19 +191,24 @@ function recoverSession(tokenUsed) {
 // 切换园所（#169）：用目标园重新签发 access + refresh，旧 refresh 由服务端原子消费。
 // 成功后清掉跟随园所的本地缓存并落盘新会话；返回的错误码 401 才代表会话失效。
 export function switchKindergartenSession(kindergartenID) {
-  if (switchPromise) return switchPromise
+  const version = getSessionVersion()
+  if (switchPromise && switchVersion === version) return switchPromise
+  switchVersion = version
 
   // 刷新在飞时先等它落盘：随后读到的 refresh 才是最新一枚。
-  const gate = refreshPromise ? refreshPromise.catch(() => null) : Promise.resolve()
+  const gate = refreshPromise && refreshVersion === version ? refreshPromise.catch(() => null) : Promise.resolve()
   switchPromise = gate
-    .then(() => sendSwitch(kindergartenID))
+    .then(() => {
+      if (getSessionVersion() !== version) throw sessionChanged()
+      return sendSwitch(kindergartenID, version)
+    })
     .finally(() => {
-      switchPromise = null
+      if (switchVersion === version) switchPromise = null
     })
   return switchPromise
 }
 
-function sendSwitch(kindergartenID) {
+function sendSwitch(kindergartenID, version) {
   return new Promise((resolve, reject) => {
     const access = getToken()
     const refresh = getRefreshToken()
@@ -208,9 +228,10 @@ function sendSwitch(kindergartenID) {
         Authorization: `Bearer ${access}`
       },
       success(res) {
+        if (getSessionVersion() !== version) return reject(sessionChanged())
         const body = normalizeResponse(res.data)
         // 两枚 token 缺一不可，且必须同一 tick 落盘：切换后迟到的 401
-        // 会因 getToken() 已变而被 failToLogin 的 guard 忽略，不会把用户踢出。
+        // 会因代次已变被拒绝，不影响新会话。
         if (
           res.statusCode >= 200 &&
           res.statusCode < 300 &&
@@ -233,6 +254,7 @@ function sendSwitch(kindergartenID) {
         reject(body)
       },
       fail(err) {
+        if (getSessionVersion() !== version) return reject(sessionChanged())
         reject({ ...err, message: err?.message || "网络异常" })
       }
     })
@@ -245,6 +267,7 @@ function sendSwitch(kindergartenID) {
 // replay: 已完成一次刷新的重放；重放再 401 不再续期，直接按失败处理，防止循环。
 function request({ url, method = "GET", data, header = {}, auth = false, silent = false, deferConsentRedirect = false }, replay = false) {
   return new Promise((resolve, reject) => {
+    const version = getSessionVersion()
     const token = auth ? getToken() : ""
 
     uni.request({
@@ -259,6 +282,7 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
         ...header
       },
       success(res) {
+        if (getSessionVersion() !== version) return reject(sessionChanged())
         const body = normalizeResponse(res.data)
 
         if (res.statusCode === 401) {
@@ -268,8 +292,9 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
               reject(failToLogin(body, token))
               return
             }
-            recoverSession(token).then(
+            recoverSession(token, version).then(
               () => {
+                if (getSessionVersion() !== version) return reject(sessionChanged())
                 // logout 必须吊销轮换后的会话；重放时不能沿用调用前捕获的旧 refresh。
                 const replayData = auth && url === "/auth/logout"
                   ? { ...(data || {}), refresh_token: getRefreshToken() }
@@ -308,6 +333,7 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
         reject(body)
       },
       fail(err) {
+        if (getSessionVersion() !== version) return reject(sessionChanged())
         if (!silent) {
           uni.showToast({ title: "网络异常", icon: "none" })
         }
@@ -345,6 +371,7 @@ function sendUpload({
   onProgressUpdate = null
 }, replay) {
   return new Promise((resolve, reject) => {
+    const version = getSessionVersion()
     const token = getToken()
     const target = /^https?:\/\//i.test(url || "") ? url : `${config.baseURL}${url}`
     const task = uni.uploadFile({
@@ -359,6 +386,7 @@ function sendUpload({
         ...header
       },
       success(res) {
+        if (getSessionVersion() !== version) return reject(sessionChanged())
         let body = res.data
         if (typeof body === "string") {
           try { body = JSON.parse(body) } catch { body = null }
@@ -370,8 +398,8 @@ function sendUpload({
             reject(failToLogin(body, token))
             return
           }
-          recoverSession(token).then(
-            () =>
+          recoverSession(token, version).then(
+            () => getSessionVersion() !== version ? reject(sessionChanged()) :
               sendUpload({ url, filePath, name, formData, header, silent, onProgressUpdate }, true).then(
                 resolve,
                 reject
@@ -390,6 +418,7 @@ function sendUpload({
         reject(body)
       },
       fail(err) {
+        if (getSessionVersion() !== version) return reject(sessionChanged())
         if (!silent) {
           uni.showToast({ title: "网络异常", icon: "none" })
         }

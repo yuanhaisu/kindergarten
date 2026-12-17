@@ -4,7 +4,14 @@ const TOKEN_KEY = "teacher_token"
 const REFRESH_TOKEN_KEY = "teacher_refresh_token"
 const USER_KEY = "teacher_user"
 
-export function setToken(token) {
+// 登录、切园和退出隔离在途请求，同园续期保持代次。
+let sessionVersion = 0
+export function getSessionVersion() {
+  return sessionVersion
+}
+
+export function setToken(token, renewal = false) {
+  if (!renewal) sessionVersion++
   uni.setStorageSync(TOKEN_KEY, token || "")
 }
 
@@ -29,6 +36,7 @@ export function getUser() {
 }
 
 export function clearAuth() {
+  sessionVersion++
   uni.removeStorageSync(TOKEN_KEY)
   uni.removeStorageSync(REFRESH_TOKEN_KEY)
   uni.removeStorageSync(USER_KEY)

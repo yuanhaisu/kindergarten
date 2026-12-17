@@ -5,7 +5,14 @@ const TOKEN_KEY = "parent_token"
 const REFRESH_TOKEN_KEY = "parent_refresh_token"
 const USER_KEY = "parent_user"
 
-export function setToken(token) {
+// 登录、切园和退出隔离在途请求，同园续期保持代次。
+let sessionVersion = 0
+export function getSessionVersion() {
+  return sessionVersion
+}
+
+export function setToken(token, renewal = false) {
+  if (!renewal) sessionVersion++
   uni.setStorageSync(TOKEN_KEY, token || "")
 }
 
@@ -38,6 +45,7 @@ export function getCurrentKindergartenID() {
 }
 
 export function clearAuth() {
+  sessionVersion++
   uni.removeStorageSync(TOKEN_KEY)
   uni.removeStorageSync(REFRESH_TOKEN_KEY)
   uni.removeStorageSync(USER_KEY)

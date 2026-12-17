@@ -37,6 +37,7 @@ function createHttpHarness(t, handleRequest, initialToken = "access-old") {
   })
 
   const bindings = {
+    getSessionVersion: () => 0,
     config: { baseURL: "https://api.example" },
     uni: globalThis.uni,
     getCurrentPages() { return [] },
