@@ -25,21 +25,6 @@ func (r *DashboardRepo) CountActiveStudents(ctx context.Context, kindergartenID 
 	return n, err
 }
 
-func (r *DashboardRepo) CountAttendanceByStatus(
-	ctx context.Context,
-	kindergartenID uint64,
-	from, to time.Time,
-	st domain.AttendanceStatus,
-) (int64, error) {
-	var n int64
-	err := r.db.WithContext(ctx).Model(&domain.Attendance{}).
-		Where("kindergarten_id = ?", kindergartenID).
-		Where("date >= ? AND date < ?", from, to).
-		Where("status = ?", st).
-		Count(&n).Error
-	return n, err
-}
-
 func (r *DashboardRepo) CountPickupByType(
 	ctx context.Context,
 	kindergartenID uint64,
@@ -127,19 +112,8 @@ func (r *DashboardRepo) AttendanceDayAgg(
 	kindergartenID uint64,
 	from, to time.Time,
 ) (present, leave, absent int64, err error) {
-	present, err = r.CountAttendanceByStatus(ctx, kindergartenID, from, to, domain.AttendancePresent)
-	if err != nil {
-		return 0, 0, 0, err
-	}
-	leave, err = r.CountAttendanceByStatus(ctx, kindergartenID, from, to, domain.AttendanceLeave)
-	if err != nil {
-		return 0, 0, 0, err
-	}
-	absent, err = r.CountAttendanceByStatus(ctx, kindergartenID, from, to, domain.AttendanceAbsent)
-	if err != nil {
-		return 0, 0, 0, err
-	}
-	return present, leave, absent, nil
+	present, absent, leave, err = r.MonthAttendanceRollup(ctx, kindergartenID, from, to)
+	return present, leave, absent, err
 }
 
 type ClassRankingRow struct {
@@ -154,6 +128,16 @@ func (r *DashboardRepo) ClassRankingToday(ctx context.Context, kindergartenID ui
 	if err := r.db.WithContext(ctx).Where("kindergarten_id = ?", kindergartenID).Find(&classes).Error; err != nil {
 		return nil, err
 	}
+	rows, err := NewAttendanceRepo(r.db).EffectiveRecords(ctx, kindergartenID, nil, dayStart, dayEnd)
+	if err != nil {
+		return nil, err
+	}
+	counts := map[uint64]int64{}
+	for _, row := range rows {
+		if row.Status == domain.AttendancePresent || row.Status == domain.AttendanceLate {
+			counts[row.ClassID]++
+		}
+	}
 	out := make([]ClassRankingRow, 0, len(classes))
 	for _, c := range classes {
 		var total int64
@@ -162,14 +146,7 @@ func (r *DashboardRepo) ClassRankingToday(ctx context.Context, kindergartenID ui
 			Count(&total).Error; err != nil {
 			return nil, err
 		}
-		var present int64
-		if err := r.db.WithContext(ctx).Model(&domain.Attendance{}).
-			Where("class_id = ? AND kindergarten_id = ?", c.ID, kindergartenID).
-			Where("date >= ? AND date < ?", dayStart, dayEnd).
-			Where("status = ?", domain.AttendancePresent).
-			Count(&present).Error; err != nil {
-			return nil, err
-		}
+		present := counts[c.ID]
 		out = append(out, ClassRankingRow{ClassID: c.ID, ClassName: c.Name, Present: present, Total: total})
 	}
 	return out, nil
@@ -238,20 +215,18 @@ func (r *DashboardRepo) MonthAttendanceRollup(
 	kindergartenID uint64,
 	from, to time.Time,
 ) (present, absent, leave int64, err error) {
-	var row struct {
-		Present int64 `gorm:"column:present_cnt"`
-		Absent  int64 `gorm:"column:absent_cnt"`
-		Leave   int64 `gorm:"column:leave_cnt"`
+	rows, err := NewAttendanceRepo(r.db).EffectiveRecords(ctx, kindergartenID, nil, from, to)
+	for _, row := range rows {
+		switch row.Status {
+		case domain.AttendancePresent, domain.AttendanceLate:
+			present++
+		case domain.AttendanceAbsent:
+			absent++
+		case domain.AttendanceLeave:
+			leave++
+		}
 	}
-	err = r.db.WithContext(ctx).Model(&domain.Attendance{}).
-		Select(`COALESCE(SUM(CASE WHEN status = ? THEN 1 ELSE 0 END), 0) AS present_cnt,
-			COALESCE(SUM(CASE WHEN status = ? THEN 1 ELSE 0 END), 0) AS absent_cnt,
-			COALESCE(SUM(CASE WHEN status = ? THEN 1 ELSE 0 END), 0) AS leave_cnt`,
-			domain.AttendancePresent, domain.AttendanceAbsent, domain.AttendanceLeave).
-		Where("kindergarten_id = ?", kindergartenID).
-		Where("date >= ? AND date < ?", from, to).
-		Scan(&row).Error
-	return row.Present, row.Absent, row.Leave, err
+	return present, absent, leave, err
 }
 
 func (r *DashboardRepo) FirstTeacherNickname(ctx context.Context, classID uint64) (string, error) {

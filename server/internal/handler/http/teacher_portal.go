@@ -293,7 +293,7 @@ func (h *Handler) TeacherTodoAction(c *gin.Context) {
 }
 
 // parseTeacherNoticeListQuery 解析通知列表的 status / category。
-// status 只接受 0..3 与 unconfirmed；4/-1 等非法值返回 400/40014，
+// status 只接受 0..4 与 unconfirmed；5/-1 等非法值返回 400/40014，
 // 不能落成 200 空列表（契约 api-teacher/04-notices.md）。
 func parseTeacherNoticeListQuery(c *gin.Context) (service.TeacherNoticeListFilter, bool) {
 	var filter service.TeacherNoticeListFilter
@@ -303,7 +303,7 @@ func parseTeacherNoticeListQuery(c *gin.Context) (service.TeacherNoticeListFilte
 			filter.Unconfirmed = true
 		} else {
 			v, err := strconv.ParseInt(raw, 10, 8)
-			if err != nil || v < 0 || v > 3 {
+			if err != nil || v < 0 || v > 4 {
 				response.ErrBadRequest(c, 40014, "通知状态无效")
 				return filter, false
 			}

@@ -34,7 +34,7 @@ make seedbase   # 字典 / 膳食 / 园长角色（幂等）
 
 ## 版本清单
 
-当前分支共 21 个 SQL 版本（00001–00021）。
+当前分支共 22 个 SQL 版本（00001–00022）。
 #317 的通知提醒迁移占用 00018；#319 的老师接送核验迁移占用 00019；
 #306 的消息上下文迁移占用 00020；#320 的晨检批量幂等迁移占用 00021。
 CI rollback 使用显式版本目标（`down-to 20/18/17/16/15`），不依赖「最新版本号」推断；
@@ -66,6 +66,25 @@ CI rollback 使用显式版本目标（`down-to 20/18/17/16/15`），不依赖�
 | 00019 | 老师接送两阶段核验 `pickup_verifications`：扫码发起、老师确认/取消、过期释放与授权人快照（#319） |
 | 00020 | 消息 global/child/unknown 上下文与分孩读取索引，按接送/晨检/任务/相册权威回填（#306） |
 | 00021 | 晨检批量点名幂等 `health_check_batches`：请求哈希去重与批次回写（#320） |
+| 00022 | 园内学号唯一索引，保留软删除历史号，允许未分配学号 |
+
+### 00022 发布前检查
+
+使用 MySQL 8.0.13 或更高版本。先在独立库验证升级、回退、再升级。实际升级前备份，在停止建档和导入的窗口内只读清点，包含软删历史。以下查询只返回每园冲突组数，不输出幼儿信息。
+
+```sql
+SELECT kindergarten_id, COUNT(*) AS conflict_groups
+FROM (
+  SELECT kindergarten_id, NULLIF(TRIM(student_no), '') AS number_key
+  FROM students
+  WHERE NULLIF(TRIM(student_no), '') IS NOT NULL
+  GROUP BY kindergarten_id, NULLIF(TRIM(student_no), '')
+  HAVING COUNT(*) > 1
+) conflicts
+GROUP BY kindergarten_id;
+```
+
+结果非空时先核对原始入园资料和家庭关联，再由园所确认更正。迁移不会自动删行、合并家庭或改号。空值、空字符串和全空格按未分配处理。先升级索引再启用新服务。回退 00022 只移除索引，不改写已分配学号。恢复旧版按人数分号前须暂停建档，否则仍会出现重号。
 
 ### ⚠️ 00019 / 00020 / 00021 发布顺序：#319 → #306 → #320
 

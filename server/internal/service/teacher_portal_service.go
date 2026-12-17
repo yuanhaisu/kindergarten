@@ -233,6 +233,8 @@ func teacherPortalStatusLabel(status int8) string {
 
 func teacherPortalNoticeStatusLabel(status domain.NoticeStatus) string {
 	switch status {
+	case domain.NoticeStatusPending:
+		return "待审核"
 	case domain.NoticeStatusDraft:
 		return "草稿"
 	case domain.NoticeStatusScheduled:
@@ -795,18 +797,24 @@ func (s *TeacherPortalService) CreateNotice(ctx context.Context, tc *TeacherPort
 	if notice.Category == "" {
 		notice.Category = domain.NoticeCategoryOther
 	}
-	if err := s.db.WithContext(ctx).Create(notice).Error; err != nil {
-		return nil, err
-	}
-	if len(req.ClassIDs) > 0 {
-		if err := s.notices.ReplaceNoticeTargets(ctx, tc.KindergartenID, notice.ID, req.ClassIDs); err != nil {
-			return nil, err
+	_, err = submitNotice(ctx, s.notices, notice, nil, func(tx *repository.NoticeRepo) error {
+		if err := tx.CreateNotice(ctx, notice); err != nil {
+			return err
 		}
-	}
-	for i := range attachments {
-		attachments[i].NoticeID = notice.ID
-	}
-	if err := s.notices.CreateAttachments(ctx, attachments); err != nil {
+		if len(req.ClassIDs) > 0 {
+			if err := tx.ReplaceNoticeTargets(ctx, tc.KindergartenID, notice.ID, req.ClassIDs); err != nil {
+				return err
+			}
+		}
+		for i := range attachments {
+			attachments[i].NoticeID = notice.ID
+		}
+		if err := tx.CreateAttachments(ctx, attachments); err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
 	return map[string]any{"id": notice.ID, "status": notice.Status, "status_label": teacherPortalNoticeStatusLabel(notice.Status), "created_at": notice.CreatedAt.UTC().Format(time.RFC3339)}, nil
@@ -983,24 +991,30 @@ func (s *TeacherPortalService) UpdateNotice(ctx context.Context, tc *TeacherPort
 		updates["published_at"] = now
 		updates["scheduled_at"] = nil
 	}
-	if _, err := s.notices.UpdateNoticeFields(ctx, tc.KindergartenID, id, updates); err != nil {
-		return nil, err
-	}
-	// 目标集与附件都是「以提交列表为准」的整体替换；草稿允许清空目标。
-	if len(req.ClassIDs) > 0 {
-		if err := s.notices.ReplaceNoticeTargets(ctx, tc.KindergartenID, id, req.ClassIDs); err != nil {
-			return nil, err
+	status, err = submitNotice(ctx, s.notices, n, updates, func(tx *repository.NoticeRepo) error {
+		if _, err := tx.UpdateNoticeFields(ctx, tc.KindergartenID, id, updates); err != nil {
+			return err
 		}
-	} else if err := s.notices.ClearNoticeTargets(ctx, id); err != nil {
-		return nil, err
-	}
-	if err := s.notices.DeleteAttachmentsByNoticeID(ctx, id); err != nil {
-		return nil, err
-	}
-	for i := range attachments {
-		attachments[i].NoticeID = id
-	}
-	if err := s.notices.CreateAttachments(ctx, attachments); err != nil {
+		// 目标集与附件都是「以提交列表为准」的整体替换；草稿允许清空目标。
+		if len(req.ClassIDs) > 0 {
+			if err := tx.ReplaceNoticeTargets(ctx, tc.KindergartenID, id, req.ClassIDs); err != nil {
+				return err
+			}
+		} else if err := tx.ClearNoticeTargets(ctx, id); err != nil {
+			return err
+		}
+		if err := tx.DeleteAttachmentsByNoticeID(ctx, id); err != nil {
+			return err
+		}
+		for i := range attachments {
+			attachments[i].NoticeID = id
+		}
+		if err := tx.CreateAttachments(ctx, attachments); err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
 	return map[string]any{

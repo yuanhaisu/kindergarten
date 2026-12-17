@@ -19,28 +19,9 @@ func NewAuditRepo(db *gorm.DB) *AuditRepo {
 	return &AuditRepo{db: db}
 }
 
-// EnsurePendingAudits 在园所开启对应 need_audit 时，为尚无审核记录的通知 / 成长日志补建待审行（幂等）。
-func (r *AuditRepo) EnsurePendingAudits(ctx context.Context, kindergartenID uint64, noticeNeed, growthNeed bool) error {
-	if kindergartenID == 0 {
-		return nil
-	}
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if noticeNeed {
-			q := `
-INSERT INTO content_audits (created_at, updated_at, kindergarten_id, target_type, target_id, submitter_id, status, reject_reason)
-SELECT NOW(3), NOW(3), n.kindergarten_id, ?, n.id, n.creator_id, 0, ''
-FROM notices n
-WHERE n.kindergarten_id = ? AND n.deleted_at IS NULL AND n.status IN (1, 2)
-AND NOT EXISTS (
-  SELECT 1 FROM content_audits ca
-  WHERE ca.kindergarten_id = n.kindergarten_id AND ca.target_type = ? AND ca.target_id = n.id AND ca.deleted_at IS NULL
-)`
-			if err := tx.Exec(q, string(domain.AuditTargetNotice), kindergartenID, string(domain.AuditTargetNotice)).Error; err != nil {
-				return err
-			}
-		}
-		if growthNeed {
-			q := `
+// Notices enter review on submission. Only growth records still require backfill.
+func (r *AuditRepo) EnsureGrowthAudits(ctx context.Context, kindergartenID uint64) error {
+	q := `
 INSERT INTO content_audits (created_at, updated_at, kindergarten_id, target_type, target_id, submitter_id, status, reject_reason)
 SELECT NOW(3), NOW(3), g.kindergarten_id, ?, g.id, g.creator_id, 0, ''
 FROM growth_daily_logs g
@@ -49,12 +30,7 @@ AND NOT EXISTS (
   SELECT 1 FROM content_audits ca
   WHERE ca.kindergarten_id = g.kindergarten_id AND ca.target_type = ? AND ca.target_id = g.id AND ca.deleted_at IS NULL
 )`
-			if err := tx.Exec(q, string(domain.AuditTargetGrowth), kindergartenID, string(domain.AuditTargetGrowth)).Error; err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	return r.db.WithContext(ctx).Exec(q, string(domain.AuditTargetGrowth), kindergartenID, string(domain.AuditTargetGrowth)).Error
 }
 
 // AuditListScan 列表查询扫描行。
@@ -75,11 +51,12 @@ type AuditListScan struct {
 
 func (r *AuditRepo) baseListQuery(kindergartenID uint64, targetType, status string) *gorm.DB {
 	q := r.db.Table("content_audits AS ca").
-		Joins(`LEFT JOIN notices n ON ca.target_type = 'notice' AND ca.target_id = n.id AND n.deleted_at IS NULL`).
+		Joins(`LEFT JOIN notices n ON ca.target_type = 'notice' AND ca.target_id = n.id AND ca.kindergarten_id = n.kindergarten_id AND n.deleted_at IS NULL`).
 		Joins(`LEFT JOIN growth_daily_logs g ON ca.target_type = 'growth' AND ca.target_id = g.id AND g.deleted_at IS NULL`).
 		Joins(`LEFT JOIN users u ON u.id = ca.submitter_id AND u.deleted_at IS NULL`).
 		Joins(`LEFT JOIN classes c ON c.id = COALESCE(n.class_id, g.class_id) AND c.deleted_at IS NULL`).
 		Where("ca.kindergarten_id = ? AND ca.deleted_at IS NULL", kindergartenID).
+		Where(activeAuditSQL).
 		Where(`(ca.target_type = 'comment') OR (ca.target_type = 'notice' AND n.id IS NOT NULL) OR (ca.target_type = 'growth' AND g.id IS NOT NULL)`)
 
 	if tt := strings.TrimSpace(targetType); tt != "" {
@@ -177,17 +154,19 @@ type AuditStatusCount struct {
 func (r *AuditRepo) CountByTypeAndStatus(ctx context.Context, kindergartenID uint64) ([]AuditStatusCount, error) {
 	var rows []AuditStatusCount
 	err := r.db.WithContext(ctx).Model(&domain.ContentAudit{}).
-		Select("target_type, status, COUNT(*) AS cnt").
+		Table("content_audits AS ca").Where(activeAuditSQL).Select("target_type, status, COUNT(*) AS cnt").
 		Where("kindergarten_id = ? AND deleted_at IS NULL", kindergartenID).
 		Group("target_type, status").
 		Scan(&rows).Error
 	return rows, err
 }
 
+const activeAuditSQL = "ca.target_type <> 'notice' OR ca.status <> 0 OR EXISTS (SELECT 1 FROM notices current_notice WHERE current_notice.id = ca.target_id AND current_notice.kindergarten_id = ca.kindergarten_id AND current_notice.deleted_at IS NULL AND current_notice.status = 4)"
+
 func (r *AuditRepo) CountPending(ctx context.Context, kindergartenID uint64) (int64, error) {
 	var n int64
 	err := r.db.WithContext(ctx).Model(&domain.ContentAudit{}).
-		Where("kindergarten_id = ? AND deleted_at IS NULL AND status = ?", kindergartenID, domain.AuditStatusPending).
+		Table("content_audits AS ca").Where(activeAuditSQL).Where("kindergarten_id = ? AND deleted_at IS NULL AND status = ?", kindergartenID, domain.AuditStatusPending).
 		Count(&n).Error
 	return n, err
 }

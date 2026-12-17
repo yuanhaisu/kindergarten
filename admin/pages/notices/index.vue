@@ -36,8 +36,8 @@
       <el-table-column prop="status_label" label="状态" width="100" />
       <el-table-column label="操作" width="260" fixed="right">
         <template #default="{ row }">
-          <el-button link type="primary" @click="openEdit((row as { id: number }).id)">编辑</el-button>
-          <el-button link type="primary" @click="pass((row as { id: number }).id)">审核通过</el-button>
+          <el-button v-if="row.can_edit ?? Number(row.status) !== 4" link type="primary" @click="openEdit((row as { id: number }).id)">编辑</el-button>
+          <el-button v-if="Number(row.status) === 4" link type="primary" @click="pass((row as { id: number }).id)">审核通过</el-button>
           <el-button link type="danger" @click="del((row as { id: number }).id)">删除</el-button>
         </template>
       </el-table-column>
@@ -87,7 +87,10 @@
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="submitForm">保存</el-button>
+        <el-button v-if="editingDraft" :disabled="saving" @click="submitForm(false)">保存草稿</el-button>
+        <el-button type="primary" :loading="saving" @click="submitForm(true)">
+          {{ editingDraft || !editId ? '提交发布' : '保存' }}
+        </el-button>
       </template>
     </el-dialog>
   </el-card>
@@ -167,6 +170,7 @@ async function del(id: number) {
 }
 
 const dialogVisible = ref(false)
+const editingDraft = ref(false)
 const editId = ref<number | null>(null)
 const saving = ref(false)
 // 年级取值溯源 class_service.validateGrade（小班/中班/大班），不新增枚举
@@ -197,6 +201,7 @@ function resetForm() {
 
 function openCreate() {
   editId.value = null
+  editingDraft.value = false
   resetForm()
   dialogVisible.value = true
 }
@@ -205,6 +210,7 @@ async function openEdit(id: number) {
   editId.value = id
   try {
     const d = await getNotice(id)
+    editingDraft.value = d.status === 0
     // 详情只回 class_names（目标集），按名回填勾选
     form.class_ids = classOptions.value
       .filter((c) => (d.class_names || []).includes(c.name))
@@ -220,7 +226,7 @@ async function openEdit(id: number) {
   }
 }
 
-async function submitForm() {
+async function submitForm(publish: boolean) {
   if (form.class_ids.length === 0 && form.grades.length === 0) {
     ElMessage.warning('请选择班级或圈选年级')
     return
@@ -240,11 +246,12 @@ async function submitForm() {
       need_confirm: form.need_confirm,
     }
     if (editId.value) {
-      await updateNotice(editId.value, body)
-      ElMessage.success('已更新')
+      const resubmit = editingDraft.value && publish
+      await updateNotice(editId.value, resubmit ? { ...body, status: 2 } : body)
+      ElMessage.success(resubmit ? '已提交，请查看列表中的发布状态' : '已保存')
     } else {
-      await createNotice(body)
-      ElMessage.success('已发布')
+      const result = await createNotice(body)
+      ElMessage.success(result.status === 4 ? '已提交审核' : '已发布')
     }
     dialogVisible.value = false
     load()

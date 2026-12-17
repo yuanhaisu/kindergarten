@@ -35,16 +35,16 @@ func IsAuditNotFound(err error) bool {
 
 type auditExtraJSON struct {
 	Notice *struct {
-		NeedAudit bool `json:"need_audit"`
+		NeedAudit *bool `json:"need_audit"`
 	} `json:"notice"`
 	Growth *struct {
 		NeedAudit bool `json:"need_audit"`
 	} `json:"growth"`
 }
 
-func (s *AuditService) loadNeedAuditFlags(ctx context.Context, kindergartenID uint64) (noticeNeed, growthNeed bool, err error) {
+func loadNeedAuditFlags(ctx context.Context, app *repository.KindergartenAppSettingRepo, kindergartenID uint64) (noticeNeed, growthNeed bool, err error) {
 	noticeNeed, growthNeed = true, false
-	row, err := s.app.FindByKindergartenID(ctx, kindergartenID)
+	row, err := app.FindByKindergartenID(ctx, kindergartenID)
 	if err != nil {
 		return false, false, err
 	}
@@ -55,8 +55,8 @@ func (s *AuditService) loadNeedAuditFlags(ctx context.Context, kindergartenID ui
 	if e := json.Unmarshal([]byte(row.ExtraConfig), &p); e != nil {
 		return noticeNeed, growthNeed, nil
 	}
-	if p.Notice != nil {
-		noticeNeed = p.Notice.NeedAudit
+	if p.Notice != nil && p.Notice.NeedAudit != nil {
+		noticeNeed = *p.Notice.NeedAudit
 	}
 	if p.Growth != nil {
 		growthNeed = p.Growth.NeedAudit
@@ -65,17 +65,15 @@ func (s *AuditService) loadNeedAuditFlags(ctx context.Context, kindergartenID ui
 }
 
 func (s *AuditService) syncPendingIfNeeded(ctx context.Context, kindergartenID uint64, typeFilter string) error {
-	noticeNeed, growthNeed, err := s.loadNeedAuditFlags(ctx, kindergartenID)
-	if err != nil {
-		return err
-	}
 	tf := strings.TrimSpace(strings.ToLower(typeFilter))
-	doNotice := noticeNeed && (tf == "" || tf == "notice")
-	doGrowth := growthNeed && (tf == "" || tf == "growth")
-	if !doNotice && !doGrowth {
+	if tf != "" && tf != "growth" {
 		return nil
 	}
-	return s.audits.EnsurePendingAudits(ctx, kindergartenID, doNotice, doGrowth)
+	_, growthNeed, err := loadNeedAuditFlags(ctx, s.app, kindergartenID)
+	if err != nil || !growthNeed {
+		return err
+	}
+	return s.audits.EnsureGrowthAudits(ctx, kindergartenID)
 }
 
 func auditTypeLabel(t string) string {
@@ -203,7 +201,13 @@ func (s *AuditService) AuditContent(
 	}
 	now := time.Now().UTC()
 	reason := strings.TrimSpace(req.Remark)
-	if err := s.audits.UpdateAuditDecision(ctx, kindergartenID, auditID, st, adminUserID, now, reason); err != nil {
+	if ca.TargetType == domain.AuditTargetNotice {
+		ca.Status, ca.ReviewerID, ca.ReviewedAt, ca.RejectReason = st, &adminUserID, &now, reason
+		err = s.audits.DecideNotice(ctx, ca)
+	} else {
+		err = s.audits.UpdateAuditDecision(ctx, kindergartenID, auditID, st, adminUserID, now, reason)
+	}
+	if err != nil {
 		return nil, err
 	}
 	stStr, _ := auditStatusLabelFromCode(int8(st))

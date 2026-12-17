@@ -20,6 +20,7 @@ const (
 	NoticeStatusScheduled NoticeStatus = 1
 	NoticeStatusPublished NoticeStatus = 2
 	NoticeStatusRevoked   NoticeStatus = 3
+	NoticeStatusPending   NoticeStatus = 4
 )
 
 // Notice 通知
