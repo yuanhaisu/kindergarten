@@ -2,6 +2,9 @@
   "scripts": {
     "design:open": "node scripts/ensure-open-design.mjs",
     "design:review": "node scripts/dna-run/index.mjs",
+    "design:pr": "node scripts/design-pr.mjs",
+    "design:pr:test": "node --test scripts/design-pr.test.mjs",
+    "design:release": "node scripts/design-release.mjs",
     "design:baseline": "node scripts/design-baseline.mjs",
     "design:baseline:test": "node --test scripts/design-baseline.test.mjs",
     "design:review:plan": "node scripts/design-baseline.mjs && node scripts/dna-run/plan.mjs",

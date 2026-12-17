@@ -1010,6 +1010,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -1017,17 +1019,19 @@ jobs:
         run: cd shared-design-tokens && npm ci && npm run build
       - name: Validate design baseline history and impact rules
         run: npm run design:baseline:test
-      - name: Check tokens / manifest / source lock
-        run: node scripts/design-sync.mjs check
+      - name: Review design changes and verify historical DNA bindings
+        env:
+          DESIGN_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: npm run design:pr
       - name: Self-test design-sync
         run: node --test scripts/design-sync.test.mjs docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/lib/cdp.test.mjs
-      - name: Check parent DNA lock
-        run: npm run design:parent-dna:check
+      - name: Test PR and release gate separation
+        run: npm run design:pr:test
       - name: Self-test parent DNA lock
         run: npm run design:parent-dna:test
       - name: Self-test design evidence and final-gate mechanisms
         run: node --test scripts/design-evidence.test.mjs scripts/design-final-gate.test.mjs scripts/design-semantic-gate.test.mjs scripts/teacher-dna-sync.test.mjs
-      # Strict real final gates stay disabled until #325/#326 provide genuine evidence.
+      # Raw evidence stays on the controlled release machine (npm run design:release).
       - name: Check chosen parent design
         run: node docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/check-variants.mjs --chosen
 

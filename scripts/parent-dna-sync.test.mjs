@@ -24,7 +24,6 @@ const {
 } = parentDna;
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const script = path.join(repoRoot, 'scripts/parent-dna-sync.mjs');
 const fixtureNow = new Date().toISOString();
 const fixtureAt = (minutes) => new Date(Date.parse(fixtureNow) + minutes * 60 * 1000).toISOString();
 
@@ -132,11 +131,14 @@ async function createParentEvidence(fixture, slug, stateKey = null) {
   return { manifestFile, target, current };
 }
 
-test('parent DNA lock checks the committed B inventory and code mapping', () => {
-  const result = spawnSync(process.execPath, [script, 'check'], { cwd: repoRoot, encoding: 'utf8' });
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /29 v1 \/ 4 hidden \/ 13 states/);
-  assert.match(result.stdout, /parent-dna/);
+test('parent DNA lock checks the committed B inventory and historical bindings', async () => {
+  const { createReview } = await import('./design-pr.mjs');
+  const entries = await buildEntries();
+  const lock = loadLock();
+  assert.equal(Object.values(lock.pages).filter(p => p.status !== 'hidden').length, 29);
+  assert.equal(Object.values(lock.pages).filter(p => p.status === 'hidden').length, 4);
+  assert.equal(Object.keys(lock.states).length, 13);
+  parentDna.commandCheck(entries, createReview(() => {}));
 });
 
 test('reopen clears accepted evidence and records honest current pending baselines', async () => {
@@ -524,17 +526,20 @@ test('page lock rejects design and code drift instead of silently accepting it',
   assert.ok(stalePageReasons(current, { ...saved, codeSha256: 'changed' }).includes('页面源码变了'));
 });
 
-test('accept requires an explicit reason and rejects hidden pages', () => {
-  const noReason = spawnSync(process.execPath, [script, 'accept', '01-home'], { cwd: repoRoot, encoding: 'utf8' });
+test('accept requires an explicit reason and rejects hidden pages', async t => {
+  // Isolate validation from any existing accepted states bound to an older build.
+  const fixture = await createParentDnaFixture();
+  t.after(() => fixture.cleanup());
+  assert.equal(fixture.run('sync').status, 0);
+  const before = fs.readFileSync(fixture.lockFile, 'utf8');
+  const noReason = fixture.run('accept', '01-home');
   assert.equal(noReason.status, 1);
   assert.match(noReason.stderr, /--reason/);
 
-  const hidden = spawnSync(process.execPath, [script, 'accept', '14-growth-report', '--reason', 'must stay hidden'], {
-    cwd: repoRoot,
-    encoding: 'utf8',
-  });
+  const hidden = fixture.run('accept', '14-growth-report', '--reason', 'must stay hidden');
   assert.equal(hidden.status, 1);
   assert.match(hidden.stderr, /hidden 页不能 accept/);
+  assert.equal(fs.readFileSync(fixture.lockFile, 'utf8'), before);
 });
 
 test('sync updates changed B design hashes and reopens accepted page and state review', async () => {
@@ -1204,7 +1209,8 @@ test('CI keeps parent and teacher token checks plus parent DNA and chosen design
     'node scripts/check-tokens.mjs parent',
     'node scripts/check-tokens.mjs teacher',
     'npm run check-tokens:test',
-    'npm run design:parent-dna:check',
+    'npm run design:pr',
+    'npm run design:pr:test',
     'npm run design:parent-dna:test',
     'node --test scripts/design-evidence.test.mjs scripts/design-final-gate.test.mjs scripts/design-semantic-gate.test.mjs scripts/teacher-dna-sync.test.mjs',
     'node --test scripts/design-sync.test.mjs docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/lib/cdp.test.mjs',

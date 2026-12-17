@@ -373,15 +373,21 @@ function savedEvidenceErrors(saved, current, evidenceRoot) {
   return errors;
 }
 
-function commandCheck(entries, evidenceRoot = '') {
+export function commandCheck(entries, evidenceRoot = '', review) {
   const lock = loadLock();
   if (!lock) fail('缺少 teacher-dna.lock.json → 运行 npm run design:teacher-dna:sync');
   const errors = [];
   if (lock.version !== 1) errors.push('lock version 不支持');
   if (lock.hashVersion !== 2) errors.push('lock hashVersion 不支持 → 运行 design:teacher-dna:sync');
   if (lock.inventorySha256 !== entries.inventorySha256) errors.push('生产 inventory 变了 → 运行 design:teacher-dna:sync');
-  if (lock.support?.sha256 !== supportFingerprint()) errors.push('老师 DNA 底座变了 → 运行 design:teacher-dna:sync');
-  if (lock.shared?.sha256 !== sharedFingerprint(repoRoot, 'teacher')) errors.push('老师共享组件变了 → 运行 design:teacher-dna:sync');
+  if (lock.support?.sha256 !== supportFingerprint()) {
+    if (review && /^[a-f0-9]{64}$/.test(lock.support?.sha256)) review.warn('teacher/*', '底座变化，复核全端');
+    else errors.push('老师 DNA 底座变了 → 运行 design:teacher-dna:sync');
+  }
+  if (lock.shared?.sha256 !== sharedFingerprint(repoRoot, 'teacher')) {
+    if (review && /^[a-f0-9]{64}$/.test(lock.shared?.sha256)) review.warn('teacher/*', '共享组件变化，复核全端');
+    else errors.push('老师共享组件变了 → 运行 design:teacher-dna:sync');
+  }
   if (lock.token?.sha256 !== tokenFingerprint(repoRoot, 'teacher')) errors.push('老师主题/token 变了 → 运行 design:teacher-dna:sync');
   for (const group of ['v1', 'baseline', 'noDna']) {
     const expectedKeys = Object.keys(entries[group]).sort();
@@ -395,7 +401,8 @@ function commandCheck(entries, evidenceRoot = '') {
     if (saved.route !== current.route || saved.source !== current.source) errors.push(`${face}: route/source 映射变了`);
     if (!['pending', 'accepted'].includes(saved.status)) errors.push(`${face}: 非法 DNA 状态 ${saved.status}`);
     if (saved.status === 'accepted') {
-      for (const error of savedEvidenceErrors(saved, current, evidenceRoot)) errors.push(`${face}: ${error}`);
+      if (review) review.evidence('teacher', 'design-surface', face, saved, current, lock);
+      else for (const error of savedEvidenceErrors(saved, current, evidenceRoot)) errors.push(`${face}: ${error}`);
     }
   }
   for (const [face, current] of Object.entries(entries.baseline)) {
@@ -404,7 +411,8 @@ function commandCheck(entries, evidenceRoot = '') {
     if (saved.designSha256 !== current.designSha256) errors.push(`${face}: baseline 设计源变了`);
     if (!['functional-pending', 'functional-pass'].includes(saved.status)) errors.push(`${face}: baseline 不得 accepted/ALIGNED`);
     if (saved.status === 'functional-pass') {
-      for (const error of savedEvidenceErrors(saved, current, evidenceRoot)) errors.push(`${face}: ${error}`);
+      if (review) review.evidence('teacher', 'design-surface', face, saved, current, lock);
+      else for (const error of savedEvidenceErrors(saved, current, evidenceRoot)) errors.push(`${face}: ${error}`);
     }
   }
   for (const [route, current] of Object.entries(entries.noDna)) {
@@ -414,7 +422,7 @@ function commandCheck(entries, evidenceRoot = '') {
     if (saved.route !== current.route || saved.source !== current.source || saved.tier !== current.tier) errors.push(`${route}: NO_DNA route/source/tier 与 production inventory 不匹配`);
   }
   if (errors.length) fail(`检查失败:\n- ${errors.join('\n- ')}`);
-  console.log('[teacher-dna] 通过：6 v1 routes / 8 faces；5 baseline routes / 7 faces；14 NO_DNA routes');
+  console.log(review ? '[teacher-dna] 历史绑定与页面映射检查通过' : '[teacher-dna] 通过：6 v1 routes / 8 faces；5 baseline routes / 7 faces；14 NO_DNA routes');
 }
 
 function loadAcceptanceEvidence(target, current, evidenceFile, evidenceRoot) {

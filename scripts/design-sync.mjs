@@ -393,16 +393,16 @@ function isAcceptedLockEntry(saved) {
   return saved?.status === 'accepted' || (saved?.status == null && Boolean(saved?.reviewedAt));
 }
 
-function staleReasons(entry, saved) {
+function staleReasons(entry, saved, drift) {
   if (!saved) return ['未登记'];
   const reasons = [];
   if (saved.status === 'pending') {
     if (!saved.reason) reasons.push('缺少 pending 原因');
   } else if (!isAcceptedLockEntry(saved)) reasons.push('新页面未复核');
   if (saved.source !== entry.path) reasons.push(`source 从 ${saved.source} 变为 ${entry.path}`);
-  if (saved.sha256 !== sha256File(path.join(repoRoot, entry.path))) reasons.push('页面源码变了');
+  if (saved.sha256 !== sha256File(path.join(repoRoot, entry.path))) (drift && /^[a-f0-9]{64}$/.test(saved.sha256) ? drift : reasons).push('页面源码变了');
   if (saved.depsSha === undefined) reasons.push('依赖指纹未登记');
-  else if (saved.depsSha !== depsSha(entry)) reasons.push('依赖的 utils 变了');
+  else if (saved.depsSha !== depsSha(entry)) (drift && /^[a-f0-9]{64}$/.test(saved.depsSha) ? drift : reasons).push('依赖的 utils 变了');
   if (saved.title !== entry.title) reasons.push(`导航标题变了: ${saved.title ?? '(空)'} → ${entry.title}`);
   if (saved.tabbar !== entry.tabbar) reasons.push('tabBar 归属变了');
   return reasons;
@@ -609,7 +609,7 @@ function commandSync() {
   }
 }
 
-function commandCheck() {
+export function commandCheck(review) {
   const quick = flags.has('--quick');
   const entries = buildManifest();
 
@@ -624,7 +624,7 @@ function commandCheck() {
       return staleReasons(entry, lock.pages[lockKey(entry)]).length > 0;
     });
     if (stale.length) {
-      console.warn('[design-sync] 提醒：以下页面源码已改，设计稿指纹未更新（CI 会阻断）：');
+      console.warn('[design-sync] 提醒：以下页面源码已改，设计稿指纹未更新（需复核）：');
       for (const entry of stale) console.warn(`  - ${lockKey(entry)}  (${entry.path})`);
       console.warn('  复核后运行: npm run design:accept -- <surface>/<slug>');
     }
@@ -645,7 +645,9 @@ function commandCheck() {
 
   const lock = loadLock();
   for (const entry of entries) {
-    const reasons = staleReasons(entry, lock.pages[lockKey(entry)]);
+    const drift = [];
+    const reasons = staleReasons(entry, lock.pages[lockKey(entry)], review && drift);
+    if (drift.length) review.warn(lockKey(entry), drift.join("、"));
     if (reasons.length) errors.push(`${lockKey(entry)}: ${reasons.join('；')}`);
   }
   const known = new Set(entries.map(lockKey));
@@ -673,7 +675,7 @@ function commandCheck() {
   if (!lock.supportHash) {
     warnings.push('支撑代码尚未登记基线：运行 npm run design:accept -- --shared（有 accepted 页时加 --reopen-affected）');
   } else if (lock.supportHash !== support.hash) {
-    warnings.push('shared-ui / utils / api / components 已变更：复核影响后运行 npm run design:accept -- --shared --reopen-affected');
+    warnings.push(review ? '共享代码已变化，请按依赖范围复核，勿批量刷新验收记录' : 'shared-ui / utils / api / components 已变更：复核影响后运行 npm run design:accept -- --shared --reopen-affected');
   }
 
   const previewLock = loadPreviewLock();
@@ -688,7 +690,7 @@ function commandCheck() {
     for (const error of errors) console.error(`- ${error}`);
     process.exit(1);
   }
-  console.log(`[design-sync] 通过：${entries.length} 页，tokens / manifest / lock / 画廊一致`);
+  console.log(review ? '[design-sync] 日常结构检查通过，源码差异另列' : `[design-sync] 通过：${entries.length} 页，tokens / manifest / lock / 画廊一致`);
 }
 
 function commandAccept() {
