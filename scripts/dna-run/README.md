@@ -12,6 +12,10 @@
 
 用 `node scripts/dna-run/captures.mjs` 核对本次构建的原始截图及交互记录。结果写入 `_verify/dna-run/captures.json`，按端、目标及状态区分缺失、无效、交互不匹配和已采集。已采集仅用于安排补测，正式通过情况仍以最终门禁为准。
 
+家长端有些页面和独立状态共用同一个目录，例如 `21-tasks` 的空态和 `21-tasks:empty`。首次采集保留 `shot.png`、`capture.json`、`interaction.json`。若首次交互属于独立状态，页面必须另行执行交互，分别保存 `page-second-shot.png`、`page-repeat.json`、`page-repeat-interaction.json`。不要改写首次交互的目标或复制截图冒充复测。
+
+清点会核对两次交互的目标、状态、路由、构建、截图指纹、测量数据和时间顺序。缺少第二次记录时只计独立状态。复测材料损坏时保留首次结果，检查失败的文件再决定是否补采。只从固定文件名读取第二张图，不跟随元数据里的路径。该检查不会生成正式清单或修改 DNA 锁。
+
 从仓库根目录执行 `node scripts/dna-run/test-build.mjs teacher` 或 `node scripts/dna-run/test-build.mjs parent`。脚本只为构建子进程传入对应的 `.env.test` 配置，调用原有正式构建会话并检查产物中的测试域名、AppID 与域名校验开关。仅核对已构建产物时追加 `--check-only`。
 
 正式构建完成后运行 `node scripts/dna-run/stamp.mjs parent` 或 `node scripts/dna-run/stamp.mjs teacher`，逐项调用项目原有的指纹校验和登记函数。已有指纹全部一致时跳过写入，支持中断后续跑。等待最后一项完成再连接开发者工具，避免构建目录的变更打断截图。该命令只登记构建指纹，不写验收结论。
