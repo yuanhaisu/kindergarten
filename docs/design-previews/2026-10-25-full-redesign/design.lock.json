@@ -61,14 +61,14 @@
     },
     "teacher/05-growth-create": {
       "source": "teacher/src/pages/growth/create.vue",
-      "sha256": "85c86b0481ed2bd68c0792b33d7198e90ab3a4d025985ca442a99da482307d7d",
-      "depsSha": "bf41861961eac803132603f103dba9706ac25c9a888b36b1a4529a9ec1e9caf1",
+      "sha256": "c78ca6574afeb07ba2cc5f844a7ae643fa282166a8a01addaf629dab4792f61e",
+      "depsSha": "b0bd22ff8d0efaecf9c7cf90fc38d7e15bfe168d9b8cee6fe540b61266e99b41",
       "title": "添加成长记录",
       "tabbar": false,
       "status": "accepted",
       "reviewedAt": "2026-12-17",
-      "codeCommit": "ca0306fc",
-      "reason": "ca0306fc 核对成长与任务状态、页面指纹、原型渲染和回归测试。正式视觉仍独立复核"
+      "codeCommit": "4b9980c0",
+      "reason": "gate-growth-publication：核对提交待审、免审、再次填写和底栏同步，31 项页面回归通过。仅常规同步，正式 DNA 与新包真机另验。"
     },
     "teacher/06-growth-detail": {
       "source": "teacher/src/pages/growth/detail.vue",
