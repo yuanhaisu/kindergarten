@@ -176,6 +176,15 @@
         "parent/22-tasks-detail": "操作说明与实际修改和撤回权限一致",
         "parent/13-growth-album": "转班前后分月展示，使用不同测试素材验证"
       }
+    },
+    {
+      "version": "platform-demo-1218",
+      "status": "candidate",
+      "snapshot": "platform-demo-1218",
+      "note": "docs/design-changes/2026-12-18-demo-center.md",
+      "targets": {
+        "platform-admin/platform/index": "独立演示环境的准备、互斥、待办恢复与异常重试，桌面及窄屏已自查"
+      }
     }
   ]
 }

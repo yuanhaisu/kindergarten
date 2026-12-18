@@ -1,0 +1,17 @@
+USE kindergarten_demo;
+CREATE TABLE demo_workspace (
+ id INT PRIMARY KEY, school BIGINT UNSIGNED NOT NULL DEFAULT 0,
+ template VARCHAR(32) NOT NULL DEFAULT '', roster JSON,
+ until_at DATETIME NULL, revision BIGINT NOT NULL DEFAULT 0,
+ marker VARCHAR(40) NOT NULL
+);
+INSERT INTO demo_workspace (id,marker) VALUES (1,'isolated-sunflower-v1');
+CREATE TABLE demo_runs (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, school BIGINT UNSIGNED NOT NULL,
+ actor VARCHAR(64) NOT NULL, action VARCHAR(32) NOT NULL, created_at DATETIME NOT NULL
+);
+CREATE TABLE demo_items (
+ school BIGINT UNSIGNED NOT NULL, slot VARCHAR(100) NOT NULL,
+ run_id BIGINT UNSIGNED NOT NULL, record_id BIGINT UNSIGNED NOT NULL,
+ PRIMARY KEY(school,slot)
+);

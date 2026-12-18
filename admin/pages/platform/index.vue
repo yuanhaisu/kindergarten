@@ -10,6 +10,8 @@
       <el-button :loading="loading" @click="load">刷新</el-button>
     </div>
 
+    <DemoWorkbench v-if="demoEnabled" />
+
     <el-alert v-if="error" type="error" :closable="false" show-icon>
       <template #title>{{ error }}</template>
       <el-button link type="primary" @click="load">重试</el-button>
@@ -140,12 +142,14 @@
 </template>
 
 <script setup lang="ts">
+import DemoWorkbench from '~/components/platform/DemoWorkbench.vue'
 import { AlarmClock, CircleCheck, Coin, Money, OfficeBuilding, Wallet } from '@element-plus/icons-vue'
 import { getDashboard, type PlatformDashboard } from '~/api/platform/dashboard'
 import { formatDate, formatMoney } from '~/utils/format'
 
 definePageMeta({ layout: 'platform' })
 
+const demoEnabled = useRuntimeConfig().public.demoCenter === 'on'
 const data = ref<PlatformDashboard | null>(null)
 const loading = ref(false)
 const error = ref('')

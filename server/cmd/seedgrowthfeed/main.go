@@ -6,15 +6,7 @@
 // 全班/个体、多孩切换），且必须幂等——seedgrowth 不幂等，重跑会翻倍、让月分组与
 // 计数验证得出假结论。
 //
-// 目标账号：uid=11 / 手机号 13900010001 / 学生 4 / 班级 6 / 园所 4
-// （摸底结论：uid 12 的孩子在 class 1，可见记录为 0，不能用它验证）
-//
-// 用法:
-//
-//	SEED_ALLOW_DEMO=1 go run ./cmd/seedgrowthfeed           # 幂等灌入
-//	SEED_ALLOW_DEMO=1 SEED_ALLOW_DESTRUCTIVE=1 go run ./cmd/seedgrowthfeed -reset  # 清除本命令造的数据
-//
-// 数据标记：记录正文以 R1| … R4| 开头，学生学号 SEED-S2，据此识别与清理。
+// 仅用于旧验收样本。前缀无法确认数据归属，禁止重置。
 package main
 
 import (
@@ -82,10 +74,10 @@ var specs = []seedSpec{
 func main() {
 	seedutil.RequireDemoOptIn("seedgrowthfeed")
 
-	reset := flag.Bool("reset", false, "清除本命令造的验证数据")
+	reset := flag.Bool("reset", false, "已禁用，无法安全识别旧数据")
 	flag.Parse()
 	if *reset {
-		seedutil.RequireDestructiveOptIn("seedgrowthfeed -reset")
+		log.Fatal("旧数据无批次归属，禁止重置。请使用独立演示环境。")
 	}
 
 	cfg, err := config.Load(seedutil.ConfigPath())
@@ -99,84 +91,14 @@ func main() {
 		log.Fatalf("连接数据库失败: %v", err)
 	}
 
-	if *reset {
-		resetSeed(db)
-		return
-	}
 	seed(db)
 }
 
-func resetSeed(db *gorm.DB) {
-	// 只删带标记的数据，不碰真实记录。
-	marks := []string{"R1|", "R2|", "R3|", "R4|"}
-	var logs []domain.GrowthDailyLog
-	if err := db.Where("kindergarten_id = ?", kindergartenID).Find(&logs).Error; err != nil {
-		log.Fatalf("查询记录失败: %v", err)
-	}
-	ids := make([]uint64, 0, len(logs))
-	for _, l := range logs {
-		for _, m := range marks {
-			if strings.HasPrefix(l.Content, m) {
-				ids = append(ids, l.ID)
-				break
-			}
-		}
-	}
-	if len(ids) > 0 {
-		// 全部 Unscoped 硬删：这些表都带 BaseModel/SoftDeleteModel，软删会留残留行，
-		// 重跑时 Count 把它们算进去，导致附件/评论数量与预期不符。
-		for _, tbl := range []any{&domain.GrowthMedia{}, &domain.GrowthLike{}, &domain.GrowthComment{}, &domain.GrowthLogStudent{}} {
-			if err := db.Unscoped().Where("log_id IN ?", ids).Delete(tbl).Error; err != nil {
-				log.Fatalf("清理关联表失败: %v", err)
-			}
-		}
-		if err := db.Unscoped().Where("id IN ?", ids).Delete(&domain.GrowthDailyLog{}).Error; err != nil {
-			log.Fatalf("清理记录失败: %v", err)
-		}
-	}
-
-	// 兜底：清掉指向已删记录的孤儿关联。只可能由「先软删关联、再硬删记录」的旧清理
-	// 路径产生（外键在 growth_media.log_id 上并不存在，所以这类残留不会被 DB 拦住）。
-	for _, tbl := range []any{&domain.GrowthMedia{}, &domain.GrowthLike{}, &domain.GrowthComment{}, &domain.GrowthLogStudent{}} {
-		if err := db.Unscoped().Where("log_id IS NOT NULL AND log_id NOT IN (SELECT id FROM growth_daily_logs)").
-			Delete(tbl).Error; err != nil {
-			log.Fatalf("清理孤儿关联失败: %v", err)
-		}
-	}
-	// 只删自己造的那个学生及其家长关联；不要顺手清「所有孤儿关联」——
-	// 那会误删别的历史遗留数据，超出本命令的职责。
-	var seedStudent domain.Student
-	if err := db.Unscoped().Where("student_no = ?", newStudentNo).First(&seedStudent).Error; err == nil {
-		// 必须 Unscoped 硬删：StudentParent 走 BaseModel 软删，行留在表里，
-		// students 的 ON DELETE RESTRICT 外键仍会拦住删除。
-		if err := db.Unscoped().Where("student_id = ?", seedStudent.ID).Delete(&domain.StudentParent{}).Error; err != nil {
-			log.Fatalf("清理种子学生关联失败: %v", err)
-		}
-		if err := db.Unscoped().Where("id = ?", seedStudent.ID).Delete(&domain.Student{}).Error; err != nil {
-			log.Fatalf("清理种子学生失败: %v", err)
-		}
-	}
-
-	fmt.Printf("已清理种子记录 %d 条及关联数据。\n", len(ids))
-}
-
 func seed(db *gorm.DB) {
-	// 1) 家长昵称：uid 11 的 nickname 在库里是 8 个 U+FFFD（双编码损坏，原文不可恢复）。
-	//    不修的话卡片显示乱码，会被误判成渲染 bug。
-	var parent domain.User
-	if err := db.First(&parent, parentUserID).Error; err != nil {
-		log.Fatalf("找不到家长 uid=%d（请确认库是 kindergarten 且已有种子账号）: %v", parentUserID, err)
+	var linked int64
+	if err := db.Model(&domain.StudentParent{}).Where("student_id=? AND user_id=? AND student_id IN (?)", existingStudent, parentUserID, db.Model(&domain.Student{}).Select("id").Where("kindergarten_id=? AND class_id=?", kindergartenID, classID)).Count(&linked).Error; err != nil || linked != 1 {
+		log.Fatal("演示家庭不属于指定园所班级")
 	}
-	if strings.ContainsRune(parent.Nickname, '�') || parent.Nickname == "" {
-		if err := db.Model(&domain.User{}).Where("id = ?", parentUserID).
-			Update("nickname", "王小明妈妈").Error; err != nil {
-			log.Fatalf("修复家长昵称失败: %v", err)
-		}
-		fmt.Printf("✓ 修复家长 uid=%d 昵称（原为损坏字符/空）→ 王小明妈妈\n", parentUserID)
-	} else {
-		fmt.Printf("✓ 家长昵称正常：%s\n", parent.Nickname)
-	}
-
 	// 2) 多孩：造第二个孩子并绑给 uid 11，用于「切换孩子」验证。
 	s2 := ensureStudent(db)
 	if err := ensureStudentParent(db, parentUserID, s2.ID, domain.RelationMother); err != nil {
@@ -204,7 +126,7 @@ func seed(db *gorm.DB) {
 
 func ensureStudent(db *gorm.DB) domain.Student {
 	var s domain.Student
-	err := db.Where("student_no = ?", newStudentNo).First(&s).Error
+	err := db.Where("kindergarten_id = ? AND student_no = ?", kindergartenID, newStudentNo).First(&s).Error
 	if err == nil {
 		return s
 	}

@@ -8,6 +8,7 @@ import (
 	"github.com/casbin/casbin/v2"
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
+	"gorm.io/gorm"
 
 	"kindergarten-server/internal/auth"
 	"kindergarten-server/internal/config"
@@ -70,6 +71,7 @@ func NewRouter(h *AppHandler, e *casbin.Enforcer, secret JWTSecret, platformSecr
 		platformG := v1.Group("/platform")
 		platformG.Use(middleware.PlatformAuth([]byte(platformSecret), h.tokenRevoker, h.platformEpochs))
 		platformG.Use(middleware.CasbinRBAC(e))
+		registerDemo(r, platformG, h.demoDB)
 		{
 			platformG.POST("/auth/logout", h.inner.PlatformLogout)
 			platformG.GET("/dashboard", h.inner.PlatformDashboard)
@@ -812,7 +814,8 @@ func registerDoctorRoutes(dg *gin.RouterGroup, h *handler.Handler) {
 }
 
 type AppHandler struct {
-	inner *handler.Handler
+	demoDB *gorm.DB
+	inner  *handler.Handler
 	// tokenRevoker 由认证服务提供，AuthJWT 用它校验登出黑名单；两处必须是同一份存储。
 	tokenRevoker auth.TokenRevoker
 	// tenantEpochs 由认证服务提供，AuthJWT 用它拒绝改密/重置/删除前的旧凭证（#182）。

@@ -10,6 +10,7 @@ import (
 	"os"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	gormlogger "gorm.io/gorm/logger"
@@ -99,6 +100,9 @@ func RequireDestructiveOptIn(command string) {
 }
 
 func demoOptInError(command, target string) error {
+	if strings.HasSuffix(strings.ToLower(target), "/kindergarten_demo") {
+		return fmt.Errorf("%s 禁止操作演示工作台专库，请使用 cmd/demo", command)
+	}
 	if os.Getenv(envAllowDemo) == "1" {
 		return nil
 	}
@@ -107,6 +111,9 @@ func demoOptInError(command, target string) error {
 }
 
 func destructiveOptInError(command, target string) error {
+	if strings.HasSuffix(strings.ToLower(target), "/kindergarten_demo") {
+		return fmt.Errorf("%s 禁止操作演示工作台专库，请使用 cmd/demo", command)
+	}
 	if os.Getenv(envAllowDestructive) != "1" {
 		return fmt.Errorf("%s 会删除并重建数据；确认目标库后设置 %s=1 再运行（目标：%s）",
 			command, envAllowDestructive, target)
