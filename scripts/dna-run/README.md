@@ -67,3 +67,11 @@ npm run design:review:test
 - 历史复核只接受与当前本地构建一致的截图。第四轮旧版家长端元数据缺少单页设计指纹时，使用构建级设计指纹和当前参考图。历史结果不代表本次实时状态。
 - 参考图、原图或配色脚本内容变化会使相应缓存失效。配色只用于筛查，需结合内容、布局及交互人工判断。工具执行成功返回 0，即使配色存在差异。预检、测试、采集或分析失败返回非零。
 - 除老师端 07 的详情跳转与照片预览外，其他详情跳转、图片保存、下载域名、读屏与真机行为需另验。正式验收仍使用已有的 design:parent-dna:final:check 和 design:teacher-dna:final:check。
+
+## 只读比较
+
+双端测试构建完成并登记对象后运行 `npm run design:compare`。结果写入本机 `_verify/dna-run/compare.json`。正式校验存在问题时仍返回非零。此命令不发送图片、不修改锁、不代替 `npm run design:release`。
+
+可选环境变量 `DESIGN_PREVIOUS_ROOT` 指向冻结目录，下面分别保存 teacher/design-build.json 和 parent/design-build.json。每个对象的 delta 只比较六项构建指纹，用于排查影响。unbound 列出旧依赖摘要未覆盖的显式 .mjs 工具依赖，须另行复核。未提供旧构建时省略 delta。
+
+状态 review 需要核对差异，recapture 需要补拍或修复交互证据，candidate 只代表历史绑定检查和当前截图、交互对照满足复查条件。仍需核对独立评审异议、批准记录以及真机结果。补拍后重新执行，不混用其他构建的原图。

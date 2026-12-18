@@ -1,10 +1,12 @@
 {
-  "scope": "A12 capture unchanged. Review only covers HTTP session stub, dual validator and 24 teacher sync entries. No new runtime acceptance.",
-  "helper": "9f19f425abd7f9cdf5be996198693c1659eb1a9495761ee103eae27a21dc487c",
+  "scope": "A12 capture unchanged. HTTP session stub, dual validator, teacher sync entries and per-shot timing validation. Profile lookup verifies the archived single-page manifest and the unique independent 31-profile target in the 1218 bundle.",
+  "helper": "37f0b419452a463b977e75265c42d6164e3335e7b88b306e47115ea47fbafd87",
+  "previousValidator": "89a57d765b9bb173617f99bf30810b265b243379a9d1fd2685a33a6efb10da36",
   "current": {
     "parent/tests/http-session.test.mjs": "13975c360e813019514561b19a1fe8045e72470aef3bbe1f6b45ddd307e15a3d",
-    "parent/tests/a12-evidence-bundle.test.mjs": "89a57d765b9bb173617f99bf30810b265b243379a9d1fd2685a33a6efb10da36",
-    "docs/design-previews/2026-10-25-full-redesign/design.lock.json": "1cea352867572800570bd4c8fa0ad9a633d6efa6e957dd3305338b48b9eef5c2"
+    "parent/tests/a12-evidence-bundle.test.mjs": "1698598a44d51a9b627e5e26b25d3b6ad5ca9384693f330d46590f7db7fffb20",
+    "docs/design-previews/2026-10-25-full-redesign/design.lock.json": "03fb952de20ca26aa971fbe2766d12e7eb8cad92ec453793a76c684ed9971000",
+    "scripts/design-evidence.mjs": "5cf796a26cde65cd0054bd5a55bb04943a25e7109e07d09b82738e70a024a959"
   },
   "previousLocks": [
     {
@@ -34,6 +36,23 @@
         "teacher/16-album-index",
         "teacher/17-more-index"
       ]
+    },
+    {
+      "sha256": "1cea352867572800570bd4c8fa0ad9a633d6efa6e957dd3305338b48b9eef5c2",
+      "revision": "e106f6fd",
+      "nextChanges": [
+        "teacher/10-tasks-detail"
+      ]
+    }
+  ],
+  "previousHelpers": [
+    {
+      "sha256": "4bfddd895d81c915efa2fb4c3d1aee24f19186e38860ff7cf33c900e56faa226",
+      "revision": "1218-before-profile-registration"
+    },
+    {
+      "sha256": "9f19f425abd7f9cdf5be996198693c1659eb1a9495761ee103eae27a21dc487c",
+      "revision": "a7fce33b"
     }
   ]
 }

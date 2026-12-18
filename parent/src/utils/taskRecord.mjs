@@ -161,6 +161,16 @@ export function taskWaitingHelper(task, today = "") {
       ? "任务已结束，你的提交和老师的回应都已保留。"
       : "任务已结束，你的提交已保留；老师未回应。"
   }
+  if (task?.current_checkin && !task.current_checkin.withdrawn) {
+    const modify = Boolean(task.can_modify) && submissionMode(task, today) === "modify"
+    const withdraw = Boolean(task.can_withdraw)
+    if (!modify || !withdraw) {
+      const message = task.responded ? "老师的回应已显示。" : "老师回应后会显示在这里。"
+      if (modify) return message + "你可以修改提交。"
+      if (withdraw) return message + "你可以撤回提交。"
+      return message
+    }
+  }
   if (task?.responded) {
     return isLateWindow(task, today)
       ? "老师的回应已显示。任务允许补交；管理端结束前仍可以修改或撤回。"

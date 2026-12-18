@@ -499,6 +499,8 @@ test("等待说明区分已结束未回应与已补交已回应", () => {
     allow_late_submission: true,
     submitted_current_period: true,
     responded: true,
+    can_modify: true,
+    can_withdraw: true,
     current_checkin: { date: "2026-12-04", withdrawn: false }
   }, TODAY), "老师的回应已显示。任务允许补交；管理端结束前仍可以修改或撤回。")
   assert.equal(taskWaitingHelper({
@@ -506,6 +508,8 @@ test("等待说明区分已结束未回应与已补交已回应", () => {
     end_date: "2026-12-03",
     allow_late_submission: true,
     submitted_current_period: true,
+    can_modify: true,
+    can_withdraw: true,
     current_checkin: { date: "2026-12-04", withdrawn: false }
   }, TODAY), "任务允许补交，老师仍可回应；管理端结束前仍可以修改或撤回。")
 })

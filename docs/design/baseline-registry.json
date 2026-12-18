@@ -132,6 +132,50 @@
         "parent/15-album-index": "首本展示精选相册，不限定月份，单本和多本渲染测试通过",
         "parent/29-settings": "园所通知独立写入，班内共享保留常开说明，七个开关和单键写入测试通过"
       }
+    },
+    {
+      "version": "teacher-tasks-1218",
+      "snapshot": "teacher-tasks-1218",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-18-task-review.md",
+      "targets": {
+        "teacher/10-tasks-detail": "模拟器验证已结束空任务保留编辑入口，不显示转发及海报"
+      }
+    },
+    {
+      "version": "parent-tasks-1218",
+      "snapshot": "parent-tasks-1218",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-18-task-review.md",
+      "targets": {
+        "parent/21-tasks": "共用任务工具模块，模拟器复核列表、未绑定和切换孩子后的详情归属",
+        "parent/22-tasks-detail": "按实际修改和撤回权限提示，模拟器复核已回应状态，渲染测试覆盖受限状态",
+        "parent/13-growth-album": "仅更换转班测试素材，模拟器验证两个月份展示不同图片"
+      }
+    },
+    {
+      "version": "teacher-tasks-reviewed-1218",
+      "from": "teacher-tasks-1218",
+      "status": "approved",
+      "approvedBy": "Codex（项目负责人在本轮会话中委托选择本地收口方案）",
+      "note": "docs/design-changes/2026-12-18-task-review.md",
+      "approval": "docs/design-changes/2026-12-18-task-approval.md",
+      "targets": {
+        "teacher/10-tasks-detail": "已结束且不可补交的空任务不引导分享，保留编辑入口"
+      }
+    },
+    {
+      "version": "parent-tasks-reviewed-1218",
+      "from": "parent-tasks-1218",
+      "status": "approved",
+      "approvedBy": "Codex（项目负责人在本轮会话中委托选择本地收口方案）",
+      "note": "docs/design-changes/2026-12-18-task-review.md",
+      "approval": "docs/design-changes/2026-12-18-task-approval.md",
+      "targets": {
+        "parent/21-tasks": "按任务有效状态分组并保留当前孩子上下文",
+        "parent/22-tasks-detail": "操作说明与实际修改和撤回权限一致",
+        "parent/13-growth-album": "转班前后分月展示，使用不同测试素材验证"
+      }
     }
   ]
 }

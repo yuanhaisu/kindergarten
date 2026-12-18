@@ -747,9 +747,9 @@ onPullDownRefresh(refreshAll)
         <view v-if="loadError" class="error-strip" @click="retryAll">{{ loadError }} · 显示上次结果，点击重试</view>
 
         <view v-if="isEmpty" class="state-panel">
-          <text class="state-title">还没有家长提交</text>
-          <text class="state-desc">把任务发给家长，提交后会出现在这里。</text>
-          <view class="state-actions">
+          <text class="state-title">{{ taskActive ? "还没有家长提交" : "任务已结束" }}</text>
+          <text class="state-desc">{{ taskActive ? "把任务发给家长，提交后会出现在这里。" : "本次任务没有提交记录。" }}</text>
+          <view v-if="taskActive" class="state-actions">
             <button class="state-action" open-type="share" :disabled="!sharePoster">转发给家长</button>
             <view class="state-action is-secondary" @click="shareTaskCard">保存海报</view>
           </view>

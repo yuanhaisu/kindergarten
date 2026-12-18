@@ -1,4 +1,5 @@
 import test from "node:test"
+import { recordPermissions } from "../../scripts/dna-run/parent-fixtures.mjs"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
@@ -310,6 +311,7 @@ test("任务详情覆盖等待、回应、修改、撤回、未绑定、不存�
 
   const respondedTask = {
     ...waitingTask,
+    ...recordPermissions({ submitted: true, ended: false }),
     responded: true,
     current_checkin: { ...submittedCheckin, response_id: 30 },
     responses: [{
@@ -328,6 +330,20 @@ test("任务详情覆盖等待、回应、修改、撤回、未绑定、不存�
   assert.match(respondedHtml, /老师的回应/)
   assert.match(respondedHtml, /观察得很仔细。/)
   assert.doesNotMatch(respondedHtml, /⭐|🌟/)
+  assert.match(respondedHtml, /修改或撤回/)
+  assert.match(respondedHtml, /action-row/)
+  for (const [modify, withdraw] of [[false, false], [true, false], [false, true]]) {
+    const limited = createDetailHarness(t, {
+      ...respondedTask, can_modify: modify, can_withdraw: withdraw
+    })
+    await limited.api.loadData(7)
+    const html = await limited.render()
+    assert.equal(html.includes("action-row"), modify || withdraw)
+    const helper = html.match(/class="helper-text"[^>]*>([^<]*)</)?.[1]
+    assert.ok(helper)
+    assert.equal(helper.includes("修改"), modify)
+    assert.equal(helper.includes("撤回"), withdraw)
+  }
 
   const editing = createDetailHarness(t, waitingTask)
   await editing.api.loadData(7)

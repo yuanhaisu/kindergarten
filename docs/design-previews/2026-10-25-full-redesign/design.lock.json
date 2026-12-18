@@ -116,14 +116,14 @@
     },
     "teacher/10-tasks-detail": {
       "source": "teacher/src/pages/tasks/detail.vue",
-      "sha256": "d7708419295c88e096fe4f37870e40b688535173f806a798014a1ca7cb804e32",
-      "depsSha": "0dd6563b9dac00a9dc8f7f5e6341d47759bae7b0ea2db08153cc869a093f6dc6",
+      "sha256": "ceea64ef522d23fbcb351e1baa14fd6bbb1d938a0b6c14aa0bada2d3472925ac",
+      "depsSha": "fd103c2b5637c75213c814f6068d13fdbc130f28104f7fc6af73709b5b175a77",
       "title": "任务回应",
       "tabbar": false,
       "status": "accepted",
-      "reviewedAt": "2026-12-17",
-      "codeCommit": "ca0306fc",
-      "reason": "ca0306fc 核对成长与任务状态、页面指纹、原型渲染和回归测试。正式视觉仍独立复核"
+      "reviewedAt": "2026-12-18",
+      "codeCommit": "ca0306fc-dirty",
+      "reason": "已结束空任务展示结束说明和编辑入口，隐藏转发与海报。已复核模拟器空状态、有效期及补交边界，正式验收待复核。"
     },
     "teacher/10a-tasks-create": {
       "source": "teacher/src/pages/tasks/create.vue",

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
 const files = {
+  "scripts/design-evidence.mjs": "design-evidence.txt",
   "parent/tests/http-session.test.mjs": "http-session.txt",
   "parent/tests/a12-evidence-bundle.test.mjs": "validator.txt",
   "docs/design-previews/2026-10-25-full-redesign/design.lock.json": "design.lock.json",
@@ -11,8 +12,42 @@ const files = {
 const read = file => readFileSync(file, "utf8").replaceAll("\r\n", "\n")
 const digest = text => createHash("sha256").update(text).digest("hex")
 
+export function profileTargets(root, ref) {
+  const previous = "docs/design-evidence/parent/31-profile.json"
+  const bytes = readFileSync(join(root, previous))
+  assert.equal(digest(bytes), "eb20909e99098d2a1324c3944b3e26090f541e6b2741f0a031975f87eaf4b8d6")
+  const old = JSON.parse(bytes).targets
+  assert.equal(old.length, 1)
+  assert.equal(old[0].targetId, "31-profile")
+  if (ref.manifest === previous) {
+    assert.equal(digest(bytes), ref.sha256)
+    return old
+  }
+  assert.equal(ref.manifest, "docs/design-evidence/parent/review-1218.json")
+  assert.equal(ref.targetId, "31-profile")
+  assert.equal(ref.targetType, "page")
+  assert.equal(ref.surface, "parent")
+  const current = readFileSync(join(root, ref.manifest))
+  assert.equal(digest(current), ref.sha256)
+  const targets = JSON.parse(current).targets.filter(item => item.targetId === ref.targetId)
+  assert.equal(targets.length, 1)
+  assert.equal(targets[0].build.sha256, "e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7")
+  return targets
+}
+
 export function verifyDelta(snapshot, original, current) {
-  if (snapshot === "http-session.txt") {
+  if (snapshot === "design-evidence.txt") {
+    // Line numbers refer only to the pinned A12 snapshot. Undo precisely
+    // the audited import, primary-shot predicate and comparison operand.
+    const lines = current.split("\n")
+    assert.equal(lines[13], "import { isDeepStrictEqual } from 'node:util';")
+    assert.equal(digest(lines.splice(800, 10).join("\n")), "4a3ca23bea5b25dbac77609a4eca0de1a6b45dc95ca08427c40a99c0fa099085")
+    lines.splice(13, 1)
+    const before = original.split("\n")[806]
+    assert.equal(lines[806], before.replaceAll("latestScreenshot", "boundCapture"))
+    lines[806] = before
+    assert.ok(lines.join("\n") === original, "unexpected change outside the reviewed timing rule")
+  } else if (snapshot === "http-session.txt") {
     const stub = "    getSessionVersion: () => 0,\n"
     assert.equal(current.split(stub).length, 2, "expected exactly one session stub")
     assert.equal(current.replace(stub, ""), original, "unexpected HTTP harness change")
@@ -29,7 +64,15 @@ export function verifyDelta(snapshot, original, current) {
     const check = '    assert.equal(sha256Canonical(join(ROOT, name)), expected, `${name} canonical source hash`)'
     const updated = original.replace(check, "    if (!verifyRevision(ROOT, name, expected)) {\n  " + check + "\n    }")
     assert.notEqual(updated, original)
-    assert.equal(current, 'import { verifyRevision } from "./a12-source-revisions.mjs"\n' + updated)
+    const lookup = [
+      '  assert.equal(page.evidence.manifest, "docs/design-evidence/parent/31-profile.json")',
+      '  const path = join(ROOT, page.evidence.manifest)',
+      '  assertBytes(path, page.evidence.sha256, "独立的个人页验收清单")',
+      '  const targets = readJson(path).targets',
+    ].join("\n")
+    assert.ok(updated.includes(lookup))
+    assert.equal(current, 'import { profileTargets, verifyRevision } from "./a12-source-revisions.mjs"\n' +
+      updated.replace(lookup, "  const targets = profileTargets(ROOT, page.evidence)"))
   }
 }
 

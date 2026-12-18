@@ -14,7 +14,11 @@ function sha256(path) {
 }
 
 function checkAcceptance(entry, id, type) {
-  assert.match(entry.reason, /#325/)
+  if (entry.evidence?.manifest === "docs/design-evidence/parent/review-1218.json") {
+    assert.equal(entry.reason, "close-miniapp-review 2026-12-18，29 页及 13 独立状态完成本次测试构建复核")
+  } else {
+    assert.match(entry.reason, /#325/)
+  }
   assert.equal(entry.codeSha256, sha256(join(ROOT, entry.source)), id)
   assert.ok(entry.depsSha, id)
   if (entry.status === "pending") {

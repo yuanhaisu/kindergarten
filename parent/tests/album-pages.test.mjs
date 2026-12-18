@@ -1,4 +1,5 @@
 import test from "node:test"
+import { transferHistory } from "../../scripts/dna-run/parent-fixtures.mjs"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
@@ -324,6 +325,21 @@ test("13 单孩家庭可自动解析，转班后接口返回的历史月份继�
   assert.ok(h.calls.some(([name, params]) => name === "growthAlbum" && params.student_id === 7))
   assert.match(await h.render(), /9 月/)
   assert.match(await h.render(), /history-thumb\.jpg/)
+})
+
+test("13 转班前后的月份展示不同测试图片", async (t) => {
+  const h = createHarness(t, growthAlbumPage, {
+    initialSid: null,
+    students: [{ id: 7, name: "乐乐", class_name: "小一班" }],
+    growthAlbum: transferHistory()
+  })
+  await h.load()
+  assert.ok(h.calls.some(([name, params]) => name === "growthAlbum" && params.student_id === 7))
+  const html = await h.render()
+  assert.match(html, /12 月[\s\S]*3 月/)
+  const photos = transferHistory().groups.map(group => group.media[0].thumb_url)
+  assert.notEqual(photos[0], photos[1])
+  for (const photo of photos) assert.ok(html.includes(photo))
 })
 
 test("15 班级相册迁移 DNA B，默认展示精选与两列相册网格", async (t) => {

@@ -442,24 +442,37 @@ test("详情统计缺失或 null 显示暂不可用，真实队列 fallback 仍�
   assert.doesNotMatch(harness.text(), /0\/0/)
 })
 
-test("无提交时只保留一组分享和海报操作，仍可编辑任务", async (t) => {
-  const harness = createDetailHarness(t, {
-    fetchTeacherTaskDetail: async () => ({
-      data: {
-        task: recordTask,
-        stats: { current_participant_count: 0, total_students: 1, unsubmitted_count: 1 },
-        checkins: { list: [], total: 0 }
-      }
+for (const [label, status, endDate, allowLate, active] of [
+  ["截止当天", 1, "2026-12-05", false, true],
+  ["已截止且不允许补交", 1, "2026-12-04", false, false],
+  ["已截止且允许补交", 1, "2026-12-04", true, true],
+  ["手动关闭且曾允许补交", 0, "2026-12-04", true, false]
+]) {
+  test(`无提交 · ${label} · 保留编辑入口，仅有效任务可以引导提交`, async (t) => {
+    const harness = createDetailHarness(t, {
+      fetchTeacherTaskDetail: async () => ({
+        data: {
+          task: { ...recordTask, status, end_date: endDate, allow_late_submission: allowLate },
+          stats: { current_participant_count: 0, total_students: 1, unsubmitted_count: 1 },
+          checkins: { list: [], total: 0 }
+        }
+      })
     })
+    harness.load({ id: "7", from: "09" })
+    await flush()
+    const text = harness.text()
+    assert.match(text, /编辑任务/)
+    if (active) {
+      assert.match(text, /还没有家长提交/)
+      assert.equal(text.match(/保存海报/g)?.length, 1)
+      assert.equal(text.match(/转发给家长|分享任务/g)?.length, 1)
+    } else {
+      assert.match(text, /已结束/)
+      assert.match(text, /本次任务没有提交记录/)
+      assert.doesNotMatch(text, /保存海报|转发给家长|分享任务|把任务发给家长|提交后会出现/)
+    }
   })
-  harness.load({ id: "7", from: "09" })
-  await flush()
-  const text = harness.text()
-  assert.match(text, /还没有家长提交/)
-  assert.match(text, /编辑任务/)
-  assert.equal(text.match(/保存海报/g)?.length, 1)
-  assert.equal(text.match(/转发给家长|分享任务/g)?.length, 1)
-})
+}
 
 test("原生分享 payload 使用合成海报并打开老师端分享落地页", async (t) => {
   const harness = createDetailHarness(t, {
