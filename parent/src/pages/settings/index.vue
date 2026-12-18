@@ -26,7 +26,7 @@ const ICON = {
 const SWITCH_COLOR = "#173220"
 
 const NOTIFICATION_ROWS = [
-  { key: "notice_push", label: "通知推送" },
+  { key: "notice_push", label: "园所通知" },
   { key: "leave_push", label: "请假通知" },
   { key: "pickup_push", label: "接送通知" },
   { key: "growth_push", label: "成长记录" },
@@ -259,7 +259,7 @@ onLoad(loadData)
               </view>
             </view>
           </view>
-          <text class="group-note">关闭后消息仍会保留在消息列表，只是不再提醒。</text>
+          <text class="group-note">各类提醒可单独设置。关闭后仍可在消息列表查看该类消息。</text>
         </view>
 
         <view class="settings-group">
@@ -293,7 +293,7 @@ onLoad(loadData)
               <view class="row-copy">
                 <text class="row-label">班内共享</text>
                 <text class="row-desc">
-                  孩子的照片会出现在本班其他家长可见的班级相册中；班内共享常开，不提供关闭入口。
+                  本班其他家长可在班级相册中看到孩子的照片。此项无法关闭。
                 </text>
               </view>
               <view class="row-tail">
@@ -301,7 +301,7 @@ onLoad(loadData)
               </view>
             </view>
           </view>
-          <text class="group-note">手机号开关仅影响老师查看；班级相册对同班家长可见。</text>
+          <text class="group-note">手机号开关仅影响老师能否查看你的手机号。</text>
         </view>
       </template>
 

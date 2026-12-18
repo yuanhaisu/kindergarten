@@ -124,7 +124,7 @@ export function taskStatus(task, today = "") {
   if (!task) return { label: "任务不存在", tone: "ended" }
   if (Number(task.status) === 0) {
     if (!task.submitted_current_period || task.current_checkin?.withdrawn) return { label: "已结束·未提交", tone: "ended" }
-    return { label: task.responded ? "已结束·已回应" : "已结束·未回应", tone: "ended" }
+    return { label: task.responded ? "已结束·已回应" : "已结束·老师未回应", tone: "ended" }
   }
   if (!today) {
     if (task.current_checkin?.withdrawn) return { label: "已撤回", tone: "withdrawn" }
@@ -160,6 +160,16 @@ export function taskWaitingHelper(task, today = "") {
     return task?.responded
       ? "任务已结束，你的提交和老师的回应都已保留。"
       : "任务已结束，你的提交已保留；老师未回应。"
+  }
+  if (task?.current_checkin && !task.current_checkin.withdrawn) {
+    const modify = Boolean(task.can_modify) && submissionMode(task, today) === "modify"
+    const withdraw = Boolean(task.can_withdraw)
+    if (!modify || !withdraw) {
+      const message = task.responded ? "老师的回应已显示。" : "老师回应后会显示在这里。"
+      if (modify) return message + "你可以修改提交。"
+      if (withdraw) return message + "你可以撤回提交。"
+      return message
+    }
   }
   if (task?.responded) {
     return isLateWindow(task, today)

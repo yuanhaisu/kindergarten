@@ -292,7 +292,7 @@ function resolveModule(base) {
   return null;
 }
 
-function collectUtilDeps(file, surface, seen = new Set()) {
+function collectUtilDeps(file, surface, seen = new Set(), includeMjs = false) {
   if (seen.has(file)) return seen;
   seen.add(file);
   const text = fs.readFileSync(file, 'utf8');
@@ -309,11 +309,17 @@ function collectUtilDeps(file, surface, seen = new Set()) {
     if (DEP_DENY.has(relPath)) continue;
 
     const resolved = resolveModule(base);
-    if (resolved && (resolved.endsWith('.js') || resolved.endsWith('.ts'))) {
-      collectUtilDeps(resolved, surface, seen);
+    if (resolved && (resolved.endsWith('.js') || resolved.endsWith('.ts') || (includeMjs && resolved.endsWith('.mjs')))) {
+      collectUtilDeps(resolved, surface, seen, includeMjs);
     }
   }
   return seen;
+}
+
+// Offline diagnostics only. Preserve the historical digest used by existing locks.
+export function unboundModules(entry) {
+  return [...collectUtilDeps(path.join(repoRoot, entry.path), entry.surface, new Set(), true)]
+    .filter(file => file.endsWith('.mjs')).map(rel).sort();
 }
 
 function depsSha(entry) {

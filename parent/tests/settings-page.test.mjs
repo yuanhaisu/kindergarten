@@ -97,6 +97,18 @@ function createSettingsHarness(t, overrides = {}) {
   }
 }
 
+test("园所通知是独立分类，关闭时只提交 notice_push", async (t) => {
+  const h = createSettingsHarness(t)
+  await h.load()
+  const html = await h.render()
+  assert.match(html, /园所通知/)
+  assert.match(html, /各类提醒可单独设置/)
+  assert.doesNotMatch(html, /通知推送/)
+  assert.match(source, /key: "notice_push", label: "园所通知"/)
+  await h.api.onSwitchChange("notification", "notice_push", { detail: { value: false } })
+  assert.deepEqual(h.updates, [{ notification: { notice_push: false } }])
+})
+
 test("设置页把班内共享呈现为只读常开信息，不渲染可关闭开关", async (t) => {
   const harness = createSettingsHarness(t)
   await harness.load()
@@ -104,7 +116,9 @@ test("设置页把班内共享呈现为只读常开信息，不渲染可关闭�
 
   assert.match(html, /班内共享/)
   assert.match(html, /常开/)
-  assert.match(html, /不提供关闭入口/)
+  assert.match(html, /本班其他家长可在班级相册中看到孩子的照片/)
+  assert.match(html, /无法关闭/)
+  assert.doesNotMatch(html, /班级相册对同班家长可见/)
   assert.doesNotMatch(html, /可随时关闭/)
   assert.equal((html.match(/<switch\b/g) || []).length, 7)
   assert.doesNotMatch(source, /key:\s*["']allow_class_share["']/)

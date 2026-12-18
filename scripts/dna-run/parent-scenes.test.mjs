@@ -1,6 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkBound, checkAlbumRecovery } from './parent-scenes.mjs';
+import { recordPermissions, transferHistory } from './parent-fixtures.mjs';
+
+test('record fixture respects active submissions, withdrawal and closure',()=>{
+  for(const [flags,expected] of [
+    [{submitted:true,ended:false},true],
+    [{submitted:true,ended:true},false],
+    [{submitted:true,ended:false,withdrawn:true},false],
+    [{submitted:false,ended:false},false]
+  ]) assert.deepEqual(recordPermissions(flags),{can_modify:expected,can_withdraw:expected});
+});
+
+test('transfer history shows distinct current and former-class media',()=>{
+  const [recent,prior]=transferHistory().groups;
+  assert.ok(recent.date>prior.date);
+  assert.equal(prior.media[0].source,'class_album');
+  assert.equal(recent.media[0].source,'growth');
+  assert.notEqual(recent.media[0].file_url,prior.media[0].file_url);
+  for(const group of [recent,prior])assert.match(group.media[0].file_url,/^data:image\/png;base64,iVBOR/);
+});
 
 test('40900 clears the form after retry',async()=>{
   let retry=false;

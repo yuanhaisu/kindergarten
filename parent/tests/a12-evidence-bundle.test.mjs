@@ -1,4 +1,4 @@
-import { verifyRevision } from "./a12-source-revisions.mjs"
+import { profileTargets, verifyRevision } from "./a12-source-revisions.mjs"
 import test from "node:test"
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
@@ -413,10 +413,7 @@ test("A12 园所切换不能替代 31-profile 的独立页面验收", () => {
   assert.equal(page.status, "accepted")
   assert.match(page.reviewedAt, /^\d{4}-\d{2}-\d{2}$/)
   assert.match(page.codeSha256, /^[a-f0-9]{64}$/)
-  assert.equal(page.evidence.manifest, "docs/design-evidence/parent/31-profile.json")
-  const path = join(ROOT, page.evidence.manifest)
-  assertBytes(path, page.evidence.sha256, "独立的个人页验收清单")
-  const targets = readJson(path).targets
+  const targets = profileTargets(ROOT, page.evidence)
   assert.equal(targets.length, 1)
   const [target] = targets
   assert.equal(target.surface, "parent")

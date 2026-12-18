@@ -571,7 +571,7 @@ function collectLockTargets(lock, groups, checkpoint, checkpointDocument, root) 
   return { targets, errors };
 }
 
-async function runParentFinal() {
+export async function parentFinalInputs() {
   const { entries, lock, checkpoint, context } = await parentContext();
   const hidden = Object.values(entries.pages).filter((page) => page.status === 'hidden').map((page) => page.slug);
   const inventory = {
@@ -592,12 +592,17 @@ async function runParentFinal() {
   } catch (error) {
     collected.errors.push(`guard evidence 无法读取: ${error.message}`);
   }
-  const errors = [...collected.errors, ...validateParentFinal({ inventory, lock, targets: collected.targets, context })];
+  return { inventory, lock, targets: collected.targets, context, errors: collected.errors };
+}
+
+async function runParentFinal() {
+  const inputs = await parentFinalInputs();
+  const errors = [...inputs.errors, ...validateParentFinal(inputs)];
   if (errors.length) throw new Error(`Parent final gate 失败:\n- ${errors.join('\n- ')}`);
   console.log('[design-final] parent 29/4/13/0 通过');
 }
 
-async function runTeacherFinal() {
+export async function teacherFinalInputs() {
   const { entries, lock, checkpoint, context } = await teacherContext();
   const inventory = {
     inventorySha256: entries.inventorySha256,
@@ -607,7 +612,12 @@ async function runTeacherFinal() {
     noDnaRoutes: Object.values(entries.noDna).map(({ route }) => route),
   };
   const collected = collectLockTargets(lock, ['v1', 'baseline'], checkpoint.ref, checkpoint.document, context.evidenceRoot);
-  const errors = [...collected.errors, ...validateTeacherFinal({ inventory, lock, targets: collected.targets, context })];
+  return { inventory, lock, targets: collected.targets, context, errors: collected.errors };
+}
+
+async function runTeacherFinal() {
+  const inputs = await teacherFinalInputs();
+  const errors = [...inputs.errors, ...validateTeacherFinal(inputs)];
   if (errors.length) throw new Error(`Teacher final gate 失败:\n- ${errors.join('\n- ')}`);
   console.log('[design-final] teacher 6/8 + 5/7 + 14 分层通过');
 }

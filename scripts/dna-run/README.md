@@ -12,6 +12,10 @@
 
 用 `node scripts/dna-run/captures.mjs` 核对本次构建的原始截图及交互记录。结果写入 `_verify/dna-run/captures.json`，按端、目标及状态区分缺失、无效、交互不匹配和已采集。已采集仅用于安排补测，正式通过情况仍以最终门禁为准。
 
+家长端有些页面和独立状态共用同一个目录，例如 `21-tasks` 的空态和 `21-tasks:empty`。首次采集保留 `shot.png`、`capture.json`、`interaction.json`。若首次交互属于独立状态，页面必须另行执行交互，分别保存 `page-second-shot.png`、`page-repeat.json`、`page-repeat-interaction.json`。不要改写首次交互的目标或复制截图冒充复测。
+
+清点会核对两次交互的目标、状态、路由、构建、截图指纹、测量数据和时间顺序。缺少第二次记录时只计独立状态。复测材料损坏时保留首次结果，检查失败的文件再决定是否补采。只从固定文件名读取第二张图，不跟随元数据里的路径。该检查不会生成正式清单或修改 DNA 锁。
+
 从仓库根目录执行 `node scripts/dna-run/test-build.mjs teacher` 或 `node scripts/dna-run/test-build.mjs parent`。脚本只为构建子进程传入对应的 `.env.test` 配置，调用原有正式构建会话并检查产物中的测试域名、AppID 与域名校验开关。仅核对已构建产物时追加 `--check-only`。
 
 正式构建完成后运行 `node scripts/dna-run/stamp.mjs parent` 或 `node scripts/dna-run/stamp.mjs teacher`，逐项调用项目原有的指纹校验和登记函数。已有指纹全部一致时跳过写入，支持中断后续跑。等待最后一项完成再连接开发者工具，避免构建目录的变更打断截图。该命令只登记构建指纹，不写验收结论。
@@ -63,3 +67,11 @@ npm run design:review:test
 - 历史复核只接受与当前本地构建一致的截图。第四轮旧版家长端元数据缺少单页设计指纹时，使用构建级设计指纹和当前参考图。历史结果不代表本次实时状态。
 - 参考图、原图或配色脚本内容变化会使相应缓存失效。配色只用于筛查，需结合内容、布局及交互人工判断。工具执行成功返回 0，即使配色存在差异。预检、测试、采集或分析失败返回非零。
 - 除老师端 07 的详情跳转与照片预览外，其他详情跳转、图片保存、下载域名、读屏与真机行为需另验。正式验收仍使用已有的 design:parent-dna:final:check 和 design:teacher-dna:final:check。
+
+## 只读比较
+
+双端测试构建完成并登记对象后运行 `npm run design:compare`。结果写入本机 `_verify/dna-run/compare.json`。正式校验存在问题时仍返回非零。此命令不发送图片、不修改锁、不代替 `npm run design:release`。
+
+可选环境变量 `DESIGN_PREVIOUS_ROOT` 指向冻结目录，下面分别保存 teacher/design-build.json 和 parent/design-build.json。每个对象的 delta 只比较六项构建指纹，用于排查影响。unbound 列出旧依赖摘要未覆盖的显式 .mjs 工具依赖，须另行复核。未提供旧构建时省略 delta。
+
+状态 review 需要核对差异，recapture 需要补拍或修复交互证据，candidate 只代表历史绑定检查和当前截图、交互对照满足复查条件。仍需核对独立评审异议、批准记录以及真机结果。补拍后重新执行，不混用其他构建的原图。

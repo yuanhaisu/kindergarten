@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
+import { isDeepStrictEqual } from 'node:util';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { evaluateResolvedStyles } from './design-semantic-gate.mjs';
@@ -797,6 +798,16 @@ export function validateTargetEvidence(target, context = {}) {
       if (generated !== null && captured !== null && generated < captured) errors.push(`screenshots[${index}] 晚于 evidence`);
       if (captured !== null) latestScreenshot = latestScreenshot === null ? captured : Math.max(latestScreenshot, captured);
     }
+    // A full copy of the primary review describes that shot only. A separate
+    // group report must still postdate every capture. Per-state checks follow.
+    const primaryReview = multiScreenshot && primaryShot?.state === 'default' &&
+      Array.isArray(target.reviews) && target.reviews.length === target.screenshots.length &&
+      target.screenshots.every(shot => target.reviews.some(review =>
+        review?.state === shot.state && review?.screenshotSha256 === shot.sha256)) &&
+      target.reviews.find(review => review?.state === 'default' && review.screenshotSha256 === primaryShot.sha256);
+    const mirrorsPrimary = primaryReview && ['reviewer', 'mcpVision', 'semanticGate']
+      .every(key => isDeepStrictEqual(target[key], primaryReview[key]));
+    const boundCapture = mirrorsPrimary ? parseTime(primaryShot.capturedAt) : latestScreenshot;
     for (const [label, value] of [
       ['reviewer', target.reviewer?.reviewedAt],
       ['mcpVision', target.mcpVision?.generatedAt],
@@ -804,7 +815,7 @@ export function validateTargetEvidence(target, context = {}) {
     ]) {
       const measured = parseTime(value);
       if (generated !== null && measured !== null && generated < measured) errors.push(`${label} 晚于 evidence`);
-      if (latestScreenshot !== null && measured !== null && measured < latestScreenshot) errors.push(`${label} 早于其绑定截图`);
+      if (boundCapture !== null && measured !== null && measured < boundCapture) errors.push(`${label} 早于其绑定截图`);
     }
     for (const [index, review] of (Array.isArray(target.reviews) ? target.reviews : []).entries()) {
       const shot = (Array.isArray(target.screenshots) ? target.screenshots : []).find((item) => item.state === review.state && item.sha256 === review.screenshotSha256);
