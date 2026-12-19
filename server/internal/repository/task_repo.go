@@ -116,12 +116,14 @@ func (r *TaskRepo) SoftDeleteTask(ctx context.Context, kindergartenID, taskID ui
 	return res.RowsAffected, res.Error
 }
 
-func (r *TaskRepo) CountCheckinsByTaskID(ctx context.Context, taskID uint64) (int64, error) {
-	var n int64
+// CountCurrentCheckins 在同一快照计算提交数和已回应数，撤回只保留历史。
+func (r *TaskRepo) CountCurrentCheckins(ctx context.Context, taskID uint64) (int64, int64, error) {
+	var counts struct{ Submitted, Responded int64 }
 	err := r.db.WithContext(ctx).Model(&domain.TaskCheckIn{}).
-		Where("task_id = ? AND deleted_at IS NULL", taskID).
-		Count(&n).Error
-	return n, err
+		Select("COUNT(*) AS submitted, COUNT(CASE WHEN response_id <> 0 THEN 1 END) AS responded").
+		Where("task_id = ? AND withdrawn_at IS NULL", taskID).
+		Scan(&counts).Error
+	return counts.Submitted, counts.Responded, err
 }
 
 // CountActiveStudentsInClass 在读学生数（status=1）。

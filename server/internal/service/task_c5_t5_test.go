@@ -82,8 +82,22 @@ func TestTaskCheckinC5T5WithdrawnLeavesCurrentQueuesAndStats(t *testing.T) {
 	assert.Zero(t, before["pending_count"])
 	assert.EqualValues(t, 1, before["unsubmitted_count"])
 
+	checkAdmin := func(submitted, responded, pending int64) {
+		t.Helper()
+		stats, err := f.svcA.GetTaskStats(ctx, testC5T1KG, "", "")
+		require.NoError(t, err)
+		assert.EqualValues(t, submitted, stats["total_checkins"], "园方月报提交数")
+		assert.EqualValues(t, pending, stats["pending_count"], "园方看板待回应")
+		detail, err := f.svcA.GetTaskDetail(ctx, testC5T1KG, task.ID)
+		require.NoError(t, err)
+		assert.EqualValues(t, submitted, detail["submission_count"], "园方详情提交数")
+		assert.EqualValues(t, responded, detail["responded_count"], "园方详情回应数")
+		assert.EqualValues(t, pending, detail["pending_count"], "园方详情待回应")
+	}
+	checkAdmin(1, 1, 0)
 	_, err = f.svcP.WithdrawTaskCheckin(ctx, f.pc, checkinID, 1)
 	require.NoError(t, err)
+	checkAdmin(0, 0, 0)
 
 	after, err := f.svcT.TaskStats(ctx, f.tc, task.ID)
 	require.NoError(t, err)
@@ -122,6 +136,10 @@ func TestTaskCheckinC5T5WithdrawnLeavesCurrentQueuesAndStats(t *testing.T) {
 	assert.Zero(t, item["participant_count"])
 	assert.Zero(t, item["pending_responses"])
 	assert.Zero(t, item["pending_period"])
+
+	_, err = f.svcP.ResubmitTaskCheckin(ctx, f.pc, checkinID, TaskCheckinWriteInput{Content: "撤回后重交", Version: 2})
+	require.NoError(t, err)
+	checkAdmin(1, 0, 1)
 }
 
 func TestTaskCheckinC5T5TeacherHistoryPaginationAndPermissions(t *testing.T) {
