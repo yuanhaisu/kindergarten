@@ -35,6 +35,7 @@ export default defineNuxtConfig({
   css: ['kindergarten-design-tokens/tokens-admin.css', '~/assets/css/main.scss'],
   runtimeConfig: {
     public: {
+      demoCenter: process.env.NUXT_PUBLIC_DEMO_CENTER || 'off',
       apiBase: process.env.NUXT_PUBLIC_API_BASE || '/api/v1',
       // 官网地址：同意页的隐私政策/用户协议链接。
       // 生产构建不能把 localhost 烤进产物（check-admin-static 会拦），故 dev 之外回退到

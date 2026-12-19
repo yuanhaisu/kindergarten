@@ -61,3 +61,13 @@ func TestDestructiveOptInRequiresBothSwitches(t *testing.T) {
 		t.Fatalf("双开关齐全应放行，得到 %v", err)
 	}
 }
+
+func TestLegacyCommandsCannotUseDemoWorkspace(t *testing.T) {
+	t.Setenv(envAllowDemo, "1")
+	t.Setenv(envAllowDestructive, "1")
+	for _, check := range []func(string, string) error{demoOptInError, destructiveOptInError} {
+		if check("old", "127.0.0.1:34319/kindergarten_demo") == nil {
+			t.Fatal("legacy command allowed")
+		}
+	}
+}

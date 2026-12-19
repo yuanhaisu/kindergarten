@@ -27,6 +27,7 @@ type readiness struct {
 func (h *AppHandler) WithInfra(db *gorm.DB, rdb *redis.Client) *AppHandler {
 	// 平台登录限流依赖同一份 Redis；nil 时限流失败关闭。
 	h.rdb = rdb
+	h.demoDB = db
 	checks := make([]readinessCheck, 0, 2)
 	if db != nil {
 		checks = append(checks, readinessCheck{

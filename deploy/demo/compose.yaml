@@ -1,0 +1,26 @@
+services:
+  db:
+    image: mysql:8.0
+    command: --skip-log-bin
+    environment:
+      MYSQL_DATABASE: kindergarten_demo
+      MYSQL_USER: demo_runner
+      MYSQL_PASSWORD: ${DEMO_DB_PASSWORD:?required}
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:${DEMO_DB_PORT:-34318}:3306"
+    volumes:
+      - demo-data:/var/lib/mysql
+      - ./init.sql:/docker-entrypoint-initdb.d/01-demo.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysql -udemo_runner -p$$MYSQL_PASSWORD kindergarten_demo -e 'select id from demo_workspace'"]
+      interval: 3s
+      timeout: 4s
+      retries: 40
+  cache:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:${DEMO_CACHE_PORT:-36318}:6379"
+volumes:
+  demo-data:
