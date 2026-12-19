@@ -7,6 +7,7 @@ import { compileScript, parse } from "@vue/compiler-sfc"
 import { transformWithEsbuild } from "vite"
 import * as vue from "vue"
 import { redirectUnavailable } from "../src/utils/unavailable.mjs"
+import { navigationBarStyle, readWechatNavigationMetrics } from "../src/dna/navigationLayout.js"
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const LIST_FILE = join(HERE, "../src/pages/notice/index.vue")
@@ -148,6 +149,32 @@ const detailFixture = {
     }
   ]
 }
+
+test("06 导航避开状态栏和胶囊，滚动时保持可见，无前页时回到首页", async () => {
+  let fallback
+  installUni({
+    navigateBack: ({ fail }) => fail(),
+    switchTab: ({ url }) => { fallback = url }
+  })
+  const api = await loadSetup(LIST_FILE, {
+    ...vueBindings, ...dnaBindings(), navigationBarStyle,
+    readWechatNavigationMetrics: () => readWechatNavigationMetrics({
+      getWindowInfo: () => ({ statusBarHeight: 47, windowWidth: 390 }),
+      getMenuButtonBoundingClientRect: () => ({ top: 53, height: 32, left: 291 })
+    }),
+    onShow() {}, onPullDownRefresh() {}, getCurrentStudentId: () => 42
+  })
+  api.goBack()
+  assert.equal(fallback, "/pages/index/index")
+  assert.equal(api.pageBarStyle.paddingTop, "47px")
+  assert.equal(api.pageBarStyle.minHeight, "91px")
+  assert.equal(api.pageBarStyle.paddingRight, "99px")
+  const { descriptor } = parse(readFileSync(LIST_FILE, "utf8"))
+  const bar = descriptor.styles[0].content.match(/\.page-bar\s*\{([^}]+)/)?.[1] || ""
+  assert.match(bar, /position:\s*(sticky|fixed)/)
+  assert.match(bar, /top:\s*0;/)
+  assert.match(bar, /background(-color)?:/)
+})
 
 test("06 使用服务端筛选与家庭计数，打开卡片不重复写已读", async () => {
   installUni()

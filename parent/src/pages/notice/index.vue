@@ -17,7 +17,7 @@ import DnaCard from "@/dna/DnaCard.vue"
 import DnaStateBlock from "@/dna/DnaStateBlock.vue"
 import { navigationBarStyle, readWechatNavigationMetrics } from "@/dna/navigationLayout"
 
-const pageBarStyle = navigationBarStyle(readWechatNavigationMetrics())
+const pageBarStyle = navigationBarStyle(readWechatNavigationMetrics(), { reserveCapsule: true })
 const TAB_ALL = "all"
 const TABS = [
   { key: TAB_ALL, label: "全部" },
@@ -324,6 +324,10 @@ onPullDownRefresh(() => {
 
 <style scoped lang="scss">
 .page-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: $color-identity-dna-bone;
   box-sizing: border-box;
   display: grid;
   grid-template-columns: $component-input-height minmax(0, 1fr) $component-input-height;
