@@ -137,7 +137,7 @@ func (s *TaskService) loadTaskStatsInput(
 	}
 	if err := s.db.WithContext(ctx).Table("task_check_ins").
 		Select("task_id, student_id, response_id, created_at").
-		Where("task_id IN ? AND deleted_at IS NULL", taskIDs).
+		Where("task_id IN ? AND deleted_at IS NULL AND withdrawn_at IS NULL", taskIDs).
 		Where("date >= ? AND date <= ?", rangeStart, rangeEnd).
 		Scan(&checkinRows).Error; err != nil {
 		return nil, err
@@ -451,13 +451,8 @@ func (s *TaskService) taskDetailMetrics(
 	kindergartenID uint64,
 	t *domain.ParentTask,
 ) (map[string]any, error) {
-	submissions, err := s.tasks.CountCheckinsByTaskID(ctx, t.ID)
+	submissions, responded, err := s.tasks.CountCurrentCheckins(ctx, t.ID)
 	if err != nil {
-		return nil, err
-	}
-	var responded int64
-	if err := s.db.WithContext(ctx).Model(&domain.TaskCheckIn{}).
-		Where("task_id = ? AND response_id <> 0", t.ID).Count(&responded).Error; err != nil {
 		return nil, err
 	}
 	participants, err := s.tasks.CountParticipatingStudents(ctx, kindergartenID, t)
