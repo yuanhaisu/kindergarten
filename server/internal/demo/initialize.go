@@ -16,7 +16,7 @@ import (
 // Initialize is CLI-only. A second enrollment cannot change the operator or any identity.
 func Initialize(db *gorm.DB, template, base, adminPass, principalPass string) error {
 	u, err := url.Parse(base)
-	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" || (u.Scheme != "https" && !(u.Scheme == "http" && u.Hostname() == "127.0.0.1")) {
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" || (u.Scheme != "https" && (u.Scheme != "http" || u.Hostname() != "127.0.0.1")) {
 		return errors.New("需要独立演示 API 地址")
 	}
 	classes, size := 6, 20

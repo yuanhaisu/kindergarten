@@ -40,7 +40,7 @@ if ($Action -in 'CopyOperator','CopyPrincipal') {
  return
 }
 $env:DEMO_DB_PASSWORD=Read-LocalSecret 'database'
-$env:MYSQL_DSN="demo_runner:$($env:DEMO_DB_PASSWORD)@tcp(127.0.0.1:$env:DEMO_DB_PORT)/kindergarten_demo?charset=utf8mb4&parseTime=True&loc=Asia%2FShanghai"
+$env:MYSQL_DSN = '{0}:{1}@tcp(127.0.0.1:{2})/kindergarten_demo?charset=utf8mb4&parseTime=True&loc=Asia%2FShanghai' -f 'demo_runner', $env:DEMO_DB_PASSWORD, $env:DEMO_DB_PORT
 $env:REDIS_ADDR="127.0.0.1:$env:DEMO_CACHE_PORT"
 $env:REDIS_PASSWORD=$null
 $env:JWT_SECRET=Read-LocalSecret 'tenant'

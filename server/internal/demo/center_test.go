@@ -40,7 +40,11 @@ func TestPresentation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer pool.Close()
+	defer func() {
+		if err := pool.Close(); err != nil {
+			t.Errorf("close demo database: %v", err)
+		}
+	}()
 	tx := db.Begin()
 	defer tx.Rollback()
 	now := time.Now().In(zone)
