@@ -322,7 +322,22 @@ test("已撤回任务行不显示与撤回矛盾的已提交元信息", async (t
   await load()
   const html = await render()
   assert.match(html, /已撤回/)
-  assert.doesNotMatch(html, /已提交/)
+  assert.doesNotMatch(html, /已提交|已修改/)
+  assert.equal((html.match(/>已撤回</g) || []).length, 1)
+})
+
+test("列表只按本期真实事件标记修改和重交，缺少事件时不猜测", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  for (const [event, expected] of [["modified", "已修改"], ["resubmitted", "已重新提交"], [undefined, ""]]) {
+    const { load, render } = createListHarness(t, {
+      fetchTasks: async () => ({ data: { business_date: TODAY, list: [{
+        ...activeTask, submitted_current_period: true, current_period_event: event,
+        current_checkin: { id: 21, date: TODAY, version: 3 }
+      }] } })
+    })
+    await load()
+    assert.deepEqual((await render()).match(/已修改|已重新提交/g) || [], expected ? [expected] : [])
+  }
 })
 
 test("首次加载失败渲染错误态，重试成功后恢复列表", async (t) => {

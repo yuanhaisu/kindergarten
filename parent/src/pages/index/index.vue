@@ -167,13 +167,14 @@ const showTonight = computed(
 const tonightState = computed(() => {
   const task = todayTask.value
   if (!task) return ""
-  if (!task.submitted_current_period) return "pending"
+  if (!task.submitted_current_period) return task.withdrawn_current_period ? "withdrawn" : "pending"
   return task.responded ? "submitted" : "waiting"
 })
 
 const tonightStatusText = computed(() => {
   const task = todayTask.value
   if (!task) return ""
+  if (tonightState.value === "withdrawn") return "已撤回"
   if (tonightState.value === "pending") {
     const deadline = formatDateLabel(task.end_date)
     return deadline ? `待提交 · 截止 ${deadline}` : "待提交"
@@ -183,6 +184,7 @@ const tonightStatusText = computed(() => {
 })
 
 const tonightCtaText = computed(() => {
+  if (tonightState.value === "withdrawn") return "查看详情"
   if (tonightState.value === "pending") return "去提交"
   return tonightState.value === "submitted" ? "查看回应" : "看看详情"
 })

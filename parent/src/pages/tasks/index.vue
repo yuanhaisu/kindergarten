@@ -51,7 +51,7 @@ function submissionDateLabel(date) {
 const viewTasks = computed(() => recordTasks.value.map((item) => {
   const checkin = item.current_checkin
   const due = formatDateLabel(item.end_date)
-  const submittedAt = checkin && !checkin.withdrawn
+  const submittedAt = item.submitted_current_period && checkin && !checkin.withdrawn
     ? [submissionDateLabel(checkin.date), formatClock(submissionTimestamp(checkin))].filter(Boolean).join(" ")
     : ""
   const status = taskStatus(item, businessDate.value)
@@ -64,8 +64,9 @@ const viewTasks = computed(() => recordTasks.value.map((item) => {
     frequency: frequencyLabel(item.frequency),
     due: due ? `截止 ${due}` : "",
     submittedAt,
-    modified: Number(checkin?.version) > 1,
-    withdrawn: Boolean(checkin?.withdrawn),
+    eventLabel: item.submitted_current_period && !checkin?.withdrawn
+      ? ({ modified: "已修改", resubmitted: "已重新提交" }[item.current_period_event] || "")
+      : "",
     teacher: item.creator?.nickname || "任务老师",
     unreadResponse: Boolean(item.has_unread_response),
     unreadSupplement: Boolean(item.has_unread_supplement)
@@ -331,9 +332,8 @@ onReachBottom(loadMore)
                   <text v-if="task.due" class="task-meta">{{ task.due }}</text>
                   <text v-if="task.submittedAt" class="task-meta">{{ task.submittedAt }} 已提交</text>
                 </view>
-                <view v-if="task.modified || task.withdrawn" class="task-marks">
-                  <text v-if="task.modified" class="task-mark">已修改</text>
-                  <text v-if="task.withdrawn" class="task-mark task-mark--muted">已撤回</text>
+                <view v-if="task.eventLabel" class="task-marks">
+                  <text class="task-mark">{{ task.eventLabel }}</text>
                 </view>
                 <view class="task-foot">
                   <text class="task-teacher">{{ task.teacher }}</text>
@@ -581,10 +581,6 @@ onReachBottom(loadMore)
   font-size: $typography-font-size-caption;
   font-weight: $typography-font-weight-medium;
   line-height: 1.5;
-}
-
-.task-mark--muted {
-  color: $color-identity-dna-ink-card;
 }
 
 .task-foot {

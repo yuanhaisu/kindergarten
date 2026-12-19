@@ -15,6 +15,25 @@ import (
 	"kindergarten-server/pkg/pagination"
 )
 
+// TaskPeriodEvents 只读取当前页本期提交的精确版本，不读取历史内容或回应快照。
+func TaskPeriodEvents(ctx context.Context, tx *gorm.DB, kindergartenID, studentID uint64, versions [][]any) (map[uint64]string, error) {
+	events := make(map[uint64]string, len(versions))
+	if len(versions) == 0 {
+		return events, nil
+	}
+	var rows []domain.TaskCheckInRevision
+	err := tx.WithContext(ctx).Select("task_id", "event_type").
+		Where("kindergarten_id = ? AND student_id = ?", kindergartenID, studentID).
+		Where("(task_id, check_in_id, version) IN ?", versions).Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		events[row.TaskID] = row.EventType
+	}
+	return events, nil
+}
+
 type TaskRepo struct {
 	db *gorm.DB
 }
