@@ -1,0 +1,22 @@
+name: 新需求
+description: 单独评估新增能力与规则调整
+title: "[需求] "
+labels: ["enhancement", "P4"]
+body:
+  - type: markdown
+    attributes:
+      value: 只描述合成场景，勿上传真实数据。提交需求不改变本轮冻结范围。
+  - type: textarea
+    id: need
+    attributes:
+      label: 哪个角色遇到什么问题
+      description: 描述现有流程、影响范围与替代办法。
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 期望结果、非目标与验收方式
+      description: 标注受影响的端、权限、统计口径和数据兼容要求。
+    validations:
+      required: true

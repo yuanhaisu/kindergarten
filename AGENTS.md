@@ -2,6 +2,8 @@
 
 多会话并行、分支隔离、提交与推送按[Git 交付约定](docs/knowledge/git-delivery.md)执行。
 
+开发和验收前先看[上线准备状态](docs/status/release-readiness.md)，确认冻结范围、目标版本及已有 Issue、PR。新发现按[缺陷分级](docs/knowledge/defect-management.md)登记，按[发布规则](docs/knowledge/release-management.md)决定是否进入本轮。不得以修复为由顺带扩大范围。
+
 按当前任务选读，避免全量加载文档和历史日志。跨主题时查[知识索引](docs/knowledge/README.md)。
 
 | 任务 | 优先读取 |

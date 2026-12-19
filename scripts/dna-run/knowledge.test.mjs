@@ -24,6 +24,19 @@ function links(file) {
   return targets;
 }
 
+test('release freeze and triage are reachable from both session entry points',()=>{
+  const readiness = 'docs/status/release-readiness.md';
+  const handoff = links(readiness);
+  for (const entry of ['AGENTS.md', index]) {
+    const paths = links(entry);
+    assert.ok(paths.has(readiness), entry);
+    for (const topic of ['defect-management', 'release-management']) {
+      const file = 'docs/knowledge/'+topic+'.md';
+      assert.ok(paths.has(file) && handoff.has(file), file);
+    }
+  }
+});
+
 test('knowledge links work without local evidence, private skills or a device',()=>{
   for (const file of [...topics,status,runbook,'docs/handoffs/README.md','scripts/dna-run/README.md']) links(file);
 });

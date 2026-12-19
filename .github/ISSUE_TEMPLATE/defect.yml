@@ -1,0 +1,61 @@
+name: 缺陷报告
+description: 记录可复现的问题及验收标准
+title: "[缺陷] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: 公开仓库只用合成示例。请勿填写真实人员信息、凭证、测试账号、设备原图或内部环境信息。安全漏洞请走私密渠道。
+  - type: dropdown
+    id: surfaces
+    attributes:
+      label: 影响范围
+      multiple: true
+      options: [老师端, 家长端, 园方管理端, 平台管理端, 后端, 其他]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 发现版本与运行环境
+      placeholder: 提交或版本、系统版本、客户端版本
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 最短复现步骤
+      description: 说明测试角色、前置条件、操作顺序和复现频率。
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 结果与影响
+      value: |
+        预期结果
+
+        实际结果与脱敏证据
+
+        对用户的影响和临时处理办法
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: 建议等级
+      options: [待评估, P0 阻断, P1 严重, P2 一般, P3 优化]
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收标准
+      description: 描述修复后可观察的结果、关联端及需保留的行为。
+    validations:
+      required: true
+  - type: textarea
+    id: followup
+    attributes:
+      label: 维护人跟进
+      placeholder: 负责人、目标里程碑、关联 Issue 和 PR、复验版本与结论
