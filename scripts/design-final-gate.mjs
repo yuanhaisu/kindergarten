@@ -96,8 +96,8 @@ function validateUniqueTeacherEvidence(targets, errors) {
       ...(target.interactions || []).flatMap((item) => [['interaction.evidenceUri', item?.evidenceUri], ['interaction.sha256', item?.sha256]]),
       ['reviewer.uri', target.reviewer?.uri],
       ['reviewer.sha256', target.reviewer?.sha256],
-      ['mcpVision.uri', target.mcpVision?.uri],
-      ['mcpVision.sha256', target.mcpVision?.sha256],
+      ['mcpVision.uri', (target.visualReview ?? target.mcpVision)?.uri],
+      ['mcpVision.sha256', (target.visualReview ?? target.mcpVision)?.sha256],
       ['semanticGate.uri', target.semanticGate?.uri],
       ['semanticGate.sha256', target.semanticGate?.sha256],
       ['semanticGate.referenceImage.uri', target.semanticGate?.referenceImage?.uri],
@@ -105,8 +105,8 @@ function validateUniqueTeacherEvidence(targets, errors) {
       ...(target.reviews || []).flatMap((review) => [
         ['review.reviewer.uri', review?.reviewer?.uri],
         ['review.reviewer.sha256', review?.reviewer?.sha256],
-        ['review.mcpVision.uri', review?.mcpVision?.uri],
-        ['review.mcpVision.sha256', review?.mcpVision?.sha256],
+        ['review.mcpVision.uri', (review?.visualReview ?? review?.mcpVision)?.uri],
+        ['review.mcpVision.sha256', (review?.visualReview ?? review?.mcpVision)?.sha256],
         ['review.semanticGate.uri', review?.semanticGate?.uri],
         ['review.semanticGate.sha256', review?.semanticGate?.sha256],
         ['review.semanticGate.referenceImage.uri', review?.semanticGate?.referenceImage?.uri],
@@ -249,7 +249,8 @@ export function validateParentFinal({ inventory, lock, targets, context = {} }) 
     if (!reviewStates.includes('default') || !reviewStates.includes('return-home')) errors.push('32-unavailable: default 与 return-home 必须逐图绑定 reviewer/vision');
     for (const review of reviews) {
       const shot = (unavailableTarget.screenshots || []).find((item) => item.state === review.state);
-      if (!shot || shot.sha256 !== review.screenshotSha256 || review.mcpVision?.screenshotSha256 !== shot.sha256) errors.push(`32-unavailable: ${review.state} reviewer/vision 截图 hash 不匹配`);
+      const visual = review.visualReview ?? review.mcpVision;
+      if (!shot || shot.sha256 !== review.screenshotSha256 || visual?.screenshotSha256 !== shot.sha256) errors.push(`32-unavailable: ${review.state} reviewer/vision 截图 hash 不匹配`);
       if (!review.semanticGate || review.semanticGate.referenceImage?.screenshotSha256 !== shot?.sha256) errors.push(`32-unavailable: ${review.state} 缺少独立 semantic 截图绑定`);
     }
   }

@@ -12,6 +12,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { isDeepStrictEqual } from 'node:util';
+import { bindVisualReviews, checkVisualFile } from './visual-review.mjs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { evaluateResolvedStyles } from './design-semantic-gate.mjs';
@@ -519,6 +520,7 @@ function expectedTargetErrors(target, expected, errors) {
 export function validateTargetEvidence(target, context = {}) {
   const errors = [];
   if (!isObject(target)) return ['evidence target 必须是对象'];
+  target = bindVisualReviews(target, errors);
   expectedTargetErrors(target, context.expected, errors);
 
   if (!TARGET_TYPES.has(target.targetType)) errors.push(`非法 targetType: ${target.targetType}`);
@@ -1150,6 +1152,7 @@ function verifyJsonVerdict(file, label, expected, errors, { allowSyntheticFixtur
       if (value.screenshotSha256 !== expected?.screenshotSha256) errors.push('reviewer 文件 screenshotSha256 与 manifest 不匹配');
     }
     if (kind === 'mcpVision') {
+      checkVisualFile(value, expected, errors);
       if (value.screenshotSha256 !== expected?.screenshotSha256) errors.push('mcpVision 文件 screenshotSha256 与 manifest/截图不匹配');
       if (value.generatedAt !== expected?.generatedAt) errors.push('mcpVision 文件 generatedAt 与 manifest 不匹配');
       if (value.model !== expected?.model) errors.push('mcpVision 文件 model 与 manifest 不匹配');
@@ -1183,6 +1186,7 @@ function verifyJsonVerdict(file, label, expected, errors, { allowSyntheticFixtur
 export function verifyEvidenceFiles(target, evidenceRoot, { allowSyntheticFixture = false } = {}) {
   const errors = [];
   if (!target || typeof target !== 'object') return ['evidence target 必须是对象'];
+  target = bindVisualReviews(target, errors);
   if (!evidenceRoot || !fs.existsSync(evidenceRoot)) return ['DESIGN_EVIDENCE_ROOT 不存在'];
   for (const [index, shot] of (Array.isArray(target.screenshots) ? target.screenshots : []).entries()) {
     const file = verifyFile(evidenceRoot, shot.uri, shot.sha256, `screenshots[${index}]`, errors);

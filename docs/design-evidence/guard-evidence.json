@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-18T07:28:57.102Z",
+  "generatedAt": "2026-12-20T03:25:52.922Z",
   "checkpoint": {
     "uri": "docs/design-evidence/gate-checkpoint.json",
     "sha256": "333aa87817fda4b7891a69068d2b9e860f36126697b2def27f48a7d4ef4c44a3"
@@ -22,22 +22,22 @@
       "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
       "tokenSha256": "9430c11d8b10e5f2c14ca604240f96e982c12ebcc4755179d6d5bf6fae38c167",
       "build": {
-        "sha256": "e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7",
-        "commit": "a7fce33b9038d3765030596800284dcc6362ed3b",
-        "tree": "e1e9aa0d29ceab911bf6d895541876a2433bfea6",
-        "dirty": true,
-        "sourceSha256": "e4427279333a8e703972fcbd763c487fa0ae22ce2a0cbd2cfce01bd027f88612",
+        "sha256": "4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b",
+        "commit": "9e2fed3236688b687e4b162b22d2321b37b5210b",
+        "tree": "a484b4a3fde08fd94dfb8255d3ce9b6c1986025e",
+        "dirty": false,
+        "sourceSha256": "a2aca4f4ab4c8577c8376755da24fd93839d573b03696c089915ecd0872f0742",
         "designSourceSha256": "cfe77b5f0cc487bd41fc9e49bc8b115c97e38974130c8ac8bc6374a2e2fd8f98",
-        "createdAt": "2026-12-18T05:45:24.261Z"
+        "createdAt": "2026-12-19T16:05:19.758Z"
       },
       "screenshots": [
         {
           "state": "redirect",
-          "uri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/14-growth-report_hidden-guard/shot.png",
-          "sha256": "cd8912e577a06332753e49304d6920fe35e2836fa27c4d2f41e4c441316dcc36",
+          "uri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/14-growth-report_hidden-guard/shot.png",
+          "sha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
           "width": 390,
           "height": 844,
-          "capturedAt": "2026-12-18T07:21:55.963Z"
+          "capturedAt": "2026-12-20T02:35:16.206Z"
         }
       ],
       "interactions": [
@@ -45,11 +45,11 @@
           "targetId": "14-growth-report:hidden-guard",
           "route": "pages/growth/report",
           "action": "redirect",
-          "buildSha256": "e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7",
-          "screenshotSha256": "cd8912e577a06332753e49304d6920fe35e2836fa27c4d2f41e4c441316dcc36",
-          "timestamp": "2026-12-18T07:21:58.284Z",
+          "buildSha256": "4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b",
+          "screenshotSha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
+          "timestamp": "2026-12-20T02:35:18.081Z",
           "ok": true,
-          "start": "2026-12-18T07:21:43.819Z",
+          "start": "2026-12-20T02:35:12.752Z",
           "url": "/pages/growth/report",
           "redirect": "pages/unavailable/index",
           "button": "返回首页",
@@ -92,56 +92,56 @@
               "height": 52
             }
           },
-          "evidenceUri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/14-growth-report_hidden-guard/interaction.json",
-          "sha256": "636cbbb4c26e1126c6bb2390c798c3222e7b1de1a2cb1ee1001a2119f40c0fa1"
+          "evidenceUri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/14-growth-report_hidden-guard/interaction.json",
+          "sha256": "a3fee99fb6551d1ebcc19187a5546c4a78412f524b90501e8e3f191781b59e1c"
         }
       ],
-      "generatedAt": "2026-12-18T07:26:27.911Z",
+      "generatedAt": "2026-12-20T03:21:41.191Z",
       "reviews": [
         {
           "state": "redirect",
-          "screenshotSha256": "cd8912e577a06332753e49304d6920fe35e2836fa27c4d2f41e4c441316dcc36",
+          "screenshotSha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
           "reviewer": {
             "state": "redirect",
-            "screenshotSha256": "cd8912e577a06332753e49304d6920fe35e2836fa27c4d2f41e4c441316dcc36",
+            "screenshotSha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
             "verdict": "PASS",
-            "reviewedAt": "2026-12-18T07:26:27.892Z",
+            "reviewedAt": "2026-12-20T02:38:57.196Z",
             "consoleErrors": 0,
             "overflow": false,
             "findings": [],
-            "uri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/14-growth-report_hidden-guard/close18-14-growth-report_hidden-guard-reviewer.json",
-            "sha256": "a71c9dbfac2fa935d8baf33ae6899b84fbb91e7ea613dbec795a87f7fe82c976"
+            "uri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/14-growth-report_hidden-guard/rc341-14-growth-report_hidden-guard-reviewer.json",
+            "sha256": "37d8750d18af225568bb8ed87dd052c67ffa67532c71543435cbd24cac836c93"
           },
           "mcpVision": {
             "state": "redirect",
-            "screenshotSha256": "cd8912e577a06332753e49304d6920fe35e2836fa27c4d2f41e4c441316dcc36",
+            "screenshotSha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
             "verdict": "PASS",
-            "generatedAt": "2026-12-18T07:25:05.342Z",
+            "generatedAt": "2026-12-20T02:37:18.626Z",
             "model": "deepseek-v4-flash-vision-exp",
-            "uri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/14-growth-report_hidden-guard/close18-14-growth-report_hidden-guard-vision.json",
-            "sha256": "f04a90c3bf645b6ad48603af8764be3bedb7bd4c7c3f80198562af9aa2d95ed6"
+            "uri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/14-growth-report_hidden-guard/rc341-14-growth-report_hidden-guard-vision.json",
+            "sha256": "d7d6b03f1437b628a6e17d97dc4c2f4c0b87becaf13e19110b3874c668a4d8ca"
           }
         }
       ],
       "reviewer": {
         "state": "redirect",
-        "screenshotSha256": "cd8912e577a06332753e49304d6920fe35e2836fa27c4d2f41e4c441316dcc36",
+        "screenshotSha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
         "verdict": "PASS",
-        "reviewedAt": "2026-12-18T07:26:27.892Z",
+        "reviewedAt": "2026-12-20T02:38:57.196Z",
         "consoleErrors": 0,
         "overflow": false,
         "findings": [],
-        "uri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/14-growth-report_hidden-guard/close18-14-growth-report_hidden-guard-reviewer.json",
-        "sha256": "a71c9dbfac2fa935d8baf33ae6899b84fbb91e7ea613dbec795a87f7fe82c976"
+        "uri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/14-growth-report_hidden-guard/rc341-14-growth-report_hidden-guard-reviewer.json",
+        "sha256": "37d8750d18af225568bb8ed87dd052c67ffa67532c71543435cbd24cac836c93"
       },
       "mcpVision": {
         "state": "redirect",
-        "screenshotSha256": "cd8912e577a06332753e49304d6920fe35e2836fa27c4d2f41e4c441316dcc36",
+        "screenshotSha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
         "verdict": "PASS",
-        "generatedAt": "2026-12-18T07:25:05.342Z",
+        "generatedAt": "2026-12-20T02:37:18.626Z",
         "model": "deepseek-v4-flash-vision-exp",
-        "uri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/14-growth-report_hidden-guard/close18-14-growth-report_hidden-guard-vision.json",
-        "sha256": "f04a90c3bf645b6ad48603af8764be3bedb7bd4c7c3f80198562af9aa2d95ed6"
+        "uri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/14-growth-report_hidden-guard/rc341-14-growth-report_hidden-guard-vision.json",
+        "sha256": "d7d6b03f1437b628a6e17d97dc4c2f4c0b87becaf13e19110b3874c668a4d8ca"
       }
     },
     {
@@ -160,22 +160,22 @@
       "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
       "tokenSha256": "9430c11d8b10e5f2c14ca604240f96e982c12ebcc4755179d6d5bf6fae38c167",
       "build": {
-        "sha256": "e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7",
-        "commit": "a7fce33b9038d3765030596800284dcc6362ed3b",
-        "tree": "e1e9aa0d29ceab911bf6d895541876a2433bfea6",
-        "dirty": true,
-        "sourceSha256": "e4427279333a8e703972fcbd763c487fa0ae22ce2a0cbd2cfce01bd027f88612",
+        "sha256": "4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b",
+        "commit": "9e2fed3236688b687e4b162b22d2321b37b5210b",
+        "tree": "a484b4a3fde08fd94dfb8255d3ce9b6c1986025e",
+        "dirty": false,
+        "sourceSha256": "a2aca4f4ab4c8577c8376755da24fd93839d573b03696c089915ecd0872f0742",
         "designSourceSha256": "cfe77b5f0cc487bd41fc9e49bc8b115c97e38974130c8ac8bc6374a2e2fd8f98",
-        "createdAt": "2026-12-18T05:45:24.261Z"
+        "createdAt": "2026-12-19T16:05:19.758Z"
       },
       "screenshots": [
         {
           "state": "redirect",
-          "uri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/23-tasks-wall_hidden-guard/shot.png",
-          "sha256": "cd8912e577a06332753e49304d6920fe35e2836fa27c4d2f41e4c441316dcc36",
+          "uri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/23-tasks-wall_hidden-guard/shot.png",
+          "sha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
           "width": 390,
           "height": 844,
-          "capturedAt": "2026-12-18T07:22:11.118Z"
+          "capturedAt": "2026-12-20T02:35:21.491Z"
         }
       ],
       "interactions": [
@@ -183,11 +183,11 @@
           "targetId": "23-tasks-wall:hidden-guard",
           "route": "pages/tasks/wall",
           "action": "redirect",
-          "buildSha256": "e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7",
-          "screenshotSha256": "cd8912e577a06332753e49304d6920fe35e2836fa27c4d2f41e4c441316dcc36",
-          "timestamp": "2026-12-18T07:22:13.006Z",
+          "buildSha256": "4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b",
+          "screenshotSha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
+          "timestamp": "2026-12-20T02:35:23.394Z",
           "ok": true,
-          "start": "2026-12-18T07:21:58.297Z",
+          "start": "2026-12-20T02:35:18.089Z",
           "url": "/pages/tasks/wall",
           "redirect": "pages/unavailable/index",
           "button": "返回首页",
@@ -230,56 +230,56 @@
               "height": 52
             }
           },
-          "evidenceUri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/23-tasks-wall_hidden-guard/interaction.json",
-          "sha256": "dab69d66e9be46ef82c440aa009b67dc5a440d4d9478076205b847cf8c478dc0"
+          "evidenceUri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/23-tasks-wall_hidden-guard/interaction.json",
+          "sha256": "cbe6f65ffe57506add72ba9c838a01356973f9e71019cb83207086adf73fe228"
         }
       ],
-      "generatedAt": "2026-12-18T07:26:27.979Z",
+      "generatedAt": "2026-12-20T03:21:41.235Z",
       "reviews": [
         {
           "state": "redirect",
-          "screenshotSha256": "cd8912e577a06332753e49304d6920fe35e2836fa27c4d2f41e4c441316dcc36",
+          "screenshotSha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
           "reviewer": {
             "state": "redirect",
-            "screenshotSha256": "cd8912e577a06332753e49304d6920fe35e2836fa27c4d2f41e4c441316dcc36",
+            "screenshotSha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
             "verdict": "PASS",
-            "reviewedAt": "2026-12-18T07:26:27.955Z",
+            "reviewedAt": "2026-12-20T02:38:57.251Z",
             "consoleErrors": 0,
             "overflow": false,
             "findings": [],
-            "uri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/23-tasks-wall_hidden-guard/close18-23-tasks-wall_hidden-guard-reviewer.json",
-            "sha256": "1879ff40dfbca485d0936dc8c19adbfa0d8e9ae5cbdbfd499fae86fb23debc3e"
+            "uri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/23-tasks-wall_hidden-guard/rc341-23-tasks-wall_hidden-guard-reviewer.json",
+            "sha256": "47ef81d0c580b3805d59b3d0eb4b258f3826bb012c7ab75bc9a57bbf2726597a"
           },
           "mcpVision": {
             "state": "redirect",
-            "screenshotSha256": "cd8912e577a06332753e49304d6920fe35e2836fa27c4d2f41e4c441316dcc36",
+            "screenshotSha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
             "verdict": "PASS",
-            "generatedAt": "2026-12-18T07:25:15.157Z",
+            "generatedAt": "2026-12-20T02:37:26.862Z",
             "model": "deepseek-v4-flash-vision-exp",
-            "uri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/23-tasks-wall_hidden-guard/close18-23-tasks-wall_hidden-guard-vision.json",
-            "sha256": "69a4c40c84060dc6acf7fc8629917b7722acf38314c003a3946fd17b49f29035"
+            "uri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/23-tasks-wall_hidden-guard/rc341-23-tasks-wall_hidden-guard-vision.json",
+            "sha256": "7444f0739d8deca6e26527a6d68962f9c975efb5354fd4c8d40b5378a92990ac"
           }
         }
       ],
       "reviewer": {
         "state": "redirect",
-        "screenshotSha256": "cd8912e577a06332753e49304d6920fe35e2836fa27c4d2f41e4c441316dcc36",
+        "screenshotSha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
         "verdict": "PASS",
-        "reviewedAt": "2026-12-18T07:26:27.955Z",
+        "reviewedAt": "2026-12-20T02:38:57.251Z",
         "consoleErrors": 0,
         "overflow": false,
         "findings": [],
-        "uri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/23-tasks-wall_hidden-guard/close18-23-tasks-wall_hidden-guard-reviewer.json",
-        "sha256": "1879ff40dfbca485d0936dc8c19adbfa0d8e9ae5cbdbfd499fae86fb23debc3e"
+        "uri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/23-tasks-wall_hidden-guard/rc341-23-tasks-wall_hidden-guard-reviewer.json",
+        "sha256": "47ef81d0c580b3805d59b3d0eb4b258f3826bb012c7ab75bc9a57bbf2726597a"
       },
       "mcpVision": {
         "state": "redirect",
-        "screenshotSha256": "cd8912e577a06332753e49304d6920fe35e2836fa27c4d2f41e4c441316dcc36",
+        "screenshotSha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
         "verdict": "PASS",
-        "generatedAt": "2026-12-18T07:25:15.157Z",
+        "generatedAt": "2026-12-20T02:37:26.862Z",
         "model": "deepseek-v4-flash-vision-exp",
-        "uri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/23-tasks-wall_hidden-guard/close18-23-tasks-wall_hidden-guard-vision.json",
-        "sha256": "69a4c40c84060dc6acf7fc8629917b7722acf38314c003a3946fd17b49f29035"
+        "uri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/23-tasks-wall_hidden-guard/rc341-23-tasks-wall_hidden-guard-vision.json",
+        "sha256": "7444f0739d8deca6e26527a6d68962f9c975efb5354fd4c8d40b5378a92990ac"
       }
     },
     {
@@ -298,22 +298,22 @@
       "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
       "tokenSha256": "9430c11d8b10e5f2c14ca604240f96e982c12ebcc4755179d6d5bf6fae38c167",
       "build": {
-        "sha256": "e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7",
-        "commit": "a7fce33b9038d3765030596800284dcc6362ed3b",
-        "tree": "e1e9aa0d29ceab911bf6d895541876a2433bfea6",
-        "dirty": true,
-        "sourceSha256": "e4427279333a8e703972fcbd763c487fa0ae22ce2a0cbd2cfce01bd027f88612",
+        "sha256": "4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b",
+        "commit": "9e2fed3236688b687e4b162b22d2321b37b5210b",
+        "tree": "a484b4a3fde08fd94dfb8255d3ce9b6c1986025e",
+        "dirty": false,
+        "sourceSha256": "a2aca4f4ab4c8577c8376755da24fd93839d573b03696c089915ecd0872f0742",
         "designSourceSha256": "cfe77b5f0cc487bd41fc9e49bc8b115c97e38974130c8ac8bc6374a2e2fd8f98",
-        "createdAt": "2026-12-18T05:45:24.261Z"
+        "createdAt": "2026-12-19T16:05:19.758Z"
       },
       "screenshots": [
         {
           "state": "redirect",
-          "uri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/24-points_hidden-guard/shot.png",
-          "sha256": "cd8912e577a06332753e49304d6920fe35e2836fa27c4d2f41e4c441316dcc36",
+          "uri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/24-points_hidden-guard/shot.png",
+          "sha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
           "width": 390,
           "height": 844,
-          "capturedAt": "2026-12-18T07:22:37.399Z"
+          "capturedAt": "2026-12-20T02:35:26.316Z"
         }
       ],
       "interactions": [
@@ -321,11 +321,11 @@
           "targetId": "24-points:hidden-guard",
           "route": "pages/points/index",
           "action": "redirect",
-          "buildSha256": "e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7",
-          "screenshotSha256": "cd8912e577a06332753e49304d6920fe35e2836fa27c4d2f41e4c441316dcc36",
-          "timestamp": "2026-12-18T07:22:39.279Z",
+          "buildSha256": "4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b",
+          "screenshotSha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
+          "timestamp": "2026-12-20T02:35:28.203Z",
           "ok": true,
-          "start": "2026-12-18T07:22:13.015Z",
+          "start": "2026-12-20T02:35:23.400Z",
           "url": "/pages/points/index",
           "redirect": "pages/unavailable/index",
           "button": "返回首页",
@@ -368,56 +368,56 @@
               "height": 52
             }
           },
-          "evidenceUri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/24-points_hidden-guard/interaction.json",
-          "sha256": "08d96764d772512a66ee2ae94c7dfdc703e1d6a85b5149eff173dead2d44e8dc"
+          "evidenceUri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/24-points_hidden-guard/interaction.json",
+          "sha256": "3be592c85db01dc0548b2dbf7423448338de2f1e212cffbedd13c2e32ff83e73"
         }
       ],
-      "generatedAt": "2026-12-18T07:26:28.044Z",
+      "generatedAt": "2026-12-20T03:21:41.279Z",
       "reviews": [
         {
           "state": "redirect",
-          "screenshotSha256": "cd8912e577a06332753e49304d6920fe35e2836fa27c4d2f41e4c441316dcc36",
+          "screenshotSha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
           "reviewer": {
             "state": "redirect",
-            "screenshotSha256": "cd8912e577a06332753e49304d6920fe35e2836fa27c4d2f41e4c441316dcc36",
+            "screenshotSha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
             "verdict": "PASS",
-            "reviewedAt": "2026-12-18T07:26:28.024Z",
+            "reviewedAt": "2026-12-20T02:38:57.305Z",
             "consoleErrors": 0,
             "overflow": false,
             "findings": [],
-            "uri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/24-points_hidden-guard/close18-24-points_hidden-guard-reviewer.json",
-            "sha256": "3e0ee0f9ce1d945b79c86630284dfda1992b42b9923e609bf8ede8275b111a05"
+            "uri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/24-points_hidden-guard/rc341-24-points_hidden-guard-reviewer.json",
+            "sha256": "c8c08dd4efec1b645cd3e4fe2d4ee4f221d3752a6b706d954421a23137ae7318"
           },
           "mcpVision": {
             "state": "redirect",
-            "screenshotSha256": "cd8912e577a06332753e49304d6920fe35e2836fa27c4d2f41e4c441316dcc36",
+            "screenshotSha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
             "verdict": "PASS",
-            "generatedAt": "2026-12-18T07:25:24.650Z",
+            "generatedAt": "2026-12-20T02:37:34.231Z",
             "model": "deepseek-v4-flash-vision-exp",
-            "uri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/24-points_hidden-guard/close18-24-points_hidden-guard-vision.json",
-            "sha256": "c842ad00777aa7c409b1098ad16a885dd34c45c1583a10cf322cd57cd11c8196"
+            "uri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/24-points_hidden-guard/rc341-24-points_hidden-guard-vision.json",
+            "sha256": "148df4b3752b39e7b108e66d7f4cceb401d38d1ae72513985e5430529ef2a010"
           }
         }
       ],
       "reviewer": {
         "state": "redirect",
-        "screenshotSha256": "cd8912e577a06332753e49304d6920fe35e2836fa27c4d2f41e4c441316dcc36",
+        "screenshotSha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
         "verdict": "PASS",
-        "reviewedAt": "2026-12-18T07:26:28.024Z",
+        "reviewedAt": "2026-12-20T02:38:57.305Z",
         "consoleErrors": 0,
         "overflow": false,
         "findings": [],
-        "uri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/24-points_hidden-guard/close18-24-points_hidden-guard-reviewer.json",
-        "sha256": "3e0ee0f9ce1d945b79c86630284dfda1992b42b9923e609bf8ede8275b111a05"
+        "uri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/24-points_hidden-guard/rc341-24-points_hidden-guard-reviewer.json",
+        "sha256": "c8c08dd4efec1b645cd3e4fe2d4ee4f221d3752a6b706d954421a23137ae7318"
       },
       "mcpVision": {
         "state": "redirect",
-        "screenshotSha256": "cd8912e577a06332753e49304d6920fe35e2836fa27c4d2f41e4c441316dcc36",
+        "screenshotSha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
         "verdict": "PASS",
-        "generatedAt": "2026-12-18T07:25:24.650Z",
+        "generatedAt": "2026-12-20T02:37:34.231Z",
         "model": "deepseek-v4-flash-vision-exp",
-        "uri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/24-points_hidden-guard/close18-24-points_hidden-guard-vision.json",
-        "sha256": "c842ad00777aa7c409b1098ad16a885dd34c45c1583a10cf322cd57cd11c8196"
+        "uri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/24-points_hidden-guard/rc341-24-points_hidden-guard-vision.json",
+        "sha256": "148df4b3752b39e7b108e66d7f4cceb401d38d1ae72513985e5430529ef2a010"
       }
     },
     {
@@ -436,22 +436,22 @@
       "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
       "tokenSha256": "9430c11d8b10e5f2c14ca604240f96e982c12ebcc4755179d6d5bf6fae38c167",
       "build": {
-        "sha256": "e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7",
-        "commit": "a7fce33b9038d3765030596800284dcc6362ed3b",
-        "tree": "e1e9aa0d29ceab911bf6d895541876a2433bfea6",
-        "dirty": true,
-        "sourceSha256": "e4427279333a8e703972fcbd763c487fa0ae22ce2a0cbd2cfce01bd027f88612",
+        "sha256": "4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b",
+        "commit": "9e2fed3236688b687e4b162b22d2321b37b5210b",
+        "tree": "a484b4a3fde08fd94dfb8255d3ce9b6c1986025e",
+        "dirty": false,
+        "sourceSha256": "a2aca4f4ab4c8577c8376755da24fd93839d573b03696c089915ecd0872f0742",
         "designSourceSha256": "cfe77b5f0cc487bd41fc9e49bc8b115c97e38974130c8ac8bc6374a2e2fd8f98",
-        "createdAt": "2026-12-18T05:45:24.261Z"
+        "createdAt": "2026-12-19T16:05:19.758Z"
       },
       "screenshots": [
         {
           "state": "redirect",
-          "uri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/28-feedback_hidden-guard/shot.png",
-          "sha256": "8ce7f5a97ff91764c8a69ff6c6422d959d524557695c31e9c4a0514d0986831c",
+          "uri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/28-feedback_hidden-guard/shot.png",
+          "sha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
           "width": 390,
           "height": 844,
-          "capturedAt": "2026-12-18T07:22:51.569Z"
+          "capturedAt": "2026-12-20T02:35:31.136Z"
         }
       ],
       "interactions": [
@@ -459,11 +459,11 @@
           "targetId": "28-feedback:hidden-guard",
           "route": "pages/feedback/index",
           "action": "redirect",
-          "buildSha256": "e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7",
-          "screenshotSha256": "8ce7f5a97ff91764c8a69ff6c6422d959d524557695c31e9c4a0514d0986831c",
-          "timestamp": "2026-12-18T07:22:53.461Z",
+          "buildSha256": "4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b",
+          "screenshotSha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
+          "timestamp": "2026-12-20T02:35:33.016Z",
           "ok": true,
-          "start": "2026-12-18T07:22:39.287Z",
+          "start": "2026-12-20T02:35:28.209Z",
           "url": "/pages/feedback/index",
           "redirect": "pages/unavailable/index",
           "button": "返回首页",
@@ -506,56 +506,56 @@
               "height": 52
             }
           },
-          "evidenceUri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/28-feedback_hidden-guard/interaction.json",
-          "sha256": "4bd95b6f7504b7503e63305de3d5a2d96d541af409f968edde51b6d5ba48a31f"
+          "evidenceUri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/28-feedback_hidden-guard/interaction.json",
+          "sha256": "ba192dd0ec0ea3879932e94ebb0c781d092d6598f2d602e1ff557b9fa59ef81b"
         }
       ],
-      "generatedAt": "2026-12-18T07:26:28.108Z",
+      "generatedAt": "2026-12-20T03:21:41.321Z",
       "reviews": [
         {
           "state": "redirect",
-          "screenshotSha256": "8ce7f5a97ff91764c8a69ff6c6422d959d524557695c31e9c4a0514d0986831c",
+          "screenshotSha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
           "reviewer": {
             "state": "redirect",
-            "screenshotSha256": "8ce7f5a97ff91764c8a69ff6c6422d959d524557695c31e9c4a0514d0986831c",
+            "screenshotSha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
             "verdict": "PASS",
-            "reviewedAt": "2026-12-18T07:26:28.088Z",
+            "reviewedAt": "2026-12-20T02:38:57.358Z",
             "consoleErrors": 0,
             "overflow": false,
             "findings": [],
-            "uri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/28-feedback_hidden-guard/close18-28-feedback_hidden-guard-reviewer.json",
-            "sha256": "1571572d2ca28f922023976c1e10baa60059389f41ce574f220f0f5378776cc7"
+            "uri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/28-feedback_hidden-guard/rc341-28-feedback_hidden-guard-reviewer.json",
+            "sha256": "3e1bfba331eb22c7a77ef42fa7c6b8ad164dddb1239901a17370b769bcfbfec9"
           },
           "mcpVision": {
             "state": "redirect",
-            "screenshotSha256": "8ce7f5a97ff91764c8a69ff6c6422d959d524557695c31e9c4a0514d0986831c",
+            "screenshotSha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
             "verdict": "PASS",
-            "generatedAt": "2026-12-18T07:25:36.702Z",
+            "generatedAt": "2026-12-20T02:37:40.418Z",
             "model": "deepseek-v4-flash-vision-exp",
-            "uri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/28-feedback_hidden-guard/close18-28-feedback_hidden-guard-vision.json",
-            "sha256": "58a4790216ae2336fb2f9d6c7008a071b1b161543c45b3de40225faa3ef70a31"
+            "uri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/28-feedback_hidden-guard/rc341-28-feedback_hidden-guard-vision.json",
+            "sha256": "b9965c5e61c3e5beea9f7f462d540474544c863d208ea685e8a50f2cea3135c5"
           }
         }
       ],
       "reviewer": {
         "state": "redirect",
-        "screenshotSha256": "8ce7f5a97ff91764c8a69ff6c6422d959d524557695c31e9c4a0514d0986831c",
+        "screenshotSha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
         "verdict": "PASS",
-        "reviewedAt": "2026-12-18T07:26:28.088Z",
+        "reviewedAt": "2026-12-20T02:38:57.358Z",
         "consoleErrors": 0,
         "overflow": false,
         "findings": [],
-        "uri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/28-feedback_hidden-guard/close18-28-feedback_hidden-guard-reviewer.json",
-        "sha256": "1571572d2ca28f922023976c1e10baa60059389f41ce574f220f0f5378776cc7"
+        "uri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/28-feedback_hidden-guard/rc341-28-feedback_hidden-guard-reviewer.json",
+        "sha256": "3e1bfba331eb22c7a77ef42fa7c6b8ad164dddb1239901a17370b769bcfbfec9"
       },
       "mcpVision": {
         "state": "redirect",
-        "screenshotSha256": "8ce7f5a97ff91764c8a69ff6c6422d959d524557695c31e9c4a0514d0986831c",
+        "screenshotSha256": "c33f3ecfe6637097da705b0a72b3737635582c1c98fe77eff75978bf319a3054",
         "verdict": "PASS",
-        "generatedAt": "2026-12-18T07:25:36.702Z",
+        "generatedAt": "2026-12-20T02:37:40.418Z",
         "model": "deepseek-v4-flash-vision-exp",
-        "uri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/28-feedback_hidden-guard/close18-28-feedback_hidden-guard-vision.json",
-        "sha256": "58a4790216ae2336fb2f9d6c7008a071b1b161543c45b3de40225faa3ef70a31"
+        "uri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/28-feedback_hidden-guard/rc341-28-feedback_hidden-guard-vision.json",
+        "sha256": "b9965c5e61c3e5beea9f7f462d540474544c863d208ea685e8a50f2cea3135c5"
       }
     },
     {
@@ -574,22 +574,22 @@
       "sharedSha256": "dd186fe33fc2b6f77bec20c690185c618cb4c9746840eb601e98a64752acdaba",
       "tokenSha256": "9430c11d8b10e5f2c14ca604240f96e982c12ebcc4755179d6d5bf6fae38c167",
       "build": {
-        "sha256": "e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7",
-        "commit": "a7fce33b9038d3765030596800284dcc6362ed3b",
-        "tree": "e1e9aa0d29ceab911bf6d895541876a2433bfea6",
-        "dirty": true,
-        "sourceSha256": "e4427279333a8e703972fcbd763c487fa0ae22ce2a0cbd2cfce01bd027f88612",
+        "sha256": "4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b",
+        "commit": "9e2fed3236688b687e4b162b22d2321b37b5210b",
+        "tree": "a484b4a3fde08fd94dfb8255d3ce9b6c1986025e",
+        "dirty": false,
+        "sourceSha256": "a2aca4f4ab4c8577c8376755da24fd93839d573b03696c089915ecd0872f0742",
         "designSourceSha256": "cfe77b5f0cc487bd41fc9e49bc8b115c97e38974130c8ac8bc6374a2e2fd8f98",
-        "createdAt": "2026-12-18T05:45:24.261Z"
+        "createdAt": "2026-12-19T16:05:19.758Z"
       },
       "screenshots": [
         {
           "state": "redirect",
-          "uri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/07-notice-detail_signup-guard/shot.png",
-          "sha256": "8ce7f5a97ff91764c8a69ff6c6422d959d524557695c31e9c4a0514d0986831c",
+          "uri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/07-notice-detail_signup-guard/shot.png",
+          "sha256": "c1235ee0dcb6c0ba051dfedbf62533e862cd13d9fa64f82577b7a229278c100d",
           "width": 390,
           "height": 844,
-          "capturedAt": "2026-12-18T07:23:05.714Z"
+          "capturedAt": "2026-12-20T02:35:35.937Z"
         }
       ],
       "interactions": [
@@ -597,11 +597,11 @@
           "targetId": "07-notice-detail:signup-guard",
           "route": "pages/notice/detail",
           "action": "redirect",
-          "buildSha256": "e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7",
-          "screenshotSha256": "8ce7f5a97ff91764c8a69ff6c6422d959d524557695c31e9c4a0514d0986831c",
-          "timestamp": "2026-12-18T07:23:07.697Z",
+          "buildSha256": "4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b",
+          "screenshotSha256": "c1235ee0dcb6c0ba051dfedbf62533e862cd13d9fa64f82577b7a229278c100d",
+          "timestamp": "2026-12-20T02:35:37.849Z",
           "ok": true,
-          "start": "2026-12-18T07:22:53.468Z",
+          "start": "2026-12-20T02:35:33.022Z",
           "url": "/pages/notice/detail?variant=signup",
           "redirect": "pages/unavailable/index",
           "button": "返回首页",
@@ -644,58 +644,58 @@
               "height": 52
             }
           },
-          "evidenceUri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/07-notice-detail_signup-guard/interaction.json",
-          "sha256": "ffbe8512c888c48ed5a182b4c8a597c8870519dfeabba679aa48c1bc5f4ef05e"
+          "evidenceUri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/07-notice-detail_signup-guard/interaction.json",
+          "sha256": "4434588a2b48b4547bcdebdb9a46828165f2987fbe69ed29028d41e8f2a8c2b3"
         }
       ],
-      "generatedAt": "2026-12-18T07:26:28.173Z",
+      "generatedAt": "2026-12-20T03:21:41.368Z",
       "reviews": [
         {
           "state": "redirect",
-          "screenshotSha256": "8ce7f5a97ff91764c8a69ff6c6422d959d524557695c31e9c4a0514d0986831c",
+          "screenshotSha256": "c1235ee0dcb6c0ba051dfedbf62533e862cd13d9fa64f82577b7a229278c100d",
           "reviewer": {
             "state": "redirect",
-            "screenshotSha256": "8ce7f5a97ff91764c8a69ff6c6422d959d524557695c31e9c4a0514d0986831c",
+            "screenshotSha256": "c1235ee0dcb6c0ba051dfedbf62533e862cd13d9fa64f82577b7a229278c100d",
             "verdict": "PASS",
-            "reviewedAt": "2026-12-18T07:26:28.154Z",
+            "reviewedAt": "2026-12-20T02:38:57.414Z",
             "consoleErrors": 0,
             "overflow": false,
             "findings": [],
-            "uri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/07-notice-detail_signup-guard/close18-07-notice-detail_signup-guard-reviewer.json",
-            "sha256": "3bdc0e5d3fd039cb08df5e75f7facffaae9d875fdbaacd73a24d36f49ecef9b1"
+            "uri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/07-notice-detail_signup-guard/rc341-07-notice-detail_signup-guard-reviewer.json",
+            "sha256": "4f41c1e6f6e2f961f24ff07711151c282d427d5b955c71fffc0f60253f0292f5"
           },
           "mcpVision": {
             "state": "redirect",
-            "screenshotSha256": "8ce7f5a97ff91764c8a69ff6c6422d959d524557695c31e9c4a0514d0986831c",
+            "screenshotSha256": "c1235ee0dcb6c0ba051dfedbf62533e862cd13d9fa64f82577b7a229278c100d",
             "verdict": "PASS",
-            "generatedAt": "2026-12-18T07:25:45.306Z",
+            "generatedAt": "2026-12-20T02:37:46.678Z",
             "model": "deepseek-v4-flash-vision-exp",
-            "uri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/07-notice-detail_signup-guard/close18-07-notice-detail_signup-guard-vision.json",
-            "sha256": "9152903672da0b486fedf7df4e1a8c1a3fb38959eea426184ece8f4731b0d2c5"
+            "uri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/07-notice-detail_signup-guard/rc341-07-notice-detail_signup-guard-vision.json",
+            "sha256": "d9342d7b3efc641897b210bf0da1e433cb6cfaa8b05cc5cd0c19d580b64093f5"
           }
         }
       ],
       "reviewer": {
         "state": "redirect",
-        "screenshotSha256": "8ce7f5a97ff91764c8a69ff6c6422d959d524557695c31e9c4a0514d0986831c",
+        "screenshotSha256": "c1235ee0dcb6c0ba051dfedbf62533e862cd13d9fa64f82577b7a229278c100d",
         "verdict": "PASS",
-        "reviewedAt": "2026-12-18T07:26:28.154Z",
+        "reviewedAt": "2026-12-20T02:38:57.414Z",
         "consoleErrors": 0,
         "overflow": false,
         "findings": [],
-        "uri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/07-notice-detail_signup-guard/close18-07-notice-detail_signup-guard-reviewer.json",
-        "sha256": "3bdc0e5d3fd039cb08df5e75f7facffaae9d875fdbaacd73a24d36f49ecef9b1"
+        "uri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/07-notice-detail_signup-guard/rc341-07-notice-detail_signup-guard-reviewer.json",
+        "sha256": "4f41c1e6f6e2f961f24ff07711151c282d427d5b955c71fffc0f60253f0292f5"
       },
       "mcpVision": {
         "state": "redirect",
-        "screenshotSha256": "8ce7f5a97ff91764c8a69ff6c6422d959d524557695c31e9c4a0514d0986831c",
+        "screenshotSha256": "c1235ee0dcb6c0ba051dfedbf62533e862cd13d9fa64f82577b7a229278c100d",
         "verdict": "PASS",
-        "generatedAt": "2026-12-18T07:25:45.306Z",
+        "generatedAt": "2026-12-20T02:37:46.678Z",
         "model": "deepseek-v4-flash-vision-exp",
-        "uri": "guards/e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7/07-notice-detail_signup-guard/close18-07-notice-detail_signup-guard-vision.json",
-        "sha256": "9152903672da0b486fedf7df4e1a8c1a3fb38959eea426184ece8f4731b0d2c5"
+        "uri": "guards/4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b/07-notice-detail_signup-guard/rc341-07-notice-detail_signup-guard-vision.json",
+        "sha256": "d9342d7b3efc641897b210bf0da1e433cb6cfaa8b05cc5cd0c19d580b64093f5"
       }
     }
   ],
-  "manifestSha256": "8ecbc70105165cb94b0afab844e2e60595e8f7f689ca8b1b38fc47524a8ec254"
+  "manifestSha256": "9f0786d5b70b0e4b89c667c3641b05f2a1979ce628fde47d46af9ecf21b35f3d"
 }

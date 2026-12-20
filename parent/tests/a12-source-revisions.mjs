@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
+import { bindVisualReviews } from "../../scripts/visual-review.mjs"
 
 const files = {
   "scripts/design-evidence.mjs": "design-evidence.txt",
@@ -11,6 +12,14 @@ const files = {
 }
 const read = file => readFileSync(file, "utf8").replaceAll("\r\n", "\n")
 const digest = text => createHash("sha256").update(text).digest("hex")
+
+// The frozen validator reads the old slot. Keep this projection in memory only.
+export function profileReviewView(target) {
+  const errors = []
+  const view = bindVisualReviews(target, errors)
+  assert.deepEqual(errors, [])
+  return view
+}
 
 export function profileTargets(root, ref) {
   const previous = "docs/design-evidence/parent/31-profile.json"
@@ -23,7 +32,11 @@ export function profileTargets(root, ref) {
     assert.equal(digest(bytes), ref.sha256)
     return old
   }
-  assert.equal(ref.manifest, "docs/design-evidence/parent/review-1218.json")
+  const bundles = new Map([
+    ["docs/design-evidence/parent/review-1218.json", "e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7"],
+    ["docs/design-evidence/parent/review-1220.json", "4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b"],
+  ])
+  assert.ok(bundles.has(ref.manifest), "unreviewed profile bundle")
   assert.equal(ref.targetId, "31-profile")
   assert.equal(ref.targetType, "page")
   assert.equal(ref.surface, "parent")
@@ -31,8 +44,8 @@ export function profileTargets(root, ref) {
   assert.equal(digest(current), ref.sha256)
   const targets = JSON.parse(current).targets.filter(item => item.targetId === ref.targetId)
   assert.equal(targets.length, 1)
-  assert.equal(targets[0].build.sha256, "e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7")
-  return targets
+  assert.equal(targets[0].build.sha256, bundles.get(ref.manifest))
+  return targets.map(profileReviewView)
 }
 
 export function verifyDelta(snapshot, original, current) {
@@ -40,6 +53,14 @@ export function verifyDelta(snapshot, original, current) {
     // Line numbers refer only to the pinned A12 snapshot. Undo precisely
     // the audited import, primary-shot predicate and comparison operand.
     const lines = current.split("\n")
+    // Remove only the four visual-review hooks before checking the prior version.
+    for (const [line, text] of [
+      [1189, "  target = bindVisualReviews(target, errors);"],
+      [1155, "      checkVisualFile(value, expected, errors);"],
+      [523, "  target = bindVisualReviews(target, errors);"],
+      [15, "import { bindVisualReviews, checkVisualFile } from './visual-review.mjs';"],
+    ]) assert.deepEqual(lines.splice(line - 1, 1), [text])
+    assert.equal(digest(lines.join("\n")), "5cf796a26cde65cd0054bd5a55bb04943a25e7109e07d09b82738e70a024a959")
     assert.equal(lines[13], "import { isDeepStrictEqual } from 'node:util';")
     assert.equal(digest(lines.splice(800, 10).join("\n")), "4a3ca23bea5b25dbac77609a4eca0de1a6b45dc95ca08427c40a99c0fa099085")
     lines.splice(13, 1)
@@ -80,11 +101,15 @@ export function verifyDelta(snapshot, original, current) {
 export function verifyRevision(root, name, expected) {
   if (!Object.hasOwn(files, name)) return false
   const dir = join(root, "docs/design/history/a12-1217")
-  const pins = JSON.parse(read(join(dir, "revisions.json")))
+  const pins = JSON.parse(read(join(dir, "revisions-1220.json")))
+  const prior = read(join(dir, "revisions.json"))
+  assert.equal(digest(prior), pins.previous)
+  const reviewed = JSON.parse(prior).current
+  assert.equal(digest(read(join(root, "scripts/visual-review.mjs"))), pins.visualReview)
   const original = read(join(dir, files[name]))
   const current = read(join(root, name))
   assert.equal(digest(original), expected, name + " historical source")
-  assert.equal(digest(current), pins.current[name], name + " reviewed revision")
+  assert.equal(digest(current), name === "scripts/design-evidence.mjs" ? pins.evidence : reviewed[name], name + " reviewed revision")
   assert.equal(digest(read(join(root, "parent/tests/a12-source-revisions.mjs"))), pins.helper)
   verifyDelta(files[name], original, current)
   return true

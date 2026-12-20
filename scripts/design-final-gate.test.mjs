@@ -292,6 +292,29 @@ test('guard evidence requires a valid header, unique targets and content hash', 
   assert.ok(validateGuardManifest(lateTarget, checkpoint, { now: NOW, checkpointDocument: { verifiedAt: at(-30) } }).some((error) => /generatedAt/.test(error)));
 });
 
+test('current-session reviews cover the return-home shot and teacher cross-target uniqueness', t => {
+  const parent = parentFixture(true);
+  const teacher = teacherFixture(true);
+  t.after(() => { parent.cleanup(); teacher.cleanup(); });
+  function convert(target, row) {
+    row.visualReview = { ...row.mcpVision, source: 'current-session', summary: '安全区完整', blocking: [],
+      targetId: target.targetId, state: row.state ?? 'default', buildSha256: target.build.sha256 };
+    delete row.mcpVision;
+  }
+  const page = parent.targets.find(x => x.targetId === '32-unavailable');
+  const back = page.reviews.find(r => r.state === 'return-home');
+  convert(page, back);
+  assert.deepEqual(validateParentFinal(parent), []);
+  back.visualReview.state = 'default';
+  assert.ok(validateParentFinal(parent).length);
+  const [a, b] = teacher.targets.filter(x => x.targetType === 'design-surface');
+  convert(a, a);
+  convert(b, b);
+  assert.deepEqual(validateTeacherFinal(teacher), []);
+  b.visualReview.uri = a.visualReview.uri;
+  assert.ok(validateTeacherFinal(teacher).length);
+});
+
 test('parent final gate accepts a synthetic 29/4/13/0 fixture with all guard evidence', () => {
   const fixture = parentFixture(true);
   try {

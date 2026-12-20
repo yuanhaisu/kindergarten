@@ -4,6 +4,8 @@
 ## What Changes
 保留原发布检查，增加只读的双轨比较和状态级复核清单。修正任务页引导，以及已回应任务和转班相册的验收样例。
 
+本次补充将双端新增截图的视觉判断交给当前会话模型，停止外部视觉调用。历史结果保留原始来源，真机和发布决定仍独立处理。
+
 ## Capabilities
 ### New Capabilities
 - miniapp-review-closure

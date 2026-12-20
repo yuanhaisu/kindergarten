@@ -2,14 +2,27 @@ import test from "node:test"
 import { readFileSync } from "node:fs"
 import assert from "node:assert/strict"
 import { fileURLToPath } from "node:url"
-import { profileTargets, verifyDelta, verifyRevision } from "./a12-source-revisions.mjs"
+import { profileTargets, profileReviewView, verifyDelta, verifyRevision } from "./a12-source-revisions.mjs"
+
+test("A12 reads a session profile verdict without mutating or relabelling the manifest", () => {
+  const state = "switch-child"
+  const target = { targetId: "31-profile", targetType: "page", build: { sha256: "b".repeat(64) },
+    screenshots: [{ state }], reviews: [{ state, visualReview: { source: "current-session", state,
+      targetId: "31-profile", buildSha256: "b".repeat(64), summary: "切换面板清晰", blocking: [], verdict: "PASS" } }] }
+  const copy = structuredClone(target)
+  const view = profileReviewView(target)
+  assert.equal(view.reviews[0].mcpVision.source, "current-session")
+  assert.deepEqual(target, copy)
+  target.reviews[0].visualReview.blocking.push("按钮被遮挡")
+  assert.throws(() => profileReviewView(target))
+})
 
 test("A12 rejects substituted profile references and unrelated validator edits", () => {
   const root = fileURLToPath(new URL("../../", import.meta.url))
   const read = path => readFileSync(new URL("../../" + path, import.meta.url), "utf8").replaceAll("\r\n", "\n")
   const lock = JSON.parse(read("docs/design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json"))
   const ref = lock.pages["31-profile"].evidence
-  if (ref?.manifest.endsWith("/review-1218.json")) {
+  if (ref?.manifest.includes("/review-")) {
     for (const change of [{ targetId: "30-kindergartens" }, { sha256: "0".repeat(64) }, { targetType: "state" }]) {
       assert.throws(() => profileTargets(root, { ...ref, ...change }))
     }
@@ -20,12 +33,14 @@ test("A12 rejects substituted profile references and unrelated validator edits",
   assert.throws(() => verifyDelta("validator.txt", original, current.replace("!historical.has", "historical.has")))
 })
 
-test("A12 allows only the reviewed per-shot timing delta", () => {
+test("A12 allows only the reviewed timing delta and visual review hooks", () => {
   const read = path => readFileSync(new URL("../../" + path, import.meta.url), "utf8").replaceAll("\r\n", "\n")
   const original = read("docs/design/history/a12-1217/design-evidence.txt")
   const current = read("scripts/design-evidence.mjs")
   const check = (before, after) => verifyDelta("design-evidence.txt", before, after)
   check(original, current)
+  assert.throws(() => check(original, current.replace("checkVisualFile(value, expected, errors)", "checkVisualFile(value, expected, [])")))
+  assert.throws(() => check(original, current.replace("bindVisualReviews(target, errors)", "target")))
   assert.throws(() => check(original, current + "\n"))
   assert.throws(() => check(original + "\n", current))
   assert.throws(() => check(original, current.replace("mirrorsPrimary ?", "true ?")))
