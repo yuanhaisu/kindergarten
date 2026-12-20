@@ -24,6 +24,28 @@ function createEvidenceFixture() {
   return { root, target, context: { allowSyntheticFixture: true } };
 }
 
+test('legacy records reject unexpected sources, blocking findings and failed raw results', t => {
+  const { root, target, context } = createEvidenceFixture();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const original = target.mcpVision;
+  const file = path.join(root, original.uri);
+  const raw = JSON.parse(fs.readFileSync(file));
+  for (const change of [{ source: 'unknown' }, { blocking: ['遮挡'] }]) {
+    const invalid = { ...target, mcpVision: { ...original, ...change } };
+    assert.ok(validateTargetEvidence(invalid, context).length);
+    assert.ok(verifyEvidenceFiles(invalid, root, context).length);
+  }
+  for (const change of [{ source: 'unknown' }, { blocking: ['遮挡'] },
+    ...[{ verdict: 'fail' }, { parse_ok: false }, { blocking: ['遮挡'] }].map(delta => ({
+      result: { verdict: 'pass', parse_ok: true, blocking: [], ...delta },
+    }))]) {
+    const body = JSON.stringify({ ...raw, ...change });
+    fs.writeFileSync(file, body);
+    target.mcpVision = { ...original, sha256: sha256(body) };
+    assert.ok(verifyEvidenceFiles(target, root, context).length);
+  }
+});
+
 test('current-session visual review requires one source and the exact build, shot and original verdict', (t) => {
   const { root, target, context } = createEvidenceFixture();
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

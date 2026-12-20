@@ -16,7 +16,7 @@
 
 - 主线基准 `65d7523b` 的 [CI](https://github.com/yuanhaisu/kindergarten/actions/runs/50428409119) 通过。统计修复 `a1b0064d` 的隔离库测试 39 项通过。园方看板、任务详情与老师队列一致，家长撤回历史及旧回应保留。测试站只更新 API，未变更数据库。平台授权在部署前核对，部署后复验园方及华为双端。详见 [#340](https://github.com/yuanhaisu/kindergarten/pull/340)。
 - [双端上次设计验收](miniapp-acceptance.md)仅适用于已记录构建。仅改后端不重写小程序设计锁。家长端改动后按[设计治理](../design/governance.md)重新评估候选和证据，不能沿用旧包结论放行新包。
-- [首页契约](../product/prd/pages/parent-01-home.md)按本期是否提交、是否回应区分三态。未提交和撤回后待重交无法仅凭现有字段区分。若要单列撤回，须先确认产品口径并走 OpenSpec，禁止根据版本号推断编辑或额外请求任务列表。
+- #341 前，[首页契约](../product/prd/pages/parent-01-home.md)仅区分三态。本轮增加本期已撤回，未提交且 `withdrawn_current_period=true` 时显示「已撤回」，进入详情核对重交资格。缺字段沿用三态，不根据版本号推断或额外请求任务列表。
 - 历史版本、复现和处理过程保留在原记录。只公开脱敏结论，本地原始验收材料不随代码上传。
 
 ## 尚待验证

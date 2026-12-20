@@ -1,10 +1,24 @@
+function checkLegacy(value, errors) {
+  if (!value || typeof value !== 'object') return;
+  if (Object.hasOwn(value, 'source')) errors.push('历史视觉记录含未知来源');
+  if (Object.hasOwn(value, 'blocking') && (!Array.isArray(value.blocking) || value.blocking.length)) {
+    errors.push('历史视觉记录包含阻断或格式无效');
+  }
+  if (Object.hasOwn(value, 'result')) {
+    const raw = value.result;
+    if (raw?.verdict !== 'pass' || raw.parse_ok !== true || !Array.isArray(raw.blocking) || raw.blocking.length) {
+      errors.push('历史视觉原始结果未通过、解析失败或存在阻断');
+    }
+  }
+}
+
 // Only the in-memory compatibility view uses the original validator's slot.
 // Never write this view to a manifest or change the recorded review source.
 export function bindVisualReviews(target, errors) {
   function bind(row, state, label) {
     if (!row || typeof row !== 'object') return row;
     if (!Object.hasOwn(row, 'visualReview')) {
-      if (row.mcpVision?.source === 'current-session') errors.push(label + ' 当前会话必须使用 visualReview');
+      checkLegacy(row.mcpVision, errors);
       return row;
     }
     if (Object.hasOwn(row, 'mcpVision')) errors.push(label + ' 视觉来源冲突');
@@ -32,7 +46,7 @@ export function checkVisualFile(value, expected, errors) {
       if (value[key] !== expected[key]) errors.push('visualReview 文件 ' + key + ' 不匹配');
     }
     if (!Array.isArray(value.blocking) || value.blocking.length) errors.push('visualReview 文件阻断项无效');
-  } else if (value.source === 'current-session') {
-    errors.push('visualReview 文件与旧记录来源冲突');
+  } else {
+    checkLegacy(value, errors);
   }
 }

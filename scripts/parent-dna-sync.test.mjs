@@ -42,6 +42,7 @@ async function createParentDnaFixture() {
     'scripts/design-state-matrix.mjs',
     'scripts/design-sync.mjs',
     'scripts/design-evidence.mjs',
+    'scripts/visual-review.mjs',
     'scripts/design-semantic-gate.mjs',
     'scripts/design-build-stamp.mjs',
     'scripts/design-build-session.mjs',
