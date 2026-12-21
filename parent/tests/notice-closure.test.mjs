@@ -176,7 +176,33 @@ test("06 导航避开状态栏和胶囊，滚动时保持可见，无前页时�
   assert.match(bar, /background(-color)?:/)
 })
 
-test("06 使用服务端筛选与家庭计数，打开卡片不重复写已读", async () => {
+// 微信 tap 在原生节点间冒泡，组件上的自定义 click 不能当作原生点击。
+const listSfc = parse(readFileSync(LIST_FILE, "utf8"))
+assert.deepEqual(listSfc.errors, [])
+const renderList = vue.compile(listSfc.descriptor.template.content, {
+  isCustomElement: () => true
+})
+
+function tapListText(api, label) {
+  function find(node, handlers = []) {
+    if (!node) return
+    const next = ["view", "text", "button"].includes(node.type) && node.props?.onClick
+      ? [node.props.onClick, ...handlers] : handlers
+    if (node.type === "text" && node.children === label) return next
+    if (Array.isArray(node.children)) {
+      for (const child of node.children) {
+        const found = find(child, next)
+        if (found) return found
+      }
+    }
+  }
+  const handlers = find(renderList(vue.proxyRefs(api), []))
+  assert.ok(handlers, `页面未显示 ${label}`)
+  assert.equal(handlers.length, 1, `${label} 应触发一次原生点击`)
+  handlers[0]()
+}
+
+test("06 全部、未读、待我确认均可点击通知标题进入详情，列表不抢写已读", async () => {
   installUni()
   let showHandler
   let lastParams = null
@@ -209,13 +235,16 @@ test("06 使用服务端筛选与家庭计数，打开卡片不重复写已读",
   assert.equal(api.counts.value.pending, 1)
   assert.equal(api.childLabel.value, "乐乐 · 小一班")
 
-  api.selectTab("pending")
-  await flush()
-  assert.equal(lastParams.pending, true)
-
   uni.navigateTo = ({ url }) => { navigated = url }
-  api.openNotice(pendingNotice)
-  assert.equal(navigated, "/pages/notice/detail?id=201")
+  for (const filter of ["全部", "未读", "待我确认"]) {
+    tapListText(api, filter)
+    await flush()
+    if (filter === "未读") assert.equal(lastParams.is_read, false)
+    if (filter === "待我确认") assert.equal(lastParams.pending, true)
+    navigated = ""
+    tapListText(api, pendingNotice.title)
+    assert.equal(navigated, "/pages/notice/detail?id=201")
+  }
   assert.equal(markReadCalls, 0, "列表不得抢写已读；详情加载后只写一次")
 })
 

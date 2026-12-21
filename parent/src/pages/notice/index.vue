@@ -264,31 +264,32 @@ onPullDownRefresh(() => {
     </view>
 
     <view v-if="showList" class="notice-list">
-      <DnaCard
+      <view
         v-for="item in notices"
         :key="item.id"
-        custom-class="notice-card"
         role="button"
         :aria-label="noticeAriaLabel(item)"
         @click="openNotice(item)"
       >
-        <view class="notice-overline">
-          <text class="notice-category">{{ categoryLabel(item) }}</text>
-          <view v-if="showUnreadDot(item)" class="unread-dot" />
-        </view>
-        <view class="notice-heading">
-          <text class="notice-title">{{ item.title }}</text>
-          <text
-            v-if="showConfirmBadge(item)"
-            class="confirm-badge"
-            :class="confirmBadgeClass(item)"
-          >{{ confirmBadgeLabel(item) }}</text>
-        </view>
-        <text class="notice-preview" :class="{ 'is-placeholder': !previewOf(item) }">
-          {{ previewOf(item) || "暂无正文预览" }}
-        </text>
-        <text class="notice-meta">{{ metaLine(item) }}</text>
-      </DnaCard>
+        <DnaCard custom-class="notice-card">
+          <view class="notice-overline">
+            <text class="notice-category">{{ categoryLabel(item) }}</text>
+            <view v-if="showUnreadDot(item)" class="unread-dot" />
+          </view>
+          <view class="notice-heading">
+            <text class="notice-title">{{ item.title }}</text>
+            <text
+              v-if="showConfirmBadge(item)"
+              class="confirm-badge"
+              :class="confirmBadgeClass(item)"
+            >{{ confirmBadgeLabel(item) }}</text>
+          </view>
+          <text class="notice-preview" :class="{ 'is-placeholder': !previewOf(item) }">
+            {{ previewOf(item) || "暂无正文预览" }}
+          </text>
+          <text class="notice-meta">{{ metaLine(item) }}</text>
+        </DnaCard>
+      </view>
     </view>
 
     <DnaStateBlock
