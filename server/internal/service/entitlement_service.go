@@ -46,7 +46,19 @@ func NewEntitlementService(
 	cache *EntitlementCache,
 	enforce bool,
 ) *EntitlementService {
-	return &EntitlementService{ents: ents, orders: orders, kgs: kgs, cache: cache, enforce: enforce, now: time.Now}
+	return NewEntitlementServiceWithClock(ents, orders, kgs, cache, enforce, time.Now)
+}
+
+// NewEntitlementServiceWithClock 让授权判定与调用方使用同一业务时钟。
+func NewEntitlementServiceWithClock(
+	ents *repository.EntitlementRepo,
+	orders *repository.OrderRepo,
+	kgs *repository.KindergartenRepo,
+	cache *EntitlementCache,
+	enforce bool,
+	now func() time.Time,
+) *EntitlementService {
+	return &EntitlementService{ents: ents, orders: orders, kgs: kgs, cache: cache, enforce: enforce, now: now}
 }
 
 // Resolve 返回园所每个模块的可用性。base 始终可用，不查库。
