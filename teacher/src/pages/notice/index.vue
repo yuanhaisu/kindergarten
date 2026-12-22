@@ -50,7 +50,7 @@ const hasMore = computed(() => notices.value.length < total.value)
 const overviewTotal = computed(() => Number(overviewStats.value.total_count || 0))
 const overviewPublished = computed(() => Number(overviewStats.value.published_count || 0))
 const hasListFilter = computed(() => activeStatus.value !== "all" || activeCategory.value !== "all")
-const showListOverview = computed(() => !loadError.value)
+const showListOverview = computed(() => !loadError.value && !(loading.value && !notices.value.length))
 const showListFilters = computed(() => !loadError.value)
 const listCountText = computed(() => (
   hasListFilter.value
@@ -131,8 +131,10 @@ function statusNote(item) {
   return ""
 }
 
+let listRequest = 0
 async function loadNotices(reset = true) {
   if (loading.value && !reset) return
+  const request = ++listRequest
   loading.value = true
   if (reset) {
     page.value = 1
@@ -151,6 +153,7 @@ async function loadNotices(reset = true) {
     if (activeCategory.value !== "all") params.category = activeCategory.value
 
     const res = await fetchTeacherNotices(params)
+    if (request !== listRequest) return
     const data = res.data || res || {}
     const list = Array.isArray(data.list) ? data.list : []
 
@@ -158,6 +161,7 @@ async function loadNotices(reset = true) {
     total.value = Number(data.total ?? notices.value.length)
     overviewStats.value = data.stats || { total_count: 0, published_count: 0, avg_read_rate: null }
   } catch (err) {
+    if (request !== listRequest) return
     if (reset) {
       notices.value = []
       total.value = 0
@@ -168,8 +172,10 @@ async function loadNotices(reset = true) {
       uni.showToast({ title: err?.message || "加载更多失败", icon: "none" })
     }
   } finally {
-    loading.value = false
-    uni.stopPullDownRefresh()
+    if (request === listRequest) {
+      loading.value = false
+      uni.stopPullDownRefresh()
+    }
   }
 }
 
@@ -633,7 +639,7 @@ async function openDetail(item) {
   }
 }
 
-function closeDetail() {
+function dismissDetail() {
   resetReceiptState()
   detailVisible.value = false
   detailLoading.value = false
@@ -641,10 +647,17 @@ function closeDetail() {
   detail.value = null
 }
 
+function closeDetail() {
+  dismissDetail()
+  // 详情是同页弹层，关闭不触发 onShow。列表和全量概览取同一次服务端结果。
+  notices.value = []
+  loadNotices(true)
+}
+
 function editNotice() {
   const id = detail.value?.id
   if (!id) return
-  closeDetail()
+  dismissDetail()
   uni.navigateTo({ url: `/pages/notice/create?id=${id}` })
 }
 
@@ -769,7 +782,7 @@ onReachBottom(loadMore)
       </view>
     </view>
 
-    <view v-if="!loadError" class="list-head">
+    <view v-if="showListOverview" class="list-head">
       <text class="list-title">通知列表</text>
       <text class="list-count">{{ listCountText }}</text>
       <text v-if="loading && notices.length" class="list-loading">加载中...</text>

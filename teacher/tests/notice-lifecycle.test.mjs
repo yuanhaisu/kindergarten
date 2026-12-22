@@ -298,6 +298,72 @@ async function receiptHarness(t, overrides = {}) {
   return { api, calls, load: (options) => loaded?.(options), share: () => shareHandler?.() }
 }
 
+test("08a 返回后已读人数和全班概览同步，保留筛选", async (t) => {
+  let updated = false
+  const { api, load } = await receiptHarness(t, {
+    fetchTeacherNotices: async ({ status }) => ({ data: {
+      list: [{ id: 202, status, read_count: updated ? 1 : 0, total_count: 2 }],
+      stats: { avg_read_rate: updated ? "43%" : "36%" }
+    } })
+  })
+  await load()
+  api.changeStatus("2")
+  await flush()
+  assert.equal(api.avgReadRate.value, 36)
+  updated = true
+  await api.openDetail(api.notices.value[0])
+  assert.equal(api.detailStats.value.read, 1)
+  api.closeDetail()
+  await flush()
+  assert.equal(api.notices.value[0].read_count, 1)
+  assert.equal(api.notices.value[0].status, 2)
+  assert.equal(api.avgReadRate.value, 43)
+})
+
+test("08a 返回等待和失败时不展示过期统计，重试可恢复", async (t) => {
+  let attempts = 0
+  const { api, load } = await receiptHarness(t, {
+    fetchTeacherNotices: async () => {
+      if (++attempts === 2) throw new Error("网络中断")
+      return { data: {
+        list: [{ id: 202, read_count: attempts === 1 ? 0 : 1 }],
+        stats: { avg_read_rate: attempts === 1 ? "36%" : "43%" }
+      } }
+    }
+  })
+  await load()
+  await api.openDetail(api.notices.value[0])
+  // 模拟列表接口短暂中断
+  api.closeDetail()
+  assert.equal(api.notices.value.length, 0)
+  assert.equal(api.showListOverview.value, false)
+  await flush()
+  assert.equal(api.loadError.value, "网络中断")
+  assert.equal(api.showListOverview.value, false)
+  await api.loadNotices(true)
+  assert.equal(api.notices.value[0].read_count, 1)
+  assert.equal(api.avgReadRate.value, 43)
+  assert.equal(api.showListOverview.value, true)
+})
+
+test("08a 返回后的新结果不会被先发后到的列表请求覆盖", async (t) => {
+  let finishOld
+  const { api, load } = await receiptHarness(t, {
+    fetchTeacherNotices: async () => {
+      if (!finishOld) return new Promise(resolve => { finishOld = resolve })
+      return { data: { list: [{ id: 202, read_count: 1 }], stats: { avg_read_rate: 43 } } }
+    }
+  })
+  const pending = load()
+  await api.openDetail({ id: 202 })
+  api.closeDetail()
+  await flush()
+  finishOld({ data: { list: [{ id: 202, read_count: 0 }], stats: { avg_read_rate: 36 } } })
+  await pending
+  assert.equal(api.notices.value[0].read_count, 1)
+  assert.equal(api.avgReadRate.value, 43)
+})
+
 test("08a 详情请求失败时隐藏旧摘要，重试加载原通知", async (t) => {
   const ids = []
   const { api } = await receiptHarness(t, {
