@@ -206,7 +206,7 @@ test("06 全部、未读、待我确认均可点击通知标题进入详情，�
   installUni()
   let showHandler
   let lastParams = null
-  let navigated = ""
+  const navigations = []
   let markReadCalls = 0
   const api = await loadSetup(LIST_FILE, {
     ...vueBindings,
@@ -235,15 +235,15 @@ test("06 全部、未读、待我确认均可点击通知标题进入详情，�
   assert.equal(api.counts.value.pending, 1)
   assert.equal(api.childLabel.value, "乐乐 · 小一班")
 
-  uni.navigateTo = ({ url }) => { navigated = url }
+  uni.navigateTo = ({ url }) => { navigations.push(url) }
   for (const filter of ["全部", "未读", "待我确认"]) {
     tapListText(api, filter)
     await flush()
     if (filter === "未读") assert.equal(lastParams.is_read, false)
     if (filter === "待我确认") assert.equal(lastParams.pending, true)
-    navigated = ""
+    navigations.length = 0
     tapListText(api, pendingNotice.title)
-    assert.equal(navigated, "/pages/notice/detail?id=201")
+    assert.deepEqual(navigations, ["/pages/notice/detail?id=201"])
   }
   assert.equal(markReadCalls, 0, "列表不得抢写已读；详情加载后只写一次")
 })
@@ -333,16 +333,17 @@ test("06 空态按筛选分流，加载失败可重试", async () => {
 test("06 onShow 返回静默刷新，确认后待确认项消失且计数归零", async () => {
   installUni()
   let showHandler
-  let calls = 0
+  const requests = []
+  let confirmed = false
   const api = await loadSetup(LIST_FILE, {
     ...vueBindings,
     ...dnaBindings(),
     onShow(handler) { showHandler = handler },
     onPullDownRefresh() {},
     ensureLogin: async () => {},
-    fetchNotices: async () => {
-      calls += 1
-      return calls === 1
+    fetchNotices: async (params) => {
+      requests.push(params)
+      return !confirmed
         ? { data: { list: [pendingNotice], total: 1, pending_count: 1, unread_count: 1 } }
         : { data: { list: [], total: 0, pending_count: 0, unread_count: 0 } }
     },
@@ -356,9 +357,15 @@ test("06 onShow 返回静默刷新，确认后待确认项消失且计数归零"
 
   showHandler()
   await flush()
+  tapListText(api, "待我确认")
+  await flush()
+  assert.equal(api.counts.value.pending, 1)
+  tapListText(api, pendingNotice.title)
+  confirmed = true
   showHandler()
   await flush()
-  assert.equal(calls, 2)
+  assert.deepEqual(requests.map(params => params.pending), [undefined, true, true])
+  assert.equal(api.activeTab.value, "pending")
   assert.equal(api.notices.value.length, 0)
   assert.equal(api.counts.value.pending, 0)
 })

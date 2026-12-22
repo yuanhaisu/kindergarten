@@ -185,6 +185,15 @@
       "targets": {
         "platform-admin/platform/index": "独立演示环境的准备、互斥、待办恢复与异常重试，桌面及窄屏已自查"
       }
+    },
+    {
+      "version": "parent-notice-tap-1221",
+      "status": "candidate",
+      "snapshot": "parent-notice-tap-1221",
+      "note": "docs/design-changes/2026-12-21-parent-notice-tap.md",
+      "targets": {
+        "parent/06-notice-index": "微信模拟器中全部、未读、待我确认分别点击标题、正文、确认徽标进入对应详情，待真机复验"
+      }
     }
   ]
 }
