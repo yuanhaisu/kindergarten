@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -14,13 +15,13 @@ import (
 	"kindergarten-server/internal/testutil/fakeredis"
 )
 
-func newExtendTrialsCache(t *testing.T, db *gorm.DB) (*service.EntitlementService, *fakeredis.Server) {
+func newExtendTrialsCache(t *testing.T, db *gorm.DB, now time.Time) (*service.EntitlementService, *fakeredis.Server) {
 	t.Helper()
 	redisServer := fakeredis.New(t)
 	cache := service.NewEntitlementCache(redisServer.Client(t))
-	entSvc := service.NewEntitlementService(
+	entSvc := service.NewEntitlementServiceWithClock(
 		repository.NewEntitlementRepo(db), repository.NewOrderRepo(db),
-		repository.NewKindergartenRepo(db), cache, true,
+		repository.NewKindergartenRepo(db), cache, true, func() time.Time { return now },
 	)
 	return entSvc, redisServer
 }
@@ -31,11 +32,13 @@ func TestRunWriteInvalidatesEntitlementCacheAfterCommit(t *testing.T) {
 	insertEligibleKindergarten(t, db, 520, "缓存失效园", loc)
 	ctx := context.Background()
 	opts := testOptions(loc)
+	// 成长试用于 12 月 6 日到期。固定在宽限期内，避免运行日期改变授权状态。
+	opts.Now = time.Date(2026, 12, 10, 12, 0, 0, 0, loc)
 	opts.ManifestPath = filepath.Join(t.TempDir(), "manifest.csv")
 	_, err := run(ctx, db, opts)
 	require.NoError(t, err)
 
-	entSvc, redisServer := newExtendTrialsCache(t, db)
+	entSvc, redisServer := newExtendTrialsCache(t, db, opts.Now)
 	decision, err := entSvc.Decide(ctx, 520, "growth", true)
 	require.NoError(t, err)
 	require.Equal(t, "grace", decision.Reason, "apply 前试用已过 expiry，但仍处宽限期")
@@ -76,7 +79,7 @@ func TestRunDryRunDoesNotInvalidateEntitlementCache(t *testing.T) {
 	opts := testOptions(loc)
 	opts.ManifestPath = filepath.Join(t.TempDir(), "manifest.csv")
 
-	entSvc, redisServer := newExtendTrialsCache(t, db)
+	entSvc, redisServer := newExtendTrialsCache(t, db, opts.Now)
 	_, err := entSvc.Decide(ctx, 521, "growth", true)
 	require.NoError(t, err)
 	cached, _ := redisServer.Exists("ent:v3:521")
@@ -98,7 +101,7 @@ func TestRunWriteReportsEntitlementCacheInvalidationFailure(t *testing.T) {
 	_, err := run(ctx, db, opts)
 	require.NoError(t, err)
 
-	_, redisServer := newExtendTrialsCache(t, db)
+	_, redisServer := newExtendTrialsCache(t, db, opts.Now)
 	redisServer.SetFailWrites(true)
 	t.Setenv(allowWriteEnvVar, "1")
 	applyOpts := opts

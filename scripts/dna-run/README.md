@@ -24,7 +24,13 @@
 
 先运行 `npm run design:review:plan`，离线检查两端构建、已登记的原始文件及 H1 字号。完整清单在 `_verify/dna-run/plan.json`。按端合并修改后再构建，减少同一批截图反复失效。清单中的 recorded 只表示同一构建的文件检查通过。pending 尚待取证，stale 需在有效构建上重新取证，missing 和 damaged 需核实缺失或损坏的文件。H1 按 390px 预估，最终以微信计算样式为准。
 
-视觉复评可在原有 `node scripts/dna-review/vision.mjs --manifest ... --out ...` 命令后追加 `--resume`。调用会向配置的视觉服务发送截图并可能产生费用。只使用逐张确认且获准外发的测试图清单，每项包括 page、state、file、prompt 及原图 SHA-256 字段 sha。使用相同输出路径续跑，逐张记录在输出文件旁的 .parts 目录。新构建另起批次。截图、文件修改时间、评审配置或提示词变化会使缓存失效。保留原始失败结论和 reviewed_at，不将合并报告的生成时间当作原始评审时间。续跑不代替当前构建的交互、语义、原图和最终门禁检查。
+### 当前会话模型逐图复评
+
+1. 核对测试构建和原图 SHA-256，在当前会话查看每张原图。检查目标状态、关键文字、主要操作、导航、安全区与反馈。分开说明画面观察和实际交互，无法判断时保留待复核。
+2. 为每个对象和状态在证据目录单独保存 UTF-8 JSON。按 `scripts/design-evidence-schema.json` 的 `visualReview` 填写除 uri、sha256 之外的字段。source 固定为 `current-session`，model 记录实际可知的模型或会话标识，generatedAt 使用实际评审时间。targetId、state、buildSha256、screenshotSha256 分别绑定对象、状态、构建和原图。summary 写可见依据，不抄录个人信息。发现阻断时保存 FAIL 及 blocking 明细，禁止脚本默认通过。
+3. 完整保留原始记录，计算文件 SHA-256。在清单 visualReview 中加入证据根目录相对路径 uri 与文件 sha256。多状态逐项登记，主记录同步对应主图。只有明确 PASS 且 blocking 为空才可进入候选。原图变化必须重新评审。历史 mcpVision 保留原来源，同一条记录不能同时使用两个字段。
+4. 运行语义回放和正式门禁。评审者与实现者可能是同一会话，文件校验不能证明独立性。新记录无需外部凭证，旧客户端和发送参数均已停用。
+
 
 ```powershell
 # 仅读取登录状态、构建指纹和截图尺寸

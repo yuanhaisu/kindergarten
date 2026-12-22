@@ -397,6 +397,7 @@ test("截止后重交保留首次日期仍显示已补交状态", async (t) => {
     history_total: 3,
     history_summary: [{
       id: 3,
+      check_in_id: submittedCheckin.id,
       version: 3,
       content: submittedCheckin.content,
       event_type: "resubmitted",
@@ -406,7 +407,27 @@ test("截止后重交保留首次日期仍显示已补交状态", async (t) => {
   await api.loadData(7)
   const html = await render()
   assert.match(html, /已补交·等老师看到/)
+  assert.match(html, /已重新提交/)
+  assert.doesNotMatch(html, /已修改/)
   assert.match(html, /我的提交/)
+})
+
+test("详情只标记该提交当前版本的修改，旧周期撤回不引导重交", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  for (const version of [1, 2]) {
+    const h = createDetailHarness(t, {
+      ...baseTask, submitted_current_period: true, current_checkin: { ...submittedCheckin, version: 2 },
+      history_summary: [{ check_in_id: submittedCheckin.id, version, event_type: "modified" }]
+    })
+    await h.api.loadData(7)
+    assert.equal((await h.render()).includes("已修改"), version === 2)
+  }
+  const h = createDetailHarness(t, {
+    ...baseTask, frequency: "daily", submitted_current_period: false,
+    current_checkin: { ...submittedCheckin, date: "2026-12-01", withdrawn: true, version: 2 }
+  })
+  await h.api.loadData(7)
+  assert.doesNotMatch(await h.render(), /原提交已撤回|重新提交/)
 })
 
 test("任务详情明确渲染已结束未提交、未回应、已回应三种终态", async (t) => {
@@ -472,7 +493,7 @@ test("已结束任务按本周期提交派生三态，旧周期与撤回不伪�
   const withdrawnHtml = await withdrawn.render()
   assert.match(withdrawnHtml, /已结束·未提交/)
   assert.match(withdrawnHtml, /这次任务已结束/)
-  assert.match(withdrawnHtml, /已撤回/)
+  assert.match(withdrawnHtml, /历史提交已撤回/)
   assert.match(withdrawnHtml, /返回任务列表/)
   assert.doesNotMatch(withdrawnHtml, /已结束·已撤回|我的提交/)
 })

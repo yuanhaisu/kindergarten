@@ -1039,6 +1039,7 @@ func TestTaskCheckinC5T4OldPeriodResponseIsHistoryOnly(t *testing.T) {
 
 			_, err = f.svcP.WithdrawTaskCheckin(ctx, f.pc, oldCheckin.ID, 1)
 			require.NoError(t, err)
+			assert.Empty(t, c5T4ListTask(t, f, task.ID)["current_period_event"], "上期撤回不得成为本期操作")
 			history, err := f.svcP.ListCheckinRevisionHistory(ctx, f.pc, oldCheckin.ID, pagination.Query{Page: 1, PageSize: 10})
 			require.NoError(t, err)
 			require.Len(t, history.Items, 1)
@@ -1091,6 +1092,59 @@ func TestTaskCheckinC5T4ListCheckinsUseBatchQueries(t *testing.T) {
 	assert.LessOrEqual(t, fullPage, 10, "整页列表只允许常数次 SQL")
 	assert.Zero(t, counter.countContaining("FROM `task_check_ins` WHERE task_id = ? AND student_id = ?"), "不得逐任务查询周期提交、最近提交或数量")
 	assert.GreaterOrEqual(t, counter.countContaining("task_id IN"), 1, "整页提交必须一次批量加载")
+}
+
+func TestTaskCheckinC5T4PeriodEvents(t *testing.T) {
+	f := setupC5T4(t)
+	ctx := context.Background()
+	task := f.createTeacherTask(t, 0, nil, -1, 3)
+	event := func() any { return c5T4ListTask(t, f, task.ID)["current_period_event"] }
+	assert.Empty(t, event())
+	out, err := f.svcP.CheckinTask(ctx, f.pc, task.ID, "首次", 0)
+	require.NoError(t, err)
+	id := out["id"].(uint64)
+	assert.Equal(t, "submitted", event())
+	_, err = f.svcP.WithdrawTaskCheckin(ctx, f.pc, id, 1)
+	require.NoError(t, err)
+	assert.Equal(t, "withdrawn", event())
+	_, err = f.svcP.ResubmitTaskCheckin(ctx, f.pc, id, TaskCheckinWriteInput{Content: "重交", Version: 2})
+	require.NoError(t, err)
+	assert.Equal(t, "resubmitted", event())
+	_, err = f.svcP.UpdateTaskCheckin(ctx, f.pc, id, TaskCheckinWriteInput{Content: "真实修改", Version: 3})
+	require.NoError(t, err)
+	assert.Equal(t, "modified", event())
+}
+
+func TestTaskCheckinC5T4HomePeriod(t *testing.T) {
+	f := setupC5T4(t)
+	ctx := context.Background()
+	task := f.createTeacherTask(t, 0, nil, -1, 3)
+	home := func(pc *ParentPortalContext, id uint64, submitted, withdrawn bool) {
+		t.Helper()
+		out, err := f.svcP.HomeOverview(ctx, pc)
+		require.NoError(t, err)
+		card := out["today_summary"].(map[string]any)["today_task"].(map[string]any)
+		assert.Equal(t, id, card["id"])
+		assert.Equal(t, submitted, card["submitted_current_period"])
+		assert.Equal(t, withdrawn, card["withdrawn_current_period"])
+		assert.Equal(t, false, card["responded"])
+	}
+	home(f.pc, task.ID, false, false)
+	out, err := f.svcP.CheckinTask(ctx, f.pc, task.ID, "测试提交", 0)
+	require.NoError(t, err)
+	id := out["id"].(uint64)
+	_, err = f.svcP.WithdrawTaskCheckin(ctx, f.pc, id, 1)
+	require.NoError(t, err)
+	home(f.pc, task.ID, false, true)
+	home(c5T4ParentCtx(testC5T1Parent, testC5T1ChildB), task.ID, false, false)
+	other := f.createTeacherTask(t, 0, nil, -1, 3)
+	home(f.pc, other.ID, false, false)
+	_, err = f.svcP.CheckinTask(ctx, f.pc, other.ID, "另一项", 0)
+	require.NoError(t, err)
+	home(f.pc, task.ID, false, true)
+	_, err = f.svcP.ResubmitTaskCheckin(ctx, f.pc, id, TaskCheckinWriteInput{Content: "重交", Version: 2})
+	require.NoError(t, err)
+	home(f.pc, other.ID, true, false)
 }
 
 func TestTaskCheckinC5T4OnceWithdrawnIsNotSubmitted(t *testing.T) {

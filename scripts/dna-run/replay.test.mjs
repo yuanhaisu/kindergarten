@@ -6,6 +6,8 @@ import path from 'node:path';
 import { hash } from './core.mjs';
 import { verified } from './replay.mjs';
 import { estimate } from './vision-budget.mjs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 test('vision estimate checks binding, bounds, duplicates and worst-case retries', t=>{
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'dna-budget-'));
@@ -32,8 +34,10 @@ test('vision estimate checks binding, bounds, duplicates and worst-case retries'
   assert.throws(()=>estimate([{...entry,sha:hash(header)}],dir),/381/);
 });
 
-test('vision retry assumption matches the current MCP client',()=>{
-  const source=fs.readFileSync(new URL('../dna-review/vision.mjs',import.meta.url),'utf8');
-  assert.match(source,/for \(; tries < 3; tries \+= 1\)/);
-  assert.equal(source.split("client.send('tools/call'").length,2);
+test('retired external review commands reject sending before reading files',()=>{
+  for(const file of ['./vision-budget.mjs','../dna-review/vision.mjs']){
+    const result=spawnSync(process.execPath,[fileURLToPath(new URL(file,import.meta.url)),'--send-reviewed'],{encoding:'utf8'});
+    assert.notEqual(result.status,0);
+    assert.match(result.stderr,/外部视觉评审已停用/);
+  }
 });

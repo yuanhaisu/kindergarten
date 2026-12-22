@@ -120,6 +120,15 @@ const onMediaError = createMediaErrorHandler(() => {
 })
 
 const currentCheckin = computed(() => detail.value.current_checkin || null)
+const submissionEventLabel = computed(() => {
+  const checkin = currentCheckin.value
+  if (!checkin?.id || !checkin.version || checkin.withdrawn || !detail.value.submitted_current_period) return ""
+  const revision = detail.value.history_summary?.find(row =>
+    row.check_in_id === checkin.id && row.version === checkin.version
+  )
+  if (revision?.event_type === "modified") return "已修改"
+  return revision?.event_type === "resubmitted" ? "已重新提交" : ""
+})
 const requirements = computed(() => Array.isArray(detail.value.requirements) ? detail.value.requirements : [])
 const responses = computed(() => currentTaskResponses(detail.value, detail.value.responses))
 const status = computed(() => taskStatus(detail.value, businessDate.value))
@@ -567,7 +576,7 @@ async function handleWithdraw() {
     if (!isCurrent()) return
     await loadData(activeTaskId)
     if (currentSid.value !== sid || taskId.value !== activeTaskId) return
-    uni.showToast({ title: "已撤回，可以重新提交", icon: "none" })
+    uni.showToast({ title: "已撤回", icon: "none" })
   } catch (err) {
     if (!isCurrent()) return
     uni.showToast({ title: err?.message || "撤回失败，请稍后重试", icon: "none" })
@@ -746,8 +755,7 @@ onShow(() => {
         <view class="section-head">
           <text id="submission-title" class="section-title">我的提交</text>
           <view class="submission-tags">
-            <text v-if="Number(currentCheckin.version) > 1" class="subtle-tag">已修改</text>
-            <text v-if="currentCheckin.withdrawn" class="subtle-tag">已撤回</text>
+            <text v-if="submissionEventLabel" class="subtle-tag">{{ submissionEventLabel }}</text>
             <text class="subtle-tag">v{{ currentCheckin.version }}</text>
           </view>
         </view>
@@ -783,7 +791,7 @@ onShow(() => {
         <view class="section-head">
           <text id="closed-title" class="section-title">这次任务已结束</text>
           <text class="subtle-tag">未提交</text>
-          <text v-if="currentCheckin?.withdrawn" class="subtle-tag">已撤回</text>
+          <text v-if="currentCheckin?.withdrawn" class="subtle-tag">历史提交已撤回</text>
         </view>
         <text class="helper-text">截止 {{ formatDateLabel(detail.end_date) || "—" }}，未提交。已结束的任务不能再提交。</text>
         <DnaButton class="closed-button" type="secondary" size="md" pill @click="goList">返回任务列表</DnaButton>
@@ -794,7 +802,7 @@ onShow(() => {
           <text id="compose-title" class="section-title">{{ formTitle }}</text>
           <text class="status-pill status--todo">{{ formStatus }}</text>
         </view>
-        <text v-if="currentCheckin?.withdrawn" class="withdrawn-note">原提交已撤回，可以提交当前周期的记录。</text>
+        <text v-if="mode === 'resubmit'" class="withdrawn-note">原提交已撤回，可以提交当前周期的记录。</text>
         <textarea
           v-model="formContent"
           class="compose-input"

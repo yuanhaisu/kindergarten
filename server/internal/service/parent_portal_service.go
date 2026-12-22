@@ -3487,10 +3487,18 @@ func (s *ParentPortalService) ListTasksFiltered(
 	}
 	// 未读只认当前周期仍未撤回的提交；旧周期回应仅保留在版本历史中。
 	currentCheckinIDs := make(map[uint64]uint64, len(rows))
+	versions := make([][]any, 0, len(rows))
 	for taskID, snapshot := range snapshots {
+		if snapshot.period.ID != 0 {
+			versions = append(versions, []any{taskID, snapshot.period.ID, snapshot.period.Version})
+		}
 		if snapshot.submitted {
 			currentCheckinIDs[taskID] = snapshot.period.ID
 		}
+	}
+	events, err := repository.TaskPeriodEvents(ctx, tx, pc.KindergartenID, pc.CurrentStudent.ID, versions)
+	if err != nil {
+		return nil, err
 	}
 	unread, err := s.unreadSupplementTaskIDs(ctx, tx, pc, taskIDs, currentCheckinIDs)
 	if err != nil {
@@ -3518,8 +3526,9 @@ func (s *ParentPortalService) ListTasksFiltered(
 			"star_scope":         r.StarScope, "star_goal": r.StarGoal,
 			"start_date": r.StartDate.Format("2006-01-02"), "end_date": r.EndDate.Format("2006-01-02"),
 			"status": taskDisplayStatus(&r, now), "checked_in_today": submitted, "submitted_current_period": submitted,
-			"responded":  responded,
-			"can_modify": canModify, "can_withdraw": canWithdraw,
+			"current_period_event": events[r.ID],
+			"responded":            responded,
+			"can_modify":           canModify, "can_withdraw": canWithdraw,
 			"checkin_count": snapshot.count, "current_checkin": taskCurrentCheckinSummary(latest),
 			"has_unread_response": unreadResponse[r.ID], "has_unread_supplement": unread[r.ID],
 			"created_at": r.CreatedAt.UTC().Format(time.RFC3339),
@@ -5041,6 +5050,7 @@ func todayTaskState(ctx context.Context, db *gorm.DB, pc *ParentPortalContext, n
 	}
 	var pending int64
 	var pendingTask *domain.ParentTask
+	var pendingWithdrawn bool
 	var submittedTask *domain.ParentTask
 	var submittedCheckIn domain.TaskCheckIn
 	for i := range tasks {
@@ -5056,6 +5066,7 @@ func todayTaskState(ctx context.Context, db *gorm.DB, pc *ParentPortalContext, n
 			pending++
 			if pendingTask == nil {
 				pendingTask = t
+				pendingWithdrawn = checkin.WithdrawnAt != nil
 			}
 			continue
 		}
@@ -5082,6 +5093,7 @@ func todayTaskState(ctx context.Context, db *gorm.DB, pc *ParentPortalContext, n
 		"learning_link": chosen.LearningLink, "status": taskDisplayStatus(chosen, now),
 		"end_date":                 chosen.EndDate.Format("2006-01-02"),
 		"submitted_current_period": chosenSubmitted,
+		"withdrawn_current_period": pendingWithdrawn,
 		// 与任务列表同口径：responded 只看当前周期 check-in 的 response_id，
 		// 补充回应不改变这一态。
 		"responded":    chosenSubmitted && chosenCheckIn.ResponseID > 0,

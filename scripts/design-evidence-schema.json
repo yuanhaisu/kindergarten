@@ -53,6 +53,25 @@
         "sha256": { "$ref": "#/$defs/hash" }
       }
     },
+    "visualReview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["uri", "sha256", "source", "model", "state", "targetId", "buildSha256", "screenshotSha256", "verdict", "generatedAt", "summary", "blocking"],
+      "properties": {
+        "uri": { "type": "string", "minLength": 1 },
+        "sha256": { "$ref": "#/$defs/hash" },
+        "source": { "const": "current-session" },
+        "model": { "type": "string", "minLength": 1 },
+        "state": { "type": "string", "minLength": 1 },
+        "targetId": { "type": "string", "minLength": 1 },
+        "buildSha256": { "$ref": "#/$defs/hash" },
+        "screenshotSha256": { "$ref": "#/$defs/hash" },
+        "verdict": { "const": "PASS" },
+        "generatedAt": { "type": "string", "format": "date-time" },
+        "summary": { "type": "string", "pattern": "\\S" },
+        "blocking": { "type": "array", "maxItems": 0 }
+      }
+    },
     "target": {
       "type": "object",
       "additionalProperties": false,
@@ -60,9 +79,11 @@
         "targetType", "targetId", "surface", "tier", "route", "source", "query",
         "designRef", "designSha256", "codeSha256", "depsSha", "supportSha256",
         "sharedSha256", "tokenSha256", "build", "screenshots", "reviewer",
-        "mcpVision", "interactions", "generatedAt"
+        "interactions", "generatedAt"
       ],
+      "oneOf": [{ "required": ["visualReview"] }, { "required": ["mcpVision"] }],
       "properties": {
+        "visualReview": { "$ref": "#/$defs/visualReview" },
         "targetType": { "enum": ["page", "state", "design-surface", "hidden-guard", "signup-guard"] },
         "targetId": { "type": "string", "minLength": 1 },
         "surface": { "enum": ["parent", "teacher"] },
@@ -142,8 +163,10 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["state", "screenshotSha256", "reviewer", "mcpVision"],
+            "required": ["state", "screenshotSha256", "reviewer"],
+            "oneOf": [{ "required": ["visualReview"] }, { "required": ["mcpVision"] }],
             "properties": {
+              "visualReview": { "$ref": "#/$defs/visualReview" },
               "state": { "type": "string", "minLength": 1 },
               "screenshotSha256": { "$ref": "#/$defs/hash" },
               "reviewer": {
@@ -221,7 +244,7 @@
             "properties": {
               "reviews": {
                 "items": {
-                  "required": ["state", "screenshotSha256", "reviewer", "mcpVision"]
+                  "required": ["state", "screenshotSha256", "reviewer"]
                 }
               }
             }
@@ -230,7 +253,7 @@
             "properties": {
               "reviews": {
                 "items": {
-                  "required": ["state", "screenshotSha256", "reviewer", "mcpVision", "semanticGate"]
+                  "required": ["state", "screenshotSha256", "reviewer", "semanticGate"]
                 }
               }
             }

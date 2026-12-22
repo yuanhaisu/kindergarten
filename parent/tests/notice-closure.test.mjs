@@ -7,6 +7,7 @@ import { compileScript, parse } from "@vue/compiler-sfc"
 import { transformWithEsbuild } from "vite"
 import * as vue from "vue"
 import { redirectUnavailable } from "../src/utils/unavailable.mjs"
+import { navigationBarStyle, readWechatNavigationMetrics } from "../src/dna/navigationLayout.js"
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const LIST_FILE = join(HERE, "../src/pages/notice/index.vue")
@@ -149,11 +150,63 @@ const detailFixture = {
   ]
 }
 
-test("06 使用服务端筛选与家庭计数，打开卡片不重复写已读", async () => {
+test("06 导航避开状态栏和胶囊，滚动时保持可见，无前页时回到首页", async () => {
+  let fallback
+  installUni({
+    navigateBack: ({ fail }) => fail(),
+    switchTab: ({ url }) => { fallback = url }
+  })
+  const api = await loadSetup(LIST_FILE, {
+    ...vueBindings, ...dnaBindings(), navigationBarStyle,
+    readWechatNavigationMetrics: () => readWechatNavigationMetrics({
+      getWindowInfo: () => ({ statusBarHeight: 47, windowWidth: 390 }),
+      getMenuButtonBoundingClientRect: () => ({ top: 53, height: 32, left: 291 })
+    }),
+    onShow() {}, onPullDownRefresh() {}, getCurrentStudentId: () => 42
+  })
+  api.goBack()
+  assert.equal(fallback, "/pages/index/index")
+  assert.equal(api.pageBarStyle.paddingTop, "47px")
+  assert.equal(api.pageBarStyle.minHeight, "91px")
+  assert.equal(api.pageBarStyle.paddingRight, "99px")
+  const { descriptor } = parse(readFileSync(LIST_FILE, "utf8"))
+  const bar = descriptor.styles[0].content.match(/\.page-bar\s*\{([^}]+)/)?.[1] || ""
+  assert.match(bar, /position:\s*(sticky|fixed)/)
+  assert.match(bar, /top:\s*0;/)
+  assert.match(bar, /background(-color)?:/)
+})
+
+// 微信 tap 在原生节点间冒泡，组件上的自定义 click 不能当作原生点击。
+const listSfc = parse(readFileSync(LIST_FILE, "utf8"))
+assert.deepEqual(listSfc.errors, [])
+const renderList = vue.compile(listSfc.descriptor.template.content, {
+  isCustomElement: () => true
+})
+
+function tapListText(api, label) {
+  function find(node, handlers = []) {
+    if (!node) return
+    const next = ["view", "text", "button"].includes(node.type) && node.props?.onClick
+      ? [node.props.onClick, ...handlers] : handlers
+    if (node.type === "text" && node.children === label) return next
+    if (Array.isArray(node.children)) {
+      for (const child of node.children) {
+        const found = find(child, next)
+        if (found) return found
+      }
+    }
+  }
+  const handlers = find(renderList(vue.proxyRefs(api), []))
+  assert.ok(handlers, `页面未显示 ${label}`)
+  assert.equal(handlers.length, 1, `${label} 应触发一次原生点击`)
+  handlers[0]()
+}
+
+test("06 全部、未读、待我确认均可点击通知标题进入详情，列表不抢写已读", async () => {
   installUni()
   let showHandler
   let lastParams = null
-  let navigated = ""
+  const navigations = []
   let markReadCalls = 0
   const api = await loadSetup(LIST_FILE, {
     ...vueBindings,
@@ -182,13 +235,16 @@ test("06 使用服务端筛选与家庭计数，打开卡片不重复写已读",
   assert.equal(api.counts.value.pending, 1)
   assert.equal(api.childLabel.value, "乐乐 · 小一班")
 
-  api.selectTab("pending")
-  await flush()
-  assert.equal(lastParams.pending, true)
-
-  uni.navigateTo = ({ url }) => { navigated = url }
-  api.openNotice(pendingNotice)
-  assert.equal(navigated, "/pages/notice/detail?id=201")
+  uni.navigateTo = ({ url }) => { navigations.push(url) }
+  for (const filter of ["全部", "未读", "待我确认"]) {
+    tapListText(api, filter)
+    await flush()
+    if (filter === "未读") assert.equal(lastParams.is_read, false)
+    if (filter === "待我确认") assert.equal(lastParams.pending, true)
+    navigations.length = 0
+    tapListText(api, pendingNotice.title)
+    assert.deepEqual(navigations, ["/pages/notice/detail?id=201"])
+  }
   assert.equal(markReadCalls, 0, "列表不得抢写已读；详情加载后只写一次")
 })
 
@@ -277,16 +333,17 @@ test("06 空态按筛选分流，加载失败可重试", async () => {
 test("06 onShow 返回静默刷新，确认后待确认项消失且计数归零", async () => {
   installUni()
   let showHandler
-  let calls = 0
+  const requests = []
+  let confirmed = false
   const api = await loadSetup(LIST_FILE, {
     ...vueBindings,
     ...dnaBindings(),
     onShow(handler) { showHandler = handler },
     onPullDownRefresh() {},
     ensureLogin: async () => {},
-    fetchNotices: async () => {
-      calls += 1
-      return calls === 1
+    fetchNotices: async (params) => {
+      requests.push(params)
+      return !confirmed
         ? { data: { list: [pendingNotice], total: 1, pending_count: 1, unread_count: 1 } }
         : { data: { list: [], total: 0, pending_count: 0, unread_count: 0 } }
     },
@@ -300,9 +357,15 @@ test("06 onShow 返回静默刷新，确认后待确认项消失且计数归零"
 
   showHandler()
   await flush()
+  tapListText(api, "待我确认")
+  await flush()
+  assert.equal(api.counts.value.pending, 1)
+  tapListText(api, pendingNotice.title)
+  confirmed = true
   showHandler()
   await flush()
-  assert.equal(calls, 2)
+  assert.deepEqual(requests.map(params => params.pending), [undefined, true, true])
+  assert.equal(api.activeTab.value, "pending")
   assert.equal(api.notices.value.length, 0)
   assert.equal(api.counts.value.pending, 0)
 })

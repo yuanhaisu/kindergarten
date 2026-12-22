@@ -17,7 +17,7 @@ import DnaCard from "@/dna/DnaCard.vue"
 import DnaStateBlock from "@/dna/DnaStateBlock.vue"
 import { navigationBarStyle, readWechatNavigationMetrics } from "@/dna/navigationLayout"
 
-const pageBarStyle = navigationBarStyle(readWechatNavigationMetrics())
+const pageBarStyle = navigationBarStyle(readWechatNavigationMetrics(), { reserveCapsule: true })
 const TAB_ALL = "all"
 const TABS = [
   { key: TAB_ALL, label: "全部" },
@@ -264,31 +264,32 @@ onPullDownRefresh(() => {
     </view>
 
     <view v-if="showList" class="notice-list">
-      <DnaCard
+      <view
         v-for="item in notices"
         :key="item.id"
-        custom-class="notice-card"
         role="button"
         :aria-label="noticeAriaLabel(item)"
         @click="openNotice(item)"
       >
-        <view class="notice-overline">
-          <text class="notice-category">{{ categoryLabel(item) }}</text>
-          <view v-if="showUnreadDot(item)" class="unread-dot" />
-        </view>
-        <view class="notice-heading">
-          <text class="notice-title">{{ item.title }}</text>
-          <text
-            v-if="showConfirmBadge(item)"
-            class="confirm-badge"
-            :class="confirmBadgeClass(item)"
-          >{{ confirmBadgeLabel(item) }}</text>
-        </view>
-        <text class="notice-preview" :class="{ 'is-placeholder': !previewOf(item) }">
-          {{ previewOf(item) || "暂无正文预览" }}
-        </text>
-        <text class="notice-meta">{{ metaLine(item) }}</text>
-      </DnaCard>
+        <DnaCard custom-class="notice-card">
+          <view class="notice-overline">
+            <text class="notice-category">{{ categoryLabel(item) }}</text>
+            <view v-if="showUnreadDot(item)" class="unread-dot" />
+          </view>
+          <view class="notice-heading">
+            <text class="notice-title">{{ item.title }}</text>
+            <text
+              v-if="showConfirmBadge(item)"
+              class="confirm-badge"
+              :class="confirmBadgeClass(item)"
+            >{{ confirmBadgeLabel(item) }}</text>
+          </view>
+          <text class="notice-preview" :class="{ 'is-placeholder': !previewOf(item) }">
+            {{ previewOf(item) || "暂无正文预览" }}
+          </text>
+          <text class="notice-meta">{{ metaLine(item) }}</text>
+        </DnaCard>
+      </view>
     </view>
 
     <DnaStateBlock
@@ -324,6 +325,10 @@ onPullDownRefresh(() => {
 
 <style scoped lang="scss">
 .page-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: $color-identity-dna-bone;
   box-sizing: border-box;
   display: grid;
   grid-template-columns: $component-input-height minmax(0, 1fr) $component-input-height;

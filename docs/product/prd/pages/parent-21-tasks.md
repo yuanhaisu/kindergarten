@@ -116,7 +116,7 @@
 | Q1 | 列表提交时间 | 行元信息 | C5-T4 已返回 `current_checkin.created_at/updated_at` |
 | Q2 | 列表任务老师 | 行右侧 | C5-T4 已返回 `creator{id,nickname,avatar}` |
 | Q3 | 主回应未读 | 红点 | C5-T4 已返回 `has_unread_response`，与补充未读独立 |
-| Q4 | 已修改标记 | 行标记 | C5-T4 已返回 `current_checkin.version/updated_at` |
+| Q4 | 本期操作 | 行标记 | 仅本期已提交且 `current_period_event` 为 modified 或 resubmitted 时分别显示「已修改」或「已重新提交」。撤回只显示一次状态，跨期不展示旧操作或旧提交时间。 |
 | Q5 | 分段请求 | 数据完整性 | C5-T6a 已用 `scope=all` 拉取后按有效 `status` 分组 |
 | Q6 | 未开始任务 | 列表范围 | C5-T6a 在进行中段显示「未开始」，不提供提交入口 |
 

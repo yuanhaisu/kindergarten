@@ -301,6 +301,18 @@ test("最新动态标题旁的全部入口打开通知列表", async (t) => {
   ])
 })
 
+test("本期已撤回只引导查看详情，返回重交后清除撤回提示", async (t) => {
+  const harness = createHomeHarness(t)
+  await harness.load()
+  harness.api.todayTask.value = { ...TODAY_TASK, withdrawn_current_period: true }
+  const html = await harness.render()
+  assert.match(html, /已撤回/)
+  assert.match(html, /查看详情/)
+  assert.doesNotMatch(html, /去提交|重新提交/)
+  harness.api.todayTask.value = { ...TODAY_TASK, withdrawn_current_period: false, submitted_current_period: true }
+  assert.doesNotMatch(await harness.render(), /已撤回/)
+})
+
 test("今晚一件事仅由 today_task 驱动， pending/waiting/submitted 状态与 C5 详情一致", async (t) => {
   const harness = createHomeHarness(t)
   await harness.load()

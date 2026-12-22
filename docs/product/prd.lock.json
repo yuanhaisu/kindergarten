@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-17",
+  "generatedAt": "2026-12-20",
   "baseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd"
@@ -20,11 +20,11 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-01-home.md",
-        "hash": "0d889c74bb2b9d7ce822b4dbbcbc5ca34b8e665f0e71e7b8f3eb3bf09e2a0d8b"
+        "hash": "6768795e464dd3aeecefea105ff6281cf3c228650b252f6250e0e6df88a7c638"
       },
       "contracts": {
         "backend/api/api-common.md": "3419c85a9e7d157942328d2a888f8db763b6b8c732d37fc3536e7bfe0ecf5685",
-        "backend/api/api-parent/01-home.md": "eac36f8a75e7d777d94b355b6392a6c2aff1b7c26ac16206d6b663737a557c92"
+        "backend/api/api-parent/01-home.md": "f6abb04b7a0bf63b333c9933097b9f43700ecdd90af6f82bcf7cdb0d98c81fb0"
       },
       "states": [
         "default",
@@ -34,8 +34,8 @@
         "phone-error",
         "child-required"
       ],
-      "reviewedAt": "2026-12-17",
-      "reason": "377e62b8 复核共享 review-states 条件入口，未指定 state 时不改变默认流程，状态脚本仅用于原型。9386b0bf 核对刷新与切园身份边界，原展示与政策内容不变"
+      "reviewedAt": "2026-12-20",
+      "reason": "#341 本期撤回新增状态，缺字段沿用三态"
     },
     "parent/06-notice-index": {
       "scope": "v1",
@@ -258,10 +258,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-21-tasks.md",
-        "hash": "444e8f48e7d00c86d98df3fa42882ee4ca73f4f8ff37b31df1ee60cc034514b9"
+        "hash": "4fd2415e1d8220b1a9ec84fcde4b40c25ce4ccd9211edbcc3e68c677dc436bc9"
       },
       "contracts": {
-        "backend/api/api-parent/06-task.md": "9bfcea5195514ef59d27de0bfcf806d0e5a2ad8b6c966ede54d62cc974c49263"
+        "backend/api/api-parent/06-task.md": "54b04d50a86028fc63f23706fc2b4825be744fb32a7e857929b5965d3475ec29"
       },
       "states": [
         "default",
@@ -269,8 +269,8 @@
         "unbound",
         "duoduo"
       ],
-      "reviewedAt": "2026-12-05",
-      "reason": "C5 final review fix: 家长任务契约新增 record_only 与当前周期未读语义"
+      "reviewedAt": "2026-12-20",
+      "reason": "#341 列表按本期事件区分修改和重交"
     },
     "parent/22-tasks-detail": {
       "scope": "v1",
@@ -286,10 +286,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-22-tasks-detail.md",
-        "hash": "366d6d31a4598a9e21abc9caca718342fb255405057f9a92a82076999083fc07"
+        "hash": "0d27818298a828aa2bf81b8ea47be8e7bcb1c781ceccda794b4fba789294ae33"
       },
       "contracts": {
-        "backend/api/api-parent/06-task.md": "9bfcea5195514ef59d27de0bfcf806d0e5a2ad8b6c966ede54d62cc974c49263"
+        "backend/api/api-parent/06-task.md": "54b04d50a86028fc63f23706fc2b4825be744fb32a7e857929b5965d3475ec29"
       },
       "states": [
         "default",
@@ -308,8 +308,8 @@
         "late",
         "late-waiting"
       ],
-      "reviewedAt": "2026-12-05",
-      "reason": "C5 final review fix: 家长详情契约限定当前周期回应与未读"
+      "reviewedAt": "2026-12-20",
+      "reason": "#341 详情以本期提交 ID 和版本匹配操作事件"
     },
     "teacher/10-tasks-detail": {
       "scope": "v1",
@@ -1005,7 +1005,7 @@
       },
       "contracts": {
         "backend/api/api-common.md": "3419c85a9e7d157942328d2a888f8db763b6b8c732d37fc3536e7bfe0ecf5685",
-        "backend/api/api-parent/01-home.md": "eac36f8a75e7d777d94b355b6392a6c2aff1b7c26ac16206d6b663737a557c92"
+        "backend/api/api-parent/01-home.md": "f6abb04b7a0bf63b333c9933097b9f43700ecdd90af6f82bcf7cdb0d98c81fb0"
       },
       "states": [
         "default",
@@ -1015,8 +1015,8 @@
         "unknown-context",
         "consent-required"
       ],
-      "reviewedAt": "2026-12-17",
-      "reason": "377e62b8 消息预览覆盖未知身份、同意门槛和切换孩子，保持按孩子隔离的产品约束。9386b0bf 核对刷新与切园身份边界，原展示与政策内容不变"
+      "reviewedAt": "2026-12-20",
+      "reason": "#341 复核首页契约新增撤回字段，本页行为及接口使用不变"
     },
     "parent/31-profile": {
       "scope": "v1",
@@ -1036,7 +1036,7 @@
       },
       "contracts": {
         "backend/api/api-common.md": "3419c85a9e7d157942328d2a888f8db763b6b8c732d37fc3536e7bfe0ecf5685",
-        "backend/api/api-parent/01-home.md": "eac36f8a75e7d777d94b355b6392a6c2aff1b7c26ac16206d6b663737a557c92",
+        "backend/api/api-parent/01-home.md": "f6abb04b7a0bf63b333c9933097b9f43700ecdd90af6f82bcf7cdb0d98c81fb0",
         "backend/api/api-parent/09-student.md": "c803930bf7d3a1fa71524e0f3d24098362e0a1af1d53edece23b762748409306"
       },
       "states": [
@@ -1044,8 +1044,8 @@
         "switch",
         "about"
       ],
-      "reviewedAt": "2026-12-17",
-      "reason": "9386b0bf 核对园内幼儿 ID、学号冲突、切园与旧会话隔离"
+      "reviewedAt": "2026-12-20",
+      "reason": "#341 复核首页契约新增撤回字段，本页行为及接口使用不变"
     },
     "parent/32-unavailable": {
       "scope": "v1",

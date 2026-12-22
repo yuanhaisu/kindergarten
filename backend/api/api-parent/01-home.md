@@ -50,6 +50,7 @@
       "status": 1,
       "end_date": "2026-11-23",
       "submitted_current_period": false,
+      "withdrawn_current_period": false,
       "responded": false,
       "submitted_at": null
     },
@@ -64,7 +65,8 @@
 
 > `today_task` 是「今晚一件事」卡片的数据源，对象或 `null`：
 > - 只考虑当前孩子可见的进行中任务（班级任务或 `target_student_id=当前孩子`，
->   且在 `start_date`~`end_date` 内、未被老师结束）。
+>   已开始、未手动结束且未过期或允许补交）。
+> - `withdrawn_current_period` 仅在选中任务的本期记录已撤回时为 true。此时未提交、无当前回应，仍计入待办。字段缺失沿用原展示，不能据此授予重交权限。
 > - 选择规则：**未提交优先**，按 `created_at DESC, id DESC` 取最新；全部已提交时取最新已提交；
 >   无进行中任务时为 `null`。
 > - `submitted_current_period` / `submitted_at` / `responded` 与任务列表同口径：
