@@ -270,14 +270,14 @@
     },
     "teacher/23-notice-index": {
       "source": "teacher/src/pages/notice/index.vue",
-      "sha256": "e626f82507e17638be1afbf35af98dd1fced986acac1cb62198a6f97291e146e",
-      "depsSha": "9485d332484d5bb6f810491315ebd35b0e1385fbbd05f0344c197a2387ccdccd",
+      "sha256": "152ce41a469bafcbb27208f0256e172f7b8b23a284ac52dc882ce6cc53b175cc",
+      "depsSha": "9f2c69d3eb7e3fd9383b208a9c357786f7c1bbb09fe8098b1a77f4b7021454c5",
       "title": "通知",
       "tabbar": false,
       "status": "accepted",
-      "reviewedAt": "2026-12-17",
-      "codeCommit": "ca0306fc",
-      "reason": "ca0306fc 通知校验与列表、接送、晨检。核对 R5 交接、页面指纹和本轮测试，仅常规同步"
+      "reviewedAt": "2026-12-22",
+      "codeCommit": "81591a60",
+      "reason": "81591a60 华为及模拟器验证通知详情返回后的已读数和概览同步，原有筛选和配色保留，列表、回执与详情 13 态复核通过"
     }
   }
 }

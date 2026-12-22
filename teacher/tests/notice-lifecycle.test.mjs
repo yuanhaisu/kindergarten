@@ -298,26 +298,37 @@ async function receiptHarness(t, overrides = {}) {
   return { api, calls, load: (options) => loaded?.(options), share: () => shareHandler?.() }
 }
 
-test("08a 返回后已读人数和全班概览同步，保留筛选", async (t) => {
+test("08a 第二页详情返回后按原状态与类型重载第一页，同步已读人数和全量概览", async (t) => {
   let updated = false
   const { api, load } = await receiptHarness(t, {
-    fetchTeacherNotices: async ({ status }) => ({ data: {
-      list: [{ id: 202, status, read_count: updated ? 1 : 0, total_count: 2 }],
+    fetchTeacherNotices: async ({ status, category, page }) => ({ data: {
+      list: [{ id: 200 + page, status, category, read_count: updated ? 1 : 0, total_count: 2 }],
+      total: 2,
       stats: { avg_read_rate: updated ? "43%" : "36%" }
     } })
   })
   await load()
   api.changeStatus("2")
   await flush()
+  api.changeCategory("homework")
+  await flush()
+  api.loadMore()
+  await flush()
+  assert.equal(api.notices.value[1].id, 202)
   assert.equal(api.avgReadRate.value, 36)
   updated = true
-  await api.openDetail(api.notices.value[0])
+  await api.openDetail(api.notices.value[1])
   assert.equal(api.detailStats.value.read, 1)
   api.closeDetail()
   await flush()
+  assert.deepEqual(api.notices.value.map(item => item.id), [201])
+  assert.equal(api.notices.value[0].category, "homework")
   assert.equal(api.notices.value[0].read_count, 1)
   assert.equal(api.notices.value[0].status, 2)
   assert.equal(api.avgReadRate.value, 43)
+  api.loadMore()
+  await flush()
+  assert.equal(api.notices.value[1].read_count, 1)
 })
 
 test("08a 返回等待和失败时不展示过期统计，重试可恢复", async (t) => {
