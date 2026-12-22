@@ -194,6 +194,30 @@
       "targets": {
         "parent/06-notice-index": "微信模拟器中全部、未读、待我确认分别点击标题、正文、确认徽标进入对应详情，待真机复验"
       }
+    },
+    {
+      "version": "teacher-notice-return-1222",
+      "status": "candidate",
+      "snapshot": "teacher-notice-return-1222",
+      "note": "docs/design-changes/2026-12-22-teacher-notice-return.md",
+      "targets": {
+        "teacher/08-notice-index": "详情返回后按原筛选重新加载第一页，同步全量统计，华为和模拟器复验",
+        "teacher/08a-notice-detail": "已发布详情和异常重试均可返回列表",
+        "teacher/08b-notice-receipts": "回执分组、提醒反馈及分享受限返回路径复验"
+      }
+    },
+    {
+      "version": "teacher-notice-return-1222-approved",
+      "status": "approved",
+      "from": "teacher-notice-return-1222",
+      "note": "docs/design-changes/2026-12-22-teacher-notice-return.md",
+      "approvedBy": "项目负责人",
+      "approval": "docs/status/miniapp-acceptance.md",
+      "targets": {
+        "teacher/08-notice-index": "同筛选刷新列表与概览，等待和失败时隐藏过期数据",
+        "teacher/08a-notice-detail": "关闭详情后重新读取列表，编辑入口沿用原返回刷新",
+        "teacher/08b-notice-receipts": "分组返回详情，保持未读提醒及分享受限反馈"
+      }
     }
   ]
 }

@@ -102,20 +102,25 @@ export function verifyDelta(snapshot, original, current) {
 export function verifyRevision(root, name, expected) {
   if (!Object.hasOwn(files, name)) return false
   const dir = join(root, "docs/design/history/a12-1217")
-  const latest = JSON.parse(read(join(dir, "revisions-1222.json")))
+  const notice = JSON.parse(read(join(dir, "revisions-1222-notice.json")))
+  const last = read(join(dir, "revisions-1222.json"))
+  assert.equal(digest(last), notice.previous)
+  const latest = JSON.parse(last)
   const previous = read(join(dir, "revisions-1220.json"))
   assert.equal(digest(previous), latest.previous)
   const pins = JSON.parse(previous)
   const prior = read(join(dir, "revisions.json"))
   assert.equal(digest(prior), pins.previous)
   const reviewed = JSON.parse(prior).current
+  reviewed["docs/design-previews/2026-10-25-full-redesign/design.lock.json"] = notice.designLock
   assert.equal(digest(read(join(root, "scripts/visual-review.mjs"))), pins.visualReview)
   const original = read(join(dir, files[name]))
   const current = read(join(root, name))
   assert.equal(digest(original), expected, name + " historical source")
   assert.equal(digest(current), name === "scripts/design-evidence.mjs" ? pins.evidence : reviewed[name], name + " reviewed revision")
   assert.equal(digest(read(join(dir, "helper-1220.txt"))), pins.helper)
-  assert.equal(digest(read(join(root, "parent/tests/a12-source-revisions.mjs"))), latest.helper)
+  assert.equal(digest(read(join(dir, "helper-1222.txt"))), latest.helper)
+  assert.equal(digest(read(join(root, "parent/tests/a12-source-revisions.mjs"))), notice.helper)
   verifyDelta(files[name], original, current)
   return true
 }
