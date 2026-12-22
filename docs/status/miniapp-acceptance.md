@@ -1,5 +1,11 @@
 # #325 家长端 / #326 老师端验收交接
 
+## 2026-12-22 家长端通知修复包正式门禁通过
+
+构建 `1931c61296010eb7aa2fd317fc19337fb13860c67a135c1f19794b811d3f8635` 的 29 页、13 个独立状态和 5 个受限入口已重新取证。当前会话模型逐图复核 136 项，未调用外部视觉服务。47 个对象的当前构建绑定、交互、原件与候选清单校验通过。证据位于本机 `_verify/rc341/tap-evidence/`，包括 `assistant-review.json`、`current-check.json`、`review-1222.json` 和 `guard-evidence.json`。
+
+通知路径的 iPhone 和回执结果见[上线准备状态](release-readiness.md)。重开模拟器后家长端预检通过，老师端登录预检 401，未重测老师端。经项目负责人批准，旧锁和清单已备份至本机 `_verify/rc341/tap-evidence/before-register/`。已登记[家长端清单](../design-evidence/parent/review-1222.json)和[受限入口](../design-evidence/guard-evidence.json)。双端 `npm run design:release` 通过，日志见同一证据目录下的 `release.log`。保留常规共享依赖提示，未改老师端锁。
+
 ## 2026-12-20 正式门禁通过
 
 本轮家长端构建 `4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b` 的 29 页、13 个独立状态、5 个受限入口共 136 项已核验。两张重采图由当前会话直接评审，另 134 项保留本构建原有评审。切换后没有外部视觉调用。证据见 [家长端清单](../design-evidence/parent/review-1220.json) 和 [受限入口](../design-evidence/guard-evidence.json)。老师端沿用已验构建。旧材料保存在本机 `_verify/rc341/before-register/`。

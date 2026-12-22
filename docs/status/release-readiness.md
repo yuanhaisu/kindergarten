@@ -77,3 +77,11 @@ Codex 在 `codex/parent-release-fixes` 从 `468e3922` 承接 #341、#342。范�
 ### 2026-12-22 候选复核
 
 标准和需求两项代码审查未发现阻断。补测单次导航及待确认筛选返回，家长端 634 项和常规设计检查通过。修复包 `1931c6129601` 的通知列表及独立空态共 5 个状态已由当前会话逐图复核，2 个对象的候选清单、构建绑定和文件校验通过。详见本机 `_verify/rc341/tap-evidence/current-check.json`。旧锁未变，家长端另有 45 个对象、131 个状态待补证。草稿 #344 仍为修复前的 `6b061e9b`，其 CI 不覆盖本次修复。
+
+### 2026-12-22 草稿更新与 CI 阻塞
+
+家长端修复包已完成 [47 个对象、136 个状态的正式登记](miniapp-acceptance.md)，双端正式设计门禁通过。测试站政策页仍显示初稿及生效日期待定，正式内容须在上线前另行核对。
+
+[草稿 #344](https://github.com/yuanhaisu/kindergarten/pull/344) 已更新至 `ba97d6b6`。[CI](https://github.com/yuanhaisu/kindergarten/actions/runs/50953301745) 通过 10/11，包括双端构建、设计同步和凭据检查。数据库迁移任务在 [extendtrials 命令测试](https://github.com/yuanhaisu/kindergarten/actions/runs/50953301745/job/157297760124) 失败，暂缓合并和发布。
+
+待单独登记的 CI 阻塞，业务影响待评估。空测试库执行 `go test ./cmd/extendtrials -count=1 -timeout 300s`，`cache_test.go:41` 预期 grace，实际 expired_read_only。测试园成长授权固定于 12 月 6 日 15:04:05 到期，授权服务按运行时间计算，12 月 21 日同一时刻已满 15 天。相关测试与判定代码和本地 origin/main 一致，未在主分支独立复跑。建议单独固定测试时钟至宽限期内，保留写入前后缓存失效断言，验证跨过宽限期后结果稳定。不得修改实际授权期限或跳过该测试。
