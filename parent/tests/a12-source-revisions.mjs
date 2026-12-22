@@ -35,6 +35,7 @@ export function profileTargets(root, ref) {
   const bundles = new Map([
     ["docs/design-evidence/parent/review-1218.json", "e1c37db051cf80b184434c11d26bacd4707c148491868bd0283e98bb1b7740f7"],
     ["docs/design-evidence/parent/review-1220.json", "4ef13de3b69c53b7c136c0da987e995a69d3c475745712636cf96cee08901a3b"],
+    ["docs/design-evidence/parent/review-1222.json", "1931c61296010eb7aa2fd317fc19337fb13860c67a135c1f19794b811d3f8635"],
   ])
   assert.ok(bundles.has(ref.manifest), "unreviewed profile bundle")
   assert.equal(ref.targetId, "31-profile")
@@ -101,7 +102,10 @@ export function verifyDelta(snapshot, original, current) {
 export function verifyRevision(root, name, expected) {
   if (!Object.hasOwn(files, name)) return false
   const dir = join(root, "docs/design/history/a12-1217")
-  const pins = JSON.parse(read(join(dir, "revisions-1220.json")))
+  const latest = JSON.parse(read(join(dir, "revisions-1222.json")))
+  const previous = read(join(dir, "revisions-1220.json"))
+  assert.equal(digest(previous), latest.previous)
+  const pins = JSON.parse(previous)
   const prior = read(join(dir, "revisions.json"))
   assert.equal(digest(prior), pins.previous)
   const reviewed = JSON.parse(prior).current
@@ -110,7 +114,8 @@ export function verifyRevision(root, name, expected) {
   const current = read(join(root, name))
   assert.equal(digest(original), expected, name + " historical source")
   assert.equal(digest(current), name === "scripts/design-evidence.mjs" ? pins.evidence : reviewed[name], name + " reviewed revision")
-  assert.equal(digest(read(join(root, "parent/tests/a12-source-revisions.mjs"))), pins.helper)
+  assert.equal(digest(read(join(dir, "helper-1220.txt"))), pins.helper)
+  assert.equal(digest(read(join(root, "parent/tests/a12-source-revisions.mjs"))), latest.helper)
   verifyDelta(files[name], original, current)
   return true
 }
