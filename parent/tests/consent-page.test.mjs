@@ -1,3 +1,4 @@
+import { site } from "../../website/content/site.ts"
 import test from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
@@ -105,7 +106,7 @@ const DnaButton = {
 }
 
 const PARENT_USER = { roles: [{ role: "parent", kindergarten_id: 4 }] }
-const STATUS = { data: { policy_version: "v1", consented: false } }
+const STATUS = { data: { policy_version: site.policyVersion, consented: false } }
 
 function createConsentHarness(t, overrides = {}) {
   let loadHandler
@@ -203,6 +204,7 @@ function createConsentHarness(t, overrides = {}) {
     ...vueBindings,
     onLoad(handler) { loadHandler = handler },
     onUnload(handler) { unloadHandler = handler },
+    site,
     DnaPage,
     DnaCard,
     DnaButton,
@@ -336,7 +338,7 @@ test("未全选与缺失版本都不会提交同意", async (t) => {
 test("提交单飞、使用 GET 版本、900ms 成功态后离开", async (t) => {
   const pending = deferred()
   const harness = createConsentHarness(t, {
-    getConsentStatus: async () => ({ data: { policy_version: "v7", consented: false } }),
+    getConsentStatus: async () => ({ data: { policy_version: site.policyVersion, consented: false } }),
     recordConsent: () => pending.promise,
     storage: { pending_route: "/pages/growth/detail?id=42" }
   })
@@ -347,7 +349,7 @@ test("提交单飞、使用 GET 版本、900ms 成功态后离开", async (t) =>
   const first = harness.api.submit()
   const second = harness.api.submit()
   await flush()
-  assert.deepEqual(harness.calls.filter(([name]) => name === "recordConsent"), [["recordConsent", "v7"]])
+  assert.deepEqual(harness.calls.filter(([name]) => name === "recordConsent"), [["recordConsent", site.policyVersion]])
   assert.equal(harness.api.submitting.value, true)
 
   pending.resolve({ data: { consented: true } })
@@ -382,7 +384,7 @@ test("家长无待回跳时 switchTab 首页；非家长丢弃待回跳并 switc
 
 test("已同意家长立即恢复待回跳；已同意非家长立即清待回跳回首页", async (t) => {
   const parent = createConsentHarness(t, {
-    getConsentStatus: async () => ({ data: { policy_version: "v1", consented: true } }),
+    getConsentStatus: async () => ({ data: { policy_version: site.policyVersion, consented: true } }),
     storage: { pending_route: "/pages/pickup/index" }
   })
   await parent.load()
@@ -390,7 +392,7 @@ test("已同意家长立即恢复待回跳；已同意非家长立即清待回�
 
   const nonParent = createConsentHarness(t, {
     user: { roles: [] },
-    getConsentStatus: async () => ({ data: { policy_version: "v1", consented: true } }),
+    getConsentStatus: async () => ({ data: { policy_version: site.policyVersion, consented: true } }),
     storage: { pending_route: "/pages/growth/detail?id=100" }
   })
   await nonParent.load()
@@ -488,14 +490,15 @@ test("40030 重置三份勾选并回读状态；40301 reLaunch 同意页；40031
     recordConsent: async () => { throw { code: 40030, message: "版本更新" } },
     getConsentStatus: async () => {
       const callCount = updated.calls.filter(([name]) => name === "getConsentStatus").length
-      return { data: { policy_version: callCount > 1 ? "v2" : "v1", consented: false } }
+      return { data: { policy_version: callCount > 1 ? "v3" : site.policyVersion, consented: false } }
     }
   })
   await updated.load()
   checkAll(updated)
   await updated.api.submit()
   assert.deepEqual(updated.api.checks.value, [false, false, false])
-  assert.equal(updated.api.status.value.policy_version, "v2")
+  assert.equal(updated.api.status.value.policy_version, "v3")
+  assert.equal(updated.api.loadFailed.value, true)
   assert.equal(updated.calls.filter(([name]) => name === "getConsentStatus").length, 2)
   assert.match(updated.toasts.at(-1).title, /政策已更新/)
 
@@ -586,5 +589,19 @@ test("同意行垂直 padding 使用 15px 语义 token，构建为 30rpx", () =>
       "utf8"
     )
     assert.match(generated, /\$component-consent-row-padding-y: 30rpx;/)
+  }
+})
+
+test("同意时必须与家长端内嵌的正式正文版本相同", async (t) => {
+  assert.equal(site.policyVersion, "v2")
+  for (const version of ["v1", "v3"]) {
+    const h = createConsentHarness(t, {
+      getConsentStatus: async () => ({ data: { policy_version: version, consented: false } })
+    })
+    await h.load()
+    assert.match(h.api.error.value, /版本不一致/)
+    checkAll(h)
+    await h.api.submit()
+    assert.equal(h.calls.some(([name]) => name === "recordConsent"), false)
   }
 })

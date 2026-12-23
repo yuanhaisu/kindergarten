@@ -1,3 +1,4 @@
+import { site } from '../content/site.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -510,12 +511,33 @@ test('--production fails while a legal page still says 初稿', (t) => {
   assert.match(result.stderr, /（初稿）/)
 })
 
+for (const [name, replacement] of [
+  ['日期缺失', '版本：v2'],
+  ['不存在的日期', '生效日期：2026-02-30　·　版本：v2'],
+  ['生效日期不一致', '生效日期：2026-12-02　·　版本：v2'],
+  ['旧版协议', '生效日期：2026-12-01　·　版本：v1'],
+]) {
+  test('--production 拒绝' + name, (t) => {
+    const dir = fixture(t, files => {
+      for (const page of ['privacy/index.html', 'minor/index.html', 'terms/index.html']) {
+        files[page] = files[page].replace(
+          '生效日期：待定　·　版本：草案',
+          page === 'minor/index.html' ? replacement : '生效日期：2026-12-01　·　版本：v2',
+        )
+      }
+    })
+    const result = run(dir, ['--production'])
+    assert.notEqual(result.status, 0)
+    assert.match(result.stderr, /未成年人规则/)
+  })
+}
+
 test('--production passes once the legal pages carry an effective date', (t) => {
   const dir = fixture(t, (files) => {
     for (const page of ['privacy/index.html', 'minor/index.html', 'terms/index.html']) {
       files[page] = files[page].replace(
         '生效日期：待定　·　版本：草案',
-        '生效日期：2026-12-01　·　版本：1.0',
+        `生效日期：${site.policyEffectiveDate === '待定' ? '2026-12-01' : site.policyEffectiveDate}　·　版本：${site.policyVersion}`,
       )
     }
   })

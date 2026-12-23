@@ -30,7 +30,7 @@ const doc = policyDocuments.terms
 
         <h1>{{ doc.title }}</h1>
         <p class="legal__meta">
-          服务提供方：{{ entity }}　·　生效日期：待定　·　版本：{{ site.policyVersion }}{{ site.legalDraft ? '（初稿）' : '' }}
+          服务提供方：{{ entity }}　·　生效日期：{{ site.policyEffectiveDate }}　·　版本：{{ site.policyVersion }}{{ site.legalDraft ? '（初稿）' : '' }}
         </p>
 
         <LegalSections :document="doc" />

@@ -4,6 +4,8 @@
 > 契约：`backend/api/api-common.md`（隐私政策同意）
 > 状态：P2 登录/协议模块；设计基线 `design-v1.0.2` / `eadbf0bd`
 
+当前规则（v2）：只允许提交与内嵌三份正文相同的 GET 版本。版本不一致时提示更新小程序并禁止提交，旧同意不沿用。协议确认不包含班级相册授权，监护人可在设置中逐孩撤回班内共享。
+
 ## 1. 页面定位
 
 首次使用前的同意门禁：家长逐份勾选隐私政策、未成年人个人信息保护规则、用户协议，全部勾选后才能继续；不同意则退出登录。同意后按生产分流恢复待回跳；无待回跳时回首页，非家长丢弃待回跳并回首页，待绑定账号由首页手机号门禁继续处理。
@@ -37,7 +39,7 @@
 | 文档 | 未成年人规则 | 复选框 + 查看 | 同上 | 已有 |
 | 文档 | 用户协议 | 复选框 + 查看 | 同上 | 已有 |
 | 门禁 | 已勾选数 | `还需勾选 3/2/1 份` | 客户端 | 设计 |
-| 同意 | 版本 | GET 返回的 `policy_version` | `POST /common/consent` `policy_version` | 已有；缺失时禁止提交 |
+| 同意 | 版本 | GET 返回的 `policy_version` | `POST /common/consent` `policy_version` | 已有；缺失或与内嵌正文版本不一致时禁止提交 |
 | 同意 | 结果 | `consented,consented_at` | 响应 | 已有 |
 | 来源端 | `terminal_from` | `parent` | 请求头 | 已有（契约） |
 
@@ -49,7 +51,7 @@
 | 部分勾选 | `?state=partial` | 2 勾选；`还需勾选 1 份`；同意禁用 | `partial.json` |
 | 全部勾选 | `?state=all` | 3 勾选；`三份约定均已勾选`；同意可用 | `all.json` |
 | 提交成功 | — | `已记录你的同意，正在继续…`；900ms 后按生产分流离开 | `parent/tests/consent-page.test.mjs` |
-| 读取失败 / 版本缺失 | — | 原位错误与「重新读取」；不提交同意 | `parent/tests/consent-page.test.mjs` |
+| 读取失败 / 版本缺失或与内嵌正文不一致 | — | 原位错误与「重新读取」；不提交同意 | `parent/tests/consent-page.test.mjs` |
 | 不同意 | `?state=decline` | 底部抽屉；返回再想想/退出登录 | `decline.json` |
 
 ## 6. 交互

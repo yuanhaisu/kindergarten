@@ -23,7 +23,7 @@
         "hash": "6768795e464dd3aeecefea105ff6281cf3c228650b252f6250e0e6df88a7c638"
       },
       "contracts": {
-        "backend/api/api-common.md": "3419c85a9e7d157942328d2a888f8db763b6b8c732d37fc3536e7bfe0ecf5685",
+        "backend/api/api-common.md": "9b61ecfd62507a34cf494bef283b40185c6ef1b0b5be731a18c6f58d65429cc0",
         "backend/api/api-parent/01-home.md": "f6abb04b7a0bf63b333c9933097b9f43700ecdd90af6f82bcf7cdb0d98c81fb0"
       },
       "states": [
@@ -34,8 +34,8 @@
         "phone-error",
         "child-required"
       ],
-      "reviewedAt": "2026-12-20",
-      "reason": "#341 本期撤回新增状态，缺字段沿用三态"
+      "reviewedAt": "2026-12-23",
+      "reason": "首页登录分流字段不变，政策版本示例变更不影响首页"
     },
     "parent/06-notice-index": {
       "scope": "v1",
@@ -777,14 +777,14 @@
         "hash": "076a345f3e5423f9e2adf4c58f48394477a1c1d9488e1084d2a935819ca2641b"
       },
       "contracts": {
-        "backend/api/api-common.md": "3419c85a9e7d157942328d2a888f8db763b6b8c732d37fc3536e7bfe0ecf5685"
+        "backend/api/api-common.md": "9b61ecfd62507a34cf494bef283b40185c6ef1b0b5be731a18c6f58d65429cc0"
       },
       "states": [
         "default",
         "need-consent"
       ],
-      "reviewedAt": "2026-12-17",
-      "reason": "377e62b8 复核共享 review-states 条件入口，未指定 state 时不改变默认流程，状态脚本仅用于原型。9386b0bf 核对刷新与切园身份边界，原展示与政策内容不变"
+      "reviewedAt": "2026-12-23",
+      "reason": "登录仍依据 consent_required 分流，旧同意重新确认 v2"
     },
     "parent/03-bind": {
       "scope": "v1",
@@ -803,7 +803,7 @@
         "hash": "1a6febce94c77bc4633b7ee13dc82e28ae9f5c5acd09f34dcdc033ed92dc7947"
       },
       "contracts": {
-        "backend/api/api-common.md": "3419c85a9e7d157942328d2a888f8db763b6b8c732d37fc3536e7bfe0ecf5685",
+        "backend/api/api-common.md": "9b61ecfd62507a34cf494bef283b40185c6ef1b0b5be731a18c6f58d65429cc0",
         "backend/api/api-parent/09-student.md": "c803930bf7d3a1fa71524e0f3d24098362e0a1af1d53edece23b762748409306"
       },
       "states": [
@@ -815,8 +815,8 @@
         "notfound",
         "network"
       ],
-      "reviewedAt": "2026-12-17",
-      "reason": "9386b0bf 核对园内幼儿 ID、学号冲突、切园与旧会话隔离"
+      "reviewedAt": "2026-12-23",
+      "reason": "待绑定先确认协议，绑定字段和接口不变"
     },
     "parent/04-consent": {
       "scope": "v1",
@@ -832,10 +832,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-04-consent.md",
-        "hash": "7680f8a380495e9c7b41a0b08f89ca2535a99b56172033aafdd2d005eb5806f5"
+        "hash": "7bc18f5da17e7d75dcc7efb9f54882376311707c98492d4631d8ece0bd955428"
       },
       "contracts": {
-        "backend/api/api-common.md": "3419c85a9e7d157942328d2a888f8db763b6b8c732d37fc3536e7bfe0ecf5685"
+        "backend/api/api-common.md": "9b61ecfd62507a34cf494bef283b40185c6ef1b0b5be731a18c6f58d65429cc0"
       },
       "states": [
         "default",
@@ -843,8 +843,8 @@
         "all",
         "decline"
       ],
-      "reviewedAt": "2026-12-17",
-      "reason": "377e62b8 复核共享 review-states 条件入口，未指定 state 时不改变默认流程，状态脚本仅用于原型。9386b0bf 核对刷新与切园身份边界，原展示与政策内容不变"
+      "reviewedAt": "2026-12-23",
+      "reason": "v2 与内嵌版本一致才可确认，错误与版本切换回归通过"
     },
     "parent/05-policy": {
       "scope": "v1",
@@ -860,18 +860,18 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-05-policy.md",
-        "hash": "5dd0e915cfa2b6e275abcb0a236e27fd864727d61eb556726fc5545db8067092"
+        "hash": "f576b267c69784be73a951fe23e72a0dc323a7bc24df909fa20cb6d8ad217afe"
       },
       "contracts": {
-        "backend/api/api-common.md": "3419c85a9e7d157942328d2a888f8db763b6b8c732d37fc3536e7bfe0ecf5685"
+        "backend/api/api-common.md": "9b61ecfd62507a34cf494bef283b40185c6ef1b0b5be731a18c6f58d65429cc0"
       },
       "states": [
         "default",
         "doc-minor",
         "doc-terms"
       ],
-      "reviewedAt": "2026-12-17",
-      "reason": "377e62b8 政策原型补充加载、重试及失败展示，默认路由与原文不变。9386b0bf 核对刷新与切园身份边界，原展示与政策内容不变"
+      "reviewedAt": "2026-12-23",
+      "reason": "已终审 v2，官网和端内共用首发北京时间日期"
     },
     "parent/25-class": {
       "scope": "v1",
@@ -1004,7 +1004,7 @@
         "hash": "629a31066c1bd62c9b6245d441cdc7fb24997a5c5c285842326e35362055300a"
       },
       "contracts": {
-        "backend/api/api-common.md": "3419c85a9e7d157942328d2a888f8db763b6b8c732d37fc3536e7bfe0ecf5685",
+        "backend/api/api-common.md": "9b61ecfd62507a34cf494bef283b40185c6ef1b0b5be731a18c6f58d65429cc0",
         "backend/api/api-parent/01-home.md": "f6abb04b7a0bf63b333c9933097b9f43700ecdd90af6f82bcf7cdb0d98c81fb0"
       },
       "states": [
@@ -1015,8 +1015,8 @@
         "unknown-context",
         "consent-required"
       ],
-      "reviewedAt": "2026-12-20",
-      "reason": "#341 复核首页契约新增撤回字段，本页行为及接口使用不变"
+      "reviewedAt": "2026-12-23",
+      "reason": "共享文档只更新政策版本示例，消息读写接口不变"
     },
     "parent/31-profile": {
       "scope": "v1",
@@ -1035,7 +1035,7 @@
         "hash": "2346c84d6c409654485e95bfcd2cceab0ae78553a71d8e21bbc89006f9b95467"
       },
       "contracts": {
-        "backend/api/api-common.md": "3419c85a9e7d157942328d2a888f8db763b6b8c732d37fc3536e7bfe0ecf5685",
+        "backend/api/api-common.md": "9b61ecfd62507a34cf494bef283b40185c6ef1b0b5be731a18c6f58d65429cc0",
         "backend/api/api-parent/01-home.md": "f6abb04b7a0bf63b333c9933097b9f43700ecdd90af6f82bcf7cdb0d98c81fb0",
         "backend/api/api-parent/09-student.md": "c803930bf7d3a1fa71524e0f3d24098362e0a1af1d53edece23b762748409306"
       },
@@ -1044,8 +1044,8 @@
         "switch",
         "about"
       ],
-      "reviewedAt": "2026-12-20",
-      "reason": "#341 复核首页契约新增撤回字段，本页行为及接口使用不变"
+      "reviewedAt": "2026-12-23",
+      "reason": "共享文档只更新政策版本示例，资料接口不变"
     },
     "parent/32-unavailable": {
       "scope": "v1",

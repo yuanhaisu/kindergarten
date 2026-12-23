@@ -154,15 +154,22 @@ func TestConsentService_RejectsUnknownSource(t *testing.T) {
 }
 
 func TestConsentService_OldVersionDoesNotCountAsCurrent(t *testing.T) {
+	require.Equal(t, "v2", CurrentPrivacyPolicyVersion)
 	repo := newFakeConsentRepo()
-	repo.rows[consentKey(7, "v0")] = &domain.UserConsent{
+	repo.rows[consentKey(7, "v1")] = &domain.UserConsent{
 		UserID:        7,
-		PolicyVersion: "v0",
+		PolicyVersion: "v1",
 		Source:        domain.ConsentSourceTeacher,
 		ConsentedAt:   time.Now().Add(-24 * time.Hour),
 	}
 	svc := &AuthService{consentRepo: repo, consentEnforce: true}
 	ctx := context.Background()
+
+	required, err := svc.consentRequiredFor(ctx, 7)
+	require.NoError(t, err)
+	require.True(t, required)
+	_, err = svc.RecordConsent(ctx, 7, "v1", domain.ConsentSourceTeacher, "", "")
+	require.ErrorIs(t, err, ErrConsentVersionMismatch)
 
 	ok, err := svc.HasConsented(ctx, 7)
 	require.NoError(t, err)

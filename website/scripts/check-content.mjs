@@ -22,6 +22,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { site } from '../content/site.ts'
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const args = process.argv.slice(2)
@@ -149,14 +150,26 @@ function checkSitemap(xml) {
   }
 }
 
-// 法务草案标记：隐私政策 / 未成年人规则 / 服务条款顶部的 meta 行是硬编码的，
-// 只把 legalDraft 改成 false 不会清掉它。生产发布前必须两条都消失。
+// 发布时检查实际渲染的三份协议，避免遗漏、误用旧版本或日期不一致。
 const DRAFT_MARKERS = ['版本：草案', '生效日期：待定', '（初稿）']
 
 function checkLegalDraftMarkers(visible) {
+  let effectiveDate
+
   for (const key of ['privacy', 'minor', 'terms']) {
     const text = visible[key]
     if (text === undefined) continue
+    const metadata = text.match(/生效日期：\s*(\d{4}-\d{2}-\d{2})\s*·\s*版本：\s*(v\d+)(?=\s|$|（)/)
+    const date = metadata?.[1]
+    const parsed = new Date(date + 'T00:00:00Z')
+    if (!date || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+      fail(pageLabel(key) + '：缺少有效的生效日期或协议版本')
+    } else {
+      effectiveDate ??= date
+      if (site.policyEffectiveDate !== '待定' && date !== site.policyEffectiveDate) fail(pageLabel(key) + '：与正式登记日期不一致')
+      if (date !== effectiveDate) fail(pageLabel(key) + '：三份协议生效日期不一致')
+      if (metadata[2] !== site.policyVersion) fail(pageLabel(key) + '：不是当前协议版本')
+    }
     for (const marker of DRAFT_MARKERS) {
       if (text.includes(marker)) {
         fail(

@@ -248,6 +248,16 @@
       "targets": {
         "teacher/pages/album/index": "老师相册四个启用态操作对比度修复，编译样式和页面测试通过，待正式验收"
       }
+    },
+    {
+      "version": "parent-policy-v2-1223",
+      "snapshot": "parent-policy-v2-1223",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-23-album-consent.md",
+      "targets": {
+        "parent/04-consent": "内嵌版本不匹配时禁止同意，版本切换回归通过",
+        "parent/05-policy": "已终审 v2，官网和小程序共享首发日期，待实际登记"
+      }
     }
   ]
 }

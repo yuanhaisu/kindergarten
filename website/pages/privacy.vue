@@ -30,7 +30,7 @@ const doc = policyDocuments.privacy
 
         <h1>{{ doc.title }}</h1>
         <p class="legal__meta">
-          适用主体：{{ entity }}　·　生效日期：待定　·　版本：{{ site.policyVersion }}{{ site.legalDraft ? '（初稿）' : '' }}
+          适用主体：{{ entity }}　·　生效日期：{{ site.policyEffectiveDate }}　·　版本：{{ site.policyVersion }}{{ site.legalDraft ? '（初稿）' : '' }}
         </p>
 
         <LegalSections :document="doc" />

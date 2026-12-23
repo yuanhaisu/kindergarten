@@ -16,9 +16,10 @@ export const site = {
     wecomQr: '', // 把二维码放到 public/contact/wecom-qr.png 后填 '/contact/wecom-qr.png'
     email: 'contact@nurtureplanet.cn', // 阿里企业邮箱（免费版）
   },
-  legalDraft: true, // 法务复核完成后改为 false，页脚的草案提示才会消失
+  legalDraft: false, // 已终审，生效日期由发布负责人确定。
   // 三份政策文档共用的版本号，须与后端 consent 的 policy_version 一致。
-  policyVersion: 'v1',
+  policyVersion: 'v2',
+  policyEffectiveDate: '待定',
   baiduAnalyticsId: '', // 百度统计 hm.js 的 id；留空则不加载任何统计脚本
 } as const
 
