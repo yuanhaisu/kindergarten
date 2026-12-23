@@ -181,3 +181,33 @@ func TestFaceRegistry_FailureVisibleAndRetryable(t *testing.T) {
 
 	frCleanup(t, db, studentID)
 }
+
+func TestFaceRegistry_DisabledDeleteNeverReindexes(t *testing.T) {
+	db := openFRTestDB(t)
+	ctx := context.Background()
+	id := uint64(frTestBase + 7)
+	frCleanup(t, db, id)
+	defer frCleanup(t, db, id)
+	day := time.Date(2021, 6, 1, 0, 0, 0, 0, time.UTC)
+	require.NoError(t, db.Create(&domain.Student{SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: id}}, KindergartenID: 4, ClassID: 6, Name: "test", Status: 1, Birthday: day, EnrollDate: day}).Error)
+	photos := []domain.StudentFace{{StudentID: id, FaceURL: "mock-a", Status: 1, Provider: "mock"}, {StudentID: id, FaceURL: "mock-b", Status: 1, Provider: "mock", PersonRef: "old"}}
+	require.NoError(t, db.Create(&photos).Error)
+	svc := NewFaceRegistryService(db, face.NewMockProvider(), config.FaceConfig{})
+	svc.fetch = func(context.Context, string) ([]byte, error) {
+		t.Fatal("disabled registry fetched a photo")
+		return nil, nil
+	}
+	require.NoError(t, svc.DeleteStudentFace(ctx, 4, id, photos[0].ID))
+	var left []domain.StudentFace
+	require.NoError(t, db.Where("student_id = ?", id).Find(&left).Error)
+	require.Len(t, left, 1)
+	assert.Equal(t, photos[1].ID, left[0].ID)
+	assert.Empty(t, left[0].PersonRef)
+	assert.Equal(t, ErrFaceNotEnabled.Error(), left[0].LastError)
+	assert.Equal(t, domain.FaceStatusFailed, left[0].Status)
+}
+
+func TestFaceDisabledSkipsQueue(t *testing.T) {
+	q := NewRecognitionQueue(nil, face.NewMockProvider(), config.FaceConfig{}, nil)
+	require.NoError(t, q.Enqueue(context.Background(), 1, 1))
+}

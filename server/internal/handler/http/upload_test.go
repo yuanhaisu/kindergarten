@@ -144,7 +144,7 @@ func TestCommonBatchUploadRejectsPremiumBeforeAnyStorage(t *testing.T) {
 }
 
 func TestCommonUploadAllowsBaseBizTypesWithoutEntitlementLookup(t *testing.T) {
-	for _, bizType := range []string{"notice", "avatar", "leave", "task", "health", "face", "pickup", "logo"} {
+	for _, bizType := range []string{"notice", "avatar", "leave", "task", "health", "pickup", "logo"} {
 		t.Run(bizType, func(t *testing.T) {
 			authorizer := &uploadRecordingAuthorizer{decision: service.ModuleDecision{Allowed: false, Reason: "not_purchased"}}
 			engine, store, repo := newUploadTestEngine(authorizer)
@@ -185,4 +185,17 @@ func TestCommonUploadAuthorizationFailureWritesNothing(t *testing.T) {
 	assertUploadEnvelope(t, recorder, http.StatusInternalServerError, 50000)
 	assert.Zero(t, store.puts)
 	assert.Empty(t, repo.files)
+}
+
+func TestCommonUploadFaceDisabled(t *testing.T) {
+	for _, path := range []string{"/common/upload", "/common/upload/batch"} {
+		for _, kind := range []string{"face", " FACE "} {
+			engine, store, repo := newUploadTestEngine(&uploadRecordingAuthorizer{})
+			rr := httptest.NewRecorder()
+			engine.ServeHTTP(rr, newUploadRequest(t, path, kind, "photo.jpg"))
+			assertUploadEnvelope(t, rr, http.StatusForbidden, 40300)
+			assert.Zero(t, store.puts)
+			assert.Empty(t, repo.files)
+		}
+	}
 }

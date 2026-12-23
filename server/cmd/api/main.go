@@ -19,6 +19,14 @@ import (
 
 const shutdownTimeout = 10 * time.Second
 
+func applyLaunchPolicy(cfg *config.Config) {
+	// 首发期间暂停识别，保留既有底库删除能力和老师手动点名。
+	if cfg.Face.Enabled {
+		slog.Warn("face enrollment and recognition disabled for initial release")
+		cfg.Face.Enabled = false
+	}
+}
+
 func main() {
 	cfgPath := os.Getenv("CONFIG_PATH")
 	if cfgPath == "" {
@@ -41,6 +49,8 @@ func main() {
 	if cfg.App.GinMode != "" {
 		gin.SetMode(cfg.App.GinMode)
 	}
+
+	applyLaunchPolicy(cfg)
 
 	engine, err := app.InjectEngine(cfg)
 	if err != nil {
