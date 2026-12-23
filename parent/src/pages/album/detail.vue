@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad } from "@dcloudio/uni-app"
+import { onLoad, onShow } from "@dcloudio/uni-app"
 import { ensureLogin } from "@/utils/login"
 import { fetchParentClassAlbum } from "@/api/parent-class-album"
 import { fetchStudents } from "@/api/parent-student"
@@ -111,6 +111,7 @@ function chooseChild() {
 // 只更新当前照片的签名 URL，不重建列表、不重置 preview.index。
 async function refreshPhotoSignature(photo) {
   if (!photo?.id || !albumId.value || !currentStudentId.value || refreshing.value) return
+  const seq = loadSeq
   refreshing.value = true
   mediaError.value = ""
   try {
@@ -118,16 +119,20 @@ async function refreshPhotoSignature(photo) {
       student_id: currentStudentId.value,
       scope: scope.value
     })
+    if (seq !== loadSeq) return
     if (Number(res.data?.id) !== albumId.value) throw new Error("ALBUM_CONTEXT_MISMATCH")
-    const fresh = Array.isArray(res.data?.photos)
-      ? res.data.photos.find((item) => Number(item.id) === Number(photo.id))
-      : null
-    if (!fresh) throw new Error("PHOTO_NO_LONGER_VISIBLE")
-    const nextPhotos = Array.isArray(album.value?.photos) ? [...album.value.photos] : []
-    const index = nextPhotos.findIndex((item) => Number(item.id) === Number(photo.id))
-    if (index >= 0) nextPhotos[index] = { ...nextPhotos[index], file_url: fresh.file_url, thumb_url: fresh.thumb_url }
-    album.value = { ...(album.value || {}), photos: nextPhotos }
+    // 刷新整份权限结果，不能把已撤回照片留在旧的缩略图列表。
+    album.value = res.data
+    const index = photos.value.findIndex(item => Number(item.id) === Number(photo.id))
+    if (index < 0) {
+      closePreview()
+      uni.showToast({ title: "该照片已不可见", icon: "none" })
+      return
+    }
+    if (preview.value.open) preview.value.index = index
+    return photos.value[index]
   } catch (err) {
+    if (seq !== loadSeq) return
     console.warn("[class-album-detail] signature refresh failed:", err?.message || err)
     mediaError.value = "图片暂时无法加载，请重试"
   } finally {
@@ -248,11 +253,6 @@ function reportPhotoSave(photo) {
 async function saveCurrent() {
   const photo = currentPhoto.value
   if (!photo || refreshing.value || saving.value || mediaError.value) return
-  const url = String(photo.file_url || photo.thumb_url || "").trim()
-  if (!url) {
-    uni.showToast({ title: "图片地址无效", icon: "none" })
-    return
-  }
   saving.value = true
   uni.showLoading({ title: "保存中…", mask: true })
   try {
@@ -261,7 +261,12 @@ async function saveCurrent() {
       promptOpenSetting()
       return
     }
-    const filePath = await downloadImage(url)
+    const fresh = await refreshPhotoSignature(photo)
+    if (!fresh || !preview.value.open) {
+      uni.hideLoading()
+      return
+    }
+    const filePath = await downloadImage(fresh.file_url || fresh.thumb_url)
     await saveToAlbum(filePath)
     uni.hideLoading()
     uni.showToast({ title: "已保存到相册", icon: "success" })
@@ -276,6 +281,15 @@ async function saveCurrent() {
     saving.value = false
   }
 }
+
+let shown = false
+onShow(() => {
+  if (!shown) { shown = true; return }
+  closePreview()
+  album.value = null
+  hasLoaded.value = false
+  loadData()
+})
 
 onLoad((query) => {
   albumId.value = Number(query?.id) || 0

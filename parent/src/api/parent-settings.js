@@ -18,7 +18,7 @@ export const SETTINGS_DEFAULTS = {
   },
   privacy: {
     show_phone_to_teacher: true,
-    allow_class_share: true,
+    allow_class_share: false,
     allow_external_share: false
   }
 }

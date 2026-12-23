@@ -467,3 +467,24 @@ test("16 非法孩子失败关闭，不请求相册；空相册显示中性空�
   await empty.load({ id: "20", student_id: "7" })
   assert.match(await empty.render(), /暂时没有可见照片/)
 })
+
+test("切换班内共享后列表与详情携带相同范围",async t=>{
+  const h=createHarness(t,albumIndexPage)
+  await h.load({student_id:"7"})
+  h.api.selectScope("all")
+  await flush()
+  assert.equal(h.calls.filter(v=>v[0]==="classAlbums").at(-1)[1].scope,"all")
+  h.api.openAlbum({id:20})
+  assert.match(JSON.stringify(h.navigations),/scope=all/)
+})
+
+test("撤回后重新取签名不保留旧照片和大图",async t=>{
+  let allowed=true
+  const h=createHarness(t,albumDetailPage,{fetchers:{fetchParentClassAlbum:async id=>({data:{id,photos:allowed?[{id:1,file_url:"https://cdn.test/removed.jpg"}]:[]}})}})
+  await h.load({id:"20",student_id:"7"})
+  h.api.openPreview(0)
+  allowed=false
+  await h.api.refreshPhotoSignature(h.api.currentPhoto.value)
+  assert.equal(h.api.preview.value.open,false)
+  assert.doesNotMatch(await h.render(),/removed.jpg/)
+})

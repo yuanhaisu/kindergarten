@@ -92,7 +92,7 @@ func setupAlbumFixture(t *testing.T) (*gorm.DB, *ParentPortalService) {
 	t.Helper()
 	db := openHomeFeedTestDB(t)
 	require.NoError(t, db.AutoMigrate(
-		&domain.Album{}, &domain.AlbumPhoto{}, &domain.AlbumStudent{}, &domain.AlbumPhotoStudent{},
+		&domain.Album{}, &domain.AlbumPhoto{}, &domain.AlbumStudent{}, &domain.AlbumPhotoStudent{}, &domain.ClassShareDecision{},
 	))
 	cleanAlbumFixture(db)
 	t.Cleanup(func() { cleanAlbumFixture(db) })
@@ -315,7 +315,8 @@ func TestParentGrowthAlbum_DedupesSharedFileURL(t *testing.T) {
 		AlbumDate: time.Date(2026, 3, 18, 0, 0, 0, 0, time.Local), Status: domain.AlbumStatusPublished,
 	}).Error)
 	require.NoError(t, db.Create(&domain.AlbumPhoto{
-		BaseModel: domain.BaseModel{ID: testAlbumPhotoA}, AlbumID: testAlbumID,
+		SubjectsConfirmed: true,
+		BaseModel:         domain.BaseModel{ID: testAlbumPhotoA}, AlbumID: testAlbumID,
 		FileURL: "https://cdn.test/a1.jpg", ThumbURL: "https://cdn.test/a1_thumb.jpg",
 	}).Error)
 	pcalAddParticipants(t, db, testAlbumKG, testAlbumID, testAlbumStudentA)
@@ -507,9 +508,11 @@ func TestParentGrowthAlbum_MonthQueryKeepsSemesterSummary(t *testing.T) {
 		AlbumDate: time.Date(2026, 4, 18, 0, 0, 0, 0, time.Local), Status: domain.AlbumStatusPublished,
 	}).Error)
 	require.NoError(t, db.Create(&domain.AlbumPhoto{
-		BaseModel: domain.BaseModel{ID: testAlbumPhotoA}, AlbumID: testAlbumID,
+		SubjectsConfirmed: true,
+		BaseModel:         domain.BaseModel{ID: testAlbumPhotoA}, AlbumID: testAlbumID,
 		FileURL: "https://cdn.test/april.jpg", ThumbURL: "https://cdn.test/april-thumb.jpg",
 	}).Error)
+	pcalLinkStudents(t, db, testAlbumKG, testAlbumPhotoA, testAlbumStudentA)
 	pcalAddParticipants(t, db, testAlbumKG, testAlbumID, testAlbumStudentA)
 
 	pc, err := svc.ResolveContext(ctx, testAlbumParent, testAlbumKG, ptrU64(testAlbumStudentA))
@@ -606,8 +609,8 @@ func TestParentGrowthAlbum_AggregatesClassAlbumPhotosAndSemesterSummary(t *testi
 		PhotoCount: 2, Status: domain.AlbumStatusPublished,
 	}).Error)
 	for _, row := range []domain.AlbumPhoto{
-		{BaseModel: domain.BaseModel{ID: testAlbumPhotoA}, AlbumID: testAlbumID, FileURL: "https://cdn.test/album-a.jpg", ThumbURL: "https://cdn.test/album-a-thumb.jpg", SortNum: 0},
-		{BaseModel: domain.BaseModel{ID: testAlbumPhotoB}, AlbumID: testAlbumID, FileURL: "https://cdn.test/album-b.jpg", ThumbURL: "https://cdn.test/album-b-thumb.jpg", SortNum: 1},
+		{SubjectsConfirmed: true, BaseModel: domain.BaseModel{ID: testAlbumPhotoA}, AlbumID: testAlbumID, FileURL: "https://cdn.test/album-a.jpg", ThumbURL: "https://cdn.test/album-a-thumb.jpg", SortNum: 0},
+		{SubjectsConfirmed: true, BaseModel: domain.BaseModel{ID: testAlbumPhotoB}, AlbumID: testAlbumID, FileURL: "https://cdn.test/album-b.jpg", ThumbURL: "https://cdn.test/album-b-thumb.jpg", SortNum: 1},
 	} {
 		require.NoError(t, db.Create(&row).Error)
 	}
@@ -648,7 +651,8 @@ func TestParentGrowthAlbum_DoesNotAggregateClassAlbumsWithoutAlbumEntitlement(t 
 		AlbumDate: time.Date(2026, 3, 18, 0, 0, 0, 0, time.Local), Status: domain.AlbumStatusPublished,
 	}).Error)
 	require.NoError(t, db.Create(&domain.AlbumPhoto{
-		BaseModel: domain.BaseModel{ID: testAlbumPhotoA}, AlbumID: testAlbumID,
+		SubjectsConfirmed: true,
+		BaseModel:         domain.BaseModel{ID: testAlbumPhotoA}, AlbumID: testAlbumID,
 		FileURL: "https://cdn.test/unauthorized-album.jpg", ThumbURL: "https://cdn.test/unauthorized-album-thumb.jpg",
 	}).Error)
 	pcalAddParticipants(t, db, testAlbumKG, testAlbumID, testAlbumStudentA)

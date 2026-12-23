@@ -218,6 +218,36 @@
         "teacher/08a-notice-detail": "关闭详情后重新读取列表，编辑入口沿用原返回刷新",
         "teacher/08b-notice-receipts": "分组返回详情，保持未读提醒及分享受限反馈"
       }
+    },
+    {
+      "version": "parent-album-consent-1223",
+      "snapshot": "parent-album-consent-1223",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-23-album-consent.md",
+      "targets": {
+        "parent/15-album-index": "默认我的孩子，切换后列表和详情范围一致，页面回归通过",
+        "parent/16-album-detail": "撤回后刷新移除失效预览，保存前重查，页面回归通过",
+        "parent/29-settings": "逐孩同意及撤回、等待其他监护人及取消不提交测试通过",
+        "parent/05-policy": "家长正式模式构建包含修改后的协议草稿，未定稿"
+      }
+    },
+    {
+      "version": "teacher-album-consent-1223",
+      "snapshot": "teacher-album-consent-1223",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-23-album-consent.md",
+      "targets": {
+        "teacher/pages/album/index": "逐张确认出镜名单与恢复预选测试通过，显示不可共享数"
+      }
+    },
+    {
+      "version": "teacher-album-contrast-1223",
+      "snapshot": "teacher-album-contrast-1223",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-23-album-consent.md",
+      "targets": {
+        "teacher/pages/album/index": "老师相册四个启用态操作对比度修复，编译样式和页面测试通过，待正式验收"
+      }
     }
   ]
 }

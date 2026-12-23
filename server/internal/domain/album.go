@@ -49,6 +49,8 @@ func (Album) TableName() string { return "albums" }
 // file_id 遵循 media-assets 的引用统一字段，历史行（迁移前写入）可能为空。
 // 同一文件可同时被成长记录与班级相册引用，可见性按各自引用判定，互不影响。
 type AlbumPhoto struct {
+	SubjectsConfirmed bool       `json:"subjects_confirmed" gorm:"not null;default:false"`
+	FirstPublishedAt  *time.Time `json:"-"`
 	BaseModel
 	AlbumID  uint64  `json:"album_id" gorm:"not null;index"`
 	FileID   *uint64 `json:"file_id" gorm:"index"`
@@ -82,3 +84,15 @@ type AlbumPhotoStudent struct {
 }
 
 func (AlbumPhotoStudent) TableName() string { return "album_photo_students" }
+
+// ClassShareDecision is append-only. Rebinding creates a new consent scope.
+type ClassShareDecision struct {
+	ID             uint64    `gorm:"primarykey"`
+	KindergartenID uint64    `gorm:"not null;index:idx_share_binding"`
+	StudentID      uint64    `gorm:"not null;index:idx_share_binding"`
+	BindingID      uint64    `gorm:"not null;index:idx_share_binding"`
+	UserID         uint64    `gorm:"not null"`
+	Allowed        bool      `gorm:"not null"`
+	Policy         string    `gorm:"size:32;not null"`
+	CreatedAt      time.Time `gorm:"not null"`
+}

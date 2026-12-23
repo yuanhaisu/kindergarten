@@ -6,8 +6,7 @@
  * 行内「同步中…」期间禁点，PUT 失败回滚并 toast。退出登录只在本页：先调
  * POST /auth/logout，再清本地并 reLaunch 登录页，失败也清本地并提示。
  *
- * G1 起班内共享常开：allow_class_share 仅保留为后端兼容字段，页面只读披露、
- * 不提供关闭入口；园外分享（allow_external_share）尚未接入展示路径。
+ * 逐孩授权与旧的全园设置独立。保存后以服务端重新加载的状态为准。
  */
 import { computed, ref } from "vue"
 import { onLoad } from "@dcloudio/uni-app"
@@ -39,8 +38,10 @@ const PRIVACY_ROWS = [
 ]
 
 // 归一化由 parent-settings.js 的 SETTINGS_DEFAULTS 统一负责：缺键按契约默认值
-// 回落（班内共享默认开），旧键 allow_growth_share 不再读取。
+// 回落（班内共享默认关闭），旧键 allow_growth_share 不再读取。
 const settings = ref(normalizeSettings(null))
+const shareChildren = ref([])
+const choosing = ref(false)
 const syncing = ref({})
 const loading = ref(true)
 const retrying = ref(false)
@@ -59,6 +60,7 @@ async function loadData() {
     await ensureLogin()
     const res = await fetchSettings()
     settings.value = normalizeSettings(res?.data)
+    shareChildren.value = Array.isArray(res?.data?.class_share) ? res.data.class_share : []
     loadError.value = ""
     hasLoaded.value = true
   } catch (err) {
@@ -68,6 +70,33 @@ async function loadData() {
     loadError.value = "网络不太稳定，请稍后再试"
   } finally {
     loading.value = false
+  }
+}
+
+async function chooseShare(child) {
+  if (choosing.value || loading.value || !child.revision) return
+  choosing.value = true
+  const allowed = !child.allowed
+  try {
+    const confirmed = await new Promise(resolve => uni.showModal({
+      title: allowed ? "同意班内共享？" : "撤回班内共享？",
+      content: allowed
+        ? `所有绑定监护人同意后，本班其他家庭可看到老师此后发布且逐张确认有${child.name}的照片。可随时撤回，不影响通知和请假。`
+        : `撤回后，其他家庭无法再从相册获取${child.name}的照片。已保存的副本无法收回。`,
+      confirmText: allowed ? "同意共享" : "确认撤回",
+      cancelText: "取消",
+      success: res => resolve(res.confirm),
+      fail: () => resolve(false)
+    }))
+    if (!confirmed) return
+    await updateSettings({ class_share: { student_id: child.student_id, allowed, revision: child.revision } })
+    await loadData()
+    if (!loadError.value) uni.showToast({ title: allowed ? "已记录你的同意" : "已撤回", icon: "none" })
+  } catch {
+    await loadData()
+    uni.showToast({ title: "请核对最新状态后重试", icon: "none" })
+  } finally {
+    choosing.value = false
   }
 }
 
@@ -289,16 +318,21 @@ onLoad(loadData)
                 />
               </view>
             </view>
-            <view class="switch-row class-share-row">
+            <view class="switch-row">
               <view class="row-copy">
                 <text class="row-label">班内共享</text>
-                <text class="row-desc">
-                  本班其他家长可在班级相册中看到孩子的照片。此项无法关闭。
-                </text>
+                <text class="row-desc">默认关闭。所有绑定监护人同意后，仅共享老师此后发布并逐张确认的照片。可随时撤回，不影响通知和请假。</text>
+                <text v-if="!shareChildren.length" class="row-desc">暂无可设置的孩子</text>
               </view>
-              <view class="row-tail">
-                <text class="row-status">常开</text>
+            </view>
+            <view v-for="child in shareChildren" :key="child.student_id" class="switch-row">
+              <view class="row-copy">
+                <text class="row-label">{{ child.name }}</text>
+                <text class="row-desc">{{ !child.allowed ? '未授权' : child.effective ? '已开启共享' : '你已同意，等待其他监护人' }}</text>
               </view>
+              <button class="share-choice" :disabled="choosing || loading" @click="chooseShare(child)">
+                {{ child.allowed ? '撤回授权' : '同意共享' }}
+              </button>
             </view>
           </view>
           <text class="group-note">手机号开关仅影响老师能否查看你的手机号。</text>
@@ -611,6 +645,18 @@ onLoad(loadData)
     opacity: 0.7;
   }
 }
+.share-choice {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0 $spacing-md;
+  min-height: 88rpx;
+  line-height: 88rpx;
+  color: $color-identity-dna-pine;
+  background: transparent;
+  font-size: $typography-font-size-md;
+  font-weight: $typography-font-weight-medium;
+}
+
 .option-row {
   display: flex;
   border-radius: $border-radius-sm;

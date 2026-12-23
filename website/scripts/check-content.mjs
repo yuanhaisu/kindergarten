@@ -167,11 +167,9 @@ function checkLegalDraftMarkers(visible) {
   }
 }
 
-// 班内共享语义钉住：线上后端仍支持 allow_class_share，家长端设置页仍可关闭。
-// 文案必须与已上线行为一致；#88 移除开关的改版落地时，网站文案与本门禁
-// 必须在同一次变更里更新，不能提前改口。
+// 首页和隐私政策须同时披露主动授权与撤回。
 const CLASS_SHARE_TERM = '班内共享'
-const CLASS_SHARE_DEFAULT = '默认开启'
+const CLASS_SHARE_DEFAULT = '默认关闭'
 const CLASS_SHARE_WITHDRAW = ['可随时撤回', '可随时关闭']
 // 未来的「没有家长开关」文案：出现即说明文案先于产品改了。
 // 覆盖 不提供…开关 / 无法关闭 / 不能关闭 / 不可关闭 / 没有…开关 等变体。
@@ -183,14 +181,14 @@ function checkClassShare(visible) {
     const text = visible[key]
     if (text === undefined) continue
     if (!text.includes(CLASS_SHARE_TERM)) {
-      fail(`${pageLabel(key)}：缺少「${CLASS_SHARE_TERM}」说明（当前后端仍支持家长关闭共享）`)
+      fail(`${pageLabel(key)}：缺少「${CLASS_SHARE_TERM}」说明`)
       continue
     }
-    if (!text.includes(CLASS_SHARE_DEFAULT)) {
-      fail(`${pageLabel(key)}：「${CLASS_SHARE_TERM}」仍应说明默认开启`)
+    if (!text.includes(CLASS_SHARE_DEFAULT) || /班内共享[^。；]{0,15}默认开启/.test(text)) {
+      fail(`${pageLabel(key)}：「${CLASS_SHARE_TERM}」必须说明默认关闭`)
     }
     if (!CLASS_SHARE_WITHDRAW.some((phrase) => text.includes(phrase))) {
-      fail(`${pageLabel(key)}：缺少「可随时撤回 / 可随时关闭」，当前家长仍可关闭共享`)
+      fail(`${pageLabel(key)}：缺少「可随时撤回 / 可随时关闭」`)
     }
   }
 }
@@ -276,7 +274,7 @@ function checkForbidden(html, visibleText, key) {
   const drift = visibleText.match(CLASS_SHARE_DRIFT)
   if (drift) {
     fail(
-      `${pageLabel(key)}：出现「${drift[0]}」文案，当前后端仍支持家长关闭班内共享（等 #88 落地再改）`,
+      `${pageLabel(key)}：出现「${drift[0]}」文案，与主动授权和撤回规则冲突`,
     )
   }
 

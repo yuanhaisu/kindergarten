@@ -15,7 +15,7 @@ const ICP = '湘ICP备2026054245号-1'
 const ENTITY = '湘潭市岳塘区稚序软件开发工作室'
 const EMAIL = 'contact@nurtureplanet.cn'
 const CLASS_SHARE =
-  '「班内共享」默认开启，家长可随时撤回；撤回后，其他家长看不到包含该幼儿的照片，该幼儿自己的家长仍可见。'
+  '「班内共享」默认关闭，家长可随时撤回；撤回后，其他家长看不到包含该幼儿的照片，该幼儿自己的家长仍可见。'
 
 function html({ title, canonical, body }) {
   return [
@@ -57,7 +57,7 @@ function baselineFiles() {
       body: [
         '<main><h1>隐私政策</h1>',
         '<p class="legal__meta">适用主体：' + ENTITY + '　·　生效日期：待定　·　版本：草案</p>',
-        '<p>「班内共享」默认开启，家长可随时撤回；撤回后，其他家长看不到包含该幼儿的照片。</p>',
+        '<p>「班内共享」默认关闭，家长可随时撤回；撤回后，其他家长看不到包含该幼儿的照片。</p>',
         '<h2>十三、联系我们</h2><p>邮箱：' + EMAIL + '</p></main>',
         footer(),
       ].join('\n'),
@@ -637,4 +637,13 @@ test('future 没有开关 class-album copy fails', (t) => {
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /首页/)
   assert.match(result.stderr, /没有开关/)
+})
+
+test('旧的默认开启文案即使保留撤回入口也必须拒绝', (t) => {
+  const dir = fixture(t, (files) => {
+    files['privacy/index.html'] = files['privacy/index.html'].replace('默认关闭', '默认开启')
+  })
+  const result = run(dir)
+  assert.notEqual(result.status, 0)
+  assert.match(result.stderr, /默认关闭/)
 })

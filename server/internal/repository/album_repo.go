@@ -437,17 +437,23 @@ func (r *AlbumRepo) Update(
 				if err := tx.Model(&domain.AlbumPhoto{}).
 					Where("id = ? AND album_id = ?", photos[i].ID, album.ID).
 					Updates(map[string]any{
-						"file_id":   photos[i].FileID,
-						"file_url":  photos[i].FileURL,
-						"thumb_url": photos[i].ThumbURL,
-						"width":     photos[i].Width,
-						"height":    photos[i].Height,
-						"sort_num":  i,
+						"file_id":            photos[i].FileID,
+						"subjects_confirmed": photos[i].SubjectsConfirmed,
+						"file_url":           photos[i].FileURL,
+						"thumb_url":          photos[i].ThumbURL,
+						"width":              photos[i].Width,
+						"height":             photos[i].Height,
+						"sort_num":           i,
 					}).Error; err != nil {
 					return err
 				}
 				photoIDs[i] = photos[i].ID
 			} else {
+				// 新增到已发布相册的照片在此次保存时首次发布。
+				if album.Status == domain.AlbumStatusPublished {
+					now := time.Now()
+					photos[i].FirstPublishedAt = &now
+				}
 				row := photos[i]
 				row.AlbumID = album.ID
 				row.SortNum = i
@@ -491,17 +497,25 @@ func (r *AlbumRepo) UpdateStatus(
 	publishedAt *time.Time,
 	publishedBy uint64,
 ) (bool, error) {
-	res := r.db.WithContext(ctx).Model(&domain.Album{}).
-		Where("id = ? AND kindergarten_id = ? AND class_id = ? AND status IN ?", id, kindergartenID, classID, from).
-		Updates(map[string]any{
-			"status":       to,
-			"published_at": publishedAt,
-			"published_by": publishedBy,
-		})
-	if res.Error != nil {
-		return false, res.Error
-	}
-	return res.RowsAffected > 0, nil
+	var changed bool
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		res := tx.Model(&domain.Album{}).
+			Where("id = ? AND kindergarten_id = ? AND class_id = ? AND status IN ?", id, kindergartenID, classID, from).
+			Updates(map[string]any{
+				"status":       to,
+				"published_at": publishedAt,
+				"published_by": publishedBy,
+			})
+		if res.Error != nil {
+			return res.Error
+		}
+		changed = res.RowsAffected > 0
+		if changed && to == domain.AlbumStatusPublished && publishedAt != nil {
+			return tx.Model(&domain.AlbumPhoto{}).Where("album_id=? AND first_published_at IS NULL", id).UpdateColumn("first_published_at", publishedAt).Error
+		}
+		return nil
+	})
+	return changed && err == nil, err
 }
 
 // SoftDelete 软删相册。返回 false 表示已不存在/已删除/跨班跨园，由 service 映射 404。

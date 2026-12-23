@@ -15,6 +15,14 @@ import DnaStateBlock from "@/dna/DnaStateBlock.vue"
 
 const PAGE_SIZE = 20
 const albums = ref([])
+const scope = ref("mine")
+function selectScope(value) {
+  if (scope.value === value || loading.value) return
+  scope.value = value
+  albums.value = []
+  hasLoaded.value = false
+  loadAlbums()
+}
 const total = ref(0)
 const className = ref("班级")
 const loading = ref(true)
@@ -66,7 +74,7 @@ function fetchPage(page) {
     page,
     page_size: PAGE_SIZE,
     student_id: currentStudentId.value,
-    scope: "mine"
+    scope: scope.value
   })
 }
 
@@ -182,7 +190,7 @@ async function loadMore() {
 function openAlbum(album) {
   if (!album?.id || !currentStudentId.value) return
   uni.navigateTo({
-    url: `/pages/album/detail?id=${album.id}&student_id=${currentStudentId.value}&scope=mine`
+    url: `/pages/album/detail?id=${album.id}&student_id=${currentStudentId.value}&scope=${scope.value}`
   })
 }
 
@@ -268,6 +276,10 @@ boundaryWatch = watchModuleBoundary("album", () => {
         <text class="page-sub">共 {{ total }} 个相册</text>
       </view>
 
+      <view class="photo-filter">
+        <button :class="{ active: scope === 'mine' }" :aria-pressed="scope === 'mine'" @click="selectScope('mine')">我的孩子</button>
+        <button :class="{ active: scope === 'all' }" :aria-pressed="scope === 'all'" @click="selectScope('all')">含班内共享</button>
+      </view>
       <view v-if="readOnly" class="readonly-banner" role="status">
         <text class="readonly-title">到期只读</text>
         <text class="readonly-copy">仍可查看历史相册，续费后恢复完整功能</text>
@@ -315,6 +327,23 @@ boundaryWatch = watchModuleBoundary("album", () => {
 <style scoped lang="scss">
 // 相册页发丝线是局部视觉常量，未达到跨页 token 粒度。
 $album-hairline: 1rpx;
+
+.photo-filter {
+  display: flex;
+  margin-bottom: $spacing-md;
+  gap: $spacing-sm;
+  button {
+    flex: 1;
+    margin: 0;
+    background: transparent;
+    color: $color-identity-dna-pine;
+    border-radius: $border-radius-full;
+    font-size: $typography-font-size-md;
+    line-height: 88rpx;
+    &::after { border: 0; }
+    &.active { background: $color-identity-dna-pine; color: $color-identity-dna-bone; }
+  }
+}
 
 .page-skeleton {
   padding-top: $spacing-md;

@@ -4852,7 +4852,7 @@ func defaultParentSettings() parentSettings {
 		TaskPush:           false,
 		AnnouncementPush:   true,
 		ShowPhoneToTeacher: true,
-		AllowClassShare:    true,
+		AllowClassShare:    false,
 		AllowExternalShare: false,
 	}
 }
@@ -4988,10 +4988,24 @@ func (s *ParentPortalService) GetSettings(ctx context.Context, pc *ParentPortalC
 	if err != nil {
 		return nil, err
 	}
-	return cur.asResponse(), nil
+	res := cur.asResponse()
+	if len(pc.Students) > 0 {
+		states, err := s.classShareStates(ctx, pc)
+		if err != nil {
+			return nil, err
+		}
+		res["class_share"] = states
+	}
+	return res, nil
 }
 
 func (s *ParentPortalService) UpdateSettings(ctx context.Context, pc *ParentPortalContext, settings map[string]any) error {
+	if raw, ok := settings["class_share"]; ok {
+		if len(settings) != 1 {
+			return ErrParentInvalidParams
+		}
+		return s.changeClassShare(ctx, pc, raw)
+	}
 	cur, err := s.loadParentSettings(ctx, pc)
 	if err != nil {
 		return err
