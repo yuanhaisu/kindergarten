@@ -27,9 +27,9 @@ const ENV_CONFIG = {
     envName: "测试环境"
   },
   production: {
-    baseURL: import.meta.env.VITE_API_BASE_URL || "https://api.xxx.com/api/v1",
-    uploadURL: import.meta.env.VITE_UPLOAD_URL || "https://api.xxx.com/api/v1/common/upload",
-    siteURL: import.meta.env.VITE_SITE_URL || "https://www.xxx.com",
+    baseURL: import.meta.env.VITE_API_BASE_URL || "https://api.nurtureplanet.cn/api/v1",
+    uploadURL: import.meta.env.VITE_UPLOAD_URL || "https://api.nurtureplanet.cn/api/v1/common/upload",
+    siteURL: import.meta.env.VITE_SITE_URL || "https://www.nurtureplanet.cn",
     appId: CLIENT_SCOPE.appId,
     clientVersion: CLIENT_SCOPE.clientVersion,
     env: "production",
