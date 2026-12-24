@@ -133,9 +133,9 @@ func TestRouterDoctorRoutesRequireConsentForTeacher(t *testing.T) {
 	}
 }
 
-// TC-NEW-MSG-0001：消息含幼儿标题/正文，五个端点都必须在 Casbin 放行后先过 consent。
-// 用空 Handler 还能证明 40301 发生在业务 service 调用之前。
-func TestRouterMessageRoutesRequireConsent(t *testing.T) {
+// 空 Handler 保证请求在调用业务服务之前就被同意门禁拦截。
+func newUnconsentedRouter(t *testing.T) http.Handler {
+	t.Helper()
 	_, filename, _, ok := runtime.Caller(0)
 	require.True(t, ok)
 	serverRoot := filepath.Clean(filepath.Join(filepath.Dir(filename), "..", ".."))
@@ -160,6 +160,48 @@ func TestRouterMessageRoutesRequireConsent(t *testing.T) {
 	)
 	require.NoError(t, err)
 
+	return engine
+}
+
+func TestRouterAlbumRoutesRequireConsent(t *testing.T) {
+	engine := newUnconsentedRouter(t)
+	for _, tc := range []struct{ role, path string }{
+		{"parent", "/api/v1/parent/class-albums"},
+		{"teacher", "/api/v1/teacher/albums"},
+		{"admin", "/api/v1/admin/albums"},
+	} {
+		for _, path := range []string{tc.path, tc.path + "/1"} {
+			t.Run(path, func(t *testing.T) {
+				var token string
+				var err error
+				if tc.role == "admin" {
+					token, err = auth.SignAccess([]byte(testJWTSecret), "7", []string{tc.role}, 1, time.Minute)
+				} else {
+					token, err = auth.SignClientAccess([]byte(testJWTSecret), "7", []string{tc.role}, 1,
+						auth.ClientScope{AppID: "wx_" + tc.role + "_test", Kind: "shared"}, time.Minute)
+				}
+				require.NoError(t, err)
+				req := httptest.NewRequest(http.MethodGet, path, nil)
+				req.Header.Set("Authorization", "Bearer "+token)
+				req.Header.Set("terminal_from", tc.role)
+				w := httptest.NewRecorder()
+				engine.ServeHTTP(w, req)
+				require.Equal(t, http.StatusForbidden, w.Code)
+				var env struct {
+					Code int             `json:"code"`
+					Data json.RawMessage `json:"data"`
+				}
+				require.NoError(t, json.Unmarshal(w.Body.Bytes(), &env))
+				require.Equal(t, 40301, env.Code)
+				require.JSONEq(t, "null", string(env.Data))
+			})
+		}
+	}
+}
+
+// TC-NEW-MSG-0001：消息含幼儿标题/正文，五个端点都必须在 Casbin 放行后先过 consent。
+func TestRouterMessageRoutesRequireConsent(t *testing.T) {
+	engine := newUnconsentedRouter(t)
 	token, err := auth.SignClientAccess(
 		[]byte(testJWTSecret), "7", []string{"parent"}, 1,
 		auth.ClientScope{AppID: "wx_parent_test", Kind: "shared"}, time.Minute,
