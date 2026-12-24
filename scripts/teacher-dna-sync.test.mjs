@@ -29,6 +29,7 @@ async function createTeacherDnaFixture() {
     'scripts/teacher-dna-sync.mjs',
     'scripts/design-source-graph.mjs',
     'scripts/design-state-matrix.mjs',
+    'scripts/design-policy-input.mjs',
     'scripts/design-sync.mjs',
     'scripts/design-evidence.mjs',
     'scripts/visual-review.mjs',

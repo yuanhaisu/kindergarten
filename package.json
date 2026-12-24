@@ -3,7 +3,7 @@
     "design:open": "node scripts/ensure-open-design.mjs",
     "design:review": "node scripts/dna-run/index.mjs",
     "design:pr": "node scripts/design-pr.mjs",
-    "design:pr:test": "node --test scripts/design-pr.test.mjs scripts/visual-review.test.mjs scripts/dna-run/replay.test.mjs",
+    "design:pr:test": "node --test scripts/design-failure-summary.test.mjs scripts/design-policy-input.test.mjs scripts/design-pr.test.mjs scripts/visual-review.test.mjs scripts/dna-run/replay.test.mjs",
     "design:release": "node scripts/design-release.mjs",
     "design:compare": "node scripts/dna-run/compare.mjs",
     "design:baseline": "node scripts/design-baseline.mjs",

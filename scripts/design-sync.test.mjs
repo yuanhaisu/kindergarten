@@ -183,6 +183,7 @@ function createDesignSyncFixture() {
   const lockFile = path.join(batch, 'design.lock.json');
   fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
   fs.copyFileSync(SCRIPT, script);
+  fs.copyFileSync(path.join(repoRoot, 'scripts/design-policy-input.mjs'), path.join(root, 'scripts/design-policy-input.mjs'));
   fs.copyFileSync(path.join(repoRoot, 'scripts/build-theme-css.mjs'), path.join(root, 'scripts/build-theme-css.mjs'));
   fs.mkdirSync(path.join(batch, '_shared'), { recursive: true });
   fs.writeFileSync(path.join(batch, 'design.config.json'), `${JSON.stringify({

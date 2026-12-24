@@ -8,6 +8,7 @@
  * every referenced artifact still matches the current repository/build.
  */
 import fs from 'node:fs';
+import { policyBuildInputs } from './design-policy-input.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
@@ -238,6 +239,7 @@ export function sourceFingerprint(repoRoot, surface) {
   const tokenFile = path.join(repoRoot, 'shared-design-tokens/tokens.json');
   const files = [
     ...walkFiles(srcRoot),
+    ...policyBuildInputs(repoRoot, surface),
     ...walkFiles(sharedRoot),
     ...fs.readdirSync(path.join(repoRoot, surface)).filter((name) => /^(package(?:-lock)?\.json|vite\.config\.|tsconfig\.json|uni\.config\.|\.env(?:\.|$))/.test(name)).map((name) => path.join(repoRoot, surface, name)),
     tokenFile,
@@ -275,6 +277,7 @@ function buildBaselineFiles(repoRoot, surface) {
     : [path.join(repoRoot, 'docs/design-evidence/semantic-policy-teacher.json')];
   return [
     path.join(repoRoot, surface, 'src'),
+    ...policyBuildInputs(repoRoot, surface),
     path.join(repoRoot, surface, 'package.json'),
     path.join(repoRoot, surface, 'package-lock.json'),
     ...fs.readdirSync(path.join(repoRoot, surface)).filter((name) => /^(vite\.config\.|tsconfig\.json|uni\.config\.|\.env(?:\.|$))/.test(name)).map((name) => path.join(repoRoot, surface, name)),

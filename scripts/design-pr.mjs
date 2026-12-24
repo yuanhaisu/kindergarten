@@ -1,5 +1,6 @@
 // Offline PR review checks historical bindings. Only the final gates verify raw files and current builds.
 import fs from 'node:fs';
+import { policyInputFor } from './design-policy-input.mjs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -87,7 +88,7 @@ export function impacts(paths, rows) {
   for (const file of paths) {
     for (const row of rows) {
       const app = row.app.endsWith('-admin') ? 'admin' : row.app;
-      if (file === row.source || file === row.manifest) affected.add(row.app + '/' + row.id);
+      if (file === policyInputFor(row.source) || file === row.source || file === row.manifest) affected.add(row.app + '/' + row.id);
       else if (file.startsWith(app + (app === 'admin' ? '/pages/' : '/src/pages/')) &&
         !file.endsWith('.vue') && file.startsWith(path.posix.dirname(row.source) + '/')) {
         affected.add(row.app + '/' + row.id);
@@ -123,7 +124,7 @@ async function run() {
   teacher.commandCheck(t, '', review);
   const lines = ['### 设计增量复核', '本次改动范围（* 表示共享影响）', ...changed.map(id => '- ' + id),
     '与历史验收版本的差异（含存量）', ...notes.map(n => '- ' + n),
-    '本检查不授予发布资格。发布前须验证当前构建和原始证据。'];
+    '历史差异用于安排复核，不等于本次新增缺陷。候选记录不授予发布资格。发布前须验证当前构建和原始证据。'];
   console.log(lines.join('\n'));
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
   if (notes.length) console.warn('::warning::' + notes.length + ' 项历史指纹差异，详见设计增量复核');
