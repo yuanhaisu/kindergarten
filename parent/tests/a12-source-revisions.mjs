@@ -49,11 +49,21 @@ export function profileTargets(root, ref) {
   return targets.map(profileReviewView)
 }
 
+function beforePolicy(current) {
+  const lines = current.split("\n")
+  for (const [line, text] of [
+    [280, "    ...policyBuildInputs(repoRoot, surface),"],
+    [242, "    ...policyBuildInputs(repoRoot, surface),"],
+    [11, "import { policyBuildInputs } from './design-policy-input.mjs';"],
+  ]) assert.deepEqual(lines.splice(line - 1, 1), [text])
+  return lines.join("\n")
+}
+
 export function verifyDelta(snapshot, original, current) {
   if (snapshot === "design-evidence.txt") {
     // Line numbers refer only to the pinned A12 snapshot. Undo precisely
     // the audited import, primary-shot predicate and comparison operand.
-    const lines = current.split("\n")
+    const lines = beforePolicy(current).split("\n")
     // Remove only the four visual-review hooks before checking the prior version.
     for (const [line, text] of [
       [1189, "  target = bindVisualReviews(target, errors);"],
@@ -102,7 +112,12 @@ export function verifyDelta(snapshot, original, current) {
 export function verifyRevision(root, name, expected) {
   if (!Object.hasOwn(files, name)) return false
   const dir = join(root, "docs/design/history/a12-1217")
-  const album = JSON.parse(read(join(dir, "revisions-1224-album.json")))
+  const policy = JSON.parse(read(join(dir, "revisions-1224-policy.json")))
+  const albumText = read(join(dir, "revisions-1224-album.json"))
+  assert.equal(digest(albumText), policy.previous)
+  const album = JSON.parse(albumText)
+  assert.equal(digest(read(join(dir, "helper-1224-album.txt"))), album.helper)
+  assert.equal(digest(read(join(root, "scripts/design-policy-input.mjs"))), policy.policyInput)
   const noticeText = read(join(dir, "revisions-1222-notice.json"))
   assert.equal(digest(noticeText), album.previous)
   const notice = JSON.parse(noticeText)
@@ -128,10 +143,11 @@ export function verifyRevision(root, name, expected) {
   const original = read(join(dir, files[name]))
   const current = read(join(root, name))
   assert.equal(digest(original), expected, name + " historical source")
-  assert.equal(digest(current), name === "scripts/design-evidence.mjs" ? pins.evidence : reviewed[name], name + " reviewed revision")
+  if (name === "scripts/design-evidence.mjs") assert.equal(digest(beforePolicy(current)), pins.evidence)
+  assert.equal(digest(current), name === "scripts/design-evidence.mjs" ? policy.evidence : reviewed[name], name + " reviewed revision")
   assert.equal(digest(read(join(dir, "helper-1220.txt"))), pins.helper)
   assert.equal(digest(read(join(dir, "helper-1222.txt"))), latest.helper)
-  assert.equal(digest(read(join(root, "parent/tests/a12-source-revisions.mjs"))), album.helper)
+  assert.equal(digest(read(join(root, "parent/tests/a12-source-revisions.mjs"))), policy.helper)
   verifyDelta(files[name], original, current)
   return true
 }

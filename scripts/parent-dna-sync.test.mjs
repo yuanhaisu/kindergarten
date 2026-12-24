@@ -40,6 +40,8 @@ async function createParentDnaFixture() {
     'scripts/parent-dna-sync.mjs',
     'scripts/design-source-graph.mjs',
     'scripts/design-state-matrix.mjs',
+    'scripts/design-policy-input.mjs',
+    'website/content/site.ts',
     'scripts/design-sync.mjs',
     'scripts/design-evidence.mjs',
     'scripts/visual-review.mjs',

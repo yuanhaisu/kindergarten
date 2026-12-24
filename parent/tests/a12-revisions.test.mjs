@@ -41,6 +41,7 @@ test("A12 allows only the reviewed timing delta and visual review hooks", () => 
   check(original, current)
   assert.throws(() => check(original, current.replace("checkVisualFile(value, expected, errors)", "checkVisualFile(value, expected, [])")))
   assert.throws(() => check(original, current.replace("bindVisualReviews(target, errors)", "target")))
+  assert.throws(() => check(original, current.replaceAll("...policyBuildInputs(repoRoot, surface)", "...[]")))
   assert.throws(() => check(original, current + "\n"))
   assert.throws(() => check(original + "\n", current))
   assert.throws(() => check(original, current.replace("mirrorsPrimary ?", "true ?")))

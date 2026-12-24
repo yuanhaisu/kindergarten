@@ -24,6 +24,7 @@
  * Exit codes: 0 ok / 1 drift or usage error / 2 infrastructure error.
  */
 import fs from 'node:fs';
+import { policyInputFor } from './design-policy-input.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
@@ -323,7 +324,10 @@ export function unboundModules(entry) {
 }
 
 function depsSha(entry) {
-  const deps = [...collectUtilDeps(path.join(repoRoot, entry.path), entry.surface)].sort();
+  const deps = [...collectUtilDeps(path.join(repoRoot, entry.path), entry.surface)];
+  const input = policyInputFor(entry.path);
+  if (input) deps.push(path.join(repoRoot, input));
+  deps.sort();
   const hash = crypto.createHash('sha256');
   for (const dep of deps) {
     hash.update(rel(dep));

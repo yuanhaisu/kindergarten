@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import { policyInputFor } from './design-policy-input.mjs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { root, base, read, save, hash, build } from './dna-run/core.mjs'
@@ -58,14 +59,18 @@ export function snapshot(dir, app, rows) {
   dir = path.resolve(dir)
   const mini = app in locks, project = mini ? app : 'admin'
   const sources = new Set(rows.filter(r=>r.app===app).map(r=>r.source))
-  const pages = {}, common = [], pageRoot = mini ? app+'/src/pages/' : 'admin/pages/'
+  const pages = {}, external = {}, common = [], pageRoot = mini ? app+'/src/pages/' : 'admin/pages/'
   const inputs = mini ? [...files(dir,app,true).filter(p=>/^(package(?:-lock)?\.json|vite\.config\.|tsconfig\.json|uni\.config\.|\.env(?:\.|$))/.test(path.basename(p))),
     ...files(dir,app+'/src')] : files(dir,project)
   const auth = []
   for (const name of inputs) {
     if (!mini && name.startsWith(pageRoot) && name.endsWith('.vue') && !sources.has(name)) continue
     const sha = content(dir,name)
-    if (sources.has(name)) pages[name] = sha
+    if (sources.has(name)) {
+      pages[name] = sha
+      const input = policyInputFor(name)
+      if (input) external[name] = content(dir, input)
+    }
     if (mini && /\/src\/(api\/http|utils\/auth)\.js$/.test(name)) auth.push([name,sha])
     else if (!name.startsWith(pageRoot) || !sources.has(name)) common.push([name,sha])
   }
@@ -73,7 +78,7 @@ export function snapshot(dir, app, rows) {
     ['shared-design-tokens/tokens.json',...files(dir,'shared-ui'),...files(dir,'shared-design-tokens/build')].map(p=>[p,content(dir,p)])
   const targets = rows.filter(r=>r.app===app).map(({id,source,kind,states})=>[id,source,kind,states])
   return {system:digest(system), common:digest(common), auth:digest(auth), inventory:digest(targets),
-    design:mini ? designFingerprint(dir,app) : null, pages}
+    design:mini ? designFingerprint(dir,app) : null, pages, external}
 }
 
 export function impact(old, now, source) {
@@ -82,6 +87,7 @@ export function impact(old, now, source) {
   for (const [field,label] of Object.entries({system:'共享组件或 Token',common:'公共代码或环境',auth:'登录或网络',inventory:'对象清单',design:'设计参考或策略'})) {
     if ((!now[field] && field!=='design') || old[field]!==now[field]) reasons.push(label)
   }
+  if (old.external?.[source] !== now.external?.[source]) reasons.push('跨目录协议内容')
   if (!now.pages[source]) reasons.push('来源未知')
   else if (old.pages?.[source]!==now.pages[source]) reasons.push('页面源码')
   return reasons
@@ -202,9 +208,9 @@ if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
     save(path.join(base,'baselines.json'),data)
     for (const [app,side] of Object.entries(data)) {
       const rows=side.targets
-      console.log(app,side.comparison,rows.length+' 对象，影响 '+rows.filter(r=>r.changes.length).length+'，候选 '+rows.filter(r=>r.candidate).length,[...new Set(rows.flatMap(r=>r.changes))].join('、'),side.buildError??'')
-      for (const r of rows.filter(r=>r.candidate)) console.log(' ',r.id,r.candidate.version,r.interaction,r.evidence)
+      console.log(app,side.comparison,rows.length+' 对象，影响 '+rows.filter(r=>r.changes.length).length+'，历史登记的候选 '+rows.filter(r=>r.candidate).length,[...new Set(rows.flatMap(r=>r.changes))].join('、'),side.buildError??'')
+      for (const r of rows.filter(r=>r.candidate)) console.log(' ',r.id,r.candidate.version,r.interaction,'· 正式证据',r.evidence)
     }
-    console.log('详见 _verify/dna-run/baselines.json。影响范围用于安排复查，正式验收另计。')
+    console.log('详见 _verify/dna-run/baselines.json。候选登记不代表当前构建已通过。影响范围用于安排复查，正式验收另计。')
   }
 }
