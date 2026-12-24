@@ -13,6 +13,7 @@ import (
 	"kindergarten-server/internal/auth"
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/testutil/authharness"
+	"kindergarten-server/pkg/redact"
 )
 
 // #172：园所管理员 / 平台支持对账号做「换微信」与「手机号录入更正」。
@@ -54,12 +55,25 @@ func seedSupportChild(t *testing.T, h *authharness.Harness, kg *domain.Kindergar
 }
 
 // uniqueWxAppID 生成形如真实小程序 app_id 的短标识（wx + 16 位十六进制）。
-// 不用「wx-175-场景-19 位纳秒」的朴素写法：审计自由文本会把 ≥18 位数字串按
-// 身份证号掩码，那个形状在断言里会失真。
+// 固定一位十六进制字母，避免连续数字被审计文本当成手机号或身份证号掩码。
 var wxAppIDSeq atomic.Uint64
 
 func uniqueWxAppID() string {
-	return fmt.Sprintf("wx%016x", uint64(time.Now().UnixNano())+wxAppIDSeq.Add(1))
+	return formatWxAppID(uint64(time.Now().UnixNano()) + wxAppIDSeq.Add(1))
+}
+
+func formatWxAppID(n uint64) string {
+	return fmt.Sprintf("wx%07xa%08x", (n>>32)&0xfffffff, uint32(n))
+}
+
+func TestWxAppIDFixtureSurvivesAuditRedaction(t *testing.T) {
+	const seed uint64 = 0xabcde159_0000_0000
+	for _, n := range []uint64{seed, seed + 1, 0, ^uint64(0)} {
+		id := formatWxAppID(n)
+		require.Regexp(t, "^wx[0-9a-f]{16}$", id)
+		require.Equal(t, id, redact.Text(id))
+	}
+	require.NotEqual(t, formatWxAppID(seed), formatWxAppID(seed+1))
 }
 
 // adminSupportToken 签发园所管理员 token。审计里的操作人就是这里的 user id，
