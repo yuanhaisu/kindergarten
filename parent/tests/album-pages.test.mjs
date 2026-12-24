@@ -272,6 +272,30 @@ test("13 查看器媒体错误后重拉签名，同步当前 preview 且保留�
   assert.equal(h.api.refreshingMedia.value, false)
 })
 
+test("13 成长相册刷新移除当前照片或整月时清空预览，翻页不能显示旧图", async (t) => {
+  for (const remaining of [[], [2]]) {
+    let ids = [1, 2]
+    const h = createHarness(t, growthAlbumPage, {
+      fetchers: {
+        fetchGrowthAlbum: async () => ({ data: {
+          groups: ids.length ? [{ date: "2026-11-12", media: ids.map(id => ({
+            id, source: "growth", file_type: "image", file_url: `https://cdn.test/image-${id}.jpg`
+          })) }] : []
+        } })
+      }
+    })
+    await h.load()
+    h.api.openPreview(h.api.monthGroups.value[0], 0)
+    assert.equal(h.api.preview.value.open, true)
+    ids = remaining
+    await h.api.onPreviewMediaError()
+    h.api.stepPreview(1)
+    assert.equal(h.api.preview.value.open, false)
+    assert.deepEqual(h.api.preview.value.items, [])
+    assert.doesNotMatch(await h.render(), /image-1\.jpg|preview-layer/)
+  }
+})
+
 test("13 查看器刷新失败保留错误态，显式重试可恢复", async (t) => {
   let calls = 0
   const h = createHarness(t, growthAlbumPage, {

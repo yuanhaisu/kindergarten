@@ -258,6 +258,16 @@
         "parent/04-consent": "内嵌版本不匹配时禁止同意，版本切换回归通过",
         "parent/05-policy": "已终审 v2，官网和小程序共享首发日期，待实际登记"
       }
+    },
+    {
+      "version": "parent-growth-preview-1224",
+      "snapshot": "parent-growth-preview-1224",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-24-growth-preview.md",
+      "targets": {
+        "parent/12-growth-detail": "详情刷新后按照片标识定位，原图不可见时关闭弹层。页面回归通过。",
+        "parent/13-growth-album": "刷新后整月或原图消失时清空预览，翻页不会恢复旧图。页面回归通过。"
+      }
     }
   ]
 }

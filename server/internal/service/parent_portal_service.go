@@ -420,7 +420,7 @@ func (s *ParentPortalService) ListGrowthFeed(ctx context.Context, pc *ParentPort
 	commentCounts := make(map[uint64]int64)
 	if len(logIDs) > 0 {
 		var medias []domain.GrowthMedia
-		if err := s.db.WithContext(ctx).Where("log_id IN ?", logIDs).Order("sort_num ASC, id ASC").Find(&medias).Error; err != nil {
+		if err := s.db.WithContext(ctx).Scopes(parentGrowthPhotoScope(pc)).Where("log_id IN ?", logIDs).Order("sort_num ASC, id ASC").Find(&medias).Error; err != nil {
 			return nil, err
 		}
 		for _, m := range medias {
@@ -501,6 +501,9 @@ func (s *ParentPortalService) ListGrowthFeed(ctx context.Context, pc *ParentPort
 		return nil, err
 	}
 
+	for id, ms := range mediaByLog {
+		mediaByLog[id] = parentSoloPhotos(ms, confirmedByMedia, pc.CurrentStudent)
+	}
 	list := assembleFeedItems(rows, mediaByLog, confirmedByMedia, likedSet, commentCounts, badgeByLog)
 
 	return map[string]any{"list": list, "total": total, "page": page, "page_size": pageSize}, nil
@@ -615,8 +618,33 @@ func toFeedMedia(rows []domain.GrowthMedia, confirmedByMedia map[uint64][]uint64
 	return out
 }
 
-// confirmedMediaStudents 批量取照片的「已确认」点名（仅 status=1/NULL）。
-// status=0 的 AI 建议对家长不存在——这是信任模型的落点（design D6/D7）。
+// 读取时再次检查绑定，避免使用请求开始时的旧关联返回已解绑孩子的照片。
+func parentGrowthPhotoScope(pc *ParentPortalContext) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB {
+		if pc.CurrentStudent == nil {
+			return db.Where("1 = 0")
+		}
+		return db.Where("growth_media.kindergarten_id = ? AND growth_media.file_type = ?", pc.KindergartenID, "image").
+			Where("EXISTS (SELECT 1 FROM student_parents sp JOIN students st ON st.id = sp.student_id WHERE sp.user_id = ? AND sp.student_id = ? AND st.kindergarten_id = ? AND st.deleted_at IS NULL AND sp.deleted_at IS NULL)", pc.UserID, pc.CurrentStudent.ID, pc.KindergartenID)
+	}
+}
+
+// 独立成长记录的收件范围不授予照片权限。当前孩子缺失时仅保留文字。
+func parentSoloPhotos(media []domain.GrowthMedia, byMedia map[uint64][]uint64, child *domain.Student) []domain.GrowthMedia {
+	out := media[:0]
+	for _, m := range media {
+		if parentSoloPhotoAllowed(byMedia[m.ID], child) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func parentSoloPhotoAllowed(ids []uint64, child *domain.Student) bool {
+	return child != nil && child.ID != 0 && len(ids) == 1 && ids[0] == child.ID
+}
+
+// 先数出所有有效关联，再判定唯一关联是否为人工确认。不能先过滤掉未知项再把合影当成单人照。
 func (s *ParentPortalService) confirmedMediaStudents(ctx context.Context, mediaIDs []uint64) (map[uint64][]uint64, error) {
 	out := make(map[uint64][]uint64)
 	if len(mediaIDs) == 0 {
@@ -628,9 +656,11 @@ func (s *ParentPortalService) confirmedMediaStudents(ctx context.Context, mediaI
 	}
 	var rows []mediaStudentRow
 	if err := s.db.WithContext(ctx).Model(&domain.GrowthMediaStudent{}).
-		Select("media_id, student_id").
-		Where("media_id IN ? AND (status IS NULL OR status = ?)", mediaIDs, domain.MediaStudentStatusConfirmed).
-		Order("id ASC").Scan(&rows).Error; err != nil {
+		Select("media_id, MAX(student_id) AS student_id").
+		Where("media_id IN ?", mediaIDs).
+		Group("media_id").
+		Having("COUNT(*) = 1 AND MAX(status) = ? AND MAX(is_auto) = 0", domain.MediaStudentStatusConfirmed).
+		Scan(&rows).Error; err != nil {
 		return nil, err
 	}
 	for _, r := range rows {
@@ -2312,13 +2342,18 @@ func (s *ParentPortalService) GrowthFeedDetail(ctx context.Context, pc *ParentPo
 		"created_at": log.CreatedAt.UTC().Format(time.RFC3339),
 	}
 
-	// 相关孩子是详情页语义（teacher-08 详情设计的「相关孩子」区块），只在发给指定学生的记录上有值。
+	// 家长只能看到当前孩子。查询时复核绑定，避免暴露其他收件人或已解绑孩子的资料。
 	if log.TargetType == 2 {
 		var linked []domain.Student
-		if err := s.db.WithContext(ctx).
-			Joins("INNER JOIN growth_log_students gls ON gls.student_id = students.id AND gls.log_id = ? AND gls.deleted_at IS NULL", logID).
-			Find(&linked).Error; err != nil {
-			return nil, err
+		if pc.CurrentStudent != nil {
+			if err := s.db.WithContext(ctx).
+				Select("students.id, students.name, students.avatar").
+				Joins("INNER JOIN growth_log_students gls ON gls.student_id = students.id AND gls.log_id = ? AND gls.deleted_at IS NULL", logID).
+				Joins("INNER JOIN student_parents sp ON sp.student_id = students.id AND sp.user_id = ? AND sp.deleted_at IS NULL", pc.UserID).
+				Where("students.id = ? AND students.kindergarten_id = ?", pc.CurrentStudent.ID, pc.KindergartenID).
+				Find(&linked).Error; err != nil {
+				return nil, err
+			}
 		}
 		rs := make([]map[string]any, 0, len(linked))
 		for _, st := range linked {
@@ -2349,7 +2384,9 @@ func (s *ParentPortalService) GrowthFeedDetail(ctx context.Context, pc *ParentPo
 	}
 
 	var media []domain.GrowthMedia
-	s.db.WithContext(ctx).Where("log_id = ?", logID).Order("sort_num ASC, id ASC").Find(&media)
+	if err := s.db.WithContext(ctx).Scopes(parentGrowthPhotoScope(pc)).Where("log_id = ?", logID).Order("sort_num ASC, id ASC").Find(&media).Error; err != nil {
+		return nil, err
+	}
 	mediaIDs := make([]uint64, 0, len(media))
 	for _, md := range media {
 		mediaIDs = append(mediaIDs, md.ID)
@@ -2358,7 +2395,7 @@ func (s *ParentPortalService) GrowthFeedDetail(ctx context.Context, pc *ParentPo
 	if err != nil {
 		return nil, err
 	}
-	m["media"] = toFeedMedia(media, confirmedByMedia)
+	m["media"] = toFeedMedia(parentSoloPhotos(media, confirmedByMedia, pc.CurrentStudent), confirmedByMedia)
 
 	var likesCount int64
 	s.db.WithContext(ctx).Model(&domain.GrowthLike{}).Where("log_id = ?", logID).Count(&likesCount)
@@ -2692,7 +2729,7 @@ func (s *ParentPortalService) ListGrowthMedia(ctx context.Context, pc *ParentPor
 			"growth_daily_logs.target_type AS target_type, growth_daily_logs.date AS log_date, growth_media.created_at AS created_at").
 		Joins("JOIN growth_daily_logs ON growth_daily_logs.id = growth_media.log_id").
 		Where("growth_media.deleted_at IS NULL AND growth_daily_logs.deleted_at IS NULL").
-		Where("growth_media.kindergarten_id = ?", pc.KindergartenID).
+		Scopes(parentGrowthPhotoScope(pc)).
 		Where(visWhere, visArgs...)
 	if hasSemester && explicitMonth {
 		// 旧客户端可查询当前学期之外的历史月份；同时保留当前学期全量 summary 所需数据。
@@ -2719,8 +2756,7 @@ func (s *ParentPortalService) ListGrowthMedia(ctx context.Context, pc *ParentPor
 	rows := make([]albumMediaRow, 0, len(growthRows))
 	for _, row := range growthRows {
 		row.Source = "growth"
-		// 全班记录只在照片已确认点名当前孩子时进入相册；个体记录全部媒体可见。
-		if row.TargetType == 1 && !parentAlbumContainsID(confirmedByMedia[row.ID], pc.CurrentStudent.ID) {
+		if !parentSoloPhotoAllowed(confirmedByMedia[row.ID], pc.CurrentStudent) {
 			continue
 		}
 		if row.TargetType != 1 && row.TargetType != 2 {

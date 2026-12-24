@@ -188,6 +188,11 @@ func setupAlbumFixture(t *testing.T) (*gorm.DB, *ParentPortalService) {
 		require.NoError(t, db.Create(&md).Error)
 	}
 
+	// 个体记录的正例也必须有逐图人工点名，仅指定收件人不构成确认。
+	confirmed := domain.MediaStudentStatusConfirmed
+	for mid, sid := range map[uint64]uint64{testAlbumMediaAInd: testAlbumStudentA, testAlbumMediaBInd: testAlbumStudentB} {
+		require.NoError(t, db.Create(&domain.GrowthMediaStudent{MediaID: mid, StudentID: sid, Status: &confirmed}).Error)
+	}
 	svc := NewParentPortalService(db,
 		repository.NewParentRepo(db), repository.NewUserRoleRepo(db),
 		repository.NewStudentRepo(db), repository.NewClassRepo(db),
@@ -629,12 +634,12 @@ func TestParentGrowthAlbum_AggregatesClassAlbumPhotosAndSemesterSummary(t *testi
 	data, err := svc.ListGrowthMedia(ctx, pc, 0, 0)
 	require.NoError(t, err)
 	ids := albumMediaIDs(t, albumGroups(t, data))
-	assert.ElementsMatch(t, []uint64{testAlbumMediaA1, testAlbumMediaAInd, testAlbumPhotoA}, ids,
+	assert.ElementsMatch(t, []uint64{testAlbumMediaA1, testAlbumPhotoA}, ids,
 		"成长相册应聚合成长媒体与包含当前孩子的班级相册照片，并排除其他孩子照片")
 	summary, ok := data["album_summary"].(map[string]any)
 	require.True(t, ok, "响应必须包含 album_summary")
 	assert.Equal(t, 2, summary["photos"])
-	assert.Equal(t, 1, summary["videos"])
+	assert.Equal(t, 0, summary["videos"], "独立成长视频不属于已确认单人照片")
 }
 
 func TestParentGrowthAlbum_DoesNotAggregateClassAlbumsWithoutAlbumEntitlement(t *testing.T) {

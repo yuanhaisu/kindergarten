@@ -35,7 +35,7 @@
 | 4 | 生产静态目录 | `/opt/kindergarten/prod/website/releases` 存在，deploy 用户可写、nginx 可读 |
 | 5 | nginx 生产块 | 模板已渲染：`www` server 块、apex 301、`root /opt/kindergarten/prod/website/current`；`nginx -t` 通过 |
 | 6 | GitHub Environment `production` | Secrets `ECS_HOST` / `ECS_USER` / `ECS_SSH_KEY` 已配置；required reviewer 已开启 |
-| 7 | 法务 | 两份法务页去掉起草标记、填写生效日期，`legalDraft` 为 `false`；`--production` 门禁通过（见 §4） |
+| 7 | 协议 | 隐私政策、未成年人个人信息保护规则、用户协议均已终审，版本和生效日期一致，`--production` 门禁通过（见 §4） |
 
 ### 1.1 DNS 与证书
 
@@ -117,7 +117,7 @@ ssh <ssh-user>@<staging-public-ip> 'readlink -f /opt/kindergarten/staging/websit
 ```bash
 curl -sI -u "staging:$PW" https://test-www.nurtureplanet.cn/ | grep -iE '^(HTTP/|last-modified)'
 curl -fsS -u "staging:$PW" https://test-www.nurtureplanet.cn/ | grep -F '湘ICP备2026054245号-1'
-for p in /privacy /terms /404.html; do
+for p in /privacy /minor /terms /404.html; do
   curl -s -o /dev/null -w "$p %{http_code}\n" "https://test-www.nurtureplanet.cn$p"
 done   # 期望全部 200
 ```
@@ -138,13 +138,9 @@ gh workflow run website-release.yml --ref main -f environment=staging
 
 ## 4. 法务跟进（生产发布前必须完成）
 
-法务复核通过后，以下三处必须**一起**改，缺一不可：
-
-1. `website/pages/privacy.vue` 与 `website/pages/terms.vue` 顶部的硬编码 meta 行：
-   - 现状：`适用主体：{{ entity }}　·　生效日期：待定　·　版本：草案`
-   - 改为真实生效日期与版本，例如：`适用主体：{{ entity }}　·　生效日期：2026-XX-XX　·　版本：v1.0`
-2. `website/content/site.ts` 的 `legalDraft: true` → `false`（页脚草案提示消失）。
-3. 本地复核生产门禁：
+1. 三份协议及家长端内嵌正文共用 `website/content/site.ts`。核对终审记录、`legalDraft: false`、`policyVersion: 'v2'` 和服务端版本。计划日期见[上线准备状态](../status/release-readiness.md)，不得提前填入。
+2. 仅在北京时间实际首次上线当天，确认仍按当天发布后，在仓库根目录执行一次 `node scripts/policy-effective-date.mjs --first-release-today`。核对差异仅为 `policyEffectiveDate` 从待定改为当天。命令只登记日期。首发延期跨日须停用原候选并重新复核生效日，后续部署不得刷新已生效日期。
+3. 以登记日期后的同一提交重建官网和家长端，重跑目标提交 CI、受影响的正式设计门禁及真机验收。官网本地检查如下。
 
 ```bash
 cd website
@@ -153,11 +149,8 @@ npm run check:content -- --production
 # 期望：[check-content] OK ...（生产模式）
 ```
 
-- **只改 `legalDraft` 不够**：顶部 meta 行是硬编码的；`--production` 检查构建产物里的可见文本，
-  `版本：草案` 与 `生效日期：待定` 任一存在都会失败。
-- 门禁只是技术绊线，不能替代律师复核；复核完成前不要发布。
-- 班内共享文案继续钉住当前行为（「默认开启」「可随时撤回 / 可随时关闭」）；**不要**提前改成
-  「没有家长开关」。等 #88 的后端与家长端改动落地后，网站文案与门禁在同一次变更里一起更新。
+- 检查构建产物及家长端实际显示的版本、日期和正文。生产内容检查不能代替终审。官网独立发布，三份正文可访问后再开放同意入口。
+- 班内共享默认关闭，协议确认与逐孩授权各自独立。每名出镜幼儿的所有已绑定监护人都同意后首次发布、且老师逐张确认出镜名单的照片才可共享。任一监护人可撤回。历史照片仅向本人监护人展示已确认的本人单人照。
 
 ## 5. 生产发布
 
@@ -203,9 +196,10 @@ curl -sI https://nurtureplanet.cn/ | head -2
 
 # 政策页与品牌 404
 curl -fsS -o /dev/null -w '/privacy %{http_code}\n' "$BASE/privacy"
+curl -fsS -o /dev/null -w '/minor %{http_code}\n' "$BASE/minor"
 curl -fsS -o /dev/null -w '/terms %{http_code}\n' "$BASE/terms"
 curl -s -o /dev/null -w '/no-such-page %{http_code}\n' "$BASE/no-such-page"
-curl -fsS "$BASE/no-such-page" | grep -F '养成星球'
+curl -sS "$BASE/no-such-page" | grep -F '养成星球'
 
 # 带斜杠地址反向 301 到无斜杠（与 canonical / sitemap 一致）
 curl -sI "$BASE/privacy/" | head -2
@@ -218,20 +212,21 @@ curl -fsS "$BASE/robots.txt"
 curl -fsS "$BASE/" | grep -o 'rel="canonical" href="[^"]*"' | head -1
 curl -fsS "$BASE/" | grep -o 'property="og:url" content="[^"]*"' | head -1
 curl -fsS "$BASE/" | grep -F '湘ICP备2026054245号-1'
-curl -fsS "$BASE/privacy" | grep -F '湘ICP备2026054245号-1'
-curl -fsS "$BASE/terms" | grep -F '湘ICP备2026054245号-1'
-
-# 法务草案标记必须消失（期望无输出）
-curl -fsS "$BASE/privacy" | grep -F '生效日期：待定'
-curl -fsS "$BASE/terms" | grep -F '版本：草案'
+# EFFECTIVE_DATE 取已批准的 v2 生效日期，后续验收也使用同一日期。
+for p in privacy minor terms; do
+  html=$(curl -fsS "$BASE/$p") || exit 1
+  grep -Fq '湘ICP备2026054245号-1' <<< "$html" || exit 1
+  grep -Fq "生效日期：${EFFECTIVE_DATE:?请先设置 v2 生效日期}" <<< "$html" || exit 1
+  grep -Fq '版本：v2' <<< "$html" || exit 1
+done
 ```
 
 浏览器补充走查：桌面与移动首屏、导航、联系邮箱、页脚备案链接指向工信部备案系统；家长端
-web-view 匿名打开 `/privacy` 与 `/terms` 版面正常。
+浏览器匿名打开 `/privacy`、`/minor` 与 `/terms`，家长端分别打开三份内嵌正文，核对内容与版面。
 
 ## 7. 回滚
 
-静态站回滚 = 把 symlink 指回上一个 release，秒级生效，**不需要 reload nginx**。
+仅回退到已核实保留当前终审协议、版本和生效日期的静态版本。切换 symlink 不需要 reload nginx。无兼容目标时暂停开放相关入口并前向修复，不能恢复草案或旧共享规则。
 
 1. 查当前与历史：
 
@@ -240,7 +235,7 @@ ssh <ssh-user>@<prod-host> \
   'readlink -f /opt/kindergarten/prod/website/current; ls -1t /opt/kindergarten/prod/website/releases | head -10'
 ```
 
-2. 切换（用 §5 记录的发布前版本标签，不要按时间猜）：
+2. 仅当 §5 记录的发布前版本通过上述兼容检查时，按记录的标签切换。
 
 ```bash
 ssh <ssh-user>@<prod-host> \
@@ -258,7 +253,7 @@ curl -fsSI https://www.nurtureplanet.cn/ | head -1
 - 首次生产发布没有上一个版本；此时回滚等于撤下官网，只在未公开时可用。
 - 发布失败但未切 symlink 时，旧版本继续在线，无需操作；脚本在 extraction / switch 失败时
   已自动恢复旧链接。
-- 回滚后仍需复查 `/privacy`、`/terms`、品牌 404 与 ICP 页脚（§6）。
+- 回滚后仍需复查 `/privacy`、`/minor`、`/terms`、品牌 404 与 ICP 页脚（§6）。
 
 ## 8. 常见故障
 
