@@ -509,7 +509,8 @@ func TestTaskCheckinC5T2MigrationBackfillAndDown(t *testing.T) {
 	goose.SetLogger(goose.NopLogger())
 	goose.SetBaseFS(migrations.FS)
 	require.NoError(t, goose.SetDialect("mysql"))
-	require.NoError(t, goose.UpContext(ctx, sqlDB, "."))
+	// 回滚只覆盖可逆版本，24 的监护人审计禁止回退。
+	require.NoError(t, goose.UpToContext(ctx, sqlDB, ".", 23))
 
 	db, err := gorm.Open(mysql.Open(migrationCfg.FormatDSN()), &gorm.Config{})
 	require.NoError(t, err)
@@ -564,7 +565,7 @@ func TestTaskCheckinC5T2MigrationBackfillAndDown(t *testing.T) {
 	assert.False(t, db.Migrator().HasColumn(&domain.TaskCheckIn{}, "version"))
 	assert.False(t, db.Migrator().HasColumn(&domain.TaskCheckIn{}, "withdrawn_at"))
 
-	require.NoError(t, goose.UpContext(ctx, sqlDB, "."))
+	require.NoError(t, goose.UpToContext(ctx, sqlDB, ".", 23))
 	var backfilled domain.TaskCheckIn
 	require.NoError(t, db.First(&backfilled, active.ID).Error)
 	assert.EqualValues(t, 1, backfilled.Version)
@@ -623,6 +624,10 @@ func TestTaskCheckinC5T2MigrationBackfillAndDown(t *testing.T) {
 	assert.False(t, db.Migrator().HasTable("task_checkin_revisions"))
 	assert.False(t, db.Migrator().HasColumn(&domain.TaskCheckIn{}, "version"))
 	assert.False(t, db.Migrator().HasColumn(&domain.TaskCheckIn{}, "withdrawn_at"))
+	require.NoError(t, goose.UpContext(ctx, sqlDB, "."))
+	assert.True(t, db.Migrator().HasTable("task_checkin_revisions"))
+	require.ErrorContains(t, goose.DownToContext(ctx, sqlDB, ".", 23), "Class share audit and visibility require forward migration")
+	assert.True(t, db.Migrator().HasTable("class_share_decisions"))
 }
 
 func TestTaskCheckinC5T2TaskDeleteCascadesRevisions(t *testing.T) {

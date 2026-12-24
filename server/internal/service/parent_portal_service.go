@@ -5033,15 +5033,6 @@ func (s *ParentPortalService) UpdateSettings(ctx context.Context, pc *ParentPort
 	}).Create(&row).Error; err != nil {
 		return err
 	}
-	// 关闭班内共享是隐私相关动作（design D10）：只在落库成功且真实「开 → 关」时记，
-	// 重复保存成 false 不算新事件；字段只有 kg/user，不记录手机号。
-	if cur.AllowClassShare && !next.AllowClassShare {
-		LogAlbumOptOut(ctx, AlbumOptOutEvent{
-			KindergartenID:  pc.KindergartenID,
-			UserID:          pc.UserID,
-			AllowClassShare: false,
-		})
-	}
 	return nil
 }
 

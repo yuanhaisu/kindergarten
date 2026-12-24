@@ -100,7 +100,8 @@ func (s *ParentPortalService) changeClassShare(ctx context.Context, pc *ParentPo
 	if !ok || rev == "" {
 		return ErrParentInvalidParams
 	}
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	revoked := false
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var sp domain.StudentParent
 		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Joins("JOIN students st ON st.id=student_parents.student_id AND st.deleted_at IS NULL AND st.kindergarten_id=? AND st.status=1", pc.KindergartenID).
@@ -122,8 +123,13 @@ func (s *ParentPortalService) changeClassShare(ctx context.Context, pc *ParentPo
 		if prev.ID != 0 && prev.Allowed == allowed {
 			return nil
 		}
+		revoked = prev.Allowed && !allowed
 		return tx.Create(&domain.ClassShareDecision{KindergartenID: pc.KindergartenID, StudentID: sp.StudentID, BindingID: sp.ID, UserID: pc.UserID, Allowed: allowed, Policy: sharePolicy}).Error
 	})
+	if err == nil && revoked {
+		LogAlbumOptOut(ctx, AlbumOptOutEvent{KindergartenID: pc.KindergartenID, UserID: pc.UserID, AllowClassShare: false})
+	}
+	return err
 }
 
 // A draft can be previewed for eligibility, but only a recorded first publication

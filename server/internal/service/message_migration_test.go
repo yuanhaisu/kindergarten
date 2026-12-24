@@ -69,7 +69,8 @@ func TestMessageContextMigrationBackfillAndDown(t *testing.T) {
 	goose.SetLogger(goose.NopLogger())
 	goose.SetBaseFS(migrations.FS)
 	require.NoError(t, goose.SetDialect("mysql"))
-	require.NoError(t, goose.UpContext(ctx, sqlDB, "."))
+	// 24 保留监护人审计，禁止降级。先在可逆版本验证回滚，最后再升级到最新版本。
+	require.NoError(t, goose.UpToContext(ctx, sqlDB, ".", 23))
 	require.NoError(t, goose.DownToContext(ctx, sqlDB, ".", 19))
 
 	db, err := gorm.Open(mysql.Open(migrationCfg.FormatDSN()), &gorm.Config{})
@@ -245,7 +246,7 @@ func TestMessageContextMigrationBackfillAndDown(t *testing.T) {
 		}
 	}
 
-	require.NoError(t, goose.UpContext(ctx, sqlDB, "."))
+	require.NoError(t, goose.UpToContext(ctx, sqlDB, ".", 23))
 	assertBackfill()
 	require.NoError(t, goose.DownToContext(ctx, sqlDB, ".", 19))
 	require.False(t, db.Migrator().HasColumn(&domain.Message{}, "context"))
