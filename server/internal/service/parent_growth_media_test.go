@@ -90,7 +90,11 @@ func (a *staticParentModuleAuthorizer) Decide(_ context.Context, _ uint64, modul
 
 func setupAlbumFixture(t *testing.T) (*gorm.DB, *ParentPortalService) {
 	t.Helper()
-	db := openHomeFeedTestDB(t)
+	return setupAlbumFixtureInDB(t, openHomeFeedTestDB(t))
+}
+
+func setupAlbumFixtureInDB(t *testing.T, db *gorm.DB) (*gorm.DB, *ParentPortalService) {
+	t.Helper()
 	require.NoError(t, db.AutoMigrate(
 		&domain.Album{}, &domain.AlbumPhoto{}, &domain.AlbumStudent{}, &domain.AlbumPhotoStudent{}, &domain.ClassShareDecision{},
 	))

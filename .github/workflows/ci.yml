@@ -466,7 +466,7 @@ jobs:
         run: |
           set -o pipefail
           go test -json ./internal/service -count=1 -timeout 300s -p 1 \
-            -run '^(TestKindergartenStatusService_SuspendedReadsDB|TestKindergartenEntryFieldsDefaultToSharedChannel|TestKindergartenFindByPublicCodeReturnsActiveOnly|TestGeneratePublicCode\w*|TestBackfillPublicCodesFillsMissingOnly|TestSetPublicCodeIfEmpty\w*|TestEntryServiceFindByPublicCode|TestParentClassInfo_\w+|TestParentStudentProfile_\w+|TestParentClassProfile_\w+|TestPlatformService_\w+|TestPlatformOnboard_\w+|TestGrowthSyncToFeed_\w+|TestGrowthMediaSigning_FeedDetailAlbum|TestMessageService\w*|TestMessageWriter\w*|TestMessageContextMigrationBackfillAndDown|TestTeacherClassStudents_IncludesInviteRosterFields)$' \
+            -run '^(TestKindergartenStatusService_SuspendedReadsDB|TestKindergartenEntryFieldsDefaultToSharedChannel|TestKindergartenFindByPublicCodeReturnsActiveOnly|TestGeneratePublicCode\w*|TestBackfillPublicCodesFillsMissingOnly|TestSetPublicCodeIfEmpty\w*|TestEntryServiceFindByPublicCode|TestParentClassInfo_\w+|TestParentStudentProfile_\w+|TestParentClassProfile_\w+|TestPlatformService_\w+|TestPlatformOnboard_\w+|TestGrowthSyncToFeed_\w+|TestGrowthMediaSigning_FeedDetailAlbum|TestGrowthMediaOnlyManualSoloAcrossParentViews|TestGrowthMediaUnboundDuringRequest|TestGrowthDetailOnlyNamesCurrentBoundRecipient|TestMessageService\w*|TestMessageWriter\w*|TestMessageContextMigrationBackfillAndDown|TestTeacherClassStudents_IncludesInviteRosterFields)$' \
             | tee /tmp/service-batch.json
           if grep -q '"Action":"skip"' /tmp/service-batch.json; then
             echo "::error::service 首批出现 skip：CI 不允许静默跳过（检查 KDG_TEST_MYSQL_DSN 与 MySQL service）"
@@ -487,6 +487,9 @@ jobs:
             TestGrowthSyncToFeed_DetailExcludesRemovedTarget \
             TestGrowthSyncToFeed_TransferredStudentKeepsIndividualHistory \
             TestGrowthSyncToFeed_CreateDefaultsTrueWhenOmitted \
+            TestGrowthMediaOnlyManualSoloAcrossParentViews \
+            TestGrowthMediaUnboundDuringRequest \
+            TestGrowthDetailOnlyNamesCurrentBoundRecipient \
             TestGrowthMediaSigning_FeedDetailAlbum; do
             if ! grep -q "\"Action\":\"pass\".*\"Test\":\"$name\"" /tmp/service-batch.json; then
               echo "::error::成长可见性回归未执行或未通过：$name"

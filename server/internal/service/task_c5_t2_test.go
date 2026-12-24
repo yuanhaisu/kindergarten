@@ -624,10 +624,19 @@ func TestTaskCheckinC5T2MigrationBackfillAndDown(t *testing.T) {
 	assert.False(t, db.Migrator().HasTable("task_checkin_revisions"))
 	assert.False(t, db.Migrator().HasColumn(&domain.TaskCheckIn{}, "version"))
 	assert.False(t, db.Migrator().HasColumn(&domain.TaskCheckIn{}, "withdrawn_at"))
-	require.NoError(t, goose.UpContext(ctx, sqlDB, "."))
+	require.NoError(t, goose.UpToContext(ctx, sqlDB, ".", 24))
 	assert.True(t, db.Migrator().HasTable("task_checkin_revisions"))
 	require.ErrorContains(t, goose.DownToContext(ctx, sqlDB, ".", 23), "Class share audit and visibility require forward migration")
 	assert.True(t, db.Migrator().HasTable("class_share_decisions"))
+
+	// 每个不可逆边界分别验证，后续版本不得遮蔽前一版本的保护。
+	require.NoError(t, db.Exec("INSERT INTO growth_media_students (media_id, student_id, is_auto, status) VALUES (987655431, 987655430, 0, 1)").Error)
+	require.NoError(t, goose.UpToContext(ctx, sqlDB, ".", 25))
+	require.ErrorContains(t, goose.DownToContext(ctx, sqlDB, ".", 24), "Growth photo confirmation provenance requires forward migration")
+	var manual int
+	require.NoError(t, db.Raw("SELECT manual_confirmed FROM growth_media_students WHERE media_id = 987655431").Row().Scan(&manual))
+	require.Zero(t, manual)
+	require.NoError(t, goose.UpContext(ctx, sqlDB, "."))
 }
 
 func TestTaskCheckinC5T2TaskDeleteCascadesRevisions(t *testing.T) {

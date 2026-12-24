@@ -8,10 +8,11 @@ import (
 	"gorm.io/gorm"
 
 	"kindergarten-server/internal/domain"
+	"kindergarten-server/internal/testutil/testdb"
 )
 
 func TestGrowthMediaOnlyManualSoloAcrossParentViews(t *testing.T) {
-	db, svc := setupAlbumFixture(t)
+	db, svc := setupAlbumFixtureInDB(t, testdb.Open(t))
 	ctx := context.Background()
 	a, b := testAlbumStudentA, testAlbumStudentB
 	pc, err := svc.ResolveContext(ctx, testAlbumParent, testAlbumKG, &a)
@@ -86,7 +87,7 @@ func TestGrowthMediaOnlyManualSoloAcrossParentViews(t *testing.T) {
 }
 
 func TestGrowthMediaUnboundDuringRequest(t *testing.T) {
-	db, svc := setupAlbumFixture(t)
+	db, svc := setupAlbumFixtureInDB(t, testdb.Open(t))
 	ctx := context.Background()
 	a := testAlbumStudentA
 	pc, err := svc.ResolveContext(ctx, testAlbumParent, testAlbumKG, &a)
