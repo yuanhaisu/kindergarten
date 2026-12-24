@@ -51,14 +51,15 @@ func (s *TeacherPortalService) albumRepo() *repository.AlbumRepo {
 // StudentIDs 的 nil 与空切片的区别是契约的一部分：nil 表示未提交，
 // 从成长记录选图时自动带出该记录关联的幼儿；非 nil（含 []）表示显式覆盖。
 type TeacherAlbumPhotoInput struct {
-	ID            uint64   `json:"id"`
-	FileID        uint64   `json:"file_id"`
-	FileURL       string   `json:"file_url"`
-	ThumbURL      string   `json:"thumb_url"`
-	Width         int      `json:"width"`
-	Height        int      `json:"height"`
-	SourceMediaID uint64   `json:"source_media_id"`
-	StudentIDs    []uint64 `json:"student_ids"`
+	ID                uint64   `json:"id"`
+	FileID            uint64   `json:"file_id"`
+	FileURL           string   `json:"file_url"`
+	ThumbURL          string   `json:"thumb_url"`
+	Width             int      `json:"width"`
+	Height            int      `json:"height"`
+	SourceMediaID     uint64   `json:"source_media_id"`
+	StudentIDs        []uint64 `json:"student_ids"`
+	SubjectsConfirmed bool     `json:"subjects_confirmed"`
 }
 
 // TeacherAlbumInput 创建/编辑相册请求体。Participants 是相册级参与幼儿
@@ -213,13 +214,14 @@ func (s *TeacherPortalService) GetAlbum(ctx context.Context, tc *TeacherPortalCo
 			fileID = *p.FileID
 		}
 		photoList = append(photoList, map[string]any{
-			"id":        p.ID,
-			"file_id":   fileID,
-			"file_url":  p.FileURL,
-			"thumb_url": p.ThumbURL,
-			"width":     p.Width,
-			"height":    p.Height,
-			"students":  students,
+			"id":                 p.ID,
+			"file_id":            fileID,
+			"file_url":           p.FileURL,
+			"thumb_url":          p.ThumbURL,
+			"width":              p.Width,
+			"height":             p.Height,
+			"students":           students,
+			"subjects_confirmed": p.SubjectsConfirmed,
 		})
 	}
 
@@ -231,7 +233,33 @@ func (s *TeacherPortalService) GetAlbum(ctx context.Context, tc *TeacherPortalCo
 	out := teacherAlbumListItem(album)
 	out["album_students"] = participantList
 	out["photos"] = photoList
-	out["unauthorized_photo_count"] = 0
+	photoIDs := make([]uint64, 0, len(photos))
+	for _, p := range photos {
+		photoIDs = append(photoIDs, p.ID)
+	}
+	links, err := repo.ListPhotoStudentIDsByPhotoIDs(ctx, photoIDs)
+	if err != nil {
+		return nil, err
+	}
+	ids := []uint64{}
+	for _, kids := range links {
+		ids = append(ids, kids...)
+	}
+	grants, _, err := sharePermissions(ctx, s.db, tc.KindergartenID, dedupeAlbumIDs(ids))
+	if err != nil {
+		return nil, err
+	}
+	blocked := 0
+	now := time.Now()
+	for _, p := range photos {
+		if p.FirstPublishedAt == nil && album.Status != domain.AlbumStatusPublished {
+			p.FirstPublishedAt = &now
+		}
+		if !classPhotoShared(p, links[p.ID], grants, album.ClassID) {
+			blocked++
+		}
+	}
+	out["unauthorized_photo_count"] = blocked
 	return out, nil
 }
 
@@ -618,6 +646,7 @@ func (s *TeacherPortalService) buildTeacherAlbum(
 		if in.StudentIDs != nil {
 			ids := dedupeAlbumIDs(in.StudentIDs)
 			photoStudents[i] = ids
+			photo.SubjectsConfirmed = in.SubjectsConfirmed && len(ids) > 0
 			explicitStudents = append(explicitStudents, ids...)
 			delete(pendingLogID, i) // 显式覆盖优先于成长记录的自动带出
 		}

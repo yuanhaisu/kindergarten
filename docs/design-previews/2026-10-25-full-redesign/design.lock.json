@@ -193,14 +193,14 @@
     },
     "teacher/16-album-index": {
       "source": "teacher/src/pages/album/index.vue",
-      "sha256": "759780a3975b7e4d01be47d295d18b9f3b9815a31bc133de0067e4d9a6901ec0",
-      "depsSha": "ba3d038a654d1f90d310688ede4132fc22cd38836cfb510b3df0cbef05ae85d2",
+      "sha256": "13b5fddf6b01e9e0aef866198855f61252893c5faa5f428313de38851f5176d7",
+      "depsSha": "9e258ca149a06075d9d39e14ec4d3775708c25784af9651b4c37ecd63611e5ae",
       "title": "班级相册",
       "tabbar": false,
       "status": "accepted",
-      "reviewedAt": "2026-12-17",
-      "codeCommit": "ca0306fc",
-      "reason": "75c99f1a 相册不调用到期提示，已复核过期浏览与上传限制测试。仅常规依赖复核，正式 DNA 另验"
+      "reviewedAt": "2026-12-24",
+      "codeCommit": "422ef48b",
+      "reason": "598d4ef3 老师相册复验，上传与保存白字可读，预选、逐图出镜确认和取消可区分，未保存。见 2026-12-23-album-consent。"
     },
     "teacher/17-more-index": {
       "source": "teacher/src/pages/more/index.vue",

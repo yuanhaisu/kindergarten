@@ -46,7 +46,7 @@ func TestForcedPasswordChangeGateEndToEnd(t *testing.T) {
 	assert.Equal(t, 200, h.Get(t, "/api/v1/common/user/profile", first.Token).Status)
 	assert.Equal(t, 200, h.Get(t, "/api/v1/common/consent", first.Token).Status)
 	consented := h.PostJSONWithToken(t, "/api/v1/common/consent", first.Token,
-		map[string]string{"policy_version": "v1"})
+		map[string]string{"policy_version": service.CurrentPrivacyPolicyVersion})
 	assert.Equal(t, 200, consented.Status, string(consented.Body))
 
 	// 未改密时 refresh 仍可续期，但新 access 继续被 40303 拦截。

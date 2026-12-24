@@ -402,16 +402,24 @@ func TestParentSettingsOptOutEmitsMetricEvent(t *testing.T) {
 	f := newPCALFixture(t)
 	ctx := context.Background()
 	setShare := func(v bool) error {
-		return f.svc.UpdateSettings(ctx, f.pcA, map[string]any{
-			"privacy": map[string]any{"allow_class_share": v},
+		states, err := f.svc.classShareStates(ctx, f.pcE1)
+		require.NoError(t, err)
+		require.Len(t, states, 1)
+		return f.svc.UpdateSettings(ctx, f.pcE1, map[string]any{
+			"class_share": map[string]any{"student_id": float64(testPCALStudentE), "allowed": v, "revision": states[0].Revision},
 		})
 	}
 
-	// 家长 A 没有设置行 → 默认开启，关闭是一次真实迁移。
+	// 旧开关不能代表逐孩同意或撤回。另一名监护人未同意时仍可撤回个人选择。
+	for _, v := range []bool{true, false} {
+		require.NoError(t, f.svc.UpdateSettings(ctx, f.pcE1, map[string]any{"privacy": map[string]any{"allow_class_share": v}}))
+	}
+	require.NoError(t, setShare(true))
+	assert.Empty(t, arRecordsWithMsg(h, AlbumEventOptOut))
 	require.NoError(t, setShare(false))
 	assert.Equal(t, map[string]string{
 		"kindergarten_id":   fmt.Sprint(testPCALKg),
-		"user_id":           fmt.Sprint(testPCALParentA),
+		"user_id":           fmt.Sprint(testPCALParentE1),
 		"allow_class_share": "false",
 		"role":              "parent",
 	}, arFindRecord(t, h, AlbumEventOptOut).Attrs)

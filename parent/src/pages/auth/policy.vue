@@ -59,7 +59,7 @@ onLoad((query) => {
             @click="selected = tab.id">{{ tab.label }}</button>
         </view>
         <text class="policy-meta">{{ selected === 'terms' ? '服务提供方' : '适用主体' }}：{{ site.legalEntity || '（主体名称待补充）' }}</text>
-        <text class="policy-meta">生效日期：待定　·　版本：{{ site.policyVersion }}{{ site.legalDraft ? '（初稿）' : '' }}</text>
+        <text class="policy-meta">生效日期：{{ site.policyEffectiveDate }}　·　版本：{{ site.policyVersion }}{{ site.legalDraft ? '（初稿）' : '' }}</text>
         <DnaButton type="secondary" class="policy-official" :data-url="src" @click="openDocument">查看官网全文</DnaButton>
         <text class="policy-heading">{{ article.title }}</text>
         <text v-if="article.lede" class="policy-copy">{{ article.lede }}</text>

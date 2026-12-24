@@ -25,7 +25,7 @@ func TestDashboardMetricScope(t *testing.T) {
 	from := time.Date(2026, 12, 1, 0, 0, 0, 0, time.FixedZone("CST", 8*3600))
 	to := from.AddDate(0, 1, 0)
 	mock.ExpectQuery("SELECT .*COUNT.*FROM .*leave_requests.*kindergarten_id = .*status = .*start_date >= .*start_date < .*deleted_at.*GROUP BY .*leave_type").
-		WithArgs(7, 1, from, to).WillReturnRows(sqlmock.NewRows([]string{"leave_type", "total"}).AddRow("sick", 2).AddRow("custom", 1))
+		WithArgs(7, 1, "2026-12-01", "2027-01-01").WillReturnRows(sqlmock.NewRows([]string{"leave_type", "total"}).AddRow("sick", 2).AddRow("custom", 1))
 	rows, err := repo.ApprovedLeaveTypes(ctx, 7, from, to)
 	require.NoError(t, err)
 	require.Len(t, rows, 2)

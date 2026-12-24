@@ -27,7 +27,7 @@
   },
   "privacy": {
     "show_phone_to_teacher": true,
-    "allow_class_share": true,
+    "allow_class_share": false,
     "allow_external_share": false
   }
 }
@@ -44,7 +44,7 @@
 | `notification` | `task_push` | 任务提醒 | `false` |
 | `notification` | `announcement_push` | 公告通知 | `true` |
 | `privacy` | `show_phone_to_teacher` | 向老师展示手机号 | `true` |
-| `privacy` | `allow_class_share` | 班内共享（孩子的照片可出现在本班其他家长可见的班级相册中） | `true` |
+| `privacy` | `allow_class_share` | 旧兼容值，不授予照片访问权 | `false` |
 | `privacy` | `allow_external_share` | 园外分享（Phase 1 未接入展示路径） | `false` |
 
 > `task_push` 默认关，以原型 `parent/25-settings` 为准；其余默认开。
@@ -106,7 +106,7 @@
 #### 校验
 
 - 每个键的值必须是布尔（`true` / `false`）。字符串、数字、`null` 等一律拒绝，不落库。
-- 只接受 `notification` / `privacy` 两个分组；未知分组、未知键一律拒绝，避免拼错字段名后
+- 普通设置只接受 `notification` / `privacy` 两个分组；未知分组、未知键一律拒绝，避免拼错字段名后
   「保存成功但值没变」。
 - 分组值回传 `null` 视为该分组不更新（兼容前端尚未渲染的分组）。
 - 校验失败返回统一错误包络（`code` 非 0），设置保持原值。
@@ -116,6 +116,11 @@
 ## 设计依赖（2026-11 第二轮评审，未实现）
 
 - **29「免打扰时段」**：设计保留 2 个通知总开关（接收园所通知 / 接收老师消息）+ 免打扰时段；当前契约没有免打扰字段，移植前需新增（开关 + 起止时间），本批不动后端。
-- **`allow_class_share` 不作为本批设计控件**：29 移除该开关，班级相册默认对同班家长可见、本批次不提供家长关闭入口；契约字段保留（默认 `true`），仅设计不呈现。
 - **`show_phone_to_teacher` 保留**：29 继续以可见开关呈现，默认 `true`。
 - 现有 6 个 `*_push` 键不变；设计里的 2 个总开关如何映射到细分键由移植时决定，本文件不改契约。
+
+## 逐孩班内共享
+
+GET 响应增加 `class_share` 数组。每项仅返回在读绑定孩子的 `student_id`、`name`、本人决定 `allowed`、所有监护人是否均同意 `effective` 和不透明版本 `revision`。缺项不代表同意。旧设置不迁移为授权。
+
+PUT 只提交 `{"class_share":{"student_id":7,"allowed":true,"revision":"从最近一次 GET 获取"}}`。撤回传 false。不得混入普通设置。仅接受当前园所本人仍有效的绑定。并发更新时，旧版本写入拒绝并重新读取。决定按监护人绑定记录追加，保留政策版本及时间。不影响通知、请假或其他孩子。

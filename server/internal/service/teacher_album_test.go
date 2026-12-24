@@ -138,7 +138,7 @@ func newTALFixture(t *testing.T) *talFixture {
 	db := openCLPTestDB(t)
 	talMigrateOnce.Do(func() {
 		require.NoError(t, db.AutoMigrate(
-			&domain.Album{}, &domain.AlbumPhoto{}, &domain.AlbumStudent{}, &domain.AlbumPhotoStudent{},
+			&domain.Album{}, &domain.AlbumPhoto{}, &domain.AlbumStudent{}, &domain.AlbumPhotoStudent{}, &domain.ClassShareDecision{},
 			&domain.Student{}, &domain.StudentParent{}, &domain.ParentSetting{}, &domain.File{},
 			&domain.UserRole{}, &domain.GrowthDailyLog{}, &domain.GrowthLogStudent{}, &domain.GrowthMedia{},
 			&domain.OperationLog{},
@@ -872,12 +872,10 @@ func TestTeacherAlbumAnyTeacherCanOperateAndAudit(t *testing.T) {
 	assert.Contains(t, logs[2].Detail, "title=审计改名")
 }
 
-// TC-NEW-ALB-0013：G1 班内共享常开，旧 opt-out 不再产生未授权照片计数。
-func TestTeacherAlbumUnauthorizedPhotoCountStaysZeroForLegacyOptOut(t *testing.T) {
+func TestTeacherAlbumUnauthorizedPhotoCountRejectsLegacyDefaults(t *testing.T) {
 	f := newTALFixture(t)
 	ctx := context.Background()
 
-	// 旧 false 的照片与相册级兜底都不得再计入未授权。
 	id1, err := f.svc.CreateAlbum(ctx, f.tcA, TeacherAlbumInput{
 		Title: "含旧关闭", Category: "activity", AlbumDate: talTodayString(),
 		Participants: []uint64{testTALStudentA},
@@ -889,9 +887,8 @@ func TestTeacherAlbumUnauthorizedPhotoCountStaysZeroForLegacyOptOut(t *testing.T
 	require.NoError(t, err)
 	detail, err := f.svc.GetAlbum(ctx, f.tcA, id1["id"].(uint64))
 	require.NoError(t, err)
-	assert.EqualValues(t, 0, detail["unauthorized_photo_count"])
+	assert.EqualValues(t, 2, detail["unauthorized_photo_count"])
 
-	// 无旧 false：仍为 0。
 	id2, err := f.svc.CreateAlbum(ctx, f.tcA, TeacherAlbumInput{
 		Title: "全部共享", Category: "daily", AlbumDate: talTodayString(),
 		Participants: []uint64{testTALStudentA, testTALStudentB},
@@ -900,9 +897,8 @@ func TestTeacherAlbumUnauthorizedPhotoCountStaysZeroForLegacyOptOut(t *testing.T
 	require.NoError(t, err)
 	detail, err = f.svc.GetAlbum(ctx, f.tcA, id2["id"].(uint64))
 	require.NoError(t, err)
-	assert.EqualValues(t, 0, detail["unauthorized_photo_count"])
+	assert.EqualValues(t, 2, detail["unauthorized_photo_count"])
 
-	// 照片没有逐张关联、按相册级参与者兜底时，旧 false 也不计未授权。
 	id3, err := f.svc.CreateAlbum(ctx, f.tcA, TeacherAlbumInput{
 		Title: "兜底口径", Category: "work", AlbumDate: talTodayString(),
 		Participants: []uint64{testTALStudentOpt},
@@ -911,10 +907,9 @@ func TestTeacherAlbumUnauthorizedPhotoCountStaysZeroForLegacyOptOut(t *testing.T
 	require.NoError(t, err)
 	detail, err = f.svc.GetAlbum(ctx, f.tcA, id3["id"].(uint64))
 	require.NoError(t, err)
-	assert.EqualValues(t, 0, detail["unauthorized_photo_count"])
+	assert.EqualValues(t, 1, detail["unauthorized_photo_count"])
 }
 
-// 多监护人旧 false 不再影响班内共享，兼容计数恒为 0。
 func TestTeacherAlbumUnauthorizedCountIgnoresLegacyGuardianOptOut(t *testing.T) {
 	f := newTALFixture(t)
 	ctx := context.Background()
@@ -944,8 +939,8 @@ func TestTeacherAlbumUnauthorizedCountIgnoresLegacyGuardianOptOut(t *testing.T) 
 
 	detail, err := f.svc.GetAlbum(ctx, f.tcA, data["id"].(uint64))
 	require.NoError(t, err)
-	assert.EqualValues(t, 0, detail["unauthorized_photo_count"],
-		"G1 后任一监护人的旧 false 都不再产生未授权计数")
+	assert.EqualValues(t, 2, detail["unauthorized_photo_count"],
+		"未经逐张确认，不得按旧设置共享")
 }
 
 // TC-NEW-ALB-0014：编辑已发布相册立即生效；照片 ID 可保留、未提交的照片硬删；

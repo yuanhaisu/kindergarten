@@ -27,7 +27,6 @@ func TestDashboardMetricsMySQL(t *testing.T) {
 			"CREATE TEMPORARY TABLE leave_requests (kindergarten_id INT,status INT,start_date DATE,leave_type VARCHAR(16),deleted_at DATETIME)",
 			"INSERT INTO leave_requests VALUES (7,1,'2026-12-01','sick',NULL),(7,1,'2026-12-31','sick',NULL),(8,1,'2026-12-01','sick',NULL),(7,0,'2026-12-01','personal',NULL),(7,1,'2027-01-01','other',NULL),(7,1,'2026-12-05','personal',NOW())",
 			"CREATE TEMPORARY TABLE notices(id INT, kindergarten_id INT,status INT,published_at DATETIME, deleted_at DATETIME)",
-			"INSERT INTO notices VALUES(1,7,2,'2026-12-01',NULL),(2,7,2,'2026-12-02',NULL),(3,7,0,'2026-12-02',NULL),(4,8,2,'2026-12-03',NULL),(5,7,2,'2027-01-01',NULL)",
 			"CREATE TEMPORARY TABLE notice_targets(notice_id INT, kindergarten_id INT,class_id INT,deleted_at DATETIME)",
 			"INSERT INTO notice_targets VALUES(1,7,1,NULL),(2,7,1,NULL),(2,7,2,NULL),(3,7,1,NULL),(4,8,1,NULL),(5,7,1,NULL),(1,8,1,NULL)",
 			"CREATE TEMPORARY TABLE students(id INT,kindergarten_id INT,class_id INT,deleted_at DATETIME)",
@@ -42,12 +41,21 @@ func TestDashboardMetricsMySQL(t *testing.T) {
 			}
 		}
 		repo := NewDashboardRepo(tx)
-		start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+		start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.FixedZone("CST", 8*3600))
 		end := start.AddDate(0, 1, 0)
+		// 通知与应用一样以时间点写入，覆盖月初零点和下月零点。请假保持 DATE 字面量。
+		if err := tx.Exec("INSERT INTO notices VALUES(1,7,2,?,NULL),(2,7,2,?,NULL),(3,7,0,?,NULL),(4,8,2,?,NULL),(5,7,2,?,NULL)",
+			start, start.AddDate(0, 0, 1), start.AddDate(0, 0, 1), start.AddDate(0, 0, 2), end).Error; err != nil {
+			return err
+		}
 		ctx := context.Background()
 		leaves, err := repo.ApprovedLeaveTypes(ctx, 7, start, end)
 		require.NoError(t, err)
 		require.Equal(t, []LeaveTypeCount{{LeaveType: "sick", Total: 2}}, leaves)
+		utc := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+		sameDates, err := repo.ApprovedLeaveTypes(ctx, 7, utc, utc.AddDate(0, 1, 0))
+		require.NoError(t, err)
+		require.Equal(t, leaves, sameDates)
 		totals, err := repo.PublishedNoticeReads(ctx, 7, start, end)
 		require.NoError(t, err)
 		require.Equal(t, NoticeReadTotals{ReadTotal: 1, TargetTotal: 3}, totals)

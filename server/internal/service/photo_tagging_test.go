@@ -114,7 +114,7 @@ func TestConfirmedMediaStudents_OnlyConfirmed(t *testing.T) {
 	confirmed := domain.MediaStudentStatusConfirmed
 	rejected := domain.MediaStudentStatusRejected
 	suggested := domain.MediaStudentStatusSuggested
-	require.NoError(t, db.Create(&domain.GrowthMediaStudent{MediaID: mid, StudentID: ptTestBase + 21, Status: &confirmed}).Error)
+	require.NoError(t, db.Create(&domain.GrowthMediaStudent{MediaID: mid, StudentID: ptTestBase + 21, ManualConfirmed: true, Status: &confirmed}).Error)
 	require.NoError(t, db.Create(&domain.GrowthMediaStudent{MediaID: mid, StudentID: ptTestBase + 22, Status: nil}).Error) // 存量行：NULL=确认
 	require.NoError(t, db.Create(&domain.GrowthMediaStudent{MediaID: mid, StudentID: ptTestBase + 23, Status: &suggested, IsAuto: true}).Error)
 	require.NoError(t, db.Create(&domain.GrowthMediaStudent{MediaID: mid, StudentID: ptTestBase + 24, Status: &rejected}).Error)
@@ -122,8 +122,11 @@ func TestConfirmedMediaStudents_OnlyConfirmed(t *testing.T) {
 	p := &ParentPortalService{db: db}
 	got, err := p.confirmedMediaStudents(ctx, []uint64{mid})
 	require.NoError(t, err)
-	assert.ElementsMatch(t, []uint64{ptTestBase + 21, ptTestBase + 22}, got[mid],
-		"家长出参只含确认项（1 与存量 NULL）；建议（0）与拒绝（2）不得出现")
+	assert.Empty(t, got[mid], "含其他点名的照片不能按单人照展示")
+	require.NoError(t, db.Where("media_id = ? AND student_id <> ?", mid, ptTestBase+21).Delete(&domain.GrowthMediaStudent{}).Error)
+	got, err = p.confirmedMediaStudents(ctx, []uint64{mid})
+	require.NoError(t, err)
+	assert.Equal(t, []uint64{ptTestBase + 21}, got[mid])
 
 	ptCleanup(t, db, mid)
 }

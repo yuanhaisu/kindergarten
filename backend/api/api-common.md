@@ -149,7 +149,7 @@
   "refresh_token": "…",
   "expires_at": "2026-11-21T12:00:00Z",
   "consent_required": true,
-  "current_policy_version": "v1",
+  "current_policy_version": "v2",
   "user": {
     "id": 100,
     "phone": "",                       // 待绑定账号为空
@@ -208,7 +208,7 @@
   "refresh_token": "…",
   "expires_at": "2026-11-21T12:00:00Z",
   "consent_required": true,
-  "current_policy_version": "v1",
+  "current_policy_version": "v2",
   "user": {
     "id": 88,                               // 园所预创建教师账号
     "phone": "138****1234",
@@ -285,7 +285,7 @@
     ]
   },
   "consent_required": true,
-  "current_policy_version": "v1",
+  "current_policy_version": "v2",
   "kindergartens": [
     { "kindergarten_id": 4, "kindergarten_name": "阳光幼儿园" },
     { "kindergarten_id": 7, "kindergarten_name": "月亮幼儿园" }
@@ -337,7 +337,7 @@
   "refresh_token": "eyJhbGciOiJIUzI1NiIs...",
   "expires_at": "2026-03-20T12:00:00Z",
   "consent_required": true,
-  "current_policy_version": "v1",
+  "current_policy_version": "v2",
   "user": {
     "id": 100,
     "phone": "138****1234",
@@ -374,7 +374,7 @@
   "refresh_token": "eyJhbGciOiJIUzI1NiIs...(new)",
   "expires_at": "2026-03-21T12:00:00Z",
   "consent_required": true,
-  "current_policy_version": "v1"
+  "current_policy_version": "v2"
 }
 ```
 
@@ -430,7 +430,7 @@
   "refresh_token": "eyJhbGciOiJIUzI1NiIs...(new)",
   "expires_at": "2026-11-21T12:00:00Z",
   "consent_required": false,
-  "current_policy_version": "v1",
+  "current_policy_version": "v2",
   "user": { "id": 100, "roles": [{ "role": "parent", "kindergarten_id": 7 }] }
 }
 ```
@@ -830,7 +830,7 @@ Content-Type: multipart/form-data
 ```json
 // Response
 {
-  "policy_version": "v1",
+  "policy_version": "v2",
   "consented": false,
   "consented_at": null
 }
@@ -841,12 +841,12 @@ Content-Type: multipart/form-data
 ```json
 // Request
 {
-  "policy_version": "v1"
+  "policy_version": "v2"
 }
 
 // Response
 {
-  "policy_version": "v1",
+  "policy_version": "v2",
   "consented": true,
   "consented_at": "2026-11-09T10:00:00+08:00"
 }
@@ -860,8 +860,7 @@ Content-Type: multipart/form-data
 | 40301 | 403 | 未同意当前政策，业务接口被拦截；客户端应跳转同意页 |
 | 50000 | 500 | 客户端注册表暂时不可用，客户端可重试 |
 
-> 当前政策版本为 `v1`，与官网 `website/content/site.ts` 的 `policyVersion` 保持一致；
-> 备案通过、文本定稿后两处一起改为生效日期。
+> 当前政策版本为 `v2`，与官网 `website/content/site.ts` 的 `policyVersion` 一致。首次正式上线的北京时间日期单独登记，绝不作为版本号。保留 v1 历史记录，用户需确认新版本。班内照片共享另按孩子及绑定监护人决定。
 
 ---
 

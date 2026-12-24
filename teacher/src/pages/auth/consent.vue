@@ -114,7 +114,7 @@ function copyPolicy(type) {
         </view>
         <view class="point">
           <text class="point-title">谁可以看到</text>
-          <text class="point-body">幼儿照片默认只给本班家长、老师与园所管理者；班内共享可随时撤回。</text>
+          <text class="point-body">班内共享默认关闭。老师须逐张确认出镜幼儿。只有在每名出镜幼儿的所有已绑定监护人都同意后首次发布的照片，才能在班内共享。任一监护人可随时撤回。</text>
         </view>
         <view class="point">
           <text class="point-title">你的权利</text>

@@ -205,9 +205,11 @@ func setupSyncFixture(t *testing.T) (*gorm.DB, *ParentPortalService) {
 		require.NoError(t, db.Create(&md).Error)
 	}
 	confirmed := domain.MediaStudentStatusConfirmed
-	require.NoError(t, db.Create(&domain.GrowthMediaStudent{
-		MediaID: testSyncMediaClassOn, StudentID: testSyncStudentA, Status: &confirmed,
-	}).Error)
+	for _, mid := range []uint64{testSyncMediaClassOn, testSyncMediaIndOnA, testSyncMediaIndOffA} {
+		require.NoError(t, db.Create(&domain.GrowthMediaStudent{
+			MediaID: mid, StudentID: testSyncStudentA, ManualConfirmed: true, Status: &confirmed,
+		}).Error)
+	}
 
 	svc := NewParentPortalService(db,
 		repository.NewParentRepo(db), repository.NewUserRoleRepo(db),
@@ -469,6 +471,9 @@ func TestGrowthSyncToFeed_TransferredStudentKeepsIndividualHistory(t *testing.T)
 		db.Unscoped().Where("id = ?", logID).Delete(&domain.GrowthDailyLog{})
 	})
 	media := createSyncMediaForLog(t, db, logID)
+	confirmed := domain.MediaStudentStatusConfirmed
+	require.NoError(t, db.Create(&domain.GrowthMediaStudent{MediaID: media.ID, StudentID: testSyncStudentA, ManualConfirmed: true, Status: &confirmed}).Error)
+	t.Cleanup(func() { db.Unscoped().Where("media_id = ?", media.ID).Delete(&domain.GrowthMediaStudent{}) })
 
 	require.NoError(t, db.Model(&domain.Student{}).Where("id = ?", testSyncStudentA).
 		Update("class_id", testSyncClassB).Error)

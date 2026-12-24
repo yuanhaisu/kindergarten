@@ -13,10 +13,11 @@ type LeaveTypeCount struct {
 }
 
 func (r *DashboardRepo) ApprovedLeaveTypes(ctx context.Context, kg uint64, start, end time.Time) ([]LeaveTypeCount, error) {
+	// start_date 是日历日期。不要让驱动按 DSN 时区转换业务日零点。
 	var rows []LeaveTypeCount
 	err := r.db.WithContext(ctx).Model(&domain.LeaveRequest{}).
 		Select("leave_type, COUNT(*) AS total").
-		Where("kindergarten_id = ? AND status = ? AND start_date >= ? AND start_date < ?", kg, domain.LeaveStatusApproved, start, end).
+		Where("kindergarten_id = ? AND status = ? AND start_date >= ? AND start_date < ?", kg, domain.LeaveStatusApproved, start.Format(time.DateOnly), end.Format(time.DateOnly)).
 		Group("leave_type").Scan(&rows).Error
 	return rows, err
 }

@@ -272,6 +272,30 @@ test("13 查看器媒体错误后重拉签名，同步当前 preview 且保留�
   assert.equal(h.api.refreshingMedia.value, false)
 })
 
+test("13 成长相册刷新移除当前照片或整月时清空预览，翻页不能显示旧图", async (t) => {
+  for (const remaining of [[], [2]]) {
+    let ids = [1, 2]
+    const h = createHarness(t, growthAlbumPage, {
+      fetchers: {
+        fetchGrowthAlbum: async () => ({ data: {
+          groups: ids.length ? [{ date: "2026-11-12", media: ids.map(id => ({
+            id, source: "growth", file_type: "image", file_url: `https://cdn.test/image-${id}.jpg`
+          })) }] : []
+        } })
+      }
+    })
+    await h.load()
+    h.api.openPreview(h.api.monthGroups.value[0], 0)
+    assert.equal(h.api.preview.value.open, true)
+    ids = remaining
+    await h.api.onPreviewMediaError()
+    h.api.stepPreview(1)
+    assert.equal(h.api.preview.value.open, false)
+    assert.deepEqual(h.api.preview.value.items, [])
+    assert.doesNotMatch(await h.render(), /image-1\.jpg|preview-layer/)
+  }
+})
+
 test("13 查看器刷新失败保留错误态，显式重试可恢复", async (t) => {
   let calls = 0
   const h = createHarness(t, growthAlbumPage, {
@@ -466,4 +490,25 @@ test("16 非法孩子失败关闭，不请求相册；空相册显示中性空�
   const empty = createHarness(t, albumDetailPage, { albumDetail: { id: 20, title: "空相册", album_date: "2026-11-12", visible_photo_count: 0, photos: [] } })
   await empty.load({ id: "20", student_id: "7" })
   assert.match(await empty.render(), /暂时没有可见照片/)
+})
+
+test("切换班内共享后列表与详情携带相同范围",async t=>{
+  const h=createHarness(t,albumIndexPage)
+  await h.load({student_id:"7"})
+  h.api.selectScope("all")
+  await flush()
+  assert.equal(h.calls.filter(v=>v[0]==="classAlbums").at(-1)[1].scope,"all")
+  h.api.openAlbum({id:20})
+  assert.match(JSON.stringify(h.navigations),/scope=all/)
+})
+
+test("撤回后重新取签名不保留旧照片和大图",async t=>{
+  let allowed=true
+  const h=createHarness(t,albumDetailPage,{fetchers:{fetchParentClassAlbum:async id=>({data:{id,photos:allowed?[{id:1,file_url:"https://cdn.test/removed.jpg"}]:[]}})}})
+  await h.load({id:"20",student_id:"7"})
+  h.api.openPreview(0)
+  allowed=false
+  await h.api.refreshPhotoSignature(h.api.currentPhoto.value)
+  assert.equal(h.api.preview.value.open,false)
+  assert.doesNotMatch(await h.render(),/removed.jpg/)
 })

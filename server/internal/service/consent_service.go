@@ -14,7 +14,7 @@ import (
 
 // CurrentPrivacyPolicyVersion 当前隐私政策版本。官网 content/site.ts 的 policyVersion
 // 必须与此值一致；备案通过、文本定稿后两处一起改为生效日期。
-const CurrentPrivacyPolicyVersion = "v1"
+const CurrentPrivacyPolicyVersion = "v2"
 
 var (
 	ErrConsentVersionMismatch = errors.New("CONSENT_VERSION_MISMATCH")

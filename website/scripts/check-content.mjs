@@ -22,6 +22,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { site } from '../content/site.ts'
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const args = process.argv.slice(2)
@@ -149,14 +150,26 @@ function checkSitemap(xml) {
   }
 }
 
-// 法务草案标记：隐私政策 / 未成年人规则 / 服务条款顶部的 meta 行是硬编码的，
-// 只把 legalDraft 改成 false 不会清掉它。生产发布前必须两条都消失。
+// 发布时检查实际渲染的三份协议，避免遗漏、误用旧版本或日期不一致。
 const DRAFT_MARKERS = ['版本：草案', '生效日期：待定', '（初稿）']
 
 function checkLegalDraftMarkers(visible) {
+  let effectiveDate
+
   for (const key of ['privacy', 'minor', 'terms']) {
     const text = visible[key]
     if (text === undefined) continue
+    const metadata = text.match(/生效日期：\s*(\d{4}-\d{2}-\d{2})\s*·\s*版本：\s*(v\d+)(?=\s|$|（)/)
+    const date = metadata?.[1]
+    const parsed = new Date(date + 'T00:00:00Z')
+    if (!date || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+      fail(pageLabel(key) + '：缺少有效的生效日期或协议版本')
+    } else {
+      effectiveDate ??= date
+      if (site.policyEffectiveDate !== '待定' && date !== site.policyEffectiveDate) fail(pageLabel(key) + '：与正式登记日期不一致')
+      if (date !== effectiveDate) fail(pageLabel(key) + '：三份协议生效日期不一致')
+      if (metadata[2] !== site.policyVersion) fail(pageLabel(key) + '：不是当前协议版本')
+    }
     for (const marker of DRAFT_MARKERS) {
       if (text.includes(marker)) {
         fail(
@@ -167,11 +180,9 @@ function checkLegalDraftMarkers(visible) {
   }
 }
 
-// 班内共享语义钉住：线上后端仍支持 allow_class_share，家长端设置页仍可关闭。
-// 文案必须与已上线行为一致；#88 移除开关的改版落地时，网站文案与本门禁
-// 必须在同一次变更里更新，不能提前改口。
+// 首页和隐私政策须同时披露主动授权与撤回。
 const CLASS_SHARE_TERM = '班内共享'
-const CLASS_SHARE_DEFAULT = '默认开启'
+const CLASS_SHARE_DEFAULT = '默认关闭'
 const CLASS_SHARE_WITHDRAW = ['可随时撤回', '可随时关闭']
 // 未来的「没有家长开关」文案：出现即说明文案先于产品改了。
 // 覆盖 不提供…开关 / 无法关闭 / 不能关闭 / 不可关闭 / 没有…开关 等变体。
@@ -183,14 +194,14 @@ function checkClassShare(visible) {
     const text = visible[key]
     if (text === undefined) continue
     if (!text.includes(CLASS_SHARE_TERM)) {
-      fail(`${pageLabel(key)}：缺少「${CLASS_SHARE_TERM}」说明（当前后端仍支持家长关闭共享）`)
+      fail(`${pageLabel(key)}：缺少「${CLASS_SHARE_TERM}」说明`)
       continue
     }
-    if (!text.includes(CLASS_SHARE_DEFAULT)) {
-      fail(`${pageLabel(key)}：「${CLASS_SHARE_TERM}」仍应说明默认开启`)
+    if (!text.includes(CLASS_SHARE_DEFAULT) || /班内共享[^。；]{0,15}默认开启/.test(text)) {
+      fail(`${pageLabel(key)}：「${CLASS_SHARE_TERM}」必须说明默认关闭`)
     }
     if (!CLASS_SHARE_WITHDRAW.some((phrase) => text.includes(phrase))) {
-      fail(`${pageLabel(key)}：缺少「可随时撤回 / 可随时关闭」，当前家长仍可关闭共享`)
+      fail(`${pageLabel(key)}：缺少「可随时撤回 / 可随时关闭」`)
     }
   }
 }
@@ -276,7 +287,7 @@ function checkForbidden(html, visibleText, key) {
   const drift = visibleText.match(CLASS_SHARE_DRIFT)
   if (drift) {
     fail(
-      `${pageLabel(key)}：出现「${drift[0]}」文案，当前后端仍支持家长关闭班内共享（等 #88 落地再改）`,
+      `${pageLabel(key)}：出现「${drift[0]}」文案，与主动授权和撤回规则冲突`,
     )
   }
 

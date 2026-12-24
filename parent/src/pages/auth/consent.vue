@@ -13,7 +13,9 @@ import { clearAuth, getUser } from "@/utils/auth"
 import { hasParentRole } from "@/utils/onboarding.mjs"
 import { takePendingRoute, resumePendingRoute } from "@/utils/pendingRoute"
 import { toConsentError } from "@/utils/authErrors.mjs"
+import { site } from "../../../../website/content/site.ts"
 
+const versionError = "协议版本不一致，请更新小程序后重新打开"
 const DOCS = [
   { key: "privacy", title: "隐私政策", description: "我们如何收集、使用与保护你的信息" },
   { key: "minor", title: "未成年人个人信息保护规则", description: "孩子的信息如何被专门保护" },
@@ -38,7 +40,7 @@ let successTimer = null
 const missingCount = computed(() => checks.value.filter((checked) => !checked).length)
 const locked = computed(() => loading.value || submitting.value || succeeded.value)
 const canSubmit = computed(() =>
-  !locked.value && !loadFailed.value && !terminal.value && missingCount.value === 0 && Boolean(status.value.policy_version)
+  !locked.value && !loadFailed.value && !terminal.value && missingCount.value === 0 && status.value.policy_version === site.policyVersion
 )
 const gateNote = computed(() => {
   if (succeeded.value) return "已记录你的同意，正在继续…"
@@ -75,6 +77,10 @@ async function loadStatus() {
     if (!status.value.policy_version) {
       loadFailed.value = true
       error.value = "政策版本缺失，请重新读取"
+    } else if (status.value.policy_version !== site.policyVersion) {
+      resetChecks()
+      loadFailed.value = true
+      error.value = versionError
     }
   } catch (e) {
     if (unloaded || requestId !== statusRequestId) return
@@ -108,6 +114,12 @@ async function submit() {
     return
   }
 
+  if (version !== site.policyVersion || loadFailed.value) {
+    resetChecks()
+    loadFailed.value = true
+    error.value = versionError
+    return
+  }
   submitting.value = true
   error.value = ""
   try {

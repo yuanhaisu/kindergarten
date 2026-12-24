@@ -1,0 +1,16 @@
+{
+  "previous": "c34a1ec9fabb5fad5d606a74af360ed0d653c5083f939c227c7528bec076a6d7",
+  "designLock": "37e7f7df2dfea25b4532899e0a5800f35fb92719c6eaf00b529ab704c9df1ec7",
+  "helper": "219aa218df858b5e08919fff0c1664eb953a3183fcf274aa35b5bd9f9ca0ea1e",
+  "previousEntry": {
+    "source": "teacher/src/pages/album/index.vue",
+    "sha256": "759780a3975b7e4d01be47d295d18b9f3b9815a31bc133de0067e4d9a6901ec0",
+    "depsSha": "ba3d038a654d1f90d310688ede4132fc22cd38836cfb510b3df0cbef05ae85d2",
+    "title": "班级相册",
+    "tabbar": false,
+    "status": "accepted",
+    "reviewedAt": "2026-12-17",
+    "codeCommit": "ca0306fc",
+    "reason": "75c99f1a 相册不调用到期提示，已复核过期浏览与上传限制测试。仅常规依赖复核，正式 DNA 另验"
+  }
+}

@@ -65,9 +65,9 @@
      --reloadcmd "systemctl reload nginx"
    ```
    `ACME_USE_IPV4_REQUESTS=1` 必须保留（服务器 IPv6 出口不通）。
-8. **验证**：`curl -s https://test-api.nurtureplanet.cn/ready`、`https://test-admin.nurtureplanet.cn/`、`https://test-www.nurtureplanet.cn/`（后两者自 2026-11-15 起需要 staging Basic Auth，见 §1.1；`/privacy` 与 `/terms` 匿名可访问）。
+8. **验证**：`curl -s https://test-api.nurtureplanet.cn/ready`、`https://test-admin.nurtureplanet.cn/`、`https://test-www.nurtureplanet.cn/`（按 §1.1 核对实际门禁配置，`/privacy`、`/minor` 与 `/terms` 应匿名可访问）。
 
-> 当前 staging 不走 ACR：API 镜像在本地构建后 `docker save | gzip | ssh ... docker load` 传到 A。GitHub Actions tag 流水线尚未启用。
+> 早期 staging 使用本地构建传镜像。当前标签流水线发布到 GHCR，实际部署前应以目标环境的 Compose 配置和镜像摘要为准。
 
 ## 1.1 staging 访问门禁（test-admin / test-www Basic Auth，2026-11-15）
 
@@ -76,15 +76,15 @@
 | 站点 | 需要凭据 | 匿名可用 |
 |---|---|---|
 | `test-admin` | `/`、`/_nuxt/`（SPA 页面与静态资源） | `/api/v1/`、`/health`、`/ready`、`/.well-known/acme-challenge/` |
-| `test-www` | 未列出的页面 | `/privacy`、`/terms`（家长端 web-view 匿名打开）、`/_nuxt/`、`/screens/`、`/brand/`、常见静态文件、`/404.html`、`/api/v1/`、`/health`、`/ready`、`/.well-known/acme-challenge/` |
+| `test-www` | 未列出的页面 | `/privacy`、`/minor`、`/terms`、`/_nuxt/`、`/screens/`、`/brand/`、常见静态文件、`/404.html`、`/api/v1/`、`/health`、`/ready`、`/.well-known/acme-challenge/` |
 | `test-api` | 无 | 全部 |
 
 - 两个 staging 站点共用一份 realm（`Kindergarten staging`）与一份 htpasswd，用户名固定 `staging`；口令只在服务器生成。
 - 生产 `admin` / `www` 不启用门禁（模板中只在 staging 两个 server 块加了指令；生产是否启用另行决策）。
 
 > **test-www 匿名豁免范围（对 #53 US4 的有意偏离）**：test-www 与生产共用同一份官网静态产物。
-> 家长端 web-view 会匿名打开 `/privacy`、`/terms`，这两个页面及其引用的 `/_nuxt/`、`/brand/`
-> （以及 `screens/` 图片、字体等常见静态文件）必须匿名可读，否则 web-view 里版面与插图会裂开。
+> 官网 `/privacy`、`/minor`、`/terms` 三份协议及其引用的 `/_nuxt/`、`/brand/`
+> （以及 `screens/` 图片、字体等常见静态文件）必须匿名可读。家长端内嵌正文须另外核对。
 > `/404.html` 也必须匿名：匿名请求在政策页缺失时会走 `error_page 404`，若被门禁拦成 401
 > 就看不到真正的 404。`/api/v1/`、`/health`、`/ready` 在该 host 显式 `return 404`
 > （官网静态站没有后端），保持匿名是为了将来接入后端时不被门禁拦截。**除上表列出的路径外，
@@ -164,6 +164,7 @@ curl -sI https://test-admin.nurtureplanet.cn/ | grep -i '^www-authenticate'
 curl -sI https://test-www.nurtureplanet.cn/ -o /dev/null -w '%{http_code}\n'                        # 401
 curl -sI -u "staging:$PW" https://test-www.nurtureplanet.cn/ -o /dev/null -w '%{http_code}\n'       # 200
 curl -sI https://test-www.nurtureplanet.cn/privacy -o /dev/null -w '%{http_code}\n'                 # 200
+curl -sI https://test-www.nurtureplanet.cn/minor -o /dev/null -w '%{http_code}\n'                   # 200
 curl -sI https://test-www.nurtureplanet.cn/terms -o /dev/null -w '%{http_code}\n'                   # 200
 
 # 不受影响：API / 健康检查 / ACME
@@ -207,7 +208,11 @@ sudo nginx -t && sudo systemctl reload nginx
 
 ## 1. 首次部署
 
-> 以下为 prod 目标流程，尚未实施；当前 staging 见 §1.0。
+> 以下为生产操作指引，不证明生产环境已通过验收。首次部署应保持业务入口关闭。若已有旧 API，须在执行 00024 或 00025 前隔离旧流量，确保旧实例无法继续按旧共享规则读写。静态页和 API 完成兼容性验证并通过 §9 检查后再开放。
+
+00025 给成长照片关联增加人工确认标记。升级前后比对原有关联总数。旧行的 `manual_confirmed` 必须全为 0。核对逐图手动确认可展示、仅有到场名单不可展示后再开放。仅停入口不足以隔离旧服务时先停止旧服务。不得在新库上使用旧版回退脚本或未经兼容性验证的自动回滚。
+
+迁移 00024 和 00025 均不可降级。先核对备份与恢复点、确认迁移和应用指向同一目标库，并按 §3 准备兼容回退方案。首次迁移已有数据的库也必须先完成快照。执行手动初始化时须明确目标镜像版本，不能提前对外开放旧包。
 
 ```bash
 # 1) 目录
@@ -226,7 +231,9 @@ sudo chmod 600 /etc/kindergarten/prod/deploy.env
 
 # 3) Docker Compose
 cd /opt/kindergarten/prod
-# 放入 docker-compose.prod.yml 与 .env（ACR_REGISTRY=ghcr.io / ACR_NAMESPACE=<github-owner> / IMAGE_TAG / MIGRATE_MYSQL_DSN）
+# 将 deploy/docker-compose.prod.yml 部署为 docker-compose.yml。
+# .env 里 ACR_REGISTRY=ghcr.io，ACR_NAMESPACE=<github-owner>，IMAGE_TAG 为已批准版本。
+# 手动迁移前按 deploy.sh 的做法从受保护的 deploy.env 导出 MIGRATE_MYSQL_DSN。
 
 # 4) Nginx
 sudo envsubst '$DOMAIN' < deploy/nginx/kindergarten.conf.tmpl > /etc/nginx/conf.d/kindergarten.conf
@@ -247,13 +254,13 @@ docker compose run --rm --entrypoint /app/kindergarten-seedbase api
 > 官网（纯静态）可绕过本节的 tag / 全量 release，单独走 [官网发布 Runbook](website-launch.md)；
 > 生产同样经过 `production` 环境人工批准。
 
-1. 合并代码，打 tag：`git tag v2026.11.04-1 && git push origin v2026.11.04-1`。
+1. 核对已合并的目标提交、CI、验收及兼容回退目标。确认 GitHub `production` 环境已配置必需审批人。取得发布授权后才可推送符合 `vYYYY.MM.DD-N` 的标签。
 2. GitHub Actions `release`：
-   - 构建后端镜像并推 ACR；
+   - 构建后端镜像并推送到 `ghcr.io/<github-owner>/kindergarten-server:<tag>`，核对目标环境的镜像来源及拉取权限；
    - 构建 admin 静态包（官网不随 tag release 发布，见官网发布 Runbook）；
    - 自动部署 staging；
    - 等待 `production` 环境人工批准；
-   - 生产发布前调用 `snapshot-rds.sh`；
+   - 生产发布前调用 `snapshot-rds.sh`，确认本次备份任务达到 `Finished`。若实际数据库不支持此脚本，停止发布并先核实备份恢复方案；
    - 执行迁移与基础种子（`seedbase`）、启动 API 并等 `/ready`、再切 admin symlink（顺序不能反）。
 3. 生产验证：
    ```bash
@@ -266,28 +273,29 @@ docker compose run --rm --entrypoint /app/kindergarten-seedbase api
 
 ## 2.1 隐私政策同意门禁上线（一次性）
 
-1. 执行 `00005_user_consents.sql`（`make migrate`），再用 `go run ./cmd/dbcheck user_consents` 核对唯一键。
+1. 按正常迁移流程升级至目标版本，核对 `user_consents` 唯一键，保留历史同意记录。按[官网发布手册 §4](website-launch.md#4-法务跟进生产发布前必须完成)在北京时间实际首发日登记 v2 日期，核对三份正文、客户端和服务端版本。协议同意不代替逐孩授权，班内共享默认关闭。
 2. 部署服务端，保持 `app.ini` 的 `[consent] enforce = false`；确认登录响应带 `consent_required` / `current_policy_version`。
 3. 发布家长端、老师端、管理端带同意阻断页的版本。
 4. 观察一周，确认旧版小程序已退出后，把 `enforce` 改为 `true` 并重启 API。
 5. 回填历史日志：先 `go run ./cmd/redactlogs -dry-run` 核对行数，确认后再 `-dry-run=false` 执行；命令可重复执行。生产执行前先做一次 RDS 快照。
-6. 回滚：把 `enforce` 改回 `false` 并回滚镜像；`user_consents` 表保留，不删数据。
+6. 如需回退，按 §3 核对兼容性并保留 `user_consents` 和逐孩授权审计。强制同意开关变更须单独确认，不随镜像自动调整。
 
-> 顺序不能反：先开 `enforce=true` 再发客户端，会让未升级的线上用户全部收到 403（违反 ADR-0009 的向后兼容约束）。
+> 兼容观察期内未强制拒绝业务请求。若要求首发即强制，须在开放前由负责人确认客户端兼容和切换时间。核对旧会话未同意 v2 时受保护的业务请求返回 40301，完成同意后可用，同意与退出入口始终可达。正式包与回退包均须禁用首发人脸录入和自动识别，保留人工点名及历史底库清除能力。
 
 ## 3. 回滚
 
+**迁移 00024 后禁止回退到旧共享逻辑，00025 后禁止运行未核对照片确认来源的旧 API。** 数据库拒绝 Down 不会阻止旧镜像启动。发布前验证 `.current_tag` 对应镜像及静态包支持当前库结构、v2、逐张确认、逐孩授权和首发人脸限制。`deploy.sh` 会在部分失败路径尝试切回该镜像，未验证目标兼容性，也不保证回退成功。若旧目标不兼容，先隔离业务流量并准备兼容版本，不得依赖自动回退。若首次部署无可用旧版，保持入口关闭并前向修复。
+
 | 层 | 操作 |
 |---|---|
-| 后端 | 把 `IMAGE_TAG` 改为上一个 tag，`docker compose up -d api`；或运行 `deploy/scripts/rollback.sh <env> <previous-tag>` |
-| admin | `ln -sfn /opt/kindergarten/<env>/admin/releases/<previous-tag> /opt/kindergarten/<env>/admin/current` |
-| website | `ln -sfn /opt/kindergarten/<env>/website/releases/<previous-tag> /opt/kindergarten/<env>/website/current` |
-| 数据库 | 迁移只向前；破坏性变更用发布前 RDS 快照恢复到新实例，再切 DSN |
-| 小程序 | 微信后台回退版本（受平台能力限制） |
+| 后端与 admin | 预先确认镜像可拉取、对应管理端目录存在且兼容，再运行 `bash deploy/scripts/rollback.sh <env> <compatible-tag>` |
+| website | 按[官网发布手册 §7](website-launch.md#7-回滚)独立核对可回退的官网版本及当前有效协议 |
+| 数据库 | 迁移只向前。灾备时恢复至新实例，核对快照后发生的撤回和审计记录，验证迁移与权限后再切 DSN |
+| 小程序 | 仅可回退到与当前接口、协议和隐私规则兼容的已验版本，受微信平台能力限制 |
 
-`rollback.sh` 的顺序与发布相反：先切静态、再切 API。旧静态 + 新 API 在 ADR-0009 下向后兼容；反过来会出现新静态页面打旧 API。
+`rollback.sh` 先切管理端静态链接，若有同标签官网目录也会切换，随后拉取并启动 API。切换前核实所有受影响的静态版本，若 API 启动失败，静态链接可能已变更。
 
-回滚后必须再探 `/ready`，并检查 SLS 中的 5xx。
+回滚后独立验证 `/health`、`/ready`、5xx 告警、三份正文及未授权照片不可见，再决定是否恢复流量。
 
 ## 4. 备份与恢复
 
@@ -307,7 +315,7 @@ docker compose run --rm --entrypoint /app/kindergarten-seedbase api
 | ECS CPU/内存高 | `docker stats` | 确认是否 staging MySQL 争内存；必要时迁出 staging DB 或升配 |
 | RDS 连接数高 | RDS 监控、慢查询 | 检查连接池/慢查询；不要盲目重启应用 |
 | 图片 403 | OSS 桶 ACL、签名过期 | 确认桶为私有、响应 URL 带 `Signature`；客户端应重取数据 |
-| 发布后 5xx | SLS 按 `request_id` 检索 | 先回滚镜像，再定位 |
+| 发布后 5xx | SLS 按 `request_id` 检索 | 隔离异常流量，按 §3 核实兼容目标后再回退 |
 
 ## 6. 证书续期
 
@@ -364,7 +372,7 @@ sudo nginx -t && sudo systemctl reload nginx
 | 管理端刷新 404 | Nginx 缺少 `try_files $uri $uri/ /index.html` |
 | 图片全部裂开 | 桶是否私有但响应未签名；检查响应层 `SignRef` 与 OSS endpoint |
 | 小程序请求合法域名报错 | 两个小程序后台分别配置 `https://api` / `https://test-api` |
-| GitHub Actions 推 ACR 超时 | 重试；持续失败则评估云效 Flow（见 Q11 备选） |
+| GitHub Actions 推 GHCR 超时 | 核对构建日志、镜像地址与包写入权限后再重试 |
 | acme.sh 报 NXDOMAIN 但国内能解析 | 检查 A 记录的解析线路是否为「默认/境外」；用 `1.1.1.1` 验证 |
 | acme.sh 连接 CA 超时 | 服务器 IPv6 出口不通；加 `--request-v4`，确认 `ACME_USE_IPV4_REQUESTS=1` |
 | `docker pull` 超时 | Docker Hub 从广州不可达；本地构建后 `docker save` / `ssh docker load`，或配镜像加速 |
@@ -378,7 +386,8 @@ sudo nginx -t && sudo systemctl reload nginx
 - [ ] RDS/Redis 无公网地址
 - [ ] `cors_origins` 精确匹配本环境管理端：staging = `https://test-admin.nurtureplanet.cn`，prod = `https://admin.<domain>`；不含 `*`（见 §9.1）
 - [ ] 发布前快照已成功
-- [ ] 回滚 tag / admin symlink 已知
+- [ ] 兼容回退镜像与管理端、官网版本已核对，首次无回退目标时已明确停流和前向修复方案
+- [ ] 已记录备份恢复演练、可用性与错误告警送达、当班负责人及处置方式
 - [ ] MCP 使用专用 RAM 用户，AK 未进入任何被跟踪文件
 - [ ] staging 安全组 22 已限管理员 IP（当前仍为 `0.0.0.0/0`，待收）
 - [ ] staging Basic Auth 生效：`test-admin` / `test-www` 无凭据 401、`/privacy` 匿名 200；htpasswd 为 `0640 root:nginx`，口令文件 0600（见 §1.1）

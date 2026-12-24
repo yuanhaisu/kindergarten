@@ -3,6 +3,7 @@ package handler
 import (
 	"errors"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -20,6 +21,10 @@ func (h *Handler) Upload(c *gin.Context) {
 	uid, _ := strconv.ParseUint(claims.UserID, 10, 64)
 
 	bizType := c.PostForm("biz_type")
+	if strings.EqualFold(strings.TrimSpace(bizType), "face") && !h.faceSvc.Enabled() {
+		response.ErrForbidden(c, "人脸识别已关闭，不能上传底库照片")
+		return
+	}
 	if bizType == "" {
 		response.ErrValidation(c, "biz_type 为必填项")
 		return
@@ -58,6 +63,10 @@ func (h *Handler) BatchUpload(c *gin.Context) {
 	uid, _ := strconv.ParseUint(claims.UserID, 10, 64)
 
 	bizType := c.PostForm("biz_type")
+	if strings.EqualFold(strings.TrimSpace(bizType), "face") && !h.faceSvc.Enabled() {
+		response.ErrForbidden(c, "人脸识别已关闭，不能上传底库照片")
+		return
+	}
 	if bizType == "" {
 		response.ErrValidation(c, "biz_type 为必填项")
 		return

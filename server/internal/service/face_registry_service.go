@@ -35,6 +35,9 @@ func NewFaceRegistryService(db *gorm.DB, provider face.Provider, cfg config.Face
 	return &FaceRegistryService{db: db, provider: provider, cfg: cfg, fetch: httpFetch}
 }
 
+// Enabled reports whether new face data may be accepted.
+func (s *FaceRegistryService) Enabled() bool { return s != nil && s.cfg.Enabled }
+
 // aggregateFaceStatus 由底库行派生聚合状态：0未录入 1已注册 2注册失败 3注册中。
 // 有失败即视为「注册失败」（最需要管理员处理的状态）；全部已注册才是「已注册」。
 func aggregateFaceStatus(total, indexed, failed int64) int8 {
@@ -215,6 +218,11 @@ func (s *FaceRegistryService) syncStudentFaces(ctx context.Context, kgID, studen
 		log.L(ctx).Warn("face registry: clear person failed", "student", studentID, "trigger", trigger, "err", msg)
 		return
 	}
+	// 关闭期间仍允许删除历史底库，但不得重新取图或注册剩余照片。
+	if !s.Enabled() {
+		s.markFaces(ctx, rows, domain.FaceStatusFailed, ErrFaceNotEnabled.Error(), "")
+		return
+	}
 	personRef := ""
 	for _, f := range rows {
 		img, err := s.fetch(ctx, f.FaceURL)
@@ -235,7 +243,7 @@ func (s *FaceRegistryService) syncStudentFaces(ctx context.Context, kgID, studen
 
 func (s *FaceRegistryService) markFace(ctx context.Context, faceID uint64, status int8, lastErr, personRef string) {
 	updates := map[string]any{"status": status, "last_error": lastErr}
-	if personRef != "" {
+	if personRef != "" || lastErr == ErrFaceNotEnabled.Error() {
 		updates["person_ref"] = personRef
 	}
 	if err := s.db.WithContext(ctx).Model(&domain.StudentFace{}).Where("id = ?", faceID).Updates(updates).Error; err != nil {

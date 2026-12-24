@@ -15,7 +15,7 @@ type ParentAlbumScope string
 const (
 	// ParentAlbumScopeMine 只返回包含当前孩子的照片，是 Phase 1 的默认行为。
 	ParentAlbumScopeMine ParentAlbumScope = "mine"
-	// ParentAlbumScopeAll 全班视图：不做我的孩子过滤。G1 起班内共享常开，
+	// ParentAlbumScopeAll 全班视图：只增加满足逐孩授权和逐张确认条件的照片。
 	// 旧园所开关与家长 opt-out 不再限制家长端可见性。
 	ParentAlbumScopeAll ParentAlbumScope = "all"
 )
@@ -92,11 +92,11 @@ func parentAlbumAccessAllowed(st *domain.Student, now time.Time) bool {
 
 // ListClassAlbums 家长端班级相册列表：当前班级 + 明确关联当前孩子的历史班级相册。
 //
-// scope 缺省 mine；all 用于当前班级的全班视图，历史班级仍按当前孩子过滤。G1 起两种 scope 都不再
-// 应用家长 opt-out，classwide_enabled 恒为 true 仅供旧客户端兼容。
+// scope 缺省 mine；all 用于当前班级的全班视图，历史班级仍按当前孩子过滤。两种范围都校验逐孩授权。
+// classwide_enabled 恒为 true 仅供旧客户端兼容。
 //
 // 列表只给相册元信息 + visible_photo_count + cover_urls + classwide_enabled，不返回全量照片。
-// 查询次数固定（Count / 相册 / 照片 / 照片级关联 / 相册级参与者），与相册数量无关。
+// 查询次数固定（Count / 相册 / 照片 / 照片级关联 / 逐孩授权），与相册数量无关。
 func (s *ParentPortalService) ListClassAlbums(
 	ctx context.Context,
 	pc *ParentPortalContext,
@@ -133,8 +133,8 @@ func (s *ParentPortalService) ListClassAlbums(
 	for i := range albums {
 		albumIDs = append(albumIDs, albums[i].ID)
 	}
-	photosByAlbum, linksByPhoto, participantsByAlbum, err :=
-		s.parentAlbumPhotoSources(ctx, albumIDs)
+	photosByAlbum, linksByPhoto, permissions, err :=
+		s.parentAlbumPhotoSources(ctx, pc.KindergartenID, albumIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -142,14 +142,7 @@ func (s *ParentPortalService) ListClassAlbums(
 	list := make([]map[string]any, 0, len(albums))
 	for i := range albums {
 		album := &albums[i]
-		var visible []domain.AlbumPhoto
-		if scope == ParentAlbumScopeAll && album.ClassID == pc.CurrentStudent.ClassID {
-			visible = photosByAlbum[album.ID]
-		} else {
-			visible = parentVisibleAlbumPhotos(
-				photosByAlbum[album.ID], linksByPhoto, participantsByAlbum[album.ID],
-				pc.CurrentStudent.ID)
-		}
+		visible := visibleClassPhotos(photosByAlbum[album.ID], linksByPhoto, permissions, pc.CurrentStudent, album.ClassID, scope)
 		item := parentAlbumListItem(album)
 		item["visible_photo_count"] = len(visible)
 		item["cover_urls"] = parentAlbumCoverURLs(visible)
@@ -194,30 +187,11 @@ func (s *ParentPortalService) GetClassAlbum(
 		return nil, ErrParentNotFound
 	}
 
-	photos, err := repo.ListPhotos(ctx, album.ID)
+	photos, links, permissions, err := s.parentAlbumPhotoSources(ctx, pc.KindergartenID, []uint64{album.ID})
 	if err != nil {
 		return nil, err
 	}
-	photoIDs := make([]uint64, 0, len(photos))
-	for _, p := range photos {
-		photoIDs = append(photoIDs, p.ID)
-	}
-	linksByPhoto, err := repo.ListPhotoStudentIDsByPhotoIDs(ctx, photoIDs)
-	if err != nil {
-		return nil, err
-	}
-	participantsByAlbum, err := repo.ListAlbumStudentIDsByAlbumIDs(ctx, []uint64{album.ID})
-	if err != nil {
-		return nil, err
-	}
-	participants := participantsByAlbum[album.ID]
-
-	var visible []domain.AlbumPhoto
-	if scope == ParentAlbumScopeAll && album.ClassID == pc.CurrentStudent.ClassID {
-		visible = photos
-	} else {
-		visible = parentVisibleAlbumPhotos(photos, linksByPhoto, participants, pc.CurrentStudent.ID)
-	}
+	visible := visibleClassPhotos(photos[album.ID], links, permissions, pc.CurrentStudent, album.ClassID, scope)
 	out := parentAlbumListItem(album)
 	out["visible_photo_count"] = len(visible)
 	out["photos"] = parentAlbumPhotoList(visible)
@@ -252,16 +226,16 @@ func (s *ParentPortalService) requireAlbumReadAccess(ctx context.Context, kinder
 // parentAlbumPhotoSources 一次取齐整页相册的可见性判断输入（3 条批量查询）。
 func (s *ParentPortalService) parentAlbumPhotoSources(
 	ctx context.Context,
-	albumIDs []uint64,
+	kg uint64, albumIDs []uint64,
 ) (
 	map[uint64][]domain.AlbumPhoto,
 	map[uint64][]uint64,
-	map[uint64][]uint64,
+	map[uint64]sharePermission,
 	error,
 ) {
 	emptyPhotos := map[uint64][]domain.AlbumPhoto{}
 	emptyLinks := map[uint64][]uint64{}
-	emptyParticipants := map[uint64][]uint64{}
+	emptyParticipants := map[uint64]sharePermission{}
 	if len(albumIDs) == 0 {
 		return emptyPhotos, emptyLinks, emptyParticipants, nil
 	}
@@ -281,11 +255,15 @@ func (s *ParentPortalService) parentAlbumPhotoSources(
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	participantsByAlbum, err := repo.ListAlbumStudentIDsByAlbumIDs(ctx, albumIDs)
+	ids := []uint64{}
+	for _, kids := range linksByPhoto {
+		ids = append(ids, kids...)
+	}
+	permissions, _, err := sharePermissions(ctx, s.db, kg, dedupeAlbumIDs(ids))
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	return photosByAlbum, linksByPhoto, participantsByAlbum, nil
+	return photosByAlbum, linksByPhoto, permissions, nil
 }
 
 // listClassAlbumMediaForStudent 把包含当前孩子的班级相册照片并入成长相册。
@@ -305,7 +283,7 @@ func (s *ParentPortalService) listClassAlbumMediaForStudent(
 			albumIDs = append(albumIDs, albums[i].ID)
 		}
 	}
-	photosByAlbum, linksByPhoto, participantsByAlbum, err := s.parentAlbumPhotoSources(ctx, albumIDs)
+	photosByAlbum, linksByPhoto, permissions, err := s.parentAlbumPhotoSources(ctx, pc.KindergartenID, albumIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -315,8 +293,7 @@ func (s *ParentPortalService) listClassAlbumMediaForStudent(
 		if !albumDateInRanges(album.AlbumDate, ranges) {
 			continue
 		}
-		visible := parentVisibleAlbumPhotos(
-			photosByAlbum[album.ID], linksByPhoto, participantsByAlbum[album.ID], pc.CurrentStudent.ID)
+		visible := visibleClassPhotos(photosByAlbum[album.ID], linksByPhoto, permissions, pc.CurrentStudent, album.ClassID, ParentAlbumScopeMine)
 		for _, photo := range visible {
 			rows = append(rows, albumMediaRow{
 				ID: photo.ID, FileURL: photo.FileURL, ThumbURL: photo.ThumbURL,
@@ -339,24 +316,24 @@ func albumDateInRanges(day time.Time, ranges [][2]time.Time) bool {
 	return false
 }
 
-// parentVisibleAlbumPhotos 按「我的孩子」过滤照片：
-//  1. 照片有逐张幼儿关联时，当前孩子必须在其中；没有逐张关联时按相册级参与者兜底；
-//  2. G1 起班内共享常开，不再应用家长 opt-out。
-//
-// 输入照片已按 sort_num、id 排序，过滤只做删减，不改变相对顺序。
-func parentVisibleAlbumPhotos(
-	photos []domain.AlbumPhoto,
-	linksByPhoto map[uint64][]uint64,
-	participants []uint64,
-	currentChildID uint64,
-) []domain.AlbumPhoto {
+// Never infer who appears from album-level participation. A confirmed individual
+// portrait stays private to that child unless all current guardians opted in.
+func visibleClassPhotos(photos []domain.AlbumPhoto, links map[uint64][]uint64, permissions map[uint64]sharePermission, child *domain.Student, classID uint64, scope ParentAlbumScope) []domain.AlbumPhoto {
 	out := make([]domain.AlbumPhoto, 0, len(photos))
 	for _, p := range photos {
-		effective := linksByPhoto[p.ID]
-		if len(effective) == 0 {
-			effective = participants
+		ids := links[p.ID]
+		if len(ids) == 0 || !p.SubjectsConfirmed {
+			continue
 		}
-		if parentAlbumContainsID(effective, currentChildID) {
+		mine := parentAlbumContainsID(ids, child.ID)
+		if mine && len(ids) == 1 {
+			out = append(out, p)
+			continue
+		}
+		if p.FirstPublishedAt == nil || child.ClassID != classID || child.Status != 1 || (!mine && scope != ParentAlbumScopeAll) {
+			continue
+		}
+		if classPhotoShared(p, ids, permissions, classID) {
 			out = append(out, p)
 		}
 	}

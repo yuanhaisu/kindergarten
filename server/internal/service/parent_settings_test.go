@@ -82,7 +82,7 @@ func TestParentSettings_DefaultBeforeAnyWrite(t *testing.T) {
 	assert.True(t, parentSettingBool(t, res, "notification", "pickup_push"))
 	assert.True(t, parentSettingBool(t, res, "notification", "growth_push"))
 	assert.True(t, parentSettingBool(t, res, "notification", "announcement_push"))
-	assert.True(t, parentSettingBool(t, res, "privacy", "allow_class_share"), "班内共享默认开")
+	assert.False(t, parentSettingBool(t, res, "privacy", "allow_class_share"), "班内共享默认关")
 	assert.False(t, parentSettingBool(t, res, "privacy", "allow_external_share"), "园外分享默认关")
 	assert.True(t, parentSettingBool(t, res, "privacy", "show_phone_to_teacher"))
 	_, legacyReturned := res["privacy"].(map[string]any)["allow_growth_share"]
@@ -181,6 +181,8 @@ func TestParentSettings_LegacyKeyMapsToClassShare(t *testing.T) {
 	ctx := context.Background()
 	pc := parentSettingsCtx(parentSettingsTestBase+10, parentSettingsTestBase+1)
 
+	// 先建立明确为真的旧设置，验证旧客户端仍能关闭，但不会产生授权事件。
+	require.NoError(t, svc.UpdateSettings(ctx, pc, map[string]any{"privacy": map[string]any{"allow_class_share": true}}))
 	require.NoError(t, svc.UpdateSettings(ctx, pc, map[string]any{
 		"privacy": map[string]any{"allow_growth_share": false},
 	}))
@@ -253,7 +255,7 @@ func TestParentSettings_IdempotentRepeatWrite(t *testing.T) {
 	svc, db := newParentSettingsFixture(t)
 	ctx := context.Background()
 	pc := parentSettingsCtx(parentSettingsTestBase+6, parentSettingsTestBase+1)
-	patch := map[string]any{"notification": map[string]any{"pickup_push": false}}
+	patch := map[string]any{"notification": map[string]any{"pickup_push": false}, "privacy": map[string]any{"allow_class_share": true}}
 
 	require.NoError(t, svc.UpdateSettings(ctx, pc, patch))
 	require.NoError(t, svc.UpdateSettings(ctx, pc, patch), "重复写入同值不得报错")

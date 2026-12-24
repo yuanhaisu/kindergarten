@@ -89,6 +89,7 @@ async function loadData(options = {}) {
   const seq = ++loadSeq
   if (!keepView) {
     loading.value = true
+    closePreview()
     groups.value = []
     summary.value = { photos: 0, videos: 0 }
   }
@@ -111,6 +112,7 @@ async function loadData(options = {}) {
       hasLoaded.value = true
       return false
     }
+    if (currentStudentId.value !== activeId) closePreview()
     currentStudentId.value = activeId
     setCurrentStudentId(activeId)
     const selected = students.value.find((item) => Number(item.id) === activeId)
@@ -132,6 +134,7 @@ async function loadData(options = {}) {
     } else {
       summarizeGroups()
     }
+    syncPreviewFromGroups()
     hasLoaded.value = true
     return true
   } catch (err) {
@@ -208,18 +211,15 @@ function closePreview() {
 }
 
 function syncPreviewFromGroups() {
-  if (!preview.value.open) return false
+  if (!preview.value.open) return
   const current = previewCurrent.value
   const group = monthGroups.value.find((item) => item.key === preview.value.monthKey)
-  if (!group) return false
   const identity = mediaIdentity(current)
-  const nextIndex = group.media.findIndex((item) => mediaIdentity(item) === identity)
-  preview.value = {
-    ...preview.value,
-    items: group.media,
-    index: nextIndex >= 0 ? nextIndex : Math.min(preview.value.index, Math.max(0, group.media.length - 1))
-  }
-  return nextIndex >= 0
+  const nextIndex = group?.media.findIndex((item) => mediaIdentity(item) === identity) ?? -1
+  // 刷新后原照片或整个月份都可能不再可见，清空旧列表以免翻页重新展示。
+  if (nextIndex < 0) return closePreview()
+  preview.value = { ...preview.value, items: group.media, index: nextIndex }
+  previewError.value = false
 }
 
 async function refreshPreviewMedia(force = false) {
@@ -230,8 +230,7 @@ async function refreshPreviewMedia(force = false) {
   refreshingMedia.value = true
   previewError.value = true
   try {
-    const refreshed = await loadData({ keepView: true, preservePreview: true })
-    if (refreshed && syncPreviewFromGroups()) previewError.value = false
+    await loadData({ keepView: true, preservePreview: true })
   } finally {
     refreshingMedia.value = false
   }

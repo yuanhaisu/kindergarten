@@ -213,7 +213,14 @@ jobs:
           go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'health_check_batches'" | grep -q health_check_batches
       - name: Message/notice/C5 migration rollback and reapply
         working-directory: server
+        env:
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+          MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_rollback_test?charset=utf8mb4&parseTime=True&loc=Local"
         run: |
+          # 主库已全量升级。仅在独立临时库的可逆区间验证旧迁移。
+          docker exec "$MYSQL_CONTAINER" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -e "CREATE DATABASE kindergarten_rollback_test CHARACTER SET utf8mb4"'
+          test "$(go run ./cmd/dbcheck --query 'SELECT DATABASE()' | tail -n 1)" = kindergarten_rollback_test
+          go run ./cmd/migrate up-to 23
           # 说明：CI 迁移 job 从干净库一次性全量 up（00019 与 00020 同时在场时按版本顺序执行），
           # 不覆盖「00020 先于 #319 的 00019 落地」的跨版本发布顺序；goose 会因缺失低版本硬失败。
           # 发布纪律见 server/migrations/README.md「00019 / 00020 发布顺序」一节。
@@ -264,7 +271,7 @@ jobs:
             echo "::error::down-to 15 后 allow_late_submission 仍存在"
             exit 1
           fi
-          go run ./cmd/migrate up
+          go run ./cmd/migrate up-to 23
           go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'health_check_batches'" | grep -q health_check_batches
           go run ./cmd/dbcheck health_check_batches
           go run ./cmd/dbcheck --query "SHOW TABLES LIKE 'notice_reminders'" | grep -q notice_reminders
@@ -296,6 +303,21 @@ jobs:
             echo "::error::down-to 18 后 health_check_batches 仍存在"
             exit 1
           fi
+          # 固定在 24 测试不可逆边界，防止未来新增版本后误把其它错误当作保护生效。
+          go run ./cmd/migrate up-to 24
+          if result=$(go run ./cmd/migrate down-to 23 2>&1); then
+            echo "::error::00024 不应允许回滚"
+            exit 1
+          fi
+          if ! grep -Fq 'Class share audit and visibility require forward migration' <<< "$result"; then
+            echo "::error::00024 回滚失败原因不符"
+            printf '%s\n' "$result"
+            exit 1
+          fi
+          test "$(go run ./cmd/dbcheck --query 'SELECT version_id FROM goose_db_version WHERE is_applied=1 ORDER BY id DESC LIMIT 1' | tail -n 1)" = 24
+          go run ./cmd/dbcheck class_share_decisions
+          go run ./cmd/dbcheck --query "SHOW COLUMNS FROM album_photos LIKE 'subjects_confirmed'" | grep -q subjects_confirmed
+          go run ./cmd/dbcheck --query "SHOW COLUMNS FROM album_photos LIKE 'first_published_at'" | grep -q first_published_at
           go run ./cmd/migrate up
           go run ./cmd/dbcheck pickup_verifications
           go run ./cmd/dbcheck --query "SHOW INDEX FROM pickup_verifications WHERE Key_name = 'idx_pickup_verifications_active_qr'" | grep -q active_qr_code_id
@@ -444,7 +466,7 @@ jobs:
         run: |
           set -o pipefail
           go test -json ./internal/service -count=1 -timeout 300s -p 1 \
-            -run '^(TestKindergartenStatusService_SuspendedReadsDB|TestKindergartenEntryFieldsDefaultToSharedChannel|TestKindergartenFindByPublicCodeReturnsActiveOnly|TestGeneratePublicCode\w*|TestBackfillPublicCodesFillsMissingOnly|TestSetPublicCodeIfEmpty\w*|TestEntryServiceFindByPublicCode|TestParentClassInfo_\w+|TestParentStudentProfile_\w+|TestParentClassProfile_\w+|TestPlatformService_\w+|TestPlatformOnboard_\w+|TestGrowthSyncToFeed_\w+|TestGrowthMediaSigning_FeedDetailAlbum|TestMessageService\w*|TestMessageWriter\w*|TestMessageContextMigrationBackfillAndDown|TestTeacherClassStudents_IncludesInviteRosterFields)$' \
+            -run '^(TestKindergartenStatusService_SuspendedReadsDB|TestKindergartenEntryFieldsDefaultToSharedChannel|TestKindergartenFindByPublicCodeReturnsActiveOnly|TestGeneratePublicCode\w*|TestBackfillPublicCodesFillsMissingOnly|TestSetPublicCodeIfEmpty\w*|TestEntryServiceFindByPublicCode|TestParentClassInfo_\w+|TestParentStudentProfile_\w+|TestParentClassProfile_\w+|TestPlatformService_\w+|TestPlatformOnboard_\w+|TestGrowthSyncToFeed_\w+|TestGrowthMediaSigning_FeedDetailAlbum|TestGrowthMediaOnlyManualSoloAcrossParentViews|TestGrowthMediaUnboundDuringRequest|TestGrowthDetailOnlyNamesCurrentBoundRecipient|TestMessageService\w*|TestMessageWriter\w*|TestMessageContextMigrationBackfillAndDown|TestTeacherClassStudents_IncludesInviteRosterFields)$' \
             | tee /tmp/service-batch.json
           if grep -q '"Action":"skip"' /tmp/service-batch.json; then
             echo "::error::service 首批出现 skip：CI 不允许静默跳过（检查 KDG_TEST_MYSQL_DSN 与 MySQL service）"
@@ -465,6 +487,9 @@ jobs:
             TestGrowthSyncToFeed_DetailExcludesRemovedTarget \
             TestGrowthSyncToFeed_TransferredStudentKeepsIndividualHistory \
             TestGrowthSyncToFeed_CreateDefaultsTrueWhenOmitted \
+            TestGrowthMediaOnlyManualSoloAcrossParentViews \
+            TestGrowthMediaUnboundDuringRequest \
+            TestGrowthDetailOnlyNamesCurrentBoundRecipient \
             TestGrowthMediaSigning_FeedDetailAlbum; do
             if ! grep -q "\"Action\":\"pass\".*\"Test\":\"$name\"" /tmp/service-batch.json; then
               echo "::error::成长可见性回归未执行或未通过：$name"

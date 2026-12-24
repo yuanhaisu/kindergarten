@@ -109,19 +109,31 @@ test("园所通知是独立分类，关闭时只提交 notice_push", async (t) =
   assert.deepEqual(h.updates, [{ notification: { notice_push: false } }])
 })
 
-test("设置页把班内共享呈现为只读常开信息，不渲染可关闭开关", async (t) => {
-  const harness = createSettingsHarness(t)
-  await harness.load()
-  const html = await harness.render()
+test("旧开关不作为授权依据，缺少逐孩授权记录时不允许开启",async t=>{
+ const h=createSettingsHarness(t)
+ await h.load()
+ const html=await h.render()
+ assert.match(html,/班内共享/)
+ assert.doesNotMatch(html,/常开|无法关闭|同意共享/)
+ assert.equal((html.match(/<switch\b/g)||[]).length,7)
+})
 
-  assert.match(html, /班内共享/)
-  assert.match(html, /常开/)
-  assert.match(html, /本班其他家长可在班级相册中看到孩子的照片/)
-  assert.match(html, /无法关闭/)
-  assert.doesNotMatch(html, /班级相册对同班家长可见/)
-  assert.doesNotMatch(html, /可随时关闭/)
-  assert.equal((html.match(/<switch\b/g) || []).length, 7)
-  assert.doesNotMatch(source, /key:\s*["']allow_class_share["']/)
+test("按孩子确认，取消不提交，撤回只提交当前孩子的版本",async t=>{
+ const first={student_id:1,name:"小甲",allowed:false,effective:false,revision:"a"}
+ const second={student_id:2,name:"小乙",allowed:true,effective:false,revision:"b"}
+ const h=createSettingsHarness(t,{settings:{...SETTINGS,class_share:[first,second]}})
+ await h.load()
+ const html=await h.render()
+ assert.match(html,/小甲/)
+ assert.match(html,/等待其他监护人/)
+ uni.showModal=opts=>opts.success({confirm:false})
+ await h.api.chooseShare(first)
+ assert.equal(h.updates.length,0)
+ uni.showModal=opts=>opts.success({confirm:true})
+ await h.api.chooseShare(first)
+ assert.deepEqual(h.updates[0],{class_share:{student_id:1,allowed:true,revision:"a"}})
+ await h.api.chooseShare(second)
+ assert.deepEqual(h.updates[1],{class_share:{student_id:2,allowed:false,revision:"b"}})
 })
 
 test("设置页写入手机号可见性时只提交该键，不写兼容字段 allow_class_share", async (t) => {

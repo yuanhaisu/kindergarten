@@ -296,6 +296,23 @@ test("媒体签名刷新只重取详情，保留已加载的两页评论和游�
   assert.match(harness.api.detail.value.media[1].file_url, /mine-1-v2\.jpg/)
 })
 
+test("详情重签按照片身份保留预览，当前照片被移除时退出且不显示零张预览", async (t) => {
+  const detail = { ...baseDetail, media: [...baseDetail.media] }
+  const h = createGrowthDetailHarness(t, { detail })
+  await h.load()
+  h.api.openPreview(1)
+  assert.equal(h.api.previewImages.value[1].id, 3)
+  detail.media = detail.media.filter(item => item.id === 3)
+  await h.api.onMediaError()
+  assert.equal(h.api.previewOpen.value, true)
+  assert.equal(h.api.previewIndex.value, 0)
+  assert.equal(h.api.previewImages.value[0].id, 3)
+  detail.media = []
+  await h.api.onMediaError()
+  assert.equal(h.api.previewOpen.value, false)
+  assert.doesNotMatch(await h.render(), /共 0 张|photo-sheet|mine-.*\.jpg/)
+})
+
 test("首张筛选照片作为 hero，其余照片进入两列画廊，视频保留且无媒体不渲染空容器", async (t) => {
   const harness = createGrowthDetailHarness(t)
   await harness.load()

@@ -363,3 +363,47 @@ test("TC-NEW-ALB-0025 signature refresh preserves an index changed while refresh
   assert.equal(page.api.currentPhoto.value.file_url, "https://example.com/new-2.jpg")
   page.unload()
 })
+
+test("相册预选名单须经老师逐张确认，恢复默认后撤销确认",async t=>{
+  const h=loadAlbumPage()
+  t.after(()=>h.unload())
+  const item={status:"done",student_ids:null,file_url:"https://example.com/a.jpg"}
+  h.api.mediaList.value=[item]
+  h.api.form.value.participants=[7]
+  assert.equal(h.api.photoPayload(item).subjects_confirmed,undefined)
+  h.api.openPhotoParticipants(0)
+  h.api.confirmPicker()
+  assert.equal(h.api.photoPayload(item).subjects_confirmed,true)
+  assert.deepEqual(item.student_ids,[7])
+  h.api.openPhotoParticipants(0)
+  h.api.restorePhotoParticipants()
+  assert.equal(h.api.photoPayload(item).subjects_confirmed,undefined)
+})
+
+test("相册四个主操作的启用态文字对比度至少为 4.5:1", async () => {
+  const sass = await import("sass")
+  const page = readFileSync(join(HERE, "../src/pages/album/index.vue"), "utf8")
+  const global = readFileSync(join(HERE, "../src/uni.scss"), "utf8")
+  const { css } = sass.compileString(global + "\n" + parse(page).descriptor.styles[0].content, {
+    loadPaths: [join(HERE, "../node_modules")],
+    logger: sass.Logger.silent
+  })
+  function luminance(hex) {
+    assert.match(hex, /^#[0-9a-f]{6}$/i)
+    const [r, g, b] = hex.slice(1).match(/../g).map(pair => {
+      const x = parseInt(pair, 16) / 255
+      return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const failures = []
+  for (const name of ["btn-upload", "viewer-nav--next", "upload-submit", "picker-confirm"]) {
+    const rule = css.split("." + name + " {")[1]?.split("}")[0]
+    assert.ok(rule, name)
+    const fg = luminance(rule.match(/\scolor: ([^;]+)/)?.[1])
+    const bg = luminance(rule.match(/\sbackground: ([^;]+)/)?.[1])
+    const ratio = (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05)
+    if (ratio < 4.5) failures.push([name, ratio.toFixed(2)])
+  }
+  assert.deepEqual(failures, [])
+})

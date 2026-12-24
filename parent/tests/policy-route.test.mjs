@@ -82,6 +82,7 @@ test("policy 保留 doc/type 兼容、未知值回退隐私与官网 URL", async
     assert.ok(html.includes(expected))
     assert.ok(html.includes("官网全文"))
     assert.ok(html.includes(site.policyVersion))
+    assert.ok(html.includes("生效日期：" + site.policyEffectiveDate))
     const doc = policyDocuments[expected.split("/").at(-1)]
     for (const line of [doc.title, doc.lede, ...doc.sections.flatMap(s =>
       [s.heading, ...s.paragraphs || [], ...s.items || [], ...s.paragraphsAfter || []])].filter(Boolean)) {

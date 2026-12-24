@@ -333,7 +333,7 @@ const viewerUnauthorizedCount = computed(() =>
   normalizeCount(viewerDetail.value?.unauthorized_photo_count)
 )
 const viewerUnauthText = computed(() =>
-  viewerDetail.value ? `未授权照片 ${viewerUnauthorizedCount.value} 张` : ""
+  viewerDetail.value ? `不可班内共享 ${viewerUnauthorizedCount.value} 张` : ""
 )
 const viewerTotal = computed(
   () => viewerPhotos.value.length || normalizeCount(viewerAlbum.value?.photo_count)
@@ -474,7 +474,7 @@ async function runViewerAction(action) {
     if (count > 0) {
       const ok = await confirmDialog({
         title: "发布确认",
-        content: `${count} 张照片含未授权孩子，发布后其他家长不可见`,
+        content: `${count} 张照片未确认出镜人员或不满足共享条件，不会向其他家庭展示。未确认的照片也不会向本人家庭展示。`,
         confirmText: "仍要发布"
       })
       if (!ok) return
@@ -622,16 +622,12 @@ function participantsTextOf(ids) {
 
 const participantsText = computed(() => participantsTextOf(form.value.participants))
 
-// 未逐张调整的照片交给后端按相册级 participants 兜底，因此这里只显示默认人数。
 function photoParticipantsText(item) {
-  if (Array.isArray(item.student_ids)) {
-    return item.student_ids.length ? `${item.student_ids.length} 人` : "无人"
-  }
-  const total = form.value.participants.length
-  return total ? `默认 ${total}` : "默认"
+  return item.subjects_confirmed && item.student_ids?.length ? `已确认 ${item.student_ids.length} 人` : "待确认"
 }
 
 function photoParticipantsAria(item) {
+  if (!item.subjects_confirmed) return "待确认出镜幼儿，未确认不向家长展示"
   if (Array.isArray(item.student_ids)) {
     return item.student_ids.length ? `参与幼儿 ${item.student_ids.length} 人` : "参与幼儿无人"
   }
@@ -820,6 +816,7 @@ function openEditForm(detail) {
       _temp: photo.thumb_url || photo.file_url || "",
       progress: 100,
       status: "done",
+      subjects_confirmed: photo.subjects_confirmed === true,
       student_ids:
         Array.isArray(photo.students) && photo.students.length
           ? photo.students.map(s => Number(s.id))
@@ -1006,16 +1003,16 @@ const pickerStaleStudents = computed(() => {
       }
     })
 })
-const pickerTitle = computed(() => (pickerMode.value === "photo" ? "照片参与幼儿" : "参与幼儿"))
+const pickerTitle = computed(() => (pickerMode.value === "photo" ? "确认出镜幼儿" : "参与幼儿"))
 const pickerDesc = computed(() => {
   if (pickerMode.value === "photo") {
     const override = Array.isArray(pickerTarget.value?.student_ids)
     return `第 ${pickerIndex.value + 1} 张 · 已选 ${pickerPicked.value.size} 人 · ${
-      override ? "已单独调整，可恢复为相册默认" : "不改动则沿用相册默认参与者"
+      override ? "请核对全部出镜幼儿" : "请勾选全部出镜幼儿"
     }`
   }
   if (studentsError.value) return "班级名单加载失败，重试后再确认参与者"
-  return `本班在读 ${students.value.length} 位 · 已选 ${pickerPicked.value.size} 人 · 未逐张调整的照片都按这份名单`
+  return `本班在读 ${students.value.length} 位 · 已选 ${pickerPicked.value.size} 人 · 名单仅供预选，请逐张确认出镜幼儿`
 })
 
 function openAlbumParticipants() {
@@ -1090,8 +1087,9 @@ function confirmPicker() {
     return
   }
   const item = pickerTarget.value
-  // 未改动 = 保持继承（不写 student_ids），只有真正改过才产生覆盖
-  if (item && pickerDirty.value) {
+  // 逐张确认是独立动作，即使名单未变也必须记录。
+  if (item) {
+    item.subjects_confirmed = ids.length > 0
     item.student_ids = ids
     uni.showToast({
       title: ids.length ? "已更新这张照片的参与幼儿" : "这张照片已清空参与幼儿",
@@ -1104,6 +1102,7 @@ function confirmPicker() {
 function restorePhotoParticipants() {
   const item = pickerTarget.value
   if (!item) return
+  item.subjects_confirmed = false
   item.student_ids = null
   closePicker()
   uni.showToast({ title: "已恢复为相册默认", icon: "none" })
@@ -1122,6 +1121,7 @@ function photoPayload(item) {
   if (item.id) payload.id = item.id
   if (item.file_id) payload.file_id = item.file_id
   if (Array.isArray(item.student_ids)) payload.student_ids = [...item.student_ids]
+  if (item.subjects_confirmed && item.student_ids?.length) payload.subjects_confirmed = true
   return payload
 }
 
@@ -1559,7 +1559,7 @@ onUnload(() => boundaryWatch.stop())
             <text v-else-if="staleParticipants.length" class="field-hint is-warning">
               已不在班级名单：{{ staleParticipantsText }}，请打开参与幼儿取消选中
             </text>
-            <text v-else class="field-hint">未逐张调整的照片都按这份名单</text>
+            <text v-else class="field-hint">名单仅供预选，请逐张确认出镜幼儿</text>
           </view>
 
           <view class="field">
@@ -1686,7 +1686,7 @@ onUnload(() => boundaryWatch.stop())
             恢复为相册默认
           </view>
           <view class="picker-confirm" @click="confirmPicker">
-            确定（已选 {{ pickerPicked.size }} 人）
+            {{ pickerMode === "photo" ? "确认出镜" : "确定" }}（已选 {{ pickerPicked.size }} 人）
           </view>
         </view>
       </view>
@@ -2376,7 +2376,7 @@ onUnload(() => boundaryWatch.stop())
   height: 96rpx;
   border-radius: $border-radius-full;
   background: $color-identity-dna-pine;
-  color: $color-text-primary;
+  color: $color-text-on-brand;
   box-shadow: $shadow-md;
 }
 
@@ -2576,7 +2576,7 @@ onUnload(() => boundaryWatch.stop())
 .viewer-nav--next {
   border-color: transparent;
   background: $color-identity-dna-pine;
-  color: $color-text-primary;
+  color: $color-text-on-brand;
   box-shadow: $shadow-md;
 }
 
@@ -3005,7 +3005,7 @@ onUnload(() => boundaryWatch.stop())
   margin-top: $spacing-sm;
   border-radius: $border-radius-full;
   background: $color-identity-dna-pine;
-  color: $color-text-primary;
+  color: $color-text-on-brand;
   font-size: $typography-font-size-lg;
   font-weight: $typography-font-weight-semibold;
   box-shadow: $shadow-md;
@@ -3241,7 +3241,7 @@ onUnload(() => boundaryWatch.stop())
   min-height: $component-input-height;
   border-radius: $border-radius-full;
   background: $color-identity-dna-pine;
-  color: $color-text-primary;
+  color: $color-text-on-brand;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
   box-shadow: $shadow-md;

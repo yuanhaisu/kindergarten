@@ -20,7 +20,7 @@ import (
 // 覆盖 TC-NEW-PCA-0001–0010：
 //   - 0001/0002 只返回已发布、未软删、同园同班的相册；
 //   - 0003/0004 「我的孩子」照片级过滤与相册级参与者兜底；
-//   - 0005/0006 G1 班内共享常开，旧 opt-out 不再整张隐藏照片；
+//   - 0005/0006 G1 全班视图受逐张授权限制，旧 opt-out 不再整张隐藏照片；
 //   - 0007 跨班/跨园 404；0008 过滤后顺序不变；
 //   - 0009/0010 毕业 90 天窗口与退学/无时间戳立即拒绝。
 //
@@ -105,6 +105,7 @@ func cleanupPCALData(t *testing.T, db *gorm.DB) {
 	del("DELETE FROM album_photos WHERE id BETWEEN ? AND ? OR album_id BETWEEN ? AND ?",
 		testPCALMainPhotoBase, uint64(997179), testPCALAlbumMain, uint64(997159))
 	del("DELETE FROM albums WHERE id BETWEEN ? AND ?", testPCALAlbumMain, uint64(997159))
+	del("DELETE FROM class_share_decisions WHERE kindergarten_id IN (?, ?)", testPCALKg, testPCALKgOther)
 	del("DELETE FROM parent_settings WHERE user_id BETWEEN ? AND ?",
 		testPCALParentA, uint64(997129))
 	del("DELETE FROM student_parents WHERE student_id BETWEEN ? AND ? OR user_id BETWEEN ? AND ?",
@@ -114,6 +115,7 @@ func cleanupPCALData(t *testing.T, db *gorm.DB) {
 	del("DELETE FROM classes WHERE id BETWEEN ? AND ?", uint64(997110), uint64(997119))
 	del("DELETE FROM kindergarten_app_settings WHERE kindergarten_id IN (?, ?)",
 		testPCALKg, testPCALKgOther)
+	del("DELETE FROM class_share_decisions WHERE kindergarten_id IN (?, ?)", testPCALKg, testPCALKgOther)
 	del("DELETE FROM kindergartens WHERE id IN (?, ?)", testPCALKg, testPCALKgOther)
 }
 
@@ -158,7 +160,7 @@ func newPCALFixture(t *testing.T) *pcalFixture {
 	pcalMigrateOnce.Do(func() {
 		require.NoError(t, db.AutoMigrate(
 			&domain.Kindergarten{}, &domain.Class{}, &domain.User{},
-			&domain.Student{}, &domain.StudentParent{}, &domain.ParentSetting{},
+			&domain.Student{}, &domain.StudentParent{}, &domain.ParentSetting{}, &domain.ClassShareDecision{},
 			&domain.Album{}, &domain.AlbumPhoto{}, &domain.AlbumStudent{}, &domain.AlbumPhotoStudent{},
 			&domain.KindergartenAppSetting{},
 		))
@@ -385,11 +387,12 @@ func newPCALFixture(t *testing.T) *pcalFixture {
 func pcalCreatePhoto(t *testing.T, db *gorm.DB, id, albumID uint64, sortNum int) {
 	t.Helper()
 	require.NoError(t, db.Create(&domain.AlbumPhoto{
-		BaseModel: domain.BaseModel{ID: id},
-		AlbumID:   albumID,
-		FileURL:   fmt.Sprintf("https://cdn.example.com/pcal/%d.jpg", id),
-		ThumbURL:  fmt.Sprintf("https://cdn.example.com/pcal/%d_thumb.jpg", id),
-		Width:     1200, Height: 900, SortNum: sortNum,
+		SubjectsConfirmed: true,
+		BaseModel:         domain.BaseModel{ID: id},
+		AlbumID:           albumID,
+		FileURL:           fmt.Sprintf("https://cdn.example.com/pcal/%d.jpg", id),
+		ThumbURL:          fmt.Sprintf("https://cdn.example.com/pcal/%d_thumb.jpg", id),
+		Width:             1200, Height: 900, SortNum: sortNum,
 	}).Error)
 }
 
@@ -471,20 +474,16 @@ func TestParentClassAlbumPublishedVisible(t *testing.T) {
 
 	item := pcalListItem(t, data, testPCALAlbumMain)
 	assert.Equal(t, 12, item["photo_count"], "photo_count 是相册总张数")
-	assert.Equal(t, 6, item["visible_photo_count"])
-	assert.Equal(t, []string{
-		"https://cdn.example.com/pcal/997160.jpg",
-		"https://cdn.example.com/pcal/997162.jpg",
-		"https://cdn.example.com/pcal/997164.jpg",
-	}, item["cover_urls"], "封面只取可见照片的前 3 张")
+	assert.Equal(t, 1, item["visible_photo_count"])
+	assert.Equal(t, []string{"https://cdn.example.com/pcal/997170.jpg"}, item["cover_urls"])
 	assert.Equal(t, "活动", item["category_label"])
 	assert.NotContains(t, item, "status", "家长端不暴露运营状态")
 
 	detail, err := f.svc.GetClassAlbum(ctx, f.pcA, testPCALAlbumMain, ParentAlbumScopeMine)
 	require.NoError(t, err)
 	assert.EqualValues(t, testPCALAlbumMain, detail["id"])
-	assert.Equal(t, 6, detail["visible_photo_count"])
-	assert.Len(t, pcalDetailPhotoIDs(t, detail), 6)
+	assert.Equal(t, 1, detail["visible_photo_count"])
+	assert.Len(t, pcalDetailPhotoIDs(t, detail), 1)
 }
 
 // TC-NEW-PCA-0002：草稿、已下架、软删相册不在列表里，详情 404；空相册只给元信息。
@@ -516,16 +515,13 @@ func TestParentClassAlbumFiltersByMyChild(t *testing.T) {
 	detail, err := f.svc.GetClassAlbum(ctx, f.pcA, testPCALAlbumMain, ParentAlbumScopeMine)
 	require.NoError(t, err)
 	ids := pcalDetailPhotoIDs(t, detail)
-	assert.Equal(t, []uint64{
-		pcalMainPhoto(0), pcalMainPhoto(2), pcalMainPhoto(4), pcalMainPhoto(5), pcalMainPhoto(8), pcalMainPhoto(10),
-	}, ids)
+	assert.Equal(t, []uint64{pcalMainPhoto(10)}, ids)
 	assert.NotContains(t, ids, pcalMainPhoto(1), "只包含 B 的照片对 A 不可见")
 	// 第 7 张只关联 E：A 看不到它是「我的孩子」过滤，不是共享开关证明。
 	assert.NotContains(t, ids, pcalMainPhoto(7), "只包含 E 的照片对 A 不可见")
 }
 
-// TC-NEW-PCA-0004：照片没有逐张关联时，按相册级参与者兜底。
-func TestParentClassAlbumAlbumLevelFallback(t *testing.T) {
+func TestParentClassAlbumRejectAlbumLevelFallback(t *testing.T) {
 	f := newPCALFixture(t)
 	ctx := context.Background()
 
@@ -533,59 +529,52 @@ func TestParentClassAlbumAlbumLevelFallback(t *testing.T) {
 	require.NoError(t, err)
 	ids := pcalDetailPhotoIDs(t, detail)
 	for _, idx := range []int{5, 8} {
-		assert.Contains(t, ids, pcalMainPhoto(idx),
-			"第 %d 张没有逐张关联，A 在相册级参与者中", idx)
+		assert.NotContains(t, ids, pcalMainPhoto(idx), "相册名单不能证明照片出镜人员")
 	}
 	// 逐张关联优先于相册级参与者：B 在参与者里，但第 1 张只关联 B。
 	assert.NotContains(t, ids, pcalMainPhoto(1))
 }
 
-// G1：班内共享常开，存量 allow_class_share=false 视为开启，不再整张隐藏。
-func TestParentClassAlbumLegacyOptOutDoesNotHideSharedPhoto(t *testing.T) {
+func TestParentClassAlbumNoImplicitConsent(t *testing.T) {
 	f := newPCALFixture(t)
 	ctx := context.Background()
 
 	idsA := pcalDetailPhotoIDs(t, requireDetail(t, f, f.pcA))
-	assert.Contains(t, idsA, pcalMainPhoto(4), "含 C 的合影不因存量 false 设置对 A 隐藏")
-	assert.Contains(t, idsA, pcalMainPhoto(0), "同相册其他照片仍可见")
+	assert.NotContains(t, idsA, pcalMainPhoto(4))
+	assert.NotContains(t, idsA, pcalMainPhoto(0))
 
 	detailB, err := f.svc.GetClassAlbum(ctx, f.pcB, testPCALAlbumMain, ParentAlbumScopeMine)
 	require.NoError(t, err)
 	idsB := pcalDetailPhotoIDs(t, detailB)
-	assert.Len(t, idsB, 8)
+	assert.Len(t, idsB, 5)
 
 	itemB := pcalListItem(t, mustList(t, f, f.pcB), testPCALAlbumMain)
-	assert.Equal(t, 8, itemB["visible_photo_count"])
+	assert.Equal(t, 5, itemB["visible_photo_count"])
 	assert.NotEqual(t, 0, itemB["visible_photo_count"], "相册本身仍出现在列表里")
 }
 
-// TC-NEW-PCA-0006：关闭共享的幼儿自己的家长仍能看到这些照片。
-func TestParentClassAlbumOptOutOwnParentStillSees(t *testing.T) {
+func TestParentClassAlbumHistoricalGroupsHidden(t *testing.T) {
 	f := newPCALFixture(t)
 
 	detailC, err := f.svc.GetClassAlbum(context.Background(), f.pcC, testPCALAlbumMain, ParentAlbumScopeMine)
 	require.NoError(t, err)
-	assert.Equal(t, []uint64{pcalMainPhoto(4)}, pcalDetailPhotoIDs(t, detailC),
-		"C 只出现在第 4 张；即使关闭共享，自己的孩子照片仍可见")
+	assert.Empty(t, pcalDetailPhotoIDs(t, detailC))
 
 	itemC := pcalListItem(t, mustList(t, f, f.pcC), testPCALAlbumMain)
-	assert.Equal(t, 1, itemC["visible_photo_count"])
+	assert.Equal(t, 0, itemC["visible_photo_count"])
 }
 
-// G1 反事实：A 与两张合影都有直接关联，存量 false 不得让其中任何一张消失。
-func TestParentClassAlbumLegacyOptOutKeepsGroupPhotos(t *testing.T) {
+func TestParentClassAlbumLegacyOnlyOwnPortrait(t *testing.T) {
 	f := newPCALFixture(t)
 	ctx := context.Background()
 
 	detailA, err := f.svc.GetClassAlbum(ctx, f.pcA, testPCALAlbumOptOut, ParentAlbumScopeMine)
 	require.NoError(t, err)
-	assert.Equal(t, []uint64{testPCALPhotoOptOutPair, testPCALPhotoMultiGuard, testPCALPhotoAOwnOnly},
-		pcalDetailPhotoIDs(t, detailA), "班内共享常开后，含 A 的合影与对照照片都可见")
+	assert.Equal(t, []uint64{testPCALPhotoAOwnOnly}, pcalDetailPhotoIDs(t, detailA))
 
 	detailC, err := f.svc.GetClassAlbum(ctx, f.pcC, testPCALAlbumOptOut, ParentAlbumScopeMine)
 	require.NoError(t, err)
-	assert.Equal(t, []uint64{testPCALPhotoOptOutPair}, pcalDetailPhotoIDs(t, detailC),
-		"C 仍只看到包含自己孩子的照片")
+	assert.Empty(t, pcalDetailPhotoIDs(t, detailC))
 }
 
 // TC-NEW-PCA-0007：跨班/跨园相册 404，列表按孩子当前班级收敛。
@@ -625,12 +614,11 @@ func TestParentClassAlbumIsolation(t *testing.T) {
 	require.ErrorIs(t, err, ErrParentNotFound)
 }
 
-// TC-NEW-PCA-0008：12 张里 6 张可见，顺序与老师创建（sort_num）一致。
 func TestParentClassAlbumDetailKeepsOrder(t *testing.T) {
 	f := newPCALFixture(t)
 
-	ids := pcalDetailPhotoIDs(t, requireDetail(t, f, f.pcA))
-	require.Len(t, ids, 6)
+	ids := pcalDetailPhotoIDs(t, requireDetail(t, f, f.pcB))
+	require.Equal(t, []uint64{pcalMainPhoto(1), pcalMainPhoto(3), pcalMainPhoto(6), pcalMainPhoto(9), pcalMainPhoto(11)}, ids)
 	for i := 1; i < len(ids); i++ {
 		assert.Less(t, ids[i-1], ids[i], "过滤只删减，不改变相对顺序")
 	}
@@ -642,11 +630,11 @@ func TestParentClassAlbumGraduationWindow(t *testing.T) {
 	ctx := context.Background()
 
 	item := pcalListItem(t, mustList(t, f, f.pcG), testPCALAlbumMain)
-	assert.Equal(t, 3, item["visible_photo_count"], "G 在参与者与第 0 张关联里：0/5/8")
+	assert.Equal(t, 0, item["visible_photo_count"], "毕业留窗不放宽合影权限")
 
 	detailG, err := f.svc.GetClassAlbum(ctx, f.pcG, testPCALAlbumMain, ParentAlbumScopeMine)
 	require.NoError(t, err)
-	assert.Contains(t, pcalDetailPhotoIDs(t, detailG), pcalMainPhoto(0))
+	assert.NotContains(t, pcalDetailPhotoIDs(t, detailG), pcalMainPhoto(0))
 
 	now := time.Now()
 	graduated := func(ago time.Duration) *domain.Student {
@@ -687,23 +675,21 @@ func TestParentClassAlbumRetentionDenied(t *testing.T) {
 	assert.False(t, parentAlbumAccessAllowed(&domain.Student{Status: parentStudentStatusGraduated}, time.Now()))
 }
 
-// G1：同一幼儿多监护人的存量 false 设置不再影响班内共享。
-func TestParentClassAlbumLegacyMultiGuardianSettingsIgnored(t *testing.T) {
+func TestParentClassAlbumNoConsentFromLegacyGuardianSettings(t *testing.T) {
 	f := newPCALFixture(t)
 	ctx := context.Background()
 
 	detailA, err := f.svc.GetClassAlbum(ctx, f.pcA, testPCALAlbumOptOut, ParentAlbumScopeMine)
 	require.NoError(t, err)
 	idsA := pcalDetailPhotoIDs(t, detailA)
-	assert.Contains(t, idsA, testPCALPhotoMultiGuard, "{A,E} 不因 E 的一位监护人关闭而隐藏")
-	assert.Contains(t, idsA, testPCALPhotoOptOutPair, "{A,C} 不因 C 关闭而隐藏")
+	assert.NotContains(t, idsA, testPCALPhotoMultiGuard)
+	assert.NotContains(t, idsA, testPCALPhotoOptOutPair)
 	assert.Contains(t, idsA, testPCALPhotoAOwnOnly)
 
 	for _, pc := range []*ParentPortalContext{f.pcE1, f.pcE2} {
 		detailE, err := f.svc.GetClassAlbum(ctx, pc, testPCALAlbumOptOut, ParentAlbumScopeMine)
 		require.NoError(t, err)
-		assert.Equal(t, []uint64{testPCALPhotoMultiGuard}, pcalDetailPhotoIDs(t, detailE),
-			"E 的两位监护人都只看到包含 E 的照片")
+		assert.Empty(t, pcalDetailPhotoIDs(t, detailE))
 	}
 }
 
@@ -712,11 +698,8 @@ func TestParentClassAlbumCurrentChildFilterIndependentOfLegacySettings(t *testin
 	photos := []domain.AlbumPhoto{{BaseModel: domain.BaseModel{ID: 1}}}
 	links := map[uint64][]uint64{1: {10, 20}}
 
-	visible := parentVisibleAlbumPhotos(photos, links, nil, 20)
-	require.Len(t, visible, 1)
-
-	hidden := parentVisibleAlbumPhotos(photos, links, nil, 30)
-	require.Len(t, hidden, 0)
+	require.Empty(t, visibleClassPhotos(photos, links, nil, &domain.Student{SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: 20}}}, 1, ParentAlbumScopeMine))
+	require.Empty(t, visibleClassPhotos(photos, links, nil, &domain.Student{}, 1, ParentAlbumScopeAll))
 }
 
 // 守卫：多孩按当前孩子过滤，另一个孩子的班级相册不串。
@@ -790,7 +773,7 @@ func TestParentClassAlbumList_NoNPlusOne(t *testing.T) {
 	fullPage := counter.value()
 	t.Logf("整页查询数：%d", fullPage)
 	assert.LessOrEqual(t, fullPage, int64(5),
-		"Count/相册/照片/照片级关联/相册级参与者 各一次")
+		"Count/相册/照片/照片级关联/监护人授权 各一次")
 
 	counter.reset()
 	_, err = svc.ListClassAlbums(ctx, f.pcA, 1, 1, ParentAlbumScopeMine)
@@ -800,7 +783,7 @@ func TestParentClassAlbumList_NoNPlusOne(t *testing.T) {
 	counter.reset()
 	_, err = svc.GetClassAlbum(ctx, f.pcA, testPCALAlbumMain, ParentAlbumScopeMine)
 	require.NoError(t, err)
-	assert.LessOrEqual(t, counter.value(), int64(4), "相册/照片/照片级关联/相册级参与者 各一次")
+	assert.LessOrEqual(t, counter.value(), int64(4), "相册/照片/照片级关联/监护人授权 各一次")
 }
 
 // 守卫：清理后 9971xx 夹具 0 残留。
@@ -837,7 +820,7 @@ func TestParentClassAlbum_CleanupLeavesNoResidue(t *testing.T) {
 		testPCALKg, testPCALKgOther), "园所残留")
 }
 
-// ===== G1 班内共享常开 =====
+// ===== G1 全班视图受逐张授权限制 =====
 //
 // 全班视图继续支持 scope=all，但不再读取园所开关，也不再应用家长 opt-out。
 // classwide_enabled 保留为兼容字段，恒为 true（存量 false 视为开启）。
@@ -849,11 +832,11 @@ func TestParentClassAlbumScopeDefaultsToMine(t *testing.T) {
 
 	implicit, err := f.svc.ListClassAlbums(ctx, f.pcA, 1, 20, "")
 	require.NoError(t, err)
-	assert.Equal(t, true, implicit["classwide_enabled"], "G1 班内共享常开，兼容字段恒为 true")
+	assert.Equal(t, true, implicit["classwide_enabled"], "G1 全班视图受逐张授权限制，兼容字段恒为 true")
 	assert.ElementsMatch(t,
 		[]uint64{testPCALAlbumMain, testPCALAlbumEmpty, testPCALAlbumOptOut},
 		pcalAlbumIDs(t, implicit))
-	assert.Equal(t, 6, pcalListItem(t, implicit, testPCALAlbumMain)["visible_photo_count"])
+	assert.Equal(t, 1, pcalListItem(t, implicit, testPCALAlbumMain)["visible_photo_count"])
 
 	mine, err := f.svc.ListClassAlbums(ctx, f.pcA, 1, 20, ParentAlbumScopeMine)
 	require.NoError(t, err)
@@ -861,9 +844,7 @@ func TestParentClassAlbumScopeDefaultsToMine(t *testing.T) {
 
 	detail, err := f.svc.GetClassAlbum(ctx, f.pcA, testPCALAlbumMain, "")
 	require.NoError(t, err)
-	assert.Equal(t, []uint64{
-		pcalMainPhoto(0), pcalMainPhoto(2), pcalMainPhoto(4), pcalMainPhoto(5), pcalMainPhoto(8), pcalMainPhoto(10),
-	}, pcalDetailPhotoIDs(t, detail), "缺省详情仍是 Phase 1 的我的孩子视图")
+	assert.Equal(t, []uint64{pcalMainPhoto(10)}, pcalDetailPhotoIDs(t, detail))
 }
 
 // TC-NEW-CAW-0004：scope=all 返回全班照片，不做 my-child 过滤，也不应用存量 opt-out。
@@ -876,24 +857,20 @@ func TestParentClassAlbumClasswideAll(t *testing.T) {
 	assert.Equal(t, true, data["classwide_enabled"])
 
 	item := pcalListItem(t, data, testPCALAlbumMain)
-	assert.Equal(t, 12, item["visible_photo_count"], "全班视图返回相册全部照片")
-	assert.Equal(t, []string{
-		"https://cdn.example.com/pcal/997160.jpg",
-		"https://cdn.example.com/pcal/997161.jpg",
-		"https://cdn.example.com/pcal/997162.jpg",
-	}, item["cover_urls"], "封面按全班照片的前 3 张")
+	assert.Equal(t, 1, item["visible_photo_count"])
+	assert.Equal(t, []string{"https://cdn.example.com/pcal/997170.jpg"}, item["cover_urls"])
 
 	detail, err := f.svc.GetClassAlbum(ctx, f.pcA, testPCALAlbumMain, ParentAlbumScopeAll)
 	require.NoError(t, err)
 	ids := pcalDetailPhotoIDs(t, detail)
-	assert.Len(t, ids, 12)
-	assert.Contains(t, ids, pcalMainPhoto(1), "只含 B 的照片在全班视图可见——不做 my-child 过滤")
-	assert.Contains(t, ids, pcalMainPhoto(4), "存量 false 不再隐藏含 C 的照片")
-	assert.Contains(t, ids, pcalMainPhoto(7), "存量 false 不再隐藏含 E 的照片")
+	assert.Equal(t, []uint64{pcalMainPhoto(10)}, ids)
+	assert.NotContains(t, ids, pcalMainPhoto(1))
+	assert.NotContains(t, ids, pcalMainPhoto(4))
+	assert.NotContains(t, ids, pcalMainPhoto(7))
 
 	mine, err := f.svc.GetClassAlbum(ctx, f.pcA, testPCALAlbumMain, ParentAlbumScopeMine)
 	require.NoError(t, err)
-	assert.Len(t, pcalDetailPhotoIDs(t, mine), 6, "全班视图不影响 mine 的过滤")
+	assert.Len(t, pcalDetailPhotoIDs(t, mine), 1, "全班视图不影响 mine 的过滤")
 }
 
 // TC-NEW-CAW-0005：无设置行 / 显式 false 都按开启处理，scope=all 不再 403。
@@ -917,22 +894,19 @@ func TestParentClassAlbumLegacyClasswideFalseTreatedAsOpen(t *testing.T) {
 	require.NoError(t, err, "我的孩子视图不受影响")
 }
 
-// TC-NEW-CAW-0006：全班视图不再应用 opt-out，三张照片都可见。
 func TestParentClassAlbumClasswideIgnoresLegacyOptOut(t *testing.T) {
 	f := newPCALFixture(t)
 	ctx := context.Background()
 
 	detail, err := f.svc.GetClassAlbum(ctx, f.pcA, testPCALAlbumOptOut, ParentAlbumScopeAll)
 	require.NoError(t, err)
-	assert.Equal(t, []uint64{testPCALPhotoOptOutPair, testPCALPhotoMultiGuard, testPCALPhotoAOwnOnly},
-		pcalDetailPhotoIDs(t, detail), "班内共享常开后，全班视图返回全部照片")
+	assert.Equal(t, []uint64{testPCALPhotoAOwnOnly}, pcalDetailPhotoIDs(t, detail))
 
 	main, err := f.svc.GetClassAlbum(ctx, f.pcA, testPCALAlbumMain, ParentAlbumScopeAll)
 	require.NoError(t, err)
-	assert.Len(t, pcalDetailPhotoIDs(t, main), 12)
+	assert.Len(t, pcalDetailPhotoIDs(t, main), 1)
 }
 
-// TC-NEW-CAW-0007：自己的孩子关闭共享时，全班视图仍返回全部照片。
 func TestParentClassAlbumClasswideOwnChildVisible(t *testing.T) {
 	f := newPCALFixture(t)
 	ctx := context.Background()
@@ -940,12 +914,11 @@ func TestParentClassAlbumClasswideOwnChildVisible(t *testing.T) {
 	optOut, err := f.svc.GetClassAlbum(ctx, f.pcC, testPCALAlbumOptOut, ParentAlbumScopeAll)
 	require.NoError(t, err)
 	ids := pcalDetailPhotoIDs(t, optOut)
-	assert.Equal(t, []uint64{testPCALPhotoOptOutPair, testPCALPhotoMultiGuard, testPCALPhotoAOwnOnly}, ids,
-		"班内共享常开，全家班视图不再按家长设置隐藏")
+	assert.Empty(t, ids)
 
 	main, err := f.svc.GetClassAlbum(ctx, f.pcC, testPCALAlbumMain, ParentAlbumScopeAll)
 	require.NoError(t, err)
-	assert.Len(t, pcalDetailPhotoIDs(t, main), 12)
+	assert.Empty(t, pcalDetailPhotoIDs(t, main))
 }
 
 // 兼容字段 classwide_enabled 恒为 true；园所存量 false 不改变家长端行为。
@@ -1013,7 +986,7 @@ func TestParentClassAlbumTransferKeepsHistoricalResourceAccess(t *testing.T) {
 	require.NoError(t, err, "转班后旧班级相册详情仍按资源关联可见")
 	historicalAll, err := f.svc.GetClassAlbum(ctx, &transferred, testPCALAlbumMain, ParentAlbumScopeAll)
 	require.NoError(t, err)
-	assert.Len(t, pcalDetailPhotoIDs(t, historicalAll), 6, "历史班级即使用 all 也只返回包含当前孩子的照片")
+	assert.Len(t, pcalDetailPhotoIDs(t, historicalAll), 1, "历史班级即使用 all 也只返回包含当前孩子的照片")
 	newClass, err := f.svc.GetClassAlbum(ctx, &transferred, testPCALAlbumClassB, ParentAlbumScopeMine)
 	require.NoError(t, err, "当前班级相册元信息可见")
 	assert.Empty(t, pcalDetailPhotoIDs(t, newClass), "当前班级中未点名 A 的照片仍按我的孩子过滤")

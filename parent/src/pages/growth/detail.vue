@@ -218,10 +218,16 @@ async function refreshDetailMedia() {
     const res = await fetchGrowthDetail(logId.value, myStudentId.value || undefined)
     if (seq !== loadSeq || unavailable.value) return
     const next = res.data || {}
+    const photoId = previewImages.value[previewIndex.value]?.id
     detail.value = {
       ...detail.value,
-      ...(Array.isArray(next.media) ? { media: next.media } : {}),
+      media: Array.isArray(next.media) ? next.media : [],
       ...(next.creator ? { creator: next.creator } : {})
+    }
+    if (previewOpen.value) {
+      const index = previewImages.value.findIndex(item => item.id === photoId)
+      if (photoId == null || index < 0) closePreview()
+      else previewIndex.value = index
     }
   } catch (err) {
     console.warn("[growth-detail] media refresh failed:", err?.message || err)

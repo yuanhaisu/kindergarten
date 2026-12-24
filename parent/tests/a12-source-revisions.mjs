@@ -102,7 +102,11 @@ export function verifyDelta(snapshot, original, current) {
 export function verifyRevision(root, name, expected) {
   if (!Object.hasOwn(files, name)) return false
   const dir = join(root, "docs/design/history/a12-1217")
-  const notice = JSON.parse(read(join(dir, "revisions-1222-notice.json")))
+  const album = JSON.parse(read(join(dir, "revisions-1224-album.json")))
+  const noticeText = read(join(dir, "revisions-1222-notice.json"))
+  assert.equal(digest(noticeText), album.previous)
+  const notice = JSON.parse(noticeText)
+  assert.equal(digest(read(join(dir, "helper-1222-notice.txt"))), notice.helper)
   const last = read(join(dir, "revisions-1222.json"))
   assert.equal(digest(last), notice.previous)
   const latest = JSON.parse(last)
@@ -112,7 +116,14 @@ export function verifyRevision(root, name, expected) {
   const prior = read(join(dir, "revisions.json"))
   assert.equal(digest(prior), pins.previous)
   const reviewed = JSON.parse(prior).current
-  reviewed["docs/design-previews/2026-10-25-full-redesign/design.lock.json"] = notice.designLock
+  const lockName = "docs/design-previews/2026-10-25-full-redesign/design.lock.json"
+  reviewed[lockName] = album.designLock
+  if (name === lockName) {
+    const priorLock = JSON.parse(read(join(root, name)))
+    priorLock.pages["teacher/16-album-index"] = album.previousEntry
+    assert.equal(digest(JSON.stringify(priorLock, null, 2) + "\n"), notice.designLock,
+      "only the teacher album entry may differ from the previous lock")
+  }
   assert.equal(digest(read(join(root, "scripts/visual-review.mjs"))), pins.visualReview)
   const original = read(join(dir, files[name]))
   const current = read(join(root, name))
@@ -120,7 +131,7 @@ export function verifyRevision(root, name, expected) {
   assert.equal(digest(current), name === "scripts/design-evidence.mjs" ? pins.evidence : reviewed[name], name + " reviewed revision")
   assert.equal(digest(read(join(dir, "helper-1220.txt"))), pins.helper)
   assert.equal(digest(read(join(dir, "helper-1222.txt"))), latest.helper)
-  assert.equal(digest(read(join(root, "parent/tests/a12-source-revisions.mjs"))), notice.helper)
+  assert.equal(digest(read(join(root, "parent/tests/a12-source-revisions.mjs"))), album.helper)
   verifyDelta(files[name], original, current)
   return true
 }

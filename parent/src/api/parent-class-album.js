@@ -7,7 +7,7 @@ import { requestWithAuth } from "@/api/http"
  * visible_photo_count / cover_urls / photos；端上不做二次过滤。
  */
 
-// scope 缺省即 mine；all 保留给旧客户端，G1 起班内共享常开。
+// scope 缺省即 mine；all 仅增加经全体绑定监护人同意的照片。
 const SCOPES = new Set(["mine", "all"])
 
 function withScope(data, scope) {

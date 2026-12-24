@@ -90,9 +90,13 @@ func (a *staticParentModuleAuthorizer) Decide(_ context.Context, _ uint64, modul
 
 func setupAlbumFixture(t *testing.T) (*gorm.DB, *ParentPortalService) {
 	t.Helper()
-	db := openHomeFeedTestDB(t)
+	return setupAlbumFixtureInDB(t, openHomeFeedTestDB(t))
+}
+
+func setupAlbumFixtureInDB(t *testing.T, db *gorm.DB) (*gorm.DB, *ParentPortalService) {
+	t.Helper()
 	require.NoError(t, db.AutoMigrate(
-		&domain.Album{}, &domain.AlbumPhoto{}, &domain.AlbumStudent{}, &domain.AlbumPhotoStudent{},
+		&domain.Album{}, &domain.AlbumPhoto{}, &domain.AlbumStudent{}, &domain.AlbumPhotoStudent{}, &domain.ClassShareDecision{},
 	))
 	cleanAlbumFixture(db)
 	t.Cleanup(func() { cleanAlbumFixture(db) })
@@ -188,6 +192,11 @@ func setupAlbumFixture(t *testing.T) (*gorm.DB, *ParentPortalService) {
 		require.NoError(t, db.Create(&md).Error)
 	}
 
+	// 个体记录的正例也必须有逐图人工点名，仅指定收件人不构成确认。
+	confirmed := domain.MediaStudentStatusConfirmed
+	for mid, sid := range map[uint64]uint64{testAlbumMediaAInd: testAlbumStudentA, testAlbumMediaBInd: testAlbumStudentB} {
+		require.NoError(t, db.Create(&domain.GrowthMediaStudent{MediaID: mid, StudentID: sid, ManualConfirmed: true, Status: &confirmed}).Error)
+	}
 	svc := NewParentPortalService(db,
 		repository.NewParentRepo(db), repository.NewUserRoleRepo(db),
 		repository.NewStudentRepo(db), repository.NewClassRepo(db),
@@ -233,11 +242,11 @@ func TestParentGrowthAlbum_GroupsScopedToCurrentStudent(t *testing.T) {
 	confirmed := domain.MediaStudentStatusConfirmed
 	for _, mediaID := range []uint64{testAlbumMediaA1, testAlbumMediaA2} {
 		require.NoError(t, db.Create(&domain.GrowthMediaStudent{
-			MediaID: mediaID, StudentID: testAlbumStudentA, Status: &confirmed,
+			MediaID: mediaID, StudentID: testAlbumStudentA, ManualConfirmed: true, Status: &confirmed,
 		}).Error)
 	}
 	require.NoError(t, db.Create(&domain.GrowthMediaStudent{
-		MediaID: testAlbumMediaB1, StudentID: testAlbumStudentB, Status: &confirmed,
+		MediaID: testAlbumMediaB1, StudentID: testAlbumStudentB, ManualConfirmed: true, Status: &confirmed,
 	}).Error)
 
 	pcA, err := svc.ResolveContext(ctx, testAlbumParent, testAlbumKG, ptrU64(testAlbumStudentA))
@@ -306,7 +315,7 @@ func TestParentGrowthAlbum_DedupesSharedFileURL(t *testing.T) {
 	ctx := context.Background()
 	confirmed := domain.MediaStudentStatusConfirmed
 	require.NoError(t, db.Create(&domain.GrowthMediaStudent{
-		MediaID: testAlbumMediaA1, StudentID: testAlbumStudentA, Status: &confirmed,
+		MediaID: testAlbumMediaA1, StudentID: testAlbumStudentA, ManualConfirmed: true, Status: &confirmed,
 	}).Error)
 	require.NoError(t, db.Create(&domain.Album{
 		SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: testAlbumID}},
@@ -315,7 +324,8 @@ func TestParentGrowthAlbum_DedupesSharedFileURL(t *testing.T) {
 		AlbumDate: time.Date(2026, 3, 18, 0, 0, 0, 0, time.Local), Status: domain.AlbumStatusPublished,
 	}).Error)
 	require.NoError(t, db.Create(&domain.AlbumPhoto{
-		BaseModel: domain.BaseModel{ID: testAlbumPhotoA}, AlbumID: testAlbumID,
+		SubjectsConfirmed: true,
+		BaseModel:         domain.BaseModel{ID: testAlbumPhotoA}, AlbumID: testAlbumID,
 		FileURL: "https://cdn.test/a1.jpg", ThumbURL: "https://cdn.test/a1_thumb.jpg",
 	}).Error)
 	pcalAddParticipants(t, db, testAlbumKG, testAlbumID, testAlbumStudentA)
@@ -363,7 +373,7 @@ func TestParentGrowthAlbum_LegacyMonthOutsideCurrentSemesterStillWorks(t *testin
 	confirmed := domain.MediaStudentStatusConfirmed
 	for _, mediaID := range []uint64{testAlbumMediaA1, testAlbumMediaA2} {
 		require.NoError(t, db.Create(&domain.GrowthMediaStudent{
-			MediaID: mediaID, StudentID: testAlbumStudentA, Status: &confirmed,
+			MediaID: mediaID, StudentID: testAlbumStudentA, ManualConfirmed: true, Status: &confirmed,
 		}).Error)
 	}
 
@@ -403,7 +413,7 @@ func TestParentGrowthAlbum_PreviousAcademicYearMarkedCurrentIsNotCurrentSemester
 	confirmed := domain.MediaStudentStatusConfirmed
 	for _, mediaID := range []uint64{testAlbumMediaA1, testAlbumMediaA2} {
 		require.NoError(t, db.Create(&domain.GrowthMediaStudent{
-			MediaID: mediaID, StudentID: testAlbumStudentA, Status: &confirmed,
+			MediaID: mediaID, StudentID: testAlbumStudentA, ManualConfirmed: true, Status: &confirmed,
 		}).Error)
 	}
 
@@ -438,7 +448,7 @@ func TestParentGrowthAlbum_SemesterEndDateIncludesWholeDay(t *testing.T) {
 	confirmed := domain.MediaStudentStatusConfirmed
 	for _, mediaID := range []uint64{testAlbumMediaA1, testAlbumMediaA2} {
 		require.NoError(t, db.Create(&domain.GrowthMediaStudent{
-			MediaID: mediaID, StudentID: testAlbumStudentA, Status: &confirmed,
+			MediaID: mediaID, StudentID: testAlbumStudentA, ManualConfirmed: true, Status: &confirmed,
 		}).Error)
 	}
 
@@ -466,7 +476,7 @@ func TestParentGrowthAlbum_StaleAcademicYearDoesNotHideAllMedia(t *testing.T) {
 	confirmed := domain.MediaStudentStatusConfirmed
 	for _, mediaID := range []uint64{testAlbumMediaA1, testAlbumMediaA2} {
 		require.NoError(t, db.Create(&domain.GrowthMediaStudent{
-			MediaID: mediaID, StudentID: testAlbumStudentA, Status: &confirmed,
+			MediaID: mediaID, StudentID: testAlbumStudentA, ManualConfirmed: true, Status: &confirmed,
 		}).Error)
 	}
 
@@ -497,7 +507,7 @@ func TestParentGrowthAlbum_MonthQueryKeepsSemesterSummary(t *testing.T) {
 	confirmed := domain.MediaStudentStatusConfirmed
 	for _, mediaID := range []uint64{testAlbumMediaA1, testAlbumMediaA2} {
 		require.NoError(t, db.Create(&domain.GrowthMediaStudent{
-			MediaID: mediaID, StudentID: testAlbumStudentA, Status: &confirmed,
+			MediaID: mediaID, StudentID: testAlbumStudentA, ManualConfirmed: true, Status: &confirmed,
 		}).Error)
 	}
 	require.NoError(t, db.Create(&domain.Album{
@@ -507,9 +517,11 @@ func TestParentGrowthAlbum_MonthQueryKeepsSemesterSummary(t *testing.T) {
 		AlbumDate: time.Date(2026, 4, 18, 0, 0, 0, 0, time.Local), Status: domain.AlbumStatusPublished,
 	}).Error)
 	require.NoError(t, db.Create(&domain.AlbumPhoto{
-		BaseModel: domain.BaseModel{ID: testAlbumPhotoA}, AlbumID: testAlbumID,
+		SubjectsConfirmed: true,
+		BaseModel:         domain.BaseModel{ID: testAlbumPhotoA}, AlbumID: testAlbumID,
 		FileURL: "https://cdn.test/april.jpg", ThumbURL: "https://cdn.test/april-thumb.jpg",
 	}).Error)
+	pcalLinkStudents(t, db, testAlbumKG, testAlbumPhotoA, testAlbumStudentA)
 	pcalAddParticipants(t, db, testAlbumKG, testAlbumID, testAlbumStudentA)
 
 	pc, err := svc.ResolveContext(ctx, testAlbumParent, testAlbumKG, ptrU64(testAlbumStudentA))
@@ -572,8 +584,8 @@ func TestParentGrowthAlbum_ClasswideMediaRequiresConfirmedCurrentChild(t *testin
 	confirmed := domain.MediaStudentStatusConfirmed
 	suggested := domain.MediaStudentStatusSuggested
 	for _, row := range []domain.GrowthMediaStudent{
-		{MediaID: testAlbumMediaA1, StudentID: testAlbumStudentA, Status: &confirmed},
-		{MediaID: testAlbumMediaA2, StudentID: testAlbumStudentB, Status: &confirmed},
+		{MediaID: testAlbumMediaA1, StudentID: testAlbumStudentA, ManualConfirmed: true, Status: &confirmed},
+		{MediaID: testAlbumMediaA2, StudentID: testAlbumStudentB, ManualConfirmed: true, Status: &confirmed},
 		{MediaID: testAlbumMediaA2, StudentID: testAlbumStudentA, Status: &suggested},
 	} {
 		require.NoError(t, db.Create(&row).Error)
@@ -593,7 +605,7 @@ func TestParentGrowthAlbum_AggregatesClassAlbumPhotosAndSemesterSummary(t *testi
 	ctx := context.Background()
 	confirmed := domain.MediaStudentStatusConfirmed
 	require.NoError(t, db.Create(&domain.GrowthMediaStudent{
-		MediaID: testAlbumMediaA1, StudentID: testAlbumStudentA, Status: &confirmed,
+		MediaID: testAlbumMediaA1, StudentID: testAlbumStudentA, ManualConfirmed: true, Status: &confirmed,
 	}).Error)
 	require.NoError(t, db.Model(&domain.GrowthMedia{}).Where("id = ?", testAlbumMediaAInd).
 		Update("file_type", "video").Error)
@@ -606,8 +618,8 @@ func TestParentGrowthAlbum_AggregatesClassAlbumPhotosAndSemesterSummary(t *testi
 		PhotoCount: 2, Status: domain.AlbumStatusPublished,
 	}).Error)
 	for _, row := range []domain.AlbumPhoto{
-		{BaseModel: domain.BaseModel{ID: testAlbumPhotoA}, AlbumID: testAlbumID, FileURL: "https://cdn.test/album-a.jpg", ThumbURL: "https://cdn.test/album-a-thumb.jpg", SortNum: 0},
-		{BaseModel: domain.BaseModel{ID: testAlbumPhotoB}, AlbumID: testAlbumID, FileURL: "https://cdn.test/album-b.jpg", ThumbURL: "https://cdn.test/album-b-thumb.jpg", SortNum: 1},
+		{SubjectsConfirmed: true, BaseModel: domain.BaseModel{ID: testAlbumPhotoA}, AlbumID: testAlbumID, FileURL: "https://cdn.test/album-a.jpg", ThumbURL: "https://cdn.test/album-a-thumb.jpg", SortNum: 0},
+		{SubjectsConfirmed: true, BaseModel: domain.BaseModel{ID: testAlbumPhotoB}, AlbumID: testAlbumID, FileURL: "https://cdn.test/album-b.jpg", ThumbURL: "https://cdn.test/album-b-thumb.jpg", SortNum: 1},
 	} {
 		require.NoError(t, db.Create(&row).Error)
 	}
@@ -626,12 +638,12 @@ func TestParentGrowthAlbum_AggregatesClassAlbumPhotosAndSemesterSummary(t *testi
 	data, err := svc.ListGrowthMedia(ctx, pc, 0, 0)
 	require.NoError(t, err)
 	ids := albumMediaIDs(t, albumGroups(t, data))
-	assert.ElementsMatch(t, []uint64{testAlbumMediaA1, testAlbumMediaAInd, testAlbumPhotoA}, ids,
+	assert.ElementsMatch(t, []uint64{testAlbumMediaA1, testAlbumPhotoA}, ids,
 		"成长相册应聚合成长媒体与包含当前孩子的班级相册照片，并排除其他孩子照片")
 	summary, ok := data["album_summary"].(map[string]any)
 	require.True(t, ok, "响应必须包含 album_summary")
 	assert.Equal(t, 2, summary["photos"])
-	assert.Equal(t, 1, summary["videos"])
+	assert.Equal(t, 0, summary["videos"], "独立成长视频不属于已确认单人照片")
 }
 
 func TestParentGrowthAlbum_DoesNotAggregateClassAlbumsWithoutAlbumEntitlement(t *testing.T) {
@@ -639,7 +651,7 @@ func TestParentGrowthAlbum_DoesNotAggregateClassAlbumsWithoutAlbumEntitlement(t 
 	ctx := context.Background()
 	confirmed := domain.MediaStudentStatusConfirmed
 	require.NoError(t, db.Create(&domain.GrowthMediaStudent{
-		MediaID: testAlbumMediaA1, StudentID: testAlbumStudentA, Status: &confirmed,
+		MediaID: testAlbumMediaA1, StudentID: testAlbumStudentA, ManualConfirmed: true, Status: &confirmed,
 	}).Error)
 	require.NoError(t, db.Create(&domain.Album{
 		SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: testAlbumID}},
@@ -648,7 +660,8 @@ func TestParentGrowthAlbum_DoesNotAggregateClassAlbumsWithoutAlbumEntitlement(t 
 		AlbumDate: time.Date(2026, 3, 18, 0, 0, 0, 0, time.Local), Status: domain.AlbumStatusPublished,
 	}).Error)
 	require.NoError(t, db.Create(&domain.AlbumPhoto{
-		BaseModel: domain.BaseModel{ID: testAlbumPhotoA}, AlbumID: testAlbumID,
+		SubjectsConfirmed: true,
+		BaseModel:         domain.BaseModel{ID: testAlbumPhotoA}, AlbumID: testAlbumID,
 		FileURL: "https://cdn.test/unauthorized-album.jpg", ThumbURL: "https://cdn.test/unauthorized-album-thumb.jpg",
 	}).Error)
 	pcalAddParticipants(t, db, testAlbumKG, testAlbumID, testAlbumStudentA)
