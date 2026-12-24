@@ -774,6 +774,10 @@ func (h *Handler) TeacherApplyClassRoster(c *gin.Context) {
 		return
 	}
 	data, err := h.teacherPortalSvc.ApplyClassRoster(c.Request.Context(), tc, id)
+	if errors.Is(err, service.ErrTeacherInvalidParams) {
+		response.ErrValidation(c, "全班点名需至少两名有效出镜幼儿，请在编辑中逐张点名")
+		return
+	}
 	if err != nil {
 		teacherPortalErr(c, err, "全班点名失败")
 		return

@@ -119,6 +119,56 @@ func TestPresentStudents_ConservativeAndExclusions(t *testing.T) {
 	assert.ElementsMatch(t, []uint64{ids[0], ids[2]}, data["list"], "按指定日期判定：昨日假排除 ids[0]，今日考勤不参与昨日判定")
 }
 
+func TestApplyClassRoster_CannotCreateSoloPhoto(t *testing.T) {
+	db, parents := setupAlbumFixture(t)
+	ctx := context.Background()
+	a, b, mid := testAlbumStudentA, testAlbumStudentB, testAlbumMediaA1
+	tc := &TeacherPortalContext{UserID: testAlbumTeacher, KindergartenID: testAlbumKG, ClassID: testAlbumClassA}
+	s := ptService(db)
+
+	// 当日名单中只有 A，快捷操作不得把大合影变成 A 的单人照。
+	_, err := s.ApplyClassRoster(ctx, tc, mid)
+	require.ErrorIs(t, err, ErrTeacherInvalidParams)
+	var rows []domain.GrowthMediaStudent
+	require.NoError(t, db.Where("media_id = ?", mid).Find(&rows).Error)
+	require.Empty(t, rows)
+
+	// 名单有两人，但老师已经拒绝了 B。快捷操作必须回滚 A 的确认，并保留拒绝。
+	require.NoError(t, db.Model(&domain.Student{}).Where("id = ?", b).Update("class_id", tc.ClassID).Error)
+	rejected := domain.MediaStudentStatusRejected
+	require.NoError(t, db.Create(&domain.GrowthMediaStudent{MediaID: mid, StudentID: b, Status: &rejected}).Error)
+	_, err = s.ApplyClassRoster(ctx, tc, mid)
+	require.ErrorIs(t, err, ErrTeacherInvalidParams)
+	require.NoError(t, db.Where("media_id = ?", mid).Find(&rows).Error)
+	require.Len(t, rows, 1)
+	require.Equal(t, b, rows[0].StudentID)
+	require.Equal(t, &rejected, rows[0].Status)
+
+	// 既有人工点名和软删后恢复的点名均不能把旧的单人照凭据带入全班操作。
+	confirmed := domain.MediaStudentStatusConfirmed
+	for _, sid := range []uint64{a, b} {
+		require.NoError(t, db.Create(&domain.GrowthMediaStudent{
+			MediaID: testAlbumMediaA2, StudentID: sid, Status: &confirmed, ManualConfirmed: true,
+		}).Error)
+	}
+	require.NoError(t, db.Where("media_id = ? AND student_id = ?", testAlbumMediaA2, b).Delete(&domain.GrowthMediaStudent{}).Error)
+	result, err := s.ApplyClassRoster(ctx, tc, testAlbumMediaA2)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []uint64{a, b}, result["named"])
+	require.NoError(t, db.Where("media_id = ?", testAlbumMediaA2).Find(&rows).Error)
+	require.Len(t, rows, 2)
+	for _, row := range rows {
+		require.False(t, row.ManualConfirmed)
+	}
+	// 即使后续名单只剩 A，也不能从全班操作推导 A 的单人照。
+	require.NoError(t, db.Where("media_id = ? AND student_id = ?", testAlbumMediaA2, b).Delete(&domain.GrowthMediaStudent{}).Error)
+	pc, err := parents.ResolveContext(ctx, testAlbumParent, testAlbumKG, &a)
+	require.NoError(t, err)
+	detail, err := parents.GrowthFeedDetail(ctx, pc, testAlbumLogA)
+	require.NoError(t, err)
+	require.Empty(t, detail["media"])
+}
+
 func TestApplyClassRoster_UnionPreservesRejectedAndManual(t *testing.T) {
 	db := openPTTestDB(t)
 	ctx := context.Background()

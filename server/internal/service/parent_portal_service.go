@@ -659,7 +659,7 @@ func (s *ParentPortalService) confirmedMediaStudents(ctx context.Context, mediaI
 		Select("media_id, MAX(student_id) AS student_id").
 		Where("media_id IN ?", mediaIDs).
 		Group("media_id").
-		Having("COUNT(*) = 1 AND MAX(status) = ? AND MAX(is_auto) = 0", domain.MediaStudentStatusConfirmed).
+		Having("COUNT(*) = 1 AND MAX(status) = ? AND MAX(is_auto) = 0 AND MAX(manual_confirmed) = 1", domain.MediaStudentStatusConfirmed).
 		Scan(&rows).Error; err != nil {
 		return nil, err
 	}

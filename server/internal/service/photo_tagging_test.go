@@ -114,7 +114,7 @@ func TestConfirmedMediaStudents_OnlyConfirmed(t *testing.T) {
 	confirmed := domain.MediaStudentStatusConfirmed
 	rejected := domain.MediaStudentStatusRejected
 	suggested := domain.MediaStudentStatusSuggested
-	require.NoError(t, db.Create(&domain.GrowthMediaStudent{MediaID: mid, StudentID: ptTestBase + 21, Status: &confirmed}).Error)
+	require.NoError(t, db.Create(&domain.GrowthMediaStudent{MediaID: mid, StudentID: ptTestBase + 21, ManualConfirmed: true, Status: &confirmed}).Error)
 	require.NoError(t, db.Create(&domain.GrowthMediaStudent{MediaID: mid, StudentID: ptTestBase + 22, Status: nil}).Error) // 存量行：NULL=确认
 	require.NoError(t, db.Create(&domain.GrowthMediaStudent{MediaID: mid, StudentID: ptTestBase + 23, Status: &suggested, IsAuto: true}).Error)
 	require.NoError(t, db.Create(&domain.GrowthMediaStudent{MediaID: mid, StudentID: ptTestBase + 24, Status: &rejected}).Error)

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	"kindergarten-server/internal/domain"
 )
@@ -34,13 +35,16 @@ func TestGrowthMediaOnlyManualSoloAcrossParentViews(t *testing.T) {
 		{"suggestion", a, &pending, true, nil, false},
 		{"automatic", a, &confirmed, true, nil, false},
 		{"rejected", a, &rejected, false, nil, false},
+		{"unknown-source", a, &confirmed, false, nil, false},
 		{"solo", a, &confirmed, false, nil, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, mid := range []uint64{testAlbumMediaA1, testAlbumMediaAInd} {
 				require.NoError(t, db.Unscoped().Where("media_id = ?", mid).Delete(&domain.GrowthMediaStudent{}).Error)
-				if tc.id != 0 {
-					require.NoError(t, db.Create(&domain.GrowthMediaStudent{MediaID: mid, StudentID: tc.id, Status: tc.status, IsAuto: tc.auto}).Error)
+				if tc.show {
+					require.NoError(t, db.Transaction(func(tx *gorm.DB) error { return rebuildMediaStudents(ctx, tx, mid, []uint64{a}) }))
+				} else if tc.id != 0 {
+					require.NoError(t, db.Create(&domain.GrowthMediaStudent{MediaID: mid, StudentID: tc.id, Status: tc.status, IsAuto: tc.auto, ManualConfirmed: tc.name != "unknown-source"}).Error)
 				}
 				if tc.second != nil {
 					require.NoError(t, db.Create(&domain.GrowthMediaStudent{MediaID: mid, StudentID: b, Status: tc.second}).Error)

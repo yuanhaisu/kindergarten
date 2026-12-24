@@ -90,6 +90,7 @@ func (GrowthMedia) TableName() string { return "growth_media" }
 // status：0=建议（AI 识别、待老师确认）1=确认（对家长端生效）2=拒绝（不再提示）。
 // 人工点名直接 status=1；存量行 status 为 NULL 视为确认（兼容旧数据）。
 type GrowthMediaStudent struct {
+	ManualConfirmed bool `json:"-" gorm:"not null;default:false"` // 仅老师明确提交出镜名单时有效，历史和全班快捷名单均不作为单人照凭据。
 	BaseModel
 	MediaID    uint64   `json:"media_id" gorm:"not null;uniqueIndex:idx_media_student"`
 	StudentID  uint64   `json:"student_id" gorm:"not null;uniqueIndex:idx_media_student"`

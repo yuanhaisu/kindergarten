@@ -207,7 +207,7 @@ func setupSyncFixture(t *testing.T) (*gorm.DB, *ParentPortalService) {
 	confirmed := domain.MediaStudentStatusConfirmed
 	for _, mid := range []uint64{testSyncMediaClassOn, testSyncMediaIndOnA, testSyncMediaIndOffA} {
 		require.NoError(t, db.Create(&domain.GrowthMediaStudent{
-			MediaID: mid, StudentID: testSyncStudentA, Status: &confirmed,
+			MediaID: mid, StudentID: testSyncStudentA, ManualConfirmed: true, Status: &confirmed,
 		}).Error)
 	}
 
@@ -472,7 +472,7 @@ func TestGrowthSyncToFeed_TransferredStudentKeepsIndividualHistory(t *testing.T)
 	})
 	media := createSyncMediaForLog(t, db, logID)
 	confirmed := domain.MediaStudentStatusConfirmed
-	require.NoError(t, db.Create(&domain.GrowthMediaStudent{MediaID: media.ID, StudentID: testSyncStudentA, Status: &confirmed}).Error)
+	require.NoError(t, db.Create(&domain.GrowthMediaStudent{MediaID: media.ID, StudentID: testSyncStudentA, ManualConfirmed: true, Status: &confirmed}).Error)
 	t.Cleanup(func() { db.Unscoped().Where("media_id = ?", media.ID).Delete(&domain.GrowthMediaStudent{}) })
 
 	require.NoError(t, db.Model(&domain.Student{}).Where("id = ?", testSyncStudentA).

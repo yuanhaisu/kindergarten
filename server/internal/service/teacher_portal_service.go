@@ -1495,7 +1495,7 @@ func rebuildMediaStudents(ctx context.Context, db *gorm.DB, mediaID uint64, stud
 	}
 	for _, sid := range ids {
 		if err := db.WithContext(ctx).Exec(
-			"INSERT INTO growth_media_students (media_id, student_id, is_auto, status, confidence, created_at, updated_at, deleted_at) VALUES (?, ?, 0, ?, NULL, NOW(3), NOW(3), NULL) ON DUPLICATE KEY UPDATE is_auto = 0, status = VALUES(status), confidence = NULL, deleted_at = NULL, updated_at = NOW(3)",
+			"INSERT INTO growth_media_students (media_id, student_id, is_auto, status, manual_confirmed, confidence, created_at, updated_at, deleted_at) VALUES (?, ?, 0, ?, 1, NULL, NOW(3), NOW(3), NULL) ON DUPLICATE KEY UPDATE is_auto = 0, status = VALUES(status), manual_confirmed = 1, confidence = NULL, deleted_at = NULL, updated_at = NOW(3)",
 			mediaID, sid, domain.MediaStudentStatusConfirmed).Error; err != nil {
 			return err
 		}
@@ -1989,24 +1989,41 @@ func (s *TeacherPortalService) ApplyClassRoster(ctx context.Context, tc *Teacher
 	if err != nil {
 		return nil, err
 	}
-	// 状态保护：已拒绝（2）的行保持拒绝——老师此前的表态优先于批量默认。
-	// MySQL 的 ON DUPLICATE 赋值按书写顺序求值，后两行 IF 里的 status 已是本句更新后的值，
-	// 故 status=2 时三个字段全部保持不变（含软删态）；其余情况转确认并降级为人工（is_auto=0）。
-	for _, sid := range ids {
-		if err := s.db.WithContext(ctx).Exec(
-			"INSERT INTO growth_media_students (media_id, student_id, is_auto, status, confidence, created_at, updated_at, deleted_at) VALUES (?, ?, 0, ?, NULL, NOW(3), NOW(3), NULL) "+
-				"ON DUPLICATE KEY UPDATE status = IF(status = ?, status, VALUES(status)), is_auto = IF(status = ?, is_auto, 0), deleted_at = IF(status = ?, deleted_at, NULL), updated_at = NOW(3)",
-			mediaID, sid, domain.MediaStudentStatusConfirmed,
-			domain.MediaStudentStatusRejected, domain.MediaStudentStatusRejected, domain.MediaStudentStatusRejected).Error; err != nil {
-			return nil, err
-		}
+	if len(ids) < 2 {
+		return nil, ErrTeacherInvalidParams
 	}
-	// 回读最终名单（确认态 = NULL 或 1）下发：客户端据此直接渲染，不自行猜测并集——
-	// 客户端算不出「已拒绝不复活」，也看不见点名与到场名单之间的 TOCTOU 变化。
+	// 整批生效，避免中途失败留下单人名单。到场名单不证明照片出镜人，
+	// 包括恢复软删关联时都不得沿用逐图确认凭据。已拒绝的行仍保持拒绝。
 	var named []uint64
-	if err := s.db.WithContext(ctx).Model(&domain.GrowthMediaStudent{}).
-		Where("media_id = ? AND (status IS NULL OR status = ?)", mediaID, domain.MediaStudentStatusConfirmed).
-		Order("student_id ASC").Pluck("student_id", &named).Error; err != nil {
+	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for _, sid := range ids {
+			if err := tx.Exec(
+				"INSERT INTO growth_media_students (media_id, student_id, is_auto, status, manual_confirmed, confidence, created_at, updated_at, deleted_at) VALUES (?, ?, 0, ?, 0, NULL, NOW(3), NOW(3), NULL) "+
+					"ON DUPLICATE KEY UPDATE status = IF(status = ?, status, VALUES(status)), is_auto = IF(status = ?, is_auto, 0), deleted_at = IF(status = ?, deleted_at, NULL), manual_confirmed = 0, updated_at = NOW(3)",
+				mediaID, sid, domain.MediaStudentStatusConfirmed,
+				domain.MediaStudentStatusRejected, domain.MediaStudentStatusRejected, domain.MediaStudentStatusRejected).Error; err != nil {
+				return err
+			}
+		}
+		// 存量 NULL 仍在老师名单中展示，但不能据此凑足两名确认对象。
+		var rows []domain.GrowthMediaStudent
+		if err := tx.Select("student_id, status").
+			Where("media_id = ? AND (status IS NULL OR status = ?)", mediaID, domain.MediaStudentStatusConfirmed).
+			Order("student_id ASC").Find(&rows).Error; err != nil {
+			return err
+		}
+		confirmed := 0
+		for _, row := range rows {
+			named = append(named, row.StudentID)
+			if row.Status != nil {
+				confirmed++
+			}
+		}
+		if confirmed < 2 {
+			return ErrTeacherInvalidParams
+		}
+		return nil
+	}); err != nil {
 		return nil, err
 	}
 	return map[string]any{"present": len(ids), "named": named}, nil
