@@ -82,6 +82,29 @@ class Replay(unittest.TestCase):
             with self.assertRaises(ValueError):
                 timing(first,rows,83)
 
+    def test_growth_parallelism_and_modes(self):
+        first, rows = sample(84)
+        for row in rows[::2]:
+            row['stages'] = dict(login=1, rights=10, pair=12, overview=50, feed=48,
+                                 joined=51, vue=72, wx=83)
+        rows[2]['stages'].update(overview=44, feed=50)
+        summary = timing(first, rows, 84, growth=True)['growthStagesMs']
+        self.assertEqual(summary['path']['parallel']['first'], 38)
+        self.assertEqual(summary['path']['parallel']['median'], 38)
+        self.assertEqual(sum(x['first'] for x in summary['path'].values()), 105)
+        self.assertEqual(summary['overlapping']['feed']['first'], 36)
+        with self.assertRaises(ValueError):
+            timing(first, rows, 84)
+        del rows[2]['stages']
+        with self.assertRaises(ValueError):
+            timing(first, rows, 84, growth=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            before = run(Path(tmp), 83)
+            after = run(Path(tmp), 84)
+            after[1]['growthBreakdown'] = True
+            with self.assertRaises(ValueError):
+                compare(before,after)
+
     def test_pss(self):
         points = [dict(t=i+1,pid=3,pssKiB=100+i) for i in range(20)]
         self.assertEqual(memory({'a':points})['a']['median'],109.5)

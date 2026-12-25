@@ -10,19 +10,27 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import capture as c
+from breakdown import STAGES, check_mode, validate
 
 
-def frame(seq=1, batch=82, data=101, render=116, page=None, start=1):
+def frame(seq=1, batch=82, data=101, render=116, page=None, start=1, stages=()):
     im = Image.new("RGB", c.SIZE, "white")
     im.putpixel(((94, 359)[(seq-start) % 2], 2490), (207, 217, 197))
-    for y, magic, a, b in [(306, 167, 77 if seq == 1 else 65535, render),
-                           (342, 184, data, 65535 if seq == start else 173)]:
+    height = 18 if stages else 36
+    lines = [(306, 167, 77 if seq == 1 else 65535, render),
+             (306+height, 184, data, 65535 if seq == start else 173)]
+    lines.extend((344 + i*20, 0xC1 + i, a, b)
+                 for i, (a, b) in enumerate(zip(stages[::2], stages[1::2])))
+    for y, magic, a, b in lines:
         raw = bytes([magic, batch, seq, page or 1+(seq-start) % 2, a >> 8, a & 255, b >> 8, b & 255])
         for i in range(64):
             bit = raw[i // 8] & (128 >> (i % 8))
             im.paste("#ff00ff" if bit else "#00ffff",
-                     (i*im.width//64, y, (i+1)*im.width//64, y+36))
+                     (i*im.width//64, y, (i+1)*im.width//64, y+height))
     return im
+
+
+STAMPS = (0, 36, 37, 96, 82, 98, 105, 111)
 
 
 class Fake(c.Probe):
@@ -52,10 +60,57 @@ class Fake(c.Probe):
 
     def read(self, batch, seq):
         self.guard()
-        return c.decode(frame(seq,batch=self.device_batch), batch, seq)
+        stages = STAMPS if self.device_batch == 84 and (seq-self.start) % 2 else ()
+        return c.decode(frame(seq, batch=self.device_batch, start=self.start, stages=stages),
+                        batch, seq, self.start)
 
 
 class Offline(unittest.TestCase):
+    def test_growth_stages(self):
+        for stamps in (STAMPS, (0, 1, 1, 5, 97, 101, 101, 116)):
+            row = c.decode(frame(2, batch=84, stages=stamps), 84, 2)
+            self.assertEqual(row["stages"], dict(zip(STAGES, stamps)))
+            check_mode(row, True)
+            self.assertRaises(ValueError, check_mode, row, False)
+            self.assertRaises(ValueError, check_mode, row, 1)
+            for key in STAGES:
+                for bad in (-1, 65535, True, None, "0", 0.0):
+                    self.assertRaises(ValueError, validate,
+                                      dict(row, stages={**row["stages"], key: bad}))
+            self.assertRaises(ValueError, validate, dict(row, stages={}))
+            self.assertRaises(ValueError, validate, dict(row, stages={**row["stages"], "x": 0}))
+        self.assertRaises(ValueError, check_mode, c.decode(frame(2), 82, 2), True)
+        self.assertRaises(ValueError, c.decode, frame(stages=STAMPS), 82, 1)
+        for n in (2, 4, 6):
+            self.assertRaises(ValueError, c.decode, frame(2, stages=STAMPS[:n]), 82, 2)
+        for i, value in enumerate((37, 38, 83, 99, 36, 102, 100, 117)):
+            stamps = list(STAMPS)
+            stamps[i] = value
+            self.assertRaises(ValueError, c.decode, frame(2, stages=stamps), 82, 2)
+        im = frame(2, batch=84, stages=STAMPS)
+        im.paste(frame(2, batch=83, stages=STAMPS).crop((0,364,1136,382)), (0,364))
+        self.assertRaises(ValueError, c.decode, im, 84, 2)
+
+    @patch("capture.time.sleep", return_value=None)
+    def test_stage_mode(self, _sleep):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            Fake(84).run(out, 84, start=2, growth_breakdown=True)
+            rows = [json.loads(s) for s in (out/"tabs.jsonl").read_text().splitlines()]
+            self.assertEqual(len(rows), 22)
+            self.assertEqual([r["seq"] for r in rows if "stages" in r], list(range(3, 24, 2)))
+        for batch, mode in ((84, False), (82, True)):
+            with tempfile.TemporaryDirectory() as tmp:
+                p = Fake(batch)
+                self.assertRaises(ValueError, p.run, Path(tmp), batch, growth_breakdown=mode)
+                self.assertEqual(len(p.taps), 1)
+                self.assertFalse((Path(tmp)/"complete.json").exists())
+
+    def test_truncated_extended_strip_is_not_legacy(self):
+        im = frame(2, stages=STAMPS)
+        im.paste("white", (0,344,1136,500))
+        self.assertRaises(ValueError, c.decode, im, 82, 2)
+
     def test_resumed_sequence(self):
         im = frame(2, start=2)
         self.assertRaises(ValueError, c.decode, im, 82, 1)

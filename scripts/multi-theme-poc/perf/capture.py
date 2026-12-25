@@ -1,5 +1,6 @@
 """Local LEM-AL00 timing build probe. Never persist screens or adb diagnostics."""
 import argparse
+from breakdown import STAGES, check_mode, validate
 from integrity import build_record, evidence, controls
 import io
 import json
@@ -58,18 +59,30 @@ def decode(im, batch, seq, start=1):
             word = (word << 1) | (r > g)
         return word
 
+    magic_ids = (0xA7, 0xB8, 0xC1, 0xC2, 0xC3, 0xC4)
     rows = {}
-    for y in range(1350):
+    for y in range(1420):
         word = line(y)
-        if word is not None and word >> 56 in (0xA7, 0xB8):
+        if word is not None and word >> 56 in magic_ids:
             rows.setdefault(word, []).append(y)
-    check(len(rows) == 2, "missing, noisy or duplicate strip")
-    (a, top), (b, bottom) = rows.items()
-    for word, ys, magic in ((a, top, 0xA7), (b, bottom, 0xB8)):
+    check(len(rows) == 2 or (page == 2 and len(rows) == 6), "missing, noisy or duplicate strip")
+    # 12 CSS px for legacy rows, 6 for expanded growth rows on this device.
+    # Reject a truncated six-row strip even if decoded under a legacy binding.
+    if len(rows) == 2 and page == 2:
+        check(min(map(len, rows.values())) >= 25, "short legacy growth strip")
+    words = list(rows)
+    a, b = words[:2]
+    top, bottom = rows[a], rows[b]
+    previous = None
+    for (word, ys), magic in zip(rows.items(), magic_ids):
         check(word >> 32 == (magic << 24 | batch << 16 | seq << 8 | page),
               "batch, sequence or page mismatch")
         check(len(ys) >= 5 and ys[-1]-ys[0]+1 == len(ys), "broken strip")
-    check(top[0] <= 1200 and bottom[-1]-top[0] < 150, "strip outside sample area")
+        if previous is not None:
+            check(0 < ys[0]-previous <= 12, "separated timing strips")
+        previous = ys[-1]
+    check(top[0] <= 1200 and bottom[-1]-top[0] < 150 and previous-top[0] < 210,
+          "strip outside sample area")
     show, render = (a >> 16) & 65535, a & 65535
     data, tap = (b >> 16) & 65535, b & 65535
     check(data <= render < 65535, "invalid render timing")
@@ -77,9 +90,14 @@ def decode(im, batch, seq, start=1):
         check(tap == 65535 and (start > 1 or show != 65535), "not initial launch")
     else:
         check(render <= tap < 65535, "missing or invalid tab tap")
-    return dict(y=top[0], batch=batch, seq=seq, page=page, render_ms=render,
-                data_ms=data, show_ms=None if show == 65535 else show,
-                tap_ms=None if tap == 65535 else tap)
+    row = dict(y=top[0], batch=batch, seq=seq, page=page, render_ms=render,
+               data_ms=data, show_ms=None if show == 65535 else show,
+               tap_ms=None if tap == 65535 else tap)
+    if len(words) == 6:
+        values = [(word >> shift) & 65535 for word in words[2:] for shift in (16, 0)]
+        row["stages"] = dict(zip(STAGES, values))
+        validate(row)
+    return row
 
 
 class Probe:
@@ -160,12 +178,17 @@ class Probe:
                     time.sleep(1.5)
         return pid
 
-    def run(self, out, batch, pss=False, start=1):
+    def run(self, out, batch, pss=False, start=1, growth_breakdown=False):
+        def checked_read(seq):
+            row = self.read(batch, seq)
+            check_mode(row, growth_breakdown)
+            return row
+
         check(1 <= start <= 233, "invalid initial sequence")
         self.start = start
         metadata = self.metadata()
         pid = self.host_pid()
-        last = self.read(batch, start)
+        last = checked_read(start)
         check(self.host_pid() == pid, "host changed during first frame")
         for filename, value in (("device.json", metadata), ("initial.json", last)):
             with (out / filename).open("x", encoding="utf8") as f:
@@ -174,17 +197,17 @@ class Probe:
             self.pss(out / "home1.jsonl", pid)
         with (out / "tabs.jsonl").open("x", encoding="utf8") as f:
             for seq in range(start+1, start+23):
-                check(self.read(batch, seq-1) == last, "unexpected pre-tap state")
+                check(checked_read(seq-1) == last, "unexpected pre-tap state")
                 check(self.host_pid() == pid, "host changed before tap")
                 self.guard()
                 self.adb("shell", "input", "tap", "438" if (seq-start) % 2 else "177", "2482")
                 time.sleep(2)
-                last = self.read(batch, seq)
+                last = checked_read(seq)
                 check(self.host_pid() == pid, "host changed after tap")
                 print(json.dumps(dict(**last, attempt=1)), file=f, flush=True)
         if pss:
             self.pss(out / "home2.jsonl", pid)
-            check(self.read(batch, start+22) == last, "final sample changed")
+            check(checked_read(start+22) == last, "final sample changed")
         check(self.host_pid() == pid, "host changed before sealing")
         with (out / "complete.json").open("x", encoding="utf8") as f:
             json.dump(dict(batch=batch, pss=pss), f)
@@ -206,6 +229,8 @@ def main():
         parser.error("resumed sessions require --observe")
     try:
         binding = build_record(ROOT, args.batch)
+        growth = binding.get("growthBreakdown", False)
+        check(type(growth) is bool, "invalid growthBreakdown flag")
         if args.observe:
             context = {"observationOnly": True}
             if args.resume_seq:
@@ -217,7 +242,7 @@ def main():
         for name, obj in (("binding.json", binding), ("context.json", context)):
             with (out / name).open("x", encoding="utf8") as stream:
                 json.dump(obj, stream)
-        Probe(args.serial).run(out, args.batch, args.pss, args.resume_seq or 1)
+        Probe(args.serial).run(out, args.batch, args.pss, args.resume_seq or 1, growth)
         check(binding == build_record(ROOT, args.batch), "binding changed")
         with (out / "seal.txt").open("x") as stream:
             stream.write(evidence(out, args.pss))
