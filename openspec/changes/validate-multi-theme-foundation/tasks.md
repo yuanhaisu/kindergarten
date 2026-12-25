@@ -4,10 +4,10 @@ P1 只交付提案。以下各组逐组留证，失败停止进入下一组。[P
 
 ## 1. 测试基准及证据
 
-- [ ] 1.1 [P] 按 docs/tests/TEST_CATALOG.md 规则补录 TC-NEW-MT-0001、TC-NEW-MT-0002、TC-NEW-MT-0003、TC-NEW-MT-0004、TC-NEW-MT-0005、TC-NEW-MT-0006、TC-NEW-MT-0007、TC-NEW-MT-0008、TC-NEW-MT-0009、TC-NEW-MT-0010、TC-NEW-MT-0011 并回填正式编号。
+- [x] 1.1 [P] 按 docs/tests/TEST_CATALOG.md 规则在 [MT 分册](../../../docs/tests/TEST_CATALOG-MT.md)补录（A12 已固定主目录文件哈希） TC-MT-0001、TC-MT-0002、TC-MT-0003、TC-MT-0004、TC-MT-0005、TC-MT-0006、TC-MT-0007、TC-MT-0008、TC-MT-0009、TC-MT-0010、TC-MT-0011 并回填正式编号。
 - [ ] 1.2 [P] 运行 npm run design:baseline 核实经典批准来源与现有依赖。固定隔离设备、构建和数据，采集双重性能预算基准。
-- [ ] 1.3 独立试验清单关联真实组件、配置、资源和截图。增加依赖变更、互换证据与意外回退负例。
-- [ ] 1.4 验证 parent 中 npm run build:mp-weixin，对照 design-evidence 逐场景核验隔离夹具样本，保留正式锁。
+- [x] 1.3 独立试验清单关联真实组件、配置、资源和截图。增加依赖变更、互换证据与意外回退负例。
+- [x] 1.4 验证 parent 中 npm run build:mp-weixin，对照 design-evidence 逐场景核验隔离夹具样本，保留正式锁。
 
 ## 2. Token 与本地配置
 
