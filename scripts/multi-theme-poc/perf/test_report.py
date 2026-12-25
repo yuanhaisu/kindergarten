@@ -47,6 +47,41 @@ class Replay(unittest.TestCase):
         with self.assertRaises(ValueError):
             timing(first,rows[:-1],82)
 
+    def test_observation_cannot_be_paired(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            run(folder, 83)
+            (folder/'context.json').write_text('{"observationOnly":true}')
+            with self.assertRaises(ValueError):
+                replay(folder, 83)
+            (folder/'seal.txt').write_text(evidence(folder, False))
+            self.assertTrue(replay(folder, 83)['observationOnly'])
+            with self.assertRaises(ValueError):
+                paired(folder)
+            (folder/'complete.json').unlink()
+            with self.assertRaises(FileNotFoundError):
+                replay(folder, 83)
+
+    def test_resume_has_no_launch_metrics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            run(folder,83)
+            first, rows = sample(83)
+            for r in [first] + rows:
+                r['seq'] += 1
+                r['show_ms'] = None
+            (folder/'initial.json').write_text(json.dumps(first))
+            (folder/'tabs.jsonl').write_text('\n'.join(map(json.dumps,rows)))
+            (folder/'context.json').write_text('{"observationOnly":true,"resumeSeq":2}')
+            (folder/'seal.txt').write_text(evidence(folder,False))
+            result = replay(folder,83)
+            self.assertEqual(result['resumeSeq'],2)
+            self.assertFalse(any(key.startswith('launch') for key in result))
+            with self.assertRaises(ValueError):
+                paired(folder)
+            with self.assertRaises(ValueError):
+                timing(first,rows,83)
+
     def test_pss(self):
         points = [dict(t=i+1,pid=3,pssKiB=100+i) for i in range(20)]
         self.assertEqual(memory({'a':points})['a']['median'],109.5)

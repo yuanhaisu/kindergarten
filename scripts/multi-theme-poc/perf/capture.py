@@ -39,10 +39,10 @@ def output_path(path):
     return target
 
 
-def decode(im, batch, seq):
+def decode(im, batch, seq, start=1):
     check(im.size == SIZE, "unexpected screen geometry")
     pixels = im.convert("RGB").load()
-    page = 2 - seq % 2
+    page = 1 + (seq - start) % 2
     for j, x in enumerate((94, 359, 625, 896), 1):
         expected = (207, 217, 197) if page == j else (255, 255, 255)
         check(all(abs(a-b) < 6 for a, b in zip(pixels[x, 2490], expected)), "tab mismatch")
@@ -73,8 +73,8 @@ def decode(im, batch, seq):
     show, render = (a >> 16) & 65535, a & 65535
     data, tap = (b >> 16) & 65535, b & 65535
     check(data <= render < 65535, "invalid render timing")
-    if seq == 1:
-        check(tap == 65535 and show != 65535, "not initial launch")
+    if seq == start:
+        check(tap == 65535 and (start > 1 or show != 65535), "not initial launch")
     else:
         check(render <= tap < 65535, "missing or invalid tab tap")
     return dict(y=top[0], batch=batch, seq=seq, page=page, render_ms=render,
@@ -118,19 +118,28 @@ class Probe:
         raw = self.adb("exec-out", "screencap", "-p")
         self.guard()
         with Image.open(io.BytesIO(raw)) as im:
-            return decode(im, batch, seq)
+            return decode(im, batch, seq, self.start)
 
     def host_pid(self):
         self.guard()
         current = self.adb("shell", "pidof", "com.tencent.mm:appbrand0").strip()
         check(re.fullmatch(rb"[1-9]\d*", current), "missing host")
+        activities = self.adb("shell", "dumpsys", "activity", "activities")
+        active = [s.strip() for s in activities.splitlines() if b"mResumedActivity:" in s]
+        component = rb"com\.tencent\.mm/(?:com\.tencent\.mm)?\.plugin\.appbrand\.ui\.AppBrandUI01"
+        match = len(active) == 1 and re.match(
+            rb"mResumedActivity:\s+ActivityRecord\{([0-9a-fA-F]+) u0 " + component + rb"\s", active[0])
+        check(match, "unexpected resumed activity")
+        token = match[1]
+        if not hasattr(self, "activity_token"):
+            self.activity_token = token
+        check(token == self.activity_token, "resumed activity changed")
         top = self.adb("shell", "dumpsys", "activity", "top")
-        lines = [line.strip() for line in top.splitlines()
-                 if line.strip().startswith(b"ACTIVITY ")]
-        check(len(lines) == 1 and re.match(
-            rb"ACTIVITY com\.tencent\.mm/(?:com\.tencent\.mm)?"
-            rb"\.plugin\.appbrand\.ui\.AppBrandUI01\s", lines[0]), "unexpected top activity")
+        lines = [s.strip() for s in top.splitlines()
+                 if re.match(rb"ACTIVITY " + component + rb"\s", s.strip())]
+        check(len(lines) == 1 and lines[0].split()[2:3] == [token], "unexpected top activity")
         check(re.findall(rb"\bpid=(\d+)\b", lines[0]) == [current], "foreground host mismatch")
+        self.guard()
         return int(current)
 
     def pss(self, output, pid=None):
@@ -151,24 +160,32 @@ class Probe:
                     time.sleep(1.5)
         return pid
 
-    def run(self, out, batch, pss=False):
+    def run(self, out, batch, pss=False, start=1):
+        check(1 <= start <= 233, "invalid initial sequence")
+        self.start = start
         metadata = self.metadata()
-        last = self.read(batch, 1)
+        pid = self.host_pid()
+        last = self.read(batch, start)
+        check(self.host_pid() == pid, "host changed during first frame")
         for filename, value in (("device.json", metadata), ("initial.json", last)):
             with (out / filename).open("x", encoding="utf8") as f:
                 json.dump(value, f)
-        pid = self.pss(out / "home1.jsonl") if pss else None
+        if pss:
+            self.pss(out / "home1.jsonl", pid)
         with (out / "tabs.jsonl").open("x", encoding="utf8") as f:
-            for seq in range(2, 24):
+            for seq in range(start+1, start+23):
                 check(self.read(batch, seq-1) == last, "unexpected pre-tap state")
+                check(self.host_pid() == pid, "host changed before tap")
                 self.guard()
-                self.adb("shell", "input", "tap", "177" if seq % 2 else "438", "2482")
+                self.adb("shell", "input", "tap", "438" if (seq-start) % 2 else "177", "2482")
                 time.sleep(2)
                 last = self.read(batch, seq)
+                check(self.host_pid() == pid, "host changed after tap")
                 print(json.dumps(dict(**last, attempt=1)), file=f, flush=True)
         if pss:
             self.pss(out / "home2.jsonl", pid)
-            check(self.read(batch, 23) == last, "final sample changed")
+            check(self.read(batch, start+22) == last, "final sample changed")
+        check(self.host_pid() == pid, "host changed before sealing")
         with (out / "complete.json").open("x", encoding="utf8") as f:
             json.dump(dict(batch=batch, pss=pss), f)
 
@@ -177,19 +194,30 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", required=True)
     parser.add_argument("--batch", required=True, type=batch_id)
-    parser.add_argument("--context", type=Path, required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--context", type=Path)
+    mode.add_argument("--observe", action="store_true",
+                      help="Uncontrolled smoke test, never eligible for paired comparison")
     parser.add_argument("--out", required=True)
     parser.add_argument("--pss", action="store_true", help="20 host PSS samples before/after in timing build")
+    parser.add_argument("--resume-seq", type=int, choices=range(2,234), metavar="N")
     args = parser.parse_args()
+    if args.resume_seq and not args.observe:
+        parser.error("resumed sessions require --observe")
     try:
         binding = build_record(ROOT, args.batch)
-        context = json.loads(args.context.read_text(encoding="utf-8-sig"))
-        controls(context)
+        if args.observe:
+            context = {"observationOnly": True}
+            if args.resume_seq:
+                context["resumeSeq"] = args.resume_seq
+        else:
+            context = json.loads(args.context.read_text(encoding="utf-8-sig"))
+            controls(context)
         out = output_path(args.out)
         for name, obj in (("binding.json", binding), ("context.json", context)):
             with (out / name).open("x", encoding="utf8") as stream:
                 json.dump(obj, stream)
-        Probe(args.serial).run(out, args.batch, args.pss)
+        Probe(args.serial).run(out, args.batch, args.pss, args.resume_seq or 1)
         check(binding == build_record(ROOT, args.batch), "binding changed")
         with (out / "seal.txt").open("x") as stream:
             stream.write(evidence(out, args.pss))

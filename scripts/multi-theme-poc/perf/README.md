@@ -50,3 +50,16 @@ python -B "$perf/report.py" _verify/run84 --against $originalRun
 - 时间单位毫秒，设备 Date.now 为墙钟。launchToAnchor 仅一次，从 App.onLaunch 到数据成功后 Vue nextTick、微信 nextTick、独立布局锚点回调。data_ms 与 render_ms 均从页面 onShow 开始，tap_ms 从底栏事件处理开始。启动间隔超出 16 位时后续 show_ms 为空。点击后的固定等待不计入页面时间。P95 按最近秩，10 点时等于最大值。
 - 对后十轮各方向 render_ms 中位数和 P95 增幅超过 10%，或任一阶段宿主 PSS 中位数增幅超过 15%，退出 2 提示调查。其他数据错误非零退出。退出 0 仅说明未触发相对预警。阈值借用[候选预算](../../../docs/architecture/multi-theme/validation.md)作为工程预警，须单独审批绝对预算。
 - 微信预览总大小另存，不能当作主包或编译目录大小。页面往返不等同于主题缓存切换，不能套用 200 ms 预算。真实冷启、首次可操作、完整渲染、弱网、跨园、长列表、多设备和重复会话仍须专项验证。工具不授予正式放行。
+
+## 仅验证现场采集器
+
+在已核实的纯测试首页，若无法固定网络、基础库、缓存或测试数据版本，使用独立观察模式。它和 --context 互斥，拒绝成对比较。两种模式均核对前台窗口与宿主 PID，在每次点击前后复核。宿主须为与 AppBrandUI01 对应的 appbrand0。不要用观察模式绕过测试身份检查。
+
+```powershell
+python -B "$perf/capture.py" --serial $env:ANDROID_SERIAL --batch 83 --out _verify/observe83 --observe --pss
+python -B "$perf/report.py" _verify/observe83 --batch 83
+```
+
+复核 [P2-D 预算候选与准入](../../../docs/architecture/multi-theme/performance.md)。观察结果带 observationOnly 标记。对比命令对该样本应报错。
+
+热恢复后若已独立核实当前为测试首页和真实起始序号 N，可在 --observe 下增加 `--resume-seq N`（2 至 233）。新目录采集，保留 N 至 N+22 原始序号。首条必须为首页且没有底栏点击，后续严格交替。恢复报告不生成 launch 指标。禁止猜号、补点或把恢复当冷启。受控模式仍只允许从序号 1 开始。

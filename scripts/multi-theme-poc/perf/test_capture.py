@@ -12,12 +12,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import capture as c
 
 
-def frame(seq=1, batch=82, data=101, render=116, page=None):
+def frame(seq=1, batch=82, data=101, render=116, page=None, start=1):
     im = Image.new("RGB", c.SIZE, "white")
-    im.putpixel(((94, 359)[1-seq % 2], 2490), (207, 217, 197))
+    im.putpixel(((94, 359)[(seq-start) % 2], 2490), (207, 217, 197))
     for y, magic, a, b in [(306, 167, 77 if seq == 1 else 65535, render),
-                           (342, 184, data, 65535 if seq == 1 else 173)]:
-        raw = bytes([magic, batch, seq, page or 2-seq % 2, a >> 8, a & 255, b >> 8, b & 255])
+                           (342, 184, data, 65535 if seq == start else 173)]:
+        raw = bytes([magic, batch, seq, page or 1+(seq-start) % 2, a >> 8, a & 255, b >> 8, b & 255])
         for i in range(64):
             bit = raw[i // 8] & (128 >> (i % 8))
             im.paste("#ff00ff" if bit else "#00ffff",
@@ -30,6 +30,7 @@ class Fake(c.Probe):
         super().__init__("dummy-serial")
         self.window = b"mCurrentFocus=Window{abc u0 com.tencent.mm/.plugin.appbrand.ui.AppBrandUI01}"
         self.device_batch = device_batch; self.taps = []
+        self.resumed = b"mResumedActivity: ActivityRecord{abc u0 com.tencent.mm/.plugin.appbrand.ui.AppBrandUI01 t123}"
         self.pid = b"123"
         self.top = b"  ACTIVITY com.tencent.mm/.plugin.appbrand.ui.AppBrandUI01 abc pid=123"
         self.model = b"LEM-AL00"
@@ -42,7 +43,7 @@ class Fake(c.Probe):
             return self.pid
         return {
             "window": self.window,
-            "activity": self.top,
+            "activity": self.resumed if args[-1] == "activities" else self.top,
             "meminfo": b"[com.tencent.mm:appbrand0] TOTAL PSS: 600000",
             "package": b"versionName=8.0.0\n",
             "ro.build.version.release": b"12",
@@ -55,6 +56,15 @@ class Fake(c.Probe):
 
 
 class Offline(unittest.TestCase):
+    def test_resumed_sequence(self):
+        im = frame(2, start=2)
+        self.assertRaises(ValueError, c.decode, im, 82, 1)
+        row = c.decode(im, 82, 2, 2)
+        self.assertEqual((row["page"],row["tap_ms"],row["show_ms"]),(1,None,None))
+        for seq in range(3,25):
+            item = c.decode(frame(seq,start=2), 82, seq, 2)
+            self.assertEqual(item["page"], 1+seq%2)
+
     def test_fields(self):
         self.assertEqual(c.decode(frame(),82,1),
                          dict(y=306,batch=82,seq=1,page=1,show_ms=77,render_ms=116,
@@ -85,6 +95,18 @@ class Offline(unittest.TestCase):
         p.model = b"unknown"
         self.assertRaises(ValueError,p.guard)
 
+    def test_activity_identity(self):
+        p = Fake()
+        p.top += b"\n ACTIVITY other/.Page def pid=456"
+        self.assertEqual(p.host_pid(),123)
+        p.resumed = p.resumed.replace(b"abc", b"def")
+        self.assertRaises(ValueError,p.host_pid)
+        p = Fake()
+        p.top = p.top.replace(b"abc", b"def")
+        self.assertRaises(ValueError,p.host_pid)
+        p.resumed += b"\n" + p.resumed
+        self.assertRaises(ValueError,p.host_pid)
+
     def test_host_pid(self):
         p = Fake()
         top = p.top
@@ -99,7 +121,9 @@ class Offline(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             p = Fake()
-            with patch.object(p,"host_pid",side_effect=[123]*79+[124]):
+            def pid():
+                return 124 if (out/"home2.jsonl").exists() else 123
+            with patch.object(p,"host_pid",side_effect=pid):
                 self.assertRaises(ValueError,p.run,out,82,True)
             self.assertEqual(len((out/"tabs.jsonl").read_text().splitlines()),22)
             self.assertFalse((out/"complete.json").exists())
@@ -109,10 +133,18 @@ class Offline(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             p = Fake()
-            p.top = b""
             p.run(out,82)
             self.assertEqual(json.loads((out/"complete.json").read_text()),dict(batch=82,pss=False))
             self.assertFalse((out/"home1.jsonl").exists())
+
+    @patch("capture.time.sleep",return_value=None)
+    def test_pid_changed_without_pss(self, _sleep):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Fake()
+            with patch.object(p, "host_pid", side_effect=[123,123,124]):
+                self.assertRaises(ValueError, p.run, Path(tmp), 82)
+            self.assertEqual(p.taps, [])
+            self.assertFalse((Path(tmp)/"complete.json").exists())
 
     def test_output(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(c,"ROOT",Path(tmp).resolve()):

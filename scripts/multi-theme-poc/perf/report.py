@@ -24,11 +24,11 @@ def stats(values):
                 p95=ordered[math.ceil(len(values)*.95)-1], peak=ordered[-1])
 
 
-def timing(first, rows, batch):
+def timing(first, rows, batch, initial_seq=1):
     integer(batch, 1, 255)
     require(len(rows) == 22, 'expected 11 round trips')
     for index, row in enumerate([first] + rows):
-        require(integer(row['batch']) == batch and integer(row['seq']) == index+1
+        require(integer(row['batch']) == batch and integer(row['seq']) == index+initial_seq
                 and integer(row['page']) == index % 2 + 1, 'batch, sequence or page mismatch')
         require(integer(row['data_ms']) <= integer(row['render_ms']), 'invalid duration')
         if row['show_ms'] is not None:
@@ -37,10 +37,13 @@ def timing(first, rows, batch):
             require(integer(row['tap_ms']) >= row['render_ms'], 'invalid tap')
             integer(row['attempt'], 1, 3)
     require(first['tap_ms'] is None, 'unexpected initial tap')
-    start = integer(first['show_ms'])
-    result = dict(launchToShow=start, launchToData=start+first['data_ms'],
-                  launchToAnchor=start+first['render_ms'],
-                  retries=sum(r['attempt']-1 for r in rows))
+    result = dict(retries=sum(r['attempt']-1 for r in rows))
+    if initial_seq == 1:
+        start = integer(first['show_ms'])
+        result.update(launchToShow=start, launchToData=start+first['data_ms'],
+                      launchToAnchor=start+first['render_ms'])
+    else:
+        result['resumeSeq'] = initial_seq
     for i, page in enumerate(('growth', 'home')):
         result[page] = {key: dict(first=rows[i][key], **stats([r[key] for r in rows[2+i::2]]))
                         for key in ('data_ms', 'render_ms', 'tap_ms')}
@@ -69,16 +72,16 @@ def lines(file):
     return [json.loads(s) for s in file.read_text(encoding='utf8').splitlines()]
 
 
-def read_samples(folder, batch):
+def read_samples(folder, batch, initial_seq=1):
     initial = json.loads((folder/'initial.json').read_text(encoding='utf8'))
-    result = timing(initial, lines(folder/'tabs.jsonl'), batch)
+    result = timing(initial, lines(folder/'tabs.jsonl'), batch, initial_seq)
     groups = ['home1', 'home2']
     if any((folder/(g+'.jsonl')).exists() for g in groups):
         result['pssKiB'] = memory({g: lines(folder/(g+'.jsonl')) for g in groups})
     return result
 
 
-def paired(folder):
+def verified(folder, *, allow_observation=False):
     def read(name):
         return json.loads((folder/name).read_text(encoding='utf8'))
     binding = read('binding.json')
@@ -89,20 +92,30 @@ def paired(folder):
     require(done['batch'] == binding['batch'] and type(done['pss']) is bool, 'incomplete run')
     context = read('context.json')
     device = read('device.json')
-    controls = control_values(context)
+    observation = (isinstance(context, dict) and set(context) <= {'observationOnly','resumeSeq'}
+                   and context.get('observationOnly') is True)
+    require(not observation or allow_observation, 'observation is not a paired run')
+    controls = [] if observation else control_values(context)
     require((folder/'seal.txt').read_text().strip() == evidence(folder, done['pss']), 'changed evidence')
     controls += [device[k] for k in ('model','android','wechat','screen')]
     controls += [binding[k] for k in ('node','compiler','lock')]
     require(all(isinstance(c, str) and c.strip().lower() not in
                 ('', 'unknown','na','n/a','待定','未知') for c in controls), 'missing controls')
-    summary = read_samples(folder, binding['batch'])
+    initial_seq = integer(context['resumeSeq'], 2, 233) if 'resumeSeq' in context else 1
+    summary = read_samples(folder, binding['batch'], initial_seq)
     require(done['pss'] == ('pssKiB' in summary), 'PSS mode mismatch')
+    if observation:
+        summary['observationOnly'] = True
     return controls, binding, summary
+
+
+def paired(folder):
+    return verified(folder)
 
 
 def replay(folder, batch):
     if any((folder/name).exists() for name in ('binding.json','complete.json','device.json','context.json','seal.txt')):
-        _, binding, summary = paired(folder)
+        _, binding, summary = verified(folder, allow_observation=True)
         require(batch == binding['batch'], 'batch mismatch')
         return summary
     require(batch == 82, 'legacy replay only supports b82')
@@ -114,6 +127,7 @@ def replay(folder, batch):
 
 def compare(a, b):
     ca, ba, sa = a
+    require(not sa.get('observationOnly') and not b[2].get('observationOnly'), 'uncontrolled run')
     cb, bb, sb = b
     require(ca == cb and ('pssKiB' in sa) == ('pssKiB' in sb), 'different controls')
     require(ba['batch'] != bb['batch'] and ba['build'] != bb['build'], 'reused batch/build')
