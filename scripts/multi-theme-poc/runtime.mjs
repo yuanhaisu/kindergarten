@@ -21,6 +21,7 @@ export function createTrial({ assets, grants, supported, defaultColor, now, ttl 
   let session, school, student, seq = 0, childSeq = 0, revision = 0
   let active, pending, cached, preview
   const denied = new Set()
+  const holds = new Set()
   function fallback() {
     return Object.freeze({ school, revision: 0, effective: 'classic@1', ...presentation('classic@1'),
       primary: defaultColor, fallback: true })
@@ -33,6 +34,7 @@ export function createTrial({ assets, grants, supported, defaultColor, now, ttl 
       school = next
       seq++
       childSeq++
+      holds.clear()
       revision = 0
       pending = cached = preview = null
       active = school ? fallback() : null
@@ -80,6 +82,7 @@ export function createTrial({ assets, grants, supported, defaultColor, now, ttl 
   function refresh() {
     sync()
     if (!grants.get(school)?.includes('classic@1')) {
+      holds.clear()
       active = cached = pending = preview = null
       seq++
       childSeq++
@@ -97,6 +100,13 @@ export function createTrial({ assets, grants, supported, defaultColor, now, ttl 
       childSeq++
       preview = null
       refresh()
+    },
+    hold() {
+      refresh()
+      if (!active) return () => false
+      const id = Symbol()
+      holds.add(id)
+      return () => holds.delete(id)
     },
     begin() {
       refresh()
@@ -128,7 +138,7 @@ export function createTrial({ assets, grants, supported, defaultColor, now, ttl 
     },
     activate({ editing = false, uploading = false, submitting = false } = {}) {
       refresh()
-      if (!pending || editing || uploading || submitting) return false
+      if (!pending || holds.size || editing || uploading || submitting) return false
       active = pending
       pending = null
       cached = { value: active, until: now() + ttl }

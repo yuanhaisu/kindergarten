@@ -1,0 +1,28 @@
+{
+  "pages": [
+    {
+      "path": "pages/probe/index",
+      "style": {
+        "navigationBarTitleText": "Local kit lab"
+      }
+    },
+    {
+      "path": "pages/cache/index",
+      "style": {
+        "navigationBarTitleText": "Local cache lab"
+      }
+    }
+  ],
+  "tabBar": {
+    "list": [
+      {
+        "pagePath": "pages/probe/index",
+        "text": "Probe"
+      },
+      {
+        "pagePath": "pages/cache/index",
+        "text": "Cache"
+      }
+    ]
+  }
+}
