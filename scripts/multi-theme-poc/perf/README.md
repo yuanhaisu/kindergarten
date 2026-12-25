@@ -61,3 +61,5 @@ python -B "$perf/report.py" _verify/observe83 --batch 83
 ```
 
 复核 [P2-D 预算候选与准入](../../../docs/architecture/multi-theme/performance.md)。观察结果带 observationOnly 标记。对比命令对该样本应报错。
+
+热恢复后若已独立核实当前为测试首页和真实起始序号 N，可在 --observe 下增加 `--resume-seq N`（2 至 233）。新目录采集，保留 N 至 N+22 原始序号。首条必须为首页且没有底栏点击，后续严格交替。恢复报告不生成 launch 指标。禁止猜号、补点或把恢复当冷启。受控模式仍只允许从序号 1 开始。

@@ -70,7 +70,7 @@ try { & ./node_modules/.bin/uni.cmd build -p mp-weixin } finally { Pop-Location 
 
 ## P2-D 预算与现场复验
 
-[预算候选与 P3 准入](../architecture/multi-theme/performance.md)区分了华为历史调查线与待确认的正式目标。新增仅观察模式，设备前台与宿主 PID 逐次复核。模拟设备完成 b83 双行计时、切换、两组 PSS、摘要回放与拒绝配对反例。b83 的现场结果尚待补录，不能计入 1.2。继续前核对预览外传授权、纯测试身份与受控环境，按[复测说明](../../scripts/multi-theme-poc/perf/README.md)执行。
+[预算候选与 P3 准入](../architecture/multi-theme/performance.md)区分了华为历史调查线与待确认的正式目标。新增仅观察模式，设备前台与宿主 PID 逐次复核。模拟设备完成 b83 双行计时、切换、两组 PSS、摘要回放与拒绝配对反例。b83 已获授权生成预览，预览总计 1,784,614 字节。现场返回多条 Activity，旧检查在点按前停止。已改为核对唯一前台记录、活动标识和宿主 PID。另一次因前台不符中止。第三次因热恢复首页序号为 2 而拒绝按启动处理。前三次均无有效样本。第四次用明确的恢复序号完成 [b83 观察复验](../architecture/multi-theme/performance.md)，保留两个方向超调查线的发现。仅观察，不能计入受控配对或关闭 1.2。继续前核对预览授权、测试身份与受控环境，按[复测说明](../../scripts/multi-theme-poc/perf/README.md)执行。
 
 ## 尚未放行
 
