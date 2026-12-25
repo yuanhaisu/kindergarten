@@ -19,6 +19,44 @@ P0 [V3.1 候选](../architecture/multi-theme/README.md)及 P1 [首期提案](../
 4. 本轮独立样本实测 ClassicHome → ForestHome → ClassicHome，两个组件、颜色、资源及三张截图与本地清单匹配（381×823，仅用于隔离实验，不满足 390×844 正式标准），交换图像并重算摘要仍被拒绝。任务 1.3 只覆盖该样本，4.2 正式业务页面尚未验证。
 5. 独立样本只有 pages/probe/index，不是真实 01-home。页号、状态、版本和修订为合成输入。构建摘要只验证指定本地产物稳定，无法独立证明运行端与编译目录字节一致。独立参考记录须由采集方保管，不能防范记录和清单一起被替换。
 
+## P2-B 工程实验（基于 #352 合入点 046c62fa）
+
+本轮仅改 [本地试验](../../scripts/multi-theme-poc)，不将实验分支接入应用。停用时关闭独立样本，丢弃本地试验产物即可。不得上传、预览分发或运行对照构建。以下结果不完成任务 1.2，不进入第 2 组。未改设计锁、业务入口和正式门禁。
+
+### B1 编译目录差分
+
+在干净工作树用 Node 24.22.0、parent 锁文件安装依赖，保留已提交的 Token 产物。从仓库根目录执行 `node scripts/multi-theme-poc/benchmark.mjs`。每次在新建的 `_verify/size-*/` 内使用同一份源码副本和同一 parent 依赖目录，按 shared-ui 的分发规则补齐组件。只编译 production 模式 mp-weixin，不执行上传和后处理。结果写入 report.json，记录版本、锁、输入、路由、分包、各文件大小与摘要。原始差异完整保留，归一化只处理 WXSS 中约定格式的生成日期注释。不同源码目录可能产生不同 scoped 标识，跨批次不能直接比较摘要。
+
+| 同一批次 | 文件字节数 | 较上组变化 |
+| --- | ---: | --- |
+| A1/A2 原版两次 | 1,910,341 | 文件集及原始摘要一致 |
+| B 加静态注册表、读取选择和默认解析 | 1,910,737 | JS +396 |
+| C 再在副本首页注册两个 probe 组件和两份图标 | 1,914,456 | JS +645，JSON +184，WXML +500，WXSS +102，静态资源 +2,288 |
+
+本批次无分包，页面入口一致。B 未包含配置校验、网络、会话及缓存。C 图标为已有资源另存两份，不能据此估算完整主题。对照只测编译成本，与验证计划的三组产品体验对照分开。微信压缩包大小、余量、运行耗时与内存尚无结论。
+
+### B2 状态模型
+
+运行 `node --test scripts/multi-theme-poc/*.test.mjs`。TC-MT-0004/0006/0007/0008 追加三请求六种完成顺序、旧请求迟到、跨园回切、权限与资源失效、多个操作重叠及重复释放。默认及额外种子 314159、0、42、3746812291 各 1,000 步通过。失败输出种子、步号及末 30 次事件。PowerShell 设置 `$env:KIT_SEED='42'` 后重跑 runtime.test.mjs 可复现。随机序列覆盖发起、返回、挂起、释放、切园及激活，真实上传与换孩通知接线仍待验。
+
+### B3/B4 重建与取证
+
+1. 在全新 `_verify/lab3/src` 仅放本机授权测试用 manifest.json。设置独立项目名、启用 urlCheck。按上文安装本地 automator。每次重新编译都换新目录并重新 prepare。
+2. 根目录运行 `node scripts/multi-theme-poc/lab-build.mjs prepare _verify/lab3`。使用 parent 的 uni 编译器和绝对路径，输入该 src、输出同级 dist，例如在 PowerShell 子进程执行以下命令，结束后退出该子进程，避免环境变量影响后续构建。
+
+```powershell
+$env:UNI_INPUT_DIR = (Resolve-Path _verify/lab3/src).Path
+$env:UNI_OUTPUT_DIR = Join-Path $PWD '_verify/lab3/dist'
+Push-Location parent
+try { & ./node_modules/.bin/uni.cmd build -p mp-weixin } finally { Pop-Location }
+```
+
+3. 成功后运行 `node scripts/multi-theme-poc/lab-build.mjs seal _verify/lab3`，只在开发者工具用 auto 打开该 dist，端口 9718。初态运行 `node scripts/multi-theme-poc/lab-capture.mjs _verify/lab3 capture1`。超时仅限次重试截图，异常中断后重回初态，换新输出目录。完成后仅关闭该样本。
+
+本机 capture1 产物摘要前缀 eb6041ac993f。真实 tap 从 ClassicHome 切到 ForestHome，在第二个 Tab 切回后返回。校验父页变量、嵌套变量、scoped 同名样式、DnaCard 插槽、子组件计数重置、遮罩颜色及关闭、缓存页访问次数和列表 80→120→80 行（抽首、中、尾，未测滚动流畅度）。故意缺少一张图，实测 @error 切换至 forest.png 且 @load 成功。清单 fallback 表示套件回退，图片回退另计入 profile。三态原图均为 381×823，仅作试验，未达到正式 390×844 要求。首次用标签查询组件失败，改为查询全部 [u-i] 并核对组件路径。早期截图超时未纳入结果。
+
+采集前后复核输入和产物，排除 IDE 会改写的两个 project 配置。核对运行标记、路由、组件、颜色、资源及截图。离线拒绝过期标记和增删改名，现场拒绝两张图互换并重算摘要。需独立保管 reference.json。随机标记只识别不同准备批次，无法证明同一输入二次编译的运行字节，也不能防止参考和清单共同被换。实验仍使用合成页号、修订和版本，不构成真实页面、真机或正式 DNA 验收。
+
 ## 尚未放行
 
 `npm run design:baseline` 中 01-home 和 11-growth 均为“锁内源码相同”。[家长端历史锁](../design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json)于 2026-12-22 记录 #325 / #344 负责人批准登记 accepted。registry 未见独立 approved，首页候选 parent-daily-1217。历史批准不能替代当前构建证据。DNA 回放缺 design-build-session.json。设备只读预检为 LEM-AL00，未进微信，红米 8A 未测。需补受控构建证据，固定设备、数据及构建测量相对与绝对预算。首组仍有缺口，独立探针不等于已完成端侧接入、真机或正式视觉验收。未开始 P3。
