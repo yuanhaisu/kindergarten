@@ -1,0 +1,203 @@
+"""Local LEM-AL00 timing build probe. Never persist screens or adb diagnostics."""
+import argparse
+from integrity import build_record, evidence, controls
+import io
+import json
+import re
+import subprocess
+import time
+from pathlib import Path
+
+from PIL import Image
+
+
+ROOT = Path(__file__).resolve().parents[3]
+SIZE = (1136, 2690)
+FOCUS = re.compile(
+    rb"mCurrentFocus=Window\{([0-9a-fA-F]+) u0 com\.tencent\.mm/"
+    rb"(?:com\.tencent\.mm)?\.plugin\.appbrand\.ui\.AppBrandUI01\}"
+)
+
+
+def check(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def batch_id(value):
+    check(re.fullmatch(r"b?[1-9][0-9]{0,2}", value), "expected b1..b255")
+    num = int(value.lstrip("b"))
+    check(num <= 255, "invalid batch")
+    return num
+
+
+def output_path(path):
+    target = Path(path).resolve()
+    root = ROOT / "_verify"
+    check(root.resolve() == root and root in target.parents, "outside _verify")
+    target.mkdir(parents=True, exist_ok=False)
+    return target
+
+
+def decode(im, batch, seq):
+    check(im.size == SIZE, "unexpected screen geometry")
+    pixels = im.convert("RGB").load()
+    page = 2 - seq % 2
+    for j, x in enumerate((94, 359, 625, 896), 1):
+        expected = (207, 217, 197) if page == j else (255, 255, 255)
+        check(all(abs(a-b) < 6 for a, b in zip(pixels[x, 2490], expected)), "tab mismatch")
+
+    xs = [(2*i+1)*im.width // 128 for i in range(64)]
+
+    def line(y):
+        word = 0
+        for x in xs:
+            r, g, b = pixels[x, y]
+            if b < 215 or min(r, g) > 40 or max(r, g) < 215:
+                return None
+            word = (word << 1) | (r > g)
+        return word
+
+    rows = {}
+    for y in range(1350):
+        word = line(y)
+        if word is not None and word >> 56 in (0xA7, 0xB8):
+            rows.setdefault(word, []).append(y)
+    check(len(rows) == 2, "missing, noisy or duplicate strip")
+    (a, top), (b, bottom) = rows.items()
+    for word, ys, magic in ((a, top, 0xA7), (b, bottom, 0xB8)):
+        check(word >> 32 == (magic << 24 | batch << 16 | seq << 8 | page),
+              "batch, sequence or page mismatch")
+        check(len(ys) >= 5 and ys[-1]-ys[0]+1 == len(ys), "broken strip")
+    check(top[0] <= 1200 and bottom[-1]-top[0] < 150, "strip outside sample area")
+    show, render = (a >> 16) & 65535, a & 65535
+    data, tap = (b >> 16) & 65535, b & 65535
+    check(data <= render < 65535, "invalid render timing")
+    if seq == 1:
+        check(tap == 65535 and show != 65535, "not initial launch")
+    else:
+        check(render <= tap < 65535, "missing or invalid tab tap")
+    return dict(y=top[0], batch=batch, seq=seq, page=page, render_ms=render,
+                data_ms=data, show_ms=None if show == 65535 else show,
+                tap_ms=None if tap == 65535 else tap)
+
+
+class Probe:
+    def __init__(self, serial):
+        check(bool(serial.strip()), "device required")
+        self.serial = serial
+        self.focus = None
+
+    def adb(self, *args):
+        result = subprocess.run(["adb", "-s", self.serial, *args],
+                                capture_output=True, timeout=12)
+        check(result.returncode == 0, "adb failed")
+        return result.stdout
+
+    def guard(self):
+        model = self.adb("shell", "getprop", "ro.product.model").strip()
+        check(model == b"LEM-AL00", "unexpected device")
+        lines = [s.strip() for s in self.adb("shell", "dumpsys", "window").splitlines()
+                 if b"mCurrentFocus=" in s and s.strip() != b"mCurrentFocus=null"]
+        check(len(lines) == 1 and FOCUS.fullmatch(lines[0]), "unexpected focused window")
+        if self.focus is None:
+            self.focus = lines[0]
+        check(self.focus == lines[0], "window changed")
+
+    def metadata(self):
+        self.guard()
+        release = self.adb("shell", "getprop", "ro.build.version.release").strip()
+        package = self.adb("shell", "dumpsys", "package", "com.tencent.mm")
+        version = re.search(rb"\bversionName=([0-9.]+)\s", package)
+        check(version and re.fullmatch(rb"[0-9.]+", release), "unknown OS or WeChat version")
+        return dict(model="LEM-AL00", android=release.decode(), wechat=version[1].decode(),
+                    screen="1136x2690")
+
+    def read(self, batch, seq):
+        self.guard()
+        raw = self.adb("exec-out", "screencap", "-p")
+        self.guard()
+        with Image.open(io.BytesIO(raw)) as im:
+            return decode(im, batch, seq)
+
+    def host_pid(self):
+        self.guard()
+        current = self.adb("shell", "pidof", "com.tencent.mm:appbrand0").strip()
+        check(re.fullmatch(rb"[1-9]\d*", current), "missing host")
+        top = self.adb("shell", "dumpsys", "activity", "top")
+        lines = [line.strip() for line in top.splitlines()
+                 if line.strip().startswith(b"ACTIVITY ")]
+        check(len(lines) == 1 and re.match(
+            rb"ACTIVITY com\.tencent\.mm/(?:com\.tencent\.mm)?"
+            rb"\.plugin\.appbrand\.ui\.AppBrandUI01\s", lines[0]), "unexpected top activity")
+        check(re.findall(rb"\bpid=(\d+)\b", lines[0]) == [current], "foreground host mismatch")
+        return int(current)
+
+    def pss(self, output, pid=None):
+        with output.open("x", encoding="utf8") as stream:
+            for i in range(20):
+                current = self.host_pid()
+                if pid is None:
+                    pid = current
+                check(pid == current, "host restarted")
+                info = self.adb("shell", "dumpsys", "meminfo", str(pid))
+                value = re.search(rb"TOTAL PSS:\s+(\d+)", info)
+                check(b"[com.tencent.mm:appbrand0]" in info and value and int(value[1]) > 0,
+                      "unexpected host sample")
+                check(self.host_pid() == pid, "host changed during sample")
+                print(json.dumps(dict(t=time.time(), pid=pid, pssKiB=int(value[1]))),
+                      file=stream, flush=True)
+                if i < 19:
+                    time.sleep(1.5)
+        return pid
+
+    def run(self, out, batch, pss=False):
+        metadata = self.metadata()
+        last = self.read(batch, 1)
+        for filename, value in (("device.json", metadata), ("initial.json", last)):
+            with (out / filename).open("x", encoding="utf8") as f:
+                json.dump(value, f)
+        pid = self.pss(out / "home1.jsonl") if pss else None
+        with (out / "tabs.jsonl").open("x", encoding="utf8") as f:
+            for seq in range(2, 24):
+                check(self.read(batch, seq-1) == last, "unexpected pre-tap state")
+                self.guard()
+                self.adb("shell", "input", "tap", "177" if seq % 2 else "438", "2482")
+                time.sleep(2)
+                last = self.read(batch, seq)
+                print(json.dumps(dict(**last, attempt=1)), file=f, flush=True)
+        if pss:
+            self.pss(out / "home2.jsonl", pid)
+            check(self.read(batch, 23) == last, "final sample changed")
+        with (out / "complete.json").open("x", encoding="utf8") as f:
+            json.dump(dict(batch=batch, pss=pss), f)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--serial", required=True)
+    parser.add_argument("--batch", required=True, type=batch_id)
+    parser.add_argument("--context", type=Path, required=True)
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--pss", action="store_true", help="20 host PSS samples before/after in timing build")
+    args = parser.parse_args()
+    try:
+        binding = build_record(ROOT, args.batch)
+        context = json.loads(args.context.read_text(encoding="utf-8-sig"))
+        controls(context)
+        out = output_path(args.out)
+        for name, obj in (("binding.json", binding), ("context.json", context)):
+            with (out / name).open("x", encoding="utf8") as stream:
+                json.dump(obj, stream)
+        Probe(args.serial).run(out, args.batch, args.pss)
+        check(binding == build_record(ROOT, args.batch), "binding changed")
+        with (out / "seal.txt").open("x") as stream:
+            stream.write(evidence(out, args.pss))
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        # Subprocess exceptions can include the full command and device serial.
+        reason = str(exc) if type(exc) is ValueError else type(exc).__name__
+        raise SystemExit("Capture aborted; discard partial run: " + reason) from None
+
+
+if __name__ == "__main__":
+    main()

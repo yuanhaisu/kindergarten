@@ -1,0 +1,95 @@
+{
+  "observationOnly": true,
+  "source": "4be2d99bd9858d732c90b19f7b5625c426127731",
+  "device": "LEM-AL00",
+  "android": "12",
+  "wechat": "8.0.81",
+  "screen": "1136x2690",
+  "original": {
+    "build": "1cf4283405acd9a57e6dad08a6b0766163bb6fdc479df48541af4805fc5c6004",
+    "previewBytes": 1781445,
+    "pssKiB": {
+      "home1": {
+        "n": 20,
+        "median": 610247.0,
+        "p95": 620730,
+        "peak": 668277
+      },
+      "home2": {
+        "n": 20,
+        "median": 678947.0,
+        "p95": 679385,
+        "peak": 758037
+      },
+      "growth": {
+        "n": 20,
+        "median": 680144.5,
+        "p95": 680468,
+        "peak": 682861
+      },
+      "rest": {
+        "n": 20,
+        "median": 659280.0,
+        "p95": 660179,
+        "peak": 673547
+      }
+    }
+  },
+  "instrumented": {
+    "build": "6ae186dbb7311b1ddb974882b86aad833a95350cb2876cd426d2f8ee9c316fd3",
+    "batch": 82,
+    "previewBytes": 1819594,
+    "timingMs": {
+      "launchToShow": 77,
+      "launchToData": 362,
+      "launchToAnchor": 440,
+      "retries": 0,
+      "growth": {
+        "data_ms": {
+          "first": 196,
+          "n": 10,
+          "median": 102.0,
+          "p95": 118,
+          "peak": 118
+        },
+        "render_ms": {
+          "first": 259,
+          "n": 10,
+          "median": 128.0,
+          "p95": 141,
+          "peak": 141
+        },
+        "tap_ms": {
+          "first": 317,
+          "n": 10,
+          "median": 150.0,
+          "p95": 164,
+          "peak": 164
+        }
+      },
+      "home": {
+        "data_ms": {
+          "first": 64,
+          "n": 10,
+          "median": 62.5,
+          "p95": 69,
+          "peak": 69
+        },
+        "render_ms": {
+          "first": 87,
+          "n": 10,
+          "median": 84.0,
+          "p95": 90,
+          "peak": 90
+        },
+        "tap_ms": {
+          "first": 109,
+          "n": 10,
+          "median": 105.5,
+          "p95": 114,
+          "peak": 114
+        }
+      }
+    }
+  }
+}

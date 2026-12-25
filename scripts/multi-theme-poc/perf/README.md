@@ -1,0 +1,52 @@
+# 家长端真机性能复测
+
+仅用于隔离测试。工具不发布版本、不发送图片、不修改业务源码。使用 Node 24、Python 3.11+ 和 Pillow（本轮 12.0.0）。在仓库根目录运行。测试自动化还需要 ADB、微信开发者工具和授权测试身份。
+
+## 离线回放
+
+```powershell
+$perf = 'scripts/multi-theme-poc/perf'
+python -B -O -m unittest discover -s $perf
+node --test scripts/multi-theme-poc/*.test.mjs
+python -B "$perf/report.py" _verify/p2-timing/b82 --batch 82
+```
+
+最后一条仅适用于保管历史 initial.json、tabs.jsonl 的机器。历史目录仅核对统计与 [华为观测快照](huawei.json) 一致，无法认证原始字节，禁止作配对输入。新目录使用同一回放命令并换成对应目录和批次。
+
+## 新一对测试
+
+1. 从同一基准准备原版和候选版的独立、干净工作树。分别在 shared-design-tokens 和 parent 下按锁文件 npm ci。保留已跟踪 Token 输出。核对批准来源、测试账号、园所、孩子、权限、网络、温度与缓存策略。每次取不同的 1–255 批号，跨工作树也不得复用旧码。示例用 83 和 84。
+
+```powershell
+node scripts/multi-theme-poc/perf/build.mjs 83
+```
+
+构建复制 parent 源码和共享组件到新目录。插入点缺失或重复即停。只用 test 模式，复核域名校验及测试接口。结果在 `_verify/p2-timing/b83/`，dist 为预览项目，binding.json 保存输入和输出摘要。目录中的 node_modules 是指向 parent 依赖的链接。不要沿链接清理。预览前确认有该包的上传授权。只预览该 dist，真实发布和生产构建禁止使用此副本。IDE 改写文件导致摘要不符时保留失败证据并换新批次重建。
+
+2. 在各自工作树填写本地 `_verify/context.json`，值为核实过的匿名标识，禁止使用姓名、账号、口令或设备序列号。五项依次记录网络、合成数据和权限版本、微信基础库、缓存条件、同一设备的本地代号。另留温度、预览记录和异常审计。示意如下。
+
+```json
+{"network":"wifi-lab-A","fixture":"garden-A-child-1-parent-v1","baseLibrary":"3.x.y","cache":"warm","deviceAlias":"hw-A"}
+```
+
+3. 微信扫码，保持已登录的纯测试首页初态，等待出现双行色条。先核对 b83 属于本次构建。仅支持 LEM-AL00、1136×2690、AppBrandUI01 和当前底栏坐标。采集期间不操作手机。以下用本机设置的 ANDROID_SERIAL 明确选机，参数为空时停止。
+
+```powershell
+python -B "$perf/capture.py" --serial $env:ANDROID_SERIAL --batch 83 --out _verify/run83 --context _verify/context.json --pss
+python -B "$perf/report.py" _verify/run83 --batch 83
+```
+
+采集前后检查输入和输出。运行时仅凭双行批号、页号、序号和窗口校验，不能证明设备运行字节相同。前台检查与点击并非原子操作。截图只在内存中解码。只点首页和成长。11 轮往返，首轮单列。异常中断后保留现场，换新目录复测。可同时去掉两组的 --pss。开启时在同一计时构建切换前后各采 20 点前台宿主 PSS，核对 PID、Activity 和进程名。不得与无埋点原版内存直接比较。
+
+4. 第二个工作树重复以上步骤，替换批号和目录。对比时指定原版采集目录的绝对路径，完整保管目录和独立摘要。工具不会自动更新基准。
+
+```powershell
+python -B "$perf/report.py" _verify/run84 --against $originalRun
+```
+
+## 判断规则
+
+- 缺完成标记、摘要变动、同批或同包、设备或控制条件不一致、重试、缺样、错序、进程变化均拒绝配对。环境标签由执行人确认。摘要只用于发现意外错配，不能防止记录和摘要一起被替换。
+- 时间单位毫秒，设备 Date.now 为墙钟。launchToAnchor 仅一次，从 App.onLaunch 到数据成功后 Vue nextTick、微信 nextTick、独立布局锚点回调。data_ms 与 render_ms 均从页面 onShow 开始，tap_ms 从底栏事件处理开始。启动间隔超出 16 位时后续 show_ms 为空。点击后的固定等待不计入页面时间。P95 按最近秩，10 点时等于最大值。
+- 对后十轮各方向 render_ms 中位数和 P95 增幅超过 10%，或任一阶段宿主 PSS 中位数增幅超过 15%，退出 2 提示调查。其他数据错误非零退出。退出 0 仅说明未触发相对预警。阈值借用[候选预算](../../../docs/architecture/multi-theme/validation.md)作为工程预警，须单独审批绝对预算。
+- 微信预览总大小另存，不能当作主包或编译目录大小。页面往返不等同于主题缓存切换，不能套用 200 ms 预算。真实冷启、首次可操作、完整渲染、弱网、跨园、长列表、多设备和重复会话仍须专项验证。工具不授予正式放行。
