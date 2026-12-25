@@ -1,5 +1,6 @@
 """Offline replay. A comparison is a diagnostic, never a release approval."""
 import argparse
+from breakdown import check_mode
 from integrity import controls as control_values, evidence
 import json
 import math
@@ -24,10 +25,34 @@ def stats(values):
                 p95=ordered[math.ceil(len(values)*.95)-1], peak=ordered[-1])
 
 
-def timing(first, rows, batch, initial_seq=1):
+def split_stages(row):
+    s = row['stages']
+    data, anchor = row['data_ms'], row['render_ms']
+    later = max(s['overview'], s['feed'])
+    # Only the slower completion belongs on the critical path.
+    parts = dict(tabToShow=row['tap_ms']-anchor, setupLogin=s['login'],
+                 rights=s['rights']-s['login'], prepare=s['pair']-s['rights'],
+                 parallel=later-s['pair'], join=s['joined']-later,
+                 apply=data-s['joined'], vue=s['vue']-data,
+                 wx=s['wx']-s['vue'], anchor=anchor-s['wx'])
+    require(sum(parts.values()) == row['tap_ms'], 'stage total mismatch')
+    return parts
+
+
+def growth_stats(rows):
+    def describe(values):
+        return dict(first=values[0], mean=statistics.mean(values[1:]), **stats(values[1:]))
+    parts = [split_stages(row) for row in rows]
+    return dict(path={key: describe([p[key] for p in parts]) for key in parts[0]},
+                overlapping={key: describe([r['stages'][key]-r['stages']['pair'] for r in rows])
+                             for key in ('overview', 'feed')})
+
+
+def timing(first, rows, batch, initial_seq=1, growth=False):
     integer(batch, 1, 255)
     require(len(rows) == 22, 'expected 11 round trips')
     for index, row in enumerate([first] + rows):
+        check_mode(row, growth)
         require(integer(row['batch']) == batch and integer(row['seq']) == index+initial_seq
                 and integer(row['page']) == index % 2 + 1, 'batch, sequence or page mismatch')
         require(integer(row['data_ms']) <= integer(row['render_ms']), 'invalid duration')
@@ -47,6 +72,8 @@ def timing(first, rows, batch, initial_seq=1):
     for i, page in enumerate(('growth', 'home')):
         result[page] = {key: dict(first=rows[i][key], **stats([r[key] for r in rows[2+i::2]]))
                         for key in ('data_ms', 'render_ms', 'tap_ms')}
+    if growth:
+        result["growthStagesMs"] = growth_stats(rows[::2])
     return result
 
 
@@ -72,9 +99,9 @@ def lines(file):
     return [json.loads(s) for s in file.read_text(encoding='utf8').splitlines()]
 
 
-def read_samples(folder, batch, initial_seq=1):
+def read_samples(folder, batch, initial_seq=1, growth=False):
     initial = json.loads((folder/'initial.json').read_text(encoding='utf8'))
-    result = timing(initial, lines(folder/'tabs.jsonl'), batch, initial_seq)
+    result = timing(initial, lines(folder/'tabs.jsonl'), batch, initial_seq, growth)
     groups = ['home1', 'home2']
     if any((folder/(g+'.jsonl')).exists() for g in groups):
         result['pssKiB'] = memory({g: lines(folder/(g+'.jsonl')) for g in groups})
@@ -102,7 +129,7 @@ def verified(folder, *, allow_observation=False):
     require(all(isinstance(c, str) and c.strip().lower() not in
                 ('', 'unknown','na','n/a','待定','未知') for c in controls), 'missing controls')
     initial_seq = integer(context['resumeSeq'], 2, 233) if 'resumeSeq' in context else 1
-    summary = read_samples(folder, binding['batch'], initial_seq)
+    summary = read_samples(folder, binding['batch'], initial_seq, binding.get('growthBreakdown', False))
     require(done['pss'] == ('pssKiB' in summary), 'PSS mode mismatch')
     if observation:
         summary['observationOnly'] = True
@@ -129,6 +156,7 @@ def compare(a, b):
     ca, ba, sa = a
     require(not sa.get('observationOnly') and not b[2].get('observationOnly'), 'uncontrolled run')
     cb, bb, sb = b
+    require(ba.get('growthBreakdown', False) == bb.get('growthBreakdown', False), 'different probes')
     require(ca == cb and ('pssKiB' in sa) == ('pssKiB' in sb), 'different controls')
     require(ba['batch'] != bb['batch'] and ba['build'] != bb['build'], 'reused batch/build')
     require(not sa['retries'] and not sb['retries'], 'retry requires review')

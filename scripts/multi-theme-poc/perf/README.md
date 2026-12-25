@@ -63,3 +63,29 @@ python -B "$perf/report.py" _verify/observe83 --batch 83
 复核 [P2-D 预算候选与准入](../../../docs/architecture/multi-theme/performance.md)。观察结果带 observationOnly 标记。对比命令对该样本应报错。
 
 热恢复后若已独立核实当前为测试首页和真实起始序号 N，可在 --observe 下增加 `--resume-seq N`（2 至 233）。新目录采集，保留 N 至 N+22 原始序号。首条必须为首页且没有底栏点击，后续严格交替。恢复报告不生成 launch 指标。禁止猜号、补点或把恢复当冷启。受控模式仍只允许从序号 1 开始。
+
+## P2-E 成长页分段诊断
+
+仅对隔离构建启用 `node scripts/multi-theme-poc/perf/build.mjs 84 --growth`。批号仅示例，禁止覆盖旧目录或复用历史批号。首页保留两行，成长页输出六行。按上文核对 binding 和预览授权。初始页示例使用以下命令。
+
+```powershell
+python -B "$perf/capture.py" --serial $env:ANDROID_SERIAL --batch 84 --out _verify/growth84 --observe
+python -B "$perf/report.py" _verify/growth84 --batch 84
+```
+
+报告 growthStagesMs 的 path 按每条实际记录先求差，再对各段汇总。first 是本次首次进入成长，mean、median、p95 和 peak 只统计后十次。同一条的各段总和等于 tap_ms。比较首次额外耗时可减去后十次的均值，分位数不具有可加性。
+
+| 区间 | 解释 |
+| --- | --- |
+| tabToShow | 原生底栏 JS 事件至 onShow |
+| setupLogin | 同步底栏、初始化和等待 ensureLogin |
+| rights | 等待 loadEntitlements(true) 及 finally。可能沿用缓存，不能由耗时判断成功 |
+| prepare | 权益判断、当前幼儿和旧快照处理 |
+| parallel | 发起并行调用前至较晚的 Promise 完成回调 |
+| join | 较晚完成回调至 Promise.all 返回 |
+| apply | 回填概览、保护点赞状态、映射列表至业务成功 |
+| vue | 成功埋点至 Vue nextTick，包含后续同步收尾 |
+| wx | Vue 回调至 wx.nextTick |
+| anchor | 发起独立锚点布局查询至回调 |
+
+overlapping 中 overview 与 feed 从同一并行起点分别计时，包含服务、网络、重试及端侧调度，不得相加。六行入口点来自 loadData 首屏成功路径，不覆盖分页、失败、锁定或媒体解码。回调不代表真实绘制或用户首次可交互。时间仍取 Date.now。拒绝顺序异常、跨批串行、缺失扩展和不同埋点模式配对。保留双行协议兼容，扩展模式会增加调度和视图开销。

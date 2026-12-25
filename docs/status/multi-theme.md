@@ -72,6 +72,10 @@ try { & ./node_modules/.bin/uni.cmd build -p mp-weixin } finally { Pop-Location 
 
 [预算候选与 P3 准入](../architecture/multi-theme/performance.md)区分了华为历史调查线与待确认的正式目标。新增仅观察模式，设备前台与宿主 PID 逐次复核。模拟设备完成 b83 双行计时、切换、两组 PSS、摘要回放与拒绝配对反例。b83 已获授权生成预览，预览总计 1,784,614 字节。现场返回多条 Activity，旧检查在点按前停止。已改为核对唯一前台记录、活动标识和宿主 PID。另一次因前台不符中止。第三次因热恢复首页序号为 2 而拒绝按启动处理。前三次均无有效样本。第四次用明确的恢复序号完成 [b83 观察复验](../architecture/multi-theme/performance.md)，保留两个方向超调查线的发现。仅观察，不能计入受控配对或关闭 1.2。继续前核对预览授权、测试身份与受控环境，按[复测说明](../../scripts/multi-theme-poc/perf/README.md)执行。
 
+## P2-E 原版成长分段
+
+[华为 b84 分段诊断](../architecture/multi-theme/performance.md)完成 11 轮往返。首次成长 283 ms，未复现 b83 的 954 ms。热态权益与并发请求占点击总耗时 70.4%。首页与成长仍超调查线。下一步做受控原版复测，观察数据不作为配对基线，1.2 保持开放。
+
 ## 尚未放行
 
 `npm run design:baseline` 中 01-home 和 11-growth 均为“锁内源码相同”。[家长端历史锁](../design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json)于 2026-12-22 记录 #325 / #344 负责人批准登记 accepted。registry 未见独立 approved，首页候选 parent-daily-1217。历史批准不能替代当前构建证据。DNA 回放缺 design-build-session.json。早期只读预检后已完成上述华为单会话观测，红米 8A 尚无本试点性能样本。需补受控构建证据，固定设备、数据及构建测量相对与绝对预算。首组仍有缺口，独立探针不等于已完成端侧接入、真机或正式视觉验收。未开始 P3。
