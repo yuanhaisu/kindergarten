@@ -153,22 +153,28 @@ class Probe:
 
     def run(self, out, batch, pss=False):
         metadata = self.metadata()
+        pid = self.host_pid()
         last = self.read(batch, 1)
+        check(self.host_pid() == pid, "host changed during first frame")
         for filename, value in (("device.json", metadata), ("initial.json", last)):
             with (out / filename).open("x", encoding="utf8") as f:
                 json.dump(value, f)
-        pid = self.pss(out / "home1.jsonl") if pss else None
+        if pss:
+            self.pss(out / "home1.jsonl", pid)
         with (out / "tabs.jsonl").open("x", encoding="utf8") as f:
             for seq in range(2, 24):
                 check(self.read(batch, seq-1) == last, "unexpected pre-tap state")
+                check(self.host_pid() == pid, "host changed before tap")
                 self.guard()
                 self.adb("shell", "input", "tap", "177" if seq % 2 else "438", "2482")
                 time.sleep(2)
                 last = self.read(batch, seq)
+                check(self.host_pid() == pid, "host changed after tap")
                 print(json.dumps(dict(**last, attempt=1)), file=f, flush=True)
         if pss:
             self.pss(out / "home2.jsonl", pid)
             check(self.read(batch, 23) == last, "final sample changed")
+        check(self.host_pid() == pid, "host changed before sealing")
         with (out / "complete.json").open("x", encoding="utf8") as f:
             json.dump(dict(batch=batch, pss=pss), f)
 
@@ -177,14 +183,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", required=True)
     parser.add_argument("--batch", required=True, type=batch_id)
-    parser.add_argument("--context", type=Path, required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--context", type=Path)
+    mode.add_argument("--observe", action="store_true",
+                      help="Uncontrolled smoke test, never eligible for paired comparison")
     parser.add_argument("--out", required=True)
     parser.add_argument("--pss", action="store_true", help="20 host PSS samples before/after in timing build")
     args = parser.parse_args()
     try:
         binding = build_record(ROOT, args.batch)
-        context = json.loads(args.context.read_text(encoding="utf-8-sig"))
-        controls(context)
+        if args.observe:
+            context = {"observationOnly": True}
+        else:
+            context = json.loads(args.context.read_text(encoding="utf-8-sig"))
+            controls(context)
         out = output_path(args.out)
         for name, obj in (("binding.json", binding), ("context.json", context)):
             with (out / name).open("x", encoding="utf8") as stream:

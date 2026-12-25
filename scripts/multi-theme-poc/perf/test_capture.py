@@ -99,7 +99,9 @@ class Offline(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             p = Fake()
-            with patch.object(p,"host_pid",side_effect=[123]*79+[124]):
+            def pid():
+                return 124 if (out/"home2.jsonl").exists() else 123
+            with patch.object(p,"host_pid",side_effect=pid):
                 self.assertRaises(ValueError,p.run,out,82,True)
             self.assertEqual(len((out/"tabs.jsonl").read_text().splitlines()),22)
             self.assertFalse((out/"complete.json").exists())
@@ -109,10 +111,18 @@ class Offline(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             p = Fake()
-            p.top = b""
             p.run(out,82)
             self.assertEqual(json.loads((out/"complete.json").read_text()),dict(batch=82,pss=False))
             self.assertFalse((out/"home1.jsonl").exists())
+
+    @patch("capture.time.sleep",return_value=None)
+    def test_pid_changed_without_pss(self, _sleep):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Fake()
+            with patch.object(p, "host_pid", side_effect=[123,123,124]):
+                self.assertRaises(ValueError, p.run, Path(tmp), 82)
+            self.assertEqual(p.taps, [])
+            self.assertFalse((Path(tmp)/"complete.json").exists())
 
     def test_output(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(c,"ROOT",Path(tmp).resolve()):

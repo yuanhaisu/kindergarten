@@ -78,7 +78,7 @@ def read_samples(folder, batch):
     return result
 
 
-def paired(folder):
+def verified(folder, *, allow_observation=False):
     def read(name):
         return json.loads((folder/name).read_text(encoding='utf8'))
     binding = read('binding.json')
@@ -89,7 +89,10 @@ def paired(folder):
     require(done['batch'] == binding['batch'] and type(done['pss']) is bool, 'incomplete run')
     context = read('context.json')
     device = read('device.json')
-    controls = control_values(context)
+    observation = (isinstance(context, dict) and set(context) == {'observationOnly'}
+                   and context['observationOnly'] is True)
+    require(not observation or allow_observation, 'observation is not a paired run')
+    controls = [] if observation else control_values(context)
     require((folder/'seal.txt').read_text().strip() == evidence(folder, done['pss']), 'changed evidence')
     controls += [device[k] for k in ('model','android','wechat','screen')]
     controls += [binding[k] for k in ('node','compiler','lock')]
@@ -97,12 +100,18 @@ def paired(folder):
                 ('', 'unknown','na','n/a','待定','未知') for c in controls), 'missing controls')
     summary = read_samples(folder, binding['batch'])
     require(done['pss'] == ('pssKiB' in summary), 'PSS mode mismatch')
+    if observation:
+        summary['observationOnly'] = True
     return controls, binding, summary
+
+
+def paired(folder):
+    return verified(folder)
 
 
 def replay(folder, batch):
     if any((folder/name).exists() for name in ('binding.json','complete.json','device.json','context.json','seal.txt')):
-        _, binding, summary = paired(folder)
+        _, binding, summary = verified(folder, allow_observation=True)
         require(batch == binding['batch'], 'batch mismatch')
         return summary
     require(batch == 82, 'legacy replay only supports b82')
@@ -114,6 +123,7 @@ def replay(folder, batch):
 
 def compare(a, b):
     ca, ba, sa = a
+    require(not sa.get('observationOnly') and not b[2].get('observationOnly'), 'uncontrolled run')
     cb, bb, sb = b
     require(ca == cb and ('pssKiB' in sa) == ('pssKiB' in sb), 'different controls')
     require(ba['batch'] != bb['batch'] and ba['build'] != bb['build'], 'reused batch/build')

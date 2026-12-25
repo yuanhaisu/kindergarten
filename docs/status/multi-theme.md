@@ -68,6 +68,10 @@ try { & ./node_modules/.bin/uni.cmd build -p mp-weixin } finally { Pop-Location 
 - 新工具在独立工作树本地编译了 b83，复算历史两类观测，离线校验异常与比较规则。b83 未上传，工程化采集器尚未重新上机。保留旧工作树下本机证据，禁止提交原图、个人数据、二维码或原始记录。
 - 下一次同机对照须重采受控原版与候选。历史批次没有成对环境记录，不能作配对分母。绝对门槛、其他设备、长列表、弱网及真实主题增量仍待验证。任务 1.2 保持未完成。
 
+## P2-D 预算与现场复验
+
+[预算候选与 P3 准入](../architecture/multi-theme/performance.md)区分了华为历史调查线与待确认的正式目标。新增仅观察模式，设备前台与宿主 PID 逐次复核。模拟设备完成 b83 双行计时、切换、两组 PSS、摘要回放与拒绝配对反例。b83 的现场结果尚待补录，不能计入 1.2。继续前核对预览外传授权、纯测试身份与受控环境，按[复测说明](../../scripts/multi-theme-poc/perf/README.md)执行。
+
 ## 尚未放行
 
 `npm run design:baseline` 中 01-home 和 11-growth 均为“锁内源码相同”。[家长端历史锁](../design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json)于 2026-12-22 记录 #325 / #344 负责人批准登记 accepted。registry 未见独立 approved，首页候选 parent-daily-1217。历史批准不能替代当前构建证据。DNA 回放缺 design-build-session.json。早期只读预检后已完成上述华为单会话观测，红米 8A 尚无本试点性能样本。需补受控构建证据，固定设备、数据及构建测量相对与绝对预算。首组仍有缺口，独立探针不等于已完成端侧接入、真机或正式视觉验收。未开始 P3。
