@@ -4,6 +4,7 @@
 
 | 要解决的问题 | 先读 | 需要时再查 |
 | --- | --- | --- |
+| 多主题与园所品牌 | [阶段与交接](../status/multi-theme.md) | [候选架构](../architecture/multi-theme/README.md) |
 | 多会话分支、提交和公开推送 | [Git 交付约定](git-delivery.md) | [项目入口](../../AGENTS.md) |
 | 新问题分级、复现与排期 | [缺陷管理](defect-management.md) | [上线准备状态](../status/release-readiness.md) |
 | 版本冻结、验收和回滚 | [发布管理](release-management.md) | [设计基线](../design/governance.md) |
