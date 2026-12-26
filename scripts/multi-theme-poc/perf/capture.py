@@ -1,7 +1,7 @@
 """Local LEM-AL00 timing build probe. Never persist screens or adb diagnostics."""
 import argparse
 from breakdown import STAGES, check_mode, validate
-from integrity import build_record, evidence, controls
+from integrity import build_record, evidence, controls, validate_session, validate_battery, check_runtime
 import io
 import json
 import re
@@ -60,12 +60,16 @@ def decode(im, batch, seq, start=1):
         return word
 
     magic_ids = (0xA7, 0xB8, 0xC1, 0xC2, 0xC3, 0xC4)
+    extra = (0xD1, 0xD2) if page == 1 else (0xD2,)
     rows = {}
     for y in range(1420):
         word = line(y)
-        if word is not None and word >> 56 in magic_ids:
+        if word is not None and word >> 56 in magic_ids + (0xD1, 0xD2):
             rows.setdefault(word, []).append(y)
-    check(len(rows) == 2 or (page == 2 and len(rows) == 6), "missing, noisy or duplicate strip")
+    runtime = len(rows) == (4 if page == 1 else 7)
+    if runtime:
+        magic_ids = magic_ids[:2 if page == 1 else 6] + extra
+    check(runtime or len(rows) == 2 or (page == 2 and len(rows) == 6), "missing, noisy or duplicate strip")
     # 12 CSS px for legacy rows, 6 for expanded growth rows on this device.
     # Reject a truncated six-row strip even if decoded under a legacy binding.
     if len(rows) == 2 and page == 2:
@@ -93,6 +97,11 @@ def decode(im, batch, seq, start=1):
     row = dict(y=top[0], batch=batch, seq=seq, page=page, render_ms=render,
                data_ms=data, show_ms=None if show == 65535 else show,
                tap_ms=None if tap == 65535 else tap)
+    if runtime:
+        row["shape"] = words[-1] & 0xffffffff
+        if page == 1:
+            row["sdk"] = words[-2] & 0xffffffff
+        words = words[:-len(extra)]
     if len(words) == 6:
         values = [(word >> shift) & 65535 for word in words[2:] for shift in (16, 0)]
         row["stages"] = dict(zip(STAGES, values))
@@ -178,16 +187,35 @@ class Probe:
                     time.sleep(1.5)
         return pid
 
-    def run(self, out, batch, pss=False, start=1, growth_breakdown=False):
+    def battery(self):
+        raw = self.adb("shell", "dumpsys", "battery")
+        check(b"UPDATES STOPPED" not in raw.upper(), "battery updates disabled")
+        sample = {}
+        for field in ("level", "temperature", "status", "scale"):
+            values = re.findall(rb"(?m)^[ \t]*" + field.encode() + rb":[ \t]*(-?\d+)[ \t]*\r?$", raw)
+            check(len(values) == 1, "missing or ambiguous battery field")
+            sample[field] = int(values[0])
+        check(sample.pop("scale") == 100, "unexpected battery scale")
+        validate_battery(sample)
+        return sample
+
+    def run(self, out, batch, pss=False, start=1, growth_breakdown=False, series=False):
+        seen = {}
         def checked_read(seq):
             row = self.read(batch, seq)
             check_mode(row, growth_breakdown)
+            check_runtime(row, seen, series)
             return row
 
         check(1 <= start <= 233, "invalid initial sequence")
         self.start = start
         metadata = self.metadata()
         pid = self.host_pid()
+        done = dict(batch=batch, pss=pss)
+        if series:
+            check(start == 1, "series requires initial launch")
+            before = self.battery()
+            started = time.time_ns() // 1_000_000
         last = checked_read(start)
         check(self.host_pid() == pid, "host changed during first frame")
         for filename, value in (("device.json", metadata), ("initial.json", last)):
@@ -208,9 +236,13 @@ class Probe:
         if pss:
             self.pss(out / "home2.jsonl", pid)
             check(checked_read(start+22) == last, "final sample changed")
+        if series:
+            done["session"] = dict(startedMs=started, endedMs=time.time_ns() // 1_000_000,
+                                   pid=pid, before=before, after=self.battery())
+            validate_session(done["session"])
         check(self.host_pid() == pid, "host changed before sealing")
         with (out / "complete.json").open("x", encoding="utf8") as f:
-            json.dump(dict(batch=batch, pss=pss), f)
+            json.dump(done, f)
 
 
 def main():
@@ -224,25 +256,34 @@ def main():
     parser.add_argument("--out", required=True)
     parser.add_argument("--pss", action="store_true", help="20 host PSS samples before/after in timing build")
     parser.add_argument("--resume-seq", type=int, choices=range(2,234), metavar="N")
+    parser.add_argument("--series", action="store_true", help="Record controlled session boundaries")
     args = parser.parse_args()
+    if args.series and args.observe:
+        parser.error("series requires --context")
     if args.resume_seq and not args.observe:
         parser.error("resumed sessions require --observe")
     try:
         binding = build_record(ROOT, args.batch)
         growth = binding.get("growthBreakdown", False)
         check(type(growth) is bool, "invalid growthBreakdown flag")
+        check(binding.get("runtimeControls", False) is args.series, "runtime package requires --series")
+        if args.series:
+            check(growth, "series requires growth breakdown")
         if args.observe:
             context = {"observationOnly": True}
             if args.resume_seq:
                 context["resumeSeq"] = args.resume_seq
         else:
             context = json.loads(args.context.read_text(encoding="utf-8-sig"))
+            if args.series:
+                check("baseLibrary" not in context, "SDK measured by runtime")
+                context["baseLibrary"] = "from-strip"
             controls(context)
         out = output_path(args.out)
         for name, obj in (("binding.json", binding), ("context.json", context)):
             with (out / name).open("x", encoding="utf8") as stream:
                 json.dump(obj, stream)
-        Probe(args.serial).run(out, args.batch, args.pss, args.resume_seq or 1, growth)
+        Probe(args.serial).run(out, args.batch, args.pss, args.resume_seq or 1, growth, series=args.series)
         check(binding == build_record(ROOT, args.batch), "binding changed")
         with (out / "seal.txt").open("x") as stream:
             stream.write(evidence(out, args.pss))

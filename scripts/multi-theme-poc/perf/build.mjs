@@ -6,8 +6,10 @@ import { createRequire } from 'node:module'
 import { files, digest } from '../lab-build.mjs'
 import { checkEndpoints } from '../../check-miniapp-endpoints.mjs'
 import { growthPatches } from './growth.mjs'
+import { runtimePatches } from './runtime.mjs'
+const runtimeControls = process.argv[4] === '--runtime'
 const growthBreakdown = process.argv[3] === '--growth'
-assert(process.argv.length === 3 || (growthBreakdown && process.argv.length === 4))
+assert(process.argv.length === 3 || (growthBreakdown && process.argv.length === (runtimeControls ? 5 : 4)))
 const require = createRequire(import.meta.url)
 const git = (...args) => execFileSync('git',args,{encoding:'utf8'}).trim()
 assert.match(process.argv[2] ?? '', /^[1-9]\d{0,2}$/)
@@ -93,6 +95,7 @@ function labFinish(t,request){
  ])])
 }
 if (growthBreakdown) patch('pages/growth/index.vue', growthPatches)
+if (runtimeControls) for (const page of ['index','growth']) patch('pages/'+page+'/index.vue',runtimePatches(page))
 const input = digest(files(src))
 const dist = resolve(root,'dist')
 execFileSync(process.execPath,['node_modules/@dcloudio/vite-plugin-uni/bin/uni.js','build','-p','mp-weixin','--mode','test'],{
@@ -109,7 +112,7 @@ for(const page of ['index','growth']){
  assert(js.includes('mt-anchor-') && js.includes('labTap'))
 }
 const record={
- protocol:1,batch,growthBreakdown,sha:git('rev-parse','HEAD'),input,build:digest(files(dist)),
+ protocol:1,batch,growthBreakdown,...(runtimeControls ? { runtimeControls } : {}),sha:git('rev-parse','HEAD'),input,build:digest(files(dist)),
  node:process.version,compiler:require(resolve('parent/node_modules/@dcloudio/vite-plugin-uni/package.json')).version,
  lock:digest({'parent/package-lock.json':readFileSync('parent/package-lock.json')})
 }
