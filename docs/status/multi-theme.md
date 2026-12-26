@@ -76,6 +76,10 @@ try { & ./node_modules/.bin/uni.cmd build -p mp-weixin } finally { Pop-Location 
 
 [华为 b84 分段诊断](../architecture/multi-theme/performance.md)完成 11 轮往返。首次成长 283 ms，未复现 b83 的 954 ms。热态权益与并发请求占点击总耗时 70.4%。首页与成长仍超调查线。下一步做受控原版复测，观察数据不作为配对基线，1.2 保持开放。
 
+## P2-F 受控复测准备
+
+[多会话诊断](../architecture/multi-theme/performance.md)已完成 b85 本地构建、模拟器编码检查和华为只读预检。三会话汇总需同包、独立宿主及一致的运行条件，旧观察记录不补录。后台数据版本未确认，1.2 仍开放。
+
 ## 尚未放行
 
 `npm run design:baseline` 中 01-home 和 11-growth 均为“锁内源码相同”。[家长端历史锁](../design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json)于 2026-12-22 记录 #325 / #344 负责人批准登记 accepted。registry 未见独立 approved，首页候选 parent-daily-1217。历史批准不能替代当前构建证据。DNA 回放缺 design-build-session.json。早期只读预检后已完成上述华为单会话观测，红米 8A 尚无本试点性能样本。需补受控构建证据，固定设备、数据及构建测量相对与绝对预算。首组仍有缺口，独立探针不等于已完成端侧接入、真机或正式视觉验收。未开始 P3。

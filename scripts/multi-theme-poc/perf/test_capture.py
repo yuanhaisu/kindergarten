@@ -13,7 +13,7 @@ import capture as c
 from breakdown import STAGES, check_mode, validate
 
 
-def frame(seq=1, batch=82, data=101, render=116, page=None, start=1, stages=()):
+def frame(seq=1, batch=82, data=101, render=116, page=None, start=1, stages=(), runtime=False):
     im = Image.new("RGB", c.SIZE, "white")
     im.putpixel(((94, 359)[(seq-start) % 2], 2490), (207, 217, 197))
     height = 18 if stages else 36
@@ -21,6 +21,12 @@ def frame(seq=1, batch=82, data=101, render=116, page=None, start=1, stages=()):
              (306+height, 184, data, 65535 if seq == start else 173)]
     lines.extend((344 + i*20, 0xC1 + i, a, b)
                  for i, (a, b) in enumerate(zip(stages[::2], stages[1::2])))
+    if runtime:
+        if not stages:
+            lines.append((378, 0xD1, 0x0304, 1))
+        lines.append((424 if stages else 414, 0xD2, 0, 42))
+        height = 15 if stages else 24
+        lines = [(306 + i*height, *line[1:]) for i, line in enumerate(lines)]
     for y, magic, a, b in lines:
         raw = bytes([magic, batch, seq, page or 1+(seq-start) % 2, a >> 8, a & 255, b >> 8, b & 255])
         for i in range(64):
@@ -34,7 +40,8 @@ STAMPS = (0, 36, 37, 96, 82, 98, 105, 111)
 
 
 class Fake(c.Probe):
-    def __init__(self, device_batch=82):
+    def __init__(self, device_batch=82, runtime=False):
+        self.runtime=runtime
         super().__init__("dummy-serial")
         self.window = b"mCurrentFocus=Window{abc u0 com.tencent.mm/.plugin.appbrand.ui.AppBrandUI01}"
         self.device_batch = device_batch; self.taps = []
@@ -50,6 +57,7 @@ class Fake(c.Probe):
         if args[1] == "pidof":
             return self.pid
         return {
+            "battery": b"  status: 2\r\n  level: 54\n  temperature: 280\n  scale: 100",
             "window": self.window,
             "activity": self.resumed if args[-1] == "activities" else self.top,
             "meminfo": b"[com.tencent.mm:appbrand0] TOTAL PSS: 600000",
@@ -61,11 +69,47 @@ class Fake(c.Probe):
     def read(self, batch, seq):
         self.guard()
         stages = STAMPS if self.device_batch == 84 and (seq-self.start) % 2 else ()
-        return c.decode(frame(seq, batch=self.device_batch, start=self.start, stages=stages),
+        return c.decode(frame(seq, batch=self.device_batch, start=self.start, stages=stages, runtime=self.runtime),
                         batch, seq, self.start)
 
 
 class Offline(unittest.TestCase):
+    @patch("capture.time.sleep")
+    def test_controlled_session(self, _sleep):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            Fake(84, runtime=True).run(out, 84, growth_breakdown=True, series=True)
+            session = json.loads((out/"complete.json").read_text())["session"]
+            self.assertEqual(session["before"], dict(level=54, status=2, temperature=280))
+            self.assertEqual(session["pid"], 123)
+            self.assertGreater(session["endedMs"], session["startedMs"])
+            for bad in (dict(pid=True), dict(endedMs=session["startedMs"]),
+                        dict(after=dict(session["before"], status=3))):
+                with self.assertRaises(ValueError):
+                    c.validate_session({**session, **bad})
+
+    def test_runtime_protocol(self):
+        seen = {}
+        row = c.decode(frame(runtime=True), 82, 1)
+        c.check_runtime(row, seen, True)
+        self.assertEqual(seen, dict(home=42, sdk="3.4.1"))
+        for changed in (dict(row, sdk=0), dict(row, shape=True), c.decode(frame(), 82, 1)):
+            with self.assertRaises(ValueError):
+                c.check_runtime(changed, seen, True)
+        with self.assertRaises(ValueError):
+            c.check_runtime(row, {}, False)
+
+    def test_battery_guard(self):
+        probe = Fake()
+        data = probe.adb("shell", "dumpsys", "battery")
+        for bad in (b"", data+b"\n"+data, b"UPDATES STOPPED\n"+data,
+                    data.replace(b"100", b"50"), data.replace(b"54", b"101")):
+            with patch.object(probe, "adb", return_value=bad), tempfile.TemporaryDirectory() as tmp:
+                with self.assertRaises(ValueError):
+                    probe.run(Path(tmp), 84, growth_breakdown=True, series=True)
+                self.assertEqual(probe.taps, [])
+                self.assertFalse((Path(tmp)/"complete.json").exists())
+
     def test_growth_stages(self):
         for stamps in (STAMPS, (0, 1, 1, 5, 97, 101, 101, 116)):
             row = c.decode(frame(2, batch=84, stages=stamps), 84, 2)

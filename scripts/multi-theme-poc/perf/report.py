@@ -1,7 +1,7 @@
 """Offline replay. A comparison is a diagnostic, never a release approval."""
 import argparse
 from breakdown import check_mode
-from integrity import controls as control_values, evidence
+from integrity import controls as control_values, evidence, check_runtime
 import json
 import math
 import re
@@ -99,9 +99,15 @@ def lines(file):
     return [json.loads(s) for s in file.read_text(encoding='utf8').splitlines()]
 
 
-def read_samples(folder, batch, initial_seq=1, growth=False):
+def read_samples(folder, batch, initial_seq=1, growth=False, runtime=False):
     initial = json.loads((folder/'initial.json').read_text(encoding='utf8'))
-    result = timing(initial, lines(folder/'tabs.jsonl'), batch, initial_seq, growth)
+    rows = lines(folder/'tabs.jsonl')
+    result = timing(initial, rows, batch, initial_seq, growth)
+    seen = {}
+    for row in [initial] + rows:
+        check_runtime(row, seen, runtime)
+    if runtime:
+        result['runtime'] = seen
     groups = ['home1', 'home2']
     if any((folder/(g+'.jsonl')).exists() for g in groups):
         result['pssKiB'] = memory({g: lines(folder/(g+'.jsonl')) for g in groups})
@@ -129,7 +135,14 @@ def verified(folder, *, allow_observation=False):
     require(all(isinstance(c, str) and c.strip().lower() not in
                 ('', 'unknown','na','n/a','待定','未知') for c in controls), 'missing controls')
     initial_seq = integer(context['resumeSeq'], 2, 233) if 'resumeSeq' in context else 1
-    summary = read_samples(folder, binding['batch'], initial_seq, binding.get('growthBreakdown', False))
+    summary = read_samples(folder, binding['batch'], initial_seq, binding.get('growthBreakdown', False),
+                           binding.get('runtimeControls', False))
+    if 'runtime' in summary:
+        require(not observation and binding.get('growthBreakdown') is True and
+                context['baseLibrary'] == 'from-strip', 'invalid runtime context')
+        controls.append(summary['runtime'])
+    else:
+        require(context.get('baseLibrary') != 'from-strip', 'missing runtime data')
     require(done['pss'] == ('pssKiB' in summary), 'PSS mode mismatch')
     if observation:
         summary['observationOnly'] = True
@@ -157,6 +170,7 @@ def compare(a, b):
     require(not sa.get('observationOnly') and not b[2].get('observationOnly'), 'uncontrolled run')
     cb, bb, sb = b
     require(ba.get('growthBreakdown', False) == bb.get('growthBreakdown', False), 'different probes')
+    require('runtime' not in sa and 'runtime' not in sb, 'series is diagnostic only')
     require(ca == cb and ('pssKiB' in sa) == ('pssKiB' in sb), 'different controls')
     require(ba['batch'] != bb['batch'] and ba['build'] != bb['build'], 'reused batch/build')
     require(not sa['retries'] and not sb['retries'], 'retry requires review')

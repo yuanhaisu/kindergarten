@@ -89,3 +89,23 @@ python -B "$perf/report.py" _verify/growth84 --batch 84
 | anchor | 发起独立锚点布局查询至回调 |
 
 overlapping 中 overview 与 feed 从同一并行起点分别计时，包含服务、网络、重试及端侧调度，不得相加。六行入口点来自 loadData 首屏成功路径，不覆盖分页、失败、锁定或媒体解码。回调不代表真实绘制或用户首次可交互。时间仍取 Date.now。拒绝顺序异常、跨批串行、缺失扩展和不同埋点模式配对。保留双行协议兼容，扩展模式会增加调度和视图开销。
+
+## P2-F 同一诊断包的独立会话
+
+仅使用已确认的纯测试环境。每次新构建用新批号，三次独立启动复用同一份未修改的预览包。开始前确认测试园所、孩子、账号、权限及数据保持不变，固定网络、缓存预置、充电状态和预览入口。手工审计未覆盖的条件。此处只测预热缓存下重新进入小程序。宿主 PID 不同不证明无缓存冷启。不要为此清数据或强停微信。
+
+在 _verify/series-context.json 记录 network、fixture、cache、deviceAlias 四项匿名标签，不填 baseLibrary。没有后端版本时 fixture 记录本次冻结窗口代号和限制，不代填版本。实际基础库由首页色条读取。构建需单独核实微信预览上传授权。
+
+~~~powershell
+$perf = 'scripts/multi-theme-poc/perf'
+node "$perf/build.mjs" 85 --growth --runtime
+# 每次重新进入纯测试首页第 1 态后单独执行，更换输出目录，禁止循环点击
+python -B "$perf/capture.py" --serial $env:ANDROID_SERIAL --batch 85 --out _verify/b85-1 --series --context _verify/series-context.json
+python -B "$perf/report.py" _verify/b85-1 --batch 85
+# 三次均完成后
+python -B "$perf/series.py" _verify/b85-1 _verify/b85-2 _verify/b85-3
+~~~
+
+首页四行，成长七行。每次读取核对当前页结构，首页还核对基础库三段版本。对结构的 32 位校验只能发现部分差异，无法识别所有同构变化或替代后台版本。每次 11 轮往返，开始和结束采集电量百分比、温度（0.1°C）和充电状态。温度和电量仅供复核，充电状态只核对两端采样点。会话时间为主机采集窗口，不是小程序启动时刻。可选 --pss 需三次一致。
+
+汇总至少三次，拒绝重复 PID、时间重叠、相同整组切换计时、重试、条件变化或旧观察记录。逐会话单列首轮，池化其余每方向至少 30 个原始点。权益和并发段占比按总时长计算。仅供诊断，禁止拿这种记录做 --against 对照。若无法确认后台版本，保留限制，不能关闭 1.2。
