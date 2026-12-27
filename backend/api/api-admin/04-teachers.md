@@ -12,6 +12,8 @@
 
 > 老师列表（对应前端 `getTeachers`）
 
+仅有 `teacher:view` 时，`keyword` 匹配昵称和列表可见的手机号掩码。隐藏号段不参与名单筛选和总数计算。同时具备 `teacher:manage` 时，可按本园老师的完整号码检索。专属园仅匹配老师名册预录号码，共享园匹配账号号码。列表始终返回掩码。
+
 ```json
 // Query: ?keyword=李&class_id=&status=1&page=1&page_size=20
 
@@ -119,6 +121,8 @@
 | GET `/admin/teachers/:id/invitation/qrcode` | 返回绑定码 PNG。必要时可签发新邀请，须满足当前园所和客户端条件 |
 
 仅管理人员可见复制、重新生成和展示二维码入口。复核或身份冲突按[预录联系方式](./dedicated-contacts.md)处理。
+
+园方解绑老师微信身份时，同一事务内撤销该老师在本园的待用邀请，保留已使用记录。共享账号涉及其他园所时，园方无法直接解绑，须交平台核查。
 
 ## PUT `/admin/teachers/:id`
 
