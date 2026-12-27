@@ -199,6 +199,15 @@ func resolveBindMember(tx *gorm.DB, m miniSession, input bindInput) (uint64, *do
 	if !c.Active || !c.Confirmed || c.Phone != input.phone {
 		return 0, nil, ErrClientIdentityConflict
 	}
+	// The dedicated unique key does not cover unconverted roster entries.
+	// Recheck them under the garden lock. Prior use alone is harmless once
+	// the garden has reviewed the current contact.
+	if _, err := contactHistory(tx, kg, role, input.phone, c.UserID); err != nil {
+		if errors.Is(err, ErrDedicatedContactReview) {
+			return 0, nil, ErrClientIdentityConflict
+		}
+		return 0, nil, ErrAuthStorageUnavailable
+	}
 	return c.UserID, nil, nil
 }
 
