@@ -9,6 +9,7 @@ package authharness
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -266,11 +267,11 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 	)
 
 	h.ParentPortal = buildParentPortalService(h)
-	hnd := authOnlyHandler(h.Pairs, h.Auth, service.NewFileService(repository.NewFileRepo(h.DB), h.mediaStorage, nil), adminSvc, settingsSvc, publicBrandSvc, bindInviteSvc,
+	hnd := authOnlyHandler(h, adminSvc, settingsSvc, publicBrandSvc, bindInviteSvc,
 		parentEntryQRSvc, buildSupportService(h), h.ParentPortal,
 		// 会话建立审计（#160 L205）落在 HTTP 边界，必须给 handler 真实的
 		// oplog 服务，否则登录/绑定/切换的审计在测试里无处可查。
-		service.NewOperationLogService(repository.NewOperationLogRepo(h.DB)))
+		service.NewOperationLogService(repository.NewOperationLogRepo(h.DB)), pairPlatformService(h))
 
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -302,6 +303,8 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 	platformG.Use(middleware.CasbinRBAC(enforcer))
 	{
 		platformG.POST("/kindergartens", hnd.PlatformOnboardKindergarten)
+		platformG.GET("/kindergartens", hnd.PlatformListKindergartens)
+		platformG.GET("/logs", hnd.PlatformListLogs)
 		platformG.GET("/kindergartens/:id/miniapps", hnd.PlatformMiniapps)
 		platformG.PUT("/kindergartens/:id/miniapps", hnd.RegisterMiniapps)
 		platformG.POST("/kindergartens/:id/miniapps/actions", hnd.ApplyMiniappAction)
@@ -363,9 +366,15 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 			adminG.PUT("/admins/:id/reset-password", hnd.ResetAdminPassword)
 			adminG.DELETE("/admins/:id", hnd.DeleteAdmin)
 			// 身份支持（#172）：解绑客户端身份、支持视图与手机号更正。
-			adminG.DELETE("/parents/:id/identities/:identity_id", hnd.AdminUnbindParentIdentity)
+			teacherPermission := middleware.RequirePermission(teacherFormPermissions{})
+			adminG.DELETE("/parents/:id/identities/:identity_id", teacherPermission, hnd.AdminUnbindParentIdentity)
 			adminG.GET("/parents/:id/support", hnd.AdminGetParentSupport)
-			adminG.PUT("/parents/:id/phone", hnd.AdminCorrectParentPhone)
+			adminG.PUT("/parents/:id/phone", teacherPermission, hnd.AdminCorrectParentPhone)
+			// 同一账号的资料编辑不能绕开身份支持的更正流程。
+
+			adminG.GET("/teachers/:id", teacherPermission, hnd.GetTeacher)
+			adminG.PUT("/teachers/:id", teacherPermission, hnd.UpdateTeacher)
+			adminG.PUT("/parents/:id", hnd.UpdateParent)
 		}
 
 		// 业务接口探针（#175）：用于验证「已绑定可访问、未绑定 403」。
@@ -382,22 +391,40 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 	return r, hnd, enforcer, nil
 }
 
-// authOnlyHandler 只装配认证/公开品牌/园所设置服务，其余服务保持 nil。
+// The profile editor fixture is a teacher manager. All other admins
+// remain read-only, and the production middleware decides which fields to mask.
+type teacherFormPermissions struct{}
+
+func (teacherFormPermissions) ResolveAdminCodes(_ context.Context, kg, uid uint64) ([]string, bool, error) {
+	codes := []string{"teacher:view", "parent:manage"}
+	if kg != 0 && uid == 990001 {
+		codes = append(codes, "teacher:manage")
+	}
+	return codes, false, nil
+}
+
+// authOnlyHandler 只装配认证、公开品牌、园所设置和身份相关的资料服务。
 //
 // 这些路由只依赖上述服务，无需为了一条测试缝拉起整棵依赖树。
 // 这里显式传全参而不是反射/零值构造：handler.NewHandler 增删参数时编译失败，
 // 强制同步，避免测试缝悄悄错位。
-func authOnlyHandler(pairs *service.PairService, authSvc *service.AuthService, fileSvc *service.FileService, adminSvc *service.AdminService, settingsSvc *service.SettingsService, publicBrandSvc *service.PublicBrandService, bindInviteSvc *service.BindInviteService, parentEntryQRSvc *service.ParentEntryQRService, supportSvc *service.IdentitySupportService, parentPortalSvc *service.ParentPortalService, oplogSvc *service.OperationLogService) *handler.Handler {
+func authOnlyHandler(h *Harness, adminSvc *service.AdminService, settingsSvc *service.SettingsService, publicBrandSvc *service.PublicBrandService, bindInviteSvc *service.BindInviteService, parentEntryQRSvc *service.ParentEntryQRService, supportSvc *service.IdentitySupportService, parentPortalSvc *service.ParentPortalService, oplogSvc *service.OperationLogService, platformSvc *service.PlatformService) *handler.Handler {
+	teachers := service.NewTeacherService(h.DB, repository.NewTeacherRepo(h.DB), repository.NewClassRepo(h.DB),
+		repository.NewUserRepo(h.DB), repository.NewUserRoleRepo(h.DB), repository.NewKindergartenRepo(h.DB),
+		repository.NewOperationLogRepo(h.DB), repository.NewTeacherInvitationRepo(h.DB), h.WeChat, h.Pairs)
+	parents := service.NewParentService(h.DB, repository.NewParentRepo(h.DB), repository.NewStudentRepo(h.DB),
+		repository.NewUserRepo(h.DB), repository.NewUserRoleRepo(h.DB), repository.NewKindergartenRepo(h.DB),
+		repository.NewOperationLogRepo(h.DB))
 	return handler.NewHandler(
-		authSvc,
-		fileSvc, // No upload routes. Signing is local only.
-		nil,     // msgSvc
-		nil,     // systemSvc
-		nil,     // dashSvc
-		nil,     // classSvc
-		nil,     // studentSvc
-		nil,     // teacherSvc
-		nil,     // parentSvc
+		h.Auth,
+		service.NewFileService(repository.NewFileRepo(h.DB), h.mediaStorage, nil), // Local signing only.
+		nil, // msgSvc
+		nil, // systemSvc
+		nil, // dashSvc
+		nil, // classSvc
+		nil, // studentSvc
+		teachers,
+		parents,
 		settingsSvc,
 		adminSvc,
 		nil, // roleSvc
@@ -425,7 +452,7 @@ func authOnlyHandler(pairs *service.PairService, authSvc *service.AuthService, f
 		nil, // dietRecipeSvc
 		nil, // dietPlanSvc
 		nil, // dietAnalysisSvc
-		nil, // platformSvc
+		platformSvc,
 		nil, // planSvc
 		nil, // orderSvc
 		nil, // distSvc
@@ -434,8 +461,17 @@ func authOnlyHandler(pairs *service.PairService, authSvc *service.AuthService, f
 		bindInviteSvc,
 		parentEntryQRSvc,
 		supportSvc,
-		pairs,
+		h.Pairs,
 	)
+}
+
+// 双端登记与列表使用真实的平台账号、园所、权益及审计仓储。
+func pairPlatformService(h *Harness) *service.PlatformService {
+	return service.NewPlatformService(h.DB, repository.NewPlatformAdminRepo(h.DB),
+		repository.NewKindergartenRepo(h.DB), repository.NewEntitlementRepo(h.DB),
+		repository.NewOrderRepo(h.DB), nil, nil, nil, nil, nil, nil, repository.NewPlatformLogRepo(h.DB),
+		nil, nil, nil, auth.NewPlatformEpochStore(h.RedisClient, auth.PlatformEpochTTLFor(24*time.Hour, time.Hour)),
+		h.Auth.TokenRevoker(), h.RedisClient, h.PlatformSecret, time.Hour, 24*time.Hour)
 }
 
 // buildSupportService 装配真实的身份支持服务（#172）：审计与业务写入共用

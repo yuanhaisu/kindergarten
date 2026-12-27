@@ -47,6 +47,10 @@ type IdentityMergeRequest struct {
 	ParentProfileKindergartenID uint64
 	// 老师端仅消费指向当前目标、仍未过期的原邀请。
 	TeacherInvitation *domain.TeacherInvitation
+	// 只由在线绑定入口填入已经解析的客户端。历史账号归并不签发会话。
+	client *domain.Client
+	// 微信换回的号码只在内存中用于精确比对，不写入日志或错误。
+	verifiedPhone string
 }
 
 // IdentityMergeResult 合并结果。AlreadyMerged 为 true 表示身份已在目标账号，
@@ -74,7 +78,7 @@ func (s *IdentityMergeService) Merge(ctx context.Context, req IdentityMergeReque
 	if req.TargetUserID == 0 {
 		return nil, fmt.Errorf("merge identity: target user id is required")
 	}
-	if req.TeacherInvitation != nil && req.TeacherInvitation.UserID != req.TargetUserID {
+	if req.TeacherInvitation != nil && (req.client == nil || req.TeacherInvitation.UserID != req.TargetUserID) {
 		return nil, repository.ErrTeacherInvitationInvalid
 	}
 
@@ -87,7 +91,9 @@ func (s *IdentityMergeService) Merge(ctx context.Context, req IdentityMergeReque
 		result.AlreadyMerged = merged
 		if req.TeacherInvitation != nil {
 			// 身份和目标账号的行锁仍在本事务内。消费失败时回滚整个合并。
-			return repository.NewTeacherInvitationRepo(tx).MarkUsed(ctx, req.TeacherInvitation)
+			if err := repository.NewTeacherInvitationRepo(tx).MarkUsed(ctx, req.TeacherInvitation); err != nil {
+				return err
+			}
 		}
 		return nil
 	})
@@ -95,24 +101,6 @@ func (s *IdentityMergeService) Merge(ctx context.Context, req IdentityMergeReque
 		return nil, err
 	}
 	return result, nil
-}
-
-// EnsureParentProfile 单独保证某账号在指定园所有一条家长档案（#167）。
-//
-// Merge 在「身份已属于 target」的幂等分支会提前返回，跳过档案创建；绑定流程
-// 因此无条件再调用一次。已有活跃档案不覆盖，软删档案按 ensureParentProfile
-// 的规则复活。
-func (s *IdentityMergeService) EnsureParentProfile(ctx context.Context, userID, kindergartenID uint64) error {
-	if userID == 0 || kindergartenID == 0 {
-		return nil
-	}
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		target, err := lockUser(tx, userID, ErrIdentityMergeTargetNotFound)
-		if err != nil {
-			return err
-		}
-		return ensureParentProfile(tx, target, kindergartenID, "")
-	})
 }
 
 // mergeIdentityInTx 返回 true 表示身份已属于 target（幂等重试）。
@@ -139,8 +127,18 @@ func mergeIdentityInTx(tx *gorm.DB, req IdentityMergeRequest) (alreadyMerged boo
 	if err != nil {
 		return false, err
 	}
+	if req.client != nil {
+		if err := req.verifyTarget(tx, target, true); err != nil {
+			return false, err
+		}
+	}
 	if identity.UserID == target.ID {
-		return true, nil
+		if req.TeacherInvitation != nil {
+			// 老师绑定只接受待绑定身份。已绑定账号不能再消费另一张邀请。
+			return false, ErrIdentityUnbound
+		}
+		// 家长可重试同一目标。补档也必须在预录资格仍受锁保护时完成。
+		return true, ensureParentProfile(tx, target, req.ParentProfileKindergartenID, "")
 	}
 	if identity.UserID != req.SourceUserID {
 		return false, ErrIdentityMergePendingNotFound
