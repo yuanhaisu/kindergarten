@@ -47,9 +47,10 @@ func GetClientScope(c *gin.Context) (auth.ClientScope, bool) {
 		return auth.ClientScope{}, false
 	}
 	return auth.ClientScope{
-		AppID:  claims.AppID,
-		Kind:   claims.ClientScopeKind,
-		ID:     claims.ClientScopeID,
-		OpenID: claims.OpenID,
+		AppID:      claims.AppID,
+		Kind:       claims.ClientScopeKind,
+		ID:         claims.ClientScopeID,
+		OpenID:     claims.OpenID,
+		IdentityID: claims.IdentityID,
 	}, true
 }

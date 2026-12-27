@@ -46,7 +46,7 @@ type ClientResolver interface {
 
 // UserIdentityRepository 客户端身份仓储接口（由 *repository.UserIdentityRepo 实现）。
 type UserIdentityRepository interface {
-	FindOrCreatePendingUser(ctx context.Context, appID, openID, unionID string) (*domain.User, error)
+	FindOrCreatePendingIdentity(ctx context.Context, appID, openID, unionID string) (*domain.User, *domain.UserIdentity, error)
 	FindByAppAndOpenID(ctx context.Context, appID, openID string) (*domain.UserIdentity, error)
 	// FindByUserAndApp 用于续期/切换时回填 claims 里的 open_id：绑定手机号
 	// 依赖它定位客户端身份，不能因为刷新过 token 就丢掉。
@@ -339,25 +339,19 @@ func adminSessionRoles(roles []domain.UserRole) ([]domain.UserRole, uint64, erro
 	return adminRoles, kgID, nil
 }
 
-// issueClientTokens 签发绑定小程序客户端的凭证：claims 带 app_id 与作用域，
-// 角色只来自当前客户端注册表（#175）。openID 一并写进 claims，绑定手机号（#167）
-// 需要用它在 pending 已被硬删的重试里定位身份。
-func (s *AuthService) issueClientTokens(ctx context.Context, user *domain.User, roles []domain.UserRole, client *domain.Client, openID string) (*LoginResult, error) {
-	identity, err := s.clientIdentity(ctx, user.ID, client.AppID)
-	if err != nil {
-		return nil, err
-	}
-	if identity.OpenID != openID {
+// 小程序请求必须携带本次解析到的原身份，缺少客户端时不得落到管理端签发。
+func (s *AuthService) issueClientTokens(ctx context.Context, user *domain.User, roles []domain.UserRole, client *domain.Client, expected *domain.UserIdentity) (*LoginResult, error) {
+	if client == nil || expected == nil || expected.ID == 0 || expected.AppID != client.AppID || expected.OpenID == "" {
 		return nil, ErrIdentityUnbound
 	}
-	return s.issueTokensFor(ctx, user, roles, client, identity)
+	return s.issueTokensFor(ctx, user, roles, client, expected)
 }
 
 // IssueClientLogin 为已完成绑定的账号按当前客户端签发凭证（#168）。
 //
 // 绑定把待绑定身份并入园所预创建账号后，必须立刻换发一枚属于预创建账号、
 // 只含该客户端角色族的 token；否则客户端仍会拿着空角色的待绑定凭证。
-func (s *AuthService) IssueClientLogin(ctx context.Context, userID uint64, client *domain.Client) (*LoginResult, error) {
+func (s *AuthService) IssueClientLogin(ctx context.Context, userID uint64, client *domain.Client, expected *domain.UserIdentity) (*LoginResult, error) {
 	if client == nil {
 		return nil, fmt.Errorf("issue client login: client is nil")
 	}
@@ -372,12 +366,7 @@ func (s *AuthService) IssueClientLogin(ctx context.Context, userID uint64, clien
 	if err != nil {
 		return nil, err
 	}
-	// 绑定把客户端身份挂到了这个账号，token 要带上 open_id（#167 续签/再绑定依赖）。
-	identity, err := s.clientIdentity(ctx, userID, client.AppID)
-	if err != nil {
-		return nil, err
-	}
-	return s.issueTokensFor(ctx, user, filterRolesByFamily(roles, client.Role), client, identity)
+	return s.issueClientTokens(ctx, user, filterRolesByFamily(roles, client.Role), client, expected)
 }
 
 func (s *AuthService) clientIdentity(ctx context.Context, userID uint64, appID string) (*domain.UserIdentity, error) {
@@ -421,11 +410,22 @@ func (s *AuthService) issueTokensFor(ctx context.Context, user *domain.User, rol
 	)
 	switch {
 	case client != nil:
+		// 签发前核对原行和原微信。账号合并只允许改变归属，解绑后即使
+		// 同一账号用同一微信重新绑定，也不能沿用原请求。
+		current, identityErr := s.clientIdentity(ctx, user.ID, client.AppID)
+		if identityErr != nil {
+			return nil, identityErr
+		}
+		if identity == nil || current.ID != identity.ID || current.OpenID != identity.OpenID ||
+			current.AppID != identity.AppID || current.AppID != client.AppID || current.UserID != user.ID {
+			return nil, ErrIdentityUnbound
+		}
 		accessToken, err = auth.SignClientAccess(s.secret, uid, roleNames, kgID, auth.ClientScope{
-			AppID:  client.AppID,
-			Kind:   client.ScopeKind,
-			ID:     client.ScopeID,
-			OpenID: identity.OpenID,
+			IdentityID: identity.ID,
+			AppID:      client.AppID,
+			Kind:       client.ScopeKind,
+			ID:         client.ScopeID,
+			OpenID:     identity.OpenID,
 		}, s.atTTL)
 	case hasAdminRole(roles):
 		// 管理端内建作用域：无 app_id，必须恰好一个园所（#166）。
@@ -591,12 +591,15 @@ func (s *AuthService) WeChatLogin(ctx context.Context, req WeChatLoginRequest) (
 
 	// (app_id, open_id) 是身份的唯一来源；没有身份就建「待绑定账号 + 身份」，
 	// 但不自动授予任何角色，也不把账号挂进任何园所。
-	user, err := s.identities.FindOrCreatePendingUser(ctx, client.AppID, sess.OpenID, sess.UnionID)
+	user, identity, err := s.identities.FindOrCreatePendingIdentity(ctx, client.AppID, sess.OpenID, sess.UnionID)
 	if errors.Is(err, repository.ErrOpaqueIdentifierConflict) || errors.Is(err, repository.ErrUserIdentityExists) {
 		return nil, ErrClientIdentityConflict
 	}
 	if err != nil {
 		return nil, fmt.Errorf("resolve client identity: %w", err)
+	}
+	if user == nil || identity == nil || identity.UserID != user.ID || identity.OpenID != sess.OpenID {
+		return nil, ErrClientIdentityConflict
 	}
 
 	roles, err := s.userRoleRepo.FindByUserID(ctx, user.ID)
@@ -611,7 +614,11 @@ func (s *AuthService) WeChatLogin(ctx context.Context, req WeChatLoginRequest) (
 		return nil, err
 	}
 
-	return s.issueClientTokens(ctx, user, roles, client, sess.OpenID)
+	login, err := s.issueClientTokens(ctx, user, roles, client, identity)
+	if errors.Is(err, ErrIdentityUnbound) {
+		return nil, ErrClientIdentityConflict
+	}
+	return login, err
 }
 
 // filterRolesByFamily 保留与当前客户端角色一致的授权行。
@@ -799,6 +806,11 @@ func (s *AuthService) SwitchKindergarten(ctx context.Context, userID uint64, cla
 	if err != nil {
 		return nil, err
 	}
+	// 切园同时出示 access 和 refresh。即使旧共享 refresh 未带指纹，也必须
+	// 在消费前逐字节核对 access 中的 OpenID，以及新版 access 的身份行号。
+	if claims.OpenID != identity.OpenID || (claims.IdentityID != 0 && claims.IdentityID != identity.ID) {
+		return nil, ErrIdentityUnbound
+	}
 
 	roles, err := s.userRoleRepo.FindByUserID(ctx, user.ID)
 	if err != nil {
@@ -819,7 +831,7 @@ func (s *AuthService) SwitchKindergarten(ctx context.Context, userID uint64, cla
 	if err != nil || consumed != value {
 		return nil, ErrTokenRevoked
 	}
-	return s.issueTokensFor(ctx, user, scopedRoles, client, identity)
+	return s.issueClientTokens(ctx, user, scopedRoles, client, identity)
 }
 
 // hasAdminRole 密码登录只服务管理后台（#174）：家长/老师账号即使有密码
@@ -949,7 +961,7 @@ func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string) (*L
 		return nil, fmt.Errorf("invalid refresh token: membership changed")
 	}
 
-	return s.issueTokensFor(ctx, user, scopedRoles, client, identity)
+	return s.issueClientTokens(ctx, user, scopedRoles, client, identity)
 }
 
 // 续期与切园只延续已签发的身份，不接管后来换绑的新身份。

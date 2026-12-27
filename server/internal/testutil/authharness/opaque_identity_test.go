@@ -2,11 +2,13 @@ package authharness_test
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	"kindergarten-server/internal/auth"
 	"kindergarten-server/internal/domain"
@@ -43,6 +45,37 @@ func TestWeChatLoginRejectsOpaqueAliases(t *testing.T) {
 	h.WeChat.StubCode2Session(otherCode, openID, "")
 	cleanupIdentityArtifacts(t, h, otherApp, openID)
 	require.NotEqual(t, first.User.ID, loginOK(t, h, otherApp, otherCode).User.ID)
+}
+
+func TestWeChatLoginRejectsRecreatedIdentityBeforeIssue(t *testing.T) {
+	h := authharness.New(t)
+	appID, openID := uniqueAppID("login-original"), uniqueOpenID("login-original")
+	seedSharedClient(t, h, appID, domain.ClientRoleParent)
+	user := seedMember(t, h, appID, openID)
+	code := uniqueCode("login-original")
+	h.WeChat.StubCode2Session(code, openID, "")
+
+	// 第一次解析完成后，同账号同微信解除再重新绑定，只有行号变化。
+	const name = "test:recreate_login_identity"
+	var replacement domain.UserIdentity
+	require.NoError(t, h.DB.Callback().Query().After("gorm:query").Register(name, func(tx *gorm.DB) {
+		if replacement.ID != 0 || tx.Statement.Table != "user_identities" || tx.RowsAffected != 1 {
+			return
+		}
+		db := tx.Session(&gorm.Session{NewDB: true})
+		if err := db.Where("user_id = ? AND app_id = ?", user.ID, appID).Delete(&domain.UserIdentity{}).Error; err != nil {
+			_ = tx.AddError(err)
+			return
+		}
+		replacement = domain.UserIdentity{UserID: user.ID, AppID: appID, OpenID: openID}
+		_ = tx.AddError(db.Create(&replacement).Error)
+	}))
+	t.Cleanup(func() { _ = h.DB.Callback().Query().Remove(name) })
+	resp := h.PostJSON(t, "/api/v1/auth/login/wechat", map[string]string{"app_id": appID, "code": code})
+	require.NotZero(t, replacement.ID)
+	require.Equal(t, 409, resp.Status)
+	require.Equal(t, 40900, resp.EnvelopeCode(t))
+	require.NotContains(t, string(resp.Body), "refresh_token")
 }
 
 func TestRefreshRejectsChangedOpaqueIdentity(t *testing.T) {
@@ -133,4 +166,56 @@ func TestRefreshLegacySharedIdentityUpgradesOnRenewal(t *testing.T) {
 	require.NoError(t, h.DB.Model(&domain.UserIdentity{}).Where("id = ?", identity.ID).
 		Update("open_id", strings.ToUpper(openID)).Error)
 	require.Equal(t, 401, refreshRequest(t, h, next.RefreshToken).Status)
+}
+
+func TestSwitchChecksAccessIdentityBeforeConsumingRefresh(t *testing.T) {
+	for _, mode := range []string{"legacy_correction", "replace", "recreate"} {
+		t.Run(mode, func(t *testing.T) {
+			h := authharness.New(t)
+			appID, openID := uniqueAppID("switch-exact"), uniqueOpenID("switch-exact")
+			seedSharedClient(t, h, appID, domain.ClientRoleParent)
+			a := seedKindergartenWithChannel(t, h, "甲园", domain.AppChannelShared)
+			b := seedKindergartenWithChannel(t, h, "乙园", domain.AppChannelShared)
+			user := seedMember(t, h, appID, openID,
+				memberRole{role: domain.ClientRoleParent, kg: a},
+				memberRole{role: domain.ClientRoleParent, kg: b})
+			var original domain.UserIdentity
+			require.NoError(t, h.DB.Where("user_id = ?", user.ID).First(&original).Error)
+			old := loginWithClient(t, h, appID, openID)
+
+			if mode == "legacy_correction" {
+				// 旧共享 access 没有行号，refresh 没有指纹，两者仍能交叉核对。
+				access, err := auth.SignClientAccess(h.Secret, strconv.FormatUint(user.ID, 10),
+					[]string{domain.ClientRoleParent}, a.ID, auth.ClientScope{
+						AppID: appID, Kind: domain.ClientScopeShared, OpenID: openID,
+					}, time.Hour)
+				require.NoError(t, err)
+				raw, err := auth.EncodeRefreshScope(auth.RefreshScope{
+					IdentityID: original.ID, UID: user.ID, AppID: appID, ScopeKind: domain.ClientScopeShared,
+					KindergartenID: a.ID, IssuedAt: time.Now().Unix(),
+				})
+				require.NoError(t, err)
+				key := uniqueCode("legacy-switch")
+				require.NoError(t, auth.SaveRefresh(context.Background(), h.RedisClient, key, raw, time.Hour))
+				require.NoError(t, h.DB.Model(&original).Update("open_id", strings.ToUpper(openID)).Error)
+				require.Equal(t, 401, switchRequest(t, h, access, b.ID, key).Status)
+				require.NoError(t, h.DB.Model(&original).Update("open_id", openID).Error)
+				switchOK(t, h, access, b.ID, key)
+				return
+			}
+
+			// 即使账号、应用、园所均未变化，旧 access 也不能配合新绑定的 refresh。
+			nextOpenID := openID
+			if mode == "replace" {
+				nextOpenID = uniqueOpenID("new-binding")
+			}
+			h.HardDelete(t, &domain.UserIdentity{}, "id = ?", original.ID)
+			require.NoError(t, h.DB.Create(&domain.UserIdentity{
+				UserID: user.ID, AppID: appID, OpenID: nextOpenID,
+			}).Error)
+			fresh := loginWithClient(t, h, appID, nextOpenID)
+			require.Equal(t, 401, switchRequest(t, h, old.Token, b.ID, fresh.RefreshToken).Status)
+			switchOK(t, h, fresh.Token, b.ID, fresh.RefreshToken)
+		})
+	}
 }

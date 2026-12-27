@@ -65,8 +65,10 @@ type BindPhoneRateLimiter interface {
 }
 
 // ParentBindPhoneInput 是 POST /common/user/bind-parent-phone 的已校验输入。
-// 不携带 user_id：待绑定账号由 (app_id, open_id) 定位，target 由手机号定位。
+// UserID、IdentityID、AppID、OpenID 均来自访问凭证，目标由手机号确定。
 type ParentBindPhoneInput struct {
+	UserID         uint64
+	IdentityID     uint64
 	AppID          string
 	OpenID         string
 	ClientIP       string
@@ -102,7 +104,7 @@ func (s *AuthService) BindParentPhone(ctx context.Context, in ParentBindPhoneInp
 		return nil, fmt.Errorf("%w: app_id=%q role=%q", ErrBindClientNotParent, client.AppID, client.Role)
 	}
 	// openid 只来自 token：从请求体采信等于允许把任意微信绑进账号。
-	if strings.TrimSpace(in.OpenID) == "" {
+	if in.UserID == 0 || strings.TrimSpace(in.OpenID) == "" {
 		return nil, ErrBindPhoneIdentityMissing
 	}
 	if strings.TrimSpace(in.WxPhoneCode) == "" {
@@ -118,7 +120,12 @@ func (s *AuthService) BindParentPhone(ctx context.Context, in ParentBindPhoneInp
 	if err != nil {
 		return nil, fmt.Errorf("load parent identity: %w", err)
 	}
-	if identity == nil || identity.AppID != client.AppID || identity.OpenID != in.OpenID {
+	if identity == nil || identity.ID == 0 || identity.AppID != client.AppID || identity.OpenID != in.OpenID {
+		return nil, ErrBindPhoneIdentityMissing
+	}
+	// 旧共享凭证没有行号，只能沿用仍归原账号的身份。新凭证可在原待绑定
+	// 账号已删除时重试，但事务中只有同一身份已归同一目标才算成功。
+	if (in.IdentityID != 0 && in.IdentityID != identity.ID) || (in.IdentityID == 0 && identity.UserID != in.UserID) {
 		return nil, ErrBindPhoneIdentityMissing
 	}
 
@@ -143,10 +150,15 @@ func (s *AuthService) BindParentPhone(ctx context.Context, in ParentBindPhoneInp
 		return nil, err
 	}
 	landing := landingKindergartenID(roles)
+	if landing == 0 {
+		return nil, ErrBindPhoneNotEnrolled
+	}
 
 	// 预创建账号是权威数据：方向固定 pending → target，保留 target 的角色、
 	// 幼儿与档案，只补空缺；pending 被硬删。
 	_, err = s.merger.Merge(ctx, IdentityMergeRequest{
+		SourceUserID:                in.UserID,
+		IdentityID:                  identity.ID,
 		AppID:                       client.AppID,
 		OpenID:                      in.OpenID,
 		TargetUserID:                targetUser.ID,
@@ -174,7 +186,7 @@ func (s *AuthService) BindParentPhone(ctx context.Context, in ParentBindPhoneInp
 		return nil, fmt.Errorf("%w: target user %d", ErrIdentityMergeTargetNotFound, landing)
 	}
 
-	login, err := s.issueClientTokens(ctx, targetUser, roles, client, in.OpenID)
+	login, err := s.issueClientTokens(ctx, targetUser, roles, client, identity)
 	if err != nil {
 		return nil, err
 	}

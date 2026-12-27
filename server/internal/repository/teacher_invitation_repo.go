@@ -25,6 +25,9 @@ func NewTeacherInvitationRepo(db *gorm.DB) *TeacherInvitationRepo {
 // 邀请码，后者要提示联系园所。仓储层只表达状态事实，映射留给 service。
 var ErrTeacherInvitationNotPending = errors.New("TEACHER_INVITATION_NOT_PENDING")
 
+// ErrTeacherInvitationInvalid 邀请在绑定过程中被撤销、到期或变更。
+var ErrTeacherInvitationInvalid = errors.New("TEACHER_INVITATION_INVALID")
+
 // FindByToken 按 token 读取邀请，**不过滤状态与有效期**。
 //
 // 绑定流程必须能区分「不存在」「已使用」「已过期」三种失败；旧实现把三者
@@ -58,41 +61,37 @@ func (r *TeacherInvitationRepo) Create(ctx context.Context, inv *domain.TeacherI
 	return r.db.WithContext(ctx).Create(inv).Error
 }
 
-// MarkUsed 标记邀请已使用，并保证「邀请指向的账号 + 当前客户端身份」成立。
-//
-// 绑定后的身份由 #165 的合并服务从待绑定账号迁移而来；这里再做一次
-// OnConflict DoNothing 的补写，覆盖「账号已绑定、邀请仍待使用」的修复场景。
-// 身份只写 user_identities；users 表已不再有 open_id/union_id（#173），
-// 单列身份在多个客户端下会互相覆盖。
-// 只更新仍处于待使用状态的邀请；并发消费时返回 ErrTeacherInvitationNotPending。
-func (r *TeacherInvitationRepo) MarkUsed(ctx context.Context, id, userID uint64, appID, openID string) error {
-	if id == 0 || userID == 0 || appID == "" || openID == "" {
-		return errors.New("teacherInvitation MarkUsed: id/user/app/openid are required")
+// MarkUsed 在调用方的身份合并事务内锁定并消费原邀请，不修改身份或邀请归属。
+func (r *TeacherInvitationRepo) MarkUsed(ctx context.Context, expected *domain.TeacherInvitation) error {
+	if expected == nil || expected.ID == 0 || expected.UserID == 0 || expected.KindergartenID == 0 {
+		return ErrTeacherInvitationInvalid
 	}
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		res := tx.Model(&domain.TeacherInvitation{}).
-			Where("id = ? AND status = ?", id, domain.TeacherInvitationPending).
-			Updates(map[string]any{
-				"status":  domain.TeacherInvitationUsed,
-				"user_id": userID,
-			})
-		if res.Error != nil {
-			return res.Error
-		}
-		if res.RowsAffected == 0 {
-			var inv domain.TeacherInvitation
-			if err := tx.First(&inv, id).Error; err != nil {
-				return err
-			}
-			if inv.Status != domain.TeacherInvitationUsed || inv.UserID != userID {
-				return ErrTeacherInvitationNotPending
-			}
-		}
-
-		// 身份已由合并服务写入时是 no-op；DoNothing 保证绝不把身份从别的账号抢走。
-		return tx.Clauses(clause.OnConflict{DoNothing: true}).
-			Create(&domain.UserIdentity{UserID: userID, AppID: appID, OpenID: openID}).Error
-	})
+	tx := r.db.WithContext(ctx)
+	var current domain.TeacherInvitation
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&current, expected.ID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrTeacherInvitationInvalid
+	}
+	if err != nil {
+		return err
+	}
+	if current.Status == domain.TeacherInvitationUsed {
+		return ErrTeacherInvitationNotPending
+	}
+	if current.Status != domain.TeacherInvitationPending || current.UserID != expected.UserID ||
+		current.KindergartenID != expected.KindergartenID || current.Token != expected.Token ||
+		!current.ExpiresAt.After(time.Now()) {
+		return ErrTeacherInvitationInvalid
+	}
+	res := tx.Model(&current).Where("status = ?", domain.TeacherInvitationPending).
+		Update("status", domain.TeacherInvitationUsed)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected != 1 {
+		return ErrTeacherInvitationNotPending
+	}
+	return nil
 }
 
 // DeleteByToken 作废指定 token（供重新生成时调用）。

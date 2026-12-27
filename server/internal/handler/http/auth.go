@@ -223,6 +223,8 @@ func (h *Handler) BindParentPhone(c *gin.Context) {
 	}
 
 	result, err := h.authSvc.BindParentPhone(c.Request.Context(), service.ParentBindPhoneInput{
+		UserID:         middleware.GetUserID(c),
+		IdentityID:     claims.IdentityID,
 		AppID:          claims.AppID,
 		OpenID:         claims.OpenID,
 		ClientIP:       c.ClientIP(),
@@ -238,7 +240,7 @@ func (h *Handler) BindParentPhone(c *gin.Context) {
 		case errors.Is(err, service.ErrBindClientNotParent):
 			log.L(c.Request.Context()).Warn("bind parent phone rejected: not a parent client", "app_id", claims.AppID)
 			response.ErrForbidden(c, "当前小程序不是家长端")
-		case errors.Is(err, service.ErrBindPhoneIdentityMissing):
+		case errors.Is(err, service.ErrBindPhoneIdentityMissing), errors.Is(err, service.ErrIdentityUnbound):
 			response.ErrUnauthorized(c, "登录状态已失效，请重新登录")
 		case errors.Is(err, service.ErrBindPhoneCodeInvalid):
 			log.L(c.Request.Context()).Warn("bind parent phone: wechat phone code invalid", "app_id", claims.AppID, "err", err)
