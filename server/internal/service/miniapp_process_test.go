@@ -30,7 +30,7 @@ import (
 // Each subprocess has its own connection pool and credentials. The parent
 // keeps only the test database, synthetic release records and fake Redis alive.
 type pairBoot struct {
-	Keys, Releases, Redis, Shared string
+	Keys, Releases, Redis, Shared, SharedParent string
 }
 
 type pairRequest struct {
@@ -148,7 +148,8 @@ func servePairProcess(t *testing.T) {
 	http.DefaultTransport = wire
 	cache := redis.NewClient(&redis.Options{Addr: cfg.Redis, Protocol: 2, DisableIdentity: true, MaxRetries: -1})
 	t.Cleanup(func() { _ = cache.Close() })
-	wx := auth.NewWeChatClient(cfg.Shared, "pair-canary-"+cfg.Shared+"-1", "", "", "trial", cache).WithDedicated(cfg.Keys, "staging")
+	wx := auth.NewWeChatClient(cfg.Shared, "pair-canary-"+cfg.Shared+"-1",
+		cfg.SharedParent, "pair-canary-"+cfg.SharedParent+"-1", "trial", cache).WithDedicated(cfg.Keys, "staging")
 	*h.Pairs = *h.Pairs.WithDelivery(wx, issuance.Catalog{Directory: cfg.Releases, Environment: "staging"})
 	// Session refresh is a one-shot operation. All instances must use the same
 	// store, otherwise an absent refresh record would look like a revocation.

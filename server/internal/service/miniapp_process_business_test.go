@@ -39,6 +39,7 @@ func (processRosterManager) ResolveAdminCodes(_ context.Context, kg, uid uint64)
 }
 
 func registerProcessBusiness(h *authharness.Harness) {
+	registerSourceFault(h)
 	g := h.Authenticated.Group("/admin/teachers/:id", middleware.RequirePermission(processRosterManager{}))
 	g.PUT("/status", h.Handler.UpdateTeacherStatus)
 	g.GET("/support", h.Handler.AdminGetTeacherSupport)
@@ -53,6 +54,15 @@ func registerProcessBusiness(h *authharness.Harness) {
 // Both workers use the same synthetic catalog, MySQL database and Redis.
 // A and B share the same roster phone but have separate accounts per role.
 func processGardens(t *testing.T, reverse bool) (*pairProcess, *pairProcess, *delivery, *delivery) {
+	t.Helper()
+	writer, reader, a, b := newProcessGardens(t, reverse)
+	writer.register(b, writer.boot.Keys)
+	writer.open(b, "e", "f")
+	writer.register(a, writer.boot.Keys)
+	return writer, reader, a, b
+}
+
+func newProcessGardens(t *testing.T, reverse bool) (*pairProcess, *pairProcess, *delivery, *delivery) {
 	t.Helper()
 	h := authharness.New(t)
 	cfg := pairBoot{Keys: t.TempDir(), Releases: t.TempDir(), Redis: h.Redis.Addr()}
@@ -70,9 +80,6 @@ func processGardens(t *testing.T, reverse bool) (*pairProcess, *pairProcess, *de
 		a, b = b, a
 	}
 	writer, reader := startPairProcess(t, h, cfg), startPairProcess(t, h, cfg)
-	writer.register(b, cfg.Keys)
-	writer.open(b, "e", "f")
-	writer.register(a, cfg.Keys)
 	return writer, reader, a, b
 }
 
@@ -122,7 +129,7 @@ func startProfileProbe(t *testing.T, h *authharness.Harness) func(pairRequest) p
 		require.NoError(t, err)
 		require.False(t, pairLeak(raw))
 		got.Status = res.StatusCode
-		if got.Status == 401 {
+		if got.Status == 401 || got.Status == 503 {
 			requireProcessDenial(t, raw)
 		}
 		return got
