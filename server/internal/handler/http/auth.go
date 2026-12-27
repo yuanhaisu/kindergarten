@@ -54,6 +54,8 @@ func (h *Handler) WeChatLogin(c *gin.Context) {
 		case errors.Is(err, service.ErrClientUnavailable):
 			log.L(c.Request.Context()).Warn("wechat login rejected: client unavailable", "app_id", req.AppID)
 			response.ErrForbidden(c, "小程序客户端未注册或已停用，请更新小程序后重试")
+		case errors.Is(err, service.ErrClientIdentityConflict):
+			response.ErrConflict(c, "当前微信身份需要核实，请联系园所管理员")
 		case errors.Is(err, service.ErrClientRoleMismatch):
 			log.L(c.Request.Context()).Warn("wechat login rejected: body role mismatch", "app_id", req.AppID, "role", req.Role)
 			response.ErrValidation(c, "请求角色与小程序客户端不一致")
@@ -221,6 +223,8 @@ func (h *Handler) BindParentPhone(c *gin.Context) {
 	}
 
 	result, err := h.authSvc.BindParentPhone(c.Request.Context(), service.ParentBindPhoneInput{
+		UserID:         middleware.GetUserID(c),
+		IdentityID:     claims.IdentityID,
 		AppID:          claims.AppID,
 		OpenID:         claims.OpenID,
 		ClientIP:       c.ClientIP(),
@@ -236,7 +240,7 @@ func (h *Handler) BindParentPhone(c *gin.Context) {
 		case errors.Is(err, service.ErrBindClientNotParent):
 			log.L(c.Request.Context()).Warn("bind parent phone rejected: not a parent client", "app_id", claims.AppID)
 			response.ErrForbidden(c, "当前小程序不是家长端")
-		case errors.Is(err, service.ErrBindPhoneIdentityMissing):
+		case errors.Is(err, service.ErrBindPhoneIdentityMissing), errors.Is(err, service.ErrIdentityUnbound):
 			response.ErrUnauthorized(c, "登录状态已失效，请重新登录")
 		case errors.Is(err, service.ErrBindPhoneCodeInvalid):
 			log.L(c.Request.Context()).Warn("bind parent phone: wechat phone code invalid", "app_id", claims.AppID, "err", err)

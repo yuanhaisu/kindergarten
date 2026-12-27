@@ -561,6 +561,7 @@ func TestAdminAlbumRoutesHaveNoEditEndpoint(t *testing.T) {
 		nil, // bindInvite
 		nil, // parentEntryQR
 		nil, // support
+		nil, // pairs
 	)
 	engine, err := app.NewRouter(app.NewAppHandler(h), nil, app.JWTSecret("test-secret"), app.PlatformJWTSecret("test-platform-secret"), nil, nil, nil, nil)
 	require.NoError(t, err, "admin 路由权限登记缺口会让 NewRouter 启动失败")

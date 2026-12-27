@@ -45,6 +45,8 @@
 
 > 老师详情（对应前端 `getTeacher`）
 
+列表与详情均要求 `teacher:view`。列表手机号始终脱敏。只有查看权限时，详情手机号也脱敏，省略身份证号、教师资格证号和专属联系方式复核状态。以下示例为同时拥有 `teacher:manage` 的管理人员视图。专属园联系方式来源和变更规则见[预录联系方式](./dedicated-contacts.md)。
+
 ```json
 // Response
 {
@@ -79,6 +81,8 @@
 
 > 添加老师（对应前端 `createTeacher`）
 
+创建要求 `teacher:manage`，响应还包含 `invite_code` 和 `expires_at`。需要复核时这两项为空，前端不得构造邀请链接。
+
 ```json
 // Request
 {
@@ -104,9 +108,29 @@
 
 ---
 
+## 老师绑定邀请
+
+下列接口在共享园和专属园均要求 `teacher:manage`。`teacher:view` 不能访问邀请，即使是 GET 请求。邀请是绑定凭据，响应采用 `Cache-Control: private, no-store`，不得写入持久缓存、分析事件或日志。
+
+| 方法与路径 | 行为 |
+| --- | --- |
+| GET `/admin/teachers/:id/invitation` | 返回可用邀请的 `token`、`status`、`expires_at`、`created_at`。无有效邀请时返回 `{"invitation": null}` |
+| POST `/admin/teachers/:id/invitation` | 校验后重新签发，旧邀请失效 |
+| GET `/admin/teachers/:id/invitation/qrcode` | 返回绑定码 PNG。必要时可签发新邀请，须满足当前园所和客户端条件 |
+
+仅管理人员可见复制、重新生成和展示二维码入口。复核或身份冲突按[预录联系方式](./dedicated-contacts.md)处理。
+
 ## PUT `/admin/teachers/:id`
 
 > 编辑老师（对应前端 `updateTeacher`）
+
+共享园按以下规则保存，要求 `teacher:manage`。
+
+- 普通编辑只提交 `nickname`、`gender`、`education` 和 `class_assignments` 中需要保存的字段。不要回传未改动的号码。旧版表单只带 `phone` 且与当前号码相同时按未修改处理。
+- 确认需要更正时，同时提交 `original_phone`（本次打开详情时取得的原号）和 `phone`（新号）。不能用列表掩码或在提交前重新读取的号码替代编辑基准。新号格式无效返回 HTTP 400、业务码 40040。
+- 仅允许更正只有本园老师角色且没有客户端绑定的账号。兼任家长时由具备 `parent:manage` 的人员走[家长身份支持流程](./05-parents.md#put-adminparentsidphone)，其他跨园、跨角色或已绑定账号须先核实归属与原绑定。
+- 未提供基准却要求换号、原号已过期、账号需复核、尚有绑定或新号被占用均返回 HTTP 409、业务码 40900。保留编辑内容并展示服务端提示，过期时重新打开详情核对，不自动重试改号。
+- 账号、学历、带班和操作日志在同一事务中保存。更正时按原号条件更新，日志 `teachers/update` 记录脱敏前后号码，任一步失败均不保留本次修改。
 
 ```json
 // Request

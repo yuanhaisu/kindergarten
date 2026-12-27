@@ -57,6 +57,9 @@ func (r *UserIdentityRepo) FindByAppAndOpenID(ctx context.Context, appID, openID
 	if err != nil {
 		return nil, err
 	}
+	if row.AppID != appID || row.OpenID != openID {
+		return nil, ErrOpaqueIdentifierConflict
+	}
 	return &row, nil
 }
 
@@ -74,6 +77,9 @@ func (r *UserIdentityRepo) FindByUserAndApp(ctx context.Context, userID uint64, 
 	}
 	if err != nil {
 		return nil, err
+	}
+	if row.AppID != appID {
+		return nil, ErrOpaqueIdentifierConflict
 	}
 	return &row, nil
 }
@@ -94,59 +100,75 @@ func (r *UserIdentityRepo) ListByUserID(ctx context.Context, userID uint64) ([]d
 // 并发首登由 uk_user_identities_app_open 兜底：输掉竞争的事务整体回滚（连同它建的
 // 空账号），再按唯一键读回赢家的账号，因此不会留下两条账号或两条身份。
 func (r *UserIdentityRepo) FindOrCreatePendingUser(ctx context.Context, appID, openID, unionID string) (*domain.User, error) {
+	user, _, err := r.FindOrCreatePendingIdentity(ctx, appID, openID, unionID)
+	return user, err
+}
+
+// FindOrCreatePendingIdentity 连同账号返回本次解析命中的原身份行。
+// 登录签发需要保留这次读取的行号，不能再按账号查询后把新行当成原身份。
+func (r *UserIdentityRepo) FindOrCreatePendingIdentity(ctx context.Context, appID, openID, unionID string) (*domain.User, *domain.UserIdentity, error) {
 	if appID == "" || openID == "" {
-		return nil, errors.New("userIdentity app_id/open_id is required")
+		return nil, nil, errors.New("userIdentity app_id/open_id is required")
 	}
 
 	if existing, err := r.FindByAppAndOpenID(ctx, appID, openID); err != nil {
-		return nil, err
+		return nil, nil, err
 	} else if existing != nil {
-		return r.loadUser(ctx, existing.UserID)
+		return r.loadIdentityUser(ctx, existing)
 	}
 
 	var user domain.User
+	var resolved *domain.UserIdentity
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var identity domain.UserIdentity
-		lookup := tx.Where("app_id = ? AND open_id = ?", appID, openID).First(&identity).Error
-		switch {
-		case lookup == nil:
+		// 事务内复查也必须精确匹配，避免并发插入的别名成为登录目标。
+		identity, err := r.WithDB(tx).FindByAppAndOpenID(ctx, appID, openID)
+		if err != nil {
+			return err
+		}
+		if identity != nil {
+			resolved = identity
 			return tx.First(&user, identity.UserID).Error
-		case !errors.Is(lookup, gorm.ErrRecordNotFound):
-			return lookup
 		}
 
 		user = domain.User{}
 		if err := tx.Create(&user).Error; err != nil {
 			return err
 		}
-		return tx.Create(&domain.UserIdentity{
+		resolved = &domain.UserIdentity{
 			UserID:  user.ID,
 			AppID:   appID,
 			OpenID:  openID,
 			UnionID: unionID,
-		}).Error
+		}
+		return tx.Create(resolved).Error
 	})
 	if err == nil {
-		return &user, nil
+		return &user, resolved, nil
+	}
+	if !IsDuplicateKey(err) {
+		return nil, nil, err
 	}
 
 	// 唯一键冲突说明另一个并发首登已建好身份；读回它的账号，不覆盖、不重试建号。
 	existing, findErr := r.FindByAppAndOpenID(ctx, appID, openID)
-	if findErr == nil && existing != nil {
-		return r.loadUser(ctx, existing.UserID)
+	if findErr != nil {
+		return nil, nil, findErr
 	}
-	return nil, err
+	if existing == nil {
+		return nil, nil, ErrUserIdentityExists
+	}
+	return r.loadIdentityUser(ctx, existing)
 }
 
-func (r *UserIdentityRepo) loadUser(ctx context.Context, userID uint64) (*domain.User, error) {
+func (r *UserIdentityRepo) loadIdentityUser(ctx context.Context, identity *domain.UserIdentity) (*domain.User, *domain.UserIdentity, error) {
 	var user domain.User
-	if err := r.db.WithContext(ctx).First(&user, userID).Error; err != nil {
+	if err := r.db.WithContext(ctx).First(&user, identity.UserID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, fmt.Errorf("身份指向的账号 %d 不存在或已删除", userID)
+			return nil, nil, fmt.Errorf("身份指向的账号 %d 不存在或已删除", identity.UserID)
 		}
-		return nil, err
+		return nil, nil, err
 	}
-	return &user, nil
+	return &user, identity, nil
 }
 
 // Delete 物理删除一条身份。没有软删除，删除后唯一键立即释放。

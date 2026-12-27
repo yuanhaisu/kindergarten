@@ -29,7 +29,8 @@ func (r *TeacherRepo) teacherListQuery(
 		Joins("INNER JOIN teacher_profiles tp ON tp.user_id = users.id AND tp.kindergarten_id = ?", kindergartenID)
 	if keyword != "" {
 		kw := "%" + keyword + "%"
-		q = q.Where("users.nickname LIKE ? OR users.phone LIKE ?", kw, kw)
+		q = rosterPhoneSearch(q, kindergartenID, domain.ClientRoleTeacher).
+			Where("users.nickname LIKE ? OR "+rosterPhoneSQL+" LIKE ?", kw, kw)
 	}
 	if status != nil {
 		q = q.Where("tp.status = ?", *status)

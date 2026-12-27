@@ -26,6 +26,8 @@ const RefreshScopeAdminWeb = ClientScopeAdminWeb
 // 账号会被重新推导到错误的园甚至别的角色族。admin_web 的 app_id 为空，裸拼接
 // 会产生歧义，因此不做分隔符拼接。
 type RefreshScope struct {
+	// 同一行被原位更正时也不能继承旧会话，不在 Redis 额外保存明文 OpenID。
+	OpenIDFingerprint string `json:"openid_fingerprint,omitempty"`
 	// 小程序续期绑定原身份行，解绑后即使同一客户端重新绑定也不会续上旧会话。
 	IdentityID     uint64 `json:"identity_id,omitempty"`
 	UID            uint64 `json:"uid"`
@@ -50,6 +52,12 @@ func PasswordFingerprint(passwordHash string) string {
 	}
 	sum := sha256.Sum256([]byte(passwordHash))
 	return hex.EncodeToString(sum[:16])
+}
+
+// OpenIDFingerprint 保留原始字节差异，不折叠大小写或空白。
+func OpenIDFingerprint(openID string) string {
+	sum := sha256.Sum256([]byte(openID))
+	return hex.EncodeToString(sum[:])
 }
 
 func EncodeRefreshScope(scope RefreshScope) (string, error) {

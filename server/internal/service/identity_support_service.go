@@ -53,6 +53,9 @@ const (
 
 // SupportActor 是审计所需的操作者上下文。
 type SupportActor struct {
+	ManagesBothRoles bool
+	// Role is fixed by the authenticated admin route. Existing callers default to parent.
+	Role             string
 	Kind             SupportActorKind
 	AdminUserID      uint64
 	PlatformOperator string
@@ -153,9 +156,23 @@ func (s *IdentitySupportService) UnbindIdentity(
 
 	var unbound domain.UserIdentity
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// 行锁 + 归属复核：并发下另一个请求可能刚把身份挪走或删掉。
+		if actor.Kind == SupportActorAdmin {
+			kg, err := contactGarden(tx, actor.KindergartenID, true)
+			if err != nil {
+				return err
+			}
+			if _, err := lockRosterMember(tx, kg.ID, actor.memberRole(), userID, false); err != nil {
+				return err
+			}
+			if kg.AppChannel == domain.AppChannelShared {
+				if err := sharedSupportScope(tx, kg.ID, actor, userID); err != nil {
+					return err
+				}
+			}
+		}
+		// A row scoped to another app is indistinguishable from a missing identity.
 		var row domain.UserIdentity
-		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&row, identityID).Error
+		err := supportIdentityQuery(tx, actor, userID).Clauses(clause.Locking{Strength: "UPDATE"}).Where("user_identities.id=?", identityID).Take(&row).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return ErrSupportIdentityNotFound
 		}
@@ -168,6 +185,15 @@ func (s *IdentitySupportService) UnbindIdentity(
 		if err := tx.Delete(&domain.UserIdentity{}, row.ID).Error; err != nil {
 			return err
 		}
+		client, err := repository.NewClientRepo(tx).FindByAppID(ctx, row.AppID)
+		if err != nil {
+			return err
+		}
+		if client != nil && client.AppID == row.AppID && client.ScopeKind == domain.ClientScopeKindergarten {
+			if err := revokeContact(ctx, tx, client.ScopeID, client.Role, userID, nil); err != nil {
+				return err
+			}
+		}
 		unbound = row
 		return s.writeAuditTx(ctx, tx, actor, "unbind_identity", "user_identity", row.ID,
 			fmt.Sprintf("app_id=%s open_id=%s", row.AppID, maskOpenID(row.OpenID)))
@@ -176,7 +202,7 @@ func (s *IdentitySupportService) UnbindIdentity(
 		return nil, err
 	}
 
-	remaining, err := s.identities.ListByUserID(ctx, userID)
+	remaining, err := supportIdentityList(ctx, s.db, actor, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -208,7 +234,7 @@ func (s *IdentitySupportService) ViewUser(
 		return nil, err
 	}
 
-	identities, err := s.identities.ListByUserID(ctx, userID)
+	identities, err := supportIdentityList(ctx, s.db, actor, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -219,6 +245,13 @@ func (s *IdentitySupportService) ViewUser(
 	memberships, err := s.supportMemberships(ctx, roles, actor)
 	if err != nil {
 		return nil, err
+	}
+	if actor.Kind == SupportActorAdmin {
+		roster, err := loadRoster(ctx, s.db, actor.KindergartenID, actor.memberRole(), []uint64{userID})
+		if err != nil {
+			return nil, err
+		}
+		user.Phone, _ = roster.forUser(user)
 	}
 	return &SupportUserView{
 		UserID:      user.ID,
@@ -244,7 +277,7 @@ func (s *IdentitySupportService) CorrectPhone(
 	if userID == 0 {
 		return nil, ErrSupportUserNotFound
 	}
-	if !supportPhoneRe.MatchString(newPhone) {
+	if domain.NormalizeDedicatedPhone(newPhone) == "" {
 		return nil, ErrSupportInvalidPhone
 	}
 	user, err := s.users.FindByID(ctx, userID)
@@ -259,6 +292,24 @@ func (s *IdentitySupportService) CorrectPhone(
 	}
 
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if actor.Kind == SupportActorAdmin {
+			kg, err := contactGarden(tx, actor.KindergartenID, true)
+			if err != nil {
+				return err
+			}
+			if _, err := lockRosterMember(tx, kg.ID, actor.memberRole(), userID, false); err != nil {
+				return err
+			}
+			if kg.AppChannel == domain.AppChannelDedicated {
+				return correctDedicatedPhone(ctx, tx, actor, actor.memberRole(), userID, domain.NormalizeDedicatedPhone(newPhone))
+			}
+			if err := sharedSupportScope(tx, kg.ID, actor, userID); err != nil {
+				return err
+			}
+		}
+		if !supportPhoneRe.MatchString(newPhone) {
+			return ErrSupportInvalidPhone
+		}
 		var row domain.User
 		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&row, userID).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -268,6 +319,19 @@ func (s *IdentitySupportService) CorrectPhone(
 			return err
 		}
 
+		if actor.Kind == SupportActorPlatform {
+			// Unreviewed legacy accounts have no contact yet. Historical dedicated
+			// memberships also preclude promoting an old phone to a shared login.
+			var dedicated bool
+			if err := tx.Raw(`SELECT EXISTS(SELECT 1 FROM dedicated_contacts WHERE user_id=?)
+				OR EXISTS(SELECT 1 FROM user_roles r JOIN kindergartens k ON k.id=r.kindergarten_id
+					WHERE r.user_id=? AND r.role IN ('teacher','parent') AND k.app_channel='dedicated')`, userID, userID).Scan(&dedicated).Error; err != nil {
+				return err
+			}
+			if dedicated {
+				return ErrDedicatedContactReview
+			}
+		}
 		var identityCount int64
 		if err := tx.Model(&domain.UserIdentity{}).
 			Where("user_id = ?", userID).Count(&identityCount).Error; err != nil {
@@ -294,6 +358,18 @@ func (s *IdentitySupportService) CorrectPhone(
 			}
 			return err
 		}
+		if row.Phone != newPhone {
+			// An unused invitation issued before a correction must not follow
+			// the new owner. Only the platform can correct across shared gardens.
+			if actor.Kind == SupportActorPlatform {
+				gardens := tx.Model(&domain.Kindergarten{}).Select("id").Where("app_channel=?", domain.AppChannelShared)
+				if err := tx.Where("user_id=? AND status=? AND kindergarten_id IN (?)", userID, domain.TeacherInvitationPending, gardens).Delete(&domain.TeacherInvitation{}).Error; err != nil {
+					return err
+				}
+			} else if err := expireRosterGrants(tx, actor.KindergartenID, domain.ClientRoleTeacher, userID); err != nil {
+				return err
+			}
+		}
 		return s.writeAuditTx(ctx, tx, actor, "correct_phone", "user", userID,
 			fmt.Sprintf("phone %s -> %s", row.Phone, newPhone))
 	})
@@ -318,7 +394,7 @@ func (s *IdentitySupportService) supportMemberships(
 			continue
 		}
 		kgID := *ur.KindergartenID
-		if actor.Kind == SupportActorAdmin && kgID != actor.KindergartenID {
+		if actor.Kind == SupportActorAdmin && (kgID != actor.KindergartenID || ur.Role != actor.memberRole()) {
 			continue
 		}
 		name := ur.KindergartenName
@@ -351,16 +427,25 @@ func (s *IdentitySupportService) supportMemberships(
 	return out, nil
 }
 
-// ensureUserVisible 园所管理员只能操作本园的家长；跨园与不存在同样返回
+// ensureUserVisible 园所管理员只能操作当前路由对应的本园成员；跨园与不存在同样返回
 // 「账号不存在」，不泄露其他园所的用户是否存在。平台支持不受园所限制。
 func (s *IdentitySupportService) ensureUserVisible(ctx context.Context, actor SupportActor, userID uint64) error {
 	if actor.Kind == SupportActorPlatform {
 		return nil
 	}
-	if actor.Kind != SupportActorAdmin || actor.KindergartenID == 0 {
+	if actor.Kind != SupportActorAdmin || actor.AdminUserID == 0 || actor.KindergartenID == 0 {
 		return ErrSupportKindergartenRequired
 	}
-	role, err := s.roles.FindParentInKindergarten(ctx, userID, actor.KindergartenID)
+	var role *domain.UserRole
+	var err error
+	switch actor.memberRole() {
+	case domain.ClientRoleTeacher:
+		role, err = s.roles.FindTeacherInKindergarten(ctx, userID, actor.KindergartenID)
+	case domain.ClientRoleParent:
+		role, err = s.roles.FindParentInKindergarten(ctx, userID, actor.KindergartenID)
+	default:
+		return ErrSupportUserNotFound
+	}
 	if err != nil {
 		return err
 	}
@@ -399,7 +484,7 @@ func (s *IdentitySupportService) writeAuditTx(
 	return s.oplogs.CreateTx(ctx, tx, &domain.OperationLog{
 		KindergartenID: actor.KindergartenID,
 		UserID:         actor.AdminUserID,
-		Module:         "parents",
+		Module:         actor.memberRole() + "s",
 		Action:         action,
 		TargetType:     targetType,
 		TargetID:       targetID,
