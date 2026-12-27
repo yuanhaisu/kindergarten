@@ -711,6 +711,7 @@ func (s *HealthCheckService) GetDetail(ctx context.Context, kgID, checkID uint64
 	if check == nil {
 		return nil, ErrHealthCheckNotFound
 	}
+	mediaFrom(ctx).classID = check.ClassID
 	return s.buildDetail(ctx, check)
 }
 
@@ -775,6 +776,9 @@ func (s *HealthCheckService) AddMedia(ctx context.Context, kgID, checkID, fileID
 	if file == nil {
 		return nil, fmt.Errorf("%w: 文件不存在", ErrHealthCheckMediaInvalid)
 	}
+	if !mediaFileAllowed(ctx, *file, kgID, operatorID, "health", false) {
+		return nil, ErrHealthCheckMediaInvalid
+	}
 	if file.BizType != "health" {
 		return nil, fmt.Errorf("%w: 文件不属于晨检业务", ErrHealthCheckMediaInvalid)
 	}
@@ -788,9 +792,29 @@ func (s *HealthCheckService) AddMedia(ctx context.Context, kgID, checkID, fileID
 		Category: category, RefDesc: refDesc,
 		FileName: file.FileName, FileSize: file.FileSize,
 	}
-	if err := s.hc.CreateMedia(ctx, m); err != nil {
+	if _, ok := sessionFrom(ctx); ok {
+		err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			tc := &TeacherPortalContext{UserID: operatorID, KindergartenID: kgID, ClassID: check.ClassID}
+			if err := lockTeacherMedia(ctx, tx, tc); err != nil {
+				return err
+			}
+			var n int64
+			if err := tx.Model(&domain.MorningHealthCheck{}).Joins("JOIN students st ON st.id=morning_health_checks.student_id AND st.class_id=morning_health_checks.class_id AND st.kindergarten_id=morning_health_checks.kindergarten_id AND st.deleted_at IS NULL AND st.status=1").Where("morning_health_checks.id=? AND morning_health_checks.class_id=? AND morning_health_checks.kindergarten_id=?", checkID, check.ClassID, kgID).Count(&n).Error; err != nil || n != 1 {
+				return ErrHealthCheckNotFound
+			}
+			var fresh domain.File
+			if err := tx.First(&fresh, fileID).Error; err != nil || fresh.FileType != "image" || fresh.FileURL != file.FileURL || !mediaFileAllowed(ctx, fresh, kgID, operatorID, "health", false) {
+				return ErrHealthCheckMediaInvalid
+			}
+			return repository.NewHealthCheckRepo(tx).CreateMedia(ctx, m)
+		})
+	} else {
+		err = s.hc.CreateMedia(ctx, m)
+	}
+	if err != nil {
 		return nil, err
 	}
+	mediaFrom(ctx).classID = check.ClassID
 	return &MediaItem{ID: m.ID, FileURL: m.FileURL, ThumbURL: m.ThumbURL, Category: m.Category}, nil
 }
 

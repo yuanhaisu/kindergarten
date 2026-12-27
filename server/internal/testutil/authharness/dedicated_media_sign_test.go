@@ -1,0 +1,377 @@
+package authharness_test
+
+import (
+	"context"
+	"net/url"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/require"
+
+	"kindergarten-server/internal/config"
+	"kindergarten-server/internal/domain"
+	"kindergarten-server/internal/middleware"
+	"kindergarten-server/internal/repository"
+	"kindergarten-server/internal/service"
+	"kindergarten-server/internal/testutil/authharness"
+	"kindergarten-server/pkg/response"
+)
+
+type privateMediaFixture struct {
+	h                         *authharness.Harness
+	garden                    *dmpGarden
+	teacher                   *service.TeacherPortalService
+	parent                    *service.ParentPortalService
+	teacherLogin, parentLogin *service.LoginResult
+	teacherCtx, parentCtx     context.Context
+	tc                        *service.TeacherPortalContext
+	pc                        *service.ParentPortalContext
+	files                     *service.FileService
+}
+
+func newPrivateMediaFixture(t *testing.T) *privateMediaFixture {
+	t.Helper()
+	h := authharness.New(t)
+	g := newDMPLab(t, h).open()
+	toid, poid := uniqueOpenID("media-staff"), uniqueOpenID("media-family")
+	tid := seedMember(t, h, g.app("teacher"), toid, memberRole{"teacher", g.kg}).ID
+	pid := seedMember(t, h, g.app("parent"), poid, memberRole{"parent", g.kg}).ID
+	g.member(tid, "teacher", "13800000012")
+	g.member(pid, "parent", "13800000013")
+	var student domain.Student
+	require.NoError(t, h.DB.Where("kindergarten_id=?", g.kg.ID).First(&student).Error)
+	link := &domain.ClassTeacher{UserID: tid, ClassID: student.ClassID, Title: domain.TeacherTitleHead, Status: 1}
+	require.NoError(t, h.DB.Create(link).Error)
+	t.Cleanup(func() {
+		h.HardDelete(t, link, "id=?", link.ID)
+		h.HardDelete(t, &domain.File{}, "user_id IN ?", []uint64{pid, tid})
+	})
+	tc, pc := mediaContext(t, g, "teacher", toid), mediaContext(t, g, "parent", poid)
+	d := h.DB
+	parent := service.NewParentPortalService(d, repository.NewParentRepo(d), repository.NewUserRoleRepo(d), repository.NewStudentRepo(d), repository.NewClassRepo(d), repository.NewPickupRepo(d), repository.NewCalendarRepo(d), repository.NewNoticeRepo(d))
+	parent.SetModuleAuthorizer(mediaModules{})
+	teacher := service.NewTeacherPortalService(d, nil, nil, nil, repository.NewNoticeRepo(d), nil, config.FaceConfig{})
+	staff, err := teacher.ResolveContext(tc, tid, g.kg.ID)
+	require.NoError(t, err)
+	family, err := parent.ResolveMediaContext(pc, pid, g.kg.ID, &student.ID)
+	require.NoError(t, err)
+	return &privateMediaFixture{h, g, teacher, parent, g.login("teacher", toid), g.login("parent", poid), tc, pc, staff, family, service.NewFileService(repository.NewFileRepo(d), &mediaStore{}, mediaModules{})}
+}
+
+func (f *privateMediaFixture) upload(t *testing.T, role, biz string) *service.UploadResult {
+	t.Helper()
+	ctx, uid := f.teacherCtx, f.tc.UserID
+	if role == "parent" {
+		ctx, uid = f.parentCtx, f.pc.UserID
+	}
+	item, err := f.files.Upload(ctx, uid, f.garden.kg.ID, mediaFile(t), biz)
+	require.NoError(t, err)
+	return item
+}
+
+func (f *privateMediaFixture) route(path string, handler gin.HandlerFunc) {
+	h := f.h
+	h.Engine.GET("/api/v1/"+path, middleware.AuthJWT(h.Secret, h.Auth.TokenRevoker(), h.Auth.TenantEpochStore()), h.Handler.RequireDedicatedSession, h.Handler.ScopePrivateMedia, handler)
+}
+
+func (f *privateMediaFixture) family(t *testing.T, c *gin.Context) *service.ParentPortalContext {
+	t.Helper()
+	pc, err := f.parent.ResolveMediaContext(c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c), &f.pc.CurrentStudent.ID)
+	require.NoError(t, err)
+	return pc
+}
+
+func TestDedicatedMediaSigningRechecksGrowthAndLiveChild(t *testing.T) {
+	f := newPrivateMediaFixture(t)
+	h := f.h
+	child := f.pc.CurrentStudent
+	seedSupportChild(t, h, f.garden.kg, f.pc.UserID, "另一位孩子")
+	pic := f.upload(t, "teacher", "growth")
+	entry, err := f.teacher.CreateGrowthLog(f.teacherCtx, f.tc, service.TeacherGrowthInput{Content: "合成照片", TargetType: 2, StudentIDs: []uint64{child.ID}, Media: []service.MediaInput{{FileID: pic.ID, StudentIDs: []uint64{child.ID}}}})
+	require.NoError(t, err)
+	logID := entry["id"].(uint64)
+	t.Cleanup(func() {
+		h.HardDelete(t, &domain.GrowthMediaStudent{}, "media_id IN (SELECT id FROM growth_media WHERE log_id=?)", logID)
+		h.HardDelete(t, &domain.GrowthMedia{}, "log_id=?", logID)
+		h.HardDelete(t, &domain.GrowthLogStudent{}, "log_id=?", logID)
+		h.HardDelete(t, &domain.GrowthDailyLog{}, "id=?", logID)
+	})
+	var media domain.GrowthMedia
+	require.NoError(t, h.DB.Where("log_id=?", logID).First(&media).Error)
+	var afterRead func()
+	f.route("parent/growth/feed/:id", func(c *gin.Context) {
+		pc := f.family(t, c)
+		data, err := f.parent.GrowthFeedDetail(c.Request.Context(), pc, logID)
+		require.NoError(t, err)
+		require.NotEmpty(t, data["media"])
+		if afterRead != nil {
+			afterRead()
+		}
+		response.OK(c, data)
+	})
+	path := "/api/v1/parent/growth/feed/" + strconv.FormatUint(logID, 10)
+	read := func(status int) *authharness.Response {
+		result := h.Get(t, path, f.parentLogin.Token)
+		require.Equal(t, status, result.Status, string(result.Body))
+		return result
+	}
+	var got struct {
+		Media []service.UploadResult `json:"media"`
+	}
+	start := time.Now()
+	read(200).DecodeData(t, &got)
+	require.Len(t, got.Media, 1)
+	require.Contains(t, got.Media[0].FileURL, "Signature=")
+	thumb, err := url.Parse(got.Media[0].ThumbURL)
+	require.NoError(t, err)
+	require.Equal(t, "image/resize,w_200", thumb.Query().Get("x-oss-process"))
+	expires, err := strconv.ParseInt(thumb.Query().Get("Expires"), 10, 64)
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, expires, start.Add(service.PrivateMediaTTL).Unix()-1)
+	require.LessOrEqual(t, expires, time.Now().Add(service.PrivateMediaTTL).Unix())
+	noMedia := func(status int) {
+		result := read(status)
+		require.NotContains(t, string(result.Body), pic.FileURL)
+		require.NotContains(t, string(result.Body), "Signature=")
+	}
+	afterRead = func() {
+		require.NoError(t, h.DB.Model(&domain.GrowthMediaStudent{}).Where("media_id=?", media.ID).Update("manual_confirmed", false).Error)
+	}
+	noMedia(200)
+	require.NoError(t, h.DB.Model(&domain.GrowthMediaStudent{}).Where("media_id=?", media.ID).Update("manual_confirmed", true).Error)
+	afterRead = func() {
+		require.NoError(t, h.DB.Where("user_id=? AND student_id=?", f.pc.UserID, child.ID).Delete(&domain.StudentParent{}).Error)
+	}
+	noMedia(403)
+}
+
+func TestDedicatedMediaSigningRechecksAlbumStatusAndAssignment(t *testing.T) {
+	f := newPrivateMediaFixture(t)
+	h := f.h
+	pic := f.upload(t, "teacher", "album")
+	album, err := f.teacher.CreateAlbum(f.teacherCtx, f.tc, service.TeacherAlbumInput{Title: "测试相册", Category: "daily", AlbumDate: "2026-12-02", Photos: []service.TeacherAlbumPhotoInput{{FileID: pic.ID, StudentIDs: []uint64{f.pc.CurrentStudent.ID}, SubjectsConfirmed: true}}})
+	require.NoError(t, err)
+	id := album["id"].(uint64)
+	t.Cleanup(func() {
+		h.HardDelete(t, &domain.AlbumPhotoStudent{}, "photo_id IN (SELECT id FROM album_photos WHERE album_id=?)", id)
+		h.HardDelete(t, &domain.AlbumStudent{}, "album_id=?", id)
+		h.HardDelete(t, &domain.AlbumPhoto{}, "album_id=?", id)
+		h.HardDelete(t, &domain.Album{}, "id=?", id)
+	})
+	set := func(status string) {
+		require.NoError(t, h.DB.Model(&domain.Album{}).Where("id=?", id).Update("status", status).Error)
+	}
+	require.NoError(t, h.DB.Model(&domain.File{}).Where("id=?", pic.ID).Update("kindergarten_id", f.garden.kg.ID+1).Error)
+	_, err = f.teacher.PublishAlbum(f.teacherCtx, f.tc, id)
+	require.Error(t, err)
+	require.NoError(t, h.DB.Model(&domain.File{}).Where("id=?", pic.ID).Update("kindergarten_id", f.garden.kg.ID).Error)
+	set(domain.AlbumStatusPublished)
+	var afterRead func()
+	f.route("parent/class-albums", func(c *gin.Context) {
+		pc := f.family(t, c)
+		data, err := f.parent.ListClassAlbums(c.Request.Context(), pc, 1, 20)
+		require.NoError(t, err)
+		if afterRead != nil {
+			afterRead()
+		}
+		response.OK(c, data)
+	})
+	read := func(status int) string {
+		result := h.Get(t, "/api/v1/parent/class-albums", f.parentLogin.Token)
+		require.Equal(t, status, result.Status, string(result.Body))
+		return strings.ReplaceAll(string(result.Body), "%2F", "/")
+	}
+	require.Contains(t, read(200), "Signature=")
+	afterRead = func() { set(domain.AlbumStatusUnpublished) }
+	require.NotContains(t, read(200), pic.FileURL)
+	set(domain.AlbumStatusPublished)
+	old := f.garden.keys[f.garden.app("parent")]
+	afterRead = func() { delete(f.garden.keys, f.garden.app("parent")) }
+	require.NotContains(t, read(503), pic.FileURL)
+	f.garden.keys[f.garden.app("parent")] = old
+	afterRead = func() { f.garden.act("suspend", "parent", ""); f.garden.act("resume", "parent", "") }
+	require.NotContains(t, read(401), pic.FileURL)
+	afterRead = nil
+	require.NotContains(t, read(401), pic.FileURL)
+}
+
+func TestDedicatedMediaCheckinAndHealthRequireMatchingBusiness(t *testing.T) {
+	f := newPrivateMediaFixture(t)
+	h := f.h
+	kg, student := f.garden.kg.ID, f.pc.CurrentStudent
+	parentFile := f.upload(t, "parent", "task")
+	wrong := f.upload(t, "parent", "leave")
+	staffFile := f.upload(t, "teacher", "task")
+	healthFile := f.upload(t, "teacher", "health")
+	now := time.Now()
+	task := &domain.ParentTask{KindergartenID: kg, ClassID: student.ClassID, CreatorID: f.tc.UserID, Title: "合成任务", Frequency: domain.TaskFrequencyDaily, StartDate: now.AddDate(0, 0, -1), EndDate: now.AddDate(0, 0, 1), Status: 1, RecognitionRitual: domain.TaskRitualSticker, StarScope: domain.TaskStarScopeTask}
+	require.NoError(t, h.DB.Create(task).Error)
+	t.Cleanup(func() {
+		// The append-only trigger permits history cleanup only after soft delete.
+		require.NoError(t, h.DB.Delete(task).Error)
+		h.HardDelete(t, &domain.TaskCheckInRevision{}, "task_id=?", task.ID)
+		h.HardDelete(t, &domain.TaskCheckIn{}, "task_id=?", task.ID)
+		h.HardDelete(t, &domain.TaskResponse{}, "task_id=?", task.ID)
+		h.HardDelete(t, &domain.TaskCheckInState{}, "task_id=?", task.ID)
+		h.HardDelete(t, &domain.TaskReadMark{}, "task_id=?", task.ID)
+		h.HardDelete(t, task, "id=?", task.ID)
+	})
+	for _, file := range []*service.UploadResult{wrong, staffFile} {
+		_, err := f.parent.CheckinTask(f.parentCtx, f.pc, task.ID, "", file.ID)
+		require.Error(t, err)
+	}
+	// The same user_id is insufficient even when biz_type and file_id match.
+	move := func(kgID uint64) {
+		require.NoError(t, h.DB.Model(&domain.File{}).Where("id=?", parentFile.ID).Update("kindergarten_id", kgID).Error)
+	}
+	move(kg + 1)
+	_, err := f.parent.CheckinTask(f.parentCtx, f.pc, task.ID, "", parentFile.ID)
+	require.Error(t, err)
+	move(kg)
+	result, err := f.parent.CheckinTask(f.parentCtx, f.pc, task.ID, "", parentFile.ID)
+	require.NoError(t, err)
+	checkinID := result["id"].(uint64)
+	move(kg + 1)
+	_, err = f.parent.UpdateTaskCheckin(f.parentCtx, f.pc, checkinID, service.TaskCheckinWriteInput{Content: "保留", Version: 1})
+	require.Error(t, err)
+	move(kg)
+	_, err = f.parent.UpdateTaskCheckin(f.parentCtx, f.pc, checkinID, service.TaskCheckinWriteInput{Content: "保留", Version: 1})
+	require.NoError(t, err)
+	_, err = f.teacher.RespondTask(f.teacherCtx, f.tc, task.ID, checkinID, domain.TaskRitualSticker, "flower", "", healthFile.ID)
+	require.Error(t, err)
+	var afterRead func()
+	f.route("parent/tasks/:id", func(c *gin.Context) {
+		pc := f.family(t, c)
+		data, err := f.parent.GetTask(c.Request.Context(), pc, task.ID)
+		require.NoError(t, err)
+		if afterRead != nil {
+			afterRead()
+		}
+		response.OK(c, data)
+	})
+	readTask := func() string {
+		result := h.Get(t, "/api/v1/parent/tasks/"+strconv.FormatUint(task.ID, 10), f.parentLogin.Token)
+		require.Equal(t, 200, result.Status, string(result.Body))
+		return strings.ReplaceAll(string(result.Body), "%2F", "/")
+	}
+	require.Contains(t, readTask(), "Signature=")
+	afterRead = func() { move(kg + 1) }
+	require.NotContains(t, readTask(), parentFile.FileURL)
+	move(kg)
+	afterRead = func() { require.NoError(t, h.DB.Model(task).Update("target_student_id", student.ID+1).Error) }
+	require.NotContains(t, readTask(), parentFile.FileURL)
+	check := &domain.MorningHealthCheck{KindergartenID: kg, StudentID: student.ID, ClassID: student.ClassID, Date: "2026-01-01", PickupRecordID: student.ID}
+	require.NoError(t, h.DB.Create(check).Error)
+	t.Cleanup(func() {
+		h.HardDelete(t, &domain.HealthCheckMedia{}, "check_id=?", check.ID)
+		h.HardDelete(t, check, "id=?", check.ID)
+	})
+	health := service.NewHealthCheckService(h.DB, repository.NewHealthCheckRepo(h.DB), nil, repository.NewFileRepo(h.DB), nil)
+	add := func(file *service.UploadResult) error {
+		_, err := health.AddMedia(f.teacherCtx, kg, check.ID, file.ID, f.tc.UserID, "skin", "")
+		return err
+	}
+	require.Error(t, add(staffFile))
+	require.NoError(t, add(healthFile))
+	afterRead = nil
+	f.route("doctor/health/:id", func(c *gin.Context) {
+		data, err := health.GetDetail(c.Request.Context(), kg, check.ID)
+		require.NoError(t, err)
+		if afterRead != nil {
+			afterRead()
+		}
+		response.OK(c, data)
+	})
+	readHealth := func(status int) string {
+		result := h.Get(t, "/api/v1/doctor/health/"+strconv.FormatUint(check.ID, 10), f.teacherLogin.Token)
+		require.Equal(t, status, result.Status, string(result.Body))
+		return strings.ReplaceAll(string(result.Body), "%2F", "/")
+	}
+	require.Contains(t, readHealth(200), "Signature=")
+	afterRead = func() {
+		require.NoError(t, h.DB.Model(&domain.ClassTeacher{}).Where("user_id=?", f.tc.UserID).Update("status", 2).Error)
+	}
+	require.NotContains(t, readHealth(403), healthFile.FileURL)
+	require.Error(t, add(healthFile))
+}
+
+func TestDedicatedMediaAttachmentsAndProfilesAreNotInterchangeable(t *testing.T) {
+	f := newPrivateMediaFixture(t)
+	h := f.h
+	sid := f.pc.CurrentStudent.ID
+	leave, avatar, pickup, notice := f.upload(t, "parent", "leave"), f.upload(t, "parent", "avatar"), f.upload(t, "parent", "pickup"), f.upload(t, "teacher", "notice")
+	t.Cleanup(func() {
+		h.HardDelete(t, &domain.LeaveAttachment{}, "leave_id IN (SELECT id FROM leave_requests WHERE applicant_id=?)", f.pc.UserID)
+		h.HardDelete(t, &domain.LeaveRequest{}, "applicant_id=?", f.pc.UserID)
+		h.HardDelete(t, &domain.PickupAuthorization{}, "student_id=?", sid)
+		h.HardDelete(t, &domain.NoticeAttachment{}, "notice_id IN (SELECT id FROM notices WHERE creator_id=?)", f.tc.UserID)
+		h.HardDelete(t, &domain.NoticeTarget{}, "notice_id IN (SELECT id FROM notices WHERE creator_id=?)", f.tc.UserID)
+		h.HardDelete(t, &domain.Notice{}, "creator_id=?", f.tc.UserID)
+	})
+	createLeave := func(ref string) (map[string]any, error) {
+		return f.parent.CreateLeave(f.parentCtx, f.pc, service.ParentLeaveInput{StudentID: sid, Reason: "测试", StartDate: "2026-12-27", EndDate: "2026-12-27", Attachments: []service.ParentLeaveAttachmentInput{{FileType: "image", FileURL: ref}}})
+	}
+	createNotice := func(ref string) (map[string]any, error) {
+		return f.teacher.CreateNotice(f.teacherCtx, f.tc, service.TeacherNoticeInput{Title: "测试", Content: "合成", ClassIDs: []uint64{f.tc.ClassID}, Attachments: []service.TeacherNoticeAttachmentInput{{FileURL: ref}}})
+	}
+	createPickup := func(ref string) error {
+		_, err := f.parent.CreateAuthorizedPerson(f.parentCtx, f.pc, service.CreateAuthorizedPersonInput{Name: "合成", Phone: "13800000009", Relation: "mother", Avatar: ref})
+		return err
+	}
+	setAvatar := func(ref string) error {
+		_, err := f.parent.UpdateStudentProfile(f.parentCtx, f.pc, map[string]any{"avatar": ref})
+		return err
+	}
+	_, err := createLeave(avatar.FileURL)
+	require.Error(t, err)
+	_, err = createNotice(leave.FileURL)
+	require.Error(t, err)
+	require.Error(t, createPickup(avatar.FileURL))
+	require.Error(t, setAvatar(pickup.FileURL))
+	require.NoError(t, createPickup(pickup.FileURL))
+	require.NoError(t, setAvatar(avatar.FileURL+"?x-oss-signature="+strings.Repeat("x", 550)))
+	lr, err := createLeave(leave.FileURL + "?Signature=old")
+	require.NoError(t, err)
+	n, err := createNotice(notice.FileURL + "?x-oss-signature=old")
+	require.NoError(t, err)
+	// Seed the post-review state to test attachment visibility independently.
+	require.NoError(t, h.DB.Model(&domain.Notice{}).Where("id=?", n["id"]).Update("status", domain.NoticeStatusPublished).Error)
+	var afterRead func()
+	f.route("parent/notices/:id", func(c *gin.Context) {
+		pc := f.family(t, c)
+		data, err := f.parent.GetNotice(c.Request.Context(), pc, n["id"].(uint64))
+		require.NoError(t, err)
+		if afterRead != nil {
+			afterRead()
+		}
+		response.OK(c, data)
+	})
+	f.route("parent/leaves/:id", func(c *gin.Context) {
+		pc := f.family(t, c)
+		data, err := f.parent.GetLeave(c.Request.Context(), pc, lr["id"].(uint64))
+		require.NoError(t, err)
+		if afterRead != nil {
+			afterRead()
+		}
+		response.OK(c, data)
+	})
+	read := func(path string, id any) string {
+		result := h.Get(t, "/api/v1/parent/"+path+"/"+strconv.FormatUint(id.(uint64), 10), f.parentLogin.Token)
+		require.Equal(t, 200, result.Status, string(result.Body))
+		return strings.ReplaceAll(string(result.Body), "%2F", "/")
+	}
+	data := read("notices", n["id"])
+	require.Contains(t, data, notice.FileURL)
+	require.Contains(t, data, "Signature=")
+	require.NotContains(t, data, "signature=old")
+	require.Contains(t, read("leaves", lr["id"]), leave.FileURL)
+	afterRead = func() {
+		require.NoError(t, h.DB.Model(&domain.Notice{}).Where("id=?", n["id"]).Update("status", domain.NoticeStatusRevoked).Error)
+	}
+	require.NotContains(t, read("notices", n["id"]), notice.FileURL)
+	afterRead = func() { require.NoError(t, h.DB.Where("leave_id=?", lr["id"]).Delete(&domain.LeaveAttachment{}).Error) }
+	require.NotContains(t, read("leaves", lr["id"]), leave.FileURL)
+}

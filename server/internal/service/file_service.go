@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"kindergarten-server/internal/auth"
 	"kindergarten-server/internal/domain"
 	ossx "kindergarten-server/internal/storage/oss"
 	"kindergarten-server/pkg/log"
@@ -105,7 +106,8 @@ func (s *FileService) uploadFile(ctx context.Context, userID, kindergartenID uin
 
 	objectKey := generateObjectKey(bizType, ext)
 	m, dedicated := sessionFrom(ctx)
-	if dedicated {
+	scope := mediaFrom(ctx)
+	if dedicated || scope.admin && bizType != "logo" {
 		// Separate namespace also prevents legacy public/shared handlers from
 		// accidentally treating an unlinked private object as shared content.
 		objectKey = "private/" + objectKey
@@ -145,6 +147,14 @@ func (s *FileService) uploadFile(ctx context.Context, userID, kindergartenID uin
 		// response can leave an unreferenced object, never a new usable file.
 		err = m.pairs.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 			if err := m.lockGrant(tx, userID, kindergartenID, m.proof.Role); err != nil {
+				return err
+			}
+			return tx.Create(f).Error
+		})
+	} else if scope.admin {
+		f.SourceRole = auth.ClientScopeAdminWeb
+		err = scope.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			if err := (&mediaRead{mediaScope: scope, tx: tx}).lock(ctx); err != nil {
 				return err
 			}
 			return tx.Create(f).Error
@@ -227,6 +237,19 @@ func (s *FileService) authorizeUpload(ctx context.Context, userID, kindergartenI
 			return ErrMediaForbidden
 		}
 		if err := m.recheckUpload(ctx); err != nil {
+			return err
+		}
+	}
+	if scope := mediaFrom(ctx); scope.admin {
+		if scope.uid != userID || scope.kg != kindergartenID {
+			return ErrMediaForbidden
+		}
+		switch bizType {
+		case "notice", "announcement", "logo", "avatar", "health", "diet", "growth_report", "face":
+		default:
+			return ErrMediaForbidden
+		}
+		if err := scope.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { return (&mediaRead{mediaScope: scope, tx: tx}).lock(ctx) }); err != nil {
 			return err
 		}
 	}

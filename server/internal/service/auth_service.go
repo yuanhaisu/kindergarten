@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 	"golang.org/x/crypto/bcrypt"
+	"gorm.io/gorm"
 
 	"kindergarten-server/internal/auth"
 	"kindergarten-server/internal/domain"
@@ -247,11 +248,20 @@ func (s *AuthService) buildUserInfo(ctx context.Context, user *domain.User, scop
 		})
 	}
 
+	// Login and token exchanges have no authorized business response scope.
+	// The protected profile endpoint can resolve the private avatar afterwards.
+	avatar := user.Avatar
+	if _, ok := sessionFrom(ctx); ok && !oss.TrustedAvatar(avatar) {
+		avatar = ""
+	}
+	if oss.ReservedPrivateRef(avatar) {
+		avatar = ""
+	}
 	return &UserInfo{
 		ID:       user.ID,
 		Phone:    visiblePhone(ctx, user),
 		Nickname: user.Nickname,
-		Avatar:   user.Avatar,
+		Avatar:   avatar,
 		Gender:   user.Gender,
 		// 改密流程只存在于管理端（#166）；小程序客户端登录必须忽略该标记，
 		// 否则家长/老师会被卡在一个小程序里无法完成的流程上。
@@ -1264,6 +1274,36 @@ func (s *AuthService) UpdateProfile(ctx context.Context, userID uint64, nickname
 }
 
 func (s *AuthService) UpdateAvatar(ctx context.Context, userID uint64, avatar string) (string, error) {
+	if m, ok := sessionFrom(ctx); ok {
+		if m.retryOnly || m.proof.ContactID == 0 {
+			return "", ErrMediaForbidden
+		}
+		err := m.pairs.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			if err := m.lockGrant(tx, userID, m.app.KindergartenID, m.proof.Role); err != nil {
+				return err
+			}
+			ref, err := imageReference(ctx, tx, m.app.KindergartenID, userID, "avatar", avatar)
+			if err != nil {
+				return err
+			}
+			avatar = ref
+			return repository.NewUserRepo(tx).UpdateFields(ctx, userID, map[string]any{"avatar": avatar})
+		})
+		if err != nil {
+			return "", err
+		}
+		return avatar, nil
+	}
+	if scope := mediaFrom(ctx); scope.admin {
+		ref, err := adminMediaReference(ctx, nil, scope.kg, userID, "avatar", avatar)
+		if err != nil {
+			return "", err
+		}
+		return ref, s.userRepo.UpdateFields(ctx, userID, map[string]any{"avatar": ref})
+	}
+	if oss.ReservedPrivateRef(avatar) {
+		return "", ErrMediaForbidden
+	}
 	avatar = oss.NormalizeRef(avatar)
 	if err := s.userRepo.UpdateFields(ctx, userID, map[string]any{"avatar": avatar}); err != nil {
 		return "", err

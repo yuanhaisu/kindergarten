@@ -13,7 +13,6 @@ import (
 
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
-	"kindergarten-server/internal/storage/oss"
 )
 
 var (
@@ -577,7 +576,11 @@ func (s *SettingsService) UpdateKindergartenInfo(ctx context.Context, kindergart
 	if req.LogoURL != nil {
 		// 上传接口返回的是签名 URL，库与公开接口都只认 object key：
 		// 归一化能剥掉过期签名，也能接纳管理员粘贴的完整 OSS URL。
-		cols["logo_url"] = oss.NormalizeRef(strings.TrimSpace(*req.LogoURL))
+		ref, err := adminMediaReference(ctx, nil, kindergartenID, userID, "logo", *req.LogoURL)
+		if err != nil {
+			return nil, err
+		}
+		cols["logo_url"] = ref
 	}
 	if req.BrandColor != nil {
 		v := strings.TrimSpace(*req.BrandColor)

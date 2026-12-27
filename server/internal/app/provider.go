@@ -201,16 +201,20 @@ func ProvideOSSStorage(cfg *config.Config) (*ossx.Storage, error) {
 		return nil, err
 	}
 	// 媒体 URL 在响应序列化前统一签名；OSS 未配置时保持引用原样（本地开发）。
-	if storage.Configured() {
-		response.SetMediaSigner(func(ref string, thumb bool) string {
-			signed, signErr := storage.SignRef(ref, time.Hour, thumb)
-			if signErr != nil {
-				slog.Warn("sign media url failed", "err", signErr)
-				return ref
-			}
-			return signed
-		})
-	}
+	response.SetMediaSigner(func(ref string, thumb bool) string {
+		if ossx.ReservedPrivateRef(ref) {
+			return ""
+		}
+		if !storage.Configured() {
+			return ref
+		}
+		signed, signErr := storage.SignRef(ref, time.Hour, thumb)
+		if signErr != nil {
+			slog.Warn("sign media url failed")
+			return ""
+		}
+		return signed
+	})
 	return storage, nil
 }
 

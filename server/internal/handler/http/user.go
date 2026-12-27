@@ -151,7 +151,16 @@ func (h *Handler) UpdateAvatar(c *gin.Context) {
 
 	avatar, err := h.authSvc.UpdateAvatar(c.Request.Context(), uid, req.Avatar)
 	if err != nil {
-		response.ErrInternal(c, "更新头像失败")
+		switch {
+		case errors.Is(err, service.ErrMediaForbidden):
+			response.ErrForbidden(c, "无法使用该头像")
+		case errors.Is(err, service.ErrTokenRevoked):
+			response.ErrUnauthorized(c, "当前授权已失效")
+		case errors.Is(err, service.ErrAuthStorageUnavailable):
+			response.ErrUnavailable(c, "暂时无法复核授权")
+		default:
+			response.ErrInternal(c, "更新头像失败")
+		}
 		return
 	}
 

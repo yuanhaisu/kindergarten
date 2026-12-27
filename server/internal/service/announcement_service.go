@@ -11,7 +11,6 @@ import (
 
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
-	"kindergarten-server/internal/storage/oss"
 	"kindergarten-server/pkg/pagination"
 )
 
@@ -256,12 +255,16 @@ func (s *AnnouncementService) CreateAnnouncement(
 		st = domain.AnnouncementStatusPublished
 		pubAt = &now
 	}
+	cover, err := adminMediaReference(ctx, nil, kindergartenID, adminUserID, "announcement", req.CoverURL)
+	if err != nil {
+		return nil, err
+	}
 	a := &domain.Announcement{
 		KindergartenID: kindergartenID,
 		CreatorID:      adminUserID,
 		Title:          title,
 		Content:        req.Content,
-		CoverURL:       oss.NormalizeRef(strings.TrimSpace(req.CoverURL)),
+		CoverURL:       cover,
 		IsImportant:    req.IsImportant,
 		IsTop:          req.IsTop,
 		TargetRoles:    string(rolesJSON),
@@ -271,7 +274,10 @@ func (s *AnnouncementService) CreateAnnouncement(
 	}
 	var attRows []domain.AnnouncementAttachment
 	for i, x := range req.Attachments {
-		u := oss.NormalizeRef(strings.TrimSpace(x.FileURL))
+		u, err := adminMediaReference(ctx, nil, kindergartenID, adminUserID, "announcement", x.FileURL)
+		if err != nil {
+			return nil, err
+		}
 		if u == "" {
 			continue
 		}
@@ -346,7 +352,11 @@ func (s *AnnouncementService) UpdateAnnouncement(
 		patch["content"] = *req.Content
 	}
 	if req.CoverURL != nil {
-		patch["cover_url"] = oss.NormalizeRef(strings.TrimSpace(*req.CoverURL))
+		cover, err := adminMediaReference(ctx, nil, kindergartenID, adminUserID, "announcement", *req.CoverURL)
+		if err != nil {
+			return nil, err
+		}
+		patch["cover_url"] = cover
 	}
 	if req.IsImportant != nil {
 		patch["is_important"] = *req.IsImportant
@@ -381,15 +391,13 @@ func (s *AnnouncementService) UpdateAnnouncement(
 	if len(patch) == 0 && req.Attachments == nil {
 		return nil, errors.New("EMPTY_UPDATE")
 	}
-	if len(patch) > 0 {
-		if _, err := s.ann.UpdateColumns(ctx, kindergartenID, announcementID, patch); err != nil {
-			return nil, err
-		}
-	}
+	var attRows []domain.AnnouncementAttachment
 	if req.Attachments != nil {
-		var attRows []domain.AnnouncementAttachment
 		for i, x := range *req.Attachments {
-			u := oss.NormalizeRef(strings.TrimSpace(x.FileURL))
+			u, err := adminMediaReference(ctx, nil, kindergartenID, adminUserID, "announcement", x.FileURL)
+			if err != nil {
+				return nil, err
+			}
 			if u == "" {
 				continue
 			}
@@ -400,6 +408,13 @@ func (s *AnnouncementService) UpdateAnnouncement(
 				SortNum:  i,
 			})
 		}
+	}
+	if len(patch) > 0 {
+		if _, err := s.ann.UpdateColumns(ctx, kindergartenID, announcementID, patch); err != nil {
+			return nil, err
+		}
+	}
+	if req.Attachments != nil {
 		if err := s.ann.ReplaceAttachments(ctx, announcementID, attRows); err != nil {
 			return nil, err
 		}

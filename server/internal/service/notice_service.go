@@ -9,7 +9,6 @@ import (
 
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
-	"kindergarten-server/internal/storage/oss"
 	"kindergarten-server/pkg/pagination"
 )
 
@@ -458,7 +457,10 @@ func (s *NoticeService) CreateNotice(
 		}
 		var attRows []domain.NoticeAttachment
 		for i, a := range req.Attachments {
-			url := oss.NormalizeRef(strings.TrimSpace(a.FileURL))
+			url, err := adminMediaReference(ctx, tx.SubmissionDB(), kindergartenID, adminUserID, "notice", a.FileURL)
+			if err != nil {
+				return err
+			}
 			if url == "" {
 				continue
 			}
@@ -617,7 +619,10 @@ func (s *NoticeService) UpdateNotice(
 			}
 			var attRows []domain.NoticeAttachment
 			for i, a := range *req.Attachments {
-				url := oss.NormalizeRef(strings.TrimSpace(a.FileURL))
+				url, err := adminMediaReference(ctx, tx.SubmissionDB(), kindergartenID, adminUserID, "notice", a.FileURL)
+				if err != nil {
+					return err
+				}
 				if url == "" {
 					continue
 				}

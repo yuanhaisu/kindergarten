@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"kindergarten-server/internal/repository"
+	"kindergarten-server/internal/storage/oss"
 	"kindergarten-server/pkg/log"
 )
 
@@ -69,7 +70,7 @@ func (s *PublicBrandService) GetByPublicCode(ctx context.Context, code string) (
 }
 
 func (s *PublicBrandService) signLogo(ctx context.Context, ref string) string {
-	if ref == "" {
+	if ref == "" || oss.ReservedPrivateRef(ref) {
 		return ""
 	}
 	if s.logos == nil {

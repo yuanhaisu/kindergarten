@@ -157,7 +157,7 @@ func (s *FaceRegistryService) AddStudentFaces(ctx context.Context, kgID, student
 	// 按提交顺序建行（材料必须在场且为图片）
 	for _, fid := range ids {
 		f, ok := byID[fid]
-		if !ok || f.FileType != "image" {
+		if !ok || f.FileType != "image" || !mediaFileAllowed(ctx, f, kgID, f.UserID, "face", false) {
 			return nil, errors.New("INVALID_FILE")
 		}
 		row := &domain.StudentFace{StudentID: studentID, FaceURL: f.FileURL, Provider: s.provider.Name(), Status: domain.FaceStatusPending}
