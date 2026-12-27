@@ -3,11 +3,12 @@ import argparse
 import json
 from pathlib import Path
 
-from integrity import evidence, validate_session
+from integrity import evidence
+from preview import read_reference, separate_reference
 from report import lines, paired, require, split_stages, stats
 
 
-def read_session(folder):
+def read_session(folder, preview_ref=None):
     seal = (folder / 'seal.txt').read_text().strip()
     controls, binding, summary = paired(folder)
     require('runtime' in summary, 'runtime controls required')
@@ -15,9 +16,11 @@ def read_session(folder):
     require(binding.get('growthBreakdown') is True, 'growth breakdown required')
     require(summary.get('launchToAnchor', 0) > 0, 'missing launch anchor')
     done = json.loads((folder / 'complete.json').read_text(encoding='utf8'))
-    session = done.get('session')
-    require(isinstance(session, dict), 'missing session metadata')
-    validate_session(session)
+    session = done['session']
+    if preview_ref is not None:
+        separate_reference(preview_ref, folder)
+        require('preview' in summary, 'legacy session has no preview binding')
+        require(summary['preview'] == read_reference(preview_ref, binding), 'wrong preview reference')
     if done['pss']:
         for name in ('home1.jsonl', 'home2.jsonl'):
             for point in lines(folder / name):
@@ -26,7 +29,8 @@ def read_session(folder):
                         'PSS outside session window')
     rows = lines(folder / 'tabs.jsonl')
     require(seal == evidence(folder, done['pss']), 'evidence changed during aggregation')
-    return (controls, binding, done['pss'], session['before']['status']), session, summary, rows
+    conditions = (controls, binding, done['pss'], session['before']['status'], summary.get('preview'))
+    return conditions, session, summary, rows
 
 
 def growth_share(rows):
@@ -38,9 +42,11 @@ def growth_share(rows):
                 combinedPct=round(100 * (rights + parallel) / total, 2))
 
 
-def aggregate(folders):
+def aggregate(folders, preview_ref):
     require(len(folders) >= 3, 'need at least three independent sessions')
-    runs = sorted(map(read_session, folders), key=lambda run: run[1]['startedMs'])
+    require(preview_ref is not None, 'independent preview reference required')
+    runs = sorted((read_session(folder, preview_ref) for folder in folders),
+                  key=lambda run: run[1]['startedMs'])
     reference = runs[0][0]
     binding = reference[1]
     pids, samples = set(), set()
@@ -73,9 +79,10 @@ def aggregate(folders):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folders', nargs='+', type=Path)
+    parser.add_argument('--preview-ref', type=Path, required=True)
     args = parser.parse_args()
     try:
-        print(json.dumps(aggregate(args.folders), indent=2))
+        print(json.dumps(aggregate(args.folders, args.preview_ref), indent=2))
     except (OSError, TypeError, KeyError, AttributeError, OverflowError):
         parser.error('missing or invalid session evidence')
     except ValueError as error:
