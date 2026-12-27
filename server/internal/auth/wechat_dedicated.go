@@ -1,0 +1,175 @@
+package auth
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+)
+
+// WeChatTarget comes from the server-side pairing and credential verification
+// records. A target with any missing field must not select shared credentials.
+type WeChatTarget struct {
+	AppID   string `json:"app_id"`
+	Role    string `json:"role"`
+	Version uint64 `json:"version"`
+}
+
+type weChatTargetKey struct{}
+
+func WithWeChatTarget(ctx context.Context, target WeChatTarget) context.Context {
+	return context.WithValue(ctx, weChatTargetKey{}, target)
+}
+
+var (
+	ErrDedicatedWeChatUnavailable = errors.New("dedicated WeChat credential unavailable")
+	weChatAppID                   = regexp.MustCompile(`^wx[0-9a-f]{16}$`)
+	weChatEnvironment             = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$`)
+)
+
+// WithDedicated configures a copy; service wiring must use the returned client.
+func (w *WeChatClient) WithDedicated(directory, environment string) *WeChatClient {
+	next := *w
+	next.directory = directory
+	next.environment = environment
+	return &next
+}
+
+type weChatCredential struct {
+	WeChatTarget
+	Secret string `json:"secret"`
+}
+
+const maxWeChatCredentialSize = 4096
+
+func (w *WeChatClient) loadDedicated(appID, role string) (weChatCredential, error) {
+	if w == nil || !weChatAppID.MatchString(appID) || (role != "teacher" && role != "parent") ||
+		!filepath.IsAbs(w.directory) || !weChatEnvironment.MatchString(w.environment) {
+		return weChatCredential{}, ErrDedicatedWeChatUnavailable
+	}
+	raw, err := readWeChatFile(filepath.Clean(w.directory), appID+".json")
+	if err != nil {
+		return weChatCredential{}, ErrDedicatedWeChatUnavailable
+	}
+	// Decode the exact keys, including duplicate detection. encoding/json's
+	// default struct decoding folds key case and accepts repeated keys.
+	var entry weChatCredential
+	fields := map[string]any{"app_id": &entry.AppID, "role": &entry.Role, "version": &entry.Version, "secret": &entry.Secret}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return weChatCredential{}, ErrDedicatedWeChatUnavailable
+	}
+	for dec.More() {
+		tok, err := dec.Token()
+		k, ok := tok.(string)
+		if err != nil || !ok || fields[k] == nil || dec.Decode(fields[k]) != nil {
+			return weChatCredential{}, ErrDedicatedWeChatUnavailable
+		}
+		delete(fields, k)
+	}
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('}') || len(fields) != 0 {
+		return weChatCredential{}, ErrDedicatedWeChatUnavailable
+	}
+	if _, err := dec.Token(); err != io.EOF || entry.AppID != appID || entry.Role != role || entry.Version == 0 || entry.Secret == "" {
+		return weChatCredential{}, ErrDedicatedWeChatUnavailable
+	}
+	for _, r := range entry.Secret {
+		if r < '!' || r > '~' {
+			return weChatCredential{}, ErrDedicatedWeChatUnavailable
+		}
+	}
+	return entry, nil
+}
+
+// Open within the configured directory, reject symbolic links and compare
+// file identity before reading. Never return file errors or JSON text.
+func readWeChatFile(directory, name string) ([]byte, error) {
+	dir, err := os.Lstat(directory)
+	if err != nil || !dir.IsDir() || !privateWeChatPath(directory, dir) {
+		return nil, ErrDedicatedWeChatUnavailable
+	}
+	root, err := os.OpenRoot(directory)
+	if err != nil {
+		return nil, ErrDedicatedWeChatUnavailable
+	}
+	defer func() { _ = root.Close() }()
+	current, err := root.Stat(".")
+	if err != nil || !os.SameFile(dir, current) {
+		return nil, ErrDedicatedWeChatUnavailable
+	}
+	info, err := root.Lstat(name)
+	if err != nil || !info.Mode().IsRegular() || info.Size() < 1 || info.Size() > maxWeChatCredentialSize {
+		return nil, ErrDedicatedWeChatUnavailable
+	}
+	f, err := root.Open(name)
+	if err != nil {
+		return nil, ErrDedicatedWeChatUnavailable
+	}
+	defer func() { _ = f.Close() }()
+	opened, err := f.Stat()
+	if err != nil || !os.SameFile(info, opened) || !privateWeChatPath(filepath.Join(directory, name), opened) {
+		return nil, ErrDedicatedWeChatUnavailable
+	}
+	raw, err := io.ReadAll(io.LimitReader(f, maxWeChatCredentialSize+1))
+	if err != nil || len(raw) > maxWeChatCredentialSize || int64(len(raw)) != opened.Size() {
+		return nil, ErrDedicatedWeChatUnavailable
+	}
+	return raw, nil
+}
+
+// DedicatedReady verifies only that the selected file still matches the
+// authorized snapshot. It does not publish a version or contact WeChat.
+func (w *WeChatClient) DedicatedReady(target WeChatTarget) bool {
+	entry, err := w.loadDedicated(target.AppID, target.Role)
+	return err == nil && entry.WeChatTarget == target
+}
+
+// VerifyDedicated bypasses any cached token. The caller must commit the
+// returned version only after rechecking its expected registry revision.
+func (w *WeChatClient) VerifyDedicated(ctx context.Context, appID, role string) (uint64, error) {
+	entry, err := w.loadDedicated(appID, role)
+	if err != nil {
+		return 0, err
+	}
+	if active, ok := ctx.Value(weChatTargetKey{}).(WeChatTarget); ok && active != entry.WeChatTarget {
+		return 0, ErrDedicatedWeChatUnavailable
+	}
+	if _, err := w.accessToken(ctx, entry, true); err != nil {
+		return 0, err
+	}
+	return entry.Version, nil
+}
+
+func (w *WeChatClient) checkActive(ctx context.Context, entry weChatCredential) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if entry.Version == 0 {
+		return nil
+	}
+	current, err := w.loadDedicated(entry.AppID, entry.Role)
+	if err != nil || current != entry {
+		return ErrDedicatedWeChatUnavailable
+	}
+	return nil
+}
+
+func (w *WeChatClient) resolveCredential(ctx context.Context, role string) (weChatCredential, error) {
+	target, dedicated := ctx.Value(weChatTargetKey{}).(WeChatTarget)
+	if !dedicated {
+		id, secret, err := w.credentials(role)
+		return weChatCredential{WeChatTarget: WeChatTarget{AppID: id, Role: role}, Secret: secret}, err
+	}
+	if role != target.Role {
+		return weChatCredential{}, ErrDedicatedWeChatUnavailable
+	}
+	entry, err := w.loadDedicated(target.AppID, target.Role)
+	if err != nil || entry.WeChatTarget != target {
+		return weChatCredential{}, ErrDedicatedWeChatUnavailable
+	}
+	return entry, nil
+}

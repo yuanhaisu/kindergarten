@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -49,6 +50,8 @@ type wxacodeReq struct {
 // 两端 AppID 必须分开：openid 是「用户×小程序」二元的，共用 AppID 会让同一个人
 // 在两端拿到同一个 openid，只命中一条 User，另一端角色丢失、接口全 403。
 type WeChatClient struct {
+	directory     string
+	environment   string
 	teacherAppID  string
 	teacherSecret string
 	parentAppID   string
@@ -91,7 +94,7 @@ func (w *WeChatClient) credentials(role string) (appID, secret string, err error
 	case "parent":
 		appID, secret = w.parentAppID, w.parentSecret
 	default:
-		return "", "", fmt.Errorf("wechat credentials: unknown role %q", role)
+		return "", "", errors.New("wechat credentials: unknown role")
 	}
 	if appID == "" || secret == "" {
 		return "", "", fmt.Errorf("wechat credentials: role %q not configured (need both app_id and secret)", role)
@@ -99,36 +102,75 @@ func (w *WeChatClient) credentials(role string) (appID, secret string, err error
 	return appID, secret, nil
 }
 
-// Code2Session 用指定端的凭据换取微信登录会话。
-// role 决定用哪套凭据；错误里必须带微信侧 errcode/errmsg，便于区分「凭据错」与网络抖动。
-func (w *WeChatClient) Code2Session(ctx context.Context, code, role string) (*Code2SessionResp, error) {
-	appID, secret, err := w.credentials(role)
-	if err != nil {
-		return nil, err
+// Never wrap errors from the transport, redirect handling or body reader.
+// They may include the entire request URL and its credentials.
+func (w *WeChatClient) request(ctx context.Context, endpoint string, body []byte, limit int64) ([]byte, error) {
+	method := http.MethodGet
+	var reader io.Reader
+	if body != nil {
+		method = http.MethodPost
+		reader = bytes.NewReader(body)
 	}
-
-	url := fmt.Sprintf(
-		"https://api.weixin.qq.com/sns/jscode2session?appid=%s&secret=%s&js_code=%s&grant_type=authorization_code",
-		appID, secret, code,
-	)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(ctx, method, endpoint, reader)
 	if err != nil {
-		return nil, err
+		return nil, errors.New("invalid WeChat request")
 	}
-
-	resp, err := w.client.Do(req)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	client := *w.client
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := client.Do(req)
 	if err != nil {
-		return nil, err
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, errors.New("WeChat transport unavailable")
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("WeChat HTTP status %d", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil || len(data) == 0 || int64(len(data)) > limit {
+		return nil, errors.New("invalid WeChat response body")
+	}
+	return data, nil
+}
 
-	var result Code2SessionResp
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+func weChatResponseError(operation string, code int) error {
+	// Only fixed local messages may accompany an upstream error code.
+	if code == 40029 {
+		return fmt.Errorf("wechat %s failed: %d invalid code", operation, code)
+	}
+	return fmt.Errorf("wechat %s failed: %d", operation, code)
+}
+
+// Code2Session selects by the trusted credential snapshot. The role also
+// identifies the shared client when the request has no dedicated target.
+func (w *WeChatClient) Code2Session(ctx context.Context, code, role string) (*Code2SessionResp, error) {
+	credential, err := w.resolveCredential(ctx, role)
+	if err != nil {
 		return nil, err
 	}
+
+	q := url.Values{"appid": {credential.AppID}, "secret": {credential.Secret}, "js_code": {code}, "grant_type": {"authorization_code"}}
+	endpoint := "https://api.weixin.qq.com/sns/jscode2session?" + q.Encode()
+
+	data, err := w.request(ctx, endpoint, nil, 64<<10)
+	if err != nil {
+		return nil, err
+	}
+	var result Code2SessionResp
+	if json.Unmarshal(data, &result) != nil {
+		return nil, errors.New("invalid WeChat session response")
+	}
 	if result.ErrCode != 0 {
-		return nil, fmt.Errorf("wechat code2session failed: %d %s", result.ErrCode, result.ErrMsg)
+		return nil, weChatResponseError("code2session", result.ErrCode)
+	}
+	result.ErrMsg = ""
+	if err := w.checkActive(ctx, credential); err != nil {
+		return nil, err
 	}
 	return &result, nil
 }
@@ -141,42 +183,59 @@ func accessTokenCacheKey(appID string) string {
 
 // GetAccessToken 获取微信 access_token，优先用 Redis 缓存。
 func (w *WeChatClient) GetAccessToken(ctx context.Context, appID, secret string) (string, error) {
-	cacheKey := accessTokenCacheKey(appID)
-
-	if cached, err := w.rdb.Get(ctx, cacheKey).Result(); err == nil && cached != "" {
-		return cached, nil
+	entry := weChatCredential{WeChatTarget: WeChatTarget{AppID: appID}, Secret: secret}
+	if target, ok := ctx.Value(weChatTargetKey{}).(WeChatTarget); ok {
+		var err error
+		entry, err = w.resolveCredential(ctx, target.Role)
+		if err != nil || entry.AppID != appID || entry.Secret != secret {
+			return "", ErrDedicatedWeChatUnavailable
+		}
 	}
+	return w.accessToken(ctx, entry, false)
+}
 
-	url := fmt.Sprintf(
-		"https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid=%s&secret=%s",
-		appID, secret,
-	)
+func (w *WeChatClient) accessToken(ctx context.Context, entry weChatCredential, force bool) (string, error) {
+	cacheKey := accessTokenCacheKey(entry.AppID)
+	if entry.Version > 0 {
+		cacheKey = fmt.Sprintf("wechat:dedicated:%s:%s:%d", w.environment, entry.AppID, entry.Version)
+	}
+	if w.rdb != nil && !force {
+		if cached, err := w.rdb.Get(ctx, cacheKey).Result(); err == nil && cached != "" {
+			if err := w.checkActive(ctx, entry); err != nil {
+				return "", err
+			}
+			return cached, nil
+		}
+	}
+	q := url.Values{"grant_type": {"client_credential"}, "appid": {entry.AppID}, "secret": {entry.Secret}}
+	endpoint := "https://api.weixin.qq.com/cgi-bin/token?" + q.Encode()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	data, err := w.request(ctx, endpoint, nil, 64<<10)
 	if err != nil {
 		return "", err
 	}
-
-	resp, err := w.client.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = resp.Body.Close() }()
-
 	var result accessTokenResp
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return "", err
+	if json.Unmarshal(data, &result) != nil {
+		return "", errors.New("invalid WeChat token response")
 	}
 	if result.ErrCode != 0 {
-		return "", fmt.Errorf("get access_token failed: %d %s", result.ErrCode, result.ErrMsg)
+		return "", weChatResponseError("access_token", result.ErrCode)
 	}
 
+	if result.AccessToken == "" || result.ExpiresIn <= 0 || result.ExpiresIn > 86400 {
+		return "", errors.New("invalid WeChat access token response")
+	}
+	if err := w.checkActive(ctx, entry); err != nil {
+		return "", err
+	}
 	// TTL 比 expires_in 略短，留缓冲
 	ttl := time.Duration(result.ExpiresIn-120) * time.Second
 	if ttl <= 0 {
 		ttl = time.Duration(result.ExpiresIn) * time.Second
 	}
-	_ = w.rdb.Set(ctx, cacheKey, result.AccessToken, ttl).Err()
+	if w.rdb != nil {
+		_ = w.rdb.Set(ctx, cacheKey, result.AccessToken, ttl).Err()
+	}
 
 	return result.AccessToken, nil
 }
@@ -185,7 +244,12 @@ func (w *WeChatClient) GetAccessToken(ctx context.Context, appID, secret string)
 // 固定走老师端凭据：调用方是教师邀请码二维码（teacher_service），码必须指向老师端小程序，
 // 用家长端凭据会生成家长端小程序码，扫码进错端、重绑主路径断掉。
 func (w *WeChatClient) GetWXACodeUnlimit(ctx context.Context, scene, page string) ([]byte, error) {
-	return w.getWXACodeUnlimit(ctx, "teacher", scene, page, "release")
+	// 共享老师端维持原正式码。专属验收包按本环境配置跳转。
+	version := "release"
+	if _, ok := ctx.Value(weChatTargetKey{}).(WeChatTarget); ok {
+		version = w.CodeEnvVersion()
+	}
+	return w.getWXACodeUnlimit(ctx, "teacher", scene, page, version)
 }
 
 // ErrInvalidCodeEnvVersion 小程序码版本配置非法（wechat.code_env_version）。
@@ -201,25 +265,25 @@ func (w *WeChatClient) GetParentWXACodeUnlimit(ctx context.Context, scene, page,
 	if envVersion == "" {
 		envVersion = w.CodeEnvVersion()
 	}
-	switch envVersion {
-	case "release", "trial", "develop":
-	default:
-		return nil, fmt.Errorf("%w: %q (want release|trial|develop)", ErrInvalidCodeEnvVersion, envVersion)
-	}
 	return w.getWXACodeUnlimit(ctx, "parent", scene, page, envVersion)
 }
 
 func (w *WeChatClient) getWXACodeUnlimit(ctx context.Context, role, scene, page, envVersion string) ([]byte, error) {
-	appID, secret, err := w.credentials(role)
+	switch envVersion {
+	case "release", "trial", "develop":
+	default:
+		return nil, ErrInvalidCodeEnvVersion
+	}
+	entry, err := w.resolveCredential(ctx, role)
 	if err != nil {
 		return nil, err
 	}
-	token, err := w.GetAccessToken(ctx, appID, secret)
+	token, err := w.accessToken(ctx, entry, false)
 	if err != nil {
 		return nil, fmt.Errorf("wxacode access_token: %w", err)
 	}
 
-	url := fmt.Sprintf("https://api.weixin.qq.com/wxa/getwxacodeunlimit?access_token=%s", token)
+	endpoint := "https://api.weixin.qq.com/wxa/getwxacodeunlimit?access_token=" + url.QueryEscape(token)
 
 	body := wxacodeReq{
 		Scene:      scene,
@@ -232,34 +296,25 @@ func (w *WeChatClient) getWXACodeUnlimit(ctx context.Context, role, scene, page,
 		return nil, err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(b))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := w.client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	data, err := io.ReadAll(resp.Body)
+	data, err := w.request(ctx, endpoint, b, 4<<20)
 	if err != nil {
 		return nil, err
 	}
 
 	// 微信返回 JSON 表示错误，返回二进制表示成功
-	if len(data) > 0 && data[0] == '{' {
+	if kind := http.DetectContentType(data); kind != "image/png" && kind != "image/jpeg" {
 		var errResp struct {
-			ErrCode int    `json:"errcode"`
-			ErrMsg  string `json:"errmsg"`
+			ErrCode int `json:"errcode"`
 		}
 		if json.Unmarshal(data, &errResp) == nil && errResp.ErrCode != 0 {
-			return nil, fmt.Errorf("wxacode getwxacodeunlimit failed: %d %s", errResp.ErrCode, errResp.ErrMsg)
+			return nil, weChatResponseError("wxacode", errResp.ErrCode)
 		}
+		return nil, errors.New("invalid WeChat code image")
 	}
 
+	if err := w.checkActive(ctx, entry); err != nil {
+		return nil, err
+	}
 	return data, nil
 }
 
@@ -267,16 +322,16 @@ func (w *WeChatClient) getWXACodeUnlimit(ctx context.Context, role, scene, page,
 // 固定走家长端凭据：getPhoneNumber 组件仅家长端使用（绑定手机号），
 // 该 code 由家长端小程序签发，必须用家长端凭据换取。
 func (w *WeChatClient) GetPhoneNumber(ctx context.Context, code string) (*PhoneNumberResp, error) {
-	appID, secret, err := w.credentials("parent")
+	entry, err := w.resolveCredential(ctx, "parent")
 	if err != nil {
 		return nil, err
 	}
-	token, err := w.GetAccessToken(ctx, appID, secret)
+	token, err := w.accessToken(ctx, entry, false)
 	if err != nil {
 		return nil, fmt.Errorf("getPhoneNumber access_token: %w", err)
 	}
 
-	url := fmt.Sprintf("https://api.weixin.qq.com/wxa/business/getuserphonenumber?access_token=%s", token)
+	endpoint := "https://api.weixin.qq.com/wxa/business/getuserphonenumber?access_token=" + url.QueryEscape(token)
 
 	body := map[string]string{"code": code}
 	b, err := json.Marshal(body)
@@ -284,24 +339,20 @@ func (w *WeChatClient) GetPhoneNumber(ctx context.Context, code string) (*PhoneN
 		return nil, err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(b))
+	data, err := w.request(ctx, endpoint, b, 64<<10)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := w.client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-
 	var result PhoneNumberResp
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil, err
+	if json.Unmarshal(data, &result) != nil {
+		return nil, errors.New("invalid WeChat phone response")
 	}
 	if result.ErrCode != 0 {
-		return nil, fmt.Errorf("wechat getPhoneNumber failed: %d %s", result.ErrCode, result.ErrMsg)
+		return nil, weChatResponseError("getPhoneNumber", result.ErrCode)
+	}
+	result.ErrMsg = ""
+	if err := w.checkActive(ctx, entry); err != nil {
+		return nil, err
 	}
 	return &result, nil
 }
