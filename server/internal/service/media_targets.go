@@ -34,11 +34,11 @@ func (r *mediaRead) avatar(ctx context.Context, ref media.Reference, f domain.Fi
 	// Assignment-bound profile and temporary upload previews are separate:
 	// owning an uploaded image alone does not make it a current avatar.
 	if f.UserID == r.uid && mediaFileAllowed(ctx, f, r.kg, r.uid, "avatar", false) {
-		var u domain.User
-		if err := r.tx.Select("id", "avatar").First(&u, r.uid).Error; err != nil {
+		profile, err := readDedicatedProfile(ctx, r.tx, r.uid)
+		if err != nil {
 			return false, err
 		}
-		key, ok := r.storage.ManagedKey(u.Avatar)
+		key, ok := r.storage.ManagedKey(profile.Avatar)
 		if ok && key == f.FileURL {
 			return true, nil
 		}

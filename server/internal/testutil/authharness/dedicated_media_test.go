@@ -210,7 +210,10 @@ func TestDedicatedMediaSignsOnlyCurrentGardenProfile(t *testing.T) {
 	require.NoError(t, h.DB.Create(&domain.UserIdentity{AppID: b.app("teacher"), OpenID: oid, UserID: uid}).Error)
 	a.member(uid, "teacher", "13800000019")
 	b.member(uid, "teacher", "13800000029")
-	t.Cleanup(func() { h.HardDelete(t, &domain.File{}, "user_id=?", uid) })
+	t.Cleanup(func() {
+		h.HardDelete(t, &domain.File{}, "user_id=?", uid)
+		require.NoError(t, h.DB.Exec("DELETE FROM dedicated_user_profiles WHERE user_id=?", uid).Error)
+	})
 	svc := service.NewFileService(repository.NewFileRepo(h.DB), &mediaStore{}, mediaModules{})
 	file := mediaFile(t)
 	for _, pair := range [][2]*dmpGarden{{a, b}, {b, a}} {
@@ -232,7 +235,7 @@ func TestDedicatedMediaSignsOnlyCurrentGardenProfile(t *testing.T) {
 		require.Contains(t, read(first.Token), "Signature=")
 		require.Empty(t, read(second.Token))
 		set := func(ref string) {
-			require.NoError(t, h.DB.Model(&domain.User{}).Where("id=?", uid).Update("avatar", ref).Error)
+			require.NoError(t, h.DB.Table("dedicated_user_profiles").Where("user_id=? AND kindergarten_id=?", uid, g.kg.ID).Update("avatar", ref).Error)
 		}
 		for _, ref := range []string{
 			"https://test-bucket.oss-cn-hangzhou.aliyuncs.com/" + f.FileURL + "?Signature=stale&Expires=7",
@@ -255,4 +258,90 @@ func TestDedicatedMediaSignsOnlyCurrentGardenProfile(t *testing.T) {
 		require.NoError(t, h.DB.Where("id=?", f.ID).Delete(&domain.File{}).Error)
 		require.Empty(t, read(first.Token))
 	}
+}
+
+func TestDedicatedMediaProfileDoesNotOverwriteSharedOrOtherGarden(t *testing.T) {
+	h := authharness.New(t)
+	lab := newDMPLab(t, h)
+	a, b := lab.open(), lab.open()
+	oid := uniqueOpenID("profile-write")
+	uid := seedMember(t, h, a.app("teacher"), oid, memberRole{"teacher", a.kg}, memberRole{"teacher", b.kg}).ID
+	require.NoError(t, h.DB.Create(&domain.UserIdentity{AppID: b.app("teacher"), OpenID: oid, UserID: uid}).Error)
+	a.member(uid, "teacher", "13800000019")
+	b.member(uid, "teacher", "13800000029")
+	t.Cleanup(func() {
+		require.NoError(t, h.DB.Exec("DELETE FROM dedicated_user_profiles WHERE user_id=?", uid).Error)
+	})
+	shared := func(name string) {
+		require.NoError(t, h.DB.Model(&domain.User{}).Where("id=?", uid).Updates(map[string]any{"nickname": name, "gender": 2, "avatar": "https://wx.qlogo.cn/shared"}).Error)
+	}
+	shared("shared")
+	update := func(g *dmpGarden, name string, gender int) {
+		token := g.login("teacher", oid).Token
+		result := h.PutJSONWithToken(t, "/api/v1/common/user/profile", token, map[string]any{"nickname": name, "gender": gender})
+		require.Equal(t, 200, result.Status, string(result.Body))
+		avatar := h.PutJSONWithToken(t, "/api/v1/common/user/avatar", token, map[string]any{"avatar": "https://wx.qlogo.cn/" + name})
+		require.Equal(t, 200, avatar.Status, string(avatar.Body))
+	}
+	read := func(g *dmpGarden, name string, gender int) {
+		r := g.login("teacher", oid)
+		require.Equal(t, name, r.User.Nickname)
+		require.Equal(t, gender, r.User.Gender)
+		got := h.Get(t, "/api/v1/common/user/profile", r.Token)
+		require.Equal(t, 200, got.Status, string(got.Body))
+		var info service.ProfileInfo
+		got.DecodeData(t, &info)
+		require.Equal(t, name, info.Nickname)
+		require.Equal(t, gender, info.Gender)
+		if name == "" {
+			require.Empty(t, info.Avatar)
+		} else {
+			require.Equal(t, "https://wx.qlogo.cn/"+name, info.Avatar)
+		}
+	}
+	update(a, "alpha", 1)
+	var u domain.User
+	require.NoError(t, h.DB.First(&u, uid).Error)
+	require.Equal(t, "shared", u.Nickname)
+	require.Equal(t, 2, u.Gender)
+	require.Equal(t, "https://wx.qlogo.cn/shared", u.Avatar)
+	read(a, "alpha", 1)
+	read(b, "", 0)
+	update(b, "beta", 2)
+	shared("renamed")
+	read(a, "alpha", 1)
+	read(b, "beta", 2)
+	require.NoError(t, h.DB.Model(&domain.DedicatedContact{}).Where("kindergarten_id=? AND user_id=?", a.kg.ID, uid).Update("auth_version", 2).Error)
+	read(a, "", 0)
+	read(b, "beta", 2)
+}
+
+func TestDedicatedMediaAdminProfileKeepsGlobalUserUntouched(t *testing.T) {
+	h := authharness.New(t)
+	g := newDMPLab(t, h).open()
+	password := "Password@123"
+	phone := uniquePhone()
+	u := createAdminUser(t, h, phone, password, g.kg)
+	t.Cleanup(func() {
+		require.NoError(t, h.DB.Exec("DELETE FROM dedicated_user_profiles WHERE user_id=?", u.ID).Error)
+	})
+	login := func() service.LoginResult {
+		r := loginWithPassword(t, h, phone, password)
+		require.Equal(t, 200, r.Status, string(r.Body))
+		var lr service.LoginResult
+		r.DecodeData(t, &lr)
+		return lr
+	}
+	token := login().Token
+	res := h.PutJSONWithToken(t, "/api/v1/common/user/profile", token, map[string]any{"nickname": "admin-alias", "gender": 1})
+	require.Equal(t, 200, res.Status, string(res.Body))
+	res = h.PutJSONWithToken(t, "/api/v1/common/user/avatar", token, map[string]any{"avatar": "https://wx.qlogo.cn/admin"})
+	require.Equal(t, 200, res.Status, string(res.Body))
+	again := login()
+	require.Equal(t, "admin-alias", again.User.Nickname)
+	require.Equal(t, "https://wx.qlogo.cn/admin", again.User.Avatar)
+	var global domain.User
+	require.NoError(t, h.DB.First(&global, u.ID).Error)
+	require.Equal(t, u.Nickname, global.Nickname)
+	require.Equal(t, u.Avatar, global.Avatar)
 }

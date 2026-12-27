@@ -69,3 +69,47 @@ func TestDedicatedMediaProvenanceMigration(t *testing.T) {
 	require.NoError(t, db.QueryRow("SELECT COUNT(*) FROM "+table+" WHERE file_url='legacy'").Scan(&n))
 	require.Equal(t, 2, n)
 }
+
+func TestDedicatedMediaProfileMigration(t *testing.T) {
+	info := testdb.OpenInfo(t)
+	if !info.FromEnv {
+		t.Skip("requires isolated KDG_TEST_MYSQL_DSN")
+	}
+	db, err := info.DB.DB()
+	require.NoError(t, err)
+	const name = "00032_dedicated_user_profiles.sql"
+	data, err := migrations.FS.ReadFile(name)
+	require.NoError(t, err)
+	suffix := strings.ReplaceAll(uuid.NewString(), "-", "")[:12]
+	table, proc, versions := "profile_test_"+suffix, "profile_shape_"+suffix, "profile_versions_"+suffix
+	exec := func(q string) { t.Helper(); _, err := db.Exec(q); require.NoError(t, err) }
+	t.Cleanup(func() {
+		exec("DROP PROCEDURE IF EXISTS " + proc)
+		exec("DROP TABLE IF EXISTS " + versions)
+		exec("DROP TABLE IF EXISTS " + table)
+	})
+	store, err := database.NewStore(database.DialectMySQL, versions)
+	require.NoError(t, err)
+	sqlText := strings.NewReplacer("kg_check_dedicated_profiles", proc, "dedicated_user_profiles", table).Replace(string(data))
+	provider, err := goose.NewProvider("", db, fstest.MapFS{name: &fstest.MapFile{Data: []byte(sqlText)}}, goose.WithStore(store), goose.WithDisableGlobalRegistry(true))
+	require.NoError(t, err)
+	ctx := context.Background()
+	_, err = provider.Up(ctx)
+	require.NoError(t, err)
+	var n int
+	require.NoError(t, db.QueryRow("SELECT COUNT(*) FROM "+table).Scan(&n))
+	require.Zero(t, n)
+	exec("INSERT INTO " + table + " VALUES (1,2,'parent',3,4,5,'sample',0,'')")
+	_, err = provider.Down(ctx)
+	require.ErrorContains(t, err, "Preserve dedicated profiles")
+	exec("DELETE FROM " + versions + " WHERE version_id=32")
+	_, err = provider.Up(ctx)
+	require.NoError(t, err)
+	exec("DELETE FROM " + versions + " WHERE version_id=32")
+	// Even one extra unique index could redirect ON DUPLICATE KEY UPDATE to another assignment.
+	exec("ALTER TABLE " + table + " ADD UNIQUE INDEX uk_wrong(user_id)")
+	_, err = provider.Up(ctx)
+	require.ErrorContains(t, err, "Dedicated profile shape mismatch")
+	require.NoError(t, db.QueryRow("SELECT COUNT(*) FROM "+table+" WHERE nickname='sample'").Scan(&n))
+	require.Equal(t, 1, n)
+}

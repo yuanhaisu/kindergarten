@@ -92,6 +92,10 @@ func (h *Handler) GetProfile(c *gin.Context) {
 	// 小程序凭证只返回当前客户端角色族的角色（#175）；管理端为空作用域，行为不变。
 	profile, err := h.authSvc.GetProfile(c.Request.Context(), uid, service.RoleScopeFromClaims(claims))
 	if err != nil {
+		if errors.Is(err, service.ErrAuthStorageUnavailable) || errors.Is(err, service.ErrTokenRevoked) {
+			mediaFailure(c, err)
+			return
+		}
 		if err.Error() == "user not found" {
 			response.ErrNotFound(c, "用户不存在")
 			return
@@ -124,6 +128,10 @@ func (h *Handler) UpdateProfile(c *gin.Context) {
 
 	result, err := h.authSvc.UpdateProfile(c.Request.Context(), uid, req.Nickname, req.Gender, service.RoleScopeFromClaims(claims))
 	if err != nil {
+		if errors.Is(err, service.ErrAuthStorageUnavailable) || errors.Is(err, service.ErrTokenRevoked) || errors.Is(err, service.ErrMediaForbidden) {
+			mediaFailure(c, err)
+			return
+		}
 		response.ErrInternal(c, "更新个人信息失败")
 		return
 	}

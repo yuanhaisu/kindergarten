@@ -11,7 +11,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 	"golang.org/x/crypto/bcrypt"
-	"gorm.io/gorm"
 
 	"kindergarten-server/internal/auth"
 	"kindergarten-server/internal/domain"
@@ -248,10 +247,14 @@ func (s *AuthService) buildUserInfo(ctx context.Context, user *domain.User, scop
 		})
 	}
 
+	user, err = displayProfile(ctx, user)
+	if err != nil {
+		return nil, err
+	}
 	// Login and token exchanges have no authorized business response scope.
 	// The protected profile endpoint can resolve the private avatar afterwards.
 	avatar := user.Avatar
-	if _, ok := sessionFrom(ctx); ok && !oss.TrustedAvatar(avatar) {
+	if _, scoped := profileDatabase(ctx); scoped && !oss.TrustedAvatar(avatar) {
 		avatar = ""
 	}
 	if oss.ReservedPrivateRef(avatar) {
@@ -502,6 +505,15 @@ func (s *AuthService) issueTokensFor(ctx context.Context, user *domain.User, rol
 	scope := RoleScope{}
 	if client != nil {
 		scope = clientRoleScope(roleNames, kgID)
+	}
+	if client == nil && hasAdminRole(roles) && s.pairs != nil && s.pairs.db != nil {
+		var kg domain.Kindergarten
+		if err := s.pairs.db.WithContext(ctx).Select("id", "app_channel").First(&kg, kgID).Error; err != nil {
+			return nil, ErrAuthStorageUnavailable
+		}
+		if kg.AppChannel == domain.AppChannelDedicated {
+			ctx = context.WithValue(ctx, mediaScopeKey{}, &mediaScope{admin: true, uid: user.ID, kg: kgID, db: s.pairs.db})
+		}
 	}
 	userInfo, err := s.buildUserInfo(ctx, user, scope)
 	if err != nil {
@@ -1224,6 +1236,10 @@ func (s *AuthService) GetProfile(ctx context.Context, userID uint64, scope RoleS
 		return nil, err
 	}
 
+	user, err = displayProfile(ctx, user)
+	if err != nil {
+		return nil, err
+	}
 	return &ProfileInfo{
 		ID:        user.ID,
 		Phone:     visiblePhone(ctx, user),
@@ -1258,6 +1274,12 @@ func (s *AuthService) fillAdminPermissions(ctx context.Context, userID uint64, i
 }
 
 func (s *AuthService) UpdateProfile(ctx context.Context, userID uint64, nickname string, gender int, scope RoleScope) (*UserInfo, error) {
+	if db, scoped := profileDatabase(ctx); scoped {
+		if _, err := writeDedicatedProfile(ctx, db, userID, nickname, gender, nil); err != nil {
+			return nil, err
+		}
+		return s.GetUserInfo(ctx, userID, scope)
+	}
 	fields := map[string]any{}
 	if nickname != "" {
 		fields["nickname"] = nickname
@@ -1274,32 +1296,8 @@ func (s *AuthService) UpdateProfile(ctx context.Context, userID uint64, nickname
 }
 
 func (s *AuthService) UpdateAvatar(ctx context.Context, userID uint64, avatar string) (string, error) {
-	if m, ok := sessionFrom(ctx); ok {
-		if m.retryOnly || m.proof.ContactID == 0 {
-			return "", ErrMediaForbidden
-		}
-		err := m.pairs.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			if err := m.lockGrant(tx, userID, m.app.KindergartenID, m.proof.Role); err != nil {
-				return err
-			}
-			ref, err := imageReference(ctx, tx, m.app.KindergartenID, userID, "avatar", avatar)
-			if err != nil {
-				return err
-			}
-			avatar = ref
-			return repository.NewUserRepo(tx).UpdateFields(ctx, userID, map[string]any{"avatar": avatar})
-		})
-		if err != nil {
-			return "", err
-		}
-		return avatar, nil
-	}
-	if scope := mediaFrom(ctx); scope.admin {
-		ref, err := adminMediaReference(ctx, nil, scope.kg, userID, "avatar", avatar)
-		if err != nil {
-			return "", err
-		}
-		return ref, s.userRepo.UpdateFields(ctx, userID, map[string]any{"avatar": ref})
+	if db, scoped := profileDatabase(ctx); scoped {
+		return writeDedicatedProfile(ctx, db, userID, "", -1, &avatar)
 	}
 	if oss.ReservedPrivateRef(avatar) {
 		return "", ErrMediaForbidden

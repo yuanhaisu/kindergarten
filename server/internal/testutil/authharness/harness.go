@@ -193,6 +193,7 @@ func New(t testing.TB) *Harness {
 
 	// 家长端园所二维码（#176）：与生产同一套 service 装配，微信走假客户端。
 	h.Pairs = service.NewPairService(h.DB)
+	h.Auth.SetDedicatedPairs(h.Pairs)
 	parentEntryQRSvc := service.NewParentEntryQRService(
 		service.NewKindergartenEntryService(kindergartenRepo),
 		clientSvc,
@@ -322,6 +323,7 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 		authed.POST("/auth/switch-kindergarten", hnd.SwitchKindergarten)
 		authed.GET("/common/user/profile", hnd.GetProfile)
 		authed.PUT("/common/user/profile", hnd.UpdateProfile)
+		authed.PUT("/common/user/avatar", hnd.UpdateAvatar)
 		// 首登/自助改密（#198/#182）：门禁豁免端点；改密后旧 access / refresh 立即失效。
 		authed.PUT("/common/user/password", hnd.ChangePassword)
 		authed.GET("/common/user/kindergartens", hnd.GetMyKindergartens)
