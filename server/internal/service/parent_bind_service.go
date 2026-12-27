@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 
 	"kindergarten-server/internal/domain"
@@ -43,17 +42,16 @@ var (
 
 // KindergartenLookup 绑定流程的园所解析（由 *repository.KindergartenRepo 实现）。
 //
-// 声明在消费方而不是直接依赖仓储，便于单测注入桩；方法集只包含绑定需要的三个读取。
+// 声明在消费方而不是直接依赖仓储，便于单测注入桩；方法集只包含绑定需要的两个读取。
 type KindergartenLookup interface {
 	FindByID(ctx context.Context, id uint64) (*domain.Kindergarten, error)
-	FindByIDs(ctx context.Context, ids []uint64) ([]domain.Kindergarten, error)
 	FindByPublicCode(ctx context.Context, code string) (*domain.Kindergarten, error)
 }
 
 // IdentityMerger 账号合并（由 *IdentityMergeService 实现）。
 type IdentityMerger interface {
 	Merge(ctx context.Context, req IdentityMergeRequest) (*IdentityMergeResult, error)
-	EnsureParentProfile(ctx context.Context, userID, kindergartenID uint64) error
+	CurrentBindingTarget(ctx context.Context, req IdentityMergeRequest) (*domain.User, error)
 }
 
 // BindPhoneRateLimiter 手机号维度的绑定限流（#174）。
@@ -145,27 +143,31 @@ func (s *AuthService) BindParentPhone(ctx context.Context, in ParentBindPhoneInp
 		return nil, fmt.Errorf("%w: phone=%s", ErrBindPhoneRateLimited, maskPhone(phone))
 	}
 
-	targetUser, roles, kgs, err := s.resolveBindTarget(ctx, client, phone, in)
+	targetUser, landing, err := s.resolveBindTarget(ctx, client, phone, in)
 	if err != nil {
 		return nil, err
 	}
-	landing := landingKindergartenID(roles)
 	if landing == 0 {
 		return nil, ErrBindPhoneNotEnrolled
 	}
 
 	// 预创建账号是权威数据：方向固定 pending → target，保留 target 的角色、
 	// 幼儿与档案，只补空缺；pending 被硬删。
-	_, err = s.merger.Merge(ctx, IdentityMergeRequest{
+	mergeReq := IdentityMergeRequest{
 		SourceUserID:                in.UserID,
 		IdentityID:                  identity.ID,
 		AppID:                       client.AppID,
 		OpenID:                      in.OpenID,
 		TargetUserID:                targetUser.ID,
 		ParentProfileKindergartenID: landing,
-	})
+		client:                      client,
+		verifiedPhone:               phone,
+	}
+	_, err = s.merger.Merge(ctx, mergeReq)
 	switch {
 	case err == nil:
+	case errors.Is(err, ErrIdentityMergeTargetNotFound):
+		return nil, ErrBindPhoneNotEnrolled
 	case errors.Is(err, ErrIdentityMergePhoneAlreadyBound):
 		return nil, fmt.Errorf("%w: user_id=%d app_id=%s", ErrBindPhoneAlreadyBound, targetUser.ID, client.AppID)
 	case errors.Is(err, ErrIdentityMergeIdentityNotFound), errors.Is(err, ErrIdentityMergePendingNotFound):
@@ -173,89 +175,72 @@ func (s *AuthService) BindParentPhone(ctx context.Context, in ParentBindPhoneInp
 	default:
 		return nil, fmt.Errorf("merge identity: %w", err)
 	}
-	// Merge 的幂等分支（身份已属于 target）会跳过档案创建，这里无条件兜底。
-	if err := s.merger.EnsureParentProfile(ctx, targetUser.ID, landing); err != nil {
-		return nil, fmt.Errorf("ensure parent profile: %w", err)
-	}
-
-	targetUser, err = s.userRepo.FindByID(ctx, targetUser.ID)
-	if err != nil {
-		return nil, err
-	}
-	if targetUser == nil {
-		return nil, fmt.Errorf("%w: target user %d", ErrIdentityMergeTargetNotFound, landing)
-	}
-
-	login, err := s.issueClientTokens(ctx, targetUser, roles, client, identity)
+	login, memberships, err := s.issueBindingLogin(ctx, targetUser, mergeReq, identity)
 	if err != nil {
 		return nil, err
 	}
 
 	return &ParentBindPhoneResult{
 		LoginResult:   login,
-		Kindergartens: membershipsFromRoles(roles, kgs),
+		Kindergartens: memberships,
 	}, nil
 }
 
-// resolveBindTarget 找到手机号对应的预创建家长账号，以及该账号在当前客户端
-// 服务范围内的全部家长成员关系（landing 在前）。
+// resolveBindTarget 只确定预录账号与本次绑定的园所。成员列表在提交后重读。
 func (s *AuthService) resolveBindTarget(
 	ctx context.Context,
 	client *domain.Client,
 	phone string,
 	in ParentBindPhoneInput,
-) (*domain.User, []domain.UserRole, map[uint64]*domain.Kindergarten, error) {
+) (*domain.User, uint64, error) {
 	// 先解析目标园所与通道：无效入口码/不支持的通道与手机号是否录入无关，
 	// 早于手机号判定返回，避免把「这个手机号有没有账号」泄露给伪造入口码。
 	targetKG, hasTarget, err := s.explicitTarget(ctx, in)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, 0, err
 	}
 	if hasTarget && !client.ServesKindergarten(targetKG) {
-		return nil, nil, nil, fmt.Errorf("%w: app_id=%s scope=%s/%d kg=%d channel=%s",
+		return nil, 0, fmt.Errorf("%w: app_id=%s scope=%s/%d kg=%d channel=%s",
 			ErrBindPhoneChannelMismatch, client.AppID, client.ScopeKind, client.ScopeID, targetKG.ID, targetKG.AppChannel)
 	}
 
 	user, err := s.userRepo.FindByPhone(ctx, phone)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, 0, err
 	}
 	if user == nil {
-		return nil, nil, nil, fmt.Errorf("%w: phone not pre-created", ErrBindPhoneNotEnrolled)
+		return nil, 0, fmt.Errorf("%w: phone not pre-created", ErrBindPhoneNotEnrolled)
 	}
 
 	allRoles, err := s.userRoleRepo.FindByUserID(ctx, user.ID)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, 0, err
 	}
 	parentRoles := filterRolesByFamily(allRoles, domain.ClientRoleParent)
 	if len(parentRoles) == 0 {
-		return nil, nil, nil, fmt.Errorf("%w: user %d has no parent role", ErrBindPhoneNotEnrolled, user.ID)
+		return nil, 0, fmt.Errorf("%w: user %d has no parent role", ErrBindPhoneNotEnrolled, user.ID)
 	}
 
 	if hasTarget {
 		if roleInKindergarten(parentRoles, targetKG.ID) == nil {
-			return nil, nil, nil, fmt.Errorf("%w: phone not in kindergarten %d", ErrBindPhoneNotEnrolled, targetKG.ID)
+			return nil, 0, fmt.Errorf("%w: phone not in kindergarten %d", ErrBindPhoneNotEnrolled, targetKG.ID)
 		}
-		served, kgs, err := s.servedParentRoles(ctx, client, parentRoles)
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		return user, orderRolesLandingFirst(served, targetKG.ID), kgs, nil
+		// 显式指定园所时，资格变更应在锁内拒绝，不能退回到另一个园所。
+		return user, targetKG.ID, nil
 	}
 
-	served, kgs, err := s.servedParentRoles(ctx, client, parentRoles)
+	served, _, err := s.resolveClientMemberRoles(ctx, parentRoles, client)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, 0, err
 	}
-	if len(served) == 0 {
-		return nil, nil, nil, fmt.Errorf("%w: no shared kindergarten served by app_id=%s", ErrBindPhoneNotEnrolled, client.AppID)
+	// 无 scene：沿用最小园所 ID 作为确定性落点。
+	var landing uint64
+	for _, role := range served {
+		if id := *role.KindergartenID; landing == 0 || id < landing {
+			landing = id
+		}
 	}
-	// 无 scene：确定性落点（最小园所 ID），便于测试与产品口径一致。
-	sort.SliceStable(served, func(i, j int) bool {
-		return kindergartenIDOf(served[i]) < kindergartenIDOf(served[j])
-	})
-	return user, served, kgs, nil
+	return user, landing, nil
 }
 
 // explicitTarget 解析 public_code / kindergarten_id 指定的目标园所。
@@ -284,44 +269,6 @@ func (s *AuthService) explicitTarget(ctx context.Context, in ParentBindPhoneInpu
 	return nil, false, nil
 }
 
-// servedParentRoles 过滤出「园所存在且当前客户端可服务」的家长角色。
-func (s *AuthService) servedParentRoles(
-	ctx context.Context,
-	client *domain.Client,
-	roles []domain.UserRole,
-) ([]domain.UserRole, map[uint64]*domain.Kindergarten, error) {
-	ids := make([]uint64, 0, len(roles))
-	seen := make(map[uint64]bool, len(roles))
-	for _, r := range roles {
-		if r.KindergartenID == nil || seen[*r.KindergartenID] {
-			continue
-		}
-		seen[*r.KindergartenID] = true
-		ids = append(ids, *r.KindergartenID)
-	}
-	kgs, err := s.bindKindergartens.FindByIDs(ctx, ids)
-	if err != nil {
-		return nil, nil, err
-	}
-	byID := make(map[uint64]*domain.Kindergarten, len(kgs))
-	for i := range kgs {
-		byID[kgs[i].ID] = &kgs[i]
-	}
-
-	served := make([]domain.UserRole, 0, len(roles))
-	for _, r := range roles {
-		if r.KindergartenID == nil {
-			continue
-		}
-		kg, ok := byID[*r.KindergartenID]
-		if !ok || !client.ServesKindergarten(kg) {
-			continue
-		}
-		served = append(served, r)
-	}
-	return served, byID, nil
-}
-
 func roleInKindergarten(roles []domain.UserRole, kindergartenID uint64) *domain.UserRole {
 	for i := range roles {
 		if roles[i].KindergartenID != nil && *roles[i].KindergartenID == kindergartenID {
@@ -331,8 +278,7 @@ func roleInKindergarten(roles []domain.UserRole, kindergartenID uint64) *domain.
 	return nil
 }
 
-// orderRolesLandingFirst 把目标园所的角色放在最前：kindergartenIDFromUserRoles
-// 取第一条带园所的角色，token 的初始落点因此是绑定目标。
+// orderRolesLandingFirst 在成员列表中优先展示本次绑定的园所。
 func orderRolesLandingFirst(roles []domain.UserRole, landingID uint64) []domain.UserRole {
 	ordered := make([]domain.UserRole, 0, len(roles))
 	for _, r := range roles {
@@ -347,22 +293,6 @@ func orderRolesLandingFirst(roles []domain.UserRole, landingID uint64) []domain.
 		ordered = append(ordered, r)
 	}
 	return ordered
-}
-
-func landingKindergartenID(roles []domain.UserRole) uint64 {
-	for _, r := range roles {
-		if r.KindergartenID != nil {
-			return *r.KindergartenID
-		}
-	}
-	return 0
-}
-
-func kindergartenIDOf(role domain.UserRole) uint64 {
-	if role.KindergartenID == nil {
-		return 0
-	}
-	return *role.KindergartenID
 }
 
 // membershipsFromRoles 去重后给出成员园所；角色行里没有园所名时回落到园所表。

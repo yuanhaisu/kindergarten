@@ -347,28 +347,6 @@ func (s *AuthService) issueClientTokens(ctx context.Context, user *domain.User, 
 	return s.issueTokensFor(ctx, user, roles, client, expected)
 }
 
-// IssueClientLogin 为已完成绑定的账号按当前客户端签发凭证（#168）。
-//
-// 绑定把待绑定身份并入园所预创建账号后，必须立刻换发一枚属于预创建账号、
-// 只含该客户端角色族的 token；否则客户端仍会拿着空角色的待绑定凭证。
-func (s *AuthService) IssueClientLogin(ctx context.Context, userID uint64, client *domain.Client, expected *domain.UserIdentity) (*LoginResult, error) {
-	if client == nil {
-		return nil, fmt.Errorf("issue client login: client is nil")
-	}
-	user, err := s.userRepo.FindByID(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-	if user == nil {
-		return nil, fmt.Errorf("issue client login: user %d not found", userID)
-	}
-	roles, err := s.userRoleRepo.FindByUserID(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-	return s.issueClientTokens(ctx, user, filterRolesByFamily(roles, client.Role), client, expected)
-}
-
 func (s *AuthService) clientIdentity(ctx context.Context, userID uint64, appID string) (*domain.UserIdentity, error) {
 	if s.identities == nil {
 		return nil, ErrIdentityUnbound
@@ -386,9 +364,14 @@ func (s *AuthService) clientIdentity(ctx context.Context, userID uint64, appID s
 	return identity, nil
 }
 
-// issueTokensFor 是签发的唯一实现。client 为 nil 时是管理端登录或续期路径（无 app_id），
-// 非 nil 时必须走 SignClientAccess，否则 token 无法回查客户端作用域。
 func (s *AuthService) issueTokensFor(ctx context.Context, user *domain.User, roles []domain.UserRole, client *domain.Client, identity *domain.UserIdentity) (*LoginResult, error) {
+	return s.issueLogin(ctx, user, roles, client, identity, nil)
+}
+
+// issueLogin 统一签发。绑定须在读取会话依赖后再次确认本次选定的园所与身份。
+func (s *AuthService) issueLogin(ctx context.Context, user *domain.User, roles []domain.UserRole,
+	client *domain.Client, identity *domain.UserIdentity, binding *IdentityMergeRequest,
+) (*LoginResult, error) {
 	roleNames := roleNamesFromUserRoles(roles)
 	kgID := kindergartenIDFromUserRoles(roles)
 
@@ -403,11 +386,35 @@ func (s *AuthService) issueTokensFor(ctx context.Context, user *domain.User, rol
 		}
 	}
 
+	consentRequired, err := s.consentRequiredFor(ctx, user.ID)
+	if err != nil {
+		return nil, err
+	}
+	if binding != nil {
+		if s.merger == nil || client == nil || kgID != binding.landing() || user.ID != binding.TargetUserID {
+			return nil, binding.targetMissing()
+		}
+		user, err = s.merger.CurrentBindingTarget(ctx, *binding)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	// 响应与会话使用同一角色族和园所。所有可能失败的查询必须早于刷新凭证写入。
+	scope := RoleScope{}
+	if client != nil {
+		scope = clientRoleScope(roleNames, kgID)
+	}
+	userInfo, err := s.buildUserInfo(ctx, user, scope)
+	if err != nil {
+		return nil, err
+	}
+	if binding != nil && len(userInfo.Roles) == 0 {
+		return nil, binding.targetMissing()
+	}
+
 	uid := fmt.Sprintf("%d", user.ID)
-	var (
-		accessToken string
-		err         error
-	)
+	var accessToken string
 	switch {
 	case client != nil:
 		// 签发前核对原行和原微信。账号合并只允许改变归属，解绑后即使
@@ -458,22 +465,6 @@ func (s *AuthService) issueTokensFor(ctx context.Context, user *domain.User, rol
 	}
 	jti := uuid.NewString()
 	if err := auth.SaveRefresh(ctx, s.rdb, jti, payload, s.rtTTL); err != nil {
-		return nil, err
-	}
-
-	// 响应里的角色必须与 token 一致：小程序路径用裁剪后的角色族，
-	// 其余路径保持全量（#175）。
-	scope := RoleScope{}
-	if client != nil {
-		scope = clientRoleScope(roleNames, kgID)
-	}
-	userInfo, err := s.buildUserInfo(ctx, user, scope)
-	if err != nil {
-		return nil, err
-	}
-
-	consentRequired, err := s.consentRequiredFor(ctx, user.ID)
-	if err != nil {
 		return nil, err
 	}
 
