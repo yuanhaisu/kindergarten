@@ -50,6 +50,9 @@ func dsnLocIssue(dsn string) string {
 }
 
 func ProvideGorm(cfg *config.Config) (*gorm.DB, error) {
+	if err := validateLocalRuntime(cfg); err != nil {
+		return nil, err
+	}
 	if issue := dsnLocIssue(cfg.MySQL.DSN); issue != "" {
 		slog.Warn(issue)
 	}
@@ -65,7 +68,7 @@ func ProvideGorm(cfg *config.Config) (*gorm.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = validateDemoTarget(db); err != nil {
+	if err = validateDemoTarget(db, cfg); err != nil {
 		_ = sqlDB.Close()
 		return nil, err
 	}
@@ -246,7 +249,9 @@ func NewAppHandlerWithBackgroundWorkers(h *handler.Handler, scheduler *service.N
 	if err := syncClientRegistry(clients, cfg); err != nil {
 		return nil, err
 	}
-	scheduler.Start()
+	if !localDemoBuild {
+		scheduler.Start()
+	}
 	handler := NewAppHandler(h).
 		WithCORS(cfg.App.AllowedCORSOrigins()).
 		WithInfra(db, rdb)

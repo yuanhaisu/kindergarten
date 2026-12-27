@@ -11,6 +11,7 @@ import (
 	"image/png"
 	d "kindergarten-server/internal/domain"
 	"os"
+	"slices"
 	"testing"
 	"time"
 )
@@ -91,12 +92,26 @@ func TestPresentation(t *testing.T) {
 	}
 	run("end")
 	g := roster.Groups[0]
+	if roster.Portrait {
+		check(tx.SavePoint("two_gardens").Error)
+	}
 	other := d.Kindergarten{Name: "隔离验证园", PublicCode: "isolationtest"}
 	check(tx.Create(&other).Error)
 	otherClass := d.Class{KindergartenID: other.ID, Name: "中一班"}
 	check(tx.Create(&otherClass).Error)
 	otherChild := d.Student{KindergartenID: other.ID, ClassID: otherClass.ID, Name: "其他园幼儿", StudentNo: "SUN-0001", Birthday: now.AddDate(-4, 0, 0), EnrollDate: now}
 	check(tx.Create(&otherChild).Error)
+	if roster.Portrait {
+		if _, e := runAt(tx, "prepare", actor, current.Revision, now); !errors.Is(e, ErrGuard) {
+			t.Fatal("second garden should stop maintenance", e)
+		}
+		var foreign int64
+		check(tx.Model(&d.Attendance{}).Where("student_id=?", otherChild.ID).Count(&foreign).Error)
+		if foreign != 0 {
+			t.Fatal("foreign child was modified")
+		}
+		check(tx.RollbackTo("two_gardens").Error)
+	}
 	manual := d.Notice{KindergartenID: w.School, ClassID: g.Class, CreatorID: g.Teacher, Title: "人工编辑", Category: d.NoticeCategoryOther, Content: "保留", Status: d.NoticeStatusPending}
 	check(tx.Create(&manual).Error)
 	run("notice")
@@ -114,18 +129,51 @@ func TestPresentation(t *testing.T) {
 	if saved.Status != d.NoticeStatusPending || saved.Content != "保留" {
 		t.Fatal("manual notice changed")
 	}
+	var nextYear time.Time
+	if roster.Portrait {
+		var year d.AcademicYear
+		check(tx.Where("id=? AND kindergarten_id=?", roster.Year, w.School).Take(&year).Error)
+		last, err := time.ParseInLocation(time.DateOnly, year.SemesterSpringEnd, zone)
+		check(err)
+		nextYear = last.AddDate(0, 0, 1)
+	}
 	for i := 0; i < 30; i++ {
+		if roster.Portrait && !now.AddDate(0, 0, 1).Before(nextYear) {
+			break
+		}
 		now = now.AddDate(0, 0, 1)
 		run("prepare")
 		if len(current.Checks) > 0 {
 			t.Fatal(current.Date, current.Checks)
 		}
+		if roster.PortraitMembers != nil && now.Day() >= 9 && (current.MonthlyClasses == nil || *current.MonthlyClasses != 6) {
+			t.Fatal("current month has incomplete class observations", current.Date)
+		}
 	}
-	check(tx.First(&d.Student{}, otherChild.ID).Error)
+	if !roster.Portrait {
+		check(tx.First(&d.Student{}, otherChild.ID).Error)
+	}
 	var n int64
 	check(tx.Model(&d.Attendance{}).Where("student_id=?", otherChild.ID).Count(&n).Error)
 	if n != 0 {
 		t.Fatal("cross-school attendance")
+	}
+	if roster.Portrait {
+		count(&before)
+		yearReport, e := runAt(tx, "check", actor, current.Revision, nextYear)
+		check(e)
+		if !slices.Contains(yearReport.Checks, yearGuidance) {
+			t.Fatal("no maintenance guidance for the next year")
+		}
+		if _, e = runAt(tx, "prepare", actor, current.Revision, nextYear); !errors.Is(e, ErrConflict) {
+			t.Fatal("out-of-year maintenance was not blocked")
+		}
+		count(&after)
+		unchanged, e := guard(tx)
+		check(e)
+		if before != after || unchanged.Revision != current.Revision || unchanged.Roster != w.Roster {
+			t.Fatal("cross-year prepare affected data or identity")
+		}
 	}
 	// A failed write must not consume a revision or publish an audit entry.
 	count(&before)
