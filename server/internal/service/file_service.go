@@ -233,7 +233,7 @@ func (s *FileService) authorizeUpload(ctx context.Context, userID, kindergartenI
 		return ErrMediaForbidden
 	}
 	if m, ok := sessionFrom(ctx); ok {
-		if m.uid != userID || m.app.KindergartenID != kindergartenID || m.retryOnly || m.proof.ContactID == 0 || !allowedUpload(m.proof.Role, bizType) {
+		if m.uid != userID || m.app.KindergartenID != kindergartenID || m.retryOnly || m.proof.AlbumReadOnly || m.proof.ContactID == 0 || !allowedUpload(m.proof.Role, bizType) {
 			return ErrMediaForbidden
 		}
 		if err := m.recheckUpload(ctx); err != nil {

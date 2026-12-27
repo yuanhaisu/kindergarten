@@ -67,19 +67,19 @@ func lockParentMedia(ctx context.Context, tx *gorm.DB, pc *ParentPortalContext) 
 	if err := m.lockGrant(tx, pc.UserID, pc.KindergartenID, domain.ClientRoleParent); err != nil {
 		return err
 	}
-	_, err := currentMediaChild(tx, pc.KindergartenID, pc.UserID, pc.CurrentStudent.ID, pc.CurrentStudent.ClassID)
+	_, err := currentMediaChild(tx, pc.KindergartenID, pc.UserID, pc.CurrentStudent.ID, pc.CurrentStudent.ClassID, false)
 	return err
 }
 
-func currentMediaChild(tx *gorm.DB, kg, uid, sid, class uint64) (*domain.Student, error) {
+func currentMediaChild(tx *gorm.DB, kg, uid, sid, class uint64, album bool) (*domain.Student, error) {
 	var rows []domain.Student
 	err := tx.Joins("JOIN student_parents sp ON sp.student_id=students.id AND sp.user_id=? AND sp.deleted_at IS NULL", uid).
 		Joins("JOIN classes cl ON cl.id=students.class_id AND cl.kindergarten_id=students.kindergarten_id AND cl.deleted_at IS NULL").
-		Where("students.id=? AND students.kindergarten_id=? AND students.class_id=? AND students.status=1", sid, kg, class).Limit(2).Find(&rows).Error
+		Where("students.id=? AND students.kindergarten_id=? AND students.class_id=?", sid, kg, class).Limit(2).Find(&rows).Error
 	if err != nil {
 		return nil, ErrAuthStorageUnavailable
 	}
-	if len(rows) != 1 {
+	if len(rows) != 1 || (!album && rows[0].Status != 1) || (album && !dedicatedAlbumAllowed(&rows[0], tx.NowFunc())) {
 		return nil, ErrParentForbidden
 	}
 	return &rows[0], nil

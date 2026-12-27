@@ -136,10 +136,11 @@ func NewAuthService(
 }
 
 type LoginResult struct {
-	Token        string    `json:"token"`
-	RefreshToken string    `json:"refresh_token"`
-	ExpiresAt    time.Time `json:"expires_at"`
-	User         *UserInfo `json:"user"`
+	Token         string    `json:"token"`
+	RefreshToken  string    `json:"refresh_token"`
+	ExpiresAt     time.Time `json:"expires_at"`
+	User          *UserInfo `json:"user"`
+	AlbumReadOnly bool      `json:"album_read_only,omitempty"`
 	// 增量字段：旧客户端忽略即可；新版客户端据此进入隐私政策阻断页。
 	ConsentRequired      bool   `json:"consent_required"`
 	CurrentPolicyVersion string `json:"current_policy_version"`
@@ -515,9 +516,17 @@ func (s *AuthService) issueTokensFor(ctx context.Context, user *domain.User, rol
 			ctx = context.WithValue(ctx, mediaScopeKey{}, &mediaScope{admin: true, uid: user.ID, kg: kgID, db: s.pairs.db})
 		}
 	}
-	userInfo, err := s.buildUserInfo(ctx, user, scope)
-	if err != nil {
-		return nil, err
+	var userInfo *UserInfo
+	albumReadOnly := proof != nil && proof.AlbumReadOnly
+	if albumReadOnly {
+		// The client needs only the authenticated user and garden to enter
+		// the selector. Do not load the rest of the family profile.
+		userInfo = &UserInfo{ID: user.ID, Roles: []RoleInfo{{Role: domain.ClientRoleParent, KindergartenID: &kgID}}}
+	} else {
+		userInfo, err = s.buildUserInfo(ctx, user, scope)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	consentRequired, err := s.consentRequiredFor(ctx, user.ID)
@@ -536,6 +545,7 @@ func (s *AuthService) issueTokensFor(ctx context.Context, user *domain.User, rol
 		RefreshToken:         jti,
 		ExpiresAt:            time.Now().Add(s.atTTL),
 		User:                 userInfo,
+		AlbumReadOnly:        albumReadOnly,
 		ConsentRequired:      consentRequired,
 		CurrentPolicyVersion: CurrentPrivacyPolicyVersion,
 	}, nil

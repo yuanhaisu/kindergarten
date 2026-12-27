@@ -45,6 +45,9 @@ func profileKey(ctx context.Context, tx *gorm.DB, uid uint64, write bool) (dedic
 		if m.uid != uid || uid == 0 {
 			return p, ErrTokenRevoked
 		}
+		if m.proof.AlbumReadOnly {
+			return p, ErrMediaForbidden
+		}
 		if m.retryOnly || m.proof.ContactID == 0 {
 			if write {
 				return p, ErrMediaForbidden
