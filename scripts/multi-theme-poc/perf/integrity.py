@@ -3,8 +3,10 @@ import hashlib
 import json
 
 
-def fingerprint(folder, names):
+def fingerprint(folder, names, *, expected=None):
     pairs = [[n, hashlib.sha256((folder / n).read_bytes()).hexdigest()] for n in sorted(names)]
+    if expected is not None and dict(pairs) != expected:
+        raise ValueError('evidence changed before sealing')
     return hashlib.sha256(json.dumps(pairs, ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()
 
 
@@ -21,11 +23,11 @@ def build_record(root, batch):
     return binding
 
 
-def evidence(folder, pss):
+def evidence(folder, pss, *, expected=None):
     names = ['initial.json', 'tabs.jsonl', 'device.json', 'context.json', 'binding.json', 'complete.json']
     if pss:
         names.extend(['home1.jsonl', 'home2.jsonl'])
-    return fingerprint(folder, names)
+    return fingerprint(folder, names, expected=expected)
 
 
 def controls(data):

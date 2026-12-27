@@ -41,6 +41,7 @@ func (h *Handler) BindInvite(c *gin.Context) {
 
 	result, err := h.bindInviteSvc.Bind(c.Request.Context(), service.BindInviteRequest{
 		UserID:     userID,
+		IdentityID: claims.IdentityID,
 		AppID:      claims.AppID,
 		OpenID:     claims.OpenID,
 		InviteCode: req.InviteCode,

@@ -1,7 +1,8 @@
 """Offline replay. A comparison is a diagnostic, never a release approval."""
 import argparse
 from breakdown import check_mode
-from integrity import controls as control_values, evidence, check_runtime
+from integrity import controls as control_values, evidence, check_runtime, validate_session
+from preview import validate_preview
 import json
 import math
 import re
@@ -140,9 +141,15 @@ def verified(folder, *, allow_observation=False):
     if 'runtime' in summary:
         require(not observation and binding.get('growthBreakdown') is True and
                 context['baseLibrary'] == 'from-strip', 'invalid runtime context')
+        validate_session(done.get('session'))
         controls.append(summary['runtime'])
     else:
         require(context.get('baseLibrary') != 'from-strip', 'missing runtime data')
+    # Original b85 runs lack both fields and remain individually replayable.
+    if 'preview' in done or 'window' in done:
+        require('runtime' in summary and done.get('window') in ('00', '01'), 'invalid preview window')
+        validate_preview(done.get('preview'), binding, done['session']['startedMs'])
+        summary.update(preview=done['preview'], window=done['window'])
     require(done['pss'] == ('pssKiB' in summary), 'PSS mode mismatch')
     if observation:
         summary['observationOnly'] = True

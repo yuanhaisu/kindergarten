@@ -211,6 +211,7 @@ func (s *AuthService) loginDedicated(ctx context.Context, client *domain.Client,
 	}
 	var m miniSession
 	var user *domain.User
+	var identity *domain.UserIdentity
 	var roles []domain.UserRole
 	err = s.pairs.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		current, e := s.pairs.currentApp(tx, client.ScopeID, client.Role, true)
@@ -220,7 +221,7 @@ func (s *AuthService) loginDedicated(ctx context.Context, client *domain.Client,
 		if current != live {
 			return ErrPairForbidden
 		}
-		user, e = repository.NewUserIdentityRepo(tx).FindOrCreatePendingUser(ctx, client.AppID, wx.OpenID, wx.UnionID)
+		user, identity, e = repository.NewUserIdentityRepo(tx).FindOrCreatePendingIdentity(ctx, client.AppID, wx.OpenID, wx.UnionID)
 		if e != nil {
 			return e
 		}
@@ -236,7 +237,7 @@ func (s *AuthService) loginDedicated(ctx context.Context, client *domain.Client,
 	if err != nil {
 		return nil, authSourceError(err)
 	}
-	return s.issueClientTokens(m.context(ctx), user, roles, client, wx.OpenID)
+	return s.issueClientTokens(m.context(ctx), user, roles, client, identity)
 }
 
 func (m miniSession) matches(userID, kg uint64, roles []string, client *domain.Client, id *domain.UserIdentity) bool {
@@ -286,7 +287,7 @@ func (s *PairService) checkGrant(ctx context.Context, uid, kg uint64, appID, ope
 // DedicatedRequest validates a signed access scope against current assignments
 // on each request. Missing or legacy proofs cannot be upgraded implicitly.
 func (s *AuthService) DedicatedRequest(ctx context.Context, claims *auth.AccessClaims) (context.Context, error) {
-	if s == nil || claims == nil || claims.ClientScopeKind != domain.ClientScopeKindergarten || claims.Dedicated == nil || !validMiniRoles(*claims.Dedicated, claims.ClientScopeID, claims.KindergartenID, claims.Roles) {
+	if s == nil || claims == nil || claims.ClientScopeKind != domain.ClientScopeKindergarten || claims.Dedicated == nil || claims.IdentityID == 0 || claims.IdentityID != claims.Dedicated.IdentityID || !validMiniRoles(*claims.Dedicated, claims.ClientScopeID, claims.KindergartenID, claims.Roles) {
 		return ctx, ErrTokenRevoked
 	}
 	uid, err := strconv.ParseUint(claims.UserID, 10, 64)

@@ -33,11 +33,12 @@ type DedicatedSession struct {
 // OpenID 是 (app_id, open_id) 这枚客户端身份的另一半：绑定手机号（#167）需要
 // 在「待绑定账号已被硬删」的重试里仍能定位身份，只有 JWT 能携带它。
 type ClientScope struct {
-	Dedicated *DedicatedSession
-	AppID     string
-	Kind      string
-	ID        uint64
-	OpenID    string
+	Dedicated  *DedicatedSession
+	AppID      string
+	Kind       string
+	ID         uint64
+	OpenID     string
+	IdentityID uint64
 }
 
 type AccessClaims struct {
@@ -55,6 +56,8 @@ type AccessClaims struct {
 	// OpenID 是当前客户端身份（app_id + open_id）。绑定/换绑时据此定位
 	// user_identities，服务端不从请求体采信 openid（#167）。
 	OpenID string `json:"open_id,omitempty"`
+	// 删除后以相同微信重新绑定会产生新行，旧会话不能认领新行。
+	IdentityID uint64 `json:"identity_id,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -104,6 +107,7 @@ func SignClientAccess(secret []byte, userID string, roles []string, kindergarten
 		ClientScopeID:    scope.ID,
 		OpenID:           scope.OpenID,
 		Dedicated:        scope.Dedicated,
+		IdentityID:       scope.IdentityID,
 		RegisteredClaims: newRegisteredClaims(userID, ttl),
 	}
 	return signClaims(secret, claims)

@@ -168,6 +168,14 @@ func TestDedicatedSessionRequiresFreshSourceOnAnotherInstance(t *testing.T) {
 	ctx := context.Background()
 	check := func() error { _, e := replica.DedicatedRequest(ctx, claims); return e }
 	require.NoError(t, check())
+	require.NotZero(t, claims.IdentityID)
+	require.Equal(t, claims.IdentityID, claims.Dedicated.IdentityID)
+	for _, mismatched := range []uint64{0, claims.IdentityID + 1} {
+		other := *claims
+		other.IdentityID = mismatched
+		_, err = replica.DedicatedRequest(ctx, &other)
+		require.ErrorIs(t, err, service.ErrTokenRevoked)
+	}
 	old := keys[id]
 	delete(keys, id)
 	require.ErrorIs(t, check(), service.ErrAuthStorageUnavailable)
