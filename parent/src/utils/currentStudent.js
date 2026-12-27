@@ -1,4 +1,15 @@
 const CURRENT_STUDENT_KEY = "parent_current_student_id"
+const HOME_RESELECT_KEY = "parent_home_reselect"
+
+// 只记“待选择”，不保留被拒绝的孩子或名单。刷新、重进时不能把撤权误当作首次登录。
+export function homeReselectionRequired() {
+  return uni.getStorageSync(HOME_RESELECT_KEY) === true
+}
+
+export function setHomeReselectionRequired(required) {
+  if (required) uni.setStorageSync(HOME_RESELECT_KEY, true)
+  else uni.removeStorageSync(HOME_RESELECT_KEY)
+}
 
 /**
  * 当前选中的孩子。
@@ -35,6 +46,7 @@ export function getCurrentStudentId() {
 
 export function clearCurrentStudentId() {
   uni.removeStorageSync(CURRENT_STUDENT_KEY)
+  setHomeReselectionRequired(false)
 }
 
 /**
