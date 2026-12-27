@@ -1,10 +1,12 @@
 package authharness_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
+	"kindergarten-server/internal/auth"
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/service"
 	"kindergarten-server/internal/testutil/authharness"
@@ -15,6 +17,37 @@ import (
 
 const phoneBindPath = "/api/v1/common/user/bind-parent-phone"
 const inviteBindPath = "/api/v1/common/user/bind-invite"
+
+func TestDedicatedBindRequiresSameSourceAndIdentity(t *testing.T) {
+	h := authharness.New(t)
+	g := newDMPLab(t, h).open()
+	oid := uniqueOpenID("original")
+	g.roster("parent", "13800000021")
+	pending := g.pending("parent", oid)
+	claims, err := auth.ParseAccess(h.Secret, pending.Token)
+	require.NoError(t, err)
+	ctx, err := h.Auth.DedicatedRequest(context.Background(), claims)
+	require.NoError(t, err)
+	code := uniqueCode("phone")
+	h.WeChat.StubAppPhone(g.app("parent"), code, "13800000021")
+	base := service.ParentBindPhoneInput{UserID: pending.User.ID, IdentityID: claims.IdentityID, AppID: g.app("parent"), OpenID: oid, WxPhoneCode: code}
+	wrongSource, wrongIdentity := base, base
+	wrongSource.UserID++
+	wrongIdentity.IdentityID++
+	n := len(h.WeChat.Calls())
+	for _, in := range []service.ParentBindPhoneInput{wrongSource, wrongIdentity} {
+		_, err = h.Auth.BindParentPhone(ctx, in)
+		require.ErrorIs(t, err, service.ErrTokenRevoked)
+		require.Len(t, h.WeChat.Calls(), n)
+	}
+	_, err = h.Auth.BindParentPhone(ctx, base)
+	require.NoError(t, err)
+	_, err = h.Auth.DedicatedBindRetry(context.Background(), claims, "parent")
+	require.NoError(t, err)
+	claims.IdentityID++
+	_, err = h.Auth.DedicatedBindRetry(context.Background(), claims, "parent")
+	require.ErrorIs(t, err, service.ErrTokenRevoked)
+}
 
 func (g *dmpGarden) roster(role, phone string) *domain.User {
 	u := seedMember(g.t, g.h, g.app(role), "", memberRole{role, g.kg})

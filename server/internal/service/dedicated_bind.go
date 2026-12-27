@@ -64,7 +64,7 @@ func (s *AuthService) DedicatedBindRetry(ctx context.Context, claims *auth.Acces
 		return ctx, ErrTokenRevoked
 	}
 	p := *claims.Dedicated
-	if p.ContactID != 0 || p.MemberVersion != 0 || p.Role != role {
+	if claims.IdentityID == 0 || claims.IdentityID != p.IdentityID || p.ContactID != 0 || p.MemberVersion != 0 || p.Role != role {
 		return ctx, ErrTokenRevoked
 	}
 	uid, err := strconv.ParseUint(claims.UserID, 10, 64)
@@ -89,9 +89,9 @@ func (s *AuthService) DedicatedBindRetry(ctx context.Context, claims *auth.Acces
 	return pending.context(ctx), nil
 }
 
-func pendingBinding(ctx context.Context, client *domain.Client, openID string) (miniSession, error) {
+func pendingBinding(ctx context.Context, client *domain.Client, uid, identityID uint64, openID string) (miniSession, error) {
 	m, ok := sessionFrom(ctx)
-	if !ok || m.uid == 0 || m.proof.ContactID != 0 || m.proof.MemberVersion != 0 || m.proof.IdentityID == 0 ||
+	if !ok || m.uid == 0 || m.uid != uid || m.proof.IdentityID != identityID || m.proof.ContactID != 0 || m.proof.MemberVersion != 0 || m.proof.IdentityID == 0 ||
 		m.app.KindergartenID != client.ScopeID || m.app.Target.AppID != client.AppID || m.app.Target.Role != client.Role || m.openID != openID || openID == "" {
 		return miniSession{}, ErrTokenRevoked
 	}
@@ -106,7 +106,7 @@ type bindInput struct {
 }
 
 func (s *AuthService) bindDedicatedParent(ctx context.Context, client *domain.Client, in ParentBindPhoneInput) (*ParentBindPhoneResult, error) {
-	m, err := pendingBinding(ctx, client, in.OpenID)
+	m, err := pendingBinding(ctx, client, in.UserID, in.IdentityID, in.OpenID)
 	if err != nil {
 		return nil, err
 	}
@@ -151,8 +151,8 @@ func (s *AuthService) bindDedicatedParent(ctx context.Context, client *domain.Cl
 }
 
 func (s *AuthService) bindDedicatedTeacher(ctx context.Context, client *domain.Client, req BindInviteRequest) (*LoginResult, error) {
-	m, err := pendingBinding(ctx, client, req.OpenID)
-	if err != nil || req.UserID != m.uid {
+	m, err := pendingBinding(ctx, client, req.UserID, req.IdentityID, req.OpenID)
+	if err != nil {
 		return nil, ErrTokenRevoked
 	}
 	if len(req.InviteCode) > 64 || req.InviteCode == "" || strings.TrimSpace(req.InviteCode) != req.InviteCode {
@@ -260,7 +260,7 @@ func (s *AuthService) completeBinding(ctx context.Context, m miniSession, client
 	if err != nil || id.ID != m.proof.IdentityID || id.OpenID != m.openID {
 		return nil, ErrTokenRevoked
 	}
-	return s.issueTokensFor(ctx, user, roles, client, id)
+	return s.issueClientTokens(ctx, user, roles, client, id)
 }
 
 func transferPending(tx *gorm.DB, m miniSession, input bindInput) (miniSession, error) {
