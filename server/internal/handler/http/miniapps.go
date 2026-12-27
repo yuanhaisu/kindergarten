@@ -101,9 +101,10 @@ func (h *Handler) RegisterMiniapps(c *gin.Context) {
 		pairResponse(c, nil, service.ErrPairInvalid)
 		return
 	}
-	detail, err := h.pairs.Register(c.Request.Context(), id, service.PairRegistration{
+	ctx := service.WithPairAuditIP(c.Request.Context(), c.ClientIP())
+	detail, err := h.pairs.Register(ctx, id, service.PairRegistration{
 		Revision: *body.Revision, Reason: body.Reason, Teacher: body.Teacher, Parent: body.Parent,
-	}, middleware.GetPlatformAdminID(c))
+	}, h.operatorOf(c))
 	pairResponse(c, detail, err)
 }
 
@@ -145,6 +146,7 @@ func (h *Handler) ApplyMiniappAction(c *gin.Context) {
 		pairResponse(c, nil, service.ErrPairForbidden)
 		return
 	}
-	detail, err := h.pairs.Apply(c.Request.Context(), id, op, middleware.GetPlatformAdminID(c))
+	ctx := service.WithPairAuditIP(c.Request.Context(), c.ClientIP())
+	detail, err := h.pairs.Apply(ctx, id, op, h.operatorOf(c))
 	pairResponse(c, detail, err)
 }

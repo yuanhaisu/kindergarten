@@ -333,6 +333,25 @@ jobs:
           dmp_version() {
             dmp_sql "SELECT version_id FROM goose_db_version WHERE is_applied=1 ORDER BY id DESC LIMIT 1;"
           }
+          dmp_registry_wrong_fk() {
+            # 先利用可逆的列差异让迁移建出原版端点表，保持版本 25。
+            dmp_sql "ALTER TABLE miniapp_pairs MODIFY revision BIGINT UNSIGNED NULL;"
+            dmp_expect_error up-to 26 'Dedicated registry shape mismatch'
+            test "$(dmp_version)" = 25
+            # 仅外键源列不符，外键名、目标表、删除规则与其他结构全部正确。
+            dmp_sql "ALTER TABLE miniapp_pairs MODIFY revision BIGINT UNSIGNED NOT NULL;
+              ALTER TABLE miniapp_endpoints DROP FOREIGN KEY fk_endpoint_client;
+              ALTER TABLE miniapp_endpoints ADD CONSTRAINT fk_endpoint_client FOREIGN KEY(kindergarten_id) REFERENCES clients(id) ON DELETE RESTRICT;
+              SET @fixture=(SELECT id FROM clients WHERE app_id='fixture-unregistered');
+              INSERT INTO kindergartens(id,name) VALUES(@fixture,'fixture-pair-fk');
+              INSERT INTO miniapp_pairs(kindergarten_id,revision,created_at,updated_at) VALUES(@fixture,1,NOW(),NOW());
+              INSERT INTO miniapp_endpoints(client_id,kindergarten_id,role,name) VALUES(@fixture,@fixture,'parent','fixture-pair-fk');"
+            dmp_expect_error up-to 26 'Dedicated registry shape mismatch'
+            test "$(dmp_version)" = 25
+            test "$(dmp_sql 'SELECT name FROM miniapp_endpoints;')" = fixture-pair-fk
+            dmp_sql "ALTER TABLE miniapp_endpoints DROP FOREIGN KEY fk_endpoint_client;
+              ALTER TABLE miniapp_endpoints ADD CONSTRAINT fk_endpoint_client FOREIGN KEY(client_id) REFERENCES clients(id) ON DELETE RESTRICT;"
+          }
           dmp_forward_only() {
             local version="$1" tab="$2" prev=$(($1 - 1))
             test "$(dmp_version)" = "$prev"
@@ -341,6 +360,7 @@ jobs:
             test "$(dmp_version)" = "$prev"
             test "$(dmp_sql "SELECT sentinel FROM $tab;")" = 7
             dmp_sql "RENAME TABLE $tab TO preserved_$tab;"
+            if [ "$version" = 26 ]; then dmp_registry_wrong_fk; fi
             go run ./cmd/migrate up-to "$version"
             go run ./cmd/dbcheck "$tab"
             dmp_expect_error down-to "$prev" "$4"
@@ -353,6 +373,10 @@ jobs:
           test "$(dmp_sql "SELECT status FROM clients WHERE app_id='fixture-unregistered';")" = enabled
           dmp_sql "UPDATE clients SET status='disabled' WHERE app_id='fixture-unregistered';"
           dmp_forward_only 26 miniapp_endpoints 'Dedicated registry shape mismatch' 'Dedicated application identities'
+          test "$(dmp_sql 'SELECT name FROM miniapp_endpoints;')" = fixture-pair-fk
+          dmp_sql "SET @fixture=(SELECT id FROM clients WHERE app_id='fixture-unregistered');
+            DELETE FROM miniapp_pairs WHERE kindergarten_id=@fixture;
+            DELETE FROM kindergartens WHERE id=@fixture AND name='fixture-pair-fk';"
           test "$(dmp_sql 'SELECT COUNT(*) FROM miniapp_endpoints;')" = 0
           test "$(dmp_sql "SELECT status FROM clients WHERE app_id='fixture-unregistered';")" = disabled
           # 在独立回滚库模拟同名残表。不可将 CREATE IF NOT EXISTS 当作版本已就绪。

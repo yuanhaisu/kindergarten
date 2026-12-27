@@ -17,6 +17,7 @@ import (
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/issuance"
 	"kindergarten-server/internal/repository"
+	"kindergarten-server/pkg/redact"
 )
 
 var (
@@ -25,6 +26,8 @@ var (
 	ErrPairUnavailable = errors.New("miniapp status unavailable")
 	ErrPairForbidden   = errors.New("miniapp operation denied")
 	appIDPattern       = regexp.MustCompile(`^wx[0-9a-f]{16}$`)
+	pairSensitiveText  = regexp.MustCompile(`(?i)[0-9]{11}|[a-z0-9_+/=-]{24}|https?://|secret|password|bearer\s|` +
+		`(?:access|refresh)[_ -]?token|(?:api|session|private)[_ -]?key|(?:token|authorization|密码|密钥|秘钥|令牌|凭据|凭证)\s*[:：=]`)
 )
 
 type PairService struct {
@@ -95,11 +98,15 @@ func pairText(s string, limit int) bool {
 	return s != "" && utf8.ValidString(s) && utf8.RuneCountInString(s) <= limit && strings.IndexFunc(s, unicode.IsControl) < 0
 }
 
+func validPairReason(reason string) bool {
+	return pairText(reason, 160) && redact.Text(reason) == reason && !pairSensitiveText.MatchString(reason)
+}
+
 func (s *PairService) Register(ctx context.Context, kgID uint64, r PairRegistration, operator string) (PairDetail, error) {
 	r.Reason = strings.TrimSpace(r.Reason)
 	r.Teacher.Name = strings.TrimSpace(r.Teacher.Name)
 	r.Parent.Name = strings.TrimSpace(r.Parent.Name)
-	if kgID == 0 || r.Revision != 0 || !pairReason(r.Reason) || !pairText(operator, 64) ||
+	if kgID == 0 || r.Revision != 0 || !validPairReason(r.Reason) || !pairText(operator, 64) ||
 		!appIDPattern.MatchString(r.Teacher.AppID) || !appIDPattern.MatchString(r.Parent.AppID) ||
 		r.Teacher.AppID == r.Parent.AppID || !pairText(r.Teacher.Name, 64) || !pairText(r.Parent.Name, 64) {
 		return PairDetail{}, ErrPairInvalid
@@ -160,13 +167,54 @@ func lockDedicatedGarden(tx *gorm.DB, kgID uint64) error {
 	return nil
 }
 
-func auditPair(tx *gorm.DB, kgID uint64, operator, action, reason, result string, revision uint64) error {
+type pairAuditIPKey struct{}
+
+// WithPairAuditIP 沿用平台路由解析的来源地址，成功事务和失败审计共用请求上下文。
+func WithPairAuditIP(ctx context.Context, ip string) context.Context {
+	return context.WithValue(ctx, pairAuditIPKey{}, ip)
+}
+
+// 校验只能拦截常见敏感信息。日志原因一律由服务端决定，不保存自由说明或其片段。
+func pairAuditReason(action string) string {
+	base, role, scoped := strings.Cut(action, "/")
+	if scoped && role != domain.ClientRoleTeacher && role != domain.ClientRoleParent {
+		return ""
+	}
+	switch base {
+	case "register":
+		return "初次登记两端"
+	case "verify":
+		return "核验应用凭据"
+	case "release":
+		return "登记发行版本"
+	case "open":
+		return "开放本园业务"
+	case "close":
+		return "关闭本园业务"
+	case "suspend":
+		return "紧急停用应用"
+	case "resume":
+		return "重新启用应用"
+	case "rollback":
+		return "回退应用版本"
+	default:
+		return ""
+	}
+}
+
+func auditPair(tx *gorm.DB, kgID uint64, operator, action, _ string, result string, revision uint64) error {
+	reason := pairAuditReason(action)
+	if reason == "" {
+		return ErrPairInvalid
+	}
 	detail, err := json.Marshal(map[string]any{"reason": reason, "result": result, "revision": revision})
 	if err != nil {
 		return err
 	}
-	return repository.NewPlatformLogRepo(tx).CreateTx(tx.Statement.Context, tx, &domain.PlatformOperationLog{
-		Operator: operator, Module: "miniapps", Action: action, TargetType: "kindergarten", TargetID: kgID, KindergartenID: kgID, Detail: string(detail),
+	ctx := tx.Statement.Context
+	ip, _ := ctx.Value(pairAuditIPKey{}).(string)
+	return repository.NewPlatformLogRepo(tx).CreateTx(ctx, tx, &domain.PlatformOperationLog{
+		Operator: operator, IP: ip, Module: "miniapps", Action: action, TargetType: "kindergarten", TargetID: kgID, KindergartenID: kgID, Detail: string(detail),
 	})
 }
 
