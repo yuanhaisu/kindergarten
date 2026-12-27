@@ -126,7 +126,11 @@ func TestDedicatedContactLegacyRelease(t *testing.T) {
 				if tc.action == "delete" || tc.action == "leave_delete" {
 					return f.teachers.DeleteTeacher(f.ctx, kg, admin, uid, "", "")
 				}
-				return f.support.ConfirmDedicatedContact(f.ctx, actor, tc.role, uid, reviewContact(next, 0))
+				var version uint64
+				if tc.action == "disable_review" {
+					version = 2 // disable and restoration each invalidate the first review
+				}
+				return f.support.ConfirmDedicatedContact(f.ctx, actor, tc.role, uid, reviewContact(next, version))
 			}
 			if tc.action == "leave_delete" || tc.action == "disable_review" {
 				_, err := updateRosterStatus(f.ctx, f.db, actor, uid, 2, "")

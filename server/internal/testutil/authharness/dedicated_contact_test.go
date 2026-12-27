@@ -79,6 +79,7 @@ func TestDedicatedContactAdminHTTP(t *testing.T) {
 		h.HardDelete(t, &domain.OperationLog{}, "kindergarten_id=?", kg.ID)
 		h.HardDelete(t, &domain.ClassShareDecision{}, "kindergarten_id=?", kg.ID)
 		h.HardDelete(t, &domain.DedicatedContact{}, "kindergarten_id=?", kg.ID)
+		require.NoError(t, h.DB.Exec("DELETE FROM dedicated_member_revisions WHERE kindergarten_id=?", kg.ID).Error)
 		require.NoError(t, h.DB.Exec("DELETE FROM dedicated_contact_history WHERE kindergarten_id=?", kg.ID).Error)
 	})
 	require.NoError(t, h.DB.Create(&domain.MiniappPair{KindergartenID: kg.ID, Revision: 1}).Error)
@@ -126,7 +127,21 @@ func TestDedicatedContactAdminHTTP(t *testing.T) {
 		none, err := repo.Member(context.Background(), kg.ID, tc.role, tc.id, false)
 		require.NoError(t, err)
 		require.Nil(t, none)
-		accepted := send(token, req(tc.phone))
+		payload := req(tc.phone)
+		version := uint64(0)
+		if tc.role == "parent" {
+			for _, status := range []int{2, 1} {
+				require.Equal(t, http.StatusOK, h.PutJSONWithToken(t, tc.path+"/status", token, map[string]any{"status": status}).Status)
+				version++
+			}
+			obsolete := send(token, payload)
+			require.Equal(t, http.StatusConflict, obsolete.Status)
+			require.Contains(t, string(obsolete.Body), "重新打开")
+			assertRowCount(t, h, &domain.DedicatedContact{}, 0, "kindergarten_id=? AND role=? AND user_id=?", kg.ID, tc.role, tc.id)
+			assertRowCount(t, h, &domain.OperationLog{}, 0, "kindergarten_id=? AND target_id=? AND action='confirm_contact'", kg.ID, tc.id)
+			payload["auth_version"] = version
+		}
+		accepted := send(token, payload)
 		require.Equal(t, http.StatusOK, accepted.Status)
 		require.Zero(t, accepted.EnvelopeCode(t))
 		member, err := repo.FindByUser(context.Background(), kg.ID, tc.role, tc.id, false)
@@ -134,8 +149,8 @@ func TestDedicatedContactAdminHTTP(t *testing.T) {
 		require.NotNil(t, member)
 		require.Equal(t, tc.phone, member.Phone)
 		require.True(t, member.Confirmed)
-		require.EqualValues(t, 1, member.AuthVersion)
-		stale := send(token, req(tc.phone))
+		require.Equal(t, version+1, member.AuthVersion)
+		stale := send(token, payload)
 		require.Equal(t, http.StatusConflict, stale.Status)
 		require.Contains(t, string(stale.Body), "重新打开")
 		require.NotContains(t, string(stale.Body), tc.phone)
