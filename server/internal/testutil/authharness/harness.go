@@ -294,6 +294,7 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 		platformG.POST("/kindergartens", hnd.PlatformOnboardKindergarten)
 		platformG.GET("/kindergartens/:id/miniapps", hnd.PlatformMiniapps)
 		platformG.PUT("/kindergartens/:id/miniapps", hnd.RegisterMiniapps)
+		platformG.POST("/kindergartens/:id/miniapps/actions", hnd.ApplyMiniappAction)
 		platformG.GET("/users/:id/support", hnd.PlatformGetUserSupport)
 		platformG.DELETE("/users/:id/identities/:identity_id", hnd.PlatformUnbindUserIdentity)
 		platformG.PUT("/users/:id/phone", hnd.PlatformCorrectUserPhone)

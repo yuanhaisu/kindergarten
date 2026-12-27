@@ -54,6 +54,25 @@ func (r *ClientRepo) List(ctx context.Context) ([]domain.Client, error) {
 	return rows, err
 }
 
+// ManagedDedicatedClientIDs distinguishes an issued endpoint from a historical
+// unowned row. Live requests still re-read the full authorization state.
+func (r *ClientRepo) ManagedDedicatedClientIDs(ctx context.Context) (map[uint64]bool, error) {
+	var ids []uint64
+	err := r.db.WithContext(ctx).Table("miniapp_endpoints AS e").
+		Joins("JOIN miniapp_pairs AS p ON p.kindergarten_id=e.kindergarten_id").
+		Joins("JOIN kindergartens AS k ON k.id=p.kindergarten_id AND k.app_channel=?", domain.AppChannelDedicated).
+		Joins("JOIN clients AS c ON c.id=e.client_id AND c.role=e.role AND c.scope_id=p.kindergarten_id AND c.scope_kind=?", domain.ClientScopeKindergarten).
+		Pluck("e.client_id", &ids).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uint64]bool, len(ids))
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, nil
+}
+
 func (r *ClientRepo) UpdateFields(ctx context.Context, id uint64, fields map[string]any) error {
 	if len(fields) == 0 {
 		return nil
