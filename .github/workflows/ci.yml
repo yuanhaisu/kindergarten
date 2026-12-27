@@ -375,6 +375,9 @@ jobs:
           go run ./cmd/dbcheck --query "SHOW INDEX FROM dedicated_contacts WHERE Key_name='uk_dedicated_member' AND Non_unique=0" | grep -q user_id
           go run ./cmd/dbcheck --query "SHOW INDEX FROM dedicated_contacts WHERE Key_name='uk_dedicated_phone' AND Non_unique=0" | grep -q active_phone
           go run ./cmd/dbcheck --query "SHOW INDEX FROM users WHERE Key_name='uk_users_phone_active' AND Non_unique=0" | grep -q phone_active
+          dmp_forward_only 28 miniapp_releases 'Dedicated evidence shape mismatch' 'Preserve dedicated application verification'
+          go run ./cmd/dbcheck miniapp_verifications
+          test "$(dmp_sql 'SELECT COUNT(*) FROM miniapp_releases;')" = 0
           go run ./cmd/migrate up
           go run ./cmd/dbcheck pickup_verifications
           go run ./cmd/dbcheck --query "SHOW INDEX FROM pickup_verifications WHERE Key_name = 'idx_pickup_verifications_active_qr'" | grep -q active_qr_code_id
