@@ -633,6 +633,9 @@ jobs:
             TestDedicatedBusinessConcurrentClaim TestDedicatedBusinessForeignLoginCode \
             TestDedicatedBusinessBindingAndRevocation TestDedicatedBusinessTaskLanding \
             TestDedicatedBusinessResources TestDedicatedBusinessPendingScanRevoked \
+            TestDedicatedBusinessAlbumDetails TestDedicatedBusinessPickupRevocation \
+            TestDedicatedHistoryAmbiguousParent TestDedicatedHistoryParentNumberRecycled \
+            TestDedicatedHistoryMixedRolesPreserveAudit \
             TestDedicatedAlbumRetentionNeverUpgradesExistingSession TestDedicatedAlbumRetentionConsentRechecksFinalInstant \
             TestDedicatedWriteLateDenialReturnsUnauthorized TestDedicatedWriteLosingCredentialsDuringProfileReturnsUnavailable \
             TestDedicatedScheduledNoticeRevoked TestDedicatedScheduledNoticeAtMostOnce \
