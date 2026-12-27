@@ -46,6 +46,13 @@ func (s *AuthService) ConsentEnforced() bool { return s.consentEnforce }
 
 // consentRequiredFor 登录响应用的同意状态；storage 未装配时（单测）视为无需同意。
 func (s *AuthService) consentRequiredFor(ctx context.Context, userID uint64) (bool, error) {
+	if m, ok := sessionFrom(ctx); ok {
+		status, err := m.consentStatus(m.pairs.db.WithContext(ctx), userID)
+		if err != nil {
+			return true, err
+		}
+		return !status.Consented, nil
+	}
 	if s.consentRepo == nil {
 		return false, nil
 	}
@@ -57,6 +64,10 @@ func (s *AuthService) consentRequiredFor(ctx context.Context, userID uint64) (bo
 }
 
 func (s *AuthService) HasConsented(ctx context.Context, userID uint64) (bool, error) {
+	if _, ok := sessionFrom(ctx); ok {
+		required, err := s.consentRequiredFor(ctx, userID)
+		return !required && err == nil, err
+	}
 	if s.consentRepo == nil {
 		return true, nil
 	}
@@ -68,6 +79,9 @@ func (s *AuthService) HasConsented(ctx context.Context, userID uint64) (bool, er
 }
 
 func (s *AuthService) ConsentStatus(ctx context.Context, userID uint64) (*ConsentStatus, error) {
+	if m, ok := sessionFrom(ctx); ok {
+		return m.consentStatus(m.pairs.db.WithContext(ctx), userID)
+	}
 	if s.consentRepo == nil {
 		return &ConsentStatus{PolicyVersion: CurrentPrivacyPolicyVersion}, nil
 	}
@@ -97,6 +111,12 @@ func (s *AuthService) ResolveConsentSource(
 	terminalFrom string,
 ) (string, bool, error) {
 	declared := strings.ToLower(strings.TrimSpace(terminalFrom))
+	if m, ok := sessionFrom(ctx); ok {
+		if m.app.Target.AppID != scope.AppID || m.app.KindergartenID != scope.ID || scope.Kind != domain.ClientScopeKindergarten || (declared != "" && declared != m.proof.Role) {
+			return "", false, nil
+		}
+		return m.proof.Role, true, nil
+	}
 	if declared == "" {
 		return consentSourceFromRoles(roles), true, nil
 	}
@@ -164,6 +184,9 @@ func (s *AuthService) RecordConsent(
 ) (*ConsentStatus, error) {
 	if version != CurrentPrivacyPolicyVersion {
 		return nil, ErrConsentVersionMismatch
+	}
+	if m, ok := sessionFrom(ctx); ok {
+		return m.recordConsent(ctx, userID, source)
 	}
 	switch source {
 	case domain.ConsentSourceParent, domain.ConsentSourceTeacher, domain.ConsentSourceAdmin:

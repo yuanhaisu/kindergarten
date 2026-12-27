@@ -2,6 +2,8 @@ package handler
 
 import (
 	"errors"
+	"net/http"
+
 	"github.com/gin-gonic/gin"
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/middleware"
@@ -16,6 +18,14 @@ func (h *Handler) RequireDedicatedSession(c *gin.Context) {
 		return
 	}
 	ctx, err := h.authSvc.DedicatedRequest(c.Request.Context(), claims)
+	if errors.Is(err, service.ErrTokenRevoked) && c.Request.Method == http.MethodPost {
+		switch c.FullPath() {
+		case "/api/v1/common/user/bind-parent-phone":
+			ctx, err = h.authSvc.DedicatedBindRetry(c.Request.Context(), claims, domain.ClientRoleParent)
+		case "/api/v1/common/user/bind-invite":
+			ctx, err = h.authSvc.DedicatedBindRetry(c.Request.Context(), claims, domain.ClientRoleTeacher)
+		}
+	}
 	if err != nil {
 		c.Abort()
 		if errors.Is(err, service.ErrAuthStorageUnavailable) {

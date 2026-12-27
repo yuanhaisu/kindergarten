@@ -15,12 +15,13 @@ import (
 // Keep sensitive account fields in this request only. No positive authorization
 // cache is shared between requests, servers, apps or assignments.
 type miniSession struct {
-	pairs  *PairService
-	app    LiveMiniapp
-	proof  auth.DedicatedSession
-	uid    uint64
-	openID string
-	phone  string
+	retryOnly bool
+	pairs     *PairService
+	app       LiveMiniapp
+	proof     auth.DedicatedSession
+	uid       uint64
+	openID    string
+	phone     string
 }
 
 func (miniSession) String() string     { return "miniSession{redacted}" }

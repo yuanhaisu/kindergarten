@@ -101,6 +101,9 @@ func (s *AuthService) BindParentPhone(ctx context.Context, in ParentBindPhoneInp
 	if client.Role != domain.ClientRoleParent {
 		return nil, fmt.Errorf("%w: app_id=%q role=%q", ErrBindClientNotParent, client.AppID, client.Role)
 	}
+	if client.ScopeKind == domain.ClientScopeKindergarten {
+		return s.bindDedicatedParent(ctx, client, in)
+	}
 	if client.ScopeKind != domain.ClientScopeShared {
 		return nil, ErrBindPhoneChannelMismatch
 	}
