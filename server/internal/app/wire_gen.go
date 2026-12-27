@@ -93,11 +93,11 @@ func InjectEngine(cfg *config.Config) (*gin.Engine, error) {
 	pointService := service.NewPointService(pointRepo, kindergartenAppSettingRepo, operationLogRepo)
 	achievementRepo := repository.NewAchievementRepo(db)
 	achievementService := service.NewAchievementService(achievementRepo, operationLogRepo, db, entitlementService)
-	noticeRepo := repository.NewNoticeRepo(db)
+	noticeRepo := repository.NewScopedNoticeRepo(db, pairService)
 	noticeService := service.NewNoticeService(noticeRepo, operationLogRepo)
 	announcementRepo := repository.NewAnnouncementRepo(db)
 	announcementService := service.NewAnnouncementService(announcementRepo, operationLogRepo)
-	auditRepo := repository.NewAuditRepo(db)
+	auditRepo := repository.NewScopedAuditRepo(db, pairService)
 	auditService := service.NewAuditService(auditRepo, operationLogRepo)
 	operationLogService := service.NewOperationLogService(operationLogRepo)
 	exportTaskRepo := repository.NewExportTaskRepo(db)
@@ -148,7 +148,7 @@ func InjectEngine(cfg *config.Config) (*gin.Engine, error) {
 	parentEntryQRService := service.NewParentEntryQRService(kindergartenEntryService, clientService, weChatClient, pairService)
 	identitySupportService := service.NewIdentitySupportService(db, userRepo, userIdentityRepo, userRoleRepo, kindergartenRepo, operationLogRepo, platformLogRepo)
 	handlerHandler := handler.NewHandler(authService, fileService, messageService, systemService, dashboardService, classService, studentService, teacherService, parentService, settingsService, adminService, roleService, attendanceService, leaveService, pickupService, growthService, taskService, pointService, achievementService, noticeService, announcementService, auditService, operationLogService, exportService, teacherPortalService, parentPortalService, dictService, healthCheckService, faceRegistryService, gardenCalendarService, timetableService, dietGroupObjectService, dietFoodService, dietRecipeService, dietPlanService, dietAnalysisService, platformService, planService, orderService, distributorService, entitlementService, publicBrandService, bindInviteService, parentEntryQRService, identitySupportService, pairService)
-	noticeScheduler := ProvideNoticeScheduler(db)
+	noticeScheduler := ProvideNoticeScheduler(noticeRepo)
 	appHandler, err := NewAppHandlerWithBackgroundWorkers(handlerHandler, noticeScheduler, clientService, cfg, db, client)
 	if err != nil {
 		return nil, err

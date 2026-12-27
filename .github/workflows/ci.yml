@@ -381,6 +381,8 @@ jobs:
           dmp_forward_only 29 miniapp_consents 'Dedicated binding shape mismatch' 'Preserve dedicated binding receipts'
           go run ./cmd/dbcheck miniapp_bindings
           test "$(dmp_sql 'SELECT COUNT(*) FROM miniapp_bindings;')" = 0
+          dmp_forward_only 30 miniapp_notice_dispatches 'Dedicated dispatch shape mismatch' 'Preserve dedicated notice history'
+          test "$(dmp_sql 'SELECT COUNT(*) FROM miniapp_notice_dispatches;')" = 0
           go run ./cmd/migrate up
           go run ./cmd/dbcheck pickup_verifications
           go run ./cmd/dbcheck --query "SHOW INDEX FROM pickup_verifications WHERE Key_name = 'idx_pickup_verifications_active_qr'" | grep -q active_qr_code_id

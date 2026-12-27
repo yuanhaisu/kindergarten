@@ -449,7 +449,7 @@ func (s *NoticeService) CreateNotice(
 		PublishedAt:    publishedAt,
 		Status:         status,
 	}
-	_, err = submitNotice(ctx, s.notices, n, nil, func(tx *repository.NoticeRepo) error {
+	_, err = submitNotice(withNoticeAdmin(ctx, adminUserID), s.notices, n, nil, func(tx *repository.NoticeRepo) error {
 		if err := tx.CreateNotice(ctx, n); err != nil {
 			return err
 		}
@@ -599,7 +599,7 @@ func (s *NoticeService) UpdateNotice(
 	if len(patch) == 0 && req.Attachments == nil && newTargets == nil {
 		return errors.New("EMPTY_UPDATE")
 	}
-	_, err = submitNotice(ctx, s.notices, n, patch, func(tx *repository.NoticeRepo) error {
+	_, err = submitNotice(withNoticeAdmin(ctx, adminUserID), s.notices, n, patch, func(tx *repository.NoticeRepo) error {
 		if len(patch) > 0 {
 			if _, err := tx.UpdateNoticeFields(ctx, kindergartenID, noticeID, patch); err != nil {
 				return err

@@ -16,6 +16,7 @@ import (
 
 	"kindergarten-server/internal/config"
 	"kindergarten-server/internal/domain"
+	"kindergarten-server/internal/testutil/testdb"
 )
 
 // 这些测试打真实 MySQL（本地 configs/app.ini），覆盖 notice-multitarget 的分母口径
@@ -32,6 +33,9 @@ var noticeTestDB *gorm.DB
 
 func openNoticeTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
+	if os.Getenv(testdb.TestDSNEnv) != "" {
+		return testdb.Open(t)
+	}
 	if noticeTestDB != nil {
 		return noticeTestDB
 	}

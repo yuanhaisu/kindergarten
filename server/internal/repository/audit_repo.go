@@ -12,7 +12,8 @@ import (
 )
 
 type AuditRepo struct {
-	db *gorm.DB
+	guard NoticeGuard
+	db    *gorm.DB
 }
 
 func NewAuditRepo(db *gorm.DB) *AuditRepo {
