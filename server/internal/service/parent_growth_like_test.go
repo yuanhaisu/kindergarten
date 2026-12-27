@@ -55,6 +55,10 @@ func countLikeRows(t *testing.T, db *gorm.DB, unscoped bool) int64 {
 func cleanLikeFixture(db *gorm.DB) {
 	db.Unscoped().Where("log_id = ?", testLikeLog).Delete(&domain.GrowthLike{})
 	db.Unscoped().Where("id = ?", testLikeLog).Delete(&domain.GrowthDailyLog{})
+	db.Unscoped().Where("student_id = ? AND user_id = ?", testLikeStudent, testLikeParent).Delete(&domain.StudentParent{})
+	db.Unscoped().Where("user_id = ? AND kindergarten_id = ?", testLikeParent, testLikeKG).Delete(&domain.UserRole{})
+	db.Unscoped().Where("id = ?", testLikeStudent).Delete(&domain.Student{})
+	db.Unscoped().Where("id = ?", testLikeParent).Delete(&domain.User{})
 	db.Unscoped().Where("id = ?", testLikeClass).Delete(&domain.Class{})
 	db.Unscoped().Where("id = ?", testLikeTeacher).Delete(&domain.User{})
 	db.Unscoped().Where("id = ?", testLikeKG).Delete(&domain.Kindergarten{})
@@ -101,14 +105,22 @@ func setupLikeFixture(t *testing.T) (*gorm.DB, *ParentPortalService, *ParentPort
 		repository.NewPickupRepo(db), repository.NewCalendarRepo(db),
 		repository.NewNoticeRepo(db))
 
-	pc := &ParentPortalContext{
-		UserID:         testLikeParent,
-		KindergartenID: testLikeKG,
-		Students: []domain.Student{{
-			SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: testLikeStudent}},
-			ClassID:         testLikeClass,
-		}},
-	}
+	// 互动会在请求内重新核对当前在园绑定，夹具也要提供真实关联。
+	kg := testLikeKG
+	require.NoError(t, db.Create(&domain.User{
+		BaseModel: domain.BaseModel{ID: testLikeParent}, Nickname: "点赞回归测试家长",
+	}).Error)
+	require.NoError(t, db.Create(&domain.UserRole{UserID: testLikeParent, Role: "parent", KindergartenID: &kg}).Error)
+	require.NoError(t, db.Create(&domain.Student{
+		SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: testLikeStudent}},
+		KindergartenID:  kg, ClassID: testLikeClass, Name: "点赞回归孩子", Status: 1,
+		Birthday: time.Now().AddDate(-4, 0, 0), EnrollDate: time.Now().AddDate(-1, 0, 0),
+	}).Error)
+	require.NoError(t, db.Create(&domain.StudentParent{
+		StudentID: testLikeStudent, UserID: testLikeParent, Relation: domain.RelationFather,
+	}).Error)
+	pc, err := svc.ResolveContext(context.Background(), testLikeParent, kg, nil)
+	require.NoError(t, err)
 	return db, svc, pc
 }
 

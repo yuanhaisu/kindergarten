@@ -45,6 +45,8 @@ func newMessageScopeFixture(t *testing.T) *messageScopeFixture {
 		Nickname:  "消息作用域家长",
 		Phone:     "13800099750",
 	}).Error)
+	kg := testMessageScopeKG
+	require.NoError(t, db.Create(&domain.UserRole{UserID: testMessageScopeParent, Role: "parent", KindergartenID: &kg}).Error)
 	for _, student := range []domain.Student{
 		{SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: testMessageScopeChildA}}, KindergartenID: testMessageScopeKG, ClassID: testMessageScopeClass, Name: "消息甲", Status: 1, Birthday: time.Now().AddDate(-4, 0, 0), EnrollDate: time.Now().AddDate(-1, 0, 0)},
 		{SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: testMessageScopeChildB}}, KindergartenID: testMessageScopeKG, ClassID: testMessageScopeClass, Name: "消息乙", Status: 1, Birthday: time.Now().AddDate(-4, 0, 0), EnrollDate: time.Now().AddDate(-1, 0, 0)},
@@ -60,6 +62,7 @@ func newMessageScopeFixture(t *testing.T) *messageScopeFixture {
 func cleanMessageScopeFixture(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	require.NoError(t, db.Unscoped().Where("user_id = ?", testMessageScopeParent).Delete(&domain.Message{}).Error)
+	require.NoError(t, db.Unscoped().Where("user_id = ? AND kindergarten_id = ?", testMessageScopeParent, testMessageScopeKG).Delete(&domain.UserRole{}).Error)
 	require.NoError(t, db.Unscoped().Where("user_id = ?", testMessageScopeParent).Delete(&domain.StudentParent{}).Error)
 	require.NoError(t, db.Unscoped().Where("id IN ?", []uint64{testMessageScopeChildA, testMessageScopeChildB}).Delete(&domain.Student{}).Error)
 	require.NoError(t, db.Unscoped().Where("id = ?", testMessageScopeClass).Delete(&domain.Class{}).Error)
