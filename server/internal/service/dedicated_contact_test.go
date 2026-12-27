@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/xuri/excelize/v2"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -294,7 +295,7 @@ func TestDedicatedContactReviewAfterRecycle(t *testing.T) {
 
 func TestDedicatedContactTeacherTurnover(t *testing.T) {
 	f := setupContacts(t)
-	const phone = "13000000061"
+	phone := "13000000061"
 	kg, admin := f.kgA.ID, f.actor.AdminUserID
 	actor := f.actor
 	actor.Role = "teacher"
@@ -305,7 +306,7 @@ func TestDedicatedContactTeacherTurnover(t *testing.T) {
 	support, err := f.support.ViewUser(f.ctx, actor, uid)
 	require.NoError(t, err)
 	require.Len(t, support.Identities, 1)
-	_, err = f.teachers.UpdateTeacher(f.ctx, kg, admin, uid, UpdateTeacherReq{Phone: "13000000062", Nickname: "must-rollback"}, "", "")
+	_, err = f.teachers.UpdateTeacher(f.ctx, kg, admin, uid, UpdateTeacherReq{OriginalPhone: &phone, Phone: "13000000062", Nickname: "must-rollback"}, "", "")
 	require.ErrorIs(t, err, ErrSupportIdentityRemains)
 	status := func(st int8) error {
 		_, err := f.teachers.UpdateTeacherStatus(f.ctx, kg, admin, uid, UpdateTeacherStatusReq{Status: st}, "", "")
@@ -330,7 +331,7 @@ func TestDedicatedContactTeacherTurnover(t *testing.T) {
 	require.ErrorIs(t, f.support.ConfirmDedicatedContact(f.ctx, actor, "teacher", uid, reviewContact(phone, 3)), ErrSupportIdentityRemains)
 	_, err = f.support.UnbindIdentity(f.ctx, actor, uid, support.Identities[0].ID)
 	require.NoError(t, err)
-	_, err = f.teachers.UpdateTeacher(f.ctx, kg, admin, uid, UpdateTeacherReq{Phone: "+86 130-0000-0062"}, "", "")
+	_, err = f.teachers.UpdateTeacher(f.ctx, kg, admin, uid, UpdateTeacherReq{OriginalPhone: &phone, Phone: "+86 130-0000-0062"}, "", "")
 	require.NoError(t, err)
 	changed, err := f.teachers.GetTeacher(f.ctx, kg, uid)
 	require.NoError(t, err)
@@ -505,4 +506,108 @@ func TestDedicatedContactStudentChanges(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, remaining.Children, 1)
 	require.Equal(t, second.ID, remaining.Children[0].StudentID)
+}
+
+func TestSharedRosterRechecksPhoneAfterSnapshot(t *testing.T) {
+	for _, via := range []string{"teacher", "parent", "student", "sheet"} {
+		t.Run(via, func(t *testing.T) {
+			external := testdb.Open(t)
+			const old = "13000000189"
+			u := domain.User{Phone: old, Nickname: "old account"}
+			require.NoError(t, external.Create(&u).Error)
+			t.Cleanup(func() { require.NoError(t, external.Unscoped().Delete(&u).Error) })
+			f := setupContacts(t)
+			kg, admin := f.kgA.ID, f.actor.AdminUserID
+			require.NoError(t, f.db.Model(&f.kgA).Update("app_channel", domain.AppChannelShared).Error)
+			// Hold the same repeatable-read snapshot a multi-step import may already have.
+			var snapshot domain.User
+			require.NoError(t, f.db.First(&snapshot, u.ID).Error)
+			require.NoError(t, external.Model(&domain.User{}).Where("id=?", u.ID).Update("phone", "13000000190").Error)
+			require.NoError(t, f.db.First(&snapshot, u.ID).Error)
+			require.Equal(t, old, snapshot.Phone)
+			switch via {
+			case "teacher":
+				_, err := f.teachers.CreateTeacher(f.ctx, kg, admin, teacherForm(f.classA.ID, old), "", "")
+				require.Error(t, err)
+			case "parent":
+				c := domain.Student{ClassID: f.classA.ID, KindergartenID: kg, Name: "Child", Birthday: time.Date(2022, 2, 2, 0, 0, 0, 0, time.UTC), EnrollDate: time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)}
+				require.NoError(t, f.db.Create(&c).Error)
+				_, err := f.parents.CreateParent(f.ctx, kg, admin, CreateParentReq{Nickname: "guardian", RealName: "guardian", Phone: old,
+					StudentBindings: []studentBindingItem{{StudentID: c.ID, Relation: string(domain.RelationMother)}}}, "", "")
+				require.Error(t, err)
+			case "student":
+				_, err := f.students.CreateStudent(f.ctx, kg, admin, studentForm(f.classA.ID, "manual", old), "", "")
+				require.Error(t, err)
+			case "sheet":
+				sheet := importSheet(t, []string{"姓名", "班级", "家长手机", "性别", "生日"}, []string{"imported", "Class A", old})
+				result, err := f.students.ImportStudentsExcel(f.ctx, kg, admin, sheet, "", "")
+				require.NoError(t, err)
+				require.Zero(t, result.SuccessCount)
+				require.Equal(t, 1, result.FailCount)
+			}
+			for _, model := range []any{&domain.UserRole{}, &domain.StudentParent{}, &domain.TeacherInvitation{}} {
+				var rows int64
+				require.NoError(t, f.db.Unscoped().Model(model).Where("user_id=?", u.ID).Count(&rows).Error)
+				require.Zero(t, rows)
+			}
+		})
+	}
+}
+
+func TestDedicatedTeacherPhoneEditRequiresCurrentRosterPhone(t *testing.T) {
+	f := setupContacts(t)
+	kg, admin := f.kgA.ID, f.actor.AdminUserID
+	before, after := "13000000191", "13000000192"
+	teacher, err := f.teachers.CreateTeacher(f.ctx, kg, admin, teacherForm(f.classA.ID, before), "", "")
+	require.NoError(t, err)
+	save := func(original *string, next string) error {
+		_, err := f.teachers.UpdateTeacher(f.ctx, kg, admin, teacher.ID, UpdateTeacherReq{OriginalPhone: original, Phone: next}, "", "")
+		return err
+	}
+	require.NoError(t, save(nil, before))
+	require.ErrorIs(t, save(nil, after), ErrTeacherPhoneStale)
+	require.NoError(t, save(&before, after))
+	require.ErrorIs(t, save(&before, "13000000193"), ErrTeacherPhoneStale)
+	require.ErrorIs(t, save(&before, after), ErrTeacherPhoneStale)
+	current, err := f.teachers.GetTeacher(f.ctx, kg, teacher.ID)
+	require.NoError(t, err)
+	require.Equal(t, after, current.Phone)
+	require.False(t, current.Contact.Confirmed)
+	require.EqualValues(t, 2, current.Contact.AuthVersion)
+	var u domain.User
+	require.NoError(t, f.db.First(&u, teacher.ID).Error)
+	require.Empty(t, u.Phone)
+}
+
+func TestSharedRosterSupportRestrictsOtherScopes(t *testing.T) {
+	for _, mode := range []string{"other_role", "other_garden", "platform"} {
+		t.Run(mode, func(t *testing.T) {
+			f := setupContacts(t)
+			require.NoError(t, f.db.Model(&f.kgA).Update("app_channel", domain.AppChannelShared).Error)
+			kg := f.kgA.ID
+			u := domain.User{Nickname: "same garden", Phone: "13000000193"}
+			require.NoError(t, f.db.Create(&u).Error)
+			for _, role := range []string{"parent", "teacher"} {
+				require.NoError(t, f.db.Create(&domain.UserRole{UserID: u.ID, Role: role, KindergartenID: &kg}).Error)
+			}
+			require.NoError(t, f.db.Create(&domain.ParentProfile{KindergartenID: kg, UserID: u.ID, Status: 1, RealName: "guardian"}).Error)
+			other := domain.UserRole{UserID: u.ID, Role: "admin", KindergartenID: &kg}
+			if mode == "other_garden" {
+				other.KindergartenID = &f.kgB.ID
+				other.Role = domain.ClientRoleTeacher
+			}
+			if mode == "platform" {
+				other.KindergartenID = nil
+			}
+			require.NoError(t, f.db.Create(&other).Error)
+			actor := f.actor
+			actor.Role = domain.ClientRoleParent
+			actor.ManagesBothRoles = true
+			_, err := f.support.CorrectPhone(f.ctx, actor, u.ID, "13000000194")
+			require.ErrorIs(t, err, ErrDedicatedContactReview)
+			var after domain.User
+			require.NoError(t, f.db.First(&after, u.ID).Error)
+			require.Equal(t, u.Phone, after.Phone)
+		})
+	}
 }

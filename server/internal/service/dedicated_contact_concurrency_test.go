@@ -17,7 +17,7 @@ import (
 func TestDedicatedContactHistoricalScope(t *testing.T) {
 	f := setupContacts(t)
 	kg, admin := f.kgA.ID, f.actor.AdminUserID
-	const raw = "+86 130-0000-0082"
+	raw := "+86 130-0000-0082"
 	u := domain.User{Nickname: "legacy", Phone: raw}
 	require.NoError(t, f.db.Create(&u).Error)
 	require.NoError(t, f.db.Create(&domain.UserRole{UserID: u.ID, KindergartenID: &kg, Role: "teacher"}).Error)
@@ -58,7 +58,7 @@ func TestDedicatedContactHistoricalScope(t *testing.T) {
 	require.Empty(t, view.Identities)
 	_, err = f.support.UnbindIdentity(f.ctx, actor, u.ID, identity.ID)
 	require.ErrorIs(t, err, ErrSupportIdentityNotFound)
-	_, err = f.teachers.UpdateTeacher(f.ctx, kg, admin, u.ID, UpdateTeacherReq{Phone: "13000000083"}, "", "")
+	_, err = f.teachers.UpdateTeacher(f.ctx, kg, admin, u.ID, UpdateTeacherReq{OriginalPhone: &raw, Phone: "13000000083"}, "", "")
 	require.ErrorIs(t, err, ErrSupportIdentityRemains)
 }
 

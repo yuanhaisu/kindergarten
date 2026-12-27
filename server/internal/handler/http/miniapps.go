@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"strconv"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
@@ -24,6 +23,8 @@ func pairResponse(c *gin.Context, detail any, err error) {
 		response.ErrValidation(c, "请核对双端登记信息")
 	case errors.Is(err, service.ErrPairForbidden):
 		response.ErrForbidden(c, "该园未开放此操作")
+	case errors.Is(err, service.ErrPairNotFound):
+		response.ErrNotFound(c, "园所不存在")
 	case errors.Is(err, service.ErrPairConflict):
 		response.ErrConflict(c, "应用归属或登记状态已变化，请刷新后核对")
 	default:
@@ -59,6 +60,14 @@ func readPairRequest(c *gin.Context, out any) bool {
 	return decoder.Decode(out) == nil && decoder.Decode(new(any)) == io.EOF
 }
 
+func pairRequestKey(key string) bool {
+	switch key {
+	case "revision", "teacher", "parent", "name", "app_id", "reason", "action", "role", "release_version", "phone", "auth_version":
+		return true
+	}
+	return false
+}
+
 // Registration and lifecycle operations have at most two object levels.
 // encoding/json normally merges repeated keys and treats case aliases as equivalent.
 func unambiguousObject(d *json.Decoder, levels int) bool {
@@ -77,7 +86,7 @@ func unambiguousObject(d *json.Decoder, levels int) bool {
 	for d.More() {
 		key, err := d.Token()
 		name, ok := key.(string)
-		if err != nil || !ok || name != strings.ToLower(name) || seen[name] || !unambiguousObject(d, levels-1) {
+		if err != nil || !ok || !pairRequestKey(name) || seen[name] || !unambiguousObject(d, levels-1) {
 			return false
 		}
 		seen[name] = true
@@ -101,9 +110,10 @@ func (h *Handler) RegisterMiniapps(c *gin.Context) {
 		pairResponse(c, nil, service.ErrPairInvalid)
 		return
 	}
-	detail, err := h.pairs.Register(c.Request.Context(), id, service.PairRegistration{
+	ctx := service.WithPairAuditIP(c.Request.Context(), c.ClientIP())
+	detail, err := h.pairs.Register(ctx, id, service.PairRegistration{
 		Revision: *body.Revision, Reason: body.Reason, Teacher: body.Teacher, Parent: body.Parent,
-	}, middleware.GetPlatformAdminID(c))
+	}, h.operatorOf(c))
 	pairResponse(c, detail, err)
 }
 
@@ -145,6 +155,7 @@ func (h *Handler) ApplyMiniappAction(c *gin.Context) {
 		pairResponse(c, nil, service.ErrPairForbidden)
 		return
 	}
-	detail, err := h.pairs.Apply(c.Request.Context(), id, op, middleware.GetPlatformAdminID(c))
+	ctx := service.WithPairAuditIP(c.Request.Context(), c.ClientIP())
+	detail, err := h.pairs.Apply(ctx, id, op, h.operatorOf(c))
 	pairResponse(c, detail, err)
 }
