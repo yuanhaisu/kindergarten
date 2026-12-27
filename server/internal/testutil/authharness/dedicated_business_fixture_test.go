@@ -132,6 +132,12 @@ type businessRows struct {
 
 func (l *businessLab) unchanged(t *testing.T, rows ...businessRows) func() {
 	t.Helper()
+	check := l.checkSideEffects(t, rows...)
+	return func() { t.Helper(); check(0) }
+}
+
+func (l *businessLab) checkSideEffects(t *testing.T, rows ...businessRows) func(int) {
+	t.Helper()
 	read := func(q businessRows) []map[string]any {
 		t.Helper()
 		order := "id"
@@ -148,12 +154,12 @@ func (l *businessLab) unchanged(t *testing.T, rows ...businessRows) func() {
 	}
 	calls := len(l.h.WeChat.Calls())
 	mediaCalls := l.mediaCalls
-	return func() {
+	return func(expectedExchanges int) {
 		t.Helper()
 		for i, q := range rows {
 			require.True(t, reflect.DeepEqual(before[i], read(q)), "changed %s", q.table)
 		}
-		require.Equal(t, calls, len(l.h.WeChat.Calls()), "unexpected WeChat call")
+		require.Equal(t, calls+expectedExchanges, len(l.h.WeChat.Calls()), "unexpected WeChat call")
 		require.Equal(t, mediaCalls, l.mediaCalls, "unexpected private media resolution")
 	}
 }

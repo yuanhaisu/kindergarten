@@ -625,6 +625,7 @@ jobs:
           grep -q '"Action":"pass".*"Test":"TestMiniappPublicNamesRejectedBeforeWrite"' /tmp/authharness.json
           grep -q '"Action":"pass".*"Test":"TestTeacherInvitationUnbindRejectsPreviousCode"' /tmp/authharness.json
           for test in TestDedicatedPlatformOnboardThroughOpeningAndClose \
+            TestDedicatedBusinessConcurrentClaim TestDedicatedBusinessForeignLoginCode \
             TestDedicatedBusinessBindingAndRevocation TestDedicatedBusinessTaskLanding \
             TestDedicatedBusinessResources TestDedicatedBusinessPendingScanRevoked \
             TestDedicatedAlbumRetentionNeverUpgradesExistingSession TestDedicatedAlbumRetentionConsentRechecksFinalInstant \

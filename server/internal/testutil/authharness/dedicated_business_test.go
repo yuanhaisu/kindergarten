@@ -2,6 +2,7 @@ package authharness_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -461,5 +462,124 @@ func TestDedicatedBusinessPendingScanRevoked(t *testing.T) {
 			bindOK(a)
 			b.checkChildren(t, b.child.ID)
 		})
+	}
+}
+
+// TC-DMP-0012: the unclaimed identity must fail on the same teacher
+// resource as the winner, even after a fresh exchange and another scan.
+func TestDedicatedBusinessConcurrentClaim(t *testing.T) {
+	l := newBusinessLab(t)
+	h := l.h
+	ids := [2]string{uniqueOpenID("claim-first"), uniqueOpenID("claim-second")}
+	g := l.enroll(businessTestPhone(), ids[0])
+	pending := [2]*service.LoginResult{g.teacher, g.pending("teacher", ids[1])}
+	expectBusiness(t, h.PostJSONWithToken(t, "/api/v1/common/consent", pending[1].Token,
+		gin.H{"policy_version": service.CurrentPrivacyPolicyVersion}), 200, nil)
+	for _, p := range pending {
+		expectBusiness(t, h.Get(t, g.classStudentPath(), p.Token), 403, nil)
+	}
+
+	body, err := json.Marshal(gin.H{"invite_code": g.invite})
+	require.NoError(t, err)
+	scan := func(token string) *authharness.Response {
+		return h.Do(t, "POST", inviteBindPath, token, body)
+	}
+	var results [2]*authharness.Response
+	start, finished := make(chan struct{}), make(chan int, len(pending))
+	for i, candidate := range pending {
+		go func() {
+			<-start
+			results[i] = scan(candidate.Token)
+			finished <- i
+		}()
+	}
+	close(start)
+	won, lost := <-finished, <-finished
+	if results[won].Status != 200 {
+		won, lost = lost, won
+	}
+	var bound service.LoginResult
+	expectBusiness(t, results[won], 200, &bound)
+	expectBusiness(t, results[lost], 400, nil)
+	require.Equal(t, 40020, results[lost].EnvelopeCode(t))
+	g.checkSession(t, &bound, "teacher", g.teacherID)
+	g.teacher = &bound
+	g.checkClassStudent(t, 1)
+	expectBusiness(t, h.Get(t, g.classStudentPath(), pending[lost].Token), 403, nil)
+
+	again := g.login("teacher", ids[lost])
+	require.Equal(t, pending[lost].User.ID, again.User.ID)
+	require.Empty(t, again.User.Roles)
+	expectBusiness(t, h.Get(t, g.classStudentPath(), again.Token), 403, nil)
+	expectBusiness(t, scan(again.Token), 400, nil)
+	expectBusiness(t, h.Get(t, g.classStudentPath(), again.Token), 403, nil)
+	var retry service.LoginResult
+	expectBusiness(t, scan(pending[won].Token), 200, &retry)
+	g.checkSession(t, &retry, "teacher", g.teacherID)
+	g.teacher = g.login("teacher", ids[won])
+	g.checkSession(t, g.teacher, "teacher", g.teacherID)
+	g.checkClassStudent(t, 1)
+
+	var invitation domain.TeacherInvitation
+	require.NoError(t, h.DB.Where("kindergarten_id=? AND user_id=?", g.kg.ID, g.teacherID).First(&invitation).Error)
+	require.EqualValues(t, domain.TeacherInvitationUsed, invitation.Status)
+	var claims []struct{ IdentityID, SourceUserID, TargetUserID uint64 }
+	require.NoError(t, h.DB.Table("miniapp_bindings").Where("kindergarten_id=? AND role=?", g.kg.ID, "teacher").Find(&claims).Error)
+	require.Len(t, claims, 1)
+	winner, err := auth.ParseAccess(h.Secret, pending[won].Token)
+	require.NoError(t, err)
+	require.Equal(t, winner.IdentityID, claims[0].IdentityID)
+	require.Equal(t, pending[won].User.ID, claims[0].SourceUserID)
+	require.Equal(t, g.teacherID, claims[0].TargetUserID)
+	g.assertAudit(g.teacherID, "bind_invite", 1, g.invite, ids[0], ids[1])
+	g.assertAudit(again.User.ID, "bind_invite", 0)
+}
+
+// TC-DMP-0002. A valid code for any one application must not authenticate
+// against any of the three other valid targets, even with a matching OpenID.
+func TestDedicatedBusinessForeignLoginCode(t *testing.T) {
+	l := newBusinessLab(t)
+	oid := uniqueOpenID("cross-login")
+	a, b := l.bindPair(oid)
+	type application struct {
+		g    *businessGarden
+		role string
+		uid  uint64
+	}
+	apps := []application{
+		{a, "teacher", a.teacherID}, {a, "parent", a.parentID},
+		{b, "teacher", b.teacherID}, {b, "parent", b.parentID},
+	}
+	gardens := []uint64{a.kg.ID, b.kg.ID}
+	appIDs := []string{a.app("teacher"), a.app("parent"), b.app("teacher"), b.app("parent")}
+	for i, src := range apps {
+		for j, dst := range apps {
+			if i == j {
+				continue
+			}
+			req := src.g.credentials(src.role, oid)
+			code := req["code"].(string)
+			req["app_id"], req["role"], req["kindergarten_id"] = dst.g.app(dst.role), dst.role, dst.g.kg.ID
+			before := len(l.h.WeChat.Calls())
+			check := l.checkSideEffects(t,
+				businessRows{"user_identities", "app_id IN ?", appIDs},
+				businessRows{"miniapp_bindings", "kindergarten_id IN ?", gardens},
+				businessRows{"dedicated_contacts", "kindergarten_id IN ?", gardens},
+				businessRows{"operation_logs", "kindergarten_id IN ?", gardens},
+			)
+			r := l.h.PostJSON(t, "/api/v1/auth/login/wechat", req)
+			expectBusiness(t, r, 400, nil)
+			for _, private := range []string{code, oid, src.g.kg.Name, dst.g.kg.Name, src.g.app(src.role), dst.g.app(dst.role)} {
+				require.NotEmpty(t, private)
+				require.False(t, strings.Contains(string(r.Body), private), "login denial leaked context")
+			}
+			dst.g.checkCall(t, before, dst.role, "Code2Session")
+			check(1)
+		}
+		src.g.checkSession(t, src.g.login(src.role, oid), src.role, src.uid)
+	}
+	for _, g := range []*businessGarden{a, b} {
+		g.checkChildren(t, g.child.ID)
+		g.checkClassStudent(t, 1)
 	}
 }
