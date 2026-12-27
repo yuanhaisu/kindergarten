@@ -1,5 +1,6 @@
 """Offline only: no phone, no command execution, no images on disk."""
 import json
+from itertools import count
 import sys
 import tempfile
 import unittest
@@ -12,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import capture as c
 from breakdown import STAGES, check_mode, validate
 from preview import register
+from report import replay
 
 
 def frame(seq=1, batch=82, data=101, render=116, page=None, start=1, stages=(), runtime=False):
@@ -44,7 +46,8 @@ def prepare(tmp):
     out, ref = Path(tmp)/"run", Path(tmp)/"preview"
     out.mkdir()
     ref.mkdir()
-    binding = dict(batch=84, growthBreakdown=True, runtimeControls=True, build="1"*64)
+    binding = dict(batch=84, growthBreakdown=True, runtimeControls=True, build="1"*64,
+                   protocol=1, input="2"*64, lock="3"*64, sha="4"*40, node="24", compiler="5")
     (out/"binding.json").write_text(json.dumps(binding))
     (ref/"info.json").write_text('{"size":{"total":1234,"packages":[{"name":"TOTAL","size":1234}]}}')
     return out, ref, register(ref, binding)
@@ -148,9 +151,16 @@ class Offline(unittest.TestCase):
                     p.run(out, 84, growth_breakdown=True, preview_ref=ref)
             self.assertFalse((out/"complete.json").exists())
 
-    def test_final_seal_rechecks_inputs(self):
-        for changed in ("context", "binding", "complete", "window", "info", "reference", "missing", None):
-            with self.subTest(changed=changed), tempfile.TemporaryDirectory() as tmp:
+    @patch("capture.time.sleep")
+    def test_final_seal_rechecks_inputs(self, _sleep):
+        source = Fake(84, runtime=True)
+        source.start = 1
+        samples = {seq: source.read(84, seq) for seq in range(1, 24)}
+        cases = [(name, False) for name in ("context", "binding", "complete", "window", "info",
+                                            "reference", "missing", "tabs", "newline", "initial", "device", None)]
+        cases.extend([("home1", True), ("home2", True), (None, True)])
+        for changed, pss in cases:
+            with self.subTest(changed=changed, pss=pss), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp).resolve()
                 base, ref, preview = prepare(root)
                 binding = json.loads((base/"binding.json").read_text())
@@ -159,15 +169,13 @@ class Offline(unittest.TestCase):
                 out = root/"_verify"/"capture"
                 argv = ["capture.py", "--serial", "dummy", "--batch", "84", "--series", "--window", "00",
                         "--preview-ref", str(ref), "--context", str(ctx), "--out", str(out)]
+                if pss:
+                    argv.append("--pss")
 
-                def run(*args):
-                    # Simulate only the boundary between Probe.run and final seal creation.
-                    done = dict(batch=84, pss=False, window="00", preview=preview)
-                    (out/"complete.json").write_text(json.dumps(done))
-                    for name in ("device.json", "initial.json", "tabs.jsonl"):
-                        if name != "tabs.jsonl" or changed != "missing":
-                            (out/name).write_text("{}")
-                    return done
+                probe = Fake(84, runtime=True, window_id="00")
+                probe.show(b"00")
+                clock = count(preview["issuedMs"] * 1_000_000, 10_000_000_000)
+                pss_clock = count(preview["issuedMs"] / 1000 + 11, 0.1)
 
                 def build(*args):
                     if (out/"complete.json").exists():
@@ -180,17 +188,42 @@ class Offline(unittest.TestCase):
                             (ref/"info.json").write_text((ref/"info.json").read_text() + " ")
                         elif changed == "reference":
                             (ref/"reference.json").write_text(json.dumps(dict(preview, previewId="a"*32)))
+                        elif changed == "missing":
+                            (out/"tabs.jsonl").unlink()
+                        elif changed == "newline":
+                            path = out/"tabs.jsonl"
+                            path.write_bytes(path.read_bytes().rstrip(b"\r\n"))
+                        elif changed in ("initial", "device"):
+                            path = out/(changed+".json")
+                            row = json.loads(path.read_text())
+                            row.update({"show_ms": 78} if changed == "initial" else {"wechat": "8.0.1"})
+                            path.write_text(json.dumps(row))
+                        elif changed in ("tabs", "home1", "home2"):
+                            # Another preview of the same build can have identical SDK and shapes.
+                            path = out/(changed+".jsonl")
+                            rows = [json.loads(line) for line in path.read_text().splitlines()]
+                            self.assertEqual(len(rows), 22 if changed == "tabs" else 20)
+                            rows[-1]["tap_ms" if changed == "tabs" else "pssKiB"] += 1
+                            path.write_text("".join(json.dumps(row) + "\n" for row in rows))
                     return binding
 
-                with patch.object(sys, "argv", argv), patch.object(c, "ROOT", root), \
-                        patch.object(c, "build_record", side_effect=build), patch.object(c.Probe, "run", run):
+                with (
+                    patch.object(sys, "argv", argv), patch.object(c, "ROOT", root),
+                    patch.object(c, "build_record", side_effect=build), patch.object(c, "Probe", return_value=probe),
+                    patch.object(probe, "read", side_effect=lambda batch, seq: samples[seq]),
+                    patch("capture.time.time_ns", side_effect=clock), patch("capture.time.time", side_effect=pss_clock),
+                ):
                     if changed:
                         with self.assertRaises(SystemExit):
                             c.main()
+                        self.assertTrue((out/"complete.json").exists())
                         self.assertFalse((out/"seal.txt").exists())
                     else:
                         c.main()
-                        self.assertEqual((out/"seal.txt").read_text(), c.evidence(out, False))
+                        self.assertEqual((out/"seal.txt").read_text(), c.evidence(out, pss))
+                        summary = replay(out, 84)
+                        self.assertEqual(summary["preview"], preview)
+                        self.assertEqual("pssKiB" in summary, pss)
 
     def test_growth_stages(self):
         for stamps in (STAMPS, (0, 1, 1, 5, 97, 101, 101, 116)):

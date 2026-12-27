@@ -1,10 +1,13 @@
 """Local LEM-AL00 timing build probe. Never persist screens or adb diagnostics."""
 import argparse
 from breakdown import STAGES, check_mode, validate
+from contextlib import contextmanager
+import hashlib
 from integrity import build_record, evidence, controls, validate_session, validate_battery, check_runtime
 from preview import read_reference, separate_reference
 import io
 import json
+import os
 import re
 import subprocess
 import time
@@ -116,6 +119,21 @@ class Probe:
         self.expected_focus = re.compile(rb"mCurrentFocus=Window\{[0-9a-fA-F]+ u0 " + self.component + rb"\}")
         self.serial = serial
         self.focus = None
+        self.written = {}
+
+    @contextmanager
+    def record(self, path):
+        # Hash the exact bytes we emit, including Windows line endings, without reopening the file.
+        digest = hashlib.sha256()
+        ending = os.linesep if path.suffix == ".jsonl" else ""
+        with path.open("xb") as stream:
+            def write(value):
+                data = (json.dumps(value) + ending).encode("utf8")
+                stream.write(data)
+                stream.flush()
+                digest.update(data)
+            yield write
+        self.written[path.name] = digest.hexdigest()
 
     def adb(self, *args):
         result = subprocess.run(["adb", "-s", self.serial, *args],
@@ -172,7 +190,7 @@ class Probe:
         return int(current)
 
     def pss(self, output, pid=None):
-        with output.open("x", encoding="utf8") as stream:
+        with self.record(output) as write:
             for i in range(20):
                 current = self.host_pid()
                 if pid is None:
@@ -183,8 +201,7 @@ class Probe:
                 check(b"[com.tencent.mm:appbrand0]" in info and value and int(value[1]) > 0,
                       "unexpected host sample")
                 check(self.host_pid() == pid, "host changed during sample")
-                print(json.dumps(dict(t=time.time(), pid=pid, pssKiB=int(value[1]))),
-                      file=stream, flush=True)
+                write(dict(t=time.time(), pid=pid, pssKiB=int(value[1])))
                 if i < 19:
                     time.sleep(1.5)
         return pid
@@ -228,11 +245,11 @@ class Probe:
         last = checked_read(start)
         check(self.host_pid() == pid, "host changed during first frame")
         for filename, value in (("device.json", metadata), ("initial.json", last)):
-            with (out / filename).open("x", encoding="utf8") as f:
-                json.dump(value, f)
+            with self.record(out / filename) as write:
+                write(value)
         if pss:
             self.pss(out / "home1.jsonl", pid)
-        with (out / "tabs.jsonl").open("x", encoding="utf8") as f:
+        with self.record(out / "tabs.jsonl") as write:
             for seq in range(start+1, start+23):
                 check(checked_read(seq-1) == last, "unexpected pre-tap state")
                 check(self.host_pid() == pid, "host changed before tap")
@@ -241,7 +258,7 @@ class Probe:
                 time.sleep(2)
                 last = checked_read(seq)
                 check(self.host_pid() == pid, "host changed after tap")
-                print(json.dumps(dict(**last, attempt=1)), file=f, flush=True)
+                write(dict(**last, attempt=1))
         if pss:
             self.pss(out / "home2.jsonl", pid)
             check(checked_read(start+22) == last, "final sample changed")
@@ -251,8 +268,8 @@ class Probe:
             validate_session(done["session"])
             check(preview == read_reference(preview_ref, binding), "preview reference changed")
         check(self.host_pid() == pid, "host changed before sealing")
-        with (out / "complete.json").open("x", encoding="utf8") as f:
-            json.dump(done, f)
+        with self.record(out / "complete.json") as write:
+            write(done)
         return done
 
 
@@ -295,20 +312,17 @@ def main():
                 context["baseLibrary"] = "from-strip"
             controls(context)
         out = output_path(args.out)
+        probe = Probe(args.serial, args.window)
         for name, obj in (("binding.json", binding), ("context.json", context)):
-            with (out / name).open("x", encoding="utf8") as stream:
-                json.dump(obj, stream)
-        done = Probe(args.serial, args.window).run(out, args.batch, args.pss, args.resume_seq or 1,
-                                                   growth, args.preview_ref)
+            with probe.record(out / name) as write:
+                write(obj)
+        done = probe.run(out, args.batch, args.pss, args.resume_seq or 1, growth, args.preview_ref)
         check(binding == build_record(ROOT, args.batch), "binding changed")
-        digest = evidence(out, args.pss)
-        # Recheck after the potentially slow build verification and evidence traversal.
-        for name, expected in (("binding.json", binding), ("context.json", context), ("complete.json", done)):
-            check((out/name).read_bytes() == json.dumps(expected).encode("utf8"), name + " changed")
         if args.series:
             separate_reference(args.preview_ref, out)
             check(done["window"] == args.window and
                   done["preview"] == read_reference(args.preview_ref, binding), "preview binding changed")
+        digest = evidence(out, args.pss, expected=probe.written)
         with (out / "seal.txt").open("x") as stream:
             stream.write(digest)
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError) as exc:
