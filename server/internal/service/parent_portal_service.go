@@ -109,6 +109,7 @@ type parentChildSelection uint8
 const (
 	parentHomeSelection parentChildSelection = iota
 	parentStrictSelection
+	parentAlbumSelection
 	parentChildrenList
 )
 
@@ -145,6 +146,12 @@ func (s *ParentPortalService) resolveParentChild(
 		UserID: userID, KindergartenID: kindergartenID,
 		Students: make([]domain.Student, 0, len(spRows)), Relations: make(map[uint64]string, len(spRows)),
 	}
+	m, dedicated := sessionFrom(ctx)
+	if dedicated && m.proof.AlbumReadOnly && mode != parentAlbumSelection && mode != parentChildrenList {
+		return nil, ErrParentForbidden
+	}
+	choiceCount := 0
+	now := albumAccessTime(ctx)
 	for _, row := range spRows {
 		st := row.Student
 		// 关联与预加载不是同一条查询，转园或软删除的孩子可能仍在关联行中。
@@ -154,10 +161,31 @@ func (s *ParentPortalService) resolveParentChild(
 		if st.Class != nil && st.Class.KindergartenID != kindergartenID {
 			continue
 		}
+		if dedicated {
+			if st.Class == nil || st.ClassID == 0 || st.Class.ID != st.ClassID {
+				continue
+			}
+			choiceCount++
+			if mode == parentAlbumSelection || mode == parentChildrenList {
+				if !dedicatedAlbumAllowed(st, now) || m.proof.AlbumReadOnly && st.Status == 1 {
+					continue
+				}
+			} else if st.Status != 1 {
+				continue
+			}
+		}
 		pc.Students = append(pc.Students, *st)
 		pc.Relations[st.ID] = string(row.Relation)
 	}
 
+	// Removing an expired or non-business child from a list never makes
+	// an omitted selection safe for an otherwise multi-child family.
+	if dedicated && studentID == nil && choiceCount > 1 {
+		if mode == parentChildrenList {
+			return pc, nil
+		}
+		return nil, ErrParentInvalidParams
+	}
 	switch {
 	case studentID != nil:
 		for i := range pc.Students {
@@ -176,7 +204,7 @@ func (s *ParentPortalService) resolveParentChild(
 		return nil, ErrParentContext
 	case len(pc.Students) == 1:
 		pc.CurrentStudent = &pc.Students[0]
-	case mode == parentStrictSelection:
+	case mode == parentStrictSelection || mode == parentAlbumSelection:
 		return nil, ErrParentInvalidParams
 	default:
 		// 仅服务器登记的共享园可以使用历史缺省规则，不采信客户端声明。
@@ -195,8 +223,10 @@ func (s *ParentPortalService) resolveParentChild(
 	}
 	pc.Relation = pc.Relations[pc.CurrentStudent.ID]
 	pc.Class = pc.CurrentStudent.Class
-	scope := mediaFrom(ctx)
-	scope.studentID, scope.classID = pc.CurrentStudent.ID, pc.CurrentStudent.ClassID
+	if mode != parentChildrenList {
+		scope := mediaFrom(ctx)
+		scope.studentID, scope.classID = pc.CurrentStudent.ID, pc.CurrentStudent.ClassID
+	}
 	return pc, nil
 }
 
@@ -208,11 +238,15 @@ func (s *ParentPortalService) ResolveMediaContext(
 	userID, kindergartenID uint64,
 	studentID *uint64,
 ) (*ParentPortalContext, error) {
-	pc, err := s.ResolveStudentProfileContext(ctx, userID, kindergartenID, studentID)
+	mode := parentStrictSelection
+	if classAlbumRoute(mediaFrom(ctx).route) {
+		mode = parentAlbumSelection
+	}
+	pc, err := s.resolveParentChild(ctx, userID, kindergartenID, studentID, mode)
 	if err != nil {
 		return nil, err
 	}
-	if !parentAlbumAccessAllowed(pc.CurrentStudent, time.Now()) {
+	if !parentAlbumAccessAllowed(pc.CurrentStudent, albumAccessTime(ctx)) {
 		return nil, ErrParentForbidden
 	}
 	return pc, nil

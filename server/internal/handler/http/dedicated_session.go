@@ -35,6 +35,12 @@ func (h *Handler) RequireDedicatedSession(c *gin.Context) {
 		}
 		return
 	}
+	if claims.Dedicated != nil && claims.Dedicated.AlbumReadOnly &&
+		(len(c.Request.Header.Values("Upgrade")) > 0 || !service.AlbumReadOnlyRoute(c.Request.Method, c.FullPath())) {
+		c.Abort()
+		response.ErrForbidden(c, "当前身份仅可查看保留的班级相册")
+		return
+	}
 	c.Request = c.Request.WithContext(ctx)
 	c.Next()
 }

@@ -127,11 +127,14 @@ func (r *mediaRead) lock(ctx context.Context) error {
 	if r.role == domain.ClientRoleTeacher && r.classID != 0 {
 		return lockTeacherMedia(ctx, r.tx, &TeacherPortalContext{UserID: r.uid, KindergartenID: r.kg, ClassID: r.classID})
 	}
-	if err := m.lockGrant(r.tx, r.uid, r.kg, r.role); err != nil {
+	if m.proof.AlbumReadOnly && (!classAlbumRoute(r.route) || r.studentID == 0) {
+		return ErrMediaForbidden
+	}
+	if err := m.lockSession(r.tx, r.uid, r.kg, r.role); err != nil {
 		return err
 	}
 	if r.role == domain.ClientRoleParent && r.studentID != 0 {
-		child, err := currentMediaChild(r.tx, r.kg, r.uid, r.studentID, r.classID)
+		child, err := currentMediaChild(r.tx, r.kg, r.uid, r.studentID, r.classID, classAlbumRoute(r.route))
 		if err != nil {
 			return err
 		}

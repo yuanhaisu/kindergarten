@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"strings"
-	"time"
 
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
@@ -95,7 +94,7 @@ func (r *mediaRead) growthPhotos(ctx context.Context, keys []string) error {
 }
 
 func (r *mediaRead) albumPhotos(ctx context.Context, keys []string) error {
-	if r.child != nil && !parentAlbumAccessAllowed(r.child, time.Now()) {
+	if r.child != nil && !parentAlbumAccessAllowed(r.child, albumAccessTime(ctx)) {
 		return nil
 	}
 	q := r.tx.Model(&domain.Album{}).Where("kindergarten_id=?", r.kg).

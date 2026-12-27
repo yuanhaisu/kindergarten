@@ -44,7 +44,7 @@ func (m miniSession) recordConsent(ctx context.Context, uid uint64, source strin
 	}
 	var status *ConsentStatus
 	err := m.pairs.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if e := m.lockGrant(tx, uid, m.app.KindergartenID, source); e != nil {
+		if e := m.lockSession(tx, uid, m.app.KindergartenID, source); e != nil {
 			return e
 		}
 		var e error
