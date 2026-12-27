@@ -35,6 +35,7 @@ type pairBoot struct {
 
 type pairRequest struct {
 	Method, Path, Bearer string
+	Persistent           bool
 	CacheVersion         uint64
 	Body                 json.RawMessage
 	Fault                string
@@ -42,6 +43,7 @@ type pairRequest struct {
 
 type pairProcess struct {
 	t           *testing.T
+	boot        pairBoot
 	send        *json.Encoder
 	recv        *json.Decoder
 	stop        func()
@@ -77,7 +79,7 @@ func startPairProcess(t *testing.T, h *authharness.Harness, cfg pairBoot) *pairP
 	t.Cleanup(stop)
 	platform, err := auth.SignPlatformAccess(h.PlatformSecret, "pair-check", time.Hour)
 	require.NoError(t, err)
-	p := &pairProcess{t: t, send: json.NewEncoder(in), recv: json.NewDecoder(out), stop: stop, platform: platform}
+	p := &pairProcess{t: t, boot: cfg, send: json.NewEncoder(in), recv: json.NewDecoder(out), stop: stop, platform: platform}
 	require.NoError(t, p.send.Encode(cfg))
 	return p
 }
@@ -156,6 +158,8 @@ func servePairProcess(t *testing.T) {
 		nil, service.NewKindergartenStatusService(gardens, cache), gardens, cache, h.Secret, time.Minute*15, time.Hour,
 		repository.NewConsentRepo(h.DB), false, nil, nil, nil)
 	h.Auth.SetDedicatedPairs(h.Pairs)
+	registerProcessBusiness(h)
+	var probe func(pairRequest) profileProbe
 	for {
 		var req pairRequest
 		err := recv.Decode(&req)
@@ -163,6 +167,13 @@ func servePairProcess(t *testing.T) {
 			return
 		}
 		require.NoError(t, err)
+		if req.Persistent {
+			if probe == nil {
+				probe = startProfileProbe(t, h)
+			}
+			require.NoError(t, send.Encode(probe(req)))
+			continue
+		}
 		if req.CacheVersion > 0 {
 			claims, err := auth.ParseAccess(h.Secret, req.Bearer)
 			require.NoError(t, err)
@@ -189,6 +200,18 @@ func (p *pairProcess) cached(login service.LoginResult, version uint64) {
 	require.True(p.t, hit, "expected approved WeChat token without a new upstream call")
 }
 
+func requireProcessDenial(t *testing.T, body []byte) {
+	t.Helper()
+	var denied struct {
+		Code int
+		Data json.RawMessage
+	}
+	require.NoError(t, json.Unmarshal(body, &denied))
+	require.NotZero(t, denied.Code)
+	require.True(t, len(denied.Data) == 0 || string(denied.Data) == "null", "denial returned data")
+	require.False(t, bytes.Contains(body, []byte("Signature=")), "denial returned a media signature")
+}
+
 func (p *pairProcess) call(method, path, bearer string, body any, status int, result any) {
 	p.t.Helper()
 	var data []byte
@@ -211,7 +234,10 @@ func (p *pairProcess) call(method, path, bearer string, body any, status int, re
 	require.NoError(p.t, p.recv.Decode(&res))
 	require.False(p.t, pairLeak(res.Body))
 	require.Equal(p.t, status, res.Status, "%s %s", method, path)
-	if status == 200 && result != nil {
+	if status == 401 || status == 403 {
+		requireProcessDenial(p.t, res.Body)
+	}
+	if (status == 200 || status == 201) && result != nil {
 		// Keep raw responses (including newly issued JWTs) out of test logs,
 		// even if a contract regression makes a successful reply undecodable.
 		var env struct{ Data json.RawMessage }
@@ -226,12 +252,21 @@ func pairPath(id uint64) string {
 
 func (p *pairProcess) action(d *delivery, action, role string, status int) {
 	p.t.Helper()
+	version := ""
+	if action == "release" {
+		version = "1"
+	}
+	p.actionAt(d, action, role, version, status)
+}
+
+func (p *pairProcess) actionAt(d *delivery, action, role, version string, status int) {
+	p.t.Helper()
 	data := map[string]any{"revision": d.pair.Revision, "action": action, "reason": "合成测试"}
 	if role != "" {
 		data["role"] = role
 	}
-	if action == "release" {
-		data["release_version"] = "1"
+	if version != "" {
+		data["release_version"] = version
 	}
 	var next service.PairDetail
 	p.call("POST", pairPath(d.kg.ID)+"/actions", p.platform, data, status, &next)
@@ -321,11 +356,16 @@ const pairProfile = "/common/user/profile"
 
 func (p *pairProcess) login(d *delivery, role string, status int) service.LoginResult {
 	p.t.Helper()
+	return p.loginAt(d, role, "1", status)
+}
+
+func (p *pairProcess) loginAt(d *delivery, role, version string, status int) service.LoginResult {
+	p.t.Helper()
 	app := d.pair.Teacher
 	if role == "parent" {
 		app = d.pair.Parent
 	}
-	payload := map[string]any{"kindergarten_id": d.kg.ID, "app_id": app.AppID, "role": role, "release_version": "1", "code": "pair-canary-code"}
+	payload := map[string]any{"kindergarten_id": d.kg.ID, "app_id": app.AppID, "role": role, "release_version": version, "code": "pair-canary-code"}
 	var login service.LoginResult
 	p.call("POST", "/auth/login/wechat", "", payload, status, &login)
 	if status != 200 {
