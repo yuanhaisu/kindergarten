@@ -107,12 +107,23 @@ func (s *ParentService) ListParents(
 	kindergartenID uint64,
 	q pagination.Query,
 	classID *uint64,
+	canManage bool,
+) (rows []parentListItem, total int64, page, size int, err error) {
+	err = readRosterSnapshot(ctx, s.db, func(r rosterReader) error {
+		rows, total, page, size, err = r.listParents(ctx, kindergartenID, q, classID, canManage)
+		return err
+	})
+	return
+}
+
+func (s rosterReader) listParents(
+	ctx context.Context, kindergartenID uint64, q pagination.Query, classID *uint64, canManage bool,
 ) ([]parentListItem, int64, int, int, error) {
 	if kindergartenID == 0 {
 		return nil, 0, 0, 0, fmt.Errorf("NO_KINDERGARTEN")
 	}
 	q.Normalize()
-	ids, total, err := s.parents.ListParentUserIDs(ctx, kindergartenID, q.Keyword, classID, q.Offset(), q.PageSize)
+	ids, total, err := s.parents.ListParentUserIDs(ctx, kindergartenID, q.Keyword, classID, canManage, q.Offset(), q.PageSize)
 	if err != nil {
 		return nil, 0, 0, 0, err
 	}
@@ -167,6 +178,9 @@ func (s *ParentService) ListParents(
 			})
 		}
 		phone, contact := roster.forUser(u)
+		if !canManage {
+			contact = nil
+		}
 		out = append(out, parentListItem{
 			Contact: contact,
 			ID:      uid, Nickname: u.Nickname, Avatar: u.Avatar, Phone: maskPhone(phone),
@@ -203,7 +217,15 @@ type parentDetailResp struct {
 	CreatedAt   string              `json:"created_at"`
 }
 
-func (s *ParentService) GetParent(ctx context.Context, kindergartenID, parentUserID uint64) (*parentDetailResp, error) {
+func (s *ParentService) GetParent(ctx context.Context, kindergartenID, parentUserID uint64) (detail *parentDetailResp, err error) {
+	err = readRosterSnapshot(ctx, s.db, func(r rosterReader) error {
+		detail, err = r.getParent(ctx, kindergartenID, parentUserID)
+		return err
+	})
+	return
+}
+
+func (s rosterReader) getParent(ctx context.Context, kindergartenID, parentUserID uint64) (*parentDetailResp, error) {
 	if kindergartenID == 0 {
 		return nil, fmt.Errorf("NO_KINDERGARTEN")
 	}

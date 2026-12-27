@@ -16,6 +16,7 @@ export function switchStudent(studentId, options = {}) {
     url: "/parent/home/switch-student",
     method: "PUT",
     data: { student_id: studentId },
+    silent: Boolean(options.silent),
     deferConsentRedirect: Boolean(options.deferConsentRedirect)
   })
 }
@@ -28,10 +29,11 @@ export function fetchAnnouncements(limit = 5) {
   })
 }
 
-export function fetchHomeFeeds(params = {}) {
+export function fetchHomeFeeds(params = {}, options = {}) {
   return requestWithAuth({
     url: "/parent/home/feeds",
     method: "GET",
-    data: params
+    data: params,
+    silent: Boolean(options.silent)
   })
 }

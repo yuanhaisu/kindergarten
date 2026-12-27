@@ -108,12 +108,23 @@ func (s *TeacherService) ListTeachers(
 	q pagination.Query,
 	classID *uint64,
 	status *int8,
+	canManage bool,
+) (rows []teacherListItem, total int64, page, size int, err error) {
+	err = readRosterSnapshot(ctx, s.db, func(r rosterReader) error {
+		rows, total, page, size, err = r.listTeachers(ctx, kindergartenID, q, classID, status, canManage)
+		return err
+	})
+	return
+}
+
+func (s rosterReader) listTeachers(
+	ctx context.Context, kindergartenID uint64, q pagination.Query, classID *uint64, status *int8, canManage bool,
 ) ([]teacherListItem, int64, int, int, error) {
 	if kindergartenID == 0 {
 		return nil, 0, 0, 0, fmt.Errorf("NO_KINDERGARTEN")
 	}
 	q.Normalize()
-	ids, total, err := s.teachers.ListTeacherUserIDs(ctx, kindergartenID, q.Keyword, classID, status, q.Offset(), q.PageSize)
+	ids, total, err := s.teachers.ListTeacherUserIDs(ctx, kindergartenID, q.Keyword, classID, status, canManage, q.Offset(), q.PageSize)
 	if err != nil {
 		return nil, 0, 0, 0, err
 	}
@@ -171,6 +182,9 @@ func (s *TeacherService) ListTeachers(
 			})
 		}
 		phone, contact := roster.forUser(u)
+		if !canManage {
+			contact = nil
+		}
 		out = append(out, teacherListItem{
 			Contact: contact,
 			ID:      uid, Nickname: u.Nickname, Avatar: u.Avatar, Phone: maskPhone(phone),
@@ -207,7 +221,15 @@ type teacherDetailResp struct {
 	CreatedAt     string              `json:"created_at"`
 }
 
-func (s *TeacherService) GetTeacher(ctx context.Context, kindergartenID, teacherUserID uint64) (*teacherDetailResp, error) {
+func (s *TeacherService) GetTeacher(ctx context.Context, kindergartenID, teacherUserID uint64) (detail *teacherDetailResp, err error) {
+	err = readRosterSnapshot(ctx, s.db, func(r rosterReader) error {
+		detail, err = r.getTeacher(ctx, kindergartenID, teacherUserID)
+		return err
+	})
+	return
+}
+
+func (s rosterReader) getTeacher(ctx context.Context, kindergartenID, teacherUserID uint64) (*teacherDetailResp, error) {
 	if kindergartenID == 0 {
 		return nil, fmt.Errorf("NO_KINDERGARTEN")
 	}
@@ -319,6 +341,14 @@ func (s *TeacherService) validateClassAssignments(
 	return out, nil
 }
 
+func lockTeacherClasses(tx *gorm.DB, kgID uint64, assignments []domain.ClassTeacher) error {
+	ids := make([]uint64, len(assignments))
+	for i, assignment := range assignments {
+		ids[i] = assignment.ClassID
+	}
+	return repository.LockClassIDs(tx, kgID, ids)
+}
+
 func (s *TeacherService) CreateTeacher(
 	ctx context.Context,
 	kindergartenID, adminUserID uint64,
@@ -351,6 +381,9 @@ func (s *TeacherService) CreateTeacher(
 		}
 		if kg.AppChannel == domain.AppChannelShared && !phoneReTeacher.MatchString(req.Phone) {
 			return errors.New("INVALID_PHONE")
+		}
+		if err := lockTeacherClasses(tx, kg.ID, assignments); err != nil {
+			return err
 		}
 		u, contact, err := resolveRosterUser(ctx, tx, kg, "teacher", req.Phone, repository.UserProfileDefaults{Nickname: strings.TrimSpace(req.Nickname), Gender: req.Gender}, false, 0)
 		if err != nil {
@@ -559,13 +592,32 @@ func (s *TeacherService) UpdateTeacher(ctx context.Context, kindergartenID, admi
 		if err != nil {
 			return err
 		}
-		repo := repository.NewTeacherRepo(tx)
-		profile, err := repository.NewTeacherRepo(tx.Clauses(clause.Locking{Strength: "UPDATE"})).FindProfile(ctx, kg.ID, u.ID)
+		if err := lockTeacherClasses(tx, kg.ID, assignments); err != nil {
+			return err
+		}
+		locked := repository.NewTeacherRepo(tx.Clauses(clause.Locking{Strength: "UPDATE"}))
+		profile, err := locked.FindProfile(ctx, kg.ID, u.ID)
 		if err != nil {
 			return err
 		}
 		if profile == nil {
 			return fmt.Errorf("NOT_FOUND")
+		}
+		if len(assignments) > 0 {
+			// Compare against current memberships, even when a form or an
+			// enclosing transaction predates a transfer or departure.
+			previous, err := locked.ListClassTeachersForUsersInKindergarten(ctx, kg.ID, []uint64{u.ID})
+			if err != nil {
+				return err
+			}
+			for i := range assignments {
+				assignments[i].UserID = u.ID
+			}
+			if len(repository.ChangedTeacherIDs(previous, assignments)) == 0 {
+				assignments = nil
+			} else if kg.AppChannel == domain.AppChannelDedicated && profile.Status != 1 {
+				return ErrDedicatedContactReview
+			}
 		}
 		var detail string
 		if kg.AppChannel == domain.AppChannelDedicated {
@@ -582,19 +634,7 @@ func (s *TeacherService) UpdateTeacher(ctx context.Context, kindergartenID, admi
 			}
 		}
 		if len(assignments) > 0 {
-			previous, err := repo.ListClassTeachersForUsersInKindergarten(ctx, kg.ID, []uint64{u.ID})
-			if err != nil {
-				return err
-			}
-			for i := range assignments {
-				assignments[i].UserID = u.ID
-			}
-			if len(repository.ChangedTeacherIDs(previous, assignments)) == 0 {
-				assignments = nil
-			}
-		}
-		if len(assignments) > 0 {
-			if err := repo.DeleteClassTeachersForUserInKindergarten(ctx, u.ID, kg.ID); err != nil {
+			if err := repository.NewTeacherRepo(tx).DeleteClassTeachersForUserInKindergarten(ctx, u.ID, kg.ID); err != nil {
 				return err
 			}
 			for i := range assignments {
@@ -717,7 +757,7 @@ func updateTeacherAccount(tx *gorm.DB, kgID uint64, u *domain.User, req UpdateTe
 func (s *TeacherService) DeleteTeacher(ctx context.Context, kindergartenID, adminUserID, teacherUserID uint64, ip, ua string) error {
 	actor := rosterActor(kindergartenID, adminUserID, "teacher", ip, ua)
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		kg, _, err := lockRosterTarget(tx, actor, teacherUserID)
+		kg, user, err := lockRosterTarget(tx, actor, teacherUserID)
 		if err != nil {
 			return err
 		}
@@ -726,7 +766,7 @@ func (s *TeacherService) DeleteTeacher(ctx context.Context, kindergartenID, admi
 				return err
 			}
 			active := false
-			if err := revokeContact(ctx, tx, kg.ID, "teacher", teacherUserID, &active); err != nil {
+			if err := revokeContact(ctx, tx, kg.ID, "teacher", user, &active); err != nil {
 				return err
 			}
 		} else if err := expireRosterGrants(tx, kg.ID, "teacher", teacherUserID); err != nil {

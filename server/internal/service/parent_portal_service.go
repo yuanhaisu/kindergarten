@@ -110,11 +110,22 @@ const (
 	parentHomeSelection parentChildSelection = iota
 	parentStrictSelection
 	parentChildrenList
+	parentUnbindSelection
 )
 
 // ResolveContext 沿用共享版首页缺省孩子。专属多孩家庭必须先主动选择。
 func (s *ParentPortalService) ResolveContext(ctx context.Context, userID, kindergartenID uint64, studentID *uint64) (*ParentPortalContext, error) {
 	return s.resolveParentChild(ctx, userID, kindergartenID, studentID, parentHomeSelection)
+}
+
+// ResolveUnbindContext 仅按路径中的幼儿 ID 查找本人关系。允许解除退学前留下的关系，
+// 结果只交给解绑事务，不得用于读资料或恢复绑定。
+func (s *ParentPortalService) ResolveUnbindContext(ctx context.Context, userID, kindergartenID, id uint64) (*ParentPortalContext, error) {
+	pc, err := s.resolveParentChild(ctx, userID, kindergartenID, &id, parentUnbindSelection)
+	if errors.Is(err, ErrParentForbidden) {
+		return nil, ErrParentNotFound
+	}
+	return pc, err
 }
 
 // ResolveStudentProfileContext 仅在本园恰好绑定一个孩子时允许省略 student_id。
@@ -148,7 +159,14 @@ func (s *ParentPortalService) resolveParentChild(
 	for _, row := range spRows {
 		st := row.Student
 		// 关联与预加载不是同一条查询，转园或软删除的孩子可能仍在关联行中。
-		if st == nil || st.ID != row.StudentID || st.KindergartenID != kindergartenID || st.Status == parentStudentStatusLeft {
+		if st == nil || st.ID != row.StudentID || st.KindergartenID != kindergartenID {
+			continue
+		}
+		if mode == parentUnbindSelection {
+			if studentID == nil || st.ID != *studentID {
+				continue
+			}
+		} else if st.Status == parentStudentStatusLeft {
 			continue
 		}
 		if st.Class != nil && st.Class.KindergartenID != kindergartenID {
@@ -4722,6 +4740,10 @@ func (s *ParentPortalService) BindStudent(ctx context.Context, pc *ParentPortalC
 		if len(matches) > 1 {
 			return ErrParentStudentAmbiguous
 		}
+		// 先拒绝重复学号，避免把旧学号静默匹配至另一名孩子。
+		if matches[0].Status == parentStudentStatusLeft {
+			return ErrParentStudentNotFound
+		}
 		student = matches[0]
 		sp.StudentID = student.ID
 		var existing domain.StudentParent
@@ -4775,20 +4797,36 @@ func (s *ParentPortalService) UnbindStudent(ctx context.Context, pc *ParentPorta
 			if err := m.lockGrant(tx, pc.UserID, pc.KindergartenID, domain.ClientRoleParent); err != nil {
 				return err
 			}
+			if pc.CurrentStudent == nil || id != pc.CurrentStudent.ID {
+				return ErrParentNotFound
+			}
+			// The very change that unlinks the child revokes this writer. Apply
+			// both changes under its last valid proof, in one guarded statement.
+			res := tx.Exec(`UPDATE student_parents sp
+    JOIN students st ON st.id=sp.student_id AND st.kindergarten_id=? AND st.deleted_at IS NULL AND st.status=1
+    JOIN dedicated_contacts dc ON dc.user_id=sp.user_id AND dc.kindergarten_id=st.kindergarten_id
+    AND dc.role='parent' AND dc.id=? AND dc.auth_version=? AND dc.active=1 AND dc.confirmed=1
+    SET sp.deleted_at=NOW(3),dc.auth_version=dc.auth_version+1
+    WHERE sp.student_id=? AND sp.user_id=? AND sp.deleted_at IS NULL`,
+				pc.KindergartenID, m.proof.ContactID, m.proof.MemberVersion, id, pc.UserID)
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected != 2 {
+				return ErrParentNotFound
+			}
+			return nil
 		}
-		students := tx.Model(&domain.Student{}).Select("id").Where("kindergarten_id = ?", pc.KindergartenID)
-		if !dedicated {
-			students = students.Where("EXISTS (SELECT 1 FROM kindergartens k WHERE k.id=students.kindergarten_id AND k.app_channel='shared' AND k.deleted_at IS NULL)")
-		}
+		students := tx.Model(&domain.Student{}).Select("id").Where("kindergarten_id = ?", pc.KindergartenID).
+			Where(`EXISTS (SELECT 1 FROM kindergartens k
+				JOIN user_roles ur ON ur.kindergarten_id=k.id AND ur.user_id=? AND ur.role='parent' AND ur.deleted_at IS NULL
+				WHERE k.id=students.kindergarten_id AND k.app_channel='shared' AND k.deleted_at IS NULL)`, pc.UserID)
 		res := tx.Where("student_id = ? AND user_id = ? AND student_id IN (?)", id, pc.UserID, students).Delete(&domain.StudentParent{})
 		if res.Error != nil {
 			return res.Error
 		}
 		if res.RowsAffected != 1 {
 			return ErrParentNotFound
-		}
-		if dedicated {
-			return repository.NewDedicatedContactRepo(tx).Touch(ctx, pc.KindergartenID, domain.ClientRoleParent, pc.UserID)
 		}
 		return nil
 	})

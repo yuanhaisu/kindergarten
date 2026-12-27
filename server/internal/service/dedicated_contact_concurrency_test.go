@@ -62,20 +62,24 @@ func TestDedicatedContactHistoricalScope(t *testing.T) {
 	require.ErrorIs(t, err, ErrSupportIdentityRemains)
 }
 
-func TestDedicatedContactConcurrentEnrollment(t *testing.T) {
+func committedContactClass(t *testing.T) (*gorm.DB, domain.Kindergarten, domain.Class) {
+	t.Helper()
 	db := testdb.Open(t)
-	ctx := context.Background()
 	kg := domain.Kindergarten{Name: "contact-concurrent", AppChannel: domain.AppChannelDedicated}
 	require.NoError(t, db.Create(&kg).Error)
 	cl := domain.Class{Name: "concurrent", KindergartenID: kg.ID}
 	var ids []uint64
 	t.Cleanup(func() {
 		// Each enrolled user belongs exclusively to this synthetic kindergarten.
-		require.NoError(t, db.Unscoped().Model(&domain.TeacherProfile{}).Where("kindergarten_id=?", kg.ID).Pluck("user_id", &ids).Error)
-		for _, model := range []any{&domain.TeacherInvitation{}, &domain.TeacherProfile{}, &domain.UserRole{}, &domain.DedicatedContact{}, &domain.OperationLog{}} {
+		require.NoError(t, db.Unscoped().Model(&domain.UserRole{}).Where("kindergarten_id=?", kg.ID).Pluck("user_id", &ids).Error)
+		if len(ids) > 0 {
+			require.NoError(t, db.Unscoped().Where("user_id IN ?", ids).Delete(&domain.StudentParent{}).Error)
+		}
+		for _, model := range []any{&domain.ClassShareDecision{}, &domain.Student{}, &domain.ParentProfile{}, &domain.TeacherInvitation{}, &domain.TeacherProfile{}, &domain.UserRole{}, &domain.DedicatedContact{}, &domain.OperationLog{}} {
 			require.NoError(t, db.Unscoped().Where("kindergarten_id=?", kg.ID).Delete(model).Error)
 		}
 		require.NoError(t, db.Exec("DELETE FROM dedicated_contact_history WHERE kindergarten_id=?", kg.ID).Error)
+		require.NoError(t, db.Exec("DELETE FROM dedicated_member_revisions WHERE kindergarten_id=?", kg.ID).Error)
 		require.NoError(t, db.Unscoped().Where("class_id=?", cl.ID).Delete(&domain.ClassTeacher{}).Error)
 		if len(ids) > 0 {
 			require.NoError(t, db.Unscoped().Where("id IN ?", ids).Delete(&domain.User{}).Error)
@@ -86,6 +90,12 @@ func TestDedicatedContactConcurrentEnrollment(t *testing.T) {
 		require.NoError(t, db.Unscoped().Delete(&kg).Error)
 	})
 	require.NoError(t, db.Create(&cl).Error)
+	return db, kg, cl
+}
+
+func TestDedicatedContactConcurrentEnrollment(t *testing.T) {
+	db, kg, cl := committedContactClass(t)
+	ctx := context.Background()
 	const phone = "13000000084"
 	start := make(chan struct{})
 	results := make(chan error, 2)
@@ -108,7 +118,7 @@ func TestDedicatedContactConcurrentEnrollment(t *testing.T) {
 	c, err := repo.FindByPhone(ctx, kg.ID, "teacher", phone, false)
 	require.NoError(t, err)
 	require.NotNil(t, c)
-	ids = []uint64{c.UserID}
+	ids := []uint64{c.UserID}
 	require.NoError(t, db.Model(&domain.TeacherProfile{}).Where("kindergarten_id=?", kg.ID).Pluck("user_id", &ids).Error)
 	require.Len(t, ids, 1)
 	for range 2 {
@@ -124,6 +134,50 @@ func TestDedicatedContactConcurrentEnrollment(t *testing.T) {
 	reread, err := repository.NewDedicatedContactRepo(db.Session(&gorm.Session{NewDB: true})).FindByUser(ctx, kg.ID, "teacher", c.UserID, false)
 	require.NoError(t, err)
 	require.Equal(t, c.AuthVersion+2, reread.AuthVersion)
+}
+
+func TestDedicatedContactCurrentRosterAfterSnapshot(t *testing.T) {
+	for _, scenario := range []string{"assignment", "phone"} {
+		t.Run(scenario, func(t *testing.T) {
+			db, kg, cl := committedContactClass(t)
+			current := contactServices(db)
+			const phone = "13000000204"
+			// Hold a stale read before a second request changes the assignment
+			// or registers and releases the phone. The writes must use current rows.
+			stale := db.Begin()
+			require.NoError(t, stale.Error)
+			t.Cleanup(func() { require.NoError(t, stale.Rollback().Error) })
+			other := contactServices(stale)
+			if scenario == "phone" {
+				require.NoError(t, stale.First(&domain.Class{}, cl.ID).Error)
+			}
+			teacher, err := current.teachers.CreateTeacher(current.ctx, kg.ID, 42, teacherForm(cl.ID, phone), "", "")
+			require.NoError(t, err)
+			if scenario == "assignment" {
+				var previous domain.ClassTeacher
+				require.NoError(t, stale.Where("user_id=?", teacher.ID).First(&previous).Error)
+				require.Equal(t, domain.TeacherTitleHead, previous.Title)
+				_, err = current.teachers.UpdateTeacher(current.ctx, kg.ID, 42, teacher.ID,
+					UpdateTeacherReq{ClassAssignments: []classAssignmentItem{{ClassID: cl.ID, Title: "assistant"}}}, "", "")
+				require.NoError(t, err)
+				_, err = current.teachers.UpdateTeacherStatus(current.ctx, kg.ID, 42, teacher.ID, UpdateTeacherStatusReq{Status: 2}, "", "")
+				require.NoError(t, err)
+				_, err = other.teachers.UpdateTeacher(other.ctx, kg.ID, 42, teacher.ID,
+					UpdateTeacherReq{ClassAssignments: []classAssignmentItem{{ClassID: cl.ID, Title: "head"}}}, "", "")
+				require.ErrorIs(t, err, ErrDedicatedContactReview)
+				return
+			}
+			original := phone
+			_, err = current.teachers.UpdateTeacher(current.ctx, kg.ID, 42, teacher.ID, UpdateTeacherReq{OriginalPhone: &original, Phone: "13000000205"}, "", "")
+			require.NoError(t, err)
+			replacement, err := other.teachers.CreateTeacher(other.ctx, kg.ID, 42, teacherForm(cl.ID, phone), "", "")
+			require.NoError(t, err)
+			require.True(t, replacement.InviteCode == "", "an old snapshot cannot erase prior use of a number")
+			c, err := other.repo.Member(other.ctx, kg.ID, "teacher", replacement.ID, true)
+			require.NoError(t, err)
+			require.False(t, c.Confirmed)
+		})
+	}
 }
 
 func TestDedicatedContactSharedLoginCompatibility(t *testing.T) {

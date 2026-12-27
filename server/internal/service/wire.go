@@ -46,7 +46,7 @@ var Set = wire.NewSet(
 	NewKindergartenStatusService,
 	NewOrderService,
 	NewDistributorService,
-	NewClientService,
+	NewConfiguredClientService,
 	NewKindergartenEntryService,
 	NewParentEntryQRService,
 	NewPublicBrandService,
