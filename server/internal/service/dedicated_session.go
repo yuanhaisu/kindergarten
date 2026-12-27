@@ -15,6 +15,7 @@ import (
 // Keep sensitive account fields in this request only. No positive authorization
 // cache is shared between requests, servers, apps or assignments.
 type miniSession struct {
+	write     *writeScope
 	retryOnly bool
 	pairs     *PairService
 	app       LiveMiniapp
@@ -297,6 +298,9 @@ func (s *AuthService) DedicatedRequest(ctx context.Context, claims *auth.AccessC
 	m, err := s.pairs.checkGrant(ctx, uid, claims.ClientScopeID, claims.AppID, claims.OpenID, claims.Dedicated)
 	if err != nil {
 		return ctx, err
+	}
+	if m.proof.ContactID != 0 {
+		m.write = &writeScope{}
 	}
 	return m.context(ctx), nil
 }

@@ -219,4 +219,9 @@ func TestDedicatedSessionUnbindRevokesSnapshotInSameTransaction(t *testing.T) {
 	// The stale request started with an old snapshot but reached the write late.
 	require.Error(t, portal.UnbindStudent(ctx, pc, other.StudentID))
 	require.NoError(t, h.DB.First(&other, other.ID).Error)
+	lastPath := "/api/v1/parent/students/" + strconv.FormatUint(other.StudentID, 10)
+	require.Equal(t, 200, h.Do(t, "DELETE", lastPath, next.Token, nil).Status)
+	require.Equal(t, 401, h.Get(t, "/api/v1/common/user/profile", next.Token).Status)
+	require.Equal(t, 401, refreshRequest(t, h, next.RefreshToken).Status)
+	assertRowCount(t, h, &domain.StudentParent{}, 0, "user_id=?", u.ID)
 }

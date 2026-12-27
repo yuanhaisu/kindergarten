@@ -169,6 +169,9 @@ func (s *TeacherPortalService) ResolveContext(ctx context.Context, userID, kinde
 			out.ClassName = ct.Class.Name
 		}
 	}
+	if _, dedicated := sessionFrom(ctx); dedicated && (ct.ID == 0 || ct.Class == nil || ct.Class.Status != 1) {
+		return nil, ErrTeacherContext
+	}
 	if out.ClassID == 0 && role.ClassID != nil {
 		out.ClassID = *role.ClassID
 		out.ClassName = role.ClassName
@@ -181,6 +184,9 @@ func (s *TeacherPortalService) ResolveContext(ctx context.Context, userID, kinde
 		if err := s.db.WithContext(ctx).First(&class, "id = ? AND kindergarten_id = ?", out.ClassID, out.KindergartenID).Error; err == nil {
 			out.ClassName = class.Name
 		}
+	}
+	if err := selectWriteTarget(ctx, out.UserID, out.KindergartenID, out.ClassID, 0, domain.ClientRoleTeacher); err != nil {
+		return nil, ErrTeacherForbidden
 	}
 	return out, nil
 }

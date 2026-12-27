@@ -21,6 +21,7 @@ import (
 	gormlogger "gorm.io/gorm/logger"
 
 	"kindergarten-server/internal/config"
+	"kindergarten-server/internal/service"
 	"kindergarten-server/internal/testutil/testdb"
 	migrations "kindergarten-server/migrations"
 )
@@ -236,6 +237,9 @@ func openAndMigrateTestDB(testDSN, testDatabase string) (db *gorm.DB, skipReason
 		return nil, "", fmt.Errorf("获取测试库连接池失败：%w", err)
 	}
 
+	if err := service.InstallDedicatedWriteGuard(db); err != nil {
+		return nil, "", err
+	}
 	if err := migrateTestDB(ctx, sqlDB, testDatabase); err != nil {
 		return nil, "", err
 	}
