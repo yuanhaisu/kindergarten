@@ -9,6 +9,7 @@ package authharness
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -350,12 +351,14 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 			adminG.PUT("/admins/:id/reset-password", hnd.ResetAdminPassword)
 			adminG.DELETE("/admins/:id", hnd.DeleteAdmin)
 			// 身份支持（#172）：解绑客户端身份、支持视图与手机号更正。
-			adminG.DELETE("/parents/:id/identities/:identity_id", hnd.AdminUnbindParentIdentity)
+			teacherPermission := middleware.RequirePermission(teacherFormPermissions{})
+			adminG.DELETE("/parents/:id/identities/:identity_id", teacherPermission, hnd.AdminUnbindParentIdentity)
 			adminG.GET("/parents/:id/support", hnd.AdminGetParentSupport)
-			adminG.PUT("/parents/:id/phone", hnd.AdminCorrectParentPhone)
+			adminG.PUT("/parents/:id/phone", teacherPermission, hnd.AdminCorrectParentPhone)
 			// 同一账号的资料编辑不能绕开身份支持的更正流程。
-			adminG.GET("/teachers/:id", hnd.GetTeacher)
-			adminG.PUT("/teachers/:id", hnd.UpdateTeacher)
+
+			adminG.GET("/teachers/:id", teacherPermission, hnd.GetTeacher)
+			adminG.PUT("/teachers/:id", teacherPermission, hnd.UpdateTeacher)
 			adminG.PUT("/parents/:id", hnd.UpdateParent)
 		}
 
@@ -370,6 +373,18 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 	}
 
 	return r, hnd, enforcer, nil
+}
+
+// The profile editor fixture is a teacher manager. All other admins
+// remain read-only, and the production middleware decides which fields to mask.
+type teacherFormPermissions struct{}
+
+func (teacherFormPermissions) ResolveAdminCodes(_ context.Context, kg, uid uint64) ([]string, bool, error) {
+	codes := []string{"teacher:view", "parent:manage"}
+	if kg != 0 && uid == 990001 {
+		codes = append(codes, "teacher:manage")
+	}
+	return codes, false, nil
 }
 
 // authOnlyHandler 只装配认证、公开品牌、园所设置和身份相关的资料服务。

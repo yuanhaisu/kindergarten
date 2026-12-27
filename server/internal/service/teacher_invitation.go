@@ -65,29 +65,67 @@ func (s *TeacherService) replacePendingInvitation(ctx context.Context, tx *gorm.
 	return inv, nil
 }
 
-func (s *TeacherService) issueTeacherInvitation(ctx context.Context, kgID, userID uint64, replace bool) (*domain.TeacherInvitation, error) {
-	var inv *domain.TeacherInvitation
+func (s *TeacherService) teacherInvitation(ctx context.Context, kgID, uid uint64, mode string) (*domain.TeacherInvitation, error) {
+	var invite *domain.TeacherInvitation
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		current, err := lockTeacherEmployment(ctx, tx, kgID, userID)
+		kg, err := contactGarden(tx, kgID, true)
 		if err != nil {
 			return err
 		}
-		if current.profile == nil || current.profile.Status != 1 {
-			return errors.New("NOT_FOUND")
-		}
-		if !replace {
-			inv, err = s.invitationRepo.WithDB(tx).FindPendingByUserID(ctx, userID, kgID)
-			if err != nil || current.accepts(inv) {
+		if kg.AppChannel == domain.AppChannelDedicated {
+			if kg.Status != "active" {
+				return ErrDedicatedContactReview
+			}
+			if _, err := lockRosterMember(tx, kg.ID, "teacher", uid, true); err != nil {
+				return err
+			}
+			c, err := repository.NewDedicatedContactRepo(tx).FindByUser(ctx, kg.ID, "teacher", uid, true)
+			if err != nil {
+				return err
+			}
+			if c == nil || !c.Confirmed {
+				return ErrDedicatedContactReview
+			}
+			if err := checkRosterLinks(tx, kg.ID, "teacher", uid); err != nil {
+				return err
+			}
+			if err := localIdentityRemains(tx, kg.ID, "teacher", uid); err != nil {
 				return err
 			}
 		}
-		inv, err = s.replacePendingInvitation(ctx, tx, kgID, userID)
+		employment, err := lockTeacherEmployment(ctx, tx, kg.ID, uid)
+		if err != nil {
+			return err
+		}
+		if employment.profile == nil || employment.profile.Status != 1 {
+			return errors.New("NOT_FOUND")
+		}
+		if mode != "rotate" {
+			candidate, err := s.invitationRepo.WithDB(tx).FindPendingByUserID(ctx, uid, kg.ID)
+			if err != nil {
+				return err
+			}
+			if employment.accepts(candidate) {
+				invite = candidate
+				return nil
+			}
+			if mode == "read" {
+				return nil
+			}
+		}
+		invite, err = s.replacePendingInvitation(ctx, tx, kg.ID, uid)
 		return err
 	})
-	return inv, err
+	if err != nil {
+		return nil, err
+	}
+	return invite, nil
 }
 
 func invitationInfo(inv *domain.TeacherInvitation) *TeacherInvitationInfo {
+	if inv == nil {
+		return nil
+	}
 	return &TeacherInvitationInfo{
 		Token: inv.Token, Status: inv.Status, ExpiresAt: inv.ExpiresAt.UTC().Format(time.RFC3339),
 		CreatedAt: inv.CreatedAt.UTC().Format(time.RFC3339),

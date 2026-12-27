@@ -160,22 +160,13 @@ func TestTeacherEditPreservesConcurrentCorrection(t *testing.T) {
 	f, svc := teacherLifecycle(t, h)
 	uid, kg := f.Teacher.ID, f.KG.ID
 	corrected := uniquePhone()
-	changed := false
-	const name = "test:teacher_concurrent_correction"
-	require.NoError(t, h.DB.Callback().Query().After("gorm:query").Register(name, func(tx *gorm.DB) {
-		if tx.Statement.Table != "users" || changed {
-			return
-		}
-		changed = true
-		db := tx.Session(&gorm.Session{NewDB: true})
-		_ = tx.AddError(db.Model(&domain.User{}).Where("id = ?", uid).Update("phone", corrected).Error)
+	afterAccountRead(t, h, uid, func() {
+		require.NoError(t, h.DB.Model(&domain.User{}).Where("id = ?", uid).Update("phone", corrected).Error)
 		_, err := svc.UpdateTeacherStatus(context.Background(), kg, 1, uid, service.UpdateTeacherStatusReq{Status: 2}, "", "")
-		_ = tx.AddError(err)
-	}))
-	t.Cleanup(func() { _ = h.DB.Callback().Query().Remove(name) })
+		require.NoError(t, err)
+	})
 	_, err := svc.UpdateTeacher(context.Background(), kg, 1, uid, service.UpdateTeacherReq{Education: "本科"}, "", "")
 	require.NoError(t, err)
-	require.True(t, changed)
 	assertRowCount(t, h, &domain.User{}, 1, "id = ? AND phone = ?", uid, corrected)
 	assertRowCount(t, h, &domain.TeacherProfile{}, 1, "user_id = ? AND kindergarten_id = ? AND status = 2", uid, kg)
 	assertRowCount(t, h, &domain.TeacherInvitation{}, 0, "user_id = ? AND status = ?", uid, domain.TeacherInvitationPending)

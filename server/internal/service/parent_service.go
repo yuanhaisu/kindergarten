@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
@@ -89,6 +90,7 @@ type parentChildBrief struct {
 }
 
 type parentListItem struct {
+	Contact     *ContactState      `json:"contact,omitempty"`
 	ID          uint64             `json:"id"`
 	Nickname    string             `json:"nickname"`
 	Avatar      string             `json:"avatar"`
@@ -105,17 +107,32 @@ func (s *ParentService) ListParents(
 	kindergartenID uint64,
 	q pagination.Query,
 	classID *uint64,
+	canManage bool,
+) (rows []parentListItem, total int64, page, size int, err error) {
+	err = readRosterSnapshot(ctx, s.db, func(r rosterReader) error {
+		rows, total, page, size, err = r.listParents(ctx, kindergartenID, q, classID, canManage)
+		return err
+	})
+	return
+}
+
+func (s rosterReader) listParents(
+	ctx context.Context, kindergartenID uint64, q pagination.Query, classID *uint64, canManage bool,
 ) ([]parentListItem, int64, int, int, error) {
 	if kindergartenID == 0 {
 		return nil, 0, 0, 0, fmt.Errorf("NO_KINDERGARTEN")
 	}
 	q.Normalize()
-	ids, total, err := s.parents.ListParentUserIDs(ctx, kindergartenID, q.Keyword, classID, q.Offset(), q.PageSize)
+	ids, total, err := s.parents.ListParentUserIDs(ctx, kindergartenID, q.Keyword, classID, canManage, q.Offset(), q.PageSize)
 	if err != nil {
 		return nil, 0, 0, 0, err
 	}
 	if len(ids) == 0 {
 		return []parentListItem{}, total, q.Page, q.PageSize, nil
+	}
+	roster, err := loadRoster(ctx, s.db, kindergartenID, "parent", ids)
+	if err != nil {
+		return nil, 0, 0, 0, err
 	}
 	profiles := make(map[uint64]*domain.ParentProfile, len(ids))
 	for _, uid := range ids {
@@ -160,8 +177,13 @@ func (s *ParentService) ListParents(
 				Relation: string(sp.Relation), RelationLabel: relationLabel(sp.Relation),
 			})
 		}
+		phone, contact := roster.forUser(u)
+		if !canManage {
+			contact = nil
+		}
 		out = append(out, parentListItem{
-			ID: uid, Nickname: u.Nickname, Avatar: u.Avatar, Phone: maskPhone(u.Phone),
+			Contact: contact,
+			ID:      uid, Nickname: u.Nickname, Avatar: u.Avatar, Phone: maskPhone(phone),
 			Gender: u.Gender, Children: children, Status: st, StatusLabel: parentStatusLabel(st),
 			CreatedAt: u.CreatedAt.UTC().Format(time.RFC3339),
 		})
@@ -181,6 +203,7 @@ type parentDetailChild struct {
 }
 
 type parentDetailResp struct {
+	Contact     *ContactState       `json:"contact,omitempty"`
 	ID          uint64              `json:"id"`
 	Nickname    string              `json:"nickname"`
 	RealName    string              `json:"real_name"`
@@ -194,7 +217,15 @@ type parentDetailResp struct {
 	CreatedAt   string              `json:"created_at"`
 }
 
-func (s *ParentService) GetParent(ctx context.Context, kindergartenID, parentUserID uint64) (*parentDetailResp, error) {
+func (s *ParentService) GetParent(ctx context.Context, kindergartenID, parentUserID uint64) (detail *parentDetailResp, err error) {
+	err = readRosterSnapshot(ctx, s.db, func(r rosterReader) error {
+		detail, err = r.getParent(ctx, kindergartenID, parentUserID)
+		return err
+	})
+	return
+}
+
+func (s rosterReader) getParent(ctx context.Context, kindergartenID, parentUserID uint64) (*parentDetailResp, error) {
 	if kindergartenID == 0 {
 		return nil, fmt.Errorf("NO_KINDERGARTEN")
 	}
@@ -240,9 +271,15 @@ func (s *ParentService) GetParent(ctx context.Context, kindergartenID, parentUse
 	if prof.LastLoginAt != nil && !prof.LastLoginAt.IsZero() {
 		lastLogin = prof.LastLoginAt.UTC().Format(time.RFC3339)
 	}
+	roster, err := loadRoster(ctx, s.db, kindergartenID, "parent", []uint64{parentUserID})
+	if err != nil {
+		return nil, err
+	}
+	phone, contact := roster.forUser(u)
 	return &parentDetailResp{
-		ID: parentUserID, Nickname: u.Nickname, RealName: prof.RealName, Avatar: u.Avatar,
-		Phone: u.Phone, Gender: u.Gender, Children: children,
+		Contact: contact,
+		ID:      parentUserID, Nickname: u.Nickname, RealName: prof.RealName, Avatar: u.Avatar,
+		Phone: phone, Gender: u.Gender, Children: children,
 		Status: prof.Status, StatusLabel: parentStatusLabel(prof.Status),
 		LastLoginAt: lastLogin, CreatedAt: u.CreatedAt.UTC().Format(time.RFC3339),
 	}, nil
@@ -268,7 +305,7 @@ type createParentResp struct {
 }
 
 func (s *ParentService) buildStudentParentRows(
-	ctx context.Context,
+	ctx context.Context, tx *gorm.DB,
 	kindergartenID, userID uint64,
 	bindings []studentBindingItem,
 ) ([]domain.StudentParent, error) {
@@ -285,7 +322,7 @@ func (s *ParentService) buildStudentParentRows(
 		if _, err := parseParentRelation(b.Relation); err != nil {
 			return nil, err
 		}
-		st, err := s.students.FindByID(ctx, kindergartenID, b.StudentID)
+		st, err := repository.NewStudentRepo(tx).FindByID(ctx, kindergartenID, b.StudentID)
 		if err != nil {
 			return nil, err
 		}
@@ -312,43 +349,27 @@ func (s *ParentService) CreateParent(
 	if kindergartenID == 0 {
 		return nil, fmt.Errorf("NO_KINDERGARTEN")
 	}
-	if !phoneReParent.MatchString(req.Phone) {
+	if domain.NormalizeDedicatedPhone(req.Phone) == "" {
 		return nil, fmt.Errorf("INVALID_PHONE")
 	}
-	kg, err := s.kg.FindByID(ctx, kindergartenID)
-	if err != nil {
-		return nil, err
-	}
-	if kg == nil {
-		return nil, fmt.Errorf("KINDERGARTEN_NOT_FOUND")
-	}
-	existing, err := s.users.FindByPhone(ctx, req.Phone)
-	if err != nil {
-		return nil, err
-	}
-	if existing != nil {
-		ur, err := s.roles.FindParentInKindergarten(ctx, existing.ID, kindergartenID)
-		if err != nil {
-			return nil, err
-		}
-		if ur != nil {
-			return nil, fmt.Errorf("DUPLICATE_PARENT_PHONE")
-		}
-	}
 	var parentID uint64
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// 统一账号解析（#164）：同一活跃手机号复用同一账号，且不改写
-		// 既有昵称/头像/性别/密码——管理员新建家长不能覆盖该手机号已维护的资料。
-		// 预建账号不写密码（#174）：家长只能通过微信登录，默认口令即提权入口。
-		u, _, err := s.users.WithDB(tx).FindOrCreateByPhone(ctx, req.Phone, repository.UserProfileDefaults{
-			Nickname: strings.TrimSpace(req.Nickname),
-			Gender:   req.Gender,
-		})
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		kg, err := contactGarden(tx, kindergartenID, true)
 		if err != nil {
 			return err
 		}
+		if kg.AppChannel == domain.AppChannelShared && !phoneReParent.MatchString(req.Phone) {
+			return fmt.Errorf("INVALID_PHONE")
+		}
+		u, contact, err := resolveRosterUser(ctx, tx, kg, "parent", req.Phone, repository.UserProfileDefaults{Nickname: strings.TrimSpace(req.Nickname), Gender: req.Gender}, false, 0)
+		if err != nil {
+			return err
+		}
+		if contact != nil {
+			req.Phone = contact.Phone
+		}
 		parentID = u.ID
-		rows, err := s.buildStudentParentRows(ctx, kindergartenID, parentID, req.StudentBindings)
+		rows, err := s.buildStudentParentRows(ctx, tx, kindergartenID, parentID, req.StudentBindings)
 		if err != nil {
 			return err
 		}
@@ -375,7 +396,7 @@ func (s *ParentService) CreateParent(
 				return err
 			}
 		}
-		return nil
+		return registrationAudit(ctx, tx, kindergartenID, adminUserID, ip, ua, contact)
 	})
 	if err != nil {
 		return nil, err
@@ -399,67 +420,76 @@ type updateParentResp struct {
 	UpdatedAt string `json:"updated_at"`
 }
 
-func (s *ParentService) UpdateParent(
-	ctx context.Context,
-	kindergartenID, adminUserID, parentUserID uint64,
-	req UpdateParentReq,
-	ip, ua string,
-) (*updateParentResp, error) {
-	if kindergartenID == 0 {
-		return nil, fmt.Errorf("NO_KINDERGARTEN")
-	}
-	ur, err := s.roles.FindParentInKindergarten(ctx, parentUserID, kindergartenID)
-	if err != nil {
-		return nil, err
-	}
-	if ur == nil {
-		return nil, fmt.Errorf("NOT_FOUND")
-	}
-	prof, err := s.parents.FindProfile(ctx, kindergartenID, parentUserID)
-	if err != nil {
-		return nil, err
-	}
-	if prof == nil {
-		return nil, fmt.Errorf("NOT_FOUND")
-	}
-	u, err := s.users.FindByID(ctx, parentUserID)
-	if err != nil || u == nil {
-		return nil, fmt.Errorf("NOT_FOUND")
-	}
-	rows, err := s.buildStudentParentRows(ctx, kindergartenID, parentUserID, req.StudentBindings)
-	if err != nil {
-		return nil, err
-	}
-	u.Nickname = strings.TrimSpace(req.Nickname)
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// 普通资料编辑不拥有手机号，不能写回预读后由身份支持更正的号码。
-		if err := tx.Model(u).Update("nickname", u.Nickname).Error; err != nil {
+func (s *ParentService) UpdateParent(ctx context.Context, kindergartenID, adminUserID, parentUserID uint64, req UpdateParentReq, ip, ua string) (*updateParentResp, error) {
+	actor := rosterActor(kindergartenID, adminUserID, "parent", ip, ua)
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		kg, u, err := lockRosterTarget(tx, actor, parentUserID)
+		if err != nil {
 			return err
 		}
-		sub := tx.Model(&domain.Student{}).Select("id").Where("kindergarten_id = ?", kindergartenID)
-		if err := tx.Unscoped().Where("user_id = ? AND student_id IN (?)", parentUserID, sub).
-			Delete(&domain.StudentParent{}).Error; err != nil {
+		prof, err := repository.NewParentRepo(tx).FindProfile(ctx, kg.ID, u.ID)
+		if err != nil {
 			return err
 		}
-		for i := range rows {
-			rows[i].ID = 0
-			if err := tx.Create(&rows[i]).Error; err != nil {
+		if prof == nil {
+			return fmt.Errorf("NOT_FOUND")
+		}
+		rows, err := s.buildStudentParentRows(ctx, tx, kg.ID, u.ID, req.StudentBindings)
+		if err != nil {
+			return err
+		}
+		if nn := strings.TrimSpace(req.Nickname); nn != u.Nickname {
+			if err := exclusiveRosterUser(tx, kg.ID, "parent", u.ID); err != nil {
+				return err
+			}
+			if err := tx.Model(u).Update("nickname", nn).Error; err != nil {
 				return err
 			}
 		}
-		return nil
+		// Preserve unchanged binding IDs and their consent boundaries. Removed
+		// and replaced links cannot regain a previous class-share decision.
+		var previous []domain.StudentParent
+		if err := tx.Unscoped().Clauses(clause.Locking{Strength: "UPDATE"}).
+			Joins("JOIN students st ON st.id=student_parents.student_id AND st.kindergarten_id=? AND st.deleted_at IS NULL", kg.ID).
+			Where("student_parents.user_id=?", u.ID).Find(&previous).Error; err != nil {
+			return err
+		}
+		wanted := make(map[uint64]domain.StudentParent, len(rows))
+		for _, row := range rows {
+			wanted[row.StudentID] = row
+		}
+		changed := false
+		for _, row := range previous {
+			next, exists := wanted[row.StudentID]
+			if !row.DeletedAt.Valid && exists && next.Relation == row.Relation && next.IsPrimary == row.IsPrimary {
+				delete(wanted, row.StudentID)
+				continue
+			}
+			if row.DeletedAt.Valid && !exists {
+				continue
+			}
+			if err := tx.Unscoped().Delete(&domain.StudentParent{}, row.ID).Error; err != nil {
+				return err
+			}
+			changed = true
+		}
+		for _, row := range wanted {
+			if err := tx.Create(&row).Error; err != nil {
+				return err
+			}
+			changed = true
+		}
+		if changed && kg.AppChannel == domain.AppChannelDedicated {
+			if err := touchCurrentMember(ctx, tx, kg.ID, "parent", u.ID); err != nil {
+				return err
+			}
+		}
+		return contactAudit(ctx, tx, actor, "parent", u.ID, "update", fmt.Sprintf(`{"nickname":%q,"bindings_changed":%t}`, redact.Name(u.Nickname), changed))
 	})
 	if err != nil {
 		return nil, err
 	}
-	u3, _ := s.users.FindByID(ctx, parentUserID)
-	updated := time.Now().UTC().Format(time.RFC3339)
-	if u3 != nil {
-		updated = u3.UpdatedAt.UTC().Format(time.RFC3339)
-	}
-	s.logOp(ctx, kindergartenID, adminUserID, "parents", "update", "parent", parentUserID,
-		fmt.Sprintf(`{"nickname":%q}`, redact.Name(u.Nickname)), ip, ua)
-	return &updateParentResp{ID: parentUserID, UpdatedAt: updated}, nil
+	return &updateParentResp{ID: parentUserID, UpdatedAt: time.Now().UTC().Format(time.RFC3339)}, nil
 }
 
 type UpdateParentStatusReq struct {
@@ -474,45 +504,18 @@ type UpdateParentStatusResp struct {
 	UpdatedAt   string `json:"updated_at"`
 }
 
-func (s *ParentService) UpdateParentStatus(
-	ctx context.Context,
-	kindergartenID, adminUserID, parentUserID uint64,
-	req UpdateParentStatusReq,
-	ip, ua string,
-) (*UpdateParentStatusResp, error) {
-	if kindergartenID == 0 {
-		return nil, fmt.Errorf("NO_KINDERGARTEN")
-	}
-	if req.Status != 1 && req.Status != 2 {
-		return nil, fmt.Errorf("INVALID_STATUS")
-	}
-	ur, err := s.roles.FindParentInKindergarten(ctx, parentUserID, kindergartenID)
+func (s *ParentService) UpdateParentStatus(ctx context.Context, kindergartenID, adminUserID, uid uint64, req UpdateParentStatusReq, ip, ua string) (*UpdateParentStatusResp, error) {
+	updated, err := updateRosterStatus(ctx, s.db, rosterActor(kindergartenID, adminUserID, "parent", ip, ua), uid, req.Status, req.Reason)
 	if err != nil {
 		return nil, err
 	}
-	if ur == nil {
-		return nil, fmt.Errorf("NOT_FOUND")
-	}
-	prof, err := s.parents.FindProfile(ctx, kindergartenID, parentUserID)
-	if err != nil {
-		return nil, err
-	}
-	if prof == nil {
-		return nil, fmt.Errorf("NOT_FOUND")
-	}
-	prof.Status = req.Status
-	if err := s.parents.SaveProfile(ctx, prof); err != nil {
-		return nil, err
-	}
-	detail := fmt.Sprintf(`{"status":%d,"reason":%q}`, req.Status, req.Reason)
-	s.logOp(ctx, kindergartenID, adminUserID, "parents", "update_status", "parent", parentUserID, detail, ip, ua)
-	return &UpdateParentStatusResp{
-		ID: parentUserID, Status: prof.Status, StatusLabel: parentStatusLabel(prof.Status),
-		UpdatedAt: prof.UpdatedAt.UTC().Format(time.RFC3339),
-	}, nil
+	return &UpdateParentStatusResp{ID: uid, Status: req.Status, StatusLabel: parentStatusLabel(req.Status), UpdatedAt: updated.UTC().Format(time.RFC3339)}, nil
 }
 
 func IsParentClientErr(err error) bool {
+	if isContactError(err) {
+		return true
+	}
 	if err == nil {
 		return false
 	}

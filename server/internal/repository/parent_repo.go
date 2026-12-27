@@ -22,17 +22,25 @@ func (r *ParentRepo) parentListQuery(
 	kindergartenID uint64,
 	keyword string,
 	classID *uint64,
+	canManage bool,
 ) *gorm.DB {
 	q := r.db.WithContext(ctx).Model(&domain.User{}).
-		Joins("INNER JOIN user_roles ur ON ur.user_id = users.id AND ur.role = ? AND ur.kindergarten_id = ?", "parent", kindergartenID).
-		Joins("INNER JOIN parent_profiles pp ON pp.user_id = users.id AND pp.kindergarten_id = ?", kindergartenID)
+		Joins("INNER JOIN user_roles ur ON ur.user_id = users.id AND ur.role = ? AND ur.kindergarten_id = ? AND ur.deleted_at IS NULL", "parent", kindergartenID).
+		Joins("INNER JOIN parent_profiles pp ON pp.user_id = users.id AND pp.kindergarten_id = ? AND pp.deleted_at IS NULL", kindergartenID)
 	if keyword != "" {
 		kw := "%" + keyword + "%"
-		q = q.Where("users.nickname LIKE ? OR users.phone LIKE ? OR pp.real_name LIKE ?", kw, kw, kw)
+		phone := rosterPhoneSQL
+		if !canManage {
+			// Preserve the shared directory's existing phone lookup. A dedicated
+			// viewer may only search digits already visible on the roster.
+			phone = "CASE WHEN rk.app_channel='dedicated' THEN CONCAT(LEFT(dc.phone,3),'****',RIGHT(dc.phone,4)) WHEN rk.app_channel='shared' THEN users.phone END"
+		}
+		q = rosterPhoneSearch(q, kindergartenID, domain.ClientRoleParent).
+			Where("users.nickname LIKE ? OR "+phone+" LIKE ? OR pp.real_name LIKE ?", kw, kw, kw)
 	}
 	if classID != nil && *classID > 0 {
-		q = q.Joins("INNER JOIN student_parents sp ON sp.user_id = users.id").
-			Joins("INNER JOIN students s ON s.id = sp.student_id AND s.kindergarten_id = ? AND s.class_id = ?", kindergartenID, *classID)
+		q = q.Joins("INNER JOIN student_parents sp ON sp.user_id = users.id AND sp.deleted_at IS NULL").
+			Joins("INNER JOIN students s ON s.id = sp.student_id AND s.kindergarten_id = ? AND s.class_id = ? AND s.deleted_at IS NULL", kindergartenID, *classID)
 	}
 	return q
 }
@@ -43,9 +51,10 @@ func (r *ParentRepo) ListParentUserIDs(
 	kindergartenID uint64,
 	keyword string,
 	classID *uint64,
+	canManage bool,
 	offset, limit int,
 ) ([]uint64, int64, error) {
-	q := r.parentListQuery(ctx, kindergartenID, keyword, classID).Distinct("users.id").Order("users.id DESC")
+	q := r.parentListQuery(ctx, kindergartenID, keyword, classID, canManage).Distinct("users.id").Order("users.id DESC")
 	var all []uint64
 	if err := q.Pluck("users.id", &all).Error; err != nil {
 		return nil, 0, err
@@ -98,8 +107,8 @@ func (r *ParentRepo) ListStudentParentsForUsersInKindergarten(
 	var list []domain.StudentParent
 	err := r.db.WithContext(ctx).
 		Preload("Student").
-		Preload("Student.Class").
-		Joins("INNER JOIN students s ON s.id = student_parents.student_id AND s.kindergarten_id = ?", kindergartenID).
+		Preload("Student.Class", "kindergarten_id = ?", kindergartenID).
+		Joins("INNER JOIN students s ON s.id = student_parents.student_id AND s.kindergarten_id = ? AND s.deleted_at IS NULL", kindergartenID).
 		Where("student_parents.user_id IN ?", userIDs).
 		Order("student_parents.user_id ASC, student_parents.student_id ASC").
 		Find(&list).Error

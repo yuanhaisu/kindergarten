@@ -19,9 +19,8 @@ type ClassRepository interface {
 	CountStudentsByClassIDs(ctx context.Context, kindergartenID uint64, classIDs []uint64) (map[uint64]int64, error)
 	ListTeachersByClassIDs(ctx context.Context, classIDs []uint64) ([]domain.ClassTeacher, error)
 	CreateClassWithTeachers(ctx context.Context, class *domain.Class, teachers []domain.ClassTeacher) error
-	Save(ctx context.Context, c *domain.Class) error
-	Delete(ctx context.Context, kindergartenID, classID uint64) error
-	ReplaceClassTeachers(ctx context.Context, classID uint64, teachers []domain.ClassTeacher) error
+	UpdateClassWithTeachers(ctx context.Context, class *domain.Class, teachers []domain.ClassTeacher) error
+	DeleteClassWithTeachers(ctx context.Context, kindergartenID, classID uint64) error
 	ListStudentsPreview(ctx context.Context, kindergartenID, classID uint64, limit int) ([]domain.Student, error)
 	CountStudentsInClassWithIDs(ctx context.Context, kindergartenID, classID uint64, studentIDs []uint64) (int64, error)
 	UpdateStudentsClass(ctx context.Context, kindergartenID, fromClassID, toClassID uint64, studentIDs []uint64) (int64, error)
@@ -367,8 +366,7 @@ func (s *ClassService) buildClassTeachers(
 			return nil, fmt.Errorf("DUPLICATE_TEACHER")
 		}
 		seen[r.UserID] = struct{}{}
-		// 必须校验归属，而不是只查用户是否存在：User 没有 kindergarten_id，
-		// class_teachers 也没有，这一层是防止跨园指派的唯一防线。
+		// 预检本园角色，仓储在园所和班级加锁后复核。
 		ur, err := s.roles.FindTeacherInKindergarten(ctx, r.UserID, kindergartenID)
 		if err != nil {
 			return nil, err
@@ -429,10 +427,7 @@ func (s *ClassService) UpdateClass(
 	c.Name = req.Name
 	c.Grade = req.Grade
 	c.Capacity = req.Capacity
-	if err := s.classRepo.Save(ctx, c); err != nil {
-		return nil, err
-	}
-	if err := s.classRepo.ReplaceClassTeachers(ctx, classID, teachers); err != nil {
+	if err := s.classRepo.UpdateClassWithTeachers(ctx, c, teachers); err != nil {
 		return nil, err
 	}
 	s.logOp(ctx, kindergartenID, userID, "classes", "update", "class", classID,
@@ -446,24 +441,7 @@ func (s *ClassService) DeleteClass(ctx context.Context, kindergartenID, userID, 
 	if kindergartenID == 0 {
 		return fmt.Errorf("NO_KINDERGARTEN")
 	}
-	c, err := s.classRepo.FindByID(ctx, kindergartenID, classID)
-	if err != nil {
-		return err
-	}
-	if c == nil {
-		return fmt.Errorf("NOT_FOUND")
-	}
-	n, err := s.classRepo.CountStudentsInClass(ctx, kindergartenID, classID)
-	if err != nil {
-		return err
-	}
-	if n > 0 {
-		return fmt.Errorf("CLASS_NOT_EMPTY")
-	}
-	if err := s.classRepo.ReplaceClassTeachers(ctx, classID, nil); err != nil {
-		return err
-	}
-	if err := s.classRepo.Delete(ctx, kindergartenID, classID); err != nil {
+	if err := s.classRepo.DeleteClassWithTeachers(ctx, kindergartenID, classID); err != nil {
 		return err
 	}
 	s.logOp(ctx, kindergartenID, userID, "classes", "delete", "class", classID, "{}", ip, ua)

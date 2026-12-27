@@ -63,15 +63,18 @@ var adminRoutePermission = map[string]string{
 	"DELETE /api/v1/admin/students/:id/faces/:faceId": "student:manage",
 
 	// teachers
-	"GET /api/v1/admin/teachers":                       "teacher:view",
-	"POST /api/v1/admin/teachers":                      "teacher:manage",
-	"GET /api/v1/admin/teachers/:id":                   "teacher:view",
-	"PUT /api/v1/admin/teachers/:id":                   "teacher:manage",
-	"DELETE /api/v1/admin/teachers/:id":                "teacher:manage",
-	"PUT /api/v1/admin/teachers/:id/status":            "teacher:manage",
-	"GET /api/v1/admin/teachers/:id/invitation":        "teacher:view",
-	"POST /api/v1/admin/teachers/:id/invitation":       "teacher:manage",
-	"GET /api/v1/admin/teachers/:id/invitation/qrcode": "teacher:view",
+	"GET /api/v1/admin/teachers":                                "teacher:view",
+	"POST /api/v1/admin/teachers":                               "teacher:manage",
+	"GET /api/v1/admin/teachers/:id":                            "teacher:view",
+	"PUT /api/v1/admin/teachers/:id":                            "teacher:manage",
+	"DELETE /api/v1/admin/teachers/:id":                         "teacher:manage",
+	"PUT /api/v1/admin/teachers/:id/status":                     "teacher:manage",
+	"GET /api/v1/admin/teachers/:id/invitation":                 "teacher:manage",
+	"POST /api/v1/admin/teachers/:id/invitation":                "teacher:manage",
+	"GET /api/v1/admin/teachers/:id/invitation/qrcode":          "teacher:manage",
+	"GET /api/v1/admin/teachers/:id/support":                    "teacher:manage",
+	"DELETE /api/v1/admin/teachers/:id/identities/:identity_id": "teacher:manage",
+	"POST /api/v1/admin/teachers/:id/contact/confirm":           "teacher:manage",
 
 	// parents
 	"GET /api/v1/admin/parents":            "parent:view",
@@ -82,8 +85,9 @@ var adminRoutePermission = map[string]string{
 	// 身份支持（#172）：解绑客户端身份属于账号管理写操作。
 	"DELETE /api/v1/admin/parents/:id/identities/:identity_id": "parent:manage",
 	// 身份支持（#172）：支持视图读取与手机号更正同属家长账号管理。
-	"GET /api/v1/admin/parents/:id/support": "parent:manage",
-	"PUT /api/v1/admin/parents/:id/phone":   "parent:manage",
+	"GET /api/v1/admin/parents/:id/support":          "parent:manage",
+	"PUT /api/v1/admin/parents/:id/phone":            "parent:manage",
+	"POST /api/v1/admin/parents/:id/contact/confirm": "parent:manage",
 
 	// settings / kindergarten —— 园所配置
 	"GET /api/v1/admin/settings":                   "system:kindergarten",
@@ -276,6 +280,24 @@ var adminRoutePermission = map[string]string{
 	"GET /api/v1/admin/diet/plans/:id/analysis/export": "diet:export",
 }
 
+const teacherManagementKey = "admin.teacher.manage"
+const parentManagementKey = "admin.parent.manage"
+const dualManagementKey = "admin.parent.and.teacher.manage"
+
+// CanManageBothRoles is derived solely from the logged-in operator's
+// permission snapshot, never from a role or boolean in the request.
+func CanManageBothRoles(c *gin.Context) bool { return c.GetBool(dualManagementKey) }
+
+// CanManageTeacher uses the same permission snapshot as the route check.
+// Missing permission context never grants access to private profile fields.
+func CanManageTeacher(c *gin.Context) bool {
+	return c.GetBool(teacherManagementKey)
+}
+
+func CanManageParent(c *gin.Context) bool {
+	return c.GetBool(parentManagementKey)
+}
+
 // RequirePermission 按登记表强制管理端接口权限，挂在 adminG 组上（AuthJWT/CasbinRBAC 之后）。
 // 缺码 403；登记表缺项一律拒绝并留痕（fail-closed）。
 func RequirePermission(resolver PermissionResolver) gin.HandlerFunc {
@@ -315,6 +337,15 @@ func RequirePermission(resolver PermissionResolver) gin.HandlerFunc {
 			return
 		}
 		if wildcard || codeIn(codes, code) {
+			if code == "teacher:manage" || code == "parent:manage" {
+				c.Set(dualManagementKey, wildcard || (codeIn(codes, "teacher:manage") && codeIn(codes, "parent:manage")))
+			}
+			if code == "teacher:view" || code == "teacher:manage" {
+				c.Set(teacherManagementKey, wildcard || codeIn(codes, "teacher:manage"))
+			}
+			if code == "parent:view" || code == "parent:manage" {
+				c.Set(parentManagementKey, wildcard || codeIn(codes, "parent:manage"))
+			}
 			c.Next()
 			return
 		}

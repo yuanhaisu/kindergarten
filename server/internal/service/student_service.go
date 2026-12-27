@@ -3,14 +3,17 @@ package service
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/xuri/excelize/v2"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
@@ -347,6 +350,14 @@ func (s *StudentService) GetStudent(ctx context.Context, kindergartenID, student
 	if !st.EnrollDate.IsZero() {
 		ed = st.EnrollDate.Format("2006-01-02")
 	}
+	ids := make([]uint64, 0, len(par))
+	for _, p := range par {
+		ids = append(ids, p.UserID)
+	}
+	roster, err := loadRoster(ctx, s.db, kindergartenID, "parent", ids)
+	if err != nil {
+		return nil, err
+	}
 	parents := make([]studentParentDetail, 0, len(par))
 	for _, p := range par {
 		item := studentParentDetail{
@@ -357,7 +368,7 @@ func (s *StudentService) GetStudent(ctx context.Context, kindergartenID, student
 		}
 		if p.User != nil {
 			item.Name = p.User.Nickname
-			item.Phone = p.User.Phone
+			item.Phone, _ = roster.forUser(p.User)
 			item.Avatar = p.User.Avatar
 			item.IDCardNumber = p.User.IDCardNumber
 		}
@@ -394,6 +405,7 @@ func (s *StudentService) GetStudent(ctx context.Context, kindergartenID, student
 // --- create ---
 
 type createParentItem struct {
+	ParentUserID uint64 `json:"parent_user_id"`
 	Name         string `json:"name" binding:"required"`
 	Phone        string `json:"phone" binding:"required"`
 	Relation     string `json:"relation" binding:"required"`
@@ -428,12 +440,15 @@ func validParentRelation(rel string) bool {
 	}
 }
 
-func validateParents(parents []createParentItem) error {
+func validateParents(parents []createParentItem, dedicated bool) error {
 	if len(parents) == 0 {
 		return fmt.Errorf("PARENTS_REQUIRED")
 	}
 	seen := make(map[string]struct{}, len(parents))
 	for _, p := range parents {
+		if dedicated {
+			p.Phone = domain.NormalizeDedicatedPhone(p.Phone)
+		}
 		if !phoneReStudent.MatchString(p.Phone) {
 			return fmt.Errorf("INVALID_PHONE")
 		}
@@ -451,7 +466,8 @@ func validateParents(parents []createParentItem) error {
 func (s *StudentService) persistStudentWithParentsInTx(
 	ctx context.Context,
 	tx *gorm.DB,
-	kindergartenID uint64,
+	kindergartenID, adminUserID uint64,
+	ip, ua string,
 	kg *domain.Kindergarten,
 	st *domain.Student,
 	parents []createParentItem,
@@ -460,21 +476,41 @@ func (s *StudentService) persistStudentWithParentsInTx(
 	if err != nil {
 		return err
 	}
+	locked, err := contactGarden(tx, kindergartenID, true)
+	if err != nil {
+		return err
+	}
+	if locked.AppChannel != kg.AppChannel {
+		return ErrDedicatedContactChanged
+	}
+	if err := repository.LockClassIDs(tx, kindergartenID, []uint64{st.ClassID}); err != nil {
+		return err
+	}
 	st.StudentNo = number
 	if err := tx.Create(st).Error; err != nil {
 		return err
 	}
 	for _, p := range parents {
-		// 统一账号解析（#164）：同一活跃手机号始终落到同一账号；
-		// 已存在账号的昵称/头像/性别/身份证号/密码一律不改写——这里只是把新学生
-		// 挂到既有家长账号上，不能借导入覆盖别人已维护的资料。
-		// 预建账号不写密码（#174）：家长只能通过微信登录，默认口令即提权入口。
-		u, _, err := s.users.WithDB(tx).FindOrCreateByPhone(ctx, p.Phone, repository.UserProfileDefaults{
-			Nickname:     p.Name,
-			IDCardNumber: strings.TrimSpace(p.IDCardNumber),
-		})
+		u, contact, err := resolveRosterUser(ctx, tx, locked, "parent", p.Phone, repository.UserProfileDefaults{Nickname: p.Name, IDCardNumber: strings.TrimSpace(p.IDCardNumber)}, true, p.ParentUserID)
 		if err != nil {
 			return err
+		}
+		if contact != nil {
+			profile := domain.ParentProfile{UserID: u.ID, KindergartenID: kindergartenID, RealName: strings.TrimSpace(p.Name), Status: 1}
+			if err := tx.Create(&profile).Error; err != nil {
+				return err
+			}
+			if err := registrationAudit(ctx, tx, kindergartenID, adminUserID, ip, ua, contact); err != nil {
+				return err
+			}
+		} else if locked.AppChannel == domain.AppChannelDedicated {
+			if err := repository.NewDedicatedContactRepo(tx).Touch(ctx, kindergartenID, "parent", u.ID); err != nil {
+				return err
+			}
+			actor := SupportActor{Kind: SupportActorAdmin, KindergartenID: kindergartenID, AdminUserID: adminUserID, IP: ip, UserAgent: ua}
+			if err := contactAudit(ctx, tx, actor, "parent", u.ID, "link_child", fmt.Sprintf("student_id=%d", st.ID)); err != nil {
+				return err
+			}
 		}
 		ur, err := repository.NewUserRoleRepo(tx).FindParentInKindergarten(ctx, u.ID, kindergartenID)
 		if err != nil {
@@ -514,9 +550,6 @@ func (s *StudentService) CreateStudent(
 	if kindergartenID == 0 {
 		return nil, fmt.Errorf("NO_KINDERGARTEN")
 	}
-	if err := validateParents(req.Parents); err != nil {
-		return nil, err
-	}
 	cl, err := s.classes.FindByID(ctx, kindergartenID, req.ClassID)
 	if err != nil {
 		return nil, err
@@ -539,6 +572,9 @@ func (s *StudentService) CreateStudent(
 	if kg == nil {
 		return nil, fmt.Errorf("KINDERGARTEN_NOT_FOUND")
 	}
+	if err := validateParents(req.Parents, kg.AppChannel == domain.AppChannelDedicated); err != nil {
+		return nil, err
+	}
 	st := &domain.Student{
 		KindergartenID: kindergartenID,
 		ClassID:        req.ClassID,
@@ -552,7 +588,7 @@ func (s *StudentService) CreateStudent(
 		Status:         1,
 	}
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return s.persistStudentWithParentsInTx(ctx, tx, kindergartenID, kg, st, req.Parents)
+		return s.persistStudentWithParentsInTx(ctx, tx, kindergartenID, userID, ip, ua, kg, st, req.Parents)
 	})
 	if err != nil {
 		return nil, err
@@ -580,75 +616,81 @@ type updateStudentResp struct {
 	UpdatedAt string `json:"updated_at"`
 }
 
-func (s *StudentService) UpdateStudent(
-	ctx context.Context,
-	kindergartenID, userID, studentID uint64,
-	req UpdateStudentReq,
-	ip, ua string,
-) (*updateStudentResp, error) {
-	if kindergartenID == 0 {
-		return nil, fmt.Errorf("NO_KINDERGARTEN")
-	}
-	st, err := s.students.FindByID(ctx, kindergartenID, studentID)
-	if err != nil {
-		return nil, err
-	}
-	if st == nil {
-		return nil, fmt.Errorf("NOT_FOUND")
-	}
-	if strings.TrimSpace(req.Name) == "" {
-		return nil, fmt.Errorf("INVALID_NAME")
-	}
-	if req.ClassID > 0 && req.ClassID != st.ClassID {
-		cl, err := s.classes.FindByID(ctx, kindergartenID, req.ClassID)
+// Serialize member revocation with student edits, imports and enrollment.
+// This also avoids writing a stale whole Student over a concurrent status change.
+func (s *StudentService) changeStudent(ctx context.Context, kgID, studentID uint64, deleting bool, change func(*gorm.DB, *domain.Student) (bool, error)) (*domain.Student, error) {
+	var student domain.Student
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		kg, err := contactGarden(tx, kgID, true)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		if cl == nil {
-			return nil, fmt.Errorf("CLASS_NOT_FOUND")
+		err = tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("kindergarten_id=? AND id=?", kgID, studentID).Take(&student).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return fmt.Errorf("NOT_FOUND")
 		}
-		st.ClassID = req.ClassID
-	}
-	st.Name = strings.TrimSpace(req.Name)
-	st.HealthNote = req.HealthNote
-	st.Address = req.Address
-	// 编辑不带状态：status_changed_at 只由 UpdateStudentStatus 维护，
-	// 这里整行 Save 会把它原样写回，不会把毕业/退学时间刷新成编辑时间。
-	if err := s.students.Save(ctx, st); err != nil {
+		if err != nil {
+			return err
+		}
+		if deleting && kg.AppChannel == domain.AppChannelDedicated {
+			if err := repository.NewDedicatedContactRepo(tx).TouchGuardians(ctx, kgID, []uint64{studentID}); err != nil {
+				return err
+			}
+		}
+		changed, err := change(tx, &student)
+		if err != nil {
+			return err
+		}
+		if changed && kg.AppChannel == domain.AppChannelDedicated {
+			return repository.NewDedicatedContactRepo(tx).TouchGuardians(ctx, kgID, []uint64{studentID})
+		}
+		return nil
+	})
+	return &student, err
+}
+
+func (s *StudentService) UpdateStudent(ctx context.Context, kindergartenID, userID, studentID uint64, req UpdateStudentReq, ip, ua string) (*updateStudentResp, error) {
+	st, err := s.changeStudent(ctx, kindergartenID, studentID, false, func(tx *gorm.DB, st *domain.Student) (bool, error) {
+		name := strings.TrimSpace(req.Name)
+		if name == "" {
+			return false, fmt.Errorf("INVALID_NAME")
+		}
+		move := req.ClassID > 0 && req.ClassID != st.ClassID
+		updates := map[string]any{"name": name, "address": req.Address, "health_note": req.HealthNote}
+		if move {
+			if err := repository.LockClassIDs(tx, kindergartenID, []uint64{req.ClassID}); err != nil {
+				return false, err
+			}
+			updates["class_id"] = req.ClassID
+		}
+		return move, tx.Model(st).Updates(updates).Error
+	})
+	if err != nil {
 		return nil, err
 	}
 	s.logOp(ctx, kindergartenID, userID, "students", "update", "student", st.ID,
 		fmt.Sprintf(`{"name":%q,"class_id":%d}`, redact.Name(st.Name), st.ClassID), ip, ua)
-	return &updateStudentResp{
-		ID:        st.ID,
-		UpdatedAt: st.UpdatedAt.UTC().Format(time.RFC3339),
-	}, nil
+	return &updateStudentResp{ID: st.ID, UpdatedAt: st.UpdatedAt.UTC().Format(time.RFC3339)}, nil
 }
 
 func (s *StudentService) DeleteStudent(ctx context.Context, kindergartenID, userID, studentID uint64, ip, ua string) error {
-	if kindergartenID == 0 {
-		return fmt.Errorf("NO_KINDERGARTEN")
-	}
-	st, err := s.students.FindByID(ctx, kindergartenID, studentID)
+	st, err := s.changeStudent(ctx, kindergartenID, studentID, true, func(tx *gorm.DB, st *domain.Student) (bool, error) {
+		repo := repository.NewStudentRepo(tx)
+		if err := repo.UnscopedDeleteParentsByStudent(ctx, st.ID); err != nil {
+			return false, err
+		}
+		if err := repo.UnscopedDeletePickupVerificationsByStudent(ctx, st.ID); err != nil {
+			return false, err
+		}
+		if err := repo.UnscopedDeletePickupAuthsByStudent(ctx, st.ID); err != nil {
+			return false, err
+		}
+		if err := repo.UnscopedDeletePickupQRCodesByStudent(ctx, st.ID); err != nil {
+			return false, err
+		}
+		return false, repo.Delete(ctx, kindergartenID, st.ID)
+	})
 	if err != nil {
-		return err
-	}
-	if st == nil {
-		return fmt.Errorf("NOT_FOUND")
-	}
-	if err := s.students.UnscopedDeleteParentsByStudent(ctx, studentID); err != nil {
-		return err
-	}
-	if err := s.students.UnscopedDeletePickupVerificationsByStudent(ctx, studentID); err != nil {
-		return err
-	}
-	if err := s.students.UnscopedDeletePickupAuthsByStudent(ctx, studentID); err != nil {
-		return err
-	}
-	if err := s.students.UnscopedDeletePickupQRCodesByStudent(ctx, studentID); err != nil {
-		return err
-	}
-	if err := s.students.Delete(ctx, kindergartenID, studentID); err != nil {
 		return err
 	}
 	s.logOp(ctx, kindergartenID, userID, "students", "delete", "student", studentID,
@@ -668,39 +710,23 @@ type UpdateStudentStatusResp struct {
 	UpdatedAt   string `json:"updated_at"`
 }
 
-func (s *StudentService) UpdateStudentStatus(
-	ctx context.Context,
-	kindergartenID, userID, studentID uint64,
-	req UpdateStudentStatusReq,
-	ip, ua string,
-) (*UpdateStudentStatusResp, error) {
-	if kindergartenID == 0 {
-		return nil, fmt.Errorf("NO_KINDERGARTEN")
-	}
-	st, err := s.students.FindByID(ctx, kindergartenID, studentID)
+func (s *StudentService) UpdateStudentStatus(ctx context.Context, kindergartenID, userID, studentID uint64, req UpdateStudentStatusReq, ip, ua string) (*UpdateStudentStatusResp, error) {
+	st, err := s.changeStudent(ctx, kindergartenID, studentID, false, func(tx *gorm.DB, st *domain.Student) (bool, error) {
+		if req.Status < 0 || req.Status > 3 {
+			return false, fmt.Errorf("INVALID_STATUS")
+		}
+		if req.Status == st.Status {
+			return false, nil
+		}
+		applyStudentStatusChange(st, req.Status, time.Now())
+		return true, tx.Model(st).Updates(map[string]any{"status": st.Status, "status_changed_at": st.StatusChangedAt}).Error
+	})
 	if err != nil {
-		return nil, err
-	}
-	if st == nil {
-		return nil, fmt.Errorf("NOT_FOUND")
-	}
-	if req.Status < 0 || req.Status > 3 {
-		return nil, fmt.Errorf("INVALID_STATUS")
-	}
-	// 状态时间与状态在同一个实体上改，随 Save 一次落库；
-	// 状态没变时保留原时间戳（见 applyStudentStatusChange）。
-	applyStudentStatusChange(st, req.Status, time.Now())
-	if err := s.students.Save(ctx, st); err != nil {
 		return nil, err
 	}
 	detail := fmt.Sprintf(`{"status":%d,"reason":%q}`, req.Status, req.Reason)
 	s.logOp(ctx, kindergartenID, userID, "students", "update_status", "student", st.ID, detail, ip, ua)
-	return &UpdateStudentStatusResp{
-		ID:          st.ID,
-		Status:      st.Status,
-		StatusLabel: statusLabel(st.Status),
-		UpdatedAt:   st.UpdatedAt.UTC().Format(time.RFC3339),
-	}, nil
+	return &UpdateStudentStatusResp{ID: st.ID, Status: st.Status, StatusLabel: statusLabel(st.Status), UpdatedAt: st.UpdatedAt.UTC().Format(time.RFC3339)}, nil
 }
 
 func genderLabel(g int8) string {
@@ -872,6 +898,17 @@ func (s *StudentService) ImportStudentsExcel(
 			fail("班级不能为空")
 			continue
 		}
+		var existingID uint64
+		if kg.AppChannel == domain.AppChannelDedicated {
+			phone = domain.NormalizeDedicatedPhone(phone)
+			if len(r) > 5 && strings.TrimSpace(r[5]) != "" {
+				existingID, err = strconv.ParseUint(strings.TrimSpace(r[5]), 10, 64)
+				if err != nil || existingID == 0 {
+					fail("请核对园内家长 ID")
+					continue
+				}
+			}
+		}
 		if !phoneReStudent.MatchString(phone) {
 			fail("手机号格式错误")
 			continue
@@ -907,16 +944,21 @@ func (s *StudentService) ImportStudentsExcel(
 			st.EnrollDate = ed
 		}
 		parents := []createParentItem{{
-			Name:      parentName,
-			Phone:     phone,
-			Relation:  string(domain.RelationFather),
-			IsPrimary: true,
+			Name:         parentName,
+			ParentUserID: existingID,
+			Phone:        phone,
+			Relation:     string(domain.RelationFather),
+			IsPrimary:    true,
 		}}
 		err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			return s.persistStudentWithParentsInTx(ctx, tx, kindergartenID, kg, st, parents)
+			return s.persistStudentWithParentsInTx(ctx, tx, kindergartenID, userID, ip, ua, kg, st, parents)
 		})
 		if err != nil {
-			fail("保存失败")
+			if errors.Is(err, ErrDedicatedContactReview) {
+				fail("请核对本园家长 ID 与已确认手机号，或在家长详情关联孩子")
+			} else {
+				fail("保存失败")
+			}
 			continue
 		}
 		out.SuccessCount++
@@ -928,6 +970,9 @@ func (s *StudentService) ImportStudentsExcel(
 
 // IsStudentClientErr 业务校验类错误（4xx 提示）。
 func IsStudentClientErr(err error) bool {
+	if isContactError(err) {
+		return true
+	}
 	if err == nil {
 		return false
 	}

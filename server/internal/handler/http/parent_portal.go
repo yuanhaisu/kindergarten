@@ -1586,6 +1586,8 @@ func (h *Handler) ParentBindStudent(c *gin.Context) {
 	data, err := h.parentPortalSvc.BindStudent(c.Request.Context(), pc, req.StudentNo)
 	if err != nil {
 		switch {
+		case errors.Is(err, service.ErrParentForbidden):
+			response.ErrForbidden(c, "请联系园方核实孩子与家长的关系")
 		case errors.Is(err, service.ErrParentStudentNotFound):
 			response.ErrNotFound(c, "学号无效，请向老师确认孩子的学号后重新输入。")
 		case errors.Is(err, service.ErrParentStudentAlreadyBound):

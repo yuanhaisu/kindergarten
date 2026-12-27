@@ -4794,6 +4794,22 @@ func (s *ParentPortalService) BindStudent(ctx context.Context, pc *ParentPortalC
 	var student domain.Student
 	sp := domain.StudentParent{UserID: pc.UserID, Relation: domain.RelationOther}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 只有共享园保留学号自助绑定。先锁定本园通道与家长角色，避免园方
+		// 改变通道或撤销成员后，旧请求仍能新增或恢复关系，也不泄露学号是否存在。
+		var kg domain.Kindergarten
+		err := tx.Clauses(clause.Locking{Strength: "SHARE"}).
+			Select("kindergartens.app_channel").
+			Joins("JOIN user_roles ur ON ur.kindergarten_id = kindergartens.id AND ur.user_id = ? AND ur.role = 'parent' AND ur.deleted_at IS NULL", pc.UserID).
+			Where("kindergartens.id = ?", pc.KindergartenID).Take(&kg).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrParentForbidden
+		}
+		if err != nil {
+			return err
+		}
+		if kg.AppChannel != domain.AppChannelShared {
+			return ErrParentForbidden
+		}
 		var matches []domain.Student
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("student_no = ? AND kindergarten_id = ?", studentNo, pc.KindergartenID).Limit(2).Find(&matches).Error; err != nil {
 			return err
@@ -4807,7 +4823,7 @@ func (s *ParentPortalService) BindStudent(ctx context.Context, pc *ParentPortalC
 		student = matches[0]
 		sp.StudentID = student.ID
 		var existing domain.StudentParent
-		err := tx.Unscoped().Clauses(clause.Locking{Strength: "UPDATE"}).Where("student_id = ? AND user_id = ?", student.ID, pc.UserID).First(&existing).Error
+		err = tx.Unscoped().Clauses(clause.Locking{Strength: "UPDATE"}).Where("student_id = ? AND user_id = ?", student.ID, pc.UserID).First(&existing).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return tx.Create(&sp).Error
 		}
@@ -4848,15 +4864,21 @@ func (s *ParentPortalService) BindStudent(ctx context.Context, pc *ParentPortalC
 }
 
 func (s *ParentPortalService) UnbindStudent(ctx context.Context, pc *ParentPortalContext, id uint64) error {
-	students := s.db.WithContext(ctx).Model(&domain.Student{}).Select("id").Where("kindergarten_id = ?", pc.KindergartenID)
-	res := s.db.WithContext(ctx).Where("student_id = ? AND user_id = ? AND student_id IN (?)", id, pc.UserID, students).Delete(&domain.StudentParent{})
-	if res.Error != nil {
-		return res.Error
-	}
-	if res.RowsAffected == 0 {
+	if pc == nil || pc.KindergartenID == 0 || pc.UserID == 0 || id == 0 {
 		return ErrParentNotFound
 	}
-	return nil
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		students := tx.Model(&domain.Student{}).Select("id").Where("kindergarten_id = ?", pc.KindergartenID).
+			Where("EXISTS (SELECT 1 FROM kindergartens k WHERE k.id=students.kindergarten_id AND k.app_channel='shared' AND k.deleted_at IS NULL)")
+		res := tx.Where("student_id = ? AND user_id = ? AND student_id IN (?)", id, pc.UserID, students).Delete(&domain.StudentParent{})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return ErrParentNotFound
+		}
+		return nil
+	})
 }
 
 // ==================== Settings ====================
@@ -5356,7 +5378,7 @@ func (s *ParentPortalService) ListHealthRecords(ctx context.Context, pc *ParentP
 // ==================== Student Profile ====================
 
 func (s *ParentPortalService) GetStudentProfile(ctx context.Context, pc *ParentPortalContext) (map[string]any, error) {
-	if pc.CurrentStudent == nil {
+	if pc.CurrentStudent == nil || pc.KindergartenID == 0 || pc.CurrentStudent.KindergartenID != pc.KindergartenID {
 		return nil, ErrParentInvalidParams
 	}
 	cn := ""
@@ -5381,6 +5403,14 @@ func (s *ParentPortalService) GetStudentProfile(ctx context.Context, pc *ParentP
 	parents := make([]map[string]any, 0)
 	contactsStatus := "ok"
 	sps, err := s.students.ListParentsWithUser(ctx, pc.CurrentStudent.ID)
+	var roster contactRoster
+	if err == nil && len(sps) > 0 {
+		ids := make([]uint64, 0, len(sps))
+		for _, sp := range sps {
+			ids = append(ids, sp.UserID)
+		}
+		roster, err = loadPortalRoster(ctx, s.db, pc.KindergartenID, domain.ClientRoleParent, ids)
+	}
 	if err != nil {
 		log.L(ctx).Error("parent student profile: contacts query failed",
 			"user_id", pc.UserID, "kindergarten_id", pc.KindergartenID, "student_id", pc.CurrentStudent.ID, "error", err)
@@ -5397,7 +5427,7 @@ func (s *ParentPortalService) GetStudentProfile(ctx context.Context, pc *ParentP
 			}
 			if sp.User != nil {
 				p["avatar"] = sp.User.Avatar
-				p["phone"] = maskPhone(sp.User.Phone)
+				p["phone"] = roster.maskedForPortal(sp.User)
 			} else {
 				p["avatar"] = ""
 				p["phone"] = ""
@@ -5578,7 +5608,7 @@ func (s *ParentPortalService) ListHomeFeeds(ctx context.Context, pc *ParentPorta
 // ==================== Class Info ====================
 
 func (s *ParentPortalService) ClassInfo(ctx context.Context, pc *ParentPortalContext) (map[string]any, error) {
-	if pc.Class == nil {
+	if pc.Class == nil || pc.KindergartenID == 0 || pc.Class.KindergartenID != pc.KindergartenID {
 		return nil, ErrParentInvalidParams
 	}
 	var studentCount int64
@@ -5590,6 +5620,14 @@ func (s *ParentPortalService) ClassInfo(ctx context.Context, pc *ParentPortalCon
 	var cts []domain.ClassTeacher
 	if err := s.db.WithContext(ctx).Preload("User").
 		Where("class_id = ? AND status = ?", pc.Class.ID, 1).Find(&cts).Error; err != nil {
+		return nil, err
+	}
+	ids := make([]uint64, 0, len(cts))
+	for _, ct := range cts {
+		ids = append(ids, ct.UserID)
+	}
+	roster, err := loadPortalRoster(ctx, s.db, pc.KindergartenID, domain.ClientRoleTeacher, ids)
+	if err != nil {
 		return nil, err
 	}
 	// 主班→副班→生活→其余，同职务按 id；家长端不关心插入顺序。
@@ -5610,7 +5648,7 @@ func (s *ParentPortalService) ClassInfo(ctx context.Context, pc *ParentPortalCon
 		if ct.User != nil {
 			t["nickname"] = ct.User.Nickname
 			t["avatar"] = ct.User.Avatar
-			t["phone"] = maskPhone(ct.User.Phone)
+			t["phone"] = roster.maskedForPortal(ct.User)
 		}
 		teachers = append(teachers, t)
 	}

@@ -3,8 +3,10 @@ package authharness_test
 import (
 	"errors"
 	"fmt"
+	"kindergarten-server/internal/auth"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -47,8 +49,14 @@ func TestTeacherEditRejectsStaleFullFormAfterParentCorrection(t *testing.T) {
 	path, token, form := teacherEditForm(t, h, f)
 	corrected := uniquePhone()
 	support := fmt.Sprintf("/api/v1/admin/parents/%d/phone", uid)
+	parentOnly, err := auth.SignAccess(h.Secret, "990002", []string{"admin"}, kg, time.Hour)
+	require.NoError(t, err)
+	limited := h.PutJSONWithToken(t, support, parentOnly, map[string]string{"phone": corrected})
+	require.Equal(t, http.StatusConflict, limited.Status)
+	assertRowCount(t, h, &domain.User{}, 1, "id=? AND phone=?", uid, f.Teacher.Phone)
 	res := h.PutJSONWithToken(t, support, token, map[string]string{"phone": corrected})
 	require.Equal(t, http.StatusOK, res.Status)
+	assertRowCount(t, h, &domain.TeacherInvitation{}, 0, "user_id=? AND kindergarten_id=? AND status=?", uid, kg, domain.TeacherInvitationPending)
 
 	// 旧版表单只改昵称，却附带了刚被更正的误录号码。
 	res = h.PutJSONWithToken(t, path, token, form)
@@ -121,6 +129,7 @@ func TestTeacherEditPhoneGuards(t *testing.T) {
 				return
 			}
 			assertRowCount(t, h, &domain.User{}, 1, "id = ? AND phone = ? AND nickname = ?", uid, replacement, "新昵称")
+			assertRowCount(t, h, &domain.TeacherInvitation{}, 0, "user_id=? AND kindergarten_id=? AND status=?", uid, kg, domain.TeacherInvitationPending)
 			var log domain.OperationLog
 			require.NoError(t, h.DB.Where(audit, kg, uid).First(&log).Error)
 			for _, phone := range []string{f.Teacher.Phone, replacement} {
@@ -142,6 +151,7 @@ func TestTeacherEditBoundAccountAllowsUnchangedPhone(t *testing.T) {
 	assertRowCount(t, h, &domain.User{}, 1, "id = ? AND phone = ? AND nickname = ?", f.Teacher.ID, f.Teacher.Phone, "新昵称")
 	assertRowCount(t, h, &domain.ClassTeacher{}, 1, "user_id = ? AND class_id = ? AND title = ?", f.Teacher.ID, f.Class.ID, domain.TeacherTitleAssistant)
 	assertRowCount(t, h, &domain.UserIdentity{}, 1, "id = ? AND user_id = ?", identity.ID, f.Teacher.ID)
+	assertRowCount(t, h, &domain.TeacherInvitation{}, 1, "user_id=? AND kindergarten_id=? AND status=?", f.Teacher.ID, f.KG.ID, domain.TeacherInvitationPending)
 }
 
 func TestTeacherEditPhoneConcurrentCorrection(t *testing.T) {
@@ -204,21 +214,41 @@ func TestParentEditPreservesConcurrentPhoneCorrection(t *testing.T) {
 	assertRowCount(t, h, &domain.StudentParent{}, 1, "user_id = ? AND student_id = ? AND relation = ?", parent.ID, child.ID, domain.RelationFather)
 }
 
-// 在资料预读和写入之间插入另一个已提交请求，固定次序，避免依赖定时等待。
+// 现在编辑事务从园所锁开始，必须在取得锁之前模拟另一个管理员更正。
+// 在原事务中先取一个一致读快照，确保最新号码只能由后续锁定读取得。
 func afterAccountRead(t *testing.T, h *authharness.Harness, uid uint64, change func()) {
 	t.Helper()
 	const name = "test:profile_phone_correction"
 	changed := false
-	require.NoError(t, h.DB.Callback().Query().After("gorm:query").Register(name, func(tx *gorm.DB) {
-		u, ok := tx.Statement.Dest.(*domain.User)
-		if !ok || u.ID != uid || changed {
+	require.NoError(t, h.DB.Callback().Query().Before("gorm:query").Register(name, func(tx *gorm.DB) {
+		_, garden := tx.Statement.Dest.(*domain.Kindergarten)
+		_, locking := tx.Statement.Clauses["FOR"]
+		if changed || !garden || !locking {
 			return
 		}
 		changed = true
+		var snapshot domain.User
+		require.NoError(t, tx.Session(&gorm.Session{NewDB: true}).First(&snapshot, uid).Error)
+		require.Equal(t, uid, snapshot.ID)
 		change()
 	}))
 	t.Cleanup(func() {
 		_ = h.DB.Callback().Query().Remove(name)
 		require.True(t, changed)
 	})
+}
+
+func TestTeacherEditDetailMasksReadOnlyAdmin(t *testing.T) {
+	h := authharness.New(t)
+	f, _ := teacherLifecycle(t, h)
+	path, _, form := teacherEditForm(t, h, f)
+	viewer, err := auth.SignAccess(h.Secret, "990002", []string{"admin"}, f.KG.ID, time.Hour)
+	require.NoError(t, err)
+	view := h.Get(t, path, viewer)
+	require.Equal(t, http.StatusOK, view.Status)
+	var detail map[string]any
+	view.DecodeData(t, &detail)
+	require.Equal(t, redact.Phone(f.Teacher.Phone), detail["phone"])
+	require.NotContains(t, string(view.Body), f.Teacher.Phone)
+	require.Equal(t, http.StatusForbidden, h.PutJSONWithToken(t, path, viewer, form).Status)
 }

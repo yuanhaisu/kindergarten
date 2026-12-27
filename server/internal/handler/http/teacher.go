@@ -6,9 +6,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/middleware"
 	"kindergarten-server/internal/service"
 	"kindergarten-server/pkg/pagination"
+	"kindergarten-server/pkg/redact"
 	"kindergarten-server/pkg/response"
 )
 
@@ -21,6 +23,7 @@ type listTeachersQuery struct {
 }
 
 func (h *Handler) ListTeachers(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
 	kgID := middleware.GetKindergartenID(c)
 	if kgID == 0 {
 		response.ErrForbidden(c, "未绑定园所，请重新登录")
@@ -36,7 +39,8 @@ func (h *Handler) ListTeachers(c *gin.Context) {
 		classID = &q.ClassID
 	}
 	pq := pagination.Query{Page: q.Page, PageSize: q.PageSize, Keyword: q.Keyword}
-	list, total, page, pageSize, err := h.teacherSvc.ListTeachers(c.Request.Context(), kgID, pq, classID, q.Status)
+	canManage := middleware.CanManageTeacher(c)
+	list, total, page, pageSize, err := h.teacherSvc.ListTeachers(c.Request.Context(), kgID, pq, classID, q.Status, canManage)
 	if err != nil {
 		if err.Error() == "NO_KINDERGARTEN" {
 			response.ErrForbidden(c, "未绑定园所，请重新登录")
@@ -49,6 +53,7 @@ func (h *Handler) ListTeachers(c *gin.Context) {
 }
 
 func (h *Handler) GetTeacher(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
 	kgID := middleware.GetKindergartenID(c)
 	if kgID == 0 {
 		response.ErrForbidden(c, "未绑定园所，请重新登录")
@@ -72,10 +77,17 @@ func (h *Handler) GetTeacher(c *gin.Context) {
 		response.ErrInternal(c, "获取老师详情失败")
 		return
 	}
+	if !middleware.CanManageTeacher(c) {
+		data.Phone = redact.Phone(domain.NormalizeDedicatedPhone(data.Phone))
+		data.IDCardNumber = ""
+		data.CertificateNo = ""
+		data.Contact = nil
+	}
 	response.OK(c, data)
 }
 
 func (h *Handler) CreateTeacher(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
 	kgID := middleware.GetKindergartenID(c)
 	if kgID == 0 {
 		response.ErrForbidden(c, "未绑定园所，请重新登录")
@@ -89,6 +101,9 @@ func (h *Handler) CreateTeacher(c *gin.Context) {
 	uid := middleware.GetUserID(c)
 	data, err := h.teacherSvc.CreateTeacher(c.Request.Context(), kgID, uid, req, c.ClientIP(), c.GetHeader("User-Agent"))
 	if err != nil {
+		if writeRosterError(c, err) {
+			return
+		}
 		if err.Error() == "NO_KINDERGARTEN" {
 			response.ErrForbidden(c, "未绑定园所，请重新登录")
 			return
@@ -138,6 +153,8 @@ func (h *Handler) UpdateTeacher(c *gin.Context) {
 		case err.Error() == "INVALID_PHONE":
 			response.ErrBadRequest(c, 40040, "请输入有效的老师手机号。")
 			return
+		case writeRosterError(c, err):
+			return
 		}
 		if err.Error() == "NO_KINDERGARTEN" {
 			response.ErrForbidden(c, "未绑定园所，请重新登录")
@@ -170,6 +187,9 @@ func (h *Handler) DeleteTeacher(c *gin.Context) {
 	}
 	uid := middleware.GetUserID(c)
 	if err := h.teacherSvc.DeleteTeacher(c.Request.Context(), kgID, uid, id, c.ClientIP(), c.GetHeader("User-Agent")); err != nil {
+		if writeRosterError(c, err) {
+			return
+		}
 		if err.Error() == "NO_KINDERGARTEN" {
 			response.ErrForbidden(c, "未绑定园所，请重新登录")
 			return
@@ -203,6 +223,9 @@ func (h *Handler) UpdateTeacherStatus(c *gin.Context) {
 	uid := middleware.GetUserID(c)
 	data, err := h.teacherSvc.UpdateTeacherStatus(c.Request.Context(), kgID, uid, id, req, c.ClientIP(), c.GetHeader("User-Agent"))
 	if err != nil {
+		if writeRosterError(c, err) {
+			return
+		}
 		if err.Error() == "NO_KINDERGARTEN" {
 			response.ErrForbidden(c, "未绑定园所，请重新登录")
 			return
@@ -222,6 +245,7 @@ func (h *Handler) UpdateTeacherStatus(c *gin.Context) {
 }
 
 func (h *Handler) GetTeacherInvitation(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
 	kgID := middleware.GetKindergartenID(c)
 	if kgID == 0 {
 		response.ErrForbidden(c, "未绑定园所，请重新登录")
@@ -245,6 +269,7 @@ func (h *Handler) GetTeacherInvitation(c *gin.Context) {
 }
 
 func (h *Handler) RegenerateTeacherInvitation(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
 	kgID := middleware.GetKindergartenID(c)
 	if kgID == 0 {
 		response.ErrForbidden(c, "未绑定园所，请重新登录")
@@ -258,6 +283,9 @@ func (h *Handler) RegenerateTeacherInvitation(c *gin.Context) {
 	uid := middleware.GetUserID(c)
 	data, err := h.teacherSvc.RegenerateTeacherInvitation(c.Request.Context(), kgID, uid, id)
 	if err != nil {
+		if writeRosterError(c, err) {
+			return
+		}
 		if service.IsNotFound(err) {
 			response.ErrNotFound(c, "老师不存在")
 			return
@@ -269,6 +297,7 @@ func (h *Handler) RegenerateTeacherInvitation(c *gin.Context) {
 }
 
 func (h *Handler) GetTeacherInviteQRCode(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
 	kgID := middleware.GetKindergartenID(c)
 	if kgID == 0 {
 		response.ErrForbidden(c, "未绑定园所，请重新登录")
@@ -281,6 +310,9 @@ func (h *Handler) GetTeacherInviteQRCode(c *gin.Context) {
 	}
 	png, err := h.teacherSvc.GenerateInviteQRCode(c.Request.Context(), kgID, id)
 	if err != nil {
+		if writeRosterError(c, err) {
+			return
+		}
 		if service.IsNotFound(err) {
 			response.ErrNotFound(c, "老师不存在")
 			return
@@ -289,7 +321,6 @@ func (h *Handler) GetTeacherInviteQRCode(c *gin.Context) {
 		return
 	}
 	c.Header("Content-Type", "image/png")
-	c.Header("Cache-Control", "public, max-age=3600")
 	// 响应头已发出，写失败无从补救，忽略返回值
 	_, _ = c.Writer.Write(png)
 }

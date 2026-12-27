@@ -4558,8 +4558,9 @@ func (s *TeacherPortalService) ClassStudent(ctx context.Context, tc *TeacherPort
 func (s *TeacherPortalService) classStudentParents(ctx context.Context, kindergartenID, studentID uint64) ([]map[string]any, error) {
 	var binds []domain.StudentParent
 	if err := s.db.WithContext(ctx).
-		Where("student_id = ?", studentID).
-		Order("is_primary DESC, id ASC").
+		Joins("JOIN students st ON st.id=student_parents.student_id AND st.kindergarten_id=? AND st.deleted_at IS NULL", kindergartenID).
+		Where("student_parents.student_id = ?", studentID).
+		Order("student_parents.is_primary DESC, student_parents.id ASC").
 		Find(&binds).Error; err != nil {
 		return nil, err
 	}
@@ -4592,6 +4593,10 @@ func (s *TeacherPortalService) classStudentParents(ctx context.Context, kinderga
 	for _, row := range rows {
 		showPhone[row.UserID] = row.ShowPhoneToTeacher
 	}
+	roster, err := loadPortalRoster(ctx, s.db, kindergartenID, domain.ClientRoleParent, userIDs)
+	if err != nil {
+		return nil, err
+	}
 
 	for _, b := range binds {
 		u, ok := userByID[b.UserID]
@@ -4605,7 +4610,9 @@ func (s *TeacherPortalService) classStudentParents(ctx context.Context, kinderga
 		}
 		// 无设置行时默认允许（与家长端设置的默认值一致）。
 		if allowed, hasRow := showPhone[b.UserID]; !hasRow || allowed {
-			item["phone"] = maskPhone(u.Phone)
+			if phone := roster.maskedForPortal(&u); phone != "" || roster == nil {
+				item["phone"] = phone
+			}
 		}
 		out = append(out, item)
 	}
