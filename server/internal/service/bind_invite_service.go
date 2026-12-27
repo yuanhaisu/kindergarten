@@ -34,8 +34,9 @@ var (
 
 // BindInviteRequest 由 HTTP 层从待绑定 token 与请求体组装。
 type BindInviteRequest struct {
-	// UserID、AppID、OpenID 都来自待绑定 token，不接受请求体自报。
+	// 账号和身份都来自待绑定 token，不接受请求体自报。
 	UserID     uint64
+	IdentityID uint64
 	AppID      string
 	OpenID     string
 	InviteCode string
@@ -137,37 +138,34 @@ func (s *BindInviteService) Bind(ctx context.Context, req BindInviteRequest) (*L
 	if err != nil {
 		return nil, fmt.Errorf("load pending identity: %w", err)
 	}
-	if identity == nil {
-		return nil, fmt.Errorf("%w: no client identity for user", ErrBindInviteInvalid)
-	}
-	if req.OpenID == "" || identity.OpenID != req.OpenID {
+	if identity == nil || req.OpenID == "" || identity.OpenID != req.OpenID ||
+		(req.IdentityID != 0 && req.IdentityID != identity.ID) {
 		return nil, ErrIdentityUnbound
 	}
 
-	if identity.UserID != target.ID {
-		_, err = s.merge.Merge(ctx, IdentityMergeRequest{
-			AppID:        req.AppID,
-			OpenID:       identity.OpenID,
-			TargetUserID: target.ID,
-		})
-		switch {
-		case errors.Is(err, ErrIdentityMergePhoneAlreadyBound):
-			return nil, ErrBindInviteAlreadyBound
-		case errors.Is(err, ErrIdentityMergeIdentityNotFound), errors.Is(err, ErrIdentityMergeTargetNotFound):
-			return nil, fmt.Errorf("%w: %v", ErrBindInviteInvalid, err)
-		case err != nil:
-			return nil, fmt.Errorf("merge pending identity: %w", err)
-		}
+	// 身份已指向目标时也须锁定原行，不能由单独的邀请消费步骤重建身份。
+	_, err = s.merge.Merge(ctx, IdentityMergeRequest{
+		SourceUserID:      req.UserID,
+		IdentityID:        identity.ID,
+		AppID:             req.AppID,
+		OpenID:            req.OpenID,
+		TargetUserID:      target.ID,
+		TeacherInvitation: invitation,
+	})
+	switch {
+	case errors.Is(err, ErrIdentityMergePhoneAlreadyBound):
+		return nil, ErrBindInviteAlreadyBound
+	case errors.Is(err, ErrIdentityMergePendingNotFound), errors.Is(err, ErrIdentityMergeIdentityNotFound):
+		return nil, ErrIdentityUnbound
+	case errors.Is(err, repository.ErrTeacherInvitationNotPending):
+		return nil, ErrBindInviteUsed
+	case errors.Is(err, ErrIdentityMergeTargetNotFound), errors.Is(err, repository.ErrTeacherInvitationInvalid):
+		return nil, ErrBindInviteInvalid
+	case err != nil:
+		return nil, fmt.Errorf("merge pending identity: %w", err)
 	}
 
-	if err := s.invitations.MarkUsed(ctx, invitation.ID, target.ID, req.AppID, identity.OpenID); err != nil {
-		if errors.Is(err, repository.ErrTeacherInvitationNotPending) {
-			return nil, ErrBindInviteUsed
-		}
-		return nil, fmt.Errorf("mark invitation used: %w", err)
-	}
-
-	result, err := s.auth.IssueClientLogin(ctx, target.ID, client)
+	result, err := s.auth.IssueClientLogin(ctx, target.ID, client, identity)
 	if err != nil {
 		return nil, fmt.Errorf("issue bound teacher login: %w", err)
 	}
