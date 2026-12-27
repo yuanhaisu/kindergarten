@@ -71,11 +71,15 @@ func committedContactClass(t *testing.T) (*gorm.DB, domain.Kindergarten, domain.
 	var ids []uint64
 	t.Cleanup(func() {
 		// Each enrolled user belongs exclusively to this synthetic kindergarten.
-		require.NoError(t, db.Unscoped().Model(&domain.TeacherProfile{}).Where("kindergarten_id=?", kg.ID).Pluck("user_id", &ids).Error)
-		for _, model := range []any{&domain.TeacherInvitation{}, &domain.TeacherProfile{}, &domain.UserRole{}, &domain.DedicatedContact{}, &domain.OperationLog{}} {
+		require.NoError(t, db.Unscoped().Model(&domain.UserRole{}).Where("kindergarten_id=?", kg.ID).Pluck("user_id", &ids).Error)
+		if len(ids) > 0 {
+			require.NoError(t, db.Unscoped().Where("user_id IN ?", ids).Delete(&domain.StudentParent{}).Error)
+		}
+		for _, model := range []any{&domain.ClassShareDecision{}, &domain.Student{}, &domain.ParentProfile{}, &domain.TeacherInvitation{}, &domain.TeacherProfile{}, &domain.UserRole{}, &domain.DedicatedContact{}, &domain.OperationLog{}} {
 			require.NoError(t, db.Unscoped().Where("kindergarten_id=?", kg.ID).Delete(model).Error)
 		}
 		require.NoError(t, db.Exec("DELETE FROM dedicated_contact_history WHERE kindergarten_id=?", kg.ID).Error)
+		require.NoError(t, db.Exec("DELETE FROM dedicated_member_revisions WHERE kindergarten_id=?", kg.ID).Error)
 		require.NoError(t, db.Unscoped().Where("class_id=?", cl.ID).Delete(&domain.ClassTeacher{}).Error)
 		if len(ids) > 0 {
 			require.NoError(t, db.Unscoped().Where("id IN ?", ids).Delete(&domain.User{}).Error)

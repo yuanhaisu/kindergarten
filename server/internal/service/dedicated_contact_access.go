@@ -129,11 +129,16 @@ func revokeContact(ctx context.Context, tx *gorm.DB, kg uint64, role string, use
 			}
 			return err
 		}
-	} else if active != nil && !*active {
-		// Revocation can precede the first review. A subsequent role removal
-		// would otherwise erase the only association with the previous number.
-		if err := repo.RecordPhoneUse(ctx, kg, role, user.Phone); err != nil {
+	} else {
+		if err := repo.TouchMembers(ctx, kg, role, []uint64{uid}); err != nil {
 			return err
+		}
+		if active != nil && !*active {
+			// A subsequent role removal would erase the only association
+			// with the previous number. Keep it separate from authorization.
+			if err := repo.RecordPhoneUse(ctx, kg, role, user.Phone); err != nil {
+				return err
+			}
 		}
 	}
 	return expireRosterGrants(tx, kg, role, uid)
@@ -222,7 +227,11 @@ func (s *IdentitySupportService) ConfirmDedicatedContact(ctx context.Context, ac
 			return err
 		}
 		if c == nil {
-			if *req.AuthVersion != 0 {
+			version, err := repo.LockReviewVersion(ctx, kg.ID, role, userID)
+			if err != nil {
+				return err
+			}
+			if *req.AuthVersion != version {
 				return ErrDedicatedContactChanged
 			}
 			// Once a dedicated row exists, legacy conflict checks no longer
@@ -230,7 +239,7 @@ func (s *IdentitySupportService) ConfirmDedicatedContact(ctx context.Context, ac
 			if err := repo.RecordPhoneUse(ctx, kg.ID, role, user.Phone); err != nil {
 				return err
 			}
-			c = &domain.DedicatedContact{KindergartenID: kg.ID, Role: role, UserID: userID, Phone: phone, Active: true}
+			c = &domain.DedicatedContact{KindergartenID: kg.ID, Role: role, UserID: userID, Phone: phone, Active: true, AuthVersion: version}
 		} else if c.AuthVersion != *req.AuthVersion || c.Phone != phone || !c.Active || c.Confirmed {
 			return ErrDedicatedContactChanged
 		}
@@ -356,10 +365,5 @@ func updateRosterStatus(ctx context.Context, db *gorm.DB, actor SupportActor, ui
 // Local assignments can change without changing a phone. The previous
 // authorization revision must still become unusable on other instances.
 func touchCurrentMember(ctx context.Context, tx *gorm.DB, kg uint64, role string, uid uint64) error {
-	repo := repository.NewDedicatedContactRepo(tx)
-	c, err := repo.FindByUser(ctx, kg, role, uid, true)
-	if err != nil || c == nil {
-		return err
-	}
-	return repo.Touch(ctx, kg, role, uid)
+	return repository.NewDedicatedContactRepo(tx).TouchMembers(ctx, kg, role, []uint64{uid})
 }
