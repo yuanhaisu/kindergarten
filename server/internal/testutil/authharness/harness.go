@@ -257,7 +257,7 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 		h.Auth.TenantEpochStore(),
 	)
 
-	hnd := authOnlyHandler(h.Auth, adminSvc, settingsSvc, publicBrandSvc, bindInviteSvc,
+	hnd := authOnlyHandler(service.NewPairService(h.DB), h.Auth, adminSvc, settingsSvc, publicBrandSvc, bindInviteSvc,
 		parentEntryQRSvc, buildSupportService(h), buildParentPortalService(h),
 		// 会话建立审计（#160 L205）落在 HTTP 边界，必须给 handler 真实的
 		// oplog 服务，否则登录/绑定/切换的审计在测试里无处可查。
@@ -291,6 +291,9 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 		auth.NewPlatformEpochStore(h.RedisClient, auth.PlatformEpochTTLFor(24*time.Hour, time.Hour))))
 	platformG.Use(middleware.CasbinRBAC(enforcer))
 	{
+		platformG.POST("/kindergartens", hnd.PlatformOnboardKindergarten)
+		platformG.GET("/kindergartens/:id/miniapps", hnd.PlatformMiniapps)
+		platformG.PUT("/kindergartens/:id/miniapps", hnd.RegisterMiniapps)
 		platformG.GET("/users/:id/support", hnd.PlatformGetUserSupport)
 		platformG.DELETE("/users/:id/identities/:identity_id", hnd.PlatformUnbindUserIdentity)
 		platformG.PUT("/users/:id/phone", hnd.PlatformCorrectUserPhone)
@@ -331,6 +334,7 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 		// RequirePermission 兜底，这里保留 Casbin（admin → /api/v1/*）即可。
 		adminG := authed.Group("/admin")
 		{
+			adminG.GET("/kindergarten/miniapps", hnd.GardenMiniapps)
 			adminG.GET("/kindergarten/info", hnd.GetKindergartenInfo)
 			adminG.PUT("/kindergarten/info", hnd.UpdateKindergartenInfo)
 			// 家长端园所二维码（#176）：生产还叠 RequirePermission
@@ -367,7 +371,7 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 // 这些路由只依赖上述服务，无需为了一条测试缝拉起整棵依赖树。
 // 这里显式传全参而不是反射/零值构造：handler.NewHandler 增删参数时编译失败，
 // 强制同步，避免测试缝悄悄错位。
-func authOnlyHandler(authSvc *service.AuthService, adminSvc *service.AdminService, settingsSvc *service.SettingsService, publicBrandSvc *service.PublicBrandService, bindInviteSvc *service.BindInviteService, parentEntryQRSvc *service.ParentEntryQRService, supportSvc *service.IdentitySupportService, parentPortalSvc *service.ParentPortalService, oplogSvc *service.OperationLogService) *handler.Handler {
+func authOnlyHandler(pairs *service.PairService, authSvc *service.AuthService, adminSvc *service.AdminService, settingsSvc *service.SettingsService, publicBrandSvc *service.PublicBrandService, bindInviteSvc *service.BindInviteService, parentEntryQRSvc *service.ParentEntryQRService, supportSvc *service.IdentitySupportService, parentPortalSvc *service.ParentPortalService, oplogSvc *service.OperationLogService) *handler.Handler {
 	return handler.NewHandler(
 		authSvc,
 		nil, // fileSvc
@@ -414,6 +418,7 @@ func authOnlyHandler(authSvc *service.AuthService, adminSvc *service.AdminServic
 		bindInviteSvc,
 		parentEntryQRSvc,
 		supportSvc,
+		pairs,
 	)
 }
 

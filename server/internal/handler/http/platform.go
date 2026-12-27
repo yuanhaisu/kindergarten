@@ -153,6 +153,12 @@ func (h *Handler) PlatformOnboardKindergarten(c *gin.Context) {
 		response.ErrValidation(c, "请求参数不合法")
 		return
 	}
+	// Registration is independent of provisioning. Keep the public creation
+	// path closed until dedicated membership and credentials are configured.
+	if req.AppChannel == domain.AppChannelDedicated {
+		response.ErrForbidden(c, "当前环境尚未启用专属园所开通")
+		return
+	}
 	operator := h.operatorOf(c)
 	res, err := h.platformSvc.Onboard(c.Request.Context(), req, operator, c.ClientIP())
 	if err != nil {
