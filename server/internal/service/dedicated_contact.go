@@ -48,6 +48,50 @@ func loadRoster(ctx context.Context, db *gorm.DB, kgID uint64, role string, ids 
 	return repository.NewDedicatedContactRepo(db).Members(ctx, kgID, role, ids)
 }
 
+// A portal may display a masked number only for a currently authorized
+// member. Unlike the admin roster, it must not include pending corrections,
+// unreviewed legacy accounts, disabled profiles or removed roles.
+func loadPortalRoster(ctx context.Context, db *gorm.DB, kgID uint64, role string, ids []uint64) (contactRoster, error) {
+	kg, err := contactGarden(db.WithContext(ctx), kgID, false)
+	if err != nil || kg.AppChannel == domain.AppChannelShared {
+		return nil, err
+	}
+	roster := make(contactRoster, len(ids))
+	if len(ids) == 0 {
+		return roster, nil
+	}
+	var profiles string
+	switch role {
+	case domain.ClientRoleTeacher:
+		profiles = "teacher_profiles"
+	case domain.ClientRoleParent:
+		profiles = "parent_profiles"
+	default:
+		return nil, ErrDedicatedContactReview
+	}
+	var contacts []domain.DedicatedContact
+	err = db.WithContext(ctx).Table("dedicated_contacts dc").
+		Select("dc.user_id,dc.phone,dc.active,dc.confirmed").
+		Joins("JOIN user_roles r ON r.user_id=dc.user_id AND r.kindergarten_id=dc.kindergarten_id AND r.role=dc.role AND r.deleted_at IS NULL").
+		Joins("JOIN "+profiles+" p ON p.user_id=dc.user_id AND p.kindergarten_id=dc.kindergarten_id AND p.status=1 AND p.deleted_at IS NULL").
+		Where("dc.kindergarten_id=? AND dc.role=? AND dc.user_id IN ? AND dc.active=1 AND dc.confirmed=1", kgID, role, ids).Scan(&contacts).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range contacts {
+		roster[c.UserID] = c
+	}
+	return roster, nil
+}
+
+func (r contactRoster) maskedForPortal(user *domain.User) string {
+	phone, state := r.forUser(user)
+	if state != nil && !state.Confirmed {
+		return ""
+	}
+	return maskPhone(phone)
+}
+
 // All writers take the same garden lock before checking availability and history.
 // This also serializes against manual enrollment and the per-garden student import.
 func contactGarden(db *gorm.DB, id uint64, lock bool) (*domain.Kindergarten, error) {

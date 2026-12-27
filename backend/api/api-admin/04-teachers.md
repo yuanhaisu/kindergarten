@@ -45,6 +45,8 @@
 
 > 老师详情（对应前端 `getTeacher`）
 
+列表与详情均要求 `teacher:view`。列表手机号始终脱敏。只有查看权限时，详情手机号也脱敏，省略身份证号、教师资格证号和专属联系方式复核状态。以下示例为同时拥有 `teacher:manage` 的管理人员视图。专属园联系方式来源和变更规则见[预录联系方式](./dedicated-contacts.md)。
+
 ```json
 // Response
 {
@@ -79,6 +81,8 @@
 
 > 添加老师（对应前端 `createTeacher`）
 
+创建要求 `teacher:manage`，响应还包含 `invite_code` 和 `expires_at`。需要复核时这两项为空，前端不得构造邀请链接。
+
 ```json
 // Request
 {
@@ -103,6 +107,18 @@
 ```
 
 ---
+
+## 老师绑定邀请
+
+下列接口在共享园和专属园均要求 `teacher:manage`。`teacher:view` 不能访问邀请，即使是 GET 请求。邀请是绑定凭据，响应采用 `Cache-Control: private, no-store`，不得写入持久缓存、分析事件或日志。
+
+| 方法与路径 | 行为 |
+| --- | --- |
+| GET `/admin/teachers/:id/invitation` | 返回可用邀请的 `token`、`status`、`expires_at`、`created_at`。无有效邀请时返回 `{"invitation": null}` |
+| POST `/admin/teachers/:id/invitation` | 校验后重新签发，旧邀请失效 |
+| GET `/admin/teachers/:id/invitation/qrcode` | 返回绑定码 PNG。必要时可签发新邀请，须满足当前园所和客户端条件 |
+
+仅管理人员可见复制、重新生成和展示二维码入口。复核或身份冲突按[预录联系方式](./dedicated-contacts.md)处理。
 
 ## PUT `/admin/teachers/:id`
 
