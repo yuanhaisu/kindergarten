@@ -28,7 +28,8 @@ func (r *ParentRepo) parentListQuery(
 		Joins("INNER JOIN parent_profiles pp ON pp.user_id = users.id AND pp.kindergarten_id = ?", kindergartenID)
 	if keyword != "" {
 		kw := "%" + keyword + "%"
-		q = q.Where("users.nickname LIKE ? OR users.phone LIKE ? OR pp.real_name LIKE ?", kw, kw, kw)
+		q = rosterPhoneSearch(q, kindergartenID, domain.ClientRoleParent).
+			Where("users.nickname LIKE ? OR "+rosterPhoneSQL+" LIKE ? OR pp.real_name LIKE ?", kw, kw, kw)
 	}
 	if classID != nil && *classID > 0 {
 		q = q.Joins("INNER JOIN student_parents sp ON sp.user_id = users.id").

@@ -5356,7 +5356,7 @@ func (s *ParentPortalService) ListHealthRecords(ctx context.Context, pc *ParentP
 // ==================== Student Profile ====================
 
 func (s *ParentPortalService) GetStudentProfile(ctx context.Context, pc *ParentPortalContext) (map[string]any, error) {
-	if pc.CurrentStudent == nil {
+	if pc.CurrentStudent == nil || pc.KindergartenID == 0 || pc.CurrentStudent.KindergartenID != pc.KindergartenID {
 		return nil, ErrParentInvalidParams
 	}
 	cn := ""
@@ -5381,6 +5381,14 @@ func (s *ParentPortalService) GetStudentProfile(ctx context.Context, pc *ParentP
 	parents := make([]map[string]any, 0)
 	contactsStatus := "ok"
 	sps, err := s.students.ListParentsWithUser(ctx, pc.CurrentStudent.ID)
+	var roster contactRoster
+	if err == nil && len(sps) > 0 {
+		ids := make([]uint64, 0, len(sps))
+		for _, sp := range sps {
+			ids = append(ids, sp.UserID)
+		}
+		roster, err = loadPortalRoster(ctx, s.db, pc.KindergartenID, domain.ClientRoleParent, ids)
+	}
 	if err != nil {
 		log.L(ctx).Error("parent student profile: contacts query failed",
 			"user_id", pc.UserID, "kindergarten_id", pc.KindergartenID, "student_id", pc.CurrentStudent.ID, "error", err)
@@ -5397,7 +5405,7 @@ func (s *ParentPortalService) GetStudentProfile(ctx context.Context, pc *ParentP
 			}
 			if sp.User != nil {
 				p["avatar"] = sp.User.Avatar
-				p["phone"] = maskPhone(sp.User.Phone)
+				p["phone"] = roster.maskedForPortal(sp.User)
 			} else {
 				p["avatar"] = ""
 				p["phone"] = ""
@@ -5578,7 +5586,7 @@ func (s *ParentPortalService) ListHomeFeeds(ctx context.Context, pc *ParentPorta
 // ==================== Class Info ====================
 
 func (s *ParentPortalService) ClassInfo(ctx context.Context, pc *ParentPortalContext) (map[string]any, error) {
-	if pc.Class == nil {
+	if pc.Class == nil || pc.KindergartenID == 0 || pc.Class.KindergartenID != pc.KindergartenID {
 		return nil, ErrParentInvalidParams
 	}
 	var studentCount int64
@@ -5590,6 +5598,14 @@ func (s *ParentPortalService) ClassInfo(ctx context.Context, pc *ParentPortalCon
 	var cts []domain.ClassTeacher
 	if err := s.db.WithContext(ctx).Preload("User").
 		Where("class_id = ? AND status = ?", pc.Class.ID, 1).Find(&cts).Error; err != nil {
+		return nil, err
+	}
+	ids := make([]uint64, 0, len(cts))
+	for _, ct := range cts {
+		ids = append(ids, ct.UserID)
+	}
+	roster, err := loadPortalRoster(ctx, s.db, pc.KindergartenID, domain.ClientRoleTeacher, ids)
+	if err != nil {
 		return nil, err
 	}
 	// 主班→副班→生活→其余，同职务按 id；家长端不关心插入顺序。
@@ -5610,7 +5626,7 @@ func (s *ParentPortalService) ClassInfo(ctx context.Context, pc *ParentPortalCon
 		if ct.User != nil {
 			t["nickname"] = ct.User.Nickname
 			t["avatar"] = ct.User.Avatar
-			t["phone"] = maskPhone(ct.User.Phone)
+			t["phone"] = roster.maskedForPortal(ct.User)
 		}
 		teachers = append(teachers, t)
 	}

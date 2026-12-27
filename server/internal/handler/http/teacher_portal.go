@@ -1437,6 +1437,7 @@ func (h *Handler) TeacherGetTaskDetail(c *gin.Context) {
 // TeacherGetTaskShareCard 生成家长端任务小程序码（5.4）。
 // 必须用家长端凭据生成，否则家长扫码会进老师端。
 func (h *Handler) TeacherGetTaskShareCard(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
 	tc, ok := h.teacherPortalContext(c)
 	if !ok {
 		return
@@ -1447,6 +1448,10 @@ func (h *Handler) TeacherGetTaskShareCard(c *gin.Context) {
 	}
 	data, err := h.teacherSvc.GenerateTaskShareCard(c.Request.Context(), tc.KindergartenID, tc.ClassID, id)
 	if err != nil {
+		if errors.Is(err, service.ErrDedicatedContactReview) {
+			response.ErrConflict(c, "请联系园方核实家长端小程序配置")
+			return
+		}
 		if service.IsNotFound(err) {
 			response.ErrNotFound(c, "任务不存在")
 			return

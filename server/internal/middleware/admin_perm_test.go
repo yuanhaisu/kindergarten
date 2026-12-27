@@ -31,6 +31,23 @@ type stubResolver struct {
 	err      error
 }
 
+func TestDedicatedContactTeacherPermissions(t *testing.T) {
+	for _, path := range []string{"GET /api/v1/admin/teachers", "GET /api/v1/admin/teachers/:id"} {
+		assert.Equal(t, "teacher:view", adminRoutePermission[path], path)
+	}
+	for _, path := range []string{
+		"GET /api/v1/admin/teachers/:id/invitation",
+		"GET /api/v1/admin/teachers/:id/invitation/qrcode",
+		"POST /api/v1/admin/teachers/:id/invitation",
+		"GET /api/v1/admin/teachers/:id/support",
+		"DELETE /api/v1/admin/teachers/:id/identities/:identity_id",
+		"POST /api/v1/admin/teachers/:id/contact/confirm",
+	} {
+		assert.Equal(t, "teacher:manage", adminRoutePermission[path], path)
+	}
+	assert.Equal(t, "parent:manage", adminRoutePermission["POST /api/v1/admin/parents/:id/contact/confirm"])
+}
+
 func (s stubResolver) ResolveAdminCodes(_ context.Context, _, _ uint64) ([]string, bool, error) {
 	return s.codes, s.wildcard, s.err
 }
