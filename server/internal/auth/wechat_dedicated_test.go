@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -35,10 +36,25 @@ func installWechatFixture(t *testing.T, dir string, target WeChatTarget, secret 
 	require.NoError(t, os.WriteFile(filepath.Join(dir, target.AppID+".json"), []byte(content), 0600))
 }
 
+// Obtain the same snapshot that the service would store. The verification
+// client deliberately has no cache so the client under test starts cold.
+func verifiedFixture(t *testing.T, dir, environment string, input WeChatTarget) WeChatTarget {
+	t.Helper()
+	w := NewWeChatClient("", "", "", "", "trial", nil).WithDedicated(dir, environment)
+	stubHTTP(w, `{"access_token":"fixture","expires_in":7200}`)
+	target, err := w.VerifyDedicated(context.Background(), input.AppID, input.Role)
+	require.NoError(t, err)
+	require.Equal(t, input.Version, target.Version)
+	require.Equal(t, input.AppID, target.AppID)
+	require.Equal(t, input.Role, target.Role)
+	return target
+}
+
 func TestWeChatErrorsNeverExposeURLOrRawUpstream(t *testing.T) {
 	dir := t.TempDir()
 	target := WeChatTarget{AppID: demoParent, Role: "parent", Version: 1}
 	installWechatFixture(t, dir, target, "fixture-secret")
+	target = verifiedFixture(t, dir, "test", target)
 	ctx := WithWeChatTarget(context.Background(), target)
 	for _, failure := range []string{"transport", "upstream", "redirect", "bad-status", "malformed"} {
 		t.Run(failure, func(t *testing.T) {
@@ -82,6 +98,7 @@ func TestDedicatedPhoneVerificationBypassesCacheAndIsolatesEnvironment(t *testin
 	dir := t.TempDir()
 	target := WeChatTarget{AppID: demoParent, Role: "parent", Version: 7}
 	installWechatFixture(t, dir, target, "sample")
+	target = verifiedFixture(t, dir, "staging", target)
 	ctx := WithWeChatTarget(context.Background(), target)
 	w := NewWeChatClient("shared-teacher", "a", "shared-parent", "b", "trial", fakeredis.New(t).Client(t)).WithDedicated(dir, "staging")
 	fetches := 0
@@ -110,15 +127,20 @@ func TestDedicatedPhoneVerificationBypassesCacheAndIsolatesEnvironment(t *testin
 	require.Equal(t, 1, fetches)
 	v, err := w.VerifyDedicated(context.Background(), demoParent, "parent")
 	require.NoError(t, err)
-	require.Equal(t, uint64(7), v)
+	require.Equal(t, target, v)
 	require.Equal(t, 2, fetches)
-	_, err = w.WithDedicated(dir, "production").GetPhoneNumber(ctx, "prod")
+	prod := w.WithDedicated(dir, "production")
+	_, err = prod.GetPhoneNumber(ctx, "wrong-environment")
+	require.ErrorIs(t, err, ErrDedicatedWeChatUnavailable)
+	verifiedProd := verifiedFixture(t, dir, "production", target)
+	_, err = prod.GetPhoneNumber(WithWeChatTarget(ctx, verifiedProd), "prod")
 	require.NoError(t, err)
 	require.Equal(t, 3, fetches)
 	target.Version++
 	installWechatFixture(t, dir, target, "sample")
 	_, err = w.GetPhoneNumber(ctx, "stale")
 	require.ErrorIs(t, err, ErrDedicatedWeChatUnavailable)
+	target = verifiedFixture(t, dir, "staging", target)
 	_, err = w.GetPhoneNumber(WithWeChatTarget(ctx, target), "fresh")
 	require.NoError(t, err)
 	require.Equal(t, []string{"sample-1", "sample-1", "sample-3", "sample-4"}, consumed)
@@ -135,6 +157,151 @@ func wechatFixtureResponse(body string) (*http.Response, error) {
 		Header:     make(http.Header),
 		Body:       io.NopCloser(strings.NewReader(body)),
 	}, nil
+}
+
+func TestDedicatedWrongSnapshotRejectsAllCallsBeforeUpstream(t *testing.T) {
+	dir := t.TempDir()
+	target := WeChatTarget{AppID: demoParent, Role: "parent", Version: 7}
+	installWechatFixture(t, dir, target, "approved")
+	w := NewWeChatClient("", "", "", "", "trial", fakeredis.New(t).Client(t)).WithDedicated(dir, "test")
+	stubHTTP(w, `{"access_token":"synthetic-old","expires_in":7200}`)
+	approved, err := w.VerifyDedicated(context.Background(), demoParent, "parent")
+	require.NoError(t, err)
+	require.Regexp(t, "^[a-f0-9]{64}$", approved.Fingerprint)
+	require.True(t, w.DedicatedReady(approved))
+	wire, err := json.Marshal(approved)
+	require.NoError(t, err)
+	require.NotContains(t, string(wire), approved.Fingerprint)
+	require.NotContains(t, fmt.Sprintf("%+v %#v", approved, approved), approved.Fingerprint)
+
+	w.client = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		t.Error("unverified target attempted to contact WeChat")
+		return nil, errors.New("unexpected")
+	})}
+	reject := func(client *WeChatClient, stale WeChatTarget) {
+		t.Helper()
+		ctx := WithWeChatTarget(context.Background(), stale)
+		assert.False(t, client.DedicatedReady(stale))
+		_, err := client.Code2Session(ctx, "code", "parent")
+		assert.ErrorIs(t, err, ErrDedicatedWeChatUnavailable)
+		_, err = client.GetPhoneNumber(ctx, "code")
+		assert.ErrorIs(t, err, ErrDedicatedWeChatUnavailable)
+		_, err = client.GetParentWXACodeUnlimit(ctx, "scene", "page", "trial")
+		assert.ErrorIs(t, err, ErrDedicatedWeChatUnavailable)
+	}
+	reject(w, target) // Version without the verified fingerprint.
+	reject(w.WithDedicated(dir, "another-env"), approved)
+	// Copying the old fingerprint onto edited registry metadata cannot
+	// authorize a different client, role or version using the same secret.
+	for _, altered := range []WeChatTarget{
+		{AppID: demoTeacher, Role: "parent", Version: 7, Fingerprint: approved.Fingerprint},
+		{AppID: demoParent, Role: "teacher", Version: 7, Fingerprint: approved.Fingerprint},
+		{AppID: demoParent, Role: "parent", Version: 8, Fingerprint: approved.Fingerprint},
+	} {
+		installWechatFixture(t, dir, altered, "approved")
+		reject(w, altered)
+	}
+	installWechatFixture(t, dir, target, "different-same-version")
+	reject(w, approved)
+	// A separate instance with the new file must not reuse the old token,
+	// even when its local verification has the same numeric version.
+	changed := verifiedFixture(t, dir, "test", target)
+	require.NotEqual(t, approved.Fingerprint, changed.Fingerprint)
+	w.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/cgi-bin/token" {
+			require.Equal(t, "different-same-version", r.URL.Query().Get("secret"))
+			return wechatFixtureResponse(`{"access_token":"synthetic-new","expires_in":7200}`)
+		}
+		require.Equal(t, "synthetic-new", r.URL.Query().Get("access_token"))
+		return wechatFixtureResponse(`{"phone_info":{"purePhoneNumber":"fixture"}}`)
+	})}
+	_, err = w.GetPhoneNumber(WithWeChatTarget(context.Background(), changed), "code")
+	require.NoError(t, err)
+}
+
+// Block the Redis command after the adapter's initial credential check.
+type weChatCacheGate struct {
+	command string
+	started chan struct{}
+	release chan struct{}
+}
+
+func (g *weChatCacheGate) DialHook(next redis.DialHook) redis.DialHook { return next }
+func (g *weChatCacheGate) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return next
+}
+func (g *weChatCacheGate) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
+	return func(ctx context.Context, cmd redis.Cmder) error {
+		if cmd.Name() == g.command {
+			close(g.started)
+			select {
+			case <-g.release:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		return next(ctx, cmd)
+	}
+}
+
+func TestDedicatedRotationDuringCacheIO(t *testing.T) {
+	for _, operation := range []string{"verify", "phone", "qr", "cancel", "same-version", "read-miss"} {
+		t.Run(operation, func(t *testing.T) {
+			dir := t.TempDir()
+			target := WeChatTarget{AppID: demoParent, Role: "parent", Version: 7}
+			installWechatFixture(t, dir, target, "before")
+			target = verifiedFixture(t, dir, "test", target)
+			gate := &weChatCacheGate{command: "set", started: make(chan struct{}), release: make(chan struct{})}
+			if operation == "read-miss" {
+				gate.command = "get"
+			}
+			rdb := fakeredis.New(t).Client(t)
+			rdb.AddHook(gate)
+			w := NewWeChatClient("", "", "", "", "trial", rdb).WithDedicated(dir, "test")
+			w.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				if operation == "read-miss" || r.URL.Path != "/cgi-bin/token" {
+					t.Error("stale credential used after blocked Redis operation")
+				}
+				return wechatFixtureResponse(`{"access_token":"synthetic-old","expires_in":7200}`)
+			})}
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			done := make(chan error, 1)
+			go func() {
+				var err error
+				switch operation {
+				case "verify", "cancel", "same-version":
+					var snapshot WeChatTarget
+					snapshot, err = w.VerifyDedicated(ctx, demoParent, "parent")
+					assert.Zero(t, snapshot)
+				case "phone", "read-miss":
+					_, err = w.GetPhoneNumber(WithWeChatTarget(ctx, target), "code")
+				case "qr":
+					_, err = w.GetParentWXACodeUnlimit(WithWeChatTarget(ctx, target), "scene", "page", "trial")
+				}
+				done <- err
+			}()
+			select {
+			case <-gate.started:
+			case err := <-done:
+				t.Fatalf("did not attempt Redis %s: %v", gate.command, err)
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+			if operation == "cancel" {
+				cancel()
+				require.ErrorIs(t, <-done, context.Canceled)
+				return
+			}
+			rotated := target
+			if operation != "same-version" {
+				rotated.Version++
+			}
+			installWechatFixture(t, dir, rotated, "after")
+			close(gate.release)
+			require.ErrorIs(t, <-done, ErrDedicatedWeChatUnavailable)
+		})
+	}
 }
 
 func TestDedicatedCodesSelectEnvironmentAndApplication(t *testing.T) {
@@ -156,8 +323,9 @@ func TestDedicatedCodesSelectEnvironmentAndApplication(t *testing.T) {
 		consumed = append(consumed, r.URL.Query().Get("access_token"))
 		return wechatFixtureResponse("\x89PNG\r\n\x1a\nfixture")
 	})}
-	for _, target := range []WeChatTarget{{demoTeacher, "teacher", 1}, {demoParent, "parent", 1}, {"wx00000000000b0102", "parent", 1}} {
+	for _, target := range []WeChatTarget{{AppID: demoTeacher, Role: "teacher", Version: 1}, {AppID: demoParent, Role: "parent", Version: 1}, {AppID: "wx00000000000b0102", Role: "parent", Version: 1}} {
 		installWechatFixture(t, dir, target, "sample")
+		target = verifiedFixture(t, dir, "staging", target)
 		ctx := WithWeChatTarget(context.Background(), target)
 		if target.Role == "teacher" {
 			_, err := w.GetWXACodeUnlimit(ctx, "scene", "pages/index/index")
@@ -174,9 +342,10 @@ func TestDedicatedCodesSelectEnvironmentAndApplication(t *testing.T) {
 
 func TestDedicatedCredentialRotationRejectsLateToken(t *testing.T) {
 	dir := t.TempDir()
-	first := WeChatTarget{demoParent, "parent", 1}
-	next := WeChatTarget{demoParent, "parent", 2}
+	first := WeChatTarget{AppID: demoParent, Role: "parent", Version: 1}
+	next := WeChatTarget{AppID: demoParent, Role: "parent", Version: 2}
 	installWechatFixture(t, dir, first, "first")
+	first = verifiedFixture(t, dir, "test", first)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	w := NewWeChatClient("", "", "", "", "trial", fakeredis.New(t).Client(t)).WithDedicated(dir, "test")
@@ -216,6 +385,7 @@ func TestDedicatedCredentialRotationRejectsLateToken(t *testing.T) {
 		t.Fatal(ctx.Err())
 	}
 	installWechatFixture(t, dir, next, "second")
+	next = verifiedFixture(t, dir, "test", next)
 	_, err := w.GetPhoneNumber(WithWeChatTarget(ctx, next), "after")
 	require.NoError(t, err)
 	close(release)
@@ -241,6 +411,8 @@ func TestDedicatedSessionUsesOnlyExactTarget(t *testing.T) {
 	require.Error(t, err)
 	dir := t.TempDir()
 	installWechatFixture(t, dir, target, "fixture+&")
+	target = verifiedFixture(t, dir, "test", target)
+	ctx = WithWeChatTarget(context.Background(), target)
 	w = w.WithDedicated(dir, "test")
 	require.True(t, w.DedicatedReady(target))
 	user, err := w.Code2Session(ctx, "abc+&", "teacher")
@@ -265,6 +437,7 @@ func TestDedicatedReadinessRequiresRestrictedExactCredential(t *testing.T) {
 	})}
 	path := filepath.Join(dir, target.AppID+".json")
 	installWechatFixture(t, dir, target, "sample")
+	target = verifiedFixture(t, dir, "test", target)
 	good, err := os.ReadFile(path)
 	require.NoError(t, err)
 	require.True(t, w.DedicatedReady(target))

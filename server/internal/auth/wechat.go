@@ -3,6 +3,7 @@ package auth
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -197,13 +198,16 @@ func (w *WeChatClient) GetAccessToken(ctx context.Context, appID, secret string)
 func (w *WeChatClient) accessToken(ctx context.Context, entry weChatCredential, force bool) (string, error) {
 	cacheKey := accessTokenCacheKey(entry.AppID)
 	if entry.Version > 0 {
-		cacheKey = fmt.Sprintf("wechat:dedicated:%s:%s:%d", w.environment, entry.AppID, entry.Version)
+		// Never expose the registry fingerprint itself to Redis diagnostics.
+		partition := sha256.Sum256([]byte("wechat/cache/v1\x00" + entry.Fingerprint))
+		cacheKey = fmt.Sprintf("wechat:dedicated:%s:%s:%d:%x", w.environment, entry.AppID, entry.Version, partition)
 	}
 	if w.rdb != nil && !force {
-		if cached, err := w.rdb.Get(ctx, cacheKey).Result(); err == nil && cached != "" {
-			if err := w.checkActive(ctx, entry); err != nil {
-				return "", err
-			}
+		cached, cacheErr := w.rdb.Get(ctx, cacheKey).Result()
+		if err := w.checkActive(ctx, entry); err != nil {
+			return "", err
+		}
+		if cacheErr == nil && cached != "" {
 			return cached, nil
 		}
 	}
@@ -235,6 +239,9 @@ func (w *WeChatClient) accessToken(ctx context.Context, entry weChatCredential, 
 	}
 	if w.rdb != nil {
 		_ = w.rdb.Set(ctx, cacheKey, result.AccessToken, ttl).Err()
+		if err := w.checkActive(ctx, entry); err != nil {
+			return "", err
+		}
 	}
 
 	return result.AccessToken, nil

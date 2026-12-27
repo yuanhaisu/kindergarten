@@ -3,8 +3,12 @@ package auth
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -14,10 +18,15 @@ import (
 // WeChatTarget comes from the server-side pairing and credential verification
 // records. A target with any missing field must not select shared credentials.
 type WeChatTarget struct {
-	AppID   string `json:"app_id"`
-	Role    string `json:"role"`
-	Version uint64 `json:"version"`
+	AppID       string `json:"app_id"`
+	Role        string `json:"role"`
+	Version     uint64 `json:"version"`
+	Fingerprint string `json:"-"`
 }
+
+// Keep verification material out of logs, including contexts formatted by fmt.
+func (WeChatTarget) String() string          { return "WeChatTarget{redacted}" }
+func (target WeChatTarget) GoString() string { return target.String() }
 
 type weChatTargetKey struct{}
 
@@ -82,6 +91,11 @@ func (w *WeChatClient) loadDedicated(appID, role string) (weChatCredential, erro
 			return weChatCredential{}, ErrDedicatedWeChatUnavailable
 		}
 	}
+	// All contextual fields exclude NUL. A verification is specific to the
+	// deployment, application, role, revision and exact secret that was tested.
+	mac := hmac.New(sha256.New, []byte(entry.Secret))
+	_, _ = fmt.Fprintf(mac, "kindergarten/wechat-credential/v1\x00%s\x00%s\x00%s\x00%d", w.environment, entry.AppID, entry.Role, entry.Version)
+	entry.Fingerprint = hex.EncodeToString(mac.Sum(nil))
 	return entry, nil
 }
 
@@ -129,19 +143,19 @@ func (w *WeChatClient) DedicatedReady(target WeChatTarget) bool {
 }
 
 // VerifyDedicated bypasses any cached token. The caller must commit the
-// returned version only after rechecking its expected registry revision.
-func (w *WeChatClient) VerifyDedicated(ctx context.Context, appID, role string) (uint64, error) {
+// returned snapshot only after rechecking its expected registry revision.
+func (w *WeChatClient) VerifyDedicated(ctx context.Context, appID, role string) (WeChatTarget, error) {
 	entry, err := w.loadDedicated(appID, role)
 	if err != nil {
-		return 0, err
+		return WeChatTarget{}, err
 	}
 	if active, ok := ctx.Value(weChatTargetKey{}).(WeChatTarget); ok && active != entry.WeChatTarget {
-		return 0, ErrDedicatedWeChatUnavailable
+		return WeChatTarget{}, ErrDedicatedWeChatUnavailable
 	}
 	if _, err := w.accessToken(ctx, entry, true); err != nil {
-		return 0, err
+		return WeChatTarget{}, err
 	}
-	return entry.Version, nil
+	return entry.WeChatTarget, nil
 }
 
 func (w *WeChatClient) checkActive(ctx context.Context, entry weChatCredential) error {
