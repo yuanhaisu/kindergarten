@@ -2,6 +2,8 @@
 
 ## 当前决策
 
+一园双端自 #358 进入非真机实施。阶段 0 旧约束与隔离模型已核对，0001 区分登记与开放，详见[专属验收矩阵](../tests/TEST_CATALOG-DMP.md)。当前不具备上线条件。
+
 一园双端与主题按[决策 001](../architecture/decisions/001-pairs-and-themes.md)及[协作表](workstreams.md)受控并行。默认套件、本园品牌和真实应用隔离须联合验收。未接入的高级主题实验单独排期，原有阻断及正式门禁保留。
 
 2026-12-27 对抗性审查后修订 [一园双端方案](../../openspec/changes/enable-dedicated-miniapp-pairs/proposal.md)。保留 B，先验证同号多园和跨角色身份规则，再实施配对与撤权。原六组扩展成 [25 项验收](../../openspec/changes/enable-dedicated-miniapp-pairs/specs/dedicated-miniapp-pairs/spec.md)，尚未执行专属版验收。四项共享旧行为测试仅用于识别冲突。首园主体、两园真实应用、密钥保管和媒体残余时限仍待核对。原发布阻断保留。
