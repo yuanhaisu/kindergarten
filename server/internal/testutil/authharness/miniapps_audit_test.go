@@ -78,6 +78,18 @@ func TestMiniappRegistrationAuditUsesPlatformOperatorAndSafeReason(t *testing.T)
 	for _, reason := range reasons {
 		require.False(t, strings.Contains(string(logs.Body), reason))
 	}
+	// Actions and registration must share redaction and operator lookup, even
+	// if a stale revision is rejected before contacting WeChat.
+	op := map[string]any{"revision": 42, "action": "verify", "role": "teacher", "reason": "private-key=example"}
+	require.Equal(t, http.StatusUnprocessableEntity, h.PostJSONWithToken(t, path+"/actions", token, op).Status)
+	op["reason"] = "合成凭据复查"
+	require.Equal(t, http.StatusConflict, h.PostJSONWithToken(t, path+"/actions", token, op).Status)
+	var action domain.PlatformOperationLog
+	require.NoError(t, h.DB.Where("kindergarten_id=? AND module=?", kg.ID, "miniapps").Order("id DESC").First(&action).Error)
+	assert.Equal(t, operator, action.Operator)
+	assert.Equal(t, "192.0.2.1", action.IP)
+	assert.NotContains(t, action.Detail, op["reason"].(string))
+	assert.Contains(t, action.Detail, "核验应用凭据")
 }
 
 func TestPlatformKindergartenListDistinguishesPairUnavailable(t *testing.T) {

@@ -44,17 +44,26 @@ access_ttl_min   = 15
 refresh_ttl_day  = 7
 
 [wechat]
+; 以下共享应用键仅供隔离测试。production 必须清空四项、旧单对键及同名环境变量。
 ; 两端小程序 AppID 必须分开（openid 是「用户×小程序」二元的，共用会串号）。
 ; 家长端保留原 AppID（getPhoneNumber 仅非个人主体可用）；老师端用另一套。
 teacher_app_id  = CHANGE_ME
 teacher_secret  = CHANGE_ME
 parent_app_id   = CHANGE_ME
 parent_secret   = CHANGE_ME
+; 专属 production 使用 release，专属 staging 使用 trial 或 develop。
+code_env_version = release
 ; 以下为旧的单对键，仅作回滚兼容（两端都空时回填到两端）。新配置不要写这里。
 ;app_id  =
 ;secret  =
 
 [clients]
+; 独立双端可选。只读绝对目录，微信应用密钥和发行证据分别挂载。
+; environment 取 staging 或 production。仅原有共享测试环境可留空。
+; production 禁止共享登录或续期，配置共享凭据、数据库仍有启用的共享应用均拒绝启动。
+environment =
+dedicated_directory =
+release_directory =
 ; 小程序客户端注册表（#163）启动同步用：首次插入时写入 release_version。
 ; AppID 不在本节配置——它来自上面 [wechat] 的 teacher/parent_app_id，
 ; 保证登录凭据与注册表同源。同步不会覆盖数据库里已有的 status / release_version。

@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"strconv"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
@@ -61,6 +60,14 @@ func readPairRequest(c *gin.Context, out any) bool {
 	return decoder.Decode(out) == nil && decoder.Decode(new(any)) == io.EOF
 }
 
+func pairRequestKey(key string) bool {
+	switch key {
+	case "revision", "teacher", "parent", "name", "app_id", "reason", "action", "role", "release_version", "phone", "auth_version":
+		return true
+	}
+	return false
+}
+
 // Registration and lifecycle operations have at most two object levels.
 // encoding/json normally merges repeated keys and treats case aliases as equivalent.
 func unambiguousObject(d *json.Decoder, levels int) bool {
@@ -79,7 +86,7 @@ func unambiguousObject(d *json.Decoder, levels int) bool {
 	for d.More() {
 		key, err := d.Token()
 		name, ok := key.(string)
-		if err != nil || !ok || name != strings.ToLower(name) || seen[name] || !unambiguousObject(d, levels-1) {
+		if err != nil || !ok || !pairRequestKey(name) || seen[name] || !unambiguousObject(d, levels-1) {
 			return false
 		}
 		seen[name] = true
@@ -117,4 +124,38 @@ func (h *Handler) GardenMiniapps(c *gin.Context) {
 	}
 	result, err := h.pairs.GardenView(c.Request.Context(), middleware.GetKindergartenID(c))
 	pairResponse(c, result, err)
+}
+
+func (h *Handler) ApplyMiniappAction(c *gin.Context) {
+	id, ok := pairGardenID(c)
+	if !ok {
+		return
+	}
+	var body struct {
+		Revision       uint64  `json:"revision"`
+		Reason         string  `json:"reason"`
+		Action         string  `json:"action"`
+		Role           *string `json:"role"`
+		ReleaseVersion *string `json:"release_version"`
+	}
+	if c.Request.URL.RawQuery != "" || !readPairRequest(c, &body) ||
+		(body.Role != nil && *body.Role == "") || (body.ReleaseVersion != nil && *body.ReleaseVersion == "") {
+		pairResponse(c, nil, service.ErrPairInvalid)
+		return
+	}
+	op := service.PairAction{Action: body.Action, Revision: body.Revision, Reason: body.Reason}
+	if body.Role != nil {
+		op.Role = *body.Role
+	}
+	if body.ReleaseVersion != nil {
+		op.ReleaseVersion = *body.ReleaseVersion
+	}
+	// The member isolation slice enables the public opening transition.
+	if op.Action == "open" {
+		pairResponse(c, nil, service.ErrPairForbidden)
+		return
+	}
+	ctx := service.WithPairAuditIP(c.Request.Context(), c.ClientIP())
+	detail, err := h.pairs.Apply(ctx, id, op, h.operatorOf(c))
+	pairResponse(c, detail, err)
 }

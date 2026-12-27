@@ -193,8 +193,16 @@ func (c *WeChatConfig) normalize() {
 // AppID 仍来自 [wechat]（登录凭据与注册表必须同源）；这里只放启动同步
 // 首次插入时使用的发版版本，之后 release_version 由数据库维护。
 type ClientConfig struct {
+	DedicatedDirectory    string `ini:"dedicated_directory"`
+	ReleaseDirectory      string `ini:"release_directory"`
+	Environment           string `ini:"environment"`
 	TeacherReleaseVersion string `ini:"teacher_release_version"`
 	ParentReleaseVersion  string `ini:"parent_release_version"`
+}
+
+// Shared clients are retained for legacy test environments and staging only.
+func (c ClientConfig) AllowsShared() bool {
+	return c.Environment == "" || c.Environment == "staging"
 }
 
 type CasbinConfig struct {

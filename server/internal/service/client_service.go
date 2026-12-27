@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"kindergarten-server/internal/config"
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
 )
@@ -46,15 +47,23 @@ type ClientRepository interface {
 	FindByAppID(ctx context.Context, appID string) (*domain.Client, error)
 	FindByRole(ctx context.Context, role string) ([]domain.Client, error)
 	List(ctx context.Context) ([]domain.Client, error)
+	ManagedDedicatedClientIDs(ctx context.Context) (map[uint64]bool, error)
 	UpdateFields(ctx context.Context, id uint64, fields map[string]any) error
 }
 
 type ClientService struct {
-	repo ClientRepository
+	repo          ClientRepository
+	dedicatedOnly bool
 }
 
 func NewClientService(repo ClientRepository) *ClientService {
 	return &ClientService{repo: repo}
+}
+
+// Keep the environment policy on every lookup, including a refresh after
+// another process has changed the shared client registry.
+func NewConfiguredClientService(repo ClientRepository, cfg *config.Config) *ClientService {
+	return &ClientService{repo: repo, dedicatedOnly: !cfg.Clients.AllowsShared()}
 }
 
 // SyncFromConfig 幂等同步配置中的客户端。
@@ -64,6 +73,13 @@ func NewClientService(repo ClientRepository) *ClientService {
 //   - 声明里的 app_id 已存在：不覆盖 status / release_version（DB 是运行时来源）；
 //   - 不存在才插入，初始 status=enabled。
 func (s *ClientService) SyncFromConfig(ctx context.Context, specs []ClientSpec) (*ClientSyncResult, error) {
+	if s.dedicatedOnly {
+		for _, spec := range specs {
+			if spec.AppID != "" {
+				return nil, ErrClientDisabled
+			}
+		}
+	}
 	if err := validateClientSpecs(specs); err != nil {
 		return nil, err
 	}
@@ -132,7 +148,7 @@ func (s *ClientService) validateEnabledConsistency(ctx context.Context, configur
 		if !row.IsEnabled() {
 			continue
 		}
-		if !configuredRoles[row.Role] {
+		if row.ScopeKind == domain.ClientScopeShared && !configuredRoles[row.Role] {
 			return fmt.Errorf("客户端 %s（role=%s）在数据库中为 enabled，但配置中没有该角色的 AppID："+
 				"请补全配置或先停用该客户端", row.AppID, row.Role)
 		}
@@ -140,9 +156,10 @@ func (s *ClientService) validateEnabledConsistency(ctx context.Context, configur
 	return nil
 }
 
-// validateExistingRows 拒绝库里已在生效的 v1 不支持的客户端。
+// validateExistingRows 拒绝尚未纳入登记的启用客户端。
 // disabled 的历史行是允许的：它们只是保留给身份引用，不参与登录。
 func (s *ClientService) validateExistingRows(ctx context.Context) error {
+	var managed map[uint64]bool
 	rows, err := s.repo.List(ctx)
 	if err != nil {
 		return fmt.Errorf("读取客户端注册表失败：%w", err)
@@ -151,8 +168,14 @@ func (s *ClientService) validateExistingRows(ctx context.Context) error {
 		if !row.IsEnabled() {
 			continue
 		}
-		if row.ScopeKind != domain.ClientScopeShared {
-			return fmt.Errorf("客户端 %s（role=%s）处于 enabled 但 scope_kind=%q：v1 只支持 shared 作用域，请先停用该行",
+		if row.ScopeKind == domain.ClientScopeKindergarten && managed == nil {
+			managed, err = s.repo.ManagedDedicatedClientIDs(ctx)
+			if err != nil {
+				return ErrPairUnavailable
+			}
+		}
+		if row.ScopeKind != domain.ClientScopeShared && !managed[row.ID] {
+			return fmt.Errorf("客户端 %s（role=%s）处于 enabled 但 scope_kind=%q，缺少有效应用归属，请核实",
 				row.AppID, row.Role, row.ScopeKind)
 		}
 	}
@@ -231,15 +254,21 @@ func (s *ClientService) ResolveEnabledByAppID(ctx context.Context, appID string)
 	if client == nil {
 		return nil, fmt.Errorf("%w: 客户端 %s 未注册", ErrClientNotFound, appID)
 	}
+	if s.dedicatedOnly && client.ScopeKind != domain.ClientScopeKindergarten {
+		return nil, ErrClientDisabled
+	}
 	if !client.IsEnabled() {
 		return nil, fmt.Errorf("%w: 客户端 %s 已停用", ErrClientDisabled, appID)
 	}
 	return client, nil
 }
 
-// FindEnabledForRole 返回该角色唯一启用中的客户端。
+// FindEnabledForRole 只供共享入口使用，不替专属应用猜测所属园。
 // 0 条或多条都无法确定该用哪个小程序，必须报错而不是猜。
 func (s *ClientService) FindEnabledForRole(ctx context.Context, role string) (*domain.Client, error) {
+	if s.dedicatedOnly {
+		return nil, ErrClientDisabled
+	}
 	if role != domain.ClientRoleParent && role != domain.ClientRoleTeacher {
 		return nil, fmt.Errorf("角色 %s 不是小程序客户端角色", role)
 	}
@@ -249,7 +278,7 @@ func (s *ClientService) FindEnabledForRole(ctx context.Context, role string) (*d
 	}
 	enabled := make([]domain.Client, 0, 1)
 	for _, row := range rows {
-		if row.IsEnabled() {
+		if row.IsEnabled() && row.ScopeKind == domain.ClientScopeShared && row.ScopeID == 0 {
 			enabled = append(enabled, row)
 		}
 	}

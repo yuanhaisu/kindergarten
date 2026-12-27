@@ -85,6 +85,7 @@ func NewRouter(h *AppHandler, e *casbin.Enforcer, secret JWTSecret, platformSecr
 			platformG.GET("/kindergartens/:id", h.inner.PlatformGetKindergarten)
 			platformG.GET("/kindergartens/:id/miniapps", h.inner.PlatformMiniapps)
 			platformG.PUT("/kindergartens/:id/miniapps", h.inner.RegisterMiniapps)
+			platformG.POST("/kindergartens/:id/miniapps/actions", h.inner.ApplyMiniappAction)
 			platformG.PATCH("/kindergartens/:id/status", h.inner.PlatformSetKindergartenStatus)
 			platformG.GET("/logs", h.inner.PlatformListLogs)
 			platformG.GET("/modules", h.inner.PlatformListModules)
@@ -115,6 +116,9 @@ func NewRouter(h *AppHandler, e *casbin.Enforcer, secret JWTSecret, platformSecr
 		// 需要认证的接口
 		authed := v1.Group("")
 		authed.Use(middleware.AuthJWT([]byte(secret), h.tokenRevoker, h.tenantEpochs))
+		if h.dedicatedOnly {
+			authed.Use(middleware.RequireDedicatedMiniapp)
+		}
 		// 首登强制改密（#198）：必须在 Casbin/ModuleGate 之前，未改密的管理端
 		// 会话连权限判定都不该走到。只作用于 admin_web 凭证。
 		authed.Use(middleware.RequirePasswordChange(h.passwordChange))
@@ -821,8 +825,9 @@ func registerDoctorRoutes(dg *gin.RouterGroup, h *handler.Handler) {
 }
 
 type AppHandler struct {
-	demoDB *gorm.DB
-	inner  *handler.Handler
+	dedicatedOnly bool
+	demoDB        *gorm.DB
+	inner         *handler.Handler
 	// tokenRevoker 由认证服务提供，AuthJWT 用它校验登出黑名单；两处必须是同一份存储。
 	tokenRevoker auth.TokenRevoker
 	// tenantEpochs 由认证服务提供，AuthJWT 用它拒绝改密/重置/删除前的旧凭证（#182）。

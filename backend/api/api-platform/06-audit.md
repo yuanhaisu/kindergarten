@@ -44,7 +44,7 @@
 | `page` / `page_size` | int | 分页，默认 `1` / `20`，`page_size` 上限 100 |
 | `from` / `to` | RFC 3339 | 时间区间，**左闭右开** `[from, to)`；格式不合法返回 `422` |
 | `operator` | string | 平台账号用户名，精确匹配 |
-| `module` | string | 模块，精确匹配：`kindergarten` / `order` / `payment` / `plan` / `distributor` / `account` / `support` |
+| `module` | string | 模块，精确匹配：`kindergarten` / `order` / `payment` / `plan` / `distributor` / `account` / `support` / `miniapps` |
 | `kindergarten_id` | uint64 | 目标园所 ID，精确匹配 |
 
 > 过滤条件之间是「且」关系，省略即不限制。`kindergarten_id` 只能过滤出记录本身
@@ -65,7 +65,11 @@
 | `request_id` | string | 请求链路标识，与响应头 `X-Request-ID` 及后端请求日志一致 |
 | `created_at` | RFC 3339 | 操作时间 |
 
-> **审计只覆盖成功操作。** 业务失败时事务回滚，不产生记录，因此没有 `result` 字段。
+> 除 `miniapps` 外，以下业务模块只记录成功操作，业务失败时事务回滚，日志没有顶层 `result` 字段。
+>
+> **双端应用操作**按 `module=miniapps` 查询。目标为园所。操作包括 `register`、`open`、`close` 及带端别后缀的 `verify/teacher`、`release/parent`、`suspend/teacher`、`resume/parent`、`rollback/teacher` 等。成功审计与业务同事务，业务冲突等失败在回滚后单独记录。请求解析、鉴权和前置参数校验拒绝的请求不保证产生业务审计。失败审计写入异常返回服务不可用。
+>
+> 解析 `detail` 中的 JSON 可读到 `result`（`success` 或 `failed`）、`revision`（成功后的修订号或失败请求携带的修订号）及 `reason`（受控原因分类或操作名）。不记录自由输入说明、应用密钥或凭据指纹。
 >
 > **强一致操作**（开通园所、启停园所、确认/取消订单、登记收款与退款、平台账号的新建/停用/重置密码）
 > 的审计与业务写入同一数据库事务：审计写入失败时业务操作一并回滚并返回错误。
