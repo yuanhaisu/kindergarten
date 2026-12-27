@@ -432,6 +432,7 @@ func newTestEngineWithRoleRepo(t *testing.T, rdb *redis.Client, roles fakeRoleRe
 		nil, // bindInvite
 		nil, // parentEntryQR
 		nil, // support
+		nil, // pairs
 	)
 
 	engine, err := NewRouter(NewAppHandler(h), nil, JWTSecret(testJWTSecret), PlatformJWTSecret(testPlatformJWTSecret), nil, nil, nil, nil)

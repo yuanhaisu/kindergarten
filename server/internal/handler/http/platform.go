@@ -120,6 +120,10 @@ func (h *Handler) PlatformListKindergartens(c *gin.Context) {
 	keyword := c.Query("keyword")
 	status := c.Query("status")
 	list, total, err := h.platformSvc.ListKindergartens(c.Request.Context(), page, pageSize, keyword, status)
+	if errors.Is(err, service.ErrPairUnavailable) {
+		pairResponse(c, nil, err)
+		return
+	}
 	if err != nil {
 		response.ErrInternal(c, "获取园所列表失败")
 		return
@@ -151,6 +155,12 @@ func (h *Handler) PlatformOnboardKindergarten(c *gin.Context) {
 	var req service.OnboardRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.ErrValidation(c, "请求参数不合法")
+		return
+	}
+	// Registration is independent of provisioning. Keep the public creation
+	// path closed until dedicated membership and credentials are configured.
+	if req.AppChannel == domain.AppChannelDedicated {
+		response.ErrForbidden(c, "当前环境尚未启用专属园所开通")
 		return
 	}
 	operator := h.operatorOf(c)

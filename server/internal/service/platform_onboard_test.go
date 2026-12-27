@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"testing"
 	"time"
@@ -16,6 +17,43 @@ import (
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
 )
+
+func TestPlatformOnboardDedicatedListExposesOnlySummary(t *testing.T) {
+	db := openPlatformTestDB(t)
+	svc := newPlatformTestService(t, db)
+	ctx := context.Background()
+	phone := "19900017187"
+	cleanupOnboardTestData(t, db, phone)
+	t.Cleanup(func() { cleanupOnboardTestData(t, db, phone) })
+	name := onboardTestNamePrefix + "独立配对"
+	req := OnboardRequest{Name: name, Principal: "测试园长", Phone: phone, AdminPassword: "InitPass1", AppChannel: domain.AppChannelGroup}
+	_, err := svc.Onboard(ctx, req, onboardTestOperator, "127.0.0.1")
+	require.ErrorIs(t, err, ErrPairInvalid)
+	req.AppChannel = domain.AppChannelDedicated
+	kg, err := svc.Onboard(ctx, req, onboardTestOperator, "127.0.0.1")
+	require.NoError(t, err)
+	rows, _, err := svc.ListKindergartens(ctx, 1, 20, name, "")
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, domain.AppChannelDedicated, rows[0].AppChannel)
+	require.False(t, rows[0].PairRegistered)
+	t.Cleanup(func() {
+		require.NoError(t, db.Exec("DELETE FROM miniapp_pairs WHERE kindergarten_id=?", kg.KindergartenID).Error)
+		require.NoError(t, db.Exec("DELETE FROM clients WHERE scope_kind='kindergarten' AND scope_id=?", kg.KindergartenID).Error)
+	})
+	reg := PairRegistration{Teacher: AppRegistration{AppID: "wx0000000017187001", Name: "示例教师"}, Parent: AppRegistration{AppID: "wx0000000017187002", Name: "示例家庭"}, Reason: "测试登记"}
+	_, err = NewPairService(db).Register(ctx, kg.KindergartenID, reg, onboardTestOperator)
+	require.NoError(t, err)
+	rows, _, err = svc.ListKindergartens(ctx, 1, 20, name, "")
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.True(t, rows[0].PairRegistered)
+	require.False(t, rows[0].BusinessOpen)
+	payload, err := json.Marshal(rows)
+	require.NoError(t, err)
+	require.NotContains(t, string(payload), reg.Teacher.AppID)
+	require.NotContains(t, string(payload), "credential")
+}
 
 // 开通园所（#171）测试使用独立前缀与手机号，清理只碰本文件造的数据：
 // 平台测试共用开发库，不能按表全删。

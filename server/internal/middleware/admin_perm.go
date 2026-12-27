@@ -90,6 +90,7 @@ var adminRoutePermission = map[string]string{
 	"PUT /api/v1/admin/settings":                   "system:kindergarten",
 	"GET /api/v1/admin/settings/academic-years":    "system:kindergarten",
 	"POST /api/v1/admin/settings/academic-years":   "system:kindergarten",
+	"GET /api/v1/admin/kindergarten/miniapps":      "system:kindergarten",
 	"GET /api/v1/admin/kindergarten/info":          "system:kindergarten",
 	"PUT /api/v1/admin/kindergarten/info":          "system:kindergarten",
 	"GET /api/v1/admin/kindergarten/parent-qrcode": "system:kindergarten",

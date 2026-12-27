@@ -142,7 +142,7 @@ func TestScopeSwitchAndRebind(t *testing.T) {
 	user, _ := s.userRepo.FindByID(ctx, 1)
 	roles, _ := s.userRoleRepo.FindByUserID(ctx, 1)
 	client, _ := s.clients.ResolveEnabledByAppID(ctx, id.AppID)
-	login, err := s.issueClientTokens(ctx, user, roles[:1], client, id.OpenID)
+	login, err := s.issueClientTokens(ctx, user, roles[:1], client, id)
 	require.NoError(t, err)
 	claims, err := auth.ParseAccess(s.secret, login.Token)
 	require.NoError(t, err)

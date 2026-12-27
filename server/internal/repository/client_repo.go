@@ -5,19 +5,41 @@ import (
 	"errors"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"kindergarten-server/internal/domain"
 )
+
+// ErrOpaqueIdentifierConflict 表示唯一索引命中但微信标识并不相同。
+// 不返回标识原值，不把冲突当作可创建新记录的未命中。
+var ErrOpaqueIdentifierConflict = errors.New("OPAQUE_IDENTIFIER_CONFLICT")
 
 // ClientRepo 小程序客户端注册表（#163）。
 //
 // 不提供删除方法：客户端退役只改 status，历史身份仍引用 app_id。
 type ClientRepo struct {
-	db *gorm.DB
+	db      *gorm.DB
+	syncing bool
 }
 
 func NewClientRepo(db *gorm.DB) *ClientRepo {
 	return &ClientRepo{db: db}
+}
+
+// SyncTransaction 将一次启动的两端同步绑定到同一事务。归属预检可并发，
+// 随后的注册表快照与角色复查必须用当前读，避免看到预检时的旧快照。
+func (r *ClientRepo) SyncTransaction(ctx context.Context, apply func(*ClientRepo) error) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return apply(&ClientRepo{db: tx, syncing: true})
+	})
+}
+
+func (r *ClientRepo) listQuery(ctx context.Context) *gorm.DB {
+	db := r.db.WithContext(ctx)
+	if r.syncing {
+		return db.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
+	return db
 }
 
 func (r *ClientRepo) Create(ctx context.Context, client *domain.Client) error {
@@ -34,6 +56,10 @@ func (r *ClientRepo) FindByAppID(ctx context.Context, appID string) (*domain.Cli
 	if err != nil {
 		return nil, err
 	}
+	// MySQL 的排序规则会折叠大小写，注册表命中后仍须按原始字节校验。
+	if c.AppID != appID {
+		return nil, ErrOpaqueIdentifierConflict
+	}
 	return &c, nil
 }
 
@@ -41,7 +67,7 @@ func (r *ClientRepo) FindByAppID(ctx context.Context, appID string) (*domain.Cli
 // 同步需要看到已停用的旧行才能判断 AppID 变更；登录侧应改用 FindEnabledByRole。
 func (r *ClientRepo) FindByRole(ctx context.Context, role string) ([]domain.Client, error) {
 	var rows []domain.Client
-	err := r.db.WithContext(ctx).
+	err := r.listQuery(ctx).
 		Where("role = ?", role).
 		Order("id ASC").
 		Find(&rows).Error
@@ -50,7 +76,7 @@ func (r *ClientRepo) FindByRole(ctx context.Context, role string) ([]domain.Clie
 
 func (r *ClientRepo) List(ctx context.Context) ([]domain.Client, error) {
 	var rows []domain.Client
-	err := r.db.WithContext(ctx).Order("id ASC").Find(&rows).Error
+	err := r.listQuery(ctx).Order("id ASC").Find(&rows).Error
 	return rows, err
 }
 
