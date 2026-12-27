@@ -311,6 +311,7 @@ func TestPairUpgradeAndRollbackCheckBoundEvidence(t *testing.T) {
 	d.write(a.AppID+".1", a)
 	d.must("rollback", "teacher", "1")
 	require.Equal(t, "1", d.pair.Teacher.ReleaseVersion)
+	require.Equal(t, "2", d.pair.Teacher.RollbackVersion)
 	_, err = d.live("teacher")
 	require.NoError(t, err)
 	a.ReviewRef = "unrelated"

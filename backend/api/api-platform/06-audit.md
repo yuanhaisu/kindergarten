@@ -69,7 +69,9 @@
 >
 > **双端应用操作**按 `module=miniapps` 查询。目标为园所。操作包括 `register`、`open`、`close` 及带端别后缀的 `verify/teacher`、`release/parent`、`suspend/teacher`、`resume/parent`、`rollback/teacher` 等。成功审计与业务同事务，业务冲突等失败在回滚后单独记录。请求解析、鉴权和前置参数校验拒绝的请求不保证产生业务审计。失败审计写入异常返回服务不可用。
 >
-> 解析 `detail` 中的 JSON 可读到 `result`（`success` 或 `failed`）、`revision`（成功后的修订号或失败请求携带的修订号）及 `reason`（受控原因分类或操作名）。不记录自由输入说明、应用密钥或凭据指纹。
+> `detail` 中的 JSON 包含 `result`（`success` 或 `failed`）、配对修订号 `revision` 及 `reason`（受控原因分类或操作名）。不记录自由输入说明、应用密钥或凭据指纹。
+>
+> 成功时记录提交后的修订号。超时、修订冲突等未提交变更的失败记录请求携带的修订号。若微信在 `verify` 或 `resume` 时明确拒绝当前已核验凭据，且服务端[确认并提交撤权](../dedicated-miniapps.md#登记与变更)，失败审计与撤权在同一事务中提交。此时仍返回 503，`result` 为 `failed`，`revision` 记录撤权后的新修订号。收到 503 后应重新读取配对详情。
 >
 > **强一致操作**（开通园所、启停园所、确认/取消订单、登记收款与退款、平台账号的新建/停用/重置密码）
 > 的审计与业务写入同一数据库事务：审计写入失败时业务操作一并回滚并返回错误。
