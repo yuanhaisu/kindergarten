@@ -86,10 +86,26 @@ func (r *DedicatedContactRepo) PhoneSeen(ctx context.Context, kg uint64, role, p
 	if phone == "" {
 		return false, ErrContactConflict
 	}
-	var count int64
-	err := r.db.WithContext(ctx).Table("dedicated_contact_history").
-		Where("kindergarten_id=? AND role=? AND phone=?", kg, role, phone).Count(&count).Error
-	return count > 0, err
+	// A multi-step enrollment can already hold a snapshot from before a
+	// concurrent registration and release. Read the current history key.
+	var found []uint64
+	err := r.db.WithContext(ctx).Table("dedicated_contact_history").Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("kindergarten_id=? AND role=? AND phone=?", kg, role, phone).Limit(1).Pluck("kindergarten_id", &found).Error
+	return len(found) != 0, err
+}
+
+// RecordPhoneUse records only prior use in this garden and role. The caller
+// holds the garden and member locks. A missing or malformed legacy number is
+// not evidence and can never create a contact or make a member eligible.
+func (r *DedicatedContactRepo) RecordPhoneUse(ctx context.Context, kg uint64, role, raw string) error {
+	if kg == 0 || (role != domain.ClientRoleTeacher && role != domain.ClientRoleParent) {
+		return ErrContactConflict
+	}
+	phone := domain.NormalizeDedicatedPhone(raw)
+	if phone == "" {
+		return nil
+	}
+	return r.db.WithContext(ctx).Exec("INSERT INTO dedicated_contact_history(kindergarten_id,role,phone) VALUES(?,?,?) ON DUPLICATE KEY UPDATE phone=phone", kg, role, phone).Error
 }
 
 // Store uses optimistic version checks even after a caller has locked a row.
@@ -120,7 +136,7 @@ func (r *DedicatedContactRepo) Store(ctx context.Context, c *domain.DedicatedCon
 			}
 			row.AuthVersion++
 		}
-		return tx.Exec("INSERT INTO dedicated_contact_history(kindergarten_id,role,phone) VALUES(?,?,?) ON DUPLICATE KEY UPDATE phone=phone", row.KindergartenID, row.Role, row.Phone).Error
+		return NewDedicatedContactRepo(tx).RecordPhoneUse(ctx, row.KindergartenID, row.Role, row.Phone)
 	})
 	if IsDuplicateKey(err) {
 		return ErrContactConflict

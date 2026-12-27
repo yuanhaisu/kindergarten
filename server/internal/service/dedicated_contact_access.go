@@ -111,7 +111,8 @@ func expireRosterGrants(tx *gorm.DB, kg uint64, role string, uid uint64) error {
 	return nil
 }
 
-func revokeContact(ctx context.Context, tx *gorm.DB, kg uint64, role string, uid uint64, active *bool) error {
+func revokeContact(ctx context.Context, tx *gorm.DB, kg uint64, role string, user *domain.User, active *bool) error {
+	uid := user.ID
 	repo := repository.NewDedicatedContactRepo(tx)
 	c, err := repo.Member(ctx, kg, role, uid, true)
 	if err != nil {
@@ -126,6 +127,12 @@ func revokeContact(ctx context.Context, tx *gorm.DB, kg uint64, role string, uid
 			if errors.Is(err, repository.ErrContactConflict) {
 				return ErrSupportPhoneConflict
 			}
+			return err
+		}
+	} else if active != nil && !*active {
+		// Revocation can precede the first review. A subsequent role removal
+		// would otherwise erase the only association with the previous number.
+		if err := repo.RecordPhoneUse(ctx, kg, role, user.Phone); err != nil {
 			return err
 		}
 	}
@@ -205,7 +212,8 @@ func (s *IdentitySupportService) ConfirmDedicatedContact(ctx context.Context, ac
 		if kg.AppChannel != domain.AppChannelDedicated || kg.Status != "active" {
 			return ErrSupportUserNotFound
 		}
-		if _, err := lockRosterMember(tx, kg.ID, role, userID, true); err != nil {
+		user, err := lockRosterMember(tx, kg.ID, role, userID, true)
+		if err != nil {
 			return err
 		}
 		repo := repository.NewDedicatedContactRepo(tx)
@@ -216,6 +224,11 @@ func (s *IdentitySupportService) ConfirmDedicatedContact(ctx context.Context, ac
 		if c == nil {
 			if *req.AuthVersion != 0 {
 				return ErrDedicatedContactChanged
+			}
+			// Once a dedicated row exists, legacy conflict checks no longer
+			// inspect the global phone. Keep only its scoped usage history.
+			if err := repo.RecordPhoneUse(ctx, kg.ID, role, user.Phone); err != nil {
+				return err
 			}
 			c = &domain.DedicatedContact{KindergartenID: kg.ID, Role: role, UserID: userID, Phone: phone, Active: true}
 		} else if c.AuthVersion != *req.AuthVersion || c.Phone != phone || !c.Active || c.Confirmed {
@@ -298,7 +311,7 @@ func updateRosterStatus(ctx context.Context, db *gorm.DB, actor SupportActor, ui
 		UpdatedAt time.Time
 	}
 	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		kg, _, err := lockRosterTarget(tx, actor, uid)
+		kg, user, err := lockRosterTarget(tx, actor, uid)
 		if err != nil {
 			return err
 		}
@@ -327,7 +340,7 @@ func updateRosterStatus(ctx context.Context, db *gorm.DB, actor SupportActor, ui
 		}
 		if kg.AppChannel == domain.AppChannelDedicated {
 			active := status == 1
-			if err := revokeContact(ctx, tx, kg.ID, actor.Role, uid, &active); err != nil {
+			if err := revokeContact(ctx, tx, kg.ID, actor.Role, user, &active); err != nil {
 				return err
 			}
 		}

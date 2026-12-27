@@ -578,6 +578,8 @@ jobs:
             exit 1
           fi
           grep -q '"Action":"pass".*"Test":"TestDedicatedContactAdminHTTP"' /tmp/authharness.json
+          grep -q '"Action":"pass".*"Test":"TestTeacherInvitationUnbindRejectsPreviousCode"' /tmp/authharness.json
+          grep -q '"Action":"pass".*"Test":"TestPlatformSupportSeesAllMembershipsAndAuditsSeparately"' /tmp/authharness.json
       # testdb 的派生库路径（含 KDG_TEST_REQUIRE_MYSQL 失败关闭）需要真实 MySQL。
       # 与 authharness 共用本 job 的 service。设置 DSN 时唯一按设计 skip 的是
       # 「未设置 DSN 才走配置回退」这个互斥用例；除此之外出现 skip 判失败。
@@ -610,13 +612,18 @@ jobs:
         run: |
           set -euo pipefail
           go test -json ./internal/repository ./internal/service ./internal/handler/http ./internal/middleware -count=1 -timeout=300s -p 1 \
-            -run '^TestDedicatedContact' | tee /tmp/dmp-contacts.json
+            -run '^Test(DedicatedContact|SharedRoster|DedicatedTeacherPhoneEditRequiresCurrentRosterPhone)' | tee /tmp/dmp-contacts.json
           ! grep -q '"Action":"skip"' /tmp/dmp-contacts.json || exit 1
           for suffix in ScopeAndRevocation TeacherRoster ParentsAndChildren AdminScope ReviewAfterRecycle \
             TeacherTurnover ParentStatusAndRoster AssignmentRevisions StudentChanges HistoricalScope \
             ConcurrentEnrollment SharedLoginCompatibility UnbindRollback ClassDirectory PortalRoster PrivateCodes \
-            SupportErrors TeacherView TeacherPermissions; do
+            SupportErrors TeacherView TeacherPermissions ClassChanges ClassGuard DeletedClass \
+            DepartedTeacherAssignments LegacyRelease LegacyHistoryBoundaries CurrentRosterAfterSnapshot; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"TestDedicatedContact$suffix\"" /tmp/dmp-contacts.json
+          done
+          for test in TestSharedRosterRechecksPhoneAfterSnapshot TestDedicatedTeacherPhoneEditRequiresCurrentRosterPhone \
+            TestSharedRosterSupportRestrictsOtherScopes TestSharedRosterUnbindTeacherInvitations TestSharedRosterCorrectionAudit; do
+            grep -q "\"Action\":\"pass\".*\"Test\":\"$test\"" /tmp/dmp-contacts.json
           done
       - name: Dedicated registration and ownership (MySQL)
         working-directory: server

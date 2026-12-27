@@ -483,6 +483,9 @@ func (s *StudentService) persistStudentWithParentsInTx(
 	if locked.AppChannel != kg.AppChannel {
 		return ErrDedicatedContactChanged
 	}
+	if err := repository.LockClassIDs(tx, kindergartenID, []uint64{st.ClassID}); err != nil {
+		return err
+	}
 	st.StudentNo = number
 	if err := tx.Create(st).Error; err != nil {
 		return err
@@ -655,12 +658,7 @@ func (s *StudentService) UpdateStudent(ctx context.Context, kindergartenID, user
 		move := req.ClassID > 0 && req.ClassID != st.ClassID
 		updates := map[string]any{"name": name, "address": req.Address, "health_note": req.HealthNote}
 		if move {
-			var cl domain.Class
-			err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id=? AND kindergarten_id=?", req.ClassID, kindergartenID).Take(&cl).Error
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return false, fmt.Errorf("CLASS_NOT_FOUND")
-			}
-			if err != nil {
+			if err := repository.LockClassIDs(tx, kindergartenID, []uint64{req.ClassID}); err != nil {
 				return false, err
 			}
 			updates["class_id"] = req.ClassID
