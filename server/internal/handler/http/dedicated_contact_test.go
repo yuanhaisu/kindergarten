@@ -46,7 +46,7 @@ func TestDedicatedContactPrivateCodes(t *testing.T) {
 	task := domain.ParentTask{KindergartenID: kg.ID, ClassID: cl.ID, CreatorID: teacher.ID, Title: "test", Frequency: "daily", StartDate: time.Now(), EndDate: time.Now()}
 	require.NoError(t, tx.Create(&task).Error)
 	h := Handler{
-		teacherSvc:       service.NewTeacherService(tx, nil, nil, nil, nil, nil, nil, repository.NewTeacherInvitationRepo(tx), contactImageStub{}),
+		teacherSvc:       service.NewTeacherService(tx, nil, nil, nil, nil, nil, nil, repository.NewTeacherInvitationRepo(tx), contactImageStub{}, nil),
 		teacherPortalSvc: service.NewTeacherPortalService(tx, nil, nil, nil, nil, nil, config.FaceConfig{}),
 	}
 	check := func(fn gin.HandlerFunc, id uint64, code int) {

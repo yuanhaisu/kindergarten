@@ -555,6 +555,9 @@ func (s *PlatformService) SetKindergartenStatus(ctx context.Context, id uint64, 
 			return err
 		}
 		if current.AppChannel == domain.AppChannelDedicated && current.Status != status && status == domain.KindergartenStatusSuspended {
+			if err := expireGardenInvitations(tx, id); err != nil {
+				return err
+			}
 			if err := tx.Model(&domain.MiniappPair{}).Where("kindergarten_id=?", id).Update("revision", gorm.Expr("revision+1")).Error; err != nil {
 				return err
 			}

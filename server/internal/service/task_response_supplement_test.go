@@ -16,6 +16,7 @@ import (
 
 	"kindergarten-server/internal/config"
 	"kindergarten-server/internal/domain"
+	"kindergarten-server/internal/testutil/testdb"
 )
 
 // B1（补充回应 + 家长反馈）回归。
@@ -63,6 +64,9 @@ const (
 
 func openTaskB1DB(t *testing.T) *gorm.DB {
 	t.Helper()
+	if os.Getenv(testdb.TestDSNEnv) != "" {
+		return testdb.Open(t)
+	}
 	cfgPath := os.Getenv("CONFIG_PATH")
 	if cfgPath == "" {
 		cfgPath = filepath.Join("..", "..", "configs", "app.ini")
