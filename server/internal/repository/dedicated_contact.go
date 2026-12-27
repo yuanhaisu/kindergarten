@@ -14,6 +14,14 @@ import (
 // writes that are part of a membership, invitation or identity transaction.
 type DedicatedContactRepo struct{ db *gorm.DB }
 
+const rosterPhoneSQL = "CASE WHEN rk.app_channel='dedicated' THEN dc.phone WHEN rk.app_channel='shared' THEN users.phone END"
+
+// The search predicate uses the same phone source as the returned roster.
+func rosterPhoneSearch(q *gorm.DB, kg uint64, role string) *gorm.DB {
+	return q.Joins("JOIN kindergartens rk ON rk.id=? AND rk.deleted_at IS NULL", kg).
+		Joins("LEFT JOIN dedicated_contacts dc ON dc.kindergarten_id=rk.id AND dc.role=? AND dc.user_id=users.id", role)
+}
+
 func NewDedicatedContactRepo(db *gorm.DB) *DedicatedContactRepo {
 	return &DedicatedContactRepo{db: db}
 }
@@ -133,4 +141,35 @@ func (r *DedicatedContactRepo) Touch(ctx context.Context, kg uint64, role string
 		return gorm.ErrRecordNotFound
 	}
 	return nil
+}
+
+// TouchMembers invalidates only currently active members. The ordered locking
+// read deduplicates the affected users even when two children share a guardian.
+func (r *DedicatedContactRepo) TouchMembers(ctx context.Context, kg uint64, role string, users []uint64) error {
+	if len(users) == 0 {
+		return nil
+	}
+	var rows []uint64
+	err := contactScope(r.db.WithContext(ctx), kg, role).Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("active=1 AND user_id IN ?", users).Order("user_id ASC").Pluck("id", &rows).Error
+	if err != nil || len(rows) == 0 {
+		return err
+	}
+	return contactScope(r.db.WithContext(ctx), kg, role).Where("id IN ?", rows).
+		UpdateColumn("auth_version", gorm.Expr("auth_version+1")).Error
+}
+
+func (r *DedicatedContactRepo) TouchGuardians(ctx context.Context, kg uint64, studentIDs []uint64) error {
+	if len(studentIDs) == 0 {
+		return nil
+	}
+	var ids []uint64
+	err := r.db.WithContext(ctx).Model(&domain.StudentParent{}).Clauses(clause.Locking{Strength: "UPDATE"}).
+		Joins("JOIN students st ON st.id=student_parents.student_id AND st.kindergarten_id=? AND st.deleted_at IS NULL", kg).
+		Where("student_parents.student_id IN ?", studentIDs).Order("student_parents.user_id,student_parents.student_id").
+		Pluck("student_parents.user_id", &ids).Error
+	if err != nil {
+		return err
+	}
+	return r.TouchMembers(ctx, kg, domain.ClientRoleParent, ids)
 }
