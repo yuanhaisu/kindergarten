@@ -1,12 +1,21 @@
 # 多主题工作交接
 
-跨专项先查[决策 001](../architecture/decisions/001-pairs-and-themes.md)及[协作表](workstreams.md)。共享包实验仅验证家长端展示，生产采用每园独立双端。P2-F 工具已合并，b85 首组为会话报告，尚未形成正式性能基线。
+跨专项先查[决策 001](../architecture/decisions/001-pairs-and-themes.md)及[协作表](workstreams.md)。共享包实验仅验证家长端展示，生产采用每园独立双端。b85 首组已独立回放，保留为历史诊断 1/3。其余真机后置，1.2 尚未达到，P3 未开始。
+
+## 2026-12-27 · B 专项交还与集成请求
+
+- 基于 #358、#359 的 main `2b11a002`，[DMP 1](../../backend/api/dedicated-miniapps.md) 为专属接口约定。主交付统一合并。实验不能替代 DMP 25 项、正式视觉与真机门禁。
+- [#360](https://github.com/yuanhaisu/kindergarten/pull/360) · codex/theme-series-provenance · 源码 f28ccf16，同步主线 d161e8b3。仅限 scripts/multi-theme-poc/perf。新采集逐次预览独立登记。[b85 原组](../architecture/multi-theme/performance.md)保留，不补签、不拼接。旧组通过独立回放，真实新预览与连续三组尚未测。
+- [#362](https://github.com/yuanhaisu/kindergarten/pull/362) · codex/theme-budget-diagnostics · 413c78cb。仅限 scripts/multi-theme-poc/budget 三个文件。六项合成算例及错配测试。未确认真实绝对目标。与 #360 可独立集成。
+- codex/theme-offline-foundation · 最新提交按本分支 PR 的 head 核对。写入 scripts/multi-theme-poc/offline 及相邻离线测试、docs/architecture/multi-theme 试验记录、本页和 MT 分册。夹具 v1、证据 v2。见[设计、接口、风险及验收次序](../architecture/multi-theme/offline-report.md)和[复现方法](../../scripts/multi-theme-poc/offline/README.md)。仅实验，未接入四端。依赖两个工具 PR 的结果说明，运行不依赖其代码。
+- **资源明确交还**。本次不占用华为、微信开发者工具实例、预览、staging 数据或部署窗口。未切包、联网操作业务、修改数据、恢复手机或干预其他会话。旧预览可比性不再作为保留资源的理由。请主交付在[协作表](workstreams.md)登记交还，重用前核实其他会话及实际现场。
+- **待主交付协调**。讨论 2A 隔离编译与 2B 真实接入的依赖拆分，保持现有顺序直到另有批准。同步确认性能口径及独立构建证据。当前无共享组件、全局 Token、构建脚本、页面入口、登录、权限、发行、锁或 A12 变更。
 
 P0 [V3.1 候选](../architecture/multi-theme/README.md)及 P1 [首期提案](../../openspec/changes/validate-multi-theme-foundation/proposal.md)随 [#351](https://github.com/yuanhaisu/kindergarten/pull/351) 合入。P2 隔离试验基于 f0065fa2，分支 codex/multi-theme-poc，工作树 kindergarten-theme-poc。按[任务清单](../../openspec/changes/validate-multi-theme-foundation/tasks.md)区分实验与正式结果。
 
 ## P2 已测与复验
 
-[MT 测试分册](../tests/TEST_CATALOG-MT.md)登记 11 条用例。A12 历史证据已绑定原测试目录文件哈希，新增条目单独登记，保留原目录及校验。
+[MT 测试分册](../tests/TEST_CATALOG-MT.md)首批登记 11 条，后续用例在同一分册追加。A12 历史证据已绑定原测试目录文件哈希，保留原目录及校验。
 
 - 家长端在 parent 运行 `npm run build:mp-weixin` 成功。对照产物 299 个文件，共 1,910,341 字节，不能换算为微信包体或设备性能。
 - 仓库根目录使用 Node 24 运行 `node --test scripts/multi-theme-poc/*.test.mjs`。TC-MT-0009/0010 用现有四枚图标 PNG 代替截图，独立固定期望摘要，覆盖换图后重算摘要、错组件或状态、异常回退、缺失或重复记录。变更、增删、重命名及公共影响分析只覆盖声明的样本输入（图标及 tokens.json），没有接管正式构建指纹。
@@ -84,7 +93,7 @@ try { & ./node_modules/.bin/uni.cmd build -p mp-weixin } finally { Pop-Location 
 
 ## 尚未放行
 
-`npm run design:baseline` 中 01-home 和 11-growth 均为“锁内源码相同”。[家长端历史锁](../design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json)于 2026-12-22 记录 #325 / #344 负责人批准登记 accepted。registry 未见独立 approved，首页候选 parent-daily-1217。历史批准不能替代当前构建证据。DNA 回放缺 design-build-session.json。早期只读预检后已完成上述华为单会话观测，红米 8A 尚无本试点性能样本。需补受控构建证据，固定设备、数据及构建测量相对与绝对预算。首组仍有缺口，独立探针不等于已完成端侧接入、真机或正式视觉验收。未开始 P3。
+`npm run design:baseline` 历史核对中 01-home 和 11-growth 均为“锁内源码相同”。[家长端历史锁](../design-previews/2026-11-13-parent-dna-opendesign/parent-dna.lock.json)于 2026-12-22 记录 #325 / #344 负责人批准登记 accepted。registry 未见独立 approved，首页候选 parent-daily-1217。历史批准不能替代当前构建证据。新工作树最初缺构建会话。已在同基准的[独立验证树重新生成双端测试构建并登记指纹](../architecture/multi-theme/offline-report.md#复建及正式证据差距)，当前回放停在 01-home 的 stale。新构建需新证据。红米 8A 尚无本试点性能样本。设备、数据与构建需固定后测量相对与绝对预算。首组仍有缺口，端侧接入、真机及正式视觉验收均未完成。未开始 P3。
 
 继续前查[上线冻结](release-readiness.md)及[分支约定](../knowledge/git-delivery.md)。上线会话维护业务与发布，演示会话维护环境、素材和数据，多主题会话负责设计、配置和渲染。每个独立任务从届时主线另建工作树。
 

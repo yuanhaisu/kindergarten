@@ -557,4 +557,8 @@ func TestPlatformSupportSeesAllMembershipsAndAuditsSeparately(t *testing.T) {
 		"correct_phone", "user", target.ID).First(&phoneLog).Error,
 		"平台改号必须写平台审计")
 	assert.Equal(t, "plat-001", phoneLog.Operator)
+	assert.NotContains(t, phoneLog.Detail, phone)
+	assert.NotContains(t, phoneLog.Detail, correctPhone)
+	assert.Contains(t, phoneLog.Detail, redact.Phone(phone))
+	assert.Contains(t, phoneLog.Detail, redact.Phone(correctPhone))
 }

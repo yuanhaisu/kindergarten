@@ -23,21 +23,28 @@ func (r *TeacherRepo) teacherListQuery(
 	keyword string,
 	classID *uint64,
 	status *int8,
+	canManage bool,
 ) *gorm.DB {
 	q := r.db.WithContext(ctx).Model(&domain.User{}).
-		Joins("INNER JOIN user_roles ur ON ur.user_id = users.id AND ur.role = ? AND ur.kindergarten_id = ?", "teacher", kindergartenID).
-		Joins("INNER JOIN teacher_profiles tp ON tp.user_id = users.id AND tp.kindergarten_id = ?", kindergartenID)
+		Joins("INNER JOIN user_roles ur ON ur.user_id = users.id AND ur.role = ? AND ur.kindergarten_id = ? AND ur.deleted_at IS NULL", "teacher", kindergartenID).
+		Joins("INNER JOIN teacher_profiles tp ON tp.user_id = users.id AND tp.kindergarten_id = ? AND tp.deleted_at IS NULL", kindergartenID)
 	if keyword != "" {
 		kw := "%" + keyword + "%"
+		phone := rosterPhoneSQL
+		if !canManage {
+			// Filter on the visible mask before calculating IDs and total. A
+			// viewer must not be able to distinguish two identical masks.
+			phone = "CONCAT(LEFT(" + rosterPhoneSQL + ",3),'****',RIGHT(" + rosterPhoneSQL + ",4))"
+		}
 		q = rosterPhoneSearch(q, kindergartenID, domain.ClientRoleTeacher).
-			Where("users.nickname LIKE ? OR "+rosterPhoneSQL+" LIKE ?", kw, kw)
+			Where("users.nickname LIKE ? OR "+phone+" LIKE ?", kw, kw)
 	}
 	if status != nil {
 		q = q.Where("tp.status = ?", *status)
 	}
 	if classID != nil && *classID > 0 {
-		q = q.Joins("INNER JOIN class_teachers ct ON ct.user_id = users.id AND ct.class_id = ?", *classID).
-			Joins("INNER JOIN classes c ON c.id = ct.class_id AND c.kindergarten_id = ?", kindergartenID)
+		q = q.Joins("INNER JOIN class_teachers ct ON ct.user_id = users.id AND ct.class_id = ? AND ct.deleted_at IS NULL", *classID).
+			Joins("INNER JOIN classes c ON c.id = ct.class_id AND c.kindergarten_id = ? AND c.deleted_at IS NULL", kindergartenID)
 	}
 	return q
 }
@@ -49,9 +56,10 @@ func (r *TeacherRepo) ListTeacherUserIDs(
 	keyword string,
 	classID *uint64,
 	status *int8,
+	canManage bool,
 	offset, limit int,
 ) ([]uint64, int64, error) {
-	q := r.teacherListQuery(ctx, kindergartenID, keyword, classID, status).Distinct("users.id").Order("users.id DESC")
+	q := r.teacherListQuery(ctx, kindergartenID, keyword, classID, status, canManage).Distinct("users.id").Order("users.id DESC")
 	var all []uint64
 	if err := q.Pluck("users.id", &all).Error; err != nil {
 		return nil, 0, err
@@ -103,7 +111,7 @@ func (r *TeacherRepo) ListClassTeachersForUsersInKindergarten(
 	var list []domain.ClassTeacher
 	err := r.db.WithContext(ctx).
 		Preload("Class").
-		Joins("INNER JOIN classes c ON c.id = class_teachers.class_id AND c.kindergarten_id = ?", kindergartenID).
+		Joins("INNER JOIN classes c ON c.id = class_teachers.class_id AND c.kindergarten_id = ? AND c.deleted_at IS NULL", kindergartenID).
 		Where("class_teachers.user_id IN ?", userIDs).
 		Order("class_teachers.user_id ASC, class_teachers.class_id ASC").
 		Find(&list).Error
