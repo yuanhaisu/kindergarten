@@ -24,6 +24,8 @@ func pairResponse(c *gin.Context, detail any, err error) {
 		response.ErrValidation(c, "请核对双端登记信息")
 	case errors.Is(err, service.ErrPairForbidden):
 		response.ErrForbidden(c, "该园未开放此操作")
+	case errors.Is(err, service.ErrPairNotFound):
+		response.ErrNotFound(c, "园所不存在")
 	case errors.Is(err, service.ErrPairConflict):
 		response.ErrConflict(c, "应用归属或登记状态已变化，请刷新后核对")
 	default:

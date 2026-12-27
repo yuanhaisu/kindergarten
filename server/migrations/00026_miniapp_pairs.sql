@@ -49,18 +49,58 @@ DROP PROCEDURE IF EXISTS kg_validate_pair_registry;
 -- +goose StatementBegin
 CREATE PROCEDURE kg_validate_pair_registry()
 BEGIN
-  IF COALESCE((SELECT GROUP_CONCAT(CONCAT(column_name, ':', column_type) ORDER BY ordinal_position)
-      FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='miniapp_pairs'
-      AND is_nullable='NO'),'') <>
-      'kindergarten_id:bigint unsigned,revision:bigint unsigned,business_open:tinyint(1),created_at:datetime(3),updated_at:datetime(3)'
-    OR COALESCE((SELECT GROUP_CONCAT(CONCAT(column_name, ':', column_type) ORDER BY ordinal_position)
-      FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='miniapp_endpoints'
-      AND IF(column_name='verified_at',is_nullable='YES',is_nullable='NO')),'') <>
-      'client_id:bigint unsigned,kindergarten_id:bigint unsigned,role:varchar(16),name:varchar(64),suspended:tinyint(1),auth_version:bigint unsigned,credential_version:bigint unsigned,verified_at:datetime(3),review_ref:varchar(128),brand_version:varchar(64),build_sha256:char(64),rollback_version:varchar(64)'
-    OR COALESCE((SELECT GROUP_CONCAT(CONCAT(table_name, '.', index_name, '.', column_name) ORDER BY table_name,index_name,seq_in_index)
-      FROM information_schema.statistics WHERE table_schema=DATABASE()
-      AND table_name IN ('miniapp_pairs','miniapp_endpoints') AND non_unique=0 AND sub_part IS NULL),'') <>
-      'miniapp_endpoints.PRIMARY.client_id,miniapp_endpoints.uk_endpoint_role.kindergarten_id,miniapp_endpoints.uk_endpoint_role.role,miniapp_pairs.PRIMARY.kindergarten_id'
+  -- Count all rows before matching exact definitions. Filtering only matching
+  -- columns or key segments would silently accept extra nullable or prefix parts.
+  IF (SELECT COUNT(*) FROM information_schema.tables
+      WHERE table_schema=DATABASE() AND table_name IN ('miniapp_pairs','miniapp_endpoints')
+        AND table_type='BASE TABLE' AND engine='InnoDB' AND table_collation='utf8mb4_0900_ai_ci') <> 2
+    OR (SELECT COUNT(*) FROM information_schema.columns
+      WHERE table_schema=DATABASE() AND table_name IN ('miniapp_pairs','miniapp_endpoints')) <> 17
+    OR (SELECT COUNT(*) FROM information_schema.columns c JOIN (
+        SELECT 'miniapp_pairs' tbl, 1 pos, 'kindergarten_id' col, 'bigint unsigned' typ, NULL def
+        UNION ALL SELECT 'miniapp_pairs', 2, 'revision', 'bigint unsigned', NULL
+        UNION ALL SELECT 'miniapp_pairs', 3, 'business_open', 'tinyint(1)', '0'
+        UNION ALL SELECT 'miniapp_pairs', 4, 'created_at', 'datetime(3)', NULL
+        UNION ALL SELECT 'miniapp_pairs', 5, 'updated_at', 'datetime(3)', NULL
+        UNION ALL SELECT 'miniapp_endpoints', 1, 'client_id', 'bigint unsigned', NULL
+        UNION ALL SELECT 'miniapp_endpoints', 2, 'kindergarten_id', 'bigint unsigned', NULL
+        UNION ALL SELECT 'miniapp_endpoints', 3, 'role', 'varchar(16)', NULL
+        UNION ALL SELECT 'miniapp_endpoints', 4, 'name', 'varchar(64)', NULL
+        UNION ALL SELECT 'miniapp_endpoints', 5, 'suspended', 'tinyint(1)', '0'
+        UNION ALL SELECT 'miniapp_endpoints', 6, 'auth_version', 'bigint unsigned', '1'
+        UNION ALL SELECT 'miniapp_endpoints', 7, 'credential_version', 'bigint unsigned', '0'
+        UNION ALL SELECT 'miniapp_endpoints', 8, 'verified_at', 'datetime(3)', NULL
+        UNION ALL SELECT 'miniapp_endpoints', 9, 'review_ref', 'varchar(128)', ''
+        UNION ALL SELECT 'miniapp_endpoints', 10, 'brand_version', 'varchar(64)', ''
+        UNION ALL SELECT 'miniapp_endpoints', 11, 'build_sha256', 'char(64)', ''
+        UNION ALL SELECT 'miniapp_endpoints', 12, 'rollback_version', 'varchar(64)', ''
+      ) expected ON CAST(c.table_name AS BINARY)=expected.tbl AND c.ordinal_position=expected.pos
+        AND CAST(c.column_name AS BINARY)=expected.col AND CAST(c.column_type AS BINARY)=expected.typ
+        AND (CAST(c.column_default AS BINARY) <=> CAST(expected.def AS BINARY))
+      WHERE c.table_schema=DATABASE() AND c.is_nullable=IF(expected.col='verified_at','YES','NO')
+        AND c.extra='' AND c.generation_expression=''
+        AND IF(c.data_type IN ('char','varchar'),
+          c.character_set_name='utf8mb4' AND c.collation_name='utf8mb4_0900_ai_ci',
+          c.character_set_name IS NULL AND c.collation_name IS NULL)) <> 17
+    -- A trigger can rewrite the closed defaults. A functional key may reject
+    -- otherwise valid values. Ordinary non-unique indexes are harmless.
+    OR EXISTS (SELECT 1 FROM information_schema.triggers WHERE event_object_schema=DATABASE()
+      AND event_object_table IN ('miniapp_pairs','miniapp_endpoints'))
+    OR EXISTS (SELECT 1 FROM information_schema.statistics WHERE table_schema=DATABASE()
+      AND table_name IN ('miniapp_pairs','miniapp_endpoints') AND expression IS NOT NULL)
+    OR (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE()
+      AND table_name IN ('miniapp_pairs','miniapp_endpoints') AND non_unique=0) <> 4
+    OR (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE()
+      AND non_unique=0 AND index_type='BTREE' AND is_visible='YES' AND collation='A'
+      AND sub_part IS NULL AND expression IS NULL
+      AND ((table_name='miniapp_pairs' AND index_name='PRIMARY' AND seq_in_index=1 AND column_name='kindergarten_id')
+        OR (table_name='miniapp_endpoints' AND index_name='PRIMARY' AND seq_in_index=1 AND column_name='client_id')
+        OR (table_name='miniapp_endpoints' AND index_name='uk_endpoint_role'
+          AND ((seq_in_index=1 AND column_name='kindergarten_id') OR (seq_in_index=2 AND column_name='role'))))) <> 4
+    -- Two primary keys, one unique key, three foreign keys and one enabled
+    -- CHECK. Ignore unrelated tables, including preserved recovery fixtures.
+    OR (SELECT COUNT(*) FROM information_schema.table_constraints WHERE table_schema=DATABASE()
+      AND table_name IN ('miniapp_pairs','miniapp_endpoints')) <> 7
     -- Reject extra columns in a composite key as well as a same-named key
     -- pointing at a different local column, target column or database.
     OR (SELECT COUNT(*) FROM information_schema.key_column_usage
@@ -78,8 +118,14 @@ BEGIN
           AND k.column_name='kindergarten_id' AND k.referenced_table_name='miniapp_pairs' AND k.referenced_column_name='kindergarten_id')
         OR (r.table_name='miniapp_endpoints' AND r.constraint_name='fk_endpoint_client' AND r.delete_rule='RESTRICT'
           AND k.column_name='client_id' AND k.referenced_table_name='clients' AND k.referenced_column_name='id'))) <> 3
-    OR NOT EXISTS (SELECT 1 FROM information_schema.table_constraints WHERE table_schema=DATABASE()
-      AND table_name='miniapp_endpoints' AND constraint_name='chk_endpoint_role' AND constraint_type='CHECK' AND enforced='YES')
+    OR NOT EXISTS (SELECT 1 FROM information_schema.table_constraints t
+      JOIN information_schema.check_constraints c ON c.constraint_schema=t.constraint_schema AND c.constraint_name=t.constraint_name
+      WHERE t.table_schema=DATABASE() AND t.constraint_schema=DATABASE() AND t.table_name='miniapp_endpoints'
+        AND t.constraint_name='chk_endpoint_role' AND t.constraint_type='CHECK' AND t.enforced='YES'
+        -- Compare MySQL's canonical predicate byte for byte. Only unescape
+        -- metadata quoting, never fold case or spaces inside the role literals.
+        AND CAST(REPLACE(c.check_clause,CONCAT(CHAR(92),CHAR(39)),CHAR(39)) AS BINARY)
+          = '(`role` in (_utf8mb4''teacher'',_utf8mb4''parent''))')
   THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Dedicated registry shape mismatch. Preserve old data and review the schema before retrying';
   END IF;

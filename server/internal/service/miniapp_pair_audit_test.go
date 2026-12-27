@@ -11,6 +11,38 @@ import (
 	"kindergarten-server/internal/domain"
 )
 
+func TestPairPublicTextBoundaries(t *testing.T) {
+	for _, name := range []string{
+		"InternationalKindergarten", "Secret Garden", "世纪幼儿园（第 2 园）", "小树苗·教师端", "小树苗—家长端",
+	} {
+		require.True(t, validPairName(name))
+	}
+	for _, name := range []string{
+		"\u200b", "App-ID：wx0123456789abcdef", "小程序 登录码=fixture", "js_code=fixture", "token fixture",
+		"app Secret fixture", "openid:fixture", "App 密钥：fixture", strings.Repeat("z", 32),
+		"www.example.invalid/private", "wechat://fixture", "weixin.qq.com/path", "138-0000-0000", "138 (0000) 0000",
+	} {
+		require.False(t, validPairName(name))
+		require.False(t, validPairReason(name))
+	}
+}
+
+func TestPairAuditUsesOnlyControlledCategories(t *testing.T) {
+	for _, tc := range []struct{ action, heading, category string }{
+		{"register", "新园登记", "新园接入"},
+		{"register", "历史补录", "复核补录"},
+		{"verify/teacher", "例行轮换", "凭据轮换"},
+		{"release/parent", "新版本上线", "版本升级"},
+		{"suspend/parent", "风险处置", "安全整改"},
+		{"rollback/teacher", "故障应急", "故障处置"},
+		{"register", "历史补录有误", "初次登记两端"},
+		{"other", "新园登记", ""},
+		{"verify/other", "例行轮换", ""},
+	} {
+		require.Equal(t, tc.category, pairAuditReason(tc.action, tc.heading+"：内部说明"))
+	}
+}
+
 func TestPairAuditNeverPersistsFreeTextForLifecycleActions(t *testing.T) {
 	db := openPlatformTestDB(t)
 	ctx := WithPairAuditIP(context.Background(), "192.0.2.2")
