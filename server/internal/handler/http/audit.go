@@ -72,8 +72,7 @@ func (h *Handler) AuditContent(c *gin.Context) {
 			response.ErrValidation(c, "无效的审核动作")
 			return
 		}
-		if service.IsNoticeAuthorityChanged(err) {
-			response.ErrConflict(c, "通知权限或接收范围已变化，请驳回后重新提交")
+		if writeNoticeAuthorityError(c, err, "通知权限或接收范围已变化，请驳回后重新提交") {
 			return
 		}
 		response.ErrInternal(c, "审核失败")

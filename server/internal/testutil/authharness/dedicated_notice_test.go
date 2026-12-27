@@ -36,30 +36,42 @@ func newScheduledClass(t *testing.T) *scheduledClass {
 	require.NoError(t, h.DB.Where("kindergarten_id=?", g.kg.ID).First(&st).Error)
 	rel := domain.ClassTeacher{UserID: teacher.ID, ClassID: st.ClassID, Title: "teacher"}
 	require.NoError(t, h.DB.Create(&rel).Error)
+	t.Cleanup(func() { h.HardDelete(t, &rel, "id=?", rel.ID) })
+	return g.scheduledClass(g.login("teacher", oid), st, parent.ID)
+}
+
+func (g *dmpGarden) scheduledClass(login *service.LoginResult, st domain.Student, parentID uint64) *scheduledClass {
+	t, h := g.t, g.h
+	t.Helper()
 	t.Cleanup(func() {
-		h.HardDelete(t, &rel, "id=?", rel.ID)
+		h.HardDelete(t, &domain.Message{}, "kindergarten_id=? AND type=?", g.kg.ID, domain.MessageTypeNotice)
+		h.HardDelete(t, &domain.NoticeReminder{}, "notice_id IN (SELECT id FROM notices WHERE kindergarten_id=?)", g.kg.ID)
 		require.NoError(t, h.DB.Exec("DELETE FROM miniapp_notice_dispatches WHERE kindergarten_id=?", g.kg.ID).Error)
 		h.HardDelete(t, &domain.ContentAudit{}, "kindergarten_id=?", g.kg.ID)
 		h.HardDelete(t, &domain.NoticeTarget{}, "kindergarten_id=?", g.kg.ID)
 		h.HardDelete(t, &domain.Notice{}, "kindergarten_id=?", g.kg.ID)
 	})
-	login := g.login("teacher", oid)
 	claims, err := auth.ParseAccess(h.Secret, login.Token)
 	require.NoError(t, err)
 	ctx, err := h.Auth.DedicatedRequest(context.Background(), claims)
 	require.NoError(t, err)
 	repo := repository.NewScopedNoticeRepo(h.DB, g.pairs)
 	portal := service.NewTeacherPortalService(h.DB, nil, nil, nil, repo, nil, config.FaceConfig{})
-	tc := &service.TeacherPortalContext{UserID: teacher.ID, KindergartenID: g.kg.ID, ClassID: st.ClassID}
-	return &scheduledClass{g, repo, portal, tc, ctx, parent.ID, st.ID}
+	tc, err := portal.ResolveContext(ctx, login.User.ID, g.kg.ID)
+	require.NoError(t, err)
+	require.Equal(t, st.ClassID, tc.ClassID)
+	return &scheduledClass{g, repo, portal, tc, ctx, parentID, st.ID}
 }
 
-func (f *scheduledClass) submit() uint64 {
-	f.t.Helper()
-	row, err := f.portal.CreateNotice(f.ctx, f.tc, service.TeacherNoticeInput{
+func (f *scheduledClass) submitNotice() (map[string]any, error) {
+	return f.portal.CreateNotice(f.ctx, f.tc, service.TeacherNoticeInput{
 		Title: "synthetic", Content: "synthetic", ClassIDs: []uint64{f.tc.ClassID},
 		ScheduleEnabled: true, ScheduledAt: time.Now().Add(time.Hour).Format(time.RFC3339),
 	})
+}
+func (f *scheduledClass) submit() uint64 {
+	f.t.Helper()
+	row, err := f.submitNotice()
 	require.NoError(f.t, err)
 	return row["id"].(uint64)
 }
@@ -189,10 +201,6 @@ func TestDedicatedScheduledNoticeReminder(t *testing.T) {
 	ok, err := f.repo.PublishScheduledNotice(context.Background(), id, time.Now().Add(2*time.Hour))
 	require.NoError(t, err)
 	require.True(t, ok)
-	t.Cleanup(func() {
-		f.h.HardDelete(t, &domain.Message{}, "kindergarten_id=?", f.kg.ID)
-		f.h.HardDelete(t, &domain.NoticeReminder{}, "notice_id=?", id)
-	})
 	db := f.h.DB
 	require.NoError(t, db.Model(&domain.DedicatedContact{}).Where("user_id=?", f.parentID).Updates(map[string]any{"active": false, "confirmed": false}).Error)
 	row, err := f.portal.RemindNotice(f.ctx, f.tc, id)
@@ -246,6 +254,12 @@ func TestDedicatedScheduledNoticeAdminRevoked(t *testing.T) {
 		row, err := svc.CreateNotice(ctx, kg, admin.ID, req, "", "")
 		require.NoError(t, err)
 		id := row["id"].(uint64)
+		if !revoke {
+			// The admin is the sender. A disabled teacher app and unusable
+			// cross-app record must not block this parent-only dispatch.
+			f.act("suspend", "teacher", "")
+			f.write("compat-"+f.pair.Teacher.BuildSHA256+"-"+f.pair.Parent.BuildSHA256, struct{}{})
+		}
 		now := time.Now()
 		audit := repository.NewScopedAuditRepo(db, f.pairs)
 		require.NoError(t, audit.DecideNotice(ctx, &domain.ContentAudit{KindergartenID: kg, TargetID: id, ReviewerID: &admin.ID, Status: domain.AuditStatusApproved, ReviewedAt: &now}))

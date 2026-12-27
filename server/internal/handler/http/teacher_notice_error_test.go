@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"kindergarten-server/internal/repository"
 	"kindergarten-server/internal/service"
 )
 
@@ -27,6 +28,9 @@ func TestTeacherNoticeErrorMapsInvalidParamsTo400(t *testing.T) {
 	}{
 		{"invalid params", service.ErrTeacherInvalidParams, 400, 40014},
 		{"notice state", service.ErrTeacherNoticeState, 400, 40012},
+		{"changed audience", repository.ErrNoticeAuthorityChanged, 409, 40900},
+		{"pair evidence", service.ErrPairUnavailable, 503, 50300},
+		{"authorization source", service.ErrAuthStorageUnavailable, 503, 50300},
 		{"not found", service.ErrTeacherNotFound, 404, 40400},
 	}
 	for _, tc := range cases {

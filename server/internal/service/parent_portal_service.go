@@ -2025,20 +2025,50 @@ type ParentNoticeListFilter struct {
 	Pending  *bool
 }
 
-// MarkNoticeRead 标记通知已读。
-// 在事务内锁定 notice 行后，按详情同一口径（本园 + 已发布 + 目标班命中）校验可见性；
-// 撤回与已读因此线性化，不存在校验通过后撤回仍落读记录的窗口。
-func (s *ParentPortalService) MarkNoticeRead(ctx context.Context, pc *ParentPortalContext, noticeID uint64) error {
+// 家庭通知可由同园任一合法孩子的班级命中。专属请求在取数时还要复核
+// 孩子与监护人、原班级的关系，避免上下文取得后解绑或调班仍然命中。
+func (s *ParentPortalService) noticeFamily(ctx context.Context, pc *ParentPortalContext) (*repository.NoticeRepo, []uint64) {
+	repo := s.notice
+	if m, dedicated := sessionFrom(ctx); dedicated {
+		if m.uid != pc.UserID || m.app.KindergartenID != pc.KindergartenID || m.proof.Role != domain.ClientRoleParent ||
+			m.retryOnly || m.proof.ContactID == 0 || m.proof.AlbumReadOnly {
+			return repo, nil
+		}
+		repo = repo.WithBoundFamily(pc.UserID, pc.Students)
+	}
 	classIDs := make([]uint64, len(pc.Students))
 	for i, st := range pc.Students {
 		classIDs[i] = st.ClassID
 	}
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		n, err := s.notice.LockVisibleNoticeForParent(tx, pc.KindergartenID, noticeID, classIDs)
-		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return ErrParentNotFound
+	return repo, classIDs
+}
+
+// 专属回执与催读、撤权都先锁园所，再锁通知。若先锁通知，回执写入时
+// 的授权检查可能反向等待正在催读的老师释放园锁。
+func (s *ParentPortalService) lockNoticeReceipt(ctx context.Context, tx *gorm.DB, pc *ParentPortalContext, id uint64) (*domain.Notice, error) {
+	if m, dedicated := sessionFrom(ctx); dedicated {
+		if err := m.lockGrant(tx, pc.UserID, pc.KindergartenID, domain.ClientRoleParent); err != nil {
+			if m.write != nil {
+				m.write.reject(tx, err)
 			}
+			return nil, err
+		}
+	}
+	repo, classIDs := s.noticeFamily(ctx, pc)
+	n, err := repo.LockVisibleNoticeForParent(tx, pc.KindergartenID, id, classIDs)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrParentNotFound
+	}
+	return n, err
+}
+
+// MarkNoticeRead 标记通知已读。
+// 在事务内锁定 notice 行后，按详情同一口径（本园 + 已发布 + 目标班命中）校验可见性；
+// 撤回与已读因此线性化，不存在校验通过后撤回仍落读记录的窗口。
+func (s *ParentPortalService) MarkNoticeRead(ctx context.Context, pc *ParentPortalContext, noticeID uint64) error {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		n, err := s.lockNoticeReceipt(ctx, tx, pc, noticeID)
+		if err != nil {
 			return err
 		}
 		if n.Status != domain.NoticeStatusPublished {
@@ -2054,12 +2084,9 @@ func (s *ParentPortalService) ListNotices(ctx context.Context, pc *ParentPortalC
 }
 
 func (s *ParentPortalService) ListNoticesFiltered(ctx context.Context, pc *ParentPortalContext, filter ParentNoticeListFilter, page, pageSize int) (map[string]any, error) {
-	classIDs := make([]uint64, len(pc.Students))
-	for i, st := range pc.Students {
-		classIDs[i] = st.ClassID
-	}
+	repo, classIDs := s.noticeFamily(ctx, pc)
 	// 计数是全量口径：不叠加下面的 category / is_read / pending，也不受分页影响。
-	counts, err := s.notice.NoticeFamilyCounts(ctx, pc.KindergartenID, classIDs, pc.UserID)
+	counts, err := repo.NoticeFamilyCounts(ctx, pc.KindergartenID, classIDs, pc.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -2071,7 +2098,7 @@ func (s *ParentPortalService) ListNoticesFiltered(ctx context.Context, pc *Paren
 	}
 
 	// EXISTS 命中判定：任一孩子班级命中目标集即可见，一条通知只出一行（多孩合并）
-	db := s.notice.FilterByTargetHit(s.db.WithContext(ctx).Model(&domain.Notice{}).
+	db := repo.FilterByTargetHit(s.db.WithContext(ctx).Model(&domain.Notice{}).
 		Where("kindergarten_id = ? AND status = ?", pc.KindergartenID, domain.NoticeStatusPublished), classIDs)
 	if filter.Category != "" {
 		db = db.Where("category = ?", filter.Category)
@@ -2155,12 +2182,9 @@ func (s *ParentPortalService) ListNoticesFiltered(ctx context.Context, pc *Paren
 }
 
 func (s *ParentPortalService) GetNotice(ctx context.Context, pc *ParentPortalContext, id uint64) (map[string]any, error) {
-	classIDs := make([]uint64, len(pc.Students))
-	for i, st := range pc.Students {
-		classIDs[i] = st.ClassID
-	}
+	repo, classIDs := s.noticeFamily(ctx, pc)
 	var n domain.Notice
-	q := s.notice.FilterByTargetHit(s.db.WithContext(ctx).
+	q := repo.FilterByTargetHit(s.db.WithContext(ctx).
 		Where("id = ? AND kindergarten_id = ? AND status IN ?", id, pc.KindergartenID, []domain.NoticeStatus{domain.NoticeStatusPublished, domain.NoticeStatusRevoked}), classIDs)
 	if err := q.First(&n).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -2229,17 +2253,10 @@ func (s *ParentPortalService) GetNotice(ctx context.Context, pc *ParentPortalCon
 // 撤回或改为无需确认后不得写确认记录。写入走 NoticeRepo.RecordConfirmLogInTx 的幂等 upsert
 // （确认隐含已读、重复确认保留首次时间），并在同一事务内回写该家长的同通知未读消息；DB 错误原样上抛。
 func (s *ParentPortalService) ConfirmNotice(ctx context.Context, pc *ParentPortalContext, id uint64) (map[string]any, error) {
-	classIDs := make([]uint64, len(pc.Students))
-	for i, st := range pc.Students {
-		classIDs[i] = st.ClassID
-	}
 	var confirmedAt time.Time
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		n, err := s.notice.LockVisibleNoticeForParent(tx, pc.KindergartenID, id, classIDs)
+		n, err := s.lockNoticeReceipt(ctx, tx, pc, id)
 		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return ErrParentNotFound
-			}
 			return err
 		}
 		// 状态与确认要求必须在 notice 行锁内复核：撤回/改为无需确认后不得落记录。
@@ -5277,19 +5294,16 @@ func (s *ParentPortalService) HomeOverview(ctx context.Context, pc *ParentPortal
 			Where("growth_daily_logs.date = ?", today).Count(&newGrowthCount)
 	}
 	var newNoticeCount int64
-	homeClassIDs := make([]uint64, 0, len(pc.Students))
-	for _, st := range pc.Students {
-		homeClassIDs = append(homeClassIDs, st.ClassID)
-	}
+	repo, homeClassIDs := s.noticeFamily(ctx, pc)
 	if pc.Class != nil {
-		s.notice.FilterByTargetHit(s.db.WithContext(ctx).Model(&domain.Notice{}).
+		repo.FilterByTargetHit(s.db.WithContext(ctx).Model(&domain.Notice{}).
 			Where("kindergarten_id = ? AND status = ? AND published_at >= ?", pc.KindergartenID, domain.NoticeStatusPublished, today),
 			homeClassIDs).Count(&newNoticeCount)
 	}
 	// 待确认通知：与列表 pending=true 同口径（家庭级全量、按通知去重、不限今日），
 	// 失败只降级角标为 0，不把首页打成 500。
 	var pendingConfirmCount int64
-	if counts, err := s.notice.NoticeFamilyCounts(ctx, pc.KindergartenID, homeClassIDs, pc.UserID); err != nil {
+	if counts, err := repo.NoticeFamilyCounts(ctx, pc.KindergartenID, homeClassIDs, pc.UserID); err != nil {
 		log.L(ctx).Error("home pending confirm count failed", "user", pc.UserID, "err", err)
 	} else {
 		pendingConfirmCount = counts.Pending
@@ -5537,15 +5551,7 @@ func (s *ParentPortalService) ListHomeFeeds(ctx context.Context, pc *ParentPorta
 		return nil, ErrParentInvalidParams
 	}
 
-	// 收集孩子所在的所有班级
-	classIDs := make([]uint64, 0, len(pc.Students))
-	seen := map[uint64]bool{}
-	for _, st := range pc.Students {
-		if !seen[st.ClassID] {
-			seen[st.ClassID] = true
-			classIDs = append(classIDs, st.ClassID)
-		}
-	}
+	repo, classIDs := s.noticeFamily(ctx, pc)
 
 	type feedItem struct {
 		Type      string    `json:"type"`
@@ -5556,7 +5562,7 @@ func (s *ParentPortalService) ListHomeFeeds(ctx context.Context, pc *ParentPorta
 
 	// 1) 通知（最近 3 条）——EXISTS 命中判定，一条通知只出一行（多孩合并）
 	var notices []domain.Notice
-	s.notice.FilterByTargetHit(s.db.WithContext(ctx).Model(&domain.Notice{}).
+	repo.FilterByTargetHit(s.db.WithContext(ctx).Model(&domain.Notice{}).
 		Where("kindergarten_id = ? AND status = ?", pc.KindergartenID, domain.NoticeStatusPublished), classIDs).
 		Order("published_at DESC").Limit(3).Find(&notices)
 	noticeIDs := make([]uint64, len(notices))
