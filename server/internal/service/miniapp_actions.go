@@ -277,6 +277,9 @@ func (s *PairService) install(tx *gorm.DB, p *pairState, a *pairedApp, r PairAct
 	// An unserved candidate is never a rollback target.
 	if a.Served {
 		a.RollbackVersion = a.ReleaseVersion
+	} else if r.Action == "rollback" {
+		// Returning from an unserved candidate consumes the last served target.
+		a.RollbackVersion = ""
 	}
 	a.ReleaseVersion = next.ReleaseVersion
 	a.BrandVersion = next.BrandVersion

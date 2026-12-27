@@ -242,6 +242,22 @@ func (p *pairProcess) action(d *delivery, action, role string, status int) {
 	d.pair = next
 }
 
+func (p *pairProcess) checkFailedTeacherVerification(gardenID, revision uint64) {
+	p.t.Helper()
+	var page struct{ List []domain.PlatformOperationLog }
+	path := fmt.Sprintf("/platform/logs?module=miniapps&kindergarten_id=%d&page_size=1", gardenID)
+	p.call("GET", path, p.platform, nil, 200, &page)
+	require.Len(p.t, page.List, 1)
+	require.Equal(p.t, "verify/teacher", page.List[0].Action)
+	var detail struct {
+		Result   string
+		Revision uint64
+	}
+	require.NoError(p.t, json.Unmarshal([]byte(page.List[0].Detail), &detail))
+	require.Equal(p.t, "failed", detail.Result)
+	require.Equal(p.t, revision, detail.Revision)
+}
+
 func writePairKey(t *testing.T, dir, id, role string, version uint64) {
 	t.Helper()
 	data := fmt.Sprintf("{\"app_id\":%q,\"role\":%q,\"version\":%d,\"secret\":\"pair-canary-%s-%d\"}", id, role, version, id, version)
@@ -460,6 +476,7 @@ func checkPairRestart(t *testing.T, reverse bool) {
 	// TC-DMP-0021. Both failures must leave the previously approved revision intact.
 	restored.nextFault = "upstream"
 	restored.action(a, "verify", "teacher", 503)
+	replica.checkFailedTeacherVerification(a.kg.ID, a.pair.Revision)
 	restored.nextFault = "timeout"
 	restored.login(a, "teacher", 400)
 
@@ -474,7 +491,9 @@ func checkPairRestart(t *testing.T, reverse bool) {
 		restored.action(a, "verify", "teacher", 200)
 		restored.cached(restored.login(a, "teacher", 200), 2)
 	}
+	requestRevision := a.pair.Revision
 	replica.action(a, "verify", "teacher", 409)
+	restored.checkFailedTeacherVerification(a.kg.ID, requestRevision)
 	replica.login(a, "teacher", 503)
 	replica.access(teacher, 503)
 	replica.refresh(stale, 503)
@@ -507,6 +526,7 @@ func checkPairRestart(t *testing.T, reverse bool) {
 	var revoked service.PairDetail
 	replica.call("GET", pairPath(a.kg.ID), replica.platform, nil, 200, &revoked)
 	require.Equal(t, a.pair.Revision+1, revoked.Revision)
+	replica.checkFailedTeacherVerification(a.kg.ID, revoked.Revision)
 	require.True(t, revoked.BusinessOpen)
 	require.True(t, revoked.Parent.Verified)
 	require.Nil(t, revoked.Teacher.VerifiedAt)
