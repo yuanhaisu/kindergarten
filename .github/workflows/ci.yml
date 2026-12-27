@@ -318,6 +318,43 @@ jobs:
           go run ./cmd/dbcheck class_share_decisions
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM album_photos LIKE 'subjects_confirmed'" | grep -q subjects_confirmed
           go run ./cmd/dbcheck --query "SHOW COLUMNS FROM album_photos LIKE 'first_published_at'" | grep -q first_published_at
+          # 专属应用必须显式登记，迁移不得认领历史应用或用残表续跑。
+          go run ./cmd/migrate up-to 25
+          dmp_sql() {
+            docker exec -i "$MYSQL_CONTAINER" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot -NB kindergarten_rollback_test' <<< "$1"
+          }
+          dmp_expect_error() {
+            local action="$1" version="$2" message="$3" output
+            if output=$(go run ./cmd/migrate "$action" "$version" 2>&1) || ! grep -Fq "$message" <<< "$output"; then
+              echo "::error::unexpected migration result for $action $version"
+              return 1
+            fi
+          }
+          dmp_version() {
+            dmp_sql "SELECT version_id FROM goose_db_version WHERE is_applied=1 ORDER BY id DESC LIMIT 1;"
+          }
+          dmp_forward_only() {
+            local version="$1" tab="$2" prev=$(($1 - 1))
+            test "$(dmp_version)" = "$prev"
+            dmp_sql "CREATE TABLE $tab(sentinel INT PRIMARY KEY); INSERT INTO $tab VALUES(7);"
+            dmp_expect_error up-to "$version" "$3"
+            test "$(dmp_version)" = "$prev"
+            test "$(dmp_sql "SELECT sentinel FROM $tab;")" = 7
+            dmp_sql "RENAME TABLE $tab TO preserved_$tab;"
+            go run ./cmd/migrate up-to "$version"
+            go run ./cmd/dbcheck "$tab"
+            dmp_expect_error down-to "$prev" "$4"
+            test "$(dmp_version)" = "$version"
+            test "$(dmp_sql "SELECT sentinel FROM preserved_$tab;")" = 7
+          }
+          dmp_sql "INSERT INTO clients(app_id,role,scope_kind,scope_id,status) VALUES('fixture-unregistered','parent','kindergarten',777,'enabled');"
+          dmp_expect_error up-to 26 "Resolve unregistered non-shared clients"
+          test "$(dmp_version)" = 25
+          test "$(dmp_sql "SELECT status FROM clients WHERE app_id='fixture-unregistered';")" = enabled
+          dmp_sql "UPDATE clients SET status='disabled' WHERE app_id='fixture-unregistered';"
+          dmp_forward_only 26 miniapp_endpoints 'Dedicated registry shape mismatch' 'Dedicated application identities'
+          test "$(dmp_sql 'SELECT COUNT(*) FROM miniapp_endpoints;')" = 0
+          test "$(dmp_sql "SELECT status FROM clients WHERE app_id='fixture-unregistered';")" = disabled
           go run ./cmd/migrate up
           go run ./cmd/dbcheck pickup_verifications
           go run ./cmd/dbcheck --query "SHOW INDEX FROM pickup_verifications WHERE Key_name = 'idx_pickup_verifications_active_qr'" | grep -q active_qr_code_id
