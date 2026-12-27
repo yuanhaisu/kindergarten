@@ -47,6 +47,7 @@ func (h *Handler) ListParents(c *gin.Context) {
 }
 
 func (h *Handler) GetParent(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
 	kgID := middleware.GetKindergartenID(c)
 	if kgID == 0 {
 		response.ErrForbidden(c, "未绑定园所，请重新登录")
@@ -87,6 +88,9 @@ func (h *Handler) CreateParent(c *gin.Context) {
 	uid := middleware.GetUserID(c)
 	data, err := h.parentSvc.CreateParent(c.Request.Context(), kgID, uid, req, c.ClientIP(), c.GetHeader("User-Agent"))
 	if err != nil {
+		if writeRosterError(c, err) {
+			return
+		}
 		if err.Error() == "NO_KINDERGARTEN" {
 			response.ErrForbidden(c, "未绑定园所，请重新登录")
 			return
@@ -120,6 +124,9 @@ func (h *Handler) UpdateParent(c *gin.Context) {
 	uid := middleware.GetUserID(c)
 	data, err := h.parentSvc.UpdateParent(c.Request.Context(), kgID, uid, id, req, c.ClientIP(), c.GetHeader("User-Agent"))
 	if err != nil {
+		if writeRosterError(c, err) {
+			return
+		}
 		if err.Error() == "NO_KINDERGARTEN" {
 			response.ErrForbidden(c, "未绑定园所，请重新登录")
 			return
@@ -157,6 +164,9 @@ func (h *Handler) UpdateParentStatus(c *gin.Context) {
 	uid := middleware.GetUserID(c)
 	data, err := h.parentSvc.UpdateParentStatus(c.Request.Context(), kgID, uid, id, req, c.ClientIP(), c.GetHeader("User-Agent"))
 	if err != nil {
+		if writeRosterError(c, err) {
+			return
+		}
 		if err.Error() == "NO_KINDERGARTEN" {
 			response.ErrForbidden(c, "未绑定园所，请重新登录")
 			return
