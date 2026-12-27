@@ -268,6 +268,15 @@
         "parent/12-growth-detail": "详情刷新后按照片标识定位，原图不可见时关闭弹层。页面回归通过。",
         "parent/13-growth-album": "刷新后整月或原图消失时清空预览，翻页不会恢复旧图。页面回归通过。"
       }
+    },
+    {
+      "version": "parent-home-reselect-1228",
+      "snapshot": "parent-home-reselect-1228",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-parent-home-reselect.md",
+      "targets": {
+        "parent/01-home": "共享端选孩失效后撤下旧内容，按本园名单手动重选。合成页面交互通过，待集成构建和微信复验。"
+      }
     }
   ]
 }
