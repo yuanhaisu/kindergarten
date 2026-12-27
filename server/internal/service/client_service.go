@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"kindergarten-server/internal/domain"
+	"kindergarten-server/internal/repository"
 )
 
 var (
@@ -40,6 +41,7 @@ type ClientSyncResult struct {
 // ClientRepository 客户端仓储接口（由 *repository.ClientRepo 实现）。
 // 声明在消费方，便于同步逻辑单测注入桩。
 type ClientRepository interface {
+	SyncTransaction(ctx context.Context, apply func(*repository.ClientRepo) error) error
 	Create(ctx context.Context, client *domain.Client) error
 	FindByAppID(ctx context.Context, appID string) (*domain.Client, error)
 	FindByRole(ctx context.Context, role string) ([]domain.Client, error)
@@ -65,6 +67,19 @@ func (s *ClientService) SyncFromConfig(ctx context.Context, specs []ClientSpec) 
 	if err := validateClientSpecs(specs); err != nil {
 		return nil, err
 	}
+	var result *ClientSyncResult
+	err := s.repo.SyncTransaction(ctx, func(tx *repository.ClientRepo) error {
+		var err error
+		result, err = NewClientService(tx).syncFromConfig(ctx, specs)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+func (s *ClientService) syncFromConfig(ctx context.Context, specs []ClientSpec) (*ClientSyncResult, error) {
 	// Before touching either shared role, reject retired, dedicated and
 	// case-colliding IDs that belong to a different registration.
 	for _, spec := range specs {
@@ -264,8 +279,7 @@ func (s *ClientService) syncOne(ctx context.Context, spec ClientSpec, result *Cl
 			existing = &row
 			continue
 		}
-		// 先停用旧行再插入新行：中途崩溃时该角色没有 enabled 客户端（登录直接
-		// 拒绝），好过留下两条 enabled 造成「该用哪条」的歧义。
+		// 同一事务内停旧启新。任一端冲突或最终校验失败，保留两端原配置。
 		if !row.IsEnabled() {
 			continue
 		}
@@ -299,6 +313,9 @@ func (s *ClientService) syncOne(ctx context.Context, spec ClientSpec, result *Cl
 		CredentialRef:  spec.CredentialRef,
 	}
 	if err := s.repo.Create(ctx, client); err != nil {
+		if repository.IsDuplicateKey(err) {
+			return ErrPairConflict
+		}
 		return fmt.Errorf("创建客户端 %s 失败：%w", spec.AppID, err)
 	}
 	result.Created = append(result.Created, spec.AppID)

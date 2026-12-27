@@ -61,10 +61,23 @@ BEGIN
       FROM information_schema.statistics WHERE table_schema=DATABASE()
       AND table_name IN ('miniapp_pairs','miniapp_endpoints') AND non_unique=0 AND sub_part IS NULL),'') <>
       'miniapp_endpoints.PRIMARY.client_id,miniapp_endpoints.uk_endpoint_role.kindergarten_id,miniapp_endpoints.uk_endpoint_role.role,miniapp_pairs.PRIMARY.kindergarten_id'
-    OR (SELECT COUNT(*) FROM information_schema.referential_constraints WHERE constraint_schema=DATABASE()
-      AND ((table_name='miniapp_pairs' AND constraint_name='fk_pair_kindergarten' AND referenced_table_name='kindergartens' AND delete_rule='RESTRICT')
-        OR (table_name='miniapp_endpoints' AND constraint_name='fk_endpoint_pair' AND referenced_table_name='miniapp_pairs' AND delete_rule='CASCADE')
-        OR (table_name='miniapp_endpoints' AND constraint_name='fk_endpoint_client' AND referenced_table_name='clients' AND delete_rule='RESTRICT'))) <> 3
+    -- Reject extra columns in a composite key as well as a same-named key
+    -- pointing at a different local column, target column or database.
+    OR (SELECT COUNT(*) FROM information_schema.key_column_usage
+      WHERE table_schema=DATABASE() AND table_name IN ('miniapp_pairs','miniapp_endpoints')
+      AND referenced_table_name IS NOT NULL) <> 3
+    OR (SELECT COUNT(*) FROM information_schema.referential_constraints r
+      JOIN information_schema.key_column_usage k ON k.constraint_schema=r.constraint_schema
+        AND k.table_schema=r.constraint_schema AND k.table_name=r.table_name AND k.constraint_name=r.constraint_name
+        AND k.referenced_table_schema=r.unique_constraint_schema AND k.referenced_table_name=r.referenced_table_name
+      WHERE r.constraint_schema=DATABASE() AND k.referenced_table_schema=DATABASE()
+        AND k.ordinal_position=1 AND k.position_in_unique_constraint=1 AND r.update_rule IN ('RESTRICT','NO ACTION')
+        AND ((r.table_name='miniapp_pairs' AND r.constraint_name='fk_pair_kindergarten' AND r.delete_rule='RESTRICT'
+          AND k.column_name='kindergarten_id' AND k.referenced_table_name='kindergartens' AND k.referenced_column_name='id')
+        OR (r.table_name='miniapp_endpoints' AND r.constraint_name='fk_endpoint_pair' AND r.delete_rule='CASCADE'
+          AND k.column_name='kindergarten_id' AND k.referenced_table_name='miniapp_pairs' AND k.referenced_column_name='kindergarten_id')
+        OR (r.table_name='miniapp_endpoints' AND r.constraint_name='fk_endpoint_client' AND r.delete_rule='RESTRICT'
+          AND k.column_name='client_id' AND k.referenced_table_name='clients' AND k.referenced_column_name='id'))) <> 3
     OR NOT EXISTS (SELECT 1 FROM information_schema.table_constraints WHERE table_schema=DATABASE()
       AND table_name='miniapp_endpoints' AND constraint_name='chk_endpoint_role' AND constraint_type='CHECK' AND enforced='YES')
   THEN
