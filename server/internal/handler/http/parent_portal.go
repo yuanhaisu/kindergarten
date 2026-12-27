@@ -1603,6 +1603,14 @@ func (h *Handler) ParentUnbindStudent(c *gin.Context) {
 		return
 	}
 	if err := h.parentPortalSvc.UnbindStudent(c.Request.Context(), pc, id); err != nil {
+		if errors.Is(err, service.ErrTokenRevoked) {
+			response.ErrUnauthorized(c, "当前身份已变更，请重新登录")
+			return
+		}
+		if errors.Is(err, service.ErrAuthStorageUnavailable) {
+			response.ErrUnavailable(c, "暂时无法核实成员关系，请稍后再试")
+			return
+		}
 		if errors.Is(err, service.ErrParentNotFound) {
 			response.ErrNotFound(c, "绑定记录不存在")
 			return

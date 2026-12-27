@@ -4766,15 +4766,32 @@ func (s *ParentPortalService) BindStudent(ctx context.Context, pc *ParentPortalC
 }
 
 func (s *ParentPortalService) UnbindStudent(ctx context.Context, pc *ParentPortalContext, id uint64) error {
-	students := s.db.WithContext(ctx).Model(&domain.Student{}).Select("id").Where("kindergarten_id = ?", pc.KindergartenID)
-	res := s.db.WithContext(ctx).Where("student_id = ? AND user_id = ? AND student_id IN (?)", id, pc.UserID, students).Delete(&domain.StudentParent{})
-	if res.Error != nil {
-		return res.Error
-	}
-	if res.RowsAffected == 0 {
+	if pc == nil || pc.KindergartenID == 0 || pc.UserID == 0 || id == 0 {
 		return ErrParentNotFound
 	}
-	return nil
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		m, dedicated := sessionFrom(ctx)
+		if dedicated {
+			if err := m.lockGrant(tx, pc.UserID, pc.KindergartenID, domain.ClientRoleParent); err != nil {
+				return err
+			}
+		}
+		students := tx.Model(&domain.Student{}).Select("id").Where("kindergarten_id = ?", pc.KindergartenID)
+		if !dedicated {
+			students = students.Where("EXISTS (SELECT 1 FROM kindergartens k WHERE k.id=students.kindergarten_id AND k.app_channel='shared' AND k.deleted_at IS NULL)")
+		}
+		res := tx.Where("student_id = ? AND user_id = ? AND student_id IN (?)", id, pc.UserID, students).Delete(&domain.StudentParent{})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return ErrParentNotFound
+		}
+		if dedicated {
+			return repository.NewDedicatedContactRepo(tx).Touch(ctx, pc.KindergartenID, domain.ClientRoleParent, pc.UserID)
+		}
+		return nil
+	})
 }
 
 // ==================== Settings ====================

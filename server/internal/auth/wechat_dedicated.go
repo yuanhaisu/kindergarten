@@ -30,6 +30,12 @@ func (target WeChatTarget) GoString() string { return target.String() }
 
 type weChatTargetKey struct{}
 
+// WeChatApplicationID exposes only the selected public app identifier to adapters.
+func WeChatApplicationID(ctx context.Context) string {
+	target, _ := ctx.Value(weChatTargetKey{}).(WeChatTarget)
+	return target.AppID
+}
+
 func WithWeChatTarget(ctx context.Context, target WeChatTarget) context.Context {
 	return context.WithValue(ctx, weChatTargetKey{}, target)
 }

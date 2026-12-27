@@ -118,7 +118,15 @@ func TestParentChildSelectionHTTP(t *testing.T) {
 	remove := fmt.Sprintf("/parent/students/%d", b)
 	send(http.MethodDelete, remove+selA, "", http.StatusUnprocessableEntity)
 	send(http.MethodGet, msgPath+selB, "", http.StatusOK)
-	send(http.MethodDelete, remove, "", http.StatusOK)
+	// This routing-only fixture has synthetic claims and no live session. A
+	// dedicated write must refuse it. The successful HTTP delete with a real
+	// signed session is covered by TestDedicatedSessionUnbindRevokesSnapshotInSameTransaction.
+	send(http.MethodDelete, remove, "", http.StatusNotFound)
+	send(http.MethodGet, msgPath+selB, "", http.StatusOK)
+	// Revoke in the roster and verify the reader cannot reuse the old selection.
+	change := db.Where("user_id=? AND student_id=?", parent.ID, b).Delete(&domain.StudentParent{})
+	require.NoError(t, change.Error)
+	require.EqualValues(t, 1, change.RowsAffected)
 	send(http.MethodGet, msgPath+selB, "", http.StatusForbidden)
 	send(http.MethodGet, "/parent/growth/feed"+selB, "", http.StatusForbidden)
 	send(http.MethodGet, "/parent/growth/feed", "", http.StatusOK)

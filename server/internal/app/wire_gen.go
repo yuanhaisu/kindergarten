@@ -41,7 +41,8 @@ func InjectEngine(cfg *config.Config) (*gin.Engine, error) {
 	refreshTTL := ProvideRefreshTTL(cfg)
 	consentRepo := repository.NewConsentRepo(db)
 	identityMergeService := service.NewIdentityMergeService(db)
-	authService := ProvideAuthService(userRepo, userRoleRepo, weChatClient, clientService, userIdentityRepo, adminAuthzService, kindergartenStatusService, kindergartenRepo, client, jwtSecret, accessTTL, refreshTTL, consentRepo, cfg, identityMergeService)
+	pairService := ProvidePairService(cfg, db, weChatClient)
+	authService := ProvideAuthService(userRepo, userRoleRepo, weChatClient, clientService, userIdentityRepo, adminAuthzService, kindergartenStatusService, kindergartenRepo, client, jwtSecret, accessTTL, refreshTTL, consentRepo, cfg, identityMergeService, pairService)
 	fileRepo := repository.NewFileRepo(db)
 	storage, err := ProvideOSSStorage(cfg)
 	if err != nil {
@@ -146,7 +147,6 @@ func InjectEngine(cfg *config.Config) (*gin.Engine, error) {
 	bindInviteService := service.NewBindInviteService(teacherInvitationRepo, kindergartenRepo, userIdentityRepo, userRepo, clientService, identityMergeService, authService)
 	parentEntryQRService := service.NewParentEntryQRService(kindergartenEntryService, clientService, weChatClient)
 	identitySupportService := service.NewIdentitySupportService(db, userRepo, userIdentityRepo, userRoleRepo, kindergartenRepo, operationLogRepo, platformLogRepo)
-	pairService := ProvidePairService(cfg, db, weChatClient)
 	handlerHandler := handler.NewHandler(authService, fileService, messageService, systemService, dashboardService, classService, studentService, teacherService, parentService, settingsService, adminService, roleService, attendanceService, leaveService, pickupService, growthService, taskService, pointService, achievementService, noticeService, announcementService, auditService, operationLogService, exportService, teacherPortalService, parentPortalService, dictService, healthCheckService, faceRegistryService, gardenCalendarService, timetableService, dietGroupObjectService, dietFoodService, dietRecipeService, dietPlanService, dietAnalysisService, platformService, planService, orderService, distributorService, entitlementService, publicBrandService, bindInviteService, parentEntryQRService, identitySupportService, pairService)
 	noticeScheduler := ProvideNoticeScheduler(db)
 	appHandler, err := NewAppHandlerWithBackgroundWorkers(handlerHandler, noticeScheduler, clientService, cfg, db, client)

@@ -16,23 +16,36 @@ const ScopePlatform = "platform"
 // app_id 恒为空，scope_id 恒为 0，只绑定一个园所。
 const ClientScopeAdminWeb = "admin_web"
 
+// DedicatedSession binds both token types to the grant used at sign-in.
+// A pending identity has no contact and never has membership privileges.
+type DedicatedSession struct {
+	Role               string `json:"role"`
+	ReleaseVersion     string `json:"release_version"`
+	ApplicationVersion uint64 `json:"application_version"`
+	IdentityID         uint64 `json:"identity_id"`
+	ContactID          uint64 `json:"contact_id,omitempty"`
+	MemberVersion      uint64 `json:"member_version,omitempty"`
+}
+
 // ClientScope 描述一枚 access token 来自哪个小程序客户端（#163）。
 // Kind/ID 对应 clients.scope_kind / clients.scope_id：shared 的 ID 恒为 0。
 //
 // OpenID 是 (app_id, open_id) 这枚客户端身份的另一半：绑定手机号（#167）需要
 // 在「待绑定账号已被硬删」的重试里仍能定位身份，只有 JWT 能携带它。
 type ClientScope struct {
-	AppID  string
-	Kind   string
-	ID     uint64
-	OpenID string
+	Dedicated *DedicatedSession
+	AppID     string
+	Kind      string
+	ID        uint64
+	OpenID    string
 }
 
 type AccessClaims struct {
-	UserID         string   `json:"uid"`
-	Roles          []string `json:"roles"`
-	KindergartenID uint64   `json:"kindergarten_id,omitempty"`
-	Scope          string   `json:"scope,omitempty"`
+	Dedicated      *DedicatedSession `json:"dedicated,omitempty"`
+	UserID         string            `json:"uid"`
+	Roles          []string          `json:"roles"`
+	KindergartenID uint64            `json:"kindergarten_id,omitempty"`
+	Scope          string            `json:"scope,omitempty"`
 	// AppID + ClientScopeKind/ID 标记签发该 token 的客户端作用域。
 	// 小程序客户端带 app_id；管理端是内建 admin_web（app_id 为空、scope_id=0）；
 	// 平台凭证不带这些字段。
@@ -90,6 +103,7 @@ func SignClientAccess(secret []byte, userID string, roles []string, kindergarten
 		ClientScopeKind:  scope.Kind,
 		ClientScopeID:    scope.ID,
 		OpenID:           scope.OpenID,
+		Dedicated:        scope.Dedicated,
 		RegisteredClaims: newRegisteredClaims(userID, ttl),
 	}
 	return signClaims(secret, claims)
